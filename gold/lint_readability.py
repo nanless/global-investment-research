@@ -1207,8 +1207,8 @@ def check_file(
             errors.append("[Gate 0 日报刊期不匹配] DAILY_META.edition_id 须与文件名含修订号一致")
         if _parse_timestamp(daily_meta.get("as_of_short")) is None:
             errors.append("[Gate 0 日报数据时间非法] DAILY_META.as_of_short 须为有效 YYYY-MM-DD HH:MM")
+    cutoff = _parse_timestamp(daily_meta.get("as_of_short"))
     if filename_key is not None and filename_key > LAST_LEGACY_EDITION:
-        cutoff = _parse_timestamp(daily_meta.get("as_of_short"))
         if cutoff is not None:
             check_edition_time(filename_key, cutoff, errors)
             if not cutoff_displayed(daily_meta.get("timestamp"), cutoff):
@@ -1363,6 +1363,15 @@ def check_file(
 
     # Gate 4B: Deterministic G2 / G3 / G6 / G7 / S2 & Layer 2 paragraph cap (>= 2026-11-27_0730 dailies)
     if not is_master and filename_key is not None and filename_key[:2] >= EDITORIAL_DEPTH_CUTOVER[:2]:
+        scripts_dir = str(BASE_DIR.parent / "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        from research_depth import depth_errors
+
+        errors.extend(
+            f"[Gate 4 论证深度] {problem}"
+            for problem in depth_errors(raw, edition_id=filename_edition, cutoff=cutoff)
+        )
         errors.extend(_check_wallet_anchor_grams(full_vis))
         errors.extend(_check_shfe_night_close(md_path.name, full_vis))
         errors.extend(_check_scenario_10pt_and_dots(md_path.name, full_vis))

@@ -13,6 +13,8 @@ Usage:
   python3 scripts/install_sidecars.py                 # Render & atomically install all sidecars
   python3 scripts/install_sidecars.py --dry-run       # Render, validate & preview status without writing
   python3 scripts/install_sidecars.py --check         # Exit 0 only if installed sidecars match byte-for-byte
+  python3 scripts/install_sidecars.py --update-prompts # Update only the prompt string on each existing task
+  python3 scripts/install_sidecars.py --check-prompts  # Compare prompts without reading the project registry
   python3 scripts/install_sidecars.py --repo-root ... --python-bin ... --target-dir ...
 """
 
@@ -112,6 +114,14 @@ def _dedupe_preserve_order(items: list[str]) -> list[str]:
     return out
 
 
+def _render_shared_prompt(path: Path, sidecar_id: str, repo_root: Path, python_bin: str) -> str:
+    prompt = path.read_text(encoding="utf-8")
+    if "__RUN_SLOT__" not in prompt:
+        raise ValueError("The shared prompt does not select its scheduled slot.")
+    return (prompt.replace("__RUN_SLOT__", SLOTS[sidecar_id]).replace("__REPO_ROOT__", str(repo_root))
+            .replace("__PYTHON_BIN__", python_bin))
+
+
 def render_template(template_path: Path, repo_root: Path, python_bin: str) -> tuple[str, dict[str, Any]]:
     """Render a sidecar template, deduplicate grants, and validate invariants."""
     try:
@@ -131,12 +141,7 @@ def render_template(template_path: Path, repo_root: Path, python_bin: str) -> tu
         raise ValueError(f"{template_path.name}: invalid Antigravity schedule or new-conversation arguments")
     if args[5] != "__UNIFIED_PROMPT__":
         raise ValueError(f"{template_path.name}: use the shared automation prompt")
-    prompt = (template_path.parent.parent / "unified-edition.prompt.md").read_text(encoding="utf-8")
-    if "__RUN_SLOT__" not in prompt:
-        raise ValueError("The shared prompt does not select its scheduled slot.")
-    slot = SLOTS[sidecar_id]
-    args[5] = (prompt.replace("__RUN_SLOT__", slot).replace("__REPO_ROOT__", str(repo_root))
-               .replace("__PYTHON_BIN__", python_bin))
+    args[5] = _render_shared_prompt(template_path.parent.parent / "unified-edition.prompt.md", sidecar_id, repo_root, python_bin)
 
     perms = data.get("agent_permissions")
     if not isinstance(perms, dict):
@@ -247,6 +252,89 @@ def atomic_write_bytes(dest: Path, content: bytes) -> None:
 def atomic_write_text(dest: Path, content: str) -> None:
     """Atomically write UTF-8 text to dest via temp file in same directory + os.replace."""
     atomic_write_bytes(dest, content.encode("utf-8"))
+
+
+def _prompt_literal_span(text: str, sidecar_id: str) -> tuple[int, int]:
+    """Locate the sixth top-level args element in a validated task document."""
+    decode = json.JSONDecoder().raw_decode
+    whitespace = re.compile(r"[ \t\r\n]*")
+
+    def skip(offset: int) -> int:
+        return whitespace.match(text, offset).end()
+
+    offset = skip(skip(0) + 1)
+    args_start = None
+    while text[offset] != "}":
+        key, key_end = decode(text, offset)
+        value_start = skip(skip(key_end) + 1)
+        if key == "args":
+            if args_start is not None:
+                raise ValueError(f"{sidecar_id}: duplicate top-level args member")
+            args_start = value_start
+        _, end = decode(text, value_start)
+        offset = skip(end)
+        if text[offset] == ",":
+            offset = skip(offset + 1)
+
+    if args_start is None:
+        raise ValueError(f"{sidecar_id}: missing top-level args member")
+    offset = skip(args_start + 1)
+    for _ in range(5):
+        _, end = decode(text, offset)
+        offset = skip(skip(end) + 1)
+    _, end = decode(text, offset)
+    return offset, end
+
+
+def sync_existing_prompts(
+    templates: list[tuple[str, Path]], repo_root: Path, python_bin: str, target_dir: Path, *, check: bool,
+) -> int:
+    """Patch only the encoded prompt literal and preserve all other bytes."""
+    pending: list[tuple[str, Path, bytes, bytes]] = []
+    for sidecar_id, template in templates:
+        dest = target_dir / sidecar_id / "sidecar.json"
+        if dest.is_symlink() or dest.parent.is_symlink() or not dest.is_file():
+            raise ValueError(f"{sidecar_id}: requires an existing regular task definition")
+        original = dest.read_bytes()
+        text = original.decode("utf-8")
+        task = json.loads(text)
+        args = task.get("args") if isinstance(task, dict) else None
+        if (not isinstance(args, list) or len(args) != 6 or args[1:3] != ["agentapi", "new-conversation"]
+                or args[4] != "--" or not isinstance(args[5], str) or not args[5].strip()):
+            raise ValueError(f"{sidecar_id}: task does not contain a recognized prompt argument")
+        prompt = _render_shared_prompt(template.parent.parent / "unified-edition.prompt.md", sidecar_id, repo_root, python_bin)
+        if any(token in prompt for token in (*PLACEHOLDER_TOKENS, *FORBIDDEN_GLOBAL_TOKENS)):
+            raise ValueError(f"{sidecar_id}: unresolved or unsupported token in scheduled prompt")
+        start, end = _prompt_literal_span(text, sidecar_id)
+        if args[5] == prompt:
+            continue
+        updated = text[:start] + json.dumps(prompt, ensure_ascii=False) + text[end:]
+        if json.loads(updated)["args"][5] != prompt:
+            raise ValueError(f"{sidecar_id}: replacement did not target the scheduled prompt")
+        pending.append((sidecar_id, dest, original, updated.encode("utf-8")))
+
+    if check:
+        for sidecar_id, *_ in pending:
+            print(f"[DRIFT] {sidecar_id}: prompt differs", file=sys.stderr)
+        if pending:
+            return 1
+        print(f"[PASS] All {len(templates)} scheduled prompts match.")
+        return 0
+
+    written: list[tuple[Path, bytes, bytes]] = []
+    try:
+        for sidecar_id, dest, original, updated in pending:
+            if dest.read_bytes() != original:
+                raise ValueError(f"{sidecar_id}: task changed during update. Retry with the latest settings.")
+            atomic_write_bytes(dest, updated)
+            written.append((dest, original, updated))
+    except (OSError, ValueError):
+        for dest, original, updated in reversed(written):
+            if dest.read_bytes() == updated:
+                atomic_write_bytes(dest, original)
+        raise
+    print(f"[PASS] Synchronized {len(templates)} scheduled prompts ({len(pending)} updated).")
+    return 0
 
 
 def find_stale_sidecar_dirs(target_dir: Path) -> list[str]:
@@ -368,6 +456,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Exit 0 only if all installed sidecar.json files match rendered templates byte-for-byte and no stale sidecar dirs exist.",
     )
     mode.add_argument("--check-runtime", action="store_true", help="Check both files and Antigravity's enablement/grants.")
+    mode.add_argument("--update-prompts", action="store_true", help="Patch only the existing prompt strings.")
+    mode.add_argument("--check-prompts", action="store_true", help="Check only the existing prompt strings.")
     parser.add_argument("--registry", type=Path, help="Registry path for --check-runtime (defaults beside sidecars).")
     args = parser.parse_args(argv)
     if args.registry is not None and not args.check_runtime:
@@ -385,6 +475,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         validate_paths(repo_root, python_bin)
         templates = discover_templates(template_dir)
+        if args.update_prompts or args.check_prompts:
+            return sync_existing_prompts(templates, repo_root, python_bin, target_dir, check=args.check_prompts)
     except Exception as exc:
         print(f"[FAIL] {exc}", file=sys.stderr)
         return 1

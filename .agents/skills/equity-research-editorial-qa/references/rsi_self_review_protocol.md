@@ -42,6 +42,7 @@
 > - (e) **Tier C 架构提案**（如有需用户审批的规则/宪法/Skill/定时架构升级，最多 2 条，否则为空）；
 > - (f) **下班次 3–4 条 `next_run_watch` 必验真追踪项**（必须带精确北京时间节点与客观检验标准）；
 > - (g) **发布前必须闭环的事实与载体问题**，供主会话逐项处置：已证实错误必须修正并标 `resolved`；确属官方尚未披露或源暂不可取且本期已省略/挂账的标 `deferred_data`；确属节假薄盘、暂定收盘或来源口径分歧且已通过 `data_caveats` 与正文充分透明披露、不构成事实错误的提醒项可标 `disclosed_caveat`（严禁以 `disclosed_caveat` 放行硬错）。
+> - (h) **候选原文与调研覆盖**。逐篇核对本期新稿的正反事实、复算和核心判断。逐条核对首页和各市场最新日报实际展示的政策简报，检查各链接是否支撑原句。根据十路实查材料填写覆盖范围、出处和结论，具体字段按下一节登记。
 
 ---
 
@@ -49,10 +50,33 @@
 
 每刊严禁整文件重写 `rsi_metrics.json`，须分别写裸单条运行对象根 `gold/daily/_rsi_patch.json` 与 `equity/state/_rsi_patch.json` 并调用预授权 `scripts/patch_state_dbs.py --append-gold-rsi` 与 `--append-equity-rsi` 无损追加至 `runs` 数组末尾，保留历史记录（纯网页交付，**不再记录已退役的历史页数字段**；周六 `07:30` 仅发美股主刊或半日市 `holiday_watch` 时，`reports` 仅列当期实际新发日报路径，周五滞后美股盘后终盘与 BTC ETF 官流 `pending_backfills` 挂至下周一 `0730` 美股周度前瞻主刊）。联合班次按 [共享任务提示词](../../../../automations/unified-edition.prompt.md) 与发布门禁脚本登记 `review_closure`。
 
+### 候选版本原文核验和十路调研覆盖
+
+源稿严格检查通过后，运行 `python3 scripts/patch_state_dbs.py --inspect review-candidate`。将 `candidate_sha256`、候选文件和待核事项交给独立审稿人。两轨回执使用该摘要。正文或候选数据修订后重新生成摘要，复核新版本再登记。
+
+`checks` 的五项键是 `cross_track`、`calculations`、`editorial`、`charts_and_fees` 和 `primary_sources`，各项记录读过的候选相对路径 `files` 和实查结果 `evidence`。`primary_sources` 还须有 `claims` 和 `source_urls`。每条核验写 `file`、`excerpt`、`kind`、`source_file`、`source_url`、`verification`。把出处中的段落、数据日期与口径、复算过程或推论条件写入 `verification`。`source_urls` 收录所有实际被这些核验引用的出处。
+
+自 `2026-11-29_0730` 起，每篇新稿的「复算」对应 `calculation`，「核心判断」对应 `inference`。「支持证据」和「反面证据」各自的每个直接链接都对应一条 `fact`，`file` 和 `source_file` 均为刊出该链接的 Markdown 路径。`excerpt` 取条目名后的完整单行原文，保留链接文字、标点和行内公式原写法，省略链接目标地址。用 `source_url` 填该条原始链接。核心判断还要核过依赖的假设与反证，复算要从原始出处重取输入，核对单位、时点与口径。
+
+逐项核对 `published_policy_briefs`。每张卡片的主链接和每个补充链接各登记一条 `fact`，`file` 和 `source_file` 均为 `equity/state/policy_calendar.json`，填写 `policy_brief_id`，至少一条 `excerpt` 使用完整摘要。其余可引用原样标题或摘要片段。`changed_historical_manuscripts` 中增改的稿件各附核验原句，移除的稿件登记在 `historical_removals` 并写理由。逐条对照 `previous_backfills`。需要核销时，`backfill_rechecks` 引用当班已核验事实或计算的同一 `file`、`excerpt` 和 `source_url`。同班修订也做对账。
+
+两份 `review_closure.research_coverage` 按候选的 `required_research_coverage` 登记十路，同一路在双轨填写相同记录。每路写 `lane`、`status`、`scope`、`note` 和去重的直接 `source_urls`。`scope` 要写实际查过的时间范围、市场、指标或公告类别，`note` 写已找到什么及还缺什么。按实查结果选择状态。
+
+| 状态 | 填写依据 |
+| :--- | :--- |
+| `verified` | 加 `evidence`，填 `primary_sources.claims` 中该路相关事实或复算的 `file`、`excerpt`、`source_url`。同一证据只用于一路。 |
+| `no_change` | 该路已有明确检索结果，注明时间范围、覆盖对象和无实质变化的依据。 |
+| `market_closed` | 适用于候选列入 `market_closed_research_lanes` 的市场。列表须含该市场交易所公布的休市日历，写明所沿用稿的原交易日。 |
+| `pending` | 加 `backfill`，填对应已披露 `data_caveats` 的 `track` 和 `id`。该事项须与该路市场匹配、安排在后续班次复核，同一事项只用于一路。 |
+
+每篇新稿对应的市场路使用 `verified` 或 `pending`。审稿时再判断缺口是否削弱核心结论或改变读者应对，必要时收窄判断后复审。
+
 ### `review_closure.findings[].status` 合法终态定义（`open` 将阻断发布）
 - **`resolved`**：已证实的事实、图表或结构问题已完成修正并复验；`evidence` 须为非空字符串，写清修改文件、具体改动与复验结果。
 - **`deferred_data`**：数据确实尚未官方发布或权威源暂不可取，且本期已省略该值或明确挂账；`evidence` 须为对象，必填 `source`（有效 HTTP(S) URL）、`due_edition`（晚于本期的有效期号）与 `disposition`（本期处理方式）。
 - **`disclosed_caveat`**：非硬性事实错误的数据限制（如节假薄盘流动性偏稀、暂定收盘过渡、多源微小口径差异等），且本期已在正文与 `data_caveats` 中向读者充分透明披露、不阻塞准点发刊；`evidence` 须为对象，必填非空 `disposition`（透明披露内容与影响边界说明），若提供 `source` 须为有效 HTTP(S) URL，若提供 `due_edition` 须为晚于本期的有效期号。**严禁将已证实正文/图表/算术硬错降级标为 `disclosed_caveat` 放行。**
+
+以下是旧班次的运行记录示例。现行回执的摘要、五项核验与十路覆盖按上节填写。
 
 ```json
 {

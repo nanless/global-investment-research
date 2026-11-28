@@ -377,6 +377,17 @@ def parse_daily_sort_key(p: Path) -> tuple[str, int, int, str]:
     return "0000-00-00", 0, 0, p.name
 
 
+def _daily_chart_cutoff(chart: dict | None) -> datetime | None:
+    raw = chart.get("as_of_full") if isinstance(chart, dict) else None
+    match = _REPORT_CUTOFF_RE.match(raw) if isinstance(raw, str) else None
+    if match is None:
+        return None
+    try:
+        return datetime.strptime(match[1], "%Y-%m-%d %H:%M").replace(tzinfo=BEIJING)
+    except ValueError:
+        return None
+
+
 def check_daily_contract(
     path: Path,
     meta: dict | None,
@@ -442,10 +453,8 @@ def check_daily_contract(
                     warnings.append(
                         f"{path.name}: 升级版休市守望简报建议内嵌至少 1 张矢量图（当前检测到 0 张）"
                     )
-            raw = chart.get("as_of_full")
-            cutoff = _REPORT_CUTOFF_RE.match(raw) if isinstance(raw, str) else None
             try:
-                local_cutoff = datetime.strptime(cutoff[1], "%Y-%m-%d %H:%M").replace(tzinfo=BEIJING) if cutoff else None
+                local_cutoff = _daily_chart_cutoff(chart)
                 edition_time = datetime.strptime(f"{sort_key[0]}_{sort_key[1]:04}", "%Y-%m-%d_%H%M").replace(tzinfo=BEIJING)
                 if local_cutoff is None or not (-MAX_EDITION_EARLY <= local_cutoff - edition_time <= MAX_EDITION_LAG):
                     raise ValueError
@@ -807,6 +816,17 @@ def _check_gate_3b(md_text: str, path: Path, *, is_flagship: bool, meta: dict | 
 
     # 9. Deterministic G2 / G3 / G5 / G7 / S2 & Phase D editorial depth gates (>= 2026-11-27_0730 dailies)
     if not is_flagship and sort_key[:2] >= EDITORIAL_DEPTH_CUTOVER[:2]:
+        scripts_dir = str(BASE_DIR.parent / "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        from research_depth import depth_errors
+
+        edition_id = f"{sort_key[0]}_{sort_key[1]:04d}"
+        cutoff = _daily_chart_cutoff(meta.get("chart_live") if meta else None)
+        errs.extend(
+            f"{path.name}: Gate 3B 论证深度：{problem}"
+            for problem in depth_errors(md_text, edition_id=edition_id, cutoff=cutoff)
+        )
         errs.extend(_check_shfe_night_close(path.name, body))
         errs.extend(_check_scenario_10pt_and_dots(path.name, body))
         errs.extend(_check_tense_drift(path.name, body, sort_key[0]))

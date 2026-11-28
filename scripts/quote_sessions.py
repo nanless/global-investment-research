@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta, timezone
 import re
 from typing import Any
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 CASH_INDEX_MARKETS = {"a_share": "a-share", "hk_stock": "hk-stock", "us_stock": "us-stock"}
@@ -45,6 +45,10 @@ _CASH_CODES = {symbol.removeprefix("idx_").removeprefix("etf_").upper(): market
                for symbol, market in INDEX_QUOTE_MARKETS.items()}
 _CASH_CODES.update(DAX="de-stock", SX5E="euro-stock", CAC40="fr-stock", KOSPI="kr-stock", NIFTY50="in-stock")
 _QUOTE_CLOCK = re.compile(r"(?<![\d+-])([01]?\d|2[0-3])(:[0-5]\d(?::[0-5]\d)?(?:Z|[+-]\d{2}:?\d{2})?)(?![\d:])")
+_REGIONAL_ZONE = re.compile(
+    r"(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific|Etc)"
+    r"(?:/[A-Za-z][A-Za-z0-9_+.-]*)+"
+)
 _NAMED_UTC_OFFSETS = {"EDT": -4, "EST": -5, "GMT": 0, "UTC": 0, "BST": 1, "CET": 1, "CEST": 2,
                       "HKT": 8, "JST": 9, "KST": 9}
 
@@ -65,9 +69,9 @@ def index_quote_market(group: str, row: dict) -> str | None:
     return (CASH_INDEX_MARKETS.get(group) or INDEX_QUOTE_MARKETS.get(str(symbol)) or _CASH_CODES.get(code))
 
 
-def quote_status(stamp: str) -> str:
+def _quote_phase(stamp: str) -> str:
     for pattern, label in (
-        (r"沿用|缓存", "沿用报价"), (r"官结|官方结算", "官结"), (r"午盘前|午市前", "盘中"),
+        (r"官结|官方结算", "官结"), (r"午盘前|午市前", "盘中"),
         (r"午收|午盘|早盘收|\bmidday\b", "午盘"), (r"官收|官方收盘|官方终盘|\bofficial_close\b", "官收"),
         (r"盘中|实盘|\bintraday\b", "盘中"), (r"前收|收盘|\bclose\b", "收盘参考"),
     ):
@@ -88,7 +92,13 @@ def quote_timestamp(stamp: str, observed_day: str) -> datetime | None:
         return None
     if observation.tzinfo is not None:
         return observation
-    timezone_label = stamp[clock.end():].strip().upper()
+    suffix = stamp[clock.end():].strip()
+    if regional := _REGIONAL_ZONE.match(suffix):
+        try:
+            return observation.replace(tzinfo=ZoneInfo(regional[0]))
+        except ZoneInfoNotFoundError:
+            return None
+    timezone_label = suffix.upper()
     if re.match(r"ET\b|美东", timezone_label):
         return observation.replace(tzinfo=ZoneInfo("America/New_York"))
     named = re.match(r"[A-Z]+\b", timezone_label)
@@ -166,20 +176,28 @@ def snapshot_quote_timing(
     declared_day = supplied_days[0] if supplied_days else None
     observed_day = valid_iso_date(declared_day) or stamp_day
     kind = str(row.get("quote_status") or stamp)
-    status = quote_status(kind)
+    phase = _quote_phase(kind)
+    if phase == "盘口待核" and kind != stamp:
+        phase = _quote_phase(stamp)
+    carried = row.get("stale") is True or bool(re.search(r"沿用|缓存", kind))
+    status = "沿用报价" if carried else phase
     if (raw_stamp_day and not stamp_day) or any(not valid_iso_date(value) for value in supplied_days):
         return observed_day, status, "行情日期无效"
     if len(supplied_days) == 2 and supplied_days[0] != supplied_days[1]:
         return observed_day, status, "行情日期字段不一致"
     if observed_at is None and re.search(r"(?<![\d+-])\d{1,2}:\d{2}", stamp):
         return observed_day, status, "观察时间无效或缺少完整日期"
-    if market and status == "盘中" and observed_at is None:
+    if market and phase == "盘中" and observed_at is None:
         return observed_day, status, "盘中报价须记录有日期的观察时间"
 
     cutoff_day = valid_iso_date(cutoff[:10])
     cutoff_at = quote_timestamp(cutoff, cutoff_day)
-    if market and observed_at is not None and not declared_day:
-        observed_day = observed_at.astimezone(ZoneInfo(CASH_QUOTE_SESSIONS[market][0])).date().isoformat()
+    if market and observed_at is not None:
+        zone = ZoneInfo(CASH_QUOTE_SESSIONS[market][0])
+        local_day = observed_at.astimezone(zone).date().isoformat()
+        if declared_day is not None and declared_day != local_day:
+            return observed_day, status, "行情交易日与观察时间不一致（按交易所当地时区核对）"
+        observed_day = local_day
     if (cutoff_day and observed_day > cutoff_day) or (observed_at and cutoff_at and observed_at > cutoff_at):
         return observed_day, status, "行情晚于本刊截点"
     if market and observed_day and cutoff_at:
@@ -187,13 +205,13 @@ def snapshot_quote_timing(
         if day.weekday() >= 5 or _session_types(observed_day, market, calendar_overrides) & CLOSED_SESSION_TYPES:
             return observed_day, status, "该日无此市场的现金交易"
         check_at = observed_at or cutoff_at
-        if status == "午盘" and market in MORNING_CLOSES:
+        if phase == "午盘" and market in MORNING_CLOSES:
             zone = ZoneInfo(CASH_QUOTE_SESSIONS[market][0])
             if check_at < datetime.combine(day, MORNING_CLOSES[market], zone):
                 return observed_day, status, "午盘收盘晚于记录时点或本刊截点"
-        elif status in {"官收", "收盘参考"} or (observed_at is None and status in {"盘口待核", "沿用报价"}):
+        elif phase in {"官收", "收盘参考"} or (phase == "盘口待核" and (observed_at is None or carried)):
             if not closing_quote_available(observed_day, market, check_at.isoformat(), calendar_overrides,
                                            close_delay_minutes=close_delay_minutes,
-                                           observed_closing_time=observed_at is not None and status == "官收"):
+                                           observed_closing_time=observed_at is not None and phase == "官收"):
                 return observed_day, status, "日终收盘晚于记录时点或本刊截点"
     return observed_day, status, None

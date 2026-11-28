@@ -46,6 +46,7 @@ description: >-
 - **交互 K 线引擎与 Gate S4/S5/S7 兼容**：`scripts/web_assets/kline.js` 采用双层 HiDPI `<canvas>` 渲染（杜绝空 `<svg></svg>` 占位触发 Gate S4），支持 `MA`/`BOLL`/`EMA`/`安全锚` 与 `VOL`/`MACD`/`RSI`/`KDJ`/`ATR`/`BIAS`，其 10 秒白话体检条零主动买进动词且严格服从黄金红灯锁；所有新增 CSS 类须在 `scripts/web_assets/app.css` 显式声明以过 Gate S5；`charts.html` 与 `_site/assets/klines/*.json` 均由 Gate S3/S7 联合验收零 NaN、零内部泄露、零红灯冲突。
 - **关键图表精准布局**：`H6` 按 `h6.items` 全量动态渲染不截断并自动计算画布高度（必填 `h6.sector_strip`）；`U5` 动态行高；`U6` 统一 1:1 线性刻度。
 - **排期与状态隔离**：先用 `lint_equity.py --plan <edition_id>` 确定三市刊型与复用市场（支持 `0730`/`1130`/`1800`）；`state/market_state.json` 坚持无日期规范键、多指数 `index_matrix` 与纯读者中文 `data_caveats` 数组；内部留痕隔离写入 `state/audit_ledger.md` 与 `state/RSI_*`。
+- 现金指数用 `quote_date` 或 `observation_date` 记录交易所当地交易日。`as_of` 如带时刻，填写原报价的完整日期、时刻和时区。若同时记录了交易日，换算后的当地日期须与其一致。沿用行情保留原交易日和盘口类型。核实官收、午收在记录时点和本刊截点均已可用。沿用盘中行情须保留原观察时刻。交易时段参阅 [上交所交易规则](https://www.sse.com.cn/lawandrules/sselawsrules2025/stocks/exchange/c/c_20260424_10816482.shtml)、[港交所证券交易时段](https://www.hkex.com.hk/Services/Trading-hours-and-Severe-Weather-Arrangements/Trading-Hours/Securities-Market?sc_lang=en)及[纽交所交易时段](https://www.nyse.com/trade/trading-information)。
 
 ---
 
@@ -53,7 +54,8 @@ description: >-
 
 出版与落盘阶段（Step 4–5）须同步核验 [master-research-and-sources-playbook.md](../equity-research-editorial-qa/references/master-research-and-sources-playbook.md) 中的出版硬门槛，防止浅薄摘要或跨班次脏数据上线：
 - **深度底线与移动端分块澄清**：单段/列表字数约束仅为移动端清晰阅读分块，严禁据此压缩成 7 段简报；A/港主刊须达 **`≥ 4,200–5,500` 字**（含首屏外 ≥2 个深度专题与完整 5 环政策传导链），美股主刊/守望刊 **`≥ 3,500–5,000` 字**（`holiday_watch` 须含 `≥ 60%` 全新增量、克隆前班 `≤ 35%`），核心数字正文复读 `≤ 3 次`，四情景 10 点条须分市场差异化且零反引号。
-- **截点漂移防线（Cutoff Drift Guard）**：若距调研启动已超 **45 分钟**且期间有重大预定事件（`18:30` 定盘、`19:00` 财报电话会、`20:00–21:00` SOFR/美宏观、`12:00` 南向等）落地，先做定向增量补刷更新 `as_of` 与正文再送检，严禁发布过时“待公布”文案。
+- 锁稿前若距暂定截点超 45 分钟，重新查定时披露。有效窗口内采用新资料时，先确定新截点，再复核同口径行情与跨轨时序。锁稿截点后发布的资料单列后续观察。补录截点前已公开的重要资料后，按黄金、权益顺序复跑严检，生成新摘要交盲审。
+- 每篇新稿与守望刊须有「关键结论与失效条件」六项正文及原句核验。写法见 [权益刊规](../../../equity/DAILY_REPORT_SPEC.md) 和 [投研手册](../equity-research-editorial-qa/references/master-research-and-sources-playbook.md)。
 - **送检前 4 项卫生清扫**：在运行 `lint_equity.py --strict` 前完成 ① 按原编号复查本班到期及前序逾期的挂账；② 4 点跨库联动（重算全部 27 对 A/H、刷新所有 `≥ 5%` 异动 ETF/个股并清除过时阻力位旧述、同步全部 6 只兄弟纳指 100 ETF【`513100`/`159941`/`513300`/`159632`/`159501`/`159696`，另含同系纳指科技 `159509`】与 A/H 孪生股、同步 `qdii_channel_comparison`/`key_2026_rules`）；③ `18:00` 晚刊跨 4 JSON 与源稿清扫 `午收`/`11:30`/`12:00`/`10:30复牌` 午盘残迹；④ 在 `state/audit_ledger.md` 显式登记旗舰 5 条触发核查（尤须核验 200 日/200 周线突破与框架级政策落地）。
 
 ---

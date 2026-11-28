@@ -8,8 +8,8 @@
 
 ## 一、读者可见五大绝对红线与纯网页量化排版标准
 
-1. **零工程、后台/RSI 噪声与说教口号泄露**：面向读者的全部文档、JSON（含 `multi_asset_channels.json`、`etf_universe.json`、`deep_dossiers.json`、`klines/*.json`）、`data_caveats` 与渲染后 SVG（含正文、`kpis`、`chart_live`、页眉页脚）中，严禁出现版本号（`V9.x`/`V10.x`）、`Subagent`、`红队`/`法证`、Python 脚本名（含 `patch_state_dbs.py`/`svg_geometry.py`/`fetch_kline_data.py`）、内部规范或状态/快照/补丁/账本/RSI 文件名与术语（`AGENTS.md`/`GEMINI.md`/`DAILY_REPORT_SPEC.md`/`DAILY_FORMAT_SPEC.md`/`SKILL.md`/`sidecar.json`/`permissions.json`/`unified-edition.prompt.md`/`market_state.json`/`data_snapshot.json`/`master_snapshot.json`/`_edition_patch.json`/`_ledger_patch.json`/`_rsi_patch.json`/`_audit_patch.json`/`_rollover_patch.json`/`_archive_patch.json`/`audit_ledger.md`/`RSI_PLAYBOOK`/`rsi_metrics.json`/`Meta-RSI`/`next_run_watch`/`Tier A/B/C`）、API 公告编号、原始 CSV 名及内部 Diff 表。禁用居高临下的说教口号（`1 分钟定心丸`、`小白词典`、`直接抄`、`蠢事`、`保命铁律`）。**严禁将后台审计腔搬上主标题或导语**（禁写「旧缺口清零」「挂账核销成绩单」等后台运维话术，正文不塞冗余核销成绩单表）。全部溯源隔离写入 `state/audit_ledger.md`，自评与进化隔离写入 `state/RSI_PLAYBOOK.md` 与 `state/rsi_metrics.json`。
-2. **反引号代码白名单**：严禁对普通数字、涨跌幅、金额、股票中文名、口诀或概念套反引号 `` ` ``；**仅允许对股票、ETF、可转债、期货、指数代码**（如 `000001`、`601398`、`03067`、`563020`、`113050`、`IF2612`、`BRK.B`、`SGOV`）轻标。
+1. **零工程、后台/RSI 噪声与说教口号泄露**：面向读者的全部文档、JSON（含 `multi_asset_channels.json`、`etf_universe.json`、`deep_dossiers.json`、`klines/*.json`）、`data_caveats` 与渲染后 SVG（含正文、`kpis`、`chart_live`、页眉页脚）中，严禁出现版本号（`V9.x`/`V10.x`）、`Subagent`、`红队`/`法证`、Python 脚本名（含 `patch_state_dbs.py`/`svg_geometry.py`/`fetch_kline_data.py`）、内部规范或状态/快照/补丁/账本/RSI 文件名与术语（`AGENTS.md`/`GEMINI.md`/`DAILY_REPORT_SPEC.md`/`DAILY_FORMAT_SPEC.md`/`SKILL.md`/`sidecar.json`/`permissions.json`/`unified-edition.prompt.md`/`market_state.json`/`data_snapshot.json`/`master_snapshot.json`/`_edition_patch.json`/`_ledger_patch.json`/`_rsi_patch.json`/`_audit_patch.json`/`_rollover_patch.json`/`_archive_patch.json`/`audit_ledger.md`/`RSI_PLAYBOOK`/`rsi_metrics.json`/`Meta-RSI`/`next_run_watch`/`Tier A/B/C`）、API 公告编号、原始 CSV 名及内部 Diff 表。禁用居高临下的说教口号（`1 分钟定心丸`、`小白词典`、`直接抄`、`蠢事`、`保命铁律`）。**严禁将后台审计腔搬上主标题或导语**（禁写「旧缺口清零」「挂账核销成绩单」等后台运维话术，正文不塞冗余核销成绩单表）。正文保留读者核对事实所需的原始出处。内部核查过程记入 `state/audit_ledger.md`，自评与进化记入 `state/RSI_PLAYBOOK.md` 与 `state/rsi_metrics.json`。
+2. **反引号代码白名单**：股票、ETF、可转债、期货、指数代码（如 `000001`、`601398`、`03067`、`563020`、`113050`、`IF2612`、`BRK.B`、`SGOV`）可以用反引号轻标。「复算」的完整公式也用一对行内反引号。普通数字、涨跌幅、金额、股票中文名、口诀及情景概率条均用正文格式。
 3. **纯网页排版密度、反重复读与 Gate 3B 量化目标与警告线**：
    - **封面主标题**：写作目标 **日报 ≤ 27 字 / 旗舰手册 ≤ 36 字**；Gate 3B 门禁警告线 **日报 > 32 字 / 旗舰 > 38 字**；
    - **开篇一句话结论与导语**：一句话结论写作目标 **≤ 50 字**（Gate 3B 门禁警告线 **> 60 字**）；开篇顶部引述导语块总长 **≤ 200 字**（推荐 2 段紧凑导语合计 ≤ 160 字）；**反重复读红线**：同一核心数字（如关键点位、收益率或成交额）在正文自然段中重复提及 **≤ 3 次**，避免首尾来回复读；
@@ -92,6 +92,14 @@
 - **小白三层递进 × 四层洋葱映射**：**L0（30 秒红绿灯白话结论与仓位动作）** → **L1（3 分钟结论型主线 + 10 万/1 万元双刻度钱包实算与三步怎么买）** → **L2（机构级 7 维大盘因果 + 12 大多元渠道与重点 ETF 雷达 + 焦点股 7 维深研拆解）** → **L3（文末免费官方数据速查 + 待补核/透明披露项 + 关键词白话速查）**。
 - **升级版 3 层术语标准**：`DXY`、`COT`、`CDS`、`ERP`、`IRR` 移出裸用名单，首次出现必配简短白话括注或交由网站术语白话浮窗解释；正文避免裸写会触发 Linter 告警的 `ON RRP`/`IOPV`/`数字+bp`/`熊平`/`¢` 及裸期限 `2Y/3Y/5Y/10Y/20Y/30Y`；严禁生僻卖方行话、内部工程词及居高临下说教口号。
 - **图表“清晰四件套”**：结论型主标题 + `viewBox` 850 下字号 `≥ 9.0` 零重叠 + 灰色常态带/警戒线 + 图底 `💡 一句话看懂这张图`。
+
+### 5. 关键结论与失效条件
+
+自 `2026-11-29_0730` 起，A 股、港股和美股的每篇新日报均在机构深研部分增加 `## 关键结论与失效条件`，适用于主刊和守望刊。将区段置于文末 `DAILY_META_JSON` 之前。日期更早的沿用稿保留原有版式和观察日期。
+
+在一个二级标题下写六条可见的单行列表。格式为 `- **核心判断**：…`，依次写核心判断、传导机制、支持证据、反面证据、复算和失效条件。围绕本市场当班最重要的判断展开。支持和反面证据分别链接到不同的直接 HTTPS 出处。说明反面事实会在什么条件下削弱判断，并写清推论依赖的假设。复算用同口径数据、带单位的结果和一条行内算式。失效条件指出观察指标、比较方向、带单位的阈值、观察期限及触发后的处理。绝对期限须晚于本文实际北京时间截点。
+
+写稿前对照[完整写法和算式示例](../.agents/skills/equity-research-editorial-qa/references/master-research-and-sources-playbook.md#4-每篇新刊的论证与失效条件)，发前按[审稿凭证规则](../.agents/skills/equity-research-editorial-qa/references/rsi_self_review_protocol.md#候选版本原文核验和十路调研覆盖)核复算、判断和两个方向的原始证据。
 
 ---
 

@@ -24,6 +24,16 @@ from lint_equity import (
 KPI_CARDS = [{"label": "数据", "val": "1", "sub": "测试"} for _ in range(4)]
 WATCH = "mode_2_watch_brief"
 ALL_CLOSED = "mode_3_index_changelog_only"
+RESEARCH_DEPTH = """
+## 关键结论与失效条件
+
+- **核心判断**：利差较窄，利率变化对估值的支持有限。
+- **传导机制**：折现率下降会提高远期盈利的当前价值。
+- **支持证据**：同口径长短端收益率差距较小。[美国财政部收益率曲线](https://home.treasury.gov/resource-center/data-chart-center/interest-rates)
+- **反面证据**：融资成本可能仍然较高，限制估值回升幅度。[联储公开市场操作](https://www.federalreserve.gov/monetarypolicy/openmarket.htm)
+- **复算**：同口径长短端收益率相差 `3.25 - 3.10 = 0.15` 个百分点。
+- **失效条件**：未来 2 个交易日内，长短端收益率差跌破 10 个基点时撤回判断。
+"""
 
 
 def holiday(day, kind, markets, **fields):
@@ -138,7 +148,8 @@ class EquityWorkflowTests(unittest.TestCase):
             shutil.copy2(script, equity / script.name)
         scripts = self.root / "scripts"
         scripts.mkdir()
-        for module in ("source_links.py", "svg_geometry.py", "visual_widgets.py", "ah_dividends.py", "inventory_evidence.py", "quote_sessions.py"):
+        for module in ("source_links.py", "svg_geometry.py", "visual_widgets.py", "ah_dividends.py",
+                       "inventory_evidence.py", "quote_sessions.py", "research_depth.py"):
             shutil.copy2(ROOT / "scripts" / module, scripts / module)
         self.state_path = equity / "state/market_state.json"
         self.gold_path = self.root / "gold/data_snapshot.json"
@@ -242,8 +253,9 @@ class EquityWorkflowTests(unittest.TestCase):
         }
         path = self.root / "equity/daily" / name
         timing = "黑五 06:00 盘后终盘已结束。" if day == "2026-11-28" and market == "us_stock" else ""
+        depth = RESEARCH_DEPTH if edition >= "2026-11-29_0730" else ""
         path.write_text(
-            f"# 权益简报\n\n本刊检查交付形态，覆盖期铜。{timing}\n\n"
+            f"# 权益简报\n\n本刊检查交付形态，覆盖期铜。{timing}\n\n{depth}"
             f"<!-- DAILY_META_JSON {json.dumps(spec, ensure_ascii=False)} -->\n",
             encoding="utf-8",
         )
@@ -493,6 +505,24 @@ class EquityWorkflowTests(unittest.TestCase):
         result = self.lint("--strict", str(md))
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("未与 a_share_market_report_2026_11.md 原子同步", result.stdout)
+
+    def test_new_main_and_holiday_watch_require_visible_research_depth(self):
+        self.advance("2026-12-24_0730")
+        for market, kind in (("a_share", "main"), ("hk_stock", "holiday_watch"), ("us_stock", "main")):
+            with self.subTest(market=market, kind=kind):
+                path = self.issue(market, kind)
+                raw = path.read_text()
+                result = self.lint("--strict", str(path))
+                self.assertNotIn("论证深度", result.stdout + result.stderr)
+                path.write_text(raw.replace(RESEARCH_DEPTH, f"\n```markdown\n{RESEARCH_DEPTH}\n```\n"))
+                result = self.lint("--strict", str(path))
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("论证深度：须有唯一可见", result.stdout)
+
+        self.advance("2026-11-28_0730")
+        path = self.issue("us_stock", "holiday_watch")
+        result = self.lint("--strict", str(path))
+        self.assertNotIn("论证深度", result.stdout + result.stderr)
 
     def test_backfill_and_archive_duplicates_fail(self):
         self.advance("2026-11-28_0730")

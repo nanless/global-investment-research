@@ -1,4 +1,4 @@
-from contextlib import closing, redirect_stderr
+from contextlib import closing, redirect_stderr, redirect_stdout
 from io import StringIO
 import json
 from pathlib import Path
@@ -12,6 +12,62 @@ from scripts import install_sidecars, publish_site as publish
 
 
 class SidecarRuntimeTests(unittest.TestCase):
+    def test_prompt_sync_changes_only_the_existing_prompt_literal(self):
+        with TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
+            root = Path(tmp)
+            templates = root / "automations" / "sidecars"
+            templates.mkdir(parents=True)
+            (templates.parent / "unified-edition.prompt.md").write_text("__RUN_SLOT__ 班新提示\n", encoding="utf-8")
+            target = root / "tasks"
+            old = '旧提示\n读取当班报告'
+            files = {}
+            for sidecar, schedule in install_sidecars.SCHEDULES.items():
+                slot = install_sidecars.SLOTS[sidecar]
+                (templates / f"{sidecar}.template.json").write_text("{}", encoding="utf-8")
+                path = target / sidecar / "sidecar.json"
+                path.parent.mkdir(parents=True)
+                args = json.dumps([schedule, "agentapi", "new-conversation", "--model=custom", "--", old])
+                original = ('{\r\n "args": '+args+',\r\n "agent_permissions" : {"custom" : ["keep","\\u8bbe"]}\r\n}\r\n').encode()
+                path.write_bytes(original)
+                files[path] = original.replace(json.dumps(old).encode(), json.dumps(f"{slot} 班新提示\n", ensure_ascii=False).encode())
+
+            found = install_sidecars.discover_templates(templates)
+            with redirect_stderr(StringIO()):
+                self.assertEqual(install_sidecars.sync_existing_prompts(found, root, "/python", target, check=True), 1)
+            self.assertEqual(install_sidecars.sync_existing_prompts(found, root, "/python", target, check=False), 0)
+            for path, expected in files.items():
+                self.assertEqual(path.read_bytes(), expected)
+            self.assertEqual(install_sidecars.sync_existing_prompts(found, root, "/python", target, check=True), 0)
+
+    def test_prompt_sync_locates_the_top_level_sixth_argument_with_json_escapes(self):
+        with TemporaryDirectory() as tmp, redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            root = Path(tmp)
+            sidecar_id, slot = next(iter(install_sidecars.SLOTS.items()))
+            templates = root / "automations" / "sidecars"
+            templates.mkdir(parents=True)
+            (templates.parent / "unified-edition.prompt.md").write_text("__RUN_SLOT__ 新提示\n", encoding="utf-8")
+            found = [(sidecar_id, templates / f"{sidecar_id}.template.json")]
+            target = root / "tasks"
+            path = target / sidecar_id / "sidecar.json"
+            path.parent.mkdir(parents=True)
+            prefix = json.dumps([install_sidecars.SCHEDULES[sidecar_id], "agentapi", "new-conversation", "--model=custom", "--"])[:-1]
+            literal = r'"旧提示\/段落\u000a\u7ed3\u675f"'
+            before = f'{{"nested":{{"args":[{literal}]}}, "arg\\u0073":{prefix}, '
+            after = f'], "same_literal":{literal}}}\r\n'
+            original = (before + literal + after).encode()
+            path.write_bytes(original)
+            self.assertEqual(install_sidecars.sync_existing_prompts(found, root, "/python", target, check=True), 1)
+            self.assertEqual(path.read_bytes(), original)
+            self.assertEqual(install_sidecars.sync_existing_prompts(found, root, "/python", target, check=False), 0)
+            expected = before + json.dumps(f"{slot} 新提示\n", ensure_ascii=False) + after
+            self.assertEqual(path.read_bytes(), expected.encode())
+
+            duplicate = ('{"args": [], ' + expected[1:]).encode()
+            path.write_bytes(duplicate)
+            with self.assertRaisesRegex(ValueError, "duplicate top-level args"):
+                install_sidecars.sync_existing_prompts(found, root, "/python", target, check=False)
+            self.assertEqual(path.read_bytes(), duplicate)
+
     def test_presets_with_the_terminal_sandbox_disabled_fail_the_runtime_check(self):
         sidecar_id = "test-sidecar"
         project_id = "test-project"

@@ -748,6 +748,73 @@ class GoldWorkflowTests(unittest.TestCase):
                 errors, _ = lint.check_file(report, snap, master)
                 self.assertTrue(any("术语/自嗨逃逸" in e for e in errors), errors)
 
+    def test_future_gold_requires_auditable_prose_arithmetic_and_falsifier(self):
+        manuscript = ARCHIVED_REPORT.read_text()
+        support_url = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates"
+        opposition_url = "https://www.federalreserve.gov/monetarypolicy/openmarket.htm"
+        section = f"""
+## 关键结论与失效条件
+
+- **核心判断**：持有黄金的相对成本有望缓慢下降。
+- **传导机制**：实际利率回落可降低持有无息资产的机会成本。
+- **支持证据**：长短端同口径收益率之间的差值较小。[收益率曲线]({support_url})
+- **反面证据**：中间传导还受隔夜融资成本限制。[公开市场操作]({opposition_url})
+- **复算**：同口径长短端收益率相差 `3.25% − 3.10% = 0.15` 个百分点。
+- **失效条件**：未来 2 个交易日内，长短端收益率差扩大至 20 个基点以上时撤回判断。
+"""
+        _, _, rendered, _ = build_daily.parse_markdown_to_html(section)
+        self.assertIn("<h2>关键结论与失效条件</h2>", rendered)
+        self.assertIn(f'href="{opposition_url}"', rendered)
+        self.assertIn('<code class="inline-code">3.25% − 3.10% = 0.15</code>', rendered)
+
+        def problems(edition, text, cutoff=None):
+            suffix = {"0730": "早报", "1130": "午报", "1800": "晚报"}[edition[-4:]]
+            stamp = cutoff or f"{edition[:10]} {edition[11:13]}:{edition[13:15]}"
+            text = _modify_directive(
+                text, "DAILY_META", lambda meta: meta.update(edition_id=edition, as_of_short=stamp, timestamp=stamp),
+            )
+            report = self.path / f"{edition}_{suffix}_黄金深度研报.md"
+            report.write_text(text, encoding="utf-8")
+            errors, _ = lint.check_file(report, _fixture(), _read_json(GOLD / "master_snapshot.json"))
+            return [error for error in errors if "论证深度" in error]
+
+        self.assertEqual(problems("2026-11-28_1800", manuscript), [])
+        for slot in ("0730", "1130", "1800"):
+            with self.subTest(slot=slot):
+                edition = f"2026-11-29_{slot}"
+                self.assertIn("唯一可见", problems(edition, manuscript)[0])
+                self.assertEqual(problems(edition, manuscript + section), [])
+
+        edition = "2026-11-29_0730"
+        for replacement, error in (
+            (section.replace("0.15`", "0.16`"), "正确的行内算式"),
+            (section.replace("0.15`", "0`"), "正确的行内算式"),
+            (section.replace("3.25% − 3.10% = 0.15", "3 / 0 = 15%"), "正确的行内算式"),
+            (section.replace("3.25% − 3.10% = 0.15", "1 / 3 = 33.3%"), "正确的行内算式"),
+            (section.replace(support_url, "https://home.treasury.gov/?utm_source=fixture"), "直接 HTTPS 出处"),
+            (section.replace(opposition_url, support_url + "?utm_medium=link#plot"), "重复引用"),
+            (section.replace(f"[公开市场操作]({opposition_url})", f"`[公开市场操作]({opposition_url})`"), "直接 HTTPS 出处"),
+            (section.replace("受隔夜融资成本限制", "需要持续观察趋势"), "如何削弱判断"),
+            (section.replace("未来 2 个交易日内", "过去 2 个交易日内"), "有效观察期限"),
+            (section.replace("未来 2 个交易日内", "2026-11-29 06:00 前"), "有效观察期限"),
+            (section.replace("20 个基点以上", "明显走阔"), "带单位的比较阈值"),
+            (section.replace("实际利率回落可降低持有无息资产的机会成本。", "待填写。"), "传导机制须写出具体内容"),
+            (f"\n<!--{section}-->\n", "唯一可见"),
+            (section + section, "唯一可见"),
+        ):
+            with self.subTest(error=error, replacement=replacement.strip()[:45]):
+                self.assertTrue(any(error in message for message in problems(edition, manuscript + replacement)))
+
+        ratio = section.replace("同口径长短端收益率相差 `3.25% − 3.10% = 0.15` 个百分点",
+                                "20 个观察对象中有 3 个指标改善，占比为 `3 / 20 = 15%`")
+        self.assertEqual(problems(edition, manuscript + ratio), [])
+        rounded = ratio.replace("20 个观察对象中有 3 个指标改善，占比为 `3 / 20 = 15%`",
+                                "3 个观察对象中有 1 个指标改善，占比约为 `1 / 3 ≈ 33.3%`")
+        self.assertEqual(problems(edition, manuscript + rounded), [])
+        deadline = section.replace("未来 2 个交易日内", "2026-11-29 11:45 前")
+        self.assertEqual(problems(edition, manuscript + deadline), [])
+        self.assertIn("有效观察期限", problems(edition, manuscript + deadline, cutoff="2026-11-29 12:00")[0])
+
     def test_holiday_half_day_provisional_close_expires_after_three_days(self):
         # 2026-11-27 is a registered holiday half-day (early_close) in _calendar_fixture().
         # Within 3 days (cutoff 2026-11-30 18:00 BJT == 2026-11-30 05:00 EST): provisional_close passes.

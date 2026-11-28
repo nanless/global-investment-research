@@ -34,7 +34,7 @@
      | **第三档 · 门禁硬拦** | **全篇拦截（含 Layer 2/3 与全部组件，含 `DAILY_GLOSSARY`）** | 内部版本号（`V2.x/V5.x/V6.x/V7.x`）、工程术语（`Subagent`/`红队`/`法证`）及一切内部文件名（`data_snapshot.json`/`master_snapshot.json`/`market_state.json`/`multi_asset_channels.json`/`etf_universe.json`/`deep_dossiers.json`/`policy_calendar.json`/`market_calendar.json`/`_edition_patch.json`/`_ledger_patch.json`/`_rsi_patch.json`/`_audit_patch.json`/`_rollover_patch.json`/`_archive_patch.json`/`RSI_PLAYBOOK(.md)`/`rsi_metrics.json`/`AGENTS.md`/`SKILL.md`/`patch_state_dbs.py`/`svg_geometry.py`/`fetch_kline_data.py`/`realtime_monitor.py` 等任意 `*.py`）；全篇拦截 6 个居高临下口号（`小白词典`/`直接抄`/`蠢事`/`1分钟定心丸`/`1 分钟定心丸`/`保命铁律`） |
      | **第三档 · 门禁硬拦** | **Layer 0–1 拦截** | 生僻卖方量化词（`stop-through`、`IFRS 9`、`HQLA`、`FVOCI`、`ROTCE`、`Call Wall`/`Put Wall`、`负 Gamma`、`R²=`）、未消歧人名（`Daniel Ghali`/`Michael Hsueh`）、工程路数（`子代理`/`63 路`）、赌徒口语（`梭哈`、`做T`、`短线波段`、`高弹性`）、跨市涨跌色混用（`收红`/`收绿`/`翻红`/`翻绿`）、平行打分（`六灯`、`X/6`） |
 
-   - **标点、煽动词与排版干净度**：所有论证区分 **【客观事实】/【逻辑推论】/【概率与失效边界】**；Layer 0–1 感叹号必须为 **0**（FAIL），收敛新刊全篇 **≤5**（旧刊 ≤2）；全文严禁 **13 个夸张煽动词**；全篇**加粗文字密度 ≤14%**；**裸数字、金额与百分比不套反引号**（仅证券/期货/基金代码如 `` `518660` ``、`` `008142` ``、`` `GCZ26` ``、`` `au2702` `` 可用反引号）。
+   - **标点、煽动词与排版干净度**：所有论证区分 **【客观事实】/【逻辑推论】/【概率与失效边界】**；Layer 0–1 感叹号必须为 **0**（FAIL），收敛新刊全篇 **≤5**（旧刊 ≤2）；全文严禁 **13 个夸张煽动词**；全篇**加粗文字密度 ≤14%**；**普通数字、金额与百分比用正文格式**。证券、期货、基金代码及「复算」的完整算式可用行内反引号。
 5. **高信息密度 + 透明缺口 + 跨时区因果红线**：
    - 关键指标配齐 **`[当前读数 + 历史水位 + 决策含义]`**；未披露或暂定数据统一写入快照 `data_caveats`（纯读者中文、零内部文件名）并在文中透明提示；
    - **跨时区铁律**：严禁把国内 02:30 夜盘收盘与纽约 06:00 终盘之间 3.5 小时的时差当成“国内供需溢价”（溢价必须同时间戳换算）；严禁把 05:00 等美盘尾段讲话因果倒置地归因到 02:30 已收盘的沪金/上金所夜盘。

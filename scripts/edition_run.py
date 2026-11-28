@@ -636,6 +636,7 @@ def check_edition_reviews(
 
     candidate = None
     historical_changes = []
+    research_coverage = None
     for track, file in (("gold", "gold/daily/rsi_metrics.json"), ("equity", "equity/state/rsi_metrics.json")):
         document = json.loads(read_candidate(file))
         reviews = document.get("runs") if isinstance(document, dict) else None
@@ -656,13 +657,19 @@ def check_edition_reviews(
                     historical_changes = review_evidence.inspect_changed_historical_manuscripts(
                         ROOT if sha else root, candidate, baseline=base_sha or "HEAD", revision=sha,
                     )
+            closure = matches[0]["review_closure"]
             review_evidence.validate_receipt(
-                matches[0]["review_closure"], candidate, file, read=read_candidate, historical_changes=historical_changes,
+                closure, candidate, file, read=read_candidate, historical_changes=historical_changes,
             )
+            if edition[:15] >= review_evidence.RESEARCH_REVIEW_CUTOVER:
+                coverage = {row["lane"]: row for row in closure["research_coverage"]}
+                if research_coverage is not None and coverage != research_coverage:
+                    raise ValueError(f"{file} research_coverage differs from the other track for {edition}.")
+                research_coverage = coverage
             if base_sha is not None and edition[:15] > review_evidence.LAST_LEGACY_BACKFILL_SLOT:
                 path = review_evidence.BACKFILL_STATE_PATHS[track]
                 review_evidence.validate_backfill_rechecks(
-                    matches[0]["review_closure"], edition, track,
+                    closure, edition, track,
                     git_value("show", f"{base_sha}:{path}").encode("utf-8"), read_candidate(path),
                 )
 

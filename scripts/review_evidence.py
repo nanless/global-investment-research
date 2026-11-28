@@ -10,16 +10,24 @@ import json
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
+import sys
+from urllib.parse import urlsplit
 
 if __package__:
+    from .research_depth import RESEARCH_DEPTH_STARTS, depth_row_urls, depth_rows, markdown_prose
     from .source_links import is_https_source, policy_brief_links
 else:
+    from research_depth import RESEARCH_DEPTH_STARTS, depth_row_urls, depth_rows, markdown_prose
     from source_links import is_https_source, policy_brief_links
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from equity.edition_plan import edition_plan
 
 
 LAST_LEGACY_EDITION = ("2026-11-28", 1130, 1)
 LAST_LEGACY_CLAIMS_SLOT = "2026-11-28_1800"
 LAST_LEGACY_BACKFILL_SLOT = "2026-11-28_1800"
+RESEARCH_REVIEW_CUTOVER = "2026-11-29_0730"
 CHECK_IDS = (
     "cross_track",
     "calculations",
@@ -35,6 +43,10 @@ PUBLIC_DAILY_PATTERNS = {
 }
 PUBLIC_LEDGER_PREFIXES = {"gold": ("CHANGELOG_", "AUDIT_LOG_"), "equity": ("CHANGELOG_",)}
 STATE_PATH = "equity/state/market_state.json"
+GOLD_CALENDAR_PATH = "gold/market_calendar.json"
+CHANNELS_PATH = "equity/state/multi_asset_channels.json"
+ETFS_PATH = "equity/state/etf_universe.json"
+DOSSIERS_PATH = "equity/state/deep_dossiers.json"
 BACKFILL_STATE_PATHS = {"gold": "gold/data_snapshot.json", "equity": STATE_PATH}
 BACKFILL_KINDS = {"gold": ("data_caveats",), "equity": ("data_caveats", "pending_backfills")}
 BACKFILL_ID_RE = re.compile(r"[a-z0-9][a-z0-9_-]*")
@@ -44,7 +56,7 @@ MARKDOWN_LINK_RE = re.compile(r"\[([^\]\n]+)\]\(([^)\s]+)\)")
 FIXED_PATHS = (
     "gold/data_snapshot.json",
     "gold/master_snapshot.json",
-    "gold/market_calendar.json",
+    GOLD_CALENDAR_PATH,
     "gold/黄金跨世纪周期与2026-2030终审研究报告.md",
     "gold/daily/SCORECARD.md",
     "gold/daily/AUDIT_LOG.md",
@@ -53,13 +65,48 @@ FIXED_PATHS = (
     "equity/daily/SCORECARD.md",
     "equity/daily/CHANGELOG.md",
     "equity/state/audit_ledger.md",
-    "equity/state/multi_asset_channels.json",
-    "equity/state/etf_universe.json",
-    "equity/state/deep_dossiers.json",
+    CHANNELS_PATH,
+    ETFS_PATH,
+    DOSSIERS_PATH,
     POLICY_CALENDAR_PATH,
     *(f"equity/report_meta_{market}.json" for market in MARKETS),
     *(f"equity/{market}_market_report_latest.md" for market in MARKETS),
 )
+RESEARCH_LANES = {
+    "gold": "国内外贵金属、价差和资金流",
+    "a_share": "A 股指数、成交、资金和公告",
+    "hk_stock": "港股指数、HIBOR、互联互通和公告",
+    "us_stock": "美股指数、利率、流动性和公告",
+    "cross_asset": "跨资产宏观、利率、汇率、大宗和非美市场",
+    "community": "内地、香港、美国社区线索和辟谣",
+    "domestic_channels": "现金、存款、债券、公募理财、保险和税优渠道",
+    "cross_border_channels": "外币、跨境基金、转债、REITs、非金商品、私募与打新反诈",
+    "etfs": "当班适用的 ETF 溢价、申赎、规模和费率",
+    "focus_stocks": "当班焦点股七维与过去 24 小时官方公告",
+}
+LANE_STATE_FILES = {
+    "gold": {BACKFILL_STATE_PATHS["gold"]},
+    **dict.fromkeys(MARKETS, {STATE_PATH}),
+    "cross_asset": {STATE_PATH, BACKFILL_STATE_PATHS["gold"], POLICY_CALENDAR_PATH},
+    "community": {POLICY_CALENDAR_PATH},
+    "domestic_channels": {CHANNELS_PATH},
+    "cross_border_channels": {CHANNELS_PATH},
+    "etfs": {ETFS_PATH},
+    "focus_stocks": {DOSSIERS_PATH},
+}
+MARKET_CALENDAR_HOSTS = {
+    "a_share": {"sse.com.cn", "szse.cn", "bse.cn"},
+    "hk_stock": {"hkex.com.hk", "hkexnews.hk"},
+    "us_stock": {"nyse.com", "nasdaq.com", "nasdaqtrader.com", "cboe.com"},
+}
+LANE_BACKFILL_MARKETS = {
+    "gold": {"gold"},
+    **{market: {market} for market in MARKETS},
+    "cross_asset": {"global", "gold", "rates_bonds_core", "non_us_global_satellite", "us_stock", "cn_macro"},
+    **dict.fromkeys(("community", "etfs", "focus_stocks"), {"global", *MARKETS}),
+    **dict.fromkeys(("domestic_channels", "cross_border_channels"),
+                    {"global", "a_share", "hk_stock", "rates_bonds_core", "non_us_global_satellite"}),
+}
 
 
 def _policy_briefs(raw: bytes | str) -> dict[str, dict]:
@@ -149,11 +196,22 @@ def snapshot(
     featured_policy_briefs = []
     published_policy_briefs = []
     archived_content = set()
+    closed_research_lanes = []
+    current_equity = {
+        market: path for market, path in zip(MARKETS, equity_paths) if _equity_edition(path) == edition
+    }
     if edition[:15] > LAST_LEGACY_CLAIMS_SLOT:
         archived_content = published_dailies.difference(gold, equity_paths) | _public_ledger_archive_paths(daily_names)
     for path in (*FIXED_PATHS, *gold, *equity_paths, *sorted(archived_content)):
         raw = read(path)
         digests[path] = hashlib.sha256(raw).hexdigest()
+        if path == GOLD_CALENDAR_PATH and edition[:15] >= RESEARCH_REVIEW_CUTOVER:
+            plan, errors = edition_plan(edition, state, json.loads(raw))
+            if not errors:
+                closed_research_lanes = [
+                    market for market, entry in plan["markets"].items()
+                    if entry["reason"] == "calendar_reuse" and market not in current_equity
+                ]
         if path == POLICY_CALENDAR_PATH and edition[:15] > LAST_LEGACY_CLAIMS_SLOT:
             for brief_id, brief in _policy_briefs(raw).items():
                 details = {"id": brief_id, "headline": brief.get("headline"), "source_urls": policy_brief_links(brief)}
@@ -165,15 +223,20 @@ def snapshot(
                         **{field: brief[field] for field in ("authority", "date_cst", "time_cst") if field in brief},
                     })
     encoded = json.dumps(digests, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return {
+    candidate = {
         "edition_id": edition,
         "candidate_sha256": hashlib.sha256(encoded).hexdigest(),
-        "files": digests,
-        "current_manuscripts": [*gold, *(path for path in equity_paths if _equity_edition(path) == edition)],
+        "current_manuscripts": [*gold, *current_equity.values()],
         "check_ids": list(CHECK_IDS),
-        "featured_policy_briefs": featured_policy_briefs,
-        "published_policy_briefs": published_policy_briefs,
     }
+    if edition[:15] >= RESEARCH_REVIEW_CUTOVER:
+        candidate.update(
+            required_research_coverage=RESEARCH_LANES.copy(), market_closed_research_lanes=closed_research_lanes,
+        )
+    candidate.update(
+        featured_policy_briefs=featured_policy_briefs, published_policy_briefs=published_policy_briefs, files=digests,
+    )
+    return candidate
 
 
 def _equity_edition(path: str) -> str:
@@ -398,9 +461,124 @@ def validate_receipt(
     ):
         raise ValueError(f"{label} primary_sources check requires distinct public HTTPS source URLs.")
     _validate_claims(checks["primary_sources"], candidate, label, read)
+    if candidate["edition_id"][:15] >= RESEARCH_REVIEW_CUTOVER:
+        _validate_research_coverage(closure, candidate, label, read)
     if candidate["edition_id"][:15] > LAST_LEGACY_BACKFILL_SLOT:
         _validate_resolved_backfill_evidence(closure, candidate, label)
     _validate_historical_review(closure, checks["primary_sources"], historical_changes, label)
+
+
+def _claim_identity(row: dict) -> tuple:
+    return tuple(row.get(field) for field in ("file", "excerpt", "source_url"))
+
+
+def _validate_research_coverage(
+    closure: dict, candidate: dict, label: str, read: Callable[[str], bytes],
+) -> None:
+    coverage = closure.get("research_coverage")
+    if not isinstance(coverage, list):
+        raise ValueError(f"{label} requires research_coverage for all ten research lanes.")
+
+    def read_state(path: str) -> bytes:
+        raw = read(path)
+        if hashlib.sha256(raw).hexdigest() != candidate["files"][path]:
+            raise ValueError(f"{label} candidate state changed during research verification: {path}.")
+        return raw
+
+    equity_state = read_state(STATE_PATH)
+    exceptions = json.loads(equity_state).get("publication_exceptions", {})
+    outage_dates = {}
+    if isinstance(exceptions, dict) and exceptions.get("edition_id") == candidate["edition_id"]:
+        market_exceptions = exceptions.get("markets")
+        if isinstance(market_exceptions, dict):
+            outage_dates = {
+                market: entry.get("next_review_session") for market, entry in market_exceptions.items()
+                if market in MARKETS and isinstance(entry, dict) and entry.get("kind") == "source_outage"
+            }
+    seen = set()
+    proof_used = set()
+    caveats = {}
+    verified = {
+        _claim_identity(row) for row in closure["checks"]["primary_sources"]["claims"]
+        if row["kind"] in ("fact", "calculation")
+    }
+    manuscripts = {}
+    for path in candidate["current_manuscripts"]:
+        lane = "gold" if path.startswith("gold/") else PUBLIC_DAILY_PATTERNS["equity"].fullmatch(Path(path).name)[2]
+        manuscripts[lane] = path
+    for row in coverage:
+        lane = row.get("lane") if isinstance(row, dict) else None
+        if not isinstance(lane, str) or lane not in RESEARCH_LANES or lane in seen:
+            raise ValueError(f"{label} research_coverage requires each of the ten known lanes exactly once.")
+        seen.add(lane)
+        where = f"{label} research_coverage {lane}"
+        status = row.get("status")
+        if status not in ("verified", "no_change", "market_closed", "pending"):
+            raise ValueError(f"{where} requires a valid status.")
+        if any(
+            not isinstance(value, str) or sum(char.isalnum() for char in value) < 8
+            for value in (row.get("scope"), row.get("note"))
+        ):
+            raise ValueError(f"{where} requires a substantive checked scope and result.")
+        urls = row.get("source_urls")
+        if (not isinstance(urls, list) or not urls
+                or not all(is_https_source(url, published_source=True, direct=True) for url in urls)
+                or len(set(urls)) != len(urls)):
+            raise ValueError(f"{where} requires distinct direct public HTTPS source URLs.")
+        fields = {"lane", "status", "scope", "note", "source_urls"}
+        extra = {"verified": {"evidence"}, "pending": {"backfill"}}.get(status, set())
+        if row.keys() != fields | extra:
+            raise ValueError(f"{where} has missing or unexpected fields for status {status}.")
+        if lane in manuscripts and status not in ("verified", "pending"):
+            raise ValueError(f"{where} for a new manuscript requires a verified claim or disclosed pending data.")
+        if lane in outage_dates and status != "pending":
+            raise ValueError(f"{where} for a source_outage requires pending research and a public disclosure.")
+
+        if status == "verified":
+            proof = row["evidence"]
+            identity = _claim_identity(proof) if isinstance(proof, dict) else ()
+            paths = LANE_STATE_FILES[lane]
+            if lane in ("cross_asset", "community", "focus_stocks"):
+                paths = paths.union(manuscripts.values())
+            elif lane in manuscripts:
+                paths = paths | {manuscripts[lane]}
+            if (not identity or not all(isinstance(value, str) for value in identity)
+                    or proof.keys() != {"file", "excerpt", "source_url"}
+                    or identity not in verified or identity[0] not in paths or identity[2] not in urls):
+                raise ValueError(f"{where} must bind a verified fact or calculation from a relevant candidate file and source.")
+            if identity in proof_used:
+                raise ValueError(f"{where} repeats a proof already used by another lane.")
+            proof_used.add(identity)
+        elif status == "market_closed":
+            if lane not in candidate["market_closed_research_lanes"]:
+                raise ValueError(f"{where} may use market_closed only for a calendar-planned market reuse.")
+            hosts = MARKET_CALENDAR_HOSTS[lane]
+            if not any(
+                hostname == host or hostname.endswith("." + host)
+                for url in urls for hostname in (urlsplit(url).hostname,) for host in hosts
+            ):
+                raise ValueError(f"{where} requires an official exchange calendar source.")
+        elif status == "pending":
+            ref = row["backfill"]
+            track, item = (ref.get("track"), ref.get("id")) if isinstance(ref, dict) else (None, None)
+            if (not isinstance(track, str) or track not in BACKFILL_STATE_PATHS
+                    or not isinstance(item, str) or ref.keys() != {"track", "id"}):
+                raise ValueError(f"{where} pending requires a valid track and backfill ID.")
+            path = BACKFILL_STATE_PATHS[track]
+            if track not in caveats:
+                raw = equity_state if track == "equity" else read_state(path)
+                caveats[track] = _backfill_rows(raw, track)
+            caveat = caveats[track].get(("data_caveats", item))
+            if (not caveat or caveat["market"] not in LANE_BACKFILL_MARKETS[lane]
+                    or caveat["due_session"] <= candidate["edition_id"][:15]):
+                raise ValueError(f"{where} requires a matching disclosed data caveat with a future review slot.")
+            if lane in outage_dates and (track != "equity" or caveat["due_session"] != outage_dates[lane]):
+                raise ValueError(f"{where} source_outage requires the corresponding equity disclosure's review slot.")
+            if (track, item) in proof_used:
+                raise ValueError(f"{where} repeats a disclosed data caveat already used by another lane.")
+            proof_used.add((track, item))
+    if missing := RESEARCH_LANES.keys() - seen:
+        raise ValueError(f"{label} research_coverage missing lanes: {', '.join(sorted(missing))}.")
 
 
 def _validate_resolved_backfill_evidence(closure: dict, candidate: dict, label: str) -> None:
@@ -466,13 +644,14 @@ def _validate_claims(
             if hashlib.sha256(raw).hexdigest() != candidate["files"][path]:
                 raise ValueError(f"{label} reviewed file changed during verification: {path}.")
             text = raw.decode("utf-8")
-            contents[path] = _markdown_prose(text, portal_fences=strict_claims) if path.endswith(".md") else text
+            contents[path] = markdown_prose(text, portal_fences=strict_claims) if path.endswith(".md") else text
         return contents[path]
 
     policy_briefs = _policy_briefs(content(POLICY_CALENDAR_PATH)) if strict_claims else {}
     reviewed_briefs = set()
     reviewed_policy_sources = set()
     reviewed_kinds: dict[str, set[str]] = {}
+    checked_manuscript_claims: dict[tuple[str, str, str], set[tuple[str, str]]] = {}
     reviewed_excerpts: dict[str, list[tuple[str, str]]] = {}
     used_sources = set()
     seen = set()
@@ -536,6 +715,7 @@ def _validate_claims(
             ):
                 raise ValueError(f"{where} classifies the same claim excerpt as multiple kinds.")
             earlier.append((kind, normalized))
+            checked_manuscript_claims.setdefault((path, kind, excerpt), set()).add((source_path, url))
         key = (path, brief_id, excerpt, url)
         if key in seen:
             raise ValueError(f"{where} repeats an already verified claim and source.")
@@ -550,6 +730,24 @@ def _validate_claims(
             raise ValueError(f"{label} primary_sources must review a fact, calculation and inference in {path}.")
         if not strict_claims and ("inference" not in kinds or not kinds.intersection({"fact", "calculation"})):
             raise ValueError(f"{label} primary_sources must review an observed fact or calculation and an inference in {path}.")
+        if candidate["edition_id"][:15] >= RESEARCH_DEPTH_STARTS:
+            rows = depth_rows(content(path))
+            for row, kind in (("复算", "calculation"), ("核心判断", "inference")):
+                excerpt = MARKDOWN_LINK_RE.sub(r"\1", rows.get(row, ""))
+                if (path, kind, excerpt) not in checked_manuscript_claims:
+                    raise ValueError(f"{label} primary_sources must review the exact {row} as {kind} in {path}.")
+            for row in ("支持证据", "反面证据"):
+                sentence = rows[row]
+                excerpt = MARKDOWN_LINK_RE.sub(r"\1", sentence)
+                urls = depth_row_urls(sentence)
+                if not urls:
+                    raise ValueError(f"{label} primary_sources requires a visible direct source for {row} in {path}.")
+                checked = checked_manuscript_claims.get((path, "fact", excerpt), set())
+                for url in sorted(urls):
+                    if (path, url) not in checked:
+                        raise ValueError(
+                            f"{label} primary_sources must verify the exact {row} as fact in {path} with its source {url}."
+                        )
     published_briefs = {brief_id: brief for brief_id, brief in policy_briefs.items() if _published_policy_brief(brief)}
     missing_briefs = published_briefs.keys() - reviewed_briefs
     if missing_briefs:
@@ -560,23 +758,3 @@ def _validate_claims(
                 raise ValueError(f"{label} primary_sources has unverified published policy source for {brief_id}: {url}.")
     if used_sources != set(check["source_urls"]):
         raise ValueError(f"{label} primary_sources includes unused source URLs.")
-
-
-def _markdown_prose(text: str, *, portal_fences: bool = False) -> str:
-    text = re.sub(r"<!--.*?(?:-->|\Z)", "", text, flags=re.DOTALL)
-    lines = []
-    fence = None
-    for line in text.splitlines():
-        if portal_fences and line.lstrip().startswith("```") and (fence is None or fence.startswith("`")):
-            # Both report renderers toggle backtick code on any stripped line beginning with three backticks.
-            fence = "```" if fence is None else None
-            continue
-        match = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
-        if fence is None:
-            if match:
-                fence = match[1]
-            else:
-                lines.append(line)
-        elif match and match[1].startswith(fence) and not match[2].strip():
-            fence = None
-    return "\n".join(lines)

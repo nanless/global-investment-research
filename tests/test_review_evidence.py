@@ -1,3 +1,5 @@
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import subprocess
@@ -21,6 +23,8 @@ class ReviewEvidenceTest(unittest.TestCase):
         self.excerpt = "美国财政部在官方利率表上公布当日收益率。"
         self.calculation = "同口径的前后两个收益率相差 7 个基点。"
         self.inference = "若利率继续上行，久期风险可能扩大。"
+        self.support_excerpt = "财政部的同口径原始数据见利率表。"
+        self.counter_excerpt = "短端变化体现另一机制，见有效联邦基金利率。"
         self.policy_briefs = [
             {"id": "rates", "headline": '报告使用 "上一交易日" 的同口径收益率。',
              "summary": "晚班报告只使用美国财政部公布的已完成交易日利率。",
@@ -44,10 +48,13 @@ class ReviewEvidenceTest(unittest.TestCase):
         for path in (*review_evidence.FIXED_PATHS, self.gold_daily, *(f"equity/{p}" for p in paths.values())):
             self.write(path, "Fixture content\n")
         for path in (self.gold_daily, self.us_daily):
-            self.write(path, f"{self.excerpt} [利率表]({self.verified_source})\n{self.calculation}\n{self.inference}\n")
+            self.write(path, self.manuscript())
+        self.write(review_evidence.GOLD_CALENDAR_PATH, json.dumps({
+            "as_of": self.edition[:10], "timezone": "Asia/Shanghai", "calendar_overrides": [],
+        }))
         self.write(review_evidence.POLICY_CALENDAR_PATH, json.dumps({"policy_briefs": self.policy_briefs}))
         self.write(review_evidence.STATE_PATH, json.dumps({
-            "edition_id": self.edition, "markets": {
+            "edition_id": self.edition, "calendar_overrides": [], "markets": {
                 market: {"latest_daily": path} for market, path in paths.items()
             },
         }))
@@ -60,6 +67,22 @@ class ReviewEvidenceTest(unittest.TestCase):
         path = self.root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
+
+    def manuscript(self):
+        support = self.support_excerpt.replace("利率表", f"[利率表]({self.verified_source})")
+        counter = self.counter_excerpt.replace(
+            "有效联邦基金利率", f"[有效联邦基金利率]({self.policy_briefs[1]['source_url']})",
+        )
+        return (
+            f"{self.excerpt} [利率表]({self.verified_source})\n"
+            "\n## 关键结论与失效条件\n"
+            f"- **核心判断**：{self.inference}\n"
+            "- **传导机制**：贴现利率影响久期风险。\n"
+            f"- **支持证据**：{support}\n"
+            f"- **反面证据**：{counter}\n"
+            f"- **复算**：{self.calculation}\n"
+            "- **失效条件**：未来两个交易日内若收益率降至 3.1%，重审该判断。\n"
+        )
 
     def receipt(self, candidate):
         checks = {
@@ -78,6 +101,13 @@ class ReviewEvidenceTest(unittest.TestCase):
             )
         ]
         claims.extend({
+            "file": path, "excerpt": excerpt, "kind": "fact", "source_file": path, "source_url": url,
+            "verification": "核对两项原表内容与适用日期。",
+        } for path in (self.gold_daily, self.us_daily) for excerpt, url in (
+            (self.support_excerpt, self.verified_source),
+            (self.counter_excerpt, self.policy_briefs[1]["source_url"]),
+        ))
+        claims.extend({
             "file": review_evidence.POLICY_CALENDAR_PATH, "source_file": review_evidence.POLICY_CALENDAR_PATH,
             "excerpt": brief["summary"], "policy_brief_id": brief["id"], "kind": "fact",
             "source_url": brief["source_url"], "verification": "核对发布时点和原公告的统计范围。",
@@ -87,6 +117,19 @@ class ReviewEvidenceTest(unittest.TestCase):
             "source_urls": list(dict.fromkeys(claim["source_url"] for claim in claims)),
             "claims": claims,
         })
+        coverage = {
+            lane: {
+                "lane": lane, "status": "no_change", "scope": f"{scope}，范围为上一班截点至本班。",
+                "note": "复查原始发布页，没有新增公告影响上次记录。",
+                "source_urls": [self.verified_source],
+            }
+            for lane, scope in review_evidence.RESEARCH_LANES.items()
+        }
+        for lane, path in (("gold", self.gold_daily), ("us_stock", self.us_daily)):
+            coverage[lane].update(
+                status="verified", note="前后收盘口径已在来源数据表交叉核对。",
+                evidence={"file": path, "excerpt": self.excerpt, "source_url": self.verified_source},
+            )
         return {
             "run_id": self.edition,
             "scores": {dimension: 5 for dimension in self.dimensions},
@@ -97,6 +140,7 @@ class ReviewEvidenceTest(unittest.TestCase):
                 "findings": [],
                 "candidate_sha256": candidate["candidate_sha256"],
                 "checks": checks,
+                "research_coverage": list(coverage.values()),
             },
         }
 
@@ -125,6 +169,217 @@ class ReviewEvidenceTest(unittest.TestCase):
         [current] = json.loads((self.root / self.metrics).read_bytes())["runs"]
         self.assertEqual(current["review_closure"], second["review_closure"])
         self.assertEqual(current["superseded_reviews"], [first])
+
+    def test_coverage_requires_every_lane_and_grounded_evidence_for_new_manuscripts(self):
+        candidate = self.inspect()
+        self.assertEqual(set(candidate["required_research_coverage"]), set(review_evidence.RESEARCH_LANES))
+        self.validate(self.receipt(candidate)["review_closure"], candidate)
+        for error, mutate in (
+            ("missing lanes: focus_stocks", lambda rows: rows.pop()),
+            ("exactly once", lambda rows: rows.append(rows[0])),
+            ("valid status", lambda rows: rows[0].update(status={})),
+            ("checked scope and result", lambda rows: rows[0].update(scope="unknown")),
+            ("direct public HTTPS", lambda rows: rows[0].update(source_urls=["https://secure.gov/"])),
+            ("relevant candidate file and source", lambda rows: rows[0]["evidence"].update(file=self.us_daily)),
+            ("relevant candidate file and source", lambda rows: rows[0]["evidence"].update(excerpt=self.inference)),
+        ):
+            with self.subTest(error=error):
+                closure = self.receipt(candidate)["review_closure"]
+                mutate(closure["research_coverage"])
+                with self.assertRaisesRegex(ValueError, error):
+                    self.validate(closure, candidate)
+        closure = self.receipt(candidate)["review_closure"]
+        gold = closure["research_coverage"][0]
+        del gold["evidence"]
+        gold["status"] = "no_change"
+        with self.assertRaisesRegex(ValueError, "new manuscript requires"):
+            self.validate(closure, candidate)
+
+    def test_coverage_market_closed_requires_calendar_planned_reuse_and_exchange_source(self):
+        candidate = self.inspect()
+        self.assertEqual(candidate["market_closed_research_lanes"], ["a_share", "hk_stock"])
+        closure = self.receipt(candidate)["review_closure"]
+        hk = next(row for row in closure["research_coverage"] if row["lane"] == "hk_stock")
+        hk.update(status="market_closed", note="香港交易所交易日历确认周日休市。")
+        with self.assertRaisesRegex(ValueError, "official exchange calendar source"):
+            self.validate(closure, candidate)
+        hk["source_urls"] = ["https://www.hkex.com.hk/Services/Trading-Hours-and-Severe-Weather-Arrangements"]
+        self.validate(closure, candidate)
+        hk["lane"] = "etfs"
+        with self.assertRaisesRegex(ValueError, "calendar-planned market reuse"):
+            self.validate(closure, candidate)
+
+    def test_saturday_early_close_uses_the_watch_plan_instead_of_full_closure(self):
+        self.edition = "2026-12-26_0730"
+        self.gold_daily = f"gold/daily/{self.edition}_早报_黄金深度研报.md"
+        self.write(self.gold_daily, self.manuscript())
+        state = json.loads((self.root / review_evidence.STATE_PATH).read_text())
+        holiday = {
+            "date_cst": "2026-12-25", "type": "half_day", "markets_affected": ["us_stock"],
+            "mode": "mode_2_watch_brief", "affected_sessions": ["2026-12-25_1800", self.edition],
+        }
+        state.update(edition_id=self.edition, calendar_overrides=[holiday])
+        self.write(review_evidence.STATE_PATH, json.dumps(state))
+        candidate = self.inspect()
+        self.assertEqual(candidate["market_closed_research_lanes"], ["a_share", "hk_stock"])
+        holiday["type"] = "full_holiday"
+        self.write(review_evidence.STATE_PATH, json.dumps(state))
+        self.assertEqual(self.inspect()["market_closed_research_lanes"], ["a_share", "hk_stock", "us_stock"])
+
+    def test_candidate_cli_keeps_review_scope_before_large_policy_inventory(self):
+        policy_briefs = [
+            dict(self.policy_briefs[0], id=f"brief-{index}", summary="较长的政策背景与待核摘要。" * 90)
+            for index in range(60)
+        ]
+        self.write(review_evidence.POLICY_CALENDAR_PATH, json.dumps({"policy_briefs": policy_briefs}))
+        output = StringIO()
+        with patch.object(patch_state_dbs, "REPO_ROOT", self.root), redirect_stdout(output):
+            self.assertEqual(patch_state_dbs.main(["--inspect", "review-candidate"]), 0)
+        raw = output.getvalue()
+        self.assertGreater(len(raw), 50_000)
+        candidate = json.loads(raw)
+        self.assertEqual(len(candidate["published_policy_briefs"]), 60)
+        self.assertEqual(list(candidate)[:6], [
+            "edition_id", "candidate_sha256", "current_manuscripts", "check_ids",
+            "required_research_coverage", "market_closed_research_lanes",
+        ])
+
+    def test_coverage_pending_requires_scoped_current_disclosure_due_in_a_later_edition(self):
+        caveat = {"id": "gold_close", "market": "gold", "item": "原始日表待公布", "next_review": "2026-11-29_1130"}
+        path = review_evidence.BACKFILL_STATE_PATHS["gold"]
+        self.write(path, json.dumps({"edition_id": self.edition, "data_caveats": [caveat]}))
+        candidate = self.inspect()
+        closure = self.receipt(candidate)["review_closure"]
+        gold = closure["research_coverage"][0]
+        del gold["evidence"]
+        gold.update(status="pending", backfill={"track": "gold", "id": "gold_close"})
+        self.validate(closure, candidate)
+        for field, value in (("market", "us_stock"), ("next_review", self.edition)):
+            with self.subTest(field=field):
+                self.write(path, json.dumps({"edition_id": self.edition, "data_caveats": [dict(caveat, **{field: value})]}))
+                candidate = self.inspect()
+                closure["candidate_sha256"] = candidate["candidate_sha256"]
+                with self.assertRaisesRegex(ValueError, "matching disclosed data caveat"):
+                    self.validate(closure, candidate)
+
+    def test_source_outage_cannot_be_marked_no_change_and_uses_public_followup(self):
+        self.edition = "2026-11-30_0730"
+        self.gold_daily = f"gold/daily/{self.edition}_早报_黄金深度研报.md"
+        self.write(self.gold_daily, self.manuscript())
+        state = json.loads((self.root / review_evidence.STATE_PATH).read_text())
+        outage = {
+            "kind": "source_outage", "reason": "交易所公告服务中断", "backfill_id": "nyse_service",
+            "evidence_url": "https://www.nyse.com/", "next_review_session": "2026-11-30_1130",
+        }
+        public = {
+            "id": "pending_nyse_releases", "market": "us_stock", "item": "美股交易所公告暂不可取",
+            "next_review": "2026-11-30_1800",
+        }
+        state.update(
+            edition_id=self.edition, data_caveats=[public],
+            publication_exceptions={"edition_id": self.edition, "markets": {"us_stock": outage}},
+            pending_backfills=[{
+                "id": outage["backfill_id"], "market": "us_stock", "item": outage["reason"],
+                "due_session": outage["next_review_session"],
+            }],
+        )
+        self.write(review_evidence.STATE_PATH, json.dumps(state))
+        candidate = self.inspect()
+        closure = self.receipt(candidate)["review_closure"]
+        us = next(row for row in closure["research_coverage"] if row["lane"] == "us_stock")
+        del us["evidence"]
+        us["status"] = "no_change"
+        with self.assertRaisesRegex(ValueError, "source_outage requires pending"):
+            self.validate(closure, candidate)
+        us.update(
+            status="pending", backfill={"track": "equity", "id": public["id"]},
+            source_urls=["https://www.nyse.com/market-status"], note="交易所公告原始页面持续不可取。",
+        )
+        with self.assertRaisesRegex(ValueError, "corresponding equity disclosure's review slot"):
+            self.validate(closure, candidate)
+        public["next_review"] = outage["next_review_session"]
+        self.write(review_evidence.STATE_PATH, json.dumps(state))
+        candidate = self.inspect()
+        closure["candidate_sha256"] = candidate["candidate_sha256"]
+        self.validate(closure, candidate)
+
+    def test_depth_review_checks_the_exact_calculation_and_judgment_from_the_visible_section(self):
+        self.write(
+            self.gold_daily,
+            self.manuscript() + "\n## 另一个模型\n久期降低时，同口径两条利率相差十个基点。\n",
+        )
+        candidate = self.inspect()
+        closure = self.receipt(candidate)["review_closure"]
+        gold_calculation = closure["checks"]["primary_sources"]["claims"][1]
+        gold_calculation["excerpt"] = "久期降低时，同口径两条利率相差十个基点。"
+        with self.assertRaisesRegex(ValueError, "exact 复算 as calculation"):
+            self.validate(closure, candidate)
+        gold_calculation["excerpt"] = self.calculation
+        self.validate(closure, candidate)
+
+    def test_depth_evidence_requires_both_complete_claims_with_sources_on_the_correct_rows(self):
+        candidate = self.inspect()
+        for path in (self.gold_daily, self.us_daily):
+            for label, sentence, other_source in (
+                ("支持证据", self.support_excerpt, self.policy_briefs[1]["source_url"]),
+                ("反面证据", self.counter_excerpt, self.verified_source),
+            ):
+                with self.subTest(path=path, label=label):
+                    closure = self.receipt(candidate)["review_closure"]
+                    facts = closure["checks"]["primary_sources"]["claims"]
+                    claim = next(row for row in facts if row["file"] == path and row["excerpt"] == sentence)
+                    source = claim["source_url"]
+                    facts.remove(claim)
+                    with self.assertRaisesRegex(ValueError, f"exact {label} as fact"):
+                        self.validate(closure, candidate)
+                    facts.append(claim)
+                    claim["source_url"] = other_source
+                    with self.assertRaisesRegex(ValueError, f"exact {label} as fact"):
+                        self.validate(closure, candidate)
+                    claim["source_url"] = source
+                    claim["source_file"] = self.us_daily if path == self.gold_daily else self.gold_daily
+                    with self.assertRaisesRegex(ValueError, f"exact {label} as fact"):
+                        self.validate(closure, candidate)
+                    claim["source_file"] = path
+                    claim["excerpt"] = sentence[:-1]
+                    with self.assertRaisesRegex(ValueError, f"exact {label} as fact"):
+                        self.validate(closure, candidate)
+                    claim["excerpt"] = sentence
+                    self.validate(closure, candidate)
+
+    def test_each_visible_source_on_an_evidence_row_needs_its_own_review(self):
+        extra = "https://fred.stlouisfed.org/series/DFII10"
+        manuscript = self.manuscript().replace(
+            "。\n- **反面证据**", f"；[实际收益率历史数据]({extra})。\n- **反面证据**",
+        )
+        self.write(self.gold_daily, manuscript)
+        candidate = self.inspect()
+        closure = self.receipt(candidate)["review_closure"]
+        sources = closure["checks"]["primary_sources"]
+        support = next(
+            row for row in sources["claims"] if row["file"] == self.gold_daily and row["excerpt"] == self.support_excerpt
+        )
+        support["excerpt"] = self.support_excerpt[:-1] + "；实际收益率历史数据。"
+        with self.assertRaisesRegex(ValueError, "exact 支持证据 as fact.*DFII10"):
+            self.validate(closure, candidate)
+        sources["source_urls"].append(extra)
+        sources["claims"].append(dict(support, source_url=extra))
+        self.validate(closure, candidate)
+
+    def test_publication_requires_the_same_coverage_on_both_tracks(self):
+        candidate = self.inspect()
+        gold_review = self.receipt(candidate)
+        equity_review = self.receipt(candidate)
+        equity_coverage = equity_review["review_closure"]["research_coverage"]
+        equity_coverage.reverse()
+        other_metrics_path = "equity/state/rsi_metrics.json"
+        self.write(self.metrics, json.dumps({"runs": [gold_review]}))
+        self.write(other_metrics_path, json.dumps({"runs": [equity_review]}))
+        edition_run.check_edition_reviews(self.edition, root=self.root)
+        equity_coverage[0]["note"] = "另一份台账将核对范围缩减为公告首页。"
+        self.write(other_metrics_path, json.dumps({"runs": [equity_review]}))
+        with self.assertRaisesRegex(ValueError, "research_coverage differs"):
+            edition_run.check_edition_reviews(self.edition, root=self.root)
 
     def test_partial_and_out_of_candidate_check_evidence_are_rejected(self):
         candidate = self.inspect()
@@ -298,7 +553,7 @@ class ReviewEvidenceTest(unittest.TestCase):
         self.excerpt = "已公布的当日收益率使用相同统计口径。"
         self.calculation = "使用相同统计口径复算后，二者相差七个基点。"
         for rel in (self.gold_daily, self.us_daily):
-            self.write(rel, f"{self.excerpt} [利率表]({self.verified_source})\n{self.calculation}\n{self.inference}\n")
+            self.write(rel, self.manuscript())
         candidate = self.inspect()
         self.validate(self.receipt(candidate)["review_closure"], candidate)
 
@@ -350,7 +605,7 @@ class ReviewEvidenceTest(unittest.TestCase):
         primary = closure["checks"]["primary_sources"]
         primary["claims"] = [
             entry for entry in primary["claims"] if entry["file"] in (self.gold_daily, self.us_daily)
-            and entry["kind"] != "calculation"
+            and entry["excerpt"] in (self.excerpt, self.inference)
         ]
         primary["source_urls"] = [self.verified_source]
         for edition in ("2026-11-28_1800", "2026-11-28_1800_r2"):

@@ -2233,6 +2233,7 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
             (sandbox / "equity" / "state").mkdir(parents=True)
             for rel in (
                 "gold/data_snapshot.json",
+                "gold/market_calendar.json",
                 "gold/daily/CHANGELOG.md",
                 "gold/daily/AUDIT_LOG.md",
                 "gold/daily/rsi_metrics.json",
@@ -2318,11 +2319,20 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
                         target.parent.mkdir(parents=True, exist_ok=True)
                         target.write_text("Fixture manuscript or source data\n", encoding="utf-8")
                 source = review["sources"]["real_yield"][0]
+                counter_source = review["sources"]["rate_spread"][0]
                 fact = "财政部发布的实际利率按当日交易口径核验。"
-                calculation = "同口径利率相差 0.07 个百分点，即 7 个基点。"
+                calculation = "同口径利率相差 `3.17 - 3.10 = 0.07` 个百分点，即 7 个基点。"
                 inference = "如果实际利率继续上行，久期风险可能扩大。"
                 (sandbox / gold_daily).write_text(
-                    f"{fact} [实际利率原始数据]({source})\n{calculation}\n{inference}\n", encoding="utf-8",
+                    f"{fact} [实际利率原始数据]({source})\n\n"
+                    "## 关键结论与失效条件\n"
+                    f"- **核心判断**：{inference}\n"
+                    "- **传导机制**：实际利率上行影响持有久期的成本。\n"
+                    f"- **支持证据**：财政部公布了当期数据。[实际利率]({source})\n"
+                    f"- **反面证据**：短端利率变动削弱了久期风险判断。[联储利率]({counter_source})\n"
+                    f"- **复算**：{calculation}\n"
+                    "- **失效条件**：2 个交易日内若收益率回落到 3.10%，撤销判断。\n",
+                    encoding="utf-8",
                 )
                 policy_path = review_evidence.POLICY_CALENDAR_PATH
                 brief = {
@@ -2341,15 +2351,34 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
                 checks = rsi_run["review_closure"]["checks"]
                 checks["cross_track"]["files"] = ["gold/data_snapshot.json", review_evidence.STATE_PATH]
                 checks["primary_sources"]["files"].append(policy_path)
-                checks["primary_sources"]["source_urls"] = review["sources"]["real_yield"]
+                checks["primary_sources"]["source_urls"] = [source, counter_source]
                 checks["primary_sources"]["claims"] = [{
                     "file": gold_daily, "excerpt": excerpt, "kind": kind, "source_file": gold_daily,
                     "source_url": source, "verification": "核查实际利率表的当日数据。",
                 } for excerpt, kind in ((fact, "fact"), (calculation, "calculation"), (inference, "inference"))]
+                checks["primary_sources"]["claims"].extend({
+                    "file": gold_daily, "excerpt": excerpt, "kind": "fact", "source_file": gold_daily,
+                    "source_url": url, "verification": "核查实际利率表的当日数据。",
+                } for excerpt, url in (
+                    ("财政部公布了当期数据。实际利率", source),
+                    ("短端利率变动削弱了久期风险判断。联储利率", counter_source),
+                ))
                 checks["primary_sources"]["claims"].append({
                     "file": policy_path, "source_file": policy_path, "policy_brief_id": brief["id"],
                     "excerpt": fact, "kind": "fact", "source_url": source, "verification": "核查实际利率表的当日数据。",
                 })
+                coverage = [
+                    {
+                        "lane": lane, "status": "no_change", "scope": f"{scope}，上班截点至本班。",
+                        "note": "比较官方数据页面，未见新变化。", "source_urls": [source],
+                    }
+                    for lane, scope in candidate["required_research_coverage"].items()
+                ]
+                next(row for row in coverage if row["lane"] == "gold").update(
+                    status="verified", note="按原数据核实实际利率统计口径。",
+                    evidence={"file": gold_daily, "excerpt": fact, "source_url": source},
+                )
+                rsi_run["review_closure"]["research_coverage"] = coverage
                 for track, patch_path in (
                     ("gold", "gold/daily/_rsi_patch.json"), ("equity", "equity/state/_rsi_patch.json"),
                 ):
