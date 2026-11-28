@@ -45,7 +45,7 @@ description: Orchestrates the beginner-friendly, institutional-grade pure-web go
 | :--- | :--- |
 | `Gate 0` JSON / 必填键 / 图 2 标签宽 | 检查 `<!-- DAILY_* {...} -->` 合法 JSON、`edition_id`/`as_of_short`/`checks[].id` 与 `items[].label ≤ 8.5` 汉字当量 |
 | `Gate 1–3` 术语/泄露/感叹号/平行打分 | 清空全篇内部工程词/版本号/文件名（含 `fetch_kline_data.py`）与 6 说教口号；Layer 0–1 零感叹号（全篇 ≤5）、零 13 煽动词、零 `X/6` |
-| `Gate 4` 段落/加粗/裸数字反引号 | Layer 0–1 自然段 ≤240 字、加粗 ≤14%、仅代码套反引号 |
+| `Gate 4` 段落/加粗/裸数字反引号 | Layer 0–1 自然段 ≤240 字、加粗 ≤14%、证券代码和完整算式可用反引号，普通数值直接写 |
 | `Gate 5` 快照/四关/信号计数/开仓话术 | 按 `edition_validation.py` 复算四关与 VIX；核齐导语信号/噪音条数 == `DAILY_SIGNAL_NOISE` 长度；删部分过关开仓话术 |
 | 账本/日历/记分卡/静态站报错 | 核查 `GOLD_EDITION_REVIEW` 禁用 `"tracked"`、日历 ≥30 天、`SCORECARD.md` 零内部词；用 `build_site.py` + `lint_site.py --strict`（含 Gate S7）定位 |
 

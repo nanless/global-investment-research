@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import posixpath
 import re
 from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
@@ -18,9 +19,11 @@ DEPTH_TITLE = "## 关键结论与失效条件"
 DEPTH_LABELS = ("核心判断", "传导机制", "支持证据", "反面证据", "复算", "失效条件")
 _HEADING = re.compile(r"^#{1,6} +\S")
 _ROW = re.compile(r"^- \*\*(" + "|".join(DEPTH_LABELS) + r")\*\*[：:]\s*(.*)$")
-_LINK = re.compile(r"(?<![!\\])\[([^\[\]\n]+)\]\((https://[^\s()<>]+)\)")
+_LINK = re.compile(r"\[([^\]\n]+)\]\(([^)\s]+)\)")
 _INLINE_CODE = re.compile(r"(?<!`)`([^`]+)`(?!`)")
-_LINK_LITERAL = re.compile(r"`[^`]+`|<(code|strong)>.*?</\1>", re.IGNORECASE)
+_LINK_LITERAL = re.compile(r"`[^`]+`")
+_GOLD_INLINE_HTML = re.compile(r"<(code|strong)>.*?</\1>", re.IGNORECASE)
+_HOME_PATH = re.compile(r"/(?:index|default)(?:\.(?:html?|shtml|aspx?|php))?", re.IGNORECASE)
 _NUMBER = r"[+\-−]?(?:[0-9]{1,18}(?:\.[0-9]{1,8})?|\.[0-9]{1,8})"
 _VALUE = rf"({_NUMBER})(%?)"
 _EQUATION = re.compile(rf"{_VALUE}\s*([+\-−*×/÷])\s*{_VALUE}\s*([=≈])\s*{_VALUE}")
@@ -94,23 +97,32 @@ def _source_document(url: str) -> tuple[str, str, tuple[tuple[str, str], ...]] |
         (key, value) for key, value in parse_qsl(parsed.query)
         if not key.lower().startswith("utm_") and key.lower() not in {"gclid", "fbclid"}
     ))
-    path = parsed.path.rstrip("/")
-    if not path and not query:
+    path = posixpath.normpath(parsed.path or "/")
+    if not query and (path in ("/", "//") or _HOME_PATH.fullmatch(path)):
         return None
     return parsed.hostname or "", path, query
 
 
-def _depth_source_documents(text: str) -> dict[str, tuple]:
-    return {
-        url: document for title, url in _LINK.findall(_LINK_LITERAL.sub("", text))
-        if title.strip() and is_https_source(url, published_source=True, direct=True)
-        and (document := _source_document(url)) is not None
-    }
+def _depth_source_documents(text: str) -> dict[str, tuple] | None:
+    markup = _LINK_LITERAL.sub(" ", text)
+    # Raw HTML wrappers can leave a link clickable on equity pages but suppress it on gold pages.
+    if any(_LINK.search(wrapper[0]) for wrapper in _GOLD_INLINE_HTML.finditer(markup)):
+        return None
+    documents = {}
+    for title, url in _LINK.findall(markup):
+        if (not title.strip() or any(char in url for char in "()<>")
+                or not is_https_source(url, published_source=True, direct=True)):
+            return None
+        document = _source_document(url)
+        if document is None:
+            return None
+        documents[url] = document
+    return documents
 
 
 def depth_row_urls(row: str) -> set[str]:
     """Return the direct link targets of the rendered citations in a depth row."""
-    return set(_depth_source_documents(row))
+    return set(_depth_source_documents(row) or ())
 
 
 def _arithmetic_correct(expression: str, *, percentage_point_difference: bool = False) -> bool:
@@ -178,11 +190,13 @@ def depth_errors(markdown: str, *, edition_id: str, cutoff: datetime | None = No
     comparable = [re.sub(r"[\W_]", "", content).casefold() for content in prose.values()]
     if len(set(comparable)) != len(comparable):
         errors.append("不同条目不得重复同一个判断或观察")
-    supporting = set(_depth_source_documents(rows["支持证据"]).values())
-    opposing = set(_depth_source_documents(rows["反面证据"]).values())
-    if not supporting or not opposing:
+    supporting = _depth_source_documents(rows["支持证据"])
+    opposing = _depth_source_documents(rows["反面证据"])
+    if supporting is None or opposing is None:
+        errors.append("支持证据和反面证据的每个链接均须为有名称的直接 HTTPS 出处")
+    elif not supporting or not opposing:
         errors.append("支持证据和反面证据均须附有名称的直接 HTTPS 出处")
-    elif supporting & opposing:
+    elif set(supporting.values()).intersection(opposing.values()):
         errors.append("支持证据和反面证据不得重复引用同一出处")
     if not _COUNTERPOINT.search(prose["反面证据"]):
         errors.append("反面证据须说明该观察如何削弱判断或限定其适用范围")

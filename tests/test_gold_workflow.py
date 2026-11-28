@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts.build_site import load_renderers
+from scripts.research_depth import depth_row_urls, depth_rows
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -786,6 +787,32 @@ class GoldWorkflowTests(unittest.TestCase):
                 self.assertEqual(problems(edition, manuscript + section), [])
 
         edition = "2026-11-29_0730"
+        support_citation = f"[收益率曲线]({support_url})"
+        opposite_citation = f"[公开市场操作]({opposition_url})"
+        for citation in (support_citation, opposite_citation):
+            for extra in (
+                "[机构首页](https://home.treasury.gov/)",
+                "[机构默认首页](https://home.treasury.gov/index.html)",
+                "[机构首页带跟踪链接](https://home.treasury.gov/?utm_campaign=fixture)",
+                "[未加密数据](http://home.treasury.gov/interest-rates)",
+                "[站内入门](./guide.html)",
+                "<strong>[机构首页](https://home.treasury.gov/)</strong>",
+            ):
+                with self.subTest(citation=citation, extra=extra):
+                    combined = section.replace(citation, f"{citation} {extra}")
+                    errors = problems(edition, manuscript + combined)
+                    self.assertTrue(any("每个链接均须" in error for error in errors), errors)
+                    label = "支持证据" if citation == support_citation else "反面证据"
+                    self.assertEqual(depth_row_urls(depth_rows(combined)[label]), set())
+
+        another_source = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve"
+        extra = f"[财政部日收益率表]({another_source})"
+        multiple_sources = section.replace(support_citation, f"{support_citation} {extra}")
+        self.assertEqual(problems(edition, manuscript + multiple_sources), [])
+        self.assertEqual(depth_row_urls(depth_rows(multiple_sources)["支持证据"]), {support_url, another_source})
+        inline_literal = section.replace(support_citation, f"{support_citation} `[机构首页](https://home.treasury.gov/)`")
+        self.assertEqual(problems(edition, manuscript + inline_literal), [])
+
         for replacement, error in (
             (section.replace("0.15`", "0.16`"), "正确的行内算式"),
             (section.replace("0.15`", "0`"), "正确的行内算式"),

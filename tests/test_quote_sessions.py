@@ -56,10 +56,38 @@ class SnapshotQuoteTimingTests(unittest.TestCase):
                 row["as_of"] = row["as_of"].replace("New_York", "NewYok")
                 self.assertIn("观察时间无效", snapshot_quote_timing(row, "us-stock", cutoff, [])[2])
 
+    def test_cash_intraday_requires_the_local_session_including_half_days(self):
+        cutoff = "2026-12-01T08:00:00+08:00"
+        half_days = [{
+            "date_cst": "2026-11-27", "markets_affected": ["us_stock", "hk_stock"], "type": "half_day",
+        }]
+        scenarios = (
+            ("a-share", "2026-11-30T05:00+08:00", False),
+            ("a-share", "2026-11-30T11:45+08:00", False),
+            ("a-share", "2026-11-30T11:30+08:00", True),
+            ("a-share", "2026-11-30T13:00+08:00", True),
+            ("hk-stock", "2026-11-30T11:45+08:00", True),
+            ("hk-stock", "2026-11-30T12:30+08:00", False),
+            ("hk-stock", "2026-11-27T12:30+08:00", False),
+            ("us-stock", "2026-11-27T13:05-05:00", False),
+            ("us-stock", "2026-11-27T13:00-05:00", True),
+            ("us-stock", "2026-11-30T08:30-05:00", False),
+            ("us-stock", "2026-11-30T09:30-05:00", True),
+        )
+        for market, stamp, accepted in scenarios:
+            with self.subTest(market=market, stamp=stamp):
+                row = {"as_of": stamp, "quote_status": "盘中"}
+                reason = snapshot_quote_timing(row, market, cutoff, half_days)[2]
+                self.assertEqual(reason, None if accepted else "该时点不在现金指数盘中发布窗口")
+
+        vix = {"id": "idx_VIX", "as_of": "2026-11-30T04:30-05:00", "quote_status": "盘中"}
+        self.assertIsNone(snapshot_quote_timing(vix, "us-stock", cutoff, [])[2])
+
     def test_invalid_observations_fail_lint_and_do_not_reach_the_portal(self):
         quotes = [
             {"id": "idx_sh000001", "value": 9876, "quote_date": "2026-11-27", "as_of": "2026-11-30 11:15 盘中"},
             {"id": "idx_sh000300", "value": 6789, "quote_status": "沿用官收", "as_of": "2026-11-30 11:30"},
+            {"id": "idx_sz399001", "value": 4321, "quote_status": "盘中", "as_of": "2026-11-30 05:00"},
         ]
         state = {
             "edition_id": "2026-11-30_1130", "as_of_cst": "2026-11-30T11:45:00+08:00",
@@ -68,6 +96,8 @@ class SnapshotQuoteTimingTests(unittest.TestCase):
         errors = _check_market_index_quotes(state)
         self.assertTrue(any("idx_sh000001" in error and "与观察时间不一致" in error for error in errors), errors)
         self.assertTrue(any("idx_sh000300" in error and "日终收盘晚于" in error for error in errors), errors)
+        self.assertTrue(any("idx_sz399001" in error and "盘中发布窗口" in error for error in errors), errors)
         rows = _resolve_multi_index_groups({}, state, {})["a_share"]
         self.assertIsNone(rows[0]["value"])
         self.assertIsNone(rows[1]["value"])
+        self.assertIsNone(rows[2]["value"])

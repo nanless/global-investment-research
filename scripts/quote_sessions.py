@@ -163,6 +163,26 @@ def closing_quote_available(
     return datetime.combine(day, close, zone) + timedelta(minutes=close_delay_minutes - earliest_offset) <= cutoff_at
 
 
+def _cash_intraday_available(
+    row: dict, market: str, stamp: datetime, session_rules: set[str],
+) -> bool:
+    if market not in CASH_INDEX_MARKETS.values():
+        return True
+    if market == "us-stock" and any(
+        str(row.get(field) or "").upper() in {"IDX_VIX", "VIX", "^VIX"} for field in ("id", "kline_id", "code")
+    ):
+        # Cboe publishes VIX in its own index windows, independent of the equity cash session.
+        return True
+    zone, regular_close = CASH_QUOTE_SESSIONS[market]
+    intraday_time = stamp.astimezone(ZoneInfo(zone)).time()
+    early_close = HALF_DAY_CLOSES.get(market) if "half_day" in session_rules else None
+    if not time(9, 30) <= intraday_time <= (early_close or regular_close):
+        return False
+    if early_close is None and market in MORNING_CLOSES:
+        return not MORNING_CLOSES[market] < intraday_time < time(13)
+    return True
+
+
 def snapshot_quote_timing(
     row: dict, market: str | None, cutoff: str, calendar_overrides: list[dict] | None,
     *, close_delay_minutes: int = 0,
@@ -202,8 +222,13 @@ def snapshot_quote_timing(
         return observed_day, status, "行情晚于本刊截点"
     if market and observed_day and cutoff_at:
         day = date.fromisoformat(observed_day)
-        if day.weekday() >= 5 or _session_types(observed_day, market, calendar_overrides) & CLOSED_SESSION_TYPES:
+        session_rules = _session_types(observed_day, market, calendar_overrides)
+        if day.weekday() >= 5 or session_rules & CLOSED_SESSION_TYPES:
             return observed_day, status, "该日无此市场的现金交易"
+        if phase == "盘中" and observed_at is not None and not _cash_intraday_available(
+            row, market, observed_at, session_rules,
+        ):
+            return observed_day, status, "该时点不在现金指数盘中发布窗口"
         check_at = observed_at or cutoff_at
         if phase == "午盘" and market in MORNING_CLOSES:
             zone = ZoneInfo(CASH_QUOTE_SESSIONS[market][0])

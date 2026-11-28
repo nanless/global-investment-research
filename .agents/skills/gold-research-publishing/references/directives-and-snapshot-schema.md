@@ -33,7 +33,7 @@
 <!-- GOLD_EDITION_REVIEW {
   "edition_id": "2026-11-26_1800",
   "as_of_short": "2026-11-26 18:30",
-  "note": "列明四关核验、盘口来源、滞后项清零与跨时区争议的处理结果。",
+  "note": "列明四关核验、盘口来源、滞后项复查、核销与跨时区争议的处理结果。",
   "sources": {
     "real_yield": ["https://fred.stlouisfed.org/series/DFII10"],
     "rate_spread": ["https://fred.stlouisfed.org/series/DGS2", "https://www.newyorkfed.org/markets/reference-rates/effr"],

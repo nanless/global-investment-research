@@ -42,6 +42,8 @@ description: >-
 
 ## 2. 纯网页渲染稳定性、21 张矢量图、交互 K 线与防漂移底线
 
+三市现金指数的盘中时间使用交易所当地时区，按午间休市和半日交易日核查。盘前、盘后和衍生品另行注明具体盘口。VIX 另按 Cboe 指数发布时段与当日日历。 [上交所交易规则](https://www.sse.com.cn/lawandrules/sselawsrules2025/stocks/exchange/c/c_20260424_10816482.shtml) · [港交所证券市场时段](https://www.hkex.com.hk/Services/Trading-hours-and-Severe-Weather-Arrangements/Trading-Hours/Securities-Market?sc_lang=en) · [纽交所交易时段及假日](https://www.nyse.com/trade/hours-calendars) · [Cboe VIX 编制方法](https://cdn.cboe.com/resources/indices/governance/Volatility_Index_Methodology_Cboe_Volatility_Index.pdf)
+
 - **矢量清晰与色盲友好编码**：21 张矢量 SVG 图使用纯 CSS/矢量 Okabe-Ito 形状（零位图 Emoji），禁 CJK `paint-order="stroke"` 与 SVG 文字旋转；数据标签字号统一 `≥ 9.0`，桌面与手机双端均支持清晰缩放/横滑且零文字重叠。
 - **交互 K 线引擎与 Gate S4/S5/S7 兼容**：`scripts/web_assets/kline.js` 采用双层 HiDPI `<canvas>` 渲染（杜绝空 `<svg></svg>` 占位触发 Gate S4），支持 `MA`/`BOLL`/`EMA`/`安全锚` 与 `VOL`/`MACD`/`RSI`/`KDJ`/`ATR`/`BIAS`，其 10 秒白话体检条零主动买进动词且严格服从黄金红灯锁；所有新增 CSS 类须在 `scripts/web_assets/app.css` 显式声明以过 Gate S5；`charts.html` 与 `_site/assets/klines/*.json` 均由 Gate S3/S7 联合验收零 NaN、零内部泄露、零红灯冲突。
 - **关键图表精准布局**：`H6` 按 `h6.items` 全量动态渲染不截断并自动计算画布高度（必填 `h6.sector_strip`）；`U5` 动态行高；`U6` 统一 1:1 线性刻度。
