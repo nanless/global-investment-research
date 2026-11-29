@@ -28,6 +28,8 @@ LAST_LEGACY_EDITION = ("2026-11-28", 1130, 1)
 LAST_LEGACY_CLAIMS_SLOT = "2026-11-28_1800"
 LAST_LEGACY_BACKFILL_SLOT = "2026-11-28_1800"
 RESEARCH_REVIEW_CUTOVER = "2026-11-29_0730"
+RESEARCH_SAMPLE_COUNT_CUTOVER = "2026-11-29_1130"
+COUNTED_RESEARCH_LANES = ("domestic_channels", "cross_border_channels", "etfs", "focus_stocks")
 CHECK_IDS = (
     "cross_track",
     "calculations",
@@ -233,6 +235,8 @@ def snapshot(
         candidate.update(
             required_research_coverage=RESEARCH_LANES.copy(), market_closed_research_lanes=closed_research_lanes,
         )
+    if edition[:15] >= RESEARCH_SAMPLE_COUNT_CUTOVER:
+        candidate["required_research_sample_counts"] = list(COUNTED_RESEARCH_LANES)
     candidate.update(
         featured_policy_briefs=featured_policy_briefs, published_policy_briefs=published_policy_briefs, files=digests,
     )
@@ -542,6 +546,17 @@ def _validate_research_coverage(
                 or len(set(urls)) != len(urls)):
             raise ValueError(f"{where} requires distinct direct public HTTPS source URLs.")
         fields = {"lane", "status", "scope", "note", "source_urls"}
+        if candidate["edition_id"][:15] >= RESEARCH_SAMPLE_COUNT_CUTOVER and lane in COUNTED_RESEARCH_LANES:
+            counts = row.get("sample_counts")
+            if (
+                not isinstance(counts, dict) or counts.keys() != {"planned", "checked"}
+                or type(counts["planned"]) is not int or type(counts["checked"]) is not int
+                or not 0 <= counts["checked"] <= counts["planned"]
+            ):
+                raise ValueError(f"{where} requires sample_counts with 0 <= checked <= planned.")
+            if not counts["checked"] and (status == "verified" or (status == "no_change" and counts["planned"])):
+                raise ValueError(f"{where} cannot report a checked result without a checked item; disclose pending research.")
+            fields.add("sample_counts")
         extra = {"verified": {"evidence"}, "pending": {"backfill"}}.get(status, set())
         if row.keys() != fields | extra:
             raise ValueError(f"{where} has missing or unexpected fields for status {status}.")

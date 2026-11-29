@@ -505,7 +505,7 @@ def _fred_rate_source(source: object, series: str) -> bool:
         return False
     url = urlsplit(source)
     return url.netloc.lower() in {"fred.stlouisfed.org", "fred.stlouisfed.org:443"} and (
-        url.path.rstrip("/") in (f"/series/{series}", f"/data/{series}")
+        url.path.rstrip("/") in (f"/series/{series}", f"/series/{series}/table", f"/data/{series}")
         or (
             url.path == "/graph/fredgraph.csv"
             and parse_qs(url.query, keep_blank_values=True).get("id") == [series]
@@ -533,6 +533,38 @@ def check_fred_rate_evidence(snap: dict, as_of: datetime, errors: list[str]) -> 
                 f"[Gate 5 {label}证据错] 须记录 {series} 数值、不晚于截点美东日期的观测日与 FRED 原始序列直链"
             )
     return len(errors) == initial_errors
+
+
+def check_same_day_real_yield_estimate(snap: dict, as_of: datetime, errors: list[str]) -> None:
+    """Recompute a published estimate with two inputs for the same US observation day."""
+    if "dfii10_implied_estimate" not in snap:
+        return
+    estimate = snap["dfii10_implied_estimate"]
+    label = "[Gate G6 同日实际利率估算错]"
+    if not isinstance(estimate, dict):
+        errors.append(f"{label} dfii10_implied_estimate 须为对象")
+        return
+    day = parse_day(estimate.get("observation_date"))
+    cutoff = (as_of if as_of.tzinfo is not None else as_of.replace(tzinfo=BEIJING)).astimezone(NEW_YORK)
+    if day is None or day.weekday() >= 5 or day > cutoff.date():
+        errors.append(f"{label} 两项输入须采用同一不晚于截点美东日期的美国交易日")
+    nominal_url = estimate.get("nominal_source")
+    treasury = urlsplit(nominal_url) if evidence_url(nominal_url) else None
+    if not _fred_rate_source(nominal_url, "DGS10") and not (
+        treasury and treasury.netloc.lower() in {"home.treasury.gov", "home.treasury.gov:443"}
+        and treasury.path.rstrip("/") == "/resource-center/data-chart-center/interest-rates/TextView"
+        and parse_qs(treasury.query, keep_blank_values=True).get("type") == ["daily_treasury_yield_curve"]
+    ):
+        errors.append(f"{label} 名义收益率出处须为 FRED DGS10 序列或美国财政部名义收益率官表")
+    if not _fred_rate_source(estimate.get("breakeven_source"), "T10YIE"):
+        errors.append(f"{label} 盈亏平衡通胀率出处须为 FRED T10YIE 序列")
+    fields = ("nominal_pct", "breakeven_pct", "implied_real_pct")
+    if not all(_valid_number(estimate.get(field)) for field in fields):
+        errors.append(f"{label} 名义、盈亏平衡及估算收益率须为有限数值")
+        return
+    nominal, breakeven, implied = (Decimal(str(estimate[field])) for field in fields)
+    if abs(nominal - breakeven - implied) > Decimal("0.005"):
+        errors.append(f"{label} 估算实际利率应为 {nominal} − {breakeven} 个百分点（约 {nominal - breakeven}%）")
 
 
 def recheck_entry_gates(

@@ -2929,6 +2929,8 @@ def render_page_shell(
     rep_active = " active" if active_nav in reports_group else ""
     scr_active = " active" if active_nav in screeners_group else ""
     is_flagship = doc_kind == "flagship"
+    footer_time_label = "原稿班次" if doc_kind == "daily" else "资料基准"
+    footer_time = f" · {footer_time_label} {esc(footer_ts)}" if footer_ts else ""
 
     nav_html = (
         f'<a class="nav-pill{" active" if active_nav == "overview" else ""}" data-nav="overview" href="{base_prefix}index.html">总览</a>'
@@ -3182,7 +3184,7 @@ def render_page_shell(
       <div class="footer-grid">
         <div class="footer-col">
           <div class="footer-brand">全球投研 · CN · HK · US · BONDS · GOLD · GLOBAL</div>
-          <p class="footer-desc">每日 07:30 早报 · 11:30 午报 · 18:00 晚报北京时间准时交付 · 多源官方库交叉核验{(" · 更新：" + esc(footer_ts)) if footer_ts else ""}</p>
+          <p class="footer-desc">北京时间每日班次 07:30 早报 · 11:30 午报 · 18:00 晚报 · 多源资料核验{footer_time}</p>
         </div>
         <div class="footer-col">
           <div class="footer-col-title">核心导航</div>
@@ -8360,7 +8362,7 @@ def build_cockpit_page(
     <section class="exec-masthead">
       <div class="exec-top">
         <span class="compact-alert-pill" title="{esc(alert_label)}"><span class="live-pulse"></span>{esc(live_pill_short)}</span>
-        <span class="sec-sub">每日 07:30 · 11:30 · 18:00 CST · 更新 {esc(eq_as_of or gold_as_of or "待核")} · {esc(coverage_summary)}</span>
+        <span class="sec-sub">每日北京时间班次 07:30 · 11:30 · 18:00 · 资料截至 {esc(eq_as_of or gold_as_of or "待核")} · {esc(coverage_summary)}</span>
       </div>
       <div class="exec-main">
         <div class="exec-copy">

@@ -203,6 +203,7 @@ class GoldWorkflowTests(unittest.TestCase):
         for source in (
             "https://fred.stlouisfed.org/series/DFII10",
             "https://fred.stlouisfed.org/data/DFII10",
+            "https://fred.stlouisfed.org/series/DFII10/table",
             "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10&coed=2026-11-27",
         ):
             with self.subTest(source=source):
@@ -291,6 +292,55 @@ class GoldWorkflowTests(unittest.TestCase):
         lint.validate_snapshot_file(self.snapshot_path, errors, warnings, validated_on=validated_on)
         self.assertEqual(warnings, [])
         return errors
+
+    def test_new_gold_snapshot_recomputes_only_explicit_same_day_rate_estimates(self):
+        snap = _fixture()
+        snap.update(
+            edition_id="2026-11-29_1130",
+            as_of_short="2026-11-29 11:30",
+            as_of_bjt="2026年11月29日（周日）11:30",
+            us10y_pct=4.94,
+            dfii10_live_pct=2.79,
+            t10yie_fred_pct=2.00,
+            t10yie_fred_observation_date="2026-11-25",
+        )
+        self.assertFalse(any("利率恒等式冲突" in error for error in self._validate(snap)))
+        estimate = {
+            "observation_date": "2026-11-27",
+            "nominal_pct": 4.94,
+            "nominal_source": "https://fred.stlouisfed.org/series/DGS10",
+            "breakeven_pct": 2.15,
+            "breakeven_source": "https://fred.stlouisfed.org/series/T10YIE/table",
+            "implied_real_pct": 2.79,
+        }
+
+        def estimate_errors(value):
+            candidate = {**snap, "dfii10_implied_estimate": value}
+            return [error for error in self._validate(candidate) if "同日实际利率估算错" in error]
+
+        self.assertEqual(estimate_errors(estimate), [])
+        treasury = (
+            "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView"
+            "?type=daily_treasury_yield_curve&field_tdr_date_value=2026"
+        )
+        self.assertEqual(estimate_errors({**estimate, "nominal_source": treasury}), [])
+        for updates, expected in (
+            ({"implied_real_pct": 2.78}, "估算实际利率应为"),
+            ({"observation_date": "2026-11-30"}, "美国交易日"),
+            ({"observation_date": "2026-11-28"}, "美国交易日"),
+            ({"nominal_source": "https://fred.stlouisfed.org/series/DFII10"}, "名义收益率出处"),
+            ({"nominal_source": treasury.replace("daily_treasury_yield_curve", "daily_treasury_real_yield_curve")},
+             "名义收益率出处"),
+            ({"breakeven_source": "https://fred.stlouisfed.org/series/DFII10"}, "盈亏平衡通胀率出处"),
+            ({"nominal_pct": "4.94"}, "有限数值"),
+        ):
+            with self.subTest(updates=updates):
+                errors = estimate_errors({**estimate, **updates})
+                self.assertTrue(any(expected in error for error in errors), errors)
+
+        earlier = {**snap, "edition_id": "2026-11-29_0730", "as_of_short": "2026-11-29 08:02",
+                   "as_of_bjt": "2026年11月29日（周日）08:02"}
+        self.assertTrue(any("利率恒等式冲突" in error for error in self._validate(earlier)))
 
     def test_early_close_and_holiday_have_distinct_sessions(self):
         cutoff = datetime(2026, 11, 28, 7, 30)

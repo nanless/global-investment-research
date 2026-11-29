@@ -125,6 +125,8 @@ class ReviewEvidenceTest(unittest.TestCase):
             }
             for lane, scope in review_evidence.RESEARCH_LANES.items()
         }
+        for lane in candidate.get("required_research_sample_counts", []):
+            coverage[lane]["sample_counts"] = {"planned": 5, "checked": 3}
         for lane, path in (("gold", self.gold_daily), ("us_stock", self.us_daily)):
             coverage[lane].update(
                 status="verified", note="前后收盘口径已在来源数据表交叉核对。",
@@ -194,6 +196,38 @@ class ReviewEvidenceTest(unittest.TestCase):
         gold["status"] = "no_change"
         with self.assertRaisesRegex(ValueError, "new manuscript requires"):
             self.validate(closure, candidate)
+
+    def test_current_research_requires_explicit_sample_counts_on_the_four_counted_lanes(self):
+        self.edition = "2026-11-29_1130"
+        self.gold_daily = f"gold/daily/{self.edition}_午报_黄金深度研报.md"
+        self.write(self.gold_daily, self.manuscript())
+        state = json.loads((self.root / review_evidence.STATE_PATH).read_text())
+        state["edition_id"] = self.edition
+        self.us_daily = f"equity/daily/{self.edition}_us_stock.md"
+        self.write(self.us_daily, self.manuscript())
+        state["markets"]["us_stock"]["latest_daily"] = self.us_daily.removeprefix("equity/")
+        self.write(review_evidence.STATE_PATH, json.dumps(state))
+        candidate = self.inspect()
+        self.assertEqual(candidate["required_research_sample_counts"], list(review_evidence.COUNTED_RESEARCH_LANES))
+        self.validate(self.receipt(candidate)["review_closure"], candidate)
+        for counts in (None, {"planned": True, "checked": 1}, {"planned": 4, "checked": 5}, {"planned": 4, "checked": -1}):
+            with self.subTest(counts=counts):
+                closure = self.receipt(candidate)["review_closure"]
+                etfs = next(row for row in closure["research_coverage"] if row["lane"] == "etfs")
+                etfs["sample_counts"] = counts
+                with self.assertRaisesRegex(ValueError, "etfs requires sample_counts"):
+                    self.validate(closure, candidate)
+        closure = self.receipt(candidate)["review_closure"]
+        etfs = next(row for row in closure["research_coverage"] if row["lane"] == "etfs")
+        etfs["sample_counts"]["checked"] = 0
+        for status in ("no_change", "verified"):
+            with self.subTest(status=status):
+                etfs["status"] = status
+                with self.assertRaisesRegex(ValueError, "cannot report a checked result without a checked item"):
+                    self.validate(closure, candidate)
+        etfs["status"] = "no_change"
+        etfs["sample_counts"]["planned"] = 0
+        self.validate(closure, candidate)
 
     def test_coverage_market_closed_requires_calendar_planned_reuse_and_exchange_source(self):
         candidate = self.inspect()

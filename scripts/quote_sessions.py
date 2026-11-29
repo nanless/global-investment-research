@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 CASH_INDEX_MARKETS = {"a_share": "a-share", "hk_stock": "hk-stock", "us_stock": "us-stock"}
+CASH_QUOTE_PHASE_CUTOVER = datetime(2026, 11, 29, 11, 25, tzinfo=ZoneInfo("Asia/Shanghai"))
 MORNING_CLOSES = {"a-share": time(11, 30), "hk-stock": time(12)}
 CLOSED_SESSION_TYPES = frozenset({"partial_holiday", "long_holiday_start", "full_holiday", "full_holiday_and_rollover"})
 HALF_DAY_CLOSES = {"hk-stock": time(12, 10), "us-stock": time(13)}
@@ -69,7 +70,7 @@ def index_quote_market(group: str, row: dict) -> str | None:
     return (CASH_INDEX_MARKETS.get(group) or INDEX_QUOTE_MARKETS.get(str(symbol)) or _CASH_CODES.get(code))
 
 
-def _quote_phase(stamp: str) -> str:
+def _quote_phase(stamp: str, *, cash_realtime: bool = False) -> str:
     for pattern, label in (
         (r"官结|官方结算", "官结"), (r"夜盘", "夜盘"), (r"午盘前|午市前", "盘中"),
         (r"午收|午盘|早盘收|\bmidday\b", "午盘"),
@@ -78,6 +79,8 @@ def _quote_phase(stamp: str) -> str:
     ):
         if re.search(pattern, stamp, re.IGNORECASE):
             return label
+    if cash_realtime and re.search(r"实时|\breal[- ]?time\b|\blive\b", stamp, re.IGNORECASE):
+        return "盘中"
     return "盘口待核"
 
 
@@ -196,10 +199,15 @@ def snapshot_quote_timing(
     supplied_days = [row[key] for key in ("quote_date", "observation_date") if key in row and row[key] is not None]
     declared_day = supplied_days[0] if supplied_days else None
     observed_day = valid_iso_date(declared_day) or stamp_day
+    cutoff_day = valid_iso_date(cutoff[:10])
+    cutoff_at = quote_timestamp(cutoff, cutoff_day)
+    enforce_cash_phase = (
+        cutoff_at is not None and cutoff_at >= CASH_QUOTE_PHASE_CUTOVER and market in CASH_INDEX_MARKETS.values()
+    )
     kind = str(row.get("quote_status") or stamp)
-    phase = _quote_phase(kind)
+    phase = _quote_phase(kind, cash_realtime=enforce_cash_phase)
     if phase == "盘口待核" and kind != stamp:
-        phase = _quote_phase(stamp)
+        phase = _quote_phase(stamp, cash_realtime=enforce_cash_phase)
     carried = row.get("stale") is True or bool(re.search(r"沿用|缓存", kind))
     status = "沿用报价" if carried else phase
     if (raw_stamp_day and not stamp_day) or any(not valid_iso_date(value) for value in supplied_days):
@@ -209,15 +217,13 @@ def snapshot_quote_timing(
     if observed_at is None and re.search(r"(?<![\d+-])\d{1,2}:\d{2}", stamp):
         return observed_day, status, "观察时间无效或缺少完整日期"
     if phase == "夜盘":
-        if market in CASH_INDEX_MARKETS.values():
+        if market in CASH_QUOTE_SESSIONS:
             return observed_day, status, "现金指数不得标为夜盘"
         if observed_at is None:
             return observed_day, status, "夜盘报价须记录有日期的观察时间"
     if market and phase == "盘中" and observed_at is None:
         return observed_day, status, "盘中报价须记录有日期的观察时间"
 
-    cutoff_day = valid_iso_date(cutoff[:10])
-    cutoff_at = quote_timestamp(cutoff, cutoff_day)
     if market and observed_at is not None:
         zone = ZoneInfo(CASH_QUOTE_SESSIONS[market][0])
         local_day = observed_at.astimezone(zone).date().isoformat()
@@ -231,7 +237,9 @@ def snapshot_quote_timing(
         session_rules = _session_types(observed_day, market, calendar_overrides)
         if day.weekday() >= 5 or session_rules & CLOSED_SESSION_TYPES:
             return observed_day, status, "该日无此市场的现金交易"
-        if phase == "盘中" and observed_at is not None and not _cash_intraday_available(
+        # Without a close label, a fresh timestamp cannot justify an off-session quote.
+        check_intraday = phase == "盘中" or (enforce_cash_phase and phase == "盘口待核" and not carried)
+        if check_intraday and observed_at is not None and not _cash_intraday_available(
             row, market, observed_at, session_rules,
         ):
             return observed_day, status, "该时点不在现金指数盘中发布窗口"

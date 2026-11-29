@@ -27,8 +27,9 @@ from pathlib import Path
 
 from chart_input import load_gold_json, normalize_chart
 from edition_validation import (
-    BEIJING, ENTRY_GATE_IDS, LAST_LEGACY_EDITION, check_edition_time, check_effr_evidence, check_fred_rate_evidence,
-    check_vix_period, cutoff_displayed, evidence_url, recheck_entry_gates, vix_calendar,
+    BEIJING, ENTRY_GATE_IDS, LAST_LEGACY_EDITION, REFERENCE_RATE_EVIDENCE_STARTS, check_edition_time,
+    check_effr_evidence, check_fred_rate_evidence, check_same_day_real_yield_estimate, check_vix_period,
+    cutoff_displayed, evidence_url, recheck_entry_gates, vix_calendar,
 )
 
 CONVERGED_CUTOVER = ("2026-11-26", "1800", 1)
@@ -613,7 +614,11 @@ def validate_snapshot_file(
                 f"[Gate G6 快照算术错] {label}: fair_value_rmb={snap['fair_value_rmb']} "
                 f"与 round({snap['fair_value_usd']}×{snap['usd_cny_1630']}/31.1034768)={exp_fv_rmb} 偏离 > 0.6"
             )
-    if (
+    daily_slot = str(snap.get("edition_id", ""))[:15] if is_daily else ""
+    if daily_slot >= REFERENCE_RATE_EVIDENCE_STARTS:
+        if as_of is not None:
+            check_same_day_real_yield_estimate(snap, as_of, errors)
+    elif (
         _valid_number(snap.get("dfii10_live_pct"))
         and _valid_number(snap.get("t10yie_fred_pct"))
         and _valid_number(snap.get("us10y_pct"))

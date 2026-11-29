@@ -134,7 +134,7 @@
    - **模式 3（三市齐休）**：无 P0/P1 突发时不发冗余日报，仅更新 `INDEX.md` / `CHANGELOG.md` 守望提示与周日 `18:00` 班校准三大深研库与记分卡。
 2. **同场次防覆写（`_r2`）与 `05:30 CST` 跨午夜切割线**：同日同场次补发一律追加 `_r2`，北京时间 `05:30` 前归前日 `1800_r2`，`05:30` 起归当日 `0730`。
 3. **开工前生成计划**：运行 `python3 equity/lint_equity.py --plan YYYY-MM-DD_HHMM[_rN]` 计算目标班次（支持 `0730` / `1130` / `1800`）；例外情形（`source_outage` / `breaking_event` / `revision_reuse`）按既定规范结构化登记并在下班次清除。
-4. **日历与跨轨空值**：假日/周末或美东非 VIX 窗口（含 `07:30` 与 `11:30`）无有效盘中观测时，双轨 `brent_live_usd` 与 `vix_live` 允许同时留空（`vix_live` 留空时均不得保留 `vix_live_as_of` 与 `vix_intraday_high`）。
+4. **日历与跨轨空值**：按实际资料截点换算美东时刻，遇假日、周末或非 Cboe 现货 VIX 发布窗且无有效盘中观测时，双轨 `brent_live_usd` 与 `vix_live` 允许同时留空（`vix_live` 留空时均不得保留 `vix_live_as_of` 与 `vix_intraday_high`）。
 
 ---
 

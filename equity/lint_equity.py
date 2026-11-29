@@ -2194,16 +2194,23 @@ def _check_data_caveats(state: dict | None, *, require_presence: bool) -> list[s
 
 
 _PENSION_LIMIT = r"(?:人民币\s*)?(?:1\.2\s*万(?:\s*元)?|12\s*,?\s*000\s*元)(?!\d)"
+_PENSION_TAX_NAME = r"(?:个人所得税|个税|税款|税)"
 _PENSION_TAX_CLAIM_RE = re.compile(
     r"(?:(?:每年|一年|年度)\s*)?(?:(?:最高|最多)\s*)?(?:可\s*)?(?:直接\s*)?"
-    r"(?:抵税|节税|减税|抵减税款|少缴(?:个人所得税|个税|税款|税)|"
-    rf"(?:节省|减少)(?:个人所得税|个税|税款))\s*(?:约|[：:])?\s*{_PENSION_LIMIT}"
+    r"(?:抵税|节税|省税|减税|"
+    rf"(?:抵减|抵扣|抵免|少[缴交]|节省|减少)\s*{_PENSION_TAX_NAME})"
+    rf"\s*(?:约|[：:])?\s*(?P<deduction_base>{_PENSION_LIMIT})"
+    rf"|少[缴交]\s*(?:约\s*)?{_PENSION_LIMIT}\s*(?:的\s*)?{_PENSION_TAX_NAME}"
     rf"|{_PENSION_LIMIT}\s*(?:的\s*)?(?:个税减免|抵税额(?:度)?|节税额|减税额)"
     r"|(?:年度|本年度|年底|年末)\s*(?:抵税|减税|节税)(?:额(?:度)?|资格)?"
     r"\s*(?:即将|将|自动)?\s*(?:被\s*)?(?:清零|归零|作废)"
 )
+_PENSION_TAX_PRODUCT = re.compile(
+    r"^\s*(?:[×xX*]|乘以)\s*(?:(?:(?:适用|对应)的?)?(?:边际)?税率|"
+    r"(?:0|3|5|10|20|25|30|35|45)(?:\.0+)?\s*%)"
+)
 _PENSION_REFUTED_PREFIX = re.compile(
-    r"(?:并非|不是|不等于|而非|不能写成|不要把|勿将|勿把|误以为|误写成|误称)"
+    r"(?:并非|不是|不等于|而非|不能写成|不能|不要把|勿将|勿把|误以为|误写成|误称)"
     r"\s*[：:“‘「『\x22\x27]*\s*(?:个人养老金\s*)?$"
 )
 _PENSION_REFUTED_SUFFIX = re.compile(
@@ -2220,9 +2227,10 @@ def _check_pension_tax_channel(channel: dict) -> list[str]:
             continue
         text = unicodedata.normalize("NFKC", value)
         for claim in _PENSION_TAX_CLAIM_RE.finditer(text):
-            prefix = text[:claim.start()]
+            prefix, suffix = text[:claim.start()], text[claim.end():]
             if (_PENSION_REFUTED_PREFIX.search(prefix) or _PLAYBOOK_NEGATION_PREFIX_RE.search(prefix)
-                    or _PENSION_REFUTED_SUFFIX.match(text[claim.end():])):
+                    or _PENSION_REFUTED_SUFFIX.match(suffix)
+                    or (claim["deduction_base"] is not None and _PENSION_TAX_PRODUCT.match(suffix))):
                 continue
             errors.append(
                 f"Gate 4 失败：个人养老金税务口径 tax_advantaged_accounts.{field} 将缴费上限当作抵税额或误称税额清零。"

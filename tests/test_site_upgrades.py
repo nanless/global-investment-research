@@ -62,6 +62,19 @@ class TestThreeSlotSiteSupport(unittest.TestCase):
         self.assertIn("ed-midday", build_site._edition_pill_html("midday"))
         self.assertIn("午刊", build_site._edition_pill_html("midday"))
 
+    def test_footer_distinguishes_original_edition_slot_from_data_reference(self):
+        for kind, timestamp, label in (
+            ("daily", "2026-11-29 早报 07:30", "原稿班次"),
+            ("tool", "2026-11-29 08:02 北京时间", "资料基准"),
+        ):
+            with self.subTest(kind=kind):
+                page = build_site.render_page_shell(
+                    title="测试页面", active_nav="gold", base_prefix="", content_html="",
+                    doc_kind=kind, footer_ts=timestamp,
+                )
+                self.assertIn(f" · {label} {timestamp}</p>", page)
+                self.assertNotIn("准时交付", page)
+
     def test_discover_dailies_accepts_1130_and_excludes_retired_1630(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -60,7 +60,7 @@
 
 同一审核人两轨共用的官源证据和调研覆盖可一次落盘。先追加同一期号和候选摘要的黄金完整回执。权益补丁用 `review_closure.reuse_gold_source_evidence: true` 复用时省去 `checks.primary_sources` 和 `research_coverage`，权益自身其他四项核验、评分、发现及待补对账照填。程序复验已保存的黄金证据并将复制内容展开后落入权益回执。逐项核对 `published_policy_briefs`。每张卡片的主链接和每个补充链接各登记一条 `fact`，`file` 和 `source_file` 均为 `equity/state/policy_calendar.json`，填写 `policy_brief_id`，至少一条 `excerpt` 使用完整摘要。其余可引用原样标题或摘要片段。`changed_historical_manuscripts` 中增改的稿件各附核验原句，移除的稿件登记在 `historical_removals` 并写理由。逐条对照 `previous_backfills`。需要核销时，`backfill_rechecks` 引用当班已核验事实或计算的同一 `file`、`excerpt` 和 `source_url`。同班修订也做对账。已查到原机构明确公布计划的事项，把 `release_schedule` 写在对应待补条目内，填具体官方日程的 `source_url` 和北京时间 `not_before_cst`（`YYYY-MM-DD HH:MM`）。复查班次须覆盖这一时点或排在之后。`release_schedule` 的增删改也登记 `still_pending` 并注明原始依据。
 
-两份 `review_closure.research_coverage` 按候选的 `required_research_coverage` 登记十路，同一路在双轨填写相同记录。每路写 `lane`、`status`、`scope`、`note` 和去重的直接 `source_urls`。`scope` 要写实际查过的时间范围、市场、指标或公告类别，`note` 写已找到什么及还缺什么。按实查结果选择状态。
+两份 `review_closure.research_coverage` 按候选的 `required_research_coverage` 登记十路，同一路在双轨填写相同记录。每路写 `lane`、`status`、`scope`、`note` 和去重的直接 `source_urls`。`scope` 要写实际查过的时间范围、市场、指标或公告类别，`note` 写已找到什么及还缺什么。从 `2026-11-29_1130` 起，两路渠道、ETF 和焦点股各填 `sample_counts` 的整数 `planned`、`checked`；未完成的对象不计入实查。查到个别原文可以支持相应事实，整库覆盖须按实际查全的对象数说明。按实查结果选择状态。
 
 | 状态 | 填写依据 |
 | :--- | :--- |
