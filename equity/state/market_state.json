@@ -1,7 +1,7 @@
 {
   "schema_version": "2.1",
-  "as_of_cst": "2026-11-29T08:02:00+08:00",
-  "edition_id": "2026-11-29_0730",
+  "as_of_cst": "2026-11-29T22:41:00+08:00",
+  "edition_id": "2026-11-29_1800",
   "period_slug": "2026_11",
   "schedule_cst": [
     "07:30",
@@ -14,12 +14,12 @@
     "18:00"
   ],
   "alert_level": "L1",
-  "alert_label": "关键节点临近 · 亚丁湾 225-26 登船者已离船仍须谨慎，今日产油国三会叠明日植田演讲，黄金 2/4 仍锁红灯停",
+  "alert_label": "周末守望 · 七个产油国发声明，周一核对中日宏观发布和开盘成交，黄金四关仍有两关待确认",
   "rsi_enabled": true,
   "ssot_links": {
     "gold_snapshot_path": "../gold/data_snapshot.json",
-    "gold_snapshot_as_of": "2026-11-29 08:02",
-    "gold_edition_id": "2026-11-29_0730"
+    "gold_snapshot_as_of": "2026-11-29 22:41",
+    "gold_edition_id": "2026-11-29_1800"
   },
   "markets": {
     "a_share": {
@@ -45,15 +45,15 @@
       "erp_ttm_pct": 5.57,
       "erp_fwd_pct": 6.21,
       "stock_pool_count": 76,
-      "latest_daily": "daily/2026-11-27_1800_a_share_r2.md",
+      "latest_daily": "daily/2026-11-29_1800_a_share.md",
       "flagship_last_updated": "2026-11-25",
       "index_matrix": [
         {"id": "idx_sh000001", "code": "000001", "name": "上证指数", "value": 3606.49, "change_pct": 3.73, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
         {"id": "idx_sh000300", "code": "000300", "name": "沪深300", "value": 4063.06, "change_pct": 4.17, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
-        {"id": "idx_sz399001", "code": "399001", "name": "深证成指", "value": 10814.02, "change_pct": 7.24, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
+        {"id": "idx_sz399001", "code": "399001", "name": "深证成指", "value": 10814.02, "change_pct": 7.24, "observation_date": "2026-11-27", "as_of": "2026-11-27 收盘参考（编制页日期有差异，待核）"},
         {"id": "idx_sh000510", "code": "000510", "name": "中证A500", "value": 4853.29, "change_pct": 5.16, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
         {"id": "idx_sh000016", "code": "000016", "name": "上证50", "value": 2834.68, "change_pct": 2.94, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
-        {"id": "idx_sz399006", "code": "399006", "name": "创业板指", "value": 2443.96, "change_pct": 11.61, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
+        {"id": "idx_sz399006", "code": "399006", "name": "创业板指", "value": 2443.96, "change_pct": 11.61, "observation_date": "2026-11-27", "as_of": "2026-11-27 收盘参考（编制页日期有差异，待核）"},
         {"id": "idx_sh000688", "code": "000688", "name": "科创50", "value": 1346.25, "change_pct": 15.07, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
         {"id": "idx_sh000905", "code": "000905", "name": "中证500", "value": 6313.63, "change_pct": 7.68, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
         {"id": "idx_sh000852", "code": "000852", "name": "中证1000", "value": 5982.91, "change_pct": 8.15, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
@@ -96,7 +96,7 @@
       "delisted_blocked_tickers": [
         "00011.HK"
       ],
-      "latest_daily": "daily/2026-11-27_1800_hk_stock_r2.md",
+      "latest_daily": "daily/2026-11-29_1800_hk_stock.md",
       "flagship_last_updated": "2026-11-25",
       "index_matrix": [
         {"id": "idx_hkHSI", "code": "HSI", "name": "恒生指数", "value": 22694.77, "change_pct": 2.11, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
@@ -126,7 +126,7 @@
       "erp_ttm_pct": -0.88,
       "erp_fwd_pct": 0.76,
       "stock_pool_count": 80,
-      "latest_daily": "daily/2026-11-28_0730_us_stock.md",
+      "latest_daily": "daily/2026-11-29_1800_us_stock.md",
       "flagship_last_updated": "2026-11-25",
       "index_matrix": [
         {"id": "idx_SPX", "code": "SPX", "name": "标普500", "value": 7297.49, "change_pct": 1.6, "observation_date": "2026-11-27", "as_of": "2026-11-27 黑五早收", "quote_status": "官收"},
@@ -141,11 +141,11 @@
     },
     "gold_mirror_readonly": {
       "source": "../gold/data_snapshot.json",
-      "as_of_short": "2026-11-29 08:02",
+      "as_of_short": "2026-11-29 22:41",
       "tier_code": "Tier 0",
       "lamp": "red",
       "gates_passed": "2/4",
-      "edition_id": "2026-11-29_0730",
+      "edition_id": "2026-11-29_1800",
       "new_buy_allowed": false,
       "spot_ny_close_usd": 3654.58,
       "spot_live_usd": null,
@@ -451,8 +451,9 @@
       "copper_regime": "rebound_above_92k_watch_opec_and_pmi",
       "gold_ny_close_usd": 3654.58,
       "gold_live_usd": null,
-      "btc_usd": 59319.94,
-      "btc_chg_pct": -0.9
+      "btc_usd": 59858.42,
+      "btc_chg_pct": null,
+      "btc_observed_at_cst": "2026-11-29T22:39:54+08:00"
     },
     "erp_ruler": {
       "csi300_erp_ttm_pct": 5.57,
@@ -773,6 +774,46 @@
       "detail": "经直核官方日程：纽约联储 11/27 SOFR 于下一纽约营业日约美东 08:00（北京时间 11/30 21:00）发布，美国财政部 11/27 DTS 一般账户（TGA）于下一营业日美东 16:00（北京时间 12/01 05:00）发布，CFTC 顺延持仓周报于美东 11/30 15:30（北京 12/01 04:30）发布，原计划 11/30 早班核销早于上述官发时刻，故照原编号顺调至首个可核实班次 2026-12-01_0730；仅 FRED DFII10 滞后停在 11/25（2.73%），FRED T10YIE 已更新至 11/27（2.15%）；芝商所 COMEX 库存原始电子表格仍不可读暂作挂账。",
       "impact": "核心价格、利率与波动率官表已 100% 落定，严格维持美股红灯防守（1.0/6、28% 防弹衣 + 62% 短债 + 10% 存量金）与黄金 2/4 关红灯新仓 0%。",
       "next_review": "2026-12-01_0730"
+    },
+    {
+      "id": "a_share_weekend_exact_closes_20261129",
+      "market": "a_share",
+      "category": "partial_data",
+      "severity": "info",
+      "item": "部分指数的 11 月 27 日精确收盘和单日涨幅待补核",
+      "detail": "上交所表确认上证指数、上证 50 和科创 50 收盘点位，港交所行情栏核对沪深 300。国证指数与行情复盘对深证成指和创业板指这组点位的日期标注不同，需对照交易所原始日线。",
+      "impact": "周一观察条件使用已经核对的沪深 300 基准，未取得证据的指数不会用作本刊新增判断。",
+      "next_review": "2026-11-30_0730"
+    },
+    {
+      "id": "hk_weekend_disclosure_primary_listing_20261129",
+      "market": "hk_stock",
+      "category": "partial_data",
+      "severity": "info",
+      "item": "部分周日晚间公告及港股原始日表待核",
+      "detail": "港交所指定日期公告查询未能取得完整目录。已核可读取的发行人原件，其他仅核对公告标题。恒生沪深港通 AH 溢价读数仍待编制方原表。",
+      "impact": "周日晚公告按公司分别处理。现货走势仍以可核对的周五收盘为基准。",
+      "next_review": "2026-11-30_0730"
+    },
+    {
+      "id": "weekend_etfs_remaining_1129",
+      "market": "global",
+      "item": "基金周度逐只复核仍有未覆盖样本",
+      "detail": "本班复核重点品种的停复牌公告、申赎清单、运作费用或基金净资产。公开文件未能覆盖全池各项指标，未核条目保留旧观察日、规模和费用口径。",
+      "impact": "下次复查前，对涉及条目沿用带日期的既有资料，正文仅采纳已复核的具体披露。",
+      "next_review": "2026-11-30_1130",
+      "category": "partial_data",
+      "severity": "info"
+    },
+    {
+      "id": "weekend_channels_focus_1129",
+      "market": "global",
+      "item": "低频渠道报价与个股评级原文待补",
+      "detail": "本班复核部分存款、转债、养老金、跨境基金与公司公告。其余待核产品维持原记录，周末披露和涨跌幅不替代上市公司财务数据。",
+      "impact": "下次复查前，对涉及条目沿用带日期的既有资料，正文仅采纳已复核的具体披露。",
+      "next_review": "2026-11-30_1130",
+      "category": "partial_data",
+      "severity": "info"
     }
   ]
 }

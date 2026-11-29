@@ -1,4 +1,46 @@
 <!-- GOLD_EDITION_REVIEW {
+  "edition_id": "2026-11-29_1800",
+  "as_of_short": "2026-11-29 22:41",
+  "note": "复核 11 月 25 日 FRED DFII10、11 月 27 日财政部名义和实际曲线、11 月 27 日 FRED T10YIE、11 月 25 日 EFFR、11 月 27 日 Cboe 和现货历史日线，各留独立观察日。第 1、2 关未通过，第 3、4 关通过，新仓 0%。周日晚七国公报重点是航运安全，仍需分别核对其余两会正式结果。全景主报告档位、价格偏离、政策路径、尾部风控和税费五项均无新触发。",
+  "sources": {
+    "real_yield": [
+      "https://fred.stlouisfed.org/series/DFII10",
+      "https://fred.stlouisfed.org/series/T10YIE",
+      "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value_month=202611",
+      "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_real_yield_curve&field_tdr_date_value_month=202611"
+    ],
+    "rate_spread": [
+      "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value_month=202611",
+      "https://fred.stlouisfed.org/series/EFFR"
+    ],
+    "vix": [
+      "https://www.cboe.com/data/quotes/vix/metrics/",
+      "https://fred.stlouisfed.org/data/VIXCLS"
+    ],
+    "ny_close": [
+      "https://www.investing.com/currencies/xau-usd-historical-data"
+    ]
+  },
+  "forecast_review": {
+    "status": "none_due",
+    "note": "截止本班没有到期的公开预测。保留既有日期及原判据，另新增周二晚之前的四关验证，周三早班验收。",
+    "sources": [
+      "https://www.opec.org/pr-detail/2055623-29-november-2026.html",
+      "https://www.investing.com/currencies/xau-usd-historical-data"
+    ]
+  }
+} -->
+
+## 2026-11-29 周末专项晚报原证核对
+
+- 原油供应、海上运费及保险：七国声明不等于全体部长会设定配额，分别找发布者的最新公报。[七国声明](https://www.opec.org/pr-detail/2055623-29-november-2026.html)
+- 国内黄金银：上金所合并交易日日表、延期黄金与白银交收方向和上期所黄金期货收盘、结算、持仓各按原表。同时保留未直核的零售报价及时点限制。[上金所](https://www.sge.com.cn/sjzx/quotation_daily_new?end_date=2026-11-27&start_date=2026-11-27) · [上期所](https://www.shfe.com.cn/eng/reports/StatisticalData/DailyData/?query_options=1&query_params=kx&query_product_code=au_f)
+- 美国通胀：相同观察日的名义 4.94% 减 2.15% 等于估算实际 2.79%。财政部单独原表同值。实际利率 FRED 序列最新一行仍为 11 月 25 日 2.73%。
+- 三套价格口径：Cboe 周五早收对比次邻日线；现货行情商日线与报价头分列；周日均未编列新现金收盘。
+
+---
+
+<!-- GOLD_EDITION_REVIEW {
   "edition_id": "2026-11-29_0730",
   "as_of_short": "2026-11-29 08:02",
   "note": "周日早报完成全量一手原证复核与跨口径纠偏：① 美联储 H.15 与 FRED DFII10 最新有效观测为 11/25 2.73%（11/26-27 无值，仍超 2.72% +1bp），FRED T10YIE 已更至 11/27 2.15%（同日比较 11/25 才另取 2.12%），美国财政部日实际收益率曲线单独原表 11/27 为 2.79%（名义 4.94% - 2.15% = 2.79%），各保留来源与日期不混标；② 纽约联储 EFFR API 仅证有效观测日 2026-11-25 报 3.88%（无精确分钟发布时间戳，正文不作分钟声称），11/27 2Y 4.69% - 3.88% = +81bp；③ Cboe 11/27 23.81 明确标注较历史表上一行 11/26 26.80 降 -11.16%（报价页 11/25 28.29 分母另列 -15.84%）；④ 现货金第 4 关统一采用 Investing.com UTC 单一历史日线表 11/27 收 3,654.58（同表较 11/26 3,566.45 涨 +2.47%、高于同表 11/25 日高 3,589.61 达 +$64.97，明日门槛 3,685.56），不写成美东 17:00 统一官收；同站独立报价头黑五 14:44 EST 报 3,652.11（+2.39% vs 3,566.84）因缺 11/25 配套前高原行单列交代；⑤ 核实 UKMTO 225-26 Update-001 单独 PDF（登船者离船、船员安全、仍提示谨慎）及新华社有效英文链、OPEC 第 69 次 JMMC（617 号）与 605/620 号三会（无各场精确钟点）、工行 11/25 公告（主动积存 11/29 续期 vs 定投 2027-01-01 起）、央行 2026Q3 货政报告第 14 页（11/02 起隔夜 1.25% 固定利率主操作，11/27 投放 7,940 亿隔夜、对冲 11/26 开展且 11/27 当日到期的 5,715 亿隔夜，当日净投放 +2,225 亿）、CFTC 11/30 15:30 EST = 12/01 04:30 CST 并将 sdgold_transcript_and_cot_delayed 对账顺调至 2026-12-01_0730、SOFR 11/30 21:00 与 TGA 12/01 05:00 官方时点、IAUM 11/27 AUM $6.934B、统一 B2/B3 10%-15% 家庭风险上限并去除未核社区热传归因、无原证 48 亿固定指数买盘及白银交收单日缓解推论。",

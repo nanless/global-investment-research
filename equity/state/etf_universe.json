@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0",
-  "edition_id": "2026-11-29_0730",
+  "edition_id": "2026-11-29_1800",
   "as_of_date": "2026-11-29",
   "updated_at": "2026-11-29",
-  "as_of_label": "2026年11月29日（周日）08:02 周末早刊",
+  "as_of_label": "2026年11月29日（周日）22:41 周末晚刊",
   "total_etfs": 181,
   "counts_by_market": {
     "a-share": 51,
@@ -4449,14 +4449,14 @@
       "yield_or_pe": "11/27 收盘 100.71 美元｜11/25 的 30 日 SEC 收益率为 3.91%",
       "top_holdings": "美国国债与申赎产生的短期现金头寸等，具体比例查发行人持仓披露。",
       "premium_status": "normal",
-      "premium_note": "11/25 有效久期为 0.11 年。持有期收益仍受短端利率和交易价格变化影响。",
+      "premium_note": "发行人 11 月 27 日收盘 100.71 美元、当日美东 12:00 净值 100.69 美元，对照约高 0.02%，两个时点分别列示。",
       "tax_and_rules": "对非美国持有人，基金指定且符合条件的利息相关股息可能豁免美国预扣税，比例看对应分配公告；其余分配按适用税率。扣缴及更正进度以账户税单为准。非美国公民且在美无住所的持有人，通常以整个遗产中的美国所在地资产判断 6 万美元申报门槛。中国税收居民应按所得类别核对境外所得申报和抵免。",
       "thesis_deep": "主要持有 0–3 个月期限的美国国库券。与同类基金按同日标准化收益率、费用和买卖价差比较。",
       "risk_boundary": "非美国公民且在美无住所的持有人应按遗产所含美国所在地资产总额和适用规则判断申报义务。比较爱尔兰 IB01 时需另核产品结构。",
       "action_role": "红灯现金盾",
       "otc_feeder": "可比较直接持有国库券及爱尔兰注册的 IB01",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
           "field": "risk_boundary",
@@ -4493,6 +4493,12 @@
           "source_url": "https://www.ishares.com/us/products/314116/ishares-0-3-month-treasury-bond-etf",
           "as_of": "2026-11-25",
           "note": "发行人页面 11 月 25 日 30 日 SEC 收益率报 3.91%。同一页面的收盘价格属于 11 月 27 日。"
+        },
+        {
+          "field": "premium_note",
+          "source_url": "https://www.ishares.com/us/products/314116/ishares-0-3-month-treasury-bond-etf",
+          "as_of": "2026-11-27",
+          "note": "发行人 Key Facts 分别列收盘价格和美东 12:00 净值。"
         }
       ]
     },
@@ -7581,12 +7587,12 @@
       "yield_or_pe": "次日折溢价须待开市成交价和对应估值核对。盘前情景不能确认实际买入成本。",
       "top_holdings": "纳斯达克 100 全成分（NVDA、AAPL、MSFT、AMZN、META 等）",
       "premium_status": "high_risk",
-      "premium_note": "次日折溢价须待开市成交价和对应估值核对。盘前情景不能确认实际买入成本。",
-      "tax_and_rules": "综合年费 0.80%（管理 0.60% + 托管 0.20%）；T+0 免印花税；受外汇局 QDII 额度约束，溢价远超 2%–3% 安全红线。",
-      "thesis_deep": "沪市百亿级纳斯达克 100 核心主力之一，0.80% 费率略优于 1.00% 老品；但在美股红灯期与跨境额度紧俏共振下溢价高悬逾 16%，丧失配置性价比。",
+      "premium_note": "基金管理人确认较大幅溢价，11 月 30 日开市至 10:30 停牌。本次公告没有给出可用于复算的具体溢价率，复牌关注同口径参考净值。",
+      "tax_and_rules": "管理费与托管费合计年 0.80%。换汇、场内折溢价和交易费用分别考虑，份额受境内跨境基金额度安排影响。",
+      "thesis_deep": "基金跟踪纳斯达克 100 指数。较大的场内溢价可能抵消持有期间的底层市场收益。场内成交应与同口径参考净值核对。",
       "risk_boundary": "严禁当前场内接盘！华夏基金已公告 11 月 30 日开市起至 10:30 临时停牌，溢价回落至 2% 以下且美股解除红灯前坚决观望。",
       "action_role": "高危回避",
-      "otc_feeder": "华夏纳指联接 015299/015300 直销平台自 2026-08-10 起暂停人民币申购；改走南方 App 021000（200元/日）",
+      "otc_feeder": "华夏场外联接份额可按 015299、015300 分开查看基金管理人当期申购及定投公告。限额和实际受理渠道须各自核验。",
       "gold_locked": false,
       "updated_at": "2026-11-29",
       "evidence": [
@@ -7595,6 +7601,18 @@
           "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-11-28/513300_20261128_MQ9L.pdf",
           "as_of": "2026-11-28",
           "note": "华夏纳斯达克 100 基金 11/28 溢价风险及 11/30 09:30–10:30 临时停牌公告。"
+        },
+        {
+          "field": "premium_note",
+          "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-11-28/513300_20261128_MQ9L.pdf",
+          "as_of": "2026-11-28",
+          "note": "管理人公告列临停起止时间并提示市场价偏离份额参考净值。"
+        },
+        {
+          "field": "thesis_deep",
+          "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-11-28/513300_20261128_MQ9L.pdf",
+          "as_of": "2026-11-28",
+          "note": "管理人说明二级市场价格波动受净值、供需和流动性等因素影响，公告未给出可复算的溢价率。"
         }
       ]
     },
