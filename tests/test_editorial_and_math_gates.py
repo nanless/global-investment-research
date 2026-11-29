@@ -75,6 +75,59 @@ class ShortBondTaxTests(unittest.TestCase):
         self.assertEqual(eq_lint._check_playbook_retracted_claims(precise), [])
 
 
+class PensionTaxChannelTests(unittest.TestCase):
+    def channel_errors(self, claim, *, field="summary", edition="2026-11-29_1130", channel_id="tax_advantaged_accounts"):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = root / "multi_asset_channels.json"
+            data = json.loads(eq_lint.MULTI_ASSET_PATH.read_text(encoding="utf-8"))
+            data["edition_id"] = edition
+            pension = next(row for row in data["channels"] if row["id"] == "tax_advantaged_accounts")
+            pension.update(summary="本年度缴费可在限额内据实税前扣除。", today_alert="缴费额度按自然年度计算。")
+            channel = next(row for row in data["channels"] if row["id"] == channel_id)
+            channel[field] = claim
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            with (
+                patch.object(eq_lint, "MULTI_ASSET_PATH", path),
+                patch.object(eq_lint, "ETF_UNIVERSE_PATH", root / "etf.json"),
+                patch.object(eq_lint, "DEEP_DOSSIERS_PATH", root / "dossiers.json"),
+                patch.object(eq_lint, "POLICY_CALENDAR_PATH", root / "policy.json"),
+            ):
+                return [
+                    error for error in eq_lint._check_ssot_databases({"edition_id": edition})
+                    if "个人养老金税务口径" in error
+                ]
+
+    def test_future_channel_rejects_a_tax_credit_or_expiry_claim(self):
+        for field, claim in (
+            ("summary", "个人养老金每年最高抵税1.2万元、领取连本带利扣3%税"),
+            ("summary", "缴纳后每年最多减少个税１２，０００元。"),
+            ("summary", "可获得一年1.2万的抵税额。"),
+            ("today_alert", "距2026-12-31年度抵税清零仅剩32天"),
+            ("today_alert", "年末抵税额度将被归零。"),
+        ):
+            with self.subTest(field=field, claim=claim):
+                self.assertTrue(any(field in error for error in self.channel_errors(claim, field=field)))
+        claim = "年度抵税清零"
+        self.assertEqual(self.channel_errors(claim, field="today_alert", edition="2026-11-29_0730"), [])
+        self.assertEqual(self.channel_errors(claim, field="today_alert", edition="2026-11-29_0730_r2"), [])
+        self.assertEqual(self.channel_errors(claim, field="today_alert", channel_id="funds_wm"), [])
+
+    def test_tax_pre_deduction_and_explicit_refutations_are_supported(self):
+        for claim in (
+            "每年可按实际缴费税前扣除1.2万元。实际节税按税档计算，领取按3%单独计税。",
+            "未用缴费额度年末清零。已缴金额的税前扣除可在次年汇算清缴时申报。",
+            "不要把“每年最高抵税1.2万元”当成税法规定。实际节税取决于缴费与适用税档。",
+            "“年度抵税清零”的说法不准确，缴费额度次年重新计算。",
+            "切勿用「年度抵税清零」。已缴款仍可在次年按规定申报。",
+            "1.2万元是缴费额度，并非直接抵税1.2万元。",
+        ):
+            with self.subTest(claim=claim):
+                self.assertEqual(self.channel_errors(claim), [])
+        compound = "“年度抵税清零”的说法不准确。但个人养老金每年最高抵税1.2万元。"
+        self.assertTrue(self.channel_errors(compound))
+
+
 class GoldMirrorTests(unittest.TestCase):
     def test_night_quote_mirror_cannot_display_a_withdrawn_value(self):
         gold = json.loads(gold_lint.DAILY_SNAPSHOT_PATH.read_text(encoding="utf-8"))

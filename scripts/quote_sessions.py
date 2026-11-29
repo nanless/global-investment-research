@@ -72,7 +72,8 @@ def index_quote_market(group: str, row: dict) -> str | None:
 def _quote_phase(stamp: str) -> str:
     for pattern, label in (
         (r"官结|官方结算", "官结"), (r"夜盘", "夜盘"), (r"午盘前|午市前", "盘中"),
-        (r"午收|午盘|早盘收|\bmidday\b", "午盘"), (r"官收|官方收盘|官方终盘|\bofficial_close\b", "官收"),
+        (r"午收|午盘|早盘收|\bmidday\b", "午盘"),
+        (r"官收|官方收盘|官方终盘|黑五\s*早收|半日(?:市)?\s*(?:早收|收盘)|提前收盘|\bofficial_close\b", "官收"),
         (r"盘中|实盘|\bintraday\b", "盘中"), (r"前收|收盘|\bclose\b", "收盘参考"),
     ):
         if re.search(pattern, stamp, re.IGNORECASE):

@@ -83,6 +83,18 @@ class SnapshotQuoteTimingTests(unittest.TestCase):
         vix = {"id": "idx_VIX", "as_of": "2026-11-30T04:30-05:00", "quote_status": "盘中"}
         self.assertIsNone(snapshot_quote_timing(vix, "us-stock", cutoff, [])[2])
 
+    def test_half_day_close_labels_still_obey_the_exchange_clock(self):
+        day = "2026-11-27"
+        calendar = [{"date_cst": day, "markets_affected": ["us_stock"], "type": "half_day"}]
+        as_of = "2026-11-28T02:00:00+08:00"
+        for status in ("黑五早收", "半日市收盘", "提前收盘"):
+            with self.subTest(status=status):
+                row = {"as_of": f"{day} {status}", "quote_status": status}
+                self.assertEqual(snapshot_quote_timing(row, "us-stock", as_of, calendar), (day, "官收", None))
+                before_close = "2026-11-28T01:59:00+08:00"
+                self.assertIn("日终收盘晚于", snapshot_quote_timing(row, "us-stock", before_close, calendar)[2])
+                self.assertIn("日终收盘晚于", snapshot_quote_timing(row, "us-stock", as_of, [])[2])
+
     def test_shfe_night_observation_is_separate_from_the_next_trading_day(self):
         stamp = "2026-11-28T02:30:00+08:00"
         row = {

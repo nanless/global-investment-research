@@ -23,6 +23,7 @@ import importlib.util
 import json
 import re
 import sys
+import unicodedata
 from datetime import date, datetime, timedelta, timezone
 from math import isfinite
 from pathlib import Path
@@ -47,6 +48,7 @@ ALL_MAIN_CUTOVER = getattr(_edition_plan_mod, "ALL_MAIN_CUTOVER", ("2026-11-26",
 EDITORIAL_DEPTH_CUTOVER = ("2026-11-27", 730, 1)
 DATA_CONTRACT_CUTOVER = ("2026-11-28", 1130, 1)
 CAVEAT_SCHEDULE_CUTOVER = ("2026-11-28", 1800)
+PENSION_TAX_CLAIM_CUTOVER = ("2026-11-29", 1130)
 _POLICY_CLOCK_RE = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 _REQUIRED_MULTI_ASSET_CHANNELS = (
     "reverse_repo",
@@ -2191,6 +2193,44 @@ def _check_data_caveats(state: dict | None, *, require_presence: bool) -> list[s
     return errs
 
 
+_PENSION_LIMIT = r"(?:人民币\s*)?(?:1\.2\s*万(?:\s*元)?|12\s*,?\s*000\s*元)(?!\d)"
+_PENSION_TAX_CLAIM_RE = re.compile(
+    r"(?:(?:每年|一年|年度)\s*)?(?:(?:最高|最多)\s*)?(?:可\s*)?(?:直接\s*)?"
+    r"(?:抵税|节税|减税|抵减税款|少缴(?:个人所得税|个税|税款|税)|"
+    rf"(?:节省|减少)(?:个人所得税|个税|税款))\s*(?:约|[：:])?\s*{_PENSION_LIMIT}"
+    rf"|{_PENSION_LIMIT}\s*(?:的\s*)?(?:个税减免|抵税额(?:度)?|节税额|减税额)"
+    r"|(?:年度|本年度|年底|年末)\s*(?:抵税|减税|节税)(?:额(?:度)?|资格)?"
+    r"\s*(?:即将|将|自动)?\s*(?:被\s*)?(?:清零|归零|作废)"
+)
+_PENSION_REFUTED_PREFIX = re.compile(
+    r"(?:并非|不是|不等于|而非|不能写成|不要把|勿将|勿把|误以为|误写成|误称)"
+    r"\s*[：:“‘「『\x22\x27]*\s*(?:个人养老金\s*)?$"
+)
+_PENSION_REFUTED_SUFFIX = re.compile(
+    r"^\s*[”’」』\x22\x27]*\s*(?:的(?:说法|表述)\s*)?"
+    r"(?:不准确|不正确|不成立|是(?:一种)?(?:误解|错误|误读|误导))"
+)
+
+
+def _check_pension_tax_channel(channel: dict) -> list[str]:
+    errors = []
+    for field in ("summary", "today_alert"):
+        value = channel.get(field)
+        if not isinstance(value, str):
+            continue
+        text = unicodedata.normalize("NFKC", value)
+        for claim in _PENSION_TAX_CLAIM_RE.finditer(text):
+            prefix = text[:claim.start()]
+            if (_PENSION_REFUTED_PREFIX.search(prefix) or _PLAYBOOK_NEGATION_PREFIX_RE.search(prefix)
+                    or _PENSION_REFUTED_SUFFIX.match(text[claim.end():])):
+                continue
+            errors.append(
+                f"Gate 4 失败：个人养老金税务口径 tax_advantaged_accounts.{field} 将缴费上限当作抵税额或误称税额清零。"
+            )
+            break
+    return errors
+
+
 def _check_ssot_databases(state: dict | None, *, require_policy_presence: bool = False) -> list[str]:
     """Validate required multi_asset_channels.json, etf_universe.json, and deep_dossiers.json SSOTs."""
     errs: list[str] = []
@@ -2280,6 +2320,11 @@ def _check_ssot_databases(state: dict | None, *, require_policy_presence: bool =
                             errs.append(
                                 f"Gate 4 失败：multi_asset_channels.json 渠道 qdii_mrf 名称须以 'QDII' 开头（当前为 {ch['name'].strip()!r}）"
                             )
+                        if (
+                            cid == "tax_advantaged_accounts" and enforce_live_contract
+                            and state_edition_key[:2] >= PENSION_TAX_CLAIM_CUTOVER
+                        ):
+                            errs.extend(_check_pension_tax_channel(ch))
                         kms = ch.get("key_metrics")
                         if not isinstance(kms, list) or not kms:
                             errs.append(f"Gate 4 失败：multi_asset_channels.json channels[{idx}]({cid}) 缺少非空 key_metrics")
