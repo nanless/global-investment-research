@@ -1,7 +1,7 @@
 {
   "schema_version": "2.1",
-  "as_of_cst": "2026-11-29T22:41:00+08:00",
-  "edition_id": "2026-11-29_1800",
+  "as_of_cst": "2026-11-29T23:47:00+08:00",
+  "edition_id": "2026-11-29_1800_r2",
   "period_slug": "2026_11",
   "schedule_cst": [
     "07:30",
@@ -14,12 +14,12 @@
     "18:00"
   ],
   "alert_level": "L1",
-  "alert_label": "周末守望 · 七个产油国发声明，周一核对中日宏观发布和开盘成交，黄金四关仍有两关待确认",
+  "alert_label": "周末晚班补核 · 深市交易日和港股周日晚间公告目录可复验",
   "rsi_enabled": true,
   "ssot_links": {
     "gold_snapshot_path": "../gold/data_snapshot.json",
-    "gold_snapshot_as_of": "2026-11-29 22:41",
-    "gold_edition_id": "2026-11-29_1800"
+    "gold_snapshot_as_of": "2026-11-29 23:47",
+    "gold_edition_id": "2026-11-29_1800_r2"
   },
   "markets": {
     "a_share": {
@@ -45,21 +45,129 @@
       "erp_ttm_pct": 5.57,
       "erp_fwd_pct": 6.21,
       "stock_pool_count": 76,
-      "latest_daily": "daily/2026-11-29_1800_a_share.md",
+      "latest_daily": "daily/2026-11-29_1800_a_share_r2.md",
       "flagship_last_updated": "2026-11-25",
       "index_matrix": [
-        {"id": "idx_sh000001", "code": "000001", "name": "上证指数", "value": 3606.49, "change_pct": 3.73, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
-        {"id": "idx_sh000300", "code": "000300", "name": "沪深300", "value": 4063.06, "change_pct": 4.17, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
-        {"id": "idx_sz399001", "code": "399001", "name": "深证成指", "value": 10814.02, "change_pct": 7.24, "observation_date": "2026-11-27", "as_of": "2026-11-27 收盘参考（编制页日期有差异，待核）"},
-        {"id": "idx_sh000510", "code": "000510", "name": "中证A500", "value": 4853.29, "change_pct": 5.16, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
-        {"id": "idx_sh000016", "code": "000016", "name": "上证50", "value": 2834.68, "change_pct": 2.94, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
-        {"id": "idx_sz399006", "code": "399006", "name": "创业板指", "value": 2443.96, "change_pct": 11.61, "observation_date": "2026-11-27", "as_of": "2026-11-27 收盘参考（编制页日期有差异，待核）"},
-        {"id": "idx_sh000688", "code": "000688", "name": "科创50", "value": 1346.25, "change_pct": 15.07, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
-        {"id": "idx_sh000905", "code": "000905", "name": "中证500", "value": 6313.63, "change_pct": 7.68, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
-        {"id": "idx_sh000852", "code": "000852", "name": "中证1000", "value": 5982.91, "change_pct": 8.15, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
-        {"id": "idx_sh000922", "code": "000922", "name": "中证红利", "value": 5483.72, "change_pct": 0.07, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
-        {"id": "idx_bj899050", "code": "899050", "name": "北证50", "value": 851.79, "change_pct": 13.2, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
-        {"id": "idx_sh000832", "code": "000832", "name": "中证转债", "value": 433.45, "change_pct": 3.77, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"}
+        {
+          "id": "idx_sh000001",
+          "code": "000001",
+          "name": "上证指数",
+          "value": 3606.49,
+          "change_pct": 3.73,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 官收",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000001&startDate=20261125&endDate=20261129"
+        },
+        {
+          "id": "idx_sh000300",
+          "code": "000300",
+          "name": "沪深300",
+          "value": 4063.06,
+          "change_pct": 4.17,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 官收",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000300&startDate=20261125&endDate=20261129"
+        },
+        {
+          "id": "idx_sz399001",
+          "code": "399001",
+          "name": "深证成指",
+          "value": 10814.02,
+          "change_pct": 7.24,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 官收",
+          "source_url": "https://hq.cnindex.com.cn/market/market/getIndexDailyDataWithDataFormat?indexCode=399001&startDate=2026-11-25&endDate=2026-11-29&frequency=day"
+        },
+        {
+          "id": "idx_sh000510",
+          "code": "000510",
+          "name": "中证A500",
+          "value": 4853.29,
+          "change_pct": 5.16,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 官收",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000510&startDate=20261125&endDate=20261129"
+        },
+        {
+          "id": "idx_sh000016",
+          "code": "000016",
+          "name": "上证50",
+          "value": 2834.68,
+          "change_pct": 2.94,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 官收",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000016&startDate=20261125&endDate=20261129"
+        },
+        {
+          "id": "idx_sz399006",
+          "code": "399006",
+          "name": "创业板指",
+          "value": 2443.96,
+          "change_pct": 11.61,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 官收",
+          "source_url": "https://hq.cnindex.com.cn/market/market/getIndexDailyDataWithDataFormat?indexCode=399006&startDate=2026-11-25&endDate=2026-11-29&frequency=day"
+        },
+        {
+          "id": "idx_sh000688",
+          "code": "000688",
+          "name": "科创50",
+          "value": 1346.25,
+          "change_pct": 15.07,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 官收",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000688&startDate=20261125&endDate=20261129"
+        },
+        {
+          "id": "idx_sh000905",
+          "code": "000905",
+          "name": "中证500",
+          "value": 6313.63,
+          "change_pct": 7.68,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 官收",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000905&startDate=20261125&endDate=20261129"
+        },
+        {
+          "id": "idx_sh000852",
+          "code": "000852",
+          "name": "中证1000",
+          "value": 5982.91,
+          "change_pct": 8.15,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 官收",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000852&startDate=20261125&endDate=20261129"
+        },
+        {
+          "id": "idx_sh000922",
+          "code": "000922",
+          "name": "中证红利",
+          "value": 5483.72,
+          "change_pct": 0.06,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 官收",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000922&startDate=20261125&endDate=20261129"
+        },
+        {
+          "id": "idx_bj899050",
+          "code": "899050",
+          "name": "北证50",
+          "value": 851.79,
+          "change_pct": 13.2,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 官收",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=899050&startDate=20261125&endDate=20261129"
+        },
+        {
+          "id": "idx_sh000832",
+          "code": "000832",
+          "name": "中证转债",
+          "value": 433.45,
+          "change_pct": 3.77,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 官收",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000832&startDate=20261125&endDate=20261129"
+        }
       ]
     },
     "hk_stock": {
@@ -96,14 +204,52 @@
       "delisted_blocked_tickers": [
         "00011.HK"
       ],
-      "latest_daily": "daily/2026-11-29_1800_hk_stock.md",
+      "latest_daily": "daily/2026-11-29_1800_hk_stock_r2.md",
       "flagship_last_updated": "2026-11-25",
       "index_matrix": [
-        {"id": "idx_hkHSI", "code": "HSI", "name": "恒生指数", "value": 22694.77, "change_pct": 2.11, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
-        {"id": "idx_hkHSTECH", "code": "HSTECH", "name": "恒生科技", "value": 3637.88, "change_pct": 6.45, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
-        {"id": "idx_hkHSCEI", "code": "HSCEI", "name": "恒生国企", "value": 7644.18, "change_pct": 2.01, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"},
-        {"id": "idx_HSCI", "code": "HSCI", "name": "恒生综合", "value": 3246.87, "change_pct": 2.47, "observation_date": "2026-11-27", "as_of": "2026-11-27 官收"}
-      ]
+        {
+          "id": "idx_hkHSI",
+          "code": "HSI",
+          "name": "恒生指数",
+          "value": 22694.77,
+          "change_pct": 2.11,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 16:09:22 恒生指数公司官收",
+          "source_url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hsi&language=zh-hk"
+        },
+        {
+          "id": "idx_hkHSTECH",
+          "code": "HSTECH",
+          "name": "恒生科技",
+          "value": 3637.88,
+          "change_pct": 6.45,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 16:09:22 恒生指数公司官收",
+          "source_url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hstech&language=zh-hk"
+        },
+        {
+          "id": "idx_hkHSCEI",
+          "code": "HSCEI",
+          "name": "恒生国企",
+          "value": 7644.18,
+          "change_pct": 2.01,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 16:09:22 恒生指数公司官收",
+          "source_url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hscei&language=zh-hk"
+        },
+        {
+          "id": "idx_HSCI",
+          "code": "HSCI",
+          "name": "恒生综合",
+          "value": 3246.87,
+          "change_pct": 2.47,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 16:09:22 恒生指数公司官收",
+          "source_url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hsci&language=zh-hk"
+        }
+      ],
+      "hsahp_source_url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=ahpremium&language=zh-hk",
+      "hsahp_observation_date": "2026-11-27"
     },
     "us_stock": {
       "lamp": "red",
@@ -126,26 +272,100 @@
       "erp_ttm_pct": -0.88,
       "erp_fwd_pct": 0.76,
       "stock_pool_count": 80,
-      "latest_daily": "daily/2026-11-29_1800_us_stock.md",
+      "latest_daily": "daily/2026-11-29_1800_us_stock_r2.md",
       "flagship_last_updated": "2026-11-25",
       "index_matrix": [
-        {"id": "idx_SPX", "code": "SPX", "name": "标普500", "value": 7297.49, "change_pct": 1.6, "observation_date": "2026-11-27", "as_of": "2026-11-27 黑五早收", "quote_status": "官收"},
-        {"id": "idx_IXIC", "code": "IXIC", "name": "纳斯达克综合", "value": 24129.5, "change_pct": 2.31, "observation_date": "2026-11-27", "as_of": "2026-11-27 黑五早收", "quote_status": "官收"},
-        {"id": "idx_NDX", "code": "NDX", "name": "纳斯达克100", "value": 26726.39, "change_pct": 2.61, "observation_date": "2026-11-27", "as_of": "2026-11-27 黑五早收", "quote_status": "官收"},
-        {"id": "idx_DJI", "code": "DJI", "name": "道琼斯工业", "value": 50774.94, "change_pct": 1.18, "observation_date": "2026-11-27", "as_of": "2026-11-27 黑五早收", "quote_status": "官收"},
-        {"id": "idx_RUT", "code": "IWM", "name": "罗素2000·IWM", "value": 273.79, "change_pct": 1.83, "observation_date": "2026-11-27", "as_of": "2026-11-27 黑五早收", "quote_status": "官收"},
-        {"id": "idx_SPXEW", "code": "RSP", "name": "标普等权·RSP", "value": 218.38, "change_pct": 1.22, "observation_date": "2026-11-27", "as_of": "2026-11-27 黑五早收", "quote_status": "官收"},
-        {"id": "idx_SOX", "code": "SOX", "name": "费城半导体", "value": 9186.71, "change_pct": 4.69, "observation_date": "2026-11-27", "as_of": "2026-11-27 黑五早收", "quote_status": "官收"},
-        {"id": "idx_VIX", "code": "VIX", "name": "VIX恐慌指数", "value": 23.81, "change_pct": -11.16, "previous_value": 26.8, "observation_date": "2026-11-27", "previous_observation_date": "2026-11-26", "as_of": "2026-11-27 Cboe历史日线", "source_url": "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"}
+        {
+          "id": "idx_SPX",
+          "code": "SPX",
+          "name": "标普500",
+          "value": 7297.49,
+          "change_pct": 1.6,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 黑五早收",
+          "quote_status": "官收"
+        },
+        {
+          "id": "idx_IXIC",
+          "code": "IXIC",
+          "name": "纳斯达克综合",
+          "value": 24129.5,
+          "change_pct": 2.31,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 黑五早收",
+          "quote_status": "官收"
+        },
+        {
+          "id": "idx_NDX",
+          "code": "NDX",
+          "name": "纳斯达克100",
+          "value": 26726.39,
+          "change_pct": 2.61,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 黑五早收",
+          "quote_status": "官收"
+        },
+        {
+          "id": "idx_DJI",
+          "code": "DJI",
+          "name": "道琼斯工业",
+          "value": 50774.94,
+          "change_pct": 1.18,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 黑五早收",
+          "quote_status": "官收"
+        },
+        {
+          "id": "idx_RUT",
+          "code": "IWM",
+          "name": "罗素2000·IWM",
+          "value": 273.79,
+          "change_pct": 1.83,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 黑五早收",
+          "quote_status": "官收"
+        },
+        {
+          "id": "idx_SPXEW",
+          "code": "RSP",
+          "name": "标普等权·RSP",
+          "value": 218.38,
+          "change_pct": 1.22,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 黑五早收",
+          "quote_status": "官收"
+        },
+        {
+          "id": "idx_SOX",
+          "code": "SOX",
+          "name": "费城半导体",
+          "value": 9186.71,
+          "change_pct": 4.69,
+          "observation_date": "2026-11-27",
+          "as_of": "2026-11-27 黑五早收",
+          "quote_status": "官收"
+        },
+        {
+          "id": "idx_VIX",
+          "code": "VIX",
+          "name": "VIX恐慌指数",
+          "value": 23.81,
+          "change_pct": -11.16,
+          "previous_value": 26.8,
+          "observation_date": "2026-11-27",
+          "previous_observation_date": "2026-11-26",
+          "as_of": "2026-11-27 Cboe历史日线",
+          "source_url": "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
+        }
       ]
     },
     "gold_mirror_readonly": {
       "source": "../gold/data_snapshot.json",
-      "as_of_short": "2026-11-29 22:41",
+      "as_of_short": "2026-11-29 23:47",
       "tier_code": "Tier 0",
       "lamp": "red",
       "gates_passed": "2/4",
-      "edition_id": "2026-11-29_1800",
+      "edition_id": "2026-11-29_1800_r2",
       "new_buy_allowed": false,
       "spot_ny_close_usd": 3654.58,
       "spot_live_usd": null,
@@ -166,25 +386,116 @@
       "t10yie_fred_pct": 2.15,
       "t10yie_fred_observation_date": "2026-11-27",
       "index_matrix": [
-        {"id": "cmd_XAU", "code": "XAU", "name": "伦敦现货黄金(UTC日表)", "value": 3654.58, "change_pct": 2.47, "as_of": "2026-11-27 Investing.com UTC历史日表（报价头3,652.11）", "source_url": "https://www.investing.com/currencies/xau-usd-historical-data"},
-        {"id": "cmd_GC", "code": "GC", "name": "COMEX黄金主力", "value": 3668.5, "change_pct": 2.91, "as_of": "2026-11-27 COMEX GCG27 官结"},
-        {"id": "cmd_AU0", "code": "AU0", "name": "沪金主力(au2702夜盘)", "value": 781.36, "change_pct": 0.8, "as_of": "2026-11-28 02:30 夜盘（归属11/30交易日 · 11/27日收785.84）"},
-        {"id": "cmd_Au9999", "code": "Au99.99", "name": "上金所Au99.99", "value": 784.0, "change_pct": 2.37, "as_of": "2026-11-27 上金所日表官收"},
-        {"id": "cmd_XAG", "code": "XAG", "name": "伦敦现货白银", "value": 43.67, "change_pct": 5.46, "as_of": "2026-11-27 黑五参考收市"},
-        {"id": "cmd_AG0", "code": "AG0", "name": "沪银主力(ag2702夜盘)", "value": 10344.0, "change_pct": 3.74, "as_of": "2026-11-28 02:30 夜盘（归属11/30交易日 · 11/27日收10,483）"}
+        {
+          "id": "cmd_XAU",
+          "code": "XAU",
+          "name": "伦敦现货黄金(UTC日表)",
+          "value": 3654.58,
+          "change_pct": 2.47,
+          "as_of": "2026-11-27 Investing.com UTC历史日表（报价头3,652.11）",
+          "source_url": "https://www.investing.com/currencies/xau-usd-historical-data"
+        },
+        {
+          "id": "cmd_GC",
+          "code": "GC",
+          "name": "COMEX黄金主力",
+          "value": 3668.5,
+          "change_pct": 2.91,
+          "as_of": "2026-11-27 COMEX GCG27 官结"
+        },
+        {
+          "id": "cmd_AU0",
+          "code": "AU0",
+          "name": "沪金主力(au2702夜盘)",
+          "value": 781.36,
+          "change_pct": 0.8,
+          "as_of": "2026-11-28 02:30 夜盘（归属11/30交易日 · 11/27日收785.84）"
+        },
+        {
+          "id": "cmd_Au9999",
+          "code": "Au99.99",
+          "name": "上金所Au99.99",
+          "value": 784.0,
+          "change_pct": 2.37,
+          "as_of": "2026-11-27 上金所日表官收"
+        },
+        {
+          "id": "cmd_XAG",
+          "code": "XAG",
+          "name": "伦敦现货白银",
+          "value": 43.67,
+          "change_pct": 5.46,
+          "as_of": "2026-11-27 黑五参考收市"
+        },
+        {
+          "id": "cmd_AG0",
+          "code": "AG0",
+          "name": "沪银主力(ag2702夜盘)",
+          "value": 10344.0,
+          "change_pct": 3.74,
+          "as_of": "2026-11-28 02:30 夜盘（归属11/30交易日 · 11/27日收10,483）"
+        }
       ]
     }
   },
   "cross_market_linkages": {
     "macro_index_matrix": [
-      {"id": "cmd_OIL", "code": "OIL", "name": "布伦特原油(1月)", "value": 95.44, "change_pct": -1.17},
-      {"id": "cmd_CL", "code": "CL", "name": "WTI原油", "value": 83.08, "change_pct": -0.72},
-      {"id": "cmd_HG", "code": "HG", "name": "COMEX铜", "value": 5.517, "change_pct": 3.46},
-      {"id": "fx_DXY", "code": "DXY", "name": "美元指数", "value": 104.014, "change_pct": 0.33},
-      {"id": "rate_US10Y", "code": "US10Y", "name": "美债10Y收益率", "value": 4.94, "change_pct": 1.86},
-      {"id": "fx_USDCNH", "code": "USDCNH", "name": "离岸人民币", "value": 6.6551, "change_pct": 0.0},
-      {"id": "fx_USDJPY", "code": "USDJPY", "name": "美元兑日元", "value": 159.54, "change_pct": 0.19},
-      {"id": "crypto_BTC", "code": "BTC-USD", "name": "比特币", "value": 59319.94, "change_pct": -0.9}
+      {
+        "id": "cmd_OIL",
+        "code": "OIL",
+        "name": "布伦特原油(1月)",
+        "value": 95.44,
+        "change_pct": -1.17
+      },
+      {
+        "id": "cmd_CL",
+        "code": "CL",
+        "name": "WTI原油",
+        "value": 83.08,
+        "change_pct": -0.72
+      },
+      {
+        "id": "cmd_HG",
+        "code": "HG",
+        "name": "COMEX铜",
+        "value": 5.517,
+        "change_pct": 3.46
+      },
+      {
+        "id": "fx_DXY",
+        "code": "DXY",
+        "name": "美元指数",
+        "value": 104.014,
+        "change_pct": 0.33
+      },
+      {
+        "id": "rate_US10Y",
+        "code": "US10Y",
+        "name": "美债10Y收益率",
+        "value": 4.94,
+        "change_pct": 1.86
+      },
+      {
+        "id": "fx_USDCNH",
+        "code": "USDCNH",
+        "name": "离岸人民币",
+        "value": 6.6551,
+        "change_pct": 0.0
+      },
+      {
+        "id": "fx_USDJPY",
+        "code": "USDJPY",
+        "name": "美元兑日元",
+        "value": 159.54,
+        "change_pct": 0.19
+      },
+      {
+        "id": "crypto_BTC",
+        "code": "BTC-USD",
+        "name": "比特币",
+        "value": 59319.94,
+        "change_pct": -0.9
+      }
     ],
     "rates_fx_chain": {
       "us10y_pct": 4.94,
@@ -220,218 +531,950 @@
       "hsahp_index": 137.9,
       "as_of_date": "2026-11-27",
       "pe_physics_locks": [
-        {"name": "中芯国际", "a_pe_ttm": 134.8, "h_pe_ttm": 45.7, "ah_premium_pct": 194.1, "preferred_channel": "offshore_hk"},
-        {"name": "中国神华", "a_pe_ttm": 20.3, "h_pe_ttm": 13.2, "ah_premium_pct": 52.0, "preferred_channel": "offshore_hk"},
-        {"name": "紫金矿业", "a_pe_ttm": 9.3, "h_pe_ttm": 8.0, "ah_premium_pct": 17.3, "preferred_channel": "neutral"},
-        {"name": "美的集团", "a_pe_ttm": 14.95, "h_pe_ttm": 13.8, "ah_premium_pct": 8.4, "preferred_channel": "neutral"},
-        {"name": "中际旭创", "a_pe_ttm": 23.5, "h_pe_ttm": 23.4, "ah_premium_pct": 0.9, "preferred_channel": "neutral"},
-        {"name": "招商银行", "a_pe_ttm": 7.0, "h_pe_ttm": 7.4, "ah_premium_pct": -4.4, "preferred_channel": "onshore_a_inverted"},
-        {"name": "药明康德", "a_pe_ttm": 17.7, "h_pe_ttm": 19.3, "ah_premium_pct": -8.1, "preferred_channel": "onshore_a_inverted"},
-        {"name": "宁德时代", "a_pe_ttm": 11.4, "h_pe_ttm": 14.3, "ah_premium_pct": -19.7, "preferred_channel": "onshore_a_inverted"}
+        {
+          "name": "中芯国际",
+          "a_pe_ttm": 134.8,
+          "h_pe_ttm": 45.7,
+          "ah_premium_pct": 194.1,
+          "preferred_channel": "offshore_hk"
+        },
+        {
+          "name": "中国神华",
+          "a_pe_ttm": 20.3,
+          "h_pe_ttm": 13.2,
+          "ah_premium_pct": 52.0,
+          "preferred_channel": "offshore_hk"
+        },
+        {
+          "name": "紫金矿业",
+          "a_pe_ttm": 9.3,
+          "h_pe_ttm": 8.0,
+          "ah_premium_pct": 17.3,
+          "preferred_channel": "neutral"
+        },
+        {
+          "name": "美的集团",
+          "a_pe_ttm": 14.95,
+          "h_pe_ttm": 13.8,
+          "ah_premium_pct": 8.4,
+          "preferred_channel": "neutral"
+        },
+        {
+          "name": "中际旭创",
+          "a_pe_ttm": 23.5,
+          "h_pe_ttm": 23.4,
+          "ah_premium_pct": 0.9,
+          "preferred_channel": "neutral"
+        },
+        {
+          "name": "招商银行",
+          "a_pe_ttm": 7.0,
+          "h_pe_ttm": 7.4,
+          "ah_premium_pct": -4.4,
+          "preferred_channel": "onshore_a_inverted"
+        },
+        {
+          "name": "药明康德",
+          "a_pe_ttm": 17.7,
+          "h_pe_ttm": 19.3,
+          "ah_premium_pct": -8.1,
+          "preferred_channel": "onshore_a_inverted"
+        },
+        {
+          "name": "宁德时代",
+          "a_pe_ttm": 11.4,
+          "h_pe_ttm": 14.3,
+          "ah_premium_pct": -19.7,
+          "preferred_channel": "onshore_a_inverted"
+        }
       ],
       "benchmarks": [
-        {"name": "华虹半导体", "a": "688347", "h": "01347.HK", "ah_premium_pct": 217.6, "preferred_channel": "offshore_hk",
+        {
+          "name": "华虹半导体",
+          "a": "688347",
+          "h": "01347.HK",
+          "ah_premium_pct": 217.6,
+          "preferred_channel": "offshore_hk",
           "exchange_closes": {
-            "a": {"code": "688347", "currency": "CNY", "date": "2026-11-27", "close": 212.40,
+            "a": {
+              "code": "688347",
+              "currency": "CNY",
+              "date": "2026-11-27",
+              "close": 212.4,
               "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=688347&TX_DATE=20261127",
-              "replay_url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/688347?select=date,open,high,low,close,volume,amount&begin=791&end=792"},
-            "h": {"code": "01347.HK", "currency": "HKD", "date": "2026-11-27", "close": 78.15,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261127e.htm#quotations"}
+              "replay_url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/688347?select=date,open,high,low,close,volume,amount&begin=791&end=792"
+            },
+            "h": {
+              "code": "01347.HK",
+              "currency": "HKD",
+              "date": "2026-11-27",
+              "close": 78.15,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261127e.htm#quotations"
+            }
           },
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 0, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-05-14",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032602731_c.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0514/2026051401486.pdf"]},
-            "h": {"ordinary_cash_per_share": 0, "currency": "HKD", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-05-14",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032602731_c.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0514/2026051401486.pdf"]}
-          }},
-        {"name": "中芯国际", "a": "688981", "h": "00981.HK", "ah_premium_pct": 194.1, "preferred_channel": "offshore_hk",
+            "a": {
+              "ordinary_cash_per_share": 0,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-14",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032602731_c.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0514/2026051401486.pdf"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0,
+              "currency": "HKD",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-14",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032602731_c.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0514/2026051401486.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "中芯国际",
+          "a": "688981",
+          "h": "00981.HK",
+          "ah_premium_pct": 194.1,
+          "preferred_channel": "offshore_hk",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 0, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-06-26",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032601678_c.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0626/2026062602353.pdf"]},
-            "h": {"ordinary_cash_per_share": 0, "currency": "HKD", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-06-26",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032601678_c.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0626/2026062602353.pdf"]}
-          }},
-        {"name": "三花智控", "a": "002050", "h": "02050.HK", "ah_premium_pct": 89.4, "preferred_channel": "offshore_hk",
+            "a": {
+              "ordinary_cash_per_share": 0,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-26",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032601678_c.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0626/2026062602353.pdf"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0,
+              "currency": "HKD",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-26",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032601678_c.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0626/2026062602353.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "三花智控",
+          "a": "002050",
+          "h": "02050.HK",
+          "ah_premium_pct": 89.4,
+          "preferred_channel": "offshore_hk",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 0.4, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-07-08",
-              "source_urls": ["https://static.cninfo.com.cn/finalpage/2026-01-08/1224923397.PDF", "https://disc.static.szse.cn/disc/disk03/finalpage/2026-07-08/f75eff2a-f4fc-4db5-ba19-fc688099169c.PDF"]},
-            "h": {"ordinary_cash_per_share": 0.4541, "currency": "HKD", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-06-29",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2025/1217/2025121701844.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0629/2026062902571.pdf"]}
-          }},
-        {"name": "中国人寿", "a": "601628", "h": "02628.HK", "ah_premium_pct": 80.4, "preferred_channel": "offshore_hk",
+            "a": {
+              "ordinary_cash_per_share": 0.4,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-07-08",
+              "source_urls": [
+                "https://static.cninfo.com.cn/finalpage/2026-01-08/1224923397.PDF",
+                "https://disc.static.szse.cn/disc/disk03/finalpage/2026-07-08/f75eff2a-f4fc-4db5-ba19-fc688099169c.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0.4541,
+              "currency": "HKD",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-29",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/1217/2025121701844.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0629/2026062902571.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "中国人寿",
+          "a": "601628",
+          "h": "02628.HK",
+          "ah_premium_pct": 80.4,
+          "preferred_channel": "offshore_hk",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 0.856, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-07-03",
-              "source_urls": ["https://static.cninfo.com.cn/finalpage/2025-10-13/1224707185.PDF", "https://static.cninfo.com.cn/finalpage/2026-07-03/1225406295.PDF"]},
-            "h": {"ordinary_cash_per_share": 0.856, "currency": "CNY", "cash_basis": "southbound_cny", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-06-25",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0925/2025092501769_c.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0625/2026062501614.pdf"]}
-          }},
-        {"name": "中国海油", "a": "600938", "h": "00883.HK", "ah_premium_pct": 69.0, "preferred_channel": "offshore_hk_check_withholding", "requires_withholding_check": true,
+            "a": {
+              "ordinary_cash_per_share": 0.856,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-07-03",
+              "source_urls": [
+                "https://static.cninfo.com.cn/finalpage/2025-10-13/1224707185.PDF",
+                "https://static.cninfo.com.cn/finalpage/2026-07-03/1225406295.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0.856,
+              "currency": "CNY",
+              "cash_basis": "southbound_cny",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-25",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0925/2025092501769_c.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0625/2026062501614.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "中国海油",
+          "a": "600938",
+          "h": "00883.HK",
+          "ah_premium_pct": 69.0,
+          "preferred_channel": "offshore_hk_check_withholding",
+          "requires_withholding_check": true,
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 1.14493, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-07-03",
-              "source_urls": ["https://static.cninfo.com.cn/finalpage/2025-10-10/1224703309.PDF", "https://static.cninfo.com.cn/finalpage/2026-07-03/1225406290.PDF"]},
-            "h": {"ordinary_cash_per_share": 1.28, "currency": "HKD", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-06-03",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0827/2025082700694.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0428/2026042802716.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0603/2026060302370.pdf"]}
-          }},
-        {"name": "中广核电力", "a": "003816", "h": "01816.HK", "ah_premium_pct": 63.6, "preferred_channel": "offshore_hk",
+            "a": {
+              "ordinary_cash_per_share": 1.14493,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-07-03",
+              "source_urls": [
+                "https://static.cninfo.com.cn/finalpage/2025-10-10/1224703309.PDF",
+                "https://static.cninfo.com.cn/finalpage/2026-07-03/1225406290.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 1.28,
+              "currency": "HKD",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-03",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0827/2025082700694.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0428/2026042802716.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0603/2026060302370.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "中广核电力",
+          "a": "003816",
+          "h": "01816.HK",
+          "ah_premium_pct": 63.6,
+          "preferred_channel": "offshore_hk",
           "exchange_closes": {
-            "a": {"code": "003816", "currency": "CNY", "date": "2026-11-27", "close": 4.60,
-              "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_stock_snapshot&txtDMorJC=003816&txtBeginDate=2026-11-24&txtEndDate=2026-11-27&TABKEY=tab1"},
-            "h": {"code": "01816.HK", "currency": "HKD", "date": "2026-11-27", "close": 3.285,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261127e.htm#quotations"}
+            "a": {
+              "code": "003816",
+              "currency": "CNY",
+              "date": "2026-11-27",
+              "close": 4.6,
+              "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_stock_snapshot&txtDMorJC=003816&txtBeginDate=2026-11-24&txtEndDate=2026-11-27&TABKEY=tab1"
+            },
+            "h": {
+              "code": "01816.HK",
+              "currency": "HKD",
+              "date": "2026-11-27",
+              "close": 3.285,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261127e.htm#quotations"
+            }
           },
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 0.086, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-07-03",
-              "source_urls": ["https://static.cninfo.com.cn/finalpage/2026-07-03/1225405841.PDF"]},
-            "h": {"ordinary_cash_per_share": 0.09846, "currency": "HKD", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-05-20",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0520/2026052001238.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0520/2026052001250.pdf"]}
-          }},
-        {"name": "中国移动", "a": "600941", "h": "00941.HK", "ah_premium_pct": 58.5, "preferred_channel": "offshore_hk_check_withholding", "requires_withholding_check": true,
+            "a": {
+              "ordinary_cash_per_share": 0.086,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-07-03",
+              "source_urls": [
+                "https://static.cninfo.com.cn/finalpage/2026-07-03/1225405841.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0.09846,
+              "currency": "HKD",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-20",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0520/2026052001238.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0520/2026052001250.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "中国移动",
+          "a": "600941",
+          "h": "00941.HK",
+          "ah_premium_pct": 58.5,
+          "preferred_channel": "offshore_hk_check_withholding",
+          "requires_withholding_check": true,
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 4.7037, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-05-29",
-              "source_urls": ["https://www.chinamobileltd.com/sc/ir/sse_filings/sca250826.pdf", "https://static.cninfo.com.cn/finalpage/2026-05-29/1225336294.PDF"]},
-            "h": {"ordinary_cash_per_share": 5.27, "currency": "HKD", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-05-21",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0807/2025080700355.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032600488.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0521/2026052101590.pdf"]}
-          }},
-        {"name": "中国神华", "a": "601088", "h": "01088.HK", "ah_premium_pct": 52.0, "preferred_channel": "offshore_hk",
+            "a": {
+              "ordinary_cash_per_share": 4.7037,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-29",
+              "source_urls": [
+                "https://www.chinamobileltd.com/sc/ir/sse_filings/sca250826.pdf",
+                "https://static.cninfo.com.cn/finalpage/2026-05-29/1225336294.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 5.27,
+              "currency": "HKD",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-21",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0807/2025080700355.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032600488.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0521/2026052101590.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "中国神华",
+          "a": "601088",
+          "h": "01088.HK",
+          "ah_premium_pct": 52.0,
+          "preferred_channel": "offshore_hk",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 2.01, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-07-06",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2025/1103/2025110303075_c.pdf", "https://static.cninfo.com.cn/finalpage/2026-07-06/1225410284.PDF"]},
-            "h": {"ordinary_cash_per_share": 2.01, "currency": "CNY", "cash_basis": "southbound_cny", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-06-29",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2025/1027/2025102700791.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0829/2025082903216.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0629/2026062901096.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0330/2026033003712.pdf"]}
-          }},
-        {"name": "中信证券", "a": "600030", "h": "06030.HK", "ah_premium_pct": 51.1, "preferred_channel": "offshore_hk",
+            "a": {
+              "ordinary_cash_per_share": 2.01,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-07-06",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/1103/2025110303075_c.pdf",
+                "https://static.cninfo.com.cn/finalpage/2026-07-06/1225410284.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 2.01,
+              "currency": "CNY",
+              "cash_basis": "southbound_cny",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-29",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/1027/2025102700791.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0829/2025082903216.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0629/2026062901096.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0330/2026033003712.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "中信证券",
+          "a": "600030",
+          "h": "06030.HK",
+          "ah_premium_pct": 51.1,
+          "preferred_channel": "offshore_hk",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 0.7, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-06-04",
-              "source_urls": ["https://static.cninfo.com.cn/finalpage/2026-06-04/1225348864.PDF"]},
-            "h": {"ordinary_cash_per_share": 0.7, "currency": "CNY", "cash_basis": "southbound_cny", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-05-14",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2025/1219/2025121901931.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0514/2026051401302.pdf"]}
-          }},
-        {"name": "比亚迪", "a": "002594", "h": "01211.HK", "ah_premium_pct": 50.8, "preferred_channel": "offshore_hk",
+            "a": {
+              "ordinary_cash_per_share": 0.7,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-04",
+              "source_urls": [
+                "https://static.cninfo.com.cn/finalpage/2026-06-04/1225348864.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0.7,
+              "currency": "CNY",
+              "cash_basis": "southbound_cny",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-14",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/1219/2025121901931.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0514/2026051401302.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "比亚迪",
+          "a": "002594",
+          "h": "01211.HK",
+          "ah_premium_pct": 50.8,
+          "preferred_channel": "offshore_hk",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 0.358, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-07-24",
-              "source_urls": ["https://disc.static.szse.cn/disc/disk03/finalpage/2026-07-24/39a39d44-7007-489a-ae4e-bc77b021952d.PDF", "https://disc.static.szse.cn/download/disc/disk03/finalpage/2025-08-30/d6a27def-712b-4491-8dab-df0deacb5d16.PDF"]},
-            "h": {"ordinary_cash_per_share": 0.358, "currency": "CNY", "cash_basis": "southbound_cny", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-06-09",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0609/2026060901220.pdf"]}
-          }},
-        {"name": "中国石油", "a": "601857", "h": "00857.HK", "ah_premium_pct": 50.6, "preferred_channel": "offshore_hk",
+            "a": {
+              "ordinary_cash_per_share": 0.358,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-07-24",
+              "source_urls": [
+                "https://disc.static.szse.cn/disc/disk03/finalpage/2026-07-24/39a39d44-7007-489a-ae4e-bc77b021952d.PDF",
+                "https://disc.static.szse.cn/download/disc/disk03/finalpage/2025-08-30/d6a27def-712b-4491-8dab-df0deacb5d16.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0.358,
+              "currency": "CNY",
+              "cash_basis": "southbound_cny",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-09",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0609/2026060901220.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "中国石油",
+          "a": "601857",
+          "h": "00857.HK",
+          "ah_premium_pct": 50.6,
+          "preferred_channel": "offshore_hk",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 0.47, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-06-21",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0908/2025090801098_c.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0621/2026062100021_c.pdf"]},
-            "h": {"ordinary_cash_per_share": 0.47, "currency": "CNY", "cash_basis": "southbound_cny", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-06-09",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0922/2025092201024.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0609/2026060901598.pdf"]}
-          }},
-        {"name": "中国铝业", "a": "601600", "h": "02600.HK", "ah_premium_pct": 46.9, "preferred_channel": "offshore_hk",
+            "a": {
+              "ordinary_cash_per_share": 0.47,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-21",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0908/2025090801098_c.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0621/2026062100021_c.pdf"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0.47,
+              "currency": "CNY",
+              "cash_basis": "southbound_cny",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-09",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0922/2025092201024.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0609/2026060901598.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "中国铝业",
+          "a": "601600",
+          "h": "02600.HK",
+          "ah_premium_pct": 46.9,
+          "preferred_channel": "offshore_hk",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 0.27, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-08-08",
-              "source_urls": ["https://static.cninfo.com.cn/finalpage/2026-08-08/1225464320.PDF"]},
-            "h": {"ordinary_cash_per_share": 0.3038, "currency": "HKD", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-06-26",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0827/2025082701371.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0626/2026062602883.pdf"]}
-          }},
-        {"name": "工商银行", "a": "601398", "h": "01398.HK", "ah_premium_pct": 39.5, "preferred_channel": "offshore_hk",
+            "a": {
+              "ordinary_cash_per_share": 0.27,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-08-08",
+              "source_urls": [
+                "https://static.cninfo.com.cn/finalpage/2026-08-08/1225464320.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0.3038,
+              "currency": "HKD",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-26",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0827/2025082701371.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0626/2026062602883.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "工商银行",
+          "a": "601398",
+          "h": "01398.HK",
+          "ah_premium_pct": 39.5,
+          "preferred_channel": "offshore_hk",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 0.3103, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-05-07",
-              "source_urls": ["https://static.cninfo.com.cn/finalpage/2025-12-09/1224857717.PDF", "https://static.cninfo.com.cn/finalpage/2026-05-07/1225279750.PDF"]},
-            "h": {"ordinary_cash_per_share": 0.3103, "currency": "CNY", "cash_basis": "southbound_cny", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-05-07",
-              "source_urls": ["https://static.cninfo.com.cn/finalpage/2025-12-09/1224857717.PDF", "https://static.cninfo.com.cn/finalpage/2026-05-07/1225279750.PDF"]}
-          }},
-        {"name": "百济神州", "a": "688235", "h": "06160.HK", "ah_premium_pct": 32.6, "preferred_channel": "offshore_hk",
+            "a": {
+              "ordinary_cash_per_share": 0.3103,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-07",
+              "source_urls": [
+                "https://static.cninfo.com.cn/finalpage/2025-12-09/1224857717.PDF",
+                "https://static.cninfo.com.cn/finalpage/2026-05-07/1225279750.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0.3103,
+              "currency": "CNY",
+              "cash_basis": "southbound_cny",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-07",
+              "source_urls": [
+                "https://static.cninfo.com.cn/finalpage/2025-12-09/1224857717.PDF",
+                "https://static.cninfo.com.cn/finalpage/2026-05-07/1225279750.PDF"
+              ]
+            }
+          }
+        },
+        {
+          "name": "百济神州",
+          "a": "688235",
+          "h": "06160.HK",
+          "ah_premium_pct": 32.6,
+          "preferred_channel": "offshore_hk",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 0, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-06-11",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0415/2026041500019_c.pdf", "https://www.sec.gov/Archives/edgar/data/1651308/000165130826000017/bgne-20260611.htm"]},
-            "h": {"ordinary_cash_per_share": 0, "currency": "HKD", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-06-11",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0415/2026041500019_c.pdf", "https://www.sec.gov/Archives/edgar/data/1651308/000165130826000017/bgne-20260611.htm"]}
-          }},
-        {"name": "洛阳钼业", "a": "603993", "h": "03993.HK", "ah_premium_pct": 31.0, "preferred_channel": "offshore_hk",
+            "a": {
+              "ordinary_cash_per_share": 0,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-11",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0415/2026041500019_c.pdf",
+                "https://www.sec.gov/Archives/edgar/data/1651308/000165130826000017/bgne-20260611.htm"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0,
+              "currency": "HKD",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-11",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0415/2026041500019_c.pdf",
+                "https://www.sec.gov/Archives/edgar/data/1651308/000165130826000017/bgne-20260611.htm"
+              ]
+            }
+          }
+        },
+        {
+          "name": "洛阳钼业",
+          "a": "603993",
+          "h": "03993.HK",
+          "ah_premium_pct": 31.0,
+          "preferred_channel": "offshore_hk",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 0.286, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-05-20",
-              "source_urls": ["https://static.cninfo.com.cn/finalpage/2026-05-20/1225317443.PDF"]},
-            "h": {"ordinary_cash_per_share": 0.32643, "currency": "HKD", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-04-28",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0428/2026042804391.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0428/2026042804305.pdf"]}
-          }},
-        {"name": "顺丰控股", "a": "002352", "h": "06936.HK", "ah_premium_pct": 30.8, "preferred_channel": "offshore_hk",
+            "a": {
+              "ordinary_cash_per_share": 0.286,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-20",
+              "source_urls": [
+                "https://static.cninfo.com.cn/finalpage/2026-05-20/1225317443.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0.32643,
+              "currency": "HKD",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-04-28",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0428/2026042804391.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0428/2026042804305.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "顺丰控股",
+          "a": "002352",
+          "h": "06936.HK",
+          "ah_premium_pct": 30.8,
+          "preferred_channel": "offshore_hk",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 0.89, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-05-11",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0330/2026033000530.pdf", "https://static.cninfo.com.cn/finalpage/2026-05-11/1225292903.PDF"]},
-            "h": {"ordinary_cash_per_share": 0.9956, "currency": "HKD", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-05-08",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0828/2025082802480.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0508/2026050801550.pdf"]}
-          }},
-        {"name": "中国平安", "a": "601318", "h": "02318.HK", "ah_premium_pct": 24.5, "preferred_channel": "offshore_hk",
+            "a": {
+              "ordinary_cash_per_share": 0.89,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-11",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0330/2026033000530.pdf",
+                "https://static.cninfo.com.cn/finalpage/2026-05-11/1225292903.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0.9956,
+              "currency": "HKD",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-08",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0828/2025082802480.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0508/2026050801550.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "中国平安",
+          "a": "601318",
+          "h": "02318.HK",
+          "ah_premium_pct": 24.5,
+          "preferred_channel": "offshore_hk",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 2.7, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-06-02",
-              "source_urls": ["https://static.cninfo.com.cn/finalpage/2026-03-27/1225038263.PDF", "https://static.cninfo.com.cn/finalpage/2026-06-02/1225342200.PDF"]},
-            "h": {"ordinary_cash_per_share": 2.7, "currency": "CNY", "cash_basis": "southbound_cny", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-05-20",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0919/2025091900023.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0520/2026052001114.pdf"]}
-          }},
-        {"name": "恒瑞医药", "a": "600276", "h": "01276.HK", "ah_premium_pct": 24.4, "preferred_channel": "offshore_hk",
+            "a": {
+              "ordinary_cash_per_share": 2.7,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-02",
+              "source_urls": [
+                "https://static.cninfo.com.cn/finalpage/2026-03-27/1225038263.PDF",
+                "https://static.cninfo.com.cn/finalpage/2026-06-02/1225342200.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 2.7,
+              "currency": "CNY",
+              "cash_basis": "southbound_cny",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-20",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0919/2025091900023.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0520/2026052001114.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "恒瑞医药",
+          "a": "600276",
+          "h": "01276.HK",
+          "ah_premium_pct": 24.4,
+          "preferred_channel": "offshore_hk",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 0.2, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-05-20",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0520/2026052001188_c.pdf"]},
-            "h": {"ordinary_cash_per_share": 0.22828, "currency": "HKD", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-04-17",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0417/2026041701651.pdf"]}
-          }},
-        {"name": "福耀玻璃", "a": "600660", "h": "03606.HK", "ah_premium_pct": 24.4, "preferred_channel": "offshore_hk",
+            "a": {
+              "ordinary_cash_per_share": 0.2,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-20",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0520/2026052001188_c.pdf"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0.22828,
+              "currency": "HKD",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-04-17",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0417/2026041701651.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "福耀玻璃",
+          "a": "600660",
+          "h": "03606.HK",
+          "ah_premium_pct": 24.4,
+          "preferred_channel": "offshore_hk",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 2.1, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-05-01",
-              "source_urls": ["https://static.cninfo.com.cn/finalpage/2026-03-18/1225014577.PDF", "https://static.cninfo.com.cn/finalpage/2026-05-01/1225272016.PDF"]},
-            "h": {"ordinary_cash_per_share": 2.1, "currency": "CNY", "cash_basis": "southbound_cny", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-04-30",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0925/2025092500986.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0430/2026043002085.pdf"]}
-          }},
-        {"name": "中远海控", "a": "601919", "h": "01919.HK", "ah_premium_pct": 19.1, "preferred_channel": "neutral",
+            "a": {
+              "ordinary_cash_per_share": 2.1,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-01",
+              "source_urls": [
+                "https://static.cninfo.com.cn/finalpage/2026-03-18/1225014577.PDF",
+                "https://static.cninfo.com.cn/finalpage/2026-05-01/1225272016.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 2.1,
+              "currency": "CNY",
+              "cash_basis": "southbound_cny",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-04-30",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0925/2025092500986.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0430/2026043002085.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "中远海控",
+          "a": "601919",
+          "h": "01919.HK",
+          "ah_premium_pct": 19.1,
+          "preferred_channel": "neutral",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 1, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-06-17",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2025/1015/2025101501208_c.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0617/2026061701482_c.pdf"]},
-            "h": {"ordinary_cash_per_share": 1, "currency": "CNY", "cash_basis": "southbound_cny", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-05-26",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0922/2025092200376.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0526/2026052602306.pdf"]}
-          }},
-        {"name": "立讯精密", "a": "002475", "h": "02475.HK", "ah_premium_pct": 17.7, "preferred_channel": "offshore_hk",
+            "a": {
+              "ordinary_cash_per_share": 1,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-17",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/1015/2025101501208_c.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0617/2026061701482_c.pdf"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 1,
+              "currency": "CNY",
+              "cash_basis": "southbound_cny",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-26",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0922/2025092200376.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0526/2026052602306.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "立讯精密",
+          "a": "002475",
+          "h": "02475.HK",
+          "ah_premium_pct": 17.7,
+          "preferred_channel": "offshore_hk",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 0.2989961, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-07-11",
-              "source_urls": ["https://disc.static.szse.cn/download/disc/disk03/finalpage/2026-02-06/83ac4e6a-1616-4a48-9c8b-bb98caf0e756.PDF", "https://disc.static.szse.cn/download/disc/disk03/finalpage/2026-07-11/f4ea4b28-8d1b-4cb3-b1bd-61d7462fe39d.PDF"]},
-            "h": {"status": "excluded_from_distribution", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-07-11",
-              "source_urls": ["https://static.cninfo.com.cn/finalpage/2025-08-09/1224442643.PDF", "https://static.cninfo.com.cn/finalpage/2026-05-23/1225327597.PDF", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0630/2026063000097.pdf#page=16", "https://disc.static.szse.cn/download/disc/disk03/finalpage/2026-07-11/f4ea4b28-8d1b-4cb3-b1bd-61d7462fe39d.PDF"]}
-          }},
-        {"name": "紫金矿业", "a": "601899", "h": "02899.HK", "ah_premium_pct": 17.3, "preferred_channel": "neutral",
+            "a": {
+              "ordinary_cash_per_share": 0.2989961,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-07-11",
+              "source_urls": [
+                "https://disc.static.szse.cn/download/disc/disk03/finalpage/2026-02-06/83ac4e6a-1616-4a48-9c8b-bb98caf0e756.PDF",
+                "https://disc.static.szse.cn/download/disc/disk03/finalpage/2026-07-11/f4ea4b28-8d1b-4cb3-b1bd-61d7462fe39d.PDF"
+              ]
+            },
+            "h": {
+              "status": "excluded_from_distribution",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-07-11",
+              "source_urls": [
+                "https://static.cninfo.com.cn/finalpage/2025-08-09/1224442643.PDF",
+                "https://static.cninfo.com.cn/finalpage/2026-05-23/1225327597.PDF",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0630/2026063000097.pdf#page=16",
+                "https://disc.static.szse.cn/download/disc/disk03/finalpage/2026-07-11/f4ea4b28-8d1b-4cb3-b1bd-61d7462fe39d.PDF"
+              ]
+            }
+          }
+        },
+        {
+          "name": "紫金矿业",
+          "a": "601899",
+          "h": "02899.HK",
+          "ah_premium_pct": 17.3,
+          "preferred_channel": "neutral",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 0.6, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-06-22",
-              "source_urls": ["https://static.cninfo.com.cn/finalpage/2025-09-24/1224676690.PDF", "https://static.cninfo.com.cn/finalpage/2026-06-22/1225379946.PDF"]},
-            "h": {"ordinary_cash_per_share": 0.6, "currency": "CNY", "cash_basis": "southbound_cny", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-07-10",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0905/2025090500571.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0710/2026071000660.pdf"]}
-          }},
-        {"name": "美的集团", "a": "000333", "h": "00300.HK", "ah_premium_pct": 8.4, "preferred_channel": "neutral",
+            "a": {
+              "ordinary_cash_per_share": 0.6,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-22",
+              "source_urls": [
+                "https://static.cninfo.com.cn/finalpage/2025-09-24/1224676690.PDF",
+                "https://static.cninfo.com.cn/finalpage/2026-06-22/1225379946.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0.6,
+              "currency": "CNY",
+              "cash_basis": "southbound_cny",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-07-10",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0905/2025090500571.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0710/2026071000660.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "美的集团",
+          "a": "000333",
+          "h": "00300.HK",
+          "ah_premium_pct": 8.4,
+          "preferred_channel": "neutral",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 4.3, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-06-23",
-              "source_urls": ["https://disc.static.szse.cn/download/disc/disk03/finalpage/2025-11-12/244f0341-47b3-4fb0-a4c5-342250af4607.PDF", "https://disc.static.szse.cn/download/disc/disk03/finalpage/2026-06-23/01a4f25e-2e6b-4802-9d99-ca919cd38520.PDF"]},
-            "h": {"ordinary_cash_per_share": 4.91426, "currency": "HKD", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-06-22",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2025/1107/2025110700892.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0622/2026062200476.pdf"]}
-          }},
-        {"name": "中际旭创", "a": "300308", "h": "03308.HK", "ah_premium_pct": 0.9, "preferred_channel": "neutral",
+            "a": {
+              "ordinary_cash_per_share": 4.3,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-23",
+              "source_urls": [
+                "https://disc.static.szse.cn/download/disc/disk03/finalpage/2025-11-12/244f0341-47b3-4fb0-a4c5-342250af4607.PDF",
+                "https://disc.static.szse.cn/download/disc/disk03/finalpage/2026-06-23/01a4f25e-2e6b-4802-9d99-ca919cd38520.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 4.91426,
+              "currency": "HKD",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-22",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/1107/2025110700892.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0622/2026062200476.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "中际旭创",
+          "a": "300308",
+          "h": "03308.HK",
+          "ah_premium_pct": 0.9,
+          "preferred_channel": "neutral",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 1.4, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-04-22",
-              "source_urls": ["https://disc.static.szse.cn/disc/disk03/finalpage/2025-09-26/8232391d-fd4e-4060-981b-8b5997140ffa.PDF", "https://disc.static.szse.cn/download/disc/disk03/finalpage/2026-04-22/614d8f79-9034-42df-bfa9-8b156e09834d.PDF"]},
-            "h": {"status": "listed_after_record_date", "listed_date": "2026-07-30", "last_record_date": "2026-04-29", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-07-30",
-              "source_urls": ["https://disc.static.szse.cn/download/disc/disk03/finalpage/2026-04-22/614d8f79-9034-42df-bfa9-8b156e09834d.PDF", "https://static.cninfo.com.cn/finalpage/2026-07-30/1225449717.PDF"]}
-          }},
-        {"name": "招商银行", "a": "600036", "h": "03968.HK", "ah_premium_pct": -4.4, "preferred_channel": "onshore_a_inverted",
+            "a": {
+              "ordinary_cash_per_share": 1.4,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-04-22",
+              "source_urls": [
+                "https://disc.static.szse.cn/disc/disk03/finalpage/2025-09-26/8232391d-fd4e-4060-981b-8b5997140ffa.PDF",
+                "https://disc.static.szse.cn/download/disc/disk03/finalpage/2026-04-22/614d8f79-9034-42df-bfa9-8b156e09834d.PDF"
+              ]
+            },
+            "h": {
+              "status": "listed_after_record_date",
+              "listed_date": "2026-07-30",
+              "last_record_date": "2026-04-29",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-07-30",
+              "source_urls": [
+                "https://disc.static.szse.cn/download/disc/disk03/finalpage/2026-04-22/614d8f79-9034-42df-bfa9-8b156e09834d.PDF",
+                "https://static.cninfo.com.cn/finalpage/2026-07-30/1225449717.PDF"
+              ]
+            }
+          }
+        },
+        {
+          "name": "招商银行",
+          "a": "600036",
+          "h": "03968.HK",
+          "ah_premium_pct": -4.4,
+          "preferred_channel": "onshore_a_inverted",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 2.016, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-07-04",
-              "source_urls": ["https://s3gw.cmbchina.com/lb5001-cmbweb-prd-1255000097/cmbir/20260109/4221d4a5-e284-4ea0-ad15-aa2b9bbbd1cc.pdf", "https://static.cninfo.com.cn/finalpage/2026-07-04/1225409111.PDF"]},
-            "h": {"ordinary_cash_per_share": 2.016, "currency": "CNY", "cash_basis": "southbound_cny", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-06-26",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2025/1229/2025122901417.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0626/2026062600417.pdf"]}
-          }},
-        {"name": "药明康德", "a": "603259", "h": "02359.HK", "ah_premium_pct": -8.1, "preferred_channel": "onshore_a_inverted",
+            "a": {
+              "ordinary_cash_per_share": 2.016,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-07-04",
+              "source_urls": [
+                "https://s3gw.cmbchina.com/lb5001-cmbweb-prd-1255000097/cmbir/20260109/4221d4a5-e284-4ea0-ad15-aa2b9bbbd1cc.pdf",
+                "https://static.cninfo.com.cn/finalpage/2026-07-04/1225409111.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 2.016,
+              "currency": "CNY",
+              "cash_basis": "southbound_cny",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-26",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/1229/2025122901417.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0626/2026062600417.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "药明康德",
+          "a": "603259",
+          "h": "02359.HK",
+          "ah_premium_pct": -8.1,
+          "preferred_channel": "onshore_a_inverted",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 1.92927, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-05-23",
-              "source_urls": ["https://static.cninfo.com.cn/finalpage/2025-09-20/1224670628.PDF", "https://static.cninfo.com.cn/finalpage/2026-05-23/1225326283.PDF"]},
-            "h": {"ordinary_cash_per_share": 1.92927, "currency": "CNY", "cash_basis": "southbound_cny", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-04-28",
-              "source_urls": ["https://static.cninfo.com.cn/finalpage/2025-07-28/1224317837.PDF", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0324/2026032400708.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0428/2026042804373.pdf"]}
-          }},
-        {"name": "宁德时代", "a": "300750", "h": "03750.HK", "ah_premium_pct": -19.7, "preferred_channel": "onshore_a_inverted",
+            "a": {
+              "ordinary_cash_per_share": 1.92927,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-23",
+              "source_urls": [
+                "https://static.cninfo.com.cn/finalpage/2025-09-20/1224670628.PDF",
+                "https://static.cninfo.com.cn/finalpage/2026-05-23/1225326283.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 1.92927,
+              "currency": "CNY",
+              "cash_basis": "southbound_cny",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-04-28",
+              "source_urls": [
+                "https://static.cninfo.com.cn/finalpage/2025-07-28/1224317837.PDF",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0324/2026032400708.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0428/2026042804373.pdf"
+              ]
+            }
+          }
+        },
+        {
+          "name": "宁德时代",
+          "a": "300750",
+          "h": "03750.HK",
+          "ah_premium_pct": -19.7,
+          "preferred_channel": "onshore_a_inverted",
           "cash_dividends": {
-            "a": {"ordinary_cash_per_share": 3.185, "currency": "CNY", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-04-15",
-              "source_urls": ["https://static.cninfo.com.cn/finalpage/2025-08-13/1224474223.PDF", "https://disc.static.szse.cn/disc/disk03/finalpage/2026-03-10/202a7521-9015-4094-b180-bfa7735459ab.PDF", "https://disc.static.szse.cn/disc/disk03/finalpage/2026-04-15/a033b72d-34e0-4757-9056-3e415ac30fb9.PDF"]},
-            "h": {"ordinary_cash_per_share": 3.572, "currency": "HKD", "period_start": "2025-01-01", "period_end": "2025-12-31", "published_date": "2026-04-07",
-              "source_urls": ["https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0730/2025073001333_c.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0310/2026031000049.pdf", "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0407/2026040700105.pdf"]}
-          }}
+            "a": {
+              "ordinary_cash_per_share": 3.185,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-04-15",
+              "source_urls": [
+                "https://static.cninfo.com.cn/finalpage/2025-08-13/1224474223.PDF",
+                "https://disc.static.szse.cn/disc/disk03/finalpage/2026-03-10/202a7521-9015-4094-b180-bfa7735459ab.PDF",
+                "https://disc.static.szse.cn/disc/disk03/finalpage/2026-04-15/a033b72d-34e0-4757-9056-3e415ac30fb9.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 3.572,
+              "currency": "HKD",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-04-07",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0730/2025073001333_c.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0310/2026031000049.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0407/2026040700105.pdf"
+              ]
+            }
+          }
+        }
       ]
     },
     "commodity_mirror": {
@@ -468,9 +1511,27 @@
     "household_composite_weights": {
       "formula_note": "基准按 45% 境内池(A股35%+转债9%+债现48%+存量金8%) + 20% 港股离岸池(港股35%+债现55%+存量金10%) + 35% 美股离岸池(美股28%+短债62%+存量金10%) 加权取整",
       "accounts": {
-        "a_share": {"weight_pct": 45, "equity_total_pct": 35, "convertible_bond_pct": 9, "bonds_and_cash_pct": 48, "gold_existing_hold_pct": 8},
-        "hk_stock": {"weight_pct": 20, "equity_total_pct": 35, "convertible_bond_pct": 0, "bonds_and_cash_pct": 55, "gold_existing_hold_pct": 10},
-        "us_stock": {"weight_pct": 35, "equity_total_pct": 28, "convertible_bond_pct": 0, "bonds_and_cash_pct": 62, "gold_existing_hold_pct": 10}
+        "a_share": {
+          "weight_pct": 45,
+          "equity_total_pct": 35,
+          "convertible_bond_pct": 9,
+          "bonds_and_cash_pct": 48,
+          "gold_existing_hold_pct": 8
+        },
+        "hk_stock": {
+          "weight_pct": 20,
+          "equity_total_pct": 35,
+          "convertible_bond_pct": 0,
+          "bonds_and_cash_pct": 55,
+          "gold_existing_hold_pct": 10
+        },
+        "us_stock": {
+          "weight_pct": 35,
+          "equity_total_pct": 28,
+          "convertible_bond_pct": 0,
+          "bonds_and_cash_pct": 62,
+          "gold_existing_hold_pct": 10
+        }
       },
       "equity_total_pct": 33,
       "convertible_bond_pct": 4,
@@ -561,8 +1622,14 @@
     {
       "date_cst": "2026-11-26",
       "type": "partial_holiday",
-      "markets_affected": ["us_stock"],
-      "affected_sessions": ["2026-11-26_1800", "2026-11-27_0730", "2026-11-27_1130"],
+      "markets_affected": [
+        "us_stock"
+      ],
+      "affected_sessions": [
+        "2026-11-26_1800",
+        "2026-11-27_0730",
+        "2026-11-27_1130"
+      ],
       "gold_event_id": "us_thanksgiving_2026",
       "source_url": "https://www.nasdaqtrader.com/TraderNews.aspx?id=UTP2026-34",
       "mode": "mode_2_watch_brief",
@@ -571,8 +1638,13 @@
     {
       "date_cst": "2026-11-27",
       "type": "half_day",
-      "markets_affected": ["us_stock"],
-      "affected_sessions": ["2026-11-27_1800", "2026-11-28_0730"],
+      "markets_affected": [
+        "us_stock"
+      ],
+      "affected_sessions": [
+        "2026-11-27_1800",
+        "2026-11-28_0730"
+      ],
       "gold_event_id": "us_black_friday_2026",
       "source_url": "https://www.nasdaqtrader.com/TraderNews.aspx?id=UTP2026-34",
       "session_closes_cst": {
@@ -583,29 +1655,256 @@
       "mode": "mode_2_watch_brief",
       "note": "美国黑五半日市（北京 11/28 02:00 美股常规收盘、03:00 SIFMA 债市建议早收；A/港正常）"
     },
-    {"date_cst": "2026-11-30", "type": "rebalance_and_policy", "markets_affected": ["a_share", "hk_stock", "us_stock"], "mode": "mode_1_high_alert", "note": "四重撞车：09:05 日央行植田和男名古屋演讲 + A 股降保 80%/11 月景气指数 + MSCI 剔 22 A股/16 港股/MSTR + 五券美债交割（私营面值净融资 +815.1 亿美元）与布油 1 月合约到期换月"},
-    {"date_cst": "2026-12-01", "type": "monthly_rollover", "markets_affected": ["a_share", "hk_stock", "us_stock"], "mode": "rollover_2026_11_to_2026_12", "note": "三市跨月滚存（2026_11 -> 2026_12）"},
-    {"date_cst": "2026-12-04", "type": "hk_major_rebalance", "markets_affected": ["hk_stock", "us_stock"], "mode": "mode_1_high_alert", "note": "恒生系列合并季检尾盘调仓（恒指权重 + 恒科 30→50 超 125 亿美元流，16:06 不可撤单）+ NVDA 10-Q 常规申报截止日"},
-    {"date_cst": "2026-12-07", "type": "policy_deadline", "markets_affected": ["hk_stock", "us_stock"], "mode": "mode_1_high_alert", "note": "美国财政部 31 CFR Part 851 对外投资规则意见截止日 + 恒科 50 只正式生效"},
-    {"date_cst": "2026-12-18", "type": "quad_witching_boj", "markets_affected": ["a_share", "hk_stock", "us_stock"], "mode": "mode_1_high_alert", "note": "日本央行议息 + 美股四巫日衍生品大交割（12/19 05:00 CST）"},
-    {"date_cst": "2026-12-24", "type": "half_day", "markets_affected": ["hk_stock", "us_stock"], "gold_event_id": "christmas_eve_2026", "mode": "mode_2_watch_brief", "source_url": "https://www.hkex.com.hk/Services/Trading-hours-and-Severe-Weather-Arrangements/Trading-Hours/Securities-Market?sc_lang=en", "note": "港股半日市（12:00 结束持续交易，适用收市竞价时段 12:08–12:10）；纽交所/纳斯达克美东 12/24 13:00 早收（北京 12/25 02:00、债市建议 03:00）；A 股正常"},
-    {"date_cst": "2026-12-25", "type": "partial_holiday", "markets_affected": ["hk_stock", "us_stock"], "gold_event_id": "christmas_day_2026", "mode": "mode_2_watch_brief", "note": "港/美圣诞全休，A 股正常（12/28 周一港股与港股通正常开市不顺延）"},
-    {"date_cst": "2026-12-31", "type": "half_day", "markets_affected": ["hk_stock"], "gold_event_id": "new_years_eve_2026", "mode": "mode_2_watch_brief", "source_url": "https://www.hkex.com.hk/Services/Trading-hours-and-Severe-Weather-Arrangements/Trading-Hours/Securities-Market?sc_lang=en", "note": "港股半日；美股正常，美债建议 01/01 03:00 提前收；筹备跨年滚存"},
-    {"date_cst": "2027-01-01", "type": "full_holiday_and_rollover", "markets_affected": ["a_share", "hk_stock", "us_stock"], "gold_event_id": "global_new_year_2027", "mode": "mode_3_index_changelog_only", "note": "中美港三地新年休市 + 2026_12 -> 2027_01 滚存"},
-    {"date_cst": "2027-01-18", "type": "partial_holiday", "markets_affected": ["us_stock"], "gold_event_id": "us_mlk_day_2027", "mode": "mode_2_watch_brief", "note": "美国马丁·路德·金纪念日全天休市（A/港正常）"},
-    {"date_cst": "2027-02-05", "end_date_cst": "2027-02-14", "type": "long_holiday_start", "markets_affected": ["a_share"], "gold_event_id": "china_spring_festival_2027", "mode": "mode_2_watch_brief", "source_url": "https://www.gov.cn/zhengce/content/202611/content_7085101.htm", "note": "国务院春节放假 02/05–02/13，02/14 调休上班但逢证券市场周日；A 股按常规周末及节假日休市编排"},
-    {"date_cst": "2027-02-05", "type": "half_day", "markets_affected": ["hk_stock"], "mode": "mode_2_watch_brief", "source_url": "https://www.hkex.com.hk/Services/Trading-hours-and-Severe-Weather-Arrangements/Trading-Hours/Securities-Market?sc_lang=en", "note": "港股除夕半日市（12:00 结束持续交易）"},
-    {"date_cst": "2027-02-08", "end_date_cst": "2027-02-09", "type": "partial_holiday", "markets_affected": ["hk_stock"], "mode": "mode_2_watch_brief", "source_url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/cc_SEHK_CT_077_2026.pdf", "note": "香港证券市场农历新年休市，02/10 复市"},
-    {"date_cst": "2027-02-15", "type": "partial_holiday", "markets_affected": ["us_stock"], "gold_event_id": "us_presidents_day_cn_reopen_2027", "mode": "mode_2_watch_brief", "note": "美国总统日全天休市 + 同日 A 股春节后首个交易日复市"},
-    {"date_cst": "2027-03-14", "type": "dst_transition", "markets_affected": ["us_stock"], "mode": "timezone_shift_edt", "note": "美国进入夏令时（EDT = UTC-4，北京 +12h）"},
-    {"date_cst": "2027-03-26", "type": "partial_holiday", "markets_affected": ["hk_stock", "us_stock"], "gold_event_id": "us_good_friday_2027", "mode": "mode_2_watch_brief", "note": "耶稣受难日港/美全天休市，A 股正常"},
-    {"date_cst": "2027-03-29", "type": "partial_holiday", "markets_affected": ["hk_stock"], "mode": "mode_2_watch_brief", "note": "复活节星期一香港全天休市（A 股、美股正常开市）"},
-    {"date_cst": "2027-04-05", "type": "partial_holiday", "markets_affected": ["a_share", "hk_stock"], "gold_event_id": "cn_hk_qingming_2027", "mode": "mode_2_watch_brief", "note": "中国内地与香港清明节全天休市（美股正常开市）"},
-    {"date_cst": "2027-05-01", "end_date_cst": "2027-05-05", "type": "long_holiday_start", "markets_affected": ["a_share"], "gold_event_id": "cn_labor_day_2027", "mode": "mode_2_watch_brief", "note": "中国内地劳动节假期（05/01–05/05 休市，05/06 周四复市）"},
-    {"date_cst": "2027-05-13", "type": "partial_holiday", "markets_affected": ["hk_stock"], "mode": "mode_2_watch_brief", "note": "香港佛诞日全天休市（A 股、美股正常开市）"},
-    {"date_cst": "2027-05-31", "type": "partial_holiday", "markets_affected": ["us_stock"], "affected_sessions": ["2027-05-31_1800", "2027-06-01_0730"], "gold_event_id": "us_memorial_day_2027", "mode": "mode_2_watch_brief", "note": "美国阵亡将士纪念日全天休市"},
-    {"date_cst": "2027-06-09", "type": "partial_holiday", "markets_affected": ["a_share", "hk_stock"], "mode": "mode_2_watch_brief", "note": "中国内地与香港端午节全天休市"},
-    {"date_cst": "2027-06-18", "type": "partial_holiday", "markets_affected": ["us_stock"], "affected_sessions": ["2027-06-18_1800", "2027-06-19_0730"], "gold_event_id": "us_juneteenth_2027", "mode": "mode_2_watch_brief", "note": "美国六月节补休全天休市"}
+    {
+      "date_cst": "2026-11-30",
+      "type": "rebalance_and_policy",
+      "markets_affected": [
+        "a_share",
+        "hk_stock",
+        "us_stock"
+      ],
+      "mode": "mode_1_high_alert",
+      "note": "四重撞车：09:05 日央行植田和男名古屋演讲 + A 股降保 80%/11 月景气指数 + MSCI 剔 22 A股/16 港股/MSTR + 五券美债交割（私营面值净融资 +815.1 亿美元）与布油 1 月合约到期换月"
+    },
+    {
+      "date_cst": "2026-12-01",
+      "type": "monthly_rollover",
+      "markets_affected": [
+        "a_share",
+        "hk_stock",
+        "us_stock"
+      ],
+      "mode": "rollover_2026_11_to_2026_12",
+      "note": "三市跨月滚存（2026_11 -> 2026_12）"
+    },
+    {
+      "date_cst": "2026-12-04",
+      "type": "hk_major_rebalance",
+      "markets_affected": [
+        "hk_stock",
+        "us_stock"
+      ],
+      "mode": "mode_1_high_alert",
+      "note": "恒生系列合并季检尾盘调仓（恒指权重 + 恒科 30→50 超 125 亿美元流，16:06 不可撤单）+ NVDA 10-Q 常规申报截止日"
+    },
+    {
+      "date_cst": "2026-12-07",
+      "type": "policy_deadline",
+      "markets_affected": [
+        "hk_stock",
+        "us_stock"
+      ],
+      "mode": "mode_1_high_alert",
+      "note": "美国财政部 31 CFR Part 851 对外投资规则意见截止日 + 恒科 50 只正式生效"
+    },
+    {
+      "date_cst": "2026-12-18",
+      "type": "quad_witching_boj",
+      "markets_affected": [
+        "a_share",
+        "hk_stock",
+        "us_stock"
+      ],
+      "mode": "mode_1_high_alert",
+      "note": "日本央行议息 + 美股四巫日衍生品大交割（12/19 05:00 CST）"
+    },
+    {
+      "date_cst": "2026-12-24",
+      "type": "half_day",
+      "markets_affected": [
+        "hk_stock",
+        "us_stock"
+      ],
+      "gold_event_id": "christmas_eve_2026",
+      "mode": "mode_2_watch_brief",
+      "source_url": "https://www.hkex.com.hk/Services/Trading-hours-and-Severe-Weather-Arrangements/Trading-Hours/Securities-Market?sc_lang=en",
+      "note": "港股半日市（12:00 结束持续交易，适用收市竞价时段 12:08–12:10）；纽交所/纳斯达克美东 12/24 13:00 早收（北京 12/25 02:00、债市建议 03:00）；A 股正常"
+    },
+    {
+      "date_cst": "2026-12-25",
+      "type": "partial_holiday",
+      "markets_affected": [
+        "hk_stock",
+        "us_stock"
+      ],
+      "gold_event_id": "christmas_day_2026",
+      "mode": "mode_2_watch_brief",
+      "note": "港/美圣诞全休，A 股正常（12/28 周一港股与港股通正常开市不顺延）"
+    },
+    {
+      "date_cst": "2026-12-31",
+      "type": "half_day",
+      "markets_affected": [
+        "hk_stock"
+      ],
+      "gold_event_id": "new_years_eve_2026",
+      "mode": "mode_2_watch_brief",
+      "source_url": "https://www.hkex.com.hk/Services/Trading-hours-and-Severe-Weather-Arrangements/Trading-Hours/Securities-Market?sc_lang=en",
+      "note": "港股半日；美股正常，美债建议 01/01 03:00 提前收；筹备跨年滚存"
+    },
+    {
+      "date_cst": "2027-01-01",
+      "type": "full_holiday_and_rollover",
+      "markets_affected": [
+        "a_share",
+        "hk_stock",
+        "us_stock"
+      ],
+      "gold_event_id": "global_new_year_2027",
+      "mode": "mode_3_index_changelog_only",
+      "note": "中美港三地新年休市 + 2026_12 -> 2027_01 滚存"
+    },
+    {
+      "date_cst": "2027-01-18",
+      "type": "partial_holiday",
+      "markets_affected": [
+        "us_stock"
+      ],
+      "gold_event_id": "us_mlk_day_2027",
+      "mode": "mode_2_watch_brief",
+      "note": "美国马丁·路德·金纪念日全天休市（A/港正常）"
+    },
+    {
+      "date_cst": "2027-02-05",
+      "end_date_cst": "2027-02-14",
+      "type": "long_holiday_start",
+      "markets_affected": [
+        "a_share"
+      ],
+      "gold_event_id": "china_spring_festival_2027",
+      "mode": "mode_2_watch_brief",
+      "source_url": "https://www.gov.cn/zhengce/content/202611/content_7085101.htm",
+      "note": "国务院春节放假 02/05–02/13，02/14 调休上班但逢证券市场周日；A 股按常规周末及节假日休市编排"
+    },
+    {
+      "date_cst": "2027-02-05",
+      "type": "half_day",
+      "markets_affected": [
+        "hk_stock"
+      ],
+      "mode": "mode_2_watch_brief",
+      "source_url": "https://www.hkex.com.hk/Services/Trading-hours-and-Severe-Weather-Arrangements/Trading-Hours/Securities-Market?sc_lang=en",
+      "note": "港股除夕半日市（12:00 结束持续交易）"
+    },
+    {
+      "date_cst": "2027-02-08",
+      "end_date_cst": "2027-02-09",
+      "type": "partial_holiday",
+      "markets_affected": [
+        "hk_stock"
+      ],
+      "mode": "mode_2_watch_brief",
+      "source_url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/cc_SEHK_CT_077_2026.pdf",
+      "note": "香港证券市场农历新年休市，02/10 复市"
+    },
+    {
+      "date_cst": "2027-02-15",
+      "type": "partial_holiday",
+      "markets_affected": [
+        "us_stock"
+      ],
+      "gold_event_id": "us_presidents_day_cn_reopen_2027",
+      "mode": "mode_2_watch_brief",
+      "note": "美国总统日全天休市 + 同日 A 股春节后首个交易日复市"
+    },
+    {
+      "date_cst": "2027-03-14",
+      "type": "dst_transition",
+      "markets_affected": [
+        "us_stock"
+      ],
+      "mode": "timezone_shift_edt",
+      "note": "美国进入夏令时（EDT = UTC-4，北京 +12h）"
+    },
+    {
+      "date_cst": "2027-03-26",
+      "type": "partial_holiday",
+      "markets_affected": [
+        "hk_stock",
+        "us_stock"
+      ],
+      "gold_event_id": "us_good_friday_2027",
+      "mode": "mode_2_watch_brief",
+      "note": "耶稣受难日港/美全天休市，A 股正常"
+    },
+    {
+      "date_cst": "2027-03-29",
+      "type": "partial_holiday",
+      "markets_affected": [
+        "hk_stock"
+      ],
+      "mode": "mode_2_watch_brief",
+      "note": "复活节星期一香港全天休市（A 股、美股正常开市）"
+    },
+    {
+      "date_cst": "2027-04-05",
+      "type": "partial_holiday",
+      "markets_affected": [
+        "a_share",
+        "hk_stock"
+      ],
+      "gold_event_id": "cn_hk_qingming_2027",
+      "mode": "mode_2_watch_brief",
+      "note": "中国内地与香港清明节全天休市（美股正常开市）"
+    },
+    {
+      "date_cst": "2027-05-01",
+      "end_date_cst": "2027-05-05",
+      "type": "long_holiday_start",
+      "markets_affected": [
+        "a_share"
+      ],
+      "gold_event_id": "cn_labor_day_2027",
+      "mode": "mode_2_watch_brief",
+      "note": "中国内地劳动节假期（05/01–05/05 休市，05/06 周四复市）"
+    },
+    {
+      "date_cst": "2027-05-13",
+      "type": "partial_holiday",
+      "markets_affected": [
+        "hk_stock"
+      ],
+      "mode": "mode_2_watch_brief",
+      "note": "香港佛诞日全天休市（A 股、美股正常开市）"
+    },
+    {
+      "date_cst": "2027-05-31",
+      "type": "partial_holiday",
+      "markets_affected": [
+        "us_stock"
+      ],
+      "affected_sessions": [
+        "2027-05-31_1800",
+        "2027-06-01_0730"
+      ],
+      "gold_event_id": "us_memorial_day_2027",
+      "mode": "mode_2_watch_brief",
+      "note": "美国阵亡将士纪念日全天休市"
+    },
+    {
+      "date_cst": "2027-06-09",
+      "type": "partial_holiday",
+      "markets_affected": [
+        "a_share",
+        "hk_stock"
+      ],
+      "mode": "mode_2_watch_brief",
+      "note": "中国内地与香港端午节全天休市"
+    },
+    {
+      "date_cst": "2027-06-18",
+      "type": "partial_holiday",
+      "markets_affected": [
+        "us_stock"
+      ],
+      "affected_sessions": [
+        "2027-06-18_1800",
+        "2027-06-19_0730"
+      ],
+      "gold_event_id": "us_juneteenth_2027",
+      "mode": "mode_2_watch_brief",
+      "note": "美国六月节补休全天休市"
+    }
   ],
   "rates_bonds_core": {
     "as_of": "2026-11-29 08:02",
@@ -657,16 +1956,76 @@
       "summary": "债市坚持「短端筑盾、长端控久期、跨币种先算汇损」：境内短融中短国债护本，离岸存量美元超短美债吃息，美欧长债与未锁汇套息均保持克制。"
     },
     "key_etfs": [
-      {"id": "rate_CN10Y", "code": "CN10Y", "name": "中国10年期国债收益率", "role": "境内无风险利率核心锚", "kline_id": "rate_CN10Y"},
-      {"id": "rate_CN30Y", "code": "CN30Y", "name": "中国30年期国债收益率", "role": "境内超长久期风向标", "kline_id": "rate_CN30Y"},
-      {"id": "rate_US10Y", "code": "US10Y", "name": "美国10年期国债收益率", "role": "全球资产定价核心锚", "kline_id": "rate_US10Y"},
-      {"id": "etf_511360", "code": "511360", "name": "海富通短融ETF", "role": "境内场内现金与短债压舱石", "kline_id": "etf_511360"},
-      {"id": "etf_511260", "code": "511260", "name": "国泰十年国债ETF", "role": "境内中长久期利率债波段工具", "kline_id": "etf_511260"},
-      {"id": "etf_511090", "code": "511090", "name": "鹏扬30年国债ETF", "role": "境内超长久期利率债高弹性对冲", "kline_id": "etf_511090"},
-      {"id": "etf_SGOV", "code": "SGOV", "name": "iShares 0-3月美债ETF", "role": "离岸美元超短债吃息主力", "kline_id": "etf_SGOV"},
-      {"id": "etf_IB01", "code": "IB01", "name": "iShares 0-1年美债 UCITS（爱尔兰）", "role": "爱尔兰注册的累积型美元短债基金，税务按持有人身份、资产所在地和分配类型核对", "kline_id": "etf_IB01"},
-      {"id": "etf_TLT", "code": "TLT", "name": "iShares 20+年美债ETF", "role": "离岸超长美债高波动观察标尺", "kline_id": "etf_TLT"},
-      {"id": "idx_932047", "code": "932047", "name": "中证REITs全收益指数（932047）", "role": "境内公募REITs实体租金全收益参照", "kline_id": "idx_932047"}
+      {
+        "id": "rate_CN10Y",
+        "code": "CN10Y",
+        "name": "中国10年期国债收益率",
+        "role": "境内无风险利率核心锚",
+        "kline_id": "rate_CN10Y"
+      },
+      {
+        "id": "rate_CN30Y",
+        "code": "CN30Y",
+        "name": "中国30年期国债收益率",
+        "role": "境内超长久期风向标",
+        "kline_id": "rate_CN30Y"
+      },
+      {
+        "id": "rate_US10Y",
+        "code": "US10Y",
+        "name": "美国10年期国债收益率",
+        "role": "全球资产定价核心锚",
+        "kline_id": "rate_US10Y"
+      },
+      {
+        "id": "etf_511360",
+        "code": "511360",
+        "name": "海富通短融ETF",
+        "role": "境内场内现金与短债压舱石",
+        "kline_id": "etf_511360"
+      },
+      {
+        "id": "etf_511260",
+        "code": "511260",
+        "name": "国泰十年国债ETF",
+        "role": "境内中长久期利率债波段工具",
+        "kline_id": "etf_511260"
+      },
+      {
+        "id": "etf_511090",
+        "code": "511090",
+        "name": "鹏扬30年国债ETF",
+        "role": "境内超长久期利率债高弹性对冲",
+        "kline_id": "etf_511090"
+      },
+      {
+        "id": "etf_SGOV",
+        "code": "SGOV",
+        "name": "iShares 0-3月美债ETF",
+        "role": "离岸美元超短债吃息主力",
+        "kline_id": "etf_SGOV"
+      },
+      {
+        "id": "etf_IB01",
+        "code": "IB01",
+        "name": "iShares 0-1年美债 UCITS（爱尔兰）",
+        "role": "爱尔兰注册的累积型美元短债基金，税务按持有人身份、资产所在地和分配类型核对",
+        "kline_id": "etf_IB01"
+      },
+      {
+        "id": "etf_TLT",
+        "code": "TLT",
+        "name": "iShares 20+年美债ETF",
+        "role": "离岸超长美债高波动观察标尺",
+        "kline_id": "etf_TLT"
+      },
+      {
+        "id": "idx_932047",
+        "code": "932047",
+        "name": "中证REITs全收益指数（932047）",
+        "role": "境内公募REITs实体租金全收益参照",
+        "kline_id": "idx_932047"
+      }
     ]
   },
   "non_us_global_satellite": {
@@ -681,15 +2040,36 @@
         "lamp_label": "⚖️ 黄灯观察",
         "kline_id": "idx_N225",
         "benchmarks": [
-          {"name": "日经225", "code": "N225", "value": 58711.11, "change_pct": 2.11, "as_of": "2026-11-27 官收"},
-          {"name": "东证TOPIX", "code": "TOPIX", "value": 3815.2, "change_pct": 1.73, "as_of": "2026-11-27 官收"}
+          {
+            "name": "日经225",
+            "code": "N225",
+            "value": 58711.11,
+            "change_pct": 2.11,
+            "as_of": "2026-11-27 官收"
+          },
+          {
+            "name": "东证TOPIX",
+            "code": "TOPIX",
+            "value": 3815.2,
+            "change_pct": 1.73,
+            "as_of": "2026-11-27 官收"
+          }
         ],
         "access_grade": "A 级 · 境内折价",
         "onshore_vehicles": [
-          {"code": "513800", "name": "南方日本东证指数ETF", "fee_note": "管理托管 0.25%/年（穿透总费率约 0.34%）", "note": "11/27 正式官净 1.7488 折实测折价 -0.79%，平价首选"}
+          {
+            "code": "513800",
+            "name": "南方日本东证指数ETF",
+            "fee_note": "管理托管 0.25%/年（穿透总费率约 0.34%）",
+            "note": "11/27 正式官净 1.7488 折实测折价 -0.79%，平价首选"
+          }
         ],
         "offshore_vehicles": [
-          {"code": "VXUS", "name": "Vanguard 全球除美国股票ETF", "note": "11/27 官方终盘 79.52 美元（+1.92%），离岸低费覆盖非美发达市场"}
+          {
+            "code": "VXUS",
+            "name": "Vanguard 全球除美国股票ETF",
+            "note": "11/27 官方终盘 79.52 美元（+1.92%），离岸低费覆盖非美发达市场"
+          }
         ],
         "warning": "日本央行行长植田和男确认周一 09:05 名古屋演讲，直撞美元兑日元 159.54 干预线；华夏野村日经 225（513520）溢价 +3.94% 严禁追高。"
       },
@@ -700,17 +2080,50 @@
         "lamp_label": "⚖️ 黄灯观察",
         "kline_id": "idx_GDAXI",
         "benchmarks": [
-          {"name": "德国DAX", "code": "GDAXI", "value": 25441.24, "change_pct": 0.9, "as_of": "2026-11-27 官收"},
-          {"name": "欧洲斯托克50", "code": "STOXX50E", "value": 6089.2, "change_pct": 1.24, "as_of": "2026-11-27 官收"},
-          {"name": "法国CAC40", "code": "FCHI", "value": 8156.09, "change_pct": 0.58, "as_of": "2026-11-27 官收"},
-          {"name": "富时100", "code": "FTSE", "value": 10698.81, "change_pct": 0.84, "as_of": "2026-11-27 官收"}
+          {
+            "name": "德国DAX",
+            "code": "GDAXI",
+            "value": 25441.24,
+            "change_pct": 0.9,
+            "as_of": "2026-11-27 官收"
+          },
+          {
+            "name": "欧洲斯托克50",
+            "code": "STOXX50E",
+            "value": 6089.2,
+            "change_pct": 1.24,
+            "as_of": "2026-11-27 官收"
+          },
+          {
+            "name": "法国CAC40",
+            "code": "FCHI",
+            "value": 8156.09,
+            "change_pct": 0.58,
+            "as_of": "2026-11-27 官收"
+          },
+          {
+            "name": "富时100",
+            "code": "FTSE",
+            "value": 10698.81,
+            "change_pct": 0.84,
+            "as_of": "2026-11-27 官收"
+          }
         ],
         "access_grade": "A- 级 · 直投低费",
         "onshore_vehicles": [
-          {"code": "159561", "name": "嘉实德国DAX ETF", "fee_note": "综合费率 0.60%/年（较华安 513030 每年省 0.40%）", "note": "11/27 欧股收高后周一隐含溢价压回约 +0.28% 温和可控"}
+          {
+            "code": "159561",
+            "name": "嘉实德国DAX ETF",
+            "fee_note": "综合费率 0.60%/年（较华安 513030 每年省 0.40%）",
+            "note": "11/27 欧股收高后周一隐含溢价压回约 +0.28% 温和可控"
+          }
         ],
         "offshore_vehicles": [
-          {"code": "VGK", "name": "Vanguard 富时欧洲股票ETF", "note": "11/27 官方终盘 85.91 美元（+1.13%），离岸一键覆盖全欧"}
+          {
+            "code": "VGK",
+            "name": "Vanguard 富时欧洲股票ETF",
+            "note": "11/27 官方终盘 85.91 美元（+1.13%），离岸一键覆盖全欧"
+          }
         ],
         "warning": "标普官方新闻稿列表确认北京时间 11/28 05:11 下调法国展望至负面（A+，料 2027 财赤 5.3%），叠加英债 10 年参考 5.195%、行情平台 Investing.com 法债 11/27 市场收盘参考 4.705%（同源法德 +143.7 基点、法意 +38.2 基点），严守溢价 ≤2% 纪律。"
       },
@@ -721,15 +2134,36 @@
         "lamp_label": "⚖️ 黄灯观察",
         "kline_id": "idx_TWII",
         "benchmarks": [
-          {"name": "台湾加权指数", "code": "TWII", "value": 39308.08, "change_pct": 0.4, "as_of": "2026-11-27 官收"},
-          {"name": "韩国KOSPI", "code": "KS11", "value": 4915.68, "change_pct": 4.34, "as_of": "2026-11-27 官收"}
+          {
+            "name": "台湾加权指数",
+            "code": "TWII",
+            "value": 39308.08,
+            "change_pct": 0.4,
+            "as_of": "2026-11-27 官收"
+          },
+          {
+            "name": "韩国KOSPI",
+            "code": "KS11",
+            "value": 4915.68,
+            "change_pct": 4.34,
+            "as_of": "2026-11-27 官收"
+          }
         ],
         "access_grade": "B 级 · 离岸AI链",
         "onshore_vehicles": [
-          {"code": "159687", "name": "南方亚太精选ETF", "fee_note": "表观 0.25%/年（深新互通穿透总费率 0.85%+）", "note": "间接覆盖亚太龙头，非纯台韩宽基"}
+          {
+            "code": "159687",
+            "name": "南方亚太精选ETF",
+            "fee_note": "表观 0.25%/年（深新互通穿透总费率 0.85%+）",
+            "note": "间接覆盖亚太龙头，非纯台韩宽基"
+          }
         ],
         "offshore_vehicles": [
-          {"code": "IEMG", "name": "iShares 核心MSCI新兴市场ETF", "note": "11/27 官方终盘 70.84 美元（+3.00%），离岸低费覆盖台韩芯片权重"}
+          {
+            "code": "IEMG",
+            "name": "iShares 核心MSCI新兴市场ETF",
+            "note": "11/27 官方终盘 70.84 美元（+3.00%），离岸低费覆盖台韩芯片权重"
+          }
         ],
         "warning": "中韩半导体（513310）11/27 涨停换手 377% 且盘中参考溢价超 +4.64%，底层半数为 A 股芯片，周一绝不可追高！"
       },
@@ -740,15 +2174,35 @@
         "lamp_label": "🛡️ 红灯避雷",
         "kline_id": "idx_NSEI",
         "benchmarks": [
-          {"name": "印度Nifty50", "code": "NSEI", "value": 25607.2, "change_pct": -1.07, "as_of": "2026-11-27 官收"}
+          {
+            "name": "印度Nifty50",
+            "code": "NSEI",
+            "value": 25607.2,
+            "change_pct": -1.07,
+            "as_of": "2026-11-27 官收"
+          }
         ],
         "access_grade": "C 级 · 关注 LOF 退市提案",
         "onshore_vehicles": [
-          {"code": "006105", "name": "宏利印度股票（场外）", "fee_note": "场外按净值申购无二级市场溢价", "note": "境内场外替代工具"},
-          {"code": "520580", "name": "招商新兴亚洲ETF", "fee_note": "境内管理与托管合计 0.50%/年，另承担底层基金费用", "note": "沪新互通场内区域分散工具，覆盖印度、印尼、泰国和马来西亚"}
+          {
+            "code": "006105",
+            "name": "宏利印度股票（场外）",
+            "fee_note": "场外按净值申购无二级市场溢价",
+            "note": "境内场外替代工具"
+          },
+          {
+            "code": "520580",
+            "name": "招商新兴亚洲ETF",
+            "fee_note": "境内管理与托管合计 0.50%/年，另承担底层基金费用",
+            "note": "沪新互通场内区域分散工具，覆盖印度、印尼、泰国和马来西亚"
+          }
         ],
         "offshore_vehicles": [
-          {"code": "IEMG", "name": "iShares 核心MSCI新兴市场ETF", "note": "11/27 官方终盘 70.84 美元（+3.00%），离岸低费分散覆盖印度及新兴市场"}
+          {
+            "code": "IEMG",
+            "name": "iShares 核心MSCI新兴市场ETF",
+            "note": "11/27 官方终盘 70.84 美元（+3.00%），离岸低费分散覆盖印度及新兴市场"
+          }
         ],
         "warning": "警惕工银印度 LOF（164824，收 1.342）的双层费用与场内交易风险。深交所 2026 年 8 月征求意见稿拟令相关 QDII LOF 最晚于 2027 年底退出，生效和个别安排以正式公告为准。"
       }
@@ -760,8 +2214,8 @@
       "market": "a_share",
       "category": "delayed_official",
       "severity": "info",
-      "item": "A 股央行隔夜主操作框架、华泰柏瑞投顾 T 类与转债分类已校准，深北两融与山东黄金纪要待周一午盘补录",
-      "detail": "本早刊核实央行 2026Q3 货政报告第 14 页确认自 11/02 起切换隔夜逆回购（1.25%）固定利率主操作（11/27 投放 7,940 亿隔夜、对冲 11/26 开展且 11/27 当日到期 5,715 亿隔夜，净投放 +2,225 亿）；补录华泰柏瑞 61 只投顾 T 类 11/30 生效、中庚 6 只 2027-01-01 费改生效，明确镇洋 113681 为吸并停牌、财通 113043 为到期兑付（均非强赎）；深北交易所 11/27 两融终值与山东黄金 11/26 说明会文字纪要留待 11/30 午盘核销。",
+      "item": "深交所和北交所的 11 月 27 日两融汇总待补",
+      "detail": "山东黄金 11 月 26 日说明会已核到上证路演中心原件。深、北两所日期查询未取得 11 月 27 日数据，最近可核日均为 11 月 26 日。",
       "impact": "A 股周末休市沿用周五修订晚刊，维持红灯防守（3.0/6、上限 ≤40%）。",
       "next_review": "2026-11-30_1130"
     },
@@ -776,30 +2230,10 @@
       "next_review": "2026-12-01_0730"
     },
     {
-      "id": "a_share_weekend_exact_closes_20261129",
-      "market": "a_share",
-      "category": "partial_data",
-      "severity": "info",
-      "item": "部分指数的 11 月 27 日精确收盘和单日涨幅待补核",
-      "detail": "上交所表确认上证指数、上证 50 和科创 50 收盘点位，港交所行情栏核对沪深 300。国证指数与行情复盘对深证成指和创业板指这组点位的日期标注不同，需对照交易所原始日线。",
-      "impact": "周一观察条件使用已经核对的沪深 300 基准，未取得证据的指数不会用作本刊新增判断。",
-      "next_review": "2026-11-30_0730"
-    },
-    {
-      "id": "hk_weekend_disclosure_primary_listing_20261129",
-      "market": "hk_stock",
-      "category": "partial_data",
-      "severity": "info",
-      "item": "部分周日晚间公告及港股原始日表待核",
-      "detail": "港交所指定日期公告查询未能取得完整目录。已核可读取的发行人原件，其他仅核对公告标题。恒生沪深港通 AH 溢价读数仍待编制方原表。",
-      "impact": "周日晚公告按公司分别处理。现货走势仍以可核对的周五收盘为基准。",
-      "next_review": "2026-11-30_0730"
-    },
-    {
       "id": "weekend_etfs_remaining_1129",
       "market": "global",
       "item": "基金周度逐只复核仍有未覆盖样本",
-      "detail": "本班复核重点品种的停复牌公告、申赎清单、运作费用或基金净资产。公开文件未能覆盖全池各项指标，未核条目保留旧观察日、规模和费用口径。",
+      "detail": "本次补核 138 个产品的至少一项原始资料。116 只境内产品全数核到管理费与托管费、11 月 27 日份额，114 只境内 ETF 核到申赎清单或管理人公布的历史净值，116 只核到三季报净资产。境外产品和未核字段按原观察日继续挂账。",
       "impact": "下次复查前，对涉及条目沿用带日期的既有资料，正文仅采纳已复核的具体披露。",
       "next_review": "2026-11-30_1130",
       "category": "partial_data",
@@ -809,7 +2243,7 @@
       "id": "weekend_channels_focus_1129",
       "market": "global",
       "item": "低频渠道报价与个股评级原文待补",
-      "detail": "本班复核部分存款、转债、养老金、跨境基金与公司公告。其余待核产品维持原记录，周末披露和涨跌幅不替代上市公司财务数据。",
+      "detail": "已增查宁德时代季报、苹果和沃尔玛的原始申报页。其余渠道报价与焦点股的完整 24 小时公告扫查仍待补核。",
       "impact": "下次复查前，对涉及条目沿用带日期的既有资料，正文仅采纳已复核的具体披露。",
       "next_review": "2026-11-30_1130",
       "category": "partial_data",

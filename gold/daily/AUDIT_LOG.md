@@ -1,4 +1,37 @@
 <!-- GOLD_EDITION_REVIEW {
+  "edition_id": "2026-11-29_1800_r2",
+  "as_of_short": "2026-11-29 23:47",
+  "note": "上期所原表补齐前二十席位合计，黄金仍过两关，夜盘参考时点与官收分开。",
+  "sources": {
+    "real_yield": [
+      "https://fred.stlouisfed.org/series/DFII10"
+    ],
+    "rate_spread": [
+      "https://fred.stlouisfed.org/series/EFFR"
+    ],
+    "vix": [
+      "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
+    ],
+    "ny_close": [
+      "https://www.investing.com/currencies/xau-usd-historical-data"
+    ]
+  },
+  "forecast_review": {
+    "status": "none_due",
+    "note": "周日现金市场休市，仍等待下一有效观测。",
+    "sources": [
+      "https://www.opec.org/pr-detail/2055623-29-november-2026.html"
+    ]
+  }
+} -->
+
+### 核验记录
+
+- [上期所 11 月 27 日会员排名](https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261127.dat)与[前一日排名](https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261126.dat)分日重算。排名变动不等于固定席位的加减仓。
+
+---
+
+<!-- GOLD_EDITION_REVIEW {
   "edition_id": "2026-11-29_1800",
   "as_of_short": "2026-11-29 22:41",
   "note": "复核 11 月 25 日 FRED DFII10、11 月 27 日财政部名义和实际曲线、11 月 27 日 FRED T10YIE、11 月 25 日 EFFR、11 月 27 日 Cboe 和现货历史日线，各留独立观察日。第 1、2 关未通过，第 3、4 关通过，新仓 0%。周日晚七国公报重点是航运安全，仍需分别核对其余两会正式结果。全景主报告档位、价格偏离、政策路径、尾部风控和税费五项均无新触发。",

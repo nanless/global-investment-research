@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "edition_id": "2026-11-29_1800",
-  "as_of_cst": "2026-11-29T22:41:00+08:00",
+  "edition_id": "2026-11-29_1800_r2",
+  "as_of_cst": "2026-11-29T23:47:00+08:00",
   "horizon_days": 30,
   "policy_briefs": [
     {
@@ -263,7 +263,7 @@
         "hk_stock"
       ],
       "market_impact": "这是公司已披露的个别交易，两地各按交易场所和币种观察。",
-      "source_url": "https://iis.aastocks.com/20261129/12429742-0.PDF",
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1129/2026112900098_c.pdf",
       "time_cst": "18:45"
     }
   ],

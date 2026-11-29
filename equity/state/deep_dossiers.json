@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "edition_id": "2026-11-29_1800",
+  "edition_id": "2026-11-29_1800_r2",
   "as_of_date": "2026-11-29",
   "total_stocks": 231,
   "core_deep_count": 231,
@@ -1936,7 +1936,7 @@
       "market": "a-share",
       "code": "300750",
       "name": "宁德时代",
-      "updated_at": "2026-11-27",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
           "field": "shareholder_flow",
@@ -1961,6 +1961,12 @@
           "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_stock_snapshot&txtDMorJC=300750&txtBeginDate=2026-11-24&txtEndDate=2026-11-27&TABKEY=tab1",
           "as_of": "2026-11-27",
           "note": "深交所股票行情的 300750 当日今收为人民币 215.89 元。"
+        },
+        {
+          "field": "financials",
+          "source_url": "https://disc.static.szse.cn/download/disc/disk03/finalpage/2026-10-21/0b788700-eb1b-45d1-a7a9-c6e5646b386b.PDF",
+          "as_of": "2026-09-30",
+          "note": "深交所披露原件第1至2页。2026年第三季收入1652.20844亿元（+58.58%），归母净利212.46061亿元（+14.54%），前三季经营活动现金净流入616.25487亿元（−23.60%）；期末存货1447.69537亿元。该证据复核财报观察日，非24小时新增。"
         }
       ]
     },
@@ -5405,14 +5411,14 @@
       "moat": "全球消费电子硬件 + 高毛利服务生态闭环，成功避开云巨头千亿算力烧钱竞赛。Q4 FY26（11/02 发布）营收 $1,144.8 亿（+11.7% YoY），净利 $307.1 亿，稀释 EPS $2.10（+14% YoY）。",
       "financials": "截至 2026/09/26 的财年，经营现金流为 1,450.97 亿美元。年末现金、现金等价物及有价证券合计约 1,369 亿美元，未来十二个月到期的固定利率债券面值为 100 亿美元，另有 20 亿美元商业票据。",
       "valuation_anchor": "好公司但严重透支！ 前瞻 33.7x（滚动 39.5x）处于近 5 年 >95% 极贵分位，前瞻盈利收益率仅 2.97%（静态仅 2.53%），比 4.85% 无风险美债倒挂高达 -188bp！ 在高利率下绝非“避风港”而是典型的伪防御估值雷。",
-      "shareholder_flow": "Q4 单季回报 $280 亿，FY26 全年豪掷 $858 亿回购 + $157 亿股息 = $1,015 亿（股息率仅 ~0.3% + 净回购率 ~1.7% ≈ 总股东回报 ~2.0%，仍远不如躺拿 4.27% 超短美债）；机构因“避险拥挤”死守筹码，反而埋下风格切换时的补跌隐患。",
+      "shareholder_flow": "Q4 单季回报 $280 亿，FY26 全年豪掷 $858 亿回购 + $157 亿股息 = $1,015 亿（股息率仅 ~0.3% + 净回购率 ~1.7% ≈ 总股东回报 ~2.0%，仍远不如躺拿 4.27% 超短美债）；机构因“避险拥挤”死守筹码，反而埋下风格切换时的补跌隐患。 SEC 原表显示，Sabih Khan 家族信托于 11 月 27 日申报拟售 55,000 股，申报总市值 19,594,289 美元。表内另列 11 月 25 日的实际成交，两个日期分别核对。",
       "catalysts": "面临 301 关税（中/印/越等 16 经济体供应链清单） 与 232 芯片关税双向夹击，外加内存（DRAM/NAND）涨价在 2027 挤压 iPhone/Mac 硬件毛利率；下次财报（Q1 FY27）：预计 2027 年 1 月底。",
       "bear_case": "当利率维持高位且硬件毛利被内存与关税双重侵蚀，一旦盈利增速从 14% 回归高个位数，估值均值回归至 25x–26x 即对应 -20% 至 -25% 杀估值（~$265–$280）。",
       "action_etf": "IF 估值未回归至 <27x（锚 $280–$295）→ THEN 坚决回避，绝不当防弹衣买；防弹衣改配 BRK.B/VTV/RSP！替身：若需宽基暴露，用 RSP（0.20%）天然降权苹果。",
       "market": "us-stock",
       "code": "AAPL",
       "name": "苹果",
-      "updated_at": "2026-11-26",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
           "field": "baseline_note",
@@ -5425,6 +5431,12 @@
           "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/aapl-20260926.htm",
           "as_of": "2026-09-26",
           "note": "10-K 现金流量表及流动性／融资章节列现金流、流动资金、短期到期票据。"
+        },
+        {
+          "field": "shareholder_flow",
+          "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000195004726011560/xsl144X01/primary_doc.xml",
+          "as_of": "2026-11-27",
+          "note": "SEC 11月27日 Form 144，管理人员 Sabih Khan 家族信托拟售 55,000 股，申报总市值 19,594,289 美元。原表另列 11月25日售 55,000 股，成交总额 19,216,010 美元。两行分别记为历史成交和拟售，申报金额不能作正式交易收盘。"
         }
       ]
     },
@@ -6602,7 +6614,7 @@
       "market": "us-stock",
       "code": "WMT",
       "name": "沃尔玛",
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
           "field": "financials",
@@ -6633,6 +6645,12 @@
           "source_url": "https://api.nasdaq.com/api/quote/WMT/info?assetclass=stocks",
           "as_of": "2026-11-27",
           "note": "当次查询的纳斯达克本所上市股票普通时段收盘为 $133.13，涨跌幅 +0.90%。页面随行情更新。"
+        },
+        {
+          "field": "shareholder_flow",
+          "source_url": "https://stock.walmart.com/sec-filings/all-sec-filings/content/0001959173-26-008341/0001959173-26-008341.pdf",
+          "as_of": "2026-11-27",
+          "note": "公司投资者关系托管的签发申报第1页，Suresh Kumar 拟出售33,268股，申报总市值4,386,718.48美元。已有档案记载此项，本回补独立核实原始表格，观察日期仍为11月27日。"
         }
       ]
     },
