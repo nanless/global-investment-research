@@ -265,6 +265,10 @@ class EquityWorkflowTests(unittest.TestCase):
         self.save()
         return path
 
+    def issue_weekend_reports(self):
+        for market in MARKETS:
+            self.issue(market, "holiday_watch")
+
     def test_plan_frontloads_committed_backfill_ids_before_writing_the_new_edition(self):
         shutil.copy2(ROOT / "scripts/review_evidence.py", self.root / "scripts/review_evidence.py")
         self.advance("2026-11-28_1800")
@@ -317,18 +321,66 @@ class EquityWorkflowTests(unittest.TestCase):
             ("2026-11-28_0730", (None, None, "holiday_watch")),
             ("2026-11-28_1800", (None, None, None)),
             ("2026-11-29_0730", (None, None, None)),
+            ("2026-11-29_0730_r2", (None, None, None)),
+            ("2026-11-29_1800", ("holiday_watch", "holiday_watch", "holiday_watch")),
             ("2026-11-30_0730", ("main", "main", "main")),
+            ("2026-12-05_0730", ("holiday_watch", "holiday_watch", "main")),
+            ("2026-12-05_1130", ("holiday_watch", "holiday_watch", "holiday_watch")),
+            ("2026-12-05_1800", ("holiday_watch", "holiday_watch", "holiday_watch")),
+            ("2026-12-06_0730", ("holiday_watch", "holiday_watch", "holiday_watch")),
+            ("2026-12-06_1130", ("holiday_watch", "holiday_watch", "holiday_watch")),
+            ("2026-12-06_1800", ("holiday_watch", "holiday_watch", "holiday_watch")),
             ("2026-12-24_0730", ("main", "holiday_watch", "main")),
-            ("2026-12-26_0730", (None, None, None)),
+            ("2026-12-26_0730", ("holiday_watch", "holiday_watch", "holiday_watch")),
             ("2026-12-31_1800", ("main", "holiday_watch", "main")),
             ("2027-01-01_0730", (None, None, "main")),
             ("2027-01-01_1800", (None, None, None)),
-            ("2027-01-02_0730", (None, None, None)),
+            ("2027-01-02_0730", ("holiday_watch", "holiday_watch", "holiday_watch")),
             ("2027-02-08_1800", ("holiday_watch", "holiday_watch", "main")),
             ("2027-02-10_1800", ("holiday_watch", "main", "main")),
         ):
             with self.subTest(session=session):
                 self.assertEqual(self._types(session), expected)
+
+    def test_new_weekend_plan_uses_watch_after_a_us_half_day(self):
+        self.state["calendar_overrides"].append(holiday("2026-12-04", "half_day", ["us_stock"]))
+        self.save()
+        edition = "2026-12-05_0730"
+        result = self.lint("--plan", edition)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        plan = json.loads(result.stdout)
+        self.assertIs(plan["weekend_news"], True)
+        for market, expected in plan["markets"].items():
+            self.assertEqual(expected, {
+                "action": "publish", "edition_type": "holiday_watch", "reason": "scheduled",
+                "required_file": f"daily/{edition}_{market}.md",
+            })
+
+    def test_new_weekend_precheck_requires_new_reports_for_all_three_markets(self):
+        self.advance("2026-11-29_1800")
+        result = self.lint("--precheck", "--strict")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        for market in MARKETS:
+            self.assertIn(f"缺当班 {market} holiday_watch", result.stdout)
+        self.issue_weekend_reports()
+        result = self.lint("--precheck", "--strict")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_new_weekend_report_can_follow_an_evidenced_source_outage_exception(self):
+        edition = "2026-11-29_1800"
+        self.advance(edition)
+        self.state["publication_exceptions"] = {"edition_id": edition, "markets": {"hk_stock": {
+            "kind": "source_outage", "reason": "交易所公告服务中断", "evidence_url": "https://www.hkex.com.hk/market-services",
+            "next_review_session": "2026-11-30_0730",
+        }}}
+        self.save()
+        result = self.lint("--plan", edition)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        markets = json.loads(result.stdout)["markets"]
+        self.assertEqual(markets["hk_stock"]["reason"], "source_outage")
+        self.assertEqual(markets["hk_stock"]["action"], "reuse")
+        self.assertEqual(markets["a_share"]["action"], "publish")
+        self.assertEqual(markets["us_stock"]["action"], "publish")
 
     def test_correct_black_friday_issue_and_extra_market(self):
         self.advance("2026-11-28_0730")
@@ -342,6 +394,7 @@ class EquityWorkflowTests(unittest.TestCase):
 
     def test_preflight_blocks_a_new_cash_quote_falsely_dated_on_a_closed_day(self):
         self.advance("2026-11-29_1800")
+        self.issue_weekend_reports()
         quote = {"id": "idx_sh000001", "code": "000001", "value": 3600.0,
                  "quote_date": "2026-11-29", "quote_status": "官收"}
         self.state["markets"]["a_share"]["index_matrix"] = [quote]
@@ -517,6 +570,7 @@ class EquityWorkflowTests(unittest.TestCase):
 
     def test_vix_missing_both_sides_requires_no_stale_quote(self):
         self.advance("2026-11-29_1800")
+        self.issue_weekend_reports()
         result = self.lint("--precheck", "--strict")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.gold["vix_live_as_of"] = "2026-11-25 21:20"
@@ -642,6 +696,7 @@ class EquityWorkflowTests(unittest.TestCase):
 
     def test_brent_live_none_allowed_on_both_sides_only(self):
         self.advance("2026-11-29_1800")
+        self.issue_weekend_reports()
         comm = self.state["cross_market_linkages"]["commodity_mirror"]
         self.gold["brent_live_usd"] = None
         comm["brent_live_usd"] = None
@@ -688,6 +743,7 @@ class EquityWorkflowTests(unittest.TestCase):
             ("经验：末日二级卖出免 20% 个人税。", "可转债末日二级卖出免 20% 个人税已撤回旧口径"),
         )
         self.advance("2026-11-29_1800")
+        self.issue_weekend_reports()
         for line, expected_err in playbook_cases:
             with self.subTest(playbook_claim=line):
                 self.assertTrue(any(expected_err in err for err in _check_playbook_retracted_claims(line)))
@@ -904,13 +960,11 @@ class EquityWorkflowTests(unittest.TestCase):
                 self.gold["as_of_short"] = stamp
                 self.state["as_of_cst"] = iso
                 self.state["markets"]["gold_mirror_readonly"]["as_of_short"] = stamp
-                self.save()
-                result = self.lint("--precheck", "--strict")
+                errors = _check_release_snapshot(self.gold, self.state, [])
                 if should_pass:
-                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertEqual(errors, [])
                 else:
-                    self.assertEqual(result.returncode, 1, result.stdout)
-                    self.assertIn("班次前 5 分钟至班次后 6 小时内", result.stdout)
+                    self.assertTrue(any("班次前 5 分钟至班次后 6 小时内" in error for error in errors), errors)
 
         # Daily report chart_live.as_of_full also enforces the [-5m, +6h] one-directional window
         self.advance("2026-11-26_1800")
@@ -944,6 +998,7 @@ class EquityWorkflowTests(unittest.TestCase):
 
         # 2. End-to-end Gate C2 under Gold Tier 0 across etf_universe / multi_asset_channels / deep_dossiers
         self.advance("2026-11-29_1800")
+        self.issue_weekend_reports()
         self.gold.update(tier_code="Tier 0", new_buy_allowed=False, tier1_passed=1)
         self.state["markets"]["gold_mirror_readonly"].update(
             tier_code="Tier 0", new_buy_allowed=False, gates_passed="1/4",
@@ -1000,6 +1055,7 @@ class EquityWorkflowTests(unittest.TestCase):
 
     def test_ssot_databases_deep_validation(self):
         self.advance("2026-11-29_1800")
+        self.issue_weekend_reports()
         ma_base, eu_base, dd_base = self._install_clean_ssot_dbs()
         state_dir = self.root / "equity/state"
 
@@ -1232,7 +1288,7 @@ class EquityWorkflowTests(unittest.TestCase):
         for session, expected in (
             ("2026-11-27_1130", ("main", "main", "holiday_watch")),
             ("2026-11-28_1130", (None, None, None)),
-            ("2026-11-29_1130", (None, None, None)),
+            ("2026-11-29_1130", ("holiday_watch", "holiday_watch", "holiday_watch")),
             ("2026-11-30_1130", ("main", "main", "main")),
             ("2026-12-01_1130", ("main", "main", "main")),
             ("2026-12-24_1130", ("main", "holiday_watch", "main")),
@@ -1314,6 +1370,7 @@ class EquityWorkflowTests(unittest.TestCase):
 
     def test_gate_c2_catches_gold_buy_in_market_state_rates_and_nonus(self):
         self.advance("2026-11-29_1800")
+        self.issue_weekend_reports()
         self.gold.update(tier_code="Tier 0", new_buy_allowed=False, tier1_passed=1)
         self.state["markets"]["gold_mirror_readonly"].update(
             tier_code="Tier 0", new_buy_allowed=False, gates_passed="1/4",
@@ -1407,6 +1464,7 @@ class EquityWorkflowTests(unittest.TestCase):
 
         # 2. End-to-end lint_equity.py validation on policy_calendar.json under Gold Tier 0
         self.advance("2026-11-29_1800")
+        self.issue_weekend_reports()
         self.gold.update(tier_code="Tier 0", new_buy_allowed=False, tier1_passed=1)
         self.state["markets"]["gold_mirror_readonly"].update(
             tier_code="Tier 0", new_buy_allowed=False, gates_passed="1/4",
@@ -1551,20 +1609,7 @@ class EquityWorkflowTests(unittest.TestCase):
         self.assertIn("wechat_notify.py", res_leak.stdout)
 
         pc_path.write_text(json.dumps(clean_pc, ensure_ascii=False), encoding="utf-8")
-        self.advance("2026-11-26_1800")
-        pc_26 = deepcopy(clean_pc)
-        pc_26["edition_id"] = "2026-11-26_1800"
-        pc_26["as_of_cst"] = "2026-11-26T18:00:00+08:00"
-        pc_path.write_text(json.dumps(pc_26, ensure_ascii=False), encoding="utf-8")
-        for db in ("multi_asset_channels.json", "etf_universe.json", "deep_dossiers.json"):
-            p_db = self.root / "equity/state" / db
-            if p_db.is_file():
-                obj = json.loads(p_db.read_text(encoding="utf-8"))
-                obj["edition_id"] = "2026-11-26_1800"
-                p_db.write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
-        a_daily = self.issue("a_share", "main")
-        self.issue("hk_stock", "main")
-        self.issue("us_stock", "holiday_watch")
+        a_daily = self.root / "equity" / self.state["markets"]["a_share"]["latest_daily"]
         a_daily.write_text(
             a_daily.read_text(encoding="utf-8").replace("覆盖期铜。", "覆盖期铜，详情见 policy_calendar.json 与 realtime_monitor.py。"),
             encoding="utf-8",

@@ -21,7 +21,7 @@ else:
     from source_links import is_https_source, policy_brief_links
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from equity.edition_plan import edition_plan
+from equity.edition_plan import edition_plan, parse_edition_id, requires_weekend_news
 
 
 LAST_LEGACY_EDITION = ("2026-11-28", 1130, 1)
@@ -30,6 +30,7 @@ LAST_LEGACY_BACKFILL_SLOT = "2026-11-28_1800"
 RESEARCH_REVIEW_CUTOVER = "2026-11-29_0730"
 RESEARCH_SAMPLE_COUNT_CUTOVER = "2026-11-29_1130"
 COUNTED_RESEARCH_LANES = ("domestic_channels", "cross_border_channels", "etfs", "focus_stocks")
+WEEKEND_NEWS_HEADING = "## 周末新增与下一交易日预期"
 CHECK_IDS = (
     "cross_track",
     "calculations",
@@ -492,6 +493,20 @@ def _claim_identity(row: dict) -> tuple:
     return tuple(row.get(field) for field in ("file", "excerpt", "source_url"))
 
 
+def _weekend_news_lines(manuscript: str) -> list[str]:
+    lines = markdown_prose(manuscript, portal_fences=True).splitlines()
+    headings = [index for index, line in enumerate(lines) if line.rstrip() == WEEKEND_NEWS_HEADING]
+    if len(headings) != 1:
+        return []
+    section = []
+    for line in lines[headings[0] + 1:]:
+        if re.match(r"^#{1,2}\s+\S", line):
+            break
+        if line.strip() and not re.match(r"^#{1,6}\s+\S", line):
+            section.append(line)
+    return section
+
+
 def _validate_research_coverage(
     closure: dict, candidate: dict, label: str, read: Callable[[str], bytes],
 ) -> None:
@@ -499,13 +514,13 @@ def _validate_research_coverage(
     if not isinstance(coverage, list):
         raise ValueError(f"{label} requires research_coverage for all ten research lanes.")
 
-    def read_state(path: str) -> bytes:
+    def read_candidate_file(path: str) -> bytes:
         raw = read(path)
         if hashlib.sha256(raw).hexdigest() != candidate["files"][path]:
-            raise ValueError(f"{label} candidate state changed during research verification: {path}.")
+            raise ValueError(f"{label} candidate file changed during research verification: {path}.")
         return raw
 
-    equity_state = read_state(STATE_PATH)
+    equity_state = read_candidate_file(STATE_PATH)
     exceptions = json.loads(equity_state).get("publication_exceptions", {})
     outage_dates = {}
     if isinstance(exceptions, dict) and exceptions.get("edition_id") == candidate["edition_id"]:
@@ -519,9 +534,11 @@ def _validate_research_coverage(
     proof_used = set()
     caveats = {}
     verified = {
-        _claim_identity(row) for row in closure["checks"]["primary_sources"]["claims"]
+        _claim_identity(row): row for row in closure["checks"]["primary_sources"]["claims"]
         if row["kind"] in ("fact", "calculation")
     }
+    edition = parse_edition_id(candidate["edition_id"])
+    weekend_news = edition is not None and requires_weekend_news(edition)
     manuscripts = {}
     for path in candidate["current_manuscripts"]:
         lane = "gold" if path.startswith("gold/") else PUBLIC_DAILY_PATTERNS["equity"].fullmatch(Path(path).name)[2]
@@ -565,6 +582,12 @@ def _validate_research_coverage(
         if lane in outage_dates and status != "pending":
             raise ValueError(f"{where} for a source_outage requires pending research and a public disclosure.")
 
+        weekend_lines = None
+        if weekend_news and lane in MARKETS and lane in manuscripts:
+            weekend_lines = _weekend_news_lines(read_candidate_file(manuscripts[lane]).decode("utf-8"))
+            if not any(sum(char.isalnum() for char in line) >= 8 for line in weekend_lines):
+                raise ValueError(f"{where} requires a nonempty '{WEEKEND_NEWS_HEADING}' in its current manuscript.")
+
         if status == "verified":
             proof = row["evidence"]
             identity = _claim_identity(proof) if isinstance(proof, dict) else ()
@@ -577,6 +600,21 @@ def _validate_research_coverage(
                     or proof.keys() != {"file", "excerpt", "source_url"}
                     or identity not in verified or identity[0] not in paths or identity[2] not in urls):
                 raise ValueError(f"{where} must bind a verified fact or calculation from a relevant candidate file and source.")
+            if weekend_lines is not None:
+                claim = verified[identity]
+                if (
+                    claim["kind"] != "fact" or claim["file"] != manuscripts[lane]
+                    or claim["source_file"] != claim["file"]
+                    or not any(
+                        claim["excerpt"] in MARKDOWN_LINK_RE.sub(r"\1", line)
+                        and claim["source_url"] in depth_row_urls(line)
+                        for line in weekend_lines
+                    )
+                ):
+                    raise ValueError(
+                        f"{where} requires a fact and its direct source on the same line in "
+                        f"'{WEEKEND_NEWS_HEADING}' of its current manuscript."
+                    )
             if identity in proof_used:
                 raise ValueError(f"{where} repeats a proof already used by another lane.")
             proof_used.add(identity)
@@ -597,7 +635,7 @@ def _validate_research_coverage(
                 raise ValueError(f"{where} pending requires a valid track and backfill ID.")
             path = BACKFILL_STATE_PATHS[track]
             if track not in caveats:
-                raw = equity_state if track == "equity" else read_state(path)
+                raw = equity_state if track == "equity" else read_candidate_file(path)
                 caveats[track] = _backfill_rows(raw, track)
             caveat = caveats[track].get(("data_caveats", item))
             if (not caveat or caveat["market"] not in LANE_BACKFILL_MARKETS[lane]

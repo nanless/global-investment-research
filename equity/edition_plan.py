@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 MARKETS = ("a_share", "hk_stock", "us_stock")
 ALL_MAIN_CUTOVER = ("2026-11-26", 1800, 1)
+WEEKEND_NEWS_CUTOVER = ("2026-11-29", 1130, 1)
 _EDITION_RE = re.compile(r"(\d{4}-\d{2}-\d{2})_(0730|1130|1800)(?:_r([2-9]|[1-9]\d+))?")
 _WATCH_TYPES = {"partial_holiday", "half_day", "long_holiday_start", "full_holiday_and_rollover"}
 _MODE_WATCH = "mode_2_watch_brief"
@@ -28,6 +29,10 @@ def parse_edition_id(value: object) -> tuple[str, int, int] | None:
     if match and _date(match[1]):
         return match[1], int(match[2]), int(match[3] or 1)
     return None
+
+
+def requires_weekend_news(edition: tuple[str, int, int]) -> bool:
+    return edition >= WEEKEND_NEWS_CUTOVER and date.fromisoformat(edition[0]).weekday() >= 5
 
 
 def _strings(value: object) -> bool:
@@ -162,7 +167,9 @@ def calendar_rules(state: dict, calendar: dict) -> tuple[list[dict], list[str]]:
     return rules, errors
 
 
-def _scheduled_types(day: date, hhmm: int, rules: list[dict], *, all_main: bool = False) -> dict[str, str | None]:
+def _scheduled_types(
+    day: date, hhmm: int, rules: list[dict], *, all_main: bool = False, weekend_news: bool = False,
+) -> dict[str, str | None]:
     weekday, morning = day.weekday(), hhmm == 730
     plan: dict[str, str | None] = dict.fromkeys(MARKETS)
     if weekday < 5:
@@ -174,8 +181,11 @@ def _scheduled_types(day: date, hhmm: int, rules: list[dict], *, all_main: bool 
                 hk_stock="light" if morning else "main",
                 us_stock="main" if morning and weekday != 0 else "light",
             )
-    elif weekday == 5 and morning:
-        plan["us_stock"] = "main"
+    else:
+        if weekend_news:
+            plan = dict.fromkeys(MARKETS, "holiday_watch")
+        if weekday == 5 and morning:
+            plan["us_stock"] = "main"
 
     session = f"{day}_{hhmm:04}"
     for rule in rules:
@@ -194,7 +204,10 @@ def _scheduled_types(day: date, hhmm: int, rules: list[dict], *, all_main: bool 
                 affects = rule["first"] <= trading_day <= rule["last"]
             if not affects:
                 continue
-            if rule["mode"] == _MODE_CLOSED:
+            if weekend_news:
+                # A trading halt changes the market data, but the weekend still gets a new report.
+                plan[market] = "holiday_watch"
+            elif rule["mode"] == _MODE_CLOSED:
                 plan[market] = None
             else:
                 plan[market] = None if weekday == 5 and rule["kind"] != "half_day" else "holiday_watch"
@@ -219,7 +232,10 @@ def edition_plan(edition_id: str, state: dict, calendar: dict) -> tuple[dict, li
     if errors:
         return {}, errors
     day, hhmm, revision = key
-    scheduled = _scheduled_types(date.fromisoformat(day), hhmm, rules, all_main=key >= ALL_MAIN_CUTOVER)
+    weekend_news = requires_weekend_news(key)
+    scheduled = _scheduled_types(
+        date.fromisoformat(day), hhmm, rules, all_main=key >= ALL_MAIN_CUTOVER, weekend_news=weekend_news,
+    )
     exceptions = state.get("publication_exceptions", {})
     if not isinstance(exceptions, dict):
         return {}, ["publication_exceptions 须为对象"]
@@ -261,4 +277,7 @@ def edition_plan(edition_id: str, state: dict, calendar: dict) -> tuple[dict, li
             row = market_state.get(market) if isinstance(market_state, dict) else None
             entry["latest_daily"] = row.get("latest_daily") if isinstance(row, dict) else None
         plans[market] = entry
-    return {"edition_id": edition_id, "period_slug": day[:7].replace("-", "_"), "markets": plans}, errors
+    plan = {"edition_id": edition_id, "period_slug": day[:7].replace("-", "_"), "markets": plans}
+    if weekend_news:
+        plan["weekend_news"] = True
+    return plan, errors

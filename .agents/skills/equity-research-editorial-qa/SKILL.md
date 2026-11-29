@@ -36,7 +36,7 @@ description: >-
 
 - **Step 0｜双轨 RSI 经验冷启动**：动笔前先读 `state/RSI_PLAYBOOK.md`（≤180 行）与 `state/rsi_metrics.json` 最近 5 条记录（一体化班次同步读黄金 RSI 手册与 `gold/market_calendar.json`），直接继承高杠杆一手源检索词、Linter 避坑清单与上期 `next_run_watch` 必验真项。
 - **Step 1｜状态与三大深研数据库冷启动**：
-  - 冷启动读取 `state/market_state.json`、`state/multi_asset_channels.json`、`state/etf_universe.json`、`state/deep_dossiers.json`、`state/policy_calendar.json`、两轨日历及前序黄金基线，并以 `lint_equity.py --plan <edition_id>` 获取三市当班交付计划（支持 `0730`/`1130`/`1800`）；核对核心龙头池弹性规模（**65–85 只/市**，当前基准 **A 股 76 / 港股 75 / 美股 80，合计 231 只**）、各市多指数 `index_matrix` 与规范无日期状态键。黄金新快照落盘后，在权益入口核验同一 `edition_id`、所标班次 **`[-5 分钟, +6 小时]`** 单向窗口（跨轨间隔 `0–6 小时`）与黄金行动锁。
+  - 冷启动读取 `state/market_state.json`、`state/multi_asset_channels.json`、`state/etf_universe.json`、`state/deep_dossiers.json`、`state/policy_calendar.json`、两轨日历及前序黄金基线，并以 `lint_equity.py --plan <edition_id>` 获取三市当班交付计划（支持 `0730`/`1130`/`1800`）；若计划列 `weekend_news: true`，三市审稿各核本市当班的新事实及原文、实查范围与下一交易日条件判断；休市只影响报价。核对核心龙头池弹性规模（**65–85 只/市**，当前基准 **A 股 76 / 港股 75 / 美股 80，合计 231 只**）、各市多指数 `index_matrix` 与规范无日期状态键。黄金新快照落盘后，在权益入口核验同一 `edition_id`、所标班次 **`[-5 分钟, +6 小时]`** 单向窗口（跨轨间隔 `0–6 小时`）与黄金行动锁。
   - 读 `daily/INDEX.md`（前 60 行）与 `daily/SCORECARD.md`（检查到期预判并客观回填；新登检验日禁落周末）。
   - 仅命中旗舰 5 条触发阈值时，全量读取对应旗舰手册与 `report_meta_*.json`。
 - **Step 2｜两阶段共享 10+1 调研与统一发前对抗红队**：

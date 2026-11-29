@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from equity.edition_plan import parse_edition_id, requires_weekend_news
 from scripts import edition_run, patch_state_dbs, review_evidence
 
 
@@ -25,6 +26,7 @@ class ReviewEvidenceTest(unittest.TestCase):
         self.inference = "若利率继续上行，久期风险可能扩大。"
         self.support_excerpt = "财政部的同口径原始数据见利率表。"
         self.counter_excerpt = "短端变化体现另一机制，见有效联邦基金利率。"
+        self.weekend_fact = "官方日程列明下次开市前的宏观披露。"
         self.policy_briefs = [
             {"id": "rates", "headline": '报告使用 "上一交易日" 的同口径收益率。',
              "summary": "晚班报告只使用美国财政部公布的已完成交易日利率。",
@@ -68,13 +70,18 @@ class ReviewEvidenceTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
 
-    def manuscript(self):
+    def manuscript(self, *, weekend=False):
         support = self.support_excerpt.replace("利率表", f"[利率表]({self.verified_source})")
         counter = self.counter_excerpt.replace(
             "有效联邦基金利率", f"[有效联邦基金利率]({self.policy_briefs[1]['source_url']})",
         )
+        weekend_section = (
+            f"\n{review_evidence.WEEKEND_NEWS_HEADING}\n"
+            f"\n{self.weekend_fact} [原始日程]({self.verified_source})\n"
+        ) if weekend else ""
         return (
             f"{self.excerpt} [利率表]({self.verified_source})\n"
+            f"{weekend_section}"
             "\n## 关键结论与失效条件\n"
             f"- **核心判断**：{self.inference}\n"
             "- **传导机制**：贴现利率影响久期风险。\n"
@@ -85,6 +92,11 @@ class ReviewEvidenceTest(unittest.TestCase):
         )
 
     def receipt(self, candidate):
+        weekend_reports = {
+            review_evidence.PUBLIC_DAILY_PATTERNS["equity"].fullmatch(Path(path).name)[2]: path
+            for path in candidate["current_manuscripts"] if path.startswith("equity/")
+        } if requires_weekend_news(parse_edition_id(candidate["edition_id"])) else {}
+        paths = list(dict.fromkeys((self.gold_daily, self.us_daily, *weekend_reports.values())))
         checks = {
             check: {"evidence": f"Reviewed {check}", "files": [self.gold_daily]}
             for check in review_evidence.CHECK_IDS
@@ -95,7 +107,7 @@ class ReviewEvidenceTest(unittest.TestCase):
                 "file": path, "excerpt": excerpt, "kind": kind, "source_file": path,
                 "source_url": self.verified_source, "verification": "核对发布日期与对应交易日。",
             }
-            for path in (self.gold_daily, self.us_daily)
+            for path in paths
             for kind, excerpt in (
                 ("fact", self.excerpt), ("calculation", self.calculation), ("inference", self.inference),
             )
@@ -103,17 +115,21 @@ class ReviewEvidenceTest(unittest.TestCase):
         claims.extend({
             "file": path, "excerpt": excerpt, "kind": "fact", "source_file": path, "source_url": url,
             "verification": "核对两项原表内容与适用日期。",
-        } for path in (self.gold_daily, self.us_daily) for excerpt, url in (
+        } for path in paths for excerpt, url in (
             (self.support_excerpt, self.verified_source),
             (self.counter_excerpt, self.policy_briefs[1]["source_url"]),
         ))
+        claims.extend({
+            "file": path, "excerpt": self.weekend_fact, "kind": "fact", "source_file": path,
+            "source_url": self.verified_source, "verification": "核对官源给出的下一次公告和开市时点。",
+        } for path in weekend_reports.values())
         claims.extend({
             "file": review_evidence.POLICY_CALENDAR_PATH, "source_file": review_evidence.POLICY_CALENDAR_PATH,
             "excerpt": brief["summary"], "policy_brief_id": brief["id"], "kind": "fact",
             "source_url": brief["source_url"], "verification": "核对发布时点和原公告的统计范围。",
         } for brief in self.policy_briefs[:3])
         checks["primary_sources"].update({
-            "files": [self.gold_daily, self.us_daily, review_evidence.POLICY_CALENDAR_PATH],
+            "files": [*paths, review_evidence.POLICY_CALENDAR_PATH],
             "source_urls": list(dict.fromkeys(claim["source_url"] for claim in claims)),
             "claims": claims,
         })
@@ -131,6 +147,11 @@ class ReviewEvidenceTest(unittest.TestCase):
             coverage[lane].update(
                 status="verified", note="前后收盘口径已在来源数据表交叉核对。",
                 evidence={"file": path, "excerpt": self.excerpt, "source_url": self.verified_source},
+            )
+        for lane, path in weekend_reports.items():
+            coverage[lane].update(
+                status="verified", note="按官方发布日程核对下一次开市前的新信息。",
+                evidence={"file": path, "excerpt": self.weekend_fact, "source_url": self.verified_source},
             )
         return {
             "run_id": self.edition,
@@ -204,7 +225,7 @@ class ReviewEvidenceTest(unittest.TestCase):
         state = json.loads((self.root / review_evidence.STATE_PATH).read_text())
         state["edition_id"] = self.edition
         self.us_daily = f"equity/daily/{self.edition}_us_stock.md"
-        self.write(self.us_daily, self.manuscript())
+        self.write(self.us_daily, self.manuscript(weekend=True))
         state["markets"]["us_stock"]["latest_daily"] = self.us_daily.removeprefix("equity/")
         self.write(review_evidence.STATE_PATH, json.dumps(state))
         candidate = self.inspect()
@@ -243,7 +264,7 @@ class ReviewEvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "calendar-planned market reuse"):
             self.validate(closure, candidate)
 
-    def test_saturday_early_close_uses_the_watch_plan_instead_of_full_closure(self):
+    def test_future_weekend_cannot_report_exchange_closure_as_market_research(self):
         self.edition = "2026-12-26_0730"
         self.gold_daily = f"gold/daily/{self.edition}_早报_黄金深度研报.md"
         self.write(self.gold_daily, self.manuscript())
@@ -255,10 +276,68 @@ class ReviewEvidenceTest(unittest.TestCase):
         state.update(edition_id=self.edition, calendar_overrides=[holiday])
         self.write(review_evidence.STATE_PATH, json.dumps(state))
         candidate = self.inspect()
-        self.assertEqual(candidate["market_closed_research_lanes"], ["a_share", "hk_stock"])
+        self.assertEqual(candidate["market_closed_research_lanes"], [])
         holiday["type"] = "full_holiday"
         self.write(review_evidence.STATE_PATH, json.dumps(state))
-        self.assertEqual(self.inspect()["market_closed_research_lanes"], ["a_share", "hk_stock", "us_stock"])
+        self.assertEqual(self.inspect()["market_closed_research_lanes"], [])
+
+    def test_weekend_market_lanes_require_same_line_fact_and_source_in_current_news_section(self):
+        self.edition = "2026-12-06_1800"
+        self.gold_daily = f"gold/daily/{self.edition}_晚报_黄金深度研报.md"
+        self.write(self.gold_daily, self.manuscript())
+        state = json.loads((self.root / review_evidence.STATE_PATH).read_text())
+        state["edition_id"] = self.edition
+        for market, row in state["markets"].items():
+            row["latest_daily"] = f"daily/{self.edition}_{market}.md"
+            self.write(f"equity/{row['latest_daily']}", self.manuscript(weekend=True))
+        self.us_daily = f"equity/{state['markets']['us_stock']['latest_daily']}"
+        self.write(review_evidence.STATE_PATH, json.dumps(state))
+        candidate = self.inspect()
+        self.assertEqual(len(candidate["current_manuscripts"]), 4)
+        self.assertEqual(candidate["market_closed_research_lanes"], [])
+        self.validate(self.receipt(candidate)["review_closure"], candidate)
+
+        for market in review_evidence.MARKETS:
+            for excerpt in (self.excerpt, self.calculation):
+                with self.subTest(market=market, excerpt=excerpt):
+                    closure = self.receipt(candidate)["review_closure"]
+                    coverage = next(row for row in closure["research_coverage"] if row["lane"] == market)
+                    coverage["evidence"]["excerpt"] = excerpt
+                    with self.assertRaisesRegex(ValueError, f"{market} requires a fact and its direct source"):
+                        self.validate(closure, candidate)
+
+        self.write(self.us_daily, self.manuscript(weekend=True).replace(
+            f"{self.weekend_fact} [原始日程]", f"{self.weekend_fact}\n[原始日程]",
+        ))
+        candidate = self.inspect()
+        with self.assertRaisesRegex(ValueError, "same line"):
+            self.validate(self.receipt(candidate)["review_closure"], candidate)
+
+        disclosure = "已尝试读取官方公告原文，该条资料尚不能核实。"
+        state["data_caveats"] = [{
+            "id": "weekend_us_notice", "market": "us_stock", "item": disclosure,
+            "next_review": "2026-12-07_0730",
+        }]
+        self.write(review_evidence.STATE_PATH, json.dumps(state))
+        for text, accepted in ((disclosure, True), ("", False), (f"<!-- {disclosure} -->", False)):
+            with self.subTest(pending_section=text):
+                self.write(self.us_daily, self.manuscript(weekend=True).replace(
+                    f"{self.weekend_fact} [原始日程]({self.verified_source})", text,
+                ))
+                candidate = self.inspect()
+                closure = self.receipt(candidate)["review_closure"]
+                claims = closure["checks"]["primary_sources"]["claims"]
+                claims[:] = [
+                    claim for claim in claims if (claim["file"], claim["excerpt"]) != (self.us_daily, self.weekend_fact)
+                ]
+                coverage = next(row for row in closure["research_coverage"] if row["lane"] == "us_stock")
+                del coverage["evidence"]
+                coverage.update(status="pending", backfill={"track": "equity", "id": "weekend_us_notice"})
+                if accepted:
+                    self.validate(closure, candidate)
+                else:
+                    with self.assertRaisesRegex(ValueError, "requires a nonempty"):
+                        self.validate(closure, candidate)
 
     def test_candidate_cli_keeps_review_scope_before_large_policy_inventory(self):
         policy_briefs = [

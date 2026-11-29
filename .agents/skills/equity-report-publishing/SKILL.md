@@ -47,7 +47,7 @@ description: >-
 - **矢量清晰与色盲友好编码**：21 张矢量 SVG 图使用纯 CSS/矢量 Okabe-Ito 形状（零位图 Emoji），禁 CJK `paint-order="stroke"` 与 SVG 文字旋转；数据标签字号统一 `≥ 9.0`，桌面与手机双端均支持清晰缩放/横滑且零文字重叠。
 - **交互 K 线引擎与 Gate S4/S5/S7 兼容**：`scripts/web_assets/kline.js` 采用双层 HiDPI `<canvas>` 渲染（杜绝空 `<svg></svg>` 占位触发 Gate S4），支持 `MA`/`BOLL`/`EMA`/`安全锚` 与 `VOL`/`MACD`/`RSI`/`KDJ`/`ATR`/`BIAS`，其 10 秒白话体检条零主动买进动词且严格服从黄金红灯锁；所有新增 CSS 类须在 `scripts/web_assets/app.css` 显式声明以过 Gate S5；`charts.html` 与 `_site/assets/klines/*.json` 均由 Gate S3/S7 联合验收零 NaN、零内部泄露、零红灯冲突。
 - **关键图表精准布局**：`H6` 按 `h6.items` 全量动态渲染不截断并自动计算画布高度（必填 `h6.sector_strip`）；`U5` 动态行高；`U6` 统一 1:1 线性刻度。
-- **排期与状态隔离**：先用 `lint_equity.py --plan <edition_id>` 确定三市刊型与复用市场（支持 `0730`/`1130`/`1800`）；`state/market_state.json` 坚持无日期规范键、多指数 `index_matrix` 与纯读者中文 `data_caveats` 数组；内部留痕隔离写入 `state/audit_ledger.md` 与 `state/RSI_*`。
+- **排期与状态隔离**：先用 `lint_equity.py --plan <edition_id>` 确定三市刊型与复用市场（支持 `0730`/`1130`/`1800`）；计划给出 `weekend_news: true` 时三市当班各发新稿，读者正文须有周末增量、来源与下一交易日判断。休市行情保留原交易日。`state/market_state.json` 坚持无日期规范键、多指数 `index_matrix` 与纯读者中文 `data_caveats` 数组；内部留痕隔离写入 `state/audit_ledger.md` 与 `state/RSI_*`。
 - 现金指数用 `quote_date` 或 `observation_date` 记录交易所当地交易日。`as_of` 如带时刻，填写原报价的完整日期、时刻和时区。若同时记录了交易日，换算后的当地日期须与其一致。沿用行情保留原交易日和盘口类型。核实官收、午收在记录时点和本刊截点均已可用。沿用盘中行情须保留原观察时刻。交易时段参阅 [上交所交易规则](https://www.sse.com.cn/lawandrules/sselawsrules2025/stocks/exchange/c/c_20260424_10816482.shtml)、[港交所证券交易时段](https://www.hkex.com.hk/Services/Trading-hours-and-Severe-Weather-Arrangements/Trading-Hours/Securities-Market?sc_lang=en)及[纽交所交易时段](https://www.nyse.com/trade/trading-information)。
 
 ---
@@ -68,4 +68,4 @@ description: >-
 - 图表元数据与 **21 张矢量图（A1–A7 / H1–H7 / U1–U7）** 动静态契约：[references/chart_meta_schema.md](references/chart_meta_schema.md)
 - 2026–2027 三市休市/半日市/冬夏令时表（含三班次 `0730`/`1130`/`1800` 判定）与跨月滚存 SOP：[references/holiday_and_rollover_sop.md](references/holiday_and_rollover_sop.md)
 - 三市全时段完整主刊模板（含小白三层结构、多指数标准、12 大渠道与重点 ETF 雷达 + 焦点股 7 维深研 + ≥2 张矢量图）：[resources/daily_main_template.md](resources/daily_main_template.md)
-- 局部休市与半日市升级版守望刊模板（`holiday_watch`，建议 ≥1 张矢量图）：[resources/daily_light_or_holiday_template.md](resources/daily_light_or_holiday_template.md)
+- 周末、局部休市与半日市守望刊模板（`holiday_watch`，建议 ≥1 张矢量图）：[resources/daily_light_or_holiday_template.md](resources/daily_light_or_holiday_template.md)

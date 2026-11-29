@@ -48,7 +48,7 @@
 
 ## 四、`state/rsi_metrics.json` 单条运行记录 Schema 与 `review_closure` 闭环规则
 
-每刊严禁整文件重写 `rsi_metrics.json`，须分别写裸单条运行对象根 `gold/daily/_rsi_patch.json` 与 `equity/state/_rsi_patch.json` 并调用预授权 `scripts/patch_state_dbs.py --append-gold-rsi` 与 `--append-equity-rsi` 无损追加至 `runs` 数组末尾，保留历史记录（纯网页交付，**不再记录已退役的历史页数字段**；周六 `07:30` 仅发美股主刊或半日市 `holiday_watch` 时，`reports` 仅列当期实际新发日报路径，周五滞后美股盘后终盘与 BTC ETF 官流 `pending_backfills` 挂至下周一 `0730` 美股周度前瞻主刊）。联合班次按 [共享任务提示词](../../../../automations/unified-edition.prompt.md) 与发布门禁脚本登记 `review_closure`。
+每刊严禁整文件重写 `rsi_metrics.json`，须分别写裸单条运行对象根 `gold/daily/_rsi_patch.json` 与 `equity/state/_rsi_patch.json` 并调用预授权 `scripts/patch_state_dbs.py --append-gold-rsi` 与 `--append-equity-rsi` 无损追加至 `runs` 数组末尾，保留历史记录（纯网页交付，**不再记录已退役的历史页数字段**；周末三市各发新稿，`reports` 列当期实际新发日报路径。周五滞后发布的项目按实际可复查时点安排当周末或下周班次）。联合班次按 [共享任务提示词](../../../../automations/unified-edition.prompt.md) 与发布门禁脚本登记 `review_closure`。
 
 ### 候选版本原文核验和十路调研覆盖
 
@@ -60,7 +60,7 @@
 
 同一审核人两轨共用的官源证据和调研覆盖可一次落盘。先追加同一期号和候选摘要的黄金完整回执。权益补丁用 `review_closure.reuse_gold_source_evidence: true` 复用时省去 `checks.primary_sources` 和 `research_coverage`，权益自身其他四项核验、评分、发现及待补对账照填。程序复验已保存的黄金证据并将复制内容展开后落入权益回执。逐项核对 `published_policy_briefs`。每张卡片的主链接和每个补充链接各登记一条 `fact`，`file` 和 `source_file` 均为 `equity/state/policy_calendar.json`，填写 `policy_brief_id`，至少一条 `excerpt` 使用完整摘要。其余可引用原样标题或摘要片段。`changed_historical_manuscripts` 中增改的稿件各附核验原句，移除的稿件登记在 `historical_removals` 并写理由。逐条对照 `previous_backfills`。需要核销时，`backfill_rechecks` 引用当班已核验事实或计算的同一 `file`、`excerpt` 和 `source_url`。同班修订也做对账。已查到原机构明确公布计划的事项，把 `release_schedule` 写在对应待补条目内，填具体官方日程的 `source_url` 和北京时间 `not_before_cst`（`YYYY-MM-DD HH:MM`）。复查班次须覆盖这一时点或排在之后。`release_schedule` 的增删改也登记 `still_pending` 并注明原始依据。
 
-两份 `review_closure.research_coverage` 按候选的 `required_research_coverage` 登记十路，同一路在双轨填写相同记录。每路写 `lane`、`status`、`scope`、`note` 和去重的直接 `source_urls`。`scope` 要写实际查过的时间范围、市场、指标或公告类别，`note` 写已找到什么及还缺什么。从 `2026-11-29_1130` 起，两路渠道、ETF 和焦点股各填 `sample_counts` 的整数 `planned`、`checked`；未完成的对象不计入实查。查到个别原文可以支持相应事实，整库覆盖须按实际查全的对象数说明。按实查结果选择状态。
+两份 `review_closure.research_coverage` 按候选的 `required_research_coverage` 登记十路，同一路在双轨填写相同记录。每路写 `lane`、`status`、`scope`、`note` 和去重的直接 `source_urls`。`scope` 要写实际查过的时间范围、市场、指标或公告类别，`note` 写已找到什么及还缺什么。从 `2026-11-29_1130` 起，两路渠道、ETF 和焦点股各填 `sample_counts` 的整数 `planned`、`checked`；未完成的对象不计入实查。查到个别原文可以支持相应事实，整库覆盖须按实际查全的对象数说明。周末三市选择 `verified` 时，证据引用各自新刊「周末新增与下一交易日预期」里经核实的事实及同句原始链接。无法核实时登记相应的待补项目和读者披露。按实查结果选择状态。
 
 | 状态 | 填写依据 |
 | :--- | :--- |
