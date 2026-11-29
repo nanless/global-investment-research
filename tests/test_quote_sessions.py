@@ -83,6 +83,22 @@ class SnapshotQuoteTimingTests(unittest.TestCase):
         vix = {"id": "idx_VIX", "as_of": "2026-11-30T04:30-05:00", "quote_status": "盘中"}
         self.assertIsNone(snapshot_quote_timing(vix, "us-stock", cutoff, [])[2])
 
+    def test_shfe_night_observation_is_separate_from_the_next_trading_day(self):
+        stamp = "2026-11-28T02:30:00+08:00"
+        row = {
+            "id": "cmd_AU0", "as_of": stamp, "quote_status": "夜盘",
+            "value": 781.36, "source_label": "上期所 · 11 月 30 日交易日",
+        }
+        cutoff = "2026-11-29T08:02:00+08:00"
+        self.assertEqual(snapshot_quote_timing(row, None, cutoff, []), ("2026-11-28", "夜盘", None))
+        self.assertIn("夜盘报价须记录", snapshot_quote_timing({**row, "as_of": "2026-11-28"}, None, cutoff, [])[2])
+        self.assertIn("现金指数不得标为夜盘", snapshot_quote_timing(row, "a-share", cutoff, [])[2])
+        groups = _resolve_multi_index_groups({"index_matrix": [row]}, {"as_of_cst": cutoff}, {})
+        observed = next(item for item in groups["gold"] if item["id"] == "cmd_AU0")
+        self.assertEqual(observed["quote_status"], "夜盘")
+        self.assertEqual(observed["quote_date"], "2026-11-28")
+        self.assertIn("11 月 30 日交易日", observed["quote_source"])
+
     def test_invalid_observations_fail_lint_and_do_not_reach_the_portal(self):
         quotes = [
             {"id": "idx_sh000001", "value": 9876, "quote_date": "2026-11-27", "as_of": "2026-11-30 11:15 盘中"},

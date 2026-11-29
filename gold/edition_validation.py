@@ -8,7 +8,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import NamedTuple
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
 from chart_input import load_gold_json
@@ -29,6 +29,7 @@ VIX_DAILY_SOURCE = "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/
 DEFAULT_VIX_WINDOWS = ((time(3, 15), time(9, 25)), (time(9, 31), time(16, 15)))
 BASE_DAY = timedelta(days=1)
 EFFR_RELEASE_TIME = time(9)
+REFERENCE_RATE_EVIDENCE_STARTS = "2026-11-29_1130"
 
 
 class VixSession(NamedTuple):
@@ -431,8 +432,12 @@ def _previous_ny_fed_business_day(day: date) -> date:
 
 def check_effr_evidence(snap: dict, as_of: datetime, errors: list[str]) -> bool:
     """Validate the latest release. A disclosed delay keeps the entry gate closed."""
+    edition_id = snap.get("edition_id")
+    edition = edition_id.split("_r", 1)[0] if isinstance(edition_id, str) else ""
+    use_verification_time = edition >= REFERENCE_RATE_EVIDENCE_STARTS
     observation = parse_day(snap.get("effr_observation_date"))
-    published = _parse_bjt_timestamp(snap.get("effr_published_at"))
+    time_key = "effr_verified_at" if use_verification_time else "effr_published_at"
+    evidence_time = _parse_bjt_timestamp(snap.get(time_key))
     source = snap.get("effr_source")
     url = urlsplit(source) if evidence_url(source) else None
     official_series = url is not None and (
@@ -441,25 +446,48 @@ def check_effr_evidence(snap: dict, as_of: datetime, errors: list[str]) -> bool:
         or (url.hostname == "markets.newyorkfed.org" and url.path.startswith("/api/rates/unsecured/effr/"))
     )
     cutoff = as_of.astimezone(BEIJING) if as_of.tzinfo is not None else as_of.replace(tzinfo=BEIJING)
-    if observation is None or published is None or published > cutoff or not official_series:
-        errors.append("[Gate 5 第二关有效基金利率证据错] 须记录观测交易日、截点前公布时间和联储 EFFR 序列")
-        return False
-    release_et = published.astimezone(NEW_YORK)
-    release_day = release_et.date()
-    if not _is_ny_fed_business_day(release_day) or observation != _previous_ny_fed_business_day(release_day):
-        errors.append("[Gate 5 第二关有效基金利率证据错] 公布日须对应纽约联储上一个营业日的利率")
-        return False
-    if release_et.time() < EFFR_RELEASE_TIME:
-        errors.append("[Gate 5 第二关有效基金利率证据错] 公布时间早于美东 09:00 的常规发布点")
+    if observation is None or evidence_time is None or evidence_time > cutoff or not official_series:
+        clock_label = "截点前核实到观测值的北京时间" if use_verification_time else "截点前公布时间"
+        errors.append(f"[Gate 5 第二关有效基金利率证据错] 须记录观测交易日、{clock_label}和联储 EFFR 序列")
         return False
     cutoff_et = cutoff.astimezone(NEW_YORK)
+    if use_verification_time:
+        if snap.get("effr_published_at") is not None:
+            errors.append("[Gate 5 第二关有效基金利率证据错] 新刊须记录核实时间，移除旧公布时间字段或留空")
+            return False
+        if observation >= cutoff_et.date() or not _is_ny_fed_business_day(observation):
+            errors.append("[Gate 5 第二关有效基金利率证据错] 观测日期须为截点美东日期之前的纽约联储营业日")
+            return False
+        if url.hostname == "markets.newyorkfed.org":
+            parameters = parse_qs(url.query, keep_blank_values=True)
+            starts = parameters.get("startDate", [])
+            ends = parameters.get("endDate", [])
+            first = parse_day(starts[0]) if len(starts) == 1 else None
+            last = parse_day(ends[0]) if len(ends) == 1 else None
+            if url.path != "/api/rates/unsecured/effr/search.json" or first is None or last is None or not first <= observation <= last:
+                errors.append("[Gate 5 第二关有效基金利率证据错] 纽约联储 API 须使用覆盖观测日的固定日期范围 search.json")
+                return False
+        release_day = observation + BASE_DAY
+        while not _is_ny_fed_business_day(release_day):
+            release_day += BASE_DAY
+        if evidence_time < datetime.combine(release_day, EFFR_RELEASE_TIME, NEW_YORK):
+            errors.append("[Gate 5 第二关有效基金利率证据错] 核实时间早于观测日后首个纽约联储营业日美东 09:00")
+            return False
+    else:
+        release_et = evidence_time.astimezone(NEW_YORK)
+        release_day = release_et.date()
+        if not _is_ny_fed_business_day(release_day) or observation != _previous_ny_fed_business_day(release_day):
+            errors.append("[Gate 5 第二关有效基金利率证据错] 公布日须对应纽约联储上一个营业日的利率")
+            return False
+        if release_et.time() < EFFR_RELEASE_TIME:
+            errors.append("[Gate 5 第二关有效基金利率证据错] 公布时间早于美东 09:00 的常规发布点")
+            return False
     if _is_ny_fed_business_day(cutoff_et.date()) and cutoff_et.time() >= EFFR_RELEASE_TIME:
         latest_completed_release_day = cutoff_et.date()
     else:
         latest_completed_release_day = _previous_ny_fed_business_day(cutoff_et.date())
     if release_day < latest_completed_release_day:
         caveats = snap.get("data_caveats")
-        edition = str(snap.get("edition_id") or "").split("_r", 1)[0]
         if not isinstance(caveats, list) or not any(
             isinstance(caveat, dict) and caveat.get("id") == "effr_release_delayed"
             and caveat.get("market") == "gold" and caveat.get("category") == "delayed_official"
@@ -470,6 +498,41 @@ def check_effr_evidence(snap: dict, as_of: datetime, errors: list[str]) -> bool:
             errors.append("[Gate 5 第二关有效基金利率证据错] 已过下一纽约联储营业日，须核对最新已公布利率或披露发布延迟")
         return False
     return True
+
+
+def _fred_rate_source(source: object, series: str) -> bool:
+    if not evidence_url(source):
+        return False
+    url = urlsplit(source)
+    return url.netloc.lower() in {"fred.stlouisfed.org", "fred.stlouisfed.org:443"} and (
+        url.path.rstrip("/") in (f"/series/{series}", f"/data/{series}")
+        or (
+            url.path == "/graph/fredgraph.csv"
+            and parse_qs(url.query, keep_blank_values=True).get("id") == [series]
+        )
+    )
+
+
+def check_fred_rate_evidence(snap: dict, as_of: datetime, errors: list[str]) -> bool:
+    """Validate each observable series on its own clock."""
+    edition = snap.get("edition_id")
+    if not isinstance(edition, str) or edition[:15] < REFERENCE_RATE_EVIDENCE_STARTS:
+        return True
+    cutoff = (as_of if as_of.tzinfo is not None else as_of.replace(tzinfo=BEIJING)).astimezone(NEW_YORK)
+    initial_errors = len(errors)
+    for series, prefix, value, label in (
+        ("DFII10", "dfii10_fred", "dfii10_fred_official_pct", "第一关实际利率"),
+        ("T10YIE", "t10yie_fred", "t10yie_fred_pct", "盈亏平衡通胀"),
+    ):
+        observation = parse_day(snap.get(f"{prefix}_observation_date"))
+        if (
+            not _valid_number(snap.get(value)) or observation is None or observation > cutoff.date()
+            or not _fred_rate_source(snap.get(f"{prefix}_source"), series)
+        ):
+            errors.append(
+                f"[Gate 5 {label}证据错] 须记录 {series} 数值、不晚于截点美东日期的观测日与 FRED 原始序列直链"
+            )
+    return len(errors) == initial_errors
 
 
 def recheck_entry_gates(

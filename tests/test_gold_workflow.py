@@ -81,6 +81,11 @@ def _fixture():
         effr_source="https://fred.stlouisfed.org/series/EFFR",
         spread_2y_ff_bp=72,
         dfii10_fred_official_pct=2.79,
+        dfii10_fred_observation_date="2026-11-24",
+        dfii10_fred_source="https://fred.stlouisfed.org/series/DFII10",
+        t10yie_fred_pct=2.05,
+        t10yie_fred_observation_date="2026-11-25",
+        t10yie_fred_source="https://fred.stlouisfed.org/series/T10YIE",
         dfii10_live_pct=2.79,
         dxy=104,
         on_rrp_usd_m=301,
@@ -184,6 +189,68 @@ def _daily_check(status, checked_at):
 
 
 class GoldWorkflowTests(unittest.TestCase):
+    def test_dfii10_requires_fred_series_and_an_observation_by_the_new_york_cutoff(self):
+        cutoff = datetime(2026, 11, 30, 7, 30)
+        snapshot = {
+            "edition_id": "2026-11-30_0730",
+            "dfii10_fred_observation_date": "2026-11-25",
+            "dfii10_fred_source": "https://fred.stlouisfed.org/series/DFII10",
+            "dfii10_fred_official_pct": 2.73,
+            "t10yie_fred_pct": 2.15,
+            "t10yie_fred_observation_date": "2026-11-27",
+            "t10yie_fred_source": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=T10YIE",
+        }
+        for source in (
+            "https://fred.stlouisfed.org/series/DFII10",
+            "https://fred.stlouisfed.org/data/DFII10",
+            "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10&coed=2026-11-27",
+        ):
+            with self.subTest(source=source):
+                errors = []
+                self.assertTrue(rules.check_fred_rate_evidence({**snapshot, "dfii10_fred_source": source}, cutoff, errors))
+                self.assertEqual(errors, [])
+        for fields in (
+            {"dfii10_fred_observation_date": "2026-11-30"},
+            {"dfii10_fred_observation_date": "2026-11-31"},
+            {"dfii10_fred_observation_date": None},
+            {"dfii10_fred_source": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/"},
+            {"dfii10_fred_source": "https://fred.stlouisfed.org/series/EFFR"},
+            {"dfii10_fred_source": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10&id=EFFR"},
+            {"dfii10_fred_source": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10,EFFR"},
+            {"dfii10_fred_source": "https://fred.stlouisfed.org.example.com/series/DFII10"},
+            {"dfii10_fred_source": "https://fred.stlouisfed.org:444/series/DFII10"},
+            {"dfii10_fred_source": None},
+        ):
+            with self.subTest(fields=fields):
+                errors = []
+                self.assertFalse(rules.check_fred_rate_evidence({**snapshot, **fields}, cutoff, errors))
+                self.assertIn("第一关实际利率证据错", errors[0])
+        for fields in (
+            {"t10yie_fred_observation_date": "2026-11-30"},
+            {"t10yie_fred_observation_date": None},
+            {"t10yie_fred_source": "https://fred.stlouisfed.org/series/DFII10"},
+            {"t10yie_fred_source": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=T10YIE,DFII10"},
+            {"t10yie_fred_pct": None},
+        ):
+            with self.subTest(fields=fields):
+                errors = []
+                self.assertFalse(rules.check_fred_rate_evidence({**snapshot, **fields}, cutoff, errors))
+                self.assertIn("盈亏平衡通胀证据错", errors[0])
+
+    def test_fred_rate_evidence_is_required_from_the_midday_edition(self):
+        for edition_id, expected in (
+            ("2026-11-29_0730", True),
+            ("2026-11-29_0730_r2", True),
+            ("2026-11-29_1130", False),
+            ("2026-11-29_1130_r2", False),
+        ):
+            with self.subTest(edition_id=edition_id):
+                errors = []
+                snapshot = {"edition_id": edition_id}
+                self.assertIs(rules.check_fred_rate_evidence(snapshot, datetime(2026, 11, 29, 11, 30), errors), expected)
+                self.assertEqual(bool(errors), not expected)
+                self.assertEqual(len(errors), 0 if expected else 2)
+
     def test_cli_help_does_not_require_a_manuscript(self):
         command = [sys.executable, str(GOLD / "lint_readability.py")]
         help_result = subprocess.run([*command, "--help"], capture_output=True, text=True)
@@ -535,7 +602,7 @@ class GoldWorkflowTests(unittest.TestCase):
     def test_effr_release_cannot_be_predeclared_or_silently_carried_after_ny_open(self):
         snap = {
             "edition_id": "2026-11-30_1800", "effr_observation_date": "2026-11-25",
-            "effr_published_at": "2026-11-27 22:02", "effr_source": "https://www.newyorkfed.org/markets/reference-rates/effr",
+            "effr_verified_at": "2026-11-27 22:02", "effr_source": "https://www.newyorkfed.org/markets/reference-rates/effr",
         }
         for cutoff, current in ((datetime(2026, 11, 30, 21, 59), True), (datetime(2026, 11, 30, 22), False)):
             with self.subTest(cutoff=cutoff):
@@ -551,16 +618,81 @@ class GoldWorkflowTests(unittest.TestCase):
         self.assertEqual(errors, [])
         for timestamp, valid in (("2026-11-30 20:00", False), ("2026-11-30 22:02", True)):
             with self.subTest(timestamp=timestamp):
-                result = {**snap, "effr_observation_date": "2026-11-27", "effr_published_at": timestamp}
+                result = {**snap, "effr_observation_date": "2026-11-27", "effr_verified_at": timestamp}
                 errors = []
                 self.assertIs(rules.check_effr_evidence(result, cutoff, errors), valid)
                 self.assertEqual(bool(errors), not valid)
 
         summer = {**snap, "edition_id": "2027-06-21_1800", "effr_observation_date": "2027-06-18",
-                  "effr_published_at": "2027-06-21 21:00"}
+                  "effr_verified_at": "2027-06-21 21:00"}
         errors = []
         self.assertTrue(rules.check_effr_evidence(summer, datetime(2027, 6, 21, 21), errors))
         self.assertEqual(errors, [])
+
+    def test_effr_uses_what_was_verified_before_the_cutoff_from_the_next_weekend_edition(self):
+        snap = {
+            "edition_id": "2026-11-29_1130_r2",
+            "effr_observation_date": "2026-11-25",
+            "effr_verified_at": "2026-11-29 11:44",
+            "effr_source": "https://www.newyorkfed.org/markets/reference-rates/effr",
+        }
+        cutoff = datetime(2026, 11, 29, 11, 45)
+        for overrides, expected in (
+            ({}, None),
+            ({"effr_published_at": None}, None),
+            ({"effr_published_at": "2026-11-27 22:02"}, "移除旧公布时间字段"),
+            ({"effr_verified_at": None}, "截点前核实到观测值"),
+            ({"effr_verified_at": "2026-11-29 11:46"}, "截点前核实到观测值"),
+            ({"effr_verified_at": "2026-11-27 21:59"}, "早于观测日后首个"),
+            ({"effr_observation_date": "2026-11-26"}, "之前的纽约联储营业日"),
+            ({"effr_observation_date": "2026-11-27"}, "早于观测日后首个"),
+        ):
+            with self.subTest(overrides=overrides):
+                errors = []
+                self.assertIs(rules.check_effr_evidence({**snap, **overrides}, cutoff, errors), expected is None)
+                if expected is None:
+                    self.assertEqual(errors, [])
+                else:
+                    self.assertEqual(len(errors), 1)
+                    self.assertIn(expected, errors[0])
+
+        legacy = {**snap, "edition_id": "2026-11-29_0730", "effr_published_at": "2026-11-27 22:02",
+                  "effr_source": "https://markets.newyorkfed.org/api/rates/unsecured/effr/last/5.json"}
+        legacy.pop("effr_verified_at")
+        errors = []
+        self.assertTrue(rules.check_effr_evidence(legacy, datetime(2026, 11, 29, 7, 35), errors))
+        self.assertEqual(errors, [])
+
+    def test_effr_requires_a_reproducible_observation_date_in_new_fed_api_links(self):
+        snap = {
+            "edition_id": "2026-11-29_1130",
+            "effr_observation_date": "2026-11-25",
+            "effr_verified_at": "2026-11-29 11:44",
+        }
+        cutoff = datetime(2026, 11, 29, 11, 45)
+        api = "https://markets.newyorkfed.org/api/rates/unsecured/effr/"
+        for source, valid in (
+            (api + "search.json?startDate=2026-11-25&endDate=2026-11-25&type=rate", True),
+            (api + "search.json?endDate=2026-11-27&startDate=2026-11-24", True),
+            ("https://www.newyorkfed.org/markets/reference-rates/effr", True),
+            ("https://fred.stlouisfed.org/series/EFFR", True),
+            (api + "last/5.json", False),
+            (api + "latest.json", False),
+            (api + "search.json?startDate=2026-11-25", False),
+            (api + "search.json?startDate=2026-11-26&endDate=2026-11-27", False),
+            (api + "search.json?startDate=2026-11-25&endDate=2026-11-24", False),
+            (api + "search.json?startDate=&endDate=2026-11-25", False),
+            (api + "search.json?startDate=2026-11-25&startDate=&endDate=2026-11-25", False),
+        ):
+            with self.subTest(source=source):
+                errors = []
+                result = rules.check_effr_evidence({**snap, "effr_source": source}, cutoff, errors)
+                self.assertIs(result, valid)
+                if valid:
+                    self.assertEqual(errors, [])
+                else:
+                    self.assertEqual(len(errors), 1)
+                    self.assertIn("覆盖观测日的固定日期范围", errors[0])
 
     def test_morning_snapshot_may_not_take_same_day_cfets_fixing_before_0915(self):
         snap = _fixture()
@@ -846,12 +978,13 @@ class GoldWorkflowTests(unittest.TestCase):
         # 2026-11-27 is a registered holiday half-day (early_close) in _calendar_fixture().
         # Within 3 days (cutoff 2026-11-30 18:00 BJT == 2026-11-30 05:00 EST): provisional_close passes.
         within = _fixture()
+        within.pop("effr_published_at", None)
         within.update(
             edition_id="2026-11-30_1800",
             as_of_short="2026-11-30 18:00",
             as_of_bjt="2026年11月30日（周一）18:00",
             effr_observation_date="2026-11-25",
-            effr_published_at="2026-11-27 22:02",
+            effr_verified_at="2026-11-30 17:50",
             cfets_fixing_date="2026-11-30",
             spot_gold_ny_close_date="2026-11-27",
             tier1_gate4_threshold_date="2026-11-25",
@@ -880,6 +1013,9 @@ class GoldWorkflowTests(unittest.TestCase):
             },
         }
         self.assertEqual(self._validate(within, validated_on=date(2026, 11, 30)), [])
+        unproven = {**within, "dfii10_fred_source": None}
+        errors = self._validate(unproven, validated_on=date(2026, 11, 30))
+        self.assertTrue(any("第一关实际利率证据错" in message for message in errors), errors)
 
         # US full holiday (2026-11-26 Thanksgiving) cannot be used as gate-4 threshold reference date.
         bad_holiday_ref = deepcopy(within)

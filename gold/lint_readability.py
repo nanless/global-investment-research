@@ -27,8 +27,8 @@ from pathlib import Path
 
 from chart_input import load_gold_json, normalize_chart
 from edition_validation import (
-    BEIJING, ENTRY_GATE_IDS, LAST_LEGACY_EDITION, check_edition_time, check_effr_evidence, check_vix_period, cutoff_displayed,
-    evidence_url, recheck_entry_gates, vix_calendar,
+    BEIJING, ENTRY_GATE_IDS, LAST_LEGACY_EDITION, check_edition_time, check_effr_evidence, check_fred_rate_evidence,
+    check_vix_period, cutoff_displayed, evidence_url, recheck_entry_gates, vix_calendar,
 )
 
 CONVERGED_CUTOVER = ("2026-11-26", "1800", 1)
@@ -546,6 +546,7 @@ def validate_snapshot_file(
             check_edition_time(edition, as_of, errors)
             if not cutoff_displayed(snap.get("as_of_bjt"), as_of):
                 errors.append("[Gate 5 快照展示时间错] as_of_bjt 须展示与 as_of_short 一致的北京时间")
+            check_fred_rate_evidence(snap, as_of, errors)
             effr_current = edition < EFFR_PROVENANCE_CUTOVER or check_effr_evidence(snap, as_of, errors)
             passed = _check_vix_snapshot(snap, as_of, errors, schedule=schedule) if schedule is not None else None
             recheck_entry_gates(

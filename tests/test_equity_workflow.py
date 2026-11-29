@@ -265,6 +265,50 @@ class EquityWorkflowTests(unittest.TestCase):
         self.save()
         return path
 
+    def test_plan_frontloads_committed_backfill_ids_before_writing_the_new_edition(self):
+        shutil.copy2(ROOT / "scripts/review_evidence.py", self.root / "scripts/review_evidence.py")
+        self.advance("2026-11-28_1800")
+        self.state["pending_backfills"] = [{
+            "market": "us_stock", "item": "复核随后发布的每日收盘", "due_session": "2026-11-30_0730",
+        }]
+        self.gold["data_caveats"] = [{
+            "id": "official_table_delayed", "item": "复核未发布的收盘表", "next_review": "2026-11-30_0730",
+        }]
+        self.save()
+        result = self.lint("--plan", "2026-11-29_0730")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("previous_backfills", json.loads(result.stdout))
+
+        def git(*args):
+            subprocess.run(["git", *args], cwd=self.root, check=True, capture_output=True)
+
+        git("init", "-q")
+        git("add", "equity/state/market_state.json", "gold/data_snapshot.json")
+        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "commit", "-qm", "Previous edition in production")
+        old_plan = self.lint("--plan", "2026-11-28_1800")
+        self.assertEqual(old_plan.returncode, 0, old_plan.stderr)
+        self.assertNotIn("previous_backfills", json.loads(old_plan.stdout))
+
+        self.advance("2026-11-29_0730")
+        self.gold["data_caveats"] = []
+        self.save()
+        result = self.lint("--plan", "2026-11-29_0730")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        previous = json.loads(result.stdout)["previous_backfills"]
+        self.assertEqual(previous["gold"][0]["id"], "official_table_delayed")
+        self.assertEqual(previous["equity"], [{
+            "kind": "pending_backfills", "id": "legacy-1f72192f9f49c2e3", "market": "us_stock",
+            "due_session": "2026-11-30_0730", "item": "复核随后发布的每日收盘",
+        }])
+
+        git("rm", "--quiet", "--cached", "gold/data_snapshot.json")
+        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "commit", "-qm", "Broken baseline")
+        broken = self.lint("--plan", "2026-11-29_0730")
+        self.assertNotEqual(broken.returncode, 0)
+        self.assertIn("Cannot read the committed gold backfill baseline: gold/data_snapshot.json", broken.stderr)
+
     def test_plan_matrix(self):
         for session, expected in (
             ("2026-11-26_0730", ("light", "light", "main")),

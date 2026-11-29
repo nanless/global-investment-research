@@ -71,7 +71,7 @@ def index_quote_market(group: str, row: dict) -> str | None:
 
 def _quote_phase(stamp: str) -> str:
     for pattern, label in (
-        (r"官结|官方结算", "官结"), (r"午盘前|午市前", "盘中"),
+        (r"官结|官方结算", "官结"), (r"夜盘", "夜盘"), (r"午盘前|午市前", "盘中"),
         (r"午收|午盘|早盘收|\bmidday\b", "午盘"), (r"官收|官方收盘|官方终盘|\bofficial_close\b", "官收"),
         (r"盘中|实盘|\bintraday\b", "盘中"), (r"前收|收盘|\bclose\b", "收盘参考"),
     ):
@@ -207,6 +207,11 @@ def snapshot_quote_timing(
         return observed_day, status, "行情日期字段不一致"
     if observed_at is None and re.search(r"(?<![\d+-])\d{1,2}:\d{2}", stamp):
         return observed_day, status, "观察时间无效或缺少完整日期"
+    if phase == "夜盘":
+        if market in CASH_INDEX_MARKETS.values():
+            return observed_day, status, "现金指数不得标为夜盘"
+        if observed_at is None:
+            return observed_day, status, "夜盘报价须记录有日期的观察时间"
     if market and phase == "盘中" and observed_at is None:
         return observed_day, status, "盘中报价须记录有日期的观察时间"
 

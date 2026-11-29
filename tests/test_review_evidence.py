@@ -715,6 +715,33 @@ class ReviewEvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "backfill_rechecks must be an array"):
             review_evidence.validate_backfill_rechecks({"backfill_rechecks": {}}, self.edition, "equity", previous, current)
 
+    def test_backfill_review_window_must_reach_the_announced_source_release(self):
+        schedule = {
+            "not_before_cst": "2026-12-01 04:30",
+            "source_url": "https://www.cftc.gov/MarketReports/CommitmentsofTraders/ReleaseSchedule/index.htm",
+        }
+        row = {"id": "gold-cot", "market": "gold", "item": "等待假日后公布的持仓周报",
+               "next_review": "2026-11-30_1800", "release_schedule": schedule}
+        previous = b'{"edition_id":"2026-11-28_1800"}'
+
+        def check(item, prior=previous, closure=None):
+            current = json.dumps({"edition_id": self.edition, "data_caveats": [item]}).encode()
+            review_evidence.validate_backfill_rechecks(closure or {}, self.edition, "gold", prior, current)
+
+        with self.assertRaisesRegex(ValueError, "review window ends before the scheduled source release"):
+            check(row)
+        corrected = {**row, "next_review": "2026-12-01_0730"}
+        check(corrected)
+        check({**row, "release_schedule": {**schedule, "not_before_cst": "2026-12-01 00:00"}})
+        with self.assertRaisesRegex(ValueError, "invalid Beijing release time"):
+            check({**row, "release_schedule": {**schedule, "not_before_cst": "2026-11-31 04:30"}})
+        with self.assertRaisesRegex(ValueError, "official direct URL"):
+            check({**row, "release_schedule": {**schedule, "source_url": "https://www.cftc.gov/"}})
+        with self.assertRaisesRegex(ValueError, "still_pending recheck"):
+            check(corrected, json.dumps({"edition_id": "2026-11-28_1800",
+                                         "data_caveats": [{key: value for key, value in corrected.items()
+                                                           if key != "release_schedule"}]}).encode())
+
     def test_caveat_rewording_cannot_change_reader_disclosure_without_recheck(self):
         row = {"id": "awaiting-daily", "market": "gold", "item": "等待原始日表", "next_review": "2026-11-29_1130",
                "detail": "原表尚未发布。", "impact": "暂不能判断当日价格。", "category": "delayed_official", "severity": "info"}

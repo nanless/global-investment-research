@@ -3802,6 +3802,15 @@ def main() -> None:
                         vix_calendar(calendar, scheduled.replace(tzinfo=BEIJING), errors)
                 finally:
                     sys.path.remove(gold_dir)
+                root = BASE_DIR.parent
+                if not errors and planned_key[:2] > CAVEAT_SCHEDULE_CUTOVER and (root / ".git").exists():
+                    sys.path.insert(0, str(root))
+                    try:
+                        from scripts.review_evidence import inspect_previous_backfills
+
+                        plan["previous_backfills"] = inspect_previous_backfills(root, plan["edition_id"])
+                    finally:
+                        sys.path.pop(0)
         except (OSError, ValueError) as exc:
             sys.exit(f"无法生成出刊计划：{exc}")
         if errors:

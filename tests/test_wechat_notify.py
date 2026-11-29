@@ -1227,8 +1227,8 @@ class TestSecretSecurityAndRedaction(unittest.TestCase):
                 env={"GIR_NOTIFY_DEDUPE_PATH": str(wn.REPO_ROOT / "equity" / "dedupe.json")},
             )
 
-        # .git/ and external temp directories are permitted for state output paths
-        wn._validate_state_output_path(wn.REPO_ROOT / ".git" / "notify_outbox.jsonl", "outbox_path")
+        # Linked worktrees store their Git metadata outside the checkout.
+        wn._validate_state_output_path(wn._resolve_git_dir() / "notify_outbox.jsonl", "outbox_path")
         wn._validate_state_output_path(self.tmp_dir / "notify_dedupe.json", "dedupe_path")
 
     def test_bark_base_url_credentials_are_redacted(self) -> None:

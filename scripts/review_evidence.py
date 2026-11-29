@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from datetime import date
+from datetime import date, datetime, timedelta
 import hashlib
 import html
 import json
@@ -50,7 +50,7 @@ DOSSIERS_PATH = "equity/state/deep_dossiers.json"
 BACKFILL_STATE_PATHS = {"gold": "gold/data_snapshot.json", "equity": STATE_PATH}
 BACKFILL_KINDS = {"gold": ("data_caveats",), "equity": ("data_caveats", "pending_backfills")}
 BACKFILL_ID_RE = re.compile(r"[a-z0-9][a-z0-9_-]*")
-BACKFILL_CONTENT_FIELDS = ("item", "detail", "impact", "category", "severity")
+BACKFILL_CONTENT_FIELDS = ("item", "detail", "impact", "category", "severity", "release_schedule")
 POLICY_CALENDAR_PATH = "equity/state/policy_calendar.json"
 MARKDOWN_LINK_RE = re.compile(r"\[([^\]\n]+)\]\(([^)\s]+)\)")
 FIXED_PATHS = (
@@ -411,8 +411,24 @@ def validate_backfill_rechecks(closure: dict, edition: str, track: str, previous
         decisions[key] = row["status"]
 
     for row in new.values():
+        label = f"{track} backfill {row['kind']}/{row['id']}"
         if row["due_session"] <= edition[:15]:
-            raise ValueError(f"{track} backfill {row['kind']}/{row['id']} must set a review slot after the current edition.")
+            raise ValueError(f"{label} must set a review slot after the current edition.")
+        if "release_schedule" in row:
+            schedule = row["release_schedule"]
+            if (not isinstance(schedule, dict) or set(schedule) != {"not_before_cst", "source_url"}
+                    or not isinstance(schedule["not_before_cst"], str)
+                    or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2} (?:[01][0-9]|2[0-3]):[0-5][0-9]",
+                                        schedule["not_before_cst"])
+                    or not is_https_source(schedule["source_url"], published_source=True, direct=True)):
+                raise ValueError(f"{label} release_schedule requires an official direct URL and Beijing release time.")
+            try:
+                earliest = datetime.strptime(schedule["not_before_cst"], "%Y-%m-%d %H:%M")
+            except ValueError as exc:
+                raise ValueError(f"{label} release_schedule has an invalid Beijing release time.") from exc
+            review = datetime.strptime(row["due_session"], "%Y-%m-%d_%H%M")
+            if review + timedelta(hours=6) < earliest:
+                raise ValueError(f"{label} review window ends before the scheduled source release.")
 
     for key, prior in old.items():
         current_row = new.get(key)
