@@ -2379,12 +2379,61 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
                     evidence={"file": gold_daily, "excerpt": fact, "source_url": source},
                 )
                 rsi_run["review_closure"]["research_coverage"] = coverage
-                for track, patch_path in (
-                    ("gold", "gold/daily/_rsi_patch.json"), ("equity", "equity/state/_rsi_patch.json"),
+                compact = copy.deepcopy(rsi_run)
+                compact["scores"]["prior_forecast_calibration"] = 4
+                compact["total_score"] = 29
+                compact_review = compact["review_closure"]
+                compact_review["reuse_gold_source_evidence"] = True
+                compact_review["findings"] = [{
+                    "status": "resolved", "description": "验收权益自己的结果", "evidence": "权益已复查复用版面。",
+                }]
+                compact_review["backfill_rechecks"] = []
+                del compact_review["checks"]["primary_sources"]
+                del compact_review["research_coverage"]
+
+                def write_json(relative, obj):
+                    (sandbox / relative).write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
+
+                write_json("equity/state/_rsi_patch.json", compact)
+                with self.assertRaisesRegex(ValueError, "one saved gold receipt"):
+                    psd.append_equity_rsi(sandbox)
+                write_json("gold/daily/_rsi_patch.json", rsi_run)
+                self.assertEqual(psd.main(["--append-gold-rsi"]), 0)
+
+                gold_relative = "gold/daily/rsi_metrics.json"
+                gold_saved = json.loads((sandbox / gold_relative).read_bytes())
+                for field, bad_value, message in (
+                    ("run_id", "2099-12-31_0730", "one saved gold receipt"),
+                    ("candidate_sha256", "0" * 64, "digest differs"),
+                    ("research_coverage", coverage[:-1], "research_coverage missing lanes"),
                 ):
-                    (sandbox / patch_path).write_text(json.dumps(rsi_run, ensure_ascii=False), encoding="utf-8")
-                    with self.subTest(track=track):
-                        self.assertEqual(psd.main([f"--append-{track}-rsi"]), 0)
+                    with self.subTest(wrong_saved_gold_field=field):
+                        bad = copy.deepcopy(gold_saved)
+                        run = bad["runs"][-1]
+                        (run if field == "run_id" else run["review_closure"])[field] = bad_value
+                        write_json(gold_relative, bad)
+                        with self.assertRaisesRegex(ValueError, message):
+                            psd.append_equity_rsi(sandbox)
+                write_json(gold_relative, gold_saved)
+
+                for field, bad_value, message in (
+                    ("candidate_sha256", "0" * 64, "current candidate_sha256"),
+                    ("research_coverage", coverage, "must omit"),
+                ):
+                    with self.subTest(wrong_equity_patch_field=field):
+                        bad = copy.deepcopy(compact)
+                        bad["review_closure"][field] = bad_value
+                        write_json("equity/state/_rsi_patch.json", bad)
+                        with self.assertRaisesRegex(ValueError, message):
+                            psd.append_equity_rsi(sandbox)
+                write_json("equity/state/_rsi_patch.json", compact)
+                self.assertEqual(psd.main(["--append-equity-rsi"]), 0)
+                equity_final = json.loads((sandbox / "equity/state/rsi_metrics.json").read_bytes())["runs"][-1]
+                expected = copy.deepcopy(compact)
+                del expected["review_closure"]["reuse_gold_source_evidence"]
+                expected["review_closure"]["checks"]["primary_sources"] = checks["primary_sources"]
+                expected["review_closure"]["research_coverage"] = coverage
+                self.assertEqual(equity_final, expected)
 
             for rel in (
                 "equity/state/multi_asset_channels.json",

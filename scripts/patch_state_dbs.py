@@ -2999,12 +2999,46 @@ def append_rsi_metrics(
         require_six_dims=(track == "gold"),
     )
     requires_receipt = _edition_sort_key(run_id) > review_evidence.LAST_LEGACY_EDITION
+    closure = entry["review_closure"]
+    reuse_sources = "reuse_gold_source_evidence" in closure
+    if reuse_sources and (
+        track != "equity" or run_id[:15] < review_evidence.RESEARCH_REVIEW_CUTOVER
+        or closure["reuse_gold_source_evidence"] is not True
+    ):
+        raise ValueError(f"{patch_label} reuse_gold_source_evidence must be true on an eligible equity patch.")
     if requires_receipt:
         candidate = review_evidence.working_snapshot(repo_root, run_id)
+        historical_changes = review_evidence.inspect_changed_historical_manuscripts(repo_root, candidate)
+
+        def read_review_file(path: str) -> bytes:
+            return review_evidence.read_working_file(repo_root, path)
+
+        if reuse_sources:
+            checks = closure.get("checks")
+            if not isinstance(checks, dict) or "primary_sources" in checks or "research_coverage" in closure:
+                raise ValueError(f"{patch_label} shared source mode must omit primary_sources and research_coverage.")
+            if closure.get("candidate_sha256") != candidate["candidate_sha256"]:
+                raise ValueError(f"{patch_label} shared source mode requires the current candidate_sha256.")
+            gold_label = "gold/daily/rsi_metrics.json"
+            gold_book = _read_json_obj(_safe_repo_path(repo_root, "gold", "daily", "rsi_metrics.json"), gold_label)
+            gold_runs = gold_book.get("runs")
+            matches = [
+                item for item in gold_runs if isinstance(item, dict) and item.get("run_id") == run_id
+            ] if isinstance(gold_runs, list) else []
+            if len(matches) != 1:
+                raise ValueError(f"{patch_label} shared source mode requires one saved gold receipt for {run_id}.")
+            _validate_rsi_patch_entry(
+                matches[0], gold_label, expected_dims=gold_book.get("score_dimensions"), require_six_dims=True,
+            )
+            gold_closure = matches[0]["review_closure"]
+            review_evidence.validate_receipt(
+                gold_closure, candidate, gold_label, read=read_review_file, historical_changes=historical_changes,
+            )
+            checks["primary_sources"] = copy.deepcopy(gold_closure["checks"]["primary_sources"])
+            closure["research_coverage"] = copy.deepcopy(gold_closure["research_coverage"])
+            del closure["reuse_gold_source_evidence"]
         review_evidence.validate_receipt(
-            entry["review_closure"], candidate, patch_label,
-            read=lambda path: review_evidence.read_working_file(repo_root, path),
-            historical_changes=review_evidence.inspect_changed_historical_manuscripts(repo_root, candidate),
+            closure, candidate, patch_label, read=read_review_file, historical_changes=historical_changes,
         )
         baseline = review_evidence.read_working_backfill_baseline(repo_root, run_id, track)
         if baseline is not None:
