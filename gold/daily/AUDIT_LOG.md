@@ -1,4 +1,37 @@
 <!-- GOLD_EDITION_REVIEW {
+  "edition_id": "2026-11-29_1800_r3",
+  "as_of_short": "2026-11-29 23:59",
+  "note": "本次补刊补齐境外产品费率，不更改黄金的原交易日、过关项或风险边界。",
+  "sources": {
+    "real_yield": [
+      "https://fred.stlouisfed.org/series/DFII10"
+    ],
+    "rate_spread": [
+      "https://markets.newyorkfed.org/api/rates/unsecured/effr/last/5.json"
+    ],
+    "vix": [
+      "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
+    ],
+    "ny_close": [
+      "https://www.investing.com/currencies/xau-usd-historical-data"
+    ]
+  },
+  "forecast_review": {
+    "status": "none_due",
+    "note": "尚无新的现金市场交易日可验证走向。",
+    "sources": [
+      "https://www.opec.org/pr-detail/2055623-29-november-2026.html"
+    ]
+  }
+} -->
+
+## 追加查核
+
+- [上期所前二十席位原表](https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261127.dat)用于校对排名合计。
+
+---
+
+<!-- GOLD_EDITION_REVIEW {
   "edition_id": "2026-11-29_1800_r2",
   "as_of_short": "2026-11-29 23:47",
   "note": "上期所原表补齐前二十席位合计，黄金仍过两关，夜盘参考时点与官收分开。",

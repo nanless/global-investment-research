@@ -1,7 +1,7 @@
 {
   "schema_version": "2.1",
-  "as_of_cst": "2026-11-29T23:47:00+08:00",
-  "edition_id": "2026-11-29_1800_r2",
+  "as_of_cst": "2026-11-29T23:59:00+08:00",
+  "edition_id": "2026-11-29_1800_r3",
   "period_slug": "2026_11",
   "schedule_cst": [
     "07:30",
@@ -14,12 +14,12 @@
     "18:00"
   ],
   "alert_level": "L1",
-  "alert_label": "周末晚班补核 · 深市交易日和港股周日晚间公告目录可复验",
+  "alert_label": "周末晚班补核 · 181 只产品均已有至少一项原始证据",
   "rsi_enabled": true,
   "ssot_links": {
     "gold_snapshot_path": "../gold/data_snapshot.json",
-    "gold_snapshot_as_of": "2026-11-29 23:47",
-    "gold_edition_id": "2026-11-29_1800_r2"
+    "gold_snapshot_as_of": "2026-11-29 23:59",
+    "gold_edition_id": "2026-11-29_1800_r3"
   },
   "markets": {
     "a_share": {
@@ -45,7 +45,7 @@
       "erp_ttm_pct": 5.57,
       "erp_fwd_pct": 6.21,
       "stock_pool_count": 76,
-      "latest_daily": "daily/2026-11-29_1800_a_share_r2.md",
+      "latest_daily": "daily/2026-11-29_1800_a_share_r3.md",
       "flagship_last_updated": "2026-11-25",
       "index_matrix": [
         {
@@ -204,7 +204,7 @@
       "delisted_blocked_tickers": [
         "00011.HK"
       ],
-      "latest_daily": "daily/2026-11-29_1800_hk_stock_r2.md",
+      "latest_daily": "daily/2026-11-29_1800_hk_stock_r3.md",
       "flagship_last_updated": "2026-11-25",
       "index_matrix": [
         {
@@ -272,7 +272,7 @@
       "erp_ttm_pct": -0.88,
       "erp_fwd_pct": 0.76,
       "stock_pool_count": 80,
-      "latest_daily": "daily/2026-11-29_1800_us_stock_r2.md",
+      "latest_daily": "daily/2026-11-29_1800_us_stock_r3.md",
       "flagship_last_updated": "2026-11-25",
       "index_matrix": [
         {
@@ -361,11 +361,11 @@
     },
     "gold_mirror_readonly": {
       "source": "../gold/data_snapshot.json",
-      "as_of_short": "2026-11-29 23:47",
+      "as_of_short": "2026-11-29 23:59",
       "tier_code": "Tier 0",
       "lamp": "red",
       "gates_passed": "2/4",
-      "edition_id": "2026-11-29_1800_r2",
+      "edition_id": "2026-11-29_1800_r3",
       "new_buy_allowed": false,
       "spot_ny_close_usd": 3654.58,
       "spot_live_usd": null,
@@ -2232,8 +2232,8 @@
     {
       "id": "weekend_etfs_remaining_1129",
       "market": "global",
-      "item": "基金周度逐只复核仍有未覆盖样本",
-      "detail": "本次补核 138 个产品的至少一项原始资料。116 只境内产品全数核到管理费与托管费、11 月 27 日份额，114 只境内 ETF 核到申赎清单或管理人公布的历史净值，116 只核到三季报净资产。境外产品和未核字段按原观察日继续挂账。",
+      "item": "全池已逐只核查，个别费用与近日报价仍待核",
+      "detail": "181 个产品均已逐只核到至少一项原始资料。116 只境内产品已核管理费与托管费、11 月 27 日交易所份额和三季报净资产。余下 43 只境外产品已核发行人费用，规模按净资产、管理规模或市场价值等原定义记录。7 只境内产品的综合运作费测算及两只上市开放式基金的近期单位净值、博时港元货币 ETF 上市份额近期净资产仍待补核。",
       "impact": "下次复查前，对涉及条目沿用带日期的既有资料，正文仅采纳已复核的具体披露。",
       "next_review": "2026-11-30_1130",
       "category": "partial_data",

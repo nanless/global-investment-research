@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0",
-  "edition_id": "2026-11-29_1800_r2",
+  "edition_id": "2026-11-29_1800_r3",
   "as_of_date": "2026-11-29",
   "updated_at": "2026-11-29",
-  "as_of_label": "2026年11月29日（周日）23:47 周末晚刊",
+  "as_of_label": "2026年11月29日（周日）23:59 周末晚刊",
   "total_etfs": 181,
   "counts_by_market": {
     "a-share": 51,
@@ -3598,7 +3598,7 @@
       "region": "hk",
       "category": "行业赛道",
       "tracking_index": "FactSet 中国半导体",
-      "aum": "~33+ 亿港元",
+      "aum": "2026-11-26 发行人产品页列港币口径净资产 22.2287 亿港元。",
       "fee_total_pct": "0.68%（上市份额年度经常性开支）",
       "fee_num": 0.68,
       "liquidity": "港元柜台 2026-11-27 收 66.80 港元（+14.58%），成交额 47,901,189 港元。",
@@ -3630,8 +3630,21 @@
           "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261127e.htm#quotations",
           "as_of": "2026-11-27",
           "note": "港交所当日证券报价表 03191（GX CN SEMICON）的港元柜台行提供收盘价、前收和成交额。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.globalxetfs.com.hk/funds/global-x-china-semiconductor-etf//",
+          "as_of": "2026-11-20",
+          "note": "03191 2026-11-20 的原文列示经常性开支 0.68%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.globalxetfs.com.hk/funds/global-x-china-semiconductor-etf//",
+          "as_of": "2026-11-26",
+          "note": "2026-11-26 发行人产品页列港币口径净资产 22.2287 亿港元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "03053",
@@ -3733,8 +3746,15 @@
           "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261127e.htm#quotations",
           "as_of": "2026-11-27",
           "note": "港交所当日证券报价表 03152（A BOS HKD MM）的港元柜台行提供收盘价、前收和成交额。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.bosera.com.hk/api/infobase/downloadattfile.do?attachmentId=65713543442F7634587A7A593149543570645A6B6F335270515649456A614A656E6663596E644B63424D5133",
+          "as_of": "2026-11-29",
+          "note": "2026 年 4 月资料按 2025 年该上市类别的实际经常性开支核算，年度开支比率 0.22%。管理费另有单独口径。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "03096",
@@ -4692,7 +4712,7 @@
       "region": "hk",
       "category": "红利与价值",
       "tracking_index": "恒生中国企业备兑认购期权策略",
-      "aum": "~210 亿港元",
+      "aum": "2026-11-26 发行人披露基金净资产 188.9584 亿港元，上市份额净资产 188.9556 亿港元。",
       "fee_total_pct": "0.75%（年度经常性开支估算及单一管理费上限）",
       "fee_num": 0.75,
       "liquidity": "港元柜台 2026-11-27 收 7.485 港元（+2.04%），成交额 76,293,693 港元。",
@@ -4724,8 +4744,21 @@
           "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261127e.htm#quotations",
           "as_of": "2026-11-27",
           "note": "港交所当日证券报价表 03416（A GX HSCEICC）的港元柜台行提供收盘价、前收和成交额。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.globalxetfs.com.hk/funds/hscei-covered-call-etf/?source_caller=ui",
+          "as_of": "2026-11-29",
+          "note": "03416 发行人上市类份额列示经常性开支 0.75%，按上市类别口径。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.globalxetfs.com.hk/funds/hscei-covered-call-etf/?source_caller=ui",
+          "as_of": "2026-11-26",
+          "note": "03416。2026-11-26 发行人披露基金净资产 188.9584 亿港元，上市份额净资产 188.9556 亿港元。份额数据取发行人 HKD 柜台下表列的上市类别合计净值。全基金数据取发行人期权明细表。经常性开支为上市类别年度数。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "513920",
@@ -5231,7 +5264,7 @@
       "region": "us",
       "category": "宽基核心",
       "tracking_index": "标普 500 指数",
-      "aum": "ETF份额 $1,046.4B / 全部份额 $1,735.7B（均截至 2026-10-31 发行人官数）",
+      "aum": "2026-10-31 发行人披露基金净资产 17,357.0000 亿美元，ETF 份额净资产 10,464.0000 亿美元。",
       "fee_total_pct": "0.03%",
       "fee_num": 0.03,
       "liquidity": "S+ 级（全球首只万亿 ETF）",
@@ -5251,7 +5284,7 @@
           "field": "aum",
           "source_url": "https://advisors.vanguard.com/investments/products/voo/vanguard-sp-500-",
           "as_of": "2026-10-31",
-          "note": "先锋领航 VOO 发行人产品页载明截至 2026-10-31：ETF 份额类资产 $1,046.4B、全基金全部份额总资产 $1,735.7B。"
+          "note": "VOO。2026-10-31 发行人披露基金净资产 17,357.0000 亿美元，ETF 份额净资产 10,464.0000 亿美元。"
         },
         {
           "field": "yield_or_pe",
@@ -5264,6 +5297,12 @@
           "source_url": "https://advisors.vanguard.com/investments/products/voo/vanguard-sp-500-",
           "as_of": "2026-11-27",
           "note": "先锋领航 VOO 发行人产品页列 0.03% 费用率。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://advisors.vanguard.com/investments/products/voo/vanguard-sp-500-",
+          "as_of": "2026-04-28",
+          "note": "VOO 2026-04-28 的原文列示总费用率 0.03%。"
         }
       ]
     },
@@ -5291,7 +5330,7 @@
       "action_role": "等绿灯主攻",
       "otc_feeder": "比较同指数的爱尔兰 UCITS 份额 CNDX 时，另核费率、交易成本及跨境税务。",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
           "field": "fee_total_pct",
@@ -5304,6 +5343,18 @@
           "source_url": "https://api.nasdaq.com/api/quote/QQQM/info?assetclass=etf",
           "as_of": "2026-11-27",
           "note": "纳斯达克本所上市标的 QQQM 的常规时段报价字段与项目同日 K 线收盘数一致。此查询页会随市场日滚动。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.invesco.com/us/en/financial-products/etfs.html",
+          "as_of": "2026-11-29",
+          "note": "QQQM 2026-11-29 的原文列示总费用率 0.15%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.invesco.com/us/en/financial-products/etfs.html",
+          "as_of": "2026-11-27",
+          "note": "QQQM 2026-11-27 发行人 Market Value 栏为 1,063.4000 亿美元。该列使用发行人的市场价值口径。"
         }
       ]
     },
@@ -5331,13 +5382,25 @@
       "action_role": "红灯稳健底座",
       "otc_feeder": "爱尔兰累积替身：XDEW（0.15%）",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
           "field": "fee_total_pct",
           "source_url": "https://www.invesco.com/us/en/financial-products/etfs.html",
           "as_of": "2026-11-25",
           "note": "发行人美国 ETF 目录 RSP 独立条目列总费用率 0.20%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.invesco.com/us/en/financial-products/etfs.html",
+          "as_of": "2026-11-29",
+          "note": "RSP 2026-11-29 的原文列示总费用率 0.20%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.invesco.com/us/en/financial-products/etfs.html",
+          "as_of": "2026-11-27",
+          "note": "RSP 2026-11-27 发行人 Market Value 栏为 1,039.2000 亿美元。该列使用发行人的市场价值口径。"
         }
       ]
     },
@@ -5351,7 +5414,7 @@
       "region": "us",
       "category": "风格与防御",
       "tracking_index": "Morningstar 美国大盘价值指数（原 CRSP 美国大盘价值指数）",
-      "aum": "~$184B–$195B",
+      "aum": "2026-08-31 发行人披露基金净资产 2,624.0000 亿美元，ETF 份额净资产 1,922.0000 亿美元。",
       "fee_total_pct": "0.03%",
       "fee_num": 0.03,
       "liquidity": "S+ 级（2026 降至 0.03%！）",
@@ -5365,7 +5428,7 @@
       "action_role": "红灯稳健底座",
       "otc_feeder": "比 2026 前再省 1bp 费率",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
           "field": "tracking_index",
@@ -5378,6 +5441,18 @@
           "source_url": "https://advisors.vanguard.com/investments/products/vtv/vanguard-value-etf",
           "as_of": "2026-04-28",
           "note": "发行人产品页列 Morningstar Value ETF 費用率 0.03%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://advisors.vanguard.com/investments/products/vtv/vanguard-value-etf?showAdvisorDetail=true",
+          "as_of": "2026-04-28",
+          "note": "VTV 2026-04-28 的原文列示总费用率 0.03%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://advisors.vanguard.com/investments/products/vtv/vanguard-value-etf?showAdvisorDetail=true",
+          "as_of": "2026-08-31",
+          "note": "VTV。2026-08-31 发行人披露基金净资产 2,624.0000 亿美元，ETF 份额净资产 1,922.0000 亿美元。"
         }
       ]
     },
@@ -5391,7 +5466,7 @@
       "region": "us",
       "category": "红利与价值",
       "tracking_index": "道琼斯美国红利 100",
-      "aum": "~$119B–$122.5B",
+      "aum": "2026-11-27 发行人披露基金净资产 1,240.7155 亿美元。",
       "fee_total_pct": "0.06%",
       "fee_num": 0.06,
       "liquidity": "S+ 级（高质量高息标杆）",
@@ -5411,8 +5486,21 @@
           "source_url": "https://www.schwabassetmanagement.com/products/schd?page=2",
           "as_of": "2026-09-10",
           "note": "发行人产品页列总费用率 0.060%，同时公布对应份额规模与市场数据。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.schwabassetmanagement.com/products/schd?page=2",
+          "as_of": "2026-11-29",
+          "note": "SCHD 2026-11-29 的原文列示总费用率 0.06%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.schwabassetmanagement.com/products/schd?page=2",
+          "as_of": "2026-11-27",
+          "note": "SCHD。2026-11-27 发行人披露基金净资产 1,240.7155 亿美元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "VIG",
@@ -5424,7 +5512,7 @@
       "region": "us",
       "category": "红利与价值",
       "tracking_index": "标普美国股息成长指数",
-      "aum": "~$116B–$136B",
+      "aum": "2026-09-30 发行人披露基金净资产 1,277.0300 亿美元，ETF 份额净资产 1,091.2000 亿美元。",
       "fee_total_pct": "0.04%",
       "fee_num": 0.04,
       "liquidity": "S+ 级（2026 降至 0.04%！）",
@@ -5444,8 +5532,21 @@
           "source_url": "https://advisors.vanguard.com/investments/products/vig/vanguard-dividend-appreciation-etf",
           "as_of": "2026-05-28",
           "note": "发行人产品页列 VIG 最新费用率 0.04%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://fund-docs.vanguard.com/FA0920_MX.pdf?product-type=ETF",
+          "as_of": "2026-09-30",
+          "note": "VIG 2026-09-30 的原文列示总费用率 0.04%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://fund-docs.vanguard.com/FA0920_MX.pdf?product-type=ETF",
+          "as_of": "2026-09-30",
+          "note": "VIG。2026-09-30 发行人披露基金净资产 1,277.0300 亿美元，ETF 份额净资产 1,091.2000 亿美元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "SMH",
@@ -5457,7 +5558,7 @@
       "region": "us",
       "category": "行业赛道",
       "tracking_index": "MVIS 美国上市半导体 25",
-      "aum": "$58.78B（11/27 发行人官数）",
+      "aum": "2026-11-27 发行人披露基金净资产 587.8000 亿美元。",
       "fee_total_pct": "0.35%",
       "fee_num": 0.35,
       "liquidity": "纳斯达克 2026-11-27 常规收盘 440.06 美元。查看当前成交盘和买卖价差。",
@@ -5477,7 +5578,13 @@
           "field": "aum",
           "source_url": "https://www.vaneck.com/us/en/investments/semiconductor-etf-smh/",
           "as_of": "2026-11-27",
-          "note": "VanEck SMH 发行人产品页 11/27 列净资产 $58.78B、官方 NAV $439.20。"
+          "note": "SMH。2026-11-27 发行人披露基金净资产 587.8000 亿美元。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.vaneck.com/us/en/investments/semiconductor-etf-smh/",
+          "as_of": "2026-11-29",
+          "note": "SMH 2026-11-29 的原文列示总费用率 0.35%。"
         }
       ]
     },
@@ -5491,7 +5598,7 @@
       "region": "us",
       "category": "行业赛道",
       "tracking_index": "标普科技精选行业",
-      "aum": "~$109B–$116B",
+      "aum": "2026-11-25 发行人披露管理资产（发行人 AUM） 1,056.3268 亿美元。",
       "fee_total_pct": "0.08%",
       "fee_num": 0.08,
       "liquidity": "S+ 级（SPDR 全系降至 0.08%！）",
@@ -5511,8 +5618,21 @@
           "source_url": "https://www.ssga.com/us/en/individual/capabilities/equities/sector-investing/sector-and-industry-etfs",
           "as_of": "2026-10-28",
           "note": "发行人的美国 Select Sector SPDR 产品表 XLK 行列年度费用率 0.08%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-technology-select-sector-spdr-etf-xlk",
+          "as_of": "2026-11-29",
+          "note": "XLK 2026-11-29 的原文列示毛费用率 0.08%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-technology-select-sector-spdr-etf-xlk",
+          "as_of": "2026-11-25",
+          "note": "XLK。2026-11-25 发行人披露管理资产（发行人 AUM） 1,056.3268 亿美元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "XLF",
@@ -5524,7 +5644,7 @@
       "region": "us",
       "category": "行业赛道",
       "tracking_index": "标普金融精选行业",
-      "aum": "~$51.1B",
+      "aum": "2026-11-25 发行人披露管理资产（发行人 AUM） 533.2063 亿美元。",
       "fee_total_pct": "0.08%",
       "fee_num": 0.08,
       "liquidity": "S 级（降至 0.08%）",
@@ -5538,13 +5658,25 @@
       "action_role": "红灯稳健底座",
       "otc_feeder": "美股防弹衣金融主力",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
           "field": "fee_total_pct",
           "source_url": "https://www.ssga.com/us/en/individual/capabilities/equities/sector-investing/sector-and-industry-etfs",
           "as_of": "2026-10-28",
           "note": "发行人的美国 Select Sector SPDR 产品表 XLF 行列年度费用率 0.08%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-financial-select-sector-spdr-etf-xlf",
+          "as_of": "2026-11-29",
+          "note": "XLF 2026-11-29 的原文列示毛费用率 0.08%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-financial-select-sector-spdr-etf-xlf",
+          "as_of": "2026-11-25",
+          "note": "XLF。2026-11-25 发行人披露管理资产（发行人 AUM） 533.2063 亿美元。"
         }
       ]
     },
@@ -5558,7 +5690,7 @@
       "region": "us",
       "category": "行业赛道",
       "tracking_index": "标普能源精选行业",
-      "aum": "~$37.5B–$38.6B",
+      "aum": "2026-11-25 发行人披露管理资产（发行人 AUM） 382.1164 亿美元。",
       "fee_total_pct": "0.08%",
       "fee_num": 0.08,
       "liquidity": "S 级（降至 0.08%）",
@@ -5578,8 +5710,21 @@
           "source_url": "https://www.ssga.com/us/en/individual/capabilities/equities/sector-investing/sector-and-industry-etfs",
           "as_of": "2026-10-28",
           "note": "发行人的美国 Select Sector SPDR 产品表 XLE 行列年度费用率 0.08%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-energy-select-sector-spdr-etf-xle",
+          "as_of": "2026-11-29",
+          "note": "XLE 2026-11-29 的原文列示毛费用率 0.08%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-energy-select-sector-spdr-etf-xle",
+          "as_of": "2026-11-25",
+          "note": "XLE。2026-11-25 发行人披露管理资产（发行人 AUM） 382.1164 亿美元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "XLV",
@@ -5591,7 +5736,7 @@
       "region": "us",
       "category": "行业赛道",
       "tracking_index": "标普医疗保健精选",
-      "aum": "~$46.6B–$49.1B",
+      "aum": "2026-11-25 发行人披露管理资产（发行人 AUM） 476.3155 亿美元。",
       "fee_total_pct": "0.08%",
       "fee_num": 0.08,
       "liquidity": "S 级（降至 0.08%）",
@@ -5611,8 +5756,21 @@
           "source_url": "https://www.ssga.com/us/en/individual/capabilities/equities/sector-investing/sector-and-industry-etfs",
           "as_of": "2026-10-28",
           "note": "发行人的美国 Select Sector SPDR 产品表 XLV 行列年度费用率 0.08%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-health-care-select-sector-spdr-etf-xlv",
+          "as_of": "2026-11-29",
+          "note": "XLV 2026-11-29 的原文列示毛费用率 0.08%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-health-care-select-sector-spdr-etf-xlv",
+          "as_of": "2026-11-25",
+          "note": "XLV。2026-11-25 发行人披露管理资产（发行人 AUM） 476.3155 亿美元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "XLP",
@@ -5624,7 +5782,7 @@
       "region": "us",
       "category": "行业赛道",
       "tracking_index": "标普必选消费精选",
-      "aum": "~$14.9B–$15.1B",
+      "aum": "2026-11-25 发行人披露管理资产（发行人 AUM） 159.5804 亿美元。",
       "fee_total_pct": "0.08%",
       "fee_num": 0.08,
       "liquidity": "A+ 级（⚠️ 高估值伪防御！）",
@@ -5644,8 +5802,21 @@
           "source_url": "https://www.ssga.com/us/en/individual/capabilities/equities/sector-investing/sector-and-industry-etfs",
           "as_of": "2026-10-28",
           "note": "发行人的美国 Select Sector SPDR 产品表 XLP 行列年度费用率 0.08%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-consumer-staples-select-sector-spdr-etf-xlp",
+          "as_of": "2026-11-29",
+          "note": "XLP 2026-11-29 的原文列示毛费用率 0.08%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-consumer-staples-select-sector-spdr-etf-xlp",
+          "as_of": "2026-11-25",
+          "note": "XLP。2026-11-25 发行人披露管理资产（发行人 AUM） 159.5804 亿美元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "XLI",
@@ -5657,7 +5828,7 @@
       "region": "us",
       "category": "行业赛道",
       "tracking_index": "标普工业精选行业",
-      "aum": "~$29B–$34B",
+      "aum": "2026-11-25 发行人披露管理资产（发行人 AUM） 297.7747 亿美元。",
       "fee_total_pct": "0.08%",
       "fee_num": 0.08,
       "liquidity": "S 级（降至 0.08%）",
@@ -5677,8 +5848,21 @@
           "source_url": "https://www.ssga.com/us/en/individual/capabilities/equities/sector-investing/sector-and-industry-etfs",
           "as_of": "2026-10-28",
           "note": "发行人的美国 Select Sector SPDR 产品表 XLI 行列年度费用率 0.08%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-industrial-select-sector-spdr-etf-xli",
+          "as_of": "2026-11-29",
+          "note": "XLI 2026-11-29 的原文列示毛费用率 0.08%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-industrial-select-sector-spdr-etf-xli",
+          "as_of": "2026-11-25",
+          "note": "XLI。2026-11-25 发行人披露管理资产（发行人 AUM） 297.7747 亿美元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "XLC",
@@ -5690,7 +5874,7 @@
       "region": "us",
       "category": "行业赛道",
       "tracking_index": "标普通信服务精选",
-      "aum": "~$21.6B–$22.5B",
+      "aum": "2026-11-25 发行人披露管理资产（发行人 AUM） 217.4172 亿美元。",
       "fee_total_pct": "0.08%",
       "fee_num": 0.08,
       "liquidity": "A+ 级（降至 0.08%）",
@@ -5710,8 +5894,21 @@
           "source_url": "https://www.ssga.com/us/en/individual/capabilities/equities/sector-investing/sector-and-industry-etfs",
           "as_of": "2026-10-28",
           "note": "发行人的美国 Select Sector SPDR 产品表 XLC 行列年度费用率 0.08%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-communication-services-select-sector-spdr-etf-xlc",
+          "as_of": "2026-11-29",
+          "note": "XLC 2026-11-29 的原文列示毛费用率 0.08%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-communication-services-select-sector-spdr-etf-xlc",
+          "as_of": "2026-11-25",
+          "note": "XLC。2026-11-25 发行人披露管理资产（发行人 AUM） 217.4172 亿美元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "SGOV",
@@ -5793,7 +5990,7 @@
       "region": "us",
       "category": "美元现金盾",
       "tracking_index": "0-3 月美国国库券",
-      "aum": "~$14.4B–$14.7B",
+      "aum": "2026-09-30 发行人披露基金净资产 127.5600 亿美元，ETF 份额净资产 127.5600 亿美元。",
       "fee_total_pct": "0.06%",
       "fee_num": 0.06,
       "liquidity": "纳斯达克 2026-11-27 常规收盘 75.76 美元。查看当前成交盘和买卖价差。",
@@ -5807,7 +6004,7 @@
       "action_role": "红灯现金盾",
       "otc_feeder": "可比较直接持有国库券及爱尔兰注册的 IB01",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
           "field": "tax_and_rules",
@@ -5826,6 +6023,18 @@
           "source_url": "https://api.nasdaq.com/api/quote/VBIL/info?assetclass=etf",
           "as_of": "2026-11-27",
           "note": "纳斯达克本所上市标的 VBIL 的常规时段报价字段与项目同日 K 线收盘数一致。此查询页会随市场日滚动。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://fund-docs.vanguard.com/FV042.pdf",
+          "as_of": "2026-09-30",
+          "note": "VBIL 2026-09-30 的原文列示总费用率 0.06%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://fund-docs.vanguard.com/FV042.pdf",
+          "as_of": "2026-09-30",
+          "note": "VBIL。2026-09-30 发行人披露基金净资产 127.5600 亿美元，ETF 份额净资产 127.5600 亿美元。"
         }
       ]
     },
@@ -5839,7 +6048,7 @@
       "region": "us",
       "category": "美元债券",
       "tracking_index": "彭博美国 0-5 年 TIPS",
-      "aum": "~$21.3B",
+      "aum": "2026-09-30 发行人披露 ETF 份额资产 208.5000 亿美元（发行人资产列）。",
       "fee_total_pct": "0.03%",
       "fee_num": 0.03,
       "liquidity": "纳斯达克 2026-11-27 常规收盘 48.73 美元。查看当前成交盘和买卖价差。",
@@ -5871,8 +6080,21 @@
           "source_url": "https://api.nasdaq.com/api/quote/VTIP/info?assetclass=etf",
           "as_of": "2026-11-27",
           "note": "纳斯达克本所上市标的 VTIP 的常规时段报价字段与项目同日 K 线收盘数一致。此查询页会随市场日滚动。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://workplace.vanguard.com/assets/corp/fund_communications/pdf_publish/us-products/investment-profiles/3365.pdf",
+          "as_of": "2026-11-29",
+          "note": "VTIP 2026-01 的资料列示总费用率 0.03%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://workplace.vanguard.com/assets/corp/fund_communications/pdf_publish/us-products/investment-profiles/3365.pdf",
+          "as_of": "2026-09-30",
+          "note": "VTIP。2026-09-30 发行人披露ETF 份额资产 208.5000 亿美元（发行人资产列）。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "SHY",
@@ -5884,7 +6106,7 @@
       "region": "us",
       "category": "美元债券",
       "tracking_index": "ICE 1-3 年美国国债",
-      "aum": "~$26.7B",
+      "aum": "2026-11-27 发行人披露基金净资产 270.7487 亿美元。",
       "fee_total_pct": "0.15%",
       "fee_num": 0.15,
       "liquidity": "纳斯达克 2026-11-27 常规收盘 81.62 美元。查看当前成交盘和买卖价差。",
@@ -5922,8 +6144,21 @@
           "source_url": "https://api.nasdaq.com/api/quote/SHY/info?assetclass=etf",
           "as_of": "2026-11-27",
           "note": "纳斯达克本所上市标的 SHY 的常规时段报价字段与项目同日 K 线收盘数一致。此查询页会随市场日滚动。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.ishares.com/us/products/etf-investments",
+          "as_of": "2026-11-29",
+          "note": "SHY 2026-11-29 的原文列示毛费用率 0.15%、净费用率 0.15%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.ishares.com/us/products/239452/ishares-1-3-year-treasury-bond-etf",
+          "as_of": "2026-11-27",
+          "note": "SHY。2026-11-27 发行人披露基金净资产 270.7487 亿美元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "TLT",
@@ -5935,7 +6170,7 @@
       "region": "us",
       "category": "美元债券",
       "tracking_index": "ICE 20+ 年美国国债",
-      "aum": "~$48.4B–$49.5B",
+      "aum": "2026-11-27 发行人披露基金净资产 490.8384 亿美元。",
       "fee_total_pct": "0.15%",
       "fee_num": 0.15,
       "liquidity": "纳斯达克 2026-11-27 常规收盘 81.27 美元。查看当前成交盘和买卖价差。",
@@ -5949,7 +6184,7 @@
       "action_role": "分歧观察",
       "otc_feeder": "中长端折中看 IEF（7–10Y，久期 6.8 年）",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
           "field": "tax_and_rules",
@@ -5974,6 +6209,18 @@
           "source_url": "https://api.nasdaq.com/api/quote/TLT/info?assetclass=etf",
           "as_of": "2026-11-27",
           "note": "纳斯达克本所上市标的 TLT 的常规时段报价字段与项目同日 K 线收盘数一致。此查询页会随市场日滚动。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.ishares.com/us/products/etf-investments",
+          "as_of": "2026-11-29",
+          "note": "TLT 2026-11-29 的原文列示毛费用率 0.15%、净费用率 0.15%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.ishares.com/us/products/239454/ishares-20%20-year-treasury-bond-etf",
+          "as_of": "2026-11-27",
+          "note": "TLT。2026-11-27 发行人披露基金净资产 490.8384 亿美元。"
         }
       ]
     },
@@ -5987,7 +6234,7 @@
       "region": "us",
       "category": "宽基核心",
       "tracking_index": "Morningstar 美国全市场指数（原 CRSP 美国全市场指数）",
-      "aum": "~$689B",
+      "aum": "2026-08-31 发行人披露基金净资产 23,436.0000 亿美元，ETF 份额净资产 6,901.0000 亿美元。",
       "fee_total_pct": "0.03%",
       "fee_num": 0.03,
       "liquidity": "S+ 级（全美大中小盘一键打包）",
@@ -6013,8 +6260,21 @@
           "source_url": "https://advisors.vanguard.com/investments/products/vti/vanguard-total-stock-market-etf",
           "as_of": "2026-04-28",
           "note": "发行人产品页列 VTI 最新费用率 0.03%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://advisors.vanguard.com/investments/products/vti/vanguard-total-stock-market-etf?source=autosugg",
+          "as_of": "2026-04-28",
+          "note": "VTI 2026-04-28 的原文列示总费用率 0.03%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://advisors.vanguard.com/investments/products/vti/vanguard-total-stock-market-etf?source=autosugg",
+          "as_of": "2026-08-31",
+          "note": "VTI。2026-08-31 发行人披露基金净资产 23,436.0000 亿美元，ETF 份额净资产 6,901.0000 亿美元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "VUG",
@@ -6026,7 +6286,7 @@
       "region": "us",
       "category": "科技宽基",
       "tracking_index": "Morningstar 美国大盘成长指数（原 CRSP 美国大盘成长指数）",
-      "aum": "~$370.5B",
+      "aum": "2026-08-31 发行人披露基金净资产 3,846.0000 亿美元，ETF 份额净资产 2,270.0000 亿美元。",
       "fee_total_pct": "0.03%",
       "fee_num": 0.03,
       "liquidity": "S+ 级（2026 降至 0.03%！）",
@@ -6051,9 +6311,16 @@
           "field": "fee_total_pct",
           "source_url": "https://advisors.vanguard.com/investments/products/vug/vanguard-growth-etf",
           "as_of": "2026-04-28",
-          "note": "发行人产品页列 VUG 最新费用率 0.03%。"
+          "note": "VUG 2026-04-28 的原文列示总费用率 0.03%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://advisors.vanguard.com/investments/products/vug/vanguard-growth-etf",
+          "as_of": "2026-08-31",
+          "note": "VUG。2026-08-31 发行人披露基金净资产 3,846.0000 亿美元，ETF 份额净资产 2,270.0000 亿美元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "USFR",
@@ -6065,7 +6332,7 @@
       "region": "us",
       "category": "美元现金盾",
       "tracking_index": "彭博美国浮息国债指数 (FRN)",
-      "aum": "~$22.2B",
+      "aum": "2026-11-27 发行人披露基金总资产 223.5303 亿美元（发行人总资产列）。",
       "fee_total_pct": "0.15%",
       "fee_num": 0.15,
       "liquidity": "S 级（加息周期利率重置最快）",
@@ -6091,8 +6358,27 @@
           "source_url": "https://www.wisdomtree.com/us/products/fixed-income",
           "as_of": "2026-11-25",
           "note": "发行人美国固收基金目录将 USFR 的总、净费用率同列 0.15%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.wisdomtree.com/us/products/fixed-income/usfr",
+          "as_of": "2026-11-27",
+          "note": "USFR 2026-11-27 的原文列示净费用率 0.15%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.wisdomtree.com/us/products/fixed-income/usfr",
+          "as_of": "2026-11-27",
+          "note": "USFR。2026-11-27 发行人披露基金总资产 223.5303 亿美元（发行人总资产列）。同日产品总表 Assets Under Mgmt $(000) 列报 22,353,033.22 千美元。两处相差 660 美元，分别保留。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.wisdomtree.com/us/products",
+          "as_of": "2026-11-27",
+          "note": "USFR 发行人基金列表另列管理资产（Assets Under Mgmt $(000)）22,353,033.22 千美元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "BND",
@@ -6104,7 +6390,7 @@
       "region": "us",
       "category": "美元债券",
       "tracking_index": "彭博美国综合浮调债券指数",
-      "aum": "~$167B",
+      "aum": "2026-08-31 发行人披露基金净资产 3,989.0000 亿美元，ETF 份额净资产 1,633.0000 亿美元。",
       "fee_total_pct": "0.03%",
       "fee_num": 0.03,
       "liquidity": "纳斯达克 2026-11-27 常规收盘 71.38 美元。查看当前成交盘和买卖价差。",
@@ -6118,7 +6404,7 @@
       "action_role": "红灯稳健底座",
       "otc_feeder": "纯无波动现金盾优先 IB01 / SGOV / USFR",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
           "field": "tax_and_rules",
@@ -6137,6 +6423,18 @@
           "source_url": "https://api.nasdaq.com/api/quote/BND/info?assetclass=etf",
           "as_of": "2026-11-27",
           "note": "纳斯达克本所上市标的 BND 的常规时段报价字段与项目同日 K 线收盘数一致。此查询页会随市场日滚动。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://advisors.vanguard.com/investments/products/bnd/vanguard-total-bond-market-etf?cmpgn=FAS%3APS%3AXX%3AFAS%3A09052023%3ABG%3ADM%3AVN~BG_LB~FAS_KC~NB_UN~AFIProductETF_MT~Broad%3ANOTARG%3ANONE%3ABND%3AXX.)",
+          "as_of": "2026-04-28",
+          "note": "BND 2026-04-28 的原文列示总费用率 0.03%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://advisors.vanguard.com/investments/products/bnd/vanguard-total-bond-market-etf?cmpgn=FAS%3APS%3AXX%3AFAS%3A09052023%3ABG%3ADM%3AVN~BG_LB~FAS_KC~NB_UN~AFIProductETF_MT~Broad%3ANOTARG%3ANONE%3ABND%3AXX.)",
+          "as_of": "2026-08-31",
+          "note": "BND。2026-08-31 发行人披露基金净资产 3,989.0000 亿美元，ETF 份额净资产 1,633.0000 亿美元。"
         }
       ]
     },
@@ -6150,7 +6448,7 @@
       "region": "us",
       "category": "美元债券",
       "tracking_index": "ICE BofA 美国高收益受限指数",
-      "aum": "~$27.2B",
+      "aum": "2026-11-27 发行人披露基金净资产 274.1572 亿美元。",
       "fee_total_pct": "0.08%",
       "fee_num": 0.08,
       "liquidity": "S 级（比老牌 HYG 0.49% 省 41bp！）",
@@ -6176,8 +6474,21 @@
           "source_url": "https://www.ishares.com/us/products/etf-investments",
           "as_of": "2026-11-25",
           "note": "贝莱德美国 ETF 与 ETP 目录 USHY 行的净、总费用率栏；同一份额逐码核对。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.ishares.com/us/products/etf-investments",
+          "as_of": "2026-11-29",
+          "note": "USHY 2026-11-29 的原文列示毛费用率 0.08%、净费用率 0.08%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.ishares.com/us/products/291299/ishares-broad-usd-high-yield-corporate-bond-etf",
+          "as_of": "2026-11-27",
+          "note": "USHY。2026-11-27 发行人披露基金净资产 274.1572 亿美元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "XLU",
@@ -6189,7 +6500,7 @@
       "region": "us",
       "category": "行业赛道",
       "tracking_index": "标普公用事业精选行业",
-      "aum": "~$23.3B",
+      "aum": "2026-11-25 发行人披露管理资产（发行人 AUM） 232.9329 亿美元。",
       "fee_total_pct": "0.08%",
       "fee_num": 0.08,
       "liquidity": "S 级（2026 降至 0.08%）",
@@ -6209,8 +6520,21 @@
           "source_url": "https://www.ssga.com/us/en/individual/capabilities/equities/sector-investing/sector-and-industry-etfs",
           "as_of": "2026-10-28",
           "note": "发行人的美国 Select Sector SPDR 产品表 XLU 行列年度费用率 0.08%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-utilities-select-sector-spdr-etf-xlu",
+          "as_of": "2026-11-29",
+          "note": "XLU 2026-11-29 的原文列示毛费用率 0.08%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-utilities-select-sector-spdr-etf-xlu",
+          "as_of": "2026-11-25",
+          "note": "XLU。2026-11-25 发行人披露管理资产（发行人 AUM） 232.9329 亿美元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "XLY",
@@ -6222,7 +6546,7 @@
       "region": "us",
       "category": "行业赛道",
       "tracking_index": "标普可选消费精选行业",
-      "aum": "~$22.4B",
+      "aum": "2026-11-25 发行人披露管理资产（发行人 AUM） 225.1518 亿美元。",
       "fee_total_pct": "0.08%",
       "fee_num": 0.08,
       "liquidity": "S 级（2026 降至 0.08%）",
@@ -6242,8 +6566,21 @@
           "source_url": "https://www.ssga.com/us/en/individual/capabilities/equities/sector-investing/sector-and-industry-etfs",
           "as_of": "2026-10-28",
           "note": "发行人的美国 Select Sector SPDR 产品表 XLY 行列年度费用率 0.08%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-consumer-discretionary-select-sector-spdr-etf-xly",
+          "as_of": "2026-11-29",
+          "note": "XLY 2026-11-29 的原文列示毛费用率 0.08%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-consumer-discretionary-select-sector-spdr-etf-xly",
+          "as_of": "2026-11-25",
+          "note": "XLY。2026-11-25 发行人披露管理资产（发行人 AUM） 225.1518 亿美元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "XLB",
@@ -6255,7 +6592,7 @@
       "region": "us",
       "category": "行业赛道",
       "tracking_index": "标普原材料精选行业",
-      "aum": "~$8.0B",
+      "aum": "2026-11-25 发行人披露管理资产（发行人 AUM） 79.1952 亿美元。",
       "fee_total_pct": "0.08%",
       "fee_num": 0.08,
       "liquidity": "A+ 级（2026 降至 0.08%）",
@@ -6275,8 +6612,21 @@
           "source_url": "https://www.ssga.com/us/en/individual/capabilities/equities/sector-investing/sector-and-industry-etfs",
           "as_of": "2026-10-28",
           "note": "发行人的美国 Select Sector SPDR 产品表 XLB 行列年度费用率 0.08%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-materials-select-sector-spdr-etf-xlb",
+          "as_of": "2026-11-29",
+          "note": "XLB 2026-11-29 的原文列示毛费用率 0.08%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-materials-select-sector-spdr-etf-xlb",
+          "as_of": "2026-11-25",
+          "note": "XLB。2026-11-25 发行人披露管理资产（发行人 AUM） 79.1952 亿美元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "XLRE",
@@ -6288,7 +6638,7 @@
       "region": "us",
       "category": "行业赛道",
       "tracking_index": "标普房地产精选行业",
-      "aum": "~$8.1B",
+      "aum": "2026-11-25 发行人披露管理资产（发行人 AUM） 82.9259 亿美元。",
       "fee_total_pct": "0.08%",
       "fee_num": 0.08,
       "liquidity": "A+ 级（2026 降至 0.08%）",
@@ -6302,13 +6652,25 @@
       "action_role": "分歧观察",
       "otc_feeder": "人民币公募 REITs 详见多元渠道 07",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
           "field": "fee_total_pct",
           "source_url": "https://www.ssga.com/us/en/individual/capabilities/equities/sector-investing/sector-and-industry-etfs",
           "as_of": "2026-10-28",
           "note": "发行人的美国 Select Sector SPDR 产品表 XLRE 行列年度费用率 0.08%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-real-estate-select-sector-spdr-etf-xlre",
+          "as_of": "2026-11-29",
+          "note": "XLRE 2026-11-29 的原文列示毛费用率 0.08%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.ssga.com/us/en/intermediary/etfs/state-street-real-estate-select-sector-spdr-etf-xlre",
+          "as_of": "2026-11-25",
+          "note": "XLRE。2026-11-25 发行人披露管理资产（发行人 AUM） 82.9259 亿美元。"
         }
       ]
     },
@@ -6322,7 +6684,7 @@
       "region": "us",
       "category": "行业赛道",
       "tracking_index": "ICE 半导体指数 (30 只美上市芯片)",
-      "aum": "~$35B",
+      "aum": "2026-11-27 发行人披露基金净资产 343.0530 亿美元。",
       "fee_total_pct": "0.33%",
       "fee_num": 0.33,
       "liquidity": "纳斯达克 2026-11-27 常规收盘 134.07 美元。查看当前成交盘和买卖价差。",
@@ -6348,8 +6710,21 @@
           "source_url": "https://api.nasdaq.com/api/quote/SOXX/info?assetclass=etf",
           "as_of": "2026-11-27",
           "note": "纳斯达克本所上市标的 SOXX 的常规时段报价字段与项目同日 K 线收盘数一致。此查询页会随市场日滚动。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.ishares.com/us/products/etf-investments",
+          "as_of": "2026-11-29",
+          "note": "SOXX 2026-11-29 的原文列示毛费用率 0.33%、净费用率 0.33%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.ishares.com/us/products/239705/ishares-semiconductor-etf",
+          "as_of": "2026-11-27",
+          "note": "SOXX。2026-11-27 发行人披露基金净资产 343.0530 亿美元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "IB01",
@@ -6361,7 +6736,7 @@
       "region": "us",
       "category": "美元现金盾",
       "tracking_index": "ICE 美国短期国债指数（美元）",
-      "aum": "200.5 亿美元（2026-11-27 本累积份额净资产；全基金 274.8 亿美元）",
+      "aum": "2026-11-27 发行人披露基金净资产 274.7804 亿美元，美元累积份额净资产 200.5179 亿美元。",
       "fee_total_pct": "0.07%",
       "fee_num": 0.07,
       "liquidity": "S 级（伦交所美元计价）",
@@ -6382,6 +6757,18 @@
           "source_url": "https://www.ishares.com/uk/individual/en/products/307243/ishares-treasury-bond-0-1yr-ucits-etf-ib01",
           "as_of": "2026-11-27",
           "note": "贝莱德英国产品页 11/27 列本累积份额净资产 200.5 亿美元、全基金 274.8 亿美元、官方 NAV 122.77 美元。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.ishares.com/uk/individual/en/products/307243/ishares-treasury-bond-0-1yr-ucits-etf",
+          "as_of": "2026-11-29",
+          "note": "IB01 2026-11-29 的原文列示总费用率 0.07%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.ishares.com/uk/individual/en/products/307243/ishares-treasury-bond-0-1yr-ucits-etf",
+          "as_of": "2026-11-27",
+          "note": "IB01。2026-11-27 发行人披露基金净资产 274.7804 亿美元，美元累积份额净资产 200.5179 亿美元。"
         }
       ]
     },
@@ -6395,7 +6782,7 @@
       "region": "us",
       "category": "宽基核心",
       "tracking_index": "标普 500 指数",
-      "aum": "累积份额 $36.996B / 全部份额 $89.402B（均截至 2026-10-31 发行人官数）",
+      "aum": "2026-10-31 发行人披露基金总资产 894.0200 亿美元，美元累积份额资产 369.9600 亿美元。",
       "fee_total_pct": "0.07%",
       "fee_num": 0.07,
       "liquidity": "S 级（单股低价亲民）",
@@ -6428,6 +6815,18 @@
           "source_url": "https://apidata.londonstockexchange.com/rdp/v1/pricing?ric=VUAA.L",
           "as_of": "2026-11-27",
           "note": "伦敦证券交易所官方接口 OFF_CLOSE、OFF_CLS_DT 与币种字段核实 VUAA.L 美元柜台 2026-11-27 官收 141.06 美元（+0.70%）。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://fund-docs.vanguard.com/SandP_500_UCITS_ETF_USD_Accumulating_9694_EU_INT_UK_EN.pdf",
+          "as_of": "2026-10-31",
+          "note": "VUAA 2026-10-31 的原文列示经常性开支 0.07%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://fund-docs.vanguard.com/SandP_500_UCITS_ETF_USD_Accumulating_9694_EU_INT_UK_EN.pdf",
+          "as_of": "2026-10-31",
+          "note": "VUAA。2026-10-31 发行人披露基金总资产 894.0200 亿美元，美元累积份额资产 369.9600 亿美元。"
         }
       ]
     },
@@ -6441,7 +6840,7 @@
       "region": "global",
       "category": "全球分散",
       "tracking_index": "FTSE All-World 全球总盘",
-      "aum": "累积份额 $62.185B / 全部份额 $88.844B（均截至 2026-10-31 发行人官数）",
+      "aum": "2026-10-31 发行人披露基金总资产 888.4400 亿美元，美元累积份额资产 621.8500 亿美元。",
       "fee_total_pct": "0.14%",
       "fee_num": 0.14,
       "liquidity": "S 级（2026 大降费至 0.14%！）",
@@ -6474,6 +6873,18 @@
           "source_url": "https://apidata.londonstockexchange.com/rdp/v1/pricing?ric=VWRA.L",
           "as_of": "2026-11-27",
           "note": "伦敦证券交易所官方接口 OFF_CLOSE、OFF_CLS_DT 与币种字段核实 VWRA.L 美元柜台 2026-11-27 官收 180.98 美元（+0.89%）。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://fund-docs.vanguard.com/FTSE_All-World_UCITS_ETF_USD_Accumulating_9679_INT_OFF_ETF_EN.pdf?domicile=IE",
+          "as_of": "2026-10-31",
+          "note": "VWRA 2026-10-31 的原文列示经常性开支 0.14%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://fund-docs.vanguard.com/FTSE_All-World_UCITS_ETF_USD_Accumulating_9679_INT_OFF_ETF_EN.pdf?domicile=IE",
+          "as_of": "2026-10-31",
+          "note": "VWRA。2026-10-31 发行人披露基金总资产 888.4400 亿美元，美元累积份额资产 621.8500 亿美元。"
         }
       ]
     },
@@ -6585,7 +6996,7 @@
       "region": "us",
       "category": "宽基核心",
       "tracking_index": "标普 500 净总回报指数",
-      "aum": "$150.69B（2026-11-27 本累积份额；全基金 $153.83B）",
+      "aum": "2026-11-27 发行人披露基金净资产 1,538.3469 亿美元，美元累积份额净资产 1,506.9071 亿美元。",
       "fee_total_pct": "0.07%",
       "fee_num": 0.07,
       "liquidity": "S+ 级（欧洲最大标普 500 旗舰）",
@@ -6606,6 +7017,18 @@
           "source_url": "https://www.ishares.com/uk/individual/en/products/253743/ishares-sp-500-b-ucits-etf-acc-fund",
           "as_of": "2026-11-27",
           "note": "贝莱德英国产品页 11/27 列本累积份额资产 $150.69B、全基金 $153.83B、官方 NAV $788.18。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.ishares.com/uk/individual/en/products/253743/ishares-core-s-p-500-ucits-etf",
+          "as_of": "2026-11-29",
+          "note": "CSPX 2026-11-29 的原文列示总费用率 0.07%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.ishares.com/uk/individual/en/products/253743/ishares-core-s-p-500-ucits-etf",
+          "as_of": "2026-11-27",
+          "note": "CSPX。2026-11-27 发行人披露基金净资产 1,538.3469 亿美元，美元累积份额净资产 1,506.9071 亿美元。"
         }
       ]
     },
@@ -6671,7 +7094,7 @@
       "region": "us",
       "category": "风格与防御",
       "tracking_index": "标普 500 等权重指数",
-      "aum": "~€12.1B",
+      "aum": "2026-10-30 发行人资料列基金总资产 159.90 亿美元，1C 累积份额每份净值 122.85 美元。",
       "fee_total_pct": "0.15%",
       "fee_num": 0.15,
       "liquidity": "S 级（费率 0.15% 竟比美版 RSP 0.20% 还便宜！）",
@@ -6685,13 +7108,25 @@
       "action_role": "红灯稳健底座",
       "otc_feeder": "可与美国上市 RSP 比较指数跟踪、费用及各自交易条件。",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
           "field": "fee_total_pct",
           "source_url": "https://etf.dws.com/en-gb/IE00BLNMYC90-s-p-500-equal-weight-ucits-etf-1c/",
           "as_of": "2026-10-19",
           "note": "发行人代码 IE00BLNMYC90 的产品页列 All-in fee 0.15%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://etf.dws.com/download/asset/ca4bf3ca-9cf0-4594-b9b8-765cd368673c",
+          "as_of": "2026-10-30",
+          "note": "1C 累积份额（IE00BLNMYC90）发行人月报列综合费率 0.15%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://etf.dws.com/download/asset/ca4bf3ca-9cf0-4594-b9b8-765cd368673c",
+          "as_of": "2026-10-30",
+          "note": "2026-10-30 发行人资料列基金总资产 159.90 亿美元，1C 累积份额每份净值 122.85 美元。"
         }
       ]
     },
@@ -6757,7 +7192,7 @@
       "region": "global",
       "category": "全球分散",
       "tracking_index": "富时全球全市场指数 (FTSE Global All Cap)",
-      "aum": "~$82.8B",
+      "aum": "2026-09-30 发行人披露基金净资产 1,011.8200 亿美元，ETF 份额净资产 817.5200 亿美元。",
       "fee_total_pct": "0.06%",
       "fee_num": 0.06,
       "liquidity": "S 级（一基买遍全球近万只股）",
@@ -6777,8 +7212,21 @@
           "source_url": "https://advisors.vanguard.com/investments/products/vt/vanguard-total-world-stock-etf",
           "as_of": "2026-02-27",
           "note": "发行人产品页列 2026 年 2 月 27 日费率为 0.06%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://workplace.vanguard.com/assets/corp/fund_communications/pdf_publish/us-products/fact-sheet/F3141.pdf",
+          "as_of": "2026-09-30",
+          "note": "VT 2026-09-30 的原文列示总费用率 0.06%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://workplace.vanguard.com/assets/corp/fund_communications/pdf_publish/us-products/fact-sheet/F3141.pdf",
+          "as_of": "2026-09-30",
+          "note": "VT。2026-09-30 发行人披露基金净资产 1,011.8200 亿美元，ETF 份额净资产 817.5200 亿美元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "VXUS",
@@ -6790,7 +7238,7 @@
       "region": "global",
       "category": "全球分散",
       "tracking_index": "富时全球除美国全市场指数",
-      "aum": "~$160.6B",
+      "aum": "2026-08-31 发行人披露基金净资产 6,657.0000 亿美元，ETF 份额净资产 1,649.0000 亿美元。",
       "fee_total_pct": "0.05%",
       "fee_num": 0.05,
       "liquidity": "S+ 级（非美股票最低费巨无霸）",
@@ -6804,13 +7252,19 @@
       "action_role": "非美分散卫星",
       "otc_feeder": "搭配 VTI（0.03%）可自定义全球配比",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
           "field": "fee_total_pct",
           "source_url": "https://advisors.vanguard.com/investments/products/vxus/vanguard-total-international-stock-etf",
           "as_of": "2026-02-27",
-          "note": "发行人产品页列 2026 年 2 月 27 日费率为 0.05%。"
+          "note": "VXUS 2026-02-27 的原文列示总费用率 0.05%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://advisors.vanguard.com/investments/products/vxus/vanguard-total-international-stock-etf",
+          "as_of": "2026-08-31",
+          "note": "VXUS。2026-08-31 发行人披露基金净资产 6,657.0000 亿美元，ETF 份额净资产 1,649.0000 亿美元。"
         }
       ]
     },
@@ -6824,7 +7278,7 @@
       "region": "eu",
       "category": "非美海外",
       "tracking_index": "富时欧洲发达全市场指数",
-      "aum": "~$37.1B",
+      "aum": "2026-09-30 发行人披露基金净资产 371.7400 亿美元，ETF 份额净资产 295.8500 亿美元。",
       "fee_total_pct": "0.06%",
       "fee_num": 0.06,
       "liquidity": "S 级（美股市场最大欧洲宽基）",
@@ -6838,13 +7292,25 @@
       "action_role": "非美分散卫星",
       "otc_feeder": "境内人民币通道另看 513030（德国）/ 513080（法国）",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
           "field": "fee_total_pct",
           "source_url": "https://advisors.vanguard.com/investments/products/vgk/vanguard-ftse-europe-etf",
           "as_of": "2026-02-27",
           "note": "发行人产品页列 2026 年 2 月 27 日费率为 0.06%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://fund-docs.vanguard.com/F0963.pdf",
+          "as_of": "2026-09-30",
+          "note": "VGK 2026-09-30 的原文列示总费用率 0.06%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://fund-docs.vanguard.com/F0963.pdf",
+          "as_of": "2026-09-30",
+          "note": "VGK。2026-09-30 发行人披露基金净资产 371.7400 亿美元，ETF 份额净资产 295.8500 亿美元。"
         }
       ]
     },
@@ -6858,7 +7324,7 @@
       "region": "apac_em",
       "category": "非美海外",
       "tracking_index": "富时新兴市场全市场指数（不含韩国）",
-      "aum": "~$110B",
+      "aum": "2026-09-30 发行人披露基金净资产 1,646.5300 亿美元，ETF 份额净资产 1,254.1600 亿美元。",
       "fee_total_pct": "0.06%",
       "fee_num": 0.06,
       "liquidity": "S+ 级（千亿美元新兴市场低费霸主）",
@@ -6878,8 +7344,21 @@
           "source_url": "https://advisors.vanguard.com/investments/products/vwo/vanguard-ftse-emerging-markets-etf",
           "as_of": "2026-02-27",
           "note": "发行人产品页列 VWO 最新费用率 0.06%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://fund-docs.vanguard.com/FA0964_MX.pdf",
+          "as_of": "2026-09-30",
+          "note": "VWO 2026-09-30 的原文列示总费用率 0.06%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://fund-docs.vanguard.com/FA0964_MX.pdf",
+          "as_of": "2026-09-30",
+          "note": "VWO。2026-09-30 发行人披露基金净资产 1,646.5300 亿美元，ETF 份额净资产 1,254.1600 亿美元。"
         }
-      ]
+      ],
+      "updated_at": "2026-11-29"
     },
     {
       "code": "IEMG",
@@ -6891,7 +7370,7 @@
       "region": "apac_em",
       "category": "非美海外",
       "tracking_index": "MSCI 新兴市场可投资市场指数 (IMI)",
-      "aum": "~$136B",
+      "aum": "2026-11-27 发行人披露基金净资产 1,390.2340 亿美元。",
       "fee_total_pct": "0.09%",
       "fee_num": 0.09,
       "liquidity": "S+ 级（全球规模最大新兴市场 ETF）",
@@ -6905,13 +7384,25 @@
       "action_role": "非美分散卫星",
       "otc_feeder": "不含韩国更省 3bp 看 VWO（0.06%）",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
           "field": "fee_total_pct",
           "source_url": "https://www.ishares.com/us/products/etf-investments",
           "as_of": "2026-11-25",
           "note": "贝莱德美国 ETF 与 ETP 目录 IEMG 行的净、总费用率栏；同一份额逐码核对。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.ishares.com/us/products/etf-investments",
+          "as_of": "2026-11-29",
+          "note": "IEMG 2026-11-29 的原文列示毛费用率 0.09%、净费用率 0.09%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.ishares.com/us/products/244050/ishares-core-msci-emerging-markets-etf",
+          "as_of": "2026-11-27",
+          "note": "IEMG。2026-11-27 发行人披露基金净资产 1,390.2340 亿美元。"
         }
       ]
     },
@@ -9095,7 +9586,7 @@
       "region": "global",
       "category": "黄金（红灯锁）",
       "tracking_index": "LBMA 伦敦实物金价",
-      "aum": "$69.34 亿美元（$6.934B，11/27 发行人官数）",
+      "aum": "2026-11-27 发行人披露基金净资产 69.3351 亿美元。",
       "fee_total_pct": "0.09%",
       "fee_num": 0.09,
       "liquidity": "S 级（低费实物金 ETP，仅建档）",
@@ -9122,6 +9613,18 @@
           "source_url": "https://www.sec.gov/Archives/edgar/data/1759124/000143774926035537/iaum20260930_10q.htm",
           "as_of": "2026-09-30",
           "note": "SEC Form 10-Q 披露 IAUM 减免前发起人年费 0.09%，预计至 2027-06-30 实施费用减免至不高于 0.07%；维持黄金红灯停新仓 0%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.ishares.com/us/products/etf-investments",
+          "as_of": "2026-11-29",
+          "note": "IAUM 2026-11-29 的原文列示毛费用率 0.09%、净费用率 0.09%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.ishares.com/us/products/306979/ishares-gold-trust-micro",
+          "as_of": "2026-11-27",
+          "note": "IAUM。2026-11-27 发行人披露基金净资产 69.3351 亿美元。"
         }
       ]
     },
@@ -9453,7 +9956,7 @@
       "region": "global",
       "category": "黄金（红灯锁）",
       "tracking_index": "NYSE Arca 全球黄金矿商指数",
-      "aum": "~$24.77B（11/27 官方）",
+      "aum": "2026-11-27 发行人披露基金净资产 247.7000 亿美元。",
       "fee_total_pct": "0.51%",
       "fee_num": 0.51,
       "liquidity": "S 级（全球最大金矿股旗舰，仅建档参照）",
@@ -9467,13 +9970,25 @@
       "action_role": "红灯暂停新买",
       "otc_feeder": "当前新仓 0%·严禁新买（仅作 GDX/GLD 比值观察档案）",
       "gold_locked": true,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
           "field": "fee_total_pct",
           "source_url": "https://www.vaneck.com/us/en/investments/gold-miners-etf-gdx-fact-sheet.pdf",
           "as_of": "2026-10-31",
           "note": "发行人产品资料列净费用率 0.51%。"
+        },
+        {
+          "field": "fee_total_pct",
+          "source_url": "https://www.vaneck.com/us/en/investments/gold-miners-etf-gdx/",
+          "as_of": "2026-11-29",
+          "note": "GDX 2026-11-29 的原文列示毛费用率 0.51%、净费用率 0.51%。"
+        },
+        {
+          "field": "aum",
+          "source_url": "https://www.vaneck.com/us/en/investments/gold-miners-etf-gdx/",
+          "as_of": "2026-11-27",
+          "note": "GDX。2026-11-27 发行人披露基金净资产 247.7000 亿美元。"
         }
       ]
     },

@@ -6228,6 +6228,929 @@
           }
         }
       ]
+    },
+    {
+      "run_id": "2026-11-29_1800_r3",
+      "edition_type": "weekend_evening_revision",
+      "scores": {
+        "data_freshness_and_zero_hallucination": 5,
+        "prior_forecast_calibration": 4,
+        "plain_language_and_strict_readability": 4,
+        "visual_layout_and_pagination": 4,
+        "research_efficiency_and_source_quality": 4,
+        "engine_and_guardrail_reliability": 5
+      },
+      "total_score": 26,
+      "max_score": 30,
+      "review_closure": {
+        "reviewer_completed": true,
+        "candidate_sha256": "ab136e6f03b8dcec62541789ecf2234e6d64d23e4c113b8db7e9c1987fa9fe97",
+        "checks": {
+          "cross_track": {
+            "files": [
+              "gold/data_snapshot.json",
+              "equity/state/market_state.json",
+              "equity/state/multi_asset_channels.json",
+              "equity/state/etf_universe.json",
+              "equity/state/deep_dossiers.json",
+              "equity/daily/INDEX.md",
+              "equity/daily/SCORECARD.md",
+              "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+              "equity/daily/2026-11-29_1800_a_share_r3.md",
+              "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+              "equity/daily/2026-11-29_1800_us_stock_r3.md"
+            ],
+            "evidence": "黄金、权益、三库及四份补刊为同一修订期号，北京时间 23:59；明确以 11 月 27 日的历史官收为准。黄金新仓 0% 在权益镜像与基金红灯状态相符。A 股上证排首，12 指数逐项对到交易日及原始编制方表；港股 A/H 指数与个股 A/H 比价不混。"
+          },
+          "calculations": {
+            "files": [
+              "gold/data_snapshot.json",
+              "equity/state/market_state.json",
+              "equity/state/multi_asset_channels.json",
+              "equity/state/etf_universe.json",
+              "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+              "equity/daily/2026-11-29_1800_a_share_r3.md",
+              "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+              "equity/daily/2026-11-29_1800_us_stock_r3.md"
+            ],
+            "evidence": "复算 4.69−3.88=0.81 个百分点，4.94−2.15=2.79 个百分点。黄金期货两日各自榜单差 2,548 手。港股恒科超恒指 4.34 个百分点，A 股科创周收益超上证 7.29 个百分点，美债 10 年变动 9 基点。沪金、上金所和汇价非同刻，钱包的 782 仅为情景，同刻溢价未测。四稿各情景和权重按稿中独立口径。"
+          },
+          "editorial": {
+            "files": [
+              "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+              "equity/daily/2026-11-29_1800_a_share_r3.md",
+              "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+              "equity/daily/2026-11-29_1800_us_stock_r3.md",
+              "gold/daily/SCORECARD.md",
+              "equity/daily/SCORECARD.md",
+              "gold/data_snapshot.json",
+              "equity/state/market_state.json"
+            ],
+            "evidence": "四稿的判断、机制、正反证据、复算及失效时点绑定原文，检查周一条件、事前预检与危机三线。作为晚班修订，主要论证延续原文，新增为逐项补证；周末休市与旧收盘分开，图后正文可定位。未核事项留未来复查并按编号对账。"
+          },
+          "charts_and_fees": {
+            "files": [
+              "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+              "equity/daily/2026-11-29_1800_a_share_r3.md",
+              "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+              "equity/daily/2026-11-29_1800_us_stock_r3.md",
+              "equity/state/multi_asset_channels.json",
+              "equity/state/etf_universe.json",
+              "equity/state/deep_dossiers.json",
+              "equity/state/market_state.json"
+            ],
+            "evidence": "两轨严格源稿零警告。核 A 股贴水单位与图例，四刊保留通用图及标准图，权益转债管托 511180 为 0.30%、511380 为 0.20%，管理与托管合计不应冒作总运作费。黄金与权益焦点信息按数据原日；三份档案补证不冒用 24 小时的新鲜度。"
+          },
+          "primary_sources": {
+            "files": [
+              "equity/daily/2026-11-29_1800_a_share_r3.md",
+              "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+              "equity/daily/2026-11-29_1800_us_stock_r3.md",
+              "equity/state/deep_dossiers.json",
+              "equity/state/etf_universe.json",
+              "equity/state/multi_asset_channels.json",
+              "equity/state/policy_calendar.json",
+              "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md"
+            ],
+            "source_urls": [
+              "https://fred.stlouisfed.org/series/DFII10",
+              "https://fred.stlouisfed.org/series/EFFR",
+              "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_real_yield_curve&field_tdr_date_value_month=202611",
+              "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value_month=202611",
+              "https://www.cboe.com/data/quotes/vix/metrics/",
+              "https://www.investing.com/currencies/xau-usd-historical-data",
+              "https://www.opec.org/pr-detail/2055623-29-november-2026.html",
+              "https://fred.stlouisfed.org/series/T10YIE",
+              "https://www.stats.gov.cn/english/PressRelease/202611/t20261103_1965735.html",
+              "https://www.sse.com.cn/aboutus/mediacenter/conference/c/10839279/files/48e2348d45b64de68e8cdc0c213af6e1.pdf",
+              "https://www.hsi.com.hk/zh-hk/indexes/all-indexes/index-details/?seriesCode=hsi",
+              "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1127/2026112700341.pdf",
+              "https://www.hsi.com.hk/en-hk/indexes/all-indexes/index-details/?seriesCode=hstech",
+              "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value=2026",
+              "https://fred.stlouisfed.org/graph/?graph_id=1086131",
+              "https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261127.dat",
+              "https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261126.dat",
+              "https://roadshow.sseinfo.com/activityDetails/41896",
+              "https://big5.sse.com.cn/site/cht/www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-11-28/600095_20261128_P8UI.pdf",
+              "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1129/2026112900098_c.pdf",
+              "https://hq.cnindex.com.cn/market/market/getIndexDailyDataWithDataFormat?indexCode=399001&startDate=2026-11-25&endDate=2026-11-29&frequency=day",
+              "https://hq.cnindex.com.cn/market/market/getIndexDailyDataWithDataFormat?indexCode=399006&startDate=2026-11-25&endDate=2026-11-29&frequency=day",
+              "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261129&toDate=20261129&searchType=1&lang=ZH",
+              "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=ahpremium&language=zh-hk",
+              "https://www.sse.com.cn/aboutus/mediacenter/hotandd/c/c_20261122_10838649.shtml",
+              "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-11-28/513300_20261128_MQ9L.pdf",
+              "https://big5.sse.com.cn/site/cht/www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-11-28/600519_20261128_3ZUX.pdf",
+              "https://www.hsi.com.hk/content/dam/wpb/hsil/zh_cn/press_releases/content/20261120T174500.pdf",
+              "https://www.mee.gov.cn/ywdt/szyw/202611/t20261127_1187530.shtml",
+              "https://www.boj.or.jp/en/about/calendar/index.htm",
+              "https://big5.sse.com.cn/site/cht/www.sse.com.cn/market/sseindex/diclosure/c/c_20261127_10839235.shtml",
+              "https://www.stats.gov.cn/sj/zxfb/202611/t20261127_1965949.html",
+              "https://pdf.dfcfw.com/pdf/H2_AN202611271832088827_1.pdf",
+              "https://static.cninfo.com.cn/finalpage/2026-11-23/1225682850.PDF",
+              "https://big5.sse.com.cn/site/cht/www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-11-28/600261_20261128_EJQD.pdf",
+              "https://shanxi.chinatax.gov.cn/zdgk/detail/sx-11400-545-1802422",
+              "https://fund.chinaamc.com/fund/513300/index.shtml?source=click",
+              "https://www.sec.gov/Archives/edgar/data/320193/000195004726011560/xsl144X01/primary_doc.xml",
+              "https://stock.walmart.com/sec-filings/all-sec-filings/content/0001959173-26-008341/0001959173-26-008341.pdf",
+              "https://disc.static.szse.cn/download/disc/disk03/finalpage/2026-10-21/0b788700-eb1b-45d1-a7a9-c6e5646b386b.PDF",
+              "https://www.invesco.com/us/en/financial-products/etfs.html",
+              "https://www.wisdomtree.com/us/products",
+              "https://www.bosera.com.hk/api/infobase/downloadattfile.do?attachmentId=65713543442F7634587A7A593149543570645A6B6F335270515649456A614A656E6663596E644B63424D5133",
+              "https://www.ishares.com/uk/individual/en/products/253743/ishares-core-s-p-500-ucits-etf",
+              "https://etf.dws.com/download/asset/ca4bf3ca-9cf0-4594-b9b8-765cd368673c"
+            ],
+            "claims": [
+              {
+                "file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "excerpt": "美国财政部 11 月 27 日曲线显示两年名义收益率 4.69%、十年实际收益率 2.79%。美联储同类实际收益率序列最新为 11 月 25 日的 2.73%，纽约联储上一次公布的有效基金利率为 11 月 25 日的 3.88%。两道利率关均超线。财政部名义收益率 · 财政部实际收益率 · 实际利率原始序列 · 纽约联储数据的 FRED 序列",
+                "source_url": "https://fred.stlouisfed.org/series/DFII10",
+                "kind": "fact",
+                "source_file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "verification": "FRED 观察表列最新 11 月 25 日为 2.73%，页面更新时间与观察日期分开核对。"
+              },
+              {
+                "file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "excerpt": "美国财政部 11 月 27 日曲线显示两年名义收益率 4.69%、十年实际收益率 2.79%。美联储同类实际收益率序列最新为 11 月 25 日的 2.73%，纽约联储上一次公布的有效基金利率为 11 月 25 日的 3.88%。两道利率关均超线。财政部名义收益率 · 财政部实际收益率 · 实际利率原始序列 · 纽约联储数据的 FRED 序列",
+                "source_url": "https://fred.stlouisfed.org/series/EFFR",
+                "kind": "fact",
+                "source_file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "verification": "FRED 原始 EFFR 序列最新 11 月 25 日为 3.88%；这是观察值，页上公布窗口另列。"
+              },
+              {
+                "file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "excerpt": "美国财政部 11 月 27 日曲线显示两年名义收益率 4.69%、十年实际收益率 2.79%。美联储同类实际收益率序列最新为 11 月 25 日的 2.73%，纽约联储上一次公布的有效基金利率为 11 月 25 日的 3.88%。两道利率关均超线。财政部名义收益率 · 财政部实际收益率 · 实际利率原始序列 · 纽约联储数据的 FRED 序列",
+                "source_url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_real_yield_curve&field_tdr_date_value_month=202611",
+                "kind": "fact",
+                "source_file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "verification": "财政部实际收益率月度原表列 11 月 27 日十年期 2.79%，超过 2.72% 的研究门槛。"
+              },
+              {
+                "file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "excerpt": "美国财政部 11 月 27 日曲线显示两年名义收益率 4.69%、十年实际收益率 2.79%。美联储同类实际收益率序列最新为 11 月 25 日的 2.73%，纽约联储上一次公布的有效基金利率为 11 月 25 日的 3.88%。两道利率关均超线。财政部名义收益率 · 财政部实际收益率 · 实际利率原始序列 · 纽约联储数据的 FRED 序列",
+                "source_url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value_month=202611",
+                "kind": "fact",
+                "source_file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "verification": "月度表 2026-11-27 一行的 2 年名义利率为 4.69%，与 11 月 25 日有效基金利率观察日有别，差为 81 基点。"
+              },
+              {
+                "file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "excerpt": "恐慌指数黑五读数 23.81，现货同一日线表的周五收盘高于周三高点，这两项削弱了高利率会立刻压低黄金的推断。七国公报强调航运和能源设施风险持续，若油价上涨主要体现在通胀预期而名义收益率持平，实际利率可能比本刊基准下降得快。Cboe 黑五报价页 · 现货日线表 · 欧佩克七国公报",
+                "source_url": "https://www.cboe.com/data/quotes/vix/metrics/",
+                "kind": "fact",
+                "source_file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "verification": "Cboe 黑五短市报价以官方 13:15 美东档位 23.81 核实，门槛 30；压力读数不足以推导金价短时走势。"
+              },
+              {
+                "file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "excerpt": "恐慌指数黑五读数 23.81，现货同一日线表的周五收盘高于周三高点，这两项削弱了高利率会立刻压低黄金的推断。七国公报强调航运和能源设施风险持续，若油价上涨主要体现在通胀预期而名义收益率持平，实际利率可能比本刊基准下降得快。Cboe 黑五报价页 · 现货日线表 · 欧佩克七国公报",
+                "source_url": "https://www.investing.com/currencies/xau-usd-historical-data",
+                "kind": "fact",
+                "source_file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "verification": "同一现货历史表 11 月 27 日收 3,654.58，高于 11 月 25 日行的日高 3,589.61；没有混入报价头。"
+              },
+              {
+                "file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "excerpt": "恐慌指数黑五读数 23.81，现货同一日线表的周五收盘高于周三高点，这两项削弱了高利率会立刻压低黄金的推断。七国公报强调航运和能源设施风险持续，若油价上涨主要体现在通胀预期而名义收益率持平，实际利率可能比本刊基准下降得快。Cboe 黑五报价页 · 现货日线表 · 欧佩克七国公报",
+                "source_url": "https://www.opec.org/pr-detail/2055623-29-november-2026.html",
+                "kind": "fact",
+                "source_file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "verification": "七国原公报要求保护航运和能源设施，称运费与保险占成本比例偏高，未列新产量决定；摘要将其对实际利率影响列作条件。"
+              },
+              {
+                "file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "excerpt": "美国财政部 11 月 27 日 10 年名义利率与美联储同日盈亏平衡通胀相减，`4.94 - 2.15 = 2.79` 个百分点。该估算与财政部当天实际曲线一致；判断第一关的美联储官方实际利率序列仍使用其实际观测日。",
+                "source_url": "https://fred.stlouisfed.org/series/T10YIE",
+                "kind": "calculation",
+                "source_file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "verification": "FRED 11 月 27 日 T10YIE 2.15%，财政部同日期十年名义 4.94%，减得 2.79 个百分点；与实际曲线同日十年点 2.79% 数字相等，仍属异方法。"
+              },
+              {
+                "file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "excerpt": "截至 11 月 29 日 23:59，黄金仍处红灯、新仓 0%。周日公布的七国产油国运输风险公报足以把油价放入周一观察清单，现有利率数据仍不足以让前两关转为通过。",
+                "source_url": "https://fred.stlouisfed.org/series/DFII10",
+                "kind": "inference",
+                "source_file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "verification": "机会成本与两套利率门槛均未获通过，红灯是本文规则推论；若同一观察窗口四关同时过线则据稿中阈值重判。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_a_share_r3.md",
+                "excerpt": "统计局 10 月制造业采购经理指数 49.3%，新订单 49.4%，两个指标均在荣枯线以下，支持对需求保持谨慎。统计局 10 月原表",
+                "source_url": "https://www.stats.gov.cn/english/PressRelease/202611/t20261103_1965735.html",
+                "kind": "fact",
+                "source_file": "equity/daily/2026-11-29_1800_a_share_r3.md",
+                "verification": "国家统计局原表列 10 月制造业采购经理指数 49.3%、新订单 49.4%；两项均低于 50。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_a_share_r3.md",
+                "excerpt": "上交所周报显示科创 50 当周上涨 9.35%，若后续涨幅持续扩散至宽基，局部修复的判断会被削弱。上交所周度原表",
+                "source_url": "https://www.sse.com.cn/aboutus/mediacenter/conference/c/10839279/files/48e2348d45b64de68e8cdc0c213af6e1.pdf",
+                "kind": "fact",
+                "source_file": "equity/daily/2026-11-29_1800_a_share_r3.md",
+                "verification": "上交所周度表列科创 50 当周涨 9.35% 和上证涨 2.06%，不能单凭周表现断言下一日行情；若修复扩散可削弱局部修复判断。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_a_share_r3.md",
+                "excerpt": "按同一上交所周报，科创 50 比上证综指领先 `9.35% - 2.06% = 7.29` 个百分点。",
+                "source_url": "https://www.sse.com.cn/aboutus/mediacenter/conference/c/10839279/files/48e2348d45b64de68e8cdc0c213af6e1.pdf",
+                "kind": "calculation",
+                "source_file": "equity/daily/2026-11-29_1800_a_share_r3.md",
+                "verification": "从同一交易所周报读取 9.35% 与 2.06%，同周收益率相差 7.29 个百分点。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_a_share_r3.md",
+                "excerpt": "11 月 30 日优先观察制造业订单和宽基收盘，维持股票仓位四成上限。周五的科技行情暂按局部修复处理。",
+                "source_url": "https://www.stats.gov.cn/english/PressRelease/202611/t20261103_1965735.html",
+                "kind": "inference",
+                "source_file": "equity/daily/2026-11-29_1800_a_share_r3.md",
+                "verification": "十月新订单仍在收缩区，周五科技领涨不保证宽基修复；若周一新订单至少 50% 且沪深 300 收盘过当前参考线，撤销局部修复。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+                "excerpt": "恒生指数公司显示 11 月 27 日恒指上涨 2.11%，同日金融、公用事业分类指数下跌，行业广度弱于总指数所见。恒生指数与分类原表",
+                "source_url": "https://www.hsi.com.hk/zh-hk/indexes/all-indexes/index-details/?seriesCode=hsi",
+                "kind": "fact",
+                "source_file": "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+                "verification": "恒生指数公司原发布表 11 月 27 日 16:09 列恒指 +2.11%、金融 −19.56 点、公用事业 −620.40 点。板块分化是观察而非因果。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+                "excerpt": "美团三季报收入同比增长 21.6%，经调整净利润由亏转盈。若盈利修复扩散到更多权重股，将削弱反弹主要由价格驱动的判断。美团三季报原文",
+                "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1127/2026112700341.pdf",
+                "kind": "fact",
+                "source_file": "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+                "verification": "美团港交所披露三季度收入同比 +21.6%，经调整净利 1,850,333 千元，由前期负值转正；盈利改善若扩散到权重股会削弱纯价格修复判断。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+                "excerpt": "按两项指数的同日收盘变化，恒生科技比恒指多涨 `6.45% - 2.11% = 4.34` 个百分点。",
+                "source_url": "https://www.hsi.com.hk/en-hk/indexes/all-indexes/index-details/?seriesCode=hstech",
+                "kind": "calculation",
+                "source_file": "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+                "verification": "恒科和恒指同日收盘的百分比变化为 +6.45% 和 +2.11%，差为 4.34 个百分点。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+                "excerpt": "周一维持港股防守。周五恒科领涨及本次周日晚公告，先按市场结构分化和个股事件处理。",
+                "source_url": "https://www.hsi.com.hk/zh-hk/indexes/all-indexes/index-details/?seriesCode=hsi",
+                "kind": "inference",
+                "source_file": "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+                "verification": "两类分类指数下跌而恒指上涨，暂归为分化。若恒指和恒科同过双线且金融上涨，则按稿件期限复评。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_us_stock_r3.md",
+                "excerpt": "财政部十年期名义美债利率从 11 月 25 日的 4.85% 升至 27 日的 4.94%。财政部",
+                "source_url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value=2026",
+                "kind": "fact",
+                "source_file": "equity/daily/2026-11-29_1800_us_stock_r3.md",
+                "verification": "美国财政部 2026 年曲线年表显示，十年名义年利率 11 月 25 日 4.85%、11 月 27 日 4.94%。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_us_stock_r3.md",
+                "excerpt": "纳斯达克 100 从 11 月 25 日的 26,046.90 点涨至 11 月 27 日的 26,726.39 点。如果常规交易恢复后上涨扩展到等权股票，这一表现将削弱防守判断。纳斯达克 100 发布者日序列",
+                "source_url": "https://fred.stlouisfed.org/graph/?graph_id=1086131",
+                "kind": "fact",
+                "source_file": "equity/daily/2026-11-29_1800_us_stock_r3.md",
+                "verification": "该链接指向 Nasdaq 提供给 FRED 的 NASDAQ100 系列，原序列 11/25 为 26046.900、11/27 为 26726.390；对等权的推断须等常规盘广度。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_us_stock_r3.md",
+                "excerpt": "十年美债收益率变化为 `4.94 - 4.85 = 0.09` 个百分点。财政部",
+                "source_url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value=2026",
+                "kind": "calculation",
+                "source_file": "equity/daily/2026-11-29_1800_us_stock_r3.md",
+                "verification": "同一财政部十年名义利率，两日差 4.94−4.85=0.09 个百分点，等于 9 基点。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_us_stock_r3.md",
+                "excerpt": "下一个美股常规交易日先维持防守，长端美债收益率仍可能压制反弹广度。",
+                "source_url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value=2026",
+                "kind": "inference",
+                "source_file": "equity/daily/2026-11-29_1800_us_stock_r3.md",
+                "verification": "较高长端折现率可能抑制反弹广度，属条件判断，若新财债日线回到 4.85% 以下即复核。"
+              },
+              {
+                "file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "excerpt": "上期所 11 月 27 日黄金主力合约 au2702 前二十名多头持有 99,086 手，空头持有 42,455 手，两组差额为 56,631 手。",
+                "source_url": "https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261127.dat",
+                "kind": "fact",
+                "source_file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "verification": "报告日 20261127，au2702 合计行 RANK 999，多头 99,086 手、空头 42,455 手，差额 56,631。"
+              },
+              {
+                "file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "excerpt": "上个交易日差额为 54,083 手，扩大 2,548 手。",
+                "source_url": "https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261126.dat",
+                "kind": "calculation",
+                "source_file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "verification": "11 月 26 日合计行 90,245 减 36,162 得 54,083 手；两天差额相减得 2,548 手，只有各日名单合计。"
+              },
+              {
+                "file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "excerpt": "**山东黄金三季报问答已核。** 公司 11 月 26 日在上证路演中心表示，调整后的全年矿产金目标属于指导性计划。公司正推进焦家、新城、三山岛等矿山资源整合施工，并同步安排生产。管理层称境外卡蒂诺金矿增产稳定，四季度产量和全年完成情况待后续公告。公司在审批额度内对自产黄金开展套期保值，未披露比例。外购金和小金条业务的毛利率低于自产金。判断金价上涨如何传到公司利润，需要同时看自产金量、套保和业务结构。上证路演中心问答原件",
+                "source_url": "https://roadshow.sseinfo.com/activityDetails/41896",
+                "kind": "fact",
+                "source_file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+                "verification": "独立访问活动 41896 官方问答接口，核对汤琦 16:26 与王成龙 16:43、16:46、16:55 原答；卡蒂诺产量待公告，套保未报比例，焦家等整合为管理层表述。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_a_share_r3.md",
+                "excerpt": "- **湘财股份与大智慧**。湘财股份董事会于 11 月 27 日同意撤回换股吸收合并及配套融资申请，并与大智慧签署解除协议。湘财股份撤回公告",
+                "source_url": "https://big5.sse.com.cn/site/cht/www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-11-28/600095_20261128_P8UI.pdf",
+                "kind": "fact",
+                "source_file": "equity/daily/2026-11-29_1800_a_share_r3.md",
+                "verification": "湘财股份董事会 11 月 27 日同意撤回交易申报文件并签署终止协议，公告落款 11 月 28 日，二者不得混同。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+                "excerpt": "- **18:45 百胜中国回购**。公司 11 月 27 日在港购回 34,900 股，支出约 1,418.24 万港元，拟注销。纽约另购回 100,335 股。港交所原件",
+                "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1129/2026112900098_c.pdf",
+                "kind": "fact",
+                "source_file": "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+                "verification": "港交所发布目录 18:45；发行人报送表 11 月 27 日在港回购 34,900 股，金额港币 14,182,380.50，纽约另列 100,335 股；比较时按不同币种与交易所。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_us_stock_r3.md",
+                "excerpt": "- **周日新增**：七个产油国 11 月 29 日开会，称运输和保险成本仍逾相关商品价值三分之一，拟继续磋商。七国声明",
+                "source_url": "https://www.opec.org/pr-detail/2055623-29-november-2026.html",
+                "kind": "fact",
+                "source_file": "equity/daily/2026-11-29_1800_us_stock_r3.md",
+                "verification": "站点同日另一则公告正文列七个产油国讨论能源及运输，并明确船舶与保险成本仍超过相关商品价值三分之一；未出现新配额。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_a_share_r3.md",
+                "excerpt": "国证指数编制方历史日线确认，11 月 27 日深证成指收于 10,814.02 点，涨 7.24%，创业板指收于 2,443.96 点，涨 11.61%。同一张历史日表中，11 月 26 日两项收盘分别为 10,084.04 点和 2,189.82 点。周一观察成长股反弹时，以 11 月 27 日这两项收盘为比较基准。",
+                "source_url": "https://hq.cnindex.com.cn/market/market/getIndexDailyDataWithDataFormat?indexCode=399001&startDate=2026-11-25&endDate=2026-11-29&frequency=day",
+                "kind": "fact",
+                "source_file": "equity/daily/2026-11-29_1800_a_share_r3.md",
+                "verification": "国证原日线第一行观察日 11 月 27 日，收 10814.0186、涨 7.24%；26 日 10084.0444。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_a_share_r3.md",
+                "excerpt": "国证指数编制方历史日线确认，11 月 27 日深证成指收于 10,814.02 点，涨 7.24%，创业板指收于 2,443.96 点，涨 11.61%。同一张历史日表中，11 月 26 日两项收盘分别为 10,084.04 点和 2,189.82 点。周一观察成长股反弹时，以 11 月 27 日这两项收盘为比较基准。",
+                "source_url": "https://hq.cnindex.com.cn/market/market/getIndexDailyDataWithDataFormat?indexCode=399006&startDate=2026-11-25&endDate=2026-11-29&frequency=day",
+                "kind": "fact",
+                "source_file": "equity/daily/2026-11-29_1800_a_share_r3.md",
+                "verification": "国证原日线 11 月 27 日观察行收 2443.9643，涨 11.61%；前值 2189.8234。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+                "excerpt": "港交所官方目录列出 11 月 29 日 18:00 至 20:00 共 16 件披露，首件 18:03、末件 19:54。",
+                "source_url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261129&toDate=20261129&searchType=1&lang=ZH",
+                "kind": "fact",
+                "source_file": "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+                "verification": "港交所该日 JSON 目录 recordCnt=loadedRecord=16 且无下一页，18:03 至 19:54；打开 14 PDF 与 2 XLSX 各原件，回购、通知与申赎表分别辨明。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+                "excerpt": "恒生指数公司 11 月 27 日 16:09 的原始行情列 A/H 溢价指数收于 137.90。前收盘 138.40，差 0.50 点，跌 0.36%。指数用于看两地整篮子定价。",
+                "source_url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=ahpremium&language=zh-hk",
+                "kind": "fact",
+                "source_file": "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+                "verification": "编制方原始 API 2026-11-27 16:09:22 返回 137.90，前收 138.40，变化 -0.50/-0.36%。"
+              },
+              {
+                "file": "equity/state/policy_calendar.json",
+                "excerpt": "七国周日召开视频会议，强调保障国际海运和能源设施安全，称受扰运输的运费与保险仍超过相关商品价值的三分之一，并将通过部长级监督委员会继续磋商。此份声明未列新的产量安排。",
+                "source_url": "https://www.opec.org/pr-detail/2055623-29-november-2026.html",
+                "kind": "fact",
+                "source_file": "equity/state/policy_calendar.json",
+                "verification": "原始公告确认 11 月 29 日举行的会议、运输成本与后续磋商。整篇未载新配额数字，不能代替其余两会的独立决议。",
+                "policy_brief_id": "global_opec_seven_20261129"
+              },
+              {
+                "file": "equity/state/policy_calendar.json",
+                "excerpt": "沪深北交易所公告将融资买入证券的最低保证金比例从 100% 下调至 80%，11 月 30 日施行。证券公司可按新规计算存续合约保证金可用余额。",
+                "source_url": "https://www.sse.com.cn/aboutus/mediacenter/hotandd/c/c_20261122_10838649.shtml",
+                "kind": "fact",
+                "source_file": "equity/state/policy_calendar.json",
+                "verification": "沪深北交易所 11 月 22 日官网原文明确 100% 调为 80%、11 月 30 日生效；既有合约的可用余额规则也见原文。",
+                "policy_brief_id": "cn_margin_20261130"
+              },
+              {
+                "file": "equity/state/policy_calendar.json",
+                "excerpt": "基金管理人提示市场价格已明显高于参考净值，宣布 11 月 30 日开市至 10:30 临停，并说明溢价未有效回落时可能申请进一步停牌。",
+                "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-11-28/513300_20261128_MQ9L.pdf",
+                "kind": "fact",
+                "source_file": "equity/state/policy_calendar.json",
+                "verification": "华夏基金 11 月 28 日 PDF 首段载明 11 月 30 日开市至 10:30 停牌条件和可能延长措施，未给定可复算的具体溢价率。",
+                "policy_brief_id": "cn_sse_513300_halt_20261130"
+              },
+              {
+                "file": "equity/state/policy_calendar.json",
+                "excerpt": "公司披露每股拟派现金 25.60 元含税，按 10 月 31 日股本测算约 320.02 亿元。若登记日前总股本变动，将维持总额并调整每股比例。",
+                "source_url": "https://big5.sse.com.cn/site/cht/www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-11-28/600519_20261128_3ZUX.pdf",
+                "kind": "fact",
+                "source_file": "equity/state/policy_calendar.json",
+                "verification": "下载上交所披露原 PDF。公告分配方案载每股 25.60 元含税、按 10 月 31 日股本 32,002,088,985.60 元，登记日前股本调整时总额维持。",
+                "policy_brief_id": "cn_moutai_dividend_20261128"
+              },
+              {
+                "file": "equity/state/policy_calendar.json",
+                "excerpt": "恒生常规季检公告列明恒生指数维持 95 只且无更换，恒生科技扩至 50 只，相关变动在 12 月 4 日收市后实施，12 月 7 日起生效。",
+                "source_url": "https://www.hsi.com.hk/content/dam/wpb/hsil/zh_cn/press_releases/content/20261120T174500.pdf",
+                "kind": "fact",
+                "source_file": "equity/state/policy_calendar.json",
+                "verification": "恒生指数公司 11 月 20 日 PDF 首页写明实施与生效分日，恒指 95 只不变，次页确认恒生科技由 30 增到 50 只。",
+                "policy_brief_id": "hk_hsi_index_review_20261120"
+              },
+              {
+                "file": "equity/state/policy_calendar.json",
+                "excerpt": "美国财政部 11 月 27 日曲线中，两年、十年和三十年名义收益率分别为 4.69%、4.94% 和 5.33%。同日十年期实际收益率独立官表为 2.79%。",
+                "source_url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value_month=202611",
+                "kind": "fact",
+                "source_file": "equity/state/policy_calendar.json",
+                "verification": "财政部两张日收益率原表同期核对：两年、十年、三十年名义及十年实际收益率均为 11 月 27 日原观察。 此链接对应十年实际利率原表。 此链接对应名义三期限曲线。",
+                "policy_brief_id": "us_treasury_close_20261127"
+              },
+              {
+                "file": "equity/state/policy_calendar.json",
+                "excerpt": "假日短市后十年美债名义利率 4.94%，实际利率 2.79%",
+                "source_url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_real_yield_curve&field_tdr_date_value_month=202611",
+                "kind": "fact",
+                "source_file": "equity/state/policy_calendar.json",
+                "verification": "财政部两张日收益率原表同期核对：两年、十年、三十年名义及十年实际收益率均为 11 月 27 日原观察。 此链接对应十年实际利率原表。 此链接对应十年实际利率原表。",
+                "policy_brief_id": "us_treasury_close_20261127"
+              },
+              {
+                "file": "equity/state/policy_calendar.json",
+                "excerpt": "11 月 27 日国务院常务会议研究继续深化资本市场投融资综合改革事项，明确提出持续完善稳市机制，并推动上市公司加大分红回购力度。",
+                "source_url": "https://www.mee.gov.cn/ywdt/szyw/202611/t20261127_1187530.shtml",
+                "kind": "fact",
+                "source_file": "equity/state/policy_calendar.json",
+                "verification": "生态环境部刊载新华社国务院常务会议原稿，11 月 27 日研究投融资改革，同时明确完善稳市机制及推动分红回购。",
+                "policy_brief_id": "cn_state_council_20261127"
+              },
+              {
+                "file": "equity/state/policy_calendar.json",
+                "excerpt": "日本银行日程列明行长植田和男在名古屋会见商界人士，讲话材料预定北京时间 11 月 30 日 09:05 公布。",
+                "source_url": "https://www.boj.or.jp/en/about/calendar/index.htm",
+                "kind": "fact",
+                "source_file": "equity/state/policy_calendar.json",
+                "verification": "日本央行原发布日程列 11 月 30 日 10:05 JST 名古屋商界讲话材料，换算北京时间 09:05，尚未发生。",
+                "policy_brief_id": "jp_boj_speech_schedule_20261129"
+              },
+              {
+                "file": "equity/state/policy_calendar.json",
+                "excerpt": "交易所和指数公司公布样本变动，上证 50 更换 5 只、上证 180 更换 18 只、上证 380 更换 38 只、科创 50 更换 5 只。",
+                "source_url": "https://big5.sse.com.cn/site/cht/www.sse.com.cn/market/sseindex/diclosure/c/c_20261127_10839235.shtml",
+                "kind": "fact",
+                "source_file": "equity/state/policy_calendar.json",
+                "verification": "上交所与中证指数原通知列 12 月 11 日收市后生效，上证50、180、380、科创50分别换 5、18、38、5 只。",
+                "policy_brief_id": "cn_sse_index_review_20261127"
+              },
+              {
+                "file": "equity/state/policy_calendar.json",
+                "excerpt": "国家统计局公布，2026 年前十个月全国规模以上工业企业利润同比增长 16.0%，同比按统计局所述可比口径计算。",
+                "source_url": "https://www.stats.gov.cn/sj/zxfb/202611/t20261127_1965949.html",
+                "kind": "fact",
+                "source_file": "equity/state/policy_calendar.json",
+                "verification": "国家统计局官网原稿 11 月 27 日发布，按可比口径一至十月规上工业企业利润同比 16.0%。",
+                "policy_brief_id": "cn_industrial_profit_20261127"
+              },
+              {
+                "file": "equity/state/policy_calendar.json",
+                "excerpt": "公告列 000834、008971 自 11 月 30 日起各类份额分开计算，管理人直销每类每日 50 元、代销每类每日 5 元，均包含定投。",
+                "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202611271832088827_1.pdf",
+                "kind": "fact",
+                "source_file": "equity/state/policy_calendar.json",
+                "verification": "查管理人发布的公告 PDF，第 2 页两种渠道和代码分别明列，同类账户累计含定投，直销每天每类 50 元、代销 5 元。",
+                "policy_brief_id": "cn_dacheng_feeder_20261130"
+              },
+              {
+                "file": "equity/state/policy_calendar.json",
+                "excerpt": "灵康药业公告 11 月 30 日为最后转股日、到期日和兑付登记日，12 月 1 日发款并摘牌。每张兑付本息 115 元为含税金额。",
+                "source_url": "https://static.cninfo.com.cn/finalpage/2026-11-23/1225682850.PDF",
+                "kind": "fact",
+                "source_file": "equity/state/policy_calendar.json",
+                "verification": "发行人正式公告确认为 11 月 30 日最后转股、到期与兑付登记日，12 月 1 日兑付及摘牌，115 元每张是含税口径。",
+                "policy_brief_id": "cn_lingkang_20261130"
+              },
+              {
+                "file": "equity/state/policy_calendar.json",
+                "excerpt": "公司披露三季度收入约人民币 1,156 亿元，同比增长 21.6%，与上年同期收入约 951 亿元比较。",
+                "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1127/2026112700341.pdf",
+                "kind": "fact",
+                "source_file": "equity/state/policy_calendar.json",
+                "verification": "HKEX 披露 PDF 财务摘要列人民币千元 115,555,935 和 95,061,955，约为 1,156 及 951 亿元，同比 +21.6%，两期均为未审计三季度。",
+                "policy_brief_id": "hk_meituan_results_20261127"
+              },
+              {
+                "file": "equity/state/policy_calendar.json",
+                "excerpt": "公司披露三个交易日累计收盘跌幅偏离值超过 20%，并说明董事会未获悉应披露未披露且会显著影响股价的事项。",
+                "source_url": "https://big5.sse.com.cn/site/cht/www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-11-28/600261_20261128_EJQD.pdf",
+                "kind": "fact",
+                "source_file": "equity/state/policy_calendar.json",
+                "verification": "公司 PDF 写 11 月 25–27 日连续三日跌幅偏离超过 20%，并载董事会和相关股东方核查情况；仅为发行人已知信息。",
+                "policy_brief_id": "cn_sun_lighting_clarification_20261128"
+              },
+              {
+                "file": "equity/state/policy_calendar.json",
+                "excerpt": "周日 18:45 的发行人报表显示，公司 11 月 27 日在香港购回 34,900 股，耗资约 1,418.24 万港元，并另在纽约回购 100,335 股。",
+                "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1129/2026112900098_c.pdf",
+                "kind": "fact",
+                "source_file": "equity/state/policy_calendar.json",
+                "verification": "直接核对港交所正式原件和目录，公布是 11 月 29 日 18:45，香港和纽约成交是 11 月 27 日。",
+                "policy_brief_id": "hk_yum_repurchase_20261129"
+              },
+              {
+                "file": "equity/state/multi_asset_channels.json",
+                "excerpt": "个人养老金缴费按年度据实税前扣除，年度上限 1.2 万元。领取税率为 3%，节税额按扣除前后应纳税额之差计算，跨税档分别算。",
+                "source_url": "https://shanxi.chinatax.gov.cn/zdgk/detail/sx-11400-545-1802422",
+                "kind": "fact",
+                "source_file": "equity/state/multi_asset_channels.json",
+                "verification": "税务总局省级官网的个人养老金税收公告按缴费、投资和领取阶段区分，年度抵扣限额 12000 元、领取 3% 分别列示；节税按实际边际税额重算。"
+              },
+              {
+                "file": "equity/state/multi_asset_channels.json",
+                "excerpt": "本班已复核 11 月 27 日送出的管理人公告原件。11 月 30 日起生效，金额上限同时覆盖申购与定投。平台实际受理需开市后核对。",
+                "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202611271832088827_1.pdf",
+                "kind": "fact",
+                "source_file": "equity/state/multi_asset_channels.json",
+                "verification": "管理人 PDF 写明 11 月 30 日生效，申请金额合并普通申购和定期定额，最低与渠道上限不能混为平台受理保证。"
+              },
+              {
+                "file": "equity/state/etf_universe.json",
+                "excerpt": "基金管理人确认较大幅溢价，11 月 30 日开市至 10:30 停牌。本次公告没有给出可用于复算的具体溢价率，复牌关注同口径参考净值。",
+                "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-11-28/513300_20261128_MQ9L.pdf",
+                "kind": "fact",
+                "source_file": "equity/state/etf_universe.json",
+                "verification": "ETF 溢价提示 PDF 原文支持开市至 10:30 停牌及高风险，未给可复算溢价值；兄弟字段的无时点溢价已更新。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_a_share_r3.md",
+                "excerpt": "- **贵州茅台**。11 月 28 日披露的回报方案按每股派现金 25.60 元（含税），按 10 月末股本估算合计约 320.02 亿元。贵州茅台回报方案",
+                "source_url": "https://big5.sse.com.cn/site/cht/www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-11-28/600519_20261128_3ZUX.pdf",
+                "kind": "fact",
+                "source_file": "equity/daily/2026-11-29_1800_a_share_r3.md",
+                "verification": "茅台发行人 11 月 28 日披露方案每股 25.60 元含税，按 10 月 31 日股本约 320.02 亿元。不是已支付的股息。"
+              },
+              {
+                "file": "equity/state/etf_universe.json",
+                "excerpt": "513300。11/26 每份净值 2.1579 元，见基金管理人经托管行复核的历史净值。",
+                "source_url": "https://fund.chinaamc.com/fund/513300/index.shtml?source=click",
+                "kind": "fact",
+                "source_file": "equity/state/etf_universe.json",
+                "verification": "华夏产品网页原表 2026-11-26 收录单位净值 2.1579，明确经托管行复核。来源是管理人历史净值，按清单统计时单独列出。"
+              },
+              {
+                "file": "equity/state/deep_dossiers.json",
+                "excerpt": "SEC 11月27日 Form 144，管理人员 Sabih Khan 家族信托拟售 55,000 股，申报总市值 19,594,289 美元。原表另列 11月25日售 55,000 股，成交总额 19,216,010 美元。两行分别记为历史成交和拟售，申报金额不能作正式交易收盘。",
+                "source_url": "https://www.sec.gov/Archives/edgar/data/320193/000195004726011560/xsl144X01/primary_doc.xml",
+                "kind": "fact",
+                "source_file": "equity/state/deep_dossiers.json",
+                "verification": "SEC Form 144 两个独立表。11 月 27 日拟售 55,000 股、申报值 19,594,289 美元；过去三个月表另列 11 月 25 日已成 55,000 股、19,216,010 美元。"
+              },
+              {
+                "file": "equity/state/deep_dossiers.json",
+                "excerpt": "公司投资者关系托管的签发申报第1页，Suresh Kumar 拟出售33,268股，申报总市值4,386,718.48美元。已有档案记载此项，本回补独立核实原始表格，观察日期仍为11月27日。",
+                "source_url": "https://stock.walmart.com/sec-filings/all-sec-filings/content/0001959173-26-008341/0001959173-26-008341.pdf",
+                "kind": "fact",
+                "source_file": "equity/state/deep_dossiers.json",
+                "verification": "发行人签发 Form 144 第一页 33,268 股及 4,386,718.48 美元，11 月 27 日为申报拟售，不作成交确认。"
+              },
+              {
+                "file": "equity/state/deep_dossiers.json",
+                "excerpt": "深交所披露原件第1至2页。2026年第三季收入1652.20844亿元（+58.58%），归母净利212.46061亿元（+14.54%），前三季经营活动现金净流入616.25487亿元（−23.60%）；期末存货1447.69537亿元。该证据复核财报观察日，非24小时新增。",
+                "source_url": "https://disc.static.szse.cn/download/disc/disk03/finalpage/2026-10-21/0b788700-eb1b-45d1-a7a9-c6e5646b386b.PDF",
+                "kind": "fact",
+                "source_file": "equity/state/deep_dossiers.json",
+                "verification": "公司 10 月 21 日披露 2026 年第三季度；第 1–2 页核收入、归母利润、经营现金流，属于历史复核。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_us_stock_r3.md",
+                "excerpt": "景顺 11 月 27 日产品表将 QQQM 的 1,063.4 亿美元和 RSP 的 1,039.2 亿美元列为市场价值。总费用率分别为 0.15% 和 0.20%。",
+                "source_url": "https://www.invesco.com/us/en/financial-products/etfs.html",
+                "kind": "fact",
+                "source_file": "equity/daily/2026-11-29_1800_us_stock_r3.md",
+                "verification": "景顺原表的 Market Value 是市场价值，QQQM/RSP 分别 106.34/103.92 十亿美元；总费用率为 0.15%/0.20%。"
+              },
+              {
+                "file": "equity/daily/2026-11-29_1800_us_stock_r3.md",
+                "excerpt": "WisdomTree 11 月 27 日表列 USFR 管理规模约 223.53 亿美元，毛、净费率均为 0.15%。管理规模使用资料表的千美元原口径换算。",
+                "source_url": "https://www.wisdomtree.com/us/products",
+                "kind": "fact",
+                "source_file": "equity/daily/2026-11-29_1800_us_stock_r3.md",
+                "verification": "产品总表资产口径 Assets Under Mgmt (000) 为 22,353,033.22 千美元，换算为约 223.53 亿美元；净费和毛费各 0.15%，为发行人注册材料表达。"
+              },
+              {
+                "file": "equity/state/etf_universe.json",
+                "excerpt": "2026 年 4 月更新的产品资料概要列示上市类别 2025 年全年经常性开支为 0.22%。",
+                "source_url": "https://www.bosera.com.hk/api/infobase/downloadattfile.do?attachmentId=65713543442F7634587A7A593149543570645A6B6F335270515649456A614A656E6663596E644B63424D5133",
+                "kind": "fact",
+                "source_file": "equity/state/etf_universe.json",
+                "verification": "博时产品资料概要为 2026 年 4 月版，年度经常性开支 0.22% 依 2025 年对应上市类别实际开支和同期平均资产计算。已切除无法重取的规模来源，最新上市类别资产待核。"
+              },
+              {
+                "file": "equity/state/etf_universe.json",
+                "excerpt": "CSPX。2026-11-27 发行人披露基金净资产 1,538.3469 亿美元，美元累积份额净资产 1,506.9071 亿美元。",
+                "source_url": "https://www.ishares.com/uk/individual/en/products/253743/ishares-core-s-p-500-ucits-etf",
+                "kind": "fact",
+                "source_file": "equity/state/etf_universe.json",
+                "verification": "iShares 11 月 27 日分列基金净资产 153,834,693,038 美元与股份类别净资产 150,690,714,242 美元；总费用率 0.07%，三种字段不相混。"
+              },
+              {
+                "file": "equity/state/etf_universe.json",
+                "excerpt": "2026-10-30 发行人资料列基金总资产 159.90 亿美元，1C 累积份额每份净值 122.85 美元。",
+                "source_url": "https://etf.dws.com/download/asset/ca4bf3ca-9cf0-4594-b9b8-765cd368673c",
+                "kind": "fact",
+                "source_file": "equity/state/etf_universe.json",
+                "verification": "DWS 2026-10-30 月报明确总资产 15.990 billion USD，1C 份额单位净值 122.85 美元；总资产和份额净值为不同字段。"
+              }
+            ],
+            "evidence": "独立复核四篇关键事实、反证、复算、三市周末栏与 15 张政策卡，以及补证后的深市、港交所、黄金席位和上市公司。覆盖范围列各路；支出、发布日期、汇率、基金份额、市场价和净资产分开。"
+          }
+        },
+        "findings": [
+          {
+            "status": "resolved",
+            "description": "A 股精确官收与港交所周末 16 件原始文件补齐。",
+            "evidence": "国证及中证编制者原始日线，共 A 股 12/12。港交所目录等于实际打开份数，恒生 A/H 由编制方接口核实。"
+          },
+          {
+            "status": "disclosed_caveat",
+            "description": "ETF 已逐只覆盖至少一项，个别综合运作费、LOF 近期净值和 03152 近期上市类别资产仍待核。",
+            "evidence": {
+              "due_edition": "2026-11-30_1130",
+              "disposition": "181/181 基金各有至少一项。43 只补证按全基金净资产、类别资产、总资产、市值与缺项分别计数，基金规模沿用原披露观察日。"
+            }
+          }
+        ],
+        "backfill_rechecks": [
+          {
+            "kind": "data_caveats",
+            "id": "weekend_etfs_remaining_1129",
+            "status": "still_pending",
+            "source_url": "https://www.bosera.com.hk/api/infobase/downloadattfile.do?attachmentId=65713543442F7634587A7A593149543570645A6B6F335270515649456A614A656E6663596E644B63424D5133",
+            "note": "复核缺口已由 43 只全补到 181/181 每只至少一项，七只境内综合运作费与两只 LOF 近期单位净值持续待核。03152 费用已直读原概要，最近上市类别资产原文待查。"
+          }
+        ],
+        "research_coverage": [
+          {
+            "lane": "gold",
+            "status": "verified",
+            "scope": "上海两所黄金原件、上期所 au2702 两日持仓榜、山东黄金官方问答、美国利率与 VIX、CME 原库存及 CFTC 日程。",
+            "note": "上期所两日排行榜复算差额扩大 2,548 手，山东黄金问答已读。上金所未见 02:30 前最后一笔；第三方 02:16:46 仅作试算，CME 金银表拒绝访问，零售聚合未替代同规格原牌价。",
+            "source_urls": [
+              "https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261127.dat",
+              "https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261126.dat",
+              "https://roadshow.sseinfo.com/activityDetails/41896",
+              "https://www.opec.org/pr-detail/623-29-november-2026.html",
+              "https://www.cftc.gov/MarketReports/CommitmentsofTraders/ReleaseSchedule/index.htm",
+              "https://www.cmegroup.com/delivery_reports/Gold_Stocks.xls",
+              "https://www.cmegroup.com/delivery_reports/Silver_stocks.xls",
+              "https://fred.stlouisfed.org/series/DFII10",
+              "https://www.sge.com.cn/sjzx/quotation_daily_new",
+              "https://fred.stlouisfed.org/series/EFFR",
+              "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv",
+              "https://www.investing.com/currencies/xau-usd-historical-data"
+            ],
+            "evidence": {
+              "file": "gold/daily/2026-11-29_1800_晚报_黄金深度研报_r3.md",
+              "excerpt": "上期所 11 月 27 日黄金主力合约 au2702 前二十名多头持有 99,086 手，空头持有 42,455 手，两组差额为 56,631 手。",
+              "source_url": "https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261127.dat"
+            }
+          },
+          {
+            "lane": "a_share",
+            "status": "verified",
+            "scope": "核中国 A 股 12/12 指数的周五交易日、收盘和涨幅，深证与国证历史表、中证指数公司十条日表；另核上交所公告与深北融资融券。",
+            "note": "国证双指数 11 月 27 日收盘 10814.02/2443.96。上证 3606.49 居首。实际读到湘财撤回、茅台方案、融资周一生效，深北两融没有 27 日终值。周日无现金新价。",
+            "source_urls": [
+              "https://big5.sse.com.cn/site/cht/www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-11-28/600095_20261128_P8UI.pdf",
+              "https://hq.cnindex.com.cn/market/market/getIndexDailyDataWithDataFormat?indexCode=399001&startDate=2026-11-25&endDate=2026-11-29&frequency=day",
+              "https://hq.cnindex.com.cn/market/market/getIndexDailyDataWithDataFormat?indexCode=399006&startDate=2026-11-25&endDate=2026-11-29&frequency=day",
+              "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1837_xxpl&TABKEY=tab1&txtDate=2026-11-27",
+              "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1837_xxpl&TABKEY=tab1&txtDate=2026-11-26",
+              "https://www.bse.cn/disclosure/rzrq_trans_list.html",
+              "https://www.bse.cn/rzrqjyyexxController/summaryInfoResult.do",
+              "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000001&startDate=20261125&endDate=20261129",
+              "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000300&startDate=20261125&endDate=20261129",
+              "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000510&startDate=20261125&endDate=20261129",
+              "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000016&startDate=20261125&endDate=20261129",
+              "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000688&startDate=20261125&endDate=20261129",
+              "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000905&startDate=20261125&endDate=20261129",
+              "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000852&startDate=20261125&endDate=20261129",
+              "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000922&startDate=20261125&endDate=20261129",
+              "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=899050&startDate=20261125&endDate=20261129",
+              "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000832&startDate=20261125&endDate=20261129",
+              "https://www.stats.gov.cn/xw/tjxw/tzgg/202512/t20251224_1962137.html",
+              "https://www.sse.com.cn/aboutus/mediacenter/hotandd/c/c_20261122_10838649.shtml",
+              "https://big5.sse.com.cn/site/cht/www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-11-28/600519_20261128_3ZUX.pdf"
+            ],
+            "evidence": {
+              "file": "equity/daily/2026-11-29_1800_a_share_r3.md",
+              "excerpt": "- **湘财股份与大智慧**。湘财股份董事会于 11 月 27 日同意撤回换股吸收合并及配套融资申请，并与大智慧签署解除协议。湘财股份撤回公告",
+              "source_url": "https://big5.sse.com.cn/site/cht/www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-11-28/600095_20261128_P8UI.pdf"
+            }
+          },
+          {
+            "lane": "hk_stock",
+            "status": "verified",
+            "scope": "港股编制方五个基准、周日 18–20 时港交所目录 16/16。打开 14 份原 PDF 和 2 份 XLSX，区分公司业绩、拟配售、申赎与投资者通知。",
+            "note": "同日目录全部落定，百胜 18:45、沪深港通 A/H 溢价指数 11 月 27 日 16:09:22 收 137.90。密迪斯肌两通知 29 日公布，函上为 30 日；工银 ETF 两表按不同币种列净值。",
+            "source_urls": [
+              "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1129/2026112900098_c.pdf",
+              "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261129&toDate=20261129&searchType=1&lang=ZH",
+              "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=ahpremium&language=zh-hk",
+              "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1129/2026112900106_c.pdf",
+              "https://www1.hkexnews.hk/listedco/listconews/gem/2026/1129/2026112900104_c.pdf",
+              "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1129/2026112900102_c.xlsx",
+              "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1129/2026112900100_c.xlsx",
+              "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1129/2026112900022_c.pdf",
+              "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1129/2026112900020_c.pdf",
+              "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1129/2026112900018_c.pdf",
+              "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1129/2026112900016_c.pdf",
+              "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1129/2026112900014_c.pdf",
+              "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1129/2026112900011_c.pdf",
+              "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1129/2026112900010_c.pdf",
+              "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1129/2026112900008_c.pdf",
+              "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1129/2026112900006_c.pdf",
+              "https://www1.hkexnews.hk/listedco/listconews/gem/2026/1129/2026112900004_c.pdf",
+              "https://www1.hkexnews.hk/listedco/listconews/gem/2026/1129/2026112900002_c.pdf",
+              "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hsi&language=zh-hk",
+              "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hstech&language=zh-hk",
+              "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hscei&language=zh-hk",
+              "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hsci&language=zh-hk",
+              "https://iis.aastocks.com/20261129/12429742-0.PDF",
+              "https://www.hsi.com.hk/content/dam/wpb/hsil/zh_cn/press_releases/content/20261120T174500.pdf",
+              "https://www.hkma.gov.hk/eng/data-publications-and-research/data-and-statistics/daily-monetary-statistics/"
+            ],
+            "evidence": {
+              "file": "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+              "excerpt": "- **18:45 百胜中国回购**。公司 11 月 27 日在港购回 34,900 股，支出约 1,418.24 万港元，拟注销。纽约另购回 100,335 股。港交所原件",
+              "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1129/2026112900098_c.pdf"
+            }
+          },
+          {
+            "lane": "us_stock",
+            "status": "verified",
+            "scope": "复核黑五美股与 VIX、美国财政部名义与实际曲线、纳指序列、OPEC 周末声明，并直读苹果与沃尔玛两份 11 月 27 日拟售原表。",
+            "note": "现金股票短市 13:00 美东，VIX 13:15 系独立报价时段。两份 Form 144 早于本版截点近 24 小时范围，不作今天新成交，苹果另列 25 日的已售记录。",
+            "source_urls": [
+              "https://www.opec.org/pr-detail/2055623-29-november-2026.html",
+              "https://www.sec.gov/Archives/edgar/data/320193/000195004726011560/xsl144X01/primary_doc.xml",
+              "https://stock.walmart.com/sec-filings/all-sec-filings/content/0001959173-26-008341/0001959173-26-008341.pdf",
+              "https://www.nasdaq.com/trading-calendar",
+              "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
+            ],
+            "evidence": {
+              "file": "equity/daily/2026-11-29_1800_us_stock_r3.md",
+              "excerpt": "- **周日新增**：七个产油国 11 月 29 日开会，称运输和保险成本仍逾相关商品价值三分之一，拟继续磋商。七国声明",
+              "source_url": "https://www.opec.org/pr-detail/2055623-29-november-2026.html"
+            }
+          },
+          {
+            "lane": "cross_asset",
+            "status": "verified",
+            "scope": "检查 27 日美国财政部名义和实际曲线、FRED 盈亏平衡值、央行与统计机构日程、OPEC 同日原件及另外两场会议的排期。",
+            "note": "财政部数据与两套 FRED 日序列分别核观察日。重开七国声明的两个官网地址，正文均称运输保险超过商品价值三分之一，无新配额。其他两会独立结果留待复核。",
+            "source_urls": [
+              "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value_month=202611",
+              "https://www.opec.org/pr-detail/2055623-29-november-2026.html",
+              "https://www.opec.org/pr-detail/623-29-november-2026.html",
+              "https://www.boj.or.jp/en/about/calendar/index.htm",
+              "https://www.bls.gov/schedule/2026/12_sched.htm",
+              "https://api.exchange.coinbase.com/products/BTC-USD/ticker"
+            ],
+            "evidence": {
+              "file": "equity/state/policy_calendar.json",
+              "excerpt": "美国财政部 11 月 27 日曲线中，两年、十年和三十年名义收益率分别为 4.69%、4.94% 和 5.33%。同日十年期实际收益率独立官表为 2.79%。",
+              "source_url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value_month=202611"
+            }
+          },
+          {
+            "lane": "community",
+            "status": "verified",
+            "scope": "沿用本晚班已核三地线索，复读发行人关于异常交易、楠爵是否完成拟配售及黑五 VIX 不同对比日的原件。",
+            "note": "阳光照明澄清以各方已知为限。港交所确认拟配售条件，未作为交易完成。Cboe 比较口径分列，未以社区帖作确认。",
+            "source_urls": [
+              "https://big5.sse.com.cn/site/cht/www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-11-28/600261_20261128_EJQD.pdf",
+              "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1129/2026112900098_c.pdf",
+              "https://iis.aastocks.com/20261129/12429740-0.PDF",
+              "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
+            ],
+            "evidence": {
+              "file": "equity/state/policy_calendar.json",
+              "excerpt": "公司披露三个交易日累计收盘跌幅偏离值超过 20%，并说明董事会未获悉应披露未披露且会显著影响股价的事项。",
+              "source_url": "https://big5.sse.com.cn/site/cht/www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-11-28/600261_20261128_EJQD.pdf"
+            }
+          },
+          {
+            "lane": "domestic_channels",
+            "status": "verified",
+            "scope": "计划六类境内稳健及税优渠道，实查存款规则、个人养老金税制、储蓄国债和公开债券挂牌三类。",
+            "note": "锁定原班三类核查材料，活钱、理财及商业储蓄保险的最新产品报价仍留期复核。",
+            "source_urls": [
+              "https://shanxi.chinatax.gov.cn/zdgk/detail/sx-11400-545-1802422",
+              "https://static.sse.com.cn/disclosure/bond/announcement/bookentry/c/new/2026-11-25/019858_20261125_TC9A.pdf",
+              "https://www.jcgov.gov.cn/dtxx/zxts/202611/t20261128_2417090.shtml"
+            ],
+            "evidence": {
+              "file": "equity/state/multi_asset_channels.json",
+              "excerpt": "个人养老金缴费按年度据实税前扣除，年度上限 1.2 万元。领取税率为 3%，节税额按扣除前后应纳税额之差计算，跨税档分别算。",
+              "source_url": "https://shanxi.chinatax.gov.cn/zdgk/detail/sx-11400-545-1802422"
+            },
+            "sample_counts": {
+              "planned": 6,
+              "checked": 3
+            }
+          },
+          {
+            "lane": "cross_border_channels",
+            "status": "verified",
+            "scope": "计划核六类，实查基金跨境、可转债、上市公募不动产三类原件。",
+            "note": "直销/代销限额分别计算，场内临停与场外受理有别；低频外币、商品及私募补查未达该类完成口径。",
+            "source_urls": [
+              "https://pdf.dfcfw.com/pdf/H2_AN202611271832088827_1.pdf",
+              "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-11-28/513300_20261128_MQ9L.pdf",
+              "https://static.cninfo.com.cn/finalpage/2026-11-23/1225682850.PDF",
+              "https://static.cninfo.com.cn/finalpage/2026-11-07/1225661547.PDF"
+            ],
+            "evidence": {
+              "file": "equity/state/multi_asset_channels.json",
+              "excerpt": "本班已复核 11 月 27 日送出的管理人公告原件。11 月 30 日起生效，金额上限同时覆盖申购与定投。平台实际受理需开市后核对。",
+              "source_url": "https://pdf.dfcfw.com/pdf/H2_AN202611271832088827_1.pdf"
+            },
+            "sample_counts": {
+              "planned": 6,
+              "checked": 3
+            }
+          },
+          {
+            "lane": "etfs",
+            "status": "verified",
+            "scope": "总池 181 只，181 只至少一个字段具原件，其中 116 境内及 65 境外；本修订补原先未核的 43 只境外产品。",
+            "note": "116 只境内全部具管理加托管费、11 月 27 日交易所份额及季报净资产，114 只 ETF 单位净值按原始观察日，其中 113 只使用申赎清单，513300 使用管理人历史净值。新增 43 只均有费率原件，规模分别按基金净资产、发行人管理资产、总资产及市值记录，03152 只核上市类别费率，近期可核规模暂缺；先核 22 只境外产品仍按已具出处的字段统计。",
+            "source_urls": [
+              "https://www.ishares.com/uk/individual/en/products/253743/ishares-core-s-p-500-ucits-etf",
+              "https://www.bosera.com.hk/api/infobase/downloadattfile.do?attachmentId=65713543442F7634587A7A593149543570645A6B6F335270515649456A614A656E6663596E644B63424D5133",
+              "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-11-28/513300_20261128_MQ9L.pdf",
+              "https://fund.chinaamc.com/fund/513300/index.shtml?source=click",
+              "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-11-24/510300_20261124_2XJH.pdf",
+              "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_ZQPZ_ETFZL_XXPL_ETFGM_SEARCH_L&isPagination=true&STAT_DATE=2026-11-27&pageHelp.pageSize=200&pageHelp.pageNo=1",
+              "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-06-26/511380_20260626_CZVM.pdf",
+              "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2025-12-09/511180_20251209_H75O.pdf",
+              "https://www.ishares.com/us/products/314116/ishares-0-3-month-treasury-bond-etf"
+            ],
+            "evidence": {
+              "file": "equity/state/etf_universe.json",
+              "excerpt": "CSPX。2026-11-27 发行人披露基金净资产 1,538.3469 亿美元，美元累积份额净资产 1,506.9071 亿美元。",
+              "source_url": "https://www.ishares.com/uk/individual/en/products/253743/ishares-core-s-p-500-ucits-etf"
+            },
+            "sample_counts": {
+              "planned": 181,
+              "checked": 181
+            }
+          },
+          {
+            "lane": "focus_stocks",
+            "status": "verified",
+            "scope": "轮换计划八只，补刊为宁德时代、苹果、沃尔玛三份档案增证；另读山东黄金官方问答，并校对前一版本五家公司已读公告。",
+            "note": "本补刊实查三份档案更新。宁德时代为旧业务资料，两份美股 144 为黑五文件，均未冒充最近 24 小时新增。无完整的全股票池 24 小时扫查。",
+            "source_urls": [
+              "https://big5.sse.com.cn/site/cht/www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-11-28/600519_20261128_3ZUX.pdf",
+              "https://roadshow.sseinfo.com/activityDetails/41896",
+              "https://www.sec.gov/Archives/edgar/data/320193/000195004726011560/xsl144X01/primary_doc.xml",
+              "https://stock.walmart.com/sec-filings/all-sec-filings/content/0001959173-26-008341/0001959173-26-008341.pdf",
+              "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1127/2026112700341.pdf",
+              "https://iis.aastocks.com/20261129/12429742-0.PDF",
+              "https://investor.nvidia.com/news/press-release-details/2026/NVIDIA-Announces-Financial-Results-for-Third-Quarter-Fiscal-2027/default.aspx"
+            ],
+            "evidence": {
+              "file": "equity/daily/2026-11-29_1800_a_share_r3.md",
+              "excerpt": "- **贵州茅台**。11 月 28 日披露的回报方案按每股派现金 25.60 元（含税），按 10 月末股本估算合计约 320.02 亿元。贵州茅台回报方案",
+              "source_url": "https://big5.sse.com.cn/site/cht/www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-11-28/600519_20261128_3ZUX.pdf"
+            },
+            "sample_counts": {
+              "planned": 8,
+              "checked": 3
+            }
+          }
+        ]
+      },
+      "prior_predictions_checked": [
+        {
+          "claim": "晚班原刊的周一条件及已公布资料",
+          "outcome": "partial",
+          "evidence": "政策与公告证据得以补充。周一收盘与下一美国利率发布仍未发生，四篇原判断保留条件。"
+        }
+      ],
+      "tier_a_improvements": [
+        "区分首次资料截点和补刊截点，将份额、净资产和二级市场价按原始日期分别报告。"
+      ],
+      "tier_b_patches": [],
+      "tier_c_proposals": [],
+      "timestamp_cst": "2026-11-29T23:59:00+08:00",
+      "reports": [
+        "daily/2026-11-29_1800_a_share_r3.md",
+        "daily/2026-11-29_1800_hk_stock_r3.md",
+        "daily/2026-11-29_1800_us_stock_r3.md"
+      ],
+      "flagship_updated": {
+        "a_share": false,
+        "hk_stock": false,
+        "us_stock": false
+      }
     }
   ]
 }
