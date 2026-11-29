@@ -254,7 +254,10 @@ with (
             specs = fk.load_instrument_specs("all")
             manifest_path = shipped / "manifest.json"
             manifest_original = manifest_path.read_bytes()
-            edition = json.loads(manifest_original)["edition_id"]
+            baseline_manifest = json.loads(manifest_original)
+            edition = baseline_manifest["edition_id"]
+            # Keep the fixture cutoff fixed when a subtest mutates the generation timestamp.
+            cutoff = baseline_manifest["generated_at_cst"]
             shard_path = shipped / "core.json"
             shard_original = shard_path.read_bytes()
             symbol = "idx_sh000001"
@@ -262,7 +265,8 @@ with (
             def check() -> list[str]:
                 issues = []
                 lint_site.run_gate_s7(
-                    site, {"charts.html": charts}, issues, [], expected_edition=edition, expected_specs=specs,
+                    site, {"charts.html": charts}, issues, [], expected_edition=edition,
+                    expected_specs=specs, expected_cutoff=cutoff,
                 )
                 return issues
 
