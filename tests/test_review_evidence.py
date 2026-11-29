@@ -354,7 +354,7 @@ class ReviewEvidenceTest(unittest.TestCase):
             "event_id": "employment", "title": "下次公布职位空缺数据", "date_cst": "2026-12-01",
             "end_date_cst": "2026-12-01", "time_cst": "23:00", "date_precision": "exact", "source_url": url,
         }
-        later = dict(event, event_id="later", date_cst="2026-12-03", end_date_cst="2026-12-03")
+        later = dict(event, event_id="later", date_cst="2026-12-07", end_date_cst="2026-12-07")
         self.write(review_evidence.POLICY_CALENDAR_PATH, json.dumps({
             "policy_briefs": self.policy_briefs, "events": [event, later],
         }))

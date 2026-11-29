@@ -127,11 +127,11 @@ def _policy_briefs(raw: bytes | str) -> dict[str, dict]:
 
 
 def _near_term_policy_events(raw: str | bytes, edition: str) -> dict[str, dict]:
-    """Select the edition day and following two Beijing calendar days for source review."""
+    """Select the edition day and following six Beijing calendar days for source review."""
     if edition[:15] < POLICY_EVENT_AUDIT_START:
         return {}
     first = date.fromisoformat(edition[:10])
-    last = (first + timedelta(days=2)).isoformat()
+    last = (first + timedelta(days=6)).isoformat()
     calendar = json.loads(raw)
     rows = calendar.get("events", []) if isinstance(calendar, dict) else None
     if not isinstance(rows, list):
