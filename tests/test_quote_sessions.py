@@ -80,8 +80,9 @@ class SnapshotQuoteTimingTests(unittest.TestCase):
                 reason = snapshot_quote_timing(row, market, cutoff, half_days)[2]
                 self.assertEqual(reason, None if accepted else "该时点不在现金指数盘中发布窗口")
 
-        vix = {"id": "idx_VIX", "as_of": "2026-11-30T04:30-05:00", "quote_status": "盘中"}
-        self.assertIsNone(snapshot_quote_timing(vix, "us-stock", cutoff, [])[2])
+        vix = {"id": "idx_VIX", "value": 16.2, "as_of": "2026-11-30T04:30-05:00", "quote_status": "盘中"}
+        gold = {"vix_live": 16.2, "vix_live_as_of": "2026-11-30 17:30"}
+        self.assertIsNone(snapshot_quote_timing(vix, "us-stock", "2026-11-30 17:55", [], gold_snapshot=gold)[2])
 
     def test_off_session_cash_snapshot_cannot_bypass_the_portal_timing_check(self):
         cutoff = "2026-12-01T08:00:00+08:00"
@@ -109,11 +110,68 @@ class SnapshotQuoteTimingTests(unittest.TestCase):
                 row = {"as_of": stamp, "quote_status": status}
                 self.assertEqual(snapshot_quote_timing(row, market, cutoff, []), ("2026-11-30", label, None))
 
-        vix = {"id": "idx_VIX", "as_of": "2026-11-30T04:30:00-05:00", "quote_status": "实时快照"}
-        self.assertEqual(snapshot_quote_timing(vix, "us-stock", cutoff, []), ("2026-11-30", "盘中", None))
+        vix = {"id": "idx_VIX", "value": 16.2, "as_of": "2026-11-30T04:30:00-05:00", "quote_status": "实时快照"}
+        gold = {"vix_live": 16.2, "vix_live_as_of": "2026-11-30 17:30"}
+        self.assertEqual(
+            snapshot_quote_timing(vix, "us-stock", "2026-11-30 17:55", [], gold_snapshot=gold),
+            ("2026-11-30", "盘中", None),
+        )
         legacy = {"as_of": "2026-11-27 18:00 北京时间"}
         self.assertEqual(snapshot_quote_timing(legacy, "a-share", "2026-11-29 08:02", []),
                          ("2026-11-27", "盘口待核", None))
+
+    def test_cash_vix_matrix_and_portal_use_the_checked_gold_live_observation(self):
+        gold = {"vix_close": 19.2, "vix_live": None, "vix_live_as_of": None}
+        state = {
+            "edition_id": "2026-11-30_1800",
+            "as_of_cst": "2026-11-30T17:55:00+08:00",
+            "markets": {"us_stock": {"index_matrix": []}},
+        }
+
+        def check(matrix_row, gold_snapshot):
+            state["markets"]["us_stock"]["index_matrix"] = [matrix_row]
+            errors = _check_market_index_quotes(state, gold_snapshot=gold_snapshot)
+            portal = _resolve_multi_index_groups(gold_snapshot, state, {})["us_stock"]
+            rendered = next(quote for quote in portal if quote["id"] == "idx_VIX")
+            return errors, rendered
+
+        row = {
+            "id": "idx_VIX", "value": 78.63, "quote_status": "实时快照", "quote_date": "2026-11-30",
+            "as_of": "2026-11-30T02:30:00-05:00",
+        }
+        for status in ("实时快照", ""):
+            errors, rendered = check({**row, "quote_status": status}, gold)
+            self.assertTrue(any("现货 VIX 盘中值与时间" in error for error in errors), errors)
+            self.assertNotEqual(rendered["value"], row["value"])
+            self.assertNotEqual(rendered["quote_status"], "盘中")
+
+        checked = {**gold, "vix_live": 15.2, "vix_live_as_of": "2026-11-30 17:30"}
+        live = {**row, "value": 15.2, "as_of": "2026-11-30T04:30:00-05:00"}
+        errors, rendered = check(live, checked)
+        self.assertEqual(errors, [])
+        self.assertEqual((rendered["value"], rendered["quote_status"]), (15.2, "盘中"))
+
+        for mismatch in ({"value": 15.3}, {"as_of": "2026-11-30T04:31:00-05:00"}):
+            with self.subTest(mismatch=mismatch):
+                errors, rendered = check({**live, **mismatch}, checked)
+                self.assertTrue(any("现货 VIX 盘中值与时间" in error for error in errors), errors)
+                self.assertNotEqual(rendered["quote_status"], "盘中")
+
+        daily = {**row, "value": 19.2, "quote_status": "官收", "quote_date": "2026-11-27",
+                 "as_of": "2026-11-27 Cboe历史日线"}
+        errors, rendered = check(daily, gold)
+        self.assertEqual(errors, [])
+        self.assertEqual((rendered["value"], rendered["quote_status"]), (19.2, "官收"))
+
+        state.update(edition_id="2026-12-01_0730", as_of_cst="2026-12-01T07:30:00+08:00")
+        state["markets"]["us_stock"]["index_matrix"] = []
+        alias = {"code": "^VIX", "value": 19.2, "quote_status": "官收", "quote_date": "2026-11-30",
+                 "as_of": "2026-11-30T16:05:00-05:00"}
+        state["cross_market_linkages"] = {"macro_index_matrix": [alias]}
+        errors = _check_market_index_quotes(state, gold_snapshot=gold)
+        self.assertTrue(any("^VIX" in error and "日终收盘晚于" in error for error in errors), errors)
+        alias["as_of"] = "2026-11-30T16:15:00-05:00"
+        self.assertEqual(_check_market_index_quotes(state, gold_snapshot=gold), [])
 
     def test_half_day_close_labels_still_obey_the_exchange_clock(self):
         day = "2026-11-27"

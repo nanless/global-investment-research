@@ -3201,7 +3201,7 @@ def _is_num(val: object) -> bool:
         return False
 
 
-def _check_market_index_quotes(state: dict) -> list[str]:
+def _check_market_index_quotes(state: dict, *, gold_snapshot: dict | None = None) -> list[str]:
     """Check explicitly supplied index observations before they can reach any rendition."""
     edition = parse_edition_id(state.get("edition_id"))
     if edition is None or edition[:2] <= CAVEAT_SCHEDULE_CUTOVER:
@@ -3209,7 +3209,7 @@ def _check_market_index_quotes(state: dict) -> list[str]:
     scripts_dir = str(BASE_DIR.parent / "scripts")
     if scripts_dir not in sys.path:
         sys.path.insert(0, scripts_dir)
-    from quote_sessions import CASH_INDEX_MARKETS, index_quote_market, snapshot_quote_timing
+    from quote_sessions import CASH_INDEX_MARKETS, index_quote_market, is_vix_index, snapshot_quote_timing
 
     markets = state.get("markets")
     markets = markets if isinstance(markets, dict) else {}
@@ -3248,9 +3248,9 @@ def _check_market_index_quotes(state: dict) -> list[str]:
             if not _is_num(value) or (market and value <= 0):
                 errors.append(f"{label} 行情值非法")
                 continue
-            vix = str(symbol).upper() in ("IDX_VIX", "VIX")
+            vix = is_vix_index(row)
             observed_day, _, problem = snapshot_quote_timing(
-                row, market, cutoff, overrides, close_delay_minutes=15 if vix else 0,
+                row, market, cutoff, overrides, close_delay_minutes=15 if vix else 0, gold_snapshot=gold_snapshot,
             )
             if problem:
                 errors.append(f"{label} {problem}")
@@ -3727,7 +3727,13 @@ def check_workspace_state(*, precheck: bool = False) -> tuple[list[str], list[st
                 errs.extend(_check_state_schedule(st))
                 errs.extend(_check_data_caveats(st, require_presence=require_full_ssot))
                 errs.extend(_check_ah_dividend_evidence(st))
-                errs.extend(_check_market_index_quotes(st))
+                try:
+                    gold_snapshot = json.loads(GOLD_SNAPSHOT_PATH.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    # The cross-project gate reports invalid gold input. Live VIX cannot be
+                    # verified here without it, while other market checks can still run.
+                    gold_snapshot = None
+                errs.extend(_check_market_index_quotes(st, gold_snapshot=gold_snapshot))
                 errs.extend(_check_market_state_math(st))
                 errs.extend(_check_extended_cockpit_markets(st, require_presence=require_full_ssot))
         except json.JSONDecodeError as exc:

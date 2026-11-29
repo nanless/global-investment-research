@@ -5000,6 +5000,7 @@ def _resolve_multi_index_groups(
                     change = _safe_float(override.get("chg_pct"))
                 observed_day, status, error = snapshot_quote_timing(
                     override, stock_market, cutoff, calendar, close_delay_minutes=close_delay_minutes,
+                    gold_snapshot=gold_snap,
                 )
                 if error is None:
                     if sid.startswith("rate_"):

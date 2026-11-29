@@ -63,11 +63,17 @@ def valid_iso_date(raw: Any) -> str:
         return ""
 
 
+def is_vix_index(row: dict) -> bool:
+    return any(str(row.get(field) or "").upper() in {"IDX_VIX", "VIX", "^VIX"} for field in ("id", "kline_id", "code"))
+
+
 def index_quote_market(group: str, row: dict) -> str | None:
     """Resolve an index or listed fund to the market whose session governs the row."""
     symbol = row.get("id") or row.get("kline_id")
     code = str(row.get("code") or "").upper()
-    return (CASH_INDEX_MARKETS.get(group) or INDEX_QUOTE_MARKETS.get(str(symbol)) or _CASH_CODES.get(code))
+    if is_vix_index(row):
+        return "us-stock"
+    return CASH_INDEX_MARKETS.get(group) or INDEX_QUOTE_MARKETS.get(str(symbol)) or _CASH_CODES.get(code)
 
 
 def _quote_phase(stamp: str, *, cash_realtime: bool = False) -> str:
@@ -172,9 +178,7 @@ def _cash_intraday_available(
 ) -> bool:
     if market not in CASH_INDEX_MARKETS.values():
         return True
-    if market == "us-stock" and any(
-        str(row.get(field) or "").upper() in {"IDX_VIX", "VIX", "^VIX"} for field in ("id", "kline_id", "code")
-    ):
+    if market == "us-stock" and is_vix_index(row):
         # Cboe publishes VIX in its own index windows, independent of the equity cash session.
         return True
     zone, regular_close = CASH_QUOTE_SESSIONS[market]
@@ -187,9 +191,25 @@ def _cash_intraday_available(
     return True
 
 
+def _matches_gold_vix_live(row: dict, observed_at: datetime, gold_snapshot: dict | None) -> bool:
+    """Gold validates Cboe windows. Cash-index rows may mirror the validated observation."""
+    if not isinstance(gold_snapshot, dict):
+        return False
+    value = row.get("value")
+    if value is None:
+        value = row.get("close")
+    gold_value = gold_snapshot.get("vix_live")
+    stamp = gold_snapshot.get("vix_live_as_of")
+    return (
+        type(value) in (int, float) and type(gold_value) in (int, float)
+        and 0 < value < float("inf") and value == gold_value
+        and isinstance(stamp, str) and quote_timestamp(stamp, valid_iso_date(extract_iso_date(stamp))) == observed_at
+    )
+
+
 def snapshot_quote_timing(
     row: dict, market: str | None, cutoff: str, calendar_overrides: list[dict] | None,
-    *, close_delay_minutes: int = 0,
+    *, close_delay_minutes: int = 0, gold_snapshot: dict | None = None,
 ) -> tuple[str, str, str | None]:
     """Return the market date and display label, with a reason if timing cannot support the quote."""
     stamp = str(row.get("as_of") or "")
@@ -239,10 +259,12 @@ def snapshot_quote_timing(
             return observed_day, status, "该日无此市场的现金交易"
         # Without a close label, a fresh timestamp cannot justify an off-session quote.
         check_intraday = phase == "盘中" or (enforce_cash_phase and phase == "盘口待核" and not carried)
-        if check_intraday and observed_at is not None and not _cash_intraday_available(
-            row, market, observed_at, session_rules,
-        ):
-            return observed_day, status, "该时点不在现金指数盘中发布窗口"
+        if check_intraday and observed_at is not None:
+            if enforce_cash_phase and market == "us-stock" and is_vix_index(row):
+                if not _matches_gold_vix_live(row, observed_at, gold_snapshot):
+                    return observed_day, status, "现货 VIX 盘中值与时间须和已核验的黄金快照一致"
+            elif not _cash_intraday_available(row, market, observed_at, session_rules):
+                return observed_day, status, "该时点不在现金指数盘中发布窗口"
         check_at = observed_at or cutoff_at
         if phase == "午盘" and market in MORNING_CLOSES:
             zone = ZoneInfo(CASH_QUOTE_SESSIONS[market][0])

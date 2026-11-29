@@ -2374,6 +2374,9 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
                     }
                     for lane, scope in candidate["required_research_coverage"].items()
                 ]
+                for row in coverage:
+                    if row["lane"] in candidate.get("required_research_sample_counts", []):
+                        row["sample_counts"] = {"planned": 3, "checked": 2}
                 next(row for row in coverage if row["lane"] == "gold").update(
                     status="verified", note="按原数据核实实际利率统计口径。",
                     evidence={"file": gold_daily, "excerpt": fact, "source_url": source},
