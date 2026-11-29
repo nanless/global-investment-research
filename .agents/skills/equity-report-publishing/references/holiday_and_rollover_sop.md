@@ -56,6 +56,8 @@
 | **2027-09-06（周一）** | 美国劳工节 | 正常 | 正常 | **全天休市** | **模式 2**：A/港正常发完整主刊；美股发升级版 `holiday_watch` |
 | **2027-11-07（周日）14:00** | **美东切回冬令时（EST）** | 周末休 | 周末休 | **11/08 起恢复 22:30 开 / 05:00 收 / 09:00 盘后** | **时区切换日**：全部北京时间换算恢复 `+13h` |
 
+港交所对紧接营业日前的非营业日设普通公告发布窗，香港时间 18:00–20:00。停牌、部分澄清和海外监管披露可在通常窗口之外发布。早午班实查已发布材料，注明晚间窗口待补。晚班只覆盖到实际锁稿时刻，尚余时段留待后续复查。 [港交所公告发布时段](https://www.hkex.com.hk/Global/Exchange/FAQ/ESS-All-FAQs/ESS-Operation-and-Configuration/ESS-Operation-Hours-and-Timing-of-Publication?sc_lang=en)
+
 ### 三市休市三模式速判与 `gold_event_id` 跨轨校验规则
 
 班次开始运行 `python3 equity/lint_equity.py --plan <edition_id>` 获取三市出刊或复用计划（可在刷新快照前运行）。以最新官方交易日历维护 `state/market_state.json` 的 `calendar_overrides`，例外结构与验收要求见[权益日报规格](../../../../equity/DAILY_REPORT_SPEC.md)：
