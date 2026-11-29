@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, timezone
+from functools import cache
 import re
-from typing import Any
+from typing import Any, Callable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
@@ -171,6 +172,17 @@ def closing_quote_available(
     # A timestamped official close can fall there. Date-only data wait until the window has ended.
     earliest_offset = 2 if market == "hk-stock" and observed_closing_time else 0
     return datetime.combine(day, close, zone) + timedelta(minutes=close_delay_minutes - earliest_offset) <= cutoff_at
+
+
+def cash_bar_day_filter(calendar_overrides: list[dict] | None = None) -> Callable[[str, str], bool]:
+    """Validate session dates once per market and date for a daily OHLCV batch."""
+    @cache
+    def allowed(market: str, day: str) -> bool:
+        # The date-only cutoff checks session identity even if a feed updates its current
+        # candle before that session's official close.
+        return closing_quote_available(day, market, day, calendar_overrides)
+
+    return allowed
 
 
 def _cash_intraday_available(

@@ -356,6 +356,59 @@ class EquityWorkflowTests(unittest.TestCase):
                 "required_file": f"daily/{edition}_{market}.md",
             })
 
+    def test_monday_plan_includes_verified_black_friday_session_closes(self):
+        source = "https://www.nasdaqtrader.com/TraderNews.aspx?id=UTP2026-34"
+        closes = {
+            "us_equities_regular": "2026-11-28T02:00:00+08:00",
+            "nasdaq_equities_extended": "2026-11-28T06:00:00+08:00",
+        }
+        sessions = ["2026-11-27_1800", "2026-11-28_0730"]
+        self.state["calendar_overrides"][1].update(
+            source_url=source, affected_sessions=sessions, gold_event_id="black_friday",
+            session_closes_cst={**closes, "us_bonds_sifma_recommendation": "2026-11-28T03:00:00+08:00"},
+        )
+        calendar_path = self.root / "gold/market_calendar.json"
+        calendar = json.loads(calendar_path.read_text())
+        calendar["calendar_overrides"].append({
+            "id": "black_friday", "date": "2026-11-27", "end_date": "2026-11-27", "markets": ["US_EQUITY"],
+            "overlay_mode": "A", "affected_editions": sessions, "trading_hours_bjt": {"us_equity_close": "11/28 02:00"},
+        })
+        calendar["vix_session_exceptions"]["2026-11-27"] = {
+            "windows_et": [["09:31", "13:15"]], "official_close_et": "13:15",
+        }
+        calendar_path.write_text(json.dumps(calendar))
+        self.save()
+
+        result = self.lint("--plan", "2026-11-30_0730")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout)["us_last_cash_session"], {
+            "trade_date_et": "2026-11-27", "session_type": "half_day", "session_closes_cst": closes, "source_url": source,
+        })
+
+        calendar["calendar_overrides"] = []
+        calendar_path.write_text(json.dumps(calendar))
+        result = self.lint("--plan", "2026-11-30_0730")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("gold_event_id 与黄金日历", result.stderr)
+
+    def test_monday_plan_skips_full_closures_and_leaves_unproved_clock_optional(self):
+        result = self.lint("--plan", "2026-11-30_0730")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout)["us_last_cash_session"], {
+            "trade_date_et": "2026-11-27", "session_type": "half_day",
+        })
+
+        self.state["calendar_overrides"][1]["type"] = "full_holiday"
+        self.save()
+        result = self.lint("--plan", "2026-11-30_0730")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout)["us_last_cash_session"], {
+            "trade_date_et": "2026-11-25", "session_type": "regular",
+        })
+        midday = self.lint("--plan", "2026-11-30_1130")
+        self.assertEqual(midday.returncode, 0, midday.stdout + midday.stderr)
+        self.assertNotIn("us_last_cash_session", json.loads(midday.stdout))
+
     def test_new_weekend_precheck_requires_new_reports_for_all_three_markets(self):
         self.advance("2026-11-29_1800")
         result = self.lint("--precheck", "--strict")

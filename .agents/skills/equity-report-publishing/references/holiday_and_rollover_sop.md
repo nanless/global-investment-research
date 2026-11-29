@@ -14,16 +14,16 @@
 | 美股正规盘前开盘 | 北京时间 `17:00`（美东 `04:00`） | 北京时间 `16:00`（美东 `04:00`） | **18:00 美股主刊冬令时已覆盖正规盘前 1h+，夏令时已覆盖 2h+！** |
 | 美股常规交易开盘 | 北京时间 `22:30`（美东 `09:30`） | 北京时间 `21:30`（美东 `09:30`） | 均以北京时间为主轴、美东轻附括号 |
 | 美股常规官方收盘 | 北京时间次日 `05:00`（美东 `16:00`） | 北京时间次日 `04:00`（美东 `16:00`） | 07:30 美股早刊（`_0730_`）隔夜复盘主刊官收基准 |
-| 美股早刊标准截点 `07:30` | 对应美东 **`18:30 EST`**（盘后尚余 1.5h） | 对应美东 **`19:30 EDT`**（盘后尚余 0.5h） | **全年铁律：早刊绝不可提前写盘后终盘！** |
-| 美股盘后交易终盘 | 北京时间次日 `09:00`（美东 `20:00`） | 北京时间次日 `08:00`（美东 `20:00`） | **由当日 11:30 午刊（或 18:00 晚刊）封账（周六滞后项归下周一 07:30 美股周度前瞻主刊）** |
+| 美股早刊标准截点 `07:30` | 对应美东 **`18:30 EST`**（盘后尚余 1.5h） | 对应美东 **`19:30 EDT`**（盘后尚余 0.5h） | **早刊只引用当日 07:30 前已结束且核实的场所盘口。** |
+| 美股盘后交易终盘 | 北京时间次日 `09:00`（美东 `20:00`） | 北京时间次日 `08:00`（美东 `20:00`） | 常规日终盘到 07:30 尚未结束，午/晚刊可核后补录。休市或提前收盘日以具体交易场所的官方公告为准。 |
 | 午刊标准截点 `11:30` | 对应美东前日 **`22:30 EST`**（美股已终盘 2.5h） | 对应美东前日 **`23:30 EDT`**（美股已终盘 3.5h） | **A 股 11:30 官方早盘收 + 港股 11:30–11:45 午盘前与 11:15 官方 HIBOR + 美股按 `day - 1` 判定（休市切 `holiday_watch`）** |
 | 美股半日市提前收盘 | 北京时间次日 `02:00`（美东 `13:00`） | 北京时间次日 `01:00`（美东 `13:00`） | SIFMA 美债推后 1 小时收（次日 `03:00` / `02:00 CST`，**注意：感恩节前周三美债正常收市，提前收仅在黑五！**） |
-| 港股夜期盲窗校正 | 恒指夜期 `03:00 CST` 收，距美股 `05:00` 差 **2 小时** | 恒指夜期 `03:00 CST` 收，距美股 `04:00` 差 **1 小时** | **07:30 港股主刊必以 05:00–05:15 A50/金龙/ADR 校正 03:00 夜期盲窗** |
+| 港股夜期盲窗校正 | 恒指夜期 `03:00 CST` 收，距美股 `05:00` 差 **2 小时** | 恒指夜期 `03:00 CST` 收，距美股 `04:00` 差 **1 小时** | 先核实两段是否确有交易。周一或假日无夜盘时保留有证据的原交易日，有实际交易的独立参考另列 |
 | 突发 `_r2` 跨午夜切割线 | **北京时间 `05:30`** | **北京时间 `05:30`** | `05:30` 前归前日 `1800_r2`，`05:30` 起归当日 `0730` |
 
 ### 每周常规节拍（三班次全时段完整主刊 + 分层刷新矩阵）
 - **周一至周五 `07:30 CST`（`_0730_`）、`11:30 CST`（`_1130_`）& `18:00 CST`（`_1800_`）**：A 股、港股、美股**开市市场全部发布结构统一的完整主刊（`main`，必含 ≥2 张标准矢量图 + 1–2 张 `DAILY_VISUAL` 零碰撞矢量信息图，实行首页 6–9 条精选 + 单市场重要新闻无上限全量收录 `#sec-market-news` 与 4 列未来 7–14 天全北京时间财经/政策日历表）**，中小 Markdown 与轻量快照用 `write_file` 全量写盘（常规禁 `edit_file`，仅允许用 `edit_file` 定点修正当班新建且尚未发布的日报 Markdown，或修复 `equity/state/_edition_patch.json` 校验报错且单轮禁打包 >2 个大型 `write_file`）；**三大扩展大 JSON 及可选 `state/policy_calendar.json` 写嵌套 `_edition_patch.json` 走 `scripts/patch_state_dbs.py --apply`（只读查库用 `--inspect <target>`，含 `policy-calendar`），`state/audit_ledger.md` 走 `--prepend-equity-audit`，`state/rsi_metrics.json` 走 `--append-equity-rsi`，月初切换 `period_slug` 走 `--rollover-equity-month`**，发布前统一执行 `scripts/fetch_kline_data.py --scope all` 刷新全市场 480+ 静态 K 线分片，强制同步 `edition_id` 并按早/午/晚分层重点增量刷新。
-  - **周一 `07:30 CST` 美股特例**：升级为**周度全维前瞻主刊（`main`，≥2 图）**，封账上周五 09:00/08:00 盘后终盘与周五现货比特币 ETF 官流（BTC 遵照央行 `银发〔2026〕42号` 中国大陆 0% 严禁配仓，仅作只读全球流动性观察），覆盖本周完整宏观/央行/财报/债市日历与周末加密/大宗映射（严禁将周末加密波动写成美股官收）。
+  - **周一 `07:30 CST` 美股特例**：升级为**周度全维前瞻主刊（`main`，≥2 图）**，按计划的 `us_last_cash_session` 和具体交易场所公告核实最近美东交易日的常规收盘及盘后终盘，分别注明当地交易日、完整北京时间和来源。半日市沿用当日原时间，交易场所及其时段分别核对。回补最近交易日现货比特币 ETF 已发布流向（BTC 遵照央行 `银发〔2026〕42号` 中国大陆 0% 严禁配仓，仅作只读全球流动性观察），覆盖本周完整宏观/央行/财报/债市日历与周末加密/大宗映射（严禁将周末加密波动写成美股官收）。
   - **工作日 `11:30 CST` 午报重点**：A 股锁定 `11:30` 官方早盘收盘（12 大优先指数且上证 #1、沪深半日成交、中金所午盘基差、`10:30` 停牌 QDII 复牌溢价、逆回购/10 年国债及 09:15–09:30 官方宏观）；港股锁定 `11:30–11:45` 午盘前实盘与 `11:15` 官方 HIBOR（南向半日流待 12:00 后披露记入 `data_caveats`）；美股因对应美东前一日 `22:30 EST` / `23:30 EDT` 按 `day - 1` 判定（常规日封账今早盘后终盘 + 亚盘期货；前一日美股法定假日按计划发 `holiday_watch`）。
 - **周六 `07:30 CST`**：A 股、港股发周末守望刊。美股在周五正常交易时发复盘主刊，半日市和全休均发守望刊。三市包含本市新增披露及复市展望。周六午班复核周五盘后和滞后官数，仍未可用的项目按实际可复查时点安排后续班次。
 - **周六 `11:30` / `18:00` 与周日三班**：三市按班各写周末守望刊，说明上期截点后新消息、下一交易日的基准及双向条件。周日 `18:00` 汇总未来 5 个交易日催化，继续周度校准，更新记分卡、轮换精修 6–10 只焦点股并核对 12 渠道与 181+ ETF。在规划中从 `2026-11-29_1130` 起实施。
@@ -77,8 +77,9 @@
 > **根目录冻结与零未授权 Shell 铁律**：工作区根目录 `<REPO_ROOT>/equity` **永久不改名**；沙箱内严禁调用 `mv`/`rm`，物理清理旧档一律登记清单交由用户确认执行；归档不得让曾公开的静态网页地址失效。
 
 1. **第 1 步｜月初零超时原子滚存三旗舰与 `report_meta_*.json`（同步黄金月度归档）**：
-   - **严禁手写 636 KB 全量旗舰触发 300s 超时！** 当 `lint_equity.py --plan` 提示跨月切换 `period_slug`（如 `2026_11` → `2026_12`）时，用 `write_file` 写紧凑 `equity/state/_rollover_patch.json` 并运行预授权 **`python3 <REPO_ROOT>/scripts/patch_state_dbs.py --rollover-equity-month`**（原子克隆 `a_share_market_report_2026_12.md`、`hk_stock_market_report_2026_12.md`、`us_stock_market_report_2026_12.md` 与各自 `_latest.md` 保持字节 100% 一致，并同步更新 `report_meta_a_share.json`、`report_meta_hk_stock.json` 与 `report_meta_us_stock.json` 中的 `"period_slug": "2026_12"`、`"version": "2026年12月刊"`、`"page_footer"`、精确浮点 `"as_of_year_float"`、`kpis` 及与附表二/`deep_dossiers.json` 100% 对齐的 `stock_pool_count`）。
+   - **严禁手写 636 KB 全量旗舰触发 300s 超时！** 当 `lint_equity.py --plan` 提示跨月切换 `period_slug`（如 `2026_11` → `2026_12`）时，用 `write_file` 写紧凑 `equity/state/_rollover_patch.json` 并运行预授权 **`python3 <REPO_ROOT>/scripts/patch_state_dbs.py --rollover-equity-month`**（原子克隆 `a_share_market_report_2026_12.md`、`hk_stock_market_report_2026_12.md`、`us_stock_market_report_2026_12.md` 与各自 `_latest.md` 保持字节 100% 一致，并同步更新 `report_meta_a_share.json`、`report_meta_hk_stock.json` 与 `report_meta_us_stock.json` 中的 `"period_slug": "2026_12"`、`"version": "2026年12月刊"`、`"page_footer"` 等月刊标识，同时保留图表原观察数据及附表二完整行）。
    - 若同日同步归档上月黄金历史双账本（`gold/daily/{CHANGELOG,AUDIT_LOG}.md`），写紧凑 `gold/daily/_archive_patch.json` 运行预授权 **`python3 <REPO_ROOT>/scripts/patch_state_dbs.py --archive-gold-ledgers`** 无损归档至 `gold/daily/archive/{CHANGELOG,AUDIT_LOG}_YYYY_MM.md`。
+   - 滚存补丁的 `as_of_full` 与 `as_of_year_float` 登记实际滚存时点。新月刊沿用原图表的观测时刻、基准日与数据，不借滚存重标历史日期。只有在实际刷新数据并完成核验时，才单独同步旗舰图表和观测时点。
 2. **第 2 步｜源稿严检、全市场 K 线抓取、静态门户构建严检与纯网页发布**：
    - 运行全量验收 `python3 <REPO_ROOT>/equity/lint_equity.py --strict`，确认三份旗舰源稿与 `*_latest.md` 字节一致、21 张矢量 SVG 图实时演练零重叠、三大扩展数据库完整同步且 Gate 0–5 / Gate 3B / 跨项目 Gate C1–C3 全部退出码 0、0 错 0 警；
    - 终检全绿后，先执行 `python3 <REPO_ROOT>/scripts/fetch_kline_data.py --scope all` 刷新全市场 480+ 标的静态 K 线分片至 `equity/state/klines/`，再推进本期令牌到 `publish` 阶段，通过 `python3 <REPO_ROOT>/scripts/publish_site.py --edition-token <token>` 构建静态门户、通过 S1–S7 严检并推送至 `origin/main`，再执行 `python3 <REPO_ROOT>/scripts/edition_run.py complete <token>` 验证对应 GitHub Pages 部署。无活动班次时按根仓规则使用人工入口。

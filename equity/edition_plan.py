@@ -133,7 +133,7 @@ def calendar_rules(state: dict, calendar: dict) -> tuple[list[dict], list[str]]:
                     errors.append(f"{label} 美股休市窗口应覆盖当日晚刊和次日早刊（工作日可含次日午刊）")
         if "source_url" in row and not _valid_evidence(row["source_url"]):
             errors.append(f"{label}.source_url 须为有效 HTTPS 网址")
-        if "gold_event_id" in row and shared:
+        if "gold_event_id" in row:
             reference = row["gold_event_id"]
             event = shared.get(reference) if isinstance(reference, str) else None
             if (not event or event["date"] != first.isoformat() or event["end_date"] != last.isoformat()
@@ -154,7 +154,12 @@ def calendar_rules(state: dict, calendar: dict) -> tuple[list[dict], list[str]]:
 
         if mode not in (_MODE_WATCH, _MODE_CLOSED):
             continue
-        rules.append(dict(first=first, last=last, markets=markets, sessions=sessions, mode=mode, kind=kind))
+        rule = dict(first=first, last=last, markets=markets, sessions=sessions, mode=mode, kind=kind)
+        if "gold_event_id" in row and "source_url" in row:
+            rule["source_url"] = row["source_url"]
+            if first == last and "session_closes_cst" in row:
+                rule["session_closes_cst"] = row["session_closes_cst"]
+        rules.append(rule)
 
     for left, rule in enumerate(rules):
         if any(
@@ -224,6 +229,30 @@ def _valid_evidence(value: object) -> bool:
         return False
 
 
+def _last_us_cash_session(before: date, rules: list[dict]) -> dict:
+    """Find the last US equity trade date before a Monday Beijing morning."""
+    trade_day = before - timedelta(days=1)
+    while True:
+        matches = [
+            rule for rule in rules
+            if "us_stock" in rule["markets"] and rule["first"] <= trade_day <= rule["last"]
+        ]
+        closed = [rule for rule in matches if rule["kind"] != "half_day"]
+        if trade_day.weekday() < 5 and not closed:
+            result = {"trade_date_et": trade_day.isoformat(), "session_type": "half_day" if matches else "regular"}
+            if len(matches) == 1 and "source_url" in matches[0]:
+                rule = matches[0]
+                result["source_url"] = rule["source_url"]
+                equity_closes = {
+                    key: value for key, value in rule.get("session_closes_cst", {}).items()
+                    if key in {"us_equities_regular", "nasdaq_equities_extended"}
+                }
+                if equity_closes:
+                    result["session_closes_cst"] = equity_closes
+            return result
+        trade_day = (min(rule["first"] for rule in closed) if closed else trade_day) - timedelta(days=1)
+
+
 def edition_plan(edition_id: str, state: dict, calendar: dict) -> tuple[dict, list[str]]:
     key = parse_edition_id(edition_id)
     if key is None:
@@ -232,9 +261,10 @@ def edition_plan(edition_id: str, state: dict, calendar: dict) -> tuple[dict, li
     if errors:
         return {}, errors
     day, hhmm, revision = key
+    edition_day = date.fromisoformat(day)
     weekend_news = requires_weekend_news(key)
     scheduled = _scheduled_types(
-        date.fromisoformat(day), hhmm, rules, all_main=key >= ALL_MAIN_CUTOVER, weekend_news=weekend_news,
+        edition_day, hhmm, rules, all_main=key >= ALL_MAIN_CUTOVER, weekend_news=weekend_news,
     )
     exceptions = state.get("publication_exceptions", {})
     if not isinstance(exceptions, dict):
@@ -280,4 +310,6 @@ def edition_plan(edition_id: str, state: dict, calendar: dict) -> tuple[dict, li
     plan = {"edition_id": edition_id, "period_slug": day[:7].replace("-", "_"), "markets": plans}
     if weekend_news:
         plan["weekend_news"] = True
+    if key >= WEEKEND_NEWS_CUTOVER and hhmm == 730 and edition_day.weekday() == 0:
+        plan["us_last_cash_session"] = _last_us_cash_session(edition_day, rules)
     return plan, errors

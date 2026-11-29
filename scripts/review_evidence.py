@@ -15,10 +15,10 @@ from urllib.parse import urlsplit
 
 if __package__:
     from .research_depth import RESEARCH_DEPTH_STARTS, depth_row_urls, depth_rows, markdown_prose
-    from .source_links import is_https_source, policy_brief_links
+    from .source_links import POLICY_EVENT_AUDIT_START, is_https_source, is_policy_event_source, policy_brief_links
 else:
     from research_depth import RESEARCH_DEPTH_STARTS, depth_row_urls, depth_rows, markdown_prose
-    from source_links import is_https_source, policy_brief_links
+    from source_links import POLICY_EVENT_AUDIT_START, is_https_source, is_policy_event_source, policy_brief_links
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from equity.edition_plan import edition_plan, parse_edition_id, requires_weekend_news
@@ -126,6 +126,25 @@ def _policy_briefs(raw: bytes | str) -> dict[str, dict]:
     return by_id
 
 
+def _near_term_policy_events(raw: str | bytes, edition: str) -> dict[str, dict]:
+    """Select the edition day and following two Beijing calendar days for source review."""
+    if edition[:15] < POLICY_EVENT_AUDIT_START:
+        return {}
+    first = date.fromisoformat(edition[:10])
+    last = (first + timedelta(days=2)).isoformat()
+    calendar = json.loads(raw)
+    rows = calendar.get("events", []) if isinstance(calendar, dict) else None
+    if not isinstance(rows, list):
+        raise ValueError("The review candidate policy calendar must have an events array.")
+    return {
+        row["event_id"]: row
+        for row in rows
+        if isinstance(row, dict) and isinstance(row.get("event_id"), str)
+        and isinstance(row.get("date_cst"), str) and isinstance(row.get("end_date_cst"), str)
+        and row["date_cst"] <= last and row["end_date_cst"] >= edition[:10]
+    }
+
+
 def _published_policy_brief(brief: dict) -> bool:
     markets = brief.get("affected_markets")
     return brief.get("home_featured") is True or (
@@ -198,6 +217,7 @@ def snapshot(
     digests = {STATE_PATH: hashlib.sha256(state_bytes).hexdigest()}
     featured_policy_briefs = []
     published_policy_briefs = []
+    near_term_policy_events = {}
     archived_content = set()
     closed_research_lanes = []
     current_equity = {
@@ -216,6 +236,7 @@ def snapshot(
                     if entry["reason"] == "calendar_reuse" and market not in current_equity
                 ]
         if path == POLICY_CALENDAR_PATH and edition[:15] > LAST_LEGACY_CLAIMS_SLOT:
+            near_term_policy_events = _near_term_policy_events(raw, edition)
             for brief_id, brief in _policy_briefs(raw).items():
                 details = {"id": brief_id, "headline": brief.get("headline"), "source_urls": policy_brief_links(brief)}
                 if brief.get("home_featured") is True:
@@ -238,6 +259,11 @@ def snapshot(
         )
     if edition[:15] >= RESEARCH_SAMPLE_COUNT_CUTOVER:
         candidate["required_research_sample_counts"] = list(COUNTED_RESEARCH_LANES)
+    if edition[:15] >= POLICY_EVENT_AUDIT_START:
+        fields = ("event_id", "title", "date_cst", "end_date_cst", "time_cst", "date_precision", "source_url")
+        candidate["policy_events_to_verify"] = [
+            {field: row.get(field) for field in fields} for row in near_term_policy_events.values()
+        ]
     candidate.update(
         featured_policy_briefs=featured_policy_briefs, published_policy_briefs=published_policy_briefs, files=digests,
     )
@@ -695,6 +721,30 @@ def _validate_historical_review(closure: dict, primary_sources: dict, changes: I
             raise ValueError(f"{label} must cite evidence for a claim in the changed historical manuscript: {path}.")
 
 
+def _validate_event_checks(check: dict, events: dict[str, dict], label: str) -> set[str]:
+    rows = check.get("schedule_checks", [])
+    if not isinstance(rows, list) or (events and POLICY_CALENDAR_PATH not in check["files"]):
+        raise ValueError(f"{label} primary_sources requires schedule_checks and the candidate policy calendar.")
+    seen = set()
+    sources = set()
+    fields = ("date_cst", "end_date_cst", "time_cst", "source_url")
+    for row in rows:
+        key = row.get("event_id") if isinstance(row, dict) else None
+        event = events.get(key) if isinstance(key, str) else None
+        if event is None or key in seen or any(row.get(field) != event.get(field) for field in fields):
+            raise ValueError(f"{label} schedule_checks must match an outstanding event's date, time and source: {key!r}.")
+        url = row.get("source_url")
+        note = row.get("verification")
+        if (not is_policy_event_source(url) or url not in check["source_urls"]
+                or not isinstance(note, str) or sum(char.isalnum() for char in note) < 8):
+            raise ValueError(f"{label} schedule_checks {key!r} requires its direct source and a substantive verification note.")
+        seen.add(key)
+        sources.add(url)
+    if missing := events.keys() - seen:
+        raise ValueError(f"{label} schedule_checks missing imminent policy events: {', '.join(sorted(missing))}.")
+    return sources
+
+
 def _validate_claims(
     check: dict, candidate: dict, label: str, read: Callable[[str], bytes],
 ) -> None:
@@ -723,6 +773,9 @@ def _validate_claims(
     checked_manuscript_claims: dict[tuple[str, str, str], set[tuple[str, str]]] = {}
     reviewed_excerpts: dict[str, list[tuple[str, str]]] = {}
     used_sources = set()
+    if candidate["edition_id"][:15] >= POLICY_EVENT_AUDIT_START:
+        events = _near_term_policy_events(content(POLICY_CALENDAR_PATH), candidate["edition_id"])
+        used_sources.update(_validate_event_checks(check, events, label))
     seen = set()
     for index, entry in enumerate(claims, start=1):
         where = f"{label} primary_sources claim {index}"

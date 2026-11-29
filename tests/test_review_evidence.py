@@ -339,6 +339,42 @@ class ReviewEvidenceTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "requires a nonempty"):
                         self.validate(closure, candidate)
 
+    def test_imminent_policy_events_require_matching_schedule_and_source_receipts(self):
+        self.edition = "2026-11-30_0730"
+        self.gold_daily = f"gold/daily/{self.edition}_早报_黄金深度研报.md"
+        self.write(self.gold_daily, self.manuscript())
+        state = json.loads((self.root / review_evidence.STATE_PATH).read_text())
+        state["edition_id"] = self.edition
+        self.us_daily = f"equity/daily/{self.edition}_us_stock.md"
+        self.write(self.us_daily, self.manuscript())
+        state["markets"]["us_stock"]["latest_daily"] = self.us_daily.removeprefix("equity/")
+        self.write(review_evidence.STATE_PATH, json.dumps(state))
+        url = "https://www.bls.gov/schedule/2026/12_sched.htm"
+        event = {
+            "event_id": "employment", "title": "下次公布职位空缺数据", "date_cst": "2026-12-01",
+            "end_date_cst": "2026-12-01", "time_cst": "23:00", "date_precision": "exact", "source_url": url,
+        }
+        later = dict(event, event_id="later", date_cst="2026-12-03", end_date_cst="2026-12-03")
+        self.write(review_evidence.POLICY_CALENDAR_PATH, json.dumps({
+            "policy_briefs": self.policy_briefs, "events": [event, later],
+        }))
+        candidate = self.inspect()
+        self.assertEqual(candidate["policy_events_to_verify"], [event])
+        closure = self.receipt(candidate)["review_closure"]
+        with self.assertRaisesRegex(ValueError, "missing imminent policy events: employment"):
+            self.validate(closure, candidate)
+        sources = closure["checks"]["primary_sources"]
+        sources["source_urls"].append(url)
+        check = {field: value for field, value in event.items() if field not in {"title", "date_precision"}}
+        check["verification"] = "按官方排期确认当地时区及折算的北京时间。"
+        sources["schedule_checks"] = [check]
+        self.validate(closure, candidate)
+        for field, bad in (("date_cst", "2026-12-02"), ("time_cst", "22:00"), ("source_url", self.verified_source)):
+            with self.subTest(field=field):
+                sources["schedule_checks"] = [dict(check, **{field: bad})]
+                with self.assertRaisesRegex(ValueError, "outstanding event's date, time and source"):
+                    self.validate(closure, candidate)
+
     def test_candidate_cli_keeps_review_scope_before_large_policy_inventory(self):
         policy_briefs = [
             dict(self.policy_briefs[0], id=f"brief-{index}", summary="较长的政策背景与待核摘要。" * 90)

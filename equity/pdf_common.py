@@ -8,7 +8,9 @@ from __future__ import annotations
 import html as html_mod
 import re
 import sys
+from datetime import date, datetime, time
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 BASE_DIR = Path(__file__).resolve().parent
 DAILY_DIR = BASE_DIR / "daily"
@@ -752,6 +754,78 @@ _US_0730_AFTERHOURS_RE = re.compile(
 _US_0730_DEFER_ALLOW_RE = re.compile(
     r"(?:待下期补核|待补核|待今日午刊|待今晚|待今日|待明日|由.{0,6}(?:11:30|18:00)|由(?:午|晚)刊封账|尚未终盘|人工补核|盘后回溯)"
 )
+US_0730_DATED_AFTERHOURS_FROM = "2026-11-30"
+_AFTERHOURS_CLOCK = r"(?<![\d:+-])(?:[01]?\d|2[0-3]):[0-5]\d(?![\d:])"
+_AFTERHOURS_END = (
+    r"(?:(?:盘后(?:交易)?|延长交易(?:时段)?)(?:已(?:经)?|最终|正式|实际)?"
+    r"(?:终盘|收盘|收市|闭市|结束)|after[- ]hours(?: trading)? close)"
+)
+_AFTERHOURS_BEIJING_TIME_RE = re.compile(
+    rf"(?P<prefix>北京时间\s*)?(?<!\d)(?P<day>\d{{4}}-\d{{2}}-\d{{2}})[ T]+"
+    rf"(?P<clock>{_AFTERHOURS_CLOCK})(?P<suffix>[ ]*北京时间|\+08:00)?"
+)
+_AFTERHOURS_MENTION_RE = re.compile(
+    rf"(?P<before>{_AFTERHOURS_CLOCK})(?:[+-]\d{{2}}:\d{{2}})?[^\d。；;！？!?]{{0,18}}{_AFTERHOURS_END}|"
+    rf"{_AFTERHOURS_END}[^。；;！？!?]{{0,28}}?(?P<after>{_AFTERHOURS_CLOCK})|"
+    rf"(?:盘后(?:交易)?|延长交易(?:时段)?)(?:于|在)?[^。；;！？!?]{{0,30}}?(?P<middle>{_AFTERHOURS_CLOCK})"
+    rf"(?:[+-]\d{{2}}:\d{{2}})?\s*(?:终盘|收盘|收市|闭市|结束)",
+    flags=re.IGNORECASE,
+)
+_AFTERHOURS_VENUE_KEYS = (
+    (re.compile(r"纳斯达克|(?<![A-Za-z])Nasdaq(?![A-Za-z])", re.IGNORECASE), "nasdaq_equities_extended"),
+    (re.compile(r"(?<![A-Za-z])(?:NYSE|纽交所)\s+Arca(?![A-Za-z])", re.IGNORECASE), "nyse_arca_equities_extended"),
+    (re.compile(r"(?<![A-Za-z])(?:NYSE|纽交所)\s+American(?![A-Za-z])", re.IGNORECASE), "nyse_american_equities_extended"),
+    (re.compile(r"(?<![A-Za-z])(?:NYSE|纽交所)\s+National(?![A-Za-z])", re.IGNORECASE), "nyse_national_equities_extended"),
+    (re.compile(r"(?<![A-Za-z])(?:NYSE|纽交所)\s+Texas(?![A-Za-z])", re.IGNORECASE), "nyse_texas_equities_extended"),
+)
+
+
+def _early_us_afterhours_is_unverified(text: str, edition_day: date, us_calendar_rules: list[dict] | None) -> bool:
+    """Reject timed after-hours claims with no possible cash session by 07:30."""
+    beijing = ZoneInfo("Asia/Shanghai")
+    eastern = ZoneInfo("America/New_York")
+    cutoff = datetime.combine(edition_day, time(7, 30), beijing)
+    for clause in re.split(r"[。；;！？!?\n]", text):
+        evidence = {
+            match.start("clock"): match
+            for match in _AFTERHOURS_BEIJING_TIME_RE.finditer(clause)
+            if (match["prefix"] or match["suffix"])
+            and not re.match(r"\s*(?:[+-]\d{2}:?\d{2}|(?:Z|EST|EDT|ET)(?![A-Za-z]))", clause[match.end():])
+        }
+        for mention in _AFTERHOURS_MENTION_RE.finditer(clause):
+            before = re.split(r"[，,]", clause[:mention.start()])[-1]
+            after = re.split(r"[，,]", clause[mention.end():], maxsplit=1)[0]
+            scope = before + mention.group(0) + after
+            if _US_0730_DEFER_ALLOW_RE.search(scope):
+                continue
+            stamp = evidence.get(mention.start(mention.lastgroup))
+            if stamp is None:
+                return True
+            try:
+                observed = datetime.fromisoformat(f"{stamp['day']}T{stamp['clock']}").replace(tzinfo=beijing)
+            except ValueError:
+                return True
+            local = observed.astimezone(eastern)
+            if observed > cutoff or local.weekday() >= 5 or local.time() > time(20):
+                return True
+            regular_close = datetime.combine(local.date(), time(16), eastern)
+            for rule in us_calendar_rules or ():
+                if not rule["first"] <= local.date() <= rule["last"]:
+                    continue
+                if rule["kind"] != "half_day":
+                    return True
+                closes = rule.get("session_closes_cst", {})
+                if closes.get("us_equities_regular"):
+                    regular_close = datetime.fromisoformat(closes["us_equities_regular"])
+                venue_keys = [key for pattern, key in _AFTERHOURS_VENUE_KEYS if pattern.search(scope)]
+                if not venue_keys or any(
+                    not closes.get(key) or observed != datetime.fromisoformat(closes[key])
+                    for key in venue_keys
+                ):
+                    return True
+            if observed < regular_close:
+                return True
+    return False
 
 
 def _extract_meta_strings(obj) -> list[str]:
@@ -773,6 +847,7 @@ def lint_markdown_report(
     *,
     is_flagship: bool = False,
     meta: dict | None = None,
+    us_calendar_rules: list[dict] | None = None,
 ) -> tuple[list[str], list[str]]:
     """Pre-render redline linter returning (hard_errors, soft_warnings)."""
     errors: list[str] = []
@@ -796,11 +871,18 @@ def lint_markdown_report(
     if m_col:
         errors.append(f"跨市场涨跌颜色混用 ({len(m_col)} 处): {sorted(set(m_col))}")
 
-    if "_0730_us_stock" in filename:
-        for ln in combined_scan.splitlines():
-            if _US_0730_AFTERHOURS_RE.search(ln) and not _US_0730_DEFER_ALLOW_RE.search(ln):
-                errors.append("07:30 美股早刊时间穿越违规：严禁写入 09:00/08:00 CST 盘后终盘（由 11:30 午刊或 18:00 晚刊封账）")
-                break
+    if "_0730_us_stock" in Path(filename).name:
+        daily_name = _NEW_DAILY_NAME_RE.fullmatch(Path(filename).name)
+        try:
+            edition_day = date.fromisoformat(daily_name[1]) if daily_name else None
+        except ValueError:
+            edition_day = None  # The edition filename gate reports invalid dates.
+        if edition_day and edition_day.isoformat() >= US_0730_DATED_AFTERHOURS_FROM:
+            if _early_us_afterhours_is_unverified(combined_scan, edition_day, us_calendar_rules):
+                errors.append("07:30 美股早刊时间穿越违规：盘后收盘须在本班 07:30 前已结束，标完整北京时间并符合交易日历和场所时段")
+        elif any(_US_0730_AFTERHOURS_RE.search(line) and not _US_0730_DEFER_ALLOW_RE.search(line)
+                 for line in combined_scan.splitlines()):
+            errors.append("07:30 美股早刊时间穿越违规：严禁写入 09:00/08:00 CST 盘后终盘（由 11:30 午刊或 18:00 晚刊封账）")
 
     for ln in combined_scan.splitlines():
         if _HK_SAUDI_ETF_MISUSE_RE.search(ln) and not _HK_SAUDI_ETF_WARN_ALLOW_RE.search(ln):

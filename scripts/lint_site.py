@@ -43,8 +43,9 @@ if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 from fetch_kline_data import (
     ALL_SHARDS_ORDER, CST, MIN_PUBLISHED_INSTRUMENTS, REQUIRED_PUBLISHED_SERIES, SCHEMA_VERSION,
-    InstrumentSpec, bar_close_change, load_instrument_specs,
+    InstrumentSpec, bar_close_change, cash_kline_market, load_instrument_specs,
 )
+from quote_sessions import cash_bar_day_filter
 from source_links import policy_brief_links
 from inventory_evidence import load_research_json
 from state_transaction import state_read_lock
@@ -3576,6 +3577,7 @@ def run_gate_s7(
     expected_edition: str | None = None,
     expected_cutoff: object = None,
     expected_specs: list[InstrumentSpec] | None = None,
+    calendar_overrides: list[dict] | None = None,
 ) -> None:
     """Gate S7: K-Line shard integrity, multi-index priority ordering & charts.html integration."""
     index_doc = parsed_htmls.get("index.html")
@@ -3778,6 +3780,7 @@ def run_gate_s7(
         catalog_by_shard[shard_key][symbol] = c
 
     specs_by_id = {spec.id: spec for spec in expected_specs or ()}
+    cash_day_allowed = cash_bar_day_filter(calendar_overrides)
     bar_errors = 0
     for shard_key, sfile in sorted(shard_files.items()):
         sp = klines_dir / sfile
@@ -3848,6 +3851,8 @@ def run_gate_s7(
                          or entry.get("bars_count") != len(sdata["bars"]))
                 ):
                     errors.append(f"[S7] assets/klines/{sfile}: {sym_id!r} quote metadata differs from its candles")
+            spec = specs_by_id.get(sym_id)
+            market = cash_kline_market(spec) if spec is not None else None
             previous_day = ""
             for bidx, bar in enumerate(sdata["bars"]):
                 if not isinstance(bar, list) or len(bar) != 6:
@@ -3869,12 +3874,15 @@ def run_gate_s7(
                     errors.append(f"[S7] assets/klines/{sfile}: {sym_id}[{bidx}] bar date after generation {dt!r}")
                     bar_errors += 1
                     break
+                if market is not None and not cash_day_allowed(market, dt):
+                    errors.append(f"[S7] assets/klines/{sfile}: {sym_id}[{bidx}] cash-market session was closed on {dt}")
+                    bar_errors += 1
+                    break
                 previous_day = dt
                 if any(not _s7_number(v) for v in (o, h, l, c)):
                     errors.append(f"[S7] assets/klines/{sfile}: {sym_id}[{bidx}] non-finite OHLC {bar!r}")
                     bar_errors += 1
                     break
-                spec = specs_by_id.get(sym_id)
                 if not _s7_number(volume) or volume < 0 or (spec is not None and spec.force_no_volume and volume != 0):
                     errors.append(f"[S7] assets/klines/{sfile}: {sym_id}[{bidx}] invalid volume {volume!r}")
                     bar_errors += 1
@@ -3995,6 +4003,7 @@ def _lint_site(site_dir: Path, *, strict: bool) -> int:
             site_dir, parsed_htmls, errors, warnings,
             expected_edition=market_edition, expected_specs=expected_specs,
             expected_cutoff=market_state.get("as_of_cst") if market_state is not None else None,
+            calendar_overrides=market_state.get("calendar_overrides") if market_state is not None else None,
         )
 
     mode = "STRICT" if strict else "STANDARD"

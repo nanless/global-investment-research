@@ -36,12 +36,18 @@ from urllib.parse import urlsplit
 if __package__:
     from . import review_evidence
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json, retain_inventory_evidence
-    from .source_links import is_https_source as _is_strict_https_url, policy_extra_source_error
+    from .source_links import (
+        POLICY_EVENT_AUDIT_START, is_https_source as _is_strict_https_url, is_policy_event_source, policy_extra_source_error,
+        valid_policy_event_window,
+    )
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
     import review_evidence
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json, retain_inventory_evidence
-    from source_links import is_https_source as _is_strict_https_url, policy_extra_source_error
+    from source_links import (
+        POLICY_EVENT_AUDIT_START, is_https_source as _is_strict_https_url, is_policy_event_source, policy_extra_source_error,
+        valid_policy_event_window,
+    )
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -1618,6 +1624,7 @@ def _validate_policy_calendar(
             elif enforce_live_contract and b.get("time_cst") is not None and not POLICY_CLOCK_RE.fullmatch(b["time_cst"]):
                 errs.append(f"policy_calendar.json: policy_briefs[{idx}]({bid}) time_cst must use HH:MM when supplied.")
 
+    audit_events = enforce_live_contract and edition_id[:15] >= POLICY_EVENT_AUDIT_START
     events = pc.get("events")
     max_end_date = None
     if not isinstance(events, list) or not events:
@@ -1665,7 +1672,11 @@ def _validate_policy_calendar(
                 has_exact_time = isinstance(event_time, str) and POLICY_CLOCK_RE.fullmatch(event_time)
                 if prec == "exact" and (not has_exact_time or start_d != end_d):
                     errs.append(f"policy_calendar.json: events[{idx}]({eid}) exact requires one date and an HH:MM time_cst.")
-                elif prec == "window_tbd" and has_exact_time:
+                elif prec == "window_tbd" and (
+                    has_exact_time or (audit_events and not valid_policy_event_window(
+                        event_time, spans_days=start_d is not None and end_d is not None and start_d < end_d,
+                    ))
+                ):
                     errs.append(f"policy_calendar.json: events[{idx}]({eid}) window_tbd requires a time window or an unknown time.")
             reg = str(ev.get("region", "")).strip()
             if reg and reg not in POLICY_CAL_ALLOWED_REGIONS:
@@ -1695,8 +1706,10 @@ def _validate_policy_calendar(
                 errs.append(
                     f"policy_calendar.json: events[{idx}]({eid}).watch_triggers requires non-empty upside_bull and downside_bear."
                 )
-            if not _is_strict_https_url(ev.get("source_url"), published_source=enforce_live_contract):
-                errs.append(f"policy_calendar.json: events[{idx}]({eid}) invalid https source_url {ev.get('source_url')!r}.")
+            source = ev.get("source_url")
+            valid_source = is_policy_event_source(source) if audit_events else _is_strict_https_url(source, published_source=enforce_live_contract)
+            if not valid_source:
+                errs.append(f"policy_calendar.json: events[{idx}]({eid}) invalid HTTPS calendar source {ev.get('source_url')!r}.")
             mwin = ev.get("monitor_window_min")
             if type(mwin) is not int or mwin < 0:
                 errs.append(
@@ -3228,12 +3241,16 @@ def _validate_period_slug(value: object, label: str) -> str:
 def _replace_period_in_text(text: str, prev_slug: str, new_slug: str) -> str:
     prev_y, prev_m = int(prev_slug[:4]), int(prev_slug[5:7])
     new_y, new_m = int(new_slug[:4]), int(new_slug[5:7])
-    out = text.replace(prev_slug, new_slug)
-    out = out.replace(f"{prev_y:04d}-{prev_m:02d}", f"{new_y:04d}-{new_m:02d}")
-    out = out.replace(f"{prev_y:04d}年{prev_m:02d}月", f"{new_y:04d}年{new_m:02d}月")
-    if prev_m < 10:
-        out = out.replace(f"{prev_y:04d}年{prev_m}月", f"{new_y:04d}年{new_m}月")
+    out = re.sub(re.escape(prev_slug) + r"(?![\d_-])", new_slug, text)
+    out = re.sub(re.escape(f"{prev_y:04d}-{prev_m:02d}") + r"(?![\d-])", f"{new_y:04d}-{new_m:02d}", out)
+    out = re.sub(rf"{prev_y:04d}年0?{prev_m}月(?!\s*\d+日)", f"{new_y:04d}年{new_m}月", out)
     return out
+
+
+_ROLLOVER_DATED_LABEL = re.compile(
+    r"\d{4}(?:-\d{2}-\d{2}|/\d{1,2}/\d{1,2}|\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日)"
+    r"(?:[ T]+\d{1,2}:\d{2})?"
+)
 
 
 def _extract_appendix2_raw_rows(md_text: str) -> list[str] | None:
@@ -3454,13 +3471,14 @@ def rollover_equity_month(
                     "all Appendix 2 stock rows must remain intact."
                 )
 
+        if _ROLLOVER_DATED_LABEL.findall(new_md_text) != _ROLLOVER_DATED_LABEL.findall(orig_md_text):
+            raise ValueError(f"{mkt}: rollover header replacements must preserve dated observations.")
+
         new_meta = copy.deepcopy(orig_meta)
         new_meta["period_slug"] = new_slug
-        new_meta["chart_live"]["as_of_full"] = as_of_full
-        new_meta["chart_live"]["as_of_year_float"] = as_of_year_float
 
-        if top_benchmark_time is not None:
-            new_meta["benchmark_time"] = top_benchmark_time
+        if top_benchmark_time is not None and top_benchmark_time != orig_meta.get("benchmark_time"):
+            raise ValueError("A rollover must preserve benchmark_time for unchanged market data.")
         for auto_k in ("page_footer", "version", "tag"):
             if isinstance(new_meta.get(auto_k), str):
                 new_meta[auto_k] = _replace_period_in_text(new_meta[auto_k], prev_slug, new_slug)
@@ -3482,9 +3500,14 @@ def rollover_equity_month(
                     raise ValueError(
                         f"_rollover_patch.json.markets[{mkt!r}].{ov_k} leaks banned internal term(s): {sorted(set(ov_leaks))}"
                     )
-                if ov_k == "as_of_short":
-                    new_meta["chart_live"]["as_of_short"] = ov_clean
+                if ov_k in ("as_of_short", "benchmark_time"):
+                    previous = orig_meta["chart_live"].get(ov_k) if ov_k == "as_of_short" else orig_meta.get(ov_k)
+                    if ov_clean != previous:
+                        raise ValueError(f"{mkt}: a rollover must preserve {ov_k} for unchanged market data.")
                 else:
+                    previous_dates = set(_ROLLOVER_DATED_LABEL.findall(str(orig_meta.get(ov_k, ""))))
+                    if set(_ROLLOVER_DATED_LABEL.findall(ov_clean)) - previous_dates:
+                        raise ValueError(f"{mkt}: a rollover must preserve dated observations in {ov_k}.")
                     new_meta[ov_k] = ov_clean
 
         new_md_bytes = new_md_text.encode("utf-8")

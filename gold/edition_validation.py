@@ -500,17 +500,27 @@ def check_effr_evidence(snap: dict, as_of: datetime, errors: list[str]) -> bool:
     return True
 
 
-def _fred_rate_source(source: object, series: str) -> bool:
+def _fred_rate_source(source: object, series: str, observation: date | None) -> bool:
     if not evidence_url(source):
         return False
     url = urlsplit(source)
-    return url.netloc.lower() in {"fred.stlouisfed.org", "fred.stlouisfed.org:443"} and (
+    query = parse_qs(url.query, keep_blank_values=True)
+    if url.netloc.lower() not in {"fred.stlouisfed.org", "fred.stlouisfed.org:443"} or not (
         url.path.rstrip("/") in (f"/series/{series}", f"/series/{series}/table", f"/data/{series}")
-        or (
-            url.path == "/graph/fredgraph.csv"
-            and parse_qs(url.query, keep_blank_values=True).get("id") == [series]
-        )
-    )
+        or (url.path == "/graph/fredgraph.csv" and query.get("id") == [series])
+    ):
+        return False
+    bounds = {}
+    for field in ("cosd", "coed"):
+        if field in query:
+            values = query[field]
+            bound = parse_day(values[0]) if len(values) == 1 else None
+            if bound is None:
+                return False
+            bounds[field] = bound
+    first = bounds.get("cosd", date.min)
+    last = bounds.get("coed", date.max)
+    return first <= last if observation is None else first <= observation <= last
 
 
 def check_fred_rate_evidence(snap: dict, as_of: datetime, errors: list[str]) -> bool:
@@ -526,11 +536,12 @@ def check_fred_rate_evidence(snap: dict, as_of: datetime, errors: list[str]) -> 
     ):
         observation = parse_day(snap.get(f"{prefix}_observation_date"))
         if (
-            not _valid_number(snap.get(value)) or observation is None or observation > cutoff.date()
-            or not _fred_rate_source(snap.get(f"{prefix}_source"), series)
+            not _valid_number(snap.get(value)) or observation is None
+            or observation.weekday() >= 5 or observation > cutoff.date()
+            or not _fred_rate_source(snap.get(f"{prefix}_source"), series, observation)
         ):
             errors.append(
-                f"[Gate 5 {label}证据错] 须记录 {series} 数值、不晚于截点美东日期的观测日与 FRED 原始序列直链"
+                f"[Gate 5 {label}证据错] 须记录 {series} 数值、不晚于截点美东日期的非周末观测日及涵盖该日的 FRED 原始序列直链"
             )
     return len(errors) == initial_errors
 
@@ -550,13 +561,13 @@ def check_same_day_real_yield_estimate(snap: dict, as_of: datetime, errors: list
         errors.append(f"{label} 两项输入须采用同一不晚于截点美东日期的美国交易日")
     nominal_url = estimate.get("nominal_source")
     treasury = urlsplit(nominal_url) if evidence_url(nominal_url) else None
-    if not _fred_rate_source(nominal_url, "DGS10") and not (
+    if not _fred_rate_source(nominal_url, "DGS10", day) and not (
         treasury and treasury.netloc.lower() in {"home.treasury.gov", "home.treasury.gov:443"}
         and treasury.path.rstrip("/") == "/resource-center/data-chart-center/interest-rates/TextView"
         and parse_qs(treasury.query, keep_blank_values=True).get("type") == ["daily_treasury_yield_curve"]
     ):
         errors.append(f"{label} 名义收益率出处须为 FRED DGS10 序列或美国财政部名义收益率官表")
-    if not _fred_rate_source(estimate.get("breakeven_source"), "T10YIE"):
+    if not _fred_rate_source(estimate.get("breakeven_source"), "T10YIE", day):
         errors.append(f"{label} 盈亏平衡通胀率出处须为 FRED T10YIE 序列")
     fields = ("nominal_pct", "breakeven_pct", "implied_real_pct")
     if not all(_valid_number(estimate.get(field)) for field in fields):

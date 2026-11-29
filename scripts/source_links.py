@@ -6,6 +6,24 @@ import re
 from urllib.parse import parse_qs, urlsplit
 
 
+POLICY_EVENT_AUDIT_START = "2026-11-30_0730"
+_CLOCK = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
+_CLOCK_TOKEN = re.compile(r"(?<![\d:])\d+(?::\d+)+(?![\d:])")
+_LOCAL_CLOCK_TOKEN = re.compile(r"(?<!\d)(\d+)\s*(?:时|点)\s*(?:(\d+)\s*分)?")
+
+
+def valid_policy_event_window(value: object, *, spans_days: bool) -> bool:
+    """Allow a time to be unconfirmed, while rejecting invalid or backwards clock ranges."""
+    if not isinstance(value, str) or not value.strip() or _CLOCK.fullmatch(value.strip()):
+        return False
+    clocks = _CLOCK_TOKEN.findall(value)
+    if any(not _CLOCK.fullmatch(clock) for clock in clocks):
+        return False
+    if any(int(hour) > 23 or (minute and int(minute) > 59) for hour, minute in _LOCAL_CLOCK_TOKEN.findall(value)):
+        return False
+    return spans_days or clocks == sorted(clocks)
+
+
 def is_https_source(value: object, *, published_source: bool = False, direct: bool = False) -> bool:
     if not isinstance(value, str) or not value or any(
         char.isspace() or ord(char) < 32 or ord(char) == 127 or char == "\\" for char in value
@@ -30,6 +48,22 @@ def is_https_source(value: object, *, published_source: bool = False, direct: bo
         port in (None, 443)
         and not host.endswith((".invalid", ".example", ".test", ".localhost", ".local", ".internal"))
         and re.search(r"(?:^|\.)example\.(?:com|net|org)$", host) is None
+    )
+
+
+def is_policy_event_source(value: object) -> bool:
+    """Require an event announcement or schedule, including meaningful query-only routes."""
+    if not is_https_source(value, published_source=True, direct=True):
+        return False
+    url = urlsplit(value)
+    page = url.path.strip("/").lower()
+    if page and not re.fullmatch(r"(?:index|default|home)(?:\.[a-z0-9]+)?", page):
+        return True
+    return any(
+        key.lower() not in {"fbclid", "gclid", "ref", "source", "sc_lang", "lang"}
+        and not key.lower().startswith("utm_")
+        and any(entry.strip() for entry in values)
+        for key, values in parse_qs(url.query, keep_blank_values=True).items()
     )
 
 

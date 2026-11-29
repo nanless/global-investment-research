@@ -205,12 +205,15 @@ class GoldWorkflowTests(unittest.TestCase):
             "https://fred.stlouisfed.org/data/DFII10",
             "https://fred.stlouisfed.org/series/DFII10/table",
             "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10&coed=2026-11-27",
+            "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10&cosd=2026-11-25&coed=2026-11-25",
         ):
             with self.subTest(source=source):
                 errors = []
                 self.assertTrue(rules.check_fred_rate_evidence({**snapshot, "dfii10_fred_source": source}, cutoff, errors))
                 self.assertEqual(errors, [])
         for fields in (
+            {"dfii10_fred_observation_date": "2026-11-28"},
+            {"dfii10_fred_observation_date": "2026-11-29"},
             {"dfii10_fred_observation_date": "2026-11-30"},
             {"dfii10_fred_observation_date": "2026-11-31"},
             {"dfii10_fred_observation_date": None},
@@ -218,6 +221,11 @@ class GoldWorkflowTests(unittest.TestCase):
             {"dfii10_fred_source": "https://fred.stlouisfed.org/series/EFFR"},
             {"dfii10_fred_source": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10&id=EFFR"},
             {"dfii10_fred_source": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10,EFFR"},
+            {"dfii10_fred_source": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10&coed=2026-11-24"},
+            {"dfii10_fred_source": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10&cosd=2026-11-26"},
+            {"dfii10_fred_source": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10&cosd=2026-11-24&cosd=2026-11-24"},
+            {"dfii10_fred_source": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10&coed=2026-11-31"},
+            {"dfii10_fred_source": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10&coed="},
             {"dfii10_fred_source": "https://fred.stlouisfed.org.example.com/series/DFII10"},
             {"dfii10_fred_source": "https://fred.stlouisfed.org:444/series/DFII10"},
             {"dfii10_fred_source": None},
@@ -227,10 +235,13 @@ class GoldWorkflowTests(unittest.TestCase):
                 self.assertFalse(rules.check_fred_rate_evidence({**snapshot, **fields}, cutoff, errors))
                 self.assertIn("第一关实际利率证据错", errors[0])
         for fields in (
+            {"t10yie_fred_observation_date": "2026-11-28"},
+            {"t10yie_fred_observation_date": "2026-11-29"},
             {"t10yie_fred_observation_date": "2026-11-30"},
             {"t10yie_fred_observation_date": None},
             {"t10yie_fred_source": "https://fred.stlouisfed.org/series/DFII10"},
             {"t10yie_fred_source": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=T10YIE,DFII10"},
+            {"t10yie_fred_source": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=T10YIE&coed=2026-11-25"},
             {"t10yie_fred_pct": None},
         ):
             with self.subTest(fields=fields):
@@ -305,10 +316,14 @@ class GoldWorkflowTests(unittest.TestCase):
             t10yie_fred_observation_date="2026-11-25",
         )
         self.assertFalse(any("利率恒等式冲突" in error for error in self._validate(snap)))
+        treasury = (
+            "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView"
+            "?type=daily_treasury_yield_curve&field_tdr_date_value=2026"
+        )
         estimate = {
             "observation_date": "2026-11-27",
             "nominal_pct": 4.94,
-            "nominal_source": "https://fred.stlouisfed.org/series/DGS10",
+            "nominal_source": treasury,
             "breakeven_pct": 2.15,
             "breakeven_source": "https://fred.stlouisfed.org/series/T10YIE/table",
             "implied_real_pct": 2.79,
@@ -319,19 +334,25 @@ class GoldWorkflowTests(unittest.TestCase):
             return [error for error in self._validate(candidate) if "同日实际利率估算错" in error]
 
         self.assertEqual(estimate_errors(estimate), [])
-        treasury = (
-            "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView"
-            "?type=daily_treasury_yield_curve&field_tdr_date_value=2026"
-        )
-        self.assertEqual(estimate_errors({**estimate, "nominal_source": treasury}), [])
+        self.assertEqual(estimate_errors({
+            **estimate,
+            "observation_date": "2026-11-25", "nominal_pct": 4.85, "breakeven_pct": 2.12,
+            "implied_real_pct": 2.73,
+            "nominal_source": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10&coed=2026-11-25",
+            "breakeven_source": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=T10YIE&cosd=2026-11-25",
+        }), [])
         for updates, expected in (
             ({"implied_real_pct": 2.78}, "估算实际利率应为"),
             ({"observation_date": "2026-11-30"}, "美国交易日"),
             ({"observation_date": "2026-11-28"}, "美国交易日"),
             ({"nominal_source": "https://fred.stlouisfed.org/series/DFII10"}, "名义收益率出处"),
+            ({"nominal_source": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10&coed=2026-11-25"},
+             "名义收益率出处"),
             ({"nominal_source": treasury.replace("daily_treasury_yield_curve", "daily_treasury_real_yield_curve")},
              "名义收益率出处"),
             ({"breakeven_source": "https://fred.stlouisfed.org/series/DFII10"}, "盈亏平衡通胀率出处"),
+            ({"breakeven_source": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=T10YIE&cosd=2026-11-30"},
+             "盈亏平衡通胀率出处"),
             ({"nominal_pct": "4.94"}, "有限数值"),
         ):
             with self.subTest(updates=updates):

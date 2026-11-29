@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import shutil
 from scripts import build_site, edition_run, fetch_kline_data, install_sidecars, lint_site, pages_release, patch_state_dbs, publish_site
-from scripts.state_transaction import install_locked, state_write_lock
+from scripts.state_transaction import JOURNAL_NAME, install_locked, state_write_lock
 
 
 class EditionRunTest(unittest.TestCase):
@@ -309,6 +309,57 @@ class EditionRunTest(unittest.TestCase):
         self.git("merge", "--abort")
         token = edition_run.begin(self.runs, self.edition, "antigravity-1800")
         self.assertEqual(edition_run.active_run(self.runs, token)["phase"], "research")
+
+    def test_scheduled_entry_preserves_staged_material_and_creates_no_attempt(self):
+        path = "gold/daily/working-note.md"
+        (self.root / path).write_text("The maintainer has staged this note.\n", encoding="utf-8")
+        self.git("add", path)
+        staged_tree = self.git("write-tree")
+
+        with self.assertRaisesRegex(ValueError, "existing staged changes: gold/daily/working-note.md"):
+            edition_run.begin(self.runs, self.edition, "antigravity-1800")
+        self.assertEqual(edition_run.status(self.runs), [])
+        self.assertEqual(self.git("write-tree"), staged_tree)
+
+        token = edition_run.begin(self.runs, self.edition)
+        self.assertEqual(edition_run.active_run(self.runs, token)["phase"], "research")
+
+    def test_scheduled_entry_reports_pending_state_transaction_without_recovery(self):
+        pending = self.root / ".git" / JOURNAL_NAME
+        pending.write_text('{"version":1}', encoding="utf-8")
+        with (
+            patch.object(sys, "argv", ["edition_run.py", "begin", "--scheduled", "1800"]),
+            patch.object(edition_run, "scheduled_edition", return_value=self.edition),
+            redirect_stderr(StringIO()) as stderr,
+        ):
+            self.assertEqual(edition_run.main(), 1)
+        self.assertIn("[FAIL] A state transaction needs recovery. Rerun the interrupted write command.", stderr.getvalue())
+        self.assertEqual(pending.read_text(encoding="utf-8"), '{"version":1}')
+        self.assertEqual(edition_run.status(self.runs), [])
+
+    def test_edition_publication_does_not_use_changes_staged_during_research(self):
+        token = self.reach_publish("antigravity-1800")
+        path = "gold/daily/working-note.md"
+        (self.root / path).write_text("The maintainer has staged this note.\n", encoding="utf-8")
+        self.git("add", path)
+        staged_tree = self.git("write-tree")
+
+        with patch.object(publish_site, "REPO_ROOT", self.root):
+            env = publish_site._clean_env()
+            with self.assertRaisesRegex(RuntimeError, "no staged changes: gold/daily/working-note.md"):
+                publish_site._publication_tree(env, self.root / ".git/tokenized-index", automated=True)
+            self.assertEqual(self.git("write-tree"), staged_tree)
+            selected_tree, automatic = publish_site._publication_tree(env, self.root / ".git/maintainer-index")
+            self.assertEqual(selected_tree, staged_tree)
+            self.assertFalse(automatic)
+            self.git("restore", "--staged", path)
+            (self.root / path).unlink()
+            tree, automatic = publish_site._publication_tree(env, self.root / ".git/tokenized-index", automated=True)
+
+        self.assertTrue(automatic)
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), "")
+        self.assertEqual(json.loads(self.git("show", f"{tree}:gold/data_snapshot.json"))["edition_id"], self.edition)
+        self.assertEqual(edition_run.publication_context(token), self.edition)
 
     def test_scheduled_entry_keeps_prior_completion_when_recovery_outlasts_its_window(self):
         token = self.reach_publish()

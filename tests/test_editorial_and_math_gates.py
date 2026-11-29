@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from contextlib import redirect_stdout
 from copy import deepcopy
-from datetime import datetime
+from datetime import date, datetime
 from io import StringIO
 import json
 from pathlib import Path
@@ -61,6 +61,76 @@ class ScheduledCalendarPreflightTests(unittest.TestCase):
                     with self.assertRaises(SystemExit) as result:
                         eq_lint.main()
                 self.assertIn("外置日历覆盖不足", str(result.exception.code))
+
+
+class EarlyUSAfterHoursTests(unittest.TestCase):
+    def test_monday_may_cite_an_already_completed_prior_cash_session(self):
+        for filename, passage in (
+            ("2026-11-30_0730_us_stock.md",
+             "北京时间 2026-11-28 06:00 纳斯达克盘后终盘，对应美东 11 月 27 日半日市。"),
+            ("2026-12-07_0730_us_stock.md",
+             "北京时间 2026-12-05 09:00 纳斯达克盘后终盘，对应美东 12 月 4 日。"),
+            ("2026-12-07_0730_us_stock_r2.md",
+             "纳斯达克盘后终盘为 2026-12-05T09:00+08:00，行情仍以当日实际盘后资料为准。"),
+            ("2026-12-08_0730_us_stock.md",
+             "美股 09:00 盘后终盘由 11:30 午刊封账。"),
+        ):
+            with self.subTest(filename=filename, passage=passage):
+                self.assertEqual(pdf_common.lint_markdown_report(passage, filename)[0], [])
+
+    def test_future_undated_and_weekend_after_hours_are_rejected(self):
+        filename = "2026-12-08_0730_us_stock.md"
+        for passage in (
+            "北京时间 2026-12-08 09:00 纳斯达克盘后终盘已经封账。",
+            "昨日 09:00 已报纳斯达克盘后终盘。",
+            "2026-12-07 有一份备忘录。今早 9:00 纳斯达克盘后终盘已完成。",
+            "北京时间 2026-12-06 09:00 纳斯达克盘后终盘已经封账。",
+            "北京时间 2026-12-07 06:00 纳斯达克盘后终盘已经封账。",
+            "北京时间 2026-12-08 09:00 纳斯达克盘后终盘已封账，另有一项待下期补核。",
+            "北京时间 2026-12-07 09:00+09:00 纳斯达克盘后终盘已封账。",
+            "北京时间 2026-11-31 09:00 纳斯达克盘后终盘已封账。",
+        ):
+            with self.subTest(passage=passage):
+                errors, _ = pdf_common.lint_markdown_report(passage, filename)
+                self.assertTrue(any("时间穿越" in error for error in errors), errors)
+
+    def test_legacy_black_friday_report_keeps_its_original_lint_contract(self):
+        result, _ = pdf_common.lint_markdown_report(
+            "黑五 06:00 盘后终盘已结束。", "2026-11-28_0730_us_stock.md",
+        )
+        self.assertEqual(result, [])
+
+    def test_named_half_day_close_and_full_holiday_use_the_cash_calendar(self):
+        black_friday = date(2026, 11, 27)
+        thanksgiving = date(2026, 11, 26)
+        rules = [
+            {"first": thanksgiving, "last": thanksgiving, "kind": "full_holiday"},
+            {"first": black_friday, "last": black_friday, "kind": "half_day",
+             "session_closes_cst": {
+                 "us_equities_regular": "2026-11-28T02:00:00+08:00",
+                 "nasdaq_equities_extended": "2026-11-28T06:00:00+08:00",
+                 "nyse_arca_equities_extended": "2026-11-28T05:30:00+08:00",
+             }},
+        ]
+        filename = "2026-11-30_0730_us_stock.md"
+        for passage, accepted in (
+            ("北京时间 2026-11-28 06:00 纳斯达克盘后收盘。", True),
+            ("Nasdaq 盘后交易于北京时间 2026-11-28 06:00 结束。", True),
+            ("北京时间 2026-11-28 09:00 Nasdaq 盘后终盘。", False),
+            ("北京时间 2026-11-27 09:00 Nasdaq 延长交易时段收盘。", False),
+            ("北京时间 2026-11-30 09:00 已确认纳斯达克盘后收盘。", False),
+            ("纳斯达克盘后收盘发生于，北京时间 2026-11-30 09:00。", False),
+            ("先记最晚的成交，纳斯达克盘后最终收盘为北京时间 2026-11-30 09:00。", False),
+            ("北京时间 2026-11-30 09:00 纳斯达克盘后已收盘。", False),
+            ("美股盘后收盘为北京时间 2026-11-28 06:00。", False),
+            ("北京时间 2026-11-28 05:30 NYSE Arca 盘后收盘。", True),
+            ("北京时间 2026-11-28 06:00 NYSE Arca 盘后收盘。", False),
+            ("北京时间 2026-11-28 09:00 纽约证券交易所盘后收盘。", False),
+            ("北京时间 2026-11-28 01:00 NYSE Arca 盘后收盘。", False),
+        ):
+            with self.subTest(passage=passage):
+                errors, _ = pdf_common.lint_markdown_report(passage, filename, us_calendar_rules=rules)
+                self.assertEqual(not any("时间穿越" in error for error in errors), accepted, errors)
 
 
 class ShortBondTaxTests(unittest.TestCase):

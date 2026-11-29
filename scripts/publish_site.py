@@ -362,6 +362,8 @@ def _publication_tree(
     outside = [path for path in staged if not _scoped(path, scope)]
     if outside:
         raise RuntimeError(f"Already staged outside the publication scope: {', '.join(outside)}")
+    if automated and staged:
+        raise RuntimeError(f"Edition publication requires no staged changes: {', '.join(staged[:5])}.")
     if staged:
         # An explicit index is the user's selection. Preserve unstaged changes.
         print("[git] Using existing in-scope staged changes.")

@@ -30,7 +30,9 @@ from pathlib import Path
 
 import edition_plan as _edition_plan_mod
 from edition_plan import MARKETS, calendar_rules, edition_plan, parse_edition_id
-from pdf_common import BASE_DIR, DAILY_DIR, _BANNED_INTERNAL_RE, _split_md_row, lint_markdown_report
+from pdf_common import (
+    BASE_DIR, DAILY_DIR, US_0730_DATED_AFTERHOURS_FROM, _BANNED_INTERNAL_RE, _split_md_row, lint_markdown_report,
+)
 
 GOLD_SNAPSHOT_PATH = BASE_DIR.parent / "gold" / "data_snapshot.json"
 GOLD_CALENDAR_PATH = GOLD_SNAPSHOT_PATH.with_name("market_calendar.json")
@@ -2804,8 +2806,9 @@ def _check_policy_calendar(
     scripts_dir = str(BASE_DIR.parent / "scripts")
     if scripts_dir not in sys.path:
         sys.path.insert(0, scripts_dir)
-    from source_links import is_https_source, policy_extra_source_error
+    from source_links import POLICY_EVENT_AUDIT_START, is_https_source, is_policy_event_source, policy_extra_source_error, valid_policy_event_window
 
+    audit_events = enforce_live_contract and (state_edition_id or "")[:15] >= POLICY_EVENT_AUDIT_START
     errs: list[str] = []
     try:
         pc = json.loads(POLICY_CALENDAR_PATH.read_text(encoding="utf-8"))
@@ -2975,7 +2978,11 @@ def _check_policy_calendar(
                 has_exact_time = isinstance(event_time, str) and _POLICY_CLOCK_RE.fullmatch(event_time)
                 if precision == "exact" and (not has_exact_time or start_d != end_d):
                     errs.append(f"Gate 4 失败：policy_calendar.json events[{idx}]({eid}) exact 须为单日并记录 HH:MM")
-                elif precision == "window_tbd" and has_exact_time:
+                elif precision == "window_tbd" and (
+                    has_exact_time or (audit_events and not valid_policy_event_window(
+                        event_time, spans_days=start_d is not None and end_d is not None and start_d < end_d,
+                    ))
+                ):
                     errs.append(f"Gate 4 失败：policy_calendar.json events[{idx}]({eid}) window_tbd 须为时间窗或时刻未定")
             if isinstance(ev.get("region"), str) and ev["region"].strip() and ev["region"].strip() not in _POLICY_CAL_ALLOWED_REGIONS:
                 errs.append(f"Gate 4 失败：policy_calendar.json events[{idx}]({eid}).region 非法枚举 ({ev['region']!r})")
@@ -3001,8 +3008,10 @@ def _check_policy_calendar(
                 errs.append(
                     f"Gate 4 失败：policy_calendar.json events[{idx}]({eid}).watch_triggers 须含非空 upside_bull 与 downside_bear"
                 )
-            if not is_https_source(ev.get("source_url"), published_source=enforce_live_contract):
-                errs.append(f"Gate 4 失败：policy_calendar.json events[{idx}]({eid}).source_url 须为有效 HTTPS 链接")
+            source = ev.get("source_url")
+            valid_source = is_policy_event_source(source) if audit_events else is_https_source(source, published_source=enforce_live_contract)
+            if not valid_source:
+                errs.append(f"Gate 4 失败：policy_calendar.json events[{idx}]({eid}).source_url 须为有效的 HTTPS 日程来源")
             mwin = ev.get("monitor_window_min")
             if type(mwin) is not int or mwin < 0:
                 errs.append(f"Gate 4 失败：policy_calendar.json events[{idx}]({eid}).monitor_window_min 须为非负整数 ({mwin!r})")
@@ -3913,6 +3922,15 @@ def main() -> None:
 
     all_errors: list[str] = list(discovery_errors)
     all_warnings: list[str] = []
+    us_calendar_rules = None
+    if any("_0730_us_stock" in path.name and path.name[:10] >= US_0730_DATED_AFTERHOURS_FROM for path in targets):
+        try:
+            calendar = json.loads(GOLD_CALENDAR_PATH.read_text(encoding="utf-8"))
+            sessions, calendar_errors = calendar_rules(state_obj, calendar)
+            all_errors.extend(f"07:30 美股盘后交易日历错误：{error}" for error in calendar_errors)
+            us_calendar_rules = [rule for rule in sessions if "us_stock" in rule["markets"]]
+        except (OSError, ValueError) as exc:
+            all_errors.append(f"07:30 美股盘后交易日历不可读取：{exc}")
 
     for p in targets:
         if not p.exists():
@@ -3936,7 +3954,9 @@ def main() -> None:
             cutoff = as_of_cst if parse_daily_sort_key(p)[:3] == current_id else None
             all_errors.extend(check_daily_contract(p, meta, md_text, as_of_cst=cutoff, warnings=all_warnings))
 
-        errs, warns = lint_markdown_report(md_text, str(p), is_flagship=is_flag, meta=meta)
+        errs, warns = lint_markdown_report(
+            md_text, str(p), is_flagship=is_flag, meta=meta, us_calendar_rules=us_calendar_rules,
+        )
         all_errors.extend([f"{p.name}: {x}" for x in errs])
         all_warnings.extend([f"{p.name}: {x}" for x in warns])
 

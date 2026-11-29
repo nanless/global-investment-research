@@ -438,6 +438,10 @@ def _check_scheduled_checkout(base_sha: str) -> None:
     if any((checkout_dir / name).exists() for name in ("MERGE_HEAD", "rebase-merge", "rebase-apply")):
         raise ValueError("Complete the current Git merge or rebase before starting scheduled research.")
     check_scheduled_runtime(git_value)
+    staged = git_value("diff", "--cached", "--name-only", "--no-renames", "-z")
+    if staged:
+        examples = ", ".join(staged.rstrip("\0").split("\0")[:5])
+        raise ValueError(f"Scheduled editions cannot start with existing staged changes: {examples}.")
     with state_read_lock(ROOT):
         _check_gold_ledger_history(base_sha, None)
 
@@ -1595,7 +1599,7 @@ def main() -> int:
     except DeploymentPending as exc:
         print(f"[PENDING] {exc}", file=sys.stderr)
         return 2
-    except (KeyError, TypeError, ValueError, sqlite3.Error, subprocess.SubprocessError, OSError) as exc:
+    except (KeyError, TypeError, ValueError, RuntimeError, sqlite3.Error, subprocess.SubprocessError, OSError) as exc:
         print(f"[FAIL] {exc}", file=sys.stderr)
         return 1
     return 0

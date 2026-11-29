@@ -261,12 +261,13 @@ with (
             shard_path = shipped / "core.json"
             shard_original = shard_path.read_bytes()
             symbol = "idx_sh000001"
+            calendar = [{"date_cst": "2026-11-26", "markets_affected": ["us_stock"], "type": "partial_holiday"}]
 
             def check() -> list[str]:
                 issues = []
                 lint_site.run_gate_s7(
                     site, {"charts.html": charts}, issues, [], expected_edition=edition,
-                    expected_specs=specs, expected_cutoff=cutoff,
+                    expected_specs=specs, expected_cutoff=cutoff, calendar_overrides=calendar,
                 )
                 return issues
 
@@ -293,6 +294,26 @@ with (
                     fk.atomic_write_json(manifest_path, manifest)
                     errors = check()
                     self.assertTrue(any(expected_error in error for error in errors), errors)
+
+            for symbol, closed_day in (("idx_sh000001", "2026-11-28"), ("idx_SPX", "2026-11-26")):
+                with self.subTest(symbol=symbol, closed_day=closed_day):
+                    manifest = json.loads(manifest_original)
+                    shard = json.loads(shard_original)
+                    series = shard["series"][symbol]
+                    fake_bar = [closed_day, *series["bars"][-1][1:]]
+                    bars = sorted([*series["bars"], fake_bar])
+                    spec = next(spec for spec in specs if spec.id == symbol)
+                    series = fk.build_series_record(spec, bars, provider=series["provider"], stale=series["stale"])
+                    shard["series"][symbol] = series
+                    for index, entry in enumerate(manifest["catalog"]):
+                        if entry["id"] == symbol:
+                            manifest["catalog"][index] = fk.catalog_entry_from_series(series, "core")
+                            break
+                    manifest["shards"]["core"]["bytes"] = fk.atomic_write_json(shard_path, shard)
+                    fk.atomic_write_json(manifest_path, manifest)
+                    errors = check()
+                    self.assertEqual(len(errors), 1, errors)
+                    self.assertIn(f"cash-market session was closed on {closed_day}", errors[0])
 
 class _FakeResponse:
     def __init__(self, body: bytes | str) -> None:
@@ -993,6 +1014,48 @@ class TestSanityFiltersAndCacheMerge(unittest.TestCase):
         self.assertEqual(record["provider"], "upstream")
         self.assertFalse(record["stale"])
         self.assertIsNone(failure)
+
+    def test_cash_market_rejects_non_session_days_in_live_and_fallback_rows(self):
+        specs = {spec.id: spec for spec in fk.load_instrument_specs("all")}
+        calendar = [{"date_cst": "2026-11-26", "markets_affected": ["us_stock"], "type": "partial_holiday"}]
+        cash_day_allowed = fk.cash_bar_day_filter(calendar)
+        fetcher = fk.KlineFetcher(Mock(), Mock(), cash_day_allowed=cash_day_allowed)
+        bars = [[day, 10, 12, 9, 11, 0] for day in ("2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28")]
+        expected_a = ["2026-11-25", "2026-11-26", "2026-11-27"]
+        expected_us = ["2026-11-25", "2026-11-27"]
+        for symbol, remote, payload, days in (
+            ("idx_sh000001", "_fetch_tencent_cn", (bars, "fixture"), expected_a),
+            ("idx_SPX", "_fetch_tencent_us_raw", bars, expected_us),
+        ):
+            with self.subTest(symbol=symbol):
+                spec = specs[symbol]
+                with patch.object(fetcher, remote, return_value=payload):
+                    live, _, error = fetcher.fetch_instrument(spec)
+                self.assertIsNone(error)
+                self.assertEqual([bar[0] for bar in live], days)
+                fallback, failure = fk.merge_with_stale_cache(
+                    spec, [], None, "offline", {"provider": "cache", "bars": bars},
+                    bars_limit=150, cash_day_allowed=cash_day_allowed,
+                )
+                self.assertTrue(failure["used_stale_cache"])
+                self.assertEqual([bar[0] for bar in fallback["bars"]], days)
+
+        qdii = next(spec for spec in specs.values() if spec.group == "境内QDII" and spec.market == "us-stock")
+        rec, failure = fk.merge_with_stale_cache(
+            qdii, bars, "fixture", None, None, bars_limit=150, cash_day_allowed=cash_day_allowed,
+        )
+        self.assertIsNone(failure)
+        self.assertEqual([bar[0] for bar in rec["bars"]], expected_a)
+        for symbol, valid_exception in (
+            ("idx_VIX", "2026-11-26"), ("idx_NSEI", "2026-11-08"), ("crypto_BTC", "2026-11-28"),
+        ):
+            with self.subTest(symbol=symbol, valid_exception=valid_exception):
+                record, failure = fk.merge_with_stale_cache(
+                    specs[symbol], [[valid_exception, 10, 12, 9, 11, 0]], "fixture", None, None,
+                    bars_limit=150, cash_day_allowed=cash_day_allowed,
+                )
+                self.assertIsNone(failure)
+                self.assertEqual(record["latest_date"], valid_exception)
 
 
 class TestOfflineEndToEndWorkflow(unittest.TestCase):

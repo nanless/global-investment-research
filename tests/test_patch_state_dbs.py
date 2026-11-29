@@ -1259,6 +1259,24 @@ except ValueError as exc:
             self.assertIn(detail, errors)
         self.assertEqual(validate(bad_calendar, live=False), [])
 
+        for clock in ("91:61—92:62", "24:00–23:30", "20:20—17:25", "9:00–12:00", "12:01:99", "25点61分"):
+            with self.subTest(clock=clock):
+                invalid_event = dict(event, date_precision="window_tbd", time_cst=clock, source_url="https://www.bls.gov/")
+                issues = "\n".join(validate(dict(calendar, events=[invalid_event])))
+                self.assertIn("window_tbd requires a time window or an unknown time", issues)
+                self.assertIn("invalid HTTPS calendar source", issues)
+        for clock in ("09:05–12:00", "09:00–12:00、13:00–17:00", "日内时间待核", "美东日期，时刻未列"):
+            with self.subTest(allowed=clock):
+                valid_event = dict(event, date_precision="window_tbd", time_cst=clock)
+                self.assertEqual(validate(dict(calendar, events=[valid_event])), [])
+        overnight = dict(event, date_precision="window_tbd", time_cst="23:30–01:30", end_date_cst="2027-01-16")
+        self.assertEqual(validate(dict(calendar, events=[overnight])), [])
+        for source in ("https://www.bls.gov/?utm_source=email", "https://www.bls.gov/index.htm"):
+            with self.subTest(source=source):
+                self.assertIn("invalid HTTPS calendar source", "\n".join(validate(dict(calendar, events=[dict(event, source_url=source)]))))
+        query_source = dict(event, source_url="https://www.bls.gov/?schedule_id=37")
+        self.assertEqual(validate(dict(calendar, events=[query_source])), [])
+
         bad_calendar = copy.deepcopy(calendar)
         bad_calendar["events"][0]["date_precision"] = "window_tbd"
         self.assertIn("window_tbd requires a time window", "\n".join(validate(bad_calendar)))
@@ -1511,6 +1529,7 @@ except ValueError as exc:
                 "a_share": (
                     "# 中国 A 股跨周期全景手册\n\n"
                     "## 阅读导航（基准时点：2026 年 11 月 25 日 13:30 北京时间）\n\n"
+                    "收费规则复核（2026-11-28）\n\n"
                     "## 附录二：全量龙头总表\n\n"
                     "| 序号 | 代码 | 名称 |\n| :---: | :---: | :--- |\n"
                     "| 1 | `600036` | 招商银行 |\n"
@@ -1519,6 +1538,7 @@ except ValueError as exc:
                 "hk_stock": (
                     "# 香港股市跨周期全景手册\n\n"
                     "## 阅读导航（基准时点：2026 年 11 月 25 日 13:30 北京时间）\n\n"
+                    "收费规则复核（2026-11-28）\n\n"
                     "## 附表二：港股龙头总表\n\n"
                     "| 序号 | 代码 | 名称 |\n| :---: | :---: | :--- |\n"
                     "| 1 | `00700.HK` | 腾讯控股 |\n"
@@ -1555,11 +1575,10 @@ except ValueError as exc:
                 "new_period_slug": "2026_12",
                 "as_of_full": "2026-12-01 07:55 北京时间",
                 "as_of_year_float": 2026.916,
-                "benchmark_time": "2026-12-01 07:55 北京时间",
                 "markets": {
                     "a_share": {
                         "header_replacements": [
-                            ["2026 年 11 月 25 日 13:30 北京时间", "2026 年 12 月 01 日 07:55 北京时间"]
+                            ["阅读导航", "十二月阅读导航"]
                         ],
                         "subtitle": "十二月策略基线",
                     },
@@ -1602,6 +1621,14 @@ except ValueError as exc:
             patch_path.write_text(json.dumps(bad_leak, ensure_ascii=False), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "local filesystem path"):
                 psd.rollover_equity_month(root, dry_run=True)
+
+            for current, replacement in (("2026 年 11 月", "2026 年 12 月"), ("2026-11-28", "2026-12-28")):
+                with self.subTest(date_text=current):
+                    changed_date = copy.deepcopy(valid_patch)
+                    changed_date["markets"]["a_share"]["header_replacements"] = [[current, replacement]]
+                    patch_path.write_text(json.dumps(changed_date, ensure_ascii=False), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "preserve dated observations"):
+                        psd.rollover_equity_month(root, dry_run=True)
 
             # Atomic rollback test: fail os.replace on the 5th file -> brand-new 2026_12 files unlinked & existing restored!
             patch_path.write_text(json.dumps(valid_patch, ensure_ascii=False), encoding="utf-8")
@@ -1649,10 +1676,13 @@ except ValueError as exc:
                 meta_new = json.loads((root / "equity" / f"report_meta_{mkt}.json").read_text("utf-8"))
                 self.assertEqual(meta_new["period_slug"], "2026_12")
                 self.assertEqual(meta_new["version"], "2026年12月刊")
-                self.assertEqual(meta_new["benchmark_time"], "2026-12-01 07:55 北京时间")
-                self.assertEqual(meta_new["chart_live"]["as_of_full"], "2026-12-01 07:55 北京时间")
-                self.assertEqual(meta_new["chart_live"]["as_of_year_float"], 2026.916)
-            self.assertIn("2026 年 12 月 01 日", (root / "equity/a_share_market_report_2026_12.md").read_text("utf-8"))
+                self.assertEqual(meta_new["benchmark_time"], "2026-11-25 13:30 北京时间")
+                self.assertEqual(meta_new["chart_live"]["as_of_full"], "2026-11-25 13:30 北京时间")
+                self.assertEqual(meta_new["chart_live"]["as_of_year_float"], 2026.908)
+            self.assertIn(
+                "十二月阅读导航（基准时点：2026 年 11 月 25 日 13:30 北京时间）",
+                (root / "equity/a_share_market_report_2026_12.md").read_text("utf-8"),
+            )
             self.assertEqual(
                 json.loads((root / "equity/report_meta_a_share.json").read_text("utf-8"))["subtitle"],
                 "十二月策略基线",
@@ -2547,7 +2577,7 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
             self.assertNotEqual(rc2, 0)
             self.assertIn("first non-empty line", err_buf2.getvalue())
 
-    def test_rollover_equity_month_flagship_cutoff_re_tag_and_as_of_short(self):
+    def test_rollover_preserves_dated_labels_while_advancing_the_flagship_issue(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "equity" / "state").mkdir(parents=True)
@@ -2563,7 +2593,7 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
                 meta = {
                     "period_slug": "2026_11",
                     "version": "2026年11月刊",
-                    "tag": "2026年11月旗舰深度手册",
+                    "tag": "2026年11月旗舰深度手册 · 2026年11月28日更新 · 2026-11-28 基准",
                     "title": f"{mkt} 标题",
                     "benchmark_time": "2026-11-28 18:00 北京时间",
                     "page_footer": f"{mkt} 手册（2026年11月）",
@@ -2583,9 +2613,8 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
                 "new_period_slug": "2026_12",
                 "as_of_full": "2026-12-01 07:55 北京时间",
                 "as_of_year_float": 2026.916,
-                "benchmark_time": "2026-12-01 07:55 北京时间",
                 "markets": {
-                    "a_share": {"tag": "2026-12 A股定制标签", "as_of_short": "2026-12-01"},
+                    "a_share": {"tag": "2026-12 A股定制标签"},
                 },
             }
 
@@ -2605,14 +2634,24 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
             res_cn = psd.rollover_equity_month(root, dry_run=True)
             self.assertEqual(res_cn["files_staged"], 9)
 
-            # 3. Accepts ISO YYYY-MM-DD HH:MM, applies tag/as_of_short overrides, and auto-updates period in tag
+            for override in ({"benchmark_time": "2026-12-01 07:55 北京时间"}, {
+                "markets": {"a_share": {"as_of_short": "2026-12-01"}},
+            }, {
+                "markets": {"a_share": {"tag": "旗舰手册 · 2026年12月25日午盘"}},
+            }):
+                with self.subTest(override=override):
+                    patch_path.write_text(json.dumps({**base_patch, **override}, ensure_ascii=False), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "preserve"):
+                        psd.rollover_equity_month(root, dry_run=True)
+
+            # 3. Updates the issue label without renaming full source dates.
             patch_path.write_text(json.dumps(base_patch, ensure_ascii=False), encoding="utf-8")
             psd.rollover_equity_month(root, dry_run=False)
             meta_a = json.loads((root / "equity/report_meta_a_share.json").read_text(encoding="utf-8"))
             meta_hk = json.loads((root / "equity/report_meta_hk_stock.json").read_text(encoding="utf-8"))
             self.assertEqual(meta_a["tag"], "2026-12 A股定制标签")
-            self.assertEqual(meta_a["chart_live"]["as_of_short"], "2026-12-01")
-            self.assertEqual(meta_hk["tag"], "2026年12月旗舰深度手册")
+            self.assertEqual(meta_a["chart_live"]["as_of_short"], "2026-11-28")
+            self.assertEqual(meta_hk["tag"], "2026年12月旗舰深度手册 · 2026年11月28日更新 · 2026-11-28 基准")
 
     def test_policy_calendar_rejects_empty_briefs_replace_and_non_string_dict_event_id(self):
         with tempfile.TemporaryDirectory() as tmp:

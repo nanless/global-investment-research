@@ -50,8 +50,10 @@ import urllib.parse
 import urllib.request
 
 if __package__:
+    from .quote_sessions import cash_bar_day_filter
     from .state_transaction import install_locked, state_write_lock
 else:
+    from quote_sessions import cash_bar_day_filter
     from state_transaction import install_locked, state_write_lock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -199,6 +201,17 @@ class InstrumentSpec:
     decimals_override: int | None = None
     price_divisor_if_gt: tuple[float, float] | None = None
     allow_nonpositive: bool = False
+
+
+def cash_kline_market(spec: InstrumentSpec) -> str | None:
+    """Identify the cash listing venue, independent of the asset's economic exposure."""
+    if spec.kind in {"cn_index", "cn_equity", "bj_sina", "csindex_perf"}:
+        return "a-share"
+    if spec.kind in {"hk_index", "hk_equity"} or spec.group == "hk_index":
+        return "hk-stock"
+    if spec.kind in {"us_index", "us_equity", "us_sina_only"}:
+        return "us-stock"
+    return None
 
 
 def build_core_specs() -> list[InstrumentSpec]:
@@ -622,6 +635,7 @@ def sanitize_bars(
     price_divisor_if_gt: tuple[float, float] | None = None,
     allow_nonpositive: bool = False,
     through_date: date | None = None,
+    session_day: Callable[[str], bool] | None = None,
 ) -> list[list[Any]]:
     """Validate, deduplicate by ISO date, sort ascending, round, and slice to last N bars.
 
@@ -638,7 +652,7 @@ def sanitize_bars(
         if not isinstance(row, (list, tuple)) or len(row) < 5:
             continue
         date_iso = normalize_date_mmddyyyy(str(row[0]))
-        if not date_iso or (cutoff is not None and date_iso > cutoff):
+        if not date_iso or (cutoff is not None and date_iso > cutoff) or (session_day and not session_day(date_iso)):
             continue
         o = _to_float(row[1])
         h = _to_float(row[2])
@@ -1570,10 +1584,18 @@ def merge_with_stale_cache(
     *,
     bars_limit: int,
     through_date: date | None = None,
+    cash_day_allowed: Callable[[str, str], bool] | None = None,
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     """Preserve prior candles when a live response fails, regresses or loses history."""
     cached_bars = []
     cached_provider = "cached"
+    market = cash_kline_market(spec)
+    allowed = cash_day_allowed or cash_bar_day_filter()
+    session_day = (lambda day: allowed(market, day)) if market else None
+    if session_day is not None and fetched_bars:
+        fetched_bars = [bar for bar in fetched_bars if session_day(bar[0])]
+        if not fetched_bars:
+            error_reason = "live response contains no cash-market trading dates"
     if spec.kind == "ucits_ft":
         if fetched_bars and provider != "ft_chartapi":
             error_reason = "UCITS data does not identify the configured exchange listing feed"
@@ -1589,6 +1611,7 @@ def merge_with_stale_cache(
             price_divisor_if_gt=spec.price_divisor_if_gt,
             allow_nonpositive=spec.allow_nonpositive,
             through_date=through_date,
+            session_day=session_day,
         )
         cached_provider = str(cached_entry.get("provider", "cached"))
 
@@ -1644,11 +1667,13 @@ class KlineFetcher:
         *,
         bars_limit: int = DEFAULT_BARS,
         ref_year: int | None = None,
+        cash_day_allowed: Callable[[str, str], bool] | None = None,
     ) -> None:
         self.http = http
         self.us_cache = us_cache
         self.bars_limit = bars_limit
         self.ref_year = ref_year or datetime.now(CST).year
+        self.cash_day_allowed = cash_day_allowed or cash_bar_day_filter()
         self._ft_cache: dict[str, list[list[Any]]] | None = None
         self._ft_index_cache: dict[str, list[list[Any]]] | None = None
         self._cnbc_quote_cache: dict[str, list[Any]] = {}
@@ -1941,6 +1966,7 @@ class KlineFetcher:
         """
         errors: list[str] = []
         market_data_date = datetime.now(CST).date()
+        market = cash_kline_market(spec)
 
         def _clean(raw_bars: list[list[Any]]) -> list[list[Any]]:
             return sanitize_bars(
@@ -1951,6 +1977,7 @@ class KlineFetcher:
                 price_divisor_if_gt=spec.price_divisor_if_gt,
                 allow_nonpositive=spec.allow_nonpositive,
                 through_date=market_data_date,
+                session_day=(lambda day: self.cash_day_allowed(market, day)) if market else None,
             )
 
         kind = spec.kind
@@ -2248,6 +2275,16 @@ def resolve_edition_id(explicit_edition_id: str | None) -> str:
     return datetime.now(CST).strftime("%Y-%m-%d_%H%M")
 
 
+def _cash_calendar_overrides() -> list[dict]:
+    if not MARKET_STATE_PATH.exists():
+        return []
+    state = json.loads(MARKET_STATE_PATH.read_text(encoding="utf-8"))
+    overrides = state.get("calendar_overrides", []) if isinstance(state, dict) else None
+    if not isinstance(overrides, list):
+        raise ValueError("Market state must provide an array of cash-market calendar overrides.")
+    return overrides
+
+
 def load_instrument_specs(
     scope: str,
     etf_path: Path = ETF_UNIVERSE_PATH,
@@ -2305,6 +2342,7 @@ def run_fetch(
         if canonical_output and eid != resolve_edition_id(None):
             raise ValueError("K-line edition must match the current market state for the publication directory.")
         specs = load_instrument_specs(scope, etf_path, dossiers_path)
+        calendar_overrides = _cash_calendar_overrides()
         previous_generation = {path: path.read_bytes() if path.exists() else None for path in generation_files}
     previous_manifest = previous_generation[manifest_path]
     existing_by_shard = {
@@ -2323,7 +2361,10 @@ def run_fetch(
         except OSError:
             persist_suffix_cache = False
     us_cache = UsSuffixCache(resolved_cache_path)
-    fetcher = KlineFetcher(http, us_cache, bars_limit=bars_limit, ref_year=ref_year)
+    cash_day_allowed = cash_bar_day_filter(calendar_overrides)
+    fetcher = KlineFetcher(
+        http, us_cache, bars_limit=bars_limit, ref_year=ref_year, cash_day_allowed=cash_day_allowed,
+    )
 
     # Pre-fetch independent providers in parallel before dispatching individual instruments.
     ucits_bases = [s.provider_symbol for s in specs if s.kind == "ucits_ft"]
@@ -2367,7 +2408,8 @@ def run_fetch(
         if sp.optional_min_bars > 0 and len(bars) < sp.optional_min_bars:
             live_err = err or f"insufficient_bars:{len(bars)}<{sp.optional_min_bars}"
             rec, failure = merge_with_stale_cache(
-                sp, [], None, live_err, cached, bars_limit=bars_limit, through_date=market_data_date
+                sp, [], None, live_err, cached, bars_limit=bars_limit, through_date=market_data_date,
+                cash_day_allowed=cash_day_allowed,
             )
             if rec is not None and rec["bars_count"] >= sp.optional_min_bars:
                 shard_series[sp.shard][sp.id] = rec
@@ -2378,7 +2420,8 @@ def run_fetch(
                 omitted_optional.append(sp.id)
             continue
         rec, failure = merge_with_stale_cache(
-            sp, bars, prov, err, cached, bars_limit=bars_limit, through_date=market_data_date
+            sp, bars, prov, err, cached, bars_limit=bars_limit, through_date=market_data_date,
+            cash_day_allowed=cash_day_allowed,
         )
         if rec is not None:
             shard_series[sp.shard][sp.id] = rec
@@ -2488,8 +2531,9 @@ def run_fetch(
                 raise RuntimeError("K-line data changed during the fetch. Retry the refresh.")
             if canonical_output and (
                 eid != resolve_edition_id(None) or specs != load_instrument_specs(scope, etf_path, dossiers_path)
+                or calendar_overrides != _cash_calendar_overrides()
             ):
-                raise RuntimeError("The publication edition or K-line universe changed during the fetch.")
+                raise RuntimeError("The publication edition, K-line universe or market calendar changed during the fetch.")
             install_locked(lock_root, writes)
             if persist_suffix_cache:
                 try:
