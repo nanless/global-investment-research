@@ -41,11 +41,16 @@ class ScheduledCalendarPreflightTests(unittest.TestCase):
             },
         }
         with TemporaryDirectory() as temp:
-            state_path = Path(temp) / "state.json"
-            calendar_path = Path(temp) / "calendar.json"
+            fixture_root = Path(temp)
+            state_path = fixture_root / "state.json"
+            calendar_path = fixture_root / "calendar.json"
             state_path.write_text(json.dumps({"edition_id": "2026-11-28_1800", "calendar_overrides": []}))
             calendar_path.write_text(json.dumps(calendar))
-            with patch.object(eq_lint, "STATE_PATH", state_path), patch.object(eq_lint, "GOLD_CALENDAR_PATH", calendar_path):
+            with (
+                patch.object(eq_lint, "BASE_DIR", fixture_root / "equity"),
+                patch.object(eq_lint, "STATE_PATH", state_path),
+                patch.object(eq_lint, "GOLD_CALENDAR_PATH", calendar_path),
+            ):
                 with patch.object(sys, "argv", ["lint_equity.py", "--plan", "2026-11-29_0730"]), redirect_stdout(StringIO()) as output:
                     eq_lint.main()
                 self.assertEqual(json.loads(output.getvalue())["edition_id"], "2026-11-29_0730")
