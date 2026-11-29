@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0",
-  "edition_id": "2026-11-28_1800",
-  "as_of_date": "2026-11-28",
-  "updated_at": "2026-11-28",
-  "as_of_label": "2026年11月28日（周六）22:25 周末晚刊",
+  "edition_id": "2026-11-29_0730",
+  "as_of_date": "2026-11-29",
+  "updated_at": "2026-11-29",
+  "as_of_label": "2026年11月29日（周日）08:02 周末早刊",
   "total_etfs": 181,
   "counts_by_market": {
     "a-share": 51,
@@ -3950,11 +3950,11 @@
       "region": "us",
       "category": "宽基核心",
       "tracking_index": "标普 500 指数",
-      "aum": "~$1.0 万亿美元",
+      "aum": "ETF份额 $1,046.4B / 全部份额 $1,735.7B（均截至 2026-10-31 发行人官数）",
       "fee_total_pct": "0.03%",
       "fee_num": 0.03,
       "liquidity": "S+ 级（全球首只万亿 ETF）",
-      "yield_or_pe": "11/27黑五收$669.79(+1.66%)｜股息率~1.10%｜标普TTM 24.63x",
+      "yield_or_pe": "11/27黑五收$669.79(+1.66%)｜11/27当日官方NAV $669.31｜股息率~1.10%｜标普TTM 24.63x",
       "top_holdings": "AAPL、NVDA、MSFT、AMZN、GOOGL（前十 ~37.3%）",
       "premium_status": "normal",
       "premium_note": "全球 ETF 规模绝对第一",
@@ -3964,13 +3964,25 @@
       "action_role": "长线核心宽基",
       "otc_feeder": "超 $60,000 换爱尔兰 CSPX / VUAA",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
+        {
+          "field": "aum",
+          "source_url": "https://advisors.vanguard.com/investments/products/voo/vanguard-sp-500-",
+          "as_of": "2026-10-31",
+          "note": "先锋领航 VOO 发行人产品页载明截至 2026-10-31：ETF 份额类资产 $1,046.4B、全基金全部份额总资产 $1,735.7B。"
+        },
+        {
+          "field": "yield_or_pe",
+          "source_url": "https://advisors.vanguard.com/investments/products/voo/vanguard-sp-500-",
+          "as_of": "2026-11-27",
+          "note": "先锋领航 VOO 发行人产品页 2026-11-27 当日官方 NAV $669.31、市场收盘 $669.79（+1.66%），与 10/31 资产规模日期独立留证。"
+        },
         {
           "field": "fee_total_pct",
           "source_url": "https://advisors.vanguard.com/investments/products/voo/vanguard-sp-500-",
           "as_of": "2026-11-27",
-          "note": "发行人份额页面列 0.03% 费用率并区分净值收益与市场价格。"
+          "note": "先锋领航 VOO 发行人产品页列 0.03% 费用率。"
         }
       ]
     },
@@ -4164,11 +4176,11 @@
       "region": "us",
       "category": "行业赛道",
       "tracking_index": "MVIS 美国上市半导体 25",
-      "aum": "~$57B–$61B",
+      "aum": "$58.78B（11/27 发行人官数）",
       "fee_total_pct": "0.35%",
       "fee_num": 0.35,
       "liquidity": "纳斯达克 2026-11-27 常规收盘 440.06 美元。查看当前成交盘和买卖价差。",
-      "yield_or_pe": "11/27黑五收$440.06(+4.17%)｜半导体高波周期（科技新仓0%）",
+      "yield_or_pe": "11/27黑五收$440.06(+4.17%，官方NAV $439.20)｜半导体高波周期（科技新仓0%）",
       "top_holdings": "NVDA(17%–19%)、TSM(10%)、AVGO(6.5%–7%)、TXN、AMD",
       "premium_status": "normal",
       "premium_note": "25 只极度集中，含台积电主权重",
@@ -4178,19 +4190,13 @@
       "action_role": "等绿灯主攻",
       "otc_feeder": "爱尔兰累积替身：SMH UCITS（0.35%）",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
-          "field": "fee_total_pct",
-          "source_url": "https://www.vaneck.com/us/en/investments/semiconductor-etf-smh-fact-sheet.pdf",
-          "as_of": "2026-10-31",
-          "note": "发行人产品资料列净费用率 0.35%。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://api.nasdaq.com/api/quote/SMH/info?assetclass=etf",
+          "field": "aum",
+          "source_url": "https://www.vaneck.com/us/en/investments/semiconductor-etf-smh/",
           "as_of": "2026-11-27",
-          "note": "纳斯达克本所上市标的 SMH 的常规时段报价字段与项目同日 K 线收盘数一致。此查询页会随市场日滚动。"
+          "note": "VanEck SMH 发行人产品页 11/27 列净资产 $58.78B、官方 NAV $439.20。"
         }
       ]
     },
@@ -5068,11 +5074,11 @@
       "region": "us",
       "category": "美元现金盾",
       "tracking_index": "ICE 美国短期国债指数（美元）",
-      "aum": "207.12 亿美元（2026-11-11，本累积份额净资产）",
+      "aum": "200.5 亿美元（2026-11-27 本累积份额净资产；全基金 274.8 亿美元）",
       "fee_total_pct": "0.07%",
       "fee_num": 0.07,
       "liquidity": "S 级（伦交所美元计价）",
-      "yield_or_pe": "11/27 伦交所美元收盘 122.78 美元；积累份额将收益留在基金内。",
+      "yield_or_pe": "11/27 伦交所美元收盘 122.78 美元（官方 NAV 122.77 美元）；积累份额将收益留在基金内。",
       "top_holdings": "100% 0–1 年美国国债（ISIN: IE00BGSF1X88）",
       "premium_status": "normal",
       "premium_note": "11/27 伦交所美元份额收盘 122.78 美元。美元交易价格、美国国债利息、基金份额税务需分别核对。",
@@ -5082,25 +5088,13 @@
       "action_role": "红灯现金盾",
       "otc_feeder": "离岸美元现金盾绝对第一",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
           "field": "aum",
           "source_url": "https://www.ishares.com/uk/individual/en/products/307243/ishares-treasury-bond-0-1yr-ucits-etf-ib01",
-          "as_of": "2026-11-11",
-          "note": "Key Facts 分列本累积份额净资产 20,711,714,591 美元和全产品净资产。"
-        },
-        {
-          "field": "tracking_index",
-          "source_url": "https://www.ishares.com/uk/individual/en/products/307243/ishares-treasury-bond-0-1yr-ucits-etf-ib01",
-          "as_of": "2026-11-11",
-          "note": "Key Facts 标明 ICE U.S. Treasury Short Bond Index (USD)。"
-        },
-        {
-          "field": "fee_total_pct",
-          "source_url": "https://www.ishares.com/uk/individual/en/products/307243/ishares-treasury-bond-0-1yr-ucits-etf-ib01",
-          "as_of": "2026-11-11",
-          "note": "Key Facts 标明 Total Expense Ratio 为 0.07%。"
+          "as_of": "2026-11-27",
+          "note": "贝莱德英国产品页 11/27 列本累积份额净资产 200.5 亿美元、全基金 274.8 亿美元、官方 NAV 122.77 美元。"
         }
       ]
     },
@@ -5114,39 +5108,39 @@
       "region": "us",
       "category": "宽基核心",
       "tracking_index": "标普 500 指数",
-      "aum": "363.37 亿美元（2026-09-30，发行人累积份额净资产）",
+      "aum": "累积份额 $36.996B / 全部份额 $89.402B（均截至 2026-10-31 发行人官数）",
       "fee_total_pct": "0.07%",
       "fee_num": 0.07,
       "liquidity": "S 级（单股低价亲民）",
       "yield_or_pe": "底层股息 ~1.19% 自动滚存（Acc）",
       "top_holdings": "标普 500 全成分（ISIN: IE00BFMXXD54）",
       "premium_status": "normal",
-      "premium_note": "11/27 伦交所美元柜台收盘 141.06 美元（+0.70%）；核对份额法律文件与适用税务。",
+      "premium_note": "11/27 伦交所美元柜台收盘 141.06 美元（+0.70%）、11/27 当日官方 NAV 141.33 美元（与 10/31 规模口径分列）；核对份额法律文件与适用税务。",
       "tax_and_rules": "爱尔兰注册累积份额。底层股息预扣与投资者境外所得申报属于不同环节，按适用税收协定、持有人身份及基金结构核对美国遗产税、资本利得和税额抵免。",
       "thesis_deep": "费率与百亿老大哥 CSPX（0.07%，单价 >$600）完全一致但单股亲民，极适合大额按月定投。",
       "risk_boundary": "遵循美股红灯防守节奏，切勿在美股高位单笔梭哈。",
       "action_role": "长线核心宽基",
       "otc_feeder": "机构大额备选 CSPX（~$142B，0.07%）",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
           "field": "aum",
-          "source_url": "https://fund-docs.vanguard.com/SandP_500_UCITS_ETF_USD_Accumulating_9694_NETH_INT_EN.pdf",
-          "as_of": "2026-09-30",
-          "note": "发行人资料表分列总基金资产 88,973 百万美元、累积份额资产 36,337 百万美元。"
+          "source_url": "https://www.vanguard.co.uk/professional/product/etf/equity/9694/sp-500-ucits-etf-usd-accumulating",
+          "as_of": "2026-10-31",
+          "note": "先锋英国专业产品页载明截至 2026-10-31：VUAA 累积份额净资产 $36.996B、全基金全部份额总资产 $89.402B。"
+        },
+        {
+          "field": "premium_note",
+          "source_url": "https://www.vanguard.co.uk/professional/product/etf/equity/9694/sp-500-ucits-etf-usd-accumulating",
+          "as_of": "2026-11-27",
+          "note": "先锋英国专业产品页载明 2026-11-27 当日美元官方 NAV 141.33 美元（仅证 NAV 与份额规模，场内收盘另由伦交所接口独立留证）。"
         },
         {
           "field": "liquidity",
-          "source_url": "https://fund-docs.vanguard.com/SandP_500_UCITS_ETF_USD_Accumulating_9694_NETH_INT_EN.pdf",
-          "as_of": "2026-09-30",
-          "note": "资料表的上市列表列 VUAA 伦敦证券交易所美元柜台。"
-        },
-        {
-          "field": "fee_total_pct",
-          "source_url": "https://fund-docs.vanguard.com/SandP_500_UCITS_ETF_USD_Accumulating_9694_NETH_INT_EN.pdf",
-          "as_of": "2026-09-30",
-          "note": "发行人资料表中对应 ISIN 的年持续收费 0.07%。"
+          "source_url": "https://apidata.londonstockexchange.com/rdp/v1/pricing?ric=VUAA.L",
+          "as_of": "2026-11-27",
+          "note": "伦敦证券交易所官方接口 OFF_CLOSE、OFF_CLS_DT 与币种字段核实 VUAA.L 美元柜台 2026-11-27 官收 141.06 美元（+0.70%）。"
         }
       ]
     },
@@ -5160,11 +5154,11 @@
       "region": "global",
       "category": "全球分散",
       "tracking_index": "FTSE All-World 全球总盘",
-      "aum": "全份额 ~$89.0B",
+      "aum": "累积份额 $62.185B / 全部份额 $88.844B（均截至 2026-10-31 发行人官数）",
       "fee_total_pct": "0.14%",
       "fee_num": 0.14,
       "liquidity": "S 级（2026 大降费至 0.14%！）",
-      "yield_or_pe": "11/27 伦交所美元柜台收盘 180.98 美元（+0.89%）；全球股票累积份额。",
+      "yield_or_pe": "11/27 伦交所美元柜台收盘 180.98 美元（+0.89%）｜11/27 当日官方 NAV 181.10 美元；全球股票累积份额。",
       "top_holdings": "美股约六成 + 欧日台等发达及新兴市场（IE00BK5BQT80）",
       "premium_status": "normal",
       "premium_note": "11/27伦交所官收180.98美元（+0.89%，自11/26 179.38连涨）；2026-07-28 费率自 0.19% 降至 0.14%。",
@@ -5174,19 +5168,25 @@
       "action_role": "长线核心宽基",
       "otc_feeder": "美版小额替代：VT（0.06%）/ 除美 VXUS（0.05%）",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
-          "field": "tracking_index",
-          "source_url": "https://fund-docs.vanguard.com/FTSE_All-World_UCITS_ETF_USD_Accumulating_9679_NETH_INT_EN.pdf",
-          "as_of": "2026-09-30",
-          "note": "发行人资料表投资目标列 FTSE All-World，伦敦美元柜台 VWRA，基金注册地爱尔兰。"
+          "field": "aum",
+          "source_url": "https://www.vanguard.co.uk/professional/product/etf/equity/9679/ftse-all-world-ucits-etf-usd-accumulating",
+          "as_of": "2026-10-31",
+          "note": "先锋英国专业产品页载明截至 2026-10-31：VWRA 累积份额净资产 $62.185B、全基金全部份额总资产 $88.844B。"
         },
         {
-          "field": "fee_total_pct",
-          "source_url": "https://fund-docs.vanguard.com/FTSE_All-World_UCITS_ETF_USD_Accumulating_9679_NETH_INT_EN.pdf",
-          "as_of": "2026-09-30",
-          "note": "发行人资料表列持续收费 0.14%。"
+          "field": "yield_or_pe",
+          "source_url": "https://www.vanguard.co.uk/professional/product/etf/equity/9679/ftse-all-world-ucits-etf-usd-accumulating",
+          "as_of": "2026-11-27",
+          "note": "先锋英国专业产品页载明 2026-11-27 当日美元官方 NAV 181.10 美元（仅证 NAV 与份额规模，场内收盘另由伦交所接口独立留证）。"
+        },
+        {
+          "field": "liquidity",
+          "source_url": "https://apidata.londonstockexchange.com/rdp/v1/pricing?ric=VWRA.L",
+          "as_of": "2026-11-27",
+          "note": "伦敦证券交易所官方接口 OFF_CLOSE、OFF_CLS_DT 与币种字段核实 VWRA.L 美元柜台 2026-11-27 官收 180.98 美元（+0.89%）。"
         }
       ]
     },
@@ -5279,11 +5279,11 @@
       "region": "us",
       "category": "宽基核心",
       "tracking_index": "标普 500 净总回报指数",
-      "aum": "~€135.3B",
+      "aum": "$150.69B（2026-11-27 本累积份额；全基金 $153.83B）",
       "fee_total_pct": "0.07%",
       "fee_num": 0.07,
       "liquidity": "S+ 级（欧洲最大标普 500 旗舰）",
-      "yield_or_pe": "11/27 伦交所美元柜台收盘 786.42 美元（+0.66%）；标普 500 累积份额。",
+      "yield_or_pe": "11/27 伦交所美元柜台收盘 786.42 美元（+0.66%，官方 NAV 788.18 美元）；标普 500 累积份额。",
       "top_holdings": "AAPL、NVDA、MSFT、AMZN、GOOGL（标普 500 全成分）",
       "premium_status": "normal",
       "premium_note": "11/27 伦交所美元份额收盘 786.42 美元（+0.66%），折溢价以同市场收盘与对应净值核对。",
@@ -5293,13 +5293,13 @@
       "action_role": "长线核心宽基",
       "otc_feeder": "低单价同费率定投替代：VUAA（0.07%）",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
-          "field": "fee_total_pct",
-          "source_url": "https://www.ishares.com/gls-download/literature/fact-sheet/cspx-ishares-core-s-p-500-ucits-etf-fund-fact-sheet-en-gb.pdf",
-          "as_of": "2026-11-04",
-          "note": "2026 年 10 月资料表列基金总费用率 0.07%，费率观察口径截至11月4日。"
+          "field": "aum",
+          "source_url": "https://www.ishares.com/uk/individual/en/products/253743/ishares-sp-500-b-ucits-etf-acc-fund",
+          "as_of": "2026-11-27",
+          "note": "贝莱德英国产品页 11/27 列本累积份额资产 $150.69B、全基金 $153.83B、官方 NAV $788.18。"
         }
       ]
     },
@@ -6680,37 +6680,19 @@
       "top_holdings": "上期所白银期货合约（属商品期货 LOF）",
       "premium_status": "high_risk",
       "premium_note": "11/27 深交所收盘 1.289 元，同日单位净值 1.1213 元，收盘溢价复算约 14.96%。申购限额、停复牌、退市提案分别查看正式公告。",
-      "tax_and_rules": "费率 1.20%，A 类场外限购 100 元。深交所 2026-08-07 征求意见稿拟将 2027-12-31 列为商品期货 LOF 退出期限，实际退出安排以正式规则和基金公告为准。",
+      "tax_and_rules": "费率 1.20%，自 2026-01-28 起暂停申购（含定投），恢复安排以管理人正式公告为准。深交所 2026-08-07 征求意见稿拟将 2027-12-31 列为商品期货 LOF 退出期限，实际退出安排以正式规则和基金公告为准。",
       "thesis_deep": "白银期货净值波动和场内溢价会同时影响收益。若按正式规则退出场内交易，买入时支付的溢价可能损失。",
       "risk_boundary": "买入价高于同估值日单位净值时，溢价回落可能造成损失。基金还承受白银价格、期货换月和流动性变化。",
       "action_role": "高危回避",
       "otc_feeder": "严禁高溢价接盘",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
-          "field": "name",
-          "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1945_LOF&txtQueryKeyAndJC=161226",
-          "as_of": "2026-11-27",
-          "note": "深交所 LOF 名录显示 161226 为 国投白银LOF，列出基金管理人。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_fund_child&TABKEY=tab1&txtDm=161226",
-          "as_of": "2026-11-27",
-          "note": "深交所近期行情表列当日收盘 1.2890 元、涨跌幅 5.22%；该表未核单位净值。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://www.cninfo.com.cn/new/disclosure/stock?orgId=jjjl0000046&stockCode=161226",
-          "as_of": "2026-11-27",
-          "note": "交易所指定披露平台显示 11 月 27 日 A 类份额单位净值 1.1213 元。"
-        },
-        {
-          "field": "fee_total_pct",
-          "source_url": "https://static.cninfo.com.cn/finalpage/2026-06-12/1225364199.PDF",
-          "as_of": "2026-06-12",
-          "note": "基金最新产品资料概要的运作费用表列年管理费 1.00%、托管费 0.20%。"
+          "field": "tax_and_rules",
+          "source_url": "https://static.cninfo.com.cn/finalpage/2026-01-27/1224951519.PDF",
+          "as_of": "2026-01-27",
+          "note": "国投瑞银白银期货 LOF（161226）法定暂停申购（含定期定额投资）公告，明确自 2026-01-28 起暂停申购。"
         }
       ]
     },
@@ -7186,27 +7168,33 @@
       "region": "global",
       "category": "黄金（红灯锁）",
       "tracking_index": "LBMA 伦敦实物金价",
-      "aum": "~$72.5 亿美元",
+      "aum": "$69.34 亿美元（$6.934B，11/27 发行人官数）",
       "fee_total_pct": "0.09%",
       "fee_num": 0.09,
-      "liquidity": "S 级（全球费率最低实物金 ETP，仅建档）",
-      "yield_or_pe": "11/27黑五收$36.36(+2.08%)｜实物黄金无派息（当前红灯停2/4关）",
+      "liquidity": "S 级（低费实物金 ETP，仅建档）",
+      "yield_or_pe": "11/27黑五收$36.36(+2.08%，官方NAV $36.21)｜实物黄金无派息（当前红灯停2/4关）",
       "top_holdings": "100% 伦敦金库分配实物金条",
       "premium_status": "normal",
-      "premium_note": "0.09% 全球地板费且单价亲民（核验规模 72.5 亿美元），但当前严守黄金 2/4 关红灯停",
+      "premium_note": "减免前费率 0.09%（SEC 10-Q 预计至 2027-06-30 减免至不高于 0.07%），单价亲民（11/27 发行人官数规模 69.34 亿美元 / 官净 $36.21），当前严守黄金 2/4 关红灯停",
       "tax_and_rules": "跨轨黄金红灯停硬锁；无股息派发（仍须留意离岸美股 W-8BEN 10% 股息预扣规则）；非美国公民且在美无住所者，美国所在地遗产超过 6 万美元通常触及申报门槛。符合协定条件可用 W-8BEN 申请普通股息协定预扣税率；中国税收居民须依法申报境外所得。股息和应税财产转让所得一般适用 20%，核对适用减免及合规境外已缴所得税限额抵免。",
-      "thesis_deep": "全美费率最低（0.09%，比 GLD 0.40% 省 31bp）的小额离岸实物金建档工具，待未来黄金四关达标翻灯后启用。",
+      "thesis_deep": "小额离岸低费实物金建档工具（减免前管理费 0.09%，依 SEC Form 10-Q 预计至 2027-06-30 减免至不高于 0.07%，较 GLD 0.40% 显著低费），待未来黄金四关达标翻灯后启用。",
       "risk_boundary": "黄金红灯时新仓与加仓均为 0%。境外上市黄金信托或债务证券的税务须按法律结构和持有人情况核对。",
       "action_role": "红灯暂停新买",
       "otc_feeder": "当前新仓 0%，仅监测。",
       "gold_locked": true,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
+          "field": "aum",
+          "source_url": "https://www.ishares.com/us/products/306979/ishares-gold-trust-micro-iaum",
+          "as_of": "2026-11-27",
+          "note": "贝莱德 IAUM 官网产品页（306979）11/27 官方总净资产 $6.934B（69.34 亿美元）、官方 NAV $36.21。"
+        },
+        {
           "field": "fee_total_pct",
-          "source_url": "https://www.ishares.com/us/products/etf-investments",
-          "as_of": "2026-11-25",
-          "note": "贝莱德美国 ETF 与 ETP 目录 IAUM 行的净、总费用率栏；同一份额逐码核对。"
+          "source_url": "https://www.sec.gov/Archives/edgar/data/1759124/000143774926035537/iaum20260930_10q.htm",
+          "as_of": "2026-09-30",
+          "note": "SEC Form 10-Q 披露 IAUM 减免前发起人年费 0.09%，预计至 2027-06-30 实施费用减免至不高于 0.07%；维持黄金红灯停新仓 0%。"
         }
       ]
     },
@@ -7596,23 +7584,17 @@
       "premium_note": "次日折溢价须待开市成交价和对应估值核对。盘前情景不能确认实际买入成本。",
       "tax_and_rules": "综合年费 0.80%（管理 0.60% + 托管 0.20%）；T+0 免印花税；受外汇局 QDII 额度约束，溢价远超 2%–3% 安全红线。",
       "thesis_deep": "沪市百亿级纳斯达克 100 核心主力之一，0.80% 费率略优于 1.00% 老品；但在美股红灯期与跨境额度紧俏共振下溢价高悬逾 16%，丧失配置性价比。",
-      "risk_boundary": "严禁当前场内接盘！已公告周一09:30–10:30停牌，溢价回落至2%以下且美股解除红灯前坚决观望。",
+      "risk_boundary": "严禁当前场内接盘！华夏基金已公告 11 月 30 日开市起至 10:30 临时停牌，溢价回落至 2% 以下且美股解除红灯前坚决观望。",
       "action_role": "高危回避",
       "otc_feeder": "华夏纳指联接 015299/015300 直销平台自 2026-08-10 起暂停人民币申购；改走南方 App 021000（200元/日）",
       "gold_locked": false,
-      "updated_at": "2026-11-28",
+      "updated_at": "2026-11-29",
       "evidence": [
         {
-          "field": "name",
-          "source_url": "https://www.sse.com.cn/assortment/fund/list/etfinfo/basic/index.shtml?FUNDID=513300",
+          "field": "risk_boundary",
+          "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-11-28/513300_20261128_MQ9L.pdf",
           "as_of": "2026-11-28",
-          "note": "上交所基金概况列证券代码 513300、扩位简称 纳斯达克ETF华夏 及基金管理人。"
-        },
-        {
-          "field": "fee_total_pct",
-          "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-05-29/513300_20260529_QAS5.pdf",
-          "as_of": "2026-05-29",
-          "note": "基金最新产品资料概要的运作费用表列年管理费 0.60%、托管费 0.20%。该版本列年化运作费测算 0.80%，交易费用及税负按基金文件核对。"
+          "note": "华夏纳斯达克 100 基金 11/28 溢价风险及 11/30 09:30–10:30 临时停牌公告。"
         }
       ]
     },

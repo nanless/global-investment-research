@@ -1,4 +1,49 @@
 <!-- GOLD_EDITION_REVIEW {
+  "edition_id": "2026-11-29_0730",
+  "as_of_short": "2026-11-29 08:02",
+  "note": "周日早报完成全量一手原证复核与跨口径纠偏：① 美联储 H.15 与 FRED DFII10 最新有效观测为 11/25 2.73%（11/26-27 无值，仍超 2.72% +1bp），FRED T10YIE 已更至 11/27 2.15%（同日比较 11/25 才另取 2.12%），美国财政部日实际收益率曲线单独原表 11/27 为 2.79%（名义 4.94% - 2.15% = 2.79%），各保留来源与日期不混标；② 纽约联储 EFFR API 仅证有效观测日 2026-11-25 报 3.88%（无精确分钟发布时间戳，正文不作分钟声称），11/27 2Y 4.69% - 3.88% = +81bp；③ Cboe 11/27 23.81 明确标注较历史表上一行 11/26 26.80 降 -11.16%（报价页 11/25 28.29 分母另列 -15.84%）；④ 现货金第 4 关统一采用 Investing.com UTC 单一历史日线表 11/27 收 3,654.58（同表较 11/26 3,566.45 涨 +2.47%、高于同表 11/25 日高 3,589.61 达 +$64.97，明日门槛 3,685.56），不写成美东 17:00 统一官收；同站独立报价头黑五 14:44 EST 报 3,652.11（+2.39% vs 3,566.84）因缺 11/25 配套前高原行单列交代；⑤ 核实 UKMTO 225-26 Update-001 单独 PDF（登船者离船、船员安全、仍提示谨慎）及新华社有效英文链、OPEC 第 69 次 JMMC（617 号）与 605/620 号三会（无各场精确钟点）、工行 11/25 公告（主动积存 11/29 续期 vs 定投 2027-01-01 起）、央行 2026Q3 货政报告第 14 页（11/02 起隔夜 1.25% 固定利率主操作，11/27 投放 7,940 亿隔夜、对冲 11/26 开展且 11/27 当日到期的 5,715 亿隔夜，当日净投放 +2,225 亿）、CFTC 11/30 15:30 EST = 12/01 04:30 CST 并将 sdgold_transcript_and_cot_delayed 对账顺调至 2026-12-01_0730、SOFR 11/30 21:00 与 TGA 12/01 05:00 官方时点、IAUM 11/27 AUM $6.934B、统一 B2/B3 10%-15% 家庭风险上限并去除未核社区热传归因、无原证 48 亿固定指数买盘及白银交收单日缓解推论。",
+  "sources": {
+    "real_yield": [
+      "https://www.federalreserve.gov/releases/h15/",
+      "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/all/202611?type=daily_treasury_real_yield_curve&field_tdr_date_value_month=202611&page&_format=csv",
+      "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10&cosd=2026-11-23&coed=2026-11-27",
+      "https://fred.stlouisfed.org/graph/fredgraph.csv?id=T10YIE&cosd=2026-11-25&coed=2026-11-28"
+    ],
+    "rate_spread": [
+      "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/all/202611?type=daily_treasury_yield_curve&field_tdr_date_value_month=202611&page&_format=csv",
+      "https://markets.newyorkfed.org/api/rates/unsecured/effr/last/5.json"
+    ],
+    "vix": [
+      "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
+    ],
+    "ny_close": [
+      "https://www.investing.com/currencies/xau-usd-historical-data",
+      "https://www.sge.com.cn/sjzx/quotation_daily_new?end_date=2026-11-27&start_date=2026-11-27",
+      "https://www.ssga.com/us/en/individual/etfs/spdr-gold-shares-gld",
+      "https://www.ishares.com/us/products/306979/ishares-gold-trust-micro-iaum"
+    ]
+  },
+  "forecast_review": {
+    "status": "none_due",
+    "note": "本 2026-11-29 07:30 周末专项早报无新增到期结案预判（累计保持 10 项计分：5 兑现 / 5 部分兑现 / 0 证伪，完全兑现率 50.0%、至少部分兑现 100.0%），新增 1 项 48 小时全覆盖窗（止于 12/01 08:02）不破红灯追踪，并将 CFTC 顺延持仓周报按官方日程（11/30 15:30 EST = 12/01 04:30 CST）顺调至 2026-12-01_0730。",
+    "sources": [
+      "https://www.cftc.gov/MarketReports/CommitmentsofTraders/ReleaseSchedule/index.htm",
+      "https://www.ukmto.org/-/media/ukmto/products/20261128-ukmto_warning_225_update_001_26.pdf?rev=7630f782dfb843cb8edff531cf4037e8",
+      "https://www.opec.org/pr-detail/617-4-october-2026.html",
+      "https://www.icbc.com.cn/page/1298960485601771520.html",
+      "https://jrj.sh.gov.cn/cmsres/36/363c21a847494552bc89c94d6139f61a/6f5f6281676a2dba5f9addf96a8249f4.pdf"
+    ]
+  }
+} -->
+
+## 2026-11-29 07:30 周末专项早报独立核验与多源口径校准记录
+
+- **四关分口径实测核验**：① 第 1 关——美联储 H.15 / FRED `DFII10` 最新有效观测为 11/25 `2.73%`（11/26–27 无值，仍超 `≤ 2.72%` 门槛 +1bp），FRED `T10YIE` 已更新至 11/27 `2.15%`（同日比较 11/25 才另取 `2.12%`），美国财政部日实际收益率曲线单独原表 11/27 为 `2.79%`（名义 `4.94% - 2.15% = 2.79%`）；② 第 2 关——财政部 11/27 `2Y 4.69%` 减纽约联储接口最新观测日 11/25 `EFFR 3.88%`（接口无分钟发布时间戳）= `+81bp`；③ 第 3 关——Cboe 历史日线表 11/27 收 `23.81`（较表内上一行 11/26 `26.80` 降 `-11.16%`，报价页 11/25 `28.29` 分母另列 `-15.84%`，较十日峰 `35.89` 低 `33.66%`）；④ 第 4 关——唯一可完全复算的同一序列为 Investing.com UTC 历史日线表 11/27 收 `3,654.58`（较同表 11/26 `3,566.45` 涨 `+2.47%`、高于同表 11/25 日高 `3,589.61` 达 `+$64.97`，明日门槛 `3,685.56`）；同站独立报价头黑五 14:44 EST 参考报 `3,652.11`（较其前收 `3,566.84` 涨 `+2.39%`）因缺 11/25 前高原行单列交代。维持 `Tier 0` 红灯停（2/4 关 · 新仓 0%）。
+- **一手原文核验**：UKMTO 225-26 Update-001 单独 PDF（`https://www.ukmto.org/-/media/ukmto/products/20261128-ukmto_warning_225_update_001_26.pdf?rev=7630f782dfb843cb8edff531cf4037e8`）与近期事件页确认登船者离船、船员安全、货船继续航行但仍提示谨慎，替换失效新华社 404 链接为有效报道；OPEC 核齐 11/29 第 69 次 JMMC（617 号）、第 42 届部长会（605 号）与自愿减产国会（620 号）均无各场精确钟点；工行 11/25 公告确认主动积存 11/29 续期至 2027-03-31、定投 2027-01-01 至 2027-12-31、赎回均 0.50%；央行 2026Q3 货政报告第 14 页与 11/27 `[2026]第231号` 核实 11/02 起隔夜逆回购 1.25% 固定利率主操作（11/27 投放 7,940 亿隔夜，对冲 11/26 开展、11/27 当日到期的 5,715 亿隔夜，当日净投放 +2,225 亿）；CFTC 11/30 15:30 EST = 12/01 04:30 CST 对账顺调 `sdgold_transcript_and_cot_delayed` 至 `2026-12-01_0730`，SOFR（11/30 21:00）与 TGA（12/01 05:00）同步入表。
+
+---
+
+<!-- GOLD_EDITION_REVIEW {
   "edition_id": "2026-11-28_1130_r2",
   "as_of_short": "2026-11-28 12:00",
   "note": "本次修订分别说明未来 48 小时与其后的周一美国市场时段，采用各自的历史报价重新核算每克参考平价，并将 11 月 25 日已公布的高收益债利差与 11 月 27 日美债汇率读数分开。 11 月 25 日 CCC 及以下利差 14.17%、高收益债整体 3.77%，两项在 11 月 26 日的原系列行持平。逐项换算以 31.1034768 克/金衡盎司、当期援用汇率 6.6541 为准。原版信号评分与预测回验账本按原期留存。信用利差原表：https://fred.stlouisfed.org/data/BAMLH0A3HYC、https://fred.stlouisfed.org/data/BAMLH0A0HYM2。",

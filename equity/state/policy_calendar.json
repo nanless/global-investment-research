@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "edition_id": "2026-11-28_1800",
-  "as_of_cst": "2026-11-28T22:25:00+08:00",
+  "edition_id": "2026-11-29_0730",
+  "as_of_cst": "2026-11-29T08:02:00+08:00",
   "horizon_days": 30,
   "policy_briefs": [
     {
@@ -13,8 +13,8 @@
       "category": "geopolitics_energy",
       "impact_tier": "P0",
       "authority": "英国海事贸易行动办公室（UKMTO）· 新华社",
-      "headline": "UKMTO 225-26 警报：船长报告 14:30 亚丁湾货船遭武装登船",
-      "summary": "英国海事贸易行动办公室第 225-26 号正式警报载明，船长报告事件发生于北京时间 11/28 14:30（世界协调时 06:30，非机构发布时刻）：一艘货船在也门巴勒哈夫西南 64 海里处遭未经授权武装人员登船控制，当局已介入核查。",
+      "headline": "UKMTO 225-26 Update-001：亚丁湾登船者已离船、船员安全，仍提示谨慎航行",
+      "summary": "英国海事贸易行动办公室第 225-26 号更新警报（Update-001）确认，此前船长报告于北京时间 11/28 14:30（世界协调时 06:30，系最早登船事件发生时间，并非 Update-001 发布时间）在也门巴勒哈夫西南 64 海里处发生的未经授权登船事件中，登船人员已离开货船，全体船员安全，货船正继续驶往下一挂靠港；但官方仍建议过往船舶谨慎航行且当局持续调查，并非警报解除。",
       "affected_markets": [
         "gold",
         "us_stock",
@@ -22,11 +22,11 @@
         "a_share",
         "hk_stock"
       ],
-      "market_impact": "紧接周日产油国联盟部长会前增添航运与油价变数；但截至 22:25 链上只读锚 XAUT 报 3,646.76 美元，黄金仍锁 2/4 关红灯停新仓 0%，待周一外盘实盘与官方利率检验。",
-      "source_url": "https://www.ukmto.org/-/media/ukmto/products/20261128-ukmto_warning_225_26.pdf",
+      "market_impact": "周日产油国联盟三场会议前亚丁湾航运紧张有所缓和但风险未彻底消除；黄金仍锁 2/4 关红灯停新仓 0%，静待周一外盘实盘与官方利率检验。",
+      "source_url": "https://www.ukmto.org/-/media/ukmto/products/20261128-ukmto_warning_225_update_001_26.pdf?rev=7630f782dfb843cb8edff531cf4037e8",
       "source_urls": [
         "https://www.ukmto.org/recent-incidents?gsid=6dfaa179-467a-4d1a-891b-ed39b4c77b9e",
-        "https://english.news.cn/20261128/cd1c1b1c31274070be291a27e7f9a2b5/c.html"
+        "https://english.news.cn/20261128/4a4ec1e204c24144b41640e3a8c8ec3b/c.html"
       ]
     },
     {
@@ -179,8 +179,8 @@
       "category": "geopolitics_energy",
       "impact_tier": "P0",
       "authority": "产油国联盟（OPEC+）· 国际能源交易所",
-      "headline": "产油国联盟两场会议均排在 11 月 29 日，布油周一关注换月价差",
-      "summary": "七个自愿调整产量的国家在 11 月 1 日公告中将下次会议排在 11 月 29 日。产油国联盟 6 月 7 日发布的部长会公报已列明，第 42 届部长级会议安排在同一天。开始时刻及最新产量安排以各自后续公报为准。布伦特原油 1 月合约的最后交易日为 11 月 30 日。",
+      "headline": "产油国联盟三场会议同排 11 月 29 日（含第 69 次 JMMC），布油周一关注换月价差",
+      "summary": "产油国联盟官方公报分别排定 11 月 29 日召开三场会议：第 69 次联合部长级监督委员会（JMMC，10 月 4 日公报）、第 42 届部长级会议（6 月 7 日公报）及七个自愿调整产量国家会议（11 月 1 日公报），三场均未公告各自准确钟点，结果以会后公报为准；布伦特原油 1 月合约最后交易日为 11 月 30 日。",
       "affected_markets": [
         "us_stock",
         "gold",
@@ -188,10 +188,11 @@
         "a_share",
         "hk_stock"
       ],
-      "market_impact": "比较同一时刻的 1 月与 2 月合约价格，避免把切换报价基准引起的跳变当作油价本身下跌。分别跟踪第 42 届全会与七国自愿减产会公报。",
+      "market_impact": "比较同一时刻的 1 月与 2 月合约价格，避免把切换报价基准引起的跳变当作油价本身下跌。分别跟踪第 69 次监督委员会、第 42 届全会与七国自愿减产会公报。",
       "source_url": "https://www.opec.org/pr-detail/620-1-november-2026.html",
       "source_urls": [
         "https://www.opec.org/pr-detail/605-7-june-2026.html",
+        "https://www.opec.org/pr-detail/617-4-october-2026.html",
         "https://www.ice.com/products/219/brent-crude-futures/expiry"
       ]
     },
@@ -424,6 +425,7 @@
     {
       "id": "tw_dgbas_q3_gdp_20261127",
       "date_cst": "2026-11-27",
+      "time_cst": "16:00",
       "home_featured": false,
       "region": "GLOBAL",
       "category": "macro_data",
@@ -437,7 +439,6 @@
       ],
       "market_impact": "结合实际出口、制造业和资本形成分项，判断人工智能产业链与整体经济的贡献。",
       "source_url": "https://eng.dgbas.gov.tw/News_Content.aspx?n=4438&s=236907",
-      "time_cst": "16:00",
       "source_urls": [
         "https://ws.dgbas.gov.tw/001/Upload/463/relfile/10980/236908/newstotal11511.pdf"
       ]
@@ -486,6 +487,33 @@
       },
       "pre_event_stance": "雪佛龙与中海油底仓稳守现仓不赌单边；黄金维持 2/4 关红灯停新仓 0%，静待周一早盘外盘消化。",
       "source_url": "https://www.opec.org/pr-detail/605-7-june-2026.html",
+      "monitor_window_min": 0
+    },
+    {
+      "event_id": "opec_plus_69th_jmmc_20261129",
+      "date_cst": "2026-11-29",
+      "end_date_cst": "2026-11-29",
+      "date_precision": "window_tbd",
+      "time_cst": "时间待定",
+      "region": "GLOBAL",
+      "category": "geopolitics_energy",
+      "impact_tier": "P0",
+      "title": "第 69 次产油国联盟联合部长级监督委员会（JMMC）会议",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold",
+        "a_share",
+        "hk_stock"
+      ],
+      "expected_consensus": "产油国联盟 10 月 4 日官方公报排定第 69 次 JMMC 于 11 月 29 日召开，未列具体钟点，主要评估产油国配额合规与补偿减产执行情况，结果以会后公报为准。",
+      "market_transmission": "配额执行与超产补偿纪律直接影响市场对产油国联盟凝聚力与短期供给松紧的评估，与同日第 42 届部长会及七国自愿会联动牵动油价与美债通胀预期。",
+      "watch_triggers": {
+        "upside_bull": "合规与补偿安排平稳推进、油价保持在 85–95 美元温和区间，不额外冲击长端美债。",
+        "downside_bear": "成员国配额分歧公开化引发油价剧震，加剧美债波动并传导至权益与贵金属。"
+      },
+      "pre_event_stance": "与第 42 届全会及七国自愿会分别核对会后公报；能源底仓不赌单边，黄金维持 2/4 关红灯停新仓 0%。",
+      "source_url": "https://www.opec.org/pr-detail/617-4-october-2026.html",
       "monitor_window_min": 0
     },
     {
@@ -1022,6 +1050,31 @@
       "monitor_window_min": 180
     },
     {
+      "event_id": "cn_safe_nov_reserves_gold_20261207",
+      "date_cst": "2026-12-07",
+      "end_date_cst": "2026-12-07",
+      "date_precision": "window_tbd",
+      "time_cst": "时间待定",
+      "region": "CN",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "国家外汇管理局公布 11 月末中国外汇与官方黄金储备",
+      "affected_markets": [
+        "gold",
+        "rates_bonds_core",
+        "a_share"
+      ],
+      "expected_consensus": "常规于每月初公布上月末官方储备资产表（10 月末黄金储备为 7,830 万盎司，环比增 83 万盎司），验证 11 月高金价区间央行是否延续购金节奏。",
+      "market_transmission": "提供官方长期配置需求锚点，但不替代美债实际利率与利差对短线红绿灯的决定作用。",
+      "watch_triggers": {
+        "upside_bull": "央行维持稳健增持步伐，巩固黄金长期中枢托底预期。",
+        "downside_bear": "若阶段性暂停增持，可能压制国内情绪溢价，凸显严守四关纪律的必要性。"
+      },
+      "pre_event_stance": "黄金继续严格按实际利率与四关红绿灯执行，不提前押注单月储备读数。",
+      "source_url": "https://www.safe.gov.cn/safe/2026/0205/27113.html",
+      "monitor_window_min": 60
+    },
+    {
       "event_id": "us_treasury_part851_deadline_20261207",
       "date_cst": "2026-12-07",
       "end_date_cst": "2026-12-08",
@@ -1089,11 +1142,11 @@
         "a_share",
         "non_us_global_satellite"
       ],
-      "expected_consensus": "全球四大央行 10 天密集议息首枪，市场对 12 月偏紧加息维持高度一致预期；核心焦点在 2027 年利率点阵图终值与主席 03:30 发布会鹰鸽基调。",
+      "expected_consensus": "全球四大央行 10 天密集议息首枪，利率决议尚未公布；核心焦点在 12 月决议本身、2027 年利率点阵图终值与主席 03:30 发布会鹰鸽基调。",
       "market_transmission": "直接定锚 2 年/10 年美债、真实利率与港美利差，是美股估值承压与黄金前两关（真实利息与加息利差）能否松动的头号变盘窗。",
       "watch_triggers": {
-        "upside_bull": "加息靴子落地且点阵图未进一步上修，推动 2 年美债回落、10 年实际利率跌破 2.72% 打开跨年喘息窗。",
-        "downside_bear": "声明与发布会释放 2027 续加息鹰派信号，推升 10 年美债破 5.0%、压迫港汇逼近 7.85 并砸盘金股。"
+        "upside_bull": "议息靴子落地且点阵图未进一步上修，推动 2 年美债回落、10 年实际利率跌破 2.72% 打开跨年喘息窗。",
+        "downside_bear": "声明与发布会释放 2027 续收紧鹰派信号，推升 10 年美债破 5.0%、压迫港汇逼近 7.85 并砸盘金股。"
       },
       "pre_event_stance": "议息前全市场严守红灯防守上限，黄金保持红灯停新仓 0%、绝不提前抢跑，等 03:30 发布会与次日美债官曲确认。",
       "source_url": "https://www.federalreserve.gov/newsevents/2026-december.htm",
@@ -1197,6 +1250,56 @@
       },
       "pre_event_stance": "围绕红利蓝筹与短中久期债盾均衡布局，不因单月宏观分项波动追涨杀跌。",
       "source_url": "https://www.stats.gov.cn/xxgk/sjfb/fbrcb/202512/t20251224_1962137.html",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "us_nov_ppi_20261215",
+      "date_cst": "2026-12-15",
+      "end_date_cst": "2026-12-15",
+      "date_precision": "exact",
+      "time_cst": "21:30",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "美国 11 月生产者价格指数（PPI）",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "美国劳工统计局日程列明美东 12/15 08:30（北京时间 21:30）公布 11 月 PPI，用于交叉核验上游能源与服务成本向 11 月核心 PCE 的传导。",
+      "market_transmission": "直接影响市场对 12/23 核心 PCE 的预估模型，牵动长端美债与利率敏感资产。",
+      "watch_triggers": {
+        "upside_bull": "核心服务与医疗分项温和，缓和二次通胀担忧。",
+        "downside_bear": "上游与服务分项超预期上行，强化高息持续时间预期。"
+      },
+      "pre_event_stance": "结合 12/10 CPI 共同评估 11 月核心 PCE，不据单月分项提前押注利率转向。",
+      "source_url": "https://www.bls.gov/schedule/2026/12_sched.htm",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "us_nov_retail_sales_20261216",
+      "date_cst": "2026-12-16",
+      "end_date_cst": "2026-12-16",
+      "date_precision": "exact",
+      "time_cst": "21:30",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "美国 11 月官方零售销售月报",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "美国商务部普查局 2026 固定日程排定美东 12/16 08:30（北京时间 21:30）公布，全面检验感恩节与黑五全渠道线下+线上消费成色。",
+      "market_transmission": "修正市场对美国四季度居民消费韧性与经济软着陆概率的定价，同步牵动美债与零售消费股。",
+      "watch_triggers": {
+        "upside_bull": "控制组零售温和稳健，支撑企业盈利且不引发过热加息恐慌。",
+        "downside_bear": "消费明显走弱叠高信用利差，放大盈利下修与衰退担忧。"
+      },
+      "pre_event_stance": "将黑五线上单一观测与官方全口径零售分开评估，坚守美股防弹衣与超短美债纪律。",
+      "source_url": "https://www.census.gov/economic-indicators/calendar-listview-2026.html",
       "monitor_window_min": 60
     },
     {
@@ -1344,7 +1447,7 @@
         "rates_bonds_core",
         "gold"
       ],
-      "expected_consensus": "四大央行 12 月议息落地后与圣诞半日市前夕公布美联储最青睐通胀指标（10 月前值环比 +0.3%、同比 +3.3%），决定跨年利率预期与明年 1 月商品指数买盘窗前的风险情绪。",
+      "expected_consensus": "四大央行 12 月议息落地后与圣诞半日市前夕公布美联储最青睐通胀指标（10 月前值环比 +0.3%、同比 +3.3%），决定跨年利率预期与明年 1 月商品指数年度权重再平衡窗前的风险情绪。",
       "market_transmission": "若 11 月核心通胀回落至 0.2% 及以下，将助推 10 年实际利率回落并打开年末跨年窗口；若维持粘性则延长高息压制。",
       "watch_triggers": {
         "upside_bull": "核心环比降至 0.2% 以下带动实际利率下破 2.72%，配合节后清淡盘开启跨年修复。",
@@ -1356,10 +1459,10 @@
     },
     {
       "event_id": "hk_global_christmas_holiday_20261225",
-      "date_cst": "2026-12-25",
+      "date_cst": "2026-12-24",
       "end_date_cst": "2026-12-25",
-      "date_precision": "exact",
-      "time_cst": "00:00",
+      "date_precision": "window_tbd",
+      "time_cst": "各市场分时",
       "region": "HK",
       "category": "holiday_schedule",
       "impact_tier": "P2",
@@ -1370,10 +1473,10 @@
         "non_us_global_satellite",
         "gold"
       ],
-      "expected_consensus": "12 月 24 日平安夜港股 12:00 半日收、美股 25 日 02:00 早收；12 月 25 日港股、港股通、美股、欧股与国际期金全天休市，中国 A 股正常开市（12 月 28 日周一港股正常复市）。",
+      "expected_consensus": "各市场分时安排：12 月 24 日港股半日市（12:00 结束持续交易，适用证券收市竞价时段 12:08–12:10）；纽交所与纳斯达克美东 12 月 24 日 13:00 提早收盘（对应北京时间 12 月 25 日 02:00，美债建议北京时间 12 月 25 日 03:00 早收）；12 月 25 日港股、港股通、美股、欧股与国际期金全天休市，中国 A 股正常开市（12 月 28 日周一港股正常复市）。",
       "market_transmission": "外盘休市叠欧美税损抛售进入尾声，离岸与商品电子盘流动性骤降，境内跨境基金因一级申赎暂停易出现二级市场溢价失真。",
       "watch_triggers": {
-        "upside_bull": "四大央行加息逆风全部落地且跨年抛压减轻，为年末观察四步红绿灯右侧信号创造平稳环境。",
+        "upside_bull": "四大央行议息逆风全部落地且跨年抛压减轻，为年末观察四步红绿灯右侧信号创造平稳环境。",
         "downside_bear": "外盘休市期间境内散户情绪孤立炒作跨境基金或黄金基金，引发节后复市溢价回撤。"
       },
       "pre_event_stance": "切忌把外盘休市期间的国内孤立波动外推为全球趋势，严避高溢价跨境基金，黄金继续静待四关全部通过后再评估。",
