@@ -40,6 +40,14 @@ class EditionResearchTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             runs.window("../2026-11-30_1800")
 
+    def test_review_candidate_refuses_new_editions_before_the_research_freeze(self):
+        review = runs.edition_run.review_evidence
+        with self.assertRaisesRegex(ValueError, "冻结"):
+            review.snapshot(EDITION, lambda _: json.dumps({"edition_id": EDITION}).encode(), [])
+        earlier = "2026-11-30_1130"
+        with self.assertRaisesRegex(ValueError, "gold|Gold"):
+            review.snapshot(earlier, lambda _: json.dumps({"edition_id": earlier}).encode(), [])
+
     def test_record_rejects_wrong_slot_and_false_success_and_allows_disclosed_network_gap(self):
         def item(step):
             return {"edition_id": EDITION, "step": step, "attempts": [{"status": "ok", "returncode": 0,

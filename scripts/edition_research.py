@@ -25,7 +25,7 @@ else:
 
 ROOT = Path(__file__).resolve().parents[1]
 CST = ZoneInfo("Asia/Shanghai")
-FIRST_EDITION = "2026-11-30_1800"
+FIRST_EDITION = edition_run.review_evidence.FROZEN_RESEARCH_REQUIRED
 DIRECTORY = Path("equity/state/edition_research")
 MARKET = Path("equity/state/market_state.json")
 
@@ -50,7 +50,7 @@ LABELS = dict(zip(
      "预测台账及到期复核", "大盘和行业模型检验", "行业行情二次核对", "研报截点材料冻结",
      "个股模型检验", "下一交易日预测登记", "到期预测结算", "非股票资产复算", "历史公开预测复算", "本期公开判断原文"),
 ))
-REQUIRED_LOCAL = {"cn-annual", "hk-annual", "capture-inputs", "freeze", "check-assets", "check-public", "seal-public"}
+REQUIRED_LOCAL = {"cn-annual", "capture-inputs", "freeze", "check-assets", "check-public", "seal-public"}
 MARKETS = ("a-share", "hk-stock", "us-stock")
 
 
@@ -89,7 +89,7 @@ def commands(edition, now, state):
         "companies": ["company_event_research.py", "sync", "--refresh-sectors"],
         "us-annual": ["equity_annual_evidence.py", "capture", "--quote-date", days["us-stock"]],
         "cn-annual": ["cn_annual_evidence.py", "check"],
-        "hk-annual": ["hk_annual_evidence.py", "check"],
+        "hk-annual": ["hk_annual_evidence.py", "refresh", "--quote-date", days["hk-stock"]],
         "valuations": ["equity_valuation_check.py", "capture", *valuation_args],
         "preopen-register": ["equity_forward_trial.py", "register", "--eligible-only"],
         "commodities": ["refresh_non_equity.py", "capture", "--part", "commodities"],
@@ -112,7 +112,7 @@ def commands(edition, now, state):
         "market-study": ["market_accuracy_audit.py", "refresh"],
         "market-quotes": ["market_accuracy_audit.py", "source-check"],
         "freeze": ["freeze_research_inputs.py", "--edition", edition],
-        "stock-study": ["equity_stock_accuracy.py", "refresh", "--through", max(days.values())],
+        "stock-study": ["equity_stock_accuracy.py", "refresh", "--through", max(days.values()), *valuation_args],
         "equity-register": ["equity_forward_trial.py", "register", "--eligible-only"],
         "equity-settle": ["equity_forward_trial.py", "settle"],
         "check-assets": ["refresh_non_equity.py", "check"],

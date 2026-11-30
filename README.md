@@ -191,7 +191,7 @@ python3 scripts/published_equity_accuracy.py check
 python3 scripts/equity_forward_trial.py verify
 ```
 
-三地年报资料在 `cn_annual_evidence/`、`hk_annual_evidence/`、`annual_valuation_evidence/` 分别保存原件出处、可复查的数字和材料摘要。港股以年度原币和目标交易日汇率折算，美国以挂牌股份类别核对发行人年报。纯网页构建用标准库读留存材料；重新自动提取境内年度报告 PDF 时，采集环境需有 PyMuPDF。市场宽度试验用剔除该股后的上涨家数与相对强弱重估概率，在同一批市场日期比较三种方法。
+三地年报资料在 `cn_annual_evidence/`、`hk_annual_evidence/`、`annual_valuation_evidence/` 分别保存原件出处、可复查的数字和材料摘要。港股逐交易日核对外汇交易中心人民币中间价、港交所新出的全年业绩或年报、以及股份拆合；出现新文件或缺一项依据的股票列待核。港股以年度原币和目标交易日汇率折算，美国以挂牌股份类别核对发行人年报。纯网页构建用标准库读留存材料；重新自动提取境内年度报告 PDF 时，采集环境需有 PyMuPDF。市场宽度试验用剔除该股后的上涨家数与相对强弱重估概率，在同一批市场日期比较三种方法。
 
 更新到期结果时，先用 `equity_valuation_check.py capture --a-share YYYY-MM-DD --hk-stock YYYY-MM-DD --us-stock YYYY-MM-DD` 取得三地各自已收盘的数据，更新覆盖目标日的市场与行业观察，然后运行 `equity_forward_trial.py settle`。在下一次预测开盘前运行 `equity_forward_trial.py register` 会登记当时材料和概率；已有的首发凭证可逐笔复查。
 

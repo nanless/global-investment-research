@@ -205,6 +205,8 @@ class InstrumentSpec:
 
 def cash_kline_market(spec: InstrumentSpec) -> str | None:
     """Identify the cash listing venue, independent of the asset's economic exposure."""
+    if spec.kind == "ucits_ft":
+        return "uk-stock"
     if spec.kind in {"cn_index", "cn_equity", "bj_sina", "csindex_perf"}:
         return "a-share"
     if spec.kind in {"hk_index", "hk_equity"} or spec.group == "hk_index":
@@ -1026,10 +1028,8 @@ def parse_coinbase_candles(raw_text: str) -> list[list[Any]]:
 def parse_ft_batch_series(raw_text: str) -> dict[str, list[list[Any]]]:
     """Parse FT chartapi/series response into {label: [[date, o, h, l, c, 0], ...]}.
 
-    Safety guard: FT multi-element batch responses share a single top-level `Dates`
-    array without padding missing dates for elements that skipped a trading day.
-    Elements whose Close array length != len(Dates) are skipped here so the caller
-    refetches them individually with exact 1:1 date alignment.
+    FT may provide element-specific dates when listings have different calendars.
+    Reject arrays without a one-to-one date mapping; never shift a price to another day.
     """
     payload = json.loads(raw_text)
     if not isinstance(payload, dict):
@@ -1048,13 +1048,22 @@ def parse_ft_batch_series(raw_text: str) -> dict[str, list[list[Any]]]:
             if isinstance(cs, dict) and cs.get("Type"):
                 comp[str(cs["Type"])] = cs.get("Values") or []
         closes = comp.get("Close") or []
-        if len(closes) != len(dates) or not dates:
+        element_dates = el.get("Dates", dates)
+        if not isinstance(element_dates, list) or not element_dates or len(closes) != len(element_dates):
             continue
+        if label in FT_UCITS_XID_MAP:
+            expected = {
+                "ExchangeId": "LSE", "Currency": "USD",
+                "DisplaySymbol": UCITS_LONDON_USD_TICKERS.get(label, label),
+                "Symbol": FT_UCITS_XID_MAP[label],
+            }
+            if any(key in el and str(el[key]) != value for key, value in expected.items()):
+                continue
         opens = comp.get("Open") or []
         highs = comp.get("High") or []
         lows = comp.get("Low") or []
         rows: list[list[Any]] = []
-        for idx, raw_d in enumerate(dates):
+        for idx, raw_d in enumerate(element_dates):
             c = _to_float(closes[idx])
             if c is None or c <= 0:
                 continue
@@ -1673,7 +1682,7 @@ class KlineFetcher:
         self.us_cache = us_cache
         self.bars_limit = bars_limit
         self.ref_year = ref_year or datetime.now(CST).year
-        self.cash_day_allowed = cash_day_allowed or cash_bar_day_filter()
+        self.cash_day_allowed = cash_day_allowed or cash_bar_day_filter(london_cutoff=datetime.now(CST).isoformat())
         self._ft_cache: dict[str, list[list[Any]]] | None = None
         self._ft_index_cache: dict[str, list[list[Any]]] | None = None
         self._cnbc_quote_cache: dict[str, list[Any]] = {}
@@ -1724,15 +1733,23 @@ class KlineFetcher:
         )
         return parse_ft_batch_series(raw)
 
-    def prefetch_ft_ucits(self, base_codes: list[str]) -> dict[str, list[list[Any]]]:
-        """Batch POST to FT chartapi/series, then individually refetch any length-mismatched tickers."""
+    def prefetch_ft_ucits(
+        self, base_codes: list[str], prior_days: dict[str, set[str]] | None = None,
+    ) -> dict[str, list[list[Any]]]:
+        """Retry the exact listing when a batch omits previously observed sessions."""
         try:
             parsed = self._fetch_ft_elements(base_codes, xid_map=FT_UCITS_XID_MAP)
         except Exception:
             return {}
-        # Any ticker omitted due to multi-element date-length mismatch gets a 1-element exact-date fetch
         for bc in base_codes:
-            if bc not in parsed and bc in FT_UCITS_XID_MAP:
+            rows = parsed.get(bc, [])
+            days = {row[0] for row in rows}
+            prior = (prior_days or {}).get(bc, set())
+            missing = False
+            if days and prior:
+                first, last = min(days), max(days)
+                missing = any(first <= day <= last and day not in days for day in prior)
+            if bc in FT_UCITS_XID_MAP and (not rows or missing):
                 try:
                     single = self._fetch_ft_elements([bc], xid_map=FT_UCITS_XID_MAP)
                     if bc in single and single[bc]:
@@ -2275,14 +2292,15 @@ def resolve_edition_id(explicit_edition_id: str | None) -> str:
     return datetime.now(CST).strftime("%Y-%m-%d_%H%M")
 
 
-def _cash_calendar_overrides() -> list[dict]:
+def _cash_fetch_context(edition: str) -> tuple[list[dict], str | None]:
     if not MARKET_STATE_PATH.exists():
-        return []
+        return [], None
     state = json.loads(MARKET_STATE_PATH.read_text(encoding="utf-8"))
     overrides = state.get("calendar_overrides", []) if isinstance(state, dict) else None
     if not isinstance(overrides, list):
         raise ValueError("Market state must provide an array of cash-market calendar overrides.")
-    return overrides
+    cutoff = state.get("as_of_cst") if state.get("edition_id") == edition else None
+    return overrides, cutoff
 
 
 def load_instrument_specs(
@@ -2342,7 +2360,7 @@ def run_fetch(
         if canonical_output and eid != resolve_edition_id(None):
             raise ValueError("K-line edition must match the current market state for the publication directory.")
         specs = load_instrument_specs(scope, etf_path, dossiers_path)
-        calendar_overrides = _cash_calendar_overrides()
+        calendar_overrides, edition_cutoff = _cash_fetch_context(eid)
         previous_generation = {path: path.read_bytes() if path.exists() else None for path in generation_files}
     previous_manifest = previous_generation[manifest_path]
     existing_by_shard = {
@@ -2361,7 +2379,7 @@ def run_fetch(
         except OSError:
             persist_suffix_cache = False
     us_cache = UsSuffixCache(resolved_cache_path)
-    cash_day_allowed = cash_bar_day_filter(calendar_overrides)
+    cash_day_allowed = cash_bar_day_filter(calendar_overrides, london_cutoff=edition_cutoff or datetime.now(CST).isoformat())
     fetcher = KlineFetcher(
         http, us_cache, bars_limit=bars_limit, ref_year=ref_year, cash_day_allowed=cash_day_allowed,
     )
@@ -2373,7 +2391,12 @@ def run_fetch(
     with ThreadPoolExecutor(max_workers=4) as pool:
         batches = []
         if ucits_bases:
-            batches.append(pool.submit(fetcher.prefetch_ft_ucits, ucits_bases))
+            prior_days = {
+                prior["code"]: {bar[0] for bar in prior["bars"] if isinstance(bar, list) and bar and isinstance(bar[0], str)}
+                for prior in existing_by_shard.get("etfs_offshore", {}).values()
+                if prior.get("provider") == "ft_chartapi" and isinstance(prior.get("bars"), list)
+            }
+            batches.append(pool.submit(fetcher.prefetch_ft_ucits, ucits_bases, prior_days))
         if cnbc_syms:
             batches.append(pool.submit(fetcher.prefetch_cnbc_quotes, cnbc_syms))
         if sina_fx_syms:
@@ -2531,7 +2554,7 @@ def run_fetch(
                 raise RuntimeError("K-line data changed during the fetch. Retry the refresh.")
             if canonical_output and (
                 eid != resolve_edition_id(None) or specs != load_instrument_specs(scope, etf_path, dossiers_path)
-                or calendar_overrides != _cash_calendar_overrides()
+                or (calendar_overrides, edition_cutoff) != _cash_fetch_context(eid)
             ):
                 raise RuntimeError("The publication edition, K-line universe or market calendar changed during the fetch.")
             install_locked(lock_root, writes)

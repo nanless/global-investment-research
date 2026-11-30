@@ -2570,6 +2570,10 @@ class TestWave2VisualWidgetsCockpitAndSiteLinters(unittest.TestCase):
                     data = json.loads(st_child.read_text(encoding="utf-8"))
                     data["edition_id"] = "2026-11-28_1130"
                     data["as_of_cst"] = "2026-11-28T12:00:00+08:00"
+                    if st_child.name == "market_state.json":
+                        # Today's A/H closes do not belong to this synthetic Saturday edition.
+                        radar = data.get("cross_market_linkages", {}).get("ah_premium_radar", {})
+                        radar["benchmarks"] = []
                     if st_child.name == "policy_calendar.json":
                         data["events"] = [{
                             "event_id": "weekend_calendar_fixture", "title": "周六新增事件",

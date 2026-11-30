@@ -147,6 +147,22 @@ class AccuracyTests(unittest.TestCase):
         self.assertEqual(group["skill_pct"], r["stocks"][0]["tests"][0]["skill_pct"])
         self.assertIsNone(sa.delta_interval([0.1] * 24))
 
+    def test_market_specific_closes_exclude_tonights_untraded_us_session(self):
+        pack = sample_pack()
+        dates = {"a-share": "2026-11-30", "hk-stock": "2026-11-30", "us-stock": "2026-11-27"}
+        pack.update(schema_version=2, through="2026-11-30", market_closes=dates, calendar_overrides=[],
+                    captured_at="2026-11-30T18:00:00+08:00")
+        for market, panel in pack["markets"].items():
+            panel["series"] = [*panel["series"], [dates[market], 120.0]]
+        sa.validate_inputs(pack)
+        pack["market_closes"]["us-stock"] = "2026-11-30"
+        with self.assertRaisesRegex(ValueError, "尚无收盘"):
+            sa.validate_inputs(pack)
+        pack["market_closes"]["us-stock"] = "2026-11-27"
+        pack["markets"]["us-stock"]["series"].append(["2026-11-30", 121.0])
+        with self.assertRaisesRegex(ValueError, "日期超前"):
+            sa.validate_inputs(pack)
+
     def test_snapshot_rejects_inconsistent_dates_and_prices(self):
         for bad in (-1, 0, float("nan"), True):
             p = sample_pack()

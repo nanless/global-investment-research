@@ -74,15 +74,17 @@ class FrozenInputsTests(unittest.TestCase):
         self.assertEqual(self.data(picked["groups"]["sector_drivers"])["industries"][0]["industry"], "银行")
 
     def test_older_and_later_market_vintages_do_not_override_latest_eligible_snapshot(self):
-        template = json.loads((fr.ROOT / fr.market_observations.OBSERVATIONS).read_bytes())
-        early = {**template, "as_of_cst": "2026-11-28T22:00:00+08:00", "retrieved_at": "2026-11-29T01:00:00+08:00"}
-        self.write(fr.market_observations.ARCHIVE / "early.json", early)
+        # This immutable November archive has valid economic dates and a known retrieval time.
+        # Moving a newer live file backwards would let future sector closes enter the fixture.
+        archive = fr.ROOT / fr.market_observations.ARCHIVE / "observation-20261130T090000Z-c941fb4fdd78f8dc.json"
+        template = json.loads(archive.read_bytes())
+        self.write(fr.market_observations.ARCHIVE / "early.json", template)
         self.write(fr.market_observations.ARCHIVE / "after-economic.json",
                    {**template, "as_of_cst": "2026-12-01T18:02:00+08:00"})
         self.write(fr.market_observations.OBSERVATIONS,
                    {**template, "retrieved_at": "2026-12-01T18:05:00+08:00"})
         row = fr.run(self.root, self.edition, "freeze")["groups"]["market_observations"]
-        self.assertEqual(self.data(row), early)
+        self.assertEqual(self.data(row), template)
 
     def test_signed_historical_state_and_lookahead_are_rejected_and_never_written(self):
         for edition, cutoff, msg in [
@@ -175,7 +177,9 @@ class FrozenInputsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "摘要"):
             fr.run(self.root, self.edition, "freeze")
 
-    def test_review_binds_the_frozen_bytes_only_when_the_author_opts_in(self):
+    def test_legacy_review_binds_the_frozen_bytes_only_when_the_author_opts_in(self):
+        self.edition = "2026-11-30_1130"
+        self.cutoff = "2026-11-30T11:30:00+08:00"
         gold_path = f"gold/daily/{self.edition}_晚报_黄金深度研报.md"
         equity = {key: {"latest_daily": f"daily/{self.edition}_{key}.md"} for key in review_evidence.MARKETS}
         state = {"edition_id": self.edition, "as_of_cst": self.cutoff, "markets": equity}

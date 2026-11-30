@@ -174,13 +174,16 @@ def closing_quote_available(
     return datetime.combine(day, close, zone) + timedelta(minutes=close_delay_minutes - earliest_offset) <= cutoff_at
 
 
-def cash_bar_day_filter(calendar_overrides: list[dict] | None = None) -> Callable[[str, str], bool]:
+def cash_bar_day_filter(
+    calendar_overrides: list[dict] | None = None, *, london_cutoff: str | None = None,
+) -> Callable[[str, str], bool]:
     """Validate session dates once per market and date for a daily OHLCV batch."""
     @cache
     def allowed(market: str, day: str) -> bool:
         # The date-only cutoff checks session identity even if a feed updates its current
         # candle before that session's official close.
-        return closing_quote_available(day, market, day, calendar_overrides)
+        cutoff = london_cutoff if market == "uk-stock" and london_cutoff else day
+        return closing_quote_available(day, market, cutoff, calendar_overrides)
 
     return allowed
 

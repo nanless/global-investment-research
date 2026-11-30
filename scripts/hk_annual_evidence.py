@@ -216,12 +216,22 @@ def check_documents(bundle, cache_dir=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "command", nargs="?", default="check", choices=["check", "check-documents"]
+        "command", nargs="?", default="check", choices=["check", "check-documents", "refresh"]
     )
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--cache-dir", type=Path)
+    parser.add_argument("--quote-date", type=date.fromisoformat, help="香港已收盘的交易日")
     args = parser.parse_args()
-    bundle = read_bundle(args.root)
+    if (args.command == "refresh") != bool(args.quote_date):
+        parser.error("refresh 需要 --quote-date，其他模式读取已存资料")
+    if args.command == "refresh":
+        if __package__:
+            from . import hk_annual_refresh
+        else:
+            import hk_annual_refresh
+        bundle = hk_annual_refresh.refresh(args.root, args.quote_date.isoformat())
+    else:
+        bundle = read_bundle(args.root)
     rows = materialize(bundle)
     result = {
         "quote_date": bundle["goal"],

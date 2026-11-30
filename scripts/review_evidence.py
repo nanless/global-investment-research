@@ -28,6 +28,7 @@ LAST_LEGACY_EDITION = ("2026-11-28", 1130, 1)
 LAST_LEGACY_CLAIMS_SLOT = "2026-11-28_1800"
 LAST_LEGACY_BACKFILL_SLOT = "2026-11-28_1800"
 RESEARCH_REVIEW_CUTOVER = "2026-11-29_0730"
+FROZEN_RESEARCH_REQUIRED = "2026-11-30_1800"
 RESEARCH_SAMPLE_COUNT_CUTOVER = "2026-11-29_1130"
 COUNTED_RESEARCH_LANES = ("domestic_channels", "cross_border_channels", "etfs", "focus_stocks")
 WEEKEND_NEWS_HEADING = "## 周末新增与下一交易日预期"
@@ -183,6 +184,8 @@ def snapshot(
     state = json.loads(state_bytes)
     if not isinstance(state, dict) or state.get("edition_id") != edition:
         raise ValueError(f"Review candidate market state must match {edition}.")
+    if edition[:15] >= FROZEN_RESEARCH_REQUIRED and not isinstance(state.get("frozen_research_inputs"), dict):
+        raise ValueError("本期尚未绑定研究冻结清单，先完成研究冻结再取得盲审候选。")
     daily_names = tuple(daily_names)
     published_dailies = _published_daily_paths(daily_names)
     gold = []
@@ -246,7 +249,7 @@ def snapshot(
                         **details, "summary": brief.get("summary"),
                         **{field: brief[field] for field in ("authority", "date_cst", "time_cst") if field in brief},
                     })
-    # Only editions explicitly citing the auxiliary research opt into this evidence set.
+    # Older editions can optionally cite auxiliary research; new editions always bind it.
     # Validate from the same reader (working tree or exact Git commit) as the manuscripts.
     if "frozen_research_inputs" in state:
         if __package__:

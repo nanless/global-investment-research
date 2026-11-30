@@ -20,10 +20,11 @@ if __package__:
         company_event_research,
         fetch_kline_data,
         market_observations,
+        quote_sessions,
     )
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
-    import a_share_industries, company_event_research, fetch_kline_data, market_observations
+    import a_share_industries, company_event_research, fetch_kline_data, market_observations, quote_sessions
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -169,7 +170,7 @@ def collect_alternates(inputs):
             market,
             asset["currency"],
             inputs["markets"][market]["series"][0][0],
-            inputs["through"],
+            inputs.get("market_closes", {}).get(market, inputs["through"]),
         )
 
     with ThreadPoolExecutor(max_workers=6) as workers:
@@ -179,34 +180,38 @@ def collect_alternates(inputs):
     return inputs
 
 
-def collect_inputs(root, end):
+def collect_inputs(root, end, market_closes=None):
     date.fromisoformat(end)
+    if market_closes is not None and (set(market_closes) != set(MARKETS) or max(market_closes.values()) != end):
+        raise ValueError("三地交易日与总截点不符")
     with state_read_lock(root):
         companies = company_event_research.company_view(root)
         specs = fetch_kline_data.load_stock_specs(root / STATE / "deep_dossiers.json")
         suffixes = read(root / STATE / "kline_us_suffix_cache.json")["suffixes"]
         package = read(root / market_observations.OBSERVATIONS)
         sw = read(root / a_share_industries.FILE)
+        rules = read(root / STATE / "market_state.json").get("calendar_overrides", []) if market_closes else []
         shards = {
             m: read(root / STATE / "klines" / (name + ".json"))["series"]
             for m, name in MARKETS.items()
         }
     available = datetime.now(timezone.utc)
-    if end > available.date().isoformat():
+    if end > available.astimezone(ZoneInfo("Asia/Shanghai")).date().isoformat():
         raise ValueError("截止日不能在未来")
     markets = {}
-    sw_days = a_share_industries.materialize(sw, through=end)
+    sw_days = a_share_industries.materialize(sw, through=(market_closes or {}).get("a-share", end))
     close_idx = sw["fields"].index("closeindex")
     for market in MARKETS:
         item = package["markets"][market.replace("-", "_")]
         wide = item["benchmark"]
-        dates = [[d, p] for d, p in wide["series"] if d <= end]
-        if not dates or end > item["observation_date"]:
+        goal = (market_closes or {}).get(market, end)
+        dates = [[d, p] for d, p in wide["series"] if d <= goal]
+        if not dates or goal > item["observation_date"]:
             raise ValueError(f"{market} 基准尚未到达指定日期")
         sectors = {
             row["name"]: {
                 "source_url": row["source_url"],
-                "series": [[d, p] for d, p in row["series"] if d <= end],
+                "series": [[d, p] for d, p in row["series"] if d <= goal],
             }
             for row in item["sectors"]
         }
@@ -236,13 +241,14 @@ def collect_inputs(root, end):
         co = companies[key]
         saved = shards[spec.market].get(spec.id, {})
         start = markets[spec.market]["series"][0][0]
+        goal = (market_closes or {}).get(spec.market, end)
         original_bars = [
             [bar[0], bar[4]]
             for bar in saved.get("bars", [])
-            if start <= bar[0] <= end and bar[4] > 0 and bar[5] > 0
+            if start <= bar[0] <= goal and bar[4] > 0 and bar[5] > 0
         ]
         try:
-            quote = fetch_quote(spec, suffixes, start, end)
+            quote = fetch_quote(spec, suffixes, start, goal)
             check = dict(quote["series"])
             matches = [(v, check[d]) for d, v in original_bars if d in check]
             latest = max((d for d, _ in original_bars if d in check), default=None)
@@ -278,7 +284,8 @@ def collect_inputs(root, end):
     with ThreadPoolExecutor(max_workers=8) as workers:
         stocks = dict(workers.map(take, specs))
     return {
-        "schema_version": 1,
+        "schema_version": 2 if market_closes else 1,
+        **({"market_closes": market_closes, "calendar_overrides": rules} if market_closes else {}),
         "through": end,
         "captured_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "sector_history_retrieved_at": package["retrieved_at"],
@@ -449,16 +456,27 @@ def cross_check(asset, days):
 
 
 def validate_inputs(pack):
-    if pack.get("schema_version") != 1 or set(pack["markets"]) != set(MARKETS):
+    version = pack.get("schema_version")
+    if version not in (1, 2) or set(pack["markets"]) != set(MARKETS):
         raise ValueError("个股冻结数据版本或市场缺失")
     cutoff = date.fromisoformat(pack["through"])
     captured = datetime.fromisoformat(pack["captured_at"])
-    if captured.utcoffset() is None or captured < datetime.combine(
-        cutoff, time(16), tzinfo=ZoneInfo("America/New_York")
-    ):
-        raise ValueError("数据需在三市收盘后采集并记录时区")
+    if captured.utcoffset() is None:
+        raise ValueError("采集时刻缺少时区")
+    ends = {market: cutoff for market in MARKETS}
+    if version == 1:
+        if captured < datetime.combine(cutoff, time(16), tzinfo=ZoneInfo("America/New_York")):
+            raise ValueError("数据需在三市收盘后采集并记录时区")
+    else:
+        local = pack["market_closes"]
+        if set(local) != set(MARKETS) or max(local.values()) != pack["through"]:
+            raise ValueError("三地交易日与总截点不符")
+        for market, goal in local.items():
+            ends[market] = date.fromisoformat(goal)
+            if not quote_sessions.closing_quote_available(goal, market, captured.isoformat(), pack["calendar_overrides"]):
+                raise ValueError("采集时该市场尚无收盘")
 
-    def series(rows, width):
+    def series(rows, width, last_day):
         previous = None
         for row in rows:
             if len(row) != width or not all(
@@ -466,24 +484,24 @@ def validate_inputs(pack):
             ):
                 raise ValueError("收盘序列含缺失、非正或非有限价格")
             day = date.fromisoformat(row[0])
-            if day > cutoff or previous is not None and day <= previous:
+            if day > last_day or previous is not None and day <= previous:
                 raise ValueError("收盘日期超前、重复或未按升序排列")
             previous = day
 
     for market, data in pack["markets"].items():
-        series(data["series"], 2)
-        if not data["series"]:
-            raise ValueError("缺少本地交易日历")
+        series(data["series"], 2, ends[market])
+        if not data["series"] or (version == 2 and data["series"][-1][0] != pack["market_closes"][market]):
+            raise ValueError("缺少截至本地目标交易日的宽基行情")
         for sec in data["sectors"].values():
-            series(sec["series"], 2)
+            series(sec["series"], 2, ends[market])
     for key, asset in pack["stocks"].items():
         market = asset["roster_market"]
         if market not in MARKETS or key.split(":", 1)[0] != market:
             raise ValueError("股票挂牌市场不一致")
         if asset["price_field"] not in ("day", "qfqday", "archived_unspecified"):
             raise ValueError("行情字段未知")
-        series(asset["series"], 2)
-        series(asset["alternate"]["series"], 3)
+        series(asset["series"], 2, ends[market])
+        series(asset["alternate"]["series"], 3, ends[market])
 
 
 def test_inputs(pack):
@@ -591,6 +609,7 @@ def test_inputs(pack):
         "schema_version": 1,
         "method_version": METHOD,
         "through": pack["through"],
+        **({"market_closes": pack["market_closes"]} if "market_closes" in pack else {}),
         "captured_at": pack["captured_at"],
         "stocks": stocks,
         "groups": groups,
@@ -656,12 +675,13 @@ def main():
     actions = p.add_subparsers(dest="action", required=True)
     fetch = actions.add_parser("refresh")
     fetch.add_argument("--through", required=True, type=date.fromisoformat)
+    for market in MARKETS:
+        fetch.add_argument("--" + market, type=date.fromisoformat, help="该地已收盘的最后交易日")
     actions.add_parser("verify")
     args = p.parse_args()
     if args.action == "refresh":
-        report = store(
-            ROOT, collect_alternates(collect_inputs(ROOT, args.through.isoformat()))
-        )
+        goals = {m: value.isoformat() for m in MARKETS if (value := getattr(args, m.replace("-", "_")))}
+        report = store(ROOT, collect_alternates(collect_inputs(ROOT, args.through.isoformat(), goals or None)))
     else:
         report = verify_saved(ROOT)
     print(

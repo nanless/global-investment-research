@@ -293,8 +293,12 @@ def stock_tests(report):
     groups = report["groups"]
     ok = [r for r in groups if r["skill_pct"] is not None]
     better = sum(r["skill_pct"] > 0 for r in ok)
+    local = report.get("market_closes", {})
+    dates = "、".join(f"{name} {esc(local[market])}" for market, name in (
+        ("a-share", "A 股"), ("hk-stock", "港股"), ("us-stock", "美股")) if market in local)
+    dates = dates or esc(report["through"])
     info = (
-        f'<p>以截至 {esc(report["through"])} 的行情回看本期 {len(report["stocks"])} 只证券，分别检验未来 1、5、20 个当地交易日'
+        f'<p>以截至 {dates} 的行情回看本期 {len(report["stocks"])} 只证券，分别检验未来 1、5、20 个当地交易日'
         "上涨、跑赢大盘、跑赢当前归属行业的概率。先按股票计算同一预测时点的损失，再按日期平均。"
         "同一天的几百只股票受到共同消息影响，只计一个市场测试时点。概率误差是预测概率与实际 0 或 1 的平方差，越低越好。</p>"
         f"<p>在有结果的 {len(ok)} 组市场、期限、目标组合中，{better} 组的概率误差低于同股历史频率基准。"

@@ -274,6 +274,8 @@ class ReviewEvidenceTest(unittest.TestCase):
             "mode": "mode_2_watch_brief", "affected_sessions": ["2026-12-25_1800", self.edition],
         }
         state.update(edition_id=self.edition, calendar_overrides=[holiday])
+        from research_edition_fixture import bind_empty_research
+        bind_empty_research(self.root, state)
         self.write(review_evidence.STATE_PATH, json.dumps(state))
         candidate = self.inspect()
         self.assertEqual(candidate["market_closed_research_lanes"], [])
@@ -291,6 +293,8 @@ class ReviewEvidenceTest(unittest.TestCase):
             row["latest_daily"] = f"daily/{self.edition}_{market}.md"
             self.write(f"equity/{row['latest_daily']}", self.manuscript(weekend=True))
         self.us_daily = f"equity/{state['markets']['us_stock']['latest_daily']}"
+        from research_edition_fixture import bind_empty_research
+        bind_empty_research(self.root, state)
         self.write(review_evidence.STATE_PATH, json.dumps(state))
         candidate = self.inspect()
         self.assertEqual(len(candidate["current_manuscripts"]), 4)

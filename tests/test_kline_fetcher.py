@@ -390,6 +390,15 @@ class TestHttpClient(unittest.TestCase):
         with self.assertRaises(IncompleteRead):
             client.request_text("https://example.com/data")
 
+    def test_ft_refetches_a_listing_whose_own_calendar_loses_a_cached_day(self):
+        fetcher = fk.KlineFetcher(Mock(), Mock())
+        candles = [[f"2026-07-{day}", 10, 11, 9, 10, 0] for day in (23, 24, 27)]
+        batch = {"EQQQ": [candles[0], candles[2]], "CNDX": candles}
+        with patch.object(fetcher, "_fetch_ft_elements", side_effect=[batch, {"EQQQ": candles}]) as fetch:
+            accepted = fetcher.prefetch_ft_ucits(["EQQQ", "CNDX"], {"EQQQ": {row[0] for row in candles}})
+        self.assertEqual(accepted["EQQQ"], candles)
+        self.assertEqual([call.args[0] for call in fetch.call_args_list], [["EQQQ", "CNDX"], ["EQQQ"]])
+
     def test_ft_batch_outage_does_not_retry_every_instrument_serially(self):
         fetcher = fk.KlineFetcher(Mock(), Mock())
         with patch.object(fetcher, "_fetch_ft_elements", side_effect=TimeoutError) as fetch:
@@ -605,6 +614,17 @@ class TestParsersAndColumnReordering(unittest.TestCase):
                 ["2025-11-25", 60400.0, 61800.0, 59800.0, 61400.0, 1401],
             ],
         )
+
+    def test_ft_uses_each_listings_dates_and_checks_its_london_usd_identity(self):
+        own_dates = ["2026-07-23", "2026-07-27"]
+        element = {"Label": "EQQQ", "ExchangeId": "LSE", "Currency": "USD", "DisplaySymbol": "EQQU",
+                   "Symbol": "86266974", "Dates": own_dates,
+                   "ComponentSeries": [{"Type": "Close", "Values": [10, 12]}]}
+        payload = {"Dates": ["2026-07-23", "2026-07-24", "2026-07-27"], "Elements": [element]}
+        self.assertEqual([row[0] for row in fk.parse_ft_batch_series(json.dumps(payload))["EQQQ"]], own_dates)
+        for changes in ({"DisplaySymbol": "EQQQ"}, {"Currency": "GBX"}, {"Dates": own_dates[:1]}):
+            with self.subTest(changes=changes):
+                self.assertEqual(fk.parse_ft_batch_series(json.dumps(dict(payload, Elements=[element | changes]))), {})
 
     def test_ft_batch_parser(self) -> None:
         raw_ft = json.dumps({
@@ -1014,6 +1034,20 @@ class TestSanityFiltersAndCacheMerge(unittest.TestCase):
         self.assertEqual(record["provider"], "upstream")
         self.assertFalse(record["stale"])
         self.assertIsNone(failure)
+
+    def test_london_funds_use_only_completed_local_sessions_in_live_and_cached_data(self):
+        spec = fk.InstrumentSpec("etf_EQQQ", "EQQQ", "Invesco", "etf", "爱尔兰UCITS",
+                                 "USD", "美元", "etfs_offshore", "ucits_ft", "EQQQ")
+        friday = ["2026-11-27", 651.93, 655.5, 640.36, 649.77, 0]
+        intraday = ["2026-11-30", 661.75, 663.70, 656.33, 656.95, 0]
+        cached = {"provider": "ft_chartapi", "bars": [friday, intraday]}
+        before = fk.cash_bar_day_filter(london_cutoff="2026-11-30T22:01:00+08:00")
+        after = fk.cash_bar_day_filter(london_cutoff="2026-12-01T00:36:00+08:00")
+        for live in ([friday, intraday], []):
+            rec, _ = fk.merge_with_stale_cache(spec, live, "ft_chartapi", None, cached,
+                                               bars_limit=150, cash_day_allowed=before)
+            self.assertEqual(rec["bars"], [friday])
+        self.assertTrue(after("uk-stock", "2026-11-30"))
 
     def test_cash_market_rejects_non_session_days_in_live_and_fallback_rows(self):
         specs = {spec.id: spec for spec in fk.load_instrument_specs("all")}
