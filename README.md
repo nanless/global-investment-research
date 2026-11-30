@@ -124,6 +124,73 @@ flowchart TD
 
 ---
 
+## 三市行业、公司与预测检验
+
+本地构建后的 `_site/equity-research.html` 从首页“深度研报”、三市最新日报及公开记分卡进入。页面标明各市场的原交易日、行业覆盖、两类证据的可得时间，并并排展示首发判断、后续修订、内部事前试验和到期结果。
+
+| 资料 | 采集与复算口径 |
+| --- | --- |
+| 行业与均线 | 中证全指 11 行业、恒生综合 12 行业、美国 11 只行业 ETF 各用本市场基准。美国使用基金净值、校正拆股并单列现金分配口径。A 股另有申万 31 行业估值和交易指标，以中证日历识别整日缺数。 |
+| 公司与事件 | 行业成分、研究归类、未知分别记录。发行人和上市证券分开，业务指标引用报表原件。日历摘录保留原文及其证据等级，预告、传闻、执行及澄清各用自己的可见时刻。 |
+| 前瞻检验 | 公开预测和内部试验有独立版本。价格区间用到期收盘核对，联合条件逐项判断，单一二元事件概率用布里尔分数与预设基准比较。历史模型逐期用过去数据拟合，行业 5 日和 20 日试验使用互不重叠的测试窗口。 |
+
+手工更新在仓库根目录执行，需 Python 3.12 或以上。日期和带时区的截点按实际需要设置。门户构建只读取本地证据。
+
+```bash
+python3 scripts/market_observations.py --refresh
+python3 scripts/market_observations.py --observe 2026-11-30T17:00:00+08:00
+python3 scripts/a_share_industries.py refresh --start 2025-10-01 --end 2026-11-30
+python3 scripts/company_event_research.py sync --refresh-sectors --calendar-history
+python3 scripts/forecast_research.py refresh-cross-market
+python3 scripts/forecast_research.py refresh
+python3 scripts/market_observations.py --verify
+python3 scripts/a_share_industries.py check
+python3 scripts/company_event_research.py validate
+python3 scripts/forecast_research.py check
+python3 scripts/build_site.py --out _site
+python3 scripts/lint_site.py _site --strict
+```
+
+`--refresh` 依据现刊行情日期复算，`--observe` 独立记录指定截点并保留实际取得时间。用 `market_observations.py --replay 日期 --known-at 带时区的时间` 复原当时已取得的版本。用 `forecast_research.py replay --as-of 带时区的时间 --mode registered` 查看当时实际登记的预测，用 `--mode public` 重建当时已公开的原稿。公司和事件可用 `company_event_research.py show --cutoff 带时区的时间` 回放。待出刊班次如要引用这些资料，先用 `freeze_research_inputs.py --capture` 保存方法和试验输入，再在班次数据备妥后执行 `freeze_research_inputs.py --edition 期号`，原有发前盲审入口会校验该期冻结依据。
+
+### 大盘、行业及个股的实际准确度
+
+`_site/equity-accuracy.html` 提供逐股收盘核对、以年报盈利复算的静态市盈率、逐市场和行业的历史方向检验、原稿勘误，以及独立的事前登记。股池按现有名单回看，行业归属缺历史版本时会限制相对行业结论。门户可从记分卡、股票筛选器及单股详情进入。
+
+以下命令使用封存材料离线复算。方向命中率与布里尔概率误差分开报告，基准是同一标的截至预测起点的历史频率。内部事前试验详情载于 `equity/state/forward_trials/`，尚无同口径终值时保持待验证。
+
+```bash
+python3 scripts/cn_annual_evidence.py check
+python3 scripts/hk_annual_evidence.py check
+python3 scripts/equity_annual_evidence.py verify
+python3 scripts/equity_valuation_check.py check
+python3 scripts/equity_breadth_trial.py
+python3 scripts/market_accuracy_audit.py check
+python3 scripts/market_accuracy_audit.py check-quotes
+python3 scripts/equity_stock_accuracy.py verify
+python3 scripts/published_equity_accuracy.py check
+python3 scripts/equity_forward_trial.py verify
+```
+
+三地年报资料在 `cn_annual_evidence/`、`hk_annual_evidence/`、`annual_valuation_evidence/` 分别保存原件出处、可复查的数字和材料摘要。港股以年度原币和目标交易日汇率折算，美国以挂牌股份类别核对发行人年报。纯网页构建用标准库读留存材料；重新自动提取境内年度报告 PDF 时，采集环境需有 PyMuPDF。市场宽度试验用剔除该股后的上涨家数与相对强弱重估概率，在同一批市场日期比较三种方法。
+
+更新到期结果时，先用 `equity_valuation_check.py capture --a-share YYYY-MM-DD --hk-stock YYYY-MM-DD --us-stock YYYY-MM-DD` 取得三地各自已收盘的数据，更新覆盖目标日的市场与行业观察，然后运行 `equity_forward_trial.py settle`。在下一次预测开盘前运行 `equity_forward_trial.py register` 会登记当时材料和概率；已有的首发凭证可逐笔复查。
+
+## 非股票资产的行情、估值与预测
+
+本地门户的 **非股票资产研究页** 从黄金、利率、汇率、商品、基金及个人产品各自的留存资料构建。首页、行情终端、ETF 详情与 12 个个人投资渠道均可进入。查看具体证券可使用 `non-equity-research.html?fund=511360#funds`。盘中快照会展示行情原时刻和采集时刻，收盘、定盘、结算、净值、存款牌价及合同现金流分别注明各自日期。浏览器打开页面时展示最近一次采集的结果。
+
+从仓库根目录手动运行以下命令。第一条联网取得来源并登记候选预测，同时尝试结算已到期的记录。第二条只读复算，第三、四条构建并验证本地网页。
+
+```sh
+python3 scripts/refresh_non_equity.py capture
+python3 scripts/refresh_non_equity.py check
+python3 scripts/build_site.py --out _site
+python3 scripts/lint_site.py _site --strict
+```
+
+每类资料按来源单独留存于 `equity/state/non_equity_*`。交易所当日清单里的前日单位净值使用前日日期。期货用同一交割月比较，银行黄金牌价保留原文件时刻，债券收益率与汇率用各自原单位检验。场内基金检验收盘相对同日同币种正式净值的偏离，两端可能采用不同定价时刻。GLD 还列发行人同一时刻的买卖中间价与指示性份额价值，场外基金检验下一估值日的收益或净值变化。查看商品和利率首发记录时可区分完整观察期、盘中与滞后披露。历史重建、事前登记和尚待到账的合同现金分配分别展示。
+
 ## 本地快速上手 · Zero-Dependency Quick Start
 
 本地构建使用 **Python 3.12+** 标准库。其中站点构建、门禁和定时模板不依赖第三方 Python 包。

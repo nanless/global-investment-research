@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from pdf_common import (
+    missing_chart_data,
     BASE_DIR,
     clean_svg_text,
     norm_chart_title as _norm_chart_title,
@@ -23,20 +24,6 @@ from pdf_common import (
 
 OUT_DIR = BASE_DIR
 META_PATH = OUT_DIR / "report_meta_us_stock.json"
-
-DEFAULT_U_SECTORS = [
-    {"name": "科技 (XLK)", "pct": 8.97, "dd": -19.9, "camp": "hot"},
-    {"name": "可选消费 (XLY)", "pct": 3.97, "dd": -6.4, "camp": "base"},
-    {"name": "工业电力 (XLI)", "pct": 3.90, "dd": -13.4, "camp": "hot"},
-    {"name": "通信服务 (XLC)", "pct": 3.57, "dd": -14.2, "camp": "hot"},
-    {"name": "原材料 (XLB)", "pct": 3.23, "dd": -8.4, "camp": "base"},
-    {"name": "金融 (XLF)", "pct": 1.98, "dd": -7.1, "camp": "def"},
-    {"name": "公用事业 (XLU)", "pct": 1.48, "dd": -9.7, "camp": "base"},
-    {"name": "医疗健康 (XLV)", "pct": 1.23, "dd": -6.7, "camp": "def"},
-    {"name": "房地产 (XLRE)", "pct": 1.04, "dd": -7.4, "camp": "base"},
-    {"name": "必选消费 (XLP)", "pct": -0.09, "dd": -3.3, "camp": "avoid"},
-    {"name": "能源 (XLE)", "pct": -1.06, "dd": -14.6, "camp": "def"},
-]
 
 DEFAULT_U3_CALM = [
     ("大银行之间借钱是否顺畅？", "非常顺畅 (+0.01%)", "传统银行体系没出事，美联储暂不急着降息救市"),
@@ -159,8 +146,10 @@ def svg_chart_u1_crises_and_mas(meta_override: dict | None = None) -> str:
     """Chart U1: 1987-2026 Seven Crises Rebound History + Clean 6-Milestone SPX Ladder (Full u1 Override)"""
     cl = load_meta(meta_override).get("chart_live", {})
     u1_nest = cl.get("u1") if isinstance(cl.get("u1"), dict) else {}
-    spx_now = int(round(float(cl.get("spx", 7201))))
-    spx_200d = int(round(float(cl.get("spx_200d", 7348))))
+    if not cl.get("spx") or not cl.get("spx_200d"):
+        return missing_chart_data("标普 500 与 200 日均线")
+    spx_now = int(round(float(cl["spx"])))
+    spx_200d = int(round(float(cl["spx_200d"])))
     spx_high = int(round(float(cl.get("spx_high", 7819))))
     as_full = clean_svg_text(str(cl.get("as_of_full", "2026-11-25 13:30 北京时间")))
     cur_lbl = clean_svg_text(str(u1_nest.get("cur_lbl") or cl.get("u1_cur_lbl") or "11/24 官方收盘"))
@@ -258,8 +247,10 @@ def svg_chart_u2_storm_timeline(meta_override: dict | None = None) -> str:
     """Chart U2: Oct Peak -> Nov Storm -> Rebound Timeline (Full u2 Override & Accurate 10-Q Label)"""
     cl = load_meta(meta_override).get("chart_live", {})
     u2_nest = cl.get("u2") if isinstance(cl.get("u2"), dict) else {}
-    spx_now = int(round(float(cl.get("spx", 7201))))
-    spx_200d = int(round(float(cl.get("spx_200d", 7348))))
+    if not cl.get("spx") or not cl.get("spx_200d"):
+        return missing_chart_data("标普 500 与 200 日均线")
+    spx_now = int(round(float(cl["spx"])))
+    spx_200d = int(round(float(cl["spx_200d"])))
     spx_high = int(round(float(cl.get("spx_high", 7819))))
     as_full = clean_svg_text(str(cl.get("as_of_full", "2026-11-25 13:30 北京时间")))
     last_lbl = clean_svg_text(str(u2_nest.get("last_lbl") or cl.get("u2_last_lbl") or "11/24 回落"))
@@ -587,10 +578,12 @@ def svg_chart_u6_sector_heatmap(meta_override: dict | None = None) -> str:
     """Chart U6: Verified SSGA 11 GICS Sectors Daily Move vs 52W High Drawdown (Nested u6 + Unified Linear Scale)"""
     cl = load_meta(meta_override).get("chart_live", {})
     u6_nest = cl.get("u6") if isinstance(cl.get("u6"), dict) else {}
-    as_short_raw = clean_svg_text(str(u6_nest.get("date_short") or cl.get("u6_date_short") or "11/24"))
+    as_short_raw = clean_svg_text(str(u6_nest.get("date_short") or cl.get("u6_date_short") or "本期观察"))
     as_short = html_mod.escape(as_short_raw)
-    as_full = clean_svg_text(str(cl.get("as_of_full", "2026-11-25 13:30 北京时间")))
-    sectors = u6_nest.get("sectors") or cl.get("sectors") or DEFAULT_U_SECTORS
+    as_full = clean_svg_text(str(cl.get("as_of_full", "见本期来源")))
+    sectors = u6_nest.get("sectors") or cl.get("sectors")
+    if not sectors:
+        return missing_chart_data("美股行业涨跌与回撤")
     n = len(sectors)
     row_h = 24.0
     svg_h = int(64 + n * row_h)
@@ -643,12 +636,7 @@ def svg_chart_u6_sector_heatmap(meta_override: dict | None = None) -> str:
         else:
             dcol = "#64748b"
         bars += f'<rect x="{x_dd0-wd}" y="{y+2}" width="{wd}" height="14" fill="{dcol}" opacity="0.84" rx="2"/>'
-        if is_xlk and abs(dd) >= 15:
-            lbl_d = f"{dd:.1f}%（仍打8折）"
-        elif is_xlp and abs(dd) <= 5:
-            lbl_d = f"{dd:.1f}%（高位偏贵）"
-        else:
-            lbl_d = f"{dd:.1f}%"
+        lbl_d = f"{dd:.1f}%"
         bars += f'<text x="{x_dd0-wd-6}" y="{y+13.5}" text-anchor="end" font-size="9.0" fill="{dcol}" font-weight="700">{lbl_d}</text>'
 
     axes = (
@@ -658,15 +646,15 @@ def svg_chart_u6_sector_heatmap(meta_override: dict | None = None) -> str:
     )
     title_u6 = _norm_chart_title(
         u6_nest.get("title") or cl.get("u6_title")
-        or "美股 11 大板块反差——科技暴涨近 9% 仍离高点跌两成，必选消费却挤在山顶"
+        or "美国行业基金单日涨跌与距 52 周高点的距离"
     )
     sub_u6 = html_mod.escape(clean_svg_text(str(
         u6_nest.get("sub") or cl.get("u6_sub")
-        or f"{as_short_raw} 美股 11 只官方行业 ETF 对比（左：当日涨跌幅 ｜ 右：距离 52 周高点回撤幅度，橙红 = 伪防御拥挤警报）"
+        or f"{as_short_raw} 美股 {n} 只行业 ETF 对比（左：当日涨跌幅 ｜ 右：距离 52 周高点回撤幅度，橙红 = 伪防御拥挤警报）"
     )))
     takeaway = html_mod.escape(clean_svg_text(str(
         u6_nest.get("takeaway") or cl.get("u6_takeaway")
-        or "科技股（XLK）11/23 虽涨最猛，但离高点仍跌去近两成（打八折），12 月底风浪过后弹性最大；能源（XLE）同样回撤近 15% 跌出便宜价值；而超市必选消费（XLP）几乎没跌（仅 -3.3%）、估值挤在山顶，切忌盲目当作“便宜避风港”。"
+        or "单日涨跌描述当天交易，距高点的回撤衡量过去一年的价格变化。"
     )))
     note_u6 = html_mod.escape(clean_svg_text(str(
         u6_nest.get("note") or cl.get("u6_note")

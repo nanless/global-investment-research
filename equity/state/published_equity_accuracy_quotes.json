@@ -1,0 +1,628 @@
+{
+  "schema": 1,
+  "checked_at": "2026-11-30T20:16:22+08:00",
+  "input_sha256": "2e24d476d77f5b9963bfcfa4ddb22387a098f09f3c02a565c4bed7454cb126c9",
+  "observations": [
+    {
+      "market": "a_share",
+      "code": "000333",
+      "date": "2026-11-26",
+      "bar": {
+        "date": "2026-11-26",
+        "code": "000333",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/000333.SZ?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 94.290001,
+        "high": 95.199997,
+        "low": 93.5,
+        "close": 94.510002,
+        "volume": 23358813
+      }
+    },
+    {
+      "market": "a_share",
+      "code": "600036",
+      "date": "2026-11-26",
+      "bar": {
+        "date": "2026-11-26",
+        "code": "600036",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/600036.SS?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 43.25,
+        "high": 43.619999,
+        "low": 43.02,
+        "close": 43.380001,
+        "volume": 88248407
+      }
+    },
+    {
+      "market": "a_share",
+      "code": "603259",
+      "date": "2026-11-26",
+      "bar": {
+        "date": "2026-11-26",
+        "code": "603259",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/603259.SS?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 144.889999,
+        "high": 148.220001,
+        "low": 143.080002,
+        "close": 147.0,
+        "volume": 30690522
+      }
+    },
+    {
+      "market": "a_share",
+      "code": "300750",
+      "date": "2026-11-26",
+      "bar": {
+        "date": "2026-11-26",
+        "code": "300750",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/300750.SZ?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 208.419998,
+        "high": 209.990005,
+        "low": 202.350006,
+        "close": 204.220001,
+        "volume": 64201846
+      }
+    },
+    {
+      "market": "a_share",
+      "code": "002371",
+      "date": "2026-11-26",
+      "bar": {
+        "date": "2026-11-26",
+        "code": "002371",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/002371.SZ?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 499.5,
+        "high": 500.100006,
+        "low": 472.0,
+        "close": 479.440002,
+        "volume": 13302816
+      }
+    },
+    {
+      "market": "a_share",
+      "code": "600547",
+      "date": "2026-11-26",
+      "bar": {
+        "date": "2026-11-26",
+        "code": "600547",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/600547.SS?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 23.02,
+        "high": 23.780001,
+        "low": 22.84,
+        "close": 23.299999,
+        "volume": 68337041
+      }
+    },
+    {
+      "market": "a_share",
+      "code": "000333",
+      "date": "2026-11-27",
+      "bar": {
+        "date": "2026-11-27",
+        "code": "000333",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/000333.SZ?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 94.940002,
+        "high": 94.940002,
+        "low": 91.629997,
+        "close": 92.989998,
+        "volume": 48758631
+      }
+    },
+    {
+      "market": "a_share",
+      "code": "600036",
+      "date": "2026-11-27",
+      "bar": {
+        "date": "2026-11-27",
+        "code": "600036",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/600036.SS?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 43.490002,
+        "high": 43.5,
+        "low": 42.119999,
+        "close": 42.580002,
+        "volume": 141677634
+      }
+    },
+    {
+      "market": "a_share",
+      "code": "601088",
+      "date": "2026-11-27",
+      "bar": {
+        "date": "2026-11-27",
+        "code": "601088",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/601088.SS?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 52.5,
+        "high": 52.700001,
+        "low": 50.009998,
+        "close": 50.860001,
+        "volume": 55605716
+      }
+    },
+    {
+      "market": "a_share",
+      "code": "300750",
+      "date": "2026-11-27",
+      "bar": {
+        "date": "2026-11-27",
+        "code": "300750",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/300750.SZ?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 206.0,
+        "high": 217.869995,
+        "low": 200.160004,
+        "close": 215.889999,
+        "volume": 72510766
+      }
+    },
+    {
+      "market": "a_share",
+      "code": "688256",
+      "date": "2026-11-27",
+      "bar": {
+        "date": "2026-11-27",
+        "code": "688256",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/688256.SS?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 949.950012,
+        "high": 1126.880005,
+        "low": 942.0,
+        "close": 1118.98999,
+        "volume": 17934419
+      }
+    },
+    {
+      "market": "a_share",
+      "code": "600547",
+      "date": "2026-11-27",
+      "bar": {
+        "date": "2026-11-27",
+        "code": "600547",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/600547.SS?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 23.5,
+        "high": 24.370001,
+        "low": 22.84,
+        "close": 24.370001,
+        "volume": 82600359
+      }
+    },
+    {
+      "market": "hk_stock",
+      "code": "00883.HK",
+      "date": "2026-11-26",
+      "bar": {
+        "date": "2026-11-26",
+        "code": "00883.HK",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0883.HK?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 21.0,
+        "high": 21.74,
+        "low": 20.98,
+        "close": 21.32,
+        "volume": 83004718
+      }
+    },
+    {
+      "market": "hk_stock",
+      "code": "00005.HK",
+      "date": "2026-11-26",
+      "bar": {
+        "date": "2026-11-26",
+        "code": "00005.HK",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0005.HK?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 128.899994,
+        "high": 130.0,
+        "low": 128.199997,
+        "close": 128.399994,
+        "volume": 10967184
+      }
+    },
+    {
+      "market": "hk_stock",
+      "code": "09988.HK",
+      "date": "2026-11-26",
+      "bar": {
+        "date": "2026-11-26",
+        "code": "09988.HK",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/9988.HK?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 83.650002,
+        "high": 85.099998,
+        "low": 82.5,
+        "close": 82.5,
+        "volume": 82927901
+      }
+    },
+    {
+      "market": "hk_stock",
+      "code": "02899.HK",
+      "date": "2026-11-26",
+      "bar": {
+        "date": "2026-11-26",
+        "code": "02899.HK",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/2899.HK?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 23.379999,
+        "high": 24.120001,
+        "low": 23.200001,
+        "close": 23.219999,
+        "volume": 58528368
+      }
+    },
+    {
+      "market": "hk_stock",
+      "code": "03690.HK",
+      "date": "2026-11-26",
+      "bar": {
+        "date": "2026-11-26",
+        "code": "03690.HK",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/3690.HK?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 63.150002,
+        "high": 64.900002,
+        "low": 62.650002,
+        "close": 62.700001,
+        "volume": 57115727
+      }
+    },
+    {
+      "market": "hk_stock",
+      "code": "06181.HK",
+      "date": "2026-11-26",
+      "bar": {
+        "date": "2026-11-26",
+        "code": "06181.HK",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/6181.HK?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 269.600006,
+        "high": 275.799988,
+        "low": 264.399994,
+        "close": 266.799988,
+        "volume": 1046190
+      }
+    },
+    {
+      "market": "hk_stock",
+      "code": "00700.HK",
+      "date": "2026-11-27",
+      "bar": {
+        "date": "2026-11-27",
+        "code": "00700.HK",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0700.HK?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 340.0,
+        "high": 353.399994,
+        "low": 339.600006,
+        "close": 352.0,
+        "volume": 35593034
+      }
+    },
+    {
+      "market": "hk_stock",
+      "code": "00883.HK",
+      "date": "2026-11-27",
+      "bar": {
+        "date": "2026-11-27",
+        "code": "00883.HK",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0883.HK?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 21.559999,
+        "high": 21.66,
+        "low": 21.200001,
+        "close": 21.42,
+        "volume": 65927632
+      }
+    },
+    {
+      "market": "hk_stock",
+      "code": "00005.HK",
+      "date": "2026-11-27",
+      "bar": {
+        "date": "2026-11-27",
+        "code": "00005.HK",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0005.HK?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 128.899994,
+        "high": 130.399994,
+        "low": 128.5,
+        "close": 129.899994,
+        "volume": 10865598
+      }
+    },
+    {
+      "market": "hk_stock",
+      "code": "03690.HK",
+      "date": "2026-11-27",
+      "bar": {
+        "date": "2026-11-27",
+        "code": "03690.HK",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/3690.HK?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 63.0,
+        "high": 68.550003,
+        "low": 62.849998,
+        "close": 67.849998,
+        "volume": 59995795
+      }
+    },
+    {
+      "market": "hk_stock",
+      "code": "03750.HK",
+      "date": "2026-11-27",
+      "bar": {
+        "date": "2026-11-27",
+        "code": "03750.HK",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/3750.HK?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 304.0,
+        "high": 315.799988,
+        "low": 299.399994,
+        "close": 314.200012,
+        "volume": 4652641
+      }
+    },
+    {
+      "market": "hk_stock",
+      "code": "06181.HK",
+      "date": "2026-11-27",
+      "bar": {
+        "date": "2026-11-27",
+        "code": "06181.HK",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/6181.HK?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 247.399994,
+        "high": 270.0,
+        "low": 247.0,
+        "close": 264.200012,
+        "volume": 1303404
+      }
+    },
+    {
+      "market": "us_stock",
+      "code": "CVX",
+      "date": "2026-11-25",
+      "bar": {
+        "date": "2026-11-25",
+        "code": "CVX",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/CVX?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 208.0,
+        "high": 211.919998,
+        "low": 207.190002,
+        "close": 210.949997,
+        "volume": 7365500
+      }
+    },
+    {
+      "market": "us_stock",
+      "code": "BRK.B",
+      "date": "2026-11-25",
+      "bar": {
+        "date": "2026-11-25",
+        "code": "BRK.B",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/BRK-B?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 576.75,
+        "high": 581.469971,
+        "low": 573.280029,
+        "close": 579.320007,
+        "volume": 4316700
+      }
+    },
+    {
+      "market": "us_stock",
+      "code": "LLY",
+      "date": "2026-11-25",
+      "bar": {
+        "date": "2026-11-25",
+        "code": "LLY",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/LLY?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 1405.0,
+        "high": 1412.98999,
+        "low": 1370.76001,
+        "close": 1392.219971,
+        "volume": 2927400
+      }
+    },
+    {
+      "market": "us_stock",
+      "code": "DELL",
+      "date": "2026-11-25",
+      "bar": {
+        "date": "2026-11-25",
+        "code": "DELL",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/DELL?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 267.570007,
+        "high": 297.890015,
+        "low": 265.0,
+        "close": 297.059998,
+        "volume": 26690500
+      }
+    },
+    {
+      "market": "us_stock",
+      "code": "COST",
+      "date": "2026-11-25",
+      "bar": {
+        "date": "2026-11-25",
+        "code": "COST",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/COST?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 1092.0,
+        "high": 1098.0,
+        "low": 1086.25,
+        "close": 1086.810059,
+        "volume": 2701700
+      }
+    },
+    {
+      "market": "us_stock",
+      "code": "MSTR",
+      "date": "2026-11-25",
+      "bar": {
+        "date": "2026-11-25",
+        "code": "MSTR",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/MSTR?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 74.290001,
+        "high": 81.019997,
+        "low": 70.370003,
+        "close": 79.959999,
+        "volume": 30231600
+      }
+    },
+    {
+      "market": "us_stock",
+      "code": "BRK.B",
+      "date": "2026-11-27",
+      "bar": {
+        "date": "2026-11-27",
+        "code": "BRK.B",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/BRK-B?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 580.47998,
+        "high": 583.72998,
+        "low": 579.5,
+        "close": 580.789978,
+        "volume": 2484400
+      }
+    },
+    {
+      "market": "us_stock",
+      "code": "CVX",
+      "date": "2026-11-27",
+      "bar": {
+        "date": "2026-11-27",
+        "code": "CVX",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/CVX?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 213.139999,
+        "high": 214.919998,
+        "low": 212.160004,
+        "close": 212.449997,
+        "volume": 4599800
+      }
+    },
+    {
+      "market": "us_stock",
+      "code": "NVDA",
+      "date": "2026-11-27",
+      "bar": {
+        "date": "2026-11-27",
+        "code": "NVDA",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/NVDA?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 151.899994,
+        "high": 151.979996,
+        "low": 145.389999,
+        "close": 150.490005,
+        "volume": 185759600
+      }
+    },
+    {
+      "market": "us_stock",
+      "code": "MSTR",
+      "date": "2026-11-27",
+      "bar": {
+        "date": "2026-11-27",
+        "code": "MSTR",
+        "provider": "Yahoo Finance",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/MSTR?period1=1795478400&period2=1795824000&interval=1d&events=splits",
+        "open": 84.459999,
+        "high": 84.669998,
+        "low": 78.839996,
+        "close": 81.620003,
+        "volume": 16508800
+      }
+    }
+  ],
+  "summary": {
+    "matched": 34,
+    "missing": 0,
+    "ohlc_match_within_display_precision": 33,
+    "sign_changes": 0,
+    "max_intraday_measure_difference_pp": 0.35812,
+    "largest_differences": [
+      {
+        "code": "06181.HK",
+        "market": "hk_stock",
+        "date": "2026-11-26",
+        "gaps_pp": {
+          "open_close_pct": 0.08795,
+          "open_low_pct": 0.16334,
+          "range_pct": 0.35812
+        }
+      },
+      {
+        "code": "300750",
+        "market": "a_share",
+        "date": "2026-11-26",
+        "gaps_pp": {
+          "open_close_pct": 0.0,
+          "open_low_pct": 1e-05,
+          "range_pct": 1e-05
+        }
+      },
+      {
+        "code": "000333",
+        "market": "a_share",
+        "date": "2026-11-27",
+        "gaps_pp": {
+          "open_close_pct": 0.0,
+          "open_low_pct": 1e-05,
+          "range_pct": 1e-05
+        }
+      },
+      {
+        "code": "600036",
+        "market": "a_share",
+        "date": "2026-11-27",
+        "gaps_pp": {
+          "open_close_pct": 1e-05,
+          "open_low_pct": 1e-05,
+          "range_pct": 1e-05
+        }
+      }
+    ],
+    "tolerance_pp": 0.01,
+    "all_three_within_tolerance": 33,
+    "alternate_group_means": {
+      "底座": {
+        "open_close_pct": 0.07369,
+        "open_low_pct": -1.2236,
+        "range_pct": 2.46138
+      },
+      "未来主攻": {
+        "open_close_pct": -0.03659,
+        "open_low_pct": -2.0658,
+        "range_pct": 4.46232
+      },
+      "分歧观察": {
+        "open_close_pct": 5.14293,
+        "open_low_pct": -2.10308,
+        "range_pct": 9.0548
+      },
+      "高危回避": {
+        "open_close_pct": 2.22753,
+        "open_low_pct": -2.45641,
+        "range_pct": 6.47854
+      }
+    },
+    "alternate_matched_market_sessions": 6,
+    "alternate_base_outperformed": 2,
+    "alternate_mean_spread_pp": -1.39091,
+    "interpretation": "比较日内开收涨幅、开盘至最低和高低振幅，两家分发商的基础成交数据可能同源。港股除息前复权序列与未复权原价会给出不同的日内百分比，各项差异保留。"
+  }
+}

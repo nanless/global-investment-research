@@ -12,6 +12,16 @@ from datetime import date, datetime, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+def missing_chart_data(title: str) -> str:
+    """Render a dated report without inventing sector observations."""
+    return (
+        f'<div class="chart-box"><div class="chart-title">{title}</div>'
+        '<svg viewBox="0 0 640 48" role="img" aria-label="本期数据未提供" '
+        'xmlns="http://www.w3.org/2000/svg"><text x="16" y="29" font-size="14" '
+        'fill="#475569">本期未附可复核数据，请参阅行业研究页的带日期记录。</text></svg></div>'
+    )
+
+
 BASE_DIR = Path(__file__).resolve().parent
 DAILY_DIR = BASE_DIR / "daily"
 

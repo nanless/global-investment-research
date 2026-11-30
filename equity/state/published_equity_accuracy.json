@@ -1,0 +1,2237 @@
+{
+  "schema": 1,
+  "as_of": "2026-11-30T18:00:00+08:00",
+  "scope": "本仓 GitHub Pages 的首次成功发布至 11 月 30 日亚洲收盘；不推定仓外读者曾提前看到原稿。",
+  "edition": "2026-11-29_1800_r3",
+  "inputs_sha256": "2e24d476d77f5b9963bfcfa4ddb22387a098f09f3c02a565c4bed7454cb126c9",
+  "successful_runs": 60,
+  "first_publication": {
+    "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+    "completed_at": "2026-11-25T11:20:35Z",
+    "url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+    "run_id": "45603357840"
+  },
+  "scorecard_summary": {
+    "total": 24,
+    "due": 13,
+    "editorial_scored": 12,
+    "after_deadline": 5,
+    "full": 6,
+    "untriggered": 1,
+    "before_first_component": 3,
+    "partial": 5,
+    "partly_elapsed": 5,
+    "failed": 1,
+    "pending": 11,
+    "editorial_full_pct": 50.0,
+    "editorial_including_partial_pct": 91.67,
+    "interpretation": "含交易纪律、条件事件、债券、基金、行业与个股的人工复盘。百分比只复算原刊标签。"
+  },
+  "scorecard": [
+    {
+      "locked": "2026-11-24 07:30",
+      "market": "A 股",
+      "claim": "预警外盘大涨将诱发 A 股高位算力高开派发，严禁开盘追光模块与高溢价跨境基金",
+      "deadline": "2026-11-24 15:00",
+      "label": "**✅ 兑现**",
+      "conclusion": "全天高开低走 3,496 股下跌，中际旭创冲高逾 12% 后倒跌 -0.05%，提前躲过追高吃套。",
+      "line": 14,
+      "kind": "盘中路径及交易纪律",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L14"
+      },
+      "first_evidence": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L14",
+        "claim": "预警外盘大涨将诱发 A 股高位算力高开派发，严禁开盘追光模块与高溢价跨境基金",
+        "label": "**✅ 兑现**"
+      },
+      "ordinal": 1,
+      "source_label": "full",
+      "due": true,
+      "public_timing": "最早核实发布已过验真节点",
+      "first_component_at": "2026-11-24T09:30:00+08:00"
+    },
+    {
+      "locked": "2026-11-24 16:30",
+      "market": "美股",
+      "claim": "提醒好市多（`COST`，会员超市）11/24 除息 30 美元参考价自然下调，切勿误判暴跌抄底 48 倍伪防御",
+      "deadline": "2026-11-25 07:30",
+      "label": "**✅ 兑现**",
+      "conclusion": "除息参考价调至 1,067.91 后官收 1,091.82（+2.24%），未现错杀，当日买亦不享分红。",
+      "line": 15,
+      "kind": "除息制度及风险提示",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L15"
+      },
+      "first_evidence": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L15",
+        "claim": "提醒好市多（`COST`，会员超市）11/24 除息 30 美元参考价自然下调，切勿误判暴跌抄底 48 倍伪防御",
+        "label": "**✅ 兑现**"
+      },
+      "ordinal": 2,
+      "source_label": "full",
+      "due": true,
+      "public_timing": "最早核实发布已过验真节点",
+      "first_component_at": "2026-11-24T22:30:00+08:00"
+    },
+    {
+      "locked": "2026-11-24 16:30",
+      "market": "美股",
+      "claim": "预警 11/25 02:00 美国 700 亿美元 5 年期国债拍卖若遇冷，将推高 10 年美债逼近 5% 压制科技股",
+      "deadline": "2026-11-25 07:30",
+      "label": "**条件未触发**",
+      "conclusion": "拍卖中标 4.719%（2.37 倍认购、本土直购 36.7% 创纪录）未遇冷，10 年美债回落至 4.901%。",
+      "line": 16,
+      "kind": "附条件的美债拍卖",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L16"
+      },
+      "first_evidence": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L16",
+        "claim": "预警 11/25 02:00 美国 700 亿美元 5 年期国债拍卖若遇冷，将推高 10 年美债逼近 5% 压制科技股",
+        "label": "**✅ 兑现**"
+      },
+      "ordinal": 3,
+      "source_label": "untriggered",
+      "due": true,
+      "public_timing": "最早核实发布已过验真节点",
+      "first_component_at": "2026-11-25T02:00:00+08:00"
+    },
+    {
+      "locked": "2026-11-24 07:30",
+      "market": "美股",
+      "claim": "劝退在 11/25 05:00 财报前追高抢跑暴涨 20.5% 的戴尔科技（`DELL`），警惕重演惠普毛利受压",
+      "deadline": "2026-11-25 09:00",
+      "label": "**✅ 兑现**",
+      "conclusion": "戴尔正盘暴跌 -11.83%（295.28 美元），11/25 官收 297.06 美元；11/25 盘前一度报 278.56 美元，成功躲过财报前追高。",
+      "line": 17,
+      "kind": "财报事件及交易纪律",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L17"
+      },
+      "first_evidence": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L17",
+        "claim": "劝退在 11/25 05:00 财报前追高抢跑暴涨 20.5% 的戴尔科技（`DELL`），警惕重演惠普毛利受压",
+        "label": "**✅ 兑现**"
+      },
+      "ordinal": 4,
+      "source_label": "full",
+      "due": true,
+      "public_timing": "最早核实发布已过验真节点",
+      "first_component_at": "2026-11-24T22:30:00+08:00"
+    },
+    {
+      "locked": "2026-11-24 16:30",
+      "market": "A 股",
+      "claim": "央行 11/25 实施 8,000 亿中期借贷便利配 5,000 亿逆回购属年末稳资金而非收紧，10 年国债防守稳健",
+      "deadline": "2026-11-25 18:00",
+      "label": "**✅ 兑现**",
+      "conclusion": "09:20 全口径净投放 +3,210 亿，DR007 稳守 1.374%，在 4,926 股普跌日 10 年国债仅微变 +0.61 基点（1.5914%）、`511260` 仅 -0.15%。",
+      "line": 18,
+      "kind": "货币操作与债券判断",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L18"
+      },
+      "first_evidence": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L19",
+        "claim": "央行 11/25 实施 8,000 亿中期借贷便利配 5,000 亿逆回购属年末稳资金而非收紧，10 年国债防守稳健",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 5,
+      "source_label": "full",
+      "due": true,
+      "public_timing": "最早核实发布已过验真节点",
+      "first_component_at": "2026-11-25T09:20:00+08:00"
+    },
+    {
+      "locked": "2026-11-25 07:30",
+      "market": "美股",
+      "claim": "预警霍尔木兹遇袭推油价支撑能源底座（`CVX`/`XOM`），但消费信心跳升叠加今晚 21:30 核心通胀，科技反弹仍受高利率压制",
+      "deadline": "2026-11-26 07:30",
+      "label": "**✅ 兑现**",
+      "conclusion": "11/25 布油飙涨 +3.51% 至 94.61 美元，雪佛龙涨 +1.06%（校准官收 210.95 美元）、埃克森涨 +0.56%；核心通胀 3.3% 压制科技板块收跌 -0.82% 连续两日垫底、英伟达跌 -3.91%。",
+      "line": 19,
+      "kind": "行业及两只个股的混合判断",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L19"
+      },
+      "first_evidence": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L20",
+        "claim": "预警霍尔木兹遇袭推油价支撑能源底座（`CVX`/`XOM`），但消费信心跳升叠加今晚 21:30 核心通胀，科技反弹仍受高利率压制",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 6,
+      "source_label": "full",
+      "due": true,
+      "public_timing": "可证实在首个核验事项发生前可读",
+      "first_component_at": "2026-11-25T21:30:00+08:00"
+    },
+    {
+      "locked": "2026-11-25 18:00",
+      "market": "A 股",
+      "claim": "提醒海波转债（`123080`）明 11/26 为最后交易日（12/02 到期税前兑付 120 元），严防最后转股期误转股惨亏",
+      "deadline": "2026-11-26 18:00",
+      "label": "**⚠️ 部分兑现**",
+      "conclusion": "11/26 末日终盘收 119.90 元（+0.25%），对应转股价值仅 68.26 元，误转立亏 43.1%，核心排雷完全成立；因原稿将 12/01 到期日误标为 12/02（实为摘牌日），维持从严记部分兑现。",
+      "line": 20,
+      "kind": "转债日历及操作边界",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L20"
+      },
+      "first_evidence": {
+        "commit": "98b225ca397232ea93ec04e003b48b7c1b95d436",
+        "available_by": "2026-11-25T14:31:07Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45634827413",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/98b225ca397232ea93ec04e003b48b7c1b95d436/equity/daily/SCORECARD.md#L19",
+        "claim": "提醒海波转债（`123080`）明 11/26 为最后交易日（12/02 到期税前兑付 120 元），严防最后转股期误转股惨亏",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 7,
+      "source_label": "partial",
+      "due": true,
+      "public_timing": "可证实在首个核验事项发生前可读",
+      "first_component_at": "2026-11-26T09:30:00+08:00"
+    },
+    {
+      "locked": "2026-11-24 16:30",
+      "market": "A 股",
+      "claim": "预警寒武纪（`688256`）现折价 -19.9% 大宗且商务部暂缓两用禁令易诱发冲高回落，严禁追高芯片与小金属脉冲",
+      "deadline": "2026-11-26 18:00",
+      "label": "**✅ 兑现**",
+      "conclusion": "两日累计自 11/24 官收起寒武纪跌 -2.80%（收 942.85）、华虹 -15.47%、北方华创 -12.39%、中芯今日再跌 -4.51%，科创 50 连续下挫 -5.12% 与 -1.36%，成功规避芯片脉冲追高。",
+      "line": 21,
+      "kind": "盘中路径及交易纪律",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L21"
+      },
+      "first_evidence": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L23",
+        "claim": "预警寒武纪（`688256`）现折价 -19.9% 大宗且商务部暂缓两用禁令易诱发冲高回落，严禁追高芯片与小金属脉冲",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 8,
+      "source_label": "full",
+      "due": true,
+      "public_timing": "可证实发布时部分事项已发生",
+      "first_component_at": "2026-11-25T09:30:00+08:00"
+    },
+    {
+      "locked": "2026-11-26 07:30",
+      "market": "跨市",
+      "claim": "预警今晚美国感恩节休市与明晚黑五半日薄盘易现假突破，港股勿追 03:00 盲窗科网高开、A 股避开无美盘锚的 `159509` 复牌及沪铜续跌飞刀",
+      "deadline": "2026-11-27 18:00",
+      "label": "**⚠️ 部分兑现**",
+      "conclusion": "11/26 港股确现冲高回落假突破（恒科 3,515 跌回 3,417），但 11/27 遭国常会与工企利润 +20.1% 催化反转，`159509` 涨 +4.01%、沪铜返 93,660，故记部分兑现。",
+      "line": 22,
+      "kind": "多市场混合风险",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L22"
+      },
+      "first_evidence": {
+        "commit": "5c3efc5c6a67f5f14e19d981785be22e1f532bfb",
+        "available_by": "2026-11-26T03:02:03Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45746228538",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/5c3efc5c6a67f5f14e19d981785be22e1f532bfb/equity/daily/SCORECARD.md#L22",
+        "claim": "预警今晚美国感恩节休市与明晚黑五半日薄盘易现假突破，港股勿追 03:00 盲窗科网高开、A 股避开无美盘锚的 `159509` 复牌及沪铜续跌飞刀",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 9,
+      "source_label": "partial",
+      "due": true,
+      "public_timing": "可证实发布时部分事项已发生",
+      "first_component_at": "2026-11-26T09:30:00+08:00"
+    },
+    {
+      "locked": "2026-11-26 18:00",
+      "market": "跨市",
+      "claim": "预警明日（11/27）`159509` 等高溢价停牌美股基金复牌及老铺黄金（`06181`）除净存在回撤与贴权风险，美团（`03690`）盘后财报前不赌方向",
+      "deadline": "2026-11-27 18:00",
+      "label": "**❌ 证伪**",
+      "conclusion": "首次公开证伪：`159509` 复牌反涨 +4.01%（溢价扩至 +45.3%），老铺除净大涨 +7.51% 填权 87.65% 全程未贴权；仅美团经调净利 18.5 亿逊 22 亿预期印证不赌报，教训是切勿把高溢价/除净机械外推为次日必跌，应聚焦盈亏比排雷。",
+      "line": 23,
+      "kind": "基金及除息股风险",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L23"
+      },
+      "first_evidence": {
+        "commit": "426dcc145e8d9ad8b6a4a02b63a888f304205646",
+        "available_by": "2026-11-26T12:34:29Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45820801952",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/426dcc145e8d9ad8b6a4a02b63a888f304205646/equity/daily/SCORECARD.md#L23",
+        "claim": "预警明日（11/27）`159509` 等 6 只停牌高溢价美股基金复牌及老铺黄金（`06181`）除净存在回撤与贴权风险，美团（`03690`）盘后财报前不赌方向",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 10,
+      "source_label": "failed",
+      "due": true,
+      "public_timing": "可证实在首个核验事项发生前可读",
+      "first_component_at": "2026-11-27T09:30:00+08:00"
+    },
+    {
+      "locked": "2026-11-25 12:15",
+      "market": "港股",
+      "claim": "预警小米三季经调净利暴跌 -56.8% + 美商务部拉黑阿里新加坡子公司扰动恒生科技节奏，盯 11/27 美团财报",
+      "deadline": "2026-11-27 18:00",
+      "label": "**⚠️ 部分兑现**",
+      "conclusion": "11/25–26 恒科如期连弱至 3,417 且 11/27 盘后美团经调净利 18.50 亿逊预期约 16%，但 11/27 午后国常会首提国家队触发恒科暴拉 +6.45%，从严记部分兑现。",
+      "line": 24,
+      "kind": "盈利事实及市场风险",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L24"
+      },
+      "first_evidence": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L22",
+        "claim": "预警小米三季经调净利暴跌 -56.8% + 美商务部拉黑阿里新加坡子公司扰动恒生科技节奏，盯 11/27 美团财报",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 11,
+      "source_label": "partial",
+      "due": true,
+      "public_timing": "可证实发布时部分事项已发生",
+      "first_component_at": "2026-11-25T12:15:00+08:00"
+    },
+    {
+      "locked": "2026-11-24 18:00",
+      "market": "A 股",
+      "claim": "预警纳指科技 `159509`（溢价 40.69%）与纳指 `513100`（溢价约 20%）11/25 10:30 复牌后严禁接盘，防净值+溢价双杀",
+      "deadline": "2026-11-27 18:00",
+      "label": "**⚠️ 部分兑现**",
+      "conclusion": "11/25 复牌当日两只确大跌 -4.91% 与 -3.85%，截至 11/27 官收 2.775/2.108 仍低于 11/24 收盘（-0.47%/-1.08%），但溢价未坍塌反而扩至 +45.3%/+21.1% 并触发二次临停，从严记部分兑现。",
+      "line": 25,
+      "kind": "场内基金交易风险",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L25"
+      },
+      "first_evidence": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L24",
+        "claim": "预警纳指科技 `159509`（溢价 40.69%）与纳指 `513100`（溢价约 20%）11/25 10:30 复牌后严禁接盘，防净值+溢价双杀",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 12,
+      "source_label": "partial",
+      "due": true,
+      "public_timing": "可证实发布时部分事项已发生",
+      "first_component_at": "2026-11-25T10:30:00+08:00"
+    },
+    {
+      "locked": "2026-11-27 11:30",
+      "market": "跨市",
+      "claim": "预警午间亚盘纳指期指急涨 +2.36% 与 10 年美债反跳 4.910% 形成估值劈叉，提醒黑五全年最薄盘与 14 只高溢价复牌跨境美基均严禁追高",
+      "deadline": "2026-11-28 07:30",
+      "label": "**⚠️ 部分兑现**",
+      "conclusion": "10 年美债确续升至 4.94%、标普仅三成薄量未破年线且 `513100`/`501225` 触发二次临停，但黑五纳指 100 仍收涨 +2.61% 未在半日市下跌，从严记部分兑现。",
+      "line": 26,
+      "kind": "多市场及复牌风险",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L26"
+      },
+      "first_evidence": {
+        "commit": "672c200f7c7e5569df4bdb0cc326987ac252e4e4",
+        "available_by": "2026-11-27T05:09:23Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45944006160",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/672c200f7c7e5569df4bdb0cc326987ac252e4e4/equity/daily/SCORECARD.md#L24",
+        "claim": "预警午间亚盘纳指期指急涨 +2.36% 与 10 年美债反跳 4.910% 形成估值劈叉，提醒黑五全年最薄盘与 14 只高溢价复牌跨境美基均严禁追高",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 13,
+      "source_label": "partial",
+      "due": true,
+      "public_timing": "可证实发布时部分事项已发生",
+      "first_component_at": "2026-11-27T10:30:00+08:00"
+    },
+    {
+      "locked": "2026-11-27 18:00",
+      "market": "A 股",
+      "claim": "预警国常会首提国家队引爆 2 万亿放量后，中金所前 20 机构单日净空暴增 +18,058 手且下周一降保撞明晟剔除 22 股，沪深 300 4,025 第 2–3 日检验不追芯片脉冲",
+      "deadline": "2026-12-01 18:00",
+      "label": "⏳ 待验真",
+      "conclusion": "11/27 宽基份额净流入逾 395 亿但科创 50 `588000` 逆势赎回 -34.79 亿，检验下周一二沪深 300 能否连续放量收站 4,025。",
+      "line": 27,
+      "kind": "成交条件及仓位",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L27"
+      },
+      "first_evidence": {
+        "commit": "465f31d880aa21fc5b8d2a57c1ded17ccebbec93",
+        "available_by": "2026-11-27T12:59:02Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46003042525",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/465f31d880aa21fc5b8d2a57c1ded17ccebbec93/equity/daily/SCORECARD.md#L27",
+        "claim": "预警国常会首提国家队引爆 2 万亿放量后，中金所前 20 机构单日净空暴增 +18,058 手且下周一降保撞明晟剔除 22 股，沪深 300 4,025 第 2–3 日检验不追芯片脉冲",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 14,
+      "source_label": "pending",
+      "due": false,
+      "public_timing": "尚未到原文验真节点",
+      "first_component_at": null
+    },
+    {
+      "locked": "2026-11-24 07:30",
+      "market": "美股",
+      "claim": "11/25 21:30 美国 10 月核心通胀与 11/30 21:30 2,180 亿美元美债集中交割将带来流动性颠簸，不急追高科技",
+      "deadline": "2026-12-01 07:30",
+      "label": "⏳ 待验真",
+      "conclusion": "11/25 CCC 级利差扩至 1,417 基点、银行准备金破 2.98 万亿至 2.929 万亿且黑五联储早场回购 231.5 亿（午场归零），11/27 SOFR/TGA 待 12/01 核销并静待周一 815.1 亿净抽水终判。",
+      "line": 28,
+      "kind": "流动性及交易纪律",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L28"
+      },
+      "first_evidence": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L26",
+        "claim": "11/25 21:30 美国 10 月核心通胀与 11/30 21:30 2,180 亿美元美债集中交割将带来流动性颠簸，不急追高科技",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 15,
+      "source_label": "pending",
+      "due": false,
+      "public_timing": "尚未到原文验真节点",
+      "first_component_at": null
+    },
+    {
+      "locked": "2026-11-24 07:30",
+      "market": "跨市",
+      "claim": "11/30 尾盘明晟全球指数（MSCI）剔除 22 只 A 股、15 只港股及次日 05:00 剔除微策略（`MSTR`）存在被动砸盘压力",
+      "deadline": "2026-12-01 07:30",
+      "label": "⏳ 待验真",
+      "conclusion": "核实 `MSTR` 黑五收 81.62 美元，按周日早间 07:40 前一分钟收盘比特币 59,319.94 美元未实现亏损扩至 -137.29 亿（-21.37%），11/27 现货比特币基金终表流出 3.89 亿（仅作风险偏好参照），续盯周一三地剔除与 `03308` 被动流入。",
+      "line": 29,
+      "kind": "指数调仓及流量",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L29"
+      },
+      "first_evidence": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L27",
+        "claim": "11/30 尾盘明晟全球指数（MSCI）剔除 22 只 A 股、15 只港股及次日 05:00 剔除微策略（`MSTR`）存在被动砸盘压力",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 16,
+      "source_label": "pending",
+      "due": false,
+      "public_timing": "尚未到原文验真节点",
+      "first_component_at": null
+    },
+    {
+      "locked": "2026-11-28 07:30",
+      "market": "美股",
+      "claim": "预警黑五仅三成薄量反弹撞上 10 年美债 4.94%、银行储备破 2.98 万亿、常备回购 231.5 亿与周一 815.1 亿美债净抽水，标普 7,352 年线前绝不追高",
+      "deadline": "2026-12-01 07:30",
+      "label": "⏳ 待验真",
+      "conclusion": "英国海事 UKMTO 225-26 Update-001 确认登船者已离船、船员安全、船继续航行但仍提示谨慎，叠加周日油盟三会（时刻待定）、标普 05:11 降法国展望负面与周一 09:05 日央行植田演讲变量，检验五券美债交割后的标普走势与 10 年美债 5.0% 关口。",
+      "line": 30,
+      "kind": "缩量及仓位边界",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L30"
+      },
+      "first_evidence": {
+        "commit": "f15302bf912760cb62a22d22f2e85c20dc9507a2",
+        "available_by": "2026-11-28T03:17:45Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46102064984",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/f15302bf912760cb62a22d22f2e85c20dc9507a2/equity/daily/SCORECARD.md#L30",
+        "claim": "预警黑五仅三成薄量反弹撞上 10 年美债 4.94%、银行储备破 2.98 万亿、常备回购 231.5 亿与周一 815.1 亿美债净抽水，标普 7,352 年线前绝不追高",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 17,
+      "source_label": "pending",
+      "due": false,
+      "public_timing": "尚未到原文验真节点",
+      "first_component_at": null
+    },
+    {
+      "locked": "2026-11-28 07:30",
+      "market": "美股",
+      "claim": "揭示沃尔玛（`WMT`）50.8 倍滚动市盈率叠黑五高管申报拟售约 439 万美元（成交待核），维持高估观察，与周一停牌高溢价 `513300` 等跨境美基均坚决绕开",
+      "deadline": "2026-12-02 07:30",
+      "label": "⏳ 待验真",
+      "conclusion": "核验下周初 `WMT` 估值承压表现与 `513300` 周一 10:30 复牌后高溢价走势。",
+      "line": 31,
+      "kind": "估值及基金风险",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L31"
+      },
+      "first_evidence": {
+        "commit": "f15302bf912760cb62a22d22f2e85c20dc9507a2",
+        "available_by": "2026-11-28T03:17:45Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46102064984",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/f15302bf912760cb62a22d22f2e85c20dc9507a2/equity/daily/SCORECARD.md#L31",
+        "claim": "揭示沃尔玛（`WMT`）50.8 倍滚动市盈率叠黑五高管减持 439 万美元属高估伪防御，与周一停牌高溢价 `513300` 等跨境美基均坚决绕开",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 18,
+      "source_label": "pending",
+      "due": false,
+      "public_timing": "尚未到原文验真节点",
+      "first_component_at": null
+    },
+    {
+      "locked": "2026-11-25 07:30",
+      "market": "美股",
+      "claim": "预警黄金因芝商所提保急跌属挤泡沫而非趋势反转，存量底仓勿割肉（跨市门控校正：红灯停新仓 0%）",
+      "deadline": "2026-12-02 07:30",
+      "label": "⏳ 待验真",
+      "conclusion": "国际现货金单一历史日表 11/27 收 3,654.58 美元闯过同表前高 3,589.61 过第 4 关（报价头 3,652.11 另列）、道富 `GLD` 官净 332.98 美元且周五零流；圣路易斯联储 DFII10 11/25 官值 2.73% 与财政部 11/27 实际利率原表 2.79% 仍双锁 2/4 关红灯新仓 0%。",
+      "line": 32,
+      "kind": "非权益资产",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L32"
+      },
+      "first_evidence": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L21",
+        "claim": "预警黄金因芝商所提保急跌属挤泡沫而非趋势反转，存量底仓勿割肉（原稿曾建议低吸，已按跨市门控校正）",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 19,
+      "source_label": "pending",
+      "due": false,
+      "public_timing": "尚未到原文验真节点",
+      "first_component_at": null
+    },
+    {
+      "locked": "2026-11-25 12:15",
+      "market": "美股",
+      "claim": "紧盯美国医保第三轮药价落地对药企分化及联合健康（`UNH`）联邦调查与 11/16 新审计规则冲击",
+      "deadline": "2026-12-02 07:30",
+      "label": "⏳ 待验真",
+      "conclusion": "`UNH` 校准 11/25 收 346.19、11/27 黑五收 351.41（+1.51%，股息率 2.64%），续盯 12/07 除息与联邦监管进展。",
+      "line": 33,
+      "kind": "监管事件",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L33"
+      },
+      "first_evidence": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L25",
+        "claim": "紧盯美国医保第三轮药价落地对药企分化及联合健康（`UNH`）联邦调查与 11/16 新审计规则冲击",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 20,
+      "source_label": "pending",
+      "due": false,
+      "public_timing": "尚未到原文验真节点",
+      "first_component_at": null
+    },
+    {
+      "locked": "2026-11-24 07:30",
+      "market": "美股",
+      "claim": "紧盯 12/01–12/04 英伟达国会听证与10-Q 常规申报截止日及 12/02 12:59 黑石私募信贷基金（`BCRED`）赎回结果",
+      "deadline": "2026-12-04 07:30",
+      "label": "⏳ 待验真",
+      "conclusion": "`NVDA` 黑五盘中跌 -2.62% 后薄量收 150.49（+0.80%，盘后及美证监会文件零突袭）；静待下周听证、季报与黑石赎回。",
+      "line": 34,
+      "kind": "事件日历",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L34"
+      },
+      "first_evidence": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L29",
+        "claim": "紧盯 12/01–12/04 英伟达国会听证与季报延期死线及 12/02 12:59 黑石私募信贷基金（`BCRED`）赎回结果",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 21,
+      "source_label": "pending",
+      "due": false,
+      "public_timing": "尚未到原文验真节点",
+      "first_component_at": null
+    },
+    {
+      "locked": "2026-11-25 12:15",
+      "market": "港股",
+      "claim": "揭示宁德时代 H 股（`03750`）罕见较 A 股倒挂溢价逾两成，提醒有 A 股账户者绝不在港股追高接盘",
+      "deadline": "2026-12-07 18:00",
+      "label": "⏳ 待验真",
+      "conclusion": "11/27 官收 H 股 314.20 港元仍较 A 股 215.89 元倒挂 -19.7%，且公司只回购便宜 A 股；留待 12/07 算账。",
+      "line": 35,
+      "kind": "两地估值及交易纪律",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L35"
+      },
+      "first_evidence": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L18",
+        "claim": "揭示宁德时代 H 股（`03750`）罕见较 A 股倒挂溢价逾两成，提醒有 A 股账户者绝不在港股追高接盘",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 22,
+      "source_label": "pending",
+      "due": false,
+      "public_timing": "尚未到原文验真节点",
+      "first_component_at": null
+    },
+    {
+      "locked": "2026-11-25 12:15",
+      "market": "港股",
+      "claim": "12/04 尾盘恒生系列合并季检（恒指权重调整影响汇丰/建行 + 恒科 30 扩 50 新纳 20 股）合计超 125 亿美元流，16:06 勿追高",
+      "deadline": "2026-12-07 18:00",
+      "label": "⏳ 待验真",
+      "conclusion": "核查 12/04 尾盘调仓波动与宁德倒挂价差是否借利好兑现收窄（中际旭创已翻正至 +0.9%）。",
+      "line": 36,
+      "kind": "指数调仓及流量",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L36"
+      },
+      "first_evidence": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L28",
+        "claim": "12/04 尾盘恒生系列合并季检（恒指权重调整影响汇丰/建行 + 恒科 30 扩 50 新纳 20 股）合计超 125 亿美元流，16:06 勿追高",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 23,
+      "source_label": "pending",
+      "due": false,
+      "public_timing": "尚未到原文验真节点",
+      "first_component_at": null
+    },
+    {
+      "locked": "2026-11-25 12:15",
+      "market": "三市",
+      "claim": "12/07 美对外投资规则截止 + 12/10–18 四大央行密集议息 + 12/18 四巫日落地前维持三市红灯防守，12/21 后择机解锁进攻",
+      "deadline": "2026-12-21 07:30",
+      "label": "⏳ 待验真",
+      "conclusion": "届时统一核验港汇 7.85/总结余 400 亿底线与三市红灯防守体验。",
+      "line": 37,
+      "kind": "仓位及宏观事件",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L37"
+      },
+      "first_evidence": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L30",
+        "claim": "12/07 美对外投资规则截止 + 12/10–18 四大央行密集议息 + 12/18 四巫日落地前维持三市红灯防守，12/21 后择机解锁进攻",
+        "label": "⏳ 待验真"
+      },
+      "ordinal": 24,
+      "source_label": "pending",
+      "due": false,
+      "public_timing": "尚未到原文验真节点",
+      "first_component_at": null
+    }
+  ],
+  "focus_summary": {
+    "market_sessions": 16,
+    "session_status": {
+      "开盘前无本仓发布凭证": 8,
+      "已核表格": 6,
+      "当时最近一期无可提取的四色焦点股表": 2
+    },
+    "row_status": {
+      "可复算": 34
+    },
+    "rows": 34,
+    "usable": 34,
+    "stocks": 23,
+    "dates": 3,
+    "matched_market_sessions": 6,
+    "base_outperformed": 2,
+    "equal_weight_mean_spread_pp": -1.37625,
+    "groups": {
+      "底座": {
+        "n": 15,
+        "up": 9,
+        "down": 6,
+        "flat": 0,
+        "mean_open_close_pct": 0.07369,
+        "mean_open_low_pct": -1.2236,
+        "mean_range_pct": 2.46138
+      },
+      "未来主攻": {
+        "n": 5,
+        "up": 1,
+        "down": 4,
+        "flat": 0,
+        "mean_open_close_pct": -0.03659,
+        "mean_open_low_pct": -2.0658,
+        "mean_range_pct": 4.46233
+      },
+      "分歧观察": {
+        "n": 6,
+        "up": 3,
+        "down": 3,
+        "flat": 0,
+        "mean_open_close_pct": 5.14293,
+        "mean_open_low_pct": -2.10308,
+        "mean_range_pct": 9.0548
+      },
+      "高危回避": {
+        "n": 8,
+        "up": 5,
+        "down": 3,
+        "flat": 0,
+        "mean_open_close_pct": 2.21653,
+        "mean_open_low_pct": -2.47683,
+        "mean_range_pct": 6.52331
+      }
+    },
+    "interpretation": "按开盘前最新公开版完整抽取四色表。档案行情来自腾讯，覆盖开收涨幅、开盘至最低和高低振幅。封存的双源复核另以未复权报价计算，除息前的百分比存在差异。风险分组未指定逐股预测期限或涨跌概率，样本集中且同股重复。"
+  },
+  "focus_sessions": [
+    {
+      "market": "a_share",
+      "date": "2026-11-23",
+      "opens_at": "2026-11-23T09:30:00+08:00",
+      "rows": [],
+      "status": "开盘前无本仓发布凭证",
+      "base_minus_avoid_pp": null
+    },
+    {
+      "market": "a_share",
+      "date": "2026-11-24",
+      "opens_at": "2026-11-24T09:30:00+08:00",
+      "rows": [],
+      "status": "开盘前无本仓发布凭证",
+      "base_minus_avoid_pp": null
+    },
+    {
+      "market": "a_share",
+      "date": "2026-11-25",
+      "opens_at": "2026-11-25T09:30:00+08:00",
+      "rows": [],
+      "status": "开盘前无本仓发布凭证",
+      "base_minus_avoid_pp": null
+    },
+    {
+      "market": "a_share",
+      "date": "2026-11-26",
+      "opens_at": "2026-11-26T09:30:00+08:00",
+      "rows": [
+        {
+          "line": 73,
+          "code": "000333",
+          "label": "底座",
+          "quote": "| **🟢 当下底座**<br>美的集团 `000333`<br>*家电现金奶牛 · 低波动* | 普跌日微跌 -0.10% 收 94.14 元展现硬抗跌；后天 11/27 为中期每 10 股派 5 元股权登记日。<br>⚠️ 坑：持股 ≤1 月卖倒扣 20% 分红税，忌短线抢权。 | 底仓不足逢小跌分批吸、长持免税；绝不为吃息短炒。 |",
+          "source": {
+            "commit": "5107eb13ba58a98105f38ee54a3c7b47c896f05d",
+            "available_by": "2026-11-25T20:53:00Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45699083474",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/5107eb13ba58a98105f38ee54a3c7b47c896f05d/equity/daily/2026-11-25_1800_a_share_r2.md#L73"
+          },
+          "name": "美的集团",
+          "bar": {
+            "open": 94.29,
+            "high": 95.2,
+            "low": 93.5,
+            "close": 94.51,
+            "volume": 233588,
+            "date": "2026-11-26",
+            "code": "000333",
+            "provider": "tencent_newfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_a.json"
+          },
+          "status": "可复算",
+          "open_close_pct": 0.23332,
+          "open_low_pct": -0.83784,
+          "range_pct": 1.80295
+        },
+        {
+          "line": 74,
+          "code": "600036",
+          "label": "底座",
+          "quote": "| **🟢 当下底座**<br>招商银行 `600036`<br>*零售银行龙头 · A 折 H 股* | 官收 43.20 元（-0.74%），同口径较 H 股 `03968`（52.80 港元）仍倒挂折价 -4.35%，买 A 比港更划算。<br>⚠️ 坑：净息差低位磨底，靠长期高股息复利胜出。 | 稳守红利蓝筹防弹衣，有 A 股账户者优先在 A 股配置。 |",
+          "source": {
+            "commit": "5107eb13ba58a98105f38ee54a3c7b47c896f05d",
+            "available_by": "2026-11-25T20:53:00Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45699083474",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/5107eb13ba58a98105f38ee54a3c7b47c896f05d/equity/daily/2026-11-25_1800_a_share_r2.md#L74"
+          },
+          "name": "招商银行",
+          "bar": {
+            "open": 43.25,
+            "high": 43.62,
+            "low": 43.02,
+            "close": 43.38,
+            "volume": 882484,
+            "date": "2026-11-26",
+            "code": "600036",
+            "provider": "tencent_newfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_a.json"
+          },
+          "status": "可复算",
+          "open_close_pct": 0.30058,
+          "open_low_pct": -0.53179,
+          "range_pct": 1.38728
+        },
+        {
+          "line": 75,
+          "code": "603259",
+          "label": "底座",
+          "quote": "| **🟢 当下底座**<br>药明康德 `603259`<br>*医药外包龙头 · A 折 H 股* | 官收 142.79 元（-1.05%），已移出美国国防清单且较 H 股 `02359` 倒挂折价 -9.43%，申万医药今获主力净买居首。<br>⚠️ 坑：海外地缘噪音仍偶有扰动，须控单股上限。 | 医药防弹衣优质底仓，A 股显著便宜于港股，小跌慢吸。 |",
+          "source": {
+            "commit": "5107eb13ba58a98105f38ee54a3c7b47c896f05d",
+            "available_by": "2026-11-25T20:53:00Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45699083474",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/5107eb13ba58a98105f38ee54a3c7b47c896f05d/equity/daily/2026-11-25_1800_a_share_r2.md#L75"
+          },
+          "name": "药明康德",
+          "bar": {
+            "open": 144.89,
+            "high": 148.22,
+            "low": 143.08,
+            "close": 147.0,
+            "volume": 306905,
+            "date": "2026-11-26",
+            "code": "603259",
+            "provider": "tencent_newfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_a.json"
+          },
+          "status": "可复算",
+          "open_close_pct": 1.45628,
+          "open_low_pct": -1.24922,
+          "range_pct": 3.54752
+        },
+        {
+          "line": 76,
+          "code": "300750",
+          "label": "未来主攻",
+          "quote": "| **🔵 🔒未来主攻**<br>宁德时代 `300750`<br>*电池全球霸主 · 创业板 10 万+2 年* | 官收 208.42 元（-8.33%），碳酸锂期货跌逾 8% 叠加海外排产担忧引发重挫，当日回购近 1 亿元；仍较 H 股折价 -17.6%。<br>⚠️ 坑：短线恐慌未完全出清，切忌单日大跌后立刻满手接刀。 | 保持锁定放自选！有 A 股户未来也只看 A 股，等企稳与 12/21 后再解锁。 |",
+          "source": {
+            "commit": "5107eb13ba58a98105f38ee54a3c7b47c896f05d",
+            "available_by": "2026-11-25T20:53:00Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45699083474",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/5107eb13ba58a98105f38ee54a3c7b47c896f05d/equity/daily/2026-11-25_1800_a_share_r2.md#L76"
+          },
+          "name": "宁德时代",
+          "bar": {
+            "open": 208.42,
+            "high": 209.99,
+            "low": 202.35,
+            "close": 204.22,
+            "volume": 642018,
+            "date": "2026-11-26",
+            "code": "300750",
+            "provider": "tencent_newfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_a.json"
+          },
+          "status": "可复算",
+          "open_close_pct": -2.01516,
+          "open_low_pct": -2.91239,
+          "range_pct": 3.66568
+        },
+        {
+          "line": 77,
+          "code": "002371",
+          "label": "分歧观察",
+          "quote": "| **🟡 分歧观察**<br>北方华创 `002371`<br>*半导体设备龙头 · 高波动* | 官收 495.00 元（-9.55%），随美股芯片暴跌与华虹（-13.89%）、寒武纪（-6.40%）集体承压，电子单日失血 183 亿。<br>⚠️ 坑：一手近 5 万元且外盘纳指盘前续跌近 3%，惯性承压未完。 | 严禁伸手接飞刀！继续放观察池等外盘科技出清。 |",
+          "source": {
+            "commit": "5107eb13ba58a98105f38ee54a3c7b47c896f05d",
+            "available_by": "2026-11-25T20:53:00Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45699083474",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/5107eb13ba58a98105f38ee54a3c7b47c896f05d/equity/daily/2026-11-25_1800_a_share_r2.md#L77"
+          },
+          "name": "北方华创",
+          "bar": {
+            "open": 499.5,
+            "high": 500.1,
+            "low": 472.0,
+            "close": 479.44,
+            "volume": 133028,
+            "date": "2026-11-26",
+            "code": "002371",
+            "provider": "tencent_newfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_a.json"
+          },
+          "status": "可复算",
+          "open_close_pct": -4.01602,
+          "open_low_pct": -5.50551,
+          "range_pct": 5.62563
+        },
+        {
+          "line": 78,
+          "code": "600547",
+          "label": "高危回避",
+          "quote": "| **🔴 高危回避**<br>山东黄金 `600547`<br>*黄金矿企 · 基本面承压* | 官收 22.60 元（-0.66%）；三季受自产金下滑拖累现上市首亏，且黄金今晚四关过一关红灯停、严禁新买黄金资产。<br>⚠️ 坑：既有业绩硬伤又叠加金价破 3,500 美元逆风。 | 坚决绕开不碰，绝不借单日抗跌幻想抄底。 |",
+          "source": {
+            "commit": "5107eb13ba58a98105f38ee54a3c7b47c896f05d",
+            "available_by": "2026-11-25T20:53:00Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45699083474",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/5107eb13ba58a98105f38ee54a3c7b47c896f05d/equity/daily/2026-11-25_1800_a_share_r2.md#L78"
+          },
+          "name": "山东黄金",
+          "bar": {
+            "open": 23.02,
+            "high": 23.78,
+            "low": 22.84,
+            "close": 23.3,
+            "volume": 683370,
+            "date": "2026-11-26",
+            "code": "600547",
+            "provider": "tencent_newfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_a.json"
+          },
+          "status": "可复算",
+          "open_close_pct": 1.21633,
+          "open_low_pct": -0.78193,
+          "range_pct": 4.08341
+        }
+      ],
+      "source": {
+        "commit": "5107eb13ba58a98105f38ee54a3c7b47c896f05d",
+        "available_by": "2026-11-25T20:53:00Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45699083474",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/5107eb13ba58a98105f38ee54a3c7b47c896f05d/equity/daily/2026-11-25_1800_a_share_r2.md#L1"
+      },
+      "report_path": "equity/daily/2026-11-25_1800_a_share_r2.md",
+      "status": "已核表格",
+      "base_minus_avoid_pp": -0.55294
+    },
+    {
+      "market": "a_share",
+      "date": "2026-11-27",
+      "opens_at": "2026-11-27T09:30:00+08:00",
+      "rows": [
+        {
+          "line": 68,
+          "code": "000333",
+          "label": "底座",
+          "quote": "| **🟢 当下底座**<br>美的集团 `000333`<br>收 94.51（+0.39%） | 全球白电王者+工业楼宇 B 端第二曲线；前三季经营现金流 401.9 亿、有息债极低；市盈率 15.2 倍、**按 4.30 元年息现价实算股息率 4.55%**，较 H 股 `00300` 仅溢价 +7.5%。 | 65–130 亿全注销回购已落地 121.06 亿；**今 11/27 中期 10 派 5 股权登记（11/30 除息参考价 94.03 元）**；证伪线：内销断崖；忌短线抢权交 20% 税，除息后回踩 82–86 慢吸（`510300`）。 |",
+          "source": {
+            "commit": "a8fe9484b129d5212b8b844c94e49bef99a49712",
+            "available_by": "2026-11-27T00:49:18Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45918894125",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/a8fe9484b129d5212b8b844c94e49bef99a49712/equity/daily/2026-11-27_0730_a_share.md#L68"
+          },
+          "name": "美的集团",
+          "bar": {
+            "open": 94.94,
+            "high": 94.94,
+            "low": 91.63,
+            "close": 92.99,
+            "volume": 487586,
+            "date": "2026-11-27",
+            "code": "000333",
+            "provider": "tencent_newfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_a.json"
+          },
+          "status": "可复算",
+          "open_close_pct": -2.05393,
+          "open_low_pct": -3.48641,
+          "range_pct": 3.48641
+        },
+        {
+          "line": 69,
+          "code": "600036",
+          "label": "底座",
+          "quote": "| **🟢 当下底座**<br>招商银行 `600036`<br>收 43.54（+0.79%） | 零售财富管理与低成本活期存款壁垒深；拨备厚、无债墙压力；市盈率 7.3 倍（股息率近 4.6% 远胜 1.59% 国债），较 H 股倒挂 -5.2%。 | 分红率稳定逾 35%、长线险资重仓；盯息差企稳与年报分红；证伪线：不良陡升或息差失守 1.6%；动作：A 股比 H 股便宜，回踩 41–42 慢吸（替身 `516310`）。 |",
+          "source": {
+            "commit": "a8fe9484b129d5212b8b844c94e49bef99a49712",
+            "available_by": "2026-11-27T00:49:18Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45918894125",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/a8fe9484b129d5212b8b844c94e49bef99a49712/equity/daily/2026-11-27_0730_a_share.md#L69"
+          },
+          "name": "招商银行",
+          "bar": {
+            "open": 43.49,
+            "high": 43.5,
+            "low": 42.12,
+            "close": 42.58,
+            "volume": 1416776,
+            "date": "2026-11-27",
+            "code": "600036",
+            "provider": "tencent_newfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_a.json"
+          },
+          "status": "可复算",
+          "open_close_pct": -2.09244,
+          "open_low_pct": -3.15015,
+          "range_pct": 3.17314
+        },
+        {
+          "line": 70,
+          "code": "601088",
+          "label": "底座",
+          "quote": "| **🟢 当下底座**<br>中国神华 `601088`<br>收 53.00（+2.28%） | 煤电港航一体化闭环、长协平滑波动；净现金充裕无债墙；创 19 年新高后市盈率 19.0 倍，较 H 股溢价 +50.0%（H 仅 12.7 倍）。 | 分红率超 70%、央企市值管理标杆；盯冬季耗煤与电价签约；证伪线：长协煤价大跌；动作：底仓稳拿不追新高，离岸优先配 H 股 `01088`（替身 `515180`）。 |",
+          "source": {
+            "commit": "a8fe9484b129d5212b8b844c94e49bef99a49712",
+            "available_by": "2026-11-27T00:49:18Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45918894125",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/a8fe9484b129d5212b8b844c94e49bef99a49712/equity/daily/2026-11-27_0730_a_share.md#L70"
+          },
+          "name": "中国神华",
+          "bar": {
+            "open": 52.5,
+            "high": 52.7,
+            "low": 50.01,
+            "close": 50.86,
+            "volume": 556057,
+            "date": "2026-11-27",
+            "code": "601088",
+            "provider": "tencent_newfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_a.json"
+          },
+          "status": "可复算",
+          "open_close_pct": -3.12381,
+          "open_low_pct": -4.74286,
+          "range_pct": 5.12381
+        },
+        {
+          "line": 71,
+          "code": "300750",
+          "label": "未来主攻",
+          "quote": "| **🔵 🔒未来主攻**<br>宁德时代 `300750`<br>收 204.22（-2.02%） | 全球动力与储能电池市占第一；自由现金流充沛；市盈率 10.8 倍，较 H 股倒挂 -19.7%（H 13.4 倍）。 | **昨夜公告回购 14.77 万股仅买便宜 A 股（2,999 万）、零回购溢价 H 股**；盯排产与 12/04 恒科扩容；证伪线：欧洲市占骤降；锁仓等企稳（锚 185–195，替身 `159755`）。 |",
+          "source": {
+            "commit": "a8fe9484b129d5212b8b844c94e49bef99a49712",
+            "available_by": "2026-11-27T00:49:18Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45918894125",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/a8fe9484b129d5212b8b844c94e49bef99a49712/equity/daily/2026-11-27_0730_a_share.md#L71"
+          },
+          "name": "宁德时代",
+          "bar": {
+            "open": 206.0,
+            "high": 217.87,
+            "low": 200.16,
+            "close": 215.89,
+            "volume": 725108,
+            "date": "2026-11-27",
+            "code": "300750",
+            "provider": "tencent_newfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_a.json"
+          },
+          "status": "可复算",
+          "open_close_pct": 4.80097,
+          "open_low_pct": -2.83495,
+          "range_pct": 8.59709
+        },
+        {
+          "line": 72,
+          "code": "688256",
+          "label": "分歧观察",
+          "quote": "| **🟡 分歧观察**<br>寒武纪 `688256`<br>收 942.85（+3.85%） | 国产云端算力芯片稀缺标的；仍处高研发投入期、自由现金流偏弱；高估值博弈远期份额，两日仍累跌 -2.80%。 | 折价 -19.9% 大宗交易暴露筹码松动；盯明日商务部 59 号公告与四季交付；证伪线：大客户订单不及预期；动作：科创高波严禁追反抽（替身 `588200`）。 |",
+          "source": {
+            "commit": "a8fe9484b129d5212b8b844c94e49bef99a49712",
+            "available_by": "2026-11-27T00:49:18Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45918894125",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/a8fe9484b129d5212b8b844c94e49bef99a49712/equity/daily/2026-11-27_0730_a_share.md#L72"
+          },
+          "name": "寒武纪",
+          "bar": {
+            "open": 949.95,
+            "high": 1126.88,
+            "low": 942.0,
+            "close": 1118.99,
+            "volume": 17934419,
+            "date": "2026-11-27",
+            "code": "688256",
+            "provider": "tencent_newfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_a.json"
+          },
+          "status": "可复算",
+          "open_close_pct": 17.79462,
+          "open_low_pct": -0.83689,
+          "range_pct": 19.46208
+        },
+        {
+          "line": 73,
+          "code": "600547",
+          "label": "高危回避",
+          "quote": "| **🔴 高危回避**<br>山东黄金 `600547`<br>收 23.30（+3.10%） | 国内纯金矿龙头但全年产金指引下调至 36–38 吨；三季首亏 -3.63 亿；**归母市盈率 27.1 倍（扣永续债息后真实普通股市盈率 31.0 倍）**、股息仅 1.20%、AH 溢价 +75.2%，**受黄金红灯停约束**。 | 11/26 仅回购 5 万股（四日累计仅占下限 3.8%），说明会纪要待挂网；证伪线：四季续亏；动作：严守黄金及金矿新仓 0%。 |",
+          "source": {
+            "commit": "a8fe9484b129d5212b8b844c94e49bef99a49712",
+            "available_by": "2026-11-27T00:49:18Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45918894125",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/a8fe9484b129d5212b8b844c94e49bef99a49712/equity/daily/2026-11-27_0730_a_share.md#L73"
+          },
+          "name": "山东黄金",
+          "bar": {
+            "open": 23.5,
+            "high": 24.37,
+            "low": 22.84,
+            "close": 24.37,
+            "volume": 826004,
+            "date": "2026-11-27",
+            "code": "600547",
+            "provider": "tencent_newfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_a.json"
+          },
+          "status": "可复算",
+          "open_close_pct": 3.70213,
+          "open_low_pct": -2.80851,
+          "range_pct": 6.51064
+        }
+      ],
+      "source": {
+        "commit": "a8fe9484b129d5212b8b844c94e49bef99a49712",
+        "available_by": "2026-11-27T00:49:18Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45918894125",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/a8fe9484b129d5212b8b844c94e49bef99a49712/equity/daily/2026-11-27_0730_a_share.md#L1"
+      },
+      "report_path": "equity/daily/2026-11-27_0730_a_share.md",
+      "status": "已核表格",
+      "base_minus_avoid_pp": -6.12552
+    },
+    {
+      "market": "a_share",
+      "date": "2026-11-30",
+      "opens_at": "2026-11-30T09:30:00+08:00",
+      "rows": [],
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/2026-11-29_1800_a_share_r3.md#L1"
+      },
+      "report_path": "equity/daily/2026-11-29_1800_a_share_r3.md",
+      "status": "当时最近一期无可提取的四色焦点股表",
+      "base_minus_avoid_pp": null
+    },
+    {
+      "market": "hk_stock",
+      "date": "2026-11-23",
+      "opens_at": "2026-11-23T09:30:00+08:00",
+      "rows": [],
+      "status": "开盘前无本仓发布凭证",
+      "base_minus_avoid_pp": null
+    },
+    {
+      "market": "hk_stock",
+      "date": "2026-11-24",
+      "opens_at": "2026-11-24T09:30:00+08:00",
+      "rows": [],
+      "status": "开盘前无本仓发布凭证",
+      "base_minus_avoid_pp": null
+    },
+    {
+      "market": "hk_stock",
+      "date": "2026-11-25",
+      "opens_at": "2026-11-25T09:30:00+08:00",
+      "rows": [],
+      "status": "开盘前无本仓发布凭证",
+      "base_minus_avoid_pp": null
+    },
+    {
+      "market": "hk_stock",
+      "date": "2026-11-26",
+      "opens_at": "2026-11-26T09:30:00+08:00",
+      "rows": [
+        {
+          "line": 71,
+          "code": "00883.HK",
+          "label": "底座",
+          "quote": "| **🟢 当下底座**<br>中国海油 `00883`<br>*低成本海上油气高息王 · 一手 2.06 万* | 官收 20.64 港元（-1.05%），较 A 股折价逾四成（AH 溢价 +69.2%）；布油实时升至 92.47 美元强撑盈利。 | **动作**：能源高息压舱石，离岸端逢回调分批吸。<br>**风险**：属内地居民红筹，港股通综合红利税高达 28%（离岸仅 10%）；港股通可用 20% 税中石油 `00857` 替代。 |",
+          "source": {
+            "commit": "5107eb13ba58a98105f38ee54a3c7b47c896f05d",
+            "available_by": "2026-11-25T20:53:00Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45699083474",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/5107eb13ba58a98105f38ee54a3c7b47c896f05d/equity/daily/2026-11-25_1800_hk_stock_r2.md#L71"
+          },
+          "name": "中国海油",
+          "bar": {
+            "open": 21.0,
+            "high": 21.74,
+            "low": 20.98,
+            "close": 21.32,
+            "volume": 83004718,
+            "date": "2026-11-26",
+            "code": "00883.HK",
+            "provider": "tencent_hkfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_hk.json"
+          },
+          "status": "可复算",
+          "open_close_pct": 1.52381,
+          "open_low_pct": -0.09524,
+          "range_pct": 3.61905
+        },
+        {
+          "line": 72,
+          "code": "00005.HK",
+          "label": "底座",
+          "quote": "| **🟢 当下底座**<br>汇丰控股 `00005`<br>*跨国银行高息奶牛 · 一手 5.14 万* | 官收 128.60 港元（-1.53%），成香港数字资产结算平台首批直连大行，高息叠加回购护城河稳固。 | **动作**：联汇高拆息天然受益者，离岸 0% 股息预扣，底仓稳守。<br>**风险**：单手逾 5.1 万港元门槛偏高，欧美后续降息周期将压缩净息差。 |",
+          "source": {
+            "commit": "5107eb13ba58a98105f38ee54a3c7b47c896f05d",
+            "available_by": "2026-11-25T20:53:00Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45699083474",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/5107eb13ba58a98105f38ee54a3c7b47c896f05d/equity/daily/2026-11-25_1800_hk_stock_r2.md#L72"
+          },
+          "name": "汇丰控股",
+          "bar": {
+            "open": 128.9,
+            "high": 130.0,
+            "low": 128.2,
+            "close": 128.4,
+            "volume": 10967184,
+            "date": "2026-11-26",
+            "code": "00005.HK",
+            "provider": "tencent_hkfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_hk.json"
+          },
+          "status": "可复算",
+          "open_close_pct": -0.3879,
+          "open_low_pct": -0.54306,
+          "range_pct": 1.39643
+        },
+        {
+          "line": 73,
+          "code": "09988.HK",
+          "label": "未来主攻",
+          "quote": "| **🔵 🔒未来主攻**<br>阿里巴巴 `09988`<br>*电商与阿里云 AI 双核 · 一手 0.81 万* | 官收 81.20 港元（-1.22%），美《联邦公报》今日正式刊发新加坡子公司实体清单，南向净卖 3.57 亿。 | **动作**：继续上锁放自选！不接情绪飞刀，耐心等回踩 **75 港元下方** 安全锚点再看。<br>**风险**：海外算力合规扰动未消，短线振幅仍大。 |",
+          "source": {
+            "commit": "5107eb13ba58a98105f38ee54a3c7b47c896f05d",
+            "available_by": "2026-11-25T20:53:00Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45699083474",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/5107eb13ba58a98105f38ee54a3c7b47c896f05d/equity/daily/2026-11-25_1800_hk_stock_r2.md#L73"
+          },
+          "name": "阿里巴巴",
+          "bar": {
+            "open": 83.65,
+            "high": 85.1,
+            "low": 82.5,
+            "close": 82.5,
+            "volume": 82927901,
+            "date": "2026-11-26",
+            "code": "09988.HK",
+            "provider": "tencent_hkfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_hk.json"
+          },
+          "status": "可复算",
+          "open_close_pct": -1.37478,
+          "open_low_pct": -1.37478,
+          "range_pct": 3.10819
+        },
+        {
+          "line": 74,
+          "code": "02899.HK",
+          "label": "未来主攻",
+          "quote": "| **🔵 🔒未来主攻**<br>紫金矿业 `02899`<br>*金铜矿业龙头 · 一手 500 股约 1.13 万港元* | 官收 22.60 港元（-3.34%），沪铜大跌 -6.34% 破 9 万与现货金破 3,500 短压股价，母公司披露回购 1.73 亿 A 股。 | **动作**：继续上锁！黄金红灯期严禁抢跑，耐心等回踩 **21 港元下方** 安全锚且铜金企稳。<br>**风险**：金属顺周期高波动，AH 溢价扩至 +18.8%。 |",
+          "source": {
+            "commit": "5107eb13ba58a98105f38ee54a3c7b47c896f05d",
+            "available_by": "2026-11-25T20:53:00Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45699083474",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/5107eb13ba58a98105f38ee54a3c7b47c896f05d/equity/daily/2026-11-25_1800_hk_stock_r2.md#L74"
+          },
+          "name": "紫金矿业",
+          "bar": {
+            "open": 23.38,
+            "high": 24.12,
+            "low": 23.2,
+            "close": 23.22,
+            "volume": 58528368,
+            "date": "2026-11-26",
+            "code": "02899.HK",
+            "provider": "tencent_hkfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_hk.json"
+          },
+          "status": "可复算",
+          "open_close_pct": -0.68435,
+          "open_low_pct": -0.76989,
+          "range_pct": 3.93499
+        },
+        {
+          "line": 75,
+          "code": "03690.HK",
+          "label": "分歧观察",
+          "quote": "| **🟡 分歧观察**<br>美团 `03690`<br>*本地生活龙头 · 一手 0.61 万* | 官收 61.45 港元（-4.28%），周五 11/27 盘后发三季报前遭 12.47 亿高额沽空（占成交 24.6%）。 | **动作**：财报前绝不押注单边方向，放观察池等周五盘后业绩明牌。<br>**风险**：恒科扩容权重摊薄叠加外卖竞争担忧，绩后易剧烈跳空。 |",
+          "source": {
+            "commit": "5107eb13ba58a98105f38ee54a3c7b47c896f05d",
+            "available_by": "2026-11-25T20:53:00Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45699083474",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/5107eb13ba58a98105f38ee54a3c7b47c896f05d/equity/daily/2026-11-25_1800_hk_stock_r2.md#L75"
+          },
+          "name": "美团",
+          "bar": {
+            "open": 63.15,
+            "high": 64.9,
+            "low": 62.65,
+            "close": 62.7,
+            "volume": 57115727,
+            "date": "2026-11-26",
+            "code": "03690.HK",
+            "provider": "tencent_hkfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_hk.json"
+          },
+          "status": "可复算",
+          "open_close_pct": -0.71259,
+          "open_low_pct": -0.79177,
+          "range_pct": 3.56295
+        },
+        {
+          "line": 76,
+          "code": "06181.HK",
+          "label": "高危回避",
+          "quote": "| **🔴 高危回避**<br>老铺黄金 `06181`<br>*高端古法金饰 · 一手 2.65 万* | 官收 265.40 港元（-2.64%），今日股东会 99.995% 通过每股 18.02 元中期息（折 21.05 港元，周五 11/27 除净）。 | **动作**：严禁为吃 7.9% 单次分红盲目抢权接盘（周大福绩后亦跌 -3.05% 遭四家大行降目标）。<br>**风险**：金价跌破 3,500 美元叠加除净后贴权与盈利降速风险。 |",
+          "source": {
+            "commit": "5107eb13ba58a98105f38ee54a3c7b47c896f05d",
+            "available_by": "2026-11-25T20:53:00Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45699083474",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/5107eb13ba58a98105f38ee54a3c7b47c896f05d/equity/daily/2026-11-25_1800_hk_stock_r2.md#L76"
+          },
+          "name": "老铺黄金",
+          "bar": {
+            "open": 248.55,
+            "high": 254.75,
+            "low": 243.35,
+            "close": 245.75,
+            "volume": 1046190,
+            "date": "2026-11-26",
+            "code": "06181.HK",
+            "provider": "tencent_hkfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_hk.json"
+          },
+          "status": "可复算",
+          "open_close_pct": -1.12653,
+          "open_low_pct": -2.09213,
+          "range_pct": 4.5866
+        }
+      ],
+      "source": {
+        "commit": "5107eb13ba58a98105f38ee54a3c7b47c896f05d",
+        "available_by": "2026-11-25T20:53:00Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45699083474",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/5107eb13ba58a98105f38ee54a3c7b47c896f05d/equity/daily/2026-11-25_1800_hk_stock_r2.md#L1"
+      },
+      "report_path": "equity/daily/2026-11-25_1800_hk_stock_r2.md",
+      "status": "已核表格",
+      "base_minus_avoid_pp": 1.69449
+    },
+    {
+      "market": "hk_stock",
+      "date": "2026-11-27",
+      "opens_at": "2026-11-27T09:30:00+08:00",
+      "rows": [
+        {
+          "line": 68,
+          "code": "00700.HK",
+          "label": "底座",
+          "quote": "| 🟢 当下底座<br>腾讯 `00700.HK`<br>341.00（+1.07%） | 微信社交与常青游戏双垄断、视频号与人工智能广告提效；净现金充裕；市盈率约 11.5 倍。 | 南向大卖中唯一净买（+1.47 亿）；11 月暂未回购；证伪：递延收入转负；回踩 325–332 慢吸（替身 `159792`）。 |",
+          "source": {
+            "commit": "a8fe9484b129d5212b8b844c94e49bef99a49712",
+            "available_by": "2026-11-27T00:49:18Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45918894125",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/a8fe9484b129d5212b8b844c94e49bef99a49712/equity/daily/2026-11-27_0730_hk_stock.md#L68"
+          },
+          "name": "腾讯控股",
+          "bar": {
+            "open": 340.0,
+            "high": 353.4,
+            "low": 339.6,
+            "close": 352.0,
+            "volume": 35593034,
+            "date": "2026-11-27",
+            "code": "00700.HK",
+            "provider": "tencent_hkfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_hk.json"
+          },
+          "status": "可复算",
+          "open_close_pct": 3.52941,
+          "open_low_pct": -0.11765,
+          "range_pct": 4.05882
+        },
+        {
+          "line": 69,
+          "code": "00883.HK",
+          "label": "底座",
+          "quote": "| 🟢 当下底座<br>海油 `00883.HK`<br>21.32（+3.29%） | 桶油成本全球最低梯队；净现金健康；H 股市盈率 6.2 倍，较 A 股（10.54 倍）折价（AH +69.2%）。 | 高派息托底，受益隔夜布油官结冲上 96.57 美元，盯周日油会；证伪：布油破 70；离岸首选，港股通核公告税（备 `00857.HK`）。 |",
+          "source": {
+            "commit": "a8fe9484b129d5212b8b844c94e49bef99a49712",
+            "available_by": "2026-11-27T00:49:18Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45918894125",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/a8fe9484b129d5212b8b844c94e49bef99a49712/equity/daily/2026-11-27_0730_hk_stock.md#L69"
+          },
+          "name": "中国海油",
+          "bar": {
+            "open": 21.56,
+            "high": 21.66,
+            "low": 21.2,
+            "close": 21.42,
+            "volume": 65927632,
+            "date": "2026-11-27",
+            "code": "00883.HK",
+            "provider": "tencent_hkfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_hk.json"
+          },
+          "status": "可复算",
+          "open_close_pct": -0.64935,
+          "open_low_pct": -1.66976,
+          "range_pct": 2.13358
+        },
+        {
+          "line": 70,
+          "code": "00005.HK",
+          "label": "底座",
+          "quote": "| 🟢 当下底座<br>汇丰 `00005.HK`<br>128.80（+0.16%） | 香港零售大行龙头；高港元拆息增厚净息差；估值约 13.4 倍，离岸发行人端 0% 预扣。 | 昨再回购 35 万股（伦敦 20 万+香港 15 万）；盯 12/04 恒指调仓；证伪：欧美急降息；底仓稳持（替身 `03110.HK`）。 |",
+          "source": {
+            "commit": "a8fe9484b129d5212b8b844c94e49bef99a49712",
+            "available_by": "2026-11-27T00:49:18Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45918894125",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/a8fe9484b129d5212b8b844c94e49bef99a49712/equity/daily/2026-11-27_0730_hk_stock.md#L70"
+          },
+          "name": "汇丰控股",
+          "bar": {
+            "open": 128.9,
+            "high": 130.4,
+            "low": 128.5,
+            "close": 129.9,
+            "volume": 10865598,
+            "date": "2026-11-27",
+            "code": "00005.HK",
+            "provider": "tencent_hkfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_hk.json"
+          },
+          "status": "可复算",
+          "open_close_pct": 0.7758,
+          "open_low_pct": -0.31032,
+          "range_pct": 1.47401
+        },
+        {
+          "line": 71,
+          "code": "03690.HK",
+          "label": "分歧观察",
+          "quote": "| 🟡 分歧观察<br>美团 `03690.HK`<br>62.70（+2.03%） | 即时配送壁垒厚、现金充裕，但海外扩张拖累近 12 月亏损致动态市盈率为负（不适用）、2027 年远期约 17.5–18.8 倍、零股息。 | 昨沽空骤降 63.7% 至 4.53 亿；今盘后发三季报（19:00 电话会，预期营收约 1,132 亿/经调净利约 22 亿，隐含波幅 ≥±8%）；绩前不赌（`03067.HK`）。 |",
+          "source": {
+            "commit": "a8fe9484b129d5212b8b844c94e49bef99a49712",
+            "available_by": "2026-11-27T00:49:18Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45918894125",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/a8fe9484b129d5212b8b844c94e49bef99a49712/equity/daily/2026-11-27_0730_hk_stock.md#L71"
+          },
+          "name": "美团",
+          "bar": {
+            "open": 63.0,
+            "high": 68.55,
+            "low": 62.85,
+            "close": 67.85,
+            "volume": 59995795,
+            "date": "2026-11-27",
+            "code": "03690.HK",
+            "provider": "tencent_hkfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_hk.json"
+          },
+          "status": "可复算",
+          "open_close_pct": 7.69841,
+          "open_low_pct": -0.2381,
+          "range_pct": 9.04762
+        },
+        {
+          "line": 72,
+          "code": "03750.HK",
+          "label": "高危回避",
+          "quote": "| 🔴 高危回避<br>宁德 `03750.HK`<br>297.00（+0.47%） | 电池龙头基本面扎实，但 H 股流通盘小，市盈率 13.4 倍较 A 股 10.8 倍溢价 +24.5%（倒挂 -19.7%）。 | 昨晚公司仅回购 14.77 万股 A 股、零回购溢价 H 股；12/04 纳恒科扩容透支；有 A 股户坚决绕开，只看 A 股 `300750`。 |",
+          "source": {
+            "commit": "a8fe9484b129d5212b8b844c94e49bef99a49712",
+            "available_by": "2026-11-27T00:49:18Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45918894125",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/a8fe9484b129d5212b8b844c94e49bef99a49712/equity/daily/2026-11-27_0730_hk_stock.md#L72"
+          },
+          "name": "宁德时代",
+          "bar": {
+            "open": 304.0,
+            "high": 315.8,
+            "low": 299.4,
+            "close": 314.2,
+            "volume": 4652641,
+            "date": "2026-11-27",
+            "code": "03750.HK",
+            "provider": "tencent_hkfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_hk.json"
+          },
+          "status": "可复算",
+          "open_close_pct": 3.35526,
+          "open_low_pct": -1.51316,
+          "range_pct": 5.39474
+        },
+        {
+          "line": 73,
+          "code": "06181.HK",
+          "label": "高危回避",
+          "quote": "| 🔴 高危回避<br>老铺 `06181.HK`<br>除净参考 245.75 | 古法金饰高度依赖金价预期；昨收 266.80（市盈率 5.88 倍→除权后 5.41 倍），大行 2027 预期严重分歧（5.4–12.0 倍），受黄金红灯停约束。 | 昨最后含息日沽空飙升 +112% 至 27.48%；今早除净 21.05 港元参考价硬扣至 245.75（档位 245.80），港股通扣 20% 税实得 6.31%；坚决回避不抢权。 |",
+          "source": {
+            "commit": "a8fe9484b129d5212b8b844c94e49bef99a49712",
+            "available_by": "2026-11-27T00:49:18Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45918894125",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/a8fe9484b129d5212b8b844c94e49bef99a49712/equity/daily/2026-11-27_0730_hk_stock.md#L73"
+          },
+          "name": "老铺黄金",
+          "bar": {
+            "open": 247.4,
+            "high": 270.0,
+            "low": 247.0,
+            "close": 264.2,
+            "volume": 1303404,
+            "date": "2026-11-27",
+            "code": "06181.HK",
+            "provider": "tencent_hkfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_hk.json"
+          },
+          "status": "可复算",
+          "open_close_pct": 6.79062,
+          "open_low_pct": -0.16168,
+          "range_pct": 9.29669
+        }
+      ],
+      "source": {
+        "commit": "a8fe9484b129d5212b8b844c94e49bef99a49712",
+        "available_by": "2026-11-27T00:49:18Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45918894125",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/a8fe9484b129d5212b8b844c94e49bef99a49712/equity/daily/2026-11-27_0730_hk_stock.md#L1"
+      },
+      "report_path": "equity/daily/2026-11-27_0730_hk_stock.md",
+      "status": "已核表格",
+      "base_minus_avoid_pp": -3.85432
+    },
+    {
+      "market": "hk_stock",
+      "date": "2026-11-30",
+      "opens_at": "2026-11-30T09:30:00+08:00",
+      "rows": [],
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/2026-11-29_1800_hk_stock_r3.md#L1"
+      },
+      "report_path": "equity/daily/2026-11-29_1800_hk_stock_r3.md",
+      "status": "当时最近一期无可提取的四色焦点股表",
+      "base_minus_avoid_pp": null
+    },
+    {
+      "market": "us_stock",
+      "date": "2026-11-23",
+      "opens_at": "2026-11-23T09:30:00-05:00",
+      "rows": [],
+      "status": "开盘前无本仓发布凭证",
+      "base_minus_avoid_pp": null
+    },
+    {
+      "market": "us_stock",
+      "date": "2026-11-24",
+      "opens_at": "2026-11-24T09:30:00-05:00",
+      "rows": [],
+      "status": "开盘前无本仓发布凭证",
+      "base_minus_avoid_pp": null
+    },
+    {
+      "market": "us_stock",
+      "date": "2026-11-25",
+      "opens_at": "2026-11-25T09:30:00-05:00",
+      "rows": [
+        {
+          "line": 80,
+          "code": "CVX",
+          "label": "底座",
+          "quote": "| **🟢 当下底座**<br>**雪佛龙** `CVX`<br>*一体化油气巨头 · 中低波动* | 官收 208.98 美元（+1.4%）；霍尔木兹油轮遇袭叠美国战略石油储备仅 2.76 亿桶（44 年新低）与《大而美法案》松绑油气。 | **动作**：能源防弹衣代表，28% 底座内逢小跌分批配（锚 192–200）。<br>**风险**：若 11/29 产油国大会意外增产，油价回落将压制短线。 |",
+          "source": {
+            "commit": "f1d7f9088872cc8ab2a0bd14af0d9c11bc1e8266",
+            "available_by": "2026-11-25T12:27:57Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45613933717",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/f1d7f9088872cc8ab2a0bd14af0d9c11bc1e8266/equity/daily/2026-11-25_0730_us_stock.md#L80"
+          },
+          "name": "雪佛龙",
+          "bar": {
+            "open": 208.0,
+            "high": 211.92,
+            "low": 207.19,
+            "close": 210.95,
+            "volume": 7367028,
+            "date": "2026-11-25",
+            "code": "CVX",
+            "provider": "tencent_usfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_us.json"
+          },
+          "status": "可复算",
+          "open_close_pct": 1.41827,
+          "open_low_pct": -0.38942,
+          "range_pct": 2.27404
+        },
+        {
+          "line": 81,
+          "code": "BRK.B",
+          "label": "底座",
+          "quote": "| **🟢 当下底座**<br>**伯克希尔** `BRK.B`<br>*现金帝国防弹衣 · 低波动* | 官收 577.21 美元（+1.27%），握 3,774 亿现金美债吃息，与受益 4 月杠杆率松绑的大银行共同撑起道指重返 5 万点。 | **动作**：高利率期首选底座，缺底座可分批低吸（锚 540–555）。<br>**风险**：科技狂欢日跑得慢，考验不眼红的定力。 |",
+          "source": {
+            "commit": "f1d7f9088872cc8ab2a0bd14af0d9c11bc1e8266",
+            "available_by": "2026-11-25T12:27:57Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45613933717",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/f1d7f9088872cc8ab2a0bd14af0d9c11bc1e8266/equity/daily/2026-11-25_0730_us_stock.md#L81"
+          },
+          "name": "伯克希尔",
+          "bar": {
+            "open": 576.75,
+            "high": 581.47,
+            "low": 573.28,
+            "close": 579.32,
+            "volume": 4320606,
+            "date": "2026-11-25",
+            "code": "BRK.B",
+            "provider": "tencent_usfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_us.json"
+          },
+          "status": "可复算",
+          "open_close_pct": 0.4456,
+          "open_low_pct": -0.60165,
+          "range_pct": 1.42003
+        },
+        {
+          "line": 82,
+          "code": "LLY",
+          "label": "未来主攻",
+          "quote": "| **🔵 🔒未来主攻**<br>**礼来** `LLY`<br>*全球减重药霸主 · 中高波动* | 官收 1,407.59 美元（+3.1%），2027 预期市盈率约 28 倍；**11/23 联邦医保第三轮药价已提前落地**，仅降两款老药、核心减重药零伤，且获 232 零关税豁免至 2029 年。 | **动作**：靴子虽落地但已远离安全锚！绝不追阳线，等 12/21 后或回踩 1,250–1,280 美元再看。<br>**风险**：50 美元医保过渡考验净价与药监局局长真空扰动。 |",
+          "source": {
+            "commit": "f1d7f9088872cc8ab2a0bd14af0d9c11bc1e8266",
+            "available_by": "2026-11-25T12:27:57Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45613933717",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/f1d7f9088872cc8ab2a0bd14af0d9c11bc1e8266/equity/daily/2026-11-25_0730_us_stock.md#L82"
+          },
+          "name": "礼来",
+          "bar": {
+            "open": 1405.0,
+            "high": 1412.99,
+            "low": 1370.76,
+            "close": 1392.22,
+            "volume": 2928819,
+            "date": "2026-11-25",
+            "code": "LLY",
+            "provider": "tencent_usfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_us.json"
+          },
+          "status": "可复算",
+          "open_close_pct": -0.90961,
+          "open_low_pct": -2.43701,
+          "range_pct": 3.00569
+        },
+        {
+          "line": 83,
+          "code": "DELL",
+          "label": "分歧观察",
+          "quote": "| **🟡 分歧观察**<br>**戴尔科技** `DELL`<br>*算力服务器龙头 · 极高波动* | 正盘暴跌 -11.83%（295.28 美元），05:00 发榜三季营收 549.4 亿、积压 1,323 亿，盘后初报反弹约 +3%–4%（09:00 终盘待今日 18:00 晚刊封账）。 | **动作**：正盘暴跌印证财报前不赌铁律！等晚刊封账与消化，暂不动手（锚 255–270）。<br>**风险**：高频宽内存涨价挤压毛利 + XTX 诉讼，追盘后易回落。 |",
+          "source": {
+            "commit": "f1d7f9088872cc8ab2a0bd14af0d9c11bc1e8266",
+            "available_by": "2026-11-25T12:27:57Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45613933717",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/f1d7f9088872cc8ab2a0bd14af0d9c11bc1e8266/equity/daily/2026-11-25_0730_us_stock.md#L83"
+          },
+          "name": "戴尔科技",
+          "bar": {
+            "open": 267.57,
+            "high": 297.89,
+            "low": 265.0,
+            "close": 297.06,
+            "volume": 26690477,
+            "date": "2026-11-25",
+            "code": "DELL",
+            "provider": "tencent_usfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_us.json"
+          },
+          "status": "可复算",
+          "open_close_pct": 11.02141,
+          "open_low_pct": -0.9605,
+          "range_pct": 12.29211
+        },
+        {
+          "line": 84,
+          "code": "COST",
+          "label": "高危回避",
+          "quote": "| **🔴 高危回避**<br>**好市多** `COST`<br>*会员仓储超市 · 伪防御高估* | 昨除息 30 美元特别息（参考价 1,067.91），官收 1,091.82 美元（+2.24%），估值仍高达约 48 倍。 | **动作**：好公司太贵也是坑！昨日买已无权领息，彻底绕开。<br>**风险**：近 5% 美债下 48 倍消费股随时面临估值重估杀跌。 |",
+          "source": {
+            "commit": "f1d7f9088872cc8ab2a0bd14af0d9c11bc1e8266",
+            "available_by": "2026-11-25T12:27:57Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45613933717",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/f1d7f9088872cc8ab2a0bd14af0d9c11bc1e8266/equity/daily/2026-11-25_0730_us_stock.md#L84"
+          },
+          "name": "好市多",
+          "bar": {
+            "open": 1092.0,
+            "high": 1098.0,
+            "low": 1086.25,
+            "close": 1086.81,
+            "volume": 2702816,
+            "date": "2026-11-25",
+            "code": "COST",
+            "provider": "tencent_usfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_us.json"
+          },
+          "status": "可复算",
+          "open_close_pct": -0.47527,
+          "open_low_pct": -0.52656,
+          "range_pct": 1.07601
+        },
+        {
+          "line": 85,
+          "code": "MSTR",
+          "label": "高危回避",
+          "quote": "| **🔴 高危回避**<br>**微策略** `MSTR`<br>*借债囤币股 · 高危杠杆* | 官收 77.55 美元（-8.12%）创一年新低；比特币探 60,100 美元，11/30 美东尾盘（北京 12/01 05:00）遭明晟剔除（约 28 亿被动卖盘）。 | **动作**：坚决绕开，不抄底不接飞刀。<br>**风险**：指数强卖迫近 + 浮亏约 130 亿，失血极大。 |",
+          "source": {
+            "commit": "f1d7f9088872cc8ab2a0bd14af0d9c11bc1e8266",
+            "available_by": "2026-11-25T12:27:57Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45613933717",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/f1d7f9088872cc8ab2a0bd14af0d9c11bc1e8266/equity/daily/2026-11-25_0730_us_stock.md#L85"
+          },
+          "name": "微策略",
+          "bar": {
+            "open": 74.29,
+            "high": 81.02,
+            "low": 70.37,
+            "close": 79.96,
+            "volume": 30231560,
+            "date": "2026-11-25",
+            "code": "MSTR",
+            "provider": "tencent_usfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_us.json"
+          },
+          "status": "可复算",
+          "open_close_pct": 7.63225,
+          "open_low_pct": -5.27662,
+          "range_pct": 14.33571
+        }
+      ],
+      "source": {
+        "commit": "f1d7f9088872cc8ab2a0bd14af0d9c11bc1e8266",
+        "available_by": "2026-11-25T12:27:57Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45613933717",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/f1d7f9088872cc8ab2a0bd14af0d9c11bc1e8266/equity/daily/2026-11-25_0730_us_stock.md#L1"
+      },
+      "report_path": "equity/daily/2026-11-25_0730_us_stock.md",
+      "status": "已核表格",
+      "base_minus_avoid_pp": -2.64656
+    },
+    {
+      "market": "us_stock",
+      "date": "2026-11-27",
+      "opens_at": "2026-11-27T09:30:00-05:00",
+      "rows": [
+        {
+          "line": 49,
+          "code": "BRK.B",
+          "label": "底座",
+          "quote": "| **🟢 当下底座**<br>伯克希尔 `BRK.B`<br>沿用 579.32（盘前 579.0） | 保险浮存金 + 铁路能源垄断；手握 3,774 亿美元现金美债零债墙；欧盘 10 年美债稳居 4.912% 反而持续增厚其巨额现金票息回报。 | 灵活回购稳健、零派息规避跨境税；盯 11/30 美债交割与 12/10 议息；证伪：巨灾赔付失控；底座首选，回踩 540–555 美元慢吸（`VTV`）。 |",
+          "source": {
+            "commit": "fe32bec22394f07f1bf291eb435b4921bb844b41",
+            "available_by": "2026-11-27T14:28:09Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46016033301",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/fe32bec22394f07f1bf291eb435b4921bb844b41/equity/daily/2026-11-27_1800_us_stock.md#L49"
+          },
+          "name": "伯克希尔",
+          "bar": {
+            "open": 580.48,
+            "high": 583.73,
+            "low": 579.5,
+            "close": 580.79,
+            "volume": 2484408,
+            "date": "2026-11-27",
+            "code": "BRK.B",
+            "provider": "tencent_usfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_us.json"
+          },
+          "status": "可复算",
+          "open_close_pct": 0.0534,
+          "open_low_pct": -0.16883,
+          "range_pct": 0.72871
+        },
+        {
+          "line": 50,
+          "code": "CVX",
+          "label": "底座",
+          "quote": "| **🟢 当下底座**<br>雪佛龙 `CVX`<br>沿用 210.95（盘前 ~212.5） | 一体化低成本油气上游与炼化现金奶牛；市盈率 15.4 倍、年息 7.12 美元实算股息率 3.38%，受益布油 1 月合约冲上 97.25 美元。 | 逾 35 年增派股息；盯周日 19:00 第 42 届产油国联盟线上会议；证伪：布油破 70；能源防弹衣，回踩 192–200 美元分批配（`XLE`）。 |",
+          "source": {
+            "commit": "fe32bec22394f07f1bf291eb435b4921bb844b41",
+            "available_by": "2026-11-27T14:28:09Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46016033301",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/fe32bec22394f07f1bf291eb435b4921bb844b41/equity/daily/2026-11-27_1800_us_stock.md#L50"
+          },
+          "name": "雪佛龙",
+          "bar": {
+            "open": 213.14,
+            "high": 214.92,
+            "low": 212.16,
+            "close": 212.45,
+            "volume": 4599838,
+            "date": "2026-11-27",
+            "code": "CVX",
+            "provider": "tencent_usfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_us.json"
+          },
+          "status": "可复算",
+          "open_close_pct": -0.32373,
+          "open_low_pct": -0.45979,
+          "range_pct": 1.29492
+        },
+        {
+          "line": 51,
+          "code": "NVDA",
+          "label": "分歧观察",
+          "quote": "| **🟡 分歧观察**<br>英伟达 `NVDA`<br>沿用 149.30（盘前 154.53） | 算力芯片霸主、三财季单季自由现金流 437.8 亿（过去 12 月合计 1,485.7 亿）、市盈率 16.04 倍；季息 0.25 美元（12/02 除息）；已暂停东南亚四国部分服务器发运。 | 遭标普列负面信用观察，紧接 12/01–04 国会听证与 `10-Q` 正式季报死线；盘前虽弹 +3.50%，黑五薄盘零新增（观察锚 130–140 美元）。 |",
+          "source": {
+            "commit": "fe32bec22394f07f1bf291eb435b4921bb844b41",
+            "available_by": "2026-11-27T14:28:09Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46016033301",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/fe32bec22394f07f1bf291eb435b4921bb844b41/equity/daily/2026-11-27_1800_us_stock.md#L51"
+          },
+          "name": "英伟达",
+          "bar": {
+            "open": 151.9,
+            "high": 151.98,
+            "low": 145.39,
+            "close": 150.49,
+            "volume": 185759641,
+            "date": "2026-11-27",
+            "code": "NVDA",
+            "provider": "tencent_usfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_us.json"
+          },
+          "status": "可复算",
+          "open_close_pct": -0.92824,
+          "open_low_pct": -4.28571,
+          "range_pct": 4.33838
+        },
+        {
+          "line": 52,
+          "code": "MSTR",
+          "label": "高危回避",
+          "quote": "| **🔴 高危回避**<br>微策略 `MSTR`<br>沿用 79.96（盘前 84.44） | 高杠杆囤币载体；持 85.13 万枚均价 75,446 美元，按 18:08 币价 61,572 美元账面浮亏仍达 -118.1 亿美元（-18.4%），企业价值对持币净值倍数仅 0.93 倍（盘前 0.97 倍）。 | 普通股零回购；美东 11/30 尾盘（北京 12/01 05:00）遭明晟剔除（强卖 16–28 亿美元）；盘前弹 +5.60% 绝不接飞刀，坚决拉黑。 |",
+          "source": {
+            "commit": "fe32bec22394f07f1bf291eb435b4921bb844b41",
+            "available_by": "2026-11-27T14:28:09Z",
+            "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46016033301",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/fe32bec22394f07f1bf291eb435b4921bb844b41/equity/daily/2026-11-27_1800_us_stock.md#L52"
+          },
+          "name": "微策略",
+          "bar": {
+            "open": 84.46,
+            "high": 84.67,
+            "low": 78.84,
+            "close": 81.62,
+            "volume": 16508755,
+            "date": "2026-11-27",
+            "code": "MSTR",
+            "provider": "tencent_usfqkline",
+            "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/state/klines/stocks_us.json"
+          },
+          "status": "可复算",
+          "open_close_pct": -3.36254,
+          "open_low_pct": -6.65404,
+          "range_pct": 6.90268
+        }
+      ],
+      "source": {
+        "commit": "fe32bec22394f07f1bf291eb435b4921bb844b41",
+        "available_by": "2026-11-27T14:28:09Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46016033301",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/fe32bec22394f07f1bf291eb435b4921bb844b41/equity/daily/2026-11-27_1800_us_stock.md#L1"
+      },
+      "report_path": "equity/daily/2026-11-27_1800_us_stock.md",
+      "status": "已核表格",
+      "base_minus_avoid_pp": 3.22737
+    }
+  ],
+  "case_checks": [
+    {
+      "id": "us-energy-tech",
+      "market": "us_stock",
+      "level": "行业",
+      "name": "能源与科技",
+      "source": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L20",
+        "claim": "预警霍尔木兹遇袭推油价支撑能源底座（`CVX`/`XOM`），但消费信心跳升叠加今晚 21:30 核心通胀，科技反弹仍受高利率压制",
+        "label": "⏳ 待验真"
+      },
+      "quote": "预警霍尔木兹遇袭推油价支撑能源底座（`CVX`/`XOM`），但消费信心跳升叠加今晚 21:30 核心通胀，科技反弹仍受高利率压制",
+      "kind": "盘前判断可核对行业相对方向",
+      "result": {
+        "XLE": {
+          "opening_reference": 60.391542,
+          "close": 60.861252,
+          "change_pct": 0.77777
+        },
+        "XLK": {
+          "opening_reference": 157.033224,
+          "close": 155.797702,
+          "change_pct": -0.78679
+        },
+        "SPY": {
+          "opening_reference": 718.51354,
+          "close": 716.705031,
+          "change_pct": -0.2517
+        },
+        "first_minus_second_pp": 1.56456
+      },
+      "interpretation": "行业基金发行人单位净值提供同口径代理。一个市场日支持原文的行业分化；因果和长期效果另需证据。",
+      "primary_urls": [
+        "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xle.xlsx",
+        "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlk.xlsx",
+        "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-spy.xlsx"
+      ]
+    },
+    {
+      "id": "cvx",
+      "market": "us_stock",
+      "level": "个股",
+      "name": "CVX",
+      "source": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L20",
+        "claim": "预警霍尔木兹遇袭推油价支撑能源底座（`CVX`/`XOM`），但消费信心跳升叠加今晚 21:30 核心通胀，科技反弹仍受高利率压制",
+        "label": "⏳ 待验真"
+      },
+      "quote": "预警霍尔木兹遇袭推油价支撑能源底座（`CVX`/`XOM`），但消费信心跳升叠加今晚 21:30 核心通胀，科技反弹仍受高利率压制",
+      "kind": "原刊事后涨跌事实复核",
+      "result": {
+        "previous_close": 208.73,
+        "close": 210.95,
+        "reported_pct": 1.06,
+        "actual_pct": 1.06357,
+        "agrees_at_published_precision": true,
+        "audit_quote": "11/25 布油飙涨 +3.51% 至 94.61 美元，雪佛龙涨 +1.06%（校准官收 210.95 美元）、埃克森涨 +0.56%；核心通胀 3.3% 压制科技板块收跌 -0.82% 连续两日垫底、英伟达跌 -3.91%。",
+        "audited_conclusion_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L19"
+      },
+      "interpretation": "原稿将两家企业作为同一行业判断的例子。单股收盘表现逐只复核。",
+      "primary_urls": [
+        "https://api.nasdaq.com/api/quote/CVX/historical?assetclass=stocks&fromdate=2026-11-23&todate=2026-11-25&limit=10"
+      ]
+    },
+    {
+      "id": "xom",
+      "market": "us_stock",
+      "level": "个股",
+      "name": "XOM",
+      "source": {
+        "commit": "1076caaa34e73bfe420b2dfe925ca97a38073153",
+        "available_by": "2026-11-25T11:20:35Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45603357840",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/1076caaa34e73bfe420b2dfe925ca97a38073153/equity/daily/SCORECARD.md#L20",
+        "claim": "预警霍尔木兹遇袭推油价支撑能源底座（`CVX`/`XOM`），但消费信心跳升叠加今晚 21:30 核心通胀，科技反弹仍受高利率压制",
+        "label": "⏳ 待验真"
+      },
+      "quote": "预警霍尔木兹遇袭推油价支撑能源底座（`CVX`/`XOM`），但消费信心跳升叠加今晚 21:30 核心通胀，科技反弹仍受高利率压制",
+      "kind": "原刊事后涨跌事实复核",
+      "result": {
+        "previous_close": 158.23,
+        "close": 158.08,
+        "reported_pct": 0.56,
+        "actual_pct": -0.0948,
+        "agrees_at_published_precision": false,
+        "audit_quote": "11/25 布油飙涨 +3.51% 至 94.61 美元，雪佛龙涨 +1.06%（校准官收 210.95 美元）、埃克森涨 +0.56%；核心通胀 3.3% 压制科技板块收跌 -0.82% 连续两日垫底、英伟达跌 -3.91%。",
+        "audited_conclusion_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L19"
+      },
+      "interpretation": "原稿将两家企业作为同一行业判断的例子。单股收盘表现逐只复核。",
+      "primary_urls": [
+        "https://api.nasdaq.com/api/quote/XOM/historical?assetclass=stocks&fromdate=2026-11-23&todate=2026-11-25&limit=10"
+      ]
+    },
+    {
+      "id": "cost",
+      "market": "us_stock",
+      "level": "个股",
+      "name": "好市多",
+      "quote": "除息参考价调至 1,067.91 后官收 1,091.82（+2.24%），未现错杀，当日买亦不享分红。",
+      "source": {
+        "commit": "3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914",
+        "available_by": "2026-11-29T16:06:52Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/46282021083",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/3d33660833c7c1b8d26c0f6dd2f99c1df4c4e914/equity/daily/SCORECARD.md#L15"
+      },
+      "kind": "过期后可见的收盘事实复核",
+      "result": {
+        "reported_close": 1091.82,
+        "actual_close": 1091.71,
+        "difference_usd": -0.11
+      },
+      "interpretation": "除息日官收引述存在差额。此条最早可核的发布晚于验真期限。",
+      "primary_urls": [
+        "https://api.nasdaq.com/api/quote/COST/historical?assetclass=stocks&fromdate=2026-11-23&todate=2026-11-25&limit=10"
+      ]
+    },
+    {
+      "id": "cn-info-tech",
+      "market": "a_share",
+      "level": "行业",
+      "name": "信息技术与全指",
+      "quote": "- **今日走势四情景 10 点概率拆分（合计 10 点）**：红利托底、科技缩量在 3,850–3,960 磨底占 5 点（主情景 `●●●●●○○○○○`）；工企利润偏暖带动修复至 4,000 占 2 点；利润承压叠 11/30 剔除抢跑回踩 3,800 占 2 点；放量逾 1.5 万亿直破 4,025 年线仅占 1 点。",
+      "source": {
+        "commit": "a8fe9484b129d5212b8b844c94e49bef99a49712",
+        "available_by": "2026-11-27T00:49:18Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45918894125",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/a8fe9484b129d5212b8b844c94e49bef99a49712/equity/daily/2026-11-27_0730_a_share.md#L42"
+      },
+      "kind": "主情景的行业背景复核",
+      "result": {
+        "000993": {
+          "opening_reference": 7050.48,
+          "close": 7923.1,
+          "change_pct": 12.37675
+        },
+        "000985": {
+          "opening_reference": 4672.96,
+          "close": 4951.92,
+          "change_pct": 5.96966
+        },
+        "first_minus_second_pp": 6.40709
+      },
+      "interpretation": "原稿以五成权重给红利托底、科技缩量磨底。价格显示信息技术大幅跑赢宽基；单靠日收涨幅不能判定成交量条件，也不能结算一笔独立行业概率。",
+      "primary_urls": [
+        "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000993&startDate=20250323&endDate=20261127",
+        "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000985&startDate=20250323&endDate=20261127"
+      ]
+    },
+    {
+      "id": "hk-energy-finance",
+      "market": "hk_stock",
+      "level": "行业",
+      "name": "能源、金融与恒生综合行业",
+      "quote": "- **今日走势四情景 10 点概率拆分（合计 10 点）**：期指结算与美团绩前观望致恒指在 21,800–22,500 缩量拉锯占 5 点（主情景 `●●●●●○○○○○`）；油气金融领涨叠加绩前情绪修复至 22,800 占 2 点；结算叠 11/30 明晟剔除抢跑回踩 21,500 占 2 点；放量收复 23,515 年线仅占 1 点。",
+      "source": {
+        "commit": "a8fe9484b129d5212b8b844c94e49bef99a49712",
+        "available_by": "2026-11-27T00:49:18Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45918894125",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/a8fe9484b129d5212b8b844c94e49bef99a49712/equity/daily/2026-11-27_0730_hk_stock.md#L47"
+      },
+      "kind": "次要情景的行业背景复核",
+      "result": {
+        "00011.01": {
+          "opening_reference": 13213.47,
+          "close": 13158.29,
+          "change_pct": -0.4176
+        },
+        "00011.00": {
+          "opening_reference": 3168.67,
+          "close": 3246.87,
+          "change_pct": 2.46791
+        },
+        "00011.08": {
+          "opening_reference": 5190.85,
+          "close": 5209.4,
+          "change_pct": 0.35736
+        },
+        "00011.10": {
+          "opening_reference": 10282.69,
+          "close": 10846.45,
+          "change_pct": 5.48261
+        },
+        "00011.02": {
+          "opening_reference": 9955.66,
+          "close": 10645.22,
+          "change_pct": 6.92631
+        },
+        "first_minus_second_pp": -2.88551
+      },
+      "interpretation": "油气金融领涨属于二成情景。能源板块下跌，金融涨幅低于恒生综合，资讯科技及原材料涨得更多。能源指数覆盖范围较油气广。",
+      "primary_urls": [
+        "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/indexes/metadata/v2?data=valueHistoryPub&language=en-hk&indexCodes=00011.01",
+        "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/indexes/metadata/v2?data=valueHistoryPub&language=en-hk&indexCodes=00011.00",
+        "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/indexes/metadata/v2?data=valueHistoryPub&language=en-hk&indexCodes=00011.08",
+        "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/indexes/metadata/v2?data=valueHistoryPub&language=en-hk&indexCodes=00011.10",
+        "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/indexes/metadata/v2?data=valueHistoryPub&language=en-hk&indexCodes=00011.02"
+      ]
+    },
+    {
+      "id": "laopu",
+      "market": "hk_stock",
+      "level": "个股",
+      "name": "老铺黄金",
+      "quote": "| 🔴 高危回避<br>老铺 `06181.HK`<br>除净参考 245.75 | 古法金饰高度依赖金价预期；昨收 266.80（市盈率 5.88 倍→除权后 5.41 倍），大行 2027 预期严重分歧（5.4–12.0 倍），受黄金红灯停约束。 | 昨最后含息日沽空飙升 +112% 至 27.48%；今早除净 21.05 港元参考价硬扣至 245.75（档位 245.80），港股通扣 20% 税实得 6.31%；坚决回避不抢权。 |",
+      "source": {
+        "commit": "a8fe9484b129d5212b8b844c94e49bef99a49712",
+        "available_by": "2026-11-27T00:49:18Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45918894125",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/a8fe9484b129d5212b8b844c94e49bef99a49712/equity/daily/2026-11-27_0730_hk_stock.md#L73"
+      },
+      "kind": "盘前风险与除净参考价",
+      "result": {
+        "reference": 245.75,
+        "close": 264.2,
+        "low": 247.0,
+        "raw_prior_close": 266.8,
+        "dividend_hkd": 21.05,
+        "change_from_reference_pct": 7.50763,
+        "dividend_gap_filled_pct": 87.64846,
+        "traded_below_reference": false
+      },
+      "interpretation": "观察日最低价高于除净参考价，收盘填回部分除息价差。原文提示回避抢权，未承诺次日必跌。",
+      "primary_urls": [
+        "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261127e.htm",
+        "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1125/2026112500539_c.pdf"
+      ]
+    },
+    {
+      "id": "shenhua",
+      "market": "hk_stock",
+      "level": "个股",
+      "name": "中国神华",
+      "quote": "- **突发配售与回购公告**：中国神华（`01088.HK`）昨收 41.28（+3.25%），今盘前宣布按 **38.10 港元（折价 -7.70%）**配售至多 1.77 亿股新 H 股净募 67.26 亿港元（约 90% 偿还境内债）并选举张长岩为董事长，先避短压待 38.10 附近消化。",
+      "source": {
+        "commit": "adc0acb91b28780b78775ac69e6cdc0a2c80fbc8",
+        "available_by": "2026-11-27T02:14:06Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45927041009",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/adc0acb91b28780b78775ac69e6cdc0a2c80fbc8/equity/daily/2026-11-27_0730_hk_stock.md#L36"
+      },
+      "kind": "开盘后出现的早刊修订",
+      "result": {
+        "placing_price": 38.1,
+        "reference": 41.28,
+        "close": 39.1,
+        "low": 38.3,
+        "change_pct": -5.28101,
+        "first_evidenced_cst": "2026-11-27T10:14:06+08:00"
+      },
+      "interpretation": "配售价是发行条款。「附近」未设带宽或期限，标为早刊的文字最早查见于香港开盘后，全日跌幅不能作其盘前业绩。",
+      "primary_urls": [
+        "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261127e.htm",
+        "https://www.hkexnews.hk/listedco/listconews/sehk/2026/1127/2026112700003.pdf"
+      ]
+    },
+    {
+      "id": "meituan-revenue",
+      "market": "hk_stock",
+      "level": "公司业绩",
+      "name": "美团营收",
+      "quote": "| 🟡 分歧观察<br>美团 `03690.HK`<br>62.70（+2.03%） | 即时配送壁垒厚、现金充裕，但海外扩张拖累近 12 月亏损致动态市盈率为负（不适用）、2027 年远期约 17.5–18.8 倍、零股息。 | 昨沽空骤降 63.7% 至 4.53 亿；今盘后发三季报（19:00 电话会，预期营收约 1,132 亿/经调净利约 22 亿，隐含波幅 ≥±8%）；绩前不赌（`03067.HK`）。 |",
+      "source": {
+        "commit": "a8fe9484b129d5212b8b844c94e49bef99a49712",
+        "available_by": "2026-11-27T00:49:18Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45918894125",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/a8fe9484b129d5212b8b844c94e49bef99a49712/equity/daily/2026-11-27_0730_hk_stock.md#L71"
+      },
+      "kind": "刊中引述预期对照公司公告",
+      "result": {
+        "quoted_estimate_cny_100m": 1132,
+        "reported_cny_100m": 1155.55935,
+        "actual_minus_estimate_pct": 2.08121
+      },
+      "interpretation": "统一折算人民币亿元。原文注明绩前不赌，不能据此领取股价方向成绩。",
+      "primary_urls": [
+        "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1127/2026112700342_c.pdf"
+      ]
+    },
+    {
+      "id": "meituan-adjusted_profit",
+      "market": "hk_stock",
+      "level": "公司业绩",
+      "name": "美团经调整净利润",
+      "quote": "| 🟡 分歧观察<br>美团 `03690.HK`<br>62.70（+2.03%） | 即时配送壁垒厚、现金充裕，但海外扩张拖累近 12 月亏损致动态市盈率为负（不适用）、2027 年远期约 17.5–18.8 倍、零股息。 | 昨沽空骤降 63.7% 至 4.53 亿；今盘后发三季报（19:00 电话会，预期营收约 1,132 亿/经调净利约 22 亿，隐含波幅 ≥±8%）；绩前不赌（`03067.HK`）。 |",
+      "source": {
+        "commit": "a8fe9484b129d5212b8b844c94e49bef99a49712",
+        "available_by": "2026-11-27T00:49:18Z",
+        "deployment_url": "https://github.com/nanless/global-investment-research/actions/runs/45918894125",
+        "source_url": "https://github.com/nanless/global-investment-research/blob/a8fe9484b129d5212b8b844c94e49bef99a49712/equity/daily/2026-11-27_0730_hk_stock.md#L71"
+      },
+      "kind": "刊中引述预期对照公司公告",
+      "result": {
+        "quoted_estimate_cny_100m": 22,
+        "reported_cny_100m": 18.50333,
+        "actual_minus_estimate_pct": -15.89395
+      },
+      "interpretation": "统一折算人民币亿元。原文注明绩前不赌，不能据此领取股价方向成绩。",
+      "primary_urls": [
+        "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1127/2026112700342_c.pdf"
+      ]
+    }
+  ],
+  "limits": "这里逐项复核可见版本。早期仓外留档及读者实际阅读时间未知。行业代理、个股分组与公司业绩各有不同口径，案例抽查不能汇成预测胜率。"
+}

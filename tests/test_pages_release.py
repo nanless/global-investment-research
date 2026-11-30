@@ -236,7 +236,7 @@ class PagesResourceTests(unittest.TestCase):
             pages_release.write_release(site, commit, edition)
             manifest_path = site / pages_release.MANIFEST_PATH
             manifest = json.loads(manifest_path.read_bytes())
-            self.assertEqual(manifest["schema_version"], 2)
+            self.assertEqual(manifest["schema_version"], 5)
             hashes = {name: manifest["files"][name] for name in pages_release.COPIED_ASSETS}
             channel = "channels/qdii_mrf.html"
             (site / channel).write_bytes(b"stale channel")
@@ -248,6 +248,23 @@ class PagesResourceTests(unittest.TestCase):
             with patch.object(pages_release, "_fetch", side_effect=fetch):
                 with self.assertRaisesRegex(ValueError, channel):
                     pages_release.verify_release(commit, edition, "example/project", hashes, timeout=15)
+                (site / channel).write_bytes(channel.encode())
+                (site / "equity-research.html").write_bytes(b"stale research")
+                with self.assertRaisesRegex(ValueError, "equity-research.html"):
+                    pages_release.verify_release(commit, edition, "example/project", hashes, timeout=15)
+                (site / "equity-research.html").write_bytes(b"equity-research.html")
+                manifest["schema_version"] = 4
+                manifest["files"].pop("non-equity-research.html")
+                manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+                pages_release.verify_release(commit, edition, "example/project", hashes, timeout=15)
+                manifest["schema_version"] = 3
+                manifest["files"].pop("equity-accuracy.html")
+                manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+                pages_release.verify_release(commit, edition, "example/project", hashes, timeout=15)
+                manifest["schema_version"] = 2
+                manifest["files"].pop("equity-research.html")
+                manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+                pages_release.verify_release(commit, edition, "example/project", hashes, timeout=15)
                 manifest["schema_version"] = 1
                 manifest["files"] = {name: manifest["files"][name] for name in pages_release.LEGACY_RELEASE_FILES}
                 manifest_path.write_text(json.dumps(manifest), encoding="utf-8")

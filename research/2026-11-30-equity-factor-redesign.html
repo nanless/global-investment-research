@@ -1,0 +1,310 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>三地股市的驱动因素与系统改造方案</title>
+<style>*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f4f5f0;color:#152c32;font:17px/1.73 "Source Sans 3","PingFang SC","Microsoft YaHei",sans-serif}main{max-width:1060px;margin:24px auto;padding:clamp(18px,4vw,54px);background:#fff;border:1px solid #c8d3ca}h1,h2,h3{line-height:1.36}h1{font-size:clamp(29px,4vw,44px);margin:0}h2{border-top:1px solid #b9c9c1;padding-top:22px;margin:36px 0 12px;font-size:26px}h3{margin:22px 0 6px;font-size:20px}p{margin:8px 0 12px}.lead{background:#edf5f0;border-left:4px solid #266d53;padding:15px 18px;font-size:19px}.refs,.meta{font-size:14px;color:#455b60}.refs a,a{color:#075d53;text-underline-offset:3px;overflow-wrap:anywhere}nav{display:flex;flex-wrap:wrap;gap:4px 17px}table{width:100%;border-collapse:collapse;line-height:1.5;font-size:15px}th,td{padding:9px;text-align:left;vertical-align:top;border-bottom:1px solid #ccd6d1}th{background:#eef3ef}td:first-child{font-weight:600}.scroll{max-width:100%;overflow-x:auto;margin:13px 0}button,select,input{font:inherit;color:inherit}label{display:inline-block;margin:4px 16px 4px 0}select,input{margin-left:5px;padding:3px;max-width:100%}details{margin:18px 0}summary{cursor:pointer;color:#075d53;font-weight:600}pre{overflow-x:auto;background:#f3f5f2;padding:14px;font-size:13px;line-height:1.5}.detail{font-size:15px}li{margin:7px 0}footer{margin-top:25px;font-size:14px}#n{display:inline-block;margin-left:8px}#catalog th:nth-child(1){width:6%}#catalog th:nth-child(2){width:12%}#catalog th:nth-child(3){width:39%}
+@media(max-width:690px){main{margin:0;padding:20px 14px;border:0}body{font-size:16px}h2{font-size:22px}.scroll table{min-width:565px}nav{font-size:15px}#catalog{min-width:670px}}@media print{main{margin:0;border:0;padding:0;max-width:none}body{background:white}.controls,nav{display:none}table{font-size:10pt}tr,h2,h3{break-inside:avoid}h2,h3{break-after:avoid}}</style></head><body><main>
+<header><h1>三地股市的驱动因素与系统改造方案</h1><p class="meta">2026 年 11 月 30 日 · A 股、港股、美股 · 项目基准版本 3d33660</p>
+<p class="lead">读者需要分别知道大盘是否承压、哪些行业相对走强、持有的公司是否真正受益。建议保留市场风险灯，增加可逐日复算的行业比较、公司业务暴露和分期限预测。每条结论显示所用证据、适用范围和失效条件。</p>
+<nav aria-label="目录"><a href="#evidence">实测分化</a><a href="#current">项目现状</a><a href="#factors">因素地图</a><a href="#events">政策与传闻</a><a href="#world">海外传导</a><a href="#matrix">54 个行业条目</a><a href="#model">目标和方法</a><a href="#road">工程计划</a><a href="#rep">复算口径</a></nav></header>
+<h2 id="evidence">市场走势能代表多少行业与个股</h2>
+<p>取截至 2026 年 11 月 27 日各市场最后 250 个当地交易日收益，逐日比较涨幅最高和最低的行业。行业涨跌同时出现，指当天至少一个行业收益为正、另一个为负。表内概率是对整段已发生行情的描述。</p>
+<div class="scroll"><table><thead><tr><th scope="col">市场、观测工具</th><th scope="col">行业同日有涨有跌</th><th scope="col">最强减最弱的中位数</th><th scope="col">大盘上涨时仍有行业下跌</th></tr></thead><tbody>
+<tr><td>A 股 · 中证全指与 11 个中证全指行业价格指数</td><td>235/250（94.0%）</td><td>4.16 个百分点</td><td>123/129 天</td></tr>
+<tr><td>港股 · 恒生综合与同一系列 12 个行业价格指数</td><td>221/250（88.4%）</td><td>3.90 个百分点</td><td>108/120 天</td></tr>
+<tr><td>美股 · SPY 与 11 只道富行业 ETF 的日终每份净值</td><td>237/250（94.8%）</td><td>3.13 个百分点</td><td>120/125 天</td></tr>
+</tbody></table></div>
+<p>A 股以中证全指匹配本地行业指数；沪深 300 另外作为投资者常用的大盘参照。港股用恒综匹配恒综行业。美国用发行方的行业基金作大盘股代理。各市场当地交易日、产品范围和收益定义不同，不能据此给三地的分化程度排一个精确名次。行业上涨占比与上涨股票占比应分别报告。</p>
+<h3>同日三级核查</h3>
+<div class="scroll"><table><thead><tr><th scope="col">交易日</th><th scope="col">市场与行业</th><th scope="col">公司或子行业揭示的差别</th></tr></thead><tbody>
+<tr><td>11 月 27 日 · A 股</td><td>中证全指 +5.97%，沪深 300 +4.17%；全指信息 +12.38%，通信 +9.99%，能源 −0.58%，金融 +0.50%。信息与能源相差 12.96 个百分点。</td><td>同为白酒，舍得酒业 +4.90%、山西汾酒 −0.48%；同为农商行，紫金银行 +1.20%、渝农商行 −3.42%。这些事后选取的个例证明分化，不验证有关资金、订单或业绩的任何单一解释。</td></tr>
+<tr><td>11 月 30 日 · 港股</td><td>恒指 +0.92%，恒综 +1.15%；恒综行业 10 涨 2 跌，医疗 +2.38%、工业 +1.87%、能源和电讯各 −0.36%。</td><td>恒综公用行业 +0.17%，恒指公用分类 −0.40%。同有“公用”两个字，成分范围不同，符号就可能反转。</td></tr>
+<tr><td>11 月 24 日 · 美股</td><td>SPY 每股净值 −0.49%；11 只行业基金中 9 涨 2 跌。科技 XLK −3.28%，医疗 XLV +2.93%，相差 6.21 个百分点。</td><td>市值加权指数可受少数大权重拖累。用真实的前一日权重与个股涨跌计算贡献，才能确定哪些公司拖累了多少点。</td></tr>
+</tbody></table></div>
+<p class="refs"><a href="https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000985&amp;startDate=20261126&amp;endDate=20261127">中证全指</a> · <a href="https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000993&amp;startDate=20261126&amp;endDate=20261127">信息</a> · <a href="https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000986&amp;startDate=20261126&amp;endDate=20261127">能源</a> · <a href="https://yunhq.sse.com.cn:32042/v1/sh1/dayk/600702?select=date,close,change,chg_rate&amp;begin=7297&amp;end=7300">上交所舍得日线</a> · <a href="https://yunhq.sse.com.cn:32042/v1/sh1/dayk/600809?select=date,close,change,chg_rate&amp;begin=7938&amp;end=7941">上交所汾酒日线</a> · <a href="https://yunhq.sse.com.cn:32042/v1/sh1/dayk/601860?select=date,close,change,chg_rate&amp;begin=1914&amp;end=1917">紫金银行日线</a> · <a href="https://yunhq.sse.com.cn:32042/v1/sh1/dayk/601077?select=date,close,change,chg_rate&amp;begin=1717&amp;end=1720">渝农商行日线</a> · <a href="https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&amp;seriesCode=industry&amp;language=en-hk">恒生行业收盘</a> · <a href="https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/indexes/metadata/v2?data=valueHistoryPub&amp;language=en-hk&amp;indexCodes=00011.14">恒综医疗历史</a> · <a href="https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-spy.xlsx">道富 SPY 净值</a> · <a href="https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlk.xlsx">XLK</a> · <a href="https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlv.xlsx">XLV</a></p>
+<h2 id="current">已有资料与缺口落在何处</h2>
+<p>现有研究规范已经要求覆盖估值、流动性、市场广度、政策、社区传闻和跨市场联系。旗舰手册也有行业内容：A 股按 16 个主要行业叙述，76 只代表股手册标注覆盖申万 23 个一级行业；港股有 75 只、美股有 80 只个股档案，美国 11 只行业工具已在 ETF 库。可直接利用这些资料，为它们补上统一日期和可核对的测量方法。</p>
+<p>现有 231 份个股档案用文字保存财务、估值、催化剂、反面论据等信息。抽取其结构后，未见带生效区间的行业代码、分部收入地区和行业历史权重。市场库以三市指数和总分为主。A6、U6 行业图在缺少当期数据时可以读取固定示例，H6 允许回退到一段含历史日期的行业说明。代码存在这种路径；不能据此认定每个已发页面都显示过旧数。设计上应允许显示上次真实观察日或“暂无可比数据”。</p>
+<p>上次审计已用恒生官方收盘复算，发现恒指和恒科两条 200 日线失真。新行业广度若引用同一批长期均线，将放大误差。首批开发应一并补足历史和分项校验。</p>
+<p class="refs"><a href="../equity/DAILY_REPORT_SPEC.md">权益规范</a> · <a href="../equity/a_share_market_report_2026_11.md">A 股旗舰行业章</a> · <a href="../equity/state/market_state.json">市场状态</a> · <a href="../equity/state/deep_dossiers.json">个股档案</a> · <a href="../equity/state/etf_universe.json">ETF 库</a> · <a href="../equity/build_a_share_pdf.py">A 图取值</a> · <a href="../equity/build_hk_stock_pdf.py">港图取值</a> · <a href="../equity/build_us_stock_pdf.py">美图取值</a> · <a href="2026-11-30-equity-forecast-audit.html">上次预测审计</a></p>
+<h2 id="factors">影响 A 股的因素，以及它们在港美的不同含义</h2>
+<p>以下按经济涉及的对象列出候选因素。当期估值、持仓和技术形态描述市场所处状态；新订单、意外政策或超预期财报描述状态发生了什么变化。用什么时点、什么市场的哪个结果来检验，决定它们能否用于预测。突发事件始终有未预见部分。</p>
+<div class="scroll"><table><thead><tr><th scope="col">因素</th><th scope="col">A 股可观测输入与传导</th><th scope="col">港美差别、适用尺度或反证</th></tr></thead><tbody>
+<tr><td>估值与贴现率</td><td>行业自身历史的市盈率、市净率、现金流收益率、ROE、股息兑现率及中债收益率。周期股盈利在峰值时可能显得便宜；亏损或初创企业需另选口径。</td><td>港股区分人民币盈利与港元/美元资金成本；美国增添实际利率、期限溢价与美元。数月到数年检验估值，次日模型另做增量检验。</td></tr>
+<tr><td>盈利、资产质量与预期差</td><td>收入拆量、价、结构；跟踪毛利、资本开支、回款、自由现金流、一次性收益、存货和应收。先冻结公布前的预期，再计算偏差。</td><td>港股盈利预警、配售和人民币报表，美国公司指引、分部披露、财报盘后时点尤其重要。上年低基数会放大利润增幅。</td></tr>
+<tr><td>宏观需求、财政与信用</td><td>订单和 PMI、地产销售/开工、工业利润、出口、通胀、社融的结构、财政发行与实际支出。用首次公布值、季节性、基数和修订版本。</td><td>美国就业、通胀与意外利率路径；香港要拆内地业务及香港本地租赁、来港消费。需求改善也可能推高贴现率。</td></tr>
+<tr><td>钱的价格、数量与可达性</td><td>逆回购到期和投放分别记，DR007、国债曲线、信用利差、人民币在岸/离岸；区分银行间资金、股票可用资金、特定企业融资。</td><td>港汇、HIBOR、金管局总结余、南向；美国回购、国债清算、美元信用。资金价格下降不保证贷款或股票买盘形成。</td></tr>
+<tr><td>投资者、资金流和持仓</td><td>宽基/行业 ETF 份额变化、两融余额与融资买入偿还、公募和机构持仓、保险与养老金等披露、股东增减持、限售解禁、质押压力。</td><td>北向与南向数据权限随制度变动；美国监管持仓表有申报滞后。分开持仓存量、申购赎回、二级成交和买方身份。</td></tr>
+<tr><td>量、换手与流动性</td><td>全市场和行业成交额、自由流通换手、集合竞价成交、同分钟历史分位、量价背离、块状交易，按盘口可得性量价差与深度。</td><td>美股盘前/盘后和现金盘分开，港股收市竞价与月末调样需单列。成交增加同时意味着买卖双方活跃，不能据此识别净买方。</td></tr>
+<tr><td>趋势、形态与市场广度</td><td>当日与 5/20/60 日相对强弱、放量突破后能否站稳、新高/新低、等权与市值权重差、站上均线占比、横截面分散程度、上涨份额、涨跌停家数。</td><td>三市按自身波动设门槛；若波动升高，扩大样本中同量级比较。所有图形共用价格历史，需检验新指标能否提供额外信息。</td></tr>
+<tr><td>风格、权重与指数事件</td><td>大盘/小盘、国企/民企、价值/成长、质量/高杠杆、股息、拥挤度；指数调入调出、限售转流通、大权重贡献。</td><td>港股科技与金融集中度、美股超大市值公司集中度。低波风格与银行权重可能重叠，按行业内标准化及风险敞口检验。</td></tr>
+<tr><td>政策、产业与监管</td><td>央行、财政、证监会、交易所、发改和行业主管部门文件；分征求意见、正式生效、执行量和企业收到订单或补贴的时间。</td><td>美国按国会、行政规则、预算授权和拨款区分；港股可能同时受境内经营监管和香港上市、资金规则影响。方向按公司收入、成本和时间判断。</td></tr>
+<tr><td>行业供需与价格链</td><td>产能和利用率、订单积压、库存天数、长协/现货价格、原料与成品价差、出口关税、运输和汇率对冲、项目回款。</td><td>油价上升对开采商、炼厂、航空公司的方向可不同。同一行业内也区分制造商、分销商和设备供应商，详见行业表。</td></tr>
+<tr><td>制度、衍生品与仓位约束</td><td>停复牌、不同板块涨跌限制、可成交量、交易日历、除权除息、交割与基差、可获得的期权隐波/偏斜，切换合约时防止虚假跳变。</td><td>港股沽空成交与按门槛申报的淡仓不同；美股期权成交不公开交易商净头寸。用公开结构识别可能的波动窗口，未知仓位保持未知。</td></tr>
+<tr><td>治理、资本结构与公司事件</td><td>大股东质押、控制权、关联交易、回购用途、分红、增发与配售、并购审批、诉讼、审计意见、停产、安全事故与再融资日程。</td><td>港股配售价与摊薄、美国股份回购与股权激励的稀释要同时看。把董事会授权、已执行数量和执行均价分开。</td></tr>
+<tr><td>注意力、买卖拥挤与传闻</td><td>首发渠道、首见和转发时间、独立信源数、历史热度分位、公告或澄清、盘中跳价和成交变化。</td><td>多语言转载先去重；网站受限或删帖记未知。只有晚些时候出现的澄清不能倒灌到早盘。短时波动、基本面事实和方向信号分别记。</td></tr>
+<tr><td>国际、地缘与突发供给</td><td>海外同行、客户/竞争者、美国利率、日韩台产业、美元/日元/离岸人民币、商品、运价、贸易限制；另跟踪天气、水文、灾害、战争或制裁的实物影响。</td><td>按营业地区、币种、供应商替代、运输路线、保险/套保和政策适用范围定方向。来源时间与本地可交易时段须能对齐。</td></tr>
+</tbody></table></div>
+<p class="refs"><a href="https://www.stats.gov.cn/sj/zxfb/202611/t20261127_1965949.html">统计局工业利润</a> · <a href="https://www.sse.com.cn/market/othersdata/margin/sum/">上交所两融</a> · <a href="https://www.hkex.com.hk/News/Market-Communications/2024/2404122news?sc_lang=en">互联互通披露口径</a> · <a href="https://www.nber.org/papers/w24458">中国股票规模与价值的实证</a> · <a href="https://fred.stlouisfed.org/docs/api/fred/realtime_period.html">美联储历史可得数据</a> · <a href="https://www.frbsf.org/research-and-insights/data-and-indicators/us-monetary-policy-event-study-database/">FOMC 窄窗口意外成分</a></p>
+<h3>同一条消息，三地先查什么</h3>
+<div class="scroll"><table><thead><tr><th scope="col">市场</th><th scope="col">先定位价格形成的条件</th><th scope="col">适合单独观察的时间窗</th></tr></thead><tbody>
+<tr><td>A 股</td><td>按主板、科创、创业、北交所及个股状态核当日交易规则。集合竞价、大面积涨跌停、可售筹码、停复牌、融资保证金和指数调样都会影响成交可能性。对主板和成长股分开看成交及风格轮动。</td><td>隔夜到竞价、开盘到午间、午后到收盘。当天新买一般 A 股股票的可售限制应进入模拟执行，ETF 等品种另按适用规则。</td></tr>
+<tr><td>港股</td><td>内地营收与政策、南向交易、港元银行融资、美元贴现率、A/H 与 ADR 价格信号并列。以联系汇率制度解释港元与总结余，余额变化须核金管局操作原因。</td><td>前一港股收盘至本地开盘、与内地同盘、内地收市后至香港收市。港交所日沽空成交量与证监会周度达申报门槛淡仓分别存。</td></tr>
+<tr><td>美股</td><td>拆解联储声明与记者会意外、实际利率、财政部发债公告/拍卖/交割、企业盈利指引、大市值权重、回购、期权与指数再平衡。总发行额不能直接作为市场净抽水，零日到期期权成交不能单独推出做市商净敏感度。</td><td>盘前、常规交易、财报盘后、期货夜盘，记录纽约当地时间与夏令时。对重大宏观消息单列短事件窗，再查收盘后是否延续。</td></tr>
+</tbody></table></div>
+<p class="refs"><a href="https://www.sse.com.cn/lawandrules/sselawsrules2025/stocks/exchange/c/c_20260424_10816482.shtml">上交所交易规则</a> · <a href="https://www.hkma.gov.hk/eng/key-functions/money/linked-exchange-rate-system/how-does-the-lers-work">香港金管局联汇机制</a> · <a href="https://www.hkex.com.hk/Market-Data/Statistics/Securities-Market/Short-Selling-Turnover-Today?sc_lang=en">港交所沽空成交</a> · <a href="https://www.sfc.hk/en/Regulatory-functions/Market/Short-position-reporting/Aggregated-reportable-short-positions-of-specified-shares">香港证监会周度淡仓</a> · <a href="https://home.treasury.gov/policy-issues/financing-the-government/quarterly-refunding/treasury-quarterly-refunding-process/">美国财政部再融资流程</a> · <a href="https://www.cboe.com/insights/posts/volatility-insights-evaluating-the-market-impact-of-spx-0-dte-options">Cboe 对当日到期期权净头寸的说明</a> · <a href="https://www.sec.gov/search-filings/edgar-application-programming-interfaces">SEC 财报与实际披露时间</a></p>
+<h2 id="events">国家队、政策和“小作文”如何进入判断</h2>
+<div class="scroll"><table><thead><tr><th scope="col">观察到什么</th><th scope="col">可以登记的事实</th><th scope="col">事前不能确定什么；如何验证</th></tr></thead><tbody>
+<tr><td>央行、证监会、中央汇金等正式公告</td><td>登记原文、主体、工具、发布日期与时分。标明是“有能力支持”“将采取行动”“已买入某类工具”或披露了数量。历史上既有确认增持 ETF 的公告，也有仅说明优化稳市安排的部署。</td><td>政策部门、汇金、国资股东、公募和保险资金分别建档。晚些时候有确认证据时新增版本；只凭托底预期不能推出某分钟买了哪个行业，亦不能推出指数底部。</td></tr>
+<tr><td>成交放量、ETF 份额和大额订单</td><td>成交是二级买卖的总量；基金份额变化是申赎后的存量变化；季度持有人表是截至季末且延后披露的持仓。盘中异动可标记为待解释。</td><td>单一观测不能识别最终买方、净买金额或企业盈利改善。先比较大权重与等权、目标篮子与相近非目标篮子，加入市场暴跌后均值回归这一替代解释。</td></tr>
+<tr><td>减费、设备更新、集采、补贴、出口限制等政策</td><td>保存传闻、征求意见、正式文件、实施、首批执行、企业确认和到款时间。记录资格、额度、地域、产业环节、资金来源及已使用程度。</td><td>同一措施可能令中标方增量、未中标方失单且行业出厂价下行。将风险暴露高低组与政策前走势对比；同期宏观大事会妨碍因果识别。</td></tr>
+<tr><td>“小作文”、社媒截图、采访与澄清</td><td>留存首见时间、可核原件、转述关系、涉及主体、传播速度及相反证据。状态可为未证实、部分证实、证实、否认、无法判断。</td><td>转发一千次仍可能只有一个原始来源。未核实信息可进入短时波动/拥挤观察；写入订单、产量或收入前追到当事公司或原始文件。澄清后分别评估价格与流动性是否回落。</td></tr>
+</tbody></table></div>
+<p class="refs"><a href="https://www.csrc.gov.cn/csrc/c100028/c7673674/content.shtml">证监会稳市部署</a> · <a href="https://www.csrc.gov.cn/csrc/c100028/c7462111/content.shtml">证监会就汇金增持答问</a> · <a href="https://www.csrc.gov.cn/csrc/c100028/c7530254/content.shtml">证监会澄清传闻实例</a> · <a href="https://www.csrc.gov.cn/csrc/c100028/c7673660/content.shtml">证监会误导性信息案例</a> · <a href="https://www.nhsa.gov.cn/art/2025/10/28/art_14_18369.html">医保局集采开标</a> · <a href="https://www.nhsa.gov.cn/art/2026/5/22/art_109_20689.html">集采进度</a></p>
+<h2 id="world">海外市场怎样传到本地，以及传到哪个时段</h2>
+<div class="scroll"><table><thead><tr><th scope="col">来源与机制</th><th scope="col">暴露对象与可能反向的情形</th><th scope="col">在中国三个出刊时点怎样用</th></tr></thead><tbody>
+<tr><td>美国科技财报、云资本开支和半导体股</td><td>分拆美国终端客户、韩国内存、台湾代工、日本设备材料、境内设备/设计/封测。订单增量、库存补充、竞争对手夺份额、出口许可是不同通道；客户压价可能与供应商销量同向、与毛利反向。</td><td>07:30 核对美东实际收盘、财报盘后发布时间和期货；11:30 追加亚洲已发生的信息；18:00 将亚洲收盘与仍在交易的美股期货标清。</td></tr>
+<tr><td>日韩股指、央行和生产经营数据</td><td>KOSPI 与日经受汇率、少数权重股和海外需求影响。内存企业指引、韩国半导体出口和日本半导体设备销售更能定位到细分行业。日本设备协会发布的三个月平均额须保留平滑窗口。</td><td>不得在 A 股早报使用日韩当天收盘；午报保存同刻实盘而非事后官收。用出口初值时注明统计期及每工作日口径。重复报道同一财报只算一个原始事件。</td></tr>
+<tr><td>油铜、航运、汇率及利率</td><td>分净买方与净卖方、固定价与浮动价、短期现货和长协、是否套保。人民币贬值对出口收入、进口成本和外币债务可能给出相反方向。</td><td>比较外盘收盘、亚洲同刻报价以及本地先前已消化的部分。能源、化工和航空分别测订单、价差和回报。</td></tr>
+<tr><td>港美双重上市与 A/H 报价</td><td>记录同一公司、股份/ADR 换股比例、汇率、税费和自由流通范围。香港上市地不等同营业地域，折价也受投资者结构和可交易限制影响。</td><td>各用真实报价时刻。用外地收盘预测本地开盘，已开市后的同步回报只用于跟踪；港股和 A 股重叠交易时间另存。</td></tr>
+<tr><td>全球利率、政治与供应冲击</td><td>利率突升可能同时压估值、扩银行资产收益、提高融资成本。关税、生效清单、绕航、保险、灾害或能源中断要定位到收入与成本所在地。</td><td>同一宏观新闻和多个同步上涨的外盘指数要用同一事件 ID，估计海外因子的增量前控制宽基和汇率。</td></tr>
+</tbody></table></div>
+<p>一次对齐时钟的试算。用美股费城半导体指数当日收益减去标普 500 收益，作为美国半导体相对强弱。只取两次 A 股开市之间恰有一个新美股常规收盘的交易间隔，计算次日 A 股中证全指信息行业相对中证全指的两段收益。在 136 组配对中，海外指标与境内<strong>前收至开盘</strong>相对涨幅的相关系数为 0.615，与<strong>开盘至收盘</strong>相对涨幅为 −0.061。</p>
+<p>再用最初 60 组估计单变量线性模型，以后每次只使用此前数据重估，在余下 76 组与“此前平均相对收益”比较，开盘段预测均方误差低 38.23%，开盘后段反而高 0.35%。这是一项探索性复算，行业及指标由本次研究选择，月份有限；开盘价差已经发生，无法假设在开盘成交后仍能赚到这段收益。宏观共因、汇率、海外期货、公告日、成本及独立留出期尚待正式验证。</p>
+<p class="refs"><a href="../equity/state/klines/core.json">项目同期美股分片</a> · <a href="https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000993&amp;startDate=20260420&amp;endDate=20261127">全指信息行业开收盘</a> · <a href="https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000985&amp;startDate=20260420&amp;endDate=20261127">中证全指开收盘</a> · <a href="https://english.motir.go.kr/eng/article/EATCLdfa319ada/2773/view">韩国政府贸易数据</a> · <a href="https://investor.tsmc.com/english/monthly-revenue/2026">台积电月营收</a> · <a href="https://www.seaj.or.jp/english/statistics/index.html">日本半导体设备协会</a> · <a href="https://www.bis.gov/press-release/commerce-strengthens-export-controls-restrict-chinas-capability-produce-advanced-semiconductors-military">美国出口管制原文</a> · <a href="https://www.jpx.co.jp/english/equities/trading/domestic/01.html">日本交易所交易时间</a> · <a href="https://doi.org/10.1111/j.1540-6261.2008.01379.x">供应链关联的原始研究</a></p>
+<h2 id="matrix">三市行业驱动对照</h2>
+<p>A 股用中证全指 11 行业作连续、可核的宽行业比较，再用申万 2021 版 31 个一级行业列出业务驱动。港股用恒综 12 行业，美国用 GICS 11 板块。三套分类的定义、样本和权重分别保存，主题可以跨行业。下表是建议追踪的指标；财政预算、经销库存、订单、价格等不一定每日公开。没有原始披露时记录可用代理、时间和覆盖范围。</p>
+<div class="controls"><label>市场<select id="market"><option value="">全部</option><option>A股</option><option>港股</option><option>美股</option></select></label><label>行业或指标<input type="search" id="query" placeholder="如：银行、库存、汇率"></label><span id="n" role="status"></span></div><div class="scroll"><table id="catalog"><thead><tr><th>市场</th><th>本地行业</th><th>业务拆分与核心指标</th><th>公司间为何分化，应核对什么</th></tr></thead><tbody>
+<tr data-market="A股"><td>A股</td><td>农林牧渔</td><td>能繁母猪、仔猪与饲料价格、出栏体重、作物天气、种子审批</td><td>猪价减养殖成本的变化、区域疫病与套保；种植、育种和养殖周期不同</td></tr>
+<tr data-market="A股"><td>A股</td><td>基础化工</td><td>分品种产品减原料的价差、库存、开工率、新产能及出口</td><td>具有成本优势的上游与加工企业可能反向；检修停产区分供给与需求</td></tr>
+<tr data-market="A股"><td>A股</td><td>钢铁</td><td>钢价减矿石、焦炭及能源成本，产量、建筑/机械用钢订单、库存</td><td>普钢与特钢订单周期不同，低库存企业与高价库存企业利润反应有时差</td></tr>
+<tr data-market="A股"><td>A股</td><td>有色金属</td><td>铜铝等金属价、矿品位与销量、冶炼加工费、电价及套保</td><td>矿山与冶炼厂方向可异；分长协和现货、库存损益与经营利润</td></tr>
+<tr data-market="A股"><td>A股</td><td>电子</td><td>存储价格库存、设计客户出货、设备订单验收、封测稼动率</td><td>按客户、产品节点、许可、国产替代与外币采购拆分，不把整条产业链合为一笔</td></tr>
+<tr data-market="A股"><td>A股</td><td>家用电器</td><td>零售量价、出口、地产竣工、铜塑成本、以旧换新执行额</td><td>白电、厨电、小家电渠道不同；区分补贴刺激与提前透支</td></tr>
+<tr data-market="A股"><td>A股</td><td>食品饮料</td><td>白酒批发价与渠道库存、回款、乳品和原材料价格、终端动销</td><td>高低价带、区域渠道和折扣政策不同；公司出货和终端销售要分别看</td></tr>
+<tr data-market="A股"><td>A股</td><td>纺织服饰</td><td>品牌库存、折扣、同店销售；代工看海外客户补单、棉价与汇率</td><td>品牌与代工的成本和议价权不同，按生产和销售地区拆分</td></tr>
+<tr data-market="A股"><td>A股</td><td>轻工制造</td><td>纸浆与纸价差、家具订单与地产交付、出口零售库存</td><td>原料涨价可能利好浆厂却压制包装厂；合同能否向下游调价</td></tr>
+<tr data-market="A股"><td>A股</td><td>医药生物</td><td>药品临床里程碑、审批/医保、集采中标、器械招标、医院诊疗量</td><td>仿制药看降价与放量，创新药看商业化概率、授权里程碑与现金跑道</td></tr>
+<tr data-market="A股"><td>A股</td><td>公用事业</td><td>煤价与上网电价、水电来水、利用小时、核电机组投运、天然气气源</td><td>火电价差、水电水文和受规管管网收费分别计算</td></tr>
+<tr data-market="A股"><td>A股</td><td>交通运输</td><td>集运与干散运价、装载率、机场吞吐、航空客座率/票价/航油、快递件量</td><td>货主、船东、航空与机场受同一油价影响不同，长协与现货需分开</td></tr>
+<tr data-market="A股"><td>A股</td><td>房地产</td><td>签约销售、回款、土地成本、竣工、库存、债务到期和融资成本</td><td>开发商城市分布与债务结构有别；销售领先回款，回款领先收入确认</td></tr>
+<tr data-market="A股"><td>A股</td><td>商贸零售</td><td>客流、客单价、同店销售、黄金珠宝金价/工费、存货周转</td><td>直营、加盟、电商以及经销毛利结构不同；渠道补库不等于终端消费</td></tr>
+<tr data-market="A股"><td>A股</td><td>社会服务</td><td>酒店入住率与平均房价、旅游客流与客单、人服招聘、教育监管</td><td>淡旺季和节假日按可比日期处理，客流回升可能伴随降价</td></tr>
+<tr data-market="A股"><td>A股</td><td>综合</td><td>用各业务收入、利润与资本占用拆分，另看控股折价、资产处置</td><td>缺乏可比较主业时用分部估值；一次性资产交易不能外推为经营增长</td></tr>
+<tr data-market="A股"><td>A股</td><td>建筑材料</td><td>水泥熟料价差、玻璃库存与燃料、消费建材回款、开工竣工</td><td>区域价格和客户结构重要；新开工与竣工对应不同产品</td></tr>
+<tr data-market="A股"><td>A股</td><td>建筑装饰</td><td>基建预算、专项债及资金到位、订单开工、合同资产与应收回款</td><td>中标额不等于收入现金流；工程商、设计院、装修商付款纪律不同</td></tr>
+<tr data-market="A股"><td>A股</td><td>电力设备</td><td>电网招标与交付；电池装机、锂价和利用率；光伏硅料/组件价差、并网消纳</td><td>订单金额需拆价格与数量，需求增长遇产能过剩时利润仍可下降</td></tr>
+<tr data-market="A股"><td>A股</td><td>国防军工</td><td>公开采购预算、中标公告、合同负债、交付验收及回款</td><td>订单可见度和保密程度差别大，未公开部分留空；分主机、配套与材料</td></tr>
+<tr data-market="A股"><td>A股</td><td>计算机</td><td>软件订单、合同负债、续约率、交付收入、研发与算力开支</td><td>政企回款、软件订阅与硬件渠道盈利迥异，区分试点和付费部署</td></tr>
+<tr data-market="A股"><td>A股</td><td>传媒</td><td>游戏版号/流水、广告展示与单价、影视排期与票房、分账比例</td><td>版号与上线有时滞；流量可能靠高投放换来，须看实际变现</td></tr>
+<tr data-market="A股"><td>A股</td><td>通信</td><td>运营商用户/客单、云网投资；光模块客户资本开支、出货、良率</td><td>运营商支出是设备商收入来源，终端运营商和出口厂商驱动可相反</td></tr>
+<tr data-market="A股"><td>A股</td><td>银行</td><td>贷款和存款重定价、净息差、信用成本、不良生成、拨备及资本约束</td><td>按地区、行业贷款、零售/对公和负债来源；相同降息对各行净息差不同</td></tr>
+<tr data-market="A股"><td>A股</td><td>非银金融</td><td>券商股基成交、两融、投行和自营；寿险新业务价值、退保、久期和投资收益</td><td>成交放量的受益路径与长债利率变化不同，区分保费收入和价值增长</td></tr>
+<tr data-market="A股"><td>A股</td><td>汽车</td><td>终端交付、出口、售价折扣、订单转化、单车毛利、零件配套份额</td><td>整车价格战可能提升部分零件销量并压报价，分品牌、地区与客户</td></tr>
+<tr data-market="A股"><td>A股</td><td>机械设备</td><td>工程机械开工和销量、通用设备产能周期、客户资本开支、设备存量更新</td><td>内需与出口、整机与耗材收入结构不同；订单验收存在时滞</td></tr>
+<tr data-market="A股"><td>A股</td><td>煤炭</td><td>动力煤与焦煤价格、产量、库存、长协兑现和铁路港口发运</td><td>动力煤长协与焦煤现货敏感度不同，短期报价与实际销售价格分开</td></tr>
+<tr data-market="A股"><td>A股</td><td>石油石化</td><td>原油实现价、产量和成本；炼化裂解价差、加工量、库存损益</td><td>油价上行时上游和炼化未必同向，成品批零与进口原料也受汇率影响</td></tr>
+<tr data-market="A股"><td>A股</td><td>环保</td><td>水处理量/单价、垃圾焚烧上网电量、特许协议、地方财政与应收款</td><td>运营和工程业务收入确认不同，项目获得与现金到账的时间要分记</td></tr>
+<tr data-market="A股"><td>A股</td><td>美容护理</td><td>分品牌动销、获客投放、复购、经销库存、医美产品注册与终端价格</td><td>销量增长若依赖投放或折扣，利润和现金流的方向可不同</td></tr>
+<tr data-market="港股"><td>港股</td><td>能源业</td><td>煤油气实现价、产量、长协、炼化价差、外币成本和分红能力</td><td>同一资源股在 A/H 的价格差还受汇率、流通盘与投资者结构影响</td></tr>
+<tr data-market="港股"><td>港股</td><td>原材料业</td><td>金属价格、矿产产量、加工费、建材开工、能源成本</td><td>矿山、冶炼和水泥地区分布不同，分销售币种与支出币种</td></tr>
+<tr data-market="港股"><td>港股</td><td>工业</td><td>航运分航线运价/装载率、制造及基建订单、航空油价与载客</td><td>绕航有利运价但增加成本；区分长协与即期敞口</td></tr>
+<tr data-market="港股"><td>港股</td><td>非必需性消费</td><td>整车交付、折扣、酒店客流、零售同店、平台补贴</td><td>分内地消费、香港本地与海外，区分成交总额、收入、变现率和利润</td></tr>
+<tr data-market="港股"><td>港股</td><td>必需性消费</td><td>食品饮料量价、原料、经销库存、乳肉加工价差、同店增长</td><td>折扣与汇率影响毛利，销量增速与利润未必同向</td></tr>
+<tr data-market="港股"><td>港股</td><td>医疗保健业</td><td>未商业化生科试验终点、审批、现金跑道与配售；成熟药企销量及医保</td><td>一次临床读出与可持续经营收入有不同期限；18A 公司融资稀释特别重要</td></tr>
+<tr data-market="港股"><td>港股</td><td>金融业</td><td>香港银行负债成本/HIBOR、内地银行人民币息差；保险新业务与投资；交易所成交及上市业务</td><td>按贷款地域、存款结构及资产久期分组；交易所与商业银行不可共用利率打分</td></tr>
+<tr data-market="港股"><td>港股</td><td>资讯科技业</td><td>互联网游戏、广告量价、云利用率、平台补贴、半导体订单和消费硬件</td><td>同一集团内各业务反应不同；监管政策、出口和资本开支按分部拆</td></tr>
+<tr data-market="港股"><td>港股</td><td>电讯业</td><td>各地用户、每户收入、资本开支、自由现金流、派息及汇率</td><td>内地运营商人民币营业额和港元股价分开，业务结构与资本支出节奏区分</td></tr>
+<tr data-market="港股"><td>港股</td><td>公用事业</td><td>受规管资产与准许回报、电价传导、燃料成本、水文和资本开支</td><td>本地受规管发电与内地独立电厂区分，按恒综或恒指分类注明范围</td></tr>
+<tr data-market="港股"><td>港股</td><td>地产建筑业</td><td>香港房托租金续约、入住率、融资到期；内房签约回款、项目与到期债；建筑订单</td><td>高出租率与负续租租金可并存，内地和香港租售周期不同</td></tr>
+<tr data-market="港股"><td>港股</td><td>综合企业</td><td>分部估值、各地港口/零售/基建现金流、净债务与控股折价</td><td>同集团有多币种现金流；按分部和股权结构拆，不用单一港股利率解释</td></tr>
+<tr data-market="美股"><td>美股</td><td>信息技术</td><td>云资本开支、半导体库存与产能、软件续约与现金流、出口许可</td><td>芯片设备、设计、代工客户与软件订阅分别估计，亦控制大盘科技估值</td></tr>
+<tr data-market="美股"><td>美股</td><td>通信服务</td><td>数字广告量价、流媒体留存、订阅提价、运营商客单/流失及频谱</td><td>平台广告同时受经济周期和市场份额影响，电讯运营商另看债务久期</td></tr>
+<tr data-market="美股"><td>美股</td><td>非必需消费</td><td>实际收入、消费信贷利率、零售库存与折扣、汽车交付</td><td>高端和大众消费、直营和平台业务对经济和促销的反应不同</td></tr>
+<tr data-market="美股"><td>美股</td><td>必需消费</td><td>销量与提价、包装和农产品成本、汇率、零售商议价权</td><td>提价可掩盖销量下滑，海外收入与外币成本要同时计入</td></tr>
+<tr data-market="美股"><td>美股</td><td>能源</td><td>油气实现价与产量、钻井资本纪律、炼厂裂解价差和利用率</td><td>管道长协、炼油和上游开采具有不同油价敏感度</td></tr>
+<tr data-market="美股"><td>美股</td><td>金融</td><td>收益率曲线、存款成本、贷款损失和资本要求、投行业务与保险承保周期</td><td>银行、信用卡、券商、保险分别计量，关注净息差和信用损失是否抵销</td></tr>
+<tr data-market="美股"><td>美股</td><td>医疗保健</td><td>FDA 审批、专利到期、医保支付；保险医疗成本率、手术量与器械利用</td><td>药厂和赔付方对同一药价政策可能反向，区分批准与商业渗透</td></tr>
+<tr data-market="美股"><td>美股</td><td>工业</td><td>设备订单和积压、航空交付、货运量、国防预算与合同执行</td><td>成本超支、订单取消改变利润；按区域与客户行业区分</td></tr>
+<tr data-market="美股"><td>美股</td><td>原材料</td><td>金属及化工价差、能源成本、建筑制造需求、海外收入与美元</td><td>品种、矿山与加工商相反暴露，分套保、库存损益及供给扰动</td></tr>
+<tr data-market="美股"><td>美股</td><td>房地产</td><td>不同类型 REIT 的出租率、同店净经营收入、FFO、利息与融资到期</td><td>办公、数据中心、住宅、物流的空置率和新增供给分别跟踪</td></tr>
+<tr data-market="美股"><td>美股</td><td>公用事业</td><td>受监管费率批准、可回收资本开支、利率负担；竞价电厂电气价差和负荷</td><td>独立发电与受监管电网收费机制不同，各州监管和用电客户结构影响兑现</td></tr>
+</tbody></table></div>
+<p>行业粒度应随公司业务细分。例如香港领展在同一中报披露香港零售组合出租率为 97%，续租租金调整率为 −7.5%。若只取出租率满分，模型会漏掉租金承压这一具体风险。</p>
+<p class="refs"><a href="https://www.swsresearch.com/institute_sw/allIndex/downloadCenter/industryType">申万分类下载中心</a> · <a href="https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/20240510102751-000986_cn.pdf">中证全指行业方法</a> · <a href="https://www.hsi.com.hk/content/dam/wpb/hsil/index/methodologies/en_hk/industry/IM_industry.pdf">恒综行业方法</a> · <a href="https://www.spglobal.com/spdji/en/documents/methodologies/methodology-gics.pdf">GICS 方法</a> · <a href="https://xmsyj.moa.gov.cn/jcyj/202611/t20261125_6489725.htm">农业农村部畜产品与饲料价格</a> · <a href="https://www.stats.gov.cn/sj/zxfbhjd/202611/t20261116_1965840.html">统计局房地产量价</a> · <a href="https://wap.miit.gov.cn/jgsj/zbys/qcgy/art/2026/art_e1b7c39634fb435a99ca42ff0e118197.html">工信部汽车产销</a> · <a href="https://www.shfe.com.cn/reports/tradedata/dailyandweeklydata/">上期所库存</a> · <a href="https://www1.sse.net.cn/index/scfiintronew.jsp">上海航交所运价口径</a> · <a href="https://www.nfra.gov.cn/cn/view/pages/ItemDetail.html?docId=1279786">金融监管总局行业指标</a> · <a href="https://www.linkreit.com/-/media/linkreit/investor-relations/financial-reports-and-presentations/presentations/2026-2027/presentation/20261112_ir202627-interim-results-presentation_en.pdf?rev=db11ec185ccc4ff5a2894d309109b4e0">领展中期业绩</a> · <a href="https://www.tencent.com/wp-content/uploads/2026/11/Tencent-Announces-2026-Third-Quarter-Results.pdf">腾讯分部业绩</a> · <a href="https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1009/2026100900220.pdf">东方海外营运原表</a> · <a href="https://www.fdic.gov/quarterly-banking-profile">FDIC 银行业</a> · <a href="https://www.fda.gov/drugs/drug-approvals-and-databases/about-drugsfda">美国药品监管</a> · <a href="https://www.eia.gov/petroleum/supply/weekly/schedule.php">EIA 石油周报</a> · <a href="https://www.census.gov/manufacturing/m3/about_the_surveys/index.html">美国制造业订单</a> · <a href="https://www.reit.com/glossary/funds-operation-ffo">Nareit 的 FFO 口径</a></p>
+<h2 id="model">把“当前评价”“未来涨跌”和“应承担多少风险”各自验真</h2>
+<div class="scroll"><table><thead><tr><th scope="col">输出与读者问题</th><th scope="col">目标与比较对象</th><th scope="col">评分与边界</th></tr></thead><tbody>
+<tr><td>截点市场状态：昨天是谁在涨，行情是否扩散？</td><td>同市场、同币种、同一可比时点对照市值加权指数、等权、上涨股票比例、中位数、前几大权重贡献和成交集中度。</td><td>属于可复算的现状。每项显示观察日、成分覆盖、停牌/无价数、权重来源。只取得行业指数时先报行业广度；个股样本不足不能补成全市场。</td></tr>
+<tr><td>市场预测：下次开盘、正常交易时段、未来 5/20 日分别怎样？</td><td>锁定价格或含息收益、起止、基准和可交易时刻，输出区间及概率。先试前收不变、同市场历史涨频与滚动波动。</td><td>概率报 Brier 分数和校准；区间同时报覆盖率及宽度；点位报绝对误差。保留未触发、预测缺席和不可交易。</td></tr>
+<tr><td>行业预测：哪个行业可能相对市场走强？</td><td>事先固定如 A 股全指行业对中证全指、港股对恒综、美国代理对 SPY。分别预测绝对收益和行业减市场收益，两者方向可相反。</td><td>用行业历史均值/简单动量作基准；看横截面排序相关、分组超额收益、换手与成本、各行业单独成绩。提交预测时冻结完整排行，避免事后只挑赢家。</td></tr>
+<tr><td>个股预测：行业好转能否到达这家公司的利润？</td><td>先取市场与行业，再按规模、价值、动量、波动匹配可比公司。在当日可得财报中提取分部收入、成本、汇率、杠杆、订单与公告。</td><td>区分“个股减行业”的简单超额与风险调整残差。小样本行业向上一级适度收缩；未披露的分部比例留空。报增量误差、同业排序、事件后表现及数据覆盖。</td></tr>
+<tr><td>仓位与风险：涨跌判断错了会亏多少？</td><td>现有防守上限继续按独立风险政策解释；模拟组合用可执行的下一笔价格、现金计息、分红税、汇率和交易费用计账。</td><td>分别比较固定配置及相近风险预算组合的收益、回撤和上涨参与度。涨跌停、停牌、集合竞价和 QDII 交易/净值时差都要进入可实现性。</td></tr>
+<tr><td>冲击归因：这个政策或传闻影响了谁？</td><td>先据业务定受影响组和参照组，记录事件前价格、同日其他重大消息，分盘前/盘中/盘后做事件窗检验。</td><td>剔除市场和行业共同变动后仍只是支持机制的证据。在政策因市场下跌而推出、组间不可比或同时有其他新闻时，降低归因强度。</td></tr>
+</tbody></table></div>
+<p>公司例子。同为电讯运营商，港交所 11 月 27 日的原始日表显示中国移动跌 1.08%、中国电信涨 0.23%、中国联通涨 1.25%。实际日报可先报这个事实，再查各自的客户收入、资本开支、公告及当天权重调整。若资料只支持“出现分化”，就将原因列为待验证假设。</p>
+<p>每条信号保存方向、强度、适用期限、覆盖市场/行业/公司、最初可见时间、证据质量、相反的解释、失效线与到期日。新证据先解释与既有判断相同或相反的原因。不得把使用相同收盘价的四个技术指标当成四次独立确认；相关因子按组比较加入前后的效果。</p>
+<p class="refs"><a href="https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261127e.htm">港交所 11 月 27 日原始日表</a> · <a href="https://www.nber.org/papers/w23424">货币政策与行业生产网络的实证</a> · <a href="https://sites.stat.washington.edu/raftery/Research/PDF/Gneiting2007jasa.pdf">概率与区间预测的评分原文</a> · <a href="https://academic.oup.com/rfs/article/37/11/3490/7749383">对美国权益溢价预测的长期复查</a></p>
+<h2 id="road">分阶段改动与验收</h2>
+<p>以下是本次建议的开发设计。以现有三市报告、四条全站主刊、静态门户、黄金跨轨约束和当前发布流程为接入点。先验证可复算的现状与事前记录，再用累积到期结果决定哪些预测有资格进入读者首页。</p>
+<div class="scroll"><table><thead><tr><th scope="col">顺序与交付物</th><th scope="col">项目落点与数据依赖</th><th scope="col">可执行的验收条件</th></tr></thead><tbody>
+<tr><td>1 · 修基础输入、冻结基线</td><td>在既有 K 线抓取及状态校验中设置核心长期日线/周线来源与独立重算；拆开真实均线和编辑观察线。记录每市的交易日历、时区、复权与股息、停牌、拆股、币种与发布时刻。历史首次发布稿保留原样，勘误单列。</td><td>复现前次审计的两条港股均线；用当前与历史版本都能重算一条行情。以 XLK 等 2 拆 1、除息、休市及不同周末为反例，价格跳空可解释，时间较晚的资料不能进入较早班次。</td></tr>
+<tr><td>2 · 三市行业日表</td><td>建议在 equity/state 下新增按市场与日期保存的行业快照及索引。第一批接中证 11 行业、恒综 12 行业、美国 11 只 ETF 代理。保存行业体系/版本、父市场、标的类型、源端基础数据、费用与收益口径。申万细分使用原提供方的授权范围。</td><td>三个当地交易日历分别前推；可复算本报告三行 250 日统计及同日实例。34 条宽行业/代理各有来源、观察日、期限和缺数标记；不可用的指数、净值、实时价格都不得互相冒充。</td></tr>
+<tr><td>3 · 行业成分、贡献和公司业务</td><td>为 231 只现有个股增加稳定的发行人/证券 ID、行业历史、主营业务及暴露证据。成分与权重保存生效区间、披露时间、进出样本；另存收入地区、客户/供应商、定价方式和币种。先做半导体、银行/保险、能源与下游三组对照，再按行业表扩展。</td><td>每只入池股票都有分类或明确“待核”；双重上市不会重复算一家公司的经济暴露。前一日权重×当日成分收益的总和，与官方指数变化核对残差。拿不到历史成分时只输出行业指数和注明范围的样本广度。</td></tr>
+<tr><td>4 · 事件与信息时点</td><td>扩展政策日历中的事件对象，分别储存首次公开、实施、采集和修订时刻、原始文件及版本、当前状态、受影响行业/公司与机制；预期、首次公布值、修订值分列。用首次可见的消息与各交易所日历匹配。</td><td>把汇金表态及已购公告、药品集采开标及执行、传闻与澄清、境外盘后四组作为回放。后续确认不会改写较早状态。重复新闻被识别；无法确认的主体和预期值保留未知。</td></tr>
+<tr><td>5 · 预测登记与对照评估</td><td>增设只追加的预测记录和结算记录；旧 SCORECARD 继续保留类别与原判。先做市场开盘/日内、行业 5/20 日相对强弱，再试同业股票排序。到期后从原始行情自动结算；同一模型与同一信息截止对比简单基准。</td><td>每项有首发版本、标的、期限、基准、区间/概率或弃判、最终结果。按市场和日期顺序滚动前推，重叠 5/20 日标签在训练与测试间留出间隔；按交易日或时间块估区间；不同班次同一收盘只算一个实现值。报告加入每组因子前后差异、成本、覆盖和失败样例。</td></tr>
+<tr><td>6 · 接入日报、归档与盲审</td><td>正式数据供 A6/H6/U6 等既有图和 daily 页面共用；行业页提供本地全表，日报正文仅解释最重要的分化、证据及反证。沿用状态补丁与原子写入机制，在候选摘要、权益及站点门禁中注册新增输入、规则版本与篇目引用。</td><td>缺数不回落到固定示例；历史页仍引用当时版本；晚到数据追加修订。重复执行不重复计数，采集中断可续跑。分别检验盘前、午间、盘后和休市页面；本机独立回放通过后再考虑接入既有班次。</td></tr>
+</tbody></table></div>
+<p>数据成本决定顺序。可先使用指数公司行业历史、公开 ETF 净值、交易所公告、公司财报及政府统计。历史成分权重、行情逐笔订单、分析师历史一致预期或渠道高频库存，需确认授权、时间覆盖与可重发范围。公开渠道无法支持时，降级为有明确名称的代理或空值。指标只有在多个未参与设计的窗口内稳定改善、极端行情不失控、考虑成本后仍有用，才从内部试验升为正式预测。</p>
+<h3>拟议数据结构与发布时间</h3>
+<div class="scroll"><table><thead><tr><th scope="col">记录</th><th scope="col">最小字段</th><th scope="col">写入与回放</th></tr></thead><tbody>
+<tr><td>行业归属与业务暴露</td><td>证券及发行人 ID、本地分类与版本、主行业/可多选主题、业务分部、收入/成本地区与币种、证据、覆盖比例</td><td>同一发行人的 A/H/ADR 证券分别保留；行业变更保存生效起止和公告可见时点，公司未披露比例时用定性暴露并标识。</td></tr>
+<tr><td>行业和公司观测</td><td>标的、来源、口径、币种、数值、观察起止、原始公布时刻、系统首次可得时刻、修订号、分母和缺失原因</td><td>按市场交易历保存；重复拉取幂等。季度指标同一值只作截至当时的最近观测，不能一行一日重复算新增证据。</td></tr>
+<tr><td>事件及预测</td><td>事件 ID、适用公司/行业、政策阶段与确认状态；预测 ID、as-of、期限、可交易起点、目标、基准、概率或区间、所用快照和方法版本</td><td>首发时冻结，后续更改另写关联记录；到期关联真实标签。旧档无法证明事前已公开的条目保留给阅读，退出严格盘前成绩。</td></tr>
+</tbody></table></div>
+<h3>首版日报的读者输出</h3>
+<p>以 11 月 27 日 A 股为例，首屏应能读到“沪深 300 上涨 4.17%，中证全指上涨 5.97%。全指信息涨 12.38%，全指能源跌 0.58%，信息相对全指强 6.41 个百分点。食品饮料个股中舍得上涨、汾酒下跌。”随后列出有证据的业务变化、尚待核查的解释和下一次检查时间。页中另列板块基准、样本数和公司暴露。风险灯继续说明允许承担的总风险，行业或公司预测以自己到期的记录评价。</p>
+<p class="refs"><a href="../scripts/fetch_kline_data.py">行情抓取</a> · <a href="../scripts/patch_state_dbs.py">状态写入</a> · <a href="../scripts/review_evidence.py">盲审候选输入</a> · <a href="../equity/lint_equity.py">权益门禁</a> · <a href="../scripts/build_site.py">静态页面</a> · <a href="../scripts/lint_site.py">站点门禁</a></p>
+<h2 id="rep">复算口径与样本边界</h2>
+<p>三地各取截至 11 月 27 日的最近 251 个本地共同观测点，形成 250 个价格或净值变化。A 股收益日期从 2025 年 11 月 18 日开始，港股从 11 月 24 日开始，美国从 12 月 1 日开始。每个交易日计算各行业的收盘/前收减一，统计同日最大值减最小值及其跨日中位数。A 股取中证全指行业价格线，金融、地产分别使用 932075、932076。港股选择恒综与 PI 类型的 12 个恒综行业。两者均使用官方公布的历史指数值；有历史值不代表当时已有相同的数据接口或可还原每一个历史成分。</p>
+<p>美国取 SPY、XLB、XLC、XLE、XLF、XLI、XLK、XLP、XLRE、XLU、XLV、XLY 的发行方日终每股净值。2025 年 12 月 5 日 XLK、XLY、XLE、XLB、XLU 两拆一，当日以新净值乘 2 后对前收。现金分配未计入再投资，因此除息可影响观察值。这组结果是大型股行业基金代理，无法代表全美所有小盘、未盈利公司或个股广度。</p>
+<p class="refs"><a href="https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000993&amp;startDate=20250401&amp;endDate=20261127">中证原始日期查询示例</a> · <a href="https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&amp;seriesCode=industry&amp;language=en-hk">恒综行业代码</a> · <a href="https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/indexes/metadata/v2?data=valueHistoryPub&amp;language=en-hk&amp;indexCodes=00011.14">恒综行业历史示例</a> · <a href="https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-spy.xlsx">道富净值示例</a> · <a href="https://investors.statestreet.com/investor-news-events/press-releases/news-details/2025/State-Street-Investment-Management-Announces-Share-Splits-for-Five-Select-Sector-SPDR-ETFs/default.aspx">发行方拆股说明</a></p>
+<p>隔夜试算以固定仓库版本的美股本地日线重建 SOX、SPX 收盘到收盘收益。对相邻两个 A 股交易日，若上一当地交易日（含）至本交易日（不含）的纽约日期内恰有一个新收盘，则纳入。中国和美国的常规交易时段使该收盘确实位于上次 A 股收盘以后及本次 A 股开盘以前。不重复沿用美股假日的报价，跨多个美股收盘的中国长假排除。目标为中证全指信息的隔夜或日内百分比收益减去中证全指同段百分比收益。原始样本 2026-04-29 至 11-26，前推评估自 07-31 开始。下表保留本次实际使用的各日成对数值，供独立核算。</p>
+<details><summary>展开 136 组隔夜试算数据与误差公式</summary><p>单位为百分点。回归以当天以前的所有已完成配对拟合截距与斜率。比较基准是当时训练样本中对应境内目标的均值。误差改善率等于 1 减去模型误差平方和除以基准误差平方和；正值表示改善。下表展示六位小数，正文计算使用全精度数。</p>
+<div class="scroll"><table><thead><tr><th scope="col">A 股日期</th><th scope="col">美股收盘所属纽约日期</th><th scope="col">SOX 减 SPX</th><th scope="col">信息行业隔夜相对收益</th><th scope="col">信息行业日内相对收益</th></tr></thead><tbody>
+<tr><td>2026-04-29</td><td>2026-04-28</td><td>-3.089167</td><td>-0.607372</td><td>-0.489054</td></tr>
+<tr><td>2026-04-30</td><td>2026-04-29</td><td>2.388765</td><td>0.630188</td><td>1.142506</td></tr>
+<tr><td>2026-05-07</td><td>2026-05-06</td><td>3.023351</td><td>0.262099</td><td>0.871315</td></tr>
+<tr><td>2026-05-08</td><td>2026-05-07</td><td>-2.337089</td><td>-0.863828</td><td>-0.102504</td></tr>
+<tr><td>2026-05-11</td><td>2026-05-08</td><td>4.663308</td><td>1.615636</td><td>1.282743</td></tr>
+<tr><td>2026-05-12</td><td>2026-05-11</td><td>2.406709</td><td>-0.164710</td><td>0.311572</td></tr>
+<tr><td>2026-05-13</td><td>2026-05-12</td><td>-2.850902</td><td>-1.209333</td><td>3.172164</td></tr>
+<tr><td>2026-05-14</td><td>2026-05-13</td><td>1.981546</td><td>0.535351</td><td>-1.632077</td></tr>
+<tr><td>2026-05-15</td><td>2026-05-14</td><td>-0.301253</td><td>0.284538</td><td>-0.470967</td></tr>
+<tr><td>2026-05-18</td><td>2026-05-15</td><td>-2.783290</td><td>0.395225</td><td>1.419966</td></tr>
+<tr><td>2026-05-19</td><td>2026-05-18</td><td>-2.393891</td><td>-0.531898</td><td>2.204045</td></tr>
+<tr><td>2026-05-20</td><td>2026-05-19</td><td>0.694199</td><td>-0.094031</td><td>1.902866</td></tr>
+<tr><td>2026-05-21</td><td>2026-05-20</td><td>3.412333</td><td>1.086383</td><td>-1.768234</td></tr>
+<tr><td>2026-05-22</td><td>2026-05-21</td><td>1.104911</td><td>0.828749</td><td>1.311748</td></tr>
+<tr><td>2026-05-25</td><td>2026-05-22</td><td>1.620435</td><td>0.436303</td><td>3.151490</td></tr>
+<tr><td>2026-05-27</td><td>2026-05-26</td><td>4.915645</td><td>0.397106</td><td>-0.753083</td></tr>
+<tr><td>2026-05-28</td><td>2026-05-27</td><td>-1.373339</td><td>-0.332731</td><td>0.878297</td></tr>
+<tr><td>2026-05-29</td><td>2026-05-28</td><td>0.424063</td><td>0.579010</td><td>-3.056361</td></tr>
+<tr><td>2026-06-01</td><td>2026-05-29</td><td>-0.215353</td><td>0.200604</td><td>-3.116710</td></tr>
+<tr><td>2026-06-02</td><td>2026-06-01</td><td>0.799640</td><td>0.260947</td><td>1.362152</td></tr>
+<tr><td>2026-06-03</td><td>2026-06-02</td><td>5.737213</td><td>0.441317</td><td>1.033429</td></tr>
+<tr><td>2026-06-04</td><td>2026-06-03</td><td>2.126443</td><td>-0.529340</td><td>2.679239</td></tr>
+<tr><td>2026-06-05</td><td>2026-06-04</td><td>-2.557261</td><td>-1.389146</td><td>-1.147556</td></tr>
+<tr><td>2026-06-08</td><td>2026-06-05</td><td>-7.612410</td><td>-2.099910</td><td>0.685934</td></tr>
+<tr><td>2026-06-09</td><td>2026-06-08</td><td>5.315009</td><td>1.149735</td><td>1.568249</td></tr>
+<tr><td>2026-06-10</td><td>2026-06-09</td><td>-1.670664</td><td>-0.150867</td><td>-1.058257</td></tr>
+<tr><td>2026-06-11</td><td>2026-06-10</td><td>-1.945833</td><td>-0.000895</td><td>0.097894</td></tr>
+<tr><td>2026-06-12</td><td>2026-06-11</td><td>6.153592</td><td>2.044326</td><td>-3.248917</td></tr>
+<tr><td>2026-06-15</td><td>2026-06-12</td><td>1.016115</td><td>0.859021</td><td>2.128661</td></tr>
+<tr><td>2026-06-16</td><td>2026-06-15</td><td>3.792711</td><td>0.392265</td><td>0.635187</td></tr>
+<tr><td>2026-06-17</td><td>2026-06-16</td><td>-5.143792</td><td>-0.565391</td><td>4.266527</td></tr>
+<tr><td>2026-06-18</td><td>2026-06-17</td><td>2.590238</td><td>0.312960</td><td>2.590131</td></tr>
+<tr><td>2026-06-22</td><td>2026-06-18</td><td>5.331536</td><td>0.823009</td><td>-0.787025</td></tr>
+<tr><td>2026-06-23</td><td>2026-06-22</td><td>2.413068</td><td>-0.619079</td><td>-0.212770</td></tr>
+<tr><td>2026-06-24</td><td>2026-06-23</td><td>-6.436849</td><td>-0.508132</td><td>3.918345</td></tr>
+<tr><td>2026-06-25</td><td>2026-06-24</td><td>-0.082085</td><td>1.255025</td><td>2.231638</td></tr>
+<tr><td>2026-06-26</td><td>2026-06-25</td><td>3.596436</td><td>-0.939726</td><td>1.390054</td></tr>
+<tr><td>2026-06-29</td><td>2026-06-26</td><td>-5.241603</td><td>0.550244</td><td>1.094316</td></tr>
+<tr><td>2026-06-30</td><td>2026-06-29</td><td>2.657975</td><td>0.218641</td><td>2.061310</td></tr>
+<tr><td>2026-07-01</td><td>2026-06-30</td><td>3.127110</td><td>0.131255</td><td>-2.524474</td></tr>
+<tr><td>2026-07-02</td><td>2026-07-01</td><td>-6.057692</td><td>-2.716374</td><td>-1.769972</td></tr>
+<tr><td>2026-07-03</td><td>2026-07-02</td><td>-5.444938</td><td>-0.947508</td><td>0.322284</td></tr>
+<tr><td>2026-07-07</td><td>2026-07-06</td><td>1.445302</td><td>-0.828045</td><td>1.948604</td></tr>
+<tr><td>2026-07-08</td><td>2026-07-07</td><td>-4.202657</td><td>0.734136</td><td>0.220429</td></tr>
+<tr><td>2026-07-09</td><td>2026-07-08</td><td>2.512929</td><td>1.298645</td><td>3.527980</td></tr>
+<tr><td>2026-07-10</td><td>2026-07-09</td><td>2.247599</td><td>0.648071</td><td>-4.061485</td></tr>
+<tr><td>2026-07-13</td><td>2026-07-10</td><td>-0.365637</td><td>-0.561942</td><td>-0.914556</td></tr>
+<tr><td>2026-07-14</td><td>2026-07-13</td><td>-3.983829</td><td>0.394792</td><td>-0.056035</td></tr>
+<tr><td>2026-07-15</td><td>2026-07-14</td><td>2.168284</td><td>0.723745</td><td>-3.959839</td></tr>
+<tr><td>2026-07-16</td><td>2026-07-15</td><td>-2.459322</td><td>-1.275837</td><td>-0.452962</td></tr>
+<tr><td>2026-07-17</td><td>2026-07-16</td><td>-3.775645</td><td>-0.505224</td><td>-2.099167</td></tr>
+<tr><td>2026-07-20</td><td>2026-07-17</td><td>-0.621577</td><td>1.315366</td><td>-3.688123</td></tr>
+<tr><td>2026-07-21</td><td>2026-07-20</td><td>0.792509</td><td>1.201292</td><td>4.771319</td></tr>
+<tr><td>2026-07-22</td><td>2026-07-21</td><td>4.328247</td><td>-0.131543</td><td>-0.745455</td></tr>
+<tr><td>2026-07-23</td><td>2026-07-22</td><td>0.577523</td><td>0.787788</td><td>-3.767883</td></tr>
+<tr><td>2026-07-24</td><td>2026-07-23</td><td>0.670479</td><td>-0.772257</td><td>2.001918</td></tr>
+<tr><td>2026-07-27</td><td>2026-07-24</td><td>-4.302403</td><td>-0.333189</td><td>0.375621</td></tr>
+<tr><td>2026-07-28</td><td>2026-07-27</td><td>-2.249987</td><td>-1.711540</td><td>-2.343736</td></tr>
+<tr><td>2026-07-29</td><td>2026-07-28</td><td>-4.703776</td><td>-0.135721</td><td>-1.645462</td></tr>
+<tr><td>2026-07-30</td><td>2026-07-29</td><td>-3.813763</td><td>-0.749757</td><td>-3.201639</td></tr>
+<tr><td>2026-07-31</td><td>2026-07-30</td><td>6.528134</td><td>5.678940</td><td>-3.529878</td></tr>
+<tr><td>2026-08-03</td><td>2026-07-31</td><td>-0.628784</td><td>-0.792487</td><td>-2.968459</td></tr>
+<tr><td>2026-08-04</td><td>2026-08-03</td><td>-0.424641</td><td>0.538164</td><td>2.592625</td></tr>
+<tr><td>2026-08-05</td><td>2026-08-04</td><td>4.762324</td><td>-0.242182</td><td>3.607089</td></tr>
+<tr><td>2026-08-06</td><td>2026-08-05</td><td>-1.231289</td><td>-1.842429</td><td>2.721400</td></tr>
+<tr><td>2026-08-07</td><td>2026-08-06</td><td>0.507460</td><td>0.025916</td><td>1.556724</td></tr>
+<tr><td>2026-08-10</td><td>2026-08-07</td><td>1.938704</td><td>0.004944</td><td>-1.193525</td></tr>
+<tr><td>2026-08-11</td><td>2026-08-10</td><td>-2.878696</td><td>-0.792608</td><td>0.534046</td></tr>
+<tr><td>2026-08-12</td><td>2026-08-11</td><td>1.193487</td><td>0.456478</td><td>0.119836</td></tr>
+<tr><td>2026-08-13</td><td>2026-08-12</td><td>2.224500</td><td>1.080312</td><td>-1.356580</td></tr>
+<tr><td>2026-08-14</td><td>2026-08-13</td><td>-0.194974</td><td>0.901406</td><td>-0.583678</td></tr>
+<tr><td>2026-08-17</td><td>2026-08-14</td><td>-0.143063</td><td>0.139428</td><td>1.604286</td></tr>
+<tr><td>2026-08-18</td><td>2026-08-17</td><td>2.165249</td><td>0.016589</td><td>-0.138818</td></tr>
+<tr><td>2026-08-19</td><td>2026-08-18</td><td>-4.291932</td><td>-1.774113</td><td>-1.676938</td></tr>
+<tr><td>2026-08-20</td><td>2026-08-19</td><td>-2.330790</td><td>0.323823</td><td>-1.075223</td></tr>
+<tr><td>2026-08-21</td><td>2026-08-20</td><td>1.393293</td><td>-0.004732</td><td>0.735978</td></tr>
+<tr><td>2026-08-24</td><td>2026-08-21</td><td>-0.940127</td><td>-0.074160</td><td>-1.722814</td></tr>
+<tr><td>2026-08-25</td><td>2026-08-24</td><td>-2.421505</td><td>-0.848768</td><td>0.803212</td></tr>
+<tr><td>2026-08-26</td><td>2026-08-25</td><td>1.124198</td><td>0.031689</td><td>0.390185</td></tr>
+<tr><td>2026-08-27</td><td>2026-08-26</td><td>0.220787</td><td>0.984295</td><td>1.218098</td></tr>
+<tr><td>2026-08-28</td><td>2026-08-27</td><td>1.613017</td><td>-0.126190</td><td>-0.973370</td></tr>
+<tr><td>2026-08-31</td><td>2026-08-28</td><td>-3.222933</td><td>-1.037604</td><td>2.526287</td></tr>
+<tr><td>2026-09-01</td><td>2026-08-31</td><td>0.902333</td><td>-0.133866</td><td>-1.998380</td></tr>
+<tr><td>2026-09-02</td><td>2026-09-01</td><td>-1.425165</td><td>-0.711526</td><td>0.429305</td></tr>
+<tr><td>2026-09-03</td><td>2026-09-02</td><td>-0.011737</td><td>0.613385</td><td>-1.121116</td></tr>
+<tr><td>2026-09-04</td><td>2026-09-03</td><td>-0.944378</td><td>0.547743</td><td>-2.201775</td></tr>
+<tr><td>2026-09-07</td><td>2026-09-04</td><td>3.750685</td><td>0.908615</td><td>1.378970</td></tr>
+<tr><td>2026-09-09</td><td>2026-09-08</td><td>1.884484</td><td>0.808516</td><td>-0.810067</td></tr>
+<tr><td>2026-09-10</td><td>2026-09-09</td><td>0.849761</td><td>-0.269883</td><td>0.425413</td></tr>
+<tr><td>2026-09-11</td><td>2026-09-10</td><td>-2.073296</td><td>-0.482085</td><td>1.117065</td></tr>
+<tr><td>2026-09-14</td><td>2026-09-11</td><td>0.946786</td><td>-0.853273</td><td>-0.481265</td></tr>
+<tr><td>2026-09-15</td><td>2026-09-14</td><td>-5.375373</td><td>-0.030561</td><td>1.347321</td></tr>
+<tr><td>2026-09-16</td><td>2026-09-15</td><td>0.847184</td><td>0.230140</td><td>1.709988</td></tr>
+<tr><td>2026-09-17</td><td>2026-09-16</td><td>1.078534</td><td>-0.125058</td><td>-0.225733</td></tr>
+<tr><td>2026-09-18</td><td>2026-09-17</td><td>2.004104</td><td>0.950569</td><td>0.400147</td></tr>
+<tr><td>2026-09-21</td><td>2026-09-18</td><td>2.610905</td><td>0.648437</td><td>-0.858192</td></tr>
+<tr><td>2026-09-22</td><td>2026-09-21</td><td>2.797618</td><td>1.461071</td><td>-1.071992</td></tr>
+<tr><td>2026-09-23</td><td>2026-09-22</td><td>2.065009</td><td>0.269502</td><td>-0.187604</td></tr>
+<tr><td>2026-09-24</td><td>2026-09-23</td><td>-0.470954</td><td>-0.179536</td><td>-0.755436</td></tr>
+<tr><td>2026-09-29</td><td>2026-09-28</td><td>-0.836555</td><td>0.150270</td><td>0.212152</td></tr>
+<tr><td>2026-09-30</td><td>2026-09-29</td><td>1.482254</td><td>0.191558</td><td>-2.234595</td></tr>
+<tr><td>2026-10-09</td><td>2026-10-08</td><td>-2.919465</td><td>-0.732224</td><td>-0.361985</td></tr>
+<tr><td>2026-10-12</td><td>2026-10-09</td><td>-1.000991</td><td>-0.642394</td><td>-0.832547</td></tr>
+<tr><td>2026-10-13</td><td>2026-10-12</td><td>-2.614527</td><td>-1.327056</td><td>1.732073</td></tr>
+<tr><td>2026-10-14</td><td>2026-10-13</td><td>-0.205400</td><td>-0.079519</td><td>-1.151530</td></tr>
+<tr><td>2026-10-15</td><td>2026-10-14</td><td>-3.187490</td><td>-1.440791</td><td>1.291668</td></tr>
+<tr><td>2026-10-16</td><td>2026-10-15</td><td>-1.208407</td><td>0.669318</td><td>-1.165617</td></tr>
+<tr><td>2026-10-19</td><td>2026-10-16</td><td>-2.740397</td><td>-0.108674</td><td>-0.971578</td></tr>
+<tr><td>2026-10-20</td><td>2026-10-19</td><td>1.199147</td><td>-0.170758</td><td>1.111251</td></tr>
+<tr><td>2026-10-21</td><td>2026-10-20</td><td>-0.571439</td><td>0.833949</td><td>0.250760</td></tr>
+<tr><td>2026-10-22</td><td>2026-10-21</td><td>1.386928</td><td>0.145443</td><td>-0.861759</td></tr>
+<tr><td>2026-10-23</td><td>2026-10-22</td><td>-5.515102</td><td>-0.515007</td><td>1.752318</td></tr>
+<tr><td>2026-10-26</td><td>2026-10-23</td><td>0.961113</td><td>-0.452203</td><td>-1.958414</td></tr>
+<tr><td>2026-10-27</td><td>2026-10-26</td><td>2.123888</td><td>0.849020</td><td>-2.591009</td></tr>
+<tr><td>2026-10-28</td><td>2026-10-27</td><td>3.003230</td><td>1.297492</td><td>0.583581</td></tr>
+<tr><td>2026-10-29</td><td>2026-10-28</td><td>1.477995</td><td>-0.410895</td><td>-2.378317</td></tr>
+<tr><td>2026-10-30</td><td>2026-10-29</td><td>-1.114411</td><td>-1.657678</td><td>-1.261209</td></tr>
+<tr><td>2026-11-02</td><td>2026-10-30</td><td>-5.383253</td><td>1.020810</td><td>-0.750567</td></tr>
+<tr><td>2026-11-03</td><td>2026-11-02</td><td>-2.862255</td><td>-0.775438</td><td>-2.285329</td></tr>
+<tr><td>2026-11-04</td><td>2026-11-03</td><td>2.269292</td><td>0.339613</td><td>5.195089</td></tr>
+<tr><td>2026-11-05</td><td>2026-11-04</td><td>-4.711066</td><td>-1.464624</td><td>1.299783</td></tr>
+<tr><td>2026-11-06</td><td>2026-11-05</td><td>-7.890450</td><td>-2.463927</td><td>0.710578</td></tr>
+<tr><td>2026-11-09</td><td>2026-11-06</td><td>3.892592</td><td>0.491775</td><td>0.086657</td></tr>
+<tr><td>2026-11-10</td><td>2026-11-09</td><td>4.508514</td><td>1.432407</td><td>-0.735291</td></tr>
+<tr><td>2026-11-11</td><td>2026-11-10</td><td>0.029445</td><td>-0.159289</td><td>2.279673</td></tr>
+<tr><td>2026-11-12</td><td>2026-11-11</td><td>4.349731</td><td>0.210046</td><td>0.571633</td></tr>
+<tr><td>2026-11-13</td><td>2026-11-12</td><td>-0.189631</td><td>1.023506</td><td>-2.363589</td></tr>
+<tr><td>2026-11-16</td><td>2026-11-13</td><td>-3.024979</td><td>-0.970903</td><td>-2.307805</td></tr>
+<tr><td>2026-11-17</td><td>2026-11-16</td><td>-3.360827</td><td>-0.107822</td><td>0.791933</td></tr>
+<tr><td>2026-11-18</td><td>2026-11-17</td><td>1.360896</td><td>0.796031</td><td>1.369089</td></tr>
+<tr><td>2026-11-19</td><td>2026-11-18</td><td>0.333102</td><td>-0.394113</td><td>1.398809</td></tr>
+<tr><td>2026-11-20</td><td>2026-11-19</td><td>-0.396511</td><td>-1.089383</td><td>-0.031590</td></tr>
+<tr><td>2026-11-23</td><td>2026-11-20</td><td>-7.035099</td><td>-0.592803</td><td>0.487753</td></tr>
+<tr><td>2026-11-24</td><td>2026-11-23</td><td>9.298025</td><td>2.468636</td><td>-1.026302</td></tr>
+<tr><td>2026-11-25</td><td>2026-11-24</td><td>-7.381584</td><td>-1.289232</td><td>-1.167733</td></tr>
+<tr><td>2026-11-26</td><td>2026-11-25</td><td>-0.398323</td><td>0.700750</td><td>-0.991583</td></tr>
+</tbody></table></div>
+</details>
+<footer>本文件记录研究、试算与待实施的改造设计。证据截止至 2026 年 11 月 30 日香港收盘后、美国常规市场开盘前。</footer></main>
+<script>const scope=document.getElementById('market'),query=document.getElementById('query'),rows=Array.from(document.querySelectorAll('#catalog tbody tr'));function filter(){const term=query.value.trim().toLowerCase();let n=0;for(const row of rows){const ok=(!scope.value||row.dataset.market===scope.value)&&(!term||row.textContent.toLowerCase().includes(term));row.hidden=!ok;if(ok)n++;}document.getElementById('n').textContent='显示 '+n+' / '+rows.length+' 条';}scope.addEventListener('change',filter);query.addEventListener('input',filter);filter();</script></body></html>

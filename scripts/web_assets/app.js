@@ -2700,7 +2700,8 @@
               "</div>"
             );
           }).join("") +
-          "</div>" + researchEvidenceHtml(d.evidence);
+          "</div>" + researchEvidenceHtml(d.evidence) +
+          '<a class="btn btn-sm" href="equity-accuracy.html?stock=' + encodeURIComponent(st.code) + '#stock-accuracy">核对这只股票的估值与预测历史 →</a>';
         dossierBody.innerHTML =
           '<div class="modal-tab-bar">' +
           '<div class="modal-tab-group" role="tablist" style="display:flex;gap:6px;flex-wrap:wrap;">' +
@@ -3868,7 +3869,9 @@
               "</div>"
             );
           }).join("") +
-          "</div>" + researchEvidenceHtml(it.evidence);
+          "</div>" + researchEvidenceHtml(it.evidence) +
+          (it.asset_class && it.asset_class !== "equity" ?
+            '<a class="btn btn-sm" href="' + escHtml(basePrefix + "non-equity-research.html?fund=" + encodeURIComponent(it.code) + "#funds") + '">查看收盘相对正式净值的偏离 →</a>' : "");
 
         etfModalBody.innerHTML =
           '<div class="modal-tab-bar">' +
@@ -5352,4 +5355,36 @@
     });
   }
   initMarketNewsFilters();
+})();
+
+(function () {
+  for (const controls of document.querySelectorAll("[data-filter-target]")) {
+    const table = document.getElementById(controls.dataset.filterTarget);
+    if (!table) continue;
+    const market = controls.querySelector("select");
+    const query = controls.querySelector("input");
+    const status = controls.querySelector('[role="status"]');
+    const rows = Array.from(table.tBodies[0].rows);
+    function update() {
+      const keyword = query.value.trim().toLocaleLowerCase();
+      let count = 0;
+      for (const row of rows) {
+        row.hidden = (market.value && row.dataset.market !== market.value) ||
+          !row.textContent.toLocaleLowerCase().includes(keyword);
+        if (!row.hidden) count++;
+      }
+      status.textContent = count ? "显示 " + count + " / " + rows.length + " 项" : "没有匹配的记录";
+    }
+    if (["stock-tests", "checked-prices", "forward-tests"].includes(table.id)) {
+      const requested = new URLSearchParams(window.location.search).get("stock");
+      if (requested) query.value = requested;
+    }
+    if (table.id === "fund-results") {
+      const requested = new URLSearchParams(window.location.search).get("fund");
+      if (requested) query.value = requested;
+    }
+    market.addEventListener("change", update);
+    query.addEventListener("input", update);
+    update();
+  }
 })();

@@ -45,6 +45,9 @@ from fetch_kline_data import (
     ALL_SHARDS_ORDER, CST, MIN_PUBLISHED_INSTRUMENTS, REQUIRED_PUBLISHED_SERIES, SCHEMA_VERSION,
     InstrumentSpec, bar_close_change, cash_kline_market, load_instrument_specs,
 )
+import equity_accuracy_page
+import non_equity_page
+import equity_research_page
 from quote_sessions import cash_bar_day_filter
 from source_links import policy_brief_links
 from inventory_evidence import load_research_json
@@ -72,6 +75,9 @@ REQUIRED_NONEMPTY_FILES: tuple[str, ...] = (
     "screener.html",
     "guide.html",
     "scorecard.html",
+    "equity-research.html",
+    "equity-accuracy.html",
+    "non-equity-research.html",
     "archive.html",
     "reports/gold.html",
     "reports/a-share.html",
@@ -3988,6 +3994,33 @@ def _lint_site(site_dir: Path, *, strict: bool) -> int:
             _check_published_policy_links(parsed_htmls, policy, errors)
         if market_state is not None:
             _check_published_inventory(site_dir, parsed_htmls, market_state, errors)
+        research_path = site_dir / "equity-research.html"
+        if research_path.is_file():
+            try:
+                article = equity_research_page.render_from_state(REPO_ROOT)
+                if article not in research_path.read_text(encoding="utf-8"):
+                    errors.append("[S6] 行业、个股与预测检验页与当前可复算资料不一致")
+            except (ValueError, KeyError, TypeError, OSError) as exc:
+                errors.append(f"[S6] 权益研究输入校验失败：{exc}")
+
+
+        accuracy_path = site_dir / "equity-accuracy.html"
+        if accuracy_path.is_file():
+            try:
+                article = equity_accuracy_page.render(REPO_ROOT)
+                if article not in accuracy_path.read_text(encoding="utf-8"):
+                    errors.append("[S6] 评价与预测准确度页与留存证据不一致")
+            except (ValueError, KeyError, TypeError, OSError) as exc:
+                errors.append(f"[S6] 准确度证据校验失败：{exc}")
+
+        non_equity_path = site_dir / "non-equity-research.html"
+        if non_equity_path.is_file():
+            try:
+                article = non_equity_page.render(non_equity_page.read_reports(REPO_ROOT))
+                if article not in non_equity_path.read_text(encoding="utf-8"):
+                    errors.append("[S6] 非股票研究页与原始观察、预测凭证不一致")
+            except (ValueError, KeyError, TypeError, OSError) as exc:
+                errors.append(f"[S6] 非股票资产证据校验失败：{exc}")
 
         # Gate S7: K-Line shard integrity, multi-index priority ordering & charts.html integration.
         market_edition = market_state.get("edition_id") if market_state is not None else None

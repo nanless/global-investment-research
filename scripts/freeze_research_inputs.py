@@ -1,0 +1,427 @@
+"""Bind research actually available at an edition cutoff to its optional blind-review evidence."""
+
+from __future__ import annotations
+
+import argparse
+from datetime import date, datetime, time, timedelta, timezone
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import sys
+from zoneinfo import ZoneInfo
+
+if __package__:
+    from . import a_share_industries, company_event_research, forecast_research, market_observations
+    from .state_transaction import install_locked, state_read_lock, state_write_lock
+else:
+    import a_share_industries, company_event_research, forecast_research, market_observations
+    from state_transaction import install_locked, state_read_lock, state_write_lock
+
+
+ROOT = Path(__file__).resolve().parents[1]
+STATE = Path("equity/state")
+MARKET_STATE = STATE / "market_state.json"
+FOLDER = STATE / "frozen_research"
+POINTER = "frozen_research_inputs"
+CST = ZoneInfo("Asia/Shanghai")
+FIRST_SLOT = "2026-11-30_0730"
+GROUPS = ("market_observations", "a_share_industries", "companies", "events",
+          "forecast_ledger", "sector_drivers", "forecast_study")
+STUDY_FILES = (forecast_research.CORE, forecast_research.OBS, forecast_research.cross_market.INPUT,
+               forecast_research.LEDGER)
+STATIC_FILES = {"sector_drivers": STATE / "sector_drivers.json", "forecast_study": forecast_research.SUMMARY}
+
+
+def encoded(data):
+    return (json.dumps(data, sort_keys=True, ensure_ascii=False, allow_nan=False,
+                       separators=(",", ":")) + "\n").encode()
+
+
+def digest(raw):
+    return sha256(raw).hexdigest()
+
+
+def instant(text):
+    return forecast_research.timestamp(text)
+
+
+def manifest_path(edition):
+    if not re.fullmatch(r"\d{4}-\d\d-\d\d_(?:0730|1130|1800)(?:_r[1-9]\d*)?", edition):
+        raise ValueError("期号格式无效")
+    date.fromisoformat(edition[:10])
+    return FOLDER / "editions" / (edition + ".json")
+
+
+def object_path(value):
+    if not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value):
+        raise ValueError("研究内容摘要无效")
+    return FOLDER / "objects" / value[:2] / (value + ".txt")
+
+
+def read_json(path):
+    return json.loads(path.read_bytes())
+
+
+def remember(raw, blobs):
+    value = digest(raw)
+    blobs[value] = raw
+    return value
+
+
+def missing(reason):
+    return {"status": "missing", "reason": reason}
+
+
+def stored(raw, count, blobs, **metadata):
+    return {"status": "available", "sha256": remember(raw, blobs), "count": count, **metadata}
+
+
+def blob_writes(root, blobs):
+    writes = []
+    for value, raw in blobs.items():
+        path = root / object_path(value)
+        if path.exists():
+            if path.read_bytes() != raw:
+                raise ValueError("已有研究内容与文件摘要冲突")
+        else:
+            writes.append((path, raw))
+    return writes
+
+
+def study_available(obj, dependencies):
+    """A forecast for a future session may be known now. Its realized result may not."""
+    cutoff = instant(obj["as_of"])
+    sources = obj["walk_forward_input_sha256"]
+    core = json.loads(dependencies[sources[str(forecast_research.CORE)]])
+    market = json.loads(dependencies[sources[str(forecast_research.OBS)]])
+    cross = json.loads(dependencies[sources[str(forecast_research.cross_market.INPUT)]])
+    ledger = [json.loads(line) for line in dependencies[obj["ledger_sha256"]].splitlines()]
+    forecast_research.check_chain(ledger)
+    times = [core["generated_at_cst"], market["as_of_cst"], market["retrieved_at"], cross["retrieved_at"]]
+    for item in ledger:
+        times.append(item["registered_at"])
+        times.append(item["observed_at"] if item["kind"] == "observation" else item["issued_at"])
+        if item["kind"] == "observation":
+            times.append(item["available_at"])
+    return (all(instant(stamp) <= cutoff for stamp in times)
+            and date.fromisoformat(cross["end"]) <= cutoff.astimezone(CST).date()
+            and date.fromisoformat(obj["walk_forward_cutoff_date"]) <= cutoff.astimezone(CST).date())
+
+
+def trimmed_study_available(report, inputs, ledger):
+    cutoff = instant(report["as_of"])
+    def closed_through(zone, close):
+        local = cutoff.astimezone(ZoneInfo(zone))
+        day = local.date() if local.time() >= close else local.date() - timedelta(days=1)
+        return day.isoformat()
+
+    limits = {"a_share": closed_through("Asia/Shanghai", time(15)),
+              "hk_stock": closed_through("Asia/Hong_Kong", time(16, 10)),
+              "us_stock": closed_through("America/New_York", time(16)),
+              "japan": closed_through("Asia/Tokyo", time(15, 30)),
+              "korea": closed_through("Asia/Seoul", time(15, 30))}
+    cross = inputs["cross_market"]
+    if (instant(cross["retrieved_at"]) > cutoff or cross["end"] > limits["a_share"]
+            or report["walk_forward_cutoff_date"] > cutoff.astimezone(ZoneInfo("America/New_York")).date().isoformat()):
+        return False
+    if any(max(instant(row["registered_at"]), forecast_research.public_time(row)) > cutoff for row in ledger):
+        return False
+    symbol_markets = {"idx_SOX": "us_stock", "idx_SPX": "us_stock", "idx_hkHSI": "hk_stock",
+                      "idx_sh000300": "a_share", "idx_TOPIX": "japan", "idx_KS11": "korea"}
+    groups = [(src["rows"], limits["a_share"]) for src in cross["series"].values()]
+    for code, series in inputs["core"]["series"].items():
+        groups.append((series["bars"], limits[symbol_markets[code]]))
+    for market, section in inputs["industry"]["markets"].items():
+        groups.extend((series["series"], limits[market]) for series in [section["benchmark"], *section["sectors"]])
+    return all(all(date.fromisoformat(r[0]).isoformat() <= through for r in values) for values, through in groups)
+
+
+def trimmed_study(root, raw, report, blobs):
+    rel = forecast_research.study_snapshot_path(report)
+    try:
+        snapshot = (root / rel).read_bytes()
+        ledger_raw, ledger = forecast_research.read_ledger(root / forecast_research.LEDGER)
+        forecast_research.verify_summary_inputs(root, report, ledger_raw, ledger, snapshot)
+        if not trimmed_study_available(report, json.loads(snapshot), ledger):
+            return missing("冻结输入内存在晚于检验截点的行情或登记信息")
+    except (OSError, ValueError, KeyError) as exc:
+        return missing("前推检验的冻结行情或登记台账未通过复算：" + str(exc))
+    dependencies = {str(rel): remember(snapshot, blobs), str(forecast_research.LEDGER): remember(ledger_raw, blobs)}
+    return stored(raw, len(report["walk_forward"]), blobs, dependencies=dependencies, economic_cutoff=report["as_of"])
+
+
+def capture(root):
+    """Timestamp methods and published studies lacking independent row-level acquisition times."""
+    with state_write_lock(root):
+        blobs = {}
+        groups = {}
+        for key, relative in STATIC_FILES.items():
+            if not (root / relative).is_file():
+                groups[key] = missing("尚未生成对应研究文件")
+                continue
+            raw = (root / relative).read_bytes()
+            obj = json.loads(raw)
+            if key == "sector_drivers":
+                groups[key] = stored(raw, len(obj["industries"]), blobs,
+                                     factor_families=len(obj.get("factor_families", [])))
+                continue
+            if obj.get("walk_forward_snapshot_sha256"):
+                groups[key] = trimmed_study(root, raw, obj, blobs)
+                continue
+            refs = obj["walk_forward_input_sha256"]
+            expected = {str(p) for p in STUDY_FILES[:-1]}
+            if set(refs) != expected:
+                raise ValueError("预测检验声明的行情依赖与受支持口径不符")
+            refs = {**refs, str(forecast_research.LEDGER): obj["ledger_sha256"]}
+            deps = {}
+            for rel in STUDY_FILES:
+                path = root / rel
+                if path.is_file():
+                    payload = path.read_bytes()
+                    if digest(payload) == refs[str(rel)]:
+                        deps[refs[str(rel)]] = payload
+                        continue
+                break
+            else:
+                if not study_available(obj, deps):
+                    groups[key] = missing("预测检验依赖的行情或结果晚于其声明的截点")
+                    continue
+                blobs.update(deps)
+                groups[key] = stored(raw, len(obj["walk_forward"]), blobs, dependencies=refs,
+                                     economic_cutoff=obj["as_of"])
+                continue
+            groups[key] = missing("前推结果与行情或预测台账的原始字节不一致，需重算")
+        existing = sorted((root / FOLDER / "captures").glob("*.json"))
+        if existing and read_json(existing[-1])["groups"] == groups:
+            if blob_writes(root, blobs):
+                raise ValueError("已有采集凭证的内容缺失")
+            return existing[-1]
+        at = datetime.now(timezone.utc)
+        if existing and at <= instant(read_json(existing[-1])["captured_at"]):
+            raise ValueError("新采集时刻未晚于已有凭证，保留原始记录")
+        receipt = {"schema_version": 1, "captured_at": at.isoformat(), "groups": groups}
+        path = root / FOLDER / "captures" / (at.strftime("%Y%m%dT%H%M%S%fZ") + ".json")
+        install_locked(root, blob_writes(root, blobs) + [(path, encoded(receipt))])
+        return path
+
+
+def known_capture(root, cutoff, groups):
+    unavailable = {}
+    for path in sorted((root / FOLDER / "captures").glob("*.json"), reverse=True):
+        snap = read_json(path)
+        if instant(snap["captured_at"]) > cutoff:
+            continue
+        for key, row in snap["groups"].items():
+            if key in groups:
+                continue
+            if row.get("status") == "missing":
+                unavailable.setdefault(key, {**row, "captured_at": snap["captured_at"]})
+                continue
+            if row.get("economic_cutoff") and instant(row["economic_cutoff"]) > cutoff:
+                continue
+            groups[key] = {**row, "captured_at": snap["captured_at"]}
+        if all(key in groups for key in STATIC_FILES):
+            break
+    for key, row in unavailable.items():
+        groups.setdefault(key, row)
+
+
+def visible_rows(records, cutoff, events):
+    result = {}
+    through = cutoff.astimezone(CST).date().isoformat()
+    for key, history in records.items():
+        for row in sorted(history, key=lambda item: instant(item["available_at"]), reverse=True):
+            if instant(row["available_at"]) > cutoff:
+                continue
+            if events:
+                if row.get("public_at") and instant(row["public_at"]) > cutoff:
+                    continue
+                # An already announced future calendar date may be retained as a schedule.
+                days = [row.get("published_on")]
+                if not row.get("scheduled_for"):
+                    days.append(row.get("reference_date"))
+            else:
+                days = [row.get("sector_observed_on"), (row.get("business_profile") or {}).get("as_of")]
+                days.extend(x["period_end"] for x in row["exposures"])
+            if any(date.fromisoformat(d[:10]).isoformat() > through for d in days if d):
+                continue
+            if events or row["active"]:
+                result[key] = row
+            break
+    return result
+
+
+def collect(root, cutoff):
+    groups, blobs = {}, {}
+    eligible = []
+    paths = [root / market_observations.OBSERVATIONS, *(root / market_observations.ARCHIVE).glob("*.json")]
+    for path in paths:
+        if path.is_file():
+            raw = path.read_bytes()
+            obj = json.loads(raw)
+            economic, acquired = instant(obj["as_of_cst"]), instant(obj["retrieved_at"])
+            if max(economic, acquired) <= cutoff:
+                eligible.append((economic, acquired, raw))
+    if eligible:
+        _, _, raw = max(eligible)
+        obj = json.loads(raw)
+        market_observations.verify_snapshot(obj)
+        groups["market_observations"] = stored(raw, sum(m["dispersion"]["covered"] for m in obj["markets"].values()),
+                                               blobs, economic_cutoff=obj["as_of_cst"], captured_at=obj["retrieved_at"])
+    path = root / a_share_industries.FILE
+    if path.is_file():
+        store = read_json(path)
+        through = cutoff.astimezone(CST).date().isoformat()
+        days = a_share_industries.materialize(store, known_at=cutoff, through=through)
+        if days:
+            batches = [v for v in store["vintages"] if instant(v["retrieved_at"]) <= cutoff
+                       and any(d <= through for d in (*v["days"], *v.get("exchange_sessions", [])))]
+            data = {k: store[k] for k in ("schema_version", "industries", "fields", "source_url")}
+            data["vintages"] = []
+            for batch in batches:
+                part = {**batch, "days": {d: r for d, r in batch["days"].items() if d <= through}}
+                if "exchange_sessions" in part:
+                    part["exchange_sessions"] = [d for d in part["exchange_sessions"] if d <= through]
+                data["vintages"].append(part)
+            groups["a_share_industries"] = stored(encoded(data), len(days), blobs,
+                                                  last_session=max(days), captured_at=batches[-1]["retrieved_at"])
+    for key, relative in (("companies", company_event_research.COMPANIES), ("events", company_event_research.EVENTS)):
+        path = root / relative
+        if path.is_file():
+            rows = visible_rows(read_json(path)["records"], cutoff, key == "events")
+            if rows:
+                groups[key] = stored(encoded(rows), len(rows), blobs)
+    _, ledger = forecast_research.read_ledger(root / forecast_research.LEDGER)
+    visible = [r for r in ledger if max(instant(r["registered_at"]), forecast_research.public_time(r)) <= cutoff]
+    if visible:
+        groups["forecast_ledger"] = stored(b"".join(encoded(r) for r in visible), len(visible), blobs)
+    known_capture(root, cutoff, groups)
+    for key in GROUPS:
+        groups.setdefault(key, missing("截至该期截点，没有同时符合观察日期和实际入库时间的版本"))
+    return groups, blobs
+
+
+def verify_evidence(edition, cutoff_text, pointer, read):
+    relative = manifest_path(edition).as_posix()
+    if edition[:15] < FIRST_SLOT or not isinstance(pointer, dict) or pointer.get("path") != relative:
+        raise ValueError("研究冻结凭证路径或期号不匹配")
+    raw = read(relative)
+    if digest(raw) != pointer.get("sha256"):
+        raise ValueError("研究冻结清单摘要不匹配")
+    obj = json.loads(raw)
+    cutoff = instant(cutoff_text)
+    if (obj.get("schema_version") != 1 or obj.get("edition_id") != edition
+            or obj.get("as_of_cst") != cutoff_text or instant(obj["frozen_at"]) < cutoff
+            or set(obj["groups"]) != set(GROUPS)):
+        raise ValueError("研究冻结清单的期号、截点或分组无效")
+    sealed = object_path(digest(raw)).as_posix()
+    if read(sealed) != raw:
+        raise ValueError("研究冻结清单与保存时的原文不一致")
+    files = {relative: digest(raw), sealed: digest(raw)}
+    for key, row in obj["groups"].items():
+        for field in ("captured_at", "economic_cutoff"):
+            if row.get(field) and instant(row[field]) > cutoff:
+                raise ValueError("研究冻结包含晚于出刊截点的记录")
+        if row.get("status") == "missing" and row.get("reason") and "sha256" not in row:
+            continue
+        if row.get("status") != "available" or type(row.get("count")) is not int or row["count"] < 0:
+            raise ValueError("研究冻结分组缺少有效记录或缺数说明")
+        deps = row.get("dependencies", {})
+        if key == "forecast_study":
+            study = json.loads(read(object_path(row["sha256"]).as_posix()))
+            if study.get("walk_forward_snapshot_sha256"):
+                expected = {str(forecast_research.study_snapshot_path(study)): study["walk_forward_snapshot_sha256"]}
+            else:
+                expected = study["walk_forward_input_sha256"]
+                if set(expected) != {str(p) for p in STUDY_FILES[:-1]}:
+                    raise ValueError("旧版检验声明的行情来源不完整")
+            if deps != {**expected, str(forecast_research.LEDGER): study["ledger_sha256"]}:
+                raise ValueError("前推检验缺少复算所需的行情或登记台账")
+        for value in [row["sha256"], *deps.values()]:
+            rel = object_path(value).as_posix()
+            if rel not in files and digest(read(rel)) != value:
+                raise ValueError("冻结输入原文摘要不匹配")
+            files[rel] = value
+    return files
+
+
+def run(root, edition, mode):
+    lock = state_write_lock if mode == "freeze" else state_read_lock
+    with lock(root):
+        state = read_json(root / MARKET_STATE)
+        edition = edition or state["edition_id"]
+        target = manifest_path(edition)
+        path = root / target
+        read = lambda rel: (root / rel).read_bytes()
+        if mode == "verify":
+            raw = path.read_bytes()
+            pointer = (state.get(POINTER) if state["edition_id"] == edition else
+                       {"path": target.as_posix(), "sha256": digest(raw)})
+            if pointer is None:
+                raise ValueError("当前班次尚未绑定研究输入")
+            obj = json.loads(raw)
+            cutoff_text = state["as_of_cst"] if state["edition_id"] == edition else obj["as_of_cst"]
+            verify_evidence(edition, cutoff_text, pointer, read)
+            return obj
+        if edition != state["edition_id"]:
+            raise ValueError("冻结或预览须针对当前 market_state 的期号")
+        if mode == "freeze" and edition[:15] < FIRST_SLOT:
+            raise ValueError("已签历史班次保留原始凭证，仅可预览")
+        cutoff_text = state["as_of_cst"]
+        cutoff = instant(cutoff_text)
+        if cutoff > datetime.now(timezone.utc):
+            raise ValueError("该期信息截点尚未到达")
+        if state.get(POINTER) is not None:
+            verify_evidence(edition, cutoff_text, state[POINTER], read)
+            return read_json(path)
+        if mode == "freeze":
+            for metrics in (STATE / "rsi_metrics.json", Path("gold/daily/rsi_metrics.json")):
+                if (root / metrics).is_file() and any(
+                    item.get("run_id") == edition and item.get("review_closure", {}).get("candidate_sha256")
+                    for item in read_json(root / metrics)["runs"]
+                ):
+                    raise ValueError("该班次已有盲审签收，请使用新修订期号")
+        groups, blobs = collect(root, cutoff)
+        obj = {"schema_version": 1, "edition_id": edition, "as_of_cst": cutoff_text, "groups": groups}
+        if mode == "preview":
+            return obj
+        if path.exists():
+            raise ValueError("同名冻结清单已存在，无法覆盖；请核对班次引用")
+        obj["frozen_at"] = datetime.now(timezone.utc).isoformat()
+        raw = encoded(obj)
+        pointer = {"path": target.as_posix(), "sha256": remember(raw, blobs)}
+        staged = {object_path(h).as_posix(): b for h, b in blobs.items()}
+        staged[target.as_posix()] = raw
+        verify_evidence(edition, cutoff_text, pointer, lambda rel: staged[rel] if rel in staged else read(rel))
+        state[POINTER] = pointer
+        state_raw = (json.dumps(state, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode()
+        install_locked(root, blob_writes(root, blobs) + [(path, raw), (root / MARKET_STATE, state_raw)])
+        return obj
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--edition", help="默认取当前 market_state 期号")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--preview", action="store_true", help="只读预览本期截点实际可用的输入")
+    modes.add_argument("--verify", action="store_true", help="校验冻结清单及逐项输入的摘要")
+    modes.add_argument("--capture", action="store_true", help="在出刊截点前保存行业方法和预测检验的原始字节")
+    args = parser.parse_args(argv)
+    try:
+        if args.capture:
+            if args.edition:
+                raise ValueError("--capture 独立于出刊期号")
+            print(capture(ROOT).relative_to(ROOT))
+        else:
+            mode = "preview" if args.preview else "verify" if args.verify else "freeze"
+            result = run(ROOT, args.edition, mode)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+        print(f"freeze_research_inputs: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

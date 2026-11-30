@@ -1,0 +1,12 @@
+{
+  "publisher": "香港银行公会",
+  "source_url": "https://www.hkab.org.hk/en/rates/hibor",
+  "observed_at": "2026-11-30T11:15:00+08:00",
+  "received_at": "2026-11-30T12:55:08+00:00",
+  "observations": {
+    "overnight": 4.20214,
+    "one_month": 3.27441
+  },
+  "unit": "%",
+  "description": "HKAB HKD Interest Settlement Rates"
+}

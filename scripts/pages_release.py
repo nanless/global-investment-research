@@ -42,7 +42,7 @@ LEGACY_RELEASE_FILES = (
     *COPIED_ASSETS,
 )
 # Preserve the serialized resource contract when the site's lint requirements change.
-RELEASE_FILES = (
+V2_RELEASE_FILES = (
     *LEGACY_RELEASE_FILES,
     "channels.html", "etfs.html", "guide.html", "scorecard.html", "archive.html",
     "manifest.json", "assets/favicon.svg",
@@ -53,6 +53,9 @@ RELEASE_FILES = (
         "private_funds_trust",
     )),
 )
+V3_RELEASE_FILES = (*V2_RELEASE_FILES, "equity-research.html")
+V4_RELEASE_FILES = (*V3_RELEASE_FILES, "equity-accuracy.html")
+RELEASE_FILES = (*V4_RELEASE_FILES, "non-equity-research.html")
 EDITION_PATHS = ("gold/data_snapshot.json", "equity/state/market_state.json")
 SHA_RE = re.compile(r"[a-f0-9]{40}")
 HASH_RE = re.compile(r"[a-f0-9]{64}")
@@ -168,7 +171,7 @@ def write_release(site: Path, commit: str, edition: str) -> None:
     homepage = homepage.replace(b"</head>", _commit_meta(commit) + b"\n</head>", 1)
     resources["index.html"] = homepage
     manifest = {
-        "schema_version": 2,
+        "schema_version": 5,
         "commit": commit,
         "edition_id": edition,
         "files": {name: hash_bytes(content) for name, content in resources.items()},
@@ -269,9 +272,9 @@ def verify_release(
     except RecursionError as exc:
         raise ValueError("The public Pages release manifest is too deeply nested.") from exc
     if (not isinstance(manifest, dict) or type(manifest.get("schema_version")) is not int
-            or manifest["schema_version"] not in (1, 2)):
+            or manifest["schema_version"] not in (1, 2, 3, 4, 5)):
         raise ValueError("The public Pages release manifest has an unsupported schema.")
-    release_files = RELEASE_FILES if manifest["schema_version"] == 2 else LEGACY_RELEASE_FILES
+    release_files = {1: LEGACY_RELEASE_FILES, 2: V2_RELEASE_FILES, 3: V3_RELEASE_FILES, 4: V4_RELEASE_FILES, 5: RELEASE_FILES}[manifest["schema_version"]]
     live_commit, live_edition = manifest.get("commit"), manifest.get("edition_id")
     if not isinstance(live_commit, str) or not SHA_RE.fullmatch(live_commit) or not _valid_edition(live_edition):
         raise ValueError("The public Pages release manifest has an invalid commit or edition.")

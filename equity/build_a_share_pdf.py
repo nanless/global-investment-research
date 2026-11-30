@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from pdf_common import (
+    missing_chart_data,
     BASE_DIR,
     clean_svg_text,
     norm_chart_title as _norm_chart_title,
@@ -23,25 +24,6 @@ from pdf_common import (
 
 OUT_DIR = BASE_DIR
 META_PATH = OUT_DIR / "report_meta_a_share.json"
-
-DEFAULT_A_SECTORS = [
-    {"name": "传媒", "pct": 4.43, "flow": 21.0, "camp": "hot"},
-    {"name": "通信", "pct": 4.34, "flow": 67.7, "camp": "hot"},
-    {"name": "机械设备", "pct": 4.04, "flow": 28.0, "camp": "hot"},
-    {"name": "有色金属", "pct": 3.00, "flow": 16.3, "camp": "hot"},
-    {"name": "汽车", "pct": 2.47, "flow": 20.1, "camp": "base"},
-    {"name": "计算机", "pct": 2.41, "flow": -1.4, "camp": "hot"},
-    {"name": "医药生物", "pct": 2.39, "flow": 3.5, "camp": "hot"},
-    {"name": "电子", "pct": 2.12, "flow": 73.8, "camp": "hot"},
-    {"name": "电力设备", "pct": 1.74, "flow": 2.1, "camp": "base"},
-    {"name": "家用电器", "pct": 0.54, "flow": 12.9, "camp": "def"},
-    {"name": "非银金融", "pct": -0.73, "flow": 4.6, "camp": "base"},
-    {"name": "银行(逆势吸金)", "pct": -0.80, "flow": 17.3, "camp": "def"},
-    {"name": "公用事业", "pct": -0.87, "flow": -0.6, "camp": "def"},
-    {"name": "煤炭", "pct": -1.17, "flow": 0.6, "camp": "def"},
-    {"name": "石油石化", "pct": -1.25, "flow": 4.5, "camp": "def"},
-    {"name": "食品饮料", "pct": -1.32, "flow": 3.9, "camp": "base"},
-]
 
 DEFAULT_A_INDICES = [
     ("科创50 (芯片权重)", 1.81, "#c2410c"),
@@ -167,10 +149,12 @@ def svg_chart_a1_cycles(meta_override: dict | None = None) -> str:
     as_full = html_mod.escape(clean_svg_text(str(cl.get("as_of_full", "2026-11-24 18:00 北京时间"))))
     cur_yr = float(cl.get("as_of_year_float", 2026.905))
     max_yr = max(2026.90, cur_yr)
-    c3_now = int(round(float(cl.get("csi300", 3964))))
-    ss_now = int(round(float(cl.get("sse", 3548))))
-    w300 = int(round(float(cl.get("csi300_200w", 4025))))
-    wsse = int(round(float(cl.get("sse_200w", 3427))))
+    if any(cl.get(field) is None for field in ("csi300", "sse", "csi300_200w", "sse_200w")):
+        return missing_chart_data("A 股长期走势与 200 周均线")
+    c3_now = int(round(float(cl["csi300"])))
+    ss_now = int(round(float(cl["sse"])))
+    w300 = int(round(float(cl["csi300_200w"])))
+    wsse = int(round(float(cl["sse_200w"])))
     dd_pct = ((c3_now - 5064) / 5064.0) * 100.0
     above_300 = c3_now >= w300
     above_sse = ss_now >= wsse
@@ -612,12 +596,14 @@ def svg_chart_a6_sector_heatmap(meta_override: dict | None = None) -> str:
     """Chart A6: 16 Shenwan Sectors Return vs Main Capital Net Flow (Nested a6 Priority + Unified Scale)"""
     cl = load_meta(meta_override).get("chart_live", {})
     a6_nest = cl.get("a6") if isinstance(cl.get("a6"), dict) else {}
-    as_short = html_mod.escape(clean_svg_text(str(a6_nest.get("date_short") or cl.get("a6_date_short") or "11/23 完整归档")))
-    as_full = html_mod.escape(clean_svg_text(str(cl.get("as_of_full", "2026-11-24 18:00 北京时间"))))
+    as_short = html_mod.escape(clean_svg_text(str(a6_nest.get("date_short") or cl.get("a6_date_short") or "本期观察")))
+    as_full = html_mod.escape(clean_svg_text(str(cl.get("as_of_full", "见本期来源"))))
     total_flow = html_mod.escape(clean_svg_text(str(
-        a6_nest.get("sectors_total_flow") or cl.get("sectors_total_flow") or "+291.3 亿"
+        a6_nest.get("sectors_total_flow") or cl.get("sectors_total_flow") or "待核"
     )))
-    sectors = a6_nest.get("sectors") or cl.get("sectors") or DEFAULT_A_SECTORS
+    sectors = a6_nest.get("sectors") or cl.get("sectors")
+    if not sectors:
+        return missing_chart_data("申万行业涨跌与资金净额")
     n = len(sectors)
     row_h = 21.5
     svg_h = int(60 + n * row_h)
@@ -678,7 +664,7 @@ def svg_chart_a6_sector_heatmap(meta_override: dict | None = None) -> str:
     )
     sub_a6 = html_mod.escape(clean_svg_text(str(
         a6_nest.get("sub") or cl.get("a6_sub")
-        or f"{as_short} 申万 16 大核心行业（左：当日涨跌 ▲红涨 ▼青跌 ｜ 右：主力净流向，全市场 {total_flow}）"
+        or f"{as_short} 申万 {n} 个行业（左：当日涨跌 ▲红涨 ▼青跌 ｜ 右：主力净流向，全市场 {total_flow}）"
     )))
     takeaway = html_mod.escape(clean_svg_text(str(
         a6_nest.get("takeaway") or cl.get("a6_takeaway")
@@ -686,7 +672,7 @@ def svg_chart_a6_sector_heatmap(meta_override: dict | None = None) -> str:
     )))
     note_a6 = html_mod.escape(clean_svg_text(str(
         a6_nest.get("note") or cl.get("a6_note")
-        or f"数据口径：证券时报·数据宝 {as_short} 申万一级行业收盘与主力资金统计，文档截点 {as_full}。"
+        or f"数据口径：{as_short} 行业收盘与来源所列资金统计，文档截点 {as_full}。"
     )))
 
     return f'''

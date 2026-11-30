@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 from pdf_common import (
+    missing_chart_data,
     BASE_DIR,
     clean_svg_text,
     norm_chart_title as _norm_chart_title,
@@ -57,26 +58,21 @@ def svg_chart_h1_cycles(meta_override: dict | None = None) -> str:
     """Chart H1: 2016-2026 Hang Seng Index Proportional Time-Axis Cycles, MA200 & Southbound Rise."""
     cl = load_meta(meta_override).get("chart_live", {})
     h1 = cl.get("h1") if isinstance(cl.get("h1"), dict) else {}
-    hsi = float(cl.get("hsi", 22265.68))
-    hsi_200d = float(cl.get("hsi_200d", 23515))
-    as_short = str(cl.get("as_of_short", "2026/11/25午"))
+    if cl.get("hsi") is None:
+        return missing_chart_data("恒生指数与长期均线")
+    hsi = float(cl["hsi"])
+    hsi_200d = float(cl["hsi_200d"]) if cl.get("hsi_200d") else None
+    as_short = str(cl.get("as_of_short") or "本期观察")
     cur_yr = float(cl.get("as_of_year_float", 2026.905))
-    ma200_gap = ((hsi - hsi_200d) / hsi_200d) * 100.0
-    peak_dd = ((hsi - 28056.0) / 28056.0) * 100.0
-
-    title = _norm_chart_title(
-        h1.get("title") or f"港股十年五轮周期与南向定价权崛起：{hsi:,.0f} 点为何不是 2022 式流动性崩塌"
-    )
-    sub = html_mod.escape(clean_svg_text(str(
-        h1.get("sub") or f"恒生指数 2016–{as_short} 真实时间跨度拐点与 200 日年线 {hsi_200d:,.0f} 点 ｜ 南向日均占比跃升至 22%–25%"
-    )))
-    gap_desc = f"下方 {abs(ma200_gap):.1f}%" if ma200_gap < 0 else f"上方 {ma200_gap:.1f}%"
-    takeaway = html_mod.escape(clean_svg_text(str(
-        h1.get("takeaway") or f"恒指自 2026 年 1 月高点 28,056 回撤 {abs(peak_dd):.1f}% 至 {hsi:,.0f} 点，仍压在 200 日年线{gap_desc}，但南向年内净买逾 4,300 亿港元叠加 1,370 亿回购托底，显著区别于 2022 年 14,597 点的流动性枯竭。"
-    )))
-    note = html_mod.escape(clean_svg_text(str(
-        h1.get("note") or "数据来源：恒生指数公司、港交所、Wind（横轴严格按实际年份比例绘制）。"
-    )))
+    title = _norm_chart_title(h1.get("title") or "恒生指数长期周期")
+    sub = _svg_esc(h1.get("sub") or f"恒生指数 2016 年至{as_short}的代表性高低点")
+    if hsi_200d is None:
+        detail = "本期缺少可复算的 200 日均线。"
+    else:
+        gap = (hsi / hsi_200d - 1) * 100
+        detail = f"恒指距本期所列 200 日均线 {gap:+.1f}%。"
+    takeaway = _svg_esc(h1.get("takeaway") or detail)
+    note = _svg_esc(h1.get("note") or "横轴按实际年份比例绘制。")
 
     raw_pts = [
         (2016.12, 18278, "16/02底 18,278", "below", "#009E73"),
@@ -102,7 +98,15 @@ def svg_chart_h1_cycles(meta_override: dict | None = None) -> str:
     pts = [(map_x(yr), v, lbl, pos, col) for yr, v, lbl, pos, col in raw_pts]
     poly = " ".join(f"{x:.1f},{map_y(v):.1f}" for x, v, _, _, _ in pts)
     area = f"{pts[0][0]},{bot_y} " + poly + f" {pts[-1][0]},{bot_y}"
-    y_200d = map_y(hsi_200d)
+    ma_overlay = ""
+    y_200d = None
+    if hsi_200d is not None:
+        y_200d = map_y(hsi_200d)
+        ma_overlay = f'''
+        <line x1="58" y1="{y_200d:.1f}" x2="824" y2="{y_200d:.1f}" stroke="#D97706" stroke-width="1.4" stroke-dasharray="5,3"/>
+        <rect x="62" y="{y_200d-17:.1f}" width="268" height="14" fill="#ffffff" opacity="0.88" rx="3"/>
+        <text x="66" y="{y_200d-6:.1f}" text-anchor="start" font-size="9.0" fill="#B45309" font-weight="700">本期稿载 200 日线 {hsi_200d:,.0f} 点</text>
+        '''
 
     grid = ""
     for tv in (15000, 20000, 25000, 30000, 35000):
@@ -120,7 +124,7 @@ def svg_chart_h1_cycles(meta_override: dict | None = None) -> str:
             anc, dx = "end", -6
         elif idx == len(pts) - 1:
             anc, dx = "end", 8
-            dy = 16 if abs(yy - y_200d) < 20 else -11
+            dy = 16 if y_200d is not None and abs(yy - y_200d) < 20 else -11
         elif idx == 0:
             anc, dx = "start", 0
         else:
@@ -140,9 +144,7 @@ def svg_chart_h1_cycles(meta_override: dict | None = None) -> str:
         <rect x="0" y="0" width="850" height="288" fill="#ffffff" rx="6"/>
         <rect x="58" y="42" width="766" height="196" fill="#f8fafc"/>
         {grid}
-        <line x1="58" y1="{y_200d:.1f}" x2="824" y2="{y_200d:.1f}" stroke="#D97706" stroke-width="1.4" stroke-dasharray="5,3"/>
-        <rect x="62" y="{y_200d-17:.1f}" width="268" height="14" fill="#ffffff" opacity="0.88" rx="3"/>
-        <text x="66" y="{y_200d-6:.1f}" text-anchor="start" font-size="9.0" fill="#B45309" font-weight="700">200日年线 {hsi_200d:,.0f} 点（强弱分水岭，现处{gap_desc}）</text>
+        {ma_overlay}
         <polygon points="{area}" fill="#0d9488" opacity="0.11"/>
         <polyline points="{poly}" fill="none" stroke="#0f766e" stroke-width="2.4" stroke-linejoin="round"/>
         {nodes}
@@ -519,38 +521,15 @@ def svg_chart_h6_ah_arbitrage_and_sectors(meta_override: dict | None = None) -> 
     """Chart H6: AH Premium Arbitrage Routing Bar Chart + HK Sector Strength Strip."""
     cl = load_meta(meta_override).get("chart_live", {})
     h6 = cl.get("h6") if isinstance(cl.get("h6"), dict) else {}
-    hsahp = float(cl.get("hsahp", 137.62))
+    items = h6.get("items")
+    if not items:
+        return missing_chart_data("A/H 价差与香港行业比较")
+    title = _norm_chart_title(h6.get("title") or "同一发行人的 A/H 股价差")
+    sub = _svg_esc(h6.get("sub") or "按两地股价与同期汇率计算")
+    takeaway = _svg_esc(h6.get("takeaway") or "正值表示折算后 A 股较贵，负值表示 H 股较贵。")
+    note = _svg_esc(h6.get("note") or "价差取自本期列出的证券，超过刻度的数值在柱旁显示。")
+    sector_strip = _svg_esc(h6.get("sector_strip") or "本期未附可复核的行业比较")
 
-    title = _norm_chart_title(
-        h6.get("title") or f"双账户 AH 价差路由真相（溢价指数 {hsahp:.1f}）：中芯 A 股贵 2 倍，宁德/招行 H 股反倒挂"
-    )
-    sub = html_mod.escape(clean_svg_text(str(
-        h6.get("sub") or "按最新 A/H 价差核算：(A 股 / H 股折人民币) − 1 ｜ 正值买 H 股省钱，负值（倒挂）优先比对 A 股"
-    )))
-    takeaway = html_mod.escape(clean_svg_text(str(
-        h6.get("takeaway") or "切忌盲信“港股一定比 A 股便宜”。中芯（+202%）、华虹（+224%）、中海油（+66%）、工行（+37.4%）离岸 H 股折价显著；但宁德（-21.1%，11/25 午盘已跌超 6% 兑现提示）、药明康德（-10.3%）、中际（-8.1%）及招行（-5.0%）H 股反贵，有 A 股账户者优先比对 A 股。"
-    )))
-    note = html_mod.escape(clean_svg_text(str(
-        h6.get("note") or "数据口径：A/H 最新官方收盘与 11/25 午盘实盘，超 +100% 柱条采用 // 断轴示意以免挤压常规标的。"
-    )))
-    sector_strip = html_mod.escape(clean_svg_text(str(
-        h6.get("sector_strip") or "11/25 港股板块强弱：互联网逼空领涨（B站 +9.2% / 小米 +4.1% / 阿里 +0.6%） ｜ 本地高息公用稳健 ｜ 芯片与倒挂新能源重挫（华虹 -12%+ / 宁德 H -6%+）"
-    )))
-
-    items = h6.get("items") or [
-        ("华虹半导体 (01347)", 223.8, "离岸 H 股折价 -69%"),
-        ("中芯国际 (00981)", 201.6, "离岸 H 股折价 -67%"),
-        ("中国电信 (00728)", 85.3, "H 股 20% 税具优势"),
-        ("中国海油 (00883)", 66.1, "核查发行人源头代扣与渠道规则"),
-        ("中国移动 (00941)", 58.2, "核查发行人源头代扣与渠道规则"),
-        ("比亚迪 (01211)", 47.2, "离岸折价显著"),
-        ("中国神华 (01088)", 44.7, "H 股高息优势显著"),
-        ("工商银行 (01398)", 38.6, "H 股高息优势显著"),
-        ("紫金矿业 (02899)", 16.0, "价差收窄两地中性"),
-        ("招商银行 (03968)", -4.5, "倒挂：买 A 股 600036 更省"),
-        ("中际旭创 (03308)", -8.1, "倒挂：买 A 股 300308 更省"),
-        ("宁德时代 (03750)", -21.1, "深倒挂：买 A 股 300750 省两成"),
-    ]
     zero_x = 296.0
     cap_pos = 100.0
     pos_px_per_pct = 2.60

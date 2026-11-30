@@ -1,0 +1,28 @@
+[
+  {
+    "key": "us-stock:BKNG",
+    "day": "2026-04-06",
+    "kind": "split",
+    "numerator": 25,
+    "denominator": 1,
+    "raw_diluted_eps": 165.57,
+    "period_end": "2025-12-31",
+    "adjusted_diluted_eps": 6.6228,
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1075531/000095015726000465/form8-k.htm",
+    "confirmation_url": "https://www.sec.gov/Archives/edgar/data/1075531/000107553126000025/bkng-20260331.htm",
+    "note": "拆股于4月2日生效，4月6日起每一股原股按25股交易。2月18日年报原刊每股165.57美元，按新股单位折算为6.6228美元。后续季报的每股指标已经追溯调整。"
+  },
+  {
+    "key": "us-stock:SPGI",
+    "day": "2026-07-01",
+    "kind": "spinoff",
+    "numerator": null,
+    "denominator": null,
+    "raw_diluted_eps": 14.66,
+    "period_end": "2025-12-31",
+    "adjusted_diluted_eps": null,
+    "source_url": "https://www.sec.gov/Archives/edgar/data/64040/000110465926080005/tm2619099d1_8k.htm",
+    "confirmation_url": "https://www.sec.gov/Archives/edgar/data/64040/000110465926080571/tm2619099d2_ex99-1.htm",
+    "note": "7月1日每持有1股标普全球获派1股独立的Mobility Global。原股东继续持有母公司原股。2025年报原刊每股14.66美元包含已分拆业务，分拆后母公司价格需要可比的持续经营收益。7月6日重列经营资料另列了备考和经过调整的指标。"
+  }
+]

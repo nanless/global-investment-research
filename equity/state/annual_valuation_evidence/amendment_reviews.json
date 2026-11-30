@@ -1,0 +1,26 @@
+{
+  "AMD": {
+    "amendment_accession": "0000002488-26-000021",
+    "amendment_url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000021/amd-20251227.htm",
+    "base_accession": "0000002488-26-000018",
+    "base_url": "https://www.sec.gov/Archives/edgar/data/2488/000000248826000018/amd-20251227.htm",
+    "cik": 2488,
+    "continuing_diluted_eps": 2.61,
+    "discontinued_diluted_eps": 0.04,
+    "original_diluted_eps": 2.65,
+    "period_end": "2025-12-27",
+    "review": "修订仅纠正 Part II Item 7 客户业务销量和平均售价同比变动原先填反的问题，修订后分别为15%和31%。Explanatory Note 说明其余项目未修改。原 Part II Item 8 稀释每股收益总额2.65美元，含持续经营2.61及终止经营0.04。",
+    "scope": "mdna_only_item8_unmodified"
+  },
+  "TSLA": {
+    "amendment_accession": "0001104659-26-053166",
+    "amendment_url": "https://www.sec.gov/Archives/edgar/data/1318605/000110465926053166/tm2611837d1_10ka.htm",
+    "base_accession": "0001628280-26-003952",
+    "base_url": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm",
+    "cik": 1318605,
+    "original_diluted_eps": 1.08,
+    "period_end": "2025-12-31",
+    "review": "修订仅补 Part III 第10至14项、取消旧代理声明引用并补新签证。Explanatory Note 说明其余原刊披露均未更改。原 Part II Item 8 的2025财年普通股稀释每股收益为1.08美元。",
+    "scope": "part_iii_only"
+  }
+}

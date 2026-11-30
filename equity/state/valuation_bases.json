@@ -1,0 +1,12 @@
+{
+  "issuer_reports": {
+    "a-share:601398": {"value":1.00,"period_end":"2025-12-31","filed":"2026-03-28","currency":"CNY","source_url":"https://static.cninfo.com.cn/finalpage/2026-03-28/1225046871.PDF"},
+    "hk-stock:00388.HK": {"value":14.01,"period_end":"2025-12-31","filed":"2026-02-26","currency":"HKD","source_url":"https://www.hkexgroup.com/-/media/HKEX-Group-Site/ssd/Investor-Relations/annouce/documents/2026/260226_accounts_e.pdf"},
+    "us-stock:AAPL": {"value":8.98,"period_end":"2026-09-26","filed":"2026-11-02","currency":"USD","source_url":"https://www.apple.com/newsroom/pdfs/fy2026q4/FY26_Q4_Consolidated_Financial_Statements.pdf"}
+  },
+  "sec_common_shares": {
+    "us-stock:AAPL":320193, "us-stock:NVDA":1045810, "us-stock:MSFT":789019, "us-stock:AMZN":1018724,
+    "us-stock:ADI":6281, "us-stock:CRWD":1535527, "us-stock:CVX":93410, "us-stock:VRT":1674101,
+    "us-stock:UNH":731766, "us-stock:WMT":104169, "us-stock:COST":909832
+  }
+}

@@ -9997,3 +9997,29 @@ table.screener-table tbody tr.row-r td:first-child { border-left: 3.5px solid #c
   .chk-inp { display: none !important; }
   .chk-box { display: inline-block !important; }
 }
+
+.factor-page { max-width: 78rem; margin: 0 auto; padding: clamp(1rem, 3vw, 3rem); }
+.factor-page h1 { font-size: clamp(1.7rem, 4vw, 2.8rem); line-height: 1.2; }
+.factor-section { margin-block: 2rem; border-top: 1px solid var(--border-strong); padding-top: 1rem; scroll-margin-top: 5rem; }
+.factor-section p { max-width: 72ch; line-height: 1.7; }
+.factor-section h3 { margin-top: 1.4rem; }
+.factor-links, .factor-controls { display: flex; gap: .6rem 1rem; align-items: center; flex-wrap: wrap; }
+.factor-controls { margin: 1rem 0; }
+.factor-controls select, .factor-controls input { max-width: 100%; background: var(--surface); color: inherit; border: 1px solid var(--border-strong); padding: .45rem; border-radius: .3rem; }
+.factor-page .table-wrap { overflow-x: auto; max-width: 100%; }
+.factor-page .data-table { width: 100%; font-variant-numeric: tabular-nums; }
+.factor-page .data-table td, .factor-page .data-table th { text-align: left; padding: .5rem; vertical-align: top; }
+.factor-page .data-table tr[hidden] { display: none; }
+@media (max-width: 650px) {
+  .factor-page .data-table { min-width: 34rem; }
+}
+#companies .table-wrap, #events .table-wrap, #industry-drivers .table-wrap {
+  max-height: 36rem; overflow: auto;
+}
+.factor-page .data-table thead th { position: sticky; top: 0; background: var(--surface-subtle); z-index: 1; }
+.factor-page .factor-section details { margin: 1rem 0; }
+.factor-page .factor-section summary { cursor: pointer; font-weight: 600; }
+.factor-page .sample-table .table-wrap { max-height: 32rem; overflow: auto; }
+.factor-page .accuracy-scroll { max-height: 37rem; overflow: auto; }
+.factor-page .accuracy-scroll td details[open] { min-width: min(42rem, 80vw); }
+.factor-page .accuracy-scroll td details table { font-size: .9em; }

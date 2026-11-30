@@ -1,0 +1,683 @@
+"""Reader view of actual calls, point-in-time evidence and retrospective direction tests."""
+
+from __future__ import annotations
+
+if __package__:
+    from . import (
+        equity_breadth_trial,
+        equity_stock_accuracy,
+        equity_valuation_check,
+        market_accuracy_audit,
+        published_equity_accuracy,
+        equity_forward_trial,
+    )
+    from .equity_research_page import (
+        MARKETS,
+        esc,
+        fmt,
+        link,
+        stamp,
+        table,
+        _filters,
+        _section,
+    )
+else:
+    import equity_breadth_trial, equity_stock_accuracy, equity_valuation_check, market_accuracy_audit, published_equity_accuracy, equity_forward_trial
+    from equity_research_page import (
+        MARKETS,
+        esc,
+        fmt,
+        link,
+        stamp,
+        table,
+        _filters,
+        _section,
+    )
+
+TARGETS = {
+    "absolute": "上涨",
+    "excess": "跑赢本地宽基",
+    "market": "跑赢本地宽基",
+    "sector": "跑赢当前归属行业",
+}
+GROUPS = {"market_index": "大盘指数", "broad_sector": "宽行业", "shenwan": "申万一级"}
+
+
+def pct(v):
+    return fmt(v, "%")
+
+
+def market(id_):
+    return MARKETS[id_.replace("_", "-")]
+
+
+def searchable_table(identifier, title, headings, items):
+    heads = "".join(f'<th scope="col">{esc(label)}</th>' for label in headings)
+    rows = "".join(
+        f'<tr data-market="{esc(key.replace("_","-"))}">'
+        + "".join(f"<td>{cell}</td>" for cell in cells)
+        + "</tr>"
+        for key, cells in items
+    )
+    return (
+        _filters(title, identifier)
+        + '<div class="table-wrap accuracy-scroll">'
+        + f'<table class="data-table" id="{identifier}"><thead><tr>{heads}</tr></thead><tbody>{rows}</tbody></table></div>'
+    )
+
+
+def prices(root):
+    snapshot = equity_valuation_check.read_snapshot(root)
+    rows = equity_valuation_check.reviewed_rows(root, snapshot)
+    verified = sum(r["price_status"] == "双源相符" for r in rows)
+    documented = sum(bool(r["valuation_evidence_dates"]) for r in rows)
+    bases = sum(r["fiscal_pe"] is not None for r in rows)
+    documents = sum(bool(r["annual_eps"]) for r in rows)
+    same = sum(r["archive_status"] == "同日相符" for r in rows)
+    intro = (
+        f'<p>北京时间 {stamp(snapshot["captured_at"])} 取得数据。{len(rows)} 只证券中有 {verified} 只的腾讯报价与雅虎财经'
+        f"本地交易日收盘价相符。另按原报告自己的交易日比对，{same} 只与第二报价渠道相符。两家报价渠道可能使用同一上游。</p>"
+        f"<p>原档案明确给估值字段绑定了带日期来源的有 {documented} 只；本轮另取得 {documents} 只的年度稀释每股收益，并复算了 {bases} 只的"
+        "静态市盈率，分母为同币种、最近核实完整年度的稀释每股收益。非正盈利、缺原件或未解决拆股单列。"
+        "滚动市盈率用最近四季，盈利预测用将来期间，三种口径不能互换。年度市盈率衡量已报盈利的价格，不回答股价将涨多少。</p>"
+    )
+    items = []
+    for r in rows:
+        basis = r["annual_eps"]
+        source = (
+            link(basis["source_url"], fmt(basis["value"], digits=3))
+            + " · "
+            + esc(basis["period_end"])
+            if basis
+            else esc(r.get("filing_issue", "待核年报"))
+        )
+        if basis and basis.get("fx_date"):
+            source += (
+                "<br>"
+                + esc(basis["original_currency"])
+                + " "
+                + fmt(basis["original_value"], digits=3)
+                + " × "
+                + link(basis["fx_url"], fmt(basis["fx_rate"], digits=6))
+                + "（"
+                + esc(basis["fx_date"])
+                + "）"
+            )
+        if basis:
+            source += "<br>披露 " + esc(basis["filed"])
+        if basis and basis.get("amendment_url"):
+            source += " · " + link(basis["amendment_url"], "年报修订说明")
+        if basis and basis.get("support_url"):
+            source += " · " + link(basis["support_url"], "股份口径附注")
+        if r.get("share_adjustment"):
+            adj = r["share_adjustment"]
+            source += (
+                "<br>"
+                + link(adj["source_url"], "公司行动公告")
+                + " · "
+                + esc(r["pe_status"])
+            )
+            if adj["can_adjust"]:
+                source += " · 同股数每股约 " + fmt(
+                    adj["adjusted_diluted_eps"], digits=4
+                )
+        p = (
+            link(r["tencent_url"], fmt((r["tencent"] or {}).get("close")))
+            + " / "
+            + link(r["yahoo_url"], fmt(r["yahoo_closes"].get(r["goal"])))
+        )
+        items.append(
+            (
+                r["market"],
+                (
+                    esc(r["name"]) + " " + esc(r["code"]),
+                    market(r["market"]),
+                    esc(r["currency"]),
+                    esc(r["goal"]),
+                    p,
+                    esc(r["price_status"]),
+                    fmt(r["archive_close"]) + " · " + esc(r["archive_date"]),
+                    esc(r["archive_status"]),
+                    source,
+                    (
+                        ("约 " if r["pe_status"] == "按股本调整估算" else "")
+                        + fmt(r["fiscal_pe"], " 倍")
+                        if r["fiscal_pe"] is not None
+                        else esc(r["pe_status"])
+                    ),
+                ),
+            )
+        )
+    return _section(
+        "price-check",
+        "当前的收盘和估值能核到什么程度",
+        intro
+        + searchable_table(
+            "checked-prices",
+            "公司或代码",
+            [
+                "证券",
+                "市场",
+                "币种",
+                "当地交易日",
+                "腾讯 / 雅虎",
+                "当日核对",
+                "原稿同期行情底表",
+                "按原交易日核对",
+                "年度稀释每股收益及期末",
+                "当前静态市盈率",
+            ],
+            items,
+        ),
+    )
+
+
+def latest_market(quotes):
+    items = []
+    for r in quotes["rows"]:
+        readings = r["checked"]
+        if r["status"] == "match" and len(readings) == 2:
+            prev, now = sorted(readings, key=lambda v: v["date"])
+            move = 100 * (now["source_close"] / prev["source_close"] - 1)
+            cells = (
+                link(r["source_url"], r["name"] + " " + r["code"]),
+                market(r["market"]),
+                GROUPS.get(r["group"], "本地宽基"),
+                esc(prev["date"]),
+                fmt(prev["source_close"]),
+                esc(now["date"]),
+                fmt(now["source_close"]),
+                fmt(move, "%", signed=True),
+            )
+        else:
+            cells = (
+                link(r["source_url"], r["name"] + " " + r["code"]),
+                market(r["market"]),
+                GROUPS.get(r["group"], "本地宽基"),
+                "待核",
+                "—",
+                "待核",
+                "—",
+                "待核",
+            )
+        items.append((r["market"], cells))
+    return _section(
+        "latest-markets",
+        "大盘上涨时，各行业涨跌多少",
+        "<p>按各地最近两个可核收盘复算。美国宽行业用基金发行人公布的单位净值，美国现金指数另列。A 股的中证与申万分类覆盖范围各异。</p>"
+        + searchable_table(
+            "latest-markets-table",
+            "指数或行业",
+            [
+                "对象",
+                "市场",
+                "分类",
+                "上个交易日",
+                "前值",
+                "最近交易日",
+                "收盘或净值",
+                "单日涨跌",
+            ],
+            items,
+        ),
+    )
+
+
+def market_tests(report, quotes):
+    rows = report["rows"]
+    signals = [
+        r
+        for r in rows
+        if r.get("holm_p") is not None and r["holm_p"] < 0.05 and r["advantage_pp"] > 0
+    ]
+    intro = (
+        f"<p>共 {len(rows)} 项。大盘使用各指数自身收益，行业分别检验上涨和跑赢当地宽基。中证宽行业与申万细行业采用各自分类。"
+        "每个预测只用当时已到期的历史标签，训练至少 60 个标签；按过去 20 日强弱估计条件概率，并与同一段历史的无条件频率比较。"
+        "平盘归入未上涨，预测概率恰为 50% 时，大盘及行业检验归入未上涨或未跑赢。这里的命中率和平均概率误差衡量不同问题。</p>"
+        f"<p>按全部比较一起校正后，有 {len(signals)} 项在 5% 水平显示方向命中优势。样本不足或模型和基准很少分歧时，"
+        "单个较高的命中率很难说明模型有用。表中“优势”是模型命中率减基准命中率，单位为百分点。</p>"
+    )
+
+    second = quotes["index_second_sources"]
+    origin_count = sum(r["replayed_origins"] for r in second)
+    changed = sum(r["changed_origin_outcomes_or_predictions"] for r in second)
+    intro += (
+        f'<p>再次获取最近两个交易日的 {len(quotes["rows"])} 条指数和行业序列。另用第二渠道核实四只指数，'
+        f'{sum(r["expected_sessions"] for r in second)} 个收盘中 {sum(r["matches_at_two_decimals"] for r in second)} 个精确到小数点后两位一致。'
+        f"替换数据源重算 {origin_count} 个预测起点，改变结果或信号 {changed} 个。</p>"
+    )
+
+    def cells(r):
+        return (
+            esc(r["name"] + " " + r["code"]),
+            market(r["market"]),
+            GROUPS[r["group"]],
+            str(r["horizon"]) + " 日",
+            TARGETS[r["target"]],
+            str(r["n"]),
+            pct(r["hit_rate_pct"]),
+            pct(r["baseline_hit_rate_pct"]),
+            fmt(r["advantage_pp"], signed=True),
+            fmt(r["brier"], digits=4) + " / " + fmt(r["baseline_brier"], digits=4),
+            esc(r["evidence"]),
+            esc(r["start"] or "—") + " 至 " + esc(r["end"] or "—"),
+        )
+
+    return _section(
+        "market-accuracy",
+        "大盘与行业的方向命中率",
+        intro
+        + searchable_table(
+            "market-tests",
+            "指数、行业、期限或目标",
+            [
+                "对象",
+                "市场",
+                "分类",
+                "期限",
+                "目标",
+                "测试时点",
+                "命中率",
+                "基准命中率",
+                "优势",
+                "概率误差 / 基准",
+                "证据",
+                "测试期间",
+            ],
+            ((r["market"], cells(r)) for r in rows),
+        ),
+    )
+
+
+def stock_tests(report):
+    groups = report["groups"]
+    ok = [r for r in groups if r["skill_pct"] is not None]
+    better = sum(r["skill_pct"] > 0 for r in ok)
+    info = (
+        f'<p>以截至 {esc(report["through"])} 的行情回看本期 {len(report["stocks"])} 只证券，分别检验未来 1、5、20 个当地交易日'
+        "上涨、跑赢大盘、跑赢当前归属行业的概率。先按股票计算同一预测时点的损失，再按日期平均。"
+        "同一天的几百只股票受到共同消息影响，只计一个市场测试时点。概率误差是预测概率与实际 0 或 1 的平方差，越低越好。</p>"
+        f"<p>在有结果的 {len(ok)} 组市场、期限、目标组合中，{better} 组的概率误差低于同股历史频率基准。"
+        "股票池按今天的名单回看，退市和池外股票缺席。行业归属按实际登记日期另记；尚无足够的历史归属时，"
+        "只能把相对行业结果读作事后研究。分红、拆股和两家报价渠道的调整方法也会影响结果。</p>"
+    )
+    one = [r for r in groups if r["horizon"] == 1 and r["target"] == "absolute"]
+    info += table(
+        [
+            "市场",
+            "1日独立时点",
+            "模型方向命中",
+            "基准方向命中",
+            "概率误差改进",
+            "另一来源改进",
+        ],
+        (
+            (
+                market(r["market"]),
+                str(r["n_test"]),
+                pct(r["hit_pct"]),
+                pct(r["baseline_hit_pct"]),
+                fmt(r["skill_pct"], "%", signed=True),
+                fmt(r["alternate_skill_pct"], "%", signed=True),
+            )
+            for r in one
+        ),
+    )
+
+    def detail(r):
+        tests = r["tests"]
+        sub = table(
+            [
+                "期限",
+                "目标",
+                "测试时点",
+                "模型命中",
+                "基准命中",
+                "概率误差",
+                "基准误差",
+                "另一来源误差改进",
+                "起止日",
+            ],
+            (
+                (
+                    str(v["horizon"]) + " 日",
+                    TARGETS[v["target"]],
+                    str(v["n_test"]),
+                    pct(v["hit_pct"]),
+                    pct(v["baseline_hit_pct"]),
+                    fmt(v["brier"], digits=4),
+                    fmt(v["baseline_brier"], digits=4),
+                    fmt(v["alternate_skill_pct"], "%", signed=True),
+                    (
+                        (esc(v["start"]) + " 至 " + esc(v["end"]))
+                        if v.get("start")
+                        else "样本不足"
+                    ),
+                )
+                for v in tests
+            ),
+        )
+        return "<details><summary>查看各期限和基准</summary>" + sub + "</details>"
+
+    def cells(r):
+        d = next(
+            v for v in r["tests"] if v["horizon"] == 1 and v["target"] == "absolute"
+        )
+        return (
+            link(r["source_url"], r["name"] + " " + r["code"]),
+            market(r["market"]),
+            esc(r["sector"] or "待核"),
+            str(r["history_n"]),
+            str(d["n_test"]),
+            pct(d["hit_pct"]),
+            pct(d["baseline_hit_pct"]),
+            detail(r),
+        )
+
+    info += searchable_table(
+        "stock-tests",
+        "公司、代码或行业",
+        [
+            "证券",
+            "市场",
+            "当前行业",
+            "价格观察数",
+            "1日测试时点",
+            "1日命中",
+            "1日基准",
+            "该股全部检验",
+        ],
+        ((r["market"], cells(r)) for r in report["stocks"]),
+    )
+    return _section("stock-accuracy", "逐只股票的检验", info)
+
+
+def breadth(rows):
+    intro = (
+        "<p>另试一条次日方向规则。按同市场其他样本股当天上涨家数是否过半，再按该股近 20 日是否跑赢当地宽基，组成四组。"
+        "每组只用此前已到期的涨跌估计新概率，样本少时向该股历史频率收缩。剔除该股自身，至少有 30 只其他股票可观察才测试。"
+        "下面三种方法在每行使用完全相同的交易日和标的，均按日期等权。雅虎的价格序列独立重新训练，覆盖日期可以不同。</p>"
+    )
+    body = table(
+        [
+            "市场",
+            "行情",
+            "独立日期",
+            "历史频率误差",
+            "个股趋势误差",
+            "宽度及相对强弱误差",
+            "新规则方向命中",
+            "基准方向命中",
+            "前半 / 后半误差改进",
+        ],
+        (
+            (
+                market(r["market"]),
+                esc(r["source"]),
+                str(r["n"]),
+                fmt(r["mean"][0], digits=5),
+                fmt(r["mean"][1], digits=5),
+                fmt(r["mean"][2], digits=5),
+                pct(r["mean"][5] * 100),
+                pct(r["mean"][3] * 100),
+                " / ".join(
+                    fmt(v[0] - v[2], digits=5, signed=True)
+                    for v in (r["first"], r["last"])
+                ),
+            )
+            for r in rows
+            if r["n"]
+        ),
+    )
+    return _section(
+        "breadth-test",
+        "加入上涨家数能提高个股预测吗",
+        intro
+        + body
+        + "<p>误差越小越好，改进为正表示新规则优于历史频率。这项检验沿用今天的股票池；结果属于历史研究。</p>",
+    )
+
+
+def quotation(value):
+    # The source URLs retain the original Markdown and line numbers.
+    return (
+        value.replace("**", "").replace("`", "").replace("<br>", " ").removeprefix("- ")
+    )
+
+
+def case_result(case):
+    r = case["result"]
+    if "actual_pct" in r:
+        return f'原记 {pct(r["reported_pct"])}，实收 {fmt(r["previous_close"])} → {fmt(r["close"])} 美元，实变 {fmt(r["actual_pct"], "%", signed=True, digits=4)}'
+    if "actual_close" in r:
+        return f'原记 {fmt(r["reported_close"])}，核得 {fmt(r["actual_close"])} 美元'
+    if "placing_price" in r:
+        return f'配售 {fmt(r["placing_price"])}，日低 {fmt(r["low"])}，收 {fmt(r["close"])} 港元'
+    if "dividend_gap_filled_pct" in r:
+        return f'除净参考 {fmt(r["reference"])}，日低 {fmt(r["low"])}，收 {fmt(r["close"])} 港元，填息 {pct(r["dividend_gap_filled_pct"])}'
+    if "reported_cny_100m" in r:
+        return f'预期 {fmt(r["quoted_estimate_cny_100m"])} 亿元，披露 {fmt(r["reported_cny_100m"])} 亿元，差 {fmt(r["actual_minus_estimate_pct"], "%", signed=True)}'
+    names = {
+        "000993": "中证信息技术",
+        "000985": "中证全指",
+        "00011.01": "恒综能源",
+        "00011.00": "恒生综合",
+        "00011.08": "恒综金融",
+        "00011.10": "恒综资讯科技",
+        "00011.02": "恒综原材料",
+    }
+    return "，".join(
+        esc(names.get(k, k)) + " " + fmt(v["change_pct"], "%", signed=True)
+        for k, v in r.items()
+        if isinstance(v, dict) and "change_pct" in v
+    )
+
+
+def claims(report, quote_check):
+    s, f = report["scorecard_summary"], report["focus_summary"]
+    intro = (
+        f'<p>记分卡 {s["total"]} 条中 {s["due"]} 条到达原文节点，{s["pending"]} 条尚待验证。已到期的记录中，'
+        f'{s["before_first_component"]} 条可以证明在首个核验事项之前公开，{s["partly_elapsed"]} 条公开时已有部分事项发生，'
+        f'{s["after_deadline"]} 条最早可核的公开凭证在验真节点之后。公开时刻按成功部署时间换算为北京时间。</p>'
+        f'<p>原刊计分 {s["editorial_scored"]} 笔，其中全兑现 {s["full"]} 笔，部分兑现 {s["partial"]} 笔。'
+        f'合并两类得到 {pct(s["editorial_including_partial_pct"])}，当中还包含交易纪律和条件事件。'
+        "逐日股价方向的命中率须另行登记和检验。</p>"
+    )
+    intro += table(
+        ["市场", "对象", "原判断及最早可核公开时间（北京）", "核对结果", "解释及依据"],
+        (
+            (
+                market(c["market"]),
+                esc(c["name"]),
+                link(c["source"]["source_url"], quotation(c["quote"]))
+                + " · "
+                + stamp(c["source"]["available_by"]),
+                case_result(c),
+                esc(c["interpretation"])
+                + " "
+                + " · ".join(
+                    link(url, "来源" + str(i))
+                    for i, url in enumerate(c["primary_urls"], 1)
+                ),
+            )
+            for c in report["case_checks"]
+        ),
+    )
+    intro += (
+        "<details><summary>查看全部记分卡原句及公开凭证</summary>"
+        + table(
+            [
+                "市场",
+                "原句",
+                "判断类型",
+                "原刊复盘",
+                "原验真节点（北京）",
+                "可核公开时间（北京）",
+                "发布时间与事件先后",
+            ],
+            (
+                (
+                    esc(r["market"]),
+                    link(r["source"]["source_url"], quotation(r["claim"])),
+                    esc(r["kind"]),
+                    esc(r["label"].strip("*")),
+                    esc(r["deadline"]),
+                    (
+                        link(
+                            r["first_evidence"]["deployment_url"],
+                            stamp(r["first_evidence"]["available_by"]),
+                        )
+                        if r["first_evidence"]
+                        else "待核"
+                    ),
+                    esc(r["public_timing"]),
+                )
+                for r in report["scorecard"]
+            ),
+        )
+        + "</details>"
+    )
+    intro += (
+        f'<h3>原稿颜色分组后，实际发生了什么</h3><p>核过 {f["market_sessions"]} 个市场交易日，其中 {f["matched_market_sessions"]} 个'
+        f'有可在开盘前读到的分组并能比较，涉及 {f["dates"]} 个日期、{f["stocks"]} 只股票、{f["usable"]} 个股次。'
+        f'同市场同日等权比较，“底座”跑赢“高危回避” {f["base_outperformed"]} 次，平均收益差 {fmt(f["equal_weight_mean_spread_pp"], signed=True)} 个百分点。'
+        "涨跌按开盘到收盘算，盘中振幅按当日高低价差除以开盘价计算。</p>"
+    )
+    intro += table(
+        ["原稿分组", "股次", "上涨 / 下跌 / 平盘", "平均开盘至收盘", "平均盘中振幅"],
+        (
+            (
+                esc(k),
+                str(v["n"]),
+                f'{v["up"]} / {v["down"]} / {v["flat"]}',
+                pct(v["mean_open_close_pct"]),
+                pct(v["mean_range_pct"]),
+            )
+            for k, v in f["groups"].items()
+        ),
+    )
+    q = quote_check["summary"]
+    alt = q["alternate_group_means"]
+    intro += (
+        f'<p>另用未复权的开、高、低、收复算 {q["matched"]} 个股次，涨跌方向改变 {q["sign_changes"]} 个。'
+        f'该口径下高危组与底座组的平均振幅分别为 {pct(alt["高危回避"]["range_pct"])}、{pct(alt["底座"]["range_pct"])}。'
+        f'同市场日底座组平均收益差为 {fmt(q["alternate_mean_spread_pp"],signed=True)} 个百分点。除息前的复权历史会改变日内分母。</p>'
+    )
+    return _section("claims", "已发表的判断经得起复核吗", intro)
+
+
+def forward(report):
+    items = []
+    for e in report["rows"]:
+        settled = e["settlement"]
+        result = "等待同口径收盘"
+        if settled:
+            result = esc(settled["status"])
+            if settled["status"] == "已结算":
+                result += f' · 收 {fmt(settled["observed_close"])} · 概率误差 {fmt(settled["brier"], digits=4)} / 基准 {fmt(settled["baseline_brier"], digits=4)}'
+        items.append(
+            (
+                e["market"],
+                (
+                    link(e["source_urls"][0], e["name"])
+                    + " "
+                    + esc(e["key"].split(":")[-1]),
+                    market(e["market"]),
+                    {"stock": "个股", "sector": "宽行业", "market": "指数或基准"}[
+                        e["kind"]
+                    ],
+                    esc(e["target_date"]),
+                    esc(e["base_date"]) + " · " + fmt(e["base_close"]),
+                    esc(e["signal_date"]),
+                    pct(100 * e["p_up"]),
+                    pct(100 * e["p_baseline"]),
+                    str(e["n_train"]),
+                    result,
+                ),
+            )
+        )
+    info = (
+        f'<p>内部事前试验已登记 {report["n_registered"]} 条，已取得结算凭证 {report["n_resolved"]} 条，'
+        f'其中可计分 {report["n_scored"]} 条。每条均在目标交易日常规盘开盘前登记，训练仅使用当时已到期的结果。'
+        "股价使用挂牌币种未复权收盘，平盘归入未上涨，遇拆合股单列。概率与同股或同指数的历史上涨频率比较。</p>"
+    )
+    info += table(
+        ["市场", "登记时间（北京）", "基准当地日", "目标当地日", "已登记 / 已有结果"],
+        (
+            (
+                market(b["market"]),
+                stamp(b["registered_at"]),
+                esc(b["base_date"]),
+                esc(b["target_date"]),
+                f'{sum(b["counts"].values())} / {b["resolved"]}',
+            )
+            for b in report["batches"]
+        ),
+    )
+    if report["excluded"]:
+        info += (
+            "<p>未达到登记条件的对象包括"
+            + "、".join(
+                esc(e["name"]) + "（" + esc(e["reason"]) + "）"
+                for e in report["excluded"][:30]
+            )
+            + "。</p>"
+        )
+    info += searchable_table(
+        "forward-tests",
+        "公司、指数、行业或代码",
+        [
+            "对象",
+            "市场",
+            "类型",
+            "目标交易日",
+            "起点日期与收盘",
+            "信号日期",
+            "模型上涨概率",
+            "基准上涨概率",
+            "已到期训练样本",
+            "结算",
+        ],
+        items,
+    )
+    return _section("forward", "下一交易日的事前登记与结算", info)
+
+
+def render(root):
+    indices = market_accuracy_audit.verify_saved_audit(root)
+    stocks = equity_stock_accuracy.verify_saved(root)
+    quotes = market_accuracy_audit.verify_saved_quotes(root)
+    group_count = sum(r["skill_pct"] is not None for r in stocks["groups"])
+    better = sum(
+        r["skill_pct"] is not None and r["skill_pct"] > 0 for r in stocks["groups"]
+    )
+    parts = [
+        '<article class="factor-page"><h1>三市评价与预测准确度</h1>',
+        f"<p>逐股历史检验中，{group_count} 组市场、期限与目标组合有 {better} 组的概率误差优于该股既往上涨或跑赢频率。大盘、行业和单股能否预测，分别看下表的样本和基准。报价按各地交易日核对，静态市盈率追溯至年度盈利。</p>",
+        '<nav aria-label="准确度检验栏目" class="factor-links">',
+    ]
+    targets = (
+        ("latest-markets", "大盘与板块现状"),
+        ("price-check", "当前报价与估值"),
+        ("market-accuracy", "逐指数与行业"),
+        ("stock-accuracy", "逐只股票"),
+        ("breadth-test", "市场宽度试验"),
+        ("claims", "原稿判断"),
+        ("forward", "下一交易日登记"),
+    )
+    parts += [
+        "".join(f'<a class="btn btn-sm" href="#{k}">{v}</a>' for k, v in targets)
+        + "</nav>",
+        latest_market(quotes),
+        prices(root),
+        market_tests(indices, quotes),
+        stock_tests(stocks),
+        breadth(equity_breadth_trial.run(root)),
+        claims(
+            published_equity_accuracy.load_verified(root),
+            published_equity_accuracy.load_quote_check(root),
+        ),
+        forward(equity_forward_trial.verify_saved(root)),
+    ]
+    parts.append("</article>")
+    return "".join(parts)

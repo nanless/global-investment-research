@@ -246,6 +246,14 @@ def snapshot(
                         **details, "summary": brief.get("summary"),
                         **{field: brief[field] for field in ("authority", "date_cst", "time_cst") if field in brief},
                     })
+    # Only editions explicitly citing the auxiliary research opt into this evidence set.
+    # Validate from the same reader (working tree or exact Git commit) as the manuscripts.
+    if "frozen_research_inputs" in state:
+        if __package__:
+            from .freeze_research_inputs import verify_evidence
+        else:
+            from freeze_research_inputs import verify_evidence
+        digests.update(verify_evidence(edition, state["as_of_cst"], state["frozen_research_inputs"], read))
     encoded = json.dumps(digests, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     candidate = {
         "edition_id": edition,

@@ -1,0 +1,998 @@
+"""黄金、商品、利率、汇率与个人投资产品的本地研究页。"""
+
+from __future__ import annotations
+
+if __package__:
+    from . import (
+        non_equity_credit as credit,
+        non_equity_benchmarks as benchmarks,
+        non_equity_commodities as commodities,
+        non_equity_rates as rates,
+        non_equity_products as products,
+        non_equity_funds as funds,
+        non_equity_forward as forward,
+    )
+    from .equity_research_page import esc, fmt, link, stamp, table, _section
+else:
+    import non_equity_credit as credit
+    import non_equity_benchmarks as benchmarks
+    import non_equity_commodities as commodities, non_equity_rates as rates, non_equity_products as products, non_equity_funds as funds, non_equity_forward as forward
+    from equity_research_page import esc, fmt, link, stamp, table, _section
+from datetime import datetime
+import json
+
+
+def read_reports(root):
+    return {
+        "commodities": commodities.load_verified(root),
+        "rates": rates.load_verified(root),
+        "products": products.load_verified(root),
+        "funds": funds.load_verified(root),
+        "forward": forward.load_verified(root),
+        "rates_forward": rates.forward_results(root),
+        "credit": credit.load_verified(root),
+        "benchmarks": benchmarks.load_verified(root),
+        "benchmark_forecasts": benchmarks.forward_results(root),
+        "gold_current": json.loads((root / "gold/data_snapshot.json").read_bytes()),
+    }
+
+
+def number(v, unit="", digits=4):
+    if v is None:
+        return "待核"
+    if isinstance(v, (float, int)):
+        return (
+            f"{v:,.{digits}f}".rstrip("0").rstrip(".") + unit
+            if digits
+            else f"{v:,.0f}" + unit
+        )
+    return esc(str(v)) + unit
+
+
+def words(v):
+    return esc(
+        "；".join(str(x) for x in v) if isinstance(v, list) else str(v or "待核")
+    )
+
+
+def links(sources):
+    return " · ".join(
+        link(s.get("url"), s.get("label") or s.get("name") or "原始资料")
+        for s in sources
+    )
+
+
+def expandable(label, content):
+    return "<details><summary>" + esc(label) + "</summary>" + content + "</details>"
+
+
+def filtered(identifier, caption, headings, records):
+    rows = list(records)
+    choices = sorted({group for group, cells in rows})
+    opt = "".join(f'<option value="{esc(k)}">{esc(k)}</option>' for k in choices)
+    controls = (
+        f'<div class="factor-controls" data-filter-target="{identifier}"><label>类别 <select aria-label="选择类别"><option value="">全部</option>{opt}</select></label>'
+        f'<label>{esc(caption)} <input type="search" aria-label="{esc(caption)}"></label><span role="status" aria-live="polite"></span></div>'
+    )
+    return (
+        controls
+        + '<div class="table-wrap accuracy-scroll"><table class="data-table" id="'
+        + identifier
+        + '"><thead><tr>'
+        + "".join('<th scope="col">' + esc(h) + "</th>" for h in headings)
+        + "</tr></thead><tbody>"
+        + "".join(
+            '<tr data-market="'
+            + esc(group)
+            + '">'
+            + "".join("<td>" + v + "</td>" for v in cells)
+            + "</tr>"
+            for group, cells in rows
+        )
+        + "</tbody></table></div>"
+    )
+
+
+def instant(value):
+    return (
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+        .astimezone(funds.CST)
+        .strftime("%Y-%m-%d %H:%M:%S")
+    )
+
+
+def live(data):
+    rows = []
+    for r in data["commodities"]["rows"]:
+        q = r.get("intraday")
+        if q:
+            rows.append(
+                (
+                    esc(r["name"]),
+                    number(q["value"], " " + r["unit"]),
+                    instant(q["at"]),
+                    instant(q["received_at"]),
+                    link(q["url"], q["feed_name"]),
+                )
+            )
+    for r in data["funds"]["rows"]:
+        q = r.get("intraday")
+        if q:
+            rows.append(
+                (
+                    esc(r["name"]),
+                    number(q["value"], " " + r["currency"]),
+                    instant(q["at"]),
+                    instant(
+                        r["price"].get("received_at", data["funds"]["captured_at"])
+                    ),
+                    link(r["price"]["url"], "行情分发"),
+                )
+            )
+    for row in data["rates"]["rows"]:
+        if (
+            row.get("source_timestamp")
+            and "盘中" in row["quality"]
+            and row["value"] is not None
+        ):
+            rows.append(
+                (
+                    esc(row["name"]),
+                    number(row["value"], " " + row["unit"]),
+                    instant(row["source_timestamp"]),
+                    instant(row["received_at"]),
+                    link(row["source_url"], row["quality"]),
+                )
+            )
+    return _section(
+        "intraday",
+        "仍在交易的标的最近报了什么价",
+        "<p>下表是带源端时间的盘中快照，两个时刻均已换算为北京时间。网页显示采集时的报价；分发延迟和买卖价差会影响实际可成交价格。</p>"
+        + (
+            table(["观察对象", "报价及单位", "报价时间", "本站收到", "来源"], rows)
+            if rows
+            else "<p>本次没有取得可区分报价时刻和收件时刻的盘中资料。</p>"
+        ),
+    )
+
+
+def band(values):
+    return (
+        "样本不足"
+        if not values
+        else number(values[0], digits=4) + " 至 " + number(values[1], digits=4)
+    )
+
+
+def market_commodities(data):
+    rows = []
+    for r in data["rows"]:
+        tests = table(
+            [
+                "以后几期",
+                "检验起点",
+                "方向命中 / 基准",
+                "概率误差 / 基准",
+                "误差改善近似95%区间",
+            ],
+            (
+                (
+                    str(t["horizon"]),
+                    str(t["n"]),
+                    fmt(t["hit_pct"], "%") + " / " + fmt(t["baseline_hit_pct"], "%"),
+                    fmt(t["model_brier"], digits=4)
+                    + " / "
+                    + fmt(t["baseline_brier"], digits=4),
+                    band(t.get("paired_interval_95")),
+                )
+                for t in r["tests"]
+            ),
+        )
+        candidate = r.get("candidate")
+        if candidate:
+            tests += f'<p>下一次同口径观察上行概率 {fmt(candidate["p_up"]*100,"%")}，历史频率 {fmt(candidate["p_baseline"]*100,"%")}。{esc(candidate["status"])}。</p>'
+        for factor in r.get("driver_tests", []):
+            tests += (
+                "<p>"
+                + link(factor["source"], factor["name"])
+                + "。"
+                + esc(factor["condition"])
+                + f'。指标至少滞后 {factor["lag_days"]} 个自然日。</p>'
+            )
+            tests += table(
+                [
+                    "以后几期",
+                    "有效起点",
+                    "模型概率误差",
+                    "历史频率误差",
+                    "误差改善近似95%区间",
+                ],
+                [
+                    (
+                        str(t["horizon"]),
+                        str(t["n"]),
+                        fmt(t["model_brier"], digits=4),
+                        fmt(t["baseline_brier"], digits=4),
+                        band(t.get("paired_interval_95")),
+                    )
+                    for t in factor["tests"]
+                ],
+            )
+        rows.append(
+            (
+                r["family"],
+                (
+                    esc(r["name"]),
+                    esc(r["basis"]),
+                    number(r["value"], " " + r["unit"]),
+                    esc(r["observed_on"] or "待核"),
+                    esc(r["assessment"]),
+                    words(r["drivers"]),
+                    expandable(
+                        "数据与检验",
+                        tests
+                        + "<p>"
+                        + words(r["limitations"])
+                        + "</p>"
+                        + links(r["sources"]),
+                    ),
+                ),
+            )
+        )
+    body = (
+        "<p>现货、定盘价、指定月份的结算价、连续期货和月度均价各用自己的序列。商品期货的实物紧张程度要结合库存、交割地和近远月价差，"
+        "持有基金还会受到展期和费用影响。表中的一期等于该来源的一次观测，月均序列的一期是一个月。</p>"
+    )
+    body += filtered(
+        "commodity-results",
+        "商品、合约或市场",
+        [
+            "对象",
+            "价格口径",
+            "最近数值",
+            "观察日",
+            "实际表现",
+            "应核驱动",
+            "方法、误差与来源",
+        ],
+        rows,
+    )
+    ind = data["indicators"]
+    body += "<h3>仓位、库存与宏观观察</h3>" + table(
+        ["指标", "观察日", "当期", "收到时间（北京）", "来源"],
+        (
+            (
+                esc(x["name"]),
+                esc(x["observed_on"]),
+                number(x["value"], " " + x["unit"]),
+                stamp(x["received_at"]),
+                link(x["url"]),
+            )
+            for x in ind
+        ),
+    )
+    review = data["gold_review"]
+    body += (
+        "<p>"
+        + esc(data["method"])
+        + "</p><h3>黄金和白银原刊判断复核</h3><p>"
+        + esc(review["edition"])
+        + "，截至 "
+        + esc(review["as_of"])
+        + "（北京）。"
+        + esc(review["explanation"])
+        + "</p>"
+    )
+    body += table(
+        ["原判断", "可核对的结果", "仍需什么资料"],
+        [
+            (
+                expandable(c["name"], "<p>" + esc(c["claim"]) + "</p>"),
+                esc(c["result"]) + " " + link(c["source_url"]),
+                esc(c["limitation"]),
+            )
+            for c in review["case_checks"]
+        ],
+    )
+    body += (
+        "<p>"
+        + esc(review["domestic_premium"]["formula"])
+        + "。"
+        + esc(review["domestic_premium"]["evidence"])
+        + " "
+        + esc(review["channel_note"])
+        + "</p>"
+    )
+    institution = review["institutional"]
+    body += "<h3>黄金 ETF 实物持仓与央行储备</h3>" + table(
+        [
+            "机构指标",
+            "观察期",
+            "实际持有量",
+            "较前期",
+            "较上年可比日",
+            "公布或证据时点",
+        ],
+        [
+            (
+                link(row.get("url"), row.get("name") or row.get("id", "机构来源")),
+                esc(row.get("observed_on") or "原值待核")
+                + " · "
+                + esc(row.get("frequency") or ""),
+                number(row.get("value"), " " + str(row.get("unit") or "")),
+                number(row.get("change"), " " + str(row.get("unit") or ""))
+                + "（"
+                + esc(row.get("previous_on") or "待核")
+                + "）",
+                number(row.get("yoy_change"), " " + str(row.get("unit") or ""))
+                + "（"
+                + esc(row.get("year_ago_on") or "待核")
+                + "）",
+                esc(row.get("release_date") or "发布时分待核")
+                + " · "
+                + (
+                    instant(row.get("received_at"))
+                    if row.get("received_at")
+                    else "待核"
+                )
+                + " 收到",
+            )
+            for row in institution["rows"]
+        ],
+    )
+    if institution.get("tests"):
+        body += expandable(
+            "实物持仓变化与国际金价的历史检验",
+            "<p>"
+            + esc(institution["rule"])
+            + "</p>"
+            + table(
+                ["观察期限", "有效起点", "概率误差 / 基准", "改善近似95%区间"],
+                [
+                    (
+                        str(t["horizon"]),
+                        str(t["n"]),
+                        number(t["model_brier"], digits=5)
+                        + " / "
+                        + number(t["baseline_brier"], digits=5),
+                        band(t["paired_interval_95"]),
+                    )
+                    for t in institution["tests"]
+                ],
+            ),
+        )
+    retail = review["retail_evidence"]
+    body += "<h3>银行黄金零售价的时间核验</h3>" + table(
+        [
+            "产品 / 地区",
+            "对客售出 / 回购（元/克）",
+            "报价原时刻（北京）",
+            "本站收到（北京）",
+            "证据状态",
+        ],
+        [
+            (
+                esc(x.get("name") or "银行渠道")
+                + " · "
+                + esc(x.get("scope") or x.get("issue") or "待核"),
+                number(x.get("ask")) + " / " + number(x.get("bid")),
+                (
+                    instant(x.get("observed_at"))
+                    if x.get("observed_at")
+                    else "原文件未标时刻"
+                ),
+                (instant(x.get("received_at")) if x.get("received_at") else "待核"),
+                link(x.get("url"), x.get("status") or "待核"),
+            )
+            for x in retail["rows"]
+        ],
+    )
+    ledger = data["forward_trial"]
+    body += "<h3>登记时已掌握了多少目标期行情</h3>" + table(
+        ["观察窗口", "登记数", "已有后续读数"],
+        [
+            (esc(v["label"]), str(v["registered"]), str(v["settled"]))
+            for v in ledger["by_window"].values()
+        ],
+    )
+    body += "<p>" + esc(ledger["note"]) + "</p>"
+    return _section("commodities", "黄金与大宗商品", body)
+
+
+def market_rates(data):
+    rows = []
+    for r in data["rows"]:
+        method = esc(r["method"]) + "<p>" + esc(r["availability"]) + "</p>"
+        for t in r["tests"]:
+            method += f'<p>{esc(t["method"])}，{t["n"]} 个检验时点。平均绝对误差 {number(t["model_mae"])}，水平不变基准 {number(t["baseline_mae"])}，单位为{esc(t["unit"])}。</p>'
+        method += "<p>" + esc(r["assessment"]) + "</p>"
+        observed = r.get("driver_observations", [])
+        if observed:
+            method += table(
+                ["相关驱动", "已核数值", "观察日"],
+                [
+                    (
+                        link(d["source_url"], d["name"]),
+                        number(d["value"], " " + d["unit"]),
+                        esc(d["observed_on"]),
+                    )
+                    for d in observed
+                ],
+            )
+        forecast = r.get("forecast")
+        proj = "资料不足或口径不适用"
+        if forecast:
+            proj = f'{esc(forecast["target_date"] or "下一有效观察日")}，模型 {number(forecast["model_change"]," "+forecast["unit"])}，基准 {number(forecast["baseline_change"]," "+forecast["unit"])}'
+        rows.append(
+            (
+                r["group"],
+                (
+                    esc(r["name"]),
+                    number(r["value"], " " + r["unit"]),
+                    esc(r["observed_on"] or "待核"),
+                    esc(r["quality"]),
+                    words(r["drivers"]),
+                    proj,
+                    expandable(
+                        "来源与误差",
+                        method
+                        + link(r["source_url"], "原始数据")
+                        + " · "
+                        + link(r.get("method_url"), "方法说明"),
+                    ),
+                ),
+            )
+        )
+    return _section(
+        "rates",
+        "利率、现金与汇率",
+        "<p>基点是一个百分点的百分之一。债券收益率变动有期限和信用含义，债券价格还受久期、票息和凸性影响。汇率按报价方向列示，参考中间价、日终价、银行买卖价分开核对。下一次变化与零变化基准同表比较。</p>"
+        + filtered(
+            "rates-results",
+            "币种、期限或利率",
+            [
+                "观察对象",
+                "最近值",
+                "观察日",
+                "资料状态",
+                "主要驱动",
+                "下一观察变化",
+                "依据与检验",
+            ],
+            rows,
+        ),
+    )
+
+
+def fund_rows(data):
+    rows = []
+    for r in data["rows"]:
+        t = r["test"]
+        details = f'<p>{esc(r["drivers"])}。原目录的费用标签为 {esc(r["fee"])}；费用的定义和生效期见对应基金文件。</p>'
+        if r["asset_class"] == "gold":
+            details += "<p>国际定盘、当地交易所收盘和基金估值可能使用不同的时刻。日终偏离不能衡量同刻可执行的套利空间。金矿公司的股票基金还受到股票交易时段影响。</p>"
+        if r["code"] == "GLD":
+            details += "<p>发行人将纽约 10:30 对应的正式净值、纽约 16:15 指示价值与同刻买卖中间价分别公布。下表的同刻偏离可以与本页收盘相对正式净值偏离方向相反。</p>"
+        if r.get("cash_basis_note"):
+            details += "<p>" + esc(r["cash_basis_note"]) + "。</p>"
+        details += f'<p>净值与有成交收盘同日配对后，历史滚动检验 {t["n"]} 次。过去 20 个连续交易日收盘相对正式净值的偏离中位数用于预测下一次偏离，'
+        details += f'平均绝对误差 {fmt(t["mae"],digits=4)}，沿用当前溢价的误差 {fmt(t["base_mae"],digits=4)} 个百分点。</p>'
+        if t.get("gain_interval"):
+            lo, hi = t["gain_interval"]
+            details += f"<p>误差改善的近似 95% 区间为 {number(lo,digits=4)} 至 {number(hi,digits=4)} 个百分点，采用五阶自相关修正。多只基金一起检验时还会受共同市场波动影响。</p>"
+        for receipt in r["nav"]:
+            if receipt.get("retained_from"):
+                details += (
+                    "<p>"
+                    + esc(receipt["name"])
+                    + " 本次读取失败，沿用 "
+                    + instant(receipt["received_at"])
+                    + " 收到的凭证。净值保留发行人的原估值日。</p>"
+                )
+        if r["conflicts"]:
+            details += "<p>相同日期的净值来源有分歧，已从计算中剔除。</p>"
+        if r["metrics"]:
+            details += table(
+                ["发行人指标", "数值", "各自观察日"],
+                (
+                    (esc(m["label"]), number(m["value"], m["unit"]), esc(m["day"]))
+                    for m in r["metrics"]
+                ),
+            )
+        for metric in r["metrics"]:
+            if metric["label"] == "有效久期":
+                impact = -metric["value"] * 0.50
+                details += f'<p>以 {esc(metric["day"])} 的有效久期估算，收益率曲线平行上移 50 基点，价格的一阶变动约 {fmt(impact,"%",signed=True)}。反向平移的估算符号相反。此情景略去凸性、期间票息、信用利差另行变动和交易费用。</p>'
+        docs = [r["price"], r["alternate"]] + [
+            v for v in r["nav"] if v["name"] != "基金历史净值分发"
+        ]
+        details += links(docs) + (
+            " · " + link(r["fee_sources"][0]["source_url"], "费用依据")
+            if r["fee_sources"]
+            else ""
+        )
+        latest_nav = number(r["last_nav"]) + " · " + esc(r["nav_day"] or "待核")
+        rows.append(
+            (
+                r["exposure"],
+                (
+                    esc(r["code"]) + " " + esc(r["name"]),
+                    esc(r["exposure"]),
+                    esc(r["currency"]) + " · " + esc(r["goal"]),
+                    number(r["close"]),
+                    esc(r["quality"]),
+                    latest_nav,
+                    fmt(r["premium_pct"], "%", signed=True, digits=3),
+                    expandable("驱动、费用与实测", details),
+                ),
+            )
+        )
+    return _section(
+        "funds",
+        "逐只基金的市价、净值与折溢价",
+        f"<p>目录内共有 {len(rows)} 只黄金相关、债券、现金、商品、可转债和房地产证券基金。"
+        "经济敞口单独核实：金矿股票承担企业经营风险，浮息国债持有票据，上市房地产证券拥有股票风险。场内收盘与净值同日同币、收盘双源相符后才计算偏离。净值采用的定价时刻可能早于交易所收盘。前交易日净值保留原日期。</p>"
+        + filtered(
+            "fund-results",
+            "基金代码、名称或持仓",
+            [
+                "证券",
+                "实际敞口",
+                "币种及目标日",
+                "收盘",
+                "核价",
+                "最近已取单位净值 · 日期",
+                "收盘相对同日净值偏离",
+                "详细证据",
+            ],
+            rows,
+        ),
+    )
+
+
+def channel_summary(row, prefix=""):
+    first = (row.get("checks") or [None])[0]
+    fact = ""
+    if first:
+        fact = f'<p>{esc(first["name"])} {number(first["value"]," "+str(first["unit"]))} · {esc(first["as_of"])}。</p>'
+    return (
+        '<aside class="factor-section"><h3>本次产品核验</h3><p>'
+        + words(row["assessment"])
+        + "</p>"
+        + fact
+        + f'<a href="{prefix}non-equity-research.html#product-{esc(row["id"])}">查看现金流、适用条件与原始依据 →</a></aside>'
+    )
+
+
+def product_rows(data):
+    body = "<p>产品层按合同、净值、现金流或公告计算。活期牌价、定存到期现金、理财与基金净值、保险退保现金价值、可转债转股价值和 REITs 分配各自有适用期限。</p>"
+    body += (
+        '<nav aria-label="按产品选择" class="factor-links">'
+        + "".join(
+            '<a href="#product-' + esc(r["id"]) + '">' + esc(r["name"]) + "</a>"
+            for r in data["rows"]
+        )
+        + "</nav>"
+    )
+    for r in data["rows"]:
+        checks = table(
+            ["已核事项", "实算或观察值", "适用时点", "计算与限制"],
+            (
+                (
+                    esc(c["name"]),
+                    number(c["value"], " " + str(c["unit"])),
+                    esc(c["as_of"]),
+                    words(c["detail"]),
+                )
+                for c in r.get("checks", [])
+            ),
+        )
+        body += (
+            f'<section id="product-{esc(r["id"])}"><h3>{esc(r["name"])}</h3><p>{words(r["assessment"])}</p>'
+            + checks
+        )
+        body += (
+            expandable(
+                "驱动、公式、成本和缺口",
+                "<p>"
+                + words(r["drivers"])
+                + "。</p><p>"
+                + words(r["method"])
+                + "。"
+                + words(r["formula"])
+                + "。</p><p>适用期限 "
+                + words(r["horizon"])
+                + "。成本及限制 "
+                + words(r["costs"])
+                + "。</p><p>尚待核实 "
+                + words(r["missing"])
+                + "。</p>"
+                + links(r["sources"]),
+            )
+            + "</section>"
+        )
+    body += "<h3>场外基金的下一次单位收益或净值变化</h3>"
+    body += table(
+        [
+            "产品",
+            "样本期",
+            "检验次数",
+            "模型 / 基准平均绝对误差",
+            "平均误差改善的近似95%区间",
+        ],
+        [
+            (
+                esc(t["name"]),
+                esc(t["start"]) + " 至 " + esc(t["end"]),
+                str(t["n"]),
+                number(t["mae"], digits=5)
+                + " / "
+                + number(t["baseline_mae"], " " + t["unit"], digits=5),
+                number(t["gain_interval"][0], digits=5)
+                + " 至 "
+                + number(t["gain_interval"][1], " " + t["unit"], digits=5),
+            )
+            for t in data["trials"]
+        ],
+    )
+    body += (
+        "<p>误差改善按基准减模型计算。区间跨过零时，样本同时容许模型改善和变差。"
+        + words(data["limits"])
+        + "</p>"
+    )
+    body += table(
+        ["场外基金代码", "登记时间（北京）", "目标", "预测 / 基准", "状态"],
+        [
+            (
+                esc(r["code"]),
+                instant(r["registered_at"]),
+                esc(r["target"]),
+                number(r["prediction"], digits=5)
+                + " / "
+                + number(r["baseline"], " " + r["unit"], digits=5),
+                (
+                    (
+                        "实际 "
+                        + number(r["actual"], digits=5)
+                        + "，模型 / 基准误差 "
+                        + number(r["error"], digits=5)
+                        + " / "
+                        + number(r["baseline_error"], " " + r["unit"], digits=5)
+                        + "，"
+                        + instant(r["settled_at"])
+                        + " 收到"
+                    )
+                    if r["settled_at"]
+                    else "待下一估值日公布"
+                ),
+            )
+            for r in data["forward"]
+        ],
+    )
+    return _section("products", "个人投资渠道及产品现金流", body)
+
+
+def fund_result(outcome):
+    if not outcome:
+        return "等待同日收盘与正式净值"
+    proof = outcome.get("evidence") or {}
+    return (
+        "实际偏离 "
+        + fmt(outcome["realized_premium_pct"], "%", signed=True, digits=3)
+        + "。模型 / 基准绝对误差 "
+        + fmt(outcome["absolute_error_pp"], digits=3)
+        + " / "
+        + fmt(outcome["baseline_error_pp"], " 个百分点", digits=3)
+        + " "
+        + " · ".join(
+            link(item["url"], item["publisher"])
+            for kind in ("close", "nav")
+            for item in proof.get(kind, [])
+        )
+    )
+
+
+def trials(data):
+    rows = data["rows"]
+    return _section(
+        "forward",
+        "场内基金的收盘与净值偏离预测",
+        f'<p>已在目标常规交易时段开始前登记 {len(rows)} 项，{data["settled"]} 项取得结算凭据。'
+        "预测目标是下一交易日的收盘价相对当日单位净值溢价；误差按百分点计算。美股可能已有盘前报价。模型和沿用起点溢价的基准同时封存。单日多只基金的结果可能高度相关。</p>"
+        + table(
+            [
+                "证券",
+                "登记时间（北京）",
+                "起点",
+                "目标日",
+                "预测偏离",
+                "基准偏离",
+                "到期偏离 / 模型及基准误差",
+            ],
+            (
+                (
+                    esc(r["code"]) + " " + esc(r["name"]),
+                    stamp(r["registered_at"]),
+                    esc(r["base_day"]),
+                    esc(r["target_day"]),
+                    fmt(r["model_premium_pct"], "%", signed=True, digits=3),
+                    fmt(r["baseline_premium_pct"], "%", signed=True, digits=3),
+                    fund_result(r["outcome"]),
+                )
+                for r in rows
+            ),
+        ),
+    )
+
+
+def findings(data):
+    funds_data = data["funds"]["rows"]
+    matched = sum(r["premium_pct"] is not None for r in funds_data)
+    tested = [r["test"] for r in funds_data if r["test"]["n"]]
+    stable = sum(
+        len(t["half_improvements"]) == 2 and min(t["half_improvements"]) > 0
+        for t in tested
+    )
+    factors = [
+        t
+        for r in data["commodities"]["rows"]
+        for f in r.get("driver_tests", [])
+        for t in f["tests"]
+        if t["horizon"] == 1 and t["n"]
+    ]
+    win = sum(t["model_brier"] < t["baseline_brier"] for t in factors)
+    rate_tests = [t for r in data["rates"]["rows"] for t in r["tests"] if t.get("n")]
+    better = sum(t["model_rmse"] < t["baseline_rmse"] for t in rate_tests)
+    price_checks = [
+        t
+        for r in data["commodities"]["rows"]
+        for t in r["tests"]
+        if t["horizon"] == 1 and t["n"]
+    ]
+    positive = sum(
+        bool(t["paired_interval_95"]) and t["paired_interval_95"][0] > 0
+        for t in price_checks + factors
+    )
+    return (
+        "<h2>这批数据支持怎样的判断</h2><p>"
+        f"{len(funds_data)} 只场内基金中，{matched} 只取得同日市价和净值，可计算收盘相对同日净值的偏离。{len(tested)} 只有足够历史配对做滚动检验。"
+        f"过去溢价中位数在前后两段都比沿用最近溢价更接近实际的有 {stable} 只。这个检验只衡量收盘相对正式净值的偏离误差。</p><p>"
+        f"{len(factors)} 项单一商品驱动对下一观察的实测中，{win} 项概率误差低于自身历史上涨频率。"
+        f"加入价格和期限结构模型后，{len(price_checks)+len(factors)} 项比较中，改善幅度的近似 95% 区间下界为正的有 {positive} 项。"
+        f"{len(rate_tests)} 项利率和汇率历史试算中，{better} 项的均方根误差低于维持原值。"
+        "同市场、同日期的数据彼此相关，单个模型的微小领先尚需以后独立检验。</p>"
+    )
+
+
+def credit_spreads(data):
+    rows = []
+    for row in data["rows"]:
+        test = row.get("test")
+        evidence = link(row["source_url"], "来源") + " " + esc(row["method"])
+        if test:
+            evidence += f'<p>历史起点 {test["n"]} 个。模型 / 沿用原值的平均绝对误差为 {number(test["mae"])} / {number(test["baseline_mae"])} 个基点。改善的近似 95% 区间为 {band(test["gain_interval"])}。</p>'
+        rows.append(
+            (
+                esc(row["name"]),
+                esc(row["observed_on"] or "待核"),
+                number(row["value"], " " + row["unit"]),
+                esc(row["assessment"]),
+                expandable("口径及历史误差", evidence),
+            )
+        )
+    monthly = data["us_monthly_tests"]
+    monthly_html = table(
+        ["美国月度序列", "历史起点", "模型 / 维持原值平均绝对误差（基点）"],
+        [
+            (
+                esc(x["name"]),
+                str(x["n"]),
+                number(x["mae"]) + " / " + number(x["baseline_mae"]),
+            )
+            for x in monthly
+        ],
+    )
+    trials = data["forward"]
+    ledger = table(
+        ["期限", "登记时间（北京）", "起点日", "预测 / 基准（基点）", "结算"],
+        [
+            (
+                esc(r["id"]),
+                instant(r["registered_at"]),
+                esc(r["origin"]),
+                number(r["prediction"]) + " / " + number(r["baseline"]),
+                number(r.get("actual"), " 基点") if r["settled_at"] else "待下一估值日",
+            )
+            for r in trials
+        ],
+    )
+    return _section(
+        "credit",
+        "借款人承担多少信用利差",
+        "<p>同样期限的信用债和国债收益率之差反映市场为信用和流动性等风险要求的额外补偿。美国基金的期权调整利差与中国两条到期收益率曲线之差分别展示。</p>"
+        + table(["曲线或组合", "观察日", "数值", "解释", "证据"], rows)
+        + "<p>"
+        + words(data["limits"])
+        + "</p>"
+        + expandable("美国月度信用指标的修订历史回算", monthly_html)
+        + expandable("核对信用利差的次估值日登记", ledger),
+    )
+
+
+def market_benchmarks(data, trials):
+    rows = []
+    for r in data["rows"]:
+        hist = table(
+            ["期限", "有效起点", "模型 / 基准均方根误差（对数基点）"],
+            [
+                (
+                    str(t["horizon"]),
+                    str(t["n"]),
+                    number(t["model_rmse"]) + " / " + number(t["baseline_rmse"]),
+                )
+                for t in r["tests"]
+            ],
+        )
+        forecast = r.get("forecast")
+        temporal = (
+            (
+                esc(forecast["target_date"])
+                + " 预测 "
+                + number(forecast["model_change"])
+                + " 对数基点，基准 "
+                + number(forecast["baseline_change"])
+            )
+            if forecast
+            else "待下一观察"
+        )
+        rows.append(
+            (
+                esc(r["name"]) + " " + esc(r["code"]),
+                number(r["value"]) + " 点 · " + esc(r["observed_on"]),
+                fmt(r["daily_change_pct"], "%", signed=True, digits=3),
+                esc(r["method"]),
+                temporal,
+                expandable(
+                    "原始资料与历史误差",
+                    link(r["source_url"], "中证行情")
+                    + " · "
+                    + link(r["method_url"], "编制方案")
+                    + hist,
+                ),
+            )
+        )
+    cmp = data["comparison"]
+    archive = table(
+        ["对象", "目标日", "首份后续观察"],
+        [
+            (
+                esc(r["name"]),
+                esc(r["forecast"]["target_date"]),
+                (
+                    esc(r["settlement"]["status"])
+                    + " "
+                    + number(r["settlement"].get("actual_change"))
+                    if r["settlement"]
+                    else "待官方公布"
+                ),
+            )
+            for r in trials["rows"]
+        ],
+    )
+    return _section(
+        "benchmarks",
+        "境内 REITs 与可转债指数",
+        "<p>"
+        + esc(cmp["interpretation"])
+        + "</p>"
+        + table(
+            ["指数", "收盘及日期", "较上次变化", "指数怎样计算", "下一观察", "复核"],
+            rows,
+        )
+        + expandable("查看指数首发记录", archive),
+    )
+
+
+def rate_forecasts(result):
+    rows = result["rows"]
+    full = result["by_window"]["full_session"]
+    partial = result["by_window"]["nowcast"]
+    intro = f'<h3>利率和汇率的首发与到期记录</h3><p>{full["registered"]} 项在目标交易日开始前登记，已计分 {full["scored"]} 项。另有 {partial["registered"]} 项为市场已开始交易时对当日读数的估计，已核对计分 {partial["scored"]} 项。两组各自比较预测误差。</p>'
+    return intro + table(
+        [
+            "观察项",
+            "登记时刻（北京）",
+            "目标日及观察窗口",
+            "预测 / 基准变动",
+            "首份后续观测",
+        ],
+        [
+            (
+                esc(r["name"]),
+                instant(r["registered_at"]),
+                esc(r["forecast"]["target_date"])
+                + " · "
+                + esc(r["forecast_window"]["label"]),
+                number(r["forecast"]["model_change"])
+                + " / "
+                + number(r["forecast"]["baseline_change"], " " + r["forecast"]["unit"]),
+                (
+                    "等候后续公布"
+                    if not r["settlement"]
+                    else esc(r["settlement"]["status"])
+                    + " "
+                    + (
+                        number(
+                            r["settlement"]["actual_change"],
+                            " " + r["forecast"]["unit"],
+                        )
+                        if r["settlement"]["actual_change"] is not None
+                        else esc(r["settlement"].get("reason", ""))
+                    )
+                    + " "
+                    + link(r["settlement"]["source_url"], "结算依据")
+                ),
+            )
+            for r in rows
+        ],
+    )
+
+
+def render(data):
+    c, r, p, fwd = data["commodities"], data["rates"], data["products"], data["funds"]
+    text = '<article class="factor-page"><h1>非股票资产评价与预测</h1>'
+    text += (
+        "<p>盘中报价、交易所结算、参考汇率、基金净值和合同现金流的发布时间不同。下列各项都保留自己的观察日，"
+        "也列出哪些判断已有历史误差、哪些还要等到期验证。</p>"
+    )
+    text += (
+        '<nav class="factor-links" aria-label="非股票研究栏目">'
+        + "".join(
+            f'<a class="btn btn-sm" href="#{i}">{label}</a>'
+            for i, label in [
+                ("intraday", "盘中报价"),
+                ("commodities", "黄金与商品"),
+                ("rates", "利率与汇率"),
+                ("credit", "信用利差"),
+                ("benchmarks", "REITs 与转债"),
+                ("funds", "逐只基金"),
+                ("products", "个人投资产品"),
+                ("forward", "事前登记"),
+            ]
+        )
+        + "</nav>"
+    )
+    text += table(
+        ["资料", "本次取数完成（北京时间）", "覆盖"],
+        [
+            (name, stamp(v["captured_at"]), str(len(v["rows"])) + " 项")
+            for name, v in (
+                ("商品价格序列", c),
+                ("利率和汇率观察", r),
+                ("场内基金", fwd),
+                ("个人渠道和打新", p),
+                ("信用利差", data["credit"]),
+                ("REITs 与转债基准", data["benchmarks"]),
+            )
+        ],
+    )
+    snapshot = data["gold_current"]
+    if (
+        snapshot.get("new_buy_allowed") is False
+        or snapshot.get("tier_code") == "Tier 0"
+    ):
+        text += f'<p>黄金 {esc(snapshot["edition_id"])} 的行动为红灯。盘中报价和模型结果只用于观察。</p>'
+    text += "<p>门户对比特币的配置为 0%，仅观察其流动性指标。</p>" + findings(data)
+    return (
+        text
+        + live(data)
+        + market_commodities(c)
+        + market_rates(r)
+        + rate_forecasts(data["rates_forward"])
+        + credit_spreads(data["credit"])
+        + market_benchmarks(data["benchmarks"], data["benchmark_forecasts"])
+        + fund_rows(fwd)
+        + product_rows(p)
+        + trials(data["forward"])
+        + "</article>"
+    )

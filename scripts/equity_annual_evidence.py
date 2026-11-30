@@ -1,0 +1,436 @@
+"""Freeze SEC annual diluted EPS and the instrument and filing records that identify it."""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+import csv
+from datetime import date, datetime, timezone
+from decimal import Decimal
+from hashlib import sha256
+from io import StringIO
+import json
+from math import isfinite
+import os
+from pathlib import Path
+import re
+from threading import Lock
+import time
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
+
+if __package__:
+    from .company_event_research import company_view
+    from .state_transaction import install_locked, state_write_lock
+else:
+    from company_event_research import company_view
+    from state_transaction import install_locked, state_write_lock
+
+ROOT = Path(__file__).resolve().parents[1]
+DIR = Path("equity/state/annual_valuation_evidence")
+NY = ZoneInfo("America/New_York")
+TAG = "EarningsPerShareDiluted"
+TICKERS = "https://www.sec.gov/files/company_tickers.json"
+TICKER_HINTS = "https://raw.githubusercontent.com/jadchaar/sec-cik-mapper/main/mappings/stocks/ticker_to_cik.json"
+DIRECTORY = "https://www.nasdaqtrader.com/dynamic/SymDir/{}.txt"
+METHODOLOGY = [
+    "https://www.sec.gov/search-filings/edgar-application-programming-interfaces",
+    "https://www.nasdaqtrader.com/Trader.aspx?id=SymbolDirDefs",
+    "https://storage.fasb.org/aop_fas128.pdf",
+]
+# Fresh listings and issuer reorganizations can reach the official directory after mirrors.
+CIK_HINTS = {
+    "CRWV": (1769628, "https://www.sec.gov/Archives/edgar/data/1769628/000176962826000104/crwv-20251231.htm"),
+    "ANT": (2130357, "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074937/anthropicpbc-fwppricing.htm"),
+    "XOM": (2115436, "https://www.sec.gov/Archives/edgar/data/2115436/000211543626000018/xom-20261030.htm"),
+}
+FILING_KEYS = ("accessionNumber", "filingDate", "reportDate", "acceptanceDateTime",
+               "form", "primaryDocument", "items", "isXBRL")
+ANNUAL_FORMS = {"10-K", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A"}
+
+
+def encoded(data):
+    return (json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+                       allow_nan=False) + "\n").encode()
+
+
+def urls(cik):
+    base = "https://data.sec.gov"
+    key = f"CIK{cik:010d}"
+    return (f"{base}/submissions/{key}.json",
+            f"{base}/api/xbrl/companyconcept/{key}/us-gaap/{TAG}.json")
+
+
+def digest(raw):
+    return sha256(raw).hexdigest()
+
+
+class Downloader:
+    """Pace all worker threads together below EDGAR's ten requests per second."""
+
+    def __init__(self):
+        self.lock = Lock()
+        self.next_request = 0.0
+
+    def __call__(self, url):
+        for attempt in range(3):
+            with self.lock:
+                delay = self.next_request - time.monotonic()
+                if delay > 0:
+                    time.sleep(delay)
+                self.next_request = time.monotonic() + 0.25
+            headers = {"User-Agent": os.getenv("GIR_SEC_USER_AGENT", "Mozilla/5.0 (compatible; EquityResearch/1.0)"),
+                       "From": "nanless@users.noreply.github.com"}
+            try:
+                with urlopen(Request(url, headers=headers), timeout=20) as response:
+                    return response.read()
+            except HTTPError as error:
+                if error.code not in (429, 500, 502, 503, 504) or attempt == 2:
+                    raise
+            except (TimeoutError, URLError):
+                if attempt == 2:
+                    raise
+            time.sleep(2 ** (attempt + 1))
+
+
+def ticker_hints(fetch):
+    try:
+        raw = fetch(TICKERS)
+        result = {r["ticker"]: int(r["cik_str"]) for r in json.loads(raw).values()}
+        source = TICKERS
+    except (HTTPError, URLError, TimeoutError):
+        raw = fetch(TICKER_HINTS)
+        result = {k: int(v) for k, v in json.loads(raw).items()}
+        source = TICKER_HINTS
+    return result, {"url": source, "sha256": digest(raw)}
+
+
+def listing_directory(fetch):
+    listings = {}
+    sources = {}
+    for name in ("nasdaqlisted", "otherlisted"):
+        url = DIRECTORY.format(name)
+        raw = fetch(url)
+        lines = raw.decode("utf-8-sig").splitlines()
+        footer = lines.pop().split("|", 1)[0]
+        if not footer.startswith("File Creation Time:"):
+            raise ValueError("Nasdaq 证券名册缺生成时间")
+        sources[name] = {"url": url, "sha256": digest(raw), "file_time": footer}
+        for row in csv.DictReader(StringIO("\n".join(lines)), delimiter="|"):
+            symbol = row.get("Symbol") or row["ACT Symbol"]
+            if symbol in listings:
+                raise ValueError("Nasdaq 证券代码重复")
+            listings[symbol] = {"directory": name, "symbol": symbol, "title": row["Security Name"].strip(),
+                                "exchange": row.get("Exchange") or "Q", "etf": row["ETF"],
+                                "test": row["Test Issue"]}
+    return listings, sources
+
+
+def excerpts(sub_raw, concept_raw, goal):
+    sub = json.loads(sub_raw)
+    recent = sub["filings"]["recent"]
+    filings = []
+    for i, form in enumerate(recent["form"]):
+        filed = recent["filingDate"][i]
+        if filed >= goal or (date.fromisoformat(goal) - date.fromisoformat(filed)).days > 600:
+            continue
+        if form in ANNUAL_FORMS or (form in ("8-K", "8-K/A") and "4.02" in recent["items"][i]):
+            filings.append({k: recent[k][i] for k in FILING_KEYS})
+    evidence = {"cik": int(sub["cik"]), "issuer": sub["name"], "tickers": sub["tickers"],
+                "exchanges": sub["exchanges"], "filings": filings, "submissions_sha256": digest(sub_raw)}
+    if concept_raw is not None:
+        report = json.loads(concept_raw)
+        accessions = {x["accessionNumber"] for x in filings}
+        evidence["concept"] = {"cik": report["cik"], "tag": report["tag"],
+                               "taxonomy": report["taxonomy"], "unit": "USD/shares",
+                               "facts": [v for v in report["units"].get("USD/shares", [])
+                                         if v["accn"] in accessions],
+                               "available_units": sorted(report["units"]), "sha256": digest(concept_raw)}
+    return evidence
+
+
+def filing_url(cik, filing):
+    accession, document = filing["accessionNumber"], filing["primaryDocument"]
+    if not re.fullmatch(r"\d{10}-\d{2}-\d{6}", accession) or not re.fullmatch(r"[\w.-]+\.html?", document):
+        raise ValueError("年度申报编号或原文路径无效")
+    return f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}/{document}"
+
+
+def assess(row, goal):
+    """Return the filed amount and an explicit missing-data reason for every excluded listing."""
+    goal_day = date.fromisoformat(goal)
+    evidence = row.get("sec")
+    listing = row.get("listing")
+    if not listing or listing["test"] != "N" or listing["etf"] != "N":
+        return None, "交易所普通证券身份待核"
+    ticker = row["key"].removeprefix("us-stock:")
+    if listing["symbol"] != ticker:
+        raise ValueError("研究标识与交易所代码冲突")
+    if not evidence:
+        return None, row.get("unavailable", "缺发行人申报索引")
+    ticker_sec = ticker.replace(".", "-")
+    matching = [e for s, e in zip(evidence["tickers"], evidence["exchanges"]) if s == ticker_sec]
+    expected = {"Q": "Nasdaq", "N": "NYSE", "A": "NYSE American"}.get(listing["exchange"])
+    if not expected or matching != [expected]:
+        return None, "SEC当前申报主体与交易所挂牌代码未对应"
+    if row["cik_hint"] != evidence["cik"]:
+        raise ValueError("SEC发行人识别号不符")
+    filings = []
+    for filing in evidence["filings"]:
+        filed = date.fromisoformat(filing["filingDate"])
+        accepted = datetime.fromisoformat(filing["acceptanceDateTime"].replace("Z", "+00:00"))
+        if accepted.tzinfo is None:
+            raise ValueError("SEC接受时刻缺时区")
+        if filed < goal_day and accepted.astimezone(NY).date() < goal_day:
+            filings.append(filing)
+    reports = [f for f in filings if f["form"] in ANNUAL_FORMS and f["reportDate"]]
+    if not reports:
+        return None, "当前发行人缺截点前公开的近期年度申报"
+    end = max(f["reportDate"] for f in reports)
+    related = [f for f in reports if f["reportDate"] == end]
+    last = max(related, key=lambda f: (f["filingDate"], f["acceptanceDateTime"]))
+    if last["form"] not in {"10-K", "10-K/A"}:
+        return None, "境外发行人年报币种与挂牌每股单位须另行核证"
+    if not (0 <= (goal_day - date.fromisoformat(end)).days <= 465):
+        return None, "最近财年结束已超过465天"
+    review = row.get("amendment_review")
+    amendment = None
+    if (review and last["form"] == "10-K/A" and last["accessionNumber"] == review["amendment_accession"]
+            and review["period_end"] == end and review["cik"] == evidence["cik"]):
+        # Review a specific pair only. An intervening or subsequent amendment needs its own examination.
+        by_accession = {f["accessionNumber"]: f for f in related}
+        if set(by_accession) == {review["base_accession"], review["amendment_accession"]}:
+            base = by_accession[review["base_accession"]]
+            if (base["form"] != "10-K" or filing_url(evidence["cik"], base) != review["base_url"]
+                    or filing_url(evidence["cik"], last) != review["amendment_url"]):
+                raise ValueError("年报与修订核证表来源不符")
+            if review["scope"] == "mdna_corrected":
+                return None, "年报修订更正管理层经营分析数据，原刊收益待复核"
+            if review["scope"] not in ("part_iii_only", "mdna_only_item8_unmodified"):
+                raise ValueError("未知年报修订范围")
+            amendment, last = last, base
+    accession = last["accessionNumber"]
+    source = filing_url(evidence["cik"], last)
+    manual = row.get("class_fact")
+    if manual and manual["accession"] != accession:
+        manual = None
+    if manual and (manual["source_url"] != source or manual["period_end"] != end
+                   or manual["cik"] != evidence["cik"] or manual["unit"] != "USD/shares"
+                   or manual["line_item"] != "diluted_eps" or not manual["locator"] or not manual["share_class"]
+                   or manual["method"] not in ("class_table", "entity_reconciled")
+                   or type(manual["value"]) not in (int, float) or not isfinite(manual["value"])
+                   or not 350 <= (date.fromisoformat(end) - date.fromisoformat(manual["period_start"])).days <= 378):
+        raise ValueError("年报分类每股收益的文件、期间或单位不符")
+    title = listing["title"].lower()
+    if not manual and (re.search(r"\b(class [a-z]|depositary|registry|when.issued|preferred|warrant|units?)\b", title)
+            or ticker in {"BRK.B", "V"}):
+        return None, "挂牌类别与实体层稀释每股收益的对应关系待核"
+    if not manual and not re.search(r"\b(common (stock|shares?)|ordinary shares?)\b", title):
+        return None, "挂牌每股单位待核"
+    if any(f["form"].startswith("8-K") and f["acceptanceDateTime"] > last["acceptanceDateTime"]
+           and "4.02" in f["items"] for f in filings):
+        return None, "年报后存在财务报表不再可信的4.02申报待核"
+    basis = {"period_end": end, "filed": last["filingDate"], "accepted_at": last["acceptanceDateTime"],
+             "currency": "USD", "accession": accession, "cik": evidence["cik"], "unit": "USD/shares",
+             "source_url": source}
+    if amendment:
+        basis.update(original_filed=last["filingDate"], original_accepted_at=last["acceptanceDateTime"],
+                     filed=amendment["filingDate"], accepted_at=amendment["acceptanceDateTime"],
+                     amendment_accession=amendment["accessionNumber"], amendment_url=review["amendment_url"],
+                     amendment_note=review["review"])
+        if review["scope"] == "mdna_only_item8_unmodified":
+            continuing = Decimal(str(review["continuing_diluted_eps"]))
+            discontinued = Decimal(str(review["discontinued_diluted_eps"]))
+            if continuing + discontinued != Decimal(str(review["original_diluted_eps"])):
+                raise ValueError("持续经营及终止经营稀释每股收益合计与总额不符")
+            basis.update(continuing_diluted_eps=float(continuing),
+                         discontinued_diluted_eps=float(discontinued))
+    if manual:
+        basis.update(share_class=manual["share_class"], filing_locator=manual["locator"])
+        if manual["method"] == "class_table":
+            return {**basis, "period_start": manual["period_start"], "value": manual["value"],
+                    "method": "annual_filing_share_class"}, "已核年报稀释每股收益"
+    report = evidence.get("concept")
+    if not report:
+        return None, "SEC缺实体层稀释每股收益标签或数据暂缺"
+    if ((report["cik"], report["tag"], report["taxonomy"], report["unit"]) !=
+            (evidence["cik"], TAG, "us-gaap", "USD/shares")):
+        raise ValueError("发行人、会计标签或每股计价单位不符")
+    facts = []
+    for fact in report["facts"]:
+        if (fact["accn"], fact["form"], fact["filed"], fact["end"]) != (
+                last["accessionNumber"], last["form"], last["filingDate"], end):
+            continue
+        start = date.fromisoformat(fact["start"])
+        if (350 <= (date.fromisoformat(end) - start).days <= 378 and fact.get("fp") == "FY"
+                and end <= fact["filed"] and type(fact["val"]) in (int, float) and isfinite(fact["val"])):
+            facts.append(fact)
+    if not facts:
+        return None, "最近年度申报或修订缺完整财年美元稀释每股收益"
+    if len({(f["start"], f["val"]) for f in facts}) != 1:
+        return None, "同次年度申报存在冲突的期间或稀释收益"
+    if amendment and facts[0]["val"] != review["original_diluted_eps"]:
+        raise ValueError("原刊结构化每股收益与修订复核记录不符")
+    if manual and (manual["value"], manual["period_start"]) != (facts[0]["val"], facts[0]["start"]):
+        raise ValueError("已核年报类别与结构化每股收益不一致")
+    return {**basis, "value": facts[0]["val"], "period_start": facts[0]["start"],
+            "concept_url": urls(evidence["cik"])[1], "tag": TAG,
+            "method": "sec_entity_fact"}, "已核年报稀释每股收益"
+
+
+def capture(root, goal, fetch=None):
+    goal_day = date.fromisoformat(goal)
+    if goal_day > datetime.now(NY).date():
+        raise ValueError("观察日期在未来")
+    fetch = fetch or Downloader()
+    universe = sorted(k for k in company_view(root) if k.startswith("us-stock:"))
+    try:
+        hints, discovery = ticker_hints(fetch)
+    except (HTTPError, URLError, TimeoutError):
+        previous = read_snapshot(root)
+        if not previous:
+            raise
+        hints = {r["key"].split(":", 1)[1].replace(".", "-"): r["sec"]["cik"]
+                 for r in previous["rows"] if r.get("sec")}
+        discovery = {"url": "prior_verified_sec_submissions", "sha256": digest(encoded(previous))}
+    directory, sources = listing_directory(fetch)
+    class_facts_path = Path(root) / DIR / "class_filing_facts.json"
+    class_facts = json.loads(class_facts_path.read_bytes()) if class_facts_path.is_file() else {}
+
+    amendment_path = Path(root) / DIR / "amendment_reviews.json"
+    amendment_reviews = json.loads(amendment_path.read_bytes()) if amendment_path.is_file() else {}
+
+    def examine(key):
+        ticker = key.split(":", 1)[1]
+        cik = hints.get(ticker.replace(".", "-"))
+        row = {"key": key, "listing": directory.get(ticker)}
+        if ticker in amendment_reviews:
+            row["amendment_review"] = amendment_reviews[ticker]
+        if ticker in class_facts:
+            row["class_fact"] = class_facts[ticker]
+        if ticker in CIK_HINTS and (not cik or discovery["url"] != TICKERS):
+            cik, row["hint_filing"] = CIK_HINTS[ticker]
+        if not cik:
+            row["unavailable"] = "尚缺对应SEC发行人识别号"
+            return row
+        row["cik_hint"] = cik
+        sub_url, concept_url = urls(cik)
+        sub_raw = fetch(sub_url)
+        try:
+            concept_raw = fetch(concept_url)
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+            concept_raw = None
+        row["sec"] = excerpts(sub_raw, concept_raw, goal)
+        return row
+
+    with ThreadPoolExecutor(4) as pool:
+        rows = list(pool.map(examine, universe))
+    if not rows:
+        raise ValueError("美股研究池为空")
+    for row in rows:
+        _, row["status"] = assess(row, goal)
+    return {"version": 1, "quote_goal": goal, "captured_at": datetime.now(timezone.utc).isoformat(),
+            "listing_kind": "current_universe_reconstruction", "ticker_discovery": discovery,
+            "listing_sources": sources, "method_sources": METHODOLOGY, "rows": rows}
+
+
+def verified(state, known_at=None):
+    goal = state["quote_goal"]
+    if state["version"] != 1 or not state["rows"]:
+        raise ValueError("年报快照版本或覆盖清单无效")
+    captured = datetime.fromisoformat(state["captured_at"].replace("Z", "+00:00"))
+    if captured.tzinfo is None or captured.astimezone(NY).date() < date.fromisoformat(goal):
+        raise ValueError("年报快照采集时刻无效")
+    if known_at is not None:
+        limit = datetime.fromisoformat(known_at.replace("Z", "+00:00"))
+        if limit.tzinfo is None:
+            raise ValueError("查询时刻缺时区")
+        if limit < captured:
+            return {}
+    result, seen = {}, set()
+    for row in state["rows"]:
+        key = row["key"]
+        if not re.fullmatch(r"us-stock:[A-Z0-9.-]+", key) or key in seen:
+            raise ValueError("年报挂牌标识无效或重复")
+        seen.add(key)
+        value, status = assess(row, goal)
+        if row["status"] != status:
+            raise ValueError("留存年报状态与重算不符")
+        if value:
+            result[key] = {**value, "captured_at": state["captured_at"], "quote_goal": goal}
+    return result
+
+
+def read_pinned(directory, checksum):
+    if not re.fullmatch(r"[0-9a-f]{64}", checksum):
+        raise ValueError("年报证据摘要无效")
+    raw = (directory / f"{checksum}.json").read_bytes()
+    if digest(raw) != checksum:
+        raise ValueError("年报证据摘要不符")
+    return json.loads(raw)
+
+
+def read_snapshot(root):
+    directory = Path(root) / DIR
+    pointer = directory / "latest.json"
+    if not pointer.is_file():
+        return None
+    checksum = json.loads(pointer.read_bytes())["sha256"]
+    return read_pinned(directory, checksum)
+
+
+def load_verified(root, known_at=None):
+    """Select one complete capture by actual receipt time, then replay its determinations."""
+    state = read_snapshot(root)
+    if not state:
+        return {}
+    if known_at is not None:
+        limit = datetime.fromisoformat(known_at.replace("Z", "+00:00"))
+        if limit.tzinfo is None:
+            raise ValueError("查询时刻缺时区")
+        def receipt(payload):
+            return datetime.fromisoformat(payload["captured_at"].replace("Z", "+00:00"))
+        if receipt(state) > limit:
+            directory = Path(root) / DIR
+            snapshots = (read_pinned(directory, p.stem) for p in directory.glob("*.json")
+                         if re.fullmatch(r"[0-9a-f]{64}", p.stem))
+            state = max((s for s in snapshots if receipt(s) <= limit), key=receipt, default=None)
+    return verified(state, known_at) if state else {}
+
+
+def save(root, state):
+    verified(state)
+    payload = encoded(state)
+    checksum = digest(payload)
+    directory = Path(root) / DIR
+    with state_write_lock(Path(root)):
+        previous = read_snapshot(root)
+        if previous:
+            prior_time = datetime.fromisoformat(previous["captured_at"].replace("Z", "+00:00"))
+            new_time = datetime.fromisoformat(state["captured_at"].replace("Z", "+00:00"))
+            if prior_time > new_time or (prior_time == new_time and encoded(previous) != payload):
+                raise ValueError("已有更新的采集或同刻内容冲突")
+
+        install_locked(Path(root), [(directory / f"{checksum}.json", payload),
+                                    (directory / "latest.json", encoded({"sha256": checksum}))])
+    return checksum
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="mode", required=True)
+    sub.add_parser("capture").add_argument("--quote-date", required=True)
+    sub.add_parser("verify")
+    args = parser.parse_args()
+    if args.mode == "capture":
+        save(ROOT, capture(ROOT, args.quote_date))
+    snap = read_snapshot(ROOT)
+    if not snap:
+        parser.error("尚无年报证据快照")
+    print(json.dumps({"quote_goal": snap["quote_goal"], "captured_at": snap["captured_at"],
+                      "captured": len(snap["rows"]), "verified": len(verified(snap)),
+                      "status": dict(Counter(r["status"] for r in snap["rows"]))}, ensure_ascii=False))
