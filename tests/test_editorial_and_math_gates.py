@@ -1242,6 +1242,15 @@ class Wave2TripleLinterComplianceTests(unittest.TestCase):
             _, phase_d_warns = eq_lint._check_phase_d_editorial(body_with_vis, "2026-11-28_1130_a_share.md", {"edition_type": "main"})
             self.assertFalse(any("加粗密度" in w for w in phase_d_warns), phase_d_warns)
 
+            # Publisher URLs can be much longer than their rendered citation labels.
+            citation = "[交易所日表](https://example.com/" + "series-" * 80 + ")"
+            self.assertEqual(eq_lint.visible_link_text(citation), "交易所日表")
+            source_prose = ("**本日结论**请结合日表复算。" + citation + "\n") * 20
+            _, warnings = eq_lint._check_phase_d_editorial(
+                source_prose, "2026-11-28_1130_a_share.md", {"edition_type": "main"}
+            )
+            self.assertFalse(any("加粗文字占比过低" in w for w in warnings), warnings)
+
             # 4. Broken DAILY_VISUAL or typo in file 1 emits hard error WITHOUT aborting file 2 SVG check
             broken_f = t / "2026-11-28_1130_us_stock.md"
             broken_f.write_text(

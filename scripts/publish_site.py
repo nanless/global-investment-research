@@ -19,9 +19,10 @@ from pathlib import Path
 from typing import Callable, Iterator, TypeVar
 
 if __package__:
-    from . import edition_run, pages_release
+    from . import edition_research, edition_run, pages_release
     from .state_transaction import state_read_lock, state_write_lock
 else:
+    import edition_research
     import edition_run
     import pages_release
     from state_transaction import state_read_lock, state_write_lock
@@ -250,6 +251,8 @@ def _check_manuscripts(root: Path, env: dict[str, str], expected_edition: str | 
     meta = re.search(r"<!--\s*DAILY_META\s*(\{.*?\})\s*-->", gold_daily.read_text(encoding="utf-8"), re.S)
     if meta is None or json.loads(meta[1]).get("edition_id") != target_edition:
         raise RuntimeError(f"Gold manuscript metadata must match {target_edition}.")
+    if target_edition[:15] >= edition_research.FIRST_EDITION:
+        edition_research.verify(root, target_edition, state=equity)
     edition_run.check_edition_reviews(target_edition, root=root)
     _warn_stale_as_of(gold, equity)
 
@@ -772,6 +775,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     mode.add_argument("--dry-run", action="store_true", help="Validate in temporary storage and preview Git status.")
     mode.add_argument("--check-manuscripts", action="store_true", help="Run both source manuscript lint gates without building or publishing.")
     mode.add_argument("--no-push", action="store_true", help="Validate and commit locally without remote changes.")
+    mode.add_argument("--refresh-research", choices=(*edition_research.PHASES, *edition_research.LABELS, "status", "verify"), help="Collect or verify one bounded research task for an edition.")
+    parser.add_argument("--retry-research", action="store_true", help="Recheck a specific research task, retaining all prior attempts.")
+    parser.add_argument("--research-edition", help="Edition whose research tasks to execute or verify.")
     mode.add_argument("--edition-token", help="Token for an active edition in the publish phase.")
     parser.add_argument(
         "--stage",
@@ -780,6 +786,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Explicit in-scope path(s) to stage for manual publication (cannot be combined with --edition-token).",
     )
     args = parser.parse_args(argv)
+    if (args.retry_research and not args.refresh_research) or bool(args.refresh_research) != bool(args.research_edition) or (args.refresh_research and (args.stage or args.message)):
+        parser.error("Research actions require --research-edition and cannot stage or publish.")
     if args.edition_token and args.stage:
         parser.error("--stage cannot be combined with --edition-token.")
     if args.stage and (args.dry_run or args.check_manuscripts):
@@ -791,6 +799,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     env = _clean_env()
     try:
+        if args.refresh_research:
+            return edition_research.run(args.refresh_research, args.research_edition, REPO_ROOT, retry=args.retry_research)
         if args.check_manuscripts:
             _check_tree_no_forbidden_files(env, "HEAD")
             with state_read_lock(REPO_ROOT):

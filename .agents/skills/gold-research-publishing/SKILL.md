@@ -9,6 +9,8 @@ description: Orchestrates the beginner-friendly, institutional-grade pure-web go
 
 ---
 
+每班撰写正文和图注时按[中文技术写作](../clear-technical-writing/SKILL.md)核对读者、图示和机制说明；实际取数、材料冻结和到期结果核对按[统一班次提示词](../../../automations/unified-edition.prompt.md)执行。
+
 ## 1. 核心工作区文件速查（相对 `<REPO_ROOT>/gold/`）
 
 | 文件 | 角色与约束 |

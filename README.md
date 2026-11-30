@@ -124,6 +124,25 @@ flowchart TD
 
 ---
 
+## 每个班次怎样更新研究
+
+早、午、晚三个班次使用同一份提示词。本班领取期号后，按下表运行；在例子中把“期号”换成锁返回的完整编号。单项采集最多 240 秒。每个阶段重复同一命令，每次执行一个项目，直到该阶段全部尝试完毕。
+
+| 什么时候运行 | 命令 | 结果 |
+| --- | --- | --- |
+| 开始调研 | `python3 scripts/publish_site.py --refresh-research collect --research-edition 期号` | 采集股票、行业、公告、基金、商品、债券、汇率和个人投资产品，保留原始观察日与实际收件时刻。 |
+| 权益状态及本期数据齐备后 | `python3 scripts/publish_site.py --refresh-research edition --research-edition 期号` | 更新公司和事件、跨市场检验，按正文截点冻结当时可用的研究证据。 |
+| 当期全量 K 线刷新后 | `python3 scripts/publish_site.py --refresh-research close --research-edition 期号` | 重算股票模型，登记合格的事前预测，按已到期的同口径终值检验。 |
+| 推送前 | `python3 scripts/publish_site.py --refresh-research verify --research-edition 期号` | 按项目核对收件、复算结果和公开缺数说明。 |
+
+把阶段名替换为 `status` 可查逐项进度。替换为具体项目名可继续失败的采集，用 `--retry-research` 可再次核实先前的成功项。每次尝试留存起止时刻、命令和结果摘要。读者可在预测记分卡查看当班覆盖和取得资料的时点。年报沿用期间列原财年，每一笔预登记须早于预测窗口，报价未公布的项目继续标注待核。
+
+### 记录公开判断
+
+四轨每篇新稿的判断、正反证据、复算及失效条件都随原稿封存。下一班检查 GitHub Pages 的部署记录，并将部署提交的稿件逐字节与原稿核对。读者可在公开记分卡查看已证实的发布时间。部署晚于观察窗口开始的判断不计入事前记录。
+
+权益稿若有足够证据提出可核算的区间或二元概率，可在正文相应段落后加一条 `<!-- PUBLIC_FORECAST {...} -->`。对象字段为 `id`（跨修订保持同一标的和目标）、`version`（从 1 起）、`session_date`（当地交易日）、`window_start`、`expires_at`（均带时区）、`label`、`target`、`source_quote`（可见正文里的完整原句）、`rule`、`scenario_weight`。规则复用 `scripts/forecast_research.py` 的 `range`、`probability`、`all`、`any` 格式。写区间须列上下限、前收、前收日期和原始出处；写概率须列比较方向、阈值、概率及基准计算依据。核查日期、市场和到期盘口与原文一致。资料只支持定性判断时，正文写清可推翻它的条件，记分卡会保留原话供读者核对。
+
 ## 三市行业、公司与预测检验
 
 本地构建后的 `_site/equity-research.html` 从首页“深度研报”、三市最新日报及公开记分卡进入。页面标明各市场的原交易日、行业覆盖、两类证据的可得时间，并并排展示首发判断、后续修订、内部事前试验和到期结果。
@@ -318,7 +337,7 @@ python3 scripts/realtime_monitor.py --print-launchd
 ```text
 global-investment-research/
 ├── AGENTS.md                        # 单仓库顶层统一编排宪章（三班次 10+1、多指数标准、K 线管线、政策日历、12 渠道与跨轨红线）
-├── .agents/skills/                  # 统一工作区三 Skill（黄金出版 + 权益出版 + 权益编辑审校）
+├── .agents/skills/                  # 工作区技能（黄金出版、权益出版、权益编辑审校与初学者写作）
 ├── automations/                     # 共享三班次提示词、56 项无通配符精确权限清单、3 份定时模板与 notify.example.json 推送样例
 ├── gold/                            # 黄金深度研报体系（跨项目 SSOT 唯一写入源）
 │   ├── AGENTS.md / market_calendar.json / data_snapshot.json / master_snapshot.json

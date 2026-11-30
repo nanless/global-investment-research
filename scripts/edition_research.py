@@ -1,0 +1,326 @@
+"""Refresh and account for the research inputs and forecasts of one scheduled edition."""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import fcntl
+from datetime import date, datetime, timedelta
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+from zoneinfo import ZoneInfo
+
+if __package__:
+    from . import edition_run, quote_sessions
+    from .state_transaction import install_locked, state_read_lock, state_write_lock
+else:
+    import edition_run
+    import quote_sessions
+    from state_transaction import install_locked, state_read_lock, state_write_lock
+
+ROOT = Path(__file__).resolve().parents[1]
+CST = ZoneInfo("Asia/Shanghai")
+FIRST_EDITION = "2026-11-30_1800"
+DIRECTORY = Path("equity/state/edition_research")
+MARKET = Path("equity/state/market_state.json")
+
+# One fixed command per call keeps the automatic client's 300-second limit per tool call.
+# CLI arguments containing dates are calculated locally from the actual collection time.
+PHASES = {
+    "collect": (
+        "markets", "industries", "companies", "us-annual", "cn-annual", "hk-annual", "valuations", "preopen-register",
+        "commodities", "retail-gold", "institutional-gold", "rates", "credit", "benchmarks",
+        "funds", "products", "inventory", "filings", "reconcile-public", "capture-inputs",
+    ),
+    "edition": ("edition-markets", "events", "cross-market", "forecast-study", "market-study",
+                "market-quotes", "freeze"),
+    "close": ("stock-study", "equity-register", "equity-settle", "check-assets", "check-public", "seal-public"),
+}
+LABELS = dict(zip(
+    sum(PHASES.values(), ()),
+    ("三市大盘与行业收盘", "申万行业", "公司行业归属", "美国年报", "境内年报资料复核", "香港年报资料复核",
+     "个股估值与收盘", "取价后的盘前登记", "黄金与商品行情", "银行黄金牌价", "实物黄金持仓与储备", "利率与汇率",
+     "信用利差", "转债与不动产投资信托指数", "基金行情与预测", "个人投资产品", "基金全池", "公司公告", "上期公开预测时间",
+     "研究材料留存", "本期三市行业观察", "本期事件与公司记录", "海外与境内行业传导",
+     "预测台账及到期复核", "大盘和行业模型检验", "行业行情二次核对", "研报截点材料冻结",
+     "个股模型检验", "下一交易日预测登记", "到期预测结算", "非股票资产复算", "历史公开预测复算", "本期公开判断原文"),
+))
+REQUIRED_LOCAL = {"cn-annual", "hk-annual", "capture-inputs", "freeze", "check-assets", "check-public", "seal-public"}
+MARKETS = ("a-share", "hk-stock", "us-stock")
+
+
+def stamp():
+    return datetime.now(CST).isoformat(timespec="seconds")
+
+
+def window(edition):
+    parsed = edition_run.EDITION_RE.fullmatch(edition)
+    if not parsed or edition[:15] < FIRST_EDITION:
+        raise ValueError("请填写启用新版研究流程后的完整期号")
+    day = date.fromisoformat(parsed[1])
+    slot = datetime(day.year, day.month, day.day, int(parsed[2][:2]), int(parsed[2][2:]), tzinfo=CST)
+    return slot - timedelta(minutes=5), slot + timedelta(hours=6)
+
+
+def latest_close(market, now, rules):
+    zone = ZoneInfo(quote_sessions.CASH_QUOTE_SESSIONS[market][0])
+    day = now.astimezone(zone).date()
+    for _ in range(28):
+        if quote_sessions.closing_quote_available(day.isoformat(), market, now.isoformat(), rules):
+            return day.isoformat()
+        day -= timedelta(days=1)
+    raise ValueError("交易日历内没有找到最近的收盘")
+
+
+def commands(edition, now, state):
+    rules = state.get("calendar_overrides", [])
+    days = {market: latest_close(market, now, rules) for market in MARKETS}
+    # SW publishes after 15:15. Its official source, unlike a cash index, is not ready at 15:00.
+    industry_day = date.fromisoformat(latest_close("a-share", now - timedelta(minutes=15), rules))
+    valuation_args = [x for m in MARKETS for x in ("--" + m, days[m])]
+    return {
+        "markets": ["market_observations.py", "--observe", now.isoformat()],
+        "industries": ["a_share_industries.py", "refresh", "--start", (industry_day - timedelta(days=14)).isoformat(), "--end", industry_day.isoformat()],
+        "companies": ["company_event_research.py", "sync", "--refresh-sectors"],
+        "us-annual": ["equity_annual_evidence.py", "capture", "--quote-date", days["us-stock"]],
+        "cn-annual": ["cn_annual_evidence.py", "check"],
+        "hk-annual": ["hk_annual_evidence.py", "check"],
+        "valuations": ["equity_valuation_check.py", "capture", *valuation_args],
+        "preopen-register": ["equity_forward_trial.py", "register", "--eligible-only"],
+        "commodities": ["refresh_non_equity.py", "capture", "--part", "commodities"],
+        "retail-gold": ["refresh_non_equity.py", "capture", "--part", "retail"],
+        "institutional-gold": ["refresh_non_equity.py", "capture", "--part", "institutions"],
+        "rates": ["non_equity_rates.py", "capture"],
+        "credit": ["non_equity_credit.py", "capture"],
+        "benchmarks": ["non_equity_benchmarks.py", "capture"],
+        "funds": ["refresh_non_equity.py", "capture", "--part", "funds"],
+        "products": ["non_equity_products.py", "capture"],
+        "inventory": ["edition_inventory.py", "capture", "--edition", edition],
+        "reconcile-public": ["edition_public_claims.py", "reconcile", "--edition", edition],
+        "seal-public": ["edition_public_claims.py", "seal", "--edition", edition],
+        "filings": ["edition_disclosures.py", "capture", "--edition", edition],
+        "capture-inputs": ["freeze_research_inputs.py", "--capture"],
+        "edition-markets": ["market_observations.py", "--refresh"],
+        "events": ["company_event_research.py", "sync"],
+        "cross-market": ["forecast_research.py", "refresh-cross-market"],
+        "forecast-study": ["forecast_research.py", "refresh"],
+        "market-study": ["market_accuracy_audit.py", "refresh"],
+        "market-quotes": ["market_accuracy_audit.py", "source-check"],
+        "freeze": ["freeze_research_inputs.py", "--edition", edition],
+        "stock-study": ["equity_stock_accuracy.py", "refresh", "--through", max(days.values())],
+        "equity-register": ["equity_forward_trial.py", "register", "--eligible-only"],
+        "equity-settle": ["equity_forward_trial.py", "settle"],
+        "check-assets": ["refresh_non_equity.py", "check"],
+        "check-public": ["published_equity_accuracy.py", "check"],
+    }
+
+
+def receipt_path(root, edition, step):
+    window(edition)
+    if step not in LABELS:
+        raise ValueError("未知研究项目")
+    return root / DIRECTORY / edition / (step + ".json")
+
+
+def read_record(root, edition, step):
+    path = receipt_path(root, edition, step)
+    if not path.exists():
+        return None
+    doc = json.loads(path.read_bytes())
+    if doc.get("edition_id") != edition or doc.get("step") != step or not doc.get("attempts"):
+        raise ValueError(f"研究凭证与期号或项目不符 {step}")
+    earliest, latest = window(edition)
+    for entry in doc["attempts"]:
+        started = datetime.fromisoformat(entry["started_at"])
+        finished = datetime.fromisoformat(entry["finished_at"])
+        if (not earliest <= started <= latest or finished < started or entry["status"] not in {"ok", "failed"}
+                or not re.fullmatch(r"[0-9a-f]{64}", entry["output_sha256"]) or type(entry["returncode"]) != int
+                or (entry["status"] == "ok") != (entry["returncode"] == 0)):
+            raise ValueError(f"研究凭证的时间、返回状态或摘要无效 {step}")
+    return doc
+
+
+def caveat_for(state, step):
+    entries = state.get("data_caveats", [])
+    rows = entries.values() if isinstance(entries, dict) else entries
+    for item in rows:
+        for row in (item if isinstance(item, list) else [item]):
+            if isinstance(row, dict) and row.get("id") == "research-" + step:
+                return row
+    return None
+
+
+def check_attempts(root, edition, *, state=None):
+    window(edition)
+    state = state if state is not None else json.loads((root / MARKET).read_bytes())
+    if state.get("edition_id") != edition:
+        raise ValueError("待发权益期号与研究凭证不符")
+    pending = []
+    for step in LABELS:
+        doc = read_record(root, edition, step)
+        if not doc or (doc["attempts"][-1]["status"] != "ok"
+                       and (step in REQUIRED_LOCAL or not caveat_for(state, step))):
+            pending.append(step)
+    if pending:
+        raise ValueError("缺少当班成功凭证或公开缺数说明：" + ", ".join(pending))
+    return True
+
+
+def fingerprints(root, edition):
+    # Store one digest per real output and per attempt. Identical prices may legitimately retain
+    # an older observation time. The run receipt and the captured source are deliberately separate.
+    state_dir = MARKET.parent
+    state = json.loads((root / MARKET).read_bytes())
+    primary = [
+        "market_observations.json", "a_share_industries.json", "company_research.json", "event_research.json",
+        "forecast_research.json", "forecast_research_cross_market.json", "forecast_research_ledger.jsonl",
+        "market_accuracy_audit.json", "market_accuracy_audit_quotes.json", "stock_accuracy.json",
+        "published_equity_accuracy.json", "sector_drivers.json", "valuation_bases.json", "klines/manifest.json",
+    ]
+    pointers = ("annual_valuation_evidence", "cn_annual_evidence", "hk_annual_evidence", "valuation_checks",
+                "non_equity_commodities", "non_equity_rates", "non_equity_products", "non_equity_funds",
+                "non_equity_credit", "non_equity_benchmarks")
+    files = [state_dir / path for path in primary]
+    files.extend(state_dir / folder / "latest.json" for folder in pointers)
+    for key, directory in (("inventory", "edition_inventory"), ("filings", "edition_disclosures")):
+        if read_record(root, edition, key)["attempts"][-1]["status"] == "ok":
+            files.append(state_dir / directory / edition / "latest.json")
+    pointer = state["frozen_research_inputs"]["path"]
+    if not pointer.startswith("equity/state/frozen_research/") or ".." in Path(pointer).parts:
+        raise ValueError("研究冻结清单路径无效")
+    files.extend([Path(pointer), state_dir / "editorial_forecasts" / edition / "manuscripts.json"])
+    files.extend((DIRECTORY / edition / (step + ".json")) for step in LABELS)
+    sealed = json.loads((root / state_dir / "editorial_forecasts" / edition / "manuscripts.json").read_bytes())
+    for track in sealed["tracks"].values():
+        path = Path(track["path"])
+        if path.is_absolute() or ".." in path.parts or path.parts[:2] not in (("equity", "daily"), ("gold", "daily")):
+            raise ValueError("封存原稿路径无效")
+        if sha256((root / path).read_bytes()).hexdigest() != track["sha256"]:
+            raise ValueError("原稿发生变化，需要重新检查编辑判断")
+        files.append(path)
+    for name in ("forward_trials/registrations", "forward_trials/receipts", "non_equity_fund_trials",
+                 "non_equity_commodities/trials", "non_equity_commodities/retail", "non_equity_commodities/institutions"):
+        files.extend(path.relative_to(root) for path in (root / state_dir / name).rglob("*.json"))
+    return {str(path): sha256((root / path).read_bytes()).hexdigest() for path in sorted(set(files))}
+
+
+def bind(root, edition):
+    path = root / DIRECTORY / edition / "evidence.json"
+    with state_write_lock(root):
+        check_attempts(root, edition)
+        hashes = fingerprints(root, edition)
+        doc = {"edition_id": edition, "files": hashes}
+        if path.exists() and json.loads(path.read_bytes()) == doc:
+            return
+        data = (json.dumps(doc, ensure_ascii=False, indent=2) + "\n").encode()
+        install_locked(root, [(path, data)])
+
+
+def verify(root, edition, *, state=None):
+    check_attempts(root, edition, state=state)
+    path = root / DIRECTORY / edition / "evidence.json"
+    expected = {"edition_id": edition, "files": fingerprints(root, edition)}
+    if not path.is_file() or json.loads(path.read_bytes()) != expected:
+        raise ValueError("当期收件与实物摘要不同，请核对变动后重新收束 close 阶段")
+    return True
+
+
+@contextlib.contextmanager
+def step_lock(root, step):
+    gitdir = subprocess.check_output(["git", "-C", str(root), "rev-parse", "--absolute-git-dir"], text=True).strip()
+    folder = Path(gitdir) / "edition-research-locks"
+    folder.mkdir(exist_ok=True)
+    with (folder / step).open("a") as lock:
+        try:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError(f"该项研究已有采集进程 {step}") from exc
+        yield
+
+
+def execute(root, edition, step, *, retry=False):
+    with step_lock(root, step):
+        old = read_record(root, edition, step)
+        if not retry and old and old["attempts"][-1]["status"] == "ok":
+            print(f"{step} 已在本班完成")
+            return 0
+        start = datetime.now(CST)
+        earliest, latest = window(edition)
+        if not earliest <= start <= latest:
+            raise ValueError("采集开始时间超出该期真实运行窗口")
+        state = json.loads((root / MARKET).read_bytes())
+        if step not in PHASES["collect"] and state["edition_id"] != edition:
+            raise ValueError("须先写入当期权益状态")
+        cmd = commands(edition, start, state)[step]
+        sealed_dirs = {"inventory": "edition_inventory", "filings": "edition_disclosures"}
+        if step in sealed_dirs and (root / MARKET.parent / sealed_dirs[step] / edition / "latest.json").is_file():
+            cmd[1] = "check"
+        with tempfile.TemporaryFile() as log:
+            try:
+                result = subprocess.run([sys.executable, str(root / "scripts" / cmd[0]), *cmd[1:]],
+                                        cwd=root, stdout=log, stderr=subprocess.STDOUT, timeout=240)
+                returncode = result.returncode
+            except subprocess.TimeoutExpired:
+                returncode = 124
+                log.write("单项采集超过 240 秒，本次已停止。".encode())
+            log.seek(0)
+            payload = log.read()
+        lines = [s for s in payload.decode(errors="replace").replace(str(root), ".").splitlines() if s.strip()]
+        detail = "\n".join(lines[:2] + (lines[-3:] if len(lines) > 5 else lines[2:]))[:900]
+        detail = detail.replace(str(Path.home()), "~")
+        item = {"started_at": start.isoformat(timespec="seconds"), "finished_at": stamp(),
+                "status": "ok" if returncode == 0 else "failed", "returncode": returncode,
+                "command": cmd, "output_sha256": sha256(payload).hexdigest(), "summary": detail}
+        doc = old or {"edition_id": edition, "step": step, "attempts": []}
+        doc["attempts"].append(item)
+        content = (json.dumps(doc, ensure_ascii=False, indent=2) + "\n").encode()
+        with state_write_lock(root):
+            install_locked(root, [(receipt_path(root, edition, step), content)])
+        print(f"{step} {item['status']} {detail}")
+        return int(returncode != 0)
+
+
+def run(action, edition, root=ROOT, *, retry=False):
+    window(edition)
+    if retry and action not in LABELS:
+        raise ValueError("重试需要填写具体项目")
+    if action == "verify":
+        verify(root, edition)
+        print(f"{edition} 已核对 {len(LABELS)} 项研究凭证。")
+        return 0
+    if action in PHASES:
+        for step in PHASES[action]:
+            if read_record(root, edition, step) is None:
+                code = execute(root, edition, step)
+                print(f"下次继续运行 {action}；每次只执行一项。")
+                return code
+        if action == "close":
+            bind(root, edition)
+        print(f"{action} 已逐项尝试。可按项目名称重试失败项。")
+        return 0
+    if action == "status":
+        for step in LABELS:
+            record = read_record(root, edition, step)
+            print(f"{step:22} {record['attempts'][-1]['status'] if record else 'pending'}  {LABELS[step]}")
+        return 0
+    if action not in LABELS:
+        raise ValueError("未知研究阶段或项目")
+    return execute(root, edition, action, retry=retry)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check-current", required=True, action="store_true", help="只读校验当前权益期号的收件")
+    parser.parse_args()
+    with state_read_lock(ROOT):
+        current = json.loads((ROOT / MARKET).read_bytes())
+        if current["edition_id"][:15] >= FIRST_EDITION:
+            verify(ROOT, current["edition_id"], state=current)
+            print(current["edition_id"], "已核对当班凭证及对应资料")
+        else:
+            print(current["edition_id"], "为实施逐班研究收件前的历史期号")

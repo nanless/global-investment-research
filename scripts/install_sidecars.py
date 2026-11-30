@@ -305,6 +305,10 @@ def sync_existing_prompts(
         prompt = _render_shared_prompt(template.parent.parent / "unified-edition.prompt.md", sidecar_id, repo_root, python_bin)
         if any(token in prompt for token in (*PLACEHOLDER_TOKENS, *FORBIDDEN_GLOBAL_TOKENS)):
             raise ValueError(f"{sidecar_id}: unresolved or unsupported token in scheduled prompt")
+        grant_strings = task.get("agent_permissions", {}).get("access_grants", [])
+        command_grants = [g[len("command("):-1] for g in grant_strings
+                          if isinstance(g, str) and g.startswith("command(") and g.endswith(")")]
+        _audit_prompt_commands(prompt, python_bin, command_grants, sidecar_id)
         start, end = _prompt_literal_span(text, sidecar_id)
         if args[5] == prompt:
             continue

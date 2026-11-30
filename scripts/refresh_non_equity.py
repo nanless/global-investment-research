@@ -34,25 +34,32 @@ def capture_funds(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("check", "capture"))
-    action = parser.parse_args().action
+    parts = {
+        "commodities": ("黄金与商品", commodities.capture),
+        "retail": ("银行黄金渠道", commodities.capture_retail),
+        "institutions": ("黄金实物持仓与央行储备", commodities.capture_institutional),
+        "benchmarks": ("REITs与转债指数", benchmarks.capture),
+        "credit": ("信用利差", credit.capture),
+        "rates": ("现金、债券与汇率", rates.capture),
+        "funds": ("场内基金与预测结算", capture_funds),
+        "products": ("个人产品", products.capture),
+    }
+    parser.add_argument("--part", choices=parts, help="仅收取指定资料")
+    args = parser.parse_args()
+    if args.action == "check" and args.part:
+        parser.error("--part 适用于 capture")
     failed = []
-    if action == "capture":
-        for label, work in (
-            ("黄金与商品", commodities.capture),
-            ("银行黄金渠道", commodities.capture_retail),
-            ("黄金实物持仓与央行储备", commodities.capture_institutional),
-            ("REITs与转债指数", benchmarks.capture),
-            ("信用利差", credit.capture),
-            ("现金、债券与汇率", rates.capture),
-            ("场内基金", capture_funds),
-            ("个人产品", products.capture),
-        ):
+    if args.action == "capture":
+        for key in ([args.part] if args.part else parts):
+            label, work = parts[key]
             try:
                 work(ROOT)
                 print(label, "已处理", flush=True)
             except (OSError, ValueError, KeyError, RuntimeError) as exc:
                 failed.append(label)
                 print(label, str(exc), file=sys.stderr, flush=True)
+        if args.part:
+            return int(bool(failed))
     report = page.read_reports(ROOT)
     page.render(report)
     for label, key in (

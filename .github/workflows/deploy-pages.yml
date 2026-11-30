@@ -35,6 +35,9 @@ jobs:
       - name: Validate automation sidecar templates (dry-run)
         run: python3 scripts/install_sidecars.py --dry-run
 
+      - name: Verify research receipts against the edition evidence
+        run: python3 scripts/edition_research.py --check-current
+
       - name: Strict lint gold and equity manuscripts
         run: python3 scripts/publish_site.py --check-manuscripts
 

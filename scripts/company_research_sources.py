@@ -9,9 +9,14 @@ import re
 import sys
 from time import sleep
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import Request
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
+
+if __package__:
+    from . import research_http
+else:
+    import research_http
 
 SW = {
     "801010": "农林牧渔", "801030": "基础化工", "801040": "钢铁", "801050": "有色金属",
@@ -47,8 +52,7 @@ def download(url: str) -> bytes:
     req = Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "*/*"})
     for attempt in range(3):
         try:
-            with urlopen(req, timeout=16) as response:
-                return response.read()
+            return research_http.read(req, timeout=16)
         except OSError:
             if attempt == 2:
                 raise

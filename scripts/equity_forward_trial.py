@@ -290,7 +290,7 @@ def selected_observation(root):
     return max(candidates, key=order)[0]
 
 
-def register(root):
+def register(root, *, eligible_only=False):
     with state_write_lock(root):
         current = datetime.now(timezone.utc).isoformat(timespec="microseconds")
         report = stocks.read(root / stocks.REPORT)
@@ -321,6 +321,9 @@ def register(root):
         for market in ZONES:
             target = next_session(market, qdata["goals"][market], calendar["rules"])
             dest = root / DIRECTORY / "registrations" / market / (target + ".json")
+            if eligible_only and not dest.exists() and stamp(current) >= issue_deadline(market, target):
+                print(f"{market} {target} 已开始，跳过这一场的新登记")
+                continue
             paths.append(dest)
             receipt = receipt_path(root, market, target)
             if dest.exists():
@@ -663,9 +666,12 @@ def verify_saved(root, *, now=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("register", "settle", "verify"))
+    parser.add_argument("--eligible-only", action="store_true", help="按市场跳过已开始的观察窗，继续登记其他市场")
     args = parser.parse_args()
+    if args.eligible_only and args.action != "register":
+        parser.error("--eligible-only 只适用于 register")
     if args.action == "register":
-        register(ROOT)
+        register(ROOT, eligible_only=args.eligible_only)
     if args.action == "settle":
         print(f"新增结算或有凭据排除 {resolve_all(ROOT)} 条")
     report = verify_saved(ROOT)

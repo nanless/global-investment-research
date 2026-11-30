@@ -551,6 +551,27 @@ def local_observations(root: Path, rows: list, now: datetime) -> list:
     return list(pending.values())
 
 
+def updated_files(root, raw, rows, addition, now, fresh_bytes=None):
+    """Prepare a ledger, research summary and frozen input update inside the caller's write lock."""
+    inputs = freeze_inputs(root, fresh_bytes)
+    report = summary(root, rows, now, raw, inputs=inputs)
+    writes = [(root / LEDGER, raw)] if addition or not (root / LEDGER).exists() else []
+    digest, frozen = frozen_bytes(inputs)
+    destination = root/INPUT_HISTORY/f"{digest}.json"
+    if destination.is_file():
+        if destination.read_bytes() != frozen:
+            raise ValueError("已有冻结行情快照与文件名不一致")
+    else:
+        writes.append((destination,frozen))
+    if fresh_bytes is not None and (not (root/cross_market.INPUT).exists() or (root/cross_market.INPUT).read_bytes() != fresh_bytes):
+        writes.append((root/cross_market.INPUT, fresh_bytes))
+    report_bytes = (json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)+"\n").encode()
+    current = json.loads((root/SUMMARY).read_bytes()) if (root/SUMMARY).exists() else None
+    if current is None or {**report, "as_of": current["as_of"]} != current:
+        writes.append((root / SUMMARY, report_bytes))
+    return writes, report
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
@@ -600,22 +621,7 @@ def main(argv=None) -> int:
                 incoming = local_observations(root, rows, now)
             rows, addition = append_events(rows, incoming, now)
             raw += addition
-            inputs = freeze_inputs(root, fresh_bytes)
-            report = summary(root, rows, now, raw, inputs=inputs)
-            writes = [(root / LEDGER, raw)] if addition or not (root / LEDGER).exists() else []
-            digest, frozen = frozen_bytes(inputs)
-            destination = root/INPUT_HISTORY/f"{digest}.json"
-            if destination.is_file():
-                if destination.read_bytes() != frozen:
-                    raise ValueError("已有冻结行情快照与文件名不一致")
-            else:
-                writes.append((destination,frozen))
-            if fresh_bytes is not None and (not (root/cross_market.INPUT).exists() or (root/cross_market.INPUT).read_bytes() != fresh_bytes):
-                writes.append((root/cross_market.INPUT, fresh_bytes))
-            report_bytes = (json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)+"\n").encode()
-            current = json.loads((root/SUMMARY).read_bytes()) if (root/SUMMARY).exists() else None
-            if current is None or {**report, "as_of": current["as_of"]} != current:
-                writes.append((root / SUMMARY, report_bytes))
+            writes, report = updated_files(root, raw, rows, addition, now, fresh_bytes)
             install_locked(root, writes)
             print(f"新登记 {len(addition.splitlines())} 条，首发 {report['n_first']} 项，"
                   f"含修订 {report['n_versions']} 项。")

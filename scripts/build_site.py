@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 if __package__:
-    from . import equity_accuracy_page, equity_research_page, market_observations, non_equity_page
+    from . import edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
     from .ah_dividends import parse_exchange_closes, parse_pair
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
     from .quote_sessions import (
@@ -46,7 +46,7 @@ if __package__:
     from .source_links import is_https_source, policy_brief_links
     from .state_transaction import state_read_lock
 else:
-    import equity_accuracy_page, equity_research_page, market_observations, non_equity_page
+    import edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
     from ah_dividends import parse_exchange_closes, parse_pair
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
     from quote_sessions import (
@@ -11714,6 +11714,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                       '<a class="btn" href="equity-accuracy.html#claims">核对记分卡原句、真实公开时间及结算 →</a>'
                       '<a class="btn" href="equity-research.html#forecasts">查看逐项预测结算与基准对照 →</a>'
                       '<a class="btn" href="non-equity-research.html#forward">核对商品、利率和基金的预测与基准 →</a>'
+                      + edition_research_page.render(REPO_ROOT, eq_state, non_equity)
                       + build_scorecard_page(R, slug_map, gold_snap=gold_snap)),
     )
     (out_dir / "scorecard.html").write_text(scorecard_html, encoding="utf-8")

@@ -745,7 +745,7 @@ def collect(item, cutoff, rules):
         nav.extend(non_equity_us_nav.fetch(code, trading_days=dated_closes))
     else:
         fund_nav(code, venue, goal, start, nav)
-        if venue == "hk-stock":
+        if venue == "hk-stock" and code in non_equity_hk_nav.URL:
             nav.extend(
                 non_equity_hk_nav.fetch(
                     code, trading_days={d for d, value in price["series"] if value > 0}

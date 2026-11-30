@@ -263,9 +263,9 @@ def market_commodities(data):
         (
             (
                 esc(x["name"]),
-                esc(x["observed_on"]),
-                number(x["value"], " " + x["unit"]),
-                stamp(x["received_at"]),
+                esc(x.get("observed_on") or "待核"),
+                number(x["value"], " " + x.get("unit", "")),
+                stamp(x["received_at"]) if x.get("received_at") else "本次未取得",
                 link(x["url"]),
             )
             for x in ind

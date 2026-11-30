@@ -24,6 +24,13 @@ def valid_policy_event_window(value: object, *, spans_days: bool) -> bool:
     return spans_days or clocks == sorted(clocks)
 
 
+def is_yahoo_hk_quote_reference(field_path: str, value: str) -> bool:
+    """Yahoo uses four digits in the source endpoint for Hong Kong closing prices."""
+    return field_path.endswith(".source_url") and bool(re.fullmatch(
+        r"https://query[12]\.finance\.yahoo\.com/v8/finance/chart/[0-9]{4}\.HK(?:\?[^\s#]+)?", value
+    ))
+
+
 def is_https_source(value: object, *, published_source: bool = False, direct: bool = False) -> bool:
     if not isinstance(value, str) or not value or any(
         char.isspace() or ord(char) < 32 or ord(char) == 127 or char == "\\" for char in value

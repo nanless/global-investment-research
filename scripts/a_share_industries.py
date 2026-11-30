@@ -10,12 +10,14 @@ from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from statistics import mean
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
 if __package__:
+    from . import research_http
     from .market_observations import fetch_series
     from .state_transaction import install_locked, state_write_lock
 else:
+    import research_http
     from market_observations import fetch_series
     from state_transaction import install_locked, state_write_lock
 
@@ -61,8 +63,7 @@ def fetch(start: date, end: date):
                 "Referer": "https://www.swsresearch.com/institute_sw/allIndex/analysisIndex",
             },
         )
-        with urlopen(req, timeout=25) as response:
-            payload = json.load(response)
+        payload = json.loads(research_http.read(req, timeout=25))
         if str(payload.get("code")) != "200":
             raise ValueError("申万指数日表请求未成功")
         data = payload["data"]

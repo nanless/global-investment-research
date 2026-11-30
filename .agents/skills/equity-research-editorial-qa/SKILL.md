@@ -32,6 +32,8 @@ description: >-
 
 ---
 
+每班撰写正文和图注时按[中文技术写作](../clear-technical-writing/SKILL.md)核对读者、图示和机制说明；实际取数、材料冻结和到期结果核对按[统一班次提示词](../../../automations/unified-edition.prompt.md)执行。
+
 ## 1. 投研写作、共享 10+1 调研红队与 RSI 闭环工作流（对接仓库 Step 0–5）
 
 - **Step 0｜双轨 RSI 经验冷启动**：动笔前先读 `state/RSI_PLAYBOOK.md`（≤180 行）与 `state/rsi_metrics.json` 最近 5 条记录（一体化班次同步读黄金 RSI 手册与 `gold/market_calendar.json`），直接继承高杠杆一手源检索词、Linter 避坑清单与上期 `next_run_watch` 必验真项。

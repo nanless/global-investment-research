@@ -38,7 +38,7 @@ if __package__:
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json, retain_inventory_evidence
     from .source_links import (
         POLICY_EVENT_AUDIT_START, is_https_source as _is_strict_https_url, is_policy_event_source, policy_extra_source_error,
-        valid_policy_event_window,
+        valid_policy_event_window, is_yahoo_hk_quote_reference,
     )
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
@@ -46,7 +46,7 @@ else:
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json, retain_inventory_evidence
     from source_links import (
         POLICY_EVENT_AUDIT_START, is_https_source as _is_strict_https_url, is_policy_event_source, policy_extra_source_error,
-        valid_policy_event_window,
+        valid_policy_event_window, is_yahoo_hk_quote_reference,
     )
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
@@ -1764,7 +1764,7 @@ def _validate_policy_calendar(
                     f"{jpath}: relative-date tense drift ({rel_label} on {as_of_date}) -> {m_rel.group(0)!r}"
                 )
         m_hk4 = HK_4DIGIT_RE.search(sval)
-        if m_hk4:
+        if m_hk4 and not is_yahoo_hk_quote_reference(jpath, sval):
             errs.append(
                 f"{jpath}: bare 4-digit HK ticker {m_hk4.group(0)!r} must use canonical 5-digit format (e.g. 0{m_hk4.group(0)})."
             )
@@ -2247,7 +2247,7 @@ def _validate_merged_equity_dbs(
                         f"{jpath}: relative-date tense drift ({rel_label} on {effective_date}) -> {m_rel.group(0)!r}"
                     )
             m_hk4 = HK_4DIGIT_RE.search(sval)
-            if m_hk4:
+            if m_hk4 and not is_yahoo_hk_quote_reference(jpath, sval):
                 errs.append(
                     f"{jpath}: bare 4-digit HK ticker {m_hk4.group(0)!r} must use canonical 5-digit format (e.g. 0{m_hk4.group(0)})."
                 )

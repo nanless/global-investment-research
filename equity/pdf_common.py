@@ -851,6 +851,11 @@ def _extract_meta_strings(obj) -> list[str]:
     return out
 
 
+def visible_link_text(markdown: str) -> str:
+    """Count the label a reader sees instead of the hidden Markdown destination."""
+    return re.sub(r"\[([^]\n]*)\]\((?:[^()\s]|\([^()\n]*\))+\)", r"\1", markdown)
+
+
 def lint_markdown_report(
     md_text: str,
     filename: str,
@@ -946,8 +951,9 @@ def lint_markdown_report(
         flags=re.DOTALL,
     )
 
-    bold_chars = sum(len(x) for x in re.findall(r"\*\*([^*]+)\*\*", body_prose))
-    plain_chars = max(1, len(re.sub(r"\s+", "", body_prose)))
+    reader_prose = visible_link_text(body_prose)
+    bold_chars = sum(len(x) for x in re.findall(r"\*\*([^*]+)\*\*", reader_prose))
+    plain_chars = max(1, len(re.sub(r"\s+", "", reader_prose)))
     bold_pct = (bold_chars / plain_chars) * 100.0
     if bold_pct > 13.5:
         line_bold: list[tuple[int, int]] = []
@@ -970,8 +976,9 @@ def lint_markdown_report(
             if cols > max_cols:
                 wide_table_items.append((ln_no, cols))
         elif st and not st.startswith(("#", "|", ">", "-", "*", "<!--", "```")) and not re.match(r"^\d+\.\s", st):
-            if len(st) > 180:
-                long_para_items.append((ln_no, len(st), st[:26]))
+            visible = visible_link_text(st)
+            if len(visible) > 180:
+                long_para_items.append((ln_no, len(visible), visible[:26]))
     if long_para_items:
         offenders = ", ".join(f'[L{ln}:{nch}字 "{snip}..."]' for ln, nch, snip in long_para_items[:5])
         warnings.append(f"存在 {len(long_para_items)} 段超过 180 字的长段落: {offenders}")

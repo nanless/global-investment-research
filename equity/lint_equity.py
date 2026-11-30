@@ -31,7 +31,7 @@ from pathlib import Path
 import edition_plan as _edition_plan_mod
 from edition_plan import MARKETS, calendar_rules, edition_plan, parse_edition_id
 from pdf_common import (
-    BASE_DIR, DAILY_DIR, US_0730_DATED_AFTERHOURS_FROM, _BANNED_INTERNAL_RE, _split_md_row, lint_markdown_report,
+    BASE_DIR, DAILY_DIR, US_0730_DATED_AFTERHOURS_FROM, _BANNED_INTERNAL_RE, _split_md_row, lint_markdown_report, visible_link_text,
 )
 
 GOLD_SNAPSHOT_PATH = BASE_DIR.parent / "gold" / "data_snapshot.json"
@@ -1092,7 +1092,7 @@ def _check_phase_d_editorial(body: str, filename: str, meta: dict | None) -> tup
 
     ed_type = str(meta.get("edition_type", "")).strip().lower() if isinstance(meta, dict) else ""
     if ed_type == "main" and len(body) > 1000:
-        bold_body = _DAILY_VISUAL_BLOCK_RE.sub("", body)
+        bold_body = visible_link_text(_DAILY_VISUAL_BLOCK_RE.sub("", body))
         bold_chars = sum(len(x) for x in re.findall(r"\*\*([^*]+)\*\*", bold_body))
         plain_chars = max(1, len(re.sub(r"\s+", "", bold_body)))
         bold_pct = (bold_chars / plain_chars) * 100.0
@@ -2806,7 +2806,7 @@ def _check_policy_calendar(
     scripts_dir = str(BASE_DIR.parent / "scripts")
     if scripts_dir not in sys.path:
         sys.path.insert(0, scripts_dir)
-    from source_links import POLICY_EVENT_AUDIT_START, is_https_source, is_policy_event_source, policy_extra_source_error, valid_policy_event_window
+    from source_links import is_yahoo_hk_quote_reference, POLICY_EVENT_AUDIT_START, is_https_source, is_policy_event_source, policy_extra_source_error, valid_policy_event_window
 
     audit_events = enforce_live_contract and (state_edition_id or "")[:15] >= POLICY_EVENT_AUDIT_START
     errs: list[str] = []
@@ -3052,7 +3052,7 @@ def _check_policy_calendar(
         errs.extend(_scan_text_for_crypto_buy(jpath, sval))
         errs.extend(_check_retracted_facts(jpath, sval))
         hk4 = _HK_4DIGIT_RE.findall(sval)
-        if hk4:
+        if hk4 and not is_yahoo_hk_quote_reference(jpath, sval):
             errs.append(f"Gate 4 失败：{jpath} 出现非法 4 位港股代码: {sorted(set(hk4))}")
         for m_iopv in _BARE_IOPV_RE.finditer(sval):
             win = sval[max(0, m_iopv.start() - 20) : min(len(sval), m_iopv.end() + 20)]
@@ -3487,6 +3487,10 @@ def _reconcile_equity_scorecard(sc_text: str, *, as_of_dt: datetime | None = Non
 
 def _check_extended_cockpit_markets(state: dict | None, *, require_presence: bool = False) -> list[str]:
     """Validate rates_bonds_core and non_us_global_satellite structure, lamp enums, intra-file rate parity, and text hygiene."""
+    scripts_dir = str(BASE_DIR.parent / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    from source_links import is_yahoo_hk_quote_reference
     errs: list[str] = []
     if not isinstance(state, dict):
         return errs
@@ -3516,7 +3520,7 @@ def _check_extended_cockpit_markets(state: dict | None, *, require_presence: boo
                 errs.append(f"Gate 4 失败：{jpath} 泄露内部词: {sorted(set(hits))}")
             errs.extend(_check_retracted_facts(jpath, sval))
             hk4 = _HK_4DIGIT_RE.findall(sval)
-            if hk4:
+            if hk4 and not is_yahoo_hk_quote_reference(jpath, sval):
                 errs.append(f"Gate 4 失败：{jpath} 出现非法 4 位港股代码: {sorted(set(hk4))}")
             for m_iopv in _BARE_IOPV_RE.finditer(sval):
                 win = sval[max(0, m_iopv.start() - 20) : min(len(sval), m_iopv.end() + 20)]
@@ -3980,8 +3984,10 @@ def main() -> None:
         long_bullet_items: list[tuple[int, int, str]] = []
         for ln_no, ln in enumerate(body_lines_no_meta.splitlines(), 1):
             st = ln.strip()
-            if re.match(r"^\s*[-•*]\s+", ln) and len(st) > 210:
-                long_bullet_items.append((ln_no, len(st), st[:26]))
+            if re.match(r"^\s*[-•*]\s+", ln):
+                visible = visible_link_text(st)
+                if len(visible) > 210:
+                    long_bullet_items.append((ln_no, len(visible), visible[:26]))
         if long_bullet_items:
             offenders = ", ".join(f'[L{ln}:{nch}字 "{snip}..."]' for ln, nch, snip in long_bullet_items[:5])
             all_warnings.append(

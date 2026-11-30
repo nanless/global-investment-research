@@ -16,7 +16,7 @@
 global-investment-research/
 ├── AGENTS.md                        # 本文件：单仓库顶层编排宪章与跨轨硬约束
 ├── README.md                        # 仓库总览、纯网页三班次 10+1 节拍、交互 K 线终端与本地构建说明
-├── .agents/skills/                  # 全仓库统一工作区三 Skill（黄金出版 + 权益出版 + 权益编辑审校）
+├── .agents/skills/                  # 全仓库工作区技能（黄金出版、权益出版、权益编辑审校与初学者写作）
 ├── automations/                     # 共用提示词、56 项精确权限清单、三个定时模板（07:30/11:30/18:00，Tier C 只读）与微信推送配置样例 notify.example.json
 ├── gold/                            # 黄金深度研报体系（跨轨 SSOT 唯一写入源）
 │   ├── AGENTS.md                    # 黄金子轨永久规则
@@ -180,7 +180,9 @@ global-investment-research/
 
 - **黄金子轨规则与格式宪章**：[gold/AGENTS.md](gold/AGENTS.md) · [gold/daily/AGENTS.md](gold/daily/AGENTS.md) · [gold/daily/DAILY_FORMAT_SPEC.md](gold/daily/DAILY_FORMAT_SPEC.md) · [gold/daily/RSI_PLAYBOOK.md](gold/daily/RSI_PLAYBOOK.md)
 - **权益、12 大多元渠道与 7 维深研宪法与排版详规**：[equity/GEMINI.md](equity/GEMINI.md) · [equity/DAILY_REPORT_SPEC.md](equity/DAILY_REPORT_SPEC.md) · [equity/state/RSI_PLAYBOOK.md](equity/state/RSI_PLAYBOOK.md)
-- **统一工作区三 Skill（`.agents/skills/` · Tier C 只读）**：
+- 每一班依次执行研究取数、当班材料冻结及到期结算，逐项保留实际运行时刻和结果。完整命令见[统一班次提示词](automations/unified-edition.prompt.md)。正文可引用的证据须已在截点取得，后续到达的数据标出复核时间。
+- **统一工作区出版与写作技能（`.agents/skills/` · Tier C 只读）**：
+  - [中文技术写作](.agents/skills/clear-technical-writing/SKILL.md)用于解释本期市场变化、计算与图示。
   - [.agents/skills/gold-research-publishing/SKILL.md](.agents/skills/gold-research-publishing/SKILL.md)
   - [.agents/skills/equity-report-publishing/SKILL.md](.agents/skills/equity-report-publishing/SKILL.md)
   - [.agents/skills/equity-research-editorial-qa/SKILL.md](.agents/skills/equity-research-editorial-qa/SKILL.md)
