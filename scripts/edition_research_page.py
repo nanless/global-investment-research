@@ -32,6 +32,9 @@ def render(root, state, assets):
     counts["equity-settle"] = "到期终值和基准对照见三市准确度页"
     labels = ("markets", "industries", "valuations", "filings", "inventory", "commodities",
               "rates", "credit", "benchmarks", "funds", "products", "equity-settle")
+    if edition[:15] >= runs.CHALLENGERS_FROM:
+        labels += tuple(runs.CHALLENGER_COMMANDS)
+        counts.update(dict.fromkeys(runs.CHALLENGER_COMMANDS, "查股市判断检验页的对象、资料日期和到期成绩"))
     rows = []
     for key in labels:
         record = runs.read_record(root, edition, key)

@@ -10023,3 +10023,34 @@ table.screener-table tbody tr.row-r td:first-child { border-left: 3.5px solid #c
 .factor-page .accuracy-scroll { max-height: 37rem; overflow: auto; }
 .factor-page .accuracy-scroll td details[open] { min-width: min(42rem, 80vw); }
 .factor-page .accuracy-scroll td details table { font-size: .9em; }
+
+/* The accuracy comparisons must remain legible with both site palettes. */
+.factor-page :is(#challengers, [id^="candidate-"]) .data-table thead th {
+  background: var(--surface-subtle);
+  color: var(--ink) !important;
+}
+.candidate-comparison { margin: 1.3rem 0; }
+.candidate-comparison figcaption { margin-bottom: .6rem; font-weight: 650; }
+.candidate-bar-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: .8rem;
+}
+.candidate-bar-groups > div {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  padding: .8rem;
+}
+.candidate-bar-groups h4 { margin: 0 0 .4rem; }
+.candidate-bar-groups ul { margin: 0; padding: 0; list-style: none; }
+.candidate-bar-groups li {
+  display: grid;
+  grid-template-columns: 5.5em minmax(2rem, 1fr) 4.4em;
+  align-items: center;
+  gap: .35rem;
+  margin-block: .24rem;
+}
+.candidate-bar-groups meter { width: 100%; }
+.candidate-bar-groups meter::-webkit-meter-optimum-value { background: var(--accent); }
+.candidate-bar-groups strong { text-align: right; font-variant-numeric: tabular-nums; }

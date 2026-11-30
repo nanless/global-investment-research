@@ -50,7 +50,27 @@ LABELS = dict(zip(
      "预测台账及到期复核", "大盘和行业模型检验", "行业行情二次核对", "研报截点材料冻结",
      "个股模型检验", "下一交易日预测登记", "到期预测结算", "非股票资产复算", "历史公开预测复算", "本期公开判断原文"),
 ))
-REQUIRED_LOCAL = {"cn-annual", "capture-inputs", "freeze", "check-assets", "check-public", "seal-public"}
+CHALLENGERS_FROM = "2026-12-01_0730"
+CHALLENGER_COMMANDS = {
+    "preopen-challengers": ("equity_challenger_trials.py", "按最近完成的研究先登记开盘前判断"),
+    "market-challenger": ("equity_market_challenger.py", "逐指数方向与五日风险"),
+    "sector-challenger": ("equity_sector_challenger.py", "行业相对强弱与绝对涨跌"),
+    "funding-challenger": ("equity_funding_study.py", "三地融资环境与次日涨跌"),
+    "stock-challenger": ("equity_stock_challenger.py", "逐股盈利、估值与预测比较"),
+    "challenger-trials": ("equity_challenger_trials.py", "新旧方法开盘前登记与到期核对"),
+}
+PHASES["collect"] = ("preopen-challengers", *PHASES["collect"])
+PHASES["edition"] = (*PHASES["edition"][:-1], "market-challenger", "sector-challenger", "funding-challenger", "freeze")
+PHASES["close"] = ("stock-study", "stock-challenger", "challenger-trials", *PHASES["close"][1:])
+LABELS.update({key: label for key, (_, label) in CHALLENGER_COMMANDS.items()})
+
+
+def steps_for(edition, phase=None):
+    ordered = PHASES[phase] if phase else sum(PHASES.values(), ())
+    return [s for s in ordered if edition[:15] >= CHALLENGERS_FROM or s not in CHALLENGER_COMMANDS]
+
+
+REQUIRED_LOCAL = set(CHALLENGER_COMMANDS) | {"cn-annual", "capture-inputs", "freeze", "check-assets", "check-public", "seal-public"}
 MARKETS = ("a-share", "hk-stock", "us-stock")
 
 
@@ -84,6 +104,7 @@ def commands(edition, now, state):
     industry_day = date.fromisoformat(latest_close("a-share", now - timedelta(minutes=15), rules))
     valuation_args = [x for m in MARKETS for x in ("--" + m, days[m])]
     return {
+        **{k: [v[0], "refresh"] for k, v in CHALLENGER_COMMANDS.items()},
         "markets": ["market_observations.py", "--observe", now.isoformat()],
         "industries": ["a_share_industries.py", "refresh", "--start", (industry_day - timedelta(days=14)).isoformat(), "--end", industry_day.isoformat()],
         "companies": ["company_event_research.py", "sync", "--refresh-sectors"],
@@ -161,7 +182,7 @@ def check_attempts(root, edition, *, state=None):
     if state.get("edition_id") != edition:
         raise ValueError("待发权益期号与研究凭证不符")
     pending = []
-    for step in LABELS:
+    for step in steps_for(edition):
         doc = read_record(root, edition, step)
         if not doc or (doc["attempts"][-1]["status"] != "ok"
                        and (step in REQUIRED_LOCAL or not caveat_for(state, step))):
@@ -182,6 +203,9 @@ def fingerprints(root, edition):
         "market_accuracy_audit.json", "market_accuracy_audit_quotes.json", "stock_accuracy.json",
         "published_equity_accuracy.json", "sector_drivers.json", "valuation_bases.json", "klines/manifest.json",
     ]
+    if edition[:15] >= CHALLENGERS_FROM:
+        primary.extend(["market_challenger.json", "sector_challenger.json", "stock_challenger.json",
+                        "equity_funding_study.json", "challenger_trials/summary.json", "sector_challenger_history.json"])
     pointers = ("annual_valuation_evidence", "cn_annual_evidence", "hk_annual_evidence", "valuation_checks",
                 "non_equity_commodities", "non_equity_rates", "non_equity_products", "non_equity_funds",
                 "non_equity_credit", "non_equity_benchmarks")
@@ -190,11 +214,14 @@ def fingerprints(root, edition):
     for key, directory in (("inventory", "edition_inventory"), ("filings", "edition_disclosures")):
         if read_record(root, edition, key)["attempts"][-1]["status"] == "ok":
             files.append(state_dir / directory / edition / "latest.json")
+    if edition[:15] >= CHALLENGERS_FROM:
+        records = root / state_dir / "challenger_trials"
+        files.extend(p.relative_to(root) for name in ("registrations", "outcomes") for p in (records / name).glob("*.json"))
     pointer = state["frozen_research_inputs"]["path"]
     if not pointer.startswith("equity/state/frozen_research/") or ".." in Path(pointer).parts:
         raise ValueError("研究冻结清单路径无效")
     files.extend([Path(pointer), state_dir / "editorial_forecasts" / edition / "manuscripts.json"])
-    files.extend((DIRECTORY / edition / (step + ".json")) for step in LABELS)
+    files.extend((DIRECTORY / edition / (step + ".json")) for step in steps_for(edition))
     sealed = json.loads((root / state_dir / "editorial_forecasts" / edition / "manuscripts.json").read_bytes())
     for track in sealed["tracks"].values():
         path = Path(track["path"])
@@ -291,10 +318,10 @@ def run(action, edition, root=ROOT, *, retry=False):
         raise ValueError("重试需要填写具体项目")
     if action == "verify":
         verify(root, edition)
-        print(f"{edition} 已核对 {len(LABELS)} 项研究凭证。")
+        print(f"{edition} 已核对 {len(steps_for(edition))} 项研究凭证。")
         return 0
     if action in PHASES:
-        for step in PHASES[action]:
+        for step in steps_for(edition, action):
             if read_record(root, edition, step) is None:
                 code = execute(root, edition, step)
                 print(f"下次继续运行 {action}；每次只执行一项。")
@@ -304,11 +331,11 @@ def run(action, edition, root=ROOT, *, retry=False):
         print(f"{action} 已逐项尝试。可按项目名称重试失败项。")
         return 0
     if action == "status":
-        for step in LABELS:
+        for step in steps_for(edition):
             record = read_record(root, edition, step)
             print(f"{step:22} {record['attempts'][-1]['status'] if record else 'pending'}  {LABELS[step]}")
         return 0
-    if action not in LABELS:
+    if action not in steps_for(edition):
         raise ValueError("未知研究阶段或项目")
     return execute(root, edition, action, retry=retry)
 

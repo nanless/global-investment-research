@@ -180,7 +180,7 @@ global-investment-research/
 
 - **黄金子轨规则与格式宪章**：[gold/AGENTS.md](gold/AGENTS.md) · [gold/daily/AGENTS.md](gold/daily/AGENTS.md) · [gold/daily/DAILY_FORMAT_SPEC.md](gold/daily/DAILY_FORMAT_SPEC.md) · [gold/daily/RSI_PLAYBOOK.md](gold/daily/RSI_PLAYBOOK.md)
 - **权益、12 大多元渠道与 7 维深研宪法与排版详规**：[equity/GEMINI.md](equity/GEMINI.md) · [equity/DAILY_REPORT_SPEC.md](equity/DAILY_REPORT_SPEC.md) · [equity/state/RSI_PLAYBOOK.md](equity/state/RSI_PLAYBOOK.md)
-- 每一班依次执行研究取数、当班材料冻结及到期结算，逐项保留实际运行时刻和结果。完整命令见[统一班次提示词](automations/unified-edition.prompt.md)。正文可引用的证据须已在截点取得，后续到达的数据标出复核时间。
+- 每一班依次执行研究取数、当班材料冻结及到期结算，逐项保留实际运行时刻和结果。完整命令见[统一班次提示词](automations/unified-edition.prompt.md)。正文可引用的证据须已在截点取得，后续到达的数据标出复核时间。股指方向、五日风险范围、行业相对收益和逐股估值各用同目标、同期限的基准。引用模型前核对实际样本数、误差和简单对照，到期实绩按首发版本与交易日起点计分。见[班次研究与判断检验](.agents/skills/equity-research-editorial-qa/references/edition-research-steps.md)。
 - **统一工作区出版与写作技能（`.agents/skills/` · Tier C 只读）**：
   - [中文技术写作](.agents/skills/clear-technical-writing/SKILL.md)用于解释本期市场变化、计算与图示。
   - [.agents/skills/gold-research-publishing/SKILL.md](.agents/skills/gold-research-publishing/SKILL.md)

@@ -1,0 +1,202 @@
+"""Time, version, coverage and scoring boundaries shared by all challenger layers."""
+
+import json
+import unittest
+from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from scripts import (
+    edition_research,
+    equity_accuracy_page,
+)
+from scripts import (
+    equity_challenger_trials as trials,
+)
+from scripts import (
+    equity_funding_study as funding,
+)
+
+DAY = "2026-11-30"
+NEXT = "2026-12-01"
+CLOSE = datetime.fromisoformat("2026-12-03T18:00:00+08:00")
+ROW = {
+    "key": "stock:x",
+    "name": "示例",
+    "basis": "本币收盘",
+    "horizon": 1,
+    "target": "excess",
+    "probability": 0.6,
+    "legacy_probability": 0.51,
+    "baseline_probability": 0.5,
+}
+MODEL = ("a" * 64, b"{}", "v1")
+
+
+def observations(values, market="a-share", key="stock:x", layer="stock"):
+    return {(layer, market, key, ROW["basis"]): (list(values), values)}
+
+
+def batch(rows=None):
+    return {
+        "layer": "stock",
+        "market": "a-share",
+        "origin": DAY,
+        "method_version": "v1",
+        "rows": rows or [ROW],
+    }
+
+
+class TrialsTests(unittest.TestCase):
+    def test_first_price_discovery_cutoff_and_existing_clock_replay(self):
+        prices = observations({DAY: (100, 100)})
+        at = datetime.fromisoformat(NEXT + "T09:14:59+08:00")
+        args = ("stock", "a-share", DAY, [ROW], prices, MODEL)
+        self.assertIsNotNone(trials.make_batch(*args, at, []))
+        self.assertIsNone(trials.make_batch(*args, at.replace(minute=15), []))
+        self.assertIsNone(
+            trials.make_batch(
+                *args, datetime.fromisoformat(DAY + "T14:59:59+08:00"), []
+            )
+        )
+        self.assertEqual(
+            trials.deadline("jp-stock", DAY, []).isoformat(), NEXT + "T08:00:00+09:00"
+        )
+        self.assertEqual(trials.deadline("kr-stock", DAY, []).hour, 8)
+        self.assertEqual(trials.deadline("jp-stock", DAY, [], 1).hour, 0)
+
+    def test_segment_gaps_delisting_and_revised_base_do_not_count_as_losses(self):
+        prices = observations(
+            {DAY: (100, 50), NEXT: (None, 51), "2026-12-02": (110, 55)}
+        )
+        row = {**ROW, "origin_price": 100, "origin_benchmark": 50, "horizon": 2}
+        result = trials.settle_one(batch(), row, prices, CLOSE, [])
+        self.assertEqual(result["missing_sessions"], [NEXT])
+        removed = {**row, "key": "gone"}
+        self.assertEqual(
+            len(
+                trials.settle_one(batch(), removed, prices, CLOSE, [])[
+                    "missing_sessions"
+                ]
+            ),
+            3,
+        )
+        revision = observations(
+            {DAY: (98, 50), NEXT: (100, 50), "2026-12-02": (109, 51)}
+        )
+        self.assertIn(
+            "修订", trials.settle_one(batch(), row, revision, CLOSE, [])["status"]
+        )
+        early = datetime.fromisoformat("2026-12-02T14:59:59+08:00")
+        self.assertIsNone(trials.settle_one(batch(), row, revision, early, []))
+
+    def test_index_range_scores_and_unchanged_excess(self):
+        row = {**ROW, "origin_price": 100, "origin_benchmark": 50}
+        prices = {DAY: (100, 50), NEXT: (110, 55)}
+        result = trials.settle_one(batch(), row, observations(prices), CLOSE, [])
+        self.assertEqual(result["outcome"], 0)
+        row.update(
+            target="interval", candidate_interval=[-1, 3], baseline_interval=[-15, 15]
+        )
+        result = trials.settle_one(
+            {**batch(), "layer": "market"},
+            row,
+            observations(prices, layer="market"),
+            CLOSE,
+            [],
+        )
+        self.assertEqual(result["covered"], [False, True])
+        self.assertAlmostEqual(result["scores"][0], 74)
+        self.assertAlmostEqual(result["scores"][1], 30)
+
+    def test_versions_and_equal_dates_with_unbalanced_coverage(self):
+        a = batch([{**ROW, "probability": 0}] * 3)
+        b = {**batch([{**ROW, "probability": 1}]), "origin": NEXT}
+        batches = {"a": a, "b": b, "c": {**b, "method_version": "v2"}}
+        results = {
+            k: {
+                "batch_sha256": k,
+                "outcomes": [
+                    {"row": i, "status": "已结算", "outcome": 0}
+                    for i in range(len(v["rows"]))
+                ],
+            }
+            for k, v in batches.items()
+        }
+        groups = trials.summary(batches, results, {}, "now")["groups"]
+        self.assertEqual([g["brier"][0] for g in groups], [0.5, 1.0])
+        self.assertEqual([g["distinct_scored_origins"] for g in groups], [2, 1])
+        self.assertEqual([g["neutral_brier"] for g in groups], [0.25, 0.25])
+
+    def test_funding_lag_staleness_and_insufficient_history(self):
+        dates = [f"2026-11-{n:02}" for n in range(1, 15)]
+        series = {day: i for i, day in enumerate(dates)}
+        self.assertEqual(
+            funding.cash_state("2026-11-13", series, dates), (1, "2026-11-11", 5)
+        )
+        self.assertIsNone(funding.cash_state(DAY, series, dates))
+        panel = {
+            "index": "基准",
+            "funding": [],
+            "prices": [],
+            "name": "利差",
+            "unit": "基点",
+            "context": "",
+            "source": "s",
+            "price_source": "p",
+        }
+        scored = funding.score(panel)
+        self.assertIsNone(scored["current"])
+        self.assertEqual(scored["samples"], 0)
+
+    def test_daily_evidence_requires_the_actual_edition_and_source_cutoff(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state = {
+                "edition_id": "2026-11-30_1800",
+                "as_of_cst": "2026-11-30T18:00:00+08:00",
+            }
+            self.assertEqual(
+                equity_accuracy_page.latest_edition_note(root, "a-share", state), ""
+            )
+            state.update(
+                edition_id="2026-12-01_0730", as_of_cst="2026-12-01T07:30:00+08:00"
+            )
+            folder = root / "equity/state"
+            folder.mkdir(parents=True)
+            (folder / "market_challenger.json").write_text(
+                json.dumps(
+                    {
+                        "cutoff": state["as_of_cst"],
+                        "rows": [
+                            {
+                                "market": "a-share",
+                                "direction": {"n": 100, "evidence": "仅作跟踪"},
+                            }
+                        ],
+                    }
+                )
+            )
+            (folder / "stock_challenger.json").write_text(
+                json.dumps(
+                    {
+                        "edition_id": state["edition_id"],
+                        "groups": [{"market": "a-share", "new_brier": 0.26}],
+                    }
+                )
+            )
+            self.assertIn(
+                "0/1", equity_accuracy_page.latest_edition_note(root, "a-share", state)
+            )
+            state["as_of_cst"] = "2026-12-01T07:59:00+08:00"
+            with self.assertRaisesRegex(ValueError, "截点"):
+                equity_accuracy_page.latest_edition_note(root, "a-share", state)
+
+    def test_future_editions_include_all_challengers_in_order(self):
+        old = edition_research.steps_for("2026-11-30_1800")
+        new = edition_research.steps_for("2026-12-01_0730")
+        self.assertEqual(len(new) - len(old), 6)
+        self.assertEqual(new[0], "preopen-challengers")
+        self.assertLess(new.index("market-study"), new.index("sector-challenger"))
+        self.assertLess(new.index("stock-study"), new.index("stock-challenger"))
+        self.assertLess(new.index("stock-challenger"), new.index("challenger-trials"))

@@ -2701,7 +2701,7 @@
             );
           }).join("") +
           "</div>" + researchEvidenceHtml(d.evidence) +
-          '<a class="btn btn-sm" href="equity-accuracy.html?stock=' + encodeURIComponent(st.code) + '#stock-accuracy">核对这只股票的估值与预测历史 →</a>';
+          '<a class="btn btn-sm" href="equity-accuracy.html?stock=' + encodeURIComponent(st.code) + '#candidate-stocks">核对这只股票的估值与预测历史 →</a>';
         dossierBody.innerHTML =
           '<div class="modal-tab-bar">' +
           '<div class="modal-tab-group" role="tablist" style="display:flex;gap:6px;flex-wrap:wrap;">' +
@@ -5375,7 +5375,7 @@
       }
       status.textContent = count ? "显示 " + count + " / " + rows.length + " 项" : "没有匹配的记录";
     }
-    if (["stock-tests", "checked-prices", "forward-tests"].includes(table.id)) {
+    if (["stock-tests", "checked-prices", "forward-tests", "candidate-stock-lookup"].includes(table.id)) {
       const requested = new URLSearchParams(window.location.search).get("stock");
       if (requested) query.value = requested;
     }

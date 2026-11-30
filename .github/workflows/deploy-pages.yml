@@ -38,6 +38,9 @@ jobs:
       - name: Verify research receipts against the edition evidence
         run: python3 scripts/edition_research.py --check-current
 
+      - name: Replay market, industry and company trials from frozen inputs
+        run: python3 scripts/equity_challenger_trials.py check-all
+
       - name: Strict lint gold and equity manuscripts
         run: python3 scripts/publish_site.py --check-manuscripts
 

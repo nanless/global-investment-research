@@ -8335,6 +8335,7 @@ def build_cockpit_page(
     )
 
     jump_pills: list[str] = [
+        '<a class="home-jump-pill" href="equity-accuracy.html#challengers">查股市判断有多准</a>',
         '<a class="home-jump-pill" href="non-equity-research.html">非股票资产评价与预测</a>',
         '<a class="home-jump-pill" href="#sec-core-markets">六大市场</a>',
         '<a class="home-jump-pill" href="#sec-policy-calendar">🧭 时政深解与日历</a>',
@@ -10129,7 +10130,7 @@ def build_screener_page(
     <div class="sec-head" style="margin-top:4px;">
       <h1>全球 {total} 家核心龙头交互筛选器</h1>
       <span class="sec-sub">旗舰基准 {source_labels} · 行情按所列交易日期和来源展示。估值、股息与观察价来自研究档案，具体出处见详情。</span>
-      <a href="equity-accuracy.html#price-check">逐股核对最新收盘、年报市盈率与预测结果 →</a>
+      <a href="equity-accuracy.html#candidate-stocks">按公司核对盈利、同行估值与预测结果 →</a>
     </div>
     """
     )
@@ -11543,9 +11544,11 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                     if item.market == "gold":
                         tb_html += '<a class="btn btn-sm" href="../non-equity-research.html#commodities">核对黄金报价、基本面和历史判断 →</a>'
                     if item.market in equity_research_page.MARKETS:
+                        page_body = equity_accuracy_page.latest_edition_note(REPO_ROOT, item.market, eq_state) + page_body
                         tb_html += (
                             f'<a class="btn btn-sm" href="../equity-research.html#market-{item.market}">'
                             '查看最新行业数据与历史预测检验 →</a>'
+                            '<a class="btn btn-sm" href="../equity-accuracy.html#challengers">核对股指、行业和个股判断的误差 →</a>'
                         )
                     calendar_html = _render_market_forward_calendar(item.market, policy_calendar_data, current_mk_edition)
                     if calendar_html:
@@ -11678,7 +11681,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
     (out_dir / "equity-research.html").write_text(research_html, encoding="utf-8")
 
     accuracy_html = render_page_shell(
-        title="三市评价与预测准确度", active_nav="equity-accuracy", base_prefix="",
+        title="股市、行业与个股的判断有多准", active_nav="equity-accuracy", base_prefix="",
         market_attr="overview", doc_kind="research", total_pool=total_pool,
         channel_count=ch_total, channels_list=all_chs, etf_count=etf_total,
         total_kline_count=total_kline_cnt, gold_red_light=gold_tier0_locked,

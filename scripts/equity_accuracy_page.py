@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
+
 if __package__:
+    from . import edition_research, equity_challenger_page, equity_factor_sources_page
     from . import (
         equity_breadth_trial,
         equity_stock_accuracy,
@@ -22,6 +25,7 @@ if __package__:
         _section,
     )
 else:
+    import edition_research, equity_challenger_page, equity_factor_sources_page
     import equity_breadth_trial, equity_stock_accuracy, equity_valuation_check, market_accuracy_audit, published_equity_accuracy, equity_forward_trial
     from equity_research_page import (
         MARKETS,
@@ -647,6 +651,32 @@ def forward(report):
     return _section("forward", "下一交易日的事前登记与结算", info)
 
 
+def latest_edition_note(root, market_key, state):
+    """Only present evidence for the same edition in its current daily reader view."""
+    edition = state["edition_id"]
+    if edition[:15] < edition_research.CHALLENGERS_FROM:
+        return ""
+    folder = root / "equity/state"
+    indices = json.loads((folder / "market_challenger.json").read_bytes())
+    companies = json.loads((folder / "stock_challenger.json").read_bytes())
+    if indices["cutoff"] != state["as_of_cst"] or companies["edition_id"] != edition:
+        raise ValueError("日报所需的预测检验与行情截点或期号不符")
+    rows = [r for r in indices["rows"] if r["market"] == market_key]
+    tested = [r for r in rows if r["direction"]["n"]]
+    supported = sum(r["direction"]["evidence"].startswith("历史检验通过") for r in tested)
+    groups = [g for g in companies["groups"] if g["market"] == market_key]
+    better = sum(g["new_brier"] < 0.25 for g in groups if g["new_brier"] is not None)
+    measurable = sum(g["new_brier"] is not None for g in groups)
+    return (
+        '<aside class="callout"><strong>本市场的方向判断有多少依据</strong>'
+        f'<p>截至北京时间 {stamp(indices["cutoff"])}，本市 {len(tested)} 个有历史检验的股指或跟踪基金中，'
+        f'有 {supported} 个的次日方法通过了与旧规则、历史上涨频率及固定 50% 的比较。'
+        f'按期限和目标分组，个股有 {better}/{measurable} 组的历史概率误差低于固定报 50%。'
+        '这些结果来自过去行情。当班实际发出的判断，要等对应期限收盘后才能评分。</p>'
+        '<a href="../equity-accuracy.html#challengers">查看同一标的的对照、样本数和到期成绩</a></aside>'
+    )
+
+
 def render(root):
     indices = market_accuracy_audit.verify_saved_audit(root)
     stocks = equity_stock_accuracy.verify_saved(root)
@@ -656,11 +686,14 @@ def render(root):
         r["skill_pct"] is not None and r["skill_pct"] > 0 for r in stocks["groups"]
     )
     parts = [
-        '<article class="factor-page"><h1>三市评价与预测准确度</h1>',
-        f"<p>逐股历史检验中，{group_count} 组市场、期限与目标组合有 {better} 组的概率误差优于该股既往上涨或跑赢频率。大盘、行业和单股能否预测，分别看下表的样本和基准。报价按各地交易日核对，静态市盈率追溯至年度盈利。</p>",
+        '<article class="factor-page"><h1>股市、行业与个股的判断有多准</h1>',
+        "<p>先看一次预测有没有胜过简单做法，再查你关心的指数、行业或公司。表中把最近收盘、历史重算和真正提前登记的结果分开列出。</p>",
         '<nav aria-label="准确度检验栏目" class="factor-links">',
     ]
     targets = (
+        ("challengers", "新旧方法实测"), ("candidate-markets", "各地股指与五日区间"),
+        ("candidate-sectors", "查行业"), ("candidate-stocks", "查公司"),
+        ("candidate-trials", "查事前登记"), ("driver-sources", "查影响因素与出处"),
         ("latest-markets", "大盘与板块现状"),
         ("price-check", "当前报价与估值"),
         ("market-accuracy", "逐指数与行业"),
@@ -672,6 +705,9 @@ def render(root):
     parts += [
         "".join(f'<a class="btn btn-sm" href="#{k}">{v}</a>' for k, v in targets)
         + "</nav>",
+        equity_challenger_page.render(root),
+        equity_factor_sources_page.render(root),
+        f"<h2>原方法的历次检验</h2><p>逐股历史检验中，{group_count} 组市场、期限与目标组合有 {better} 组的概率误差优于该股既往频率。</p>",
         latest_market(quotes),
         prices(root),
         market_tests(indices, quotes),
