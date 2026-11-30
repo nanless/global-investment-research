@@ -149,7 +149,8 @@ class EquityWorkflowTests(unittest.TestCase):
         scripts = self.root / "scripts"
         scripts.mkdir()
         for module in ("source_links.py", "svg_geometry.py", "visual_widgets.py", "ah_dividends.py",
-                       "inventory_evidence.py", "quote_sessions.py", "research_depth.py"):
+                       "inventory_evidence.py", "quote_sessions.py", "research_depth.py",
+                       "markdown_links.py", "report_corrections.py", "market_observations.py", "state_transaction.py"):
             shutil.copy2(ROOT / "scripts" / module, scripts / module)
         self.state_path = equity / "state/market_state.json"
         self.gold_path = self.root / "gold/data_snapshot.json"

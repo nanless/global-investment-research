@@ -15,6 +15,7 @@ from scripts import (
 )
 from scripts import (
     equity_funding_study as funding,
+    equity_sector_challenger as sectors,
 )
 
 DAY = "2026-11-30"
@@ -48,6 +49,24 @@ def batch(rows=None):
 
 
 class TrialsTests(unittest.TestCase):
+    def test_reproducible_archive_cannot_pass_as_current_edition(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / "equity/state"
+            folder.mkdir(parents=True)
+            live = {"edition_id": "new", "as_of_cst": "2026-12-01T08:00:00+08:00"}
+            previous = {"edition_id": "old", "as_of_cst": "2026-11-30T22:01:00+08:00"}
+            (root / funding.markets.STATE).write_text(json.dumps(live))
+            (root / funding.markets.OBSERVATIONS).write_text(json.dumps(previous))
+            with self.assertRaisesRegex(ValueError, "本期权益截点不同"):
+                funding.current_equity(root)
+            sector_save = {"edition_id": previous["edition_id"],
+                           "observation_cutoff": previous["as_of_cst"], "input_sha256": "a" * 64}
+            (root / sectors.REPORT).write_text(json.dumps(sector_save))
+            (root / sectors.audit.REPORT).write_text(json.dumps({"input_sha256": "a" * 64}))
+            with self.assertRaisesRegex(ValueError, "已过时"):
+                sectors.check(root)
+
     def test_first_price_discovery_cutoff_and_existing_clock_replay(self):
         prices = observations({DAY: (100, 100)})
         at = datetime.fromisoformat(NEXT + "T09:14:59+08:00")

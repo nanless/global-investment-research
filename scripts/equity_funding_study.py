@@ -183,9 +183,23 @@ def read_raw(root, report=None):
     return report, json.loads(raw)
 
 
+def current_equity(root):
+    equity = json.loads((root / markets.OBSERVATIONS).read_bytes())
+    state = json.loads((root / markets.STATE).read_bytes())
+    if any(equity[field] != state[field] for field in ("edition_id", "as_of_cst")):
+        raise ValueError("资金试验的市场行情与本期权益截点不同")
+    return equity
+
+
 def check(root=ROOT):
     with state_read_lock(root):
         report, inputs = read_raw(root)
+        equity = current_equity(root)
+        if inputs["edition_id"] != equity["edition_id"] or any(
+            inputs["markets"][market]["prices"] != panel["benchmark"]["series"]
+            for market, panel in equity["markets"].items()
+        ):
+            raise ValueError("资金试验的期号或基准行情已过时")
     if encode(from_inputs(inputs, report["input_sha256"])) != encode(report):
         raise ValueError("资金检验未复现")
     return report
@@ -193,7 +207,7 @@ def check(root=ROOT):
 
 def refresh(root=ROOT):
     with state_read_lock(root):
-        equity = json.loads((root / markets.OBSERVATIONS).read_bytes())
+        equity = current_equity(root)
         debt = credit.read_packet(root / credit.DIR)
     markets.verify_snapshot(equity)
     manifest, bodies = rates._bundle(root)
@@ -262,7 +276,7 @@ def refresh(root=ROOT):
     digest = sha256(raw).hexdigest()
     report = from_inputs(inputs, digest)
     with state_write_lock(root):
-        if json.loads((root / markets.OBSERVATIONS).read_bytes()) != equity:
+        if current_equity(root) != equity:
             raise ValueError("取数期间市场观察已更新，请按最新截点重算")
         if (root / REPORT).exists() and json.loads((root / REPORT).read_bytes())[
             "captured_at"

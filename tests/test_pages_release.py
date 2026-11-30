@@ -9,13 +9,67 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
-from urllib.parse import urlsplit
+from urllib.parse import quote, unquote, urlsplit
 from zlib import error as GzipError
 
 from scripts import lint_site, pages_release
 
 
 class PagesResourceTests(unittest.TestCase):
+    def test_all_built_articles_and_quote_clock_are_checked_against_public_bytes(self):
+        commit, edition = "a" * 40, "2026-11-30_1800"
+        articles = ["daily/gold-2026-11-24-1630.html", "daily/hk-stock-2026-11-29-1800-r3.html",
+                    "research/2026-12-01-历史复核.html"]
+        clock = "assets/kline-quote-clock.json"
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp)
+            for name in (*pages_release.RELEASE_FILES, *articles):
+                target = site / name
+                target.parent.mkdir(exist_ok=True, parents=True)
+                target.write_bytes(b"<head></head>" if name == "index.html" else name.encode())
+            archive = "".join(f'<a href="{quote(path)}">report</a>' for path in articles)
+            (site / "archive.html").write_text(archive)
+            pages_release.write_release(site, commit, edition)
+            manifest = json.loads((site / pages_release.MANIFEST_PATH).read_bytes())
+            self.assertEqual(set(manifest["files"]), {*pages_release.RELEASE_FILES, *articles})
+            trusted = {key: manifest["files"][key] for key in pages_release.COPIED_ASSETS}
+            requests = []
+
+            def fetch(url, _timeout):
+                path = unquote(urlsplit(url).path).removeprefix("/project/") or "index.html"
+                requests.append(path)
+                return (site / path).read_bytes()
+
+            with patch.object(pages_release, "_fetch", side_effect=fetch):
+                def verify():
+                    pages_release.verify_release(commit, edition, "example/project", trusted, timeout=15)
+
+                verify()
+                self.assertEqual(set(requests), {*manifest["files"], pages_release.MANIFEST_PATH})
+                for name in (*articles, clock):
+                    with self.subTest(stale=name):
+                        original = (site / name).read_bytes()
+                        (site / name).write_bytes(b"cached old bytes")
+                        with self.assertRaisesRegex(ValueError, "does not match the release hash"):
+                            verify()
+                        (site / name).write_bytes(original)
+                for bad in ("research/../index.html", "research/2026-12-01-%2fetc.html",
+                            "research/2026-12-01-test.html?host=x", "//other.invalid/index.html"):
+                    with self.subTest(untrusted=bad):
+                        tampered = {**manifest, "files": {**manifest["files"], bad: "0" * 64}}
+                        (site / pages_release.MANIFEST_PATH).write_text(json.dumps(tampered))
+                        requests.clear()
+                        with self.assertRaisesRegex(ValueError, "unexpected resource path"):
+                            verify()
+                        self.assertEqual(requests, [pages_release.MANIFEST_PATH])
+                manifest["files"].pop(articles[0])
+                (site / pages_release.MANIFEST_PATH).write_text(json.dumps(manifest))
+                with self.assertRaisesRegex(ValueError, "archive and release article lists differ"):
+                    verify()
+            (site / "archive.html").write_text(archive.replace(quote(articles[0]), ""))
+            with self.assertRaisesRegex(ValueError, "archive and release article lists differ"):
+                pages_release.write_release(site, commit, edition)
+
     def test_first_parent_is_edition_floor_but_same_edition_hotfix_is_valid(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
@@ -236,7 +290,7 @@ class PagesResourceTests(unittest.TestCase):
             pages_release.write_release(site, commit, edition)
             manifest_path = site / pages_release.MANIFEST_PATH
             manifest = json.loads(manifest_path.read_bytes())
-            self.assertEqual(manifest["schema_version"], 5)
+            self.assertEqual(manifest["schema_version"], 6)
             hashes = {name: manifest["files"][name] for name in pages_release.COPIED_ASSETS}
             channel = "channels/qdii_mrf.html"
             (site / channel).write_bytes(b"stale channel")
@@ -253,6 +307,10 @@ class PagesResourceTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "equity-research.html"):
                     pages_release.verify_release(commit, edition, "example/project", hashes, timeout=15)
                 (site / "equity-research.html").write_bytes(b"equity-research.html")
+                manifest["schema_version"] = 5
+                manifest["files"].pop("assets/kline-quote-clock.json")
+                manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+                pages_release.verify_release(commit, edition, "example/project", hashes, timeout=15)
                 manifest["schema_version"] = 4
                 manifest["files"].pop("non-equity-research.html")
                 manifest_path.write_text(json.dumps(manifest), encoding="utf-8")

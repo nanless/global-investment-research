@@ -1,4 +1,6 @@
+import json
 import unittest
+from pathlib import Path
 from datetime import date, timedelta
 
 from scripts import equity_challenger_page as page
@@ -8,13 +10,23 @@ from scripts import equity_stock_challenger as model
 class PointInTimeIssuerTests(unittest.TestCase):
     def test_own_matured_origins_accompany_each_displayed_probability(self):
         insufficient = page.stock_probability(0.277, 0)
-        self.assertIn("该股尚无同期限检验，只做登记", insufficient)
+        self.assertIn("该股尚无同期限历史检验", insufficient)
         self.assertIn("自身 0 个可比起点", insufficient)
-        self.assertLess(insufficient.index("只做登记"), insufficient.index("27.7%"))
+        self.assertLess(insufficient.index("自身 0 个可比起点"), insufficient.index("27.7%"))
         self.assertIn("<details>", insufficient)
         self.assertIn("自身 352 个可比起点", page.stock_probability(0.51, 352))
-        self.assertNotIn("只做登记", page.stock_probability(0.51, 352))
+        self.assertNotIn("本次试验估计", page.stock_probability(0.51, 352))
+        self.assertNotIn("登记值", insufficient)
         self.assertNotIn("登记值", page.stock_probability(None, 0))
+
+    def test_stock_reader_links_cover_query_window_and_keep_sealed_receipts(self):
+        path = Path(__file__).resolve().parents[1] / model.REPORT
+        data = json.loads(path.read_bytes())
+        html = page.stock_panel(data)
+        self.assertIn("https://www.szse.cn/www/disclosure/listed/notice/index.html", html)
+        self.assertIn("https://www1.hkexnews.hk/search/titlesearch.xhtml?lang=zh", html)
+        self.assertNotIn("www.szse.cn/api/disc/announcement/annList", html)
+        self.assertNotIn("/search/titleSearchServlet.do?", html)
 
     def test_earnings_known_after_filing_then_retire_at_amendment(self):
         events = [

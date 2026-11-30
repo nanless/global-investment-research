@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 if __package__:
+    from . import kline_quote_clock, report_corrections, research_archive
     from . import edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
     from .ah_dividends import parse_exchange_closes, parse_pair
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
@@ -46,6 +47,7 @@ if __package__:
     from .source_links import is_https_source, policy_brief_links
     from .state_transaction import state_read_lock
 else:
+    import kline_quote_clock, report_corrections, research_archive
     import edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
     from ah_dividends import parse_exchange_closes, parse_pair
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
@@ -4309,7 +4311,7 @@ def build_channel_detail_page(
         for p in prods
     )
     prod_table_html = (
-        '<div class="sec-head"><h2>代表标的、代码与实操明细</h2><span class="sec-sub">核对一手费率、门槛与当前状态</span></div>'
+        '<div class="sec-head"><h2>代表标的、代码与实操明细</h2><span class="sec-sub">核对原刊列示的费率、门槛和产品状态</span></div>'
         '<div class="mobile-scroll-cue" aria-hidden="true">← 左右滑动查看完整列 →</div>'
         '<div class="table-wrap"><table class="data-table">'
         "<thead><tr><th>代码/品种</th><th>代表标的与通道</th><th>核心收益/规模参考</th><th>费率/机制</th><th>实操要点与防坑</th></tr></thead>"
@@ -4430,7 +4432,7 @@ def build_channel_detail_page(
             hero_summary_html = (
                 f'<p class="channels-hero-sub" style="margin-bottom:8px;">{esc(lead_summary)}</p>'
                 '<details class="ch-hero-more">'
-                "<summary>展开完整当日动态与盘口明细</summary>"
+                "<summary>展开原刊观察与行情明细</summary>"
                 f"<p>{esc(rest_summary)}</p>"
                 "</details>"
             )
@@ -4483,6 +4485,7 @@ def build_channel_detail_page(
     </section>
 
     {research_summary}
+    {report_corrections.channel_source_note(cid)}
 
     <section class="ch-b-section">
       <div class="sec-head" style="margin-top:4px;">
@@ -4528,8 +4531,8 @@ def build_channel_detail_page(
     </section>
 
     <div class="sec-head">
-      <h2>④ 机构级一线参数、代表标的与制度红线</h2>
-      <span class="sec-sub">实盘数据与税费细则完整留痕，方便进阶核对</span>
+      <h2>④ 原刊参数、代表产品与制度说明</h2>
+      <span class="sec-sub">下列参数沿用各自的报价日。本次核实的产品和观察日见上方说明。</span>
     </div>
     <article class="channel-card" id="ch-{esc(cid)}">
       <div class="ch-kpi-grid">{kpi_html}</div>
@@ -5858,7 +5861,7 @@ def build_charts_page(
     <section class="kline-terminal-grid" data-kline-terminal="1">
       <aside class="kline-watchlist" id="kline-terminal-sidebar" aria-label="全市场 K 线标的检索">
         <div class="search-wrap" style="margin-bottom:8px;">
-          <input type="search" id="kline-search" class="search-input" placeholder="搜代码 / 简称（如 000001 / 日经）" autocomplete="off">
+          <input type="search" id="kline-search" class="search-input" aria-label="查找K线标的" placeholder="搜代码 / 简称（如 000001 / 日经）" autocomplete="off">
           <button type="button" id="kline-search-clear" class="search-clear" aria-label="清空搜索" hidden>×</button>
           <kbd class="kbd-hint" aria-hidden="true">/</kbd>
         </div>
@@ -9918,7 +9921,7 @@ def build_etfs_page(
     <section class="filter-panel toolbar-sticky">
       <div class="filter-row">
         <div class="search-wrap">
-          <input type="search" id="etf-search" class="search-input" placeholder="搜索代码 / 简称 / 指数 / 联接（如 563360、IB01、513800、红利）…" autocomplete="off">
+          <input type="search" id="etf-search" class="search-input" aria-label="查找基金" placeholder="搜索代码 / 简称 / 指数 / 联接（如 563360、IB01、513800、红利）…" autocomplete="off">
           <button type="button" id="etf-clear" class="search-clear" aria-label="清空搜索" hidden>×</button>
           <kbd class="kbd-hint" aria-hidden="true">/</kbd>
         </div>
@@ -10170,7 +10173,7 @@ def build_screener_page(
     <section class="filter-panel toolbar-sticky">
       <div class="filter-row">
         <div class="search-wrap">
-          <input type="search" id="scr-search" class="search-input" placeholder="搜索中文名 / 代码 / 赛道 / 关键词（如 宁德、NVDA、00883、银行）…" autocomplete="off">
+          <input type="search" id="scr-search" class="search-input" aria-label="查找股票" placeholder="搜索中文名 / 代码 / 赛道 / 关键词（如 宁德、NVDA、00883、银行）…" autocomplete="off">
           <button type="button" id="scr-clear" class="search-clear" aria-label="清空搜索" hidden>×</button>
           <kbd class="kbd-hint" aria-hidden="true">/</kbd>
         </div>
@@ -10506,7 +10509,7 @@ def build_guide_page(
     <section class="filter-panel">
       <div class="filter-row">
         <div class="search-wrap">
-          <input type="search" id="guide-term-search" class="search-input" placeholder="输入关键词实时搜索（如 溢价、久期、红利税、ERP、逆回购、破净）…" autocomplete="off">
+          <input type="search" id="guide-term-search" class="search-input" aria-label="查找术语" placeholder="输入关键词实时搜索（如 溢价、久期、红利税、ERP、逆回购、破净）…" autocomplete="off">
           <button type="button" id="guide-term-clear" class="search-clear" aria-label="清空词条搜索" hidden>×</button>
         </div>
         <button type="button" class="btn btn-sm" id="guide-term-reset">重置</button>
@@ -10737,6 +10740,10 @@ def build_scorecard_page(
         )
     )
 
+    gd_al_md = gd_al_md.replace(
+        "[ECB 10 月纪要](https://www.ecb.europa.eu/press/accounts/2026/html/index.en.html)",
+        "[欧洲央行 10 月会议纪要（11 月 26 日公布）](https://www.ecb.europa.eu/press/accounts/2026/html/ecb.mg261126~ccf28c8071.en.html)",
+    )
     _, eq_sc_raw = R.eq_pdf_common.render_md_body(eq_sc_md, {}, default_title="全球股市记分卡")
     _, _, gd_sc_raw, _ = R.gold_daily.parse_markdown_to_html(gd_sc_md, docx_mode=False)
     _, eq_cl_raw = R.eq_pdf_common.render_md_body(eq_cl_md, {}, default_title="股市观点演进")
@@ -10855,7 +10862,7 @@ def build_scorecard_page(
 
     <div class="sc-search-bar no-print">
       <div class="search-wrap">
-        <input type="search" id="sc-search" class="search-input" placeholder="输入关键词过滤日期、标的或辟谣（如 2026-11、紫金、黄金、谣言）…" autocomplete="off">
+        <input type="search" id="sc-search" class="search-input" aria-label="筛选记分卡记录" placeholder="输入关键词过滤日期、标的或辟谣（如 2026-11、紫金、黄金、谣言）…" autocomplete="off">
         <button type="button" id="sc-clear" class="search-clear" aria-label="清空记分卡搜索" hidden>×</button>
         <kbd class="kbd-hint" aria-hidden="true">/</kbd>
       </div>
@@ -10985,7 +10992,7 @@ def build_archive_page(
     <section class="filter-panel">
       <div class="arc-search-row">
         <div class="search-wrap">
-          <input type="search" id="arc-search" class="search-input" placeholder="搜索历史早午晚报标题、日期或关键词（如 感恩节、核心通胀、两融、红灯）…" autocomplete="off">
+          <input type="search" id="arc-search" class="search-input" aria-label="筛选历史研报" placeholder="搜索历史早午晚报标题、日期或关键词（如 感恩节、核心通胀、两融、红灯）…" autocomplete="off">
           <button type="button" id="arc-clear-x" class="search-clear" aria-label="清空搜索" hidden>×</button>
           <kbd class="kbd-hint" aria-hidden="true">/</kbd>
         </div>
@@ -11115,7 +11122,8 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
     etf_path = EQUITY_DIR / "state" / "etf_universe.json"
     dossiers_path = EQUITY_DIR / "state" / "deep_dossiers.json"
     policy_cal_path = EQUITY_DIR / "state" / "policy_calendar.json"
-    channels_data = load_research_json(channels_path.read_text(encoding="utf-8")) if channels_path.is_file() else None
+    channels_data = (report_corrections.correct_channel_catalog(load_research_json(channels_path.read_text(encoding="utf-8")))
+                     if channels_path.is_file() else None)
     etf_data = load_research_json(etf_path.read_text(encoding="utf-8")) if etf_path.is_file() else None
     dossiers_data = load_research_json(dossiers_path.read_text(encoding="utf-8")) if dossiers_path.is_file() else None
     policy_calendar_data: dict[str, Any] | None = None
@@ -11218,6 +11226,14 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
             kline_manifest = json.loads((klines_src_dir / "manifest.json").read_text(encoding="utf-8"))
         except Exception:
             kline_manifest = None
+        if kline_manifest and kline_manifest.get("schema_version") == "1.0":
+            clock = kline_quote_clock.bundle(
+                kline_manifest, klines_src_dir.parent, eq_state.get("calendar_overrides") or [],
+                eq_state.get("as_of_cst"),
+            )
+            (out_dir / "assets/kline-quote-clock.json").write_text(
+                json.dumps(clock, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+            )
 
     _align_screener_quotes(
         stocks,
@@ -11356,6 +11372,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                 '<a href="../equity-research.html#trends">查看计算依据</a></aside>'
                 + body_clean
             )
+        issue_slug = f'{m_slug}-flagship-{meta.get("period_slug", "")}'
         read_min = estimate_reading_minutes(body_clean)
         page_html = render_page_shell(
             title=doc_title,
@@ -11382,9 +11399,9 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                     total_pool=total_pool,
                     channel_count=ch_total,
                 ),
-                cover_html=cover_html,
-                body_html=body_clean,
-                footer_note=footer_note,
+                cover_html=report_corrections.correct_report_labels(issue_slug, cover_html),
+                body_html=report_corrections.correct_report_html(issue_slug, body_clean),
+                footer_note=report_corrections.correct_report_labels(issue_slug, footer_note),
                 toc_items=toc,
                 doc_kind="flagship",
             ),
@@ -11538,7 +11555,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                     else ""
                 )
                 m_news_html = ""
-                page_body = enhanced_body
+                page_body = report_corrections.correct_report_html(item.slug, enhanced_body)
                 p_toc = list(item.toc)
                 if apply_live_overlays:
                     if item.market == "gold":
@@ -11565,9 +11582,9 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                         p_toc.append((2, "sec-market-news", f"本市场全部重要新闻（{mnews_cnt} 条）"))
                 doc_html = render_doc_with_toc(
                     toolbar_html=tb_html,
-                    cover_html=item.cover_html,
+                    cover_html=report_corrections.correct_report_labels(item.slug, item.cover_html),
                     body_html=page_body,
-                    footer_note=item.footer_note,
+                    footer_note=report_corrections.correct_report_labels(item.slug, item.footer_note),
                     toc_items=p_toc,
                     doc_kind="daily",
                     disclosure_html=disc_inline,
@@ -11726,6 +11743,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
     # E. Build Archive Page (archive.html)
     # ------------------------------------------------------------------
     total_flagship_charts = sum(flagship_stats.values())
+    archive_notes, research_count = research_archive.publish(REPO_ROOT, out_dir)
     archive_html = render_page_shell(
         title="历史研报档案与全景书架",
         active_nav="archive",
@@ -11741,7 +11759,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         gold_red_light=gold_tier0_locked,
         content_html=build_archive_page(
             dailies, flagship_info, stock_counts, total_pool, total_flagship_charts
-        ),
+        ) + archive_notes,
     )
     (out_dir / "archive.html").write_text(archive_html, encoding="utf-8")
 
@@ -11862,6 +11880,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         "flagship_charts": flagship_stats,
         "flagship_total_charts": sum(flagship_stats.values()),
         "daily_pages": len(dailies),
+        "research_pages": research_count,
         "latest_pages": len(latest_by_market),
         "channel_detail_pages": channel_detail_pages,
         "etf_total": etf_total,
@@ -11886,7 +11905,7 @@ def main() -> None:
         f"Built static portal -> {summary['out_dir']}\n"
         f"  HTML pages:      {summary['html_files']} "
         f"(11 core + {summary['channel_detail_pages']} channel details + 4 flagships + "
-        f"{summary['daily_pages']} dated dailies + {summary['latest_pages']} canonical latest)\n"
+        f"{summary['daily_pages']} dated dailies + {summary['latest_pages']} canonical latest + {summary['research_pages']} research notes)\n"
         f"  Flagship charts: {summary['flagship_total_charts']} {summary['flagship_charts']}\n"
         f"  Daily charts:    {summary['daily_total_charts']}\n"
         f"  ETF radar:       {summary['etf_total']} ETFs\n"

@@ -279,14 +279,97 @@ class DataCaveatScheduleTests(unittest.TestCase):
 
 
 class ChartA2AndGoldHtmlTests(unittest.TestCase):
-    def test_chart_a2_semantic_color_normalization_and_defaults(self):
-        # DEFAULT_A_INDICES must align with A-share semantic colors (#c2410c up, #0f766e down)
-        for name, pct, col in a_pdf.DEFAULT_A_INDICES:
-            if pct > 0:
-                self.assertEqual(col.lower(), "#c2410c", f"{name} positive default should be #c2410c")
-            elif pct < 0:
-                self.assertEqual(col.lower(), "#0f766e", f"{name} negative default should be #0f766e")
+    def test_a1_compares_unrounded_index_levels_and_updates_each_caption(self):
+        for level, expected in [(4024.9, "低于"), (4025.0, "等于"), (4025.1, "高于")]:
+            result = a_pdf.svg_chart_a1_cycles({"chart_live": {
+                "csi300": level, "sse": 3674.49, "csi300_200w": 4025, "sse_200w": 3427,
+            }})
+            self.assertIn(f"沪深 300 {expected}本期 200 周均线", result)
+            self.assertIn("上证指数高于其 200 周均线", result)
+            self.assertNotIn("大家买股票的平均成本", result)
 
+    def test_a1_uses_only_the_weeks_completed_at_each_archived_cutoff(self):
+        values = {"csi300": 3925, "sse": 3513, "csi300_200w": 4025, "sse_200w": 3427}
+        flagship = a_pdf.svg_chart_a1_cycles({"period_slug": "2026_11", "benchmark_time": "2026年11月25日 13:30（北京时间）", "chart_live": values})
+        self.assertIn("沪深 300 的 200 周均线 4,024.31", flagship)
+        self.assertIn("上证指数的 200 周均线 3,425.15", flagship)
+        self.assertIn("2026-11-20", flagship)
+        issue = {"edition_id": "2026-11-30_1800", "chart_live": {**values, "csi300": 4114.32, "sse": 3674.49}}
+        daily = a_pdf.svg_chart_a1_cycles(issue)
+        self.assertIn("沪深 300 的 200 周均线 4,025.27", daily)
+        self.assertIn("上证指数的 200 周均线 3,427.73", daily)
+        self.assertIn("2026-11-27", daily)
+        self.assertEqual(check_svg_text_geometry(daily, label="A1"), [])
+
+    def test_inline_link_destinations_retain_balanced_parentheses(self):
+        source = "[延期金](https://www.sge.com.cn/graph/Dailyhq?instid=Au(T%2BD)&d=20261130)"
+        for render in (pdf_common.md_inline, gold_daily.md_inline):
+            with self.subTest(render=render):
+                result = render(source + " [第二项](https://test.cn/a(b(c)d)e)；`" + source + "`")
+                self.assertIn('href="https://www.sge.com.cn/graph/Dailyhq?instid=Au(T%2BD)&amp;d=20261130"', result)
+                self.assertIn('href="https://test.cn/a(b(c)d)e"', result)
+                self.assertEqual(result.count("<a "), 2)
+                self.assertNotIn('href="javascript:', render("[测试](javascript:alert(1))"))
+
+    def test_a1_future_edition_uses_matching_observations_not_report_thresholds(self):
+        import report_corrections
+        snapshot = json.loads((ROOT / "equity/state/market_observations_history/observation-20261130T134033Z-b7182678bdc20a20.json").read_bytes())
+        snapshot.update(edition_id="2026-12-01_0730", as_of_cst="2026-12-01T07:30:00+08:00")
+        meta = {"edition_id": snapshot["edition_id"], "as_of_cst": snapshot["as_of_cst"],
+                "chart_live": {"csi300": 4114.32, "sse": 3674.49, "sse_200w": -1, "csi300_200w": -2}}
+        with TemporaryDirectory() as tmp, patch.object(report_corrections, "_STATE", Path(tmp)):
+            Path(tmp, "market_observations.json").write_text(json.dumps(snapshot))
+            self.assertIn("200 周均线 4,025.27", a_pdf.svg_chart_a1_cycles(meta))
+            meta["as_of_cst"] = "2026-12-01T07:31:00+08:00"
+            self.assertIn("缺同期完整周线记录", a_pdf.svg_chart_a1_cycles(meta))
+
+    def test_reader_corrections_are_independent_of_original_editions(self):
+        from report_corrections import channel_source_note, correct_channel_catalog, correct_report_html, report_source_note
+        catalog = json.loads((ROOT / "equity/state/multi_asset_channels.json").read_text())
+        before = deepcopy(catalog)
+        result = correct_channel_catalog(catalog)
+        self.assertEqual(before, catalog)
+        self.assertEqual(correct_channel_catalog(result), result)
+        self.assertEqual([r["id"] for r in before["channels"]], [r["id"] for r in result["channels"]])
+        for channel in result["channels"]:
+            if channel["id"] in ("c_reits", "tax_advantaged_accounts", "reverse_repo"):
+                self.assertIn("<a href=", channel_source_note(channel["id"]))
+                for false_claim in ("档禁买", "底线净分派>=3.8%", "最划算"):
+                    self.assertNotIn(false_claim, str(channel))
+        old = '<a href="https://www.zjky.cn/investor/announcement/a.html">公司公告</a>'
+        self.assertNotIn("zjky.cn", correct_report_html("gold-2026-11-28-1800", old))
+        self.assertEqual(correct_report_html("gold-2026-11-28-0730", old), old)
+        self.assertIn("119,892", report_source_note("gold-2026-11-30-1800"))
+        self.assertEqual(report_source_note("gold-2026-11-30-0730"), "")
+
+    def test_missing_edition_inputs_do_not_render_other_dates_as_market_data(self):
+        import build_hk_stock_pdf as hk_pdf
+        import build_us_stock_pdf as us_pdf
+        for render in (a_pdf.svg_chart_a2_split_and_futures, a_pdf.svg_chart_a4_clock,
+                       hk_pdf.svg_chart_h2_flow_and_rebalance, hk_pdf.svg_chart_h3_peg_and_erp,
+                       hk_pdf.svg_chart_h4_clock, us_pdf.svg_chart_u3_credit_split, us_pdf.svg_chart_u4_clock,
+                       a_pdf.svg_chart_a5_targets_and_math):
+            result = render({"chart_live": {}})
+            self.assertIn("本期数据未提供", result)
+            self.assertNotIn("4,025", result)
+        chart = a_pdf.svg_chart_a4_clock({"chart_live": {
+            "score": 3.0, "tier_short": "红灯防守期", "a4": {"cards": [{"header": "观察", "items": []}]},
+        }})
+        self.assertIn("红灯防守期", chart)
+        self.assertNotIn("黄灯试探", chart)
+        self.assertNotIn("小加", chart)
+
+    def test_ah_chart_uses_one_scale_and_discloses_clipping(self):
+        import build_hk_stock_pdf as hk_pdf
+        svg = hk_pdf.svg_chart_h6_ah_arbitrage_and_sectors({"chart_live": {"h6": {
+            "items": [["甲", 20, "示例"], ["乙", -20, "示例"], ["丙", 200, "示例"]]
+        }}})
+        self.assertEqual(svg.count('width="40.0" height="14"'), 2)
+        self.assertIn("正负 100%", svg)
+        self.assertIn("+200.0%", svg)
+        self.assertNotIn("买 H 省钱", svg)
+
+    def test_chart_a2_semantic_color_normalization(self):
         meta = {
             "chart_live": {
                 "as_of_full": "2026-11-27 07:55 北京时间",

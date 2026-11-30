@@ -46,6 +46,7 @@ from fetch_kline_data import (
     InstrumentSpec, bar_close_change, cash_kline_market, load_instrument_specs,
 )
 import equity_accuracy_page
+import kline_quote_clock
 import non_equity_page
 import equity_research_page
 from quote_sessions import cash_bar_day_filter
@@ -68,6 +69,7 @@ REQUIRED_SENTINEL_FILES: tuple[str, ...] = (".nojekyll",)
 
 # Core site artifacts that MUST exist and be non-empty.
 REQUIRED_NONEMPTY_FILES: tuple[str, ...] = (
+    "assets/kline-quote-clock.json",
     "index.html",
     "charts.html",
     "channels.html",
@@ -3713,6 +3715,17 @@ def run_gate_s7(
             errors.append(f"[S7] K-line catalog and disclosed failures must account for at least {MIN_PUBLISHED_INSTRUMENTS} instruments")
         if expected_specs is not None:
             check_s7_roster(expected_specs, catalog_rows, failure_rows, shards, errors)
+            clock_path = site_dir / "assets/kline-quote-clock.json"
+            if clock_path.is_file() and generated is not None:
+                try:
+                    clock = json.loads(clock_path.read_bytes())
+                    expected_clock = kline_quote_clock.describe(
+                        manifest, expected_specs, calendar_overrides, expected_cutoff
+                    )
+                    if clock != expected_clock:
+                        errors.append("[S7] K线读数的日期或交易时段与该分片及挂牌日历不同")
+                except (ValueError, TypeError, KeyError, OSError) as exc:
+                    errors.append(f"[S7] K线读数时点说明无法复核: {exc}")
 
     # Verify A-share multi-index priority: idx_sh000001 (上证指数) MUST be priority #1!
     a_indices = [c for c in catalog if isinstance(c, dict) and c.get("group") == "a_index"]

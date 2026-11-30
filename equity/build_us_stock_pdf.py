@@ -25,73 +25,6 @@ from pdf_common import (
 OUT_DIR = BASE_DIR
 META_PATH = OUT_DIR / "report_meta_us_stock.json"
 
-DEFAULT_U3_CALM = [
-    ("大银行之间借钱是否顺畅？", "非常顺畅 (+0.01%)", "传统银行体系没出事，美联储暂不急着降息救市"),
-    ("优质大企业发债贵不贵？", "基本正常 (+0.9%)", "好公司借钱成本可控，未现 2008 式全面金融危机"),
-    ("大盘债券违约保险指数", "偏稳 (60–65点)", "超过 80 点才会逼美联储转向，目前尚未触线"),
-    ("广义高收益债平均水平", "表面尚可 (+3.5%)", "大盘均值看似平稳，但最底层企业其实已亮红灯"),
-]
-
-DEFAULT_U3_CRACKS = [
-    ("最弱企业借钱利息（CCC 级）", "冲向 18%（爆表）", "较国债加价扩至 13.5%–14.0%，创 2020 年来最差"),
-    ("借钱买显卡的科尔韦夫", "违约险破 1,232 点", "背 470 亿美元债，债主已按高违约风险打 8 折甩卖"),
-    ("甲骨文（ORCL）AI 基建债", "违约险逼近 328 点", "新墨西哥机房发不可抗力，长债破 8%、贷款打九折"),
-    ("私募影子银行赎回挤兑", "Blue Owl 遭 39% 挤兑", "触发季度 5% 赎回上限，北京 12/02 12:59 黑石迎大考"),
-    ("美联储隔夜逆回购池", "仅剩 3.01 亿美元", "11/30 晚 2,180 亿美债交割抽血时缓冲垫消失"),
-    ("美国比特币基金流向", "11 月流出 47.1 亿", "11/23 连流 5 日创单月纪录，11/24 链上估算再撤 6.14 亿"),
-]
-
-DEFAULT_U4_CARDS = [
-    {
-        "header": "11/25–11/28（感恩节周）",
-        "color": "#ea580c",
-        "bg": "#fff7ed",
-        "border": "#fb923c",
-        "items": [
-            ("• 11/23 CMS 药价已提前落地", "#047857", True),
-            ("• 11/25 21:30 美国核心通胀PCE", "#9a3412", True),
-            ("• 11/26 休市 / 11/27 股债半日", "#7c2d12", False),
-            ("• 防薄盘洗盘与戴尔盘后消化", "#7c2d12", False),
-        ],
-    },
-    {
-        "header": "11/30–12/12（抽血 + 加息）",
-        "color": "#dc2626",
-        "bg": "#fef2f2",
-        "border": "#f87171",
-        "items": [
-            ("• 11/30 晚 2,180 亿美债交割", "#991b1b", True),
-            ("• 12/01–04 英伟达听证+10-Q/黑石", "#7f1d1d", True),
-            ("• 12/10 03:00 沃什联储加息大考", "#991b1b", True),
-            ("• 12/12 13:00 美国政府停摆大限", "#991b1b", True),
-        ],
-    },
-    {
-        "header": "12/14–12/19（最后暴风眼）",
-        "color": "#991b1b",
-        "bg": "#fef2f2",
-        "border": "#b91c1c",
-        "items": [
-            ("• 企业财报前回购暂停（买盘断）", "#7f1d1d", True),
-            ("• 12/17 欧央行 & 英央行议息", "#7f1d1d", False),
-            ("• 12/18 日本央行 2026 第 3 次加息", "#991b1b", True),
-            ("• 12/19 05:00 四巫日衍生品大交割", "#7f1d1d", False),
-        ],
-    },
-    {
-        "header": "12/21–01中（● 主力进场）",
-        "color": "#047857",
-        "bg": "#dcfce7",
-        "border": "#009E73",
-        "items": [
-            ("• 12/21–23 解除科技锁，加 2 成", "#14532d", True),
-            ("• 避开 12/25 圣诞休市", "#166534", False),
-            ("• 优选微软/博通/台积电/电力网", "#14532d", False),
-            ("→ 1 月中旬收官加满约 6 成美股", "#065f46", True),
-        ],
-    },
-]
-
 DEFAULT_U5_BANKS = [
     ("美国银行 BofA（全街最谨慎·12个月）", 7800, "#D55E00"),
     ("加拿大皇家银行 RBC（11月下修·12个月）", 8050, "#ea580c"),
@@ -346,26 +279,14 @@ def svg_chart_u3_credit_split(meta_override: dict | None = None) -> str:
     """Chart U3: 100% Plain-Language Credit Split (Full u3 Override + Verified CCC ~18% & Blue Owl)"""
     cl = load_meta(meta_override).get("chart_live", {})
     u3_nest = cl.get("u3") if isinstance(cl.get("u3"), dict) else {}
-    as_full = clean_svg_text(str(cl.get("as_of_full", "2026-11-25 13:30 北京时间")))
-    calm = u3_nest.get("safe_items") or DEFAULT_U3_CALM
-    cracks = u3_nest.get("risk_items") or DEFAULT_U3_CRACKS
-
-    title_u3 = _norm_chart_title(
-        u3_nest.get("title") or cl.get("u3_title")
-        or "债市揭穿了股市反弹的底细——大银行没事，但借钱建 AI 机房的公司拉响警报"
-    )
-    sub_u3 = html_mod.escape(clean_svg_text(str(
-        u3_nest.get("sub") or cl.get("u3_sub")
-        or "对比“水面之上”（传统金融很稳）与“水面之下”（借高利贷建机房、私募信贷和比特币 ETF 持续失血）"
-    )))
-    takeaway_u3 = html_mod.escape(clean_svg_text(str(
-        u3_nest.get("takeaway") or cl.get("u3_takeaway")
-        or "做债券的债主比炒股的人冷静得多——11/23 甲骨文、科尔韦夫股票暴涨，但它们的债券违约保险费纹丝不动，CCC 级高息债总借钱成本冲向 18%，比特币 ETF 更连 5 日大失血。债主不点头，股市单靠情绪反弹很难一飞冲天。"
-    )))
-    note_u3 = html_mod.escape(clean_svg_text(str(
-        u3_nest.get("note") or cl.get("u3_note")
-        or f"数据口径：美联储金融稳定报告、纽约联储、彭博、穆迪、ICE 美银信用利差与 Farside ETF 资金流，截至 {as_full}。"
-    )))
+    calm = u3_nest.get("safe_items")
+    cracks = u3_nest.get("risk_items")
+    if not calm or not cracks:
+        return missing_chart_data("本期资金与信用指标对照")
+    title_u3 = _norm_chart_title(u3_nest.get("title") or cl.get("u3_title") or "本期资金与信用指标对照")
+    sub_u3 = html_mod.escape(clean_svg_text(str(u3_nest.get("sub") or cl.get("u3_sub") or "两列展示本期核对的指标。")))
+    takeaway_u3 = html_mod.escape(clean_svg_text(str(u3_nest.get("takeaway") or cl.get("u3_takeaway") or "结合各项指标的观察日和适用范围解读。")))
+    note_u3 = html_mod.escape(clean_svg_text(str(u3_nest.get("note") or cl.get("u3_note") or "具体来源见本期报告。")))
 
     lc = ""
     for i, item in enumerate(calm[:4]):
@@ -392,9 +313,9 @@ def svg_chart_u3_credit_split(meta_override: dict | None = None) -> str:
       <svg viewBox="0 0 850 272" width="100%" role="img" aria-label="{title_u3}" font-family="PingFang SC, Hiragino Sans GB, sans-serif" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="850" height="272" fill="#ffffff" rx="6"/>
         <rect x="14" y="10" width="398" height="26" fill="#009E73" rx="4"/>
-        <text x="213" y="27" text-anchor="middle" font-size="9.8" fill="#ffffff" font-weight="700">● 水面之上：传统银行绿灯（美联储暂不急着救市）</text>
+        <text x="213" y="27" text-anchor="middle" font-size="9.8" fill="#ffffff" font-weight="700">第一组观察</text>
         <rect x="432" y="10" width="404" height="26" fill="#D55E00" rx="4"/>
-        <text x="634" y="27" text-anchor="middle" font-size="9.8" fill="#ffffff" font-weight="700">× 水面之下：超 3 万亿 AI 借债、私募与币圈剧烈承压</text>
+        <text x="634" y="27" text-anchor="middle" font-size="9.8" fill="#ffffff" font-weight="700">第二组观察</text>
         {lc}
         {rc}
       </svg>
@@ -408,40 +329,21 @@ def svg_chart_u4_clock(meta_override: dict | None = None) -> str:
     """Chart U4: Beijing-Time Cross-Year Event Clock (Full Nested u4 Override + 12/12 13:00 CST Fix)"""
     cl = load_meta(meta_override).get("chart_live", {})
     u4_nest = cl.get("u4") if isinstance(cl.get("u4"), dict) else {}
-    as_full = clean_svg_text(str(cl.get("as_of_full", "2026-11-25 13:30 北京时间")))
-    horizon_raw = clean_svg_text(str(
-        u4_nest.get("horizon") or cl.get("u4_horizon_label") or "2026 年 11 月下旬至 2027 年 1 月中旬"
-    ))
+    cards = u4_nest.get("cards")
+    if not cards:
+        return missing_chart_data("本期美国市场事件日程")
+    as_full = clean_svg_text(str(cl.get("as_of_full") or "本期截点"))
+    horizon_raw = clean_svg_text(str(u4_nest.get("horizon") or cl.get("u4_horizon_label") or "本期"))
     horizon = html_mod.escape(horizon_raw)
-    tier_s = html_mod.escape(clean_svg_text(str(cl.get("tier_short", "红灯防守期 (1 / 6 分)"))))
-    zone = str(cl.get("us10y_zone", "high")).lower()
-    line1 = html_mod.escape(clean_svg_text(str(cl.get("status_line1", "当前体检仅 1 / 6 分：美国 10 年国债利息高达 4.92%–4.94%（躺赚近 5%），标普反弹后仍压在年线（7,348）下方"))))
-    line2 = html_mod.escape(clean_svg_text(str(cl.get("status_line2", "行动铁律：严禁追高芯片，守约 3 成防守（精算 28%）+ 62% 超短美债 + 10% 存量黄金 = 100%（黄金红灯停新仓 0%，空仓预算暂泊短债）"))))
-    cards = u4_nest.get("cards") or DEFAULT_U4_CARDS
-
-    title_u4 = _norm_chart_title(
-        u4_nest.get("title") or cl.get("u4_title")
-        or f"{horizon_raw}重磅事件密集，12 月 21 日后才是分批增配科技股的更佳窗口"
-    )
-    sub_u4 = html_mod.escape(clean_svg_text(str(
-        u4_nest.get("sub") or cl.get("u4_sub")
-        or "已全部换算为北京时间的跨年排雷轴 ＋ 10 年期美债“地心引力”总开关"
-    )))
-    takeaway_u4 = html_mod.escape(clean_svg_text(str(
-        u4_nest.get("takeaway") or cl.get("u4_takeaway")
-        or "利率就像资产价格的地心引力——现在买无风险 10 年美债能拿近 5% 利息，引力太强，高估值科技股很难直接一飞冲天；等 12 月 18 日美、欧、英、日四大央行议息落地，就是最从容的进场时机。"
-    )))
-    note_u4 = html_mod.escape(clean_svg_text(str(
-        u4_nest.get("note") or cl.get("u4_note")
-        or f"数据口径：美国财政部、美联储、欧英日央行与交易所公开日程，截至 {as_full}。"
-    )))
-
-    if zone == "low":
-        ptr_x, ptr_col, box_bg, box_bd, txt_col = 151, "#009E73", "#f0fdf4", "#86efac", "#166534"
-    elif zone == "mid":
-        ptr_x, ptr_col, box_bg, box_bd, txt_col = 390, "#ca8a04", "#fefce8", "#fde047", "#854d0e"
-    else:
-        ptr_x, ptr_col, box_bg, box_bd, txt_col = 640, "#D55E00", "#fef2f2", "#fca5a5", "#991b1b"
+    tier_s = html_mod.escape(clean_svg_text(str(cl.get("tier_short") or "待核")))
+    rate = cl.get("us10y")
+    rate_label = f"{float(rate):.2f}%" if rate is not None else "待核"
+    line1 = html_mod.escape(clean_svg_text(str(cl.get("status_line1") or "本期未另列状态说明。")))
+    line2 = html_mod.escape(clean_svg_text(str(cl.get("status_line2") or "后续观察条件见本期正文。")))
+    title_u4 = _norm_chart_title(u4_nest.get("title") or cl.get("u4_title") or f"{horizon_raw}美国市场事件日程")
+    sub_u4 = html_mod.escape(clean_svg_text(str(u4_nest.get("sub") or cl.get("u4_sub") or "事件时间统一为北京时间。")))
+    takeaway_u4 = html_mod.escape(clean_svg_text(str(u4_nest.get("takeaway") or cl.get("u4_takeaway") or "核对公告的实际发布时间和结果，再判断对市场的影响。")))
+    note_u4 = html_mod.escape(clean_svg_text(str(u4_nest.get("note") or cl.get("u4_note") or f"本期记录截至 {as_full}。")))
 
     card_specs = [(16, 192, "#64748b"), (226, 198, "#64748b"), (442, 190, "#009E73"), (650, 186, None)]
     cards_svg = ""
@@ -473,18 +375,13 @@ def svg_chart_u4_clock(meta_override: dict | None = None) -> str:
       <div class="chart-sub">{sub_u4}</div>
       <svg viewBox="0 0 850 268" width="100%" role="img" aria-label="{title_u4}" font-family="PingFang SC, Hiragino Sans GB, sans-serif" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="850" height="268" fill="#ffffff" rx="6"/>
-        <text x="16" y="22" font-size="10.0" fill="#0f172a" font-weight="700">A. {horizon}美股关键大考{bjt_tag}与分步上车节奏</text>
+        <text x="16" y="22" font-size="10.0" fill="#0f172a" font-weight="700">A. {horizon}美国市场日程{bjt_tag}</text>
         {cards_svg}
-        <text x="16" y="162" font-size="10.0" fill="#0f172a" font-weight="700">B. 10 年期美债“地心引力”温度条（决定股市贵不贵的总开关 · {tier_s}）</text>
-        <rect x="16" y="173" width="264" height="26" fill="#dcfce7" stroke="#009E73" stroke-width="1.3" rx="4"/>
-        <text x="148" y="190" text-anchor="middle" font-size="9.3" fill="#166534" font-weight="700">● 宽松主升区：国债利息 &lt; 4.5%</text>
-        <rect x="286" y="173" width="206" height="26" fill="#fef9c3" stroke="#ca8a04" stroke-width="1.2" rx="4"/>
-        <text x="389" y="190" text-anchor="middle" font-size="9.3" fill="#854d0e" font-weight="700">▲ 震荡过渡区：4.5% – 4.85%</text>
-        <rect x="498" y="173" width="338" height="26" fill="#fee2e2" stroke="#D55E00" stroke-width="1.4" rx="4"/>
-        <text x="667" y="190" text-anchor="middle" font-size="9.3" fill="#991b1b" font-weight="700">× 高息压制区（&gt;4.85%）：10 年美债近 5%，高价股承压</text>
-        <polygon points="{ptr_x},204 {ptr_x+8},215 {ptr_x-8},215" fill="{ptr_col}"/>
-        <rect x="16" y="218" width="820" height="40" fill="{box_bg}" stroke="{box_bd}" stroke-width="0.9" rx="4"/>
-        <text x="426" y="234" text-anchor="middle" font-size="9.0" fill="{txt_col}" font-weight="700">{line1}</text>
+        <text x="16" y="162" font-size="10.0" fill="#0f172a" font-weight="700">B. 本期利率与风险评级</text>
+        <rect x="16" y="173" width="820" height="26" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" rx="4"/>
+        <text x="426" y="190" text-anchor="middle" font-size="10.0" fill="#1e293b" font-weight="700">美国 10 年期国债收益率 {rate_label}　｜　本期报告采用 {tier_s}</text>
+        <rect x="16" y="218" width="820" height="40" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9" rx="4"/>
+        <text x="426" y="234" text-anchor="middle" font-size="9.0" fill="#1e293b" font-weight="700">{line1}</text>
         <text x="426" y="250" text-anchor="middle" font-size="9.0" fill="#475569">{line2}</text>
       </svg>
       <div class="chart-takeaway"><span class="vtag vt-tip">要</span><strong>一句话看懂这张图：</strong>{takeaway_u4}</div>

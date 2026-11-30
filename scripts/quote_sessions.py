@@ -30,6 +30,13 @@ CASH_QUOTE_SESSIONS = {
     "kr-stock": ("Asia/Seoul", time(15, 30)),
     "in-stock": ("Asia/Kolkata", time(15, 30)),
 }
+# Regular continuous cash session. An indicative or auction update before this time
+# is insufficient to label a date-only price as a regular intraday last trade.
+CASH_REGULAR_OPENS = {
+    "a-share": time(9, 30), "hk-stock": time(9, 30), "us-stock": time(9, 30),
+    "jp-stock": time(9), "tw-stock": time(9), "kr-stock": time(9), "in-stock": time(9, 15),
+    "de-stock": time(9), "fr-stock": time(9), "euro-stock": time(9), "uk-stock": time(8),
+}
 INDEX_QUOTE_MARKETS = {
     "idx_N225": "jp-stock", "idx_TOPIX": "jp-stock", "idx_GDAXI": "de-stock",
     "idx_STOXX50E": "euro-stock", "idx_FCHI": "fr-stock", "idx_FTSE": "uk-stock",
@@ -199,7 +206,7 @@ def _cash_intraday_available(
     zone, regular_close = CASH_QUOTE_SESSIONS[market]
     intraday_time = stamp.astimezone(ZoneInfo(zone)).time()
     early_close = HALF_DAY_CLOSES.get(market) if "half_day" in session_rules else None
-    if not time(9, 30) <= intraday_time <= (early_close or regular_close):
+    if not CASH_REGULAR_OPENS[market] <= intraday_time <= (early_close or regular_close):
         return False
     if early_close is None and market in MORNING_CLOSES:
         return not MORNING_CLOSES[market] < intraday_time < time(13)

@@ -23,6 +23,11 @@ from chart_input import load_gold_json, normalize_chart
 
 BASE_DIR = Path(__file__).resolve().parent
 DAILY_DIR = BASE_DIR / "daily"
+SCRIPTS_DIR = str(BASE_DIR.parent / "scripts")
+if SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
+from markdown_links import replace_inline_links
+
 
 _HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 _VALID_SVG_ANCHORS = frozenset({"start", "middle", "end"})
@@ -170,17 +175,15 @@ def md_inline(text: str) -> str:
 
     s = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
-    def save_link(m):
-        label = _format_inline_styles(m.group(1))
-        url = esc(m.group(2).replace("&amp;", "&"))
+    def save_link(label, target):
+        if not re.fullmatch(r"https?://\S+|(?!file:|javascript:|data:)(?:\.\.?/|/)?[^\s:]+\.(?:md|html)(?:#\S+)?|#[A-Za-z0-9_-]+", target):
+            return None
+        label = _format_inline_styles(label)
+        url = esc(target.replace("&amp;", "&"))
         link_tokens.append(f'<a href="{url}">{label}</a>')
         return f"___LINK_{len(link_tokens)-1}___"
 
-    s = re.sub(
-        r"\[([^\]]+)\]\((https?://[^)\s]+|(?!file:|javascript:|data:)(?:\.\.?/|/)?[^)\s:]+\.(?:md|html)(?:#[^)\s]+)?|#[A-Za-z0-9_-]+)\)",
-        save_link,
-        s,
-    )
+    s = replace_inline_links(s, save_link)
     s = _format_inline_styles(s)
 
     for idx, inner in enumerate(paired_strong):

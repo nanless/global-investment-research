@@ -10,13 +10,13 @@
 [![Workflow](https://img.shields.io/badge/Workflow-10%2B1_Research_%26_Red--Team-7c3aed?style=flat-square)](#三班次节拍与-101-协同流水线--3-slot-schedule--pipeline)
 [![Quality Gates](https://img.shields.io/badge/Quality_Gates-S1--S7_%2B_Dual--Track_Linter-15803d?style=flat-square)](#三道严格质量防线--three-tier-quality-gates)
 
-> 统一覆盖 **Layer 1 7 枚宏观气象与危机熔断邻近条**（含中美 10Y 利差与依据银发〔2026〕42号提示境内业务禁令、本项目配置为 0% 的 BTC 只读流动性温度计）、**Layer 2 对称 `3×2` 六大市场驾驶舱**（**5 核心**：A 股【上证指数 #1 领衔全 12 优先指数】× 港股【中国离岸折价腿，非海外分散】× 美股【8 指数 + 直达 QDII 入口】× **债券/现金与中美利率 `rates_bonds_core`** × 黄金【独立货币避险】 + **1 非美全球卫星 `non_us_global_satellite`**【日/欧/台韩/印 + `164824` 拟议退市风险提示 + 直达 QDII 入口】，同时保持 4 条完整日报正文轨不变）、**231 只全行业龙头零模板化 7 维深研 + 181+ 只正交标注（`asset_class` × `region` × 6 通道）重点 ETF 雷达 + 480+ 标的交互 K 线终端**与**按 4 大执行角色分层的中国大陆 12 大个人多元合规渠道**（渠道 08 显式定名「QDII 跨境基金（场内溢价·直销与支付宝限购）、香港互认与理财通」，10 元起普惠渠道），每日 **`07:30 早报 · 11:30 午报 · 18:00 晚报`（北京时间）** 经共享 `10+1` 调研红队、黄金 SSOT 红灯联防与三道零容忍门禁（含静态站 Gate S1–S7）自动发布至纯网页静态门户。
+> 统一覆盖 **Layer 1 7 枚宏观气象与危机熔断邻近条**（含中美 10Y 利差与依据银发〔2026〕42号提示境内业务禁令、本项目配置为 0% 的 BTC 只读流动性温度计）、**Layer 2 对称 `3×2` 六大市场驾驶舱**（**5 核心**：A 股【上证指数 #1 领衔全 12 优先指数】× 港股【中国离岸折价腿，非海外分散】× 美股【8 指数 + 直达 QDII 入口】× **债券/现金与中美利率 `rates_bonds_core`** × 黄金【独立货币避险】 + **1 非美全球卫星 `non_us_global_satellite`**【日/欧/台韩/印 + `164824` 拟议退市风险提示 + 直达 QDII 入口】，同时保持 4 条完整日报正文轨不变）、**231 只全行业龙头零模板化 7 维深研 + 181+ 只正交标注（`asset_class` × `region` × 6 通道）重点 ETF 雷达 + 480+ 标的交互 K 线终端**与**按 4 大执行角色分层的中国大陆 12 大个人多元合规渠道**（渠道 08 显式定名「QDII 跨境基金（场内溢价·直销与支付宝限购）、香港互认与理财通」，10 元起普惠渠道），每日 **`07:30 早报 · 11:30 午报 · 18:00 晚报`（北京时间）** 经共享 `10+1` 调研红队、黄金 SSOT 红灯联防与三道零容忍门禁（含静态站 Gate S1–S7）完成后发布至纯网页静态门户。每期实际出刊时间见门户，客户端的启用状态、可用额度和检查结果会影响自动出刊。
 >
-> *An institutional-grade, beginner-friendly, web-only multi-asset research monorepo featuring a 7-pill Macro Weather & Crisis Ribbon (incl. CN-US 10Y spread & PBOC `银发〔2026〕42号` 0%-allocation read-only BTC liquidity thermometer), a symmetric 3×2 Six-Market Cockpit (5 Core Markets: A-Share [SSE #1] / HK / US / Rates-Bonds Core / Gold + 1 Unified Non-US Global Satellite, keeping all 4 full daily prose tracks unchanged), 231 zero-template 7-dimension stock dossiers, 181+ orthogonally tagged ETFs (`asset_class` × `region` × 6 channels), 480+ interactive K-line instruments, and 12 MECE China Personal Multi-Asset Channels grouped into 4 execution-role tiers — delivered 3× daily (`07:30` / `11:30` / `18:00` CST) with zero third-party dependencies.*
+> *An institutional-grade, beginner-friendly, web-only multi-asset research monorepo featuring a 7-pill Macro Weather & Crisis Ribbon (incl. CN-US 10Y spread & PBOC `银发〔2026〕42号` 0%-allocation read-only BTC liquidity thermometer), a symmetric 3×2 Six-Market Cockpit (5 Core Markets: A-Share [SSE #1] / HK / US / Rates-Bonds Core / Gold + 1 Unified Non-US Global Satellite, keeping all 4 full daily prose tracks unchanged), 231 zero-template 7-dimension stock dossiers, 181+ orthogonally tagged ETFs (`asset_class` × `region` × 6 channels), 480+ interactive K-line instruments, and 12 MECE China Personal Multi-Asset Channels grouped into 4 execution-role tiers — designed for three daily editions (`07:30` / `11:30` / `18:00` CST) with zero third-party dependencies.*
 
 ---
 
-### 在线门户 8 大核心页面直达 · Live Portal Navigation
+### 在线门户与研究页面 · Live Portal Navigation
 
 | 页面入口 | 在线直达链接 | 核心内容与使用场景 |
 | :--- | :--- | :--- |
@@ -26,15 +26,18 @@
 | **4. 12 大多元渠道与独立详情页** | [channels.html](https://nanless.github.io/global-investment-research/channels.html) | 按 **4 大执行角色分层**呈现中国大陆 12 大个人合规投资渠道总览 + 12 个独立详情页 `channels/<id>.html`（含 10 元起 **QDII 跨境基金（场内溢价·直销与支付宝限购）、香港互认与理财通**）+ 横向「全市场打新工具箱」与「双层风控警示墙」 |
 | **5. 181+ 只重点 ETF 深度雷达** | [etfs.html](https://nanless.github.io/global-investment-research/etfs.html) | 正交标注 **`asset_class` × `region` × 6 大交易通道**（境内场内/离岸美股/境内 QDII/离岸港交所/非 QDII 港股通/爱尔兰 UCITS）的穿透费率、规模、折溢价预警、税负口径、**弹窗交互 K 线**与 7 维配置拆解 |
 | **6. 231 股 7 维龙头筛选器 & 27 对 A/H 矩阵** | [screener.html](https://nanless.github.io/global-investment-research/screener.html) | A 股 76 / 港股 75 / 美股 80 全行业龙头四色锁仓筛选、实时鲜度徽章、**27 对 A/H 溢价与税后股息交互比价矩阵**（含港股通 20% 红利税实算）、**统一自选 `★`** 及 **7 维深度档案 + 安全锚 K 线双视图弹窗** |
-| **7. 公开零篡改记分卡** | [scorecard.html](https://nanless.github.io/global-investment-research/scorecard.html) | 黄金与全球三市可证伪预判事后公开复盘（兑现 / 部分兑现 / 证伪），历史零篡改 |
-| **8. 历史研报与月度档案** | [archive.html](https://nanless.github.io/global-investment-research/archive.html) | 黄金全景主报告（1971–2030）、三市常青旗舰手册与全部历史 **早报 (07:30) · 午报 (11:30) · 晚报 (18:00)** 独立筛选归档 |
+| **7. 公开记分卡** | [scorecard.html](https://nanless.github.io/global-investment-research/scorecard.html) | 查阅黄金与三市的首发判断、修订和事后复盘，区分已公开、待核对和有终值的记录 |
+| **8. 历史研报与月度档案** | [archive.html](https://nanless.github.io/global-investment-research/archive.html) | 黄金全景主报告（1971–2030）、三市常青旗舰手册与全部历史 **早报 (07:30) · 午报 (11:30) · 晚报 (18:00)** 独立筛选归档，另含[专项研究与逐项复核](https://nanless.github.io/global-investment-research/archive.html#research-archive)和 9 份早期原稿 |
+| **9. 股票与行业研究** | [equity-research.html](https://nanless.github.io/global-investment-research/equity-research.html) | 比较三地行业分化、公司证据和首发判断，查看每项观察的日期。 |
+| **10. 股票预测检验** | [equity-accuracy.html](https://nanless.github.io/global-investment-research/equity-accuracy.html) | 按市场、行业和期限比较模型与简单基准，核对误差、适用范围和事前样本。 |
+| **11. 非股票资产研究** | [non-equity-research.html](https://nanless.github.io/global-investment-research/non-equity-research.html) | 查看金价、利率、汇率、基金和个人产品各自的报价、净值或合同口径。 |
 
 ---
 
 ## 交互式 K 线终端与核心产品亮点 · Interactive Terminal & Highlights
 
 - **① 480+ 标的零依赖交互 K 线终端（`charts.html` + 首页 6 市场切换区 + `kline.js` + `fetch_kline_data.py`）**
-  100% 原生 ES6 双层 HiDPI `<canvas>` 引擎，零外部 CDN 依赖；通过 `scripts/fetch_kline_data.py --scope all` 经多源官方/交易所公开接口（腾讯 `fqkline`/`usfqkline`、新浪期货/外汇/北交所/美股、FT 批量 POST 覆盖爱尔兰 UCITS、上金所 `Dailyhq`、中债/美国财政部官方利率 CSV、CBOE VIX CSV、Coinbase）生成 **480+ 标的**（含 9 大非美全球指数、中国国债 2Y/10Y/30Y 收益率、中证 REITs `932047`/`932006`、港股 `HSCI`/`HSAHP`、`EURUSD`/`GBPUSD`/`USDHKD`、181+ ETF 与 231 只个股）静态分片 JSON，实现全站毫秒级同源加载。支持 **`MA` / `BOLL` / `EMA` / 基本面 `安全锚` 叠加**、**`VOL` / `MACD` / `RSI` / `KDJ` / `ATR` / `BIAS` 副图**、`红涨绿跌`/`绿涨红跌` 一键切换，并内置受黄金红灯锁约束的 **「技术面 10 秒白话体检条」**（仅客观状态描述，零主动买入诱导词）。
+  100% 原生 ES6 双层 HiDPI `<canvas>` 引擎，零外部 CDN 依赖；通过 `scripts/fetch_kline_data.py --scope all` 读取交易所、公共机构及商业行情提供方的公开接口（腾讯 `fqkline`/`usfqkline`、新浪期货/外汇/北交所/美股、FT 批量 POST 覆盖爱尔兰 UCITS、上金所 `Dailyhq`、中债/美国财政部官方利率 CSV、CBOE VIX CSV、Coinbase）生成 **480+ 标的**（含 9 大非美全球指数、中国国债 2Y/10Y/30Y 收益率、中证 REITs `932047`/`932006`、港股 `HSCI`/`HSAHP`、`EURUSD`/`GBPUSD`/`USDHKD`、181+ ETF 与 231 只个股）静态分片 JSON，由门户按需读取同站数据。支持 **`MA` / `BOLL` / `EMA` / 基本面 `安全锚` 叠加**、**`VOL` / `MACD` / `RSI` / `KDJ` / `ATR` / `BIAS` 副图**、`红涨绿跌`/`绿涨红跌` 一键切换，并内置受黄金红灯锁约束的 **「技术面 10 秒白话体检条」**（仅客观状态描述，零主动买入诱导词）。
 - **② 对称 `3×2` 六大市场驾驶舱与全球多指数优先级矩阵（5 核心 + 1 非美全球卫星）**
   - **核心 1 · A 股（12 指数）**：**上证指数（`000001`）#1 领衔** → 沪深 300（`000300`）→ 深证成指（`399001`）→ 中证 A500（`000510`）→ 上证 50（`000016`）→ 创业板指（`399006`）→ 科创 50（`000688`）→ 中证 500 → 中证 1000 → 中证红利 → 北证 50 → 中证转债；
   - **核心 2 · 港股（5 基准 · 中国离岸折价腿，非海外分散）**：恒生指数（`HSI`）→ 恒生科技（`HSTECH`）→ 恒生国企（`HSCEI`）→ 恒生综合（`HSCI`）+ AH 溢价（`HSAHP`）；
@@ -48,7 +51,7 @@
   - **全站统一自选清单 `★`**：跨首页、`screener.html`、`etfs.html`、`charts.html` 共享 `localStorage` 自选并支持 URL 哈希跨设备一键分享；
   - **27 对 A/H 溢价与税后股息交互比价矩阵**：用同日行情和汇率计算溢价。已核公告口径且适用港股通个人股息税的记录按 20% 测算，待确认的分派和源头扣缴单独标明。
 - **④ 小白三层漏斗 × 黄金 SSOT 跨轨互斥锁 × 100% 零第三方依赖**
-  全站落实 **「30 秒红绿灯白话结论 → 10 万/1 万元钱包实算与三步怎么买 → 机构级 7 维硬核证据」** 与 **48 词全站术语浮窗 + WCAG 深浅色模式**；`gold/data_snapshot.json` 拥有全仓库唯一写入权，红灯期由 Gate C2 + Gate S6/S7 跨轨阻断全站任何新买黄金指令与金矿标绿；所有构建、几何防撞、K 线抓取与质检脚本 100% 仅用 **Python 3.12+ 标准库** 与原生 JS/CSS，零离线二进制附件。
+  全站落实 **「30 秒红绿灯白话结论 → 10 万/1 万元钱包实算与三步怎么买 → 机构级 7 维硬核证据」** 的阅读顺序，并提供站内术语解释和深浅色模式。黄金行情与行动灯统一取自 `gold/data_snapshot.json`，红灯期由 Gate C2 + Gate S6/S7 跨轨阻断全站任何新买黄金指令与金矿标绿；所有构建、几何防撞、K 线抓取与质检脚本 100% 仅用 **Python 3.12+ 标准库** 与原生 JS/CSS，零离线二进制附件。
 
 ---
 
@@ -120,7 +123,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | **防线 1：黄金源稿与双快照** | `gold/lint_readability.py --strict` | **Gates 0–5** + `edition_validation.py`：11 个 `DAILY_*` 组件（含 `DAILY_VISUAL`）Schema 与导语信号/噪音计数校验、升级版三档词表与全篇零内部词/说教口号、感叹号与 13 煽动词、加粗 ≤14% 与零裸数字反引号、三班次（07:30/11:30/18:00）`[-5m, +6h]` 宽限与四关精确复算、外置日历、记分卡与 RSI ≤180 行 |
 | **防线 2：全球权益、21 图与跨轨锁** | `equity/lint_equity.py --strict` | **Gates 0–5 / Gate 3B / Cross-Project Gates C1–C3**：21 张 SVG 演练零重叠与 `CHART_A2` 期货贴水正负符号校验、附表二与 231 股 `deep_dossiers.json` 100% 闭环、12 大渠道与 181+ 正交标注 ETF 完整性及跨库费率一致性（含 `511380` 0.20% vs `511180` 0.30%）、A/H 物理一致、3 项已证伪税费误导拦截、跨项目黄金 SSOT 6h 校验与红灯全载体互斥锁、期铜传导与 `INDEX.md` 零死链 |
-| **防线 3：纯网页静态站、几何与 K 线门禁** | `scripts/lint_site.py _site --strict` | **Gates S1–S7** + `scripts/svg_geometry.py`：HTML 结构与内部链接完整性、禁用任何离线二进制附件链接、全站（含所有 `.json`）零本地路径/密钥/内部工程词泄露、首页 7 枚宏观气象条 + 对称 `3×2` 六大市场驾驶舱 + 钱包试算 + 4 大执行角色 12 渠道概览卡 + 181+ ETF 概览卡强制核验、全站黄金红灯互斥锁、SVG 文本边界框几何零碰撞，以及 **Gate S7 全市场 480+ K 线分片与 `charts.html` 完整性校验** |
+| **防线 3：纯网页静态站、几何与 K 线门禁** | `scripts/lint_site.py _site --strict` | **Gates S1–S7** + `scripts/svg_geometry.py`：HTML 结构与内部链接完整性、禁用任何离线二进制附件链接、全站（含所有 `.json`）零本地路径/密钥/内部工程词泄露、首页 7 枚宏观气象条 + 对称 `3×2` 六大市场驾驶舱 + 钱包试算 + 4 大执行角色 12 渠道概览卡 + 181+ ETF 概览卡强制核验、全站黄金红灯互斥锁、SVG 文本边界框几何零碰撞，以及 **Gate S7 全市场 480+ 条 K 线目标序列、分片文件与 `charts.html` 完整性校验** |
 
 ---
 
@@ -169,7 +172,7 @@ flowchart TD
 | 公司与事件 | 行业成分、研究归类、未知分别记录。发行人和上市证券分开，业务指标引用报表原件。日历摘录保留原文及其证据等级，预告、传闻、执行及澄清各用自己的可见时刻。 |
 | 前瞻检验 | 公开预测和内部试验有独立版本。价格区间用到期收盘核对，联合条件逐项判断，单一二元事件概率用布里尔分数与预设基准比较。历史模型逐期用过去数据拟合，行业 5 日和 20 日试验使用互不重叠的测试窗口。 |
 
-手工更新在仓库根目录执行，需 Python 3.12 或以上。日期和带时区的截点按实际需要设置。门户构建只读取本地证据。
+下方演示 2026 年 11 月 30 日的研究命令，需在仓库根目录用 Python 3.12 或以上执行。新班使用上文的统一取数入口，它按当地交易日选择日期。手工试算时要替换示例中的观察截点与行业日期范围；门户构建只读取本地证据。
 
 ```bash
 python3 scripts/market_observations.py --refresh
@@ -238,8 +241,7 @@ python3 scripts/lint_site.py _site --strict
 # 1. 运行全链路零依赖回归测试
 python3 -m unittest discover -s tests
 
-# 2. 抓取全市场 480+ 标的静态分片 K 线、构建纯网页静态门户并执行 S1–S7 严格门禁
-python3 scripts/fetch_kline_data.py --scope all
+# 2. 用仓内留存的当期行情构建门户并运行网页检查
 python3 scripts/build_site.py --out _site
 python3 scripts/lint_site.py _site --strict
 
@@ -248,42 +250,28 @@ python3 -m http.server -d _site 8000
 ```
 
 ```bash
-# 4. 源稿排期计划与双轨严格门禁（支持 0730 / 1130 / 1800 三班次）
-python3 equity/lint_equity.py --plan <YYYY-MM-DD_HHMM>
-python3 gold/lint_readability.py --strict gold/daily/<YYYY-MM-DD_HHMM_班次_黄金深度研报.md>
-python3 equity/lint_equity.py --strict
+# 查看仓内当前期号的排期，检查黄金和权益源稿
+edition=$(python3 -c 'import json; print(json.load(open("equity/state/market_state.json"))["edition_id"])')
+python3 equity/lint_equity.py --plan "$edition"
 python3 scripts/publish_site.py --check-manuscripts
 
-# 5. 大文件、增长型账本与月初跨月滚存原子命令（防 300s 超时）与纯网页发布
+# 查看数据库和独立审稿范围，演练构建与定时模板
 python3 scripts/patch_state_dbs.py --inspect channels
 python3 scripts/patch_state_dbs.py --inspect review-candidate
-python3 scripts/patch_state_dbs.py --apply --dry-run
-python3 scripts/patch_state_dbs.py --prepend-gold-ledgers --dry-run
-python3 scripts/patch_state_dbs.py --prepend-equity-audit --dry-run
-python3 scripts/patch_state_dbs.py --append-gold-rsi --dry-run
-python3 scripts/patch_state_dbs.py --append-equity-rsi --dry-run
-python3 scripts/patch_state_dbs.py --rollover-equity-month --dry-run
-python3 scripts/patch_state_dbs.py --archive-gold-ledgers --dry-run
 python3 scripts/publish_site.py --dry-run
-python3 scripts/publish_site.py --no-push
-python3 scripts/publish_site.py --edition-token <token>
-python3 scripts/edition_run.py complete <token>
-
-# 6. 本机三班次定时模板安装（07:30/11:30/18:00 · 56 项精确预授权）、漂移校验与运行锁查看
 python3 scripts/install_sidecars.py --dry-run
-python3 scripts/install_sidecars.py
-python3 scripts/install_sidecars.py --check
-python3 scripts/install_sidecars.py --check-runtime
 python3 scripts/edition_run.py status
-
-# 7. 用本机 Python 3.12+ 为现有三个班次同步共享提示词并读回复验
-"$HOME/miniforge3/bin/python3" scripts/install_sidecars.py --update-prompts
-"$HOME/miniforge3/bin/python3" scripts/install_sidecars.py --check-prompts
 ```
+
+新班完成权益稿后运行 `python3 scripts/fetch_kline_data.py --scope all` 刷新行情分片，再执行当班研究收尾和发布检查。本命令会写入行情库，并保留实际刷新时间。预览已发布的历史版本可直接使用上面的本地构建命令。
+
+维护者处理账本及月度滚存时，先按[统一班次流程](automations/unified-edition.prompt.md)准备对应补丁，再在补丁命令末尾加 `--dry-run` 预演。正式发布使用 `begin` 返回的当班令牌，在发布阶段调用 `publish_site.py --edition-token` 并传入该令牌，再用 `edition_run.py complete` 核验同一令牌。`publish_site.py --no-push` 会创建本地 Git 提交。
+
+单独维护定时任务时，`scripts/install_sidecars.py --check` 检查模板文件，`--check-runtime` 检查客户端启用状态与权限，`--check-prompts` 只读核对提示词。执行安装或 `--update-prompts` 会写入本机配置。
 
 状态补丁和 K 线刷新在替换文件前把回滚记录写入 Git 工作区管理目录。进程异常结束后，构建、发布和监测会等待恢复。重新执行中断的写命令，先恢复上一份完整数据，再继续更新。K 线刷新覆盖不足时保留上次完整分片。预取服务并行，单个批量源断开时跳过逐标的回补。抓取有全批预算，命令最多等待 260 秒；发生超时后按输出判断是否需要恢复事务，当班清单未生成则停止发布。若单个行情源返回的有效历史比缓存短，保留该标的原序列并披露原因。爱尔兰 UCITS 行情取对应交易所价位序列；断源时沿用同一挂牌口径的缓存并标注，空缓存则披露缺失。基金表现或净值不进入该挂牌的 K 线。
 
-定时发布按期号单向推进。同一期可发布代码或内容勘误，较早的现行快照会被拦截。新版部署由 CI 生成 `assets/release.json`。`edition_run.py complete` 核对对应 Actions 作业，并逐个比对公网首页、四市最新日报、四份旗舰、渠道总览和 12 个详情页、ETF、选股器、新手指南、档案索引、记分卡及 K 线资源的发布摘要。支持 gzip 的连接按解码后完整文件的 SHA-256 校验。Actions 查询和公网文件校验有独立时限。恢复同一推送时保留最早保存凭证的时间，重复结案复用该提交的已存凭证。推送后登记前中断时，下班先核验同仓 `origin/main`；确认准确提交后补登记并继续验收。远端不可核或提交不同则继续保留原锁。公网返回旧版、混合资源或读取超时时，班次保留推送凭证并等待验收。
+定时发布按期号单向推进。同一期可发布代码或内容勘误，较早的现行快照会被拦截。构建时生成 `assets/release.json`。第 6 版清单包括各入口页、每篇日期版日报、专项研究、K 线行情分片和报价时点说明。构建端与验收端都逐项核对档案索引中的报告。运行 `edition_run.py complete` 会核实对应 Actions 部署作业，分批下载清单里的公网内容，对完整文件计算 SHA-256，并在结束时重读清单。使用 gzip 时按解码后的字节计算，历史部署仍按其使用的清单版本验收。Actions 查询和公网文件校验有独立时限。恢复同一推送时保留最早保存凭证的时间，重复结案复用该提交的已存凭证。推送后登记前中断时，下班先核验同仓 `origin/main`；确认准确提交后补登记并继续验收。远端不可核或提交不同则继续保留原锁。公网返回旧版、混合资源或读取超时时，班次保留推送凭证并等待验收。
 
 独立审稿回执将稿件原句、事实或推论类型、原始证据链接和复核结果绑定到候选版本。政策简报可用 `source_urls` 补充主链接 `source_url`。从 2026 年 11 月 29 日起，每篇新稿分别核对事实、复算与条件性推论。`published_policy_briefs` 列出首页和四市最新日报的公开简报，逐张核对完整摘要，并对该卡的主链接和每个补充链接单独记录事实核验。候选摘要同时绑定历史日报，`changed_historical_manuscripts` 列出须复核的增删改，纯原样月归无需重审。改稿后重新生成摘要、完成复核再发布。两轨通过 `previous_backfills` 对账上次发布的待补事项，同班修订也须对账；移除、改期或改写内容须登记原证和复查结果。核销须关联当班已核的原句、文件和同一来源。网页上的下次复查时间是复查计划。
 
@@ -319,7 +307,7 @@ cp automations/notify.example.json ~/.config/global-investment-research/notify.j
 chmod 600 ~/.config/global-investment-research/notify.json
 ```
 
-> **合规安全承诺（零封号风险）**：原生支持 **WxPusher**、**企业微信群机器人（Webhook）**、**PushPlus**、**Server酱（Turbo）** 四大官方/合规 HTTPS 推送通道，**绝不依赖任何个人微信协议 Hook、非官方桌面外挂或模拟登录**，零个人微信封号风险。
+> 支持 WxPusher、企业微信群机器人、PushPlus 和 Server 酱（Turbo）。工具使用所选服务的 HTTPS 接口，投递结果以接口回执为准。
 
 ### 2. 常用运行命令（体检 · 演练 · 常驻守护 · 开机自启）
 
@@ -374,7 +362,7 @@ global-investment-research/
 │   ├── publish_site.py / edition_run.py / install_sidecars.py
 │   ├── realtime_monitor.py          # 本机伴随实时行情/政策/时政监测守护引擎（只读消费 SSOT，去重落 .git/realtime-monitor.sqlite3）
 │   ├── wechat_notify.py             # 合规微信推送分发器（WxPusher/企业微信机器人/PushPlus/Server酱，密钥外置 ~/.config）
-│   └── web_assets/                  # WCAG 深浅色样式 + app.js（48 词术语浮窗/钱包试算/自选 ★/AH 比价）+ kline.js（双层 Canvas K 线引擎）
+│   └── web_assets/                  # 深浅色样式 + app.js（48 词术语浮窗/钱包试算/自选 ★/AH 比价）+ kline.js（双层 Canvas K 线引擎）
 ├── tests/                           # 全链路零依赖回归测试集
 └── .github/workflows/deploy-pages.yml
 ```

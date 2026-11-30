@@ -18,12 +18,17 @@ def missing_chart_data(title: str) -> str:
         f'<div class="chart-box"><div class="chart-title">{title}</div>'
         '<svg viewBox="0 0 640 48" role="img" aria-label="本期数据未提供" '
         'xmlns="http://www.w3.org/2000/svg"><text x="16" y="29" font-size="14" '
-        'fill="#475569">本期未附可复核数据，请参阅行业研究页的带日期记录。</text></svg></div>'
+        'fill="#475569">本期未附可复核数据，已有的观察和日期见正文。</text></svg></div>'
     )
 
 
 BASE_DIR = Path(__file__).resolve().parent
 DAILY_DIR = BASE_DIR / "daily"
+SCRIPTS_DIR = str(BASE_DIR.parent / "scripts")
+if SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, SCRIPTS_DIR)
+from markdown_links import replace_inline_links
+
 
 # Strip color-emoji ranges cleanly while preserving U+2610 (☐ ballot box) for checklists.
 _EMOJI_STRIP_RE = re.compile(
@@ -231,22 +236,21 @@ def md_inline(text: str) -> str:
         code_tokens.append(f'<code class="inline-code">{m.group(1)}</code>')
         return f"___CODE_{len(code_tokens)-1}___"
 
-    def save_link(m):
-        lbl_raw = m.group(1)
+    def save_link(lbl_raw, target):
         lbl_raw = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", lbl_raw)
         lbl_raw = re.sub(r"(?<![A-Za-z0-9_])\*(?!\s|ST)([^*\n]+?)(?<!\s)\*(?![A-Za-z0-9_])", r"<em>\1</em>", lbl_raw)
         lbl = html_vector_badges(lbl_raw)
-        raw_href = html_mod.unescape(m.group(2)).strip()
+        raw_href = html_mod.unescape(target).strip()
         if raw_href.lower().startswith(("file:", "javascript:", "data:")):
             return lbl
         if not re.match(r"^(?:https?://|\.\.?/|#[A-Za-z0-9_.:-]+$)", raw_href, flags=re.IGNORECASE):
-            return m.group(0)
+            return None
         href = html_mod.escape(raw_href, quote=True)
         link_tokens.append(f'<a href="{href}" class="md-link">{lbl}</a>')
         return f"___LINK_{len(link_tokens)-1}___"
 
     text = re.sub(r"`([^`]+)`", save_code, text)
-    text = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", save_link, text)
+    text = replace_inline_links(text, save_link)
     text = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", text)
     text = re.sub(r"(?<![A-Za-z0-9_])\*(?!\s|ST)([^*\n]+?)(?<!\s)\*(?![A-Za-z0-9_])", r"<em>\1</em>", text)
     text = html_vector_badges(text)

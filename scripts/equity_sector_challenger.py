@@ -143,7 +143,10 @@ def input_data(root):
         source = audit.read_inputs(root, pointer)
         store = json.loads((root / sw.FILE).read_bytes())
         watch = json.loads((root / DRIVERS).read_bytes())["industries"]
-        edition = json.loads((root / STATE).read_bytes())["edition_id"]
+        state = json.loads((root / STATE).read_bytes())
+        if source["observation_cutoff"] != state["as_of_cst"]:
+            raise ValueError("行业行情与本期权益截点不同")
+        edition = state["edition_id"]
     cutoff = source["observation_cutoff"]
     sw.validate(store)
     sw_days = sw.materialize(
@@ -541,11 +544,12 @@ def refresh(root=ROOT):
     fingerprint = audit.digest(raw)
     report = make_report(source, supp, fingerprint)
     with state_write_lock(root):
+        current_state = json.loads((root / STATE).read_bytes())
         if (
             json.loads((root / audit.REPORT).read_bytes())["input_sha256"]
             != supp["input_sha256"]
-            or json.loads((root / STATE).read_bytes())["edition_id"]
-            != supp["edition_id"]
+            or current_state["edition_id"] != supp["edition_id"]
+            or current_state["as_of_cst"] != source["observation_cutoff"]
         ):
             raise ValueError("计算期间已换版，请重试")
         path = root / supplement_path(fingerprint)
@@ -564,6 +568,12 @@ def check(root=ROOT):
     root = Path(root).resolve()
     with state_read_lock(root):
         saved = json.loads((root / REPORT).read_bytes())
+        state = json.loads((root / STATE).read_bytes())
+        pointer = json.loads((root / audit.REPORT).read_bytes())
+        if (saved["edition_id"] != state["edition_id"]
+                or saved["observation_cutoff"] != state["as_of_cst"]
+                or saved["input_sha256"] != pointer["input_sha256"]):
+            raise ValueError("行业试验的期号、截点或行情已过时")
         source = audit.read_inputs(root, saved)
         key = saved["supplement_sha256"]
         raw = (root / supplement_path(key)).read_bytes()

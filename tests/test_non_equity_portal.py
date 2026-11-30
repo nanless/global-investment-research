@@ -8,6 +8,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class NonEquityRender(unittest.TestCase):
+    def test_reader_opens_the_same_london_listing_and_latest_fee_document(self):
+        api = "https://markets.ft.com/data/chartapi/series"
+        row = {"code": "IB01", "price": {"url": "https://example.com/price"},
+               "alternate": {"name": "金融时报伦敦日线", "url": api}, "nav": [],
+               "fee_sources": [
+                   {"as_of": "2025-12-31", "source_url": "https://example.com/expired"},
+                   {"as_of": "2026-09-30", "source_url": "https://example.com/fee"},
+               ]}
+        html = page.fund_source_links(row)
+        self.assertIn("tearsheet/historical?s=IB01:LSE:USD", html)
+        self.assertIn("https://example.com/fee", html)
+        self.assertNotIn("example.com/expired", html)
+        self.assertNotIn("chartapi/series", html)
+        self.assertEqual(row["alternate"]["url"], api)
+
     def test_unavailable_bank_and_institution_sources_remain_readable(self):
         data = commodities.load_verified(ROOT)
         review = data["gold_review"]

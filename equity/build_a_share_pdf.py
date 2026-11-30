@@ -22,22 +22,10 @@ from pdf_common import (
     svg_shape,
 )
 
+from report_corrections import a1_requires_edition_history, a1_weekly_review
+
 OUT_DIR = BASE_DIR
 META_PATH = OUT_DIR / "report_meta_a_share.json"
-
-DEFAULT_A_INDICES = [
-    ("科创50 (芯片权重)", 1.81, "#c2410c"),
-    ("科创综指 (硬科技)", 1.16, "#c2410c"),
-    ("上证50 (超大盘)", 0.45, "#c2410c"),
-    ("上证指数 (大盘)", 0.27, "#c2410c"),
-    ("沪深300 (蓝筹)", 0.14, "#c2410c"),
-    ("创业板指 (成长股)", -0.05, "#0f766e"),
-    ("北证50 (小微成长)", -0.22, "#0f766e"),
-    ("中证1000 (小盘股)", -0.23, "#0f766e"),
-    ("中证500 (中盘股)", -0.27, "#0f766e"),
-    ("深证成指", -0.29, "#0f766e"),
-    ("中证红利 (000922)", -0.81, "#0f766e"),
-]
 
 _A2_COOL_COLORS = frozenset({
     "#0f766e", "#009e73", "#115e59", "#15803d", "#16a34a",
@@ -47,64 +35,6 @@ _A2_WARM_COLORS = frozenset({
     "#c2410c", "#d55e00", "#b91c1c", "#dc2626", "#ef4444",
     "#9f2326", "#c94a4a", "#dc5c4b", "#e67e22", "#f0934b",
 })
-
-DEFAULT_A_FUTURES = [
-    ("小盘股期货 (中证1000 · IM)", 18.0, "11/24 官结 5,730.2（年化贴水 -18.0%，减仓 2.8 万手）", "空头压力仍重但开始减仓，严禁追小盘题材", "#D55E00", "#fef2f2"),
-    ("中盘股期货 (中证500 · IC)", 19.7, "11/24 官结 6,033.4（年化贴水 -19.7%，减仓 1.5 万手）", "中盘贴水最深，对冲资金谨慎，维持逢高减仓思路", "#D55E00", "#fef2f2"),
-    ("大蓝筹期货 (沪深300 · IF)", 14.2, "11/24 官结 3,921.0（前 20 席位晚刊核验）", "大蓝筹贴水相对温和，紧盯 4,025 点 4 年成本线", "#0072B2", "#eff6ff"),
-    ("超大盘期货 (上证50 · IH)", 14.5, "11/24 官结 2,747.0（前 20 席位晚刊核验）", "银行高股息与国家队护盘托底，防守韧性居前", "#009E73", "#f0fdf4"),
-]
-
-DEFAULT_A4_CARDS = [
-    {
-        "header": "11/25–11/30（先防波动）",
-        "color": "#ea580c",
-        "bg": "#fff7ed",
-        "border": "#fb923c",
-        "items": [
-            ("• 11/25 央行净投放 +3,210 亿稳跨月", "#7c2d12", True),
-            ("• 11/28 商务部暂缓对美两用禁令", "#7c2d12", False),
-            ("• 11/30 保证金降 80% + 剔 22 股", "#9a3412", True),
-            ("→ 平稳后试探加 0.5 成(红利+转债)", "#047857", True),
-        ],
-    },
-    {
-        "header": "12/01–12/18（解禁+外围议息）",
-        "color": "#dc2626",
-        "bg": "#fef2f2",
-        "border": "#f87171",
-        "items": [
-            ("• 12/04 恒生系列季检(恒科 30→50)", "#7f1d1d", False),
-            ("• 12 月 4,742 亿年内最大解禁", "#991b1b", True),
-            ("• 12/11–14 宽基与红利低波调规", "#7f1d1d", False),
-            ("• 12/10–18 美欧英日密集议息", "#991b1b", True),
-        ],
-    },
-    {
-        "header": "12/21–12/24（● 主攻窗口）",
-        "color": "#009E73",
-        "bg": "#f0fdf4",
-        "border": "#4ade80",
-        "items": [
-            ("• 外围议息与交割风暴全落地", "#166534", True),
-            ("• 12/24 港半日/避 12/25 港休市", "#166534", False),
-            ("→ 股票加至 5.2 成(解封硬科技)", "#065f46", True),
-            ("→ 黄金待转黄灯后再分批转入", "#065f46", True),
-        ],
-    },
-    {
-        "header": "2027.01–03（◆ 春季与两会）",
-        "color": "#047857",
-        "bg": "#dcfce7",
-        "border": "#009E73",
-        "items": [
-            ("• 01/10 中美关税休战到期大限", "#14532d", True),
-            ("• 01/27 严避长鑫 550 亿大解禁", "#dc2626", True),
-            ("• 03 月全国两会定调财政赤字", "#14532d", True),
-            ("→ 顺风站稳年线满配 5.8 成股票", "#065f46", False),
-        ],
-    },
-]
 
 DEFAULT_A7_POINTS = [
     ("招商银行 7.2x(A折H)",  76, 114, "g", "#009E73",  8,   3, "start"),
@@ -144,20 +74,42 @@ def resolve_flagship_md(meta: dict) -> Path:
 
 def svg_chart_a1_cycles(meta_override: dict | None = None) -> str:
     """Chart A1: Dynamic Proportional Time-Axis 2015-2026+ A-Share Cycles + Collision-Free Labels"""
-    cl = load_meta(meta_override).get("chart_live", {})
+    meta = load_meta(meta_override)
+    cl = meta.get("chart_live", {})
     as_short = html_mod.escape(clean_svg_text(str(cl.get("as_of_short", "11/24收"))))
     as_full = html_mod.escape(clean_svg_text(str(cl.get("as_of_full", "2026-11-24 18:00 北京时间"))))
     cur_yr = float(cl.get("as_of_year_float", 2026.905))
     max_yr = max(2026.90, cur_yr)
-    if any(cl.get(field) is None for field in ("csi300", "sse", "csi300_200w", "sse_200w")):
+    if any(cl.get(field) is None for field in ("csi300", "sse")):
         return missing_chart_data("A 股长期走势与 200 周均线")
-    c3_now = int(round(float(cl["csi300"])))
-    ss_now = int(round(float(cl["sse"])))
-    w300 = int(round(float(cl["csi300_200w"])))
-    wsse = int(round(float(cl["sse_200w"])))
-    dd_pct = ((c3_now - 5064) / 5064.0) * 100.0
-    above_300 = c3_now >= w300
-    above_sse = ss_now >= wsse
+    c3_now = float(cl["csi300"])
+    ss_now = float(cl["sse"])
+    weekly = a1_weekly_review(meta)
+    require_history = a1_requires_edition_history(meta)
+    if not weekly and (require_history or any(cl.get(field) is None for field in ("csi300_200w", "sse_200w"))):
+        return missing_chart_data("A 股长期走势与 200 周均线（缺同期完整周线记录）")
+    if weekly:
+        w300, wsse = (row["value"] for row in weekly)
+        source_links = " · ".join(
+            f'<a href="{html_mod.escape(row["source_url"], quote=True)}">{name}日表</a>'
+            for name, row in zip(("沪深 300", "上证指数"), weekly)
+        )
+        review_label = "均线取" if require_history else "2026 年 12 月 1 日复核均线，取"
+        reference_note = (f'{review_label} {weekly[0]["sample_start"]} 至 {weekly[0]["sample_end"]} '
+                          f'共 200 个完整交易周的周收盘点位。{source_links}')
+        if not require_history:
+            reference_note += (f' 原刊的 {float(cl["csi300_200w"]):,.0f} 和 '
+                               f'{float(cl["sse_200w"]):,.0f} 点分别是两个指数的固定观察线。')
+    else:
+        w300 = float(cl["csi300_200w"])
+        wsse = float(cl["sse_200w"])
+        reference_note = "两条参考线取自本期报告所列数值。"
+    dd_pct = (c3_now / 5064 - 1) * 100
+
+    def position(current: float, reference: float) -> str:
+        if current == reference:
+            return "等于"
+        return "高于" if current > reference else "低于"
 
     raw_pts = [
         ("15.06顶", 2015.46, 5380, 5178),
@@ -202,38 +154,35 @@ def svg_chart_a1_cycles(meta_override: dict | None = None) -> str:
         nodes += f'<circle cx="{x}" cy="{ys}" r="3.4" fill="#d97706"/>'
 
         if idx == 1:
-            nodes += f'<text x="{x+7}" y="{y3-3}" text-anchor="start" font-size="9.2" fill="#0072B2" font-weight="700" {halo}>{c3:,}</text>'
+            nodes += f'<text x="{x+7}" y="{y3-3}" text-anchor="start" font-size="9.2" fill="#0072B2" font-weight="700" {halo}>{c3:,.0f}</text>'
         elif idx == 2:
-            nodes += f'<text x="{x+7}" y="{y3+4}" text-anchor="start" font-size="9.2" fill="#0072B2" font-weight="700" {halo}>{c3:,}</text>'
+            nodes += f'<text x="{x+7}" y="{y3+4}" text-anchor="start" font-size="9.2" fill="#0072B2" font-weight="700" {halo}>{c3:,.0f}</text>'
         elif idx == 4:
-            nodes += f'<text x="{x-7}" y="{y3+3}" text-anchor="end" font-size="9.2" fill="#0072B2" font-weight="700" {halo}>{c3:,}</text>'
+            nodes += f'<text x="{x-7}" y="{y3+3}" text-anchor="end" font-size="9.2" fill="#0072B2" font-weight="700" {halo}>{c3:,.0f}</text>'
         elif idx == 6:
-            nodes += f'<text x="{x}" y="{y3-10}" text-anchor="middle" font-size="9.0" fill="#0072B2" font-weight="700" {halo}>{c3:,}</text>'
+            nodes += f'<text x="{x}" y="{y3-10}" text-anchor="middle" font-size="9.0" fill="#0072B2" font-weight="700" {halo}>{c3:,.0f}</text>'
         elif idx == 8:
-            nodes += f'<text x="{x+7}" y="{y3+3}" text-anchor="start" font-size="9.6" fill="#0072B2" font-weight="800" {halo}>{c3:,}</text>'
+            nodes += f'<text x="{x+7}" y="{y3+3}" text-anchor="start" font-size="9.6" fill="#0072B2" font-weight="800" {halo}>{c3:,.0f}</text>'
         else:
-            nodes += f'<text x="{x}" y="{y3-10}" text-anchor="middle" font-size="9.4" fill="#0072B2" font-weight="700" {halo}>{c3:,}</text>'
+            nodes += f'<text x="{x}" y="{y3-10}" text-anchor="middle" font-size="9.4" fill="#0072B2" font-weight="700" {halo}>{c3:,.0f}</text>'
 
         if idx == 0:
-            nodes += f'<text x="{x-4}" y="{ys+15}" text-anchor="middle" font-size="9.0" fill="#b45309" font-weight="600" {halo}>{ss:,}</text>'
+            nodes += f'<text x="{x-4}" y="{ys+15}" text-anchor="middle" font-size="9.0" fill="#b45309" font-weight="600" {halo}>{ss:,.0f}</text>'
         elif idx in (1, 2, 4, 6):
-            nodes += f'<text x="{x}" y="{ys+15}" text-anchor="middle" font-size="9.0" fill="#b45309" font-weight="600" {halo}>{ss:,}</text>'
+            nodes += f'<text x="{x}" y="{ys+15}" text-anchor="middle" font-size="9.0" fill="#b45309" font-weight="600" {halo}>{ss:,.0f}</text>'
         elif idx == 7:
-            nodes += f'<text x="{x-8}" y="{ys+5}" text-anchor="end" font-size="9.0" fill="#b45309" font-weight="700" {halo}>{ss:,}</text>'
+            nodes += f'<text x="{x-8}" y="{ys+5}" text-anchor="end" font-size="9.0" fill="#b45309" font-weight="700" {halo}>{ss:,.0f}</text>'
         elif idx == 8:
-            nodes += f'<text x="{x+7}" y="{ys+5}" text-anchor="start" font-size="9.4" fill="#b45309" font-weight="700" {halo}>{ss:,}</text>'
+            nodes += f'<text x="{x+7}" y="{ys+5}" text-anchor="start" font-size="9.4" fill="#b45309" font-weight="700" {halo}>{ss:,.0f}</text>'
 
-    c3_tag = f"沪深300 4年成本线 {w300:,} ({'已站稳' if above_300 else '上方压力'})"
-    sse_tag = f"上证4年成本线 {wsse:,} ({'已守住' if above_sse else '上方压力'})"
-    title_txt = _norm_chart_title(
-        f"沪深 300 从 2026 年 6 月高点回调 {abs(dd_pct):.1f}%，"
-        + ("已站回“4 年平均成本线”" if above_300 else "进入偏便宜区，但还没站回“4 年平均成本线”")
-    )
+    c3_tag = f"沪深 300 的 200 周均线 {w300:,.2f}"
+    sse_tag = f"上证指数的 200 周均线 {wsse:,.2f}"
+    title_txt = _norm_chart_title(f"沪深 300 较 2026 年 6 月参考点位变动 {dd_pct:+.1f}%")
 
     return f'''
     <div class="chart-box">
       <div class="chart-title">{title_txt}</div>
-      <div class="chart-sub">2015–2026 年 A 股按真实时间跨度绘制的五大轮牛熊拐点（蓝线 = 沪深 300，橙虚线 = 上证指数）</div>
+      <div class="chart-sub">蓝色实线连接沪深 300 的阶段点位，橙色虚线连接上证指数的阶段点位。横线标出本期两条均线。</div>
       <svg viewBox="0 0 850 298" width="100%" role="img" aria-label="{title_txt}" font-family="PingFang SC, Hiragino Sans GB, sans-serif" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="850" height="298" fill="#ffffff" rx="6"/>
         {grid}
@@ -247,12 +196,12 @@ def svg_chart_a1_cycles(meta_override: dict | None = None) -> str:
         <text x="212" y="{y_sse_200w+17}" text-anchor="middle" font-size="9.0" fill="#047857" font-weight="700">{sse_tag}</text>
         {nodes}
         <rect x="64" y="10" width="14" height="4.5" fill="#0072B2"/>
-        <text x="83" y="16" font-size="10.0" fill="#1e293b" font-weight="600">沪深 300（当前 {c3_now:,}，距 2026.06 高点 {dd_pct:+.1f}%）</text>
+        <text x="83" y="16" font-size="10.0" fill="#1e293b" font-weight="600">沪深 300（本期 {c3_now:,.0f}，较 2026.06 参考点 {dd_pct:+.1f}%）</text>
         <rect x="448" y="10" width="14" height="4.5" fill="#d97706"/>
-        <text x="467" y="16" font-size="10.0" fill="#1e293b" font-weight="600">上证指数（当前 {ss_now:,}）</text>
+        <text x="467" y="16" font-size="10.0" fill="#1e293b" font-weight="600">上证指数（本期 {ss_now:,.0f}）</text>
       </svg>
-      <div class="chart-takeaway"><span class="vtag vt-tip">要</span><strong>一句话看懂这张图：</strong>200 周均线约等于过去 4 年大家买股票的平均成本。上证指数守住了成本线（底部有支撑），但核心大盘股（沪深 300）仍差一点没站上 {w300:,} 点——站稳前追高容易撞上解套抛压。</div>
-      <div class="chart-note">数据口径：沪深交易所官方收盘价，截至 {as_full}（横轴严格按实际年份比例绘制）。</div>
+      <div class="chart-takeaway"><span class="vtag vt-tip">要</span><strong>一句话看懂这张图：</strong>沪深 300 {position(c3_now, w300)}本期 200 周均线，上证指数{position(ss_now, wsse)}其 200 周均线。均线取每周末的收盘点位算平均，一个观察时点只能说明当时的位置。</div>
+      <div class="chart-note">点位取自本期报告，截至 {as_full}。横轴按年份绘制，相邻阶段之间的折线省略了期间波动。{reference_note}</div>
     </div>
     '''
 
@@ -261,25 +210,27 @@ def svg_chart_a2_split_and_futures(meta_override: dict | None = None) -> str:
     """Chart A2: Broad Index Divergence (Unified Proportional Scale) + CFFEX Futures Sentiment"""
     cl = load_meta(meta_override).get("chart_live", {})
     a2_nest = cl.get("a2") if isinstance(cl.get("a2"), dict) else {}
-    as_full = html_mod.escape(clean_svg_text(str(cl.get("as_of_full", "2026-11-24 18:00 北京时间"))))
-    idxs = a2_nest.get("indices") or cl.get("indices") or DEFAULT_A_INDICES
-    futs = a2_nest.get("futures") or cl.get("futures") or DEFAULT_A_FUTURES
+    as_full = html_mod.escape(clean_svg_text(str(cl.get("as_of_full") or "本期截点")))
+    idxs = a2_nest.get("indices") or cl.get("indices")
+    futs = a2_nest.get("futures") or cl.get("futures")
+    if not idxs or not futs:
+        return missing_chart_data("本期宽基涨跌与股指期货")
 
     title_a2 = _norm_chart_title(
         a2_nest.get("title") or cl.get("a2_title")
-        or "11/24 科创领涨但中小盘集体回落，中证 1000 期货贴水继续走阔"
+        or "宽基指数涨跌与股指期货"
     )
     sub_a2 = html_mod.escape(clean_svg_text(str(
         a2_nest.get("sub") or cl.get("a2_sub")
-        or "左：11/24 官方宽基涨跌（统一线性比例，▲红涨 ▼青跌） ｜ 右：中金所 12 月主力合约与期现监控"
+        or "左侧为本期各指数涨跌幅，右侧为对应期货合约与现货的价差。"
     )))
     takeaway_a2 = html_mod.escape(clean_svg_text(str(
         a2_nest.get("takeaway") or cl.get("a2_takeaway")
-        or "11/24 科创 50 靠芯片大涨 +1.81%、上证 50 稳涨 +0.45%，但深成指/中证 500/中证 1000 全线回落；中证 1000 期货贴水仍深，印证绝不追小盘题材，大蓝筹期货与前 20 席位晚刊持续跟踪。"
+        or "比较各条宽基指数的方向和幅度，再按合约期限看期货相对现货的折价或升水。"
     )))
     note_a2 = html_mod.escape(clean_svg_text(str(
         a2_nest.get("note") or cl.get("a2_note")
-        or f"数据口径：沪深北交易所 11/24 官方收盘与中金所 12 月主力合约数据，截至 {as_full}。"
+        or f"数据取自本期指数及期货合约记录，截至 {as_full}。"
     )))
 
     x0 = 192
@@ -345,7 +296,7 @@ def svg_chart_a2_split_and_futures(meta_override: dict | None = None) -> str:
       <svg viewBox="0 0 850 302" width="100%" role="img" aria-label="{title_a2}" font-family="PingFang SC, Hiragino Sans GB, sans-serif" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="850" height="302" fill="#ffffff" rx="6"/>
         <text x="16" y="24" font-size="10.0" fill="#0f172a" font-weight="700">A. 宽基涨跌对比（权重蓝筹 vs 中小成长）</text>
-        <text x="440" y="24" font-size="10.0" fill="#0f172a" font-weight="700">B. 股指期货（聪明钱底牌与基差监控）</text>
+        <text x="440" y="24" font-size="10.0" fill="#0f172a" font-weight="700">B. 股指期货与现货价差</text>
         <line x1="426" y1="10" x2="426" y2="292" stroke="#e2e8f0" stroke-width="1.2"/>
         {left}
         {right}
@@ -433,20 +384,22 @@ def svg_chart_a4_clock(meta_override: dict | None = None) -> str:
     """Chart A4: Cross-Year Event Clock (Full Nested a4 Override) + Red/Yellow/Green Master Switch"""
     cl = load_meta(meta_override).get("chart_live", {})
     a4_nest = cl.get("a4") if isinstance(cl.get("a4"), dict) else {}
-    as_full = html_mod.escape(clean_svg_text(str(cl.get("as_of_full", "2026-11-24 18:00 北京时间"))))
+    cards = a4_nest.get("cards")
+    if not cards:
+        return missing_chart_data("本期事件日程与市场状态")
+    as_full = html_mod.escape(clean_svg_text(str(cl.get("as_of_full") or "本期截点")))
     horizon = html_mod.escape(clean_svg_text(str(
-        a4_nest.get("horizon") or cl.get("a4_horizon_label") or "2026 年 11 月底至 2027 年 1 月底"
+        a4_nest.get("horizon") or cl.get("a4_horizon_label") or "本期"
     )))
-    score = float(cl.get("score", 2.5))
-    score_s = f"{score:g}"
-    tier_s = html_mod.escape(clean_svg_text(str(cl.get("tier_short", "红灯防守期"))))
-    line1 = html_mod.escape(clean_svg_text(str(cl.get("status_line1", "当前综合体检 2.5 / 6 分：政策护盘与成交放量亮绿灯，但大盘仍压在 4 年成本线（4,025点）下方"))))
-    line2 = html_mod.escape(clean_svg_text(str(cl.get("status_line2", "行动铁律：当下不追高，手里余下 6 成防御资金耐心等 11 月底与 12 月中旬两轮大考过关后再分批上车"))))
-    cards = a4_nest.get("cards") or DEFAULT_A4_CARDS
+    score = cl.get("score")
+    score_s = f"{float(score):g} / 6" if score is not None else "暂缺"
+    tier_s = html_mod.escape(clean_svg_text(str(cl.get("tier_short") or "本期未列灯号")))
+    line1 = html_mod.escape(clean_svg_text(str(cl.get("status_line1") or "本期未另列状态说明。")))
+    line2 = html_mod.escape(clean_svg_text(str(cl.get("status_line2") or "后续观察条件见本期正文。")))
 
     title_a4 = _norm_chart_title(
         a4_nest.get("title") or cl.get("a4_title")
-        or f"{horizon}还有五道时间关，12 月 21 日之后才是大举加仓的黄金窗口"
+        or f"{horizon}事件与市场状态"
     )
     sub_a4 = html_mod.escape(clean_svg_text(str(
         a4_nest.get("sub") or cl.get("a4_sub")
@@ -454,22 +407,12 @@ def svg_chart_a4_clock(meta_override: dict | None = None) -> str:
     )))
     takeaway_a4 = html_mod.escape(clean_svg_text(str(
         a4_nest.get("takeaway") or cl.get("a4_takeaway")
-        or "12 月中旬前有“年内最大解禁 + 全球四大央行密集议息”两道风浪，所以当前停在红灯防守区；等 12 月 18 日风暴过去，再用预留现金从容低吸，胜率高得多。"
+        or "图中按原刊记录列出事件与判断。到期后应核实实际结果。"
     )))
     note_a4 = html_mod.escape(clean_svg_text(str(
         a4_nest.get("note") or cl.get("a4_note")
         or f"数据口径：沪深交易所、中证指数、央行与公开宏观日程，截至 {as_full}。"
     )))
-
-    if score < 3.0:
-        ptr_x = int(round(36 + (max(0.0, score) / 3.0) * 238))
-        ptr_col = "#D55E00"
-    elif score < 4.5:
-        ptr_x = int(round(312 + ((score - 3.0) / 1.5) * 192))
-        ptr_col = "#ca8a04"
-    else:
-        ptr_x = int(round(542 + (min(1.5, score - 4.5) / 1.5) * 274))
-        ptr_col = "#009E73"
 
     card_specs = [(16, 194, "#64748b"), (228, 198, "#64748b"), (444, 188, "#009E73"), (650, 186, None)]
     cards_svg = ""
@@ -500,16 +443,11 @@ def svg_chart_a4_clock(meta_override: dict | None = None) -> str:
       <div class="chart-sub">{sub_a4}</div>
       <svg viewBox="0 0 850 268" width="100%" role="img" aria-label="{title_a4}" font-family="PingFang SC, Hiragino Sans GB, sans-serif" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="850" height="268" fill="#ffffff" rx="6"/>
-        <text x="16" y="22" font-size="10.0" fill="#0f172a" font-weight="700">A. {horizon}关键节点与分步上车节奏（从防守 4.0 成 → 逐步加到 5.8 成股票）</text>
+        <text x="16" y="22" font-size="10.0" fill="#0f172a" font-weight="700">A. {horizon}需要核对的事件</text>
         {cards_svg}
-        <text x="16" y="162" font-size="10.0" fill="#0f172a" font-weight="700">B. 大盘综合水温总开关（满分 6 分 · 当前 {score_s} 分 · {tier_s}）</text>
-        <rect x="16" y="173" width="272" height="26" fill="#fef2f2" stroke="#D55E00" stroke-width="1.2" rx="4"/>
-        <text x="152" y="190" text-anchor="middle" font-size="9.3" fill="#991b1b" font-weight="700">× 红灯防守 (&lt;3分)：最多 4 成股票</text>
-        <rect x="294" y="173" width="226" height="26" fill="#fef9c3" stroke="#ca8a04" stroke-width="1.2" rx="4"/>
-        <text x="407" y="190" text-anchor="middle" font-size="9.3" fill="#854d0e" font-weight="700">▲ 黄灯试探 (3–4分)：11.30 后小加</text>
-        <rect x="526" y="173" width="310" height="26" fill="#dcfce7" stroke="#009E73" stroke-width="1.4" rx="4"/>
-        <text x="681" y="190" text-anchor="middle" font-size="9.3" fill="#166534" font-weight="700">● 绿灯主攻 (≥4.5分)：站稳 4,025 满配近 6 成</text>
-        <polygon points="{ptr_x},204 {ptr_x+8},215 {ptr_x-8},215" fill="{ptr_col}"/>
+        <text x="16" y="162" font-size="10.0" fill="#0f172a" font-weight="700">B. 本期体检得分与风险评级</text>
+        <rect x="16" y="173" width="820" height="26" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2" rx="4"/>
+        <text x="426" y="190" text-anchor="middle" font-size="10.0" fill="#1e293b" font-weight="700">体检得分 {score_s}　｜　本期报告采用 {tier_s}</text>
         <rect x="16" y="218" width="820" height="40" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.9" rx="4"/>
         <text x="426" y="234" text-anchor="middle" font-size="9.0" fill="#0f172a" font-weight="700">{line1}</text>
         <text x="426" y="250" text-anchor="middle" font-size="9.0" fill="#475569">{line2}</text>
@@ -522,15 +460,18 @@ def svg_chart_a4_clock(meta_override: dict | None = None) -> str:
 
 def svg_chart_a5_targets_and_math(meta_override: dict | None = None) -> str:
     """Chart A5: CSI 300 2027 Scenarios + 21-Year Gold Math"""
-    cl = load_meta(meta_override).get("chart_live", {})
-    as_short = html_mod.escape(clean_svg_text(str(cl.get("as_of_short", "11/24收"))))
-    c3_now = int(round(float(cl.get("csi300", 3964))))
+    meta = load_meta(meta_override)
+    cl = meta.get("chart_live", {})
+    if meta.get("period_slug") != "2026_11" or not cl.get("csi300"):
+        return missing_chart_data("沪深 300 情景与组合回测")
+    as_short = html_mod.escape(clean_svg_text(str(cl.get("as_of_short") or "原刊观察")))
+    c3_now = int(round(float(cl["csi300"])))
     bands = [
         ("极端压力 ●●○○○○○○○○", 3500, 3700, 3600, "#D55E00"),
         ("长期震荡 ●○○○○○○○○○", 3800, 4200, 4000, "#64748b"),
         ("基准修复 ●●●●●○○○○○", 4300, 4550, 4425, "#0072B2"),
-        ("高盛 2027 年目标",          4400, 4600, 4500, "#0284c7"),
-        ("摩根士丹利 2027 年目标",    4450, 4650, 4550, "#009E73"),
+        ("高盛 2027 年目标",          4500, 4500, 4500, "#0284c7"),
+        ("摩根士丹利 2027 年目标",    4550, 4550, 4550, "#009E73"),
         ("乐观大涨 ●●○○○○○○○○", 4800, 5064, 4932, "#15803d"),
     ]
 
@@ -560,9 +501,9 @@ def svg_chart_a5_targets_and_math(meta_override: dict | None = None) -> str:
             left += f'<text x="{x2+5}" y="{y+9.5}" font-size="9.0" fill="{col}" font-weight="700">{lbl}</text>'
 
     cards = [
-        ("2006–2026.11 年化收益（含2026回调）", "纯股债 7.65%", "加15%黄金 8.12%", "年化多赚 +0.47%", "#009E73"),
-        ("2006–2025 长期年化收益", "纯股债 8.21%", "加15%黄金 8.89%", "复利滚雪球更快", "#009E73"),
-        ("历史上最惨一年跌了多少（越少越好）", "纯股债 -21.2%", "加15%黄金 -18.3%", "少亏近 3 个百分点", "#0072B2"),
+        ("2006–2026.11 年化收益（含2026回调）", "纯股债 7.65%", "加15%黄金 8.12%", "相差 0.47 个百分点", "#009E73"),
+        ("2006–2025 长期年化收益", "纯股债 8.21%", "加15%黄金 8.89%", "相差 0.68 个百分点", "#009E73"),
+        ("历史上最惨一年跌了多少（越少越好）", "纯股债 -21.2%", "加15%黄金 -18.3%", "相差约 3 个百分点", "#0072B2"),
         ("每承担 1 份波动换来的回报（性价比）", "纯股债 0.349", "加15%黄金 0.391", "综合性价比 +12%", "#7c3aed"),
     ]
     right = ""
@@ -573,21 +514,21 @@ def svg_chart_a5_targets_and_math(meta_override: dict | None = None) -> str:
         right += f'<text x="826" y="{y+15}" text-anchor="end" font-size="9.0" fill="{col}" font-weight="700">{badge}</text>'
         right += f'<text x="476" y="{y+31}" font-size="9.0" fill="#64748b">{v1}  →  <tspan fill="{col}" font-weight="800">{v2}</tspan></text>'
 
-    title_a5 = _norm_chart_title("2027 年大盘基准看涨约 +12% 至 +15%；实证证明“股 + 债 + 黄金”更稳更赚")
+    title_a5 = _norm_chart_title("原刊对 2027 年的沪深 300 情景估计与历史组合比较")
     return f'''
     <div class="chart-box">
       <div class="chart-title">{title_a5}</div>
-      <div class="chart-sub">左：沪深 300 四大情景（10 点条 = 10 次里约发生几次）与外资目标 ｜ 右：21 年实测“纯股债”vs“加 15% 黄金”</div>
+      <div class="chart-sub">左：沪深 300 四大情景（圆点为作者分配的情景权重）与外资目标 ｜ 右：原刊人民币组合回测摘要</div>
       <svg viewBox="0 0 850 236" width="100%" role="img" aria-label="{title_a5}" font-family="PingFang SC, Hiragino Sans GB, sans-serif" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="850" height="236" fill="#ffffff" rx="6"/>
         <text x="16" y="20" font-size="9.8" fill="#0f172a" font-weight="700">A. 沪深 300 2027 年情景与主流外资目标</text>
-        <text x="466" y="20" font-size="9.8" fill="#0f172a" font-weight="700">B. 过去 21 年人民币资产实测（40股/60债 vs 加15%金）</text>
+        <text x="466" y="20" font-size="9.8" fill="#0f172a" font-weight="700">B. 原刊回测的两种组合（右侧组合黄金占 15%）</text>
         <line x1="454" y1="10" x2="454" y2="226" stroke="#e2e8f0" stroke-width="1.2"/>
         {left}
         {right}
       </svg>
-      <div class="chart-takeaway"><span class="vtag vt-tip">要</span><strong>一句话看懂这张图：</strong>按 10 万元本金算，2027 年约一半概率温和修复 1 万多，极端压力下可能先浮亏 1 万左右；右侧为 21 年长期实证（当前黄金处红灯停，存量底仓不动、空仓预算暂泊国债/短债待黄金转黄灯后再分批转入）。</div>
-      <div class="chart-note">数据口径：高盛、摩根士丹利 2027 展望报告及 2006–2026.11 沪深 300 / 中债 / 上海金历史回测。</div>
+      <div class="chart-takeaway"><span class="vtag vt-tip">要</span><strong>一句话看懂这张图：</strong>左侧给出原刊当时设想的几种可能走势，圆点是主观权重。右侧引自黄金主报告，其历史结果取决于权重、指数、调仓和费用。</div>
+      <div class="chart-note">机构目标为原刊引述点位。组合终值和风险指标来自黄金主报告，原刊未附可独立复算的逐期收益与调仓记录。</div>
     </div>
     '''
 

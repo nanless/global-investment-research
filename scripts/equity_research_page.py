@@ -355,21 +355,37 @@ def _events(root, events):
     items = sorted(
         events, key=lambda r: datetime.fromisoformat(r["available_at"]), reverse=True
     )
-    rows = (
-        (
+    def event_row(r):
+        title = link(r.get("source_url"), r["title"])
+        status, evidence, detail = esc(r["status"]), esc(r["source_kind"]), esc(r["detail"])
+        if (r["event_id"] == "schedule:global_dec1_pmi_euro_cpi_nvda_20261201"
+                and r["source_kind"] == "原政策日历排期"
+                and r.get("source_url") == "https://www.ismworld.org/"):
+            title = "12 月 1 至 3 日海外数据与英伟达国会活动"
+            status, evidence = "分项复核", "历史日历及事后核对的排期原件"
+            detail = "。".join((
+                link("https://www.cftc.gov/MarketReports/CommitmentsofTraders/ReleaseSchedule/index.htm",
+                     "美国持仓周报定于北京时间 12 月 1 日 04:30"),
+                link("https://ec.europa.eu/eurostat/web/main/news/release-calendar?start=1796079600000&theme=2&type=listMonth",
+                     "欧盟统计局将 11 月通胀初值排在 12 月 1 日"),
+                link("https://www.ismworld.org/supply-management-news-and-reports/reports/rob-report-calendar",
+                     "美国制造业调查定于北京时间 12 月 1 日 23:00"),
+                link("https://intelligence.house.gov/2026/11/17/jensen-huang-and-nvidia-agree-to-appear-before-congress/",
+                     "众议院公告列明黄仁勋和总法律顾问分别于当地 1 日和 2 日接受访谈，未公布具体时刻"),
+                link("https://www.banking.senate.gov/hearings/protecting-americas-ai-advantage-oversight-of-us-export-controls",
+                     "参议院排期为北京时间 3 日 23:00"),
+                "韩国贸易数据保留观察窗口，具体时刻待核",
+            )) + "。"
+        market_names = {**MARKETS, "gold": "黄金", "rates-bonds-core": "债券与利率",
+                        "non-us-global-satellite": "非美海外市场"}
+        return (
             esc(stamp(r["available_at"])),
             public_stamp(r),
-            link(r.get("source_url"), r["title"]),
-            esc(r["status"]),
-            esc(r["source_kind"]),
-            esc(r["detail"]),
-            "、".join(
-                esc(MARKETS.get(m.replace("_", "-"), "黄金" if m == "gold" else m))
-                for m in r.get("markets", [])
-            ),
+            title, status, evidence, detail,
+            "、".join(esc(market_names.get(m.replace("_", "-"), m)) for m in r.get("markets", [])),
         )
-        for r in items
-    )
+
+    rows = (event_row(r) for r in items)
     timeline = []
     for event in items:
         if event["source_kind"] != "研究员核查原件":

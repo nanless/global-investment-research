@@ -413,8 +413,82 @@ console.log(JSON.stringify([
 """)
         self.assertEqual(result, [
             "+50.00 bp", "+60.00 bp", "+6.00 bp", "涨跌待核", "+2.00%",
-            "行情日 2026-11-27 · 沿用旧缓存 · 美国财政部官曲",
+            "行情日 2026-11-27 · 沿用旧缓存 · 原采集时刻未留存 · 美国财政部官曲",
         ])
+
+    def test_kline_readouts_use_frozen_date_venue_and_calendar_and_fall_back_safely(self):
+        from scripts import kline_quote_clock
+        state_dir = ROOT / "equity/state"
+        ids = ["idx_GDAXI", "idx_FCHI", "idx_STOXX50E", "idx_FTSE", "idx_N225", "idx_sh000001",
+               "idx_hkHSI", "idx_SPX", "idx_VIX", "etf_513800", "etf_IB01", "fx_USDCNH", "cmd_XAU", "rate_US10Y"]
+        calendar = [{"date_cst": "2026-11-27", "markets_affected": ["us_stock"], "type": "half_day"}]
+        def version(stamp, day):
+            catalog = [{"id": k, "latest_date": day, "latest_close": 123} for k in ids]
+            manifest = {"catalog": catalog, "schema_version": "1.0", "edition_id": "test", "generated_at_cst": stamp}
+            return [manifest, kline_quote_clock.bundle(manifest, state_dir, calendar, stamp)]
+
+        samples = [
+            version("2026-11-30T22:20:19+08:00", "2026-11-30"),
+            version("2026-12-01T01:06:00+08:00", "2026-11-30"),
+            version("2026-07-01T21:20:00+08:00", "2026-07-01"),
+            version("2026-11-30T11:30:00+08:00", "2026-11-30"),
+            version("2026-11-28T02:05:00+08:00", "2026-11-27"),
+            version("2026-11-30T23:30:00+08:00", "2026-11-30"),
+        ]
+        samples.append(version("2026-11-30T23:15:00+08:00", "2026-11-30"))
+        samples[-1][1]["edition_id"] = "previous"
+        result = self._run_kline_js("const fixtures = " + json.dumps(samples) + """
+async function run(fixture) {
+  const [manifest, clock] = fixture;
+  fetchMock = async url => ({ok:true, json:async () => url.includes('kline-quote-clock') ? clock : manifest});
+  const api = window.GIRKline;
+  const data = await api.loadManifest('/' + manifest.generated_at_cst + '/');
+  return Object.fromEntries(data.catalog.map(item => [item.id,
+    [api.catalogQuoteAttribution(item), api.barPriceLabel(item, item.latest_date),
+     api.barPriceLabel(item, '2025-12-24'), item.latest_close]]));
+}
+(async () => { const output = [];
+  for (const fixture of fixtures) output.push(await run(fixture));
+  console.log(JSON.stringify(output));
+})();
+""")
+        during, after, summer, midday, early, us_open, stale_clock = result
+        for key in ids[:4]:
+            self.assertIn("盘中暂值", during[key][0])
+            self.assertIn("北京时间 2026-11-30 22:20", during[key][0])
+            self.assertIn("当地 14:20" if key == "idx_FTSE" else "当地 15:20", during[key][0])
+            self.assertEqual(during[key][1:], ["盘中最后价", "收", 123])
+            self.assertNotIn("暂值", after[key][0])
+            self.assertEqual(after[key][1], "收")
+            self.assertIn("当地 14:20" if key == "idx_FTSE" else "当地 15:20", summer[key][0])
+        self.assertNotIn("暂值", during["idx_N225"][0])
+        for key in ["idx_sh000001", "idx_hkHSI", "etf_513800"]:
+            self.assertEqual(midday[key][1], "盘中最后价")
+        self.assertEqual(us_open["idx_SPX"][1], "盘中最后价")
+        self.assertEqual(early["idx_SPX"][1], "收")
+        self.assertEqual(early["idx_VIX"][1], "盘中最后价")
+        for key in ["fx_USDCNH", "cmd_XAU"]:
+            self.assertEqual(midday[key][1:3], ["来源日线末值", "来源日线末值"])
+        self.assertEqual(midday["rate_US10Y"][1], "当日观测值")
+        self.assertEqual(stale_clock["idx_SPX"][1], "来源日线末值")
+
+    def test_kline_clock_carries_original_day_and_rejects_holidays_and_premarket(self):
+        from scripts import kline_quote_clock
+        day = "2026-11-30"
+        rules = [{"date_cst": day, "markets_affected": ["hk_stock"], "type": "full_holiday"}]
+        manifest = {"edition_id": "test", "generated_at_cst": "2026-11-30T08:20:00+08:00", "catalog": [
+            {"id": "idx_sh000001", "latest_date": day}, {"id": "idx_hkHSI", "latest_date": day},
+            {"id": "idx_SPX", "latest_date": "2026-11-27", "stale": True},
+            {"id": "etf_513800", "latest_date": day},
+        ]}
+        rows = kline_quote_clock.bundle(manifest, ROOT / "equity/state", rules, manifest["generated_at_cst"])["rows"]
+        self.assertEqual(rows["idx_sh000001"]["status"], "unconfirmed")
+        self.assertEqual(rows["idx_hkHSI"]["status"], "unconfirmed")
+        self.assertEqual(rows["idx_SPX"], {"day": "2026-11-27", "status": "cached", "market": "us-stock"})
+        self.assertEqual(rows["etf_513800"]["market"], "a-share")
+        manifest["generated_at_cst"] = "2026-11-30T15:05:00+08:00"
+        spanning = kline_quote_clock.bundle(manifest, ROOT / "equity/state", rules, "2026-11-30T14:55:00+08:00")
+        self.assertEqual(spanning["rows"]["idx_sh000001"]["status"], "unconfirmed")
 
     def test_kline_fetch_revalidates_manifest_and_reloads_a_mismatched_shard(self):
         result = self._run_kline_js("""

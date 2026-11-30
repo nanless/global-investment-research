@@ -479,8 +479,9 @@ def stock_probability(value, origins):
         return f"无结论（自身 {origins} 个可比起点）"
     if origins == 0:
         return detail(
-            "该股尚无同期限检验，只做登记",
-            "<p>自身 0 个可比起点。登记值 " + prob(value) + "。</p>",
+            "该股尚无同期限历史检验",
+            "<p>自身 0 个可比起点。本次试验估计为 " + prob(value)
+            + "。是否在开盘前登记，见本页前瞻记录。</p>",
         )
     return prob(value) + f"<br><small>自身 {origins} 个可比起点</small>"
 
@@ -547,7 +548,13 @@ def stock_panel(data):
             for i, url in enumerate(a["source_urls"])
         )
         if a["disclosure_indexes"]:
-            refs.append(link(a["disclosure_indexes"][0], "官方公告索引"))
+            index_url = a["disclosure_indexes"][0]
+            if index_url == "https://www.szse.cn/api/disc/announcement/annList":
+                index_url = "https://www.szse.cn/www/disclosure/listed/notice/index.html"
+            elif index_url.startswith("https://www1.hkexnews.hk/search/titleSearchServlet.do?"):
+                # A frozen search can span several daily responses. The first one only covers the first day.
+                index_url = "https://www1.hkexnews.hk/search/titlesearch.xhtml?lang=zh"
+            refs.append(link(index_url, "官方公告索引"))
         more += "<p>" + " · ".join(refs) + "</p>"
         code = r["key"].split(":", 1)[-1]
         rows.append(

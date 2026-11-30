@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stamp and verify the revision and key resources served by GitHub Pages."""
+"""Stamp and verify the revision, articles and resources served by GitHub Pages."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from contextlib import nullcontext
 from datetime import date
 from gzip import GzipFile
 import hashlib
+from html.parser import HTMLParser
 from http.client import HTTPException
 import json
 import math
@@ -17,7 +18,7 @@ from pathlib import Path
 import re
 import subprocess
 import time
-from urllib.parse import urlencode
+from urllib.parse import quote, unquote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 from zlib import error as GzipError
@@ -55,7 +56,17 @@ V2_RELEASE_FILES = (
 )
 V3_RELEASE_FILES = (*V2_RELEASE_FILES, "equity-research.html")
 V4_RELEASE_FILES = (*V3_RELEASE_FILES, "equity-accuracy.html")
-RELEASE_FILES = (*V4_RELEASE_FILES, "non-equity-research.html")
+V5_RELEASE_FILES = (*V4_RELEASE_FILES, "non-equity-research.html")
+RELEASE_FILES = (*V5_RELEASE_FILES, "assets/kline-quote-clock.json")
+FIXED_FILES_BY_VERSION = {
+    1: LEGACY_RELEASE_FILES, 2: V2_RELEASE_FILES, 3: V3_RELEASE_FILES,
+    4: V4_RELEASE_FILES, 5: V5_RELEASE_FILES, 6: RELEASE_FILES,
+}
+DATED_DAILY = re.compile(
+    r"daily/(?:a-share|hk-stock|us-stock|gold)-(\d{4}-\d\d-\d\d)-"
+    r"(?:[01]\d|2[0-3])[0-5]\d(?:-r[1-9]\d*)?\.html", re.ASCII,
+)
+DATED_RESEARCH = re.compile(r"research/(\d{4}-\d\d-\d\d)-[^/\\?#%\x00-\x1f\x7f]+\.html")
 EDITION_PATHS = ("gold/data_snapshot.json", "equity/state/market_state.json")
 SHA_RE = re.compile(r"[a-f0-9]{40}")
 HASH_RE = re.compile(r"[a-f0-9]{64}")
@@ -159,25 +170,77 @@ def _commit_meta(commit: str) -> bytes:
     return f'  <meta name="gir-release-commit" content="{commit}">'.encode("ascii")
 
 
+def _is_archived_article(path: str) -> bool:
+    match = DATED_DAILY.fullmatch(path) or DATED_RESEARCH.fullmatch(path)
+    if match is None:
+        return False
+    try:
+        date.fromisoformat(match[1])
+        return len(path.rsplit("/", 1)[1].encode("utf-8")) <= 255
+    except (ValueError, UnicodeError):
+        return False
+
+
+class _ArchiveLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.articles: set[str] = set()
+
+    def handle_starttag(self, tag, attrs):
+        if tag != "a":
+            return
+        href = dict(attrs).get("href") or ""
+        if href.startswith(("daily/", "research/")):
+            path = unquote(urlsplit(href).path)
+            if _is_archived_article(path):
+                self.articles.add(path)
+
+
+def _check_archive_links(content: bytes, articles: set[str]) -> None:
+    archive = _ArchiveLinks()
+    archive.feed(content.decode("utf-8"))
+    archive.close()
+    if archive.articles != articles:
+        difference = sorted(archive.articles ^ articles)
+        raise ValueError(f"Pages archive and release article lists differ: {', '.join(difference[:3])}")
+
+
 def write_release(site: Path, commit: str, edition: str) -> None:
     if not SHA_RE.fullmatch(commit) or not _valid_edition(edition):
         raise ValueError("Invalid commit or edition for the Pages release.")
-    resources = {name: (site / name).read_bytes() for name in RELEASE_FILES}
-    if not all(resources.values()):
-        raise ValueError("The Pages release contains an empty key resource.")
-    homepage = META_RE.sub(b"", resources["index.html"])
+    articles: set[str] = set()
+    for folder in ("daily", "research"):
+        if (site / folder).is_symlink():
+            raise ValueError(f"Unexpected symlink in Pages release: {folder}")
+        for file in (site / folder).glob("*.html"):
+            path = file.relative_to(site).as_posix()
+            if file.is_symlink() or (path not in RELEASE_FILES and not _is_archived_article(path)):
+                raise ValueError(f"Unexpected article path in Pages release: {path}")
+            if path not in RELEASE_FILES:
+                articles.add(path)
+    _check_archive_links((site / "archive.html").read_bytes(), articles)
+    homepage = META_RE.sub(b"", (site / "index.html").read_bytes())
     if homepage.count(b"</head>") != 1:
         raise ValueError("The Pages homepage must have one closing head tag.")
     homepage = homepage.replace(b"</head>", _commit_meta(commit) + b"\n</head>", 1)
-    resources["index.html"] = homepage
+    digests = {}
+    for name in (*RELEASE_FILES, *sorted(articles)):
+        file = site / name
+        size = len(homepage) if name == "index.html" else file.stat().st_size
+        if not 0 < size <= MAX_RESOURCE_BYTES:
+            raise ValueError(f"The Pages resource is empty or too large to verify: {name}")
+        digests[name] = hash_bytes(homepage if name == "index.html" else file.read_bytes())
     manifest = {
-        "schema_version": 5,
+        "schema_version": 6,
         "commit": commit,
         "edition_id": edition,
-        "files": {name: hash_bytes(content) for name, content in resources.items()},
+        "files": digests,
     }
+    serialized = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
+    if len(serialized) > MAX_RESOURCE_BYTES:
+        raise ValueError("The Pages release manifest is too large to verify.")
     (site / "index.html").write_bytes(homepage)
-    (site / MANIFEST_PATH).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    (site / MANIFEST_PATH).write_bytes(serialized)
 
 
 class _DeadlineReader:
@@ -261,7 +324,7 @@ def verify_release(
         if left <= 0:
             raise TimeoutError("Timed out checking public Pages resources.")
         query = urlencode({"release": commit, "verify": uuid4().hex})
-        body = _fetch(f"{prefix}{path}?{query}", left)
+        body = _fetch(f"{prefix}{quote(path)}?{query}", left)
         if time.monotonic() >= deadline:
             raise TimeoutError("Timed out checking public Pages resources.")
         return body
@@ -272,9 +335,10 @@ def verify_release(
     except RecursionError as exc:
         raise ValueError("The public Pages release manifest is too deeply nested.") from exc
     if (not isinstance(manifest, dict) or type(manifest.get("schema_version")) is not int
-            or manifest["schema_version"] not in (1, 2, 3, 4, 5)):
+            or manifest["schema_version"] not in FIXED_FILES_BY_VERSION):
         raise ValueError("The public Pages release manifest has an unsupported schema.")
-    release_files = {1: LEGACY_RELEASE_FILES, 2: V2_RELEASE_FILES, 3: V3_RELEASE_FILES, 4: V4_RELEASE_FILES, 5: RELEASE_FILES}[manifest["schema_version"]]
+    version = manifest["schema_version"]
+    fixed_files = FIXED_FILES_BY_VERSION[version]
     live_commit, live_edition = manifest.get("commit"), manifest.get("edition_id")
     if not isinstance(live_commit, str) or not SHA_RE.fullmatch(live_commit) or not _valid_edition(live_edition):
         raise ValueError("The public Pages release manifest has an invalid commit or edition.")
@@ -284,20 +348,31 @@ def verify_release(
             f"expected {commit[:12]} ({edition})."
         )
     expected = manifest.get("files")
-    if not isinstance(expected, dict) or set(expected) != set(release_files):
+    if not isinstance(expected, dict) or not set(fixed_files).issubset(expected):
         raise ValueError("The public Pages release manifest does not list every key resource.")
+    articles = expected.keys() - set(fixed_files)
+    if articles and (version < 6 or not all(_is_archived_article(path) for path in articles)):
+        raise ValueError("The public Pages release manifest contains an unexpected resource path.")
     if any(not isinstance(digest, str) or not HASH_RE.fullmatch(digest) for digest in expected.values()):
         raise ValueError("The public Pages release manifest has invalid SHA-256 hashes.")
     if any(expected[path] != source_hashes[path] for path in COPIED_ASSETS):
         raise ValueError("The Pages release manifest differs from the committed static assets.")
 
-    paths = ("" if path == "index.html" else path for path in release_files)
-    with ThreadPoolExecutor(max_workers=4) as downloads:
-        for path, body in zip(release_files, downloads.map(fetch_resource, paths)):
-            if hash_bytes(body) != expected[path]:
-                raise ValueError(f"Public Pages content does not match the release hash for {path}.")
-            if path == "index.html" and _commit_meta(commit) not in body:
-                raise ValueError("The public homepage does not identify the expected commit.")
+    def verify_file(path: str) -> None:
+        body = fetch_resource("" if path == "index.html" else path)
+        if hash_bytes(body) != expected[path]:
+            raise ValueError(f"Public Pages content does not match the release hash for {path}.")
+        if path == "index.html" and _commit_meta(commit) not in body:
+            raise ValueError("The public homepage does not identify the expected commit.")
+        if path == "archive.html" and version >= 6:
+            _check_archive_links(body, articles)
+
+    release_files = (*fixed_files, *sorted(articles))
+    # Consume each body in its worker. Bound the queued requests even for years of archives.
+    with ThreadPoolExecutor(max_workers=8) as downloads:
+        for start in range(0, len(release_files), 16):
+            for _ in downloads.map(verify_file, release_files[start:start + 16]):
+                pass
     if fetch_resource(MANIFEST_PATH) != release_bytes:
         raise ValueError("The public Pages release changed while checking its resources.")
 

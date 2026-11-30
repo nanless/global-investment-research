@@ -47,13 +47,6 @@ def resolve_flagship_md(meta: dict) -> Path:
     return OUT_DIR / f"hk_stock_market_report_{slug}.md"
 
 
-def _read_hkma_bal_100m(cl: dict) -> float:
-    """Read HKMA Aggregate Balance in 100M HKD (亿港元)."""
-    if cl.get("hkma_agg_bal_hkd_100m") is not None:
-        return float(cl["hkma_agg_bal_hkd_100m"])
-    return 540.78
-
-
 def svg_chart_h1_cycles(meta_override: dict | None = None) -> str:
     """Chart H1: 2016-2026 Hang Seng Index Proportional Time-Axis Cycles, MA200 & Southbound Rise."""
     cl = load_meta(meta_override).get("chart_live", {})
@@ -149,7 +142,7 @@ def svg_chart_h1_cycles(meta_override: dict | None = None) -> str:
         <polyline points="{poly}" fill="none" stroke="#0f766e" stroke-width="2.4" stroke-linejoin="round"/>
         {nodes}
         <rect x="58" y="255" width="766" height="24" fill="#f0fdfa" stroke="#99f6e4" stroke-width="0.9" rx="4"/>
-        <text x="441" y="270.5" text-anchor="middle" font-size="9.0" fill="#115e59" font-weight="700">南向港股通成交占比跃升：2017–19 年约 5%–6% → 2021 年破 20% → 2026 年稳居 22%–25%（年内净买逾 4,300 亿 + 回购 1,370 亿）</text>
+        <text x="441" y="270.5" text-anchor="middle" font-size="9.0" fill="#115e59" font-weight="700">折线连接的是图中标出的历史高低点。两点之间的实际涨跌可在同期日线中查看。</text>
       </svg>
       <div class="chart-takeaway"><span class="vtag vt-tip">要</span><strong>一句话看懂这张图：</strong>{takeaway}</div>
       <div class="chart-note">{note}</div>
@@ -161,28 +154,15 @@ def svg_chart_h2_flow_and_rebalance(meta_override: dict | None = None) -> str:
     """Chart H2: HK Core Indices + Liquidity/Short Ratio + 11/30 MSCI vs 12/04 HSI+HSTECH Rebalance."""
     cl = load_meta(meta_override).get("chart_live", {})
     h2 = cl.get("h2") if isinstance(cl.get("h2"), dict) else {}
-    as_short = str(cl.get("as_of_short", "2026/11/25午"))
-
-    title = _norm_chart_title(
-        h2.get("title") or f"{as_short} 港股指数分化、高沽空逼空与 12/04 恒生季检 125 亿美元资金流"
-    )
-    sub = html_mod.escape(clean_svg_text(str(
-        h2.get("sub") or "左：核心指数涨跌（夜期以琥珀警示冬季 03:00 盲窗） ｜ 右：南向承接、沽空比与 11/30–12/04 被动调仓大撞车"
-    )))
-    takeaway = html_mod.escape(clean_svg_text(str(
-        h2.get("takeaway") or "港股当前处“高沽空释压 + 南向 V 型抄底”的左侧磨底期；11/30 MSCI 剔除 15 只港股先压尾盘，12/04 恒生系列合并季检（恒指权重调整 + 恒科 30 扩 50）合计触发超 125 亿美元双向被动资金重构。"
-    )))
-    note = html_mod.escape(clean_svg_text(str(
-        h2.get("note") or "数据来源：恒生指数公司、港交所、高盛测算、MSCI 官网（截至 2026-11-25 午盘实盘）。"
-    )))
-
-    indices = h2.get("indices") or [
-        ["恒生指数 (22,266)", 0.21, -13.1],
-        ["恒生国企 (7,487)", 0.46, -16.0],
-        ["恒生科技 (3,474)", 0.20, -37.0],
-        ["中国高息 (3,867)", -0.85, 6.2],
-        ["恒指夜期 (03:00)", 0.72, 0.0],
-    ]
+    as_short = str(cl.get("as_of_short") or "本期观察")
+    indices = h2.get("indices")
+    cards = h2.get("cards")
+    if not indices or not cards:
+        return missing_chart_data("本期香港指数与资金流向")
+    title = _norm_chart_title(h2.get("title") or "本期香港指数与资金流向")
+    sub = _svg_esc(h2.get("sub") or "左侧比较各指数涨跌，右侧列出本期资金流向与事件。")
+    takeaway = _svg_esc(h2.get("takeaway") or "各指数成分不同，单日涨幅可能相差较大。")
+    note = _svg_esc(h2.get("note") or "数据观察时间与来源见本期正文。")
     max_abs = max([abs(float(r[1])) for r in indices[:5]] + [1.2])
     px_per_pct = 74.0 / max_abs
     bars = ""
@@ -210,23 +190,6 @@ def svg_chart_h2_flow_and_rebalance(meta_override: dict | None = None) -> str:
             f'<text x="{tx:.1f}" y="{yy+15}" text-anchor="{anc}" font-size="9.0" fill="{col}" font-weight="700">{d_pct:+.2f}%</text>'
         )
 
-    cards = h2.get("cards") or [
-        ("资金与沽空实时水位", "#0F766E", "#F0FDFA", [
-            "11/25 半日成交 1,065 亿｜南向 V 反转净买超 50 亿",
-            "沽空比逾 20% 诱发小米(+4.1%)/B站(+9.2%)逼空",
-            "EPFR 外资周净流入 +7.9 亿美元（被动 +6.3 亿）",
-        ]),
-        ("11/30 尾盘 · MSCI 半年度调整", "#B91C1C", "#FEF2F2", [
-            "MSCI 中国仅新纳 1 港股（中际旭创 03308）",
-            "集中剔除 15 只港股（金沙/龙湖/名创/赣锋等）",
-            "风险：16:06–16:10 竞价不可撤单，防被动砸盘",
-        ]),
-        ("12/04 尾盘 · 恒生系列合并季检（超 125 亿美元）", "#1D4ED8", "#EFF6FF", [
-            "恒指权重调整：影响汇丰/建行等重磅金融蓝筹",
-            "恒科 30→50 零剔除净增 20 股（宁德 H 居首 2.17%）",
-            "净流入：阿里/腾讯/宁德 H ｜ 摊薄：小米/美团",
-        ]),
-    ]
     right_xml = ""
     cy = 42
     for hdr, col_raw, bg_raw, lines in cards[:3]:
@@ -247,7 +210,7 @@ def svg_chart_h2_flow_and_rebalance(meta_override: dict | None = None) -> str:
       <svg viewBox="0 0 850 286" width="100%" role="img" aria-label="{title}" font-family="PingFang SC, Hiragino Sans GB, sans-serif" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="850" height="286" fill="#ffffff" rx="6"/>
         <text x="16" y="25" font-size="9.8" fill="#0f172a" font-weight="800">A. 港股核心指数实盘分化（{_svg_esc(as_short)}）</text>
-        <text x="404" y="25" font-size="9.8" fill="#0f172a" font-weight="800">B. 流动性温度与 11/30–12/04 被动调仓冲击</text>
+        <text x="404" y="25" font-size="9.8" fill="#0f172a" font-weight="800">B. 本期资金流向与事件</text>
         <rect x="12" y="42" width="380" height="226" fill="#f8fafc" stroke="#e2e8f0" stroke-width="0.9" rx="5"/>
         <line x1="248" y1="50" x2="248" y2="258" stroke="#94a3b8" stroke-width="1.1"/>
         {bars}
@@ -263,37 +226,13 @@ def svg_chart_h3_peg_and_erp(meta_override: dict | None = None) -> str:
     """Chart H3: HKMA Linked Exchange Rate Thin Buffer + A/HK/US 3-Market Forward ERP Ruler."""
     cl = load_meta(meta_override).get("chart_live", {})
     h3 = cl.get("h3") if isinstance(cl.get("h3"), dict) else {}
-    usdhkd = float(cl.get("usd_hkd", 7.842))
-    agg_bal = _read_hkma_bal_100m(cl)
-    hibor1m = float(cl.get("hibor_1m_pct", 2.88))
-    sofr = float(cl.get("sofr_pct", 3.92))
-    us10y = float(cl.get("us10y_pct", 4.901))
-
-    title = _norm_chart_title(
-        h3.get("title") or "港股“美息分母 × 中国分子”双锚图：联汇紧绷线与 A/港/美三市赔率比价尺"
-    )
-    sub = html_mod.escape(clean_svg_text(str(
-        h3.get("sub") or f"上：港汇 {usdhkd:.3f} 贴 7.85 弱方线、总结余 {agg_bal:.1f} 亿港元 ｜ 下：三市前瞻盈利收益率减无风险利率（越高越便宜）"
-    )))
-    takeaway = html_mod.escape(clean_svg_text(str(
-        h3.get("takeaway") or f"恒指相对中国国债的风险溢价高达 +8.1% 至 +8.7%（驱动南向年内净买逾 4,300 亿），相对美债亦远胜标普 500（+0.88%）；但 11/25 1M 港元拆息连涨 4 日至 {hibor1m:.2f}% 且总结余仅 {agg_bal:.1f} 亿，须防 12/10 联储加息引发抽水。"
-    )))
-    note = html_mod.escape(clean_svg_text(str(
-        h3.get("note") or "数据来源：香港金管局(HKMA)、香港银行公会(HKAB 11/25 11:15 定盘)、NY Fed、FRED、中金/高盛。"
-    )))
-
-    peg_ratio = max(0.0, min(1.0, (usdhkd - 7.75) / 0.10))
-    peg_x = 40.0 + peg_ratio * 370.0
-    bal_ratio = max(0.0, min(1.0, agg_bal / 2000.0))
-    bal_x = 450.0 + bal_ratio * 370.0
-    bal_warn_x = 450.0 + (400.0 / 2000.0) * 370.0
-
-    erps = h3.get("erps") or [
-        ("恒生指数 · 人民币南向锚（vs 1.58% 国债）", 8.13, "#009E73"),
-        ("沪深 300 · A 股前瞻锚（vs 1.58% 国债）", 5.85, "#0D9488"),
-        (f"恒生指数 · 外资美元锚（vs {us10y:.2f}% 美债）", 4.81, "#0072B2"),
-        (f"标普 500 · 美股前瞻锚（vs {us10y:.2f}% 美债）", 0.88, "#D55E00"),
-    ]
+    erps = h3.get("erps")
+    if not erps:
+        return missing_chart_data("本期香港汇率、利率与股权风险溢价")
+    title = _norm_chart_title(h3.get("title") or "香港联系汇率与股票风险溢价")
+    sub = _svg_esc(h3.get("sub") or "上图列汇率及资金价格，下图把股票盈利收益率与同币种国债利率比较。")
+    takeaway = _svg_esc(h3.get("takeaway") or "风险溢价会随股价、盈利预测和国债利率变化。")
+    note = _svg_esc(h3.get("note") or "各项数据与日期见本期正文。")
     erp_rows = erps[:4]
     has_neg = any(float(v) < 0 for _, v, _ in erp_rows)
     max_pos = max([float(v) for _, v, _ in erp_rows if float(v) > 0] + [10.0])
@@ -326,31 +265,41 @@ def svg_chart_h3_peg_and_erp(meta_override: dict | None = None) -> str:
                 f'<text x="{erp_zero_x+7:.1f}" y="{yy+14}" font-size="9.2" fill="{neg_col}" font-weight="800">{val_f:+.2f}%</text>'
             )
 
-    return f'''
-    <div class="chart-box">
-      <div class="chart-title">{title}</div>
-      <div class="chart-sub">{sub}</div>
-      <svg viewBox="0 0 850 296" width="100%" role="img" aria-label="{title}" font-family="PingFang SC, Hiragino Sans GB, sans-serif" xmlns="http://www.w3.org/2000/svg">
-        <rect x="0" y="0" width="850" height="296" fill="#ffffff" rx="6"/>
+    money_panel = '<text x="34" y="65" font-size="12" fill="#475569">本期未同时提供港汇、总结余、港元拆息和美元隔夜利率。</text>'
+    money_fields = ("usd_hkd", "hkma_agg_bal_hkd_100m", "hibor_1m_pct", "sofr_pct")
+    if all(cl.get(key) is not None for key in money_fields):
+        usdhkd, agg_bal, hibor1m, sofr = (float(cl[key]) for key in money_fields)
+        peg_x = 40.0 + max(0.0, min(1.0, (usdhkd - 7.75) / 0.10)) * 370.0
+        bal_x = 450.0 + max(0.0, min(1.0, agg_bal / 2000.0)) * 370.0
+        bal_warn_x = 450.0 + (400.0 / 2000.0) * 370.0
+        money_panel = f'''
         <rect x="20" y="14" width="405" height="106" fill="#fef2f2" stroke="#fecaca" stroke-width="1" rx="6"/>
-        <text x="34" y="34" font-size="9.4" fill="#991b1b" font-weight="800">阀门 1：联系汇率 美元/港元 = {usdhkd:.3f}（紧贴 7.85 弱方线）</text>
+        <text x="34" y="34" font-size="9.4" fill="#991b1b" font-weight="800">阀门 1：联系汇率 美元/港元 = {usdhkd:.3f}</text>
         <rect x="40" y="50" width="370" height="14" fill="#e2e8f0" rx="7"/>
         <rect x="40" y="50" width="{peg_x-40:.1f}" height="14" fill="#dc2626" opacity="0.82" rx="7"/>
         <circle cx="{peg_x:.1f}" cy="57" r="7" fill="#991b1b" stroke="#ffffff" stroke-width="2"/>
         <text x="40" y="81" font-size="9.0" fill="#166534" font-weight="700">7.75 强方流入</text>
         <text x="225" y="81" text-anchor="middle" font-size="9.0" fill="#475569">7.80 中枢</text>
         <text x="410" y="81" text-anchor="end" font-size="9.0" fill="#991b1b" font-weight="800">7.85 弱方抽水</text>
-        <text x="34" y="105" font-size="9.0" fill="#7f1d1d" font-weight="600">1个月港元拆息 {hibor1m:.2f}% vs 美元隔夜 {sofr:.2f}%（利差 {hibor1m-sofr:+.2f}%）</text>
+        <text x="34" y="105" font-size="9.0" fill="#7f1d1d" font-weight="600">1个月港元拆息 {hibor1m:.2f}% vs 美元隔夜 {sofr:.2f}%（相差 {hibor1m-sofr:+.2f} 个百分点）</text>
 
         <rect x="435" y="14" width="395" height="106" fill="#fffbeb" stroke="#fde68a" stroke-width="1" rx="6"/>
-        <text x="450" y="34" font-size="9.4" fill="#92400e" font-weight="800">阀门 2：金管局银行总结余 = {agg_bal:.1f} 亿港元（薄缓冲水位）</text>
+        <text x="450" y="34" font-size="9.4" fill="#92400e" font-weight="800">阀门 2：金管局银行总结余 = {agg_bal:.1f} 亿港元</text>
         <rect x="450" y="50" width="370" height="14" fill="#e2e8f0" rx="7"/>
         <rect x="450" y="50" width="{bal_x-450:.1f}" height="14" fill="#d97706" rx="7"/>
         <line x1="{bal_warn_x:.1f}" y1="45" x2="{bal_warn_x:.1f}" y2="70" stroke="#dc2626" stroke-width="1.8"/>
-        <text x="{bal_warn_x:.1f}" y="82" text-anchor="middle" font-size="9.0" fill="#dc2626" font-weight="800">400亿警戒线</text>
-        <text x="820" y="82" text-anchor="end" font-size="9.0" fill="#475569">2,000亿宽裕</text>
-        <text x="450" y="105" font-size="9.0" fill="#78350f" font-weight="600">若 12/10 联储加息致总结余破 400 亿 → 拆息恐破 4.0%–4.5%</text>
+        <text x="{bal_warn_x:.1f}" y="82" text-anchor="middle" font-size="9.0" fill="#dc2626" font-weight="800">400 亿观察线</text>
+        <text x="820" y="82" text-anchor="end" font-size="9.0" fill="#475569">2,000 亿</text>
+        <text x="450" y="105" font-size="9.0" fill="#78350f" font-weight="600">400 亿为原刊观察值。金管局的兑换保证按港元汇率触发。</text>
 
+        '''
+    return f'''
+    <div class="chart-box">
+      <div class="chart-title">{title}</div>
+      <div class="chart-sub">{sub}</div>
+      <svg viewBox="0 0 850 296" width="100%" role="img" aria-label="{title}" font-family="PingFang SC, Hiragino Sans GB, sans-serif" xmlns="http://www.w3.org/2000/svg">
+        <rect x="0" y="0" width="850" height="296" fill="#ffffff" rx="6"/>
+        {money_panel}
         <text x="24" y="146" font-size="9.8" fill="#0f172a" font-weight="800">A / 港 / 美三市前瞻 / 滚动股权风险溢价（盈利收益率 − 10 年国债利率）跨市比价尺</text>
         <rect x="20" y="152" width="810" height="132" fill="#f8fafc" stroke="#e2e8f0" stroke-width="0.9" rx="6"/>
         {erp_bars}
@@ -365,41 +314,16 @@ def svg_chart_h4_clock(meta_override: dict | None = None) -> str:
     """Chart H4: HK Next 90-Day Policy & Rebalance Calendar + Score-Bound Water-Temp Switch."""
     cl = load_meta(meta_override).get("chart_live", {})
     h4 = cl.get("h4") if isinstance(cl.get("h4"), dict) else {}
-    score = float(cl.get("score", 2.0))
-    tier_short = str(cl.get("tier_short", f"红灯防守期 ({score:g} / 6 分)"))
-    st1 = str(cl.get("status_line1", f"当前灯号：{tier_short} ｜ 离岸仓位上限 ≤ 35%（境内港股通 ≤ 25%）"))
-    st2 = str(cl.get("status_line2", "防踏空升级线：恒指连 3 日放量收站 23,515 点且港汇脱离 7.845 弱方红线"))
-
-    if score < 3.0:
-        b_fill, b_brd, b_t1, b_t2 = "#fef2f2", "#dc2626", "#991b1b", "#7f1d1d"
-    elif score < 4.5:
-        b_fill, b_brd, b_t1, b_t2 = "#fffbeb", "#d97706", "#92400e", "#78350f"
-    else:
-        b_fill, b_brd, b_t1, b_t2 = "#f0fdf4", "#009E73", "#166534", "#14532d"
-
-    title = _norm_chart_title(
-        h4.get("title") or "港股跨年 90 天“政策×筹码”四道排雷关与红绿灯总开关"
-    )
-    sub = html_mod.escape(clean_svg_text(str(
-        h4.get("sub") or "盯紧 11/30 MSCI、12/04 恒生季检、12/07 美对外投资规则、12/10 联储联汇与 2027 一季度黄金清算"
-    )))
-    takeaway = html_mod.escape(clean_svg_text(str(
-        h4.get("takeaway") or "11 月底至 12 月中旬同时密集撞上被动调仓、美国对外投资规则征询截止与美联储加息联汇大考，先守红利底座，等 12 月 21 日后联汇压力缓和再解锁硬科技主攻池。"
-    )))
-    note = html_mod.escape(clean_svg_text(str(
-        h4.get("note") or "全部时间已换算为北京时间；12/24 与 12/31 为港股半日市（12:00 收，无夜盘），12/28 周一正常开市。"
-    )))
-
-    cards = h4.get("cards") or [
-        {"header": "第 1 关：11/30–12/04 调仓潮", "color": "#B91C1C", "bg": "#FEF2F2", "border": "#FCA5A5", "items": [
-            "11/30 MSCI 剔 15 港股尾盘放量", "12/04 恒指+恒科 50 超 125 亿流", "16:06 后收盘竞价禁撤单勿追高"]},
-        {"header": "第 2 关：12/07–12/18 双重考", "color": "#B45309", "bg": "#FFFBEB", "border": "#FCD34D", "items": [
-            "12/07 美对外投资限令征询截止", "12/10 联储加息→金管局升至 4.50%", "盯 7.85 弱方与 400 亿总结余底线"]},
-        {"header": "第 3 关：12/21–12/31 解锁窗", "color": "#0F766E", "bg": "#F0FDFA", "border": "#99F6E4", "items": [
-            "中央经济工作会 + 四大央行落地", "12/24 半日 / 12/25 休 / 12/28 开", "企稳 23,515 点后解锁蓝钻主攻"]},
-        {"header": "第 4 关：2027 一季度催化", "color": "#1D4ED8", "bg": "#EFF6FF", "border": "#93C5FD", "items": [
-            "香港黄金中央清算 Q1 启动试行", "美对外投资终稿(不迟于 3/13)", "2027 年中人民币柜台与房托窗口"]},
-    ]
+    cards = h4.get("cards")
+    if not cards:
+        return missing_chart_data("本期香港市场事件日程")
+    tier_short = str(cl.get("tier_short") or "待核")
+    st1 = str(cl.get("status_line1") or f"本期风险评级为{tier_short}。")
+    st2 = str(cl.get("status_line2") or "后续观察条件见本期正文。")
+    title = _norm_chart_title(h4.get("title") or "本期香港市场事件日程")
+    sub = _svg_esc(h4.get("sub") or "列出本期核对的事件及其观察时点。")
+    takeaway = _svg_esc(h4.get("takeaway") or "到期后仍要查阅正式公布的结果。")
+    note = _svg_esc(h4.get("note") or "事件按本期报告所列日程记录。")
     cards_xml = ""
     for i, c in enumerate(cards[:4]):
         cx = 16 + i * 206
@@ -421,9 +345,9 @@ def svg_chart_h4_clock(meta_override: dict | None = None) -> str:
       <svg viewBox="0 0 850 218" width="100%" role="img" aria-label="{title}" font-family="PingFang SC, Hiragino Sans GB, sans-serif" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="850" height="218" fill="#ffffff" rx="6"/>
         {cards_xml}
-        <rect x="16" y="154" width="818" height="52" fill="{b_fill}" stroke="{b_brd}" stroke-width="1.3" rx="6"/>
-        <text x="30" y="175" font-size="9.4" fill="{b_t1}" font-weight="800">{html_mod.escape(clean_svg_text(st1))}</text>
-        <text x="30" y="195" font-size="9.0" fill="{b_t2}" font-weight="600">{html_mod.escape(clean_svg_text(st2))}</text>
+        <rect x="16" y="154" width="818" height="52" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3" rx="6"/>
+        <text x="30" y="175" font-size="9.4" fill="#1e293b" font-weight="800">{html_mod.escape(clean_svg_text(st1))}</text>
+        <text x="30" y="195" font-size="9.0" fill="#475569" font-weight="600">{html_mod.escape(clean_svg_text(st2))}</text>
       </svg>
       <div class="chart-takeaway"><span class="vtag vt-tip">要</span><strong>一句话看懂这张图：</strong>{takeaway}</div>
       <div class="chart-note">{note}</div>
@@ -530,21 +454,20 @@ def svg_chart_h6_ah_arbitrage_and_sectors(meta_override: dict | None = None) -> 
     note = _svg_esc(h6.get("note") or "价差取自本期列出的证券，超过刻度的数值在柱旁显示。")
     sector_strip = _svg_esc(h6.get("sector_strip") or "本期未附可复核的行业比较")
 
-    zero_x = 296.0
-    cap_pos = 100.0
-    pos_px_per_pct = 2.60
-    neg_px_per_pct = 3.50
+    zero_x = 375.0
+    cap = 100.0
+    pixels_per_percent = 2.0
 
     rows_xml = ""
     for idx, (nm, pct, tag) in enumerate(items):
         yy = 42 + idx * 24
         pct_f = float(pct)
         if pct_f >= 0:
-            draw_pct = min(pct_f, cap_pos)
-            bw = max(6.0, draw_pct * pos_px_per_pct)
+            draw_pct = min(pct_f, cap)
+            bw = draw_pct * pixels_per_percent
             col = "#009E73" if pct_f >= 35 else "#0072B2"
             rows_xml += f'<rect x="{zero_x:.1f}" y="{yy+3}" width="{bw:.1f}" height="14" fill="{col}" rx="2"/>'
-            if pct_f > cap_pos:
+            if pct_f > cap:
                 bx = zero_x + bw - 22
                 rows_xml += f'<line x1="{bx:.1f}" y1="{yy+2}" x2="{bx+6:.1f}" y2="{yy+18}" stroke="#ffffff" stroke-width="2.4"/><line x1="{bx+6:.1f}" y1="{yy+2}" x2="{bx+12:.1f}" y2="{yy+18}" stroke="#ffffff" stroke-width="2.4"/>'
             rows_xml += (
@@ -552,7 +475,7 @@ def svg_chart_h6_ah_arbitrage_and_sectors(meta_override: dict | None = None) -> 
                 f'<text x="628" y="{yy+14}" font-size="9.0" fill="#334155">{_svg_esc(tag)}</text>'
             )
         else:
-            bw = max(10.0, min(95.0, abs(pct_f) * neg_px_per_pct))
+            bw = min(cap, abs(pct_f)) * pixels_per_percent
             col = "#D55E00"
             rows_xml += (
                 f'<rect x="{zero_x-bw:.1f}" y="{yy+3}" width="{bw:.1f}" height="14" fill="{col}" rx="2"/>'
@@ -561,6 +484,7 @@ def svg_chart_h6_ah_arbitrage_and_sectors(meta_override: dict | None = None) -> 
             )
         rows_xml += f'<text x="16" y="{yy+14}" font-size="9.0" fill="#0f172a" font-weight="700">{_svg_esc(nm)}</text>'
 
+    note += " 正负价差采用同一比例尺，横条最多画到正负 100%，旁边的数字保留实际价差。"
     strip_y = 46 + len(items) * 24 + 4
     svg_h = strip_y + 34
     return f'''
@@ -569,9 +493,9 @@ def svg_chart_h6_ah_arbitrage_and_sectors(meta_override: dict | None = None) -> 
       <div class="chart-sub">{sub}</div>
       <svg viewBox="0 0 850 {svg_h}" width="100%" role="img" aria-label="{title}" font-family="PingFang SC, Hiragino Sans GB, sans-serif" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="850" height="{svg_h}" fill="#ffffff" rx="6"/>
-        <text x="16" y="24" font-size="9.2" fill="#0f172a" font-weight="800">双地核心标的</text>
-        <text x="296" y="24" text-anchor="middle" font-size="9.0" fill="#475569" font-weight="700">← H 股更贵(倒挂) ｜ A 股更贵(买 H 省钱) →</text>
-        <text x="628" y="24" font-size="9.2" fill="#0f172a" font-weight="800">双账户最优路由结论</text>
+        <text x="16" y="24" font-size="9.2" fill="#0f172a" font-weight="800">两地上市公司</text>
+        <text x="375" y="24" text-anchor="middle" font-size="9.0" fill="#475569" font-weight="700">← H 股较贵 ｜ A 股较贵 →</text>
+        <text x="628" y="24" font-size="9.2" fill="#0f172a" font-weight="800">原刊对比说明</text>
         <line x1="{zero_x:.1f}" y1="34" x2="{zero_x:.1f}" y2="{strip_y-6}" stroke="#64748b" stroke-width="1.2"/>
         {rows_xml}
         <rect x="14" y="{strip_y}" width="822" height="24" fill="#f0fdfa" stroke="#99f6e4" stroke-width="0.9" rx="4"/>

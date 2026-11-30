@@ -464,6 +464,25 @@ def market_rates(data):
     )
 
 
+def fund_source_links(row):
+    docs = [row["price"], row["alternate"]] + [
+        source for source in row["nav"] if source["name"] != "基金历史净值分发"
+    ]
+    readable = []
+    for source in docs:
+        if source.get("url") == "https://markets.ft.com/data/chartapi/series":
+            # The captured URL accepts a JSON POST. The tearsheet opens the same London USD listing.
+            url = "https://markets.ft.com/data/etfs/tearsheet/historical?s=" + row["code"] + ":LSE:USD"
+            source = {**source, "url": url}
+        readable.append(source)
+    evidence = links(readable)
+    fees = row["fee_sources"]
+    if fees:
+        latest = max(fees, key=lambda source: source.get("as_of", ""))
+        evidence += " · " + link(latest["source_url"], "费用依据")
+    return evidence
+
+
 def fund_rows(data):
     rows = []
     for r in data["rows"]:
@@ -503,14 +522,7 @@ def fund_rows(data):
             if metric["label"] == "有效久期":
                 impact = -metric["value"] * 0.50
                 details += f'<p>以 {esc(metric["day"])} 的有效久期估算，收益率曲线平行上移 50 基点，价格的一阶变动约 {fmt(impact,"%",signed=True)}。反向平移的估算符号相反。此情景略去凸性、期间票息、信用利差另行变动和交易费用。</p>'
-        docs = [r["price"], r["alternate"]] + [
-            v for v in r["nav"] if v["name"] != "基金历史净值分发"
-        ]
-        details += links(docs) + (
-            " · " + link(r["fee_sources"][0]["source_url"], "费用依据")
-            if r["fee_sources"]
-            else ""
-        )
+        details += fund_source_links(r)
         latest_nav = number(r["last_nav"]) + " · " + esc(r["nav_day"] or "待核")
         rows.append(
             (

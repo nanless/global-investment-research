@@ -207,7 +207,22 @@
         data._byCode = byCode;
         data._byDossier = byDossier;
         data._byDossierLower = byDossierLower;
-        return data;
+        if (data.schema_version !== "1.0" || !data.generated_at_cst) return data;
+        const clockUrl = bp + "assets/kline-quote-clock.json?v=" +
+          encodeURIComponent(data.edition_id + "@" + data.generated_at_cst);
+        return fetchJson(clockUrl, "no-cache").then(function (clock) {
+          if (clock && clock.edition_id === data.edition_id &&
+              clock.generated_at_cst === data.generated_at_cst && clock.rows) {
+            data.catalog.forEach(function (item) {
+              const note = item && clock.rows[item.id];
+              if (note && note.day === item.latest_date) {
+                item.quoteClock = note;
+                item.snapshotTime = data.generated_at_cst.slice(0, 16).replace("T", " ");
+              }
+            });
+          }
+          return data;
+        });
       })
       .then(function (data) {
         if (!data) manifestCache.delete(url);
@@ -593,12 +608,35 @@
     return quoteChange(item.id, item.latest_close, previousClose, item.unit);
   }
 
+  function sourceBarLabel(item) {
+    return item && /^(rate_|spread_)/.test(item.id) ? "当日观测值" : "来源日线末值";
+  }
+
+  function barPriceLabel(item, barDay) {
+    const note = item && item.quoteClock;
+    if (!note || !note.market) return sourceBarLabel(item);
+    if (barDay !== note.day) return "收";
+    if (note.status === "provisional") return "盘中最后价";
+    return note.status === "closed" ? "收" : sourceBarLabel(item);
+  }
+
   function catalogQuoteAttribution(item) {
-    return [
-      item.latest_date ? "行情日 " + item.latest_date : "行情日待核",
-      item.stale === true ? "沿用旧缓存" : "日线参考",
-      fmtProviderLabel(item.provider) || "来源待核",
-    ].join(" · ");
+    const note = item.quoteClock;
+    let status = sourceBarLabel(item);
+    if (item.stale || (note && note.status === "cached")) {
+      status = "沿用旧缓存 · 原采集时刻未留存";
+    } else if (note && note.status === "provisional") {
+      status = "盘中暂值，收盘待核 · 快照生成于北京时间 " + item.snapshotTime +
+        "（当地 " + note.local_time + "，行情源未附逐笔时刻）";
+    } else if (note && note.status === "closed") {
+      status = "来源日线收盘参考";
+    } else if (note && note.status === "unconfirmed") {
+      status += " · 交易日期或收盘时点待核";
+    } else if (note && item.snapshotTime) {
+      status += " · 快照生成于北京时间 " + item.snapshotTime + "，数据源仅提供行情日";
+    }
+    return [item.latest_date ? "行情日 " + item.latest_date : "行情日待核",
+      status, fmtProviderLabel(item.provider) || "来源待核"].join(" · ");
   }
 
   function fmtNum(v, dp) {
@@ -1044,7 +1082,7 @@
         '<span class="kline-diag-tag">' + diagTagTxt + "</span></div>" +
         '<div class="kline-diag-grid">' + pillsHtml + "</div>" +
         '<div class="kline-diag-note' + (isWarnNote ? " kline-diag-note-warn" : "") + '">' +
-        escHtml(diag.disclaimer) + "</div>";
+        escHtml((state.meta && state.meta.quoteClock && state.meta.quoteClock.status === "provisional" ? "本页技术指标含当日盘中暂值，收盘后仍会变化。" : "") + diag.disclaimer) + "</div>";
     }
 
     function updateReadout(barIdx) {
@@ -1072,7 +1110,7 @@
         "<span>开 <strong>" + fmtPrice(b.o, unit) + "</strong></span>",
         "<span>高 <strong>" + fmtPrice(b.h, unit) + "</strong></span>",
         "<span>低 <strong>" + fmtPrice(b.l, unit) + "</strong></span>",
-        '<span>收 <strong class="' + chgCls + '">' + fmtPrice(b.c, unit) + " (" + change.text + ")</strong></span>",
+        '<span>' + barPriceLabel(state.meta, b.t) + ' <strong class="' + chgCls + '">' + fmtPrice(b.c, unit) + " (" + change.text + ")</strong></span>",
       ];
       if (state.ind && state.ind.hasVol && isFiniteNum(b.v) && b.v > 0) {
         parts.push("<span>量 <strong>" + fmtVol(b.v, mkt) + "</strong></span>");
@@ -2797,6 +2835,7 @@
     fmtPrice: fmtPrice,
     catalogQuoteChange: catalogQuoteChange,
     catalogQuoteAttribution: catalogQuoteAttribution,
+    barPriceLabel: barPriceLabel,
     isGoldAsset: isGoldAsset,
     isCryptoReadOnly: isCryptoReadOnly,
     fmtProviderLabel: fmtProviderLabel,
