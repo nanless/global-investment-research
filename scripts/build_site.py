@@ -29,32 +29,33 @@ import urllib.parse
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from difflib import SequenceMatcher
 from math import isfinite
 from pathlib import Path
 from typing import Any
 
 if __package__:
-    from . import kline_quote_clock, report_corrections, research_archive
+    from . import equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
     from . import edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
     from .ah_dividends import parse_exchange_closes, parse_pair
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
     from .quote_sessions import (
         CASH_INDEX_MARKETS, INDEX_CODE_ALIASES, INDEX_QUOTE_MARKETS,
         closing_quote_available as _closing_quote_available, extract_iso_date as _extract_iso_date,
-        snapshot_quote_timing, valid_iso_date as _valid_iso_date,
+        quote_timestamp, snapshot_quote_timing, valid_iso_date as _valid_iso_date,
     )
     from .source_links import is_https_source, policy_brief_links
     from .state_transaction import state_read_lock
 else:
-    import kline_quote_clock, report_corrections, research_archive
+    import equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
     import edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
     from ah_dividends import parse_exchange_closes, parse_pair
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
     from quote_sessions import (
         CASH_INDEX_MARKETS, INDEX_CODE_ALIASES, INDEX_QUOTE_MARKETS,
         closing_quote_available as _closing_quote_available, extract_iso_date as _extract_iso_date,
-        snapshot_quote_timing, valid_iso_date as _valid_iso_date,
+        quote_timestamp, snapshot_quote_timing, valid_iso_date as _valid_iso_date,
     )
     from source_links import is_https_source, policy_brief_links
     from state_transaction import state_read_lock
@@ -2157,22 +2158,22 @@ GLOSSARY_TERMS: tuple[dict[str, str], ...] = (
         "key": "erp",
         "term": "股权风险溢价（ERP）",
         "cat": "大盘信号",
-        "plain": "买一篮子股票的盈利收益率减去无风险国债利率的差值，可以理解为「冒风险买股票比买国债多拿的性价比补贴」，数值越高越划算。",
-        "avoid": "避坑提醒：高 ERP 代表长期赔率好，但不代表明天立刻大涨，仍需配合趋势与仓位上限分批进场。",
+        "plain": "本刊用指数的盈利收益率减去相应币种的国债收益率。盈利收益率等于市盈率的倒数。静态值使用已公布的盈利，前瞻值使用预计盈利。",
+        "avoid": "读数较高时，先看是股价回落、盈利预计上调，还是国债利率下降。投资者实际能获得的回报还受日后盈利和卖出价格影响。",
     },
     {
         "key": "hibor",
         "term": "香港银行同业拆息（HIBOR）",
         "cat": "大盘信号",
-        "plain": "香港各家银行之间互相借港元的批发利率。它走高说明香港资金变紧、股票估值承压；走低说明市场流动性偏宽松。",
+        "plain": "香港银行同业拆息按指定银行对优质银行的港元拆借报价计算。卡片用一个月期限，显示年利率。利率上升意味着同期限的港元资金报价变贵。",
         "avoid": "避坑提醒：关注港股时要同时看 HIBOR 和美元兑港元汇率是否逼近 7.85 弱方保证线。",
     },
     {
         "key": "hkma_bal",
         "term": "香港金管局总结余",
         "cat": "大盘信号",
-        "plain": "香港银行体系放在金管局账户里的「港元总水池」。水位越浅，一旦外部抽水，港元利率越容易突然跳涨。",
-        "avoid": "避坑提醒：当总结余逼近低水位警戒线时，港股高估值板块容易放大波动，不宜加杠杆。",
+        "plain": "香港各银行在金管局开立的结算账户，其余额加起来就是总结余。它反映银行之间用于结算的港元资金。",
+        "avoid": "本刊另设一个余额观察值。判断港元资金是否趋紧，还可以同时看银行间拆息和美元兑港元汇率。",
     },
     {
         "key": "vix",
@@ -2192,7 +2193,7 @@ GLOSSARY_TERMS: tuple[dict[str, str], ...] = (
         "key": "ah_premium",
         "term": "A/H 溢价与倒挂",
         "cat": "大盘信号",
-        "plain": "同一家公司在 A 股和港股同时上市时的价格差。正值代表 A 股比港股贵；负值（倒挂）代表 A 股反而比港股便宜。",
+        "plain": "单只股票先把 A 股和 H 股折成同一货币，再用 A 股价格除以 H 股价格、减去 1，得到溢价率。恒生 A/H 溢价指数则以 100 点表示整体平价，高于 100 点表示其成份股整体上 A 股较贵。",
         "avoid": "避坑提醒：别只看表面便宜就换港股，用内地港股通买标准 H 股分红扣 20% 红利税（个别发行人的源头代扣须查当期分派公告），务必算税后净股息。",
     },
     {
@@ -2325,8 +2326,8 @@ GLOSSARY_TERMS: tuple[dict[str, str], ...] = (
         "key": "high_water",
         "term": "港股期指高水（升水）",
         "cat": "大盘信号",
-        "plain": "香港市场把期货价格高于现货指数叫做「高水」（A 股称升水），通常反映市场做多情绪偏热、资金愿意加价提前锁筹或预期后续上行。",
-        "avoid": "避坑提醒：盘中情绪躁动拉出大幅高水后极易出现冲高回落，切忌在期指极端高水时追高进场。",
+        "plain": "香港市场把股指期货价格高于现货指数称为「高水」，内地通常称为升水。到期时间、融资成本、预期股息和交易供求都会影响这个价差。",
+        "avoid": "比较同一期货合约与同一时刻的现货指数，再看价差较近期是否扩大。",
     },
     {
         "key": "ex_div",
@@ -2423,8 +2424,8 @@ GLOSSARY_TERMS: tuple[dict[str, str], ...] = (
         "key": "ann_basis",
         "term": "年化贴水与期指基差",
         "cat": "大盘信号",
-        "plain": "把股指期货（如中证 500/1000 期货 IC/IM）低于现货指数的贴水幅度折算成年化百分比。贴水越深，说明机构对冲抛压或悲观预期越浓。",
-        "avoid": "避坑提醒：贴水扩大时用「贴水负号」读懂真实方向（负基差 = 贴水），切忌把深度贴水误读成升水看多信号。",
+        "plain": "股指期货价格低于现货指数时，两者之间的差额叫贴水。年化贴水率把当前价差按合约剩余天数折算为一年的比例。预期分红、资金成本和套期保值需求都会影响价差。",
+        "avoid": "本刊的贴水率图用现货减期货，贴水时显示正值。若读到使用期货减现货的基差表，同一笔贴水会显示负值。",
     },
     {
         "key": "top20_short",
@@ -3311,13 +3312,15 @@ def render_doc_with_toc(
 # 6. PAGE BUILDERS (Cockpit, Flagships, Dailies, Screener, Scorecard, Archive)
 # ==============================================================================
 
-def _lamp_css_class(lamp_str: str) -> str:
+def _lamp_css_class(lamp_str: str, *, fallback: str = "lamp-red") -> str:
     s = str(lamp_str or "").lower()
     if "green" in s or "绿灯" in s or "满格" in s:
         return "lamp-green"
     if "yellow" in s or "amber" in s or "黄灯" in s:
         return "lamp-amber"
-    return "lamp-red"
+    if "red" in s or "红灯" in s:
+        return "lamp-red"
+    return fallback
 
 
 def _safe_float(val: Any) -> float | None:
@@ -3355,26 +3358,6 @@ def _fmt_chg_span(val: Any, fallback: str = "待核", *, unit: str = "%") -> str
 def _positive_quote(value: Any) -> float | None:
     quote = _safe_float(value)
     return quote if quote is not None and quote > 0 else None
-
-
-def _resolve_dated_metric(
-    mapping: dict[str, Any], canonical_key: str, dated_pattern: str,
-) -> float | None:
-    direct = _safe_float(mapping.get(canonical_key))
-    if direct is not None:
-        return direct
-    dated: list[tuple[tuple[int, str], float]] = []
-    for k, v in mapping.items():
-        m = re.fullmatch(dated_pattern, str(k))
-        if m:
-            num = _safe_float(v)
-            if num is not None:
-                stamp = m.group(1)
-                dated.append(((len(stamp), stamp), num))
-    if dated:
-        dated.sort(key=lambda item: item[0], reverse=True)
-        return dated[0][1]
-    return None
 
 
 def _resolve_etf_cn(gold_snap: dict[str, Any]) -> dict[str, Any]:
@@ -4746,9 +4729,11 @@ def _edition_pill_html(edition_type: str) -> str:
     return '<span class="ed-pill ed-main">主刊</span>'
 
 
-def _render_score_meter(score_num: float | None, score_str: str) -> str:
-    val = score_num if score_num is not None else 0.0
-    score_tier = "high" if val >= 4.5 else ("mid" if val >= 2.5 else "low")
+def _render_score_meter(score_num: float | None, score_str: str, lamp: str) -> str:
+    if score_num is None or not 0 <= score_num <= 6:
+        return '<span class="score-meter-lbl">研报风险评分待核</span>'
+    val = score_num
+    score_tier = {"lamp-red": "low", "lamp-amber": "mid", "lamp-green": "high"}.get(lamp, "unconfirmed")
     segs: list[str] = []
     for idx in range(1, 7):
         if val >= idx:
@@ -4761,7 +4746,7 @@ def _render_score_meter(score_num: float | None, score_str: str) -> str:
     return (
         '<div class="score-meter-row">'
         f'<div class="score-meter" data-score-tier="{score_tier}" aria-hidden="true">{"".join(segs)}</div>'
-        f'<span class="score-meter-lbl">大盘水温 {esc(score_str)}</span>'
+        f'<span class="score-meter-lbl">研报风险评分 {esc(score_str)}</span>'
         "</div>"
     )
 
@@ -4798,9 +4783,9 @@ _MULTI_INDEX_SPECS: dict[str, tuple[dict[str, Any], ...]] = {
         {"id": "idx_sh000300", "code": "000300", "name": "沪深300", "short": "沪深300", "tier": "核心宽基", "prefix": "", "suffix": "", "fmt": ",.2f"},
         {"id": "idx_sz399001", "code": "399001", "name": "深证成指", "short": "深证成指", "tier": "大盘总舵", "prefix": "", "suffix": "", "fmt": ",.2f"},
         {"id": "idx_sh000510", "code": "000510", "name": "中证A500", "short": "中证A500", "tier": "核心宽基", "prefix": "", "suffix": "", "fmt": ",.2f"},
+        {"id": "idx_sh000016", "code": "000016", "name": "上证50", "short": "上证50", "tier": "核心宽基", "prefix": "", "suffix": "", "fmt": ",.2f"},
         {"id": "idx_sz399006", "code": "399006", "name": "创业板指", "short": "创业板指", "tier": "成长双创", "prefix": "", "suffix": "", "fmt": ",.2f"},
         {"id": "idx_sh000688", "code": "000688", "name": "科创50", "short": "科创50", "tier": "成长双创", "prefix": "", "suffix": "", "fmt": ",.2f"},
-        {"id": "idx_sh000016", "code": "000016", "name": "上证50", "short": "上证50", "tier": "核心宽基", "prefix": "", "suffix": "", "fmt": ",.2f"},
         {"id": "idx_sh000905", "code": "000905", "name": "中证500", "short": "中证500", "tier": "中小风格", "prefix": "", "suffix": "", "fmt": ",.2f"},
         {"id": "idx_sh000852", "code": "000852", "name": "中证1000", "short": "中证1000", "tier": "中小风格", "prefix": "", "suffix": "", "fmt": ",.2f"},
         {"id": "idx_sh000922", "code": "000922", "name": "中证红利", "short": "中证红利", "tier": "红利防御", "prefix": "", "suffix": "", "fmt": ",.2f"},
@@ -4893,11 +4878,11 @@ def _kline_source_label(provider: Any) -> str:
 
 
 def _quote_provenance(row: dict[str, Any]) -> str:
-    return " · ".join((
+    return " · ".join(filter(None, (
         row.get("quote_date") or "行情日待核",
         row.get("quote_status") or "盘口待核",
-        row.get("quote_source") or "来源待核",
-    ))
+        row.get("quote_source") or "来源待核", row.get("quote_detail"),
+    )))
 
 
 def _edition_quote_catalog(
@@ -4965,7 +4950,7 @@ def _resolve_multi_index_groups(
         "idx_hkHSI": ((hk_m, "benchmark_hsi"),),
         "idx_hkHSTECH": ((hk_m, "benchmark_hstech"),),
         "idx_hkHSCEI": ((hk_m, "benchmark_hscei"),),
-        "idx_HSAHP": ((hk_m, "hsahp_index"),),
+        "idx_HSAHP": ((hk_m, "hsahp_index", "", "hsahp_observation_date"),),
         "rate_CN10Y": ((cn_rates, "cgb10y_pct", "", "cgb10y_official_curve_date"), (rates, "cgb10y_pct"), (a_m, "cgb10y_pct")),
         "rate_CN30Y": ((cn_rates, "cgb30y_pct", "", "cgb30y_official_curve_date"), (rates, "cgb30y_pct")),
         "rate_CN2Y": ((cn_rates, "cgb2y_pct", "", "cgb2y_official_curve_date"), (rates, "cgb2y_pct")),
@@ -5009,10 +4994,18 @@ def _resolve_multi_index_groups(
                 value = _safe_float(override.get("close"))
             has_quoted_value = value is not None
             observation = None
+            quote_detail = ""
+            quote_url = ""
             if has_quoted_value:
                 change = _safe_float(override.get("change_pct"))
                 if change is None:
                     change = _safe_float(override.get("chg_pct"))
+                is_vix_history = (
+                    sid == "idx_VIX" and "历史日线" in str(override.get("as_of") or "")
+                    and override.get("source_url") == "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
+                )
+                if is_vix_history and not override.get("quote_status"):
+                    override = dict(override, quote_status="官收")
                 observed_day, status, error = snapshot_quote_timing(
                     override, stock_market, cutoff, calendar, close_delay_minutes=close_delay_minutes,
                     gold_snapshot=gold_snap,
@@ -5023,6 +5016,25 @@ def _resolve_multi_index_groups(
                         change = _safe_float((value - previous) * 100) if previous is not None else None
                     if override.get("stale") is True:
                         status = "沿用报价"
+                    if status == "盘中":
+                        stamp = str(override.get("as_of") or "")
+                        observed_at = quote_timestamp(stamp, _extract_iso_date(stamp))
+                        if observed_at:
+                            local = observed_at.astimezone(timezone(timedelta(hours=8)))
+                            quote_detail = "北京时间 " + local.strftime("%Y-%m-%d %H:%M:%S")
+                    if is_vix_history:
+                        source = "Cboe 历史日线"
+                        previous_day = _valid_iso_date(override.get("previous_observation_date"))
+                        if change is not None and previous_day and previous_day < observed_day:
+                            quote_detail = "涨跌较 " + previous_day
+                    original_url = override.get("source_url")
+                    if is_https_source(original_url):
+                        quote_url = original_url
+                        source = {
+                            "www.csindex.com.cn": "中证指数", "www.szse.cn": "深交所",
+                            "www.hsi.com.hk": "恒生指数公司", "query1.finance.yahoo.com": "雅虎财经",
+                            "www.niftyindices.com": "印度 NSE 指数公司",
+                        }.get(urllib.parse.urlsplit(quote_url).hostname, source)
                     observation = value, change, observed_day, status, str(override.get("source_label") or source)
 
             catalog = cat_by_id.get(sid, {})
@@ -5062,22 +5074,39 @@ def _resolve_multi_index_groups(
                     if cutoff_day and observed_day > cutoff_day:
                         continue
                     status = "收盘参考" if key == "spot_gold_ny_close_usd" else "盘口待核"
+                    if sid == "idx_HSAHP" and observed_day:
+                        if cutoff and not _closing_quote_available(observed_day, "hk-stock", cutoff, calendar):
+                            continue
+                        status = "收盘参考"
                     observation = value, change, observed_day, status, gold_source if record is gold_snap else eq_source
                     break
             value, change, observed_day, status, source = observation or series_observation or (None, None, "", "报价待核", "来源待核")
+            review = (eq_state.get("benchmark_quote_reviews") or {}).get(sid)
+            if (review and review["original_date"] == observed_day and review["original_value"] == value
+                    and stock_market and _closing_quote_available(review["observation_date"], stock_market, cutoff, calendar)):
+                old_day = observed_day
+                value, change = review["value"], review["change_pct"]
+                observed_day, status, source = review["observation_date"], "收盘", review["source_label"]
+                quote_url = review["source_url"]
+                beijing = timezone(timedelta(hours=8))
+                published = datetime.fromisoformat(review["published_at"]).astimezone(beijing)
+                acquired = datetime.fromisoformat(review["retrieved_at"]).astimezone(beijing)
+                quote_detail = f'北京时间 {published:%m-%d %H:%M} 已公布，{acquired:%Y-%m-%d %H:%M} 刊后复核'
+                if old_day != observed_day:
+                    quote_detail += f'，原刊记录 {old_day} 的 {review["original_value"]:,.2f} 点'
             rows.append({
                 "rank": rank, "id": sid, "code": spec["code"], "name": spec["name"], "short": spec["short"],
                 "tier": spec["tier"], "value": value,
                 "value_disp": _fmt_num(value, spec["fmt"], prefix=spec["prefix"], suffix=spec["suffix"]),
                 "change_pct": change if not sid.startswith("rate_") else None,
                 "change_bp": change if sid.startswith("rate_") else None, "has_kline": bool(catalog),
-                "quote_date": observed_day, "quote_status": status, "quote_source": source,
+                "quote_date": observed_day, "quote_status": status, "quote_source": source, "quote_detail": quote_detail, "quote_url": quote_url,
             })
         result[group] = rows
     return result
 
 
-def _render_vix_sparkline_svg(gold_snap: dict[str, Any]) -> str:
+def _render_vix_sparkline_svg(gold_snap: dict[str, Any], threshold: float | None = None) -> str:
     """Use the same VIX session closes as the gold entry gates."""
     pts: list[float] = []
     for row in gold_snap.get("vix_10d_session_closes") or []:
@@ -5089,22 +5118,26 @@ def _render_vix_sparkline_svg(gold_snap: dict[str, Any]) -> str:
         return ""
 
     w, h = 84.0, 22.0
-    lo = min(min(pts), 18.0) - 1.5
-    hi = max(max(pts), 31.0) + 1.5
-    span = max(hi - lo, 2.0)
+    bounds = pts if threshold is None else [*pts, threshold]
+    padding = max(0.5, (max(bounds) - min(bounds)) * 0.1)
+    hi, lo = max(bounds) + padding, min(bounds) - padding
+    span = hi - lo
 
     def _y(v: float) -> float:
         return round(2.0 + ((hi - v) / span) * (h - 4.0), 1)
 
     step = (w - 6.0) / max(1, len(pts) - 1)
     coords = [f"{round(3.0 + i * step, 1)},{_y(v)}" for i, v in enumerate(pts)]
-    y_thr = _y(30.0)
+    threshold_line = (
+        f'<line x1="2" y1="{_y(threshold)}" x2="82" y2="{_y(threshold)}" stroke="#ad7656" stroke-width="0.9" stroke-dasharray="2 2"/>'
+        if threshold is not None else ""
+    )
     last_x = round(3.0 + (len(pts) - 1) * step, 1)
     last_y = _y(pts[-1])
-    stroke_col = "#c81e1e" if pts[-1] >= 30.0 else ("#a85d04" if pts[-1] >= 24.0 else "#0d7a5f")
+    stroke_col = "#476381"
     return (
         f'<svg class="vix-spark-svg" viewBox="0 0 84 22" width="84" height="22" aria-hidden="true">'
-        f'<line x1="2" y1="{y_thr}" x2="82" y2="{y_thr}" stroke="#c81e1e" stroke-opacity="0.45" stroke-width="0.9" stroke-dasharray="2 2"/>'
+        f'{threshold_line}'
         f'<polyline fill="none" stroke="{stroke_col}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="{" ".join(coords)}"/>'
         f'<circle cx="{last_x}" cy="{last_y}" r="2.1" fill="{stroke_col}"/>'
         f"</svg>"
@@ -5125,9 +5158,9 @@ def _render_crisis_ribbon(
     rb_cn = rb_core.get("cn_rates") if isinstance(rb_core.get("cn_rates"), dict) else {}
     rb_us = rb_core.get("us_rates") if isinstance(rb_core.get("us_rates"), dict) else {}
 
-    vix_val = _safe_float(gold_snap.get("vix_close"))
+    watches = market_risk_cards.conditions(eq_state, gold_snap)
+    pill_tone = {"red": "cr-danger", "green": "cr-ok", "neutral": "cr-neutral"}
     us10y_val = _safe_float(rb_us.get("us10y_pct")) or _safe_float(rates.get("us10y_pct"))
-    us10y_live = _safe_float(rb_us.get("us10y_asia_live_pct")) or _safe_float(rates.get("us10y_live_pct"))
     cgb10y_val = _safe_float(rb_cn.get("cgb10y_pct")) or _safe_float(rates.get("cgb10y_pct")) or _safe_float((eq_state.get("markets") or {}).get("a_share", {}).get("cgb10y_pct"))
     spread_bp = _safe_float(rb_core.get("cn_us_10y_spread_bp"))
     if spread_bp is None:
@@ -5136,21 +5169,8 @@ def _render_crisis_ribbon(
         spread_bp = round((cgb10y_val - us10y_val) * 100.0)
     brent_val = _safe_float(comm.get("brent_usd")) or _safe_float(gold_snap.get("brent_settle_usd"))
     brent_live = _safe_float(comm.get("brent_live_usd"))
-    jpy_val = _safe_float(brake.get("usdjpy_level")) or _safe_float(rates.get("usd_jpy"))
-    jpy_3d = _safe_float(brake.get("usdjpy_3d_change_pct"))
-    jpy_3d_txt = f" · 3日{jpy_3d:+.1f}%" if jpy_3d is not None else ""
     btc_val = _safe_float(comm.get("btc_usd")) or _safe_float(gold_snap.get("btc_usd"))
-    spark_svg = _render_vix_sparkline_svg(gold_snap)
-
-    vix_cls = "cr-neutral"
-    if vix_val is not None:
-        vix_cls = "cr-danger" if vix_val >= 30.0 else "cr-warn" if vix_val >= 24.0 else "cr-ok"
-    us10y_cls = "cr-danger" if (us10y_val is not None and us10y_val >= 5.25) else ("cr-warn" if (us10y_val is not None and us10y_val >= 4.7) else "cr-ok")
-    us10y_sub = (
-        f"实盘 {us10y_live:.2f}% · 红线 5.25%"
-        if (us10y_val is not None and us10y_live is not None and abs(us10y_live - us10y_val) >= 0.01)
-        else "官收基准 · 红线 5.25%"
-    )
+    spark_svg = _render_vix_sparkline_svg(gold_snap, _safe_float(brake.get("vix_brake_threshold")))
     brent_sub = (
         f"官结 · 实盘 ${brent_live:.2f}"
         if (brent_val is not None and brent_live is not None and abs(brent_live - brent_val) >= 0.05)
@@ -5159,7 +5179,6 @@ def _render_crisis_ribbon(
     spread_cls = "cr-danger" if (spread_bp is not None and spread_bp <= -350.0) else ("cr-warn" if (spread_bp is not None and spread_bp <= -250.0) else "cr-ok")
     spread_disp = f"{int(round(spread_bp)):+d}bp" if spread_bp is not None else "待核"
     cgb_sub = f"中债 {cgb10y_val:.2f}% · 汇损锚" if cgb10y_val is not None else "中美利差 · 汇损锚"
-    jpy_cls = "cr-danger" if (jpy_val is not None and jpy_val >= 160.0) else ("cr-warn" if (jpy_val is not None and jpy_val >= 155.0) else "cr-ok")
     gold_lbl = "红灯观察·暂不新买" if gold_blocked else str(gold_snap.get("tier_label") or "按档分批").split("（")[0]
     gold_cls = "cr-danger" if gold_blocked else "cr-ok"
 
@@ -5170,15 +5189,16 @@ def _render_crisis_ribbon(
         '<a class="crisis-ribbon-link" href="#sec-risk-radar">看 3+1 熔断详解 ↓</a>'
         "</div>"
         '<div class="crisis-ribbon-grid">'
-        f'<a class="cr-pill {vix_cls}" href="charts.html#sym=idx_VIX">'
+        f'<a class="cr-pill {pill_tone[watches["vix"].tone]}" href="charts.html#sym=idx_VIX">'
         '<span class="cr-lbl">VIX 恐慌</span>'
-        f'<span class="cr-val">{_fmt_num(vix_val, ".2f")}</span>'
+        f'<span class="cr-val">{esc(watches["vix"].reading)}</span>'
         f'<span class="cr-spark">{spark_svg}</span>'
+        f'<span class="cr-sub">{esc(watches["vix"].observation.split("，")[0])}</span>'
         "</a>"
-        f'<a class="cr-pill {us10y_cls}" href="charts.html#sym=rate_US10Y">'
+        f'<a class="cr-pill {pill_tone[watches["us10y"].tone]}" href="charts.html#sym=rate_US10Y">'
         '<span class="cr-lbl">美债 10Y</span>'
-        f'<span class="cr-val">{_fmt_num(us10y_val, ".2f", suffix="%")}</span>'
-        f'<span class="cr-sub">{esc(us10y_sub)}</span>'
+        f'<span class="cr-val">{esc(watches["us10y"].reading)}</span>'
+        f'<span class="cr-sub">{esc(watches["us10y"].observation)}</span>'
         "</a>"
         f'<a class="cr-pill {spread_cls}" href="charts.html#sym=rate_CN10Y">'
         '<span class="cr-lbl">中美 10Y 利差</span>'
@@ -5190,10 +5210,10 @@ def _render_crisis_ribbon(
         f'<span class="cr-val">{_fmt_num(brent_val, ".2f", prefix="$")}</span>'
         f'<span class="cr-sub">{esc(brent_sub)}</span>'
         "</a>"
-        f'<a class="cr-pill {jpy_cls}" href="charts.html#sym=fx_USDJPY">'
+        f'<a class="cr-pill {pill_tone[watches["jpy"].tone]}" href="charts.html#sym=fx_USDJPY">'
         '<span class="cr-lbl">美元 / 日元</span>'
-        f'<span class="cr-val">{_fmt_num(jpy_val, ".2f")}</span>'
-        f'<span class="cr-sub">盯 160{esc(jpy_3d_txt)}</span>'
+        f'<span class="cr-val">{esc(watches["jpy"].reading)}</span>'
+        f'<span class="cr-sub">{esc(watches["jpy"].observation)}</span>'
         "</a>"
         f'<a class="cr-pill {gold_cls}" href="charts.html#sym=cmd_XAU">'
         '<span class="cr-lbl">黄金风控锁</span>'
@@ -5213,8 +5233,7 @@ def _render_crisis_ribbon(
 def _render_idx_tile(row: dict[str, Any], tab_key: str) -> str:
     chg, unit = _quote_move(row)
     if chg is not None:
-        arrow = "▲" if chg >= 0 else "▼"
-        c_cls = "chg-up" if chg >= 0 else "chg-dn"
+        arrow, c_cls = ("▲", "chg-up") if chg > 0 else (("▼", "chg-dn") if chg < 0 else ("持平", ""))
         chg_html = f'<span class="idx-tile-chg {c_cls}">{arrow} {chg:+.2f}{unit}</span>'
     else:
         chg_html = '<span class="idx-tile-chg">涨跌待核</span>'
@@ -5245,18 +5264,28 @@ def _render_kline_quote_pill(row: dict[str, Any], *, active: bool) -> str:
     )
 
 
+def _render_index_sources(rows: list[dict[str, Any]]) -> str:
+    links = [
+        f'<a href="{esc(row["quote_url"])}">{esc(row["short"])}（{esc(row["quote_source"])}）</a>'
+        for row in rows if row.get("quote_url")
+    ]
+    if not links:
+        return ""
+    return ('<details class="idx-more"><summary class="idx-more-sum">查看报价来源</summary>'
+            + '<div class="m-actions">' + "".join(links) + '</div></details>')
+
+
 def _render_market_index_matrix(
     rows: list[dict[str, Any]],
     tab_key: str,
     *,
     visible_count: int = 8,
-    extra_badge_html: str = "",
 ) -> str:
     if not rows:
         return ""
     head_rows = rows[:visible_count]
     tail_rows = rows[visible_count:]
-    head_html = "".join(_render_idx_tile(r, tab_key) for r in head_rows) + extra_badge_html
+    head_html = "".join(_render_idx_tile(r, tab_key) for r in head_rows)
     tail_html = ""
     if tail_rows:
         tail_names = " · ".join(r["short"] for r in tail_rows)
@@ -5268,7 +5297,7 @@ def _render_market_index_matrix(
             f'<div class="m-index-matrix m-index-matrix-sub">{tail_tiles}</div>'
             "</details>"
         )
-    return f'<div class="m-index-matrix">{head_html}</div>{tail_html}'
+    return f'<div class="m-index-matrix">{head_html}</div>{tail_html}' + _render_index_sources(rows)
 
 
 def _render_home_kline_deck(multi_idx: dict[str, list[dict[str, Any]]], total_kline_count: int = 480) -> str:
@@ -6887,6 +6916,17 @@ def _render_market_news_radar(
     return html_block, len(cards)
 
 
+def _account_allocation_segments(account):
+    segments = [
+        ("股票", _safe_float(account.get("equity_total_pct")), "#1d4ed8"),
+        ("可转债", _safe_float(account.get("convertible_bond_pct")), "#6366f1"),
+        ("债券与现金", _safe_float(account.get("bonds_and_cash_pct")), "#0f766e"),
+        ("存量黄金", _safe_float(account.get("gold_existing_hold_pct")), "#b45309"),
+    ]
+    complete = all(n is not None and 0 <= n <= 100 for _, n, _ in segments)
+    return segments if complete and abs(sum(n for _, n, _ in segments) - 100) < 0.01 else []
+
+
 def _render_daily_visual_cockpit(
     market_slug: str,
     eq_state: dict[str, Any],
@@ -6898,11 +6938,8 @@ def _render_daily_visual_cockpit(
     """Render an instant visual dashboard (scorecard bars, wallet allocation ribbon, crisis gauges) at top of latest daily."""
     markets = eq_state.get("markets") or {}
     links = eq_state.get("cross_market_linkages") or {}
-    brake = links.get("crisis_correlation_brake") or {}
-    rb_core = eq_state.get("rates_bonds_core") if isinstance(eq_state.get("rates_bonds_core"), dict) else {}
-    rb_us = rb_core.get("us_rates") if isinstance(rb_core.get("us_rates"), dict) else {}
-    rates_fx = links.get("rates_fx_chain") if isinstance(links.get("rates_fx_chain"), dict) else {}
-
+    market_key = market_slug.replace("-", "_")
+    market = markets.get(market_key) or {}
     gold_blocked = (
         gold_snap.get("new_buy_allowed") is False
         or str(gold_snap.get("tier_code") or "").strip() == "Tier 0"
@@ -6923,10 +6960,10 @@ def _render_daily_visual_cockpit(
     if market_slug == "gold":
         left_title = "🚦 买金四步红绿灯进度仪"
         for g in t1_gates[:4]:
-            passed = bool(g.get("passed"))
-            pct = 100 if passed else 22
-            tone = "green" if passed else "red"
-            badge = "已过关" if passed else "未过关"
+            passed = g.get("passed")
+            pct = 100 if passed is True else 0
+            tone = {True: "green", False: "red"}.get(passed, "neutral")
+            badge = {True: "已过关", False: "未过关"}.get(passed, "待核")
             gname = str(g.get("name") or "")
             gread = str(g.get("reading") or "")
             score_rows_html.append(
@@ -6934,94 +6971,92 @@ def _render_daily_visual_cockpit(
                 f'<div class="dvc-sr-head"><span class="dvc-sr-name">{esc(gname)}</span>'
                 f'<span class="dvc-sr-val dvc-tone-{tone}">{esc(badge)}</span></div>'
                 f'<div class="dvc-bar-track"><div class="dvc-bar-fill dvc-fill-{tone}" style="width:{pct}%"></div></div>'
-                f'<div class="dvc-sr-sub" title="{esc(gread)}">{esc(gread)}</div>'
+                f'<div class="dvc-alloc-note">{esc(gread)}</div>'
                 "</div>"
             )
     else:
         if reused_body:
             left_title = "📊 沿用研报的 6 维大盘评分"
-        dim_matches: list[tuple[str, float, float]] = []
-        for m in re.finditer(
-            r"<tr[^>]*>\s*<td[^>]*>(.*?)</td>\s*<td[^>]*>(.*?)</td>",
-            body_html,
-            flags=re.DOTALL,
-        ):
-            c1 = re.sub(r"<[^>]+>", "", re.sub(r'<span class="term-q"[^>]*>.*?</span>', "", m.group(1))).strip()
-            c2 = re.sub(r"<[^>]+>", "", re.sub(r'<span class="term-q"[^>]*>.*?</span>', "", m.group(2))).strip()
-            if not c1 or re.match(r"^(?:总|合计|综合|总分)", c1):
-                continue
-            if not re.search(r"[1-6]\.|维度|政策|估值|趋势|流动|宏观|利率|联汇|盈利|广度|波动", c1):
-                continue
-            sm = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*/\s*([0-9]+(?:\.[0-9]+)?)", c2)
-            if sm:
-                got_v, mx_v = float(sm.group(1)), float(sm.group(2))
-                if 0 < mx_v <= 10.0 and 0.0 <= got_v <= mx_v:
-                    dim_matches.append((c1, got_v, mx_v))
+        score = re.fullmatch(r"(\d+(?:\.\d+)?)/(\d+(?:\.\d+)?)", str(market.get("score", "")))
+        if not reused_body and score:
+            points, maximum = map(float, score.groups())
+            if 0 <= points <= maximum and maximum > 0:
+                left_title = "本期大盘评分"
+                score_rows_html.append(
+                    f'<div class="dvc-sr-head"><strong>本刊编辑评分 {points:g}/{maximum:g}</strong></div>'
+                    '<p class="dvc-alloc-note">分数汇总本刊对市场条件的判断。'
+                    '<a href="../equity-accuracy.html#challengers">查看预测的历史检验</a>。</p>'
+                )
+
+        # A dimension must have its own labelled row. Never infer an absent denominator.
+        dim_matches = []
+        for table in re.findall(r"<table\b[^>]*>(.*?)</table>", body_html, flags=re.DOTALL):
+            rows = []
+            for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", table, flags=re.DOTALL):
+                cells = re.findall(r"<td\b[^>]*>(.*?)</td>", row, flags=re.DOTALL)
+                if len(cells) < 2:
                     continue
-            sm_pts = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*分", c2)
-            if sm_pts:
-                got_v = float(sm_pts.group(1))
-                if 0.0 <= got_v <= 10.0:
-                    mx_v = 1.0 if got_v <= 1.0 else (5.0 if got_v <= 5.0 else 10.0)
-                    dim_matches.append((c1, got_v, mx_v))
-        if len(dim_matches) < 4:
-            dim_matches = []
-            for m in re.finditer(
-                r"<li[^>]*>\s*<strong>\s*([1-6]\.[^<]+?)[（(]\s*([0-9]+(?:\.[0-9]+)?)\s*/\s*([0-9]+(?:\.[0-9]+)?)\s*[）)]\s*</strong>",
-                body_html,
-            ):
-                got_v, mx_v = float(m.group(2)), float(m.group(3))
-                if 0 < mx_v <= 10.0 and 0.0 <= got_v <= mx_v:
-                    dim_matches.append((m.group(1).strip(), got_v, mx_v))
-        for lbl, got, mx in dim_matches[:6]:
-            pct = max(6, min(100, int(round((got / max(mx, 0.1)) * 100))))
-            tone = "green" if got >= mx * 0.85 else ("amber" if got > 0 else "red")
+                label, raw_score = (re.sub(r"<[^>]+>", "", cell).strip() for cell in cells[:2])
+                if not re.match(rf"^{len(rows) + 1}[.、．]\s*\S", label):
+                    continue
+                match = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(?:/\s*(\d+(?:\.\d+)?)|分)", raw_score)
+                if match:
+                    points = float(match[1])
+                    maximum = float(match[2]) if match[2] else None
+                    if maximum is None or 0 <= points <= maximum and maximum > 0:
+                        rows.append((label, points, maximum))
+            if len(rows) == 6:
+                dim_matches = rows
+                break
+        if not dim_matches:
+            for listing in re.findall(r"<(?:ol|ul)\b[^>]*>(.*?)</(?:ol|ul)>", body_html, flags=re.DOTALL):
+                rows = []
+                for label, pts, mx in re.findall(
+                    r"<li[^>]*>\s*<strong>\s*([1-6][.、．][^<（(]+?)[（(]\s*([\d.]+)\s*/\s*([\d.]+)\s*[）)]\s*</strong>",
+                    listing,
+                ):
+                    if re.match(rf"^{len(rows) + 1}[.、．]", label) and re.fullmatch(r"\d+(?:\.\d+)?", pts) and re.fullmatch(r"\d+(?:\.\d+)?", mx):
+                        if 0 <= float(pts) <= float(mx) and float(mx) > 0:
+                            rows.append((label.strip(), float(pts), float(mx)))
+                if len(rows) == 6:
+                    dim_matches = rows
+                    break
+        for label, points, maximum in dim_matches:
+            score_text = f"{points:g} 分"
+            bar = ""
+            if maximum is not None:
+                score_text = f"{points:g}/{maximum:g}"
+                pct = 100 * points / maximum
+                bar = f'<div class="dvc-bar-track"><div class="dvc-bar-fill dvc-fill-neutral" style="width:{pct:g}%"></div></div>'
             score_rows_html.append(
-                '<div class="dvc-score-row">'
-                f'<div class="dvc-sr-head"><span class="dvc-sr-name">{esc(lbl)}</span>'
-                f'<span class="dvc-sr-val dvc-tone-{tone}">{got:g}/{mx:g}</span></div>'
-                f'<div class="dvc-bar-track"><div class="dvc-bar-fill dvc-fill-{tone}" style="width:{pct}%"></div></div>'
-                "</div>"
+                '<div class="dvc-score-row"><div class="dvc-sr-head">'
+                f'<span class="dvc-sr-name">{esc(label)}</span><span class="dvc-sr-val">{score_text}</span></div>'
+                f'{bar}</div>'
             )
 
-    alloc_segments: list[tuple[str, float, str]] = []
-    alloc_note = "仓位数据待核"
-    if market_slug == "a-share":
-        cap = _safe_float((markets.get("a_share") or {}).get("equity_cap_pct"))
-        if cap is not None and 0 <= cap <= 100:
-            alloc_segments = [("A股权益上限", cap, "#1d4ed8"), ("短融/国债防盾", 100 - cap, "#0f766e")]
-            alloc_note = f"股票 ≤ {cap:g}% ｜ 债现与多元 ≥ {100 - cap:g}%"
-            if gold_blocked:
-                alloc_note += " ｜ 黄金新仓 0%"
-    elif market_slug == "hk-stock":
-        hk_market = markets.get("hk_stock") or {}
-        cap_off = _safe_float(hk_market.get("offshore_equity_cap_pct"))
-        cap_con = _safe_float(hk_market.get("onshore_connect_cap_pct"))
-        if cap_off is not None and 0 <= cap_off <= 100:
-            alloc_segments = [("港股离岸上限", cap_off, "#1d4ed8"), ("港元货基/短债盾", 100 - cap_off, "#0f766e")]
-        alloc_note = f"离岸上限 {_fmt_num(cap_off, 'g', suffix='%')} ｜ 港股通上限 {_fmt_num(cap_con, 'g', suffix='%')}"
-        if gold_blocked:
-            alloc_note += " ｜ 黄金新仓 0%"
-    elif market_slug == "us-stock":
-        us_m = markets.get("us_stock") or {}
-        eq_p = _safe_float(us_m.get("equity_cap_pct"))
-        cash_p = _safe_float(us_m.get("cash_tbill_pct"))
-        gold_p = _safe_float(us_m.get("gold_hold_pct"))
-        if all(pct is not None and 0 <= pct <= 100 for pct in (eq_p, cash_p, gold_p)):
-            alloc_segments = [
-                ("防弹衣价值股", eq_p, "#1d4ed8"),
-                ("超短美债盾", cash_p, "#0f766e"),
-                ("存量金", gold_p, "#b45309"),
-            ]
-            alloc_note = f"美股 {eq_p:g}% ｜ 超短债 {cash_p:g}% ｜ 存量金 {gold_p:g}%"
-        if gold_blocked:
-            alloc_note += " ｜ 黄金新仓 0%"
+    allocations = links.get("household_composite_weights") or {}
+    account = allocations if market_slug == "gold" else (allocations.get("accounts") or {}).get(market_key, {})
+    alloc_segments = _account_allocation_segments(account)
+    account_label = {"a-share": "境内", "hk-stock": "港股离岸", "us-stock": "美股离岸", "gold": "家庭综合"}.get(market_slug, "")
+    alloc_note = f"本刊{account_label}账户示例"
+    if alloc_segments:
+        alloc_note += "，" + "、".join(f"{label} {n:g}%" for label, n, _ in alloc_segments)
     else:
-        alloc_segments = [("黄金上限", 15, "#b45309"), ("待命债现与非金主池", 85, "#0f766e")]
+        alloc_note += "的完整占比待核"
+    cap = _safe_float(market.get("equity_cap_pct"))
+    if market_slug in ("a-share", "us-stock") and cap is not None and 0 <= cap <= 100:
+        alloc_note += f"。本刊股票仓位上限 {cap:g}%"
+    if market_slug == "hk-stock":
+        offshore = _fmt_num(market.get("offshore_equity_cap_pct"), 'g', suffix='%')
+        connect = _fmt_num(market.get("onshore_connect_cap_pct"), 'g', suffix='%')
+        alloc_note += f"。离岸账户的股票上限 {offshore}。另计的境内账户港股通上限 {connect}"
+    if market_slug == "gold":
         if gold_blocked:
-            alloc_note = f"存量金占家庭资产上限 10%–15%（不追买）｜ 当前红灯 {t1_pass}/{t1_tot} 关，新仓严格 0%"
-        else:
-            alloc_note = f"黄金占家庭资产上限 10%–15% ｜ 当前{gold_tier_short}（已解锁 {t1_pass}/{t1_tot} 关），按档位上限控制新仓"
+            alloc_note += f"。当前红灯 {t1_pass}/{t1_tot} 关，新仓严格 0%"
+        elif gold_snap.get("new_buy_allowed") is True:
+            alloc_note += f"。当前{gold_tier_short}（已解锁 {t1_pass}/{t1_tot} 关），按档位上限控制新仓"
+    elif gold_blocked:
+        alloc_note += "。黄金新仓 0%"
 
     alloc_bar_html = "".join(
         f'<div class="dvc-alloc-seg" style="width:{pct:g}%;background:{col}" title="{esc(lbl)} {pct:g}%">'
@@ -7030,83 +7065,12 @@ def _render_daily_visual_cockpit(
         if pct > 0
     )
 
-    def _pick_num(*vals: Any) -> float | None:
-        for v in vals:
-            fv = _safe_float(v)
-            if fv is not None:
-                return fv
-        return None
-
-    us10y_val = _pick_num(
-        rb_us.get("us10y_asia_live_pct"),
-        rb_us.get("us10y_pct"),
-        rates_fx.get("us10y_live_pct"),
-        rates_fx.get("us10y_pct"),
-        gold_snap.get("us10y_live_pct"),
-        gold_snap.get("us10y_pct"),
-        (markets.get("us_stock") or {}).get("us10y_pct"),
-    )
-    vix_val = _pick_num(
-        brake.get("vix_live"),
-        brake.get("vix_close"),
-        gold_snap.get("vix_live"),
-        gold_snap.get("vix_close"),
-    )
-    usdjpy_val = _pick_num(
-        brake.get("usdjpy_level"),
-        rates_fx.get("usd_jpy"),
-        gold_snap.get("usd_jpy"),
-    )
-    hkma_val = _pick_num(
-        rates_fx.get("hkma_agg_bal_hkd_100m"),
-        (markets.get("hk_stock") or {}).get("hkma_agg_bal_hkd_100m"),
-    )
-
-    gauges: list[tuple[str, str, str, int, str]] = [
-        (
-            "10年期美债",
-            f"{us10y_val:.2f}%" if us10y_val is not None else "—",
-            "红线 5.25%",
-            max(0, min(100, int(round(us10y_val / 5.25 * 100)))) if us10y_val is not None else 0,
-            ("red" if us10y_val >= 5.25 else ("amber" if us10y_val >= 4.70 else "green"))
-            if us10y_val is not None
-            else "neutral",
-        ),
-        (
-            "恐慌 VIX",
-            f"{vix_val:.2f}" if vix_val is not None else "—",
-            "红线 30.0",
-            max(0, min(100, int(round(vix_val / 30.0 * 100)))) if vix_val is not None else 0,
-            ("red" if vix_val >= 30.0 else ("amber" if vix_val >= 24.0 else "green"))
-            if vix_val is not None
-            else "neutral",
-        ),
-        (
-            "美元/日元",
-            f"{usdjpy_val:.2f}" if usdjpy_val is not None else "—",
-            "干预警戒 160",
-            max(0, min(100, int(round((usdjpy_val - 140.0) / 20.0 * 100)))) if usdjpy_val is not None else 0,
-            ("red" if usdjpy_val >= 160.0 else ("amber" if usdjpy_val >= 155.0 else "green"))
-            if usdjpy_val is not None
-            else "neutral",
-        ),
-        (
-            "港银总结余",
-            f"{hkma_val:.0f}亿" if hkma_val is not None else "—",
-            "底线 400亿",
-            max(0, min(100, int(round((700.0 - hkma_val) / 300.0 * 100)))) if hkma_val is not None else 0,
-            ("red" if hkma_val <= 400.0 else ("amber" if hkma_val <= 550.0 else "green"))
-            if hkma_val is not None
-            else "neutral",
-        ),
-    ]
     gauge_html = "".join(
         '<div class="dvc-gauge">'
-        f'<div class="dvc-g-top"><span class="dvc-g-lbl">{esc(gl)}</span><strong class="dvc-tone-{gt}">{esc(gv)}</strong></div>'
-        f'<div class="dvc-bar-track"><div class="dvc-bar-fill dvc-fill-{gt}" style="width:{gp}%"></div></div>'
-        f'<div class="dvc-g-sub">{esc(gth)}</div>'
-        "</div>"
-        for gl, gv, gth, gp, gt in gauges
+        f'<div class="dvc-g-top"><span class="dvc-g-lbl">{esc(card.label)}</span><strong class="dvc-tone-{card.tone}">{esc(card.reading)}</strong></div>'
+        f'<div class="dvc-bar-track"><div class="dvc-bar-fill dvc-fill-{card.tone}" style="width:{card.percent:.0f}%"></div></div>'
+        f'<div class="dvc-g-sub">{esc(card.observation)}。{esc(card.rule)}。{esc(card.status)}。</div></div>'
+        for card in market_risk_cards.conditions(eq_state, gold_snap).values()
     )
 
     left_card = (
@@ -7118,16 +7082,22 @@ def _render_daily_visual_cockpit(
         else ""
     )
     grid_cls = "dvc-grid" if left_card else "dvc-grid dvc-grid-single"
-    snapshot_time = str(eq_state.get("as_of_cst") or gold_snap.get("as_of_short") or "")
-    snapshot_time = snapshot_time.replace("T", " ").removesuffix("+08:00")[:16]
-    snapshot_label = f'<div class="dvc-alloc-note">本班状态 · 北京时间 {esc(snapshot_time)}</div>' if snapshot_time else ""
+    eq_cutoff = str(eq_state.get("as_of_cst") or "").replace("T", " ").removesuffix("+08:00")[:16]
+    gold_cutoff = str(gold_snap.get("as_of_short") or "")
+    cutoffs = []
+    if market_slug == "gold" and gold_cutoff:
+        cutoffs.append(f"黄金原刊截点为北京时间 {gold_cutoff}")
+    if eq_cutoff:
+        cutoffs.append(f"权益快照截点为北京时间 {eq_cutoff}")
+    timestamp = "，".join(cutoffs)
+    snapshot_label = f'<div class="dvc-alloc-note">{esc(timestamp)}。各指标的观察日见下表。</div>' if timestamp else ""
 
     return (
         '<section class="daily-visual-cockpit no-print" aria-label="10秒可视化快读仪表盘">'
         f'<div class="{grid_cls}">'
         f"{left_card}"
         '<div class="dvc-card">'
-        '<div class="dvc-card-head">💼 钱包仓位配比条 &amp; 全球 4 阀熔断邻近仪</div>'
+        '<div class="dvc-card-head">本刊账户示例与四项风控条件</div>'
         f"{snapshot_label}"
         f'<div class="dvc-alloc-bar">{alloc_bar_html}</div>'
         f'<div class="dvc-alloc-note">{esc(alloc_note)}</div>'
@@ -7142,125 +7112,115 @@ def _enhance_daily_body_visuals(body_html: str) -> str:
     """Automatically upgrade scenario probability tables ([●○]{10}) and arrow chains into vivid visual blocks."""
     prob_colors = ["#1d4ed8", "#b45309", "#dc2626", "#0f766e", "#6366f1"]
 
-    def _upgrade_prob_table(match: re.Match[str]) -> str:
-        tbl_html = match.group(0)
-        if not re.search(r"[●○]{10}", tbl_html):
-            return tbl_html
-        rows_found: list[tuple[str, int]] = []
-        for rm in re.finditer(r"<tr[^>]*>(.*?)</tr>", tbl_html, flags=re.DOTALL):
-            row_inner = rm.group(1)
-            tds = re.findall(r"<td[^>]*>(.*?)</td>", row_inner, flags=re.DOTALL)
-            if not tds:
+    dots_pattern = r"(?<![●○])[●○]{10}(?![●○])"
+    number = r"\d+(?:\.\d+)?"
+    pct_pattern = rf"(?<![\d.+−–-])({number})\s*[%％]"
+
+    def plain(cell: str) -> str:
+        return html_mod.unescape(re.sub(r"<[^>]*>", "", cell)).strip()
+
+    def scenario_row(label: str, weight: str) -> tuple[str, Decimal] | None:
+        # Percent, written points and ten-dot symbols must agree where they coexist.
+        if re.search(r"[<>=≤≥±~～≈+−–-]|(?:超过|低于|约|至少|至多|不到)|\d\s*[至到]\s*\d", weight):
+            return None
+        percentages = [Decimal(n) for n in re.findall(pct_pattern, weight)]
+        scores = [Decimal(n) * 10 for n in re.findall(rf"(?<![\d.+−–-])({number})\s*点", weight)]
+        dots = re.findall(dots_pattern, weight)
+        if len(dots) > 1 or re.search(r"[●○]", re.sub(dots_pattern, "", weight)):
+            return None
+        values = percentages + scores + [Decimal(d.count("●") * 10) for d in dots]
+        if not label or not values or len(set(values)) != 1 or not 0 <= values[0] <= 100:
+            return None
+        return label, values[0]
+
+    def stylize_dots(match: re.Match[str]) -> str:
+        raw = match.group()
+        dots = "".join(f'<span class="pdot pdot-{"on" if c == "●" else "off"}"></span>' for c in raw)
+        return f'<span class="prob-dots" aria-label="{raw.count("●")} / 10">{dots}</span>'
+
+    def ribbon(original: str, rows: list[tuple[str, Decimal] | None]) -> str:
+        if len(rows) < 2 or any(row is None for row in rows):
+            return original
+        if len({label for label, _ in rows}) != len(rows) or sum(pct for _, pct in rows) != 100:
+            return original
+        segs, legends = [], []
+        for idx, (label, value) in enumerate(rows):
+            pct = format(value, "f").rstrip("0").rstrip(".") if value % 1 else str(int(value))
+            color = prob_colors[idx % len(prob_colors)]
+            if value:
+                segs.append(f'<div class="prob-seg" style="width:{pct}%;background:{color}" title="{esc(label)} {pct}%"><span>{pct}%</span></div>')
+            legends.append(f'<span class="prob-leg-item"><i style="background:{color}"></i>{esc(label)} <strong>{pct}%</strong></span>')
+        return (
+            '<div class="prob-ribbon-card"><div class="prob-ribbon-head"><span>原刊给各情景的权重</span>'
+            '<span class="prob-ribbon-sum">合计 100%</span></div>'
+            f'<div class="prob-ribbon-bar">{"".join(segs)}</div>'
+            f'<div class="prob-ribbon-legend">{"".join(legends)}</div></div>'
+            + re.sub(dots_pattern, stylize_dots, original)
+        )
+
+    def upgrade_table(match: re.Match[str]) -> str:
+        original = match.group()
+        headers = [plain(c) for c in re.findall(r"<th\b[^>]*>(.*?)</th>", original, flags=re.S)]
+        weight_cols = [idx for idx, h in enumerate(headers) if re.search(r"概率|权重|可能性", h)]
+        has_dots = re.search(dots_pattern, original)
+        if not has_dots and not (weight_cols and any(re.search(r"情景|场景", h) for h in headers)):
+            return original
+        rows = []
+        for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", original, flags=re.S):
+            cells = re.findall(r"<td\b[^>]*>(.*?)</td>", row, flags=re.S)
+            if not cells:
                 continue
-            dm = re.search(r"([●○]{10})", row_inner)
-            if dm:
-                pts = dm.group(1).count("●")
-                if pts > 0:
-                    c1_raw = re.split(r"<br\s*/?>", tds[0], maxsplit=1)[0]
-                    c1 = re.sub(r"<[^>]+>", "", c1_raw).strip()
-                    short_lbl = re.sub(r"^(?:情景\s*[A-D一二三四]\s*[：:]\s*)", "", c1)
-                    short_lbl = short_lbl if len(short_lbl) <= 14 else short_lbl[:13] + "…"
-                    rows_found.append((short_lbl, pts))
-        if not rows_found:
-            return tbl_html
-        total_pts = sum(p for _, p in rows_found)
-        if total_pts <= 0:
-            return tbl_html
+            label = plain(re.split(r"<br\s*/?>", cells[0], maxsplit=1)[0])
+            indices = sorted(set(weight_cols) | {idx for idx, cell in enumerate(cells) if re.search(dots_pattern, cell)})
+            if not indices or any(not 0 < idx < len(cells) for idx in indices):
+                return original
+            weights = [plain(cells[idx]) for idx in indices]
+            if re.fullmatch(r"合计|总计", label):
+                total = scenario_row(label, " ".join(weights))
+                if total is None or total[1] != 100:
+                    return original
+                continue
+            if any(scenario_row(label, weight) is None for weight in weights):
+                return original
+            rows.append(scenario_row(label, " ".join(weights)))
+        return ribbon(original, rows)
 
-        segs = []
-        legends = []
-        for idx, (lbl, pts) in enumerate(rows_found):
-            col = prob_colors[idx % len(prob_colors)]
-            pct = round(pts / total_pts * 100)
-            segs.append(
-                f'<div class="prob-seg" style="width:{pct}%;background:{col}" title="{esc(lbl)} ({pct}%)">'
-                f'<span>{pct}%</span></div>'
-            )
-            legends.append(
-                f'<span class="prob-leg-item"><i style="background:{col}"></i>{esc(lbl)} <strong>{pts}/10 ({pct}%)</strong></span>'
-            )
+    out = re.sub(r'<div class="table-wrap[^"]*">\s*<table\b.*?</table>\s*</div>',
+                 upgrade_table, body_html, flags=re.S)
 
-        def _stylize_dots(dm: re.Match[str]) -> str:
-            raw_d = dm.group(0)
-            spans = "".join(
-                '<span class="pdot pdot-on"></span>' if ch == "●" else '<span class="pdot pdot-off"></span>'
-                for ch in raw_d
-            )
-            return f'<span class="prob-dots" aria-label="{raw_d.count("●")} / 10">{spans}</span>'
+    def upgrade_list(match: re.Match[str]) -> str:
+        original = match.group()
+        if not re.search(dots_pattern, original) and not re.search(r"情景|场景", original):
+            return original
+        rows = []
+        for item in re.findall(r"<li\b[^>]*>(.*?)</li>", original, flags=re.S):
+            text = plain(item)
+            dots = re.findall(dots_pattern, text)
+            if not dots:
+                if re.match(r"^(?:未来\s*\d+\s*小时)?双向应对剧本[：:]", text):
+                    continue
+                written = re.match(
+                    rf"^((?:情景|场景).+?)[（(]\s*((?:概率|权重)?\s*{number}\s*[%％])\s*[）)]", text
+                )
+                if not written:
+                    return original
+                rows.append(scenario_row(written[1], written[2]))
+                continue
+            if len(dots) != 1:
+                return original
+            before, after = text.split(dots[0])
+            # Only treat the weight next to the dots as the probability. Rate targets
+            # and price movements further down the scenario are separate observations.
+            prefix = re.search(rf"(?:[（(：:，,·\s]*(?:占|概率|权重)?\s*{number}\s*(?:点|[%％])[）)]?\s*)+[，,·\s]*$", before)
+            suffix = re.match(rf"^[\s（(，,·]*(?:概率|权重)?\s*{number}\s*[%％]", after)
+            label = before[:prefix.start()] if prefix else before
+            label = label.strip(" \n（(：:，,·")
+            weight = (prefix.group() if prefix else "") + dots[0] + (suffix.group() if suffix else "")
+            explicit = re.findall(rf"(?:情景概率|情景权重|主观概率|主观权重)\s*[为：:]?\s*{number}\s*[%％]", text)
+            rows.append(scenario_row(label, " ".join([weight, *explicit])))
+        return ribbon(original, rows)
 
-        upgraded_tbl = re.sub(r"[●○]{10}", _stylize_dots, tbl_html)
-        sum_lbl = f"合计 {total_pts}/10（100%）" if total_pts == 10 else f"合计 {total_pts}/10"
-        ribbon = (
-            '<div class="prob-ribbon-card">'
-            '<div class="prob-ribbon-head"><span>🎯 未来 48 小时四情景概率可视化分布</span>'
-            f'<span class="prob-ribbon-sum">{sum_lbl}</span></div>'
-            f'<div class="prob-ribbon-bar">{"".join(segs)}</div>'
-            f'<div class="prob-ribbon-legend">{"".join(legends)}</div>'
-            "</div>"
-        )
-        return ribbon + upgraded_tbl
-
-    out = re.sub(
-        r'<div class="table-wrap[^"]*">.*?</table>\s*</div>',
-        _upgrade_prob_table,
-        body_html,
-        flags=re.DOTALL,
-    )
-
-    # 1b. Also upgrade <ul> scenario probability lists containing [●○]{10} (e.g., US compact watch reports)
-    def _upgrade_prob_ul(match: re.Match[str]) -> str:
-        ul_html = match.group(0)
-        if not re.search(r"[●○]{10}", ul_html):
-            return ul_html
-        rows_found: list[tuple[str, int]] = []
-        for lm in re.finditer(r"<li[^>]*>(.*?)</li>", ul_html, flags=re.DOTALL):
-            plain_li = re.sub(r"<[^>]+>", "", lm.group(1)).strip()
-            dm = re.search(r"([●○]{10})", plain_li)
-            if dm:
-                pts = dm.group(1).count("●")
-                if pts > 0:
-                    lbl = re.split(r"[（(：:]", plain_li, maxsplit=1)[0].strip()
-                    lbl = lbl if len(lbl) <= 14 else lbl[:13] + "…"
-                    rows_found.append((lbl, pts))
-        if len(rows_found) < 2:
-            return ul_html
-        total_pts = sum(p for _, p in rows_found)
-        if total_pts <= 0:
-            return ul_html
-        segs = []
-        legends = []
-        for idx, (lbl, pts) in enumerate(rows_found):
-            col = prob_colors[idx % len(prob_colors)]
-            pct = round(pts / total_pts * 100)
-            segs.append(
-                f'<div class="prob-seg" style="width:{pct}%;background:{col}" title="{esc(lbl)} ({pct}%)">'
-                f'<span>{pct}%</span></div>'
-            )
-            legends.append(
-                f'<span class="prob-leg-item"><i style="background:{col}"></i>{esc(lbl)} <strong>{pts}/10 ({pct}%)</strong></span>'
-            )
-
-        def _stylize_dots(dm: re.Match[str]) -> str:
-            raw_d = dm.group(0)
-            spans = "".join(
-                '<span class="pdot pdot-on"></span>' if ch == "●" else '<span class="pdot pdot-off"></span>'
-                for ch in raw_d
-            )
-            return f'<span class="prob-dots" aria-label="{raw_d.count("●")} / 10">{spans}</span>'
-
-        upgraded_ul = re.sub(r"[●○]{10}", _stylize_dots, ul_html)
-        sum_lbl = f"合计 {total_pts}/10（100%）" if total_pts == 10 else f"合计 {total_pts}/10"
-        ribbon = (
-            '<div class="prob-ribbon-card">'
-            '<div class="prob-ribbon-head"><span>🎯 情景概率可视化分布</span>'
-            f'<span class="prob-ribbon-sum">{sum_lbl}</span></div>'
-            f'<div class="prob-ribbon-bar">{"".join(segs)}</div>'
-            f'<div class="prob-ribbon-legend">{"".join(legends)}</div>'
-            "</div>"
-        )
-        return ribbon + upgraded_ul
-
-    out = re.sub(r"<ul[^>]*>.*?</ul>", _upgrade_prob_ul, out, flags=re.DOTALL)
+    out = re.sub(r"<ul\b[^>]*>.*?</ul>", upgrade_list, out, flags=re.S)
 
     _VOID_TAGS = {"br", "hr", "img", "input", "wbr"}
 
@@ -7366,6 +7326,8 @@ def build_cockpit_page(
     etf_data: dict[str, Any] | None = None,
     kline_manifest: dict[str, Any] | None = None,
     stocks: list[dict[str, Any]] | None = None,
+    observations: dict | None = None,
+    fund_quotes: dict | None = None,
     policy_calendar: dict[str, Any] | None = None,
 ) -> str:
     markets = eq_state.get("markets") or {}
@@ -7500,175 +7462,77 @@ def build_cockpit_page(
         gold_mirror_badge = f"{gold_tier_short} · 按档分批"
 
     # A-Share
-    a_lamp_lbl = str(a_m.get("lamp_label") or "红灯防守期").replace("🛡️", "").strip()
-    a_lamp_cls = _lamp_css_class(a_m.get("lamp", "red"))
+    a_lamp_lbl = str(a_m.get("lamp_label") or "灯号待核").replace("🛡️", "").strip()
+    a_lamp_cls = _lamp_css_class(a_m.get("lamp", ""), fallback="lamp-unconfirmed")
     a_pool_num = _safe_float(a_m.get("stock_pool_count"))
     a_pool = int(a_pool_num) if a_pool_num is not None else stock_counts.get("a-share", 0)
     a_score = str(a_m.get("score") or "待核")
     a_score_num = _safe_float(a_m.get("score_num"))
     a_csi300_val = by_symbol["idx_sh000300"]["value_disp"]
     a_sse_val = by_symbol["idx_sh000001"]["value_disp"]
-    a_200w_val = _fmt_num(a_m.get("csi300_200w"), ",.0f")
-    a_sse_200w_val = _fmt_num(a_m.get("sse_200w"), ",.0f")
+    a_200w_val = _fmt_num(a_m.get("csi300_200w"), ",.2f") if "csi300_200w" in a_m.get("verified_trends", {}) else "待复核"
     a_eq_cap_val = _fmt_num(a_m.get("equity_cap_pct"), ".0f", prefix="≤ ", suffix="%")
     a_erp_fwd_val = _fmt_num(a_m.get("erp_fwd_pct"), "+.2f", suffix="%")
     a_erp_ttm_val = _fmt_num(a_m.get("erp_ttm_pct"), "+.2f", suffix="%")
-    a_cgb10y_val = _fmt_num(a_m.get("cgb10y_pct"), ".3f", suffix="%")
-
-    pboc_net = _resolve_dated_metric(a_m, "pboc_total_net_100m", r"pboc_(\d+)_total_net_100m")
-    if pboc_net is not None:
-        a_pool_sub = f"央行总净投放 {pboc_net:+,.0f} 亿"
-    else:
-        margin_val = _resolve_dated_metric(a_m, "margin_balance_100m", r"margin_balance_(\d+)_100m")
-        if margin_val is not None:
-            a_pool_sub = f"两融余额 {margin_val:,.0f} 亿"
-        else:
-            a_pool_sub = f'沪深300 PE(TTM) {_fmt_num(a_m.get("pe_ttm"), ".1f", suffix="x")}'
 
     # HK-Stock
-    hk_lamp_lbl = str(hk_m.get("lamp_label") or "红灯防守期").replace("🛡️", "").strip()
-    hk_lamp_cls = _lamp_css_class(hk_m.get("lamp", "red"))
+    hk_lamp_lbl = str(hk_m.get("lamp_label") or "灯号待核").replace("🛡️", "").strip()
+    hk_lamp_cls = _lamp_css_class(hk_m.get("lamp", ""), fallback="lamp-unconfirmed")
     hk_pool_num = _safe_float(hk_m.get("stock_pool_count"))
     hk_pool = int(hk_pool_num) if hk_pool_num is not None else stock_counts.get("hk-stock", 0)
     hk_score = str(hk_m.get("score") or "待核")
     hk_score_num = _safe_float(hk_m.get("score_num"))
     hk_hsi_val = by_symbol["idx_hkHSI"]["value_disp"]
     hk_hstech_val = by_symbol["idx_hkHSTECH"]["value_disp"]
-    hk_200d_val = _fmt_num(hk_m.get("hsi_200d"), ",.0f")
+    hk_200d_val = _fmt_num(hk_m.get("hsi_200d"), ",.2f")
     hk_200d_label = "恒指200日线" if "hsi_200d" in hk_m.get("verified_trends", {}) else "稿载恒指200日线（待复核）"
     hk_off_cap_val = _fmt_num(hk_m.get("offshore_equity_cap_pct"), ".0f", prefix="≤ ", suffix="%")
     hk_on_cap_val = _fmt_num(hk_m.get("onshore_connect_cap_pct"), ".0f", prefix="≤ ", suffix="%")
     hk_hsahp_val = by_symbol["idx_HSAHP"]["value_disp"]
     hk_erp_usd_val = _fmt_num(hk_m.get("erp_usd_anchor_fwd_pct"), "+.2f", suffix="%")
     hk_erp_cny_val = _fmt_num(hk_m.get("erp_cny_anchor_fwd_pct"), "+.2f", suffix="%")
-    hk_sb_ytd_val = _fmt_num(hk_m.get("southbound_ytd_hkd_b"), "+.0f", suffix="B")
 
     # US-Stock
-    us_lamp_lbl = str(us_m.get("lamp_label") or "红灯防守期").replace("🛡️", "").strip()
-    us_lamp_cls = _lamp_css_class(us_m.get("lamp", "red"))
+    us_lamp_lbl = str(us_m.get("lamp_label") or "灯号待核").replace("🛡️", "").strip()
+    us_lamp_cls = _lamp_css_class(us_m.get("lamp", ""), fallback="lamp-unconfirmed")
     us_pool_num = _safe_float(us_m.get("stock_pool_count"))
     us_pool = int(us_pool_num) if us_pool_num is not None else stock_counts.get("us-stock", 0)
     us_score = str(us_m.get("score") or "待核")
     us_score_num = _safe_float(us_m.get("score_num"))
-    us_alloc_str = (
-        f'{_fmt_num(us_m.get("equity_cap_pct"), ".0f", suffix="%")} 防弹衣 + '
-        f'{_fmt_num(us_m.get("cash_tbill_pct"), ".0f", suffix="%")} 短债 + '
-        f'{_fmt_num(us_m.get("gold_hold_pct"), ".0f", suffix="%")} 存量金'
-    )
+    us_account = (hcw.get("accounts") or {}).get("us_stock") or {}
+    us_alloc_str = "、".join(
+        f"{label} {weight:g}%" for label, weight, _ in _account_allocation_segments(us_account) if weight
+    ) or "完整占比待核"
     us_sp = by_symbol["idx_SPX"]["value"]
     us_sp_val = by_symbol["idx_SPX"]["value_disp"]
-    us_high = _positive_quote(us_m.get("sp500_high"))
     us_tech_cap_val = _fmt_num(us_m.get("tech_new_cap_pct"), ".0f", suffix="%")
-    if us_high is not None and us_sp is not None and us_sp > 0:
-        us_dd = ((us_sp / us_high) - 1.0) * 100.0
-        us_pool_sub = f"距前高 {us_high:,.0f} 回撤 {us_dd:+.1f}% · 11 大板块"
-    else:
-        us_pool_sub = f"科技新增严控 {us_tech_cap_val} · 全板块覆盖"
-    us_200d_val = _fmt_num(us_m.get("sp500_200d"), ",.0f")
+    us_200d_val = _fmt_num(us_m.get("sp500_200d"), ",.2f") if "sp500_200d" in us_m.get("verified_trends", {}) else "待复核"
     us_erp_fwd_val = _fmt_num(us_m.get("erp_fwd_pct"), "+.2f", suffix="%")
     us_erp_ttm_val = _fmt_num(us_m.get("erp_ttm_pct"), "+.2f", suffix="%")
     us_pe_fwd_val = _fmt_num(us_m.get("pe_fwd"), ".1f", suffix="x")
     us_pe_ttm_val = _fmt_num(us_m.get("pe_ttm"), ".1f", suffix="x")
 
-    # 3+1 Global Crisis Circuit Breakers (100% null-safe)
-    vix_close = _safe_float(brake.get("vix_close"))
-    if vix_close is None:
-        vix_close = _safe_float(gold_snap.get("vix_close"))
-    vix_high = _safe_float(brake.get("vix_intraday_high"))
-    vix_prev_high = _safe_float(brake.get("vix_prev_session_high"))
-    if vix_prev_high is None:
-        vix_prev_high = _safe_float(gold_snap.get("vix_prev_session_high"))
-    vix_10d_high = _safe_float(gold_snap.get("vix_10d_peak_intraday"))
-    if vix_high is not None:
-        vix_high_label = f"盘中峰 {vix_high:.2f}"
-    elif vix_prev_high is not None:
-        vix_high_label = f"前日盘中峰 {vix_prev_high:.2f}"
-    elif vix_10d_high is not None:
-        vix_high_label = f"10日盘中峰 {vix_10d_high:.2f}"
-    else:
-        vix_high_label = "盘中峰待核"
-    vix_eff_high = vix_high if vix_high is not None else vix_prev_high
-    vix_thr = _safe_float(brake.get("vix_brake_threshold"))
-    if vix_thr is None:
-        vix_thr = 30.0
-    if vix_close is None:
-        vix_chip = ("chip-warn", "待核")
-        vix_meter_pct = 0.0
-    else:
-        vix_caution = (vix_eff_high is not None and vix_eff_high >= vix_thr) or vix_close >= 24
-        vix_chip = ("chip-danger", "已触红线") if vix_close >= vix_thr else (
-            ("chip-warn", "逼近警戒") if vix_caution else ("chip-ok", "安全区间")
+    watches = market_risk_cards.conditions(eq_state, gold_snap)
+    hkma_short_val = esc(watches["hkma_bal"].reading)
+    us10y_val = esc(watches["us10y"].reading)
+    us10y = watches["us10y"].value
+    reached = sum(card.reached is True for card in watches.values())
+    unverified = sum(card.reached is None for card in watches.values())
+    recorded = brake.get("brake_triggered")
+    recorded_text = {True: "本刊记录已启动风控", False: "本刊记录未启动风控"}.get(recorded, "本刊风控记录待核")
+    chip = "chip-danger" if reached or recorded is True else ("chip-warn" if unverified or recorded is None else "chip-ok")
+    brake_overall = f'<span class="status-chip {chip}">{recorded_text} · {reached} 项达到条件，{unverified} 项待核</span>'
+    breaker_rows = []
+    for card in watches.values():
+        chip = {"red": "chip-danger", "green": "chip-ok", "neutral": "chip-warn"}[card.tone]
+        breaker_rows.append(
+            '<div class="breaker-item"><div class="breaker-top">'
+            f'<span class="breaker-name">{esc(card.label)}</span>'
+            f'<span class="status-chip {chip}">{esc(card.status)}</span></div>'
+            f'<div class="breaker-val">{esc(card.reading)}</div>'
+            f'<div class="breaker-meter"><div class="breaker-meter-fill {_breaker_fill_cls(chip)}" style="width:{card.percent:.0f}%;"></div></div>'
+            f'<div class="breaker-thr">{esc(card.observation)}。{esc(card.rule)}。</div></div>'
         )
-        vix_meter_pct = max(4.0, min(100.0, (vix_close / max(vix_thr, 1.0)) * 100.0))
-    vix_close_val = _fmt_num(vix_close, ".2f")
-
-    usdjpy = _safe_float(brake.get("usdjpy_level"))
-    if usdjpy is None:
-        usdjpy = _safe_float(rates.get("usd_jpy"))
-    jpy_drop_thr_raw = _safe_float(brake.get("usdjpy_3d_drop_brake_pct"))
-    jpy_drop_thr = abs(jpy_drop_thr_raw) if jpy_drop_thr_raw is not None else 3.0
-    if usdjpy is None:
-        jpy_chip = ("chip-warn", "待核")
-        jpy_meter_pct = 0.0
-    else:
-        jpy_chip = ("chip-danger", "干预高危") if usdjpy >= 160 else (
-            ("chip-warn", "紧盯干预") if usdjpy >= 155 else ("chip-ok", "平稳")
-        )
-        jpy_meter_pct = max(4.0, min(100.0, ((usdjpy - 135.0) / 30.0) * 100.0))
-    usdjpy_val = _fmt_num(usdjpy, ".2f")
-
-    us10y = _safe_float(rates.get("us10y_pct"))
-    if us10y is None:
-        us10y = _safe_float(us_m.get("us10y_pct"))
-    _rb_us_tmp = (eq_state.get("rates_bonds_core") or {}).get("us_rates") if isinstance(eq_state.get("rates_bonds_core"), dict) else {}
-    us10y_live_br = _safe_float((_rb_us_tmp or {}).get("us10y_asia_live_pct")) or _safe_float(rates.get("us10y_live_pct"))
-    us10y_thr = _safe_float(brake.get("us10y_brake_pct"))
-    if us10y_thr is None:
-        us10y_thr = 5.25
-    if us10y is None:
-        us10y_chip = ("chip-warn", "待核")
-        us10y_meter_pct = 0.0
-    else:
-        us10y_chip = ("chip-danger", "触及熔断") if us10y >= us10y_thr else (
-            ("chip-warn", "高息承压") if us10y >= 4.7 else ("chip-ok", "温和")
-        )
-        us10y_meter_pct = max(4.0, min(100.0, ((us10y - 3.0) / max(us10y_thr - 3.0, 0.5)) * 100.0))
-    us10y_val = _fmt_num(us10y, ".3f", suffix="%")
-    us10y_thr_line = (
-        f"官收基准（实盘 {us10y_live_br:.2f}%）｜熔断线：突破 {us10y_thr:.2f}%"
-        if (us10y is not None and us10y_live_br is not None and abs(us10y_live_br - us10y) >= 0.01)
-        else f"熔断线：突破 {us10y_thr:.2f}%"
-    )
-
-    hkma_bal = _safe_float(rates.get("hkma_agg_bal_hkd_100m"))
-    hkma_thr = _safe_float(brake.get("hkma_agg_bal_brake_100m"))
-    if hkma_thr is None:
-        hkma_thr = 400.0
-    if hkma_bal is None:
-        hkma_chip = ("chip-warn", "待核")
-        hkma_meter_pct = 0.0
-    else:
-        hkma_chip = ("chip-danger", "触及底线") if hkma_bal <= hkma_thr else (
-            ("chip-warn", "薄缓冲警戒") if hkma_bal < 650 else ("chip-ok", "缓冲充裕")
-        )
-        hkma_meter_pct = max(4.0, min(100.0, ((1200.0 - hkma_bal) / max(1200.0 - hkma_thr, 100.0)) * 100.0))
-    hkma_short_val = _fmt_num(hkma_bal, ".1f", suffix="亿")
-    hkma_full_val = _fmt_num(hkma_bal, ".2f", suffix=" 亿")
-
-    all_chips = [vix_chip, jpy_chip, us10y_chip, hkma_chip]
-    n_danger = sum(1 for cls_c, _ in all_chips if cls_c == "chip-danger")
-    n_warn = sum(1 for cls_c, _ in all_chips if cls_c == "chip-warn")
-    brake_triggered = bool(brake.get("brake_triggered", False))
-    if brake_triggered:
-        brake_overall = '<span class="status-chip chip-danger">总熔断已触发 · 全面降险</span>'
-    elif n_danger > 0:
-        brake_overall = f'<span class="status-chip chip-danger">总熔断未触发 · {n_danger} 项触及高危线</span>'
-    elif n_warn >= 2:
-        brake_overall = f'<span class="status-chip chip-warn">总熔断未触发 · {n_warn} 项处警戒外围</span>'
-    elif n_warn == 1:
-        brake_overall = '<span class="status-chip chip-warn">总熔断未触发 · 1 项处警戒外围</span>'
-    else:
-        brake_overall = '<span class="status-chip chip-ok">总熔断未触发 · 4 项均处安全区间</span>'
 
     # Three-Market ERP Horizontal Visual Bar (0% to 10% scale)
     erp_rows_data = [
@@ -7870,16 +7734,16 @@ def build_cockpit_page(
     total_pool = a_pool + hk_pool + us_pool
     all_red = all(c == "lamp-red" for c in (gold_lamp_cls, a_lamp_cls, hk_lamp_cls, us_lamp_cls))
     if all_red:
-        def_tail = f"，家庭综合债现防守占比 {bc_pct}%" if hcw_complete else ""
+        allocation_note = f"本刊的家庭账户示例中，债券与现金合计 {bc_pct}%。" if hcw_complete else ""
         hero_verdict = (
-            f"六大市场格局：黄金维持{gold_tier_short}（暂不新买 · {gold_pass}），"
-            f"A/港/美股严守红灯仓位上限，中美债短端筑盾、非美卫星严控溢价{def_tail}。"
+            f"本期 A 股、港股和美股均为防守红灯。黄金暂不新买，四项条件通过 {gold_pass}。"
+            f"{allocation_note}"
         )
     else:
-        gold_act = f"{gold_tier_short}（暂不新买）" if (not gold_new_buy or gold_tier_code == "Tier 0") else f"{gold_tier_short}（按档分批）"
+        gold_action = "暂不新买" if (not gold_new_buy or gold_tier_code == "Tier 0") else "按原刊档位分批"
         hero_verdict = (
-            f"六大市场格局：黄金{gold_act}（{gold_pass}）；三市大盘水温 A股 {a_score} · 港股 {hk_score} · 美股 {us_score}，"
-            "同步联动中美债率与非美卫星按红绿灯严控回撤。"
+            f"本期风险评分为 A 股 {a_score}、港股 {hk_score}、美股 {us_score}。"
+            f"黄金{gold_tier_short}，{gold_action}，已通过 {gold_pass}。"
         )
 
     # Data Completeness & Holiday Disclosure Bar
@@ -8043,24 +7907,11 @@ def build_cockpit_page(
             return "stance-defend"
         if lamp_cls == "lamp-amber":
             return "stance-watch"
-        return "stance-go"
+        return "stance-go" if lamp_cls == "lamp-green" else "stance-watch"
 
-    us_eq_cap_s = _fmt_num(us_m.get("equity_cap_pct"), ".0f", prefix="≤ ", suffix="%")
-    a_stance_txt = (
-        f"防守建底期 · 股票上限 {a_eq_cap_val}（空仓可分批建底，不追高）"
-        if a_lamp_cls == "lamp-red"
-        else ("分歧观察期 · 按安全锚小步分批" if a_lamp_cls == "lamp-amber" else "条件齐备 · 按期限分批配置")
-    )
-    hk_stance_txt = (
-        f"中国离岸折价腿 · 离岸 {hk_off_cap_val} / 港股通 {hk_on_cap_val}"
-        if hk_lamp_cls == "lamp-red"
-        else "中国离岸折价腿 · 按安全锚分批"
-    )
-    us_stance_txt = (
-        f"防守建底期 · 防弹衣 {us_eq_cap_s} / 科技新仓严控 {us_tech_cap_val}（不追高）"
-        if us_lamp_cls == "lamp-red"
-        else ("分歧观察期 · 聚焦低估防弹衣" if us_lamp_cls == "lamp-amber" else "条件齐备 · 宽基分批配置")
-    )
+    a_stance_txt = equity_cockpit.market_breadth(observations, eq_state, "a_share")
+    hk_stance_txt = equity_cockpit.market_breadth(observations, eq_state, "hk_stock")
+    us_stance_txt = equity_cockpit.market_breadth(observations, eq_state, "us_stock")
     gold_stance_txt = (
         "红灯停 · 新仓严格 0%（存量稳拿不乱割，静待四关）"
         if gold_blocked
@@ -8096,13 +7947,7 @@ def build_cockpit_page(
     home_kline_deck_html = _render_home_kline_deck(multi_idx, total_kline_cnt)
 
     a_matrix_html = _render_market_index_matrix(multi_idx["a_share"], "a_share", visible_count=6)
-    hk_ah_extra = (
-        f'<a class="idx-tile idx-tile-link m-sub-tile-wide" href="screener.html#view=ah-matrix" title="查看 27 对 A/H 税后比价矩阵">'
-        '<span class="idx-tile-top"><span class="idx-tile-name">AH溢价指数</span><span class="idx-tile-code">HSAHP</span></span>'
-        f'<span class="idx-tile-bot"><span class="idx-tile-val">{hk_hsahp_val}</span><span class="idx-tile-chg">27对比价 →</span></span></a>'
-    )
-    hk_matrix_rows = [r for r in multi_idx["hk_stock"] if r.get("id") != "idx_HSAHP"]
-    hk_matrix_html = _render_market_index_matrix(hk_matrix_rows, "hk_stock", visible_count=4, extra_badge_html=hk_ah_extra)
+    hk_matrix_html = _render_market_index_matrix(multi_idx["hk_stock"], "hk_stock", visible_count=5)
     us_matrix_html = _render_market_index_matrix(multi_idx["us_stock"], "us_stock", visible_count=6)
     gold_matrix_html = _render_market_index_matrix(multi_idx["gold"], "gold_macro", visible_count=6)
 
@@ -8244,26 +8089,17 @@ def build_cockpit_page(
     nonus_raw_mkts = nonus.get("markets") if isinstance(nonus.get("markets"), list) and nonus.get("markets") else None
     nonus_lamp_raw = str(nonus.get("lamp") or "").strip().lower()
     if not nonus_lamp_raw and nonus_raw_mkts:
-        _nl = [str(m.get("lamp") or "").strip().lower() for m in nonus_raw_mkts if isinstance(m, dict)]
-        nonus_lamp_raw = "green" if (_nl and all(x == "green" for x in _nl)) else ("red" if (_nl and all(x == "red" for x in _nl)) else "yellow")
-    if not nonus_lamp_raw:
-        nonus_lamp_raw = "amber"
-    nonus_lamp_cls = "lamp-green" if nonus_lamp_raw == "green" else ("lamp-red" if nonus_lamp_raw == "red" else "lamp-amber")
-    nonus_lamp_lbl = str(nonus.get("lamp_label") or "黄灯精选 · 严防溢价")
-    nonus_role_tag = str(nonus.get("role_tag") or "真跨币种海外分散卫星 · 区别于与内地盈利同源的港股")
-    nonus_verdict = str(
-        nonus.get("allocation_guardrail")
-        or nonus.get("headline")
-        or nonus.get("qdii_warning_summary")
-        or nonus.get("verdict_plain")
-        or "非美海外仅作全球分散卫星仓；境内跨境工具买前必核盘中参考净值（IOPV），场内溢价超过 2% 严禁追高。"
-    )
-    nonus_markets = nonus_raw_mkts or [
-        {"id": "jp", "flag": "🇯🇵", "name": "日本股市", "live_metric": "513800 平价微折", "kline_id": "idx_N225", "access_grade": "A 级 · 境内平价", "onshore_vehicles": [{"code": "513800", "name": "南方日本东证ETF", "note": "中日互通平价首选"}], "offshore_vehicles": [{"code": "VXUS"}]},
-        {"id": "eu", "flag": "🇪🇺", "name": "欧洲股市", "live_metric": "159561 物理直投", "kline_id": "idx_GDAXI", "access_grade": "A- 级 · 境内直投低费", "onshore_vehicles": [{"code": "159561", "name": "嘉实德国DAX ETF", "note": "境内直投德国低费首选"}], "offshore_vehicles": [{"code": "VGK"}]},
-        {"id": "tw_kr", "flag": "🌏", "name": "中国台湾与韩国股市", "live_metric": "离岸为主 · AI晴雨表", "kline_id": "idx_TWII", "access_grade": "B 级 · AI晴雨表", "onshore_vehicles": [{"code": "159687", "name": "南方亚太精选ETF", "note": "间接覆盖亚太龙头"}], "offshore_vehicles": [{"code": "IEMG"}]},
-        {"id": "in", "flag": "🇮🇳", "name": "印度股市", "lamp": "red", "lamp_label": "红灯避雷", "live_metric": "场内严避退市风险", "kline_id": "idx_NSEI", "access_grade": "C 级 · 场内避退市雷", "onshore_vehicles": [{"code": "006105", "name": "宏利印度股票", "note": "场外按净值申购"}], "offshore_vehicles": [{"code": "IEMG"}]},
-    ]
+        lamps = [m.get("lamp") for m in nonus_raw_mkts if isinstance(m, dict)]
+        if lamps and all(x in {"green", "red", "yellow", "amber"} for x in lamps):
+            nonus_lamp_raw = lamps[0] if all(x == lamps[0] for x in lamps) else "amber"
+    nonus_lamp_cls = {"green": "lamp-green", "red": "lamp-red", "amber": "lamp-amber",
+                      "yellow": "lamp-amber"}.get(nonus_lamp_raw, "lamp-unconfirmed")
+    nonus_lamp_lbl = str(nonus.get("lamp_label") or
+                         {"lamp-green": "观察灯号 · 绿", "lamp-red": "观察灯号 · 红",
+                          "lamp-amber": "观察灯号 · 黄"}.get(nonus_lamp_cls, "灯号待核"))
+    nonus_role_tag = "各地股指反映当地市场走势，基金还受持仓范围、汇率和交易时段影响。"
+    nonus_verdict = "跨境基金可对照同日、同币种的成交价和净值。盘中参考净值及日终价差均有各自的定价时刻。"
+    nonus_markets = nonus_raw_mkts or []
     _nonus_flag_map = {"jp": "🇯🇵", "eu": "🇪🇺", "tw_kr": "🌏", "in": "🇮🇳"}
 
     def _nonus_vehicle(m: dict[str, Any], side: str) -> dict[str, Any]:
@@ -8275,19 +8111,12 @@ def build_cockpit_page(
         lv = m.get(legacy)
         return lv if isinstance(lv, dict) else {}
 
-    def _nonus_live_metric(m: dict[str, Any]) -> str:
-        row = by_symbol.get(m.get("kline_id"))
-        if row is not None and row["value"] is not None:
-            change = row["change_pct"]
-            move = f" ({change:+.2f}%)" if change is not None else ""
-            return f'{row["short"]} {row["value_disp"]}{move} · {_quote_provenance(row)}'
-        if m.get("benchmarks"):
-            return "行情待核"
-        lm = str(m.get("live_metric") or "").strip()
-        if lm:
-            return lm
-        return str(m.get("lamp_label") or "观察追踪").replace("⚖️", "").replace("🛡️", "").strip()
-
+    regional_benchmarks = {
+        "jp": ("idx_N225", "idx_TOPIX"),
+        "eu": ("idx_GDAXI", "idx_STOXX50E", "idx_FCHI", "idx_FTSE"),
+        "tw_kr": ("idx_TWII", "idx_KS11"),
+        "in": ("idx_NSEI",),
+    }
     nonus_tile_parts: list[str] = []
     for m in nonus_markets[:4]:
         if not isinstance(m, dict):
@@ -8295,47 +8124,51 @@ def build_cockpit_page(
         mid = str(m.get("id") or "").strip()
         m_flag = str(m.get("flag") or _nonus_flag_map.get(mid, "🌏"))
         m_name = str(m.get("name") or "")
-        m_grade = str(m.get("access_grade") or "")
-        m_metric = _nonus_live_metric(m)
         m_on_code = str(_nonus_vehicle(m, "onshore").get("code") or "—")
         m_off_code = str(_nonus_vehicle(m, "offshore").get("code") or "—")
+        tiles = []
+        for symbol in regional_benchmarks.get(mid, (m.get("kline_id"),)):
+            row = by_symbol.get(symbol)
+            if not row:
+                continue
+            metric = row["value_disp"] if row["value"] is not None else "行情待核"
+            move = f'（{row["change_pct"]:+.2f}%）' if row["change_pct"] is not None else "（涨跌待核）"
+            tiles.append(
+                f'<button type="button" class="idx-tile" data-kline-jump="{esc(symbol)}" data-kline-tab="non_us_global" '
+                f'title="查看{esc(row["name"])}交互 K 线"><span class="m-sub-val">{esc(row["short"])} {esc(metric)}{esc(move)}</span>'
+                f'<span class="sec-sub">{esc(_quote_provenance(row))}</span></button>'
+            )
         nonus_tile_parts.append(
-            f'<button type="button" class="m-sub-tile" data-kline-jump="{esc(str(m.get("kline_id") or "idx_N225"))}" data-kline-tab="non_us_global" title="点击查看 {esc(m_name)} 交互 K 线">'
+            '<div class="m-sub-tile">'
             f'<span class="m-sub-head"><span>{esc(m_flag)} {esc(m_name)}</span>'
-            f'<span class="m-sub-grade">{esc(m_grade)}</span></span>'
-            f'<span class="m-sub-val">{esc(m_metric)}</span>'
-            f'<span class="m-sub-meta">境内 {esc(m_on_code)} · 离岸 {esc(m_off_code)}</span>'
-            "</button>"
+            '</span>'
+            f'{"".join(tiles)}'
+            f'<span class="m-sub-meta">境内 {esc(equity_cockpit.vehicle_scope(m_on_code))} · 离岸 {esc(equity_cockpit.vehicle_scope(m_off_code))}</span>'
+            "</div>"
         )
     nonus_tiles_html = "".join(nonus_tile_parts)
 
-    # Dynamically derive #card-nonus bottom 3 stat items directly from nonus_markets (zero hardcoded numbers)
-    nonus_stat_items: list[tuple[str, str, str]] = []
-    valid_nonus_mkts = [m for m in nonus_markets if isinstance(m, dict)]
-    for m_idx, m in enumerate(valid_nonus_mkts[:2], start=1):
-        on_v = _nonus_vehicle(m, "onshore")
-        on_code = str(on_v.get("code") or "—")
-        on_name_clean = re.sub(r"(?:指数)?\s*ETF\s*$", "", str(on_v.get("name") or m.get("name") or "")).strip()
-        m_short = str(m.get("name") or f"区域{m_idx}")
-        val_txt = f"{on_code} · {on_name_clean}" if (on_code != "—" and on_name_clean) else (on_code if on_code != "—" else m_short)
-        sub_txt = str(on_v.get("note") or m.get("access_grade") or "境内低费渠道")
-        nonus_stat_items.append((f"{m_short}首选", val_txt, sub_txt))
-    red_nonus = [m for m in valid_nonus_mkts if str(m.get("lamp") or "").strip().lower() == "red"]
-    warn_mkt = red_nonus[0] if red_nonus else (valid_nonus_mkts[2] if len(valid_nonus_mkts) > 2 else None)
-    if warn_mkt:
-        w_name = str(warn_mkt.get("name") or "卫星排雷")
-        w_lamp = str(warn_mkt.get("lamp_label") or "谨慎排雷").replace("🛡️", "").replace("⚖️", "").strip()
-        w_off = str(_nonus_vehicle(warn_mkt, "offshore").get("code") or "")
-        w_sub = str(warn_mkt.get("access_grade") or (f"离岸分散 {w_off}" if w_off else "严避高溢价与退市雷"))
-        nonus_stat_items.append(("高危排雷", f"{w_name} · {w_lamp}", w_sub))
-    nonus_stats_html = "".join(
-        f'<div class="m-stat">'
-        f'<div class="m-stat-lbl">{esc(lbl)}</div>'
-        f'<div class="m-stat-val">{esc(val)}</div>'
-        f'<div class="m-stat-sub">{esc(sub)}</div>'
-        "</div>"
-        for lbl, val, sub in nonus_stat_items
-    )
+    valid_nonus_mkts = {m.get("id"): m for m in nonus_markets if isinstance(m, dict)}
+    stat_parts = []
+    for region in ("jp", "eu"):
+        market = valid_nonus_mkts.get(region, {})
+        vehicle = _nonus_vehicle(market, "onshore")
+        code = str(vehicle.get("code") or "")
+        if not code:
+            continue
+        role = {"513800": "跟踪日本东证 TOPIX", "159561": "跟踪德国 DAX"}.get(code, vehicle.get("name") or code)
+        row = (fund_quotes or {}).get(code)
+        stat_parts.append(
+            f'<div class="m-stat"><div class="m-stat-lbl">{esc(market.get("name", ""))} · 境内基金</div>'
+            f'<div class="m-stat-val">{esc(code)} · {esc(role)}</div>'
+            f'<div class="m-stat-sub">{esc(equity_cockpit.fund_comparison(row))}</div></div>'
+        )
+    if "in" in valid_nonus_mkts:
+        stat_parts.append('<div class="m-stat"><div class="m-stat-lbl">印度基金上市安排</div>'
+                          '<div class="m-stat-val">164824 · 印度基金 LOF</div>'
+                          '<div class="m-stat-sub">基金文件列有终止上市的条件。生效日期须查该产品的正式公告。'
+                          '<a href="https://dataclouds.cninfo.com.cn/sjother2/fund/2026/20261117/1604492bfad3890a9e3fbf12a4c7cf3e.pdf">基金招募说明书</a></div></div>')
+    nonus_stats_html = "".join(stat_parts)
 
     jump_pills: list[str] = [
         '<a class="home-jump-pill" href="equity-accuracy.html#challengers">查股市判断有多准</a>',
@@ -8360,10 +8193,8 @@ def build_cockpit_page(
             f"{n225_val:,.2f} {_fmt_chg_span(n225_chg)}" if n225_chg is not None else f"{n225_val:,.2f}"
         )
     else:
-        nonus_hero_num = "多极观察"
-    jp_anchor_cd = str(_nonus_vehicle(valid_nonus_mkts[0], "onshore").get("code") or "513800") if valid_nonus_mkts else "513800"
-    eu_anchor_cd = str(_nonus_vehicle(valid_nonus_mkts[1], "onshore").get("code") or "159561") if len(valid_nonus_mkts) > 1 else "159561"
-    nonus_hero_sub = f"日本 #1 · {jp_anchor_cd} 平价首选 · 欧洲 #2 · {eu_anchor_cd} 直投锚"
+        nonus_hero_num = "报价待核"
+    nonus_hero_sub = "日经 225 与东证 TOPIX 是两个不同的日本股指。"
 
     a_pill_cls = "lamp-defend" if a_lamp_cls == "lamp-red" else a_lamp_cls
     hk_pill_cls = "lamp-defend" if hk_lamp_cls == "lamp-red" else hk_lamp_cls
@@ -8401,8 +8232,8 @@ def build_cockpit_page(
     {disclosure_html}
 
     <div class="sec-head" id="sec-core-markets" style="margin-top:8px;">
-      <h2>六大核心市场红绿灯驾驶舱（5 核心 × 1 非美卫星）</h2>
-      <span class="sec-sub">第 1 行权益三市（A/港/美）· 第 2 行压舱/避险/非美（债率/黄金/日欧台韩印）· 点瓦片直看 K 线</span>
+      <h2>六大市场红绿灯驾驶舱（5 个核心市场与 1 组非美市场）</h2>
+      <span class="sec-sub">股票灯号说明本刊怎样控制示例账户的仓位。行情标有交易日期。预测能否说准，见<a href="equity-accuracy.html">股市判断检验</a>。</span>
     </div>
 
     <section class="market-grid">
@@ -8417,31 +8248,31 @@ def build_cockpit_page(
         <div class="stance-pill {_stance_badge_cls(a_lamp_cls)}">{esc(a_stance_txt)}</div>
         <div class="m-hero-row">
           <div class="m-hero-main">
-            <div class="m-hero-lbl">上证指数（000001.SH · 大盘总舵）</div>
+            <div class="m-hero-lbl">上证指数（000001.SH）</div>
             <div class="m-hero-num">{a_sse_val}</div>
-            <div class="m-hero-sub">沪深300 {a_csi300_val} · 200周线 {a_200w_val}</div>
+            <div class="m-hero-sub">沪深300 {a_csi300_val} · 沪深300 的 200 周均线 {a_200w_val}</div>
           </div>
-          {_render_score_meter(a_score_num, a_score)}
+          {_render_score_meter(a_score_num, a_score, a_lamp_cls)}
         </div>
         {a_matrix_html}
         <div class="m-stat-strip">
           <div class="m-stat">
             <div class="m-stat-lbl">股票仓位上限</div>
             <div class="m-stat-val">{a_eq_cap_val}</div>
-            <div class="m-stat-sub">余下稳守国债 / 转债 / 现金</div>
+            <div class="m-stat-sub">境内账户的本期策略上限</div>
           </div>
           <div class="m-stat">
             <div class="m-stat-lbl">前瞻 / 静态 {_term_tip("erp", "ERP")}</div>
             <div class="m-stat-val">{a_erp_fwd_val} / {a_erp_ttm_val}</div>
-            <div class="m-stat-sub">10 年国债 {a_cgb10y_val}</div>
+            <div class="m-stat-sub">{esc(equity_cockpit.valuation_dates(a_m))} · 对照中国 10 年国债</div>
           </div>
           <div class="m-stat">
-            <div class="m-stat-lbl">核心龙头诊断池</div>
-            <div class="m-stat-val">{a_pool} 只龙头</div>
-            <div class="m-stat-sub">{esc(a_pool_sub)}</div>
+            <div class="m-stat-lbl">研究覆盖</div>
+            <div class="m-stat-val">{a_pool} 只股票</div>
+            <div class="m-stat-sub">详见逐股行情与年报</div>
           </div>
         </div>
-        <div class="m-verdict"><strong>防踏空升级线：</strong>{esc(a_m.get("fomo_threshold", ""))}</div>
+        <div class="m-verdict"><strong>原刊调整风险判断的条件：</strong>{esc(a_m.get("fomo_threshold", ""))}</div>
         <div class="m-actions">
           <a class="btn btn-primary" href="daily/a-share-latest.html">读日报 →</a>
           <a class="btn" href="charts.html#sym=idx_sh000001">看K线</a>
@@ -8453,42 +8284,43 @@ def build_cockpit_page(
         <div class="m-card-head">
           <div>
             <div class="m-card-name">🇭🇰 中国香港股市</div>
-            <div class="m-card-sub">核心 #2 · 中国离岸腿 · 联汇 · {hk_pool} 股</div>
+            <div class="m-card-sub">核心 #2 · 中国离岸折价腿 · 联系汇率 · {hk_pool} 股</div>
           </div>
           <span class="lamp-pill {hk_pill_cls}"><span class="lamp-dot"></span>{esc(hk_lamp_lbl)} · {esc(hk_score)}</span>
         </div>
         <div class="stance-pill {_stance_badge_cls(hk_lamp_cls)}">{esc(hk_stance_txt)}</div>
         <div class="m-hero-row">
           <div class="m-hero-main">
-            <div class="m-hero-lbl">恒生指数（HSI · 港股总舵）</div>
+            <div class="m-hero-lbl">恒生指数（HSI）</div>
             <div class="m-hero-num">{hk_hsi_val}</div>
             <div class="m-hero-sub">恒科 {hk_hstech_val} · {hk_200d_label} {hk_200d_val}</div>
           </div>
-          {_render_score_meter(hk_score_num, hk_score)}
+          {_render_score_meter(hk_score_num, hk_score, hk_lamp_cls)}
         </div>
         {hk_matrix_html}
         <div class="m-stat-strip">
           <div class="m-stat">
-            <div class="m-stat-lbl">离岸 / 港股通上限</div>
+            <div class="m-stat-lbl">原刊离岸 / 港股通上限</div>
             <div class="m-stat-val">{hk_off_cap_val} / {hk_on_cap_val}</div>
             <div class="m-stat-sub">{_term_tip("ah_premium", "AH 溢价")}指数 {hk_hsahp_val}</div>
           </div>
           <div class="m-stat">
             <div class="m-stat-lbl">{_term_tip("hibor", "HIBOR 1M")} / {_term_tip("hkma_bal", "总结余")}</div>
             <div class="m-stat-val">{hibor_value} / {hkma_short_val}</div>
-            <div class="m-stat-sub">美元/港元 {usd_hkd_value}（紧盯 7.85）</div>
+            <div class="m-stat-sub">美元兑港元 {usd_hkd_value} · 弱方兑换保证 7.85</div>
           </div>
           <div class="m-stat">
             <div class="m-stat-lbl">美元 / 人民币锚 {_term_tip("erp", "ERP")}</div>
             <div class="m-stat-val">{hk_erp_usd_val} / {hk_erp_cny_val}</div>
-            <div class="m-stat-sub">{hk_pool} 只龙头 · 南向年内 {hk_sb_ytd_val}</div>
+            <div class="m-stat-sub">{esc(equity_cockpit.valuation_dates(hk_m))} · 两种国债利率作对照</div>
           </div>
         </div>
-        <div class="m-verdict"><strong>防踏空升级线：</strong>{esc(hk_m.get("fomo_threshold", ""))}</div>
+        <div class="m-verdict"><strong>原刊调整风险判断的条件：</strong>{esc(hk_m.get("fomo_threshold", ""))}</div>
         <div class="m-actions">
           <a class="btn btn-primary" href="daily/hk-stock-latest.html">读日报 →</a>
           <a class="btn" href="charts.html#sym=idx_hkHSI">看K线</a>
           <a class="btn" href="screener.html#market=hk-stock">7维股池</a>
+          <a class="btn" href="screener.html#view=ah-matrix">27 对 A/H 股比价</a>
         </div>
       </article>
 
@@ -8496,38 +8328,38 @@ def build_cockpit_page(
         <div class="m-card-head">
           <div>
             <div class="m-card-name">🇺🇸 美国股市</div>
-            <div class="m-card-sub">核心 #3 · 全球 64% 市值 · {us_pool} 股池</div>
+            <div class="m-card-sub">核心 #3 · 8 项市场基准 · {us_pool} 股池</div>
           </div>
           <span class="lamp-pill {us_pill_cls}"><span class="lamp-dot"></span>{esc(us_lamp_lbl)} · {esc(us_score)}</span>
         </div>
         <div class="stance-pill {_stance_badge_cls(us_lamp_cls)}">{esc(us_stance_txt)}</div>
         <div class="m-hero-row">
           <div class="m-hero-main">
-            <div class="m-hero-lbl">标普 500（SPX · 美股总舵）</div>
+            <div class="m-hero-lbl">标普 500（SPX）</div>
             <div class="m-hero-num">{us_sp_val}</div>
-            <div class="m-hero-sub">10Y 美债官收 {us10y_val} · 200日线 {us_200d_val}</div>
+            <div class="m-hero-sub">标普 500 的 200 日均线 {us_200d_val}</div>
           </div>
-          {_render_score_meter(us_score_num, us_score)}
+          {_render_score_meter(us_score_num, us_score, us_lamp_cls)}
         </div>
         {us_matrix_html}
         <div class="m-stat-strip">
           <div class="m-stat">
-            <div class="m-stat-lbl">100% 闭环资产配置</div>
+            <div class="m-stat-lbl">原刊美元账户示例</div>
             <div class="m-stat-val">{esc(us_alloc_str)}</div>
-            <div class="m-stat-sub">科技新增严控 {us_tech_cap_val}</div>
+            <div class="m-stat-sub">本期科技新仓上限 {us_tech_cap_val}</div>
           </div>
           <div class="m-stat">
             <div class="m-stat-lbl">前瞻 / 静态 {_term_tip("erp", "ERP")}</div>
             <div class="m-stat-val">{us_erp_fwd_val} / {us_erp_ttm_val}</div>
-            <div class="m-stat-sub">前瞻 PE {us_pe_fwd_val}（静态 {us_pe_ttm_val}）</div>
+            <div class="m-stat-sub">{esc(equity_cockpit.valuation_dates(us_m))} · 市盈率 {us_pe_fwd_val} / {us_pe_ttm_val}</div>
           </div>
           <div class="m-stat">
-            <div class="m-stat-lbl">核心龙头诊断池</div>
-            <div class="m-stat-val">{us_pool} 只龙头</div>
-            <div class="m-stat-sub">{esc(us_pool_sub)}</div>
+            <div class="m-stat-lbl">研究覆盖</div>
+            <div class="m-stat-val">{us_pool} 只股票</div>
+            <div class="m-stat-sub">详见逐股行情与年报</div>
           </div>
         </div>
-        <div class="m-verdict"><strong>防踏空升级线：</strong>{esc(us_m.get("fomo_threshold", ""))}</div>
+        <div class="m-verdict"><strong>原刊调整风险判断的条件：</strong>{esc(us_m.get("fomo_threshold", ""))}</div>
         <div class="m-actions">
           <a class="btn btn-primary" href="daily/us-stock-latest.html">读日报 →</a>
           <a class="btn btn-qdii" href="channels/qdii_mrf.html#sec-qdii-compare">QDII查溢价</a>
@@ -8645,7 +8477,7 @@ def build_cockpit_page(
         <div class="m-card-head">
           <div>
             <div class="m-card-name">🌏 非美发达与亚太权益</div>
-            <div class="m-card-sub">统一卫星 · 日/欧平价低费分散 · 台韩AI晴雨表 · 印度防退市</div>
+            <div class="m-card-sub">覆盖日本、欧洲、中国台湾、韩国和印度</div>
           </div>
           <span class="lamp-pill {nonus_lamp_cls}"><span class="lamp-dot"></span>{esc(nonus_lamp_lbl)}</span>
         </div>
@@ -8658,6 +8490,7 @@ def build_cockpit_page(
           </div>
         </div>
         <div class="m-sub-grid">{nonus_tiles_html}</div>
+        {_render_index_sources([r for r in multi_idx["non_us_global"] if r["id"].startswith("idx_")])}
         <div class="m-stat-strip">{nonus_stats_html}</div>
         <div class="m-verdict"><strong>QDII / LOF 排雷：</strong>{esc(nonus_verdict)}</div>
         <div class="m-actions">
@@ -8683,53 +8516,17 @@ def build_cockpit_page(
     <section class="radar-grid">
       <div class="panel-card span-2">
         <div class="panel-title">
-          <span>🛡️ 3+1 全球危机相关性总熔断阀（任一触发即全市场降险）</span>
+          <span>🛡️ 本刊风控条件（跨市场三项、港股另看总结余）</span>
           {brake_overall}
         </div>
-        <div class="breaker-grid">
-          <div class="breaker-item">
-            <div class="breaker-top">
-              <span class="breaker-name">{_term_tip("vix", "VIX 恐慌指数")}</span>
-              <span class="status-chip {vix_chip[0]}">{vix_chip[1]}</span>
-            </div>
-            <div class="breaker-val">{vix_close_val}</div>
-            <div class="breaker-meter"><div class="breaker-meter-fill {_breaker_fill_cls(vix_chip[0])}" style="width:{vix_meter_pct:.0f}%;"></div></div>
-            <div class="breaker-thr">{vix_high_label} ｜ 熔断线：连2日 &gt; {vix_thr:.0f}</div>
-          </div>
-          <div class="breaker-item">
-            <div class="breaker-top">
-              <span class="breaker-name">美元 / 日元 USD/JPY</span>
-              <span class="status-chip {jpy_chip[0]}">{jpy_chip[1]}</span>
-            </div>
-            <div class="breaker-val">{usdjpy_val}</div>
-            <div class="breaker-meter"><div class="breaker-meter-fill {_breaker_fill_cls(jpy_chip[0])}" style="width:{jpy_meter_pct:.0f}%;"></div></div>
-            <div class="breaker-thr">熔断线：3 日急跌 &gt; {jpy_drop_thr:g}%（日元急升防平仓）</div>
-          </div>
-          <div class="breaker-item">
-            <div class="breaker-top">
-              <span class="breaker-name">{_term_tip("us10y", "10 年期美债 US10Y")}</span>
-              <span class="status-chip {us10y_chip[0]}">{us10y_chip[1]}</span>
-            </div>
-            <div class="breaker-val">{us10y_val}</div>
-            <div class="breaker-meter"><div class="breaker-meter-fill {_breaker_fill_cls(us10y_chip[0])}" style="width:{us10y_meter_pct:.0f}%;"></div></div>
-            <div class="breaker-thr">{esc(us10y_thr_line)}</div>
-          </div>
-          <div class="breaker-item">
-            <div class="breaker-top">
-              <span class="breaker-name">{_term_tip("hkma_bal", "香港金管局总结余")}</span>
-              <span class="status-chip {hkma_chip[0]}">{hkma_chip[1]}</span>
-            </div>
-            <div class="breaker-val">{hkma_full_val}</div>
-            <div class="breaker-meter"><div class="breaker-meter-fill {_breaker_fill_cls(hkma_chip[0])}" style="width:{hkma_meter_pct:.0f}%;"></div></div>
-            <div class="breaker-thr">熔断线：跌破 {hkma_thr:.0f} 亿港元</div>
-          </div>
-        </div>
+        <div class="breaker-grid">{"".join(breaker_rows)}</div>
+        <div class="alloc-note">进度条按读数与本刊观察线的比例绘制，满格表示到达边界。是否越过边界见各项文字。港元总结余记录银行在金管局的结算余额。日元三日变动反映汇率变化，官方干预另查日本财务省的交易记录。<a href="https://www.hkma.gov.hk/eng/key-functions/money/linked-exchange-rate-system/how-does-the-lers-work/">香港金管局说明</a> · <a href="https://www.mof.go.jp/english/policy/international_policy/reference/feio/index.html">日本财务省干预记录</a></div>
       </div>
 
       <div class="panel-card">
         <div class="panel-title">
           <span>⚖️ 三市股权风险溢价（{_term_tip("erp", "ERP")}）横向标尺</span>
-          <span class="sec-sub">数值越高越划算</span>
+          <span class="sec-sub">前瞻盈利收益率减去国债利率；预期盈利会变动</span>
         </div>
         <div class="erp-list">
           {erp_bars_html}
@@ -8891,7 +8688,9 @@ def _render_static_screener_row(stock: dict[str, Any]) -> str:
     )
 
     div_ah_chips: list[str] = []
-    if isinstance(div_pct, (int, float)):
+    if stock.get("div_label"):
+        div_ah_chips.append(f'<span class="val-chip">{esc(stock["div_label"])}</span>')
+    elif isinstance(div_pct, (int, float)):
         div_ah_chips.append(f'<span class="val-chip">股息 {div_pct:.1f}%</span>')
     if isinstance(ah_pct, (int, float)):
         ah_cls = "ah-pill ah-disc" if ah_pct < 0 else "ah-pill ah-prem"
@@ -8899,18 +8698,18 @@ def _render_static_screener_row(stock: dict[str, Any]) -> str:
     div_ah_html = (
         f'<div class="val-chips">{"".join(div_ah_chips)}</div>'
         if div_ah_chips
-        else '<span class="sec-sub">—</span>'
+        else '<span class="sec-sub">分派率待核</span>'
     )
 
     anchor_html = ""
     if isinstance(gap, (int, float)):
         if gap <= 0:
-            a_lbl = f"低于锚 {abs(gap):.1f}%" if gap < -0.5 else "已触安全锚"
+            a_lbl = f"低于观察区间中点 {abs(gap):.1f}%" if gap < -0.5 else "接近观察区间中点"
             anchor_html = f'<span class="anchor-badge anchor-in">{esc(a_lbl)}</span>'
         elif gap <= 12.0:
-            anchor_html = f'<span class="anchor-badge anchor-near">距锚 +{gap:.1f}%</span>'
+            anchor_html = f'<span class="anchor-badge anchor-near">较观察区间中点 +{gap:.1f}%</span>'
         else:
-            anchor_html = f'<span class="anchor-badge anchor-far">距锚 +{gap:.1f}%</span>'
+            anchor_html = f'<span class="anchor-badge anchor-far">较观察区间中点 +{gap:.1f}%</span>'
 
     d_key = f'{stock["market"]}:{stock["code"]}'
     k_sym = f'stk_{stock["code"]}'
@@ -8934,7 +8733,7 @@ def _render_static_screener_row(stock: dict[str, Any]) -> str:
         f'<td class="nw">{esc(stock["sector"])}</td>'
         f'<td><div><strong>{esc(stock["price"])}</strong></div>{quote_html}{val_chips_html}</td>'
         f"<td>{div_ah_html}</td>"
-        f'<td><span class="act-pill act-{esc(col)}">{mark} {esc(stock["action_label"])}</span></td>'
+        f'<td><span class="act-pill act-{esc(col)}">{mark} 原档案 · {esc(stock["action_label"])}</span></td>'
         f'<td>{anchor_html}{esc(stock["summary"])}{d_btn} <a href="{esc(stock["report_url"])}" class="nw">手册 →</a></td>'
         f"</tr>"
     )
@@ -10046,19 +9845,11 @@ def build_screener_page(
     total = len(stocks)
     cnt_m = defaultdict(int)
     cnt_c = defaultdict(int)
-    ah_by_code = {row[key]: row for row in (ah_matrix or []) for key in ("a_code", "h_code")}
+    screener_facts.apply_distributions(stocks, ah_matrix or [])
     for st in stocks:
         cnt_m[st["market"]] += 1
         cnt_c[st["color"]] += 1
         st["benchmark_time"] = benchmarks[st["market"]]
-        if st["code"] in ah_by_code:
-            pair = ah_by_code[st["code"]]
-            st["ah_pct"] = pair["ah_premium_pct"]
-            st["ah_quote_date"] = pair.get("quote_date") or ""
-            parts = [part.strip() for part in str(st.get("valuation") or "").split("/")]
-            if st["market"] == "a-share" and len(parts) >= 4 and re.fullmatch(r"[+\-−]?\d+(?:\.\d+)?%", parts[3]):
-                del parts[3]
-            st["valuation"] = " / ".join(part for part in parts if not re.search(r"\bA/?H\b|A\s*折\s*H", part, re.I))
     source_labels = " · ".join(
         f"{label}（{cnt_m[slug]} 家，{esc(benchmarks[slug])}）"
         for slug, label in (("a-share", "A 股"), ("hk-stock", "港股"), ("us-stock", "美股"))
@@ -10132,7 +9923,7 @@ def build_screener_page(
         f"""
     <div class="sec-head" style="margin-top:4px;">
       <h1>全球 {total} 家核心龙头交互筛选器</h1>
-      <span class="sec-sub">旗舰基准 {source_labels} · 行情按所列交易日期和来源展示。估值、股息与观察价来自研究档案，具体出处见详情。</span>
+      <span class="sec-sub">旗舰基准 {source_labels} · 行情按所列交易日期和来源展示。市盈率使用最近核实完整财年的稀释每股收益，股息按所列分派期间计算。四色标签和观察价是原档案的判断，详情列有资料日期。</span>
       <a href="equity-accuracy.html#candidate-stocks">按公司核对盈利、同行估值与预测结果 →</a>
     </div>
     """
@@ -10181,8 +9972,8 @@ def build_screener_page(
           <button type="button" class="preset-pill active" data-preset="all">全部</button>
           <button type="button" class="preset-pill" data-preset="watchlist">★ 自选</button>
           <button type="button" class="preset-pill" data-preset="base">● 当下底座</button>
-          <button type="button" class="preset-pill" data-preset="high-div">高股息 ≥4%</button>
-          <button type="button" class="preset-pill" data-preset="near-anchor">近安全锚</button>
+          <button type="button" class="preset-pill" data-preset="high-div">全年分派率 ≥4%</button>
+          <button type="button" class="preset-pill" data-preset="near-anchor">接近观察价</button>
           <button type="button" class="preset-pill" data-preset="ah-inverted">A/H 倒挂</button>
         </div>
         <button type="button" class="ctrl-btn filter-adv-btn" data-toggle-adv-filter="1" aria-expanded="false">精细筛选 ▾</button>
@@ -10221,8 +10012,8 @@ def build_screener_page(
             <th class="sortable" data-sort="sector"><button type="button" disabled>赛道 ⇅</button></th>
             <th class="sortable" data-sort="pe_num"><button type="button" disabled>现价 / 估值 ⇅</button></th>
             <th class="sortable" data-sort="div_pct"><button type="button" disabled>股息 / AH ⇅</button></th>
-            <th class="sortable" data-sort="color"><button type="button" disabled>四色阵营 ⇅</button></th>
-            <th class="sortable" data-sort="anchor_gap_pct"><button type="button" disabled>核心诊断与距安全锚 ⇅</button></th>
+            <th class="sortable" data-sort="color"><button type="button" disabled>原档案意见 ⇅</button></th>
+            <th class="sortable" data-sort="anchor_gap_pct"><button type="button" disabled>本次核查与距观察价 ⇅</button></th>
           </tr>
         </thead>
         <tbody id="scr-tbody">{static_rows}</tbody>
@@ -10440,8 +10231,8 @@ def build_guide_page(
       <span class="sec-sub">信号灯是帮你管住手的仓位安全阀，绝非情绪化喊单</span>
     </div>
     <div class="guide-stance-clarify">
-      <strong>⚠️ 必读区分：「股票防守建底期（上限 ≤40%）」≠「黄金红灯停（新仓严格 0%）」</strong>
-      <p>股票市场亮红灯防守时，仍允许空仓或低仓者按安全锚分批建立防弹衣底座（严守总股仓上限 ≤35%–40%、不追高）；而黄金若处于红灯停阶段，则是新仓严格 0% 暂不新买（老持仓稳拿不乱割），两类规则切勿混淆。</p>
+      <strong>股票与黄金各有自己的风控规则</strong>
+      <p>股票卡上的上限属于本期研报的示例账户，三市数值可以不同。黄金卡另列新仓和已有持仓的规则。</p>
     </div>
     <section class="guide-lamp-grid guide-lamp-grid-4">
       <div class="guide-lamp-card gl-green">
@@ -10455,9 +10246,9 @@ def build_guide_page(
         <p>说明机会与风险并存，仅在回落至关键安全锚附近小额分批，严禁看到单日大涨就冲动追买。</p>
       </div>
       <div class="guide-lamp-card gl-defend">
-        <span class="lamp-pill lamp-defend"><span class="lamp-dot"></span>琥珀防守建底 · 股票上限 ≤40%</span>
-        <h3>空仓可分批建底，严守仓位红线</h3>
-        <p>对应首页三市股票红灯防守期：不恐慌清仓、不追情绪脉冲，低仓者仅按安全锚分批建低费红利与防弹衣底座。</p>
+        <span class="lamp-pill lamp-defend"><span class="lamp-dot"></span>股票示例 · 防守期</span>
+        <h3>先看对应市场和账户的仓位上限</h3>
+        <p>首页分别列出三市的风险评分、行业表现与账户示例。对照本期报告阅读上限和观察条件。</p>
       </div>
       <div class="guide-lamp-card gl-red">
         <span class="lamp-pill lamp-red"><span class="lamp-dot"></span>猩红熔断停 · 黄金新仓 0%</span>
@@ -11117,6 +10908,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
     edition_observations = json.loads((REPO_ROOT / market_observations.OBSERVATIONS).read_bytes())
     market_observations.verify_snapshot(edition_observations)
     eq_state = market_observations.merged_market_state(eq_state, edition_observations)
+    eq_state["benchmark_quote_reviews"] = report_corrections.read_benchmark_quote_reviews(REPO_ROOT, eq_state)
     eq_as_of_disp = fmt_cst_iso(str(eq_state.get("as_of_cst", "")))
     channels_path = EQUITY_DIR / "state" / "multi_asset_channels.json"
     etf_path = EQUITY_DIR / "state" / "etf_universe.json"
@@ -11241,6 +11033,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         str(eq_state.get("as_of_cst") or ""),
         eq_state.get("calendar_overrides"),
     )
+    screener_facts.apply(stocks, *screener_facts.read_inputs(REPO_ROOT, eq_state["edition_id"], eq_state["as_of_cst"]))
     multi_idx = _resolve_multi_index_groups(gold_snap, eq_state, kline_manifest)
     total_kline_cnt = (
         int(kline_manifest.get("total_instruments", 0))
@@ -11871,6 +11664,8 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
             kline_manifest=kline_manifest,
             stocks=stocks,
             policy_calendar=policy_calendar_data,
+            observations=edition_observations,
+            fund_quotes=equity_cockpit.fund_observations(REPO_ROOT, eq_state),
         ),
     )
     (out_dir / "index.html").write_text(cockpit_html, encoding="utf-8")

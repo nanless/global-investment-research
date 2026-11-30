@@ -451,36 +451,40 @@ def us_share_adjustments(root):
     return result
 
 
-def reviewed_rows(root, snapshot):
+def reviewed_rows(root, snapshot, *, as_of=None):
     if __package__:
         from . import cn_annual_evidence, equity_annual_evidence, hk_annual_evidence
     else:
         import cn_annual_evidence, equity_annual_evidence, hk_annual_evidence
-    mainland = cn_annual_evidence.load_verified(root)
+    mainland = cn_annual_evidence.load_verified(root, as_of=as_of)
     usa = equity_annual_evidence.read_snapshot(root)
+    us_available = as_of is None or datetime.fromisoformat(usa["captured_at"]) <= as_of
     us_matches = (
         equity_annual_evidence.verified(usa)
         if usa["quote_goal"] == snapshot["goals"]["us-stock"]
+        and us_available
         else {}
     )
     hk = hk_annual_evidence.read_bundle(root)
+    hk_available = as_of is None or datetime.fromisoformat(hk["captured_at"]) <= as_of
     hk_matches = (
         hk_annual_evidence.materialize(hk)
         if hk["goal"] == snapshot["goals"]["hk-stock"]
+        and hk_available
         else {}
     )
     sources = {**mainland, **us_matches, **hk_matches}
     exclusions = {
-        r["key"]: r["status"] for r in usa["rows"] if r["key"] not in us_matches
+        r["key"]: r["status"] for r in usa["rows"] if us_available and r["key"] not in us_matches
     }
     exclusions.update(
-        {r["key"]: r["exclusion"] for r in hk["rows"] if r.get("exclusion")}
+        {r["key"]: r["exclusion"] for r in hk["rows"] if hk_available and r.get("exclusion")}
     )
-    if usa["quote_goal"] != snapshot["goals"]["us-stock"]:
+    if us_available and usa["quote_goal"] != snapshot["goals"]["us-stock"]:
         exclusions.update(
             {r["key"]: "须核对本交易日的挂牌主体和申报" for r in usa["rows"]}
         )
-    if hk["goal"] != snapshot["goals"]["hk-stock"]:
+    if hk_available and hk["goal"] != snapshot["goals"]["hk-stock"]:
         exclusions.update(
             {r["key"]: "须刷新本交易日的汇率和股份调整" for r in hk["rows"]}
         )
@@ -505,7 +509,7 @@ def reviewed_rows(root, snapshot):
         updated.append(row)
     result = evaluate({**snapshot, "securities": updated})
     adjustments = {
-        **cn_annual_evidence.share_adjustments(root),
+        **cn_annual_evidence.share_adjustments(root, as_of=as_of),
         **us_share_adjustments(root),
     }
     for row in result:

@@ -1810,6 +1810,8 @@ div.stance-pill::before {
   display: inline-block;
   flex-shrink: 0;
 }
+.lamp-unconfirmed { background: var(--surface); color: var(--ink-2); border: 1px solid var(--border-strong); }
+.lamp-unconfirmed .lamp-dot { background: currentColor; }
 .lamp-red .lamp-dot { background: var(--st-red); }
 .lamp-amber .lamp-dot { background: var(--st-amber); }
 .lamp-green .lamp-dot { background: var(--st-green); }
@@ -1912,6 +1914,14 @@ div.stance-pill::before {
   opacity: 0.7;
 }
 /* Score Tier Semantics Decoupled from Card Accent */
+.score-meter[data-score-tier="unconfirmed"] .score-seg.seg-full {
+  background: var(--ink-3);
+  border-color: var(--ink-3);
+}
+.score-meter[data-score-tier="unconfirmed"] .score-seg.seg-half {
+  background: linear-gradient(90deg, var(--ink-3) 50%, transparent 50%);
+  border-color: var(--ink-3);
+}
 .score-meter[data-score-tier="low"] .score-seg.seg-full {
   background: #c27803;
   border-color: #c27803;

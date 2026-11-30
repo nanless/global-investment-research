@@ -1954,8 +1954,8 @@
     const MARKET_NAMES = { "a-share": "A股", "hk-stock": "港股", "us-stock": "美股" };
     const PRESET_NAMES = {
       base: "当下底座",
-      "high-div": "高股息 ≥4%",
-      "near-anchor": "贴近安全锚 ≤12%",
+      "high-div": "全年分派率 ≥4%",
+      "near-anchor": "距观察区间中点 ≤12%",
       "ah-inverted": "AH 倒挂",
       "hide-red": "隐藏高危回避",
       watchlist: "★ 我的自选",
@@ -1974,7 +1974,7 @@
       if (!preset || preset === "all") return true;
       if (preset === "base") return st.color === "g";
       if (preset === "high-div") return isFiniteNum(st.div_pct) && st.div_pct >= 4.0;
-      if (preset === "near-anchor") return isFiniteNum(st.anchor_gap_pct) && st.anchor_gap_pct <= 12.0;
+      if (preset === "near-anchor") return isFiniteNum(st.anchor_gap_pct) && Math.abs(st.anchor_gap_pct) <= 12.0;
       if (preset === "ah-inverted") return isFiniteNum(st.ah_pct) && st.ah_pct < 0;
       if (preset === "hide-red") return st.color !== "r";
       if (preset === "watchlist") {
@@ -2040,12 +2040,14 @@
         }
       }
       if (parts.length === 0) return "";
-      return '<div class="val-chips"><span class="val-chip">' + escHtml(parts.slice(0, 2).join(" · ")) + "</span></div>";
+      return '<div class="val-chips"><span class="val-chip">' + escHtml(parts.join(" · ")) + "</span></div>";
     }
 
     function formatDivAhCell(st) {
       const chips = [];
-      if (isFiniteNum(st.div_pct)) {
+      if (st.div_label) {
+        chips.push('<span class="val-chip">' + escHtml(st.div_label) + "</span>");
+      } else if (isFiniteNum(st.div_pct)) {
         chips.push('<span class="val-chip">股息 ' + st.div_pct.toFixed(1) + "%</span>");
       }
       if (isFiniteNum(st.ah_pct)) {
@@ -2054,7 +2056,7 @@
         chips.push('<span class="' + cls + '">AH ' + sign + st.ah_pct.toFixed(1) + "%</span>");
       }
       if (chips.length === 0) {
-        return '<span class="sec-sub">—</span>';
+        return '<span class="sec-sub">分派率待核</span>';
       }
       return '<div class="val-chips">' + chips.join("") + "</div>";
     }
@@ -2064,13 +2066,13 @@
       const g = st.anchor_gap_pct;
       const customLbl = typeof st.anchor_label === "string" && st.anchor_label.trim() ? st.anchor_label.trim() : "";
       if (g <= 0) {
-        const lbl = customLbl || (g < -0.5 ? "低于锚 " + Math.abs(g).toFixed(1) + "%" : "已触安全锚");
+        const lbl = customLbl || (g < -0.5 ? "低于观察区间中点 " + Math.abs(g).toFixed(1) + "%" : "接近观察区间中点");
         return '<span class="anchor-badge anchor-in">' + escHtml(lbl) + "</span>";
       }
       if (g <= 12.0) {
-        return '<span class="anchor-badge anchor-near">' + escHtml(customLbl || ("距锚 +" + g.toFixed(1) + "%")) + "</span>";
+        return '<span class="anchor-badge anchor-near">' + escHtml(customLbl || ("较观察区间中点 +" + g.toFixed(1) + "%")) + "</span>";
       }
-      return '<span class="anchor-badge anchor-far">' + escHtml(customLbl || ("距锚 +" + g.toFixed(1) + "%")) + "</span>";
+      return '<span class="anchor-badge anchor-far">' + escHtml(customLbl || ("较观察区间中点 +" + g.toFixed(1) + "%")) + "</span>";
     }
 
     function syncSortHeaders() {
@@ -2386,7 +2388,7 @@
                 (stockQuoteProvenance(st) ? '<div class="sec-sub">' + escHtml(stockQuoteProvenance(st)) + '</div>' : '') +
                 formatValuationChips(st) + "</td>" +
                 "<td>" + formatDivAhCell(st) + "</td>" +
-                '<td><span class="act-pill act-' + escHtml(st.color) + '">' + mark + " " + escHtml(st.action_label) + "</span></td>" +
+                '<td><span class="act-pill act-' + escHtml(st.color) + '">' + mark + " 原档案 · " + escHtml(st.action_label) + "</span></td>" +
                 "<td>" + formatAnchorBadge(st) + escHtml(st.summary) + dBtn + ' <a href="' + escHtml(st.report_url) + '" class="nw">手册 →</a></td>' +
                 "</tr>"
               );
@@ -2409,7 +2411,6 @@
               const pgCls = idx < pgBounds.start || idx >= pgBounds.end ? " pg-hidden" : "";
               const mark = COLOR_MARK[st.color] || "●";
               const divAh = formatDivAhCell(st);
-              const hasDivAh = divAh.indexOf("val-chips") !== -1;
               const dKey = st.market + ":" + st.code;
               const isStar = WatchlistStore.has(dKey) || WatchlistStore.has("stk_" + st.code);
               const starBtn =
@@ -2426,7 +2427,7 @@
                 "<span>" + escHtml(st.name) + "</span>" +
                 '<span class="code-tag">' + escHtml(st.code) + "</span>" +
                 "</div>" +
-                '<span class="act-pill act-' + escHtml(st.color) + '">' + mark + " " + escHtml(st.action_label) + "</span>" +
+                '<span class="act-pill act-' + escHtml(st.color) + '">' + mark + " 原档案 · " + escHtml(st.action_label) + "</span>" +
                 "</div>" +
                 '<div class="sc-meta">' +
                 "<span><strong>赛道：</strong>" + escHtml(st.sector) + "</span>" +
@@ -2434,7 +2435,7 @@
                 formatAnchorBadge(st) +
                 "</div>" +
                 formatValuationChips(st) +
-                (hasDivAh ? divAh : "") +
+                divAh +
                 '<div class="sc-summary">' + escHtml(st.summary) + "</div>" +
                 '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
                 '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
@@ -2668,13 +2669,13 @@
         const bn = String(d.baseline_note || "").trim();
         dossierSub.textContent =
           "赛道：" + st.sector + " ｜ 最近行情：" + [st.price, stockQuoteProvenance(st)].filter(Boolean).join(" · ") +
-          (bn ? " ｜ 档案参考：" + bn : "");
+          (bn ? " ｜ 原档案参考（" + d.updated_at + "）：" + bn : "");
       }
       if (dossierBadges) {
         const isCore = d.depth_tier === "core_deep";
         dossierBadges.innerHTML =
           '<span class="mkt-badge mkt-' + escHtml(st.market) + '">' + escHtml(st.market_label) + "</span>" +
-          '<span class="act-pill act-' + escHtml(st.color) + '">' + mark + " " + escHtml(st.action_label) + "</span>" +
+          '<span class="act-pill act-' + escHtml(st.color) + '">' + mark + " 原档案 · " + escHtml(st.action_label) + "</span>" +
           '<span class="dossier-depth-badge ' + (isCore ? "depth-core" : "depth-std") + '">' +
           (isCore ? "核心旗舰 7 维全拆解" : "池内标准 7 维档案") + "</span>" +
           '<button type="button" class="star-btn' + (isStar ? " active" : "") + '" data-watch-toggle="1" data-watch-kind="stock" ' +
@@ -2689,13 +2690,22 @@
           return item.field;
         }));
         const dossierGridHtml =
+          '<div class="dossier-dim"><h4>本次价格与估值核查</h4><p>' + escHtml(st.valuation) +
+          (st.annual_source && /^https:\/\//i.test(st.annual_source) ? ' · <a href="' + escHtml(st.annual_source) + '">年报原件</a>' : "") +
+          '</p><p>' + escHtml(st.summary) + '</p>' +
+          (st.research_benchmark ? '<p>相对表现的比较基准为' + escHtml(st.research_benchmark) + '。</p>' : '') +
+          (st.price_note ? '<p>' + escHtml(st.price_note) + '</p>' : '') +
+          (st.issuer_quote_source ? '<p><a href="' + escHtml(st.issuer_quote_source) + '">核对公司公布的行情或除息资料</a></p>' : '') +
+          (st.scenario_note ? '<p>' + escHtml(st.scenario_note) + '</p>' : '') +
+          (st.disclosure_window ? '<p>公告索引核查区间为 ' + escHtml(st.disclosure_window) + '。公告有无以所查索引为限。</p>' : '') +
+          '</div><h4>原研究档案 · ' + escHtml(d.updated_at || "日期待核") + '</h4><p class="sec-sub">下列观察价、情景和四色标签是原刊的判断。每条来源覆盖其注明的内容。</p>' +
           '<div class="dossier-grid">' +
           DOSSIER_DIMS.map(function (pair) {
             const val = d[pair[0]] || "暂无补充";
             return (
               '<div class="dossier-dim">' +
               '<div class="dossier-dim-lbl">' + escHtml(pair[1]) +
-              (d[pair[0]] && !citedFields.has(pair[0]) ? ' <span class="sec-sub">· 出处待核</span>' : "") + "</div>" +
+              (d[pair[0]] && !citedFields.has(pair[0]) ? ' <span class="sec-sub">· 本栏未附直接出处</span>' : "") + "</div>" +
               '<div class="dossier-dim-txt">' + escHtml(val) + "</div>" +
               "</div>"
             );

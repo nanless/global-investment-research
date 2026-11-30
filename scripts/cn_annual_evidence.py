@@ -258,7 +258,7 @@ def evaluate(data):
     return result
 
 
-def load_verified(root):
+def load_verified(root, *, as_of=None):
     key = json.loads((root / DIR / "latest.json").read_bytes())["sha256"]
     if not re.fullmatch(r"[a-f0-9]{64}", key):
         raise ValueError("摘要无效")
@@ -266,6 +266,8 @@ def load_verified(root):
     if sha256(raw).hexdigest() != key:
         raise ValueError("来源记录摘要不符")
     data = json.loads(raw)
+    if as_of is not None and datetime.fromisoformat(data["retrieved_at"]) > as_of:
+        return {}
     result = evaluate(data)
     manual_path = root / DIR / "manual_2025.json"
     manual_raw = manual_path.read_bytes()
@@ -274,9 +276,12 @@ def load_verified(root):
         != manual_path.with_suffix(".sha256").read_text().strip()
     ):
         raise ValueError("逐页复核原文摘要不符")
+    manual = json.loads(manual_raw)
+    if as_of is not None and datetime.fromisoformat(manual["reviewed_at"]) > as_of:
+        return result
     scope = {r["code"] for r in data["rows"]}
     manual_seen = set()
-    for r in json.loads(manual_raw)["rows"]:
+    for r in manual["rows"]:
         code = r["code"]
         clean = unicodedata.normalize("NFKC", r["excerpt"])
         # A superscript or parenthesized footnote may precede the 2025 column.
@@ -308,13 +313,16 @@ def load_verified(root):
     return result
 
 
-def share_adjustments(root):
+def share_adjustments(root, *, as_of=None):
     path = root / DIR / "share_adjustments_2026.json"
     raw = path.read_bytes()
     if sha256(raw).hexdigest() != path.with_suffix(".sha256").read_text().strip():
         raise ValueError("股本调整材料摘要不符")
+    data = json.loads(raw)
+    if as_of is not None and datetime.fromisoformat(data["checked_at"]) > as_of:
+        return {}
     result = {}
-    for row in json.loads(raw)["rows"]:
+    for row in data["rows"]:
         key = "a-share:" + row["code"]
         ratio = row["numerator"] / row["denominator"]
         if (

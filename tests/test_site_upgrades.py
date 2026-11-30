@@ -197,11 +197,12 @@ vm.runInNewContext(fs.readFileSync(process.argv[1], 'utf8'), {
         }
         groups = build_site._resolve_multi_index_groups({}, eq_state, fake_manifest)
         a_ids = [r["id"] for r in groups["a_share"]]
-        self.assertEqual(a_ids[:6], [
+        self.assertEqual(a_ids[:7], [
             "idx_sh000001",
             "idx_sh000300",
             "idx_sz399001",
             "idx_sh000510",
+            "idx_sh000016",
             "idx_sz399006",
             "idx_sh000688",
         ])
@@ -228,12 +229,9 @@ vm.runInNewContext(fs.readFileSync(process.argv[1], 'utf8'), {
         self.assertIn("sec-kline-deck", cockpit)
         self.assertIn("wcalc-card", cockpit)
         # SSE must appear before CSI 300 inside the A-share card matrix
-        m_pos = cockpit.find("上证指数（000001.SH · 大盘总舵）")
-        self.assertGreater(m_pos, 0)
-        sub = cockpit[m_pos:m_pos + 3500]
-        self.assertLess(sub.find("上证指数"), sub.find("沪深300"))
-        self.assertLess(sub.find("沪深300"), sub.find("深证成指"))
-        self.assertLess(sub.find("深证成指"), sub.find("中证A500"))
+        card = cockpit.split('id="card-a-share"', 1)[1].split("</article>", 1)[0]
+        self.assertEqual(re.findall(r'data-kline-jump="([^"]+)"', card)[:4],
+                         ["idx_sh000001", "idx_sh000300", "idx_sz399001", "idx_sh000510"])
 
         multi_idx = build_site._resolve_multi_index_groups(gold, eq, None)
         charts_body = build_site.build_charts_page(gold, eq, multi_idx, [], None, None)
@@ -316,6 +314,50 @@ vm.runInNewContext(fs.readFileSync(process.argv[1], 'utf8'), {
         self.assertTrue(build_site._closing_quote_available(
             "2026-11-27", "us-stock", "2026-11-28T02:15:00+08:00", [half_day], close_delay_minutes=15,
         ))
+
+    def test_dated_home_benchmark_reviews_identify_post_publication_data(self):
+        state = {
+            "edition_id": "2026-11-30_1800", "as_of_cst": "2026-11-30T22:01:00+08:00",
+            "markets": {"hk_stock": {"hsahp_index": 136.50, "hsahp_observation_date": "2026-11-30"}},
+            "non_us_global_satellite": {"markets": [
+                {"id": "jp", "benchmarks": [{"code": "TOPIX", "value": 3815.20, "as_of": "2026-11-27 官收"}]},
+                {"id": "eu", "benchmarks": [{"code": "GDAXI", "value": 25455.32, "as_of": "2026-11-30T14:41:48+01:00 盘中"}]},
+                {"id": "tw_kr"}, {"id": "in"}]},
+        }
+        reviews = build_site.report_corrections.read_benchmark_quote_reviews(ROOT, state)
+        corrected = dict(state, benchmark_quote_reviews=reviews)
+        grouped = build_site._resolve_multi_index_groups({}, corrected)
+        rows = {row["id"]: row for group in grouped.values() for row in group}
+        self.assertEqual((rows["idx_HSAHP"]["quote_date"], rows["idx_HSAHP"]["value"], rows["idx_HSAHP"]["change_pct"]),
+                         ("2026-11-30", 136.5, -1.02))
+        self.assertEqual((rows["idx_TOPIX"]["quote_date"], rows["idx_TOPIX"]["value"], rows["idx_TOPIX"]["change_pct"]),
+                         ("2026-11-30", 3878.66, 1.66))
+        self.assertIn("2026-12-01 00:52", rows["idx_TOPIX"]["quote_detail"])
+        self.assertIn("原刊记录 2026-11-27 的 3,815.20", rows["idx_TOPIX"]["quote_detail"])
+        self.assertIn("北京时间 2026-11-30 21:41:48", rows["idx_GDAXI"]["quote_detail"])
+        self.assertFalse(build_site.report_corrections.read_benchmark_quote_reviews(
+            ROOT, dict(state, as_of_cst="2026-11-30T22:01:01+08:00")))
+        state["markets"]["hk_stock"]["hsahp_index"] = 123.00
+        revised_hk = build_site._resolve_multi_index_groups({}, corrected)["hk_stock"][-1]
+        self.assertEqual((revised_hk["value"], revised_hk["change_pct"]), (123.00, None))
+        html = build_site.build_cockpit_page({}, corrected, {}, {})
+        regional = html.split('id="card-nonus"', 1)[1].split("</article>", 1)[0]
+        self.assertEqual(re.findall(r'data-kline-jump="([^"]+)"', regional), [
+            "idx_N225", "idx_TOPIX", "idx_GDAXI", "idx_STOXX50E", "idx_FCHI", "idx_FTSE", "idx_TWII", "idx_KS11", "idx_NSEI"])
+        hk = html.split('id="card-hk-stock"', 1)[1].split("</article>", 1)[0]
+        self.assertIn('data-kline-jump="idx_HSAHP"', hk)
+        self.assertIn('href="screener.html#view=ah-matrix"', hk)
+
+    def test_vix_daily_comparison_keeps_the_cboe_reference_day(self):
+        vix = {"id": "idx_VIX", "value": 23.81, "change_pct": -11.16, "as_of": "2026-11-27 Cboe历史日线",
+               "previous_observation_date": "2026-11-26",
+               "source_url": "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"}
+        state = {"as_of_cst": "2026-11-30T22:01:00+08:00", "markets": {"us_stock": {"index_matrix": [vix]}}}
+        row = build_site._resolve_multi_index_groups({}, state)["us_stock"][-1]
+        self.assertEqual((row["quote_status"], row["quote_source"], row["quote_detail"]),
+                         ("官收", "Cboe 历史日线", "涨跌较 2026-11-26"))
+        vix["source_url"] = "https://example.org/vix"
+        self.assertEqual(build_site._resolve_multi_index_groups({}, state)["us_stock"][-1]["quote_status"], "盘口待核")
 
     def test_non_us_dashboard_and_deck_share_exchange_local_close_cutoff(self):
         edition = "2026-11-30_1800"
@@ -1790,7 +1832,7 @@ class TestPolicyCalendarSectionAndGates(unittest.TestCase):
         self.assertGreater(pos_risk, pos_pcal)
         self.assertIn('<a class="home-jump-pill" href="#sec-policy-calendar">🧭 时政深解与日历</a>', cockpit_live)
         self.assertIn("🧭 核心时政政策深解 · 未来 14–30 天金融时政日历", cockpit_live)
-        self.assertIn("上证指数（000001.SH · 大盘总舵）", cockpit_live)
+        self.assertIn("上证指数（000001.SH）", cockpit_live)
 
         # Pure-Chinese badges & zero raw P0/P1/P2 in .pcal-tier-pill
         snap = lint_site._inspect_policy_calendar_section(cockpit_live)
@@ -2320,6 +2362,48 @@ class TestVisualWidgetsAndUncappedMarketNews(unittest.TestCase):
         self.assertIn("inline-flow-wrap", enhanced)
         self.assertIn("ifc-node", enhanced)
 
+    def test_scenario_ribbon_preserves_source_probabilities_and_horizon(self):
+        def table(data):
+            body = "".join(f"<tr><td>{name}</td><td>{weight}</td></tr>" for name, weight in data)
+            return '<div class="table-wrap"><table><tr><th>情景</th><th>原刊权重</th></tr>' + body + '</table></div>'
+
+        data = [("上涨", "37.5%"), ("盘整", "62.5%"), ("下跌", "0%")]
+        original = table(data)
+        enhanced = build_site._enhance_daily_body_visuals(original)
+        self.assertIn("width:37.5%", enhanced)
+        self.assertIn("下跌 <strong>0%</strong>", enhanced)
+        self.assertNotIn("48 小时", enhanced)
+        self.assertNotIn("prob-ribbon-card", build_site._enhance_daily_body_visuals(original.replace("情景", "账户资产")))
+        # Verify missing/contradictory figures, explicit totals and unequal lengths stay as printed.
+        for rows in (
+            [("涨", "●●●○○○○○○○"), ("跌", "●●○○○○○○○○")],
+            [("涨", "40% ●●●○○○○○○○"), ("跌", "60% ●●●●●●○○○○")],
+            data + [("余下", "待发布")], data + [("合计", "90%")],
+            [("涨", "30%"), ("跌", "70% ●●●●●●●○○○○")],
+            [("涨", "低于 40%"), ("跌", "60%")],
+        ):
+            with self.subTest(rows=rows):
+                markup = table(rows)
+                self.assertEqual(build_site._enhance_daily_body_visuals(markup), markup)
+
+        written_list = "<ul><li>情景一，上涨（37.5%），观察利率。</li><li>情景二，下跌（62.5%），观察流动性。</li></ul>"
+        self.assertIn("width:37.5%", build_site._enhance_daily_body_visuals(written_list))
+        incomplete = written_list.replace("62.5%", "待核")
+        self.assertEqual(incomplete, build_site._enhance_daily_body_visuals(incomplete))
+
+        def li(label, dots, percent, additional):
+            return f"<li><strong>{label}</strong>：{dots}（{percent}%）——{additional}</li>"
+
+        first = li("震荡", "●●●●○○○○○○", "40", "若利率回落至 3.0% 则复核。")
+        second = li("回落", "●●●●●●○○○○", "60", "跌幅超过 2% 则复核。")
+        for a, b, draws in ((first, second, True), (first.replace("40%", "60%"), second, False),
+                            (first, second + "<li>上涨待核</li>", False)):
+            raw = "<ul>" + a + b + "</ul>"
+            result = build_site._enhance_daily_body_visuals(raw)
+            self.assertEqual("prob-ribbon-card" in result, draws)
+            if not draws:
+                self.assertEqual(raw, result)
+
 
 class TestWave2VisualWidgetsCockpitAndSiteLinters(unittest.TestCase):
     def test_waterfall_custom_val_label_and_sub_positive_minus_sign(self):
@@ -2528,17 +2612,119 @@ class TestWave2VisualWidgetsCockpitAndSiteLinters(unittest.TestCase):
             w_val = int(m_w.group(1))
             self.assertTrue(0 <= w_val <= 100, f"Unclamped gauge width: {w_val}%")
 
-        # 3. Redline breaches (us10y >= 5.25, vix >= 30, usdjpy >= 160, hkma <= 400) -> all 4 red tone!
+        # The four rules require consecutive closes, a three-day currency move,
+        # the Treasury observation and the HKMA balance, respectively.
+        rules = {
+            "vix_close": 32.5, "vix_live": 80.0, "vix_brake_threshold": 30.0,
+            "usdjpy_level": 161.2, "usdjpy_3d_change_pct": -3.1,
+            "usdjpy_3d_evidence": {
+                "source_url": "https://www.federalreserve.gov/releases/h10/current/",
+                "timezone": "America/New_York", "local_time": "12:00", "price_type": "fixing",
+                "available_at": "2026-11-24T12:15:00-05:00",
+                "start": {"date": "2026-11-19", "price": 160},
+                "end": {"date": "2026-11-24", "price": 155.04},
+            },
+            "usdjpy_3d_drop_brake_pct": -3.0, "us10y_brake_pct": 5.25,
+            "hkma_agg_bal_brake_100m": 400.0,
+        }
+        daily_closes = [
+            {"date": "2026-11-26", "close": 31.0}, {"date": "2026-11-27", "close": 32.5}
+        ]
         eq_red = {
+            "as_of_cst": "2026-11-25T07:30:00+08:00",
             "markets": {"a_share": {"equity_cap_pct": 30}},
-            "rates_bonds_core": {"us_rates": {"us10y_pct": 5.30}},
+            "rates_bonds_core": {"us_rates": {"us10y_pct": 5.30, "us10y_asia_live_pct": 4.70}},
             "cross_market_linkages": {
-                "crisis_correlation_brake": {"vix_close": 32.5, "usdjpy_level": 161.2},
+                "crisis_correlation_brake": rules,
                 "rates_fx_chain": {"hkma_agg_bal_hkd_100m": 390.0},
             },
         }
-        html_red = build_site._render_daily_visual_cockpit("a-share", eq_red, gold_off, "")
-        self.assertEqual(html_red.count("dvc-fill-red"), 4)
+        gold = {**gold_off, "vix_10d_session_closes": daily_closes}
+
+        def rendered():
+            return build_site._render_daily_visual_cockpit("a-share", eq_red, gold, "")
+
+        self.assertEqual(rendered().count("dvc-fill-red"), 4)
+        # Equality at each boundary does not satisfy the strict inequality.
+        daily_closes[0]["close"] = 30
+        rules["usdjpy_3d_change_pct"] = -3.0
+        rules["usdjpy_3d_evidence"]["end"]["price"] = 155.2
+        eq_red["rates_bonds_core"]["us_rates"]["us10y_pct"] = 5.25
+        eq_red["cross_market_linkages"]["rates_fx_chain"]["hkma_agg_bal_hkd_100m"] = 400
+        self.assertEqual(rendered().count("未达到本刊条件"), 4)
+        del rules["usdjpy_3d_evidence"]
+        del daily_closes[0]
+        self.assertEqual(rendered().count("资料待核"), 2)
+        self.assertIn("三日变动待核", rendered())
+        home = build_site.build_cockpit_page(gold, eq_red, {}, {}, kline_manifest=None)
+        self.assertIn("0 项达到条件，2 项待核", home)
+        self.assertIn("三日变动待核", home)
+
+    def test_currency_condition_checks_both_observations_before_using_a_return(self):
+        from copy import deepcopy
+
+        source = "https://www.federalreserve.gov/releases/h10/current/"
+        weeks = {
+            "source_url": source, "price_type": "fixing", "timezone": "America/New_York",
+            "local_time": "12:00", "available_at": "2026-11-27T12:30:00-05:00",
+            "start": {"date": "2026-11-23", "price": 160}, "end": {"date": "2026-11-27", "price": 155.2},
+            "closed_dates": ["2026-11-26"], "calendar_url": "https://www.federalreserve.gov/aboutthefed/k8.htm",
+        }
+        # At this Monday cutoff in Beijing it is still before Monday's fixing in New York.
+        def condition(proof, reported=None, cutoff="2026-11-30T22:01:00+08:00"):
+            rules = {"usdjpy_level": 161.1, "usdjpy_3d_drop_brake_pct": -3,
+                     "usdjpy_3d_change_pct": reported, "usdjpy_3d_evidence": proof}
+            state = {"as_of_cst": cutoff, "cross_market_linkages": {"crisis_correlation_brake": rules}}
+            return build_site.market_risk_cards.conditions(state, {})["jpy"]
+
+        exact = condition(weeks)
+        self.assertIs(exact.reached, False)
+        self.assertIn("-3.00%", exact.observation)
+        self.assertIn("2026-11-23", exact.observation)
+        crossed = deepcopy(weeks)
+        crossed["end"]["price"] = 155.199
+        self.assertIs(condition(crossed).reached, True)
+        self.assertIn("-3.000625%", condition(crossed).observation)
+        self.assertIsNone(condition(crossed, reported=-3.0).reached)
+        self.assertIsNone(condition(None, reported=-10).reached)
+        self.assertIsNone(condition(weeks, cutoff="2026-12-01T03:00:00+08:00").reached)
+
+        for point, field, value in [
+            ("start", "date", "2026-11-24"), ("start", "price", 0), ("end", "price", None),
+            ("end", "source_url", "https://www.boj.or.jp/en/statistics/market/forex/fxdaily/"),
+            ("start", "price_type", "intraday"), ("end", "local_time", "15:00"),
+            ("start", "timezone", "Asia/Tokyo"), ("", "available_at", "2026-11-30T22:20:00+08:00"),
+            ("", "available_at", "2026-11-27T11:59:00-05:00"), ("", "available_at", None),
+            ("", "calendar_url", None), ("", "closed_dates", []), ("", "source_url", None),
+        ]:
+            with self.subTest(point=point, field=field, value=value):
+                proof = deepcopy(weeks)
+                (proof[point] if point else proof)[field] = value
+                result = condition(proof, reported=-3.0)
+                self.assertIsNone(result.reached)
+                self.assertIn("待核", result.observation)
+
+    def test_daily_editorial_score_and_account_example_use_their_own_inputs(self):
+        sample = {
+            "equity_total_pct": 35, "convertible_bond_pct": 9,
+            "bonds_and_cash_pct": 48, "gold_existing_hold_pct": 8,
+        }
+        eq = {
+            "markets": {"a_share": {"score": "3.0/6", "equity_cap_pct": 40}},
+            "cross_market_linkages": {"household_composite_weights": {"accounts": {"a_share": sample}}},
+        }
+        def rendered(**kwargs):
+            return build_site._render_daily_visual_cockpit("a-share", eq, {}, "", **kwargs)
+
+        page = rendered()
+        self.assertIn("本刊编辑评分 3/6", page)
+        self.assertIn("债券与现金 48%", page)
+        self.assertIn("股票仓位上限 40%", page)
+        self.assertNotIn("债现与多元 ≥ 60%", page)
+        self.assertNotIn("本刊编辑评分", rendered(reused_body=True))
+        sample["bonds_and_cash_pct"] = 47
+        self.assertNotIn("dvc-alloc-seg", rendered())
+        self.assertIn("完整占比待核", rendered())
 
     def test_cockpit_dynamic_gold_gate_count_locked_and_unlocked(self):
         eq_base = {"markets": {"a_share": {"equity_cap_pct": 40}}, "cross_market_linkages": {}}

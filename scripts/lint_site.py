@@ -1349,7 +1349,7 @@ def _check_published_policy_links(
 def _check_published_inventory(
     site_dir: Path, docs: dict[str, ParsedHtml], market_state: dict, errors: list[str],
 ) -> None:
-    from build_site import _align_screener_quotes
+    from build_site import _align_screener_quotes, screener_facts
 
     inputs = REPO_ROOT / "equity" / "state"
     checks = (
@@ -1406,7 +1406,9 @@ def _check_published_inventory(
         if is_stock:
             quoted = [dict(row) for row in stock_rows]
             _align_screener_quotes(quoted, manifest, cutoff, market_state.get("calendar_overrides"))
-            quote_fields = ("price", "price_num", "price_updated_at", "price_source", "anchor_gap_pct")
+            screener_facts.apply(quoted, *screener_facts.read_inputs(REPO_ROOT, market_state["edition_id"], cutoff))
+            quote_fields = ("price", "price_num", "price_updated_at", "price_source", "anchor_gap_pct", "pe_num", "valuation", "annual_source", "summary",
+                            "research_benchmark", "disclosure_window", "scenario_note", "issuer_quote_source", "price_note")
             for row, expected in zip(stock_rows, quoted):
                 if any(row.get(field) != expected[field] for field in quote_fields):
                     errors.append(f"[S6] {page}: quote for {row['code']} disagrees with the dated catalog")
@@ -1436,6 +1438,13 @@ def _check_published_ah_matrix(
     except ValueError as exc:
         errors.append(f"[S6] screener.html: cannot validate A/H matrix: {exc}")
         return
+    from build_site import screener_facts
+
+    quoted = [dict(stock) for stock in stocks if isinstance(stock, dict)]
+    screener_facts.apply_distributions(quoted, expected)
+    for actual, checked in zip(stocks, quoted):
+        if any(actual.get(key) != checked[key] for key in ("ah_pct", "ah_quote_date", "div_pct", "div_label")):
+            errors.append(f"[S6] screener.html: distribution for {checked['code']} differs from its dated share class")
     if matrix != expected:
         errors.append("[S6] screener.html: A/H matrix differs from source quotes, dividend evidence or exchange rate")
 

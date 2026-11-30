@@ -1,0 +1,48 @@
+{
+  "edition_id": "2026-11-30_1800",
+  "as_of_cst": "2026-11-30T22:01:00+08:00",
+  "quotes": {
+    "idx_TOPIX": {
+      "original_date": "2026-11-27",
+      "original_value": 3815.2,
+      "observation_date": "2026-11-30",
+      "value": 3878.66,
+      "previous_value": 3815.2,
+      "change_pct": 1.66,
+      "source_label": "日本交易所集团",
+      "source_url": "https://www.jpx.co.jp/market/indices/indices_stock_price3.txt",
+      "source_time_url": "https://www.jpx.co.jp/market/indices/indices_stock_price3.time.txt",
+      "published_at": "2026-11-30T16:59:00+09:00",
+      "retrieved_at": "2026-12-01T00:52:31+08:00",
+      "source_sha256": "7e7382b49cbc1a3ad30aa779136e83ac27b30da911451322b9fe1b52f18477c2",
+      "source_extract": {
+        "marketName": "TOPIX (東証株価指数)",
+        "currentPrice": "3,878.66",
+        "previousDayComparison": "63.46",
+        "previousDayRatio": "1.66"
+      },
+      "source_timestamp_text": "202611301659"
+    },
+    "idx_HSAHP": {
+      "original_date": "2026-11-30",
+      "original_value": 136.5,
+      "observation_date": "2026-11-30",
+      "value": 136.5,
+      "previous_value": 137.9,
+      "change_pct": -1.02,
+      "source_label": "恒生指数公司",
+      "source_url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=ahpremium&language=zh-hk",
+      "published_at": "2026-11-30T16:08:38+08:00",
+      "retrieved_at": "2026-12-01T00:53:08+08:00",
+      "source_sha256": "5d96d616c2d670b76e6fc47f01a0f32175d7717ce143821d2c64349a068df014",
+      "source_extract": {
+        "indexShortName": "HSAHP",
+        "indexTime": "2026-11-30 16:08:38",
+        "indexValue": "136.50",
+        "previousClose": "137.90",
+        "changeValue": "-1.40",
+        "changePercentage": "-1.02"
+      }
+    }
+  }
+}

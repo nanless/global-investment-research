@@ -139,6 +139,29 @@ def a1_weekly_review(meta):
     return None
 
 
+def read_benchmark_quote_reviews(root: Path, state: dict) -> dict:
+    """Read edition-specific post-publication checks for the displayed market snapshot."""
+    edition = state.get("edition_id", "")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}_(0730|1130|1800)(?:_r\d+)?", edition):
+        return {}
+    path = root / "equity/state/benchmark_quote_reviews" / (edition + ".json")
+    if not path.is_file():
+        return {}
+    payload = json.loads(path.read_bytes())
+    if payload["edition_id"] != edition or payload["as_of_cst"] != state.get("as_of_cst"):
+        return {}
+    cutoff = datetime.fromisoformat(payload["as_of_cst"])
+    for symbol, row in payload["quotes"].items():
+        published = datetime.fromisoformat(row["published_at"])
+        retrieved = datetime.fromisoformat(row["retrieved_at"])
+        if (not published <= cutoff < retrieved or published.date().isoformat() != row["observation_date"]
+                or row["previous_value"] <= 0
+                or round((row["value"] / row["previous_value"] - 1) * 100, 2) != row["change_pct"]
+                or not row["source_url"].startswith("https://")):
+            raise ValueError(f"Invalid dated benchmark review for {symbol} in {edition}")
+    return payload["quotes"]
+
+
 def report_source_note(slug: str) -> str:
     if slug in _MEAN_LEVEL_ISSUES:
         return _source_note(_MEAN_LEVEL_NOTE)

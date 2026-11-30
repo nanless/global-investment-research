@@ -992,7 +992,7 @@ class OperationalRegressionTest(unittest.TestCase):
                 self.assertIn(f'<div class="mirror-lbl">{label}</div>', page)
                 self.assertIn(f'<div class="mirror-val">{value}</div>', page)
                 hkd = "7.838" if rates.get("usd_hkd") is not None else "待核"
-                self.assertIn(f'美元/港元 {hkd}（紧盯 7.85）', page)
+                self.assertIn(f'美元兑港元 {hkd} · 弱方兑换保证 7.85', page)
                 self.assertIn(f'<div class="mirror-val">{hkd}</div>', page)
                 self.assertIn("CFETS 中间价 待核", page)
                 self.assertNotIn("9.9999", page)
