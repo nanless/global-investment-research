@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-11-30_1800",
+  "step": "rates",
+  "attempts": [
+    {
+      "started_at": "2026-11-30T21:40:33+08:00",
+      "finished_at": "2026-11-30T21:40:53+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "non_equity_rates.py",
+        "capture"
+      ],
+      "output_sha256": "1ea0315794c0bfd382b4de883eca8e535a89e12d89cd5b87de0c0a22b8b6d9fa",
+      "summary": "2026-11-30T13:40:53+00:00 可用行情 112 共 116 滚动检验 105 可登记 16 异常 []"
+    }
+  ]
+}

@@ -1,9 +1,88 @@
 {
   "schema_version": "1.0",
-  "edition_id": "2026-11-29_1800_r3",
-  "as_of_cst": "2026-11-29T23:59:00+08:00",
+  "edition_id": "2026-11-30_1800",
+  "as_of_cst": "2026-11-30T22:01:00+08:00",
   "horizon_days": 30,
   "policy_briefs": [
+    {
+      "id": "cn_mfg_nov_20261130",
+      "date_cst": "2026-11-30",
+      "home_featured": true,
+      "region": "CN",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "authority": "国家统计局",
+      "headline": "制造业生产回到扩张区，新订单仍低于50%",
+      "summary": "11月制造业采购经理指数为49.4%，新订单为49.4%，生产为50.5%。",
+      "affected_markets": [
+        "a_share",
+        "hk_stock",
+        "us_stock",
+        "gold"
+      ],
+      "market_impact": "对照工业订单和电子、银行的不同表现，等待盈利披露。",
+      "source_url": "https://www.stats.gov.cn/sj/zxfb/202611/t20261130_1965955.html"
+    },
+    {
+      "id": "hk_funding_20261130",
+      "date_cst": "2026-11-30",
+      "home_featured": true,
+      "region": "HK",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "authority": "香港金融管理局",
+      "headline": "月末香港银行体系总结余为561.72亿港元",
+      "summary": "一个月港元银行同业拆息为3.27441%。金管局预计随后两个营业日总结余为541.14亿和540.08亿港元。",
+      "affected_markets": [
+        "hk_stock",
+        "rates_bonds_core"
+      ],
+      "market_impact": "银行和地产的融资成本、离岸市场的估值各受不同环节影响。",
+      "source_url": "https://api.hkma.gov.hk/public/market-data-and-statistics/daily-monetary-statistics/daily-figures-interbank-liquidity?pagesize=5"
+    },
+    {
+      "id": "us_sofr_nov27_20261130",
+      "date_cst": "2026-11-30",
+      "home_featured": true,
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "authority": "纽约联储",
+      "headline": "周五美元担保隔夜融资利率为3.98%，联邦基金利率为3.88%",
+      "summary": "纽约联储公布，11月27日以国债抵押的隔夜融资利率为3.98%，同日有效联邦基金利率为3.88%。两项为不同交易市场口径。",
+      "affected_markets": [
+        "a_share",
+        "hk_stock",
+        "us_stock",
+        "gold",
+        "rates_bonds_core"
+      ],
+      "market_impact": "回购市场用国债作抵押，利率可用来核对银行和证券商短期借款成本。",
+      "source_url": "https://markets.newyorkfed.org/api/rates/secured/sofr/search.json?startDate=11/25/2026&endDate=11/27/2026",
+      "source_urls": [
+        "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=11/25/2026&endDate=11/27/2026"
+      ]
+    },
+    {
+      "id": "jp_boj_nagoya_20261130",
+      "date_cst": "2026-11-30",
+      "home_featured": true,
+      "region": "JP",
+      "category": "central_bank",
+      "impact_tier": "P1",
+      "authority": "日本银行",
+      "headline": "日本银行发布名古屋讲话全文",
+      "summary": "日本银行公布行长植田和男在名古屋与企业界代表会面时的经济与货币政策讲话。",
+      "affected_markets": [
+        "a_share",
+        "hk_stock",
+        "us_stock",
+        "gold",
+        "non_us_global_satellite"
+      ],
+      "market_impact": "同时核对日元、日股与出口企业定价，区分日本自身政策与地区共同需求。",
+      "source_url": "https://www.boj.or.jp/en/about/press/koen_2026/ko261130a.htm"
+    },
     {
       "id": "global_opec_seven_20261129",
       "date_cst": "2026-11-29",
@@ -62,7 +141,7 @@
     {
       "id": "cn_moutai_dividend_20261128",
       "date_cst": "2026-11-28",
-      "home_featured": true,
+      "home_featured": false,
       "region": "CN",
       "category": "market_structure",
       "impact_tier": "P1",
@@ -94,7 +173,7 @@
     {
       "id": "us_treasury_close_20261127",
       "date_cst": "2026-11-27",
-      "home_featured": true,
+      "home_featured": false,
       "region": "US",
       "category": "liquidity_treasury",
       "impact_tier": "P1",
@@ -116,7 +195,7 @@
     {
       "id": "cn_state_council_20261127",
       "date_cst": "2026-11-27",
-      "home_featured": true,
+      "home_featured": false,
       "region": "CN",
       "category": "top_politics",
       "impact_tier": "P1",
@@ -133,7 +212,7 @@
     {
       "id": "jp_boj_speech_schedule_20261129",
       "date_cst": "2026-11-29",
-      "home_featured": true,
+      "home_featured": false,
       "region": "JP",
       "category": "central_bank",
       "impact_tier": "P1",
@@ -411,21 +490,21 @@
       "region": "JP",
       "category": "macro_data",
       "impact_tier": "P1",
-      "title": "日本财务省公布月度外汇干预额",
+      "title": "日本财务省公布月度外汇干预额为零",
       "affected_markets": [
         "non_us_global_satellite",
         "us_stock",
         "rates_bonds_core",
         "gold"
       ],
-      "expected_consensus": "日本财务省预计于 11/30 19:00 日本时间公布 10/29 至 11/26 期间的外汇干预总额。",
+      "expected_consensus": "已公布：10月29日至11月26日外汇干预合计0日元。",
       "market_transmission": "汇总值可用于核对覆盖期内的外汇干预传闻。具体日期、金额和币种以季度明细为准。",
       "watch_triggers": {
         "upside_bull": "若日元波动回落，可观察日本国债及海外科技资产传导是否减弱。",
         "downside_bear": "若波动扩大，结合统计覆盖期和日元成交判断套息仓位压力。"
       },
-      "pre_event_stance": "等官方公布后再区分事件冲击与原有趋势，发布时段留意价格和成交联动。",
-      "source_url": "https://www.mof.go.jp/policy/international_policy/reference/feio/index.html",
+      "pre_event_stance": "保留财务省统计期间，11月27日及其后需另查后续披露。",
+      "source_url": "https://www.mof.go.jp/policy/international_policy/reference/feio/data/monthly/20261130.html",
       "monitor_window_min": 60
     },
     {
@@ -451,31 +530,31 @@
         "downside_bear": "回购需求再飙叠 10 年期美债冲破 5.0%，触发科技股回撤与全资产流动性挤兑。"
       },
       "pre_event_stance": "观察月末回购利率和常备回购操作结果，黄金维持红灯新仓 0%。",
-      "source_url": "https://www.treasurydirect.gov/auctions/announcements-data-results/",
+      "source_url": "https://www.treasurydirect.gov/TA_WS/securities/search?format=json&issueDate=2026-11-30",
       "monitor_window_min": 120
     },
     {
       "event_id": "india_q2_fy2026_27_gdp_20261130",
       "date_cst": "2026-11-30",
       "end_date_cst": "2026-11-30",
-      "date_precision": "window_tbd",
-      "time_cst": "时间待定",
+      "date_precision": "exact",
+      "time_cst": "18:30",
       "region": "GLOBAL",
       "category": "macro_data",
       "impact_tier": "P1",
-      "title": "印度统计部门公布 2026–27 财年第二季国内生产总值",
+      "title": "印度公布2026–27财年第二季国内生产总值",
       "affected_markets": [
         "non_us_global_satellite",
         "rates_bonds_core"
       ],
-      "expected_consensus": "印度统计和计划实施部预告 11/30 公布 2026–27 财年第二季（2026 年 7–9 月）国内生产总值。",
+      "expected_consensus": "已发布：第二季度实际国内生产总值同比增长7.9%，名义增长12.5%。",
       "market_transmission": "国内需求与投资分项会影响印度股票盈利和货币政策预期。",
       "watch_triggers": {
         "upside_bull": "增长由消费和投资共同拉动，支持企业盈利预期。",
         "downside_bear": "若改善依赖一次性因素，复核增长覆盖的行业范围。"
       },
-      "pre_event_stance": "等官方公布后再区分事件冲击与原有趋势，发布时段留意价格和成交联动。",
-      "source_url": "https://www.mospi.gov.in/uploads/documents/releaseCalender/1770293210621-ADVANCE%20RELEASE%20CALENDAR%202026-27%20FINAL%2005.02.2026.pdf",
+      "pre_event_stance": "区分实际和名义增长，按行业增加值复核。",
+      "source_url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2343758&lang=1&reg=3",
       "monitor_window_min": 60
     },
     {

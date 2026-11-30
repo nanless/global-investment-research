@@ -1,0 +1,60 @@
+{
+  "edition_id": "2026-11-30_1800",
+  "step": "stock-study",
+  "attempts": [
+    {
+      "started_at": "2026-11-30T22:13:35+08:00",
+      "finished_at": "2026-11-30T22:13:35+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_stock_accuracy.py",
+        "refresh",
+        "--through",
+        "2026-11-30"
+      ],
+      "output_sha256": "0e9762962eb674f1f6835f1acd508b60cc097592e545744a68e2cc0975fd418f",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/equity_stock_accuracy.py\", line 673, in <module>\n  File \"./scripts/equity_stock_accuracy.py\", line 205, in collect_inputs\n    raise ValueError(f\"{market} 基准尚未到达指定日期\")\nValueError: us-stock 基准尚未到达指定日期"
+    },
+    {
+      "started_at": "2026-11-30T22:15:19+08:00",
+      "finished_at": "2026-11-30T22:17:24+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_stock_accuracy.py",
+        "refresh",
+        "--through",
+        "2026-11-30",
+        "--a-share",
+        "2026-11-30",
+        "--hk-stock",
+        "2026-11-30",
+        "--us-stock",
+        "2026-11-27"
+      ],
+      "output_sha256": "a18dc03ea85ff8701766d1ebd14ea9c8355df989106880caf5cb8a643f245e9d",
+      "summary": "2026-11-30，逐股 231 只，市场分组 27 组。"
+    },
+    {
+      "started_at": "2026-11-30T22:20:58+08:00",
+      "finished_at": "2026-11-30T22:22:11+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_stock_accuracy.py",
+        "refresh",
+        "--through",
+        "2026-11-30",
+        "--a-share",
+        "2026-11-30",
+        "--hk-stock",
+        "2026-11-30",
+        "--us-stock",
+        "2026-11-27"
+      ],
+      "output_sha256": "a18dc03ea85ff8701766d1ebd14ea9c8355df989106880caf5cb8a643f245e9d",
+      "summary": "2026-11-30，逐股 231 只，市场分组 27 组。"
+    }
+  ]
+}

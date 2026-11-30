@@ -1,4 +1,46 @@
 <!-- GOLD_EDITION_REVIEW {
+  "edition_id": "2026-11-30_1800",
+  "as_of_short": "2026-11-30 21:35",
+  "note": "金价日收与两道利率规则使用各自观察日。中国黄金收盘较前收涨 0.93 元。黄金档位、金价偏离、机构目标或政策路径、尾部条件与税制五项均未触及重编。",
+  "sources": {
+    "real_yield": [
+      "https://fred.stlouisfed.org/series/DFII10",
+      "https://fred.stlouisfed.org/series/T10YIE",
+      "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_real_yield_curve&field_tdr_date_value_month=202611"
+    ],
+    "rate_spread": [
+      "https://markets.newyorkfed.org/api/rates/unsecured/effr/last/5.json",
+      "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value_month=202611"
+    ],
+    "vix": [
+      "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
+    ],
+    "ny_close": [
+      "https://www.investing.com/currencies/xau-usd-historical-data"
+    ]
+  },
+  "forecast_review": {
+    "status": "settled",
+    "note": "三项到期，一项部分兑现、两项证据不足不计胜率。保留原条件和日期。",
+    "sources": [
+      "https://www.shfe.com.cn/data/tradedata/future/dailydata/kx20261130.dat",
+      "https://www.sge.com.cn/graph/Dailyhq?instid=Au99.99",
+      "https://www.opec.org/pr-detail/2063628-29-november-2026.html"
+    ]
+  }
+} -->
+
+## 11 月 30 日事实核查
+
+- 须区分上海金属期货的昨收和昨结、国际金价的即时报价与完整日线，以及银行报价的抓取时刻与真正报价时间。
+- 实际利率、短端利差、恐慌与收盘合计仍为两关。历史样本不能验证隔日上涨有稳定优势，未按该模型给出新仓。
+- 会员前二十名的两天差额为 -919 手。产油国第 42 次部长会原文已取得，监督委员会独立公报未核得。
+
+[交易所日表](https://www.shfe.com.cn/data/tradedata/future/dailydata/kx20261130.dat) · [产油国部长会](https://www.opec.org/pr-detail/2063628-29-november-2026.html)
+
+---
+
+<!-- GOLD_EDITION_REVIEW {
   "edition_id": "2026-11-29_1800_r3",
   "as_of_short": "2026-11-29 23:59",
   "note": "本次补刊补齐境外产品费率，不更改黄金的原交易日、过关项或风险边界。",

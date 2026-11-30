@@ -3154,6 +3154,26 @@
         "date_precision": "exact",
         "available_at": "2026-11-28T21:49:09+08:00",
         "provenance": "git:ab85bab1a8e5d9a5c71434fc94b672863f862792"
+      },
+      {
+        "event_id": "schedule:jp_mof_fx_intervention_monthly_20261130",
+        "title": "日本财务省公布月度外汇干预额为零",
+        "detail": "已公布：10月29日至11月26日外汇干预合计0日元。",
+        "category": "macro_data",
+        "status": "已排期",
+        "source_url": "https://www.mof.go.jp/policy/international_policy/reference/feio/data/monthly/20261130.html",
+        "markets": [
+          "non_us_global_satellite",
+          "us_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-11-30",
+        "scheduled_time_cst": "18:00",
+        "date_precision": "exact",
+        "available_at": "2026-11-30T22:01:58.570181+08:00",
+        "provenance": "现行政策日历"
       }
     ],
     "schedule:us_treasury_coupon_settlement_20261130": [
@@ -3196,6 +3216,26 @@
         "date_precision": "window_tbd",
         "available_at": "2026-11-28T23:36:36+08:00",
         "provenance": "git:1597bf8f2641d8ad35143a3b84f785e27107d1f9"
+      },
+      {
+        "event_id": "schedule:us_treasury_coupon_settlement_20261130",
+        "title": "美国财政部五笔附息国债月末集中交割",
+        "detail": "逐券核实五笔私营发行（20Y 160 亿 + 10Y TIPS 190 亿 + 2Y 690 亿 + 5Y 700 亿 + 7Y 440 亿 = 2,180.00 亿美元），扣除官方到期私营持仓 1,364.93 亿美元（美联储公开市场账户 224.72 亿全额滚续中性），面值口径私营净融资为 +815.1 亿美元；实际准备金净变动另受半年期国债付息返还与黑五 231.5 亿常备回购到期对冲。",
+        "category": "liquidity_treasury",
+        "status": "已排期",
+        "source_url": "https://www.treasurydirect.gov/TA_WS/securities/search?format=json&issueDate=2026-11-30",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold",
+          "hk_stock"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-11-30",
+        "scheduled_time_cst": "日内时间待核",
+        "date_precision": "window_tbd",
+        "available_at": "2026-11-30T22:01:58.570181+08:00",
+        "provenance": "现行政策日历"
       }
     ],
     "schedule:india_q2_fy2026_27_gdp_20261130": [
@@ -3216,6 +3256,24 @@
         "date_precision": "window_tbd",
         "available_at": "2026-11-28T21:49:09+08:00",
         "provenance": "git:ab85bab1a8e5d9a5c71434fc94b672863f862792"
+      },
+      {
+        "event_id": "schedule:india_q2_fy2026_27_gdp_20261130",
+        "title": "印度公布2026–27财年第二季国内生产总值",
+        "detail": "已发布：第二季度实际国内生产总值同比增长7.9%，名义增长12.5%。",
+        "category": "macro_data",
+        "status": "已排期",
+        "source_url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2343758&lang=1&reg=3",
+        "markets": [
+          "non_us_global_satellite",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-11-30",
+        "scheduled_time_cst": "18:30",
+        "date_precision": "exact",
+        "available_at": "2026-11-30T22:01:58.570181+08:00",
+        "provenance": "现行政策日历"
       }
     ],
     "schedule:us_cftc_cot_thanksgiving_release_20261201": [
@@ -4266,6 +4324,130 @@
         ],
         "available_at": "2026-11-30T19:27:46.180887+08:00",
         "provenance": "研究员核查原件"
+      }
+    ],
+    "brief:cn_mfg_nov_20261130": [
+      {
+        "event_id": "brief:cn_mfg_nov_20261130",
+        "title": "制造业生产回到扩张区，新订单仍低于50%",
+        "detail": "11月制造业采购经理指数为49.4%，新订单为49.4%，生产为50.5%。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://www.stats.gov.cn/sj/zxfb/202611/t20261130_1965955.html",
+        "markets": [
+          "a_share",
+          "hk_stock",
+          "us_stock",
+          "gold"
+        ],
+        "securities": [],
+        "reference_date": "2026-11-30",
+        "authority": "国家统计局",
+        "available_at": "2026-11-30T21:45:05.033939+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:hk_funding_20261130": [
+      {
+        "event_id": "brief:hk_funding_20261130",
+        "title": "月末香港银行体系总结余为561.72亿港元",
+        "detail": "一个月港元银行同业拆息为3.27441%。金管局预计随后两个营业日总结余为541.14亿和540.08亿港元。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://api.hkma.gov.hk/public/market-data-and-statistics/daily-monetary-statistics/daily-figures-interbank-liquidity?pagesize=5",
+        "markets": [
+          "hk_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-11-30",
+        "authority": "香港金融管理局",
+        "available_at": "2026-11-30T21:45:05.033939+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_sofr_nov27_20261130": [
+      {
+        "event_id": "brief:us_sofr_nov27_20261130",
+        "title": "周五美元担保隔夜融资利率升至3.98%",
+        "detail": "11月27日SOFR为3.98%，上次观察值为11月25日的3.95%。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://markets.newyorkfed.org/api/rates/secured/sofr/search.json?startDate=11/25/2026&endDate=11/27/2026",
+        "markets": [
+          "a_share",
+          "hk_stock",
+          "us_stock",
+          "gold",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-11-30",
+        "authority": "纽约联储",
+        "available_at": "2026-11-30T21:45:05.033939+08:00",
+        "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "brief:us_sofr_nov27_20261130",
+        "title": "周五美元担保隔夜融资利率为3.98%，联邦基金利率为3.88%",
+        "detail": "纽约联储公布，11月27日以国债抵押的隔夜融资利率为3.98%，同日有效联邦基金利率为3.88%。两项为不同交易市场口径。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://markets.newyorkfed.org/api/rates/secured/sofr/search.json?startDate=11/25/2026&endDate=11/27/2026",
+        "markets": [
+          "a_share",
+          "hk_stock",
+          "us_stock",
+          "gold",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-11-30",
+        "authority": "纽约联储",
+        "available_at": "2026-11-30T22:01:58.570181+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:jp_boj_nagoya_20261130": [
+      {
+        "event_id": "brief:jp_boj_nagoya_20261130",
+        "title": "日本银行发布名古屋讲话全文",
+        "detail": "日本银行公布行长植田和男在名古屋与企业界代表会面时的经济与货币政策讲话。",
+        "category": "monetary_policy",
+        "status": "已公布",
+        "source_url": "https://www.boj.or.jp/en/about/press/koen_2026/ko261130a.htm",
+        "markets": [
+          "a_share",
+          "hk_stock",
+          "us_stock",
+          "gold",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "reference_date": "2026-11-30",
+        "authority": "日本银行",
+        "available_at": "2026-11-30T21:45:05.033939+08:00",
+        "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "brief:jp_boj_nagoya_20261130",
+        "title": "日本银行发布名古屋讲话全文",
+        "detail": "日本银行公布行长植田和男在名古屋与企业界代表会面时的经济与货币政策讲话。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://www.boj.or.jp/en/about/press/koen_2026/ko261130a.htm",
+        "markets": [
+          "a_share",
+          "hk_stock",
+          "us_stock",
+          "gold",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "reference_date": "2026-11-30",
+        "authority": "日本银行",
+        "available_at": "2026-11-30T22:01:58.570181+08:00",
+        "provenance": "现行政策日历"
       }
     ]
   }

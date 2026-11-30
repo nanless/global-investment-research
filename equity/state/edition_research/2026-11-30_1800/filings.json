@@ -1,0 +1,34 @@
+{
+  "edition_id": "2026-11-30_1800",
+  "step": "filings",
+  "attempts": [
+    {
+      "started_at": "2026-11-30T21:50:23+08:00",
+      "finished_at": "2026-11-30T21:50:23+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_disclosures.py",
+        "check",
+        "--edition",
+        "2026-11-30_1800"
+      ],
+      "output_sha256": "29f9b1f2b8c3dde183331d2ccdb892687b2e59d2cd94c82ea7cb4fa8962bc350",
+      "summary": "2026-11-30_1800 2026-11-30T21:45:37+08:00 已核发行人 178 研究池 231 公告索引记录数 39"
+    },
+    {
+      "started_at": "2026-11-30T21:55:01+08:00",
+      "finished_at": "2026-11-30T21:55:01+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_disclosures.py",
+        "check",
+        "--edition",
+        "2026-11-30_1800"
+      ],
+      "output_sha256": "0a5319b51d093bf1c68fe127783637addc013afed1e17ce79c62f0474800f377",
+      "summary": "2026-11-30_1800 2026-11-30T21:52:34+08:00 已核发行人 231 研究池 231 公告索引记录数 66"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "edition_id": "2026-11-30_1800",
+  "as_of_cst": "2026-11-30T22:01:00+08:00",
+  "tracks": {
+    "gold": {
+      "path": "gold/daily/2026-11-30_1800_晚报_黄金深度研报.md",
+      "sha256": "ce2c25a7bfd741cff46123e2431a0daa43caa9395a0df7f97ff417b422270711",
+      "judgment": "截至周一 21:35，实际利率与短端利差均高于门槛，黄金投资维持红灯、新仓 0%。预计未来 48 小时四关仍难同时通过。",
+      "mechanism": "无息黄金的持有成本随扣除通胀后的替代收益上升。月底资金变紧可能抬升短期借款利率，国内克价还会随人民币折算变化。",
+      "support": "11 月 27 日美国财政部的十年实际收益率为 2.79%，高于 2.72% 门槛；同日两年期美债为 4.69%，最近已公布的 11 月 25 日有效基金利率为 3.88%，相差 81 基点。[美国财政部实际收益率](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_real_yield_curve&field_tdr_date_value_month=202611) · [美国财政部名义收益率](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value_month=202611) · [纽约联储有效基金利率](https://markets.newyorkfed.org/api/rates/unsecured/effr/last/5.json)",
+      "contrary": "11 月 27 日恐慌指数日收 23.81，已低于 30；同日黄金日收高于前一有效交易日高点。油运风险若更多地推高通胀补偿而未推高名义利率，实际利率下降会削弱红灯延续的判断。[芝加哥期权交易所日线](https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv) · [黄金历史日线](https://www.investing.com/currencies/xau-usd-historical-data) · [产油国航运声明](https://www.opec.org/pr-detail/2055623-29-november-2026.html)",
+      "calculation": "十年名义利率减同日通胀补偿为 `4.94 - 2.15 = 2.79` 个百分点，结果与财政部当天的实际收益率表相同。",
+      "invalidation": "在 2026-12-02 21:35 前，如果最新美联储实际利率 ≤ 2.72%、两年美债减有效基金利率 ≤ 55 基点、恐慌指数低于 30 或较十日收盘高点回落至少 10%，且最近完整现货日收高于相应前一有效交易日高点，则撤回红灯延续判断。11 月 30 日先比较 3,685.56 美元。",
+      "rules": []
+    },
+    "a_share": {
+      "path": "equity/daily/2026-11-30_1800_a_share.md",
+      "sha256": "5c8e5c4f74bb57b1d101cc489b0472f5c9e5b3dfbfc5f92acb7aaf32cd28b2b8",
+      "judgment": "11月30日的上涨已覆盖多数行业，12月1日收盘先检验广度能否维持，单日涨幅还不足以确认全市场盈利上行。",
+      "mechanism": "融资规则放宽能够改善部分账户购买力，企业订单改善持续更久才会进入收入和利润。",
+      "support": "国家统计局11月制造业生产指数为50.5%，新订单为49.4%，两项落在荣枯线两侧。[国家统计局原表](https://www.stats.gov.cn/sj/zxfb/202611/t20261130_1965955.html)",
+      "contrary": "申万31个一级行业有28个上涨，机械设备与通信均走强，这削弱了上涨只集中在少数科技股的判断。[申万行业原表](https://www.swsresearch.com/institute-sw/api/index_analysis/index_analysis_report/?start_date=2026-11-30&end_date=2026-11-30&page=1&page_size=500&index_type=%E4%B8%80%E7%BA%A7%E8%A1%8C%E4%B8%9A&swindexcode=all&type=DAY)",
+      "calculation": "电子相对银行的当日表现相差 `6.66 - -1.25 = 7.91` 个百分点。[申万行业日表](https://www.swsresearch.com/institute-sw/api/index_analysis/index_analysis_report/?start_date=2026-11-30&end_date=2026-11-30&page=1&page_size=500&index_type=%E4%B8%80%E7%BA%A7%E8%A1%8C%E4%B8%9A&swindexcode=all&type=DAY)",
+      "invalidation": "2026-12-01 15:20 前，若沪深300收盘低于4025点，同时申万上涨行业减少到15个或以下，撤销广度延续的观察假设，次日复查持仓的行业风险。",
+      "rules": []
+    },
+    "hk_stock": {
+      "path": "equity/daily/2026-11-30_1800_hk_stock.md",
+      "sha256": "1b6894655165d686bd9328ab67b5654082a5f6a71e669f8f738778dbe74a4ee1",
+      "judgment": "11月30日港股多数行业回升，12月1日收市需同时看恒生综合指数和上涨行业数，才能判断反弹能否延续。",
+      "mechanism": "公司的中国业务决定盈利基础，南向资金影响边际需求，港元利率与美元融资成本影响估值。",
+      "support": "恒生综合指数从3,246.87点升至3,284.06点，医疗保健行业上涨2.38%。[恒生综合](https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hsci&language=zh-hk) [医疗保健](https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/indexes/metadata/v2?data=valueHistoryPub&language=en-hk&indexCodes=00011.14)",
+      "contrary": "金管局预计下一营业日总结余由561.72亿回落至541.14亿港元，次日资金回落会制约反弹。[金管局逐日资金表](https://api.hkma.gov.hk/public/market-data-and-statistics/daily-monetary-statistics/daily-figures-interbank-liquidity?pagesize=5)",
+      "calculation": "两条港股通的合计净买入为 `592.9520 - 539.9877 = 52.9643` 亿港元。[港交所成交原表](https://www.hkex.com.hk/eng/csm/DailyStat/data_tab_daily_20261130e.js)",
+      "invalidation": "2026-12-01 16:20 前，若恒生综合指数收盘低于3246.87点，且12个行业至多6个上涨，撤销目前反弹向多数行业扩散的判断。",
+      "rules": []
+    },
+    "us_stock": {
+      "path": "equity/daily/2026-11-30_1800_us_stock.md",
+      "sha256": "b77cdc643c9910e098846e2952925aa101423e5ba2a3672d571d5fd8c612cc41",
+      "judgment": "周五半日市显示多数行业资金回暖，11月30日纽约常规收盘前，仍需验证等权重股票能否跟上科技股。",
+      "mechanism": "科技公司未来利润对实际利率敏感，借款成本和政策变化会改变估值；权重集中又可能放大少数公司的指数贡献。",
+      "support": "财政部11月27日十年期名义收益率为4.94%，市场给未来利润的估值仍受较高资金成本约束。[美国财政部日表](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value_month=202611)",
+      "contrary": "道富行业基金在11月27日全部上涨，非必需消费基金也有明显升幅，这削弱了反弹仅限芯片的看法。[道富非必需消费基金日表](https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xly.xlsx)",
+      "calculation": "按11月27日同日期限的国债曲线，十年期名义收益率与实际收益率之差为 `4.94% - 2.79% = 2.15` 个百分点。[财政部名义收益率](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value_month=202611) [财政部实际收益率](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value_month=202611)",
+      "invalidation": "北京时间2026-12-01 05:15 前，若11月30日纽约16:00标普500收盘高于7354.27点，且等权基金RSP收盘高于218.38美元，撤销反弹尚缺正常交易确认的判断；北京时间12月1日05:00后分别核价。",
+      "rules": []
+    }
+  },
+  "sealed_at": "2026-11-30T14:13:53.810632+00:00"
+}

@@ -1,0 +1,38 @@
+{
+  "edition_id": "2026-11-30_1800",
+  "step": "industries",
+  "attempts": [
+    {
+      "started_at": "2026-11-30T21:41:08+08:00",
+      "finished_at": "2026-11-30T21:41:08+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "a_share_industries.py",
+        "refresh",
+        "--start",
+        "2026-11-16",
+        "--end",
+        "2026-11-30"
+      ],
+      "output_sha256": "b5b3c7c55830b69d2452420efa758c10e76b77b50e51b3467cdbef4a4b3180b1",
+      "summary": "Traceback (most recent call last):\n  File \"~/miniforge3/lib/python3.13/urllib/request.py\", line 1319, in do_open\n  File \"~/miniforge3/lib/python3.13/urllib/request.py\", line 1322, in do_open\n    raise URLError(err)\nurllib.error.URLError: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1032)>"
+    },
+    {
+      "started_at": "2026-11-30T21:44:49+08:00",
+      "finished_at": "2026-11-30T21:44:50+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "a_share_industries.py",
+        "refresh",
+        "--start",
+        "2026-11-16",
+        "--end",
+        "2026-11-30"
+      ],
+      "output_sha256": "bf8ed411ad6f0aed99b89a00f632476c8ebdf98cbad837fc1cc7e95cc59246c2",
+      "summary": "已读取 11 个交易日，新增或有修订 0 日\n{\n    }\n  }\n}"
+    }
+  ]
+}
