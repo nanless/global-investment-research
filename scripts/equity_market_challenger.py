@@ -31,6 +31,7 @@ if __package__:
         CASH_QUOTE_SESSIONS,
         INDEX_QUOTE_MARKETS,
         closing_quote_available,
+        regular_close_for_day,
     )
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
@@ -40,6 +41,7 @@ else:
         CASH_QUOTE_SESSIONS,
         INDEX_QUOTE_MARKETS,
         closing_quote_available,
+        regular_close_for_day,
     )
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
@@ -47,7 +49,8 @@ ROOT = Path(__file__).resolve().parents[1]
 STATE = Path("equity/state/market_state.json")
 CORE = Path("equity/state/klines/core.json")
 REPORT = Path("equity/state/market_challenger.json")
-VERSION = "global-close-probability-range-v1"
+LEGACY_VERSION = "global-close-probability-range-v1"
+VERSION = "global-close-probability-range-v2"
 START = "2016-01-04"
 LAUNCH = {
     "idx_sh000510": "2024-09-23",
@@ -396,9 +399,11 @@ def dated_prices(row, calendars):
 
 @cache
 def available_at(day, market, vix=False):
-    zone_name, close = CASH_QUOTE_SESSIONS[market]
+    zone_name, _ = CASH_QUOTE_SESSIONS[market]
+    day_obj = date.fromisoformat(day)
+    close = regular_close_for_day(market, day_obj)
     # Historic early closes stay behind the ordinary close as a conservative reconstruction.
-    close_local = datetime.combine(date.fromisoformat(day), close, ZoneInfo(zone_name))
+    close_local = datetime.combine(day_obj, close, ZoneInfo(zone_name))
     return (close_local + timedelta(minutes=35 if vix else 20)).timestamp()
 
 
@@ -468,7 +473,7 @@ def calibration_range(past, sigma, i):
     return adaptive, unscaled
 
 
-def forecast_path(row, calendars, tapes):
+def forecast_path(row, calendars, tapes, *, clamp_probs=True):
     """At origin i use only levels through i and targets already settled at i."""
     from collections import deque
 
@@ -501,7 +506,7 @@ def forecast_path(row, calendars, tapes):
                 pair[0] += label
                 pair[1] += 1
         previous_features = None
-        if run >= 6 and vols[i - 5] is not None:
+        if run >= 6 and vols[i - 5] is not None and (not clamp_probs or vols[i - 5] > 1e-12):
             realized = pct_change(close, closes[i - 5])
             past.append((i, realized, realized / vols[i - 5]))
         if run < 21:
@@ -525,11 +530,12 @@ def forecast_path(row, calendars, tapes):
                 / (counts[k, v][1] + 80)
                 for k, v in group.items()
             ]
-            return (
+            raw_prob = (
                 historical_frequency + fmean(adjustments)
                 if adjustments
                 else historical_frequency
             )
+            return min(1.0, max(0.0, raw_prob)) if clamp_probs else raw_prob
 
         local, new = estimate(domestic, baseline), estimate(features, baseline)
         if total >= 60 and i + 1 < len(dates) and closes[i + 1] is not None:
@@ -574,7 +580,7 @@ def forecast_path(row, calendars, tapes):
     return direction, risk, current
 
 
-def paired(deltas):
+def paired(deltas, *, handle_degenerate=True):
     """One-sided normal approximation for paired loss gain with Bartlett autocovariance."""
     n = len(deltas)
     half = n // 2
@@ -588,12 +594,20 @@ def paired(deltas):
     if n < 80:
         return result
     centered = [x - mean for x in deltas]
-    var = math.fsum(v * v for v in centered) / n
+    s2 = math.fsum(v * v for v in centered) / n
+    var = s2
     for lag in range(1, 11):
         cov = math.fsum(centered[i] * centered[i - lag] for i in range(lag, n)) / n
         var += 2 * (1 - lag / 11) * cov
     if var > 1e-18:
         result["p_one_sided"] = round(0.5 * math.erfc(mean / math.sqrt(2 * var / n)), 12)
+    elif handle_degenerate:
+        if s2 > 1e-18:
+            result["p_one_sided"] = round(
+                0.5 * math.erfc(mean / math.sqrt(2 * s2 / n)), 12
+            )
+        elif abs(mean) > 1e-18:
+            result["p_one_sided"] = 0.0 if mean > 0 else 1.0
     return result
 
 
@@ -601,7 +615,7 @@ def improvement(current, baseline):
     return rounded(100 * (1 - current / baseline)) if baseline else None
 
 
-def direction_metrics(records):
+def direction_metrics(records, *, handle_degenerate=True):
     losses = [[(prob - r[1]) ** 2 for prob in r[2:]] for r in records]
     values = [fmean(col) for col in zip(*losses)] if losses else [None] * 4
     new, old, base, local = values
@@ -623,19 +637,25 @@ def direction_metrics(records):
         "neutral_probability": 0.5,
         "neutral_brier": 0.25 if records else None,
         "skill_vs_neutral_pct": improvement(new, 0.25) if records else None,
-        "vs_neutral": paired([0.25 - v for v, _, _, _ in losses]),
+        "vs_neutral": paired(
+            [0.25 - v for v, _, _, _ in losses], handle_degenerate=handle_degenerate
+        ),
         "local_only_brier": rounded(local, 8),
         "hit_pct": hit(2),
         "old_hit_pct": hit(3),
         "baseline_hit_pct": hit(4),
         "skill_vs_old_pct": improvement(new, old),
         "skill_vs_baseline_pct": improvement(new, base),
-        "vs_old": paired([o - v for v, o, _, _ in losses]),
-        "vs_baseline": paired([b - v for v, _, b, _ in losses]),
+        "vs_old": paired(
+            [o - v for v, o, _, _ in losses], handle_degenerate=handle_degenerate
+        ),
+        "vs_baseline": paired(
+            [b - v for v, _, b, _ in losses], handle_degenerate=handle_degenerate
+        ),
     }
 
 
-def risk_metrics(records):
+def risk_metrics(records, *, handle_degenerate=True):
     score = [interval_score(a, y) for _, y, a, b in records]
     base = [interval_score(b, y) for _, y, a, b in records]
     mean, old = (fmean(score), fmean(base)) if records else (None, None)
@@ -656,7 +676,9 @@ def risk_metrics(records):
         "interval_score": rounded(mean, 6),
         "baseline_interval_score": rounded(old, 6),
         "skill_pct": improvement(mean, old),
-        "vs_baseline": paired([b - v for v, b in zip(score, base)]),
+        "vs_baseline": paired(
+            [b - v for v, b in zip(score, base)], handle_degenerate=handle_degenerate
+        ),
     }
 
 
@@ -806,10 +828,23 @@ CLOCK_SOURCES = {
 }
 
 
-def market_clock(market, day, cutoff, rules, is_vix=False):
+CLOCK_SOURCES_V2 = {
+    **CLOCK_SOURCES,
+    "kr-stock": (
+        "https://www.fsc.go.kr/eng/pr010101/83967",
+        "韩国交易所常规收盘为首尔 15:30；Nextrade 替代交易系统另设 08:00–20:00 时段。",
+    ),
+    "in-stock": (
+        "https://www.nseindia.com/static/products-services/closing-auction-session",
+        "印度常规交易至当地 15:30；2026-12-07 起收盘竞价延长至 15:40。",
+    ),
+}
+
+
+def market_clock(market, day, cutoff, rules, is_vix=False, *, is_legacy=False):
     zone = ZoneInfo(CASH_QUOTE_SESSIONS[market][0])
     when = datetime.fromisoformat(cutoff).astimezone(zone)
-    url, note = CLOCK_SOURCES[market]
+    url, note = (CLOCK_SOURCES if is_legacy else CLOCK_SOURCES_V2)[market]
     result = {
         "timezone": str(zone),
         "cutoff_local": when.isoformat(),
@@ -846,7 +881,8 @@ def market_clock(market, day, cutoff, rules, is_vix=False):
     return result
 
 
-def describe(inputs, cutoff, captured, manifest, rules=()):
+def describe(inputs, cutoff, captured, manifest, rules=(), *, method_version=VERSION):
+    is_legacy = method_version == LEGACY_VERSION
     calendars = calendar_days(inputs)
     tapes = foreign_tape(inputs, calendars)
     rows, context = [], []
@@ -863,7 +899,12 @@ def describe(inputs, cutoff, captured, manifest, rules=()):
             "n_history": len(records),
             "first_session": records[0][0] if records else None,
             "quote_clock": market_clock(
-                row["market"], as_of, cutoff, rules, key == "idx_VIX"
+                row["market"],
+                as_of,
+                cutoff,
+                rules,
+                key == "idx_VIX",
+                is_legacy=is_legacy,
             ),
             "provider": row["provider"],
             "source_url": row["url"],
@@ -892,7 +933,9 @@ def describe(inputs, cutoff, captured, manifest, rules=()):
                 or "同市场现有股指的交易日并集",
             }
         )
-        one, five, current = forecast_path(row, calendars, tapes)
+        one, five, current = forecast_path(
+            row, calendars, tapes, clamp_probs=not is_legacy
+        )
         if not current:
             current = {
                 "close": records[-1][1] if records else None,
@@ -903,8 +946,8 @@ def describe(inputs, cutoff, captured, manifest, rules=()):
             {
                 **overview,
                 "current": current,
-                "direction": direction_metrics(one),
-                "risk": risk_metrics(five),
+                "direction": direction_metrics(one, handle_degenerate=not is_legacy),
+                "risk": risk_metrics(five, handle_degenerate=not is_legacy),
             }
         )
     for section, against in (
@@ -964,7 +1007,7 @@ def describe(inputs, cutoff, captured, manifest, rules=()):
             "basis": "本市场其余基准指数或 ETF，一项算一票，成份会有重复。",
         }
     return {
-        "method_version": VERSION,
+        "method_version": method_version,
         "calendar_rules_sha256": digest(encode(list(rules))),
         "cutoff": cutoff,
         "captured_at": captured,
@@ -1090,6 +1133,7 @@ def check(root=ROOT):
         report["captured_at"],
         report["input_parts"],
         state.get("calendar_overrides", []),
+        method_version=report.get("method_version", LEGACY_VERSION),
     )
     if {k: v for k, v in report.items() if k != "core_sha256"} != expected:
         raise ValueError("大盘概率或风险区间未通过完整复算")

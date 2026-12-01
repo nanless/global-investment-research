@@ -323,6 +323,22 @@ def agree(first, second):
     return abs(first - second) <= 0.00501 + max(first, second) * 0.000001
 
 
+def unadjusted_splits_after_eps(market, eps, split_dates, goal):
+    """Return split dates not yet reflected in `eps`.
+
+    Under US GAAP ASC 260-10-55-12, splits completed after `period_end` but strictly
+    before `10-K`/`10-K/A` issuance (`filed`) are already retrospectively reflected in
+    reported diluted EPS; only splits on or after `filed` require post-filing adjustment.
+    Mainland/HK issuer annual reports propose post-AGM bonus/capitalization plans prior
+    to execution, so all splits in `(period_end, goal]` remain flagged until reconciled.
+    """
+    if not eps:
+        return []
+    if market == "us-stock" and eps.get("accession"):
+        return [d for d in split_dates if eps["filed"] <= d <= goal]
+    return [d for d in split_dates if eps["period_end"] < d <= goal]
+
+
 def evaluate(snap):
     if snap.get("version") != 1 or set(snap["goals"]) != set(MARKETS):
         raise ValueError("报价观察格式不符")
@@ -398,7 +414,7 @@ def evaluate(snap):
                 reason = "收盘待核"
             elif eps["value"] <= 0:
                 reason = "年度盈利非正"
-            elif any(eps["period_end"] < d <= goal for d in r["split_dates"]):
+            elif unadjusted_splits_after_eps(m, eps, r["split_dates"], goal):
                 reason = "年度后拆股需调整"
             else:
                 fiscal_pe = current / eps["value"]
@@ -516,9 +532,9 @@ def reviewed_rows(root, snapshot, *, as_of=None):
         basis = row["annual_eps"]
         action = adjustments.get(row["key"])
         if basis and action and row["pe_status"] == "年度后拆股需调整":
-            splits = [
-                d for d in row["split_dates"] if basis["period_end"] < d <= row["goal"]
-            ]
+            splits = unadjusted_splits_after_eps(
+                row["market"], basis, row["split_dates"], row["goal"]
+            )
             if (
                 splits == [action["ex_date"]]
                 and basis["value"] == action["raw_diluted_eps"]

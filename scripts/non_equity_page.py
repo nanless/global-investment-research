@@ -4,6 +4,7 @@ from __future__ import annotations
 
 if __package__:
     from . import (
+        cross_market_factors,
         non_equity_credit as credit,
         non_equity_benchmarks as benchmarks,
         non_equity_commodities as commodities,
@@ -14,6 +15,7 @@ if __package__:
     )
     from .equity_research_page import esc, fmt, link, stamp, table, _section
 else:
+    import cross_market_factors
     import non_equity_credit as credit
     import non_equity_benchmarks as benchmarks
     import non_equity_commodities as commodities, non_equity_rates as rates, non_equity_products as products, non_equity_funds as funds, non_equity_forward as forward
@@ -968,6 +970,7 @@ def render(data):
                 ("credit", "信用利差"),
                 ("benchmarks", "REITs 与转债"),
                 ("funds", "逐只基金"),
+                ("channel-regulations", "制度与税费新规"),
                 ("products", "个人投资产品"),
                 ("forward", "事前登记"),
             ]
@@ -1004,6 +1007,7 @@ def render(data):
         + credit_spreads(data["credit"])
         + market_benchmarks(data["benchmarks"], data["benchmark_forecasts"])
         + fund_rows(fwd)
+        + cross_market_factors.render_channel_regulatory_matrix()
         + product_rows(p)
         + trials(data["forward"])
         + "</article>"

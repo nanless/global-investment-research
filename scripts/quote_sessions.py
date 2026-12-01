@@ -14,6 +14,8 @@ CASH_QUOTE_PHASE_CUTOVER = datetime(2026, 11, 29, 11, 25, tzinfo=ZoneInfo("Asia/
 MORNING_CLOSES = {"a-share": time(11, 30), "hk-stock": time(12)}
 CLOSED_SESSION_TYPES = frozenset({"partial_holiday", "long_holiday_start", "full_holiday", "full_holiday_and_rollover"})
 HALF_DAY_CLOSES = {"hk-stock": time(12, 10), "us-stock": time(13)}
+# SEBI/NSE Closing Auction Session (CAS) runs 15:30-15:40 IST starting 2026-12-07.
+NSE_CAS_EFFECTIVE_DATE = date(2026, 12, 7)
 
 # Regular local close or index dissemination cutoff. Declared holidays are checked separately.
 CASH_QUOTE_SESSIONS = {
@@ -30,6 +32,13 @@ CASH_QUOTE_SESSIONS = {
     "kr-stock": ("Asia/Seoul", time(15, 30)),
     "in-stock": ("Asia/Kolkata", time(15, 30)),
 }
+
+
+def regular_close_for_day(market: str, day: date) -> time:
+    """Return the local closing cutoff for `market` on `day`, accounting for dated exchange rule shifts."""
+    if market == "in-stock" and day >= NSE_CAS_EFFECTIVE_DATE:
+        return time(15, 40)
+    return CASH_QUOTE_SESSIONS[market][1]
 # Regular continuous cash session. An indicative or auction update before this time
 # is insufficient to label a date-only price as a regular intraday last trade.
 CASH_REGULAR_OPENS = {
@@ -171,7 +180,8 @@ def closing_quote_available(
     if cutoff == cutoff[:10]:
         return day <= stamp.date()
     beijing = ZoneInfo("Asia/Shanghai")
-    zone_name, ordinary_close = CASH_QUOTE_SESSIONS[market]
+    zone_name, _ = CASH_QUOTE_SESSIONS[market]
+    ordinary_close = regular_close_for_day(market, day)
     zone = ZoneInfo(zone_name)
     close = HALF_DAY_CLOSES.get(market, ordinary_close) if "half_day" in session_rules else ordinary_close
     cutoff_at = stamp if stamp.tzinfo is not None else stamp.replace(tzinfo=beijing)
@@ -203,8 +213,10 @@ def _cash_intraday_available(
     if market == "us-stock" and is_vix_index(row):
         # Cboe publishes VIX in its own index windows, independent of the equity cash session.
         return True
-    zone, regular_close = CASH_QUOTE_SESSIONS[market]
-    intraday_time = stamp.astimezone(ZoneInfo(zone)).time()
+    zone, _ = CASH_QUOTE_SESSIONS[market]
+    local_stamp = stamp.astimezone(ZoneInfo(zone))
+    regular_close = regular_close_for_day(market, local_stamp.date())
+    intraday_time = local_stamp.time()
     early_close = HALF_DAY_CLOSES.get(market) if "half_day" in session_rules else None
     if not CASH_REGULAR_OPENS[market] <= intraday_time <= (early_close or regular_close):
         return False

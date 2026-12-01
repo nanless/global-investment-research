@@ -694,6 +694,7 @@ def render(root):
         ("challengers", "新旧方法实测"), ("candidate-markets", "各地股指与五日区间"),
         ("candidate-sectors", "查行业"), ("candidate-stocks", "查公司"),
         ("candidate-trials", "查事前登记"), ("driver-sources", "查影响因素与出处"),
+        ("cross-market-transmission", "跨市传导与全标的模型"),
         ("latest-markets", "大盘与板块现状"),
         ("price-check", "当前报价与估值"),
         ("market-accuracy", "逐指数与行业"),

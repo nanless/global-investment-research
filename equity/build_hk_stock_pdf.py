@@ -67,6 +67,7 @@ def svg_chart_h1_cycles(meta_override: dict | None = None) -> str:
     takeaway = _svg_esc(h1.get("takeaway") or detail)
     note = _svg_esc(h1.get("note") or "横轴按实际年份比例绘制。")
 
+    short_lbl = re.sub(r"^\d{4}/", "", as_short)
     raw_pts = [
         (2016.12, 18278, "16/02底 18,278", "below", "#009E73"),
         (2018.06, 33484, "18/01顶 33,484", "above", "#D55E00"),
@@ -75,7 +76,7 @@ def svg_chart_h1_cycles(meta_override: dict | None = None) -> str:
         (2022.82, 14597, "22/10极底 14,597", "below", "#D55E00"),
         (2024.06, 14794, "24/01双底 14,794", "below", "#009E73"),
         (2026.06, 28056, "26/01顶 28,056", "above", "#0072B2"),
-        (max(2026.88, cur_yr), hsi, f"{re.sub(r'^\d{4}/', '', as_short)} {hsi:,.0f}", "above", "#0F766E"),
+        (max(2026.88, cur_yr), hsi, f"{short_lbl} {hsi:,.0f}", "above", "#0F766E"),
     ]
     min_yr = 2016.12
     max_yr = max(2026.90, cur_yr)

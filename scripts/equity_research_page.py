@@ -13,11 +13,12 @@ if __package__:
     from . import (
         a_share_industries,
         company_event_research,
+        cross_market_factors,
         forecast_research,
         market_observations,
     )
 else:
-    import a_share_industries, company_event_research, forecast_research, market_observations
+    import a_share_industries, company_event_research, cross_market_factors, forecast_research, market_observations
 
 MARKETS = {"a-share": "A股", "hk-stock": "港股", "us-stock": "美股"}
 CST = timezone(timedelta(hours=8))
@@ -717,6 +718,7 @@ def render(
     targets = [("market-" + key, name) for key, name in MARKETS.items()]
     targets += [
         ("market-drivers", "政策与资金"),
+        ("global-transmission", "全球跨市传导"),
         ("trends", "长期均线"),
         ("sw-industries", "A股细分行业"),
         ("industry-drivers", "行业驱动"),
@@ -749,6 +751,7 @@ def render(
             _trend_panel(edition_snapshot),
             _sw_panel(sw_store),
             _evidence_guide(sector_store),
+            cross_market_factors.render_research_overview(),
             _catalog(sector_store),
             _companies(companies),
             _events(root, events),

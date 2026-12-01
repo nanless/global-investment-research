@@ -13,7 +13,7 @@ else:
 
 
 SESSION_RULES = {
-    "verified_from": "2026-04-13", "verified_through": "2026-11-27",
+    "verified_from": "2026-04-13", "verified_through": "2027-06-30",
     "a_share_source": "https://english.sse.com.cn/start/trading/schedule/",
     "markets": {
         "idx_TOPIX": {

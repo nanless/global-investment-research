@@ -320,6 +320,16 @@ def daily_prices(item):
     return {**rec, "pairs": clean[-520:]}
 
 
+def valid_intraday_tick_time(
+    stamp: datetime, received: datetime, *, max_age_hours: float = 18.0
+) -> bool:
+    """Accept active cross-midnight global quotes while rejecting future skew or stale holiday freezes."""
+    if stamp.tzinfo is None or received.tzinfo is None:
+        return False
+    age_seconds = (received - stamp).total_seconds()
+    return 0.0 <= age_seconds <= max_age_hours * 3600.0
+
+
 def intraday():
     b, rec = download(QUOTE_URL, "https://finance.sina.com.cn/")
     received = datetime.fromisoformat(rec["received_at"])
@@ -329,7 +339,7 @@ def intraday():
         if len(f) < 14 or not positive(f[0]):
             continue
         stamp = datetime.fromisoformat(f[12] + "T" + f[6]).replace(tzinfo=CST)
-        if stamp > received or stamp.date() != received.astimezone(CST).date():
+        if not valid_intraday_tick_time(stamp, received):
             continue
         p = float(f[0])
         if sym == "HG" and p > 50:

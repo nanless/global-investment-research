@@ -6,7 +6,7 @@ import argparse
 import json
 from bisect import bisect_right
 from collections import defaultdict
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 from math import isfinite
 from pathlib import Path
@@ -34,6 +34,7 @@ else:
     import research_http
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
+UTC = timezone.utc  # noqa: UP017 - system Python compatibility
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = Path("equity/state/equity_funding_study.json")
 ARCHIVE = Path("equity/state/equity_funding_inputs")

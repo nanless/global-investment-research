@@ -44,7 +44,8 @@ else:
 ROOT = old.ROOT
 REPORT = old.STATE / "stock_challenger.json"
 ARCHIVE = old.STATE / "stock_challenger_inputs"
-VERSION = "stock-pool-earnings-v1"
+LEGACY_VERSION = "stock-pool-earnings-v1"
+VERSION = "stock-pool-earnings-v2"
 SOURCES = [
     {
         "label": "SEC 财报接收时间、原始申报和按单位归集的 XBRL 每股收益",
@@ -80,10 +81,14 @@ LIMITS = [
 ]
 
 
-def compared_pair(facts, end, annual):
-    """Select the two unique fiscal durations in the same accession; reject ambiguous contexts."""
+def compared_pair(facts, end, annual, *, quarter_bounds=(75, 122)):
+    """Select the two unique fiscal durations in the same accession; reject ambiguous contexts.
+
+    `quarter_bounds=(75, 122)` covers 12-, 13-, and 16/17-week retail quarters (e.g. 52/53-week
+    issuers such as Costco) while excluding two-quarter YTD durations (>=155 days).
+    """
     day = date.fromisoformat(end)
-    bounds = (350, 378) if annual else (75, 105)
+    bounds = (350, 378) if annual else quarter_bounds
     pairs = {}
     for item in facts:
         if (
@@ -116,7 +121,7 @@ def compared_pair(facts, end, annual):
     }
 
 
-def sec_history(sub, concept, ticker, cik, goal, since):
+def sec_history(sub, concept, ticker, cik, goal, since, *, method_version=VERSION):
     if (
         str(sub["cik"]).lstrip("0") != str(cik)
         or concept["cik"] != cik
@@ -166,8 +171,12 @@ def sec_history(sub, concept, ticker, cik, goal, since):
                 for f in by_file[accn]
                 if f.get("form") == form and f.get("filed") == filings["filingDate"][i]
             ]
+            q_bounds = (75, 105) if method_version == LEGACY_VERSION else (75, 122)
             pair = compared_pair(
-                eligible, filings["reportDate"][i], form_kind == "annual"
+                eligible,
+                filings["reportDate"][i],
+                form_kind == "annual",
+                quarter_bounds=q_bounds,
             )
             if pair:
                 diff = pair["current_eps"] - pair["prior_eps"]
@@ -219,8 +228,12 @@ def same_day_receipts(root, snapshot, goal, files):
     return recovered
 
 
-def sec_filings(root, snapshot, cache, pack, raw_dir=None):
-    previous = cache.get("stocks", {}) if cache.get("method_version") == VERSION else {}
+def sec_filings(root, snapshot, cache, pack, raw_dir=None, *, method_version=VERSION):
+    previous = (
+        cache.get("stocks", {})
+        if cache.get("method_version") == method_version
+        else {}
+    )
     fetch = sec.Downloader()
     local_files = (
         {sec.digest(path.read_bytes()): path for path in raw_dir.glob("*.json")}
@@ -288,7 +301,7 @@ def sec_filings(root, snapshot, cache, pack, raw_dir=None):
                     "events": [],
                 }
             raw.append(json.loads(payload))
-        events = sec_history(*raw, ticker, cik, goal, since)
+        events = sec_history(*raw, ticker, cik, goal, since, method_version=method_version)
         return key, {
             "status": "核对SEC申报",
             **(
@@ -305,7 +318,7 @@ def sec_filings(root, snapshot, cache, pack, raw_dir=None):
 
     with ThreadPoolExecutor(4) as pool:
         stocks = dict(pool.map(one, snapshot["rows"]))
-    return {"method_version": VERSION, "stocks": stocks}
+    return {"method_version": method_version, "stocks": stocks}
 
 
 def annual_series(root, prior):
@@ -448,6 +461,7 @@ def score_market(prep, benchmark, horizon, target, *, observations=None):
     by_stock = defaultdict(dict)
     last = len(days) - 1
     for i in range(old.LOOKBACK, len(days)):
+        # Strictly match equity_stock_accuracy incumbent comparator (matured prior to day i).
         matured = labels.pop(i - 1, ())
         daily = defaultdict(list)
         for k, sign, outcome, cell, fin_key in matured:
@@ -577,7 +591,9 @@ def describe_valuation(row, day):
         elif (
             annual
             and row["pe_status"] == "年度盈利非正"
-            and not any(annual["period_end"] < d <= day for d in row["split_dates"])
+            and not valuations.unadjusted_splits_after_eps(
+                row["market"], annual, row["split_dates"], day
+            )
         ):
             value = 100 * annual["value"] / row["current"]
     sources = [row["tencent_url"], row["yahoo_url"]]
@@ -669,7 +685,7 @@ def plain_assessment(info):
     return "".join(parts)
 
 
-def make_report(pack, extra, checksum):
+def make_report(pack, extra, checksum, *, method_version=VERSION):
     stocks = []
     groups = []
     closes = {}
@@ -812,7 +828,7 @@ def make_report(pack, extra, checksum):
     return {
         "version": 1,
         "method": "在同市比较价格变化和已公开的公司盈利",
-        "method_version": VERSION,
+        "method_version": method_version,
         "edition_id": extra["edition_id"],
         "inputs_sha256": extra["prices_sha256"],
         "supplement_sha256": checksum,
@@ -910,7 +926,10 @@ def check(root=ROOT):
             raise ValueError("个股挑战模型对应的价格或期号已过时")
     old.validate_inputs(pack)
     if supplement["prices_sha256"] != saved["inputs_sha256"] or saved != make_report(
-        pack, supplement, saved["supplement_sha256"]
+        pack,
+        supplement,
+        saved["supplement_sha256"],
+        method_version=saved.get("method_version", LEGACY_VERSION),
     ):
         raise ValueError("逐股评估与冻结输入复算不一致")
     return saved
@@ -934,6 +953,7 @@ def trial_series(root, report):
 
 def trial_rows(root, report):
     stocks = {r["key"]: r for r in report["stocks"]}
+    model_ver = report.get("method_version", VERSION)
     for entry in trial_series(root, report):
         row = stocks[entry["key"]]
         for f in row["forecasts"]:
@@ -948,7 +968,7 @@ def trial_rows(root, report):
                 probability=f["probability"],
                 legacy_probability=f["old_probability"],
                 baseline_probability=f["baseline_probability"],
-                method_version=VERSION,
+                method_version=model_ver,
             )
 
 

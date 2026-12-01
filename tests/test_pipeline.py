@@ -1257,22 +1257,28 @@ class OperationalRegressionTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "exactly 56 distinct"):
                         install_sidecars.render_template(next(iter(templates.values())), fixture, sys.executable)
 
+    @staticmethod
+    def _make_python_stub(directory: Path, version_text: str) -> str:
+        stub = directory / f"python{version_text}"
+        stub.write_text(f"#!/bin/sh\nprintf '{version_text}\\n'\n", encoding="utf-8")
+        stub.chmod(0o755)
+        return str(stub)
+
     def test_sidecar_installer_rejects_an_executable_python_with_an_old_version(self):
         root = Path(install_sidecars.__file__).resolve().parent.parent
         with tempfile.TemporaryDirectory() as temporary:
             fixture = Path(temporary)
-            python = fixture / "python3.9"
-            python.write_text("#!/bin/sh\nprintf '3.9\\n'\n", encoding="utf-8")
-            python.chmod(0o755)
+            python = self._make_python_stub(fixture, "3.9")
             with self.assertRaisesRegex(ValueError, r"requires Python 3\.12 or newer.*reports 3\.9"):
-                install_sidecars.validate_paths(root, str(python))
+                install_sidecars.validate_paths(root, python)
             with redirect_stderr(StringIO()) as failure:
                 self.assertEqual(install_sidecars.main([
-                    "--python-bin", str(python), "--target-dir", str(fixture / "sidecars"),
+                    "--python-bin", python, "--target-dir", str(fixture / "sidecars"),
                 ]), 1)
             self.assertIn("requires Python 3.12 or newer", failure.getvalue())
             self.assertFalse((fixture / "sidecars").exists())
-            install_sidecars.validate_paths(root, sys.executable)
+            py312 = sys.executable if sys.version_info >= (3, 12) else self._make_python_stub(fixture, "3.12")
+            install_sidecars.validate_paths(root, py312)
 
     def test_sidecar_registry_argument_never_falls_through_to_install_mode(self):
         with redirect_stderr(StringIO()) as failure:
@@ -1284,6 +1290,7 @@ class OperationalRegressionTest(unittest.TestCase):
     def test_sidecar_install_is_reversible_and_preserves_disabled_registry(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
+            py312 = sys.executable if sys.version_info >= (3, 12) else self._make_python_stub(root, "3.12")
             target = root / "sidecars"
             identifiers = sorted(install_sidecars.SCHEDULES)
             destinations = [target / name / "sidecar.json" for name in identifiers]
@@ -1304,13 +1311,13 @@ class OperationalRegressionTest(unittest.TestCase):
 
             with patch.object(install_sidecars, "atomic_write_bytes", side_effect=fail_second), \
                  redirect_stderr(StringIO()):
-                self.assertEqual(install_sidecars.main(["--target-dir", str(target)]), 1)
+                self.assertEqual(install_sidecars.main(["--python-bin", py312, "--target-dir", str(target)]), 1)
             self.assertEqual({dest: dest.read_bytes() for dest in destinations}, old)
             self.assertTrue(all(stat.S_IMODE(dest.stat().st_mode) == 0o640 for dest in destinations))
             self.assertEqual(registry.read_bytes(), settings)
 
-            self.assertEqual(install_sidecars.main(["--target-dir", str(target)]), 0)
-            self.assertEqual(install_sidecars.main(["--target-dir", str(target), "--check"]), 0)
+            self.assertEqual(install_sidecars.main(["--python-bin", py312, "--target-dir", str(target)]), 0)
+            self.assertEqual(install_sidecars.main(["--python-bin", py312, "--target-dir", str(target), "--check"]), 0)
             self.assertEqual(registry.read_bytes(), settings)
 
             protected = root / "protected.json"
@@ -1318,7 +1325,7 @@ class OperationalRegressionTest(unittest.TestCase):
             destinations[1].unlink()
             destinations[1].symlink_to(protected)
             with redirect_stderr(StringIO()) as failure:
-                self.assertEqual(install_sidecars.main(["--target-dir", str(target)]), 1)
+                self.assertEqual(install_sidecars.main(["--python-bin", py312, "--target-dir", str(target)]), 1)
             self.assertIn("must not be a symbolic link", failure.getvalue())
             self.assertEqual(protected.read_bytes(), b"do not change")
 

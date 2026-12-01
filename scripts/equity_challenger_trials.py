@@ -6,7 +6,7 @@ import argparse
 import json
 import re
 from collections import Counter, defaultdict
-from datetime import UTC, date, datetime, time
+from datetime import date, datetime, time, timezone
 from functools import lru_cache
 from hashlib import sha256
 from importlib import import_module
@@ -27,6 +27,7 @@ else:
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
 
+UTC = timezone.utc  # noqa: UP017 - system Python compatibility
 ROOT = Path(__file__).resolve().parents[1]
 DIRECTORY = Path("equity/state/challenger_trials")
 MODULES = {
@@ -134,18 +135,20 @@ def load_models(root):
     return reports, forecasts, markets
 
 
-# Cash exchanges' first order or block window, local time. European composite
-# venues retain the more restrictive midnight rule. A named version preserves
-# the stricter deadline used by the first sealed batches.
+# Cash exchanges' first order, ATS pre-market, or block window, local time
+# (`at < limit` strictly requires registration before the window opens, e.g. <=07:59:59).
+# European composite venues retain the restrictive midnight rule. A named version
+# preserves the stricter midnight deadline used by the first sealed batches.
 CLOCK_VERSION = 2
 EARLY_WINDOWS = {
     "jp-stock": (
         time(8),
         "https://www.jpx.co.jp/english/equities/trading/domestic/01.html",
     ),
+    # Covers both KRX pre-hours (08:00 KST) and Nextrade ATS pre-market (08:00 KST, FSC 2025-03-04).
     "kr-stock": (
         time(8),
-        "https://global.krx.co.kr/contents/GLB/06/0602/0602020204/GLB0602020204T1.jsp",
+        "https://www.fsc.go.kr/eng/pr010101/83967",
     ),
     "tw-stock": (time(8), "https://www.twse.com.tw/en/products/system/trading.html"),
     "in-stock": (

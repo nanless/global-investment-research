@@ -10064,3 +10064,52 @@ table.screener-table tbody tr.row-r td:first-child { border-left: 3.5px solid #c
 .candidate-bar-groups meter { width: 100%; }
 .candidate-bar-groups meter::-webkit-meter-optimum-value { background: var(--accent); }
 .candidate-bar-groups strong { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Cross-Market Influence Panorama Cards (.xmf-*) */
+.xmf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: .9rem;
+  margin: 1rem 0 1.5rem;
+}
+.xmf-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--accent);
+  border-radius: var(--radius-md);
+  padding: .95rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  box-shadow: var(--shadow-sm);
+}
+.xmf-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .35rem .6rem;
+  padding-bottom: .4rem;
+  border-bottom: 1px solid var(--border);
+}
+.xmf-tag {
+  font-size: .78rem;
+  color: var(--ink-3);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: .12rem .55rem;
+}
+.xmf-row {
+  margin: 0;
+  font-size: .9rem;
+  line-height: 1.62;
+  color: var(--ink-2);
+  max-width: none !important;
+}
+.xmf-links {
+  margin-top: auto;
+  padding-top: .4rem;
+  border-top: 1px dashed var(--border);
+  font-size: .82rem;
+}

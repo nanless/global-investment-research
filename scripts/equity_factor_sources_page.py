@@ -7,10 +7,12 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 if __package__:
+    from . import cross_market_factors
     from . import equity_research_page as page
     from . import equity_sector_challenger as sectors
     from . import equity_sector_history as history
 else:
+    import cross_market_factors
     import equity_research_page as page
     import equity_sector_challenger as sectors
     import equity_sector_history as history
@@ -102,15 +104,16 @@ def market_sources():
             ),
         ),
         (
-            "日韩台产业链与美股隔夜",
-            "美股隔夜科技股的涨跌可先到达亚洲。日股与韩股有部分时段和A股重合，计算A股上午的判断时只取当时已经发布的报价。出口额、台积电销售额可用来核实实际需求。",
-            "区域市场的收盘有各自时点。韩国前20天出口是初值，工作日数和汇率会影响同比。台积电整月营收还受产品组合和汇率影响。",
+            "日韩台产业链、韩国平准机制与国民年金",
+            "美股隔夜科技股与日韩盘中行情会影响亚洲半导体风险偏好。韩国金融委员会股市稳定基金、企业价值提升计划与国民年金战略外汇对冲能迅速稳住韩股与韩元，而韩国海关前10/20天芯片出口与台积电月营收则用来核实真实算力与存储需求。",
+            "严格区分韩国平准基金托底带来的纯估值反弹与存储芯片涨价扩产：前者不自动改善A股电子厂订单，后者才与A股存储、封测、面板及光模块景气同向。韩国前20天出口需剔除工作日差异，Nextrade盘前08:00报价与常规收盘分别记录。",
             citations(
                 (
                     "日本交易所东证指数",
                     "https://www.jpx.co.jp/english/markets/indices/topix/",
                 ),
-                ("韩国交易所市场数据", "https://data.krx.co.kr/"),
+                ("韩国金融委员会市场机制", "https://www.fsc.go.kr/eng/pr010101/83967"),
+                ("韩国国民年金投资组合", "https://fund.nps.or.kr/eng/orinsm/ptflobrkdwn/getOHFD0002M0.do"),
                 (
                     "韩国海关前20天初值示例",
                     "https://www.customs.go.kr/kcs/na/ntt/selectNttInfo.do?bbsId=1362&mi=2891&nttSn=10184283&nttSnUrl=5b141dccc13a13335fe32982d23af29d",
@@ -377,31 +380,34 @@ def render(root):
         + citations(("达特茅斯学院行业组合编制方法", long["source_docs"][0]))
         + "</p>"
     )
-    return page._section(
-        "driver-sources",
-        "从股价回到原始证据",
-        "<p>同一天，大盘上涨，仍有行业和个股下跌。读一条判断，先找它对应的证券、期限和比较基准，再核对当时已经公布的信息。下面的原始资料可以帮助判断，一项消息改变的是整个市场的资金成本，还是某家公司的收入、成本或股数。</p>"
-        + quant
-        + "<h3>资金、政策和海外市场从哪里看</h3>"
-        + market_sources()
-        + "<h3>一条传闻如何查到可验证的事件</h3>"
-        + rumour
-        + "<h3>同一条消息会影响哪些企业</h3>"
-        + businesses()
-        + "<p>下列经营指标用于跟踪各行业。要把其中一项加入行业概率，需留下连续的历史值、首次公开时间和后来的修订版本，在相同预测日期检验它是否减少误差。"
-        + citations(
-            (
-                "圣路易斯联储历史版本说明",
-                "https://fred.stlouisfed.org/docs/api/fred/realtime_period.html",
-            ),
-            (
-                "美国证监会公司财务数据说明",
-                "https://www.sec.gov/search-filings/edgar-application-programming-interfaces",
-            ),
+    return (
+        page._section(
+            "driver-sources",
+            "从股价回到原始证据",
+            "<p>同一天，大盘上涨，仍有行业和个股下跌。读一条判断，先找它对应的证券、期限和比较基准，再核对当时已经公布的信息。下面的原始资料可以帮助判断，一项消息改变的是整个市场的资金成本，还是某家公司的收入、成本或股数。</p>"
+            + quant
+            + "<h3>资金、政策和海外市场从哪里看</h3>"
+            + market_sources()
+            + "<h3>一条传闻如何查到可验证的事件</h3>"
+            + rumour
+            + "<h3>同一条消息会影响哪些企业</h3>"
+            + businesses()
+            + "<p>下列经营指标用于跟踪各行业。要把其中一项加入行业概率，需留下连续的历史值、首次公开时间和后来的修订版本，在相同预测日期检验它是否减少误差。"
+            + citations(
+                (
+                    "圣路易斯联储历史版本说明",
+                    "https://fred.stlouisfed.org/docs/api/fred/realtime_period.html",
+                ),
+                (
+                    "美国证监会公司财务数据说明",
+                    "https://www.sec.gov/search-filings/edgar-application-programming-interfaces",
+                ),
+            )
+            + "</p>"
+            + "".join(catalog)
+            + "<h3>算一遍行业相对表现，再看长期成绩</h3>"
+            + worked_example(root, report)
+            + long_text,
         )
-        + "</p>"
-        + "".join(catalog)
-        + "<h3>算一遍行业相对表现，再看长期成绩</h3>"
-        + worked_example(root, report)
-        + long_text,
+        + cross_market_factors.render_accuracy_panorama()
     )
