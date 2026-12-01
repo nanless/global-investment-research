@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Python-First compact institutional data bundle assembler for edition authoring & evaluation.
+
+Reads verified repository SSOT snapshots (`gold/data_snapshot.json`, `equity/state/*.json`)
+and optionally fetches zero-key primary institutional feeds (FRED, US Treasury Fiscal Data,
+LBMA, Cboe Volatility Term Structure, CFFEX) in parallel, returning a compact machine-verifiable
+JSON digest (~35-50 KB) with SHA-256 receipts and cross-source parity diagnostics.
+"""
+
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import json
+from pathlib import Path
+import sys
+from typing import Any
+
+if __package__:
+    from .gir_core import canonical_dumps, now_cst_iso, read_json, safe_float
+    from .providers import cboe, cffex, fiscal_data, fred, lbma
+    from .state_transaction import state_read_lock
+else:  # pragma: no cover
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from gir_core import canonical_dumps, now_cst_iso, read_json, safe_float
+    from providers import cboe, cffex, fiscal_data, fred, lbma
+    from state_transaction import state_read_lock
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+LIVE_FRED_SERIES: tuple[str, ...] = (
+    "DGS2", "DGS10", "DGS30", "DFII10", "T10Y2Y", "T10YIE",
+    "BAMLC0A0CM", "BAMLH0A0HYM2", "BAMLH0A3HYC", "SOFR", "IORB", "EFFR", "DTWEXBGS",
+)
+LIVE_CBOE_SERIES: tuple[str, ...] = ("VIX", "VIX9D", "VIX3M", "VIX6M", "VVIX", "SKEW")
+
+
+def _fetch_live_providers(*, trade_date: str | None = None, timeout: int = 15) -> dict[str, Any]:
+    """Fetch zero-key primary institutional feeds concurrently with per-source error isolation."""
+    tasks: dict[str, Any] = {}
+    for sid in LIVE_FRED_SERIES:
+        tasks[f"fred:{sid}"] = lambda s=sid: fred.fetch_series(s, timeout=timeout)
+    for sym in LIVE_CBOE_SERIES:
+        tasks[f"cboe:{sym}"] = lambda s=sym: cboe.fetch_cboe_series(s, timeout=timeout)
+    tasks["lbma:gold_pm"] = lambda: lbma.fetch_lbma_series("gold_pm", timeout=timeout)
+    tasks["lbma:silver"] = lambda: lbma.fetch_lbma_series("silver", timeout=timeout)
+    tasks["fiscal:tga"] = lambda: fiscal_data.fetch_tga_balance(page_size=20, timeout=timeout)
+    tasks["fiscal:auctions"] = lambda: fiscal_data.fetch_treasury_auctions(page_size=20, timeout=timeout)
+    if trade_date:
+        for prod in ("IF", "IH", "IC", "IM", "T", "TL"):
+            tasks[f"cffex:{prod}"] = lambda p=prod, d=trade_date: cffex.fetch_cffex_positioning(p, d, timeout=timeout)
+
+    results: dict[str, Any] = {"fred": {}, "cboe_raw": {}, "lbma": {}, "fiscal": {}, "cffex": {}, "errors": {}}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futs = {pool.submit(fn): key for key, fn in tasks.items()}
+        for fut in as_completed(futs):
+            key = futs[fut]
+            group, name = key.split(":", 1)
+            try:
+                data, receipt = fut.result()
+                if group == "fred":
+                    results["fred"][name] = {
+                        "latest": data[-1] if data else None,
+                        "prev": data[-2] if len(data) >= 2 else None,
+                        "count": len(data),
+                        "receipt": receipt.as_dict(),
+                    }
+                elif group == "cboe":
+                    results["cboe_raw"][name] = data
+                elif group == "lbma":
+                    results["lbma"][name] = {
+                        "latest": data[-1] if data else None,
+                        "receipt": receipt.as_dict(),
+                    }
+                elif group == "fiscal":
+                    results["fiscal"][name] = {
+                        "latest": data[-1] if data else None,
+                        "recent_count": len(data),
+                        "receipt": receipt.as_dict(),
+                    }
+                elif group == "cffex":
+                    results["cffex"][name] = {**data, "receipt": receipt.as_dict()}
+            except Exception as exc:  # noqa: BLE001
+                results["errors"][key] = f"{type(exc).__name__}: {str(exc)[:120]}"
+
+    results["vol_surface"] = cboe.compute_vol_surface_regime(results.pop("cboe_raw"))
+    return results
+
+
+def build_bundle(
+    root: Path = REPO_ROOT,
+    *,
+    include_live_providers: bool = False,
+    timeout: int = 15,
+) -> dict[str, Any]:
+    """Assemble a compact, verified SSOT bundle for downstream analysis and models."""
+    repo = root.resolve()
+    with state_read_lock(repo):
+        gold = read_json(repo / "gold/data_snapshot.json")
+        state = read_json(repo / "equity/state/market_state.json")
+        channels = read_json(repo / "equity/state/multi_asset_channels.json")
+        etfs = read_json(repo / "equity/state/etf_universe.json")
+        dossiers = read_json(repo / "equity/state/deep_dossiers.json")
+        policy = read_json(repo / "equity/state/policy_calendar.json")
+
+    edition_id = state.get("edition_id")
+    as_of_date = str(edition_id or "")[:10] if edition_id else None
+    parity_checks = {
+        "edition_id_sync": (
+            gold.get("edition_id")
+            == state.get("edition_id")
+            == channels.get("edition_id")
+            == etfs.get("edition_id")
+            == dossiers.get("edition_id")
+            == policy.get("edition_id")
+        ),
+        "gold_lock_sync": (
+            gold.get("new_buy_allowed")
+            is (state.get("markets", {}).get("gold_mirror_readonly", {}).get("new_buy_allowed"))
+        ),
+    }
+
+    markets_summary: dict[str, Any] = {}
+    for mkey in ("a_share", "hk_stock", "us_stock"):
+        m = state.get("markets", {}).get(mkey, {})
+        idx = m.get("index_matrix") or []
+        markets_summary[mkey] = {
+            "score": m.get("score"),
+            "lamp": m.get("lamp") or m.get("status_label"),
+            "cap_pct": m.get("position_cap_pct"),
+            "lead_index": idx[0] if idx else None,
+            "index_count": len(idx),
+        }
+
+    bundle: dict[str, Any] = {
+        "schema_version": 1,
+        "generated_at_cst": now_cst_iso(),
+        "edition_id": edition_id,
+        "as_of_cst": state.get("as_of_cst"),
+        "parity_checks": parity_checks,
+        "gold": {
+            "as_of_short": gold.get("as_of_short"),
+            "tier_code": gold.get("tier_code"),
+            "new_buy_allowed": gold.get("new_buy_allowed"),
+            "tier1_passed": gold.get("tier1_passed"),
+            "tier1_total": gold.get("tier1_total"),
+            "spot_gold_ny_close_usd": safe_float(gold.get("spot_gold_ny_close_usd")),
+            "us10y_pct": safe_float(gold.get("us10y_pct")),
+            "dfii10_live_pct": safe_float(gold.get("dfii10_live_pct")),
+            "dxy": safe_float(gold.get("dxy")),
+            "vix_close": safe_float(gold.get("vix_close")),
+        },
+        "markets": markets_summary,
+        "cross_market_linkages": state.get("cross_market_linkages", {}),
+        "inventory_counts": {
+            "channels": len(channels.get("channels", [])),
+            "etfs": len(etfs.get("etfs", [])),
+            "stocks": len(dossiers.get("dossiers", dossiers.get("stocks", []))),
+            "policy_briefs": len(policy.get("policy_briefs", [])),
+            "upcoming_events": len(policy.get("events", policy.get("upcoming_events", []))),
+        },
+    }
+
+    if include_live_providers:
+        bundle["live_providers"] = _fetch_live_providers(trade_date=as_of_date, timeout=timeout)
+
+    return bundle
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=REPO_ROOT)
+    parser.add_argument("--live", action="store_true", help="Fetch live zero-key FRED/FiscalData/LBMA/Cboe/CFFEX feeds.")
+    parser.add_argument("--timeout", type=int, default=15)
+    parser.add_argument("--out", type=Path, default=None, help="Optional file path to write JSON bundle.")
+    args = parser.parse_args(argv)
+    bundle = build_bundle(args.root, include_live_providers=args.live, timeout=args.timeout)
+    text = canonical_dumps(bundle, indent=2) + "\n"
+    if args.out:
+        args.out.write_text(text, encoding="utf-8")
+    else:
+        print(text, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

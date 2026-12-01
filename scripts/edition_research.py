@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import contextlib
 import fcntl
 from datetime import date, datetime, timedelta
@@ -13,6 +14,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from zoneinfo import ZoneInfo
 
 if __package__:
@@ -63,6 +65,43 @@ PHASES["collect"] = ("preopen-challengers", *PHASES["collect"])
 PHASES["edition"] = (*PHASES["edition"][:-1], "market-challenger", "sector-challenger", "funding-challenger", "freeze")
 PHASES["close"] = ("stock-study", "stock-challenger", "challenger-trials", *PHASES["close"][1:])
 LABELS.update({key: label for key, (_, label) in CHALLENGER_COMMANDS.items()})
+
+# Dependency-respecting parallel execution waves within each phase.
+# Every step in a wave writes to a disjoint state target and serializes receipt installs via state_write_lock.
+PHASE_DAG_WAVES: dict[str, tuple[tuple[str, ...], ...]] = {
+    "collect": (
+        ("preopen-challengers",),
+        (
+            "markets", "industries", "companies", "us-annual", "cn-annual", "hk-annual",
+            "commodities", "rates", "credit", "benchmarks", "products", "reconcile-public",
+        ),
+        ("valuations", "retail-gold", "institutional-gold", "funds", "filings"),
+        ("preopen-register", "inventory"),
+        ("capture-inputs",),
+    ),
+    "edition": (
+        ("edition-markets", "events"),
+        (
+            "cross-market", "forecast-study", "market-study", "market-quotes",
+            "market-challenger", "sector-challenger", "funding-challenger",
+        ),
+        ("freeze",),
+    ),
+    "close": (
+        ("stock-study", "stock-challenger", "check-assets", "check-public", "seal-public"),
+        ("challenger-trials", "equity-register", "equity-settle"),
+    ),
+}
+
+
+def waves_for(edition, phase):
+    allowed = set(steps_for(edition, phase))
+    waves = []
+    for wave in PHASE_DAG_WAVES[phase]:
+        filtered = tuple(step for step in wave if step in allowed)
+        if filtered:
+            waves.append(filtered)
+    return waves
 
 
 def steps_for(edition, phase=None):
@@ -312,7 +351,7 @@ def execute(root, edition, step, *, retry=False):
         return int(returncode != 0)
 
 
-def run(action, edition, root=ROOT, *, retry=False):
+def run(action, edition, root=ROOT, *, retry=False, batch=True, max_workers=6, time_budget_s=180.0):
     window(edition)
     if retry and action not in LABELS:
         raise ValueError("重试需要填写具体项目")
@@ -321,15 +360,48 @@ def run(action, edition, root=ROOT, *, retry=False):
         print(f"{edition} 已核对 {len(steps_for(edition))} 项研究凭证。")
         return 0
     if action in PHASES:
-        for step in steps_for(edition, action):
-            if read_record(root, edition, step) is None:
-                code = execute(root, edition, step)
-                print(f"下次继续运行 {action}；每次只执行一项。")
-                return code
+        if not batch:
+            for step in steps_for(edition, action):
+                if read_record(root, edition, step) is None:
+                    code = execute(root, edition, step)
+                    print(f"下次继续运行 {action}；每次只执行一项。")
+                    return code
+            if action == "close":
+                bind(root, edition)
+            print(f"{action} 已逐项尝试。可按项目名称重试失败项。")
+            return 0
+
+        # Controlled stage-level parallel DAG execution bounded safely under the 300s tool-call limit.
+        started_wall = time.monotonic()
+        any_failed = False
+        ran_any = False
+        for wave in waves_for(edition, action):
+            pending = [step for step in wave if read_record(root, edition, step) is None]
+            if not pending:
+                continue
+            if ran_any and (time.monotonic() - started_wall) >= time_budget_s:
+                print(f"已接近单次时长预算，下次继续运行 {action} 处理剩余波次：{', '.join(pending)}")
+                return int(any_failed)
+            ran_any = True
+            if len(pending) == 1 or max_workers <= 1:
+                for step in pending:
+                    if execute(root, edition, step) != 0:
+                        any_failed = True
+            else:
+                workers = min(max_workers, len(pending))
+                with ThreadPoolExecutor(max_workers=workers) as pool:
+                    futures = {pool.submit(execute, root, edition, step): step for step in pending}
+                    for fut in as_completed(futures):
+                        if fut.result() != 0:
+                            any_failed = True
+        remaining = [s for s in steps_for(edition, action) if read_record(root, edition, s) is None]
+        if remaining:
+            print(f"下次继续运行 {action} 处理剩余项：{', '.join(remaining)}")
+            return int(any_failed)
         if action == "close":
             bind(root, edition)
-        print(f"{action} 已逐项尝试。可按项目名称重试失败项。")
-        return 0
+        print(f"{action} 已完成全部并发波次。可按项目名称重试失败项。")
+        return int(any_failed)
     if action == "status":
         for step in steps_for(edition):
             record = read_record(root, edition, step)

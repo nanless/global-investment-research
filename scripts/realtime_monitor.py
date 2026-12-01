@@ -146,7 +146,7 @@ POLICY_DOMAINS: tuple[PolicyDomainRule, ...] = (
         label="A股基本面 · 中国官方宏观与信贷数据",
         authority_default=34,
         keywords_pos=("官方制造业PMI", "制造业采购经理指数", "规上工业企业利润", "规模以上工业企业利润", "社会融资规模", "新增人民币贷款", "中国CPI", "中国PPI", "中国GDP", "社会消费品零售总额", "规模以上工业增加值", "M1同比", "M2同比", "China CPI", "China PPI", "China GDP", "China PMI"),
-        keywords_neg=("美国CPI", "美国PPI", "德国", "欧元区"),
+        keywords_neg=("美国CPI", "美国PPI", "德国", "欧元区", "巴西", "印度", "墨西哥", "西班牙", "意大利", "澳大利亚", "加拿大", "俄罗斯", "韩国", "卢比"),
         primary_anchors=("sh000001", "sh000300", "rt_hkHSI", "rt_hkHSTECH", "hf_HG"),
         transmission_chain="中国宏观景气/信贷预期差 → 修正A股盈利与政策宽松预期 → 联动港股顺周期/科技与铜价",
         guardrail="核对结构分项与基数效应，警惕单月数据冲高后的风格剧烈切换与追高回吐。",
@@ -157,7 +157,12 @@ POLICY_DOMAINS: tuple[PolicyDomainRule, ...] = (
         label="A股政策市 · 财政发债与化债刺激",
         authority_default=36,
         keywords_pos=("特别国债", "超长期特别国债", "地方债化债", "化债方案", "化债额度", "财政赤字率", "赤字率", "专项债额度", "新增专项债", "以旧换新", "消费补贴", "财政刺激", "增量财政", "积极财政政策", "更加积极的财政政策", "财政部发债", "财政部减税", "财政部降费", "财政部新闻发布会"),
-        keywords_neg=("美国财政部", "英国财政部", "法国财政部", "德国财政部", "日本财务省", "美债拍卖", "U.S. Treasury"),
+        keywords_neg=(
+            "美国财政部", "英国财政部", "法国财政部", "德国财政部", "日本财务省",
+            "美债拍卖", "U.S. Treasury", "巴西", "墨西哥", "印度", "西班牙", "意大利",
+            "澳大利亚", "加拿大", "俄罗斯", "韩国财政", "欧盟财政", "阿根廷", "土耳其",
+            "南非", "沙特", "印尼", "卢比", "会见", "礼节性",
+        ),
         primary_anchors=("sh000300", "sh511090", "rt_hkHSI", "hf_HG"),
         transmission_chain="财政发债扩张 → 顺周期/基建/消费预期抬升 + 超长国债供给承压（长债回调） → 港股顺周期与工业金属共振",
         guardrail="超长债（如30年国债ETF 511090）对供给冲击波动堪比股票，财政超预期时慎防长债回撤。",
@@ -179,7 +184,7 @@ POLICY_DOMAINS: tuple[PolicyDomainRule, ...] = (
         label="中美经贸 · 关税与出口管制",
         authority_default=38,
         keywords_pos=("加征关税", "301关税", "232关税", "122条款", "Section 122", "Section 301", "Section 232", "IEEPA", "31 CFR Part 851", "对外投资规则", "出口管制", "实体清单", "Entity List", "商务部反制", "tariff", "tariffs", "export control", "export controls", "BIS export", "BIS Entity List", "BIS chip", "BIS rule", "Bureau of Industry and Security", "USTR", "chip ban", "semiconductor restrictions"),
-        keywords_neg=("electricity tariff", "power tariff", "water tariff", "utility tariff", "bus tariff", "rail tariff", "telecom tariff", "roaming tariff", "Bank for International Settlements"),
+        keywords_neg=("electricity tariff", "power tariff", "water tariff", "utility tariff", "bus tariff", "rail tariff", "telecom tariff", "roaming tariff", "Bank for International Settlements", "集装箱运价", "航运运价", "港口费率", "会见", "礼节性"),
         primary_anchors=("fx_susdcnh", "hf_CHA50CFD", "rt_hkHSTECH", "hf_NQ", "sh000688"),
         transmission_chain="关税/管制落地 → 离岸人民币(USD/CNH)与外贸/算力链重估 → 港股恒科/中概首当其冲 → 美股芯片与通胀预期联动",
         guardrail="严防单源外媒匿名放风误导，必核商务部/USTR/联邦公报原文及USD/CNH实盘反应。",
@@ -794,10 +799,39 @@ def parse_cnbc_batch_quotes(raw_bytes: bytes) -> dict[str, QuoteTick]:
     return ticks
 
 
+def _robust_vol(changes: list[float], *, decay: float = 0.94) -> float:
+    """Outlier-resistant 1d volatility: Winsorized 60d EWMA bounded by 20d sample SD."""
+    recent = changes[-20:]
+    mean_r = sum(recent) / len(recent)
+    sd_recent = math.sqrt(sum((x - mean_r) ** 2 for x in recent) / max(1, len(recent) - 1))
+
+    # Median & MAD over up to 60d window; Winsorize extreme single-day spikes at +-3.5*MAD_sigma
+    # so one shock day cannot blind z-score alerts, while sustained regime shifts pass through.
+    ordered = sorted(changes)
+    mid = len(ordered) // 2
+    med = ordered[mid] if len(ordered) % 2 else 0.5 * (ordered[mid - 1] + ordered[mid])
+    abs_devs = sorted(abs(x - med) for x in changes)
+    mad = abs_devs[mid] if len(abs_devs) % 2 else 0.5 * (abs_devs[mid - 1] + abs_devs[mid])
+    mad_sd = 1.4826 * mad
+
+    if mad_sd > 0:
+        cap = 3.5 * mad_sd
+        clipped = [max(med - cap, min(med + cap, x)) for x in changes]
+    else:
+        clipped = changes
+
+    ewma_var = clipped[0] ** 2
+    for x in clipped[1:]:
+        ewma_var = decay * ewma_var + (1.0 - decay) * (x ** 2)
+    ewma_sd = math.sqrt(max(0.0, ewma_var))
+
+    return min(sd_recent, ewma_sd) if ewma_sd > 0 else sd_recent
+
+
 def load_vol_baselines(
     klines_core_path: Path = KLINES_CORE_PATH, *, expected_edition: str | None = None,
 ) -> dict[str, float]:
-    """Derive 1-day realized volatility sigma_1d from 20d closes in core.json (read-only), matching full-day change_pct/change_bp."""
+    """Derive robust 1-day realized volatility sigma_1d from up to 60d closes in core.json (read-only)."""
     baselines = dict(_DEFAULT_SIGMA_1D)
     core = _read_json_readonly(klines_core_path)
     series = core.get("series")
@@ -810,23 +844,19 @@ def load_vol_baselines(
         bars = s_obj.get("bars") if isinstance(s_obj, dict) else None
         if not isinstance(bars, list) or len(bars) < 10:
             continue
-        closes = [float(b[4]) for b in bars[-21:] if isinstance(b, list) and len(b) >= 5 and isinstance(b[4], (int, float))]
+        closes = [float(b[4]) for b in bars[-61:] if isinstance(b, list) and len(b) >= 5 and isinstance(b[4], (int, float))]
         if len(closes) < 8:
             continue
         if anchor in ("US10Y", "US2Y", "US30Y"):
             diffs = [(closes[i] - closes[i - 1]) * 100.0 for i in range(1, len(closes))]
-            mean = sum(diffs) / len(diffs)
-            var = sum((x - mean) ** 2 for x in diffs) / max(1, len(diffs) - 1)
-            s1d = max(5.0, math.sqrt(var))
+            s1d = max(5.0, _robust_vol(diffs))
             baselines[anchor] = round(s1d, 2)
         else:
             rets = [(closes[i] - closes[i - 1]) / closes[i - 1] * 100.0 for i in range(1, len(closes)) if closes[i - 1] > 0]
             if len(rets) < 6:
                 continue
-            mean = sum(rets) / len(rets)
-            var = sum((x - mean) ** 2 for x in rets) / max(1, len(rets) - 1)
             floor = 0.25 if anchor in ("fx_susdcnh", "sh511260") else (0.45 if anchor in ("DINIW", "fx_susdjpy") else 0.75)
-            s1d = max(floor, math.sqrt(var))
+            s1d = max(floor, _robust_vol(rets))
             baselines[anchor] = round(s1d, 3)
     return baselines
 
@@ -915,6 +945,7 @@ FEED_SOURCES: tuple[tuple[str, str, str, bool, dict[str, str]], ...] = (
     ("gov_yaowen", "gov_json", "https://www.gov.cn/yaowen/liebiao/YAOWENLIEBIAO.json", True, {}),
     ("gov_zhengce", "gov_json", "https://www.gov.cn/zhengce/zuixin/ZUIXINZHENGCE.json", True, {}),
     ("csrc_json", "csrc_json", "https://www.csrc.gov.cn/searchList/a1a078ee0bc54721ab6b148884c784a8?_isAgg=true&_isJson=true&_pageSize=12&_template=index&_rangeTimeGte=&_channelName=&page=1", True, {}),
+    ("pbc_omo", "html_pbc", "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/index.html", True, {}),
     ("pbc_news", "html_pbc", "https://www.pbc.gov.cn/goutongjiaoliu/113456/113469/index.html", True, {}),
     ("mof_news", "html_mof", "https://www.mof.gov.cn/zhengwuxinxi/caizhengxinwen/", True, {}),
     ("hkma_rss", "rss", "https://www.hkma.gov.hk/eng/other-information/rss/rss_press-release.xml", True, {}),
@@ -1518,26 +1549,113 @@ def match_policy_domain(text: str, body: str = "") -> PolicyDomainRule | None:
     return best[2] if best else None
 
 
+_BILINGUAL_ENTITY_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(?:美联储|联储|federal\s+reserve|\bfomc\b|\bfed\b|powell|鲍威尔)", re.I), "@ent_fed"),
+    (re.compile(r"(?:中国人民银行|中国央行|央行|\bpboc\b|潘功胜)", re.I), "@ent_pboc"),
+    (re.compile(r"(?:日本央行|\bboj\b|bank\s+of\s+japan|植田和男)", re.I), "@ent_boj"),
+    (re.compile(r"(?:欧洲央行|\becb\b|european\s+central\s+bank|lagarde|拉加德)", re.I), "@ent_ecb"),
+    (re.compile(r"(?:香港金管局|金管局|\bhkma\b)", re.I), "@ent_hkma"),
+    (re.compile(r"(?:证监会|\bcsrc\b|吴清)", re.I), "@ent_csrc"),
+    (re.compile(r"(?:欧佩克|\bopec\+?)", re.I), "@ent_opec"),
+    (re.compile(r"(?:降息|下调利率|cuts?\s+rates?|rate\s+cut|lowers?\s+rates?)", re.I), "@act_cut"),
+    (re.compile(r"(?:加息|上调利率|hikes?\s+rates?|rate\s+hike|raises?\s+rates?)", re.I), "@act_hike"),
+    (re.compile(r"(?:降准|存款准备金率|\brrr\b)", re.I), "@act_rrr"),
+    (re.compile(r"(?:关税|tariffs?|section\s+(?:122|232|301))", re.I), "@act_tariff"),
+    (re.compile(r"(?:出口管制|实体清单|export\s+controls?|entity\s+list)", re.I), "@act_export_ctrl"),
+    (re.compile(r"(?:非农|payrolls?|nonfarm)", re.I), "@ent_nfp"),
+    (re.compile(r"(?:通胀|\bcpi\b|\bpce\b|inflation)", re.I), "@ent_infl"),
+)
+_BILINGUAL_NUM_RE = re.compile(r"\b(\d+(?:\.\d+)?)\s*(?:bp|bps|基点|个基点|%)\b", re.I)
+
+
 def _title_shingles(text: str) -> set[str]:
-    clean = re.sub(r"[\s\W_]+", "", str(text or "").lower())
-    if len(clean) < 3:
-        return {clean} if clean else set()
-    return {clean[i : i + 3] for i in range(len(clean) - 2)}
+    raw = str(text or "")
+    clean = re.sub(r"[\s\W_]+", "", raw.lower())
+    shingles: set[str] = (
+        {clean[i : i + 3] for i in range(len(clean) - 2)}
+        if len(clean) >= 3
+        else ({clean} if clean else set())
+    )
+    for pat, token in _BILINGUAL_ENTITY_PATTERNS:
+        if pat.search(raw):
+            shingles.add(token)
+    for m in _BILINGUAL_NUM_RE.finditer(raw):
+        shingles.add(f"@num_{m.group(1)}")
+    return shingles
 
 
 def _jaccard(a: set[str], b: set[str]) -> float:
     if not a or not b:
         return 0.0
+    # Cross-language semantic fast path when >= 2 canonical entity/action/number tokens overlap.
+    sem_a = {t for t in a if t.startswith("@")}
+    sem_b = {t for t in b if t.startswith("@")}
+    if len(sem_a) >= 2 and len(sem_b) >= 2:
+        sem_inter = len(sem_a & sem_b)
+        if sem_inter >= 2:
+            sem_j = sem_inter / len(sem_a | sem_b)
+            if sem_j >= 0.5:
+                return max(sem_j, len(a & b) / len(a | b))
     inter = len(a & b)
     union = len(a | b)
     return inter / union if union else 0.0
 
 
-def _compute_anchor_z(sym: str, tick: QuoteTick, vol_baselines: dict[str, float]) -> float:
-    sigma = max(0.15, float(vol_baselines.get(sym, _DEFAULT_SIGMA_1D.get(sym, 1.25))))
+def _intraday_sigma_scale(sym: str, now_cst: datetime | None) -> float:
+    """Scale 1-day sigma by sqrt(elapsed_session_fraction) during cash hours (floored at 0.50)."""
+    if now_cst is None:
+        return 1.0
+    dt = now_cst.astimezone(CST) if now_cst.tzinfo else now_cst.replace(tzinfo=CST)
+    if dt.weekday() >= 5:
+        return 1.0
+    mins = dt.hour * 60 + dt.minute
+    elapsed: float | None = None
+    total: float = 240.0
+    if sym.startswith(("sh", "sz")):
+        total = 240.0
+        if 9 * 60 + 30 <= mins <= 11 * 60 + 30:
+            elapsed = float(mins - (9 * 60 + 30))
+        elif 11 * 60 + 30 < mins < 13 * 60:
+            elapsed = 120.0
+        elif 13 * 60 <= mins < 15 * 60:
+            elapsed = 120.0 + float(mins - 13 * 60)
+    elif sym.startswith("rt_hk"):
+        total = 330.0
+        if 9 * 60 + 30 <= mins <= 12 * 60:
+            elapsed = float(mins - (9 * 60 + 30))
+        elif 12 * 60 < mins < 13 * 60:
+            elapsed = 150.0
+        elif 13 * 60 <= mins < 16 * 60:
+            elapsed = 150.0 + float(mins - 13 * 60)
+    if elapsed is None:
+        return 1.0
+    frac = max(0.25, min(1.0, elapsed / total))
+    return math.sqrt(frac)
+
+
+def _compute_anchor_z(
+    sym: str,
+    tick: QuoteTick,
+    vol_baselines: dict[str, float],
+    *,
+    now_cst: datetime | None = None,
+) -> float:
+    base_sigma = max(0.15, float(vol_baselines.get(sym, _DEFAULT_SIGMA_1D.get(sym, 1.25))))
+    sigma = max(0.15, base_sigma * _intraday_sigma_scale(sym, now_cst))
     if tick.is_yield and tick.change_bp is not None:
         return round(tick.change_bp / sigma, 2)
     return round(tick.change_pct / sigma, 2)
+
+
+def _load_usdjpy_3d_ref(klines_core_path: Path = KLINES_CORE_PATH) -> float | None:
+    """Read the 3-trading-session-prior USD/JPY close from core.json (strictly read-only)."""
+    core = _read_json_readonly(klines_core_path)
+    series = core.get("series") if isinstance(core, dict) else None
+    bars = series.get("fx_USDJPY", {}).get("bars") if isinstance(series, dict) else None
+    if not isinstance(bars, list) or len(bars) < 3:
+        return None
+    ref = bars[-3][4] if isinstance(bars[-3], list) and len(bars[-3]) >= 5 else None
+    return float(ref) if isinstance(ref, (int, float)) and ref > 0 else None
 
 
 def _anchor_bucket(sym: str) -> str:
@@ -1849,6 +1967,7 @@ def detect_market_first_anomalies(
     *,
     now_cst: datetime,
     market_calendar: dict[str, Any] | None = None,
+    usdjpy_3d_ref: float | None = None,
 ) -> list[ScoredSignal]:
     """Detect 3+1 crisis breakers & extreme >=3.2-sigma live price shocks independently of news."""
     now_dt = now_cst.astimezone(CST) if now_cst.tzinfo else now_cst.replace(tzinfo=CST)
@@ -1919,16 +2038,29 @@ def detect_market_first_anomalies(
         ))
 
     usdjpy = quotes.get("fx_susdjpy")
-    if usdjpy and not _is_stale_closed_tick(usdjpy, "GLOBAL", now_dt, market_calendar=market_calendar) and usdjpy.change_pct <= -2.5:
-        z = _compute_anchor_z("fx_susdjpy", usdjpy, vol_baselines)
-        out.append(_make_breaker(
-            "usdjpy_carry_breaker", "GLOBAL",
-            f"美元/日元急跌 {usdjpy.change_pct:+.2f}%（报 {usdjpy.last:.2f}），警惕套息平仓",
-            f"USD/JPY 盘中大跌 {usdjpy.change_pct:+.2f}%，触发全球日元套息交易（Carry Trade）强制平仓警报。",
-            88, "fx_susdjpy", usdjpy, z,
-            "日元急升 → 全球套息杠杆去化 → 日股/纳斯达克/港股科技同步面临流动性抛压",
-            "套息平仓往往持续数日，暂不逆势接飞刀，严守各市红灯仓位上限。",
-        ))
+    if usdjpy and not _is_stale_closed_tick(usdjpy, "GLOBAL", now_dt, market_calendar=market_calendar):
+        chg_3d = (
+            round((usdjpy.last - usdjpy_3d_ref) / usdjpy_3d_ref * 100.0, 2)
+            if usdjpy_3d_ref is not None and usdjpy_3d_ref > 0
+            else None
+        )
+        hit_1d = usdjpy.change_pct <= -2.5
+        hit_3d = chg_3d is not None and chg_3d <= -3.0
+        if hit_1d or hit_3d:
+            z = _compute_anchor_z("fx_susdjpy", usdjpy, vol_baselines)
+            move_desc = (
+                f"3日累计急跌 {chg_3d:+.2f}%（单日 {usdjpy.change_pct:+.2f}%）"
+                if hit_3d
+                else f"单日急跌 {usdjpy.change_pct:+.2f}%"
+            )
+            out.append(_make_breaker(
+                "usdjpy_carry_breaker", "GLOBAL",
+                f"美元/日元{move_desc}（报 {usdjpy.last:.2f}），警惕套息平仓",
+                f"USD/JPY {move_desc}，触发全球日元套息交易（Carry Trade）强制平仓警报。",
+                88, "fx_susdjpy", usdjpy, z,
+                "日元急升 → 全球套息杠杆去化 → 日股/纳斯达克/港股科技同步面临流动性抛压",
+                "套息平仓往往持续数日，暂不逆势接飞刀，严守各市红灯仓位上限。",
+            ))
 
     # Core index >= 2.8 daily sigma & >= 2.5% live shock, consolidated to AT MOST 1 alert per region
     watch_map = (
@@ -2782,7 +2914,7 @@ def run_once(
         sys.path.insert(0, scripts_dir)
     import wechat_notify  # type: ignore
 
-    _, ssot, vol_baselines = _load_monitor_inputs(data_root)
+    data_base, ssot, vol_baselines = _load_monitor_inputs(data_root)
     cfg = wechat_notify.load_notify_config(config_path=notify_config_path)
     notifier = wechat_notify.Notifier(cfg, dry_run=dry_run, now_fn=lambda: now_dt)
     use_llm = enable_llm and not dry_run and notifier.has_ready_provider()
@@ -2825,7 +2957,11 @@ def run_once(
         store.acknowledge_unalerted_news(news_by_hash.keys() - signal_hashes)
     cal_signals = detect_upcoming_calendar_alerts(events, now_cst=now_dt)
     market_signals = detect_market_first_anomalies(
-        quotes, vol_baselines, now_cst=now_dt, market_calendar=mcal
+        quotes,
+        vol_baselines,
+        now_cst=now_dt,
+        market_calendar=mcal,
+        usdjpy_3d_ref=_load_usdjpy_3d_ref(data_base / "equity" / "state" / "klines" / "core.json"),
     )
     # Suppress regional shock_* duplicate if a P0/P1 news signal already covers that region in this cycle
     news_regions_hot = {s.region for s in news_signals if s.severity in ("P0", "P1")}
