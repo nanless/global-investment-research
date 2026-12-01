@@ -1,0 +1,20 @@
+{
+  "edition_id": "2026-12-01_1130",
+  "step": "hk-annual",
+  "attempts": [
+    {
+      "started_at": "2026-12-01T14:21:22+08:00",
+      "finished_at": "2026-12-01T14:21:23+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "hk_annual_evidence.py",
+        "refresh",
+        "--quote-date",
+        "2026-11-30"
+      ],
+      "output_sha256": "68e33f3ce3c0ba134bb7f22cb93824df7fe01e914361764c8e0d1226bbb8f5f2",
+      "summary": "{\"quote_date\": \"2026-11-30\", \"total\": 75, \"covered\": 70, \"positive\": 67, \"currency\": {\"USD\": 7, \"HKD\": 10, \"CNY\": 53}, \"gaps\": {\"hk-stock:01038.HK\": \"正式年报第53及相关附注仅给每股盈利，未明确摊薄数字或基本与摊薄相等。\", \"hk-stock:06823.HK\": \"香港电讯披露每股份合订单位盈余，证券含合订权益。\", \"hk-stock:00823.HK\": \"领展披露每基金单位盈亏，属于房地产投资信托。\", \"hk-stock:03308.HK\": \"年内新挂牌；按该H股代码检索，未找到本核查窗内正式全年业绩公告或年报。\", \"hk-stock:02475.HK\": \"年内新挂牌；按该H股代码检索，未找到本核查窗内正式全年业绩公告或年报。\"}}"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "edition_id": "2026-12-01_1130",
+  "step": "preopen-register",
+  "attempts": [
+    {
+      "started_at": "2026-12-01T14:22:35+08:00",
+      "finished_at": "2026-12-01T14:22:35+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_forward_trial.py",
+        "register",
+        "--eligible-only"
+      ],
+      "output_sha256": "992db04b42bf108e48aaa7345e113c0be5e4f1653672ab1f891aea9cc57f8b3a",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/equity_forward_trial.py\", line 691, in <module>\n  File \"./scripts/equity_forward_trial.py\", line 177, in build\n    raise ValueError(\"市场与个股行情起点未对齐\")\nValueError: 市场与个股行情起点未对齐"
+    },
+    {
+      "started_at": "2026-12-01T14:22:35+08:00",
+      "finished_at": "2026-12-01T14:22:36+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_forward_trial.py",
+        "register",
+        "--eligible-only"
+      ],
+      "output_sha256": "992db04b42bf108e48aaa7345e113c0be5e4f1653672ab1f891aea9cc57f8b3a",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/equity_forward_trial.py\", line 691, in <module>\n  File \"./scripts/equity_forward_trial.py\", line 177, in build\n    raise ValueError(\"市场与个股行情起点未对齐\")\nValueError: 市场与个股行情起点未对齐"
+    },
+    {
+      "started_at": "2026-12-01T14:44:00+08:00",
+      "finished_at": "2026-12-01T14:44:02+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_forward_trial.py",
+        "register",
+        "--eligible-only"
+      ],
+      "output_sha256": "e211d92a650eafc269269e0498cdb1745d0748536f0b135fcfe082a5c688ab8a",
+      "summary": "{\n  \"batches\": [\n  \"n_resolved\": 0,\n  \"n_scored\": 0\n}"
+    }
+  ]
+}

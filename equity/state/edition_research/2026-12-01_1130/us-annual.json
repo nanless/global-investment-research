@@ -1,0 +1,20 @@
+{
+  "edition_id": "2026-12-01_1130",
+  "step": "us-annual",
+  "attempts": [
+    {
+      "started_at": "2026-12-01T14:20:11+08:00",
+      "finished_at": "2026-12-01T14:21:22+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_annual_evidence.py",
+        "capture",
+        "--quote-date",
+        "2026-11-30"
+      ],
+      "output_sha256": "03ebb6f000398152d75feb3477057ba68a9b5560262cb28fc0c832e01652ee62",
+      "summary": "{\"quote_goal\": \"2026-11-30\", \"captured_at\": \"2026-12-01T06:21:22.450968+00:00\", \"captured\": 80, \"verified\": 71, \"status\": {\"已核年报稀释每股收益\": 71, \"当前发行人缺截点前公开的近期年度申报\": 2, \"境外发行人年报币种与挂牌每股单位须另行核证\": 4, \"挂牌类别与实体层稀释每股收益的对应关系待核\": 3}}"
+    }
+  ]
+}
