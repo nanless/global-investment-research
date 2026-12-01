@@ -725,11 +725,19 @@ def _trend_panel(snapshot):
     )
 
 
+def load_sector_driver_catalog(root: Path) -> dict:
+    sealed = json.loads((root / "equity/state/sector_drivers.json").read_text(encoding="utf-8"))
+    catalog = root / "equity/sector_driver_catalog.json"
+    # A historical edition can have a sealed three-market input and a newer editorial catalog.
+    if not sealed.get("csi_industries") and catalog.is_file():
+        return json.loads(catalog.read_text(encoding="utf-8"))
+    return sealed
+
+
 def render(
     root: Path, observations: dict, companies, events, forecasts, edition_snapshot
 ):
-    folder = root / "equity/state"
-    sector_store = json.loads((folder / "sector_drivers.json").read_text())
+    sector_store = load_sector_driver_catalog(root)
     sw_store = json.loads((root / a_share_industries.FILE).read_text())
     a_share_industries.validate(sw_store)
     if Counter(r["market"] for r in sector_store["industries"]) != {

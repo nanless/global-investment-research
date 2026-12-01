@@ -292,7 +292,7 @@ class MethodologyAndCrossMarketTests(unittest.TestCase):
         self.assertEqual(broad["regime"], "broad_semiconductor_upcycle")
 
     def test_65_sector_catalog_and_frozen_sector_challenger_replay_intact(self):
-        drivers = json.loads((REPO_ROOT / "equity/state/sector_drivers.json").read_text(encoding="utf-8"))
+        drivers = equity_research_page.load_sector_driver_catalog(REPO_ROOT)
         self.assertEqual(len(drivers["industries"]), 54)
         self.assertEqual(len(drivers["csi_industries"]), 11)
         self.assertEqual(len(drivers["industries"]) + len(drivers["csi_industries"]), 65)
