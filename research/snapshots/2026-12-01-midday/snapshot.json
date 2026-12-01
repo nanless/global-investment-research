@@ -1,0 +1,161 @@
+{
+  "edition": "2026-12-01_1130",
+  "status": "retrospective",
+  "gold_cutoff": "2026-12-01T15:05:00+08:00",
+  "equity_cutoff": "2026-12-01T15:08:00+08:00",
+  "missing_run_receipts": 18,
+  "files": {
+    ".nojekyll": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "archive.html": "1132ec0e30abf88226e7066f4ff18e73a2fcefc636165be0b30ca5bc7dc44f4e",
+    "assets/app.css": "dead2ed83cc459189a44a836fd2035334a325aa21737fd6d91ef88f8a851a094",
+    "assets/app.js": "18e2d043a58ea0b02825f8e0e7eeeccf20dd8b5a6717ed8094d2ea82680c6f54",
+    "assets/favicon.svg": "bf3fdbd90d68772b21e15296b0043ad92118f9ab553875d34c74a3b095cefa58",
+    "assets/kline-quote-clock.json": "aa4e5080ec0cca95cfc517262466f15a37f001548c06a3fb597d8e8efc76a7ea",
+    "assets/kline.js": "5c1605a1a0c8affd6350ce4734fd3ff534ff0117160e02c4be4afef100c93010",
+    "assets/klines/core.json": "eadd0f049ed8544373b05f9e8fa382a7f9e9f2f5a56ff598840d7c1d09e55868",
+    "assets/klines/etfs_crossborder.json": "4607528fbf51630feac9da8ba165e8b1d0b620de8517a7b8e8bad6168dbde020",
+    "assets/klines/etfs_offshore.json": "4d3b0d1768f47733f2a4ad621906cdcde9aa41b65ae37c3b9f68d52a2f5b5a5a",
+    "assets/klines/etfs_onshore.json": "4cae35a311433378cce64737a8ab23ae75d80f3fb349846f495b124e4ebdb248",
+    "assets/klines/manifest.json": "db5fbbe75305537519af2d635998c1dd0d71b5224d2185d3de71651d827f41e2",
+    "assets/klines/stocks_a.json": "a2ba62185dc682702ede11ba103ff7cf8a51ea36d397042b92bc45644cfd0e64",
+    "assets/klines/stocks_hk.json": "2c6ad23c023f9e51ca322e54f864a2ae5757d3dafe6f328ec835d182354ac134",
+    "assets/klines/stocks_us.json": "4d88586812c54140d80795e40943ef21c2bcbec872658eb665fffca75c929ee4",
+    "channels/bonds.html": "dc88b2a0b9115e71f911158e7446535e4d1b3d6a7da0ce3fa9c7a9a8e66ab378",
+    "channels/c_reits.html": "9ce3554adb088d15d6763d963489eb0f20985169b0e487d6fe9eadb56ec387be",
+    "channels/commodity_etfs.html": "419f02f9b0ce4bc311b1bc7036242c521d387f7556ced8d03d4e6c357b614105",
+    "channels/convertible_bonds.html": "f36c0d7f1115ed7452acb44a2d9420b960d2c0e8f45c4c2e33f1545b6b5ec9e5",
+    "channels/funds_wm.html": "b9cd3dd26e11875c7f783e99f11a5de101154d537f1fb048af69b9b78a13f3b2",
+    "channels/fx_deposits_wm.html": "1b454fe897aeb67ad850a09873f1ba341584754061d5589cb92ae951d61afe2c",
+    "channels/large_cds.html": "1115751ce146b5997504c49df7dee3099467dc7c3cf89721cf4afbdc297a68b0",
+    "channels/private_funds_trust.html": "72244c570f090110618d77857098b7b5420b3fbf81321bc6c08c8da2288f07fe",
+    "channels/qdii_mrf.html": "8ccbae4ea61047c44005f9e8d5754d6dde791e42142e38b9a4f211b21f558e53",
+    "channels/reverse_repo.html": "c13fc1eb82fa3f90d2ea8cc4b4d73a4b20d61cea2e1a44812e38be9b9ba5857e",
+    "channels/savings_insurance.html": "ac69e35d0fc7b8db7f9a72312b5842a90f930d2cee7e1bd6887d758a0de5ef92",
+    "channels/tax_advantaged_accounts.html": "1308ee17e57225dd18b20aefef13bd100a224d51b8ed49d2bf696aa498566728",
+    "channels.html": "4506fba1c4ec5a9fb2397b6092a2821c3efa6d831f7a27dfb2d5335af3ed65d7",
+    "charts.html": "02caafbabf6499c1903a120f8655ececc8528e4a6a8cba82ea426f067fe62109",
+    "daily/a-share-2026-12-01-1130.html": "540116ec4929ce16698b7797a80864e2409356407216ccc5a946a1159e079915",
+    "daily/a-share-latest.html": "1be14bae516ad09a2bfe5b32671a9e37001cee5bbddfd2e916a84ff90c394ade",
+    "daily/gold-2026-12-01-1130.html": "92cf98f032ddbb8fbe3ec01abc2b2b9a9b8cafa0d90d37e9ac580e9092a3470f",
+    "daily/gold-latest.html": "63b399832f99d634445c5635a6c27b6f6c946b0f4b6695ecd8b725c696eb1187",
+    "daily/hk-stock-2026-12-01-1130.html": "54143657bd3f1c394d8771ec5e51b24911051d48cd9b2d0f939323e1d5498cd4",
+    "daily/hk-stock-latest.html": "12023b6dadf7543132577b60d90d763b81447e5eef4b68f9979f14e5c8c6da68",
+    "daily/us-stock-2026-12-01-1130.html": "60d644373ecee651c45ad553c5afddd7a14d8d657d41ba06c6126d873ea8efaa",
+    "daily/us-stock-latest.html": "fa20fe5f7b0ad734b06d3d7512ba5af5f959d877a5d097fbb5d7a30b5c383fe6",
+    "equity-accuracy.html": "804255d3aa32eb741d9b4d5d9757e1b331f3b4ca8c4917f1d2457b2b50b9a333",
+    "equity-research.html": "9a549e724dd04a406bd954a1bd44966fe5b5757b2fa564847638d23f6918a5ad",
+    "etfs.html": "bd27990dff90ca341e5595a291427e357455e08096a458bc86b0a972dd029ce3",
+    "guide.html": "2c2a8620bcfbca17d2d87d1337adf760b0321d04ef935b4ec308f6c460adbdbb",
+    "index.html": "b49818ef06e47c1c4f1fbb596e92a36777f1c284f3266aa2827cbda094611aed",
+    "manifest.json": "1d6b940d95b05753f45632934f267ec18bf5f6866b232c45845b8c8bf4b59cbf",
+    "non-equity-research.html": "652739f6047abc82d0d371e2b47de6155dcdfcb76075cc6ef47cf2163565439f",
+    "reports/a-share.html": "5577fb30317492a9602226118e86809e8c5b53eae95a0b34b2d48ce1f82ba221",
+    "reports/gold.html": "d4f3f664dd553ca8988a324cb4b11c8e58e307a9d299df238ce461f22a7ba239",
+    "reports/hk-stock.html": "322ce8651b100ecbe32d5aa2a2dd1c5808fdbe29d18bbda7fa0f01004f612941",
+    "reports/us-stock.html": "40294a565561598c5cd6634587283bd988a98b58dcc77c1cbb8660cf2424167d",
+    "research/2026-11-30-equity-accuracy-validation.html": "25f462bab5d793efa42a4df6df91a713f9382fc140bd0d9a0bcfc095028aab97",
+    "research/2026-11-30-equity-factor-redesign.html": "9006af29dccdee922b739589c03d95452ba08d4bc4b3bca238612a128dbc2ecc",
+    "research/2026-11-30-equity-forecast-audit.html": "40ac5122642a39604a17da9420253e05cc90abf2c8d95e0902b45919a7e0bfe6",
+    "research/2026-11-30-equity-implementation-test.html": "ff0fa19818a2009660970ef8cc57f5f951f36522e230a40fedfc9ba008343c89",
+    "research/2026-11-30-non-equity-validation.html": "28f20d39715dcefa1b9e31df969bd933c0b72d156e59f35af75c2fa32064be16",
+    "research/2026-12-01-publication-review.html": "63173854dce658904d9f11e96932e54508291a3019151cc9202b043402f4e97e",
+    "scorecard.html": "846a40b8e5a29b3647f5215087b9f297db227ded8c46f4fc25fe605ee90de071",
+    "screener.html": "666fac5b3a54420c360c91c1b0cb0f9a53cf895e9ca40e290a2ccf52500cd0fd"
+  },
+  "quote_time_checks": {
+    "sh000300": {
+      "source_url": "https://ifzq.gtimg.cn/appstock/app/minute/query?code=sh000300",
+      "checked_at": "2026-12-01T20:46:43+08:00",
+      "response_sha256": "0543acb881fecd0eac3ae01498f50e7d6b6329cb1e960908a6c37d5e8cdc1ec1",
+      "rows": [
+        {
+          "time_cst": "2026-12-01 14:57",
+          "value": "4082.68"
+        },
+        {
+          "time_cst": "2026-12-01 14:58",
+          "value": "4083.12"
+        },
+        {
+          "time_cst": "2026-12-01 14:59",
+          "value": "4083.12"
+        }
+      ]
+    },
+    "sh000688": {
+      "source_url": "https://ifzq.gtimg.cn/appstock/app/minute/query?code=sh000688",
+      "checked_at": "2026-12-01T20:46:43+08:00",
+      "response_sha256": "2343cbba2a48053e90b7a8591ba0145951437512b3f567fc4517b21e221cf985",
+      "rows": [
+        {
+          "time_cst": "2026-12-01 14:57",
+          "value": "1372.93"
+        },
+        {
+          "time_cst": "2026-12-01 14:58",
+          "value": "1372.64"
+        },
+        {
+          "time_cst": "2026-12-01 14:59",
+          "value": "1372.64"
+        }
+      ]
+    },
+    "sh000922": {
+      "source_url": "https://ifzq.gtimg.cn/appstock/app/minute/query?code=sh000922",
+      "checked_at": "2026-12-01T20:46:43+08:00",
+      "response_sha256": "2a64f423b930f9415b4ea4f2549e4a9b307ada1a9066b13f87af271108b4673e",
+      "rows": [
+        {
+          "time_cst": "2026-12-01 14:57",
+          "value": "5495.59"
+        },
+        {
+          "time_cst": "2026-12-01 14:58",
+          "value": "5496.19"
+        },
+        {
+          "time_cst": "2026-12-01 14:59",
+          "value": "5496.19"
+        }
+      ]
+    },
+    "hkHSI": {
+      "source_url": "https://ifzq.gtimg.cn/appstock/app/minute/query?code=hkHSI",
+      "checked_at": "2026-12-01T20:46:43+08:00",
+      "response_sha256": "96af5c6f5d7017cbd2a44587e0339c4daf02df69c6bd3d72ffc6f0571aeafed3",
+      "rows": [
+        {
+          "time_cst": "2026-12-01 14:57",
+          "value": "22768.340"
+        }
+      ]
+    },
+    "hkHSCEI": {
+      "source_url": "https://ifzq.gtimg.cn/appstock/app/minute/query?code=hkHSCEI",
+      "checked_at": "2026-12-01T20:46:43+08:00",
+      "response_sha256": "255f64867fd550fa033ec92776c8caf1415358eefe125d80e4604522e9fe94e0",
+      "rows": [
+        {
+          "time_cst": "2026-12-01 14:57",
+          "value": "7665.820"
+        }
+      ]
+    },
+    "hkHSTECH": {
+      "source_url": "https://ifzq.gtimg.cn/appstock/app/minute/query?code=hkHSTECH",
+      "checked_at": "2026-12-01T20:46:43+08:00",
+      "response_sha256": "68c11818735077726a441b1db17a67884ed996713be38eb6172c65b28bda7933",
+      "rows": [
+        {
+          "time_cst": "2026-12-01 13:39",
+          "value": "3580.060"
+        },
+        {
+          "time_cst": "2026-12-01 14:57",
+          "value": "3578.630"
+        }
+      ]
+    }
+  }
+}

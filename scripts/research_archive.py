@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import re
+from hashlib import sha256
 from html import escape, unescape
 from pathlib import Path
 from urllib.parse import quote
+
+MIDDAY_SNAPSHOT = Path("research/snapshots/2026-12-01-midday")
 
 # Archive these exact early-format documents at a revision containing all nine.
 # Other daily records are published by the regular edition renderer.
@@ -23,6 +27,44 @@ LEGACY_SOURCE = [
         for market in ("a_share", "us_stock")
     ),
 ]
+
+
+def publish_midday_snapshot(root: Path, site: Path) -> str:
+    """Copy the dated portal and verify its frozen files against their inventory."""
+    source = root / MIDDAY_SNAPSHOT
+    if not source.is_dir():
+        return ""
+    manifest = (source / "snapshot.json").read_bytes()
+    files = json.loads(manifest)["files"]
+    actual = {
+        file.relative_to(source).as_posix(): file
+        for file in source.rglob("*") if file.is_file() and file != source / "snapshot.json"
+    }
+    if set(actual) != set(files) or not {"index.html", "scorecard.html"} <= set(actual):
+        raise ValueError("12 月 1 日午报站点文件与清单不一致")
+
+    destination = site / MIDDAY_SNAPSHOT
+    for name, source_file in actual.items():
+        contents = source_file.read_bytes()
+        if source_file.is_symlink() or sha256(contents).hexdigest() != files[name]:
+            raise ValueError(f"12 月 1 日午报站点文件摘要不一致：{name}")
+        target = destination / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(contents)
+    (destination / "snapshot.json").write_bytes(manifest)
+
+    url = MIDDAY_SNAPSHOT.as_posix()
+    return (
+        '<aside class="callout" aria-label="12 月 1 日午报补发">'
+        '<strong>12 月 1 日午报已补发</strong>'
+        '<p>打开当班完整站点，查看黄金、A 股、港股、美股研报及对应的市场看板、'
+        'K 线、ETF 和渠道。黄金资料截至 15:05，权益正文截至 15:08（北京时间）。'
+        '这次按历史快照公开，原定午刊有 18 项发布步骤缺回执。</p>'
+        f'<a class="btn btn-primary" href="{url}/index.html" '
+        f'data-snapshot-sha256="{sha256(manifest).hexdigest()}">打开 12 月 1 日午报完整站点</a> '
+        f'<a class="btn" href="{url}/scorecard.html#edition-coverage">查看当班资料覆盖</a>'
+        '</aside>'
+    )
 
 
 def publish(root: Path, site: Path) -> tuple[str, int]:

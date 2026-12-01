@@ -11536,6 +11536,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
     # E. Build Archive Page (archive.html)
     # ------------------------------------------------------------------
     total_flagship_charts = sum(flagship_stats.values())
+    midday_snapshot_html = research_archive.publish_midday_snapshot(REPO_ROOT, out_dir)
     archive_notes, research_count = research_archive.publish(REPO_ROOT, out_dir)
     archive_html = render_page_shell(
         title="历史研报档案与全景书架",
@@ -11550,7 +11551,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         total_kline_count=total_kline_cnt,
         footer_ts=eq_as_of_disp,
         gold_red_light=gold_tier0_locked,
-        content_html=build_archive_page(
+        content_html=midday_snapshot_html + build_archive_page(
             dailies, flagship_info, stock_counts, total_pool, total_flagship_charts
         ) + archive_notes,
     )
@@ -11654,7 +11655,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         total_kline_count=total_kline_cnt,
         footer_ts=eq_as_of_disp,
         gold_red_light=gold_tier0_locked,
-        content_html=build_cockpit_page(
+        content_html=(midday_snapshot_html if eq_state["edition_id"] < "2026-12-01_1130" else "") + build_cockpit_page(
             gold_snap,
             eq_state,
             latest_by_market,

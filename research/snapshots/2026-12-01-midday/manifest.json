@@ -1,0 +1,17 @@
+{
+  "name": "全球投研 · 六大市场（A/港/美 · 债/金/非美）",
+  "short_name": "全球投研",
+  "description": "机构级全球跨市场投研门户：A股、港股、美股、中美债率、黄金与非美全球六大市场驾驶舱、全市场 K 线终端、231只龙头筛选器与每日早午晚报。",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f6f3ec",
+  "theme_color": "#141a24",
+  "icons": [
+    {
+      "src": "assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
