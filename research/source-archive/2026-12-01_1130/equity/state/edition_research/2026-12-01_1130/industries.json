@@ -1,0 +1,54 @@
+{
+  "edition_id": "2026-12-01_1130",
+  "step": "industries",
+  "attempts": [
+    {
+      "started_at": "2026-12-01T14:19:55+08:00",
+      "finished_at": "2026-12-01T14:19:55+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "a_share_industries.py",
+        "refresh",
+        "--start",
+        "2026-11-16",
+        "--end",
+        "2026-11-30"
+      ],
+      "output_sha256": "d54ba98521c1b7489da85ad0104b763e973f5ee5147ecb14e69dce2bf95a7b37",
+      "summary": "Traceback (most recent call last):\n  File \"/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/urllib/request.py\", line 1346, in do_open\ncurl failed to verify the legitimacy of the server and therefore could not\nestablish a secure connection to it. To learn more about this situation and\nhow to fix it, please visit the web page mentioned above."
+    },
+    {
+      "started_at": "2026-12-01T14:19:56+08:00",
+      "finished_at": "2026-12-01T14:19:56+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "a_share_industries.py",
+        "refresh",
+        "--start",
+        "2026-11-16",
+        "--end",
+        "2026-11-30"
+      ],
+      "output_sha256": "d54ba98521c1b7489da85ad0104b763e973f5ee5147ecb14e69dce2bf95a7b37",
+      "summary": "Traceback (most recent call last):\n  File \"/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/urllib/request.py\", line 1346, in do_open\ncurl failed to verify the legitimacy of the server and therefore could not\nestablish a secure connection to it. To learn more about this situation and\nhow to fix it, please visit the web page mentioned above."
+    },
+    {
+      "started_at": "2026-12-01T14:44:03+08:00",
+      "finished_at": "2026-12-01T14:44:03+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "a_share_industries.py",
+        "refresh",
+        "--start",
+        "2026-11-16",
+        "--end",
+        "2026-11-30"
+      ],
+      "output_sha256": "d54ba98521c1b7489da85ad0104b763e973f5ee5147ecb14e69dce2bf95a7b37",
+      "summary": "Traceback (most recent call last):\n  File \"/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/urllib/request.py\", line 1346, in do_open\ncurl failed to verify the legitimacy of the server and therefore could not\nestablish a secure connection to it. To learn more about this situation and\nhow to fix it, please visit the web page mentioned above."
+    }
+  ]
+}

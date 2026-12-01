@@ -1,0 +1,20 @@
+{
+  "edition_id": "2026-12-01_1130",
+  "step": "institutional-gold",
+  "attempts": [
+    {
+      "started_at": "2026-12-01T14:23:40+08:00",
+      "finished_at": "2026-12-01T14:23:43+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "refresh_non_equity.py",
+        "capture",
+        "--part",
+        "institutions"
+      ],
+      "output_sha256": "ed4addbf88af1579aa495fb7ba4c149139d1254728ec9e4f7e99b7111bb29c74",
+      "summary": "黄金实物持仓与央行储备 已处理"
+    }
+  ]
+}

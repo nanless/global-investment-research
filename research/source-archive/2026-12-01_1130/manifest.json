@@ -1,0 +1,857 @@
+{
+  "edition": "2026-12-01_1130",
+  "status": "retrospective_source_archive",
+  "base_commit": "b22e30af7ba31712c764d0b95b33fd465ce637df",
+  "archived_at_cst": "2026-12-01T21:12:36+08:00",
+  "receipt_counts": {
+    "ok": 19,
+    "failed": 2
+  },
+  "missing_run_receipts": [
+    "edition-markets",
+    "events",
+    "cross-market",
+    "forecast-study",
+    "market-study",
+    "market-quotes",
+    "market-challenger",
+    "sector-challenger",
+    "funding-challenger",
+    "freeze",
+    "stock-study",
+    "stock-challenger",
+    "challenger-trials",
+    "equity-register",
+    "equity-settle",
+    "check-assets",
+    "check-public",
+    "seal-public"
+  ],
+  "files": {
+    "equity/a_share_market_report_2026_12.md": {
+      "kind": "new",
+      "sha256": "a43186389875aebb1d62d9d527dcaf291f91b84f5bcb25636cdb613999fcf8b2",
+      "bytes": 104382
+    },
+    "equity/daily/2026-12-01_1130_a_share.md": {
+      "kind": "new",
+      "sha256": "ebeab85223ef5a5b4abf836f14b998665ae8187ba78272acdd5dfaa01fee6c32",
+      "bytes": 18210
+    },
+    "equity/daily/2026-12-01_1130_hk_stock.md": {
+      "kind": "new",
+      "sha256": "a9572437378fb5bb7408ff43c3a03e1242e8c238e6d781560dd23d9374f53353",
+      "bytes": 16205
+    },
+    "equity/daily/2026-12-01_1130_us_stock.md": {
+      "kind": "new",
+      "sha256": "441eac03950e61764f7db82d859ad07bf38c98da2fbe3d1f3439765c1be691a1",
+      "bytes": 17286
+    },
+    "equity/daily/CHANGELOG.md": {
+      "kind": "modified",
+      "sha256": "968906457fa2543dc67a005d6383972e93800c43252ff0ca2e202d17f1429977",
+      "bytes": 19955
+    },
+    "equity/daily/INDEX.md": {
+      "kind": "modified",
+      "sha256": "8cab25a3d2b9718c6778f70457b40accf02eb7eb17f0b0cb25b9715c313fe3af",
+      "bytes": 12078
+    },
+    "equity/daily/SCORECARD.md": {
+      "kind": "modified",
+      "sha256": "7b9d59bfa5307bb9ba86c220a28f7e29a6ab6dd43348f33ceb3f843ea621088f",
+      "bytes": 20618
+    },
+    "equity/hk_stock_market_report_2026_12.md": {
+      "kind": "new",
+      "sha256": "55312089adfe0e6d70d2004cf0773f203a1762e9f70416ddc3f203f7654526dc",
+      "bytes": 113316
+    },
+    "equity/report_meta_a_share.json": {
+      "kind": "modified",
+      "sha256": "39aa15c3421f7e83bb3be0a98f4ec6e3f3400e4459b1599e7c4e27e5e04d689f",
+      "bytes": 18736
+    },
+    "equity/report_meta_hk_stock.json": {
+      "kind": "modified",
+      "sha256": "93bfce7f76fe56dbcfdf40dd73fa05d2dad81516fc24cad3624768e75ddc6ea6",
+      "bytes": 20523
+    },
+    "equity/report_meta_us_stock.json": {
+      "kind": "modified",
+      "sha256": "473c0d9e092931cb2bcb33933f416d9ca33a083e642b5a34ae8e0d51d690bf6a",
+      "bytes": 19804
+    },
+    "equity/state/annual_valuation_evidence/03e2f29a404b239cbed4e15a784d915dab93ade1607945ea8a5834ed13cfd2d3.json": {
+      "kind": "new",
+      "sha256": "03e2f29a404b239cbed4e15a784d915dab93ade1607945ea8a5834ed13cfd2d3",
+      "bytes": 116665
+    },
+    "equity/state/annual_valuation_evidence/latest.json": {
+      "kind": "modified",
+      "sha256": "08de0252ca193b4cdf3f7ed18659a0b7b5a7389bd6fc48cc7e6c7c6e9df1e663",
+      "bytes": 78
+    },
+    "equity/state/audit_ledger.md": {
+      "kind": "modified",
+      "sha256": "e64a17c2ea1b6ce581553fe48dfa7c5562eedc55ee3553ad76930432b1311fea",
+      "bytes": 54662
+    },
+    "equity/state/challenger_trials/models/42e4614ca56ff5e0acbd513e430cc40ad9ff5ee6fbca24fcc13b7310fc9c233d.json": {
+      "kind": "new",
+      "sha256": "42e4614ca56ff5e0acbd513e430cc40ad9ff5ee6fbca24fcc13b7310fc9c233d",
+      "bytes": 102620
+    },
+    "equity/state/challenger_trials/models/6561c7ac35024b73a51acb451abfd0b838bd1325396b23aaebc6df24f893b17e.json": {
+      "kind": "new",
+      "sha256": "6561c7ac35024b73a51acb451abfd0b838bd1325396b23aaebc6df24f893b17e",
+      "bytes": 171768
+    },
+    "equity/state/challenger_trials/models/8975afa45364dadfbbaf9ea960c9f99d4634438a58c35994feed73acace9515a.json": {
+      "kind": "new",
+      "sha256": "8975afa45364dadfbbaf9ea960c9f99d4634438a58c35994feed73acace9515a",
+      "bytes": 3202
+    },
+    "equity/state/challenger_trials/models/b2d25962381c03f86e1cc043022b036639466f846e5f7ea24a6d4568225e8d2b.json": {
+      "kind": "new",
+      "sha256": "b2d25962381c03f86e1cc043022b036639466f846e5f7ea24a6d4568225e8d2b",
+      "bytes": 1195861
+    },
+    "equity/state/challenger_trials/outcomes/2219b469332499e41b6224b2e1085e47af5de8eec3e63e0416609a427a8f570d.json": {
+      "kind": "new",
+      "sha256": "2219b469332499e41b6224b2e1085e47af5de8eec3e63e0416609a427a8f570d",
+      "bytes": 7544
+    },
+    "equity/state/challenger_trials/outcomes/90f8c046c3949428da73fb2ef08bfbfea72150bf6b1228bd7328ed284e6be343.json": {
+      "kind": "new",
+      "sha256": "90f8c046c3949428da73fb2ef08bfbfea72150bf6b1228bd7328ed284e6be343",
+      "bytes": 30920
+    },
+    "equity/state/challenger_trials/outcomes/d74f6c62d4eed08d6c5168466e623d1e0ad858ff9503653e8ea61652d02f2193.json": {
+      "kind": "new",
+      "sha256": "d74f6c62d4eed08d6c5168466e623d1e0ad858ff9503653e8ea61652d02f2193",
+      "bytes": 7704
+    },
+    "equity/state/challenger_trials/outcomes/ebd590edc6b8d60d3c3020bc6ba581635d32eb2ce599c907c77193ba7dbc9407.json": {
+      "kind": "new",
+      "sha256": "ebd590edc6b8d60d3c3020bc6ba581635d32eb2ce599c907c77193ba7dbc9407",
+      "bytes": 7554
+    },
+    "equity/state/challenger_trials/outcomes/ec9abe616588a5f7d33271502c1a5f3c3fa2b1b20c72edd948ce4f609e5cc51b.json": {
+      "kind": "new",
+      "sha256": "ec9abe616588a5f7d33271502c1a5f3c3fa2b1b20c72edd948ce4f609e5cc51b",
+      "bytes": 21024
+    },
+    "equity/state/challenger_trials/outcomes/f806340083749defc5ca33c52486cb798ee19b2e4f98e58347a6c73cd3554e0e.json": {
+      "kind": "new",
+      "sha256": "f806340083749defc5ca33c52486cb798ee19b2e4f98e58347a6c73cd3554e0e",
+      "bytes": 7556
+    },
+    "equity/state/challenger_trials/registrations/0d6e191f2394c310d9b3fbe1e1b8df1558b5a31c0ece080516ef9a3b0e1944fb.json": {
+      "kind": "new",
+      "sha256": "0d6e191f2394c310d9b3fbe1e1b8df1558b5a31c0ece080516ef9a3b0e1944fb",
+      "bytes": 143728
+    },
+    "equity/state/challenger_trials/registrations/19800895705bb0d171132989a505a8f76e052869c95f5d8336164865b4b9b47d.json": {
+      "kind": "new",
+      "sha256": "19800895705bb0d171132989a505a8f76e052869c95f5d8336164865b4b9b47d",
+      "bytes": 11583
+    },
+    "equity/state/challenger_trials/registrations/35792d897a354acd33014aacc96a587411e6e894119e2f03d5dd4fc995266a8a.json": {
+      "kind": "new",
+      "sha256": "35792d897a354acd33014aacc96a587411e6e894119e2f03d5dd4fc995266a8a",
+      "bytes": 27550
+    },
+    "equity/state/challenger_trials/registrations/52ff9cc2fe0d358d47748d3e0f5ab0ee92c6f05e54722fe21d9bef6803cc868b.json": {
+      "kind": "new",
+      "sha256": "52ff9cc2fe0d358d47748d3e0f5ab0ee92c6f05e54722fe21d9bef6803cc868b",
+      "bytes": 134437
+    },
+    "equity/state/challenger_trials/registrations/8cf2149a0af1a9f11b8ceb7e8aa6a0195a69ee34fe994e4eb6f3a8fdad04ecc3.json": {
+      "kind": "new",
+      "sha256": "8cf2149a0af1a9f11b8ceb7e8aa6a0195a69ee34fe994e4eb6f3a8fdad04ecc3",
+      "bytes": 8077
+    },
+    "equity/state/challenger_trials/registrations/922a2d718100be904e972fc6933479b4c8cff92465ab939b79dfb843d53a85a7.json": {
+      "kind": "new",
+      "sha256": "922a2d718100be904e972fc6933479b4c8cff92465ab939b79dfb843d53a85a7",
+      "bytes": 8637
+    },
+    "equity/state/challenger_trials/registrations/bb1e534c2444687196806253a59b0ebd1638e8334dc7fe67d2a2221e4ca3090e.json": {
+      "kind": "new",
+      "sha256": "bb1e534c2444687196806253a59b0ebd1638e8334dc7fe67d2a2221e4ca3090e",
+      "bytes": 7753
+    },
+    "equity/state/challenger_trials/registrations/c297fb0596e5eabf17a1b16149a526946aa0b4ffb0bc19767d8509f207fe06f4.json": {
+      "kind": "new",
+      "sha256": "c297fb0596e5eabf17a1b16149a526946aa0b4ffb0bc19767d8509f207fe06f4",
+      "bytes": 8048
+    },
+    "equity/state/challenger_trials/registrations/e1e5d72a6f0ea5949aa609935596e956ee6821dc159df54da349f348976a70ed.json": {
+      "kind": "new",
+      "sha256": "e1e5d72a6f0ea5949aa609935596e956ee6821dc159df54da349f348976a70ed",
+      "bytes": 30970
+    },
+    "equity/state/challenger_trials/registrations/e1fcd43fa8551d5a13ac5d7f6819493c3918ad9038a218f3aad45e32e9a65487.json": {
+      "kind": "new",
+      "sha256": "e1fcd43fa8551d5a13ac5d7f6819493c3918ad9038a218f3aad45e32e9a65487",
+      "bytes": 7732
+    },
+    "equity/state/challenger_trials/summary.json": {
+      "kind": "modified",
+      "sha256": "65be5508cea3f1d85d5a86416e25d687da31d86cb781643b9647e84abb471736",
+      "bytes": 15391
+    },
+    "equity/state/company_research.json": {
+      "kind": "modified",
+      "sha256": "ba4643b8007621d1b2a2dd7d6fc2cc7bcdaf0dd0a99f6a3f182f8617f862a760",
+      "bytes": 997360
+    },
+    "equity/state/deep_dossiers.json": {
+      "kind": "modified",
+      "sha256": "c9314e8017f1c29efd3932ed7af282c7ccd235b078d604ba3ac4bde3f9d6d3ea",
+      "bytes": 726172
+    },
+    "equity/state/edition_disclosures/2026-12-01_1130/e8ffc4addfe936090190e16009cb1a00f8f5985fb4b01ce88056a75b0c319ede.json": {
+      "kind": "new",
+      "sha256": "e8ffc4addfe936090190e16009cb1a00f8f5985fb4b01ce88056a75b0c319ede",
+      "bytes": 148642
+    },
+    "equity/state/edition_disclosures/2026-12-01_1130/latest.json": {
+      "kind": "new",
+      "sha256": "8f2b522326f1c75a3932967d632c5cd322a264646dc990b26905e5d8ff774aa1",
+      "bytes": 78
+    },
+    "equity/state/edition_inventory/2026-12-01_1130/b8df8e9c9f4adc1fe3043bd30ff5c94d22cf2b748f3baf2899254a5086070640.json": {
+      "kind": "new",
+      "sha256": "b8df8e9c9f4adc1fe3043bd30ff5c94d22cf2b748f3baf2899254a5086070640",
+      "bytes": 306917
+    },
+    "equity/state/edition_inventory/2026-12-01_1130/latest.json": {
+      "kind": "new",
+      "sha256": "d83dad6b6ed23e07006a92f2c989c60f0d702c0afadc251482c7898e0fcdd7b4",
+      "bytes": 78
+    },
+    "equity/state/edition_research/2026-12-01_1130/benchmarks.json": {
+      "kind": "new",
+      "sha256": "3dd87a799830d8c229dec9c732731ab89e45c92a2da8e3ba8b4d689a4916bfe9",
+      "bytes": 579
+    },
+    "equity/state/edition_research/2026-12-01_1130/capture-inputs.json": {
+      "kind": "new",
+      "sha256": "0d62a7322d2efbe6fc51d2b96762a0f5aadaa39ff69c75e8504eaef94e46c49a",
+      "bytes": 922
+    },
+    "equity/state/edition_research/2026-12-01_1130/cn-annual.json": {
+      "kind": "new",
+      "sha256": "2b79832fb10845191c7af2b4517a8799107be62725e0d024bee6f2eaae9b8113",
+      "bytes": 462
+    },
+    "equity/state/edition_research/2026-12-01_1130/commodities.json": {
+      "kind": "new",
+      "sha256": "2eab9f0e5777735e2a9b49a1bb37744d6d890cd1222894737d4142373e42c58f",
+      "bytes": 496
+    },
+    "equity/state/edition_research/2026-12-01_1130/companies.json": {
+      "kind": "new",
+      "sha256": "86a2950aa773c5e44232b04f987d48420cc453a5c16a91897bcf776be9328735",
+      "bytes": 895
+    },
+    "equity/state/edition_research/2026-12-01_1130/credit.json": {
+      "kind": "new",
+      "sha256": "8348b87a3387db533982f6f05d4d655b9d584bf8525fa3cb71a55e705614c82b",
+      "bytes": 733
+    },
+    "equity/state/edition_research/2026-12-01_1130/filings.json": {
+      "kind": "new",
+      "sha256": "74a6e7c78e719ef6c1d0c6e99602699a467a5d47bab1c0fb12086fbd9aee11e9",
+      "bytes": 576
+    },
+    "equity/state/edition_research/2026-12-01_1130/funds.json": {
+      "kind": "new",
+      "sha256": "61b9deff5cfc94ad9e07a6de15c55cea71a13fab77da776a08035f52b4554f74",
+      "bytes": 496
+    },
+    "equity/state/edition_research/2026-12-01_1130/hk-annual.json": {
+      "kind": "new",
+      "sha256": "71e0120cca483d00a77ac433efdb919a61057d31c5c92973f614e67259f07d63",
+      "bytes": 1212
+    },
+    "equity/state/edition_research/2026-12-01_1130/industries.json": {
+      "kind": "new",
+      "sha256": "9766ce2f581657b5867a4a2e5a0baeba5816511ed472bebdf0429e2132e331ca",
+      "bytes": 2572
+    },
+    "equity/state/edition_research/2026-12-01_1130/institutional-gold.json": {
+      "kind": "new",
+      "sha256": "19e57ecc14470963c7eb4323cf5eddd93f01ca0cec2c119a15a94422c72775dd",
+      "bytes": 522
+    },
+    "equity/state/edition_research/2026-12-01_1130/inventory.json": {
+      "kind": "new",
+      "sha256": "318532ddca98901b9636e0deeaca28cae2e2fe39085bc21a494c38db5b2efe10",
+      "bytes": 605
+    },
+    "equity/state/edition_research/2026-12-01_1130/markets.json": {
+      "kind": "new",
+      "sha256": "0646621f3bb4d80f7cd176814aee41e5fd49dbf4f6f836535ec5eb9988c0e944",
+      "bytes": 1151
+    },
+    "equity/state/edition_research/2026-12-01_1130/preopen-challengers.json": {
+      "kind": "new",
+      "sha256": "9785bedebfabae4404a6f44eed43c6b10af744af0cfdf9f16f221423308f360d",
+      "bytes": 522
+    },
+    "equity/state/edition_research/2026-12-01_1130/preopen-register.json": {
+      "kind": "new",
+      "sha256": "6589865dc92a62e4bbb970c310645baa85d92620da3730d176278fcd20e1529a",
+      "bytes": 1856
+    },
+    "equity/state/edition_research/2026-12-01_1130/products.json": {
+      "kind": "new",
+      "sha256": "d5795e4c108378a87b37ae2f723bcefa525cd54bb8d5604ea5a03bc1a136d126",
+      "bytes": 903
+    },
+    "equity/state/edition_research/2026-12-01_1130/rates.json": {
+      "kind": "new",
+      "sha256": "6dca255f320a5ae044d1665c7c16086b7bb5d22fa867f21861fc3fdbb5d67074",
+      "bytes": 1215
+    },
+    "equity/state/edition_research/2026-12-01_1130/reconcile-public.json": {
+      "kind": "new",
+      "sha256": "dbb8570c6e02304d3f4dd0ea53cc6d09110a188da2215fd4f5a42fd4cb20ac42",
+      "bytes": 3240
+    },
+    "equity/state/edition_research/2026-12-01_1130/retail-gold.json": {
+      "kind": "new",
+      "sha256": "53b8885f94f99676273cd66d3001fb8cf005454a854ed8d6715bf41a21e27df1",
+      "bytes": 494
+    },
+    "equity/state/edition_research/2026-12-01_1130/us-annual.json": {
+      "kind": "new",
+      "sha256": "559ff14885cc0480d8eb97a130ba26c55d26870be8a673275ec435be36541089",
+      "bytes": 862
+    },
+    "equity/state/edition_research/2026-12-01_1130/valuations.json": {
+      "kind": "new",
+      "sha256": "3bc4ebc9728e6e55733fafa1905f44a479d7b3f2de23ebd26f7590a8c79dc9ca",
+      "bytes": 858
+    },
+    "equity/state/editorial_forecasts/2026-12-01_1130/manuscripts.json": {
+      "kind": "new",
+      "sha256": "ee3177e77bebd7084fd689dd73f9a6f20fe9d228c923432cfe111bf6b0d894b5",
+      "bytes": 6961
+    },
+    "equity/state/equity_funding_inputs/71f43da2e6b0a0eebfd6c31792446499807d943cafaa0cc54bcf0d8760b08339.json": {
+      "kind": "new",
+      "sha256": "71f43da2e6b0a0eebfd6c31792446499807d943cafaa0cc54bcf0d8760b08339",
+      "bytes": 74128
+    },
+    "equity/state/equity_funding_study.json": {
+      "kind": "modified",
+      "sha256": "8975afa45364dadfbbaf9ea960c9f99d4634438a58c35994feed73acace9515a",
+      "bytes": 3202
+    },
+    "equity/state/etf_universe.json": {
+      "kind": "modified",
+      "sha256": "3cc0a3d43972f8f1a09d12bb7e854b329e4724dcb75845467bb1240749a2c2c6",
+      "bytes": 839295
+    },
+    "equity/state/event_research.json": {
+      "kind": "modified",
+      "sha256": "efe8d5c991496157a27439c7a56278102c4f39ee2715083cd16c899325c29d4b",
+      "bytes": 229080
+    },
+    "equity/state/forecast_research.json": {
+      "kind": "modified",
+      "sha256": "6c00d7d0acc0d490bf5f68144c2a5757d56a444908dae86968cd8db90b705371",
+      "bytes": 353954
+    },
+    "equity/state/forecast_research_cross_market.json": {
+      "kind": "modified",
+      "sha256": "452a48d4218e69a7fcdb87602c566991ec24284f06cc03ef8363fb32c9d0c4e4",
+      "bytes": 10225
+    },
+    "equity/state/forecast_research_inputs/5544836de2c16ae00f46500f771ec669880b9a959be4354c42e0af613097cab8.json": {
+      "kind": "new",
+      "sha256": "5544836de2c16ae00f46500f771ec669880b9a959be4354c42e0af613097cab8",
+      "bytes": 415511
+    },
+    "equity/state/forecast_research_ledger.jsonl": {
+      "kind": "modified",
+      "sha256": "3d17a08421dc898c098bca87c863333478ead20bd00e64e1e230cb54d694ba7d",
+      "bytes": 17423
+    },
+    "equity/state/forward_trials/inputs/dd103675a9d7a672ab2bce9d173a3d336186e5160ea82fddca5581fa8b87ffaa.json": {
+      "kind": "new",
+      "sha256": "dd103675a9d7a672ab2bce9d173a3d336186e5160ea82fddca5581fa8b87ffaa",
+      "bytes": 440749
+    },
+    "equity/state/forward_trials/receipts/us-stock/2026-12-01.sha256": {
+      "kind": "new",
+      "sha256": "aab318f1a4e8b3544cff50cb1bb560e93822c442742ebf469e8d0e6334c16dde",
+      "bytes": 65
+    },
+    "equity/state/forward_trials/registrations/us-stock/2026-12-01.json": {
+      "kind": "new",
+      "sha256": "171c33f7b028ff2dee9890124bf4c8a6dbe2c7af649132b605d979ce84d3abc1",
+      "bytes": 50434
+    },
+    "equity/state/forward_trials/settlements/us-stock/2026-11-30.jsonl": {
+      "kind": "new",
+      "sha256": "d059aa76e9cd137eff9c824416cdd97587e505191ade5500b273091fea455692",
+      "bytes": 49855
+    },
+    "equity/state/frozen_research/captures/20261201T062706657471Z.json": {
+      "kind": "new",
+      "sha256": "da511ca8dd1256f4f9cf5f81d1a1232fac132b6a23a968e3aed1c044b642f1e1",
+      "bytes": 709
+    },
+    "equity/state/frozen_research/captures/20261201T113612726389Z.json": {
+      "kind": "new",
+      "sha256": "93c604ef1569c44c7080ffb452f98533cc1805de84722e082aed0be56d0ea0a4",
+      "bytes": 709
+    },
+    "equity/state/frozen_research/editions/2026-12-01_1130.json": {
+      "kind": "new",
+      "sha256": "a1effb8d58781a942bcf4171208c5af75f143d1ce986b9c1f151a45abb51d1e8",
+      "bytes": 1683
+    },
+    "equity/state/frozen_research/objects/31/31cce524897af09a1f43887a8bb7526507c791b2144e6406afc8179fb3eb66f9.txt": {
+      "kind": "new",
+      "sha256": "31cce524897af09a1f43887a8bb7526507c791b2144e6406afc8179fb3eb66f9",
+      "bytes": 38675
+    },
+    "equity/state/frozen_research/objects/3d/3d17a08421dc898c098bca87c863333478ead20bd00e64e1e230cb54d694ba7d.txt": {
+      "kind": "new",
+      "sha256": "3d17a08421dc898c098bca87c863333478ead20bd00e64e1e230cb54d694ba7d",
+      "bytes": 17423
+    },
+    "equity/state/frozen_research/objects/4b/4b502914ec236af97202b8643da3c56219fe25064b62b7f11fc46129a4287957.txt": {
+      "kind": "new",
+      "sha256": "4b502914ec236af97202b8643da3c56219fe25064b62b7f11fc46129a4287957",
+      "bytes": 355572
+    },
+    "equity/state/frozen_research/objects/51/515f0c70fe4151295f5ad3623abfe27a7f28c612b3547a4359fad8630bddff98.txt": {
+      "kind": "new",
+      "sha256": "515f0c70fe4151295f5ad3623abfe27a7f28c612b3547a4359fad8630bddff98",
+      "bytes": 234349
+    },
+    "equity/state/frozen_research/objects/55/5544836de2c16ae00f46500f771ec669880b9a959be4354c42e0af613097cab8.txt": {
+      "kind": "new",
+      "sha256": "5544836de2c16ae00f46500f771ec669880b9a959be4354c42e0af613097cab8",
+      "bytes": 415511
+    },
+    "equity/state/frozen_research/objects/6c/6c00d7d0acc0d490bf5f68144c2a5757d56a444908dae86968cd8db90b705371.txt": {
+      "kind": "new",
+      "sha256": "6c00d7d0acc0d490bf5f68144c2a5757d56a444908dae86968cd8db90b705371",
+      "bytes": 353954
+    },
+    "equity/state/frozen_research/objects/a1/a1effb8d58781a942bcf4171208c5af75f143d1ce986b9c1f151a45abb51d1e8.txt": {
+      "kind": "new",
+      "sha256": "a1effb8d58781a942bcf4171208c5af75f143d1ce986b9c1f151a45abb51d1e8",
+      "bytes": 1683
+    },
+    "equity/state/frozen_research/objects/ac/ac7aac39d43346f8b6bd96b67e7a48619f04aadc4af9163a64321a80465c9b4a.txt": {
+      "kind": "new",
+      "sha256": "ac7aac39d43346f8b6bd96b67e7a48619f04aadc4af9163a64321a80465c9b4a",
+      "bytes": 415816
+    },
+    "equity/state/frozen_research/objects/c1/c19057cdc3887a27024e1d7f0b5282e8e4897232d48583d2f48e18bd44290e74.txt": {
+      "kind": "new",
+      "sha256": "c19057cdc3887a27024e1d7f0b5282e8e4897232d48583d2f48e18bd44290e74",
+      "bytes": 96479
+    },
+    "equity/state/frozen_research/objects/dd/dd103675a9d7a672ab2bce9d173a3d336186e5160ea82fddca5581fa8b87ffaa.txt": {
+      "kind": "new",
+      "sha256": "dd103675a9d7a672ab2bce9d173a3d336186e5160ea82fddca5581fa8b87ffaa",
+      "bytes": 440749
+    },
+    "equity/state/klines/core.json": {
+      "kind": "modified",
+      "sha256": "eadd0f049ed8544373b05f9e8fa382a7f9e9f2f5a56ff598840d7c1d09e55868",
+      "bytes": 542570
+    },
+    "equity/state/klines/etfs_crossborder.json": {
+      "kind": "modified",
+      "sha256": "4607528fbf51630feac9da8ba165e8b1d0b620de8517a7b8e8bad6168dbde020",
+      "bytes": 293879
+    },
+    "equity/state/klines/etfs_offshore.json": {
+      "kind": "modified",
+      "sha256": "4d3b0d1768f47733f2a4ad621906cdcde9aa41b65ae37c3b9f68d52a2f5b5a5a",
+      "bytes": 490928
+    },
+    "equity/state/klines/etfs_onshore.json": {
+      "kind": "modified",
+      "sha256": "4cae35a311433378cce64737a8ab23ae75d80f3fb349846f495b124e4ebdb248",
+      "bytes": 576515
+    },
+    "equity/state/klines/manifest.json": {
+      "kind": "modified",
+      "sha256": "db5fbbe75305537519af2d635998c1dd0d71b5224d2185d3de71651d827f41e2",
+      "bytes": 179592
+    },
+    "equity/state/klines/stocks_a.json": {
+      "kind": "modified",
+      "sha256": "a2ba62185dc682702ede11ba103ff7cf8a51ea36d397042b92bc45644cfd0e64",
+      "bytes": 556792
+    },
+    "equity/state/klines/stocks_hk.json": {
+      "kind": "modified",
+      "sha256": "2c6ad23c023f9e51ca322e54f864a2ae5757d3dafe6f328ec835d182354ac134",
+      "bytes": 563814
+    },
+    "equity/state/klines/stocks_us.json": {
+      "kind": "modified",
+      "sha256": "4d88586812c54140d80795e40943ef21c2bcbec872658eb665fffca75c929ee4",
+      "bytes": 628336
+    },
+    "equity/state/market_accuracy_audit.json": {
+      "kind": "modified",
+      "sha256": "30124fb6a4c79cdae74023854addab6653f70ec51b9e6b0f9a854976c86cc40b",
+      "bytes": 374678
+    },
+    "equity/state/market_accuracy_audit_inputs/fdca37c8b8212b5e4d03bdd97e457c5156dae294c47216a1165066153ad22044.json": {
+      "kind": "new",
+      "sha256": "fdca37c8b8212b5e4d03bdd97e457c5156dae294c47216a1165066153ad22044",
+      "bytes": 620175
+    },
+    "equity/state/market_accuracy_audit_quotes.json": {
+      "kind": "modified",
+      "sha256": "809c3631364455ef18efc62501426fc71667b9c47caa0d2e890c42d438b29a6c",
+      "bytes": 73162
+    },
+    "equity/state/market_challenger.json": {
+      "kind": "modified",
+      "sha256": "42e4614ca56ff5e0acbd513e430cc40ad9ff5ee6fbca24fcc13b7310fc9c233d",
+      "bytes": 102620
+    },
+    "equity/state/market_challenger_inputs/0cddb34adb4be32a350190ef491a6d2a418a5d6b3939425042e9c438e1e79b0f.json": {
+      "kind": "new",
+      "sha256": "0cddb34adb4be32a350190ef491a6d2a418a5d6b3939425042e9c438e1e79b0f",
+      "bytes": 17938
+    },
+    "equity/state/market_challenger_inputs/10c3a11db5730edcf002e73363aa11f606685b73b9544a802fbcbf3224027d63.json": {
+      "kind": "new",
+      "sha256": "10c3a11db5730edcf002e73363aa11f606685b73b9544a802fbcbf3224027d63",
+      "bytes": 218246
+    },
+    "equity/state/market_challenger_inputs/870eadcceee2d4ab11f2d9b61468b00d201fa21de5527a08a0201366ba39edac.json": {
+      "kind": "new",
+      "sha256": "870eadcceee2d4ab11f2d9b61468b00d201fa21de5527a08a0201366ba39edac",
+      "bytes": 13405
+    },
+    "equity/state/market_challenger_inputs/c00fa226003ca7110cd7e51eb50237cfe8e48dabb4c17ea8992024475bbb16cd.json": {
+      "kind": "new",
+      "sha256": "c00fa226003ca7110cd7e51eb50237cfe8e48dabb4c17ea8992024475bbb16cd",
+      "bytes": 218057
+    },
+    "equity/state/market_observations.json": {
+      "kind": "modified",
+      "sha256": "d389627f0d036201520df6b64b19d3ca7beebb8fa6b2a1677ad6a046c69cbbc2",
+      "bytes": 440723
+    },
+    "equity/state/market_observations_history/237b0c97d8eb6f4f8933b7c9a723482db42a3f41783d8f3bd638824b8cb4b56b.json": {
+      "kind": "new",
+      "sha256": "237b0c97d8eb6f4f8933b7c9a723482db42a3f41783d8f3bd638824b8cb4b56b",
+      "bytes": 441079
+    },
+    "equity/state/market_observations_history/observation-20261201T061941Z-71a0c4830cabcbbd.json": {
+      "kind": "new",
+      "sha256": "71a0c4830cabcbbd3f6844d3cf6abecf98719816c788c7804683b6c76d02d007",
+      "bytes": 440447
+    },
+    "equity/state/market_observations_history/observation-20261201T064331Z-dd103675a9d7a672.json": {
+      "kind": "new",
+      "sha256": "dd103675a9d7a672ab2bce9d173a3d336186e5160ea82fddca5581fa8b87ffaa",
+      "bytes": 440749
+    },
+    "equity/state/market_state.json": {
+      "kind": "modified",
+      "sha256": "688884fc0cc626671cb89d93c271b1941eaef6e4d5b4c7097544999ce26ad6d0",
+      "bytes": 110166
+    },
+    "equity/state/multi_asset_channels.json": {
+      "kind": "modified",
+      "sha256": "381fb58747296130e36f3126f21f937fa5272a5fb0698b442ee9a8440f887c6e",
+      "bytes": 138232
+    },
+    "equity/state/non_equity_benchmarks/captures/b9cd7818ab6cf3dbea05724e5a85714e09eb045e9402b54ff002c623b10994f6.json": {
+      "kind": "new",
+      "sha256": "b9cd7818ab6cf3dbea05724e5a85714e09eb045e9402b54ff002c623b10994f6",
+      "bytes": 848
+    },
+    "equity/state/non_equity_benchmarks/latest.json": {
+      "kind": "modified",
+      "sha256": "d5863046199a04b900217a780be31a43522ca380eef47376369173c70b04e48e",
+      "bytes": 598
+    },
+    "equity/state/non_equity_commodities/5208d27e4077398057ddddfb70e358ee9f584b225e47c6e0e01c64ce056c3b95.json": {
+      "kind": "new",
+      "sha256": "5208d27e4077398057ddddfb70e358ee9f584b225e47c6e0e01c64ce056c3b95",
+      "bytes": 1533315
+    },
+    "equity/state/non_equity_commodities/institutions/abcce2ca37966c533bcbbe6fa458e358024604f43501e6ffe19896d285632bb2.json": {
+      "kind": "new",
+      "sha256": "abcce2ca37966c533bcbbe6fa458e358024604f43501e6ffe19896d285632bb2",
+      "bytes": 14260
+    },
+    "equity/state/non_equity_commodities/latest.json": {
+      "kind": "modified",
+      "sha256": "393baee806545d36de212125f3dcc79fe5b70ee182506b5523cfdc212c540fb1",
+      "bytes": 127
+    },
+    "equity/state/non_equity_commodities/retail/da67b866e03d8ea441a659e6dc842efb0e2cd080a50a397c6751d3c7489e8082.json": {
+      "kind": "new",
+      "sha256": "da67b866e03d8ea441a659e6dc842efb0e2cd080a50a397c6751d3c7489e8082",
+      "bytes": 1142
+    },
+    "equity/state/non_equity_commodities/trials/9d812cfeb62a06fa4d25c576de6a74b875e78eb8dd3f615705c3c4d61ecdceb0.json": {
+      "kind": "new",
+      "sha256": "9d812cfeb62a06fa4d25c576de6a74b875e78eb8dd3f615705c3c4d61ecdceb0",
+      "bytes": 3604
+    },
+    "equity/state/non_equity_credit/6e041a19a4a5ab1f118356567ff1774372721858ea1148bed1ebd016515310b0.json": {
+      "kind": "new",
+      "sha256": "6e041a19a4a5ab1f118356567ff1774372721858ea1148bed1ebd016515310b0",
+      "bytes": 91869
+    },
+    "equity/state/non_equity_credit/latest.json": {
+      "kind": "modified",
+      "sha256": "4d5c32f23e895577c831ef29fb8d58b934c42ee10a8ec69a903350ea2a1fb1f2",
+      "bytes": 78
+    },
+    "equity/state/non_equity_fund_trials/outcomes/us-stock/2026-11-30/GDX.json": {
+      "kind": "new",
+      "sha256": "00fce0e41616d52a6e27868a2479ff14d89818b0e651f3a457145b731ddb9059",
+      "bytes": 1519
+    },
+    "equity/state/non_equity_fund_trials/outcomes/us-stock/2026-11-30/GDX.sha256": {
+      "kind": "new",
+      "sha256": "6275b5ed64edae5a2fd731a6e299277c1c50c4f12545155193da8f0154b05150",
+      "bytes": 65
+    },
+    "equity/state/non_equity_fund_trials/outcomes/us-stock/2026-11-30/GLD.json": {
+      "kind": "new",
+      "sha256": "e04f9ed51ca529eeb6b7f5665f2da53ba58aeea3666acc60ce6af6c548ed799a",
+      "bytes": 1892
+    },
+    "equity/state/non_equity_fund_trials/outcomes/us-stock/2026-11-30/GLD.sha256": {
+      "kind": "new",
+      "sha256": "fdd67ad756949e56c81534f5e8b247c862d42ceb879100adb16614c8c7efe2ec",
+      "bytes": 65
+    },
+    "equity/state/non_equity_fund_trials/outcomes/us-stock/2026-11-30/GLDM.json": {
+      "kind": "new",
+      "sha256": "c1bdf75a519d8c11cb7250dcc24e20969fa3faa70616f747436a194a2d0d757b",
+      "bytes": 1513
+    },
+    "equity/state/non_equity_fund_trials/outcomes/us-stock/2026-11-30/GLDM.sha256": {
+      "kind": "new",
+      "sha256": "d79ba4ea094e48fd491e1dec1636447c03a282e8f26cf4f9a5688576bf47450d",
+      "bytes": 65
+    },
+    "equity/state/non_equity_fund_trials/registrations/us-stock/2026-12-01.json": {
+      "kind": "new",
+      "sha256": "7735dd493f714a695e5ef73c39134c2aac082a5bbe3a1926cd514cc67d2c7ee1",
+      "bytes": 883
+    },
+    "equity/state/non_equity_fund_trials/registrations/us-stock/2026-12-01.sha256": {
+      "kind": "new",
+      "sha256": "1f6ddc33788472fd76a75b8e06fbe1f48870f2f9d769b5f580820f7f50c6ac88",
+      "bytes": 65
+    },
+    "equity/state/non_equity_funds/e4e7aeac894da8b45253dcdd0f405ec65f441cf4f2a0161c30a8483c218435de.json": {
+      "kind": "new",
+      "sha256": "e4e7aeac894da8b45253dcdd0f405ec65f441cf4f2a0161c30a8483c218435de",
+      "bytes": 832683
+    },
+    "equity/state/non_equity_funds/latest.json": {
+      "kind": "modified",
+      "sha256": "72fd4aff20d4d4a812956bd2f3312fce25833656a1feec0409c428a015422492",
+      "bytes": 78
+    },
+    "equity/state/non_equity_products/latest.json": {
+      "kind": "modified",
+      "sha256": "ca789d4a8fce1afd90c368b8f08892b722e0351d8fd7ddccf8e1c98bd148ea81",
+      "bytes": 136
+    },
+    "equity/state/non_equity_products/observations-20261201T142518531376.json": {
+      "kind": "new",
+      "sha256": "fb6601d32796a58160afd6cda86a6c062f4775f1a2d9c219c289ddcd403dcc0f",
+      "bytes": 68253
+    },
+    "equity/state/non_equity_rates/captures/6fc391eb213e3a1610a1402b145f69c2fba61b915e2bc6248786e893cc5f0849.json": {
+      "kind": "new",
+      "sha256": "6fc391eb213e3a1610a1402b145f69c2fba61b915e2bc6248786e893cc5f0849",
+      "bytes": 15715
+    },
+    "equity/state/non_equity_rates/latest.json": {
+      "kind": "modified",
+      "sha256": "65874ca3291c9103f3831fa27085b83cdd5f554607eceeb70409fef7166a991f",
+      "bytes": 690
+    },
+    "equity/state/non_equity_rates/raw/42ca65c2397822c3a175f52b5739d7024c62a223185174d0738d6ec9e41724fb.gz": {
+      "kind": "new",
+      "sha256": "eb20bf5fea1a94ccde2eb5d6fe2bd4429e15bc05b214f659ffaf3a4307ed79fa",
+      "bytes": 206
+    },
+    "equity/state/non_equity_rates/raw/4990664347a0ba545fe550952dc9ed54fb34473f6ae394fc462d673162e41d36.gz": {
+      "kind": "new",
+      "sha256": "413017155c53db0a86778051e06c9b6ea10cee7b1805c39eb1f7efcc681c6c66",
+      "bytes": 4191
+    },
+    "equity/state/non_equity_rates/raw/5d4de8fd4347f0386eba3f2edc4a914b48d429260ff57c3e07ed7cf3ec7319fe.gz": {
+      "kind": "new",
+      "sha256": "a6b6996b827c02a05f02494c8df937d5e33d1100089fce1a3ac4b874f827c5a7",
+      "bytes": 703
+    },
+    "equity/state/non_equity_rates/raw/616adea78c74f8b2d507a2b5b76d7891aa566fd7c8642b568c9ddb6b9e261397.gz": {
+      "kind": "new",
+      "sha256": "b0f1f026b202cab9a5981813f1c7308382f3d4a764b46190cec46d18a0008e4e",
+      "bytes": 591
+    },
+    "equity/state/non_equity_rates/raw/719ddd49f4da393b9ed19d15f25f13b3f64c2145fb23338ec40782318e146570.gz": {
+      "kind": "new",
+      "sha256": "7170cbab2b6e15ab0d0148897ae5f43cdde2fb4c6830502f3b70136282b8981e",
+      "bytes": 4422
+    },
+    "equity/state/non_equity_rates/raw/8437aaa1b4efaa270931d774e79ffd324dc60f35d0c74fa61a9869e44071be37.gz": {
+      "kind": "new",
+      "sha256": "66b3105e8b1846f2324e0876897d2ac04e7c9f50f7c9271238d593e59463212e",
+      "bytes": 4704
+    },
+    "equity/state/non_equity_rates/raw/a2ed3f06b802bbe9028c1865813d62f3cb43d8d34029c876d5158e549a592529.gz": {
+      "kind": "new",
+      "sha256": "94aa6a4191f0c82161700270ee9c198c5d83e98147d2b1160f2f2a1071f48e48",
+      "bytes": 4441
+    },
+    "equity/state/non_equity_rates/raw/bbfb92bf8f274bdf4c81afffebe4a5de58b898c2f6533759b165785e7578bce9.gz": {
+      "kind": "new",
+      "sha256": "b84df823ebe08d5dc7909f7dcc4c741b227a8405d8fa092d67a95ec716b6b9d8",
+      "bytes": 2127
+    },
+    "equity/state/non_equity_rates/raw/d1d3c409a55bac8278626354c6e5a3dc370f9f89762f60603cfbdb8ed4d96f8f.gz": {
+      "kind": "new",
+      "sha256": "80332ba0f7ff310365a2366c54056b4365273740486b0b8c4816baa22171a658",
+      "bytes": 3672
+    },
+    "equity/state/non_equity_rates/raw/d92de0c7fea56fa95d4cb04b8cdecea31f50e22aa5344072b9b48f1d88811789.gz": {
+      "kind": "new",
+      "sha256": "344a44f1a664b7ed0a3f9a78adbb9c98550389ea9a565ea0916d820a090dcc6e",
+      "bytes": 2412
+    },
+    "equity/state/non_equity_rates/raw/f3ba05f8e6dbca8d14b8e0f2b5462fc461e45b8d5f22a8a0dd7bc1942e20a6ef.gz": {
+      "kind": "new",
+      "sha256": "612b32006b2b8b64a7314d9ec0e26312c2b0a900d9ff9e21da9d853116c55528",
+      "bytes": 316
+    },
+    "equity/state/policy_calendar.json": {
+      "kind": "modified",
+      "sha256": "cd933d06d46c6e2d836c80690556eae36a5504d4b5975d8c0407b3d919ab3c8c",
+      "bytes": 72612
+    },
+    "equity/state/rsi_metrics.json": {
+      "kind": "modified",
+      "sha256": "1cc62a547b513923322e6c91b6c2294e1eb2c2ed10894a1df6483b66b39990ae",
+      "bytes": 757112
+    },
+    "equity/state/sector_challenger.json": {
+      "kind": "modified",
+      "sha256": "6561c7ac35024b73a51acb451abfd0b838bd1325396b23aaebc6df24f893b17e",
+      "bytes": 171768
+    },
+    "equity/state/sector_challenger_inputs/97be69c5153913ca574d17e7610ff414c533ee2da64143cac8d71603f9d2ef05.json": {
+      "kind": "new",
+      "sha256": "97be69c5153913ca574d17e7610ff414c533ee2da64143cac8d71603f9d2ef05",
+      "bytes": 228263
+    },
+    "equity/state/sector_drivers.json": {
+      "kind": "modified",
+      "sha256": "31cce524897af09a1f43887a8bb7526507c791b2144e6406afc8179fb3eb66f9",
+      "bytes": 38675
+    },
+    "equity/state/stock_accuracy.json": {
+      "kind": "modified",
+      "sha256": "5dee9c1d07d10673f662d999c64579a978982251bf8d29a7c56285486a0c930e",
+      "bytes": 898778
+    },
+    "equity/state/stock_accuracy_inputs/39462cf2d5c9057bccc3b962837054eb4ac7b7865795871869a488a559fd67d4.json": {
+      "kind": "new",
+      "sha256": "39462cf2d5c9057bccc3b962837054eb4ac7b7865795871869a488a559fd67d4",
+      "bytes": 5807513
+    },
+    "equity/state/stock_challenger.json": {
+      "kind": "modified",
+      "sha256": "b2d25962381c03f86e1cc043022b036639466f846e5f7ea24a6d4568225e8d2b",
+      "bytes": 1195861
+    },
+    "equity/state/stock_challenger_inputs/05fc8199f3475272a346f838cc40d8e864f3642296e0fbfc48fcb37d7a1e8b31.json": {
+      "kind": "new",
+      "sha256": "05fc8199f3475272a346f838cc40d8e864f3642296e0fbfc48fcb37d7a1e8b31",
+      "bytes": 296932
+    },
+    "equity/state/stock_challenger_inputs/dacd3c8e451466a9ad40732a7cd01281ca0ac4a3a7f31fbdd09ab23d5099a932.json": {
+      "kind": "new",
+      "sha256": "dacd3c8e451466a9ad40732a7cd01281ca0ac4a3a7f31fbdd09ab23d5099a932",
+      "bytes": 471926
+    },
+    "equity/state/valuation_checks/6a77f7e115684b6e0c5ca03d4db32dd344ec0b226c3ec1759f9840e9704a168f.json": {
+      "kind": "new",
+      "sha256": "6a77f7e115684b6e0c5ca03d4db32dd344ec0b226c3ec1759f9840e9704a168f",
+      "bytes": 121357
+    },
+    "equity/state/valuation_checks/latest.json": {
+      "kind": "modified",
+      "sha256": "cc6899b773ae5ac2f9491b6725fbde56d9d51ddfeadc432f6583628ab459fa18",
+      "bytes": 78
+    },
+    "equity/us_stock_market_report_2026_12.md": {
+      "kind": "new",
+      "sha256": "b70145b874404b9711658b3db398c6092220a6730a5ffd5871ad168ad5f2fb4f",
+      "bytes": 107089
+    },
+    "gold/daily/2026-12-01_1130_午报_黄金深度研报.md": {
+      "kind": "new",
+      "sha256": "c86a1d66e4b949ef8fc14188b1e6a13fccf93d6e428e4903e1e66404c88eebe3",
+      "bytes": 27850
+    },
+    "gold/daily/AUDIT_LOG.md": {
+      "kind": "modified",
+      "sha256": "3e54262ba2fa4f6163b4ccc1b605917011af780fa912a244d83e9fb0ad68f8c6",
+      "bytes": 4474
+    },
+    "gold/daily/CHANGELOG.md": {
+      "kind": "modified",
+      "sha256": "33a1ced2eadd8edfe06ac8c2a76272655f0e0d513091540ac447ceb8d7607975",
+      "bytes": 2803
+    },
+    "gold/daily/SCORECARD.md": {
+      "kind": "modified",
+      "sha256": "fe00de84c838b781b2550844002b1db95abca05aec6f90962eada378b6379479",
+      "bytes": 34796
+    },
+    "gold/daily/archive/AUDIT_LOG_2026_11.md": {
+      "kind": "new",
+      "sha256": "c47b6388d9234a21339541f538cd3d5d2a6bef8f2dfcfaa2040e70808beac99b",
+      "bytes": 128702
+    },
+    "gold/daily/archive/CHANGELOG_2026_11.md": {
+      "kind": "new",
+      "sha256": "3c7b3afda62abd0433da72bb7fa0f4d0820068e3aec925dc19ae1a4dfdab61a8",
+      "bytes": 82851
+    },
+    "gold/daily/rsi_metrics.json": {
+      "kind": "modified",
+      "sha256": "60d831449dcbe85d1e96c1e030ded2928cc004565f0fc055693b6b21662d2492",
+      "bytes": 741860
+    },
+    "gold/data_snapshot.json": {
+      "kind": "modified",
+      "sha256": "0e64f826aa0fc6b500b184c59debe45ae63f5412cb4d336971017c68faff3f73",
+      "bytes": 27846
+    }
+  }
+}

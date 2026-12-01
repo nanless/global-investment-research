@@ -1,0 +1,787 @@
+{
+  "edition_id": "2026-12-01_1130",
+  "as_of_bjt": "2026年12月1日（周二）15:05",
+  "as_of_short": "2026-12-01 15:05",
+  "master_version": "V7.2 零门槛·真深度普通人终审定版",
+  "daily_alert_level": "L1",
+  "daily_alert_label": "周二午间 · 上海早盘定盘770.32元，周一国际金收3626.59美元退回一关",
+  "tier_code": "Tier 0",
+  "new_buy_allowed": false,
+  "tier_label": "红灯停（暂不新买 · 新仓 0%）",
+  "tier_status_sub": "一关通过（1/4 关）· 红灯停，实际利率、短端利差与日收突破三关未过",
+  "tier_cover_sub": "暂不新买 · 过一关（1/4）· 三关未过",
+  "tier1_passed": 1,
+  "tier1_total": 4,
+  "a_class_tranche_split": "30% + 45% + 25%",
+  "tier1_gates": [
+    {
+      "id": "real_yield",
+      "name": "第 1 关：真实利息降下来",
+      "passed": false,
+      "reading": "FRED DFII10 11/27 官值 2.79%（+7 基点超线）；财政部 11/30 单独原表 2.78%（+6 基点超线）",
+      "threshold": "需降到 2.72% 及以下",
+      "detail": "FRED 实际利率序列已补齐 11 月 27 日为 2.79%（11 月 30 日尚空）；美国财政部 11 月 30 日实际收益率曲线为 2.78%，均高于 2.72%。"
+    },
+    {
+      "id": "rate_spread",
+      "name": "第 2 关：市场不再疯狂押加息",
+      "passed": false,
+      "reading": "高出 0.86%（11/30 两年美债 4.74% 减最新已公布 11/27 有效利率 3.88%）",
+      "threshold": "需降到 0.55%（+55 基点）以内",
+      "detail": "本班 15:02 核对纽约联储接口，已公布 11 月 27 日有效联邦基金利率 3.88%；11 月 30 日两年期美债升至 4.74%，利差扩至 +86 基点。"
+    },
+    {
+      "id": "vix",
+      "name": "第 3 关：全球股市恐慌回落",
+      "passed": true,
+      "reading": "11/30 Cboe 日线表 21.96（对比上一行 11/27 的 23.81 降 -7.77%；较十日峰 35.89 低 38.81%）",
+      "threshold": "低于 30，或较最近十个交易日峰值回落至少 10%",
+      "detail": "Cboe 官方历史日线表 11 月 30 日收于 21.96（日高 24.08、日低 21.49），既低于 30 又较 11 月 20 日收盘峰值 35.89 回落 38.81%。"
+    },
+    {
+      "id": "ny_close",
+      "name": "第 4 关：金价收盘站上关键高点",
+      "passed": false,
+      "reading": "11/30 新浪同源日线收 $3,626.59（较 11/27 $3,654.15 跌 -0.75%，未过 11/27 日高 $3,685.11）",
+      "threshold": "周一完整日收须高于同源 11/27 前高 $3,685.11",
+      "detail": "11 月 30 日国际现货金盘中最高触及 3,704.27 美元，尾盘回落收于 3,626.59 美元，未能收在 11 月 27 日高点之上；下一轮比较线移至 11 月 30 日日高 3,704.27 美元。"
+    }
+  ],
+  "index_matrix": [
+    {
+      "id": "cmd_XAU",
+      "code": "XAU",
+      "name": "伦敦现货黄金",
+      "value": 3644.47,
+      "change_pct": 0.49,
+      "as_of": "2026-12-01T14:57:00+08:00 新浪行情；涨跌相对同源 11 月 30 日日收",
+      "source_url": "https://hq.sinajs.cn/list=hf_XAU,hf_XAG,hf_XPT,hf_XPD,hf_GC,hf_SI,hf_HG,hf_OIL,hf_CL,hf_NG"
+    },
+    {
+      "id": "cmd_GC",
+      "code": "GC",
+      "name": "COMEX黄金连续行情",
+      "value": 3667.1,
+      "change_pct": 0.39,
+      "as_of": "2026-12-01T14:57:00+08:00 新浪行情；涨跌相对同源 11 月 30 日日收",
+      "source_url": "https://hq.sinajs.cn/list=hf_XAU,hf_XAG,hf_XPT,hf_XPD,hf_GC,hf_SI,hf_HG,hf_OIL,hf_CL,hf_NG"
+    },
+    {
+      "id": "cmd_AU0",
+      "code": "AU0",
+      "name": "沪金主力 au2702",
+      "value": 785.7,
+      "change_pct": -0.02,
+      "as_of": "2026-11-30 日盘收盘；12 月 1 日日终表待晚班核对",
+      "source_url": "https://www.shfe.com.cn/data/tradedata/future/dailydata/kx20261130.dat"
+    },
+    {
+      "id": "cmd_Au9999",
+      "code": "Au99.99",
+      "name": "上金所 Au99.99",
+      "value": 784.93,
+      "change_pct": 0.12,
+      "as_of": "2026-11-30 日盘收盘（12/01 上海金早盘定盘 770.32 元/克）",
+      "source_url": "https://www.sge.com.cn/graph/Dailyhq?instid=Au99.99"
+    },
+    {
+      "id": "cmd_XAG",
+      "code": "XAG",
+      "name": "伦敦现货白银",
+      "value": 43.586,
+      "change_pct": 1.45,
+      "as_of": "2026-12-01T14:57:00+08:00 新浪行情；涨跌相对同源 11 月 30 日日收",
+      "source_url": "https://hq.sinajs.cn/list=hf_XAU,hf_XAG,hf_XPT,hf_XPD,hf_GC,hf_SI,hf_HG,hf_OIL,hf_CL,hf_NG"
+    },
+    {
+      "id": "cmd_AG0",
+      "code": "AG0",
+      "name": "沪银主力 ag2702",
+      "value": 10546.0,
+      "change_pct": 0.6,
+      "as_of": "2026-11-30 日盘收盘（12/01 上海银早盘定盘 10,137 元/千克）",
+      "source_url": "https://www.shfe.com.cn/data/tradedata/future/dailydata/kx20261130.dat"
+    }
+  ],
+  "spot_gold_ny_close_usd": 3626.59,
+  "spot_gold_ny_close_rounded": 3627,
+  "spot_gold_ny_close_date": "2026-11-30",
+  "spot_gold_ny_change_pct": -0.75,
+  "spot_gold_quote_header_usd": 3626.59,
+  "spot_gold_quote_header_change_pct": -0.75,
+  "spot_gold_live_usd": 3644.47,
+  "spot_gold_live_change_pct": 0.49,
+  "spot_gold_intraday_high_usd": 3704.27,
+  "spot_gold_intraday_low_usd": 3608.49,
+  "spot_gold_asia_open_usd": 3628.57,
+  "spot_gold_prev_close_usd": 3654.15,
+  "spot_gold_fri_close_usd": 3654.15,
+  "spot_gold_fri_low_usd": 3557.8,
+  "spot_gold_fri_high_usd": 3685.11,
+  "spot_gold_2026_peak_usd": 5595.62,
+  "comex_front_settle_usd": 3652.8,
+  "comex_front_change_pct": -0.77,
+  "comex_gcz26_settle_usd": 3652.8,
+  "comex_gcg27_settle_usd": 3652.8,
+  "comex_gcg27_change_pct": -0.77,
+  "lbma_am_fix_usd": 3672.1,
+  "lbma_am_fix_change_pct": 3.08,
+  "lbma_pm_fix_usd": 3634.5,
+  "lbma_pm_fix_change_pct": 1.55,
+  "lbma_prev_pm_fix_usd": 3578.9,
+  "lbma_silver_noon_fix_usd": 44.04,
+  "lbma_silver_noon_change_pct": 6.02,
+  "lbma_fix_date": "2026-11-27",
+  "spot_silver_usd": 43.586,
+  "spot_silver_change_pct": 1.45,
+  "comex_silver_settle_usd": 43.175,
+  "comex_silver_change_pct": 0.02,
+  "comex_sih27_settle_usd": 43.77,
+  "comex_sih27_change_pct": 1.38,
+  "spot_platinum_usd": 1299.2,
+  "spot_platinum_change_pct": 0.57,
+  "comex_copper_usd_lb": 5.592,
+  "comex_copper_change_pct": 0.85,
+  "comex_hgh27_usd_lb": 5.592,
+  "comex_hgh27_change_pct": 0.85,
+  "lme_copper_3m_close_usd": 12262.0,
+  "lme_copper_3m_change_pct": 3.29,
+  "shfe_copper_day_rmb": 92620,
+  "shfe_copper_day_change_pct": -1.11,
+  "shfe_copper_night_rmb": 92590,
+  "shfe_copper_night_change_pct": 0.84,
+  "shfe_gold_night_rmb": 781.36,
+  "shfe_gold_night_change_pct": 0.8,
+  "shfe_gold_day_rmb": 785.7,
+  "shfe_gold_day_change_pct": -0.02,
+  "shfe_au2612_day_rmb": 783.24,
+  "shfe_au2702_day_rmb": 785.7,
+  "shfe_au2702_settle_rmb": 784.38,
+  "shfe_au2702_day_change_pct": -0.02,
+  "shfe_au2702_night_oi": 168823,
+  "shfe_au2702_night_oi_chg": 1065,
+  "sge_am_fix_rmb": 770.32,
+  "sge_pm_fix_rmb": 784.26,
+  "sge_autd_night_rmb": 780.14,
+  "sge_autd_night_open_rmb": 786.6,
+  "sge_autd_night_change_pct": -0.41,
+  "sge_autd_day_rmb": 784.4,
+  "sge_autd_day_change_pct": 0.13,
+  "sge_autd_deferred_dir": null,
+  "sge_au9999_night_rmb": null,
+  "sge_au9999_night_change_pct": null,
+  "sge_au9999_day_rmb": 784.93,
+  "sge_au9999_day_change_pct": 0.12,
+  "sge_au9999_weighted_rmb": null,
+  "sge_same_ts_premium_rmb": null,
+  "sge_au9999_0230_premium_rmb": null,
+  "sge_autd_0230_premium_rmb": 1.11,
+  "shfe_gold_0230_premium_rmb": 2.33,
+  "shfe_silver_day_rmb_kg": 10546,
+  "shfe_silver_day_change_pct": 0.6,
+  "shfe_silver_settle_rmb_kg": 10427,
+  "shfe_silver_night_rmb_kg": 10344,
+  "shfe_silver_night_change_pct": 3.74,
+  "shfe_ag2702_night_oi": 293221,
+  "shfe_ag2702_night_oi_chg": -686,
+  "sge_agtd_day_rmb_kg": 10531,
+  "sge_agtd_day_change_pct": 0.72,
+  "sge_agtd_deferred_dir": null,
+  "sge_agtd_night_rmb_kg": 10303,
+  "sge_agtd_night_change_pct": -1.46,
+  "usd_cny": 6.6528,
+  "usd_cny_1630": 6.6527,
+  "usd_cny_night": 6.6528,
+  "usd_cny_short": 6.65,
+  "usd_cnh_live": 6.6525,
+  "cfets_cny_fixing": 6.7069,
+  "cfets_fixing_date": "2026-12-01",
+  "dxy": 104.386,
+  "dxy_change_pct": -0.04,
+  "usd_jpy": 159.92,
+  "us2y_pct": 4.74,
+  "us10y_pct": 4.93,
+  "us10y_prev_close_pct": 4.94,
+  "us30y_pct": 5.31,
+  "effr_pct": 3.88,
+  "effr_observation_date": "2026-11-27",
+  "effr_source": "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2025-01-01&endDate=2026-12-01&type=rate",
+  "effr_verified_at": "2026-12-01 15:02",
+  "spread_2y_ff_bp": 86,
+  "spread_2y_ff_range": "+86 基点（11/30 两年美债 4.74% 减最新已公布 11/27 有效基金利率 3.88%）",
+  "dfii10_live_pct": 2.78,
+  "dfii10_treasury_date": "2026-11-30",
+  "dfii10_fred_official_pct": 2.79,
+  "dfii10_fred_observation_date": "2026-11-27",
+  "dfii10_fred_source": "https://fred.stlouisfed.org/series/DFII10",
+  "t10yie_fred_pct": 2.15,
+  "t10yie_fred_observation_date": "2026-11-30",
+  "t10yie_fred_source": "https://fred.stlouisfed.org/series/T10YIE",
+  "dfii10_implied_estimate": {
+    "observation_date": "2026-11-30",
+    "nominal_pct": 4.93,
+    "breakeven_pct": 2.15,
+    "implied_real_pct": 2.78,
+    "nominal_source": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve&field_tdr_date_value_month=202611",
+    "breakeven_source": "https://fred.stlouisfed.org/series/T10YIE"
+  },
+  "t10yie_live_pct": 2.15,
+  "dfii10_20d_peak_pct": 2.92,
+  "dfii10_60d_peak_pct": 2.95,
+  "dfii10_percentile_20y": 98,
+  "dfii10_level_short": "20年高位",
+  "tier1_gate4_threshold_usd": 3685.11,
+  "tier1_gate4_threshold_date": "2026-11-27",
+  "tier1_gate4_target_date": "2026-11-30",
+  "tier1_gate4_next_threshold_usd": 3704.27,
+  "fair_value_usd": 3740,
+  "fair_value_rmb": 800,
+  "cpi_u_index": 337.511,
+  "cpi_1980_anchor_usd": 3687.46,
+  "gold_mcap_to_us_m2_pct": 111.6,
+  "etf_2y_avg_cost_usd": 3624,
+  "sma_200w_low_usd": 3040,
+  "sma_200w_high_usd": 3063,
+  "sma_200w_q1_2027_usd": 3136,
+  "brent_settle_usd": 90.62,
+  "brent_change_pct": -0.24,
+  "brent_live_usd": 92.26,
+  "brent_live_chg_pct": 1.81,
+  "brent_intraday_high_usd": 92.74,
+  "brent_feb_continuous_usd": 92.26,
+  "wti_settle_usd": 82.51,
+  "wti_change_pct": -0.69,
+  "wti_live_usd": 84.01,
+  "wti_live_chg_pct": 1.82,
+  "ttf_gas_eur": 84.85,
+  "vix_close": 21.96,
+  "vix_change_pct": -7.77,
+  "vix_live": null,
+  "vix_live_as_of": null,
+  "vix_ux1_settle": 22.8402,
+  "vix_ux2_settle": 22.7857,
+  "vix_skew_close": 145.9,
+  "move_index_close": 95.3,
+  "vix_prev_session_high": 24.08,
+  "vix_10d_peak_close": 35.89,
+  "vix_10d_peak_intraday": 40.03,
+  "vix_10d_peak_date": "2026-11-20",
+  "vix_10d_window_end": "2026-11-30",
+  "vix_10d_session_closes": [
+    {
+      "date": "2026-11-17",
+      "close": 25.46
+    },
+    {
+      "date": "2026-11-18",
+      "close": 24.56
+    },
+    {
+      "date": "2026-11-19",
+      "close": 28.44
+    },
+    {
+      "date": "2026-11-20",
+      "close": 35.89
+    },
+    {
+      "date": "2026-11-23",
+      "close": 26.62
+    },
+    {
+      "date": "2026-11-24",
+      "close": 26.36
+    },
+    {
+      "date": "2026-11-25",
+      "close": 28.29
+    },
+    {
+      "date": "2026-11-26",
+      "close": 26.8
+    },
+    {
+      "date": "2026-11-27",
+      "close": 23.81
+    },
+    {
+      "date": "2026-11-30",
+      "close": 21.96
+    }
+  ],
+  "vix_daily_row_checks": {
+    "2026-11-25": {
+      "status": "published",
+      "checked_at": "2026-11-26 23:45",
+      "source": "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv",
+      "note": "已直连核实 Cboe 官方历史日线表 2026-11-25 完整行（Open 28.16 / High 34.95 / Low 27.49 / Close 28.29）。"
+    },
+    "2026-11-26": {
+      "status": "published",
+      "checked_at": "2026-11-27 23:50",
+      "source": "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv",
+      "note": "直连 Cboe 官方历史日线表确认已正式补录 2026-11-26 完整行（Open 27.18 / High 27.54 / Low 26.57 / Close 26.80）。"
+    },
+    "2026-11-27": {
+      "status": "published",
+      "checked_at": "2026-12-01 15:02",
+      "source": "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv",
+      "note": "复核 Cboe 官方历史日线表 2026-11-27 完整行（Open 24.89 / High 27.52 / Low 23.81 / Close 23.81）。"
+    },
+    "2026-11-30": {
+      "status": "published",
+      "checked_at": "2026-12-01 15:02",
+      "source": "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv",
+      "note": "直连 Cboe 官方历史日线表核实 2026-11-30 完整行（Open 23.26 / High 24.08 / Low 21.49 / Close 21.96，较 11/27 的 23.81 下降 7.77%）。"
+    }
+  },
+  "vix_daily_source": "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv",
+  "nvda_close_usd": 152.55,
+  "nvda_change_pct": 1.37,
+  "spx_close": 7344.73,
+  "spx_change_pct": 0.65,
+  "ndx_close": 27065.43,
+  "ndx_change_pct": 1.27,
+  "dow_close": 50823.73,
+  "dow_change_pct": 0.1,
+  "btc_usd": 60434.9,
+  "btc_change_pct": 1.5,
+  "eth_usd": 1694.99,
+  "xaut_usd": 3645.1,
+  "paxg_usd": 3645.4,
+  "gdx_close_usd": 77.99,
+  "gdx_change_pct": -1.5,
+  "gdx_nav_usd": 78.89,
+  "gdx_note": "11/30 收盘 $77.99（-1.50%），同期 GLD 跌 -0.67%；金矿基金跌幅大于实物金基金。单位净值保留最近已核实的 11/27 读数 $78.89。",
+  "gld_close_usd": 332.15,
+  "gld_change_pct": -0.67,
+  "gld_nav_usd": 332.98,
+  "gld_holdings_tonnes": 1032.44,
+  "gld_daily_flow_tonnes": 4.56,
+  "gld_holdings_as_of": "11/30 官收 $332.15（-0.67%）；道富黄金信托披露 11/30 持金量升至 1,032.44 吨，较 11/27 的 1,027.88 吨单日净增 4.56 吨。",
+  "gdx_gld_ratio": 0.2348,
+  "gdx_gld_ratio_note": "11/30 GDX 与 GLD 收盘价之比约 0.2348（77.99 ÷ 332.15），较 11/27 的 0.2368 小幅回落，黄金仍处红灯防守期。",
+  "comex_vault_gold_m_oz": 22.72,
+  "comex_vault_silver_m_oz": 326.35,
+  "cftc_cot_gold_mm_net_lots": 101411,
+  "cftc_cot_silver_mm_net_lots": -915,
+  "hy_oas_bp": 377,
+  "ccc_oas_bp": 1417,
+  "coreweave_cds_bp": 1314.0,
+  "sofr_pct": 3.98,
+  "sofr_observation_date": "2026-11-27",
+  "sofr_iorb_bp": 8,
+  "on_rrp_usd_m": 350,
+  "srf_usd_b": 23.15,
+  "tga_usd_b": 923.56,
+  "fed_reserves_wed_usd_b": 2928.66,
+  "fed_reserves_avg_usd_b": 2963.67,
+  "fed_total_assets_usd_b": 6732.04,
+  "us_7y_auction_yield_pct": 4.708,
+  "us_7y_auction_tail_bp": 1.0,
+  "us_7y_auction_btc": 2.43,
+  "us_7y_auction_indirects_pct": 58.2,
+  "us_7y_auction_directs_pct": 33.19,
+  "us_core_pce_oct_mom_pct": 0.3,
+  "us_core_pce_oct_yoy_pct": 3.3,
+  "us_q3_gdp_2nd_pct": 4.3,
+  "us_initial_claims_k": 189,
+  "cme_margin_gold_pct": 6.0,
+  "cme_margin_silver_pct": 9.0,
+  "fed_dec_hike_prob": "93%–94.5%（预测合约参考）",
+  "ecb_dec_hike_prob": "93%–94%（市场定价参考）",
+  "boe_dec_hike_prob": "80%–86%（市场定价参考）",
+  "boj_dec_hike_prob": "76%–80%（市场定价参考）",
+  "bank_2027_yearend_median_usd": 5000,
+  "bank_2027_yearend_sample_count": 7,
+  "bank_2027_avg_median_usd": 4437.5,
+  "bank_2027_avg_sample_count": 4,
+  "bank_2027_fx_median": 6.44,
+  "etf_cn": {
+    "as_of_date": "2026-12-01",
+    "518880": {
+      "close": 7.411,
+      "chg_pct": -0.42,
+      "nav": 7.4473,
+      "premium_pct": -0.085,
+      "shares_100m": 113.92,
+      "flow_100m": -3.72
+    },
+    "518800": {
+      "close": 7.802,
+      "nav": 7.8078,
+      "premium_pct": -0.074,
+      "flow_100m": 0.8
+    },
+    "159934": {
+      "close": 7.773,
+      "nav": 7.7806,
+      "premium_pct": -0.098,
+      "shares_100m": 40.6801,
+      "flow_100m": -0.53,
+      "flow_note": "深交所 11/27 官方份额 40.6801 亿份，12/01 当日净值与份额待晚间披露"
+    },
+    "159937": {
+      "close": 7.395,
+      "chg_pct": -0.4,
+      "nav": 7.4308,
+      "premium_pct": -0.078,
+      "shares_100m": 48.7302,
+      "flow_100m": -0.21,
+      "flow_note": "12/01 收 7.395 元（-0.40%）；份额与官方净值保留最近已披露日"
+    },
+    "518660": {
+      "close": 7.443,
+      "chg_pct": -0.43,
+      "nav": 7.4782,
+      "premium_pct": -0.083,
+      "flow_note": "12/01 收 7.443 元（-0.43%）；12/01 当日单位净值待晚间基金管理人公布"
+    },
+    "518850": {
+      "close": 7.494,
+      "chg_pct": -0.44,
+      "nav": 7.5319,
+      "premium_pct": -0.039
+    },
+    "sse_4_gold_etf_net_flow_100m": -3.25,
+    "cn_6_gold_etf_net_flow_100m": -3.99
+  },
+  "data_caveats": [
+    {
+      "id": "us_rates_1130_fred_effr_pending",
+      "market": "gold",
+      "category": "delayed_official",
+      "severity": "info",
+      "item": "11 月 30 日美联储实际利率序列与有效联邦基金利率按常规时差待更新",
+      "detail": "FRED 实际利率序列已更新至 11 月 27 日 2.79%，纽约联储有效利率已更新至 11 月 27 日 3.88%；两项的 11 月 30 日读数要等北京时间今晚美东营业日发布后核对，美国财政部 11 月 30 日实际收益率曲线已先报 2.78%。",
+      "impact": "现有官方读数与同日隐含估算均高于门槛，买金维持 1/4 关红灯停。",
+      "next_review": "2026-12-01_1800"
+    },
+    {
+      "id": "sge_au9999_night_reference",
+      "market": "gold",
+      "category": "single_source",
+      "severity": "info",
+      "item": "782 元为历史夜盘参考，周六凌晨最后成交待核",
+      "detail": "11 月 28 日 02:16:46 的历史参考价为 782 元，未证实为 02:30 最后成交。今日已取得 12 月 1 日上海金早盘定盘 770.32 元/克，15:30 日终表待晚班核对。",
+      "impact": "本期钱包试算采用今日已公布的上海金早盘基准价 770.32 元/克，历史夜盘旧数不作开盘证据。",
+      "next_review": "2026-12-01_1800"
+    },
+    {
+      "id": "comex_vault_xls_unreadable",
+      "market": "gold",
+      "category": "partial_data",
+      "severity": "info",
+      "item": "纽约商品交易所金银库存原始电子表格再查返回不可读，暂不按已直读官数入证",
+      "detail": "复查芝商所黄金、白银库存工作簿，两份请求均未取得可读原表，未确认最新报告日注册及合格库存。",
+      "impact": "库存原表挂账不影响当班买金四步红绿灯（1/4 关红灯停新仓 0%）裁决。",
+      "next_review": "2026-12-01_1800"
+    },
+    {
+      "id": "opec_ministerial_jmmc_statement_pending",
+      "market": "gold",
+      "category": "delayed_official",
+      "severity": "info",
+      "item": "产油国部长会公报已核实，监督委员会的独立公报仍待核",
+      "detail": "第 42 次部长会已认可可持续产能评估作为制定 2027 年产量基线的依据，后续产量待再议。第 69 次监督委员会独立原文尚未核得。",
+      "impact": "不能把产能评估直接作为 12 月实际产量。",
+      "next_review": "2026-12-01_1800"
+    },
+    {
+      "id": "gold_retail_multi_bank_quote",
+      "market": "gold",
+      "category": "partial_data",
+      "severity": "info",
+      "item": "四大行与品牌店午间同刻实盘未齐",
+      "detail": "公开的建行标准金买卖价缺报价时间，其他银行、品牌店和水贝缺今日同规格带时戳的完整报价。",
+      "impact": "留档首饰与金条工费差额仅用于示范婚庆算法，实际采购须当场核价。",
+      "next_review": "2026-12-01_1800"
+    },
+    {
+      "id": "gold_synchronous_domestic_spread",
+      "market": "gold",
+      "category": "partial_data",
+      "severity": "info",
+      "item": "15:30 上金所日终与同分钟境内外价差待晚班补齐",
+      "detail": "午班截点 15:05 早于上金所 15:30 收市清算，已核实 12 月 1 日上海金早盘定盘 770.32 元/克与人民币中间价 6.7069，15:30 日终价差留待晚报核验。",
+      "impact": "不把早盘定盘与午后国际盘口差额列作可交割同刻溢价。",
+      "next_review": "2026-12-01_1800"
+    },
+    {
+      "id": "gold_observation_vintages",
+      "market": "gold",
+      "category": "partial_data",
+      "severity": "info",
+      "item": "跨时区各报价保留各自最近可核实的观察日期",
+      "detail": "今日已更新上海早盘定盘、人民币中间价、境内黄金基金 15:00 收盘、道富黄金信托 11/30 持仓与顺延公布的期货持仓周报；上金所与上期所 12/01 日终清算表及当日基金净值待晚间核对。",
+      "impact": "各品种严格标注原始观察日，不用跨日旧净值充当今日申赎证据。",
+      "next_review": "2026-12-01_1800"
+    }
+  ],
+  "rmb_channels": {
+    "etf_base_rmb": 770.32,
+    "night_base_rmb": 782,
+    "bank_accum_rmb": 788,
+    "bank_bar_rmb": 796,
+    "bank_bar_exact_rmb": 795.87,
+    "bank_bar_plus_craft_rmb": 814,
+    "shuibei_member_bar_low_rmb": 817,
+    "shuibei_member_bar_high_rmb": 824,
+    "shuibei_nonmember_bar_low_rmb": 872,
+    "shuibei_nonmember_bar_rmb": 872,
+    "shuibei_taxed_jewelry_rmb": 933,
+    "brand_store_rmb": 1093,
+    "wedding_save_per_g_rmb": 279,
+    "wedding_save_50g_rmb": 13950,
+    "wedding_save_pct": 25.5,
+    "note": "12 月 1 日上海金早盘定盘 770.32 元/克（11 月 30 日上金所日收 784.93 元/克）。其余零售数字为前期留档算法示例，四大行与品牌店今日同刻带时戳报价未齐。"
+  },
+  "cross_ratios": {
+    "gold_wti_ratio": 43.95,
+    "gold_brent_ratio": 40.02,
+    "gold_platinum_ratio": 2.79,
+    "gold_silver_ratio": 83.21,
+    "gold_spx_ratio": 0.494
+  },
+  "monthly_candles": [
+    {
+      "label": "1月",
+      "o": 4318,
+      "h": 5596,
+      "l": 4311,
+      "c": 4865
+    },
+    {
+      "label": "2月",
+      "o": 4865,
+      "h": 5281,
+      "l": 4404,
+      "c": 5278
+    },
+    {
+      "label": "3月",
+      "o": 5278,
+      "h": 5419,
+      "l": 4100,
+      "c": 4697
+    },
+    {
+      "label": "4月",
+      "o": 4697,
+      "h": 4890,
+      "l": 4510,
+      "c": 4623
+    },
+    {
+      "label": "5月",
+      "o": 4626,
+      "h": 4774,
+      "l": 4366,
+      "c": 4541
+    },
+    {
+      "label": "6月",
+      "o": 4540,
+      "h": 4545,
+      "l": 3942,
+      "c": 4006
+    },
+    {
+      "label": "7月",
+      "o": 4006,
+      "h": 4202,
+      "l": 3960,
+      "c": 4051
+    },
+    {
+      "label": "8月",
+      "o": 4043,
+      "h": 4697,
+      "l": 4020,
+      "c": 4452
+    },
+    {
+      "label": "9月",
+      "o": 4452,
+      "h": 4510,
+      "l": 4111,
+      "c": 4156
+    },
+    {
+      "label": "10月",
+      "o": 4156,
+      "h": 4225,
+      "l": 3870,
+      "c": 3875
+    },
+    {
+      "label": "11月",
+      "o": 3875,
+      "h": 4146,
+      "l": 3427,
+      "c": 3627
+    },
+    {
+      "label": "12月*",
+      "o": 3629,
+      "h": 3646,
+      "l": 3587,
+      "c": 3644
+    }
+  ],
+  "mechanical_calendar": [
+    {
+      "title": "① 12/01 晚间 · 美欧制造业与国会听证",
+      "line1": "• 18:00 欧元区通胀初值，23:00 美国制造业与职缺",
+      "line2": "• 鲍曼监管听证与国会芯片听证同日登场",
+      "bg": "#fff7ed",
+      "brd": "#fb923c",
+      "hdr": "#c2410c",
+      "txt": "#7c2d12"
+    },
+    {
+      "title": "② 12/04 – 12/18 · 非农与密集议息窗",
+      "line1": "• 12/04 美国非农，12/10 美联储领衔 10 天四大央行密集议息",
+      "line2": "• 叠加欧美机构年底卖亏本头寸抵税，波动易放大",
+      "bg": "#fef2f2",
+      "brd": "#f87171",
+      "hdr": "#b91c1c",
+      "txt": "#7f1d1d"
+    },
+    {
+      "title": "③ 12/24 – 01/07 · 情绪拐点观察窗",
+      "line1": "• 密集议息与年底抵税抛售落地，压力有望缓和",
+      "line2": "• 盯着下方四步红绿灯，四关全亮再分批买",
+      "bg": "#f0fdf4",
+      "brd": "#4ade80",
+      "hdr": "#15803d",
+      "txt": "#14532d"
+    },
+    {
+      "title": "④ 01/08 – 01/15 · 商品指数年度调权窗",
+      "line1": "• 指数方公告 1 月 8–15 日商品指数目标权重与调整窗",
+      "line2": "• 被动调仓规模属市场估算非固定额，实盘流向待窗口核验",
+      "bg": "#dcfce7",
+      "brd": "#15803d",
+      "hdr": "#0f5132",
+      "txt": "#14532d"
+    }
+  ],
+  "institutional_targets": [
+    {
+      "name": "麦格理（27年均价）",
+      "lo": 3500,
+      "hi": 4600,
+      "base": 4200,
+      "kind": "avg"
+    },
+    {
+      "name": "世界银行（27年均价）",
+      "lo": 3650,
+      "hi": 4600,
+      "base": 4250,
+      "kind": "avg"
+    },
+    {
+      "name": "摩根大通（27年末·11/24修）",
+      "lo": 3600,
+      "hi": 5200,
+      "base": 4500,
+      "kind": "pt"
+    },
+    {
+      "name": "高盛（27年末·11月修）",
+      "lo": 3500,
+      "hi": 4800,
+      "base": 4650,
+      "kind": "pt"
+    },
+    {
+      "name": "澳新银行（27年末）",
+      "lo": 3400,
+      "hi": 5200,
+      "base": 4800,
+      "kind": "pt"
+    },
+    {
+      "name": "美国银行（27年均价）",
+      "lo": 3700,
+      "hi": 5000,
+      "base": 4813,
+      "kind": "avg"
+    },
+    {
+      "name": "法国兴业（27年末）",
+      "lo": 4200,
+      "hi": 5400,
+      "base": 5000,
+      "kind": "pt",
+      "annual_average_usd": 4625
+    },
+    {
+      "name": "瑞银集团（27年末）",
+      "lo": 3750,
+      "hi": 5400,
+      "base": 5000,
+      "kind": "pt"
+    },
+    {
+      "name": "花旗集团（6–12月）",
+      "lo": 3500,
+      "hi": 6000,
+      "base": 5000,
+      "kind": "horizon"
+    },
+    {
+      "name": "汇丰银行（27年末）",
+      "lo": 3950,
+      "hi": 5300,
+      "base": 5025,
+      "kind": "pt"
+    },
+    {
+      "name": "德意志银行（27均价·旧稿†）",
+      "lo": 3950,
+      "hi": 5600,
+      "base": 5150,
+      "kind": "stale"
+    },
+    {
+      "name": "摩根士丹利（27年末）",
+      "lo": 4200,
+      "hi": 5600,
+      "base": 5250,
+      "kind": "pt"
+    }
+  ],
+  "trust_assets": {
+    "myths_blocked": 59,
+    "model_upgrades": 18,
+    "minor_corrections": 52,
+    "minor_impact_on_core_verdict": "0 / 52"
+  },
+  "btc_observed_at_cst": "2026-12-01T14:57:00+08:00",
+  "btc_source_url": "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=86400",
+  "shfe_gold_top20_detail": {
+    "contract": "au2702",
+    "observation_date": "2026-11-30",
+    "long_lots": 99691,
+    "short_lots": 43979,
+    "current_gap_lots": 55712,
+    "prior_date": "2026-11-27",
+    "prior_gap_lots": 56631,
+    "gap_change_lots": -919,
+    "source_url": "https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261130.dat",
+    "prior_source_url": "https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261127.dat",
+    "note": "当日多、空各自排名前 20 名的合计差。12 月 1 日席位表待晚间交易所披露后更新。"
+  },
+  "observation_notes": {
+    "live_gold_silver_oil": "新浪 12 月 1 日 14:57 连续或现货报价，涨跌相对各自 11 月 30 日同源日线收盘计算。",
+    "domestic_close": "12 月 1 日已公布上海金早盘定盘 770.32 元/克、上海银早盘 10,137 元/千克及境内黄金 ETF 15:00 收盘；上金所 15:30 与上期所日终表待晚班核对。",
+    "historical_domestic_night": "保留前期已核实的夜盘参考观察日，不替代今日日终清算。",
+    "prior_reference": "伦敦定盘、信用利差及各国议息市场隐含概率保留各自最近已核实观察日。",
+    "spreads": "早盘定盘、14:57 国际盘口与昨日 16:30 境内人民币官收不同分钟，未列作同刻可交割溢价。",
+    "currencies": "12 月 1 日人民币中间价 6.7069；14:57 美元指数 104.386、离岸人民币 6.6525、美元兑日元 159.92。",
+    "cross_ratios": "以最近已完成的国际金日收 3,626.59 美元为分子，原油与美股采用 11 月 30 日收盘，金银和金铂分母采用 14:57 报价。"
+  }
+}
