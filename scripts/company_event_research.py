@@ -203,6 +203,15 @@ def check_data(companies, events):
                     raise ValueError(f"事件关联格式错误：{key}")
             if any(k not in companies for k in r["securities"]):
                 raise ValueError(f"事件关联证券不存在：{key}")
+            for opt_str in ("transmission_chain", "falsification"):
+                if opt_str in r and r[opt_str] is not None:
+                    nonempty(r[opt_str], f"事件字段 {opt_str} 不能为空串：{key}")
+            for opt_list in ("sector_impacts", "etf_codes"):
+                if opt_list in r and r[opt_list] is not None:
+                    if not isinstance(r[opt_list], list) or not all(
+                        isinstance(v, str) and v.strip() for v in r[opt_list]
+                    ):
+                        raise ValueError(f"事件关联列表 {opt_list} 格式错误：{key}")
             if r.get("public_at"):
                 published = instant(r["public_at"])
                 if published > instant(r["available_at"]):

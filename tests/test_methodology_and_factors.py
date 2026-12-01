@@ -2,17 +2,22 @@ from __future__ import annotations
 
 import copy
 from datetime import date, datetime, time, timedelta, timezone
+import json
 from pathlib import Path
 import re
+import tempfile
 import unittest
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from scripts import (
+    company_event_research,
     cross_market_factors,
     equity_accuracy_page,
     equity_challenger_trials,
     equity_market_challenger,
     equity_research_page,
+    equity_sector_challenger,
     equity_stock_challenger,
     equity_valuation_check,
     forecast_research_asia,
@@ -116,11 +121,9 @@ class MethodologyAndCrossMarketTests(unittest.TestCase):
         self.assertIsNone(desc_post["earnings_yield_pct"])
 
     def test_52_53_week_retail_fiscal_quarter_supported_in_v2_and_ytd_rejected(self):
-        # 16-week retail quarter (112 days): 2026-05-11 -> 2026-08-31 vs prior year 2025-05-12 -> 2025-09-01
         facts_16w = [
             {"start": "2026-05-11", "end": "2026-08-31", "val": 5.29},
             {"start": "2025-05-12", "end": "2025-09-01", "val": 4.82},
-            # 36-week YTD context in the same filing (~252 days) must never collide
             {"start": "2025-12-22", "end": "2026-08-31", "val": 12.40},
             {"start": "2024-12-23", "end": "2025-09-01", "val": 11.10},
         ]
@@ -131,13 +134,11 @@ class MethodologyAndCrossMarketTests(unittest.TestCase):
         self.assertEqual(pair_v2["current_eps"], 5.29)
         self.assertEqual(pair_v2["prior_eps"], 4.82)
 
-        # Legacy v1 (75, 105) drops 112-day quarters for exact historical replay parity.
         pair_v1 = equity_stock_challenger.compared_pair(
             facts_16w, "2026-08-31", annual=False, quarter_bounds=(75, 105)
         )
         self.assertIsNone(pair_v1)
 
-        # Two-quarter YTD (180 days) without a single-quarter tag must be rejected in v2.
         ytd_only = [
             {"start": "2026-03-04", "end": "2026-08-31", "val": 9.10},
             {"start": "2025-03-05", "end": "2025-09-01", "val": 8.20},
@@ -229,6 +230,155 @@ class MethodologyAndCrossMarketTests(unittest.TestCase):
             self.assertIn("2026-11-30", target_dates)
             self.assertIn("2026-12-10", target_dates)
 
+    def test_deterministic_valuation_and_korea_spillover_calculators(self):
+        # 1. After-tax dividend yield
+        self.assertAlmostEqual(cross_market_factors.after_tax_dividend_yield(6.0, 20.0), 4.8)
+        self.assertAlmostEqual(cross_market_factors.after_tax_dividend_yield(6.0, 28.0), 4.32)
+        with self.assertRaises(ValueError):
+            cross_market_factors.after_tax_dividend_yield(-1.0, 20.0)
+        with self.assertRaises(ValueError):
+            cross_market_factors.after_tax_dividend_yield(5.0, 100.0)
+
+        # 2. A/H parity under 20% Southbound dividend tax: exact parity at A = 1.25 * H_CNY
+        parity = cross_market_factors.ah_tax_adjusted_parity(12.5, 11.627907, 0.86, h_tax_pct=20.0)
+        self.assertAlmostEqual(parity["nominal_ah_ratio"], 1.25, places=4)
+        self.assertAlmostEqual(parity["dividend_parity_ah_ratio"], 1.25, places=6)
+        self.assertAlmostEqual(parity["tax_adjusted_h_yield_edge_pct"], 0.0, places=3)
+
+        deep_h = cross_market_factors.ah_tax_adjusted_parity(15.0, 10.0, 0.86, h_tax_pct=20.0)
+        self.assertGreater(deep_h["tax_adjusted_h_yield_edge_pct"], 35.0)
+
+        # 3. QDII queue break-even premium: 25 days to fill at 10% expected excess -> 0.5 * 0.1 * 10% = 0.5%
+        self.assertAlmostEqual(
+            cross_market_factors.qdii_queue_breakeven_premium_pct(25, 10.0, trading_days=250), 0.5
+        )
+
+        # 4. SGE gold physical parity vs London XAU/USD
+        sge = cross_market_factors.sge_parity_premium(784.93, 3627.06, 6.7069)
+        self.assertAlmostEqual(sge["parity_cny_per_g"], 3627.06 * 6.7069 / 31.1034768, places=3)
+        self.assertAlmostEqual(
+            sge["spread_cny_per_g"], 784.93 - sge["parity_cny_per_g"], places=3
+        )
+
+        # 5. Korea spillover classifier: pure rescue vs Nov 2026 DDR5 up / NAND down divergence vs broad boom
+        rescue = cross_market_factors.classify_korea_spillover(
+            stabilization_fund_active=True,
+            chip_export_yoy_pct=1.2,
+            dram_price_change_pct=-2.0,
+            nand_price_change_pct=-4.0,
+            krw_usd_change_pct=-2.8,
+        )
+        self.assertEqual(rescue["regime"], "pure_liquidity_rescue")
+        self.assertEqual(rescue["hbm_dram_signal"], "neutral_do_not_chase")
+        self.assertIn("韩元显著走弱", rescue["fx_note"])
+
+        nov_2026 = cross_market_factors.classify_korea_spillover(
+            stabilization_fund_active=True,
+            chip_export_yoy_pct=264.9,
+            dram_price_change_pct=13.33,
+            nand_price_change_pct=-7.84,
+            krw_usd_change_pct=-0.4,
+        )
+        self.assertEqual(nov_2026["regime"], "memory_divergent_ai_boom")
+        self.assertEqual(nov_2026["hbm_dram_signal"], "bullish_verified")
+        self.assertEqual(nov_2026["nand_consumer_signal"], "cautious_divergent")
+
+        broad = cross_market_factors.classify_korea_spillover(
+            stabilization_fund_active=False,
+            chip_export_yoy_pct=45.0,
+            dram_price_change_pct=8.0,
+            nand_price_change_pct=5.0,
+        )
+        self.assertEqual(broad["regime"], "broad_semiconductor_upcycle")
+
+    def test_65_sector_catalog_and_frozen_sector_challenger_replay_intact(self):
+        drivers = json.loads((REPO_ROOT / "equity/state/sector_drivers.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(drivers["industries"]), 54)
+        self.assertEqual(len(drivers["csi_industries"]), 11)
+        self.assertEqual(len(drivers["industries"]) + len(drivers["csi_industries"]), 65)
+        self.assertEqual(set(drivers["classifications"]), {"a-share", "csi", "hk-stock", "us-stock"})
+        for row in drivers["industries"] + drivers["csi_industries"]:
+            self.assertTrue(row.get("cross_market_and_news"))
+            self.assertIsNone(lint_site.S3_INTERNAL_ENG_LEAK_RE.search(row["cross_market_and_news"]))
+            self.assertIsNone(lint_site.S3_READER_INTERNAL_TERM_RE.search(row["cross_market_and_news"]))
+
+        # Existing frozen sector_challenger check must still pass byte-for-byte!
+        checked = equity_sector_challenger.check(REPO_ROOT)
+        self.assertEqual(sum(len(g["sectors"]) for g in checked["groups"]), 65)
+
+    def test_event_ledger_structured_transmission_and_etf_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / company_event_research.STATE).mkdir(parents=True)
+            roster = {
+                "a-share:688981": {
+                    "market": "a-share",
+                    "code": "688981",
+                    "name": "中芯国际",
+                    "moat": "晶圆代工",
+                    "updated_at": "2026-11-30",
+                }
+            }
+            (root / company_event_research.DOSSIERS).write_text(json.dumps({"dossiers": roster}))
+            (root / company_event_research.MARKET).write_text(
+                json.dumps({"cross_market_linkages": {"ah_premium_radar": {"benchmarks": []}}})
+            )
+            (root / company_event_research.CALENDAR).write_text(
+                json.dumps({"policy_briefs": [], "events": []})
+            )
+            with patch.object(company_event_research, "now", return_value="2026-12-01T08:30:00+08:00"):
+                company_event_research.sync(root)
+                company_event_research.apply(
+                    root,
+                    {
+                        "events": [
+                            {
+                                "event_id": "kr_motie_chip_exports_20261201",
+                                "title": "韩国11月半导体出口同比增264.9%且DDR5与NAND价格分化",
+                                "detail": "韩国产业通商资源部公布11月芯片出口629.8亿美元。",
+                                "category": "跨市产业数据",
+                                "status": "已公布",
+                                "source_url": "https://www.fsc.go.kr/eng/pr010101/83967",
+                                "markets": ["kr-stock", "a-share", "hk-stock"],
+                                "securities": ["a-share:688981"],
+                                "public_at": "2026-12-01T08:05:00+08:00",
+                                "published_on": "2026-12-01",
+                                "transmission_chain": "韩国服务器存储提价→验证算力服务器需求，消费级NAND回落提示区分细分赛道",
+                                "sector_impacts": ["电子", "通信"],
+                                "etf_codes": ["512480", "588200"],
+                                "falsification": "若后续DRAM合约价转跌或云厂商削减资本开支则证伪",
+                            }
+                        ]
+                    },
+                )
+            company_event_research.validate(root)
+            ev = company_event_research.event_view(root)[0]
+            self.assertEqual(ev["etf_codes"], ["512480", "588200"])
+            rendered = equity_research_page._events(root, [ev])
+            self.assertIn("传导链：", rendered)
+            self.assertIn("512480", rendered)
+
+            with patch.object(company_event_research, "now", return_value="2026-12-01T08:35:00+08:00"):
+                with self.assertRaises(ValueError):
+                    company_event_research.apply(
+                        root,
+                        {
+                            "events": [
+                                {
+                                    "event_id": "bad_etf_list",
+                                    "title": "测试错误列表",
+                                    "detail": "测试",
+                                    "category": "测试",
+                                    "status": "已公布",
+                                    "source_url": "https://www.fsc.go.kr/eng/pr010101/83967",
+                                    "markets": ["a-share"],
+                                    "securities": [],
+                                    "etf_codes": [""],
+                                }
+                            ]
+                        },
+                    )
+
     def test_cross_market_factors_and_rendered_pages_gate_compliance(self):
         market_ids = {m["id"] for m in cross_market_factors.GLOBAL_EQUITY_MARKETS}
         self.assertEqual(
@@ -246,6 +396,8 @@ class MethodologyAndCrossMarketTests(unittest.TestCase):
             },
         )
         self.assertEqual(len(cross_market_factors.CROSS_MARKET_TRANSMISSIONS), 8)
+        self.assertEqual(len(cross_market_factors.NEWS_SHOCK_TAXONOMY), 8)
+        self.assertEqual(len(cross_market_factors.ETF_AND_STOCK_VALUATION_MODELS), 10)
         self.assertEqual(len(cross_market_factors.ASSET_LAYER_MODELS), 5)
         self.assertEqual(len(cross_market_factors.CHANNEL_REGULATORY_UPDATES), 5)
 
@@ -255,8 +407,12 @@ class MethodologyAndCrossMarketTests(unittest.TestCase):
         for snippet in (acc_html, res_html):
             self.assertIn("韩国股市稳定基金", snippet)
             self.assertIn("国民年金", snippet)
+            self.assertIn("DDR5", snippet)
+            self.assertIn("NAND", snippet)
             self.assertIn("801080", snippet)
             self.assertIn("台积电", snippet)
+            self.assertIn("news-shock-taxonomy-table", snippet)
+            self.assertIn("etf-stock-valuation-models-table", snippet)
         self.assertIn("10 万元", reg_html)
         self.assertIn("2027-03-21", reg_html)
 
@@ -267,6 +423,7 @@ class MethodologyAndCrossMarketTests(unittest.TestCase):
             "equity-accuracy.html": equity_accuracy_page.render(REPO_ROOT),
             "non-equity-research.html": non_equity_page.render(non_equity_page.read_reports(REPO_ROOT)),
         }
+        self.assertIn("全市场 65 个行业篮子驱动查询", pages["equity-research.html"])
         for name, html in pages.items():
             self.assertEqual(
                 len(re.findall(r"<table\b", html)),
@@ -278,7 +435,7 @@ class MethodologyAndCrossMarketTests(unittest.TestCase):
                 for attr in re.findall(r'class="([^"]+)"', html)
                 for cls in attr.split()
             }
-            missing_css = {c for c in used_classes if c.startswith("xmf-") and c not in declared_classes}
+            missing_css = {c for c in used_classes if c not in declared_classes}
             self.assertEqual(missing_css, set(), msg=f"Missing CSS classes in {name}: {missing_css}")
             visible_text = re.sub(r"<[^>]+>", " ", html)
             self.assertIsNone(
@@ -288,6 +445,10 @@ class MethodologyAndCrossMarketTests(unittest.TestCase):
             self.assertIsNone(
                 lint_site.S3_READER_INTERNAL_TERM_RE.search(visible_text),
                 msg=f"Internal reader term leak in {name}",
+            )
+            self.assertIsNone(
+                lint_site.PCAL_RAW_TIER_RE.search(visible_text),
+                msg=f"Raw P0/P1/P2 tier leak in {name}",
             )
 
     def test_unified_prompt_budget_and_zero_shell_metacharacters(self):

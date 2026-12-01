@@ -142,7 +142,9 @@ def input_data(root):
         pointer = json.loads((root / audit.REPORT).read_bytes())
         source = audit.read_inputs(root, pointer)
         store = json.loads((root / sw.FILE).read_bytes())
-        watch = json.loads((root / DRIVERS).read_bytes())["industries"]
+        drivers_doc = json.loads((root / DRIVERS).read_bytes())
+        watch = drivers_doc["industries"]
+        csi_rows = drivers_doc.get("csi_industries") or []
         state = json.loads((root / STATE).read_bytes())
         if source["observation_cutoff"] != state["as_of_cst"]:
             raise ValueError("行业行情与本期权益截点不同")
@@ -176,6 +178,10 @@ def input_data(root):
             for m in RATES
         },
     }
+    if csi_rows:
+        supp["csi_watchlist"] = {
+            w["industry"]: w["indicators"] for w in csi_rows
+        }
     return source, supp
 
 
@@ -429,6 +435,7 @@ def make_report(source, supp, fingerprint):
         "features": FEATURES,
         "groups": [],
     }
+    csi_watchlist = supp.get("csi_watchlist", CSI_WATCH)
     for (market, group), name in NAMES.items():
         panel = source["markets"][market]
         days, benchmark, instruments, quotes = aligned(panel, group)
@@ -470,7 +477,7 @@ def make_report(source, supp, fingerprint):
             watch = (
                 supp["watchlist"][market].get(inst["name"])
                 if (market != "a_share" or group == "shenwan")
-                else CSI_WATCH.get(inst["name"])
+                else csi_watchlist.get(inst["name"])
             )
             quote.update(
                 code=code,

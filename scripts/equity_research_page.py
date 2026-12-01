@@ -206,17 +206,39 @@ def _catalog(catalog):
     rows = []
     for r in catalog["industries"]:
         key = r["market"]
+        xmf = r.get("cross_market_and_news") or "结合本行业高频价格与政策原件核查"
         rows.append(
             f'<tr data-market="{key}"><td>{MARKETS[key]}</td><td>{esc(r["industry"])}</td>'
-            f'<td>{esc(r["indicators"])}</td><td>{esc(r["interpretation"])}</td></tr>'
+            f'<td>{esc(r["indicators"])}</td><td>{esc(r["interpretation"])}</td>'
+            f'<td>{esc(xmf)}</td></tr>'
         )
+    csi_rows = catalog.get("csi_industries") or []
+    total_count = len(catalog["industries"]) + len(csi_rows)
     info = (
-        "<p>按市场查询影响收入、成本或估值的业务指标。表内列出待观察的机制；各指标的原始披露频率不同。</p>"
-        + _filters("行业或指标", "factor-catalog")
+        f"<p>按市场查询影响收入、成本或估值的业务指标与跨市场催化（共覆盖四套行业标准 {total_count} 个行业篮子）。表内列出待观察的机制；各指标的原始披露频率不同。</p>"
+        + _filters("行业、指标或外盘催化", "factor-catalog")
         + '<div class="table-wrap"><table id="factor-catalog" class="data-table">'
-        "<thead><tr><th>市场</th><th>行业</th><th>应观察的指标</th><th>同业为何分化</th></tr></thead>"
+        "<thead><tr><th>市场</th><th>行业</th><th>应观察的指标</th><th>同业为何分化</th><th>跨市场与新闻政策催化</th></tr></thead>"
         "<tbody>" + "".join(rows) + "</tbody></table></div>"
     )
+    if csi_rows:
+        csi_table = table(
+            ["中证全指一级行业", "核心经营与供需指标", "内部结构分化机制", "跨市场与新闻政策催化"],
+            [
+                (
+                    esc(r["industry"]),
+                    esc(r["indicators"]),
+                    esc(r["interpretation"]),
+                    esc(r.get("cross_market_and_news") or "结合高频产销与政策原件核查"),
+                )
+                for r in csi_rows
+            ],
+        )
+        info += (
+            f"<details><summary>展开查看 A 股中证全指一级行业（{len(csi_rows)} 个宽口径行业篮子）驱动与跨市映射</summary>"
+            + csi_table
+            + "</details>"
+        )
     info += (
         "<p>"
         + " · ".join(
@@ -225,7 +247,7 @@ def _catalog(catalog):
         )
         + "</p>"
     )
-    return _section("industry-drivers", "行业驱动查询", info)
+    return _section("industry-drivers", "全市场 65 个行业篮子驱动查询", info)
 
 
 def _companies(items):
@@ -310,7 +332,7 @@ def _evidence_guide(catalog):
         ),
         (
             "外围 · 美国、日本、韩国",
-            "开盘前只用已完成并已公布的报价。日、韩交易与A股早盘重叠，须分清前一交易日、当日盘中及当日收盘。半导体链单独检验，下方给出美国信号对A股开盘和日内的不同结果。",
+            "开盘前只用已完成并已公布的报价。日、韩交易与A股早盘重叠，须分清前一交易日、当日盘中及当日收盘。韩国平准基金救市脉冲与芯片出口及存储合约价分化单独检验，下方给出外围信号对A股开盘和日内的不同结果。",
             link(
                 "https://www.jpx.co.jp/english/equities/trading/domestic/01.html",
                 "日本交易所交易时段",
@@ -359,6 +381,17 @@ def _events(root, events):
     def event_row(r):
         title = link(r.get("source_url"), r["title"])
         status, evidence, detail = esc(r["status"]), esc(r["source_kind"]), esc(r["detail"])
+        extras = []
+        if r.get("transmission_chain"):
+            extras.append("传导链：" + esc(r["transmission_chain"]))
+        if r.get("sector_impacts"):
+            extras.append("映射板块：" + esc("、".join(r["sector_impacts"])))
+        if r.get("etf_codes"):
+            extras.append("关联基金：" + esc("、".join(r["etf_codes"])))
+        if r.get("falsification"):
+            extras.append("证伪边界：" + esc(r["falsification"]))
+        if extras:
+            detail = detail + "（" + "；".join(extras) + "）"
         if (r["event_id"] == "schedule:global_dec1_pmi_euro_cpi_nvda_20261201"
                 and r["source_kind"] == "原政策日历排期"
                 and r.get("source_url") == "https://www.ismworld.org/"):
@@ -378,7 +411,8 @@ def _events(root, events):
                 "韩国贸易数据保留观察窗口，具体时刻待核",
             )) + "。"
         market_names = {**MARKETS, "gold": "黄金", "rates-bonds-core": "债券与利率",
-                        "non-us-global-satellite": "非美海外市场"}
+                        "non-us-global-satellite": "非美海外市场", "kr-stock": "韩国股市",
+                        "jp-stock": "日本股市", "tw-stock": "中国台湾股市", "eu-stock": "欧元区股市"}
         return (
             esc(stamp(r["available_at"])),
             public_stamp(r),
@@ -708,6 +742,12 @@ def render(
         rows = [r for r in sector_store["industries"] if r["market"] == market]
         if len({r["industry"] for r in rows}) != len(rows):
             raise ValueError("行业驱动重复")
+    csi_rows = sector_store.get("csi_industries") or []
+    if csi_rows and (
+        len(csi_rows) != 11
+        or len({r["industry"] for r in csi_rows}) != 11
+    ):
+        raise ValueError("中证一级行业驱动不完整或重复")
     markets = observations["markets"]
     parts = [
         '<article class="factor-page"><h1>行业、个股与预测检验</h1>',
@@ -721,7 +761,7 @@ def render(
         ("global-transmission", "全球跨市传导"),
         ("trends", "长期均线"),
         ("sw-industries", "A股细分行业"),
-        ("industry-drivers", "行业驱动"),
+        ("industry-drivers", "65行业驱动"),
         ("companies", "公司业务"),
         ("events", "政策与事件"),
         ("forecasts", "预测检验"),
