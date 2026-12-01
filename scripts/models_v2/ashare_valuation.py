@@ -670,16 +670,27 @@ def _route_onshore_etf_exposure(
             }
             return betas, -4.5, "印度市场LOF（高成长高估值+油价敏感+退市与溢价警戒）", 1.0, []
 
-        if code in ("159687", "520580") or region == "apac_em":
+        if code == "520580":  # Emerging Asia (India + Indonesia + Malaysia + Thailand; ZERO TW/KR/JP!)
             betas = {
-                "TW_TECH_SUPPLY_CHAIN": 0.85,
-                "KR_TRADE_BELLWETHER": 0.80,
+                "EM_INDIA_FLOW_SUBSTITUTION": -0.85,  # Positive when India/EM Asia rallies
+                "US_REAL_RATE_SHOCK": 0.75,
+                "US_DOLLAR_LIQUIDITY_STRESS": 0.80,
+                "GLOBAL_TRANSSHIPMENT_TARIFF": 0.55,
+                "RESOURCE_SUPPLY_SHOCK": -0.35,  # India/ASEAN net energy importers
+                "CN_FX_STABILITY_CFETS": -0.45,
+            }
+            return betas, -1.5, "新兴亚洲（印/印尼/马/泰四市场+油价与美元流动性+汇兑锚）", 0.95, []
+
+        if code == "159687" or region == "apac_em":
+            betas = {
+                "TW_TECH_SUPPLY_CHAIN": 0.65,
+                "KR_TRADE_BELLWETHER": 0.50,
                 "US_REAL_RATE_SHOCK": 0.80,
                 "US_DOLLAR_LIQUIDITY_STRESS": 0.75,
                 "JP_CARRY_BOJ_SHOCK": 0.65,
                 "CN_FX_STABILITY_CFETS": -0.45,
             }
-            return betas, 0.5, "亚太/新兴亚洲多市场（台韩科技+日印资金+汇兑锚）", 1.0, []
+            return betas, 0.5, "富时亚太精选（日/台/澳/中港/韩多市场+汇兑锚）", 1.0, []
 
         if region == "hk":
             # Dynamic HK base valuation from live market_state.json HK CNY-anchor ERP!

@@ -5881,4 +5881,68 @@
       });
     }
   });
+
+  // 5. Phase P5: Global All-Asset Multi-Market Tabs, Subtabs & Live Search
+  document.querySelectorAll("[data-gaa-tabs]").forEach(function (box) {
+    const topTabs = Array.from(box.querySelectorAll("[data-gaa-tab]"));
+    const topPanes = Array.from(box.querySelectorAll("[data-gaa-pane]"));
+    topTabs.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const key = btn.getAttribute("data-gaa-tab") || "us";
+        topTabs.forEach(function (b) {
+          const act = b === btn;
+          b.classList.toggle("active", act);
+          b.setAttribute("aria-selected", act ? "true" : "false");
+        });
+        topPanes.forEach(function (p) {
+          p.hidden = p.getAttribute("data-gaa-pane") !== key;
+        });
+      });
+    });
+
+    box.querySelectorAll("[data-gaa-subtabs]").forEach(function (subBox) {
+      const subTabs = Array.from(subBox.querySelectorAll("[data-gaa-subtab]"));
+      const subPanes = Array.from(subBox.querySelectorAll("[data-gaa-subpane]"));
+      subTabs.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const key = btn.getAttribute("data-gaa-subtab") || "";
+          subTabs.forEach(function (b) {
+            const act = b === btn;
+            b.classList.toggle("active", act);
+            b.setAttribute("aria-selected", act ? "true" : "false");
+          });
+          subPanes.forEach(function (p) {
+            p.hidden = p.getAttribute("data-gaa-subpane") !== key;
+          });
+        });
+      });
+    });
+
+    function matchGaaTokens(haystack, query) {
+      if (!query) return true;
+      const toks = query.split(/\s+/).filter(Boolean);
+      for (let i = 0; i < toks.length; i++) {
+        if (haystack.indexOf(toks[i]) === -1) return false;
+      }
+      return true;
+    }
+
+    box.querySelectorAll("[data-gaa-search]").forEach(function (input) {
+      const group = input.getAttribute("data-gaa-search") || "";
+      const rows = Array.from(box.querySelectorAll('tr[data-gaa-row="' + group + '"]'));
+      const countEl = box.querySelector('[data-gaa-count="' + group + '"]');
+      const emptyEl = box.querySelector('[data-gaa-empty="' + group + '"]');
+      input.addEventListener("input", function () {
+        const q = (input.value || "").trim().toLowerCase();
+        let shown = 0;
+        rows.forEach(function (tr) {
+          const vis = matchGaaTokens(tr.getAttribute("data-gaa-q") || "", q);
+          tr.hidden = !vis;
+          if (vis) shown += 1;
+        });
+        if (countEl) countEl.textContent = "显示 " + shown + " / " + rows.length + " 只";
+        if (emptyEl) emptyEl.hidden = shown > 0;
+      });
+    });
+  });
 })();

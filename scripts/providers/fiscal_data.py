@@ -50,17 +50,22 @@ def parse_tga_response(payload: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-def parse_auctions_response(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    """Extract Treasury Note/Bond auction demand metrics (high_yield, bid_to_cover, indirect_pct)."""
+def parse_auctions_response(
+    payload: dict[str, Any],
+    *,
+    security_types: tuple[str, ...] = ("Note", "Bond"),
+) -> list[dict[str, Any]]:
+    """Extract Treasury auction demand metrics (high_yield, bid_to_cover, indirect/direct/dealer pct)."""
     rows = payload.get("data")
     if not isinstance(rows, list):
         raise ValueError("Treasury Fiscal Data auctions response missing data list")
+    allowed = set(security_types)
     out: list[dict[str, Any]] = []
     for row in rows:
         if not isinstance(row, dict):
             continue
         sec_type = str(row.get("security_type") or "")
-        if sec_type not in ("Note", "Bond"):
+        if allowed and sec_type not in allowed:
             continue
         issue_date = row.get("issue_date") or row.get("record_date")
         if not issue_date:
@@ -68,9 +73,21 @@ def parse_auctions_response(payload: dict[str, Any]) -> list[dict[str, Any]]:
         day = date.fromisoformat(str(issue_date)).isoformat()
         total_accepted = _to_float(row.get("total_accepted"))
         indirect_accepted = _to_float(row.get("indirect_bidder_accepted"))
+        direct_accepted = _to_float(row.get("direct_bidder_accepted"))
+        dealer_accepted = _to_float(row.get("primary_dealer_accepted"))
         indirect_pct = (
             round(100.0 * indirect_accepted / total_accepted, 2)
             if total_accepted and total_accepted > 0 and indirect_accepted is not None
+            else None
+        )
+        direct_pct = (
+            round(100.0 * direct_accepted / total_accepted, 2)
+            if total_accepted and total_accepted > 0 and direct_accepted is not None
+            else None
+        )
+        dealer_pct = (
+            round(100.0 * dealer_accepted / total_accepted, 2)
+            if total_accepted and total_accepted > 0 and dealer_accepted is not None
             else None
         )
         out.append(
@@ -81,6 +98,8 @@ def parse_auctions_response(payload: dict[str, Any]) -> list[dict[str, Any]]:
                 "high_yield_pct": _to_float(row.get("high_yield")),
                 "bid_to_cover": _to_float(row.get("bid_to_cover_ratio")),
                 "indirect_pct": indirect_pct,
+                "direct_pct": direct_pct,
+                "primary_dealer_pct": dealer_pct,
                 "offering_amt_usd": _to_float(row.get("offering_amt")),
             }
         )

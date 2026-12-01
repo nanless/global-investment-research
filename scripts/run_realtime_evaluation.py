@@ -20,12 +20,12 @@ from typing import Any
 
 if __package__:
     from .gir_core import canonical_dumps, now_cst_iso, read_json, safe_float
-    from .models_v2 import ashare_valuation, macro_alloc_v2, risk_cones
+    from .models_v2 import ashare_valuation, global_all_assets, macro_alloc_v2, risk_cones
     from .state_transaction import state_read_lock
 else:  # pragma: no cover
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from gir_core import canonical_dumps, now_cst_iso, read_json, safe_float
-    from models_v2 import ashare_valuation, macro_alloc_v2, risk_cones
+    from models_v2 import ashare_valuation, global_all_assets, macro_alloc_v2, risk_cones
     from state_transaction import state_read_lock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -70,6 +70,7 @@ def run_evaluation(
     root: Path = REPO_ROOT,
     *,
     include_ashare_panoramic: bool = True,
+    include_global_all_assets: bool = True,
     include_backtest: bool = True,
 ) -> dict[str, Any]:
     repo = root.resolve()
@@ -78,16 +79,29 @@ def run_evaluation(
         state = read_json(repo / "equity/state/market_state.json")
         core = read_json(repo / "equity/state/klines/core.json")
 
-    # Run panoramic engine outside the state_read_lock and isolated in try/except so a missing
-    # optional panoramic input never wipes out core FSCI / Risk Cones / Risk Parity (fixes R3 #7!)
+    # Run panoramic engines outside the state_read_lock and isolated in try/except so a missing
+    # optional input never wipes out core FSCI / Risk Cones / Risk Parity (fixes R3 #7 & R-P5-6 M3!)
     panoramic: dict[str, Any] | None = None
     if include_ashare_panoramic:
         try:
             panoramic = ashare_valuation.evaluate_ashare_panoramic(
                 repo, include_backtest=include_backtest
             )
-        except (OSError, ValueError, KeyError):
+        except Exception:  # noqa: BLE001
             panoramic = None
+
+    all_assets_res: dict[str, Any] | None = None
+    if include_global_all_assets:
+        try:
+            all_assets_res = global_all_assets.evaluate_global_all_assets(
+                repo,
+                ashare_panoramic=panoramic,
+                include_backtest=include_backtest,
+                include_live_fetch=False,
+                parallel=True,
+            )
+        except Exception:  # noqa: BLE001
+            all_assets_res = None
 
     series = core.get("series") or {}
     vix_close = safe_float(gold.get("vix_close"))
@@ -170,6 +184,7 @@ def run_evaluation(
         "risk_cones_20d": cones_20d,
         "risk_parity_equity_gold_sleeve": rp_alloc,
         "ashare_panoramic": panoramic,
+        "global_all_assets": all_assets_res,
     }
 
 
@@ -178,11 +193,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=REPO_ROOT)
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--no-ashare-panoramic", action="store_true")
+    parser.add_argument("--no-global-all-assets", action="store_true")
     parser.add_argument("--no-backtest", action="store_true")
     args = parser.parse_args(argv)
     report = run_evaluation(
         args.root,
         include_ashare_panoramic=not args.no_ashare_panoramic,
+        include_global_all_assets=not args.no_global_all_assets,
         include_backtest=not args.no_backtest,
     )
     text = canonical_dumps(report, indent=2) + "\n"

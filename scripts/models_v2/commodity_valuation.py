@@ -1,0 +1,1764 @@
+"""4-Layer Gold, Precious Metals & Global Commodity Valuation & Probabilistic Prediction Engine.
+
+Main entry point:
+    evaluate_commodities_panoramic(
+        repo_root: Path,
+        include_backtest: bool = True,
+        include_live_fetch: bool = False,
+    ) -> dict[str, Any]
+
+Architecture (Zero Third-Party Dependencies, Strictly Read-Only on SSOT):
+  Layer 1: Gold Two-Rulers Structural Valuation (CPI-1980 anchor, Gold MCap/M2, strictly PIT
+           lagged & weighted-standardized Ridge fair value without trend extrapolation,
+           200w structural floor, Real Commodity Ratios sovereign faith premium, deep-bear
+           tail trigger) + Hard Fail-Closed Layer-B `GoldExecutionPolicy` Mutex (zero phantom
+           FV distortion, zero double-counting of CNY FX).
+  Layer 2: All 17 Commodity Benchmarks (`XAU`, `GC`, `AU0`, `Au99.99`, `AuTD`, `XAG`, `SI`,
+           `AG0`, `AgTD`, `XPT`, `HG`, `CU0`, `OIL`, `CL`, `SC0`, `NG`, `dce_meal`) with
+           non-double-counted structural level anchors, 34-node factor bridge (with Stage-2
+           credit-crisis cyclical decoupling), and stitched 520-day GJR-HAR+ACI `5d`/`20d`/`60d`
+           Conformal Risk Cones with HLN finite-sample DM suppression (`effective_blocks < 4`).
+  Layer 3: All 17 Gold & Commodity ETFs (13 Gold ETFs strictly inheriting `gold_locked`, plus
+           4 Commodity Futures ETFs/LOFs with generalized high-premium buy-block) + 5 Related
+           Resource Equity ETFs + 15 Commodity Issuers / 20 Dossier Stock Listings (incl.
+           `01929.HK` Zhou Da Fu, 20/20 `dossier_present=True`).
+  Layer 4: Strictly Point-in-Time Causal Walk-Forward Backtest on the 520-day archive using
+           continuous L2 Ridge (`alpha=8.0`, strict lags COT +5d, EIA +5d, Real Yield +1d,
+           SHFE +1d, GLD +2d; clean non-regime-switched `f_roll` and live `gld_signals` on
+           `cmd_XAU`) + sorted-quantile ACI conformal cones scored via CRPS, 80%/90% coverage,
+           Murphy 3-way Brier decomposition, Student-t HLN Diebold-Mariano test, and net-of-cost
+           economic P&L.
+"""
+
+from __future__ import annotations
+
+import bisect
+from datetime import date, timedelta
+import math
+from pathlib import Path
+from typing import Any, Sequence
+
+from . import multifactor_ridge, risk_cones, scoring
+from .commodity_factor_graph import (
+    ALL_17_ETF_SPECS,
+    COMMODITY_BENCHMARKS,
+    COMMODITY_ETF_SPECS,
+    COMMODITY_FACTOR_NODES,
+    COMMODITY_STOCK_SPECS,
+    GOLD_ETF_SPECS,
+    GOLD_RED_LIGHT_LOCK_NODE,
+    RELATED_RESOURCE_EQUITY_ETFS,
+    get_target_betas,
+    propagate_commodity_impulses,
+)
+from .commodity_state_engine import (
+    GOLD_FORBIDDEN_BUY_VERBS,
+    GOLD_LOCKED_ACTION_ZH,
+    _first_float,
+    _float_or,
+    _safe_float,
+    build_commodity_causal_state,
+)
+
+# Unified calibrated shrinkage shared identically between live cones & causal backtest
+DRIFT_SHRINK: float = 0.35
+VOL_SHRINK: float = 0.60
+
+# Strict causal publication lags (calendar days)
+LAG_COT_DAYS: int = 5
+LAG_EIA_INV_DAYS: int = 5
+LAG_REAL_YIELD_DAYS: int = 1
+LAG_SHFE_DAYS: int = 1
+LAG_GLD_DAYS: int = 2
+
+# Benchmark -> (COT id, SHFE product or None, auxiliary scarcity/flow key or None)
+# H4: cmd_XAU routes cleanly to live gld_signals (+2d lag), while cmd_AU0 uses SHFE au curve/warehouse!
+BACKTEST_FEATURE_MAP: dict[str, tuple[str | None, str | None, str | None]] = {
+    "cmd_XAU": ("cot_088691", None, "gld_signals"),
+    "cmd_AU0": ("cot_088691", "au", None),
+    "cmd_XAG": ("cot_084691", "ag", None),
+    "cmd_CU0": ("cot_085692", "cu", None),
+    "cmd_HG": ("cot_085692", "cu", None),
+    "cmd_OIL": ("cot_067651", "sc", None),
+    "cmd_SC0": ("cot_067651", "sc", None),
+    "cmd_NG": ("cot_023651", None, "gas_inventory"),
+    "dce_meal": ("cot_026603", None, None),
+}
+
+
+# ---------------------------------------------------------------------------
+# 1. Exact Pure-Stdlib Student-t p-Value & HLN Finite-Sample DM Suppression (H1)
+# ---------------------------------------------------------------------------
+
+def _betacf(a: float, b: float, x: float) -> float:
+    """Modified Lentz continued fraction for regularized incomplete beta I_x(a, b)."""
+    max_iter = 200
+    eps = 3.0e-12
+    fpmin = 1.0e-30
+    qab = a + b
+    qap = a + 1.0
+    qam = a - 1.0
+    c = 1.0
+    d = 1.0 - qab * x / qap
+    if abs(d) < fpmin:
+        d = fpmin
+    d = 1.0 / d
+    h = d
+    for m in range(1, max_iter + 1):
+        m2 = 2 * m
+        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
+        d = 1.0 + aa * d
+        if abs(d) < fpmin:
+            d = fpmin
+        c = 1.0 + aa / c
+        if abs(c) < fpmin:
+            c = fpmin
+        d = 1.0 / d
+        h *= d * c
+        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
+        d = 1.0 + aa * d
+        if abs(d) < fpmin:
+            d = fpmin
+        c = 1.0 + aa / c
+        if abs(c) < fpmin:
+            c = fpmin
+        d = 1.0 / d
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < eps:
+            break
+    return h
+
+
+def _regularized_incomplete_beta(a: float, b: float, x: float) -> float:
+    if x <= 0.0:
+        return 0.0
+    if x >= 1.0:
+        return 1.0
+    ln_bt = math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log(1.0 - x)
+    bt = math.exp(ln_bt)
+    if x < (a + 1.0) / (a + b + 2.0):
+        return bt * _betacf(a, b, x) / a
+    return 1.0 - bt * _betacf(b, a, 1.0 - x) / b
+
+
+def _student_t_two_sided_p(t_stat: float, df: int) -> float:
+    """Exact two-sided Student-t p-value in pure stdlib."""
+    if not math.isfinite(t_stat) or df <= 0:
+        return 1.0
+    t_abs = abs(t_stat)
+    if t_abs == 0.0:
+        return 1.0
+    x = df / (df + t_abs * t_abs)
+    return max(0.0, min(1.0, _regularized_incomplete_beta(0.5 * df, 0.5, x)))
+
+
+def _compute_hln_dm(
+    loss_model: Sequence[float],
+    loss_bench: Sequence[float],
+    *,
+    horizon: int,
+) -> dict[str, Any]:
+    """HLN-adjusted Diebold-Mariano with Student-t(n-1) p-value & `effective_blocks < 4` suppression."""
+    n_obs = len(loss_model)
+    eff_blocks = round(n_obs / max(1.0, float(horizon)), 2) if n_obs > 0 else 0.0
+    bench_mean = (sum(loss_bench) / n_obs) if n_obs > 0 else 0.0
+    model_mean = (sum(loss_model) / n_obs) if n_obs > 0 else 0.0
+    skill_pct = round((1.0 - model_mean / bench_mean) * 100.0, 3) if bench_mean > 0 else 0.0
+
+    if n_obs < 5 or eff_blocks < 4.0:
+        return {
+            "n": n_obs,
+            "effective_blocks": eff_blocks,
+            "skill_pct": skill_pct,
+            "dm_t_stat": None,
+            "dm_p_value": None,
+            "dm_t_stat_hln": None,
+            "dm_p_value_hln": None,
+            "dm_suppressed_reason": "effective_blocks < 4" if eff_blocks < 4.0 else "n < 5",
+        }
+
+    hln_num = n_obs + 1.0 - 2.0 * horizon + (horizon * (horizon - 1.0)) / n_obs
+    if hln_num <= 0.0:
+        return {
+            "n": n_obs,
+            "effective_blocks": eff_blocks,
+            "skill_pct": skill_pct,
+            "dm_t_stat": None,
+            "dm_p_value": None,
+            "dm_t_stat_hln": None,
+            "dm_p_value_hln": None,
+            "dm_suppressed_reason": "non_positive_hln_variance",
+        }
+
+    raw = scoring.diebold_mariano(loss_model, loss_bench, horizon=horizon)
+    raw_t = float(raw.get("dm_t_stat") or 0.0)
+    hln_t = raw_t * math.sqrt(hln_num / n_obs)
+    hln_p = _student_t_two_sided_p(hln_t, df=n_obs - 1)
+    return {
+        "n": n_obs,
+        "effective_blocks": eff_blocks,
+        "skill_pct": skill_pct,
+        "mean_loss_diff": raw.get("mean_loss_diff"),
+        "hac_se": raw.get("hac_se"),
+        "dm_t_stat": round(hln_t, 4),
+        "dm_p_value": round(hln_p, 6),
+        "dm_t_stat_hln": round(hln_t, 4),
+        "dm_p_value_hln": round(hln_p, 6),
+        "dm_suppressed_reason": None,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 2. Shared Stats, Realized Betas & Exact O(N) Incremental Conformal Cone Engine
+# ---------------------------------------------------------------------------
+
+def _mispricing_label(score_pct: float) -> str:
+    if score_pct >= 12.0:
+        return "明显低估"
+    if score_pct >= 4.0:
+        return "偏低具安全边际"
+    if score_pct > -5.0:
+        return "合理中性"
+    if score_pct > -14.0:
+        return "偏贵需控仓"
+    return "明显高估警戒"
+
+
+def _bars_stats(bars: Sequence[Sequence[Any]]) -> dict[str, Any]:
+    closes = [float(b[4]) for b in bars if len(b) >= 5 and _safe_float(b[4]) is not None and float(b[4]) > 0]
+    if not closes:
+        return {"n": 0, "last": None, "as_of": None, "chg_1d_pct": None, "ret_20d_pct": None, "ann_vol_pct": None, "ma200": None}
+    last = closes[-1]
+    chg_1d = ((last / closes[-2]) - 1.0) * 100.0 if len(closes) >= 2 else None
+    ret_20d = ((last / closes[-21]) - 1.0) * 100.0 if len(closes) >= 21 else None
+    rets = [math.log(closes[i] / closes[i - 1]) for i in range(max(1, len(closes) - 150), len(closes))]
+    if len(rets) >= 10:
+        mu = sum(rets) / len(rets)
+        sd = math.sqrt(sum((r - mu) ** 2 for r in rets) / max(1, len(rets) - 1)) * math.sqrt(252.0) * 100.0
+    else:
+        sd = None
+    ma200 = (sum(closes[-200:]) / 200.0) if len(closes) >= 200 else (sum(closes) / len(closes))
+    return {
+        "n": len(closes),
+        "last": round(last, 4),
+        "as_of": str(bars[-1][0]),
+        "chg_1d_pct": round(chg_1d, 2) if chg_1d is not None else None,
+        "ret_20d_pct": round(ret_20d, 2) if ret_20d is not None else None,
+        "ann_vol_pct": round(sd, 2) if sd is not None else None,
+        "ma200": round(ma200, 4),
+        "min_150d": round(min(closes[-150:]), 4),
+        "max_150d": round(max(closes[-150:]), 4),
+    }
+
+
+def _realized_beta_corr(
+    target_bars: Sequence[Sequence[Any]],
+    ref_bars: Sequence[Sequence[Any]],
+) -> tuple[float | None, float | None]:
+    """Compute realized OLS beta & Pearson correlation on aligned overlapping log returns."""
+    t_map = {str(b[0])[:10]: float(b[4]) for b in target_bars if len(b) >= 5 and float(b[4]) > 0}
+    r_map = {str(b[0])[:10]: float(b[4]) for b in ref_bars if len(b) >= 5 and float(b[4]) > 0}
+    common = sorted(set(t_map) & set(r_map))
+    if len(common) < 30:
+        return None, None
+    ty = [math.log(t_map[common[i]] / t_map[common[i - 1]]) for i in range(1, len(common))]
+    rx = [math.log(r_map[common[i]] / r_map[common[i - 1]]) for i in range(1, len(common))]
+    n = len(ty)
+    mx, my = sum(rx) / n, sum(ty) / n
+    sxx = sum((x - mx) ** 2 for x in rx)
+    syy = sum((y - my) ** 2 for y in ty)
+    sxy = sum((x - mx) * (y - my) for x, y in zip(rx, ty))
+    if sxx <= 1e-12 or syy <= 1e-12:
+        return None, None
+    return round(sxy / sxx, 3), round(sxy / math.sqrt(sxx * syy), 3)
+
+
+def _fast_walkforward_conformal_cone(
+    bars: Sequence[Sequence[Any]],
+    *,
+    horizon: int = 5,
+    min_train: int = 55,
+    calib_window: int = 120,
+    alpha: float = 0.5,
+) -> dict[str, Any] | None:
+    """Exact O(N) incremental Cholesky-Ridge GJR-HAR + ACI conformal risk cone with HLN DM suppression."""
+    if len(bars) < max(25, min_train) + horizon + 12:
+        return None
+    rv, rets = risk_cones.rogers_satchell_daily_var(bars)
+    n = len(rv)
+    start_idx = max(22, min_train)
+    if n <= start_idx + horizon + 10:
+        return None
+
+    ps_rv = [0.0] * (n + 1)
+    ps_ret = [0.0] * (n + 1)
+    for i in range(n):
+        ps_rv[i + 1] = ps_rv[i] + rv[i]
+        ps_ret[i + 1] = ps_ret[i] + rets[i]
+
+    feats_all: list[list[float] | None] = [None] * n
+    for idx in range(22, n):
+        rv_d = rv[idx]
+        rv_w = (ps_rv[idx + 1] - ps_rv[idx - 4]) / 5.0
+        rv_m = (ps_rv[idx + 1] - ps_rv[idx - 21]) / 22.0
+        rv_neg = rv_d if rets[idx] < 0.0 else 0.0
+        feats_all[idx] = [1.0, math.sqrt(rv_d), math.sqrt(rv_w), math.sqrt(rv_m), math.sqrt(rv_neg)]
+
+    h_rets: list[float | None] = [None] * n
+    h_vols: list[float | None] = [None] * n
+    for t in range(n - horizon):
+        h_rets[t] = ps_ret[t + 1 + horizon] - ps_ret[t + 1]
+        h_vols[t] = math.sqrt(max(1e-8, ps_rv[t + 1 + horizon] - ps_rv[t + 1]))
+
+    p = 5
+    xtx = [[0.0] * p for _ in range(p)]
+    xty = [0.0] * p
+    next_train_u = 22
+    train_count = 0
+
+    realized_residuals: list[float] = []
+    pending_maturity: list[tuple[int, float, bool | None]] = []
+    aci_scale = 1.0
+    crps_model_list: list[float] = []
+    crps_bench_list: list[float] = []
+    cov80_hits = 0
+    cov90_hits = 0
+    eval_count = 0
+    latest_sigma_hat = 0.0
+    latest_weights: list[float] | None = None
+
+    for t in range(start_idx, n):
+        if pending_maturity:
+            still_pending: list[tuple[int, float, bool | None]] = []
+            for settle_idx, z_val, hit80 in pending_maturity:
+                if settle_idx <= t:
+                    realized_residuals.append(z_val)
+                    if hit80 is not None:
+                        miss = 0.0 if hit80 else 1.0
+                        aci_scale = max(0.65, min(1.85, aci_scale * math.exp(0.06 * (miss - 0.20))))
+                else:
+                    still_pending.append((settle_idx, z_val, hit80))
+            pending_maturity = still_pending
+
+        train_end = t - horizon
+        while next_train_u <= train_end:
+            row = feats_all[next_train_u]
+            y_u = h_vols[next_train_u]
+            if row is not None and y_u is not None:
+                for j in range(p):
+                    rj = row[j]
+                    xty[j] += rj * y_u
+                    for k in range(j, p):
+                        xtx[j][k] += rj * row[k]
+                train_count += 1
+            next_train_u += 1
+
+        if train_count < 25:
+            continue
+
+        if latest_weights is None or (t - start_idx) % 5 == 0 or t == n - 1:
+            mat = [[0.0] * p for _ in range(p)]
+            for j in range(p):
+                for k in range(j, p):
+                    mat[j][k] = xtx[j][k]
+                    mat[k][j] = xtx[j][k]
+                mat[j][j] += 1e-9 if j == 0 else alpha
+            latest_weights = multifactor_ridge.cholesky_solve(mat, xty)
+
+        feats = feats_all[t]
+        assert feats is not None
+        pred_vol = sum(w * x for w, x in zip(latest_weights, feats))
+        trailing_h_vol = math.sqrt(max(1e-8, horizon * ((ps_rv[t + 1] - ps_rv[t - 21]) / 22.0)))
+        sigma_hat = max(0.25 * trailing_h_vol, min(3.0 * trailing_h_vol, pred_vol))
+        latest_sigma_hat = sigma_hat
+
+        if t < n - horizon:
+            realized_r = float(h_rets[t])  # type: ignore[arg-type]
+            hit80_flag: bool | None = None
+            if len(realized_residuals) >= 15:
+                window_z = sorted(realized_residuals[-calib_window:])
+                q_z, _ = risk_cones._blended_conformal_quantiles(window_z, horizon=horizon, aci_scale=aci_scale)
+                q_map = {q: q_z[q] * sigma_hat for q in risk_cones.QUANTILE_LEVELS}
+                crps_m = scoring.crps_from_quantiles(realized_r, q_map)
+                past_20 = rets[max(0, t - 19) : t + 1]
+                mu_20 = sum(past_20) / len(past_20)
+                sd_20 = math.sqrt(max(1e-8, sum((r - mu_20) ** 2 for r in past_20) / max(1, len(past_20) - 1)))
+                crps_b = scoring.crps_gaussian(realized_r, 0.0, sd_20 * math.sqrt(horizon))
+                crps_model_list.append(crps_m)
+                crps_bench_list.append(crps_b)
+                hit80_flag = q_map[0.10] <= realized_r <= q_map[0.90]
+                if hit80_flag:
+                    cov80_hits += 1
+                if q_map[0.05] <= realized_r <= q_map[0.95]:
+                    cov90_hits += 1
+                eval_count += 1
+            if sigma_hat > 1e-8:
+                pending_maturity.append((t + horizon, realized_r / sigma_hat, hit80_flag))
+
+    if latest_sigma_hat <= 0:
+        return None
+
+    calib_z = sorted(realized_residuals[-calib_window:])
+    live_qz, cvar05_z = risk_cones._blended_conformal_quantiles(calib_z, horizon=horizon, aci_scale=aci_scale)
+    live_quantiles_pct = {
+        f"p{int(q * 100):02d}": round((math.exp(live_qz[q] * latest_sigma_hat) - 1.0) * 100.0, 3)
+        for q in risk_cones.QUANTILE_LEVELS
+    }
+    cvar05_pct = round((math.exp(cvar05_z * latest_sigma_hat) - 1.0) * 100.0, 3)
+    dm = _compute_hln_dm(crps_model_list, crps_bench_list, horizon=horizon)
+
+    return {
+        "as_of_date": str(bars[-1][0]),
+        "horizon_sessions": horizon,
+        "bars_used": len(bars),
+        "forecast_h_vol_pct": round(latest_sigma_hat * 100.0, 3),
+        "forecast_ann_vol_pct": round(latest_sigma_hat * math.sqrt(252.0 / horizon) * 100.0, 2),
+        "cone_return_pct": live_quantiles_pct,
+        "cvar_05_pct": cvar05_pct,
+        "evaluation": {
+            "samples": eval_count,
+            "effective_blocks": dm["effective_blocks"],
+            "mean_crps_model": round(sum(crps_model_list) / eval_count, 6) if eval_count else None,
+            "mean_crps_bench": round(sum(crps_bench_list) / eval_count, 6) if eval_count else None,
+            "coverage_80_pct": round(100.0 * cov80_hits / eval_count, 2) if eval_count else None,
+            "coverage_90_pct": round(100.0 * cov90_hits / eval_count, 2) if eval_count else None,
+            "diebold_mariano": dm,
+        },
+    }
+
+
+def _apply_factor_to_cone(
+    base_cone: dict[str, Any] | None,
+    *,
+    horizon: int,
+    drift_pct: float,
+    vol_mult: float,
+    tail_skew: float,
+    scale_mult: float = 1.0,
+    source_note: str = "native",
+) -> dict[str, Any] | None:
+    """Apply calibrated shrinkage (`DRIFT_SHRINK=0.35`, `VOL_SHRINK=0.60`) to conformal risk cone."""
+    if not isinstance(base_cone, dict):
+        return None
+    cr = base_cone.get("cone_return_pct")
+    if not isinstance(cr, dict):
+        return None
+
+    med = _float_or(cr.get("p50"), 0.0) * scale_mult
+    lo80 = _float_or(cr.get("p10"), 0.0) * scale_mult
+    hi80 = _float_or(cr.get("p90"), 0.0) * scale_mult
+    lo90 = _float_or(cr.get("p05"), 0.0) * scale_mult
+    hi90 = _float_or(cr.get("p95"), 0.0) * scale_mult
+    cvar05 = _float_or(base_cone.get("cvar_05_pct"), lo90) * scale_mult
+
+    ev = base_cone.get("evaluation") or {}
+    dm = ev.get("diebold_mariano") or {}
+
+    eff_drift = drift_pct * DRIFT_SHRINK
+    eff_vol_mult = 1.0 + (vol_mult - 1.0) * VOL_SHRINK
+    eff_skew = tail_skew * VOL_SHRINK
+
+    lo_scale = max(0.75, min(1.85, eff_vol_mult * (1.0 - 0.55 * eff_skew)))
+    hi_scale = max(0.75, min(1.75, eff_vol_mult * (1.0 + 0.40 * eff_skew)))
+
+    w_lo80 = max(0.2, med - lo80)
+    w_hi80 = max(0.2, hi80 - med)
+    w_lo90 = max(w_lo80, med - lo90)
+    w_hi90 = max(w_hi80, hi90 - med)
+    w_cvar = max(w_lo90, med - cvar05)
+
+    adj_med = med + eff_drift
+    adj_lo80 = adj_med - w_lo80 * lo_scale
+    adj_hi80 = adj_med + w_hi80 * hi_scale
+    adj_lo90 = adj_med - w_lo90 * lo_scale
+    adj_hi90 = adj_med + w_hi90 * hi_scale
+    adj_cvar05 = adj_med - w_cvar * lo_scale
+
+    one_sided_sig = (w_lo80 * lo_scale / 1.2816) if adj_med >= 0 else (w_hi80 * hi_scale / 1.2816)
+    one_sided_sig = max(0.35, one_sided_sig)
+    p_up = max(0.05, min(0.95, 0.5 * (1.0 + math.erf(adj_med / (one_sided_sig * math.sqrt(2.0))))))
+
+    return {
+        "horizon": horizon,
+        "source": source_note,
+        "bars_used": base_cone.get("bars_used"),
+        "price_only": {
+            "median_pct": round(med, 2),
+            "lo80_pct": round(lo80, 2),
+            "hi80_pct": round(hi80, 2),
+            "lo90_pct": round(lo90, 2),
+            "hi90_pct": round(hi90, 2),
+            "cvar_05_pct": round(cvar05, 2),
+            "effective_blocks": ev.get("effective_blocks"),
+            "cov80_pct": ev.get("coverage_80_pct"),
+            "cov90_pct": ev.get("coverage_90_pct"),
+            "crps_skill_pct": dm.get("skill_pct"),
+            "dm_t_stat": dm.get("dm_t_stat"),
+            "dm_p_value": dm.get("dm_p_value"),
+            "dm_suppressed_reason": dm.get("dm_suppressed_reason"),
+        },
+        "factor_adjusted": {
+            "median_pct": round(adj_med, 2),
+            "lo80_pct": round(adj_lo80, 2),
+            "hi80_pct": round(adj_hi80, 2),
+            "lo90_pct": round(adj_lo90, 2),
+            "hi90_pct": round(adj_hi90, 2),
+            "cvar_05_pct": round(adj_cvar05, 2),
+            "p_up_pct": round(p_up * 100.0, 1),
+            "eff_drift_pct": round(eff_drift, 2),
+            "eff_vol_multiplier": round(eff_vol_mult, 3),
+            "tail_skew": round(eff_skew, 3),
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# 3. Layer 1: Gold Two-Rulers Valuation & Standardized Lagged PIT Ridge (H2 + H5)
+# ---------------------------------------------------------------------------
+
+def _lagged_lookup(
+    dates: Sequence[str],
+    values: Sequence[float],
+    as_of_iso: str,
+    lag_days: int,
+) -> tuple[int, float | None]:
+    """Strictly causal lagged lookup: returns latest index with `date <= as_of - lag_days`."""
+    if not dates:
+        return -1, None
+    cutoff = (date.fromisoformat(as_of_iso) - timedelta(days=lag_days)).isoformat()
+    idx = bisect.bisect_right(dates, cutoff) - 1
+    if idx < 0:
+        return -1, None
+    return idx, values[idx]
+
+
+def _fit_gold_pit_ridge_fair_value(
+    xau_bars: Sequence[Sequence[Any]],
+    real_yield_pts: Sequence[tuple[str, float]],
+    safe_reserves: dict[str, Any] | None,
+    *,
+    as_of_date: str | None = None,
+    decay_lambda: float = 0.992,
+    alpha: float = 2.5,
+) -> dict[str, Any]:
+    """Strictly PIT exponentially-weighted, predictor-standardized Ridge model without trend extrapolation.
+
+    Fixes H2 completely:
+      1. Truncates ALL inputs `<= as_of_date`.
+      2. Applies strict `+1d` publication lag (`LAG_REAL_YIELD_DAYS = 1`) to `DFII10`.
+      3. Drops deterministic `time_trend` (zero collinear bull extrapolation!).
+      4. Uses SAFE-covered overlap (with +10d release lag) so zero-padding never distorts `beta_safe_cb`.
+      5. Weighted-standardizes `[DFII10, SAFE_pct]` to unit weighted variance BEFORE L2 Ridge so both
+         predictors are penalized symmetrically, then reports both standardized & economic-unit betas.
+    """
+    xau_clean = [
+        (str(b[0])[:10], float(b[4]))
+        for b in xau_bars
+        if len(b) >= 5 and _safe_float(b[4]) is not None and float(b[4]) > 0
+        and (as_of_date is None or str(b[0])[:10] <= as_of_date)
+    ]
+    xau_clean.sort(key=lambda x: x[0])
+
+    ry_clean = [
+        (str(d)[:10], float(v))
+        for d, v in real_yield_pts
+        if as_of_date is None or str(d)[:10] <= as_of_date
+    ]
+    ry_clean.sort(key=lambda x: x[0])
+    ry_dates = [r[0] for r in ry_clean]
+    ry_vals = [r[1] for r in ry_clean]
+
+    safe_pts: list[tuple[str, float]] = []
+    for row in (safe_reserves or {}).get("points") or []:
+        if isinstance(row, list) and len(row) >= 2:
+            d_obs = date.fromisoformat(str(row[0])[:10])
+            d_rel = (d_obs + timedelta(days=10)).isoformat()
+            if as_of_date is None or d_rel <= as_of_date:
+                safe_pts.append((d_rel, float(row[1])))
+    safe_pts.sort(key=lambda x: x[0])
+    safe_dates = [p[0] for p in safe_pts]
+    safe_vals = [p[1] for p in safe_pts]
+    safe_start = safe_dates[0] if safe_dates else None
+
+    # Build strictly lagged sample aligned on SAFE-covered overlap (no 0.0 backfill jump!)
+    raw_obs: list[tuple[str, float, float, float]] = []
+    for d, px in xau_clean:
+        if safe_start is not None and d < safe_start:
+            continue
+        _, ry_v = _lagged_lookup(ry_dates, ry_vals, d, LAG_REAL_YIELD_DAYS)
+        if ry_v is None:
+            continue
+        if safe_dates:
+            idx_s = bisect.bisect_right(safe_dates, d) - 1
+            if idx_s < 0:
+                continue
+            s_v = safe_vals[idx_s]
+        else:
+            s_v = 7500.0
+        raw_obs.append((d, ry_v, s_v, math.log(px)))
+
+    # Fallback if SAFE window is too short under an early historical as_of_override
+    if len(raw_obs) < 40:
+        raw_obs = []
+        earliest_safe = safe_vals[0] if safe_vals else 7500.0
+        for d, px in xau_clean:
+            _, ry_v = _lagged_lookup(ry_dates, ry_vals, d, LAG_REAL_YIELD_DAYS)
+            if ry_v is None:
+                continue
+            idx_s = bisect.bisect_right(safe_dates, d) - 1 if safe_dates else -1
+            s_v = safe_vals[idx_s] if idx_s >= 0 else earliest_safe
+            raw_obs.append((d, ry_v, s_v, math.log(px)))
+
+    n = len(raw_obs)
+    if n < 30:
+        return {
+            "ridge_fair_value_usd": None,
+            "sample_days": n,
+            "sample_start": raw_obs[0][0] if raw_obs else None,
+            "sample_end": raw_obs[-1][0] if raw_obs else None,
+            "r2_weighted": None,
+        }
+
+    # Exponential recency weights
+    wts = [decay_lambda ** (n - 1 - i) for i in range(n)]
+    sum_w = sum(wts)
+
+    # Weighted standardization of predictors [DFII10, log(SAFE)] before L2 Ridge
+    ry_vec = [r[1] for r in raw_obs]
+    sf_vec = [math.log(max(1.0, r[2])) * 100.0 for r in raw_obs]  # 1 unit = +1% SAFE reserves
+    y_vec = [r[3] for r in raw_obs]
+
+    mu_ry = sum(w * x for w, x in zip(wts, ry_vec)) / sum_w
+    mu_sf = sum(w * x for w, x in zip(wts, sf_vec)) / sum_w
+    sd_ry = math.sqrt(max(1e-12, sum(w * (x - mu_ry) ** 2 for w, x in zip(wts, ry_vec)) / sum_w))
+    sd_sf = math.sqrt(max(1e-12, sum(w * (x - mu_sf) ** 2 for w, x in zip(wts, sf_vec)) / sum_w))
+
+    has_sf_var = sd_sf > 1e-4
+    X_w: list[list[float]] = []
+    y_w: list[float] = []
+    z_rows: list[list[float]] = []
+    for i in range(n):
+        sw = math.sqrt(wts[i])
+        z_ry = (ry_vec[i] - mu_ry) / sd_ry
+        z_sf = ((sf_vec[i] - mu_sf) / sd_sf) if has_sf_var else 0.0
+        row = [1.0, z_ry, z_sf]
+        z_rows.append(row)
+        X_w.append([sw * v for v in row])
+        y_w.append(sw * y_vec[i])
+
+    # Scale alpha proportionally to effective weighted sample size sum_w for invariance
+    eff_alpha = alpha * (sum_w / 100.0)
+    w_std = multifactor_ridge.fit_ridge(X_w, y_w, alpha=eff_alpha, penalize_intercept=False)
+    pred_log = sum(wj * fj for wj, fj in zip(w_std, z_rows[-1]))
+    fair_usd = math.exp(pred_log)
+
+    y_bar = sum(w * y for w, y in zip(wts, y_vec)) / sum_w
+    sse = sum(
+        wts[i] * ((y_vec[i] - sum(wj * fj for wj, fj in zip(w_std, z_rows[i]))) ** 2)
+        for i in range(n)
+    )
+    sst = sum(wts[i] * ((y_vec[i] - y_bar) ** 2) for i in range(n))
+    r2 = 1.0 - (sse / sst) if sst > 1e-12 else 0.0
+
+    beta_ry_unit = w_std[1] / sd_ry
+    beta_sf_unit = (w_std[2] / sd_sf) if has_sf_var else 0.0
+
+    return {
+        "ridge_fair_value_usd": round(fair_usd, 2),
+        "sample_days": n,
+        "sample_start": raw_obs[0][0],
+        "sample_end": raw_obs[-1][0],
+        "decay_lambda": decay_lambda,
+        "real_yield_lag_days": LAG_REAL_YIELD_DAYS,
+        "uses_time_trend": False,
+        "beta_dfii10_std": round(w_std[1], 4),
+        "beta_safe_cb_std": round(w_std[2], 4),
+        "beta_dfii10_per_1pct": round(beta_ry_unit, 4),
+        "beta_safe_cb_per_1pct_reserves": round(beta_sf_unit, 4),
+        "r2_weighted": round(r2, 4),
+    }
+
+
+def _evaluate_gold_layer1(state: dict[str, Any]) -> dict[str, Any]:
+    """Layer 1: Gold Two-Rulers Structural Valuation + Decoupled Layer-B Execution Mutex."""
+    snap = state["_gold_snap"]
+    stitched_bm = state["_stitched"]["stitched_benchmarks"]
+    archive = state["_stitched"]["archive"]
+    policy = state["gold_policy"]
+    is_replay = bool(state.get("is_historical_replay"))
+
+    xau_bars = stitched_bm.get("cmd_XAU") or []
+    xau_stats = _bars_stats(xau_bars)
+    spot_usd = _first_float(
+        xau_stats.get("last") if is_replay else None,
+        snap.get("spot_gold_live_usd"),
+        snap.get("spot_gold_ny_close_usd"),
+        xau_stats.get("last"),
+        default=3647.25,
+    )
+    au9999_bars = stitched_bm.get("cmd_Au9999") or []
+    au9999_rmb = _first_float(
+        _bars_stats(au9999_bars).get("last") if is_replay else None,
+        snap.get("sge_au9999_day_rmb"),
+        _bars_stats(au9999_bars).get("last"),
+        default=784.93,
+    )
+
+    cpi_u = _float_or(snap.get("cpi_u_index"), 337.511)
+    cpi_1980_usd = round(850.0 * (cpi_u / 77.8), 2)
+    mcap_m2_pct = _float_or(snap.get("gold_mcap_to_us_m2_pct"), 112.4)
+    snap_fv_usd = _float_or(snap.get("fair_value_usd"), 3740.0)
+    snap_fv_rmb = _float_or(snap.get("fair_value_rmb"), 800.0)
+
+    ridge_fit = _fit_gold_pit_ridge_fair_value(
+        xau_bars,
+        archive.get("real_yield_series") or [],
+        archive.get("safe_reserves"),
+        as_of_date=state["as_of_date"],
+    )
+    ridge_fv = _float_or(ridge_fit.get("ridge_fair_value_usd"), snap_fv_usd)
+    regime_fv_usd = round(ridge_fv if is_replay else (0.60 * snap_fv_usd + 0.40 * ridge_fv), 2)
+
+    sma_200w_lo = _float_or(snap.get("sma_200w_low_usd"), 3040.0)
+    sma_200w_hi = _float_or(snap.get("sma_200w_high_usd"), 3063.0)
+    sma_200w_q1 = _float_or(snap.get("sma_200w_q1_2027_usd"), 3136.0)
+
+    bank_pt = _float_or(snap.get("bank_2027_yearend_median_usd"), 5000.0)
+    bank_avg = _float_or(snap.get("bank_2027_avg_median_usd"), 4437.5)
+    bank_disc_usd = round((0.5 * bank_pt + 0.5 * bank_avg) / 1.045, 2)
+
+    cr = snap.get("cross_ratios") or {}
+    g_wti = _float_or(cr.get("gold_wti_ratio"), 43.99)
+    g_brent = _float_or(cr.get("gold_brent_ratio"), 38.29)
+    g_silver = _float_or(cr.get("gold_silver_ratio"), 83.74)
+    g_pt = _float_or(cr.get("gold_platinum_ratio"), 2.79)
+
+    wti_excess = max(0.0, math.log(max(0.1, g_wti) / 17.0)) * 22.0
+    pt_excess = max(0.0, math.log(max(0.1, g_pt) / 1.0)) * 18.0
+    silver_excess = max(0.0, (g_silver - 74.0) / 74.0) * 15.0
+    sovereign_faith_premium_pct = round(min(45.0, 0.45 * wti_excess + 0.40 * pt_excess + 0.15 * silver_excess), 2)
+
+    fv_gap = ((regime_fv_usd / spot_usd) - 1.0) * 100.0 if spot_usd > 0 else 0.0
+    cpi_gap = ((cpi_1980_usd / spot_usd) - 1.0) * 100.0 if spot_usd > 0 else 0.0
+    bank_gap = max(-15.0, min(25.0, ((bank_disc_usd / spot_usd) - 1.0) * 100.0)) if spot_usd > 0 else 0.0
+    faith_penalty = sovereign_faith_premium_pct * 0.45
+
+    usd_base_mispricing = round(
+        max(-25.0, min(25.0, 0.45 * fv_gap + 0.25 * cpi_gap + 0.15 * bank_gap - 0.15 * faith_penalty)),
+        2,
+    )
+    # H5: No FX double-counting! Keep pure structural gold mispricing in cny_base_mispricing
+    # and let CN_GOLD_PARITY_FX_WEDGE own the CNY forward FX & parity wedge cleanly once!
+    cny_base_mispricing = usd_base_mispricing
+
+    db_trig = policy["deep_bear_tail_trigger"]
+    if db_trig["triggered"]:
+        scenario_probs = {
+            "base_orderly_repricing_pct": 42.5,
+            "bull_pivot_fiscal_break_pct": 20.0,
+            "range_chop_higher_for_longer_pct": 10.0,
+            "deep_bear_cb_fade_real_rate_shock_pct": 27.5,
+        }
+    else:
+        scenario_probs = {
+            "base_orderly_repricing_pct": 48.0,
+            "bull_pivot_fiscal_break_pct": 22.0,
+            "range_chop_higher_for_longer_pct": 12.0,
+            "deep_bear_cb_fade_real_rate_shock_pct": 18.0,
+        }
+    assert abs(sum(scenario_probs.values()) - 100.0) < 1e-9
+
+    return {
+        "spot_usd": spot_usd,
+        "sge_au9999_rmb": au9999_rmb,
+        "sge_same_ts_premium_rmb": state["sge_same_ts_premium_rmb"],
+        "ruler1_fiat_monetary": {
+            "cpi_u_index": cpi_u,
+            "cpi_1980_anchor_usd": cpi_1980_usd,
+            "gold_mcap_to_us_m2_pct": mcap_m2_pct,
+            "snapshot_fair_value_usd": snap_fv_usd,
+            "snapshot_fair_value_rmb": snap_fv_rmb,
+            "pit_ridge_fit": ridge_fit,
+            "regime_adjusted_fv_usd": regime_fv_usd,
+            "bank_2027_discounted_usd": bank_disc_usd,
+            "structural_floor": {
+                "sma_200w_range_usd": [sma_200w_lo, sma_200w_hi],
+                "sma_200w_q1_2027_usd": sma_200w_q1,
+                "ma_200d_usd": xau_stats.get("ma200"),
+            },
+        },
+        "ruler2_commodity_ratios": {
+            "gold_wti_ratio": g_wti,
+            "gold_brent_ratio": g_brent,
+            "gold_silver_ratio": g_silver,
+            "gold_platinum_ratio": g_pt,
+            "sovereign_faith_premium_pct": sovereign_faith_premium_pct,
+        },
+        "fx_headwind": state["fx_outlook"],
+        "unbiased_valuation": {
+            "usd_gold_base_mispricing_pct": usd_base_mispricing,
+            "cny_gold_base_mispricing_pct": cny_base_mispricing,
+            "usd_status_zh": _mispricing_label(usd_base_mispricing),
+            "cny_status_zh": _mispricing_label(cny_base_mispricing),
+            "fx_wedge_applied_in_factor_graph_only": True,
+            "phantom_compliance_penalty_pct": 0.0,
+        },
+        "scenario_probabilities_pct": scenario_probs,
+        "execution_policy": policy,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 4. Layer 2: All 17 Commodity Benchmarks Valuation & 520d Conformal Cones (H5 + M1)
+# ---------------------------------------------------------------------------
+
+def _evaluate_17_benchmarks(
+    state: dict[str, Any],
+    gold_layer1: dict[str, Any],
+) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Evaluate all 17 commodity benchmarks with non-double-counted anchors + 520d conformal cones."""
+    snap = state["_gold_snap"]
+    stitched_bm = state["_stitched"]["stitched_benchmarks"]
+    archive = state["_stitched"]["archive"]
+    shfe_curves = (archive.get("shfe_curves") or {}).get("latest") or {}
+    shfe_wh = (archive.get("shfe_warehouses") or {}).get("latest") or {}
+    wb = archive.get("worldbank") or {}
+    gas_inv = archive.get("gas_inventory") or {}
+    node_raw = state["node_raw_intensities"]
+    vol_only = state["vol_only_intensities"]
+    policy = state["gold_policy"]
+
+    usdcny = float(state["fx_outlook"]["usd_cny_spot"])
+    regime_fv_usd = float(gold_layer1["ruler1_fiat_monetary"]["regime_adjusted_fv_usd"])
+    usd_gold_base = float(gold_layer1["unbiased_valuation"]["usd_gold_base_mispricing_pct"])
+    cny_gold_base = float(gold_layer1["unbiased_valuation"]["cny_gold_base_mispricing_pct"])
+
+    hg_px = _float_or(_bars_stats(stitched_bm.get("cmd_HG") or []).get("last"), 5.5405)
+    cu0_px = _float_or(_bars_stats(stitched_bm.get("cmd_CU0") or []).get("last"), 92620.0)
+    cu_import_parity_rmb = hg_px * 2204.62 * usdcny * 1.13
+    cu_arb_ratio = round(cu0_px / cu_import_parity_rmb, 4) if cu_import_parity_rmb > 0 else 1.0
+
+    rows: list[dict[str, Any]] = []
+    by_id: dict[str, dict[str, Any]] = {}
+
+    for bm in COMMODITY_BENCHMARKS:
+        bid = bm["id"]
+        bars = stitched_bm.get(bid) or []
+        stats = _bars_stats(bars)
+        last_px = _float_or(stats.get("last"), 0.0)
+        shfe_prod = bm.get("shfe_prod")
+        shfe_c = shfe_curves.get(shfe_prod) if shfe_prod else None
+        shfe_w = shfe_wh.get(shfe_prod) if shfe_prod else None
+        roll_ann = _safe_float((shfe_c or {}).get("roll_yield_ann_pct"))
+        wh_pctile = _safe_float((shfe_w or {}).get("percentile"))
+
+        # H5: Pure structural level anchors in base_m (zero duplicate carry/scarcity/storage/FX!)
+        extra_metrics: dict[str, Any] = {}
+        if bid in ("cmd_XAU", "cmd_GC"):
+            base_m = usd_gold_base
+            fair_anchor = regime_fv_usd
+            val_method = "黄金双标尺(CPI-1980+PIT实际利率回归+央行结构底-主权信仰溢价)"
+        elif bid in ("cmd_AU0", "cmd_Au9999", "cmd_AuTD"):
+            base_m = cny_gold_base  # H5: FX wedge applied cleanly once via CN_GOLD_PARITY_FX_WEDGE!
+            fair_anchor = round(regime_fv_usd * usdcny / 31.1034768, 2)
+            val_method = "人民币黄金结构平价锚(汇兑与境内仓单差额统一由CN_GOLD_PARITY_FX_WEDGE单次计入)"
+            extra_metrics["sge_same_ts_premium_rmb"] = state["sge_same_ts_premium_rmb"]
+        elif bid in ("cmd_XAG", "cmd_SI", "cmd_AG0", "cmd_AgTD"):
+            silver_fv_usd = round(regime_fv_usd / 74.0, 2)
+            if bm["currency"] == "USD":
+                fair_anchor = silver_fv_usd
+                raw_gap = ((silver_fv_usd / last_px) - 1.0) * 100.0 if last_px > 0 else 0.0
+            else:
+                fair_anchor = round(silver_fv_usd * (1000.0 / 31.1034768) * usdcny * 1.13, 1)
+                raw_gap = ((fair_anchor / last_px) - 1.0) * 100.0 if last_px > 0 else 0.0
+            base_m = round(max(-22.0, min(22.0, 0.65 * raw_gap)), 2)
+            val_method = "金银比长期均衡锚(GSR=74)+因子图展期/工业动态修正"
+            extra_metrics["silver_fv_usd"] = silver_fv_usd
+        elif bid == "cmd_XPT":
+            wb_pt = [float(x[1]) for x in (wb.get("Platinum") or [])]
+            wb_pct = (100.0 * sum(1 for v in wb_pt if v <= last_px) / len(wb_pt)) if wb_pt and last_px > 0 else 50.0
+            aisc_floor = 1100.0
+            fv_pt = round(max(aisc_floor * 1.15, regime_fv_usd / 2.25), 1)
+            raw_gap = ((fv_pt / last_px) - 1.0) * 100.0 if last_px > 0 else 0.0
+            base_m = round(max(-20.0, min(20.0, 0.55 * raw_gap + (50.0 - wb_pct) * 0.12)), 2)
+            fair_anchor = fv_pt
+            val_method = "南非矿山AISC底($1,100)+金铂比结构锚+世行15年分位"
+            extra_metrics["wb_15y_pctile"] = round(wb_pct, 1)
+        elif bid in ("cmd_HG", "cmd_CU0"):
+            # H5: Pure $10,000/t greenfield incentive anchor (scarcity premium owned once by METALS_VISIBLE_INV_ARB!)
+            fv_lme_t = 10000.0
+            if bid == "cmd_HG":
+                fair_anchor = round(fv_lme_t / 2204.62, 4)
+            else:
+                fair_anchor = round(fv_lme_t * usdcny * 1.13, 0)
+            raw_gap = ((fair_anchor / last_px) - 1.0) * 100.0 if last_px > 0 else 0.0
+            base_m = round(max(-20.0, min(20.0, 0.70 * raw_gap)), 2)
+            val_method = "全球90分位绿地激励价($10k/t)纯结构锚(仓单挤仓与展期统一由因子图单次计入)"
+            extra_metrics["copper_import_arb_ratio"] = cu_arb_ratio
+            extra_metrics["copper_import_parity_rmb_t"] = round(cu_import_parity_rmb, 1)
+        elif bid in ("cmd_OIL", "cmd_CL", "cmd_SC0"):
+            # H5: Pure Permian+OPEC equilibrium anchor (term-structure carry owned once by OIL_CURVE_ROLL_YIELD!)
+            if bid == "cmd_OIL":
+                fair_anchor = 80.0
+            elif bid == "cmd_CL":
+                fair_anchor = 75.0
+            else:
+                fair_anchor = round(80.0 * usdcny, 1)
+            raw_gap = ((fair_anchor / last_px) - 1.0) * 100.0 if last_px > 0 else 0.0
+            base_m = round(max(-20.0, min(20.0, 0.80 * raw_gap)), 2)
+            val_method = "页岩盈亏平衡与OPEC财政均衡纯结构锚(曲线贴水展期统一由因子图单次计入)"
+            extra_metrics["brent_m1_m2_spread_usd"] = round(
+                _float_or(snap.get("brent_settle_usd"), 95.44)
+                - _float_or(snap.get("brent_feb_continuous_usd"), 90.84),
+                2,
+            )
+        elif bid == "cmd_NG":
+            # H5: Pure Haynesville dry-gas cost anchor ($3.45/MMBtu); storage z-score owned once by NG_STORAGE_WEATHER_HDD!
+            fair_anchor = 3.45
+            raw_gap = ((fair_anchor / last_px) - 1.0) * 100.0 if last_px > 0 else 0.0
+            base_m = round(max(-20.0, min(20.0, 0.80 * raw_gap)), 2)
+            val_method = "Haynesville干气边际成本($3.45)纯结构锚(EIA储气偏离统一由因子图单次计入)"
+            extra_metrics["eia_gas_diff_bcf"] = gas_inv.get("diff_vs_seasonal")
+            extra_metrics["eia_gas_seasonal_z"] = gas_inv.get("seasonal_z")
+        else:  # dce_meal
+            wb_sm = [float(x[1]) for x in (wb.get("Soybean meal") or [])]
+            wb_last = wb_sm[-1] if wb_sm else 453.0
+            fair_anchor = round(wb_last * usdcny * 1.09, 1)
+            raw_gap = ((fair_anchor / last_px) - 1.0) * 100.0 if last_px > 0 else 0.0
+            base_m = round(max(-18.0, min(18.0, 0.65 * raw_gap)), 2)
+            val_method = "美巴进口压榨平价+世行豆粕基准纯结构锚(展期与猪周期由因子图单次计入)"
+            extra_metrics["wb_soymeal_usd_t"] = wb_last
+
+        betas = get_target_betas("benchmark", bid)
+        direct_shocks = []
+        if bm["gold_exposed"] and policy["gold_locked"]:
+            direct_shocks.append(
+                {
+                    "node_id": GOLD_RED_LIGHT_LOCK_NODE.node_id,
+                    "intensity": 1.0,
+                    "haircut_pct": 0.0,
+                    "label_zh": GOLD_LOCKED_ACTION_ZH,
+                    "reason_zh": "黄金底层红灯互斥锁（不扭曲估值）",
+                }
+            )
+        prop = propagate_commodity_impulses(
+            node_raw,
+            betas,
+            target_id=bid,
+            vol_only_intensities=vol_only,
+            direct_shocks=direct_shocks,
+        )
+        adj_m = round(max(-35.0, min(35.0, base_m + prop["total_val_adj_pct"])), 2)
+
+        raw_c5 = _fast_walkforward_conformal_cone(bars, horizon=5)
+        raw_c20 = _fast_walkforward_conformal_cone(bars, horizon=20)
+        raw_c60 = _fast_walkforward_conformal_cone(bars, horizon=60)
+
+        cones = {
+            "5d": _apply_factor_to_cone(
+                raw_c5, horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"]
+            ),
+            "20d": _apply_factor_to_cone(
+                raw_c20, horizon=20, drift_pct=prop["drift_20d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"]
+            ),
+            "60d": _apply_factor_to_cone(
+                raw_c60, horizon=60, drift_pct=prop["drift_20d_pct"] * 1.45, vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"]
+            ),
+        }
+
+        is_locked = bool(bm["gold_exposed"] and policy["gold_locked"])
+        rec = {
+            "id": bid,
+            "symbol": bm["symbol"],
+            "name_zh": bm["name_zh"],
+            "unit": bm["unit"],
+            "currency": bm["currency"],
+            "complex": bm["complex"],
+            "gold_locked": is_locked,
+            "action_status_zh": GOLD_LOCKED_ACTION_ZH if is_locked else _mispricing_label(adj_m),
+            "last_close": stats.get("last"),
+            "as_of": stats.get("as_of"),
+            "bars_stitched": stats.get("n"),
+            "chg_1d_pct": stats.get("chg_1d_pct"),
+            "ret_20d_pct": stats.get("ret_20d_pct"),
+            "ann_vol_150d_pct": stats.get("ann_vol_pct"),
+            "fair_value_anchor": fair_anchor,
+            "val_method_zh": val_method,
+            "shfe_roll_yield_ann_pct": roll_ann,
+            "shfe_warehouse_pctile": wh_pctile,
+            "extra_metrics": extra_metrics,
+            "valuation": {
+                "base_mispricing_pct": base_m,
+                "macro_factor_adj_pct": prop["macro_adj_pct"],
+                "carry_micro_adj_pct": prop["micro_carry_adj_pct"],
+                "friction_haircut_pct": prop["friction_haircut_pct"],
+                "total_val_adj_pct": prop["total_val_adj_pct"],
+                "adjusted_mispricing_pct": adj_m,
+                "adjusted_status_zh": _mispricing_label(adj_m),
+                "by_ring": prop["by_ring"],
+                "top_drivers": prop["top_drivers"][:5],
+            },
+            "cones": cones,
+            "_raw_cones": {"5d": raw_c5, "20d": raw_c20, "60d": raw_c60},
+        }
+        rows.append(rec)
+        by_id[bid] = rec
+
+    return rows, by_id
+
+
+# ---------------------------------------------------------------------------
+# 5. Layer 3: All 17 Gold & Commodity ETFs + 5 Resource ETFs + 20 Commodity Stocks
+# ---------------------------------------------------------------------------
+
+def _evaluate_17_etfs(
+    state: dict[str, Any],
+    benchmarks_by_id: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Evaluate ALL 13 Gold ETFs + 4 Commodity ETFs with exact carry, tax situs, friction & gold mutex."""
+    policy = state["gold_policy"]
+    gold_locked = bool(policy["gold_locked"])
+    node_raw = state["node_raw_intensities"]
+    vol_only = state["vol_only_intensities"]
+    etf_direct = state["etf_direct_shocks"]
+    live_quotes = state["etf_live_quotes"]
+    shfe_nf_rolls = state["shfe_nonferrous_rolls"]
+    shfe_ag_roll = _float_or(
+        ((state["_stitched"]["archive"].get("shfe_curves") or {}).get("latest") or {}).get("ag", {}).get("roll_yield_ann_pct"),
+        -1.60,
+    )
+    shfe_en_rolls = state["shfe_energy_rolls"]
+    fx_drag_1y = float(state["fx_outlook"]["expected_fx_drag_1y_pct"])
+
+    onshore_ser = (state["_etf_onshore_kl"].get("series") or {})
+    offshore_ser = (state["_etf_offshore_kl"].get("series") or {})
+    core_ser = (state["_core_klines"].get("series") or {})
+
+    nf_weights = COMMODITY_ETF_SPECS["159980"]["shfe_basket_weights"]
+    nf_weighted_roll = round(
+        sum(float(w) * float(shfe_nf_rolls.get(metal, 0.0)) for metal, w in nf_weights.items()), 2
+    )
+
+    out: list[dict[str, Any]] = []
+    for code, spec in ALL_17_ETF_SPECS.items():
+        asset_class = spec["asset_class"]
+        is_gold = asset_class == "gold"
+        etf_locked = gold_locked if is_gold else False
+        q = live_quotes.get(code) or {}
+
+        kl_ser = onshore_ser if spec["kline_shard"] == "onshore" else offshore_ser
+        etf_bars = (kl_ser.get(f"etf_{code}") or {}).get("bars") or []
+        etf_stats = _bars_stats(etf_bars)
+
+        if spec["is_miner"]:
+            gold_ref_bars = (
+                (onshore_ser.get(spec["gold_ref"]) or offshore_ser.get(spec["gold_ref"]) or {}).get("bars") or []
+            )
+            eq_ref_bars = (core_ser.get(spec["equity_ref"]) or {}).get("bars") or []
+            emp_g_lev, emp_g_corr = _realized_beta_corr(etf_bars, gold_ref_bars)
+            emp_e_beta, emp_e_corr = _realized_beta_corr(etf_bars, eq_ref_bars)
+            miner_gold_lev = emp_g_lev if (emp_g_lev is not None and 0.8 <= emp_g_lev <= 3.0) else spec["default_gold_leverage"]
+            miner_eq_beta = emp_e_beta if (emp_e_beta is not None and 0.4 <= emp_e_beta <= 3.0) else spec["default_equity_beta"]
+        else:
+            miner_gold_lev = 1.0 if is_gold else 0.0
+            miner_eq_beta = 0.0
+            emp_g_corr, emp_e_corr = None, None
+
+        fee_pct = _float_or(q.get("fee_pct"), float(spec["fee_pct"]))
+        roll_note: str | None = None
+        if code == "159980":
+            roll_y = nf_weighted_roll
+            tbill_c = float(spec["margin_tbill_carry_pct"])
+            fx_c = 0.0
+        elif code == "159985":
+            roll_y = float(spec["default_roll_yield_pct"])
+            tbill_c = float(spec["margin_tbill_carry_pct"])
+            fx_c = 0.0
+        elif code == "159981":
+            # L4: Clean single-scaled ZCE energy-chem proxy roll (avoids 0.25*0.25 double scaling)
+            roll_y = round(0.15 * (0.5 * shfe_en_rolls["fu"] + 0.5 * shfe_en_rolls["bu"]), 2)
+            roll_note = "郑商所PTA/甲醇/玻璃/动力煤无直接仓内曲线时以国内石化展期15%代理估算"
+            tbill_c = float(spec["margin_tbill_carry_pct"])
+            fx_c = 0.0
+        elif code == "161226":
+            roll_y = round(shfe_ag_roll, 2)
+            tbill_c = float(spec["margin_tbill_carry_pct"])
+            fx_c = 0.0
+        else:
+            roll_y = 0.0
+            tbill_c = 0.0
+            fx_c = fx_drag_1y if (is_gold and spec["currency"] == "CNY") else 0.0
+        net_carry = round(-fee_pct + roll_y + tbill_c + fx_c, 2)
+
+        prem_pct = q.get("premium_pct")
+        if code == "161226":
+            iopv_haircut = round(max(0.0, float(prem_pct if prem_pct is not None else 0.0)), 2)
+        elif prem_pct is not None and prem_pct > 0.30:
+            iopv_haircut = round(max(0.0, float(prem_pct) - 0.30), 2)
+        else:
+            iopv_haircut = 0.0
+        lof_delist = bool(spec.get("lof_delisting_risk", False))
+        high_prem_warn = bool(prem_pct is not None and prem_pct >= 2.0)
+
+        # H5: Non-double-counted structural base_m (159980 no longer duplicates nf_weighted_roll in base_m!)
+        bm_rec = benchmarks_by_id.get(spec["underlying"]) or {}
+        bm_base = _float_or((bm_rec.get("valuation") or {}).get("base_mispricing_pct"), 0.0)
+        if spec["is_miner"]:
+            base_m = round(max(-24.0, min(24.0, bm_base * min(1.6, miner_gold_lev * 0.85))), 2)
+        elif code == "159981":
+            closes_81 = [float(b[4]) for b in etf_bars if len(b) >= 5 and float(b[4]) > 0]
+            pct_81 = (100.0 * sum(1 for x in closes_81 if x <= closes_81[-1]) / len(closes_81)) if closes_81 else 50.0
+            base_m = round(max(-16.0, min(16.0, (50.0 - pct_81) * 0.16)), 2)
+        else:
+            base_m = round(bm_base, 2)
+
+        betas = get_target_betas("etf", code)
+        prop = propagate_commodity_impulses(
+            node_raw,
+            betas,
+            target_id=code,
+            vol_only_intensities=vol_only,
+            direct_shocks=etf_direct.get(code),
+        )
+        adj_m = round(max(-35.0, min(35.0, base_m + prop["total_val_adj_pct"])), 2)
+
+        assert abs((prop["macro_adj_pct"] + prop["micro_carry_adj_pct"] - prop["friction_haircut_pct"]) - prop["total_val_adj_pct"]) < 1e-6
+
+        # Action status (hard gold mutex + generalized high-premium buy-block across ALL commodity ETFs — M4!)
+        if is_gold and etf_locked:
+            action_status_zh = GOLD_LOCKED_ACTION_ZH
+            new_buy_allowed = False
+            target_tranche = 0.0
+            rp_max_wt = 0.0
+        elif lof_delist:
+            action_status_zh = "高溢价与退市高危（严禁场内追高）"
+            new_buy_allowed = False
+            target_tranche = 0.0
+            rp_max_wt = 0.0
+        elif (not is_gold) and high_prem_warn:
+            action_status_zh = "高溢价警戒（严禁追高）"
+            new_buy_allowed = False
+            target_tranche = 0.0
+            rp_max_wt = 0.0
+        elif is_gold:
+            action_status_zh = policy["action_status_zh"]
+            new_buy_allowed = True
+            target_tranche = float(policy["target_new_tranche_pct"])
+            rp_max_wt = float(policy["risk_parity_max_weight"])
+        else:
+            action_status_zh = _mispricing_label(adj_m)
+            new_buy_allowed = True
+            target_tranche = None
+            rp_max_wt = None
+
+        if is_gold and etf_locked:
+            assert not any(v in action_status_zh for v in GOLD_FORBIDDEN_BUY_VERBS)
+
+        raw_c5 = _fast_walkforward_conformal_cone(etf_bars, horizon=5, min_train=45)
+        raw_c20 = _fast_walkforward_conformal_cone(etf_bars, horizon=20, min_train=45)
+        bm_raw = bm_rec.get("_raw_cones") or {}
+        etf_vol = etf_stats.get("ann_vol_pct")
+        bm_vol = bm_rec.get("ann_vol_150d_pct")
+        vol_ratio = (
+            max(0.5, min(2.4, etf_vol / bm_vol))
+            if (etf_vol is not None and bm_vol is not None and bm_vol > 1.0)
+            else (miner_gold_lev if spec["is_miner"] else 1.0)
+        )
+        cones = {
+            "5d": _apply_factor_to_cone(
+                raw_c5 or bm_raw.get("5d"),
+                horizon=5,
+                drift_pct=prop["drift_5d_pct"],
+                vol_mult=prop["vol_multiplier"],
+                tail_skew=prop["tail_skew"],
+                scale_mult=1.0 if raw_c5 else vol_ratio,
+                source_note="native_etf_150d" if raw_c5 else "benchmark_scaled_520d",
+            ),
+            "20d": _apply_factor_to_cone(
+                raw_c20 or bm_raw.get("20d"),
+                horizon=20,
+                drift_pct=prop["drift_20d_pct"],
+                vol_mult=prop["vol_multiplier"],
+                tail_skew=prop["tail_skew"],
+                scale_mult=1.0 if raw_c20 else vol_ratio,
+                source_note="native_etf_150d" if raw_c20 else "benchmark_scaled_520d",
+            ),
+            "60d": _apply_factor_to_cone(
+                bm_raw.get("60d"),
+                horizon=60,
+                drift_pct=prop["drift_20d_pct"] * 1.45,
+                vol_mult=prop["vol_multiplier"],
+                tail_skew=prop["tail_skew"],
+                scale_mult=vol_ratio,
+                source_note="benchmark_scaled_520d",
+            ),
+        }
+
+        primary_driver_node = prop["top_drivers"][0]["node_id"] if prop["top_drivers"] else None
+
+        carry_dict: dict[str, Any] = {
+            "expense_ratio_pct": round(-fee_pct, 2),
+            "futures_roll_yield_ann_pct": round(roll_y, 2),
+            "margin_tbill_carry_pct": round(tbill_c, 2),
+            "expected_fx_drag_1y_pct": round(fx_c, 2),
+            "net_carry_ann_pct": net_carry,
+        }
+        if roll_note:
+            carry_dict["roll_proxy_note_zh"] = roll_note
+
+        out.append(
+            {
+                "code": code,
+                "name_zh": spec["name_zh"],
+                "asset_class": asset_class,
+                "sub_type": spec["sub_type"],
+                "region": spec["region"],
+                "channel": spec["channel"],
+                "currency": spec["currency"],
+                "underlying_benchmark": spec["underlying"],
+                "gold_locked": etf_locked,
+                "new_buy_allowed": new_buy_allowed,
+                "target_new_tranche_pct": target_tranche,
+                "risk_parity_max_weight": rp_max_wt,
+                "action_status_zh": action_status_zh,
+                "close": q.get("close") if q.get("close") is not None else etf_stats.get("last"),
+                "nav": q.get("nav"),
+                "nav_date": q.get("nav_date"),
+                "premium_pct": prem_pct,
+                "aum": q.get("aum"),
+                "ann_vol_150d_pct": etf_vol,
+                "annual_carry_drag": carry_dict,
+                "structural_frictions": {
+                    "iopv_haircut_pct": iopv_haircut,
+                    "high_premium_warning": high_prem_warn,
+                    "lof_delisting_risk": lof_delist,
+                    "lof_delisting_deadline": spec.get("lof_delisting_deadline"),
+                    "subscription_halted_since": spec.get("subscription_halted_since"),
+                    "broker_surveillance_until": spec.get("broker_surveillance_until"),
+                    "us_estate_tax_situs_risk": bool(spec["us_estate_tax_situs_risk"]),
+                    "miner_equity_beta": round(miner_eq_beta, 3),
+                    "miner_gold_leverage": round(miner_gold_lev, 3),
+                    "miner_gold_corr_150d": emp_g_corr,
+                    "miner_equity_corr_150d": emp_e_corr,
+                    "constituents_zh": spec.get("constituents_zh"),
+                },
+                "valuation": {
+                    "base_mispricing_pct": base_m,
+                    "macro_factor_adj_pct": prop["macro_adj_pct"],
+                    "carry_micro_adj_pct": prop["micro_carry_adj_pct"],
+                    "friction_haircut_pct": prop["friction_haircut_pct"],
+                    "total_val_adj_pct": prop["total_val_adj_pct"],
+                    "adjusted_mispricing_pct": adj_m,
+                    "adjusted_status_zh": _mispricing_label(adj_m),
+                    "primary_driver_node": primary_driver_node,
+                    "by_ring": prop["by_ring"],
+                    "top_drivers": prop["top_drivers"][:5],
+                },
+                "cones": cones,
+            }
+        )
+
+    assert all(e["gold_locked"] is gold_locked for e in out if e["asset_class"] == "gold")
+    return out
+
+
+def _evaluate_related_etfs_and_stocks(
+    state: dict[str, Any],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Cross-reference 5 related resource equity ETFs + 15 commodity issuers (20 stock listings)."""
+    policy = state["gold_policy"]
+    gold_locked = bool(policy["gold_locked"])
+    node_raw = state["node_raw_intensities"]
+    vol_only = state["vol_only_intensities"]
+    dd = state["_deep_dossiers"]
+    dd_stocks = dd.get("dossiers") or dd.get("stocks") or {}
+    if isinstance(dd_stocks, list):
+        dd_by_code = {str(s.get("code") or s.get("ticker")): s for s in dd_stocks if isinstance(s, dict)}
+    elif isinstance(dd_stocks, dict):
+        dd_by_code = {str(k): v for k, v in dd_stocks.items() if isinstance(v, dict)}
+    else:
+        dd_by_code = {}
+
+    related_etfs: list[dict[str, Any]] = []
+    for code, spec in RELATED_RESOURCE_EQUITY_ETFS.items():
+        betas = get_target_betas("etf", code)
+        prop = propagate_commodity_impulses(
+            node_raw, betas, target_id=code, vol_only_intensities=vol_only
+        )
+        related_etfs.append(
+            {
+                "code": code,
+                "name_zh": spec["name_zh"],
+                "fee_pct": spec["fee_pct"],
+                "complex": spec["complex"],
+                "gold_locked": False,
+                "macro_factor_adj_pct": prop["macro_adj_pct"],
+                "carry_micro_adj_pct": prop["micro_carry_adj_pct"],
+                "total_val_adj_pct": prop["total_val_adj_pct"],
+                "drift_20d_pct": prop["drift_20d_pct"],
+                "vol_multiplier": prop["vol_multiplier"],
+                "top_drivers": prop["top_drivers"][:4],
+            }
+        )
+
+    stocks_out: list[dict[str, Any]] = []
+    for sp in COMMODITY_STOCK_SPECS:
+        code = sp["code"]
+        mkt = sp["market"]
+        is_gold_exp = bool(sp["gold_exposed"])
+        stk_locked = gold_locked if is_gold_exp else False
+        betas = get_target_betas("stock", code)
+        direct_shocks = []
+        if stk_locked:
+            direct_shocks.append(
+                {
+                    "node_id": GOLD_RED_LIGHT_LOCK_NODE.node_id,
+                    "intensity": 1.0,
+                    "haircut_pct": 0.0,
+                    "label_zh": GOLD_LOCKED_ACTION_ZH,
+                    "reason_zh": "涉金矿企/金饰标的继承黄金互斥红灯锁（不扭曲公允估值）",
+                }
+            )
+        prop = propagate_commodity_impulses(
+            node_raw, betas, target_id=code, vol_only_intensities=vol_only, direct_shocks=direct_shocks
+        )
+        # C2.2: Exact market-prefixed dossier key lookup (`{market}:{code}`)!
+        dossier_key = f"{mkt}:{code}"
+        dossier_entry = dd_by_code.get(dossier_key) or dd_by_code.get(code) or dd_by_code.get(code.split(".")[0]) or {}
+        if stk_locked:
+            action_status_zh = GOLD_LOCKED_ACTION_ZH
+            new_buy_allowed = False
+            target_tranche = 0.0
+            assert not any(v in action_status_zh for v in GOLD_FORBIDDEN_BUY_VERBS)
+        else:
+            action_status_zh = _mispricing_label(prop["total_val_adj_pct"])
+            new_buy_allowed = True
+            target_tranche = None
+
+        stocks_out.append(
+            {
+                "code": code,
+                "dossier_key": dossier_key,
+                "issuer_id": sp["issuer_id"],
+                "name_zh": sp["name_zh"],
+                "market": mkt,
+                "complex": sp["complex"],
+                "gold_exposed": is_gold_exp,
+                "copper_cobalt_primary_carveout": bool(sp.get("copper_cobalt_primary_carveout", False)),
+                "gold_locked": stk_locked,
+                "new_buy_allowed": new_buy_allowed,
+                "target_new_tranche_pct": target_tranche,
+                "action_status_zh": action_status_zh,
+                "phantom_fv_penalty_pct": 0.0,
+                "dossier_present": bool(dossier_entry),
+                "note_zh": sp["note_zh"],
+                "macro_factor_adj_pct": prop["macro_adj_pct"],
+                "carry_micro_adj_pct": prop["micro_carry_adj_pct"],
+                "total_val_adj_pct": prop["total_val_adj_pct"],
+                "drift_5d_pct": prop["drift_5d_pct"],
+                "drift_20d_pct": prop["drift_20d_pct"],
+                "vol_multiplier": prop["vol_multiplier"],
+                "top_drivers": prop["top_drivers"][:4],
+            }
+        )
+
+    return related_etfs, stocks_out
+
+
+# ---------------------------------------------------------------------------
+# 6. Layer 4: Strictly PIT Causal Walk-Forward Ridge + Conformal Backtest (520d)
+# ---------------------------------------------------------------------------
+
+def run_commodity_pit_backtest(
+    stitched_universe: dict[str, Any],
+    *,
+    horizon: int = 5,
+    targets: Sequence[str] | None = None,
+    ridge_alpha: float = 8.0,
+    cost_bps: float = 15.0,
+) -> dict[str, Any]:
+    """Strictly Point-in-Time Causal Walk-Forward Backtest on the 520-day commodity archive.
+
+    Zero-Leakage & Clean-Feature Guarantees:
+      1. Strict publication lags: CFTC COT (+5d), EIA inventory (+5d), US Real Yield (+1d),
+         SHFE curve/warehouse (+1d), GLD tonnage signals (+2d).
+      2. H4: `f_roll` NEVER falls back to 20d price momentum before SHFE curves start (clean 0.0);
+         `cmd_XAU` routes directly to `gld_signals` (+2d lag) so the branch is live and non-dead.
+      3. Expanding-window feature standardization using strictly `<= t` observations only.
+      4. Continuous Ridge (`alpha=8.0`) fitted ONLY on matured horizons `u + horizon <= t`.
+      5. Sorted-quantile ACI conformal cones + HLN Student-t DM test with `effective_blocks < 4` suppression.
+      6. Gold benchmarks enforce `position = 0.0` during historical Tier-0 red-light sessions
+         (lagged `DFII10 > 2.72%`).
+    """
+    archive = stitched_universe["archive"]
+    stitched_bm = stitched_universe["stitched_benchmarks"]
+    target_list = list(targets) if targets is not None else list(BACKTEST_FEATURE_MAP.keys())
+
+    ry_pts = archive.get("real_yield_series") or []
+    ry_dates = [str(d)[:10] for d, _ in ry_pts]
+    ry_vals = [float(v) for _, v in ry_pts]
+
+    cot_series: dict[str, tuple[list[str], list[float]]] = {}
+    for cid, cinfo in (archive.get("cot") or {}).items():
+        hist = cinfo.get("history") or []
+        cot_series[cid] = ([str(r[0])[:10] for r in hist], [float(r[2]) for r in hist])
+
+    shfe_roll_series: dict[str, tuple[list[str], list[float]]] = {}
+    for prod, pts in ((archive.get("shfe_curves") or {}).get("history") or {}).items():
+        shfe_roll_series[prod] = ([str(r[0])[:10] for r in pts], [float(r[1]) for r in pts])
+
+    shfe_wh_series: dict[str, tuple[list[str], list[float]]] = {}
+    for prod, pts in ((archive.get("shfe_warehouses") or {}).get("history") or {}).items():
+        shfe_wh_series[prod] = ([str(r[0])[:10] for r in pts], [float(r[1]) for r in pts])
+
+    gas_hist = (archive.get("gas_inventory") or {}).get("history") or []
+    gas_dates = [str(r[0])[:10] for r in gas_hist]
+    gas_vals = [float(r[1]) for r in gas_hist]
+
+    gld_sig = archive.get("gld_signals") or []
+    gld_dates = [str(r[0])[:10] for r in gld_sig]
+    gld_vals = [1.0 if r[1] else -1.0 for r in gld_sig]
+
+    out_targets: list[dict[str, Any]] = []
+
+    for bid in target_list:
+        bars = stitched_bm.get(bid) or []
+        if len(bars) < 160 + horizon:
+            continue
+        cot_id, shfe_prod, aux_key = BACKTEST_FEATURE_MAP.get(bid, (None, None, None))
+        is_gold_bm = bid in ("cmd_XAU", "cmd_GC", "cmd_AU0", "cmd_Au9999", "cmd_AuTD")
+
+        rv, rets = risk_cones.rogers_satchell_daily_var(bars)
+        n_bars = len(bars)
+        closes = [float(b[4]) for b in bars]
+        dates = [str(b[0])[:10] for b in bars]
+
+        raw_feats: list[list[float]] = []
+        lagged_ry_level: list[float | None] = []
+        cot_d, cot_v = cot_series.get(cot_id or "", ([], []))
+        roll_d, roll_v = shfe_roll_series.get(shfe_prod or "", ([], []))
+        wh_d, wh_v = shfe_wh_series.get(shfe_prod or "", ([], []))
+        gld_signal_obs = 0
+
+        for t in range(n_bars):
+            d_t = dates[t]
+            # H4: Pure lagged SHFE roll yield (+1d); clean 0.0 when unavailable (NO price-return substitution!)
+            _, rv_roll = _lagged_lookup(roll_d, roll_v, d_t, LAG_SHFE_DAYS)
+            f_roll = rv_roll if rv_roll is not None else 0.0
+
+            # Feature 2: Vol-scaled TSMOM (60d/120d blend strictly <= t)
+            if t >= 65:
+                r60 = math.log(closes[t] / closes[t - 60]) * (252.0 / 60.0)
+                r120 = math.log(closes[t] / closes[t - 120]) * (252.0 / 120.0) if t >= 120 else r60
+                window_r = rets[max(0, t - 60) : t]
+                sd_ann = math.sqrt(sum(r * r for r in window_r) / max(1, len(window_r))) * math.sqrt(252.0)
+                f_tsmom = max(-3.0, min(3.0, (0.5 * r60 + 0.5 * r120) / max(0.08, sd_ann)))
+            else:
+                f_tsmom = 0.0
+
+            # Feature 3: Strictly lagged scarcity/flow z-score (GLD +2d / EIA gas +5d / SHFE WH +1d)
+            f_inv = 0.0
+            if aux_key == "gld_signals" and gld_dates:
+                _, gsig = _lagged_lookup(gld_dates, gld_vals, d_t, LAG_GLD_DAYS)
+                if gsig is not None:
+                    f_inv = gsig
+                    gld_signal_obs += 1
+            elif aux_key == "gas_inventory":
+                ig, gv = _lagged_lookup(gas_dates, gas_vals, d_t, LAG_EIA_INV_DAYS)
+                if ig >= 10 and gv is not None:
+                    hist_g = gas_vals[: ig + 1]
+                    mu_g = sum(hist_g) / len(hist_g)
+                    sd_g = math.sqrt(sum((x - mu_g) ** 2 for x in hist_g) / max(1, len(hist_g) - 1))
+                    f_inv = max(-3.0, min(3.0, -(gv - mu_g) / sd_g)) if sd_g > 1e-9 else 0.0
+            elif shfe_prod and wh_d:
+                iw, wv = _lagged_lookup(wh_d, wh_v, d_t, LAG_SHFE_DAYS)
+                if iw >= 10 and wv is not None:
+                    hist_w = wh_v[: iw + 1]
+                    mu_w = sum(hist_w) / len(hist_w)
+                    sd_w = math.sqrt(sum((x - mu_w) ** 2 for x in hist_w) / max(1, len(hist_w) - 1))
+                    f_inv = max(-3.0, min(3.0, -(wv - mu_w) / sd_w)) if sd_w > 1e-9 else 0.0
+
+            # Feature 4: Strictly lagged (+5d) COT contrarian nonlinearity on expanding percentile
+            ic, cv = _lagged_lookup(cot_d, cot_v, d_t, LAG_COT_DAYS)
+            if ic >= 10 and cv is not None:
+                hist_c = cot_v[: ic + 1]
+                pct = 100.0 * sum(1 for x in hist_c if x <= cv) / len(hist_c)
+                f_cot = math.tanh((50.0 - pct) / 28.0)
+                if pct >= 85.0:
+                    f_cot -= 0.45 * ((pct - 85.0) / 15.0)
+                elif pct <= 15.0:
+                    f_cot += 0.45 * ((15.0 - pct) / 15.0)
+            else:
+                f_cot = 0.0
+
+            # Feature 5: Strictly lagged (+1d) 20d drop in US 10Y Real Yield
+            ir, r_now = _lagged_lookup(ry_dates, ry_vals, d_t, LAG_REAL_YIELD_DAYS)
+            lagged_ry_level.append(r_now)
+            if ir >= 20 and r_now is not None:
+                f_ry = max(-2.5, min(2.5, -(r_now - ry_vals[ir - 20]) / 0.25))
+            else:
+                f_ry = 0.0
+
+            raw_feats.append([f_roll, f_tsmom, f_inv, f_cot, f_ry])
+
+        p = 6
+        xtx = [[0.0] * p for _ in range(p)]
+        xty = [0.0] * p
+        feat_sum = [0.0] * 5
+        feat_sq = [0.0] * 5
+        feat_n = 0
+        std_feats: list[list[float] | None] = [None] * n_bars
+        next_train_u = 65
+        train_n = 0
+
+        pending_m: list[tuple[int, float, float, float]] = []
+        settled_z_m: list[float] = []
+        aci_m = 1.0
+        eta = 0.05
+
+        crps_model: list[float] = []
+        crps_rw: list[float] = []
+        brier_probs: list[float] = []
+        brier_outcomes: list[int] = []
+        cov80_hits = 0
+        cov90_hits = 0
+        econ_positions: list[float] = []
+        econ_returns: list[float] = []
+        weights: list[float] = [0.0] * p
+
+        for t in range(65, n_bars - horizon):
+            rf = raw_feats[t]
+            feat_n += 1
+            for j in range(5):
+                feat_sum[j] += rf[j]
+                feat_sq[j] += rf[j] * rf[j]
+            x_t = [1.0]
+            for j in range(5):
+                mu = feat_sum[j] / feat_n
+                var = max(0.0, feat_sq[j] / feat_n - mu * mu)
+                sd = math.sqrt(var)
+                z_j = max(-3.0, min(3.0, (rf[j] - mu) / sd)) if sd > 1e-6 else 0.0
+                x_t.append(z_j)
+            std_feats[t] = x_t
+
+            still_m: list[tuple[int, float, float, float]] = []
+            for s_idx, z_val, lo_v, hi_v in pending_m:
+                if s_idx <= t:
+                    settled_z_m.append(z_val)
+                    miss = 1.0 if (z_val < lo_v or z_val > hi_v) else 0.0
+                    aci_m = max(0.65, min(1.85, aci_m * math.exp(eta * (miss - 0.20))))
+                else:
+                    still_m.append((s_idx, z_val, lo_v, hi_v))
+            pending_m = still_m
+
+            train_end = t - horizon
+            while next_train_u <= train_end:
+                xu = std_feats[next_train_u]
+                if xu is not None:
+                    yu = math.log(closes[next_train_u + horizon] / closes[next_train_u])
+                    for j in range(p):
+                        xj = xu[j]
+                        xty[j] += xj * yu
+                        for k in range(j, p):
+                            xtx[j][k] += xj * xu[k]
+                    train_n += 1
+                next_train_u += 1
+
+            if train_n >= 30 and ((t - 65) % 5 == 0 or t == n_bars - horizon - 1):
+                mat = [[0.0] * p for _ in range(p)]
+                for j in range(p):
+                    for k in range(j, p):
+                        mat[j][k] = xtx[j][k]
+                        mat[k][j] = xtx[j][k]
+                    mat[j][j] += 1e-6 if j == 0 else ridge_alpha
+                weights = multifactor_ridge.cholesky_solve(mat, xty)
+
+            v5 = sum(rv[t - 5 : t]) / 5.0
+            v20 = sum(rv[t - 20 : t]) / 20.0
+            sig_h = max(0.005, math.sqrt(max(1e-8, (0.45 * v5 + 0.55 * v20) * horizon)))
+
+            raw_pred = sum(wj * xj for wj, xj in zip(weights, x_t)) if train_n >= 30 else 0.0
+            drift_cap = 1.2 * sig_h
+            eff_mu = max(-drift_cap, min(drift_cap, raw_pred)) * DRIFT_SHRINK
+
+            q_z, _ = risk_cones._blended_conformal_quantiles(sorted(settled_z_m[-120:]), horizon=horizon, aci_scale=aci_m)
+            q_map = {q: eff_mu + q_z[q] * sig_h for q in risk_cones.QUANTILE_LEVELS}
+
+            y_real = math.log(closes[t + horizon] / closes[t])
+
+            if t >= 120 and len(settled_z_m) >= 15:
+                crps_model.append(scoring.crps_from_quantiles(y_real, q_map))
+                past_20_r = rets[max(0, t - 20) : t]
+                mu20 = sum(past_20_r) / len(past_20_r)
+                sd20 = math.sqrt(max(1e-8, sum((r - mu20) ** 2 for r in past_20_r) / max(1, len(past_20_r) - 1)))
+                crps_rw.append(scoring.crps_gaussian(y_real, 0.0, sd20 * math.sqrt(horizon)))
+
+                if q_map[0.10] <= y_real <= q_map[0.90]:
+                    cov80_hits += 1
+                if q_map[0.05] <= y_real <= q_map[0.95]:
+                    cov90_hits += 1
+
+                p_pos = 0.5 * (1.0 + math.erf(eff_mu / (max(1e-6, sig_h) * math.sqrt(2.0))))
+                brier_probs.append(max(0.05, min(0.95, p_pos)))
+                brier_outcomes.append(1 if y_real > 0.0 else 0)
+
+                if (t - 120) % horizon == 0:
+                    ry_lag = lagged_ry_level[t]
+                    if is_gold_bm and ry_lag is not None and ry_lag > 2.72:
+                        pos = 0.0
+                    else:
+                        pos = max(0.0, min(1.0, (p_pos - 0.45) / 0.20))
+                    econ_positions.append(pos)
+                    econ_returns.append(math.exp(y_real) - 1.0)
+
+            z_res = (y_real - eff_mu) / sig_h
+            pending_m.append((t + horizon, z_res, q_z[0.10], q_z[0.90]))
+
+        n_obs = len(crps_model)
+        if n_obs < 25:
+            continue
+        mean_m = sum(crps_model) / n_obs
+        mean_b = sum(crps_rw) / n_obs
+        dm_hln = _compute_hln_dm(crps_model, crps_rw, horizon=horizon)
+        brier = scoring.brier_decomposition(brier_probs, brier_outcomes, n_bins=8)
+        econ = (
+            scoring.net_economic_pnl(
+                econ_positions, econ_returns, cost_bps=cost_bps, periods_per_year=252.0 / horizon
+            )
+            if econ_positions
+            else None
+        )
+
+        out_targets.append(
+            {
+                "id": bid,
+                "horizon_sessions": horizon,
+                "n_obs": n_obs,
+                "effective_blocks": dm_hln["effective_blocks"],
+                "mean_crps_model": round(mean_m, 6),
+                "mean_crps_rw_bench": round(mean_b, 6),
+                "crps_skill_vs_rw_pct": round(dm_hln["skill_pct"], 2),
+                "coverage_80_pct": round(100.0 * cov80_hits / n_obs, 2),
+                "coverage_90_pct": round(100.0 * cov90_hits / n_obs, 2),
+                "dm_t_stat_hln": dm_hln["dm_t_stat_hln"],
+                "dm_p_value_hln": dm_hln["dm_p_value_hln"],
+                "dm_suppressed_reason": dm_hln["dm_suppressed_reason"],
+                "gld_signal_obs_used": gld_signal_obs,
+                "brier_decomposition": brier,
+                "net_economic_pnl": econ,
+                "gold_red_light_rule_applied": is_gold_bm,
+            }
+        )
+
+    avg_cov80 = (
+        round(sum(t["coverage_80_pct"] for t in out_targets) / len(out_targets), 2)
+        if out_targets
+        else None
+    )
+    avg_cov90 = (
+        round(sum(t["coverage_90_pct"] for t in out_targets) / len(out_targets), 2)
+        if out_targets
+        else None
+    )
+    avg_skill = (
+        round(sum(t["crps_skill_vs_rw_pct"] for t in out_targets) / len(out_targets), 2)
+        if out_targets
+        else None
+    )
+    return {
+        "horizon_sessions": horizon,
+        "publication_lags_days": {
+            "cftc_cot": LAG_COT_DAYS,
+            "eia_inventory": LAG_EIA_INV_DAYS,
+            "treasury_real_yield": LAG_REAL_YIELD_DAYS,
+            "shfe_curve_warehouse": LAG_SHFE_DAYS,
+            "gld_tonnes": LAG_GLD_DAYS,
+        },
+        "summary": {
+            "targets_evaluated": len(out_targets),
+            "avg_coverage_80_pct": avg_cov80,
+            "avg_coverage_90_pct": avg_cov90,
+            "avg_crps_skill_vs_rw_pct": avg_skill,
+        },
+        "targets": out_targets,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 7. Public Entry Point
+# ---------------------------------------------------------------------------
+
+def evaluate_commodities_panoramic(
+    repo_root: Path | str,
+    include_backtest: bool = True,
+    include_live_fetch: bool = False,
+    *,
+    as_of_override: str | None = None,
+) -> dict[str, Any]:
+    """Run the complete 4-layer Gold, Precious Metals & Global Commodities evaluation engine."""
+    repo = Path(repo_root).resolve()
+    state = build_commodity_causal_state(
+        repo,
+        include_live_fetch=include_live_fetch,
+        as_of_override=as_of_override,
+    )
+
+    gold_layer1 = _evaluate_gold_layer1(state)
+    benchmarks_list, benchmarks_by_id = _evaluate_17_benchmarks(state, gold_layer1)
+    etfs_list = _evaluate_17_etfs(state, benchmarks_by_id)
+    related_etfs, commodity_stocks = _evaluate_related_etfs_and_stocks(state)
+
+    for b in benchmarks_list:
+        b.pop("_raw_cones", None)
+
+    backtest_out: dict[str, Any] | None = None
+    if include_backtest:
+        backtest_out = {
+            "horizon_5d": run_commodity_pit_backtest(state["_stitched"], horizon=5),
+            "horizon_20d": run_commodity_pit_backtest(state["_stitched"], horizon=20),
+        }
+
+    unique_issuers = len({s["issuer_id"] for s in commodity_stocks})
+    gold_etf_count = sum(1 for e in etfs_list if e["asset_class"] == "gold")
+    cmd_etf_count = sum(1 for e in etfs_list if e["asset_class"] == "commodity")
+
+    return {
+        "schema_version": 2,
+        "module": "commodities_panoramic",
+        "edition_id": state["edition_id"],
+        "as_of_date": state["as_of_date"],
+        "as_of_short": state["as_of_short"],
+        "gold_locked": state["gold_locked"],
+        "coverage": {
+            "benchmarks": len(benchmarks_list),
+            "etfs_total": len(etfs_list),
+            "etfs_gold": gold_etf_count,
+            "etfs_commodity": cmd_etf_count,
+            "related_resource_equity_etfs": len(related_etfs),
+            "commodity_issuers": unique_issuers,
+            "commodity_stock_listings": len(commodity_stocks),
+            "dossiers_matched": sum(1 for s in commodity_stocks if s["dossier_present"]),
+            "factor_graph_nodes": len(COMMODITY_FACTOR_NODES),
+            "active_factor_nodes": len(state["active_nodes"]),
+            "upcoming_vol_only_events": len(state["upcoming_calendar_events"]),
+        },
+        "data_provenance": {
+            "archive_sha256": state["_stitched"]["archive"]["archive_sha256"],
+            "sge_same_ts_premium_rmb": state["sge_same_ts_premium_rmb"],
+            "eia_fallback_mode": state["_stitched"]["eia_fallback"]["mode"],
+            "eia_archive_429_issues": state["_stitched"]["eia_fallback"]["archive_api_429_issues"],
+            "btc_liquidity_canary": state["btc_liquidity_canary"],
+            "g4_hike_probs": state["g4_hike_probs"],
+            "tips_coupling": state["tips_coupling"],
+            "caveats": state["caveats"],
+        },
+        "layer1_gold_valuation_and_policy": gold_layer1,
+        "active_factor_radar": state["active_nodes"],
+        "upcoming_calendar_vol_events": state["upcoming_calendar_events"],
+        "benchmarks": benchmarks_list,
+        "etfs": etfs_list,
+        "related_resource_equity_etfs": related_etfs,
+        "commodity_stocks": commodity_stocks,
+        "causal_backtest": backtest_out,
+    }

@@ -2,15 +2,32 @@
 
 from __future__ import annotations
 
-from . import ashare_fundamentals, cboe, cffex, fiscal_data, fred, http, lbma, regional_spillover
+from . import (
+    ashare_fundamentals,
+    cboe,
+    cffex,
+    eia_fallback,
+    fiscal_data,
+    fred,
+    hk_fundamentals,
+    http,
+    lbma,
+    non_us_fundamentals,
+    regional_spillover,
+    us_fundamentals,
+)
 
 __all__ = [
     "ashare_fundamentals",
     "cboe",
     "cffex",
+    "eia_fallback",
     "fiscal_data",
     "fred",
+    "hk_fundamentals",
     "http",
     "lbma",
+    "non_us_fundamentals",
     "regional_spillover",
+    "us_fundamentals",
 ]

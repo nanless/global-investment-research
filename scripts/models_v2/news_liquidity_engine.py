@@ -51,6 +51,26 @@ def _safe_float(val: Any) -> float | None:
     return None
 
 
+def _parse_prob_midpoint(val: Any) -> float | None:
+    """Parse numeric or Chinese probability range strings like '76%–80%（市场定价参考）' -> 78.0."""
+    direct = _safe_float(val)
+    if direct is not None:
+        return direct
+    if not isinstance(val, str):
+        return None
+    text = val.strip()
+    m_range = re.search(r"(\d+(?:\.\d+)?)\s*%?\s*[–—\-~～至]\s*(\d+(?:\.\d+)?)\s*%", text)
+    if m_range:
+        lo, hi = float(m_range.group(1)), float(m_range.group(2))
+        if math.isfinite(lo) and math.isfinite(hi):
+            return 0.5 * (lo + hi)
+    m_single = re.search(r"(\d+(?:\.\d+)?)\s*%", text)
+    if m_single:
+        v = float(m_single.group(1))
+        return v if math.isfinite(v) else None
+    return None
+
+
 def _first_valid(*vals: float | None) -> float | None:
     for v in vals:
         if v is not None:
@@ -440,11 +460,11 @@ def extract_liquidity_and_spillover_signals(
             "us_private_credit",
         )
 
-    # 4. EU / UK Central Bank Hawkishness (ECB/BOE hike probabilities from gold_snapshot!)
-    ecb_prob = _safe_float(gold_snapshot.get("ecb_dec_hike_prob") or gold_snapshot.get("ecb_dec_hike_prob_pct"))
-    boe_prob = _safe_float(gold_snapshot.get("boe_dec_hike_prob") or gold_snapshot.get("boe_dec_hike_prob_pct"))
+    # 4. EU / UK / JP Central Bank Hawkishness & EU TTF Gas Shock (range-string safe!)
+    ecb_prob = _parse_prob_midpoint(gold_snapshot.get("ecb_dec_hike_prob") or gold_snapshot.get("ecb_dec_hike_prob_pct"))
+    boe_prob = _parse_prob_midpoint(gold_snapshot.get("boe_dec_hike_prob") or gold_snapshot.get("boe_dec_hike_prob_pct"))
+    boj_prob = _parse_prob_midpoint(gold_snapshot.get("boj_dec_hike_prob") or gold_snapshot.get("boj_dec_hike_prob_pct"))
     if ecb_prob is not None or boe_prob is not None:
-        # Handle string range or percent; if >50% hike pricing -> hawkish global rate pressure
         vals = [x for x in (ecb_prob, boe_prob) if x is not None]
         avg_p = sum(vals) / len(vals)
         if avg_p >= 55.0:
@@ -452,10 +472,29 @@ def extract_liquidity_and_spillover_signals(
                 "EU_UK_GLOBAL_CB_RATES",
                 min(0.95, (avg_p - 45.0) / 55.0),
                 "quant:ecb_boe_rates",
-                f"欧/英央行加息定价偏鹰（均值 {avg_p:.0f}%）",
+                f"欧/英央行加息定价偏鹰（均值 {avg_p:.1f}%）",
                 "非美发达央行维持紧缩抬升全球无风险利率底与欧洲外需约束",
                 "eu_uk_cb",
             )
+    if boj_prob is not None and boj_prob >= 60.0:
+        _emit(
+            "JP_CARRY_BOJ_SHOCK",
+            min(0.90, (boj_prob - 45.0) / 50.0),
+            "quant:boj_hike_odds",
+            f"日本央行加息市场定价偏高（{boj_prob:.1f}%）",
+            "日债收益率上行与潜在日元套息平仓压制全球风险偏好",
+            "boj_hike_prob",
+        )
+    ttf_gas = _safe_float(gold_snapshot.get("ttf_gas_eur"))
+    if ttf_gas is not None and ttf_gas >= 45.0:
+        _emit(
+            "EU_ENERGY_GRID_DEMAND",
+            min(1.10, (ttf_gas - 35.0) / 45.0),
+            "quant:eu_ttf_gas",
+            f"欧洲TTF天然气冲高至 €{ttf_gas:.1f}/MWh",
+            "欧洲能源成本高位抬升电网/储能出海需求，同时挤压欧系制造业利润",
+            "eu_ttf_gas",
+        )
 
     # 5. China Interbank Liquidity (PBOC OMO + AAA credit spread) & Long Bond Curve (decoupled!)
     pboc_net = _safe_float(a_sh.get("pboc_total_net_100m"))
@@ -716,6 +755,10 @@ def extract_liquidity_and_spillover_signals(
         "nsei_20d_pct": round(nsei_20d, 2) if nsei_20d is not None else None,
         "oil_20d_pct": round(oil_20d, 2) if oil_20d is not None else None,
         "copper_20d_pct": round(cu_20d, 2) if cu_20d is not None else None,
+        "ecb_hike_prob_pct": round(ecb_prob, 1) if ecb_prob is not None else None,
+        "boe_hike_prob_pct": round(boe_prob, 1) if boe_prob is not None else None,
+        "boj_hike_prob_pct": round(boj_prob, 1) if boj_prob is not None else None,
+        "ttf_gas_eur": round(ttf_gas, 2) if ttf_gas is not None else None,
         "gold_locked": gold_locked,
     }
     return shocks, snapshot_metrics

@@ -1,0 +1,327 @@
+"""End-to-end regression tests for Phase P5: All-Asset Global Causal Valuation & Prediction.
+
+Covers all 5 newly engineered asset universes plus the unified orchestrator & portal panel:
+  - Track P5-1: US Equities & Cross-Border US ETFs (8 indices, 11 GICS, 61 ETFs, 80 stocks)
+  - Track P5-2: Hong Kong Equities & Cross-Border HK ETFs (5 indices, 12 sectors, 35 ETFs, 75 stocks)
+  - Track P5-3: Non-US Global Satellites (9+1 indices, 17 regional/global ETFs)
+  - Track P5-4: Gold, Precious Metals & Global Commodities (17 benchmarks, 17 ETFs, 20 stocks)
+  - Track P5-5: Sovereign Bonds, Credit, Convertibles, REITs, Cash & All 12 Personal Channels
+  - Track P5-6: Unified `global_all_assets` Orchestrator + `global_all_asset_panel` Portal Renderer
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+import re
+import subprocess
+import sys
+import unittest
+
+from scripts import run_realtime_evaluation
+from scripts.models_v2 import (
+    channel_scorer_v2,
+    commodity_valuation,
+    fixed_income_valuation,
+    global_satellite_valuation,
+    hk_valuation,
+    us_valuation,
+)
+from scripts.providers import non_us_fundamentals
+from scripts.site_builder import render_global_all_asset_panel
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
+    def test_p5_1_us_panoramic_indices_sectors_etfs_stocks_and_compliance(self) -> None:
+        res = us_valuation.evaluate_us_panoramic(REPO_ROOT, include_backtest=True)
+        self.assertEqual(len(res["indices"]), 8)
+        self.assertEqual(len(res["sectors"]), 11)
+        self.assertGreaterEqual(len(res["etfs"]), 58)
+        self.assertEqual(len(res["stocks"]), 80)
+
+        # 100% exact 3-leg additive bridge across all layers
+        for grp in (res["indices"], res["sectors"], res["etfs"], res["stocks"]):
+            for row in grp:
+                lhs = row["liquidity_val_adj_pct"] + row["news_spillover_val_adj_pct"] - row["haircut_adj_pct"]
+                self.assertLessEqual(abs(lhs - row["total_val_adj_pct"]), 0.03, row.get("code") or row.get("ticker"))
+
+        idx_map = {x["code"]: x for x in res["indices"]}
+        self.assertIsNone(idx_map["VIX"]["est_fwd_pe"])
+        self.assertEqual(idx_map["VIX"]["erp_shift_bp"], 0.0)
+        # Cross-sectional realism: DJI less stretched than NDX & SOX
+        self.assertGreater(idx_map["DJI"]["adjusted_mispricing_pct"], idx_map["NDX"]["adjusted_mispricing_pct"])
+        self.assertGreater(idx_map["DJI"]["adjusted_mispricing_pct"], idx_map["SOX"]["adjusted_mispricing_pct"])
+
+        etf_map = {x["code"]: x for x in res["etfs"]}
+        for gcode in ("GLD", "GLDM", "IAUM", "IGLN"):
+            self.assertEqual(etf_map[gcode]["div_yield_pct"], 0.0, gcode)
+            self.assertTrue(etf_map[gcode]["gold_locked"], gcode)
+            self.assertFalse(etf_map[gcode]["new_buy_allowed"], gcode)
+        self.assertFalse(etf_map["IB01"]["us_estate_tax_flag"])
+        self.assertTrue(etf_map["VOO"]["us_estate_tax_flag"])
+
+        stk_map = {x["ticker"]: x for x in res["stocks"]}
+        self.assertEqual(len(stk_map["JPM"]["live_sec_filings"]), 0)  # 424B2 filtered as noise
+        self.assertFalse(stk_map["MSTR"]["new_buy_allowed"])
+        self.assertFalse(stk_map["COIN"]["new_buy_allowed"])
+        self.assertTrue(stk_map["NEM"]["gold_locked"])
+        self.assertFalse(stk_map["NEM"]["new_buy_allowed"])
+        self.assertTrue(stk_map["FCX"]["gold_locked"])
+        self.assertTrue(stk_map["MU"]["peak_cycle_guard"])
+        self.assertTrue(stk_map["COST"]["pseudo_defensive_guard"])
+        self.assertEqual(stk_map["EQIX"]["pe_basis"], "reit_affo_only")
+        self.assertGreater(stk_map["CVX"]["adjusted_mispricing_pct"], 0.0)
+        self.assertLess(stk_map["PLTR"]["adjusted_mispricing_pct"], -15.0)
+
+        # All 7 equity US indices covered in backtest (incl. IXIC)
+        bt_codes = {t["code"] for t in res["causal_backtest"]["horizon_5d"]["targets"]}
+        self.assertIn("IXIC", bt_codes)
+        self.assertEqual(len(bt_codes), 7)
+
+    def test_p5_2_hk_panoramic_dual_denominator_tax_ah_filings_and_delisted_guard(self) -> None:
+        res = hk_valuation.evaluate_hk_panoramic(REPO_ROOT, include_backtest=True)
+        self.assertEqual(len(res["indices"]), 5)
+        self.assertEqual(len(res["sectors"]), 12)
+        self.assertEqual(len(res["etfs"]), 35)
+        self.assertEqual(len(res["stocks"]), 75)
+        self.assertTrue(res["delisted_guard"]["active_pool_clean"])
+        self.assertGreater(res["quant_metrics"]["turnover_hkd_yi"], 2500.0)  # 3,198.7亿港元 (not 319.87!)
+
+        # All 12 sectors have non-null PE & PB
+        for sec in res["sectors"]:
+            self.assertIsNotNone(sec["pe"], sec["code"])
+            self.assertIsNotNone(sec["pb"], sec["code"])
+
+        idx_map = {x["code"]: x for x in res["indices"]}
+        self.assertIsNone(idx_map["HSAHP"]["est_pe"])
+
+        etf_map = {x["code"]: x for x in res["etfs"]}
+        for gcode in ("02840", "03081"):
+            self.assertTrue(etf_map[gcode]["gold_locked"])
+            self.assertFalse(etf_map[gcode]["new_buy_allowed"])
+            self.assertGreater(etf_map[gcode]["base_mispricing_pct"], 0.0)  # zero phantom -6.5% FV penalty
+        self.assertAlmostEqual(etf_map["513130"]["look_through_ter_pct"], 1.29, places=2)
+        self.assertTrue(etf_map["03416"]["roc_warning"])
+        self.assertFalse(etf_map["513970"]["is_dividend_etf"])
+
+        stk_map = {x["ticker"]: x for x in res["stocks"]}
+        self.assertNotIn("00011.HK", stk_map)
+        self.assertLess(stk_map["02888.HK"]["pb_est"], 3.0)  # fixed PBT +29% false regex!
+        for rc in ("00836.HK", "00883.HK", "00941.HK", "01378.HK"):
+            self.assertAlmostEqual(stk_map[rc]["tau_sb"], 0.72, places=2)
+        self.assertAlmostEqual(stk_map["00728.HK"]["tau_sb"], 0.80, places=2)
+        for inv in ("03750.HK", "02359.HK", "03968.HK"):
+            self.assertLess(stk_map[inv]["ah_parity_adj_pct"], 0.0)
+        self.assertIsNone(stk_map["00823.HK"]["stock_pe"])
+        self.assertIsNone(stk_map["06823.HK"]["stock_pe"])
+        self.assertTrue(stk_map["01929.HK"]["gold_locked"])
+        self.assertFalse(stk_map["01929.HK"]["new_buy_allowed"])
+        self.assertFalse(stk_map["03993.HK"]["gold_locked"])
+        self.assertTrue(stk_map["03993.HK"]["gold_sensitive"])
+        self.assertGreaterEqual(res["disclosures"]["stocks_with_filings"], 16)
+
+    def test_p5_3_non_us_satellites_lookthrough_fx_regime_switch_and_backtest(self) -> None:
+        self.assertEqual(non_us_fundamentals.parse_prob_midpoint("12月加息概率约78%"), 78.0)
+        self.assertEqual(non_us_fundamentals.parse_prob_midpoint("76%–80%（市场定价参考）"), 78.0)
+
+        res = global_satellite_valuation.evaluate_global_satellites_panoramic(REPO_ROOT, include_backtest=True)
+        self.assertEqual(len(res["indices"]), 9)
+        self.assertIsInstance(res["saudi_benchmark"], dict)
+        self.assertEqual(len(res["etfs"]), 17)
+        self.assertAlmostEqual(res["central_bank_hike_probs"]["boj_dec_hike_prob_pct"], 78.0, places=1)
+        self.assertAlmostEqual(res["central_bank_hike_probs"]["ecb_dec_hike_prob_pct"], 93.5, places=1)
+
+        etf_map = {e["code"]: e for e in res["etfs"]}
+        # 520580 has ZERO TW/KR/JP weights; VWO has ZERO KR vs IEMG ~12% KR
+        w520580 = etf_map["520580"]["country_weights"]
+        self.assertEqual(w520580.get("TW", 0.0), 0.0)
+        self.assertEqual(w520580.get("KR", 0.0), 0.0)
+        self.assertEqual(w520580.get("JP", 0.0), 0.0)
+        self.assertEqual(etf_map["VWO"]["country_weights"].get("KR", 0.0), 0.0)
+        self.assertGreater(etf_map["IEMG"]["country_weights"].get("KR", 0.0), 0.08)
+
+        # Universal negative unhedged FX translation on multi-country ETFs
+        for code in ("159687", "VXUS", "VT", "VWRA", "SWDA"):
+            self.assertLess(etf_map[code]["active_node_betas"]["JP_USDJPY_EXPORTER_TRANSLATION"], 0.0, code)
+        self.assertFalse(etf_map["VWRA"]["us_estate_tax_60k_risk"])
+        self.assertFalse(etf_map["SWDA"]["us_estate_tax_60k_risk"])
+        self.assertTrue(etf_map["VT"]["us_estate_tax_60k_risk"])
+
+        # Pairwise dominance & high-risk blocks
+        self.assertGreater(etf_map["513800"]["adjusted_mispricing_pct"], etf_map["513520"]["adjusted_mispricing_pct"])
+        self.assertGreater(etf_map["159561"]["adjusted_mispricing_pct"], etf_map["513030"]["adjusted_mispricing_pct"])
+        self.assertTrue(etf_map["513520"]["high_risk_blocked"])
+        self.assertTrue(etf_map["513310"]["high_risk_blocked"])
+        self.assertTrue(etf_map["164824"]["high_risk_blocked"])
+
+        # Saudi Regime B (shipping war negative oil beta) vs Regime A override
+        self.assertEqual(etf_map["520830"]["saudi_oil_regime"]["oil_beta"], -0.55)
+        res_reg_a = global_satellite_valuation.evaluate_global_satellites_panoramic(
+            REPO_ROOT, include_backtest=False, regime_overrides={"shipping_chokepoint": False}
+        )
+        etf_a = {e["code"]: e for e in res_reg_a["etfs"]}
+        self.assertEqual(etf_a["520830"]["saudi_oil_regime"]["oil_beta"], 0.85)
+
+        bt_sm = res["causal_backtest"]["summary"]
+        self.assertTrue(bt_sm["all_quantiles_sorted"])
+        self.assertTrue(bt_sm["all_5d_cov80_in_72_88"])
+        self.assertTrue(bt_sm["all_20d_cov80_in_65_86"])
+
+    def test_p5_4_gold_commodities_mutex_17_benchmarks_17_etfs_and_pit_backtest(self) -> None:
+        res = commodity_valuation.evaluate_commodities_panoramic(REPO_ROOT, include_backtest=True)
+        self.assertEqual(len(res["benchmarks"]), 17)
+        self.assertEqual(len(res["etfs"]), 17)
+        self.assertEqual(len(res["commodity_stocks"]), 20)
+        self.assertTrue(all(s["dossier_present"] for s in res["commodity_stocks"]))
+
+        # All 13 gold ETFs + all 7 gold-linked stocks strictly locked with zero phantom FV hit
+        gold_etfs = [e for e in res["etfs"] if e["asset_class"] == "gold"]
+        self.assertEqual(len(gold_etfs), 13)
+        for e in gold_etfs:
+            self.assertTrue(e["gold_locked"], e["code"])
+            self.assertFalse(e["new_buy_allowed"], e["code"])
+            self.assertEqual(e["target_new_tranche_pct"], 0.0, e["code"])
+            self.assertEqual(e["risk_parity_max_weight"], 0.0, e["code"])
+
+        stk_map = {s["code"]: s for s in res["commodity_stocks"]}
+        for gcode in ("600547", "601899", "02899.HK", "NEM", "FCX", "06181.HK", "01929.HK"):
+            self.assertTrue(stk_map[gcode]["gold_locked"], gcode)
+            self.assertFalse(stk_map[gcode]["new_buy_allowed"], gcode)
+            self.assertEqual(stk_map[gcode]["phantom_fv_penalty_pct"], 0.0, gcode)
+
+        etf_map = {e["code"]: e for e in res["etfs"]}
+        self.assertTrue(etf_map["161226"]["structural_frictions"]["lof_delisting_risk"])
+        self.assertGreater(etf_map["161226"]["structural_frictions"]["iopv_haircut_pct"], 10.0)
+        self.assertFalse(etf_map["159985"]["new_buy_allowed"])
+        self.assertGreater(etf_map["159980"]["annual_carry_drag"]["futures_roll_yield_ann_pct"], 5.0)
+        self.assertEqual(etf_map["159981"]["valuation"]["primary_driver_node"], "ZCE_CHEM_COAL_GLASS_CYCLE")
+
+        # Strict PIT truncation via as_of_override
+        res_past = commodity_valuation.evaluate_commodities_panoramic(
+            REPO_ROOT, include_backtest=False, as_of_override="2025-12-01"
+        )
+        for bm in res_past["benchmarks"]:
+            if bm.get("as_of"):
+                self.assertLessEqual(bm["as_of"], "2025-12-01")
+
+        # Healthy 520d backtest coverage & positive CRPS skill
+        h5_sm = res["causal_backtest"]["horizon_5d"]["summary"]
+        h20_sm = res["causal_backtest"]["horizon_20d"]["summary"]
+        self.assertGreaterEqual(h5_sm["avg_coverage_80_pct"], 74.0)
+        self.assertGreaterEqual(h20_sm["avg_coverage_80_pct"], 70.0)
+        self.assertGreater(h5_sm["avg_crps_skill_vs_rw_pct"], 0.0)
+
+    def test_p5_5_fixed_income_nss_30_etfs_and_all_12_channels_compliance(self) -> None:
+        fi = fixed_income_valuation.evaluate_fixed_income_panoramic(REPO_ROOT, include_backtest=True)
+        l1 = fi["layer1_sovereign_curves"]
+        self.assertLess(l1["cn_curve"]["nss_rmse_bp"], 3.0)
+        self.assertGreater(l1["cn_curve"]["nss_params"]["beta0"], 0.0)
+        self.assertLess(l1["us_curve"]["nss_rmse_bp"], 3.0)
+        self.assertGreater(l1["us_curve"]["nss_params"]["beta0"], 0.0)
+        self.assertLess(l1["us_curve"]["tips_dns_rmse_bp"], 1.0)
+        self.assertAlmostEqual(l1["fisher_identity_check"]["live_residual_bp"], 0.0, places=4)
+
+        etfs = fi["layer3_etf_universe"]["etfs"]
+        self.assertEqual(len(etfs), 30)
+        self.assertGreater(etfs["511090"]["dv01_per_10k"], 2.2 * etfs["511260"]["dv01_per_10k"])
+        self.assertGreater(etfs["511260"]["dv01_per_10k"], 5.0 * etfs["511580"]["dv01_per_10k"])
+        self.assertGreater(
+            etfs["VTIP"]["shock_plus25bp_breakeven_1y_pct"],
+            etfs["SHY"]["shock_plus25bp_breakeven_1y_pct"],
+        )
+        self.assertLess(etfs["511180"]["ann_vol_pct"], etfs["511380"]["ann_vol_pct"])
+        self.assertFalse(etfs["IB01"]["us_situs_estate_tax_flag"])
+        self.assertTrue(etfs["SGOV"]["us_situs_estate_tax_flag"])
+
+        # 12 channels dynamic compliance invariants
+        ch_def = channel_scorer_v2.evaluate_all_12_channels(REPO_ROOT, fi_result=fi)
+        self.assertEqual(ch_def["channel_count"], 12)
+        self.assertTrue(ch_def["compliance_audit"]["zero_gold_leak_ok"])
+        self.assertTrue(ch_def["compliance_audit"]["high_premium_161226_blocked_ok"])
+        # Zero-gold funds must NOT be falsely blocked!
+        fw_recs = [p["code"] for p in ch_def["channels"]["funds_wm"]["recommended_products"]]
+        self.assertIn("485111", fw_recs)
+        # Non-qualified investor hard-locked on private_funds_trust
+        self.assertFalse(ch_def["channels"]["private_funds_trust"]["eligible"])
+        self.assertEqual(ch_def["channels"]["private_funds_trust"]["score"], 0.0)
+        self.assertEqual(ch_def["channels"]["private_funds_trust"]["lamp"], "red")
+
+        # Personalized profile overrides: 0% tax -> red pension; 5y horizon -> red insurance; >50w -> amber CD
+        ch_low = channel_scorer_v2.evaluate_all_12_channels(
+            REPO_ROOT,
+            fi_result=fi,
+            user_profile={
+                "marginal_tax_pct": 0.0,
+                "horizon_years": 5,
+                "single_bank_deposit_rmb": 600000.0,
+                "is_qualified_investor": False,
+            },
+        )
+        self.assertLess(ch_low["channels"]["tax_advantaged_accounts"]["score"], 20.0)
+        self.assertEqual(ch_low["channels"]["tax_advantaged_accounts"]["lamp"], "red")
+        self.assertLess(ch_low["channels"]["savings_insurance"]["score"], 25.0)
+        self.assertEqual(ch_low["channels"]["savings_insurance"]["lamp"], "red")
+        self.assertEqual(ch_low["channels"]["large_cds"]["lamp"], "amber")
+
+    def test_p5_6_unified_orchestrator_and_portal_panel_hygiene(self) -> None:
+        rep = run_realtime_evaluation.run_evaluation(REPO_ROOT, include_backtest=False)
+        self.assertEqual(rep["schema_version"], 2)
+        gaa = rep["global_all_assets"]
+        self.assertEqual(gaa["errors"], {})
+
+        counts = gaa["universe_counts"]
+        self.assertEqual(counts["equity_and_global_indices"], 35)
+        self.assertEqual(counts["commodity_benchmarks"], 17)
+        self.assertEqual(counts["sovereign_and_real_curve_nodes"], 8)
+        self.assertEqual(counts["industry_sectors_total"], 54)
+        self.assertEqual(counts["unique_etfs_evaluated"], 181)
+        self.assertEqual(counts["core_stocks_total"], 231)
+        self.assertEqual(counts["personal_channels_12"], 12)
+
+        audit = gaa["global_compliance_audit"]
+        self.assertTrue(audit["all_tracks_gold_lock_aligned"])
+        self.assertTrue(audit["all_13_gold_etfs_locked_ok"])
+        self.assertTrue(audit["crypto_pboc_42_readonly_ok"])
+        self.assertTrue(audit["hk_00011_delisted_blocked_ok"])
+        self.assertTrue(audit["channels_12_zero_gold_leak_ok"])
+        self.assertTrue(audit["channels_12_high_prem_blocked_ok"])
+
+        # Portal rendering hygiene (both compact homepage & full accuracy cockpit)
+        for compact in (True, False):
+            html_out = render_global_all_asset_panel(gaa, compact=compact)
+            self.assertIn("global-all-asset-panel", html_out)
+            self.assertNotIn("`", html_out)
+            self.assertIsNone(
+                re.search(
+                    r"(?<![A-Za-z0-9_])(?:Tier\s*[0-3]|SSOT|RSI|Gate\s*[A-Z0-9]+|vol_only|ah_premium_radar)(?![A-Za-z0-9_])",
+                    html_out,
+                )
+            )
+            self.assertNotIn('class="filter-bar"', html_out)
+            self.assertNotIn('class="rt-table"', html_out)
+            self.assertNotIn("Annual_PE", html_out)
+            self.assertNotIn("BTC_mNAV_ReadOnly", html_out)
+            if not compact:
+                self.assertIn("data-gaa-tabs", html_out)
+                self.assertIn('role="tabpanel"', html_out)
+                self.assertIn("美股与跨境 ETF", html_out)
+                self.assertIn("12 大个人合规渠道实时评分", html_out)
+                # Ensure live risk cone ranges & NSS RMSE & sovereign 20d bp cones rendered (not dashes!)
+                self.assertRegex(html_out, r"\[-\d+\.\d+%, \+\d+\.\d+%\]")
+                self.assertRegex(html_out, r"中国 9 期限 NSS 拟合误差 <strong>\d+\.\d+bp</strong>")
+                self.assertRegex(html_out, r"\[[+-]\d+\.\d+, [+-]\d+\.\d+\]bp")
+                # Safe cash defense MMFs must NOT be painted red chip-danger!
+                self.assertNotIn('<span class="status-chip chip-danger">红灯现金防御盾', html_out)
+
+        # Script-dir CLI mode smoke test (guards against parent-relative / scripts.* ImportError!)
+        for cli in ("scripts/run_realtime_evaluation.py", "scripts/edition_data_bundle.py"):
+            args = [sys.executable, str(REPO_ROOT / cli)]
+            if "realtime_evaluation" in cli:
+                args.append("--no-backtest")
+            proc = subprocess.run(args, cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=30)
+            self.assertEqual(proc.returncode, 0, f"{cli} stderr: {proc.stderr[:400]}")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -10457,3 +10457,93 @@ table.screener-table tbody tr.row-r td:first-child { border-left: 3.5px solid #c
 .causal-bt-box {
   margin-top: 16px;
 }
+
+/* Phase P5: Global All-Asset Causal Valuation & Real-Time Prediction Cockpit */
+.gaa-panel {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.gaa-audit-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 12px 0;
+}
+.gaa-score-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 10px;
+  margin: 10px 0 12px 0;
+}
+.gaa-score-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 11px 13px;
+  background: var(--surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.gaa-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.gaa-card-anchor {
+  font-size: 12.5px;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.gaa-card-metric {
+  font-weight: 700;
+}
+.gaa-more-row {
+  margin: 6px 0 10px 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.gaa-ch-strip-wrap {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+.gaa-ch-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-top: 8px;
+}
+.gaa-ch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 12px;
+}
+.gaa-ch-name {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.gaa-tabs-wrap {
+  margin-top: 14px;
+}
+.gaa-sub-wrap {
+  margin-top: 8px;
+}
+.gaa-subhead {
+  margin: 14px 0 8px 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}

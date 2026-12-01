@@ -1,0 +1,810 @@
+"""Render the Global All-Asset Causal Valuation & Real-Time Prediction Cockpit (Phase P5).
+
+Presents ALL 6 global asset universes side by side — A-Share (linked to the
+dedicated 6-ring panel above), US Equities & Cross-Border ETFs, Hong Kong
+Equities & Southbound ETFs, Non-US Global Satellites (Japan/Europe/Korea/Taiwan/
+India/Saudi), Gold & Global Commodities, Sovereign Bonds/Credit/Convertibles/
+REITs/Cash, and ALL 12 Mainland Personal Compliance Channels — with beginner-safe
+summary cards on `index.html` and full searchable institutional drilldown tables
+on `equity-accuracy.html#global-all-asset-panel`.
+
+Strict zero-dependency pure-HTML rendering obeying every portal gate:
+  - Zero backticks, zero internal jargon (`Tier 0-3`, `P0/P1`, `SSOT`, `RSI`, `Gate`).
+  - Strict Gold red-light compliance mutex (`new_buy_allowed == False`) & PBOC
+    `银发〔2026〕42号` 0% crypto read-only firewall (zero buy verbs on locked items).
+  - Every CSS class explicitly declared in `scripts/web_assets/app.css`.
+"""
+
+from __future__ import annotations
+
+import html as _html
+import re
+from typing import Any
+
+
+_INTERNAL_SCRUB_RE = re.compile(
+    r"(?<![A-Za-z0-9_])(?:Tier\s*[0-3]|P[0-3]|SSOT|RSI|Gate\s*[A-Z0-9]+|vol_only|new_buy_allowed)(?![A-Za-z0-9_])",
+    re.IGNORECASE,
+)
+
+_US_METRIC_ZH: dict[str, str] = {
+    "Annual_PE": "年报市盈率",
+    "Fwd_PE": "前瞻市盈率",
+    "NonGAAP_Fwd_PE": "非GAAP前瞻PE",
+    "Fwd_PE_HyperDuration": "高久期前瞻PE",
+    "MidCycle_Fwd_PE": "中周期前瞻PE",
+    "MidCycle_Resource_PE": "资源中周期PE",
+    "Normalized_MidCycle_PE": "景气归一PE",
+    "ExCash_OpPE": "剔现经营PE",
+    "PB_ROTCE": "市净率/ROTCE",
+    "PB_CR": "市净率/综合成本率",
+    "SOTP_PB": "分部市净率",
+    "FRE_DE_Structural": "资管FRE估值",
+    "AFFO": "调整营运资金AFFO",
+    "Core_FFO": "核心FFO倍数",
+    "EV_ARR_Rule40": "40法则营收倍数",
+    "Distressed_CDS_Equity_Option": "高信用利差期权锚",
+    "BTC_mNAV_ReadOnly": "加密只读净值锚",
+}
+
+
+def _clean_text(val: Any) -> str:
+    s = str(val if val is not None else "").replace("`", "")
+    s = _INTERNAL_SCRUB_RE.sub("", s)
+    s = re.sub(r"\s{2,}", " ", s).strip()
+    return s
+
+
+def _esc(val: Any) -> str:
+    return _html.escape(_clean_text(val), quote=True)
+
+
+def _fmt_signed(val: Any, suffix: str = "%", digits: int = 2) -> str:
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return "待核"
+    return f"{val:+.{digits}f}{suffix}"
+
+
+def _fmt_num(val: Any, suffix: str = "", digits: int = 2) -> str:
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return "—"
+    return f"{val:.{digits}f}{suffix}"
+
+
+def _val_cls(val: Any) -> str:
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return ""
+    if val >= 0.05:
+        return "val-pos"
+    if val <= -0.05:
+        return "val-neg"
+    return ""
+
+
+def _status_chip(status_zh: str, *, lamp: str | None = None) -> str:
+    s = _clean_text(status_zh)
+    if lamp == "green":
+        cls = "chip-ok"
+    elif lamp == "red":
+        cls = "chip-danger"
+    elif lamp == "amber":
+        cls = "chip-warn"
+    elif lamp == "blue":
+        cls = "chip-neutral"
+    elif "现金防御盾" in s or "防御盾" in s:
+        cls = "chip-ok"
+    elif any(k in s for k in ("数据暂缺", "待复核")):
+        cls = "chip-warn"
+    elif any(k in s for k in ("红灯", "禁开", "禁买", "高危", "回避", "高估", "溢价警戒", "不可配", "加密只读", "锁")):
+        cls = "chip-danger"
+    elif any(k in s for k in ("偏贵", "偏高", "警戒", "警惕", "控仓", "谨慎", "待核", "观察")):
+        cls = "chip-warn"
+    elif ("0 绿灯" not in s) and any(k in s for k in ("低估", "偏低", "绿灯", "优选", "占优", "核心")):
+        cls = "chip-ok"
+    else:
+        cls = "chip-neutral"
+    return f'<span class="status-chip {cls}">{_esc(s or "中性观测")}</span>'
+
+
+def _short_label(text: str, max_len: int = 14) -> str:
+    s = re.sub(r"[（(][^）)]{1,40}[）)]", "", _clean_text(text)).strip()
+    if len(s) <= max_len:
+        return s
+    cut = s[:max_len]
+    if cut and cut[-1].isdigit() and max_len < len(s) and (s[max_len].isdigit() or s[max_len] == "."):
+        cut = re.sub(r"\d+(?:\.\d*)?$", "", cut).rstrip()
+    cut = re.sub(r"[（(\[/、，,·\s]+$", "", cut)
+    return (cut or s[:max_len]) + "…"
+
+
+def _driver_pills(drivers: list[dict[str, Any]] | None, *, limit: int = 2) -> str:
+    out: list[str] = []
+    for d in drivers or []:
+        if len(out) >= limit or not isinstance(d, dict):
+            break
+        full_nm = _clean_text(d.get("name_zh") or d.get("node_id") or "")
+        if not full_nm:
+            continue
+        short_nm = _short_label(full_nm, max_len=13)
+        if d.get("vol_only"):
+            tag = f"{short_nm}（波动警戒）"
+        else:
+            eff = d.get("eff_val_pct")
+            if not isinstance(eff, (int, float)):
+                eff = d.get("val_pct")
+            if isinstance(eff, (int, float)):
+                tag = f"{short_nm} {eff:+.1f}%"
+            else:
+                tag = short_nm
+        out.append(f'<span class="causal-driver-pill" title="{_esc(full_nm)}">{_esc(tag)}</span>')
+    return f'<div class="causal-driver-list">{"".join(out)}</div>' if out else "—"
+
+
+def _cone_range_txt(cone: dict[str, Any] | None) -> str:
+    if not isinstance(cone, dict):
+        return "—"
+    fa = cone.get("factor_adjusted") if isinstance(cone.get("factor_adjusted"), dict) else cone
+    lo = fa.get("lo80_pct")
+    hi = fa.get("hi80_pct")
+    if lo is None:
+        lo = fa.get("p10_pct")
+    if hi is None:
+        hi = fa.get("p90_pct")
+    if lo is None:
+        lo = fa.get("p10")
+    if hi is None:
+        hi = fa.get("p90")
+    if not isinstance(lo, (int, float)) or not isinstance(hi, (int, float)):
+        return "—"
+    return f"[{lo:+.1f}%, {hi:+.1f}%]"
+
+
+def _render_scoreboard_cards(
+    scoreboard: list[dict[str, Any]],
+    *,
+    compact: bool,
+    detail_href: str,
+) -> str:
+    cards: list[str] = []
+    for c in scoreboard or []:
+        if not isinstance(c, dict):
+            continue
+        bt = c.get("backtest") or {}
+        c5 = bt.get("cov80_5d_pct")
+        c20 = bt.get("cov80_20d_pct")
+        sk20 = bt.get("crps_skill_20d_pct")
+        bt_parts: list[str] = []
+        if isinstance(c5, (int, float)):
+            bt_parts.append(f"5日80%覆盖 {c5:.1f}%")
+        if isinstance(c20, (int, float)):
+            bt_parts.append(f"20日 {c20:.1f}%")
+        if isinstance(sk20, (int, float)):
+            bt_parts.append(f"概率误差技巧 {sk20:+.1f}%")
+        bt_line = " · ".join(bt_parts) if bt_parts else "实时样本持续积累中"
+
+        adj = c.get("adjusted_mispricing_pct")
+        adj_html = (
+            f'<span class="gaa-card-metric {_val_cls(adj)}">综合估值偏离 {_fmt_signed(adj)}</span>'
+            if isinstance(adj, (int, float))
+            else '<span class="gaa-card-metric">利率与渠道综合评分</span>'
+        )
+        cards.append(
+            '<div class="gaa-score-card">'
+            f'<div class="gaa-card-top"><strong>{_esc(c.get("title_zh"))}</strong>'
+            f'{_status_chip(str(c.get("status_zh") or ""))}</div>'
+            f'<div class="gaa-card-anchor">{_esc(c.get("anchor_label_zh"))} · {adj_html}</div>'
+            f'<div class="causal-radar-src">{_esc(c.get("scope_zh"))}</div>'
+            f'<div class="causal-radar-src">历史回测：{_esc(bt_line)}</div>'
+            "</div>"
+        )
+    more_link = (
+        f'<div class="gaa-more-row"><a href="{_esc(detail_href)}">'
+        "进入全球全资产估值与预测明细（全市场指数 · 行业 · 181 只 ETF · 231 只核心股 · 大宗商品 · 中美国债与 12 大渠道） →</a></div>"
+        if compact
+        else ""
+    )
+    return f'<div class="gaa-score-grid">{"".join(cards)}</div>{more_link}'
+
+
+def _render_channels_12_strip(ch12: dict[str, Any] | None, *, compact: bool) -> str:
+    if not isinstance(ch12, dict):
+        return ""
+    ch_map = ch12.get("channels") or {}
+    if not isinstance(ch_map, dict) or not ch_map:
+        return ""
+    if compact:
+        pills: list[str] = []
+        for cid, row in ch_map.items():
+            if not isinstance(row, dict):
+                continue
+            sc = row.get("score")
+            lamp = str(row.get("lamp") or "blue")
+            sc_txt = f"{sc:.0f}分" if isinstance(sc, (int, float)) else "—"
+            chip = _status_chip(sc_txt, lamp=lamp)
+            pills.append(
+                f'<div class="gaa-ch-pill">'
+                f'<span class="gaa-ch-name">{_esc(row.get("name_zh") or cid)}</span>'
+                f"{chip}</div>"
+            )
+        return (
+            '<div class="gaa-ch-strip-wrap">'
+            '<div class="sec-sub">中国大陆 12 大个人合规投资渠道实时动态评分（0–100 分，已强制叠加黄金红灯锁与高溢价拦截）：</div>'
+            f'<div class="gaa-ch-strip">{"".join(pills)}</div>'
+            "</div>"
+        )
+
+    rows_html: list[str] = []
+    for cid, row in ch_map.items():
+        if not isinstance(row, dict):
+            continue
+        sc = row.get("score")
+        lamp = str(row.get("lamp") or "blue")
+        lamp_zh = {"green": "绿灯首选", "blue": "蓝灯均衡", "amber": "黄灯谨慎", "red": "红灯警戒"}.get(lamp, "观察")
+        drivers = row.get("top_3_causal_drivers") or []
+        drv_txt = "；".join(
+            _short_label(str(d.get("name_zh") or d), max_len=14)
+            if isinstance(d, dict)
+            else _short_label(str(d), max_len=14)
+            for d in drivers[:3]
+        ) or "—"
+        alerts = row.get("red_line_alerts") or []
+        alert_html = (
+            f'<div class="causal-caveat">{_esc("；".join(_clean_text(a) for a in alerts[:2]))}</div>'
+            if alerts
+            else ""
+        )
+        rows_html.append(
+            "<tr>"
+            f'<td><strong>{_esc(row.get("name_zh") or cid)}</strong><div class="sec-sub">{_esc(row.get("compliance_badge") or "")}</div></td>'
+            f'<td class="num-cell"><strong>{_fmt_num(sc, "分", 1)}</strong></td>'
+            f'<td>{_status_chip(lamp_zh, lamp=lamp)}</td>'
+            f'<td>{_esc(row.get("summary_zh") or "—")}{alert_html}</td>'
+            f'<td><div class="sec-sub">{_esc(drv_txt)}</div></td>'
+            "</tr>"
+        )
+    return (
+        '<div class="table-wrap"><table class="data-table">'
+        "<thead><tr>"
+        "<th>个人合规渠道</th><th>动态评分</th><th>状态灯</th><th>核心精算与合规结论</th><th>主导因果因子</th>"
+        "</tr></thead>"
+        f"<tbody>{''.join(rows_html)}</tbody>"
+        "</table></div>"
+    )
+
+
+def _render_us_pane(us: dict[str, Any] | None) -> str:
+    if not isinstance(us, dict):
+        return '<p class="sec-sub">美股全览数据暂未就绪。</p>'
+    indices = us.get("indices") or []
+    sectors = us.get("sectors") or []
+    etfs = us.get("etfs") or []
+    stocks = us.get("stocks") or []
+
+    idx_rows: list[str] = []
+    for x in indices:
+        pe_txt = f"{x['est_fwd_pe']:.1f}x" if isinstance(x.get("est_fwd_pe"), (int, float)) else "波动曲面"
+        erp_txt = _fmt_signed(x.get("erp_fwd_pct")) if isinstance(x.get("erp_fwd_pct"), (int, float)) else "—"
+        idx_rows.append(
+            "<tr>"
+            f'<td><strong>{_esc(x.get("name"))}</strong> <span class="sec-sub">{_esc(x.get("code"))}</span></td>'
+            f'<td class="num-cell">{_fmt_num(x.get("close"))}</td>'
+            f'<td class="num-cell">{_esc(pe_txt)} / {_esc(erp_txt)}</td>'
+            f'<td class="num-cell {_val_cls(x.get("base_mispricing_pct"))}">{_fmt_signed(x.get("base_mispricing_pct"))}</td>'
+            f'<td class="num-cell {_val_cls(x.get("total_val_adj_pct"))}">{_fmt_signed(x.get("total_val_adj_pct"))}</td>'
+            f'<td class="num-cell {_val_cls(x.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(x.get("adjusted_mispricing_pct"))}</strong></td>'
+            f'<td class="num-cell">{_esc(_cone_range_txt(x.get("cone_5d")))}</td>'
+            f'<td>{_status_chip(str(x.get("adjusted_status_zh") or ""))}</td>'
+            f'<td>{_driver_pills(x.get("top_drivers"))}</td>'
+            "</tr>"
+        )
+
+    sec_rows: list[str] = []
+    for s in sectors:
+        sec_rows.append(
+            "<tr>"
+            f'<td><strong>{_esc(s.get("sector_zh"))}</strong> <span class="sec-sub">{_esc(s.get("spdr_etf"))}</span></td>'
+            f'<td class="num-cell">{_fmt_num(s.get("spdr_close"))}</td>'
+            f'<td class="num-cell {_val_cls(s.get("base_mispricing_pct"))}">{_fmt_signed(s.get("base_mispricing_pct"))}</td>'
+            f'<td class="num-cell {_val_cls(s.get("total_val_adj_pct"))}">{_fmt_signed(s.get("total_val_adj_pct"))}</td>'
+            f'<td class="num-cell {_val_cls(s.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(s.get("adjusted_mispricing_pct"))}</strong></td>'
+            f'<td class="num-cell">{_esc(_cone_range_txt(s.get("cone_5d")))}</td>'
+            f'<td>{_status_chip(str(s.get("adjusted_status_zh") or ""))}</td>'
+            f'<td>{_driver_pills(s.get("top_drivers"))}</td>'
+            "</tr>"
+        )
+
+    etf_rows: list[str] = []
+    for e in etfs:
+        code = str(e.get("code") or "")
+        nm = str(e.get("name") or "")
+        ch = str(e.get("channel") or "")
+        prem = e.get("effective_premium_pct")
+        prem_txt = _fmt_signed(prem) if isinstance(prem, (int, float)) else "—"
+        tags: list[str] = []
+        if e.get("gold_locked"):
+            tags.append("黄金红灯锁")
+        if e.get("halt_active"):
+            tags.append("高溢价临停")
+        if e.get("us_estate_tax_flag"):
+            tags.append("美籍遗产税提示")
+        tag_html = f'<div class="causal-caveat">{_esc(" · ".join(tags))}</div>' if tags else ""
+        q = _clean_text(f"{code} {nm} {ch} {e.get('action_status_zh')}").lower()
+        etf_rows.append(
+            f'<tr data-gaa-row="us_etf" data-gaa-q="{_esc(q)}">'
+            f'<td><strong>{_esc(code)}</strong> {_esc(nm)}<div class="sec-sub">{_esc(ch)} · 年费 {_fmt_num(e.get("fee_pct"), "%")}</div>{tag_html}</td>'
+            f'<td class="num-cell">{_fmt_num(e.get("close"))}</td>'
+            f'<td class="num-cell">{_esc(prem_txt)}</td>'
+            f'<td class="num-cell {_val_cls(e.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(e.get("adjusted_mispricing_pct"))}</strong></td>'
+            f'<td class="num-cell">{_fmt_signed(e.get("effective_expected_return_1y_pct"))}</td>'
+            f'<td>{_status_chip(str(e.get("action_status_zh") or ""))}</td>'
+            f'<td>{_driver_pills(e.get("top_drivers"))}</td>'
+            "</tr>"
+        )
+
+    stk_rows: list[str] = []
+    for st in stocks:
+        tk = str(st.get("ticker") or st.get("code") or "")
+        nm = str(st.get("name") or "")
+        sec = str(st.get("sector_zh") or "")
+        cav = str(st.get("valuation_caveat_zh") or "")
+        cav_html = f'<div class="causal-caveat">{_esc(cav)}</div>' if cav else ""
+        raw_met = str(st.get("valuation_metric_used") or "")
+        met_zh = _US_METRIC_ZH.get(raw_met, _clean_text(st.get("val_method_zh") or "综合估值"))
+        mult = st.get("active_multiple")
+        met_txt = f"{_esc(met_zh)} {_fmt_num(mult, 'x', 1)}" if isinstance(mult, (int, float)) else _esc(met_zh)
+        q = _clean_text(f"{tk} {nm} {sec} {st.get('adjusted_status_zh')}").lower()
+        stk_rows.append(
+            f'<tr data-gaa-row="us_stk" data-gaa-q="{_esc(q)}">'
+            f'<td><strong>{_esc(tk)}</strong> {_esc(nm)}<div class="sec-sub">{_esc(sec)} · {met_txt}</div>{cav_html}</td>'
+            f'<td class="num-cell">{_fmt_num(st.get("close"))}</td>'
+            f'<td class="num-cell {_val_cls(st.get("base_mispricing_pct"))}">{_fmt_signed(st.get("base_mispricing_pct"))}</td>'
+            f'<td class="num-cell {_val_cls(st.get("total_val_adj_pct"))}">{_fmt_signed(st.get("total_val_adj_pct"))}</td>'
+            f'<td class="num-cell {_val_cls(st.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(st.get("adjusted_mispricing_pct"))}</strong></td>'
+            f'<td class="num-cell">{_esc(_cone_range_txt(st.get("cone_5d")))}</td>'
+            f'<td>{_status_chip(str(st.get("adjusted_status_zh") or ""))}</td>'
+            f'<td>{_driver_pills(st.get("top_drivers"))}</td>'
+            "</tr>"
+        )
+
+    return (
+        '<div class="gaa-sub-wrap" data-gaa-subtabs="us">'
+        '<div class="causal-toolbar">'
+        '<div class="filter-row" role="tablist" aria-label="美股分层视图">'
+        f'<button type="button" class="filter-pill active" role="tab" aria-selected="true" data-gaa-subtab="us_idx">8 大美股指数（含 VIX）</button>'
+        f'<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-subtab="us_sec">11 大 GICS 板块</button>'
+        f'<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-subtab="us_etf">{len(etfs)} 只美股/UCITS/QDII ETF</button>'
+        f'<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-subtab="us_stk">{len(stocks)} 只美股核心龙头</button>'
+        "</div></div>"
+        '<div role="tabpanel" data-gaa-subpane="us_idx"><div class="table-wrap"><table class="data-table">'
+        "<thead><tr><th>指数</th><th>收盘</th><th>前瞻PE/ERP</th><th>基础估值</th><th>因果修正</th><th>修正后估值</th><th>5日80%区间</th><th>综合判断</th><th>核心驱动</th></tr></thead>"
+        f"<tbody>{''.join(idx_rows)}</tbody></table></div></div>"
+        '<div role="tabpanel" data-gaa-subpane="us_sec" hidden><div class="table-wrap"><table class="data-table">'
+        "<thead><tr><th>GICS 板块</th><th>SPDR 收盘</th><th>基础估值</th><th>因果修正</th><th>修正后估值</th><th>5日80%区间</th><th>综合判断</th><th>核心驱动</th></tr></thead>"
+        f"<tbody>{''.join(sec_rows)}</tbody></table></div></div>"
+        '<div role="tabpanel" data-gaa-subpane="us_etf" hidden>'
+        '<div class="causal-toolbar">'
+        '<input type="search" class="causal-search" data-gaa-search="us_etf" aria-label="检索美股与跨境ETF" placeholder="检索美股/UCITS/QDII ETF（如 VOO / CSPX / 513500 / GLD）">'
+        f'<span class="sec-sub" data-gaa-count="us_etf">显示 {len(etfs)} / {len(etfs)} 只</span>'
+        "</div>"
+        '<div class="table-wrap"><table class="data-table">'
+        "<thead><tr><th>ETF / 通道</th><th>收盘</th><th>参考溢价</th><th>修正估值</th><th>税后1年预期</th><th>合规与操作灯</th><th>核心驱动</th></tr></thead>"
+        f'<tbody>{"".join(etf_rows)}<tr class="causal-empty-row" data-gaa-empty="us_etf" hidden><td colspan="7">未匹配到符合条件的美股/跨境 ETF。</td></tr></tbody></table></div></div>'
+        '<div role="tabpanel" data-gaa-subpane="us_stk" hidden>'
+        '<div class="causal-toolbar">'
+        '<input type="search" class="causal-search" data-gaa-search="us_stk" aria-label="检索美股核心龙头" placeholder="检索美股代码、中文名或行业（如 NVDA / 微软 / 金融）">'
+        f'<span class="sec-sub" data-gaa-count="us_stk">显示 {len(stocks)} / {len(stocks)} 只</span>'
+        "</div>"
+        '<div class="table-wrap"><table class="data-table">'
+        "<thead><tr><th>美股龙头 / 估值法</th><th>收盘</th><th>基础估值</th><th>因果修正</th><th>修正后估值</th><th>5日80%区间</th><th>综合判断</th><th>核心驱动</th></tr></thead>"
+        f'<tbody>{"".join(stk_rows)}<tr class="causal-empty-row" data-gaa-empty="us_stk" hidden><td colspan="8">未匹配到符合条件的美股龙头。</td></tr></tbody></table></div></div>'
+        "</div>"
+    )
+
+
+def _render_hk_pane(hk: dict[str, Any] | None) -> str:
+    if not isinstance(hk, dict):
+        return '<p class="sec-sub">港股全览数据暂未就绪。</p>'
+    indices = hk.get("indices") or []
+    sectors = hk.get("sectors") or []
+    etfs = hk.get("etfs") or []
+    stocks = hk.get("stocks") or []
+
+    idx_rows: list[str] = []
+    for x in indices:
+        erp_txt = (
+            f"美 {_fmt_signed(x.get('erp_usd_pct'))} / 中 {_fmt_signed(x.get('erp_cny_pct'))}"
+            if isinstance(x.get("erp_usd_pct"), (int, float))
+            else "A/H比价分位"
+        )
+        idx_rows.append(
+            "<tr>"
+            f'<td><strong>{_esc(x.get("name"))}</strong> <span class="sec-sub">{_esc(x.get("code"))}</span></td>'
+            f'<td class="num-cell">{_fmt_num(x.get("close"))}</td>'
+            f'<td class="num-cell">{_esc(erp_txt)}</td>'
+            f'<td class="num-cell {_val_cls(x.get("base_mispricing_pct"))}">{_fmt_signed(x.get("base_mispricing_pct"))}</td>'
+            f'<td class="num-cell {_val_cls(x.get("total_val_adj_pct"))}">{_fmt_signed(x.get("total_val_adj_pct"))}</td>'
+            f'<td class="num-cell {_val_cls(x.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(x.get("adjusted_mispricing_pct"))}</strong></td>'
+            f'<td class="num-cell">{_esc(_cone_range_txt(x.get("cone_5d")))}</td>'
+            f'<td>{_status_chip(str(x.get("adjusted_status_zh") or ""))}</td>'
+            f'<td>{_driver_pills(x.get("top_drivers"))}</td>'
+            "</tr>"
+        )
+
+    sec_rows: list[str] = []
+    for s in sectors:
+        sec_rows.append(
+            "<tr>"
+            f'<td><strong>{_esc(s.get("sector_zh"))}</strong> <span class="sec-sub">{_esc(s.get("code"))}</span></td>'
+            f'<td class="num-cell">{_fmt_num(s.get("pe"), "x", 1)} / {_fmt_num(s.get("pb"), "x", 2)}</td>'
+            f'<td class="num-cell {_val_cls(s.get("base_mispricing_pct"))}">{_fmt_signed(s.get("base_mispricing_pct"))}</td>'
+            f'<td class="num-cell {_val_cls(s.get("total_val_adj_pct"))}">{_fmt_signed(s.get("total_val_adj_pct"))}</td>'
+            f'<td class="num-cell {_val_cls(s.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(s.get("adjusted_mispricing_pct"))}</strong></td>'
+            f'<td class="num-cell">{_esc(_cone_range_txt(s.get("cone_5d")))}</td>'
+            f'<td>{_status_chip(str(s.get("adjusted_status_zh") or ""))}</td>'
+            f'<td>{_driver_pills(s.get("top_drivers"))}</td>'
+            "</tr>"
+        )
+
+    etf_rows: list[str] = []
+    for e in etfs:
+        code = str(e.get("code") or "")
+        nm = str(e.get("name") or "")
+        ch = str(e.get("channel") or "")
+        dev = e.get("deviation_pct")
+        dev_txt = _fmt_signed(dev) if isinstance(dev, (int, float)) else "待核"
+        ter = e.get("look_through_ter_pct") or e.get("fee_pct")
+        q = _clean_text(f"{code} {nm} {ch} {e.get('action_status_zh')}").lower()
+        etf_rows.append(
+            f'<tr data-gaa-row="hk_etf" data-gaa-q="{_esc(q)}">'
+            f'<td><strong>{_esc(code)}</strong> {_esc(nm)}<div class="sec-sub">{_esc(ch)} · 穿透费率 {_fmt_num(ter, "%")}</div></td>'
+            f'<td class="num-cell">{_fmt_num(e.get("close"))}</td>'
+            f'<td class="num-cell">{_esc(dev_txt)}</td>'
+            f'<td class="num-cell {_val_cls(e.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(e.get("adjusted_mispricing_pct"))}</strong></td>'
+            f'<td class="num-cell">{_esc(_cone_range_txt(e.get("cone_5d")))}</td>'
+            f'<td>{_status_chip(str(e.get("action_status_zh") or ""))}</td>'
+            f'<td>{_driver_pills(e.get("top_drivers"))}</td>'
+            "</tr>"
+        )
+
+    stk_rows: list[str] = []
+    for st in stocks:
+        tk = str(st.get("ticker") or st.get("code") or "")
+        nm = str(st.get("name") or "")
+        sec = str(st.get("sector_zh") or "")
+        tax_note = f"南向税留存 {int(round(float(st.get('tau_sb') or 0.8) * 100))}%"
+        ah = st.get("ah_premium_pct")
+        ah_txt = f" · A/H溢价 {ah:+.1f}%" if isinstance(ah, (int, float)) else ""
+        cav = str(st.get("valuation_caveat_zh") or "")
+        cav_html = f'<div class="causal-caveat">{_esc(cav)}</div>' if cav else ""
+        q = _clean_text(f"{tk} {nm} {sec} {st.get('action_status_zh')}").lower()
+        stk_rows.append(
+            f'<tr data-gaa-row="hk_stk" data-gaa-q="{_esc(q)}">'
+            f'<td><strong>{_esc(tk)}</strong> {_esc(nm)}<div class="sec-sub">{_esc(sec)} · {_esc(tax_note + ah_txt)}</div>{cav_html}</td>'
+            f'<td class="num-cell">{_fmt_num(st.get("close"))}</td>'
+            f'<td class="num-cell {_val_cls(st.get("base_mispricing_pct"))}">{_fmt_signed(st.get("base_mispricing_pct"))}</td>'
+            f'<td class="num-cell {_val_cls(st.get("total_val_adj_pct"))}">{_fmt_signed(st.get("total_val_adj_pct"))}</td>'
+            f'<td class="num-cell {_val_cls(st.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(st.get("adjusted_mispricing_pct"))}</strong></td>'
+            f'<td class="num-cell">{_esc(_cone_range_txt(st.get("cone_5d")))}</td>'
+            f'<td>{_status_chip(str(st.get("action_status_zh") or ""))}</td>'
+            f'<td>{_driver_pills(st.get("top_drivers"))}</td>'
+            "</tr>"
+        )
+
+    return (
+        '<div class="gaa-sub-wrap" data-gaa-subtabs="hk">'
+        '<div class="causal-toolbar">'
+        '<div class="filter-row" role="tablist" aria-label="港股分层视图">'
+        '<button type="button" class="filter-pill active" role="tab" aria-selected="true" data-gaa-subtab="hk_idx">5 大港股指数（含 AH 溢价）</button>'
+        '<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-subtab="hk_sec">12 恒生行业</button>'
+        f'<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-subtab="hk_etf">{len(etfs)} 只港股/港股通/QDII ETF</button>'
+        f'<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-subtab="hk_stk">{len(stocks)} 只港股核心龙头</button>'
+        "</div></div>"
+        '<div role="tabpanel" data-gaa-subpane="hk_idx"><div class="table-wrap"><table class="data-table">'
+        "<thead><tr><th>港股指数</th><th>收盘</th><th>双分母 ERP</th><th>基础估值</th><th>因果修正</th><th>修正后估值</th><th>5日80%区间</th><th>综合判断</th><th>核心驱动</th></tr></thead>"
+        f"<tbody>{''.join(idx_rows)}</tbody></table></div></div>"
+        '<div role="tabpanel" data-gaa-subpane="hk_sec" hidden><div class="table-wrap"><table class="data-table">'
+        "<thead><tr><th>恒生行业</th><th>自下而上PE/PB</th><th>基础估值</th><th>因果修正</th><th>修正后估值</th><th>5日80%区间</th><th>综合判断</th><th>核心驱动</th></tr></thead>"
+        f"<tbody>{''.join(sec_rows)}</tbody></table></div></div>"
+        '<div role="tabpanel" data-gaa-subpane="hk_etf" hidden>'
+        '<div class="causal-toolbar">'
+        '<input type="search" class="causal-search" data-gaa-search="hk_etf" aria-label="检索港股与跨境ETF" placeholder="检索港股/港股通/QDII ETF（如 02800 / 159545 / 513130）">'
+        f'<span class="sec-sub" data-gaa-count="hk_etf">显示 {len(etfs)} / {len(etfs)} 只</span>'
+        "</div>"
+        '<div class="table-wrap"><table class="data-table">'
+        "<thead><tr><th>ETF / 通道</th><th>收盘</th><th>折溢价</th><th>修正估值</th><th>5日80%区间</th><th>合规与操作灯</th><th>核心驱动</th></tr></thead>"
+        f'<tbody>{"".join(etf_rows)}<tr class="causal-empty-row" data-gaa-empty="hk_etf" hidden><td colspan="7">未匹配到符合条件的港股 ETF。</td></tr></tbody></table></div></div>'
+        '<div role="tabpanel" data-gaa-subpane="hk_stk" hidden>'
+        '<div class="causal-toolbar">'
+        '<input type="search" class="causal-search" data-gaa-search="hk_stk" aria-label="检索港股核心龙头" placeholder="检索港股代码、中文名或行业（如 00700 / 腾讯 / 汇丰 / 红利）">'
+        f'<span class="sec-sub" data-gaa-count="hk_stk">显示 {len(stocks)} / {len(stocks)} 只</span>'
+        "</div>"
+        '<div class="table-wrap"><table class="data-table">'
+        "<thead><tr><th>港股龙头 / 税制与AH</th><th>收盘</th><th>基础估值</th><th>因果修正</th><th>修正后估值</th><th>5日80%区间</th><th>综合判断</th><th>核心驱动</th></tr></thead>"
+        f'<tbody>{"".join(stk_rows)}<tr class="causal-empty-row" data-gaa-empty="hk_stk" hidden><td colspan="8">未匹配到符合条件的港股龙头。</td></tr></tbody></table></div></div>'
+        "</div>"
+    )
+
+
+def _render_satellites_pane(gs: dict[str, Any] | None) -> str:
+    if not isinstance(gs, dict):
+        return '<p class="sec-sub">非美全球卫星数据暂未就绪。</p>'
+    indices = list(gs.get("indices") or [])
+    if isinstance(gs.get("saudi_benchmark"), dict):
+        indices.append(gs["saudi_benchmark"])
+    etfs = gs.get("etfs") or []
+
+    idx_rows: list[str] = []
+    for x in indices:
+        idx_rows.append(
+            "<tr>"
+            f'<td><strong>{_esc(x.get("name"))}</strong> <span class="sec-sub">{_esc(x.get("region_zh"))} · {_esc(x.get("code"))}</span></td>'
+            f'<td class="num-cell">{_fmt_num(x.get("close"))}</td>'
+            f'<td class="num-cell {_val_cls(x.get("base_mispricing_pct"))}">{_fmt_signed(x.get("base_mispricing_pct"))}</td>'
+            f'<td class="num-cell {_val_cls(x.get("total_val_adj_pct"))}">{_fmt_signed(x.get("total_val_adj_pct"))}</td>'
+            f'<td class="num-cell {_val_cls(x.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(x.get("adjusted_mispricing_pct"))}</strong></td>'
+            f'<td class="num-cell">{_esc(_cone_range_txt(x.get("cone_5d")))}</td>'
+            f'<td class="num-cell">{_esc(_cone_range_txt(x.get("cone_20d")))}</td>'
+            f'<td>{_status_chip(str(x.get("adjusted_status_zh") or ""))}</td>'
+            f'<td>{_driver_pills(x.get("top_drivers"))}</td>'
+            "</tr>"
+        )
+
+    etf_rows: list[str] = []
+    for e in etfs:
+        prem = e.get("effective_premium_pct")
+        nav_pending = bool((e.get("sync_inav") or {}).get("nav_pending"))
+        prem_txt = _fmt_signed(prem) if isinstance(prem, (int, float)) else ("待核" if nav_pending else "—")
+        alts = e.get("recommended_alternatives") or []
+        alt_html = (
+            f'<div class="causal-caveat">合规替代：{_esc(" / ".join(str(a) for a in alts))}</div>'
+            if alts and e.get("high_risk_blocked")
+            else ""
+        )
+        etf_rows.append(
+            "<tr>"
+            f'<td><strong>{_esc(e.get("code"))}</strong> {_esc(e.get("name"))}'
+            f'<div class="sec-sub">{_esc(e.get("channel"))} · 穿透费率 {_fmt_num(e.get("lookthrough_ter_pct"), "%")}</div>{alt_html}</td>'
+            f'<td class="num-cell">{_fmt_num(e.get("close"))}</td>'
+            f'<td class="num-cell">{_esc(prem_txt)}</td>'
+            f'<td class="num-cell {_val_cls(e.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(e.get("adjusted_mispricing_pct"))}</strong></td>'
+            f'<td class="num-cell">{_esc(_cone_range_txt(e.get("cone_5d")))}</td>'
+            f'<td>{_status_chip(str(e.get("action_status_zh") or ""))}</td>'
+            f'<td>{_driver_pills(e.get("top_drivers"))}</td>'
+            "</tr>"
+        )
+
+    return (
+        '<h4 class="gaa-subhead">一、日 / 欧 / 韩 / 台 / 印 / 沙特 9+1 全球卫星指数（450 日拼接风险锥）</h4>'
+        '<div class="table-wrap"><table class="data-table">'
+        "<thead><tr><th>区域指数</th><th>最新</th><th>基础估值</th><th>因果修正</th><th>修正后估值</th><th>5日80%区间</th><th>20日80%区间</th><th>综合判断</th><th>核心驱动</th></tr></thead>"
+        f"<tbody>{''.join(idx_rows)}</tbody></table></div>"
+        f'<h4 class="gaa-subhead">二、{len(etfs)} 只非美与全球宽基 ETF（精准穿透国家权重 · 异步公允净值 · 费率税楔）</h4>'
+        '<div class="table-wrap"><table class="data-table">'
+        "<thead><tr><th>ETF / 通道</th><th>收盘</th><th>参考溢价</th><th>修正估值</th><th>5日80%区间</th><th>风控与操作灯</th><th>核心驱动</th></tr></thead>"
+        f"<tbody>{''.join(etf_rows)}</tbody></table></div>"
+    )
+
+
+def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
+    if not isinstance(cm, dict):
+        return '<p class="sec-sub">黄金与大宗商品数据暂未就绪。</p>'
+    bms = cm.get("benchmarks") or []
+    etfs = cm.get("etfs") or []
+    layer1 = cm.get("layer1_gold_valuation_and_policy") or {}
+    pol = layer1.get("execution_policy") or {}
+    pol_banner = (
+        f'<div class="causal-legend"><strong>🛡️ 黄金跨项目互斥门控：</strong>'
+        f'{_esc(pol.get("action_status_zh") or "红灯禁开新仓")} · '
+        f'目标新仓上限 <strong>{_fmt_num(pol.get("target_new_tranche_pct"), "%", 0)}</strong>'
+        "（无偏结构估值与执行权限完全解耦，严禁以伪估值惩罚替代合规锁）。</div>"
+    )
+
+    bm_rows: list[str] = []
+    for b in bms:
+        val = b.get("valuation") or {}
+        cones = b.get("cones") or {}
+        roll = b.get("shfe_roll_yield_ann_pct")
+        roll_txt = _fmt_signed(roll, "%", 1) if isinstance(roll, (int, float)) else "—"
+        bm_rows.append(
+            "<tr>"
+            f'<td><strong>{_esc(b.get("name_zh"))}</strong> <span class="sec-sub">{_esc(b.get("symbol"))} · {_esc(b.get("unit"))}</span></td>'
+            f'<td class="num-cell">{_fmt_num(b.get("last_close"))}</td>'
+            f'<td class="num-cell">{_esc(roll_txt)}</td>'
+            f'<td class="num-cell {_val_cls(val.get("base_mispricing_pct"))}">{_fmt_signed(val.get("base_mispricing_pct"))}</td>'
+            f'<td class="num-cell {_val_cls(val.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(val.get("adjusted_mispricing_pct"))}</strong></td>'
+            f'<td class="num-cell">{_esc(_cone_range_txt(cones.get("5d")))}</td>'
+            f'<td class="num-cell">{_esc(_cone_range_txt(cones.get("20d")))}</td>'
+            f'<td>{_status_chip(str(b.get("action_status_zh") or val.get("adjusted_status_zh") or ""))}</td>'
+            f'<td>{_driver_pills(val.get("top_drivers"))}</td>'
+            "</tr>"
+        )
+
+    etf_rows: list[str] = []
+    for e in etfs:
+        val = e.get("valuation") or {}
+        fr = e.get("structural_frictions") or {}
+        notes: list[str] = []
+        if e.get("gold_locked"):
+            notes.append("红灯互斥锁·新仓0%")
+        if fr.get("lof_delisting_risk"):
+            notes.append("LOF 2027-12-31 拟议退出风险")
+        if fr.get("us_estate_tax_situs_risk"):
+            notes.append("美籍遗产税提示")
+        note_html = f'<div class="causal-caveat">{_esc(" · ".join(notes))}</div>' if notes else ""
+        etf_rows.append(
+            "<tr>"
+            f'<td><strong>{_esc(e.get("code"))}</strong> {_esc(e.get("name_zh"))}'
+            f'<div class="sec-sub">{_esc(e.get("channel"))} · {_esc(e.get("currency"))}</div>{note_html}</td>'
+            f'<td class="num-cell">{_fmt_num(e.get("close"))}</td>'
+            f'<td class="num-cell">{_fmt_signed(e.get("premium_pct"))}</td>'
+            f'<td class="num-cell {_val_cls(val.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(val.get("adjusted_mispricing_pct"))}</strong></td>'
+            f'<td>{_status_chip(str(e.get("action_status_zh") or ""))}</td>'
+            f'<td>{_driver_pills(val.get("top_drivers"))}</td>'
+            "</tr>"
+        )
+
+    return (
+        f"{pol_banner}"
+        f'<h4 class="gaa-subhead">一、{len(bms)} 大全球黄金、贵金属与大宗商品基准（520 日连续存档预测）</h4>'
+        '<div class="table-wrap"><table class="data-table">'
+        "<thead><tr><th>商品基准</th><th>最新价</th><th>展期年化</th><th>基础估值</th><th>修正估值</th><th>5日80%区间</th><th>20日80%区间</th><th>合规与状态</th><th>核心驱动</th></tr></thead>"
+        f"<tbody>{''.join(bm_rows)}</tbody></table></div>"
+        f'<h4 class="gaa-subhead">二、{len(etfs)} 只黄金与大宗商品 ETF（13 只黄金全域红灯锁 + 4 只商品期货溢价/展期）</h4>'
+        '<div class="table-wrap"><table class="data-table">'
+        "<thead><tr><th>ETF / 通道</th><th>收盘</th><th>实盘溢价</th><th>修正估值</th><th>合规与操作灯</th><th>核心驱动</th></tr></thead>"
+        f"<tbody>{''.join(etf_rows)}</tbody></table></div>"
+    )
+
+
+def _render_rates_pane(fi: dict[str, Any] | None) -> str:
+    if not isinstance(fi, dict):
+        return '<p class="sec-sub">全球国债与固收 ETF 数据暂未就绪。</p>'
+    l1 = fi.get("layer1_sovereign_curves") or {}
+    nodes = l1.get("nodes") or {}
+    l3 = (fi.get("layer3_etf_universe") or {}).get("etfs") or {}
+    cn_c = l1.get("cn_curve") or {}
+    us_c = l1.get("us_curve") or {}
+    curve_banner = (
+        f'<div class="causal-legend"><strong>📐 主权曲线拟合精度：</strong>'
+        f'中国 9 期限 NSS 拟合误差 <strong>{_fmt_num(cn_c.get("nss_rmse_bp"), "bp")}</strong> · '
+        f'美国 10 期限 NSS 拟合误差 <strong>{_fmt_num(us_c.get("nss_rmse_bp"), "bp")}</strong> · '
+        f'5 期限 TIPS 拟合误差 <strong>{_fmt_num(us_c.get("tips_dns_rmse_bp"), "bp")}</strong> · '
+        "美债严格遵循费雪恒等（名义利率 = 实际利率 + 盈亏平衡通胀）。</div>"
+    )
+
+    node_rows: list[str] = []
+    for k in ("CN2Y", "CN10Y", "CN30Y", "US2Y", "US10Y", "US30Y", "DFII10", "T10YIE"):
+        n = nodes.get(k)
+        if not isinstance(n, dict):
+            continue
+        c20 = n.get("cone_20d_delta_bp") or {}
+        lo_bp = c20.get("p10") if c20.get("p10") is not None else c20.get("p10_bp")
+        hi_bp = c20.get("p90") if c20.get("p90") is not None else c20.get("p90_bp")
+        band_txt = (
+            f"[{lo_bp:+.1f}, {hi_bp:+.1f}]bp"
+            if isinstance(lo_bp, (int, float)) and isinstance(hi_bp, (int, float))
+            else "—"
+        )
+        node_rows.append(
+            "<tr>"
+            f'<td><strong>{_esc(k)}</strong></td>'
+            f'<td class="num-cell">{_fmt_num(n.get("live_yield_pct"), "%", 3)}</td>'
+            f'<td class="num-cell">{_fmt_num(n.get("fair_yield_pct"), "%", 3)}</td>'
+            f'<td class="num-cell">{_fmt_signed(n.get("mispricing_bp"), "bp", 1)}</td>'
+            f'<td class="num-cell">{_fmt_signed(n.get("forecast_5d_delta_bp"), "bp", 1)}</td>'
+            f'<td class="num-cell">{_fmt_signed(n.get("forecast_20d_delta_bp"), "bp", 1)}</td>'
+            f'<td class="num-cell">{_esc(band_txt)}</td>'
+            "</tr>"
+        )
+
+    etf_rows: list[str] = []
+    for code, e in l3.items():
+        if not isinstance(e, dict):
+            continue
+        etf_rows.append(
+            "<tr>"
+            f'<td><strong>{_esc(code)}</strong> {_esc(e.get("name"))}'
+            f'<div class="sec-sub">{_esc(e.get("role_zh") or e.get("group"))} · 年费 {_fmt_num(e.get("fee_pct"), "%")}</div></td>'
+            f'<td class="num-cell">{_fmt_num(e.get("modified_duration"), "年", 2)}</td>'
+            f'<td class="num-cell">{_fmt_num(e.get("dv01_per_10k"), "元", 2)}</td>'
+            f'<td class="num-cell">{_fmt_num(e.get("net_carry_roll_1y_pct"), "%", 2)}</td>'
+            f'<td class="num-cell {_val_cls(e.get("expected_return_20d_pct"))}"><strong>{_fmt_signed(e.get("expected_return_20d_pct"))}</strong></td>'
+            f'<td class="num-cell">{_fmt_signed(e.get("shock_plus25bp_instant_price_pct"))}</td>'
+            f'<td>{_status_chip(str(e.get("action_status_zh") or ""))}</td>'
+            "</tr>"
+        )
+
+    return (
+        f"{curve_banner}"
+        '<h4 class="gaa-subhead">一、中美主权利率、实际利率与盈亏平衡通胀 8 大曲线节点</h4>'
+        '<div class="table-wrap"><table class="data-table">'
+        "<thead><tr><th>利率节点</th><th>实盘利率</th><th>结构公允</th><th>偏离(bp)</th><th>5日预测变动</th><th>20日预测变动</th><th>20日80%变动区间</th></tr></thead>"
+        f"<tbody>{''.join(node_rows)}</tbody></table></div>"
+        f'<h4 class="gaa-subhead">二、{len(l3)} 只全球债券、现金、可转债与 REITs ETF（精准久期/凸性/税楔重定价）</h4>'
+        '<div class="table-wrap"><table class="data-table">'
+        "<thead><tr><th>ETF / 角色</th><th>修正久期</th><th>万元DV01</th><th>税后1年息+骑乘</th><th>20日预期收益</th><th>+25bp即时冲击</th><th>操作状态</th></tr></thead>"
+        f"<tbody>{''.join(etf_rows)}</tbody></table></div>"
+    )
+
+
+def render_global_all_asset_panel(
+    global_all_assets: dict[str, Any] | None,
+    *,
+    compact: bool = False,
+    detail_href: str = "equity-accuracy.html#global-all-asset-panel",
+) -> str:
+    """Render compact cross-asset summary on homepage or full 6-tab cockpit on equity-accuracy.html."""
+    if not isinstance(global_all_assets, dict) or not global_all_assets.get("cross_asset_scoreboard"):
+        return ""
+
+    counts = global_all_assets.get("universe_counts") or {}
+    scoreboard = global_all_assets.get("cross_asset_scoreboard") or []
+    ch12 = global_all_assets.get("channel_scores_12")
+    audit = global_all_assets.get("global_compliance_audit") or {}
+
+    n_idx = counts.get("equity_and_global_indices", 0)
+    n_cmd = counts.get("commodity_benchmarks", 0)
+    n_sec = counts.get("industry_sectors_total", 0)
+    n_etf = counts.get("unique_etfs_evaluated", 0)
+    n_stk = counts.get("core_stocks_total", 0)
+    n_ch = counts.get("personal_channels_12", 12)
+    n_nodes = sum(int(v or 0) for v in (counts.get("bespoke_causal_nodes_by_track") or {}).values())
+
+    gold_badge = (
+        '<span class="status-chip chip-danger">🛡️ 黄金红灯全域锁（13 黄金 ETF + 涉金矿企新仓 0%）</span>'
+        if audit.get("gold_locked_global")
+        else '<span class="status-chip chip-ok">黄金四关齐备放行</span>'
+    )
+
+    header_html = (
+        '<div class="sec-head" id="global-all-asset-panel">'
+        "<h3>🌐 全球全资产专属因果估值与实时预测总控台（美 / 港 / A / 非美卫星 / 黄金大宗 / 国债与 12 大渠道）</h3>"
+        f'<span class="sec-sub">全覆盖 {n_idx} 股市指数 · {n_sec} 行业 · {n_etf} 只 ETF · {n_stk} 只核心股 · {n_cmd} 大宗基准 · {n_ch} 大个人合规渠道 · 共 {n_nodes} 个分资产专属因果节点</span>'
+        "</div>"
+        f'<div class="gaa-audit-strip">{gold_badge}'
+        '<span class="status-chip chip-neutral">加密资产遵守银发〔2026〕42号·只读配置0%</span>'
+        '<span class="status-chip chip-neutral">每类标的独立建模 · 正值(+%)代表偏低估/折价 · 负值(-%)代表偏高估/承压</span>'
+        "</div>"
+    )
+
+    cards_html = _render_scoreboard_cards(scoreboard, compact=compact, detail_href=detail_href)
+    if compact:
+        ch_strip = _render_channels_12_strip(ch12, compact=True)
+        return f'<div class="gaa-panel">{header_html}{cards_html}{ch_strip}</div>'
+
+    us_pane = _render_us_pane(global_all_assets.get("us_panoramic"))
+    hk_pane = _render_hk_pane(global_all_assets.get("hk_panoramic"))
+    sat_pane = _render_satellites_pane(global_all_assets.get("global_satellites_panoramic"))
+    cmd_pane = _render_commodities_pane(global_all_assets.get("commodities_panoramic"))
+    rates_pane = _render_rates_pane(global_all_assets.get("fixed_income_panoramic"))
+    ch_pane = _render_channels_12_strip(ch12, compact=False)
+
+    gs_obj = global_all_assets.get("global_satellites_panoramic") or {}
+    n_gs_idx_lbl = len(gs_obj.get("indices") or []) + (1 if isinstance(gs_obj.get("saudi_benchmark"), dict) else 0)
+    n_gs_etf_lbl = len(gs_obj.get("etfs") or [])
+    cm_obj = global_all_assets.get("commodities_panoramic") or {}
+    n_cm_bm_lbl = len(cm_obj.get("benchmarks") or [])
+    n_cm_etf_lbl = len(cm_obj.get("etfs") or [])
+    fi_obj = global_all_assets.get("fixed_income_panoramic") or {}
+    n_fi_etf_lbl = len(((fi_obj.get("layer3_etf_universe") or {}).get("etfs") or {}))
+
+    tabs_html = (
+        '<div class="gaa-tabs-wrap" data-gaa-tabs="1">'
+        '<div class="filter-row" role="tablist" aria-label="全球全资产市场切换">'
+        '<button type="button" class="filter-pill active" role="tab" aria-selected="true" data-gaa-tab="us">美股与跨境 ETF</button>'
+        '<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-tab="hk">港股与港股通</button>'
+        f'<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-tab="satellites">非美全球卫星（{n_gs_idx_lbl} 指数 / {n_gs_etf_lbl} ETF）</button>'
+        f'<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-tab="commodities">黄金与全球大宗（{n_cm_bm_lbl} 基准 / {n_cm_etf_lbl} ETF）</button>'
+        f'<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-tab="rates">中美主权债与 {n_fi_etf_lbl} 只固收 ETF</button>'
+        f'<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-tab="channels12">{n_ch} 大个人合规渠道实时评分</button>'
+        "</div>"
+        f'<div role="tabpanel" data-gaa-pane="us">{us_pane}</div>'
+        f'<div role="tabpanel" data-gaa-pane="hk" hidden>{hk_pane}</div>'
+        f'<div role="tabpanel" data-gaa-pane="satellites" hidden>{sat_pane}</div>'
+        f'<div role="tabpanel" data-gaa-pane="commodities" hidden>{cmd_pane}</div>'
+        f'<div role="tabpanel" data-gaa-pane="rates" hidden>{rates_pane}</div>'
+        f'<div role="tabpanel" data-gaa-pane="channels12" hidden>{ch_pane}</div>'
+        "</div>"
+    )
+
+    return f'<div class="gaa-panel">{header_html}{cards_html}{tabs_html}</div>'

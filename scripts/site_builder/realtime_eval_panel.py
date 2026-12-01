@@ -6,6 +6,7 @@ import html as _html
 from typing import Any
 
 from .ashare_causal_panel import render_ashare_causal_panel
+from .global_all_asset_panel import render_global_all_asset_panel
 
 _BENCHMARK_LABELS: dict[str, tuple[str, str]] = {
     "a_share_shcomp": ("🇨🇳 上证指数", "000001"),
@@ -184,12 +185,17 @@ def render_realtime_eval_panel(
         compact=compact,
         detail_href="equity-accuracy.html#ashare-causal-panel",
     )
+    global_all_html = render_global_all_asset_panel(
+        eval_report.get("global_all_assets"),
+        compact=compact,
+        detail_href="equity-accuracy.html#global-all-asset-panel",
+    )
     # Only hide in beginner mode on compact homepage (NEVER hide dedicated equity-accuracy.html! fixes H4)
     pro_attr = ' data-pro-section="1"' if compact else ""
     beginner_teaser = (
         '<div class="causal-beginner-teaser" data-beginner-only="1">'
-        '<strong>🌐 专业数据提示：</strong>当前为「新手 3 分钟视图」，实时波动风险锥与全球六圈层 A 股传导引擎已为您自动折叠；'
-        f'<a href="{_esc(accuracy_href)}">点此查看完整 235 只标的实时估值与预测 →</a>'
+        '<strong>🌐 专业数据提示：</strong>当前为「新手 3 分钟视图」，实时波动风险锥与全球全资产因果估值总控台已为您自动折叠；'
+        f'<a href="{_esc(accuracy_href)}">点此查看全球 35 指数 · 181 ETF · 231 龙头 · 17 大宗与 12 渠道实时评估 →</a>'
         "</div>"
         if compact
         else ""
@@ -219,6 +225,7 @@ def render_realtime_eval_panel(
         "</div>"
         "</div>"
         f"{tables_html}"
+        f"{global_all_html}"
         f"{causal_html}"
         "</section>"
     )

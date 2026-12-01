@@ -18,13 +18,13 @@ from typing import Any
 
 if __package__:
     from .gir_core import canonical_dumps, now_cst_iso, read_json, safe_float
-    from .models_v2 import ashare_valuation
+    from .models_v2 import ashare_valuation, global_all_assets
     from .providers import ashare_fundamentals, cboe, cffex, fiscal_data, fred, lbma, regional_spillover
     from .state_transaction import state_read_lock
 else:  # pragma: no cover
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from gir_core import canonical_dumps, now_cst_iso, read_json, safe_float
-    from models_v2 import ashare_valuation
+    from models_v2 import ashare_valuation, global_all_assets
     from providers import ashare_fundamentals, cboe, cffex, fiscal_data, fred, lbma, regional_spillover
     from state_transaction import state_read_lock
 
@@ -135,8 +135,21 @@ def build_bundle(
         dossiers = read_json(repo / "equity/state/deep_dossiers.json")
         policy = read_json(repo / "equity/state/policy_calendar.json")
 
-    # Run CPU-bound panoramic + offline summaries outside state_read_lock (fixes R3 #7!)
-    panoramic = ashare_valuation.evaluate_ashare_panoramic(repo, include_backtest=False)
+    # Run CPU-bound panoramic + offline summaries outside state_read_lock with error isolation
+    try:
+        panoramic = ashare_valuation.evaluate_ashare_panoramic(repo, include_backtest=False)
+    except Exception:  # noqa: BLE001
+        panoramic = {}
+    try:
+        all_assets = global_all_assets.evaluate_global_all_assets(
+            repo,
+            ashare_panoramic=panoramic or None,
+            include_backtest=False,
+            include_live_fetch=False,
+            parallel=True,
+        )
+    except Exception as exc:  # noqa: BLE001
+        all_assets = {"errors": {"orchestrator": f"{type(exc).__name__}: {exc}"}}
     regional_off = regional_spillover.load_regional_spillovers_offline(repo)
     ashare_fun_off = ashare_fundamentals.load_ashare_fundamentals_offline(repo)
 
@@ -226,6 +239,23 @@ def build_bundle(
                 "with_annual_pe": ashare_fun_off.get("with_annual_pe"),
                 "with_q3_ni_yoy": ashare_fun_off.get("with_q3_ni_yoy"),
             },
+        },
+        "global_all_assets_causal_summary": {
+            "universe_counts": all_assets.get("universe_counts"),
+            "global_compliance_audit": all_assets.get("global_compliance_audit"),
+            "cross_asset_scoreboard": all_assets.get("cross_asset_scoreboard"),
+            "channels_12_compact": [
+                {
+                    "channel_id": cid,
+                    "name_zh": row.get("name_zh"),
+                    "score": row.get("score"),
+                    "lamp": row.get("lamp"),
+                    "eligible": row.get("eligible"),
+                }
+                for cid, row in ((all_assets.get("channel_scores_12") or {}).get("channels") or {}).items()
+                if isinstance(row, dict)
+            ],
+            "errors": all_assets.get("errors"),
         },
     }
 
