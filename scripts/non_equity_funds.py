@@ -238,13 +238,20 @@ def positive(value):
     return n
 
 
+UCITS_LONDON_USD_TICKERS = {
+    # LSE dual-currency listings: query the USD counter so currency verification matches VENUES["爱尔兰UCITS"].
+    "SWDA": "IWDA",
+    "EQQQ": "EQQU",
+}
+
+
 def symbol_for(code, venue):
     if venue == "a-share":
         return code + (".SZ" if code.startswith("1") else ".SS")
     if venue == "hk-stock":
         return str(int(code)).zfill(4) + ".HK"
     if venue == "uk-stock":
-        return code + ".L"
+        return UCITS_LONDON_USD_TICKERS.get(code, code) + ".L"
     return code
 
 

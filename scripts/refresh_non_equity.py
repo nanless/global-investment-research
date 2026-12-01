@@ -12,6 +12,7 @@ if __package__:
         non_equity_benchmarks as benchmarks,
         non_equity_commodities as commodities,
         non_equity_funds as funds,
+        non_equity_hk_nav as hk_nav,
         non_equity_rates as rates,
         non_equity_products as products,
         non_equity_forward as forward,
@@ -20,7 +21,7 @@ if __package__:
 else:
     import non_equity_credit as credit
     import non_equity_benchmarks as benchmarks
-    import non_equity_commodities as commodities, non_equity_funds as funds, non_equity_rates as rates, non_equity_products as products, non_equity_forward as forward, non_equity_page as page
+    import non_equity_commodities as commodities, non_equity_funds as funds, non_equity_hk_nav as hk_nav, non_equity_rates as rates, non_equity_products as products, non_equity_forward as forward, non_equity_page as page
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -41,6 +42,7 @@ def main():
         "benchmarks": ("REITs与转债指数", benchmarks.capture),
         "credit": ("信用利差", credit.capture),
         "rates": ("现金、债券与汇率", rates.capture),
+        "hk_nav": ("港元基金正式净值", lambda _root: hk_nav.capture(hk_nav.URL)),
         "funds": ("场内基金与预测结算", capture_funds),
         "products": ("个人产品", products.capture),
     }

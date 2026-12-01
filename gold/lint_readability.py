@@ -37,6 +37,7 @@ INTERNAL_LEAK_CUTOVER = ("2026-11-26", "0730", 1)
 EDITORIAL_DEPTH_CUTOVER = ("2026-11-27", "0730", 1)
 EFFR_PROVENANCE_CUTOVER = ("2026-11-28", "1130", 1)
 CAVEAT_SCHEDULE_CUTOVER = ("2026-11-28", "1800")
+VIX_STRICT_GATE_CUTOVER = ("2026-12-01", "0730", 1)
 
 _SHFE_0230_RE = re.compile(r"(?<!\d)02:30(?!\d)")
 _SHFE_NON_GOLD_METAL_RE = re.compile(
@@ -399,7 +400,12 @@ def _snapshot_numbers(data: dict, label: str, errors: list[str], keys: tuple[str
 
 
 def _check_vix_snapshot(
-    snap: dict, as_of: datetime | None, errors: list[str], *, schedule: tuple | None = None,
+    snap: dict,
+    as_of: datetime | None,
+    errors: list[str],
+    *,
+    schedule: tuple | None = None,
+    strict_vix_cap: bool = False,
 ) -> bool | None:
     observations = snap.get("vix_10d_session_closes")
     if not isinstance(observations, list) or len(observations) != 10 or any(
@@ -443,6 +449,12 @@ def _check_vix_snapshot(
             errors.append("[Gate 5 VIX 时间非法] vix_live_as_of 须为不晚于快照的有效观测时间")
     if not _snapshot_numbers(snap, DAILY_SNAPSHOT_PATH.name, errors, (quote_key,), positive=True):
         return None
+    if strict_vix_cap:
+        # Prospective Gate 3 tightening: even a 10% pullback off an extreme panic spike (e.g. 60 -> 54)
+        # must not clear Gate 3 while VIX remains >= 35.
+        return snap[quote_key] < 30 or (
+            snap[quote_key] < 35 and Decimal(str(snap[quote_key])) <= Decimal(str(peak)) * Decimal("0.9")
+        )
     return snap[quote_key] < 30 or Decimal(str(snap[quote_key])) <= Decimal(str(peak)) * Decimal("0.9")
 
 
@@ -549,7 +561,17 @@ def validate_snapshot_file(
                 errors.append("[Gate 5 快照展示时间错] as_of_bjt 须展示与 as_of_short 一致的北京时间")
             check_fred_rate_evidence(snap, as_of, errors)
             effr_current = edition < EFFR_PROVENANCE_CUTOVER or check_effr_evidence(snap, as_of, errors)
-            passed = _check_vix_snapshot(snap, as_of, errors, schedule=schedule) if schedule is not None else None
+            passed = (
+                _check_vix_snapshot(
+                    snap,
+                    as_of,
+                    errors,
+                    schedule=schedule,
+                    strict_vix_cap=edition >= VIX_STRICT_GATE_CUTOVER,
+                )
+                if schedule is not None
+                else None
+            )
             recheck_entry_gates(
                 snap, as_of, passed, errors,
                 exceptions=schedule[1] if schedule is not None else {},

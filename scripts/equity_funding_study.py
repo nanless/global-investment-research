@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
@@ -38,7 +38,9 @@ UTC = timezone.utc  # noqa: UP017 - system Python compatibility
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = Path("equity/state/equity_funding_study.json")
 ARCHIVE = Path("equity/state/equity_funding_inputs")
-METHOD = "funding-conditional-v1"
+LEGACY_METHOD = "funding-conditional-v1"
+METHOD = "funding-conditional-v2"
+ZERO_TOL = 1e-6
 HKMA = "https://api.hkma.gov.hk/public/market-data-and-statistics/daily-monetary-statistics/daily-figures-monetary-base?offset=0&pagesize=1000&sortby=end_of_date&sortorder=desc"
 SOURCES = {
     "a_share": (
@@ -88,18 +90,32 @@ def hk_series(raw):
     return result
 
 
-def cash_state(day, series, dates):
-    # Keep the day of the stock close and the immediately preceding calendar day out
-    # of every historical signal. Historical sources may still contain later revisions.
-    cutoff = (date.fromisoformat(day) - timedelta(days=2)).isoformat()
-    i = bisect_right(dates, cutoff) - 1
-    if i < 5 or (date.fromisoformat(day) - date.fromisoformat(dates[i])).days > 10:
+def cash_state(day, series, dates, *, method_version=METHOD):
+    if method_version == LEGACY_METHOD:
+        # Legacy v1 replay: calendar-day cutoff and raw float comparison.
+        cutoff = (date.fromisoformat(day) - timedelta(days=2)).isoformat()
+        i = bisect_right(dates, cutoff) - 1
+        if i < 5 or (date.fromisoformat(day) - date.fromisoformat(dates[i])).days > 10:
+            return None
+        delta = series[dates[i]] - series[dates[i - 5]]
+        return (1 if delta > 0 else -1 if delta < 0 else 0), dates[i], delta
+
+    # v2: uniform >= 2 funding-session lag (avoids Monday 1-session vs Tue-Fri 2-session skew),
+    # bounded 5-session calendar span (<= 20d), and IEEE-754 zero deadband.
+    i = bisect_left(dates, day) - 2
+    if i < 5:
         return None
-    delta = series[dates[i]] - series[dates[i - 5]]
-    return (1 if delta > 0 else -1 if delta < 0 else 0), dates[i], delta
+    day_d = date.fromisoformat(day)
+    sig_d = date.fromisoformat(dates[i])
+    base_d = date.fromisoformat(dates[i - 5])
+    if (day_d - sig_d).days > 14 or (sig_d - base_d).days > 20:
+        return None
+    delta = round(series[dates[i]] - series[dates[i - 5]], 6)
+    sign = 1 if delta > ZERO_TOL else -1 if delta < -ZERO_TOL else 0
+    return sign, dates[i], delta
 
 
-def score(panel):
+def score(panel, *, method_version=METHOD):
     prices = panel["prices"]
     funding = dict(panel["funding"])
     funding_dates = sorted(funding)
@@ -118,7 +134,7 @@ def score(panel):
             if state is not None:
                 by_pair[price_sign, state[0]].append(outcome)
         sign = int(level > prices[i - 20][1])
-        state = cash_state(day, funding, funding_dates)
+        state = cash_state(day, funding, funding_dates, method_version=method_version)
         forecast = None
         if len(actuals) >= 60 and state is not None:
             base = (sum(actuals) + 1) / (len(actuals) + 2)
@@ -162,14 +178,19 @@ def score(panel):
     }
 
 
-def from_inputs(inputs, digest):
+def from_inputs(inputs, digest, *, method_version=METHOD):
+    if method_version not in (LEGACY_METHOD, METHOD):
+        raise ValueError(f"不支持的资金试验版本: {method_version}")
     return {
         "version": 1,
-        "method_version": METHOD,
+        "method_version": method_version,
         "input_sha256": digest,
         "captured_at": inputs["captured_at"],
         "edition_id": inputs["edition_id"],
-        "rows": {k: score(v) for k, v in inputs["markets"].items()},
+        "rows": {
+            k: score(v, method_version=method_version)
+            for k, v in inputs["markets"].items()
+        },
     }
 
 
@@ -201,7 +222,8 @@ def check(root=ROOT):
             for market, panel in equity["markets"].items()
         ):
             raise ValueError("资金试验的期号或基准行情已过时")
-    if encode(from_inputs(inputs, report["input_sha256"])) != encode(report):
+    version = report.get("method_version", METHOD)
+    if encode(from_inputs(inputs, report["input_sha256"], method_version=version)) != encode(report):
         raise ValueError("资金检验未复现")
     return report
 
@@ -217,7 +239,7 @@ def refresh(root=ROOT):
         credit.curve_bundle(debt["sources"]), "notes", credit.TENORS.index("3年")
     )
     common = levels.get("us_2Y", {}).keys() & levels.get("us_10Y", {}).keys()
-    us = {d: 100 * (levels["us_10Y"][d] - levels["us_2Y"][d]) for d in common}
+    us = {d: round(100 * (levels["us_10Y"][d] - levels["us_2Y"][d]), 4) for d in common}
     issue = ""
     hk_proof = {}
     try:

@@ -51,6 +51,7 @@ EDITORIAL_DEPTH_CUTOVER = ("2026-11-27", 730, 1)
 DATA_CONTRACT_CUTOVER = ("2026-11-28", 1130, 1)
 CAVEAT_SCHEDULE_CUTOVER = ("2026-11-28", 1800)
 PENSION_TAX_CLAIM_CUTOVER = ("2026-11-29", 1130)
+AS_OF_LABEL_SYNC_CUTOVER = ("2026-12-01", 730, 1)
 _POLICY_CLOCK_RE = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")
 _REQUIRED_MULTI_ASSET_CHANNELS = (
     "reverse_repo",
@@ -1358,6 +1359,15 @@ def _check_release_snapshot(gold: dict, state: dict, targets: list[Path]) -> lis
             errors.append("Gate C1 失败：黄金须先于或同分钟于权益落盘，且数据时间差须在六小时内")
         if any(not (-MAX_EDITION_EARLY <= ts - edition_time <= MAX_EDITION_LAG) for ts in (g_ts, e_ts)):
             errors.append("Gate C1 失败：快照数据时间须在班次前 5 分钟至班次后 6 小时内")
+        if edition_key >= AS_OF_LABEL_SYNC_CUTOVER:
+            label = str(state.get("as_of_label") or "").strip()
+            hm = e_ts.strftime("%H:%M")
+            ymd = e_ts.strftime("%Y-%m-%d")
+            md = e_ts.strftime("%m-%d")
+            if label and (hm not in label or (ymd not in label and md not in label)):
+                errors.append(
+                    f"Gate C1 失败：market_state.json as_of_label ({label!r}) 与 as_of_cst ({state['as_of_cst']}) 不一致"
+                )
     except (KeyError, TypeError, ValueError) as exc:
         errors.append(f"Gate C1 失败：跨项目时间戳非法：{exc}")
 

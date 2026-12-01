@@ -46,6 +46,10 @@ CIK_HINTS = {
     "ANT": (2130357, "https://www.sec.gov/Archives/edgar/data/2130357/000162828026074937/anthropicpbc-fwppricing.htm"),
     "XOM": (2115436, "https://www.sec.gov/Archives/edgar/data/2115436/000211543626000018/xom-20261030.htm"),
 }
+# Corporate redomiciliations can move an issuer to a new CIK whose annual 10-K history sits under its predecessor CIK.
+PREDECESSOR_CIK_HINTS = {
+    "XOM": 34088,
+}
 FILING_KEYS = ("accessionNumber", "filingDate", "reportDate", "acceptanceDateTime",
                "form", "primaryDocument", "items", "isXBRL")
 ANNUAL_FORMS = {"10-K", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A"}
@@ -81,8 +85,13 @@ class Downloader:
                 if delay > 0:
                     time.sleep(delay)
                 self.next_request = time.monotonic() + 0.25
-            headers = {"User-Agent": os.getenv("GIR_SEC_USER_AGENT", "Mozilla/5.0 (compatible; EquityResearch/1.0)"),
-                       "From": "nanless@users.noreply.github.com"}
+            headers = {
+                "User-Agent": os.getenv(
+                    "GIR_SEC_USER_AGENT",
+                    "GlobalInvestmentResearch/1.0 (nanless@users.noreply.github.com)",
+                ),
+                "From": "nanless@users.noreply.github.com",
+            }
             try:
                 with urlopen(Request(url, headers=headers), timeout=20) as response:
                     return response.read()
@@ -177,8 +186,9 @@ def assess(row, goal):
         return None, "SEC当前申报主体与交易所挂牌代码未对应"
     if row["cik_hint"] != evidence["cik"]:
         raise ValueError("SEC发行人识别号不符")
+    source_evidence = evidence
     filings = []
-    for filing in evidence["filings"]:
+    for filing in source_evidence["filings"]:
         filed = date.fromisoformat(filing["filingDate"])
         accepted = datetime.fromisoformat(filing["acceptanceDateTime"].replace("Z", "+00:00"))
         if accepted.tzinfo is None:
@@ -186,6 +196,22 @@ def assess(row, goal):
         if filed < goal_day and accepted.astimezone(NY).date() < goal_day:
             filings.append(filing)
     reports = [f for f in filings if f["form"] in ANNUAL_FORMS and f["reportDate"]]
+    pred = evidence.get("predecessor")
+    if (
+        not reports
+        and isinstance(pred, dict)
+        and pred.get("cik") == PREDECESSOR_CIK_HINTS.get(ticker)
+    ):
+        source_evidence = pred
+        filings = []
+        for filing in source_evidence["filings"]:
+            filed = date.fromisoformat(filing["filingDate"])
+            accepted = datetime.fromisoformat(filing["acceptanceDateTime"].replace("Z", "+00:00"))
+            if accepted.tzinfo is None:
+                raise ValueError("SEC接受时刻缺时区")
+            if filed < goal_day and accepted.astimezone(NY).date() < goal_day:
+                filings.append(filing)
+        reports = [f for f in filings if f["form"] in ANNUAL_FORMS and f["reportDate"]]
     if not reports:
         return None, "当前发行人缺截点前公开的近期年度申报"
     end = max(f["reportDate"] for f in reports)
@@ -198,13 +224,13 @@ def assess(row, goal):
     review = row.get("amendment_review")
     amendment = None
     if (review and last["form"] == "10-K/A" and last["accessionNumber"] == review["amendment_accession"]
-            and review["period_end"] == end and review["cik"] == evidence["cik"]):
+            and review["period_end"] == end and review["cik"] == source_evidence["cik"]):
         # Review a specific pair only. An intervening or subsequent amendment needs its own examination.
         by_accession = {f["accessionNumber"]: f for f in related}
         if set(by_accession) == {review["base_accession"], review["amendment_accession"]}:
             base = by_accession[review["base_accession"]]
-            if (base["form"] != "10-K" or filing_url(evidence["cik"], base) != review["base_url"]
-                    or filing_url(evidence["cik"], last) != review["amendment_url"]):
+            if (base["form"] != "10-K" or filing_url(source_evidence["cik"], base) != review["base_url"]
+                    or filing_url(source_evidence["cik"], last) != review["amendment_url"]):
                 raise ValueError("年报与修订核证表来源不符")
             if review["scope"] == "mdna_corrected":
                 return None, "年报修订更正管理层经营分析数据，原刊收益待复核"
@@ -212,12 +238,12 @@ def assess(row, goal):
                 raise ValueError("未知年报修订范围")
             amendment, last = last, base
     accession = last["accessionNumber"]
-    source = filing_url(evidence["cik"], last)
+    source = filing_url(source_evidence["cik"], last)
     manual = row.get("class_fact")
     if manual and manual["accession"] != accession:
         manual = None
     if manual and (manual["source_url"] != source or manual["period_end"] != end
-                   or manual["cik"] != evidence["cik"] or manual["unit"] != "USD/shares"
+                   or manual["cik"] != source_evidence["cik"] or manual["unit"] != "USD/shares"
                    or manual["line_item"] != "diluted_eps" or not manual["locator"] or not manual["share_class"]
                    or manual["method"] not in ("class_table", "entity_reconciled")
                    or type(manual["value"]) not in (int, float) or not isfinite(manual["value"])
@@ -233,8 +259,10 @@ def assess(row, goal):
            and "4.02" in f["items"] for f in filings):
         return None, "年报后存在财务报表不再可信的4.02申报待核"
     basis = {"period_end": end, "filed": last["filingDate"], "accepted_at": last["acceptanceDateTime"],
-             "currency": "USD", "accession": accession, "cik": evidence["cik"], "unit": "USD/shares",
+             "currency": "USD", "accession": accession, "cik": source_evidence["cik"], "unit": "USD/shares",
              "source_url": source}
+    if source_evidence is not evidence:
+        basis["successor_cik"] = evidence["cik"]
     if amendment:
         basis.update(original_filed=last["filingDate"], original_accepted_at=last["acceptanceDateTime"],
                      filed=amendment["filingDate"], accepted_at=amendment["acceptanceDateTime"],
@@ -252,11 +280,11 @@ def assess(row, goal):
         if manual["method"] == "class_table":
             return {**basis, "period_start": manual["period_start"], "value": manual["value"],
                     "method": "annual_filing_share_class"}, "已核年报稀释每股收益"
-    report = evidence.get("concept")
+    report = source_evidence.get("concept")
     if not report:
         return None, "SEC缺实体层稀释每股收益标签或数据暂缺"
     if ((report["cik"], report["tag"], report["taxonomy"], report["unit"]) !=
-            (evidence["cik"], TAG, "us-gaap", "USD/shares")):
+            (source_evidence["cik"], TAG, "us-gaap", "USD/shares")):
         raise ValueError("发行人、会计标签或每股计价单位不符")
     facts = []
     for fact in report["facts"]:
@@ -325,6 +353,21 @@ def capture(root, goal, fetch=None):
                 raise
             concept_raw = None
         row["sec"] = excerpts(sub_raw, concept_raw, goal)
+        pred_cik = PREDECESSOR_CIK_HINTS.get(ticker)
+        if (
+            pred_cik
+            and pred_cik != cik
+            and not any(f["form"] in ANNUAL_FORMS for f in row["sec"]["filings"])
+        ):
+            pred_sub_url, pred_concept_url = urls(pred_cik)
+            pred_sub_raw = fetch(pred_sub_url)
+            try:
+                pred_concept_raw = fetch(pred_concept_url)
+            except HTTPError as error:
+                if error.code != 404:
+                    raise
+                pred_concept_raw = None
+            row["sec"]["predecessor"] = excerpts(pred_sub_raw, pred_concept_raw, goal)
         return row
 
     with ThreadPoolExecutor(4) as pool:

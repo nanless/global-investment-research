@@ -219,8 +219,9 @@ def capture(code):
         ).encode()
         digest = sha256(raw).hexdigest()
         p = folder / (r["code"] + "-" + digest + ".json")
-        with p.open("xb") as stream:
-            stream.write(raw)
+        if not p.exists():
+            with p.open("xb") as stream:
+                stream.write(raw)
     return rows
 
 

@@ -2041,22 +2041,22 @@ class OperationalRegressionTest(unittest.TestCase):
         self.assertTrue(publish_site._is_forbidden_stage_path("gold/daily/_ledger_patch.json"))
         self.assertFalse(publish_site._is_forbidden_stage_path("scripts/patch_state_dbs.py"))
 
-    def test_glossary_24_terms_and_sidecar_42_grants(self):
-        self.assertGreaterEqual(len(build_site.GLOSSARY_TERMS), 24)
+    def test_glossary_48_terms_and_sidecar_56_grants(self):
+        self.assertGreaterEqual(len(build_site.GLOSSARY_TERMS), 48)
         terms_text = " ".join(f"{t['key']} {t['term']}" for t in build_site.GLOSSARY_TERMS)
         for key in ("DXY", "COT", "CDS", "ERP", "IRR"):
             self.assertIn(key, terms_text, f"Missing glossary term: {key}")
         root = Path(install_sidecars.__file__).resolve().parent.parent
         raw_perms = json.loads((root / "automations" / "permissions.json").read_text(encoding="utf-8"))
         expected_grants = len(install_sidecars._dedupe_preserve_order(raw_perms))
-        self.assertGreaterEqual(expected_grants, 42)
+        self.assertEqual(expected_grants, 56)
         templates = dict(install_sidecars.discover_templates(root / "automations" / "sidecars"))
         self.assertEqual(len(templates), 3)
         for _, path in templates.items():
             _, definition = install_sidecars.render_template(path, root, "/usr/bin/python3")
             grants = definition["agent_permissions"]["access_grants"]
             self.assertEqual(len(grants), expected_grants)
-            self.assertGreaterEqual(len(grants), 42)
+            self.assertEqual(len(grants), 56)
             self.assertTrue(any("patch_state_dbs.py --apply" in str(g) for g in grants))
             self.assertTrue(any("patch_state_dbs.py --prepend-gold-ledgers" in str(g) for g in grants))
             self.assertTrue(any("fetch_kline_data.py" in str(g) for g in grants))

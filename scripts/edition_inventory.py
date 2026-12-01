@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from hashlib import sha256
 import json
 from math import isfinite
@@ -41,67 +41,113 @@ def check_capture_window(edition, stamp):
 
 
 def share_count(code, day):
+    target_day = date.fromisoformat(day)
     if code.startswith("5"):
-        url = (
-            SSE
-            + "?"
-            + urlencode(
-                {
-                    "sqlId": "COMMON_SSE_ZQPZ_ETFZL_ETFJBXX_JJGM_SEARCH_L",
-                    "SEC_CODE": code,
-                    "STAT_DATE": day,
-                    "isPagination": "false",
-                }
-            )
-        )
         referer = "https://www.sse.com.cn/"
-
-        def extract(raw):
-            for row in json.loads(raw)["result"]:
-                if (
-                    str(row.get("SEC_CODE", "")).strip() == code
-                    and row.get("STAT_DATE") == day
-                ):
-                    return float(str(row["TOT_VOL"]).replace(",", ""))
-
-    else:
-        kind = "ETF" if code.startswith("159") else "LOF"
-        url = (
-            SZSE
-            + "?"
-            + urlencode(
-                {
-                    "SHOWTYPE": "JSON",
-                    "CATALOGID": "scsj_fund_jjgm",
-                    "jjlb": kind,
-                    "txtStart": day,
-                    "txtEnd": day,
-                    "txtDm": code,
-                }
+        last_url = ""
+        last_exc = None
+        for lag in range(0, 6):
+            probe = (target_day - timedelta(days=lag)).isoformat()
+            url = (
+                SSE
+                + "?"
+                + urlencode(
+                    {
+                        "sqlId": "COMMON_SSE_ZQPZ_ETFZL_ETFJBXX_JJGM_SEARCH_L",
+                        "SEC_CODE": code,
+                        "STAT_DATE": probe,
+                        "isPagination": "false",
+                    }
+                )
             )
-        )
-        referer = "https://www.szse.cn/"
-
-        def extract(raw):
-            for block in json.loads(raw):
-                for row in block.get("data", []):
+            last_url = url
+            try:
+                data = funds.get(url, referer=referer)
+                value = None
+                for row in json.loads(data)["result"]:
                     if (
-                        str(row.get("fund_code", "")).strip() == code
-                        and row.get("size_date") == day
+                        str(row.get("SEC_CODE", "")).strip() == code
+                        and row.get("STAT_DATE") == probe
                     ):
-                        return float(str(row["current_size"]).replace(",", ""))
+                        value = float(str(row["TOT_VOL"]).replace(",", ""))
+                        break
+                if value is not None:
+                    if not isfinite(value) or value < 0:
+                        raise ValueError("份额无效")
+                    res = {
+                        "source_url": url,
+                        "day": day,
+                        "units_10k": value,
+                        "response_sha256": sha256(data).hexdigest(),
+                    }
+                    if probe != day:
+                        res["share_day"] = probe
+                    return res
+                last_data = data
+            except (ValueError, OSError, TypeError, KeyError, IndexError) as exc:
+                last_exc = exc
+                break
+        if last_exc is not None:
+            return {
+                "source_url": last_url,
+                "day": day,
+                "units_10k": None,
+                "issue": type(last_exc).__name__,
+            }
+        return {
+            "source_url": last_url,
+            "day": day,
+            "units_10k": None,
+            "response_sha256": sha256(last_data).hexdigest(),
+        }
+
+    kind = "ETF" if code.startswith("159") else "LOF"
+    start_day = (target_day - timedelta(days=7)).isoformat()
+    url = (
+        SZSE
+        + "?"
+        + urlencode(
+            {
+                "SHOWTYPE": "JSON",
+                "CATALOGID": "scsj_fund_jjgm",
+                "jjlb": kind,
+                "txtStart": start_day,
+                "txtEnd": day,
+                "txtDm": code,
+            }
+        )
+    )
+    referer = "https://www.szse.cn/"
+
+    def extract(raw):
+        best_day, best_val = None, None
+        for block in json.loads(raw):
+            for row in block.get("data", []):
+                row_day = row.get("size_date")
+                if (
+                    str(row.get("fund_code", "")).strip() == code
+                    and isinstance(row_day, str)
+                    and start_day <= row_day <= day
+                ):
+                    if best_day is None or row_day > best_day:
+                        best_day = row_day
+                        best_val = float(str(row["current_size"]).replace(",", ""))
+        return best_day, best_val
 
     try:
         data = funds.get(url, referer=referer)
-        value = extract(data)
+        found_day, value = extract(data)
         if value is not None and (not isfinite(value) or value < 0):
             raise ValueError("份额无效")
-        return {
+        res = {
             "source_url": url,
             "day": day,
             "units_10k": value,
             "response_sha256": sha256(data).hexdigest(),
         }
+        if found_day is not None and found_day != day:
+            res["share_day"] = found_day
+        return res
     except (ValueError, OSError, TypeError, KeyError, IndexError) as exc:
         return {
             "source_url": url,
@@ -168,7 +214,17 @@ def capture(root, edition):
 
     def collect(item):
         code = item["code"]
-        venue, ccy, zone = funds.VENUES[item["channel"]]
+        venue_info = funds.VENUES.get(item["channel"])
+        if venue_info is None:
+            return {
+                "code": code,
+                "name": item.get("name", code),
+                "channel": item["channel"],
+                "asset_class": item.get("asset_class"),
+                "quality": "excluded_non_exchange",
+                "issue": "unsupported_channel",
+            }
+        venue, ccy, zone = venue_info
         goal = funds.target(venue, cutoff, rules)
         history = cached.get(code)
         if (

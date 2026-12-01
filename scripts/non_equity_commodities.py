@@ -7,11 +7,13 @@ from bisect import bisect_right
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from html.parser import HTMLParser
 from io import BytesIO
 import json
 import math
+import os
 from pathlib import Path
 import re
 from urllib.parse import quote, urlencode, urljoin
@@ -226,12 +228,32 @@ def now():
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
+def _eia_series_url(symbol):
+    key = os.getenv("EIA_API_KEY", "").strip() or "DEMO_KEY"
+    return f"https://api.eia.gov/v2/seriesid/{symbol}?api_key={quote(key, safe='')}"
+
+
+def _redact_api_key(url):
+    return re.sub(r"([?&]api_key=)(?!DEMO_KEY(?:&|$))[^&]+", r"\1REDACTED", url)
+
+
+def _parse_warehouse_int(raw):
+    text = str(raw).strip().replace(",", "")
+    try:
+        dec = Decimal(text)
+    except InvalidOperation as exc:
+        raise ValueError(f"仓单数值无效: {raw!r}") from exc
+    if not dec.is_finite() or dec != dec.to_integral_value():
+        raise ValueError(f"仓单数值非整数: {raw!r}")
+    return int(dec)
+
+
 def download(url, referer=None):
     req = Request(url, headers={"User-Agent": "Mozilla/5.0", "Referer": referer or url})
     with urlopen(req, timeout=15) as res:
         body = res.read()
     return body, {
-        "url": url,
+        "url": _redact_api_key(url),
         "received_at": now(),
         "source_sha256": sha256(body).hexdigest(),
     }
@@ -258,7 +280,7 @@ def iso(v):
 def daily_source(item):
     _, _, _, provider, symbol = item
     if provider == "eia":
-        return SERIES_URL.format(symbol)
+        return _eia_series_url(symbol)
     if provider == "sge":
         return "https://www.sge.com.cn/graph/Dailyhq?instid=" + quote(symbol, safe="")
     route = (
@@ -528,7 +550,10 @@ def warehouse_source(d, cache=None):
                 or product in values
             ):
                 raise ValueError("旧仓单单位或汇总异常")
-            values[product] = [int(row["WRTWGHTS"]), int(row["WRTCHANGE"])]
+            values[product] = [
+                _parse_warehouse_int(row["WRTWGHTS"]),
+                _parse_warehouse_int(row["WRTCHANGE"]),
+            ]
         if not values:
             raise ValueError("旧仓单缺合计")
         result = {**rec, "date": d, "stocks": values}
@@ -559,8 +584,8 @@ def warehouse_source(d, cache=None):
         ):
             if product in values:
                 raise ValueError("仓单汇总重复")
-            quantity = int(fields[1].replace(",", ""))
-            change = int(fields[2].replace(",", ""))
+            quantity = _parse_warehouse_int(fields[1])
+            change = _parse_warehouse_int(fields[2])
             if quantity < 0:
                 raise ValueError("仓单存量为负")
             values[product] = [quantity, change]
@@ -617,7 +642,7 @@ def indicators():
         ("oil_inventory", "美国商业原油库存（不含战略储备）", "PET.WCESTUS1.W"),
         ("gas_inventory", "美国本土 48 州工作天然气库存", "NG.NW2_EPG0_SWO_R48_BCF.W"),
     ]:
-        url = SERIES_URL.format(symbol)
+        url = _eia_series_url(symbol)
         try:
             b, rec = download(url)
             rows = json.loads(b)["response"]["data"]
@@ -646,7 +671,7 @@ def indicators():
             )
         except (OSError, TypeError, ValueError, KeyError) as e:
             indicators.append(
-                {"id": identifier, "name": name, "url": url, "issue": str(e)[:140]}
+                {"id": identifier, "name": name, "url": _redact_api_key(url), "issue": str(e)[:140]}
             )
     url = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value="
     try:
@@ -1500,7 +1525,19 @@ def issue_window(entry, issued):
     if provider == "eia":
         return "delayed_publication"
     if provider == "global":
-        return "intraday" if origin < issued.astimezone(NY).date() else "unverified"
+        ny = issued.astimezone(NY)
+        ny_day = ny.date()
+        ny_t = ny.time()
+        wd = ny.weekday()
+        # CME/COMEX Globex closes daily 17:00-18:00 NY and Fri 17:00 -> Sun 18:00 NY.
+        if (
+            (wd < 5 and time(17) <= ny_t < time(18) and origin == ny_day)
+            or (wd == 4 and ny_t >= time(17) and origin == ny_day)
+            or (wd == 5 and origin == ny_day - timedelta(days=1))
+            or (wd == 6 and ny_t < time(18) and origin == ny_day - timedelta(days=2))
+        ):
+            return "full_period"
+        return "intraday" if origin < ny_day else "unverified"
     local = issued.astimezone(CST)
     earliest = time(19, 50) if provider == "sge" else time(20, 55)
     if origin == local.date() and time(16) <= local.time() < earliest:

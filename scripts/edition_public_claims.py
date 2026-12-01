@@ -6,6 +6,7 @@ import argparse
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -105,7 +106,14 @@ def event(market, rule, public, registered, proof, source):
 
 
 def github(path):
-    req = Request(API + path, headers={"Accept": "application/vnd.github+json", "User-Agent": "Investment-Research-Pages"})
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "Investment-Research-Pages",
+    }
+    token = (os.getenv("GITHUB_TOKEN") or os.getenv("GH_TOKEN") or "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = Request(API + path, headers=headers)
     return json.loads(research_http.read(req, timeout=15))
 
 

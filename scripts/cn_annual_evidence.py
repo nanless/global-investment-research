@@ -75,7 +75,10 @@ def read_values(row):
 
 def extract(raw, code):
     # Only the optional network refresh needs a PDF text extractor.
-    import fitz
+    try:
+        import pymupdf as fitz
+    except ImportError:
+        import fitz
 
     pdf = fitz.open(stream=raw, filetype="pdf")
     pages = [p.get_text() for p in pdf]
