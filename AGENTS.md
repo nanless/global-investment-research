@@ -31,19 +31,28 @@ global-investment-research/
 │   ├── state/                       # market_state.json、multi_asset_channels.json、etf_universe.json、deep_dossiers.json、policy_calendar.json、klines/*.json、audit_ledger.md、RSI 台账
 │   ├── edition_plan.py / lint_equity.py（及 21 张矢量 SVG 图表与网页渲染模块）
 │   └── daily/                       # 三市早/午/晚日报、总看板 INDEX、SCORECARD、CHANGELOG
-├── scripts/                         # 零依赖静态门户构建、交互 K 线抓取、严格门禁、纯网页发布、本地定时安装与伴随实时监测引擎
+├── scripts/                         # 零依赖静态门户构建、交互 K 线抓取、严格门禁、纯网页发布、本地定时安装、伴随监测与双引擎评估体系
+│   ├── gir_core/                    # 共享内核（规范 JSON、透明确定性 .json.gz CAS、CST 窗口、12 渠道 4 层唯一分类法、统一 PDF 文本抽取）
+│   ├── providers/                   # 免密钥一级官源适配层（统一 HTTP/TLS/限流/脱敏、FRED CSV、US Treasury Fiscal Data、LBMA JSON、Cboe 波动率曲面、CFFEX XML）
+│   ├── models_v2/                   # 双引擎量化/非股/宏观评估 v2（严格因果 PIT GJR-HAR+Conformal 风险锥、CRPS/Brier/HAC/DM、PEAD/资金流/同步 iNAV TAR、Cholesky Ridge、DNS/CIP/OU/6 套个人精算器、4 轴宏观时钟/实际 ERP/7 因子 FSCI/风险平价）
+│   ├── site_builder/                # 门户模块化渲染包（实时风险锥/FSCI 面板、跨境三路线成本与遗产税对比器）
 │   ├── fetch_kline_data.py          # 零第三方依赖全市场 480+ 标的静态分片 K 线抓取引擎（写入 equity/state/klines/*.json）
-│   ├── build_site.py                # 零第三方依赖生成双端响应式门户（首页驾驶舱/#sec-policy-calendar/charts.html/12 独立渠道页/ETF 雷达/231 股 7 维/27 对 AH 矩阵/钱包试算/新手指南/记分卡/档案）
+│   ├── build_site.py                # 零第三方依赖生成双端响应式门户（首页驾驶舱/#sec-realtime-eval/#sec-policy-calendar/charts.html/12 独立渠道页/ETF 雷达/231 股 7 维/27 对动态持有期 AH 矩阵/4 输入钱包试算/#wl= 跨设备自选与 X-Ray/新手指南/记分卡/档案）
 │   ├── svg_geometry.py              # SVG 矢量文本边界框解析与零碰撞/零越界几何校验引擎
 │   ├── visual_widgets.py            # 零依赖声明式 DAILY_VISUAL 640px 矢量信息图引擎（waterfall / bar_compare / anchor_range / flow_chain）
 │   ├── patch_state_dbs.py           # 权益三库与 policy_calendar.json 原子合并、双账本/审计无损头插、双轨 RSI 无损追加、月初原子滚存/归档与 --inspect <target> 查库工具（防 300s 超时）
+│   ├── edition_research.py          # 阶段内依赖感知并发 DAG 采集与凭证绑定（PHASE_DAG_WAVES，180s 预算内批处理，严守 56 项授权不变）
+│   ├── edition_data_bundle.py       # Python-First 紧凑 SSOT 数据包与免密钥官源并发采集器
+│   ├── run_realtime_evaluation.py   # 基于仓内 K 线与状态快照的只读实时风险锥、FSCI 相关性与风险平价评估入口
+│   ├── gc_state_inputs.py           # 保守传递闭包 SHA-256 孤儿状态文件回收工具（保护活跃试验窗口与状态事务锁）
 │   ├── lint_site.py                 # 7 道法证与安全门禁（S1–S7，--strict 零容忍，含 K 线分片与黄金红灯锁验收，禁用离线附件链接）
 │   ├── publish_site.py              # 源稿严检 -> 静态站构建严检 -> 限域提交推送（GitHub Pages 自动部署）
 │   ├── install_sidecars.py          # 将 3 份脱敏定时模板（07:30/11:30/18:00）渲染/原子安装至本机并做漂移校验
 │   ├── edition_run.py               # 三个班次共用的运行记录、阶段锁、僵尸锁安全清理与 Pages 验收
-│   ├── realtime_monitor.py          # 伴随本机实时行情/政策/时政监测守护引擎（只读消费 SSOT，去重状态写入 .git/realtime-monitor.sqlite3 零仓库污染）
+│   ├── realtime_monitor.py          # 伴随本机实时行情/政策/时政监测守护引擎（Winsorized 60d EWMA、盘中波动缩放、3日 USD/JPY 熔断、中英实体聚类，只读消费 SSOT，状态落 .git/realtime-monitor.sqlite3）
 │   ├── wechat_notify.py             # 合规微信推送分发器（WxPusher/企业微信机器人/PushPlus/Server酱，零个人号 Hook 风险，密钥外置 ~/.config）
-│   └── web_assets/                  # 站点样式与零依赖交互脚本（app.js + kline.js 双层 HiDPI Canvas K 线、技术指标、钱包试算、自选清单与术语浮窗）
+│   └── web_assets/                  # 站点样式与零依赖交互脚本（app.js + kline.js 双层 HiDPI Canvas K 线、4 输入钱包试算、#wl= 自选 X-Ray、动态持有期 AH、三路线跨境对比器与术语浮窗）
+├── research/                        # 专项研究、公开历史快照（snapshots/）与轻量化源清单（source-archive/ 完整原件归档至独立孤儿分支 archive/editions）
 ├── tests/                           # 零依赖全链路回归测试集
 └── .github/workflows/
     └── deploy-pages.yml             # PR 与 main 分支全量回归测试、模板干跑、源稿预检与静态站构建；仅 main 自动部署 Pages

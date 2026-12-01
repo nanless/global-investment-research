@@ -129,7 +129,7 @@ flowchart TD
 
 ## 每个班次怎样更新研究
 
-早、午、晚三个班次使用同一份提示词。本班领取期号后，按下表运行；在例子中把“期号”换成锁返回的完整编号。单项采集最多 240 秒。每个阶段重复同一命令，每次执行一个项目，直到该阶段全部尝试完毕。
+早、午、晚三个班次使用同一份提示词。本班领取期号后，按下表运行；在例子中把“期号”换成锁返回的完整编号。单项采集最多 240 秒；每个阶段按依赖波次并发执行（单次调用 180 秒安全预算），若尚有剩余波次则重复同一命令直至完成。
 
 | 什么时候运行 | 命令 | 结果 |
 | --- | --- | --- |
@@ -352,17 +352,23 @@ global-investment-research/
 │   ├── edition_plan.py / lint_equity.py（及 21 张矢量 SVG 图表渲染模块）
 │   ├── state/                       # market_state / multi_asset_channels / etf_universe / deep_dossiers / policy_calendar / klines/*.json / audit_ledger / RSI
 │   └── daily/                       # 三市早/午/晚主刊与守望刊、总看板 INDEX、SCORECARD 与 CHANGELOG
-├── scripts/                         # 零第三方依赖纯网页门户、交互 K 线抓取、几何检验、大库原子补丁、发布与本机实时监测引擎
+├── scripts/                         # 零第三方依赖纯网页门户、交互 K 线抓取、双引擎评估、免密钥官源、大库原子补丁、发布与本机实时监测引擎
+│   ├── gir_core/                    # 共享内核（规范 JSON、确定性 .json.gz 透明 CAS、CST 窗口、12 渠道 4 层唯一分类法、统一 PDF 抽取）
+│   ├── providers/                   # 免密钥一级官源适配层（统一 HTTP/限流/脱敏、FRED CSV、Treasury Fiscal Data、LBMA JSON、Cboe 波动率曲面、CFFEX XML）
+│   ├── models_v2/                   # 双引擎量化/非股/宏观评估 v2（严格因果 PIT GJR-HAR+Conformal 风险锥、CRPS/Brier/HAC/DM、PEAD/同步 iNAV TAR、Cholesky Ridge、DNS/CIP/OU/6 套个人精算器、7 因子 FSCI/风险平价）
+│   ├── site_builder/                # 门户模块化渲染包（实时风险锥与相关性面板、全球跨境三路线对比器）
 │   ├── fetch_kline_data.py          # 480+ 标的静态分片 K 线零依赖抓取器（输出至 equity/state/klines/）
-│   ├── build_site.py                # 静态门户构建器（首页 7 枚宏观条与 3×2 六市驾驶舱/#sec-policy-calendar/charts.html/12 独立渠道页/181+ ETF 雷达/231 股/27 对 AH/钱包试算/新手指南/记分卡/档案）
+│   ├── build_site.py                # 静态门户构建器（首页 7 枚宏观条与 3×2 六市驾驶舱/#sec-realtime-eval/#sec-policy-calendar/charts.html/12 独立渠道页/181+ ETF 雷达/231 股/27 对动态持有期 AH/4 输入钱包试算/#wl= 自选 X-Ray/新手视图/记分卡/档案）
 │   ├── svg_geometry.py              # SVG 矢量文本边界框解析与零碰撞/零越界几何校验引擎
 │   ├── visual_widgets.py            # 零依赖 DAILY_VISUAL 640px 矢量信息图引擎（waterfall / bar_compare / anchor_range / flow_chain）
 │   ├── patch_state_dbs.py           # 三库与 policy_calendar 原子合并、账本头插、双轨 RSI 无损追加、月初原子滚存/归档与 --inspect <target> 只读查库工具
+│   ├── edition_research.py / edition_data_bundle.py / run_realtime_evaluation.py / gc_state_inputs.py
 │   ├── lint_site.py                 # 静态站 S1–S7 法证、安全与 K 线分片严格门禁
 │   ├── publish_site.py / edition_run.py / install_sidecars.py
-│   ├── realtime_monitor.py          # 本机伴随实时行情/政策/时政监测守护引擎（只读消费 SSOT，去重落 .git/realtime-monitor.sqlite3）
+│   ├── realtime_monitor.py          # 本机伴随实时行情/政策/时政监测守护引擎（Winsorized 60d EWMA、盘中波动缩放、3日 USD/JPY 熔断、中英实体聚类，状态落 .git/realtime-monitor.sqlite3）
 │   ├── wechat_notify.py             # 合规微信推送分发器（WxPusher/企业微信机器人/PushPlus/Server酱，密钥外置 ~/.config）
-│   └── web_assets/                  # 深浅色样式 + app.js（48 词术语浮窗/钱包试算/自选 ★/AH 比价）+ kline.js（双层 Canvas K 线引擎）
+│   └── web_assets/                  # 深浅色样式 + app.js（48 词术语浮窗/4 输入钱包试算/#wl= 跨设备自选与 X-Ray/动态持有期 AH/三路线跨境对比器）+ kline.js（双层 Canvas K 线引擎，按页按需加载）
+├── research/                        # 专项研究、历史整站快照与源清单（完整大体积源归档位于独立孤儿分支 archive/editions）
 ├── tests/                           # 全链路零依赖回归测试集
 └── .github/workflows/deploy-pages.yml
 ```

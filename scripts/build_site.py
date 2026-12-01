@@ -38,6 +38,8 @@ from typing import Any
 if __package__:
     from . import equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
     from . import edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
+    from . import run_realtime_evaluation
+    from .site_builder import render_realtime_eval_panel, render_three_route_comparator
     from .ah_dividends import parse_exchange_closes, parse_pair
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
     from .quote_sessions import (
@@ -50,6 +52,8 @@ if __package__:
 else:
     import equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
     import edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
+    import run_realtime_evaluation
+    from site_builder import render_realtime_eval_panel, render_three_route_comparator
     from ah_dividends import parse_exchange_closes, parse_pair
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
     from quote_sessions import (
@@ -3151,6 +3155,12 @@ def render_page_shell(
         body_classes.append("tool-page")
     body_cls_attr = f' class="{" ".join(body_classes)}"' if body_classes else ""
 
+    needs_kline_js = (
+        active_nav in ("overview", "charts", "screener", "etfs", "gold", "a-share", "hk-stock", "us-stock")
+        or doc_kind in ("daily", "flagship", "overview")
+        or show_chart_modal
+    )
+    kline_script_tag = f'<script src="{base_prefix}assets/kline.js" defer></script>\n  ' if needs_kline_js else ""
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -3229,8 +3239,7 @@ def render_page_shell(
   {cmd_palette_html}
   {toc_drawer_html}
   {chart_modal_html}
-  <script src="{base_prefix}assets/kline.js" defer></script>
-  <script src="{base_prefix}assets/app.js" defer></script>
+  {kline_script_tag}<script src="{base_prefix}assets/app.js" defer></script>
 </body>
 </html>
 """
@@ -4387,7 +4396,7 @@ def build_channel_detail_page(
         else '<a class="btn btn-primary" href="../etfs.html">前往全球 ETF 雷达 →</a>'
     )
     qdii_compare_html = (
-        _render_qdii_comparison_section(channels_data, compact=False)
+        _render_qdii_comparison_section(channels_data, compact=False) + render_three_route_comparator()
         if cid == "qdii_mrf"
         else ""
     )
@@ -5433,6 +5442,20 @@ def _render_wallet_calculator(
         '<button type="button" class="filter-pill" data-wcalc-profile="aggressive">积极进取</button>'
         "</div>"
         "</div>"
+        "</div>"
+        '<div class="wcalc-extra-row">'
+        '<label class="wcalc-extra-item"><span>个税边际税档</span>'
+        '<select class="wcalc-select" data-wcalc-tax="1">'
+        '<option value="0">0%（免税/未达起征点）</option>'
+        '<option value="3">3%（年应纳税所得 ≤3.6万）</option>'
+        '<option value="10" selected>10%（3.6–14.4万）</option>'
+        '<option value="20">20%（14.4–30万）</option>'
+        '<option value="25">25%+（30万以上高税档）</option>'
+        "</select></label>"
+        '<label class="wcalc-extra-item"><span>存量房贷利率（%，无房贷填 0）</span>'
+        '<input type="number" class="wcalc-input wcalc-input-sm" data-wcalc-mortgage="1" min="0" max="10" step="0.05" value="3.20"></label>'
+        '<label class="wcalc-check"><input type="checkbox" data-wcalc-hasgold="1"> 已有存量黄金持仓</label>'
+        '<label class="wcalc-check"><input type="checkbox" data-wcalc-offshore="1"> 已开离岸港美券商账户</label>'
         "</div>"
         '<div class="wcalc-buckets" data-wcalc-buckets="1"></div>'
         '<div class="wcalc-rules-box">'
@@ -7329,6 +7352,7 @@ def build_cockpit_page(
     observations: dict | None = None,
     fund_quotes: dict | None = None,
     policy_calendar: dict[str, Any] | None = None,
+    realtime_eval: dict[str, Any] | None = None,
 ) -> str:
     markets = eq_state.get("markets") or {}
     a_m = markets.get("a_share") or {}
@@ -7545,15 +7569,19 @@ def build_cockpit_page(
     for lbl, val, ttm_val, txt_cls, fill_cls in erp_rows_data:
         sub_lbl = f"静态 {ttm_val:+.2f}%" if ttm_val is not None else "静态 待核"
         if val is not None:
-            width_pct = max(4.0, min(100.0, (val / 10.0) * 100.0))
+            width_pct = 0.0 if val <= 0 else max(4.0, min(100.0, (val / 10.0) * 100.0))
             val_disp = f"{val:+.2f}%"
+            sign_attr = ' data-erp-sign="neg"' if val < 0 else ' data-erp-sign="pos"'
+            neg_cls = " erp-neg" if val < 0 else ""
         else:
             width_pct = 0.0
             val_disp = "待核"
+            sign_attr = ""
+            neg_cls = ""
         erp_bars_html += (
-            f'<div class="erp-row">'
+            f'<div class="erp-row"{sign_attr}>'
             f'<div class="erp-head"><span class="erp-name">{lbl}</span>'
-            f'<span class="erp-num {txt_cls}">{val_disp} <span class="erp-sub">({sub_lbl})</span></span></div>'
+            f'<span class="erp-num {txt_cls}{neg_cls}">{val_disp} <span class="erp-sub">({sub_lbl})</span></span></div>'
             f'<div class="erp-track"><div class="erp-fill {fill_cls}" style="width:{width_pct:.1f}%;"></div></div>'
             f"</div>"
         )
@@ -8172,6 +8200,7 @@ def build_cockpit_page(
 
     jump_pills: list[str] = [
         '<a class="home-jump-pill" href="equity-accuracy.html#challengers">查股市判断有多准</a>',
+        '<a class="home-jump-pill" href="#sec-realtime-eval">📊 实时风险锥</a>',
         '<a class="home-jump-pill" href="non-equity-research.html">非股票资产评价与预测</a>',
         '<a class="home-jump-pill" href="#sec-core-markets">六大市场</a>',
         '<a class="home-jump-pill" href="#sec-policy-calendar">🧭 时政深解与日历</a>',
@@ -8220,6 +8249,10 @@ def build_cockpit_page(
           <p class="exec-verdict">{esc(hero_verdict)}</p>
         </div>
         <div class="exec-actions">
+          <div class="view-mode-switch" role="group" aria-label="视图精简模式切换">
+            <button type="button" class="filter-pill active" data-view-mode-btn="pro">完整专业视图</button>
+            <button type="button" class="filter-pill" data-view-mode-btn="beginner">新手 3 分钟视图</button>
+          </div>
           <a class="btn btn-qdii" href="channels/qdii_mrf.html#sec-qdii-compare">⚡ QDII 溢价与限购</a>
           <a class="btn btn-primary" href="#sec-four-buckets">试算我的配置 →</a>
         </div>
@@ -8507,6 +8540,8 @@ def build_cockpit_page(
     {four_buckets_html}
     {home_channels_section_html}
     {home_etf_section_html}
+
+    {render_realtime_eval_panel(realtime_eval, compact=True)}
 
     <div class="sec-head" id="sec-risk-radar">
       <h2>跨市场风险雷达与家庭总账</h2>
@@ -10037,6 +10072,12 @@ def build_screener_page(
           <button type="button" class="filter-pill" data-ah-filter="a-div-wins">🇨🇳 A 股税后股息占优</button>
           <button type="button" class="filter-pill" data-ah-filter="high-prem">⚠️ 高溢价 &ge;50%</button>
         </div>
+        <div class="filter-row" role="group" aria-label="A 股持有期限红利税切换">
+          <span class="sec-sub" style="align-self:center;margin-right:4px;">A 股持有期限税档：</span>
+          <button type="button" class="filter-pill active" data-ah-hold=">1y">持有 &gt;1 年（A 股 0% 红利税 · 打平溢价 25%）</button>
+          <button type="button" class="filter-pill" data-ah-hold="1m-1y">1 月–1 年（A 股 10% 红利税 · 打平溢价 12.5%）</button>
+          <button type="button" class="filter-pill" data-ah-hold="<=1m">持有 &le;1 月（A 股 20% 红利税 · 与港股通同税率）</button>
+        </div>
         <div class="screener-bar" style="margin:0;">
           <strong id="ah-matrix-count" role="status">显示 {ah_cnt} / {ah_cnt} 对 A/H 孪生股</strong>
           <span class="sec-sub">点击表头按溢价率排序，或在同一统计期间内按税后息差排序</span>
@@ -10155,7 +10196,7 @@ def build_guide_page(
         (
             "忽略港股通 20% 红利税（个别发行人的源头代扣待核）与未锁汇汇率损失",
             "冲着高表面股息买港股通，或用人民币新换汇买未锁汇美元债，标准 H 股 20% 红利税（个别发行人的源头代扣须查分派公告）或人民币升值会压低人民币口径收益。",
-            "买港股高股息前先按税后折算真实到手率；内地买香港互认债基认准「人民币对冲 + 累计份额」合法避税锁汇。",
+            "买港股高股息前先按税后折算真实到手率；内地买香港互认债基先按分派与转让税负口径及当下人民币/美元锁汇成本净值测算，再决定是否选用人民币对冲或累计份额。",
             "etfs.html",
         ),
         (
@@ -11490,12 +11531,18 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
     )
     (out_dir / "equity-research.html").write_text(research_html, encoding="utf-8")
 
+    realtime_eval_report: dict[str, Any] | None = None
+    try:
+        realtime_eval_report = run_realtime_evaluation.run_evaluation(REPO_ROOT)
+    except (OSError, ValueError, KeyError):
+        realtime_eval_report = None
+
     accuracy_html = render_page_shell(
         title="股市、行业与个股的判断有多准", active_nav="equity-accuracy", base_prefix="",
         market_attr="overview", doc_kind="research", total_pool=total_pool,
         channel_count=ch_total, channels_list=all_chs, etf_count=etf_total,
         total_kline_count=total_kline_cnt, gold_red_light=gold_tier0_locked,
-        content_html=equity_accuracy_page.render(REPO_ROOT),
+        content_html=render_realtime_eval_panel(realtime_eval_report, compact=False) + equity_accuracy_page.render(REPO_ROOT),
     )
     (out_dir / "equity-accuracy.html").write_text(accuracy_html, encoding="utf-8")
 
@@ -11616,7 +11663,11 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         total_kline_count=total_kline_cnt,
         footer_ts=eq_as_of_disp,
         gold_red_light=gold_tier0_locked,
-        content_html='<a class="btn" href="non-equity-research.html#funds">核对基金收盘与正式净值的日期和价差 →</a>' + build_etfs_page(etf_data, channel_count=ch_total, channels_data=channels_data),
+        content_html=(
+            '<a class="btn" href="non-equity-research.html#funds">核对基金收盘与正式净值的日期和价差 →</a>'
+            + build_etfs_page(etf_data, channel_count=ch_total, channels_data=channels_data)
+            + render_three_route_comparator(compact=True)
+        ),
     )
     (out_dir / "etfs.html").write_text(etfs_html, encoding="utf-8")
 
@@ -11667,6 +11718,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
             policy_calendar=policy_calendar_data,
             observations=edition_observations,
             fund_quotes=equity_cockpit.fund_observations(REPO_ROOT, eq_state),
+            realtime_eval=realtime_eval_report,
         ),
     )
     (out_dir / "index.html").write_text(cockpit_html, encoding="utf-8")

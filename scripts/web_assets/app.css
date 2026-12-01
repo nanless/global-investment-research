@@ -10113,3 +10113,211 @@ table.screener-table tbody tr.row-r td:first-child { border-left: 3.5px solid #c
   border-top: 1px dashed var(--border);
   font-size: .82rem;
 }
+
+/* Phase P3: Real-Time Risk Cones, FSCI, 3-Route Comparator, Watchlist X-Ray & Beginner Mode */
+.rt-eval-section {
+  margin: 20px 0 24px 0;
+}
+.rt-cone-tabs {
+  margin-top: 6px;
+}
+.num-cell {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rt-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.rt-kpi-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rt-kpi-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.rt-kpi-val {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.rt-rp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 4px;
+}
+.rt-rp-pill {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 9px;
+  background: var(--surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rt-rp-locked {
+  border-color: rgba(185, 28, 28, .35);
+  background: rgba(185, 28, 28, .06);
+}
+.rt-rp-name {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.rt-rp-val {
+  font-size: 14px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.route3-card {
+  margin: 20px 0;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.route3-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.route3-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.route3-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+}
+.route3-item {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 13px;
+  background: var(--surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.route3-best {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px rgba(15, 118, 110, .2);
+}
+.route3-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.route3-val {
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.route3-estate {
+  font-size: 12px;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+.wcalc-extra-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin: 10px 0 14px 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  font-size: 12.5px;
+}
+.wcalc-extra-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.wcalc-select,
+.wcalc-input-sm {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+.wcalc-input-sm {
+  width: 78px;
+}
+.wcalc-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.watch-drawer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 0;
+}
+.watch-xray-box {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--surface-subtle);
+  margin-bottom: 10px;
+}
+.watch-xray-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.watch-xray-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.view-mode-switch {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+[data-view-mode="beginner"] [data-pro-section="1"],
+[data-view-mode="beginner"] #sec-risk-radar,
+[data-view-mode="beginner"] #sec-kline-deck {
+  display: none;
+}

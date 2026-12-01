@@ -1,0 +1,11 @@
+"""Modular static portal renderers extracted from scripts/build_site.py."""
+
+from __future__ import annotations
+
+from .cross_border_tools import render_three_route_comparator
+from .realtime_eval_panel import render_realtime_eval_panel
+
+__all__ = [
+    "render_realtime_eval_panel",
+    "render_three_route_comparator",
+]
