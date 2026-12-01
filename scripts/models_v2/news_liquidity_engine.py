@@ -1,0 +1,1520 @@
+"""Open-World News, Disclosure, Event Calendar & Multi-Market Liquidity Engine.
+
+Converts ALL live structured & unstructured repository streams into auditable, deduplicated,
+strictly causal Factor Graph impulses (zero third-party dependencies):
+  1. Quantitative liquidity & global cross-market spillovers from `market_state.json`,
+     `gold/data_snapshot.json` (incl. HY/CCC OAS, CoreWeave CDS, SRF, TGA, MOVE, ECB/BOE probs),
+     `equity_funding_study.json` (China 3Y AAA credit spread), `klines/core.json` (KOSPI, TAIEX,
+     SOX, NIFTY, USDJPY, Oil, Copper, CN/US 10Y), `a_share_industries.json` (278d Shenwan 31
+     crowding), and `edition_inventory` + `etf_universe.json` (181 ETF IOPV premiums & high-risk flags).
+  2. Open-world bilingual news & scheduled event mapping (`policy_calendar.json` briefs &
+     upcoming 14d events + optional live external news / counterfactual global scenarios).
+     Upcoming un-released scheduled events expand uncertainty cones (`vol_only=True`) without
+     fabricating directional tilts; elapsed calendar placeholders (`age_days > 0`) are dropped.
+  3. Exchange official filings (`edition_disclosures/<edition>/latest.json`) parsed with
+     negative-first governance guards and exact `at` timestamps.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+import gzip
+import json
+import math
+from pathlib import Path
+import re
+from typing import Any
+
+from .factor_graph import (
+    FACTOR_NODES,
+    RINGS,
+    SHENWAN_L1,
+    saturate_intensity,
+    time_decay,
+)
+
+
+def _safe_float(val: Any) -> float | None:
+    if isinstance(val, bool) or val is None:
+        return None
+    if isinstance(val, (int, float)):
+        return float(val) if math.isfinite(val) else None
+    if isinstance(val, str):
+        s = val.strip().rstrip("%").replace(",", "")
+        if not s:
+            return None
+        try:
+            f = float(s)
+            return f if math.isfinite(f) else None
+        except ValueError:
+            return None
+    return None
+
+
+def _first_valid(*vals: float | None) -> float | None:
+    for v in vals:
+        if v is not None:
+            return v
+    return None
+
+
+def _parse_iso_date(raw: Any, fallback: date) -> date:
+    if not raw:
+        return fallback
+    text = str(raw).strip()[:10]
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return fallback
+
+
+def _series_return_pct(series: dict[str, Any], kid: str, lookback: int) -> float | None:
+    bars = (series.get(kid) or {}).get("bars") or []
+    closes = [
+        float(b[4])
+        for b in bars
+        if isinstance(b, list) and len(b) >= 5 and isinstance(b[4], (int, float)) and b[4] > 0
+    ]
+    if len(closes) <= lookback:
+        return None
+    base = closes[-(lookback + 1)]
+    last = closes[-1]
+    return (last / base - 1.0) * 100.0 if base > 0 else None
+
+
+def _series_diff(series: dict[str, Any], kid: str, lookback: int) -> float | None:
+    bars = (series.get(kid) or {}).get("bars") or []
+    closes = [
+        float(b[4])
+        for b in bars
+        if isinstance(b, list) and len(b) >= 5 and isinstance(b[4], (int, float))
+    ]
+    if len(closes) <= lookback:
+        return None
+    return closes[-1] - closes[-(lookback + 1)]
+
+
+def _series_last(series: dict[str, Any], kid: str) -> float | None:
+    bars = (series.get(kid) or {}).get("bars") or []
+    for b in reversed(bars):
+        if isinstance(b, list) and len(b) >= 5 and isinstance(b[4], (int, float)):
+            return float(b[4])
+    return None
+
+
+def _read_cas_latest(folder: Path) -> dict[str, Any] | None:
+    latest = folder / "latest.json"
+    if not latest.exists():
+        return None
+    try:
+        ptr = json.loads(latest.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    if not isinstance(ptr, dict):
+        return None
+    sha = ptr.get("sha256")
+    if not sha:
+        return ptr
+    for ext in (".json", ".json.gz"):
+        cand = folder / f"{sha}{ext}"
+        if cand.exists():
+            if ext == ".json.gz":
+                return json.loads(gzip.decompress(cand.read_bytes()).decode("utf-8"))
+            return json.loads(cand.read_text(encoding="utf-8"))
+    return None
+
+
+def get_latest_shenwan_vintage(ind_data: dict[str, Any]) -> tuple[str | None, dict[str, dict[str, list[float]]]]:
+    """Select the latest vintage in `a_share_industries.json` containing non-empty trading days."""
+    vintages = ind_data.get("vintages") or []
+    for v in reversed(vintages):
+        days = v.get("days")
+        if isinstance(days, dict) and len(days) > 0:
+            return max(days.keys()), days
+    return None, {}
+
+
+def extract_sector_crowding_shocks(
+    ind_data: dict[str, Any],
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, dict[str, Any]]]:
+    """Compute 278d Shenwan L1 valuation & absolute+relative crowding across all 31 sectors.
+
+    Fixes R1 Review H7:
+      - Absolute structural concentration check (`vol_share >= 20%` -> 高度拥挤, catches Electronics 29.8%).
+      - Minimum activity floor (`vol_share >= 4.0% or turnover >= 3.0%`) prevents percentile-only false
+        alarms on tiny-share value sectors like Banks (`vol_share=2.36%, turn=2.18%`).
+    """
+    last_day, days = get_latest_shenwan_vintage(ind_data)
+    if not last_day or not days:
+        return {}, {}
+
+    sorted_days = sorted(days.keys())
+    hist_pe: dict[str, list[float]] = {}
+    hist_pb: dict[str, list[float]] = {}
+    hist_dp: dict[str, list[float]] = {}
+    hist_vol_share: dict[str, list[float]] = {}
+    hist_turn: dict[str, list[float]] = {}
+
+    for d in sorted_days:
+        day_map = days.get(d) or {}
+        for code, row in day_map.items():
+            if not isinstance(row, list) or len(row) < 7:
+                continue
+            pe, pb, turn, vshare, dp = (
+                _safe_float(row[2]),
+                _safe_float(row[3]),
+                _safe_float(row[4]),
+                _safe_float(row[5]),
+                _safe_float(row[6]),
+            )
+            if pe is not None and pe > 0:
+                hist_pe.setdefault(code, []).append(pe)
+            if pb is not None and pb > 0:
+                hist_pb.setdefault(code, []).append(pb)
+            if dp is not None and dp >= 0:
+                hist_dp.setdefault(code, []).append(dp)
+            if vshare is not None and vshare >= 0:
+                hist_vol_share.setdefault(code, []).append(vshare)
+            if turn is not None and turn >= 0:
+                hist_turn.setdefault(code, []).append(turn)
+
+    def _pctile(arr: list[float], cur: float | None) -> float | None:
+        if cur is None or not arr:
+            return None
+        return round(100.0 * sum(1 for x in arr if x <= cur) / len(arr), 1)
+
+    latest_map = days[last_day]
+    shocks_by_sec: dict[str, list[dict[str, Any]]] = {}
+    metrics: dict[str, dict[str, Any]] = {}
+
+    for code, name_zh in SHENWAN_L1.items():
+        row = latest_map.get(code)
+        if not isinstance(row, list) or len(row) < 7:
+            continue
+        close = _safe_float(row[0])
+        chg_pct = _safe_float(row[1])
+        pe = _safe_float(row[2])
+        pb = _safe_float(row[3])
+        turn = _safe_float(row[4])
+        vshare = _safe_float(row[5])
+        dp = _safe_float(row[6])
+
+        pe_arr = hist_pe.get(code, [])
+        pb_arr = hist_pb.get(code, [])
+        vs_arr = hist_vol_share.get(code, [])
+        tr_arr = hist_turn.get(code, [])
+
+        pe_pct = _pctile(pe_arr, pe)
+        pb_pct = _pctile(pb_arr, pb)
+        vs_pct = _pctile(vs_arr, vshare)
+        tr_pct = _pctile(tr_arr, turn)
+
+        pe_med = sorted(pe_arr)[len(pe_arr) // 2] if pe_arr else None
+        pb_med = sorted(pb_arr)[len(pb_arr) // 2] if pb_arr else None
+        vs_med = sorted(vs_arr)[len(vs_arr) // 2] if vs_arr else None
+
+        crowding_intensity = 0.0
+        crowded_level = "正常"
+        if vshare is not None and turn is not None and vs_pct is not None and tr_pct is not None:
+            # Tier 1: Absolute extreme market-share crowding (e.g. Electronics absorbing 20–30% of A-shares!)
+            if vshare >= 20.0 or (vshare >= 15.0 and vs_pct >= 88.0):
+                crowding_intensity = min(1.5, 0.70 + max(0.0, (vshare - 18.0) / 18.0))
+                crowded_level = "高度拥挤"
+            # Tier 2: Elevated share + high relative turnover, subject to absolute activity floor
+            elif (
+                (vshare >= 12.0 and tr_pct >= 75.0)
+                or ((vshare >= 4.0 or turn >= 3.5) and vs_pct >= 92.0 and tr_pct >= 88.0)
+            ):
+                crowding_intensity = 0.55
+                crowded_level = "偏热警戒"
+            # Tier 3: Contrarian deeply uncrowded cold-water sector
+            elif vs_pct <= 10.0 and tr_pct <= 15.0:
+                crowding_intensity = -0.20
+                crowded_level = "冷清低位"
+
+        if abs(crowding_intensity) > 1e-6:
+            shocks_by_sec.setdefault(name_zh, []).append(
+                {
+                    "node_id": "SECTOR_TRADING_CROWDING",
+                    "intensity": round(crowding_intensity, 3),
+                    "label_zh": f"{name_zh}成交拥挤度({crowded_level})",
+                    "reason_zh": (
+                        f"占全市场成交 {vshare:.2f}%（{len(vs_arr)}日分位 {vs_pct:.0f}%），"
+                        f"换手率 {turn:.2f}%（分位 {tr_pct:.0f}%）"
+                    ),
+                }
+            )
+
+        metrics[name_zh] = {
+            "code": code,
+            "sector_zh": name_zh,
+            "as_of": last_day,
+            "history_days": len(vs_arr),
+            "close": close,
+            "chg_pct": chg_pct,
+            "pe": pe,
+            "pb": pb,
+            "dp": dp,
+            "turnover_pct": turn,
+            "vol_share_pct": vshare,
+            "pe_median_hist": round(pe_med, 2) if pe_med is not None else None,
+            "pb_median_hist": round(pb_med, 2) if pb_med is not None else None,
+            "vol_share_median_hist": round(vs_med, 2) if vs_med is not None else None,
+            "pe_pctile": pe_pct,
+            "pb_pctile": pb_pct,
+            "vol_share_pctile": vs_pct,
+            "turnover_pctile": tr_pct,
+            "crowded_level": crowded_level,
+        }
+
+    return shocks_by_sec, metrics
+
+
+def extract_liquidity_and_spillover_signals(
+    market_state: dict[str, Any],
+    gold_snapshot: dict[str, Any],
+    core_klines: dict[str, Any],
+    funding_study: dict[str, Any] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Deterministically extract quantitative liquidity, credit & cross-market spillover shocks."""
+    shocks: list[dict[str, Any]] = []
+    markets = market_state.get("markets") or {}
+    a_sh = markets.get("a_share") or {}
+    hk = markets.get("hk_stock") or {}
+    linkages = market_state.get("cross_market_linkages") or {}
+    rates_fx = linkages.get("rates_fx_chain") or {}
+    rates_core = market_state.get("rates_bonds_core") or {}
+    cn_rates = rates_core.get("cn_rates") or {}
+    series = core_klines.get("series") or {}
+
+    def _emit(
+        node_id: str,
+        intensity: float,
+        source_id: str,
+        title_zh: str,
+        detail_zh: str,
+        dedup_bucket: str,
+    ) -> None:
+        if abs(intensity) < 0.05:
+            return
+        shocks.append(
+            {
+                "node_id": node_id,
+                "intensity": round(intensity, 3),
+                "source_type": "quant_liquidity_market",
+                "source_id": source_id,
+                "title_zh": title_zh,
+                "detail_zh": detail_zh,
+                "dedup_bucket": dedup_bucket,
+                "age_days": 0.0,
+                "vol_only": False,
+            }
+        )
+
+    # 1. US Nominal & Real Rates (US10Y / DFII10 / CN-US spread)
+    us10y = _first_valid(_safe_float(rates_fx.get("us10y_pct")), _series_last(series, "rate_US10Y"))
+    dfii10 = _first_valid(
+        _safe_float(rates_fx.get("dfii10_pct")),
+        _safe_float(gold_snapshot.get("dfii10_live_pct")),
+        _safe_float(gold_snapshot.get("dfii10_fred_official_pct")),
+        _series_last(series, "rate_DFII10"),
+    )
+    cgb10y = _first_valid(
+        _safe_float(a_sh.get("cgb10y_pct")),
+        _safe_float(cn_rates.get("cgb10y_pct")),
+        _series_last(series, "rate_CN10Y"),
+    )
+    us10y_20d_chg = _series_diff(series, "rate_US10Y", 20)
+    dfii10_20d_chg = _series_diff(series, "rate_DFII10", 20)
+    spread_bp = (
+        (cgb10y - us10y) * 100.0
+        if (cgb10y is not None and us10y is not None)
+        else _safe_float(rates_fx.get("cn_us_10y_spread_bp"))
+    )
+
+    if us10y is not None or dfii10 is not None:
+        lvl_press = 0.0
+        if us10y is not None:
+            lvl_press += max(-0.8, min(1.0, (us10y - 4.10) / 0.90))
+        if dfii10 is not None:
+            lvl_press += max(-0.6, min(0.9, (dfii10 - 1.90) / 1.00))
+        chg_press = 0.0
+        if us10y_20d_chg is not None:
+            chg_press += max(-0.6, min(0.6, us10y_20d_chg / 0.35))
+        if dfii10_20d_chg is not None:
+            chg_press += max(-0.5, min(0.5, dfii10_20d_chg / 0.30))
+        total_rate = max(-1.5, min(1.6, 0.55 * lvl_press + 0.45 * chg_press))
+        title_str = (
+            f"美债10Y {us10y:.2f}% / 实际利率 {dfii10:.2f}%"
+            if (us10y is not None and dfii10 is not None)
+            else "美债利率状态"
+        )
+        _emit(
+            "US_REAL_RATE_SHOCK",
+            total_rate,
+            "quant:us_rates",
+            title_str,
+            f"中美10Y利差 {spread_bp or 0.0:.0f}bp，20日美债变化 {us10y_20d_chg or 0.0:+.2f}pct",
+            "us_rates",
+        )
+
+    # 2. US/HKD Offshore Liquidity Stress (SOFR-EFFR, SRF, TGA, MOVE, HKMA, HIBOR, USDHKD, DXY, VIX)
+    sofr = _first_valid(_safe_float(rates_fx.get("sofr_pct")), _safe_float(rates_fx.get("sofr")))
+    effr = _first_valid(_safe_float(rates_fx.get("effr_pct")), _safe_float(rates_fx.get("effr")))
+    hibor_1m = _first_valid(_safe_float(rates_fx.get("hibor_1m_pct")), _safe_float(rates_fx.get("hibor_1m")))
+    hkma_bal = _safe_float(rates_fx.get("hkma_agg_bal_hkd_100m"))
+    usdhkd = _first_valid(_safe_float(rates_fx.get("usd_hkd")), _series_last(series, "fx_USDHKD"))
+    srf_usd_b = _safe_float(gold_snapshot.get("srf_usd_b"))
+    tga_usd_b = _safe_float(gold_snapshot.get("tga_usd_b"))
+    move_idx = _safe_float(gold_snapshot.get("move_index_close"))
+    dxy = _first_valid(_safe_float(rates_fx.get("dxy")), _series_last(series, "fx_DXY"))
+    vix = _first_valid(_safe_float(gold_snapshot.get("vix_close")), _series_last(series, "idx_VIX"))
+
+    liq_stress = 0.0
+    stress_notes: list[str] = []
+    if sofr is not None and effr is not None:
+        sofr_gap_bp = (sofr - effr) * 100.0
+        if sofr_gap_bp > 5.0:
+            liq_stress += min(0.45, (sofr_gap_bp - 5.0) / 18.0)
+        stress_notes.append(f"SOFR-EFFR {sofr_gap_bp:+.0f}bp")
+    if srf_usd_b is not None and srf_usd_b >= 10.0:
+        liq_stress += min(0.40, srf_usd_b / 60.0)
+        stress_notes.append(f"联储SRF ${srf_usd_b:.1f}B")
+    if tga_usd_b is not None and tga_usd_b >= 800.0:
+        liq_stress += min(0.25, (tga_usd_b - 750.0) / 700.0)
+        stress_notes.append(f"TGA ${tga_usd_b:.0f}B")
+    if move_idx is not None and move_idx >= 95.0:
+        liq_stress += min(0.35, (move_idx - 85.0) / 45.0)
+        stress_notes.append(f"MOVE {move_idx:.1f}")
+    if hkma_bal is not None:
+        if hkma_bal < 600.0:
+            liq_stress += min(0.35, (600.0 - hkma_bal) / 300.0)
+        stress_notes.append(f"HKMA总结余 {hkma_bal:.1f}亿港元")
+    if usdhkd is not None and usdhkd >= 7.825:
+        liq_stress += min(0.30, (usdhkd - 7.82) / 0.03 * 0.25)
+        stress_notes.append(f"USD/HKD {usdhkd:.4f}(近7.85弱方)")
+    if hibor_1m is not None:
+        if hibor_1m > 3.5:
+            liq_stress += min(0.30, (hibor_1m - 3.5) / 2.0)
+        stress_notes.append(f"1M HIBOR {hibor_1m:.2f}%")
+    if dxy is not None:
+        liq_stress += max(-0.35, min(0.40, (dxy - 102.5) / 5.5))
+        stress_notes.append(f"DXY {dxy:.2f}")
+    if vix is not None:
+        if vix >= 20.0:
+            liq_stress += min(0.65, (vix - 18.0) / 14.0)
+        elif vix <= 14.0:
+            liq_stress -= 0.25
+        stress_notes.append(f"VIX {vix:.1f}")
+    _emit(
+        "US_DOLLAR_LIQUIDITY_STRESS",
+        max(-1.0, min(1.5, liq_stress)),
+        "quant:offshore_usd_hkd_liq",
+        "美元与港元离岸融资压力",
+        "，".join(stress_notes),
+        "offshore_liq",
+    )
+
+    # 3. US Private Credit / HY & AI-Debt Stress (from gold/data_snapshot.json!)
+    hy_oas = _safe_float(gold_snapshot.get("hy_oas_bp"))
+    ccc_oas = _safe_float(gold_snapshot.get("ccc_oas_bp"))
+    cw_cds = _safe_float(gold_snapshot.get("coreweave_cds_bp"))
+    pc_stress = 0.0
+    pc_notes: list[str] = []
+    if hy_oas is not None:
+        pc_stress += max(-0.3, min(0.7, (hy_oas - 320.0) / 220.0))
+        pc_notes.append(f"美高收益HY OAS {hy_oas:.0f}bp")
+    if ccc_oas is not None and ccc_oas >= 900.0:
+        pc_stress += min(0.75, (ccc_oas - 850.0) / 750.0)
+        pc_notes.append(f"CCC利差 {ccc_oas:.0f}bp")
+    if cw_cds is not None and cw_cds >= 500.0:
+        pc_stress += min(0.70, (cw_cds - 400.0) / 1100.0)
+        pc_notes.append(f"AI算力债CDS {cw_cds:.0f}bp")
+    if pc_notes:
+        _emit(
+            "US_PRIVATE_CREDIT_HY_STRESS",
+            max(-0.5, min(1.4, pc_stress)),
+            "quant:us_private_credit",
+            "美国高收益债与AI算力信用利差",
+            "，".join(pc_notes),
+            "us_private_credit",
+        )
+
+    # 4. EU / UK Central Bank Hawkishness (ECB/BOE hike probabilities from gold_snapshot!)
+    ecb_prob = _safe_float(gold_snapshot.get("ecb_dec_hike_prob") or gold_snapshot.get("ecb_dec_hike_prob_pct"))
+    boe_prob = _safe_float(gold_snapshot.get("boe_dec_hike_prob") or gold_snapshot.get("boe_dec_hike_prob_pct"))
+    if ecb_prob is not None or boe_prob is not None:
+        # Handle string range or percent; if >50% hike pricing -> hawkish global rate pressure
+        vals = [x for x in (ecb_prob, boe_prob) if x is not None]
+        avg_p = sum(vals) / len(vals)
+        if avg_p >= 55.0:
+            _emit(
+                "EU_UK_GLOBAL_CB_RATES",
+                min(0.95, (avg_p - 45.0) / 55.0),
+                "quant:ecb_boe_rates",
+                f"欧/英央行加息定价偏鹰（均值 {avg_p:.0f}%）",
+                "非美发达央行维持紧缩抬升全球无风险利率底与欧洲外需约束",
+                "eu_uk_cb",
+            )
+
+    # 5. China Interbank Liquidity (PBOC OMO + AAA credit spread) & Long Bond Curve (decoupled!)
+    pboc_net = _safe_float(a_sh.get("pboc_total_net_100m"))
+    if pboc_net is not None:
+        _emit(
+            "CN_INTERBANK_LIQUIDITY",
+            max(-0.8, min(0.9, pboc_net / 3500.0)),
+            "quant:pboc_omo",
+            f"央行公开市场净投放 {pboc_net:+.0f} 亿元",
+            f"操作日 {a_sh.get('pboc_op_date') or '最新'}，反映短端银行间资金呵护力度",
+            "pboc_omo",
+        )
+
+    # Wire real China 3Y AAA credit spread from equity_funding_study.json if available
+    cn_aaa_spread_bp = None
+    cn_aaa_delta_bp = None
+    if isinstance(funding_study, dict):
+        latest_f = funding_study.get("latest") or funding_study.get("current") or {}
+        if isinstance(latest_f, dict):
+            cn_aaa_spread_bp = _safe_float(latest_f.get("spread_bp") or latest_f.get("aaa_3y_spread_bp"))
+            cn_aaa_delta_bp = _safe_float(latest_f.get("delta_bp") or latest_f.get("spread_change_bp"))
+            if cn_aaa_delta_bp is not None and abs(cn_aaa_delta_bp) >= 5.0:
+                # Widening China credit spread -> tighter credit impulse (negative CN_CREDIT_M1_PULSE)
+                _emit(
+                    "CN_CREDIT_M1_PULSE",
+                    max(-0.65, min(0.65, -cn_aaa_delta_bp / 22.0)),
+                    "quant:cn_aaa_credit_spread",
+                    f"国内3Y AAA信用利差 {cn_aaa_spread_bp or 0.0:.1f}bp（变动 {cn_aaa_delta_bp:+.1f}bp）",
+                    "信用利差走阔提示实体/非银信用偏好短期偏紧，收窄则对应信用宽松",
+                    "cn_credit_spread",
+                )
+
+    # Decouple CGB10Y CHANGE (NIM/duration repricing) from CGB10Y LEVEL (structural IFRS9 dividend bid)!
+    cgb10y_20d = _series_diff(series, "rate_CN10Y", 20)
+    if cgb10y is not None:
+        if cgb10y_20d is not None and abs(cgb10y_20d) >= 0.02:
+            # Falling 10Y yield over 20d -> positive intensity on CN_RATE_CUT_NIM_DIVERGENCE
+            _emit(
+                "CN_RATE_CUT_NIM_DIVERGENCE",
+                max(-1.0, min(1.0, -cgb10y_20d / 0.14)),
+                "quant:cgb10y_20d_trend",
+                f"中国10Y国债20日变动 {cgb10y_20d:+.3f}pct（现报 {cgb10y:.3f}%）",
+                "利率下行抬升长债ETF、券商固收与公用事业久期价值，压制寿险利差",
+                "cgb_curve_trend",
+            )
+        if cgb10y <= 1.85:
+            _emit(
+                "CN_INSURER_IFRS9_DIVIDEND",
+                min(1.05, (2.05 - cgb10y) / 0.50),
+                "quant:ifrs9_asset_scarcity",
+                f"低利率驱动险资IFRS9高股息配置（10Y国债 {cgb10y:.3f}%）",
+                "长债收益率处于1.85%以下，险资FVOCI对高股息蓝筹形成刚性资产荒买盘",
+                "ifrs9_bid",
+            )
+
+    # 6. China Margin Leverage & FX Stability (using REAL CFETS fixing lean + 20d CNH trend!)
+    margin_100m = _safe_float(a_sh.get("margin_balance_100m"))
+    if margin_100m is not None:
+        _emit(
+            "CN_MARGIN_LEVERAGE_POLICY",
+            max(-0.5, min(0.75, (margin_100m - 17500.0) / 6000.0)),
+            "quant:margin_balance",
+            f"两融余额 {margin_100m / 10000.0:.2f} 万亿元",
+            f"统计日 {a_sh.get('margin_balance_date') or '最新'}，反映场内杠杆风险偏好活跃度",
+            "margin_bal",
+        )
+
+    usdcny = _first_valid(_safe_float(rates_fx.get("usd_cny_1630")), _series_last(series, "fx_USDCNY"))
+    cfets_fix = _safe_float(rates_fx.get("cfets_cny_fixing"))
+    usdcnh_20d = _series_return_pct(series, "fx_USDCNH", 20)
+    cfets_lean_pips = round((usdcny - cfets_fix) * 10000.0, 0) if (usdcny is not None and cfets_fix is not None) else None
+    if usdcny is not None:
+        # Primary driver: 20d CNH appreciation + CFETS counter-cyclical lean (fixing below spot = defending RMB; fixing above spot = smoothing rapid appreciation)
+        fx_i = 0.0
+        if usdcnh_20d is not None:
+            fx_i += max(-0.8, min(0.8, -usdcnh_20d / 1.8))
+        if usdcny < 6.90:
+            fx_i += min(0.45, (6.95 - usdcny) / 0.55)
+        elif usdcny > 7.20:
+            fx_i -= min(0.55, (usdcny - 7.15) / 0.35)
+        lean_note = f"，中间价 {cfets_fix:.4f}（即期偏离 {cfets_lean_pips:+.0f}pips）" if cfets_lean_pips is not None else ""
+        _emit(
+            "CN_FX_STABILITY_CFETS",
+            max(-1.0, min(1.0, fx_i)),
+            "quant:cny_fx",
+            f"在岸人民币 {usdcny:.4f}{lean_note}",
+            f"20日离岸人民币变动 {usdcnh_20d or 0.0:+.2f}%（负值代表人民币走强）",
+            "cny_fx",
+        )
+
+    # 7. Southbound & AH Parity (FIX M1: southbound_daily_hkd_b is in BILLION HKD = 10 * 亿港元!)
+    sb_daily_b = _safe_float(hk.get("southbound_daily_hkd_b"))
+    hsahp = _first_valid(_safe_float(hk.get("hsahp_index")), _series_last(series, "idx_HSAHP"))
+    if sb_daily_b is not None:
+        sb_yi = sb_daily_b * 10.0
+        _emit(
+            "CN_SOUTHBOUND_AH_ARBITRAGE",
+            max(-0.7, min(0.9, sb_daily_b / 8.0)),
+            "quant:southbound_ah",
+            f"港股通南向净流入 {sb_yi:+.1f} 亿港元",
+            f"恒生AH溢价 {hsahp:.1f}" if hsahp is not None else "跨境互联互通资金流",
+            "southbound",
+        )
+
+    # 8. Realized Regional Spillover Signals from Live K-lines
+    csi300_20d = _series_return_pct(series, "idx_sh000300", 20) or 0.0
+
+    # 8a. South Korea KOSPI (EM substitution + Asian trade bellwether)
+    ks11_5d = _series_return_pct(series, "idx_KS11", 5)
+    ks11_20d = _series_return_pct(series, "idx_KS11", 20)
+    if ks11_5d is not None and ks11_20d is not None:
+        kr_rel_20d = ks11_20d - csi300_20d
+        if abs(kr_rel_20d) >= 3.5:
+            _emit(
+                "KR_STABILIZATION_EM_FLOW",
+                max(-0.8, min(0.8, kr_rel_20d / 10.0)),
+                "quant:kospi_em_rel",
+                f"韩国KOSPI相对沪深300近20日偏离 {kr_rel_20d:+.1f}%",
+                f"KOSPI 5日 {ks11_5d:+.1f}% / 20日 {ks11_20d:+.1f}%，映射新兴市场外资轮动",
+                "kr_kospi_rel",
+            )
+        if abs(ks11_20d) >= 3.0:
+            _emit(
+                "KR_TRADE_BELLWETHER",
+                max(-0.7, min(0.7, ks11_20d / 9.0)),
+                "quant:kospi_cycle",
+                f"韩国KOSPI近20日变动 {ks11_20d:+.1f}%（亚太外贸温度计）",
+                f"近5日 {ks11_5d:+.1f}%，同步映射半导体与亚洲出口链景气",
+                "kr_trade_kline",
+            )
+
+    # 8b. Taiwan TAIEX + US SOX Tech Cycle
+    twii_20d = _series_return_pct(series, "idx_TWII", 20)
+    sox_20d = _series_return_pct(series, "idx_SOX", 20)
+    if twii_20d is not None or sox_20d is not None:
+        tech_pulse = 0.0
+        parts: list[str] = []
+        if twii_20d is not None:
+            tech_pulse += 0.5 * max(-1.0, min(1.0, twii_20d / 8.0))
+            parts.append(f"台湾加权20日 {twii_20d:+.1f}%")
+        if sox_20d is not None:
+            tech_pulse += 0.5 * max(-1.0, min(1.0, sox_20d / 10.0))
+            parts.append(f"费城半导体20日 {sox_20d:+.1f}%")
+        _emit(
+            "TW_TECH_SUPPLY_CHAIN",
+            tech_pulse,
+            "quant:twii_sox_tech",
+            "台股加权与费城半导体景气联动",
+            "，".join(parts),
+            "tw_sox_kline",
+        )
+
+    # 8c. Japan USD/JPY 3d carry unwind + Weak JPY tourism/competition (SEPARATE node from export controls!)
+    usdjpy_3d = _series_return_pct(series, "fx_USDJPY", 3)
+    usdjpy_last = _series_last(series, "fx_USDJPY")
+    if usdjpy_3d is not None and usdjpy_3d <= -1.8:
+        _emit(
+            "JP_CARRY_BOJ_SHOCK",
+            min(1.4, abs(usdjpy_3d) / 2.2),
+            "quant:usdjpy_carry_unwind",
+            f"美元兑日元3日急跌 {usdjpy_3d:.2f}%（套息平仓警示）",
+            f"USD/JPY 现报 {usdjpy_last:.2f}，触发全球日元套息去杠杆传导",
+            "jp_carry_fx",
+        )
+    if usdjpy_last is not None and usdjpy_last >= 153.0:
+        _emit(
+            "JPY_WEAKNESS_TOURISM_COMPETITION",
+            min(0.85, (usdjpy_last - 150.0) / 11.0),
+            "quant:jpy_weak_tourism",
+            f"日元维持深度低位（USD/JPY {usdjpy_last:.2f}）",
+            "日元弱势分流国内出境免税消费（利空中免/商贸零售）并提升日系工控竞争压力",
+            "jpy_tourism",
+        )
+
+    # 8d. India NIFTY EM Substitution
+    nsei_20d = _series_return_pct(series, "idx_NSEI", 20)
+    if nsei_20d is not None:
+        in_rel = nsei_20d - csi300_20d
+        if abs(in_rel) >= 4.0:
+            _emit(
+                "EM_INDIA_FLOW_SUBSTITUTION",
+                max(-0.7, min(0.7, in_rel / 11.0)),
+                "quant:india_em_rel",
+                f"印度Nifty50相对沪深300近20日偏离 {in_rel:+.1f}%",
+                f"Nifty50 20日 {nsei_20d:+.1f}%，反映新兴市场资金在印中之间轮动",
+                "india_rel",
+            )
+
+    # 8e. Copper & Brent Oil Resource Cycle (unified bucket = "resource_shock"!)
+    oil_20d = _series_return_pct(series, "cmd_OIL", 20)
+    cu_20d = _series_return_pct(series, "cmd_HG", 20)
+    if oil_20d is not None or cu_20d is not None:
+        res_i = 0.0
+        rparts: list[str] = []
+        if oil_20d is not None:
+            res_i += 0.5 * max(-1.0, min(1.0, oil_20d / 12.0))
+            rparts.append(f"布伦特原油20日 {oil_20d:+.1f}%")
+        if cu_20d is not None:
+            res_i += 0.5 * max(-1.0, min(1.0, cu_20d / 9.0))
+            rparts.append(f"COMEX铜20日 {cu_20d:+.1f}%")
+        _emit(
+            "RESOURCE_SUPPLY_SHOCK",
+            res_i,
+            "quant:oil_copper_cycle",
+            "国际原油与铜价上游成本/盈利传导",
+            "，".join(rparts),
+            "resource_shock",
+        )
+
+    # 9. Cross-project Gold Tier-0 Red-Light Compliance Mutex (emitted ONCE, zero FV destruction!)
+    gold_locked = gold_snapshot.get("new_buy_allowed") is False
+    if gold_locked:
+        t1_pass = gold_snapshot.get("tier1_passed")
+        t1_tot = gold_snapshot.get("tier1_total")
+        gate_txt = f"{t1_pass}/{t1_tot}" if (t1_pass is not None and t1_tot is not None) else "未达标"
+        _emit(
+            "GOLD_RED_LIGHT_LOCK",
+            1.0,
+            "quant:gold_red_light",
+            "黄金红灯合规互斥锁生效（禁止新买黄金类ETF）",
+            f"黄金系统档位：{gold_snapshot.get('tier_code') or 'red'}（核心门控 {gate_txt}）",
+            "gold_lock",
+        )
+
+    snapshot_metrics = {
+        "us10y_pct": us10y,
+        "dfii10_pct": dfii10,
+        "cgb10y_pct": cgb10y,
+        "cgb10y_20d_chg_pct": round(cgb10y_20d, 3) if cgb10y_20d is not None else None,
+        "cn_us_10y_spread_bp": round(spread_bp, 1) if spread_bp is not None else None,
+        "sofr_pct": sofr,
+        "effr_pct": effr,
+        "srf_usd_b": srf_usd_b,
+        "tga_usd_b": tga_usd_b,
+        "move_index": move_idx,
+        "hy_oas_bp": hy_oas,
+        "ccc_oas_bp": ccc_oas,
+        "coreweave_cds_bp": cw_cds,
+        "hibor_1m_pct": hibor_1m,
+        "hkma_agg_bal_hkd_100m": hkma_bal,
+        "usd_hkd": usdhkd,
+        "dxy": dxy,
+        "vix": vix,
+        "usd_cny": usdcny,
+        "cfets_cny_fixing": cfets_fix,
+        "cfets_lean_pips": cfets_lean_pips,
+        "usd_jpy": usdjpy_last,
+        "usd_jpy_3d_pct": round(usdjpy_3d, 2) if usdjpy_3d is not None else None,
+        "pboc_total_net_100m": pboc_net,
+        "cn_aaa_spread_bp": cn_aaa_spread_bp,
+        "margin_balance_100m": margin_100m,
+        "southbound_daily_hkd_yi": round(sb_daily_b * 10.0, 2) if sb_daily_b is not None else None,
+        "hsahp_index": hsahp,
+        "kospi_5d_pct": round(ks11_5d, 2) if ks11_5d is not None else None,
+        "kospi_20d_pct": round(ks11_20d, 2) if ks11_20d is not None else None,
+        "twii_20d_pct": round(twii_20d, 2) if twii_20d is not None else None,
+        "sox_20d_pct": round(sox_20d, 2) if sox_20d is not None else None,
+        "nsei_20d_pct": round(nsei_20d, 2) if nsei_20d is not None else None,
+        "oil_20d_pct": round(oil_20d, 2) if oil_20d is not None else None,
+        "copper_20d_pct": round(cu_20d, 2) if cu_20d is not None else None,
+        "gold_locked": gold_locked,
+    }
+    return shocks, snapshot_metrics
+
+
+def _extract_first_num(text: str, pattern: str) -> float | None:
+    m = re.search(pattern, text)
+    if not m:
+        return None
+    try:
+        return float(m.group(1))
+    except ValueError:
+        return None
+
+
+def classify_single_news_item(
+    item: dict[str, Any],
+    as_of_date: date,
+    *,
+    is_scheduled_event: bool = False,
+) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]:
+    """Open-world bilingual compositional classifier mapping ANY news/event to Factor Graph shocks.
+
+    Upgrades from R1 Red-Team Review:
+      - Reads `expected_consensus` on scheduled events (NEVER `watch_triggers`).
+      - Drops elapsed calendar placeholders (`is_scheduled_event and age_days > 0`).
+      - Emits `vol_only=True` for upcoming scheduled events (`age_days <= 0`) so un-released
+        releases widen event risk cones without hallucinating direction.
+      - Strict region + foreign-authority guards prevent US Treasury/ECB/BOE/CN CPI cross-contamination.
+    """
+    title = str(item.get("headline") or item.get("title") or "").strip()
+    if is_scheduled_event:
+        summary = str(item.get("expected_consensus") or item.get("summary") or "").strip()
+    else:
+        summary = str(item.get("summary") or item.get("notes") or item.get("detail") or "").strip()
+    src_url = str(item.get("source_url") or "")
+    region = str(item.get("region") or "").upper()
+    tier = str(item.get("impact_tier") or "P2").upper()
+    src_id = str(item.get("id") or item.get("event_id") or title[:32])
+    text = f"{title} {summary}"
+    text_l = text.lower()
+
+    ev_date = _parse_iso_date(item.get("date_cst"), as_of_date)
+    age_days = float((as_of_date - ev_date).days)
+
+    # Drop elapsed scheduled calendar placeholders & out-of-window items
+    if is_scheduled_event and age_days > 0.0:
+        return [], {}, {}
+    if age_days > 45.0 or age_days < -14.0:
+        return [], {}, {}
+
+    tier_w = 1.15 if tier == "P0" else (1.0 if tier == "P1" else 0.72)
+
+    global_shocks: list[dict[str, Any]] = []
+    stock_shocks: dict[str, list[dict[str, Any]]] = {}
+    etf_shocks: dict[str, list[dict[str, Any]]] = {}
+
+    def _add_global(
+        node_id: str,
+        raw_intensity: float,
+        reason_zh: str,
+        dedup_bucket: str = "",
+        *,
+        vol_only: bool = False,
+    ) -> None:
+        node = FACTOR_NODES.get(node_id)
+        if not node or abs(raw_intensity) < 0.05:
+            return
+        decay = time_decay(age_days, node.half_life_days)
+        if decay <= 0.01:
+            return
+        # Upcoming scheduled events default to vol_only=True unless explicitly overridden
+        eff_vol_only = bool(vol_only or is_scheduled_event)
+        eff = (abs(raw_intensity) if eff_vol_only else raw_intensity) * tier_w * decay
+        global_shocks.append(
+            {
+                "node_id": node_id,
+                "intensity": round(eff, 3),
+                "source_type": "scheduled_event" if is_scheduled_event else "news_brief",
+                "source_id": src_id,
+                "date_cst": ev_date.isoformat(),
+                "age_days": age_days,
+                "title_zh": title,
+                "detail_zh": reason_zh,
+                "dedup_bucket": dedup_bucket or f"news:{src_id}:{node_id}",
+                "vol_only": eff_vol_only,
+            }
+        )
+
+    def _add_stock(code: str, node_id: str, raw_intensity: float, reason_zh: str, haircut_pct: float = 0.0) -> None:
+        if is_scheduled_event:
+            return
+        node = FACTOR_NODES.get(node_id)
+        if not node:
+            return
+        decay = time_decay(age_days, node.half_life_days)
+        if decay <= 0.01:
+            return
+        stock_shocks.setdefault(code, []).append(
+            {
+                "node_id": node_id,
+                "intensity": round(raw_intensity * tier_w * decay, 3),
+                "label_zh": title[:36],
+                "reason_zh": reason_zh,
+                "haircut_pct": round(haircut_pct * decay, 2),
+                "source_id": src_id,
+            }
+        )
+
+    def _add_etf(code: str, node_id: str, raw_intensity: float, reason_zh: str, haircut_pct: float = 0.0) -> None:
+        if is_scheduled_event:
+            return
+        node = FACTOR_NODES.get(node_id)
+        if not node:
+            return
+        decay = time_decay(age_days, node.half_life_days)
+        if decay <= 0.01:
+            return
+        etf_shocks.setdefault(code, []).append(
+            {
+                "node_id": node_id,
+                "intensity": round(raw_intensity * tier_w * decay, 3),
+                "label_zh": title[:36],
+                "reason_zh": reason_zh,
+                "haircut_pct": round(haircut_pct * decay, 2),
+                "source_id": src_id,
+            }
+        )
+
+    # ==================== RING 1: KOREA / TAIWAN / JAPAN / EU-UK / RESOURCES / SHIPPING / MIDEAST ====================
+    is_korea = region == "KR" or bool(
+        re.search(r"韩国|韩元|首尔|三星|海力士|乐天化学|韩华|现代重工|国民年金|kospi|\bkorea\b|\bkrw\b|\bnps\b|sk hynix|lg energy", text_l)
+    )
+    if is_korea:
+        if re.search(r"平准基金|稳市|救市|卖空禁令|禁止卖空|国民年金|企业价值提升|stabilization fund|short.?sell|value.?up", text_l):
+            _add_global(
+                "KR_STABILIZATION_EM_FLOW",
+                1.15,
+                "韩国稳市/平准工具吸引EM外资与韩资回流首尔，对A股外资权重形成短期跷跷板，同时提振513310中韩半导体底仓",
+                "kr_stab_em",
+            )
+            _add_global(
+                "KR_POLICY_CONTAGION",
+                0.85,
+                "邻国动用平准/禁空工具抬升A股对国内稳市政策加码的预期，利好券商与大盘风险偏好",
+                "kr_stab_contagion",
+            )
+        if re.search(r"造船|船厂|电池|锂电|存储|芯片|hbm|dram|nand|石化|乙烯|化工|面板|三星|海力士|lg|韩华|现代", text_l):
+            if re.search(r"减产|停产|重组|出清|亏损|缩减|涨价|失守|罢工|推迟|cut|restructur|halt|hike", text_l):
+                _add_global("KR_INDUSTRY_COMPETITION", 0.95, "韩企减产/重组/涨价改善中资同行定价权与市占率", "kr_comp")
+            elif re.search(r"补贴|扩产|倾销|抢单|降价|大幅扩张|subsidy|expand|price war", text_l):
+                _add_global("KR_INDUSTRY_COMPETITION", -0.85, "韩企补贴扩产或低价抢单加剧对中资电池/造船/芯片/石化竞争", "kr_comp")
+        if re.search(r"出口|贸易|贸易数据|export|trade", text_l):
+            if is_scheduled_event:
+                _add_global("KR_TRADE_BELLWETHER", 0.55, "韩国高频出口观察窗口临近，放大亚太外贸与半导体链波动", "kr_export", vol_only=True)
+            elif re.search(r"增长|回升|超预期|大增|扩张|surge|beat|rise", text_l):
+                _add_global("KR_TRADE_BELLWETHER", 0.85, "韩国高频出口向好验证亚洲外需与半导体景气", "kr_export")
+            elif re.search(r"下降|萎缩|下滑|不及预期|转负|fall|drop|miss", text_l):
+                _add_global("KR_TRADE_BELLWETHER", -0.85, "韩国出口走弱预警亚洲外贸与芯片外需降温", "kr_export")
+
+    is_taiwan = region == "TW" or bool(re.search(r"台湾|台积电|鸿海|广达|联发科|cowos|台海|tsmc|\btaiwan\b|foxconn|taiex", text_l))
+    if is_taiwan:
+        if re.search(r"台海|军演|封锁|冲突|导弹|strait|military|tension", text_l):
+            _add_global("TW_STRAIT_GEOPOLITICS", 1.10, "周边地缘紧张升温推升外资风险溢价，反向催化国防军工", "tw_geo")
+        elif re.search(r"营收|月报|扩产|资本开支|订单|指引|cowos|revenue|capex|guidance", text_l):
+            sign = -0.85 if re.search(r"下滑|低于预期|砍单|推迟|miss|cut", text_l) else 0.95
+            _add_global("TW_TECH_SUPPLY_CHAIN", sign, "台股科技月报/产能信号领先锚定A股AI算力、光模块与PCB盈利预期", "tw_tech")
+
+    is_japan = region == "JP" or bool(re.search(r"日本银行|日本央行|植田|日债|日元|东证|\bboj\b|\bjgb\b|usdjpy|nikkei|\bjapan\b", text_l))
+    if is_japan:
+        if re.search(r"出口管制|光刻胶|材料限制|半导体设备|精密机械|export control", text_l):
+            _add_global("JP_EXPORT_CONTROL_SUBSTITUTION", 0.90, "日方材料与设备出口管制强化国内半导体设备与机器人国产替代", "jp_exp_ctrl")
+        elif re.search(r"日元贬值|日元走弱|赴日免税|出境消费", text_l):
+            _add_global("JPY_WEAKNESS_TOURISM_COMPETITION", 0.75, "日元走弱分流中国高端免税消费并加大日系工控价格竞争", "jpy_tourism")
+        elif re.search(r"加息|鹰派|飙升|平仓|收紧|hawkish|rate hike|tighten|unwind", text_l):
+            _add_global("JP_CARRY_BOJ_SHOCK", 0.90, "日本央行偏鹰/日债异动牵动日元套息去杠杆与亚太成长股估值", "jp_boj")
+        elif re.search(r"鸽派|维持宽松|暂缓加息|不加息|dovish", text_l):
+            _add_global("JP_CARRY_BOJ_SHOCK", -0.60, "日本央行偏鸽表态缓和日元套息平仓担忧", "jp_boj")
+        elif re.search(r"讲话|演讲|货币政策|利率决议|speech|policy", text_l):
+            # Neutral central bank speech notice -> volatility watch only (no fabricated hawkish tilt!)
+            _add_global("JP_CARRY_BOJ_SHOCK", 0.55, "日本央行政策讲话窗口，提高日元汇率与亚太成长波动警惕", "jp_boj", vol_only=True)
+
+    # EU / UK Central Banks, Tariffs, CBAM & Energy/Grid (strictly excluding US tariffs & Bureau of Labor!)
+    is_eu_uk = region in ("EU", "UK") or bool(
+        re.search(r"欧盟|欧元区|欧洲央行|英央行|英国央行|德国|法国|荷兰|cbam|碳边境|\becb\b|\bboe\b|\beu\b|\beurozone\b|europe", text_l)
+    )
+    if is_eu_uk:
+        if re.search(r"欧洲央行|英央行|英国央行|利率决议|hicp|通胀|\becb\b|\bboe\b", text_l):
+            if is_scheduled_event:
+                _add_global("EU_UK_GLOBAL_CB_RATES", 0.55, "欧/英央行或欧元区通胀重磅窗口，放大全球利率波动", "eu_uk_cb", vol_only=True)
+            elif re.search(r"降息|鸽派|回落|dovish|cut", text_l):
+                _add_global("EU_UK_GLOBAL_CB_RATES", -0.75, "欧/英央行偏鸽缓和全球利率底压力", "eu_uk_cb")
+            elif re.search(r"加息|鹰派|反弹|超预期|hawkish|hike", text_l):
+                _add_global("EU_UK_GLOBAL_CB_RATES", 0.85, "欧/英央行偏鹰抬升全球无风险利率底", "eu_uk_cb")
+        if re.search(r"反补贴|cbam|碳边境|电动车关税|对华关税", text_l):
+            sign = -0.75 if re.search(r"取消|豁免|缓和|和解|暂停|waive|ease", text_l) else 0.90
+            _add_global("EU_TARIFF_CBAM", sign, "欧盟反补贴关税或CBAM碳税重定价出海整车、电池与高碳金属", "eu_tariff")
+        if re.search(r"电价|天然气|电网|储能|防务|能源危机|化工停产|grid|defense", text_l):
+            sign = -0.60 if re.search(r"暴跌|回落|大跌|slump", text_l) else 0.80
+            _add_global("EU_ENERGY_GRID_STIMULUS", sign, "欧洲能源电价或电网/防务扩张传导至中国电网设备与化工龙头", "eu_grid")
+
+    # ASML / Dutch lithography routes directly to US_TECH_EXPORT_CONTROLS
+    if re.search(r"asml|光刻机", text_l):
+        sign = -0.75 if re.search(r"放松|放行|豁免|松动", text_l) else 0.90
+        _add_global("US_TECH_EXPORT_CONTROLS", sign, "光刻机出口/维保规则变动直接影响国内半导体设备国产替代预期", "tech_export_ctrl")
+
+    # Resource country supply shocks & OPEC+
+    if re.search(r"产油国|opec|欧佩克|铜矿|矿山罢工|钴|锂矿|镍|铝土矿|出口禁令|减产|稀土出口", text_l):
+        if is_scheduled_event:
+            _add_global("RESOURCE_SUPPLY_SHOCK", 0.65, "产油国/资源供给会议窗口临近，放大能源与有色波动", "resource_shock", vol_only=True)
+        elif re.search(r"增产|复产|取消禁令|增供|boost output", text_l):
+            _add_global("RESOURCE_SUPPLY_SHOCK", -0.80, "上游资源增产/复产压低原材料价格并改善中下游毛利", "resource_shock")
+        elif re.search(r"未列新的产量安排|维持产量|维持不变", text_l):
+            _add_global("RESOURCE_SUPPLY_SHOCK", 0.25, "产油国声明维持既有配额框架，上游供应扰动边际温和", "resource_shock")
+        else:
+            _add_global("RESOURCE_SUPPLY_SHOCK", 0.85, "资源国减产/罢工/出口配额收缩推升上游资源盈利", "resource_shock")
+
+    # Global shipping chokepoints
+    if re.search(r"海运|航运|运费|红海|苏伊士|霍尔木兹|巴拿马|集运|油运|shipping|freight|red sea|hormuz", text_l):
+        sign = -0.75 if re.search(r"复航|回落|恢复通航|下降|resume", text_l) else 0.85
+        _add_global("GLOBAL_SHIPPING_CHOKEPOINT", sign, "国际海运与能源航线受扰推升运费与保费，直接重估航运龙头", "shipping")
+
+    # India EM / Vietnam-Mexico Transshipment
+    if re.search(r"印度|rbi|nifty", text_l) and re.search(r"利率|外资|分流|股市|货币政策", text_l):
+        if is_scheduled_event:
+            _add_global("EM_INDIA_FLOW_SUBSTITUTION", 0.40, "印度央行/市场窗口影响亚太新兴市场资金轮动", "india_rel", vol_only=True)
+    if re.search(r"越南|墨西哥|转口贸易|原产地核查|洗产地", text_l) and re.search(r"关税|核查|调查|限制|加征|tariff", text_l):
+        sign = -0.65 if re.search(r"豁免|取消|缓和", text_l) else 0.85
+        _add_global("GLOBAL_TRANSSHIPMENT_TARIFF", sign, "美欧针对墨/越转口原产地核查直接冲击海外建厂出海制造龙头", "transship")
+
+    # Middle East SWF & Orders (strictly requiring SWF / investment / solar / grid / infra context — NEVER OPEC+ oil meetings!)
+    if re.search(r"(?:沙特|阿布扎比|卡塔尔|中东).{0,20}(?:主权|基金|投资|入股|定增|大储|光伏|订单|基建|ai)|\b(?:pif|adia|qia)\b", text_l):
+        _add_global("MIDEAST_SWF_CAPITAL_ORDERS", 0.85, "中东主权长钱入股或大储/基建订单落地利好中国电力设备与基建龙头", "mideast_swf")
+
+    # ==================== RING 2: US RATES, LIQUIDITY, PRIVATE CREDIT, TECH & REGULATORY ====================
+    is_us_or_global = region in ("US", "GLOBAL", "")
+    is_foreign_non_us = region in ("CN", "HK", "JP", "EU", "UK", "KR", "TW") or bool(
+        re.search(r"中国cpi|中国ppi|国内cpi|欧洲央行|英央行|日本银行|印度央行", text_l)
+    )
+
+    if is_us_or_global and not is_foreign_non_us and re.search(r"美债|十年美债|实际利率|tips|fomc|美联储|鲍威尔|非农|美国.*cpi|美国.*pce|ism|jolts|treasury|fed|nonfarm", text_l):
+        if is_scheduled_event:
+            _add_global("US_REAL_RATE_SHOCK", 0.70, "美国重磅宏观/FOMC日程窗口临近，显著放大全球长久期资产波动", "us_rates", vol_only=True)
+        elif re.search(r"降息|鸽派|回落|低于预期|降温|cut|dovish|cool", text_l):
+            _add_global("US_REAL_RATE_SHOCK", -0.85, "美债利率回落/联储偏鸽释放全球成长估值分母压力", "us_rates")
+        else:
+            # Parse actual nominal/real yield dynamically (zero hardcoded 4.9/2.79 literals!)
+            nom_y = _extract_first_num(text, r"名义利率\s*(\d+(?:\.\d+)?)%")
+            real_y = _extract_first_num(text, r"实际利率\s*(\d+(?:\.\d+)?)%")
+            if (nom_y is not None and nom_y >= 4.4) or (real_y is not None and real_y >= 2.1) or re.search(r"鹰派|通胀反弹|超预期|走高|hawkish|hot", text_l):
+                _add_global("US_REAL_RATE_SHOCK", 0.80, "高位美债名义/实际利率压制全球长久期成长估值并制约中美利差", "us_rates")
+
+    # Offshore USD/HKD liquidity stress (explicitly excludes China PBOC domestic liquidity!)
+    if (
+        (region in ("US", "HK", "GLOBAL", "") and not re.search(r"中国人民银行|央行公开市场|逆回购净投放", text_l))
+        and re.search(r"sofr|effr|隔夜融资|总结余|hibor|港银|财政部.*结算|美债.*结算|tga|rrp|srf|停摆|拨款|shutdown", text_l)
+    ):
+        if is_scheduled_event:
+            _add_global("US_DOLLAR_LIQUIDITY_STRESS", 0.65, "美债大额结算/拨款停摆等离岸美元流动性窗口临近", "offshore_liq", vol_only=True)
+        elif re.search(r"回落|缓解|避免停摆|注入|ease|relief", text_l):
+            _add_global("US_DOLLAR_LIQUIDITY_STRESS", -0.55, "离岸美元/港元货币市场压力边际缓解", "offshore_liq")
+        else:
+            _add_global("US_DOLLAR_LIQUIDITY_STRESS", 0.65, "离岸美元/港元货币市场拆借与结余变化牵动风险预算", "offshore_liq")
+
+    # US Private Credit / HY / BCRED / CoreWeave CDS
+    if re.search(r"bcred|私募信贷|赎回门|高收益债|coreweave|ccc.*利差|private credit|redemption gate", text_l):
+        if is_scheduled_event:
+            _add_global("US_PRIVATE_CREDIT_HY_STRESS", 0.70, "美私募信贷赎回/信用观察窗口临近，警惕AI算力与高贝塔信用传导", "us_private_credit", vol_only=True)
+        else:
+            _add_global("US_PRIVATE_CREDIT_HY_STRESS", 0.85, "美私募信贷/高收益债信用压力向全球科技与风险资产传导", "us_private_credit")
+
+    # US Tech Capex vs US Tech Export Controls (explicitly separated from Biosecure!)
+    if re.search(r"英伟达|黄仁勋|nvidia|微软|meta|谷歌|亚马逊|特斯拉|云厂|ai算力|人形机器人|hyperscaler|optimus", text_l):
+        if re.search(r"出口管制|调查|访谈|听证|禁令|审查|probe|hearing|export control|ban|restrict", text_l):
+            if is_scheduled_event:
+                _add_global("US_TECH_EXPORT_CONTROLS", 0.70, "美方芯片出口管制/听证窗口临近，放大算力与半导体替代板块波动", "tech_export_ctrl", vol_only=True)
+            else:
+                _add_global("US_TECH_EXPORT_CONTROLS", 0.80, "美方芯片出口审查升温压制海外算力配套并催化国产算力替代", "tech_export_ctrl")
+        elif re.search(r"砍单|推迟|下调|cut|delay", text_l):
+            _add_global("US_TECH_AI_CAPEX", -0.80, "北美科技资本开支下修压制光模块、PCB与AI硬件盈利预期", "us_tech_capex")
+        elif not is_scheduled_event:
+            _add_global("US_TECH_AI_CAPEX", 0.90, "北美科技资本开支与AI/机器人进展向上传导至A股算力与机器人链", "us_tech_capex")
+
+    if re.search(r"part\s*85[01]|\bbis\b|芯片出口管制|对华科技投资限制|实体清单", text_l):
+        sign = -0.75 if re.search(r"取消|豁免|放松|推迟|waive|ease", text_l) else 0.90
+        _add_global("US_TECH_EXPORT_CONTROLS", sign, "美方涉华科技投资/芯片管制规则重定价海外链与国产替代链", "tech_export_ctrl")
+
+    if re.search(r"生物安全|biosecure|药明|cxo.*制裁|fda.*拒绝", text_l):
+        sign = -0.85 if re.search(r"剔除|推迟|未通过|豁免|drop|delay", text_l) else 0.95
+        _add_global("US_BIOSECURE_PHARMA_SANCTION", sign, "美方生物安全法案/跨境医药审查直接冲击CXO与医药出海估值", "us_biosecure")
+
+    if is_us_or_global and not is_eu_uk and re.search(r"301关税|对华关税|加征关税|美国关税|trade war|tariff", text_l):
+        sign = -0.80 if re.search(r"取消|豁免|缓和|推迟|waive|ease|delay", text_l) else 0.90
+        _add_global("US_TARIFF_TRADE_BARRIER", sign, "美方对华关税壁垒直接重定价出口制造毛利与大盘风险溢价", "us_tariff")
+
+    # ==================== RING 3: CHINA DOMESTIC MACRO, MONETARY, FISCAL & CREDIT ====================
+    is_foreign_authority = bool(
+        re.search(r"美国财政部|美国劳工|欧盟统计局|日本财务省|欧洲央行|英国央行|日本央行|美联储|印度央行", text_l)
+    )
+    is_cn = (region == "CN") or (
+        region in ("", "GLOBAL")
+        and not is_foreign_authority
+        and bool(re.search(r"中国|国内|人民银行|人行|中国财政部|国家统计局|政治局|中央经济工作会议|发改委|证监会|沪深|北交所", text_l))
+    )
+    if is_cn and not is_foreign_authority:
+        if re.search(r"降准|降息|逆回购|mlf|净投放|买断式|货币宽松", text_l):
+            _add_global("CN_INTERBANK_LIQUIDITY", 0.90, "国内货币宽松与央行净投放直接改善A股贴现率与非银流动性", "pboc_omo")
+        if re.search(r"\bm1\b|\bm2\b|社融|新增信贷|金融数据", text_l):
+            if is_scheduled_event:
+                _add_global("CN_CREDIT_M1_PULSE", 0.60, "国内金融社融数据窗口临近，牵动顺周期与金融估值预期", "cn_credit", vol_only=True)
+            elif re.search(r"回升|超预期|改善|扩张|高增", text_l):
+                _add_global("CN_CREDIT_M1_PULSE", 0.85, "国内社融与M1-M2改善验证信用扩张周期", "cn_credit")
+            elif re.search(r"回落|低于预期|走弱|收缩", text_l):
+                _add_global("CN_CREDIT_M1_PULSE", -0.80, "国内社融/M1走弱压制顺周期盈利预期", "cn_credit")
+        if re.search(r"特别国债|财政赤字|化债|地方专项债|清欠|政治局会议|中央经济工作会议|财政政策|财政刺激|积极财政", text_l):
+            if is_scheduled_event:
+                _add_global("CN_FISCAL_DEBT_SWAP", 0.75, "国内政治局/中央经济工作会议定调窗口临近，显著放大政策敏感板块波动", "cn_fiscal", vol_only=True)
+            else:
+                _add_global("CN_FISCAL_DEBT_SWAP", 0.90, "国内财政发力与化债清欠改善基建、环保、G端与城商行资产质量", "cn_fiscal")
+        if re.search(r"制造业采购经理|\bpmi\b|新订单|工业企业利润|cpi|ppi|社零", text_l):
+            pmi_val = _extract_first_num(text, r"采购经理指数为\s*(\d+(?:\.\d+)?)")
+            ord_val = _extract_first_num(text, r"新订单为\s*(\d+(?:\.\d+)?)")
+            if is_scheduled_event:
+                _add_global("CN_MACRO_PMI_PROFIT", 0.55, "国内重磅宏观通胀/景气数据发布窗口", "cn_pmi", vol_only=True)
+            elif pmi_val is not None:
+                delta = (pmi_val - 50.0) / 1.5 - (0.15 if (ord_val is not None and ord_val < 50.0) else 0.0)
+                _add_global("CN_MACRO_PMI_PROFIT", max(-1.0, min(1.0, delta)), f"官方制造业PMI {pmi_val}%（荣枯线50%），直接验证实体需求强弱", "cn_pmi")
+            elif "工业企业利润" in text:
+                prof_up = _extract_first_num(text, r"同比增长\s*(\d+(?:\.\d+)?)%")
+                prof_dn = _extract_first_num(text, r"同比下降\s*(\d+(?:\.\d+)?)%")
+                if prof_up is not None:
+                    _add_global("CN_MACRO_PMI_PROFIT", min(1.0, prof_up / 20.0), f"规模以上工业企业利润同比 +{prof_up:.1f}%，支撑盈利分子", "cn_ind_profit")
+                elif prof_dn is not None:
+                    _add_global("CN_MACRO_PMI_PROFIT", -min(1.0, prof_dn / 20.0), f"规模以上工业企业利润同比 -{prof_dn:.1f}%，压制盈利分子", "cn_ind_profit")
+        if re.search(r"房地产|二手房|商品房|收储|白名单|房贷利率", text_l):
+            sign = -0.75 if re.search(r"下滑|违约|暴雷|跌幅扩大", text_l) else 0.80
+            _add_global("CN_PROPERTY_STABILIZATION", sign, "地产成交与政策托底传导至银行、建材、家电与居民财富效应", "cn_property")
+
+    # ==================== RING 4: CHINA CAPITAL-MARKET MICROSTRUCTURE ====================
+    if re.search(r"融资买入|保证金比例|两融", text_l):
+        # Check direction VERBS before any numbers (prevents "从80%上调至100%" sign inversion!)
+        if re.search(r"上调|提高|收紧|严格限制", text_l):
+            _add_global("CN_MARGIN_LEVERAGE_POLICY", -1.15, "两融保证金比例上调收紧场内杠杆风险偏好", "cn_margin_rule")
+        elif re.search(r"下调|降低|放宽|松绑", text_l):
+            _add_global("CN_MARGIN_LEVERAGE_POLICY", 1.25, "融资买入最低保证金比例下调直接释放杠杆买力，强催化券商与双创中小盘", "cn_margin_rule")
+
+    if is_cn and re.search(r"国务院|国常会|证监会|汇金|平准|资本市场.*改革|中长期资金入市|并购重组", text_l):
+        _add_global("CN_NATIONAL_TEAM_PUT", 0.95, "顶层资本市场投融资改革与长钱入市压缩大盘左侧尾险并提振非银金融", "cn_cap_reform")
+
+    if re.search(r"保险资金|险资|ifrs9|fvoci|举牌|高股息配置", text_l):
+        _add_global("CN_INSURER_IFRS9_DIVIDEND", 0.90, "险资长期配置规则引导增量长钱流向高股息蓝筹", "ifrs9_bid")
+
+    if re.search(r"公募|业绩比较基准|费率改革|风格漂移", text_l):
+        _add_global("CN_PUBLIC_FUND_BENCHMARK", 0.85, "公募考核向宽基基准收敛，推动资金回补低配大盘权重", "pub_fund_bench")
+
+    if re.search(r"雪球|敲入|量化|dma|微盘|期指贴水|转融通", text_l) and re.search(r"敲入|踩踏|平仓|深贴水|恐慌|收缩", text_l):
+        _add_global("CN_QUANT_SNOWBALL_STRESS", 1.15, "量化降仓或雪球敲入引发中小微盘流动性踩踏与波动飙升", "cn_quant_stress")
+
+    # A-share index rebalance (strictly exclude HK-only Hang Seng rebalance -> routes to Southbound!)
+    if re.search(r"换样|调样|成份股|成分股|msci.*调整|ipo|解禁|回购增持再贷款", text_l):
+        if region == "HK" or (re.search(r"恒生", text_l) and not re.search(r"上证|中证|科创|沪深|msci", text_l)):
+            _add_global("CN_SOUTHBOUND_AH_ARBITRAGE", 0.45, "恒生指数/恒生科技成份股调整引发港股通被动资金换仓", "hk_rebalance", vol_only=True)
+        elif re.search(r"回购增持再贷款", text_l):
+            _add_global("CN_INDEX_REBALANCE_SUPPLY", 0.80, "央行回购增持再贷款改善筹码供求", "cn_buyback_loan")
+        elif re.search(r"大额解禁|ipo加速|巨额再融资", text_l):
+            _add_global("CN_INDEX_REBALANCE_SUPPLY", -0.65, "筹码供给放量短期承压资金面", "cn_supply")
+        else:
+            # Zero-sum index rebalances are volatility-only events, not directional bull tilts!
+            _add_global("CN_INDEX_REBALANCE_SUPPLY", 0.55, "A股主要指数定期换样引发被动基金机械换仓与阶段波动", "cn_rebalance", vol_only=True)
+
+    # ==================== RING 5: SECTOR MESO, POLICY & ORTHOGONAL PHYSICAL CYCLES ====================
+    if re.search(r"反内卷|限产|自律|错峰|产能出清|遏制低价|价格战缓和", text_l):
+        _add_global("CN_ANTI_INVOLUTION", 1.00, "行业反内卷自律限产扭转恶性价格战，推动光伏/电池/化工/钢铁/快递盈利反转", "anti_involution")
+    if re.search(r"集采|医保目录|商保|创新药支付|设备更新贴息", text_l):
+        sign = -0.85 if re.search(r"大幅降价|超预期降幅|灵魂砍价", text_l) else 0.85
+        _add_global("CN_HEALTHCARE_VBP_REFORM", sign, "医药支付与集采政策边际变化重定价创新药与医疗器械板块", "healthcare_vbp")
+    if re.search(r"以旧换新|国补|消费补贴|免税政策|促消费", text_l):
+        _add_global("CN_CONSUMER_TRADEIN_SUBSIDY", 0.90, "消费品以旧换新国补直接拉动家电、汽车、消费电子与零售景气", "tradein_sub")
+    if re.search(r"特高压|国家电网|核电核准|稀土指标|开采总量|国防预算|星网|低轨卫星", text_l):
+        _add_global("CN_GRID_NUCLEAR_DEFENSE_CAPEX", 0.95, "电网/核电/稀土/星网等国家战略投资落地提升核心龙头订单能见度", "grid_nuc_def")
+
+    # 3 Completely Orthogonal Physical Nodes (fixes R1 Review C3!)
+    if re.search(r"长江.{0,6}来水|三峡入库|丰水|枯水|来水偏[枯丰少多]|水电来水|水电发电", text_l):
+        sign = -0.90 if re.search(r"枯水|干旱|来水偏枯|偏少|承压", text_l) else 0.90
+        _add_global("CN_HYDRO_WATER_INFLOW", sign, "长江流域来水水文周期直接重估水电盈利并与动力煤形成反向跷跷板", "cn_hydro")
+    if re.search(r"极端高温|酷暑|寒潮|极端低温|用电负荷创新高|拉闸限电", text_l):
+        _add_global("CN_EXTREME_WEATHER_LOAD", 0.85, "极端气温推高用电负荷，同步拉动电煤日耗与空调家电旺季需求", "cn_weather_load")
+    if re.search(r"能繁母猪|生猪出栏|猪价|猪粮比", text_l):
+        sign = -0.85 if re.search(r"猪价下跌|猪价走低|母猪增产|产能过剩|跌破", text_l) else 0.85
+        _add_global("CN_HOG_BIOLOGICAL_CYCLE", sign, "能繁母猪存栏与猪价周期直接重估生猪养殖盈利", "cn_hog")
+
+    # ==================== RING 6: SPECIFIC COMPANY & ETF NOTICES IN NEWS ====================
+    if re.search(r"贵州茅台|600519", text_l) and re.search(r"分红|派现|回购", text_l):
+        _add_stock("600519", "COMPANY_DIVIDEND_BUYBACK", 1.10, "贵州茅台大额中期现金分红，抬升现金回报估值锚并提振白酒蓝筹信心")
+        _add_global("COMPANY_DIVIDEND_BUYBACK", 0.45, "龙头现金分红示范提升高股息蓝筹风险偏好", "moutai_div")
+
+    if re.search(r"异常波动|偏离值超过|立案调查|监管函|非标", text_l):
+        m_code = re.search(r"\b([0368]\d{5})\b", f"{text} {src_url}")
+        if m_code:
+            _add_stock(m_code.group(1), "COMPANY_GOVERNANCE_HAIRCUT", 0.90, "交易异常波动/合规警示触发短期估值诚信折价与波动放大", haircut_pct=4.0)
+
+    etf_codes_found = re.findall(r"\b((?:51|56|58|15|16|52|55)\d{4})\b", text)
+    if re.search(r"临停|停牌|明显高于参考净值|溢价|限额|限购|退市", text_l):
+        for ec in set(etf_codes_found):
+            _add_etf(ec, "ETF_QDII_PREMIUM_HALT", 1.15, f"{ec} 发生高溢价临停或限购警示，场内安全边际显著受损", haircut_pct=3.5)
+        if re.search(r"纳指|纳斯达克|qdii|联接", text_l) and not etf_codes_found:
+            for ec in ("159509", "513100", "513300", "159941", "159632", "159501", "159696"):
+                _add_etf(ec, "ETF_QDII_PREMIUM_HALT", 0.45, "纳指QDII场外限购收紧抬升场内高溢价与回归风险", haircut_pct=2.0)
+
+    if re.search(r"转债", text_l) and re.search(r"到期|摘牌|强赎|违约|下修|兑付", text_l):
+        _add_global("ETF_CONVERTIBLE_CREDIT_CALL", 0.45, "转债到期摘牌/条款博弈提醒核对强赎与纯债底安全边际", "cb_event")
+
+    return global_shocks, stock_shocks, etf_shocks
+
+
+def extract_company_disclosure_shocks(
+    disclosures_payload: dict[str, Any] | None,
+    as_of_date: date,
+) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, Any]]]:
+    """Parse real SSE/SZSE/CNINFO official company filings with negative-first guards & exact `at` dates."""
+    if not disclosures_payload:
+        return {}, []
+    rows = disclosures_payload.get("rows") or []
+    stock_shocks: dict[str, list[dict[str, Any]]] = {}
+    parsed_log: list[dict[str, Any]] = []
+
+    for row in rows:
+        key = str(row.get("key") or "")
+        if not key.startswith("a-share:"):
+            continue
+        code = key.split(":", 1)[1].strip()
+        docs = row.get("documents") or []
+        if not docs:
+            continue
+
+        for doc in docs:
+            title = str(doc.get("title") or doc.get("headline") or "").strip()
+            if not title:
+                continue
+            # FIX C6: read actual `at` field first!
+            doc_date = _parse_iso_date(
+                doc.get("at") or doc.get("published_at") or doc.get("date") or doc.get("printed_date"),
+                as_of_date,
+            )
+            age_days = max(0.0, float((as_of_date - doc_date).days))
+            if age_days > 30.0:
+                continue
+
+            node_id = None
+            intensity = 0.0
+            haircut = 0.0
+            reason = ""
+
+            # FIX H6: Negative / governance / inquiry / termination checked FIRST!
+            if re.search(r"立案调查|行政处罚|非标准审计", title):
+                node_id, intensity, haircut = "COMPANY_GOVERNANCE_HAIRCUT", 1.40, 8.0
+                reason = f"官方公告：{title}"
+            elif re.search(r"监管函|问询函|异常波动|质押冻结|(?<!不)减持股份|大股东减持", title):
+                node_id, intensity, haircut = "COMPANY_GOVERNANCE_HAIRCUT", 0.85, 3.5
+                reason = f"官方公告：{title}"
+            elif re.search(r"业绩预亏|业绩预减|商誉减值|净利润.*下降", title):
+                node_id, intensity, haircut = "COMPANY_EARNINGS_PEAD", -1.00, 0.0
+                reason = f"官方公告：{title}"
+            elif re.search(r"终止.*回购|取消.*回购|终止.*员工持股", title):
+                node_id, intensity, haircut = "COMPANY_GOVERNANCE_HAIRCUT", 0.45, 1.5
+                reason = f"官方公告：{title}"
+            elif re.search(r"独立.*董事.*辞任|独立.*董事.*辞职", title):
+                # Routine independent-director rotation -> mild watch only, zero FV haircut
+                node_id, intensity, haircut = "COMPANY_GOVERNANCE_HAIRCUT", 0.10, 0.0
+                reason = f"官方公告（常规关注）：{title}"
+            elif re.search(r"董事长.*辞职|总经理.*辞职|财务总监.*辞职", title):
+                node_id, intensity, haircut = "COMPANY_GOVERNANCE_HAIRCUT", 0.50, 1.5
+                reason = f"官方公告：{title}"
+            # Positive catalysts (explicitly excluding routine blank annual/quarterly filings!)
+            elif re.search(r"回购.*进展|集中竞价.*回购|中期分红|特别分红|派息|员工持股计划.*完成|非交易过户完成|增持计划", title):
+                node_id = "COMPANY_DIVIDEND_BUYBACK"
+                intensity = 0.80 if ("回购" in title or "分红" in title) else 0.55
+                reason = f"官方公告：{title}"
+            elif re.search(r"具备商运条件|通过168小时试运行|投产|上市许可申请获受理|临床试验批准|新船建造进展|中标|重大合同", title):
+                node_id = "COMPANY_CAPACITY_NDA_ORDER"
+                intensity = 0.90 if re.search(r"商运|168小时|上市许可|中标|重大合同", title) else 0.65
+                reason = f"官方公告：{title}"
+            elif re.search(r"业绩预增|扭亏为盈|净利润.*增长|利润.*超预期", title):
+                node_id = "COMPANY_EARNINGS_PEAD"
+                intensity = 0.85
+                reason = f"官方公告：{title}"
+
+            if node_id and abs(intensity) > 0:
+                node = FACTOR_NODES[node_id]
+                decay = time_decay(age_days, node.half_life_days)
+                entry = {
+                    "node_id": node_id,
+                    "intensity": round(intensity * decay, 3),
+                    "label_zh": title[:38],
+                    "reason_zh": reason,
+                    "haircut_pct": round(haircut * decay, 2),
+                    "source_id": f"disc:{code}:{doc_date.isoformat()}",
+                    "url": doc.get("url") or "",
+                }
+                stock_shocks.setdefault(code, []).append(entry)
+                parsed_log.append({"code": code, **entry})
+
+    return stock_shocks, parsed_log
+
+
+def extract_etf_inventory_shocks(
+    inventory_payload: dict[str, Any] | None,
+    etf_universe: list[dict[str, Any]],
+    gold_locked: bool,
+) -> tuple[dict[str, list[dict[str, Any]]], dict[str, dict[str, Any]]]:
+    """Extract live per-ETF IOPV premium/high-risk status & Gold red-light compliance flag.
+
+    Fixes R1 Review C7 & H5:
+      - Reads `etf_universe.json`'s `premium_status == "high_risk"` fallback when `nav=None` on US QDII ETFs!
+      - Does NOT emit duplicate `GOLD_RED_LIGHT_LOCK` direct shock (already carried via compliance mutex).
+    """
+    inv_by_code: dict[str, dict[str, Any]] = {}
+    for row in (inventory_payload or {}).get("rows") or []:
+        c = str(row.get("code") or "").strip()
+        if c:
+            inv_by_code[c] = row
+
+    etf_shocks: dict[str, list[dict[str, Any]]] = {}
+    etf_meta: dict[str, dict[str, Any]] = {}
+
+    for e in etf_universe:
+        code = str(e.get("ticker") or e.get("code") or "").strip()
+        if not code:
+            continue
+        inv = inv_by_code.get(code) or {}
+        dev_pct = _safe_float(inv.get("deviation_pct"))
+        prem_status = str(e.get("premium_status") or "").lower()
+        ac = str(e.get("asset_class") or inv.get("asset_class") or "")
+        ch = str(e.get("channel") or e.get("market_channel") or inv.get("channel") or "")
+        name = str(e.get("name") or inv.get("name") or code)
+        fee_pct = _safe_float(inv.get("fee") or e.get("fee_total_pct") or e.get("fee"))
+        is_gold_locked = bool(gold_locked and ac == "gold")
+
+        etf_meta[code] = {
+            "code": code,
+            "name": name,
+            "channel": ch,
+            "asset_class": ac,
+            "region": str(e.get("region") or ""),
+            "close": _safe_float(inv.get("close")),
+            "nav": _safe_float(inv.get("nav")),
+            "deviation_pct": round(dev_pct, 2) if dev_pct is not None else None,
+            "premium_status": prem_status or None,
+            "fee_pct": fee_pct,
+            "quality": inv.get("quality"),
+            "gold_locked": is_gold_locked,
+        }
+
+        is_lof_warn = ("LOF" in name.upper() or code in ("161226", "164824")) and (
+            "高危" in name or code in ("161226", "164824")
+        )
+        if dev_pct is not None and dev_pct >= 2.0:
+            prem_i = min(1.8, (dev_pct - 1.5) / 4.0)
+            etf_shocks.setdefault(code, []).append(
+                {
+                    "node_id": "ETF_QDII_PREMIUM_HALT",
+                    "intensity": round(prem_i, 3),
+                    "label_zh": f"场内实测溢价 +{dev_pct:.2f}%",
+                    "reason_zh": f"二级市场价格较参考净值溢价 +{dev_pct:.2f}%，存在临停与溢价回落磨损",
+                    "haircut_pct": round(min(15.0, dev_pct), 2),
+                }
+            )
+        elif prem_status == "high_risk" or "高危溢价" in name:
+            # FIX H5: T+1 delayed US QDII NAV -> honor official high_risk flag!
+            etf_shocks.setdefault(code, []).append(
+                {
+                    "node_id": "ETF_QDII_PREMIUM_HALT",
+                    "intensity": 1.05,
+                    "label_zh": "QDII高危溢价警戒（净值T+1滞后）",
+                    "reason_zh": "基金目录标记高危溢价（场外限购/外汇额度紧张），严禁场内追高",
+                    "haircut_pct": 5.0,
+                }
+            )
+        elif "偏高溢价" in name or prem_status == "elevated":
+            etf_shocks.setdefault(code, []).append(
+                {
+                    "node_id": "ETF_QDII_PREMIUM_HALT",
+                    "intensity": 0.60,
+                    "label_zh": "场内偏高溢价提示",
+                    "reason_zh": "场内溢价偏高，需核对实时IOPV或优先走场外限购定投",
+                    "haircut_pct": 2.5,
+                }
+            )
+        elif is_lof_warn:
+            etf_shocks.setdefault(code, []).append(
+                {
+                    "node_id": "ETF_QDII_PREMIUM_HALT",
+                    "intensity": 0.90,
+                    "label_zh": "LOF高危溢价/拟议退市提示",
+                    "reason_zh": "存在LOF折溢价磨损及拟议退市规则风险，禁止追高",
+                    "haircut_pct": 4.0,
+                }
+            )
+
+    return etf_shocks, etf_meta
+
+
+def build_active_causal_state(
+    root: Path,
+    *,
+    extra_news: list[dict[str, Any]] | None = None,
+    as_of_override: str | None = None,
+) -> dict[str, Any]:
+    """Assemble the complete, deduplicated, strictly causal Six-Ring shock state."""
+    repo = root.resolve()
+    state_dir = repo / "equity/state"
+
+    market_state = json.loads((state_dir / "market_state.json").read_text(encoding="utf-8"))
+    gold_snapshot = json.loads((repo / "gold/data_snapshot.json").read_text(encoding="utf-8"))
+    core_klines = json.loads((state_dir / "klines/core.json").read_text(encoding="utf-8"))
+    policy_cal = json.loads((state_dir / "policy_calendar.json").read_text(encoding="utf-8"))
+    ind_data = json.loads((state_dir / "a_share_industries.json").read_text(encoding="utf-8"))
+    etf_raw = json.loads((state_dir / "etf_universe.json").read_text(encoding="utf-8"))
+    etf_list = etf_raw.get("etfs", etf_raw) if isinstance(etf_raw, dict) else etf_raw
+
+    funding_study = None
+    fs_path = state_dir / "equity_funding_study.json"
+    if fs_path.exists():
+        try:
+            funding_study = json.loads(fs_path.read_text(encoding="utf-8"))
+        except Exception:
+            funding_study = None
+
+    edition_id = str(market_state.get("edition_id") or "")
+    as_of_str = as_of_override or str(market_state.get("as_of_cst") or policy_cal.get("as_of_cst") or "")
+    as_of_date = _parse_iso_date(as_of_str, date(2026, 11, 30))
+
+    disc_payload = _read_cas_latest(state_dir / "edition_disclosures" / edition_id)
+    inv_payload = _read_cas_latest(state_dir / "edition_inventory" / edition_id)
+
+    # 1. Quantitative liquidity & global K-line spillover signals
+    quant_shocks, quant_metrics = extract_liquidity_and_spillover_signals(
+        market_state, gold_snapshot, core_klines, funding_study
+    )
+    quant_buckets = {(s["node_id"], s["dedup_bucket"]) for s in quant_shocks}
+
+    # 2. Policy briefs + Upcoming events + Optional external/stress news
+    news_shocks: list[dict[str, Any]] = []
+    stock_direct: dict[str, list[dict[str, Any]]] = {}
+    etf_direct: dict[str, list[dict[str, Any]]] = {}
+
+    def _merge_direct(dst: dict[str, list[dict[str, Any]]], src: dict[str, list[dict[str, Any]]]) -> None:
+        for k, arr in src.items():
+            dst.setdefault(k, []).extend(arr)
+
+    for brief in policy_cal.get("policy_briefs") or []:
+        g, st, et = classify_single_news_item(brief, as_of_date, is_scheduled_event=False)
+        news_shocks.extend(g)
+        _merge_direct(stock_direct, st)
+        _merge_direct(etf_direct, et)
+
+    for ev in policy_cal.get("events") or []:
+        g, st, et = classify_single_news_item(ev, as_of_date, is_scheduled_event=True)
+        news_shocks.extend(g)
+        _merge_direct(stock_direct, st)
+        _merge_direct(etf_direct, et)
+
+    for item in extra_news or []:
+        g, st, et = classify_single_news_item(item, as_of_date, is_scheduled_event=False)
+        news_shocks.extend(g)
+        _merge_direct(stock_direct, st)
+        _merge_direct(etf_direct, et)
+
+    # 3. Official exchange company disclosures
+    disc_stock_shocks, disc_log = extract_company_disclosure_shocks(disc_payload, as_of_date)
+    _merge_direct(stock_direct, disc_stock_shocks)
+
+    # 4. Sector trading crowding from 278d official Shenwan L1 history
+    sector_direct, sector_metrics = extract_sector_crowding_shocks(ind_data)
+
+    # 5. ETF IOPV premium, high-risk status & Gold red-light compliance metadata
+    inv_etf_shocks, etf_meta = extract_etf_inventory_shocks(
+        inv_payload, etf_list, bool(quant_metrics.get("gold_locked"))
+    )
+    _merge_direct(etf_direct, inv_etf_shocks)
+
+    # 6. Deterministic sorted geometric deduplication (fixes R1 Review H8 & C4!)
+    all_global_events: list[dict[str, Any]] = []
+    raw_node_sums: dict[str, float] = {}
+    vol_only_sums: dict[str, float] = {}
+    node_event_traces: dict[str, list[dict[str, Any]]] = {}
+
+    for s in quant_shocks:
+        all_global_events.append(s)
+        nid = s["node_id"]
+        raw_node_sums[nid] = raw_node_sums.get(nid, 0.0) + float(s["intensity"])
+        node_event_traces.setdefault(nid, []).append(s)
+
+    # Track buckets already covered by a realized news_brief so same-day calendar placeholders don't duplicate
+    brief_buckets = {
+        (s["node_id"], s["dedup_bucket"])
+        for s in news_shocks
+        if s["source_type"] == "news_brief"
+    }
+
+    grouped_news: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for s in news_shocks:
+        key = (s["node_id"], s["dedup_bucket"])
+        if s["source_type"] == "scheduled_event" and s["age_days"] == 0.0 and key in brief_buckets:
+            continue  # Realized brief already superseded today's schedule placeholder
+        grouped_news.setdefault(key, []).append(s)
+
+    for (nid, bucket), items in sorted(grouped_news.items()):
+        # Sort deterministically: news_brief before scheduled_event, then highest abs(intensity), then source_id
+        items.sort(
+            key=lambda x: (0 if x["source_type"] == "news_brief" else 1, -abs(x["intensity"]), x["source_id"])
+        )
+        in_quant = (nid, bucket) in quant_buckets
+        weights = (0.35, 0.15) if in_quant else (1.0, 0.30, 0.12)
+
+        for idx, s in enumerate(items):
+            if idx >= len(weights):
+                break
+            w = weights[idx]
+            adj_i = round(float(s["intensity"]) * w, 3)
+            if abs(adj_i) < 0.03:
+                continue
+            s_adj = {**s, "intensity": adj_i, "dedup_weight": w}
+            all_global_events.append(s_adj)
+            if s_adj.get("vol_only"):
+                vol_only_sums[nid] = vol_only_sums.get(nid, 0.0) + abs(adj_i)
+            else:
+                raw_node_sums[nid] = raw_node_sums.get(nid, 0.0) + adj_i
+            node_event_traces.setdefault(nid, []).append(s_adj)
+
+    # Build clean active node summary
+    active_nodes: list[dict[str, Any]] = []
+    all_nids = sorted(set(raw_node_sums.keys()) | set(vol_only_sums.keys()))
+    for nid in all_nids:
+        node = FACTOR_NODES.get(nid)
+        if not node:
+            continue
+        raw_sum = raw_node_sums.get(nid, 0.0)
+        vol_sum = vol_only_sums.get(nid, 0.0)
+        sat = saturate_intensity(raw_sum, node.saturation_cap)
+        sat_vol = saturate_intensity(vol_sum, node.saturation_cap)
+        if abs(sat) < 0.05 and sat_vol < 0.08:
+            continue
+        # Compute unambiguous A-share directional polarity (fixes R4 Review C1!)
+        if nid == "GOLD_RED_LIGHT_LOCK":
+            a_share_impact = "compliance_lock"
+        elif abs(sat) < 0.05:
+            a_share_impact = "vol_only"
+        else:
+            unit_eff = node.unit_val_pct - (node.unit_erp_bp / 10.0) * 1.1
+            if abs(unit_eff) < 1e-6:
+                a_share_impact = "bearish" if (node.is_stress_node and sat > 0) else "neutral"
+            else:
+                a_share_impact = "bullish" if (sat * unit_eff) > 0 else "bearish"
+        active_nodes.append(
+            {
+                "node_id": nid,
+                "ring": node.ring,
+                "ring_short_zh": RINGS[node.ring]["short_zh"],
+                "name_zh": node.name_zh,
+                "mechanism_zh": node.mechanism_zh,
+                "is_stress_node": bool(node.is_stress_node),
+                "a_share_impact": a_share_impact,
+                "raw_intensity": round(raw_sum, 3),
+                "saturated_intensity": round(sat, 3),
+                "vol_only_intensity": round(sat_vol, 3),
+                "source_count": len(node_event_traces.get(nid, [])),
+                "sources": [
+                    {
+                        "source_type": ev["source_type"],
+                        "title_zh": ev["title_zh"],
+                        "detail_zh": ev["detail_zh"],
+                        "intensity": ev["intensity"],
+                        "vol_only": bool(ev.get("vol_only")),
+                    }
+                    for ev in sorted(
+                        node_event_traces.get(nid, []),
+                        key=lambda x: abs(x["intensity"]),
+                        reverse=True,
+                    )[:4]
+                ],
+            }
+        )
+    active_nodes.sort(key=lambda x: max(abs(x["saturated_intensity"]), x["vol_only_intensity"] * 0.6), reverse=True)
+
+    return {
+        "edition_id": edition_id,
+        "as_of_date": as_of_date.isoformat(),
+        "as_of_cst": as_of_str,
+        "gold_locked": bool(quant_metrics.get("gold_locked")),
+        "quant_metrics": quant_metrics,
+        "node_raw_intensities": {k: round(v, 4) for k, v in raw_node_sums.items()},
+        "vol_only_intensities": {k: round(v, 4) for k, v in vol_only_sums.items()},
+        "active_nodes": active_nodes,
+        "global_event_count": len(all_global_events),
+        "stock_direct_shocks": stock_direct,
+        "disclosure_parsed_count": len(disc_log),
+        "sector_direct_shocks": sector_direct,
+        "sector_metrics": sector_metrics,
+        "etf_direct_shocks": etf_direct,
+        "etf_meta": etf_meta,
+    }

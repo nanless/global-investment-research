@@ -48,6 +48,8 @@ class HostRateLimiter:
             "api.stlouisfed.org": 0.20,
             "fred.stlouisfed.org": 0.20,
             "api.fiscaldata.treasury.gov": 0.15,
+            "query1.finance.yahoo.com": 0.35,
+            "qt.gtimg.cn": 0.15,
         }
         self._lock = Lock()
         self._next_allowed: dict[str, float] = {}

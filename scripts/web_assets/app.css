@@ -10173,8 +10173,8 @@ table.screener-table tbody tr.row-r td:first-child { border-left: 3.5px solid #c
   gap: 2px;
 }
 .rt-rp-locked {
-  border-color: rgba(185, 28, 28, .35);
-  background: rgba(185, 28, 28, .06);
+  border-color: var(--st-red-brd);
+  background: var(--st-red-bg);
 }
 .rt-rp-name {
   font-size: 12px;
@@ -10320,4 +10320,140 @@ table.screener-table tbody tr.row-r td:first-child { border-left: 3.5px solid #c
 [data-view-mode="beginner"] #sec-risk-radar,
 [data-view-mode="beginner"] #sec-kline-deck {
   display: none;
+}
+[data-beginner-only="1"] {
+  display: none;
+}
+[data-view-mode="beginner"] [data-beginner-only="1"] {
+  display: block;
+}
+
+/* Phase P4: Six-Ring Global Causal Factor Radar & 4-Layer A-Share Valuation Cockpit */
+.val-pos {
+  color: var(--st-green-txt);
+}
+.val-neg {
+  color: var(--st-red-txt);
+}
+.chip-neutral {
+  background: var(--surface-subtle);
+  color: var(--ink-2);
+  border: 1px solid var(--border-strong);
+}
+.causal-beginner-teaser {
+  margin: 14px 0;
+  padding: 10px 14px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.causal-legend {
+  margin: 6px 0 10px 0;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+.causal-panel {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.causal-radar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 12px 0 14px 0;
+}
+.causal-radar-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.causal-radar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.causal-radar-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.35;
+}
+.causal-radar-src {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  line-height: 1.4;
+}
+.causal-tabs-wrap {
+  margin-top: 8px;
+}
+.causal-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+.causal-search {
+  min-width: 220px;
+  max-width: 380px;
+  flex: 1 1 220px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+.causal-driver-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.causal-driver-pill {
+  display: inline-block;
+  font-size: 11px;
+  line-height: 1.35;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  color: var(--ink-2);
+}
+.causal-caveat {
+  font-size: 11px;
+  color: var(--st-red-txt);
+  font-weight: 600;
+  margin-top: 3px;
+  line-height: 1.35;
+}
+.causal-sep-row td {
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-3);
+  background: var(--surface-subtle);
+  padding: 8px 12px;
+}
+.causal-empty-row td {
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  padding: 18px 12px;
+}
+.causal-bt-box {
+  margin-top: 16px;
 }

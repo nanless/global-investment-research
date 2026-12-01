@@ -20,12 +20,12 @@ from typing import Any
 
 if __package__:
     from .gir_core import canonical_dumps, now_cst_iso, read_json, safe_float
-    from .models_v2 import macro_alloc_v2, risk_cones
+    from .models_v2 import ashare_valuation, macro_alloc_v2, risk_cones
     from .state_transaction import state_read_lock
 else:  # pragma: no cover
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from gir_core import canonical_dumps, now_cst_iso, read_json, safe_float
-    from models_v2 import macro_alloc_v2, risk_cones
+    from models_v2 import ashare_valuation, macro_alloc_v2, risk_cones
     from state_transaction import state_read_lock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -66,12 +66,28 @@ def _aligned_log_returns(
     return out
 
 
-def run_evaluation(root: Path = REPO_ROOT) -> dict[str, Any]:
+def run_evaluation(
+    root: Path = REPO_ROOT,
+    *,
+    include_ashare_panoramic: bool = True,
+    include_backtest: bool = True,
+) -> dict[str, Any]:
     repo = root.resolve()
     with state_read_lock(repo):
         gold = read_json(repo / "gold/data_snapshot.json")
         state = read_json(repo / "equity/state/market_state.json")
         core = read_json(repo / "equity/state/klines/core.json")
+
+    # Run panoramic engine outside the state_read_lock and isolated in try/except so a missing
+    # optional panoramic input never wipes out core FSCI / Risk Cones / Risk Parity (fixes R3 #7!)
+    panoramic: dict[str, Any] | None = None
+    if include_ashare_panoramic:
+        try:
+            panoramic = ashare_valuation.evaluate_ashare_panoramic(
+                repo, include_backtest=include_backtest
+            )
+        except (OSError, ValueError, KeyError):
+            panoramic = None
 
     series = core.get("series") or {}
     vix_close = safe_float(gold.get("vix_close"))
@@ -153,6 +169,7 @@ def run_evaluation(root: Path = REPO_ROOT) -> dict[str, Any]:
         "risk_cones_5d": cones_5d,
         "risk_cones_20d": cones_20d,
         "risk_parity_equity_gold_sleeve": rp_alloc,
+        "ashare_panoramic": panoramic,
     }
 
 
@@ -160,8 +177,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=REPO_ROOT)
     parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--no-ashare-panoramic", action="store_true")
+    parser.add_argument("--no-backtest", action="store_true")
     args = parser.parse_args(argv)
-    report = run_evaluation(args.root)
+    report = run_evaluation(
+        args.root,
+        include_ashare_panoramic=not args.no_ashare_panoramic,
+        include_backtest=not args.no_backtest,
+    )
     text = canonical_dumps(report, indent=2) + "\n"
     if args.out:
         args.out.write_text(text, encoding="utf-8")

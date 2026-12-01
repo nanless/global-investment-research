@@ -5696,7 +5696,11 @@
     tabs.forEach(function (btn) {
       btn.addEventListener("click", function () {
         const h = btn.getAttribute("data-rt-horizon") || "5d";
-        tabs.forEach(function (b) { b.classList.toggle("active", b === btn); });
+        tabs.forEach(function (b) {
+          const act = b === btn;
+          b.classList.toggle("active", act);
+          b.setAttribute("aria-selected", act ? "true" : "false");
+        });
         panes.forEach(function (p) { p.hidden = p.getAttribute("data-rt-pane") !== h; });
       });
     });
@@ -5798,5 +5802,83 @@
       if (el && el.tagName === "SELECT") el.addEventListener("change", renderRoute3);
     });
     renderRoute3();
+  });
+
+  // 4. Phase P4: Six-Ring Global Causal Factor & 4-Layer A-Share Valuation Cockpit Tabs / Filters
+  document.querySelectorAll("[data-causal-tabs]").forEach(function (box) {
+    const tabs = Array.from(box.querySelectorAll("[data-causal-tab]"));
+    const panes = Array.from(box.querySelectorAll("[data-causal-pane]"));
+    tabs.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const key = btn.getAttribute("data-causal-tab") || "indices";
+        tabs.forEach(function (b) {
+          const act = b === btn;
+          b.classList.toggle("active", act);
+          b.setAttribute("aria-selected", act ? "true" : "false");
+        });
+        panes.forEach(function (p) { p.hidden = p.getAttribute("data-causal-pane") !== key; });
+      });
+    });
+
+    function matchTokens(haystack, query) {
+      if (!query) return true;
+      const toks = query.split(/\s+/).filter(Boolean);
+      for (let i = 0; i < toks.length; i++) {
+        if (haystack.indexOf(toks[i]) === -1) return false;
+      }
+      return true;
+    }
+
+    // ETF category filter pills + multi-token search + live count & empty state
+    const etfBtns = Array.from(box.querySelectorAll("[data-causal-etf-cat]"));
+    const etfSearch = box.querySelector('[data-causal-search="etf"]');
+    const etfRows = Array.from(box.querySelectorAll('tr[data-causal-row="etf"]'));
+    const etfCountEl = box.querySelector('[data-causal-count="etf"]');
+    const etfEmptyEl = box.querySelector('[data-causal-empty="etf"]');
+    let activeEtfCat = "all";
+    function filterEtfs() {
+      const q = (etfSearch && etfSearch.value ? etfSearch.value : "").trim().toLowerCase();
+      let shown = 0;
+      etfRows.forEach(function (tr) {
+        const catOk = activeEtfCat === "all" || tr.getAttribute("data-causal-cat") === activeEtfCat;
+        const qOk = matchTokens(tr.getAttribute("data-causal-q") || "", q);
+        const vis = catOk && qOk;
+        tr.hidden = !vis;
+        if (vis) shown += 1;
+      });
+      if (etfCountEl) etfCountEl.textContent = "显示 " + shown + " / " + etfRows.length + " 只";
+      if (etfEmptyEl) etfEmptyEl.hidden = shown > 0;
+    }
+    etfBtns.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        activeEtfCat = btn.getAttribute("data-causal-etf-cat") || "all";
+        etfBtns.forEach(function (b) {
+          const act = b === btn;
+          b.classList.toggle("active", act);
+          b.setAttribute("aria-pressed", act ? "true" : "false");
+        });
+        filterEtfs();
+      });
+    });
+    if (etfSearch) etfSearch.addEventListener("input", filterEtfs);
+
+    // A-share core stocks multi-token search + live count & empty state
+    const stkSearch = box.querySelector('[data-causal-search="stock"]');
+    const stkRows = Array.from(box.querySelectorAll('tr[data-causal-row="stock"]'));
+    const stkCountEl = box.querySelector('[data-causal-count="stock"]');
+    const stkEmptyEl = box.querySelector('[data-causal-empty="stock"]');
+    if (stkSearch) {
+      stkSearch.addEventListener("input", function () {
+        const q = (stkSearch.value || "").trim().toLowerCase();
+        let shown = 0;
+        stkRows.forEach(function (tr) {
+          const vis = matchTokens(tr.getAttribute("data-causal-q") || "", q);
+          tr.hidden = !vis;
+          if (vis) shown += 1;
+        });
+        if (stkCountEl) stkCountEl.textContent = "显示 " + shown + " / " + stkRows.length + " 只";
+        if (stkEmptyEl) stkEmptyEl.hidden = shown > 0;
+      });
+    }
   });
 })();

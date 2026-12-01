@@ -2,6 +2,15 @@
 
 from __future__ import annotations
 
-from . import cboe, cffex, fiscal_data, fred, http, lbma
+from . import ashare_fundamentals, cboe, cffex, fiscal_data, fred, http, lbma, regional_spillover
 
-__all__ = ["cboe", "cffex", "fiscal_data", "fred", "http", "lbma"]
+__all__ = [
+    "ashare_fundamentals",
+    "cboe",
+    "cffex",
+    "fiscal_data",
+    "fred",
+    "http",
+    "lbma",
+    "regional_spillover",
+]

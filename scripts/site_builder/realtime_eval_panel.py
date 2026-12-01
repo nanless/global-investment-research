@@ -5,6 +5,8 @@ from __future__ import annotations
 import html as _html
 from typing import Any
 
+from .ashare_causal_panel import render_ashare_causal_panel
+
 _BENCHMARK_LABELS: dict[str, tuple[str, str]] = {
     "a_share_shcomp": ("🇨🇳 上证指数", "000001"),
     "a_share_csi300": ("🇨🇳 沪深 300", "000300"),
@@ -49,7 +51,11 @@ def _render_cone_rows(cones: dict[str, Any], *, gold_locked: bool) -> str:
         ev = item.get("evaluation") or {}
         dm = ev.get("diebold_mariano") or {}
         skill = dm.get("skill_pct")
-        skill_cls = "chg-up" if isinstance(skill, (int, float)) and skill > 0 else "chg-dn"
+        skill_cls = (
+            "val-pos"
+            if isinstance(skill, (int, float)) and skill >= 0.05
+            else ("val-neg" if isinstance(skill, (int, float)) and skill <= -0.05 else "")
+        )
         skill_txt = _fmt_pct(skill, signed=True, digits=1) if isinstance(skill, (int, float)) else "待核"
         cov80 = ev.get("coverage_80_pct")
         cov90 = ev.get("coverage_90_pct")
@@ -66,7 +72,7 @@ def _render_cone_rows(cones: dict[str, Any], *, gold_locked: bool) -> str:
             f'<td class="num-cell">{_fmt_pct(item.get("forecast_ann_vol_pct"), signed=False, digits=1)}</td>'
             f'<td class="num-cell">{_fmt_pct(c.get("p10"))} ～ {_fmt_pct(c.get("p90"))}'
             f'<div class="sec-sub">中位 {_fmt_pct(c.get("p50"))}</div></td>'
-            f'<td class="num-cell chg-dn">{_fmt_pct(item.get("cvar_05_pct"))}</td>'
+            f'<td class="num-cell val-neg">{_fmt_pct(item.get("cvar_05_pct"))}</td>'
             f'<td class="num-cell {skill_cls}"><strong>{skill_txt}</strong>'
             f'<div class="sec-sub">样本 {int(ev.get("samples") or 0)} 期</div></td>'
             f'<td class="num-cell">{cov_txt}</td>'
@@ -131,13 +137,13 @@ def render_realtime_eval_panel(
     heading = (
         '<div class="sec-head" id="sec-realtime-eval">'
         '<div><h2>📊 实时波动风险锥与跨资产相关性体检（严格时点样本外评估）</h2>'
-        '<span class="sec-sub">基于 OHLC 波动率 + 严格到期队列自适应保形分位（零前视泄露），持续用 CRPS 相对朴素正态基准实时打分</span></div>'
+        '<span class="sec-sub">基于开高低收（OHLC）价格波动 + 严格到期自适应保形分位（零未来泄露），持续用连续分级概率误差（CRPS，越低越准）相对朴素基准打分</span></div>'
         f'<a class="btn btn-sm" href="{_esc(accuracy_href)}">查看完整 5 日 / 20 日评估明细 →</a>'
         "</div>"
         if compact
         else '<div class="sec-head" id="realtime-eval">'
-        '<div><h2>📊 双引擎实时风险锥、跨资产压力指数（FSCI）与收缩风险平价</h2>'
-        '<span class="sec-sub">所有区间与准确度均严格按交易日到期结算，杜绝重叠窗口前视泄露；黄金红灯期风险平价自动执行 0% 新仓硬锁</span></div>'
+        '<div><h2>📊 双引擎实时风险锥、跨资产压力指数与收缩风险平价</h2>'
+        '<span class="sec-sub">所有区间与准确度均严格按交易日到期结算，杜绝重叠窗口未来泄露；黄金红灯期风险平价自动执行 0% 新仓硬锁</span></div>'
         "</div>"
     )
 
@@ -147,22 +153,23 @@ def render_realtime_eval_panel(
         '<th class="num-cell">预测年化波动</th>'
         '<th class="num-cell">80% 收益区间（10%–90%）</th>'
         '<th class="num-cell">5% 尾部预期亏损</th>'
-        '<th class="num-cell">样本外 CRPS 相对改进</th>'
+        '<th class="num-cell">样本外概率误差改进</th>'
         '<th class="num-cell">80% / 90% 实测覆盖</th>'
         "</tr></thead>"
     )
 
+    rows_20d_body = rows_20d or '<tr><td colspan="6" class="sec-sub">20 日波段样本积累中，暂未生成覆盖统计。</td></tr>'
     tables_html = (
         '<div class="rt-cone-tabs" data-rt-cone-tabs="1">'
-        '<div class="filter-row" style="margin-bottom:10px;">'
-        '<button type="button" class="filter-pill active" data-rt-horizon="5d">5 个交易日短期风险锥</button>'
-        '<button type="button" class="filter-pill" data-rt-horizon="20d">20 个交易日波段风险锥</button>'
+        '<div class="filter-row" role="tablist" style="margin-bottom:10px;">'
+        '<button type="button" role="tab" aria-selected="true" class="filter-pill active" data-rt-horizon="5d">5 个交易日短期风险锥</button>'
+        '<button type="button" role="tab" aria-selected="false" class="filter-pill" data-rt-horizon="20d">20 个交易日波段风险锥</button>'
         "</div>"
-        '<div class="table-wrap" data-rt-pane="5d">'
+        '<div class="table-wrap" role="tabpanel" data-rt-pane="5d">'
         f'<table class="data-table">{table_head}<tbody>{rows_5d}</tbody></table>'
         "</div>"
-        '<div class="table-wrap" data-rt-pane="20d" hidden>'
-        f'<table class="data-table">{table_head}<tbody>{rows_20d or rows_5d}</tbody></table>'
+        '<div class="table-wrap" role="tabpanel" data-rt-pane="20d" hidden>'
+        f'<table class="data-table">{table_head}<tbody>{rows_20d_body}</tbody></table>'
         "</div>"
         "</div>"
     )
@@ -172,9 +179,25 @@ def render_realtime_eval_panel(
         if isinstance(rp.get("portfolio_ann_vol_pct"), (int, float))
         else ""
     )
+    causal_html = render_ashare_causal_panel(
+        eval_report.get("ashare_panoramic"),
+        compact=compact,
+        detail_href="equity-accuracy.html#ashare-causal-panel",
+    )
+    # Only hide in beginner mode on compact homepage (NEVER hide dedicated equity-accuracy.html! fixes H4)
+    pro_attr = ' data-pro-section="1"' if compact else ""
+    beginner_teaser = (
+        '<div class="causal-beginner-teaser" data-beginner-only="1">'
+        '<strong>🌐 专业数据提示：</strong>当前为「新手 3 分钟视图」，实时波动风险锥与全球六圈层 A 股传导引擎已为您自动折叠；'
+        f'<a href="{_esc(accuracy_href)}">点此查看完整 235 只标的实时估值与预测 →</a>'
+        "</div>"
+        if compact
+        else ""
+    )
 
     return (
-        f'<section class="rt-eval-section" data-pro-section="1" aria-label="实时风险锥与跨资产相关性评估">'
+        f"{beginner_teaser}"
+        f'<section class="rt-eval-section"{pro_attr} aria-label="实时风险锥与跨资产相关性评估">'
         f"{heading}"
         '<div class="rt-kpi-grid">'
         '<div class="rt-kpi-card">'
@@ -196,5 +219,6 @@ def render_realtime_eval_panel(
         "</div>"
         "</div>"
         f"{tables_html}"
+        f"{causal_html}"
         "</section>"
     )

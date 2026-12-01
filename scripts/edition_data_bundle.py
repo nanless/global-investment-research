@@ -18,12 +18,14 @@ from typing import Any
 
 if __package__:
     from .gir_core import canonical_dumps, now_cst_iso, read_json, safe_float
-    from .providers import cboe, cffex, fiscal_data, fred, lbma
+    from .models_v2 import ashare_valuation
+    from .providers import ashare_fundamentals, cboe, cffex, fiscal_data, fred, lbma, regional_spillover
     from .state_transaction import state_read_lock
 else:  # pragma: no cover
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from gir_core import canonical_dumps, now_cst_iso, read_json, safe_float
-    from providers import cboe, cffex, fiscal_data, fred, lbma
+    from models_v2 import ashare_valuation
+    from providers import ashare_fundamentals, cboe, cffex, fiscal_data, fred, lbma, regional_spillover
     from state_transaction import state_read_lock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -35,7 +37,12 @@ LIVE_FRED_SERIES: tuple[str, ...] = (
 LIVE_CBOE_SERIES: tuple[str, ...] = ("VIX", "VIX9D", "VIX3M", "VIX6M", "VVIX", "SKEW")
 
 
-def _fetch_live_providers(*, trade_date: str | None = None, timeout: int = 15) -> dict[str, Any]:
+def _fetch_live_providers(
+    *,
+    trade_date: str | None = None,
+    ashare_codes: list[str] | None = None,
+    timeout: int = 15,
+) -> dict[str, Any]:
     """Fetch zero-key primary institutional feeds concurrently with per-source error isolation."""
     tasks: dict[str, Any] = {}
     for sid in LIVE_FRED_SERIES:
@@ -46,11 +53,27 @@ def _fetch_live_providers(*, trade_date: str | None = None, timeout: int = 15) -
     tasks["lbma:silver"] = lambda: lbma.fetch_lbma_series("silver", timeout=timeout)
     tasks["fiscal:tga"] = lambda: fiscal_data.fetch_tga_balance(page_size=20, timeout=timeout)
     tasks["fiscal:auctions"] = lambda: fiscal_data.fetch_treasury_auctions(page_size=20, timeout=timeout)
+    tasks["regional:spillovers"] = lambda: (regional_spillover.fetch_regional_spillovers_live(timeout=timeout), None)
+    if ashare_codes:
+        codes_copy = list(ashare_codes)
+        tasks["ashare:ttm_quotes"] = lambda c=codes_copy: (
+            ashare_fundamentals.fetch_ashare_ttm_quotes_live(c, timeout=timeout),
+            None,
+        )
     if trade_date:
         for prod in ("IF", "IH", "IC", "IM", "T", "TL"):
             tasks[f"cffex:{prod}"] = lambda p=prod, d=trade_date: cffex.fetch_cffex_positioning(p, d, timeout=timeout)
 
-    results: dict[str, Any] = {"fred": {}, "cboe_raw": {}, "lbma": {}, "fiscal": {}, "cffex": {}, "errors": {}}
+    results: dict[str, Any] = {
+        "fred": {},
+        "cboe_raw": {},
+        "lbma": {},
+        "fiscal": {},
+        "cffex": {},
+        "regional_spillovers": {},
+        "ashare_ttm_quotes": {},
+        "errors": {},
+    }
     with ThreadPoolExecutor(max_workers=8) as pool:
         futs = {pool.submit(fn): key for key, fn in tasks.items()}
         for fut in as_completed(futs):
@@ -80,6 +103,15 @@ def _fetch_live_providers(*, trade_date: str | None = None, timeout: int = 15) -
                     }
                 elif group == "cffex":
                     results["cffex"][name] = {**data, "receipt": receipt.as_dict()}
+                elif group == "regional":
+                    results["regional_spillovers"] = data
+                    for sid, srow in (data.get("series") or {}).items():
+                        if srow.get("status") != "ok":
+                            results["errors"][f"regional:{sid}"] = str(srow.get("error") or "failed")[:120]
+                elif group == "ashare":
+                    results["ashare_ttm_quotes"] = data
+                    for err in data.get("errors") or []:
+                        results["errors"][f"ashare:{err[:16]}"] = str(err)[:120]
             except Exception as exc:  # noqa: BLE001
                 results["errors"][key] = f"{type(exc).__name__}: {str(exc)[:120]}"
 
@@ -102,6 +134,11 @@ def build_bundle(
         etfs = read_json(repo / "equity/state/etf_universe.json")
         dossiers = read_json(repo / "equity/state/deep_dossiers.json")
         policy = read_json(repo / "equity/state/policy_calendar.json")
+
+    # Run CPU-bound panoramic + offline summaries outside state_read_lock (fixes R3 #7!)
+    panoramic = ashare_valuation.evaluate_ashare_panoramic(repo, include_backtest=False)
+    regional_off = regional_spillover.load_regional_spillovers_offline(repo)
+    ashare_fun_off = ashare_fundamentals.load_ashare_fundamentals_offline(repo)
 
     edition_id = state.get("edition_id")
     as_of_date = str(edition_id or "")[:10] if edition_id else None
@@ -159,10 +196,44 @@ def build_bundle(
             "policy_briefs": len(policy.get("policy_briefs", [])),
             "upcoming_events": len(policy.get("events", policy.get("upcoming_events", []))),
         },
+        "ashare_global_causal_summary": {
+            "coverage": panoramic.get("coverage"),
+            "active_top_factors": [
+                {
+                    "node_id": n["node_id"],
+                    "ring_short_zh": n["ring_short_zh"],
+                    "name_zh": n["name_zh"],
+                    "saturated_intensity": n["saturated_intensity"],
+                    "vol_only_intensity": n["vol_only_intensity"],
+                }
+                for n in (panoramic.get("active_factor_radar") or [])[:12]
+            ],
+            "indices_12_compact": [
+                {
+                    "code": x["code"],
+                    "name": x["name"],
+                    "base_mispricing_pct": x["base_mispricing_pct"],
+                    "liquidity_val_adj_pct": x["liquidity_val_adj_pct"],
+                    "news_spillover_val_adj_pct": x["news_spillover_val_adj_pct"],
+                    "adjusted_mispricing_pct": x["adjusted_mispricing_pct"],
+                    "adjusted_status_zh": x["adjusted_status_zh"],
+                }
+                for x in (panoramic.get("indices_12") or [])
+            ],
+            "regional_spillovers_offline_count": regional_off.get("ok_count"),
+            "ashare_fundamentals_offline": {
+                "count": ashare_fun_off.get("count"),
+                "with_annual_pe": ashare_fun_off.get("with_annual_pe"),
+                "with_q3_ni_yoy": ashare_fun_off.get("with_q3_ni_yoy"),
+            },
+        },
     }
 
     if include_live_providers:
-        bundle["live_providers"] = _fetch_live_providers(trade_date=as_of_date, timeout=timeout)
+        a_codes = list((ashare_fun_off.get("records") or {}).keys())
+        bundle["live_providers"] = _fetch_live_providers(
+            trade_date=as_of_date, ashare_codes=a_codes, timeout=timeout
+        )
 
     return bundle
 
