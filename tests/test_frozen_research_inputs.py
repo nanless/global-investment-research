@@ -118,21 +118,30 @@ class FrozenInputsTests(unittest.TestCase):
         for live in (engine.CORE, engine.OBS, engine.cross_market.INPUT):
             self.write(live, {"rolled_after_study": True})
         self.assertEqual(engine.verify_saved_summary(self.root), saved)
-        receipt = fr.read_json(fr.capture(self.root))
-        group = receipt["groups"]["forecast_study"]
-        self.assertEqual(group["status"], "available")
-        self.assertEqual(set(group["dependencies"]), {str(history), str(engine.LEDGER)})
-        self.assertEqual(group["dependencies"][str(history)], saved["walk_forward_snapshot_sha256"])
-        catalog = receipt["groups"]["sector_drivers"]
-        self.assertEqual(catalog["factor_families"], len(self.data(catalog)["factor_families"]))
-        for rel, value in group["dependencies"].items():
-            self.assertEqual((self.root / fr.object_path(value)).read_bytes(), (self.root / rel).read_bytes())
-        with (self.root / history).open("ab") as stream:
-            stream.write(b" ")
-        with self.assertRaisesRegex(ValueError, "保留原始记录"):
-            fr.capture(self.root)
-        self.assertEqual(len(list((self.root / fr.FOLDER / "captures").glob("*.json"))), 1)
-        class LaterClock(TestClock):
+        study_now = max(
+            TestClock.now(timezone.utc),
+            datetime.fromisoformat(saved["as_of"]).astimezone(timezone.utc) + timedelta(minutes=5),
+        )
+        class StudyClock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return study_now.astimezone(tz) if tz else study_now.replace(tzinfo=None)
+        with patch.object(fr, "datetime", StudyClock):
+            receipt = fr.read_json(fr.capture(self.root))
+            group = receipt["groups"]["forecast_study"]
+            self.assertEqual(group["status"], "available")
+            self.assertEqual(set(group["dependencies"]), {str(history), str(engine.LEDGER)})
+            self.assertEqual(group["dependencies"][str(history)], saved["walk_forward_snapshot_sha256"])
+            catalog = receipt["groups"]["sector_drivers"]
+            self.assertEqual(catalog["factor_families"], len(self.data(catalog)["factor_families"]))
+            for rel, value in group["dependencies"].items():
+                self.assertEqual((self.root / fr.object_path(value)).read_bytes(), (self.root / rel).read_bytes())
+            with (self.root / history).open("ab") as stream:
+                stream.write(b" ")
+            with self.assertRaisesRegex(ValueError, "保留原始记录"):
+                fr.capture(self.root)
+            self.assertEqual(len(list((self.root / fr.FOLDER / "captures").glob("*.json"))), 1)
+        class LaterClock(StudyClock):
             @classmethod
             def now(cls, tz=None):
                 return super().now(tz) + timedelta(seconds=1)

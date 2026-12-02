@@ -310,7 +310,32 @@ def replay(rows: list, cutoff: datetime, mode="public") -> list:
     return sorted(forecasts, key=lambda r: (timestamp(r["issued_at"]), r["id"], r["version"]))
 
 
-def freeze_inputs(root: Path, cross_input: bytes | None = None) -> dict:
+def _closed_through_by_symbol(cutoff: datetime) -> dict[str, str]:
+    from datetime import time as dt_time
+
+    def closed_through(zone: str, close_t: dt_time) -> str:
+        local = cutoff.astimezone(ZoneInfo(zone))
+        day = local.date() if local.time() >= close_t else local.date() - timedelta(days=1)
+        return day.isoformat()
+
+    limits = {
+        "a_share": closed_through("Asia/Shanghai", dt_time(15)),
+        "hk_stock": closed_through("Asia/Hong_Kong", dt_time(16, 10)),
+        "us_stock": closed_through("America/New_York", dt_time(16)),
+        "japan": closed_through("Asia/Tokyo", dt_time(15, 30)),
+        "korea": closed_through("Asia/Seoul", dt_time(15, 30)),
+    }
+    return {
+        "idx_SOX": limits["us_stock"],
+        "idx_SPX": limits["us_stock"],
+        "idx_hkHSI": limits["hk_stock"],
+        "idx_sh000300": limits["a_share"],
+        "idx_TOPIX": limits["japan"],
+        "idx_KS11": limits["korea"],
+    }
+
+
+def freeze_inputs(root: Path, cross_input: bytes | None = None, *, cutoff: datetime | None = None) -> dict:
     """Keep exact data used in the study and hashes of the source artefacts."""
     raw = {CORE: (root/CORE).read_bytes(), OBS: (root/OBS).read_bytes(),
            cross_market.INPUT: (root/cross_market.INPUT).read_bytes() if cross_input is None else cross_input}
@@ -321,7 +346,17 @@ def freeze_inputs(root: Path, cross_input: bytes | None = None) -> dict:
             if core[symbol].get("provider") != "cnbc_harmony":
                 raise ValueError(f"{symbol} 已更换资料商，请先核验日线所属时区")
             symbols.append(symbol)
-    bars = {symbol: {"bars":[row[:5] for row in core[symbol]["bars"]]} for symbol in symbols}
+    sym_limits = _closed_through_by_symbol(cutoff) if cutoff is not None else {}
+    bars = {
+        symbol: {
+            "bars": [
+                row[:5]
+                for row in core[symbol]["bars"]
+                if not sym_limits.get(symbol) or str(row[0]) <= sym_limits[symbol]
+            ]
+        }
+        for symbol in symbols
+    }
     panel = {}
     for market, data in json.loads(raw[OBS])["markets"].items():
         def columns(rec):
@@ -348,7 +383,7 @@ def summary(root: Path, rows: list, cutoff: datetime, raw: bytes, cross_input: b
     # prints or vendor NAVs cannot enter an intraday walk-forward retrospectively.
     last_day = (cutoff.astimezone(ZoneInfo("America/New_York")).date()-timedelta(days=1)).isoformat()
     if inputs is None:
-        inputs = freeze_inputs(root, cross_input)
+        inputs = freeze_inputs(root, cross_input, cutoff=cutoff)
     studies = market_runs(inputs["core"],last_day,inputs["industry"]) + sector_runs(inputs["industry"],last_day)
     studies.extend(cross_market.run(inputs["core"],inputs["cross_market"],last_day))
     if inputs.get("schema_version") == 2:
@@ -553,7 +588,7 @@ def local_observations(root: Path, rows: list, now: datetime) -> list:
 
 def updated_files(root, raw, rows, addition, now, fresh_bytes=None):
     """Prepare a ledger, research summary and frozen input update inside the caller's write lock."""
-    inputs = freeze_inputs(root, fresh_bytes)
+    inputs = freeze_inputs(root, fresh_bytes, cutoff=now)
     report = summary(root, rows, now, raw, inputs=inputs)
     writes = [(root / LEDGER, raw)] if addition or not (root / LEDGER).exists() else []
     digest, frozen = frozen_bytes(inputs)

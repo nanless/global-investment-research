@@ -527,13 +527,15 @@ def _walk_json_strings(
 def _scan_text_for_gold_buy(label: str, text: str) -> list[str]:
     found: list[str] = []
     for idx, ln in enumerate(text.splitlines(), 1):
-        if any(
-            not GOLD_DEFER_GUARD_RE.search(re.split(r"[。！？；，,、|]", ln[: action.start()])[-1])
-            for action in GOLD_ACTIVE_BUY_RE.finditer(ln)
-        ):
-            found.append(
-                f"Gold Tier-0 互斥冲突 ({label}:L{idx})：黄金红灯停期严禁下达新买/补齐黄金指令 -> {ln.strip()[:72]}"
-            )
+        for action in GOLD_ACTIVE_BUY_RE.finditer(ln):
+            if not GOLD_DEFER_GUARD_RE.search(re.split(r"[。！？；，,、|]", ln[: action.start()])[-1]):
+                s0 = max(0, action.start() - 24)
+                s1 = min(len(ln), action.end() + 48)
+                snippet = ln[s0:s1].strip()
+                found.append(
+                    f"Gold Tier-0 互斥冲突 ({label}:L{idx})：黄金红灯停期严禁下达新买/补齐黄金指令 -> {snippet}"
+                )
+                break
     return found
 
 

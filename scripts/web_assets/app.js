@@ -2179,8 +2179,27 @@
           }
         }
       }
-      if (parts.length === 0) return "";
-      return '<div class="val-chips"><span class="val-chip">' + escHtml(parts.join(" · ")) + "</span></div>";
+      const chips = [];
+      if (parts.length > 0) {
+        chips.push('<span class="val-chip">' + escHtml(parts.join(" · ")) + "</span>");
+      }
+      const ce = st && st.causal_eval;
+      if (ce && typeof ce === "object") {
+        if (isFiniteNum(ce.mispricing_pct)) {
+          const mp = Number(ce.mispricing_pct);
+          const sign = mp > 0 ? "+" : "";
+          const cls = mp >= 2 ? " val-pos" : (mp <= -2 ? " val-neg" : "");
+          chips.push('<span class="val-chip' + cls + '">因果估值 ' + sign + mp.toFixed(1) + "%</span>");
+        }
+        if (ce.cone_5d_txt) {
+          chips.push('<span class="val-chip">5日 ' + escHtml(ce.cone_5d_txt) + "</span>");
+        }
+        if (ce.gold_locked) {
+          chips.push('<span class="val-chip val-neg">黄金红灯停·新仓0%</span>');
+        }
+      }
+      if (chips.length === 0) return "";
+      return '<div class="val-chips">' + chips.join("") + "</div>";
     }
 
     function formatDivAhCell(st) {
@@ -4304,6 +4323,25 @@
       renderEtfs(true);
     }
 
+    function formatEtfCausalChips(it) {
+      const ce = it && it.causal_eval;
+      if (!ce || typeof ce !== "object") return "";
+      const chips = [];
+      if (typeof ce.mispricing_pct === "number" && isFinite(ce.mispricing_pct)) {
+        const mp = ce.mispricing_pct;
+        const sign = mp > 0 ? "+" : "";
+        const cls = mp >= 2 ? " val-pos" : (mp <= -2 ? " val-neg" : "");
+        chips.push('<span class="val-chip' + cls + '">因果估值 ' + sign + mp.toFixed(1) + "%</span>");
+      }
+      if (ce.horizon_txt) {
+        chips.push('<span class="val-chip">' + escHtml(ce.horizon_txt) + "</span>");
+      }
+      if (ce.gold_locked) {
+        chips.push('<span class="val-chip val-neg">红灯停·新仓0%</span>');
+      }
+      return chips.length ? '<div class="val-chips">' + chips.join("") + "</div>" : "";
+    }
+
     function renderEtfs(syncHash, keepPage) {
       if (!keepPage) etfPager.reset();
       if (syncHash !== false) syncEtfUrlHash();
@@ -4460,7 +4498,7 @@
               "<tr" + (pgCls ? ' class="pg-hidden"' : "") + ">" +
               '<td><div>' + starBtn + ' <strong>' + escHtml(dispName) + '</strong></div><div><span class="code-tag">' + escHtml(it.code) + '</span> <span class="etf-chan-tag">' + escHtml(dispCat) + "</span></div></td>" +
               '<td><div><span class="mkt-badge mkt-' + escHtml(it.market) + '">' + escHtml(it.market_label) + '</span></div><div><span class="etf-chan-tag">' + escHtml(it.channel) + "</span>" + (orthoTag ? " " + orthoTag : "") + "</div></td>" +
-              "<td><div>" + escHtml(it.tracking_index) + '</div><div class="sec-sub">' + escHtml(it.yield_or_pe) + "</div></td>" +
+              "<td><div>" + escHtml(it.tracking_index) + '</div><div class="sec-sub">' + escHtml(it.yield_or_pe) + "</div>" + formatEtfCausalChips(it) + "</td>" +
               '<td class="col-num"><strong>' + escHtml(it.fee_total_pct) + "</strong></td>" +
               "<td><div><strong>" + escHtml(it.aum) + '</strong></div><div class="sec-sub">' + escHtml(it.liquidity) + "</div></td>" +
               '<td><div><span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(PREM_LABELS[it.premium_status] || it.premium_status) + '</span></div><div class="sec-sub">' + escHtml(it.premium_note) + "</div></td>" +
@@ -4500,6 +4538,7 @@
               '<div class="etf-card-title-row"><strong>' + escHtml(dispName) + '</strong> <span class="code-tag">' + escHtml(it.code) + "</span></div>" +
               '<div class="etf-card-meta"><span><strong>通道：</strong>' + escHtml(it.channel) + "</span><span><strong>费率：</strong>" + escHtml(it.fee_total_pct) + "</span><span><strong>规模：</strong>" + escHtml(it.aum) + "</span>" + orthoTag + "</div>" +
               '<div><span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(PREM_LABELS[it.premium_status] || it.premium_status) + '</span> <span class="sec-sub">' + escHtml(it.yield_or_pe) + "</span></div>" +
+              formatEtfCausalChips(it) +
               '<div class="sc-summary">' + escHtml(it.thesis_deep) + "</div>" +
               '<div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="dossier-btn" style="margin-left:0;" data-etf-code="' + escHtml(it.code) + '">ETF 7 维拆解</button><button type="button" class="kline-quick-btn" data-etf-code="' + escHtml(it.code) + '" data-open-tab="kline">📈 K线</button></div>' +
               "</div>"

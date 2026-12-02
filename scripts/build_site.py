@@ -39,7 +39,13 @@ if __package__:
     from . import equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
     from . import edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
     from . import run_realtime_evaluation
-    from .site_builder import render_realtime_eval_panel, render_three_route_comparator
+    from .site_builder import (
+        build_p5_asset_lookup,
+        render_channel_live_score_banner,
+        render_channels_live_score_section,
+        render_realtime_eval_panel,
+        render_three_route_comparator,
+    )
     from .ah_dividends import parse_exchange_closes, parse_pair
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
     from .quote_sessions import (
@@ -53,7 +59,13 @@ else:
     import equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
     import edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
     import run_realtime_evaluation
-    from site_builder import render_realtime_eval_panel, render_three_route_comparator
+    from site_builder import (
+        build_p5_asset_lookup,
+        render_channel_live_score_banner,
+        render_channels_live_score_section,
+        render_realtime_eval_panel,
+        render_three_route_comparator,
+    )
     from ah_dividends import parse_exchange_closes, parse_pair
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
     from quote_sessions import (
@@ -4218,6 +4230,7 @@ def build_channel_detail_page(
     channels_data: dict[str, Any],
     etf_data: dict[str, Any] | None = None,
     research_summary: str = "",
+    realtime_eval: dict[str, Any] | None = None,
 ) -> str:
     """Render a standalone channel detail page (channels/<id>.html) with 4-stage beginner loop + institutional depth."""
     cid = str(ch.get("id", "")).strip()
@@ -4476,6 +4489,7 @@ def build_channel_detail_page(
       {f'<div class="channels-mutex" style="margin-bottom:0;">🛑 跨市场风控同步：{esc(mutex_note)}</div>' if mutex_note else ''}
     </section>
 
+    {render_channel_live_score_banner(cid, realtime_eval)}
     {research_summary}
     {report_corrections.channel_source_note(cid)}
 
@@ -8714,11 +8728,22 @@ def _render_static_screener_row(stock: dict[str, Any]) -> str:
 
     raw_val = str(stock.get("valuation") or "").strip()
     val_parts = [p.strip() for p in re.split(r"\s*[·｜|;；]\s*", raw_val) if p.strip()][:4] if raw_val else []
+    val_chips_list = [f'<span class="val-chip">{esc(p)}</span>' for p in val_parts]
+    ce = stock.get("causal_eval")
+    if isinstance(ce, dict):
+        mp = ce.get("mispricing_pct")
+        if isinstance(mp, (int, float)):
+            mp_cls = " val-pos" if mp >= 2.0 else (" val-neg" if mp <= -2.0 else "")
+            val_chips_list.append(f'<span class="val-chip{mp_cls}">因果估值 {mp:+.1f}%</span>')
+        if ce.get("cone_5d_txt"):
+            val_chips_list.append(f'<span class="val-chip">5日 {esc(ce["cone_5d_txt"])}</span>')
+        if ce.get("gold_locked"):
+            val_chips_list.append('<span class="val-chip val-neg">黄金红灯停·新仓0%</span>')
     val_chips_html = (
         '<div class="val-chips">'
-        + "".join(f'<span class="val-chip">{esc(p)}</span>' for p in val_parts)
+        + "".join(val_chips_list)
         + "</div>"
-        if val_parts
+        if val_chips_list
         else ""
     )
 
@@ -9448,6 +9473,7 @@ def build_channels_page(
     *,
     etf_data: dict[str, Any] | None = None,
     eq_state: dict[str, Any] | None = None,
+    realtime_eval: dict[str, Any] | None = None,
 ) -> str:
     """Render the dedicated Personal Multi-Asset Investment Channels overview page (channels.html)."""
     data = channels_data if isinstance(channels_data, dict) else {}
@@ -9493,6 +9519,8 @@ def build_channels_page(
     )
 
     # New: Side-by-side beginner comparison table across all channels
+    live_ch_scores = build_p5_asset_lookup(realtime_eval)["channels"]
+    live_scores_section = render_channels_live_score_section(realtime_eval)
     compare_rows: list[str] = []
     for idx, ch in enumerate(channels, start=1):
         cid = str(ch["id"]).strip()
@@ -9501,9 +9529,15 @@ def build_channels_page(
         _, bk_short = _BUCKET_META[bk]
         stars_str, stars_lbl = _fmt_stars(_channel_risk_stars(ch))
         hnw_tag = ' <span class="ch-hnw-badge">合格投资者</span>' if _is_hnw_channel(ch) else ""
+        ch_live = live_ch_scores.get(cid)
+        score_tag = (
+            f' <span class="val-chip">{float(ch_live["score"]):.0f}分</span>'
+            if isinstance(ch_live, dict) and isinstance(ch_live.get("score"), (int, float))
+            else ""
+        )
         compare_rows.append(
             f"<tr>"
-            f'<td class="nw"><span class="ch-num">{esc(num)}</span> <a href="channels/{esc(cid)}.html"><strong>{esc(ch.get("short_name") or ch.get("name", ""))}</strong></a>{hnw_tag}</td>'
+            f'<td class="nw"><span class="ch-num">{esc(num)}</span> <a href="channels/{esc(cid)}.html"><strong>{esc(ch.get("short_name") or ch.get("name", ""))}</strong></a>{score_tag}{hnw_tag}</td>'
             f'<td class="nw"><span class="ch-bucket-pill">{bk_short}</span></td>'
             f'<td>{esc(_short_yield_for_card(str(ch.get("yield_range", ""))))}</td>'
             f'<td class="nw"><span class="ch-risk-stars" aria-label="{esc(stars_lbl)}">{stars_str}</span> <span class="sec-sub">{esc(stars_lbl)}</span></td>'
@@ -9583,6 +9617,8 @@ def build_channels_page(
       <div class="macro-strip">{anchor_html}</div>
     </section>
 
+    {live_scores_section}
+
     {compare_table_html}
 
     <div class="sec-head" id="sec-channel-cards">
@@ -9630,6 +9666,7 @@ def build_etfs_page(
     *,
     channel_count: int = 0,
     channels_data: dict[str, Any] | None = None,
+    realtime_eval: dict[str, Any] | None = None,
 ) -> str:
     """Render the interactive Global Multi-Channel ETF Radar page (etfs.html)."""
     data = etf_data if isinstance(etf_data, dict) else {}
@@ -9647,6 +9684,7 @@ def build_etfs_page(
     cnt_reg = defaultdict(int)
     cnt_qdii = 0
     enriched_etfs: list[dict[str, Any]] = []
+    etf_causal_lookup = build_p5_asset_lookup(realtime_eval)["etfs"]
     snapshot_day = _valid_iso_date(data.get("as_of_date"))
     cutoff = date.fromisoformat(snapshot_day) if snapshot_day else None
     for it in etfs:
@@ -9656,6 +9694,9 @@ def build_etfs_page(
             row_copy["asset_class"] = ac
             row_copy["region"] = reg
             row_copy["evidence"] = inventory_evidence(it, ETF_FIELDS, cutoff)
+            ce = etf_causal_lookup.get(str(it.get("code") or "").strip().upper())
+            if isinstance(ce, dict):
+                row_copy["causal_eval"] = ce
             enriched_etfs.append(row_copy)
             cnt_m[str(it.get("market", ""))] += 1
             cnt_ac[ac] += 1
@@ -9675,11 +9716,26 @@ def build_etfs_page(
             return f'<td class="col-num"><strong>{esc(m_p.group(1).strip())}</strong><div class="sec-sub">{esc(m_p.group(2).strip())}</div></td>'
         return f'<td class="col-num"><strong>{esc(s)}</strong></td>'
 
+    def _fmt_etf_causal_chips(item: dict[str, Any]) -> str:
+        ce = item.get("causal_eval")
+        if not isinstance(ce, dict):
+            return ""
+        chips: list[str] = []
+        mp = ce.get("mispricing_pct")
+        if isinstance(mp, (int, float)):
+            mp_cls = " val-pos" if mp >= 2.0 else (" val-neg" if mp <= -2.0 else "")
+            chips.append(f'<span class="val-chip{mp_cls}">因果估值 {mp:+.1f}%</span>')
+        if ce.get("horizon_txt"):
+            chips.append(f'<span class="val-chip">{esc(ce["horizon_txt"])}</span>')
+        if ce.get("gold_locked"):
+            chips.append('<span class="val-chip val-neg">红灯停·新仓0%</span>')
+        return f'<div class="val-chips">{"".join(chips)}</div>' if chips else ""
+
     static_rows = "".join(
         f"<tr>"
         f'<td><div><button type="button" class="star-btn" data-watch-toggle="1" data-watch-kind="etf" data-watch-id="{esc(it.get("code", ""))}" data-watch-kline="etf_{esc(it.get("code", ""))}" data-watch-code="{esc(it.get("code", ""))}" data-watch-name="{esc(_clean_etf_display_text(it.get("name", "")))}" aria-label="切换自选">☆</button> <strong>{esc(_clean_etf_display_text(it.get("name", "")))}</strong></div><div><span class="code-tag">{esc(it.get("code", ""))}</span> <span class="etf-ortho-tag">{esc(_ETF_ASSET_CLASS_LABELS.get(it["asset_class"], it["asset_class"]))} · {esc(_ETF_REGION_LABELS.get(it["region"], it["region"]))}</span> <span class="etf-chan-tag">{esc(_clean_etf_display_text(it.get("category", "")))}</span></div></td>'
         f'<td><div><span class="mkt-badge mkt-{esc(it.get("market", ""))}">{esc(it.get("market_label", ""))}</span></div><div><span class="etf-chan-tag">{esc(it.get("channel", ""))}</span></div></td>'
-        f'<td><div>{esc(it.get("tracking_index", ""))}</div><div class="sec-sub">{esc(it.get("yield_or_pe", ""))}</div></td>'
+        f'<td><div>{esc(it.get("tracking_index", ""))}</div><div class="sec-sub">{esc(it.get("yield_or_pe", ""))}</div>{_fmt_etf_causal_chips(it)}</td>'
         f'{_fmt_etf_fee_td(it.get("fee_total_pct", ""))}'
         f'<td><div><strong>{esc(it.get("aum", ""))}</strong></div><div class="sec-sub">{esc(it.get("liquidity", ""))}</div></td>'
         f'<td><div><span class="prem-pill prem-{esc(it.get("premium_status", "normal"))}">{esc(prem_lbls.get(str(it.get("premium_status", "normal")), "常规"))}</span></div><div class="sec-sub">{esc(it.get("premium_note", ""))}</div></td>'
@@ -9876,15 +9932,24 @@ def build_screener_page(
     hsahp_index: float | None = None,
     hkd_cny_mid: float | None = None,
     hkd_cny_mid_date: str = "",
+    realtime_eval: dict[str, Any] | None = None,
 ) -> str:
     total = len(stocks)
     cnt_m = defaultdict(int)
     cnt_c = defaultdict(int)
     screener_facts.apply_distributions(stocks, ah_matrix or [])
+    stock_causal_lookup = build_p5_asset_lookup(realtime_eval)["stocks"]
     for st in stocks:
         cnt_m[st["market"]] += 1
         cnt_c[st["color"]] += 1
         st["benchmark_time"] = benchmarks[st["market"]]
+        ce = (
+            stock_causal_lookup.get(f"{st['market']}:{st['code']}")
+            or stock_causal_lookup.get(f"{st['market']}:{str(st['code']).upper()}")
+            or stock_causal_lookup.get(str(st["code"]).upper())
+        )
+        if isinstance(ce, dict):
+            st["causal_eval"] = ce
     source_labels = " · ".join(
         f"{label}（{cnt_m[slug]} 家，{esc(benchmarks[slug])}）"
         for slug, label in (("a-share", "A 股"), ("hk-stock", "港股"), ("us-stock", "美股"))
@@ -11475,8 +11540,14 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
     (out_dir / "charts.html").write_text(charts_html, encoding="utf-8")
 
     # ------------------------------------------------------------------
-    # C. Build Global Stock Screener (screener.html)
+    # C. Compute Live Multi-Asset Causal Evaluation & Build Stock Screener (screener.html)
     # ------------------------------------------------------------------
+    realtime_eval_report: dict[str, Any] | None = None
+    try:
+        realtime_eval_report = run_realtime_evaluation.run_evaluation(REPO_ROOT)
+    except (OSError, ValueError, KeyError):
+        realtime_eval_report = None
+
     screener_benchmarks = {
         slug: str(eq_flagship_meta[key].get("benchmark_time") or "未标明").split("（", 1)[0]
         for key, slug, *_ in eq_specs
@@ -11515,6 +11586,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
             hsahp_index=_safe_float(ah_radar_obj.get("hsahp_index")),
             hkd_cny_mid=hkd_cny_mid,
             hkd_cny_mid_date=hkd_cny_mid_date,
+            realtime_eval=realtime_eval_report,
         ),
     )
     (out_dir / "screener.html").write_text(screener_html, encoding="utf-8")
@@ -11530,12 +11602,6 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         content_html=equity_research_page.render_from_state(REPO_ROOT, edition_observations),
     )
     (out_dir / "equity-research.html").write_text(research_html, encoding="utf-8")
-
-    realtime_eval_report: dict[str, Any] | None = None
-    try:
-        realtime_eval_report = run_realtime_evaluation.run_evaluation(REPO_ROOT)
-    except (OSError, ValueError, KeyError):
-        realtime_eval_report = None
 
     accuracy_html = render_page_shell(
         title="股市、行业与个股的判断有多准", active_nav="equity-accuracy", base_prefix="",
@@ -11622,7 +11688,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         total_kline_count=total_kline_cnt,
         footer_ts=eq_as_of_disp,
         gold_red_light=gold_tier0_locked,
-        content_html='<a class="btn" href="non-equity-research.html#products">核对各渠道的现金流、费用与适用日期 →</a>' + build_channels_page(channels_data, etf_data=etf_data, eq_state=eq_state),
+        content_html='<a class="btn" href="non-equity-research.html#products">核对各渠道的现金流、费用与适用日期 →</a>' + build_channels_page(channels_data, etf_data=etf_data, eq_state=eq_state, realtime_eval=realtime_eval_report),
     )
     (out_dir / "channels.html").write_text(channels_html, encoding="utf-8")
 
@@ -11645,7 +11711,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                 total_kline_count=total_kline_cnt,
                 footer_ts=str(channels_data.get("as_of_label") or eq_as_of_disp),
                 gold_red_light=gold_tier0_locked,
-                content_html=build_channel_detail_page(ch, all_chs, channels_data, etf_data=etf_data, research_summary=non_equity_page.channel_summary(product_by_id[cid], "../")),
+                content_html=build_channel_detail_page(ch, all_chs, channels_data, etf_data=etf_data, research_summary=non_equity_page.channel_summary(product_by_id[cid], "../"), realtime_eval=realtime_eval_report),
             )
             (out_dir / "channels" / f"{cid}.html").write_text(detail_html, encoding="utf-8")
             channel_detail_pages += 1
@@ -11665,7 +11731,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         gold_red_light=gold_tier0_locked,
         content_html=(
             '<a class="btn" href="non-equity-research.html#funds">核对基金收盘与正式净值的日期和价差 →</a>'
-            + build_etfs_page(etf_data, channel_count=ch_total, channels_data=channels_data)
+            + build_etfs_page(etf_data, channel_count=ch_total, channels_data=channels_data, realtime_eval=realtime_eval_report)
             + render_three_route_comparator(compact=True)
         ),
     )

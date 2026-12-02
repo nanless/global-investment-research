@@ -1099,7 +1099,10 @@ def _evaluate_17_etfs(
         else:
             iopv_haircut = 0.0
         lof_delist = bool(spec.get("lof_delisting_risk", False))
-        high_prem_warn = bool(prem_pct is not None and prem_pct >= 2.0)
+        high_prem_warn = bool(
+            (prem_pct is not None and prem_pct >= 2.0)
+            or str(q.get("premium_status") or "").strip() == "high_risk"
+        )
 
         # H5: Non-double-counted structural base_m (159980 no longer duplicates nf_weighted_roll in base_m!)
         bm_rec = benchmarks_by_id.get(spec["underlying"]) or {}

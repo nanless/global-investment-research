@@ -808,3 +808,249 @@ def render_global_all_asset_panel(
     )
 
     return f'<div class="gaa-panel">{header_html}{cards_html}{tabs_html}</div>'
+
+
+def _extract_drivers_text(drivers: Any, *, limit: int = 2) -> str:
+    if not isinstance(drivers, list):
+        return ""
+    parts: list[str] = []
+    for item in drivers[:limit]:
+        if isinstance(item, dict):
+            lbl = _short_label(str(item.get("name_zh") or item.get("node_id") or ""), max_len=14)
+        else:
+            lbl = _short_label(str(item), max_len=14)
+        if lbl:
+            parts.append(lbl)
+    return " · ".join(parts)
+
+
+def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
+    """Build normalized per-stock, per-ETF, and per-channel causal valuation lookups for site pages."""
+    stocks_map: dict[str, dict[str, Any]] = {}
+    etfs_map: dict[str, dict[str, Any]] = {}
+    channels_map: dict[str, dict[str, Any]] = {}
+    if not isinstance(realtime_eval, dict):
+        return {"stocks": stocks_map, "etfs": etfs_map, "channels": channels_map}
+
+    gaa = realtime_eval.get("global_all_assets") or {}
+    ap = realtime_eval.get("ashare_panoramic") or {}
+
+    def _put_stock(market: str, code: str, payload: dict[str, Any]) -> None:
+        c = str(code or "").strip()
+        if not c:
+            return
+        stocks_map[f"{market}:{c}"] = payload
+        stocks_map[f"{market}:{c.upper()}"] = payload
+        stocks_map.setdefault(c.upper(), payload)
+
+    # 1. A-share stocks (76)
+    for st in (ap.get("a_share_stocks_76") or ap.get("stocks") or []) if isinstance(ap, dict) else []:
+        if not isinstance(st, dict):
+            continue
+        code = str(st.get("code") or "").strip()
+        c5 = (st.get("cone_5d") or {}).get("factor_adjusted") or (st.get("cone_5d") or {})
+        cone_txt = ""
+        if isinstance(c5, dict) and isinstance(c5.get("lo80_pct"), (int, float)) and isinstance(c5.get("hi80_pct"), (int, float)):
+            cone_txt = f"{c5['lo80_pct']:+.1f}%～{c5['hi80_pct']:+.1f}%"
+        elif isinstance(c5, dict):
+            cone_txt = _cone_range_txt(c5)
+            if cone_txt == "—":
+                cone_txt = ""
+        mp = st.get("adjusted_mispricing_pct")
+        _put_stock(
+            "a-share",
+            code,
+            {
+                "mispricing_pct": round(float(mp), 2) if isinstance(mp, (int, float)) else None,
+                "status_zh": _clean_text(st.get("adjusted_status_zh") or ""),
+                "cone_5d_txt": cone_txt,
+                "drivers_txt": _extract_drivers_text(st.get("top_drivers")),
+                "gold_locked": bool(st.get("gold_locked")),
+            },
+        )
+
+    # 2. HK stocks (75) & US stocks (80)
+    for m_slug, pane_key, status_key in (
+        ("hk-stock", "hk_panoramic", "action_status_zh"),
+        ("us-stock", "us_panoramic", "adjusted_status_zh"),
+    ):
+        pane = gaa.get(pane_key) if isinstance(gaa, dict) else None
+        for st in (pane.get("stocks") or []) if isinstance(pane, dict) else []:
+            if not isinstance(st, dict):
+                continue
+            code = str(st.get("ticker") or st.get("code") or "").strip()
+            cone_txt = _cone_range_txt(st.get("cone_5d"))
+            if cone_txt == "—":
+                cone_txt = ""
+            mp = st.get("adjusted_mispricing_pct")
+            _put_stock(
+                m_slug,
+                code,
+                {
+                    "mispricing_pct": round(float(mp), 2) if isinstance(mp, (int, float)) else None,
+                    "status_zh": _clean_text(st.get(status_key) or st.get("adjusted_status_zh") or ""),
+                    "cone_5d_txt": cone_txt,
+                    "drivers_txt": _extract_drivers_text(st.get("top_drivers")),
+                    "gold_locked": bool(st.get("gold_locked")),
+                },
+            )
+
+    def _put_etf(code: str, payload: dict[str, Any], *, overwrite: bool = False) -> None:
+        c = str(code or "").strip().upper()
+        if not c:
+            return
+        if overwrite or c not in etfs_map:
+            etfs_map[c] = payload
+
+    # 3. ETFs: first onshore A-share panoramic (base layer), then specialized panes overwrite
+    for e in (ap.get("onshore_etfs_116") or ap.get("etfs") or []) if isinstance(ap, dict) else []:
+        if not isinstance(e, dict):
+            continue
+        c5 = (e.get("cone_5d") or {}).get("factor_adjusted") or {}
+        cone_txt = (
+            f"5日 {c5['lo80_pct']:+.1f}%～{c5['hi80_pct']:+.1f}%"
+            if isinstance(c5, dict) and isinstance(c5.get("lo80_pct"), (int, float)) and isinstance(c5.get("hi80_pct"), (int, float))
+            else ""
+        )
+        mp = e.get("adjusted_mispricing_pct")
+        _put_etf(
+            str(e.get("code") or ""),
+            {
+                "mispricing_pct": round(float(mp), 2) if isinstance(mp, (int, float)) else None,
+                "horizon_txt": cone_txt,
+                "status_zh": _clean_text(e.get("action_status_zh") or ""),
+                "drivers_txt": _extract_drivers_text(e.get("top_drivers")),
+                "gold_locked": bool(e.get("gold_locked")),
+            },
+            overwrite=False,
+        )
+
+    # US / HK / Global Satellites ETFs
+    for pane_key in ("us_panoramic", "hk_panoramic", "global_satellites_panoramic"):
+        pane = gaa.get(pane_key) if isinstance(gaa, dict) else None
+        for e in (pane.get("etfs") or []) if isinstance(pane, dict) else []:
+            if not isinstance(e, dict):
+                continue
+            mp = e.get("adjusted_mispricing_pct")
+            c5_txt = _cone_range_txt(e.get("cone_5d"))
+            if c5_txt != "—":
+                h_txt = f"5日 {c5_txt}"
+            elif isinstance(e.get("effective_expected_return_1y_pct"), (int, float)):
+                h_txt = f"1年预期 {e['effective_expected_return_1y_pct']:+.1f}%"
+            else:
+                h_txt = ""
+            _put_etf(
+                str(e.get("code") or ""),
+                {
+                    "mispricing_pct": round(float(mp), 2) if isinstance(mp, (int, float)) else None,
+                    "horizon_txt": h_txt,
+                    "status_zh": _clean_text(e.get("action_status_zh") or ""),
+                    "drivers_txt": _extract_drivers_text(e.get("top_drivers")),
+                    "gold_locked": bool(e.get("gold_locked")),
+                },
+                overwrite=True,
+            )
+
+    # Commodities & Gold ETFs (authoritative gold_locked & commodity valuation)
+    cm_pane = gaa.get("commodities_panoramic") if isinstance(gaa, dict) else None
+    for e in (cm_pane.get("etfs") or []) if isinstance(cm_pane, dict) else []:
+        if not isinstance(e, dict):
+            continue
+        val = e.get("valuation") or {}
+        mp = val.get("adjusted_mispricing_pct")
+        _put_etf(
+            str(e.get("code") or ""),
+            {
+                "mispricing_pct": round(float(mp), 2) if isinstance(mp, (int, float)) else None,
+                "horizon_txt": "红灯停·新仓0%" if e.get("gold_locked") else "",
+                "status_zh": _clean_text(e.get("action_status_zh") or ""),
+                "drivers_txt": _extract_drivers_text(val.get("top_drivers")),
+                "gold_locked": bool(e.get("gold_locked")),
+            },
+            overwrite=True,
+        )
+
+    # Fixed Income / Cash / CB / REITs ETFs (authoritative duration/carry/20d expected return)
+    fi_pane = gaa.get("fixed_income_panoramic") if isinstance(gaa, dict) else None
+    l3_etfs = ((fi_pane.get("layer3_etf_universe") or {}).get("etfs") or {}) if isinstance(fi_pane, dict) else {}
+    for code, e in l3_etfs.items():
+        if not isinstance(e, dict):
+            continue
+        ret20 = e.get("expected_return_20d_pct")
+        carry1y = e.get("net_carry_roll_1y_pct")
+        parts: list[str] = []
+        if isinstance(carry1y, (int, float)):
+            parts.append(f"1年息+骑乘 {carry1y:.2f}%")
+        if isinstance(ret20, (int, float)):
+            parts.append(f"20日预期 {ret20:+.2f}%")
+        _put_etf(
+            str(code),
+            {
+                "mispricing_pct": None,
+                "horizon_txt": " · ".join(parts),
+                "status_zh": _clean_text(e.get("action_status_zh") or ""),
+                "drivers_txt": "",
+                "gold_locked": False,
+            },
+            overwrite=True,
+        )
+
+    # 4. 12 Mainland Personal Channels
+    ch12 = (gaa.get("channel_scores_12") or {}).get("channels") if isinstance(gaa, dict) else None
+    if isinstance(ch12, dict):
+        for cid, row in ch12.items():
+            if isinstance(row, dict):
+                channels_map[str(cid)] = row
+
+    return {"stocks": stocks_map, "etfs": etfs_map, "channels": channels_map}
+
+
+def render_channels_live_score_section(realtime_eval: dict[str, Any] | None) -> str:
+    """Render live 0-100 dynamic scoring matrix for channels.html."""
+    if not isinstance(realtime_eval, dict):
+        return ""
+    ch12 = (realtime_eval.get("global_all_assets") or {}).get("channel_scores_12")
+    table_html = _render_channels_12_strip(ch12, compact=False)
+    if not table_html:
+        return ""
+    return (
+        '<section class="gaa-panel" id="sec-channels-live-scores">'
+        '<div class="sec-head">'
+        "<h2>12 大个人合规渠道实时动态评分（0–100 分）</h2>"
+        '<span class="sec-sub">随中美利率、跨境溢价、信用利差与黄金红灯锁每日同步更新</span>'
+        "</div>"
+        f"{table_html}"
+        "</section>"
+    )
+
+
+def render_channel_live_score_banner(cid: str, realtime_eval: dict[str, Any] | None) -> str:
+    """Render per-channel live causal score & compliance breakdown banner on channels/<id>.html."""
+    if not isinstance(realtime_eval, dict):
+        return ""
+    ch_map = ((realtime_eval.get("global_all_assets") or {}).get("channel_scores_12") or {}).get("channels") or {}
+    row = ch_map.get(cid)
+    if not isinstance(row, dict):
+        return ""
+    sc = row.get("score")
+    lamp = str(row.get("lamp") or "blue")
+    lamp_zh = {"green": "绿灯首选", "blue": "蓝灯均衡", "amber": "黄灯谨慎", "red": "红灯警戒"}.get(lamp, "观察")
+    sc_txt = f"{sc:.1f} 分" if isinstance(sc, (int, float)) else "待核"
+    drivers_html = _driver_pills(row.get("top_3_causal_drivers"), limit=3)
+    alerts = row.get("red_line_alerts") or []
+    alert_html = (
+        f'<div class="causal-caveat">红线提示：{_esc("；".join(_clean_text(a) for a in alerts[:2]))}</div>'
+        if alerts
+        else ""
+    )
+    badge = _clean_text(row.get("compliance_badge") or "")
+    badge_html = f' <span class="status-chip chip-neutral">{_esc(badge)}</span>' if badge else ""
+    return (
+        '<div class="causal-legend">'
+        f"<strong>实时渠道动态评估：{_esc(sc_txt)}</strong> "
+        f"{_status_chip(lamp_zh, lamp=lamp)}{badge_html}"
+        f'<div style="margin-top:6px;">{_esc(row.get("summary_zh") or "")}</div>'
+        f'<div style="margin-top:6px;">主导因子：{drivers_html}</div>'
+        f"{alert_html}"
+        "</div>"
+    )
