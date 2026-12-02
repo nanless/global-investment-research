@@ -1,0 +1,127 @@
+{
+  "comparison_base": "a4fb6db9f684fc4e10e412cd3897bdf23ac5cf71",
+  "conditions": {
+    "chrome": "158.0.8127.107",
+    "cold_context": true,
+    "cpu": 4,
+    "download_bytes_sec": 1500000,
+    "encoding": "identity",
+    "height": 844,
+    "latency_ms": 40,
+    "width": 390
+  },
+  "identical_rows_verified": 1504,
+  "isolated_optimization": "89d6f3df3d3b5eaf6fe9526489adeee3367ca266",
+  "keyboard": "Enter next, Shift+Tab previous, Space activates previous; select Tab reaches search; Enter retries",
+  "queries": {
+    "AAPL": {
+      "raw_ms": {
+        "new": [
+          584.6,
+          605.5,
+          591.5,
+          594.1,
+          588.2
+        ],
+        "opt": [
+          310.1,
+          318.2,
+          313.2,
+          318.4,
+          319.2
+        ]
+      },
+      "summary": {
+        "new": {
+          "first_load_elements": 24978,
+          "initial_bytes": 1619751,
+          "max_ms": 605.5,
+          "median_ms": 591.5,
+          "min_ms": 584.6,
+          "transfer_bytes": 793423
+        },
+        "opt": {
+          "first_load_elements": 24978,
+          "initial_bytes": 1622204,
+          "max_ms": 319.2,
+          "median_ms": 318.2,
+          "min_ms": 310.1,
+          "transfer_bytes": 320422
+        }
+      }
+    },
+    "NO_MATCH_PROBE_884": {
+      "raw_ms": {
+        "new": [
+          582.8,
+          596.9,
+          593.2,
+          599.4,
+          593.7
+        ],
+        "opt": [
+          229.9,
+          229.1,
+          226.2,
+          235,
+          236.3
+        ]
+      },
+      "summary": {
+        "new": {
+          "first_load_elements": 24978,
+          "initial_bytes": 1619751,
+          "max_ms": 599.4,
+          "median_ms": 593.7,
+          "min_ms": 582.8,
+          "transfer_bytes": 793423
+        },
+        "opt": {
+          "first_load_elements": 24978,
+          "initial_bytes": 1622204,
+          "max_ms": 236.3,
+          "median_ms": 229.9,
+          "min_ms": 226.2,
+          "transfer_bytes": 262892
+        }
+      }
+    },
+    "银行": {
+      "raw_ms": {
+        "new": [
+          588.4,
+          593.7,
+          601.6,
+          595.3,
+          591.9
+        ],
+        "opt": [
+          468.1,
+          486,
+          479.1,
+          474.3,
+          473.5
+        ]
+      },
+      "summary": {
+        "new": {
+          "first_load_elements": 24978,
+          "initial_bytes": 1619751,
+          "max_ms": 601.6,
+          "median_ms": 593.7,
+          "min_ms": 588.4,
+          "transfer_bytes": 793423
+        },
+        "opt": {
+          "first_load_elements": 24978,
+          "initial_bytes": 1622204,
+          "max_ms": 486,
+          "median_ms": 474.3,
+          "min_ms": 468.1,
+          "transfer_bytes": 551838
+        }
+      }
+    }
+  },
+  "recovery": "failed request retains 25 previous rows, retry restores AAPL result"
+}

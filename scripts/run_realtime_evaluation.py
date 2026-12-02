@@ -13,6 +13,7 @@ Computes on live repository history:
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 from hashlib import sha256
 import math
 import json
@@ -101,6 +102,58 @@ def run_evaluation(
         return _evaluate_locked(repo, include_ashare_panoramic, include_global_all_assets, include_backtest)
 
 
+def _frozen_input_comparison(repo, edition, cutoff, observed_hashes):
+    """Compare the actual shared inputs against the same cutoff's existing frozen contract."""
+    if __package__:
+        from .freeze_research_inputs import MODEL_FILES, replay_inputs
+    else:
+        from freeze_research_inputs import MODEL_FILES, replay_inputs
+
+    source_keys = {key: str(path) for key, path in MODEL_FILES.items() if str(path) in observed_hashes}
+    info = {"status": "unavailable", "shared_source_keys": list(source_keys)}
+    try:
+        if len(source_keys) != 3 or not cutoff or datetime.fromisoformat(cutoff).tzinfo is None:
+            return info
+        snapshot = replay_inputs(repo, cutoff)
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+        return {**info, "status": "verification_failed"}
+    if snapshot is None:
+        return {**info, "status": "no_version_by_cutoff"}
+    hashes = snapshot["source_sha256"]
+    match = {key: hashes.get(key) == observed_hashes[path] for key, path in source_keys.items()}
+    return {
+        **info,
+        "status": "same_edition_and_bytes" if snapshot["edition_id"] == edition and all(match.values()) else "version_differs",
+        "frozen_edition_id": snapshot["edition_id"],
+        "frozen_captured_at": snapshot["captured_at"],
+        "shared_hash_matches": match,
+    }
+
+
+def _stress_factor_evidence(values, fsci, *, vix_day, vix3m_key, move_key, jpy_days, bond):
+    lookups = (
+        ("vix_stress", "vix", "指数点", ("gold_snapshot#vix_close",), vix_day, None),
+        ("vol_term_stress", "vix_to_vix3m", "倍", ("gold_snapshot#vix_close", vix3m_key), vix_day, None),
+        ("rate_vol_move", "move", "指数点", ("gold_snapshot#" + move_key,), None, None),
+        ("credit_hy_oas", "hy_oas_pct", "百分点", ("gold_snapshot#hy_oas_bp",), None, None),
+        ("funding_sofr_iorb", "sofr_iorb_bp", "基点", ("gold_snapshot#sofr_iorb_bp",), None, None),
+        ("carry_usdjpy_3d", "usdjpy_3d_pct", "%", ("core_klines#fx_USDJPY",), jpy_days[1], jpy_days[0]),
+        ("stock_bond_corr_breakdown", "eq_bond_corr_20d", "相关系数",
+         tuple("core_klines#" + key for key in bond["series"]), bond["end_date"], bond["start_date"]),
+    )
+    return {
+        factor: {
+            "model_input": values[key], "unit": unit,
+            "source_selectors": list(selectors), "observed_date": end if values[key] is not None else None,
+            "reference_start_date": start if values[key] is not None else None,
+            "component_score": fsci["components"].get(factor),
+            **({"aligned_returns": bond["samples"], "negative_yield_change_proxy": bond["negative_yield_change_proxy"]}
+               if factor == "stock_bond_corr_breakdown" else {}),
+        }
+        for factor, key, unit, selectors, end, start in lookups
+    }
+
+
 def _evaluate_locked(
     repo: Path, include_ashare_panoramic: bool, include_global_all_assets: bool, include_backtest: bool,
 ) -> dict[str, Any]:
@@ -175,27 +228,31 @@ def _evaluate_locked(
     # UX2 is a futures settlement, not the Cboe three-month constant-maturity index.
     vix_day = gold.get("vix_10d_window_end")
     vix3m = safe_float(gold.get("vix3m_close")) if vix_day and gold.get("vix3m_date") == vix_day else None
+    vix3m_key = "gold_snapshot#vix3m_close" if vix3m is not None else "core_klines#idx_VIX3M"
     if vix3m is None and vix_day:
         for bar in (series.get("idx_VIX3M") or {}).get("bars") or []:
             if len(bar) >= 5 and bar[0] == vix_day:
                 vix3m = safe_float(bar[4])
                 break
     vix_to_vix3m = vix_close / vix3m if vix_close is not None and vix3m and vix3m > 0 else None
-    move_val = safe_float(gold.get("move_index_close"))
+    move_key = "move_index_close"
+    move_val = safe_float(gold.get(move_key))
     if move_val is None:
-        move_val = safe_float(gold.get("move_index"))
+        move_key = "move_index"
+        move_val = safe_float(gold.get(move_key))
     hy_oas_bp = safe_float(gold.get("hy_oas_bp"))
     hy_oas_pct = round(hy_oas_bp / 100.0, 3) if hy_oas_bp is not None else None
     sofr_iorb_bp = safe_float(gold.get("sofr_iorb_bp"))
-    fsci = macro_alloc_v2.compute_fsci_7factor(
-        vix=vix_close,
-        vix_to_vix3m=vix_to_vix3m,
-        move=move_val,
-        hy_oas_pct=hy_oas_pct,
-        sofr_iorb_bp=sofr_iorb_bp,
-        usdjpy_3d_pct=usdjpy_3d,
-        eq_bond_corr_20d=bond_window["correlation"],
-        eq_gold_corr_20d=gold_window["correlation"],
+    fsci_inputs = dict(
+        vix=vix_close, vix_to_vix3m=vix_to_vix3m, move=move_val, hy_oas_pct=hy_oas_pct,
+        sofr_iorb_bp=sofr_iorb_bp, usdjpy_3d_pct=usdjpy_3d,
+        eq_bond_corr_20d=bond_window["correlation"], eq_gold_corr_20d=gold_window["correlation"],
+    )
+    fsci = macro_alloc_v2.compute_fsci_7factor(**fsci_inputs)
+    fsci_evidence = _stress_factor_evidence(
+        fsci_inputs, fsci, vix_day=vix_day, vix3m_key=vix3m_key, move_key=move_key,
+        jpy_days=(prior_usdjpy[0] if prior_usdjpy else None, usdjpy_bars[-1][0] if usdjpy_bars else None),
+        bond=bond_window,
     )
 
     sofr, effr = safe_float(gold.get("sofr_pct")), safe_float(gold.get("effr_pct"))
@@ -226,26 +283,30 @@ def _evaluate_locked(
     )
 
     tracks = all_assets_res or {}
-    available = {
-        "ashare_valuation": bool(panoramic),
-        "us_valuation": bool(tracks.get("us_panoramic")),
-        "hk_valuation": bool(tracks.get("hk_panoramic")),
-        "global_satellite_valuation": bool(tracks.get("global_satellites_panoramic")),
-        "commodity_valuation": bool(tracks.get("commodities_panoramic")),
-        "fixed_income_valuation": bool(tracks.get("fixed_income_panoramic")),
-        "global_all_assets": bool(tracks.get("universe_counts", {}).get("unique_etfs_evaluated")),
-        "channel_scorer_v2": bool(tracks.get("channel_scores_12")),
-        "macro_alloc_v2": fsci["fsci_score_0_100"] is not None or rp_alloc is not None,
-    }
+    edition, cutoff = state.get("edition_id"), state.get("as_of_cst")
+    measured_methods = method_cards.build_method_cards(
+        edition, panoramic=panoramic or tracks.get("ashare_panoramic") or {}, tracks=tracks,
+        market_state=state, stress=fsci, allocation=rp_alloc,
+    )
     return {
         "schema_version": 2,
         "generated_at_cst": now_cst_iso(),
-        "snapshot_cutoff_cst": state.get("as_of_cst"),
+        "snapshot_cutoff_cst": cutoff,
         "shared_input_sha256": fingerprints,
-        "edition_id": state.get("edition_id"),
+        "frozen_input_comparison": _frozen_input_comparison(repo, edition, cutoff, fingerprints),
+        "edition_id": edition,
         "gold_locked": gold_locked,
         "fsci_7factor": fsci,
-        "method_cards": method_cards.build_method_cards(state.get("edition_id"), available),
+        "method_cards": measured_methods,
+        "stress_factor_inputs": fsci_evidence,
+        "allocation_input_window": {
+            "start_date": alloc_dates[0] if alloc_dates else None,
+            "end_date": alloc_dates[-1] if alloc_dates else None,
+            "aligned_returns": max(0, len(alloc_dates) - 1),
+            "source_selectors": ["core_klines#idx_sh000300", "core_klines#idx_hkHSI",
+                                 "core_klines#idx_SPX", "core_klines#cmd_XAU", "gold_snapshot#new_buy_allowed",
+                                 "gold_snapshot#tier_code"],
+        },
         "pair_windows": {"stock_gold": gold_window, "stock_bond": bond_window},
         "risk_cones_5d": cones_5d,
         "risk_cones_20d": cones_20d,

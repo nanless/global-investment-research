@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from hashlib import sha256
+from pathlib import Path
 from typing import Any
 
 
@@ -50,13 +52,158 @@ _METHODS = (
 )
 
 
-def build_method_cards(edition: str, available: dict[str, bool]) -> list[dict[str, Any]]:
-    return [
-        {
+# Named source files that implement a card's primary algorithm or supply its factor transforms.
+# This is a file-level signature of the selected scopes, not a transitive Python lockfile.
+_TRACK_METHOD_FILES = {
+    "ashare_valuation": ("factor_graph", "news_liquidity_engine", "risk_cones", "scoring"),
+    "hk_valuation": ("hk_factor_graph", "hk_state_engine", "risk_cones", "scoring"),
+    "us_valuation": ("us_factor_graph", "us_news_liquidity_engine", "risk_cones", "scoring"),
+    "global_satellite_valuation": ("global_satellite_factors", "short_term_signals", "risk_cones", "scoring"),
+    "commodity_valuation": ("commodity_state_engine", "commodity_factor_graph", "risk_cones", "scoring"),
+    "fixed_income_valuation": ("fixed_income_factor_graph", "non_equity_v2", "risk_cones", "scoring"),
+    "global_all_assets": ("ashare_valuation", "hk_valuation", "us_valuation", "global_satellite_valuation",
+                          "commodity_valuation", "fixed_income_valuation", "etf_inventory_helper"),
+    "channel_scorer_v2": ("fixed_income_factor_graph", "non_equity_v2", "etf_inventory_helper"),
+    "macro_alloc_v2": (),
+}
+
+
+def _file_signatures(module, captured):
+    scripts = Path(__file__).resolve().parents[1]
+    relative = {f"models_v2/{name}.py" for name in (module, *_TRACK_METHOD_FILES[module])}
+    if module == "macro_alloc_v2":
+        relative.update({"run_realtime_evaluation.py", "gir_core/observations.py"})
+    if module == "global_all_assets":
+        relative.add("fund_observations.py")
+    files = {}
+    for name in sorted(relative):
+        if name not in captured:
+            captured[name] = sha256((scripts / name).read_bytes()).hexdigest()
+        files[name] = captured[name]
+    combined = "".join(f"{name}\0{hexdigest}\n" for name, hexdigest in files.items())
+    return files, sha256(combined.encode()).hexdigest()
+
+
+def _company_evidence(rows, attr, name, document_count):
+    return {
+        "label": name,
+        "observed": sum(bool(row.get(attr)) for row in rows),
+        "denominator": len(rows),
+        "notes": [f"本次解析的公告文档共 {document_count} 份。公司覆盖与文档份数分别计。"]
+        if type(document_count) is int else [],
+    }
+
+
+def _input_basis(records, label):
+    if not records:
+        return None
+    observed = sum(
+        row.get("kind") in ("observation", "issuer_disclosure")
+        and row.get("value") is not None and bool(row.get("as_of")) and bool(row.get("source"))
+        for row in records
+    )
+    assumptions = sum(row.get("kind") == "assumption" for row in records)
+    references = sum(row.get("kind") == "catalogue_reference" for row in records)
+    notes = [f"模型情景 {assumptions} 项，目录参考 {references} 项。"]
+    unknown = len(records) - observed - assumptions - references
+    if unknown:
+        notes.append(f"其余 {unknown} 项尚缺完整观测依据。")
+    return {"label": label, "observed": observed, "denominator": len(records), "notes": notes}
+
+
+def _coverage_data(panoramic, tracks, market_state, stress):
+    coverage = {}
+    a_stocks = panoramic.get("a_share_stocks_76") or []
+    if a_stocks:
+        coverage["a_share"] = _company_evidence(
+            a_stocks, "live_disclosures", "本次模型计入已解析公告的 A 股公司",
+            (panoramic.get("coverage") or {}).get("disclosures_parsed"),
+        )
+    hk = tracks.get("hk_panoramic") or {}
+    hk_stocks = hk.get("stocks") or []
+    if hk_stocks:
+        counts = hk.get("coverage") or {}
+        coverage["hk_stock"] = _company_evidence(
+            hk_stocks, "live_disclosures", "本次模型计入已解析公告的港股公司",
+            counts.get("disclosures_docs_parsed"),
+        )
+        comparison = ((market_state.get("cross_market_linkages") or {}).get("ah_premium_radar") or {}).get("benchmarks")
+        if isinstance(comparison, list):
+            internal = sum(bool(row.get("ah_twin")) for row in hk_stocks)
+            coverage["hk_stock"]["notes"].append(
+                f"港股模型中 {internal} 家有两地上市配对标记。读者比价表另核 {len(comparison)} 对的收盘与股息。"
+            )
+    us = tracks.get("us_panoramic") or {}
+    us_stocks = us.get("stocks") or []
+    if us_stocks:
+        coverage["us_stock"] = _company_evidence(
+            us_stocks, "live_sec_filings", "本次模型计入已解析美国证券交易委员会申报的美股公司",
+            (us.get("coverage") or {}).get("sec_disclosures_parsed"),
+        )
+    regional = (tracks.get("global_satellites_panoramic") or {}).get("indices") or []
+    for family, regions in (("jp_europe", {"jp", "eu"}), ("asia_other", {"tw", "kr", "in", "sa"})):
+        coverage[family] = _input_basis([
+            row for index in regional if index.get("region") in regions
+            for row in (index.get("valuation_input_basis") or {}).values()
+        ], "有来源与日期的地区指数估值输入")
+    channels = (tracks.get("channel_scores_12") or {}).get("channels") or {}
+    coverage["retail"] = _input_basis([
+        row for key in ("large_cds", "fx_deposits_wm")
+        for row in (((channels.get(key) or {}).get("actuarial_metrics") or {}).get("rate_inputs") or {}).values()
+    ], "人民币与外币存款试算中有来源与日期的观测利率")
+    coverage["portfolio"] = {
+        "label": "已计入的金融压力因子",
+        "observed": stress["observed_components"],
+        "denominator": stress["total_components"],
+        "notes": [f'至少 {stress["minimum_components"]} 因子有值才汇总压力分数。'
+                  "已计入表示取得模型输入，观察日期可能仍待核。"],
+    }
+    return coverage
+
+
+def _availability(panoramic, tracks, stress, allocation):
+    satellites = tracks.get("global_satellites_panoramic") or {}
+    regional = satellites.get("indices") or []
+    benchmark_families = {"gold", "silver_pgm"}
+    benchmarks = (tracks.get("commodities_panoramic") or {}).get("benchmarks") or []
+    fixed_income = tracks.get("fixed_income_panoramic") or {}
+    terms = fixed_income.get("layer4_cb_reit_repo") or {}
+    channels = (tracks.get("channel_scores_12") or {}).get("channels") or {}
+    return {
+        "a_share": bool(panoramic.get("indices_12") or panoramic.get("sectors_31") or panoramic.get("a_share_stocks_76")),
+        **{
+            family: any((tracks.get(track) or {}).get(section) for section in ("indices", "sectors", "stocks"))
+            for family, track in (("hk_stock", "hk_panoramic"), ("us_stock", "us_panoramic"))
+        },
+        "jp_europe": any(row.get("region") in {"jp", "eu"} for row in regional),
+        "asia_other": any(row.get("region") in {"tw", "kr", "in", "sa"} for row in regional)
+        or bool(satellites.get("saudi_benchmark")),
+        "precious": any(row.get("complex") in benchmark_families for row in benchmarks),
+        "commodities": any(row.get("complex") not in benchmark_families for row in benchmarks),
+        "rates": bool((fixed_income.get("layer1_sovereign_curves") or {}).get("nodes")),
+        "funds": bool((tracks.get("universe_counts") or {}).get("unique_etfs_evaluated")),
+        "cb_reits": bool(terms.get("cb_benchmark") or terms.get("c_reits")),
+        "retail": any(channels.get(key) for key in ("large_cds", "fx_deposits_wm", "funds_wm", "savings_insurance", "tax_advantaged_accounts")),
+        "private": bool(channels.get("private_funds_trust")),
+        "portfolio": stress["fsci_score_0_100"] is not None or bool(allocation),
+    }
+
+
+def build_method_cards(
+    edition: str | None, *, panoramic: dict[str, Any], tracks: dict[str, Any], market_state: dict[str, Any],
+    stress: dict[str, Any], allocation: dict[str, Any] | None,
+) -> list[dict[str, Any]]:
+    coverage = _coverage_data(panoramic, tracks, market_state, stress)
+    available = _availability(panoramic, tracks, stress, allocation)
+    captured = {}
+    cards = []
+    for family, name, module, inputs, target, baseline, limits in _METHODS:
+        files, signature = _file_signatures(module, captured)
+        cards.append({
             "family": family, "name": name, "implementation": module, "edition": edition,
             "inputs": inputs, "target": target, "baseline": baseline, "limits": limits,
-            "result_available": bool(available.get(module)),
+            "result_available": available[family], "factor_coverage": coverage.get(family),
+            "method_source_sha256": signature, "method_files_sha256": files,
             "independent_validation": "see_target_specific_scores",
-        }
-        for family, name, module, inputs, target, baseline, limits in _METHODS
-    ]
+        })
+    return cards

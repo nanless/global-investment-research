@@ -139,6 +139,72 @@ def _render_valuation_inputs(tracks: dict[str, Any]) -> str:
             + "".join(rows) + "</tbody></table></div></details>")
 
 
+def _input_proof(report: dict[str, Any], labels: dict[str, str]) -> str:
+    shared = report.get("shared_input_sha256") or {}
+    frozen = report.get("frozen_input_comparison") or {}
+    factors = report.get("stress_factor_inputs") or {}
+    if not shared:
+        return ""
+    source_names = {
+        "gold/data_snapshot.json": "黄金快照", "equity/state/market_state.json": "权益快照",
+        "equity/state/klines/core.json": "核心行情",
+    }
+    frozen_status = {
+        "same_edition_and_bytes": "本次采用的三份共享资料与截点前封存的同刊版本一致。",
+        "version_differs": "截至本刊截点找到的冻结版本与此次三个实际输入未全部核对一致。",
+        "no_version_by_cutoff": "截至本刊截点，尚无可核的同批模型输入冻结版本。",
+        "verification_failed": "模型输入冻结版本未通过检查。",
+    }.get(frozen.get("status"), "模型输入的历史冻结状态待核。")
+    archive_stamp = frozen.get("frozen_captured_at")
+    if archive_stamp:
+        frozen_status += f"查到版本的采集时间为 {archive_stamp}。"
+    parts = [
+        '<details><summary>本期模型的共享资料与金融压力输入</summary>'
+        '<p>下列摘要来自本次计算读入的原始文件。子模型还会读取其他资料。'
+        '这些摘要校验三份共享输入的内容，资料是否在历史截点可用另行检查。</p><ul>'
+    ]
+    for path, name in source_names.items():
+        if checksum := shared.get(path):
+            parts.append(
+                f'<li>{_esc(name)} <code title="{_esc(checksum)}">{_esc(checksum[:16])}</code></li>'
+            )
+    parts.append('</ul><p>' + _esc(frozen_status) + '</p>')
+    source_labels = {
+        "gold_snapshot#vix_close": "黄金快照 VIX 收盘",
+        "gold_snapshot#vix3m_close": "黄金快照三个月波动率",
+        "core_klines#idx_VIX3M": "核心行情三个月波动率",
+        "gold_snapshot#move_index_close": "黄金快照美债波动率收盘",
+        "gold_snapshot#move_index": "黄金快照美债波动率参考值",
+        "gold_snapshot#hy_oas_bp": "黄金快照高收益债利差（原单位为基点）",
+        "gold_snapshot#sofr_iorb_bp": "黄金快照 SOFR 与准备金利率之差",
+        "core_klines#fx_USDJPY": "核心行情美元兑日元日线",
+        "core_klines#idx_SPX": "核心行情标普 500 日线",
+        "core_klines#rate_US10Y": "核心行情美国十年国债收益率日线",
+    }
+    if factors:
+        rows = []
+        for factor, name in labels.items():
+            entry = factors.get(factor)
+            if entry is None:
+                continue
+            value = entry.get("model_input")
+            shown_value = f'{value:.5g} {entry["unit"]}' if isinstance(value, (int, float)) else "待核"
+            date = entry.get("observed_date") or "待核"
+            if start := entry.get("reference_start_date"):
+                date = f"{start} 至 {date}"
+            source = "、".join(source_labels.get(key, "已登记资料") for key in entry["source_selectors"])
+            if entry.get("negative_yield_change_proxy"):
+                source += "。债券侧用收益率负变动代理"
+            score = entry.get("component_score")
+            rows.append("<tr>" + "".join(f"<td>{_esc(cell)}</td>" for cell in (
+                name, shown_value, date, source, f"{score:.2f}" if score is not None else "待核",
+            )) + "</tr>")
+        parts.append('<div class="table-wrap"><table class="data-table"><thead><tr><th>压力因子</th>'
+                     '<th>实际输入</th><th>观察日或窗口</th><th>计算取值依据</th><th>分项得分</th>'
+                     '</tr></thead><tbody>' + "".join(rows) + "</tbody></table></div>")
+    return "".join(parts) + "</details>"
+
+
 def render_realtime_eval_panel(
     eval_report: dict[str, Any] | None,
     *,
@@ -260,14 +326,24 @@ def render_realtime_eval_panel(
     )
     if not compact:
         method_card += _render_valuation_inputs(eval_report.get("global_all_assets") or {})
+        method_card += _input_proof(eval_report, factor_labels)
         cards = []
         for card in eval_report.get("method_cards") or []:
             state = "有本期模型输出" if card["result_available"] else "本期模型输出待核"
+            evidence = card.get("factor_coverage")
+            if evidence:
+                status = f'{evidence["label"]} {evidence["observed"]} / {evidence["denominator"]}。'
+                status += " ".join(evidence["notes"])
+            else:
+                status = "此页尚未逐项核查该方法的因子覆盖。"
+            version = card.get("method_source_sha256")
+            method = (f'<p class="sec-sub">所列方法及因子源码摘要 '
+                      f'<code title="{_esc(version)}">{_esc(version[:16])}</code></p>') if version else ""
             cards.append(
                 f'<details><summary>{_esc(card["name"])} · {_esc(state)}</summary>'
                 f'<p>{_esc(card["target"])} {_esc(card["baseline"])}</p>'
-                f'<p>所用资料包括{_esc(card["inputs"])}。{_esc(card["limits"])}</p>'
-                f'<p class="sec-sub">实现 {_esc(card["implementation"])} · {_esc(card["edition"])}</p></details>'
+                f'<p>方法使用{_esc(card["inputs"])}。{_esc(card["limits"])}</p>'
+                f'<p>{_esc(status)}</p>{method}</details>'
             )
         if cards:
             method_card += '<details><summary>各类资产的方法与判断边界</summary>' + "".join(cards) + '</details>'
