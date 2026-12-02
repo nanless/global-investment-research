@@ -6,10 +6,10 @@ import argparse
 from datetime import date, datetime, timezone
 from itertools import accumulate
 import json
-from math import ceil
+from math import ceil, fsum
 from pathlib import Path
 from random import Random
-from statistics import NormalDist, linear_regression, mean, stdev
+from statistics import NormalDist, mean, stdev
 from urllib.parse import urlsplit
 
 if __package__:
@@ -107,12 +107,15 @@ def _curve_estimate(points, spreads, origin):
     _, _, x, y = zip(*pairs)
     if max(x) - min(x) < 1e-9:
         raise ValueError("训练期曲线斜率没有可用变动")
-    slope, intercept = linear_regression(x, y)
+    x_mean, y_mean = mean(x), mean(y)
+    covariance = fsum((a - x_mean) * (b - y_mean) for a, b in zip(x, y))
+    dispersion = fsum((a - x_mean) ** 2 for a in x)
+    slope = covariance / dispersion
     return {
         "training_pairs": len(pairs),
         "first_origin": pairs[0][0],
         "last_training_outcome": pairs[-1][1],
-        "change_bp": round(intercept + slope * spreads[origin], 7),
+        "change_bp": round(y_mean + slope * (spreads[origin] - x_mean), 7),
     }
 
 
