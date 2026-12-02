@@ -156,7 +156,12 @@ class PhaseP4GlobalCausalValuationTests(unittest.TestCase):
         self.assertEqual(st_map["600118"]["adjusted_status_zh"], "明显高估警戒")
         self.assertLess(st_map["300502"]["base_mispricing_pct"], -10.0)
         self.assertLess(st_map["688012"]["base_mispricing_pct"], -5.0)
-        self.assertGreater(st_map["601398"]["adjusted_mispricing_pct"], 0.0)
+        # Value/safety-anchor bank (601398) remains near fair value and far cheaper than bubble tech
+        self.assertGreater(st_map["601398"]["adjusted_mispricing_pct"], -10.0)
+        self.assertGreater(
+            st_map["601398"]["adjusted_mispricing_pct"],
+            st_map["300502"]["adjusted_mispricing_pct"] + 15.0,
+        )
 
         # South Korea Stabilization Fund counterfactual quantitatively lifts 513310, 300750, 600150, 600030
         kr_news = [

@@ -170,7 +170,7 @@ _DEPRECATED_BINARY_LINK_RE = re.compile(
     r"|(?:daily/|archive/|\.\.?/)[^\s`\"'()<>]+\.(?:pdf|docx))",
     flags=re.IGNORECASE,
 )
-_MA_RESTRICTED_CODES_RE = re.compile(r"(?<![0-9])(?:968118|968001|00011)(?![0-9])")
+_MA_RESTRICTED_CODES_RE = re.compile(r"(?<![0-9.])(?:968118|968001|00011)(?![0-9])")
 RESTRICTED_CODES_RE = _MA_RESTRICTED_CODES_RE
 RESTRICTED_WARN_RE = re.compile(
     r"(?:暂停|停申|停购|封盘|已停|停售|限购|退市|私有化|勿买|勿选|勿误配|"

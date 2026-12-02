@@ -220,7 +220,7 @@ POLICY_CAL_EVENT_REQUIRED_KEYS = frozenset(POLICY_CAL_REQUIRED_EVENT_STR_FIELDS)
 RAW_MARKUP_RE = re.compile(r"\*\*|<br\s*/?>|`", flags=re.IGNORECASE)
 EXACT_PCT_RE = re.compile(r"^(\d+(?:\.\d+)?)%$")
 RANGE_PCT_RE = re.compile(r"\d+(?:\.\d+)?%\s*[–\-~至]\s*\d+(?:\.\d+)?%")
-RESTRICTED_CODES_RE = re.compile(r"(?<![0-9])(?:968118|968001|00011)(?![0-9])")
+RESTRICTED_CODES_RE = re.compile(r"(?<![0-9.])(?:968118|968001|00011)(?![0-9])")
 RESTRICTED_WARN_RE = re.compile(
     r"(?:暂停|停申|停购|封盘|已停|停售|限购|退市|私有化|勿买|勿选|勿误配|"
     r"严禁|禁止|严避|禁买|禁推|禁配|禁碰|切忌|避坑|避开|绕开|远离|回避|"

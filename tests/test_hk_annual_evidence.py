@@ -11,7 +11,10 @@ class HKAnnualTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.bundle = hk.read_bundle(hk.ROOT)
-        cls.rows = hk.load_verified(hk.ROOT, "2026-11-30")
+        cls.fx_date = cls.bundle["fx"]["date"]
+        cls.cny_per_hkd = float(cls.bundle["fx"]["cny_per_hkd"])
+        cls.cny_per_usd = float(cls.bundle["fx"]["cny_per_usd"])
+        cls.rows = hk.load_verified(hk.ROOT, cls.fx_date)
 
     def test_coverage_and_cents(self):
         universe = json.loads(
@@ -30,16 +33,16 @@ class HKAnnualTests(unittest.TestCase):
     def test_reported_currency_and_ordinary_share(self):
         jd = self.rows["hk-stock:09618.HK"]
         self.assertEqual(jd["original_value"], 6.45)
-        self.assertAlmostEqual(jd["value"], 6.45 / 0.85656)
-        self.assertEqual(jd["fx_date"], "2026-11-30")
+        self.assertAlmostEqual(jd["value"], 6.45 / self.cny_per_hkd)
+        self.assertEqual(jd["fx_date"], self.fx_date)
         self.assertTrue(jd["source_url"].endswith("#page=22"))
         aia = self.rows["hk-stock:01299.HK"]
         self.assertEqual(
             (aia["original_currency"], aia["original_value"]), ("USD", 0.5901)
         )
-        self.assertAlmostEqual(aia["value"], 0.5901 * 6.7080 / 0.85656)
+        self.assertAlmostEqual(aia["value"], 0.5901 * self.cny_per_usd / self.cny_per_hkd)
         self.assertLess(self.rows["hk-stock:03690.HK"]["value"], 0)
-        self.assertEqual(hk.load_verified(hk.ROOT, "2026-12-01"), {})
+        self.assertEqual(hk.load_verified(hk.ROOT, "2099-01-01"), {})
         self.assertEqual(hk.load_verified(hk.ROOT, "2026-11-27"), {})
 
     def test_split_after_report_and_wrong_fixing_date(self):
@@ -50,9 +53,9 @@ class HKAnnualTests(unittest.TestCase):
             hk.materialize(changed)
         fx = dict(self.bundle["fx"], date="2026-11-27")
         with self.assertRaises(ValueError):
-            hk.check_fx(fx, "2026-11-30")
+            hk.check_fx(fx, self.fx_date)
         with self.assertRaises(ValueError):
-            hk.check_fx(dict(self.bundle["fx"], cny_per_hkd="1.16746"), "2026-11-30")
+            hk.check_fx(dict(self.bundle["fx"], cny_per_hkd="1.16746"), self.fx_date)
 
     def test_annual_and_special_securities(self):
         self.assertNotIn("hk-stock:06823.HK", self.rows)

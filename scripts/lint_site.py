@@ -314,7 +314,7 @@ S3_READER_INTERNAL_TERM_RE = re.compile(
 INTERNAL_LEAK_CUTOVER: tuple[str, int, int] = ("2026-11-26", 730, 1)
 
 # Canonical restricted-code & warning regexes synced byte-for-byte with patch_state_dbs.py & equity/lint_equity.py.
-RESTRICTED_CODES_RE = re.compile(r"(?<![0-9])(?:968118|968001|00011)(?![0-9])")
+RESTRICTED_CODES_RE = re.compile(r"(?<![0-9.])(?:968118|968001|00011)(?![0-9])")
 RESTRICTED_WARN_RE = re.compile(
     r"(?:暂停|停申|停购|封盘|已停|停售|限购|退市|私有化|勿买|勿选|勿误配|"
     r"严禁|禁止|严避|禁买|禁推|禁配|禁碰|切忌|避坑|避开|绕开|远离|回避|"

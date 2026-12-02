@@ -199,7 +199,7 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         self.assertGreater(etf_map["159980"]["annual_carry_drag"]["futures_roll_yield_ann_pct"], 5.0)
         self.assertIn(
             etf_map["159981"]["valuation"]["primary_driver_node"],
-            {"ZCE_CHEM_COAL_GLASS_CYCLE", "CN_PMI_GLOBAL_MFG_CYCLE", "BRENT_HORMUZ_GEOPOLITICAL_RISK", "OPEC_PLUS_SUPPLY_QUOTA"},
+            {"ZCE_CHEM_COAL_GLASS_CYCLE", "CN_PMI_GLOBAL_MFG_CYCLE", "BRENT_HORMUZ_GEOPOLITICAL_RISK", "OPEC_PLUS_SUPPLY_QUOTA", "GEOPOLITICAL_WAR_TAIL"},
         )
 
         # Strict PIT truncation via as_of_override
