@@ -26,11 +26,12 @@ def object_digest(path: Path) -> str | None:
     return match[1] if match else None
 
 
-def checked_object_bytes(path: Path) -> bytes:
+def checked_object_bytes(path: Path, *, disk: bytes | None = None) -> bytes:
     expected = object_digest(path)
     if not expected:
         raise ValueError(f"Unrecognized content-addressed object: {path.name}")
-    disk = path.read_bytes()
+    if disk is None:
+        disk = path.read_bytes()
     raw = gzip.decompress(disk) if path.name.endswith(".json.gz") else disk
     if sha256_bytes(raw) != expected:
         raise ValueError(f"CAS SHA-256 mismatch for {path.name}")

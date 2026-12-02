@@ -20,6 +20,7 @@ else:
 
 
 GOLD = Path("gold/data_snapshot.json")
+GOLD_INPUTS = frozenset({GOLD, Path("gold/market_calendar.json")})
 ACQUISITION_CLOCKS = {"received_at", "retrieved_at", "captured_at", "fetched_at", "generated_at_cst"}
 
 
@@ -45,14 +46,25 @@ class Closure:
         self.market = market
         self.files = {}
 
-    def read(self, path):
+    def bytes(self, path):
         relative = path.relative_to(self.root)
         if path.resolve() != path:
             raise ValueError(f"{self.market}模型输入路径无效 {relative}")
         raw = path.read_bytes()
         self.files[relative.as_posix()] = raw
-        data = json.loads(raw)
+        return raw
+
+    def read(self, path):
+        data = json.loads(self.bytes(path))
+        check_clocks(data, self.at, path.relative_to(self.root), self.market)
+        return data
+
+    def source_file(self, path):
+        relative = path.relative_to(self.root)
+        data = json.loads(checked_object_bytes(path, disk=self.bytes(path)))
         check_clocks(data, self.at, relative, self.market)
+        if data.get("as_of_cst") and freeze.instant(data["as_of_cst"]) > self.at:
+            raise ValueError(f"{self.market}模型引用资料超出封存时刻 {relative}")
         return data
 
     def source(self, folder, sha, *, allow_gzip=True):
@@ -62,15 +74,7 @@ class Closure:
             path = cas_path(folder, sha, prefer_gz=False)
         if path is None or not path.is_file():
             raise FileNotFoundError(f"{self.market}模型引用资料缺失 {folder.relative_to(self.root)}/{sha}")
-        relative = path.relative_to(self.root)
-        if path.resolve() != path:
-            raise ValueError(f"{self.market}模型引用资料路径无效 {relative}")
-        data = json.loads(checked_object_bytes(path))
-        self.files[relative.as_posix()] = path.read_bytes()
-        check_clocks(data, self.at, relative, self.market)
-        if data.get("as_of_cst") and freeze.instant(data["as_of_cst"]) > self.at:
-            raise ValueError(f"{self.market}模型引用资料超出封存时刻 {relative}")
-        return data
+        return self.source_file(path)
 
 
 def receipt_name(receipt, raw):
@@ -86,12 +90,21 @@ def read_receipt(path, market):
     return receipt
 
 
+def _model_input_path(filename, market):
+    relative = Path(filename)
+    if (relative.is_absolute() or ".." in relative.parts or relative.as_posix() != filename
+            or (relative not in GOLD_INPUTS and not relative.is_relative_to(freeze.STATE))):
+        raise ValueError(f"{market}模型封存路径无效 {filename}")
+    return relative
+
+
 def _save(root, versions, market, at, inputs):
     edition, cutoff, files = inputs
     if not files or freeze.instant(cutoff) > at:
         raise ValueError(f"{market}模型期号截点超出封存时刻或缺输入")
     blobs = {}
-    refs = {name: freeze.remember(raw, blobs) for name, raw in files.items()}
+    refs = {_model_input_path(name, market).as_posix(): freeze.remember(raw, blobs)
+            for name, raw in files.items()}
     folder = root / versions
     previous = max(folder.glob("*.json"), default=None)
     if previous:
@@ -153,10 +166,7 @@ def frozen_view(root, known_at, versions, market, gather):
             if not freeze.instant(receipt["as_of_cst"]) <= captured <= end:
                 raise ValueError(f"{market}模型封存时点超出查询边界")
             for filename, sha in receipt["sources"].items():
-                relative = Path(filename)
-                if (relative.is_absolute() or ".." in relative.parts or relative.as_posix() != filename
-                        or (relative != GOLD and not relative.is_relative_to(freeze.STATE))):
-                    raise ValueError(f"{market}模型封存路径无效 {filename}")
+                relative = _model_input_path(filename, market)
                 source = freeze._model_object_path(root, sha)
                 if source is None:
                     raise FileNotFoundError(f"{market}模型封存对象缺失 {filename}")
