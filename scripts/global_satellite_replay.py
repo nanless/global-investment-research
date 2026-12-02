@@ -8,10 +8,12 @@ from pathlib import Path
 import sys
 
 if __package__:
+    from . import edition_inventory
     from . import freeze_research_inputs as freeze, panoramic_archive as archive
     from .models_v2.global_satellite_valuation import evaluate_global_satellites_panoramic
     from .us_factor_replay import block_network
 else:
+    import edition_inventory
     import freeze_research_inputs as freeze
     import panoramic_archive as archive
     from models_v2.global_satellite_valuation import evaluate_global_satellites_panoramic
@@ -46,11 +48,11 @@ def _objects(root, at):
     inventory = state / "edition_inventory" / edition
     pointer = inventory / "latest.json"
     if pointer.is_file():
-        metadata = snapshot.read(pointer)
-        if sha := metadata.get("sha256"):
-            metadata = snapshot.source(inventory, sha)
-        if metadata.get("edition") not in (None, edition):
-            raise ValueError("非美卫星基金清单期号不符")
+        latest = snapshot.read(pointer)["sha256"]
+        selected = edition_inventory.select_as_of(inventory, freeze.instant(market["as_of_cst"]))
+        snapshot.source(inventory, latest, allow_gzip=False)
+        if selected and selected[0] != latest:
+            snapshot.source(inventory, selected[0], allow_gzip=False)
 
     challenger = state / "market_challenger.json"
     if challenger.is_file():

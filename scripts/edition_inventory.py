@@ -288,8 +288,9 @@ def capture(root, edition):
     return packet
 
 
-def read_packet(folder):
-    digest = json.loads((folder / "latest.json").read_bytes())["sha256"]
+def read_packet(folder, *, digest=None):
+    if digest is None:
+        digest = json.loads((folder / "latest.json").read_bytes())["sha256"]
     if not re.fullmatch("[a-f0-9]{64}", digest):
         raise ValueError("基金目录回执摘要无效")
     raw = (folder / (digest + ".json")).read_bytes()
@@ -327,6 +328,32 @@ def read_packet(folder):
         ):
             raise ValueError("基金报价或估值日期不符")
     return data
+
+
+def select_as_of(folder, cutoff):
+    """Return the exact digest and packet available by the requested instant."""
+    if cutoff.utcoffset() is None:
+        raise ValueError("基金目录查询截点缺时区")
+    pointer = folder / "latest.json"
+    if not pointer.is_file():
+        return None
+    latest_digest = json.loads(pointer.read_bytes())["sha256"]
+    latest = read_packet(folder, digest=latest_digest)
+    if datetime.fromisoformat(latest["captured_at"]) <= cutoff:
+        return latest_digest, latest
+    candidates = []
+    for path in folder.glob("*.json"):
+        if re.fullmatch(r"[a-f0-9]{64}", path.stem):
+            packet = read_packet(folder, digest=path.stem)
+            captured = datetime.fromisoformat(packet["captured_at"])
+            if captured <= cutoff:
+                candidates.append((captured, path.stem, packet))
+    return max(candidates)[1:] if candidates else None
+
+
+def read_as_of(folder, cutoff):
+    selected = select_as_of(folder, cutoff)
+    return selected[1] if selected else None
 
 
 def main():

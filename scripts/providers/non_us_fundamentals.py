@@ -36,13 +36,15 @@ import re
 from typing import Any, Sequence
 from zoneinfo import ZoneInfo
 
-from . import hk_cash_calendar, http, us_cash_calendar
+from . import hk_cash_calendar, http, satellite_fund_receipts, us_cash_calendar
 if __package__ and "." in __package__:
-    from ..fund_observations import dated_stamp, premium_observation
+    from ..edition_inventory import read_as_of
+    from ..fund_observations import dated_stamp
     from ..gir_core.calendars import MAINLAND_CLOSURES_2026
     from ..quote_sessions import CASH_QUOTE_SESSIONS, INDEX_QUOTE_MARKETS, closing_quote_available, valid_iso_date
 else:
-    from fund_observations import dated_stamp, premium_observation
+    from edition_inventory import read_as_of
+    from fund_observations import dated_stamp
     from gir_core.calendars import MAINLAND_CLOSURES_2026
     from quote_sessions import CASH_QUOTE_SESSIONS, INDEX_QUOTE_MARKETS, closing_quote_available, valid_iso_date
 
@@ -1139,7 +1141,17 @@ def load_non_us_fundamentals_offline(
     )
 
     # Extract ETF NAVs & inventory metadata for the 17 non-US & global equity ETFs
-    inv_payload = _read_cas_latest(state_dir / "edition_inventory" / edition_id) or {}
+    fund_cutoff = dated_stamp(as_of_cst)
+    inventory_folder = state_dir / "edition_inventory" / edition_id
+    inv_payload = (read_as_of(inventory_folder, fund_cutoff) if fund_cutoff else None) or {}
+
+    @cache
+    def closed_by(day, venue, received):
+        if received is None:
+            return False
+        return satellite_cash_filter(received.isoformat(), calendar_overrides=market_state.get("calendar_overrides"),
+                                     london_delay=14)(venue, day)
+
     inv_by_code = {
         str(r.get("code") or "").strip(): r
         for r in (inv_payload.get("rows") or [])
@@ -1151,28 +1163,23 @@ def load_non_us_fundamentals_offline(
         if not code:
             continue
         inv = inv_by_code.get(code) or {}
-        inv_nav = safe_float(inv.get("nav"))
-        inv_nav_dt = str(inv.get("last_nav_date") or "").strip() or None
-        fallback_dt, fallback_nav = extract_last_known_nav_from_text(
-            f"{e.get('premium_note') or ''} {e.get('aum') or ''}",
-            as_of_date=as_of_dt,
+        evidence = satellite_fund_receipts.verified_snapshot(
+            e, inv, as_of_cst, closed_by,
+            inventory_captured_at=inv_payload.get("captured_at"),
         )
-        eff_nav = inv_nav if inv_nav is not None else fallback_nav
-        eff_nav_dt = inv_nav_dt if inv_nav is not None else fallback_dt
+        if evidence.get("nav_fallback") is None:
+            fallback_dt, fallback_nav = extract_last_known_nav_from_text(
+                f"{e.get('premium_note') or ''} {e.get('aum') or ''}", as_of_date=as_of_dt,
+            )
+            if fallback_nav is not None:
+                evidence.update(nav_fallback=fallback_nav, nav_date=fallback_dt, nav_anchor_source="catalogue_date_only")
         etf_nav_snapshot[code] = {
             "code": code,
             "name": str(e.get("name") or inv.get("name") or code),
             "channel": str(e.get("channel") or inv.get("channel") or ""),
             "region": str(e.get("region") or ""),
             "asset_class": str(e.get("asset_class") or ""),
-            "close": safe_float(inv.get("close")),
-            "close_date": inv.get("day"),
-            "nav_live": inv_nav if inv_nav_dt == inv.get("day") else None,
-            "iopv_observation": premium_observation(inv, inv.get("day"), as_of_cst) or premium_observation(e, inv.get("day"), as_of_cst),
-
-            "nav_fallback": eff_nav,
-            "nav_date": eff_nav_dt,
-            "deviation_pct_live": safe_float(inv.get("deviation_pct")) if inv_nav_dt == inv.get("day") else None,
+            **evidence,
             "premium_status": str(e.get("premium_status") or "").lower() or None,
             "fee_raw": inv.get("fee") or e.get("fee_total_pct"),
             "tracking_index": str(e.get("tracking_index") or ""),

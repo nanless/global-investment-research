@@ -1,11 +1,12 @@
 from datetime import datetime, timedelta
+from hashlib import sha256
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from scripts import global_satellite_replay
+from scripts import freeze_research_inputs as freeze, global_satellite_replay, panoramic_archive
 from scripts.models_v2.global_satellite_valuation import evaluate_global_satellites_panoramic
 from scripts.providers.non_us_fundamentals import satellite_cash_filter, satellite_cash_shard
 
@@ -87,6 +88,42 @@ class GlobalSatelliteClockTests(unittest.TestCase):
             self.assertEqual(len(calls), 1)
             self.assertFalse(calls[0].exists())
             self.assertEqual(result, evaluate_global_satellites_panoramic(ROOT, include_backtest=True))
+
+
+    def test_replay_retains_the_earlier_inventory_behind_a_newer_pointer(self):
+        with TemporaryDirectory(prefix="gir-satellite-inventory-") as folder:
+            root = Path(folder)
+            private = root / "early"
+            early = json.loads(global_satellite_replay.capture(ROOT, private).read_bytes())
+            with panoramic_archive.frozen_view(
+                private, early["captured_at"], global_satellite_replay.VERSIONS, "非美卫星",
+                global_satellite_replay._objects,
+            ) as (view, _):
+                inventory = view / "equity/state/edition_inventory" / early["edition_id"]
+                pointer = inventory / "latest.json"
+                early_digest = json.loads(pointer.read_bytes())["sha256"]
+                late = json.loads((inventory / (early_digest + ".json")).read_bytes())
+                cutoff = datetime.fromisoformat(early["as_of_cst"])
+                late["captured_at"] = (cutoff + timedelta(minutes=25)).isoformat()
+                late["rows"][0]["name"] = "晚到测试版本"
+                new_raw = freeze.encoded(late)
+                late_digest = sha256(new_raw).hexdigest()
+                (inventory / (late_digest + ".json")).write_bytes(new_raw)
+                pointer.write_bytes(freeze.encoded({"sha256": late_digest}))
+                expected = evaluate_global_satellites_panoramic(view, include_backtest=True)
+
+                saved = json.loads(global_satellite_replay.capture(view, private).read_bytes())
+                expected_paths = {str((inventory / (digest + ".json")).relative_to(view))
+                                  for digest in (early_digest, late_digest)}
+                self.assertTrue(expected_paths.issubset(saved["sources"]))
+                observed = global_satellite_replay.replay(private, saved["captured_at"])
+                observed.pop("replay_evidence")
+                self.assertEqual(observed, expected)
+                self.assertEqual(pointer.read_bytes(), freeze.encoded({"sha256": late_digest}))
+                at_first_capture = global_satellite_replay.replay(private, early["captured_at"])
+                first_evidence = at_first_capture.pop("replay_evidence")
+                self.assertEqual(first_evidence["source_sha256"], early["sources"])
+                self.assertEqual(at_first_capture, expected)
 
 
 if __name__ == "__main__":

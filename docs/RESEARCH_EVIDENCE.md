@@ -122,3 +122,7 @@ python3 -m scripts.hk_panoramic_replay replay --known-at '2026-12-03T02:19:51.63
 日期型日线取模型截点与分片时钟的较早者。资料没有分片时钟时，模型保留更早的当地交易日。伦敦的指数和交易所买卖产品分用各自的结束时段。对于台北日期型数据，再留出最多三分钟的收盘竞价延长。沪深复用 2026 年公布的休市表，纽约和香港复用已核的官方闭市及半日市。其他指数按用于当班的当地市场日历判断。 [STOXX 德国 DAX 发布时段](https://stoxx.com/solutions/dax-de/?factsheet=true) · [EURO STOXX 50 时段](https://stoxx.com/index/sx5E/) · [Euronext CAC 40 收盘参考](https://live.euronext.com/en/popout-page/getIntradayPrice/FR0003500008-XPAR) · [富时英国指数编制规则](https://www.lseg.com/content/dam/ftse-russell/en_us/documents/ground-rules/ftse-uk-index-series-ground-rules.pdf#page=29) · [伦交所基金收盘时段](https://www.londonstockexchange.com/en/markets-products/asset-classes/exchange-traded-products/etps-listing/how-to-list-etps) · [台湾证券交易机制](https://www.twse.com.tw/en/products/system/trading.html)
 
 首份资料在北京时间 12 月 3 日 02:54:56.906599 本机封存，包含模型实际读取的 14 份内容，可断网复算 9 个现金指数、17 只 ETF 和另列的沙特合成基准。模型仍使用当班可见估值假设，历史行情保留各供应商口径。原刊截点以及封存前一微秒查询均无可用档案。项目只公开资料摘要，外部来源的原件留在本机。
+
+同一班次的基金清单可以在模型截点之后补收。封存保留清单指针、最新回执，以及模型截点实际选中的较早回执。回放按原模型时间选择资料。以真实 18:12 清单和隔离构造的 18:58 更新版核对，晚版指针存在时，18:33 模型仍读取原版，回放与常规估值逐项一致。
+
+首份现金时钟回放见证对应提交 `34b162c` 的模型。加入基金逐项收件标记后，九个指数及其历史风险区间仍按原封存复算，ETF 比较采用后续核验规则。

@@ -155,8 +155,11 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         # Pairwise dominance & high-risk blocks
         self.assertGreater(etf_map["513800"]["adjusted_mispricing_pct"], etf_map["513520"]["adjusted_mispricing_pct"])
         self.assertGreater(etf_map["159561"]["adjusted_mispricing_pct"], etf_map["513030"]["adjusted_mispricing_pct"])
-        self.assertTrue(etf_map["513520"]["high_risk_blocked"])
-        self.assertTrue(etf_map["513310"]["high_risk_blocked"])
+        for code in ("513520", "513310"):
+            row = etf_map[code]
+            self.assertIsNone(row["effective_premium_pct"])
+            self.assertEqual(row["friction_tier"], "watch")
+            self.assertGreater(row["sync_inav"]["indicative_iopv"]["premium_pct"], 2.0)
         self.assertTrue(etf_map["164824"]["high_risk_blocked"])
 
         # Saudi Regime B (shipping war negative oil beta) vs Regime A override

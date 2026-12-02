@@ -8,14 +8,15 @@ from hashlib import sha256
 import json
 from pathlib import Path
 from statistics import mean
-from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
 if __package__:
     from . import non_equity_funds as funds
+    from .fund_observations import fund_source_publisher as publisher
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
     import non_equity_funds as funds
+    from fund_observations import fund_source_publisher as publisher
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
 ROOT = funds.ROOT
@@ -195,31 +196,6 @@ def payoff(entry, observation):
         "absolute_error_pp": abs(entry["model_premium_pct"] - actual),
         "baseline_error_pp": abs(entry["baseline_premium_pct"] - actual),
     }
-
-
-def publisher(url):
-    host = (urlparse(url).hostname or "").lower().rstrip(".")
-    if not host:
-        return None
-    parts = host.split(".")
-    two = ".".join(parts[-2:])
-    domain = (
-        ".".join(parts[-3:]) if two in {"com.cn", "com.hk", "co.uk", "org.uk"} else two
-    )
-    groups = {
-        "gtimg.cn": "tencent",
-        "gtimg.com": "tencent",
-        "qq.com": "tencent",
-        "tencent.com": "tencent",
-        "yahoo.com": "yahoo",
-        "yahooapis.com": "yahoo",
-        "yimg.com": "yahoo",
-        "sina.com.cn": "sina",
-        "sina.cn": "sina",
-        "sinajs.cn": "sina",
-        "sina.com": "sina",
-    }
-    return groups.get(domain, domain)
 
 
 def received_evidence(source, field, digest, dataset, registered, goal, venue):

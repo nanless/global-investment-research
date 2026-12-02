@@ -62,6 +62,31 @@ def premium_observation(etf, day, cutoff=None):
     return {**obs, "premium_pct": (obs["close"] / obs["iopv"] - 1) * 100}
 
 
+def fund_source_publisher(url):
+    host = (urlsplit(url).hostname or "").lower().rstrip(".")
+    if not host:
+        return None
+    parts = host.split(".")
+    two = ".".join(parts[-2:])
+    domain = (
+        ".".join(parts[-3:]) if two in {"com.cn", "com.hk", "co.uk", "org.uk"} else two
+    )
+    groups = {
+        "gtimg.cn": "tencent",
+        "gtimg.com": "tencent",
+        "qq.com": "tencent",
+        "tencent.com": "tencent",
+        "yahoo.com": "yahoo",
+        "yahooapis.com": "yahoo",
+        "yimg.com": "yahoo",
+        "sina.com.cn": "sina",
+        "sina.cn": "sina",
+        "sinajs.cn": "sina",
+        "sina.com": "sina",
+    }
+    return groups.get(domain, domain)
+
+
 def fund_source_receipts(sources, cutoff, *, not_before=None):
     receipts = []
     if cutoff is None or cutoff.tzinfo is None:

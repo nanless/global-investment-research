@@ -1553,6 +1553,14 @@ def _compute_sync_inav_and_tar(
       4. `513310` (`cn_kr_blend`) includes the FX leg (`fx_USDCNY`) on the 50% Korea leg.
     """
     code = spec["code"]
+    evidence = {
+        "close_receipts": nav_meta.get("price_receipts", []),
+        "close_date": nav_meta.get("close_date"),
+        "close_received_at": nav_meta.get("close_received_at"),
+        "nav_receipts": nav_meta.get("nav_receipts", []),
+        "nav_anchor_source": nav_meta.get("nav_anchor_source", "unavailable"),
+        "indicative_iopv": nav_meta.get("indicative_iopv"),
+    }
     is_onshore = spec["channel"] == "境内QDII"
     if not is_onshore:
         nav, close = nav_meta.get("nav_live"), nav_meta.get("close")
@@ -1560,6 +1568,7 @@ def _compute_sync_inav_and_tar(
         available = same_day and positive(nav) and positive(close)
         deviation = round(100 * (close / nav - 1), 4) if available else None
         return {
+            **evidence,
             "code": code, "method": "offshore_market_nav_direct" if available else "nav_unavailable",
             "proxy_quality": "high_confidence" if available else "unavailable",
             "nav_pending": not available, "nav_anchor_date": nav_meta.get("nav_date"),
@@ -1593,6 +1602,7 @@ def _compute_sync_inav_and_tar(
     # C3 Guard: Saudi 520830 without live TASI / 02830.HK benchmark -> NEVER fabricate oil Fair-iNAV!
     if code == "520830" and dev_live is None and ("idx_TASI" not in core_series and "etf_02830" not in core_series):
         return {
+            **evidence,
             "code": code,
             "method": "static_nav_stale_pending",
             "proxy_quality": "unavailable",
@@ -1749,9 +1759,10 @@ def _compute_sync_inav_and_tar(
             corr = num / (de * dp)
             proxy_r2 = round(max(0.0, corr * corr) if corr > 0 else 0.0, 3)
 
+    verified_anchor = evidence["nav_anchor_source"] == "official_dated_nav" and nav_meta.get("close_date") == last_dt
     is_high_conf = bool(
         dev_live is not None
-        or (proxy_coverage >= 0.70 and (proxy_r2 is None or proxy_r2 >= 0.75))
+        or (verified_anchor and proxy_coverage >= 0.70 and proxy_r2 is not None and proxy_r2 >= 0.75)
     )
     proxy_quality = (
         "live_same_day_nav"
@@ -1761,12 +1772,13 @@ def _compute_sync_inav_and_tar(
 
     observed_iopv = nav_meta.get("iopv_observation") or {}
     if observed_iopv.get("observed_at", "")[:10] == last_dt and positive(observed_iopv.get("iopv")):
-        return {"code": code, "method": "same_time_observed_iopv", "proxy_quality": "observed_iopv",
+        return {**evidence, "code": code, "method": "same_time_observed_iopv", "proxy_quality": "observed_iopv",
                 "nav_pending": nav_live is None, "nav_anchor_date": nav_date,
                 "fair_inav": observed_iopv["iopv"], "live_premium_pct": observed_iopv["premium_pct"],
                 "sync_premium_pct": observed_iopv["premium_pct"], "observation": observed_iopv, "tar_signal": None}
     fair_inav: float | None = nav_live
     sync_prem_pct: float | None = dev_live
+    scenario_pct = None
     method = "live_same_day_nav"
     nav_pending = dev_live is None
     if nav_pending:
@@ -1781,9 +1793,8 @@ def _compute_sync_inav_and_tar(
             nav_pending = False
             method = f"lag{lag_k}_sync_fair_inav_from_{nav_date}"
         elif p_nav and p_now and p_nav > 0:
-            # Low-confidence composite proxy: report indicative estimate transparently, flag nav_pending!
             fair_inav = round(nav_anchor * (p_now / p_nav), 4)
-            sync_prem_pct = round((close_live / fair_inav - 1.0) * 100.0, 2)
+            scenario_pct = round((close_live / fair_inav - 1.0) * 100.0, 2)
             method = f"low_confidence_multi_sleeve_est_from_{nav_date}"
             nav_pending = True
         else:
@@ -1808,8 +1819,10 @@ def _compute_sync_inav_and_tar(
                 tar_out = None
 
     return {
+        **evidence,
         "code": code,
         "method": method,
+        "scenario_premium_pct": scenario_pct,
         "proxy_quality": proxy_quality if fair_inav is not None else "unavailable",
         "nav_pending": nav_pending,
         "proxy_coverage": proxy_coverage,
@@ -2558,7 +2571,7 @@ def evaluate_global_satellites_panoramic(
         elif nav_pending and not is_onshore:
             action_status = "净值待核，暂不比较场内折溢价"
         elif friction_tier == "watch":
-            action_status = f"审慎观察（先核IOPV · {_mispricing_label(adj_mispricing)}）"
+            action_status = "审慎观察（同刻净值待独立核验）" if eff_prem is None else f"审慎观察（先核IOPV · {_mispricing_label(adj_mispricing)}）"
         else:
             action_status = _mispricing_label(adj_mispricing)
 

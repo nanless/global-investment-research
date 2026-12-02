@@ -1,0 +1,137 @@
+from copy import deepcopy
+from datetime import datetime
+from hashlib import sha256
+import json
+from pathlib import Path
+from shutil import copyfile
+from tempfile import TemporaryDirectory
+import unittest
+
+from scripts import edition_inventory as inventory
+from scripts.models_v2 import global_satellite_valuation as model
+from scripts.providers import non_us_fundamentals
+
+
+ROOT = Path(__file__).resolve().parents[1]
+EDITION = "2026-12-02_1800"
+FOLDER = inventory.DIR / EDITION
+STATE = Path("equity/state")
+
+
+class SatelliteFundReceiptsTest(unittest.TestCase):
+    def setUp(self):
+        self.original = inventory.read_packet(ROOT / FOLDER)
+
+    def write_packet(self, root, packet):
+        folder = root / FOLDER
+        folder.mkdir(parents=True, exist_ok=True)
+        raw = inventory.funds.quotes.encoded(packet)
+        digest = sha256(raw).hexdigest()
+        (folder / (digest + ".json")).write_bytes(raw)
+        (folder / "latest.json").write_text(json.dumps({"sha256": digest}))
+        inventory.read_packet(folder)
+
+    def build_view(self, root):
+        files = (Path("gold/data_snapshot.json"), *(STATE / p for p in (
+            "market_state.json", "etf_universe.json", "deep_dossiers.json", "policy_calendar.json",
+            "klines/core.json", "klines/etfs_crossborder.json", "klines/etfs_offshore.json",
+        )))
+        for path in files:
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            copyfile(ROOT / path, root / path)
+        self.write_packet(root, self.original)
+
+    def price_receipt(self, title, url, when):
+        return {"name": title, "url": url, "received_at": when,
+                "response_sha256": sha256(title.encode()).hexdigest()}
+
+    def comparison_packet(self, code, url, nav_received, packet_received):
+        packet = deepcopy(self.original)
+        row = next(r for r in packet["rows"] if r["code"] == code)
+        packet["captured_at"] = packet_received
+        row.update(nav=row["close"] / 1.08, last_nav_date=row["day"],
+                   nav_sources=[self.price_receipt("合成净值测试", url, nav_received)])
+        row["deviation_pct"] = (row["close"] / row["nav"] - 1) * 100
+        return packet, row
+
+    def test_live_model_rejects_late_offshore_and_mainland_nav_and_keeps_prior_packet(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.build_view(root)
+            baseline = model.evaluate_global_satellites_panoramic(root, include_backtest=False)
+            for code, url in (
+                ("VWO", "https://investor.vanguard.com/investment-products/etfs/profile/vwo"),
+                ("164824", "https://www.szse.cn/disclosure/fund/164824.html"),
+            ):
+                with self.subTest(code=code):
+                    packet, _ = self.comparison_packet(code, url, "2026-12-02T18:54:00+08:00", "2026-12-02T18:55:00+08:00")
+                    self.write_packet(root, packet)
+                    self.assertEqual(inventory.read_as_of(root / FOLDER, datetime.fromisoformat("2026-12-02T18:33:00+08:00")), self.original)
+                    self.assertEqual(model.evaluate_global_satellites_panoramic(root, include_backtest=False), baseline)
+
+    def test_live_model_rejects_london_intraday_price_with_a_same_date_nav(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.build_view(root)
+            at = "2026-12-02T18:12:20+08:00"
+            url = "https://www.vanguard.co.uk/professional/product/etf/equity/9679/ftse-all-world-ucits-etf-usd-accumulating"
+            packet, row = self.comparison_packet("VWRA", url, at, "2026-12-02T18:30:00+08:00")
+            row.update(day="2026-12-02", last_nav_date="2026-12-02", quote_received_at=at,
+                       price_sources=[self.price_receipt("synthetic-close-1", "https://example.invalid/p1", at),
+                                      self.price_receipt("synthetic-close-2", "https://example-two.invalid/p2", at)])
+            self.write_packet(root, packet)
+            r = non_us_fundamentals.load_non_us_fundamentals_offline(root)["etf_nav_snapshot"]["VWRA"]
+            self.assertIsNone(r["close"])
+            self.assertIsNone(r["nav_live"])
+            result = model.evaluate_global_satellites_panoramic(root, include_backtest=False)
+            row = next(r for r in result["etfs"] if r["code"] == "VWRA")
+            self.assertIsNone(row["effective_premium_pct"])
+
+    def test_issuer_nav_can_be_seen_after_its_actual_receipt(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.build_view(root)
+            url = "https://investor.vanguard.com/investment-products/etfs/profile/vwo"
+            for source_url, nav_received, visible in (
+                (url, "2026-12-02T18:25:00+08:00", True),
+                (url, "2026-12-02T18:32:00+08:00", False),
+                (url.removesuffix("vwo") + "vgk", "2026-12-02T18:25:00+08:00", False),
+            ):
+                with self.subTest(source_url=source_url, nav_received=nav_received):
+                    packet, _ = self.comparison_packet("VWO", source_url, nav_received, "2026-12-02T18:31:00+08:00")
+                    self.write_packet(root, packet)
+                    n = non_us_fundamentals.load_non_us_fundamentals_offline(root)["etf_nav_snapshot"]["VWO"]
+                    result = model.evaluate_global_satellites_panoramic(root, include_backtest=False)
+                    row = next(r for r in result["etfs"] if r["code"] == "VWO")
+                    self.assertEqual(row["effective_premium_pct"], 8.0 if visible else None)
+                    self.assertEqual(len(n["nav_receipts"]), int(visible))
+
+    def test_failed_source_and_one_publishers_subdomains_add_no_evidence(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.build_view(root)
+            url = "https://investor.vanguard.com/investment-products/etfs/profile/vwo"
+            at = "2026-12-02T18:25:00+08:00"
+            packet, row = self.comparison_packet("VWO", url, at, "2026-12-02T18:31:00+08:00")
+            row["nav_sources"][0]["issue"] = "请求失败"
+            self.write_packet(root, packet)
+            got = non_us_fundamentals.load_non_us_fundamentals_offline(root)["etf_nav_snapshot"]["VWO"]
+            self.assertIsNone(got["nav_live"])
+            self.assertEqual(len(got["price_receipts"]), 2)
+
+            row["price_sources"] = [self.price_receipt("同一提供者", f"https://query{ix}.finance.yahoo.com/vwo",
+                                                       row["quote_received_at"]) for ix in (1, 2)]
+            self.write_packet(root, packet)
+            got = non_us_fundamentals.load_non_us_fundamentals_offline(root)["etf_nav_snapshot"]["VWO"]
+            self.assertIsNone(got["close"])
+            self.assertEqual(got["price_receipts"], [])
+
+    def test_actual_snapshot_keeps_17_closes_and_catalogue_scenarios_separate(self):
+        result = model.evaluate_global_satellites_panoramic(ROOT, include_backtest=False)
+        rows = result["etfs"]
+        self.assertEqual(len(rows), 17)
+        self.assertTrue(all(len(row["sync_inav"]["close_receipts"]) == 2 for row in rows))
+        self.assertTrue(all(not row["sync_inav"]["nav_receipts"] for row in rows))
+        self.assertTrue(all(row["effective_premium_pct"] is None for row in rows))
+        self.assertEqual(sum(bool(row["sync_inav"]["indicative_iopv"]) for row in rows), 9)
+        self.assertEqual(sum(row["sync_inav"]["nav_anchor_source"] == "catalogue_date_only" for row in rows), 10)

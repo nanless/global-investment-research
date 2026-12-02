@@ -584,8 +584,14 @@ def _render_satellites_pane(gs: dict[str, Any] | None) -> str:
     etf_rows: list[str] = []
     for e in etfs:
         prem = e.get("effective_premium_pct")
-        nav_pending = bool((e.get("sync_inav") or {}).get("nav_pending"))
+        reference = e.get("sync_inav") or {}
+        nav_pending = bool(reference.get("nav_pending"))
         prem_txt = _fmt_signed(prem) if isinstance(prem, (int, float)) else ("待核" if nav_pending else "—")
+        indicative = reference.get("indicative_iopv") or {}
+        scenario = indicative.get("premium_pct")
+        if prem is None and isinstance(scenario, (int, float)):
+            label = "目录参考" if indicative.get("source_kind") == "catalogue_observation" else "未核参考"
+            prem_txt = f"待核（{label} {_fmt_signed(scenario)}）"
         alts = e.get("recommended_alternatives") or []
         alt_html = (
             f'<div class="causal-caveat">合规替代：{_esc(" / ".join(str(a) for a in alts))}</div>'
@@ -612,6 +618,7 @@ def _render_satellites_pane(gs: dict[str, Any] | None) -> str:
         "<thead><tr><th>区域指数</th><th>入模收盘与日期</th><th>基础估值</th><th>因果修正</th><th>修正后估值</th><th>5日80%区间</th><th>20日80%区间</th><th>综合判断</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(idx_rows)}</tbody></table></div>"
         f'<h4 class="gaa-subhead">二、{len(etfs)} 只非美与全球宽基 ETF（精准穿透国家权重 · 异步公允净值 · 费率税楔）</h4>'
+        '<div class="causal-caveat">表中标为目录参考的同刻净值缺少独立凭证，仅供观察。</div>'
         '<div class="table-wrap"><table class="data-table">'
         "<thead><tr><th>ETF / 通道</th><th>行情与日期</th><th>参考溢价</th><th>修正估值</th><th>5日80%区间</th><th>风控与操作灯</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(etf_rows)}</tbody></table></div>"
