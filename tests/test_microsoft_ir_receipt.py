@@ -1,8 +1,11 @@
 import datetime
-from io import BytesIO
+from contextlib import redirect_stdout
+from io import BytesIO, StringIO
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+import sys
 from unittest.mock import patch
 from zipfile import ZipFile
 
@@ -82,6 +85,13 @@ class MicrosoftIrReceiptTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "需有时区"):
             ir.verify(receipt, cutoff=parse("2026-12-03T02:00:02"))
         self.assertEqual(ir.verify(receipt, cutoff=parse("2026-12-03T02:00:02+08:00"))["ticker"], "MSFT")
+
+    def test_cli_accepts_utc_z_designator(self):
+        receipt = self.collect()
+        arguments = ["microsoft_ir_receipt.py", "verify", str(receipt), "--cutoff", "2026-12-02T18:00:02Z"]
+        with patch.object(sys, "argv", arguments), redirect_stdout(StringIO()) as output:
+            ir.main()
+        self.assertEqual(json.loads(output.getvalue())["ticker"], "MSFT")
 
     def test_unsafe_redirect_is_rejected_without_third_request(self):
         foreign = LOCATION.replace("cdn-dynmedia-1.microsoft.com", "elsewhere.example")
