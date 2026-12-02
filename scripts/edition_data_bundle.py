@@ -21,16 +21,24 @@ import xml.etree.ElementTree as ET
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from .gold_reader_review import snapshot_vix_status
     from .gir_core import canonical_dumps, now_cst_iso, read_json, safe_float
     from .models_v2 import ashare_valuation, global_all_assets
     from .providers import ashare_fundamentals, cboe, cffex, fiscal_data, fred, http as provider_http, lbma, regional_spillover
     from .state_transaction import state_read_lock
 else:  # pragma: no cover
+    from gold_reader_review import snapshot_vix_status
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from gir_core import canonical_dumps, now_cst_iso, read_json, safe_float
     from models_v2 import ashare_valuation, global_all_assets
     from providers import ashare_fundamentals, cboe, cffex, fiscal_data, fred, http as provider_http, lbma, regional_spillover
     from state_transaction import state_read_lock
+
+if __package__:
+    from .gir_core.calendars import target_open
+else:
+    from gir_core.calendars import target_open
+
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ECB_HIST_90D_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml"
@@ -44,9 +52,9 @@ LIVE_FRED_SERIES: tuple[str, ...] = (
 LIVE_CBOE_SERIES: tuple[str, ...] = ("VIX", "VIX9D", "VIX3M", "VIX6M", "VVIX", "SKEW")
 
 
-def parse_ecb_usdjpy_3d_evidence(xml_bytes: bytes, cutoff_iso: str) -> dict[str, Any]:
+def parse_ecb_usdjpy_3d_evidence(xml_bytes: bytes, cutoff_iso: str, *, received_at: str | None = None) -> dict[str, Any]:
     """Build exact market_risk_cards-compatible ECB USD/JPY 3-trading-day proof from ECB 90d XML."""
-    cutoff = datetime.fromisoformat(cutoff_iso)
+    cutoff = datetime.fromisoformat(cutoff_iso.replace("Z", "+00:00"))
     if cutoff.tzinfo is None:
         raise ValueError("cutoff_iso must include timezone offset")
     berlin = ZoneInfo("Europe/Berlin")
@@ -69,16 +77,23 @@ def parse_ecb_usdjpy_3d_evidence(xml_bytes: bytes, cutoff_iso: str) -> dict[str,
         if rates.get("USD") and rates.get("JPY"):
             by_day[d] = (Decimal(rates["USD"]), Decimal(rates["JPY"]))
 
-    ordered = sorted(by_day.keys(), reverse=True)
-    if len(ordered) < 4:
-        raise ValueError(f"ECB XML contains fewer than 4 observations on or before {max_day}")
-    end_day, start_day = ordered[0], ordered[3]
-    closed_dates: list[str] = []
+    expected, closed_dates = [], []
     probe = max_day
-    while probe >= start_day:
-        if probe.weekday() < 5 and probe not in by_day:
+    while len(expected) < 4:
+        if target_open(probe):
+            expected.append(probe)
+        elif probe.weekday() < 5:
             closed_dates.append(probe.isoformat())
         probe -= timedelta(days=1)
+    end_day, start_day = expected[0], expected[-1]
+    if end_day not in by_day:
+        raise ValueError(f"ECB latest expected observation unavailable: {end_day}")
+    if missing_days := [d.isoformat() for d in expected if d not in by_day]:
+        raise ValueError(f"ECB missing intervening observation: {', '.join(missing_days)}")
+    if received_at is not None:
+        receipt = datetime.fromisoformat(received_at.replace("Z", "+00:00"))
+        if receipt.utcoffset() is None or not datetime.combine(end_day, time(16), berlin) <= receipt <= cutoff:
+            raise ValueError("ECB acquisition time falls outside the cutoff")
 
     usd0, jpy0 = by_day[start_day]
     usd1, jpy1 = by_day[end_day]
@@ -87,16 +102,14 @@ def parse_ecb_usdjpy_3d_evidence(xml_bytes: bytes, cutoff_iso: str) -> dict[str,
     p0 = Decimal(str(start_price))
     p1 = Decimal(str(end_price))
     exact_change = float(100 * (p1 - p0) / p0)
-    avail = datetime.combine(end_day, time(16, 15), berlin)
-    if avail > cutoff:
-        avail = datetime.combine(end_day, time(16, 0), berlin)
-
     evidence: dict[str, Any] = {
         "source_url": ECB_HIST_90D_URL,
         "timezone": "Europe/Berlin",
         "local_time": "16:00",
         "price_type": "ECB official reference rate cross (EUR/JPY divided by EUR/USD)",
-        "available_at": avail.isoformat(),
+        "expected_release_at": datetime.combine(end_day, time(16), berlin).isoformat(),
+        "received_at": received_at,
+        "available_at": received_at,
         "start": {"date": start_day.isoformat(), "price": start_price},
         "end": {"date": end_day.isoformat(), "price": end_price},
     }
@@ -118,7 +131,7 @@ def fetch_ecb_usdjpy_3d_evidence(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Fetch official ECB 90-day reference XML and build exact 3-day USD/JPY proof."""
     raw, receipt = provider_http.fetch_bytes(ECB_HIST_90D_URL, timeout=timeout)
-    payload = parse_ecb_usdjpy_3d_evidence(raw, cutoff_iso or now_cst_iso())
+    payload = parse_ecb_usdjpy_3d_evidence(raw, cutoff_iso or receipt.received_at, received_at=receipt.received_at)
     return payload, receipt.as_dict()
 
 
@@ -288,6 +301,7 @@ def build_bundle(
             "dfii10_live_pct": safe_float(gold.get("dfii10_live_pct")),
             "dxy": safe_float(gold.get("dxy")),
             "vix_close": safe_float(gold.get("vix_close")),
+            "vix_quote_status": snapshot_vix_status(gold),
         },
         "markets": markets_summary,
         "cross_market_linkages": state.get("cross_market_linkages", {}),

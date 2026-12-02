@@ -35,6 +35,10 @@ else:  # pragma: no cover - script-dir top-level import
     import non_equity_credit as nec
     import non_equity_rates as ner
 
+if "." in __package__:
+    from ..gir_core.events import NON_DIRECTIONAL_STATES, news_status, policy_news, scheduled_events
+else:
+    from gir_core.events import NON_DIRECTIONAL_STATES, news_status, policy_news, scheduled_events
 from .factor_graph import RINGS, saturate_intensity
 from .non_equity_v2 import fit_ou_credit_spread
 
@@ -933,7 +937,7 @@ def extract_fixed_income_signals(
         })
 
     # 1) Primary source: policy_calendar.json events
-    for ev in pol_cal.get("events") or []:
+    for ev in scheduled_events(pol_cal, str(market_state.get("as_of_cst") or as_of_date.isoformat())):
         ev_date = str(ev.get("date_cst") or "")
         title = str(ev.get("title") or "")
         region = str(ev.get("region") or "")
@@ -967,7 +971,8 @@ def extract_fixed_income_signals(
     # for scheduled MOF/CGB auction dates (zero hardcoded calendar dates!)
     aux_texts: list[str] = [
         str(b.get("headline") or "") + " " + str(b.get("summary") or "")
-        for b in (pol_cal.get("policy_briefs") or [])
+        for b in policy_news(pol_cal, str(market_state.get("as_of_cst") or as_of_date.isoformat()))
+        if news_status(b) not in NON_DIRECTIONAL_STATES
     ]
     aux_texts.append(json.dumps(market_state.get("rates_bonds_core") or {}, ensure_ascii=False))
     aux_texts.append(json.dumps(market_state.get("policy_radars") or {}, ensure_ascii=False))

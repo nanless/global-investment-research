@@ -36,7 +36,8 @@ from pathlib import Path
 from typing import Any
 
 if __package__:
-    from . import equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
+    from . import gold_reader_review
+    from . import fund_observations, equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
     from . import edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
     from . import run_realtime_evaluation
     from .site_builder import (
@@ -46,17 +47,19 @@ if __package__:
         render_realtime_eval_panel,
         render_three_route_comparator,
     )
-    from .ah_dividends import parse_exchange_closes, parse_pair
+    from .edition_index_contract import GOLD_LABELS
+    from .ah_dividends import parse_exchange_closes, parse_pair, visible_hk_quotes, official_hk_visible
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
     from .quote_sessions import (
-        CASH_INDEX_MARKETS, CASH_QUOTE_SESSIONS, INDEX_CODE_ALIASES, INDEX_QUOTE_MARKETS,
+        CASH_INDEX_MARKETS, CASH_QUOTE_SESSIONS, MORNING_CLOSES, INDEX_CODE_ALIASES, INDEX_QUOTE_MARKETS,
         closing_quote_available as _closing_quote_available, extract_iso_date as _extract_iso_date,
         quote_timestamp, snapshot_quote_timing, valid_iso_date as _valid_iso_date,
     )
     from .source_links import is_https_source, policy_brief_links
     from .state_transaction import state_read_lock
 else:
-    import equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
+    import gold_reader_review
+    import fund_observations, equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
     import edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
     import run_realtime_evaluation
     from site_builder import (
@@ -66,10 +69,11 @@ else:
         render_realtime_eval_panel,
         render_three_route_comparator,
     )
-    from ah_dividends import parse_exchange_closes, parse_pair
+    from edition_index_contract import GOLD_LABELS
+    from ah_dividends import parse_exchange_closes, parse_pair, visible_hk_quotes, official_hk_visible
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
     from quote_sessions import (
-        CASH_INDEX_MARKETS, CASH_QUOTE_SESSIONS, INDEX_CODE_ALIASES, INDEX_QUOTE_MARKETS,
+        CASH_INDEX_MARKETS, CASH_QUOTE_SESSIONS, MORNING_CLOSES, INDEX_CODE_ALIASES, INDEX_QUOTE_MARKETS,
         closing_quote_available as _closing_quote_available, extract_iso_date as _extract_iso_date,
         quote_timestamp, snapshot_quote_timing, valid_iso_date as _valid_iso_date,
     )
@@ -2121,7 +2125,7 @@ def render_daily_disclosure(
         sum_title = f"历史档案口径说明（{date_str} {session_label}）"
         body_inner = (
             '<div class="caveat-item sev-info">'
-            '<div class="caveat-title">历史原刊如实归档，绝不事后改写</div>'
+            '<div class="caveat-title">按刊期保留观测与缺口，校订页列明首发原文和版本</div>'
             f'<div class="caveat-detail">本页完整保留 {esc(date_str)} {esc(session_label)} 发刊时的真实官方观测口径与当时挂账状态。最新实盘锚与后续挂账核销请前往查阅本期最新日报或公开记分卡。</div>'
             "</div>"
             '<div class="disclosure-policy-links">'
@@ -3279,6 +3283,7 @@ def render_page_shell(
   {cmd_palette_html}
   {toc_drawer_html}
   {chart_modal_html}
+  <script src="{base_prefix}assets/watch-catalog.js" defer></script>
   {kline_script_tag}<script src="{base_prefix}assets/app.js" defer></script>
 </body>
 </html>
@@ -4321,6 +4326,7 @@ def build_channel_detail_page(
     research_summary: str = "",
     realtime_eval: dict[str, Any] | None = None,
     usd_cny: float | None = None,
+    fx_observation: str = "",
     kline_manifest: dict[str, Any] | None = None,
     as_of_cst: str = "",
     calendar_overrides: list[dict] | None = None,
@@ -4537,7 +4543,7 @@ def build_channel_detail_page(
     )
     qdii_compare_html = (
         _render_qdii_comparison_section(channels_data, compact=False)
-        + render_three_route_comparator(usd_cny=usd_cny)
+        + render_three_route_comparator(usd_cny=usd_cny, fx_observation=fx_observation)
         if cid == "qdii_mrf"
         else ""
     )
@@ -4993,12 +4999,12 @@ _MULTI_INDEX_SPECS: dict[str, tuple[dict[str, Any], ...]] = {
         {"id": "etf_XLRE", "code": "XLRE", "name": "美股REITs XLRE", "short": "美REITs", "tier": "海外不动产", "prefix": "$", "suffix": "", "fmt": ".2f"},
     ),
     "gold": (
-        {"id": "cmd_XAU", "code": "XAU", "name": "伦敦现货黄金", "short": "现货黄金", "tier": "国际现货", "prefix": "$", "suffix": "", "fmt": ",.2f"},
-        {"id": "cmd_GC", "code": "GC", "name": "COMEX黄金", "short": "COMEX金", "tier": "国际期金", "prefix": "$", "suffix": "", "fmt": ",.2f"},
-        {"id": "cmd_AU0", "code": "AU0", "name": "沪金主力", "short": "沪金主力", "tier": "国内期金", "prefix": "¥", "suffix": "", "fmt": ",.2f"},
-        {"id": "cmd_Au9999", "code": "Au99.99", "name": "上金所Au99.99", "short": "Au99.99", "tier": "国内现货", "prefix": "¥", "suffix": "", "fmt": ",.2f"},
-        {"id": "cmd_XAG", "code": "XAG", "name": "伦敦现货银", "short": "伦敦现货银", "tier": "国际白银", "prefix": "$", "suffix": "", "fmt": ",.2f"},
-        {"id": "cmd_AG0", "code": "AG0", "name": "沪银主力", "short": "沪银主力", "tier": "国内白银", "prefix": "¥", "suffix": "", "fmt": ",.0f"},
+        {"id": "cmd_XAU", "code": "XAU", "name": "伦敦现货黄金", "short": "现货黄金", "tier": GOLD_LABELS["cmd_XAU"], "prefix": "$", "suffix": "", "fmt": ",.2f"},
+        {"id": "cmd_GC", "code": "GC", "name": "COMEX黄金", "short": "COMEX金", "tier": GOLD_LABELS["cmd_GC"], "prefix": "$", "suffix": "", "fmt": ",.2f"},
+        {"id": "cmd_AU0", "code": "AU0", "name": "沪金主力", "short": "沪金主力", "tier": GOLD_LABELS["cmd_AU0"], "prefix": "¥", "suffix": "", "fmt": ",.2f"},
+        {"id": "cmd_Au9999", "code": "Au99.99", "name": "上金所Au99.99", "short": "Au99.99", "tier": GOLD_LABELS["cmd_Au9999"], "prefix": "¥", "suffix": "", "fmt": ",.2f"},
+        {"id": "cmd_XAG", "code": "XAG", "name": "伦敦现货银", "short": "伦敦现货银", "tier": GOLD_LABELS["cmd_XAG"], "prefix": "$", "suffix": "", "fmt": ",.2f"},
+        {"id": "cmd_AG0", "code": "AG0", "name": "沪银主力", "short": "沪银主力", "tier": GOLD_LABELS["cmd_AG0"], "prefix": "¥", "suffix": "", "fmt": ",.0f"},
     ),
     "macro": (
         {"id": "cmd_OIL", "code": "BRN", "name": "布伦特原油", "short": "布伦特原油", "tier": "能源通胀", "prefix": "$", "suffix": "", "fmt": ".2f"},
@@ -5181,7 +5187,8 @@ def _resolve_multi_index_groups(
                             local = observed_at.astimezone(timezone(timedelta(hours=8)))
                             quote_detail = "北京时间 " + local.strftime("%Y-%m-%d %H:%M:%S")
                     elif status == "午盘":
-                        quote_detail = "11:30 早盘收"
+                        morning_close = MORNING_CLOSES.get(stock_market)
+                        quote_detail = morning_close.strftime("%H:%M 早盘收") if morning_close else "早盘收"
                     if is_vix_history:
                         source = "Cboe 历史日线"
                         previous_day = _valid_iso_date(override.get("previous_observation_date"))
@@ -5402,6 +5409,9 @@ def _render_crisis_ribbon(
 
 def _render_idx_tile(row: dict[str, Any], tab_key: str) -> str:
     chg, unit = _quote_move(row)
+    quote_label = row["code"]
+    if row.get("id") in GOLD_LABELS and tab_key == "gold_macro":
+        quote_label = f'{row["code"]} · {GOLD_LABELS[row["id"]]}'
     if chg is not None:
         arrow, c_cls = ("▲", "chg-up") if chg > 0 else (("▼", "chg-dn") if chg < 0 else ("持平", ""))
         chg_html = f'<span class="idx-tile-chg {c_cls}">{arrow} {chg:+.2f}{unit}</span>'
@@ -5411,7 +5421,7 @@ def _render_idx_tile(row: dict[str, Any], tab_key: str) -> str:
         f'<button type="button" class="idx-tile" data-kline-jump="{esc(row["id"])}" '
         f'data-kline-tab="{esc(tab_key)}" title="点击查看 {esc(row["name"])} 交互 K 线">'
         f'<span class="idx-tile-top"><span class="idx-tile-name">{esc(row["short"])}</span>'
-        f'<span class="idx-tile-code">{esc(row["code"])}</span></span>'
+        f'<span class="idx-tile-code">{esc(quote_label)}</span></span>'
         f'<span class="idx-tile-bot"><span class="idx-tile-val">{esc(row["value_disp"])}</span>{chg_html}</span>'
         f'<span class="sec-sub">{esc(_quote_provenance(row))}</span>'
         "</button>"
@@ -5541,6 +5551,27 @@ def _render_daily_kline_strip(
     )
 
 
+def _personal_fx_quote(eq_state: dict) -> tuple[float | None, str]:
+    """Use a dated onshore observation shared by all personal RMB/USD calculators."""
+    rates = (eq_state.get("cross_market_linkages") or {}).get("rates_fx_chain") or {}
+    try:
+        cutoff = datetime.fromisoformat(str(eq_state.get("as_of_cst") or ""))
+    except ValueError:
+        return None, ""
+    if cutoff.tzinfo is None:
+        return None, ""
+    local = cutoff.astimezone(timezone(timedelta(hours=8)))
+    for field, date_field, clock, label in (
+        ("usd_cny_1630", "usd_cny_1630_date", "16:30", "在岸收盘"),
+        ("cfets_cny_fixing", "cfets_fixing_date", "09:15", "CFETS 中间价"),
+    ):
+        value = _positive_quote(rates.get(field))
+        day = _valid_iso_date(rates.get(date_field))
+        if value and day and (day, clock) <= (local.date().isoformat(), local.strftime("%H:%M")):
+            return value, f"{day} {label}"
+    return None, ""
+
+
 def _render_wallet_calculator(
     gold_snap: dict[str, Any], eq_state: dict[str, Any], kline_manifest: dict[str, Any] | None = None,
 ) -> str:
@@ -5563,7 +5594,10 @@ def _render_wallet_calculator(
         and (short_bond_quote.get("code"), short_bond_quote.get("currency")) == ("511360", "CNY")
         and bool(quote_date)
     )
+    usd_cny, fx_observation = _personal_fx_quote(eq_state)
     payload = {
+        "usd_cny": usd_cny,
+        "fx_observation": fx_observation,
         "gold_new_buy_allowed": gold_allowed,
         "eq_cap_pct": a_cap,
         "gold_cap_pct": 10,
@@ -5624,7 +5658,8 @@ def _render_wallet_calculator(
         '<div class="wcalc-rules-title">⚙️ 自动触发风控纪律（随金额与大盘实时联动）</div>'
         '<ul class="wcalc-rules-list" data-wcalc-rules="1"></ul>'
         "</div>"
-        f'<script id="wallet-calc-data" type="application/json">{safe_json}</script>'
+        + gold_reader_review.render_gold_rule_summary(str((gold_snap or {}).get("edition_id") or ""))
+        + f'<script id="wallet-calc-data" type="application/json">{safe_json}</script>'
         "</div>"
     )
 
@@ -5747,6 +5782,7 @@ def _build_ah_matrix_payload(
 
     rows: list[dict[str, Any]] = []
     seen_pairs: set[tuple[str, str]] = set()
+    retained = visible_hk_quotes(REPO_ROOT, edition_id, as_of_cst, calendar_overrides) if edition_id and as_of_cst else {}
     for bm in ah_benchmarks or []:
         if not isinstance(bm, dict):
             continue
@@ -5767,6 +5803,13 @@ def _build_ah_matrix_payload(
         a_quote = by_kline_id.get(cand_a_sym, {})
         h_quote = by_kline_id.get(cand_h_sym, {})
         exchange_quotes = parse_exchange_closes(bm, evidence_day)
+        if as_of_cst and edition_id:
+            official = (bm.get("exchange_closes") or {}).get("h") or {}
+            if not official_hk_visible(official, as_of_cst, calendar_overrides):
+                exchange_quotes.pop("h", None)
+                h_quote = retained.get(h_cd) or {}
+                if h_quote:
+                    exchange_quotes["h"] = h_quote
         if exchange_quotes.get("a", {}).get("latest_date") == fx_date:
             a_quote = exchange_quotes["a"]
         if exchange_quotes.get("h", {}).get("latest_date") == fx_date:
@@ -5797,8 +5840,18 @@ def _build_ah_matrix_payload(
             and h_cny is not None and h_cny > 0
             and a_quote.get("currency") == "CNY" and h_quote.get("currency") == "HKD"
         )
+        def usable(side, day, quote, value):
+            market, currency = ("a-share", "CNY") if side == "a" else ("hk-stock", "HKD")
+            return bool(day == fx_date and quote_day and (not cutoff_iso or day <= cutoff_iso)
+                        and not quote.get("stale", True) and quote.get("currency") == currency
+                        and value is not None and value > 0
+                        and (not as_of_cst or _closing_quote_available(day, market, as_of_cst, calendar_overrides)))
+
+        a_ready = usable("a", a_date, a_quote, a_close)
+        h_ready = usable("h", h_date, h_quote, h_close)
         prem = _safe_float((a_close / h_cny - 1) * 100) if paired_quotes else None
         a_div = h_div = None
+        dividend_cash = {}
         dividend_sources: dict[str, list[str]] = {}
         dividend_basis = "股息公告待核"
         dividend_period = ""
@@ -5817,6 +5870,8 @@ def _build_ah_matrix_payload(
                     a_div = h_div = None
                     dividend_period = f"{a_cash.start} 至 {a_cash.end}"
                     dividend_sources = {"a": list(a_cash.sources), "h": list(h_cash.sources)}
+                    dividend_cash = {"a": {"amount": a_cash.amount, "currency": "CNY"},
+                                     "h": {"amount": h_cash.amount, "currency": "CNY" if h_cash.southbound_cny else "HKD"}}
                     no_cash = a_cash.amount == h_cash.amount == 0
                     h_not_eligible = h_cash.unavailable_status is not None
                     h_local_cash = not (h_cash.southbound_cny or no_cash or h_not_eligible)
@@ -5835,13 +5890,19 @@ def _build_ah_matrix_payload(
                         dividend_basis = f"普通现金股息 · {dividend_period} · H 股按港股通人民币分派"
                     if no_cash:
                         a_div = h_div = 0.0
-                    elif paired_quotes and last_publication <= quote_day <= evidence_day:
+                    elif quote_day and last_publication <= quote_day <= evidence_day:
                         h_reference_price = h_cny if h_cash.southbound_cny else h_close
-                        a_div = _safe_float(a_cash.amount / a_close * 100)
-                        if h_cash.amount is not None:
+                        if a_ready:
+                            a_div = _safe_float(a_cash.amount / a_close * 100)
+                        if h_ready and h_reference_price and h_cash.amount is not None:
                             h_div = _safe_float(h_cash.amount / h_reference_price * 100)
                     if a_div is None or (h_div is None and not h_not_eligible):
                         dividend_basis += " · 收益率待核"
+        if dividend_cash and not paired_quotes:
+            amounts = [f"{side.upper()} 每股 {leg['amount']:g} {leg['currency']}" for side, leg in dividend_cash.items()
+                       if leg["amount"] is not None]
+            if amounts:
+                dividend_basis += " · 公告现金分派：" + "、".join(amounts)
         withholding_needs_review = (
             bm.get("requires_withholding_check") is True
             or bm.get("is_red_chip_28") is True
@@ -5852,6 +5913,8 @@ def _build_ah_matrix_payload(
         h_tax_pending = bool(withholding_needs_review and dividend_sources and not (h_local_cash or no_cash or h_not_eligible))
         if h_tax_pending:
             dividend_basis += " · 源头代扣待核"
+        if h_tax is not None:
+            dividend_basis += " · 港股通境内个人预扣测算，实际净到账以扣缴凭证核实"
         h_net = h_div * (1.0 - h_tax / 100.0) if h_div is not None and h_tax is not None else None
         spread = (
             round(h_net - a_div, 2)
@@ -5892,8 +5955,8 @@ def _build_ah_matrix_payload(
                 "h_key": f"hk-stock:{h_cd}" if h_st else "",
                 "a_sym_id": cand_a_sym if cand_a_sym in by_kline_id else "",
                 "h_sym_id": cand_h_sym if cand_h_sym in by_kline_id else "",
-                "a_price": f"{a_close:g} 元" if paired_quotes else "—",
-                "h_price": f"{h_close:g} 港元" if paired_quotes else "—",
+                "a_price": f"{a_close:g} 元" if a_ready and (paired_quotes or edition_id) else "—",
+                "h_price": f"{h_close:g} 港元" if h_ready and (paired_quotes or edition_id) else "—",
                 "quote_date": fx_date if paired_quotes else "",
                 "quote_urls": {
                     side: quote["source_url"] for side, quote in exchange_quotes.items()
@@ -5905,6 +5968,7 @@ def _build_ah_matrix_payload(
                 },
                 "quote_source": (
                     f"A {_kline_source_label(a_quote.get('provider'))} · H {_kline_source_label(h_quote.get('provider'))}"
+                    + (f"（留存报价行，取回于 {h_quote['received_at']}）" if h_quote.get("line_sha256") else "")
                     if paired_quotes else ""
                 ),
                 "ah_premium_pct": round(prem, 1) if prem is not None else None,
@@ -5919,6 +5983,11 @@ def _build_ah_matrix_payload(
                 "net_div_spread": spread,
                 "dividend_period": dividend_period,
                 "dividend_sources": dividend_sources,
+                "cash_per_share": dividend_cash,
+                "a_quote_date": a_date if a_ready else "",
+                "h_quote_date": h_date if h_ready else "",
+                "tax_assumption": "港股通境内个人按披露的分派口径测算，实际到账请核对扣缴凭证。离岸账户另按税务身份申报。",
+
                 "dividend_basis": dividend_basis,
                 "verdict_label": v_lbl,
                 "verdict_tone": v_tone,
@@ -6173,18 +6242,18 @@ def build_charts_page(
           <kbd class="kbd-hint" aria-hidden="true">/</kbd>
         </div>
         <div class="kline-group-tabs" role="tablist" aria-label="标的分类">
-          <button type="button" role="tab" aria-selected="true" class="filter-pill active" data-chart-group="a_index">A股指数(12)</button>
-          <button type="button" role="tab" aria-selected="false" class="filter-pill" data-chart-group="hk_index">港股指数(5)</button>
-          <button type="button" role="tab" aria-selected="false" class="filter-pill" data-chart-group="us_index">美股指数(8)</button>
-          <button type="button" role="tab" aria-selected="false" class="filter-pill" data-chart-group="non_us_global">日欧台韩印非美</button>
-          <button type="button" role="tab" aria-selected="false" class="filter-pill" data-chart-group="bonds_reits">中美债市与REITs</button>
-          <button type="button" role="tab" aria-selected="false" class="filter-pill" data-chart-group="gold_macro">黄金大宗汇率</button>
-          <button type="button" role="tab" aria-selected="false" class="filter-pill" data-chart-group="etfs">重点ETF</button>
-          <button type="button" role="tab" aria-selected="false" class="filter-pill" data-chart-group="stocks">{esc(stock_tab_lbl)}</button>
-          <button type="button" role="tab" aria-selected="false" class="filter-pill" data-chart-group="watchlist">★ 我的自选</button>
+          <button type="button" role="tab" aria-selected="true" class="filter-pill active" id="chart-tab-a_index" tabindex="0" aria-controls="kline-symbol-list" data-chart-group="a_index">A股指数(12)</button>
+          <button type="button" role="tab" aria-selected="false" class="filter-pill" id="chart-tab-hk_index" tabindex="-1" aria-controls="kline-symbol-list" data-chart-group="hk_index">港股指数(5)</button>
+          <button type="button" role="tab" aria-selected="false" class="filter-pill" id="chart-tab-us_index" tabindex="-1" aria-controls="kline-symbol-list" data-chart-group="us_index">美股指数(8)</button>
+          <button type="button" role="tab" aria-selected="false" class="filter-pill" id="chart-tab-non_us_global" tabindex="-1" aria-controls="kline-symbol-list" data-chart-group="non_us_global">日欧台韩印非美</button>
+          <button type="button" role="tab" aria-selected="false" class="filter-pill" id="chart-tab-bonds_reits" tabindex="-1" aria-controls="kline-symbol-list" data-chart-group="bonds_reits">中美债市与REITs</button>
+          <button type="button" role="tab" aria-selected="false" class="filter-pill" id="chart-tab-gold_macro" tabindex="-1" aria-controls="kline-symbol-list" data-chart-group="gold_macro">黄金大宗汇率</button>
+          <button type="button" role="tab" aria-selected="false" class="filter-pill" id="chart-tab-etfs" tabindex="-1" aria-controls="kline-symbol-list" data-chart-group="etfs">重点ETF</button>
+          <button type="button" role="tab" aria-selected="false" class="filter-pill" id="chart-tab-stocks" tabindex="-1" aria-controls="kline-symbol-list" data-chart-group="stocks">{esc(stock_tab_lbl)}</button>
+          <button type="button" role="tab" aria-selected="false" class="filter-pill" id="chart-tab-watchlist" tabindex="-1" aria-controls="kline-symbol-list" data-chart-group="watchlist">★ 我的自选</button>
         </div>
         <div class="kline-list-meta" id="kline-list-count">共 {len(static_rows)} 项核心基准</div>
-        <div class="kline-symbol-list" id="kline-symbol-list">{"".join(static_rows)}</div>
+        <div class="kline-symbol-list" id="kline-symbol-list" role="tabpanel" aria-labelledby="chart-tab-a_index">{"".join(static_rows)}</div>
       </aside>
 
       <div class="kline-terminal-main" id="kline-terminal-stage">
@@ -6260,11 +6329,17 @@ def _policy_brief_display(brief: dict[str, Any]) -> dict[str, str]:
     day = _pcal_pick(brief, "date_cst", "timestamp_cst", default="日期待核")
     clock = _pcal_pick(brief, "time_cst")
     stamp = f"{day} {clock}" if clock and clock not in day else day
+    summary = _pcal_pick(brief, "summary", "plain_takeaway", "plain_chinese", "plain_summary",
+                         "beginner_summary", default="持续跟踪官方口径与落地节奏。")
+    if brief.get("id") == "us_rates_oil96_premarket_ai_20261202e":
+        summary += (
+            " 复核说明：所附链接覆盖波动率、迈威尔财报及 ADP 公布入口。"
+            "文中油价、美债、盘前个股报价及航运推升油价的解释，各自还需补直接出处。"
+        )
     return {
         "attribution": f"{authority} · {stamp}",
         "headline": _pcal_pick(brief, "headline", "title", default="重要市场动态"),
-        "summary": _pcal_pick(brief, "summary", "plain_takeaway", "plain_chinese", "plain_summary", "beginner_summary",
-                              default="持续跟踪官方口径与落地节奏。"),
+        "summary": summary,
     }
 
 
@@ -10948,6 +11023,7 @@ def build_scorecard_page(
     verify_banner_html: str = "",
     edition_research_html: str = "",
 ) -> str:
+    edition_research_html += equity_accuracy_page.published_equity_accuracy.render_rolling_scorecard(REPO_ROOT)
     eq_sc_raw_md = (EQUITY_DIR / "daily" / "SCORECARD.md").read_text(encoding="utf-8")
     gd_sc_raw_md = (GOLD_DIR / "daily" / "SCORECARD.md").read_text(encoding="utf-8")
     sc_stats = parse_scorecard_stats(gd_sc_raw_md, eq_sc_raw_md)
@@ -11437,13 +11513,6 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             policy_calendar_data = None
 
-    all_chs: list[dict[str, Any]] = (
-        [c for c in (channels_data.get("channels") or []) if isinstance(c, dict) and str(c.get("id", "")).strip()]
-        if isinstance(channels_data, dict)
-        else []
-    )
-    ch_total = len(all_chs)
-    etf_total = len((etf_data or {}).get("etfs") or []) if isinstance(etf_data, dict) else 0
     default_dossier_date = (
         str((dossiers_data or {}).get("as_of_date") or "").strip()
         or str(eq_state.get("as_of_cst") or "").strip()[:10]
@@ -11537,6 +11606,46 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                 json.dumps(clock, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
             )
 
+    stock_members = {f"stk_{s['code']}": s for s in stocks}
+    fund_members = {f"etf_{e['code']}": e for e in (etf_data or {}).get("etfs", [])}
+    watch_catalog = {}
+    for item in (kline_manifest or {}).get("catalog", []):
+        symbol = item["id"]
+        stock = stock_members.get(symbol)
+        fund = fund_members.get(symbol)
+        member = stock or fund or {}
+        domicile = member.get("domicile") or ""
+        if fund and not domicile:
+            if fund.get("channel") == "爱尔兰UCITS":
+                domicile = "IE"
+            elif "美国设立" in str(fund.get("tax_and_rules", "")):
+                domicile = "US"
+        watch_catalog[symbol] = {
+            "kind": "stock" if stock else "etf" if fund else "index",
+            "gold": bool(member.get("gold_locked") or member.get("is_gold_locked")
+                         or symbol in {"cmd_XAU", "cmd_GC", "cmd_AU0", "cmd_Au9999", "cmd_AuTD"}),
+            "domicile": domicile,
+            "us_listing": member.get("market") == "us-stock" or member.get("channel") == "离岸美股",
+        }
+    (out_dir / "assets/watch-catalog.js").write_text(
+        "window.GIRWatchCatalog=" + json.dumps(watch_catalog, ensure_ascii=True, separators=(",", ":")) + ";",
+        encoding="utf-8",
+    )
+    fund_day = str(eq_state.get("as_of_cst", ""))[:10]
+    if etf_data:
+        etf_data = {**etf_data, "etfs": [fund_observations.fund_view(row, fund_day, eq_state.get("as_of_cst")) for row in etf_data["etfs"]]}
+    channels_data = fund_observations.channels_view(
+        channels_data, (etf_data or {}).get("etfs", []),
+        kline_manifest if kline_manifest and kline_manifest.get("edition_id") == eq_state.get("edition_id") else {},
+        fund_day, eq_state.get("as_of_cst"),
+    )
+    all_chs: list[dict[str, Any]] = (
+        [c for c in (channels_data.get("channels") or []) if isinstance(c, dict) and str(c.get("id", "")).strip()]
+        if isinstance(channels_data, dict)
+        else []
+    )
+    ch_total = len(all_chs)
+    etf_total = len((etf_data or {}).get("etfs") or []) if isinstance(etf_data, dict) else 0
     _align_screener_quotes(
         stocks,
         kline_manifest if isinstance(kline_manifest, dict) and kline_manifest.get("edition_id") == eq_state.get("edition_id") else {},
@@ -11589,13 +11698,15 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
     R.gold_report.REPORT_SHORT_DATE = str(g_snap_master.get("as_of_short", ""))
     g_cover = R.gold_report.build_cover_html()
     g_body_raw, _ = R.gold_report.convert_md_to_html_body(
-        normalize_relative_md_links(protect_backticked_comments(_clean_soft_filenames(gold_md))),
+        normalize_relative_md_links(protect_backticked_comments(_clean_soft_filenames(
+            gold_reader_review.reviewed_master_markdown(gold_md, g_snap_master)
+        ))),
         docx_mode=False,
     )
     g_body, g_toc, g_charts = sanitize_and_extract_toc(
         g_body_raw, base_prefix="../", slug_map=slug_map, ctx_market="gold"
     )
-    g_body = inject_glossary_tips(g_body)
+    g_body = gold_reader_review.render_gold_master_review(g_snap_master, gold_md) + inject_glossary_tips(g_body)
     g_read_min = estimate_reading_minutes(g_body)
     g_footer = (
         f"本报告（数据基线 {R.gold_report.REPORT_TIMESTAMP}）数据均经多源官方数据库核验；"
@@ -11979,7 +12090,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         hkd_cny_mid_date = cfets_d
     else:
         hkd_cny_mid_date = ""
-    usd_cny_live = _safe_float(rates_obj.get("usd_cny_night")) or _safe_float(rates_obj.get("usd_cny_1630")) or _safe_float(rates_obj.get("cfets_cny_fixing"))
+    usd_cny_live, fx_observation = _personal_fx_quote(eq_state)
     ah_matrix = _build_ah_matrix_payload(
         ah_benchmarks, stocks, kline_manifest=kline_manifest,
         hkd_cny_mid=hkd_cny_mid, fx_date=hkd_cny_mid_date,
@@ -12032,7 +12143,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         channel_count=ch_total, channels_list=all_chs, etf_count=etf_total,
         total_kline_count=total_kline_cnt, gold_red_light=gold_tier0_locked,
         content_html=(
-            equity_accuracy_page.render(REPO_ROOT)
+            equity_accuracy_page.render(REPO_ROOT, assets_dir=out_dir / "assets/accuracy")
             + render_realtime_eval_panel(realtime_eval_report, compact=False)
         ),
     )
@@ -12155,7 +12266,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                 total_kline_count=total_kline_cnt,
                 footer_ts=str(channels_data.get("as_of_label") or eq_as_of_disp),
                 gold_red_light=gold_tier0_locked,
-                content_html=build_channel_detail_page(ch, all_chs, channels_data, etf_data=etf_data, research_summary=non_equity_page.channel_summary(product_by_id[cid], "../"), realtime_eval=realtime_eval_report, usd_cny=usd_cny_live, kline_manifest=kline_manifest, as_of_cst=str(eq_state.get("as_of_cst") or ""), calendar_overrides=eq_state.get("calendar_overrides")),
+                content_html=build_channel_detail_page(ch, all_chs, channels_data, etf_data=etf_data, research_summary=non_equity_page.channel_summary(product_by_id[cid], "../"), realtime_eval=realtime_eval_report, usd_cny=usd_cny_live, fx_observation=fx_observation, kline_manifest=kline_manifest, as_of_cst=str(eq_state.get("as_of_cst") or ""), calendar_overrides=eq_state.get("calendar_overrides")),
             )
             (out_dir / "channels" / f"{cid}.html").write_text(detail_html, encoding="utf-8")
             channel_detail_pages += 1
@@ -12183,7 +12294,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                 as_of_cst=str(eq_state.get("as_of_cst") or ""),
                 calendar_overrides=eq_state.get("calendar_overrides"),
             )
-            + render_three_route_comparator(compact=True, usd_cny=usd_cny_live)
+            + render_three_route_comparator(compact=True, usd_cny=usd_cny_live, fx_observation=fx_observation)
             + '<div class="page-verify-bar no-print"><a class="btn btn-sm" href="non-equity-research.html#funds">核对基金收盘与正式净值的日期和价差 →</a></div>'
         ),
     )

@@ -6,9 +6,8 @@ import math
 from typing import Any, Sequence
 
 from .multifactor_ridge import fit_ridge
-from .scoring import crps_from_quantiles, crps_gaussian, diebold_mariano
+from .scoring import QUANTILE_LEVELS, QUANTILE_SCORE_VERSION, crps_from_quantiles, gaussian_quantile_score, diebold_mariano
 
-QUANTILE_LEVELS: tuple[float, ...] = (0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95)
 # Unit-variance Student-t (df=6, scale=sqrt(4/6)) quantiles for small-effective-block prior shrinkage.
 _T6_UNIT_QUANTILES: dict[float, float] = {
     0.05: -1.5865,
@@ -148,6 +147,7 @@ def walkforward_conformal_risk_cone(
     cov80_hits = 0
     cov90_hits = 0
     eval_count = 0
+    latest_base_sigma = 0.0
     latest_sigma_hat = 0.0
     latest_weights: list[float] | None = None
 
@@ -180,6 +180,7 @@ def walkforward_conformal_risk_cone(
         trailing_h_vol = math.sqrt(max(1e-8, horizon * (sum(rv[t - 21 : t + 1]) / 22.0)))
         sigma_hat = max(0.25 * trailing_h_vol, min(3.0 * trailing_h_vol, pred_vol))
 
+        latest_base_sigma = sigma_hat
         # Optional live implied-vol anchor blend on final bar (e.g. VIX / VHSI)
         if t == n - 1 and implied_vol_ann_pct is not None and implied_vol_ann_pct > 0:
             iv_h = (implied_vol_ann_pct / 100.0) * math.sqrt(horizon / 252.0)
@@ -200,7 +201,7 @@ def walkforward_conformal_risk_cone(
                 sd_20 = math.sqrt(
                     max(1e-8, sum((r - mu_20) ** 2 for r in past_20) / max(1, len(past_20) - 1))
                 )
-                crps_b = crps_gaussian(realized_r, 0.0, sd_20 * math.sqrt(horizon))
+                crps_b = gaussian_quantile_score(realized_r, 0.0, sd_20 * math.sqrt(horizon))
                 crps_model_list.append(crps_m)
                 crps_bench_list.append(crps_b)
                 hit80_flag = q_map[0.10] <= realized_r <= q_map[0.90]
@@ -222,6 +223,21 @@ def walkforward_conformal_risk_cone(
     }
     cvar05_pct = round((math.exp(cvar05_z * latest_sigma_hat) - 1.0) * 100.0, 3)
 
+    overlay = None
+    if implied_vol_ann_pct is not None and implied_vol_ann_pct > 0:
+        overlay = {
+            "method": "live-vol-blend-30-v1",
+            "implied_vol_ann_pct": implied_vol_ann_pct,
+            "weight": 0.30,
+            "base_cone_return_pct": {
+                f"p{int(q * 100):02d}": round(math.expm1(z * latest_base_sigma) * 100.0, 3)
+                for q, z in live_qz.items()
+            },
+            "horizon_sessions": horizon,
+            "samples": 0,
+            "score": None,
+            "status": "unvalidated",
+        }
     dm = (
         diebold_mariano(crps_model_list, crps_bench_list, horizon=horizon)
         if len(crps_model_list) >= 5
@@ -230,12 +246,17 @@ def walkforward_conformal_risk_cone(
 
     return {
         "as_of_date": str(bars[-1][0]),
+        "base_forecast_ann_vol_pct": round(latest_base_sigma * math.sqrt(252.0 / horizon) * 100.0, 2),
+        "live_overlay": overlay,
         "horizon_sessions": horizon,
         "forecast_h_vol_pct": round(latest_sigma_hat * 100.0, 3),
         "forecast_ann_vol_pct": round(latest_sigma_hat * math.sqrt(252.0 / horizon) * 100.0, 2),
         "cone_return_pct": live_quantiles_pct,
         "cvar_05_pct": cvar05_pct,
         "evaluation": {
+            "method": QUANTILE_SCORE_VERSION,
+            "forecast": "price_only",
+            "benchmark": "zero_drift_trailing_20_return_vol",
             "samples": eval_count,
             "mean_crps_model": round(sum(crps_model_list) / eval_count, 6) if eval_count else None,
             "mean_crps_bench": round(sum(crps_bench_list) / eval_count, 6) if eval_count else None,

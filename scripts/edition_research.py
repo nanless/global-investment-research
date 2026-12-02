@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import contextlib
 import fcntl
 from datetime import date, datetime, timedelta
 from hashlib import sha256
 import json
+import os
+import signal
 from pathlib import Path
 import re
 import subprocess
@@ -236,7 +238,7 @@ def check_attempts(root, edition, *, state=None):
     pending = []
     for step in steps_for(edition):
         doc = read_record(root, edition, step)
-        if not doc or (doc["attempts"][-1]["status"] != "ok"
+        if needs_resume(doc) or (doc["attempts"][-1]["status"] != "ok"
                        and (step in REQUIRED_LOCAL or not caveat_for(state, step))):
             pending.append(step)
     if pending:
@@ -322,7 +324,16 @@ def step_lock(root, step):
         yield
 
 
-def execute(root, edition, step, *, retry=False):
+RESUMABLE = 75
+
+
+def needs_resume(record):
+    return not record or record["attempts"][-1].get("interrupted_by_budget") is True
+
+
+def execute(root, edition, step, *, retry=False, deadline=None):
+    if deadline is not None and time.monotonic() >= deadline:
+        return RESUMABLE
     with step_lock(root, step):
         old = read_record(root, edition, step)
         if not retry and old and old["attempts"][-1]["status"] == "ok":
@@ -338,15 +349,26 @@ def execute(root, edition, step, *, retry=False):
         cmd = commands(edition, start, state, root=root)[step]
         sealed_dirs = {"inventory": "edition_inventory", "filings": "edition_disclosures"}
         if step in sealed_dirs and (root / MARKET.parent / sealed_dirs[step] / edition / "latest.json").is_file():
-            cmd[1] = "check"
+            if step == "filings" and retry:
+                cmd.append("--retry-missing")
+            else:
+                cmd[1] = "check"
         with tempfile.TemporaryFile() as log:
-            try:
-                result = subprocess.run([sys.executable, str(root / "scripts" / cmd[0]), *cmd[1:]],
-                                        cwd=root, stdout=log, stderr=subprocess.STDOUT, timeout=240)
-                returncode = result.returncode
-            except subprocess.TimeoutExpired:
-                returncode = 124
-                log.write("单项采集超过 240 秒，本次已停止。".encode())
+            remaining = 240.0 if deadline is None else min(240.0, deadline - time.monotonic())
+            if remaining <= 0:
+                return RESUMABLE
+            interrupted = False
+            with subprocess.Popen([sys.executable, str(root / "scripts" / cmd[0]), *cmd[1:]],
+                                  cwd=root, stdout=log, stderr=subprocess.STDOUT, start_new_session=True) as process:
+                try:
+                    returncode = process.wait(timeout=remaining)
+                except subprocess.TimeoutExpired:
+                    with contextlib.suppress(ProcessLookupError):
+                        os.killpg(process.pid, signal.SIGKILL)
+                    process.wait()
+                    interrupted = remaining < 240
+                    returncode = 124
+                    log.write(("本批时间用尽，下批续跑。" if interrupted else "单项采集超过 240 秒。").encode())
             log.seek(0)
             payload = log.read()
         lines = [s for s in payload.decode(errors="replace").replace(str(root), ".").splitlines() if s.strip()]
@@ -355,13 +377,15 @@ def execute(root, edition, step, *, retry=False):
         item = {"started_at": start.isoformat(timespec="seconds"), "finished_at": stamp(),
                 "status": "ok" if returncode == 0 else "failed", "returncode": returncode,
                 "command": cmd, "output_sha256": sha256(payload).hexdigest(), "summary": detail}
+        if interrupted:
+            item["interrupted_by_budget"] = True
         doc = old or {"edition_id": edition, "step": step, "attempts": []}
         doc["attempts"].append(item)
         content = (json.dumps(doc, ensure_ascii=False, indent=2) + "\n").encode()
         with state_write_lock(root):
             install_locked(root, [(receipt_path(root, edition, step), content)])
         print(f"{step} {item['status']} {detail}")
-        return int(returncode != 0)
+        return RESUMABLE if interrupted else int(returncode != 0)
 
 
 def run(action, edition, root=ROOT, *, retry=False, batch=True, max_workers=6, time_budget_s=180.0):
@@ -375,7 +399,7 @@ def run(action, edition, root=ROOT, *, retry=False, batch=True, max_workers=6, t
     if action in PHASES:
         if not batch:
             for step in steps_for(edition, action):
-                if read_record(root, edition, step) is None:
+                if needs_resume(read_record(root, edition, step)):
                     code = execute(root, edition, step)
                     print(f"下次继续运行 {action}；每次只执行一项。")
                     return code
@@ -384,42 +408,47 @@ def run(action, edition, root=ROOT, *, retry=False, batch=True, max_workers=6, t
             print(f"{action} 已逐项尝试。可按项目名称重试失败项。")
             return 0
 
-        # Controlled stage-level parallel DAG execution bounded safely under the 300s tool-call limit.
-        started_wall = time.monotonic()
+        deadline = time.monotonic() + time_budget_s
         any_failed = False
-        ran_any = False
         for wave in waves_for(edition, action):
-            pending = [step for step in wave if read_record(root, edition, step) is None]
-            if not pending:
-                continue
-            if ran_any and (time.monotonic() - started_wall) >= time_budget_s:
-                print(f"已接近单次时长预算，下次继续运行 {action} 处理剩余波次：{', '.join(pending)}")
-                return int(any_failed)
-            ran_any = True
-            if len(pending) == 1 or max_workers <= 1:
-                for step in pending:
-                    if execute(root, edition, step) != 0:
-                        any_failed = True
-            else:
-                workers = min(max_workers, len(pending))
-                with ThreadPoolExecutor(max_workers=workers) as pool:
-                    futures = {pool.submit(execute, root, edition, step): step for step in pending}
-                    for fut in as_completed(futures):
-                        step_name = futures[fut]
+            pending = iter(step for step in wave if needs_resume(read_record(root, edition, step)))
+            with ThreadPoolExecutor(max_workers=max(1, max_workers)) as pool:
+                active = {}
+                while True:
+                    while len(active) < max(1, max_workers) and time.monotonic() < deadline:
+                        step = next(pending, None)
+                        if step is None:
+                            break
+                        future = pool.submit(execute, root, edition, step, deadline=deadline)
+                        active[future] = step
+                    if not active:
+                        break
+                    finished, _ = wait(active, return_when=FIRST_COMPLETED)
+                    for future in finished:
+                        step = active.pop(future)
                         try:
-                            if fut.result() != 0:
+                            if future.result() not in (0, RESUMABLE):
                                 any_failed = True
-                        except Exception as exc:  # noqa: BLE001
+                        except Exception as exc:
                             any_failed = True
-                            print(f"{step_name} failed {type(exc).__name__}: {exc}")
-        remaining = [s for s in steps_for(edition, action) if read_record(root, edition, s) is None]
+                            print(f"{step} failed {type(exc).__name__}: {exc}")
+            if time.monotonic() >= deadline or any(needs_resume(read_record(root, edition, s)) for s in wave):
+                break
+        remaining = [s for s in steps_for(edition, action) if needs_resume(read_record(root, edition, s))]
+        if remaining and any_failed:
+            print(f"{action} 执行失败，需排查以上回执或错误。未完成：{', '.join(remaining)}")
+            return 1
         if remaining:
-            print(f"下次继续运行 {action} 处理剩余项：{', '.join(remaining)}")
-            return int(any_failed)
+            print(f"阶段可续跑 {action}，剩余 {len(remaining)} 项：{', '.join(remaining)}")
+            return RESUMABLE
         if action == "close":
             bind(root, edition)
-        print(f"{action} 已完成全部并发波次。可按项目名称重试失败项。")
-        return int(any_failed)
+        failed = [s for s in steps_for(edition, action) if read_record(root, edition, s)["attempts"][-1]["status"] == "failed"]
+        if failed:
+            print(f"{action} 已完成全部尝试，失败项目：{', '.join(failed)}。请查阅回执并核对公开缺数说明。")
+        else:
+            print(f"{action} 已完成全部并发波次。")
+        return int(any_failed or bool(failed))
     if action == "status":
         for step in steps_for(edition):
             record = read_record(root, edition, step)

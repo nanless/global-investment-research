@@ -117,6 +117,35 @@ class NonEquityFundChecks(unittest.TestCase):
             funds.fund_nav("511360", "a-share", "2026-11-30", "2026-11-01", received)
         self.assertEqual(received[-1]["series"], [["2026-11-27", 114.2073]])
 
+    def test_gold_forward_test_uses_frozen_exposures_and_target_dates(self):
+        root = Path(__file__).resolve().parents[1]
+        rows = forward.load_verified(root)["rows"]
+        before = forward.physical_gold_trial(rows, datetime.fromisoformat("2026-12-02T09:22:42+08:00"))
+        self.assertEqual(before["complete_days"], 0)
+        self.assertIsNone(before["baseline_mae_pp"])
+        at = datetime.fromisoformat("2026-12-02T18:12:00+08:00")
+        result = forward.physical_gold_trial(rows, at)
+        self.assertEqual([(r["target_day"], r["registered"], r["settled"]) for r in result["dates"]],
+                         [("2026-11-30", 2, 2), ("2026-12-01", 4, 4), ("2026-12-02", 2, 0)])
+        self.assertEqual(result["complete_days"], 2)
+        self.assertEqual(result["last_receipt"], "2026-12-02T18:11:53+08:00")
+        from scripts.non_equity_page import gold_premium_trial
+        html = gold_premium_trial(result)
+        self.assertIn("/8167327984/statuses", html)
+        self.assertIn("a136c5bf91f691c7a3f7a6736125d625e60a16f7", html)
+        self.assertIn("2026-12-02 18:11:53", html)
+        self.assertAlmostEqual(result["model_mae_pp"], 0.2161750752113098)
+        self.assertAlmostEqual(result["baseline_mae_pp"], 0.6817826704853341)
+        # Losing one NAV leaves the whole date out of both headline error estimates.
+        missed = [{**r, "outcome": None} if r["code"] == "GLD" and r["target_day"] == "2026-11-30" else r
+                  for r in rows]
+        incomplete = forward.physical_gold_trial(missed, at)
+        self.assertEqual(incomplete["complete_days"], 1)
+        self.assertEqual(incomplete["dates"][0]["settled"], 1)
+        self.assertAlmostEqual(incomplete["model_mae_pp"], result["dates"][1]["model_mae_pp"])
+        with self.assertRaises(ValueError):
+            forward.physical_gold_trial(rows, datetime(2026, 12, 2, 12))
+
     def test_gaps_restart_and_targets_unseen(self):
         x = pack()
         prices = x["rows"][0]["price"]["series"]

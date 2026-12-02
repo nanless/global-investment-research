@@ -1,0 +1,71 @@
+"""Collect publication-time leads for editorial review using the existing feed readers."""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+from urllib.parse import urlsplit
+
+if __package__:
+    from .gir_core.events import cutoff_time
+    from .realtime_monitor import FEED_SOURCES, poll_all_feeds
+else:
+    from gir_core.events import cutoff_time
+    from realtime_monitor import FEED_SOURCES, poll_all_feeds
+
+
+def collect_candidates(*, sources=None, timeout=8, since=None, poll=poll_all_feeds,
+                       clock=lambda: datetime.now(timezone.utc)):
+    selected = sources or {item[0] for item in FEED_SOURCES}
+    started_at = clock()
+    if since and since > started_at:
+        raise ValueError("检索起点晚于本次收集时刻")
+    items, errors = poll(sources_filter=selected, timeout=timeout, now_ts=started_at.timestamp())
+    received = clock()
+    rows = {}
+    for item in items:
+        try:
+            source = urlsplit(item.url)
+            published = datetime.fromtimestamp(item.published_ts, timezone.utc)
+        except (OSError, ValueError, TypeError, OverflowError):
+            continue
+        if (source.scheme != "https" or not source.hostname or source.username or source.password
+                or not item.title.strip() or published > received or (since and published < since)):
+            continue
+        clock_fields = ({"publication_date": cutoff_time(published.isoformat()).date().isoformat()}
+                        if item.date_only else {"published_at": published.isoformat()})
+        identity = sha256((item.source + "\n" + item.url + "\n" + item.title).encode()).hexdigest()
+        rows[identity] = {
+            "candidate_id": identity,
+            "feed": item.source,
+            "source_url": item.url,
+            "headline": item.title,
+            "time_precision": "day" if item.date_only else "timestamp",
+            "available_for_review_at": received.isoformat(),
+            "official_feed": item.is_official,
+            **clock_fields,
+        }
+    return {
+        "started_at": started_at.isoformat(),
+        "finished_at": received.isoformat(),
+        "sources": [{"name": name, "state": (
+            "取数失败" if name in errors else "取得线索" if any(r["feed"] == name for r in rows.values()) else "没有符合时窗的线索"
+        )} for name in sorted(selected)],
+        "candidates": list(rows.values()),
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", action="append", choices=[item[0] for item in FEED_SOURCES])
+    parser.add_argument("--since", type=cutoff_time, help="Start time with an explicit timezone")
+    args = parser.parse_args(argv)
+    print(json.dumps(collect_candidates(
+        sources=set(args.source or ()), since=args.since,
+    ), ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

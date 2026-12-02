@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from collections import Counter
 import json
+import tempfile
 import math
 import re
 import sys
@@ -1546,6 +1547,16 @@ def run_gate_s1(
         except UnicodeDecodeError as exc:
             errors.append(f"[S1] Invalid UTF-8 encoding in {rel_str}: {exc}")
             continue
+        if rel_str == "equity-accuracy.html":
+            # Validate links and public wording in rows that the browser loads after a query.
+            detail_rows = []
+            for asset in re.findall(r' data-detail-src="(assets/accuracy/[a-z0-9-]+-[0-9a-f]{16}\.json)"', text):
+                try:
+                    records = json.loads((site_dir / asset).read_bytes())
+                    detail_rows.extend(row[2] for row in records[equity_accuracy_page.accuracy_table_assets.PREVIEW_ROWS:])
+                except (OSError, ValueError, TypeError, IndexError) as exc:
+                    errors.append(f"[S1] Cannot read accuracy table {asset}: {exc}")
+            text += "".join(row for row in detail_rows if isinstance(row, str))
         parsed_htmls[rel_str] = parse_html_file(rel_str, p.resolve(), text)
 
     return parsed_htmls, all_files
@@ -3450,6 +3461,19 @@ def run_gate_s6(
     # Verify live P3/P4/P5 real-time evaluation & causal valuation cockpits rendered on full site builds
     core_kline_path = REPO_ROOT / "equity" / "state" / "klines" / "core.json"
     if core_kline_path.is_file() and len(parsed_htmls) > 10:
+        if index_doc and market_state and str(market_state.get("edition_id") or "") >= "2026-12-02_1800":
+            from edition_index_contract import comparison_errors, published_move_errors
+            from build_site import _resolve_multi_index_groups
+            try:
+                core = json.loads(core_kline_path.read_bytes())
+                manifest = json.loads(core_kline_path.with_name("manifest.json").read_bytes())
+                errors.extend(f"[S6] {e}" for e in comparison_errors(market_state, core))
+                from report_corrections import read_benchmark_quote_reviews
+                effective_state = {**market_state, "benchmark_quote_reviews": read_benchmark_quote_reviews(REPO_ROOT, market_state)}
+                market_rows = _resolve_multi_index_groups(gold_snap or {}, effective_state, manifest)
+                errors.extend(f"[S6] {e}" for e in published_move_errors(index_doc.raw_text, market_rows))
+            except (TypeError, KeyError, ValueError, OSError) as exc:
+                errors.append(f"[S6] 指数比较基准凭证损坏：{exc}")
         for rt_page, rt_req_id in (("index.html", "sec-realtime-eval"), ("equity-accuracy.html", "ashare-causal-panel")):
             rt_doc = parsed_htmls.get(rt_page)
             if rt_doc is not None and rt_req_id not in rt_doc.ids:
@@ -3847,7 +3871,13 @@ def run_gate_s7(
         catalog_by_shard[shard_key][symbol] = c
 
     specs_by_id = {spec.id: spec for spec in expected_specs or ()}
-    cash_day_allowed = cash_bar_day_filter(calendar_overrides)
+    last_old_calendar = "2026-12-02_1800"
+    current_slot = str(expected_edition or manifest.get("edition_id") or "")
+    calendar_version = manifest.get("calendar_version")
+    if (calendar_version is not None or current_slot > last_old_calendar) and calendar_version != 2:
+        errors.append("[S7] current K-line manifest must declare the published exchange calendar version")
+    cash_day_allowed = cash_bar_day_filter(calendar_overrides, published_calendars=calendar_version == 2)
+
     bar_errors = 0
     for shard_key, sfile in sorted(shard_files.items()):
         sp = klines_dir / sfile
@@ -4068,9 +4098,16 @@ def _lint_site(site_dir: Path, *, strict: bool) -> int:
         accuracy_path = site_dir / "equity-accuracy.html"
         if accuracy_path.is_file():
             try:
-                article = equity_accuracy_page.render(REPO_ROOT)
-                if article not in accuracy_path.read_text(encoding="utf-8"):
-                    errors.append("[S6] 评价与预测准确度页与留存证据不一致")
+                with tempfile.TemporaryDirectory() as scratch:
+                    expected_assets = Path(scratch)
+                    article = equity_accuracy_page.render(REPO_ROOT, assets_dir=expected_assets)
+                    if article not in accuracy_path.read_text(encoding="utf-8"):
+                        errors.append("[S6] 评价与预测准确度页与留存证据不一致")
+                    published = site_dir / "assets/accuracy"
+                    expected = {p.name: p.read_bytes() for p in expected_assets.glob("*.json")}
+                    actual = {p.name: p.read_bytes() for p in published.glob("*.json")}
+                    if actual != expected:
+                        errors.append("[S6] 准确度页历史明细分片与留存证据不一致")
             except (ValueError, KeyError, TypeError, OSError) as exc:
                 errors.append(f"[S6] 准确度证据校验失败：{exc}")
 

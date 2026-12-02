@@ -24,6 +24,8 @@ import argparse
 import json
 import os
 import re
+import sqlite3
+from contextlib import closing
 import subprocess
 import sys
 import tempfile
@@ -158,6 +160,8 @@ def render_template(template_path: Path, repo_root: Path, python_bin: str) -> tu
     ])
     if len(grants) != PERMISSION_GRANT_COUNT or len(deduped_grants) != PERMISSION_GRANT_COUNT:
         raise ValueError(f"{template_path.name}: require exactly {PERMISSION_GRANT_COUNT} distinct configured grants")
+    if "## 阶段 4｜" in args[5]:
+        render_runbook(args[5])
     for grant in deduped_grants:
         if "*" in grant:
             raise ValueError(f"{template_path.name}: wildcard '*' forbidden in access_grant: {grant!r}")
@@ -429,6 +433,58 @@ def check_registry(
     return problems
 
 
+def render_runbook(prompt: str) -> str:
+    """Project the executable closing sequence from the same prompt used by the scheduler."""
+    required = ("begin --scheduled ", "lint_equity.py --plan ", "--refresh-research collect ",
+                "advance <token> gold", "lint_readability.py --strict ", "advance <token> equity",
+                "lint_equity.py --strict", "--refresh-research edition ", "fetch_kline_data.py --scope all",
+                "--refresh-research close ", "--refresh-research verify ", "--inspect review-candidate",
+                "--append-gold-rsi", "--append-equity-rsi", "advance <token> publish",
+                "--edition-token <token>", "complete <token>")
+    commands = iter(re.findall(r"`([^`\n]+)`", prompt))
+    sequence = []
+    for match in required:
+        command = next((cmd for cmd in commands if match in cmd), None)
+        if command is None:
+            raise ValueError(f"正式提示词缺少命令或顺序不一致：{match}")
+        sequence.append(command)
+    return ("# 当班运行顺序\n\n" +
+            "\n".join(f"{n}. `{cmd}`" for n, cmd in enumerate(sequence, 1)))
+
+
+
+def runtime_status(repo_root, target_dir, registry_path, rendered_map):
+    try:
+        entries = json.loads(registry_path.read_bytes())["sidecars"]
+    except (OSError, ValueError, KeyError, TypeError):
+        entries = {}
+    db_dir = subprocess.check_output(["git", "-C", str(repo_root), "rev-parse",
+                                      "--path-format=absolute", "--git-common-dir"], text=True).strip()
+    db = Path(db_dir) / "edition-runs.sqlite3"
+    results = []
+    for name, (expected, _) in rendered_map.items():
+        slot = SLOTS[name]
+        path = target_dir / name / "sidecar.json"
+        host = entries.get(name, {}) if isinstance(entries, dict) else {}
+        enabled = host.get("enabled") if isinstance(host, dict) else None
+        row = {"slot": slot, "schedule_owner": "Antigravity", "template_matches": path.is_file()
+               and path.read_bytes() == expected.encode(), "enabled": enabled if type(enabled) is bool else None,
+               "last_scheduled_attempt": None, "last_verified_publication": None}
+        if db.is_file():
+            with closing(sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
+                conn.row_factory = sqlite3.Row
+                recent = conn.execute("SELECT edition, started, status FROM runs JOIN attempts USING(token) "
+                                      "WHERE source=? ORDER BY started DESC LIMIT 1", ("antigravity-" + slot,)).fetchone()
+                published = conn.execute("SELECT edition, updated, source, deployed_sha FROM runs "
+                                         "LEFT JOIN attempts USING(token) JOIN publications USING(token) "
+                                         "WHERE substr(edition,12,4)=? AND status='complete' AND deployed_sha IS NOT NULL "
+                                         "ORDER BY updated DESC LIMIT 1", (slot,)).fetchone()
+                row["last_scheduled_attempt"] = dict(recent) if recent else None
+                row["last_verified_publication"] = dict(published) if published else None
+        results.append(row)
+    return results
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Render, validate, check, or atomically install Antigravity schedule sidecars."
@@ -459,13 +515,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         action="store_true",
         help="Exit 0 only if all installed sidecar.json files match rendered templates byte-for-byte and no stale sidecar dirs exist.",
     )
+    mode.add_argument("--status-json", action="store_true", help="Read template, registration and local run history.")
+    mode.add_argument("--render-prompt", choices=SLOTS.values(), help="Print the resolved offline prompt for one slot.")
+    mode.add_argument("--render-runbook", choices=SLOTS.values(), help="Print the same slot’s executable closing sequence.")
     mode.add_argument("--check-runtime", action="store_true", help="Check both files and Antigravity's enablement/grants.")
     mode.add_argument("--update-prompts", action="store_true", help="Patch only the existing prompt strings.")
     mode.add_argument("--check-prompts", action="store_true", help="Check only the existing prompt strings.")
-    parser.add_argument("--registry", type=Path, help="Registry path for --check-runtime (defaults beside sidecars).")
+    parser.add_argument("--registry", type=Path, help="Registry path for --check-runtime or --status-json (defaults beside sidecars).")
     args = parser.parse_args(argv)
-    if args.registry is not None and not args.check_runtime:
-        parser.error("--registry requires --check-runtime.")
+    if args.registry is not None and not (args.check_runtime or args.status_json):
+        parser.error("--registry requires --check-runtime or --status-json.")
     return args
 
 
@@ -493,6 +552,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[FAIL] {exc}", file=sys.stderr)
             return 1
 
+    if args.render_prompt or args.render_runbook:
+        name = next(name for name, slot in SLOTS.items() if slot == (args.render_prompt or args.render_runbook))
+        prompt = rendered_map[name][1]["args"][5]
+        print(render_runbook(prompt) if args.render_runbook else prompt)
+        return 0
+    if args.status_json:
+        rows = runtime_status(repo_root, target_dir, args.registry or target_dir.parent / "config.json", rendered_map)
+        print(json.dumps(rows, ensure_ascii=False, indent=2))
+        return 0
     destinations = {sidecar_id: target_dir / sidecar_id / "sidecar.json" for sidecar_id in rendered_map}
     for dest in destinations.values():
         if dest.is_symlink() or dest.parent.is_symlink():

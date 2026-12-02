@@ -1,0 +1,263 @@
+{
+  "edition_id": "2026-12-02_1800",
+  "input_commit": "4be307669227df9aa51eccd3824838b6f0ad988f",
+  "source": "equity/state/klines/core.json",
+  "source_sha256": "2ede9671867b8bebf21c1ea21e0d4def9540f7d37f89f8669ecbeb4807152861",
+  "old_method": "seven_quantiles_model_vs_closed_form_gaussian_benchmark",
+  "corrected_method": "equal-pinball-7-v2",
+  "target": "log return over consecutive sessions; paired price-only tests",
+  "results": [
+    {
+      "series": "idx_sh000001",
+      "horizon_sessions": 5,
+      "samples": 65,
+      "old_score": {
+        "n": 65,
+        "mean_loss_diff": -0.002274,
+        "hac_se": 0.000267,
+        "dm_t_stat": -8.5089,
+        "p_value": 0.0,
+        "skill_pct": 20.669
+      },
+      "corrected_score": {
+        "n": 65,
+        "mean_loss_diff": 7e-06,
+        "hac_se": 0.000173,
+        "dm_t_stat": 0.0426,
+        "p_value": 0.966011,
+        "skill_pct": -0.084
+      }
+    },
+    {
+      "series": "idx_sh000001",
+      "horizon_sessions": 20,
+      "samples": 28,
+      "old_score": {
+        "n": 28,
+        "mean_loss_diff": -0.00695,
+        "hac_se": 0.001759,
+        "dm_t_stat": -3.9516,
+        "p_value": 7.8e-05,
+        "skill_pct": 25.092
+      },
+      "corrected_score": {
+        "n": 28,
+        "mean_loss_diff": -0.001463,
+        "hac_se": 0.001055,
+        "dm_t_stat": -1.3869,
+        "p_value": 0.165459,
+        "skill_pct": 6.589
+      }
+    },
+    {
+      "series": "idx_sh000300",
+      "horizon_sessions": 5,
+      "samples": 65,
+      "old_score": {
+        "n": 65,
+        "mean_loss_diff": -0.002953,
+        "hac_se": 0.000552,
+        "dm_t_stat": -5.3467,
+        "p_value": 0.0,
+        "skill_pct": 22.788
+      },
+      "corrected_score": {
+        "n": 65,
+        "mean_loss_diff": -0.000527,
+        "hac_se": 0.000432,
+        "dm_t_stat": -1.2219,
+        "p_value": 0.22175,
+        "skill_pct": 5.008
+      }
+    },
+    {
+      "series": "idx_sh000300",
+      "horizon_sessions": 20,
+      "samples": 28,
+      "old_score": {
+        "n": 28,
+        "mean_loss_diff": -0.010126,
+        "hac_se": 0.003891,
+        "dm_t_stat": -2.6023,
+        "p_value": 0.00926,
+        "skill_pct": 26.836
+      },
+      "corrected_score": {
+        "n": 28,
+        "mean_loss_diff": -0.004,
+        "hac_se": 0.002718,
+        "dm_t_stat": -1.4718,
+        "p_value": 0.141076,
+        "skill_pct": 12.656
+      }
+    },
+    {
+      "series": "idx_hkHSI",
+      "horizon_sessions": 5,
+      "samples": 65,
+      "old_score": {
+        "n": 65,
+        "mean_loss_diff": -0.002978,
+        "hac_se": 0.000762,
+        "dm_t_stat": -3.9074,
+        "p_value": 9.3e-05,
+        "skill_pct": 17.965
+      },
+      "corrected_score": {
+        "n": 65,
+        "mean_loss_diff": 0.00047,
+        "hac_se": 0.000624,
+        "dm_t_stat": 0.7543,
+        "p_value": 0.450662,
+        "skill_pct": -3.583
+      }
+    },
+    {
+      "series": "idx_hkHSI",
+      "horizon_sessions": 20,
+      "samples": 28,
+      "old_score": {
+        "n": 28,
+        "mean_loss_diff": -0.006231,
+        "hac_se": 0.001028,
+        "dm_t_stat": -6.0614,
+        "p_value": 0.0,
+        "skill_pct": 28.986
+      },
+      "corrected_score": {
+        "n": 28,
+        "mean_loss_diff": -0.002423,
+        "hac_se": 0.000256,
+        "dm_t_stat": -9.4804,
+        "p_value": 0.0,
+        "skill_pct": 13.697
+      }
+    },
+    {
+      "series": "idx_SPX",
+      "horizon_sessions": 5,
+      "samples": 65,
+      "old_score": {
+        "n": 65,
+        "mean_loss_diff": -0.000788,
+        "hac_se": 0.000364,
+        "dm_t_stat": -2.1672,
+        "p_value": 0.030223,
+        "skill_pct": 7.533
+      },
+      "corrected_score": {
+        "n": 65,
+        "mean_loss_diff": 0.001189,
+        "hac_se": 0.000628,
+        "dm_t_stat": 1.8927,
+        "p_value": 0.058404,
+        "skill_pct": -14.007
+      }
+    },
+    {
+      "series": "idx_SPX",
+      "horizon_sessions": 20,
+      "samples": 28,
+      "old_score": {
+        "n": 28,
+        "mean_loss_diff": -0.003248,
+        "hac_se": 0.000325,
+        "dm_t_stat": -10.0012,
+        "p_value": 0.0,
+        "skill_pct": 12.493
+      },
+      "corrected_score": {
+        "n": 28,
+        "mean_loss_diff": 0.000987,
+        "hac_se": 0.000807,
+        "dm_t_stat": 1.2241,
+        "p_value": 0.220929,
+        "skill_pct": -4.536
+      }
+    },
+    {
+      "series": "idx_NDX",
+      "horizon_sessions": 5,
+      "samples": 65,
+      "old_score": {
+        "n": 65,
+        "mean_loss_diff": -0.002661,
+        "hac_se": 0.000659,
+        "dm_t_stat": -4.0369,
+        "p_value": 5.4e-05,
+        "skill_pct": 14.094
+      },
+      "corrected_score": {
+        "n": 65,
+        "mean_loss_diff": 0.000683,
+        "hac_se": 0.000508,
+        "dm_t_stat": 1.3428,
+        "p_value": 0.179333,
+        "skill_pct": -4.395
+      }
+    },
+    {
+      "series": "idx_NDX",
+      "horizon_sessions": 20,
+      "samples": 28,
+      "old_score": {
+        "n": 28,
+        "mean_loss_diff": -0.008502,
+        "hac_se": 0.001018,
+        "dm_t_stat": -8.3473,
+        "p_value": 0.0,
+        "skill_pct": 14.642
+      },
+      "corrected_score": {
+        "n": 28,
+        "mean_loss_diff": 0.001385,
+        "hac_se": 0.001539,
+        "dm_t_stat": 0.8999,
+        "p_value": 0.368182,
+        "skill_pct": -2.875
+      }
+    },
+    {
+      "series": "cmd_XAU",
+      "horizon_sessions": 5,
+      "samples": 65,
+      "old_score": {
+        "n": 65,
+        "mean_loss_diff": -0.002298,
+        "hac_se": 0.000357,
+        "dm_t_stat": -6.4467,
+        "p_value": 0.0,
+        "skill_pct": 12.605
+      },
+      "corrected_score": {
+        "n": 65,
+        "mean_loss_diff": 0.00108,
+        "hac_se": 0.000595,
+        "dm_t_stat": 1.8155,
+        "p_value": 0.069447,
+        "skill_pct": -7.272
+      }
+    },
+    {
+      "series": "cmd_XAU",
+      "horizon_sessions": 20,
+      "samples": 28,
+      "old_score": {
+        "n": 28,
+        "mean_loss_diff": -0.009425,
+        "hac_se": 0.001371,
+        "dm_t_stat": -6.8742,
+        "p_value": 0.0,
+        "skill_pct": 20.367
+      },
+      "corrected_score": {
+        "n": 28,
+        "mean_loss_diff": -0.000478,
+        "hac_se": 0.001223,
+        "dm_t_stat": -0.3907,
+        "p_value": 0.696053,
+        "skill_pct": 1.28
+      }
+    }
+  ]
+}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from statistics import NormalDist
 from typing import Sequence
 
 
@@ -18,6 +19,19 @@ def crps_from_quantiles(y: float, quantiles: dict[float, float]) -> float:
         raise ValueError("Quantile map must not be empty")
     losses = [pinball_loss(y, q_hat, alpha) for alpha, q_hat in sorted(quantiles.items())]
     return 2.0 * sum(losses) / len(losses)
+
+
+QUANTILE_LEVELS = (0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95)
+QUANTILE_SCORE_VERSION = "equal-pinball-7-v2"
+_STANDARD_NORMAL_QUANTILES = {q: NormalDist().inv_cdf(q) for q in QUANTILE_LEVELS}
+
+
+def gaussian_quantile_score(y: float, mu: float, sigma: float) -> float:
+    """Score the Gaussian baseline on the same seven quantiles as the forecast."""
+    if sigma < 0:
+        raise ValueError("Gaussian scale must be nonnegative")
+    quantiles = {q: mu + sigma * z for q, z in _STANDARD_NORMAL_QUANTILES.items()}
+    return crps_from_quantiles(y, quantiles)
 
 
 def crps_gaussian(y: float, mu: float, sigma: float) -> float:

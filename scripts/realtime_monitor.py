@@ -38,8 +38,10 @@ from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from .gir_core.observations import prior_session_close
     from .state_transaction import state_read_lock
 else:
+    from gir_core.observations import prior_session_close
     from state_transaction import state_read_lock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -467,6 +469,7 @@ class ScoredSignal:
     interpreter_tier: str = "tier1_deterministic"
     item_hashes: list[str] = field(default_factory=list)
     is_market_first: bool = False
+    delivery_version: str = ""
 
 
 def _http_get_bytes(
@@ -953,6 +956,8 @@ FEED_SOURCES: tuple[tuple[str, str, str, bool, dict[str, str]], ...] = (
     ("sfc_rss", "rss", "https://www.sfc.hk/en/RSS-Feeds/Press-releases", True, {}),
     ("fed_press", "rss", "https://www.federalreserve.gov/feeds/press_all.xml", True, {}),
     ("fed_monetary", "rss", "https://www.federalreserve.gov/feeds/press_monetary.xml", True, {}),
+    ("bea_releases", "rss", "https://www.bea.gov/rss/rss.xml", True, {}),
+    ("eia_today", "rss", "https://www.eia.gov/rss/todayinenergy.xml", True, {}),
     ("sec_rss", "rss", "https://www.sec.gov/news/pressreleases.rss", True, {}),
     ("whitehouse_rss", "rss", "https://www.whitehouse.gov/news/feed/", True, {}),
     ("ecb_rss", "rss", "https://www.ecb.europa.eu/rss/press.html", True, {}),
@@ -1647,15 +1652,15 @@ def _compute_anchor_z(
     return round(tick.change_pct / sigma, 2)
 
 
-def _load_usdjpy_3d_ref(klines_core_path: Path = KLINES_CORE_PATH) -> float | None:
-    """Read the 3-trading-session-prior USD/JPY close from core.json (strictly read-only)."""
-    core = _read_json_readonly(klines_core_path)
-    series = core.get("series") if isinstance(core, dict) else None
-    bars = series.get("fx_USDJPY", {}).get("bars") if isinstance(series, dict) else None
-    if not isinstance(bars, list) or len(bars) < 3:
+def _load_usdjpy_3d_ref(klines_core_path: Path, quote: QuoteTick | None) -> tuple[str, float] | None:
+    observed = _quote_observed_at(quote) if quote else None
+    if observed is None:
         return None
-    ref = bars[-3][4] if isinstance(bars[-3], list) and len(bars[-3]) >= 5 else None
-    return float(ref) if isinstance(ref, (int, float)) and ref > 0 else None
+    core = _read_json_readonly(klines_core_path)
+    series = core.get("series", {}) if isinstance(core, dict) else {}
+    row = series.get("fx_USDJPY") if isinstance(series, dict) else None
+    bars = row.get("bars") if isinstance(row, dict) else None
+    return prior_session_close(bars, observed.date()) if isinstance(bars, list) else None
 
 
 def _anchor_bucket(sym: str) -> str:
@@ -1968,6 +1973,7 @@ def detect_market_first_anomalies(
     now_cst: datetime,
     market_calendar: dict[str, Any] | None = None,
     usdjpy_3d_ref: float | None = None,
+    usdjpy_ref_day: str | None = None,
 ) -> list[ScoredSignal]:
     """Detect 3+1 crisis breakers & extreme >=3.2-sigma live price shocks independently of news."""
     now_dt = now_cst.astimezone(CST) if now_cst.tzinfo else now_cst.replace(tzinfo=CST)
@@ -2056,7 +2062,7 @@ def detect_market_first_anomalies(
             out.append(_make_breaker(
                 "usdjpy_carry_breaker", "GLOBAL",
                 f"美元/日元{move_desc}（报 {usdjpy.last:.2f}），警惕套息平仓",
-                f"USD/JPY {move_desc}，触发全球日元套息交易（Carry Trade）强制平仓警报。",
+                f"USD/JPY {move_desc}" + (f"（三日基准 {usdjpy_ref_day}，{usdjpy_3d_ref}）" if hit_3d and usdjpy_ref_day else "") + "，触发全球日元套息交易（Carry Trade）强制平仓警报。",
                 88, "fx_susdjpy", usdjpy, z,
                 "日元急升 → 全球套息杠杆去化 → 日股/纳斯达克/港股科技同步面临流动性抛压",
                 "套息平仓往往持续数日，暂不逆势接飞刀，严守各市红灯仓位上限。",
@@ -2394,6 +2400,8 @@ class MonitorStateStore:
                 vol_widened = (elapsed >= 900) and ((signal.max_z - float(row["last_max_z"])) >= 1.5)
                 if auth_upgraded or sev_upgraded or vol_widened:
                     signal.escalation_tag = "【进展升级】"
+                    # Same previously acknowledged state produces one stable upgrade on retries.
+                    signal.delivery_version = f"{row['last_sent_ts']}:{signal.severity}:{int(signal.is_official)}"
                 else:
                     return False, "suppressed_cooldown"
 
@@ -2956,12 +2964,14 @@ def run_once(
         signal_hashes = {h for signal in news_signals if signal.severity != "SILENT" for h in signal.item_hashes}
         store.acknowledge_unalerted_news(news_by_hash.keys() - signal_hashes)
     cal_signals = detect_upcoming_calendar_alerts(events, now_cst=now_dt)
+    fx_ref = _load_usdjpy_3d_ref(data_base / "equity" / "state" / "klines" / "core.json", quotes.get("fx_susdjpy"))
     market_signals = detect_market_first_anomalies(
         quotes,
         vol_baselines,
         now_cst=now_dt,
         market_calendar=mcal,
-        usdjpy_3d_ref=_load_usdjpy_3d_ref(data_base / "equity" / "state" / "klines" / "core.json"),
+        usdjpy_3d_ref=fx_ref[1] if fx_ref else None,
+        usdjpy_ref_day=fx_ref[0] if fx_ref else None,
     )
     # Suppress regional shock_* duplicate if a P0/P1 news signal already covers that region in this cycle
     news_regions_hot = {s.region for s in news_signals if s.severity in ("P0", "P1")}
@@ -3003,7 +3013,7 @@ def run_once(
                 severity=sig.severity,
                 category=sig.domain_id,
                 url=f"{DEFAULT_PORTAL_URL}#sec-policy-calendar",
-                dedupe_key=sig.cluster_key,
+                dedupe_key=f"{sig.cluster_key}:{sig.delivery_version}" if sig.delivery_version else sig.cluster_key,
                 bypass_quiet_hours=(sig.severity == "P0" or in_p0_win),
             )
             results = notifier.send(msg)
@@ -3013,8 +3023,12 @@ def run_once(
                 action = "no_provider_configured"
             elif any(r.status == "sent" for r in results):
                 action = "dispatched"
-            else:
+            elif any(r.status == "failed" for r in results):
                 action = "delivery_failed"
+            elif any(r.status == "suppressed_dedupe" for r in results):
+                action = "suppressed_dedupe"
+            else:
+                action = "suppressed_by_provider_policy"
             if not dry_run:
                 # Missing routes do not spend the delivery retry budget. Reassess
                 # the same source items while fresh, even after they leave the feeds.
@@ -3059,9 +3073,11 @@ def run_once(
         "feed_errors_count": len(feed_errors),
         "feed_errors": feed_errors,
         "quotes_fetched": len(quotes),
+        "usdjpy_three_session_reference": {"date": fx_ref[0], "close": fx_ref[1]} if fx_ref else None,
         "quote_errors": quote_errors,
         "signals_scored": len(all_signals),
-        "dispatched_count": len(dispatched),
+        "dispatch_attempt_count": len(dispatched),
+        "dispatched_count": sent_or_previewed,
         "dispatched": dispatched,
         "suppressed_count": len(suppressed),
         "suppressed_preview": suppressed[:8],

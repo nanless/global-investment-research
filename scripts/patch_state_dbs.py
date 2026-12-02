@@ -34,7 +34,9 @@ from typing import Any
 from urllib.parse import urlsplit
 
 if __package__:
+    from .edition_index_contract import LAST_LEGACY_EDITION, synchronize_heading
     from . import review_evidence
+    from .gir_core.events import cutoff_time, event_record_error
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json, retain_inventory_evidence
     from .source_links import (
         POLICY_EVENT_AUDIT_START, is_https_source as _is_strict_https_url, is_policy_event_source, policy_extra_source_error,
@@ -42,7 +44,9 @@ if __package__:
     )
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
+    from edition_index_contract import LAST_LEGACY_EDITION, synchronize_heading
     import review_evidence
+    from gir_core.events import cutoff_time, event_record_error
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json, retain_inventory_evidence
     from source_links import (
         POLICY_EVENT_AUDIT_START, is_https_source as _is_strict_https_url, is_policy_event_source, policy_extra_source_error,
@@ -389,6 +393,7 @@ ALLOWED_POLICY_CALENDAR_PATCH_KEYS = frozenset({
     "policy_briefs_replace",
     "events_upsert",
     "events_remove",
+    "event_records_append",
 })
 ALLOWED_LEDGER_PATCH_KEYS = frozenset({
     "edition_id",
@@ -1310,6 +1315,42 @@ def _merge_deep_dossiers(
     return dd, stats
 
 
+def _append_event_records(calendar: dict[str, Any], additions: Any) -> int:
+    if not isinstance(additions, list):
+        raise ValueError("event_records_append 必须为事件列表")
+    original = calendar.get("event_records", [])
+    records = list(original)
+    cutoff = cutoff_time(calendar["as_of_cst"])
+    identities = {(item["event_id"], item["revision"]): item for item in records}
+    latest = {}
+    for item in records:
+        latest[item["event_id"]] = item
+    for item in additions:
+        if error := event_record_error(item):
+            raise ValueError(error)
+        key = (item["event_id"], item["revision"])
+        if key in identities:
+            if item != identities[key]:
+                raise ValueError(f"事件 {key} 已登记为其他内容")
+            continue
+        prior = latest.get(key[0])
+        receipt = cutoff_time(item["received_at"])
+        if receipt > cutoff or any(
+            item.get(field) and cutoff_time(item[field]) > cutoff
+            for field in ("available_at", "retrieved_at")
+        ):
+            raise ValueError(f"事件 {key} 晚于当班截点")
+        if ((prior and (key[1] != prior["revision"] + 1 or receipt < cutoff_time(prior["received_at"])))
+                or (not prior and key[1] != 1)):
+            raise ValueError(f"事件 {key} 的版本或收件顺序不连续")
+        records.append(item)
+        latest[key[0]] = item
+        identities[key] = item
+    if records:
+        calendar["event_records"] = records
+    return len(records) - len(original)
+
+
 def _merge_policy_calendar(
     orig: dict[str, Any],
     patch_root: dict[str, Any],
@@ -1407,6 +1448,12 @@ def _merge_policy_calendar(
                 else:
                     pc["policy_briefs"] = copy.deepcopy(briefs_rep)
                     stats["briefs_replaced"] = len(briefs_rep)
+
+            if "event_records_append" in sec:
+                try:
+                    stats["event_records_added"] = _append_event_records(pc, sec["event_records_append"])
+                except (KeyError, TypeError, ValueError) as exc:
+                    local_errors.append(f"policy_calendar.event_records_append: {exc}")
 
             rem_raw = sec.get("events_remove")
             if rem_raw is not None:
@@ -1535,6 +1582,14 @@ def _validate_policy_calendar(
     enforce_live_contract: bool = False,
 ) -> list[str]:
     errs: list[str] = []
+    if "event_records" in pc:
+        try:
+            copy_without_events = {"as_of_cst": pc.get("as_of_cst")}
+            accepted = _append_event_records(copy_without_events, pc["event_records"])
+            if accepted != len(pc["event_records"]):
+                errs.append("policy_calendar.json: 事件版本有重复记录")
+        except (AttributeError, KeyError, TypeError, ValueError) as exc:
+            errs.append(f"policy_calendar.json: 事件版本无效：{exc}")
     if not isinstance(pc.get("schema_version"), str) or not pc["schema_version"].strip():
         errs.append("policy_calendar.json: missing non-empty schema_version.")
     if pc.get("edition_id") != edition_id:
@@ -2524,6 +2579,12 @@ def apply_equity_patch(
     ]
     if merged_pc is not None:
         writes.append((pc_path, _serialize_json(merged_pc)))
+    index_path = _safe_repo_path(repo_root, "equity", "daily", "INDEX.md")
+    if edition_id > LAST_LEGACY_EDITION and market_state and index_path.is_file():
+        original = index_path.read_text(encoding="utf-8")
+        synchronized = synchronize_heading(original, market_state)
+        if original != synchronized:
+            writes.append((index_path, synchronized.encode("utf-8")))
 
     summary = {
         "mode": "apply",

@@ -10,12 +10,14 @@ and refuses to load any secret config file tracked by git or under gold/equity.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import fcntl
 import hashlib
 import json
 import os
 import re
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -835,6 +837,33 @@ class Notifier:
         if self.dry_run:
             return DeliveryResult(provider, "dry_run", len(payloads), 0, receipt=f"dry_run:{len(payloads)}_chunks")
 
+        if len(payloads) <= 1:
+            return self._send_chunks(provider, msg, sev, payloads)
+
+        # Persist only opaque route/message hashes and acknowledged part numbers.
+        # Keep the same confirmation journal across process restarts and changing timestamps in titles.
+        route = json.dumps(pcfg, ensure_ascii=False, sort_keys=True)
+        version = [provider, route, sev, msg.dedupe_key, msg.title, msg.body_md, msg.url]
+        message_id = hashlib.sha256(json.dumps(version, ensure_ascii=False).encode()).hexdigest()
+        journal = self.config.dedupe_path.with_suffix(".parts.sqlite3")
+        journal.parent.mkdir(parents=True, exist_ok=True)
+        with journal.with_suffix(f".{message_id[0]}.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if msg.dedupe_key and self._check_and_update_dedupe(provider, msg.dedupe_key, sev, commit=False):
+                return DeliveryResult(provider, "suppressed_dedupe", 0, 0)
+            with contextlib.closing(sqlite3.connect(journal)) as conn:
+                os.chmod(journal, 0o600)
+                conn.execute("CREATE TABLE IF NOT EXISTS parts (message TEXT, part INTEGER, accepted REAL, "
+                             "PRIMARY KEY(message, part))")
+                with conn:
+                    conn.execute("DELETE FROM parts WHERE accepted < ?", (now_cst.timestamp() - 172800,))
+                result = self._send_chunks(provider, msg, sev, payloads, conn=conn, message_id=message_id)
+                if result.status == "sent" and not result.audit_error:
+                    with conn:
+                        conn.execute("DELETE FROM parts WHERE message = ?", (message_id,))
+                return result
+
+    def _send_chunks(self, provider, msg, sev, payloads, *, conn=None, message_id=None):
         pacing = {"wecom_webhook": 3.2, "wxpusher": 1.1, "pushplus": 12.5, "serverchan": 1.5, "bark": 0.5}.get(provider, 1.0)
         backoffs = (1.0, 2.5, 5.0)
         t0 = time.monotonic()
@@ -844,6 +873,9 @@ class Notifier:
         last_receipt: str | None = None
 
         for idx, (url, payload) in enumerate(payloads):
+            if conn is not None and conn.execute("SELECT 1 FROM parts WHERE message=? AND part=?",
+                                                (message_id, idx)).fetchone():
+                continue
             if idx > 0:
                 self._sleep_fn(pacing)
             for attempt in range(1, 4):
@@ -852,6 +884,9 @@ class Notifier:
                     st, data = self._http_post_json(url, payload)
                     last_status = st
                     last_code, last_receipt = self._validate_api_response(provider, st, data, payload)
+                    if conn is not None:
+                        with conn:
+                            conn.execute("INSERT INTO parts VALUES (?, ?, ?)", (message_id, idx, self._now().timestamp()))
                     break
                 except _HttpResult as err:
                     last_status = err.http_status

@@ -142,13 +142,14 @@ class EquityWorkflowTests(unittest.TestCase):
         (equity / "daily/archive/2026-11").mkdir(parents=True)
         (equity / "state").mkdir()
         (self.root / "gold").mkdir()
-        for module in ("edition_validation.py", "chart_input.py"):
+        for module in ("edition_validation.py", "chart_input.py", "entry_rules.py"):
             shutil.copy2(ROOT / "gold" / module, self.root / "gold" / module)
         for script in (ROOT / "equity").glob("*.py"):
             shutil.copy2(script, equity / script.name)
         scripts = self.root / "scripts"
         scripts.mkdir()
-        for module in ("source_links.py", "svg_geometry.py", "visual_widgets.py", "ah_dividends.py",
+        shutil.copytree(ROOT / "scripts/gir_core", scripts / "gir_core", ignore=shutil.ignore_patterns("__pycache__"))
+        for module in ("edition_index_contract.py", "source_links.py", "svg_geometry.py", "visual_widgets.py", "ah_dividends.py",
                        "inventory_evidence.py", "quote_sessions.py", "research_depth.py",
                        "markdown_links.py", "report_corrections.py", "market_observations.py", "state_transaction.py"):
             shutil.copy2(ROOT / "scripts" / module, scripts / module)

@@ -9,13 +9,30 @@ from typing import Any, Callable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
+if __package__:
+    from .gir_core.calendars import JPX_CLOSED, MARKET_CLOSURES_2026
+else:
+    from gir_core.calendars import JPX_CLOSED, MARKET_CLOSURES_2026
+
+
 CASH_INDEX_MARKETS = {"a_share": "a-share", "hk_stock": "hk-stock", "us_stock": "us-stock"}
 CASH_QUOTE_PHASE_CUTOVER = datetime(2026, 11, 29, 11, 25, tzinfo=ZoneInfo("Asia/Shanghai"))
-MORNING_CLOSES = {"a-share": time(11, 30), "hk-stock": time(12)}
+MORNING_CLOSES = {"a-share": time(11, 30), "hk-stock": time(12), "jp-stock": time(11, 30)}
+AFTERNOON_OPENS = {"a-share": time(13), "hk-stock": time(13), "jp-stock": time(12, 30)}
 CLOSED_SESSION_TYPES = frozenset({"partial_holiday", "long_holiday_start", "full_holiday", "full_holiday_and_rollover"})
 HALF_DAY_CLOSES = {"hk-stock": time(12, 10), "us-stock": time(13)}
 # SEBI/NSE Closing Auction Session (CAS) runs 15:30-15:40 IST starting 2026-12-07.
 NSE_CAS_EFFECTIVE_DATE = date(2026, 12, 7)
+# Official NSE/CMTR/76941 Muhurat cash session.
+SPECIAL_SESSIONS = {
+    ("in-stock", date(2026, 11, 8)): (time(14, 20), time(15, 35)),
+    # NSE/CMTR/72349, Sunday budget presentation.
+    ("in-stock", date(2026, 2, 1)): (time(9, 15), time(15, 30)),
+    # LSE business days: the closing auction starts at 12:30 on these two days.
+    ("uk-stock", date(2026, 12, 24)): (time(8), time(12, 35)),
+    ("uk-stock", date(2026, 12, 31)): (time(8), time(12, 35)),
+}
+
 
 # Regular local close or index dissemination cutoff. Declared holidays are checked separately.
 CASH_QUOTE_SESSIONS = {
@@ -36,6 +53,8 @@ CASH_QUOTE_SESSIONS = {
 
 def regular_close_for_day(market: str, day: date) -> time:
     """Return the local closing cutoff for `market` on `day`, accounting for dated exchange rule shifts."""
+    if (market, day) in SPECIAL_SESSIONS:
+        return SPECIAL_SESSIONS[market, day][1]
     if market == "in-stock" and day >= NSE_CAS_EFFECTIVE_DATE:
         return time(15, 40)
     return CASH_QUOTE_SESSIONS[market][1]
@@ -148,15 +167,21 @@ def extract_iso_date(raw: Any) -> str:
     return ""
 
 
-def _session_types(observed: str, market: str, calendar_overrides: list[dict] | None) -> set[str]:
+def _session_types(observed: str, market: str, calendar_overrides: list[dict] | None, *, published_calendars=True) -> set[str]:
     market_id = market.replace("-", "_")
-    return {
+    rules = {
         entry["type"] for entry in calendar_overrides or []
         if isinstance(entry, dict) and isinstance(entry.get("type"), str)
         and isinstance(entry.get("markets_affected"), list) and market_id in entry["markets_affected"]
         and (first := valid_iso_date(entry.get("date_cst"))) and first <= observed
         and observed <= valid_iso_date(entry.get("end_date_cst", first))
     }
+    if published_calendars and (day := valid_iso_date(observed)):
+        session = date.fromisoformat(day)
+        closures = JPX_CLOSED.get(session.year, ()) if market == "jp-stock" else MARKET_CLOSURES_2026.get(market, ())
+        if session in closures:
+            rules.add("full_holiday")
+    return rules
 
 
 def closing_quote_available(
@@ -164,6 +189,7 @@ def closing_quote_available(
     *,
     close_delay_minutes: int = 0,
     observed_closing_time: bool = False,
+    published_calendars: bool = True,
 ) -> bool:
     """Check a dated daily bar against the local cash session and declared holidays."""
     try:
@@ -171,10 +197,10 @@ def closing_quote_available(
         stamp = datetime.fromisoformat(cutoff)
     except (TypeError, ValueError):
         return False
-    if day.weekday() >= 5:
+    if day.weekday() >= 5 and (market, day) not in SPECIAL_SESSIONS:
         return False
 
-    session_rules = _session_types(observed, market, calendar_overrides)
+    session_rules = _session_types(observed, market, calendar_overrides, published_calendars=published_calendars)
     if session_rules & CLOSED_SESSION_TYPES:
         return False
     if cutoff == cutoff[:10]:
@@ -192,7 +218,7 @@ def closing_quote_available(
 
 
 def cash_bar_day_filter(
-    calendar_overrides: list[dict] | None = None, *, london_cutoff: str | None = None,
+    calendar_overrides: list[dict] | None = None, *, london_cutoff: str | None = None, published_calendars: bool = True,
 ) -> Callable[[str, str], bool]:
     """Validate session dates once per market and date for a daily OHLCV batch."""
     @cache
@@ -200,7 +226,7 @@ def cash_bar_day_filter(
         # The date-only cutoff checks session identity even if a feed updates its current
         # candle before that session's official close.
         cutoff = london_cutoff if market == "uk-stock" and london_cutoff else day
-        return closing_quote_available(day, market, cutoff, calendar_overrides)
+        return closing_quote_available(day, market, cutoff, calendar_overrides, published_calendars=published_calendars)
 
     return allowed
 
@@ -208,8 +234,6 @@ def cash_bar_day_filter(
 def _cash_intraday_available(
     row: dict, market: str, stamp: datetime, session_rules: set[str],
 ) -> bool:
-    if market not in CASH_INDEX_MARKETS.values():
-        return True
     if market == "us-stock" and is_vix_index(row):
         # Cboe publishes VIX in its own index windows, independent of the equity cash session.
         return True
@@ -218,10 +242,11 @@ def _cash_intraday_available(
     regular_close = regular_close_for_day(market, local_stamp.date())
     intraday_time = local_stamp.time()
     early_close = HALF_DAY_CLOSES.get(market) if "half_day" in session_rules else None
-    if not CASH_REGULAR_OPENS[market] <= intraday_time <= (early_close or regular_close):
+    opening = SPECIAL_SESSIONS.get((market, local_stamp.date()), (CASH_REGULAR_OPENS[market],))[0]
+    if not opening <= intraday_time <= (early_close or regular_close):
         return False
     if early_close is None and market in MORNING_CLOSES:
-        return not MORNING_CLOSES[market] < intraday_time < time(13)
+        return not MORNING_CLOSES[market] < intraday_time < AFTERNOON_OPENS[market]
     return True
 
 
@@ -256,7 +281,7 @@ def snapshot_quote_timing(
     cutoff_day = valid_iso_date(cutoff[:10])
     cutoff_at = quote_timestamp(cutoff, cutoff_day)
     enforce_cash_phase = (
-        cutoff_at is not None and cutoff_at >= CASH_QUOTE_PHASE_CUTOVER and market in CASH_INDEX_MARKETS.values()
+        cutoff_at is not None and cutoff_at >= CASH_QUOTE_PHASE_CUTOVER and market in CASH_QUOTE_SESSIONS
     )
     kind = str(row.get("quote_status") or stamp)
     phase = _quote_phase(kind, cash_realtime=enforce_cash_phase)
@@ -289,7 +314,7 @@ def snapshot_quote_timing(
     if market and observed_day and cutoff_at:
         day = date.fromisoformat(observed_day)
         session_rules = _session_types(observed_day, market, calendar_overrides)
-        if day.weekday() >= 5 or session_rules & CLOSED_SESSION_TYPES:
+        if (day.weekday() >= 5 and (market, day) not in SPECIAL_SESSIONS) or session_rules & CLOSED_SESSION_TYPES:
             return observed_day, status, "该日无此市场的现金交易"
         # Without a close label, a fresh timestamp cannot justify an off-session quote.
         check_intraday = phase == "盘中" or (enforce_cash_phase and phase == "盘口待核" and not carried)

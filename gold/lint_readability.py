@@ -26,6 +26,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from chart_input import load_gold_json, normalize_chart
+from entry_rules import CURRENT_RULES, LEGACY_RULES, rules_for_edition
 from edition_validation import (
     BEIJING, ENTRY_GATE_IDS, LAST_LEGACY_EDITION, REFERENCE_RATE_EVIDENCE_STARTS, check_edition_time,
     check_effr_evidence, check_fred_rate_evidence, check_same_day_real_yield_estimate, check_vix_period,
@@ -37,7 +38,6 @@ INTERNAL_LEAK_CUTOVER = ("2026-11-26", "0730", 1)
 EDITORIAL_DEPTH_CUTOVER = ("2026-11-27", "0730", 1)
 EFFR_PROVENANCE_CUTOVER = ("2026-11-28", "1130", 1)
 CAVEAT_SCHEDULE_CUTOVER = ("2026-11-28", "1800")
-VIX_STRICT_GATE_CUTOVER = ("2026-12-01", "0730", 1)
 
 _SHFE_0230_RE = re.compile(r"(?<!\d)02:30(?!\d)")
 _SHFE_NON_GOLD_METAL_RE = re.compile(
@@ -449,13 +449,8 @@ def _check_vix_snapshot(
             errors.append("[Gate 5 VIX 时间非法] vix_live_as_of 须为不晚于快照的有效观测时间")
     if not _snapshot_numbers(snap, DAILY_SNAPSHOT_PATH.name, errors, (quote_key,), positive=True):
         return None
-    if strict_vix_cap:
-        # Prospective Gate 3 tightening: even a 10% pullback off an extreme panic spike (e.g. 60 -> 54)
-        # must not clear Gate 3 while VIX remains >= 35.
-        return snap[quote_key] < 30 or (
-            snap[quote_key] < 35 and Decimal(str(snap[quote_key])) <= Decimal(str(peak)) * Decimal("0.9")
-        )
-    return snap[quote_key] < 30 or Decimal(str(snap[quote_key])) <= Decimal(str(peak)) * Decimal("0.9")
+    rules = CURRENT_RULES if strict_vix_cap else LEGACY_RULES
+    return rules.vix_passes(snap[quote_key], peak)
 
 
 def _check_institutional_snapshot(snap: dict, label: str, errors: list[str]) -> None:
@@ -538,6 +533,12 @@ def validate_snapshot_file(
 
     if is_daily:
         edition = _edition_key(snap.get("edition_id"))
+        if str(snap.get("edition_id") or "") >= "2026-12-02_1800":
+            scripts_dir = str(BASE_DIR.parent / "scripts")
+            if scripts_dir not in sys.path:
+                sys.path.insert(0, scripts_dir)
+            from edition_index_contract import LAST_LEGACY_EDITION as LAST_LEGACY_INDEX_EDITION, gold_matrix_errors
+            errors.extend(gold_matrix_errors(snap.get("index_matrix"), require_fields=snap["edition_id"] > LAST_LEGACY_INDEX_EDITION))
         if edition is None:
             errors.append(f"[Gate 5 刊期非法] {label}: edition_id 须为 YYYY-MM-DD_HHMM[_rN]")
         fixing_date = snap.get("cfets_fixing_date")
@@ -567,7 +568,7 @@ def validate_snapshot_file(
                     as_of,
                     errors,
                     schedule=schedule,
-                    strict_vix_cap=edition >= VIX_STRICT_GATE_CUTOVER,
+                    strict_vix_cap=rules_for_edition(snap["edition_id"]).vix_recovery_ceiling is not None,
                 )
                 if schedule is not None
                 else None

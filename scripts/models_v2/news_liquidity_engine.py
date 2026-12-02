@@ -25,6 +25,16 @@ from pathlib import Path
 import re
 from typing import Any
 
+if "." in __package__:
+    from ..gir_core.events import (
+        INACTIVE_STATES, NON_DIRECTIONAL_STATES, cutoff_time, news_status, observed_surprise,
+        policy_news, scheduled_events, visible_disclosures,
+    )
+else:
+    from gir_core.events import (
+        INACTIVE_STATES, NON_DIRECTIONAL_STATES, cutoff_time, news_status, observed_surprise,
+        policy_news, scheduled_events, visible_disclosures,
+    )
 from .factor_graph import (
     FACTOR_NODES,
     RINGS,
@@ -813,6 +823,11 @@ def classify_single_news_item(
     ev_date = _parse_iso_date(item.get("date_cst"), as_of_date)
     age_days = float((as_of_date - ev_date).days)
 
+    status = news_status(item)
+    uncertainty_only = status in NON_DIRECTIONAL_STATES
+    if status in INACTIVE_STATES or (not is_scheduled_event and age_days < 0):
+        return [], {}, {}
+
     # Drop elapsed scheduled calendar placeholders & out-of-window items
     if is_scheduled_event and age_days > 0.0:
         return [], {}, {}
@@ -840,7 +855,7 @@ def classify_single_news_item(
         if decay <= 0.01:
             return
         # Upcoming scheduled events default to vol_only=True unless explicitly overridden
-        eff_vol_only = bool(vol_only or is_scheduled_event)
+        eff_vol_only = bool(vol_only or is_scheduled_event or uncertainty_only)
         eff = (abs(raw_intensity) if eff_vol_only else raw_intensity) * tier_w * decay
         global_shocks.append(
             {
@@ -858,7 +873,7 @@ def classify_single_news_item(
         )
 
     def _add_stock(code: str, node_id: str, raw_intensity: float, reason_zh: str, haircut_pct: float = 0.0) -> None:
-        if is_scheduled_event:
+        if is_scheduled_event or uncertainty_only:
             return
         node = FACTOR_NODES.get(node_id)
         if not node:
@@ -878,7 +893,7 @@ def classify_single_news_item(
         )
 
     def _add_etf(code: str, node_id: str, raw_intensity: float, reason_zh: str, haircut_pct: float = 0.0) -> None:
-        if is_scheduled_event:
+        if is_scheduled_event or uncertainty_only:
             return
         node = FACTOR_NODES.get(node_id)
         if not node:
@@ -987,8 +1002,23 @@ def classify_single_news_item(
 
     # Global shipping chokepoints
     if re.search(r"海运|航运|运费|红海|苏伊士|霍尔木兹|巴拿马|集运|油运|shipping|freight|red sea|hormuz", text_l):
-        sign = -0.75 if re.search(r"复航|回落|恢复通航|下降|resume", text_l) else 0.85
-        _add_global("GLOBAL_SHIPPING_CHOKEPOINT", sign, "国际海运与能源航线受扰推升运费与保费，直接重估航运龙头", "shipping")
+        restored = (
+            re.search(r"复航|恢复通航|运费回落|保费下降|shipping resumed|route reopened", text_l)
+            and not re.search(r"(未|拟|计划|等待|预计|否认).{0,6}(复航|恢复通航)|not resumed|not reopened", text_l)
+        )
+        disruption_terms = r"停航|运输受阻|航道受阻|封航|通航中断|绕航|航运中断|route closed|shipping disrupted"
+        disrupted = (
+            re.search(disruption_terms, text_l)
+            and not re.search(rf"(未|并无|否认|没有).{{0,6}}(?:{disruption_terms})|not closed|not disrupted", text_l)
+        )
+        if restored or disrupted:
+            direction = -0.75 if restored else 0.85
+            _add_global(
+                "GLOBAL_SHIPPING_CHOKEPOINT", direction, "航运通行状态改变", "shipping",
+                vol_only=bool(restored and disrupted),
+            )
+        elif re.search(r"警报|风险|传闻|warning|risk", text_l):
+            _add_global("GLOBAL_SHIPPING_CHOKEPOINT", 0.45, "通航风险待核", "shipping", vol_only=True)
 
     # India EM / Vietnam-Mexico Transshipment
     if re.search(r"印度|rbi|nifty", text_l) and re.search(r"利率|外资|分流|股市|货币政策", text_l):
@@ -1092,6 +1122,14 @@ def classify_single_news_item(
             ord_val = _extract_first_num(text, r"新订单为\s*(\d+(?:\.\d+)?)")
             if is_scheduled_event:
                 _add_global("CN_MACRO_PMI_PROFIT", 0.55, "国内重磅宏观通胀/景气数据发布窗口", "cn_pmi", vol_only=True)
+            elif (item.get("indicator") == "cn_manufacturing_pmi"
+                  and isinstance(item.get("actual"), dict)
+                  and item["actual"].get("unit") == "index_points"
+                  and (surprise := observed_surprise(item)) is not None):
+                _add_global(
+                    "CN_MACRO_PMI_PROFIT", max(-1.0, min(1.0, surprise / 1.5)),
+                    f"制造业 PMI 较发布前有凭证的预期偏离 {surprise:+.2f} 点", "cn_pmi",
+                )
             elif pmi_val is not None:
                 delta = (pmi_val - 50.0) / 1.5 - (0.15 if (ord_val is not None and ord_val < 50.0) else 0.0)
                 _add_global("CN_MACRO_PMI_PROFIT", max(-1.0, min(1.0, delta)), f"官方制造业PMI {pmi_val}%（荣枯线50%），直接验证实体需求强弱", "cn_pmi")
@@ -1212,8 +1250,8 @@ def extract_company_disclosure_shocks(
                 doc.get("at") or doc.get("published_at") or doc.get("date") or doc.get("printed_date"),
                 as_of_date,
             )
-            age_days = max(0.0, float((as_of_date - doc_date).days))
-            if age_days > 30.0:
+            age_days = float((as_of_date - doc_date).days)
+            if not 0.0 <= age_days <= 30.0:
                 continue
 
             node_id = None
@@ -1375,34 +1413,56 @@ def build_active_causal_state(
     *,
     extra_news: list[dict[str, Any]] | None = None,
     as_of_override: str | None = None,
+    historical_inputs: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Assemble the complete, deduplicated, strictly causal Six-Ring shock state."""
     repo = root.resolve()
     state_dir = repo / "equity/state"
 
     market_state = json.loads((state_dir / "market_state.json").read_text(encoding="utf-8"))
-    gold_snapshot = json.loads((repo / "gold/data_snapshot.json").read_text(encoding="utf-8"))
-    core_klines = json.loads((state_dir / "klines/core.json").read_text(encoding="utf-8"))
-    policy_cal = json.loads((state_dir / "policy_calendar.json").read_text(encoding="utf-8"))
-    ind_data = json.loads((state_dir / "a_share_industries.json").read_text(encoding="utf-8"))
-    etf_raw = json.loads((state_dir / "etf_universe.json").read_text(encoding="utf-8"))
-    etf_list = etf_raw.get("etfs", etf_raw) if isinstance(etf_raw, dict) else etf_raw
+    current_cutoff = market_state.get("as_of_cst")
+    if (historical_inputs is None and as_of_override and current_cutoff
+            and cutoff_time(as_of_override) < cutoff_time(current_cutoff)):
+        if "." in __package__:
+            from ..freeze_research_inputs import replay_inputs
+        else:
+            from freeze_research_inputs import replay_inputs
+        historical_inputs = replay_inputs(repo, cutoff_time(as_of_override))
+        if historical_inputs is None:
+            raise ValueError("指定历史截点没有完整封存的 A 股评估输入")
 
-    funding_study = None
-    fs_path = state_dir / "equity_funding_study.json"
-    if fs_path.exists():
+    if historical_inputs is not None:
+        inputs = historical_inputs["inputs"]
+        market_state = inputs["market_state"]
+        gold_snapshot = inputs["gold_snapshot"]
+        core_klines = inputs["core_klines"]
+        policy_cal = inputs["policy_calendar"]
+        ind_data = inputs["a_share_industries"]
+        etf_raw = inputs["etf_universe"]
+        funding_study = inputs.get("funding_study")
+    else:
+        gold_snapshot = json.loads((repo / "gold/data_snapshot.json").read_text(encoding="utf-8"))
+        core_klines = json.loads((state_dir / "klines/core.json").read_text(encoding="utf-8"))
+        policy_cal = json.loads((state_dir / "policy_calendar.json").read_text(encoding="utf-8"))
+        ind_data = json.loads((state_dir / "a_share_industries.json").read_text(encoding="utf-8"))
+        etf_raw = json.loads((state_dir / "etf_universe.json").read_text(encoding="utf-8"))
         try:
-            funding_study = json.loads(fs_path.read_text(encoding="utf-8"))
-        except Exception:
+            funding_study = json.loads((state_dir / "equity_funding_study.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
             funding_study = None
+    etf_list = etf_raw.get("etfs", etf_raw) if isinstance(etf_raw, dict) else etf_raw
 
     edition_id = str(market_state.get("edition_id") or "")
     as_of_str = as_of_override or str(market_state.get("as_of_cst") or policy_cal.get("as_of_cst") or "")
     as_of_date = _parse_iso_date(as_of_str, date(2026, 11, 30))
 
-    disc_payload = _read_cas_latest(state_dir / "edition_disclosures" / edition_id)
-    inv_payload = _read_cas_latest(state_dir / "edition_inventory" / edition_id)
-    if isinstance(inv_payload, dict) and isinstance(inv_payload.get("rows"), list):
+    if historical_inputs is not None:
+        disc_payload = inputs.get("edition_disclosures")
+        inv_payload = inputs.get("edition_inventory")
+    else:
+        disc_payload = _read_cas_latest(state_dir / "edition_disclosures" / edition_id)
+        inv_payload = _read_cas_latest(state_dir / "edition_inventory" / edition_id)
+    if historical_inputs is None and isinstance(inv_payload, dict) and isinstance(inv_payload.get("rows"), list):
         from .etf_inventory_helper import enrich_etf_inventory_rows
 
         inv_payload = {
@@ -1425,26 +1485,22 @@ def build_active_causal_state(
         for k, arr in src.items():
             dst.setdefault(k, []).extend(arr)
 
-    for brief in policy_cal.get("policy_briefs") or []:
+    for brief in policy_news(policy_cal, as_of_str or as_of_date.isoformat(), extra_news):
         g, st, et = classify_single_news_item(brief, as_of_date, is_scheduled_event=False)
         news_shocks.extend(g)
         _merge_direct(stock_direct, st)
         _merge_direct(etf_direct, et)
 
-    for ev in policy_cal.get("events") or []:
+    for ev in scheduled_events(policy_cal, as_of_str or as_of_date.isoformat()):
         g, st, et = classify_single_news_item(ev, as_of_date, is_scheduled_event=True)
         news_shocks.extend(g)
         _merge_direct(stock_direct, st)
         _merge_direct(etf_direct, et)
 
-    for item in extra_news or []:
-        g, st, et = classify_single_news_item(item, as_of_date, is_scheduled_event=False)
-        news_shocks.extend(g)
-        _merge_direct(stock_direct, st)
-        _merge_direct(etf_direct, et)
-
     # 3. Official exchange company disclosures
-    disc_stock_shocks, disc_log = extract_company_disclosure_shocks(disc_payload, as_of_date)
+    disc_stock_shocks, disc_log = extract_company_disclosure_shocks(
+        visible_disclosures(disc_payload, as_of_str or as_of_date.isoformat()), as_of_date
+    )
     _merge_direct(stock_direct, disc_stock_shocks)
 
     # 4. Sector trading crowding from 278d official Shenwan L1 history
@@ -1564,6 +1620,7 @@ def build_active_causal_state(
         "edition_id": edition_id,
         "as_of_date": as_of_date.isoformat(),
         "as_of_cst": as_of_str,
+        "input_mode": "archived" if historical_inputs is not None else "edition",
         "gold_locked": bool(quant_metrics.get("gold_locked")),
         "quant_metrics": quant_metrics,
         "node_raw_intensities": {k: round(v, 4) for k, v in raw_node_sums.items()},

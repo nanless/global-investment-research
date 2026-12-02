@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 if __package__:
+    from . import accuracy_table_assets
     from .equity_research_page import (
         MARKETS,
         _filters,
@@ -17,6 +18,7 @@ if __package__:
         table,
     )
 else:
+    import accuracy_table_assets
     from equity_research_page import (
         MARKETS,
         _filters,
@@ -57,18 +59,7 @@ def limits(bounds, digits=4, unit=""):
 
 
 def lookup(target, label, headings, rows):
-    head = "".join(f'<th scope="col">{esc(title)}</th>' for title in headings)
-    body = "".join(
-        f'<tr data-market="{esc(market)}">'
-        + "".join("<td>" + cell + "</td>" for cell in cells)
-        + "</tr>"
-        for market, cells in rows
-    )
-    return (
-        _filters(label, target)
-        + f'<div class="table-wrap accuracy-scroll"><table class="data-table" id="{target}">'
-        f"<thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>"
-    )
+    return _filters(label, target) + accuracy_table_assets.render_table(target, headings, rows)
 
 
 def detail(title, html):
@@ -808,6 +799,27 @@ def trial_panel(data, registrations, cutoff):
                 risks,
             ),
         )
+    news_trial = data.get("stock_news_trial") or {}
+    news_groups = news_trial.get("groups", [])
+    if news_trial.get("attached_rows"):
+        content += (f"<p>公告对照已单独登记 {news_trial['attached_rows']} 项比较，最近一次在北京时间 "
+                    f"{stamp(news_trial['last_attachment_at'])}。这些比较与原有个股判断配对，每条原预测只计一次。"
+                    "表中的登记时间取自本地首存，网页首次公开时间另凭上线记录核实。</p>")
+        archive_url = "https://github.com/nanless/global-investment-research/blob/main/equity/state/challenger_trials/news_registrations/"
+        content += detail("逐批核对首发概率和原始依据", table(["市场", "收盘日期", "登记时间（北京时间）", "截止（北京时间）", "比较项"], [
+            [esc(REGIONS.get(r["market"], r["market"])), esc(r["origin"]), esc(stamp(r["issued_at"])),
+             esc(stamp(r["latest_issue"])), link(archive_url + r["digest"] + ".json", str(r["rows"]) + " 项")]
+            for r in news_trial["attachments"]
+        ]))
+    if news_groups:
+        content += "<h3>公告能否改善个股的涨跌判断</h3><p>同一预测日期先对各股取平均，再剔除持有期重叠的日期。一日只观察概率误差。五日试验用登记后下一交易日收盘模拟建仓，扣除费用与滑点；有公告的留出日期和各项改善达到预登记门槛，才列为前瞻已验证。</p>"
+        content += table(["市场", "持有交易日", "登记", "待结算", "独立日期", "留出日期", "有公告的结果", "技术", "加财务", "加公告", "加意外", "乱序对照", "反向对照", "结论"], [
+            [esc(REGIONS.get(g["market"], g["market"])), str(g["horizon"]), str(g["issued_rows"]), str(g["pending_rows"]), str(g["independent_dates"]),
+             str(g["holdout_dates"]), str(g["event_matched_outcomes"]),
+             *[loss(g["mean_brier"][k]) for k in ("price", "price_and_earnings", "news", "news_and_surprise", "shuffled", "reversed")],
+             esc(g["status"])] for g in news_groups])
+    else:
+        content += "<p>个股公告的增量试验还没有可结算的独立预测日，暂不能核实公告是否改善判断。</p>"
     if data.get("late_in_current_run"):
         later = "、".join(
             esc(REGIONS.get(m, m)) + " " + str(n) + " 条"
@@ -827,6 +839,13 @@ def render(root):
     sectors = load("sector_challenger.json")
     stocks = load("stock_challenger.json")
     trial = "challenger_trials/summary.json"
+    trial_data = load(trial) if (folder / trial).exists() else None
+    if trial_data is not None and (folder / "challenger_trials/news_registrations").is_dir():
+        if __package__:
+            from .stock_news_supplement import report as news_report
+        else:
+            from stock_news_supplement import report as news_report
+        trial_data["stock_news_trial"] = news_report(Path(root), verify=False)
     return "".join(
         (
             tested_overview(markets, sectors, stocks),
@@ -835,7 +854,7 @@ def render(root):
             stock_panel(stocks),
             source_panel(markets, sectors, stocks),
             trial_panel(
-                load(trial) if (folder / trial).exists() else None,
+                trial_data,
                 (folder / "challenger_trials/registrations").glob("*.json"),
                 load("market_state.json")["as_of_cst"],
             ),

@@ -17,12 +17,12 @@ from zoneinfo import ZoneInfo
 
 if __package__:
     from . import equity_forward_trial as old
-    from . import quote_sessions
+    from . import quote_sessions, stock_news_trial
     from .equity_market_challenger import interval_score
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
     import equity_forward_trial as old
-    import quote_sessions
+    import quote_sessions, stock_news_trial
     from equity_market_challenger import interval_score
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
@@ -186,6 +186,7 @@ def make_batch(
     at,
     rules,
     clock_version=CLOCK_VERSION,
+    experiment=None,
 ):
     limit = deadline(market, origin, rules, clock_version)
     if at >= limit or not quote_sessions.closing_quote_available(
@@ -193,6 +194,17 @@ def make_batch(
     ):
         return None
     records = []
+    event_forecasts = {}
+    if experiment is not None:
+        if layer != "stock" or experiment.get("protocol") != stock_news_trial.PROTOCOL:
+            raise ValueError("未知个股新闻试验方案")
+        event_cutoff = old.stamp(experiment["cutoff"])
+        if event_cutoff > at:
+            raise ValueError("个股新闻试验资料截点晚于登记")
+        visible = stock_news_trial.eligible_events({"event_records": experiment["events"]}, event_cutoff.isoformat())
+        if visible != experiment["events"]:
+            raise ValueError("个股新闻试验含未确认、重复或登记时尚不可知事件")
+        event_forecasts = stock_news_trial.forecasts(rows, visible)
     for row in rows:
         _, prices = market_data[(layer, market, row["key"], row["basis"])]
         values = prices.get(origin)
@@ -213,6 +225,8 @@ def make_batch(
         records.append(
             {
                 **{k: row[k] for k in fields},
+                **({"news_trial": event_forecasts[(row["key"], row["horizon"])]}
+                   if row["target"] == "absolute" and (row["key"], row["horizon"]) in event_forecasts else {}),
                 "origin_price": values[0],
                 "origin_benchmark": values[1],
             }
@@ -222,6 +236,7 @@ def make_batch(
     clock = {"clock_version": clock_version} if clock_version > 1 else {}
     return {
         **clock,
+        **({"experiment": experiment} if experiment is not None else {}),
         "layer": layer,
         "market": market,
         "origin": origin,
@@ -303,6 +318,10 @@ def settle_one(batch, row, market_data, now, rules):
     threshold = {"market": 1e-12, "sector": 1e-12, "stock": 1e-10, "funding": 0}[
         batch["layer"]
     ]
+    if "news_trial" in row:
+        # A forecast issued after the origin close cannot earn that close-to-close return.
+        execution_return = finish[0] / prices[window[1]][0] - 1 if row["horizon"] > 1 else None
+        done["news_trial_execution_return"] = execution_return
     return {**done, "outcome": int(relative > threshold)}
 
 
@@ -429,8 +448,14 @@ def refresh(root=ROOT):
             model = reports[layer]
             if (layer, market, origin, model[2]) in existing:
                 continue
+            experiment = None
+            if layer == "stock":
+                calendar = json.loads((root / "equity/state/policy_calendar.json").read_bytes())
+                event_cutoff = min(at, old.stamp(calendar["as_of_cst"])).isoformat()
+                experiment = {"protocol": stock_news_trial.PROTOCOL, "cutoff": event_cutoff,
+                              "events": stock_news_trial.eligible_events(calendar, event_cutoff)}
             batch = make_batch(
-                layer, market, origin, rows, observations, model, at, rules
+                layer, market, origin, rows, observations, model, at, rules, experiment=experiment
             )
             if not batch:
                 if at >= deadline(market, origin, rules):
@@ -460,7 +485,11 @@ def refresh(root=ROOT):
                     1
                 ]
         report = summary(batches, results, late, at.isoformat(timespec="seconds"))
+        if any("experiment" in batch for batch in batches.values()):
+            report["stock_news_trial"] = stock_news_trial.report(batches, results)
         updates[root / DIRECTORY / "summary.json"] = encoded(report)
+        supplement = import_module(".stock_news_supplement", __package__) if __package__ else import_module("stock_news_supplement")
+        supplement.append_open(root, batches, at, updates)
         install_locked(root, list(updates.items()))
     return report
 
@@ -506,7 +535,7 @@ def check(root=ROOT):
                 model,
                 old.stamp(b["issued_at"]),
                 b["calendar_rules"],
-                b.get("clock_version", 1),
+                b.get("clock_version", 1), experiment=b.get("experiment"),
             )
             if batch != b:
                 raise ValueError("开盘前原始判断与留档资料不符")
@@ -530,6 +559,8 @@ def check(root=ROOT):
         expected = summary(
             batches, outcomes, report["late_in_current_run"], report["checked_at"]
         )
+        if any("experiment" in batch for batch in batches.values()):
+            expected["stock_news_trial"] = stock_news_trial.report(batches, outcomes)
         if expected != report:
             raise ValueError("前瞻汇总与逐项登记不符")
     return report
@@ -537,8 +568,12 @@ def check(root=ROOT):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("refresh", "check", "check-all"))
+    parser.add_argument("action", choices=("refresh", "check", "check-all", "news-trial"))
     args = parser.parse_args()
+    if args.action == "news-trial":
+        supplement = import_module(".stock_news_supplement", __package__) if __package__ else import_module("stock_news_supplement")
+        print(json.dumps(supplement.report(ROOT), ensure_ascii=False, indent=2))
+        raise SystemExit(0)
     if args.action == "check-all":
         for name in (*MODULES.values(), "equity_sector_history"):
             module = (
@@ -549,6 +584,9 @@ if __name__ == "__main__":
             module.check(ROOT)
             print(f"{name} 已用留档资料重算", flush=True)
     doc = (refresh if args.action == "refresh" else check)()
+    if args.action in {"check", "check-all"} and (ROOT / DIRECTORY / "news_registrations").is_dir():
+        supplement = import_module(".stock_news_supplement", __package__) if __package__ else import_module("stock_news_supplement")
+        supplement.report(ROOT, verify=True)
     print(
         f"事前登记 {doc['issued']} 项，已结算 {doc['scored']} 项，到期缺数或口径变化 {doc['excluded']} 项。"
     )

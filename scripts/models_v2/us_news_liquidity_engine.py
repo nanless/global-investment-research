@@ -30,11 +30,23 @@ import re
 from typing import Any
 
 if __package__ and "." in __package__:
+    from ..fund_observations import premium_observation
     from ..providers import cboe
     from ..providers.us_fundamentals import classify_sec_form
 else:  # pragma: no cover - script-dir top-level import
+    from fund_observations import premium_observation
     from providers import cboe
     from providers.us_fundamentals import classify_sec_form
+if "." in __package__:
+    from ..gir_core.events import (
+        INACTIVE_STATES, NON_DIRECTIONAL_STATES, news_status, observed_surprise, policy_news, scheduled_events,
+        require_nonhistorical_override, visible_disclosures,
+    )
+else:
+    from gir_core.events import (
+        INACTIVE_STATES, NON_DIRECTIONAL_STATES, news_status, observed_surprise, policy_news, scheduled_events,
+        require_nonhistorical_override, visible_disclosures,
+    )
 from .us_factor_graph import (
     US_ETF_PROFILES,
     US_FACTOR_NODES,
@@ -826,6 +838,10 @@ def classify_us_news_item(
 
     if is_scheduled_event and age_days > 0.0:
         return [], {}, {}
+    status = news_status(item)
+    uncertainty_only = status in NON_DIRECTIONAL_STATES
+    if status in INACTIVE_STATES or (not is_scheduled_event and age_days < 0):
+        return [], {}, {}
     # H3.4: 28d upcoming window covers FOMC 12/10, Shutdown 12/12, PPI 12/15, Retail 12/16, ECB/BoE 12/17, BoJ 12/18, Core PCE 12/23!
     if age_days > 35.0 or age_days < -28.0:
         return [], {}, {}
@@ -854,7 +870,7 @@ def classify_us_news_item(
         decay = time_decay(age_days, node.half_life_days)
         if decay <= 0.01:
             return
-        eff_vol_only = bool(vol_only or is_scheduled_event)
+        eff_vol_only = bool(vol_only or is_scheduled_event or uncertainty_only)
         eff = (abs(raw_intensity) if eff_vol_only else raw_intensity) * tier_w * decay
         global_shocks.append(
             {
@@ -886,7 +902,7 @@ def classify_us_news_item(
         decay = time_decay(age_days, node.half_life_days)
         if decay <= 0.01:
             return
-        eff_vo = bool(vol_only or is_scheduled_event)
+        eff_vo = bool(vol_only or is_scheduled_event or uncertainty_only)
         stock_shocks.setdefault(ticker, []).append(
             {
                 "node_id": node_id,
@@ -900,7 +916,7 @@ def classify_us_news_item(
         )
 
     def _add_etf(code: str, node_id: str, raw_intensity: float, reason_zh: str, haircut_pct: float = 0.0) -> None:
-        if is_scheduled_event:
+        if is_scheduled_event or uncertainty_only:
             return
         node = US_FACTOR_NODES.get(node_id)
         if not node:
@@ -968,6 +984,15 @@ def classify_us_news_item(
     if is_us_or_global and not is_non_us_cb and re.search(r"美国.*cpi|美国.*pce|美国.*ppi|个人消费支出.*物价|消费者物价|生产者物价|核心通胀|core pce|core cpi", text_l):
         if is_scheduled_event:
             _add_global("US_INFLATION_STICKINESS", 0.85, "美国CPI/PCE/PPI通胀窗口临近，直接影响联储路径与长久期估值波动", "us_cpi_cal", vol_only=True)
+        elif item.get("indicator") in {"us_cpi", "us_core_cpi", "us_core_pce"} and isinstance(item.get("actual"), dict) and item["actual"].get("unit") == "pct":
+            surprise = observed_surprise(item)
+            if surprise is not None:
+                _add_global(
+                    "US_INFLATION_STICKINESS", max(-1.0, min(1.0, surprise / 0.4)),
+                    f"通胀公布值较事前预期偏离 {surprise:+.2f} 个百分点", "us_inflation",
+                )
+            else:
+                _add_global("US_INFLATION_STICKINESS", 0.45, "通胀公布后的预期差待核", "us_inflation", vol_only=True)
         elif re.search(r"回落|降温|低于预期|cool", text_l):
             _add_global("US_INFLATION_STICKINESS", -0.80, "美国通胀回落缓解联储紧缩压力", "us_inflation")
         else:
@@ -1084,8 +1109,8 @@ def extract_us_sec_disclosure_shocks(
                 continue
 
             doc_date = _parse_iso_date(doc.get("at") or doc.get("filed") or doc.get("date"), as_of_date)
-            age_days = max(0.0, float((as_of_date - doc_date).days))
-            if age_days > 30.0:
+            age_days = float((as_of_date - doc_date).days)
+            if not 0.0 <= age_days <= 30.0:
                 continue
 
             intensity = 0.0
@@ -1148,26 +1173,13 @@ def extract_us_sec_disclosure_shocks(
     return stock_shocks, parsed_log, filtered_noise_log
 
 
-def _extract_note_premium_pct(note: str) -> float | None:
-    """Extract audited reference premium % from `etf_universe.json` `premium_note` when live NAV is absent."""
-    for pat in (
-        r"(?:隐含场内)?溢价(?:仍约|达|约)?\s*\+?(\d+(?:\.\d+)?)%",
-        r"\+(\d+(?:\.\d+)?)%\s*（远超\s*2%",
-    ):
-        m = re.search(pat, note)
-        if m:
-            v = _safe_float(m.group(1))
-            if v is not None and 0.5 <= v <= 35.0:
-                return v
-    return None
-
-
 def extract_us_etf_inventory_shocks(
     inventory_payload: dict[str, Any] | None,
     etf_universe: list[dict[str, Any]],
     core_klines: dict[str, Any],
     cb_klines: dict[str, Any],
     gold_locked: bool,
+    *, cutoff: str | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, dict[str, Any]]]:
     """Extract live NAV/premium, synthetic T-0 QDII IOPV premium, active halt flags & Gold mutex for all 61 US ETFs."""
     inv_by_code: dict[str, dict[str, Any]] = {}
@@ -1175,9 +1187,6 @@ def extract_us_etf_inventory_shocks(
         c = str(row.get("code") or "").strip()
         if c:
             inv_by_code[c] = row
-
-    core_series = core_klines.get("series") or {}
-    cb_series = cb_klines.get("series") or {}
 
     etf_shocks: dict[str, list[dict[str, Any]]] = {}
     etf_meta: dict[str, dict[str, Any]] = {}
@@ -1212,58 +1221,16 @@ def extract_us_etf_inventory_shocks(
         is_qdii = ch == "境内QDII"
         halt_active = bool(is_qdii and re.search(r"临时停牌|10:30\s*停牌|开市至\s*10:30", prem_note))
 
-        # H2: Honest, date-aligned Synthetic T-0 QDII IOPV estimation!
-        # Priority: (1) Verified same-day NAV -> verified_nav;
-        #           (2) Verified prior (last_nav_date, nav_px) rolled forward by date-aligned signed (idx * fx) -> synthetic_rolled_verified_nav;
-        #           (3) Audited note reference premium adjusted by signed date-aligned overnight parity -> note_anchor_plus_signed_parity;
-        #           (4) No verified NAV/note anchor -> transparently marked unverified_status_floor (never falsely claiming T-0 synthesis!).
         last_nav_date = str(inv.get("last_nav_date") or "").strip()[:10]
         quote_day = str(inv.get("day") or "").strip()[:10]
-        iopv_source = "verified_nav" if (nav_px is not None and dev_pct is not None) else "nav_unavailable"
-        synthetic_iopv_prem_pct: float | None = None
-        if is_qdii and dev_pct is None:
-            ukid = _QDII_UNDERLYING_KID.get(code, "idx_SPX")
-            etf_pts = _series_closes(cb_series, f"etf_{code}")
-            etf_day = quote_day or (etf_pts[-1][0] if etf_pts else "")
-            etf_px = close_px if (close_px is not None and close_px > 0) else (etf_pts[-1][1] if etf_pts else None)
-
-            if nav_px is not None and nav_px > 0 and last_nav_date and etf_px is not None and etf_day:
-                _, idx_base = _series_close_on_or_before(core_series, ukid, last_nav_date)
-                _, idx_now = _series_close_on_or_before(core_series, ukid, etf_day)
-                _, fx_base = _series_close_on_or_before(core_series, "fx_USDCNY", last_nav_date)
-                _, fx_now = _series_close_on_or_before(core_series, "fx_USDCNY", etf_day)
-                if idx_base and idx_now and fx_base and fx_now:
-                    syn_iopv = nav_px * (idx_now / idx_base) * (fx_now / fx_base)
-                    if syn_iopv > 0:
-                        synthetic_iopv_prem_pct = round(max(-15.0, min(25.0, (etf_px / syn_iopv - 1.0) * 100.0)), 2)
-                        iopv_source = "synthetic_rolled_verified_nav"
-
-            if synthetic_iopv_prem_pct is None:
-                # Compute exact date-aligned signed overnight parity gap (NEVER max(0, gap)!)
-                signed_overnight_gap = 0.0
-                if len(etf_pts) >= 2 and etf_pts[-2][1] > 0:
-                    d_prev, px_prev = etf_pts[-2]
-                    d_curr, px_curr = etf_pts[-1]
-                    r_etf = (px_curr / px_prev - 1.0) * 100.0
-                    _, idx_p = _series_close_on_or_before(core_series, ukid, d_prev)
-                    _, idx_c = _series_close_on_or_before(core_series, ukid, d_curr)
-                    _, fx_p = _series_close_on_or_before(core_series, "fx_USDCNY", d_prev)
-                    _, fx_c = _series_close_on_or_before(core_series, "fx_USDCNY", d_curr)
-                    if idx_p and idx_c and fx_p and fx_c:
-                        parity_r = ((idx_c / idx_p) * (fx_c / fx_p) - 1.0) * 100.0
-                        signed_overnight_gap = r_etf - parity_r
-
-                note_ref_prem = _extract_note_premium_pct(prem_note)
-                if note_ref_prem is not None:
-                    est_prem = max(0.0, min(22.0, note_ref_prem + signed_overnight_gap))
-                    synthetic_iopv_prem_pct = round(est_prem, 2)
-                    iopv_source = "note_anchor_plus_signed_parity"
-                else:
-                    floor_prem = 5.5 if halt_active else (5.0 if prem_status == "high_risk" else (1.8 if prem_status == "watch" else 0.5))
-                    synthetic_iopv_prem_pct = round(floor_prem, 2)
-                    iopv_source = "unverified_status_floor"
-
-        effective_prem_pct = dev_pct if dev_pct is not None else synthetic_iopv_prem_pct
+        if last_nav_date != quote_day or nav_px is None:
+            dev_pct = None
+        observed = premium_observation(inv, quote_day, cutoff) or premium_observation(e, quote_day, cutoff)
+        if observed and close_px is not None and not math.isclose(close_px, observed["close"], abs_tol=0.0005):
+            observed = None
+        effective_prem_pct = observed["premium_pct"] if observed else dev_pct
+        iopv_source = "same_time_observed_iopv" if observed else ("verified_nav" if dev_pct is not None else "nav_unavailable")
+        synthetic_iopv_prem_pct = None
 
         etf_meta[code] = {
             "code": code,
@@ -1273,11 +1240,13 @@ def extract_us_etf_inventory_shocks(
             "region": reg,
             "close": close_px,
             "nav": nav_px,
-            "nav_verified": nav_px is not None,
+            "nav_verified": nav_px is not None and quote_day == last_nav_date,
             "deviation_pct": round(dev_pct, 2) if dev_pct is not None else None,
             "synthetic_iopv_premium_pct": synthetic_iopv_prem_pct,
             "effective_premium_pct": round(effective_prem_pct, 2) if effective_prem_pct is not None else None,
             "iopv_source": iopv_source,
+            "iopv_observation": observed,
+            "nav_date": last_nav_date,
             "premium_status": prem_status or None,
             "halt_active": halt_active,
             "fee_pct": fee_pct,
@@ -1293,15 +1262,12 @@ def extract_us_etf_inventory_shocks(
             total_haircut = round(min(15.0, excess_prem + halt_extra), 2)
             if total_haircut > 0.0 or halt_active:
                 prem_intensity = min(1.85, (excess_prem / 4.0) + (0.65 if halt_active else 0.0))
-                if iopv_source == "synthetic_rolled_verified_nav":
-                    src_zh = f"已由前日官净按同日期指数与汇率滚算估算溢价 +{effective_prem_pct:.1f}%"
-                    lbl_pref = "QDII合成IOPV溢价"
-                elif iopv_source == "note_anchor_plus_signed_parity":
-                    src_zh = f"同日官净滞后，依近期溢价锚叠加隔夜平价变动推算约 +{effective_prem_pct:.1f}%"
-                    lbl_pref = "QDII参考溢价"
+                if observed:
+                    src_zh = f"成交价与同刻参考净值复算溢价 {effective_prem_pct:+.2f}%（{observed['source']}）"
+                    lbl_pref = "QDII同刻参考净值溢价"
                 else:
-                    src_zh = f"同估值日官方净值待核，暂依目录高危溢价警戒底线按 +{effective_prem_pct:.1f}% 保守计提，下单前须核对实时参考净值"
-                    lbl_pref = "QDII高危溢价警戒底线"
+                    src_zh = f"成交价与同日正式净值复算溢价 {effective_prem_pct:+.2f}%"
+                    lbl_pref = "QDII同日净值溢价"
                 lbl = f"QDII临停+{lbl_pref} ~+{effective_prem_pct:.1f}%" if halt_active else f"{lbl_pref} ~+{effective_prem_pct:.1f}%"
                 rsn = src_zh + ("；交易所已发布临停提示，额外施加3%流动性折价" if halt_active else "；超过1.5%安全线部分计入折价")
                 etf_shocks.setdefault(code, []).append(
@@ -1348,6 +1314,7 @@ def build_us_active_causal_state(
     etf_list = etf_raw.get("etfs", etf_raw) if isinstance(etf_raw, dict) else etf_raw
 
     edition_id = str(market_state.get("edition_id") or "")
+    require_nonhistorical_override(as_of_override, policy_cal.get("as_of_cst"))
     as_of_str = as_of_override or str(market_state.get("as_of_cst") or policy_cal.get("as_of_cst") or "")
     as_of_date = _parse_iso_date(as_of_str, date(2026, 11, 30))
 
@@ -1369,31 +1336,27 @@ def build_us_active_causal_state(
         for k, arr in src.items():
             dst.setdefault(k, []).extend(arr)
 
-    for brief in policy_cal.get("policy_briefs") or []:
+    for brief in policy_news(policy_cal, as_of_str or as_of_date.isoformat(), extra_news):
         g, st, et = classify_us_news_item(brief, as_of_date, is_scheduled_event=False)
         news_shocks.extend(g)
         _merge_direct(stock_direct, st)
         _merge_direct(etf_direct, et)
 
-    for ev in policy_cal.get("events") or []:
+    for ev in scheduled_events(policy_cal, as_of_str or as_of_date.isoformat()):
         g, st, et = classify_us_news_item(ev, as_of_date, is_scheduled_event=True)
         news_shocks.extend(g)
         _merge_direct(stock_direct, st)
         _merge_direct(etf_direct, et)
 
-    for item in extra_news or []:
-        g, st, et = classify_us_news_item(item, as_of_date, is_scheduled_event=False)
-        news_shocks.extend(g)
-        _merge_direct(stock_direct, st)
-        _merge_direct(etf_direct, et)
-
     # 3. Live US SEC EDGAR filings (with strict 424B2/FWP noise filter!)
-    disc_stock_shocks, disc_parsed_log, disc_noise_log = extract_us_sec_disclosure_shocks(disc_payload, as_of_date)
+    disc_stock_shocks, disc_parsed_log, disc_noise_log = extract_us_sec_disclosure_shocks(
+        visible_disclosures(disc_payload, as_of_str or as_of_date.isoformat()), as_of_date
+    )
     _merge_direct(stock_direct, disc_stock_shocks)
 
     # 4. US/UCITS/QDII/HKEX ETF inventory + synthetic T-0 QDII IOPV + active halts
     inv_etf_shocks, etf_meta = extract_us_etf_inventory_shocks(
-        inv_payload, etf_list, core_klines, cb_klines, bool(quant_metrics.get("gold_locked"))
+        inv_payload, etf_list, core_klines, cb_klines, bool(quant_metrics.get("gold_locked")), cutoff=as_of_str
     )
     # Mark halt_active on 513300/513100 if policy brief also flagged it
     for ec, arr in list(etf_direct.items()):

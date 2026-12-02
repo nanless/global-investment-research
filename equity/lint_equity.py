@@ -3281,6 +3281,16 @@ def _check_market_index_quotes(state: dict, *, gold_snapshot: dict | None = None
 def _check_market_state_math(state: dict) -> list[str]:
     """Gate G6: Deterministic quantitative math checks on equity/state/market_state.json."""
     errs: list[str] = []
+    if str(state.get("edition_id") or "") >= "2026-12-02_1800":
+        scripts_dir = str(BASE_DIR.parent / "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        from edition_index_contract import comparison_errors
+        try:
+            core = json.loads(KLINES_MANIFEST_PATH.with_name("core.json").read_bytes())
+        except (OSError, ValueError):
+            core = {}
+        errs.extend(comparison_errors(state, core))
     mkts = state.get("markets") if isinstance(state.get("markets"), dict) else {}
     links = state.get("cross_market_linkages") if isinstance(state.get("cross_market_linkages"), dict) else {}
     rates = links.get("rates_fx_chain") if isinstance(links.get("rates_fx_chain"), dict) else {}
@@ -3806,6 +3816,13 @@ def check_workspace_state(*, precheck: bool = False) -> tuple[list[str], list[st
             if ledger.name == "SCORECARD.md":
                 errs.extend(_reconcile_equity_scorecard(ledger_txt, as_of_dt=state_as_of_dt))
             elif ledger.name == "INDEX.md" and state_ed_key and state_ed_key[:2] >= EDITORIAL_DEPTH_CUTOVER[:2]:
+                if str(st.get("edition_id") or "") > "2026-12-02_1800":
+                    from edition_index_contract import synchronize_heading
+                    try:
+                        if synchronize_heading(ledger_txt, st) != ledger_txt:
+                            errs.append("Gate 4 失败：权益总索引刊头与当班截点不一致")
+                    except (KeyError, ValueError) as exc:
+                        errs.append(f"Gate 4 失败：{exc}")
                 idx_top = ledger_txt.split("## 每日天气与行动速览", 1)[0]
                 errs.extend(_check_shfe_night_close(ledger.name, idx_top))
                 errs.extend(_check_tense_drift(ledger.name, idx_top, state_ed_key[0]))

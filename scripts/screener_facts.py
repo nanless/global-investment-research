@@ -98,10 +98,14 @@ def apply_distributions(stocks, matrix):
     for stock in stocks:
         stock.update(ah_pct=None, ah_quote_date="", div_label="", div_pct=None)
         pair = pairs.get((stock["market"], stock["code"]))
-        if not pair or not pair.get("quote_date") or pair["quote_date"] != stock.get("price_updated_at"):
+        if not pair:
             continue
-        stock.update(ah_pct=pair["ah_premium_pct"], ah_quote_date=pair["quote_date"])
         side = "a" if stock["market"] == "a-share" else "h"
+        price_day = stock.get("price_updated_at")
+        if pair.get("quote_date") and pair["quote_date"] == price_day:
+            stock.update(ah_pct=pair["ah_premium_pct"], ah_quote_date=price_day)
+        if not price_day or pair.get(side + "_quote_date", pair.get("quote_date")) != price_day:
+            continue
         value = pair.get(f"{side}_div_pct")
         period = pair.get("dividend_period") or ""
         if (value is None or not period or not (pair.get("dividend_sources") or {}).get(side)

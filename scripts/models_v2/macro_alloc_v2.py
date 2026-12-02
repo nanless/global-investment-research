@@ -108,8 +108,14 @@ def compute_fsci_7factor(
     if eq_bond_corr_20d is not None:
         components["stock_bond_corr_breakdown"] = max(0.0, min(100.0, (eq_bond_corr_20d - 0.10) / 0.65 * 100.0))
 
-    score = round(sum(components.values()) / len(components), 2) if components else 0.0
-    if score >= 70.0:
+    factor_names = ("vix_stress", "vol_term_stress", "rate_vol_move", "credit_hy_oas",
+                    "funding_sofr_iorb", "carry_usdjpy_3d", "stock_bond_corr_breakdown")
+    # Require a majority of the seven indicators before assigning a stress regime.
+    minimum = 4
+    score = round(sum(components.values()) / len(components), 2) if len(components) >= minimum else None
+    if score is None:
+        regime = "insufficient_data"
+    elif score >= 70.0:
         regime = "red_crisis_defense"
     elif score >= 45.0:
         regime = "amber_elevated_stress"
@@ -118,11 +124,15 @@ def compute_fsci_7factor(
 
     return {
         "fsci_score_0_100": score,
+        "observed_components": len(components),
+        "total_components": len(factor_names),
+        "missing_components": [name for name in factor_names if name not in components],
+        "minimum_components": minimum,
         "regime": regime,
         "components": {k: round(v, 2) for k, v in components.items()},
         "eq_bond_corr_20d": round(eq_bond_corr_20d, 3) if eq_bond_corr_20d is not None else None,
         "eq_gold_corr_20d": round(eq_gold_corr_20d, 3) if eq_gold_corr_20d is not None else None,
-        "bond_hedge_impaired": bool(eq_bond_corr_20d is not None and eq_bond_corr_20d >= 0.35),
+        "bond_hedge_impaired": eq_bond_corr_20d >= 0.35 if eq_bond_corr_20d is not None else None,
     }
 
 

@@ -38,6 +38,7 @@ if __package__ and "." in __package__:
 else:  # pragma: no cover - script-dir top-level import
     from gir_core.taxonomy import CHANNEL_IDS, CHANNEL_ROLE_TIERS, ROLE_TIER_SPECS
 
+from .commodity_state_engine import commodity_etf_quote, load_commodity_edition_inventory
 from .fixed_income_factor_graph import FIXED_INCOME_NODES, _safe_float
 from .fixed_income_valuation import evaluate_fixed_income_panoramic
 from .non_equity_v2 import (
@@ -371,6 +372,41 @@ def _evaluate_live_commodities_from_state(repo_root: Path) -> dict[str, Any]:
 # Main 12-Channel Scoring Engine
 # ---------------------------------------------------------------------------
 
+def _deposit_rate_inputs(root: Path, as_of: date) -> dict[str, dict[str, Any]]:
+    """Keep dated issuer disclosures, edition catalogue references and scenarios distinct."""
+    folder = root / "equity/state"
+    result = {}
+    catalogue_path = folder / "multi_asset_channels.json"
+    catalogue = json.loads(catalogue_path.read_text(encoding="utf-8")) if catalogue_path.exists() else {}
+    catalogue_date = str(catalogue.get("as_of_date") or "")
+    products = {p.get("code"): p for c in catalogue.get("channels", []) for p in c.get("products", [])}
+    for key, code, end, assumption in (
+        ("cd_3y_top_pct", "股份城商大额", -1, 1.95),
+        ("cd_5y_big5_pct", "国有大额存单", -1, 1.60),
+        ("usd_retail_dep_pct", "外资法人行", 0, 3.60),
+    ):
+        product = products.get(code) or {}
+        metric = str(product.get("metric") or "")
+        match = re.search(r"(\d+(?:\.\d+)?)%\s*(?:[–—~-]\s*(\d+(?:\.\d+)?)%)?", metric)
+        if match and catalogue_date and catalogue_date <= as_of.isoformat():
+            values = [float(v) for v in match.groups() if v is not None]
+            result[key] = {"value": values[end], "kind": "catalogue_reference", "as_of": catalogue_date,
+                           "source": f"equity/state/multi_asset_channels.json#{code}", "quote": metric}
+        else:
+            result[key] = {"value": assumption, "kind": "assumption", "source": None, "as_of": None}
+    disclosures_path = folder / "non_equity_products/disclosures.json"
+    disclosures = json.loads(disclosures_path.read_text(encoding="utf-8")) if disclosures_path.exists() else {}
+    usd = disclosures.get("usd") or {}
+    rate = _safe_float((usd.get("facts") or {}).get("usd_one_year_pct"))
+    dated = bool(usd.get("url") and usd.get("date") and usd["date"] <= as_of.isoformat())
+    result["usd_boc_posted_pct"] = (
+        {"value": rate, "kind": "issuer_disclosure", "source": usd["url"], "as_of": usd["date"]}
+        if rate is not None and dated else
+        {"value": None, "kind": "missing", "source": None, "as_of": None}
+    )
+    return result
+
+
 def evaluate_all_12_channels(
     repo_root: Path,
     *,
@@ -509,8 +545,13 @@ def evaluate_all_12_channels(
     # -----------------------------------------------------------------------
     # 2. large_cds (人民币银行存款全家桶) — LOW fix: cap <= 51 (amber) on >50w DI breach!
     # -----------------------------------------------------------------------
-    cd_3y = float(snap.get("cd_3y_top_pct", 1.95))
-    cd_5y_big5 = 1.60
+    deposit_rates = _deposit_rate_inputs(root, as_of_date)
+    cd_3y = deposit_rates["cd_3y_top_pct"]["value"]
+    cd_5y_big5 = deposit_rates["cd_5y_big5_pct"]["value"]
+    cd_comparison = (
+        f"计息情景采用三年期 {cd_3y:.2f}% 和五年期 {cd_5y_big5:.2f}%。"
+        "目录参考利率仍需银行确认期限、额度与起存条件。"
+    )
     spread_vs_cgb3y_bp = round((cd_3y - cn3y) * 100.0, 1)
     is_inverted_5v3 = cd_5y_big5 < cd_3y
     single_bank_amt = float(profile.get("single_bank_deposit_rmb", 300000.0))
@@ -520,7 +561,7 @@ def evaluate_all_12_channels(
         score_cd = min(51.0, score_cd - 20.0)  # LOW fix: statutory 50w DI breach cannot stay green/blue!
     cd_alerts = [
         "单家银行本息严格控制在50万元法定存款保险红线内（超额须分银行存放）。",
-        "3年期(1.70%-1.95%)与5年期(1.55%-1.60%)倒挂，自动路由至3年期阶梯锁息。",
+        cd_comparison,
         "2027-03-21起大额存单门槛拟由20万元降至10万元；二手转让存单严防提前支取按0.05%活期计息实亏。",
     ]
     if di_breach:
@@ -529,10 +570,11 @@ def evaluate_all_12_channels(
         "large_cds",
         score=score_cd,
         recommended_products=[
-            {"code": "CD_3Y_TIER", "name": "股份/城商/民营银行3年期大额存单或特色定存（1.75%-1.95%）", "status": "core_pick", "yield_pct": cd_3y},
-            {"code": "CD_5Y_BIG5", "name": "五大行5年期大额存单（1.55%-1.60%，仅限极保守配置）", "status": "secondary", "yield_pct": cd_5y_big5},
+            {"code": "CD_3Y_TIER", "name": "股份/城商银行三年期存款利率情景", "status": "core_pick", "yield_pct": cd_3y},
+            {"code": "CD_5Y_BIG5", "name": "国有银行五年期大额存单利率情景", "status": "secondary", "yield_pct": cd_5y_big5},
         ],
         actuarial_metrics={
+            "rate_inputs": {k: deposit_rates[k] for k in ("cd_3y_top_pct", "cd_5y_big5_pct")},
             "cd_3y_top_pct": cd_3y,
             "cd_5y_big5_pct": cd_5y_big5,
             "cn3y_cgb_pct": cn3y,
@@ -546,7 +588,7 @@ def evaluate_all_12_channels(
         summary_zh=(
             f"黄灯警示：单行存款{single_bank_amt/10000:.1f}万元超出50万元法定存保上限，须先分拆银行再锁3年期阶梯。"
             if di_breach
-            else f"3年期大额存单较3年国债高+{spread_vs_cgb3y_bp:.0f}bp且享50万法定存保免税，倒挂环境下优先锁定3年期阶梯。"
+            else f"{cd_comparison} 三年期利率与同期限国债相差 {spread_vs_cgb3y_bp:+.0f} 个基点。"
         ),
     )
 
@@ -557,8 +599,8 @@ def evaluate_all_12_channels(
     boc_ask = round(float(snap["boc_fx_ask"]), 4)
     boc_mid = 0.5 * (boc_bid + boc_ask)
     boc_spread_bp = float(snap["boc_fx_spread_bp"])
-    usd_retail_dep_pct = 3.60
-    usd_boc_posted_pct = 0.80
+    usd_retail_dep_pct = deposit_rates["usd_retail_dep_pct"]["value"]
+    usd_boc_posted_pct = deposit_rates["usd_boc_posted_pct"]["value"]
     # H1 fix: Pure Covered Interest Parity forward from live (cn1y, us1y) — ZERO phantom basis hack!
     fwd_1y_fx = round(boc_mid * (1.0 + cn1y / 100.0) / (1.0 + us1y / 100.0), 4)
     cip_inst = cip_hedged_spread(
@@ -574,7 +616,7 @@ def evaluate_all_12_channels(
         forward_1y_fx=fwd_1y_fx,
     )
     breakeven_exit_fx_retail = round(boc_ask * (1.0 + cd_3y / 100.0) / (1.0 + usd_retail_dep_pct / 100.0), 4)
-    breakeven_exit_fx_boc = round(boc_ask / (1.0 + usd_boc_posted_pct / 100.0), 4)
+    breakeven_exit_fx_boc = round(boc_ask / (1.0 + usd_boc_posted_pct / 100.0), 4) if usd_boc_posted_pct is not None else None
 
     new_conv_score = min(
         48.0,
@@ -599,7 +641,7 @@ def evaluate_all_12_channels(
         score=active_fx_score,
         recommended_products=(
             [
-                {"code": "FX_CORP_BANK_USD", "name": "境内注册外资法人行（富邦华一/渣打/星展）存量美元定存3.6%-4.3%（50万等值存保内）", "status": "existing_usd_pick", "yield_pct": usd_retail_dep_pct},
+                {"code": "FX_CORP_BANK_USD", "name": "境内注册外资法人行美元存款情景", "status": "existing_usd_pick", "yield_pct": usd_retail_dep_pct},
             ]
             if has_existing_usd
             else [
@@ -617,7 +659,9 @@ def evaluate_all_12_channels(
             "pure_cip_forward_1y_fx": fwd_1y_fx,
             "cip_basis_assumption": "pure_cip_cn1y_us1y",
             "cip_institutional_1y": cip_inst,
-            "cip_retail_usd_360": cip_retail,
+            "cip_retail_usd_360": cip_retail,  # retained for existing consumers
+            "cip_retail_usd": cip_retail,
+            "rate_inputs": deposit_rates,
             "breakeven_exit_fx_vs_rmb_cd": breakeven_exit_fx_retail,
             "breakeven_exit_fx_boc_080": breakeven_exit_fx_boc,
             "safe_annual_quota_usd": 50000,
@@ -626,7 +670,7 @@ def evaluate_all_12_channels(
             "new_rmb_conversion": {
                 "score": round(new_conv_score, 1),
                 "lamp": _score_to_lamp(new_conv_score),
-                "verdict_zh": "黄红警示：禁止为吃高息新购汇套利（42bp银行点差+纯利率平价锁汇倒挂）",
+                "verdict_zh": f"换汇情景按买卖点差 {boc_spread_bp:.1f} 个基点及利率平价计算。",
             },
             "existing_usd_stock": {
                 "score": round(existing_usd_score, 1),
@@ -638,7 +682,7 @@ def evaluate_all_12_channels(
             f"中行即期买卖点差高达{boc_spread_bp:.1f}bp（{boc_bid:.4f}/{boc_ask:.4f}），按纯利率平价锁汇净利差{cip_retail['net_spread_vs_domestic_bp']:+.0f}bp。",
             "严守外管局5万美元便利化额度与“六不得”合规边界；警惕无大陆存保的外资银行分行。",
         ],
-        summary_zh=f"双轨分流：新换汇套息评{new_conv_score:.0f}分（严防汇损与42bp点差），存量美元评{existing_usd_score:.0f}分（限境内法人行50万存保内）。",
+        summary_zh=f"按美元存款 {usd_retail_dep_pct:.2f}%、买卖点差 {boc_spread_bp:.1f} 个基点试算，新换汇情景 {new_conv_score:.0f} 分，已有美元情景 {existing_usd_score:.0f} 分。成交利率与锁汇报价仍需核对。",
     )
 
     # -----------------------------------------------------------------------
@@ -1091,10 +1135,23 @@ def evaluate_all_12_channels(
     # -----------------------------------------------------------------------
     # 11. commodity_etfs (非黄金大宗商品与白银/铂钯渠道) — C2 fail-closed + M2 active-OI!
     # -----------------------------------------------------------------------
-    prem_159985 = _etf_prem("159985")
-    prem_159980 = _etf_prem("159980")
-    prem_159981 = _etf_prem("159981")
-    prem_161226 = _etf_prem("161226")
+    market_path = root / "equity/state/market_state.json"
+    market = json.loads(market_path.read_text(encoding="utf-8")) if market_path.is_file() else {}
+    cutoff = market.get("as_of_cst") if market.get("edition_id") == fi_result["edition_id"] else None
+    quotes = {}
+    if cutoff:
+        catalogue_path = root / "equity/state/etf_universe.json"
+        universe = json.loads(catalogue_path.read_text(encoding="utf-8")) if catalogue_path.is_file() else {}
+        catalogue = {row["code"]: row for row in universe.get("etfs", [])
+                     if universe.get("edition_id") == fi_result["edition_id"]}
+        inventory = (etf_inventory_override if etf_inventory_override is not None
+                     else load_commodity_edition_inventory(root, fi_result["edition_id"], cutoff))
+        for code in ("159985", "159980", "159981", "161226"):
+            quotes[code] = commodity_etf_quote(inventory.get(code, {}), catalogue.get(code, {}), "CNY", cutoff)
+    prem_159985 = quotes.get("159985", {}).get("premium_pct")
+    prem_159980 = quotes.get("159980", {}).get("premium_pct")
+    prem_159981 = quotes.get("159981", {}).get("premium_pct")
+    prem_161226 = quotes.get("161226", {}).get("premium_pct")
 
     cu_comp = float((comm_factors.get("cu") or {}).get("composite_score", 0.0))
     sc_comp = float((comm_factors.get("sc") or {}).get("composite_score", 0.0))
@@ -1102,8 +1159,9 @@ def evaluate_all_12_channels(
 
     def _comm_etf_score(base_comp: float, prem: float | None, *, is_silver_lof: bool = False) -> float:
         if is_silver_lof:
-            p_eff = prem if prem is not None else 10.0
-            return min(14.0, _clamp(50.0 + 3.0 * base_comp - 4.0 * max(0.0, p_eff - 1.5) - 35.0))
+            # Structural restrictions cap the score independently of the premium observation.
+            premium_deduction = 4.0 * max(0.0, prem - 1.5) if prem is not None else 0.0
+            return min(14.0, _clamp(15.0 + 3.0 * base_comp - premium_deduction))
         if prem is None:
             return 42.0  # Fail-closed when NAV unavailable
         if prem > 2.0:
@@ -1129,9 +1187,9 @@ def evaluate_all_12_channels(
             "lamp": "red",
             "status": "hard_avoid",
             "blocked_reason": (
-                f"高溢价+{prem_161226:.2f}%叠加暂停申购与2027-12-31 LOF退市征求意见稿风险，严禁买入"
+                f"当期折溢价 {prem_161226:+.2f}%。暂停申购及拟议退出风险单独触发红灯。"
                 if prem_161226 is not None
-                else "待核同估值日净值，叠加暂停申购与LOF退市草案风险，严禁买入"
+                else "当期折溢价待核，未计入溢价扣分。暂停申购及拟议退出风险单独触发红灯。"
             ),
         },
     ]
@@ -1184,6 +1242,7 @@ def evaluate_all_12_channels(
         extra_blocked=comm_blocked,
         actuarial_metrics={
             "live_shfe_cot_factors": comm_factors,
+            "fund_price_comparisons": quotes,
             "159980_premium_pct": round(prem_159980, 2) if prem_159980 is not None else None,
             "159981_premium_pct": round(prem_159981, 2) if prem_159981 is not None else None,
             "159985_premium_pct": round(prem_159985, 2) if prem_159985 is not None else None,
@@ -1194,7 +1253,8 @@ def evaluate_all_12_channels(
             "159980_metals": {"score": round(score_159980, 1), "lamp": _score_to_lamp(score_159980)},
             "159981_energy_chem": {"score": round(score_159981, 1), "lamp": _score_to_lamp(score_159981)},
             "159985_soymeal": {"score": round(score_159985, 1), "lamp": _score_to_lamp(score_159985)},
-            "161226_silver_lof": {"score": round(score_161226, 1), "lamp": "red", "hard_avoid": True},
+            "161226_silver_lof": {"score": round(score_161226, 1), "lamp": "red", "hard_avoid": True,
+                                 "premium_observed": prem_161226 is not None},
         },
         red_line_alerts=[
             "161226白银LOF与溢价超2%的商品基金严格拦截，严禁追高！",

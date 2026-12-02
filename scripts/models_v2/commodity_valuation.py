@@ -384,7 +384,7 @@ def _fast_walkforward_conformal_cone(
                 past_20 = rets[max(0, t - 19) : t + 1]
                 mu_20 = sum(past_20) / len(past_20)
                 sd_20 = math.sqrt(max(1e-8, sum((r - mu_20) ** 2 for r in past_20) / max(1, len(past_20) - 1)))
-                crps_b = scoring.crps_gaussian(realized_r, 0.0, sd_20 * math.sqrt(horizon))
+                crps_b = scoring.gaussian_quantile_score(realized_r, 0.0, sd_20 * math.sqrt(horizon))
                 crps_model_list.append(crps_m)
                 crps_bench_list.append(crps_b)
                 hit80_flag = q_map[0.10] <= realized_r <= q_map[0.90]
@@ -1048,7 +1048,8 @@ def _evaluate_17_etfs(
         q = live_quotes.get(code) or {}
 
         kl_ser = onshore_ser if spec["kline_shard"] == "onshore" else offshore_ser
-        etf_bars = (kl_ser.get(f"etf_{code}") or {}).get("bars") or []
+        kl_quote = kl_ser.get(f"etf_{code}") or {}
+        etf_bars = (kl_quote.get("bars") or []) if kl_quote.get("currency") == spec["currency"] else []
         etf_stats = _bars_stats(etf_bars)
 
         if spec["is_miner"]:
@@ -1092,17 +1093,17 @@ def _evaluate_17_etfs(
         net_carry = round(-fee_pct + roll_y + tbill_c + fx_c, 2)
 
         prem_pct = q.get("premium_pct")
-        if code == "161226":
-            iopv_haircut = round(max(0.0, float(prem_pct if prem_pct is not None else 0.0)), 2)
-        elif prem_pct is not None and prem_pct > 0.30:
+        if prem_pct is None:
+            iopv_haircut = None
+        elif code == "161226":
+            iopv_haircut = round(max(0.0, prem_pct), 2)
+        elif prem_pct > 0.30:
             iopv_haircut = round(max(0.0, float(prem_pct) - 0.30), 2)
         else:
             iopv_haircut = 0.0
         lof_delist = bool(spec.get("lof_delisting_risk", False))
-        high_prem_warn = bool(
-            (prem_pct is not None and prem_pct >= 2.0)
-            or str(q.get("premium_status") or "").strip() == "high_risk"
-        )
+        high_prem_warn = prem_pct is not None and prem_pct >= 2.0
+        catalogue_alert = q.get("premium_status") == "high_risk"
 
         # H5: Non-double-counted structural base_m (159980 no longer duplicates nf_weighted_roll in base_m!)
         bm_rec = benchmarks_by_id.get(spec["underlying"]) or {}
@@ -1135,12 +1136,13 @@ def _evaluate_17_etfs(
             target_tranche = 0.0
             rp_max_wt = 0.0
         elif lof_delist:
-            action_status_zh = "高溢价与退市高危（严禁场内追高）"
+            action_status_zh = ("拟议退出风险，当期折溢价待核" if prem_pct is None
+                                else f"拟议退出风险，当前折溢价 {prem_pct:+.2f}%")
             new_buy_allowed = False
             target_tranche = 0.0
             rp_max_wt = 0.0
-        elif (not is_gold) and high_prem_warn:
-            action_status_zh = "高溢价警戒（严禁追高）"
+        elif (not is_gold) and (high_prem_warn or catalogue_alert):
+            action_status_zh = "高溢价警戒" if high_prem_warn else "目录风险提示，复核当期申赎与价差"
             new_buy_allowed = False
             target_tranche = 0.0
             rp_max_wt = 0.0
@@ -1229,6 +1231,9 @@ def _evaluate_17_etfs(
                 "nav": q.get("nav"),
                 "nav_date": q.get("nav_date"),
                 "premium_pct": prem_pct,
+                "premium_basis": q.get("premium_basis"),
+                "close_date": q.get("close_date") or etf_stats.get("as_of"),
+                "prior_nav_change_pct": q.get("prior_nav_change_pct"),
                 "aum": q.get("aum"),
                 "ann_vol_150d_pct": etf_vol,
                 "annual_carry_drag": carry_dict,
@@ -1595,7 +1600,7 @@ def run_commodity_pit_backtest(
                 past_20_r = rets[max(0, t - 20) : t]
                 mu20 = sum(past_20_r) / len(past_20_r)
                 sd20 = math.sqrt(max(1e-8, sum((r - mu20) ** 2 for r in past_20_r) / max(1, len(past_20_r) - 1)))
-                crps_rw.append(scoring.crps_gaussian(y_real, 0.0, sd20 * math.sqrt(horizon)))
+                crps_rw.append(scoring.gaussian_quantile_score(y_real, 0.0, sd20 * math.sqrt(horizon)))
 
                 if q_map[0.10] <= y_real <= q_map[0.90]:
                     cov80_hits += 1
@@ -1732,6 +1737,7 @@ def evaluate_commodities_panoramic(
         "edition_id": state["edition_id"],
         "as_of_date": state["as_of_date"],
         "as_of_short": state["as_of_short"],
+        "input_mode": state.get("input_mode", "edition"),
         "gold_locked": state["gold_locked"],
         "coverage": {
             "benchmarks": len(benchmarks_list),

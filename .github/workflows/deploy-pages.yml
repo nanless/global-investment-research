@@ -30,7 +30,17 @@ jobs:
           python-version: "3.12"
 
       - name: Run zero-dependency pipeline & workflow tests
-        run: python3 -m unittest discover -s tests
+        shell: bash
+        run: |
+          python3 -m unittest discover -s tests -v 2>&1 | tee "$RUNNER_TEMP/gir-unittest.log"
+
+      - name: Report skipped regressions and verify the historical replay ran
+        if: always()
+        shell: bash
+        run: |
+          awk '/ [.][.][.] skipped / { print "- " $0; count++ }
+               END { print "Skipped cases: " count + 0 }' "$RUNNER_TEMP/gir-unittest.log" >> "$GITHUB_STEP_SUMMARY"
+          grep -Eq '^test_replay_holiday_and_last_day_industry_difference .* [.][.][.] ok$' "$RUNNER_TEMP/gir-unittest.log"
 
       - name: Validate automation sidecar templates (dry-run)
         run: python3 scripts/install_sidecars.py --dry-run

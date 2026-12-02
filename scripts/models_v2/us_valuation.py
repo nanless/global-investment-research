@@ -948,8 +948,9 @@ def _evaluate_us_etfs(
         foreign_l1_wht_drag_pct = round(div_yield * (foreign_l1_wht_pct / 100.0), 3)
         # Non-US NRA estate-tax structural risk penalty (> $60k threshold on US-situs funds = 0.25%/yr risk equiv)
         estate_tax_penalty_pct = 0.25 if us_estate_tax else 0.0
-        eff_prem = _num(meta, "effective_premium_pct", 0.0)
-        iopv_excess_drag_pct = round(max(0.0, eff_prem - 1.5), 2) if (is_qdii or eff_prem >= 2.0) else 0.0
+        eff_prem = meta.get("effective_premium_pct")
+        premium_available = isinstance(eff_prem, (float, int))
+        iopv_excess_drag_pct = round(max(0.0, eff_prem - 1.5), 2) if premium_available and (is_qdii or eff_prem >= 2.0) else 0.0
         halt_penalty_pct = 1.5 if halt_active else 0.0
         fx_drag_1y = fx_drift_cny_1y_pct if is_qdii else 0.0
 
@@ -966,10 +967,14 @@ def _evaluate_us_etfs(
         )
 
         # Action Status Compliance Priority: Gold Lock > QDII Halt/High Premium > Tech Red Cap > Mispricing
+        if is_qdii and not premium_available:
+            eff_return_1y_pct = None
         if gold_locked:
             action_status = "红灯禁开新仓（黄金互斥锁）"
         elif halt_active:
             action_status = "临停高溢价警戒（严禁场内追高）"
+        elif is_qdii and not premium_available:
+            action_status = "同刻折溢价待核，跨境买入成本和一年净回报暂不可比"
         elif is_qdii and eff_prem >= 3.0:
             action_status = "QDII高溢价警戒（优先场外/离岸替代）"
         elif prof.get("pseudo_defensive"):
@@ -1007,6 +1012,7 @@ def _evaluate_us_etfs(
                 "synthetic_iopv_premium_pct": meta.get("synthetic_iopv_premium_pct"),
                 "effective_premium_pct": meta.get("effective_premium_pct"),
                 "iopv_source": meta.get("iopv_source"),
+                "iopv_observation": meta.get("iopv_observation"),
                 "halt_active": halt_active,
                 "fee_pct": round(ter_pct, 3),
                 "div_yield_pct": round(div_yield, 2),
@@ -1027,7 +1033,7 @@ def _evaluate_us_etfs(
                     "wht_drag_pct": round(-div_wht_drag_pct, 3),
                     "foreign_l1_wht_drag_pct": round(-foreign_l1_wht_drag_pct, 3),
                     "estate_tax_risk_penalty_pct": round(-estate_tax_penalty_pct, 2),
-                    "iopv_excess_drag_pct": round(-iopv_excess_drag_pct, 2),
+                    "iopv_excess_drag_pct": round(-iopv_excess_drag_pct, 2) if premium_available or not is_qdii else None,
                     "halt_penalty_pct": round(-halt_penalty_pct, 2),
                     "fx_drift_cny_pct": fx_drag_1y,
                 },

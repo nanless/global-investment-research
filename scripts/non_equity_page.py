@@ -5,6 +5,7 @@ from __future__ import annotations
 if __package__:
     from . import (
         cross_market_factors,
+        sovereign_interval_study,
         non_equity_credit as credit,
         non_equity_benchmarks as benchmarks,
         non_equity_commodities as commodities,
@@ -15,7 +16,7 @@ if __package__:
     )
     from .equity_research_page import esc, fmt, link, stamp, table, _section
 else:
-    import cross_market_factors
+    import cross_market_factors, sovereign_interval_study
     import non_equity_credit as credit
     import non_equity_benchmarks as benchmarks
     import non_equity_commodities as commodities, non_equity_rates as rates, non_equity_products as products, non_equity_funds as funds, non_equity_forward as forward
@@ -25,9 +26,11 @@ import json
 
 
 def read_reports(root):
+    rate_report = rates.load_verified(root)
+    rate_report["sovereign_intervals"] = sovereign_interval_study.read_report(root, rate_report["captured_at"])
     return {
         "commodities": commodities.load_verified(root),
-        "rates": rates.load_verified(root),
+        "rates": rate_report,
         "products": products.load_verified(root),
         "funds": funds.load_verified(root),
         "forward": forward.load_verified(root),
@@ -401,6 +404,35 @@ def market_commodities(data):
     return _section("commodities", "黄金与大宗商品", body)
 
 
+def sovereign_intervals(report):
+    if not report:
+        return ""
+    rows = []
+    for series in report["rows"]:
+        for key, title in (("empirical", "历史变动基准"), ("scaled", "近期波动调整")):
+            result = series[key] or {}
+            span = (f"{series['first_origin']} 至 {series['last_settlement']}"
+                    if series["n"] else "可用历史不足")
+            rows.append((esc(series["name"]), title, esc(span), str(series["n"]),
+                         number(result.get("coverage_pct"), "%", 1),
+                         number(result.get("mean_width_bp"), digits=2),
+                         number(result.get("mean_interval_score_bp"), digits=2)))
+    return (
+        '<h3 id="sovereign-intervals">国债收益率未来五次观察的区间检验</h3>'
+        '<p>比较同一批起点上两种 80% 区间。基准取此前 20 个已结束的五期变动的第 10 和第 90 百分位。'
+        '另一种方法先按各起点之前 20 次单期变动的均方根调整尺度，再按本次波动折回基点。'
+        '每五次观察检验一次，区间宽度与越界距离均以基点计。分数为区间宽度加十倍越界距离，越低越好。</p>'
+        + table(("国债", "区间方法", "首个起点至末次结算", "不重叠区间数", "实际覆盖率", "平均宽度", "平均区间分数"), rows)
+        + '<p>使用北京时间 ' + esc(instant(report["captured_at"])) + ' 已收取的历史版本重建。'
+        '当年的首次公布值可能不同。多个期限常在同一天结算，样本数按期限各列。'
+        '收益率变动的区间成绩不能直接折算为扣除成本后的债券收益。</p>'
+        + expandable("历史曲线与原件凭证", table(("原始数据", "实收（北京）", "原件 SHA-256"), [
+            (link(src["url"], "中债收益率曲线" if src["id"].startswith("cn_") else "美国财政部收益率曲线"),
+             esc(instant(src["received_at"])), "<code>" + esc(src["sha256"]) + "</code>")
+            for src in report["sources"]]))
+    )
+
+
 def market_rates(data):
     rows = []
     for r in data["rows"]:
@@ -462,7 +494,7 @@ def market_rates(data):
                 "依据与检验",
             ],
             rows,
-        ),
+        ) + sovereign_intervals(data.get("sovereign_intervals")),
     )
 
 
@@ -706,6 +738,50 @@ def fund_result(outcome):
     )
 
 
+def gold_premium_trial(result):
+    if not result or not result["dates"]:
+        return ""
+    # GitHub Pages success receipts for the original registrations, before the target cash opens.
+    publications = {
+        ("us-stock/2026-11-30.json", "57efb582e7382aab269a79e1cd67379dcd19c268db69a6a090b6f11fefdb247a"):
+            ("a136c5bf91f691c7a3f7a6736125d625e60a16f7", 8167327984, "11 月 30 日 21:37:36"),
+        ("a-share/2026-12-01.json", "57efb582e7382aab269a79e1cd67379dcd19c268db69a6a090b6f11fefdb247a"):
+            ("a136c5bf91f691c7a3f7a6736125d625e60a16f7", 8167327984, "11 月 30 日 21:37:36"),
+        ("us-stock/2026-12-02.json", "00cc915e93f717f9ffa867b1cb4da80c07c57b6f1f97f744d9b1eb2a2be0efcd"):
+            ("089746cd403125489aaa8a1713815638813190de", 8219427190, "12 月 2 日 15:25:23"),
+    }
+
+    def evidence(path, digest):
+        repo = "nanless/global-investment-research"
+        record = publications.get(("/".join(path.split("/")[-2:]), digest))
+        base = f"https://github.com/{repo}/blob/{record[0] if record else 'main'}/"
+        links = link(base + path, "首发登记") + " · " + link(base + "equity/state/non_equity_funds/" + digest + ".json", "冻结输入")
+        if record:
+            links += "<br>" + link(f"https://api.github.com/repos/{repo}/deployments/{record[1]}/statuses",
+                                    "页面发布（北京）" + record[2])
+        return links
+    day_rows = [
+        (esc(row["target_day"]), esc("、".join(row["codes"])), str(row["registered"]), str(row["settled"]),
+         fmt(row["model_mae_pp"], digits=3), fmt(row["baseline_mae_pp"], digits=3),
+         "<br>".join(evidence(path, digest) for path, digest in row["receipts"]))
+        for row in result["dates"]
+    ]
+    return (
+        '<h3 id="gold-fund-premium-trial">实物黄金基金的次日收盘溢价</h3>'
+        f'<p>此表独立更新，最近纳入的登记或结算回执为北京时间 {esc(datetime.fromisoformat(result["last_receipt"]).astimezone(funds.CST).strftime("%Y-%m-%d %H:%M:%S"))}。'
+        f'模型取连续 {funds.WINDOW} 个交易日收盘溢价的中位数，基准沿用最近一日溢价。'
+        '预测及基准值在目标常规交易时段前已登记。此处事后按登记时的基金敞口分组，金矿股票另列。'
+        '两份独立来源的收盘价一致，且取得同日、同币种正式净值后，才能核对实际溢价。</p>'
+        + table(("交易所当地目标日", "基金", "已登记", "已有结果", "模型绝对误差（百分点）",
+                 "基准绝对误差（百分点）", "复核依据"), day_rows)
+        + f'<p>同日各基金先等权平均。该日全组有结果后，每个目标日再等权计一次。'
+        f'已完整核对 {result["complete_days"]} 个不同目标日，模型平均误差 '
+        f'{fmt(result["model_mae_pp"], digits=3)} 个百分点，基准 {fmt(result["baseline_mae_pp"], digits=3)} 个百分点。'
+        '同日产品共用黄金行情，相邻日期也可能相关。此处衡量报价偏离的误差，未模拟交易、佣金或滑点，'
+        '现有结果仅供跟踪。每笔登记值、结算值和来源见下表。</p>'
+    )
+
+
 def trials(data):
     rows = data["rows"]
     return _section(
@@ -713,6 +789,7 @@ def trials(data):
         "场内基金的收盘与净值偏离预测",
         f'<p>已在目标常规交易时段开始前登记 {len(rows)} 项，{data["settled"]} 项取得结算凭据。'
         "预测目标是下一交易日的收盘价相对当日单位净值溢价；误差按百分点计算。美股可能已有盘前报价。模型和沿用起点溢价的基准同时封存。单日多只基金的结果可能高度相关。</p>"
+        + gold_premium_trial(data.get("physical_gold"))
         + table(
             [
                 "证券",

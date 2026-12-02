@@ -17,6 +17,7 @@ under `scripts.state_transaction.state_write_lock`.
 from __future__ import annotations
 
 import argparse
+import gzip
 from dataclasses import dataclass
 from datetime import datetime
 import json
@@ -25,14 +26,15 @@ import re
 import sys
 
 try:
+    from .gir_core.cas import checked_object_bytes, object_digest
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 except ImportError:  # pragma: no cover - direct script execution
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from gir_core.cas import checked_object_bytes, object_digest
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SHA256_RE = re.compile(r"\b[0-9a-f]{64}\b")
-SHA256_FULL_RE = re.compile(r"^[0-9a-f]{64}$")
 
 # Pure content-addressed lookup stores (never directory-globbed for time-series replay).
 PURE_CAS_DIRS: tuple[str, ...] = (
@@ -65,7 +67,7 @@ CHRONOLOGICAL_STORES: tuple[tuple[str, str, str], ...] = (
 )
 
 SCAN_EXTENSIONS: frozenset[str] = frozenset(
-    {".json", ".md", ".py", ".txt", ".sha256", ".yaml", ".yml"}
+    {".json", ".jsonl", ".md", ".py", ".txt", ".sha256", ".yaml", ".yml"}
 )
 SKIP_TOP_DIRS: frozenset[str] = frozenset({".git", "_site", ".venv", "__pycache__"})
 
@@ -84,6 +86,7 @@ class GCPlan:
     reachable_shas: int
     protected_chronological: int
     orphans: tuple[OrphanCandidate, ...]
+    retention_paths: dict[str, tuple[str, ...]]
 
     @property
     def total_orphan_bytes(self) -> int:
@@ -96,7 +99,7 @@ def _iter_cas_files(root: Path, rel_dir: str, *, recursive: bool) -> list[Path]:
         return []
     iterator = folder.rglob("*") if recursive else folder.iterdir()
     return sorted(
-        p for p in iterator if p.is_file() and SHA256_FULL_RE.match(p.stem)
+        p for p in iterator if p.is_file() and object_digest(p)
     )
 
 
@@ -120,15 +123,16 @@ def _earliest_trial_cutoff(root: Path, glob_pattern: str, field: str) -> datetim
         except (OSError, ValueError):
             # Conservative: if a trial file is unreadable, do not prune chronological store.
             return datetime.min.replace(tzinfo=datetime.now().astimezone().tzinfo)
-        dt = _parse_iso(payload.get(field))
-        if dt is not None:
-            cutoffs.append(dt)
+        dt = _parse_iso(payload.get(field)) if isinstance(payload, dict) else None
+        if dt is None:
+            return None
+        cutoffs.append(dt)
     return min(cutoffs) if cutoffs else None
 
 
 def _snapshot_captured_at(path: Path) -> datetime | None:
     try:
-        payload = json.loads(path.read_bytes())
+        payload = json.loads(checked_object_bytes(path))
     except (OSError, ValueError):
         return None
     return _parse_iso(payload.get("captured_at"))
@@ -143,22 +147,28 @@ def build_gc_plan(root: Path = REPO_ROOT) -> GCPlan:
     for rel_dir in PURE_CAS_DIRS:
         recursive = rel_dir.endswith("/objects")
         for path in _iter_cas_files(repo, rel_dir, recursive=recursive):
+            if path.is_symlink():
+                raise ValueError(f"CAS object may not be a symbolic link: {path}")
             resolved = path.resolve()
-            cas_by_sha.setdefault(path.stem, []).append(resolved)
+            cas_by_sha.setdefault(object_digest(path), []).append(resolved)
             cas_store_by_path[resolved] = rel_dir
 
     chronological_cutoffs: dict[str, datetime | None] = {}
     for rel_dir, trial_glob, field in CHRONOLOGICAL_STORES:
         chronological_cutoffs[rel_dir] = _earliest_trial_cutoff(repo, trial_glob, field)
         for path in _iter_cas_files(repo, rel_dir, recursive=False):
+            if path.is_symlink():
+                raise ValueError(f"CAS object may not be a symbolic link: {path}")
             resolved = path.resolve()
-            cas_by_sha.setdefault(path.stem, []).append(resolved)
+            cas_by_sha.setdefault(object_digest(path), []).append(resolved)
             cas_store_by_path[resolved] = rel_dir
 
     cas_paths = set(cas_store_by_path)
     root_refs: set[str] = set()
+    retention_paths = {}
     cas_edges: dict[Path, set[str]] = {}
 
+    protected_chronological = 0
     for path in repo.rglob("*"):
         if not path.is_file():
             continue
@@ -168,19 +178,41 @@ def build_gc_plan(root: Path = REPO_ROOT) -> GCPlan:
             continue
         if parts[:2] == ("research", "source-archive"):
             continue
-        if path.suffix not in SCAN_EXTENSIONS:
-            continue
-        try:
-            text = path.read_text(encoding="utf-8", errors="ignore")
-        except OSError:
-            continue
-        found = set(SHA256_RE.findall(text))
         resolved = path.resolve()
-        if resolved in cas_paths:
-            found.discard(path.stem)
+        is_cas = resolved in cas_paths
+        if not is_cas and path.suffix not in SCAN_EXTENSIONS and not path.name.endswith(".json.gz"):
+            continue
+        if is_cas:
+            raw = checked_object_bytes(path)
+            if path.name.endswith((".json", ".json.gz")):
+                json.loads(raw)
+            text = raw.decode("utf-8")
+        elif path.name.endswith(".json.gz"):
+            text = gzip.decompress(path.read_bytes()).decode("utf-8")
+            json.loads(text)
+        else:
+            text = path.read_text(encoding="utf-8")
+            if path.suffix == ".jsonl":
+                for line in text.splitlines():
+                    if line.strip():
+                        json.loads(line)
+        found = set(SHA256_RE.findall(text))
+        if is_cas:
+            sha = object_digest(path)
+            found.discard(sha)
             cas_edges[resolved] = found
+            store = cas_store_by_path[resolved]
+            if store in chronological_cutoffs and sha not in root_refs:
+                captured = _snapshot_captured_at(path)
+                cutoff = chronological_cutoffs[store]
+                if cutoff is None or captured is None or captured >= cutoff:
+                    root_refs.add(sha)
+                    retention_paths[sha] = (f"trial window: {rel.as_posix()}",)
+                    protected_chronological += 1
         else:
             root_refs.update(found)
+            for sha in found.intersection(cas_by_sha):
+                retention_paths.setdefault(sha, (rel.as_posix(),))
 
     reachable: set[str] = set(root_refs)
     queue = list(root_refs)
@@ -190,21 +222,14 @@ def build_gc_plan(root: Path = REPO_ROOT) -> GCPlan:
             for child in cas_edges.get(target, ()):
                 if child not in reachable:
                     reachable.add(child)
+                    if child in cas_by_sha:
+                        retention_paths[child] = (*retention_paths[digest], target.relative_to(repo).as_posix())
                     queue.append(child)
 
     orphans: list[OrphanCandidate] = []
-    protected_chronological = 0
     for resolved, store in sorted(cas_store_by_path.items()):
-        if resolved.stem in reachable:
+        if object_digest(resolved) in reachable:
             continue
-        if store in chronological_cutoffs:
-            cutoff = chronological_cutoffs[store]
-            captured = _snapshot_captured_at(resolved)
-            # Protect if no trial cutoff exists (keep conservatively unless superseded by
-            # a trial window), timestamp unreadable, or captured at/after earliest trial.
-            if cutoff is None or captured is None or captured >= cutoff:
-                protected_chronological += 1
-                continue
         rel_path = resolved.relative_to(repo).as_posix()
         orphans.append(
             OrphanCandidate(
@@ -220,6 +245,7 @@ def build_gc_plan(root: Path = REPO_ROOT) -> GCPlan:
         reachable_shas=len(reachable),
         protected_chronological=protected_chronological,
         orphans=tuple(orphans),
+        retention_paths=retention_paths,
     )
 
 
@@ -254,7 +280,10 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Emit machine-readable JSON summary.",
     )
+    parser.add_argument("--explain", metavar="SHA256", help="Show the root and reference path retaining an object.")
     args = parser.parse_args(argv)
+    if args.explain and (args.apply or not SHA256_RE.fullmatch(args.explain)):
+        parser.error("--explain requires a SHA-256 digest in dry-run mode")
     repo = args.root.resolve()
 
     if args.apply:
@@ -264,6 +293,11 @@ def main(argv: list[str] | None = None) -> int:
         with state_read_lock(repo):
             plan = build_gc_plan(repo)
         mode = "dry-run"
+
+    if args.explain:
+        print(json.dumps({"sha256": args.explain, "retained_via": plan.retention_paths.get(args.explain),
+                          "orphan": any(object_digest(item.path) == args.explain for item in plan.orphans)}, ensure_ascii=False))
+        return 0
 
     if args.json:
         print(

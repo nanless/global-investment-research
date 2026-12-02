@@ -29,7 +29,7 @@ class P1PipelineAndMonitorTests(unittest.TestCase):
         def fake_read(_root, _ed, step):
             return {"attempts": [{"status": "ok"}]} if step in done else None
 
-        def fake_exec(_root, _ed, step, retry=False):
+        def fake_exec(_root, _ed, step, retry=False, deadline=None):
             executed.append(step)
             done.add(step)
             return 0

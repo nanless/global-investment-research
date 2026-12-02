@@ -38,6 +38,8 @@ from pathlib import Path
 from typing import Any, Sequence
 
 if __package__ and "." in __package__:
+    from ..quote_sessions import closing_quote_available
+    from ..fund_observations import dated_stamp, positive
     from ..providers.non_us_fundamentals import (
         load_challenger_history_cache,
         load_non_us_fundamentals_offline,
@@ -45,6 +47,8 @@ if __package__ and "." in __package__:
         stitch_challenger_and_core_bars,
     )
 else:  # pragma: no cover - script-dir top-level import
+    from quote_sessions import closing_quote_available
+    from fund_observations import dated_stamp, positive
     from providers.non_us_fundamentals import (
         load_challenger_history_cache,
         load_non_us_fundamentals_offline,
@@ -892,7 +896,7 @@ def walkforward_gjr_har_x_cone(
                 sd_20 = math.sqrt(
                     max(1e-8, sum((r - mu_20) ** 2 for r in past_20) / max(1, len(past_20) - 1))
                 )
-                crps_b = scoring.crps_gaussian(realized_r, 0.0, sd_20 * math.sqrt(horizon))
+                crps_b = scoring.gaussian_quantile_score(realized_r, 0.0, sd_20 * math.sqrt(horizon))
                 crps_model_list.append(crps_m)
                 crps_bench_list.append(crps_b)
                 hit80_flag = q_map[0.10] <= realized_r <= q_map[0.90]
@@ -1069,28 +1073,32 @@ def _compute_bespoke_index_valuation(
     dossiers = fundamentals.get("bellwether_dossiers") or {}
     iv = ivals.get(code) or {}
 
-    usd_jpy = float(macro.get("usd_jpy") or 159.5)
-    ttf_eur = float(macro.get("ttf_gas_eur") or 35.0)
-    brent_usd = float(macro.get("brent_usd") or 80.0)
-    us10y = float(macro.get("us10y_pct") or 4.5)
+    input_basis: dict[str, dict[str, Any]] = {}
 
-    jp10y = float((sov.get("jp") or {}).get("jp10y_pct") or 1.82)
-    jp_cpi = float((sov.get("jp") or {}).get("jp_core_cpi_pct") or 2.40)
-    de10y = float((sov.get("eu") or {}).get("de10y_pct") or 2.68)
-    fr10y = float((sov.get("eu") or {}).get("fr10y_pct") or 3.44)
-    uk10y = float((sov.get("eu") or {}).get("uk10y_pct") or 4.55)
-    oat_bund_bp = float((sov.get("eu") or {}).get("oat_bund_spread_bp") or 76.0)
-    kr10y = float((sov.get("kr") or {}).get("kr10y_pct") or 3.18)
-    tw10y = float((sov.get("tw") or {}).get("tw10y_pct") or 1.62)
-    in10y = float((sov.get("in") or {}).get("in10y_gsec_pct") or 6.82)
-    sa_sov_sp = float((sov.get("sa") or {}).get("sa_sov_spread_pct") or 0.90)
+    def value(source: dict[str, Any], key: str, assumption: float, *, label: str | None = None) -> float:
+        raw = safe_float(source.get(key))
+        if raw is not None and (not math.isfinite(raw) or (key.endswith("pe") or key in ("pe", "pb")) and raw <= 0):
+            raw = None
+        metadata = (source.get("field_evidence") or {}).get(key) or {}
+        origin = metadata.get("source")
+        observed_at = metadata.get("as_of") or metadata.get("received_at")
+        kind = "observation" if raw is not None and origin and observed_at else "assumption"
+        number = raw if raw is not None else assumption
+        input_basis[label or key] = {
+            "value": number, "kind": kind, "source": origin if raw is not None else None,
+            "as_of": observed_at if raw is not None else None,
+        }
+        return number
 
     # 1. TOPIX: TSY-ERP + FX-Normalized EPS + TSE Governance PB-ROE
     if code == "TOPIX":
-        pe_fwd = float(iv.get("fwd_pe") or 14.9)
-        pb = float(iv.get("pb") or 1.46)
-        roe = float(iv.get("roe_fwd_pct") or 9.8)
-        buyback = float(iv.get("buyback_yield_pct") or 1.95)
+        usd_jpy = value(macro, "usd_jpy", 159.5)
+        jp10y = value(sov.get("jp") or {}, "jp10y_pct", 1.82)
+        jp_cpi = value(sov.get("jp") or {}, "jp_core_cpi_pct", 2.40)
+        pe_fwd = value(iv, "fwd_pe", 14.9)
+        pb = value(iv, "pb", 1.46)
+        roe = value(iv, "roe_fwd_pct", 9.8)
+        buyback = value(iv, "buyback_yield_pct", 1.95)
         fx_factor = 1.0 + 0.40 * math.log(max(100.0, usd_jpy) / 145.0)
         pe_norm = round(pe_fwd * fx_factor, 2)
         ey_norm = 100.0 / pe_norm
@@ -1104,6 +1112,8 @@ def _compute_bespoke_index_valuation(
         pb_score = math.log(fair_pb / pb) * 24.0
         base_m = round(max(-22.0, min(22.0, 0.55 * erp_score + 0.45 * pb_score)), 2)
         return {
+            "input_basis": input_basis,
+            "estimate_type": "scenario",
             "val_method_zh": "东证TSY真实ERP+汇率归一化EPS(145基线)+TSE治理PB-ROE(公平PB 1.40x)",
             "base_mispricing_pct": base_m,
             "metrics": {
@@ -1125,7 +1135,9 @@ def _compute_bespoke_index_valuation(
 
     # 2. Nikkei 225: Tech-adjusted PE + FX-Normalized EPS + NT-Ratio Concentration Haircut
     if code == "N225":
-        pe_fwd = float(iv.get("fwd_pe") or 19.6)
+        usd_jpy = value(macro, "usd_jpy", 159.5)
+        jp10y = value(sov.get("jp") or {}, "jp10y_pct", 1.82)
+        pe_fwd = value(iv, "fwd_pe", 19.6)
         fx_factor = 1.0 + 0.55 * math.log(max(100.0, usd_jpy) / 145.0)
         pe_norm = round(pe_fwd * fx_factor, 2)
         nt_pen = -1.5 if (nt_ratio is not None and nt_ratio > 14.8) else 0.0
@@ -1137,6 +1149,8 @@ def _compute_bespoke_index_valuation(
         if nt_pen < 0:
             notes.append(f"NT比(N225/TOPIX)={nt_ratio:.2f}x > 14.8x 触发价格加权集中度折价 {nt_pen:+.2f}%")
         return {
+            "input_basis": input_basis,
+            "estimate_type": "scenario",
             "val_method_zh": "日经225科技调整PE(18.0x锚)+汇率归一化EPS+NT比价格加权集中度折价",
             "base_mispricing_pct": base_m,
             "metrics": {
@@ -1154,12 +1168,16 @@ def _compute_bespoke_index_valuation(
 
     # 3. Germany DAX: Total-Return Basis Hygiene + Pure DE10Y Sovereign ERP (TTF shock owned by causal graph!)
     if code == "GDAXI":
-        pe_fwd = float(iv.get("fwd_pe") or 13.8)
-        dy = float(iv.get("div_yield_pct") or 2.85)
+        ttf_eur = value(macro, "ttf_gas_eur", 35.0)
+        de10y = value(sov.get("eu") or {}, "de10y_pct", 2.68)
+        pe_fwd = value(iv, "fwd_pe", 13.8)
+        dy = value(iv, "div_yield_pct", 2.85)
         nom_erp = round(100.0 / pe_fwd - de10y, 2)
         erp_score = (nom_erp - 5.0) * 4.2 + math.log(13.5 / pe_fwd) * 14.0
         base_m = round(max(-24.0, min(22.0, erp_score)), 2)
         return {
+            "input_basis": input_basis,
+            "estimate_type": "scenario",
             "val_method_zh": "德国DAX主权ERP(相对DE10Y 5.0%锚，全收益Total-Return口径校验；TTF气价由因果节点单次扣减)",
             "base_mispricing_pct": base_m,
             "metrics": {
@@ -1181,12 +1199,17 @@ def _compute_bespoke_index_valuation(
 
     # 4. France CAC40: Price Basis + Core Eurozone DE10Y/AAA ERP (OAT-Bund & TTF owned exclusively by causal nodes!)
     if code == "FCHI":
-        pe_fwd = float(iv.get("fwd_pe") or 14.3)
-        ea_core = float((sov.get("eu") or {}).get("ea_aaa_10y_pct") or de10y)
+        de10y = value(sov.get("eu") or {}, "de10y_pct", 2.68)
+        fr10y = value(sov.get("eu") or {}, "fr10y_pct", 3.44)
+        oat_bund_bp = value(sov.get("eu") or {}, "oat_bund_spread_bp", 76.0)
+        pe_fwd = value(iv, "fwd_pe", 14.3)
+        ea_core = value(sov.get("eu") or {}, "ea_aaa_10y_pct", de10y)
         nom_erp = round(100.0 / pe_fwd - ea_core, 2)
         erp_score = (nom_erp - 4.8) * 4.2 + math.log(14.0 / pe_fwd) * 14.0
         base_m = round(max(-24.0, min(22.0, erp_score)), 2)
         return {
+            "input_basis": input_basis,
+            "estimate_type": "scenario",
             "val_method_zh": "法国CAC40价格口径ERP(锚定欧元区核心无风险收益率，OAT-Bund利差与TTF由因果节点单次扣减)",
             "base_mispricing_pct": base_m,
             "metrics": {
@@ -1207,14 +1230,17 @@ def _compute_bespoke_index_valuation(
 
     # 5. Euro Stoxx 50: Anchored to ASML dossier + Core Eurozone ERP (TTF & OAT-Bund owned by causal nodes!)
     if code == "STOXX50E":
-        pe_fwd = float(iv.get("fwd_pe") or 14.5)
-        asml_pe = safe_float((dossiers.get("ASML") or {}).get("fwd_pe")) or 21.55
-        ea_core = float((sov.get("eu") or {}).get("ea_aaa_10y_pct") or de10y)
+        de10y = value(sov.get("eu") or {}, "de10y_pct", 2.68)
+        pe_fwd = value(iv, "fwd_pe", 14.5)
+        asml_pe = value(dossiers.get("ASML") or {}, "fwd_pe", 21.55, label="ASML_fwd_pe")
+        ea_core = value(sov.get("eu") or {}, "ea_aaa_10y_pct", de10y)
         nom_erp = round(100.0 / pe_fwd - ea_core, 2)
         asml_bonus = round(max(-2.5, min(3.0, math.log(27.0 / asml_pe) * 7.5)), 2)
         erp_score = (nom_erp - 4.7) * 4.0 + math.log(14.2 / pe_fwd) * 14.0
         base_m = round(max(-24.0, min(22.0, erp_score + 0.35 * asml_bonus)), 2)
         return {
+            "input_basis": input_basis,
+            "estimate_type": "scenario",
             "val_method_zh": "欧洲斯托克50价格口径ERP+权重锚ASML深研估值（能源与主权利差由因果节点单次扣减）",
             "base_mispricing_pct": base_m,
             "metrics": {
@@ -1234,14 +1260,17 @@ def _compute_bespoke_index_valuation(
 
     # 6. UK FTSE 100: Defensive Cash-Flow Dividend Yield Anchor (3.7% vs UK10Y Gilt; TTF owned by causal node!)
     if code == "FTSE":
-        pe_fwd = float(iv.get("fwd_pe") or 12.1)
-        dy = float(iv.get("div_yield_pct") or 3.75)
+        uk10y = value(sov.get("eu") or {}, "uk10y_pct", 4.55)
+        pe_fwd = value(iv, "fwd_pe", 12.1)
+        dy = value(iv, "div_yield_pct", 3.75)
         nom_erp = round(100.0 / pe_fwd - uk10y, 2)
         dy_spread = round(dy - uk10y, 2)
         pe_score = math.log(11.8 / pe_fwd) * 20.0
         dy_score = (dy - 3.70) * 5.0 + (nom_erp - 3.8) * 3.0
         base_m = round(max(-22.0, min(22.0, 0.50 * pe_score + 0.50 * dy_score)), 2)
         return {
+            "input_basis": input_basis,
+            "estimate_type": "scenario",
             "val_method_zh": "英国富时100防御现金流股息率锚(3.7% vs UK10Y)+低波资源油气对冲",
             "base_mispricing_pct": base_m,
             "metrics": {
@@ -1262,9 +1291,10 @@ def _compute_bespoke_index_valuation(
 
     # 7. Taiwan TWII: Two-Sleeve 35% TSM Dossier + 65% Ex-TSMC + Explicit Strait Geo ERP Wedge + Crowding Penalty!
     if code == "TWII":
-        tsm_pe = safe_float((dossiers.get("TSM") or {}).get("fwd_pe")) or 16.55
+        tw10y = value(sov.get("tw") or {}, "tw10y_pct", 1.62)
+        tsm_pe = value(dossiers.get("TSM") or {}, "fwd_pe", 16.55, label="TSM_fwd_pe")
         tsm_ey = round(100.0 / tsm_pe, 2)
-        ex_tsm_pe = float(iv.get("ex_tsmc_fwd_pe") or 21.8)
+        ex_tsm_pe = value(iv, "ex_tsmc_fwd_pe", 21.8)
         ex_tsm_ey = round(100.0 / ex_tsm_pe, 2)
         strait_geo_wedge_pct = 2.00  # Explicit +1.5% to +2.5% structural geopolitical ERP wedge
         fair_tw_ey = tw10y + 4.20 + strait_geo_wedge_pct  # ~7.82% total required earnings yield
@@ -1274,9 +1304,9 @@ def _compute_bespoke_index_valuation(
         sleeve_val = 0.35 * val_tsm + 0.65 * val_ex
 
         # Crowding / momentum-extension guard when YTD > +35% and Vol20 / Vol150 > 1.5x
-        ytd = float(stats.get("ytd_pct") or 0.0)
-        v20 = float(stats.get("vol_20d_ann_pct") or 25.0)
-        v150 = float(stats.get("vol_150d_ann_pct") or 25.0)
+        ytd = value(stats, "ytd_pct", 0.0)
+        v20 = value(stats, "vol_20d_ann_pct", 25.0)
+        v150 = value(stats, "vol_150d_ann_pct", 25.0)
         vol_ratio = v20 / max(1.0, v150)
         crowd_pen = 0.0
         notes = [
@@ -1290,6 +1320,8 @@ def _compute_bespoke_index_valuation(
             )
         base_m = round(max(-26.0, min(22.0, sleeve_val + crowd_pen)), 2)
         return {
+            "input_basis": input_basis,
+            "estimate_type": "scenario",
             "val_method_zh": "台湾加权两段模型(35% TSM深研 + 65% 非台积电ODM)+显式台海地缘ERP楔子+动量拥挤惩罚",
             "base_mispricing_pct": base_m,
             "metrics": {
@@ -1311,9 +1343,10 @@ def _compute_bespoke_index_valuation(
 
     # 8. South Korea KOSPI: 70% PB-ROE ("Korea Discount") + 30% 5y Shiller-Normalized EY (NEVER Raw Trough PE!)
     if code == "KS11":
-        pb = float(iv.get("pb") or 1.02)
-        shiller_pe = float(iv.get("shiller_5y_pe") or 11.4)
-        payout = float(iv.get("valueup_payout_pct") or 33.5)
+        kr10y = value(sov.get("kr") or {}, "kr10y_pct", 3.18)
+        pb = value(iv, "pb", 1.02)
+        shiller_pe = value(iv, "shiller_5y_pe", 11.4)
+        payout = value(iv, "valueup_payout_pct", 33.5)
         fair_pb = 1.15 if payout > 35.0 else 1.05
         shiller_ey = round(100.0 / shiller_pe, 2)
         real_erp = round(shiller_ey - kr10y, 2)
@@ -1321,6 +1354,8 @@ def _compute_bespoke_index_valuation(
         shiller_score = (real_erp - 5.8) * 3.8
         base_m = round(max(-24.0, min(24.0, 0.70 * pb_score + 0.30 * shiller_score)), 2)
         return {
+            "input_basis": input_basis,
+            "estimate_type": "scenario",
             "val_method_zh": "韩国KOSPI 70%周期PB-ROE(公平PB 1.05x)+30%五年席勒归一化盈利收益率(禁用静态存储谷底PE)",
             "base_mispricing_pct": base_m,
             "metrics": {
@@ -1339,14 +1374,16 @@ def _compute_bespoke_index_valuation(
                 "防周期陷阱铁律：严禁使用原始静态PE估值存储芯片周期市场；锁定70% PB-ROE + 30% 5年席勒归一化EY"
             ],
             "cap_upside_drift_zero": False,
-            "extra_tail_skew": -0.10 if float(stats.get("ret_20d_pct") or 0.0) < -10.0 else 0.0,
+            "extra_tail_skew": -0.10 if value(stats, "ret_20d_pct", 0.0) < -10.0 else 0.0,
         }
 
     # 9. India Nifty 50: NSE PE/PB/G-Sec ERP + Nonlinear PE>22x Brake (Brent>$85 owned exclusively by causal node!)
     if code == "NSEI":
-        pe = float(iv.get("pe") or 22.8)
-        pb = float(iv.get("pb") or 3.52)
-        dy = float(iv.get("div_yield_pct") or 1.24)
+        brent_usd = value(macro, "brent_usd", 80.0)
+        in10y = value(sov.get("in") or {}, "in10y_gsec_pct", 6.82)
+        pe = value(iv, "pe", 22.8)
+        pb = value(iv, "pb", 3.52)
+        dy = value(iv, "div_yield_pct", 1.24)
         ey = round(100.0 / pe, 2)
         ey_gsec_spread = round(ey - in10y, 2)  # Fair spread = -1.7% (EY 5.1% vs G-Sec 6.8%)
         pe_score = math.log(19.5 / pe) * 26.0
@@ -1365,6 +1402,8 @@ def _compute_bespoke_index_valuation(
             notes.append("PE > 22.0x 触发 1.5倍非线性高估值刹车（单点归口，因果节点仅司漂移与偏度）")
         notes.append("布伦特 > $85 进口油账单拖累由因果节点 IN_BRENT_OIL_IMPORT_BILL 单次扣减")
         return {
+            "input_basis": input_basis,
+            "estimate_type": "scenario",
             "val_method_zh": "印度Nifty50 NSE官方PE/PB与10Y G-Sec利差+PE>22x非线性刹车（油价账单由因果节点单次扣减）",
             "base_mispricing_pct": base_m,
             "metrics": {
@@ -1386,13 +1425,17 @@ def _compute_bespoke_index_valuation(
         }
 
     # 10. Saudi Arabia TASI (synthetic fallback): Bank-heavy + Aramco Dividend Yield vs US10Y+0.9%
-    pe_fwd = float(iv.get("fwd_pe") or 15.8)
-    dy = float(iv.get("div_yield_pct") or 3.65)
+    us10y = value(macro, "us10y_pct", 4.5)
+    sa_sov_sp = value(sov.get("sa") or {}, "sa_sov_spread_pct", 0.90)
+    pe_fwd = value(iv, "fwd_pe", 15.8)
+    dy = value(iv, "div_yield_pct", 3.65)
     sa_req_rate = us10y + sa_sov_sp
     dy_gap = round(dy - 3.80, 2)
     erp_sa = round(100.0 / pe_fwd - sa_req_rate, 2)
     base_m = round(max(-22.0, min(22.0, math.log(15.5 / pe_fwd) * 20.0 + dy_gap * 4.5 + (erp_sa - 1.2) * 2.5)), 2)
     return {
+        "input_basis": input_basis,
+        "estimate_type": "scenario",
         "val_method_zh": "沙特TASI银行+阿美股息率锚(3.8% vs US10Y+0.9%主权利差)+油价双机制",
         "base_mispricing_pct": base_m,
         "metrics": {
@@ -1488,6 +1531,7 @@ def _compute_sync_inav_and_tar(
     etf_bars: Sequence[Sequence[Any]],
     core_series: dict[str, Any],
     nav_meta: dict[str, Any],
+    calendar_overrides: list[dict] | None = None,
 ) -> dict[str, Any]:
     """Compute Synchronous Fair-iNAV and `sync_inav_tar_signal` for onshore QDII wrappers.
 
@@ -1505,15 +1549,16 @@ def _compute_sync_inav_and_tar(
     code = spec["code"]
     is_onshore = spec["channel"] == "境内QDII"
     if not is_onshore:
+        nav, close = nav_meta.get("nav_live"), nav_meta.get("close")
+        same_day = bool(nav_meta.get("close_date") and nav_meta["close_date"] == nav_meta.get("nav_date"))
+        available = same_day and positive(nav) and positive(close)
+        deviation = round(100 * (close / nav - 1), 4) if available else None
         return {
-            "code": code,
-            "method": "offshore_market_nav_direct",
-            "proxy_quality": "high_confidence",
-            "nav_pending": False,
-            "live_premium_pct": nav_meta.get("deviation_pct_live"),
-            "sync_premium_pct": nav_meta.get("deviation_pct_live") or 0.0,
-            "fair_inav": nav_meta.get("nav_live") or nav_meta.get("close"),
-            "tar_signal": None,
+            "code": code, "method": "offshore_market_nav_direct" if available else "nav_unavailable",
+            "proxy_quality": "high_confidence" if available else "unavailable",
+            "nav_pending": not available, "nav_anchor_date": nav_meta.get("nav_date"),
+            "live_premium_pct": deviation, "sync_premium_pct": deviation,
+            "fair_inav": nav if available else None, "tar_signal": None,
         }
 
     close_live = nav_meta.get("close")
@@ -1560,6 +1605,8 @@ def _compute_sync_inav_and_tar(
     usdcny_map = _to_map((core_series.get("fx_USDCNY") or {}).get("bars") or [])
     eurusd_map = _to_map((core_series.get("fx_EURUSD") or {}).get("bars") or [])
     usdjpy_map = _to_map((core_series.get("fx_USDJPY") or {}).get("bars") or [])
+    usdhkd_map = _to_map((core_series.get("fx_USDHKD") or {}).get("bars") or [])
+    usdhkd_dates = sorted(usdhkd_map)
     star_map = _to_map((core_series.get("idx_sh000688") or {}).get("bars") or [])
 
     usdcny_dates = sorted(usdcny_map.keys())
@@ -1579,18 +1626,30 @@ def _compute_sync_inav_and_tar(
             pos = bisect.bisect_left(dates, dt) - lag
         return mp[dates[pos]] if 0 <= pos < len(dates) else None
 
+    def _intraday(key, day):
+        cutoff = dated_stamp(day + "T15:00:00+08:00")
+        points = []
+        for item in (core_series.get(key) or {}).get("intraday_observations") or []:
+            at, received = dated_stamp(item.get("observed_at")), dated_stamp(item.get("received_at"))
+            if at and received and at.date() == cutoff.date() and at <= received <= cutoff and positive(item.get("value")):
+                points.append((at, item["value"]))
+        return max(points)[1] if points else None
+
     def _fx_to_cny(dt: str, *, fx_lag: int = 0, mode: str | None = None) -> float | None:
         m = mode or fx_mode
         # Pair foreign FX cross (`EURUSD`/`USDJPY`) at `fx_lag` matching the prior-close foreign bar;
         # onshore `USDCNY` at same-day 15:00 CST close (`lag=0`)!
-        uc = _lookup(usdcny_dates, usdcny_map, dt, lag=0)
+        uc = _intraday("fx_USDCNY", dt) or _lookup(usdcny_dates, usdcny_map, dt, lag=1)
         if uc is None:
             return None
+        if m == "hk_cny":
+            uh = _intraday("fx_USDHKD", dt) or _lookup(usdhkd_dates, usdhkd_map, dt, lag=1)
+            return uc / uh if uh and uh > 0 else None
         if m == "eur_cny":
-            eu = _lookup(eurusd_dates, eurusd_map, dt, lag=fx_lag)
+            eu = _intraday("fx_EURUSD", dt) or _lookup(eurusd_dates, eurusd_map, dt, lag=1)
             return (eu * uc) if eu is not None else None
         if m == "jpy_cny":
-            uj = _lookup(usdjpy_dates, usdjpy_map, dt, lag=fx_lag)
+            uj = _intraday("fx_USDJPY", dt) or _lookup(usdjpy_dates, usdjpy_map, dt, lag=1)
             return (uc / uj) if (uj is not None and uj > 0) else None
         return uc
 
@@ -1602,7 +1661,7 @@ def _compute_sync_inav_and_tar(
             "JP": ("idx_TOPIX", 0, "jpy_cny"),
             "TW": ("idx_TWII", 0, "usd_cny"),
             "CN": ("idx_sh000300", 0, "cny"),
-            "HK": ("idx_hkHSI", 0, "usd_cny"),
+            "HK": ("idx_hkHSI", 0, "hk_cny"),
             "KR": ("idx_KS11", 0, "usd_cny"),
             "IN": ("idx_NSEI", 1, "usd_cny"),  # NSE closes 18:00 CST > 15:00 CST!
             "DE": ("idx_GDAXI", 1, "eur_cny"),
@@ -1634,7 +1693,13 @@ def _compute_sync_inav_and_tar(
             w_tot = 0.0
             for w, sdts, smap, slag, sfx in sleeve_maps:
                 elag = slag if lag_override is None else lag_override
-                iv = _lookup(sdts, smap, dt, lag=elag)
+                if sfx == "hk_cny":
+                    hk_day = closing_quote_available(dt, "hk-stock", dt + "T15:00:00+08:00", calendar_overrides)
+                    trading_day = closing_quote_available(dt, "hk-stock", dt, calendar_overrides)
+                    intraday = _intraday("idx_hkHSI", dt) if trading_day else None
+                    iv = intraday or _lookup(sdts, smap, dt, lag=0 if hk_day else 1)
+                else:
+                    iv = _lookup(sdts, smap, dt, lag=elag)
                 if iv is None or iv <= 0:
                     continue
                 fx = 1.0 if sfx == "cny" else _fx_to_cny(dt, fx_lag=elag, mode=sfx)
@@ -1642,7 +1707,7 @@ def _compute_sync_inav_and_tar(
                     continue
                 log_sum += w * math.log(iv * fx)
                 w_tot += w
-            if w_tot <= 0.0:
+            if w_tot < 0.70:
                 return None
             return math.exp(log_sum / w_tot)
 
@@ -1688,10 +1753,18 @@ def _compute_sync_inav_and_tar(
         else ("high_confidence" if is_high_conf else "low_confidence")
     )
 
+    observed_iopv = nav_meta.get("iopv_observation") or {}
+    if observed_iopv.get("observed_at", "")[:10] == last_dt and positive(observed_iopv.get("iopv")):
+        return {"code": code, "method": "same_time_observed_iopv", "proxy_quality": "observed_iopv",
+                "nav_pending": nav_live is None, "nav_anchor_date": nav_date,
+                "fair_inav": observed_iopv["iopv"], "live_premium_pct": observed_iopv["premium_pct"],
+                "sync_premium_pct": observed_iopv["premium_pct"], "observation": observed_iopv, "tar_signal": None}
     fair_inav: float | None = nav_live
     sync_prem_pct: float | None = dev_live
     method = "live_same_day_nav"
-    nav_pending = False
+    nav_pending = dev_live is None
+    if nav_pending:
+        method = "nav_unavailable"
 
     if dev_live is None and close_live is not None and nav_anchor is not None and nav_date and last_dt:
         p_nav = _sync_proxy_val(nav_date, lag_override=0)
@@ -1699,6 +1772,7 @@ def _compute_sync_inav_and_tar(
         if p_nav and p_now and p_nav > 0 and is_high_conf:
             fair_inav = round(nav_anchor * (p_now / p_nav), 4)
             sync_prem_pct = round((close_live / fair_inav - 1.0) * 100.0, 2)
+            nav_pending = False
             method = f"lag{lag_k}_sync_fair_inav_from_{nav_date}"
         elif p_nav and p_now and p_nav > 0:
             # Low-confidence composite proxy: report indicative estimate transparently, flag nav_pending!
@@ -1730,13 +1804,14 @@ def _compute_sync_inav_and_tar(
     return {
         "code": code,
         "method": method,
-        "proxy_quality": proxy_quality,
+        "proxy_quality": proxy_quality if fair_inav is not None else "unavailable",
         "nav_pending": nav_pending,
         "proxy_coverage": proxy_coverage,
         "proxy_r2": proxy_r2,
         "async_lag_sessions": lag_k,
         "nav_anchor_date": nav_date,
         "nav_anchor": nav_anchor,
+        "clock_basis": "收盘截点为北京时间15:00，港股优先采用当日已收盘或已取回的实时报价，外汇缺同期报价使用前一日收盘。",
         "fair_inav": round(fair_inav, 4) if fair_inav is not None else None,
         "live_premium_pct": round(dev_live, 2) if dev_live is not None else None,
         "sync_premium_pct": round(sync_prem_pct, 2) if sync_prem_pct is not None else None,
@@ -2049,6 +2124,8 @@ def evaluate_global_satellites_panoramic(
             "vol_150d_ann_pct": stats["vol_150d_ann_pct"],
             "val_method_zh": val_pack["val_method_zh"],
             "valuation_metrics": val_pack["metrics"],
+            "valuation_input_basis": val_pack["input_basis"],
+            "estimate_type": val_pack["estimate_type"],
             "structural_adjustments_zh": val_pack["structural_adjustments_zh"],
             "base_mispricing_pct": val_pack["base_mispricing_pct"],
             "base_status_zh": _mispricing_label(val_pack["base_mispricing_pct"]),
@@ -2058,7 +2135,7 @@ def evaluate_global_satellites_panoramic(
             "total_val_adj_pct": prop["total_val_adj_pct"],
             "erp_shift_bp": prop["erp_shift_bp"],
             "adjusted_mispricing_pct": adj_mispricing,
-            "adjusted_status_zh": _mispricing_label(adj_mispricing),
+            "adjusted_status_zh": "情景估值 · " + _mispricing_label(adj_mispricing),
             "drift_5d_pct": prop["drift_5d_pct"],
             "drift_20d_pct": prop["drift_20d_pct"],
             "vol_multiplier": prop["vol_multiplier"],
@@ -2141,6 +2218,8 @@ def evaluate_global_satellites_panoramic(
         "vol_150d_ann_pct": tasi_stats["vol_150d_ann_pct"],
         "val_method_zh": tasi_val["val_method_zh"],
         "valuation_metrics": tasi_val["metrics"],
+        "valuation_input_basis": tasi_val["input_basis"],
+        "estimate_type": tasi_val["estimate_type"],
         "structural_adjustments_zh": tasi_val["structural_adjustments_zh"],
         "base_mispricing_pct": tasi_val["base_mispricing_pct"],
         "base_status_zh": _mispricing_label(tasi_val["base_mispricing_pct"]),
@@ -2150,7 +2229,7 @@ def evaluate_global_satellites_panoramic(
         "total_val_adj_pct": tasi_prop["total_val_adj_pct"],
         "erp_shift_bp": tasi_prop["erp_shift_bp"],
         "adjusted_mispricing_pct": tasi_adj,
-        "adjusted_status_zh": _mispricing_label(tasi_adj),
+        "adjusted_status_zh": "情景估值 · " + _mispricing_label(tasi_adj),
         "drift_5d_pct": tasi_prop["drift_5d_pct"],
         "drift_20d_pct": tasi_prop["drift_20d_pct"],
         "vol_multiplier": tasi_prop["vol_multiplier"],
@@ -2317,7 +2396,7 @@ def evaluate_global_satellites_panoramic(
                     del etf_betas[nid]
 
         # 3. Synchronous Fair-iNAV + TAR Arbitrage + Universal QDII Friction Gate
-        inav_pack = _compute_sync_inav_and_tar(spec, etf_bars, core_series, nav_meta)
+        inav_pack = _compute_sync_inav_and_tar(spec, etf_bars, core_series, nav_meta, market_state.get("calendar_overrides"))
         proxy_quality = str(inav_pack.get("proxy_quality") or "high_confidence")
         nav_pending = bool(inav_pack.get("nav_pending"))
         live_prem = inav_pack.get("live_premium_pct")
@@ -2383,10 +2462,10 @@ def evaluate_global_satellites_panoramic(
         prem_haircut = 0.0
         discount_bonus = 0.0
         if is_onshore:
-            if spec["delisting_proposal"] or (eff_prem is not None and eff_prem > 2.0 and not nav_pending):
+            if spec["delisting_proposal"] or (eff_prem is not None and eff_prem > 2.0 and (not nav_pending or proxy_quality == "observed_iopv")):
                 high_risk_blocked = True
                 friction_tier = "high_risk"
-                if eff_prem is not None and eff_prem > 0.0 and not nav_pending:
+                if eff_prem is not None and eff_prem > 0.0 and (not nav_pending or proxy_quality == "observed_iopv"):
                     prem_haircut = round(min(15.0, eff_prem + tar_rev), 2)
                     # Symmetric across 513520 & 513310: `JP_CN_CONNECT_IOPV_FX_DRAG` has unit_val_pct=0,
                     # so `haircut_pct` is the ONLY valuation deduction while intensity drives drift/vol/skew!
@@ -2456,6 +2535,8 @@ def evaluate_global_satellites_panoramic(
             action_status = "高危回避（LOF拟议退市/双层高费，严禁追高）"
         elif high_risk_blocked:
             action_status = "高危警戒（严禁追高/回避，溢价超2%红线）"
+        elif nav_pending and not is_onshore:
+            action_status = "净值待核，暂不比较场内折溢价"
         elif friction_tier == "watch":
             action_status = f"审慎观察（先核IOPV · {_mispricing_label(adj_mispricing)}）"
         else:

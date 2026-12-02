@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from math import isfinite
 import re
+from hashlib import sha256
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 if __package__:
@@ -157,3 +159,67 @@ def parse_exchange_closes(record: dict, cutoff: date | None) -> dict[str, dict]:
             "provider": "exchange", "source_url": source, "replay_url": replay, "stale": False,
         }
     return result
+
+
+def visible_hk_quotes(root: Path, edition: str, cutoff: str, calendar):
+    """Replay the retained Hong Kong quote line at the declared cutoff, never a later refresh."""
+    if __package__:
+        from . import equity_valuation_check as valuation
+    else:
+        import equity_valuation_check as valuation
+    try:
+        data = valuation.read_snapshot(root)
+        as_of = datetime.fromisoformat(cutoff)
+        captured = datetime.fromisoformat(data["captured_at"])
+        if as_of.tzinfo is None or captured > as_of or data.get("edition") != edition:
+            return {}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    result = {}
+    for row in data.get("securities", []):
+        proof = row.get("close_receipt") or {}
+        raw = proof.get("quote_line")
+        if row.get("market") != "hk-stock" or not isinstance(raw, str):
+            continue
+        try:
+            received = datetime.fromisoformat(proof["received_at"])
+            if received.tzinfo is None or received > captured or sha256(raw.encode()).hexdigest() != proof["line_sha256"]:
+                continue
+            symbol, _ = valuation.symbols("hk-stock", row["code"])
+            day = data["goals"]["hk-stock"]
+            quote = valuation.parse_tencent(raw, symbol, "hk-stock", day, calendar)
+            if (not quote or datetime.fromisoformat(quote["exchange_time"]) > received
+                    or not re.fullmatch(r"[0-9a-f]{64}", proof.get("response_sha256", ""))):
+                continue
+            result[row["code"]] = dict(latest_close=quote["close"], latest_date=day, currency="HKD",
+                                       provider="tencent", source_url=row["tencent_url"], replay_url=None,
+                                       stale=False, received_at=proof["received_at"], line_sha256=proof["line_sha256"])
+        except (KeyError, ValueError, TypeError):
+            continue
+    return result
+
+
+def official_hk_visible(row, cutoff, calendar=None):
+    """Accept a dated exchange close only when the retained source row predates the cutoff."""
+    if __package__:
+        from .quote_sessions import closing_quote_available
+    else:
+        from quote_sessions import closing_quote_available
+    try:
+        received = datetime.fromisoformat(row["received_at"])
+        as_of = datetime.fromisoformat(cutoff)
+        proof = row["raw_quote"]
+        first, second = proof["raw_lines"]
+        code = str(int(row["code"].removesuffix(".HK")))
+        matched = re.fullmatch(r"\*?\s*0*" + code + r"\s+.+?\s+HKD\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+[\d,]+\s*", first)
+        parts = second.split()
+        if not matched or not parts:
+            return False
+        return (
+            received.tzinfo is not None and as_of.tzinfo is not None
+            and received <= as_of and closing_quote_available(row["date"], "hk-stock", received.isoformat(), calendar)
+            and float(parts[0]) == row["close"]
+            and sha256(("\n".join((first, second))).encode()).hexdigest() == proof["sha256"]
+        )
+    except (TypeError, ValueError, KeyError):
+        return False

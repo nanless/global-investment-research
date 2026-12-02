@@ -236,9 +236,19 @@ def usa(code, cik, start, end, fetch):
     return [url], [sha256(raw).hexdigest()], entries
 
 
-def capture(root, edition):
-    end = datetime.now(CST)
-    check_capture_window(edition, end)
+def capture(root, edition, *, retry_missing=False):
+    now = datetime.now(CST)
+    check_capture_window(edition, now)
+    folder = root / DIR / edition
+    with state_read_lock(root):
+        previous = read(folder) if retry_missing and (folder / "latest.json").is_file() else None
+        parent = sha256(sec.encoded(previous)).hexdigest() if previous else None
+        if previous and (folder / "revision.json").is_file():
+            revision = read(folder, "revision.json")
+            if revision.get("window_end") == previous["window_end"]:
+                previous = revision
+                parent = sha256(sec.encoded(previous)).hexdigest()
+    end = datetime.fromisoformat(previous["window_end"]) if previous else now
     start = end - timedelta(hours=24)
     with state_read_lock(root):
         roster = list(
@@ -246,6 +256,12 @@ def capture(root, edition):
                 "dossiers"
             ]
         )
+    retained = {r["key"]: r for r in previous["rows"] if r["status"] == "checked"} if previous else {}
+    if previous:
+        roster = [r["key"] for r in previous["rows"]]
+        if len(retained) == len(roster):
+            return previous
+    missing = [key for key in roster if key not in retained]
     fetch = sec.Downloader()
 
     def attempt(fn):
@@ -254,13 +270,13 @@ def capture(root, edition):
         except ISSUES as exc:
             return None, f"{type(exc).__name__}: {exc}"[:180]
 
-    china, china_error = attempt(
-        lambda: {
+    china, china_error = (None, None)
+    if any(k.startswith("a-share:") and not k.split(":")[1].startswith(("0", "3", "6")) for k in missing):
+        china, china_error = attempt(lambda: {
             r["code"]: r["orgId"] for r in json.loads(cn.request(cn.LIST))["stockList"]
-        }
-    )
-    hk, hk_error = attempt(lambda: hk_documents(start, end))
-    tickers, sec_error = attempt(lambda: sec.ticker_hints(fetch))
+        })
+    hk, hk_error = attempt(lambda: hk_documents(start, end)) if any(k.startswith("hk-stock:") for k in missing) else (None, None)
+    tickers, sec_error = attempt(lambda: sec.ticker_hints(fetch)) if any(k.startswith("us-stock:") for k in missing) else (None, None)
 
     def one(key):
         market, code = key.split(":")
@@ -306,9 +322,12 @@ def capture(root, edition):
             }
 
     with ThreadPoolExecutor(max_workers=8) as workers:
-        rows = list(workers.map(one, roster))
-    if not any(r["status"] == "checked" for r in rows):
-        raise ValueError("未查到任何发行人索引")
+        for result in workers.map(one, missing):
+            result["received_at"] = datetime.now(CST).isoformat(timespec="seconds")
+            retained[result["key"]] = result
+    rows = [retained[key] for key in roster]
+    if not rows:
+        raise ValueError("公告核查清单为空")
     packet = {
         "version": 1,
         "edition": edition,
@@ -318,25 +337,31 @@ def capture(root, edition):
         "time_note": "巨潮按披露日期给出两日候选。起点日资料保留复核，不能一概计为过去24小时新公告。",
         "rows": rows,
     }
+    if parent:
+        packet["previous_sha256"] = parent
     data = sec.encoded(packet)
     digest = sha256(data).hexdigest()
     folder = root / DIR / edition
     with state_write_lock(root):
-        if (folder / "latest.json").exists() and read(folder)["window_end"] >= packet[
-            "window_end"
-        ]:
+        sealed = (root / "equity/state/editorial_forecasts" / edition / "manuscripts.json").is_file()
+        pointer = "revision.json" if sealed and previous else "latest.json"
+        base = pointer if (folder / pointer).is_file() else "latest.json"
+        if previous and json.loads((folder / base).read_bytes())["sha256"] != parent:
+            raise ValueError("公告回执已由另一进程更新，请按新回执续查")
+        if not previous and (folder / "latest.json").exists() and (sealed or read(folder)["window_end"] >= packet["window_end"]):
             raise ValueError("已有同期或更晚的公告核查")
         install_locked(
             root,
             [
                 (folder / (digest + ".json"), data),
-                (folder / "latest.json", sec.encoded({"sha256": digest})),
+                (folder / pointer, sec.encoded({"sha256": digest})),
             ],
         )
+    return packet
 
 
-def read(folder):
-    hash_value = json.loads((folder / "latest.json").read_bytes())["sha256"]
+def read(folder, pointer="latest.json"):
+    hash_value = json.loads((folder / pointer).read_bytes())["sha256"]
     if not re.fullmatch("[0-9a-f]{64}", hash_value):
         raise ValueError("公告索引摘要无效")
     raw = (folder / (hash_value + ".json")).read_bytes()
@@ -386,12 +411,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["capture", "check"])
     parser.add_argument("--edition", required=True)
+    parser.add_argument("--retry-missing", action="store_true")
     args = parser.parse_args()
     edition = edition_name(args.edition)
     if args.action == "capture":
-        capture(ROOT, edition)
-    with state_read_lock(ROOT):
-        data = read(ROOT / DIR / edition)
+        data = capture(ROOT, edition, retry_missing=args.retry_missing)
+    else:
+        with state_read_lock(ROOT):
+            data = read(ROOT / DIR / edition)
     print(
         edition,
         data["window_end"],
@@ -402,6 +429,8 @@ def main():
         "公告索引记录数",
         sum(len(r["documents"]) for r in data["rows"]),
     )
+    if not any(r["status"] == "checked" for r in data["rows"]):
+        raise SystemExit("所有发行人索引暂不可得，已留存失败回执，可按原窗口续查。")
 
 
 if __name__ == "__main__":

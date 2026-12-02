@@ -233,7 +233,9 @@ def capture(root, goals):
         ids = [symbols(r["market"], r["code"])[0] for r in batch]
         url = "https://qt.gtimg.cn/q=" + ",".join(ids)
         try:
-            text = download(url).decode("gb18030", "replace")
+            response = download(url)
+            received_at = datetime.now(CST).isoformat(timespec="seconds")
+            text = response.decode("gb18030", "replace")
         except OSError:
             text = ""
         for symbol, r in zip(ids, batch):
@@ -241,6 +243,13 @@ def capture(root, goals):
             r["tencent"] = parse_tencent(
                 text, symbol, r["market"], goals[r["market"]], calendar
             )
+            if r["market"] == "hk-stock" and r["tencent"]:
+                raw = re.search(r'(?:^|\n)(v_' + re.escape(symbol) + r'="[^"]*";)', text)
+                r["close_receipt"] = {
+                    "quote_line": raw[1], "received_at": received_at, "request_url": url,
+                    "response_sha256": sha256(response).hexdigest(),
+                    "line_sha256": sha256(raw[1].encode("utf-8")).hexdigest(),
+                }
 
     def quote_one(r):
         market, goal = r["market"], goals[r["market"]]

@@ -63,7 +63,7 @@ class CodexHandoffAndFxProofTests(unittest.TestCase):
 
     def test_ecb_usdjpy_3d_parser_passes_market_risk_cards_exact(self):
         cutoff = "2026-12-02T13:18:00+08:00"
-        payload = edition_data_bundle.parse_ecb_usdjpy_3d_evidence(SAMPLE_ECB_XML, cutoff)
+        payload = edition_data_bundle.parse_ecb_usdjpy_3d_evidence(SAMPLE_ECB_XML, cutoff, received_at=cutoff)
         self.assertEqual(payload["usdjpy_level"], 159.87)
         self.assertEqual(payload["usdjpy_3d_evidence"]["start"]["date"], "2026-11-26")
         self.assertEqual(payload["usdjpy_3d_evidence"]["end"]["date"], "2026-12-01")
@@ -84,7 +84,7 @@ class CodexHandoffAndFxProofTests(unittest.TestCase):
 
     def test_patch_state_dbs_catches_usdjpy_precision_drift(self):
         cutoff = "2026-12-02T13:18:00+08:00"
-        payload = edition_data_bundle.parse_ecb_usdjpy_3d_evidence(SAMPLE_ECB_XML, cutoff)
+        payload = edition_data_bundle.parse_ecb_usdjpy_3d_evidence(SAMPLE_ECB_XML, cutoff, received_at=cutoff)
         ok_state = {
             "edition_id": "2026-12-02_1800",
             "cross_market_linkages": {"crisis_correlation_brake": dict(payload)},

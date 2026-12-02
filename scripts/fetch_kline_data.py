@@ -29,6 +29,8 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import csv
+import hashlib
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from http.client import IncompleteRead
@@ -54,7 +56,7 @@ if __package__:
     from .quote_sessions import (
         CASH_QUOTE_SESSIONS,
         CASH_REGULAR_OPENS,
-        INDEX_QUOTE_MARKETS,
+        INDEX_QUOTE_MARKETS, SPECIAL_SESSIONS,
         cash_bar_day_filter,
     )
     from .state_transaction import install_locked, state_write_lock
@@ -62,7 +64,7 @@ else:
     from quote_sessions import (
         CASH_QUOTE_SESSIONS,
         CASH_REGULAR_OPENS,
-        INDEX_QUOTE_MARKETS,
+        INDEX_QUOTE_MARKETS, SPECIAL_SESSIONS,
         cash_bar_day_filter,
     )
     from state_transaction import install_locked, state_write_lock
@@ -216,6 +218,8 @@ class InstrumentSpec:
 
 def cash_kline_market(spec: InstrumentSpec) -> str | None:
     """Identify the cash listing venue, independent of the asset's economic exposure."""
+    if spec.id in INDEX_QUOTE_MARKETS:
+        return INDEX_QUOTE_MARKETS[spec.id]
     if spec.kind == "ucits_ft":
         return "uk-stock"
     if spec.kind in {"cn_index", "cn_equity", "bj_sina", "csindex_perf"}:
@@ -1014,6 +1018,37 @@ def parse_treasury_csv(
     return out
 
 
+def treasury_observations(raw: str, tenor: str, fmt: str, *, real: bool):
+    """Distinguish a valid empty feed, a new schema, and unusable tenor values."""
+    if not raw.strip():
+        return [], "empty_response"
+    if fmt == "csv":
+        header = next(csv.reader(io.StringIO(raw.lstrip("\ufeff"))), [])
+        if not header or header[0].strip().lower() != "date" or tenor.lower() not in [h.strip().lower() for h in header]:
+            return [], "schema_mismatch"
+        rows = parse_treasury_csv(raw, tenor, allow_nonpositive=real)
+        return rows, "ok" if rows else "no_observations"
+    root = ET.fromstring(raw)
+    if root.tag != "{http://www.w3.org/2005/Atom}feed":
+        return [], "schema_mismatch"
+    rows, recognized = [], False
+    term = tenor.split()[0]
+    field = f"TC_{term}YEAR" if real else f"BC_{term}YEAR"
+    entries = root.findall("{*}entry")
+    for entry in entries:
+        props = entry.find(".//{*}properties")
+        if props is None or props.find("{*}" + field) is None:
+            continue
+        recognized = True
+        day = normalize_date_mmddyyyy(props.findtext("{*}NEW_DATE") or "")
+        value = _to_float(props.findtext("{*}" + field))
+        if day and value is not None and (real or value > 0):
+            rows.append([day, value, value, value, value, 0])
+    if entries and not recognized:
+        return [], "schema_mismatch"
+    return rows, "ok" if rows else "no_observations"
+
+
 def parse_coinbase_candles(raw_text: str) -> list[list[Any]]:
     """Parse Coinbase Exchange daily candles JSON.
 
@@ -1152,7 +1187,8 @@ def parse_cnbc_rest_quote(raw_text: str) -> dict[str, list[Any]]:
         if not date_iso:
             continue
         try:
-            if datetime.strptime(date_iso, "%Y-%m-%d").date().weekday() >= 5:
+            session = date.fromisoformat(date_iso)
+            if session.weekday() >= 5 and not (sym in (".NSEI", "NIFTY") and ("in-stock", session) in SPECIAL_SESSIONS):
                 continue
         except ValueError:
             continue
@@ -1187,7 +1223,7 @@ def merge_cnbc_t0_quote(
     if not q_date:
         return list(hist_bars)
     try:
-        if datetime.strptime(q_date, "%Y-%m-%d").date().weekday() >= 5:
+        if date.fromisoformat(q_date).weekday() >= 5 and (cash_market, date.fromisoformat(q_date)) not in SPECIAL_SESSIONS:
             return list(hist_bars)
     except ValueError:
         return list(hist_bars)
@@ -1710,8 +1746,8 @@ class KlineFetcher:
         self._cnbc_quote_cache: dict[str, list[Any]] = {}
         self._sina_fx_quote_cache: dict[str, list[Any]] = {}
         self._eastmoney_cgb_cache: str | None = None
-        self._treasury_nom_cache: list[str] | None = None
-        self._treasury_real_cache: list[str] | None = None
+        self._treasury_responses = {}
+        self.treasury_attempts = {}
         self._batch_lock = threading.Lock()
         self._ft_index_lock = threading.Lock()
         self._cgb_lock = threading.Lock()
@@ -1859,58 +1895,57 @@ class KlineFetcher:
         except Exception:
             return ""
 
-    @staticmethod
-    def _count_treasury_csv_rows(raw_text: str) -> int:
-        if not raw_text or not raw_text.strip():
-            return 0
-        reader = csv.reader(io.StringIO(raw_text.lstrip("\ufeff")))
-        header = next(reader, None)
-        if not header:
-            return 0
-        count = 0
-        for row in reader:
-            if row and normalize_date_mmddyyyy(row[0]):
-                count += 1
-        return count
-
-    def _get_treasury_csvs(self, curve_type: str) -> list[str]:
+    def _treasury_response(self, url):
+        # One request per curve, format, and year shared by all tenors.
         with self._treasury_lock:
-            if curve_type == "nominal" and self._treasury_nom_cache is not None:
-                return self._treasury_nom_cache
-            if curve_type == "real" and self._treasury_real_cache is not None:
-                return self._treasury_real_cache
-
-            api_type = (
-                "daily_treasury_yield_curve"
-                if curve_type == "nominal"
-                else "daily_treasury_real_yield_curve"
-            )
-            csvs: list[str] = []
-            row_count = 0
-            for year in (self.ref_year, self.ref_year - 1):
-                url = (
-                    f"https://home.treasury.gov/resource-center/data-chart-center/"
-                    f"interest-rates/daily-treasury-rates.csv/{year}/all"
-                    f"?type={api_type}&field_tdr_date_value={year}&page&_format=csv"
-                )
+            if url not in self._treasury_responses:
+                raw = ""
                 try:
                     raw = self.http.request_text(url)
-                    valid_rows = self._count_treasury_csv_rows(raw)
-                    if valid_rows > 0:
-                        csvs.append(raw)
-                        row_count += valid_rows
-                except Exception:
-                    pass
-                if row_count >= self.bars_limit + 5:
-                    break
+                    meta = {"status": "ok", "http_status": 200}
+                except urllib.error.HTTPError as exc:
+                    meta = {"status": "http_error", "http_status": exc.code}
+                except (OSError, TimeoutError, IncompleteRead) as exc:
+                    meta = {"status": "transport_error", "error": type(exc).__name__}
+                meta.update(url=url, completed_at=datetime.now(CST).isoformat())
+                if raw:
+                    meta["decoded_text_sha256"] = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+                self._treasury_responses[url] = raw, meta
+            return self._treasury_responses[url]
 
-            # Only cache non-empty valid CSV fetches so transient errors do not poison subsequent tenors
-            if csvs:
-                if curve_type == "nominal":
-                    self._treasury_nom_cache = csvs
-                else:
-                    self._treasury_real_cache = csvs
-            return csvs
+    def _treasury_bars(self, spec):
+        curve = "daily_treasury_real_yield_curve" if spec.kind == "treasury_real" else "daily_treasury_yield_curve"
+        base = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates"
+        combined, attempts = [], []
+        provider = None
+        for year in (self.ref_year, self.ref_year - 1):
+            # https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
+            endpoints = (
+                ("csv", f"{base}/daily-treasury-rates.csv/{year}/all?type={curve}&field_tdr_date_value={year}&page&_format=csv"),
+                ("xml", f"{base}/pages/xml?data={curve}&field_tdr_date_value={year}"),
+            )
+            for fmt, url in endpoints:
+                raw, transport = self._treasury_response(url)
+                receipt = {**transport, "format": fmt, "year": year, "tenor": spec.provider_symbol, "parsed_rows": 0}
+                attempts.append(receipt)
+                if transport["status"] != "ok":
+                    continue
+                try:
+                    rows, status = treasury_observations(raw, spec.provider_symbol, fmt, real=spec.kind == "treasury_real")
+                except (ValueError, ET.ParseError, csv.Error):
+                    rows, status = [], "parse_error"
+                rows = [row for row in rows if row[0].startswith(f"{year}-")]
+                receipt.update(status=status if not rows else "ok", parsed_rows=len(rows))
+                if not rows and status == "ok":
+                    receipt["status"] = "no_rows_for_year"
+                if rows:
+                    provider = provider or f"us_treasury_{fmt}"
+                    combined.extend(rows)
+                    break
+            if len(combined) >= self.bars_limit + 5:
+                break
+        self.treasury_attempts[spec.id] = attempts
+        return combined, provider
 
     # --- Individual provider callers ---
 
@@ -2209,21 +2244,13 @@ class KlineFetcher:
                 errors.append(f"sina_forex:{type(exc).__name__}")
 
         elif kind in ("treasury_nominal", "treasury_real"):
-            curve = "nominal" if kind == "treasury_nominal" else "real"
-            csvs = self._get_treasury_csvs(curve)
-            combined: list[list[Any]] = []
-            for raw_csv in csvs:
-                combined.extend(
-                    parse_treasury_csv(
-                        raw_csv,
-                        spec.provider_symbol,
-                        allow_nonpositive=spec.allow_nonpositive,
-                    )
-                )
-            bars = _clean(combined)
+            rows, provider = self._treasury_bars(spec)
+            bars = _clean(rows)
             if bars:
-                return bars, "us_treasury_csv", None
-            errors.append("us_treasury_csv:empty")
+                return bars, provider, None
+            for attempt in self.treasury_attempts[spec.id]:
+                detail = attempt.get("http_status") if attempt["status"] == "http_error" else attempt["status"]
+                errors.append(f"us_treasury_{attempt['format']}:{attempt['year']}:{detail}")
             # Zero-key FRED CSV fallback when home.treasury.gov CSV endpoint is empty/unavailable
             fred_map = {
                 ("treasury_nominal", "2 Yr"): "DGS2",
@@ -2233,24 +2260,31 @@ class KlineFetcher:
             }
             fred_sid = fred_map.get((kind, spec.provider_symbol))
             if fred_sid:
-                try:
-                    raw_fred = self.http.request_text(
-                        f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={fred_sid}"
-                    )
-                    fred_bars: list[list[Any]] = []
-                    for row in csv.reader(io.StringIO(raw_fred)):
-                        if len(row) < 2 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", row[0].strip()):
-                            continue
-                        fv = _to_float(row[1])
-                        if fv is None or (not spec.allow_nonpositive and fv <= 0):
-                            continue
-                        fred_bars.append([row[0].strip(), fv, fv, fv, fv, 0.0])
-                    bars = _clean(fred_bars)
-                    if bars:
-                        return bars, "fred_csv", None
-                    errors.append("fred_csv:empty")
-                except Exception as exc:
-                    errors.append(f"fred_csv:{type(exc).__name__}")
+                url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={fred_sid}"
+                raw, meta = self._treasury_response(url)
+                receipt = {**meta, "format": "fred_csv", "series": fred_sid, "tenor": spec.provider_symbol,
+                           "parsed_rows": 0}
+                self.treasury_attempts[spec.id].append(receipt)
+                if meta["status"] == "ok":
+                    reader = csv.reader(io.StringIO(raw.lstrip("\ufeff")))
+                    header = next(reader, [])
+                    if not raw.strip():
+                        receipt["status"] = "empty_response"
+                    elif len(header) < 2 or header[1].strip() != fred_sid:
+                        receipt["status"] = "schema_mismatch"
+                    else:
+                        values = []
+                        for row in reader:
+                            if len(row) == 2 and (day := normalize_date_mmddyyyy(row[0])):
+                                fv = _to_float(row[1])
+                                if fv is not None and (spec.allow_nonpositive or fv > 0):
+                                    values.append([day, fv, fv, fv, fv, 0])
+                        receipt["parsed_rows"] = len(values)
+                        bars = _clean(values)
+                        if bars:
+                            return bars, "fred_csv", None
+                        receipt["status"] = "no_observations"
+                errors.append(f"fred_csv:{receipt['status']}")
 
         elif kind == "coinbase_crypto":
             url = f"https://api.exchange.coinbase.com/products/{urllib.parse.quote(spec.provider_symbol)}/candles?granularity=86400"
@@ -2497,6 +2531,11 @@ def run_fetch(
             sp, bars, prov, err, cached, bars_limit=bars_limit, through_date=market_data_date,
             cash_day_allowed=cash_day_allowed,
         )
+        if attempts := fetcher.treasury_attempts.get(sp.id):
+            if rec is not None:
+                rec["source_attempts"] = attempts
+            if failure is not None:
+                failure["source_attempts"] = attempts
         if rec is not None:
             shard_series[sp.shard][sp.id] = rec
             new_catalog_by_shard[sp.shard].append(catalog_entry_from_series(rec, sp.shard))
@@ -2567,6 +2606,7 @@ def run_fetch(
         "edition_id": eid,
         "generated_at_cst": now_cst,
         "bars_limit": bars_limit,
+        "calendar_version": 2,
         "total_instruments": total_instruments,
         "ok_count": ok_count,
         "fresh_count": ok_count - stale_count,

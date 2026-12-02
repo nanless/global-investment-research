@@ -20,6 +20,23 @@ from .json_io import canonical_bytes, sha256_bytes
 SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
+def object_digest(path: Path) -> str | None:
+    """Recognize canonical JSON and historical frozen text objects."""
+    match = re.fullmatch(r"([0-9a-f]{64})\.(?:json(?:\.gz)?|txt)", path.name)
+    return match[1] if match else None
+
+
+def checked_object_bytes(path: Path) -> bytes:
+    expected = object_digest(path)
+    if not expected:
+        raise ValueError(f"Unrecognized content-addressed object: {path.name}")
+    disk = path.read_bytes()
+    raw = gzip.decompress(disk) if path.name.endswith(".json.gz") else disk
+    if sha256_bytes(raw) != expected:
+        raise ValueError(f"CAS SHA-256 mismatch for {path.name}")
+    return raw
+
+
 def validate_sha256(digest: str) -> str:
     if not isinstance(digest, str) or not SHA256_HEX_RE.match(digest):
         raise ValueError(f"Invalid SHA-256 digest: {digest!r}")
@@ -52,11 +69,7 @@ def read_cas_bytes(folder: Path, digest: str) -> bytes:
     target = cas_path(folder, digest, prefer_gz=True)
     if target is None:
         raise FileNotFoundError(f"CAS object missing for {digest} in {folder}")
-    disk_bytes = target.read_bytes()
-    raw = gzip.decompress(disk_bytes) if target.name.endswith(".json.gz") else disk_bytes
-    if sha256_bytes(raw) != digest:
-        raise ValueError(f"CAS SHA-256 mismatch for {target.name}")
-    return raw
+    return checked_object_bytes(target)
 
 
 def read_cas_json(folder: Path, digest: str) -> Any:

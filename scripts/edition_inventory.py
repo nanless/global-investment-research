@@ -13,9 +13,11 @@ import re
 from urllib.parse import urlencode
 
 if __package__:
+    from .fund_observations import premium_observation
     from . import non_equity_funds as funds
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
+    from fund_observations import premium_observation
     import non_equity_funds as funds
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
@@ -250,6 +252,9 @@ def capture(root, edition):
             )
             result = compact(view["rows"][0])
             result["quote_received_at"] = received
+        observed = premium_observation(item, result.get("day"), cutoff.isoformat())
+        if observed:
+            result["iopv_observation"] = observed
         if venue == "a-share":
             result["shares"] = share_count(code, goal)
         return result

@@ -1,0 +1,28 @@
+{
+  "edition_id": "2026-12-02_1800",
+  "as_of": "2026-12-02T18:00:00+08:00",
+  "vix_live": null,
+  "vix_live_as_of": null,
+  "shfe_au2702": {
+    "close_at": "2026-12-02T15:00:00+08:00",
+    "close_cny_per_g": "775.36",
+    "international_parity_cny_per_g": "771.98",
+    "settlement_cny_per_g": "776.82",
+    "settlement_basis": "session_volume_weighted_average"
+  },
+  "shfe_rank_totals": [
+    {
+      "date": "2026-12-01",
+      "source": "https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261201.dat",
+      "au2702": {"CJ2": 98752, "CJ3": 42290, "CJ2_CHG": -919, "CJ3_CHG": -1514},
+      "ag2702": {"CJ2": 171758, "CJ3": 154617, "CJ2_CHG": -2577, "CJ3_CHG": -8667}
+    },
+    {
+      "date": "2026-12-02",
+      "source": "https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261202.dat",
+      "au2702": {"CJ2": 91490, "CJ3": 40188, "CJ2_CHG": -5996, "CJ3_CHG": -2102},
+      "ag2702": {"CJ2": 174477, "CJ3": 162123, "CJ2_CHG": 4814, "CJ3_CHG": 7665}
+    }
+  ],
+  "next_review": "2026-12-03T07:30:00+08:00"
+}

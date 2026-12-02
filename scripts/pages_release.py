@@ -60,7 +60,7 @@ V5_RELEASE_FILES = (*V4_RELEASE_FILES, "non-equity-research.html")
 RELEASE_FILES = (*V5_RELEASE_FILES, "assets/kline-quote-clock.json")
 FIXED_FILES_BY_VERSION = {
     1: LEGACY_RELEASE_FILES, 2: V2_RELEASE_FILES, 3: V3_RELEASE_FILES,
-    4: V4_RELEASE_FILES, 5: V5_RELEASE_FILES, 6: RELEASE_FILES,
+    4: V4_RELEASE_FILES, 5: V5_RELEASE_FILES, 6: RELEASE_FILES, 7: RELEASE_FILES,
 }
 DATED_DAILY = re.compile(
     r"daily/(?:a-share|hk-stock|us-stock|gold)-(\d{4}-\d\d-\d\d)-"
@@ -185,24 +185,72 @@ class _ArchiveLinks(HTMLParser):
     def __init__(self):
         super().__init__()
         self.articles: set[str] = set()
+        self.snapshots: dict[str, str] = {}
 
     def handle_starttag(self, tag, attrs):
         if tag != "a":
             return
         href = dict(attrs).get("href") or ""
+        if "data-snapshot-sha256" in dict(attrs):
+            digest = dict(attrs)["data-snapshot-sha256"]
+            if not re.fullmatch(r"research/snapshots/[a-z0-9-]+/index\.html", href) or not HASH_RE.fullmatch(digest or ""):
+                raise ValueError("Invalid nested Pages snapshot reference.")
+            manifest = href.removesuffix("index.html") + "snapshot.json"
+            if manifest in self.snapshots:
+                raise ValueError("Duplicate nested Pages snapshot.")
+            self.snapshots[manifest] = digest
         if href.startswith(("daily/", "research/")):
             path = unquote(urlsplit(href).path)
             if _is_archived_article(path):
                 self.articles.add(path)
 
 
-def _check_archive_links(content: bytes, articles: set[str]) -> None:
+def _check_archive_links(content: bytes, articles: set[str]) -> dict[str, str]:
     archive = _ArchiveLinks()
     archive.feed(content.decode("utf-8"))
     archive.close()
     if archive.articles != articles:
         difference = sorted(archive.articles ^ articles)
         raise ValueError(f"Pages archive and release article lists differ: {', '.join(difference[:3])}")
+
+
+    return archive.snapshots
+
+
+def _snapshot_files(path: str, raw: bytes) -> dict[str, str]:
+    manifest = json.loads(raw, object_pairs_hook=_unique_object)
+    files = manifest.get("files") if isinstance(manifest, dict) else None
+    if not isinstance(files, dict) or not {"index.html", "scorecard.html"} <= files.keys():
+        raise ValueError("Incomplete nested Pages snapshot manifest.")
+    result = {}
+    for name, digest in files.items():
+        valid_name = name == ".nojekyll" or all(
+            re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*", part) for part in name.split("/")
+        )
+        if name == "snapshot.json" or not valid_name or not isinstance(digest, str) or not HASH_RE.fullmatch(digest):
+            raise ValueError("Invalid nested Pages snapshot resource.")
+        result[path.rsplit("/", 1)[0] + "/" + name] = digest
+    return result
+
+
+class _AccuracyDetails(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.resources: set[str] = set()
+
+    def handle_starttag(self, tag, attrs):
+        path = dict(attrs).get("data-detail-src")
+        if path is not None:
+            if not re.fullmatch(r"assets/accuracy/[a-z0-9_-]+-[0-9a-f]{16}\.json", path):
+                raise ValueError("Invalid accuracy detail resource.")
+            self.resources.add(path)
+
+
+def _detail_links(page: bytes) -> set[str]:
+    parser = _AccuracyDetails()
+    parser.feed(page.decode())
+    parser.close()
+    return parser.resources
 
 
 def write_release(site: Path, commit: str, edition: str) -> None:
@@ -218,24 +266,51 @@ def write_release(site: Path, commit: str, edition: str) -> None:
                 raise ValueError(f"Unexpected article path in Pages release: {path}")
             if path not in RELEASE_FILES:
                 articles.add(path)
-    _check_archive_links((site / "archive.html").read_bytes(), articles)
+    snapshots = _check_archive_links((site / "archive.html").read_bytes(), articles)
+    installed = {p.relative_to(site).as_posix() for p in (site / "research/snapshots").glob("*/snapshot.json")}
+    if installed != snapshots.keys():
+        raise ValueError("Nested Pages snapshot list differs from the archive.")
+    for path, digest in snapshots.items():
+        raw = (site / path).read_bytes()
+        if hash_bytes(raw) != digest:
+            raise ValueError("Nested Pages snapshot manifest changed.")
+        children = _snapshot_files(path, raw)
+        subtree = {f.relative_to(site).as_posix() for f in (site / path).parent.rglob("*") if f.is_file()}
+        if subtree != set(children) | {path}:
+            raise ValueError("Nested Pages snapshot resource list differs from its manifest.")
+        for child, child_hash in children.items():
+            target = site / child
+            if target.resolve() != site.resolve() / child or hash_bytes(target.read_bytes()) != child_hash:
+                raise ValueError(f"Nested Pages snapshot changed: {child}")
     homepage = META_RE.sub(b"", (site / "index.html").read_bytes())
     if homepage.count(b"</head>") != 1:
         raise ValueError("The Pages homepage must have one closing head tag.")
     homepage = homepage.replace(b"</head>", _commit_meta(commit) + b"\n</head>", 1)
+    details = _detail_links((site / "equity-accuracy.html").read_bytes())
+    if details != {p.relative_to(site).as_posix() for p in (site / "assets/accuracy").glob("*.json")}:
+        raise ValueError("Accuracy detail resources disagree with the published page.")
+    watch = "assets/watch-catalog.js"
+    references_watch = b'src="assets/watch-catalog.js"' in homepage
+    if references_watch != (site / watch).is_file():
+        raise ValueError("Watch catalogue and homepage reference differ.")
+    if references_watch:
+        details.add(watch)
     digests = {}
-    for name in (*RELEASE_FILES, *sorted(articles)):
+    for name in (*RELEASE_FILES, *sorted(articles), *sorted(details)):
         file = site / name
         size = len(homepage) if name == "index.html" else file.stat().st_size
         if not 0 < size <= MAX_RESOURCE_BYTES:
             raise ValueError(f"The Pages resource is empty or too large to verify: {name}")
         digests[name] = hash_bytes(homepage if name == "index.html" else file.read_bytes())
     manifest = {
-        "schema_version": 6,
+        "schema_version": 7 if snapshots or details else 6,
         "commit": commit,
         "edition_id": edition,
         "files": digests,
     }
+    if snapshots or details:
+        manifest["snapshots"] = snapshots
+        manifest["detail_resources"] = sorted(details)
     serialized = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
     if len(serialized) > MAX_RESOURCE_BYTES:
         raise ValueError("The Pages release manifest is too large to verify.")
@@ -295,7 +370,7 @@ def _fetch(url: str, timeout: float) -> bytes:
                     content.extend(chunk)
                     if len(content) > MAX_RESOURCE_BYTES:
                         raise ValueError("Pages returned an oversized release resource.")
-            if not content:
+            if not content and not urlsplit(url).path.endswith("/.nojekyll"):
                 raise ValueError("Pages returned an empty release resource.")
             return bytes(content)
     except (HTTPException, EOFError, GzipError) as exc:
@@ -350,7 +425,13 @@ def verify_release(
     expected = manifest.get("files")
     if not isinstance(expected, dict) or not set(fixed_files).issubset(expected):
         raise ValueError("The public Pages release manifest does not list every key resource.")
-    articles = expected.keys() - set(fixed_files)
+    details = manifest.get("detail_resources", [])
+    if (not isinstance(details, list) or any(not isinstance(path, str) or (
+        path != "assets/watch-catalog.js" and not re.fullmatch(r"assets/accuracy/[a-z0-9_-]+-[0-9a-f]{16}\.json", path)
+    ) for path in details) or len(set(details)) != len(details) or not set(details) <= expected.keys()
+            or version < 7 and details):
+        raise ValueError("Invalid Pages detail resource inventory.")
+    articles = expected.keys() - set(fixed_files) - set(details)
     if articles and (version < 6 or not all(_is_archived_article(path) for path in articles)):
         raise ValueError("The public Pages release manifest contains an unexpected resource path.")
     if any(not isinstance(digest, str) or not HASH_RE.fullmatch(digest) for digest in expected.values()):
@@ -358,20 +439,52 @@ def verify_release(
     if any(expected[path] != source_hashes[path] for path in COPIED_ASSETS):
         raise ValueError("The Pages release manifest differs from the committed static assets.")
 
+    snapshots = manifest.get("snapshots", {})
+    if version == 7:
+        if (not isinstance(snapshots, dict) or any(
+            not re.fullmatch(r"research/snapshots/[a-z0-9-]+/snapshot\.json", path)
+            or not isinstance(digest, str) or not HASH_RE.fullmatch(digest)
+            for path, digest in snapshots.items()
+        )):
+            raise ValueError("Invalid nested Pages snapshot inventory.")
+    elif snapshots:
+        raise ValueError("Unexpected nested Pages snapshot inventory.")
+
+    archive_snapshots = {}
+
     def verify_file(path: str) -> None:
         body = fetch_resource("" if path == "index.html" else path)
         if hash_bytes(body) != expected[path]:
             raise ValueError(f"Public Pages content does not match the release hash for {path}.")
         if path == "index.html" and _commit_meta(commit) not in body:
             raise ValueError("The public homepage does not identify the expected commit.")
+        if path == "index.html" and (b'src="assets/watch-catalog.js"' in body) != ("assets/watch-catalog.js" in details):
+            raise ValueError("Watch catalogue and homepage reference differ.")
+        if path == "equity-accuracy.html" and version >= 7:
+            if _detail_links(body) != set(details) - {"assets/watch-catalog.js"}:
+                raise ValueError("Accuracy detail resources disagree with the published page.")
         if path == "archive.html" and version >= 6:
-            _check_archive_links(body, articles)
+            declared = _check_archive_links(body, articles)
+            archive_snapshots.update(declared)
+            if version >= 7 and declared != snapshots:
+                raise ValueError("Nested Pages snapshot list differs from the archive.")
 
-    release_files = (*fixed_files, *sorted(articles))
+    release_files = (*fixed_files, *sorted(articles), *details)
     # Consume each body in its worker. Bound the queued requests even for years of archives.
     with ThreadPoolExecutor(max_workers=8) as downloads:
         for start in range(0, len(release_files), 16):
             for _ in downloads.map(verify_file, release_files[start:start + 16]):
+                pass
+    for path, digest in archive_snapshots.items():
+        raw = fetch_resource(path)
+        if hash_bytes(raw) != digest:
+            raise ValueError(f"Public Pages content does not match the release hash for {path}.")
+        children = _snapshot_files(path, raw)
+        def verify_child(child: str) -> None:
+            if hash_bytes(fetch_resource(child)) != children[child]:
+                raise ValueError(f"Public Pages content does not match the release hash for {child}.")
+        with ThreadPoolExecutor(max_workers=8) as downloads:
+            for _ in downloads.map(verify_child, children):
                 pass
     if fetch_resource(MANIFEST_PATH) != release_bytes:
         raise ValueError("The public Pages release changed while checking its resources.")

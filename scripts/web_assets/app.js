@@ -1392,13 +1392,34 @@
      ------------------------------------------------------------------------ */
   const WATCH_STORAGE_KEY = "gir_watchlist";
 
+  function watchKey(item) {
+    const raw = String(item.klineId || item.id || item.code || "").trim();
+    if (!raw) return "";
+    if (/^(?:stk|etf|idx|cmd|rate|fx|crypto)_/i.test(raw)) return raw;
+    if (/^(a-share|hk-stock|us-stock):/i.test(raw)) return "stk_" + raw.split(":")[1];
+    if (item.kind === "stock" || item.kind === "etf") {
+      return (item.kind === "stock" ? "stk_" : "etf_") + (item.code || raw);
+    }
+    return raw;
+  }
+
+  function uniqueWatchItems(list) {
+    const byKey = new Map();
+    list.forEach(function (item) {
+      if (!item || typeof item !== "object") return;
+      const key = watchKey(item);
+      if (key && !byKey.has(key)) byKey.set(key, Object.assign({}, item, {klineId: key}));
+    });
+    return Array.from(byKey.values());
+  }
+
   function readWatchlistRaw() {
     try {
       const raw = localStorage.getItem(WATCH_STORAGE_KEY);
       if (!raw) return [];
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        return parsed.filter(function (x) { return x && typeof x === "object" && (x.id || x.code || x.klineId); });
+        return uniqueWatchItems(parsed);
       }
     } catch (_) {}
     return [];
@@ -1406,7 +1427,7 @@
 
   function writeWatchlistRaw(list) {
     try {
-      localStorage.setItem(WATCH_STORAGE_KEY, JSON.stringify(list));
+      localStorage.setItem(WATCH_STORAGE_KEY, JSON.stringify(uniqueWatchItems(list)));
     } catch (_) {}
     window.dispatchEvent(new CustomEvent("gir:watchlist-change", { detail: { items: list } }));
   }
@@ -1419,16 +1440,16 @@
       const key = String(idOrKline || "").trim();
       if (!key) return false;
       return readWatchlistRaw().some(function (x) {
-        return x.id === key || x.klineId === key || x.code === key;
+        return x.klineId === key;
       });
     },
     toggle: function (entry) {
       if (!entry || (!entry.id && !entry.code && !entry.klineId)) return false;
       const list = readWatchlistRaw();
       const targetId = String(entry.id || entry.klineId || entry.code).trim();
-      const targetKline = String(entry.klineId || "").trim();
+      const targetKline = watchKey(entry);
       const idx = list.findIndex(function (x) {
-        return x.id === targetId || (targetKline && x.klineId === targetKline);
+        return x.klineId === targetKline;
       });
       let added = false;
       if (idx >= 0) {
@@ -1474,15 +1495,16 @@
         return 0;
       }
       const existing = readWatchlistRaw();
-      const seen = new Set(existing.map(function (x) { return x.id || x.klineId || x.code; }));
+      const seen = new Set(existing.map(watchKey));
       let added = 0;
       decoded.split(",").slice(0, 50).forEach(function (tok) {
         const parts = tok.split(":");
         const kind = (parts[0] || "stock").replace(/[^a-z]/gi, "").toLowerCase();
         const id = (parts[1] || "").replace(/[^A-Za-z0-9._-]/g, "");
         const code = (parts[2] || id).replace(/[^A-Za-z0-9._-]/g, "");
-        if (!id || seen.has(id)) return;
-        seen.add(id);
+        const key = watchKey({id: id, kind: kind, code: code});
+        if (!id || seen.has(key)) return;
+        seen.add(key);
         existing.push({
           kind: kind === "etf" || kind === "index" ? kind : "stock",
           id: id,
@@ -1500,21 +1522,30 @@
       const notes = [];
       if (!list.length) return notes;
       const goldLocked = document.body.getAttribute("data-gold-red-light") === "1";
-      const UCITS_SET = new Set(["CSPX", "VWRA", "IWDA", "SWDA", "EQQQ", "EQQU", "IB01", "IGLN", "EIMI", "VUAA", "SGLN"]);
-      const AI_SET = new Set(["NVDA", "TSM", "AVGO", "AMD", "MSFT", "META", "GOOGL", "SMH", "SOXX", "588000", "688981", "688256", "002371", "300308"]);
-      const GOLD_RE = /(?:518880|518800|159934|159937|518660|GLD|IAU|SGOL|IGLN|XAU|AU0|AU99|02840|03081|601899|600547|600489|02899|01818|NEM|AEM)/i;
+      const metadata = window.GIRWatchCatalog || {};
+      const aiCodes = new Set(["NVDA", "TSM", "AVGO", "AMD", "MSFT", "META", "GOOGL", "SMH", "SOXX", "588000", "688981", "688256", "002371", "300308"]);
       let usEstateCount = 0;
+      let unknownDomicile = 0;
       let aiCount = 0;
       let goldCount = 0;
-      list.forEach(function (w) {
-        const cd = String(w.code || w.id || "").toUpperCase();
-        if (/^[A-Z]{1,5}$/.test(cd) && !UCITS_SET.has(cd)) usEstateCount += 1;
-        if (AI_SET.has(cd)) aiCount += 1;
-        if (GOLD_RE.test(cd + " " + String(w.name || ""))) goldCount += 1;
+      let investable = 0;
+      let stockCount = 0;
+      let missing = 0;
+      uniqueWatchItems(list).forEach(function (w) {
+        const row = metadata[watchKey(w)];
+        if (!row) { missing++; return; }
+        if (row.gold) goldCount++;
+        if (row.kind !== "stock" && row.kind !== "etf") return;
+        investable++;
+        if (row.kind === "stock") stockCount++;
+        if (aiCodes.has(String(w.code).toUpperCase())) aiCount++;
+        if (row.domicile === "US") usEstateCount++;
+        else if (row.us_listing && !row.domicile) unknownDomicile++;
       });
-      if (list.length < 13) {
-        const eqW = (100 / list.length).toFixed(1);
-        notes.push("🎯 集中度体检：当前自选 " + list.length + " 只，若等权买入单只占比达 " + eqW + "%（高于 8% 单股红线），请用宽基 ETF 打底或严控单票权重。");
+      if (missing) notes.push("有 " + missing + " 项尚未匹配本期目录，相关风险待核。");
+      if (stockCount && investable < 13) {
+        notes.push("集中度情景：若等权分配给自选中的 " + investable + " 只股票和基金，每只股票约占 " +
+          (100 / investable).toFixed(1) + "%。实际持仓权重取决于投入金额。");
       }
       if (aiCount >= 3) {
         notes.push("⚠️ 科技/算力共振预警：自选含 " + aiCount + " 只 AI/半导体高弹性标的，留意主题总暴露不超组合 20% 红线。");
@@ -1523,25 +1554,20 @@
         notes.push("🛑 黄金红灯互斥提示：自选含 " + goldCount + " 项黄金/金矿相关标的；当前黄金处于红灯停阶段，老仓稳拿、新钱严格 0 元。");
       }
       if (usEstateCount > 0) {
-        notes.push("🌍 美籍资产遗产税提示：自选含 " + usEstateCount + " 只直接美股/美籍 ETF；非美国居民直接持有美籍资产超 6 万美元须注意遗产税风险，大额长期配置可优先对照爱尔兰 UCITS（如 CSPX/IWDA）。");
+        notes.push("有 " + usEstateCount + " 项目录标注为美国设立。请按证券法律结构、身份和死亡时资产核对遗产申报条件。");
       }
-      if (!notes.length) {
-        notes.push("✅ 基础分散体检通过：当前自选覆盖较均衡，请继续按单股 ≤8% 与大盘红绿灯上限执行。");
-      }
+      if (unknownDomicile) notes.push("有 " + unknownDomicile + " 项在美国上市，注册地或资产所在地仍须核对。");
+      if (!notes.length) notes.push(investable ? "自选体检基于目录信息，实际集中度需结合持仓金额。" :
+        "当前清单为观察指标，不计入持仓集中度。");
       return notes;
     },
     syncButtons: function () {
       const list = readWatchlistRaw();
-      const set = new Set();
-      list.forEach(function (x) {
-        if (x.id) set.add(x.id);
-        if (x.klineId) set.add(x.klineId);
-        if (x.code) set.add(x.code);
-      });
+      const set = new Set(list.map(watchKey));
       document.querySelectorAll("[data-watch-toggle]").forEach(function (btn) {
-        const id = btn.getAttribute("data-watch-id") || "";
-        const kl = btn.getAttribute("data-watch-kline") || "";
-        const on = set.has(id) || (kl && set.has(kl));
+        const key = watchKey({id: btn.dataset.watchId, kind: btn.dataset.watchKind,
+          klineId: btn.dataset.watchKline, code: btn.dataset.watchCode});
+        const on = set.has(key);
         btn.classList.toggle("active", on);
         btn.setAttribute("aria-pressed", on ? "true" : "false");
         btn.textContent = on ? "★" : "☆";
@@ -2217,10 +2243,7 @@
       if (preset === "near-anchor") return isFiniteNum(st.anchor_gap_pct) && Math.abs(st.anchor_gap_pct) <= 12.0;
       if (preset === "ah-inverted") return isFiniteNum(st.ah_pct) && st.ah_pct < 0;
       if (preset === "hide-red") return st.color !== "r";
-      if (preset === "watchlist") {
-        const dk = st.market + ":" + st.code;
-        return WatchlistStore.has(dk) || WatchlistStore.has("stk_" + st.code) || WatchlistStore.has(st.code);
-      }
+      if (preset === "watchlist") return WatchlistStore.has("stk_" + st.code);
       return true;
     }
 
@@ -2639,7 +2662,7 @@
             .map(function (st) {
               const mark = COLOR_MARK[st.color] || "●";
               const dKey = st.market + ":" + st.code;
-              const isStar = WatchlistStore.has(dKey) || WatchlistStore.has("stk_" + st.code);
+              const isStar = WatchlistStore.has("stk_" + st.code);
               const starBtn =
                 '<button type="button" class="star-btn' + (isStar ? " active" : "") + '" data-watch-toggle="1" data-watch-kind="stock" ' +
                 'data-watch-id="' + escHtml(dKey) + '" data-watch-kline="' + escHtml("stk_" + st.code) + '" ' +
@@ -2681,7 +2704,7 @@
               const mark = COLOR_MARK[st.color] || "●";
               const divAh = formatDivAhCell(st);
               const dKey = st.market + ":" + st.code;
-              const isStar = WatchlistStore.has(dKey) || WatchlistStore.has("stk_" + st.code);
+              const isStar = WatchlistStore.has("stk_" + st.code);
               const starBtn =
                 '<button type="button" class="star-btn' + (isStar ? " active" : "") + '" data-watch-toggle="1" data-watch-kind="stock" ' +
                 'data-watch-id="' + escHtml(dKey) + '" data-watch-kline="' + escHtml("stk_" + st.code) + '" ' +
@@ -2932,7 +2955,7 @@
       const dKey = st.market + ":" + st.code;
       currentDossierKey = dKey;
       const klineSym = "stk_" + st.code;
-      const isStar = WatchlistStore.has(dKey) || WatchlistStore.has(klineSym);
+      const isStar = WatchlistStore.has(klineSym);
       if (dossierTitle) dossierTitle.textContent = st.name + " (" + st.code + ")";
       if (dossierSub) {
         const bn = String(d.baseline_note || "").trim();
@@ -4268,7 +4291,7 @@
       currentEtfCode = String(it.code);
       const basePrefix = document.body.getAttribute("data-base-prefix") || "";
       const klineSym = "etf_" + it.code;
-      const isStar = WatchlistStore.has(it.code) || WatchlistStore.has(klineSym);
+      const isStar = WatchlistStore.has(klineSym);
       if (etfModalTitle) etfModalTitle.textContent = cleanEtfDisplayText(it.name) + " (" + it.code + ")";
       if (etfModalSub) {
         etfModalSub.textContent =
@@ -4541,7 +4564,7 @@
       if (p === "base") return !it.gold_locked && String(it.action_role || "").indexOf("底座") !== -1;
       if (p === "high-risk") return it.premium_status === "high_risk" || String(it.action_role || "").indexOf("高危") !== -1;
       if (p === "hide-gold") return !it.gold_locked;
-      if (p === "watchlist") return WatchlistStore.has(it.code) || WatchlistStore.has("etf_" + it.code);
+      if (p === "watchlist") return WatchlistStore.has("etf_" + it.code);
       return true;
     }
 
@@ -4811,7 +4834,7 @@
             const dispName = cleanEtfDisplayText(it.name);
             const dispCat = cleanEtfDisplayText(it.category);
             const kSym = "etf_" + it.code;
-            const isStar = WatchlistStore.has(it.code) || WatchlistStore.has(kSym);
+            const isStar = WatchlistStore.has(kSym);
             const orthoTag = buildEtfOrthoTag(it);
             const closeHtml = it.kline_close_label
               ? '<div class="etf-live-close">' + escHtml(it.kline_close_label) + "</div>"
@@ -4848,7 +4871,7 @@
           etfCardsEl.innerHTML = pageRows.map(function (it) {
             const dispName = cleanEtfDisplayText(it.name);
             const kSym = "etf_" + it.code;
-            const isStar = WatchlistStore.has(it.code) || WatchlistStore.has(kSym);
+            const isStar = WatchlistStore.has(kSym);
             const orthoTag = buildEtfOrthoTag(it);
             const closeHtml = it.kline_close_label
               ? '<div class="etf-live-close">' + escHtml(it.kline_close_label) + "</div>"
@@ -5533,11 +5556,16 @@
           rules.push("🪙 已有存量黄金：红灯观察期老仓稳拿不乱卖，新增资金严守 0 元不追高。");
         }
         if (curHasOffshore) {
-          const usdEquiv = Math.round(p.multiAmt / 7.2);
-          rules.push(
-            "🌐 离岸账户路由：海外权益可按需对照爱尔兰 UCITS（如 CSPX/IWDA）规避美籍资产 6 万美元非居民遗产税红线" +
-            (usdEquiv > 50000 ? "（当前跨境桶约 $" + usdEquiv.toLocaleString("en-US") + "，已逼近/超过 6 万美元门槛）" : "") + "。"
-          );
+          const rate = wCfg.usd_cny;
+          if (isFiniteNum(rate) && rate > 0 && wCfg.fx_observation) {
+            const usdEquiv = p.multiAmt / rate;
+            rules.push("跨境桶约 $" + Math.round(usdEquiv).toLocaleString("en-US") +
+              "（" + wCfg.fx_observation + "，1 美元兑 " + rate.toFixed(4) + " 元）。" +
+              "折算金额" + (usdEquiv > 60000 ? "高于" : "未超过") +
+              " 6 万美元。遗产申报还取决于身份及死亡时的美国所在地资产。");
+          } else {
+            rules.push("汇率观察日期或报价待核，暂不折算跨境桶美元金额。");
+          }
         }
         outRulesEl.innerHTML = rules.map(function (r) { return "<li>" + escHtml(r) + "</li>"; }).join("");
       }
@@ -6019,9 +6047,77 @@
 })();
 
 (function () {
+  function initLazyAccuracyTable(table, controls) {
+    const market = controls.querySelector("select");
+    const query = controls.querySelector("input");
+    const status = controls.querySelector('[role="status"]');
+    const size = 25;
+    let current = 0;
+    let all = null;
+    let pending = null;
+    let pageCount = Math.ceil(Number(table.dataset.total) / size);
+    const nav = document.createElement("div");
+    nav.className = "factor-pg-bar";
+    nav.innerHTML = '<span class="pg-info"></span><div class="pg-actions"><button type="button" class="pg-btn" data-page="-1">上一页</button><button type="button" class="pg-btn" data-page="1">下一页</button><button type="button" class="pg-btn" data-retry hidden>重试</button></div>';
+    table.closest(".table-wrap").after(nav);
+    const info = nav.querySelector(".pg-info");
+    const [prev, next, retry] = nav.querySelectorAll("button");
+
+    function pageInfo(total) {
+      pageCount = Math.ceil(total / size);
+      current = Math.min(Math.max(0, pageCount - 1), Math.max(0, current));
+      const from = current * size;
+      prev.disabled = current === 0;
+      next.disabled = current + 1 >= pageCount;
+      info.textContent = total ? (from + 1) + "–" + Math.min(total, from + size) + " / " + total : "无匹配记录";
+      status.textContent = "共 " + total + " 项";
+      return from;
+    }
+    async function show() {
+      if (!all) {
+        if (!pending) pending = fetch(table.dataset.detailSrc).then(function (r) {
+          if (!r.ok) throw Error("HTTP " + r.status);
+          return r.json();
+        });
+        try {
+          all = await pending;
+        } catch (_) {
+          pending = null;
+          retry.hidden = false;
+          status.textContent = "历史明细未加载，仍显示首批记录。";
+          return;
+        }
+      }
+      retry.hidden = true;
+      const needle = query.value.trim().toLowerCase();
+      const matched = all.filter(r => (!market.value || r[0] === market.value) && (!needle || r[1].includes(needle)));
+      const from = pageInfo(matched.length);
+      table.tBodies[0].innerHTML = matched.slice(from, from + size).map(r => r[2]).join("");
+    }
+    nav.addEventListener("click", function (e) {
+      const button = e.target.closest("button");
+      if (!button || button.disabled) return;
+      current += Number(button.dataset.page || 0);
+      show();
+    });
+    function filter() { current = 0; show(); }
+    market.addEventListener("change", filter);
+    query.addEventListener("input", filter);
+    pageInfo(Number(table.dataset.total));
+    const requested = new URLSearchParams(location.search).get("stock");
+    if (requested && ["stock-tests", "checked-prices", "forward-tests", "candidate-stock-lookup"].includes(table.id)) {
+      query.value = requested;
+      filter();
+    }
+  }
+
   for (const controls of document.querySelectorAll("[data-filter-target]")) {
     const table = document.getElementById(controls.dataset.filterTarget);
     if (!table || !table.tBodies || !table.tBodies[0]) continue;
+    if (table.dataset.detailSrc) {
+      initLazyAccuracyTable(table, controls);
+      continue;
+    }
     const market = controls.querySelector("select");
     const query = controls.querySelector("input");
     const status = controls.querySelector('[role="status"]');
@@ -6194,7 +6290,7 @@
     }
 
     function renderRoute3() {
-      const usdCny = parseFloat(box.getAttribute("data-usd-cny")) || 6.6632;
+      const usdCny = parseFloat(box.getAttribute("data-usd-cny"));
       const wan = Math.max(1, parseNum(amtEl, 50));
       const principal = wan * 10000;
       const years = Math.max(1, Math.min(30, Math.round(parseNum(yrEl, 10))));
@@ -6211,7 +6307,7 @@
           entryDrag: 0.0012,
           annualFee: 0.0065,
           divTaxDrag: divY * 0.10,
-          estateRisk: "无美国遗产税（人民币 10 元起，留意单日限购）",
+          estateRisk: "以人民币持有境内基金份额，申购起点与单日限额按产品核对。",
         },
         {
           id: "qdii_exch",
@@ -6219,7 +6315,7 @@
           entryDrag: qdiiPrem + 0.0005,
           annualFee: 0.0065,
           divTaxDrag: divY * 0.10,
-          estateRisk: "无美国遗产税；但若溢价回归 0%，即刻承受 " + (qdiiPrem * 100).toFixed(1) + "% 溢价回撤",
+          estateRisk: "假设净值不变、溢价回归零，按买入金额计算损失 " + (100 * qdiiPrem / (1 + qdiiPrem)).toFixed(2) + "%（交易费用另计）。",
         },
         {
           id: "us_etf",
@@ -6235,7 +6331,7 @@
           entryDrag: 0.0030,
           annualFee: 0.0007,
           divTaxDrag: divY * 0.15,
-          estateRisk: "✅ 规避美国非居民遗产税，适合大额长期复利（伦敦所流动性略薄，限价下单）",
+          estateRisk: "核对所持基金份额的注册地与法律结构，以及居住地的所得申报条件。",
         },
       ];
 
@@ -6246,14 +6342,16 @@
         const effCagr = (Math.pow(finalVal / principal, 1 / years) - 1) * 100;
         let estateRisk = r.estateRisk;
         if (r.id === "us_etf") {
-          const initUsd = Math.round(principal / usdCny);
-          const endUsd = Math.round(finalVal / usdCny);
-          if (initUsd > 60000) {
-            estateRisk = "⚠️ 初始即约 $" + initUsd.toLocaleString("en-US") + "（按 " + usdCny.toFixed(4) + " 汇率），已超非居民 6 万美元美国遗产税起征点！";
-          } else if (endUsd > 60000) {
-            estateRisk = "⚠️ 初始约 $" + initUsd.toLocaleString("en-US") + " 低于门槛，但 " + years + " 年复利期末达 $" + endUsd.toLocaleString("en-US") + "，将触发非居民 6 万美元美国遗产税！";
+          if (Number.isFinite(usdCny) && usdCny > 0 && box.dataset.fxObservation) {
+            const initUsd = principal / usdCny;
+            const endUsd = finalVal / usdCny;
+            estateRisk = "按 " + box.dataset.fxObservation + "（1 美元兑 " + usdCny.toFixed(4) +
+              " 元），初始约 $" + Math.round(initUsd).toLocaleString("en-US") +
+              "（" + (initUsd > 60000 ? "高于" : "未超过") + " 6 万美元），" + years + " 年假设终值约 $" + Math.round(endUsd).toLocaleString("en-US") +
+              "。模拟终值" + (endUsd > 60000 ? "高于" : "未超过") +
+              " 6 万美元。遗产申报取决于身份及死亡时美国所在地资产等条件，模拟金额不能确定税额。";
           } else {
-            estateRisk = "初始约 $" + initUsd.toLocaleString("en-US") + "、期末约 $" + endUsd.toLocaleString("en-US") + "（按 " + usdCny.toFixed(4) + " 汇率），均低于 6 万美元起征点";
+            estateRisk = "汇率观察日期或报价待核，暂不折算美元金额。";
           }
         }
         return { r: r, estateRisk: estateRisk, finalVal: finalVal, effCagr: effCagr };
@@ -6270,7 +6368,7 @@
           return (
             '<div class="route3-item' + (isBest ? " route3-best" : "") + '">' +
             '<div class="route3-top"><strong>' + x.r.name + "</strong>" + badge + "</div>" +
-            '<div class="route3-val">' + fmtWan(x.finalVal) + ' <span class="sec-sub">（折合税后年化 ' + x.effCagr.toFixed(2) + "%）</span></div>" +
+            '<div class="route3-val">' + fmtWan(x.finalVal) + ' <span class="sec-sub">（扣示例费用与股息预提后年化 ' + x.effCagr.toFixed(2) + "%）</span></div>" +
             '<div class="sec-sub">年费 ' + (x.r.annualFee * 100).toFixed(2) + "% · 股息税损 " + (x.r.divTaxDrag * 100).toFixed(2) + "%/年 · 入场摩擦/溢价 " + (x.r.entryDrag * 100).toFixed(2) + "%</div>" +
             '<div class="route3-estate">' + x.estateRisk + "</div>" +
             "</div>"

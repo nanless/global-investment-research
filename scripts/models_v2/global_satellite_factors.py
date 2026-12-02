@@ -53,6 +53,14 @@ else:  # pragma: no cover - script-dir top-level import
         load_non_us_fundamentals_offline,
         safe_float,
     )
+if "." in __package__:
+    from ..gir_core.events import (
+        INACTIVE_STATES, NON_DIRECTIONAL_STATES, news_status, policy_news, scheduled_events, require_nonhistorical_override,
+    )
+else:
+    from gir_core.events import (
+        INACTIVE_STATES, NON_DIRECTIONAL_STATES, news_status, policy_news, scheduled_events, require_nonhistorical_override,
+    )
 from .factor_graph import saturate_intensity
 
 
@@ -894,7 +902,9 @@ def _classify_satellite_news_or_event(
         return [], False
     if is_scheduled_event and age_days < -21.0:
         return [], False
-    if not is_scheduled_event and age_days > 35.0:
+    status = news_status(item)
+    uncertainty_only = status in NON_DIRECTIONAL_STATES
+    if status in INACTIVE_STATES or (not is_scheduled_event and not 0.0 <= age_days <= 35.0):
         return [], False
 
     # For scheduled calendar events, match strictly against `title` ONLY (prevents cross-references
@@ -903,7 +913,7 @@ def _classify_satellite_news_or_event(
     text_l = text.lower()
     shocks: list[dict[str, Any]] = []
 
-    shipping_hit = (not is_scheduled_event) and bool(
+    shipping_hit = (not is_scheduled_event and not uncertainty_only) and bool(
         re.search(
             r"运费与保险.{0,12}三分之一|国际海运和能源设施安全|霍尔木兹|红海|航运咽喉|hormuz|shipping chokepoint|war risk insurance",
             text_l,
@@ -924,7 +934,7 @@ def _classify_satellite_news_or_event(
         decay = satellite_time_decay(age_days, node.half_life_days, pre_event_window_days=21.0)
         if decay <= 0.01:
             return
-        eff_vol_only = bool(is_scheduled_event or force_vol_only)
+        eff_vol_only = bool(is_scheduled_event or force_vol_only or uncertainty_only)
         eff_i = abs(raw_intensity) if eff_vol_only else raw_intensity
         shocks.append(
             {
@@ -1113,6 +1123,7 @@ def build_global_satellite_causal_state(
 
     series = core_klines.get("series") or {}
     cb_series = cb_klines.get("series") or {}
+    require_nonhistorical_override(as_of_override, policy_cal.get("as_of_cst"))
     as_of_str = as_of_override or str(fundamentals.get("as_of_cst") or fundamentals.get("as_of_date") or "2026-11-30")
     as_of_date = _parse_iso_date(as_of_str, date(2026, 11, 30))
     overrides = dict(regime_overrides or {})
@@ -1151,17 +1162,13 @@ def build_global_satellite_causal_state(
     # 1. Classify policy briefs & upcoming scheduled events FIRST (needed for shipping regime detection)
     news_shocks: list[dict[str, Any]] = []
     shipping_news_detected = False
-    for brief in policy_cal.get("policy_briefs") or []:
+    for brief in policy_news(policy_cal, as_of_str, extra_news):
         sh, ship_hit = _classify_satellite_news_or_event(brief, as_of_date, is_scheduled_event=False)
         news_shocks.extend(sh)
         shipping_news_detected = shipping_news_detected or ship_hit
-    for ev in policy_cal.get("events") or []:
+    for ev in scheduled_events(policy_cal, as_of_str):
         sh, _ = _classify_satellite_news_or_event(ev, as_of_date, is_scheduled_event=True)
         news_shocks.extend(sh)
-    for extra in extra_news or []:
-        sh, ship_hit = _classify_satellite_news_or_event(extra, as_of_date, is_scheduled_event=False)
-        news_shocks.extend(sh)
-        shipping_news_detected = shipping_news_detected or ship_hit
 
     # TSMC / TWSE monthly 10th-of-month revenue statutory catalyst (always vol_only inside T-10d window!)
     next_10th = (

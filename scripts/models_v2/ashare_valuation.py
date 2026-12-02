@@ -38,6 +38,10 @@ from .factor_graph import (
     propagate_node_impulses,
 )
 from .news_liquidity_engine import build_active_causal_state
+if "." in __package__:
+    from ..gir_core.events import cutoff_time
+else:
+    from gir_core.events import cutoff_time
 
 # Unified calibrated shrinkage shared identically between LIVE cones and CAUSAL backtest (fixes H1!)
 LIVE_DRIFT_SHRINK: float = 0.35
@@ -1407,14 +1411,35 @@ def evaluate_ashare_panoramic(
     repo = root.resolve()
     state_dir = repo / "equity/state"
 
-    causal_state = build_active_causal_state(repo, extra_news=extra_news, as_of_override=as_of_override)
     market_state = json.loads((state_dir / "market_state.json").read_text(encoding="utf-8"))
-    core_klines = json.loads((state_dir / "klines/core.json").read_text(encoding="utf-8"))
-    etf_on = json.loads((state_dir / "klines/etfs_onshore.json").read_text(encoding="utf-8"))
-    etf_cb = json.loads((state_dir / "klines/etfs_crossborder.json").read_text(encoding="utf-8"))
-    stocks_a_kl = json.loads((state_dir / "klines/stocks_a.json").read_text(encoding="utf-8"))
-    stock_ch = json.loads((state_dir / "stock_challenger.json").read_text(encoding="utf-8"))
-    deep_dossiers = json.loads((state_dir / "deep_dossiers.json").read_text(encoding="utf-8"))
+    history = None
+    if as_of_override and cutoff_time(as_of_override) < cutoff_time(market_state["as_of_cst"]):
+        if "." in __package__:
+            from ..freeze_research_inputs import replay_inputs
+        else:
+            from freeze_research_inputs import replay_inputs
+        history = replay_inputs(repo, cutoff_time(as_of_override))
+        if history is None:
+            raise ValueError("指定历史截点没有完整封存的 A 股评估输入")
+        market_state = history["inputs"]["market_state"]
+
+    def model_input(key: str, filename: str) -> dict[str, Any]:
+        if history is None:
+            return json.loads((state_dir / filename).read_text(encoding="utf-8"))
+        doc = history["inputs"].get(key)
+        if not isinstance(doc, dict):
+            raise ValueError(f"指定历史截点缺少封存输入 {key}")
+        return doc
+
+    core_klines = model_input("core_klines", "klines/core.json")
+    etf_on = model_input("etf_onshore_klines", "klines/etfs_onshore.json")
+    etf_cb = model_input("etf_crossborder_klines", "klines/etfs_crossborder.json")
+    stocks_a_kl = model_input("stocks_a_klines", "klines/stocks_a.json")
+    stock_ch = model_input("stock_challenger", "stock_challenger.json")
+    deep_dossiers = model_input("deep_dossiers", "deep_dossiers.json")
+    causal_state = build_active_causal_state(
+        repo, extra_news=extra_news, as_of_override=as_of_override, historical_inputs=history
+    )
 
     etf_klines_series = {}
     etf_klines_series.update(etf_on.get("series") or {})
@@ -1445,6 +1470,7 @@ def evaluate_ashare_panoramic(
         "schema_version": 2,
         "edition_id": causal_state["edition_id"],
         "as_of_date": causal_state["as_of_date"],
+        "input_sha256": history["source_sha256"] if history else None,
         "as_of_cst": causal_state["as_of_cst"],
         "gold_locked": causal_state["gold_locked"],
         "coverage": {

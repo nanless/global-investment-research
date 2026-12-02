@@ -14,9 +14,11 @@ import sys
 from urllib.parse import urlsplit
 
 if __package__:
+    from .gir_core.events import policy_news
     from .research_depth import RESEARCH_DEPTH_STARTS, depth_row_urls, depth_rows, markdown_prose
     from .source_links import POLICY_EVENT_AUDIT_START, is_https_source, is_policy_event_source, policy_brief_links
 else:
+    from gir_core.events import policy_news
     from research_depth import RESEARCH_DEPTH_STARTS, depth_row_urls, depth_rows, markdown_prose
     from source_links import POLICY_EVENT_AUDIT_START, is_https_source, is_policy_event_source, policy_brief_links
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -147,10 +149,27 @@ def _near_term_policy_events(raw: str | bytes, edition: str) -> dict[str, dict]:
 
 
 def _published_policy_brief(brief: dict) -> bool:
+    if brief.get("event_record") is True:
+        return True
     markets = brief.get("affected_markets")
     return brief.get("home_featured") is True or (
         isinstance(markets, list) and any(market in markets for market in ("gold", *MARKETS))
     )
+
+
+def _reviewable_policy_briefs(raw: str | bytes) -> dict[str, dict]:
+    briefs = _policy_briefs(raw)
+    calendar = json.loads(raw)
+    if not calendar.get("event_records"):
+        return briefs
+    for item in policy_news(
+        {"event_records": calendar["event_records"]}, calendar["as_of_cst"], include_inactive=True,
+    ):
+        key = f"event:{item['event_id']}:{item['revision']}"
+        if key in briefs:
+            raise ValueError(f"Policy review source ID is duplicated: {key}.")
+        briefs[key] = {**item, "event_record": True}
+    return briefs
 
 
 def _published_daily_paths(paths: Iterable[str]) -> set[str]:
@@ -240,14 +259,17 @@ def snapshot(
                 ]
         if path == POLICY_CALENDAR_PATH and edition[:15] > LAST_LEGACY_CLAIMS_SLOT:
             near_term_policy_events = _near_term_policy_events(raw, edition)
-            for brief_id, brief in _policy_briefs(raw).items():
+            for brief_id, brief in _reviewable_policy_briefs(raw).items():
                 details = {"id": brief_id, "headline": brief.get("headline"), "source_urls": policy_brief_links(brief)}
                 if brief.get("home_featured") is True:
                     featured_policy_briefs.append(details)
                 if _published_policy_brief(brief):
                     published_policy_briefs.append({
                         **details, "summary": brief.get("summary"),
-                        **{field: brief[field] for field in ("authority", "date_cst", "time_cst") if field in brief},
+                        **{field: brief[field] for field in (
+                            "authority", "date_cst", "time_cst",
+                            "event_id", "revision", "published_at", "received_at", "status",
+                        ) if field in brief},
                     })
     # Older editions can optionally cite auxiliary research; new editions always bind it.
     # Validate from the same reader (working tree or exact Git commit) as the manuscripts.
@@ -777,7 +799,7 @@ def _validate_claims(
             contents[path] = markdown_prose(text, portal_fences=strict_claims) if path.endswith(".md") else text
         return contents[path]
 
-    policy_briefs = _policy_briefs(content(POLICY_CALENDAR_PATH)) if strict_claims else {}
+    policy_briefs = _reviewable_policy_briefs(content(POLICY_CALENDAR_PATH)) if strict_claims else {}
     reviewed_briefs = set()
     reviewed_policy_sources = set()
     reviewed_kinds: dict[str, set[str]] = {}

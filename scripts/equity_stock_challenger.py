@@ -966,6 +966,7 @@ def trial_rows(root, report):
                 horizon=f["horizon"],
                 target="absolute" if f["target"] == "absolute" else "excess",
                 probability=f["probability"],
+                price_probability=f.get("price_probability"),
                 legacy_probability=f["old_probability"],
                 baseline_probability=f["baseline_probability"],
                 method_version=model_ver,

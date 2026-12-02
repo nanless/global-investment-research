@@ -11,7 +11,12 @@ from typing import NamedTuple
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
-from chart_input import load_gold_json
+if __package__:
+    from .chart_input import load_gold_json
+    from .entry_rules import rules_for_edition
+else:
+    from chart_input import load_gold_json
+    from entry_rules import rules_for_edition
 
 
 BEIJING = ZoneInfo("Asia/Shanghai")
@@ -332,6 +337,27 @@ def _vix_completed_days(
     return list(reversed(days))
 
 
+def vix_quote_status(as_of: datetime, observed_at: datetime | None, value, exceptions: dict) -> dict:
+    """Independently describe the session, supplied price and quote age at the cutoff."""
+    def local(value):
+        return (value if value.tzinfo else value.replace(tzinfo=BEIJING)).astimezone(NEW_YORK)
+
+    cutoff = local(as_of)
+    windows = _vix_session(cutoff.date(), exceptions).windows
+    window = next(((start, end) for start, end in windows if start <= cutoff.time() <= end), None)
+    observed = local(observed_at) if observed_at else None
+    age = (cutoff.timestamp() - observed.timestamp()) / 60 if observed is not None else None
+    has_quote = _valid_number(value) and value > 0
+    qualified = bool(
+        has_quote and window and observed and age is not None and 0 <= age <= MAX_VIX_QUOTE_AGE.total_seconds() / 60
+        and observed.date() == cutoff.date() and window[0] <= observed.time() <= window[1]
+    )
+    return {
+        "in_session": window is not None, "quote_available": has_quote,
+        "age_minutes": age, "qualified": qualified,
+    }
+
+
 def check_vix_period(snap: dict, as_of: datetime, observed_at: datetime | None, schedule: tuple[date, dict], errors: list[str]) -> bool:
     initial_errors = len(errors)
     first, exceptions = schedule
@@ -352,12 +378,8 @@ def check_vix_period(snap: dict, as_of: datetime, observed_at: datetime | None, 
     elif snap.get("vix_live") is None:
         errors.append("[Gate 5 VIX 盘口不完整] 盘口价和观测时间须同时有效，或同时留空")
     else:
-        observed = observed_at.replace(tzinfo=BEIJING).astimezone(NEW_YORK)
-        windows = _vix_session(cutoff.date(), exceptions).windows
-        if (
-            observed.date() != cutoff.date() or not timedelta(0) <= as_of - observed_at <= MAX_VIX_QUOTE_AGE
-            or not any(start <= observed.time() <= cutoff.time() <= end for start, end in windows)
-        ):
+        status = vix_quote_status(as_of, observed_at, snap["vix_live"], exceptions)
+        if not status["qualified"]:
             errors.append("[Gate 5 VIX 盘口过时] 观测与截点须在同一现货指数发布窗口，间隔至多 30 分钟")
     return len(errors) == initial_errors
 
@@ -622,7 +644,9 @@ def recheck_entry_gates(
         errors.append("[Gate 5 第四关比较日期错] 已完成的纽约日收和前一有效交易日高点须对应同一次突破检验")
     else:
         breakout = observed_date == target and close > threshold
-    expected = (real_yield <= 2.72, effr_current and calc_spread <= 55, vix_passed, breakout)
+    expected = rules_for_edition(str(snap.get("edition_id", ""))).gate_results(
+        real_yield, calc_spread, effr_current, vix_passed, breakout
+    )
     for number, (gate, passed) in enumerate(zip(gates, expected), 1):
         if passed is not None and gate.get("passed") is not passed:
             errors.append(f"[Gate 5 第 {number} 关复算冲突] 按结构化来源字段复算应为 {passed}")

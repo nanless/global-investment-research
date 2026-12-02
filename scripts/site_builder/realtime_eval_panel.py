@@ -18,9 +18,10 @@ _BENCHMARK_LABELS: dict[str, tuple[str, str]] = {
 }
 
 _FSCI_REGIME_LABELS: dict[str, tuple[str, str]] = {
-    "green_normal_diversification": ("正常分散态（股债对冲有效）", "chip-ok"),
+    "green_normal_diversification": ("压力较低", "chip-ok"),
+    "insufficient_data": ("资料不足", "chip-warn"),
     "amber_elevated_stress": ("压力升温（留意跨资产联动）", "chip-warn"),
-    "red_crisis_defense": ("高压防守态（相关性趋近 1）", "chip-danger"),
+    "red_crisis_defense": ("压力偏高", "chip-danger"),
 }
 
 _SLEEVE_LABELS: dict[str, str] = {
@@ -66,11 +67,19 @@ def _render_cone_rows(cones: dict[str, Any], *, gold_locked: bool) -> str:
             else "待核"
         )
         lock_note = " · 红灯观察（零新仓）" if (key == "gold_xau" and gold_locked) else ""
+        overlay_info = ""
+        overlay = item.get("live_overlay")
+        if overlay:
+            overlay_info = (
+                f'<div class="sec-sub">基础模型 {_fmt_pct(item.get("base_forecast_ann_vol_pct"), signed=False)}；'
+                f'本次叠加波动率指数 {_fmt_pct(overlay["implied_vol_ann_pct"], signed=False)}，权重 30%。'
+                '叠加版本独立验证 0 期，成绩待核。</div>'
+            )
         rows.append(
             "<tr>"
             f'<td><strong>{_esc(label)}</strong> <span class="code-tag">{_esc(code)}</span>'
             f'<div class="sec-sub">截至 {_esc(item.get("as_of_date") or "待核")}{_esc(lock_note)}</div></td>'
-            f'<td class="num-cell">{_fmt_pct(item.get("forecast_ann_vol_pct"), signed=False, digits=1)}</td>'
+            f'<td class="num-cell">{_fmt_pct(item.get("forecast_ann_vol_pct"), signed=False, digits=1)}{overlay_info}</td>'
             f'<td class="num-cell">{_fmt_pct(c.get("p10"))} ～ {_fmt_pct(c.get("p90"))}'
             f'<div class="sec-sub">中位 {_fmt_pct(c.get("p50"))}</div></td>'
             f'<td class="num-cell val-neg">{_fmt_pct(item.get("cvar_05_pct"))}</td>'
@@ -80,6 +89,54 @@ def _render_cone_rows(cones: dict[str, Any], *, gold_locked: bool) -> str:
             "</tr>"
         )
     return "".join(rows)
+
+
+def _render_valuation_inputs(tracks: dict[str, Any]) -> str:
+    satellites = tracks.get("global_satellites_panoramic") or {}
+    channels = (tracks.get("channel_scores_12") or {}).get("channels") or {}
+    rows = []
+    labels = {
+        "usd_jpy": "美元兑日元", "jp10y_pct": "日本十年国债利率（%）", "jp_core_cpi_pct": "日本核心通胀（%）",
+        "fwd_pe": "远期市盈率（倍）", "pb": "市净率（倍）", "roe_fwd_pct": "预期净资产收益率（%）",
+        "buyback_yield_pct": "回购收益率（%）", "cd_3y_top_pct": "三年人民币存款（%）",
+        "cd_5y_big5_pct": "五年人民币存款（%）", "usd_retail_dep_pct": "外资银行美元存款示例（%）",
+        "usd_boc_posted_pct": "中行一年期美元挂牌利率（%）",
+    }
+    kinds = {
+        "observation": "有日期的观测", "issuer_disclosure": "发行人披露",
+        "assumption": "模型情景", "catalogue_reference": "渠道库参考", "missing": "待核",
+    }
+    examples = [
+        (item["name"], item.get("valuation_input_basis") or {})
+        for item in satellites.get("indices") or [] if item.get("code") == "TOPIX"
+    ]
+    rates = (channels.get("fx_deposits_wm") or {}).get("actuarial_metrics", {}).get("rate_inputs") or {}
+    if rates:
+        examples.append(("个人存款试算", rates))
+    for name, evidence in examples:
+        for key, record in evidence.items():
+            value = record.get("value")
+            source = str(record.get("source") or "")
+            if record.get("kind") == "catalogue_reference":
+                source = "当期渠道产品目录 · " + source.partition("#")[2]
+            elif source == "fx_USDJPY":
+                source = "美元兑日元日线"
+            elif source and not source.startswith("https://"):
+                source = "已归档的观测记录"
+            rows.append(
+                "<tr>" + "".join(f"<td>{_esc(cell)}</td>" for cell in (
+                    name, labels.get(key, key), value if value is not None else "待核",
+                    kinds.get(record.get("kind"), "待核"), record.get("as_of") or "—",
+                    source or ("情景参数" if record.get("kind") == "assumption" else "待核"),
+                )) + "</tr>"
+            )
+    if not rows:
+        return ""
+    return ('<details><summary>东证指数估值与存款试算使用了哪些输入</summary>'
+            '<p>模型情景保留假设，渠道库参考需向银行核实当前条件。发行人披露沿用原文件日期。</p>'
+            '<div class="table-wrap"><table class="data-table"><thead><tr><th>用途</th><th>输入</th>'
+            '<th>取值</th><th>依据</th><th>日期</th><th>出处</th></tr></thead><tbody>'
+            + "".join(rows) + "</tbody></table></div></details>")
 
 
 def render_realtime_eval_panel(
@@ -102,17 +159,36 @@ def render_realtime_eval_panel(
     fsci_score = fsci.get("fsci_score_0_100")
     fsci_score_txt = f"{fsci_score:.1f} / 100" if isinstance(fsci_score, (int, float)) else "待核"
     regime_txt, regime_cls = _FSCI_REGIME_LABELS.get(
-        str(fsci.get("regime") or ""), ("常规监测", "chip-ok")
+        str(fsci.get("regime") or ""), ("资料待核", "chip-warn")
     )
+    factor_labels = {
+        "vix_stress": "VIX", "vol_term_stress": "同期 VIX 与三个月波动率之比",
+        "rate_vol_move": "美债波动率", "credit_hy_oas": "高收益债利差",
+        "funding_sofr_iorb": "SOFR 与准备金利率之差", "carry_usdjpy_3d": "美元兑日元三期变化",
+        "stock_bond_corr_breakdown": "股债相关性",
+    }
+    missing = "、".join(factor_labels[k] for k in fsci.get("missing_components", []) if k in factor_labels)
+    missing_text = f"待补{missing}。" if missing else ""
     eq_bond = fsci.get("eq_bond_corr_20d")
     eq_gold = fsci.get("eq_gold_corr_20d")
     eq_bond_txt = f"{eq_bond:+.2f}" if isinstance(eq_bond, (int, float)) else "待核"
     eq_gold_txt = f"{eq_gold:+.2f}" if isinstance(eq_gold, (int, float)) else "待核"
-    bond_hedge_txt = (
-        "债券对冲受损（股债同涨同跌）"
-        if fsci.get("bond_hedge_impaired")
-        else "股债负相关（国债对冲有效）"
-    )
+    if eq_bond is None:
+        bond_hedge_txt = "相关性待核"
+    elif eq_bond < 0:
+        bond_hedge_txt = "股债负相关"
+    elif eq_bond == 0:
+        bond_hedge_txt = "线性相关为零"
+    elif eq_bond < 0.35:
+        bond_hedge_txt = "股债弱正相关"
+    else:
+        bond_hedge_txt = "股债正相关，对冲可能减弱"
+
+    def window_text(name: str) -> str:
+        win = (eval_report.get("pair_windows") or {}).get(name) or {}
+        if not win.get("end_date"):
+            return "配对区间待核"
+        return f'{win["start_date"]} 至 {win["end_date"]}，{win["samples"]} 个配对收益'
 
     rp_weights = rp.get("weights") or {}
     rp_rcs = rp.get("risk_contributions_pct") or {}
@@ -138,13 +214,13 @@ def render_realtime_eval_panel(
     heading = (
         '<div class="sec-head" id="sec-realtime-eval">'
         '<div><h2>📊 实时波动风险锥与跨资产相关性体检（严格时点样本外评估）</h2>'
-        '<span class="sec-sub">基于开高低收（OHLC）价格波动 + 严格到期自适应保形分位（零未来泄露），持续用连续分级概率误差（CRPS，越低越准）相对朴素基准打分</span></div>'
+        '<span class="sec-sub">风险区间采用日线开高低收数据。对照基准采用过去 20 期波动率，以相同七个分位数比较误差。</span></div>'
         f'<a class="btn btn-sm" href="{_esc(accuracy_href)}">查看完整 5 日 / 20 日评估明细 →</a>'
         "</div>"
         if compact
         else '<div class="sec-head" id="realtime-eval">'
         '<div><h2>📊 双引擎实时风险锥、跨资产压力指数与收缩风险平价</h2>'
-        '<span class="sec-sub">所有区间与准确度均严格按交易日到期结算，杜绝重叠窗口未来泄露；黄金红灯期风险平价自动执行 0% 新仓硬锁</span></div>'
+        '<span class="sec-sub">基础模型用已到期的日线收益校准区间。表内成绩属于纯价格模型，正数表示七分位平均损失小于基准。</span></div>'
         "</div>"
     )
 
@@ -154,7 +230,7 @@ def render_realtime_eval_panel(
         '<th class="num-cell">预测年化波动</th>'
         '<th class="num-cell">80% 收益区间（10%–90%）</th>'
         '<th class="num-cell">5% 尾部预期亏损</th>'
-        '<th class="num-cell">样本外概率误差改进</th>'
+        '<th class="num-cell">基础模型误差改善</th>'
         '<th class="num-cell">80% / 90% 实测覆盖</th>'
         "</tr></thead>"
     )
@@ -175,6 +251,26 @@ def render_realtime_eval_panel(
         "</div>"
     )
 
+    method_card = (
+        '<details class="sec-sub"><summary>风险区间研究方法与适用范围</summary>'
+        '<p>预测未来 5 或 20 个交易日的累计收益。每日开高低收用于估算波动，只使用已到期的预测误差校准区间。'
+        '朴素基准取零均值与过去 20 个交易日的收盘收益标准差。两者在相同预测起点比较七个分位数的平均损失，误差越低越好。</p>'
+        '<p>评分版本 equal-pinball-7-v2。覆盖率反映已有样本中落入区间的比例。相邻多日预测存在重叠，'
+        '这些成绩未扣交易费用，也不能直接折算为策略收益。美国指数的当期波动率叠加另列，采用它的预测尚待独立验证。</p></details>'
+    )
+    if not compact:
+        method_card += _render_valuation_inputs(eval_report.get("global_all_assets") or {})
+        cards = []
+        for card in eval_report.get("method_cards") or []:
+            state = "有本期模型输出" if card["result_available"] else "本期模型输出待核"
+            cards.append(
+                f'<details><summary>{_esc(card["name"])} · {_esc(state)}</summary>'
+                f'<p>{_esc(card["target"])} {_esc(card["baseline"])}</p>'
+                f'<p>所用资料包括{_esc(card["inputs"])}。{_esc(card["limits"])}</p>'
+                f'<p class="sec-sub">实现 {_esc(card["implementation"])} · {_esc(card["edition"])}</p></details>'
+            )
+        if cards:
+            method_card += '<details><summary>各类资产的方法与判断边界</summary>' + "".join(cards) + '</details>'
     rp_vol_txt = (
         f"组合年化波动参考 {rp['portfolio_ann_vol_pct']:.1f}%"
         if isinstance(rp.get("portfolio_ann_vol_pct"), (int, float))
@@ -216,13 +312,14 @@ def render_realtime_eval_panel(
         '<div class="rt-kpi-top"><span>跨市场压力指数（FSCI）</span>'
         f'<span class="status-chip {regime_cls}">{_esc(regime_txt)}</span></div>'
         f'<div class="rt-kpi-val">{_esc(fsci_score_txt)}</div>'
-        '<div class="sec-sub">综合波动率、套息变动与真实跨资产相关性实时测算（0 为极松，100 为危机）</div>'
+        f'<div class="sec-sub">实际取得 {int(fsci.get("observed_components", len(fsci.get("components") or {})))} / 7 项。至少 4 项可用才计分，按已取得的指标等权。{_esc(missing_text)}</div>'
         "</div>"
         '<div class="rt-kpi-card">'
-        '<div class="rt-kpi-top"><span>20 日美股—美债真实相关性</span>'
+        '<div class="rt-kpi-top"><span>美股与十年美债收益率反向变动</span>'
         f'<span class="status-chip {"chip-danger" if fsci.get("bond_hedge_impaired") else "chip-ok"}">{_esc(bond_hedge_txt)}</span></div>'
         f'<div class="rt-kpi-val">{_esc(eq_bond_txt)}</div>'
-        f'<div class="sec-sub">同步监测 20 日美股—黄金相关性：<strong>{_esc(eq_gold_txt)}</strong>（正相关越高，风偏回撤时同跌风险越大）</div>'
+        f'<div class="sec-sub">{_esc(window_text("stock_bond"))}。用收益率对数变化的相反数近似债价变化。</div>'
+        f'<div class="sec-sub">美股与现货黄金相关性 <strong>{_esc(eq_gold_txt)}</strong> · {_esc(window_text("stock_gold"))}</div>'
         "</div>"
         '<div class="rt-kpi-card">'
         '<div class="rt-kpi-top"><span>等风险贡献基线（收缩协方差）</span>'
@@ -230,7 +327,7 @@ def render_realtime_eval_panel(
         f'<div class="rt-rp-grid">{"".join(rp_pills)}</div>'
         "</div>"
         "</div>"
-        f"{tables_html}"
+        f"{tables_html}{method_card}"
         f"{global_all_html}"
         f"{causal_html}"
         "</section>"

@@ -10,13 +10,60 @@ import re
 if __package__:
     from . import edition_research as runs
     from .equity_research_page import stamp, table
+    from .gir_core.cas import read_cas_json
+    from .gir_core.events import event_record_error, policy_news
 else:
     import edition_research as runs
     from equity_research_page import stamp, table
+    from gir_core.cas import read_cas_json
+    from gir_core.events import event_record_error, policy_news
 
 
 def ready(rows, key):
     return f"{sum(r.get(key) is not None for r in rows)} / {len(rows)}"
+
+
+def render_event_evidence(root, state):
+    path = root / "equity/state/policy_calendar.json"
+    if not path.is_file():
+        return ""
+    calendar = json.loads(path.read_bytes())
+    if calendar.get("edition_id") != state["edition_id"]:
+        return ""
+    records = [r for r in calendar.get("event_records", ()) if event_record_error(r) is None]
+    available = policy_news({"event_records": records}, state["as_of_cst"], include_inactive=True)
+    rows = []
+    for record in sorted(available, key=lambda r: datetime.fromisoformat(r["received_at"]), reverse=True):
+        status = {
+            "confirmed": "已确认", "effective": "已生效", "rumor": "线索待核",
+            "proposed": "拟议中", "scheduled": "待公布", "delayed": "延期",
+            "denied": "已否认", "withdrawn": "已撤回", "superseded": "已有替代版本",
+        }.get(record["status"].lower(), "待核")
+        rows.append((
+            escape(record["headline"]), escape(status), escape(stamp(record["published_at"])),
+            escape(stamp(record["received_at"])),
+            '<a href="' + escape(record["source_url"], quote=True) + '">原始来源</a>',
+        ))
+    briefs = calendar.get("policy_briefs") or ()
+    if not briefs and not records:
+        return ""
+    dated = sum(bool(b.get("time_cst") or b.get("published_at")) for b in briefs)
+    text = ('<section class="factor-section" id="event-evidence"><h2>新闻的来源与时间</h2>'
+            f'<p>本期 {len(briefs)} 条简报中，{dated} 条单列公布时刻。'
+            f'结构化事件共保存 {len(records)} 份版本，下表列 {len(rows)} 条事件的最近状态。'
+            '间接线索仅用来提示风险。</p>')
+    if rows:
+        text += table(("事件", "状态", "公布（北京）", "收到（北京）", "出处"), rows)
+    for record in available:
+        exposures = record.get("exposures") or ()
+        if not exposures or record["status"].lower() not in {"confirmed", "effective"}:
+            continue
+        text += '<details><summary>' + escape(record["headline"]) + '的传导假设</summary>'
+        text += table(("标的", "期限（交易日）", "机制", "失效条件"), [
+            (escape(row["instrument_id"]), str(row["horizon_sessions"]),
+             escape(row["mechanism"]), escape(row["invalidation"])) for row in exposures
+        ]) + "</details>"
+    return text + "</section>"
 
 
 def render(root, state, assets):
@@ -54,11 +101,16 @@ def render(root, state, assets):
             pointer = json.loads((folder / "latest.json").read_bytes())["sha256"]
             if not re.fullmatch("[0-9a-f]{64}", pointer):
                 raise ValueError("当期研究资料摘要无效")
-            source = json.loads((folder / (pointer + ".json")).read_bytes())
+            source = read_cas_json(folder, pointer)
             data = source["rows"]
             if key == "filings":
                 checked = sum(r["status"] == "checked" for r in data)
-                counts[key] = f"{checked} / {len(data)} 家查到索引或取得空结果"
+                detail = []
+                for market, label in (("a-share", "A股"), ("hk-stock", "港股"), ("us-stock", "美股")):
+                    pool = [r for r in data if r["key"].startswith(market + ":")]
+                    done = sum(r["status"] == "checked" for r in pool)
+                    detail.append(f"{label}已核 {done}/{len(pool)}，待补 {len(pool)-done}")
+                counts[key] = f"{checked} / {len(data)} 家查到索引或取得空结果。" + "；".join(detail)
             else:
                 double = sum(r["quality"] == "双渠道收盘相符" for r in data)
                 counts[key] = f"{double} / {len(data)} 只的双渠道收盘相符"
@@ -76,7 +128,7 @@ def render(root, state, assets):
     folder = root / "equity/state/editorial_forecasts"
     latest = folder / edition / "manuscripts.json"
     if not latest.is_file():
-        return text
+        return text + render_event_evidence(root, state)
     sealed = json.loads(latest.read_bytes())
     names = {"gold": "黄金", "a_share": "A 股", "hk_stock": "港股", "us_stock": "美股"}
     text += '<section class="factor-section" id="edition-judgments"><h2>本期原文的判断与失效条件</h2><p>可逐笔核算的条件单独登记。保留原句的定性判断用于复核，不进入命中率。</p>'
@@ -94,4 +146,4 @@ def render(root, state, assets):
                          f'<a href="{escape(proof, quote=True)}">复核公开记录</a>'))
     if evidence:
         text += table(("期号", "已公开时间（北京）", "窗口开始前有据", "窗口已开始", "出处"), evidence)
-    return text + "</section>"
+    return text + "</section>" + render_event_evidence(root, state)

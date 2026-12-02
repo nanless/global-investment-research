@@ -171,10 +171,11 @@ class ObservationsTests(unittest.TestCase):
                 obs.store_snapshot(root,s1)
 
     def test_replay_holiday_and_last_day_industry_difference(self):
-        if self.snapshot["edition_id"] != "2026-11-29_1800_r3":
-            self.skipTest("historical reference is specific to the initial edition")
-        result = obs.replay(self.snapshot,"2026-11-26")
-        self.assertEqual(result["markets"]["us_stock"]["observation_date"],"2026-11-25")
-        self.assertEqual(result["markets"]["a_share"]["observation_date"],"2026-11-26")
-        self.assertEqual([v["dispersion"]["mixed_sessions"] for v in self.snapshot["markets"].values()],[235,221,237])
-        self.assertAlmostEqual(self.snapshot["moving_averages"]["hsi_200d"]["value"], 25002.8168)
+        path = obs.ROOT / "equity/state/market_observations_history/8362c17de91fe7ebf87b39876465b5e207fe0cc90a51876dbae383d2d46c606c.json"
+        snapshot = json.loads(path.read_bytes())
+        self.assertEqual(snapshot["edition_id"], "2026-11-29_1800_r3")
+        result = obs.replay(snapshot, "2026-11-26")
+        self.assertEqual(result["markets"]["us_stock"]["observation_date"], "2026-11-25")
+        self.assertEqual(result["markets"]["a_share"]["observation_date"], "2026-11-26")
+        self.assertEqual([v["dispersion"]["mixed_sessions"] for v in snapshot["markets"].values()], [235, 221, 237])
+        self.assertAlmostEqual(snapshot["moving_averages"]["hsi_200d"]["value"], 25002.8168)

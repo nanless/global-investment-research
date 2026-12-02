@@ -183,6 +183,15 @@ def reconcile(root, edition):
                 complete, delta = forecast_research.append_events(rows, events, forecast_research.timestamp(now))
                 receipt = {**rec, "edition_id": sealed["edition_id"], "manuscripts_sha256": sha256(blob.stdout).hexdigest(),
                            "rules_evidenced_before_window": len(events), "rules_already_started": missed, "checked_at": now}
+                if __package__:
+                    from .published_equity_accuracy import issued_scorecard_rows
+                else:
+                    from published_equity_accuracy import issued_scorecard_rows
+                # Early archives may lack the manual scorecard. Sealed manuscript verification remains independent.
+                has_card = subprocess.run(["git", "-C", str(root), "cat-file", "-e", rec["commit"] + ":equity/daily/SCORECARD.md"],
+                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                if has_card.returncode == 0:
+                    receipt["scorecard_rows"] = issued_scorecard_rows(root, rec["commit"], sealed["edition_id"][:10], sealed["tracks"])
                 writes = []
                 if delta:
                     writes, _ = forecast_research.updated_files(root, raw + delta, complete, delta, forecast_research.timestamp(now))

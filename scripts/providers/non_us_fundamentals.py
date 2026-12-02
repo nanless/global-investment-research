@@ -35,6 +35,10 @@ import re
 from typing import Any, Sequence
 
 from . import http
+if __package__ and "." in __package__:
+    from ..fund_observations import premium_observation
+else:
+    from fund_observations import premium_observation
 
 JAPAN_MOF_JGB_CSV_URL = "https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv"
 ECB_AAA_10Y_CSV_URL = (
@@ -953,6 +957,12 @@ def load_non_us_fundamentals_offline(
         if isinstance(d, dict):
             bellwethers[sym] = _parse_dossier_bellwether(d)
 
+    macro["field_evidence"] = {}
+    for key, series_id in (("usd_jpy", "fx_USDJPY"), ("brent_usd", "cmd_OIL")):
+        row = series.get(series_id) or {}
+        if macro.get(key) == row.get("latest_close") and row.get("latest_date"):
+            macro["field_evidence"][key] = {"source": series_id, "as_of": row["latest_date"]}
+
     # Deep copy offline structural baselines, then overlay optional cached snapshot if present (M5)
     sovereigns = {k: dict(v) for k, v in OFFLINE_SOVEREIGN_BASELINES.items()}
     index_vals = {k: dict(v) for k, v in OFFLINE_INDEX_VALUATION_BASELINES.items()}
@@ -994,6 +1004,9 @@ def load_non_us_fundamentals_offline(
             for fld in ("jp2y_pct", "jp10y_pct", "jp30y_pct", "jp10y_20d_chg_bp"):
                 if mof.get(fld) is not None:
                     sovereigns["jp"][fld] = mof[fld]
+                    sovereigns["jp"].setdefault("field_evidence", {})[fld] = {
+                        "source": mof.get("url") or mof.get("source"), "as_of": mof.get("as_of_date")
+                    }
             sovereigns["jp"]["source"] = "japan_mof_jgbcme_csv"
             sovereigns["jp"]["as_of_date"] = mof.get("as_of_date")
 
@@ -1003,6 +1016,9 @@ def load_non_us_fundamentals_offline(
             for fld in ("de10y_pct", "fr10y_pct", "uk10y_pct", "it10y_pct", "ea_aaa_10y_pct"):
                 if ecb_eu.get(fld) is not None:
                     sovereigns["eu"][fld] = ecb_eu[fld]
+                    sovereigns["eu"].setdefault("field_evidence", {})[fld] = {
+                        "source": ecb_eu.get("url") or ecb_eu.get("source"), "as_of": ecb_eu.get("as_of_date")
+                    }
             sovereigns["eu"]["source"] = "ecb_and_cnbc_eu_live"
 
         nse = fetch_india_nse_snapshot_live(as_of_date=as_of_dt, timeout=timeout)
@@ -1011,6 +1027,9 @@ def load_non_us_fundamentals_offline(
             for fld in ("pe", "pb", "div_yield_pct", "india_vix"):
                 if nse.get(fld) is not None:
                     index_vals["NSEI"][fld] = nse[fld]
+                    index_vals["NSEI"].setdefault("field_evidence", {})[fld] = {
+                        "source": nse.get("url") or nse.get("source"), "as_of": nse.get("as_of_date")
+                    }
             index_vals["NSEI"]["source"] = "india_nse_daily_snapshot_csv"
             index_vals["NSEI"]["as_of_date"] = nse.get("as_of_date")
 
@@ -1019,10 +1038,19 @@ def load_non_us_fundamentals_offline(
         if twse.get("status") == "ok":
             if twse.get("market_median_pe") is not None:
                 index_vals["TWII"]["ex_tsmc_fwd_pe"] = twse["market_median_pe"]
+                index_vals["TWII"].setdefault("field_evidence", {})["ex_tsmc_fwd_pe"] = {
+                    "source": twse.get("source"), "as_of": twse.get("as_of_date")
+                }
             if twse.get("market_median_dy_pct") is not None:
                 index_vals["TWII"]["div_yield_pct"] = twse["market_median_dy_pct"]
+                index_vals["TWII"].setdefault("field_evidence", {})["div_yield_pct"] = {
+                    "source": twse.get("source"), "as_of": twse.get("as_of_date")
+                }
             if twse.get("tsm_adr_premium") is not None:
                 index_vals["TWII"]["tsm_adr_premium"] = twse["tsm_adr_premium"]
+                index_vals["TWII"].setdefault("field_evidence", {})["tsm_adr_premium"] = {
+                    "source": twse.get("source"), "as_of": twse.get("as_of_date")
+                }
             index_vals["TWII"]["source"] = "twse_bwibbu_live"
 
     # Compute derived EU sovereign spreads (OAT-Bund & BTP-Bund)
@@ -1068,10 +1096,12 @@ def load_non_us_fundamentals_offline(
             "asset_class": str(e.get("asset_class") or ""),
             "close": safe_float(inv.get("close")),
             "close_date": inv.get("day"),
-            "nav_live": inv_nav,
+            "nav_live": inv_nav if inv_nav_dt == inv.get("day") else None,
+            "iopv_observation": premium_observation(inv, inv.get("day"), as_of_cst) or premium_observation(e, inv.get("day"), as_of_cst),
+
             "nav_fallback": eff_nav,
             "nav_date": eff_nav_dt,
-            "deviation_pct_live": safe_float(inv.get("deviation_pct")),
+            "deviation_pct_live": safe_float(inv.get("deviation_pct")) if inv_nav_dt == inv.get("day") else None,
             "premium_status": str(e.get("premium_status") or "").lower() or None,
             "fee_raw": inv.get("fee") or e.get("fee_total_pct"),
             "tracking_index": str(e.get("tracking_index") or ""),

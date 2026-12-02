@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 if __package__:
+    from . import accuracy_table_assets
     from . import edition_research, equity_challenger_page, equity_factor_sources_page
     from . import (
         equity_breadth_trial,
@@ -25,6 +26,7 @@ if __package__:
         _section,
     )
 else:
+    import accuracy_table_assets
     import edition_research, equity_challenger_page, equity_factor_sources_page
     import equity_breadth_trial, equity_stock_accuracy, equity_valuation_check, market_accuracy_audit, published_equity_accuracy, equity_forward_trial
     from equity_research_page import (
@@ -56,18 +58,7 @@ def market(id_):
 
 
 def searchable_table(identifier, title, headings, items):
-    heads = "".join(f'<th scope="col">{esc(label)}</th>' for label in headings)
-    rows = "".join(
-        f'<tr data-market="{esc(key.replace("_","-"))}">'
-        + "".join(f"<td>{cell}</td>" for cell in cells)
-        + "</tr>"
-        for key, cells in items
-    )
-    return (
-        _filters(title, identifier)
-        + '<div class="table-wrap accuracy-scroll">'
-        + f'<table class="data-table" id="{identifier}"><thead><tr>{heads}</tr></thead><tbody>{rows}</tbody></table></div>'
-    )
+    return _filters(title, identifier) + accuracy_table_assets.render_table(identifier, headings, items)
 
 
 def prices(root):
@@ -484,7 +475,7 @@ def case_result(case):
 def claims(report, quote_check):
     s, f = report["scorecard_summary"], report["focus_summary"]
     intro = (
-        f'<p>记分卡 {s["total"]} 条中 {s["due"]} 条到达原文节点，{s["pending"]} 条尚待验证。已到期的记录中，'
+        f'<p>固定历史样本截至北京时间 {stamp(report["as_of"])}。<a href="scorecard.html#publication-timing">查看当期滚动复核</a>。记分卡 {s["total"]} 条中 {s["due"]} 条到达原文节点，{s["pending"]} 条尚待验证。已到期的记录中，'
         f'{s["before_first_component"]} 条可以证明在首个核验事项之前公开，{s["partly_elapsed"]} 条公开时已有部分事项发生，'
         f'{s["after_deadline"]} 条最早可核的公开凭证在验真节点之后。公开时刻按成功部署时间换算为北京时间。</p>'
         f'<p>原刊计分 {s["editorial_scored"]} 笔，其中全兑现 {s["full"]} 笔，部分兑现 {s["partial"]} 笔。'
@@ -677,7 +668,12 @@ def latest_edition_note(root, market_key, state):
     )
 
 
-def render(root):
+def render(root, *, assets_dir=None):
+    with accuracy_table_assets.publishing_to(assets_dir):
+        return _render(root)
+
+
+def _render(root):
     indices = market_accuracy_audit.verify_saved_audit(root)
     stocks = equity_stock_accuracy.verify_saved(root)
     quotes = market_accuracy_audit.verify_saved_quotes(root)

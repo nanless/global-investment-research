@@ -12,9 +12,13 @@ import sys
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from .gir_core.cas import read_cas_bytes
+    from . import quote_sessions
     from . import a_share_industries, company_event_research, forecast_research, market_observations
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
+    from gir_core.cas import read_cas_bytes
+    import quote_sessions
     import a_share_industries, company_event_research, forecast_research, market_observations
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
@@ -151,6 +155,119 @@ def trimmed_study(root, raw, report, blobs):
     return stored(raw, len(report["walk_forward"]), blobs, dependencies=dependencies, economic_cutoff=report["as_of"])
 
 
+MODEL_FILES = {
+    "market_state": MARKET_STATE, "gold_snapshot": Path("gold/data_snapshot.json"),
+    "core_klines": STATE / "klines/core.json", "policy_calendar": STATE / "policy_calendar.json",
+    "a_share_industries": STATE / "a_share_industries.json", "etf_universe": STATE / "etf_universe.json",
+    "funding_study": STATE / "equity_funding_study.json", "stock_challenger": STATE / "stock_challenger.json",
+    "deep_dossiers": STATE / "deep_dossiers.json", "etf_onshore_klines": STATE / "klines/etfs_onshore.json",
+    "etf_crossborder_klines": STATE / "klines/etfs_crossborder.json", "stocks_a_klines": STATE / "klines/stocks_a.json",
+}
+MODEL_REQUIRED = ("market_state", "gold_snapshot", "core_klines", "policy_calendar", "a_share_industries", "etf_universe")
+MODEL_VERSIONS = FOLDER / "model_versions"
+
+
+def _model_input_visible(key, doc, at):
+    """Reject dated observations from the future, retaining their unmodified original elsewhere."""
+    for field in ("as_of_cst", "generated_at_cst", "retrieved_at", "captured_at"):
+        if doc.get(field) and instant(doc[field]) > at:
+            return False
+    if key == "a_share_industries":
+        return all(instant(batch["retrieved_at"]) <= at and
+                   all(day <= at.astimezone(CST).date().isoformat() for day in batch.get("days", {}))
+                   for batch in doc.get("vintages", []))
+    if not key.endswith("klines"):
+        return True
+    for symbol, item in doc.get("series", {}).items():
+        market = quote_sessions.INDEX_QUOTE_MARKETS.get(symbol) or {
+            "a_index": "a-share", "hk_index": "hk-stock", "us_index": "us-stock",
+        }.get(item.get("group"))
+        local = at.astimezone(ZoneInfo(quote_sessions.CASH_QUOTE_SESSIONS[market][0]) if market else CST)
+        for bar in item.get("bars", []):
+            day = date.fromisoformat(bar[0])
+            if day > local.date() or (day == local.date() and market and local.time() < quote_sessions.CASH_REGULAR_OPENS[market]):
+                return False
+    return True
+
+
+def _model_version(root, at):
+    """Called under the state transaction lock. Capture the original bytes, including legacy JSON."""
+    if not all((root / MODEL_FILES[k]).is_file() for k in MODEL_REQUIRED):
+        return []
+    blobs, refs = {}, {}
+    state = read_json(root / MARKET_STATE)
+    edition = state["edition_id"]
+    manifest_path(edition)
+    if instant(state["as_of_cst"]) > at:
+        return []
+    for key, path in MODEL_FILES.items():
+        if not (root / path).is_file():
+            continue
+        raw = (root / path).read_bytes()
+        doc = json.loads(raw)
+        if doc.get("edition_id") not in (None, edition) or not _model_input_visible(key, doc, at):
+            if key in MODEL_REQUIRED:
+                return []
+            continue
+        refs[key] = remember(raw, blobs)
+    for key in ("edition_disclosures", "edition_inventory"):
+        folder = root / STATE / key / edition
+        if (folder / "latest.json").is_file():
+            raw = read_cas_bytes(folder, read_json(folder / "latest.json")["sha256"])
+            doc = json.loads(raw)
+            if doc.get("edition") == edition and instant(doc["captured_at"]) <= at:
+                refs[key] = remember(raw, blobs)
+    folder = root / MODEL_VERSIONS
+    previous = max(folder.glob("*.json"), default=None)
+    if previous:
+        prior = _read_model_version(previous)
+        if prior["sources"] == refs:
+            return blob_writes(root, blobs)
+        if instant(prior["captured_at"]) >= at:
+            raise ValueError("模型输入的采集时间必须递增")
+    receipt = encoded({"schema_version": 1, "edition_id": edition, "captured_at": at.isoformat(),
+                       "as_of_cst": state["as_of_cst"], "sources": refs})
+    name = at.strftime("%Y%m%dT%H%M%S%fZ") + "-" + digest(receipt) + ".json"
+    return [*blob_writes(root, blobs), (folder / name, receipt)]
+
+
+def _read_model_version(path):
+    raw = path.read_bytes()
+    receipt = json.loads(raw)
+    stamp = instant(receipt["captured_at"]).astimezone(timezone.utc)
+    expected = stamp.strftime("%Y%m%dT%H%M%S%fZ") + "-" + digest(raw) + ".json"
+    if path.name != expected or receipt.get("schema_version") != 1:
+        raise ValueError("模型回放清单的摘要、时间或版本无效")
+    return receipt
+
+
+def replay_inputs(root, cutoff):
+    """Newest complete edition captured on or before cutoff. Never substitute today's files."""
+    end = instant(cutoff if isinstance(cutoff, str) else cutoff.isoformat())
+    root = Path(root)
+    with state_read_lock(root):
+        limit = end.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        for path in sorted((root / MODEL_VERSIONS).glob("*.json"), reverse=True):
+            if path.name.split("-", 1)[0] > limit:
+                continue
+            doc = _read_model_version(path)
+            if instant(doc["as_of_cst"]) > end or instant(doc["captured_at"]) > end:
+                continue
+            if not all(key in doc["sources"] for key in MODEL_REQUIRED):
+                raise ValueError("模型回放缺少清单规定的核心依赖")
+            inputs = dict.fromkeys((*MODEL_FILES, "edition_disclosures", "edition_inventory"))
+            for key, sha in doc["sources"].items():
+                raw = (root / object_path(sha)).read_bytes()
+                if digest(raw) != sha:
+                    raise ValueError(f"模型历史输入摘要不匹配 {key}")
+                inputs[key] = json.loads(raw)
+                if not _model_input_visible(key, inputs[key], instant(doc["captured_at"])):
+                    raise ValueError(f"模型历史输入超出已记录的采集时刻 {key}")
+            return {"edition_id": doc["edition_id"], "captured_at": doc["captured_at"],
+                    "inputs": inputs, "source_sha256": dict(doc["sources"])}
+    return None
+
+
 def capture(root):
     """Timestamp methods and published studies lacking independent row-level acquisition times."""
     with state_write_lock(root):
@@ -192,17 +309,21 @@ def capture(root):
                                      economic_cutoff=obj["as_of"])
                 continue
             groups[key] = missing("前推结果与行情或预测台账的原始字节不一致，需重算")
+        at = datetime.now(timezone.utc)
+        model_writes = _model_version(root, at)
         existing = sorted((root / FOLDER / "captures").glob("*.json"))
         if existing and read_json(existing[-1])["groups"] == groups:
             if blob_writes(root, blobs):
                 raise ValueError("已有采集凭证的内容缺失")
+            if model_writes:
+                install_locked(root, model_writes)
             return existing[-1]
-        at = datetime.now(timezone.utc)
         if existing and at <= instant(read_json(existing[-1])["captured_at"]):
             raise ValueError("新采集时刻未晚于已有凭证，保留原始记录")
         receipt = {"schema_version": 1, "captured_at": at.isoformat(), "groups": groups}
         path = root / FOLDER / "captures" / (at.strftime("%Y%m%dT%H%M%S%fZ") + ".json")
-        install_locked(root, blob_writes(root, blobs) + [(path, encoded(receipt))])
+        updates = dict(model_writes + blob_writes(root, blobs) + [(path, encoded(receipt))])
+        install_locked(root, list(updates.items()))
         return path
 
 
@@ -399,7 +520,9 @@ def run(root, edition, mode):
         verify_evidence(edition, cutoff_text, pointer, lambda rel: staged[rel] if rel in staged else read(rel))
         state[POINTER] = pointer
         state_raw = (json.dumps(state, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode()
-        install_locked(root, blob_writes(root, blobs) + [(path, raw), (root / MARKET_STATE, state_raw)])
+        updates = dict(_model_version(root, datetime.now(timezone.utc)) + blob_writes(root, blobs)
+                       + [(path, raw), (root / MARKET_STATE, state_raw)])
+        install_locked(root, list(updates.items()))
         return obj
 
 

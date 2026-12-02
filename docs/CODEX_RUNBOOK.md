@@ -50,13 +50,17 @@ python3 scripts/lint_site.py _site --strict
 
 ## 3. 单班发刊严格执行顺序（禁止颠倒）
 
-以班次 `EDITION="YYYY-MM-DD_1800"`（`0730` / `1130` / `1800`）为例。**下面每一步的先后顺序均由状态机与哈希锁硬性约束，严禁调换**：
+用 `python3 scripts/install_sidecars.py --render-runbook 1800` 从当班正式提示词生成准确的启动和封存顺序。把 `1800` 换成 `0730` 或 `1130` 即可核对另两班。
+
+以下手动发刊示例以班次 `EDITION="YYYY-MM-DD_1800"`（`0730` / `1130` / `1800`）为例。**下面每一步的先后顺序均由状态机与哈希锁硬性约束，严禁调换**：
 
 ```bash
-# 阶段 0：开启班次锁（把 TOKEN 存到仓库外临时文件，绝不打印或写入仓库；长流程定期 heartbeat）
+# 阶段 0：仅手动维护或明确恢复时使用本例。生产定时任务调用 begin --scheduled 所选班次，另行验证时窗及代码基线。
+# 开启班次锁（把 TOKEN 存到仓库外临时文件，绝不打印或写入仓库；长流程定期 heartbeat）
 TOKEN=$(python3 scripts/edition_run.py begin "$EDITION")
 python3 equity/lint_equity.py --plan "$EDITION"
 
+# 阶段研究命令退出 75 表示仍有未完成项，继续同一班次同一阶段。0 表示阶段已完成；1 需查看具体失败回执。
 # 阶段 1：公共官源采集（先跑 collect，再做 10+1 并行调研与红队复核）
 python3 scripts/publish_site.py --refresh-research collect --research-edition "$EDITION"
 # 读库一律按需只读查库，避免整文件撑爆上下文：
@@ -133,4 +137,9 @@ python3 scripts/edition_run.py complete "$TOKEN"
      ```
      其中 `<attempt_id>` 可从 `python3 scripts/edition_run.py status` 读取。
 9. **定时无人值守改用 Codex 运行**
-   - 本机 `launchd` / `cron` 定时调用 Codex CLI，以仓库根目录为工作区并传入 `automations/unified-edition.prompt.md` 即可；无需安装或改动 `~/.gemini/config/sidecars`。
+   - 使用项目配置的 Python 3.12 或更新版本。用 `python3 scripts/install_sidecars.py --render-prompt 0730` 输出已替换解释器、仓库路径及班次的完整提示词，交给实际运行宿主。午班与晚班分别指定 `1130`、`1800`。渲染在本机完成，不安装和启用调度。
+   - 用 `python3 scripts/install_sidecars.py --status-json` 分开查看本机 Antigravity 的模板一致性、注册启用、最近定时尝试、同班次最近验真发布及其来源。其他宿主的状态需在相应宿主核查。
+
+## 5. 冻结版本的离线回放与恢复预览
+
+`python3 scripts/edition_shadow.py --baseline <已验证提交> --candidate WORKTREE --out <新的仓库外目录>` 在临时本地仓库用同一批研究输入构建旧版和候选版，分别运行网页严检。用具体候选提交替换 `WORKTREE` 可重复精确的版本比较。打开两份 `site/daily/*-latest.html` 逐市场检查。`replay.json` 保存期号、输入摘要、候选实现摘要和各市场页面变化。只需恢复旧版预览时省去 `--candidate`。实际恢复上线沿原维护发布流程验证提交和公开页面，班次的历史凭证继续保留。

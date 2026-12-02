@@ -26,6 +26,16 @@ from pathlib import Path
 import re
 from typing import Any
 
+if "." in __package__:
+    from ..gir_core.events import (
+        NON_DIRECTIONAL_STATES, news_status, policy_news, scheduled_events, require_nonhistorical_override,
+        visible_disclosures,
+    )
+else:
+    from gir_core.events import (
+        NON_DIRECTIONAL_STATES, news_status, policy_news, scheduled_events, require_nonhistorical_override,
+        visible_disclosures,
+    )
 from .hk_factor_graph import (
     DELISTED_BLOCKED_TICKERS,
     GOLD_HARD_LOCK_ETFS,
@@ -244,8 +254,8 @@ def extract_hk_disclosure_shocks(
                 doc.get("at") or doc.get("published_at") or doc.get("date"),
                 as_of_date,
             )
-            age_days = max(0.0, float((as_of_date - doc_date).days))
-            if age_days > 30.0:
+            age_days = float((as_of_date - doc_date).days)
+            if not 0.0 <= age_days <= 30.0:
                 continue
 
             category = "routine_notice"
@@ -790,6 +800,8 @@ def _classify_hk_news_and_events(
     policy_cal: dict[str, Any],
     as_of_date: date,
     extra_news: list[dict[str, Any]] | None = None,
+    *,
+    cutoff: str | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]:
     """Map policy briefs, scheduled events & optional news onto HK + shared nodes (zero double-counting)."""
     global_shocks: list[dict[str, Any]] = []
@@ -815,7 +827,7 @@ def _classify_hk_news_and_events(
             return
         tier = str(item.get("impact_tier") or "P2").upper()
         tier_w = 1.15 if tier == "P0" else (1.0 if tier == "P1" else 0.75)
-        eff_vo = bool(vol_only or is_sched)
+        eff_vo = bool(vol_only or is_sched or news_status(item) in NON_DIRECTIONAL_STATES)
         eff = (abs(intensity) if eff_vo else intensity) * tier_w * decay
         global_shocks.append(
             {
@@ -931,20 +943,32 @@ def _classify_hk_news_and_events(
             sign = -0.70 if re.search(r"下滑|不及预期|收紧", text_l) else 0.75
             _emit_hk("HK_MACAU_GGR_TRAVEL_CYCLE", sign, item, "澳门博彩GGR与跨境签注景气", "hk_macau", age_days, is_sched=is_sched)
 
-        # Gaming licenses
+        # Gaming licenses and buybacks need a confirmed action.
         if re.search(r"版号|游戏审批|数字广告", text_l):
-            _emit_hk("HK_CN_GAMING_LICENSE_ADSPEND", 0.75, item, "国产游戏版号与数字广告景气", "hk_gaming", age_days, is_sched=is_sched)
+            unclear = re.search(r"否认|辟谣|传闻|待批|拟议|rumou?r|denied", text_l)
+            delayed = re.search(r"暂停|暂缓|撤销|叫停|取消|不予批准|suspend|delay|revoke|cancel", text_l)
+            approved = re.search(r"批准|获准|获批|正式发放|核发|approved|granted", text_l)
+            negative_approval = re.search(r"尚未|未获|未批准|not approved|not granted", text_l)
+            if not unclear and (delayed or (approved and not negative_approval) or is_sched):
+                _emit_hk(
+                    "HK_CN_GAMING_LICENSE_ADSPEND", -0.75 if delayed else 0.75,
+                    item, "游戏版号审批变化", "hk_gaming", age_days, is_sched=is_sched,
+                )
 
         # Buybacks in news (e.g. Yum China / Tencent / HSBC)
         if re.search(r"两地回购|回购注销|股份购回", text_l):
-            _emit_hk("HK_BUYBACK_CANCELLATION_WAVE", 0.45, item, "港股蓝筹回购潮支撑股东回报", "hk_buyback", age_days, is_sched=is_sched)
+            unconfirmed = re.search(r"否认|辟谣|传闻|尚未|未执行|拟议|计划|员工持股|股权激励|denied|rumou?r|proposed|not completed", text_l)
+            completed = re.search(r"已执行|已完成|完成回购|已注销|完成注销|executed|completed", text_l)
+            if not unconfirmed and (completed or is_sched):
+                _emit_hk(
+                    "HK_BUYBACK_CANCELLATION_WAVE", 0.45, item,
+                    "已执行的回购注销可能提高每股权益", "hk_buyback", age_days, is_sched=is_sched,
+                )
 
-    for brief in policy_cal.get("policy_briefs") or []:
+    for brief in policy_news(policy_cal, cutoff or as_of_date.isoformat(), extra_news):
         _process(brief, is_sched=False)
-    for ev in policy_cal.get("events") or []:
+    for ev in scheduled_events(policy_cal, cutoff or as_of_date.isoformat()):
         _process(ev, is_sched=True)
-    for item in extra_news or []:
-        _process(item, is_sched=False)
 
     # Auto-arm deterministic HK calendar microstructure countdowns (zero look-ahead, strictly vs as_of_date!)
     # A. 2026-12-04 HSTECH 30->50 & HSI/HSCEI rebalance + 2026-12-11 Biotech rebalance
@@ -1089,6 +1113,7 @@ def build_hk_causal_state(
         hk_fundamentals = load_hk_fundamentals_offline(repo)
 
     edition_id = str(market_state.get("edition_id") or "")
+    require_nonhistorical_override(as_of_override, policy_cal.get("as_of_cst"))
     as_of_str = as_of_override or str(market_state.get("as_of_cst") or policy_cal.get("as_of_cst") or "")
     as_of_date = _parse_iso_date(as_of_str, date(2026, 11, 30))
 
@@ -1098,7 +1123,8 @@ def build_hk_causal_state(
     # 1. Live HKEX Disclosures (ALL 16 stocks in edition_disclosures/<edition>/)
     disc_payload = read_cas_latest(state_dir / "edition_disclosures" / edition_id)
     disc_stock_shocks, disc_log, disc_by_stock = extract_hk_disclosure_shocks(
-        disc_payload, as_of_date, extra_blocked=extra_blocked
+        visible_disclosures(disc_payload, as_of_str or as_of_date.isoformat()),
+        as_of_date, extra_blocked=extra_blocked
     )
     buyback_filing_count = sum(
         1 for tk, docs in disc_by_stock.items() if any(d["category"] == "next_day_disclosure_buyback" for d in docs)
@@ -1131,7 +1157,7 @@ def build_hk_causal_state(
 
     # 4. Policy Calendar, HK Rebalance & Lockup Countdowns + Optional Extra News
     news_shocks, cal_stock_direct, cal_etf_direct = _classify_hk_news_and_events(
-        policy_cal, as_of_date, extra_news=extra_news
+        policy_cal, as_of_date, extra_news=extra_news, cutoff=as_of_str or None
     )
 
     stock_direct: dict[str, list[dict[str, Any]]] = {}

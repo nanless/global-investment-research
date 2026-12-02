@@ -7,6 +7,7 @@ from html import escape
 import json
 import re
 from pathlib import Path
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 if __package__:
@@ -246,7 +247,35 @@ def correct_report_html(slug: str, body: str) -> str:
                 return f"<span>{escape(label)}</span>"
             return f'<a href="{escape(target, quote=True)}">{escape(label)}</a>'
         body = _CITATION.sub(replace_link, body)
-    return report_source_note(slug) + body
+    if __package__:
+        from . import equity_edition_corrections, gold_reader_review
+    else:
+        import equity_edition_corrections, gold_reader_review
+    body = equity_edition_corrections.correct_report_html(slug, body)
+    body = gold_reader_review.render_gold_daily_review(slug, body)
+    return original_publication_note(slug) + report_source_note(slug) + body
+
+
+@lru_cache(maxsize=1)
+def first_publications():
+    catalog = Path(__file__).resolve().parents[1] / "research/baselines/4be3076/first-publications.json"
+    return json.loads(catalog.read_bytes())
+
+
+def original_publication_note(slug):
+    data = first_publications()
+    record = data["manuscripts"].get(slug)
+    if record is None:
+        return ""
+    commit = record["commit"]
+    proof = data["deployments"][commit]
+    url = "https://github.com/nanless/global-investment-research/blob/" + commit + "/" + quote(record["path"])
+    when = datetime.fromisoformat(proof["public_at"].replace("Z", "+00:00")).astimezone(ZoneInfo("Asia/Shanghai"))
+    revised = "2026 年 12 月 2 日" if slug.endswith("2026-12-02-1800") else "2026 年 11 月 30 日至 12 月 1 日"
+    return (f'<aside class="callout"><strong>校订展示版</strong><p>本页保留下列来源复核与口径更正。'
+            f'复核版本日期为{revised}。<a href="{url}">查首发提交的逐字原稿</a>，'
+            f'<a href="{escape(proof["proof"], quote=True)}">可核实的首次部署</a>为北京时间 '
+            f'{when:%Y-%m-%d %H:%M:%S}。</p></aside>')
 
 
 def channel_source_note(channel_id: str) -> str:

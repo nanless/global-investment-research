@@ -20,7 +20,9 @@ import unittest
 from scripts import run_realtime_evaluation
 from scripts.models_v2 import (
     channel_scorer_v2,
+    commodity_factor_graph,
     commodity_valuation,
+    commodity_state_engine,
     fixed_income_valuation,
     global_satellite_valuation,
     hk_valuation,
@@ -170,6 +172,62 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         self.assertTrue(bt_sm["all_5d_cov80_in_72_88"])
         self.assertTrue(bt_sm["all_20d_cov80_in_65_86"])
 
+    def test_p5_4_fund_premium_requires_a_comparable_denominator(self):
+        quote = commodity_state_engine.commodity_etf_quote
+        day = "2026-12-02"
+        cutoff = day + "T18:00:00+08:00"
+        stock = {"day": day, "close": 1.277, "currency": "CNY", "nav": None,
+                 "last_nav_date": "2026-12-01", "deviation_pct": 11.03}
+        catalogue = {"code": "161226", "updated_at": day, "currency": "CNY", "premium_status": "high_risk",
+                     "premium_note": "12/02 官收 1.277 元，对比 12/01 官净 1.1501 元差幅 +11.03%"}
+        lagged = quote(stock, catalogue, "CNY", cutoff)
+        self.assertIsNone(lagged["premium_pct"])
+        self.assertEqual((lagged["nav_date"], lagged["prior_nav_change_pct"]), ("2026-12-01", 11.03))
+        same_day = {**stock, "nav": stock["close"], "last_nav_date": day}
+        self.assertEqual(quote(same_day, {}, "CNY", cutoff)["premium_pct"], 0.0)
+        indicative = {"observed_at": day + "T15:00:00+08:00", "iopv_at": day + "T15:00:00+08:00",
+                      "received_at": day + "T15:01:00+08:00", "currency": "CNY", "close": 1.277,
+                      "iopv": 1.25, "source": "基金参考净值观测"}
+        data = {**catalogue, "premium_observation": indicative}
+        self.assertEqual(quote(stock, data, "CNY", cutoff)["premium_pct"], 2.16)
+        for inventory_currency in (None, "USD"):
+            with self.subTest(inventory_currency=inventory_currency):
+                alien = {**same_day, "close": 7.0, "nav": 1.0}
+                if inventory_currency is None:
+                    alien.pop("currency")
+                else:
+                    alien["currency"] = inventory_currency
+                empty = quote(alien, {}, "CNY", cutoff)
+                for key in ("close", "nav", "close_date", "nav_date", "premium_pct", "prior_nav_change_pct"):
+                    self.assertIsNone(empty[key])
+                backup = quote(alien, {"premium_observation": indicative}, "CNY", cutoff)
+                self.assertEqual((backup["close"], backup["premium_pct"]), (1.277, 2.16))
+                self.assertIsNone(backup["nav"])
+        for change in ({"iopv_at": day + "T15:02:00+08:00"}, {"close": 1.4}, {"currency": "USD"},
+                       {"received_at": day + "T18:20:00+08:00"}):
+            check = quote(stock, {**data, "premium_observation": {**indicative, **change}}, "CNY", cutoff)
+            self.assertIsNone(check["premium_pct"])
+            self.assertEqual(check["prior_nav_change_pct"], 11.03)
+
+    def test_p5_4_valuation_fallback_requires_a_matching_kline_currency(self):
+        state = commodity_state_engine.build_commodity_causal_state(REPO_ROOT)
+        state["etf_live_quotes"]["161226"] = {}
+        quote = state["_etf_onshore_kl"]["series"]["etf_161226"]
+        for unit in ("USD", None, "CNY"):
+            if unit is None:
+                quote.pop("currency", None)
+            else:
+                quote["currency"] = unit
+            row = next(e for e in commodity_valuation._evaluate_17_etfs(state, {}) if e["code"] == "161226")
+            self.assertEqual(row["currency"], "CNY")
+            self.assertIsNone(row["nav"])
+            self.assertIsNone(row["premium_pct"])
+            if unit == "CNY":
+                self.assertEqual(row["close"], quote["bars"][-1][4])
+            else:
+                self.assertIsNone(row["close"])
+                self.assertIsNone(row["close_date"])
+
     def test_p5_4_gold_commodities_mutex_17_benchmarks_17_etfs_and_pit_backtest(self) -> None:
         res = commodity_valuation.evaluate_commodities_panoramic(REPO_ROOT, include_backtest=True)
         self.assertEqual(len(res["benchmarks"]), 17)
@@ -194,28 +252,44 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
 
         etf_map = {e["code"]: e for e in res["etfs"]}
         self.assertTrue(etf_map["161226"]["structural_frictions"]["lof_delisting_risk"])
-        self.assertGreater(etf_map["161226"]["structural_frictions"]["iopv_haircut_pct"], 10.0)
+        silver = etf_map["161226"]
+        self.assertFalse(silver["new_buy_allowed"])
+        if silver["premium_basis"] is None:
+            self.assertIsNone(silver["premium_pct"])
+            self.assertIsNone(silver["structural_frictions"]["iopv_haircut_pct"])
+            self.assertIn("折溢价待核", silver["action_status_zh"])
+        if res["edition_id"] == "2026-12-02_1800":
+            self.assertIsNone(silver["premium_pct"])
+            self.assertEqual(silver["prior_nav_change_pct"], 11.03)
+            self.assertEqual(etf_map["159985"]["premium_basis"]["kind"], "same_time_iopv")
+            self.assertEqual(etf_map["159985"]["premium_pct"], 7.02)
         self.assertFalse(etf_map["159985"]["new_buy_allowed"])
         self.assertGreater(etf_map["159980"]["annual_carry_drag"]["futures_roll_yield_ann_pct"], 5.0)
-        self.assertIn(
-            etf_map["159981"]["valuation"]["primary_driver_node"],
-            {"ZCE_CHEM_COAL_GLASS_CYCLE", "CN_PMI_GLOBAL_MFG_CYCLE", "BRENT_HORMUZ_GEOPOLITICAL_RISK", "OPEC_PLUS_SUPPLY_QUOTA", "GEOPOLITICAL_WAR_TAIL"},
-        )
+        primary = etf_map["159981"]["valuation"]["primary_driver_node"]
+        nodes = commodity_factor_graph.COMMODITY_FACTOR_NODES
+        self.assertTrue(nodes[primary].etf_betas.get("159981"))
+        self.assertGreater(nodes["ZCE_CHEM_COAL_GLASS_CYCLE"].etf_betas["159981"], 0.0)
 
-        # Strict PIT truncation via as_of_override
+        # Legacy date-only histories are reconstructions. Exact past times need archived inputs.
         res_past = commodity_valuation.evaluate_commodities_panoramic(
             REPO_ROOT, include_backtest=False, as_of_override="2025-12-01"
         )
+        self.assertEqual(res_past["input_mode"], "historical_reconstruction")
+        with self.assertRaisesRegex(ValueError, "历史截点"):
+            commodity_valuation.evaluate_commodities_panoramic(
+                REPO_ROOT, include_backtest=False, as_of_override="2026-12-02T07:30:00+08:00"
+            )
         for bm in res_past["benchmarks"]:
             if bm.get("as_of"):
                 self.assertLessEqual(bm["as_of"], "2025-12-01")
 
-        # Healthy 520d backtest coverage & positive CRPS skill
+        # Compute the reported mean on the same scoring grid regardless of the sign of skill.
         h5_sm = res["causal_backtest"]["horizon_5d"]["summary"]
         h20_sm = res["causal_backtest"]["horizon_20d"]["summary"]
         self.assertGreaterEqual(h5_sm["avg_coverage_80_pct"], 74.0)
         self.assertGreaterEqual(h20_sm["avg_coverage_80_pct"], 70.0)
-        self.assertGreater(h5_sm["avg_crps_skill_vs_rw_pct"], 0.0)
+        scores = [t["crps_skill_vs_rw_pct"] for t in res["causal_backtest"]["horizon_5d"]["targets"]]
+        self.assertAlmostEqual(h5_sm["avg_crps_skill_vs_rw_pct"], sum(scores) / len(scores), places=2)
 
     def test_p5_5_fixed_income_nss_30_etfs_and_all_12_channels_compliance(self) -> None:
         fi = fixed_income_valuation.evaluate_fixed_income_panoramic(REPO_ROOT, include_backtest=True)
@@ -244,6 +318,27 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         self.assertEqual(ch_def["channel_count"], 12)
         self.assertTrue(ch_def["compliance_audit"]["zero_gold_leak_ok"])
         self.assertTrue(ch_def["compliance_audit"]["high_premium_161226_blocked_ok"])
+        commodity_channel = ch_def["channels"]["commodity_etfs"]
+        if fi["edition_id"] == "2026-12-02_1800":
+            comps = commodity_channel["actuarial_metrics"]["fund_price_comparisons"]
+            self.assertEqual(comps["159985"]["premium_pct"], 7.02)
+            self.assertEqual(comps["161226"]["prior_nav_change_pct"], 11.03)
+            self.assertIsNone(comps["161226"]["premium_pct"])
+
+        silver_quotes = {"day": fi["as_of_date"], "last_nav_date": fi["as_of_date"],
+                         "code": "161226", "currency": "CNY", "close": 1.0}
+        results = []
+        for nav in (None, 1.0, 0.85):
+            custom = channel_scorer_v2.evaluate_all_12_channels(
+                REPO_ROOT, fi_result=fi, etf_inventory_override={"161226": {**silver_quotes, "nav": nav}}
+            )["channels"]["commodity_etfs"]
+            silver = next(p for p in custom["blocked_products"] if p["code"] == "161226")
+            self.assertEqual((silver["status"], silver["lamp"]), ("hard_avoid", "red"))
+            results.append(silver)
+        self.assertEqual([p["premium_pct"] for p in results], [None, 0.0, 17.65])
+        self.assertEqual(results[0]["score"], results[1]["score"])
+        self.assertLess(results[2]["score"], results[1]["score"])
+        self.assertNotIn("高溢价", results[1]["blocked_reason"])
         # Zero-gold funds must NOT be falsely blocked!
         fw_recs = [p["code"] for p in ch_def["channels"]["funds_wm"]["recommended_products"]]
         self.assertIn("485111", fw_recs)

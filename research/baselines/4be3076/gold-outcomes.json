@@ -1,0 +1,98 @@
+{
+  "9e320be594368ef0ecd13bf80daab781276a5a34e6a9061c54068a358cf5d964": {
+    "line": 50,
+    "observation_date": "2026-11-30",
+    "market": "伦敦金及国内零售金",
+    "target": "英国金价与银行波幅"
+  },
+  "b10663a4f1d8d13856fa84f52f8c171e5ee0cf01063a763c6f99171ff89f5572": {
+    "line": 51,
+    "observation_date": "2026-11-30",
+    "market": "黄金与美债",
+    "target": "黄金红灯延续"
+  },
+  "32858a2af7a1b18468dd8b03941949056278e5fa9002dd71eb1ec79b2e3d2a77": {
+    "line": 52,
+    "observation_date": "2026-11-30",
+    "market": "黄金与美债",
+    "target": "黄金红灯延续"
+  },
+  "0c4ac21354a603fd940cca89c9461c51a2932879061a89a577b1cac2c0c8e2ad": {
+    "line": 53,
+    "observation_date": "2026-11-30",
+    "market": "黄金与美债",
+    "target": "黄金红灯延续"
+  },
+  "48d6e8aa1bb8da953816b02718ddb6733bdee7090f616b35c06f38de88b9c20b": {
+    "line": 54,
+    "observation_date": "2026-11-30",
+    "market": "黄金与美债",
+    "target": "黄金红灯延续"
+  },
+  "7e8143ce93d7e71a6a00796b59355fd6b25aa2f14e1185967ce215469239560f": {
+    "line": 56,
+    "observation_date": "2026-11-30",
+    "market": "原油及沪银",
+    "target": "油价门槛和沪银回吐"
+  },
+  "6800c9dae4671898e29608002d78c64e1768c22ef2f48f7d7d0b55e79a64775f": {
+    "line": 58,
+    "observation_date": "2026-11-24",
+    "market": "伦敦金",
+    "target": "公允值压制"
+  },
+  "7fcf76db915330454e6f1287e83f52f0f384b873ea9630891949d99da851dd51": {
+    "line": 59,
+    "observation_date": "2026-11-24",
+    "market": "美债",
+    "target": "五年期拍卖尾差"
+  },
+  "86609ad8716642178ded3bb2873cdd1d29328ba4e98f734eb4378c198babb5d8": {
+    "line": 60,
+    "observation_date": "2026-11-24",
+    "market": "黄金与波动率",
+    "target": "期权到期与恐慌收盘"
+  },
+  "9595f9e9cb8a86c1b3058e8fc99c2d236582134f8a29f7bccf82a468acb10d16": {
+    "line": 62,
+    "observation_date": "2026-11-25",
+    "market": "国内零售金",
+    "target": "金条和金饰跌幅"
+  },
+  "7117f49bc256be86dd436a1177b20f708110bc3e1574357f124bba85bce006d7": {
+    "line": 63,
+    "observation_date": "2026-11-25",
+    "market": "美国宏观与黄金",
+    "target": "通胀及现货反应"
+  },
+  "6c360c7c20e94d7e7aa3c74287a78627b51e908f02c4b3889c695b0b8f2c7c2b": {
+    "line": 65,
+    "observation_date": "2026-11-26",
+    "market": "国内黄金",
+    "target": "早盘补涨与金条"
+  },
+  "61e11a0b468fc9f3500c1e37555860190dda53a25b6c093d247b70080906b957": {
+    "line": 66,
+    "observation_date": "2026-11-26",
+    "market": "伦敦金",
+    "target": "感恩节区间"
+  },
+  "f1f7b6d0d7a9f3f8799f9bbe911708704def37107af5dec36206c88b9856ef55": {
+    "line": 67,
+    "observation_date": "2026-11-27",
+    "market": "内地基金及港股",
+    "target": "白银基金溢价和个股除净"
+  },
+  "5e1ed32b7c3ef5876d929cc621cf570b762f7a951e36f7508ef624066e32b8ee": {
+    "line": 68,
+    "observation_date": "2026-11-27",
+    "market": "黄金与美债",
+    "target": "黄金红灯延续"
+  },
+  "69dfec7bb62cc004a91301b16788be2f5e166b0e1990c62c607cb88eded9cddb": {
+    "line": 69,
+    "observation_date": "2026-11-27",
+    "market": "黄金与美债",
+    "target": "黄金红灯延续"
+  }
+}

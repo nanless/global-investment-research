@@ -986,6 +986,126 @@ def load_quote_check(root=ROOT):
     return bundle
 
 
+def scorecard_key(row):
+    """Keep claim identity independent of subsequent settlement notes."""
+    fields = [row[name] for name in ("locked", "market", "claim", "deadline")]
+    return hashlib.sha256(json.dumps(fields, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+
+
+def issued_scorecard_rows(root, commit, earliest_locked, tracks):
+    raw = raw_git(root, commit, SCORE)
+    matched = {}
+    markets = {"A股": "a_share", "港股": "hk_stock", "美股": "us_stock"}
+    for row in parse_card(raw.decode()):
+        if row["locked"] < earliest_locked:
+            continue
+        ref = {"commit": commit, "path": SCORE, "line": row["line"],
+               "source_sha256": hashlib.sha256(raw).hexdigest()}
+        track = tracks.get(markets.get(row["market"].replace(" ", "")), {})
+        starts = {r["window_start"] for r in track.get("rules", []) if r["source_quote"] == row["claim"]}
+        if len(starts) == 1:
+            ref["window_start"] = starts.pop()
+        matched[scorecard_key(row)] = ref
+    return matched
+
+
+def rolling_scorecard(root):
+    folder = root / "research/baselines/4be3076"
+    evidence = json.loads((folder / "first-publications.json").read_bytes())
+    receipts = dict(evidence["deployments"])
+    first = dict(evidence["scorecard_rows"])
+    for path in sorted((root / "equity/state/editorial_forecasts").glob("*/deployment.json")):
+        receipt = json.loads(path.read_bytes())
+        receipts[receipt["commit"]] = receipt
+        for key, ref in receipt.get("scorecard_rows", {}).items():
+            if key not in first or instant(receipt["public_at"]) < instant(receipts[first[key]["commit"]]["public_at"]):
+                first[key] = ref
+    study = json.loads((root / OUTPUT).read_bytes())
+    history = {scorecard_key(row): row for row in study["scorecard"]}
+    rows = []
+    for row in parse_card((root / SCORE).read_text(encoding="utf-8")):
+        key = scorecard_key(row)
+        ref = first.get(key)
+        fixed = history.get(key)
+        start = (ref or {}).get("window_start") or (fixed or {}).get("first_component_at")
+        deadline = datetime.fromisoformat(row["deadline"]).replace(tzinfo=CST)
+        public = instant(receipts[ref["commit"]]["public_at"]) if ref else None
+        seconds_late = int((public - deadline).total_seconds()) if public and public >= deadline else None
+        if seconds_late is not None:
+            timing = f"事后公开，晚 {seconds_late // 60} 分 {seconds_late % 60} 秒"
+        elif not public:
+            timing = "首发凭证待证"
+        elif not start:
+            timing = "公开时点已核，观察窗口起点待证"
+        elif public >= instant(start):
+            timing = "公开时已有观察事项发生"
+        else:
+            timing = "首项观察前已公开"
+        scored = any(tag in row["label"] for tag in ("✅", "⚠", "❌"))
+        rows.append({**row, "publication": public, "timing": timing, "fixed": bool(fixed),
+                     "eligible": scored and timing == "首项观察前已公开", "source": ref,
+                     "proof": receipts[ref["commit"]]["proof"] if ref else ""})
+    return rows, study
+
+
+def render_rolling_scorecard(root):
+    from html import escape
+    def prose(value):
+        return escape(re.sub(r"[\x60]|\*\*", "", value))
+    rows, study = rolling_scorecard(root)
+    state = json.loads((root / "equity/state/market_state.json").read_bytes())
+    receipt_path = root / "equity/state/edition_research" / state["edition_id"] / "check-public.json"
+    checked = "待当班回执"
+    if receipt_path.is_file():
+        attempt = json.loads(receipt_path.read_bytes())["attempts"][-1]
+        checked = instant(attempt["finished_at"]).astimezone(CST).strftime("%Y-%m-%d %H:%M:%S")
+    covered = sum(row["fixed"] for row in rows)
+    eligible = [row for row in rows if row["eligible"]]
+    parts = []
+    for row in rows:
+        original = row["source"]
+        if original:
+            url = f'{GITHUB}/blob/{original["commit"]}/{SCORE}#L{original["line"]}'
+            public = row["publication"].astimezone(CST).strftime("%Y-%m-%d %H:%M:%S")
+            evidence = f'<a href="{url}">首发原句</a> · <a href="{escape(row["proof"], quote=True)}">{public}</a>'
+        else:
+            evidence = "待证"
+        parts.append(f'<tr><td>{escape(row["locked"])} {escape(row["market"])}</td>'
+                     f'<td>{prose(row["claim"])}</td><td>{escape(row["deadline"])}</td>'
+                     f'<td>{evidence}</td><td>{escape(row["timing"])}</td>'
+                     f'<td>{prose(row["conclusion"])}</td></tr>')
+    gold = json.loads((root / "research/baselines/4be3076/gold-outcomes.json").read_bytes())
+    groups = defaultdict(list)
+    unreviewed = 0
+    for line in (root / "gold/daily/SCORECARD.md").read_text(encoding="utf-8").splitlines():
+        cells = line.strip("|").split("|")
+        if len(cells) != 6 or not any(tag in cells[4] for tag in ("✅ 兑现", "⚠️ 部分兑现", "❌ 证伪")) or not line.startswith("| **20"):
+            continue
+        record = gold.get(hashlib.sha256(line.encode()).hexdigest())
+        if not record:
+            unreviewed += 1
+            continue
+        groups[tuple(record[k] for k in ("observation_date", "market", "target"))].append(record["line"])
+    group_text = []
+    base = "4be307669227df9aa51eccd3824838b6f0ad988f"
+    for (day, market, target), lines in sorted(groups.items()):
+        links = "、".join(f'<a href="{GITHUB}/blob/{base}/gold/daily/SCORECARD.md#L{n}">{n}</a>' for n in lines)
+        group_text.append(f'<li>{day} · {market} · {target}，{len(lines)} 条（原账行 {links}）。</li>')
+    return ('<section class="factor-section" id="publication-timing"><h2>首发时间与可计分样本</h2>'
+            f'<p>固定研究样本截至北京时间 {instant(study["as_of"]).astimezone(CST):%Y-%m-%d %H:%M}，'
+            f'原清单 {len(study["scorecard"])} 条，当班回放结束于 {checked}。滚动人工账 {len(rows)} 条，'
+            f'其中 {len(rows)-covered} 条未按原句与固定样本匹配。</p>'
+            f'<p>以逐条可查的公开时间、观察起点和已评分终值为条件，公开事前分母为 {len(eligible)} 条，'
+            f'其中原刊标为完全兑现 {sum("✅" in r["label"] for r in eligible)} 条。其余保留原刊成绩及待核原因。</p>'
+            '<details><summary>逐条查看首发原句、北京时间与验真结果</summary><div class="table-wrap">'
+            '<table><thead><tr><th>锁定时间及市场</th><th>原判断</th><th>验真截止</th><th>首发依据</th>'
+            '<th>公开时序</th><th>终值与复盘</th></tr></thead><tbody>' + "".join(parts) + '</tbody></table></div></details>'
+            f'<h3>黄金刊次与终值观察组</h3><p>已核 {sum(map(len, groups.values()))} 条刊次判断，按观察日期、'
+            f'市场和目标归入 {len(groups)} 组。另有 {unreviewed} 条已评分记录待核分组。各组仍可能相关，'
+            '小样本不足以推断长期命中率。</p><details><summary>查看终值组与各次原刊记录</summary><ul>'
+            + "".join(group_text) + '</ul></details></section>')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(

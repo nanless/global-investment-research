@@ -3,11 +3,21 @@
 from __future__ import annotations
 
 import math
+import json
+from contextlib import ExitStack
+from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import random
+from statistics import NormalDist
+from unittest.mock import patch
 import unittest
+
+from scripts.site_builder.realtime_eval_panel import render_realtime_eval_panel
 
 from scripts import run_realtime_evaluation
 from scripts.models_v2 import (
+    ashare_valuation,
     macro_alloc_v2,
     multifactor_ridge,
     non_equity_v2,
@@ -64,6 +74,12 @@ class ModelsV2Tests(unittest.TestCase):
 
         cone = risk_cones.walkforward_conformal_risk_cone(bars, horizon=5, min_train=60)
         self.assertGreater(cone["evaluation"]["samples"], 100)
+        overlay = risk_cones.walkforward_conformal_risk_cone(bars, horizon=5, implied_vol_ann_pct=45)
+        self.assertEqual(overlay["evaluation"], cone["evaluation"])
+        self.assertEqual(overlay["live_overlay"]["samples"], 0)
+        self.assertEqual(overlay["base_forecast_ann_vol_pct"], cone["forecast_ann_vol_pct"])
+        self.assertEqual(overlay["live_overlay"]["base_cone_return_pct"], cone["cone_return_pct"])
+        self.assertNotEqual(overlay["forecast_ann_vol_pct"], cone["forecast_ann_vol_pct"])
         q = cone["cone_return_pct"]
         self.assertLess(q["p05"], q["p10"])
         self.assertLess(q["p10"], q["p50"])
@@ -74,19 +90,131 @@ class ModelsV2Tests(unittest.TestCase):
         self.assertGreaterEqual(cone["evaluation"]["coverage_80_pct"], 65.0)
         self.assertLessEqual(cone["evaluation"]["coverage_80_pct"], 95.0)
 
-        # Strict zero-lookahead invariance: truncating after `cut` produces identical live forecast
-        # regardless of extreme shocks injected after `cut`!
+        # Change the suffix in the full walk-forward run. Compare the predictions actually
+        # scored at every origin available in the prefix run, including overlapping outcomes.
         cut = 160
-        cone_clean = risk_cones.walkforward_conformal_risk_cone(bars[:cut], horizon=5, min_train=60)
         mutated = [list(b) for b in bars]
-        for j in range(cut, len(mutated)):
-            mutated[j][1] *= 3.0
-            mutated[j][2] *= 3.5
-            mutated[j][3] *= 2.5
-            mutated[j][4] *= 3.0
-        cone_prefix_from_mutated = risk_cones.walkforward_conformal_risk_cone(mutated[:cut], horizon=5, min_train=60)
-        self.assertEqual(cone_clean["cone_return_pct"], cone_prefix_from_mutated["cone_return_pct"])
-        self.assertEqual(cone_clean["forecast_h_vol_pct"], cone_prefix_from_mutated["forecast_h_vol_pct"])
+        for bar in mutated[cut:]:
+            bar[1:5] = [value * 3 for value in bar[1:5]]
+
+        def scored_quantiles(data):
+            calls = []
+            def score(y, quantiles):
+                calls.append(dict(quantiles))
+                return scoring.crps_from_quantiles(y, quantiles)
+            with patch.object(risk_cones, "crps_from_quantiles", side_effect=score):
+                risk_cones.walkforward_conformal_risk_cone(data, horizon=5)
+            return calls
+
+        prefix = scored_quantiles(bars[:cut])
+        self.assertGreater(len(prefix), 30)
+        self.assertEqual(prefix, scored_quantiles(bars)[:len(prefix)])
+        self.assertEqual(prefix, scored_quantiles(mutated)[:len(prefix)])
+
+    def test_identical_model_and_gaussian_baseline_have_zero_loss_difference(self):
+        for mu, sigma in [(0, 1), (4.1, 0.3), (-1, 0)]:
+            q = {p: mu + sigma * NormalDist().inv_cdf(p) for p in risk_cones.QUANTILE_LEVELS}
+            for y in (-5, -0.1, 0, 2, 10):
+                self.assertEqual(scoring.crps_from_quantiles(y, q), scoring.gaussian_quantile_score(y, mu, sigma))
+
+    def test_fsci_coverage_and_correlation_states(self):
+        for corr, label in [(None, "待核"), (-0.1, "负相关"), (0, "相关为零"), (0.2, "弱正相关"), (0.35, "对冲可能减弱")]:
+            with self.subTest(corr=corr):
+                fsci = macro_alloc_v2.compute_fsci_7factor(eq_bond_corr_20d=corr)
+                self.assertIsNone(fsci["fsci_score_0_100"])
+                self.assertEqual(fsci["regime"], "insufficient_data")
+                self.assertIn(label, render_realtime_eval_panel({"fsci_7factor": fsci}))
+
+    def test_real_estimate_does_not_turn_effr_or_ux2_into_another_observation(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "equity/state/klines").mkdir(parents=True)
+            (root / "gold").mkdir()
+            (root / "equity/state/market_state.json").write_text('{"edition_id":"test"}')
+            (root / "equity/state/klines/core.json").write_text('{"series":{}}')
+            gold = {"sofr_pct": 4.2, "effr_pct": 4.0, "vix_close": 21, "vix_ux2_settle": 25}
+            (root / "gold/data_snapshot.json").write_text(json.dumps(gold))
+            report = run_realtime_evaluation.run_evaluation(root, include_ashare_panoramic=False, include_global_all_assets=False)
+            fsci = report["fsci_7factor"]
+            self.assertEqual(fsci["sofr_minus_effr_bp_separate_reference"], 20)
+            self.assertIn("funding_sofr_iorb", fsci["missing_components"])
+            self.assertIn("vol_term_stress", fsci["missing_components"])
+            self.assertIsNone(fsci["fsci_score_0_100"])
+
+    def test_pair_windows_age_independently_and_require_twenty_returns(self):
+        def series(days, power):
+            return {"bars": [[f"2026-01-{i:02}", 0, 0, 0, 10 + i ** power] for i in range(1, days + 1)]}
+        dataset = {"idx_SPX": series(28, 2), "cmd_XAU": series(28, 1), "rate_US10Y": series(26, 3)}
+        gold = run_realtime_evaluation._equity_pair_window(dataset, "cmd_XAU")
+        self.assertEqual((gold["samples"], gold["end_date"]), (20, "2026-01-28"))
+        self.assertEqual(run_realtime_evaluation._equity_pair_window(dataset, "rate_US10Y")["end_date"], "2026-01-26")
+        dataset["rate_US10Y"] = series(17, 3)
+        self.assertIsNone(run_realtime_evaluation._equity_pair_window(dataset, "rate_US10Y")["correlation"])
+        self.assertEqual(run_realtime_evaluation._equity_pair_window(dataset, "cmd_XAU"), gold)
+
+    def test_satellite_inputs_and_retail_quotes_distinguish_scenarios(self):
+        from scripts.models_v2.global_satellite_valuation import _compute_bespoke_index_valuation
+        from scripts.models_v2.channel_scorer_v2 import _deposit_rate_inputs
+
+        empty = _compute_bespoke_index_valuation("TOPIX", {}, {})
+        self.assertEqual(empty["estimate_type"], "scenario")
+        self.assertTrue(all(row["kind"] == "assumption" for row in empty["input_basis"].values()))
+        inputs = {"index_valuations": {"TOPIX": {
+            "fwd_pe": 18, "field_evidence": {"fwd_pe": {"source": "published_index_data", "as_of": "2024-01-15"}},
+        }}}
+        updated = _compute_bespoke_index_valuation("TOPIX", {}, inputs)
+        self.assertEqual(updated["input_basis"]["fwd_pe"]["kind"], "observation")
+        self.assertNotEqual(updated["base_mispricing_pct"], empty["base_mispricing_pct"])
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "equity/state/multi_asset_channels.json"
+            path.parent.mkdir(parents=True)
+            self.assertEqual(_deposit_rate_inputs(root, date(2024, 1, 20))["usd_retail_dep_pct"]["kind"], "assumption")
+            path.write_text(json.dumps({"as_of_date": "2024-01-15", "channels": [
+                {"products": [{"code": "外资法人行", "metric": "2.1%–3.0%"}]}
+            ]}), encoding="utf-8")
+            rate = _deposit_rate_inputs(root, date(2024, 1, 20))["usd_retail_dep_pct"]
+            self.assertEqual((rate["kind"], rate["as_of"], rate["value"]), ("catalogue_reference", "2024-01-15", 2.1))
+            self.assertEqual(_deposit_rate_inputs(root, date(2024, 1, 10))["usd_retail_dep_pct"]["kind"], "assumption")
+
+    def test_ashare_panorama_consumes_only_frozen_dependencies_for_past_cutoff(self):
+        from scripts import freeze_research_inputs as frozen
+
+        cutoff = "2024-01-15T10:00:00+08:00"
+        archive = {
+            "source_sha256": {"core_klines": "a" * 64},
+            "inputs": {k: {"read_from": k} for k in (
+                "market_state", "core_klines", "etf_onshore_klines", "etf_crossborder_klines",
+                "stocks_a_klines", "stock_challenger", "deep_dossiers",
+            )},
+        }
+        frozen_state = {
+            "edition_id": "2024-01-15_0730", "as_of_date": "2024-01-15", "as_of_cst": cutoff,
+            "gold_locked": True, "active_nodes": [], "global_event_count": 0,
+            "disclosure_parsed_count": 0, "quant_metrics": {},
+        }
+        with TemporaryDirectory() as directory, ExitStack() as context:
+            root = Path(directory)
+            state = root / "equity/state/market_state.json"
+            state.parent.mkdir(parents=True)
+            state.write_text(json.dumps({"as_of_cst": "2024-01-16T10:00:00+08:00"}))
+            lookup = context.enter_context(patch.object(frozen, "replay_inputs", return_value=archive))
+            active = context.enter_context(patch.object(ashare_valuation, "build_active_causal_state", return_value=frozen_state))
+            for name in ("_evaluate_31_sectors", "_evaluate_12_indices", "_evaluate_116_onshore_etfs"):
+                context.enter_context(patch.object(ashare_valuation, name, return_value=[]))
+            stocks = context.enter_context(patch.object(ashare_valuation, "_evaluate_76_ashare_stocks", return_value=[]))
+            report = ashare_valuation.evaluate_ashare_panoramic(root, as_of_override=cutoff, include_backtest=False)
+            self.assertEqual(report["input_sha256"], archive["source_sha256"])
+            self.assertIs(active.call_args.kwargs["historical_inputs"], archive)
+            self.assertEqual(stocks.call_args.args[1:4], tuple(archive["inputs"][key] for key in (
+                "stock_challenger", "deep_dossiers", "stocks_a_klines",
+            )))
+            archive["inputs"]["deep_dossiers"] = None
+            with self.assertRaisesRegex(ValueError, "deep_dossiers"):
+                ashare_valuation.evaluate_ashare_panoramic(root, as_of_override=cutoff, include_backtest=False)
+            lookup.return_value = None
+            with self.assertRaisesRegex(ValueError, "没有完整封存"):
+                ashare_valuation.evaluate_ashare_panoramic(root, as_of_override=cutoff, include_backtest=False)
 
     def test_short_term_signals_pead_flow_and_sync_inav_tar(self) -> None:
         pead = short_term_signals.score_pead_event(

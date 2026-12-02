@@ -60,7 +60,7 @@ from .risk_cones import (
     _blended_conformal_quantiles,
     walkforward_conformal_risk_cone,
 )
-from .scoring import crps_from_quantiles, crps_gaussian, diebold_mariano
+from .scoring import crps_from_quantiles, gaussian_quantile_score, diebold_mariano
 
 
 # ---------------------------------------------------------------------------
@@ -1231,7 +1231,7 @@ def _pit_backtest_rate_or_spread(
                 q_z, _ = _blended_conformal_quantiles(wz, horizon=h, aci_scale=aci_scale * finite_scale)
                 q_map = {q: pred_delta + q_z[q] * sigma_h for q in QUANTILE_LEVELS}
                 cm = crps_from_quantiles(actual_delta, q_map)
-                cb = crps_gaussian(actual_delta, 0.0, iid_sigma_h)
+                cb = gaussian_quantile_score(actual_delta, 0.0, iid_sigma_h)
                 crps_mod.append(cm)
                 crps_rw.append(cb)
                 hit80_flag = q_map[0.10] <= actual_delta <= q_map[0.90]

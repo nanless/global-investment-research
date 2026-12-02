@@ -943,9 +943,9 @@
       '<button type="button" class="kline-chip kline-color-toggle" data-kl-color="1" title="切换涨跌配色习惯">红涨绿跌</button>' +
       "</div>" +
       "</div>" +
-      '<div class="kline-readout" data-kl="readout">加载 K 线行情中…</div>' +
+      '<div class="kline-readout" data-kl="readout" aria-live="off" aria-atomic="true">加载 K 线行情中…</div>' +
       '<div class="kline-stage" data-kl="stage" style="height:' + heightPx + 'px;">' +
-      '<canvas class="kline-canvas-base" data-kl="base" role="img" aria-label="交互式 K 线价格与技术指标图表"></canvas>' +
+      '<canvas class="kline-canvas-base" data-kl="base" tabindex="0" role="img" aria-label="交互式 K 线，使用左右方向键逐日读数"></canvas>' +
       '<canvas class="kline-canvas-overlay" data-kl="overlay" aria-hidden="true"></canvas>' +
       '<div class="kline-empty-overlay" data-kl="empty" hidden></div>' +
       "</div>" +
@@ -1837,6 +1837,7 @@
     }
 
     function showEmpty(msg) {
+      baseCanvas.setAttribute("aria-label", "K线图：" + msg);
       state.errorMsg = msg;
       if (emptyEl) {
         emptyEl.hidden = false;
@@ -1864,7 +1865,7 @@
         : opts.mode === "compact"
         ? "拖拽平移 · Ctrl/⌘+滚轮或点击＋/−缩放 · 手机端长按查价"
         : "拖拽平移 · 滚轮/双指缩放 · 点击或长按查看逐日价量";
-      footEl.textContent = attribution + " · 共 " + state.bars.length + " 根日线｜" + hint;
+      footEl.textContent = attribution + " · 共 " + state.bars.length + " 根日线｜" + hint + " · 键盘左右键逐日，Home/End 至首末日";
     }
 
     function load(symbolId, extraMeta) {
@@ -1885,6 +1886,7 @@
       renderDiagnosisBlock();
       updateReadout(-1);
 
+      baseCanvas.setAttribute("aria-label", "正在加载 K 线");
       const reqSym = state.symbolId;
       const requestNumber = ++state.loadRequest;
       return loadSeries(reqSym, opts.basePath).then(function (res) {
@@ -1910,7 +1912,7 @@
         renderDiagnosisBlock();
         if (baseCanvas && res.meta) {
           const lastB = res.bars[res.bars.length - 1];
-          const lbl = (res.meta.name || res.meta.code || "") + (lastB ? (" 最新 " + fmtPrice(lastB.c, res.meta.unit) + " (" + lastB.d + ")") : "");
+          const lbl = (res.meta.name || res.meta.code || "") + (lastB ? (" 最新 " + fmtPrice(lastB.c, res.meta.unit) + " (" + lastB.t + ")") : "");
           baseCanvas.setAttribute("aria-label", "K线图：" + lbl);
         }
         applyTimeframe(state.timeframe >= 0 ? state.timeframe : 66);
@@ -1968,6 +1970,25 @@
       const raw = Math.floor((x - L.padL) / L.step) + L.startIdx;
       return Math.max(L.startIdx, Math.min(L.endIdx, raw));
     }
+
+    baseCanvas.addEventListener("focus", function () {
+      readoutEl.setAttribute("aria-live", "polite");
+    });
+    baseCanvas.addEventListener("blur", function () {
+      readoutEl.setAttribute("aria-live", "off");
+    });
+    baseCanvas.addEventListener("keydown", function (e) {
+      if (!["Home", "End", "ArrowLeft", "ArrowRight"].includes(e.key) || !state.bars.length) return;
+      e.preventDefault();
+      const last = state.bars.length - 1;
+      const current = state.hoverIdx < 0 ? last : state.hoverIdx;
+      const next = e.key === "Home" ? 0 : e.key === "End" ? last :
+        Math.max(0, Math.min(last, current + (e.key === "ArrowLeft" ? -1 : 1)));
+      state.hoverIdx = next;
+      state.hoverY = -1;
+      state.viewStart = Math.max(0, Math.min(next, Math.max(state.viewStart, next - state.viewCount + 1)));
+      drawAll();
+    });
 
     baseCanvas.addEventListener("mousedown", function (e) {
       if (!state.layout) return;
@@ -2357,16 +2378,7 @@
 
     function getWatchSet() {
       if (window.GIRWatchlist && typeof window.GIRWatchlist.getAll === "function") {
-        const set = new Set();
-        window.GIRWatchlist.getAll().forEach(function (w) {
-          if (w.klineId) set.add(w.klineId);
-          if (w.id) set.add(w.id);
-          if (w.code) {
-            set.add("stk_" + w.code);
-            set.add("etf_" + w.code);
-          }
-        });
-        return set;
+        return new Set(window.GIRWatchlist.getAll().map(function (w) { return w.klineId; }));
       }
       return new Set();
     }
@@ -2374,7 +2386,7 @@
     function groupMatches(item, grp, watchSet) {
       if (grp === "all") return true;
       if (grp === "watchlist") {
-        return watchSet.has(item.id) || (item.dossier_key && watchSet.has(item.dossier_key)) || (item.code && (watchSet.has("stk_" + item.code) || watchSet.has("etf_" + item.code)));
+        return watchSet.has(item.id);
       }
       if (grp === "non_us_global") {
         return item.group === "global_index" || item.group === "non_us_global" || nonUsSet.has(item.id);
@@ -2469,6 +2481,8 @@
         const isAct = b.getAttribute("data-chart-group") === activeGroup && tokens.length === 0;
         b.classList.toggle("active", isAct);
         b.setAttribute("aria-selected", isAct ? "true" : "false");
+        b.tabIndex = b.dataset.chartGroup === activeGroup ? 0 : -1;
+        if (isAct) listEl.setAttribute("aria-labelledby", b.id);
       });
       if (countEl) {
         countEl.textContent = "共 " + filtered.length + " 项标的";
@@ -2638,7 +2652,15 @@
       });
     });
 
-    groupBtns.forEach(function (btn) {
+    groupBtns.forEach(function (btn, index) {
+      btn.addEventListener("keydown", function (e) {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+        e.preventDefault();
+        const target = e.key === "Home" ? 0 : e.key === "End" ? groupBtns.length - 1 :
+          (index + (e.key === "ArrowRight" ? 1 : -1) + groupBtns.length) % groupBtns.length;
+        groupBtns[target].focus();
+        groupBtns[target].click();
+      });
       btn.addEventListener("click", function () {
         activeGroup = btn.getAttribute("data-chart-group") || "a_index";
         searchQ = "";

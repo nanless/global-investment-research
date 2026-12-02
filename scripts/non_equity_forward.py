@@ -7,6 +7,7 @@ from datetime import datetime
 from hashlib import sha256
 import json
 from pathlib import Path
+from statistics import mean
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
@@ -406,6 +407,47 @@ def resolve(root):
         return added
 
 
+def physical_gold_trial(rows, known_at=None):
+    """Compare the frozen paired forecasts, weighting complete target dates equally."""
+    if known_at is not None and (known_at.tzinfo is None or known_at.utcoffset() is None):
+        raise ValueError("黄金基金试验的复核截点需要时区")
+    groups = {}
+    last_receipt = None
+    for row in rows:
+        if row["exposure"] not in {"实物黄金敞口", "实物黄金担保证券"}:
+            continue
+        registered = datetime.fromisoformat(row["registered_at"])
+        if known_at is not None and registered > known_at:
+            continue
+        last_receipt = max(last_receipt, registered) if last_receipt else registered
+        bucket = groups.setdefault(row["target_day"], {"registered": 0, "errors": [], "receipts": set(), "codes": []})
+        bucket["registered"] += 1
+        bucket["codes"].append(row["code"])
+        bucket["receipts"].add((row["registration_path"], row["source_sha256"]))
+        outcome = row["outcome"]
+        if outcome is None or (known_at is not None and datetime.fromisoformat(row["recorded_at"]) > known_at):
+            continue
+        last_receipt = max(last_receipt, datetime.fromisoformat(row["recorded_at"]))
+        bucket["errors"].append((outcome["absolute_error_pp"], outcome["baseline_error_pp"]))
+    dates = []
+    for day, group in sorted(groups.items()):
+        errors = group["errors"]
+        complete = len(errors) == group["registered"]
+        dates.append({
+            "target_day": day, "registered": group["registered"], "settled": len(errors),
+            "codes": sorted(group["codes"]), "receipts": sorted(group["receipts"]),
+            "model_mae_pp": mean(e[0] for e in errors) if complete else None,
+            "baseline_mae_pp": mean(e[1] for e in errors) if complete else None,
+        })
+    complete = [row for row in dates if row["model_mae_pp"] is not None]
+    return {
+        "dates": dates, "complete_days": len(complete),
+        "last_receipt": last_receipt.isoformat() if last_receipt else None,
+        "model_mae_pp": mean(row["model_mae_pp"] for row in complete) if complete else None,
+        "baseline_mae_pp": mean(row["baseline_mae_pp"] for row in complete) if complete else None,
+    }
+
+
 def load_verified(root):
     rows = []
     cache = {}
@@ -416,6 +458,10 @@ def load_verified(root):
             rec = recheck_registration(root, path, cache)
             reg_hash = file_hash(path.read_bytes())
             joined_cache = {}
+            exposures = {
+                row["code"]: row["exposure"] for row in cache[rec["input_sha256"]]["rows"]
+                if row["venue"] == rec["venue"]
+            }
             for e in rec["entries"]:
                 dst = (
                     root
@@ -475,12 +521,17 @@ def load_verified(root):
                         "base_day": rec["base_day"],
                         "target_day": rec["target_day"],
                         "registered_at": rec["registered_at"],
+                        "exposure": exposures[e["code"]],
+                        "registration_path": path.relative_to(root).as_posix(),
+                        "source_sha256": rec["input_sha256"],
+                        "recorded_at": receipt["recorded_at"] if outcome is not None else None,
                         "outcome": outcome,
                     }
                 )
         if set((root / DIR / "outcomes").glob("*/*/*.json")) - known:
             raise ValueError("到期记录缺少对应的首发判断")
-    return {"rows": rows, "settled": sum(r["outcome"] is not None for r in rows)}
+    return {"rows": rows, "settled": sum(r["outcome"] is not None for r in rows),
+            "physical_gold": physical_gold_trial(rows)}
 
 
 if __name__ == "__main__":

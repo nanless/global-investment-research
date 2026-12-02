@@ -11,8 +11,10 @@ import re
 
 
 if __package__:
+    from .gir_core.calendars import target_open
     from .source_links import is_https_source
 else:
+    from gir_core.calendars import target_open
     from source_links import is_https_source
 
 
@@ -79,8 +81,8 @@ def _fx_three_day_change(rules: dict, cutoff_text: str | None) -> tuple[float | 
         return missing
     try:
         zone = ZoneInfo(zone_name)
-        cutoff = datetime.fromisoformat(cutoff_text)
-        available = datetime.fromisoformat(evidence.get("available_at"))
+        cutoff = datetime.fromisoformat((cutoff_text or "").replace("Z", "+00:00"))
+        available = datetime.fromisoformat((evidence.get("available_at") or "").replace("Z", "+00:00"))
     except (TypeError, ValueError, ZoneInfoNotFoundError):
         return missing
     if cutoff.tzinfo is None or available.tzinfo is None or available > cutoff:
@@ -93,6 +95,11 @@ def _fx_three_day_change(rules: dict, cutoff_text: str | None) -> tuple[float | 
     if closures and not is_https_source(evidence.get("calendar_url"), published_source=True, direct=True):
         return missing
     closed = set(closures)
+    is_ecb = evidence.get("source_url") == "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml"
+    if is_ecb and any(target_open(date.fromisoformat(value)) for value in closed):
+        return missing
+    if is_ecb and "received_at" in evidence and evidence["received_at"] != evidence.get("available_at"):
+        return missing
     local_cutoff = cutoff.astimezone(zone)
     fixing_time = time.fromisoformat(clock)
     day = local_cutoff.date()
@@ -100,7 +107,7 @@ def _fx_three_day_change(rules: dict, cutoff_text: str | None) -> tuple[float | 
         day -= timedelta(days=1)
     dates = []
     while len(dates) < 4:
-        if day.weekday() < 5 and day.isoformat() not in closed:
+        if (target_open(day) if is_ecb else day.weekday() < 5 and day.isoformat() not in closed):
             dates.append(day)
         day -= timedelta(days=1)
     end_day, start_day = dates[0], dates[3]
