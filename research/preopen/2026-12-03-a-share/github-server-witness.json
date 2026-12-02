@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "witness_type": "github_public_repository_actions_run",
+  "repository": "nanless/global-investment-research",
+  "server_run": {
+    "id": 46920853611,
+    "event": "workflow_dispatch",
+    "created_at": "2026-12-02T15:57:06Z",
+    "head_sha": "842cf12993116b96f19ab8f91b78b003b788518e",
+    "head_branch": "research/20261203-a-share-preopen",
+    "url": "https://api.github.com/repos/nanless/global-investment-research/actions/runs/46920853611",
+    "html_url": "https://github.com/nanless/global-investment-research/actions/runs/46920853611",
+    "path": ".github/workflows/deploy-pages.yml"
+  },
+  "published_git_objects": [
+    {
+      "path": "equity/state/challenger_trials/news_origin_registrations/b3e17e66d35ddcea2dcb9a057a86f4eabf088fee664e8f32f0480d3b9bd7fc38.json",
+      "sha256": "b3e17e66d35ddcea2dcb9a057a86f4eabf088fee664e8f32f0480d3b9bd7fc38",
+      "size": 167122,
+      "git_blob_oid": "354c924be4000aed99b0c742344ac138a0982142",
+      "public_url": "https://raw.githubusercontent.com/nanless/global-investment-research/842cf12993116b96f19ab8f91b78b003b788518e/equity/state/challenger_trials/news_origin_registrations/b3e17e66d35ddcea2dcb9a057a86f4eabf088fee664e8f32f0480d3b9bd7fc38.json"
+    },
+    {
+      "path": "equity/state/challenger_trials/news_inputs/d15e665432567f659cfc8533408610760f041fc6760ef7f1f0b9e0f3bd76730d.json",
+      "sha256": "d15e665432567f659cfc8533408610760f041fc6760ef7f1f0b9e0f3bd76730d",
+      "size": 3166,
+      "git_blob_oid": "237e00fad2025dfc323997f0683a3a3f37d879a1",
+      "public_url": "https://raw.githubusercontent.com/nanless/global-investment-research/842cf12993116b96f19ab8f91b78b003b788518e/equity/state/challenger_trials/news_inputs/d15e665432567f659cfc8533408610760f041fc6760ef7f1f0b9e0f3bd76730d.json"
+    }
+  ],
+  "checked_at": "2026-12-02T15:59:36+00:00",
+  "deadline": "2026-12-03T09:15:00+08:00",
+  "pages_public_at": null,
+  "scope": "Public research branch and its exact bytes before the deadline. Pages publication and forecast outcomes require separate evidence."
+}
