@@ -9,9 +9,9 @@ Ingests live read-only repository SSOT streams for Hong Kong Equities & Cross-Bo
   6. `policy_calendar.json` (12/04 HSTECH 30->50, 12/11 Biotech, 12/07 Part 851, 11/30 MSCI, etc.)
   7. `edition_inventory/<edition>/` + `non_equity_hk_nav/` + `etf_universe.json` (all 35 HK ETFs,
      capturing all 19 onshore live discounts -0.62%..-1.94% + 03152/02840/03081 NAVs)
-  8. ALL 16 live HKEX filings (`key.startswith("hk-stock:")`) in `edition_disclosures/<edition>/`
-     (buybacks `翌日披露報表`, NDA `01276`, maiden dividend `09888`, interim div `06030`,
-     auditor change `00939`, director/overseas notices `01038`/`01088`)
+  8. Hong Kong Exchange disclosures (`key.startswith("hk-stock:")`) in
+     `edition_disclosures/<edition>/`, including pending dividend decisions, share-capital notices,
+     and explicitly identified buybacks.
   9. Hard-block delisted ticker guard for `00011.HK`
 
 Strictly read-only on `gold/*` and `equity/state/*`; zero third-party dependencies.
@@ -64,11 +64,6 @@ else:  # pragma: no cover - script-dir top-level import
         read_cas_latest,
     )
 
-# Stocks with confirmed active share-cancellation buyback programs for `翌日披露報表` interpretation
-_ACTIVE_BUYBACK_STOCKS: frozenset[str] = frozenset(
-    {"00005.HK", "02888.HK", "00700.HK", "01299.HK", "09988.HK", "09999.HK", "09618.HK", "00823.HK", "01919.HK", "02899.HK"}
-)
-_ESOP_OFFSET_BUYBACK_STOCKS: frozenset[str] = frozenset({"01810.HK"})
 _EARNINGS_CLIFF_DAMPENED_BUYBACK: frozenset[str] = frozenset({"09992.HK"})
 
 
@@ -211,6 +206,30 @@ def load_hsahp_503d_stats(state_dir: Path, core_klines: dict[str, Any]) -> dict[
     }
 
 
+def _hk_dividend_title_status(title: str) -> str | None:
+    for clause in re.split(r"[。；;]", title):
+        if not re.search(r"股息|股利|派息|分[紅红]", clause):
+            continue
+        if re.search(
+            r"董事[會会](?:(?:[決决][議议]案|[會会][議议])(?:[的之])?)?(?:召[開开])?(?:日期|通告)"
+            r"|(?:[須须](?:待|由|[經经]|[獲获])?|[尚有]待|待).{0,22}(?:批准|[審审][議议])"
+            r"|[尚仍]未(?:[決决]定|批准|通[過过])",
+            clause,
+        ):
+            return "dividend_decision_pending"
+        proposal = re.search(r"(?:建[議议]|[擬拟]).{0,18}(?:宣派|派[發发]|派付|分派)", clause)
+        shareholders_approved = re.search(r"股[東东](?:周年)?大[會会](?:已|正式)?(?:批准|通[過过])", clause)
+        if proposal and not shareholders_approved:
+            return "dividend_decision_pending"
+        if re.search(
+            r"(?:(?:不(?:[會会]|予|再)?|未(?:有)?)(?:就.{1,26})?(?:宣派|派[發发]|派付|分派)|取消|撤回)"
+            r".{0,14}(?:股息|股利|派息|分[紅红])",
+            clause,
+        ):
+            return "dividend_no_distribution"
+    return None
+
+
 def extract_hk_disclosure_shocks(
     disclosures_payload: dict[str, Any] | None,
     as_of_date: date,
@@ -224,7 +243,8 @@ def extract_hk_disclosure_shocks(
         trading halts (`短暫停牌`), regulatory inquiries, auditor changes (`變更會計師事務所`).
       - Positive/fundamental catalysts: NDA acceptance (`藥品上市許可申請獲受理`), maiden/interim cash
         dividends (`現金股息`/`中期股息`/`利潤分配`), ESOP transfers (`非交易過戶完成`), and Next Day
-        Disclosure Return buybacks (`翌日披露報表` / `[股份購回]`).
+        Disclosure Return buybacks identified by the exchange title tag `[股份購回]`.
+      - Dividend decision dates and unlabelled Next Day Disclosure Returns are kept for review.
       - Routine notices (`董事名單`/`公司人員`/`海外監管公告`) are audited in `parsed_log` with zero
         valuation distortion so ALL 16/16 live HKEX filing stocks are cleanly tracked.
     """
@@ -290,7 +310,13 @@ def extract_hk_disclosure_shocks(
                 node_id, intensity = "COMPANY_CAPACITY_NDA_ORDER", 0.95
                 secondary = ("HK_BIOTECH_18A_BD_LICENSING", 0.70)
                 reason = f"港交所重磅研发催化：{title}"
-            elif re.search(r"有關現金股息的董事會決議案日期|首次.*現金股息|特別股息", title):
+            elif dividend_status := _hk_dividend_title_status(title):
+                category = dividend_status
+                if dividend_status == "dividend_decision_pending":
+                    reason = f"港交所披露股息审议或建议，等待决定生效：{title}"
+                else:
+                    reason = f"港交所披露不派发或撤回股息：{title}"
+            elif re.search(r"首次.*現金股息|特別股息", title):
                 category = "maiden_or_special_dividend"
                 node_id, intensity = "COMPANY_DIVIDEND_BUYBACK", 0.90
                 reason = f"港交所现金股息重磅催化：{title}"
@@ -306,28 +332,14 @@ def extract_hk_disclosure_shocks(
                 category = "profit_alert_positive"
                 node_id, intensity = "COMPANY_EARNINGS_PEAD", 0.90
             elif "翌日披露報表" in title:
-                # H2: For generic `翌日披露報表` without `[股份購回]`, ONLY emit buyback shocks for verified
-                # active buyback / ESOP-offset issuers; log unverified issuers cleanly with intensity=0.0!
-                if "股份購回" in title:
+                if title.endswith("[股份購回]"):
                     category = "next_day_disclosure_buyback"
                     node_id = "HK_BUYBACK_CANCELLATION_WAVE"
                     intensity = 0.40 if ticker in _EARNINGS_CLIFF_DAMPENED_BUYBACK else 0.75
                     reason = f"港交所翌日披露报表[股份购回]{'（受盈利断崖阻尼）' if ticker in _EARNINGS_CLIFF_DAMPENED_BUYBACK else ''}：{title}"
-                elif ticker in _ACTIVE_BUYBACK_STOCKS:
-                    category = "next_day_disclosure_buyback"
-                    node_id = "HK_BUYBACK_CANCELLATION_WAVE"
-                    intensity = 0.70 if ticker in ("00005.HK", "02888.HK") else 0.55
-                    reason = f"港交所翌日披露报表（持续回购注销计划）：{title}"
-                elif ticker in _ESOP_OFFSET_BUYBACK_STOCKS:
-                    category = "next_day_disclosure_buyback"
-                    node_id = "HK_BUYBACK_CANCELLATION_WAVE"
-                    intensity = 0.35
-                    reason = f"港交所翌日披露报表（回购与股权激励授出并存，净注销折扣计入）：{title}"
                 else:
                     category = "share_capital_change_unverified"
-                    node_id = None
-                    intensity = 0.0
-                    reason = f"港交所翌日披露报表（未标注股份购回，记作常规股本变动核验）：{title}"
+                    reason = f"港交所翌日披露报表，股本变动或股份购回待核正文：{title}"
             elif re.search(r"董事名單|公司人員|董事會會議決議|臨時股東會|章程|持有人會議|海外監管公告|英文版面", title):
                 category = "routine_notice"
 

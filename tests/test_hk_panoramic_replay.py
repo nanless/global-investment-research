@@ -9,6 +9,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from scripts import freeze_research_inputs as freeze, hk_panoramic_replay as hk_replay
+from scripts.gir_core.json_io import sha256_json
 from scripts.models_v2.hk_state_engine import build_hk_causal_state
 from scripts.models_v2.hk_valuation import evaluate_hk_panoramic
 
@@ -16,8 +17,10 @@ from scripts.models_v2.hk_valuation import evaluate_hk_panoramic
 class HongKongPanoramicReplayTest(TestCase):
     def setUp(self):
         self.repo = Path(__file__).resolve().parents[1]
-        proof = self.repo / "research/model-audits/2026-12-03-first-hk-model-replay.json"
-        self.audit = json.loads(proof.read_bytes())
+        research = self.repo / "research/model-audits"
+        self.audit = json.loads((research / "2026-12-03-first-hk-model-replay.json").read_bytes())
+        comparison = research / "2026-12-03-hk-disclosure-title-comparison.json"
+        self.comparison = json.loads(comparison.read_bytes())
         self.receipt = self.repo / self.audit["manifest"]
         self.stamp = self.audit["actual_capture_at"]
 
@@ -36,7 +39,12 @@ class HongKongPanoramicReplayTest(TestCase):
         self.assertEqual(result["replay_evidence"], state["replay_evidence"])
         self.assertEqual(result["replay_evidence"]["edition_cutoff"], self.audit["original_edition_cutoff"])
         self.assertEqual(len(result["replay_evidence"]["source_sha256"]), self.audit["source_file_count"])
-        self.assertEqual(result["coverage"], self.audit["coverage"])
+        self.assertEqual(self.comparison["before"]["coverage"], self.audit["coverage"])
+        self.assertEqual(self.comparison["before"]["panoramic_sha256"], self.audit["output_sha256"])
+        self.assertEqual(self.comparison["before"]["state_sha256"], self.audit["state_sha256"])
+        self.assertEqual(result["coverage"], self.comparison["after"]["coverage"])
+        self.assertEqual(sha256_json(result), self.comparison["after"]["panoramic_sha256"])
+        self.assertEqual(sha256_json(state), self.comparison["after"]["state_sha256"])
         self.assertEqual(result["quant_metrics"], state["quant_metrics"])
         self.assertEqual(result["as_of_cst"], freeze.instant(self.stamp).astimezone(freeze.CST).isoformat())
 

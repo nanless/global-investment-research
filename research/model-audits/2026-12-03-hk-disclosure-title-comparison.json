@@ -1,0 +1,328 @@
+{
+  "after": {
+    "buyback_node_raw_intensity": null,
+    "coverage": {
+      "active_nodes": 26,
+      "ah_pairs_covered": 30,
+      "disclosures_docs_parsed": 50,
+      "disclosures_stocks_parsed": 29,
+      "hang_seng_sectors": 12,
+      "hk_bespoke_factor_nodes": 20,
+      "hk_etfs": 35,
+      "hk_etfs_by_channel": {
+        "境内QDII": 9,
+        "境内非QDII港股通": 10,
+        "离岸港交所": 16
+      },
+      "hk_indices": 5,
+      "hk_stocks": 75,
+      "hk_total_factor_nodes": 52
+    },
+    "panoramic_sha256": "ac017986628aebc5aa5ffab0f862a31d56e5bcb83177ac246fab374c87306631",
+    "state_sha256": "c9cdeee341fbb15ec8871c543b4f576b69c5ef6b97f53e696448393a62bf4a6b"
+  },
+  "backtest_equal": true,
+  "before": {
+    "buyback_node_raw_intensity": 0.55,
+    "coverage": {
+      "active_nodes": 27,
+      "ah_pairs_covered": 30,
+      "disclosures_docs_parsed": 50,
+      "disclosures_stocks_parsed": 29,
+      "hang_seng_sectors": 12,
+      "hk_bespoke_factor_nodes": 20,
+      "hk_etfs": 35,
+      "hk_etfs_by_channel": {
+        "境内QDII": 9,
+        "境内非QDII港股通": 10,
+        "离岸港交所": 16
+      },
+      "hk_indices": 5,
+      "hk_stocks": 75,
+      "hk_total_factor_nodes": 52
+    },
+    "panoramic_sha256": "ee3b7594d3a6f3f10699ab55ce054fc6fc0623a2b8ffcb3bb67ea3c9aff78cc0",
+    "state_sha256": "6f57249c4a6ffd223f16f5724b70a08daa9b639c339babcc6d9f968d50ee015d"
+  },
+  "buyback_node": "HK_BUYBACK_CANCELLATION_WAVE",
+  "edition": "2026-12-02_1800",
+  "edition_cutoff": "2026-12-02T18:33:00+08:00",
+  "example_valuation_comparisons": [
+    {
+      "adjusted_mispricing_pct": [
+        -7.55,
+        -7.95
+      ],
+      "code": "HSCEI",
+      "section": "indices",
+      "total_val_adj_pct": [
+        -11.43,
+        -11.83
+      ],
+      "unit": "percent"
+    },
+    {
+      "adjusted_mispricing_pct": [
+        -10.52,
+        -10.84
+      ],
+      "code": "HSI",
+      "section": "indices",
+      "total_val_adj_pct": [
+        -12.57,
+        -12.89
+      ],
+      "unit": "percent"
+    },
+    {
+      "adjusted_mispricing_pct": [
+        -14.24,
+        -14.33
+      ],
+      "code": "HSTECH",
+      "section": "indices",
+      "total_val_adj_pct": [
+        -14.46,
+        -14.55
+      ],
+      "unit": "percent"
+    },
+    {
+      "adjusted_mispricing_pct": [
+        -3.68,
+        -6.32
+      ],
+      "code": "00005",
+      "section": "stocks",
+      "total_val_adj_pct": [
+        -5.56,
+        -8.2
+      ],
+      "unit": "percent"
+    },
+    {
+      "adjusted_mispricing_pct": [
+        -10.54,
+        -10.89
+      ],
+      "code": "01810",
+      "section": "stocks",
+      "total_val_adj_pct": [
+        -13.83,
+        -14.18
+      ],
+      "unit": "percent"
+    },
+    {
+      "adjusted_mispricing_pct": [
+        -5.14,
+        -6.26
+      ],
+      "code": "01919",
+      "section": "stocks",
+      "total_val_adj_pct": [
+        -9.54,
+        -10.66
+      ],
+      "unit": "percent"
+    },
+    {
+      "adjusted_mispricing_pct": [
+        -2.16,
+        -4.91
+      ],
+      "code": "02888",
+      "section": "stocks",
+      "total_val_adj_pct": [
+        -5.6,
+        -8.35
+      ],
+      "unit": "percent"
+    },
+    {
+      "adjusted_mispricing_pct": [
+        -8.4,
+        -8.68
+      ],
+      "code": "09999",
+      "section": "stocks",
+      "total_val_adj_pct": [
+        -14.07,
+        -14.35
+      ],
+      "unit": "percent"
+    }
+  ],
+  "first_replay_audit": "research/model-audits/2026-12-03-first-hk-model-replay.json",
+  "frozen_manifest_sha256": "77f3978e08c11d36fc22e0e8d467f23460cfc8bfb3a8a7112e8c599ddb11d086",
+  "frozen_replay_known_at": "2026-12-02T18:19:51.637927+00:00",
+  "index_reclassifications": [
+    {
+      "after": {
+        "category": "share_capital_change_unverified",
+        "haircut_pct": 0.0,
+        "intensity": 0.0,
+        "node_id": null
+      },
+      "before": {
+        "category": "next_day_disclosure_buyback",
+        "haircut_pct": 0.0,
+        "intensity": 0.676,
+        "node_id": "HK_BUYBACK_CANCELLATION_WAVE"
+      },
+      "index_at": "2026-12-02T16:56:00+08:00",
+      "ticker": "00005.HK",
+      "title": "翌日披露報表",
+      "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1202/2026120201102_c.pdf"
+    },
+    {
+      "after": {
+        "category": "share_capital_change_unverified",
+        "haircut_pct": 0.0,
+        "intensity": 0.0,
+        "node_id": null
+      },
+      "before": {
+        "category": "next_day_disclosure_buyback",
+        "haircut_pct": 0.0,
+        "intensity": 0.676,
+        "node_id": "HK_BUYBACK_CANCELLATION_WAVE"
+      },
+      "index_at": "2026-12-02T17:12:00+08:00",
+      "ticker": "02888.HK",
+      "title": "翌日披露報表",
+      "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1202/2026120201272_c.pdf"
+    },
+    {
+      "after": {
+        "category": "share_capital_change_unverified",
+        "haircut_pct": 0.0,
+        "intensity": 0.0,
+        "node_id": null
+      },
+      "before": {
+        "category": "next_day_disclosure_buyback",
+        "haircut_pct": 0.0,
+        "intensity": 0.531,
+        "node_id": "HK_BUYBACK_CANCELLATION_WAVE"
+      },
+      "index_at": "2026-12-02T16:30:00+08:00",
+      "ticker": "09999.HK",
+      "title": "翌日披露報表",
+      "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1202/2026120200637_c.pdf"
+    },
+    {
+      "after": {
+        "category": "share_capital_change_unverified",
+        "haircut_pct": 0.0,
+        "intensity": 0.0,
+        "node_id": null
+      },
+      "before": {
+        "category": "next_day_disclosure_buyback",
+        "haircut_pct": 0.0,
+        "intensity": 0.327,
+        "node_id": "HK_BUYBACK_CANCELLATION_WAVE"
+      },
+      "index_at": "2026-12-01T18:26:00+08:00",
+      "ticker": "01810.HK",
+      "title": "翌日披露報表",
+      "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1201/2026120102965_c.pdf"
+    },
+    {
+      "after": {
+        "category": "share_capital_change_unverified",
+        "haircut_pct": 0.0,
+        "intensity": 0.0,
+        "node_id": null
+      },
+      "before": {
+        "category": "next_day_disclosure_buyback",
+        "haircut_pct": 0.0,
+        "intensity": 0.338,
+        "node_id": "HK_BUYBACK_CANCELLATION_WAVE"
+      },
+      "index_at": "2026-12-02T17:41:00+08:00",
+      "ticker": "01810.HK",
+      "title": "翌日披露報表",
+      "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1202/2026120201503_c.pdf"
+    },
+    {
+      "after": {
+        "category": "share_capital_change_unverified",
+        "haircut_pct": 0.0,
+        "intensity": 0.0,
+        "node_id": null
+      },
+      "before": {
+        "category": "next_day_disclosure_buyback",
+        "haircut_pct": 0.0,
+        "intensity": 0.531,
+        "node_id": "HK_BUYBACK_CANCELLATION_WAVE"
+      },
+      "index_at": "2026-12-02T17:41:00+08:00",
+      "ticker": "01919.HK",
+      "title": "翌日披露報表",
+      "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1202/2026120201507_c.pdf"
+    },
+    {
+      "after": {
+        "category": "dividend_decision_pending",
+        "haircut_pct": 0.0,
+        "intensity": 0.0,
+        "node_id": null
+      },
+      "before": {
+        "category": "maiden_or_special_dividend",
+        "haircut_pct": 0.0,
+        "intensity": 0.9,
+        "node_id": "COMPANY_DIVIDEND_BUYBACK"
+      },
+      "index_at": "2026-11-30T06:04:00+08:00",
+      "ticker": "09888.HK",
+      "title": "有關現金股息的董事會決議案日期",
+      "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1130/2026113000002_c.pdf"
+    }
+  ],
+  "kind": "hong_kong_disclosure_title_model_comparison",
+  "later_pdf_receipts": [
+    {
+      "included_in_frozen_edition": false,
+      "label": "baidu-dividend-date",
+      "observation": "董事会考虑首次现金股息，若决定进行则在12月10日批准。",
+      "pages": 1,
+      "received_at": "2026-12-02T19:00:08.700246+00:00",
+      "sha256": "b390bfae7a7cb71510f12ca8dca4bbff4f37df46d542ad93636636f82a9d74d0",
+      "size": 523017,
+      "status": 200,
+      "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1130/2026113000002_c.pdf"
+    },
+    {
+      "included_in_frozen_edition": false,
+      "label": "xiaomi-next-day",
+      "observation": "12月2日回购400万股，拟注销。该报告期末已发行股数与期初相同。",
+      "pages": 8,
+      "received_at": "2026-12-02T19:00:08.492192+00:00",
+      "sha256": "467e6bc058192e6568298e4459dabed75a1f0c712d6c13f0d0a09d6183afaa7d",
+      "size": 143204,
+      "status": 200,
+      "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1202/2026120201503_c.pdf"
+    },
+    {
+      "included_in_frozen_edition": false,
+      "label": "hsbc-next-day",
+      "observation": "上一批有60万股于12月1日注销。12月1日另回购150万股，列为拟注销。",
+      "pages": 8,
+      "received_at": "2026-12-02T19:00:08.501216+00:00",
+      "sha256": "69f7e54810ff678d0074f9c7dfdd2fd05b01147f53daa362d0fd598072f113e0",
+      "size": 137570,
+      "status": 200,
+      "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1202/2026120201102_c.pdf"
+    }
+  ],
+  "options": {
+    "include_backtest": false,
+    "include_live_fetch": false
+  },
+  "original_model_comparison_commit": "f7fd154046b119d8701b0e9b38b60b746ac07035"
+}
