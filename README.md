@@ -390,7 +390,7 @@ global-investment-research/
 
 ### 1. 冷启动阅读顺序与工具名映射
 
-1. **自动发现入口**：根目录 [AGENTS.md](AGENTS.md)（≤32 KiB 预算内）、黄金目录 [gold/AGENTS.md](gold/AGENTS.md)、权益目录 [equity/AGENTS.md](equity/AGENTS.md)（单源指向 [equity/GEMINI.md](equity/GEMINI.md) 与 [equity/DAILY_REPORT_SPEC.md](equity/DAILY_REPORT_SPEC.md)）。
+1. **自动发现入口**：根目录 [AGENTS.md](AGENTS.md)（当前约 48 KB，超过 Codex CLI 默认 32 KiB 截断上限，请在 `~/.codex/config.toml` 中设置 `project_doc_max_bytes = 65536` 或冷启动分段读至第 7 节结尾）、黄金目录 [gold/AGENTS.md](gold/AGENTS.md)、权益目录 [equity/AGENTS.md](equity/AGENTS.md)（单源指向 [equity/GEMINI.md](equity/GEMINI.md) 与 [equity/DAILY_REPORT_SPEC.md](equity/DAILY_REPORT_SPEC.md)）及跨 Agent 发刊与排障速查手册 **[docs/CODEX_RUNBOOK.md](docs/CODEX_RUNBOOK.md)**。
 2. **技能与经验手册**：按需读取 `.agents/skills/*/SKILL.md` 及双轨活体经验手册 [gold/daily/RSI_PLAYBOOK.md](gold/daily/RSI_PLAYBOOK.md)、[equity/state/RSI_PLAYBOOK.md](equity/state/RSI_PLAYBOOK.md)。
 3. **工具名无关映射**：历史文档与 [automations/unified-edition.prompt.md](automations/unified-edition.prompt.md) 中出现的 `write_file` / `edit_file` / `search_web` / `invoke_subagent`，在 Codex 等环境下分别直接映射为对应平台的写文件、补丁编辑、联网检索与子代理能力。
 
@@ -410,7 +410,7 @@ python3 scripts/install_sidecars.py --dry-run
 python3 scripts/build_site.py --out _site
 python3 scripts/lint_site.py _site --strict
 
-# B. 完整单班发刊闭环（需联网 + git push + gh 登录；示例为午班 YYYY-MM-DD_1130）
+# B. 完整单班发刊闭环（需联网 + git push + gh 登录；示例为午班 YYYY-MM-DD_1130，顺序严格不可颠倒）
 TOKEN=$(python3 scripts/edition_run.py begin YYYY-MM-DD_1130)
 python3 equity/lint_equity.py --plan YYYY-MM-DD_1130
 python3 scripts/publish_site.py --refresh-research collect --research-edition YYYY-MM-DD_1130
@@ -421,12 +421,15 @@ python3 gold/lint_readability.py --strict gold/daily/YYYY-MM-DD_1130_午报_黄�
 python3 scripts/edition_run.py advance "$TOKEN" equity
 python3 scripts/patch_state_dbs.py --prepend-equity-audit && python3 scripts/patch_state_dbs.py --apply
 python3 equity/lint_equity.py --strict
+# -> 先跑 edition、刷新 480+ K 线（生成时间 >= as_of_cst）并收束 close/verify 冻结研究输入
 python3 scripts/publish_site.py --refresh-research edition --research-edition YYYY-MM-DD_1130
-# -> 独立盲审 RSI（核验 --inspect review-candidate）并落盘双轨 RSI + 刷新 480+ K 线 + 收口校验
-python3 scripts/patch_state_dbs.py --append-gold-rsi && python3 scripts/patch_state_dbs.py --append-equity-rsi
 python3 scripts/fetch_kline_data.py --scope all
 python3 scripts/publish_site.py --refresh-research close --research-edition YYYY-MM-DD_1130
-# -> 推进发布、严检推送并等待 GitHub Pages 实时验收
+python3 scripts/publish_site.py --refresh-research verify --research-edition YYYY-MM-DD_1130
+# -> 再提取冻结后的 candidate_sha256 送独立只读盲审，获 APPROVE 后落盘双轨 RSI
+python3 scripts/patch_state_dbs.py --inspect review-candidate
+python3 scripts/patch_state_dbs.py --append-gold-rsi && python3 scripts/patch_state_dbs.py --append-equity-rsi
+# -> 推进发布、严检推送并等待 GitHub Pages 实时验收（详见 docs/CODEX_RUNBOOK.md）
 python3 scripts/edition_run.py advance "$TOKEN" publish
 python3 scripts/publish_site.py --edition-token "$TOKEN"
 python3 scripts/edition_run.py complete "$TOKEN"

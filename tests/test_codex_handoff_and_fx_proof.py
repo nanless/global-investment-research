@@ -42,6 +42,24 @@ class CodexHandoffAndFxProofTests(unittest.TestCase):
         self.assertIn("OpenAI Codex", readme)
         self.assertIn("equity/AGENTS.md", readme)
         self.assertIn("install_sidecars.py --dry-run", readme)
+        self.assertIn("project_doc_max_bytes = 65536", readme)
+        self.assertIn("docs/CODEX_RUNBOOK.md", readme)
+        # Ensure README documents the true non-backwards order: fetch_kline_data -> close -> review-candidate -> append-gold-rsi
+        pos_kline = readme.index("fetch_kline_data.py --scope all")
+        pos_close = readme.index("--refresh-research close")
+        pos_cand = readme.index("--inspect review-candidate")
+        pos_rsi = readme.index("--append-gold-rsi")
+        self.assertLess(pos_kline, pos_close)
+        self.assertLess(pos_close, pos_cand)
+        self.assertLess(pos_cand, pos_rsi)
+
+        root_agents = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("docs/CODEX_RUNBOOK.md", root_agents[:2000])
+        self.assertIn("project_doc_max_bytes = 65536", root_agents[:2000])
+
+        runbook = (REPO_ROOT / "docs/CODEX_RUNBOOK.md").read_text(encoding="utf-8")
+        for token in ("project_doc_max_bytes = 65536", "complete-superseded", "--inspect review-candidate", "fetch_kline_data.py --scope all"):
+            self.assertIn(token, runbook)
 
     def test_ecb_usdjpy_3d_parser_passes_market_risk_cards_exact(self):
         cutoff = "2026-12-02T13:18:00+08:00"

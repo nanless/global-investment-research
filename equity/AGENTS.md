@@ -6,7 +6,7 @@
 
 ## 1. 必读契约顺序（进入 `equity/` 时按序加载）
 
-1. 顶层单仓库编排宪章：[`../AGENTS.md`](../AGENTS.md)（三班次 `07:30 / 11:30 / 18:00` CST、三层门户架构、12 大渠道 MECE 目录、多指数优先级与 480+ K 线管线）
+1. 顶层单仓库编排宪章：[`../AGENTS.md`](../AGENTS.md)（三班次 `07:30 / 11:30 / 18:00` CST、三层门户架构、12 大渠道 MECE 目录、多指数优先级与 480+ K 线管线）与跨平台实操速查手册 [`../docs/CODEX_RUNBOOK.md`](../docs/CODEX_RUNBOOK.md)
 2. 本工作区永久宪法：[`GEMINI.md`](GEMINI.md)（黄金 SSOT 只读校验、QDII 五大制度铁律、税费与禁列代码红线、原子补丁写盘规则）
 3. 排版与 7 维研究详规：[`DAILY_REPORT_SPEC.md`](DAILY_REPORT_SPEC.md)（7 维大盘、4 篇主刊/守望刊结构、21 张矢量图、旗舰手册 5 条更新触发线）
 4. 活体避坑手册：[`state/RSI_PLAYBOOK.md`](state/RSI_PLAYBOOK.md) 与 `state/rsi_metrics.json` 最近 5 条记录
