@@ -13,6 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 MARKETS = ("gold", "a-share", "hk-stock", "us-stock")
 INPUTS = ("gold/data_snapshot.json", "equity/state/market_state.json")
+MARKET_OBSERVATIONS = "equity/state/market_observations.json"
 
 
 def git(root, *args):
@@ -71,6 +72,15 @@ def replay(checkout, out):
     return pages, checks
 
 
+def market_comparison(baseline_pages, baseline_checks, candidate_pages, candidate_checks):
+    required = ("build_site.py", "lint_site.py")
+    if any(checks.get(step) != 0 for checks in (baseline_checks, candidate_checks) for step in required):
+        return {"comparison_status": "not_comparable", "changed_markets": None}
+    return {"comparison_status": "compared", "changed_markets": [
+        market for market in MARKETS if baseline_pages[market] != candidate_pages[market]
+    ]}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", required=True, help="Reviewed local Git commit holding the frozen edition.")
@@ -90,13 +100,17 @@ def main(argv=None):
                             str(ROOT), str(checkout)], check=True)
             git(checkout, "remote", "remove", "origin")
             git(checkout, "checkout", "--quiet", "--detach", base)
-            frozen = {path: sha256((checkout / path).read_bytes()).hexdigest() for path in INPUTS}
+            observations_retained = (checkout / MARKET_OBSERVATIONS).is_file()
+            frozen_paths = (*INPUTS, MARKET_OBSERVATIONS) if observations_retained else INPUTS
+            frozen = {path: sha256((checkout / path).read_bytes()).hexdigest() for path in frozen_paths}
             edition = json.loads((checkout / INPUTS[1]).read_bytes())["edition_id"]
             if json.loads((checkout / INPUTS[0]).read_bytes())["edition_id"] != edition:
                 raise ValueError("Frozen snapshots have different editions")
             baseline_pages, baseline_checks = replay(checkout, out / "baseline")
             results = {"baseline": base, "edition_id": edition, "input_sha256": frozen,
-                       "baseline_pages": baseline_pages, "baseline_checks": baseline_checks}
+                       "baseline_market_observations_retained": observations_retained,
+                       "baseline_pages": baseline_pages, "baseline_checks": baseline_checks,
+                       "comparison_status": "recovery_only"}
             if candidate:
                 copy_implementation(ROOT, checkout, candidate)
                 results["candidate"] = candidate
@@ -108,7 +122,9 @@ def main(argv=None):
                         h.update(path + b"\0" + sha256(file.read_bytes()).digest())
                 results["candidate_implementation_sha256"] = h.hexdigest()
                 results["candidate_pages"], results["candidate_checks"] = replay(checkout, out / "candidate")
-                results["changed_markets"] = [m for m in MARKETS if results["baseline_pages"].get(m) != results["candidate_pages"].get(m)]
+                results.update(market_comparison(
+                    baseline_pages, baseline_checks, results["candidate_pages"], results["candidate_checks"],
+                ))
             changed = git(checkout, "diff", "--name-only", "--no-renames", "-z").split(b"\0")
             extra = git(checkout, "ls-files", "-o", "--exclude-standard", "-z").split(b"\0")
             if any(p and not implementation(p.decode()) for p in [*changed, *extra]):

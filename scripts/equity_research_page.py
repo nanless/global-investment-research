@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from html import escape
 import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
 if __package__:
+    from .gir_core.time_cst import parse_iso_aware
     from .providers import jpx_core30_history, kospi200_reviews, nifty50_reviews, ndx_membership_history
     from . import (
         a_share_industries,
@@ -20,11 +22,13 @@ if __package__:
         quarterly_filing_history,
     )
 else:
+    from gir_core.time_cst import parse_iso_aware
     from providers import jpx_core30_history, kospi200_reviews, nifty50_reviews, ndx_membership_history
     import a_share_industries, company_event_research, cross_market_factors, forecast_research, market_observations, quarterly_filing_history
 
 MARKETS = {"a-share": "A股", "hk-stock": "港股", "us-stock": "美股"}
 CST = timezone(timedelta(hours=8))
+TOPIX_COMPOSITION = Path("equity/state/jpx_topix_composition/2026-10-30.json")
 
 
 def esc(value):
@@ -790,11 +794,56 @@ def historical_index_reviews(root):
         return ""
     return _section("index-review-history", "全球指数历次定期审议", (
         f"<p>本表收录 {len(rows)} 条审议公告版本。调入及调出按指数提供方在该次公告中列出的证券计数；"
-        "数值为零表示公告明确确认该次无变更。完整成份、权重及两次定期审议之间的临时调整仍待独立资料核实。</p>"
+        "数值为零表示公告明确确认该次无变更。完整成份、权重及两次定期审议之间的临时调整需要逐日期核实。</p>"
         "<p>仅公布当地日期时，历史回放从该日结束后使用该资料。精确到时刻的公告保留原时区。"
         "项目实际收件时间另列，北京时间显示；如有公告与附件，取两者收齐时刻。</p>"
         + table(("指数及审议类型", "公告日期或时刻（当地）", "历史回放可用起点（当地）",
                  "实施或生效交易日（当地）", "调入", "调出", "项目收齐时刻（北京）", "官方出处"), rows)
+    ))
+
+
+def topix_composition_summary(root):
+    path = root / TOPIX_COMPOSITION
+    if not path.is_file():
+        return ""
+    doc = json.loads(path.read_bytes())
+    summary, difference, sources = doc["summary"], doc["reconciliation"], doc["sources"]
+    announced = date.fromisoformat(summary["announcement_published_on"])
+    observed = date.fromisoformat(summary["effective_and_weight_observation_date"])
+    decision = date.fromisoformat(difference["announced_on"])
+    delisted = date.fromisoformat(difference["delisted_on"])
+    planned, actual = summary["announcement_member_count"], summary["actual_member_count"]
+    total = Decimal(summary["published_weight_total_percent"])
+    if (doc["schema_version"] != 1 or doc["index"] != "TOPIX" or observed.isoformat() != path.stem
+            or not announced < decision <= delisted < observed
+            or type(planned) is not int or type(actual) is not int or actual <= 0 or planned - actual != 1
+            or not total.is_finite() or abs(total - 100) > Decimal("0.00005") * actual
+            or set(sources) != {"announcement", "weight", "delisting_decision", "delisting_confirmed"}):
+        raise ValueError("TOPIX 单日摘要与已核对口径不符")
+    receipts = {key: parse_iso_aware(source["received_at"]) for key, source in sources.items()}
+    jst = jpx_core30_history.JST
+    lower_bound = parse_iso_aware(doc["weight_next_month_update_not_before"]).astimezone(jst)
+    if (doc["weight_first_publication_time"] is not None or not observed < lower_bound.date()
+            or lower_bound > receipts["weight"]
+            or receipts["announcement"].astimezone(jst).date() < announced
+            or receipts["delisting_decision"].astimezone(jst).date() < decision
+            or receipts["delisting_confirmed"].astimezone(jst).date() < delisted):
+        raise ValueError("TOPIX 公布与收件时点不符")
+    weight_receipt = receipts["weight"].astimezone(CST).isoformat()
+    all_received = max(receipts.values()).astimezone(CST).isoformat()
+    links = [
+        link(jpx_core30_history.SOURCES["2026"][0], "JPX 定期调整公告"),
+        link("https://www.jpx.co.jp/english/markets/indices/topix/", "JPX 权重更新说明"),
+        link(sources["delisting_decision"]["url"], "JPX 退市决定"),
+    ]
+    return _section("topix-composition", "TOPIX 主指数单日成分核对", (
+        f"<p>{observed} 月末权重表实载 {actual} 个成分，{announced} 的调整公告拟纳入 {planned} 个。"
+        f"两份原件的唯一差异是证券 {esc(difference['stock_code'])}，JPX 于 {decision} 公告其在 {delisted} 退市。"
+        f"权重表公布值相加为 {total:.4f}%，按原表四位小数计算。</p>"
+        f"<p>该月末权重按规则最早于 {esc(lower_bound.isoformat())} 更新，首发时刻未证实。"
+        f"项目收到权重表的北京时间为 {esc(weight_receipt)}，四份原件收齐时刻为 {esc(all_received)}。"
+        "核对范围为所列单日，连续历史成分和权重需另有逐期资料。</p>"
+        + "<p>" + " · ".join(links) + "</p>"
     ))
 
 
@@ -831,6 +880,9 @@ def render(
     index_history = historical_index_reviews(root)
     if index_history:
         targets.append(("index-review-history", "指数调整历史"))
+    topix_composition = topix_composition_summary(root)
+    if topix_composition:
+        targets.append(("topix-composition", "TOPIX 成分核对"))
     if (root / quarterly_filing_history.FILE).is_file():
         targets.append(("quarterly-disclosures", "季度财报版本"))
     targets += [
@@ -873,6 +925,7 @@ def render(
             _companies(companies),
             quarterly_filing_history.render(root),
             index_history,
+            topix_composition,
             _events(root, events),
             _forecasts(forecasts),
             "</article>",

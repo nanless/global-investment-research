@@ -142,4 +142,4 @@ python3 scripts/edition_run.py complete "$TOKEN"
 
 ## 5. 冻结版本的离线回放与恢复预览
 
-`python3 scripts/edition_shadow.py --baseline <已验证提交> --candidate WORKTREE --out <新的仓库外目录>` 在临时本地仓库用同一批研究输入构建旧版和候选版，分别运行网页严检。用具体候选提交替换 `WORKTREE` 可重复精确的版本比较。打开两份 `site/daily/*-latest.html` 逐市场检查。`replay.json` 保存期号、输入摘要、候选实现摘要和各市场页面变化。只需恢复旧版预览时省去 `--candidate`。实际恢复上线沿原维护发布流程验证提交和公开页面，班次的历史凭证继续保留。
+`python3 scripts/edition_shadow.py --baseline <已验证提交> --candidate WORKTREE --out <新的仓库外目录>` 在临时本地仓库用同一批研究输入构建旧版和候选版，分别运行网页严检。用具体候选提交替换 `WORKTREE` 可重复精确的版本比较。打开两份 `site/daily/*-latest.html` 逐市场检查。`replay.json` 保存期号、输入摘要、市场观测原件是否留存、候选实现摘要和构建结果。两个版本均通过构建和网页严检后才比较各市场页面。旧版若没有候选所需的同期原件，保留候选失败日志和不可比较状态。不要补入后来期号的观测。只需恢复旧版预览时省去 `--candidate`。实际恢复上线沿原维护发布流程验证提交和公开页面，班次的历史凭证继续保留。

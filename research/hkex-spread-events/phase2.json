@@ -1,0 +1,396 @@
+{
+  "schema": 1,
+  "timezone": "Asia/Hong_Kong",
+  "use": "retrospective_public_evidence_only",
+  "sources": [
+    {
+      "id": "january",
+      "disclosed_date": "2026-01-09",
+      "official_ref": "CT/003/26",
+      "url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/CT00326E.pdf",
+      "received_at": "2026-12-03T01:13:45.452907+08:00",
+      "sha256": "4972d0ebf5fd919dfa0e60cc37b4310d9cc0506897e4845fdb46bd12e1b09bde",
+      "bytes": 187687,
+      "pages": 2,
+      "source_pages": [
+        1
+      ]
+    },
+    {
+      "id": "dmr-initial",
+      "disclosed_date": "2026-05-08",
+      "official_ref": "MO/DT/116/26",
+      "url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/MO_DT_116_26_e.pdf",
+      "received_at": "2026-12-03T01:13:45.347515+08:00",
+      "sha256": "7468bd89cf18ff0c70fbaba9e4ed02956008ee96ef87aa740b49ca1c3ea19cb9",
+      "bytes": 140010,
+      "pages": 2,
+      "source_pages": [
+        1
+      ]
+    },
+    {
+      "id": "dmr-delay",
+      "disclosed_date": "2026-05-29",
+      "official_ref": "MO/DT/131/26",
+      "url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/MO_DT_131_26_e.pdf",
+      "received_at": "2026-12-03T01:13:45.137539+08:00",
+      "sha256": "83212b8848253011314e753bd434a400f6e06b3d5dff0f899ac17ae09ffe5cb6",
+      "bytes": 136738,
+      "pages": 2,
+      "source_pages": [
+        1
+      ]
+    },
+    {
+      "id": "june",
+      "disclosed_date": "2026-06-24",
+      "official_ref": "CT/093/26",
+      "url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/CT09326E.pdf",
+      "received_at": "2026-12-03T01:13:45.558611+08:00",
+      "sha256": "b59fe11ddb9d3d9b888d4e6b5e0f1160e7d4630cfadaa8540a1eb4a0d354be02",
+      "bytes": 169052,
+      "pages": 2,
+      "source_pages": [
+        1
+      ]
+    },
+    {
+      "id": "july",
+      "disclosed_date": "2026-07-14",
+      "official_ref": "CT/104/26",
+      "url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/CT10426E.pdf",
+      "received_at": "2026-12-03T01:13:46.670832+08:00",
+      "sha256": "5d566577e46ea1023496d9c7c9013ebebceac75bd456cb408d9822f20784f0a8",
+      "bytes": 173674,
+      "pages": 2,
+      "source_pages": [
+        1,
+        2
+      ]
+    },
+    {
+      "id": "q3",
+      "disclosed_date": "2026-11-06",
+      "official_ref": "HKEX 2026 Q3",
+      "url": "https://www.hkex.com.hk/-/media/HKEX-Market/News/News-Release/2026/261106news/261106news_e.pdf",
+      "received_at": "2026-12-03T01:13:46.990682+08:00",
+      "sha256": "0422c3c1dabd22ab2ac1a3bf2189bd14f5ad4be4601b9c2187447d3c562a9ea9",
+      "bytes": 818392,
+      "pages": 26,
+      "source_pages": [
+        9
+      ]
+    },
+    {
+      "id": "rule-table",
+      "disclosed_date": null,
+      "official_ref": "Second Schedule",
+      "url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Rules-and-Forms-and-Fees/Rules/SEHK/Securities/Rule-Update_Rules-of-the-Exchange/046_26_SEHK_Minimum-Spreads-Reduction_e_markup.pdf",
+      "received_at": "2026-12-03T01:13:46.691263+08:00",
+      "sha256": "6e405db95f11215123bd7211cbd36eaabc85da7f76f18dac810bfdb4bdf340c7",
+      "bytes": 101904,
+      "pages": 1,
+      "source_pages": [
+        1
+      ]
+    }
+  ],
+  "event_records": [
+    {
+      "event_id": "hkex-2026-phase2-cash-tick",
+      "revision": 1,
+      "headline": "港交所暂定年中实施第二阶段价位调整",
+      "summary": "港交所完成第一阶段中期检讨，第二阶段暂定于年中左右，仍视乎市场准备及监管批准。",
+      "status": "proposed",
+      "date_cst": "2026-01-09",
+      "source_kind": "exchange",
+      "source_url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/CT00326E.pdf",
+      "published_at": "2026-01-10T00:00:00+08:00",
+      "source_publication_precision": "day",
+      "received_at": "2026-12-03T01:13:45.452907+08:00",
+      "source_id": "january",
+      "affected_markets": [
+        "hk_stock"
+      ],
+      "facts": {
+        "timing": "around_mid_2026_conditional"
+      },
+      "exposures": [
+        {
+          "instrument_id": "hk-equity-band:phase2",
+          "direction": "uncertain",
+          "horizon_sessions": 1,
+          "mechanism": "在适用的港元报价股价区间内改变最小报价单位，成交成本需另核盘口与订单。",
+          "invalidation": "证券不适用该价位表、价格超出区间，或实际盘口和成交尚无可比数据。"
+        },
+        {
+          "instrument_id": "hk-reit-band:phase2",
+          "direction": "uncertain",
+          "horizon_sessions": 1,
+          "mechanism": "适用房托也使用新最小报价单位，净租金、分派和价格方向需独立核验。",
+          "invalidation": "房托不在适用价位表或股价区间，或实测净租金与报价数据不足。"
+        }
+      ]
+    },
+    {
+      "event_id": "hkex-2026-stock-options-dmr-display",
+      "revision": 1,
+      "headline": "股票期权每日市场报告原定六月八日调整显示",
+      "summary": "港交所公布相关证券收市价从两位小数显示为三位，计划六月八日执行，股票期货和期权合约报单与成交价的规则维持原口径。",
+      "status": "scheduled",
+      "date_cst": "2026-05-08",
+      "source_kind": "exchange",
+      "source_url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/MO_DT_116_26_e.pdf",
+      "published_at": "2026-05-09T00:00:00+08:00",
+      "source_publication_precision": "day",
+      "received_at": "2026-12-03T01:13:45.347515+08:00",
+      "source_id": "dmr-initial",
+      "affected_markets": [
+        "hk_stock"
+      ],
+      "facts": {
+        "scheduled_date": "2026-06-08",
+        "old_decimals": 2,
+        "new_decimals": 3,
+        "contract_quote_rules_change": false
+      },
+      "exposures": [
+        {
+          "instrument_id": "hk-options-dmr:underlying-close",
+          "direction": "uncertain",
+          "horizon_sessions": 1,
+          "mechanism": "指定报表显示的标的证券收市价增加一位小数，合约报单与成交价的规则保持原口径。",
+          "invalidation": "报告不是指定报表，或数据字段说的是衍生品合约价格而非标的收市价。"
+        }
+      ]
+    },
+    {
+      "event_id": "hkex-2026-stock-options-dmr-display",
+      "revision": 2,
+      "headline": "股票期权日报显示延期至另行通知",
+      "summary": "港交所推迟原定六月八日的显示改动，现阶段没有替代生效日期。",
+      "status": "delayed",
+      "date_cst": "2026-05-29",
+      "source_kind": "exchange",
+      "source_url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/MO_DT_131_26_e.pdf",
+      "published_at": "2026-05-30T00:00:00+08:00",
+      "source_publication_precision": "day",
+      "received_at": "2026-12-03T01:13:45.137539+08:00",
+      "source_id": "dmr-delay",
+      "affected_markets": [
+        "hk_stock"
+      ],
+      "facts": {
+        "withdrawn_scheduled_date": "2026-06-08",
+        "scheduled_date": null,
+        "contract_quote_rules_change": false
+      },
+      "exposures": [
+        {
+          "instrument_id": "hk-options-dmr:underlying-close",
+          "direction": "uncertain",
+          "horizon_sessions": 1,
+          "mechanism": "指定报表显示的标的证券收市价增加一位小数，合约报单与成交价的规则保持原口径。",
+          "invalidation": "报告不是指定报表，或数据字段说的是衍生品合约价格而非标的收市价。"
+        }
+      ]
+    },
+    {
+      "event_id": "hkex-2026-phase2-cash-tick",
+      "revision": 2,
+      "headline": "港交所暂将第二阶段报价单位调整定于八月上旬",
+      "summary": "港交所区分衍生品报表显示调整与现金证券最小报价单位调整，后者暂定八月上旬。",
+      "status": "scheduled",
+      "date_cst": "2026-06-24",
+      "source_kind": "exchange",
+      "source_url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/CT09326E.pdf",
+      "published_at": "2026-06-25T00:00:00+08:00",
+      "source_publication_precision": "day",
+      "received_at": "2026-12-03T01:13:45.558611+08:00",
+      "source_id": "june",
+      "affected_markets": [
+        "hk_stock"
+      ],
+      "facts": {
+        "timing": "early_august_2026_tentative"
+      },
+      "exposures": [
+        {
+          "instrument_id": "hk-equity-band:phase2",
+          "direction": "uncertain",
+          "horizon_sessions": 1,
+          "mechanism": "在适用的港元报价股价区间内改变最小报价单位，成交成本需另核盘口与订单。",
+          "invalidation": "证券不适用该价位表、价格超出区间，或实际盘口和成交尚无可比数据。"
+        },
+        {
+          "instrument_id": "hk-reit-band:phase2",
+          "direction": "uncertain",
+          "horizon_sessions": 1,
+          "mechanism": "适用房托也使用新最小报价单位，净租金、分派和价格方向需独立核验。",
+          "invalidation": "房托不在适用价位表或股价区间，或实测净租金与报价数据不足。"
+        }
+      ]
+    },
+    {
+      "event_id": "hkex-2026-stock-options-dmr-display",
+      "revision": 3,
+      "headline": "股票期权日报显示重定于七月十三日",
+      "summary": "港交所重新列明指定报表显示调整日期，重申合约报单和成交价的规则不随显示改动。",
+      "status": "scheduled",
+      "date_cst": "2026-06-24",
+      "source_kind": "exchange",
+      "source_url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/CT09326E.pdf",
+      "published_at": "2026-06-25T00:00:00+08:00",
+      "source_publication_precision": "day",
+      "received_at": "2026-12-03T01:13:45.558611+08:00",
+      "source_id": "june",
+      "affected_markets": [
+        "hk_stock"
+      ],
+      "facts": {
+        "scheduled_date": "2026-07-13",
+        "old_decimals": 2,
+        "new_decimals": 3,
+        "contract_quote_rules_change": false
+      },
+      "exposures": [
+        {
+          "instrument_id": "hk-options-dmr:underlying-close",
+          "direction": "uncertain",
+          "horizon_sessions": 1,
+          "mechanism": "指定报表显示的标的证券收市价增加一位小数，合约报单与成交价的规则保持原口径。",
+          "invalidation": "报告不是指定报表，或数据字段说的是衍生品合约价格而非标的收市价。"
+        }
+      ]
+    },
+    {
+      "event_id": "hkex-2026-phase2-cash-tick",
+      "revision": 3,
+      "headline": "第二阶段最小报价单位调整目标为八月三日",
+      "summary": "港交所经监管批准写明八月三日为上线目标，公告安排八月一日测试及必要时的回退通知。",
+      "status": "scheduled",
+      "date_cst": "2026-07-14",
+      "source_kind": "exchange",
+      "source_url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/CT10426E.pdf",
+      "published_at": "2026-07-15T00:00:00+08:00",
+      "source_publication_precision": "day",
+      "received_at": "2026-12-03T01:13:46.670832+08:00",
+      "source_id": "july",
+      "affected_markets": [
+        "hk_stock"
+      ],
+      "facts": {
+        "scheduled_date": "2026-08-03",
+        "test_date": "2026-08-01"
+      },
+      "exposures": [
+        {
+          "instrument_id": "hk-equity-band:phase2",
+          "direction": "uncertain",
+          "horizon_sessions": 1,
+          "mechanism": "在适用的港元报价股价区间内改变最小报价单位，成交成本需另核盘口与订单。",
+          "invalidation": "证券不适用该价位表、价格超出区间，或实际盘口和成交尚无可比数据。"
+        },
+        {
+          "instrument_id": "hk-reit-band:phase2",
+          "direction": "uncertain",
+          "horizon_sessions": 1,
+          "mechanism": "适用房托也使用新最小报价单位，净租金、分派和价格方向需独立核验。",
+          "invalidation": "房托不在适用价位表或股价区间，或实测净租金与报价数据不足。"
+        }
+      ]
+    },
+    {
+      "event_id": "hkex-2026-stock-options-dmr-display",
+      "revision": 4,
+      "headline": "港交所确认衍生品报表显示调整已完成",
+      "summary": "七月十四日通告确认显示调整已完成。七月十三日是此前明确的日期，通告未提供实际完成分钟。",
+      "status": "effective",
+      "date_cst": "2026-07-14",
+      "source_kind": "exchange",
+      "source_url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/CT10426E.pdf",
+      "published_at": "2026-07-15T00:00:00+08:00",
+      "source_publication_precision": "day",
+      "received_at": "2026-12-03T01:13:46.670832+08:00",
+      "source_id": "july",
+      "affected_markets": [
+        "hk_stock"
+      ],
+      "facts": {
+        "scheduled_date": "2026-07-13",
+        "completion_confirmed_by": "2026-07-14",
+        "old_decimals": 2,
+        "new_decimals": 3,
+        "contract_quote_rules_change": false
+      },
+      "exposures": [
+        {
+          "instrument_id": "hk-options-dmr:underlying-close",
+          "direction": "uncertain",
+          "horizon_sessions": 1,
+          "mechanism": "指定报表显示的标的证券收市价增加一位小数，合约报单与成交价的规则保持原口径。",
+          "invalidation": "报告不是指定报表，或数据字段说的是衍生品合约价格而非标的收市价。"
+        }
+      ]
+    },
+    {
+      "event_id": "hkex-2026-phase2-cash-tick",
+      "revision": 4,
+      "headline": "港交所季报确认第二阶段于八月三日实施",
+      "summary": "港交所确认第二阶段报价单位调整已实施。此处只记录规则与生效日，个券或指数收益需另行验证。",
+      "status": "effective",
+      "date_cst": "2026-11-06",
+      "source_kind": "issuer",
+      "source_url": "https://www.hkex.com.hk/-/media/HKEX-Market/News/News-Release/2026/261106news/261106news_e.pdf",
+      "published_at": "2026-11-07T00:00:00+08:00",
+      "source_publication_precision": "day",
+      "received_at": "2026-12-03T01:13:46.990682+08:00",
+      "source_id": "q3",
+      "affected_markets": [
+        "hk_stock"
+      ],
+      "facts": {
+        "implemented_date": "2026-08-03",
+        "eligible_examples": [
+          "equity",
+          "reit",
+          "equity_warrant"
+        ],
+        "excluded_examples": [
+          "etp",
+          "debt",
+          "exchange_traded_option",
+          "structured_product"
+        ],
+        "tick_band_hkd": {
+          "lower_exclusive_hkd": "0.50",
+          "upper_inclusive_hkd": "10.00",
+          "old_hkd": "0.010",
+          "new_hkd": "0.005",
+          "effective_date": "2026-08-03"
+        }
+      },
+      "exposures": [
+        {
+          "instrument_id": "hk-equity-band:phase2",
+          "direction": "uncertain",
+          "horizon_sessions": 1,
+          "mechanism": "在适用的港元报价股价区间内改变最小报价单位，成交成本需另核盘口与订单。",
+          "invalidation": "证券不适用该价位表、价格超出区间，或实际盘口和成交尚无可比数据。"
+        },
+        {
+          "instrument_id": "hk-reit-band:phase2",
+          "direction": "uncertain",
+          "horizon_sessions": 1,
+          "mechanism": "适用房托也使用新最小报价单位，净租金、分派和价格方向需独立核验。",
+          "invalidation": "房托不在适用价位表或股价区间，或实测净租金与报价数据不足。"
+        }
+      ],
+      "supporting_source_ids": [
+        "dmr-initial",
+        "rule-table"
+      ]
+    }
+  ]
+}

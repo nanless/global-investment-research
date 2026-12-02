@@ -1,8 +1,9 @@
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from scripts.equity_research_page import historical_index_reviews
+from scripts.equity_research_page import TOPIX_COMPOSITION, historical_index_reviews, topix_composition_summary
 
 
 class HistoricalIndexReaderTests(unittest.TestCase):
@@ -32,3 +33,46 @@ class HistoricalIndexReaderTests(unittest.TestCase):
     def test_archive_without_receipts_has_no_section(self):
         with TemporaryDirectory() as folder:
             self.assertEqual(historical_index_reviews(Path(folder)), "")
+
+    def test_one_day_topix_snapshot_uses_aggregate_evidence_and_distinct_clocks(self):
+        html = topix_composition_summary(Path(__file__).resolve().parents[1])
+        for term in (
+            "2026-10-30 月末权重表实载 1668 个成分", "2026-10-07 的调整公告拟纳入 1669 个",
+            "证券 8141", "2026-10-29 退市", "100.0019%", "2026-11-30T16:20:00+09:00",
+            "首发时刻未证实", "2026-12-03T01:00:23+08:00", "2026-12-03T01:01:53+08:00",
+            "核对范围为所列单日",
+        ):
+            self.assertIn(term, html)
+        for private in ("topixweight_e.csv", "tvdivq00000030ne-att", "16:20:21", "actual_segments"):
+            self.assertNotIn(private, html)
+
+    def test_topix_snapshot_absent_or_inconsistent(self):
+        doc = json.loads((Path(__file__).resolve().parents[1] / TOPIX_COMPOSITION).read_bytes())
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.assertEqual(topix_composition_summary(root), "")
+            path = root / TOPIX_COMPOSITION
+            path.parent.mkdir(parents=True)
+            doc["constituents"] = ["unpublished-code"]
+            path.write_text(json.dumps(doc))
+            self.assertNotIn("unpublished-code", topix_composition_summary(root))
+            doc["summary"]["actual_member_count"] = 1667
+            path.write_text(json.dumps(doc))
+            with self.assertRaisesRegex(ValueError, "TOPIX 单日摘要"):
+                topix_composition_summary(root)
+
+    def test_topix_snapshot_rejects_unverified_publication_or_early_receipt(self):
+        doc = json.loads((Path(__file__).resolve().parents[1] / TOPIX_COMPOSITION).read_bytes())
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / TOPIX_COMPOSITION
+            path.parent.mkdir(parents=True)
+            for field, value in (
+                ("weight_first_publication_time", "2000-01-01T12:00:00+09:00"),
+                ("weight_next_month_update_not_before", "2026-10-30T19:00:00+09:00"),
+                ("weight_next_month_update_not_before", "2026-12-04T19:00:00+09:00"),
+            ):
+                with self.subTest(field=field, value=value):
+                    path.write_text(json.dumps({**doc, field: value}))
+                    with self.assertRaisesRegex(ValueError, "TOPIX 公布与收件时点"):
+                        topix_composition_summary(root)
