@@ -1,0 +1,176 @@
+{
+  "schema": 1,
+  "disclosure_scope": "single_fund_manager_estimate_reconciliation",
+  "fund": {
+    "symbol": "508003",
+    "name": "中金联东科创REIT",
+    "currency": "CNY",
+    "fund_units": 500000000,
+    "contract_start": "2024-10-17"
+  },
+  "sources": [
+    {
+      "id": "issuance-prospectus",
+      "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2024-09-20/508003_20240920_KZYP.pdf",
+      "disclosed_date": "2024-09-20",
+      "received_at": "2026-12-03T01:24:12.514799+08:00",
+      "sha256": "5f9e14ace04959c59487b19679a2ad48c4cce3b2e900695116e7a483fb90c157",
+      "bytes": 60516965,
+      "pages": 1387,
+      "source_pages": [
+        144,
+        318,
+        320
+      ]
+    },
+    {
+      "id": "fund-contract",
+      "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2024-10-18/508003_20241018_H6TI.pdf",
+      "disclosed_date": "2024-10-18",
+      "received_at": "2026-12-03T01:24:07.725684+08:00",
+      "sha256": "d87bd191620b019fbb67e13c8be006b9a7aa5a9757300aaeceff213c032804ac",
+      "bytes": 1270847,
+      "pages": 9,
+      "source_pages": [
+        2
+      ]
+    },
+    {
+      "id": "prospectus-update",
+      "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2025-10-21/508003_20251021_AI5M.pdf",
+      "disclosed_date": "2025-10-21",
+      "received_at": "2026-12-03T01:24:09.063304+08:00",
+      "sha256": "eca7f8dec619ce4eea5c23e0694030ef49eed124b9a6fea2740b66cbda7d3e89",
+      "bytes": 7818500,
+      "pages": 490,
+      "source_pages": [
+        312,
+        314
+      ]
+    },
+    {
+      "id": "audited-annual",
+      "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-03-31/508003_20260331_3B0V.pdf",
+      "disclosed_date": "2026-03-31",
+      "received_at": "2026-12-03T01:24:07.835322+08:00",
+      "sha256": "111accda2061df55ce78834b2d3242bee080a0db956c057c964e871cc6d70bb2",
+      "bytes": 2408287,
+      "pages": 99,
+      "source_pages": [
+        6,
+        9,
+        10,
+        28
+      ]
+    }
+  ],
+  "records": [
+    {
+      "id": "initial-2024",
+      "source_id": "issuance-prospectus",
+      "role": "initial_estimate",
+      "period_start": "2024-04-01",
+      "period_end": "2024-12-31",
+      "basis": "consolidated_fund_distributable_amount",
+      "currency": "CNY",
+      "amount_cny": "59396226.43",
+      "fund_units": 500000000
+    },
+    {
+      "id": "initial-2025",
+      "source_id": "issuance-prospectus",
+      "role": "initial_estimate",
+      "period_start": "2025-01-01",
+      "period_end": "2025-12-31",
+      "basis": "consolidated_fund_distributable_amount",
+      "currency": "CNY",
+      "amount_cny": "78381800.52",
+      "fund_units": 500000000
+    },
+    {
+      "id": "reprint-2025",
+      "source_id": "prospectus-update",
+      "role": "reprint_of_initial_estimate",
+      "period_start": "2025-01-01",
+      "period_end": "2025-12-31",
+      "basis": "consolidated_fund_distributable_amount",
+      "currency": "CNY",
+      "amount_cny": "78381800.52",
+      "fund_units": 500000000,
+      "reprints_id": "initial-2025"
+    },
+    {
+      "id": "actual-2024",
+      "source_id": "audited-annual",
+      "role": "audited_actual",
+      "period_start": "2024-10-17",
+      "period_end": "2024-12-31",
+      "basis": "consolidated_fund_distributable_amount",
+      "currency": "CNY",
+      "amount_cny": "16874357.09",
+      "fund_units": 500000000
+    },
+    {
+      "id": "actual-2025",
+      "source_id": "audited-annual",
+      "role": "audited_actual",
+      "period_start": "2025-01-01",
+      "period_end": "2025-12-31",
+      "basis": "consolidated_fund_distributable_amount",
+      "currency": "CNY",
+      "amount_cny": "80844685.49",
+      "fund_units": 500000000
+    },
+    {
+      "id": "paid-calendar-2025",
+      "source_id": "audited-annual",
+      "role": "reported_distribution",
+      "period_start": "2025-01-01",
+      "period_end": "2025-12-31",
+      "basis": "calendar_year_paid",
+      "currency": "CNY",
+      "amount_cny": "56849997.39",
+      "fund_units": 500000000
+    },
+    {
+      "id": "paid-from-2024",
+      "source_id": "audited-annual",
+      "role": "reported_distribution",
+      "period_start": "2024-10-17",
+      "period_end": "2024-12-31",
+      "basis": "prior_period_cash_paid_during_2025",
+      "currency": "CNY",
+      "amount_cny": "16849997.39",
+      "fund_units": 500000000
+    },
+    {
+      "id": "paid-from-2025",
+      "source_id": "audited-annual",
+      "role": "reported_distribution",
+      "period_start": "2025-01-01",
+      "period_end": "2025-12-31",
+      "basis": "current_period_cash_paid_during_2025",
+      "currency": "CNY",
+      "amount_cny": "40000000.00",
+      "fund_units": 500000000
+    },
+    {
+      "id": "remaining-2025",
+      "source_id": "audited-annual",
+      "role": "reported_undistributed",
+      "period_start": "2025-01-01",
+      "period_end": "2025-12-31",
+      "basis": "current_period_remaining_at_report_end",
+      "currency": "CNY",
+      "amount_cny": "40844685.49",
+      "fund_units": 500000000
+    }
+  ],
+  "actual_2025_distributable_bridge_cny": {
+    "ebitda": "88128291.10",
+    "other_adjustments": "92168390.93",
+    "receivables_and_payables": "-11670423.97",
+    "interest_and_income_tax_paid": "-3597470.50",
+    "reasonable_future_expense_reserve": "-84184102.07"
+  }
+}
