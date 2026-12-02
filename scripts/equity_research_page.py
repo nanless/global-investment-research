@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 if __package__:
     from .gir_core.time_cst import parse_iso_aware
-    from .providers import hkex_spread_event
+    from .providers import hkex_spread_event, taiwan50_reviews
     from .providers import jpx_core30_history, kospi200_reviews, nifty50_reviews, ndx_membership_history
     from . import (
         a_share_industries,
@@ -24,7 +24,7 @@ if __package__:
     )
 else:
     from gir_core.time_cst import parse_iso_aware
-    from providers import hkex_spread_event
+    from providers import hkex_spread_event, taiwan50_reviews
     from providers import jpx_core30_history, kospi200_reviews, nifty50_reviews, ndx_membership_history
     import a_share_industries, company_event_research, cross_market_factors, forecast_research, market_observations, quarterly_filing_history
 
@@ -779,6 +779,20 @@ def historical_index_reviews(root):
             add("韩国 KOSPI 200 定期调整", r["published_date"], r["public_by"],
                 "公告计划 " + r["effective_session"] + " 生效", r["added_count"], r["removed_count"], received,
                 [(notice["url"], "KRX 公告（KIF 存档）")])
+    taiwan = root / taiwan50_reviews.MANIFEST
+    taiwan_scope = ""
+    if taiwan.is_file():
+        doc = json.loads(taiwan.read_bytes())
+        taiwan50_reviews.verify_manifest(doc)
+        for r in doc["reviews"]:
+            effective = f"公告列明 {r['implementation_close_session']} 盘后实施，{r['effective_session']} 起生效"
+            add("台湾 50 定期审议", r["published_at"], r["published_at"], effective,
+                r["added_count"], r["removed_count"], r["notice"]["received_at"],
+                [(r["notice"]["url"], "TIP 公告（台交所受托机构）")])
+        taiwan_scope = (
+            "<p>台湾 50 按台北时区显示公告和实施日，以上两期为定期调入调出。"
+            "发行量加权股价指数（TAIEX）、连续成份及权重须按各自范围和授权另核。</p>"
+        )
     india = root / nifty50_reviews.FILE
     if india.is_file():
         doc = json.loads(india.read_bytes())
@@ -799,6 +813,7 @@ def historical_index_reviews(root):
         "数值为零表示公告明确确认该次无变更。完整成份、权重及两次定期审议之间的临时调整需要逐日期核实。</p>"
         "<p>仅公布当地日期时，历史回放从该日结束后使用该资料。精确到时刻的公告保留原时区。"
         "项目实际收件时间另列，北京时间显示；如有公告与附件，取两者收齐时刻。</p>"
+        + taiwan_scope
         + table(("指数及审议类型", "公告日期或时刻（当地）", "历史回放可用起点（当地）",
                  "实施或生效交易日（当地）", "调入", "调出", "项目收齐时刻（北京）", "官方出处"), rows)
     ))

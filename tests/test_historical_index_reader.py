@@ -4,12 +4,13 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from scripts.equity_research_page import TOPIX_COMPOSITION, historical_index_reviews, topix_composition_summary
+from scripts.providers import taiwan50_reviews
 
 
 class HistoricalIndexReaderTests(unittest.TestCase):
     def test_coverage_and_clocks_from_retained_manifest(self):
         html = historical_index_reviews(Path(__file__).resolve().parents[1])
-        self.assertEqual(html.count("<tr>"), 11)
+        self.assertEqual(html.count("<tr>"), 13)
         for term in ("2025-10-31", "2026-10-30", "2026-03-27 收盘实施，2026-03-30 生效</td><td>0</td><td>0",
                      "2026-02-24T00:00:00+05:30", "2024-12-13T20:00:00-05:00", "项目收齐时刻",
                      "完整成份、权重", "JPX 公告", "NSE Indices 公告", "Nasdaq 公告"):
@@ -33,6 +34,32 @@ class HistoricalIndexReaderTests(unittest.TestCase):
     def test_archive_without_receipts_has_no_section(self):
         with TemporaryDirectory() as folder:
             self.assertEqual(historical_index_reviews(Path(folder)), "")
+
+    def test_taiwan_quarterly_reviews_keep_two_clocks_and_licensed_scope(self):
+        root = Path(__file__).resolve().parents[1]
+        html = historical_index_reviews(root)
+        self.assertEqual(html.count("台湾 50 定期审议"), 2)
+        self.assertEqual(html.count("TIP 公告（台交所受托机构）"), 2)
+        for term in (
+            "2026-06-05T17:00:00+08:00</td><td>2026-06-05T17:00:00+08:00",
+            "公告列明 2026-06-18 盘后实施，2026-06-22 起生效</td><td>4</td><td>4</td><td>2026-12-03T02:11:07+08:00",
+            "2026-09-04T17:00:00+08:00</td><td>2026-09-04T17:00:00+08:00",
+            "公告列明 2026-09-18 盘后实施，2026-09-21 起生效</td><td>1</td><td>1</td><td>2026-12-03T02:11:07+08:00",
+            "按台北时区", "发行量加权股价指数（TAIEX）", "https://taiwanindex.com.tw/news/424",
+            "https://taiwanindex.com.tw/news/450",
+        ):
+            self.assertIn(term, html)
+        for private in ("6446", "3661", "source_sha256", "getnotice/?id=2620903"):
+            self.assertNotIn(private, html)
+
+        doc = json.loads((root / taiwan50_reviews.MANIFEST).read_bytes())
+        with TemporaryDirectory() as folder:
+            target = Path(folder) / taiwan50_reviews.MANIFEST
+            target.parent.mkdir(parents=True)
+            doc["reviews"][0]["notice"]["received_at"] = "2026-06-05T08:59:59+00:00"
+            target.write_text(json.dumps(doc))
+            with self.assertRaisesRegex(ValueError, "Invalid source or project receipt"):
+                historical_index_reviews(Path(folder))
 
     def test_one_day_topix_snapshot_uses_aggregate_evidence_and_distinct_clocks(self):
         html = topix_composition_summary(Path(__file__).resolve().parents[1])
