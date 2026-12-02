@@ -1,0 +1,22 @@
+{
+  "edition_id": "2026-12-02_1130",
+  "step": "industries",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T13:01:11+08:00",
+      "finished_at": "2026-12-02T13:01:12+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "a_share_industries.py",
+        "refresh",
+        "--start",
+        "2026-11-17",
+        "--end",
+        "2026-12-01"
+      ],
+      "output_sha256": "bf8ed411ad6f0aed99b89a00f632476c8ebdf98cbad837fc1cc7e95cc59246c2",
+      "summary": "已读取 11 个交易日，新增或有修订 0 日\n{\n    }\n  }\n}"
+    }
+  ]
+}

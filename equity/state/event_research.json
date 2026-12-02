@@ -4510,6 +4510,25 @@
         "authority": "纽约联储与美国财政部",
         "available_at": "2026-12-02T10:25:45.012925+08:00",
         "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "brief:us_fed_srf_plumbing_20261201",
+        "title": "美债抽水推高担保利率破 4.03%，一级交易商两日向常备回购融资逾 756 亿美元",
+        "detail": "11 月 30 日美国财政部一般账户余额跳升至 10,317.6 亿美元、隔夜逆回购降至 5.7 亿美元，叠截至 11 月 25 日周报 H.4.1 的商业银行准备金周均跌破 3 万亿至 29,636.7 亿美元，推升 11 月 30 日担保隔夜融资利率至 4.03% 并迫使纽约联储 11/30 与 12/01 两日合计投放 756.8 亿美元常备回购。",
+        "category": "liquidity_treasury",
+        "status": "已公布",
+        "source_url": "https://markets.newyorkfed.org/api/rp/repo/all/results/last/6.json",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-01",
+        "authority": "纽约联储与美国财政部",
+        "available_at": "2026-12-02T13:01:20.668806+08:00",
+        "provenance": "现行政策日历"
       }
     ],
     "brief:kr_chip_exports_fsc_20261201": [
@@ -4569,6 +4588,24 @@
         "reference_date": "2026-12-01",
         "authority": "欧盟统计局",
         "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "brief:eu_hicp_cool_37_20261201",
+        "title": "欧元区 11 月通胀初值降至 3.7%（核心 2.4%），但 12/17 欧央行加息定价仍达 97%",
+        "detail": "欧元区 11 月调和通胀初值回落至 3.7%、核心降至 2.4%，但能源同比仍涨 18.1%，Polymarket 对 12 月 17 日欧央行加息 25bp 定价仍高达 97.15%。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://ec.europa.eu/eurostat/web/products-euro-indicators/w/2-01122026-ap",
+        "markets": [
+          "non_us_global_satellite",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-01",
+        "authority": "欧盟统计局",
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
         "provenance": "现行政策日历"
       }
     ],
@@ -4749,6 +4786,308 @@
         "scheduled_time_cst": "12:59",
         "date_precision": "exact",
         "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_hormuz_oil_us10y_507_20261202": [
+      {
+        "event_id": "brief:us_hormuz_oil_us10y_507_20261202",
+        "title": "霍尔木兹油价守 95 美元叠加美债亚洲盘冲上 5.072%，Cboe 恐慌官表降至 19.26 但盘后 AI 股重挫",
+        "detail": "12 月 1 日 Cboe 官方恐慌日线降至 19.26（-12.30%），但亚洲盘中现金十年期美债续升至 5.072%、TLT 跌破 80 美元收 79.88；12/01 盘后 MRVL(-5.13%)、CRDO(-9.74%)、MDB(-9.55%)、OKTA(-8.36%) 大跌拖累纳指期货跌 0.89%。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold",
+          "hk_stock",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-02",
+        "authority": "美联储官方序列与美股/美债实盘",
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_pboc_omo_mof_cgb_20261202": [
+      {
+        "event_id": "brief:cn_pboc_omo_mof_cgb_20261202",
+        "title": "央行 1.25% 隔夜操作稳资金、财政部 260 亿 30 年国债 6.82 倍认购，12/09 拟在港发 90 亿国债",
+        "detail": "12/02 央行开展 7,060 亿 1.25% 隔夜逆回购对冲 18,970 亿到期，12:00 DR001 加权反降至 1.2674%；上午 30 年国债续发中标 2.0488%（6.82 倍）、182D/91D 贴现国债中标 1.1389%/1.1284%，财政部并公告 12/09 在港发第六期 90 亿人民币国债。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/2026120208495997722/index.html",
+        "markets": [
+          "a_share",
+          "rates_bonds_core",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-02",
+        "authority": "中国人民银行与财政部",
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_fed_srf_bcred_gate_20261202": [
+      {
+        "event_id": "brief:us_fed_srf_bcred_gate_20261202",
+        "title": "两日联储常备回购 756.8 亿叠加黑石 BCRED 过 12:59 赎回截标，美比特币 ETF 连四日失血",
+        "detail": "财政部账户超 1.03 万亿叠 SOFR 4.03% 迫使一级交易商两日动用 756.8 亿常备回购；黑石私募信贷 BCRED 四季度 5% 赎回窗于 12/02 12:59 截止（待后续披露）；美现货比特币 ETF 12/01 再流出 3.144 亿美元（仅只读观察、0% 配置）。",
+        "category": "liquidity_treasury",
+        "status": "已公布",
+        "source_url": "https://markets.newyorkfed.org/api/rp/repo/all/results/last/6.json",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-02",
+        "authority": "纽约联储与美国证监会",
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:jp_boj_hike93_yen160_pullback_20261202": [
+      {
+        "event_id": "brief:jp_boj_hike93_yen160_pullback_20261202",
+        "title": "日债十年冲 2.736%、12 月加息定价飙至 93%–97%，日经午后自高点回吐逾千点",
+        "detail": "美元兑日元守 160.6 干预红线引发东京口头警告，日本十年国债盘中触 2.736%（12/01 官收 2.724%），Polymarket 对 12/18 日央行加息定价飙至 96.7%，日经 225 由日高 61,764 回落至 60,737（+0.63%）。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv",
+        "markets": [
+          "non_us_global_satellite",
+          "rates_bonds_core",
+          "gold",
+          "us_stock",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-02",
+        "authority": "日本财务省与日本央行",
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:kr_tw_ai_divergence_nvda_20261202": [
+      {
+        "event_id": "brief:kr_tw_ai_divergence_nvda_20261202",
+        "title": "台韩芯片股市午盘冰火两重天：韩国芯片出口+265%涨1.26%，台股遭美听证压制 1,771 点倒转",
+        "detail": "韩国 11 月芯片出口暴增 264.9% 至 629.8 亿美元叠 10.76 万亿平准基金推升 KOSPI 涨 1.26%；黄仁勋 12/01 完成众院闭门访谈、明晚迎参院公开听证，台湾加权指数午盘自高点闪崩 1,771 点翻跌 -0.98%。",
+        "category": "regulation_trade",
+        "status": "已公布",
+        "source_url": "https://www.motir.go.kr/kor/article/ATCL3f49a5a8c/172476/view",
+        "markets": [
+          "non_us_global_satellite",
+          "us_stock",
+          "a_share",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-02",
+        "authority": "韩国产业部与美国国会委员会",
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:hk_hibor_1202_shocks_20261202": [
+      {
+        "event_id": "brief:hk_hibor_1202_shocks_20261202",
+        "title": "1M HIBOR 回落至 3.514% 终结八连升、南向午间逆抄 62 亿，粤海降价与曦智配售拖累恒指跌 1.1%",
+        "detail": "12/02 11:15 一个月港元拆息降 3.43bp 至 3.51423%，南向 13:04 实时净买 61.73 亿港元；但粤海投资东江水年降 1.27% 重挫 17.34%、曦智科技 13.47% 折价配售跌 9.68%，恒指午收 22,550 逼近 22,200 牛证区。",
+        "category": "liquidity_treasury",
+        "status": "已公布",
+        "source_url": "https://www.hkab.org.hk/api/hibor?year=2026&month=12&day=2",
+        "markets": [
+          "hk_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-02",
+        "authority": "香港银行公会与港交所披露易",
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:in_rbi_mpc_nse_cas_20261202": [
+      {
+        "event_id": "brief:in_rbi_mpc_nse_cas_20261202",
+        "title": "印度央行议息启幕直面高通胀与 95 美元油价，Nifty 午盘跌 1.1%、12/07 实施收盘集合竞价",
+        "detail": "印度央行 12/02–12/04 货币政策会议面临 6.09% 通胀、7.9% 二季增速与高油价考验，卢比贬至 92.88 拖累 Nifty 50 跌 1.11%；印度交易所确认 12/07 起启用 10 分钟收盘集合竞价新规。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=62422",
+        "markets": [
+          "non_us_global_satellite",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-02",
+        "authority": "印度储备银行与孟买交易所",
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_qdii_12halts_noon_warnings_20261202": [
+      {
+        "event_id": "brief:cn_qdii_12halts_noon_warnings_20261202",
+        "title": "12 只纳指跨境基 10:30 复牌后仍溢价 15%–37%，多只标普与纳指基金中午再发风险提示",
+        "detail": "12 月 2 日 10:30 复牌后 12 只纳指跨境基有 11 只收涨，159509 实时参考净值（IOPV） 溢价 +37.28%，513100/513300/513500/513650/513850 中午追加风险提示；豆粕 159985（+8.16%）同发提示。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://data.eastmoney.com/notices/detail/0/AN202612021832288363.html",
+        "markets": [
+          "a_share",
+          "us_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-02",
+        "authority": "沪深交易所基金公告",
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_csrc_ndrc_mofcom63_clarify_20261202": [
+      {
+        "event_id": "brief:cn_csrc_ndrc_mofcom63_clarify_20261202",
+        "title": "发改委 49 号令第 73 条明确豁免 QDII/港股通；商务部 63 号公告排除双足人形机器人整机",
+        "detail": "针对市场误读，核实《对外投资管理办法》第 73 条明确豁免个人通过 QDII、港股通及理财通开展的金融投资；商务部与海关总署 63 号公告仅管制高性能四足/轮足两用机器人及大扭矩关节，明确排除双足人形整机。",
+        "category": "regulation_trade",
+        "status": "已公布",
+        "source_url": "https://www.ndrc.gov.cn/xxgk/zcfb/fzggwl/202610/t20261022_1408298.html",
+        "markets": [
+          "a_share",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-02",
+        "authority": "发改委、商务部与证监会",
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:gold_sge_parity_shfe_seats_20261202": [
+      {
+        "event_id": "brief:gold_sge_parity_shfe_seats_20261202",
+        "title": "上海金早盘 767.62 元、11:30 现货同刻溢价仅 +1.48 元，上期所 12/01 沪金净多升至 56,462 手",
+        "detail": "午班锁定三组同分钟平价（10:15 +0.91元 / 11:30 +1.48元 / 13:08 +0.52元）并恢复核销上期所 pm20261201.dat 席位表（沪金净多 +56,462 手、沪银空头减仓 8,667 手）；银行金条随内盘降 18 元至 784–787 元。",
+        "category": "geopolitics_energy",
+        "status": "已公布",
+        "source_url": "https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261201.dat",
+        "markets": [
+          "gold",
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-02",
+        "authority": "上海黄金交易所与上期所",
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_wmp_breakpar_1238_20261202": [
+      {
+        "event_id": "brief:cn_wmp_breakpar_1238_20261202",
+        "title": "11 月底银行理财破净率升至 12.38%（固收+达 14.04%），11 月规模收缩近万亿",
+        "detail": "开源证券与国盛证券统计 11/29 当周银行理财破净率攀升至 12.38%（创 2022 年底以来新高），11 月全月规模下降约 8,500 亿至近 1 万亿元，现金管理类理财逆势获净申购。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://stock.stockstar.com/JC2026120100017649.shtml",
+        "markets": [
+          "rates_bonds_core",
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-02",
+        "authority": "银行理财周度统计",
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:cn_ratingdog_services_pmi_20261203": [
+      {
+        "event_id": "schedule:cn_ratingdog_services_pmi_20261203",
+        "title": "中国 11 月民间服务业采购经理指数（PMI）",
+        "detail": "紧随 11 月制造业景气数据之后发布，检验服务业与内需就业修复节奏。",
+        "category": "macro_data",
+        "status": "已排期",
+        "source_url": "https://www.stats.gov.cn/xxgk/sjfb/fbrcb/202512/t20251224_1962137.html",
+        "markets": [
+          "a_share",
+          "hk_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-03",
+        "scheduled_time_cst": "09:45",
+        "date_precision": "exact",
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:in_nse_bse_cas_effective_20261207": [
+      {
+        "event_id": "schedule:in_nse_bse_cas_effective_20261207",
+        "title": "印度交易所（NSE/BSE）收盘 10 分钟集合竞价（CAS）新规正式生效",
+        "detail": "孟买交易所 20261117-35 号通告确认 12 月 7 日起实施 15:30–15:40 IST（北京 18:00–18:10）收盘集合竞价与 30 分钟加权均价衍生品结算。",
+        "category": "market_structure",
+        "status": "已排期",
+        "source_url": "https://www.bseindia.com/downloads/UploadDocs/Notices/20261117-35/20261117-35.pdf",
+        "markets": [
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-07",
+        "scheduled_time_cst": "18:00",
+        "date_precision": "exact",
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:cn_gacc_nov_trade_flash_20261208": [
+      {
+        "event_id": "schedule:cn_gacc_nov_trade_flash_20261208",
+        "title": "中国海关总署 11 月进出口贸易快报",
+        "detail": "海关总署 2025 年第 240 号公告排定 12 月 8 日发布 11 月进出口总值快报（详细月报 12/18）。",
+        "category": "macro_data",
+        "status": "已排期",
+        "source_url": "https://www.customs.gov.cn/customs/2026-03/11/article_2026031116150585435.html",
+        "markets": [
+          "a_share",
+          "hk_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-08",
+        "scheduled_time_cst": "日内公布",
+        "date_precision": "window_tbd",
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:cn_mof_hk_cgb_9b_20261209": [
+      {
+        "event_id": "schedule:cn_mof_hk_cgb_9b_20261209",
+        "title": "财政部在香港发行 2026 年第六期 90 亿元人民币国债",
+        "detail": "财政部 12 月 2 日公告 12 月 9 日经香港金管局债务工具中央结算系统发行 90 亿元离岸人民币国债。",
+        "category": "liquidity_treasury",
+        "status": "已排期",
+        "source_url": "https://www.mof.gov.cn/zhengwuxinxi/caizhengxinwen/202612/t20261202_4005754.htm",
+        "markets": [
+          "hk_stock",
+          "rates_bonds_core",
+          "a_share"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-09",
+        "scheduled_time_cst": "日内招标",
+        "date_precision": "window_tbd",
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
         "provenance": "现行政策日历"
       }
     ]

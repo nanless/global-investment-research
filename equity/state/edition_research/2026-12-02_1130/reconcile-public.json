@@ -1,0 +1,34 @@
+{
+  "edition_id": "2026-12-02_1130",
+  "step": "reconcile-public",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T13:01:28+08:00",
+      "finished_at": "2026-12-02T13:01:29+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "edition_public_claims.py",
+        "reconcile",
+        "--edition",
+        "2026-12-02_1130"
+      ],
+      "output_sha256": "96d88e0f64a48f3549c78784c05be221545497ddfe284dcb33e99c9d8a87f543",
+      "summary": "Traceback (most recent call last):\n  File \"~/miniforge3/lib/python3.13/urllib/request.py\", line 1319, in do_open\n  File \"~/miniforge3/lib/python3.13/urllib/request.py\", line 1322, in do_open\n    raise URLError(err)\nurllib.error.URLError: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1032)>"
+    },
+    {
+      "started_at": "2026-12-02T13:05:56+08:00",
+      "finished_at": "2026-12-02T13:06:06+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_public_claims.py",
+        "reconcile",
+        "--edition",
+        "2026-12-02_1130"
+      ],
+      "output_sha256": "bf2b18aaf88a17ba983b01b5f880eea587610a2566daba372891ad52d9e03705",
+      "summary": "新核实公开时间 2 期，尚待公开凭证 0 期。"
+    }
+  ]
+}

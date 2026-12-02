@@ -1,0 +1,24 @@
+{
+  "edition_id": "2026-12-02_1130",
+  "step": "valuations",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T13:02:40+08:00",
+      "finished_at": "2026-12-02T13:03:33+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-01",
+        "--hk-stock",
+        "2026-12-01",
+        "--us-stock",
+        "2026-12-01"
+      ],
+      "output_sha256": "7d99e6a205fb4cee2012c673b682e97f1bf886557f8f4ade288d043288595b94",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/equity_valuation_check.py\", line 579, in <module>\n  File \"./scripts/equity_valuation_check.py\", line 386, in evaluate\n    raise ValueError(\"档案价格或交易日与观察范围不符\")\nValueError: 档案价格或交易日与观察范围不符"
+    }
+  ]
+}

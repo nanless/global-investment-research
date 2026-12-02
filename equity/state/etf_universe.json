@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0",
-  "edition_id": "2026-12-02_0730",
+  "edition_id": "2026-12-02_1130",
   "as_of_date": "2026-12-02",
   "updated_at": "2026-12-02",
-  "as_of_label": "2026年12月2日（周三）09:52 早刊",
+  "as_of_label": "2026年12月2日（周三）13:18 午刊",
   "total_etfs": 181,
   "counts_by_market": {
     "a-share": 51,
@@ -39,7 +39,7 @@
     "global": 19
   },
   "gold_tier0_locked": true,
-  "gold_lock_notice": "黄金买金四步灯退回 1/4 关，继续红灯停（新仓 0%）；全站 13 只黄金及金矿基金均禁止新买。",
+  "gold_lock_notice": "黄金跨轨门控维持 1/4 关红灯停（新仓严格 0%）：午班核销 Cboe 12/01 恐慌官表 19.26 与上海金 10:15 早盘定盘 767.62 元（11:30 同刻溢价仅 +1.48 元），但亚洲盘十年期美债续冲 5.072% 锁死利率双关。",
   "key_2026_rules": [
     "2026 公募销售费用规定：指数基金和债券基金的销售服务费上限为年化 0.20%。持续持有超过一年后，除货币基金和证监会认可的例外外，不得继续收取销售服务费；存量产品按规则及基金合同公告调整。",
     "港股敞口与交易渠道分开看：513530、513950 为港股红利 QDII；513970 是景顺长城恒生消费 QDII。159545、159792、513750、520900 属境内港股通 ETF。分红税负须区分投资者直接走港股通、境内基金持有股票、基金向持有人分配及底层市场适用规则。",
@@ -3457,11 +3457,11 @@
       "aum": "三季报披露 2026-09-30 基金净资产 29.53 亿元，每份净值 1.5620 元。11/27 交易所披露份额 173,589.00 万份。11/26 每份净值 1.2203 元。",
       "fee_total_pct": "0.20%",
       "fee_num": 0.2,
-      "liquidity": "11月30日收盘 1.429 元。 往期观察（见原日期）：A 级（0.20% 地板费率）",
+      "liquidity": "12/02 11:30 午收 1.465 元（+5.09%，半日成交 0.96 亿，181 只基金全池唯一涨幅破 5% 的 A 股 ETF）。",
       "yield_or_pe": "AI 数据中心+算力基础设施+国产软件",
       "top_holdings": "科大讯飞、新易盛、润泽科技、中际旭创、浪潮信息",
       "premium_status": "normal",
-      "premium_note": "11月30日单位净值为 1.4222 元，当日收盘高于净值 0.48%。跨市场基金两地收盘时刻可能不同。 往期观察（见原日期）：同类极少数 0.20% 低费算力云载体",
+      "premium_note": "12/02 实时参考净值（IOPV） 溢价 +0.13% 紧贴净值，受国产算力与云计算板块暴涨驱动，缩量环境下忌盲目追涨。",
       "tax_and_rules": "免印花税；0.20% 地板费率；T+1 交收",
       "thesis_deep": "侧重国内云厂商资本开支、智算中心与服务器软件环节，与纯半导体芯片形成算力应用互补。",
       "risk_boundary": "软件端业绩兑现弱于光模块硬件，红灯期严禁追涨，计入跨市 AI 总仓上限。",
@@ -3504,39 +3504,9 @@
           "as_of": "2026-11-26",
           "source_url": "https://query.sse.com.cn/commonQuery.do?isPagination=false&FUNDID2=516510&sqlId=COMMON_SSE_CP_JJLB_ETFJJGK_GGSGSHQD_JBXX_C",
           "note": "516510。11/26 每份净值 1.2203 元，见 11/27 申购赎回清单。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/516510.SS?period1=1776038400&period2=1796083200&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://qt.gtimg.cn/q=sh516510",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/516510.SS?period1=1776038400&period2=1796083200&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-30",
-          "note": "本交易日收盘与同币种单位净值对照，按收盘除以净值后减一复核。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://qt.gtimg.cn/q=sh516510",
-          "as_of": "2026-11-30",
-          "note": "本交易日收盘与同币种单位净值对照，按收盘除以净值后减一复核。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://api.fund.eastmoney.com/f10/lsjz?fundCode=516510&pageSize=20&startDate=2026-04-14&endDate=2026-11-30&pageIndex=1",
-          "as_of": "2026-11-30",
-          "note": "本交易日收盘与同币种单位净值对照，按收盘除以净值后减一复核。"
         }
       ],
-      "updated_at": "2026-11-30"
+      "updated_at": "2026-12-02"
     },
     {
       "code": "159530",
@@ -5441,18 +5411,18 @@
       "aum": "全球 ~$1,200.7 亿（11/27 官方）",
       "fee_total_pct": "0.40%（信托总费用率）",
       "fee_num": 0.4,
-      "liquidity": "11月30日收盘 2635 港元。 往期观察（见原日期）：港元柜台 2026-11-27 收 2627.00 港元（+2.54%），成交额 88,058,911 港元。",
+      "liquidity": "12/02 12:00 港交所午收 HK$2,575.00（-1.79%，半日成交 1,700 万港元）。",
       "yield_or_pe": "实物黄金无派息（仅建档）",
       "top_holdings": "100% 伦敦金库分配实物金条",
       "premium_status": "normal",
-      "premium_note": "11月30日缺少双路一致的收盘价或同估值日净值，本期价差待核。 往期观察（见原日期）：11/27 港元柜台收盘 2,627.00 港元（+2.54%），黄金红灯时新仓为 0%。",
+      "premium_note": "美国注册信托架构（非美居民持仓超 $60k 涉美国遗产税风险），且受黄金 1/4 红灯锁约束，新增配置严格 0%。",
       "tax_and_rules": "美国设立的实物黄金信托在港交所设港元、美元、人民币柜台。美国遗产税认定取决于份额和持有人身份，6 万美元是特定情况下的申报门槛。",
       "thesis_deep": "香港三柜台均对应同一 SPDR Gold Trust。买卖币种与基金法律结构是两个不同的核对项。",
       "risk_boundary": "黄金红灯时新仓和加仓均为 0%。境外基金份额按美国所在地资产认定及持有人身份核对税务。",
       "action_role": "红灯暂停新买",
       "otc_feeder": "当前新仓 0%·严禁新买",
       "gold_locked": true,
-      "updated_at": "2026-11-30",
+      "updated_at": "2026-12-02",
       "evidence": [
         {
           "field": "name",
@@ -5477,24 +5447,6 @@
           "source_url": "https://files.spdrgoldshares.com/spdr-cms/2026-04/2026-03-31_US%20ETF_GLD.pdf",
           "as_of": "2026-03-31",
           "note": "港币柜台对应同一信托份额。发行人表列信托年化总开支 0.40%。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261127e.htm#quotations",
-          "as_of": "2026-11-27",
-          "note": "港交所当日证券报价表 02840（SPDR GOLD TRT）的港元柜台行提供收盘价、前收和成交额。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/2840.HK?period1=1776038400&period2=1796083200&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://qt.gtimg.cn/q=hk02840",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
         }
       ]
     },
@@ -8705,18 +8657,18 @@
       "aum": "2026-11-27 发行人披露基金净资产 490.8384 亿美元。",
       "fee_total_pct": "0.15%",
       "fee_num": 0.15,
-      "liquidity": "11月27日收盘 81.27 美元。 往期观察（见原日期）：纳斯达克 2026-11-27 常规收盘 81.27 美元。查看当前成交盘和买卖价差。",
+      "liquidity": "12/01 美股官收 $79.88（-1.61%，跌破 80 美元关口，成交 5,913 万股）。",
       "yield_or_pe": "11/27黑五收$81.27(-1.18%)｜20+年超长美债承压5.33% 30年美债",
       "top_holdings": "100% 20 年以上超长期美国国债",
       "premium_status": "normal",
-      "premium_note": "11月27日单位净值为 81.32 美元，当日收盘低于净值 0.06%。跨市场基金两地收盘时刻可能不同。 往期观察（见原日期）：绝非现金盾！利率动 100bp 净值震荡近 15%",
+      "premium_note": "亚洲盘十年美债续冲 5.072% 压制长久期美债，离岸美元防弹衣继续聚焦超短债 SGOV（$100.40）/ IB01（$122.80）。",
       "tax_and_rules": "对非美国持有人，基金指定且符合条件的利息相关股息可能豁免美国预扣税，比例看对应分配公告；其余分配按适用税率。扣缴及更正进度以账户税单为准。非美国公民且在美无住所的持有人，通常以整个遗产中的美国所在地资产判断 6 万美元申报门槛。中国税收居民应按所得类别核对境外所得申报和抵免。",
       "thesis_deep": "纯粹的衰退对冲与长端利率波段交易工具，绝不可与 SGOV/IB01 混为一谈。",
       "risk_boundary": "11/27官方10年期美债冲4.94%、30年期冲5.33%，长久期波动剧烈严防过早重仓抄底。",
       "action_role": "分歧观察",
       "otc_feeder": "中长端折中看 IEF（7–10Y，久期 6.8 年）",
       "gold_locked": false,
-      "updated_at": "2026-11-30",
+      "updated_at": "2026-12-02",
       "evidence": [
         {
           "field": "tax_and_rules",
@@ -8737,12 +8689,6 @@
           "note": "贝莱德美国 ETF 与 ETP 目录 TLT 行的净、总费用率栏；同一份额逐码核对。"
         },
         {
-          "field": "liquidity",
-          "source_url": "https://api.nasdaq.com/api/quote/TLT/info?assetclass=etf",
-          "as_of": "2026-11-27",
-          "note": "纳斯达克本所上市标的 TLT 的常规时段报价字段与项目同日 K 线收盘数一致。此查询页会随市场日滚动。"
-        },
-        {
           "field": "fee_total_pct",
           "source_url": "https://www.ishares.com/us/products/etf-investments",
           "as_of": "2026-11-29",
@@ -8753,36 +8699,6 @@
           "source_url": "https://www.ishares.com/us/products/239454/ishares-20%20-year-treasury-bond-etf",
           "as_of": "2026-11-27",
           "note": "TLT。2026-11-27 发行人披露基金净资产 490.8384 亿美元。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/TLT?period1=1775779200&period2=1795824000&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-27",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://qt.gtimg.cn/q=usTLT",
-          "as_of": "2026-11-27",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/TLT?period1=1775779200&period2=1795824000&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-27",
-          "note": "本交易日收盘与同币种单位净值对照，按收盘除以净值后减一复核。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://qt.gtimg.cn/q=usTLT",
-          "as_of": "2026-11-27",
-          "note": "本交易日收盘与同币种单位净值对照，按收盘除以净值后减一复核。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://www.ishares.com/us/products/239454/ishares-20-year-treasury-bond-etf",
-          "as_of": "2026-11-27",
-          "note": "本交易日收盘与同币种单位净值对照，按收盘除以净值后减一复核。"
         }
       ]
     },
@@ -9429,11 +9345,11 @@
       "aum": "2026-11-27 发行人披露基金净资产 343.0530 亿美元。",
       "fee_total_pct": "0.33%",
       "fee_num": 0.33,
-      "liquidity": "11月27日收盘 134.07 美元。 往期观察（见原日期）：纳斯达克 2026-11-27 常规收盘 134.07 美元。查看当前成交盘和买卖价差。",
+      "liquidity": "12/01 美股官收 $144.86（+5.04%，成交 3,767 万股；盘后终盘 $143.85 -0.70%）。",
       "yield_or_pe": "单股权重设上限（8%）更分散",
       "top_holdings": "NVDA、AVGO、AMD、QCOM、TXN（设备+模拟+算力均衡）",
       "premium_status": "normal",
-      "premium_note": "11月27日缺少双路一致的收盘价或同估值日净值，本期价差待核。 往期观察（见原日期）：较 SMH（0.35%）年省 2bp 且单股分散度更高",
+      "premium_note": "181 只全池仅有的两只单日波动 ≥5% 标的之一，但 12/01 盘后 MRVL/CRDO 大跌叠加美债 5.072%，美股科技维持新仓 0%。",
       "tax_and_rules": "单股权重封顶约 8% 降低单票集中风险（不含台积电主权重）；非美国公民且在美无住所者，美国所在地遗产超过 6 万美元通常触及申报门槛。符合协定条件可用 W-8BEN 申请普通股息协定预扣税率；中国税收居民须依法申报境外所得。股息和应税财产转让所得一般适用 20%，核对适用减免及合规境外已缴所得税限额抵免。",
       "thesis_deep": "较 SMH 更均衡配置模拟芯片、射频、设备与算力龙头，适合不愿在英伟达单票押注近两成权重的投资者。",
       "risk_boundary": "美股红灯期科技新增仓位锁死 0%，严守跨市场 AI 总仓 <=20% 纪律。",
@@ -9448,12 +9364,6 @@
           "note": "贝莱德美国 ETF 与 ETP 目录 SOXX 行的净、总费用率栏；同一份额逐码核对。"
         },
         {
-          "field": "liquidity",
-          "source_url": "https://api.nasdaq.com/api/quote/SOXX/info?assetclass=etf",
-          "as_of": "2026-11-27",
-          "note": "纳斯达克本所上市标的 SOXX 的常规时段报价字段与项目同日 K 线收盘数一致。此查询页会随市场日滚动。"
-        },
-        {
           "field": "fee_total_pct",
           "source_url": "https://www.ishares.com/us/products/etf-investments",
           "as_of": "2026-11-29",
@@ -9464,21 +9374,9 @@
           "source_url": "https://www.ishares.com/us/products/239705/ishares-semiconductor-etf",
           "as_of": "2026-11-27",
           "note": "SOXX。2026-11-27 发行人披露基金净资产 343.0530 亿美元。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/SOXX?period1=1775779200&period2=1795824000&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-27",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://qt.gtimg.cn/q=usSOXX",
-          "as_of": "2026-11-27",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
         }
       ],
-      "updated_at": "2026-11-30"
+      "updated_at": "2026-12-02"
     },
     {
       "code": "IB01",
@@ -10353,11 +10251,11 @@
       "aum": "三季报披露 2026-09-30 基金净资产 160.83 亿元，每份净值 2.3804 元。11/27 交易所披露份额 691,856.41 万份。11/25 每份净值 1.9093 元。",
       "fee_total_pct": "1.00%",
       "fee_num": 1.0,
-      "liquidity": "11月30日收盘 2.8 元。 往期观察（见原日期）：S 级（频发早盘 1 小时停牌）",
+      "liquidity": "12/02 11:30 午收 2.778 元（+0.54%，10:30复牌半日成交 3.70 亿）。",
       "yield_or_pe": "次日折溢价须待开市成交价和对应估值核对。盘前情景不能确认实际买入成本。",
       "top_holdings": "高度集中北美头部 AI 与芯片巨头",
       "premium_status": "high_risk",
-      "premium_note": "12/01 收 ¥2.763（-1.32%），收盘参考净值 ¥1.9874（极端溢价 +39.03%），12/02 09:30–10:30 停牌，严禁接盘。",
+      "premium_note": "12/02 10:30 复牌后反涨至 2.778 元，相对实时参考净值（IOPV） 2.0236 溢价仍高达 +37.28%（极端高危），坚决绕开。",
       "tax_and_rules": "T+0；费率 1.00% 偏贵；受外管局 QDII 额度锁死套利机制失灵",
       "thesis_deep": "2026 年 11 月境内场内情绪税最极端的警示样本，买进即背负近四成虚高溢价。",
       "risk_boundary": "次日折溢价须待开市成交价和对应估值核对。盘前情景不能确认实际买入成本。",
@@ -10395,24 +10293,6 @@
           "as_of": "2026-11-25",
           "source_url": "https://reportdocs.static.szse.cn/files/text/etf/ETF15950920261127.txt",
           "note": "159509。11/25 每份净值 1.9093 元，见 11/27 申购赎回清单。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/159509.SZ?period1=1776038400&period2=1796083200&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://qt.gtimg.cn/q=sz159509",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://fundf10.eastmoney.com/jjgg_159509.html",
-          "as_of": "2026-12-01",
-          "note": "12/01 收 ¥2.763（-1.32%），收盘参考净值 ¥1.9874（极端溢价 +39.03%），12/02 09:30–10:30 停牌，严禁接盘。"
         }
       ]
     },
@@ -10429,11 +10309,11 @@
       "aum": "三季报披露 2026-09-30 基金净资产 197.66 亿元，每份净值 2.0409 元。11/27 交易所披露份额 968,461.06 万份。11/25 每份净值 1.7405 元。",
       "fee_total_pct": "0.80%",
       "fee_num": 0.8,
-      "liquidity": "11月30日收盘 2.162 元。 往期观察（见原日期）：S 级（11 月频发停牌警示）",
+      "liquidity": "12/02 11:30 午收 2.169 元（-0.32%，10:30复牌半日成交 2.10 亿）。",
       "yield_or_pe": "次日折溢价须待开市成交价和对应估值核对。盘前情景不能确认实际买入成本。",
       "top_holdings": "纳斯达克 100 全成分",
       "premium_status": "high_risk",
-      "premium_note": "12/01 收 ¥2.176（+0.65%），12/02 09:30–10:30 停牌警示高溢价（11/30 净值 ¥1.8078，12/01 官净今晚公布），严禁场内追高。",
+      "premium_note": "12/02 09:30–10:30 停牌复牌后午收 2.169 元，相对实时参考净值（IOPV） 1.8384 仍高悬 +17.98% 溢价（午间再发风险公告且一级暂停申购），严禁场内追高。",
       "tax_and_rules": "T+0；近两成溢价直接透支美股 1–2 年预期回报",
       "thesis_deep": "老牌纳指场内载体，但在额度紧俏期沦为情绪博弈雷区，待溢价回落至 2% 以下前严禁盲买。",
       "risk_boundary": "次日折溢价须待开市成交价和对应估值核对。盘前情景不能确认实际买入成本。",
@@ -10471,24 +10351,6 @@
           "as_of": "2026-11-25",
           "source_url": "https://query.sse.com.cn/commonQuery.do?isPagination=false&FUNDID2=513100&sqlId=COMMON_SSE_CP_JJLB_ETFJJGK_GGSGSHQD_JBXX_C",
           "note": "513100。11/25 每份净值 1.7405 元，见 11/27 申购赎回清单。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/513100.SS?period1=1776038400&period2=1796083200&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://qt.gtimg.cn/q=sh513100",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://fundf10.eastmoney.com/jjgg_513100.html",
-          "as_of": "2026-12-01",
-          "note": "12/01 收 ¥2.176（+0.65%），12/02 09:30–10:30 停牌警示高溢价（11/30 净值 ¥1.8078，12/01 官净今晚公布），严禁场内追高。"
         }
       ]
     },
@@ -10505,11 +10367,11 @@
       "aum": "三季报披露 2026-09-30 基金净资产 251.81 亿元，每份净值 2.4389 元。11/27 交易所披露份额 1,068,463.86 万份。11/25 每份净值 2.2785 元。",
       "fee_total_pct": "0.80%",
       "fee_num": 0.8,
-      "liquidity": "11月30日收盘 2.558 元。 往期观察（见原日期）：S+ 级（国内最大标普 ETF）",
+      "liquidity": "12/02 11:30 午收 2.565 元（+0.83%，半日成交 1.22 亿）。",
       "yield_or_pe": "次日折溢价须待开市成交价和对应估值核对。盘前情景不能确认实际买入成本。",
       "top_holdings": "标普 500 全成分",
       "premium_status": "high_risk",
-      "premium_note": "12/01 停牌 1 小时后收 ¥2.544（-0.55%），12/02 续发高溢价风险提示（不停牌），上交所重点监控，严禁追高。",
+      "premium_note": "12/02 午间再发新溢价风险公告，实时参考净值（IOPV） 溢价约 +9.21% 且一级暂停申购，场内切勿追高。",
       "tax_and_rules": "T+0；11 月已 6 次早盘停牌，买前必核盘中参考净值（IOPV），溢价超 2%–3% 不追，宜关注场外联接定投并留意限购公告",
       "thesis_deep": "国内体量最大的标普 500 通道，但 11 月额度偏紧频发停牌，买前必核盘中参考净值（IOPV），溢价超 2%–3% 严禁场内追买。",
       "risk_boundary": "溢价 >3% 不场内追买；同类南方 513650（0.75%）亦连续高溢价停牌。",
@@ -10547,24 +10409,6 @@
           "as_of": "2026-11-25",
           "source_url": "https://query.sse.com.cn/commonQuery.do?isPagination=false&FUNDID2=513500&sqlId=COMMON_SSE_CP_JJLB_ETFJJGK_GGSGSHQD_JBXX_C",
           "note": "513500。11/25 每份净值 2.2785 元，见 11/27 申购赎回清单。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/513500.SS?period1=1776038400&period2=1796083200&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://qt.gtimg.cn/q=sh513500",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://fundf10.eastmoney.com/jjgg_513500.html",
-          "as_of": "2026-12-01",
-          "note": "12/01 停牌 1 小时后收 ¥2.544（-0.55%），12/02 续发高溢价风险提示（不停牌），上交所重点监控，严禁追高。"
         }
       ]
     },
@@ -10581,11 +10425,11 @@
       "aum": "三季报披露 2026-09-30 基金净资产 20.16 亿元，每份净值 1.9194 元。11/27 交易所披露份额 99,704.44 万份。11/26 每份净值 1.7180 元。",
       "fee_total_pct": "0.25%（境内名义管理费与托管费）",
       "fee_num": 0.25,
-      "liquidity": "11月30日收盘 1.763 元。 往期观察（见原日期）：11/27 收盘 1.735 元",
+      "liquidity": "12/02 11:30 午收 1.773 元（+0.11%，半日成交 0.50 亿）。",
       "yield_or_pe": "12/01 单位净值 1.7861 元；相对同日收盘价 1.771 元折价约 0.85%（公开行情复算）",
       "top_holdings": "2025 年末 One ETF TOPIX（东京 1473）占基金净资产 98.65%",
       "premium_status": "normal",
-      "premium_note": "12/01 收 ¥1.771（+0.45%）vs 12/01 官方净值 ¥1.7861（折价 -0.85%），非美日本卫星折价首选（无场外联接）。",
+      "premium_note": "12/02 实时参考净值（IOPV） 折价 -0.19%（较 12/01 官净 1.7861 折价 -0.73%），零溢价非美日本卫星首选。",
       "tax_and_rules": "境内管理费 0.20% 与托管费 0.05%；产品概要测算境内运作费 0.27%。东京目标 ETF 的发行人披露 2026/01/09–07/08 年化总费用率 0.09%。比较费用时要结合持仓占比和披露期间。",
       "thesis_deep": "通过东京上市的目标 ETF 跟踪 TOPIX，覆盖日本多行业大型及中型股票。人民币交易份额仍有日元敞口。",
       "risk_boundary": "2026 年 12 月日央行议息窗口日元与日股波动加大，严守溢价 <2% 纪律。",
@@ -10631,12 +10475,6 @@
           "note": "2026-10-27 公布。三季报披露 2026-09-30 基金净资产 20.16 亿元，每份净值 1.9194 元。"
         },
         {
-          "field": "liquidity",
-          "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=513800&TX_DATE=20261127",
-          "as_of": "2026-11-27",
-          "note": "上交所成交概况列 11 月 27 日收盘 1.735 元。"
-        },
-        {
           "field": "fee_total_pct",
           "as_of": "2026-08-12",
           "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-08-12/513800_20260812_K004.pdf",
@@ -10653,24 +10491,6 @@
           "as_of": "2026-11-26",
           "source_url": "https://query.sse.com.cn/commonQuery.do?isPagination=false&FUNDID2=513800&sqlId=COMMON_SSE_CP_JJLB_ETFJJGK_GGSGSHQD_JBXX_C",
           "note": "513800。11/26 每份净值 1.7180 元，见 11/27 申购赎回清单。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/513800.SS?period1=1776038400&period2=1796083200&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://qt.gtimg.cn/q=sh513800",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://api.fund.eastmoney.com/f10/lsjz?fundCode=513800",
-          "as_of": "2026-12-01",
-          "note": "12/01 收 ¥1.771（+0.45%）vs 12/01 官方净值 ¥1.7861（折价 -0.85%），非美日本卫星折价首选（无场外联接）。"
         }
       ]
     },
@@ -11995,11 +11815,11 @@
       "aum": "三季报披露 2026-09-30 基金净资产 35.19 亿元，每份净值 2.2171 元。11/27 交易所披露份额 163,152.40 万份。11/26 每份净值 2.0658 元。",
       "fee_total_pct": "0.60%",
       "fee_num": 0.6,
-      "liquidity": "11月30日收盘 2.253 元。 往期观察（见原日期）：A+ 级（T+0 零门槛持期货）",
+      "liquidity": "12/02 11:30 午收 2.289 元（+0.79%，半日成交 1.64 亿）。",
       "yield_or_pe": "🟠 11/27收2.192 / 正式官净2.0864｜官方真实溢价高达+5.06%警戒！",
       "top_holdings": "1x 无杠杆豆粕期货 + 80%–90% 保证金国债生息",
       "premium_status": "high_risk",
-      "premium_note": "12/01 收 ¥2.271（+0.80%）vs 12/01 官方净值 ¥2.1163（实测溢价 +7.31%），12/02 续发风险提示叠券商重点监控。",
+      "premium_note": "12/02 相对 12/01 官净 2.1163 溢价扩至 +8.16% 并发布新溢价提示公告，严禁场内追高。",
       "tax_and_rules": "T+0；免印花税；国内豆粕期货常年贴水持续赚取正展期收益",
       "thesis_deep": "A 股极罕见的低相关独立 Beta 工具，与科技股和债券相关性极低，兼具食品通胀对冲红利。",
       "risk_boundary": "11/27官净确认+5.06%场内高溢价且列券商重点监控至12/01，须防周一剧烈回吐；单一大宗波动15%–25%，定位5%–10%卫星仓。",
@@ -12037,24 +11857,6 @@
           "as_of": "2026-11-26",
           "source_url": "https://reportdocs.static.szse.cn/files/text/etf/ETF15998520261127.txt",
           "note": "159985。11/26 每份净值 2.0658 元，见 11/27 申购赎回清单。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/159985.SZ?period1=1776038400&period2=1796083200&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://qt.gtimg.cn/q=sz159985",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://fundf10.eastmoney.com/jjgg_159985.html",
-          "as_of": "2026-12-01",
-          "note": "12/01 收 ¥2.271（+0.80%）vs 12/01 官方净值 ¥2.1163（实测溢价 +7.31%），12/02 续发风险提示叠券商重点监控。"
         }
       ]
     },
@@ -12247,11 +12049,11 @@
       "aum": "三季报披露 2026-09-30 A 类份额净资产 81.79 亿元，每份净值 1.6838 元，C 类净资产 20.16 亿元。11/27 交易所披露份额 365,479.77 万份，对应交易所所列基金代码。",
       "fee_total_pct": "1.20%",
       "fee_num": 1.2,
-      "liquidity": "11月30日收盘 1.304 元。 往期观察（见原日期）：高溢价，另有深市拟议退市风险",
-      "yield_or_pe": "12/01 收盘 1.284 元（-1.53%），同日单位净值 1.1501 元，收盘溢价约 +11.64%",
+      "liquidity": "12/02 11:30 午收 1.260 元（-1.87%，半日成交 0.61 亿）。",
+      "yield_or_pe": "12/02 11:30 午收 1.260 元（-1.87%），相对 12/01 单位净值 1.1501 元溢价约 +9.56%",
       "top_holdings": "上期所白银期货合约（属商品期货 LOF）",
       "premium_status": "high_risk",
-      "premium_note": "12/01 收 ¥1.284（-1.53%）vs 12/01 官方净值 ¥1.1501（实测溢价 +11.64%），自 1/28 停申并涉深市 LOF 退市征求意见，严禁追高。",
+      "premium_note": "12/02 相对 12/01 官净 1.1501 仍溢价 +9.56% 且自 2026-01-28 暂停申购，叠 2026-08-07 LOF 拟议退市风险，坚决回避。",
       "tax_and_rules": "费率 1.20%，自 2026-01-28 起暂停申购（含定投），恢复安排以管理人正式公告为准。深交所 2026-08-07 征求意见稿拟将 2027-12-31 列为商品期货 LOF 退出期限，实际退出安排以正式规则和基金公告为准。",
       "thesis_deep": "白银期货净值波动和场内溢价会同时影响收益。若按正式规则退出场内交易，买入时支付的溢价可能损失。",
       "risk_boundary": "买入价高于同估值日单位净值时，溢价回落可能造成损失。基金还承受白银价格、期货换月和流动性变化。",
@@ -12283,24 +12085,6 @@
           "as_of": "2026-11-27",
           "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=scsj_fund_jjgm&jjlb=LOF&txtStart=2026-11-27&txtEnd=2026-11-27&txtDm=161226",
           "note": "161226。11/27 交易所披露份额 365,479.77 万份，对应交易所所列基金代码。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/161226.SZ?period1=1776038400&period2=1796083200&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://qt.gtimg.cn/q=sz161226",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://fundf10.eastmoney.com/jjgg_161226.html",
-          "as_of": "2026-12-01",
-          "note": "12/01 收 ¥1.284（-1.53%）vs 12/01 官方净值 ¥1.1501（实测溢价 +11.64%），自 1/28 停申并涉深市 LOF 退市征求意见，严禁追高。"
         }
       ]
     },
@@ -13121,11 +12905,11 @@
       "aum": "三季报披露 2026-09-30 基金净资产 89.97 亿元，每份净值 8.6587 元。11/27 交易所披露份额 109,605.27 万份。11/26 每份净值 7.3051 元。",
       "fee_total_pct": "0.20%",
       "fee_num": 0.2,
-      "liquidity": "11月30日收盘 7.475 元。 往期观察（见原日期）：S 级（日均约 3.1 亿，T+0，仅建档展示）",
+      "liquidity": "12/02 11:30 午收 7.324 元（-1.60%，半日成交 2.02 亿），年费 0.20% 同类最低。",
       "yield_or_pe": "现货黄金无派息（11/27 收 7.472 / 官净 7.4782 / 当前红灯 1/4 关）",
       "top_holdings": "100% 上海黄金交易所现货黄金合约",
       "premium_status": "normal",
-      "premium_note": "12/01 收 ¥7.443（-0.43%）vs 12/01 官方净值 ¥7.4399（溢价 +0.04%），0.20% 境内低费；黄金红灯停（1/4 关）锁定新仓 0%。",
+      "premium_note": "12/02 实时参考净值（IOPV） 折价 -0.01%；受黄金 1/4 关红灯锁约束，新增配置严格 0%。",
       "tax_and_rules": "0.20% 地板费率（较老牌 518880 0.60% 省三分之二）；跨轨黄金红灯停硬锁",
       "thesis_deep": "待未来黄金四关全部通过并翻黄/绿灯后，为境内人民币账户首选的地板费率现货金载体。",
       "risk_boundary": "严格服从黄金红灯停互斥锁：当前新仓 0%，严禁发出任何新买或补齐指令，空仓预算暂泊 511360 短融。",
@@ -13163,24 +12947,6 @@
           "as_of": "2026-11-26",
           "source_url": "https://query.sse.com.cn/commonQuery.do?isPagination=false&FUNDID2=518660&sqlId=COMMON_SSE_CP_JJLB_ETFJJGK_GGSGSHQD_JBXX_C",
           "note": "518660。11/26 每份净值 7.3051 元，见 11/27 申购赎回清单。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/518660.SS?period1=1776038400&period2=1796083200&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://qt.gtimg.cn/q=sh518660",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://api.fund.eastmoney.com/f10/lsjz?fundCode=518660",
-          "as_of": "2026-12-01",
-          "note": "12/01 收 ¥7.443（-0.43%）vs 12/01 官方净值 ¥7.4399（溢价 +0.04%），0.20% 境内低费；黄金红灯停（1/4 关）锁定新仓 0%。"
         }
       ]
     },
@@ -13282,14 +13048,14 @@
       "region": "global",
       "category": "黄金（红灯锁）",
       "tracking_index": "LBMA 伦敦实物金价",
-      "aum": "2026-11-27 发行人披露基金净资产 69.3351 亿美元。",
+      "aum": "贝莱德官方 2026-12-01 披露净资产 68.2 亿美元、官方净值 36.18 美元、年费 0.09%。",
       "fee_total_pct": "0.09%",
       "fee_num": 0.09,
-      "liquidity": "11月27日收盘 36.36 美元。 往期观察（见原日期）：S 级（低费实物金 ETP，仅建档）",
+      "liquidity": "12/01 美股官收 $35.96（-0.44%，盘后 $35.80）。",
       "yield_or_pe": "11/27黑五收$36.36(+2.08%，官方NAV $36.21)｜实物黄金无派息（当前红灯停1/4关）",
       "top_holdings": "100% 伦敦金库分配实物金条",
       "premium_status": "normal",
-      "premium_note": "12/01 官收 $35.96（-0.44%）vs 贝莱德 12/01 官净 $36.18（折价 -0.61%），规模 $6.82B；黄金红灯停（1/4 关）锁定新仓 0%。",
+      "premium_note": "美股超低费现货金替代基准（涉非美居民 $60k 遗产税）；受黄金 1/4 红灯锁约束，新增配置严格 0%。",
       "tax_and_rules": "跨轨黄金红灯停硬锁；无股息派发（仍须留意离岸美股 W-8BEN 10% 股息预扣规则）；非美国公民且在美无住所者，美国所在地遗产超过 6 万美元通常触及申报门槛。符合协定条件可用 W-8BEN 申请普通股息协定预扣税率；中国税收居民须依法申报境外所得。股息和应税财产转让所得一般适用 20%，核对适用减免及合规境外已缴所得税限额抵免。",
       "thesis_deep": "小额离岸低费实物金建档工具（减免前管理费 0.09%，依 SEC Form 10-Q 预计至 2027-06-30 减免至不高于 0.07%，较 GLD 0.40% 显著低费），待未来黄金四关达标翻灯后启用。",
       "risk_boundary": "黄金红灯时新仓与加仓均为 0%。境外上市黄金信托或债务证券的税务须按法律结构和持有人情况核对。",
@@ -13298,12 +13064,6 @@
       "gold_locked": true,
       "updated_at": "2026-12-02",
       "evidence": [
-        {
-          "field": "aum",
-          "source_url": "https://www.ishares.com/us/products/306979/ishares-gold-trust-micro-iaum",
-          "as_of": "2026-11-27",
-          "note": "贝莱德 IAUM 官网产品页（306979）11/27 官方总净资产 $6.934B（69.34 亿美元）、官方 NAV $36.21。"
-        },
         {
           "field": "fee_total_pct",
           "source_url": "https://www.sec.gov/Archives/edgar/data/1759124/000143774926035537/iaum20260930_10q.htm",
@@ -13315,30 +13075,6 @@
           "source_url": "https://www.ishares.com/us/products/etf-investments",
           "as_of": "2026-11-29",
           "note": "IAUM 2026-11-29 的原文列示毛费用率 0.09%、净费用率 0.09%。"
-        },
-        {
-          "field": "aum",
-          "source_url": "https://www.ishares.com/us/products/306979/ishares-gold-trust-micro",
-          "as_of": "2026-11-27",
-          "note": "IAUM。2026-11-27 发行人披露基金净资产 69.3351 亿美元。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/IAUM?period1=1775779200&period2=1795824000&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-27",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://qt.gtimg.cn/q=usIAUM",
-          "as_of": "2026-11-27",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://www.ishares.com/us/products/306979/ishares-gold-trust-micro",
-          "as_of": "2026-12-01",
-          "note": "12/01 官收 $35.96（-0.44%）vs 贝莱德 12/01 官净 $36.18（折价 -0.61%），规模 $6.82B；黄金红灯停（1/4 关）锁定新仓 0%。"
         }
       ]
     },
@@ -13601,11 +13337,11 @@
       "aum": "三季报披露 2026-09-30 基金净资产 1,026.16 亿元，每份净值 8.6278 元。11/27 交易所披露份额 1,139,194.08 万份。11/26 每份净值 7.2749 元。",
       "fee_total_pct": "0.60%",
       "fee_num": 0.6,
-      "liquidity": "11月30日收盘 7.442 元。 往期观察（见原日期）：S+ 级（境内成交最活跃老牌黄金旗舰，仅建档参照）",
+      "liquidity": "12/02 11:30 午收 7.294 元（-1.58%，半日成交 20.31 亿，13:09 反抽至 7.334）。",
       "yield_or_pe": "现货黄金无派息（11/27 收 7.441 / 官净 7.4473 / 单日净流出 -3.72 亿）",
       "top_holdings": "100% 上海黄金交易所现货黄金合约",
       "premium_status": "normal",
-      "premium_note": "12/01 收 ¥7.411（-0.42%）vs 12/01 官方净值 ¥7.4088（溢价 +0.03%）；黄金红灯停（1/4 关）锁定新仓 0%。",
+      "premium_note": "12/02 实时参考净值（IOPV） 溢价 +0.01% 紧贴料价；受黄金 1/4 关红灯锁约束，新增配置严格 0%。",
       "tax_and_rules": "综合年费 0.60%（管理 0.50% + 托管 0.10%），较 0.20% 地板费率的 518660/518850 高出 3 倍；T+0 回转免印花税；跨轨黄金红灯停硬锁",
       "thesis_deep": "国内规模最大、盘口最深的老牌现货黄金旗舰，但 0.60% 年费显著偏贵；仅作流动性与份额流观测标杆，待黄灯解锁后优先改选 0.20% 的 518660 或 518850。",
       "risk_boundary": "严格服从黄金红灯停互斥锁：当前新仓 0%，严禁新买或加仓；且长期持有 0.60% 年费磨损高于 0.20% 同类产品。",
@@ -13643,24 +13379,6 @@
           "as_of": "2026-11-26",
           "source_url": "https://query.sse.com.cn/commonQuery.do?isPagination=false&FUNDID2=518880&sqlId=COMMON_SSE_CP_JJLB_ETFJJGK_GGSGSHQD_JBXX_C",
           "note": "518880。11/26 每份净值 7.2749 元，见 11/27 申购赎回清单。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/518880.SS?period1=1776038400&period2=1796083200&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://qt.gtimg.cn/q=sh518880",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://api.fund.eastmoney.com/f10/lsjz?fundCode=518880",
-          "as_of": "2026-12-01",
-          "note": "12/01 收 ¥7.411（-0.42%）vs 12/01 官方净值 ¥7.4088（溢价 +0.03%）；黄金红灯停（1/4 关）锁定新仓 0%。"
         }
       ]
     },
@@ -13927,11 +13645,11 @@
       "aum": "三季报披露 2026-09-30 基金净资产 350.53 亿元，每份净值 1.5281 元。11/27 交易所披露份额 2,298,561.01 万份。11/25 每份净值 1.3006 元。",
       "fee_total_pct": "1.00%",
       "fee_num": 1.0,
-      "liquidity": "11月30日收盘 1.6 元。 往期观察（见原日期）：S+ 级（国内最大三百亿级纳指旗舰，频发停牌）",
+      "liquidity": "12/02 11:30 午收 1.599 元（+0.76%，10:30复牌半日成交 3.76 亿）。",
       "yield_or_pe": "次日折溢价须待开市成交价和对应估值核对。盘前情景不能确认实际买入成本。",
       "top_holdings": "纳斯达克 100 全成分（NVDA、AAPL、MSFT、AMZN、AVGO 等）",
       "premium_status": "high_risk",
-      "premium_note": "12/01 收 ¥1.587（-0.81%），法定披露收盘参考净值 ¥1.3509（溢价 +17.48%），12/02 09:30–10:30 停牌，严禁追高。",
+      "premium_note": "12/02 10:30 复牌后反涨至 1.599 元，实时参考净值（IOPV） 溢价 +16.43%（12/01 收盘参考净值（IOPV） +17.48%），严禁场内追价。",
       "tax_and_rules": "综合年费 1.00%（管理 0.80% + 托管 0.20%）偏贵；T+0 免印花税；受外汇局 QDII 额度紧俏约束套利失灵，高溢价塌方风险极大。",
       "thesis_deep": "境内体量最大的三百亿级纳指 100 场内载体，流动性冠绝深市跨境盘口；但 1.00% 年费叠加近 17% 场内情绪溢价，当前买进即承受剧烈溢价回吐风险。",
       "risk_boundary": "严禁当前场内追高！11/27 早盘停牌复牌后仍被情绪推高至 1.571，须待溢价回落至 2% 以内再评估。",
@@ -13969,24 +13687,6 @@
           "as_of": "2026-11-25",
           "source_url": "https://reportdocs.static.szse.cn/files/text/etf/ETF15994120261127.txt",
           "note": "159941。11/25 每份净值 1.3006 元，见 11/27 申购赎回清单。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/159941.SZ?period1=1776038400&period2=1796083200&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://qt.gtimg.cn/q=sz159941",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://fundf10.eastmoney.com/jjgg_159941.html",
-          "as_of": "2026-12-01",
-          "note": "12/01 收 ¥1.587（-0.81%），法定披露收盘参考净值 ¥1.3509（溢价 +17.48%），12/02 09:30–10:30 停牌，严禁追高。"
         }
       ]
     },
@@ -14003,11 +13703,11 @@
       "aum": "三季报披露 2026-09-30 基金净资产 139.14 亿元，每份净值 2.5375 元。11/27 交易所披露份额 554,617.10 万份。11/26 每份净值 2.1579 元。",
       "fee_total_pct": "0.80%",
       "fee_num": 0.8,
-      "liquidity": "11月30日收盘 2.637 元。 往期观察（见原日期）：S 级（百亿级沪市纳指主力，频发停牌）",
+      "liquidity": "12/02 11:30 午收 2.642 元（+0.72%，10:30复牌半日成交 1.62 亿）。",
       "yield_or_pe": "次日折溢价须待开市成交价和对应估值核对。盘前情景不能确认实际买入成本。",
       "top_holdings": "纳斯达克 100 全成分（NVDA、AAPL、MSFT、AMZN、META 等）",
       "premium_status": "high_risk",
-      "premium_note": "12/01 收 ¥2.623（-0.53%），12/02 09:30–10:30 停牌警示高溢价（11/30 净值 ¥2.2396），严禁场内追高。",
+      "premium_note": "12/02 10:30 复牌后午收 2.642 元，实时参考净值（IOPV） 溢价 +16.00%，中午已发布新溢价提示公告警告下午续停风险。",
       "tax_and_rules": "管理费与托管费合计年 0.80%。换汇、场内折溢价和交易费用分别考虑，份额受境内跨境基金额度安排影响。",
       "thesis_deep": "基金跟踪纳斯达克 100 指数。较大的场内溢价可能抵消持有期间的底层市场收益。场内成交应与同口径参考净值核对。",
       "risk_boundary": "严禁当前场内接盘！华夏基金已公告 11 月 30 日开市起至 10:30 临时停牌，溢价回落至 2% 以下且美股解除红灯前坚决观望。",
@@ -14051,24 +13751,6 @@
           "as_of": "2026-11-26",
           "source_url": "https://fund.chinaamc.com/fund/513300/index.shtml?source=click",
           "note": "513300。11/26 每份净值 2.1579 元，见基金管理人经托管行复核的历史净值。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/513300.SS?period1=1776038400&period2=1796083200&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://qt.gtimg.cn/q=sh513300",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://fundf10.eastmoney.com/jjgg_513300.html",
-          "as_of": "2026-12-01",
-          "note": "12/01 收 ¥2.623（-0.53%），12/02 09:30–10:30 停牌警示高溢价（11/30 净值 ¥2.2396），严禁场内追高。"
         }
       ]
     },
@@ -14085,11 +13767,11 @@
       "aum": "三季报披露 2026-09-30 基金净资产 118.08 亿元，每份净值 2.3195 元。11/27 交易所披露份额 529,272.06 万份。11/25 每份净值 1.9773 元。",
       "fee_total_pct": "0.80%",
       "fee_num": 0.8,
-      "liquidity": "11月30日收盘 2.402 元。 往期观察（见原日期）：S 级（深市百亿级纳指主力，频发停牌）",
+      "liquidity": "12/02 11:30 午收 2.403 元（+0.59%，10:30复牌半日成交 1.14 亿）。",
       "yield_or_pe": "次日折溢价须待开市成交价和对应估值核对。盘前情景不能确认实际买入成本。",
       "top_holdings": "纳斯达克 100 全成分（NVDA、AAPL、MSFT、AMZN、GOOGL 等）",
       "premium_status": "high_risk",
-      "premium_note": "12/01 收 ¥2.389（-0.54%），收盘参考净值 ¥2.0540（溢价 +16.31%），12/02 09:30–10:30 停牌，严禁追高。",
+      "premium_note": "12/02 10:30 复牌后午收 2.403 元，实时参考净值（IOPV） 溢价 +15.08%，虽为纳指六兄弟中溢价略低者仍远超 2% 红线勿追。",
       "tax_and_rules": "综合年费 0.80%（管理 0.60% + 托管 0.20%）；T+0 免印花税；深市百亿级 QDII 通道当前申购额度紧绷，严防溢价塌方。",
       "thesis_deep": "华安基金旗下百亿级纳指 100 场内载体，正常平价期具备良好盘口深度；但当前高溢价停牌潮叠加美股红灯期科技锁仓 0%，仅作排雷监控。",
       "risk_boundary": "严禁高溢价追高接盘！须等溢价回落至 2% 以内且美股转灯后再行评估，日常定投优先南方 App 021000 零溢价拼单。",
@@ -14127,24 +13809,6 @@
           "as_of": "2026-11-25",
           "source_url": "https://reportdocs.static.szse.cn/files/text/etf/ETF15963220261127.txt",
           "note": "159632。11/25 每份净值 1.9773 元，见 11/27 申购赎回清单。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/159632.SZ?period1=1776038400&period2=1796083200&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://qt.gtimg.cn/q=sz159632",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://fundf10.eastmoney.com/jjgg_159632.html",
-          "as_of": "2026-12-01",
-          "note": "12/01 收 ¥2.389（-0.54%），收盘参考净值 ¥2.0540（溢价 +16.31%），12/02 09:30–10:30 停牌，严禁追高。"
         }
       ]
     },
@@ -14161,11 +13825,11 @@
       "aum": "三季报披露 2026-09-30 基金净资产 133.68 亿元，每份净值 1.9171 元。11/27 交易所披露份额 722,498.65 万份。11/25 每份净值 1.6349 元。",
       "fee_total_pct": "0.60%",
       "fee_num": 0.6,
-      "liquidity": "11月30日收盘 2.041 元。 往期观察（见原日期）：极佳（百亿级场内主力，T+0）",
+      "liquidity": "12/02 11:30 午收 2.045 元（+0.79%，10:30复牌半日成交 0.45 亿）。",
       "yield_or_pe": "PE ~31x / 股息 ~0.7%",
       "top_holdings": "苹果 / 英伟达 / 微软 / 博通 / 亚马逊",
       "premium_status": "high_risk",
-      "premium_note": "12/01 收 ¥2.029（-0.59%），收盘参考净值 ¥1.6985（溢价 +19.46%），12/02 09:30–10:30 停牌，严禁追高。",
+      "premium_note": "12/02 10:30 复牌后午收 2.045 元，实时参考净值（IOPV） 溢价 +18.42%（六兄弟最高），严防溢价回撤与二次临停。",
       "tax_and_rules": "T+0交易、免印花税，基金的跨境投资受管理人额度约束；场内买卖免20%境内外差价税申报麻烦但须严防溢价塌方",
       "thesis_deep": "管理费0.50%+托管费0.10%=0.60%居全市场纳指ETF最低梯队，且规模逾133亿元流动性出众，但当前外管局额度紧张引发20%+极端溢价，须耐心等溢价回落至2%以内。",
       "risk_boundary": "场内高溢价叠美股科技估值波动双重杀伤；11/27停牌1小时后仍被情绪追涨，严禁盲目接盘。",
@@ -14203,24 +13867,6 @@
           "as_of": "2026-11-25",
           "source_url": "https://reportdocs.static.szse.cn/files/text/etf/ETF15950120261127.txt",
           "note": "159501。11/25 每份净值 1.6349 元，见 11/27 申购赎回清单。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/159501.SZ?period1=1776038400&period2=1796083200&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://qt.gtimg.cn/q=sz159501",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://fundf10.eastmoney.com/jjgg_159501.html",
-          "as_of": "2026-12-01",
-          "note": "12/01 收 ¥2.029（-0.59%），收盘参考净值 ¥1.6985（溢价 +19.46%），12/02 09:30–10:30 停牌，严禁追高。"
         }
       ]
     },
@@ -14237,11 +13883,11 @@
       "aum": "三季报披露 2026-09-30 基金净资产 57.05 亿元，每份净值 1.9003 元。11/27 交易所披露份额 303,782.40 万份。11/25 每份净值 1.6211 元。",
       "fee_total_pct": "0.60%",
       "fee_num": 0.6,
-      "liquidity": "11月30日收盘 2.016 元。 往期观察（见原日期）：优（T+0，日成交活跃）",
+      "liquidity": "12/02 11:30 午收 2.022 元（+0.90%，10:30复牌半日成交 0.23 亿）。",
       "yield_or_pe": "PE ~31x / 股息 ~0.7%",
       "top_holdings": "苹果 / 英伟达 / 微软 / 博通 / 亚马逊",
       "premium_status": "high_risk",
-      "premium_note": "12/01 收 ¥2.004（-0.60%），收盘参考净值 ¥1.6840（溢价 +19.00%），12/02 09:30–10:30 停牌，严禁追高。",
+      "premium_note": "12/02 10:30 复牌后午收 2.022 元，实时参考净值（IOPV） 溢价 +18.10%，薄量叠高溢价严禁追高。",
       "tax_and_rules": "T+0交易、免印花税；易方达全渠道合并限额，官方e钱包无额外人民币额度",
       "thesis_deep": "0.60%最低费档纳指ETF之一，正常平价期适合长期定投；当前受外管局额度硬锁导致场内溢价超20%，套利机制停摆。",
       "risk_boundary": "高位溢价一旦额度扩容或美股回调即遭遇净值与溢价双杀；另有拟议退市风险的 161130 须查深交所及基金公告。",
@@ -14279,24 +13925,6 @@
           "as_of": "2026-11-25",
           "source_url": "https://reportdocs.static.szse.cn/files/text/etf/ETF15969620261127.txt",
           "note": "159696。11/25 每份净值 1.6211 元，见 11/27 申购赎回清单。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/159696.SZ?period1=1776038400&period2=1796083200&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://qt.gtimg.cn/q=sz159696",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "premium_note",
-          "source_url": "https://fundf10.eastmoney.com/jjgg_159696.html",
-          "as_of": "2026-12-01",
-          "note": "12/01 收 ¥2.004（-0.60%），收盘参考净值 ¥1.6840（溢价 +19.00%），12/02 09:30–10:30 停牌，严禁追高。"
         }
       ]
     },
@@ -14523,18 +14151,18 @@
       "aum": "三季报披露 2026-09-30 基金净资产 17.25 亿元，每份净值 1.2823 元。11/27 交易所披露份额 136,349.94 万份。11/25 每份净值 1.2081 元。",
       "fee_total_pct": "0.60%",
       "fee_num": 0.6,
-      "liquidity": "11月30日收盘 1.25 元。 往期观察（见原日期）：11/27 收盘 1.245 元（+1.30%），成交约 1.27 亿元",
+      "liquidity": "12/02 11:30 午收 1.240 元（0.00%，半日成交 0.35 亿）。",
       "yield_or_pe": "次日折溢价须待开市成交价和对应估值核对。盘前情景不能确认实际买入成本。",
       "top_holdings": "思爱普(SAP) / 西门子 / 安联 / 德国电信 / 空中客车",
       "premium_status": "watch",
-      "premium_note": "11月30日缺少双路一致的收盘价或同估值日净值，本期价差待核。 往期观察（见原日期）：次日折溢价须待开市成交价和对应估值核对。盘前情景不能确认实际买入成本。",
+      "premium_note": "12/02 实时参考净值（IOPV） -0.08% 几乎完全平价，综合年费 0.60% 直投德国 DAX 首选。",
       "tax_and_rules": "T+0交易、免印花税、物理直投无底层ETF双层收费；欧元敞口不锁汇",
       "thesis_deep": "通过嘉实德国 DAX ETF 跟踪德国大盘股票。人民币交易仍有欧元敞口，份额规模和上市场内成交额分别核对。",
       "risk_boundary": "历史上在额度紧缺期曾出现过短期资金爆炒溢价与临停，严禁追高；受欧洲能源高价与欧债波动影响。",
       "action_role": "非美分散卫星",
       "otc_feeder": "无场外联接；无股票户需场外定投德股可看华安 000614(A) / 015016(C，限1,000元/日)",
       "gold_locked": false,
-      "updated_at": "2026-11-30",
+      "updated_at": "2026-12-02",
       "evidence": [
         {
           "field": "name",
@@ -14547,12 +14175,6 @@
           "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1945&txtQueryKeyAndJC=159561",
           "as_of": "2026-11-27",
           "note": "深交所 ETF 名录当日行列出标的标识 DAX。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_fund_child&TABKEY=tab1&txtDm=159561",
-          "as_of": "2026-11-27",
-          "note": "深交所近期行情表列收盘 1.2450 元、涨 1.30%，成交额 12,695.57 万元。"
         },
         {
           "field": "fee_total_pct",
@@ -14577,18 +14199,6 @@
           "as_of": "2026-11-25",
           "source_url": "https://reportdocs.static.szse.cn/files/text/etf/ETF15956120261127.txt",
           "note": "159561。11/25 每份净值 1.2081 元，见 11/27 申购赎回清单。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/159561.SZ?period1=1776038400&period2=1796083200&interval=1d&events=div%2Csplits",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
-        },
-        {
-          "field": "liquidity",
-          "source_url": "https://qt.gtimg.cn/q=sz159561",
-          "as_of": "2026-11-30",
-          "note": "按当地交易日查证该份额收盘价，核对报价币种。"
         }
       ]
     },

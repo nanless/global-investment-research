@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-02_1130",
+  "step": "cn-annual",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T13:01:11+08:00",
+      "finished_at": "2026-12-02T13:01:11+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "cn_annual_evidence.py",
+        "check"
+      ],
+      "output_sha256": "50cb369f639ff1b01d5e26f77d6ffd3ff9900b02b819c29650a514a87c2e4d77",
+      "summary": "可复算年报稀释每股收益 76"
+    }
+  ]
+}

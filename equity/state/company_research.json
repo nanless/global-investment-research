@@ -11095,6 +11095,28 @@
         },
         "available_at": "2026-12-02T09:21:42.393708+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "hk-stock",
+        "code": "09988.HK",
+        "name": "阿里巴巴",
+        "issuer_id": "hk-stock:09988.HK",
+        "sector": "非必需性消费",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/constituent/metadata/v2?data=top10&indexCode=00011.12&language=en-hk",
+        "sector_observed_on": "2026-12-01",
+        "sector_source": "恒综行业指数前十成分",
+        "sector_source_code": "00011.12",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "中国最大电商交易生态（淘天集团）+亚洲第一公有云与 AI 底座（阿里云+通义千问 Qwen 开源生态），核心重估逻辑已全面转向“阿里云 AI 算力加速 + 电商货币化率企稳”。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "股票档案"
       }
     ],
     "hk-stock:09626.HK": [
@@ -11369,6 +11391,41 @@
         },
         "available_at": "2026-12-02T09:21:42.393708+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "hk-stock",
+        "code": "01810.HK",
+        "name": "小米集团",
+        "issuer_id": "hk-stock:01810.HK",
+        "sector": "资讯科技业",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/constituent/metadata/v2?data=top10&indexCode=00011.10&language=en-hk",
+        "sector_observed_on": "2026-12-01",
+        "sector_source": "恒综行业指数前十成分",
+        "sector_source_code": "00011.10",
+        "exposures": [
+          {
+            "label": "智能电动汽车",
+            "detail": "季度汽车交付100,975辆。交付量还需与车型结构及分部毛利配合，才能解释收入和盈利。",
+            "source_url": "https://www.hkexnews.hk/listedco/listconews/sehk/2026/1124/2026112400539_c.pdf",
+            "period_end": "2026-09-30"
+          },
+          {
+            "label": "互联设备",
+            "detail": "9月底公司平台连接的物联网设备为12.035亿台，统计不含手机和平板。这是存量设备口径，与当季手机出货分开跟踪。",
+            "source_url": "https://www.hkexnews.hk/listedco/listconews/sehk/2026/1124/2026112400539_c.pdf",
+            "period_end": "2026-09-30"
+          }
+        ],
+        "active": true,
+        "business_profile": {
+          "detail": "“人车家全生态”硬件与 IoT 矩阵——智能手机高端化发力（Q3 ASP 暴升近 40% 至历史新高 1,486 元），小米汽车快速放量（10 月单月交付破 5 万辆），构筑硬件流量入口。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "股票档案"
       }
     ],
     "hk-stock:03690.HK": [
@@ -17398,6 +17455,28 @@
         },
         "available_at": "2026-12-02T09:21:42.393708+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "AVGO",
+        "name": "博通",
+        "issuer_id": "us-stock:AVGO",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-11-30",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "定制 AI 芯片（ASIC，深度绑定谷歌/Meta 等超大云厂）+ 高速以太网交换芯片（Tomahawk/Jericho）+ VMware 高粘性软件双引擎。Q3 FY26（截至 2026 年 8 月）营收 $296 亿（+86% YoY），其中 AI 半导体暴增 +221% 至 $167 亿（占 56.4%），非 GAAP 营业利润 $201 亿。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "股票档案"
       }
     ],
     "us-stock:TSM": [
@@ -17492,6 +17571,41 @@
         },
         "available_at": "2026-11-30T19:27:46.180887+08:00",
         "provenance": "研究员核查原件"
+      },
+      {
+        "market": "us-stock",
+        "code": "TSM",
+        "name": "台积电",
+        "issuer_id": "us-stock:TSM",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.msci.com/documents/10199/c92ce29c-78d1-4fd7-b1af-e0dc389c920b",
+        "sector_observed_on": "2026-10-30",
+        "sector_source": "明晟全球市场美国以外指数公布的发行人行业",
+        "sector_source_code": "TAIWAN SEMICONDUCTOR MFG / Info Tech",
+        "exposures": [
+          {
+            "label": "先进制程和客户应用",
+            "detail": "公司按制程节点和客户平台披露晶圆收入。跟踪高性能计算和智能手机的收入变化，可区分算力需求和手机新品周期。",
+            "source_url": "https://investor.tsmc.com/english/encrypt/files/encrypt_file/reports/2026-10/f83780000ddc0c3b48e57a87eab6814c4ab35058/3Q26%20ManagementReport.pdf",
+            "period_end": "2026-09-30"
+          },
+          {
+            "label": "资本开支",
+            "detail": "第三季度资本开支为138.4亿美元。产能建设首先占用现金，销售和毛利率还受产能投用进度影响。",
+            "source_url": "https://investor.tsmc.com/english/encrypt/files/encrypt_file/reports/2026-10/f83780000ddc0c3b48e57a87eab6814c4ab35058/3Q26%20ManagementReport.pdf",
+            "period_end": "2026-09-30"
+          }
+        ],
+        "active": true,
+        "business_profile": {
+          "detail": "全球 2nm/3nm 先进制程与 CoWoS 先进封装近乎 100% 事实垄断（无论 GPU 还是 ASIC 赢，全部由台积电代工）。Q3 2026 营收 $467.2 亿（新台币 1.49 万亿，美元计 +41.2% / 新台币 +50.9% YoY），毛利率飙升至 66.4%，净利新台币 7,630 亿（+68.7% YoY），HPC 占晶圆收入 68%–79%。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "股票档案"
       }
     ],
     "us-stock:AMD": [
@@ -17672,6 +17786,28 @@
         },
         "available_at": "2026-12-02T09:21:42.393708+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "MU",
+        "name": "美光科技",
+        "issuer_id": "us-stock:MU",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-11-30",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球 DRAM / HBM / 企业级 SSD 三寡头之一，手握超 $1,000 亿多年期战略客户协议（SCA）。FY26 Q3 营收飙升 +346% YoY 至 $414.6 亿（DRAM ASP 环比涨 ~60%，非 GAAP EPS $25.11），Q4 指引更冲 $500 亿营收 / $31 EPS。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "股票档案"
       }
     ],
     "us-stock:ASML": [
@@ -20322,6 +20458,41 @@
         },
         "available_at": "2026-12-02T09:21:42.393708+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "JPM",
+        "name": "摩根大通",
+        "issuer_id": "us-stock:JPM",
+        "sector": "金融",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlf.xlsx",
+        "sector_observed_on": "2026-11-30",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLF",
+        "exposures": [
+          {
+            "label": "存贷款数量",
+            "detail": "第三季度平均贷款同比增长10%，平均存款同比增长8%。贷款量与资金成本共同决定利息收入。",
+            "source_url": "https://www.jpmorganchase.com/content/dam/jpmc/jpmorgan-chase-and-co/investor-relations/documents/quarterly-earnings/2026/3rd-quarter/6c1f8114-1be4-4174-8292-f75bbb59bc21.pdf",
+            "period_end": "2026-09-30"
+          },
+          {
+            "label": "信用损失",
+            "detail": "第三季度信用成本27亿美元，其中包括22亿美元净核销。观察拨备变化有助于辨别增长是否被损失抵消。",
+            "source_url": "https://www.jpmorganchase.com/content/dam/jpmc/jpmorgan-chase-and-co/investor-relations/documents/quarterly-earnings/2026/3rd-quarter/6c1f8114-1be4-4174-8292-f75bbb59bc21.pdf",
+            "period_end": "2026-09-30"
+          }
+        ],
+        "active": true,
+        "business_profile": {
+          "detail": "美国第一大系统重要性全能银行（总资产 $5.1 万亿美元，存贷 + 投行 + 资管全能垄断）。Q3 2026 净营收 $501.7 亿（+8% YoY，管理口径 $509.1 亿），净利 $153 亿（EPS $5.57，核心 $5.75），有形普通股回报率（ROTCE）高达 20%–21%。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "provenance": "股票档案"
       }
     ],
     "us-stock:GS": [

@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-02_1130",
+  "step": "check-public",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T15:09:03+08:00",
+      "finished_at": "2026-12-02T15:09:03+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "published_equity_accuracy.py",
+        "check"
+      ],
+      "output_sha256": "5c5bfb2d6cd23dbc66a13f81b8b36bf78c8e74090b4925ffe691a090083b686a",
+      "summary": "{\"scorecard\": {\"total\": 24, \"due\": 13, \"editorial_scored\": 12, \"after_deadline\": 5, \"full\": 6, \"untriggered\": 1, \"before_first_component\": 3, \"partial\": 5, \"partly_elapsed\": 5, \"failed\": 1, \"pending\": 11, \"editorial_full_pct\": 50.0, \"editorial_including_partial_pct\": 91.67, \"interpretation\": \"含交易纪律、条件事件、债券、基金、行业与个股的人工复盘。百分比只复算原刊标签。\"}, \"focus\": {\"market_sessions\": 16, \"session_status\": {\"开盘前无本仓发布凭证\": 8, \"已核表格\": 6, \"当时最近一期无可提取的四色焦点股表\": 2}, \"row_status\": {\"可复算\": 34}, \"rows\": 34, \"usable\": 34, \"stocks\": 23, \"dates\": 3, \"matched_market_sessions\": 6, \"base_outperformed\": 2, \"equal_weight_mean_spread_pp\": -1.37625, \"groups\": {\"底座\": {\"n\": 15, \"up\": 9, \"down\": 6, \"flat\": 0, \"mean_open_close_pct\": 0.07369, \"mean_open_low_pct\": -1.2236, \"mean_range_pct\": 2.46138}, \"未来主攻\": {\"n\": 5, \"up\": 1, \"down\": 4, \"flat\": 0, \"mean_open_close_pct\": -0.03659, \"mean_open_low_pct\": -2.0658, \"mean_range_pct\": 4.46233"
+    }
+  ]
+}
