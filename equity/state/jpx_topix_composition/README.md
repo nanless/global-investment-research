@@ -6,6 +6,9 @@
 
 当前只验证了这一日的全量成分和月末权重。其余日期暂无完整快照，连续月末成分主表可从 J-Quants DataCube 依授权取得。四份原件保留在本机不发布的缓存。仓库仅保存出处、摘要、时间和核对统计，使用私有原件运行以下复验。 [JPX 指数许可说明](https://www.jpx.co.jp/english/markets/indices/licence/index.html) · [JPX 数据目录](https://db-ec.jpx.co.jp/client_info/JPX_DLSITE/html/data_detail_en.pdf#page=26)
 
+
+2026-12-03 再核：JPX 明确 12 月 30 日是当年最后一个交易日。按官网更新规则，2026-11-30 的月末权重文件最早在 2026-12-30 东京时间 16:20（北京时间 15:20）更新，具体首发和项目收件仍待实际文件证实。当前没有第二个月末的全量观察。 [权重更新说明](https://www.jpx.co.jp/english/markets/indices/topix/) · [JPX 年末交易日公告](https://www.jpx.co.jp/english/corporate/news/news-releases/0061/20261127-01.html)
+
 ~~~bash
 python3 -m scripts.providers.jpx_topix_composition
 python3 -m scripts.providers.jpx_topix_composition --as-of '2026-12-03T01:02:00+08:00'
