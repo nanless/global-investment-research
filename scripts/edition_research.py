@@ -276,14 +276,20 @@ def _verified_news_attachment(root, edition, attachment=None):
     attachment = attachment or DIRECTORY / edition / NEWS_CANDIDATES_FILE
     if edition[:15] < NEWS_CANDIDATES_FROM or not (root / attachment).is_file():
         return None
-    record = json.loads((root / attachment).read_bytes())
+    _read_news_attachment(root, edition, attachment)
+    return attachment
+
+
+def _read_news_attachment(root, edition, attachment):
+    raw = (root / attachment).read_bytes()
+    record = json.loads(raw)
     collection = record["collection"]
     digest = _checked_news_candidate_digest(collection, edition)
     expected_name = (f"{NEWS_CANDIDATES_FAILED_PREFIX}{digest}.json"
                      if _all_news_sources_failed(collection) else NEWS_CANDIDATES_FILE)
     if record["edition_id"] != edition or record["collection_sha256"] != digest or attachment.name != expected_name:
         raise ValueError("当班编辑线索摘要不符")
-    return attachment
+    return collection, sha256(raw).hexdigest()
 
 
 def _news_capture_allowed(root, edition, now):
@@ -404,6 +410,29 @@ def _bound_news_digests(files, edition):
     captured = (directory / NEWS_CANDIDATES_FILE).as_posix()
     failed = (directory / NEWS_CANDIDATES_FAILED_PREFIX).as_posix()
     return {name: digest for name, digest in files.items() if name == captured or name.startswith(failed)}
+
+
+def read_sealed_news_collections(root, edition):
+    if edition[:15] < NEWS_CANDIDATES_FROM:
+        return []
+    window(edition)
+    directory = DIRECTORY / edition
+    seal = root / directory / "evidence.json"
+    if not seal.is_file():
+        return []
+    receipt = json.loads(seal.read_bytes())
+    if receipt["edition_id"] != edition:
+        raise ValueError("研究收件期号不符")
+    collections = []
+    for name, expected in _bound_news_digests(receipt["files"], edition).items():
+        attachment = Path(name)
+        if attachment.parent != directory or (root / attachment).resolve() != (root.resolve() / attachment):
+            raise ValueError("编辑线索收件路径无效")
+        collection, actual = _read_news_attachment(root, edition, attachment)
+        if actual != expected:
+            raise ValueError("编辑线索收件与封存摘要不符")
+        collections.append(collection)
+    return sorted(collections, key=lambda collection: datetime.fromisoformat(collection["finished_at"]))
 
 
 def verify(root, edition, *, state=None):

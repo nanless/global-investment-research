@@ -15,11 +15,16 @@ if __package__:
     from .equity_research_page import stamp, table
     from .gir_core.cas import read_cas_json
     from .gir_core.events import event_record_error, policy_news
+    from .news_candidates import SOURCE_NAMES
 else:
     import edition_research as runs
     from equity_research_page import stamp, table
     from gir_core.cas import read_cas_json
     from gir_core.events import event_record_error, policy_news
+    from news_candidates import SOURCE_NAMES
+
+
+NEWS_SOURCE_STATES = ("取得线索", "没有符合时窗的线索", "取数失败")
 
 
 def ready(rows, key):
@@ -110,13 +115,75 @@ def render_fund_source_coverage(root, state, records):
     )
 
 
+def _news_source_result(source):
+    state = source["state"]
+    if state == "取数失败":
+        status = source.get("http_status")
+        if type(status) is int and 400 <= status <= 599:
+            return f"{state}（HTTP {status}）"
+        reason = {"timeout": "超时", "connection": "连接失败", "format": "格式无法读取"}.get(source.get("error_kind"))
+        if reason:
+            return f"{state}（{reason}）"
+    return state
+
+
+def _checked_news_sources(collection):
+    states = {}
+    for source in collection["sources"]:
+        if (not isinstance(source, dict) or source.get("name") not in SOURCE_NAMES
+                or source.get("state") not in NEWS_SOURCE_STATES or source["name"] in states):
+            raise ValueError("编辑线索收件来源或取数状态无效")
+        states[source["name"]] = source["state"]
+    with_leads = {name for name, state in states.items() if state == "取得线索"}
+    observed_sources = set()
+    for lead in collection["candidates"]:
+        if not isinstance(lead, dict) or lead.get("feed") not in SOURCE_NAMES:
+            raise ValueError("编辑线索缺少已知来源")
+        observed_sources.add(lead["feed"])
+    if observed_sources != with_leads:
+        raise ValueError("编辑线索与逐源取数状态不符")
+    return Counter(states.values())
+
+
+def render_news_receipt_coverage(root, state):
+    collections = runs.read_sealed_news_collections(root, state["edition_id"])
+    if not collections:
+        return ""
+    cutoff = datetime.fromisoformat(state["as_of_cst"])
+    details = []
+    for collection in collections:
+        started = datetime.fromisoformat(collection["started_at"])
+        received = datetime.fromisoformat(collection["finished_at"])
+        period = "截至正文截点" if received <= cutoff else "正文截点后"
+        counts = _checked_news_sources(collection)
+        responded = counts["取得线索"] + counts["没有符合时窗的线索"]
+        failed = counts["取数失败"]
+        leads = len(collection["candidates"])
+        start_text = started.astimezone(runs.CST).strftime("%Y-%m-%d %H:%M:%S")
+        receive_text = received.astimezone(runs.CST).strftime("%Y-%m-%d %H:%M:%S")
+        details.append(
+            f'<details><summary>{period} · {receive_text} 收件 · '
+            f'{responded} 源返回 · {failed} 源失败 · {leads} 条待核线索</summary>'
+            f'<p>采集从北京时间 {start_text} 开始，本次尝试 {len(collection["sources"])} 个来源。</p>'
+            + table(("来源标识", "取数结果"), [
+                (escape(source["name"]), escape(_news_source_result(source))) for source in collection["sources"]
+            ]) + "</details>"
+        )
+    return (
+        '<section class="factor-section" id="news-receipt-coverage"><h2>本期新闻线索收件</h2>'
+        '<p>各次采集按北京时间结束时刻与正文截点比较。线索仍须核对原始出处，再按事件流程登记。</p>'
+        + "".join(details) + "</section>"
+    )
+
+
 def render_event_evidence(root, state):
+    coverage = render_news_receipt_coverage(root, state)
     path = root / "equity/state/policy_calendar.json"
     if not path.is_file():
-        return ""
+        return coverage
     calendar = json.loads(path.read_bytes())
     if calendar.get("edition_id") != state["edition_id"]:
-        return ""
+        return coverage
     records = [r for r in calendar.get("event_records", ()) if event_record_error(r) is None]
     available = policy_news({"event_records": records}, state["as_of_cst"], include_inactive=True)
     rows = []
@@ -133,7 +200,7 @@ def render_event_evidence(root, state):
         ))
     briefs = calendar.get("policy_briefs") or ()
     if not briefs and not records:
-        return ""
+        return coverage
     dated = sum(bool(b.get("time_cst") or b.get("published_at")) for b in briefs)
     text = ('<section class="factor-section" id="event-evidence"><h2>新闻的来源与时间</h2>'
             f'<p>本期 {len(briefs)} 条简报中，{dated} 条单列公布时刻。'
@@ -150,7 +217,7 @@ def render_event_evidence(root, state):
             (escape(row["instrument_id"]), str(row["horizon_sessions"]),
              escape(row["mechanism"]), escape(row["invalidation"])) for row in exposures
         ]) + "</details>"
-    return text + "</section>"
+    return text + "</section>" + coverage
 
 
 def render(root, state, assets):

@@ -8,9 +8,10 @@ from unittest.mock import Mock
 from urllib.error import HTTPError
 
 from scripts import edition_data_bundle as bundle, fetch_kline_data as kline, freeze_research_inputs as frozen
-from scripts import gc_state_inputs as gc, market_risk_cards, quote_sessions
+from scripts import gc_state_inputs as gc, market_accuracy_audit as market_audit, market_risk_cards, quote_sessions
 from scripts.gir_core.cas import write_cas_json
 from scripts.gir_core.observations import available_by, prior_session_close
+from scripts.providers import hk_cash_calendar
 from tests.test_codex_handoff_and_fx_proof import SAMPLE_ECB_XML
 
 
@@ -103,6 +104,126 @@ class ObservationProvenanceTests(unittest.TestCase):
                 self.assertEqual([r["status"] for r in receipts[:2]], [expected, "ok"])
                 self.assertEqual(receipts[1]["parsed_rows"], 1)
                 self.assertIn("completed_at", receipts[1])
+
+    @staticmethod
+    def copy_frozen_edition(root, edition):
+        repository = Path(__file__).resolve().parents[1]
+        relative = frozen.manifest_path(edition)
+        raw = (repository / relative).read_bytes()
+        manifest = json.loads(raw)
+        files = frozen.verify_evidence(
+            edition, manifest["as_of_cst"],
+            {"path": relative.as_posix(), "sha256": frozen.digest(raw)},
+            lambda path: (repository / path).read_bytes(),
+        )
+        for path in files:
+            dest = root / path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes((repository / path).read_bytes())
+        return manifest
+
+    @staticmethod
+    def write_edited_archive_fixture(root, manifest, snapshot):
+        group = manifest["groups"]["market_observations"]
+        raw = frozen.encoded(snapshot)
+        group.update(sha256=frozen.digest(raw), economic_cutoff=snapshot["as_of_cst"],
+                     captured_at=snapshot["retrieved_at"])
+        for payload in (raw, frozen.encoded(manifest)):
+            dest = root / frozen.object_path(frozen.digest(payload))
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(payload)
+        (root / frozen.manifest_path(manifest["edition_id"])).write_bytes(frozen.encoded(manifest))
+
+    def test_hong_kong_archive_replay_ignores_future_frozen_and_current_state(self):
+        cutoff = datetime.fromisoformat("2026-12-02T14:45:00+08:00")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            midday = self.copy_frozen_edition(root, "2026-12-02_1130")
+            with self.assertRaisesRegex(ValueError, "没有已封存"):
+                market_audit.replay_frozen_hk(root, datetime.fromisoformat("2026-12-02T14:40:00+08:00"))
+            old = market_audit.replay_frozen_hk(root, cutoff)
+            self.assertEqual(old["frozen_evidence"]["edition_id"], midday["edition_id"])
+            self.assertEqual(old["market_observation_date"], "2026-12-01")
+            self.assertEqual(old["benchmark"]["code"], "00011.00")
+            self.assertEqual(old["benchmark_sessions_checked"], 406)
+            self.assertEqual([r["year"] for r in old["calendar_evidence"]], [2025, 2026])
+            self.assertEqual(len(old["rows"]), 78)
+            self.assertEqual(len({row["code"] for row in old["rows"]}), 14)
+            self.assertEqual(
+                {row["target"] for row in old["rows"] if row["group"] == "broad_sector"},
+                {"absolute", "excess"},
+            )
+            self.copy_frozen_edition(root, "2026-12-02_1800")
+            # Neither a later sealed edition nor mutable latest state is the older edition's price source.
+            (root / frozen.MARKET_STATE).write_text('{"as_of_cst": "2030-01-01T18:00:00+08:00"}')
+            (root / market_audit.observations.OBSERVATIONS).write_text('{"future": true}')
+            self.assertEqual(old, market_audit.replay_frozen_hk(root, cutoff))
+            newest = market_audit.replay_frozen_hk(root, datetime.fromisoformat("2026-12-02T19:10:00+08:00"))
+            self.assertEqual(newest["market_observation_date"], "2026-12-02")
+            self.assertNotEqual(old["inputs_sha256"], newest["inputs_sha256"])
+            # Even with a different version available, selected historical input corruption fails closed.
+            selected = root / frozen.object_path(midday["groups"]["market_observations"]["sha256"])
+            selected.write_text("{}")
+            with self.assertRaisesRegex(ValueError, "摘要不匹配"):
+                market_audit.replay_frozen_hk(root, cutoff)
+            selected.unlink()
+            with self.assertRaises(FileNotFoundError):
+                market_audit.replay_frozen_hk(root, cutoff)
+
+    def test_hong_kong_archive_replay_rejects_same_day_bar_before_auction_ends(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            edition = "2026-12-02_1800"
+            manifest = self.copy_frozen_edition(root, edition)
+            group = manifest["groups"]["market_observations"]
+            snapshot = json.loads((root / frozen.object_path(group["sha256"])).read_bytes())
+            # An internally consistent forged vintage still cannot make a 16:00 bar the final HK close.
+            snapshot["as_of_cst"] = "2026-12-02T16:00:00+08:00"
+            snapshot["retrieved_at"] = "2026-12-02T16:04:00+08:00"
+            manifest["as_of_cst"] = "2026-12-02T16:05:00+08:00"
+            manifest["frozen_at"] = "2026-12-02T16:06:00+08:00"
+            for key in set(manifest["groups"]) - {"market_observations"}:
+                manifest["groups"][key] = frozen.missing("此夹具只核对市场原件")
+            self.write_edited_archive_fixture(root, manifest, snapshot)
+            with self.assertRaisesRegex(ValueError, "未到港股终盘或无交易"):
+                market_audit.replay_frozen_hk(root, datetime.fromisoformat(manifest["frozen_at"]))
+
+    def test_hong_kong_archive_replay_rejects_code_source_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self.copy_frozen_edition(root, "2026-12-02_1130")
+            group = manifest["groups"]["market_observations"]
+            snapshot = json.loads((root / frozen.object_path(group["sha256"])).read_bytes())
+            snapshot["moving_averages"]["hstech_200d"]["source_url"] = snapshot["moving_averages"]["hsi_200d"]["source_url"]
+            self.write_edited_archive_fixture(root, manifest, snapshot)
+            with self.assertRaisesRegex(ValueError, "02083.00 缺少对应"):
+                market_audit.replay_frozen_hk(root, datetime.fromisoformat(manifest["frozen_at"]))
+
+    def test_hong_kong_cash_calendar_distinguishes_half_day_close_and_public_holidays(self):
+        first, last = "2025-12-24", "2025-12-26"
+        earlier, _ = hk_cash_calendar.completed_sessions(first, last, "2025-12-24T12:09:59+08:00")
+        ready, _ = hk_cash_calendar.completed_sessions(first, last, "2025-12-26T18:00:00+08:00")
+        self.assertEqual(earlier, [])
+        self.assertEqual(ready, [first])
+        holidays, _ = hk_cash_calendar.completed_sessions("2026-04-02", "2026-04-08", "2026-04-08T17:00:00+08:00")
+        self.assertEqual(holidays, ["2026-04-02", "2026-04-08"])
+
+    def test_hong_kong_archive_replay_rejects_missing_benchmark_session(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self.copy_frozen_edition(root, "2026-12-02_1130")
+            group = manifest["groups"]["market_observations"]
+            snapshot = json.loads((root / frozen.object_path(group["sha256"])).read_bytes())
+            market = snapshot["markets"]["hk_stock"]
+            prices = market["benchmark"]["series"]
+            missing = prices[100][0]
+            market["benchmark"]["series"] = [row for row in prices if row[0] != missing]
+            snapshot["markets"]["hk_stock"] = market_audit.observations.summarize_market(
+                "hk_stock", market["benchmark"], market["sectors"], market["expected_date"]
+            )
+            self.write_edited_archive_fixture(root, manifest, snapshot)
+            with self.assertRaisesRegex(ValueError, f"基准缺少日历内收盘 {missing}"):
+                market_audit.replay_frozen_hk(root, datetime.fromisoformat(manifest["frozen_at"]))
 
     def test_model_replay_selects_versions_without_using_future_edits(self):
         with tempfile.TemporaryDirectory() as tmp:

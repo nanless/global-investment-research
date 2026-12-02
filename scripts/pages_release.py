@@ -24,8 +24,10 @@ from uuid import uuid4
 from zlib import error as GzipError
 
 if __package__:
+    from .accuracy_table_assets import row_part_paths
     from .fetch_kline_data import ALL_SHARDS_ORDER
 else:
+    from accuracy_table_assets import row_part_paths
     from fetch_kline_data import ALL_SHARDS_ORDER
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -239,9 +241,12 @@ class _AccuracyDetails(HTMLParser):
         self.resources: set[str] = set()
 
     def handle_starttag(self, tag, attrs):
-        path = dict(attrs).get("data-detail-src")
-        if path is not None:
-            if not re.fullmatch(r"assets/accuracy/[a-z0-9_-]+-[0-9a-f]{16}\.json", path):
+        attributes = dict(attrs)
+        paths = row_part_paths(attributes)
+        if "data-detail-src" in attributes:
+            paths.append(attributes["data-detail-src"])
+        for path in paths:
+            if not isinstance(path, str) or not re.fullmatch(r"assets/accuracy/[a-z0-9_-]+-[0-9a-f]{16}\.json", path):
                 raise ValueError("Invalid accuracy detail resource.")
             self.resources.add(path)
 

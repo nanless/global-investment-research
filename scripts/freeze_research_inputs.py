@@ -268,6 +268,48 @@ def replay_inputs(root, cutoff):
     return None
 
 
+def replay_edition_observations(root, cutoff):
+    """Return the latest edition's verified price observations that had been sealed by cutoff."""
+    end = instant(cutoff if isinstance(cutoff, str) else cutoff.isoformat())
+    root = Path(root)
+    with state_read_lock(root):
+        candidates = []
+        day = end.astimezone(CST).date().isoformat()
+        for path in (root / FOLDER / "editions").glob("*.json"):
+            # Later calendar dates cannot name a version sealed by the requested day.
+            if path.stem[:10] > day:
+                continue
+            raw = path.read_bytes()
+            receipt = json.loads(raw)
+            economic = instant(receipt["as_of_cst"])
+            sealed_at = instant(receipt["frozen_at"])
+            if max(economic, sealed_at) <= end:
+                candidates.append((economic, sealed_at, path.stem, raw, receipt))
+        if not candidates:
+            raise ValueError("指定截点之前没有已封存的市场观察清单")
+        _, _, edition, raw, receipt = max(candidates)
+        signature = digest(raw)
+        pointer = {"path": manifest_path(edition).as_posix(), "sha256": signature}
+        verify_evidence(edition, receipt["as_of_cst"], pointer, lambda rel: (root / rel).read_bytes())
+        group = receipt["groups"]["market_observations"]
+        if group["status"] != "available":
+            raise ValueError("该期市场观察原件未封存")
+        snapshot = read_json(root / object_path(group["sha256"]))
+        market_observations.verify_snapshot(snapshot)
+        if (snapshot["as_of_cst"] != group.get("economic_cutoff")
+                or snapshot["retrieved_at"] != group.get("captured_at")
+                or instant(snapshot["retrieved_at"]) > instant(receipt["as_of_cst"])):
+            raise ValueError("市场观察原件的截点或收件时间与清单不符")
+        return {
+            "edition_id": edition,
+            "as_of_cst": receipt["as_of_cst"],
+            "frozen_at": receipt["frozen_at"],
+            "manifest_sha256": signature,
+            "market_observations_sha256": group["sha256"],
+            "snapshot": snapshot,
+        }
+
+
 def capture(root):
     """Timestamp methods and published studies lacking independent row-level acquisition times."""
     with state_write_lock(root):

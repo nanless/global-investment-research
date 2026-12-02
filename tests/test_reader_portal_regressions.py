@@ -1,9 +1,11 @@
 import json
+import re
+from unittest.mock import patch
 from pathlib import Path
 import tempfile
 import unittest
 
-from scripts import accuracy_table_assets, build_site
+from scripts import accuracy_table_assets, build_site, pages_release
 from scripts.site_builder.cross_border_tools import render_three_route_comparator
 
 
@@ -50,3 +52,31 @@ class ReaderPortalRegressionTests(unittest.TestCase):
                 self.assertNotIn(first.name, revised)
             original = accuracy_table_assets.render_table("audit", ["证券", "出处"], rows)
             self.assertTrue(all(r[2] in original for r in records))
+
+
+class AccuracyTablePartitionTests(unittest.TestCase):
+    def test_search_index_and_row_pages_preserve_legacy_queries_and_original_row_order(self):
+        rows = [("us_stock" if i % 2 else "hk_stock", [f"公司 {i}", f"<i>来源 &amp; 校核 {i%4}</i>"]) for i in range(54)]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / "assets/accuracy"
+            with accuracy_table_assets.publishing_to(output):
+                legacy = accuracy_table_assets.render_table("check", ["公司", "说明"], rows)
+                with patch.object(accuracy_table_assets, "SPLIT_BYTES", 1):
+                    partitioned = accuracy_table_assets.render_table("check", ["公司", "说明"], rows)
+            get = lambda attr, blob: re.search(fr' {attr}="([^"]+)"', blob)[1]
+            original = json.loads((root / get("data-detail-src", legacy)).read_bytes())
+            index_path = get("data-detail-src", partitioned)
+            index = json.loads((root / index_path).read_bytes())
+            part_paths = get("data-row-parts", partitioned).split()
+            batches = [json.loads((root / path).read_bytes()) for path in part_paths]
+            self.assertEqual([len(batch) for batch in batches], [25,25,4])
+            self.assertEqual(index, [row[:2] for row in original])
+            self.assertEqual([row for batch in batches for row in batch], [row[2] for row in original])
+            self.assertEqual(pages_release._detail_links(partitioned.encode()), {index_path, *part_paths})
+            self.assertEqual(partitioned.count('<tr data-market='),25)
+            swapped = partitioned.replace(" ".join(part_paths), " ".join([part_paths[1],part_paths[0],part_paths[2]]))
+            with self.assertRaisesRegex(ValueError, "partition order"):
+                pages_release._detail_links(swapped.encode())
+            with self.assertRaisesRegex(ValueError, "partition count"):
+                pages_release._detail_links(partitioned.replace('data-total="54"', 'data-total="24"').encode())

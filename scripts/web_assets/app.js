@@ -6058,8 +6058,22 @@
     const status = controls.querySelector('[role="status"]');
     const size = 25;
     let current = 0;
-    let all = null;
-    let pending = null;
+    const partPaths = table.dataset.rowParts ? table.dataset.rowParts.split(" ") : [];
+    const cached = new Map();
+    const totalRows = Number(table.dataset.total);
+    const preview = Array.from(table.tBodies[0].rows, row => row.outerHTML);
+    if (partPaths.length) cached.set(partPaths[0], Promise.resolve(preview));
+    let requestVersion = 0;
+    function getRows(path) {
+      if (!cached.has(path)) {
+        const promise = fetch(path).then(response => {
+          if (!response.ok) throw Error("HTTP " + response.status);
+          return response.json();
+        }).catch(error => { cached.delete(path); throw error; });
+        cached.set(path, promise);
+      }
+      return cached.get(path);
+    }
     let pageCount = Math.ceil(Number(table.dataset.total) / size);
     const nav = document.createElement("div");
     nav.className = "factor-pg-bar";
@@ -6079,25 +6093,31 @@
       return from;
     }
     async function show() {
-      if (!all) {
-        if (!pending) pending = fetch(table.dataset.detailSrc).then(function (r) {
-          if (!r.ok) throw Error("HTTP " + r.status);
-          return r.json();
-        });
-        try {
-          all = await pending;
-        } catch (_) {
-          pending = null;
-          retry.hidden = false;
-          status.textContent = "历史明细未加载，仍显示首批记录。";
-          return;
-        }
-      }
-      retry.hidden = true;
+      const version = ++requestVersion;
       const needle = query.value.trim().toLowerCase();
-      const matched = all.filter(r => (!market.value || r[0] === market.value) && (!needle || r[1].includes(needle)));
-      const from = pageInfo(matched.length);
-      table.tBodies[0].innerHTML = matched.slice(from, from + size).map(r => r[2]).join("");
+      const selected = market.value;
+      try {
+        const needIndex = !partPaths.length || needle || selected;
+        const index = needIndex ? await getRows(table.dataset.detailSrc) : null;
+        if (version !== requestVersion) return;
+        const ids = [];
+        for (let i = 0; i < totalRows; i++) {
+          if ((!selected || index[i][0] === selected) && (!needle || index[i][1].includes(needle))) ids.push(i);
+        }
+        const page = Math.max(0, Math.min(current, Math.ceil(ids.length / size) - 1));
+        const visible = ids.slice(page * size, (page + 1) * size);
+        const rows = partPaths.length
+          ? await Promise.all(visible.map(async i => (await getRows(partPaths[Math.floor(i / size)]))[i % size]))
+          : visible.map(i => index[i][2]);
+        if (version !== requestVersion) return;
+        retry.hidden = true;
+        pageInfo(ids.length);
+        table.tBodies[0].innerHTML = rows.join("");
+      } catch (_) {
+        if (version !== requestVersion) return;
+        retry.hidden = false;
+        status.textContent = "历史明细未加载，仍显示上次可用结果。";
+      }
     }
     nav.addEventListener("click", function (e) {
       const button = e.target.closest("button");

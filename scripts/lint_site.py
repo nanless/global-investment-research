@@ -24,6 +24,8 @@ Exit codes:
 from __future__ import annotations
 
 from collections import Counter
+import hashlib
+import html
 import json
 import tempfile
 import math
@@ -1550,10 +1552,44 @@ def run_gate_s1(
         if rel_str == "equity-accuracy.html":
             # Validate links and public wording in rows that the browser loads after a query.
             detail_rows = []
-            for asset in re.findall(r' data-detail-src="(assets/accuracy/[a-z0-9-]+-[0-9a-f]{16}\.json)"', text):
+            for tag in re.findall(r'<table\b[^>]+ data-detail-src="[^"]+"[^>]*>', text):
+                asset = re.search(r' data-detail-src="([^"]+)"', tag)[1]
                 try:
-                    records = json.loads((site_dir / asset).read_bytes())
-                    detail_rows.extend(row[2] for row in records[equity_accuracy_page.accuracy_table_assets.PREVIEW_ROWS:])
+                    attrs = dict(re.findall(r' ([a-z-]+)="([^"]*)"', tag))
+                    tables = equity_accuracy_page.accuracy_table_assets
+                    chunks = tables.row_part_paths(attrs)
+                    paths = [asset, *chunks]
+                    contents = []
+                    for path in paths:
+                        if not re.fullmatch(r"assets/accuracy/[a-z0-9_-]+-[0-9a-f]{16}\.json", path):
+                            raise ValueError("invalid detail asset path")
+                        raw = (site_dir / path).read_bytes()
+                        if hashlib.sha256(raw).hexdigest()[:16] != path[-21:-5]:
+                            raise ValueError("detail asset filename hash mismatch")
+                        contents.append(json.loads(raw))
+                    records = contents[0]
+                    total = re.search(r' data-total="(\d+)"', tag)
+                    if not isinstance(records, list) or not total or int(total[1]) != len(records):
+                        raise ValueError("inconsistent accuracy table total")
+                    if chunks:
+                        if any(not isinstance(r, list) or len(r) != 2 or
+                               not all(isinstance(field, str) for field in r) for r in records):
+                            raise ValueError("invalid accuracy search index")
+                        size = equity_accuracy_page.accuracy_table_assets.PREVIEW_ROWS
+                        if (any(len(part) != min(size, len(records) - n * size)
+                                for n, part in enumerate(contents[1:]))
+                                or len(contents) - 1 != (len(records) + size - 1) // size):
+                            raise ValueError("inconsistent detail chunk coverage")
+                        rows = [row for part in contents[1:] for row in part]
+                        for (market, search), row in zip(records, rows):
+                            if (not isinstance(row, str) or not row.startswith(f'<tr data-market="{html.escape(market, quote=True)}">')
+                                    or tables.search_text(row) != search):
+                                raise ValueError("accuracy search index and row contents disagree")
+                    else:
+                        rows = [row[2] for row in records]
+                    if not all(isinstance(row, str) for row in rows):
+                        raise ValueError("invalid accuracy row HTML")
+                    detail_rows.extend(rows[equity_accuracy_page.accuracy_table_assets.PREVIEW_ROWS:])
                 except (OSError, ValueError, TypeError, IndexError) as exc:
                     errors.append(f"[S1] Cannot read accuracy table {asset}: {exc}")
             text += "".join(row for row in detail_rows if isinstance(row, str))

@@ -72,6 +72,21 @@ def compact_series(raw, name, group):
     }
 
 
+def price_panel(snapshot, market, anchors):
+    panel = snapshot["markets"][market]
+    base = compact_series(panel["benchmark"], panel["benchmark"]["name"], "benchmark")
+    calendar = {d for d, _ in base["series"]}
+    start, end = min(calendar), max(calendar)
+    series = []
+    for field, name in anchors:
+        item = compact_series(snapshot["moving_averages"][field], name, "market_index")
+        item["series"] = [row for row in item["series"] if start <= row[0] <= end]
+        calendar.update(row[0] for row in item["series"])
+        series.append(item)
+    series.extend(compact_series(item, item["name"], "broad_sector") for item in panel["sectors"])
+    return {"basis": panel["basis"], "calendar": sorted(calendar), "benchmark": base, "series": series}
+
+
 def prepare_inputs(root, cutoff):
     """Collect only research vintages actually received by cutoff, preserving separate market dates."""
     if cutoff.utcoffset() is None:
@@ -103,27 +118,15 @@ def prepare_inputs(root, cutoff):
     ]
     inputs["shenwan_retrieved_at"] = vintages[-1]["retrieved_at"]
     for market, anchors in ANCHORS.items():
-        panel = snap["markets"][market]
-        base = compact_series(
-            panel["benchmark"], panel["benchmark"]["name"], "benchmark"
-        )
-        calendar = {d for d, _ in base["series"]}
-        start, end = min(calendar), max(calendar)
-        series = []
-        for field, name in anchors:
-            item = compact_series(snap["moving_averages"][field], name, "market_index")
-            item["series"] = [q for q in item["series"] if start <= q[0] <= end]
-            calendar.update(row[0] for row in item["series"])
-            series.append(item)
-        for item in panel["sectors"]:
-            series.append(compact_series(item, item["name"], "broad_sector"))
+        panel = price_panel(snap, market, anchors)
         if market == "a_share":
-            calendar.update(d for d in sw_calendar if start <= d <= end)
+            start, end = panel["benchmark"]["series"][0][0], panel["benchmark"]["series"][-1][0]
+            panel["calendar"] = sorted(set(panel["calendar"]) | {d for d in sw_calendar if start <= d <= end})
             for code, name in store["industries"].items():
                 values = [
                     [d, days[d][code][0]] for d in sorted(days) if start <= d <= end
                 ]
-                series.append(
+                panel["series"].append(
                     {
                         "group": "shenwan",
                         "code": code,
@@ -132,12 +135,7 @@ def prepare_inputs(root, cutoff):
                         "series": values,
                     }
                 )
-        inputs["markets"][market] = {
-            "basis": panel["basis"],
-            "calendar": sorted(calendar),
-            "benchmark": base,
-            "series": series,
-        }
+        inputs["markets"][market] = panel
     return inputs
 
 
@@ -380,6 +378,55 @@ def study(inputs, requested=None):
         raise ValueError("没有此市场、指数、行业或期限的组合")
     apply_holm(rows)
     return rows
+
+
+def replay_frozen_hk(root, cutoff):
+    """Recompute the Hong Kong price-only direction model from a real sealed edition."""
+    if cutoff.utcoffset() is None:
+        raise ValueError("历史截点必须带时区")
+    if __package__:
+        from . import freeze_research_inputs
+        from .providers import hk_cash_calendar
+    else:
+        import freeze_research_inputs
+        from providers import hk_cash_calendar
+
+    evidence = freeze_research_inputs.replay_edition_observations(root, cutoff)
+    snapshot = evidence.pop("snapshot")
+    market = "hk_stock"
+    anchors = (*ANCHORS[market], ("hstech_200d", "恒生科技指数"))
+    panel = price_panel(snapshot, market, anchors)
+    benchmark_dates = [day for day, _ in panel["benchmark"]["series"]]
+    sessions, calendar_evidence = hk_cash_calendar.completed_sessions(
+        benchmark_dates[0], benchmark_dates[-1], snapshot["as_of_cst"]
+    )
+    date_set = set(sessions)
+    for item in [panel["benchmark"], *panel["series"]]:
+        code = item["code"]
+        if not item["series"] or item["source_url"] != observations.source_url(market, code, "", ""):
+            raise ValueError(f"{code} 缺少对应的恒生指数行情原件")
+        for day, _ in item["series"]:
+            if day not in date_set:
+                raise ValueError(f"{code} {day} 未到港股终盘或无交易")
+    if benchmark_dates != sessions:
+        missing = sorted(date_set - set(benchmark_dates))
+        raise ValueError("恒生综合基准缺少日历内收盘 " + ", ".join(missing))
+    inputs = {"markets": {market: panel}}
+    return {
+        "scope": "港股价格方向历史复算，含恒指、恒生科技与12个恒生综合行业",
+        "method": "按20日价格信号，逐步纳入已到期标签，统计1/5/20日绝对及相对方向误差",
+        "limits": "港股单独比较，未包含个股财务、ETF净值、宏观因子或当时实际首发预测",
+        "requested_cutoff": cutoff.isoformat(),
+        "frozen_evidence": evidence,
+        "market_retrieved_at": snapshot["retrieved_at"],
+        "market_observation_cutoff": snapshot["as_of_cst"],
+        "market_observation_date": snapshot["markets"][market]["observation_date"],
+        "benchmark": {key: panel["benchmark"][key] for key in ("code", "name", "source_url")},
+        "benchmark_sessions_checked": len(sessions),
+        "calendar_evidence": calendar_evidence,
+        "inputs_sha256": digest(encoded(inputs)),
+        "rows": study(inputs),
+    }
 
 
 def report_for(inputs, fingerprint):
@@ -734,14 +781,21 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
         "action",
-        choices=("refresh", "check", "samples", "source-check", "check-quotes"),
+        choices=("refresh", "check", "samples", "source-check", "check-quotes", "replay-hk"),
     )
     p.add_argument("--market", choices=tuple(ANCHORS))
     p.add_argument("--code")
     p.add_argument("--target", choices=("absolute", "excess"))
     p.add_argument("--horizon", type=int, choices=HORIZONS)
+    p.add_argument("--known-at", type=datetime.fromisoformat, help="港股封存回放的实际查询截点，须带时区")
     args = p.parse_args()
-    if args.action in ("source-check", "check-quotes"):
+    if args.action == "replay-hk":
+        if not args.known_at or any((args.market, args.code, args.target, args.horizon)):
+            p.error("replay-hk 只接受 --known-at 及含时区的截点")
+        print(json.dumps(replay_frozen_hk(ROOT, args.known_at), ensure_ascii=False, indent=2))
+    elif args.known_at:
+        p.error("--known-at 只用于 replay-hk")
+    elif args.action in ("source-check", "check-quotes"):
         receipt = (
             source_check() if args.action == "source-check" else verify_saved_quotes()
         )

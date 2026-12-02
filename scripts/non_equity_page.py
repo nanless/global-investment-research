@@ -15,13 +15,16 @@ if __package__:
         non_equity_forward as forward,
     )
     from .equity_research_page import esc, fmt, link, stamp, table, _section
+    from .providers import convertible_call_history, reit_distributable_history
 else:
     import cross_market_factors, sovereign_interval_study
     import non_equity_credit as credit
     import non_equity_benchmarks as benchmarks
     import non_equity_commodities as commodities, non_equity_rates as rates, non_equity_products as products, non_equity_funds as funds, non_equity_forward as forward
     from equity_research_page import esc, fmt, link, stamp, table, _section
+    from providers import convertible_call_history, reit_distributable_history
 from datetime import datetime
+from decimal import Decimal
 from hashlib import sha256
 import json
 
@@ -34,6 +37,11 @@ def read_registered_comparison(root):
     return json.loads(raw)
 
 
+def read_product_histories(root):
+    providers = {"convertible": convertible_call_history, "reit": reit_distributable_history}
+    return {name: provider.load(root) for name, provider in providers.items() if (root / provider.MANIFEST).is_file()}
+
+
 def read_reports(root):
     rate_report = rates.load_verified(root)
     rate_report["sovereign_intervals"] = sovereign_interval_study.read_report(root, rate_report["captured_at"])
@@ -42,6 +50,7 @@ def read_reports(root):
         "rates": rate_report,
         "registered_comparison": read_registered_comparison(root),
         "products": products.load_verified(root),
+        "product_histories": read_product_histories(root),
         "funds": funds.load_verified(root),
         "forward": forward.load_verified(root),
         "rates_forward": rates.forward_results(root),
@@ -1046,6 +1055,119 @@ def rate_forecasts(result):
     )
 
 
+def _cash_amount(value, places=2):
+    return f"{Decimal(value):,.{places}f}"
+
+
+def _document_row(source, stage, detail, page):
+    return (
+        stage, esc(source["disclosed_date"]), instant(source["received_at"]),
+        detail, link(f'{source["url"]}#page={page}', "原始披露"),
+    )
+
+
+def _convertible_history(case):
+    sources = {item["id"]: item for item in case["sources"]}
+    view = []
+    if source := sources.get("conversion-revision"):
+        fields = source["facts"]
+        view.append(_document_row(source, "转股价修订",
+            f'{esc(fields["effective_date"])} 起每股由 {_cash_amount(fields["old_price_cny"])} 调整为 '
+            f'{_cash_amount(fields["new_price_cny"])} 元。', 1))
+    if source := sources.get("call-decision"):
+        view.append(_document_row(source, "决定提前赎回", "本份决定未披露执行日程和单张金额。", 1))
+    if source := sources.get("call-terms"):
+        fields = source["facts"]
+        tax_source = link(f'{source["url"]}#page=3', "个人利息代扣依据")
+        net_source = link(f'{source["url"]}#page=4', "公告净额")
+        view.append(_document_row(source, "执行条款",
+            f'最后交易 {esc(fields["last_trade_date"])}，自 {esc(fields["trade_suspend_date"])} 停止交易。'
+            f'最后转股 {esc(fields["last_conversion_date"])}，'
+            f'赎回登记 {esc(fields["record_date"])}，计划付款 {esc(fields["scheduled_payment_date"])}。'
+            f'税前 {_cash_amount(fields["gross_cny_per_bond"], 4)} 元/张，'
+            f'按公告适用个人代扣口径为 {_cash_amount(fields["individual_net_cny_per_bond_in_notice"], 4)} 元/张。'
+            + tax_source + " · " + net_source, 1))
+    if source := sources.get("completion"):
+        fields = source["facts"]
+        view.append(_document_row(source, "发行人披露兑付",
+            f'{esc(fields["payment_date"])} 付款，{fields["redeemed_bonds"]:,} 张，'
+            f'含息总额 {_cash_amount(fields["reported_gross_cash_total_cny"])} 元。', 1))
+    heading = '<h3 id="convertible-call-example">旗滨转债 113047 的转股、交易与赎回</h3>'
+    boundaries = (
+        '<p>仅当时登记在册的剩余债券适用强赎条款。实际兑付为发行人披露的总额，券商个人到账和费用待核。'
+    )
+    if "completion" not in sources:
+        boundaries += '当前资料尚缺实际兑付结果。'
+    elif "call-terms" in sources and "annual-confirmation" in sources:
+        result = sources["completion"]
+        original = link(f'{result["url"]}#page=3', "兑付结果正文")
+        annual = link(f'{sources["annual-confirmation"]["url"]}#page=95', "年报")
+        boundaries += (
+            f'{original} 将停止交易写为 {esc(result["facts"]["conflicting_trade_suspend_date"])}。'
+            f'{annual} 支持执行公告日程。'
+        )
+    return heading + table(("阶段", "公告日", "项目收件（北京时间）", "已核口径", "来源"), view) + boundaries + "</p>"
+
+
+def _reit_history(case):
+    sources = {source["id"]: source for source in case["sources"]}
+    rows = {row["id"]: row for row in case["records"]}
+    heading = '<h3 id="reit-distributable-example">中金联东科创 REIT 508003 的可供分配金额</h3>'
+    first = rows.get("initial-2025")
+    actual = rows.get("actual-2025")
+    view = []
+    for row, label, page in ((first, "首发测算", 320), (actual, "年报实际", 9)):
+        if row:
+            details = (
+                f'{esc(row["period_start"])} 至 {esc(row["period_end"])}，'
+                f'{_cash_amount(row["amount_cny"])} 元，{row["fund_units"]:,} 份。'
+            )
+            view.append(_document_row(sources[row["source_id"]], label, details, page))
+    metrics = reit_distributable_history.compare(first, actual) if first and actual else None
+    if metrics:
+        annual = sources[actual["source_id"]]
+        note = (
+            f'同一公历年、人民币和份额口径下，每份首发测算约 {_cash_amount(metrics["estimate_cny_per_unit"], 5)} 元，'
+            f'年报实际约 {_cash_amount(metrics["actual_cny_per_unit"], 5)} 元，'
+            f'金额相差 {_cash_amount(metrics["amount_gap_cny"])} 元，完成度 {esc(metrics["completion_pct"])}%。'
+            + link(f'{annual["url"]}#page=10', "年报对照") + '。'
+        )
+    else:
+        note = '同期间、币种或份额口径的估算和实际资料尚待核，完成度留空。'
+    paid = rows.get("paid-calendar-2025")
+    prior = rows.get("paid-from-2024")
+    if paid and prior:
+        annual = sources[paid["source_id"]]
+        note += (
+            f'年内实际分配 {_cash_amount(paid["amount_cny"])} 元，其中来自上期的现金 '
+            f'{_cash_amount(prior["amount_cny"])} 元。份额持有人实收和费用待核。'
+            + link(f'{annual["url"]}#page=28', "实际分配注释") + '。'
+        )
+    paid_from_period, remaining = rows.get("paid-from-2025"), rows.get("remaining-2025")
+    if paid_from_period and remaining:
+        note += (
+            f'2025 年产生的可供分配金额中，报告年度已分配 {_cash_amount(paid_from_period["amount_cny"])} 元，'
+            f'期末尚余 {_cash_amount(remaining["amount_cny"])} 元。'
+        )
+    first_2024, actual_2024 = rows.get("initial-2024"), rows.get("actual-2024")
+    if first_2024 and actual_2024 and first_2024["period_start"] != actual_2024["period_start"]:
+        note += '2024 年的估算设定与实际存续起点不同，完成度留空。'
+    return heading + table(("口径", "公告日", "项目收件（北京时间）", "期间、金额与份额", "来源"), view) + '<p>' + note + '</p>'
+
+
+def historical_product_cases(histories):
+    body = (
+        '<p>公告日、条款日期或收益期间，以及项目收到原件的时间分别列示。'
+        '这些原件在相关期间结束后补收，研究资格为历史复核，项目事前检验不计分。</p>'
+    )
+    if case := histories.get("convertible"):
+        body += _convertible_history(case)
+    if case := histories.get("reit"):
+        body += _reit_history(case)
+    return _section("historical-product-cashflow", "产品条款与现金流案例", body)
+
+
+
 def registered_comparison(report):
     windows = {
         "full_session": "完整交易日", "full_period": "完整观察期", "nowcast": "盘中估计",
@@ -1089,6 +1211,8 @@ def registered_comparison(report):
 
 def render(data):
     c, r, p, fwd = data["commodities"], data["rates"], data["products"], data["funds"]
+    histories = data.get("product_histories")
+    history_link = [("historical-product-cashflow", "历史产品案例")] if histories else []
     text = '<article class="factor-page"><h1>非股票资产评价与预测</h1>'
     text += (
         "<p>盘中报价、交易所结算、参考汇率、基金净值和合同现金流的发布时间不同。下列各项都保留自己的观察日，"
@@ -1107,6 +1231,7 @@ def render(data):
                 ("funds", "逐只基金"),
                 ("channel-regulations", "制度与税费新规"),
                 ("products", "个人投资产品"),
+                *history_link,
                 ("forward", "事前登记"),
                 ("registered-comparison", "六账本固定样本"),
             ]
@@ -1145,6 +1270,7 @@ def render(data):
         + fund_rows(fwd)
         + cross_market_factors.render_channel_regulatory_matrix()
         + product_rows(p)
+        + (historical_product_cases(histories) if histories else "")
         + trials(data["forward"])
         + registered_comparison(data["registered_comparison"])
         + "</article>"
