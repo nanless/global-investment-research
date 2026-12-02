@@ -6,6 +6,7 @@ if __package__:
     from . import (
         cross_market_factors,
         sovereign_interval_study,
+        sovereign_forward_experiment,
         non_equity_credit as credit,
         non_equity_benchmarks as benchmarks,
         non_equity_commodities as commodities,
@@ -17,7 +18,7 @@ if __package__:
     from .equity_research_page import esc, fmt, link, stamp, table, _section
     from .providers import convertible_call_history, reit_distributable_history
 else:
-    import cross_market_factors, sovereign_interval_study
+    import cross_market_factors, sovereign_interval_study, sovereign_forward_experiment
     import non_equity_credit as credit
     import non_equity_benchmarks as benchmarks
     import non_equity_commodities as commodities, non_equity_rates as rates, non_equity_products as products, non_equity_funds as funds, non_equity_forward as forward
@@ -49,6 +50,8 @@ def read_reports(root):
         "commodities": commodities.load_verified(root),
         "rates": rate_report,
         "registered_comparison": read_registered_comparison(root),
+        "sovereign_experiment": sovereign_forward_experiment.report(root)
+        if (root / sovereign_forward_experiment.DIRECTORY).is_dir() else None,
         "products": products.load_verified(root),
         "product_histories": read_product_histories(root),
         "funds": funds.load_verified(root),
@@ -1260,10 +1263,34 @@ def registered_comparison(report):
     return _section("registered-comparison", "六份非股前瞻账本与原定基准", body)
 
 
+def sovereign_experiment_section(result):
+    metrics = result["statistics"]
+    methods = ("unchanged", "five_changes", "curve_slope")
+    body = (
+        '<p>同日起点登记 2 年、10 年和 30 年三个期限，共用下一次正式观察作为目标。'
+        '表内误差在三份正式终值齐备后按日期等权计算，单位为基点。'
+        '新闻增量仍缺已核的事前预期及期限暴露配对。</p>'
+        + table(("目标日", "状态", "水平不变误差", "过去五次均值误差", "期限斜率误差"), (
+            (esc(row["target_date"]), esc(row["status"]),
+             *(number(row.get("mean_error_bp", {}).get(method), digits=5) for method in methods))
+            for row in result["dates"]
+        ))
+        + f'<p>纳入统计 {metrics["complete_days"]} 个完整目标日。'
+        + f'{esc(metrics["status"])}。试验用于收益率误差比较。</p>'
+        + '<p>' + link(
+            "https://github.com/nanless/global-investment-research/tree/main/research/model-audits/cn-sovereign-forward-v1",
+            "登记原件与统计方案",
+        ) + '</p>'
+    )
+    return _section("sovereign-experiment", "中国国债三期限前瞻对照", body)
+
+
 def render(data):
     c, r, p, fwd = data["commodities"], data["rates"], data["products"], data["funds"]
     histories = data.get("product_histories")
     history_link = [("historical-product-cashflow", "历史产品案例")] if histories else []
+    experiment = data.get("sovereign_experiment")
+    experiment_link = [("sovereign-experiment", "国债前瞻对照")] if experiment else []
     text = '<article class="factor-page"><h1>非股票资产评价与预测</h1>'
     text += (
         "<p>盘中报价、交易所结算、参考汇率、基金净值和合同现金流的发布时间不同。下列各项都保留自己的观察日，"
@@ -1285,6 +1312,7 @@ def render(data):
                 *history_link,
                 ("forward", "事前登记"),
                 ("registered-comparison", "六账本固定样本"),
+                *experiment_link,
             ]
         )
         + "</nav>"
@@ -1324,5 +1352,6 @@ def render(data):
         + (historical_product_cases(histories) if histories else "")
         + trials(data["forward"])
         + registered_comparison(data["registered_comparison"])
+        + (sovereign_experiment_section(experiment) if experiment else "")
         + "</article>"
     )
