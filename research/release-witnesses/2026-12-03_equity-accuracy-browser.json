@@ -1,0 +1,241 @@
+{
+  "AAPL_query_shards": {
+    "new": [
+      "candidate-stock-lookup-72322c0b6fa41988.json",
+      "checked-prices-8ea9b30c98705e32.json",
+      "stock-tests-bcaf6053a6c44fcc.json",
+      "forward-tests-6762711760fd2f51.json"
+    ],
+    "old": []
+  },
+  "conditions": {
+    "artifact_sha256": "13c034c7a390aa4f2a8b0a0be131c55b7967a1c97247e5b99c2871cbceba9788",
+    "chrome": "158.0.8127.107",
+    "cpu_slowdown": 4,
+    "device_pixel_ratio": 1,
+    "network": "localhost HTTP, identity, no emulated throttling, HTTP cache disabled, isolated context per sample",
+    "viewport": [
+      390,
+      844
+    ]
+  },
+  "interaction": {
+    "definition": "navigation start through first completed filter after trusted insert_text; no DOM census; input focused immediately after table pager appeared",
+    "trials": {
+      "new": [
+        {
+          "filtered_ms": 723.2000000001863,
+          "key_ms": 666.6000000000931,
+          "trusted": true
+        },
+        {
+          "filtered_ms": 643,
+          "key_ms": 598.0999999998603,
+          "trusted": true
+        },
+        {
+          "filtered_ms": 625.3000000000466,
+          "key_ms": 583.4000000001397,
+          "trusted": true
+        },
+        {
+          "filtered_ms": 612.8000000000466,
+          "key_ms": 570.9000000001397,
+          "trusted": true
+        },
+        {
+          "filtered_ms": 623.8000000000466,
+          "key_ms": 582.8000000000466,
+          "trusted": true
+        },
+        {
+          "filtered_ms": 672.1999999999534,
+          "key_ms": 629.6999999999534,
+          "trusted": true
+        }
+      ],
+      "old": [
+        {
+          "filtered_ms": 1536.4000000001397,
+          "key_ms": 1455.1999999999534,
+          "trusted": true
+        },
+        {
+          "filtered_ms": 1620,
+          "key_ms": 1537,
+          "trusted": true
+        },
+        {
+          "filtered_ms": 1458.1999999999534,
+          "key_ms": 1377,
+          "trusted": true
+        },
+        {
+          "filtered_ms": 1497.5999999998603,
+          "key_ms": 1416.5,
+          "trusted": true
+        },
+        {
+          "filtered_ms": 1522.1000000000931,
+          "key_ms": 1440.6999999999534,
+          "trusted": true
+        },
+        {
+          "filtered_ms": 1720.9000000001397,
+          "key_ms": 1639.8000000000466,
+          "trusted": true
+        }
+      ]
+    }
+  },
+  "keyboard": {
+    "enter_next": true,
+    "original_status": "共 231 项",
+    "select_tab_reaches_search": true,
+    "shift_tab_previous": true,
+    "space_previous": true
+  },
+  "measurements": {
+    "new": {
+      "controls_detected_ms": {
+        "max": 867.3,
+        "median": 727.75,
+        "min": 711.7
+      },
+      "dcl_ms": {
+        "max": 740.1,
+        "median": 630.1,
+        "min": 605
+      },
+      "document_transfer_bytes": {
+        "max": 1013715,
+        "median": 1013715.0,
+        "min": 1013715
+      },
+      "elements": {
+        "max": 24978,
+        "median": 24978.0,
+        "min": 24978
+      },
+      "filter_completed_ms": {
+        "max": 1043.7,
+        "median": 878.9,
+        "min": 853
+      },
+      "filter_latency_ms": {
+        "max": 58.8,
+        "median": 50.0,
+        "min": 47.4
+      },
+      "initial_transfer_bytes": {
+        "max": 1620760,
+        "median": 1620760.0,
+        "min": 1620760
+      },
+      "load_ms": {
+        "max": 753.3,
+        "median": 641.4,
+        "min": 616.4
+      },
+      "rows": {
+        "max": 1876,
+        "median": 1876.0,
+        "min": 1876
+      },
+      "tables": {
+        "max": 134,
+        "median": 134.0,
+        "min": 134
+      }
+    },
+    "old": {
+      "controls_detected_ms": {
+        "max": 1796.3,
+        "median": 1762.05,
+        "min": 1701.6
+      },
+      "dcl_ms": {
+        "max": 1493.8,
+        "median": 1472.45,
+        "min": 1420.1
+      },
+      "document_transfer_bytes": {
+        "max": 2552614,
+        "median": 2552614.0,
+        "min": 2552614
+      },
+      "elements": {
+        "max": 89883,
+        "median": 89883.0,
+        "min": 89883
+      },
+      "filter_completed_ms": {
+        "max": 2092.1,
+        "median": 2036.5,
+        "min": 1981.1
+      },
+      "filter_latency_ms": {
+        "max": 86.8,
+        "median": 82.6,
+        "min": 80.9
+      },
+      "initial_transfer_bytes": {
+        "max": 3119940,
+        "median": 3119940.0,
+        "min": 3119940
+      },
+      "load_ms": {
+        "max": 1605.6,
+        "median": 1583.4,
+        "min": 1529.7
+      },
+      "rows": {
+        "max": 6970,
+        "median": 6970.0,
+        "min": 6970
+      },
+      "tables": {
+        "max": 583,
+        "median": 583.0,
+        "min": 583
+      }
+    }
+  },
+  "row_comparison": {
+    "candidate-sector-lookup": {
+      "old_to_new_different_market_or_cell_text": [],
+      "rows": 65
+    },
+    "candidate-stock-lookup": {
+      "old_to_new_different_market_or_cell_text": [],
+      "rows": 231
+    },
+    "checked-prices": {
+      "old_to_new_different_market_or_cell_text": [],
+      "rows": 231
+    },
+    "forward-tests": {
+      "old_to_new_different_market_or_cell_text": [],
+      "rows": 272
+    },
+    "latest-markets-table": {
+      "old_to_new_different_market_or_cell_text": [],
+      "rows": 72
+    },
+    "market-tests": {
+      "old_to_new_different_market_or_cell_text": [],
+      "rows": 402
+    },
+    "stock-tests": {
+      "old_to_new_different_market_or_cell_text": [],
+      "rows": 231
+    }
+  },
+  "sample_source": "Official historical Pages artifact and an independently equivalent local build",
+  "samples_per_version": 6,
+  "scope": "Local comparisons only. Transfer bytes include response headers. Historical detail is loaded on request.",
+  "source_commits": {
+    "new_source_commit": "a4fb6db9f684fc4e10e412cd3897bdf23ac5cf71",
+    "old_source_commit": "4be307669227df9aa51eccd3824838b6f0ad988f"
+  }
+}

@@ -1,0 +1,144 @@
+{
+  "checks_cover": "Historical construction and strict site compatibility on frozen copies",
+  "later_research_references": "Older preview sites can include current, separately dated research cards whose contents were not necessarily known in the older session",
+  "cases": {
+    "morning": {
+      "baseline": "1eb86f9c75e3bc32d27a073b4c7217e4964734cb",
+      "edition_id": "2026-12-02_0730",
+      "input_sha256": {
+        "gold/data_snapshot.json": "613d00d7312459bf31596e3c95051098a0e5f94c1f32ed2f4e66dd2a377b24b7",
+        "equity/state/market_state.json": "66b8eff3f63be0a31cb6147fc89f76d1362032dce061a548266e5085ee437e62"
+      },
+      "baseline_pages": {
+        "gold": "09a5ceefd947544142f73af9287dc7378579cceb49c08e5fc9fbaa0aeb5c24c0",
+        "a-share": "aa7761b09f41df284a41ac6d2a4a91b43e255cd295884c182a18a589a4ac509b",
+        "hk-stock": "98a3944ab6e7f7b155a1956914f057d417ba80ef56068b57190d561fea575220",
+        "us-stock": "1bcf29fb6d66be488c79ca39d4380631b1eccfb8c92715a51e85df348828a29e"
+      },
+      "baseline_checks": {
+        "build_site.py": 0,
+        "lint_site.py": 0
+      },
+      "candidate": "a4fb6db9f684fc4e10e412cd3897bdf23ac5cf71",
+      "candidate_implementation_sha256": "e163bd518ad7c4a6f9f4a22cbb769ec627819fca70e7ebbc8f0d4570362a1050",
+      "candidate_pages": {
+        "gold": "59af62861b981a4bb3b0cc35f8d06f36d2fd0df3dc0b92f6c568c391f91d9978",
+        "a-share": "c28794e775fd3f638fcf27a49c6db125b699cbb360303c8110a49832e2400c89",
+        "hk-stock": "7daa5cda361b750fbeedc37fb5bda9bea5352e1b2711c6580a9d0d85ec04774b",
+        "us-stock": "2ab440a028555778370bad17c77f1e397a3b65c2adf55e222b012d921a0b93fe"
+      },
+      "candidate_checks": {
+        "build_site.py": 0,
+        "lint_site.py": 0
+      },
+      "changed_markets": [
+        "gold",
+        "a-share",
+        "hk-stock",
+        "us-stock"
+      ],
+      "comparison_status": "compared"
+    },
+    "midday": {
+      "baseline": "089746cd403125489aaa8a1713815638813190de",
+      "edition_id": "2026-12-02_1130",
+      "input_sha256": {
+        "gold/data_snapshot.json": "4af52f20638c582f2b10c9fc24f76b9043eb5a761dfed6f315d28dca3f7520c0",
+        "equity/state/market_state.json": "38bf191556a9433b27dee53c454ef8d6fba5ca56f8b6d071f5827d304b8a4935"
+      },
+      "baseline_pages": {
+        "gold": "13b06c0ef03ea3facada4a3d8a499debcabb7fcc77077c0ddad562f97e6cf419",
+        "a-share": "ab815c460e8be58191ec2a5588f843cf58b71da8d48f19b9da57832a7c9a7a5b",
+        "hk-stock": "018f8d0d07fbf55657c22e10002c3e22599965e9c9a0d2fa57c1127924866493",
+        "us-stock": "5abcdc360d5be1f9f99311f88f7c39aa2abb1200d68bbe7fac28e7279e680008"
+      },
+      "baseline_checks": {
+        "build_site.py": 0,
+        "lint_site.py": 0
+      },
+      "candidate": "a4fb6db9f684fc4e10e412cd3897bdf23ac5cf71",
+      "candidate_implementation_sha256": "e163bd518ad7c4a6f9f4a22cbb769ec627819fca70e7ebbc8f0d4570362a1050",
+      "candidate_pages": {
+        "gold": "f7667f65683e1cf82aa1e57c0e0fba18eec76bbc5323ec3e4957b87791738d36",
+        "a-share": "68f6b5f81e62e801a8e260a69f9e4404005fafd026d1c7ff6e227120942a8141",
+        "hk-stock": "2d95395b022ec88729ddc97ccb531ff1343396de3cf10ebb76bd1f21b9bf5f82",
+        "us-stock": "6004578c1eda10f6da35d57000dc1c34da89782e0be5a8b2667d09f1a7aa9fbc"
+      },
+      "candidate_checks": {
+        "build_site.py": 0,
+        "lint_site.py": 0
+      },
+      "changed_markets": [
+        "gold",
+        "a-share",
+        "hk-stock",
+        "us-stock"
+      ],
+      "comparison_status": "compared"
+    },
+    "evening": {
+      "baseline": "4be307669227df9aa51eccd3824838b6f0ad988f",
+      "edition_id": "2026-12-02_1800",
+      "input_sha256": {
+        "gold/data_snapshot.json": "6fba9ecc6744771d986347679fae70814b10ca3a2d35ea648242ece51b76bbd5",
+        "equity/state/market_state.json": "d83682b45d0c2531379283442cbfb113ff704dd6ff2e45f70efa3379fa24b33d"
+      },
+      "baseline_pages": {
+        "gold": "cd3604de9848d986263ceb41d5f63b80b1f594d99e5edfb92c665440e5da17e1",
+        "a-share": "1f055b995c5e2b3d7773b894d9d7f3b29439c85ec15b8058d2e3623f1b08c7e9",
+        "hk-stock": "c8cdd1452db9c7ea6e6f1ceb102b7dd320d87b78cdf9be29d0bb3f93f723b1fc",
+        "us-stock": "73d47a978e711d331f45badfcf36c46481804cc26c226a3ded5c051945edef2a"
+      },
+      "baseline_checks": {
+        "build_site.py": 0,
+        "lint_site.py": 0
+      },
+      "candidate": "a4fb6db9f684fc4e10e412cd3897bdf23ac5cf71",
+      "candidate_implementation_sha256": "e163bd518ad7c4a6f9f4a22cbb769ec627819fca70e7ebbc8f0d4570362a1050",
+      "candidate_pages": {
+        "gold": "afb23f6ed06e772eca12a07ddadfb2edabe0a0a624d475bf74d62280893788b1",
+        "a-share": "053988dcd85ba269d2e39f290bac5e3f05485dfb1218f6b7d046366e8c778248",
+        "hk-stock": "f688409ae979d4956dff40e3c7d6f3a296ff4f1e1f55d8035c478053bccda174",
+        "us-stock": "473745398095b1abca2c4bf0c9f125bb2dfb538d443a70f552e04534c9009034"
+      },
+      "candidate_checks": {
+        "build_site.py": 0,
+        "lint_site.py": 0
+      },
+      "changed_markets": [
+        "gold",
+        "a-share",
+        "hk-stock",
+        "us-stock"
+      ],
+      "comparison_status": "compared"
+    },
+    "weekend": {
+      "baseline": "8ee8d970759a9f39184ce2f48d1efe1d2006635a",
+      "edition_id": "2026-11-29_1800_r2",
+      "input_sha256": {
+        "gold/data_snapshot.json": "9ed01358e581c00fecfd0cf4ff2895021ff693bcaf79cfb08fd46f5e8bcdea14",
+        "equity/state/market_state.json": "caaa13b4ef047e8e3937a2043c7ee81c6d73ed7bfef1974042a2c8199e9a300b"
+      },
+      "baseline_market_observations_retained": false,
+      "baseline_pages": {
+        "gold": "de0a22a934a3fbdae178982554003db4c498214386cd9e473078370407f3f47c",
+        "a-share": "8c049da02ec43da6c4bad3bc21ad2b595320e2706000f3f6bf4a515401f2b93f",
+        "hk-stock": "2bdcbcf5f25a17ee9b33a0a16c9355e3128d1d52a93d42688140d1218599a96f",
+        "us-stock": "f1e0edf044ca1f0199fab6ac8809f5ccbf211b0c55cad58dc0bab101a88dc98a"
+      },
+      "baseline_checks": {
+        "build_site.py": 0,
+        "lint_site.py": 0
+      },
+      "comparison_status": "not_comparable",
+      "candidate": "a4fb6db9f684fc4e10e412cd3897bdf23ac5cf71",
+      "candidate_implementation_sha256": "e163bd518ad7c4a6f9f4a22cbb769ec627819fca70e7ebbc8f0d4570362a1050",
+      "candidate_pages": {},
+      "candidate_checks": {
+        "build_site.py": 1
+      },
+      "changed_markets": null
+    }
+  }
+}
