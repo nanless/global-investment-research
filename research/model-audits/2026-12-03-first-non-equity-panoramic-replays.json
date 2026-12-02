@@ -1,0 +1,29 @@
+{
+  "combined_commit": "034fde18633cac855a68005a0807bb7264f472bf",
+  "markets": [
+    {
+      "captured_at": "2026-12-02T19:22:54.009650+00:00",
+      "compressed_rate_source_count": 24,
+      "edition_cutoff": "2026-12-02T18:33:00+08:00",
+      "market": "黄金与大宗",
+      "matches_normal_entry_point": true,
+      "model_result_sha256": "81a15f8cdcc0e337146fc45eaabbc3f930f4f185ac65d36c2e0b12fa22416a4f",
+      "receipt_sha256": "9676a0fe4498fdabf408a871a7c5b9aafcc61847fbf05df2b33c8f74d931e050",
+      "source_file_count": 51
+    },
+    {
+      "captured_at": "2026-12-02T19:24:30.079311+00:00",
+      "compressed_rate_source_count": 24,
+      "edition_cutoff": "2026-12-02T18:33:00+08:00",
+      "market": "固收与现金",
+      "matches_normal_entry_point": true,
+      "model_result_sha256": "1ecfead34adc467fd6511f2a30a2e2dfb37231eac60902ca9e9fc9a19477cf2f",
+      "receipt_sha256": "bb63939d9860736cfbe940836bb5fd80890579cce1ac042ba069a1bd9a9c44b3",
+      "source_file_count": 42
+    }
+  ],
+  "older_queries": "Original 2026-12-02 evening edition cutoff and one microsecond before each capture were independently rejected.",
+  "python_version": "3.13.12",
+  "schema_version": 1,
+  "source_representation": "The local archives preserve source bytes. The public record exposes coverage, timing and hashes."
+}
