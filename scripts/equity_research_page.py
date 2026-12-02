@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 if __package__:
+    from .providers import jpx_core30_history, nifty50_reviews, ndx_membership_history
     from . import (
         a_share_industries,
         company_event_research,
@@ -19,6 +20,7 @@ if __package__:
         quarterly_filing_history,
     )
 else:
+    from providers import jpx_core30_history, nifty50_reviews, ndx_membership_history
     import a_share_industries, company_event_research, cross_market_factors, forecast_research, market_observations, quarterly_filing_history
 
 MARKETS = {"a-share": "A股", "hk-stock": "港股", "us-stock": "美股"}
@@ -742,6 +744,50 @@ def load_sector_driver_catalog(root: Path) -> dict:
     return sealed
 
 
+def historical_index_reviews(root):
+    """Show counts and dated source receipts. Licensed constituent files stay outside the site."""
+    rows = []
+
+    def add(name, publication, bound, effective, added, removed, received, links):
+        rows.append((esc(name), esc(publication), esc(bound), esc(effective),
+                     str(added), str(removed), esc(datetime.fromisoformat(received).astimezone(CST).isoformat()),
+                     " · ".join(link(url, label) for url, label in links)))
+
+    jpx = root / jpx_core30_history.MANIFEST
+    if jpx.is_file():
+        doc = json.loads(jpx.read_bytes())
+        jpx_core30_history.verify_manifest(doc)
+        for r in doc["reviews"]:
+            notice, attachment = r["notice"], r["attachment"]
+            received = max((notice["received_at"], attachment["received_at"]), key=datetime.fromisoformat)
+            add("日本 TOPIX Core30 年度调整", r["published_date"], r["public_by"], r["effective_session"],
+                r["added_count"], r["removed_count"], received,
+                [(notice["url"], "JPX 公告"), (attachment["url"], "调整附件")])
+    india = root / nifty50_reviews.FILE
+    if india.is_file():
+        doc = json.loads(india.read_bytes())
+        nifty50_reviews.verify(doc)
+        for r in doc["reviews"]:
+            effective = r["implementation_close_session"] + " 收盘实施，" + r["effective_session"] + " 生效"
+            add("印度 NIFTY 50 半年度审议", r["published_date"], r["public_by"], effective,
+                r["added_count"], r["removed_count"], r["received_at"], [(r["url"], "NSE Indices 公告")])
+    if (root / ndx_membership_history.STORE / "releases.json").is_file():
+        for r in ndx_membership_history.verify(root)["records"]:
+            o = r["observation"]
+            add("美国 Nasdaq-100 年度调整", o["published_at"], o["public_by"], o["effective_session"] + " 开盘前",
+                len(o["added"]), len(o["removed"]), r["received_at"], [(r["source_url"], "Nasdaq 公告")])
+    if not rows:
+        return ""
+    return _section("index-review-history", "全球指数历次定期审议", (
+        f"<p>本表收录 {len(rows)} 条审议公告版本。调入及调出按指数提供方在该次公告中列出的证券计数；"
+        "数值为零表示公告明确确认该次无变更。完整成份、权重及两次定期审议之间的临时调整仍待独立资料核实。</p>"
+        "<p>仅公布当地日期时，历史回放从该日结束后使用该资料。精确到时刻的公告保留原时区。"
+        "项目实际收件时间另列，北京时间显示；如有公告与附件，取两者收齐时刻。</p>"
+        + table(("指数及审议类型", "公告日期或时刻（当地）", "历史回放可用起点（当地）",
+                 "实施或生效交易日（当地）", "调入", "调出", "项目收齐时刻（北京）", "官方出处"), rows)
+    ))
+
+
 def render(
     root: Path, observations: dict, companies, events, forecasts, edition_snapshot
 ):
@@ -772,6 +818,9 @@ def render(
         '<nav class="factor-links" aria-label="研究栏目">',
     ]
     targets = [("market-" + key, name) for key, name in MARKETS.items()]
+    index_history = historical_index_reviews(root)
+    if index_history:
+        targets.append(("index-review-history", "指数调整历史"))
     if (root / quarterly_filing_history.FILE).is_file():
         targets.append(("quarterly-disclosures", "季度财报版本"))
     targets += [
@@ -813,6 +862,7 @@ def render(
             _catalog(sector_store),
             _companies(companies),
             quarterly_filing_history.render(root),
+            index_history,
             _events(root, events),
             _forecasts(forecasts),
             "</article>",
