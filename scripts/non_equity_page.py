@@ -22,7 +22,16 @@ else:
     import non_equity_commodities as commodities, non_equity_rates as rates, non_equity_products as products, non_equity_funds as funds, non_equity_forward as forward
     from equity_research_page import esc, fmt, link, stamp, table, _section
 from datetime import datetime
+from hashlib import sha256
 import json
+
+
+def read_registered_comparison(root):
+    path = root / "research/model-audits/registered-non-equity-2026-12-02/evidence.json"
+    raw = path.read_bytes()
+    if sha256(raw).hexdigest() != "18dae331ad03bdcc9c04ec2f6e80b780332459561c62aa66797813364b2b8395":
+        raise ValueError("固定非股登记样本与独立复核的摘要不符")
+    return json.loads(raw)
 
 
 def read_reports(root):
@@ -31,6 +40,7 @@ def read_reports(root):
     return {
         "commodities": commodities.load_verified(root),
         "rates": rate_report,
+        "registered_comparison": read_registered_comparison(root),
         "products": products.load_verified(root),
         "funds": funds.load_verified(root),
         "forward": forward.load_verified(root),
@@ -1036,6 +1046,47 @@ def rate_forecasts(result):
     )
 
 
+def registered_comparison(report):
+    windows = {
+        "full_session": "完整交易日", "full_period": "完整观察期", "nowcast": "盘中估计",
+        "before_venue_open": "常规开市前登记", "next_valuation": "下一估值日",
+        "intraday": "盘中估计", "partial_month": "目标月份已开始", "delayed_publication": "滞后公布",
+    }
+    metrics = {"rmse": "均方根误差", "absolute": "平均绝对误差", "brier": "布里尔分数"}
+    names = {"a-share": "境内场内基金", "us-stock": "美国上市基金"}
+    full, partial, pending = [], [], []
+    for group in report["summary"]:
+        name = names.get(group["group"], group["group"])
+        window = windows[group["window"]]
+        if group["pending"]:
+            pending.append((esc(name), window, str(group["pending"])))
+        for day in group["score_by_target_day"]:
+            cells = (esc(name), window, esc(day["day"]), str(day["n"]),
+                     metrics[group["metric"]], esc(group["unit"]),
+                     number(day["candidate"], digits=5), number(day["baseline"], digits=5))
+            if group["full_window_scored"]:
+                full.append(cells)
+            else:
+                partial.append(cells)
+    headings = ("对象", "登记窗口", "目标日", "同日记录数", "误差指标", "单位", "模型", "原定基准")
+    settled = sum(g["settled"] for g in report["summary"])
+    waiting = sum(g["pending"] for g in report["summary"])
+    body = (
+        f'<p>固定样本为 2026 年 12 月 2 日晚班。六份账本共登记 {report["row_count"]} 项，'
+        f'{settled} 项有终值，{waiting} 项待结算。每项沿用首发时写下的模型、目标和基准。'
+        '每行只含一个目标日，该日各笔等权计算。误差越低越好。</p>'
+        '<h3>完整窗口及下一估值日</h3><p>各个已有结果的组都只有一个目标日。多个期限或基金可能共同受当天行情影响。'
+        '美国上市基金在常规开市前登记，当时可能已有盘前交易。</p>' + table(headings, full)
+        + '<h3>盘中估计</h3><p>外汇参考记录已在窗口内登记。商品的 64 项盘中记录计入盘中核对，完整窗口成绩仍待终值。</p>'
+        + table(headings, partial)
+        + expandable("尚待结算的登记", table(("对象", "登记窗口", "待结项数"), pending))
+        + '<p>不同误差单位和窗口分别观察。单个目标日不能检验跨期稳定性，预测误差也不能直接折算为投资收益。'
+        + link("https://github.com/nanless/global-investment-research/tree/4aceaacfe06f98be67746c009e20c42a969583c6/research/model-audits/registered-non-equity-2026-12-02",
+               "逐组原表与回放方法") + '</p>'
+    )
+    return _section("registered-comparison", "六份非股前瞻账本与原定基准", body)
+
+
 def render(data):
     c, r, p, fwd = data["commodities"], data["rates"], data["products"], data["funds"]
     text = '<article class="factor-page"><h1>非股票资产评价与预测</h1>'
@@ -1057,6 +1108,7 @@ def render(data):
                 ("channel-regulations", "制度与税费新规"),
                 ("products", "个人投资产品"),
                 ("forward", "事前登记"),
+                ("registered-comparison", "六账本固定样本"),
             ]
         )
         + "</nav>"
@@ -1094,5 +1146,6 @@ def render(data):
         + cross_market_factors.render_channel_regulatory_matrix()
         + product_rows(p)
         + trials(data["forward"])
+        + registered_comparison(data["registered_comparison"])
         + "</article>"
     )
