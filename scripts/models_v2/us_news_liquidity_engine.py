@@ -14,7 +14,7 @@ strictly causal 5-Ring US Factor Graph impulses (zero third-party dependencies):
      directional hallucination; elapsed calendar placeholders (`age_days > 0`) are dropped.
   3. Live SEC EDGAR filings (`edition_disclosures/<edition>/latest.json`, keyed `us-stock:TICKER`):
      strictly filters routine bank structured notes (`424B2`/`FWP`, e.g., JPM 8x 424B2) as ZERO noise,
-     while capturing material `8-K`/`6-K`/`10-Q`/`10-K` and insider `Form 144` filings (`MSTR`, `NVO`, `CB`).
+     keeps non-noise index entries for editorial verification; reviewed facts enter through policy events.
   4. US/UCITS/QDII/HKEX ETF inventory & synthetic T-0 QDII IOPV premium + active exchange halt engine
      (`edition_inventory` + `etf_universe.json` + `klines/etfs_crossborder.json` + `klines/core.json`).
 """
@@ -1069,118 +1069,37 @@ def classify_us_news_item(
     return global_shocks, stock_shocks, etf_shocks
 
 
-def extract_us_sec_disclosure_shocks(
+def audit_us_sec_filing_index(
     disclosures_payload: dict[str, Any] | None,
     as_of_date: date,
-) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, Any]], list[dict[str, Any]]]:
-    """Parse live US SEC EDGAR filings from `edition_disclosures` (keyed `us-stock:TICKER`).
-
-    Strictly filters routine bank structured notes (`424B2`/`FWP`, e.g. JPM's 8x 424B2) as ZERO noise,
-    while capturing material `8-K`/`6-K`/`10-Q`/`10-K`/`20-F` and `Form 144` insider filings (`MSTR`, `NVO`, `CB`).
-    """
-    if not disclosures_payload:
-        return {}, [], []
-
-    rows = disclosures_payload.get("rows") or []
-    stock_shocks: dict[str, list[dict[str, Any]]] = {}
-    parsed_log: list[dict[str, Any]] = []
-    filtered_noise_log: list[dict[str, Any]] = []
-
-    for row in rows:
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Keep SEC index entries for review. Scored events come through policy news."""
+    pending = []
+    filtered_noise = []
+    for row in (disclosures_payload or {}).get("rows") or ():
         key = str(row.get("key") or "")
         if not key.startswith("us-stock:"):
             continue
         ticker = key.split(":", 1)[1].strip()
-        docs = row.get("documents") or []
-        if not docs:
-            continue
 
-        for doc in docs:
+        for doc in row.get("documents") or ():
             title = str(doc.get("title") or doc.get("headline") or "").strip()
-            url = str(doc.get("url") or "")
             if not title:
                 continue
-
             form_info = classify_sec_form(title)
-            form = form_info["form"]
-            tier = form_info["tier"]
-
-            # STRICT NOISE FILTER: 424B2 / FWP routine bank structured note prospectuses -> ZERO impact!
+            entry = {"ticker": ticker, "form": form_info["form"], "title": title, "at": doc.get("at")}
             if form_info["is_noise"]:
-                filtered_noise_log.append(
-                    {
-                        "ticker": ticker,
-                        "form": form,
-                        "title": title,
-                        "at": doc.get("at"),
-                        "reason": "routine_bank_note_or_prospectus_filtered_zero_noise",
-                    }
-                )
+                filtered_noise.append({**entry, "reason": "routine_bank_note_or_prospectus_filtered_zero_noise"})
                 continue
 
             doc_date = _parse_iso_date(doc.get("at") or doc.get("filed") or doc.get("date"), as_of_date)
-            age_days = float((as_of_date - doc_date).days)
-            if not 0.0 <= age_days <= 30.0:
-                continue
-
-            intensity = 0.0
-            haircut = 0.0
-            label_zh = ""
-            reason_zh = ""
-
-            if form in ("8-K", "8-K/A"):
-                if ticker == "MSTR":
-                    intensity, haircut = 0.85, 3.5
-                    label_zh = f"SEC 8-K重大公告（{ticker} 资本/购币/指数披露）"
-                    reason_zh = f"最新SEC 8-K重大事件报告（{doc_date.isoformat()}），涉及ATM增发、比特币持仓或指数调整，放大稀释与波动风险"
-                else:
-                    intensity, haircut = 0.45, 1.2
-                    label_zh = f"SEC 8-K重大事项披露（{ticker}）"
-                    reason_zh = f"最新SEC 8-K重大事件报告（{doc_date.isoformat()}），须核查重大财务、并购或监管事项原文"
-            elif form in ("6-K", "6-K/A"):
-                intensity, haircut = 0.35, 1.0
-                label_zh = f"SEC 6-K外国发行人重大更新（{ticker}）"
-                reason_zh = f"最新SEC 6-K外国发行人临时报告（{doc_date.isoformat()}），外资ADR重大经营、药价或管线进展披露"
-            elif form in ("10-K", "10-K/A", "10-Q", "10-Q/A", "20-F", "40-F"):
-                intensity, haircut = 0.25, 0.0
-                label_zh = f"SEC {form}定期财报披露（{ticker}）"
-                reason_zh = f"最新SEC {form}定期财务报告（{doc_date.isoformat()}），触发财报后盈余重估与波动窗口"
-            elif form in ("144", "144/A", "FORM 144"):
-                intensity, haircut = 0.15, 0.4
-                label_zh = f"SEC Form 144内部人拟减持申报（{ticker}）"
-                reason_zh = f"最新SEC Form 144内部人拟售股申报（{doc_date.isoformat()}），常规治理与筹码观察（轻度折价）"
-            elif form in ("4", "4/A", "FORM 4"):
-                intensity, haircut = 0.10, 0.2
-                label_zh = f"SEC Form 4内部人持股变动（{ticker}）"
-                reason_zh = f"最新SEC Form 4内部人持股变动申报（{doc_date.isoformat()}），常规交易观察"
-            elif form.startswith("SC 13D"):
-                intensity, haircut = 0.50, 0.0
-                label_zh = f"SEC {form}激进股东举牌（{ticker}）"
-                reason_zh = f"最新SEC {form}大额持股举牌申报（{doc_date.isoformat()}），重大股权变动与治理博弈催化"
-            else:
-                intensity, haircut = 0.10, 0.0
-                label_zh = f"SEC {form}文件披露（{ticker}）"
-                reason_zh = f"SEC常规披露文件（{doc_date.isoformat()}）"
-
-            node = US_FACTOR_NODES["US_MICRO_FILING_QDII_FRIC"]
-            decay = time_decay(age_days, node.half_life_days)
-            entry = {
-                "node_id": "US_MICRO_FILING_QDII_FRIC",
-                "form": form,
-                "form_tier": tier,
-                "intensity": round(intensity * decay, 3),
-                "label_zh": label_zh,
-                "reason_zh": reason_zh,
-                "haircut_pct": round(haircut * decay, 2),
-                "vol_only": False,
-                "source_id": f"sec:{ticker}:{form}:{doc_date.isoformat()}",
-                "at": doc.get("at"),
-                "url": url,
-            }
-            stock_shocks.setdefault(ticker, []).append(entry)
-            parsed_log.append({"ticker": ticker, **entry})
-
-    return stock_shocks, parsed_log, filtered_noise_log
+            if 0 <= (as_of_date - doc_date).days <= 30:
+                pending.append({
+                    **entry,
+                    "url": str(doc.get("url") or ""),
+                    "reason": "awaiting_filing_text_review",
+                })
+    return pending, filtered_noise
 
 
 def us_etf_in_scope(code, channel, region):
@@ -1359,11 +1278,10 @@ def build_us_active_causal_state(
         _merge_direct(stock_direct, st)
         _merge_direct(etf_direct, et)
 
-    # 3. Live US SEC EDGAR filings (with strict 424B2/FWP noise filter!)
-    disc_stock_shocks, disc_parsed_log, disc_noise_log = extract_us_sec_disclosure_shocks(
-        visible_disclosures(disc_payload, as_of_str or as_of_date.isoformat()), as_of_date
+    # 3. SEC filing index. Editorially reviewed facts are handled as policy events above.
+    pending_filings, disc_noise_log = audit_us_sec_filing_index(
+        visible_disclosures(disc_payload, as_of_str or as_of_date.isoformat()), as_of_date,
     )
-    _merge_direct(stock_direct, disc_stock_shocks)
 
     # 4. US/UCITS/QDII/HKEX ETF inventory + synthetic T-0 QDII IOPV + active halts
     inv_etf_shocks, etf_meta = extract_us_etf_inventory_shocks(
@@ -1496,10 +1414,11 @@ def build_us_active_causal_state(
         "active_nodes": active_nodes,
         "global_event_count": len(all_global_events),
         "stock_direct_shocks": stock_direct,
-        "disclosure_parsed_count": len(disc_parsed_log),
+        "disclosure_parsed_count": 0,
         "disclosure_filtered_noise_count": len(disc_noise_log),
-        "disclosure_parsed_log": disc_parsed_log,
+        "disclosure_parsed_log": [],
         "disclosure_filtered_noise_log": disc_noise_log,
+        **({"disclosure_pending_review": pending_filings} if pending_filings else {}),
         "etf_direct_shocks": etf_direct,
         "etf_meta": etf_meta,
     }

@@ -1816,6 +1816,7 @@ def evaluate_us_panoramic(
     backtest_5d = run_us_causal_factor_backtest(stitched_bars, core_klines, horizon=5) if include_backtest else None
     backtest_20d = run_us_causal_factor_backtest(stitched_bars, core_klines, horizon=20) if include_backtest else None
 
+    pending_filings = causal_state.get("disclosure_pending_review")
     return {
         "schema_version": 2,
         "market": "us_stock",
@@ -1835,6 +1836,7 @@ def evaluate_us_panoramic(
             "global_events_ingested": causal_state["global_event_count"],
             "sec_disclosures_parsed": causal_state["disclosure_parsed_count"],
             "sec_disclosures_noise_filtered": causal_state["disclosure_filtered_noise_count"],
+            **({"sec_disclosures_pending_review": len(pending_filings)} if pending_filings else {}),
         },
         "quant_metrics": causal_state["quant_metrics"],
         "vol_surface_regime": causal_state["vol_surface_regime"],
@@ -1843,6 +1845,7 @@ def evaluate_us_panoramic(
             "parsed": causal_state["disclosure_parsed_log"],
             "filtered_noise_count": causal_state["disclosure_filtered_noise_count"],
             "filtered_noise_sample": causal_state["disclosure_filtered_noise_log"][:10],
+            **({"pending_review": pending_filings} if pending_filings else {}),
         },
         "indices": indices_eval,
         "sectors": sectors_eval,

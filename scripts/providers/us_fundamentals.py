@@ -103,7 +103,7 @@ def classify_sec_form(title_or_form: str) -> dict[str, Any]:
       - `"144 xsl144X01/primary_doc.xml"` -> `form="144", tier="tier2_insider", is_noise=False, priority=2`
     """
     raw = str(title_or_form or "").strip()
-    upper = raw.upper()
+    upper = re.sub(r"^FORM\s+(?=8-K(?:/A)?(?:$|[\s:;()]))", "", raw.upper())
     if not upper:
         return {"form": "UNKNOWN", "tier": "tier3_other", "priority": 3, "is_noise": False}
 
