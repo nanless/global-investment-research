@@ -201,6 +201,32 @@
       }
     }
   },
+  "rate_limited_independent_replay": {
+    "conditions": {
+      "added_round_trip_latency_ms": 40,
+      "cold_runs_per_version": 6,
+      "cpu_slowdown": 4,
+      "download_bytes_per_second": 1500000,
+      "trusted_input": true,
+      "upload_bytes_per_second": 1500000
+    },
+    "detail_rows_compared": 1504,
+    "median_ms": {
+      "new": {
+        "dom_content_loaded": 1246.0,
+        "input_to_first_filter": 587.8,
+        "load": 1256.4,
+        "navigation_to_first_filter": 1889.2
+      },
+      "old": {
+        "dom_content_loaded": 2366.5,
+        "input_to_first_filter": 81.2,
+        "load": 2471.75,
+        "navigation_to_first_filter": 2703.3
+      }
+    },
+    "scope": "Local browser with emulated networking, same release pair. The first cold query loads an external detail shard."
+  },
   "row_comparison": {
     "candidate-sector-lookup": {
       "old_to_new_different_market_or_cell_text": [],
