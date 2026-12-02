@@ -211,6 +211,11 @@
       "upload_bytes_per_second": 1500000
     },
     "detail_rows_compared": 1504,
+    "largest_cold_query_shard": {
+      "bytes_uncompressed": 793123,
+      "path": "assets/accuracy/stock-tests-bcaf6053a6c44fcc.json",
+      "rows": 231
+    },
     "median_ms": {
       "new": {
         "dom_content_loaded": 1246.0,
@@ -223,6 +228,44 @@
         "input_to_first_filter": 81.2,
         "load": 2471.75,
         "navigation_to_first_filter": 2703.3
+      }
+    },
+    "raw_ms": {
+      "new": {
+        "input_to_first_filter": [
+          589.7,
+          586.9,
+          584.7,
+          588.6,
+          595.6,
+          587.0
+        ],
+        "navigation_to_first_filter": [
+          1867.1,
+          1888.4,
+          1857.7,
+          1890.0,
+          2003.1,
+          1943.3
+        ]
+      },
+      "old": {
+        "input_to_first_filter": [
+          81.3,
+          80.9,
+          81.4,
+          80.6,
+          85.3,
+          81.1
+        ],
+        "navigation_to_first_filter": [
+          2708.2,
+          2756.7,
+          2603.8,
+          2705.2,
+          2677.4,
+          2701.4
+        ]
       }
     },
     "scope": "Local browser with emulated networking, same release pair. The first cold query loads an external detail shard."
