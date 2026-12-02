@@ -110,8 +110,22 @@ def _objects(root, at):
     return edition, market["as_of_cst"], snapshot.files
 
 
+def _evaluate_in_scope(root, files):
+    result, _ = archive.audited_model(
+        root, lambda: evaluate_commodities_panoramic(root, include_backtest=True, include_live_fetch=False),
+        expected=files,
+    )
+    return result
+
+
+def _capture_inputs(root, at):
+    edition, cutoff, files = _objects(root, at)
+    _evaluate_in_scope(root, files)
+    return edition, cutoff, files
+
+
 def capture(root, private):
-    return archive.private_capture(root, private, VERSIONS, MARKET, _objects)
+    return archive.private_capture(root, private, VERSIONS, MARKET, _capture_inputs)
 
 
 def _late_file_clocks(view, evidence):
@@ -130,7 +144,7 @@ def _late_file_clocks(view, evidence):
 
 def replay(private, known_at):
     with archive.frozen_view(private, known_at, VERSIONS, MARKET, _objects) as (view, evidence):
-        result = evaluate_commodities_panoramic(view, include_backtest=True, include_live_fetch=False)
+        result = _evaluate_in_scope(view, evidence["source_sha256"])
         evidence["model_cutoff_cst"] = evidence["edition_cutoff"]
         evidence["gold_snapshot_cutoff"] = result["as_of_short"]
         evidence["late_file_clocks"] = _late_file_clocks(view, evidence)

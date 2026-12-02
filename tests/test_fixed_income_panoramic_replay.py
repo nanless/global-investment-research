@@ -62,21 +62,39 @@ class FixedIncomePanoramicReplayTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replay.replay(archive, self.captured.isoformat())
 
-    def test_detector_fails_when_model_swallows_network_or_live_input_error(self):
-        live = replay.ROOT / "gold/market_calendar.json"
+    def test_detector_fails_when_model_swallows_a_disallowed_access(self):
         with tempfile.TemporaryDirectory() as tmp:
-            view = Path(tmp)
-            for blocked in (socket.socket, live.read_bytes):
+            outer = Path(tmp)
+            view = outer / "view"
+            view.mkdir()
+            cash = view / "gold/market_calendar.json"
+            cash.parent.mkdir()
+            cash.write_bytes(b"original")
+            csv_path = outer / "outside.csv"
+            text_path = outer / "outside.txt"
+            for path in (csv_path, text_path):
+                path.write_bytes(b"external")
+            for blocked in (
+                socket.socket,
+                (replay.ROOT / "gold/market_calendar.json").read_bytes,
+                (replay.ROOT / "README.md").read_bytes,
+                csv_path.read_bytes,
+                text_path.read_bytes,
+                lambda: cash.write_bytes(b"changed"),
+                (view / "new_dir").mkdir,
+            ):
                 def defaulted_model(*args, **kwargs):
                     try:
                         blocked()
-                    except RuntimeError:
+                    except (RuntimeError, PermissionError):
                         return {"fallback": True}
                     return {"fallback": False}
 
                 with patch.object(replay, "evaluate_fixed_income_panoramic", defaulted_model):
-                    with self.assertRaisesRegex(ValueError, "尝试使用离线档案以外的资料"):
+                    with self.assertRaises(ValueError):
                         replay._audited_model(view)
+            self.assertEqual(cash.read_bytes(), b"original")
+            self.assertFalse((view / "new_dir").exists())
 
 
 if __name__ == "__main__":

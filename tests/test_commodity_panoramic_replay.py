@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from scripts import commodity_panoramic_replay as pit
 from scripts import freeze_research_inputs as freeze
@@ -35,6 +36,11 @@ class CommodityPanoramicReplayTest(unittest.TestCase):
             for rel, digest in receipt["sources"].items():
                 self.assertEqual(sha256((pit.ROOT / rel).read_bytes()).hexdigest(), digest)
             self.assertEqual(pit.capture(pit.ROOT, private), receipt_path)
+            outside = private.parent / "external.csv"
+            outside.write_text("foreign")
+            with patch.object(pit, "evaluate_commodities_panoramic", side_effect=lambda *a, **k: outside.read_text()):
+                with self.assertRaisesRegex(ValueError, "访问越界"):
+                    pit.replay(private, captured.isoformat())
 
     def test_rate_fallback_closes_over_exact_compressed_payloads(self):
         with TemporaryDirectory() as directory:

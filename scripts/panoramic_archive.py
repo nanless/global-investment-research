@@ -12,11 +12,13 @@ from tempfile import TemporaryDirectory
 if __package__:
     from . import freeze_research_inputs as freeze
     from .gir_core.cas import cas_path, checked_object_bytes, validate_sha256
-    from .state_transaction import install_locked, state_read_lock, state_write_lock
+    from .panoramic_replay_audit import audited_run
+    from .state_transaction import _storage, install_locked, state_read_lock, state_write_lock
 else:
     import freeze_research_inputs as freeze
     from gir_core.cas import cas_path, checked_object_bytes, validate_sha256
-    from state_transaction import install_locked, state_read_lock, state_write_lock
+    from panoramic_replay_audit import audited_run
+    from state_transaction import _storage, install_locked, state_read_lock, state_write_lock
 
 
 GOLD = Path("gold/data_snapshot.json")
@@ -96,6 +98,13 @@ def _model_input_path(filename, market):
             or (relative not in GOLD_INPUTS and not relative.is_relative_to(freeze.STATE))):
         raise ValueError(f"{market}模型封存路径无效 {filename}")
     return relative
+
+
+def audited_model(root, run, *, expected=None):
+    root = root.resolve()
+    return audited_run(root, run, storage=_storage(root), directory=freeze.STATE,
+                       is_data=lambda path: path in GOLD_INPUTS or path.is_relative_to(freeze.STATE),
+                       expected=expected)
 
 
 def _save(root, versions, market, at, inputs):
