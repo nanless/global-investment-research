@@ -34,6 +34,11 @@ HORIZONS = (1, 5, 20)
 LOOKBACK = 20
 WARMUP = 60
 MIN_CONDITION = 15
+# Preserve the issuer notice used to normalize these sealed vintages if live split rules grow.
+US_REPLAY_SPLIT_NOTICE = {
+    "source_url": observations.SPLIT_SOURCE,
+    "by_symbol": {code: {"2025-12-05": 2} for code in ("XLB", "XLE", "XLK", "XLU", "XLY")},
+}
 ANCHORS = {
     "a_share": (("sse_200w", "上证指数"), ("csi300_200w", "沪深300")),
     "hk_stock": (("hsi_200d", "恒生指数"),),
@@ -429,6 +434,85 @@ def replay_frozen_hk(root, cutoff):
     }
 
 
+def replay_frozen_us(root, cutoff):
+    """Replay actual sealed issuer NAVs and a separately dated secondary index quote."""
+    if cutoff.utcoffset() is None:
+        raise ValueError("历史截点必须带时区")
+    if __package__:
+        from . import freeze_research_inputs
+        from .providers import us_cash_calendar
+    else:
+        import freeze_research_inputs
+        from providers import us_cash_calendar
+
+    evidence = freeze_research_inputs.replay_edition_observations(root, cutoff)
+    snapshot = evidence.pop("snapshot")
+    market = "us_stock"
+    panel = price_panel(snapshot, market, ())
+    navs = [panel["benchmark"], *panel["series"]]
+    for item in navs:
+        code = item["code"]
+        if not item["series"] or item["source_url"] != observations.source_url(market, code, "", ""):
+            raise ValueError(f"{code} 缺少相符的道富基金净值原件")
+
+    spx = compact_series(snapshot["moving_averages"]["sp500_200d"], "标普500指数", "market_index")
+    spx_url = re.search(r",day,(\d{4}-\d{2}-\d{2}),(\d{4}-\d{2}-\d{2}),", spx["source_url"])
+    if (not spx_url or not spx["series"]
+            or spx["source_url"] != observations.source_url(market, "SPX", *spx_url.groups())
+            or spx["series"][0][0] < spx_url[1] or spx["series"][-1][0] > spx_url[2]):
+        raise ValueError("SPX 缺少相符的指数分发行情")
+    # NAV horizons are confined to each fund's own dated window in study().
+    # Keep the independent index close even when the issuer's NAV lags it.
+    instruments = [*navs, spx]
+    date_lists = {item["code"]: [d for d, _ in item["series"]] for item in instruments}
+    sessions, calendar_evidence = us_cash_calendar.completed_sessions(
+        min(dates[0] for dates in date_lists.values()),
+        max(dates[-1] for dates in date_lists.values()),
+        snapshot["as_of_cst"],
+    )
+    expected = set(sessions)
+    for code, dates in date_lists.items():
+        invalid = sorted(set(dates) - expected)
+        if invalid:
+            raise ValueError(f"{code} {invalid[0]} 未到美股现金收盘或无交易")
+        missing = sorted({d for d in sessions if dates[0] <= d <= dates[-1]} - set(dates))
+        if missing:
+            raise ValueError(f"{code} 缺少已知交易日 {missing[0]}")
+    basis = snapshot["split_actions"]
+    if basis != US_REPLAY_SPLIT_NOTICE:
+        raise ValueError("封存基金的份额拆分口径与发行商公告不符")
+
+    panel["series"].insert(0, spx)
+    panel["calendar"] = sessions
+    inputs = {"markets": {market: panel}, "split_actions": basis, "calendar_evidence": calendar_evidence}
+    rows = study(inputs)
+    for row in rows:
+        if row["group"] == "market_index":
+            row["price_basis"] = "标普500指数价格，腾讯分发"
+            row["benchmark_name"] = None
+        else:
+            row["price_basis"] = panel["basis"]
+    benchmark = panel["benchmark"]
+    return {
+        "scope": "道富11只行业ETF净值方向与分列的标普500指数方向复算",
+        "method": "按20日价格信号，逐步纳入已到期标签，统计1/5/20日方向误差。行业相对收益以SPY净值为尺。",
+        "limits": "采用当期封存的整理后序列。保留发行商单位净值口径，现金分配未再投资。原始工作簿、实际首发预测与完整因果估值另需留档。",
+        "requested_cutoff": cutoff.isoformat(),
+        "frozen_evidence": evidence,
+        "market_retrieved_at": snapshot["retrieved_at"],
+        "market_observation_cutoff": snapshot["as_of_cst"],
+        "nav_observation_date": date_lists["SPY"][-1],
+        "index_observation_date": date_lists["SPX"][-1],
+        "benchmark": {key: benchmark[key] for key in ("code", "name", "source_url")},
+        "benchmark_sessions_checked": len(date_lists["SPY"]),
+        "index_sessions_checked": len(date_lists["SPX"]),
+        "calendar_evidence": calendar_evidence,
+        "split_actions": basis,
+        "inputs_sha256": digest(encoded(inputs)),
+        "rows": rows,
+    }
+
+
 def report_for(inputs, fingerprint):
     rows = study(inputs)
     return {
@@ -781,20 +865,21 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
         "action",
-        choices=("refresh", "check", "samples", "source-check", "check-quotes", "replay-hk"),
+        choices=("refresh", "check", "samples", "source-check", "check-quotes", "replay-hk", "replay-us"),
     )
     p.add_argument("--market", choices=tuple(ANCHORS))
     p.add_argument("--code")
     p.add_argument("--target", choices=("absolute", "excess"))
     p.add_argument("--horizon", type=int, choices=HORIZONS)
-    p.add_argument("--known-at", type=datetime.fromisoformat, help="港股封存回放的实际查询截点，须带时区")
+    p.add_argument("--known-at", type=datetime.fromisoformat, help="封存回放的实际查询截点，须带时区")
     args = p.parse_args()
-    if args.action == "replay-hk":
+    replay = {"replay-hk": replay_frozen_hk, "replay-us": replay_frozen_us}.get(args.action)
+    if replay:
         if not args.known_at or any((args.market, args.code, args.target, args.horizon)):
-            p.error("replay-hk 只接受 --known-at 及含时区的截点")
-        print(json.dumps(replay_frozen_hk(ROOT, args.known_at), ensure_ascii=False, indent=2))
+            p.error(f"{args.action} 只接受 --known-at 及含时区的截点")
+        print(json.dumps(replay(ROOT, args.known_at), ensure_ascii=False, indent=2))
     elif args.known_at:
-        p.error("--known-at 只用于 replay-hk")
+        p.error("--known-at 只用于封存回放")
     elif args.action in ("source-check", "check-quotes"):
         receipt = (
             source_check() if args.action == "source-check" else verify_saved_quotes()

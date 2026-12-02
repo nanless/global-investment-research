@@ -210,6 +210,14 @@ python3 scripts/published_equity_accuracy.py check
 python3 scripts/equity_forward_trial.py verify
 ```
 
+用 `market_accuracy_audit.py replay-hk --known-at 带时区的时间` 或 `replay-us` 回到指定截点之前最后一个已封存的班次。以下示例复算 2026 年 12 月 2 日午档，命令只读当班清单及其绑定的历史行情。
+
+```bash
+python3 scripts/market_accuracy_audit.py replay-us --known-at 2026-12-02T14:45:00+08:00
+```
+
+美股复算涵盖道富 11 只行业 ETF 的美元单位净值。每只基金分别统计自身方向和相对 SPY 净值的方向，现金分配未再投资。标普 500 指数另外统计绝对方向，封存行情来自腾讯分发。示例午档的指数收盘为美国当地 12 月 1 日，SPY 和行业 ETF 净值截至 11 月 30 日。比对当班收件及封存时间后，程序按交易所当地时钟校验普通日、提前收盘日和休市日。发行商原始工作簿、每笔首次公开时刻、当时实际发布的预测以及完整美股估值需要另行留档。 [纽交所交易日历](https://ir.theice.com/press/news-details/2024/NYSE-Group-Announces-2025-2026-and-2027-Holiday-and-Early-Closings-Calendar/default.aspx) · [纽交所常规交易时段](https://www.nyse.com/trade/trading-information) · [2025 年 1 月 9 日临时休市](https://ir.theice.com/press/news-details/2024/The-New-York-Stock-Exchange-Will-Close-Markets-on-January-9-to-Honor-the-Passing-of-Former-President-Jimmy-Carter-on-National-Day-of-Mourning/default.aspx) · [道富份额拆分公告](https://investors.statestreet.com/investor-news-events/press-releases/news-details/2025/State-Street-Investment-Management-Announces-Share-Splits-for-Five-Select-Sector-SPDR-ETFs/default.aspx)
+
 三地年报资料在 `cn_annual_evidence/`、`hk_annual_evidence/`、`annual_valuation_evidence/` 分别保存原件出处、可复查的数字和材料摘要。港股逐交易日核对外汇交易中心人民币中间价、港交所新出的全年业绩或年报、以及股份拆合；出现新文件或缺一项依据的股票列待核。港股以年度原币和目标交易日汇率折算，美国以挂牌股份类别核对发行人年报。纯网页构建用标准库读留存材料；重新自动提取境内年度报告 PDF 时，采集环境需有 PyMuPDF。市场宽度试验用剔除该股后的上涨家数与相对强弱重估概率，在同一批市场日期比较三种方法。
 
 更新到期结果时，先用 `equity_valuation_check.py capture --a-share YYYY-MM-DD --hk-stock YYYY-MM-DD --us-stock YYYY-MM-DD` 取得三地各自已收盘的数据，更新覆盖目标日的市场与行业观察，然后运行 `equity_forward_trial.py settle`。在下一次预测开盘前运行 `equity_forward_trial.py register` 会登记当时材料和概率；已有的首发凭证可逐笔复查。

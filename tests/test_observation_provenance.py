@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import gzip
 import json
 from pathlib import Path
@@ -11,7 +11,7 @@ from scripts import edition_data_bundle as bundle, fetch_kline_data as kline, fr
 from scripts import gc_state_inputs as gc, market_accuracy_audit as market_audit, market_risk_cards, quote_sessions
 from scripts.gir_core.cas import write_cas_json
 from scripts.gir_core.observations import available_by, prior_session_close
-from scripts.providers import hk_cash_calendar
+from scripts.providers import hk_cash_calendar, us_cash_calendar
 from tests.test_codex_handoff_and_fx_proof import SAMPLE_ECB_XML
 
 
@@ -224,6 +224,98 @@ class ObservationProvenanceTests(unittest.TestCase):
             self.write_edited_archive_fixture(root, manifest, snapshot)
             with self.assertRaisesRegex(ValueError, f"基准缺少日历内收盘 {missing}"):
                 market_audit.replay_frozen_hk(root, datetime.fromisoformat(manifest["frozen_at"]))
+
+    def test_us_archive_replay_preserves_separate_fund_and_index_dates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            morning = self.copy_frozen_edition(root, "2026-12-02_0730")
+            noon = self.copy_frozen_edition(root, "2026-12-02_1130")
+            cutoff = datetime.fromisoformat(noon["frozen_at"])
+            tick = timedelta(microseconds=1)
+            older = market_audit.replay_frozen_us(root, cutoff - tick)
+            self.assertEqual(older["frozen_evidence"]["edition_id"], morning["edition_id"])
+            self.assertEqual(older["index_observation_date"], "2026-11-30")
+            result = market_audit.replay_frozen_us(root, cutoff)
+            self.assertEqual(result["frozen_evidence"]["edition_id"], noon["edition_id"])
+            self.assertEqual((result["nav_observation_date"], result["index_observation_date"]),
+                             ("2026-11-30", "2026-12-01"))
+            self.assertEqual((result["benchmark_sessions_checked"], result["index_sessions_checked"]), (412, 311))
+            self.assertEqual(result["benchmark"]["code"], "SPY")
+            index_rows = [row for row in result["rows"] if row["group"] == "market_index"]
+            sector_rows = [row for row in result["rows"] if row["group"] == "broad_sector"]
+            self.assertEqual((len(index_rows), len(sector_rows)), (3, 66))
+            self.assertEqual({(row["code"], row["target"], row["last_price"], row["benchmark_name"])
+                              for row in index_rows}, {("SPX", "absolute", "2026-12-01", None)})
+            self.assertEqual({row["code"] for row in sector_rows}, set(market_audit.observations.SECTORS["us_stock"]))
+            self.assertEqual({row["last_price"] for row in sector_rows}, {"2026-11-30"})
+            evening = self.copy_frozen_edition(root, "2026-12-02_1800")
+            (root / frozen.MARKET_STATE).write_text('{"as_of_cst": "2030-01-01T18:00:00+08:00"}')
+            (root / market_audit.observations.OBSERVATIONS).write_text('{"future": true}')
+            self.assertEqual(result, market_audit.replay_frozen_us(root, cutoff))
+            boundary = datetime.fromisoformat(evening["frozen_at"])
+            self.assertEqual(market_audit.replay_frozen_us(root, boundary - tick)["inputs_sha256"],
+                             result["inputs_sha256"])
+            newest = market_audit.replay_frozen_us(root, boundary)
+            self.assertEqual(newest["frozen_evidence"]["edition_id"], evening["edition_id"])
+            self.assertEqual(newest["nav_observation_date"], "2026-12-01")
+            picked = root / frozen.object_path(noon["groups"]["market_observations"]["sha256"])
+            picked.write_text("{}")
+            with self.assertRaisesRegex(ValueError, "摘要不匹配"):
+                market_audit.replay_frozen_us(root, cutoff)
+
+    def test_us_cash_calendar_exact_early_close_and_mourning_day(self):
+        for day, earlier, exact in (
+            ("2026-11-27", "2026-11-28T01:59:59.999999+08:00", "2026-11-28T02:00:00+08:00"),
+            ("2026-12-01", "2026-12-02T04:59:59.999999+08:00", "2026-12-02T05:00:00+08:00"),
+            ("2025-07-03", "2025-07-03T16:59:59.999999Z", "2025-07-03T17:00:00Z"),
+        ):
+            with self.subTest(day=day):
+                self.assertEqual(us_cash_calendar.completed_sessions(day, day, earlier)[0], [])
+                self.assertEqual(us_cash_calendar.completed_sessions(day, day, exact)[0], [day])
+        days, notices = us_cash_calendar.completed_sessions("2025-01-08", "2025-01-10", "2025-01-10T22:00:00Z")
+        self.assertEqual(days, ["2025-01-08", "2025-01-10"])
+        self.assertEqual([notice["published_date"] for notice in notices], ["2024-11-08", "2024-12-30"])
+
+    def test_us_archive_replay_rejects_preclose_spx_bar(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self.copy_frozen_edition(root, "2026-12-02_1130")
+            group = manifest["groups"]["market_observations"]
+            snapshot = json.loads((root / frozen.object_path(group["sha256"])).read_bytes())
+            premature = "2026-12-02T04:59:59.999999+08:00"
+            snapshot.update(as_of_cst=premature, retrieved_at=premature)
+            manifest.update(as_of_cst=premature, frozen_at=premature)
+            for key in set(manifest["groups"]) - {"market_observations"}:
+                manifest["groups"][key] = frozen.missing("此夹具只核对市场原件")
+            self.write_edited_archive_fixture(root, manifest, snapshot)
+            with self.assertRaisesRegex(ValueError, "SPX 2026-12-01 未到美股现金收盘"):
+                market_audit.replay_frozen_us(root, datetime.fromisoformat(premature))
+
+    def test_us_archive_replay_validates_nav_identity_calendar_and_split(self):
+        for variant, message in (
+            ("identity", "XLB 缺少相符的道富基金净值原件"),
+            ("missing_day", "XLB 缺少已知交易日 2025-10-01"),
+            ("split", "份额拆分口径与发行商公告不符"),
+        ):
+            with self.subTest(variant=variant), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                manifest = self.copy_frozen_edition(root, "2026-12-02_1130")
+                group = manifest["groups"]["market_observations"]
+                snapshot = json.loads((root / frozen.object_path(group["sha256"])).read_bytes())
+                market = snapshot["markets"]["us_stock"]
+                fund = next(row for row in market["sectors"] if row["code"] == "XLB")
+                if variant == "identity":
+                    fund["source_url"] = market["benchmark"]["source_url"]
+                elif variant == "missing_day":
+                    fund["series"] = [row for row in fund["series"] if row[0] != "2025-10-01"]
+                else:
+                    snapshot["split_actions"]["by_symbol"]["SPY"] = {"2025-12-05": 2}
+                snapshot["markets"]["us_stock"] = market_audit.observations.summarize_market(
+                    "us_stock", market["benchmark"], market["sectors"], market["expected_date"]
+                )
+                self.write_edited_archive_fixture(root, manifest, snapshot)
+                with self.assertRaisesRegex(ValueError, message):
+                    market_audit.replay_frozen_us(root, datetime.fromisoformat(manifest["frozen_at"]))
 
     def test_model_replay_selects_versions_without_using_future_edits(self):
         with tempfile.TemporaryDirectory() as tmp:
