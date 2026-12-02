@@ -793,11 +793,27 @@ def _extract_first_num(text: str, pattern: str) -> float | None:
         return None
 
 
+def _approved_moutai_cash_dividend(headline: str) -> bool:
+    if not re.search(r"贵州茅台|600519", headline):
+        return False
+    for clause in re.split(r"[，,。；;：:]", headline):
+        if re.search(r"回购|拟|尚待|尚未|不派|不涉|不影[响響]", clause):
+            continue
+        if re.search(
+            r"(?:董事会|股东(?:大会|会))(?:已)?(?:审议)?(?:通过|批准).{0,28}"
+            r"(?:(?:现金|中期|年度|特别)分红|现金股[息利]|派发现金股息)",
+            clause,
+        ):
+            return True
+    return False
+
+
 def classify_single_news_item(
     item: dict[str, Any],
     as_of_date: date,
     *,
     is_scheduled_event: bool = False,
+    from_policy_calendar: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]:
     """Open-world bilingual compositional classifier mapping ANY news/event to Factor Graph shocks.
 
@@ -1198,7 +1214,10 @@ def classify_single_news_item(
         _add_global("CN_HOG_BIOLOGICAL_CYCLE", sign, "能繁母猪存栏与猪价周期直接重估生猪养殖盈利", "cn_hog")
 
     # ==================== RING 6: SPECIFIC COMPANY & ETF NOTICES IN NEWS ====================
-    if re.search(r"贵州茅台|600519", text_l) and re.search(r"分红|派现|回购", text_l):
+    if (
+        from_policy_calendar and not is_scheduled_event and status in {"", "confirmed", "effective"}
+        and _approved_moutai_cash_dividend(title)
+    ):
         _add_stock("600519", "COMPANY_DIVIDEND_BUYBACK", 1.10, "贵州茅台大额中期现金分红，抬升现金回报估值锚并提振白酒蓝筹信心")
         _add_global("COMPANY_DIVIDEND_BUYBACK", 0.45, "龙头现金分红示范提升高股息蓝筹风险偏好", "moutai_div")
 
@@ -1224,8 +1243,10 @@ def classify_single_news_item(
 def extract_company_disclosure_shocks(
     disclosures_payload: dict[str, Any] | None,
     as_of_date: date,
+    *,
+    pending_buybacks: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, Any]]]:
-    """Parse real SSE/SZSE/CNINFO official company filings with negative-first guards & exact `at` dates."""
+    """Parse exchange announcements and keep index-only repurchases for review."""
     if not disclosures_payload:
         return {}, []
     rows = disclosures_payload.get("rows") or []
@@ -1254,12 +1275,25 @@ def extract_company_disclosure_shocks(
             if not 0.0 <= age_days <= 30.0:
                 continue
 
+            if re.search(
+                r"(?:股份|股票|A股)回购"
+                r"|(?<!逆)回购.{0,16}(?:股份|股票|A股|注销|进展|报告书|股权激励|员工持股)"
+                r"|(?:集中竞价|拟|待实施|尚未实施|终止|取消).*(?<!逆)回购",
+                title,
+            ) and not re.search(r"(?:证券|债券|股票)质押式回购", title):
+                if pending_buybacks is not None:
+                    pending_buybacks.append({
+                        "code": code, "title": title, "at": doc.get("at"),
+                        "url": doc.get("url") or "", "reason": "awaiting_repurchase_document_review",
+                    })
+                continue
+
             node_id = None
             intensity = 0.0
             haircut = 0.0
             reason = ""
 
-            # FIX H6: Negative / governance / inquiry / termination checked FIRST!
+            # Check adverse governance results before the other company signals.
             if re.search(r"立案调查|行政处罚|非标准审计", title):
                 node_id, intensity, haircut = "COMPANY_GOVERNANCE_HAIRCUT", 1.40, 8.0
                 reason = f"官方公告：{title}"
@@ -1269,7 +1303,7 @@ def extract_company_disclosure_shocks(
             elif re.search(r"业绩预亏|业绩预减|商誉减值|净利润.*下降", title):
                 node_id, intensity, haircut = "COMPANY_EARNINGS_PEAD", -1.00, 0.0
                 reason = f"官方公告：{title}"
-            elif re.search(r"终止.*回购|取消.*回购|终止.*员工持股", title):
+            elif re.search(r"终止.*员工持股", title):
                 node_id, intensity, haircut = "COMPANY_GOVERNANCE_HAIRCUT", 0.45, 1.5
                 reason = f"官方公告：{title}"
             elif re.search(r"独立.*董事.*辞任|独立.*董事.*辞职", title):
@@ -1279,10 +1313,9 @@ def extract_company_disclosure_shocks(
             elif re.search(r"董事长.*辞职|总经理.*辞职|财务总监.*辞职", title):
                 node_id, intensity, haircut = "COMPANY_GOVERNANCE_HAIRCUT", 0.50, 1.5
                 reason = f"官方公告：{title}"
-            # Positive catalysts (explicitly excluding routine blank annual/quarterly filings!)
-            elif re.search(r"回购.*进展|集中竞价.*回购|中期分红|特别分红|派息|员工持股计划.*完成|非交易过户完成|增持计划", title):
+            elif re.search(r"中期分红|特别分红|派息|员工持股计划.*完成|非交易过户完成|增持计划", title):
                 node_id = "COMPANY_DIVIDEND_BUYBACK"
-                intensity = 0.80 if ("回购" in title or "分红" in title) else 0.55
+                intensity = 0.80 if "分红" in title else 0.55
                 reason = f"官方公告：{title}"
             elif re.search(r"具备商运条件|通过168小时试运行|投产|上市许可申请获受理|临床试验批准|新船建造进展|中标|重大合同", title):
                 node_id = "COMPANY_CAPACITY_NDA_ORDER"
@@ -1309,6 +1342,65 @@ def extract_company_disclosure_shocks(
                 parsed_log.append({"code": code, **entry})
 
     return stock_shocks, parsed_log
+
+
+def _reviewed_ashare_repurchases(
+    records: list[dict[str, Any]], cutoff: str, as_of_date: date,
+) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, Any]]]:
+    """Use the normal editorial event selector and its first-known cutoff."""
+    shocks: dict[str, list[dict[str, Any]]] = {}
+    reviewed: list[dict[str, Any]] = []
+    grouped: dict[tuple[str, str], list[tuple[dict[str, Any], int, frozenset[str]]]] = {}
+    for event in policy_news({"event_records": records}, cutoff):
+        action = event.get("share_repurchase")
+        if action is None or news_status(event) not in {"confirmed", "effective"}:
+            continue
+        age = (as_of_date - date.fromisoformat(event["date_cst"])).days
+        if not 0 <= age <= 30:
+            continue
+        instrument = action["instrument_id"]
+        directions = frozenset(
+            row["direction"] for row in event.get("exposures", ())
+            if row["instrument_id"] == instrument
+        )
+        grouped.setdefault((instrument, action["document_sha256"]), []).append((event, age, directions))
+
+    for (instrument, digest), cases in sorted(grouped.items()):
+        code = instrument.split(":", 1)[1]
+        interpretations = {
+            (event["share_repurchase"]["purpose"], event["share_repurchase"]["repurchased_shares"],
+             event["share_repurchase"].get("cancelled_shares"), age, directions)
+            for event, age, directions in cases
+        }
+        if len(interpretations) != 1:
+            reviewed.append({
+                "code": code, "document_sha256": digest, "status": "conflicting_reviews",
+                "event_ids": sorted(event["event_id"] for event, _, _ in cases),
+            })
+            continue
+        event, age, directions = min(cases, key=lambda case: (
+            cutoff_time(case[0]["received_at"]), case[0]["event_id"],
+        ))
+        action = event["share_repurchase"]
+        reviewed.append({
+            "code": code, "event_id": event["event_id"], "revision": event["revision"],
+            "title": event["headline"], "source_url": event["source_url"],
+            "received_at": event["received_at"], "purpose": action["purpose"],
+            "repurchased_shares": action["repurchased_shares"],
+            "cancelled_shares": action.get("cancelled_shares"), "document_sha256": digest,
+        })
+        if not action.get("cancelled_shares") or directions not in ({"up"}, {"down"}):
+            continue
+        node_id = "COMPANY_DIVIDEND_BUYBACK"
+        decay = time_decay(age, FACTOR_NODES[node_id].half_life_days)
+        intensity = 0.80 if directions == {"up"} else -0.80
+        shocks.setdefault(code, []).append({
+            "node_id": node_id, "intensity": round(intensity * decay, 3),
+            "label_zh": event["headline"][:38], "haircut_pct": 0.0,
+            "reason_zh": f"已核实注销 {action['cancelled_shares']:,} 股，按原事件传导记录评估",
+            "source_id": event["event_id"], "url": event["source_url"],
+        })
+    return shocks, reviewed
 
 
 def extract_etf_inventory_shocks(
@@ -1485,8 +1577,14 @@ def build_active_causal_state(
         for k, arr in src.items():
             dst.setdefault(k, []).extend(arr)
 
-    for brief in policy_news(policy_cal, as_of_str or as_of_date.isoformat(), extra_news):
-        g, st, et = classify_single_news_item(brief, as_of_date, is_scheduled_event=False)
+    cutoff = as_of_str or as_of_date.isoformat()
+    briefs = [(item, True) for item in policy_news(policy_cal, cutoff)]
+    briefs.extend((item, False) for item in policy_news({}, cutoff, extra_news))
+    for brief, from_policy_calendar in briefs:
+        if "share_repurchase" in brief:
+            # Structured facts are handled below using the editorial records only.
+            continue
+        g, st, et = classify_single_news_item(brief, as_of_date, from_policy_calendar=from_policy_calendar)
         news_shocks.extend(g)
         _merge_direct(stock_direct, st)
         _merge_direct(etf_direct, et)
@@ -1497,11 +1595,18 @@ def build_active_causal_state(
         _merge_direct(stock_direct, st)
         _merge_direct(etf_direct, et)
 
-    # 3. Official exchange company disclosures
+    # 3. Official exchange company disclosures and reviewed repurchase facts.
+    pending_buybacks: list[dict[str, Any]] = []
     disc_stock_shocks, disc_log = extract_company_disclosure_shocks(
-        visible_disclosures(disc_payload, as_of_str or as_of_date.isoformat()), as_of_date
+        visible_disclosures(disc_payload, cutoff), as_of_date, pending_buybacks=pending_buybacks
     )
     _merge_direct(stock_direct, disc_stock_shocks)
+    buyback_shocks, reviewed_buybacks = _reviewed_ashare_repurchases(
+        policy_cal.get("event_records") or [], cutoff, as_of_date,
+    )
+    _merge_direct(stock_direct, buyback_shocks)
+    confirmed = {(row["code"], row["source_url"]) for row in reviewed_buybacks if "source_url" in row}
+    pending_buybacks = [row for row in pending_buybacks if (row["code"], row["url"]) not in confirmed]
 
     # 4. Sector trading crowding from 278d official Shenwan L1 history
     sector_direct, sector_metrics = extract_sector_crowding_shocks(ind_data)
@@ -1629,6 +1734,8 @@ def build_active_causal_state(
         "global_event_count": len(all_global_events),
         "stock_direct_shocks": stock_direct,
         "disclosure_parsed_count": len(disc_log),
+        **({"buyback_disclosure_audit": {"pending": pending_buybacks, "reviewed": reviewed_buybacks}}
+           if pending_buybacks or reviewed_buybacks else {}),
         "sector_direct_shocks": sector_direct,
         "sector_metrics": sector_metrics,
         "etf_direct_shocks": etf_direct,

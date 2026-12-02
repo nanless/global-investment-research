@@ -153,6 +153,29 @@ def scheduled_events(calendar: dict, cutoff: str) -> list[dict]:
     return visible
 
 
+def _share_repurchase_error(item: dict) -> str | None:
+    action = item["share_repurchase"]
+    if not isinstance(action, dict):
+        return "回购事实须为对象"
+    if item.get("source_kind") not in {"issuer", "exchange", "authority"}:
+        return "回购事实须有发行人、交易所或主管机关原文"
+    instrument = action.get("instrument_id")
+    if not isinstance(instrument, str) or not re.fullmatch(r"a-share:[0-9]{6}", instrument):
+        return "回购事实须有明确 A 股标的"
+    if action.get("purpose") not in ("employee_plan", "capital_reduction", "mixed", "other", "unknown"):
+        return "回购用途无效"
+    shares = action.get("repurchased_shares")
+    cancelled = action.get("cancelled_shares")
+    if type(shares) is not int or shares < 0:
+        return "实际回购股数须为非负整数"
+    if cancelled is not None and (type(cancelled) is not int or not 0 <= cancelled <= shares):
+        return "已注销股数须属于同一回购方案且不大于实际回购股数"
+    digest = action.get("document_sha256")
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        return "回购事实须有原件摘要"
+    return None
+
+
 def event_record_error(item: dict) -> str | None:
     """Check the identity, version, source, facts and clocks before storage."""
     if not isinstance(item, dict):
@@ -182,6 +205,10 @@ def event_record_error(item: dict) -> str | None:
         if (exposure.get("direction") not in ("up", "down", "uncertain")
                 or type(exposure.get("horizon_sessions")) is not int or exposure["horizon_sessions"] < 1):
             return "资产传导缺少有效方向或观察期限"
+    if "share_repurchase" in item:
+        problem = _share_repurchase_error(item)
+        if problem:
+            return problem
     try:
         source = urlsplit(item["source_url"])
         if source.scheme != "https" or not source.hostname or source.username or source.password:

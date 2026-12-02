@@ -1466,6 +1466,7 @@ def evaluate_ashare_panoramic(
     backtest_5d = run_causal_factor_backtest(core_klines, horizon=5) if include_backtest else None
     backtest_20d = run_causal_factor_backtest(core_klines, horizon=20) if include_backtest else None
 
+    buyback_audit = causal_state.get("buyback_disclosure_audit")
     return {
         "schema_version": 2,
         "edition_id": causal_state["edition_id"],
@@ -1485,6 +1486,7 @@ def evaluate_ashare_panoramic(
         },
         "quant_metrics": causal_state["quant_metrics"],
         "active_factor_radar": causal_state["active_nodes"],
+        **({"buyback_disclosure_audit": buyback_audit} if buyback_audit else {}),
         "indices_12": indices_eval,
         "sectors_31": sectors_eval,
         "onshore_etfs_116": etfs_eval,

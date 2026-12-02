@@ -1,0 +1,296 @@
+{
+  "300240_in_live_76_stock_pool": false,
+  "after": {
+    "causal_sha256": "5e43220d34835572a29b82f28cb225993367741568135b5337ac9c5c6fa068ff",
+    "coverage": {
+      "a_share_indices": 12,
+      "a_share_stocks": 76,
+      "active_nodes": 27,
+      "disclosures_parsed": 3,
+      "factor_graph_nodes": 54,
+      "global_events_ingested": 40,
+      "onshore_etfs": 116,
+      "shenwan_sectors": 31
+    },
+    "panoramic_sha256": "165624adc25d458c1259d80f8f7f15df136d533462daa9dc8f06947d4c6d9142"
+  },
+  "before": {
+    "causal_sha256": "18b3f313169bf614abc0db42ec0ff2b5fa58106bd20e81b9984c2f31980b8e26",
+    "coverage": {
+      "a_share_indices": 12,
+      "a_share_stocks": 76,
+      "active_nodes": 27,
+      "disclosures_parsed": 13,
+      "factor_graph_nodes": 54,
+      "global_events_ingested": 40,
+      "onshore_etfs": 116,
+      "shenwan_sectors": 31
+    },
+    "panoramic_sha256": "82b7c4e48265be1b22cdbe05fe3ad0983ff18aafd04327258c98d79bf2efe0ab"
+  },
+  "dated_case_receipts": [
+    {
+      "body_bytes": 71901,
+      "event_record": {
+        "affected_markets": [
+          "a_share"
+        ],
+        "date_cst": "2026-12-02",
+        "event_id": "szse-300240-20261202-reviewed-repurchase",
+        "headline": "飞力达：关于回购股份的进展公告",
+        "published_at": "2026-12-02T17:10:07+08:00",
+        "received_at": "2026-12-02T19:17:09.932310+00:00",
+        "revision": 1,
+        "share_repurchase": {
+          "cancelled_shares": null,
+          "document_sha256": "4caf8b2f0b01369493e18dec2af5b6a2c9383eef72b970381ec0751a78458d9a",
+          "instrument_id": "a-share:300240",
+          "purpose": "employee_plan",
+          "repurchased_shares": 0
+        },
+        "source_kind": "exchange",
+        "source_publication_precision": "second",
+        "source_url": "https://disc.static.szse.cn/disc/disk03/finalpage/2026-12-02/cf9b6412-57e4-4e3b-971c-9de314fd6532.PDF",
+        "status": "confirmed",
+        "summary": "正文记载截至11月30日尚未实施回购。"
+      },
+      "http_status": 200,
+      "index_at": "2026-12-02T17:10:07+08:00"
+    },
+    {
+      "body_bytes": 135917,
+      "event_record": {
+        "affected_markets": [
+          "a_share"
+        ],
+        "date_cst": "2026-12-02",
+        "event_id": "szse-300308-20261202-reviewed-repurchase",
+        "headline": "中际旭创：关于回购公司股份的进展公告",
+        "published_at": "2026-12-03T00:00:00+08:00",
+        "received_at": "2026-12-02T19:15:01.996605+00:00",
+        "revision": 1,
+        "share_repurchase": {
+          "cancelled_shares": null,
+          "document_sha256": "7e707c81d85b0f1a536b64d96b693740d8134fd2df403e5acd88a6882ee8845e",
+          "instrument_id": "a-share:300308",
+          "purpose": "mixed",
+          "repurchased_shares": 99162
+        },
+        "source_kind": "exchange",
+        "source_publication_precision": "day",
+        "source_url": "https://disc.static.szse.cn/disc/disk03/finalpage/2026-12-02/5949416b-074f-4a65-a47d-d0ec632cbab6.PDF",
+        "status": "confirmed",
+        "summary": "正文记载截至11月30日累计回购99,162股。用途包括员工持股或股权激励及维护公司价值，未列实际注销股数。"
+      },
+      "http_status": 200,
+      "index_at": "2026-12-02T00:00:00+08:00"
+    },
+    {
+      "body_bytes": 96883,
+      "event_record": {
+        "affected_markets": [
+          "a_share"
+        ],
+        "date_cst": "2026-12-02",
+        "event_id": "szse-300502-20261202-reviewed-repurchase",
+        "headline": "新易盛：关于回购公司股份的进展公告",
+        "published_at": "2026-12-02T16:34:10+08:00",
+        "received_at": "2026-12-02T19:15:02.021375+00:00",
+        "revision": 1,
+        "share_repurchase": {
+          "cancelled_shares": null,
+          "document_sha256": "1c8081f59cb1d923a5f0cc802790484b9ba515578b319b24a0159015b304b7d5",
+          "instrument_id": "a-share:300502",
+          "purpose": "employee_plan",
+          "repurchased_shares": 4278253
+        },
+        "source_kind": "exchange",
+        "source_publication_precision": "second",
+        "source_url": "https://disc.static.szse.cn/disc/disk03/finalpage/2026-12-02/736bd281-6e44-4e93-8287-cb661f7e9dd2.PDF",
+        "status": "confirmed",
+        "summary": "正文记载截至11月30日累计回购4,278,253股。用途为员工持股或股权激励，未列实际注销股数。"
+      },
+      "http_status": 200,
+      "index_at": "2026-12-02T16:34:10+08:00"
+    }
+  ],
+  "edition": "2026-12-02_1800",
+  "independent_sections_byte_equal": [
+    "indices_12",
+    "sectors_31",
+    "onshore_etfs_116",
+    "causal_backtest"
+  ],
+  "kind": "a_share_repurchase_title_model_comparison",
+  "legacy_policy_replay": {
+    "calendar_bytes_sha256": "4765d7d4135b0a2be4500671b0326dea3804861cdd84cbd08af6a3c0e0a420e4",
+    "calendar_commit": "7bf2b1eb13188f6777496c23fda338fde5b85c9a",
+    "calendar_cutoff": "2026-11-30T22:01:00+08:00",
+    "edition": "2026-11-30_1800",
+    "event_record": {
+      "affected_markets": [
+        "a_share"
+      ],
+      "authority": "贵州茅台",
+      "category": "market_structure",
+      "date_cst": "2026-11-28",
+      "headline": "贵州茅台董事会通过每股 25.60 元中期分红方案",
+      "home_featured": false,
+      "id": "cn_moutai_dividend_20261128",
+      "impact_tier": "P1",
+      "market_impact": "用实际登记日和除息参考价评估到账与价格变化，将这一笔中期分红与全年收益率分开。",
+      "region": "CN",
+      "source_url": "https://big5.sse.com.cn/site/cht/www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-11-28/600519_20261128_3ZUX.pdf",
+      "summary": "公司披露每股拟派现金 25.60 元含税，按 10 月 31 日股本测算约 320.02 亿元。若登记日前总股本变动，将维持总额并调整每股比例。"
+    },
+    "stock_direct_shocks": [
+      {
+        "haircut_pct": 0.0,
+        "intensity": 1.041,
+        "label_zh": "贵州茅台董事会通过每股 25.60 元中期分红方案",
+        "node_id": "COMPANY_DIVIDEND_BUYBACK",
+        "reason_zh": "贵州茅台大额中期现金分红，抬升现金回报估值锚并提振白酒蓝筹信心",
+        "source_id": "cn_moutai_dividend_20261128"
+      }
+    ]
+  },
+  "model_cutoff": "2026-12-02T18:33:00+08:00",
+  "options": {
+    "include_backtest": true
+  },
+  "original_model_comparison_commit": "a468cb8bff046f85108807a58d3d7f9e86606a1e",
+  "pending_review_rows": [
+    {
+      "at": "2026-12-01T20:26:46+08:00",
+      "code": "601899",
+      "corrected_direct_intensity": 0.0,
+      "old_direct_intensity": 0.778,
+      "old_new_total_val_adj_pct": [
+        -11.08,
+        -12.26
+      ],
+      "title": "紫金矿业集团股份有限公司关于以集中竞价交易方式回购公司A股股份的进展公告",
+      "url": "https://www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-12-02/601899_20261202_XGSL.pdf"
+    },
+    {
+      "at": "2026-12-02T16:41:23+08:00",
+      "code": "600547",
+      "corrected_direct_intensity": 0.0,
+      "old_direct_intensity": 0.8,
+      "old_new_total_val_adj_pct": [
+        -11.33,
+        -12.46
+      ],
+      "title": "山东黄金矿业股份有限公司关于以集中竞价交易方式回购公司股份的进展公告",
+      "url": "https://www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-12-03/600547_20261203_0X59.pdf"
+    },
+    {
+      "at": "2026-12-02T00:00:00+08:00",
+      "code": "000333",
+      "corrected_direct_intensity": 0.0,
+      "old_direct_intensity": 0.0,
+      "old_new_total_val_adj_pct": [
+        -6.6,
+        -6.6
+      ],
+      "title": "美的集团：关于回购公司股份结果暨股份变动公告",
+      "url": "https://disc.static.szse.cn/disc/disk03/finalpage/2026-12-02/5745b3dd-57d6-4355-94ce-bdfa77a53d11.PDF"
+    },
+    {
+      "at": "2026-12-01T18:16:17+08:00",
+      "code": "603019",
+      "corrected_direct_intensity": 0.0,
+      "old_direct_intensity": 0.778,
+      "old_new_total_val_adj_pct": [
+        -11.94,
+        -12.88
+      ],
+      "title": "中科曙光关于股份回购进展的公告",
+      "url": "https://www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-12-02/603019_20261202_6IUG.pdf"
+    },
+    {
+      "at": "2026-12-02T00:00:00+08:00",
+      "code": "002475",
+      "corrected_direct_intensity": 0.0,
+      "old_direct_intensity": 0.8,
+      "old_new_total_val_adj_pct": [
+        -13.89,
+        -14.25
+      ],
+      "title": "立讯精密：关于股份回购进展情况的公告",
+      "url": "https://disc.static.szse.cn/disc/disk03/finalpage/2026-12-02/a4d28a93-df9a-43ae-a2f7-1abffd311e1b.PDF"
+    },
+    {
+      "at": "2026-12-02T00:00:00+08:00",
+      "code": "300308",
+      "corrected_direct_intensity": 0.0,
+      "old_direct_intensity": 0.8,
+      "old_new_total_val_adj_pct": [
+        -11.39,
+        -12.5
+      ],
+      "title": "中际旭创：关于回购公司股份的进展公告",
+      "url": "https://disc.static.szse.cn/disc/disk03/finalpage/2026-12-02/5949416b-074f-4a65-a47d-d0ec632cbab6.PDF"
+    },
+    {
+      "at": "2026-12-02T16:34:10+08:00",
+      "code": "300502",
+      "corrected_direct_intensity": 0.0,
+      "old_direct_intensity": 0.8,
+      "old_new_total_val_adj_pct": [
+        -11.39,
+        -12.5
+      ],
+      "title": "新易盛：关于回购公司股份的进展公告",
+      "url": "https://disc.static.szse.cn/disc/disk03/finalpage/2026-12-02/736bd281-6e44-4e93-8287-cb661f7e9dd2.PDF"
+    },
+    {
+      "at": "2026-12-02T16:37:45+08:00",
+      "code": "603986",
+      "corrected_direct_intensity": 0.0,
+      "old_direct_intensity": 0.8,
+      "old_new_total_val_adj_pct": [
+        -13.8,
+        -14.19
+      ],
+      "title": "兆易创新关于以集中竞价交易方式回购A股股份的进展公告",
+      "url": "https://www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-12-03/603986_20261203_VAI8.pdf"
+    },
+    {
+      "at": "2026-12-02T15:32:29+08:00",
+      "code": "600406",
+      "corrected_direct_intensity": 0.0,
+      "old_direct_intensity": 0.8,
+      "old_new_total_val_adj_pct": [
+        -10.58,
+        -11.91
+      ],
+      "title": "国电南瑞关于以集中竞价交易方式股份回购进展情况的公告",
+      "url": "https://www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-12-03/600406_20261203_T5QH.pdf"
+    },
+    {
+      "at": "2026-12-02T00:00:00+08:00",
+      "code": "002050",
+      "corrected_direct_intensity": 0.0,
+      "old_direct_intensity": 0.8,
+      "old_new_total_val_adj_pct": [
+        -3.68,
+        -6.4
+      ],
+      "title": "三花智控：关于回购公司A股股份的进展公告",
+      "url": "https://disc.static.szse.cn/disc/disk03/finalpage/2026-12-02/60b75405-d8a7-415b-b470-43182c4d72e3.PDF"
+    },
+    {
+      "at": "2026-12-02T17:42:10+08:00",
+      "code": "300274",
+      "corrected_direct_intensity": 0.0,
+      "old_direct_intensity": 0.8,
+      "old_new_total_val_adj_pct": [
+        -10.47,
+        -11.83
+      ],
+      "title": "阳光电源：关于回购公司股份的进展公告",
+      "url": "https://disc.static.szse.cn/disc/disk03/finalpage/2026-12-02/40f1d64d-7824-4329-8340-41f39c496ead.PDF"
+    }
+  ]
+}
