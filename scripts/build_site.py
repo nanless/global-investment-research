@@ -4252,6 +4252,67 @@ def _short_live_pill(label: str, max_len: int = 28) -> str:
     return cut.rstrip(" ·，,；;：:-—、/（(") + "…"
 
 
+def _compact_etf_cell_text(raw: Any) -> str:
+    """Trim trailing historical appendix (`往期观察（见原日期）…`) from compact ETF table cells while preserving full modal copy."""
+    s = str(raw or "").strip()
+    if not s:
+        return ""
+    idx = s.find("往期观察（见原日期）")
+    if idx > 0:
+        trimmed = s[:idx].strip().rstrip("。")
+        if trimmed:
+            return trimmed + "。"
+    return s
+
+
+def _build_etf_kline_lookup(kline_manifest: dict[str, Any] | None, edition_id: str = "") -> dict[str, dict[str, Any]]:
+    kline_by_code: dict[str, dict[str, Any]] = {}
+    ed_id = str(edition_id or "")
+    catalog_rows = (
+        ((kline_manifest or {}).get("catalog") or [])
+        if (not ed_id or not (kline_manifest or {}).get("edition_id") or (kline_manifest or {}).get("edition_id") == ed_id)
+        else []
+    )
+    for row in catalog_rows:
+        if isinstance(row, dict) and str(row.get("id") or "").startswith("etf_"):
+            cd_k = str(row.get("code") or "").strip().upper()
+            if cd_k:
+                kline_by_code[cd_k] = row
+    return kline_by_code
+
+
+def _resolve_etf_kline_close_label(
+    it: dict[str, Any],
+    kline_by_code: dict[str, dict[str, Any]],
+    as_of_cst: str = "",
+    calendar_overrides: list[dict] | None = None,
+) -> str:
+    code_up = str(it.get("code") or "").strip().upper()
+    krow = kline_by_code.get(code_up)
+    if not (isinstance(krow, dict) and krow.get("stale") is False):
+        return ""
+    ch_txt = str(it.get("channel") or "").strip()
+    if "爱尔兰" in ch_txt or str(krow.get("provider") or "") == "ft_chartapi":
+        k_mkt = "uk-stock"
+    elif ch_txt.startswith("境内"):
+        k_mkt = "a-share"
+    elif ch_txt == "离岸港交所":
+        k_mkt = "hk-stock"
+    elif ch_txt == "离岸美股":
+        k_mkt = "us-stock"
+    else:
+        k_mkt = str(krow.get("market") or "global")
+    kd, kv, kchg = _resolve_closed_kline_quote(krow, k_mkt, as_of_cst, calendar_overrides)
+    if kd and kv is not None and kv > 0:
+        unit = {"CNY": "元", "HKD": "港元", "USD": "美元", "GBP": "英镑", "EUR": "欧元"}.get(
+            str(krow.get("currency") or "CNY"), ""
+        )
+        px_s = format(kv, ",.3f").rstrip("0").rstrip(".")
+        chg_s = f" ({kchg:+.2f}%)" if isinstance(kchg, (int, float)) else ""
+        return f"{kd} 官收 {px_s}{(' ' + unit) if unit else ''}{chg_s}"
+    return ""
+
+
 def build_channel_detail_page(
     ch: dict[str, Any],
     all_channels: list[dict[str, Any]],
@@ -4260,6 +4321,9 @@ def build_channel_detail_page(
     research_summary: str = "",
     realtime_eval: dict[str, Any] | None = None,
     usd_cny: float | None = None,
+    kline_manifest: dict[str, Any] | None = None,
+    as_of_cst: str = "",
+    calendar_overrides: list[dict] | None = None,
 ) -> str:
     """Render a standalone channel detail page (channels/<id>.html) with 4-stage beginner loop + institutional depth."""
     cid = str(ch.get("id", "")).strip()
@@ -4374,12 +4438,18 @@ def build_channel_detail_page(
     related_etf_html = ""
     if related_etfs:
         prem_lbls = {"normal": "折溢价常规", "watch": "买前核参考净值", "high_risk": "高溢价/高危预警"}
+        ch_kline_by_code = _build_etf_kline_lookup(
+            kline_manifest, str((etf_data or {}).get("edition_id") or "")
+        )
         enriched_ch_etfs: list[dict[str, Any]] = []
         for it in related_etfs:
             rc = dict(it)
             ce = ch_etf_causal_lookup.get(str(it.get("code") or "").strip().upper())
             if isinstance(ce, dict):
                 rc["causal_eval"] = ce
+            k_lbl = _resolve_etf_kline_close_label(it, ch_kline_by_code, as_of_cst, calendar_overrides)
+            if k_lbl:
+                rc["kline_close_label"] = k_lbl
             enriched_ch_etfs.append(rc)
         related_etfs = enriched_ch_etfs
 
@@ -4405,13 +4475,17 @@ def build_channel_detail_page(
                 chips.append('<span class="val-chip val-neg">红灯停·新仓0%</span>')
             return f'<div class="val-chips">{"".join(chips)}</div>' if chips else ""
 
+        def _fmt_ch_etf_close_div(item: dict[str, Any]) -> str:
+            lbl = str(item.get("kline_close_label") or "").strip()
+            return f'<div class="etf-live-close">{esc(lbl)}</div>' if lbl else ""
+
         etf_rows = "".join(
             f"<tr>"
             f'<td class="nw"><strong>{esc(_clean_etf_display_text(it.get("name", "")))}</strong><br><span class="code-tag">{esc(it.get("code", ""))}</span></td>'
             f'<td><span class="etf-chan-tag">{esc(it.get("channel", ""))}</span><div class="sec-sub">{esc(it.get("tracking_index", ""))}</div>{_fmt_ch_etf_causal(it)}</td>'
             f'{_fmt_ch_etf_fee_td(it.get("fee_total_pct", ""))}'
-            f'<td><strong>{esc(it.get("aum", ""))}</strong><div class="sec-sub">{esc(it.get("yield_or_pe", ""))}</div></td>'
-            f'<td><span class="prem-pill prem-{esc(it.get("premium_status", "normal"))}">{esc(prem_lbls.get(str(it.get("premium_status", "normal")), "常规"))}</span><div class="sec-sub">{esc(it.get("premium_note", ""))}</div></td>'
+            f'<td>{_fmt_ch_etf_close_div(it)}<strong>{esc(_compact_etf_cell_text(it.get("aum", "")))}</strong><div class="sec-sub">{esc(_compact_etf_cell_text(it.get("yield_or_pe", "")))}</div></td>'
+            f'<td><span class="prem-pill prem-{esc(it.get("premium_status", "normal"))}">{esc(prem_lbls.get(str(it.get("premium_status", "normal")), "常规"))}</span><div class="sec-sub">{esc(_compact_etf_cell_text(it.get("premium_note", "")))}</div></td>'
             f'<td><div><span class="role-pill {_etf_role_cls(it)}">{esc(it.get("action_role", ""))}</span></div>'
             f'<div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="{esc(it.get("code", ""))}">深度拆解</button>'
             f'<button type="button" class="kline-quick-btn" data-etf-code="{esc(it.get("code", ""))}" data-open-tab="kline">📈 K线</button></div></td>'
@@ -9970,10 +10044,10 @@ def build_etfs_page(
         f"<tr>"
         f'<td><div><button type="button" class="star-btn" data-watch-toggle="1" data-watch-kind="etf" data-watch-id="{esc(it.get("code", ""))}" data-watch-kline="etf_{esc(it.get("code", ""))}" data-watch-code="{esc(it.get("code", ""))}" data-watch-name="{esc(_clean_etf_display_text(it.get("name", "")))}" aria-label="切换自选">☆</button> <strong>{esc(_clean_etf_display_text(it.get("name", "")))}</strong></div><div><span class="code-tag">{esc(it.get("code", ""))}</span> <span class="etf-chan-tag">{esc(_clean_etf_display_text(it.get("category", "")))}</span></div></td>'
         f'<td><div><span class="mkt-badge mkt-{esc(it.get("market", ""))}">{esc(it.get("market_label", ""))}</span></div><div><span class="etf-chan-tag">{esc(it.get("channel", ""))}</span></div><div><span class="etf-ortho-tag">{esc(_ETF_ASSET_CLASS_LABELS.get(it["asset_class"], it["asset_class"]))} · {esc(_ETF_REGION_LABELS.get(it["region"], it["region"]))}</span></div></td>'
-        f'<td><div>{esc(it.get("tracking_index", ""))}</div><div class="sec-sub">{esc(it.get("yield_or_pe", ""))}</div>{_fmt_etf_causal_chips(it)}</td>'
+        f'<td><div>{esc(it.get("tracking_index", ""))}</div><div class="sec-sub">{esc(_compact_etf_cell_text(it.get("yield_or_pe", "")))}</div>{_fmt_etf_causal_chips(it)}</td>'
         f'{_fmt_etf_fee_td(it.get("fee_total_pct", ""))}'
-        f'<td>{_fmt_etf_close_div(it)}<div><strong>{esc(it.get("aum", ""))}</strong></div><div class="sec-sub">{esc(it.get("liquidity", ""))}</div></td>'
-        f'<td><div><span class="prem-pill prem-{esc(it.get("premium_status", "normal"))}">{esc(prem_lbls.get(str(it.get("premium_status", "normal")), "常规"))}</span></div><div class="sec-sub">{esc(it.get("premium_note", ""))}</div></td>'
+        f'<td>{_fmt_etf_close_div(it)}<div><strong>{esc(_compact_etf_cell_text(it.get("aum", "")))}</strong></div><div class="sec-sub">{esc(_compact_etf_cell_text(it.get("liquidity", "")))}</div></td>'
+        f'<td><div><span class="prem-pill prem-{esc(it.get("premium_status", "normal"))}">{esc(prem_lbls.get(str(it.get("premium_status", "normal")), "常规"))}</span></div><div class="sec-sub">{esc(_compact_etf_cell_text(it.get("premium_note", "")))}</div></td>'
         f'<td><div><span class="role-pill {_etf_role_cls(it)}">{esc(it.get("action_role", ""))}</span></div><div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="{esc(it.get("code", ""))}">深度拆解</button><button type="button" class="kline-quick-btn" data-etf-code="{esc(it.get("code", ""))}" data-open-tab="kline">📈 K线</button></div></td>'
         f"</tr>"
         for it in enriched_etfs
@@ -12081,7 +12155,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                 total_kline_count=total_kline_cnt,
                 footer_ts=str(channels_data.get("as_of_label") or eq_as_of_disp),
                 gold_red_light=gold_tier0_locked,
-                content_html=build_channel_detail_page(ch, all_chs, channels_data, etf_data=etf_data, research_summary=non_equity_page.channel_summary(product_by_id[cid], "../"), realtime_eval=realtime_eval_report, usd_cny=usd_cny_live),
+                content_html=build_channel_detail_page(ch, all_chs, channels_data, etf_data=etf_data, research_summary=non_equity_page.channel_summary(product_by_id[cid], "../"), realtime_eval=realtime_eval_report, usd_cny=usd_cny_live, kline_manifest=kline_manifest, as_of_cst=str(eq_state.get("as_of_cst") or ""), calendar_overrides=eq_state.get("calendar_overrides")),
             )
             (out_dir / "channels" / f"{cid}.html").write_text(detail_html, encoding="utf-8")
             channel_detail_pages += 1

@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from scripts import edition_data_bundle, market_risk_cards, patch_state_dbs
+from scripts import build_site, edition_data_bundle, market_risk_cards, patch_state_dbs
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -87,6 +87,34 @@ class CodexHandoffAndFxProofTests(unittest.TestCase):
         errs = patch_state_dbs._validate_market_state_fx_proof(drifted, edition_id="2026-12-02_1800")
         self.assertEqual(len(errs), 1)
         self.assertIn("三日变动待核", errs[0])
+
+    def test_etf_compact_cell_and_channel_kline_close_label(self):
+        raw = "2026-12-02 收盘折溢价平稳。往期观察（见原日期）：11/27 尾盘波动记录。"
+        self.assertEqual(build_site._compact_etf_cell_text(raw), "2026-12-02 收盘折溢价平稳。")
+        self.assertEqual(build_site._compact_etf_cell_text("单纯描述"), "单纯描述")
+
+        manifest = {
+            "edition_id": "2026-12-02_1800",
+            "catalog": [
+                {
+                    "id": "etf_510300",
+                    "code": "510300",
+                    "market": "a-share",
+                    "currency": "CNY",
+                    "stale": False,
+                    "latest_date": "2026-12-02",
+                    "latest_close": 4.123,
+                    "change_pct": 1.25,
+                }
+            ],
+        }
+        lookup = build_site._build_etf_kline_lookup(manifest, "2026-12-02_1800")
+        lbl = build_site._resolve_etf_kline_close_label(
+            {"code": "510300", "channel": "境内A股ETF"},
+            lookup,
+            as_of_cst="2026-12-02T18:10:00+08:00",
+        )
+        self.assertEqual(lbl, "2026-12-02 官收 4.123 元 (+1.25%)")
 
 
 if __name__ == "__main__":

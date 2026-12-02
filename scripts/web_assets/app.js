@@ -4788,6 +4788,16 @@
         etfQdiiPanel.classList.toggle("qdii-panel-highlight", etfState.channel === "境内QDII" || etfState.preset === "qdii");
       }
 
+      function compactEtfCellText(raw) {
+        const s = String(raw || "").trim();
+        const idx = s.indexOf("往期观察（见原日期）");
+        if (idx > 0) {
+          const t = s.slice(0, idx).trim().replace(/。+$/, "");
+          if (t) return t + "。";
+        }
+        return s;
+      }
+
       if (etfTbody) {
         if (rows.length === 0) {
           etfTbody.innerHTML =
@@ -4815,10 +4825,10 @@
               "<tr>" +
               '<td><div>' + starBtn + ' <strong>' + escHtml(dispName) + '</strong></div><div><span class="code-tag">' + escHtml(it.code) + '</span> <span class="etf-chan-tag">' + escHtml(dispCat) + "</span></div></td>" +
               '<td><div><span class="mkt-badge mkt-' + escHtml(it.market) + '">' + escHtml(it.market_label) + '</span></div><div><span class="etf-chan-tag">' + escHtml(it.channel) + "</span></div>" + (orthoTag ? "<div>" + orthoTag + "</div>" : "") + "</td>" +
-              "<td><div>" + escHtml(it.tracking_index) + '</div><div class="sec-sub">' + escHtml(it.yield_or_pe) + "</div>" + formatEtfCausalChips(it) + "</td>" +
+              "<td><div>" + escHtml(it.tracking_index) + '</div><div class="sec-sub">' + escHtml(compactEtfCellText(it.yield_or_pe)) + "</div>" + formatEtfCausalChips(it) + "</td>" +
               fmtEtfFeeTd(it.fee_total_pct) +
-              "<td>" + closeHtml + "<div><strong>" + escHtml(it.aum) + '</strong></div><div class="sec-sub">' + escHtml(it.liquidity) + "</div></td>" +
-              '<td><div><span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(PREM_LABELS[it.premium_status] || it.premium_status) + '</span></div><div class="sec-sub">' + escHtml(it.premium_note) + "</div></td>" +
+              "<td>" + closeHtml + "<div><strong>" + escHtml(compactEtfCellText(it.aum)) + '</strong></div><div class="sec-sub">' + escHtml(compactEtfCellText(it.liquidity)) + "</div></td>" +
+              '<td><div><span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(PREM_LABELS[it.premium_status] || it.premium_status) + '</span></div><div class="sec-sub">' + escHtml(compactEtfCellText(it.premium_note)) + "</div></td>" +
               '<td><div><span class="role-pill ' + etfRoleClass(it) + '">' + escHtml(it.action_role) + '</span></div><div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="' + escHtml(it.code) + '">深度拆解</button><button type="button" class="kline-quick-btn" data-etf-code="' + escHtml(it.code) + '" data-open-tab="kline">📈 K线</button></div></td>' +
               "</tr>"
             );
@@ -4856,10 +4866,10 @@
               "</div>" +
               '<div class="etf-card-title-row"><strong>' + escHtml(dispName) + '</strong> <span class="code-tag">' + escHtml(it.code) + "</span></div>" +
               closeHtml +
-              '<div class="etf-card-meta"><span><strong>通道：</strong>' + escHtml(it.channel) + "</span><span><strong>费率：</strong>" + escHtml(it.fee_total_pct) + "</span><span><strong>规模：</strong>" + escHtml(it.aum) + "</span>" + orthoTag + "</div>" +
-              '<div><span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(PREM_LABELS[it.premium_status] || it.premium_status) + '</span> <span class="sec-sub">' + escHtml(it.yield_or_pe) + "</span></div>" +
+              '<div class="etf-card-meta"><span><strong>通道：</strong>' + escHtml(it.channel) + "</span><span><strong>费率：</strong>" + escHtml(it.fee_total_pct) + "</span><span><strong>规模：</strong>" + escHtml(compactEtfCellText(it.aum)) + "</span>" + orthoTag + "</div>" +
+              '<div><span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(PREM_LABELS[it.premium_status] || it.premium_status) + '</span> <span class="sec-sub">' + escHtml(compactEtfCellText(it.yield_or_pe)) + "</span></div>" +
               formatEtfCausalChips(it) +
-              '<div class="sc-summary">' + escHtml(it.thesis_deep) + "</div>" +
+              '<div class="sc-summary">' + escHtml(compactEtfCellText(it.thesis_deep)) + "</div>" +
               '<div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="' + escHtml(it.code) + '">ETF 7 维拆解</button><button type="button" class="kline-quick-btn" data-etf-code="' + escHtml(it.code) + '" data-open-tab="kline">📈 K线</button></div>' +
               "</div>"
             );
