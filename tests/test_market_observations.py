@@ -35,6 +35,22 @@ class ObservationsTests(unittest.TestCase):
         self.assertIn("startDate=20250323",download.call_args[0][0])
         self.assertEqual(item["series"],[["2025-04-07",100],["2025-04-08",105]])
 
+    def test_csi_stale_cdn_cache_bypasses_via_shifted_start(self):
+        from unittest.mock import patch
+        stale = {"data": [
+            {"indexCode": "000300", "tradeDate": "20250407", "close": 100},
+        ]}
+        fresh = {"data": [
+            {"indexCode": "000300", "tradeDate": "20250407", "close": 100},
+            {"indexCode": "000300", "tradeDate": "20250408", "close": 105},
+        ]}
+        with patch.object(obs, "_download", side_effect=[json.dumps(stale).encode(), json.dumps(fresh).encode()]) as dl:
+            item = obs.fetch_series("a_share", "000300", "2025-04-06", "2025-04-08")
+        self.assertEqual(dl.call_count, 2)
+        self.assertIn("startDate=20250322", dl.call_args_list[1][0][0])
+        self.assertIn("startDate=20250323", item["source_url"])
+        self.assertEqual(item["series"], [["2025-04-07", 100], ["2025-04-08", 105]])
+
     def test_stale_sector_cache_and_benchmark_lag_use_the_correct_day(self):
         previous = {"retrieved_at":"2026-05-06T12:30:00+00:00", "markets":{"a_share":{
             "expected_date":"2026-05-06", "sectors":[{"code":"000986","source_url":"https://source",

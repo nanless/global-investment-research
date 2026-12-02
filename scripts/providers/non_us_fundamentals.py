@@ -187,8 +187,9 @@ _DOSSIER_PE_SINGLE_RE = re.compile(
     r"(?:(?:前瞻\s*)?PE(?:-TTM|\s*TTM)?|市盈率)[^\d]{0,12}[~约]?\s*(\d+(?:\.\d+)?)\s*[xX倍]"
 )
 _DOSSIER_DY_RE = re.compile(r"股息率[^\d]{0,10}(\d+(?:\.\d+)?)%")
-_NAV_DATE_PAIR_RE = re.compile(r"(\d{1,2})/(\d{1,2})\s*(?:每份|单位)净值\s*(\d+(?:\.\d+)?)\s*元")
-_NAV_CN_DATE_RE = re.compile(r"(\d{1,2})月(\d{1,2})日(?:每份|单位)净值(?:为)?\s*(\d+(?:\.\d+)?)\s*元")
+_NAV_DATE_PAIR_RE = re.compile(r"(\d{1,2})/(\d{1,2})\s*(?:(?:每份|单位|官方|官)?净值|官净)\s*(?:为)?\s*(\d+(?:\.\d+)?)\s*元")
+_NAV_PREFIX_DATE_RE = re.compile(r"(?:(?:最新)?(?:每份|单位|官方|官)?净值|最新官净|官净)\s*(\d{1,2})/(\d{1,2})\s*(?:为)?\s*(\d+(?:\.\d+)?)\s*元")
+_NAV_CN_DATE_RE = re.compile(r"(\d{1,2})月(\d{1,2})日(?:(?:每份|单位|官方|官)?净值|官净)(?:为)?\s*(\d+(?:\.\d+)?)\s*元")
 
 
 def safe_float(val: Any) -> float | None:
@@ -845,7 +846,7 @@ def extract_last_known_nav_from_text(
     ref_dt = as_of_date or (date(year, 12, 31) if year is not None else date(2026, 11, 30))
     base_yr = ref_dt.year
     best: tuple[str, float] | None = None
-    for pat in (_NAV_DATE_PAIR_RE, _NAV_CN_DATE_RE):
+    for pat in (_NAV_DATE_PAIR_RE, _NAV_PREFIX_DATE_RE, _NAV_CN_DATE_RE):
         for m in pat.finditer(text or ""):
             mm, dd = int(m.group(1)), int(m.group(2))
             nav = safe_float(m.group(3))

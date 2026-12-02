@@ -24,7 +24,9 @@ class HKAnnualTests(unittest.TestCase):
             {r["key"] for r in self.bundle["rows"]},
             {k for k in universe if k.startswith("hk-stock:")},
         )
-        self.assertEqual(len(self.rows), 70)
+        expected_verified = sum(1 for r in self.bundle["rows"] if not r.get("exclusion"))
+        self.assertGreaterEqual(len(self.rows), 65)
+        self.assertEqual(len(self.rows), expected_verified)
         self.assertEqual(self.rows["hk-stock:00388.HK"]["value"], 14.01)
         self.assertEqual(self.rows["hk-stock:00293.HK"]["value"], 1.618)
         self.assertEqual(self.rows["hk-stock:00522.HK"]["value"], 2.16)

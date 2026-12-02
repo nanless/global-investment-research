@@ -152,6 +152,25 @@ def fetch_series(market: str, code: str, start: str, end: str) -> dict:
             raise ValueError(f"CSI returned no data or unexpected index for {code}")
         rows = ((datetime.strptime(row["tradeDate"], "%Y%m%d").date().isoformat(), row["close"]) for row in data)
         series = checked_history(rows, start, end)
+        # CSIndex edge CDN can cache an intraday pre-close query for the exact (startDate, endDate) pair;
+        # shifting the query buffer by 1-3 calendar days bypasses stale edge cache while preserving [start, end]
+        # and keeping the canonical source_url expected by verify_saved_quotes().
+        if series[-1][0] < end:
+            for shift_days in (1, 2, 3):
+                alt_start = (date.fromisoformat(start) - timedelta(days=shift_days)).isoformat()
+                alt_url = source_url(market, code, alt_start, end)
+                try:
+                    alt_payload = json.loads(_download(alt_url))
+                    alt_data = alt_payload.get("data") or []
+                    if alt_data and all(str(row["indexCode"]) == code for row in alt_data):
+                        alt_rows = ((datetime.strptime(row["tradeDate"], "%Y%m%d").date().isoformat(), row["close"]) for row in alt_data)
+                        alt_series = checked_history(alt_rows, start, end)
+                        if alt_series[-1][0] > series[-1][0]:
+                            series = alt_series
+                            if series[-1][0] >= end:
+                                break
+                except (OSError, ValueError, KeyError, IndexError):
+                    continue
     elif market == "hk_stock":
         item = json.loads(_download(url))["data"][0]
         if item.get("indexCode") != code:

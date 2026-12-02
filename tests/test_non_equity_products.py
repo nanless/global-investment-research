@@ -75,7 +75,7 @@ class ProductContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "截点"):
             self.report(packet)
         packet = deepcopy(self.packet)
-        packet["captured_at"] = f"{packet['as_of']}T16:00:00+08:00"
+        packet["captured_at"] = f"{packet['as_of']}T23:59:59+08:00"
         change(packet, "sh688300", packet["as_of"], "101500")
         change(packet, "sh118064", packet["as_of"], "113000")
         row = next(r for r in self.report(packet)["rows"] if r["id"] == "convertible_bonds")

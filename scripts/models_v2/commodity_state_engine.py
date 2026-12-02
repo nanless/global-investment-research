@@ -1328,6 +1328,19 @@ def build_commodity_causal_state(
             nav_px = _safe_float(c_rec.get("nav"))
             dev_pct = _safe_float(c_rec.get("premium_pct"))
 
+        if nav_px is None and (
+            code == "161226" or str(eu_row.get("premium_status") or "").strip() == "high_risk"
+        ):
+            from scripts.providers.non_us_fundamentals import extract_last_known_nav_from_text
+            fb_dt, fb_nav = extract_last_known_nav_from_text(
+                f"{eu_row.get('premium_note') or ''} {eu_row.get('aum') or ''}",
+                as_of_date=as_of_date,
+            )
+            if fb_nav is not None and fb_nav > 0:
+                nav_px = fb_nav
+                if not nav_date and fb_dt:
+                    nav_date = fb_dt
+
         if dev_pct is None and close_px is not None and nav_px is not None and nav_px > 0:
             dev_pct = (close_px / nav_px - 1.0) * 100.0
 
