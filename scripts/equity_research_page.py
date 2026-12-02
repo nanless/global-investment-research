@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 if __package__:
     from .gir_core.time_cst import parse_iso_aware
+    from .providers import hkex_spread_event
     from .providers import jpx_core30_history, kospi200_reviews, nifty50_reviews, ndx_membership_history
     from . import (
         a_share_industries,
@@ -23,6 +24,7 @@ if __package__:
     )
 else:
     from gir_core.time_cst import parse_iso_aware
+    from providers import hkex_spread_event
     from providers import jpx_core30_history, kospi200_reviews, nifty50_reviews, ndx_membership_history
     import a_share_industries, company_event_research, cross_market_factors, forecast_research, market_observations, quarterly_filing_history
 
@@ -847,6 +849,89 @@ def topix_composition_summary(root):
     ))
 
 
+def hkex_spread_evidence(root):
+    archive = hkex_spread_event
+    if not (root / archive.MANIFEST).is_file():
+        return ""
+    doc = archive.load(root)
+    events = doc["event_records"]
+    if not events:
+        return ""
+    latest_public = max(parse_iso_aware(event["published_at"]) for event in events)
+    latest = archive.public_case_as_of(doc, latest_public.isoformat())
+    sources = {row["id"]: row for row in doc["sources"]}
+    stages = {"proposed": "暂定", "scheduled": "公告计划", "delayed": "延期", "effective": "事后确认"}
+    dates = (
+        ("withdrawn_scheduled_date", "撤下的目标"),
+        ("scheduled_date", "公告目标"),
+        ("test_date", "测试日"),
+        ("implemented_date", "确认的实施日"),
+        ("completion_confirmed_by", "确认日"),
+    )
+    sections = []
+    for stream, label in (
+        (archive.CASH, "现金证券最小报价单位"),
+        (archive.DMR, "股票期权每日市场报告显示"),
+    ):
+        rows = []
+        for event in events:
+            if event["event_id"] != stream:
+                continue
+            source = sources[event["source_id"]]
+            timeline = " · ".join(f"{name} {event['facts'][key]}" for key, name in dates
+                                  if event["facts"].get(key))
+            public_at = archive.public_bound(source["disclosed_date"]).isoformat()
+            received_at = parse_iso_aware(source["received_at"]).astimezone(archive.SEHK).isoformat()
+            rows.append((
+                esc(source["disclosed_date"]), esc(public_at), esc(stages[event["status"]]),
+                esc(event["summary"]), esc(timeline or "—"), esc(received_at),
+                link(source["url"], source["official_ref"]),
+            ))
+        if rows:
+            sections.append(
+                f"<details><summary>{label}</summary>"
+                + table(("公告日（香港）", "公开重建起点（香港）", "该版状态", "公告内容",
+                         "目标、测试或确证日期", "项目收件（香港）", "港交所原件"), rows)
+                + "</details>"
+            )
+
+    cash = latest.get(archive.CASH, {})
+    facts = cash.get("facts", {})
+    band = facts.get("tick_band_hkd")
+    eligible = facts.get("eligible_examples")
+    excluded = facts.get("excluded_examples")
+    if cash.get("status") == "effective" and band and eligible and excluded:
+        products = {
+            "equity": "股票", "reit": "房托", "equity_warrant": "股本权证",
+            "etp": "交易所买卖产品（ETP）", "debt": "债券",
+            "exchange_traded_option": "交易所买卖期权", "structured_product": "结构性产品",
+        }
+        supported = "、".join(products[item] for item in eligible)
+        outside = "、".join(products[item] for item in excluded)
+        source_links = " · ".join(link(sources[key]["url"], sources[key]["official_ref"])
+                                  for key in cash.get("supporting_source_ids", ()))
+        sections.append(
+            f"<p>确证范围为适用的港元报价{supported}。价格大于 {esc(band['lower_exclusive_hkd'])} 港元"
+            f"且不超过 {esc(band['upper_inclusive_hkd'])} 港元时，最小报价单位由 "
+            f"{esc(band['old_hkd'])} 改为 {esc(band['new_hkd'])} 港元。"
+            f"该档调整排除{outside}。 {source_links}</p>"
+        )
+    report = latest.get(archive.DMR, {})
+    display = report.get("facts", {})
+    if (report.get("status") == "effective" and display.get("contract_quote_rules_change") is False
+            and type(display.get("old_decimals")) is int and type(display.get("new_decimals")) is int):
+        sections.append(
+            f"<p>指定股票期权每日市场报告把标的证券收市价的显示精度从 {display['old_decimals']} 位小数"
+            f"改为 {display['new_decimals']} 位小数。股票期货和期权合约的报单及成交价规则沿用原口径。</p>"
+        )
+    return _section("hkex-spread-evidence", "港交所报价单位与期权报表变更", (
+        "<p>公告只给出香港日期，公开重建从次日零点采用该版内容。"
+        "项目实际收件另列，用来核对何时取得这些原件。</p>"
+        + "".join(sections)
+        + "<p>本案例核对报价步长和报表显示。衡量实际买卖价差、交易成本或价格方向，仍需可比盘口和成交数据。</p>"
+    ))
+
+
 def render(
     root: Path, observations: dict, companies, events, forecasts, edition_snapshot
 ):
@@ -883,6 +968,9 @@ def render(
     topix_composition = topix_composition_summary(root)
     if topix_composition:
         targets.append(("topix-composition", "TOPIX 成分核对"))
+    hkex_spread = hkex_spread_evidence(root)
+    if hkex_spread:
+        targets.append(("hkex-spread-evidence", "港交所规则变更"))
     if (root / quarterly_filing_history.FILE).is_file():
         targets.append(("quarterly-disclosures", "季度财报版本"))
     targets += [
@@ -927,6 +1015,7 @@ def render(
             index_history,
             topix_composition,
             _events(root, events),
+            hkex_spread,
             _forecasts(forecasts),
             "</article>",
         ]

@@ -12,7 +12,12 @@ import re
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from ..gir_core.events import cutoff_time, event_record_error, policy_news
+if __package__ and "." in __package__:
+    from ..gir_core.events import cutoff_time, event_record_error, policy_news
+    from ..gir_core.pdf_text import open_pdf_bytes
+else:
+    from gir_core.events import cutoff_time, event_record_error, policy_news
+    from gir_core.pdf_text import open_pdf_bytes
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = Path("research/hkex-spread-events/phase2.json")
@@ -121,8 +126,6 @@ def verified_tick_change(data, cutoff, instrument_class, price_hkd):
 
 
 def verify_cache(data, cache):
-    from ..gir_core.pdf_text import open_pdf_bytes
-
     for source in data["sources"]:
         payload = (cache / (source["sha256"] + ".pdf")).read_bytes()
         if len(payload) != source["bytes"] or sha256(payload).hexdigest() != source["sha256"]:
