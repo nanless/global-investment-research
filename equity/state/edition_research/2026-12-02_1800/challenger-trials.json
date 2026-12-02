@@ -1,0 +1,42 @@
+{
+  "edition_id": "2026-12-02_1800",
+  "step": "challenger-trials",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T18:30:30+08:00",
+      "finished_at": "2026-12-02T18:30:31+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_challenger_trials.py",
+        "refresh"
+      ],
+      "output_sha256": "eb71d3ba351e0bf54d6dd02a726911b3cebfcdd48364ab2105177915f0ca6d6b",
+      "summary": "事前登记 2252 项，已结算 428 项，到期缺数或口径变化 4 项。"
+    },
+    {
+      "started_at": "2026-12-02T19:17:53+08:00",
+      "finished_at": "2026-12-02T19:17:53+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_challenger_trials.py",
+        "refresh"
+      ],
+      "output_sha256": "f932ac9195d6bae7f4cb81ed43ee561880f4a5e1564c3d57a0b17fe5d297040f",
+      "summary": "事前登记 2458 项，已结算 429 项，到期缺数或口径变化 4 项。"
+    },
+    {
+      "started_at": "2026-12-02T19:18:30+08:00",
+      "finished_at": "2026-12-02T19:18:30+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_challenger_trials.py",
+        "refresh"
+      ],
+      "output_sha256": "a725a2fa87c38e3b9f1e349647eb87070341d709291cf388f3e6106c40dfbd05",
+      "summary": "事前登记 2459 项，已结算 429 项，到期缺数或口径变化 4 项。"
+    }
+  ]
+}

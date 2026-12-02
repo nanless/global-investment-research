@@ -1,0 +1,90 @@
+{
+  "edition_id": "2026-12-02_1800",
+  "step": "sector-challenger",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T18:12:59+08:00",
+      "finished_at": "2026-12-02T18:12:59+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_sector_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "889aa10a0a32b2abdc81371d4a47b45476cb1c244c7d059c8d9f8aac59a72ae4",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/equity_sector_challenger.py\", line 652, in <module>\n  File \"./scripts/equity_sector_challenger.py\", line 150, in input_data\n    raise ValueError(\"行业行情与本期权益截点不同\")\nValueError: 行业行情与本期权益截点不同"
+    },
+    {
+      "started_at": "2026-12-02T18:31:50+08:00",
+      "finished_at": "2026-12-02T18:31:50+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_sector_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "889aa10a0a32b2abdc81371d4a47b45476cb1c244c7d059c8d9f8aac59a72ae4",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/equity_sector_challenger.py\", line 652, in <module>\n  File \"./scripts/equity_sector_challenger.py\", line 150, in input_data\n    raise ValueError(\"行业行情与本期权益截点不同\")\nValueError: 行业行情与本期权益截点不同"
+    },
+    {
+      "started_at": "2026-12-02T18:33:02+08:00",
+      "finished_at": "2026-12-02T18:33:02+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_sector_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "889aa10a0a32b2abdc81371d4a47b45476cb1c244c7d059c8d9f8aac59a72ae4",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/equity_sector_challenger.py\", line 652, in <module>\n  File \"./scripts/equity_sector_challenger.py\", line 150, in input_data\n    raise ValueError(\"行业行情与本期权益截点不同\")\nValueError: 行业行情与本期权益截点不同"
+    },
+    {
+      "started_at": "2026-12-02T18:33:51+08:00",
+      "finished_at": "2026-12-02T18:33:52+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_sector_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "c447e9e2c051029494141cdc338eee05c7239f13f2ca40ff44ab8a619abd7144",
+      "summary": "2026-12-02_1800，共65个行业篮子"
+    },
+    {
+      "started_at": "2026-12-02T19:03:52+08:00",
+      "finished_at": "2026-12-02T19:03:52+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_sector_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "889aa10a0a32b2abdc81371d4a47b45476cb1c244c7d059c8d9f8aac59a72ae4",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/equity_sector_challenger.py\", line 652, in <module>\n  File \"./scripts/equity_sector_challenger.py\", line 150, in input_data\n    raise ValueError(\"行业行情与本期权益截点不同\")\nValueError: 行业行情与本期权益截点不同"
+    },
+    {
+      "started_at": "2026-12-02T19:05:35+08:00",
+      "finished_at": "2026-12-02T19:05:35+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_sector_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "889aa10a0a32b2abdc81371d4a47b45476cb1c244c7d059c8d9f8aac59a72ae4",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/equity_sector_challenger.py\", line 652, in <module>\n  File \"./scripts/equity_sector_challenger.py\", line 150, in input_data\n    raise ValueError(\"行业行情与本期权益截点不同\")\nValueError: 行业行情与本期权益截点不同"
+    },
+    {
+      "started_at": "2026-12-02T19:06:25+08:00",
+      "finished_at": "2026-12-02T19:06:25+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_sector_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "c447e9e2c051029494141cdc338eee05c7239f13f2ca40ff44ab8a619abd7144",
+      "summary": "2026-12-02_1800，共65个行业篮子"
+    }
+  ]
+}

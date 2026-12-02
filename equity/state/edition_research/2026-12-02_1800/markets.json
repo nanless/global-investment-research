@@ -1,0 +1,32 @@
+{
+  "edition_id": "2026-12-02_1800",
+  "step": "markets",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T18:10:07+08:00",
+      "finished_at": "2026-12-02T18:10:19+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_observations.py",
+        "--observe",
+        "2026-12-02T18:10:07.101791+08:00"
+      ],
+      "output_sha256": "93e4f846bd45fb9436edbbd472fbec3a54b7a42860f5fe9c1f41c4d1c0bb0252",
+      "summary": "observation-20261202T101007Z saved separately in ./equity/state/market_observations_history/observation-20261202T101007Z-c897fc53a56f5bc4.json"
+    },
+    {
+      "started_at": "2026-12-02T18:49:33+08:00",
+      "finished_at": "2026-12-02T18:49:45+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_observations.py",
+        "--observe",
+        "2026-12-02T18:49:33.031228+08:00"
+      ],
+      "output_sha256": "14f803d715fd513b5bca913503aa8313187f6390b1fdf98a61bb5f9fa142ef9a",
+      "summary": "observation-20261202T104933Z saved separately in ./equity/state/market_observations_history/observation-20261202T104933Z-4e2f14a8a8928dfd.json"
+    }
+  ]
+}

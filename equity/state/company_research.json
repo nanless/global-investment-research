@@ -5725,6 +5725,28 @@
         },
         "available_at": "2026-12-02T09:21:42.393708+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "a-share",
+        "code": "300502",
+        "name": "新易盛",
+        "issuer_id": "a-share:300502",
+        "sector": "通信",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801770&begin=2026-12-02&end=2026-12-02&page_size=600&page=1",
+        "sector_observed_on": "2026-12-02",
+        "sector_source": "申万一级行业指数成分",
+        "sector_source_code": "801770",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球高速光模块双雄之一，以极致研发响应与轻资产高人效著称，毛利率（47.69%）与净利率（~35.7%–36.0%）高于中际旭创，1.6T 大规模放量且泰国工厂完善规避美国直接关税。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-02T18:10:13.340633+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "a-share:002463": [
@@ -6264,6 +6286,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-02T09:21:42.393708+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "a-share",
+        "code": "688041",
+        "name": "海光信息",
+        "issuer_id": "a-share:688041",
+        "sector": "电子",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801080&begin=2026-12-02&end=2026-12-02&page_size=600&page=1",
+        "sector_observed_on": "2026-12-02",
+        "sector_source": "申万一级行业指数成分",
+        "sector_source_code": "801080",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "国内唯一同时拥有成熟 x86 架构服务器 CPU（兼容主流生态、党政金融电信信创首选）与类 CUDA 生态通用计算 DCU（深算系列 AI 加速卡）的国产算力芯片双核龙头，软件栈迁移成本全行业最低。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-02T18:10:13.340633+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -8481,6 +8525,28 @@
         },
         "available_at": "2026-12-02T09:21:42.393708+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "a-share",
+        "code": "600118",
+        "name": "中国卫星",
+        "issuer_id": "a-share:600118",
+        "sector": "国防军工",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801740&begin=2026-12-02&end=2026-12-02&page_size=600&page=1",
+        "sector_observed_on": "2026-12-02",
+        "sector_source": "申万一级行业指数成分",
+        "sector_source_code": "801740",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "航天科技集团五院旗下中国小卫星与微小卫星制造国家队核心上市平台，手握低轨卫星互联网总体研发资质与卫星应用资源，但体制内科研定价模式与高研发摊销令其长期呈现“强战略叙事、极薄净利率”特征。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-02T18:10:13.340633+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "hk-stock:00005.HK": [
@@ -8614,6 +8680,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-02T09:21:42.393708+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "hk-stock",
+        "code": "00005.HK",
+        "name": "汇丰控股",
+        "issuer_id": "hk-stock:00005.HK",
+        "sector": "金融业",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/constituent/metadata/v2?data=top10&indexCode=00011.08&language=en-hk",
+        "sector_observed_on": "2026-12-01",
+        "sector_source": "恒综行业指数前十成分",
+        "sector_source_code": "00011.08",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "在亚洲财富管理、香港本地银行及跨境结算拥有业务基础。香港上海汇丰银行于 4/10 获香港金管局许可，10/23 在香港 PayMe 推出 HSBC RedCoin。公司公布的覆盖范围是可服务 330 万名 PayMe 用户及超过 10 万家商户。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-02T18:10:13.340633+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -9148,6 +9236,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-02T09:21:42.393708+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "hk-stock",
+        "code": "02888.HK",
+        "name": "渣打集团",
+        "issuer_id": "hk-stock:02888.HK",
+        "sector": "金融业",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/constituent/metadata/v2?data=top10&indexCode=00011.08&language=en-hk",
+        "sector_observed_on": "2026-12-01",
+        "sector_source": "恒综行业指数前十成分",
+        "sector_source_code": "00011.08",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "聚焦亚洲、非洲及中东高成长跨境贸易走廊与富裕客群财富管理（Wealth Solutions），2026 年替代 1 月私有化退市的原恒生银行成为港股国际银行成长代表，首批直连香港 CMU DAP 结算平台。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-02T18:10:13.340633+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -12810,6 +12920,28 @@
         },
         "available_at": "2026-11-30T19:19:19.725089+08:00",
         "provenance": "研究员核查原件"
+      },
+      {
+        "market": "hk-stock",
+        "code": "00175.HK",
+        "name": "吉利汽车",
+        "issuer_id": "hk-stock:00175.HK",
+        "sector": "非必需性消费",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.hsi.com.hk/static/uploads/contents/en/dl_centre/factsheets/sizeindexese.pdf",
+        "sector_observed_on": "2026-10-30",
+        "sector_source": "恒生综合指数系列月报成分分类",
+        "sector_source_code": "Consumer Discretionary",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "多品牌智能新能源车反转领军者（银河大众爆款 + 极氪高端纯电 + 领克混动），全球化架构（浩瀚 SEA / 雷神混动）协同降本与出口渠道（含沃尔沃/宝腾/雷诺协同）全面开花。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-02T18:10:13.340633+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "hk-stock:00981.HK": [
@@ -17696,6 +17828,28 @@
         },
         "available_at": "2026-12-02T09:21:42.393708+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "AMD",
+        "name": "超威半导体",
+        "issuer_id": "us-stock:AMD",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-11-30",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "数据中心 CPU（EPYC）份额扩张 + AI 加速器二号挑战者（Instinct GPU）。Q3 2026 营收 $133.8 亿（+45% YoY），数据中心同比近翻倍（+97% 至 $85 亿），非 GAAP EPS $2.09，获 OpenAI/Meta 多吉瓦大单。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-02T18:10:13.340633+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:MU": [
@@ -19330,6 +19484,28 @@
         },
         "available_at": "2026-12-02T09:21:42.393708+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "CRM",
+        "name": "赛富时",
+        "issuer_id": "us-stock:CRM",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-11-30",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球企业 CRM 绝对龙头，全力转型 Agentforce 与 Data 360（智能代理年化收入突破 $15 亿），非 GAAP 营业利润率约 35%，正通过深度折价与现金流对决“SaaS 消亡论”。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-02T18:10:13.340633+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:CRWD": [
@@ -20306,6 +20482,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-02T09:21:42.393708+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "BRK.B",
+        "name": "伯克希尔",
+        "issuer_id": "us-stock:BRK.B",
+        "sector": "金融",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlf.xlsx",
+        "sector_observed_on": "2026-11-30",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLF",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "巴菲特与阿贝尔治下美国最大保险浮存金+铁路（BNSF）+公用能源（BHE）+消费制造实体护城河，纯内需高比例配置高度免疫 14 国 301 关税冲击。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-02T18:10:13.340633+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],

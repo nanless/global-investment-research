@@ -4,6 +4,16 @@
 
 ---
 
+<!-- GOLD_EDITION_REVIEW {"edition_id": "2026-12-02_1800", "as_of_short": "2026-12-02 18:00", "note": "12月2日晚报完成12/01伦敦金定盘、12/02上期所前二十席位表pm20261202.dat及14:15/15:00/15:30三组日终同分钟境内外平价核销，白银延期翻为空付多但机构沪金净多单日减仓5,160手，欧盘十年美债5.064%锁死利率双关，维持1/4关红灯停新仓0%；同步刷新全景主报告基线至2026-12-02 18:00。", "sources": {"real_yield": ["https://www.federalreserve.gov/releases/h15/", "https://fred.stlouisfed.org/series/DFII10", "https://fred.stlouisfed.org/series/T10YIE"], "rate_spread": ["https://www.federalreserve.gov/releases/h15/", "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-11-26&endDate=2026-12-02&type=rate"], "vix": ["https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"], "ny_close": ["https://www.investing.com/currencies/xau-usd-historical-data", "https://hq.sinajs.cn/list=hf_XAU"]}, "forecast_review": {"status": "none_due", "note": "本晚班无新到期旧项（最近到期项为2026-12-03 07:30），维持16项可评分样本9兑现/7部分兑现/0证伪，新增1项至12/03 18:00红灯延续追踪。", "sources": ["https://www.federalreserve.gov/releases/h15/", "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv", "https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261202.dat"]}} -->
+
+### 2026-12-02 18:00 晚报核查与辟谣记录（截至 18:00）
+
+- **四关与回补核销（1/4 红灯停）**：核销 12/01 伦敦金定盘（AM `$3,654.45` / PM `$3,631.70`）、12/02 上期所前二十席位表 `pm20261202.dat`（`au2702` 净多 51,302 手、单日减 -5,160 手；`ag2702` 净多 12,354 手、减 -4,787 手）、14:15/15:00/15:30 三组同刻平价（`Au99.99` 773.80 元仅溢价 +1.91 元、白银延期 `Ag(T+D)` 翻为空付多）及国内 6 只主力黄金基金 12/02 日收与 12/01 官表净赎回 -2.66 亿。
+- **辟谣与口径澄清**：① 澄清“白银递延翻空付多等于逼空买 161226 躺赢”误导，核实 `161226` 收 1.277 元较 12/01 官净溢价达 +11.03% 且上期所沪银机构净多反减 4,787 手；② 明确第 4 关门槛严格锚定同表上一交易日高点（12/01 对标 11/30 日高 `$3,704.75`，今晚 12/02 对标 12/01 日高 `$3,651.97`），绝不沿用过时 3,690 旧口径。
+- **全景基线同步**：将全景主报告《黄金跨世纪周期与 2026–2030 终审研究报告》及其锁定快照同步刷新至 2026-12-02 18:00。
+
+---
+
 <!-- GOLD_EDITION_REVIEW {"edition_id": "2026-12-02_1130", "as_of_short": "2026-12-02 13:15", "note": "12月2日午报提前核销Cboe 12/01官方恐慌日线19.26、上期所12/01前二十席位表及10:15/11:30/13:08三组同分钟境内外平价差，亚洲盘十年美债续冲5.072%，买金四步灯维持1/4关红灯停新仓0%；主报告五触发均未命中。", "sources": {"real_yield": ["https://www.federalreserve.gov/releases/h15/", "https://fred.stlouisfed.org/series/DFII10", "https://fred.stlouisfed.org/series/T10YIE"], "rate_spread": ["https://www.federalreserve.gov/releases/h15/", "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-11-26&endDate=2026-12-02&type=rate"], "vix": ["https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"], "ny_close": ["https://www.investing.com/currencies/xau-usd-historical-data", "https://hq.sinajs.cn/list=hf_XAU"]}, "forecast_review": {"status": "none_due", "note": "本午班无新到期旧项（最近到期项为2026-12-03 07:30），维持16项可评分样本9兑现/7部分兑现/0证伪，新增1项至12/03 07:30的红灯延续追踪。", "sources": ["https://www.federalreserve.gov/releases/h15/", "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv", "https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261201.dat"]}} -->
 
 ### 2026-12-02 11:30 午报核查与辟谣记录（截至 13:15）
@@ -33,3 +43,7 @@
 ---
 
 - 2026-12-02_1130：Cboe `VIX_History.csv`（12/01 官收 `19.26`）、上期所 `pm20261201.dat` 席位原表、上海黄金交易所 10:15 早盘定盘 `767.62` 与 `11:30`/`13:08` 三组同刻平价、美联储 H.15 与纽约联储 EFFR（11/30）、央行 12/02 公开市场公告、发改委 49 号令、Farside 12/01 资金流、贝莱德 `IAUM` 与伦敦 `IGLN` 官表。
+
+---
+
+- 2026-12-02_1800：上金所 15:30 `Au99.99`（773.80）/ `Au(T+D)`（773.29）/ `Ag(T+D)`（10,248 空付多）与 14:15 上海金午盘定盘（772.98）；上期所 `pm20261202.dat`（`au2702` 净多 51,302 手）；12/01 伦敦金定盘（AM 3,654.45 / PM 3,631.70）；沪深 6 只黄金 ETF 12/02 日收及 12/01 份额流（-2.66 亿）；Cboe 12/01 VIX（19.26）与 SKEW（152.58）；美联储 H.15 与纽约联储 11/30 原表；新浪 17:38 欧盘贵金属/原油/汇市。

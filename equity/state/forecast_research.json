@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "as_of": "2026-12-02T14:41:38+08:00",
+  "as_of": "2026-12-02T18:12:57+08:00",
   "ledger_sha256": "5c2be9fa5f5e3c4746ff3769e8bd88b23e0995ee2aaa44ecd7f4e811ca1988ec",
   "forecasts": [
     {
@@ -629,32 +629,32 @@
       "status": "evaluated",
       "benchmark": "仅用当时已完成样本的历史均值",
       "metric": "均方误差（百分点平方）",
-      "n_test": 87,
-      "n_predictions": 87,
+      "n_test": 88,
+      "n_predictions": 88,
       "n_series": 1,
       "start": "2026-07-29",
-      "end": "2026-11-30",
+      "end": "2026-12-01",
       "warmup": 60,
-      "model_error": 0.4627363,
-      "baseline_error": 0.48858387,
-      "skill_pct": 5.2903,
+      "model_error": 0.45897106,
+      "baseline_error": 0.4837597,
+      "skill_pct": 5.1242,
       "subperiods": [
         {
           "start": "2026-07-29",
-          "end": "2026-09-28",
-          "n_test": 43,
-          "skill_pct": -2.6653
+          "end": "2026-09-29",
+          "n_test": 44,
+          "skill_pct": -2.4719
         },
         {
-          "start": "2026-09-29",
-          "end": "2026-11-30",
+          "start": "2026-09-30",
+          "end": "2026-12-01",
           "n_test": 44,
-          "skill_pct": 6.6537
+          "skill_pct": 6.4293
         }
       ],
       "block_skill_interval_pct": [
-        -4.3281,
-        8.6298
+        -5.1853,
+        8.5189
       ]
     },
     {
@@ -664,32 +664,32 @@
       "status": "evaluated",
       "benchmark": "仅用当时已完成样本的历史均值",
       "metric": "均方误差（百分点平方）",
-      "n_test": 87,
-      "n_predictions": 87,
+      "n_test": 88,
+      "n_predictions": 88,
       "n_series": 1,
       "start": "2026-07-29",
-      "end": "2026-11-30",
+      "end": "2026-12-01",
       "warmup": 60,
-      "model_error": 0.76883661,
-      "baseline_error": 0.75819439,
-      "skill_pct": -1.4036,
+      "model_error": 0.76300255,
+      "baseline_error": 0.75286126,
+      "skill_pct": -1.347,
       "subperiods": [
         {
           "start": "2026-07-29",
-          "end": "2026-09-28",
-          "n_test": 43,
-          "skill_pct": -1.7044
+          "end": "2026-09-29",
+          "n_test": 44,
+          "skill_pct": -1.7275
         },
         {
-          "start": "2026-09-29",
-          "end": "2026-11-30",
+          "start": "2026-09-30",
+          "end": "2026-12-01",
           "n_test": 44,
-          "skill_pct": -1.3343
+          "skill_pct": -1.2585
         }
       ],
       "block_skill_interval_pct": [
-        -2.6099,
-        -0.4534
+        -2.5159,
+        -0.2829
       ]
     },
     {
@@ -699,32 +699,32 @@
       "status": "evaluated",
       "benchmark": "仅用当时已完成样本的历史均值",
       "metric": "均方误差（百分点平方）",
-      "n_test": 63,
-      "n_predictions": 693,
+      "n_test": 62,
+      "n_predictions": 682,
       "n_series": 11,
-      "start": "2025-08-12",
-      "end": "2026-12-01",
+      "start": "2025-08-13",
+      "end": "2026-11-25",
       "warmup": 60,
-      "model_error": 13.36576983,
-      "baseline_error": 12.6685936,
-      "skill_pct": -5.5032,
+      "model_error": 12.12465646,
+      "baseline_error": 11.33551759,
+      "skill_pct": -6.9616,
       "subperiods": [
         {
-          "start": "2025-08-12",
-          "end": "2026-04-07",
+          "start": "2025-08-13",
+          "end": "2026-04-08",
           "n_test": 31,
-          "skill_pct": -11.6118
+          "skill_pct": -12.9843
         },
         {
-          "start": "2026-04-07",
-          "end": "2026-12-01",
-          "n_test": 32,
-          "skill_pct": -2.9585
+          "start": "2026-04-08",
+          "end": "2026-11-25",
+          "n_test": 31,
+          "skill_pct": -4.0652
         }
       ],
       "block_skill_interval_pct": [
-        -11.0941,
-        -1.7841
+        -12.9349,
+        -3.0153
       ]
     },
     {
@@ -734,27 +734,27 @@
       "status": "evaluated",
       "benchmark": "仅用当时已完成样本的历史均值",
       "metric": "均方误差（百分点平方）",
-      "n_test": 15,
-      "n_predictions": 165,
+      "n_test": 14,
+      "n_predictions": 154,
       "n_series": 11,
-      "start": "2025-09-02",
-      "end": "2026-12-01",
+      "start": "2025-09-03",
+      "end": "2026-11-04",
       "warmup": 60,
-      "model_error": 68.74832766,
-      "baseline_error": 61.85592958,
-      "skill_pct": -11.1427,
+      "model_error": 60.64920998,
+      "baseline_error": 51.63185272,
+      "skill_pct": -17.4647,
       "subperiods": [
         {
-          "start": "2025-09-02",
-          "end": "2026-04-07",
+          "start": "2025-09-03",
+          "end": "2026-04-08",
           "n_test": 7,
-          "skill_pct": -32.2894
+          "skill_pct": -46.8688
         },
         {
-          "start": "2026-04-07",
-          "end": "2026-12-01",
-          "n_test": 8,
-          "skill_pct": -3.8699
+          "start": "2026-04-08",
+          "end": "2026-11-04",
+          "n_test": 7,
+          "skill_pct": -6.2795
         }
       ],
       "block_skill_interval_pct": null
@@ -769,29 +769,29 @@
       "n_test": 64,
       "n_predictions": 768,
       "n_series": 12,
-      "start": "2025-08-13",
-      "end": "2026-11-30",
+      "start": "2025-08-14",
+      "end": "2026-12-01",
       "warmup": 60,
-      "model_error": 8.38589016,
-      "baseline_error": 7.83340521,
-      "skill_pct": -7.0529,
+      "model_error": 8.9388616,
+      "baseline_error": 8.38091283,
+      "skill_pct": -6.6574,
       "subperiods": [
         {
-          "start": "2025-08-13",
-          "end": "2026-04-10",
+          "start": "2025-08-14",
+          "end": "2026-04-13",
           "n_test": 32,
-          "skill_pct": -12.9075
+          "skill_pct": -12.9893
         },
         {
-          "start": "2026-04-10",
-          "end": "2026-11-30",
+          "start": "2026-04-13",
+          "end": "2026-12-01",
           "n_test": 32,
-          "skill_pct": -1.7778
+          "skill_pct": -1.7877
         }
       ],
       "block_skill_interval_pct": [
-        -13.7186,
-        -1.4392
+        -12.9189,
+        -1.7046
       ]
     },
     {
@@ -804,24 +804,24 @@
       "n_test": 15,
       "n_predictions": 180,
       "n_series": 12,
-      "start": "2025-09-03",
-      "end": "2026-11-23",
+      "start": "2025-09-04",
+      "end": "2026-11-24",
       "warmup": 60,
-      "model_error": 49.40911618,
-      "baseline_error": 42.37468598,
-      "skill_pct": -16.6005,
+      "model_error": 52.14505795,
+      "baseline_error": 44.98137324,
+      "skill_pct": -15.9259,
       "subperiods": [
         {
-          "start": "2025-09-03",
-          "end": "2026-03-31",
+          "start": "2025-09-04",
+          "end": "2026-04-01",
           "n_test": 7,
-          "skill_pct": -29.3888
+          "skill_pct": -28.7878
         },
         {
-          "start": "2026-03-31",
-          "end": "2026-11-23",
+          "start": "2026-04-01",
+          "end": "2026-11-24",
           "n_test": 8,
-          "skill_pct": -1.2086
+          "skill_pct": -2.3
         }
       ],
       "block_skill_interval_pct": null
@@ -8960,9 +8960,9 @@
     "按测试日期平分前后两段以观察稳定性。另将每条模型误差与基准误差配对，每次连续抽取 5 个测试时点，循环重采样 1500 次，报告优势的第 2.5 和 97.5 百分位。少于 25 个时点时留空。区间仅描述已有样本的波动，未作多重比较校正。"
   ],
   "walk_forward_input_sha256": {
-    "equity/state/klines/core.json": "a9802ea97331d0a9d822ce83d2e8f4903784e26bbe3b502a75aa0616d4065336",
-    "equity/state/market_observations.json": "e2ac910d512cc405687164bbc3a70633e2ce6a96e114a29f2150bef0fddacb5d",
+    "equity/state/klines/core.json": "6ac1e7756609f5a278de5a9634b7424ccc9ae58764cfdd94fd054bb86f3fac30",
+    "equity/state/market_observations.json": "7e5af1f7f0fd68ef8cd0a5979643a88aee0bc221920bf1cc65c08364a0e42e90",
     "equity/state/forecast_research_cross_market.json": "8eda5c7a9ee83d56955edf00acc28f7f0192ba9f96b35747280aa5577d81c8e4"
   },
-  "walk_forward_snapshot_sha256": "a7060b45e389f4075308ababf5c5b500dfe48e8058bc9b79b8523fd172d5f32c"
+  "walk_forward_snapshot_sha256": "016a13edbe35fcde2cf05921ede2d4b8a5ef73328b15fdb21607776759b8ab04"
 }

@@ -1,0 +1,114 @@
+{
+  "edition_id": "2026-12-02_1800",
+  "step": "market-quotes",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T18:12:59+08:00",
+      "finished_at": "2026-12-02T18:13:06+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_accuracy_audit.py",
+        "source-check"
+      ],
+      "output_sha256": "86817ae82dbab6d141de80377d8849c99017729447f18cb8a3314e29b67a5272",
+      "summary": "{'match': 72} [('上证指数', 'level_difference_only'), ('沪深300', 'match'), ('恒生指数', 'match'), ('标普500', 'match')]"
+    },
+    {
+      "started_at": "2026-12-02T18:45:06+08:00",
+      "finished_at": "2026-12-02T18:45:14+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_accuracy_audit.py",
+        "source-check"
+      ],
+      "output_sha256": "86817ae82dbab6d141de80377d8849c99017729447f18cb8a3314e29b67a5272",
+      "summary": "{'match': 72} [('上证指数', 'level_difference_only'), ('沪深300', 'match'), ('恒生指数', 'match'), ('标普500', 'match')]"
+    },
+    {
+      "started_at": "2026-12-02T18:53:02+08:00",
+      "finished_at": "2026-12-02T18:53:11+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "market_accuracy_audit.py",
+        "source-check"
+      ],
+      "output_sha256": "7a302dbbcc4607a78744b4ca1b101b90c2965bc93b11efedc37e6b40b64c105c",
+      "summary": "{'match': 41, 'missing': 31} [('上证指数', 'level_difference_only'), ('沪深300', 'match'), ('恒生指数', 'match'), ('标普500', 'match')]"
+    },
+    {
+      "started_at": "2026-12-02T18:53:42+08:00",
+      "finished_at": "2026-12-02T18:53:49+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "market_accuracy_audit.py",
+        "source-check"
+      ],
+      "output_sha256": "11110c86fc79f54b661ba1c2a7bc26f9e5e3237b41003e62c93511d55ff7f2a9",
+      "summary": "{'missing': 45, 'match': 27} [('上证指数', 'level_difference_only'), ('沪深300', 'match'), ('恒生指数', 'match'), ('标普500', 'match')]"
+    },
+    {
+      "started_at": "2026-12-02T18:57:51+08:00",
+      "finished_at": "2026-12-02T18:58:04+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "market_accuracy_audit.py",
+        "source-check"
+      ],
+      "output_sha256": "11110c86fc79f54b661ba1c2a7bc26f9e5e3237b41003e62c93511d55ff7f2a9",
+      "summary": "{'missing': 45, 'match': 27} [('上证指数', 'level_difference_only'), ('沪深300', 'match'), ('恒生指数', 'match'), ('标普500', 'match')]"
+    },
+    {
+      "started_at": "2026-12-02T19:05:24+08:00",
+      "finished_at": "2026-12-02T19:05:35+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_accuracy_audit.py",
+        "source-check"
+      ],
+      "output_sha256": "86817ae82dbab6d141de80377d8849c99017729447f18cb8a3314e29b67a5272",
+      "summary": "{'match': 72} [('上证指数', 'level_difference_only'), ('沪深300', 'match'), ('恒生指数', 'match'), ('标普500', 'match')]"
+    },
+    {
+      "started_at": "2026-12-02T19:06:17+08:00",
+      "finished_at": "2026-12-02T19:06:25+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "market_accuracy_audit.py",
+        "source-check"
+      ],
+      "output_sha256": "c23951a64a0550f986e6770b02358124ff2bf6b4200ce37cd520a6cd90f67d69",
+      "summary": "{'match': 71, 'missing': 1} [('上证指数', 'level_difference_only'), ('沪深300', 'match'), ('恒生指数', 'match'), ('标普500', 'match')]"
+    },
+    {
+      "started_at": "2026-12-02T19:06:44+08:00",
+      "finished_at": "2026-12-02T19:06:55+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "market_accuracy_audit.py",
+        "source-check"
+      ],
+      "output_sha256": "c23951a64a0550f986e6770b02358124ff2bf6b4200ce37cd520a6cd90f67d69",
+      "summary": "{'match': 71, 'missing': 1} [('上证指数', 'level_difference_only'), ('沪深300', 'match'), ('恒生指数', 'match'), ('标普500', 'match')]"
+    },
+    {
+      "started_at": "2026-12-02T19:07:38+08:00",
+      "finished_at": "2026-12-02T19:07:48+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "market_accuracy_audit.py",
+        "source-check"
+      ],
+      "output_sha256": "11110c86fc79f54b661ba1c2a7bc26f9e5e3237b41003e62c93511d55ff7f2a9",
+      "summary": "{'missing': 45, 'match': 27} [('上证指数', 'level_difference_only'), ('沪深300', 'match'), ('恒生指数', 'match'), ('标普500', 'match')]"
+    }
+  ]
+}

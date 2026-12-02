@@ -1,0 +1,10 @@
+{
+  "commit": "089746cd403125489aaa8a1713815638813190de",
+  "public_at": "2026-12-02T07:25:23Z",
+  "proof": "https://api.github.com/repos/nanless/global-investment-research/deployments/8219427190/statuses/23681504310",
+  "edition_id": "2026-12-02_1130",
+  "manuscripts_sha256": "acd62125e66b9665c6c3321d50314a6e9b8c76b02dbd99c11d0365117e37fa5e",
+  "rules_evidenced_before_window": 0,
+  "rules_already_started": 0,
+  "checked_at": "2026-12-02T10:10:23.416070+00:00"
+}

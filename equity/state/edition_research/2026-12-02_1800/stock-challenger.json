@@ -1,0 +1,42 @@
+{
+  "edition_id": "2026-12-02_1800",
+  "step": "stock-challenger",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T18:30:26+08:00",
+      "finished_at": "2026-12-02T18:30:30+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_stock_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "f47b75376811069d0d797feea940d75827647b27c85228e3a66f15b665bd7932",
+      "summary": "2026-12-02_1800：231 只股票，18 组同日比较"
+    },
+    {
+      "started_at": "2026-12-02T18:34:20+08:00",
+      "finished_at": "2026-12-02T18:34:23+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_stock_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "f47b75376811069d0d797feea940d75827647b27c85228e3a66f15b665bd7932",
+      "summary": "2026-12-02_1800：231 只股票，18 组同日比较"
+    },
+    {
+      "started_at": "2026-12-02T19:17:51+08:00",
+      "finished_at": "2026-12-02T19:17:53+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_stock_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "f47b75376811069d0d797feea940d75827647b27c85228e3a66f15b665bd7932",
+      "summary": "2026-12-02_1800：231 只股票，18 组同日比较"
+    }
+  ]
+}

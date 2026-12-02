@@ -1,0 +1,123 @@
+{
+  "edition_id": "2026-12-02_1800",
+  "step": "freeze",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T18:13:06+08:00",
+      "finished_at": "2026-12-02T18:13:06+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "freeze_research_inputs.py",
+        "--edition",
+        "2026-12-02_1800"
+      ],
+      "output_sha256": "a6849fcbfdd005dd2ebe738bf67a507eefdbc0c04275a3a1b85bc969f132fea6",
+      "summary": "{\n  \"schema_version\": 1,\n  },\n  \"frozen_at\": \"2026-12-02T10:13:06.255420+00:00\"\n}"
+    },
+    {
+      "started_at": "2026-12-02T18:34:23+08:00",
+      "finished_at": "2026-12-02T18:34:23+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "freeze_research_inputs.py",
+        "--edition",
+        "2026-12-02_1800"
+      ],
+      "output_sha256": "9be2ae6e4d7a1a9e4192f7067395279e0e674a1a0447356e40c8d948076f0de1",
+      "summary": "freeze_research_inputs: 研究冻结清单的期号、截点或分组无效"
+    },
+    {
+      "started_at": "2026-12-02T18:34:51+08:00",
+      "finished_at": "2026-12-02T18:34:52+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "freeze_research_inputs.py",
+        "--edition",
+        "2026-12-02_1800"
+      ],
+      "output_sha256": "9218c65e786607f6dbafc4455c882d739042feeb20b908573ac88c1a75ed48b1",
+      "summary": "{\n  \"schema_version\": 1,\n  },\n  \"frozen_at\": \"2026-12-02T10:34:52.196618+00:00\"\n}"
+    },
+    {
+      "started_at": "2026-12-02T18:49:17+08:00",
+      "finished_at": "2026-12-02T18:49:17+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "freeze_research_inputs.py",
+        "--edition",
+        "2026-12-02_1800"
+      ],
+      "output_sha256": "51c1f6be831dd012adf2bac2dc3a8b8de28f19ba3c3c28f9776c4758b55cf773",
+      "summary": "freeze_research_inputs: 该班次已有盲审签收，请使用新修订期号"
+    },
+    {
+      "started_at": "2026-12-02T18:53:26+08:00",
+      "finished_at": "2026-12-02T18:53:26+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "freeze_research_inputs.py",
+        "--edition",
+        "2026-12-02_1800"
+      ],
+      "output_sha256": "a56c78cb255993d7fb3445a641f53cbfaf280600000aa550646050d637798956",
+      "summary": "{\n  \"schema_version\": 1,\n  },\n  \"frozen_at\": \"2026-12-02T10:53:26.504746+00:00\"\n}"
+    },
+    {
+      "started_at": "2026-12-02T19:03:52+08:00",
+      "finished_at": "2026-12-02T19:03:53+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "freeze_research_inputs.py",
+        "--edition",
+        "2026-12-02_1800"
+      ],
+      "output_sha256": "22150292f3bf7bc588e772481fa68b17c4fba4941738b8a88c33cd94be5aabd4",
+      "summary": "{\n  \"schema_version\": 1,\n  },\n  \"frozen_at\": \"2026-12-02T11:03:53.058528+00:00\"\n}"
+    },
+    {
+      "started_at": "2026-12-02T19:05:37+08:00",
+      "finished_at": "2026-12-02T19:05:37+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "freeze_research_inputs.py",
+        "--edition",
+        "2026-12-02_1800"
+      ],
+      "output_sha256": "1ce367941fb11f9f2482c245012ead332044534ca048a11196d95eb9dd55ddc9",
+      "summary": "{\n  \"schema_version\": 1,\n  },\n  \"frozen_at\": \"2026-12-02T11:05:37.812420+00:00\"\n}"
+    },
+    {
+      "started_at": "2026-12-02T19:06:27+08:00",
+      "finished_at": "2026-12-02T19:06:27+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "freeze_research_inputs.py",
+        "--edition",
+        "2026-12-02_1800"
+      ],
+      "output_sha256": "c3752bfe1892d446d4cd93e7998c2e3dcbdb5acc94eece845eb037360c2e8f18",
+      "summary": "{\n  \"schema_version\": 1,\n  },\n  \"frozen_at\": \"2026-12-02T11:06:27.928416+00:00\"\n}"
+    },
+    {
+      "started_at": "2026-12-02T19:08:37+08:00",
+      "finished_at": "2026-12-02T19:08:38+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "freeze_research_inputs.py",
+        "--edition",
+        "2026-12-02_1800"
+      ],
+      "output_sha256": "80220391904cdcaefc75bc36e753076952815772f8c2a397f1b7fbffef31881d",
+      "summary": "{\n  \"schema_version\": 1,\n  },\n  \"frozen_at\": \"2026-12-02T11:08:38.029001+00:00\"\n}"
+    }
+  ]
+}

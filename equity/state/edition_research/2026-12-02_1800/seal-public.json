@@ -1,0 +1,132 @@
+{
+  "edition_id": "2026-12-02_1800",
+  "step": "seal-public",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T18:29:13+08:00",
+      "finished_at": "2026-12-02T18:29:13+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_public_claims.py",
+        "seal",
+        "--edition",
+        "2026-12-02_1800"
+      ],
+      "output_sha256": "5772f92f6330d13f8db35b9deb077685b59b2b5842b2ff33b118032c7414c6d8",
+      "summary": "2026-12-02_1800 已封存 4 份原稿；明示可计分规则 0 条。"
+    },
+    {
+      "started_at": "2026-12-02T18:34:52+08:00",
+      "finished_at": "2026-12-02T18:34:52+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "edition_public_claims.py",
+        "seal",
+        "--edition",
+        "2026-12-02_1800"
+      ],
+      "output_sha256": "1e0b03bc51dd4f892920c0df23aca8a4f123080269a0106804a438fce203a328",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/edition_public_claims.py\", line 213, in <module>\n  File \"./scripts/edition_public_claims.py\", line 94, in seal\n    raise ValueError(\"本期已封存的正文发生变化；同版已公开后使用修订期号\")\nValueError: 本期已封存的正文发生变化；同版已公开后使用修订期号"
+    },
+    {
+      "started_at": "2026-12-02T18:36:34+08:00",
+      "finished_at": "2026-12-02T18:36:34+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_public_claims.py",
+        "seal",
+        "--edition",
+        "2026-12-02_1800"
+      ],
+      "output_sha256": "5772f92f6330d13f8db35b9deb077685b59b2b5842b2ff33b118032c7414c6d8",
+      "summary": "2026-12-02_1800 已封存 4 份原稿；明示可计分规则 0 条。"
+    },
+    {
+      "started_at": "2026-12-02T18:49:17+08:00",
+      "finished_at": "2026-12-02T18:49:17+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_public_claims.py",
+        "seal",
+        "--edition",
+        "2026-12-02_1800"
+      ],
+      "output_sha256": "5772f92f6330d13f8db35b9deb077685b59b2b5842b2ff33b118032c7414c6d8",
+      "summary": "2026-12-02_1800 已封存 4 份原稿；明示可计分规则 0 条。"
+    },
+    {
+      "started_at": "2026-12-02T18:53:26+08:00",
+      "finished_at": "2026-12-02T18:53:26+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_public_claims.py",
+        "seal",
+        "--edition",
+        "2026-12-02_1800"
+      ],
+      "output_sha256": "5772f92f6330d13f8db35b9deb077685b59b2b5842b2ff33b118032c7414c6d8",
+      "summary": "2026-12-02_1800 已封存 4 份原稿；明示可计分规则 0 条。"
+    },
+    {
+      "started_at": "2026-12-02T19:03:53+08:00",
+      "finished_at": "2026-12-02T19:03:53+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_public_claims.py",
+        "seal",
+        "--edition",
+        "2026-12-02_1800"
+      ],
+      "output_sha256": "5772f92f6330d13f8db35b9deb077685b59b2b5842b2ff33b118032c7414c6d8",
+      "summary": "2026-12-02_1800 已封存 4 份原稿；明示可计分规则 0 条。"
+    },
+    {
+      "started_at": "2026-12-02T19:05:37+08:00",
+      "finished_at": "2026-12-02T19:05:38+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_public_claims.py",
+        "seal",
+        "--edition",
+        "2026-12-02_1800"
+      ],
+      "output_sha256": "5772f92f6330d13f8db35b9deb077685b59b2b5842b2ff33b118032c7414c6d8",
+      "summary": "2026-12-02_1800 已封存 4 份原稿；明示可计分规则 0 条。"
+    },
+    {
+      "started_at": "2026-12-02T19:06:28+08:00",
+      "finished_at": "2026-12-02T19:06:28+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_public_claims.py",
+        "seal",
+        "--edition",
+        "2026-12-02_1800"
+      ],
+      "output_sha256": "5772f92f6330d13f8db35b9deb077685b59b2b5842b2ff33b118032c7414c6d8",
+      "summary": "2026-12-02_1800 已封存 4 份原稿；明示可计分规则 0 条。"
+    },
+    {
+      "started_at": "2026-12-02T19:08:38+08:00",
+      "finished_at": "2026-12-02T19:08:38+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_public_claims.py",
+        "seal",
+        "--edition",
+        "2026-12-02_1800"
+      ],
+      "output_sha256": "5772f92f6330d13f8db35b9deb077685b59b2b5842b2ff33b118032c7414c6d8",
+      "summary": "2026-12-02_1800 已封存 4 份原稿；明示可计分规则 0 条。"
+    }
+  ]
+}

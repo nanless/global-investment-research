@@ -1,0 +1,54 @@
+{
+  "edition_id": "2026-12-02_1800",
+  "step": "industries",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T18:10:07+08:00",
+      "finished_at": "2026-12-02T18:10:07+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "a_share_industries.py",
+        "refresh",
+        "--start",
+        "2026-11-18",
+        "--end",
+        "2026-12-02"
+      ],
+      "output_sha256": "3526ecc9a212ba28a965323b11ac8212a9a239532c4302646812b112d15fb99a",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/a_share_industries.py\", line 404, in <module>\n  File \"./scripts/a_share_industries.py\", line 95, in fetch\n    raise ValueError(\"申万有中证未确认的交易日\")\nValueError: 申万有中证未确认的交易日"
+    },
+    {
+      "started_at": "2026-12-02T18:31:49+08:00",
+      "finished_at": "2026-12-02T18:31:50+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "a_share_industries.py",
+        "refresh",
+        "--start",
+        "2026-11-18",
+        "--end",
+        "2026-12-02"
+      ],
+      "output_sha256": "3526ecc9a212ba28a965323b11ac8212a9a239532c4302646812b112d15fb99a",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/a_share_industries.py\", line 404, in <module>\n  File \"./scripts/a_share_industries.py\", line 95, in fetch\n    raise ValueError(\"申万有中证未确认的交易日\")\nValueError: 申万有中证未确认的交易日"
+    },
+    {
+      "started_at": "2026-12-02T18:53:41+08:00",
+      "finished_at": "2026-12-02T18:53:41+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "a_share_industries.py",
+        "refresh",
+        "--start",
+        "2026-11-18",
+        "--end",
+        "2026-12-02"
+      ],
+      "output_sha256": "a3a2989e8f9cf7b98149f1f29f076ca06d5b0622d56522fda6f88361a0c70fb0",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/a_share_industries.py\", line 404, in <module>\n  File \"./scripts/market_observations.py\", line 95, in _download\n    raise ValueError(f\"source unavailable: {url}: {error}\")\nValueError: source unavailable: https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000985&startDate=20261104&endDate=20261202: HTTP Error 403: Forbidden"
+    }
+  ]
+}

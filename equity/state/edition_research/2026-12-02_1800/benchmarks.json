@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-02_1800",
+  "step": "benchmarks",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T18:10:16+08:00",
+      "finished_at": "2026-12-02T18:10:19+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "non_equity_benchmarks.py",
+        "capture"
+      ],
+      "output_sha256": "a93d1d99c193ae8ba478597b433b656fd113c9aaf4c02f82bf9e813ae298abb1",
+      "summary": "2026-12-02T10:10:19.516061+00:00 [('932047', 930.89, '2026-12-01', 2), ('932006', 678.34, '2026-12-01', 2), ('000832', 436.74, '2026-12-01', 2)] []"
+    }
+  ]
+}

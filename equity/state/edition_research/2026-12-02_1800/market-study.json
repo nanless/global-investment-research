@@ -1,0 +1,78 @@
+{
+  "edition_id": "2026-12-02_1800",
+  "step": "market-study",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T18:12:55+08:00",
+      "finished_at": "2026-12-02T18:12:56+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_accuracy_audit.py",
+        "refresh"
+      ],
+      "output_sha256": "226cddb9847292ceb2b190639eb8b4bbd3cb61e7f116e2199e7e9025c0486d08",
+      "summary": "402 项逐行方向检验；冻结输入 1cff0a997b7da0ce582487631ed3b262db6622e14c5c17ef825e3f7fc230775f"
+    },
+    {
+      "started_at": "2026-12-02T18:33:50+08:00",
+      "finished_at": "2026-12-02T18:33:51+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_accuracy_audit.py",
+        "refresh"
+      ],
+      "output_sha256": "298a166c2c71ed62b600d9b246738e7da53545b2ba611b29a6a32518d7f007a0",
+      "summary": "402 项逐行方向检验；冻结输入 f1fc8b39ba9e78a7c7b156320c786d041b6038d1ae55e7435a78d12ddc98f7bd"
+    },
+    {
+      "started_at": "2026-12-02T18:53:01+08:00",
+      "finished_at": "2026-12-02T18:53:02+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_accuracy_audit.py",
+        "refresh"
+      ],
+      "output_sha256": "707342a516e48a9e633b21d7bd8850790b0ea00a4e275d2e47e0cb446482b427",
+      "summary": "402 项逐行方向检验；冻结输入 7602c02fb46d917a80e39fce9ad79bfcb9aff261e1afe770a1d07a088cb30f66"
+    },
+    {
+      "started_at": "2026-12-02T18:53:41+08:00",
+      "finished_at": "2026-12-02T18:53:42+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_accuracy_audit.py",
+        "refresh"
+      ],
+      "output_sha256": "707342a516e48a9e633b21d7bd8850790b0ea00a4e275d2e47e0cb446482b427",
+      "summary": "402 项逐行方向检验；冻结输入 7602c02fb46d917a80e39fce9ad79bfcb9aff261e1afe770a1d07a088cb30f66"
+    },
+    {
+      "started_at": "2026-12-02T19:05:23+08:00",
+      "finished_at": "2026-12-02T19:05:23+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "market_accuracy_audit.py",
+        "refresh"
+      ],
+      "output_sha256": "e23f1d4c4e3e6259cd712c78270f4af5d2430a2356ab2e514984c0f86f2127dd",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/market_accuracy_audit.py\", line 778, in <module>\n  File \"./scripts/market_accuracy_audit.py\", line 431, in refresh\n    raise ValueError(\"较早的采集版本不能覆盖新报告\")\nValueError: 较早的采集版本不能覆盖新报告"
+    },
+    {
+      "started_at": "2026-12-02T19:06:17+08:00",
+      "finished_at": "2026-12-02T19:06:17+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_accuracy_audit.py",
+        "refresh"
+      ],
+      "output_sha256": "dc7e1b227c66fa4a4579fbd615eea484004c0c19efcbd381fec6004a520d4e06",
+      "summary": "402 项逐行方向检验；冻结输入 56c697dbc89a621faefc33a822e59c7471359ee6adbc1199d97b3a72d3210af6"
+    }
+  ]
+}

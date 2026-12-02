@@ -1,0 +1,66 @@
+{
+  "edition_id": "2026-12-02_1800",
+  "step": "market-challenger",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T18:29:13+08:00",
+      "finished_at": "2026-12-02T18:30:26+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_market_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "1cde8c66cb2ac22f122ce1a938fe4f3a5933d00dc1d91e879cdf85e3d6d4c804",
+      "summary": "2026-12-02T18:05:00+08:00  大盘判断 31 项，参照 3 项"
+    },
+    {
+      "started_at": "2026-12-02T18:33:52+08:00",
+      "finished_at": "2026-12-02T18:34:20+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_market_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "db20682d9c8d6590345e574a7763b782d614c9062ca940c6f843b0bdf8669e6f",
+      "summary": "2026-12-02T18:33:00+08:00  大盘判断 31 项，参照 3 项"
+    },
+    {
+      "started_at": "2026-12-02T18:53:11+08:00",
+      "finished_at": "2026-12-02T18:53:25+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_market_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "db20682d9c8d6590345e574a7763b782d614c9062ca940c6f843b0bdf8669e6f",
+      "summary": "2026-12-02T18:33:00+08:00  大盘判断 31 项，参照 3 项"
+    },
+    {
+      "started_at": "2026-12-02T19:05:35+08:00",
+      "finished_at": "2026-12-02T19:05:37+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_market_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "db20682d9c8d6590345e574a7763b782d614c9062ca940c6f843b0bdf8669e6f",
+      "summary": "2026-12-02T18:33:00+08:00  大盘判断 31 项，参照 3 项"
+    },
+    {
+      "started_at": "2026-12-02T19:06:25+08:00",
+      "finished_at": "2026-12-02T19:06:27+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_market_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "db20682d9c8d6590345e574a7763b782d614c9062ca940c6f843b0bdf8669e6f",
+      "summary": "2026-12-02T18:33:00+08:00  大盘判断 31 项，参照 3 项"
+    }
+  ]
+}

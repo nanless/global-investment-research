@@ -1,19 +1,19 @@
 {
   "schema_version": "1.0",
-  "edition_id": "2026-12-02_1130",
-  "as_of_cst": "2026-12-02T13:18:00+08:00",
+  "edition_id": "2026-12-02_1800",
+  "as_of_cst": "2026-12-02T18:33:00+08:00",
   "horizon_days": 21,
   "policy_briefs": [
     {
-      "id": "us_hormuz_oil_us10y_507_20261202",
+      "id": "us_rates_oil96_premarket_ai_20261202e",
       "date_cst": "2026-12-02",
       "home_featured": true,
       "region": "US",
       "category": "macro_data",
       "impact_tier": "P0",
-      "authority": "美联储官方序列与美股/美债实盘",
-      "headline": "霍尔木兹油价守 95 美元叠加美债亚洲盘冲上 5.072%，Cboe 恐慌官表降至 19.26 但盘后 AI 股重挫",
-      "summary": "12 月 1 日 Cboe 官方恐慌日线降至 19.26（-12.30%），但亚洲盘中现金十年期美债续升至 5.072%、TLT 跌破 80 美元收 79.88；12/01 盘后 MRVL(-5.13%)、CRDO(-9.74%)、MDB(-9.55%)、OKTA(-8.36%) 大跌拖累纳指期货跌 0.89%。",
+      "authority": "美联储官方序列、EIA 与美股盘前",
+      "headline": "布油破 96 美元、十年美债守 5.06%，美股盘前 AI 股重挫 8%–12%，今晚迎 ADP 与软件双报",
+      "summary": "12/02 17:00 霍尔木兹海峡水雷警报推升布油破 96.05 美元、十年期美债报 5.064%（官方 11/30 为 4.93%），美股盘前纳指期指跌 0.97%，迈威尔（-8.49%）、Credo（-11.82%）、MongoDB（-10.86%）、Okta（-9.07%）齐挫；今晚 21:15 迎 ADP、23:30 迎原油库存、明晨赛富时与雪花发榜。",
       "affected_markets": [
         "us_stock",
         "rates_bonds_core",
@@ -21,243 +21,250 @@
         "hk_stock",
         "non_us_global_satellite"
       ],
-      "market_impact": "下周四美联储加息 25bp 定价稳居 93.6%+，高利率锁死黄金 1/4 红灯并令美股科技维持新仓 0%。",
+      "market_impact": "下周四美联储加息 25 基点概率稳居 93%–94%，高利率锁死黄金 1/4 红灯并令美股科技严守新仓 0%。",
       "source_url": "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv",
       "source_urls": [
         "https://www.sec.gov/Archives/edgar/data/1835632/000110465926133339/tm2630963d1_ex99-1.htm",
-        "https://stockanalysis.com/etf/tlt/"
+        "https://adpemploymentreport.com/press-releases"
       ]
     },
     {
-      "id": "cn_pboc_omo_mof_cgb_20261202",
+      "id": "us_berkshire_buffett_passing_20261202e",
+      "date_cst": "2026-12-02",
+      "home_featured": true,
+      "region": "US",
+      "category": "market_structure",
+      "impact_tier": "P0",
+      "authority": "伯克希尔哈撒韦官方公告",
+      "headline": "巴菲特安详辞世享年 96 岁，伯克希尔重申阿贝尔与霍华德平稳交接、经营政策不变",
+      "summary": "伯克希尔 12 月 1 日发布官方新闻稿确认名誉董事长沃伦·巴菲特辞世，享年 96 岁；公司已于今年 9 月完成交棒，霍华德·巴菲特任董事长、格雷格·阿贝尔任首席执行官，未宣布任何经营、分红或回购变动；BRK-B 盘前微跌 1.60% 至 564.56 美元。",
+      "affected_markets": [
+        "us_stock"
+      ],
+      "market_impact": "接班早已落地且账面现金充沛，短线情绪波动不改价值底座定位。",
+      "source_url": "https://www.berkshirehathaway.com/news/dec0126.pdf",
+      "source_urls": [
+        "https://www.berkshirehathaway.com/news/nov1626.pdf"
+      ]
+    },
+    {
+      "id": "cn_pboc_mof_5notices_20261202e",
       "date_cst": "2026-12-02",
       "home_featured": true,
       "region": "CN",
       "category": "central_bank",
       "impact_tier": "P0",
       "authority": "中国人民银行与财政部",
-      "headline": "央行 1.25% 隔夜操作稳资金、财政部 260 亿 30 年国债 6.82 倍认购，12/09 拟在港发 90 亿国债",
-      "summary": "12/02 央行开展 7,060 亿 1.25% 隔夜逆回购对冲 18,970 亿到期，12:00 DR001 加权反降至 1.2674%；上午 30 年国债续发中标 2.0488%（6.82 倍）、182D/91D 贴现国债中标 1.1389%/1.1284%，财政部并公告 12/09 在港发第六期 90 亿人民币国债。",
+      "headline": "央行全口径净回笼 1.19 万亿但短息转松，财政部正式公告 1,412.6 亿发债并预告下周两大发行",
+      "summary": "12/02 央行开展 7,060 亿 1.25% 隔夜逆回购对冲 18,970 亿到期（含 11/25 招标的 5,000 亿 7 天期），全口径净回笼 11,910 亿但 DR001 加权反降至 1.2650%、GC001 收 1.310%；财政部正式挂网 30 年国债 272.6 亿（含追加）中标 2.0488%、贴现国债 1,152.6 亿落地，并预告 12/09 续发 1,040 亿 7 年国债及在港发 90 亿人民币国债。",
       "affected_markets": [
         "a_share",
         "rates_bonds_core",
         "hk_stock"
       ],
-      "market_impact": "短端资金稳健叠长债需求充沛，但银行理财破净率升至 12.38%，境内债市宜守短融并控长端久期。",
+      "market_impact": "跨月后流动性充裕助 30 年国债 ETF 收涨 +0.30%，明日周四迎来 1 天期逆回购 3 天息窗口。",
       "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/2026120208495997722/index.html",
       "source_urls": [
-        "https://www.mof.gov.cn/zhengwuxinxi/caizhengxinwen/202612/t20261202_4005754.htm",
-        "https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/currency/prr-md.json"
+        "https://zwgls.mof.gov.cn/ywgg/202612/t20261202_4005794.htm",
+        "https://zwgls.mof.gov.cn/ywgg/202612/t20261202_4005775.htm",
+        "https://www.mof.gov.cn/zhengwuxinxi/caizhengxinwen/202612/t20261202_4005754.htm"
       ]
     },
     {
-      "id": "us_fed_srf_bcred_gate_20261202",
+      "id": "cn_samr_pboc_sasac_policy_20261202e",
       "date_cst": "2026-12-02",
       "home_featured": true,
-      "region": "US",
-      "category": "liquidity_treasury",
+      "region": "CN",
+      "category": "regulation_trade",
       "impact_tier": "P0",
-      "authority": "纽约联储与美国证监会",
-      "headline": "两日联储常备回购 756.8 亿叠加黑石 BCRED 过 12:59 赎回截标，美比特币 ETF 连四日失血",
-      "summary": "财政部账户超 1.03 万亿叠 SOFR 4.03% 迫使一级交易商两日动用 756.8 亿常备回购；黑石私募信贷 BCRED 四季度 5% 赎回窗于 12/02 12:59 截止（待后续披露）；美现货比特币 ETF 12/01 再流出 3.144 亿美元（仅只读观察、0% 配置）。",
+      "authority": "市场监管总局、央行及国资委",
+      "headline": "市监总局为芯片/具身智能/商业航天开辟并购绿色通道，央行指导约谈 30+ 互联网金融营销",
+      "summary": "12/02 市场监管总局发布“十五五”反垄断规划：整治平台算法共谋与“全网最低价”并设集成电路、具身智能、生物制造、新型电池与商业航天并购绿色通道；央行指导两协会约谈 30 余家平台规范网络借贷默认勾选；国资委获批新设央企中国特种化工集团。",
       "affected_markets": [
-        "us_stock",
-        "rates_bonds_core",
-        "gold",
+        "a_share",
         "hk_stock"
       ],
-      "market_impact": "美元资金配管与私募信贷流动性压力未消，离岸美元坚守 62% 超短美债防弹衣。",
-      "source_url": "https://markets.newyorkfed.org/api/rp/repo/all/results/last/6.json",
+      "market_impact": "催化 12/02 科创 50 涨 +1.90%、计算机涨 +3.83% 及商业航天领涨，平台金融合规监管趋严。",
+      "source_url": "https://politics.gmw.cn/2026-12/02/content_39136149.htm",
       "source_urls": [
-        "https://www.sec.gov/Archives/edgar/data/1803498/000119312526442721/d178922dsctoi.htm",
-        "https://farside.co.uk/bitcoin-etf-flow-all-data/"
+        "https://www.mpaypass.com.cn/news/202612/02112159.html",
+        "https://finance.people.com.cn/n1/2026/1202/c1004-40844496.html"
       ]
     },
     {
-      "id": "jp_boj_hike93_yen160_pullback_20261202",
+      "id": "hk_close_southbound75_short215_20261202e",
+      "date_cst": "2026-12-02",
+      "home_featured": true,
+      "region": "HK",
+      "category": "liquidity_treasury",
+      "impact_tier": "P0",
+      "authority": "港交所、恒生指数公司与香港银行公会",
+      "headline": "港股南向逆势狂抄 +75 亿（盈富单日吸金 27.6 亿）但全天沽空飙至 21.5%，比亚迪跌近 7%",
+      "summary": "12/02 恒指收 22,663.35（-0.60%）、恒科收 3,540.35（-1.30%），大市成交 1,915.16 亿港元，官方全天沽空比跳升至 21.50%（比亚迪沽空 46.33% 跌 6.93%、粤海因东江水封顶降价跌 16.49%）；1M HIBOR 降至 3.51423% 终结八连升，南向全天净买 +75.02 亿港元，十大活跃股揭晓：净买盈富基金（02800.HK）+27.58 亿、长飞光纤 +6.44 亿、中芯国际 +5.51 亿、建滔集团 +5.23 亿、智谱 +2.21 亿，净卖腾讯 -2.23 亿、阿里 -1.34 亿。",
+      "affected_markets": [
+        "hk_stock",
+        "rates_bonds_core",
+        "a_share"
+      ],
+      "market_impact": "南向借宽基 ETF（盈富）与国产算力/芯片护盘托底，但本周五 12/04 恒生季检逾 125 亿美元换手前个股波动放大，坚守高息底仓与双账户仓位上限。",
+      "source_url": "https://www.hkex.com.hk/eng/stat/smstat/ssturnover/ncms/ASHTMAIN.HTM",
+      "source_urls": [
+        "https://www.hkex.com.hk/eng/csm/DailyStat/data_tab_daily_20261202e.js",
+        "https://www.hkab.org.hk/api/hibor?year=2026&month=12&day=2",
+        "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1201/2026120102976.pdf"
+      ]
+    },
+    {
+      "id": "jp_n225_fade1206_usdjpy161_20261202e",
       "date_cst": "2026-12-02",
       "home_featured": true,
       "region": "JP",
       "category": "central_bank",
       "impact_tier": "P0",
-      "authority": "日本财务省与日本央行",
-      "headline": "日债十年冲 2.736%、12 月加息定价飙至 93%–97%，日经午后自高点回吐逾千点",
-      "summary": "美元兑日元守 160.6 干预红线引发东京口头警告，日本十年国债盘中触 2.736%（12/01 官收 2.724%），Polymarket 对 12/18 日央行加息定价飙至 96.7%，日经 225 由日高 61,764 回落至 60,737（+0.63%）。",
+      "authority": "日本财务省、日经指数与市场定价",
+      "headline": "美元兑日元突破 161 关口引发财务相口头警告，日经 225 午后倒吐 1,206 点收 60,632",
+      "summary": "12/02 美元兑日元盘中升破 161.04 触发日本财务相片山皋月升级口头干预警告，日债 10 年报 2.720%（12/01 官收 2.724%），预测市场对 12/18 日央行加息定价达 96.5%–98.0%；日经 225 由日高 61,764 回吐逾 1,200 点，14:30 官收 60,632.73（+0.46%）。",
       "affected_markets": [
         "non_us_global_satellite",
         "rates_bonds_core",
         "gold",
-        "us_stock",
-        "hk_stock"
+        "us_stock"
       ],
-      "market_impact": "日本加息与干预双向波动放大，境内卫星仅平价观察折价南方东证 513800（参考净值 IOPV -0.19%）。",
-      "source_url": "https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv",
+      "market_impact": "日本加息与干预双向震荡加剧，境内配置首选 12/02 折价南方东证 513800（参考净值 IOPV -0.33%），绕开溢价 3.13% 日经 513520。",
+      "source_url": "https://indexes.nikkei.co.jp/en/nkave/get_real_data?idx=nk225",
       "source_urls": [
+        "https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv",
         "https://polymarket.com/event/bank-of-japan-decision-in-december-20260918"
       ]
     },
     {
-      "id": "kr_tw_ai_divergence_nvda_20261202",
+      "id": "cn_cb_cgn127110_qdii7halts_20261202e",
       "date_cst": "2026-12-02",
       "home_featured": true,
-      "region": "GLOBAL",
-      "category": "regulation_trade",
-      "impact_tier": "P0",
-      "authority": "韩国产业部与美国国会委员会",
-      "headline": "台韩芯片股市午盘冰火两重天：韩国芯片出口+265%涨1.26%，台股遭美听证压制 1,771 点倒转",
-      "summary": "韩国 11 月芯片出口暴增 264.9% 至 629.8 亿美元叠 10.76 万亿平准基金推升 KOSPI 涨 1.26%；黄仁勋 12/01 完成众院闭门访谈、明晚迎参院公开听证，台湾加权指数午盘自高点闪崩 1,771 点翻跌 -0.98%。",
-      "affected_markets": [
-        "non_us_global_satellite",
-        "us_stock",
-        "a_share",
-        "hk_stock"
-      ],
-      "market_impact": "真 AI 需求与美国出口管制听证形成拉扯，中美港芯片高波动期坚持控仓不追高。",
-      "source_url": "https://www.motir.go.kr/kor/article/ATCL3f49a5a8c/172476/view",
-      "source_urls": [
-        "https://www.banking.senate.gov/hearings/protecting-americas-ai-advantage-oversight-of-us-export-controls"
-      ]
-    },
-    {
-      "id": "hk_hibor_1202_shocks_20261202",
-      "date_cst": "2026-12-02",
-      "home_featured": true,
-      "region": "HK",
-      "category": "liquidity_treasury",
-      "impact_tier": "P1",
-      "authority": "香港银行公会与港交所披露易",
-      "headline": "1M HIBOR 回落至 3.514% 终结八连升、南向午间逆抄 62 亿，粤海降价与曦智配售拖累恒指跌 1.1%",
-      "summary": "12/02 11:15 一个月港元拆息降 3.43bp 至 3.51423%，南向 13:04 实时净买 61.73 亿港元；但粤海投资东江水年降 1.27% 重挫 17.34%、曦智科技 13.47% 折价配售跌 9.68%，恒指午收 22,550 逼近 22,200 牛证区。",
-      "affected_markets": [
-        "hk_stock",
-        "rates_bonds_core"
-      ],
-      "market_impact": "周五恒生 125 亿美元巨量季检前港股个股雷频发，坚持双账户上限与高息底仓。",
-      "source_url": "https://www.hkab.org.hk/api/hibor?year=2026&month=12&day=2",
-      "source_urls": [
-        "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1201/2026120102976.pdf",
-        "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1202/2026120200041.pdf"
-      ]
-    },
-    {
-      "id": "in_rbi_mpc_nse_cas_20261202",
-      "date_cst": "2026-12-02",
-      "home_featured": true,
-      "region": "GLOBAL",
-      "category": "central_bank",
-      "impact_tier": "P1",
-      "authority": "印度储备银行与孟买交易所",
-      "headline": "印度央行议息启幕直面高通胀与 95 美元油价，Nifty 午盘跌 1.1%、12/07 实施收盘集合竞价",
-      "summary": "印度央行 12/02–12/04 货币政策会议面临 6.09% 通胀、7.9% 二季增速与高油价考验，卢比贬至 92.88 拖累 Nifty 50 跌 1.11%；印度交易所确认 12/07 起启用 10 分钟收盘集合竞价新规。",
-      "affected_markets": [
-        "non_us_global_satellite",
-        "rates_bonds_core"
-      ],
-      "market_impact": "印度维持红灯避雷，严避面临拟议退市规则的印度 LOF（164824）。",
-      "source_url": "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=62422",
-      "source_urls": [
-        "https://www.bseindia.com/downloads/UploadDocs/Notices/20261117-35/20261117-35.pdf"
-      ]
-    },
-    {
-      "id": "eu_hicp_cool_37_20261201",
-      "date_cst": "2026-12-01",
-      "home_featured": true,
-      "region": "EU",
-      "category": "macro_data",
-      "impact_tier": "P1",
-      "authority": "欧盟统计局",
-      "headline": "欧元区 11 月通胀初值降至 3.7%（核心 2.4%），但 12/17 欧央行加息定价仍达 97%",
-      "summary": "欧元区 11 月调和通胀初值回落至 3.7%、核心降至 2.4%，但能源同比仍涨 18.1%，Polymarket 对 12 月 17 日欧央行加息 25bp 定价仍高达 97.15%。",
-      "affected_markets": [
-        "non_us_global_satellite",
-        "rates_bonds_core",
-        "gold"
-      ],
-      "market_impact": "欧股温和收涨，境内平价观察嘉实德国 159561（参考净值 IOPV -0.08%）。",
-      "source_url": "https://ec.europa.eu/eurostat/web/products-euro-indicators/w/2-01122026-ap",
-      "source_urls": [
-        "https://polymarket.com/event/ecb-interest-rates-december-2026"
-      ]
-    },
-    {
-      "id": "cn_qdii_12halts_noon_warnings_20261202",
-      "date_cst": "2026-12-02",
-      "home_featured": false,
       "region": "CN",
       "category": "market_structure",
       "impact_tier": "P1",
-      "authority": "沪深交易所基金公告",
-      "headline": "12 只纳指跨境基 10:30 复牌后仍溢价 15%–37%，多只标普与纳指基金中午再发风险提示",
-      "summary": "12 月 2 日 10:30 复牌后 12 只纳指跨境基有 11 只收涨，159509 实时参考净值（IOPV） 溢价 +37.28%，513100/513300/513500/513650/513850 中午追加风险提示；豆粕 159985（+8.16%）同发提示。",
+      "authority": "巨潮资讯网与沪深交易所公告",
+      "headline": "广核转债 127110 今日公告 100.19 元强赎、镇洋明日末日，7 只美基停牌复牌仍溢价 15%–37%",
+      "summary": "12/02 广核转债公告提前赎回（12/23 末日、12/28 登记，现价 129.25 持至强赎立亏 22.5%），镇洋转债 113681 明日 12/03 为吸并前末日；7 只核心纳指跨境基 09:30–10:30 停牌复牌后收盘参考净值（IOPV）溢价仍达 +14.6%–36.9%，中韩半导体 513310 爆量 408 亿、豆粕 159985 溢价 +7.02% 齐发提示。",
       "affected_markets": [
         "a_share",
-        "us_stock"
+        "us_stock",
+        "rates_bonds_core"
       ],
-      "market_impact": "场内高溢价风险持续累积，普通人务必转用官方直销/支付宝限额通道或平价非美工具。",
-      "source_url": "https://data.eastmoney.com/notices/detail/0/AN202612021832288363.html",
+      "market_impact": "立即排查持仓中的广核/镇洋转债，场内高溢价美股与商品基金坚决不追。",
+      "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-02/1225700495.PDF",
       "source_urls": [
-        "https://data.eastmoney.com/notices/detail/0/AN202612011832263194.html"
+        "https://static.cninfo.com.cn/finalpage/2026-12-02/1225699037.PDF",
+        "https://static.cninfo.com.cn/finalpage/2026-12-02/1225699871.PDF",
+        "https://static.cninfo.com.cn/finalpage/2026-12-02/1225699860.PDF"
       ]
     },
     {
-      "id": "cn_csrc_ndrc_mofcom63_clarify_20261202",
+      "id": "gold_sge77380_shfe_lbma1201_20261202e",
       "date_cst": "2026-12-02",
-      "home_featured": false,
-      "region": "CN",
-      "category": "regulation_trade",
-      "impact_tier": "P1",
-      "authority": "国家发改委、商务部与海关总署",
-      "headline": "发改委 49 号令第 73 条明确豁免 QDII/港股通；商务部 63 号公告排除双足人形机器人整机",
-      "summary": "针对市场误读，核实《对外投资管理办法》第 73 条明确豁免个人通过 QDII、港股通及理财通开展的金融投资；商务部与海关总署 63 号公告仅对高性能四足/轮足两用机器人整机及专用软件技术（2D905/2E905）实施出口许可，原文明确排除标准双足人形机器人整机。",
-      "affected_markets": [
-        "a_share",
-        "hk_stock"
-      ],
-      "market_impact": "消除普通人合规跨境渠道恐慌与机器人板块全面封杀误判。",
-      "source_url": "https://www.ndrc.gov.cn/xxgk/zcfb/fzggwl/202610/t20261022_1408298.html",
-      "source_urls": [
-        "https://app.xinhuanet.com/news/article.html?articleId=202611303548456febf44607b5c4022c3b618a5d"
-      ]
-    },
-    {
-      "id": "gold_sge_parity_shfe_seats_20261202",
-      "date_cst": "2026-12-02",
-      "home_featured": false,
+      "home_featured": true,
       "region": "GLOBAL",
       "category": "geopolitics_energy",
       "impact_tier": "P1",
-      "authority": "上海黄金交易所与上期所",
-      "headline": "上海金早盘 767.62 元、11:30 现货同刻溢价仅 +1.48 元，上期所 12/01 沪金净多升至 56,462 手",
-      "summary": "午班锁定三组同分钟平价（10:15 +0.91元 / 11:30 +1.48元 / 13:08 +0.52元）并恢复核销上期所 pm20261201.dat 席位表（沪金净多 +56,462 手、沪银空头减仓 8,667 手）；银行金条随内盘降 18 元至 784–787 元。",
+      "authority": "上海黄金交易所、上期所与伦敦定盘",
+      "headline": "上金所 Au99.99 收 773.80 元平价溢价仅 +1.91 元，上期所净多减 5,160 手，黄金守 1/4 红灯",
+      "summary": "12/02 15:30 上金所 Au99.99 官收 773.80 元（-0.79%）、午盘基准 772.98 元，同刻较国际平价仅溢价 +1.91 元；上期所 pm20261202 席位表显示沪金前二十净多减至 51,302 手（-5,160 手）、延期银转空付多；伦敦 12/01 午盘定盘双站核销为 3,631.70 美元，伦敦早段现货反抽至 3,625 美元但买金仍锁 1/4 红灯。",
       "affected_markets": [
         "gold",
         "a_share"
       ],
-      "market_impact": "内盘贴近国际平价且无恐慌折价，但受美债 5.072% 压制仍严守 1/4 红灯新仓 0%。",
-      "source_url": "https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261201.dat",
+      "market_impact": "内盘贴近国际平价且无抢筹泡沫，但美债 5.06% 与实际利率 2.78% 压顶，继续严守红灯停新仓 0%。",
+      "source_url": "https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-02&end_date=2026-12-02",
       "source_urls": [
-        "https://www.sge.com.cn/sjzx/mrhq"
+        "https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261202.dat",
+        "https://www.sge.com.cn/sjzx/shanghaiAuAuto?start_date=2026-12-02&end_date=2026-12-02"
       ]
     },
     {
-      "id": "cn_wmp_breakpar_1238_20261202",
+      "id": "us_srf757_bcred_btc_20261202e",
+      "date_cst": "2026-12-02",
+      "home_featured": false,
+      "region": "US",
+      "category": "liquidity_treasury",
+      "impact_tier": "P1",
+      "authority": "纽约联储、美国证监会与 Farside",
+      "headline": "联储两日常备回购 756.8 亿，黑石 BCRED 截标后尚无新披露，美比特币基金 12/01 再流 3.14 亿",
+      "summary": "11/30 财政部 TGA 账户冲上 1.032 万亿致一级交易商两日动用 756.8 亿常备回购、12/01 隔夜逆回购仅 5.7 亿；黑石私募信贷 BCRED 四季度 5% 赎回窗已过 12/02 12:59 截标，截至 16:57 美证监会暂无新配售公告；比特币 17:00 报 60,013 美元（-1.35%，只读观察、严禁 0% 配置）。",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "market_impact": "美元短端流动性与私募信贷压力未除，离岸美元坚守 62% 超短美债防弹衣。",
+      "source_url": "https://markets.newyorkfed.org/api/rp/repo/all/results/last/6.json",
+      "source_urls": [
+        "https://data.sec.gov/submissions/CIK0001803498.json",
+        "https://farside.co.uk/bitcoin-etf-flow-all-data/"
+      ]
+    },
+    {
+      "id": "asia_tw_kr_in_close_20261202e",
+      "date_cst": "2026-12-02",
+      "home_featured": false,
+      "region": "GLOBAL",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "authority": "台湾证交所、印度央行与欧股实盘",
+      "headline": "台股 1,771 点巨震收跌 0.69%、韩股收涨 1.22%，印度卢比破 93 迎央行议息，欧股开盘小涨",
+      "summary": "12/02 亚太官收剧烈分化：韩国 KOSPI 借芯片出口与平准基金收涨 +1.22%（5,348.86），台湾加权受美出口管制听证压制收跌 -0.69%（41,252.01）；印度央行开启三日议息、卢比跌破 93.00 拖累 Nifty 午后跌 1.14%；欧股早段 DAX +0.17%、CAC40 +0.72%，今晚 18:00 迎欧元区失业率。",
+      "affected_markets": [
+        "non_us_global_satellite",
+        "us_stock",
+        "hk_stock"
+      ],
+      "market_impact": "非美市场仅作卫星分散，维持日本/欧洲黄灯观察与印度红灯避雷（远离 164824 LOF）。",
+      "source_url": "https://www.twse.com.tw/rwd/en/afterTrading/MI_INDEX?date=20261202&type=IND&response=json",
+      "source_urls": [
+        "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=62422",
+        "https://ec.europa.eu/eurostat/web/main/news/euro-indicators"
+      ]
+    },
+    {
+      "id": "cn_midea_shenhua_buyback_place_20261202e",
       "date_cst": "2026-12-02",
       "home_featured": false,
       "region": "CN",
       "category": "market_structure",
       "impact_tier": "P1",
-      "authority": "银行理财周度统计",
-      "headline": "11 月底银行理财破净率升至 12.38%（固收+达 14.04%），11 月规模收缩近万亿",
-      "summary": "开源证券与国盛证券统计 11/29 当周银行理财破净率攀升至 12.38%（创 2022 年底以来新高），11 月全月规模下降约 8,500 亿至近 1 万亿元，现金管理类理财逆势获净申购。",
+      "authority": "巨潮资讯网与港交所披露易",
+      "headline": "美的 121 亿全注销回购提前收官、神华 67.3 亿 H 股配售交割，新易盛/紫金/海光密集回购",
+      "summary": "12/02 美的集团宣布耗资 121.06 亿元回购 1.485 亿股 A 股（1.95%）并 100% 注销；中国神华 38.10 港元配售 1.77 亿股 H 股完成净募 67.26 亿港元；新易盛（8.10 亿）、紫金（7.26 亿）、海光（5.00 亿）与汇丰（150 万英股）同日披露真金白银回购。",
       "affected_markets": [
-        "rates_bonds_core",
+        "a_share",
+        "hk_stock"
+      ],
+      "market_impact": "头部龙头回购注销托牢大盘底盘，强化高现金流价值底仓的防御韧性。",
+      "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-02/1225700514.PDF",
+      "source_urls": [
+        "https://static.cninfo.com.cn/finalpage/2026-12-02/1225700259.PDF",
+        "https://static.cninfo.com.cn/finalpage/2026-12-02/1225702597.PDF",
+        "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1202/2026120201101.pdf"
+      ]
+    },
+    {
+      "id": "cn_ashare_close_cffex_1202e",
+      "date_cst": "2026-12-02",
+      "home_featured": false,
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "authority": "沪深交易所与中金所",
+      "headline": "A 股 3,801 股收涨、科创北证领跑但两市缩量至 1.82 万亿，IC2612 尾盘年化贴水扩至 23.6%",
+      "summary": "12/02 上证收 3,667.76（+0.40%）、科创 50 涨 +1.90%、北证 50 涨 +2.53%、沪深 300 微跌 -0.15%（4,076.09），沪深成交缩至 18,182.8 亿；中金所四大主力合约减仓 1.89 万手，IC2612 结算年化贴水 17.58%、收盘扩至 23.55%。",
+      "affected_markets": [
         "a_share"
       ],
-      "market_impact": "提醒低风险家庭不要盲目追高长久期固收+理财，优先配置短融、逆回购与货币工具。",
-      "source_url": "https://stock.stockstar.com/JC2026120100017649.shtml",
+      "market_impact": "科技小盘弹性强但缩量叠加深贴水制约全面突破，A 股维持 3.0/6 分红灯防守不追脉冲。",
+      "source_url": "https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=sh000001",
       "source_urls": [
-        "https://www.cls.cn/detail/2549699"
+        "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1803&TABKEY=tab1&txtQueryDate=2026-12-02",
+        "https://www.cffex.com.cn/rtj/"
       ]
     }
   ],
@@ -892,6 +899,31 @@
       "monitor_window_min": 120
     },
     {
+      "event_id": "jp_q3_gdp_revised_20261208",
+      "date_cst": "2026-12-08",
+      "end_date_cst": "2026-12-08",
+      "date_precision": "exact",
+      "time_cst": "07:50",
+      "region": "JP",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "日本 2026 年三季度 GDP 二次修正值公布",
+      "affected_markets": [
+        "non_us_global_satellite",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "日本内阁府于北京时间 07:50（东京 08:50）公布三季度 GDP 二次修正值，系 12/18 日央行议息前关键增长验证。",
+      "market_transmission": "若资本开支与内需上修，将进一步加固 12/18 日本央行加息定价并抬升日债收益率、牵动日元套息仓位波动。",
+      "watch_triggers": {
+        "upside_bull": "GDP 温和修正且日元平稳运行于 157–160 区间，避免套息集中平仓冲击科技与黄金。",
+        "downside_bear": "大幅上修引发日债飙升与日元 3 日急升逾 3%，或大幅下修击穿日元 161 引发外汇干预。"
+      },
+      "pre_event_stance": "日本卫星仅平价观察折价南方东证 513800（-0.33%），绕开溢价日经 513520，严防汇股双震。",
+      "source_url": "https://www.esri.cao.go.jp/en/sna/kouhyou/kouhyou_top.html",
+      "monitor_window_min": 60
+    },
+    {
       "event_id": "cn_gacc_nov_trade_flash_20261208",
       "date_cst": "2026-12-08",
       "end_date_cst": "2026-12-08",
@@ -1043,6 +1075,56 @@
       "pre_event_stance": "美股严守 28% 防弹衣 + 62% 超短美债吃息护本，不赌短线政治博弈反弹；黄金维持红灯停新仓 0%，严禁借停摆避险情绪提前抢跑。",
       "source_url": "https://www.govinfo.gov/content/pkg/PLAW-119publ103/html/PLAW-119publ103.htm",
       "monitor_window_min": 120
+    },
+    {
+      "event_id": "jp_boj_tankan_q4_20261214",
+      "date_cst": "2026-12-14",
+      "end_date_cst": "2026-12-14",
+      "date_precision": "exact",
+      "time_cst": "07:50",
+      "region": "JP",
+      "category": "central_bank",
+      "impact_tier": "P1",
+      "title": "日本央行四季度（12 月）短观企业景气调查公布",
+      "affected_markets": [
+        "non_us_global_satellite",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "12/17–18 日央行议息前最后一项核心企业景气、资本开支与通胀预期官方调查。",
+      "market_transmission": "大型制造业景气指数与企业物价预期直接锁定 12/18 加息 25 基点节奏及 2027 年进一步紧缩路径。",
+      "watch_triggers": {
+        "upside_bull": "企业景气稳健且通胀预期可控，支撑东证价值股并缓解日元单边急贬压力。",
+        "downside_bear": "通胀预期显著跳升迫使市场计入连续加息，引发全球套息去杠杆与风险资产承压。"
+      },
+      "pre_event_stance": "维持日本卫星黄灯轻仓观察，不加杠杆押注央行单日决议。",
+      "source_url": "https://www.boj.or.jp/en/about/calendar/index.htm",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "global_opec_momr_dec_20261214",
+      "date_cst": "2026-12-14",
+      "end_date_cst": "2026-12-14",
+      "date_precision": "exact",
+      "time_cst": "19:00",
+      "region": "GLOBAL",
+      "category": "geopolitics_energy",
+      "impact_tier": "P1",
+      "title": "欧佩克（OPEC）发布 12 月石油市场月报",
+      "affected_markets": [
+        "gold",
+        "us_stock",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "11/29 部长会已顺延 2027 产能评估至 2027-06-06，12 月月报更新霍尔木兹扰动下的全球供需平衡表。",
+      "market_transmission": "若供需缺口扩大推动布伦特原油突破 100 美元，将抬升美债通胀预期并继续锁死黄金与美股利率红灯。",
+      "watch_triggers": {
+        "upside_bull": "原油供给预期改善压低布油回落至 85–90 美元区间，缓解美债五厘压力。",
+        "downside_bear": "供需缺口走阔助推布油突破 100 美元，强化欧美央行鹰派路径。"
+      },
+      "pre_event_stance": "美股能源底座保留防弹衣配置，境内严避停申高溢价原油 LOF（501018/160723），黄金严守红灯新仓 0%。",
+      "source_url": "https://www.opec.org/opec_web/en/publications/338.htm",
+      "monitor_window_min": 90
     },
     {
       "event_id": "cn_nbs_property_prices_20261215",
