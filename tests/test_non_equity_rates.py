@@ -316,6 +316,29 @@ class NonEquityRatesTests(unittest.TestCase):
             next(r for r in report["rows"] if r["id"] == "DR001")["value"], 1.285
         )
 
+    def test_rate_target_day_results_do_not_count_each_tenor_as_a_day(self):
+        from scripts.non_equity_page import rate_forecasts
+
+        report = rates.forward_results(rates.ROOT, "2026-12-03T02:00:00+08:00")
+        full, partial = (report["by_window"][key] for key in ("full_session", "nowcast"))
+        self.assertEqual((full["scored"], full["scored_target_days"]), (16, 1))
+        self.assertEqual((partial["scored"], partial["scored_target_days"]), (35, 2))
+        rows = {(r["market"], r["target_date"]): r for r in report["score_by_target_day"]}
+        gold = rows["中国国债", "2026-12-01"]
+        self.assertEqual((gold["registered"], gold["scored"]), (9, 9))
+        self.assertAlmostEqual(gold["model_rmse"], 1.3249737942901207)
+        self.assertAlmostEqual(gold["baseline_rmse"], 1.598610507770908)
+        later = rows["中国国债", "2026-12-03"]
+        self.assertEqual((later["registered"], later["pending"], later["model_rmse"]), (9, 9, None))
+        american = [r for r in rows.values() if r["market"] in {"美国国债", "美国实际利率"}]
+        self.assertEqual(sum(r["scored"] for r in american), 15)
+        self.assertEqual({r["target_date"] for r in american}, {"2026-11-30"})
+        self.assertTrue(all(r["model_rmse"] > r["baseline_rmse"] for r in american))
+        html = rate_forecasts(report)
+        self.assertIn('id="rate-target-day-scores"', html)
+        self.assertIn("已计分 16 项，覆盖 1 个日期", html)
+        self.assertIn("已计分 35 项，覆盖 2 个日期", html)
+
     def test_ecb_target_receipt_only_scores_its_original_nowcasts(self):
         d = rates.ROOT / rates.DIR
         receipt = rates.read_manifest(d / ECB_RECEIPT_DIR, ECB_RECEIPT)

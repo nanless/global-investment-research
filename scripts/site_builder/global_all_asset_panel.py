@@ -702,7 +702,9 @@ def _render_rates_pane(fi: dict[str, Any] | None) -> str:
         f'中国 9 期限 NSS 拟合误差 <strong>{_fmt_num(cn_c.get("nss_rmse_bp"), "bp")}</strong> · '
         f'美国 10 期限 NSS 拟合误差 <strong>{_fmt_num(us_c.get("nss_rmse_bp"), "bp")}</strong> · '
         f'5 期限 TIPS 拟合误差 <strong>{_fmt_num(us_c.get("tips_dns_rmse_bp"), "bp")}</strong> · '
-        "美债严格遵循费雪恒等（名义利率 = 实际利率 + 盈亏平衡通胀）。</div>"
+        "美债严格遵循费雪恒等（名义利率 = 实际利率 + 盈亏平衡通胀）。"
+        '拟合误差衡量当期各期限，与未来变化的预测误差分开列示。'
+        ' <a href="non-equity-research.html#rate-target-day-scores">查看首发预测与水平不变基准</a></div>'
     )
 
     node_rows: list[str] = []

@@ -74,6 +74,42 @@ def summarize(predictions, model):
             "mean_width_bp": round(width / n, 3), "mean_interval_score_bp": round(score / n, 3)}
 
 
+def directional_comparison(book):
+    """Rebuild the filed one-observation drift and unchanged-level benchmark."""
+    groups = (
+        ("中债名义国债", ("cn_2Y", "cn_10Y", "cn_30Y")),
+        ("美国名义国债", ("us_2Y", "us_10Y", "us_30Y")),
+        ("美国通胀保值国债", ("tips_5Y", "tips_10Y", "tips_30Y")),
+    )
+    rows = []
+    for name, keys in groups:
+        by_series = []
+        for key in keys:
+            points = sorted(book.get(key, {}).items())
+            scored = {}
+            for i in range(5, len(points) - 1):
+                origin, current = points[i]
+                target, observed = points[i + 1]
+                predicted = round(rates.delta(points[i - 5][1], current, "yield") / 5, 7)
+                actual = rates.delta(current, observed, "yield")
+                scored[origin, target] = ((predicted - actual) ** 2, actual ** 2)
+            by_series.append(scored)
+        windows = sorted(set.intersection(*(set(item) for item in by_series)))
+        if not windows:
+            continue
+        loss_by_day = [(sum(item[window][0] for item in by_series) / len(keys),
+                        sum(item[window][1] for item in by_series) / len(keys)) for window in windows]
+        n = len(windows)
+        rows.append({
+            "name": name, "series": list(keys), "shared_windows": n,
+            "first_target": windows[0][1], "last_target": windows[-1][1],
+            "model_rmse_bp": round(sqrt(sum(x[0] for x in loss_by_day) / n), 4),
+            "baseline_rmse_bp": round(sqrt(sum(x[1] for x in loss_by_day) / n), 4),
+            "model_better_days": sum(a < b for a, b in loss_by_day),
+        })
+    return rows
+
+
 def read_report(root: Path, known_at):
     manifest, blobs = rates._bundle(root, known_at)
     book, _, _ = rates.read_sources(manifest, blobs)
@@ -94,7 +130,8 @@ def read_report(root: Path, known_at):
     sources = [
         {"id": key, "url": source["url"], "sha256": source["sha256"], "received_at": source["received_at"]}
         for key, source in sorted(manifest["sources"].items())
-        if key.startswith(("cn_", "us_")) and key in blobs
+        if key.startswith(("cn_", "us_", "tips_")) and key in blobs
     ]
     return {"method": METHOD, "status": "historical_reconstruction", "captured_at": manifest["captured_at"],
-            "input_manifest_sha256": rates.sha(rates.encoded(manifest)), "sources": sources, "rows": rows}
+            "input_manifest_sha256": rates.sha(rates.encoded(manifest)), "sources": sources, "rows": rows,
+            "directional_reconstruction": directional_comparison(book)}

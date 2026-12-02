@@ -459,6 +459,20 @@ def sovereign_intervals(report):
         f"<p>这份历史版本中，{len(paired)} 组可比较期限有 {wins} 组在波动调整后取得更低的区间分数。</p>"
         if paired else "<p>目前尚无满足观察期要求的成对结果。</p>"
     )
+    direction = [
+        (esc(row["name"]), " / ".join(key.rsplit("_", 1)[1][:-1] + " 年" for key in row["series"]),
+         esc(row["first_target"] + " 至 " + row["last_target"]), str(row["shared_windows"]),
+         number(row["model_rmse_bp"]), number(row["baseline_rmse_bp"]), str(row["model_better_days"]))
+        for row in report.get("directional_reconstruction") or []
+    ]
+    direction_html = (
+        '<h3 id="sovereign-drift-reconstruction">国债下一次观测的变动重建</h3>'
+        '<p>复用原登记的过去五次观察平均变动，与同起点的水平不变基准比较。'
+        '每个市场组只保留各期限起点日和下一观察日都一致的窗口。'
+        '同日先将各期限平方误差等权平均，再按日期平均并开平方。'
+        '源数据取已收取的历史版本重建，当时的逐日首发版本和收件时刻待核。</p>'
+        + table(("市场组", "期限", "目标日", "共同目标日数", "模型误差（基点）", "基准误差（基点）", "模型误差较低的日期数"), direction)
+    ) if direction else ""
     return (
         '<h3 id="sovereign-intervals">国债收益率未来五次观察的区间检验</h3>'
         '<p>比较同一批起点上两种 80% 区间。基准取此前 20 个已结束的五期变动的第 10 和第 90 百分位。'
@@ -469,8 +483,10 @@ def sovereign_intervals(report):
         + '<p>使用北京时间 ' + esc(instant(report["captured_at"])) + ' 已收取的历史版本重建。'
         '当年的首次公布值可能不同。多个期限常在同一天结算，样本数按期限各列。'
         '收益率变动的区间成绩不能直接折算为扣除成本后的债券收益。</p>'
+        + direction_html
         + expandable("历史曲线与原件凭证", table(("原始数据", "实收（北京）", "原件 SHA-256"), [
-            (link(src["url"], "中债收益率曲线" if src["id"].startswith("cn_") else "美国财政部收益率曲线"),
+            (link(src["url"], "中债收益率曲线" if src["id"].startswith("cn_") else
+                  "美国财政部实际收益率曲线" if src["id"].startswith("tips_") else "美国财政部名义收益率曲线"),
              esc(instant(src["received_at"])), "<code>" + esc(src["sha256"]) + "</code>")
             for src in report["sources"]]))
     )
@@ -1031,8 +1047,26 @@ def rate_forecasts(result):
     rows = result["rows"]
     full = result["by_window"]["full_session"]
     partial = result["by_window"]["nowcast"]
-    intro = f'<h3>利率和汇率的首发与到期记录</h3><p>{full["registered"]} 项在目标交易日开始前登记，已计分 {full["scored"]} 项。另有 {partial["registered"]} 项为市场已开始交易时对当日读数的估计，已核对计分 {partial["scored"]} 项。两组各自比较预测误差。</p>'
-    return intro + table(
+    intro = (
+        '<h3 id="rate-target-day-scores">利率和汇率按目标日比较</h3>'
+        f'<p>目标交易日开始前登记 {full["registered"]} 项，已计分 {full["scored"]} 项，'
+        f'覆盖 {full["scored_target_days"]} 个日期。盘中估计登记 {partial["registered"]} 项，'
+        f'已计分 {partial["scored"]} 项，覆盖 {partial["scored_target_days"]} 个日期。'
+        '同一市场多个期限可能共同受当天消息影响。表中每组日期只出现一行，'
+        '美国名义和实际利率分列，同日仍是同一个美国交易日。'
+        '这些结果用于描述当日误差。后续检验继续与水平不变基准比较。</p>'
+    )
+    labels = {"full_session": "完整交易日前瞻", "nowcast": "盘中估计"}
+    score_table = table(
+        ("目标日", "市场组", "登记窗口", "登记 / 已计分", "待结算", "结算后未计分", "模型误差", "水平不变误差", "单位"),
+        [
+            (esc(row["target_date"]), esc(row["market"]), labels[row["window"]],
+             f'{row["registered"]} / {row["scored"]}', str(row["pending"]), str(row["excluded"]),
+             number(row["model_rmse"]), number(row["baseline_rmse"]), esc(row["unit"]))
+            for row in result["score_by_target_day"]
+        ],
+    )
+    return intro + score_table + '<h3>逐项登记与首份后续观测</h3>' + table(
         [
             "观察项",
             "登记时刻（北京）",

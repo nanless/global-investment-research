@@ -40,6 +40,16 @@ class SovereignIntervalsTest(unittest.TestCase):
             self.assertAlmostEqual(rescaled[0][key][0], 10 * first[key][0])
             self.assertAlmostEqual(rescaled[0][key][1], 10 * first[key][1])
 
+    def test_directional_windows_require_both_common_dates_and_no_cross_tenor_replication(self):
+        dates = [(date(2020, 1, 1) + timedelta(days=i)).isoformat() for i in range(9)]
+        book = {f"cn_{term}Y": {day: 1.0 + i * 0.02 for i, day in enumerate(dates)} for term in (2, 10, 30)}
+        book["cn_30Y"].pop(dates[6])
+        result, = study.directional_comparison(book)
+        self.assertEqual(result["shared_windows"], 1)
+        self.assertEqual((result["first_target"], result["last_target"]), (dates[8], dates[8]))
+        self.assertEqual(result["model_rmse_bp"], 0.2309)
+        self.assertEqual(result["baseline_rmse_bp"], 2.0)
+
     def test_frozen_capture_recomputes_six_rates_and_reader_section(self):
         root = Path(__file__).resolve().parents[1]
         cutoff = "2026-12-02T18:33:00+08:00"
@@ -47,7 +57,7 @@ class SovereignIntervalsTest(unittest.TestCase):
         self.assertEqual(result["status"], "historical_reconstruction")
         self.assertEqual(result["input_manifest_sha256"], "df145eb2c7c20059b531bcf422f85a0dec24959094c3ca609c72c02a8c609ced")
         self.assertEqual({s["id"] for s in result["sources"]},
-                         {"cn_2025_0", "cn_2025_1", "cn_2026_0", "cn_2026_1", "us_2025", "us_2026"})
+                         {"cn_2025_0", "cn_2025_1", "cn_2026_0", "cn_2026_1", "us_2025", "us_2026", "tips_2025", "tips_2026"})
         by_series = {row["series"]: row for row in result["rows"]}
         self.assertEqual(len(by_series), 6)
         self.assertEqual(by_series["cn_10Y"]["n"], 70)
@@ -56,6 +66,9 @@ class SovereignIntervalsTest(unittest.TestCase):
         html = non_equity_page.market_rates({"rows": [], "sovereign_intervals": result})
         self.assertIn('id="sovereign-intervals"', html)
         self.assertIn("美国30年期国债", html)
+        self.assertIn('id="sovereign-drift-reconstruction"', html)
+        outcomes = [(r["shared_windows"], r["model_rmse_bp"], r["baseline_rmse_bp"]) for r in result["directional_reconstruction"]]
+        self.assertEqual(outcomes, [(469, 1.8804, 1.7124), (470, 5.4212, 4.8683), (470, 4.5967, 4.1689)])
         self.assertIn("当年的首次公布值可能不同", html)
         self.assertIn(result["sources"][0]["sha256"], html)
         self.assertNotIn('id="sovereign-intervals"', non_equity_page.market_rates({"rows": []}))

@@ -1467,6 +1467,27 @@ def settlement_receipts(directory, cutoff):
     return receipts
 
 
+def _forward_target_days(rows, regimes):
+    """Compare filed forecasts within a market, window, date and measurement unit."""
+    groups = {}
+    for row in rows:
+        f = row["forecast"]
+        key = (row["forecast_window"]["kind"], f["target_date"], regimes[row["id"]]["group"], f["unit"])
+        groups.setdefault(key, []).append(row["settlement"])
+    scores = []
+    for (kind, day, market, unit), outcomes in sorted(groups.items()):
+        scored = [o for o in outcomes if o and o["status"] == "已计分"]
+        n = len(scored)
+        pending = sum(o is None for o in outcomes)
+        scores.append({
+            "window": kind, "target_date": day, "market": market, "unit": unit,
+            "registered": len(outcomes), "scored": n, "pending": pending, "excluded": len(outcomes) - n - pending,
+            "model_rmse": math.sqrt(sum(o["model_squared_error"] for o in scored) / n) if n else None,
+            "baseline_rmse": math.sqrt(sum(o["baseline_squared_error"] for o in scored) / n) if n else None,
+        })
+    return scores
+
+
 def forward_results(root, known_at=None):
     """Replay immutable issues in receipt order. Later revisions cannot replace a first outcome."""
     directory = Path(root) / DIR
@@ -1580,6 +1601,7 @@ def forward_results(root, known_at=None):
             "scored": len(scored),
             "excluded": len(decided) - len(scored),
             "pending": len(group) - len(decided),
+            "scored_target_days": len({r["forecast"]["target_date"] for r in scored}),
         }
         grouped = {}
         for r in scored:
@@ -1605,6 +1627,7 @@ def forward_results(root, known_at=None):
         "pending": len(outstanding),
         "by_window": windows,
         "scores_by_instrument": scores,
+        "score_by_target_day": _forward_target_days(results, regimes),
         "rows": results,
     }
 
