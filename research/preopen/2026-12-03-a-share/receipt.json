@@ -1,0 +1,37 @@
+{
+  "batch_sha256": "b3e17e66d35ddcea2dcb9a057a86f4eabf088fee664e8f32f0480d3b9bd7fc38",
+  "evidence_sha256": "d15e665432567f659cfc8533408610760f041fc6760ef7f1f0b9e0f3bd76730d",
+  "fundamental_sha256": "aee4f42dbcd6ec9a05ebe6eddeb147704777ef29af9ea1015b7c2c0c89f91cd5",
+  "issued_at": "2026-12-02T15:49:18+00:00",
+  "latest_issue": "2026-12-03T09:15:00+08:00",
+  "market": "a-share",
+  "matched": [
+    [
+      "a-share:000333",
+      5,
+      {
+        "duplicated": 0.52918716,
+        "event_ids": [
+          "midea-a-repurchase-concluded-20261201"
+        ],
+        "news": 0.52918716,
+        "news_and_surprise": 0.52918716,
+        "price": 0.5323114,
+        "price_and_earnings": 0.50418716,
+        "reversed": 0.47918716,
+        "shuffled": 0.50418716
+      }
+    ]
+  ],
+  "matched_event_rows": 1,
+  "method_version": "stock-pool-earnings-v2",
+  "model_sha256": "aa96db336f69dc51de62c1231590d622438d5f1e9e0e2eb141bb152c3558452c",
+  "origin": "2026-12-02",
+  "pages_public_at": null,
+  "price_sha256": "412b3fc0f330a86e4f3ff8b463b81222ce40b618d2db043ab06dd34ebb3ff025",
+  "reference_commit": "1a5d3c1d7c1c924fed47a5a6c743c217e1b34204",
+  "registered_news_rows": 152,
+  "rows": 456,
+  "scored": 0,
+  "status": "internal_registration"
+}
