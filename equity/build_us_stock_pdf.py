@@ -263,7 +263,7 @@ def svg_chart_u2_storm_timeline(meta_override: dict | None = None) -> str:
         <text x="776" y="34" text-anchor="middle" font-size="9.2" fill="#1d4ed8" font-weight="700">{zone_lbl}</text>
         {grid}
         <line x1="56" y1="{y_200d}" x2="830" y2="{y_200d}" stroke="#b91c1c" stroke-width="1.5" stroke-dasharray="5,3"/>
-        <text x="826" y="{y_200d-6}" text-anchor="end" font-size="9.0" fill="#b91c1c" font-weight="700">1年成本线 {spx_200d:,}（没站上去前按反弹对待，{pos_lbl}）</text>
+        <text x="64" y="{y_200d+13}" text-anchor="start" font-size="9.0" fill="#b91c1c" font-weight="700">1年成本线 {spx_200d:,}（没站上去前按反弹对待，{pos_lbl}）</text>
         <line x1="56" y1="{y_6845}" x2="830" y2="{y_6845}" stroke="#D55E00" stroke-width="1.2" stroke-dasharray="3,2"/>
         <text x="278" y="{y_6845-5}" text-anchor="middle" font-size="9.0" fill="#D55E00" font-weight="700">华尔街救市痛点底线：6,845</text>
         <polyline fill="none" stroke="#D55E00" stroke-width="2.5" points="{poly}"/>
