@@ -1,0 +1,90 @@
+{
+  "candidate": "8ebfed2e88ee91900cbd18a2ee57daf8b4808f85",
+  "benchmark_base": "a4fb6db9f684fc4e10e412cd3897bdf23ac5cf71",
+  "browser": {
+    "scope": "Local integrated playback, one sample per query. See separate five-pair optimization for performance distributions.",
+    "settings": {
+      "width": 390,
+      "height": 844,
+      "cpu_multiplier": 4,
+      "latency_ms": 40,
+      "bytes_per_second": 1500000,
+      "loopback_only": true
+    },
+    "queries": {
+      "AAPL": {
+        "rows_match": true,
+        "status_match": true,
+        "initial_elements": [
+          24978,
+          25069
+        ],
+        "elapsed_ms": [
+          639.2999999998137,
+          347.8000000002794
+        ],
+        "visible_rows": [
+          1,
+          1
+        ],
+        "transfer": [
+          793423,
+          320422
+        ]
+      },
+      "银行": {
+        "rows_match": true,
+        "status_match": true,
+        "initial_elements": [
+          24978,
+          25069
+        ],
+        "elapsed_ms": [
+          633.6999999997206,
+          507.60000000009313
+        ],
+        "visible_rows": [
+          6,
+          6
+        ],
+        "transfer": [
+          793423,
+          551838
+        ]
+      },
+      "NO_MATCH_PROBE_884": {
+        "rows_match": true,
+        "status_match": true,
+        "initial_elements": [
+          24978,
+          25069
+        ],
+        "elapsed_ms": [
+          623.3999999999069,
+          248.89999999990687
+        ],
+        "visible_rows": [
+          0,
+          0
+        ],
+        "transfer": [
+          793423,
+          262892
+        ]
+      }
+    }
+  },
+  "news_discovery_only": {
+    "scope": "Manual 24-hour discovery probe. No edition attachment or claim validation.",
+    "sources": 33,
+    "candidates": 235,
+    "status_counts": {
+      "取得线索": 22,
+      "没有符合时窗的线索": 8,
+      "取数失败": 3
+    },
+    "raw_sha256": "ba3a935ab94a591e5eccf7fc280b7a2d8bbc82e20b58f4f943fab44c19b94409",
+    "started_at": "2026-12-02T17:51:47.922068+00:00",
+    "finished_at": "2026-12-02T17:51:57.555919+00:00"
+  }
+}
