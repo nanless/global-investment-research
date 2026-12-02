@@ -25,7 +25,8 @@ global satellite sources (Japan, Europe, South Korea, Taiwan, India, Saudi Arabi
 from __future__ import annotations
 
 import csv
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from functools import cache
 import gzip
 import io
 import json
@@ -33,12 +34,17 @@ import math
 from pathlib import Path
 import re
 from typing import Any, Sequence
+from zoneinfo import ZoneInfo
 
-from . import http
+from . import hk_cash_calendar, http, us_cash_calendar
 if __package__ and "." in __package__:
-    from ..fund_observations import premium_observation
+    from ..fund_observations import dated_stamp, premium_observation
+    from ..gir_core.calendars import MAINLAND_CLOSURES_2026
+    from ..quote_sessions import CASH_QUOTE_SESSIONS, INDEX_QUOTE_MARKETS, closing_quote_available, valid_iso_date
 else:
-    from fund_observations import premium_observation
+    from fund_observations import dated_stamp, premium_observation
+    from gir_core.calendars import MAINLAND_CLOSURES_2026
+    from quote_sessions import CASH_QUOTE_SESSIONS, INDEX_QUOTE_MARKETS, closing_quote_available, valid_iso_date
 
 JAPAN_MOF_JGB_CSV_URL = "https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv"
 ECB_AAA_10Y_CSV_URL = (
@@ -309,6 +315,71 @@ def _read_cas_latest(folder: Path) -> dict[str, Any] | None:
             except (OSError, ValueError):
                 return None
     return None
+
+
+SATELLITE_CASH_MARKETS = {
+    **INDEX_QUOTE_MARKETS,
+    "idx_SOX": "us-stock",
+    "idx_SPX": "us-stock",
+    "idx_hkHSI": "hk-stock",
+    "idx_sh000300": "a-share",
+    "idx_sh000688": "a-share",
+    "etf_02830": "hk-stock",
+}
+
+
+def satellite_cash_filter(as_of, generated_at=None, calendar_overrides=None, *, london_delay=0, require_shard_clock=False):
+    """Admit a dated cash bar only if both the model and shard clocks reach its close."""
+    cutoff = dated_stamp(as_of)
+    generated = dated_stamp(generated_at)
+    if cutoff is None:
+        day = valid_iso_date(str(as_of)[:10])
+        if not day:
+            return lambda _market, _day: False
+        cutoff = datetime.fromisoformat(day).replace(tzinfo=ZoneInfo("Asia/Shanghai"))
+    if generated is not None:
+        cutoff = min(cutoff, generated)
+    stamp = cutoff.isoformat()
+    delays = {"tw-stock": 3, "uk-stock": london_delay}
+
+    @cache
+    def allowed(market, day):
+        if not valid_iso_date(day):
+            return False
+        if require_shard_clock and generated is None:
+            zone = ZoneInfo(CASH_QUOTE_SESSIONS[market][0])
+            if day >= cutoff.astimezone(zone).date().isoformat():
+                return False
+        year = int(day[:4])
+        if market == "a-share" and day in MAINLAND_CLOSURES_2026:
+            return False
+        official_sessions = None
+        if market == "us-stock" and year in us_cash_calendar.CLOSED_DATES:
+            official_sessions, _ = us_cash_calendar.completed_sessions(day, day, stamp)
+        elif market == "hk-stock" and year in hk_cash_calendar.CIRCULARS:
+            official_sessions, _ = hk_cash_calendar.completed_sessions(day, day, stamp)
+        if official_sessions is not None:
+            # The official calendar checked the closing hour. Apply project venue closures too.
+            return bool(official_sessions) and closing_quote_available(day, market, day, calendar_overrides)
+        return closing_quote_available(day, market, stamp, calendar_overrides, close_delay_minutes=delays.get(market, 0))
+
+    return allowed
+
+
+def satellite_cash_shard(shard, as_of, calendar_overrides=None, *, markets=SATELLITE_CASH_MARKETS, london_delay=0):
+    # A shard with no clock can only support past local sessions.
+    allowed = satellite_cash_filter(as_of, shard.get("generated_at_cst"), calendar_overrides,
+                                    london_delay=london_delay, require_shard_clock=True)
+    series = {}
+    for key, item in (shard.get("series") or {}).items():
+        venue = markets.get(key)
+        bars = item.get("bars")
+        if venue and bars is not None:
+            bars = [bar for bar in bars if bar and allowed(venue, str(bar[0])[:10])]
+            series[key] = {**item, "bars": bars}
+        else:
+            series[key] = item
+    return {**shard, "series": series}
 
 
 def load_challenger_history_cache(
@@ -1114,6 +1185,7 @@ def load_non_us_fundamentals_offline(
         "edition_id": edition_id,
         "as_of_cst": as_of_cst,
         "as_of_date": as_of_date_str,
+        "calendar_overrides": market_state.get("calendar_overrides"),
         "include_live_fetch": include_live_fetch,
         "cache_snapshot_loaded": cache_loaded,
         "uses_offline_baseline_anchor": uses_offline_baseline,

@@ -1,0 +1,93 @@
+from datetime import datetime, timedelta
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from scripts import global_satellite_replay
+from scripts.models_v2.global_satellite_valuation import evaluate_global_satellites_panoramic
+from scripts.providers.non_us_fundamentals import satellite_cash_filter, satellite_cash_shard
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class GlobalSatelliteClockTests(unittest.TestCase):
+    def test_provisional_bars_stay_provisional(self):
+        previous = ["2026-12-01", 99, 101, 98, 100, 10]
+        today = ["2026-12-02", 104, 114, 102, 110, 5]
+        shard = {
+            "generated_at_cst": "2026-12-02T18:46:05+08:00",
+            "series": {
+                key: {"bars": [previous, today]}
+                for key in ("idx_GDAXI", "idx_FCHI", "idx_STOXX50E", "idx_FTSE", "idx_TOPIX")
+            },
+        }
+        future_cutoff = "2026-12-03T02:00:00+08:00"
+        result = satellite_cash_shard(shard, future_cutoff)["series"]
+        for key in ("idx_GDAXI", "idx_FCHI", "idx_STOXX50E", "idx_FTSE"):
+            self.assertEqual(result[key]["bars"], [previous], key)
+            self.assertEqual(shard["series"][key]["bars"], [previous, today], key)
+        self.assertEqual(result["idx_TOPIX"]["bars"], [previous, today])
+
+        collected_later = {**shard, "generated_at_cst": future_cutoff}
+        for cutoff, expected in (
+            ("2026-12-03T00:59:59.999999+08:00", [previous]),
+            ("2026-12-03T01:00:00+08:00", [previous, today]),
+        ):
+            fetched = satellite_cash_shard(collected_later, cutoff)["series"]
+            self.assertEqual(fetched["idx_GDAXI"]["bars"], expected)
+
+    def test_missing_shard_clock_checks_past_dates_in_the_market_timezone(self):
+        previous = ["2026-12-01", 1, 1, 1, 1, 0]
+        active = ["2026-12-02", 2, 2, 2, 2, 0]
+        shard = {"series": {"idx_SPX": {"bars": [previous, active, ["2026-xx-02", 3]]}}}
+        result = satellite_cash_shard(shard, "2026-12-03T02:00:00+08:00")
+        self.assertEqual(result["series"]["idx_SPX"]["bars"], [previous])
+
+    def test_official_market_holidays_and_black_friday_close(self):
+        after = satellite_cash_filter("2026-12-02T18:33:00+08:00")
+        self.assertFalse(after("a-share", "2026-10-05"))
+        self.assertFalse(after("hk-stock", "2026-10-19"))
+        self.assertFalse(after("tw-stock", "2026-01-01"))
+        previous_only = satellite_cash_filter("2026-12-02")
+        self.assertFalse(previous_only("a-share", "2026-10-05"))
+        self.assertFalse(previous_only("hk-stock", "2026-10-19"))
+
+        before_ny_close = satellite_cash_filter("2026-11-27T12:59:59.999999-05:00")
+        at_ny_close = satellite_cash_filter("2026-11-27T13:00:00-05:00")
+        self.assertFalse(before_ny_close("us-stock", "2026-11-27"))
+        self.assertTrue(at_ny_close("us-stock", "2026-11-27"))
+
+    def test_true_receipt_drives_replay_not_the_current_snapshot(self):
+        with TemporaryDirectory(prefix="gir-satellite-private-") as folder:
+            private = Path(folder)
+            receipt = global_satellite_replay.capture(ROOT, private)
+            doc = json.loads(receipt.read_text())
+            known = datetime.fromisoformat(doc["captured_at"])
+            with self.assertRaisesRegex(ValueError, "没有完整封存"):
+                global_satellite_replay.replay(private, (known - timedelta(microseconds=1)).isoformat())
+            calls = []
+
+            def evaluate(view, *, include_backtest, include_live_fetch):
+                self.assertNotEqual(view, ROOT)
+                self.assertTrue(include_backtest)
+                self.assertFalse(include_live_fetch)
+                calls.append(view)
+                return evaluate_global_satellites_panoramic(
+                    view, include_backtest=include_backtest, include_live_fetch=include_live_fetch,
+                )
+
+            with patch.object(global_satellite_replay, "evaluate_global_satellites_panoramic", evaluate):
+                result = global_satellite_replay.replay(private, known.isoformat())
+            evidence = result.pop("replay_evidence")
+            self.assertEqual(evidence["source_sha256"], doc["sources"])
+            self.assertEqual(evidence["model_cutoff_cst"], doc["as_of_cst"])
+            self.assertEqual(len(calls), 1)
+            self.assertFalse(calls[0].exists())
+            self.assertEqual(result, evaluate_global_satellites_panoramic(ROOT, include_backtest=True))
+
+
+if __name__ == "__main__":
+    unittest.main()

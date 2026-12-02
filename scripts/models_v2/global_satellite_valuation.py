@@ -38,21 +38,27 @@ from pathlib import Path
 from typing import Any, Sequence
 
 if __package__ and "." in __package__:
-    from ..quote_sessions import closing_quote_available
+    from ..quote_sessions import closing_quote_available, snapshot_quote_timing
     from ..fund_observations import dated_stamp, positive
     from ..providers.non_us_fundamentals import (
         load_challenger_history_cache,
         load_non_us_fundamentals_offline,
         safe_float,
+        SATELLITE_CASH_MARKETS,
+        satellite_cash_filter,
+        satellite_cash_shard,
         stitch_challenger_and_core_bars,
     )
 else:  # pragma: no cover - script-dir top-level import
-    from quote_sessions import closing_quote_available
+    from quote_sessions import closing_quote_available, snapshot_quote_timing
     from fund_observations import dated_stamp, positive
     from providers.non_us_fundamentals import (
         load_challenger_history_cache,
         load_non_us_fundamentals_offline,
         safe_float,
+        SATELLITE_CASH_MARKETS,
+        satellite_cash_filter,
+        satellite_cash_shard,
         stitch_challenger_and_core_bars,
     )
 from . import risk_cones, scoring, short_term_signals
@@ -1977,9 +1983,14 @@ def evaluate_global_satellites_panoramic(
     cb_klines = json.loads((state_dir / "klines/etfs_crossborder.json").read_text(encoding="utf-8"))
     off_klines = json.loads((state_dir / "klines/etfs_offshore.json").read_text(encoding="utf-8"))
 
-    core_series = core_klines.get("series") or {}
-    cb_series = cb_klines.get("series") or {}
-    off_series = off_klines.get("series") or {}
+    as_of = as_of_override or causal_state["as_of_cst"] or causal_state["as_of_date"]
+    calendar_overrides = market_state.get("calendar_overrides")
+    core_klines = satellite_cash_shard(core_klines, as_of, calendar_overrides)
+    listing_markets = {"境内QDII": "a-share", "离岸美股": "us-stock", "爱尔兰UCITS": "uk-stock"}
+    etf_markets = {"etf_" + spec["code"]: listing_markets[spec["channel"]] for spec in ETF_LOOKTHROUGH_SPECS}
+    core_series = core_klines["series"]
+    cb_series = satellite_cash_shard(cb_klines, as_of, calendar_overrides, markets=etf_markets)["series"]
+    off_series = satellite_cash_shard(off_klines, as_of, calendar_overrides, markets=etf_markets, london_delay=14)["series"]
     as_of_date_str = str(causal_state["as_of_date"])
     as_of_dt = date.fromisoformat(as_of_date_str)
 
@@ -1988,7 +1999,11 @@ def evaluate_global_satellites_panoramic(
     # strictly prior `< bar_date` exogenous observations (H2 zero look-ahead!).
     exog_kids = {"idx_SOX", "idx_SPX"}
     needed_kids = [spec["kline_id"] for spec in NON_US_INDICES] + ["idx_SOX", "idx_SPX"]
-    challenger_cache = load_challenger_history_cache(repo, needed_kids, min_year=2024)
+    history_allowed = satellite_cash_filter(as_of, calendar_overrides=calendar_overrides)
+    challenger_cache = {
+        key: [row for row in rows if history_allowed(SATELLITE_CASH_MARKETS[key], row[0])]
+        for key, rows in load_challenger_history_cache(repo, needed_kids, min_year=2024).items()
+    }
 
     stitched_map: dict[str, list[list[Any]]] = {
         kid: stitch_challenger_and_core_bars(
@@ -2089,9 +2104,12 @@ def evaluate_global_satellites_panoramic(
 
         # Track market_state.json staleness (specifically catches TOPIX 3,815.20 [11/27] vs core 3,878.66 [11/30]!)
         ms_bm = ms_sat_benchmarks.get(code) or {}
-        ms_val = safe_float(ms_bm.get("value"))
-        raw_obs = ms_bm.get("observation_date") or str(ms_bm.get("as_of") or "")[:10]
-        ms_obs_dt = str(raw_obs)[:10] if raw_obs and len(str(raw_obs)) >= 10 else None
+        ms_price = safe_float(ms_bm.get("value"))
+        market_day, market_phase, timing_issue = snapshot_quote_timing(
+            ms_bm, SATELLITE_CASH_MARKETS[kid], str(as_of), calendar_overrides,
+        )
+        ms_val = ms_price if market_phase in {"官收", "收盘参考"} and not timing_issue else None
+        ms_obs_dt = market_day or None
         fresh_close = stats["close"]
         stale_lag_pct = (
             round((fresh_close / ms_val - 1.0) * 100.0, 2)
@@ -2112,6 +2130,8 @@ def evaluate_global_satellites_panoramic(
             "as_of_date": stats["as_of_date"],
             "close": fresh_close,
             "market_state_reported_close": ms_val,
+            "market_state_reported_price": ms_price,
+            "market_state_quote_phase": market_phase if ms_price is not None and not timing_issue else None,
             "market_state_obs_date": ms_obs_dt,
             "stale_lag_corrected_pct": stale_lag_pct,
             "chg_1d_pct": stats["chg_1d_pct"],

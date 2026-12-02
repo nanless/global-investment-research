@@ -47,11 +47,13 @@ if __package__ and "." in __package__:
     from ..providers.non_us_fundamentals import (
         load_non_us_fundamentals_offline,
         safe_float,
+        satellite_cash_shard,
     )
 else:  # pragma: no cover - script-dir top-level import
     from providers.non_us_fundamentals import (
         load_non_us_fundamentals_offline,
         safe_float,
+        satellite_cash_shard,
     )
 if "." in __package__:
     from ..gir_core.events import (
@@ -1121,10 +1123,12 @@ def build_global_satellite_causal_state(
     cb_klines = json.loads((state_dir / "klines/etfs_crossborder.json").read_text(encoding="utf-8"))
     policy_cal = json.loads((state_dir / "policy_calendar.json").read_text(encoding="utf-8"))
 
-    series = core_klines.get("series") or {}
-    cb_series = cb_klines.get("series") or {}
     require_nonhistorical_override(as_of_override, policy_cal.get("as_of_cst"))
     as_of_str = as_of_override or str(fundamentals.get("as_of_cst") or fundamentals.get("as_of_date") or "2026-11-30")
+    calendar_overrides = fundamentals.get("calendar_overrides")
+    series = satellite_cash_shard(core_klines, as_of_str, calendar_overrides)["series"]
+    cb_series = satellite_cash_shard(cb_klines, as_of_str, calendar_overrides,
+                                     markets={"etf_520830": "a-share"})["series"]
     as_of_date = _parse_iso_date(as_of_str, date(2026, 11, 30))
     overrides = dict(regime_overrides or {})
 

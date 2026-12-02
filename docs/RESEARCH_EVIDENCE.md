@@ -114,3 +114,11 @@ python3 -m scripts.providers.ndx_membership_history show --as-of 2024-12-20T16:0
 ```bash
 python3 -m scripts.hk_panoramic_replay replay --known-at '2026-12-03T02:19:51.637927+08:00'
 ```
+
+## 非美卫星现金行情和封存
+
+2026 年 12 月 2 日晚班的模型截点为北京时间 18:33，核心日线分片在 18:46:05 开始生成。德法、欧元区和英国四个指数在当地均未收盘。校正后，这四个指数的日终模型使用 12 月 1 日收盘，亚洲五个指数仍使用已结束的 12 月 2 日交易。原始资料保留盘中数值及状态。把盘中数值放大三倍，或把同一数值追加进较早封存的长历史，在该模型截点的全景结果均逐项不变。 [实际回放见证](../research/model-audits/2026-12-03-first-satellite-model-replay.json)
+
+日期型日线取模型截点与分片时钟的较早者。资料没有分片时钟时，模型保留更早的当地交易日。伦敦的指数和交易所买卖产品分用各自的结束时段。对于台北日期型数据，再留出最多三分钟的收盘竞价延长。沪深复用 2026 年公布的休市表，纽约和香港复用已核的官方闭市及半日市。其他指数按用于当班的当地市场日历判断。 [STOXX 德国 DAX 发布时段](https://stoxx.com/solutions/dax-de/?factsheet=true) · [EURO STOXX 50 时段](https://stoxx.com/index/sx5E/) · [Euronext CAC 40 收盘参考](https://live.euronext.com/en/popout-page/getIntradayPrice/FR0003500008-XPAR) · [富时英国指数编制规则](https://www.lseg.com/content/dam/ftse-russell/en_us/documents/ground-rules/ftse-uk-index-series-ground-rules.pdf#page=29) · [伦交所基金收盘时段](https://www.londonstockexchange.com/en/markets-products/asset-classes/exchange-traded-products/etps-listing/how-to-list-etps) · [台湾证券交易机制](https://www.twse.com.tw/en/products/system/trading.html)
+
+首份资料在北京时间 12 月 3 日 02:54:56.906599 本机封存，包含模型实际读取的 14 份内容，可断网复算 9 个现金指数、17 只 ETF 和另列的沙特合成基准。模型仍使用当班可见估值假设，历史行情保留各供应商口径。原刊截点以及封存前一微秒查询均无可用档案。项目只公开资料摘要，外部来源的原件留在本机。

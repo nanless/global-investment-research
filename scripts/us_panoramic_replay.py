@@ -5,12 +5,12 @@ from __future__ import annotations
 import argparse
 from datetime import date, datetime
 from pathlib import Path
-from stat import S_IMODE
 import sys
 from zoneinfo import ZoneInfo
 
 if __package__:
     from . import freeze_research_inputs as freeze, panoramic_archive as archive
+    from .gir_core.calendars import MAINLAND_CLOSURES_2026
     from .models_v2.us_news_liquidity_engine import us_etf_in_scope
     from .models_v2.us_valuation import STITCHED_HISTORY_YEARS, STITCHED_INDEX_IDS, evaluate_us_panoramic
     from .providers import hk_cash_calendar, us_cash_calendar
@@ -18,6 +18,7 @@ if __package__:
 else:
     import freeze_research_inputs as freeze
     import panoramic_archive as archive
+    from gir_core.calendars import MAINLAND_CLOSURES_2026
     from models_v2.us_news_liquidity_engine import us_etf_in_scope
     from models_v2.us_valuation import STITCHED_HISTORY_YEARS, STITCHED_INDEX_IDS, evaluate_us_panoramic
     from providers import hk_cash_calendar, us_cash_calendar
@@ -39,12 +40,6 @@ EDITION_DISCLOSURES = freeze.STATE / "edition_disclosures"
 ETF_MARKETS = {"离岸美股": "us-stock", "爱尔兰UCITS": "uk-stock", "离岸港交所": "hk-stock", "境内QDII": "a-share"}
 INDEX_MARKETS = {"idx_TWII": "tw-stock", "idx_N225": "jp-stock"}
 NEW_YORK = ZoneInfo("America/New_York")
-# SSE notice 2025-45. Weekends are already excluded by closing_quote_available.
-MAINLAND_CLOSURES_2026 = frozenset(
-    "01-01 01-02 02-16 02-17 02-18 02-19 02-20 02-23 04-06 05-01 05-04 05-05 06-19 "
-    "09-25 10-01 10-02 10-05 10-06 10-07".split()
-)
-
 
 def _check_bar_cutoff(symbol, rows, at, market="us-stock", calendar_overrides=None):
     if not rows:
@@ -64,7 +59,7 @@ def _check_bar_cutoff(symbol, rows, at, market="us-stock", calendar_overrides=No
     else:
         # Wait for possible closing-auction extensions on a date-only bar.
         delay = {"tw-stock": 3, "uk-stock": 14}.get(market, 0)
-        mainland_holiday = market == "a-share" and last[:4] == "2026" and last[5:] in MAINLAND_CLOSURES_2026
+        mainland_holiday = market == "a-share" and last in MAINLAND_CLOSURES_2026
         closed = not mainland_holiday and freeze.quote_sessions.closing_quote_available(
             last, market, stamp, calendar_overrides, close_delay_minutes=delay,
         )
@@ -129,13 +124,7 @@ def _objects(root, at):
 
 
 def capture(root, archive_root):
-    private = archive_root.resolve()
-    if private.is_relative_to(root.resolve()) or any((path / ".git").exists() for path in (private, *private.parents)):
-        raise ValueError("美股本机封存目录须在 Git 工作区外")
-    if private.exists() and S_IMODE(private.stat().st_mode) & 0o077:
-        raise ValueError("美股本机封存目录只应允许当前用户访问")
-    return archive.capture(root, VERSIONS, "美股", _objects, archive_root=private)
-
+    return archive.private_capture(root, archive_root, VERSIONS, "美股", _objects)
 
 def replay(archive_root, known_at):
     with archive.frozen_view(archive_root, known_at, VERSIONS, "美股", _objects) as (view, evidence):

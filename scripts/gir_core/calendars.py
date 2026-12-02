@@ -35,6 +35,16 @@ JPX_CLOSED = {
     }.items()
 }
 
+# Mainland exchange cash closures in SSE notice 2025-45 and the corresponding SZSE calendar.
+# https://www.sse.com.cn/disclosure/dealinstruc/closed/
+MAINLAND_CLOSURES_2026 = frozenset(
+    "2026-" + md for md in (
+        "01-01 01-02 02-16 02-17 02-18 02-19 02-20 02-23 04-06 05-01 05-04 05-05 06-19 "
+        "09-25 10-01 10-02 10-05 10-06 10-07"
+    ).split()
+)
+
+
 # Exchange-specific dates from STOXX's published per-exchange 2026 calendar.
 # https://www.stoxx.com/documents/stoxxnet/Documents/Resources/Methodology/Dissemination/Realtime_Data/dissemination_calendar_2026.csv
 # NSE cash circular CMTR71775 plus CMTR72260 (the Maharashtra election).

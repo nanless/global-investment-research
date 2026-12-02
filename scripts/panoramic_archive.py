@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+from stat import S_IMODE
 from tempfile import TemporaryDirectory
 
 if __package__:
@@ -107,6 +108,15 @@ def _save(root, versions, market, at, inputs):
     path = folder / receipt_name(receipt, raw)
     install_locked(root, [*freeze._model_blob_writes(root, blobs), (path, raw)])
     return path
+
+
+def private_capture(source_root, archive_root, versions, market, gather):
+    private = archive_root.resolve()
+    if private.is_relative_to(source_root.resolve()) or any((path / ".git").exists() for path in (private, *private.parents)):
+        raise ValueError(f"{market}本机封存目录须在 Git 工作区外")
+    if private.exists() and S_IMODE(private.stat().st_mode) & 0o077:
+        raise ValueError(f"{market}本机封存目录只应允许当前用户访问")
+    return capture(source_root, versions, market, gather, archive_root=private)
 
 
 def capture(source_root, versions, market, gather, *, archive_root=None):

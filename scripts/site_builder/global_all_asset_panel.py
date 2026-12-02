@@ -569,7 +569,8 @@ def _render_satellites_pane(gs: dict[str, Any] | None) -> str:
         idx_rows.append(
             "<tr>"
             f'<td><strong>{_esc(x.get("name"))}</strong> <span class="sec-sub">{_esc(x.get("region_zh"))} · {_esc(x.get("code"))}</span></td>'
-            f'<td class="num-cell">{_fmt_num(x.get("close"))}</td>'
+            f'<td class="num-cell">{_fmt_num(x.get("close"))}'
+            f'<div class="sec-sub">{_esc(x.get("as_of_date") or "待核")}</div></td>'
             f'<td class="num-cell {_val_cls(x.get("base_mispricing_pct"))}">{_fmt_signed(x.get("base_mispricing_pct"))}</td>'
             f'<td class="num-cell {_val_cls(x.get("total_val_adj_pct"))}">{_fmt_signed(x.get("total_val_adj_pct"))}</td>'
             f'<td class="num-cell {_val_cls(x.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(x.get("adjusted_mispricing_pct"))}</strong></td>'
@@ -595,7 +596,8 @@ def _render_satellites_pane(gs: dict[str, Any] | None) -> str:
             "<tr>"
             f'<td><strong>{_esc(e.get("code"))}</strong> {_esc(e.get("name"))}'
             f'<div class="sec-sub">{_esc(e.get("channel"))} · 穿透费率 {_fmt_num(e.get("lookthrough_ter_pct"), "%")}</div>{alt_html}</td>'
-            f'<td class="num-cell">{_fmt_num(e.get("close"))}</td>'
+            f'<td class="num-cell">{_fmt_num(e.get("close"))}'
+            f'<div class="sec-sub">{_esc(e.get("as_of_date") or "待核")}</div></td>'
             f'<td class="num-cell">{_esc(prem_txt)}</td>'
             f'<td class="num-cell {_val_cls(e.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(e.get("adjusted_mispricing_pct"))}</strong></td>'
             f'<td class="num-cell">{_esc(_cone_range_txt(e.get("cone_5d")))}</td>'
@@ -607,11 +609,11 @@ def _render_satellites_pane(gs: dict[str, Any] | None) -> str:
     return (
         '<h4 class="gaa-subhead">一、日 / 欧 / 韩 / 台 / 印 / 沙特 9+1 全球卫星指数（450 日拼接风险锥）</h4>'
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>区域指数</th><th>最新</th><th>基础估值</th><th>因果修正</th><th>修正后估值</th><th>5日80%区间</th><th>20日80%区间</th><th>综合判断</th><th>核心驱动</th></tr></thead>"
+        "<thead><tr><th>区域指数</th><th>入模收盘与日期</th><th>基础估值</th><th>因果修正</th><th>修正后估值</th><th>5日80%区间</th><th>20日80%区间</th><th>综合判断</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(idx_rows)}</tbody></table></div>"
         f'<h4 class="gaa-subhead">二、{len(etfs)} 只非美与全球宽基 ETF（精准穿透国家权重 · 异步公允净值 · 费率税楔）</h4>'
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>ETF / 通道</th><th>收盘</th><th>参考溢价</th><th>修正估值</th><th>5日80%区间</th><th>风控与操作灯</th><th>核心驱动</th></tr></thead>"
+        "<thead><tr><th>ETF / 通道</th><th>行情与日期</th><th>参考溢价</th><th>修正估值</th><th>5日80%区间</th><th>风控与操作灯</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(etf_rows)}</tbody></table></div>"
     )
 
