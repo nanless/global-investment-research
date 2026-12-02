@@ -1,0 +1,19 @@
+{
+  "edition_id": "2026-12-02_0730",
+  "step": "preopen-register",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T09:22:50+08:00",
+      "finished_at": "2026-12-02T09:22:50+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_forward_trial.py",
+        "register",
+        "--eligible-only"
+      ],
+      "output_sha256": "a799054ce7db0b391f1793241dfff817455ce8ae9162ec85168192c11bc004ad",
+      "summary": "{\n  \"batches\": [\n  \"n_resolved\": 0,\n  \"n_scored\": 0\n}"
+    }
+  ]
+}

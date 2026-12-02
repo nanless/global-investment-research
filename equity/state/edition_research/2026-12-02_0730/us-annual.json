@@ -1,0 +1,20 @@
+{
+  "edition_id": "2026-12-02_0730",
+  "step": "us-annual",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T09:21:36+08:00",
+      "finished_at": "2026-12-02T09:21:43+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_annual_evidence.py",
+        "capture",
+        "--quote-date",
+        "2026-12-01"
+      ],
+      "output_sha256": "2c1e6a4fe64a58ee537162de3668223549e232025157bca6fe0e8f217798401a",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/equity_annual_evidence.py\", line 473, in <module>\n  File \"~/miniforge3/lib/python3.13/urllib/request.py\", line 613, in http_error_default\n    raise HTTPError(req.full_url, code, msg, hdrs, fp)\nurllib.error.HTTPError: HTTP Error 403: Forbidden"
+    }
+  ]
+}

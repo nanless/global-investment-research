@@ -1,0 +1,30 @@
+{
+  "edition_id": "2026-12-02_0730",
+  "step": "sector-challenger",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T10:26:21+08:00",
+      "finished_at": "2026-12-02T10:26:22+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_sector_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "889aa10a0a32b2abdc81371d4a47b45476cb1c244c7d059c8d9f8aac59a72ae4",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/equity_sector_challenger.py\", line 652, in <module>\n  File \"./scripts/equity_sector_challenger.py\", line 150, in input_data\n    raise ValueError(\"行业行情与本期权益截点不同\")\nValueError: 行业行情与本期权益截点不同"
+    },
+    {
+      "started_at": "2026-12-02T10:28:34+08:00",
+      "finished_at": "2026-12-02T10:28:36+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_sector_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "bc27e65252fc19f060c17bc5cd317d303f8db6aef47c4f410c04e89895a10eca",
+      "summary": "2026-12-02_0730，共65个行业篮子"
+    }
+  ]
+}

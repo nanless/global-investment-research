@@ -1,0 +1,51 @@
+{
+  "edition_id": "2026-12-02_0730",
+  "as_of_cst": "2026-12-02T09:52:00+08:00",
+  "tracks": {
+    "gold": {
+      "path": "gold/daily/2026-12-02_0730_早报_黄金深度研报.md",
+      "sha256": "7bfb8b8c47b5123d18916a0558c43c113de81ba2eef967787fae1f974c2ed8f4",
+      "judgment": "截至周三 09:48，美国实际利率与短端利差双双高悬，纽约现货金日收未破前高，买金四步灯由两关降至一关，维持红灯停与新仓 0%；预计未来 48 小时四关仍难同时过关。",
+      "mechanism": "偏热的美国制造业与职缺数据叠原油急涨，推升名义美债利率与市场对 12 月 10 日美联储加息的定价，无息黄金的持有机会成本上升并压制价格突破。",
+      "support": "美联储数据库 11 月 30 日十年期实际收益率为 2.78%（高于 2.72% 门槛），同日两年期美债 4.74% 减纽约联储有效联邦基金利率 3.89% 为 +85 基点（高于 +55 基点门槛），且 12 月 1 日现货金同表日收 3,649.82 美元低于 11 月 30 日高点 3,704.75 美元。[美联储实际利率序列](https://fred.stlouisfed.org/series/DFII10) · [纽约联储有效利率](https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-11-25&endDate=2026-12-01&type=rate) · [国际现货金日线](https://www.investing.com/currencies/xau-usd-historical-data)",
+      "contrary": "11 月 30 日芝加哥期权交易所恐慌指数官方日收降至 21.96（低于 30 门槛），且 12 月 2 日的新第 4 关突破门槛已从 3,704.75 美元大幅下移至 3,651.97 美元；如果今明两日美国 ADP 就业与服务业调查意外大幅转冷并带动实际利率快速跌回 2.72% 下方，将削弱红灯延续的判断。[恐慌指数官方日线](https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv) · [美国供应管理协会日程](https://www.ismworld.org/supply-management-news-and-reports/reports/rob-report-calendar)",
+      "calculation": "按 11 月 30 日官方数据，十年名义美债减同日十年通胀补偿为 `4.93 - 2.15 = 2.78` 个百分点，与同日实际利率官值完全一致。",
+      "invalidation": "在 2026-12-04 09:48 前，如果美联储官方实际利率降至 2.72% 及以下、两年美债减有效联邦基金利率降至 55 基点及以内、官方恐慌指数低于 30（或低于 35 且较十日峰降至少 10%），并且最新完整现货金日收同时站上对应前一交易日高点（12 月 2 日为 3,651.97 美元），则撤回红灯延续判断并切换黄灯首批 30% 执行。",
+      "rules": []
+    },
+    "a_share": {
+      "path": "equity/daily/2026-12-02_0730_a_share.md",
+      "sha256": "da11de55bdc21fba34af5e14737b82c08ac7cf9ae89dbb7f5cf49c30870eafc6",
+      "judgment": "12月1日A股缩量回调且行业广度由28个骤降至10个，仅中证红利逆势上涨，今早维持红灯防守与40%股票上限，不追高位科技与高溢价跨境基金。",
+      "mechanism": "前期保证金松绑带来的一次性杠杆脉冲衰减后，缩量环境下资金向低估值高股息与地产资源回流，成长板块需等待新订单与业绩实锤接棒。",
+      "support": "12月1日沪深两市成交19,021.52亿元较前一日萎缩18.1%，申万31个一级行业仅10个上涨，通信与传媒跌幅超3.5%。[申万行业日表](https://www.swsresearch.com/institute-sw/api/index_analysis/index_analysis_report/?start_date=2026-12-01&end_date=2026-12-01&page=1&page_size=500&index_type=%E4%B8%80%E7%BA%A7%E8%A1%8C%E4%B8%9A&swindexcode=all&type=DAY)",
+      "contrary": "沪深300收于4,082.27点实现连续三日站在4,025点上方，且韩国11月芯片出口同比大增264.9%，这削弱了市场趋势已经完全转弱的判断，并将本刊审慎视角限定于短线缩量震荡阶段。[沪深300日表](https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000300&startDate=20261127&endDate=20261201)",
+      "calculation": "12月1日领涨的房地产与垫底的传媒当日涨跌幅之差为 `1.32 - -3.61 = 4.93` 个百分点。[申万行业原表](https://www.swsresearch.com/institute-sw/api/index_analysis/index_analysis_report/?start_date=2026-12-01&end_date=2026-12-01&page=1&page_size=500&index_type=%E4%B8%80%E7%BA%A7%E8%A1%8C%E4%B8%9A&swindexcode=all&type=DAY)",
+      "invalidation": "2026-12-02 15:20前，若沪深300收盘高于4120点、两市成交额高于22000亿元，且申万上涨行业达到20个及以上，撤销本刊关于反弹广度转弱的审慎假设。",
+      "rules": []
+    },
+    "hk_stock": {
+      "path": "equity/daily/2026-12-02_0730_hk_stock.md",
+      "sha256": "048b88f0500f6d5a81dd006c07482fadc16ab2e6e4f17ec53a9d2e28332408a1",
+      "judgment": "12月1日港股高息与传统十行业依然收涨，但科网大跌、成交锐减逾三成且一个月拆息冲上3.54857%，今早继续执行红灯防守，严控仓位不追科技。",
+      "mechanism": "港元拆息连升推高离岸融资与折现成本，直接压制长久期科网估值，同时资金向公用事业、电讯与已完成配售的蓝筹高息股避险。",
+      "support": "12月1日全市场成交萎缩36.2%至2,041.0亿港元，一个月港元拆息升至3.54857%，恒生科技下跌2.31%。[香港银行公会拆息原表](https://www.hkab.org.hk/tc/rates/hibor)",
+      "contrary": "恒生综合12个行业中仍有10个收涨，综合企业涨2.17%、公用事业涨1.35%，且神华完成折价配售后逆势收涨1.12%，这削弱了全市场陷入全面抛售的判断，并将本刊审慎结论限定于科技与消费板块。[恒生综合行业日表](https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/indexes/metadata/v2?data=valueHistoryPub&language=en-hk&indexCodes=00011.11)",
+      "calculation": "12月1日港交所全市场成交额较11月30日萎缩了 `3198.67 - 2041.00 = 1157.67` 亿港元。[港交所12月1日成交总表](https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261201e.htm)",
+      "invalidation": "2026-12-02 16:20前，若恒生指数放量（成交额重返2,800亿港元上方）收于23,200点上方且恒生科技上涨超过2.5%，同时一个月拆息回落至3.30%下方，撤销本刊关于资金偏紧压制科网的防守假设。",
+      "rules": []
+    },
+    "us_stock": {
+      "path": "equity/daily/2026-12-02_0730_us_stock.md",
+      "sha256": "1b94c276f32dbc646363798e12d4efd4360f379cf7050b9e6c054a751cab2292",
+      "judgment": "12月1日标普500在半导体带动下首日重上200日均线，但等权跑输、美债利率高企且美联储两日投放756.8亿美元常备回购，今早继续维持28%股票上限与科技新仓0%。",
+      "mechanism": "财政部高余额抽走银行准备金叠加通胀黏性推高十年期美债利率，抬升全市场无风险折现率，高估值科技股与高杠杆企业信用利差首当其冲。",
+      "support": "圣路易斯联储11月30日官方十年期美债报4.93%、实际利率报2.78%，CCC级垃圾债利差高达1,371个基点，且纽约联储两日合计投放756.8亿美元常备回购。[圣路易斯联储实际利率原表](https://fred.stlouisfed.org/series/DFII10) [纽约联储常备回购公告](https://www.newyorkfed.org/markets/desk-operations/repo)",
+      "contrary": "12月1日标普500上涨0.81%收于7,404.20点站上200日均线，费城半导体大涨4.71%且等权基金收于218.59美元，这削弱了市场短期动量已完全熄火的判断，并将本刊审慎视角限定于高利率与议息窗口。[标普500历史日表](https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?range=5d&interval=1d) [标普等权基金日表](https://query1.finance.yahoo.com/v8/finance/chart/RSP?range=5d&interval=1d)",
+      "calculation": "高收益债整体利差与CCC级垃圾债利差之间的信用分层裂口为 `1371 - 360 = 1011` 个基点。[圣路易斯联储高收益债利差](https://fred.stlouisfed.org/series/BAMLH0A3HYC)",
+      "invalidation": "2026-12-05 06:00前，若标普500收盘连续三日高于7352点，同时十年期美债官方收益率低于4.70%且纽约联储常备回购低于10亿美元，撤销本刊对高利率压制美股的防守假设。",
+      "rules": []
+    }
+  },
+  "sealed_at": "2026-12-02T03:04:19.371343+00:00"
+}

@@ -1,0 +1,46 @@
+{
+  "edition_id": "2026-12-02_0730",
+  "step": "stock-study",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T10:26:56+08:00",
+      "finished_at": "2026-12-02T10:26:57+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_stock_accuracy.py",
+        "refresh",
+        "--through",
+        "2026-12-01",
+        "--a-share",
+        "2026-12-01",
+        "--hk-stock",
+        "2026-12-01",
+        "--us-stock",
+        "2026-12-01"
+      ],
+      "output_sha256": "1274bb0c915d593500b903509185db98d265ee6c3ef0def5db69f471e753271b",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/equity_stock_accuracy.py\", line 693, in <module>\n  File \"./scripts/equity_stock_accuracy.py\", line 210, in collect_inputs\n    raise ValueError(f\"{market} 基准尚未到达指定日期\")\nValueError: us-stock 基准尚未到达指定日期"
+    },
+    {
+      "started_at": "2026-12-02T10:28:49+08:00",
+      "finished_at": "2026-12-02T10:28:49+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_stock_accuracy.py",
+        "refresh",
+        "--through",
+        "2026-12-01",
+        "--a-share",
+        "2026-12-01",
+        "--hk-stock",
+        "2026-12-01",
+        "--us-stock",
+        "2026-12-01"
+      ],
+      "output_sha256": "1274bb0c915d593500b903509185db98d265ee6c3ef0def5db69f471e753271b",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/equity_stock_accuracy.py\", line 693, in <module>\n  File \"./scripts/equity_stock_accuracy.py\", line 210, in collect_inputs\n    raise ValueError(f\"{market} 基准尚未到达指定日期\")\nValueError: us-stock 基准尚未到达指定日期"
+    }
+  ]
+}

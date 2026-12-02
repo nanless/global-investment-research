@@ -1,0 +1,34 @@
+{
+  "edition_id": "2026-12-02_0730",
+  "step": "hk-annual",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T09:21:36+08:00",
+      "finished_at": "2026-12-02T09:21:37+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "hk_annual_evidence.py",
+        "refresh",
+        "--quote-date",
+        "2026-12-01"
+      ],
+      "output_sha256": "faa7b4d2b1d225d4b498cfecaae0adf41136a798181a6feac0523d1dbafd15f4",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/hk_annual_evidence.py\", line 252, in <module>\n  File \"./scripts/hk_annual_evidence.py\", line 75, in check_fx\n    raise ValueError(\"人民币中间价的日期、出处或观察时刻不符\")\nValueError: 人民币中间价的日期、出处或观察时刻不符"
+    },
+    {
+      "started_at": "2026-12-02T10:25:44+08:00",
+      "finished_at": "2026-12-02T10:25:44+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "hk_annual_evidence.py",
+        "refresh",
+        "--quote-date",
+        "2026-12-01"
+      ],
+      "output_sha256": "faa7b4d2b1d225d4b498cfecaae0adf41136a798181a6feac0523d1dbafd15f4",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/hk_annual_evidence.py\", line 252, in <module>\n  File \"./scripts/hk_annual_evidence.py\", line 75, in check_fx\n    raise ValueError(\"人民币中间价的日期、出处或观察时刻不符\")\nValueError: 人民币中间价的日期、出处或观察时刻不符"
+    }
+  ]
+}

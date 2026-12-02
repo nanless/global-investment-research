@@ -1,0 +1,45 @@
+{
+  "edition_id": "2026-12-02_0730",
+  "step": "freeze",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T10:26:56+08:00",
+      "finished_at": "2026-12-02T10:26:56+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "freeze_research_inputs.py",
+        "--edition",
+        "2026-12-02_0730"
+      ],
+      "output_sha256": "b939e285fd66fb3f37279f6fa1f10714fa3fa3c0a0eb54b364ea8202b849c74b",
+      "summary": "freeze_research_inputs: 研究冻结凭证路径或期号不匹配"
+    },
+    {
+      "started_at": "2026-12-02T10:28:47+08:00",
+      "finished_at": "2026-12-02T10:28:48+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "freeze_research_inputs.py",
+        "--edition",
+        "2026-12-02_0730"
+      ],
+      "output_sha256": "b939e285fd66fb3f37279f6fa1f10714fa3fa3c0a0eb54b364ea8202b849c74b",
+      "summary": "freeze_research_inputs: 研究冻结凭证路径或期号不匹配"
+    },
+    {
+      "started_at": "2026-12-02T10:32:14+08:00",
+      "finished_at": "2026-12-02T10:32:15+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "freeze_research_inputs.py",
+        "--edition",
+        "2026-12-02_0730"
+      ],
+      "output_sha256": "ce7c7871b562e89a6d44a043888a1f5a75a24f4549563fc4be8b26d355357954",
+      "summary": "{\n  \"schema_version\": 1,\n  },\n  \"frozen_at\": \"2026-12-02T02:32:15.270752+00:00\"\n}"
+    }
+  ]
+}

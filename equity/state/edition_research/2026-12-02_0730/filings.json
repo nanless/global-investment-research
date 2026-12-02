@@ -1,0 +1,20 @@
+{
+  "edition_id": "2026-12-02_0730",
+  "step": "filings",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T09:22:15+08:00",
+      "finished_at": "2026-12-02T09:22:49+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_disclosures.py",
+        "capture",
+        "--edition",
+        "2026-12-02_0730"
+      ],
+      "output_sha256": "0a30c06ea5c151ea92bf97fdc28287097bdf1ab5b39c68bcd47ef2e6c1b71207",
+      "summary": "2026-12-02_0730 2026-12-02T09:22:15+08:00 已核发行人 151 研究池 231 公告索引记录数 112"
+    }
+  ]
+}

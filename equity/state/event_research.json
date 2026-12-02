@@ -4449,6 +4449,308 @@
         "available_at": "2026-11-30T22:01:58.570181+08:00",
         "provenance": "现行政策日历"
       }
+    ],
+    "brief:us_ism_jolts_oil_10y_20261201": [
+      {
+        "event_id": "brief:us_ism_jolts_oil_10y_20261201",
+        "title": "美国制造业与职缺双偏热叠霍尔木兹油价大涨，十年美债市场重上 5.05%",
+        "detail": "12 月 1 日美国 11 月制造业采购经理指数报 55.4%（支付价格 70.2%），10 月职位空缺升至 773.9 万，叠加布伦特原油结算大涨 4.81% 至 94.79 美元，推动二级市场十年美债升至 5.05%、美元指数升至 104.74。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://www.ismworld.org/supply-management-news-and-reports/reports/ism-pmi-reports/",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold",
+          "hk_stock",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-01",
+        "authority": "美国供应管理协会与劳工统计局",
+        "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_pboc_omo_nonbank_cut_20261202": [
+      {
+        "event_id": "brief:cn_pboc_omo_nonbank_cut_20261202",
+        "title": "央行 12 月 2 日隔夜逆回购锚定 1.25% 净回笼 1.19 万亿，非银活期降息助推债市走强",
+        "detail": "非银同业活期存款自律上限 12 月 1 日起下调约 15 基点至 1.25%，带动中债十年期国债回落至 1.56%；央行 12 月 2 日开展 7,060 亿元隔夜逆回购（利率维持 1.25%），对冲 18,970 亿元到期实现跨月后常规收长放短。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/2026120208495997722/index.html",
+        "markets": [
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-02",
+        "authority": "中国人民银行与自律机制",
+        "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_fed_srf_plumbing_20261201": [
+      {
+        "event_id": "brief:us_fed_srf_plumbing_20261201",
+        "title": "美债抽水推高担保利率破 4.03%，一级交易商两日向常备回购融资逾 756 亿美元",
+        "detail": "11 月 30 日美国财政部一般账户飙升至 10,317.6 亿美元、银行准备金降至 29,636.7 亿美元，将有担保隔夜利率推至 4.03%（破 4.00% 上限），11 月 30 日与 12 月 1 日常备回购分别动用 416.7 亿与 340.1 亿美元。",
+        "category": "liquidity_treasury",
+        "status": "已公布",
+        "source_url": "https://markets.newyorkfed.org/api/rp/repo/all/results/last/6.json",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-01",
+        "authority": "纽约联储与美国财政部",
+        "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:kr_chip_exports_fsc_20261201": [
+      {
+        "event_id": "brief:kr_chip_exports_fsc_20261201",
+        "title": "韩国 11 月芯片出口暴增 264.9% 至 629.8 亿美元，平准基金同步启动注资排期",
+        "detail": "韩国 11 月出口总额创纪录达 1,216.4 亿美元（同比翻倍），其中半导体出口 629.8 亿美元占过半份额；韩国金融委同步推进 10.8 万亿韩元股市稳定基金注资计划。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://www.motir.go.kr/kor/article/ATCL3f49a5a8c/172476/view",
+        "markets": [
+          "non_us_global_satellite",
+          "a_share",
+          "hk_stock",
+          "us_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-01",
+        "authority": "韩国产业通商资源部",
+        "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_csrc_ndrc_dec1_rules_20261201": [
+      {
+        "event_id": "brief:cn_csrc_ndrc_dec1_rules_20261201",
+        "title": "违规减持细则与新版对外投资办法 12 月 1 日同步生效，明确不影响个人跨境基金通道",
+        "detail": "证监会违规转让行政处罚实施规则与发改委第 49 号令对外投资管理办法同日施行；发改委问答明确个人通过合格境内机构投资者基金、港股通及理财通开展金融配置不受直接投资备案影响。",
+        "category": "regulation_trade",
+        "status": "已公布",
+        "source_url": "https://www.csrc.gov.cn/csrc/c100028/c7665425/content.shtml",
+        "markets": [
+          "a_share",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-01",
+        "authority": "证监会与国家发改委",
+        "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:eu_hicp_cool_37_20261201": [
+      {
+        "event_id": "brief:eu_hicp_cool_37_20261201",
+        "title": "欧元区 11 月调和通胀初值回落至 3.7%，核心通胀降至 2.4% 但欧洲央行加息定价仍在",
+        "detail": "欧元区 11 月调和消费者价格初值由 4.0% 降至 3.7%（低于市场预期 3.9%），核心通胀由 2.6% 回落至 2.4%，能源仍同比高增 18.1%，法德十年期利差维持约 136–144 基点。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://ec.europa.eu/eurostat/web/products-euro-indicators/w/2-01122026-ap",
+        "markets": [
+          "non_us_global_satellite",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-01",
+        "authority": "欧盟统计局",
+        "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:hk_hibor_surge_shenhua_placing_20261201": [
+      {
+        "event_id": "brief:hk_hibor_surge_shenhua_placing_20261201",
+        "title": "一个月港元拆息八连升创逾一年新高至 3.55%，金管局总结余回落至 541 亿港元",
+        "detail": "贴现窗回笼使 12 月 1 日香港银行体系总结余降至 541.14 亿港元（未来两日预测 540.36 亿），一个月港元拆息大涨 27 基点至 3.54857%，港汇偏弱至 7.8387；中国神华同日完成 67 亿港元 H 股配售。",
+        "category": "liquidity_treasury",
+        "status": "已公布",
+        "source_url": "https://api.hkma.gov.hk/public/market-data-and-statistics/daily-monetary-statistics/daily-figures-interbank-liquidity?pagesize=5",
+        "markets": [
+          "hk_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-01",
+        "authority": "香港金管局与银行公会",
+        "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:jp_mof_zero_intervention_jgb_20261201": [
+      {
+        "event_id": "brief:jp_mof_zero_intervention_jgb_20261201",
+        "title": "日本财务省披露 11 月零外汇干预，十年日债升至 2.724% 而美元兑日元突破 160.8",
+        "detail": "日本财务省公布 10 月 29 日至 11 月 26 日外汇干预额为零日元；植田和男名古屋偏鹰讲话推升 12 月 18 日加息概率至 85%–90% 及十年日债至 2.724%，但受美债冲高牵引日元纽约盘再度破 160。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://www.mof.go.jp/english/policy/international_policy/reference/feio/monthly/20261130e.html",
+        "markets": [
+          "non_us_global_satellite",
+          "gold",
+          "us_stock",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-01",
+        "authority": "日本财务省与日本央行",
+        "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_qdii_9halts_dec2_20261202": [
+      {
+        "event_id": "brief:cn_qdii_9halts_dec2_20261202",
+        "title": "今日早盘 9 只纳指与美股科技跨境基金集体停牌一小时，最高溢价逼近四成",
+        "detail": "12 月 2 日 09:30–10:30 博时、广发、华夏、国泰等旗下 9 只美股科技跨境基金临停，其中纳指科技 159509 相对收盘参考净值溢价达 39.03%，纳指 100 兄弟基普遍溢价 16%–20%。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://fundf10.eastmoney.com/jjgg_159509.html",
+        "markets": [
+          "a_share",
+          "us_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-02",
+        "authority": "沪深交易所基金公告",
+        "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_bcred_gate_nvda_amzn_20261201": [
+      {
+        "event_id": "brief:us_bcred_gate_nvda_amzn_20261201",
+        "title": "黑石私募信贷迎 5% 赎回闸门截点，亚马逊发 130 亿美元可转债、英伟达遭负面信用观察",
+        "detail": "黑石 BCRED 四季度 5% 赎回申报窗于北京时间 12 月 2 日 12:59 截止；亚马逊启动 130 亿美元可转债筹资补 AI 资本开支缺口，甲骨文 5 年信用违约互换升至 356–371 基点，黄仁勋 12 月 1 日赴众议院闭门作证。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/1803498/000119312526442721/d178922dex99a1i.htm",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-01",
+        "authority": "美国证监会与企业披露",
+        "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:gold_cftc_cot_silver_short_20261201": [
+      {
+        "event_id": "brief:gold_cftc_cot_silver_short_20261201",
+        "title": "顺延持仓周报落地：黄金基金净多微降，白银管理基金自 2024 年 2 月以来首转净空",
+        "detail": "美国商品期货交易委员会公布截至 11 月 24 日分项持仓：管理基金黄金净多头减至 101,411 手，白银净头寸单周大减 2,195 手翻为空头 915 手；上金所金银延期递延费同为多付空。",
+        "category": "geopolitics_energy",
+        "status": "已公布",
+        "source_url": "https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm",
+        "markets": [
+          "gold",
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-01",
+        "authority": "美国商品期货交易委员会",
+        "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_amac_t_share_fee_reform_20261130": [
+      {
+        "event_id": "brief:cn_amac_t_share_fee_reform_20261130",
+        "title": "约 2,200 只公募基金投顾 T 份额集中上线，免申购费与尾佣且管理费打六折",
+        "detail": "11 月 30 日起招商、嘉实、华泰柏瑞等逾 80 家管理人集中推出基金投顾专属 T 类份额，彻底消除投顾双重收费，2027 年 1 月 1 日起新增投顾资金全面强制使用。",
+        "category": "regulation_trade",
+        "status": "已公布",
+        "source_url": "https://www.amac.org.cn/xwfb/tzgg/",
+        "markets": [
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-11-30",
+        "authority": "中国证券投资基金业协会",
+        "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:us_adp_nov_20261202": [
+      {
+        "event_id": "schedule:us_adp_nov_20261202",
+        "title": "美国 11 月 ADP 私营部门就业报告",
+        "detail": "紧接 10 月职位空缺 773.9 万偏热数据后公布，作为周五非农就业核心前哨。",
+        "category": "macro_data",
+        "status": "已排期",
+        "source_url": "https://adpemploymentreport.com/press-releases",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-02",
+        "scheduled_time_cst": "21:15",
+        "date_precision": "exact",
+        "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:us_senate_nvda_hearing_20261203": [
+      {
+        "event_id": "schedule:us_senate_nvda_hearing_20261203",
+        "title": "美国参议院银行委员会人工智能出口管制公开听证会（黄仁勋出席）",
+        "detail": "聚焦先进算力芯片跨境流向、海外云租约监管与硬件定位审计合规。",
+        "category": "regulation_trade",
+        "status": "已排期",
+        "source_url": "https://www.banking.senate.gov/hearings/protecting-americas-ai-advantage-oversight-of-us-export-controls",
+        "markets": [
+          "us_stock",
+          "a_share",
+          "hk_stock",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-03",
+        "scheduled_time_cst": "23:00",
+        "date_precision": "exact",
+        "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:us_federal_funding_deadline_20261212": [
+      {
+        "event_id": "schedule:us_federal_funding_deadline_20261212",
+        "title": "美国联邦政府临时拨款法案到期截点",
+        "detail": "对应美东 12 月 11 日 23:59 现行持续决议到期，观察国会续签进度。",
+        "category": "fiscal_policy",
+        "status": "已排期",
+        "source_url": "https://www.govinfo.gov/content/pkg/PLAW-119publ103/html/PLAW-119publ103.htm",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-12",
+        "scheduled_time_cst": "12:59",
+        "date_precision": "exact",
+        "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "provenance": "现行政策日历"
+      }
     ]
   }
 }

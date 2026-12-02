@@ -1,0 +1,30 @@
+{
+  "edition_id": "2026-12-02_0730",
+  "step": "market-quotes",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T10:26:21+08:00",
+      "finished_at": "2026-12-02T10:26:39+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "market_accuracy_audit.py",
+        "source-check"
+      ],
+      "output_sha256": "6d9439f480949188191eda3981efad67cfeae65582ce576ccba7f98e720438f6",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/market_accuracy_audit.py\", line 778, in <module>\n  File \"./scripts/market_accuracy_audit.py\", line 664, in source_check\n    raise ValueError(\"重取期间行情研究已刷新，请重新核对\")\nValueError: 重取期间行情研究已刷新，请重新核对"
+    },
+    {
+      "started_at": "2026-12-02T10:28:36+08:00",
+      "finished_at": "2026-12-02T10:28:47+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "market_accuracy_audit.py",
+        "source-check"
+      ],
+      "output_sha256": "11110c86fc79f54b661ba1c2a7bc26f9e5e3237b41003e62c93511d55ff7f2a9",
+      "summary": "{'missing': 45, 'match': 27} [('上证指数', 'level_difference_only'), ('沪深300', 'match'), ('恒生指数', 'match'), ('标普500', 'match')]"
+    }
+  ]
+}

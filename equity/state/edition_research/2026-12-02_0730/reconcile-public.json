@@ -1,0 +1,48 @@
+{
+  "edition_id": "2026-12-02_0730",
+  "step": "reconcile-public",
+  "attempts": [
+    {
+      "started_at": "2026-12-02T09:21:43+08:00",
+      "finished_at": "2026-12-02T09:21:43+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "edition_public_claims.py",
+        "reconcile",
+        "--edition",
+        "2026-12-02_0730"
+      ],
+      "output_sha256": "96d88e0f64a48f3549c78784c05be221545497ddfe284dcb33e99c9d8a87f543",
+      "summary": "Traceback (most recent call last):\n  File \"~/miniforge3/lib/python3.13/urllib/request.py\", line 1319, in do_open\n  File \"~/miniforge3/lib/python3.13/urllib/request.py\", line 1322, in do_open\n    raise URLError(err)\nurllib.error.URLError: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1032)>"
+    },
+    {
+      "started_at": "2026-12-02T09:25:11+08:00",
+      "finished_at": "2026-12-02T09:25:11+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "edition_public_claims.py",
+        "reconcile",
+        "--edition",
+        "2026-12-02_0730"
+      ],
+      "output_sha256": "96d88e0f64a48f3549c78784c05be221545497ddfe284dcb33e99c9d8a87f543",
+      "summary": "Traceback (most recent call last):\n  File \"~/miniforge3/lib/python3.13/urllib/request.py\", line 1319, in do_open\n  File \"~/miniforge3/lib/python3.13/urllib/request.py\", line 1322, in do_open\n    raise URLError(err)\nurllib.error.URLError: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1032)>"
+    },
+    {
+      "started_at": "2026-12-02T10:28:48+08:00",
+      "finished_at": "2026-12-02T10:28:48+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "edition_public_claims.py",
+        "reconcile",
+        "--edition",
+        "2026-12-02_0730"
+      ],
+      "output_sha256": "96d88e0f64a48f3549c78784c05be221545497ddfe284dcb33e99c9d8a87f543",
+      "summary": "Traceback (most recent call last):\n  File \"~/miniforge3/lib/python3.13/urllib/request.py\", line 1319, in do_open\n  File \"~/miniforge3/lib/python3.13/urllib/request.py\", line 1322, in do_open\n    raise URLError(err)\nurllib.error.URLError: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1032)>"
+    }
+  ]
+}
