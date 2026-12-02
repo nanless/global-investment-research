@@ -1,0 +1,29 @@
+{
+  "edition": "2026-12-02_1800",
+  "observed_edition_cutoff": "2026-12-02T18:33:00+08:00",
+  "first_captured_at": "2026-12-02T17:38:42.948284+00:00",
+  "input_receipt": "20261202T173842948284Z-38d6854baff14ebf0348cb7e8e1075037e3128e0f271cf2c26fc3f0d5195cca2.json",
+  "before_capture_refused": true,
+  "result_identical_after_mutating_later_live_inputs": true,
+  "evaluated": {
+    "indices_12": 12,
+    "sectors_31": 31,
+    "onshore_etfs_116": 116,
+    "a_share_stocks_76": 76
+  },
+  "output_sha256": "615846bb231aef004209c21014d390312d9130b1554c642c896b50d922035a39",
+  "source_commit": "ba9ec2409ea648526f2a2bd8217c40144d5671f2",
+  "source_count": 14,
+  "all_inputs_publicly_tracked_in_source_commit": true,
+  "new_compressed_objects": 13,
+  "new_object_bytes_uncompressed": 4842867,
+  "new_object_bytes_on_disk": 1144283,
+  "scope": "An actual manual capture after the original edition cutoff. It is ineligible at the original edition cutoff and not a historical prepublication forecast.",
+  "evaluation": {
+    "entry": "scripts.models_v2.ashare_valuation.evaluate_ashare_panoramic",
+    "as_of_override": "2026-12-02T17:38:42.948284+00:00",
+    "include_backtest": false,
+    "scope": "Use the historical branch by advancing the live market cutoff only in the isolated test",
+    "output_encoding": "json.dumps with ensure_ascii=False and sort_keys=True, default separators, UTF-8 without a trailing newline"
+  }
+}

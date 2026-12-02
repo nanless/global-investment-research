@@ -12,12 +12,12 @@ import sys
 from zoneinfo import ZoneInfo
 
 if __package__:
-    from .gir_core.cas import read_cas_bytes
+    from .gir_core.cas import cas_path, checked_object_bytes, read_cas_bytes, write_cas_bytes
     from . import quote_sessions
     from . import a_share_industries, company_event_research, forecast_research, market_observations
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
-    from gir_core.cas import read_cas_bytes
+    from gir_core.cas import cas_path, checked_object_bytes, read_cas_bytes, write_cas_bytes
     import quote_sessions
     import a_share_industries, company_event_research, forecast_research, market_observations
     from state_transaction import install_locked, state_read_lock, state_write_lock
@@ -167,6 +167,25 @@ MODEL_REQUIRED = ("market_state", "gold_snapshot", "core_klines", "policy_calend
 MODEL_VERSIONS = FOLDER / "model_versions"
 
 
+def _model_object_path(root, value):
+    legacy = root / object_path(value)
+    return legacy if legacy.is_file() else cas_path(legacy.parent, value)
+
+
+def _model_blob_writes(root, blobs):
+    """Reuse existing objects and compress new model inputs without changing their raw digest."""
+    writes = []
+    for value, raw in blobs.items():
+        existing = _model_object_path(root, value)
+        if existing is not None:
+            if checked_object_bytes(existing) != raw:
+                raise ValueError("已有模型输入与文件摘要冲突")
+            continue
+        _, destination, disk_bytes = write_cas_bytes((root / object_path(value)).parent, raw)
+        writes.append((destination, disk_bytes))
+    return writes
+
+
 def _model_input_visible(key, doc, at):
     """Reject dated observations from the future, retaining their unmodified original elsewhere."""
     for field in ("as_of_cst", "generated_at_cst", "retrieved_at", "captured_at"):
@@ -222,13 +241,13 @@ def _model_version(root, at):
     if previous:
         prior = _read_model_version(previous)
         if prior["sources"] == refs:
-            return blob_writes(root, blobs)
+            return _model_blob_writes(root, blobs)
         if instant(prior["captured_at"]) >= at:
             raise ValueError("模型输入的采集时间必须递增")
     receipt = encoded({"schema_version": 1, "edition_id": edition, "captured_at": at.isoformat(),
                        "as_of_cst": state["as_of_cst"], "sources": refs})
     name = at.strftime("%Y%m%dT%H%M%S%fZ") + "-" + digest(receipt) + ".json"
-    return [*blob_writes(root, blobs), (folder / name, receipt)]
+    return [*_model_blob_writes(root, blobs), (folder / name, receipt)]
 
 
 def _read_model_version(path):
@@ -257,10 +276,10 @@ def replay_inputs(root, cutoff):
                 raise ValueError("模型回放缺少清单规定的核心依赖")
             inputs = dict.fromkeys((*MODEL_FILES, "edition_disclosures", "edition_inventory"))
             for key, sha in doc["sources"].items():
-                raw = (root / object_path(sha)).read_bytes()
-                if digest(raw) != sha:
-                    raise ValueError(f"模型历史输入摘要不匹配 {key}")
-                inputs[key] = json.loads(raw)
+                obj = _model_object_path(root, sha)
+                if obj is None:
+                    raise FileNotFoundError(f"模型历史输入文件缺失 {key}")
+                inputs[key] = json.loads(checked_object_bytes(obj))
                 if not _model_input_visible(key, inputs[key], instant(doc["captured_at"])):
                     raise ValueError(f"模型历史输入超出已记录的采集时刻 {key}")
             return {"edition_id": doc["edition_id"], "captured_at": doc["captured_at"],

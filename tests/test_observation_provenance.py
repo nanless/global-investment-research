@@ -239,10 +239,21 @@ class ObservationProvenanceTests(unittest.TestCase):
                     path.write_bytes(content)
             capture(1, "2026-12-02_0730")
             before = frozen.replay_inputs(root, "2026-12-02T04:00:00Z")
+            old_sha = before["source_sha256"]["market_state"]
+            old_path = frozen._model_object_path(root, old_sha)
+            self.assertTrue(old_path.name.endswith(".json.gz"))
+            legacy = root / frozen.object_path(old_sha)
+            legacy.write_bytes(gzip.decompress(old_path.read_bytes()))
+            old_path.unlink()
             capture(6, "2026-12-02_1130")
             self.assertEqual(before, frozen.replay_inputs(root, "2026-12-02T04:00:00Z"))
             self.assertIsNone(frozen.replay_inputs(root, "2026-12-02T01:00:00Z"))
-            self.assertEqual(frozen.replay_inputs(root, "2026-12-02T07:00:00Z")["inputs"]["market_state"]["value"], 6)
+            latest = frozen.replay_inputs(root, "2026-12-02T07:00:00Z")
+            self.assertEqual(latest["inputs"]["market_state"]["value"], 6)
+            latest_object = frozen._model_object_path(root, latest["source_sha256"]["market_state"])
+            latest_object.write_bytes(gzip.compress(b'{"value":7}', mtime=0))
+            with self.assertRaisesRegex(ValueError, "CAS SHA-256 mismatch"):
+                frozen.replay_inputs(root, "2026-12-02T07:00:00Z")
             self.assertFalse(frozen._model_input_visible("core_klines", {"series": {
                 "idx_SPX": {"group":"us_index","bars":[["2026-12-20", 1, 1, 1, 1, 0]]}}},
                 datetime(2026, 12, 2, 4, tzinfo=timezone.utc)))
