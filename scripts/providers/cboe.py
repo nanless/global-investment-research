@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import csv
-from datetime import datetime
+from datetime import date, datetime
 from io import StringIO
 import math
+import re
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from .http import FetchReceipt, fetch_bytes
+
+if "." in (__package__ or ""):
+    from ..quote_sessions import closing_quote_available
+else:
+    from quote_sessions import closing_quote_available
 
 CBOE_URLS: dict[str, str] = {
     "VIX": "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv",
@@ -18,6 +25,8 @@ CBOE_URLS: dict[str, str] = {
     "VVIX": "https://cdn.cboe.com/api/global/us_indices/daily_prices/VVIX_History.csv",
     "SKEW": "https://cdn.cboe.com/api/global/us_indices/daily_prices/SKEW_History.csv",
 }
+VOL_TERM_SYMBOLS = ("VIX", "VIX3M")
+VIX_TERM_EVIDENCE = "vix_term_evidence"
 
 
 def _parse_cboe_date(raw: str) -> str:
@@ -74,7 +83,7 @@ def compute_vol_surface_regime(series_map: dict[str, list[tuple[str, float]]]) -
     vvix = latest.get("VVIX")
     skew = latest.get("SKEW")
 
-    term_ratio = round(vix[1] / vix3m[1], 4) if (vix and vix3m and vix3m[1] > 0) else None
+    term_ratio = round(vix[1] / vix3m[1], 4) if (vix and vix3m and vix[0] == vix3m[0] and vix3m[1] > 0) else None
     front_ratio = round(vix9d[1] / vix[1], 4) if (vix9d and vix and vix[1] > 0) else None
 
     regime = "unknown"
@@ -107,3 +116,58 @@ def fetch_cboe_series(symbol: str, *, timeout: int = 20) -> tuple[list[tuple[str
         raise ValueError(f"Unsupported Cboe volatility series: {symbol!r}")
     raw, receipt = fetch_bytes(CBOE_URLS[key], timeout=timeout)
     return parse_cboe_csv(raw, key), receipt
+
+
+def vol_term_evidence(series: dict, receipts: dict[str, FetchReceipt]) -> dict | None:
+    """Keep the latest same-session closes and the original source receipts."""
+    if any(not series.get(symbol) or symbol not in receipts for symbol in VOL_TERM_SYMBOLS):
+        return None
+    day, vix = series["VIX"][-1]
+    day_3m, vix_3m = series["VIX3M"][-1]
+    if day != day_3m:
+        return None
+    return {"observation_date": day,
+            "vix": {"observation_date": day, "close": vix, **receipts["VIX"].as_dict()},
+            "vix3m": {"observation_date": day_3m, "close": vix_3m, **receipts["VIX3M"].as_dict()}}
+
+
+def snapshot_vol_term_evidence(
+    gold: dict, *, cutoff_cst: str | None = None, calendar_overrides: list[dict] | None = None,
+) -> dict | None:
+    """Verify receipt clocks against both the Gold lock time and any earlier market cutoff."""
+    try:
+        evidence = gold[VIX_TERM_EVIDENCE]
+        day = date.fromisoformat(evidence["observation_date"])
+        if day.isoformat() != gold["vix_10d_window_end"]:
+            return None
+        cutoff = datetime.strptime(gold["as_of_short"], "%Y-%m-%d %H:%M").replace(tzinfo=ZoneInfo("Asia/Shanghai"))
+        if cutoff_cst is not None:
+            market_cutoff = datetime.fromisoformat(cutoff_cst)
+            if market_cutoff.utcoffset() is None:
+                return None
+            cutoff = min(cutoff, market_cutoff)
+        verified: dict[str, Any] = {"observation_date": day.isoformat()}
+        for symbol in VOL_TERM_SYMBOLS:
+            leg = evidence[symbol.lower()]
+            raw_close = leg["close"]
+            url, digest, size = leg["url"], leg["source_sha256"], leg["byte_length"]
+            official_url = CBOE_URLS[symbol]
+            if (leg["observation_date"] != day.isoformat()
+                    or type(raw_close) not in (int, float) or not math.isfinite(raw_close) or raw_close <= 0
+                    or url not in (official_url, official_url.replace("cdn.cboe.com", "cdn-api.cboe.com", 1))
+                    or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
+                    or type(size) is not int or size <= 0):
+                return None
+            received = datetime.fromisoformat(leg["received_at"])
+            # Cboe's index close is 15 minutes after the corresponding US cash session.
+            if (received.utcoffset() is None or received > cutoff
+                    or not closing_quote_available(day.isoformat(), "us-stock", received.isoformat(),
+                                                   calendar_overrides, close_delay_minutes=15)):
+                return None
+            verified[symbol.lower()] = {"observation_date": day.isoformat(), "close": raw_close, "url": url, "source_sha256": digest,
+                                        "byte_length": size, "received_at": received.isoformat()}
+        if isinstance(gold["vix_close"], bool) or float(gold["vix_close"]) != verified["vix"]["close"]:
+            return None
+        return verified
+    except (TypeError, ValueError, KeyError, OverflowError):
+        return None

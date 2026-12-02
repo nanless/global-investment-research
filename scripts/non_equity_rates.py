@@ -19,12 +19,15 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from .providers import fed_h15
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
+    from providers import fed_h15
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
 ROOT = Path(__file__).resolve().parents[1]
 DIR = Path("equity/state/non_equity_rates")
+SETTLEMENT_TIME_FORMAT = "%Y%m%dT%H%M%S.%fZ"
 BJ, NY, EU = (
     ZoneInfo(s) for s in ("Asia/Shanghai", "America/New_York", "Europe/Berlin")
 )
@@ -287,7 +290,7 @@ def is_available(day, received, zone, cutoff):
     return datetime.combine(date.fromisoformat(day), cutoff, zone) <= received
 
 
-def read_sources(manifest, payloads, *, include_dates=False):
+def read_sources(manifest, payloads, *, include_dates=False, curve_receipts=None):
     book, details, links = {}, {}, {}
     for source, ref in manifest["sources"].items():
         if "issue" in ref:
@@ -300,10 +303,14 @@ def read_sources(manifest, payloads, *, include_dates=False):
             if num(value) is not None and is_available(day, received, zone, cutoff):
                 hist_add(book, key, day, value)
                 links.setdefault(key, {})[day] = (ref["url"], ref["received_at"])
+                if curve_receipts is not None and kind in ("cn", "us", "tips"):
+                    curve_receipts.setdefault(key, {})[day] = {
+                        "url": ref["url"], "received_at": ref["received_at"], "response_sha256": ref["sha256"],
+                    }
 
         obj = (
             None
-            if kind in ("us", "tips", "ecb", "sina", "eurocurve")
+            if kind in ("us", "tips", "ecb", "sina", "eurocurve", "fedddp", "h15")
             else json.loads(raw)
         )
         if kind == "eurocurve":
@@ -368,6 +375,29 @@ def read_sources(manifest, payloads, *, include_dates=False):
                     term = TREASURY_TERMS.get(col.lower())
                     if term:
                         add(kind + "_" + term, day, val, NY, time(15, 30))
+        elif kind == "fedddp":
+            # This dated download corroborates the H.15 table below.
+            continue
+        elif kind == "h15":
+            release_date = ref["release_date"]
+            if not is_available(release_date, received, NY, time(16, 15)):
+                raise ValueError("美联储 H.15 刊期晚于收件")
+            primary = fed_h15.release_rows(raw, release_date)
+            check = manifest["sources"]["fedddp"]
+            days = check["comparison_dates"]
+            scope = manifest["settlement_only"]
+            if days != [scope["base_date"], scope["target_date"]]:
+                raise ValueError("美联储 H.15 交叉核对日期与结算范围不符")
+            requested = {(key, day) for key in scope["instruments"] for day in days}
+            if not requested <= {(key, day) for key, day, _ in primary}:
+                raise ValueError("美联储 H.15 原表缺结算所需期限或日期")
+            if not is_available(
+                days[-1], datetime.fromisoformat(check["received_at"]), NY, time(15, 30)
+            ):
+                raise ValueError("美联储 H.15 名义收益率交叉核对早于目标观察")
+            fed_h15.verify_nominal_download(primary, payloads["fedddp"], days)
+            for key, day, value in primary:
+                add(key, day, value, NY, time(15, 30))
         elif kind == "fdr":
             if obj["head"]["rep_code"] != "200":
                 raise ValueError("回购定盘接口异常")
@@ -421,6 +451,8 @@ def read_sources(manifest, payloads, *, include_dates=False):
                     row["EXR_SUFFIX"],
                 ) != ("D", "EUR", "SP00", "A"):
                     raise ValueError("欧央行汇率报价口径错误")
+                if row.get("UNIT") != row["CURRENCY"] or row.get("UNIT_MULT") != "0":
+                    raise ValueError("欧央行汇率单位或倍率错误")
                 if row["OBS_STATUS"] != "A":
                     continue
                 day = row["TIME_PERIOD"]
@@ -1227,13 +1259,16 @@ def assemble(manifest, payloads):
     }
 
 
-def read_archive(directory, digest):
+def read_manifest(folder, digest):
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise ValueError("历史凭证摘要无效")
-    raw = (directory / "captures" / (digest + ".json")).read_bytes()
+    raw = (folder / (digest + ".json")).read_bytes()
     if sha(raw) != digest:
         raise ValueError("利率汇率快照摘要不符")
-    manifest = json.loads(raw)
+    return json.loads(raw)
+
+
+def read_payloads(directory, manifest):
     blobs = {}
     for k, source in manifest["sources"].items():
         if "issue" in source:
@@ -1245,7 +1280,12 @@ def read_archive(directory, digest):
         if sha(data) != h:
             raise ValueError("原始数据内容与摘要不符")
         blobs[k] = data
-    return manifest, blobs
+    return blobs
+
+
+def read_archive(directory, digest):
+    manifest = read_manifest(directory / "captures", digest)
+    return manifest, read_payloads(directory, manifest)
 
 
 def _bundle(root, known_at=None):
@@ -1295,12 +1335,16 @@ def load_verified(root, known_at=None):
     return result
 
 
-def settlement_observations(root, known_at=None):
+def settlement_observations(root, known_at=None, *, include_curve_receipts=False):
     """One snapshot of source publications, normalized to the exact units of registered bases."""
     manifest, blobs = _bundle(root, known_at)
-    book, _, _ = read_sources(manifest, blobs)
+    receipts = {} if include_curve_receipts else None
+    book, _, _ = read_sources(manifest, blobs, curve_receipts=receipts)
     add_spreads(book)
-    return {"captured_at": manifest["captured_at"], "series": book}
+    result = {"captured_at": manifest["captured_at"], "series": book}
+    if receipts is not None:
+        result["curve_receipts"] = receipts
+    return result
 
 
 def settle_observation(
@@ -1374,6 +1418,55 @@ def settle_observation(
     }
 
 
+def settlement_scope(manifest, captured):
+    scope = manifest["settlement_only"]
+    base = scope.get("base_date")
+    target = scope["target_date"]
+    registration = scope["registration_sha256"]
+    instruments = scope["instruments"]
+    received = [
+        datetime.fromisoformat(ref["received_at"])
+        for ref in manifest["sources"].values()
+    ]
+    if (
+        manifest.get("version") != 1
+        or "frozen_forecasts" in manifest
+        or date.fromisoformat(target).isoformat() != target
+        or (
+            base is not None and (date.fromisoformat(base).isoformat() != base or base >= target)
+        )
+        or not re.fullmatch(r"[0-9a-f]{64}", registration)
+        or not isinstance(instruments, list)
+        or not instruments
+        or any(not isinstance(key, str) for key in instruments)
+        or len(set(instruments)) != len(instruments)
+        or not received
+        or any(t.tzinfo is None or t > captured for t in received)
+    ):
+        raise ValueError("独立到期凭证的范围或时间无效")
+    return base, target, registration, set(instruments)
+
+
+def settlement_receipts(directory, cutoff):
+    """Use the path's UTC boundary before opening a later receipt or its source bytes."""
+    receipts = []
+    for path in sorted((directory / "settlements").glob("*/*.json")):
+        timestamp = path.parent.name
+        at = datetime.strptime(timestamp, SETTLEMENT_TIME_FORMAT).replace(
+            tzinfo=timezone.utc
+        )
+        if at.strftime(SETTLEMENT_TIME_FORMAT) != timestamp:
+            raise ValueError("独立到期凭证路径时间无效")
+        if cutoff and at > cutoff:
+            continue
+        manifest = read_manifest(path.parent, path.stem)
+        stamp = manifest["captured_at"]
+        if datetime.fromisoformat(stamp) != at:
+            raise ValueError("独立到期凭证路径与收件时间不同")
+        receipts.append((at, stamp, path.stem, manifest))
+    return receipts
+
+
 def forward_results(root, known_at=None):
     """Replay immutable issues in receipt order. Later revisions cannot replace a first outcome."""
     directory = Path(root) / DIR
@@ -1383,28 +1476,49 @@ def forward_results(root, known_at=None):
     with state_read_lock(Path(root)):
         pointer = json.loads((directory / "latest.json").read_bytes())
         docs = list(pointer["captures"])
+        settlements = settlement_receipts(directory, cutoff)
     if not docs or docs[-1]["sha256"] != pointer["sha256"]:
         raise ValueError("利率回执清单与末期不符")
+    # Standalone target receipts can settle forecasts without replacing the edition's sealed inputs.
+    by_time = []
+    for doc in docs:
+        at = datetime.fromisoformat(doc["captured_at"])
+        if at.tzinfo is None or (by_time and at <= by_time[-1][0]):
+            raise ValueError("利率回执清单时间无效或重复")
+        by_time.append((at, doc["captured_at"], doc["sha256"], None))
+    by_time.extend(settlements)
+    by_time.sort(key=lambda entry: entry[0])
     rows = {}
     outstanding = {}
     last = None
     regimes = definitions()
-    for doc in docs:
-        at = datetime.fromisoformat(doc["captured_at"])
-        if at.tzinfo is None or (last is not None and at <= last):
+    for at, stamp, digest, settlement in by_time:
+        if at == last:
             raise ValueError("利率回执清单时间无效或重复")
         last = at
         if cutoff and at > cutoff:
             continue
-        digest = doc["sha256"]
-        manifest, blobs = read_archive(directory, digest)
-        if manifest["captured_at"] != doc["captured_at"]:
+        if settlement is None:
+            manifest, blobs = read_archive(directory, digest)
+        else:
+            scope_base, target, registration, instruments = settlement_scope(settlement, at)
+            manifest, blobs = settlement, read_payloads(directory, settlement)
+        if manifest["captured_at"] != stamp:
             raise ValueError("回执清单与原始登记时钟不同")
         series, _, links = read_sources(manifest, blobs, include_dates=True)
         for unique, row in list(outstanding.items()):
             key = row["id"]
             base = row["forecast"]["base_date"]
+            if settlement is not None and (
+                key not in instruments
+                or (scope_base is not None and base != scope_base)
+                or row["forecast"]["target_date"] != target
+                or row["registration_sha256"] != registration
+            ):
+                continue
             following = min((d for d in series.get(key, {}) if d > base), default=None)
+            if settlement is not None and following != target:
+                continue
             source_url, received_at = links.get(key, {}).get(following, (None, None))
             close = settle_observation(
                 row["forecast"],
@@ -1420,7 +1534,7 @@ def forward_results(root, known_at=None):
                 del outstanding[unique]
         # The first retained snapshot contains sources only; later receipts explicitly seal their predictions.
         for key, f in manifest.get("frozen_forecasts", {}).items():
-            if f["registered_at"] != doc["captured_at"] or f[
+            if f["registered_at"] != stamp or f[
                 "target_date"
             ] != prospective(f["base_date"], at, key):
                 raise ValueError("登记时钟或目标与当时允许的窗口不符")
@@ -1445,7 +1559,7 @@ def forward_results(root, known_at=None):
                 "id": key,
                 "name": regimes[key]["name"],
                 "forecast": f,
-                "registered_at": doc["captured_at"],
+                "registered_at": stamp,
                 "registration_sha256": digest,
                 "forecast_window": registration_window(key, f),
                 "later_registration_receipts": [],

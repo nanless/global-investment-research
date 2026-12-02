@@ -25,12 +25,14 @@ if __package__:
     from .gir_core import canonical_dumps, now_cst_iso, safe_float
     from .models_v2 import ashare_valuation, global_all_assets, macro_alloc_v2, method_cards, risk_cones
     from .gir_core.observations import prior_session_close
+    from .providers import cboe
     from .state_transaction import state_read_lock
 else:  # pragma: no cover
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from gir_core import canonical_dumps, now_cst_iso, safe_float
     from models_v2 import ashare_valuation, global_all_assets, macro_alloc_v2, method_cards, risk_cones
     from gir_core.observations import prior_session_close
+    from providers import cboe
     from state_transaction import state_read_lock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -130,10 +132,11 @@ def _frozen_input_comparison(repo, edition, cutoff, observed_hashes):
     }
 
 
-def _stress_factor_evidence(values, fsci, *, vix_day, vix3m_key, move_key, jpy_days, bond):
+def _stress_factor_evidence(values, fsci, *, vix_day, term_evidence, move_key, jpy_days, bond):
     lookups = (
         ("vix_stress", "vix", "指数点", ("gold_snapshot#vix_close",), vix_day, None),
-        ("vol_term_stress", "vix_to_vix3m", "倍", ("gold_snapshot#vix_close", vix3m_key), vix_day, None),
+        ("vol_term_stress", "vix_to_vix3m", "倍",
+         ("gold_snapshot#vix_term_evidence.vix", "gold_snapshot#vix_term_evidence.vix3m"), vix_day, None),
         ("rate_vol_move", "move", "指数点", ("gold_snapshot#" + move_key,), None, None),
         ("credit_hy_oas", "hy_oas_pct", "百分点", ("gold_snapshot#hy_oas_bp",), None, None),
         ("funding_sofr_iorb", "sofr_iorb_bp", "基点", ("gold_snapshot#sofr_iorb_bp",), None, None),
@@ -147,6 +150,8 @@ def _stress_factor_evidence(values, fsci, *, vix_day, vix3m_key, move_key, jpy_d
             "source_selectors": list(selectors), "observed_date": end if values[key] is not None else None,
             "reference_start_date": start if values[key] is not None else None,
             "component_score": fsci["components"].get(factor),
+            **({"source_receipts": {symbol: term_evidence[symbol.lower()] for symbol in cboe.VOL_TERM_SYMBOLS}}
+               if factor == "vol_term_stress" and term_evidence else {}),
             **({"aligned_returns": bond["samples"], "negative_yield_change_proxy": bond["negative_yield_change_proxy"]}
                if factor == "stock_bond_corr_breakdown" else {}),
         }
@@ -227,14 +232,10 @@ def _evaluate_locked(
     # Extract full 7 live FSCI inputs from US/FI panoramic & SSOT snapshots
     # UX2 is a futures settlement, not the Cboe three-month constant-maturity index.
     vix_day = gold.get("vix_10d_window_end")
-    vix3m = safe_float(gold.get("vix3m_close")) if vix_day and gold.get("vix3m_date") == vix_day else None
-    vix3m_key = "gold_snapshot#vix3m_close" if vix3m is not None else "core_klines#idx_VIX3M"
-    if vix3m is None and vix_day:
-        for bar in (series.get("idx_VIX3M") or {}).get("bars") or []:
-            if len(bar) >= 5 and bar[0] == vix_day:
-                vix3m = safe_float(bar[4])
-                break
-    vix_to_vix3m = vix_close / vix3m if vix_close is not None and vix3m and vix3m > 0 else None
+    term_evidence = cboe.snapshot_vol_term_evidence(
+        gold, cutoff_cst=state.get("as_of_cst"), calendar_overrides=state.get("calendar_overrides"),
+    )
+    vix_to_vix3m = term_evidence["vix"]["close"] / term_evidence["vix3m"]["close"] if term_evidence else None
     move_key = "move_index_close"
     move_val = safe_float(gold.get(move_key))
     if move_val is None:
@@ -250,7 +251,7 @@ def _evaluate_locked(
     )
     fsci = macro_alloc_v2.compute_fsci_7factor(**fsci_inputs)
     fsci_evidence = _stress_factor_evidence(
-        fsci_inputs, fsci, vix_day=vix_day, vix3m_key=vix3m_key, move_key=move_key,
+        fsci_inputs, fsci, vix_day=vix_day, term_evidence=term_evidence, move_key=move_key,
         jpy_days=(prior_usdjpy[0] if prior_usdjpy else None, usdjpy_bars[-1][0] if usdjpy_bars else None),
         bond=bond_window,
     )

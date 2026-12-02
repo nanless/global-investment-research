@@ -73,8 +73,10 @@ def _file_signatures(module, captured):
     relative = {f"models_v2/{name}.py" for name in (module, *_TRACK_METHOD_FILES[module])}
     if module == "macro_alloc_v2":
         relative.update({"run_realtime_evaluation.py", "gir_core/observations.py"})
-    if module == "global_all_assets":
+    if module in {"global_all_assets", "us_valuation"}:
         relative.add("fund_observations.py")
+    if module == "fixed_income_valuation":
+        relative.update({"non_equity_credit.py", "non_equity_rates.py"})
     files = {}
     for name in sorted(relative):
         if name not in captured:
@@ -140,6 +142,34 @@ def _coverage_data(panoramic, tracks, market_state, stress):
             us_stocks, "live_sec_filings", "本次模型计入已解析美国证券交易委员会申报的美股公司",
             (us.get("coverage") or {}).get("sec_disclosures_parsed"),
         )
+    qdii = [row for row in us.get("etfs") or [] if row.get("channel") == "境内QDII"]
+    if qdii:
+        rows = [{"code": fund["code"], **(fund.get("premium_input_evidence") or {"basis": "missing"})} for fund in qdii]
+        used = sum(row.get("selected_premium_pct") is not None for row in rows)
+        complete = sum(row.get("selected_premium_pct") is not None and bool(row.get("comparison_receipts")) for row in rows)
+        catalogue = sum(row.get("basis") == "catalogue_iopv" for row in rows)
+        nav = sum(row.get("basis") == "same_day_nav" and bool(row.get("comparison_receipts")) for row in rows)
+        coverage["funds"] = {
+            "label": "美股跨境模型中有截点前成对凭证的境内 QDII 折溢价",
+            "observed": complete, "denominator": len(rows), "rows": rows,
+            "notes": [f"实际计算采用折溢价 {used} 只，其中 {catalogue} 只采用目录记载的同刻参考净值。"
+                      f"有凭证的同日正式单位净值入模 {nav} 只。"
+                      "本项只核这一组实际进入计算的基金与折溢价字段。"],
+        }
+    layer = (tracks.get("fixed_income_panoramic") or {}).get("layer1_sovereign_curves") or {}
+    curve = layer.get("curve_input_evidence") or {}
+    if curve.get("rows"):
+        rows = curve["rows"]
+        direct = sum(row["basis"] == "archive" and bool((row.get("archive_base") or {}).get("known_by_cutoff")) for row in rows)
+        overdue = sum(row["basis"] == "archive" and not bool((row.get("archive_base") or {}).get("known_by_cutoff")) for row in rows)
+        shifted = sum(row["basis"] == "model_shifted" for row in rows)
+        coverage["rates"] = {
+            "label": "曲线拟合中直接采用的截点前同品种、同期限官表值",
+            "observed": direct, "denominator": len(rows), "rows": rows, "derived": curve["derived"],
+            "notes": [f"只核中美国债与美国通胀保值国债（TIPS）的曲线拟合输入。"
+                      f"模型平移 {shifted} 项，另有直接采用的档案值 {overdue} 项缺截点前凭证。"
+                      "信用、现金与外汇仍待单独检查。"],
+        }
     regional = (tracks.get("global_satellites_panoramic") or {}).get("indices") or []
     for family, regions in (("jp_europe", {"jp", "eu"}), ("asia_other", {"tw", "kr", "in", "sa"})):
         coverage[family] = _input_basis([

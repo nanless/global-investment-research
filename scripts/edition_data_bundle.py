@@ -135,6 +135,16 @@ def fetch_ecb_usdjpy_3d_evidence(
     return payload, receipt.as_dict()
 
 
+def fetch_cboe_vol_term_evidence(*, timeout: int = 15) -> dict[str, Any] | None:
+    with ThreadPoolExecutor(max_workers=len(cboe.VOL_TERM_SYMBOLS)) as pool:
+        captures = {symbol: pool.submit(cboe.fetch_cboe_series, symbol, timeout=timeout)
+                    for symbol in cboe.VOL_TERM_SYMBOLS}
+        series, receipts = {}, {}
+        for symbol, work in captures.items():
+            series[symbol], receipts[symbol] = work.result()
+    return cboe.vol_term_evidence(series, receipts)
+
+
 def _fetch_live_providers(
     *,
     trade_date: str | None = None,
@@ -174,6 +184,7 @@ def _fetch_live_providers(
         "ashare_ttm_quotes": {},
         "errors": {},
     }
+    cboe_receipts = {}
     with ThreadPoolExecutor(max_workers=8) as pool:
         futs = {pool.submit(fn): key for key, fn in tasks.items()}
         for fut in as_completed(futs):
@@ -190,6 +201,7 @@ def _fetch_live_providers(
                     }
                 elif group == "cboe":
                     results["cboe_raw"][name] = data
+                    cboe_receipts[name] = receipt
                 elif group == "lbma":
                     results["lbma"][name] = {
                         "latest": data[-1] if data else None,
@@ -217,7 +229,9 @@ def _fetch_live_providers(
             except Exception as exc:  # noqa: BLE001
                 results["errors"][key] = f"{type(exc).__name__}: {str(exc)[:120]}"
 
-    results["vol_surface"] = cboe.compute_vol_surface_regime(results.pop("cboe_raw"))
+    cboe_raw = results.pop("cboe_raw")
+    results["vol_surface"] = cboe.compute_vol_surface_regime(cboe_raw)
+    results[cboe.VIX_TERM_EVIDENCE] = cboe.vol_term_evidence(cboe_raw, cboe_receipts)
     return results
 
 
@@ -375,7 +389,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=REPO_ROOT)
     parser.add_argument("--live", action="store_true", help="Fetch live zero-key FRED/FiscalData/LBMA/Cboe/CFFEX/ECB feeds.")
-    parser.add_argument("--ecb-usdjpy", action="store_true", help="Print only exact ECB 3-day USD/JPY proof JSON for market_state.json.")
+    focus = parser.add_mutually_exclusive_group()
+    focus.add_argument("--ecb-usdjpy", action="store_true", help="Print only exact ECB 3-day USD/JPY proof JSON for market_state.json.")
+    focus.add_argument("--cboe-vol-term", action="store_true", help="Print only the official VIX/VIX3M close pair and actual source receipts.")
     parser.add_argument("--cutoff", type=str, default=None, help="Optional ISO cutoff timestamp with offset for --ecb-usdjpy.")
     parser.add_argument("--timeout", type=int, default=15)
     parser.add_argument("--out", type=Path, default=None, help="Optional file path to write JSON bundle.")
@@ -383,6 +399,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.ecb_usdjpy:
         payload, receipt = fetch_ecb_usdjpy_3d_evidence(args.cutoff, timeout=args.timeout)
         bundle: dict[str, Any] = {**payload, "receipt": receipt}
+    elif args.cboe_vol_term:
+        bundle = {cboe.VIX_TERM_EVIDENCE: fetch_cboe_vol_term_evidence(timeout=args.timeout)}
     else:
         bundle = build_bundle(args.root, include_live_providers=args.live, timeout=args.timeout)
     text = canonical_dumps(bundle, indent=2) + "\n"

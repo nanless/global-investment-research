@@ -6,21 +6,21 @@ from collections import Counter, defaultdict
 from datetime import date, datetime
 from html import escape
 import json
-from math import isfinite
 import re
-from urllib.parse import urlsplit
 
 if __package__:
     from . import edition_research as runs
     from .equity_research_page import stamp, table
     from .gir_core.cas import read_cas_json
     from .gir_core.events import event_record_error, policy_news
+    from .fund_observations import current_fund_evidence as _current_fund_evidence
     from .news_candidates import SOURCE_NAMES
 else:
     import edition_research as runs
     from equity_research_page import stamp, table
     from gir_core.cas import read_cas_json
     from gir_core.events import event_record_error, policy_news
+    from fund_observations import current_fund_evidence as _current_fund_evidence
     from news_candidates import SOURCE_NAMES
 
 
@@ -29,49 +29,6 @@ NEWS_SOURCE_STATES = ("取得线索", "没有符合时窗的线索", "取数失�
 
 def ready(rows, key):
     return f"{sum(r.get(key) is not None for r in rows)} / {len(rows)}"
-
-
-def _received_hosts(sources, cutoff):
-    hosts = set()
-    for entry in sources:
-        if not isinstance(entry, dict):
-            continue
-        try:
-            url = urlsplit(entry.get("url", ""))
-            stamp = datetime.fromisoformat(entry.get("received_at", ""))
-        except (TypeError, ValueError):
-            continue
-        digest = entry.get("response_sha256", "")
-        if (url.scheme == "https" and url.hostname and not url.username and not url.password
-                and stamp.tzinfo is not None and stamp <= cutoff
-                and isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest)):
-            hosts.add(url.hostname)
-    return hosts
-
-
-def _current_fund_evidence(record, cutoff):
-    def price_value(key):
-        value = record.get(key)
-        return type(value) in (int, float) and isfinite(value) and value > 0
-
-    close = "缺少"
-    if price_value("close"):
-        two_sources = len(_received_hosts(record.get("price_sources") or (), cutoff)) >= 2
-        close = "凭证齐" if record.get("quality") == "双渠道收盘相符" and two_sources else "部分"
-    try:
-        nav_day = date.fromisoformat(record["last_nav_date"])
-        target_day = date.fromisoformat(record["day"])
-    except (KeyError, TypeError, ValueError):
-        nav_day = target_day = None
-    if nav_day and nav_day < target_day:
-        nav = "只有旧值"
-    elif price_value("nav"):
-        confirmed = nav_day and nav_day == target_day and _received_hosts(record.get("nav_sources") or (), cutoff)
-        nav = "凭证齐" if confirmed else "部分"
-    else:
-        nav = "缺少"
-    fee = "部分" if re.search(r"\d\s*[%％]", str(record.get("fee"))) else "缺少"
-    return close, nav, fee
 
 
 def render_fund_source_coverage(root, state, records):

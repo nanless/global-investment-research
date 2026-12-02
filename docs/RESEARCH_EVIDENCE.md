@@ -34,6 +34,8 @@
 
 ## 回放与模型成绩
 
+波动率期限因子使用 Cboe 同一观察日的 VIX 与三个月指数 VIX3M 收盘。可用 `python3 scripts/edition_data_bundle.py --cboe-vol-term` 取得两份官源回执和同日读数，常规 `--live` 数据包也提供该凭证。编辑可在下一班黄金快照中填写 `vix_term_evidence`。观察日须与该班采用的 VIX 收盘日相符，两份实际收件均须在当日收盘后且不晚于截点。常规日以纽约时间 16:15 为收盘界点，已登记的美股半日市以 13:15 为界。带日期的旧行情若缺原始收件依据，期限因子仍待核。期货结算价 UX1 与 UX2 继续用于期货期限结构。[Cboe 指数方法](https://cdn.cboe.com/api/global/us_indices/governance/Volatility_Index_Methodology_Selected_SPX_Target_Expected_Volatility_Term_Indices.pdf) · [Cboe 交易日历](https://www.cboe.com/about/hours/us-options/)
+
 - A 股因子历史回放选择不晚于指定截点的完整封存资料。找不到该版本时，接口返回缺资料错误。货币、收益率和公司公告的当期记录都须在各自可用时点之后使用。
 - 其他市场若缺完整封存输入，要在研究中明确所使用的历史重建方法和已知缺口。截断今天下载的历史日线可以回答部分历史比较问题。验证当年投资者实际已知信息时，另需同一时点的收入、公告、指数样本和净值版本。
 - 历史回测和事前登记使用相同预测目标、比较基准、结算口径和损失函数。对新闻增量，可按同一起点比较无新闻、已核新闻、加入事件意外与标的暴露等预测。不同日期各记一次共同的市场环境。

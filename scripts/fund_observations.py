@@ -1,9 +1,10 @@
 """Comparable ETF prices, indicative values and previous NAVs for research and publication."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 import math
 import re
+from urllib.parse import urlsplit
 
 SSE_LOTS = "https://www.sse.com.cn/lawandrules/sselawsrules2025/stocks/exchange/c/c_20260424_10816482.shtml"
 HUABAO_INCOME = "https://www.fsfund.com/fund/511990/fundDetail.shtml"
@@ -59,6 +60,95 @@ def premium_observation(etf, day, cutoff=None):
             or not isinstance(obs.get("source"), str) or not obs["source"].strip() or not obs.get("currency")):
         return None
     return {**obs, "premium_pct": (obs["close"] / obs["iopv"] - 1) * 100}
+
+
+def fund_source_receipts(sources, cutoff, *, not_before=None):
+    receipts = []
+    if cutoff is None or cutoff.tzinfo is None:
+        return receipts
+    for entry in sources:
+        if not isinstance(entry, dict):
+            continue
+        try:
+            url = urlsplit(entry.get("url", ""))
+            stamp = datetime.fromisoformat(entry.get("received_at", ""))
+        except (TypeError, ValueError):
+            continue
+        digest = entry.get("response_sha256", "")
+        if (url.scheme == "https" and url.hostname and not url.username and not url.password
+                and stamp.tzinfo is not None and stamp <= cutoff and (not_before is None or stamp >= not_before)
+                and isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest)):
+            receipts.append({"host": url.hostname, "url": entry["url"],
+                             "received_at": entry["received_at"], "response_sha256": digest})
+    return receipts
+
+
+def _received_hosts(sources, cutoff):
+    return {row["host"] for row in fund_source_receipts(sources, cutoff)}
+
+
+def current_fund_evidence(record, cutoff):
+    close = "缺少"
+    if positive(record.get("close")):
+        two_sources = len(_received_hosts(record.get("price_sources") or (), cutoff)) >= 2
+        close = "凭证齐" if record.get("quality") == "双渠道收盘相符" and two_sources else "部分"
+    try:
+        nav_day = date.fromisoformat(record["last_nav_date"])
+        target_day = date.fromisoformat(record["day"])
+    except (KeyError, TypeError, ValueError):
+        nav_day = target_day = None
+    if nav_day and nav_day < target_day:
+        nav = "只有旧值"
+    elif positive(record.get("nav")):
+        confirmed = nav_day and nav_day == target_day and _received_hosts(record.get("nav_sources") or (), cutoff)
+        nav = "凭证齐" if confirmed else "部分"
+    else:
+        nav = "缺少"
+    fee = "部分" if re.search(r"\d\s*[%％]", str(record.get("fee"))) else "缺少"
+    return close, nav, fee
+
+
+def selected_premium_evidence(record, observation, basis, cutoff):
+    """Retain proof for the exact price and comparison basis selected by the model."""
+    horizon = dated_stamp(cutoff)
+    # This model path is limited to onshore-listed QDII. Without an explicit
+    # instant the inventory values are daily closes of the mainland session.
+    close_at = dated_stamp((observation or {}).get("observed_at")) or dated_stamp(f'{record.get("day")}T15:00:00+08:00')
+    close_receipts = fund_source_receipts(record.get("price_sources") or (), horizon, not_before=close_at) if close_at else []
+    nav_receipts = fund_source_receipts(record.get("nav_sources") or (), horizon, not_before=close_at) if close_at else []
+    close_status, nav_status, _ = current_fund_evidence(
+        {**record, "price_sources": close_receipts, "nav_sources": nav_receipts}, horizon,
+    )
+    if observation:
+        # The inventory receipt only verifies the closing price it actually contains.
+        if not positive(record.get("close")) or not math.isclose(record["close"], observation["close"], abs_tol=0.0005):
+            close_status, close_receipts = "待核", []
+        pair_receipts = fund_source_receipts([{
+            "url": observation.get("source_url") or observation.get("url"),
+            "received_at": observation.get("received_at"),
+            "response_sha256": observation.get("response_sha256"),
+        }], horizon)
+        kind = str(observation.get("source_kind") or "")
+        return {
+            "basis": "catalogue_iopv" if kind == "catalogue_observation" else "dated_iopv",
+            "observation_at": observation["observed_at"], "comparison_value": observation["iopv"],
+            "close_value": observation["close"], "close_receipts": close_receipts, "close_status": close_status,
+            "comparison_receipts": pair_receipts if kind != "catalogue_observation" else [],
+        }
+    selected_nav = basis == "verified_nav"
+    comparable_sources = []
+    if selected_nav and nav_status == "凭证齐" and close_status == "凭证齐":
+        selected = record.get("deviation_pct")
+        calculated = (record["close"] / record["nav"] - 1) * 100
+        if type(selected) in (int, float) and math.isclose(round(selected, 2), round(calculated, 2), abs_tol=0.0001):
+            comparable_sources = nav_receipts
+    return {
+        "basis": "same_day_nav" if selected_nav else "missing",
+        "observation_at": record.get("day"), "close_value": record.get("close"),
+        "close_receipts": close_receipts, "close_status": close_status,
+        "comparison_value": record.get("nav") if selected_nav else None,
+        "comparison_receipts": comparable_sources,
+    }
 
 
 def fund_view(row, day, cutoff=None):

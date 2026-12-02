@@ -9,7 +9,9 @@ import unittest
 
 from scripts import freeze_research_inputs as frozen
 from scripts import run_realtime_evaluation as runtime
+from scripts.fund_observations import premium_observation, selected_premium_evidence
 from scripts.models_v2 import method_cards
+from scripts.models_v2.fixed_income_valuation import _curve_input_row, evaluate_fixed_income_panoramic
 from scripts.site_builder.realtime_eval_panel import render_realtime_eval_panel
 
 
@@ -88,6 +90,68 @@ class RealtimeInputEvidenceTests(unittest.TestCase):
             expected = "".join(f"{name}\0{files[name]}\n" for name in sorted(files))
             self.assertEqual(card["method_source_sha256"], sha256(expected.encode()).hexdigest())
 
+    def test_fund_prices_count_only_when_the_selected_pair_is_reproducible(self):
+        day = "2026-12-02"
+        cutoff = day + "T18:33:00+08:00"
+        observed_at = day + "T15:00:00+08:00"
+        receipt_at = day + "T18:20:00+08:00"
+
+        def receipt(host, when=receipt_at):
+            return {"url": "https://" + host, "received_at": when, "response_sha256": "1" * 64}
+
+        record = {"day": day, "last_nav_date": day, "close": 10, "nav": 10, "deviation_pct": 0,
+                  "quality": "双渠道收盘相符", "price_sources": [receipt("sse.example"), receipt("other.example")],
+                  "nav_sources": [receipt("fund.example")]}
+        nav = selected_premium_evidence(record, None, "verified_nav", cutoff)
+        self.assertEqual(nav["basis"], "same_day_nav")
+        self.assertTrue(nav["comparison_receipts"])
+        altered = selected_premium_evidence({**record, "deviation_pct": 1}, None, "verified_nav", cutoff)
+        self.assertFalse(altered["comparison_receipts"])
+        self.assertFalse(selected_premium_evidence(record, None, "nav_unavailable", cutoff)["comparison_receipts"])
+        stale = selected_premium_evidence({**record, "last_nav_date": "2026-11-30"}, None, "verified_nav", cutoff)
+        self.assertFalse(stale["comparison_receipts"])
+        early = {**record, "nav_sources": [receipt("fund.example", "2026-12-01T18:20:00+08:00")]}
+        self.assertFalse(selected_premium_evidence(early, None, "verified_nav", cutoff)["comparison_receipts"])
+        early["price_sources"] = [receipt("sse.example", day + "T14:59:00+08:00"), receipt("other.example")]
+        self.assertEqual(selected_premium_evidence(early, None, "verified_nav", cutoff)["close_status"], "部分")
+
+        legacy = {"code": "test", "updated_at": day,
+                  "premium_note": "12/02 15:00 官收 10 元，对比同刻参考净值（IOPV）10 元"}
+        obs = premium_observation(legacy, day, cutoff)
+        self.assertEqual(obs["premium_pct"], 0)
+        selected = selected_premium_evidence(record, obs, "same_time_observed_iopv", cutoff)
+        self.assertEqual(selected["basis"], "catalogue_iopv")
+        self.assertEqual(selected["close_status"], "凭证齐")
+        self.assertFalse(selected["comparison_receipts"])
+
+        explicit = {"close": 10, "iopv": 10, "observed_at": observed_at, "iopv_at": observed_at,
+                    "currency": "CNY", "source": "exchange", **receipt("sse.example")}
+        obs = premium_observation({"iopv_observation": explicit}, day, cutoff)
+        self.assertTrue(selected_premium_evidence(record, obs, "same_time_observed_iopv", cutoff)["comparison_receipts"])
+        future = {**explicit, "received_at": day + "T18:34:00+08:00"}
+        self.assertIsNone(premium_observation({"iopv_observation": future}, day, cutoff))
+
+    def test_rate_archive_receipt_and_model_value_are_independent(self):
+        cutoff = "2026-12-02T18:33:00+08:00"
+        base = {"observed_on": "2026-12-02", "yield_pct": 0, "url": "https://example.com",
+                "received_at": "2026-12-02T10:33:00+00:00", "response_sha256": "1" * 64}
+        self.assertTrue(_curve_input_row("cn_2Y", 0, "archive", cutoff, base)["archive_base"]["known_by_cutoff"])
+        early = {**base, "received_at": "2026-12-02T08:59:59+00:00"}
+        self.assertFalse(_curve_input_row("cn_2Y", 0, "archive", cutoff, early)["archive_base"]["known_by_cutoff"])
+        late = {**base, "received_at": "2026-12-02T10:33:01+00:00"}
+        self.assertFalse(_curve_input_row("cn_2Y", 0, "archive", cutoff, late)["archive_base"]["known_by_cutoff"])
+        no_digest = {**base, "response_sha256": "missing"}
+        self.assertFalse(_curve_input_row("cn_2Y", 0, "archive", cutoff, no_digest)["archive_base"]["known_by_cutoff"])
+        shifted = _curve_input_row("cn_2Y", 1, "model_shifted", cutoff, base)
+        self.assertEqual(shifted["used_yield_pct"], 1)
+        self.assertEqual(shifted["archive_base"]["yield_pct"], 0)
+        self.assertTrue(shifted["archive_base"]["known_by_cutoff"])
+
+        with TemporaryDirectory() as path:
+            layer = evaluate_fixed_income_panoramic(Path(path), include_backtest=False)["layer1_sovereign_curves"]
+        self.assertEqual(len(layer["curve_input_evidence"]["rows"]), 24)
+        self.assertFalse(any(r.get("archive_base") for r in layer["curve_input_evidence"]["rows"]))
+
     def test_live_shared_inputs_and_stress_evidence_render_at_normal_entry(self):
         report = runtime.run_evaluation(ROOT, include_backtest=False)
         for path, expected in report["shared_input_sha256"].items():
@@ -102,7 +166,26 @@ class RealtimeInputEvidenceTests(unittest.TestCase):
         self.assertEqual(fx["reference_start_date"], stress["usdjpy_3d_reference_date"])
         bond = report["stress_factor_inputs"]["stock_bond_corr_breakdown"]
         self.assertEqual(bond["aligned_returns"], report["pair_windows"]["stock_bond"]["samples"])
+        cards = {card["family"]: card["factor_coverage"] for card in report["method_cards"]}
+        tracks = report["global_all_assets"]
+        qdii = [r for r in tracks["us_panoramic"]["etfs"] if r["channel"] == "境内QDII"]
+        self.assertEqual(cards["funds"]["denominator"], len(qdii))
+        self.assertEqual({r["code"]: r.get("selected_premium_pct") for r in cards["funds"]["rows"]},
+                         {r["code"]: r["effective_premium_pct"] for r in qdii})
+        for fund in qdii:
+            deduction = fund["return_1y_breakdown"]["iopv_excess_drag_pct"]
+            self.assertEqual(fund["premium_input_evidence"]["return_1y_deduction_pct"],
+                             -deduction if deduction is not None else None)
+        rates = tracks["fixed_income_panoramic"]["layer1_sovereign_curves"]
+        taken = [round(row["used_yield_pct"], 4) for row in cards["rates"]["rows"]]
+        self.assertEqual(taken, rates["cn_curve"]["live_yields_pct"] + rates["us_curve"]["live_yields_pct"]
+                         + rates["us_curve"]["tips_live_yields_pct"])
+        self.assertEqual(cards["rates"]["denominator"], 24)
+        self.assertEqual(cards["rates"]["derived"]["used_yield_pct"], rates["fisher_identity_check"]["live_t10yie_pct"])
+
         html = render_realtime_eval_panel(report)
+        self.assertIn("美股跨境模型中有截点前成对凭证的境内 QDII 折溢价", html)
+        self.assertIn("官表实收到件（北京）", html)
         self.assertIn("本期模型的共享资料与金融压力输入", html)
         self.assertIn("所列方法及因子源码摘要", html)
         self.assertIn("观察日或窗口", html)

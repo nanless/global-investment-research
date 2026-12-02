@@ -3,7 +3,14 @@
 from __future__ import annotations
 
 import html as _html
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
+
+if __package__ and "." in __package__:
+    from ..equity_research_page import stamp, table
+else:
+    from equity_research_page import stamp, table
 
 from .ashare_causal_panel import render_ashare_causal_panel
 from .global_all_asset_panel import render_global_all_asset_panel
@@ -139,6 +146,57 @@ def _render_valuation_inputs(tracks: dict[str, Any]) -> str:
             + "".join(rows) + "</tbody></table></div></details>")
 
 
+def _known_time(value):
+    if not value:
+        return "待核"
+    if "T" not in value:
+        return value
+    try:
+        return stamp(value)
+    except ValueError:
+        return "待核"
+
+
+def _render_card_coverage(family, evidence):
+    rows = evidence.get("rows") or []
+    if family == "funds" and rows:
+        basis = {"catalogue_iopv": "目录同刻参考净值", "dated_iopv": "有时间的参考净值",
+                 "same_day_nav": "同日单位净值", "missing": "待核"}
+        return table(
+            ("基金", "折溢价依据", "报价或估值日（北京）", "入模折溢价", "一年预期回报扣减", "凭证"),
+            ((_esc(r["code"]), _esc(basis[r["basis"]]), _esc(_known_time(r.get("observation_at"))),
+              _fmt_pct(r.get("selected_premium_pct")), _fmt_pct(r.get("return_1y_deduction_pct"), signed=False),
+              _esc("成对凭证齐" if r.get("comparison_receipts")
+                   else "仅收盘凭证齐" if r.get("close_status") == "凭证齐" else "待核"))
+             for r in rows),
+        )
+    if family == "rates" and rows:
+        basis = {"archive": "直接采用官表", "snapshot_anchor": "状态参考值",
+                 "model_shifted": "模型平移", "assumption": "模型假设"}
+        markets = {"cn": "中债国债", "us": "美国国债", "tips": "美国通胀保值国债"}
+        entries = []
+        for row in rows:
+            series, term = row["series"].split("_", 1)
+            term_label = term[:-1] + ("个月" if term.endswith("M") else "年")
+            base = row.get("archive_base") or {}
+            receipt = base.get("received_at")
+            timing = "待核"
+            if receipt:
+                prefix = "截点前 " if base.get("known_by_cutoff") else "截点前待核 "
+                timing = prefix + _known_time(receipt)
+            url = base.get("url")
+            source = f'<a href="{_esc(url)}">官表</a>' if isinstance(url, str) and url.startswith("https://") else "待核"
+            entries.append((_esc(f"{markets[series]} {term_label}"), _fmt_pct(row["used_yield_pct"], signed=False, digits=4),
+                            _esc(basis[row["basis"]]), _fmt_pct(base.get("yield_pct"), signed=False, digits=4),
+                            _esc(base.get("observed_on") or "待核"), _esc(timing), source))
+        spread = evidence["derived"]
+        return table(("曲线期限", "进入拟合的收益率", "模型取值", "官表基底", "官表观察日", "官表实收到件（北京）", "官表来源"), entries) + (
+            '<p>美国 10 年通胀补偿率由模型采用的名义收益率减去实际收益率。'
+            f'本次差值为 {_fmt_pct(spread["used_yield_pct"], signed=False, digits=4)}，单独列示。</p>'
+        )
+    return ""
+
+
 def _input_proof(report: dict[str, Any], labels: dict[str, str]) -> str:
     shared = report.get("shared_input_sha256") or {}
     frozen = report.get("frozen_input_comparison") or {}
@@ -171,8 +229,8 @@ def _input_proof(report: dict[str, Any], labels: dict[str, str]) -> str:
     parts.append('</ul><p>' + _esc(frozen_status) + '</p>')
     source_labels = {
         "gold_snapshot#vix_close": "黄金快照 VIX 收盘",
-        "gold_snapshot#vix3m_close": "黄金快照三个月波动率",
-        "core_klines#idx_VIX3M": "核心行情三个月波动率",
+        "gold_snapshot#vix_term_evidence.vix": "Cboe VIX 收盘",
+        "gold_snapshot#vix_term_evidence.vix3m": "Cboe VIX3M 收盘",
         "gold_snapshot#move_index_close": "黄金快照美债波动率收盘",
         "gold_snapshot#move_index": "黄金快照美债波动率参考值",
         "gold_snapshot#hy_oas_bp": "黄金快照高收益债利差（原单位为基点）",
@@ -193,6 +251,12 @@ def _input_proof(report: dict[str, Any], labels: dict[str, str]) -> str:
             if start := entry.get("reference_start_date"):
                 date = f"{start} 至 {date}"
             source = "、".join(source_labels.get(key, "已登记资料") for key in entry["source_selectors"])
+            if receipts := entry.get("source_receipts"):
+                times = []
+                for symbol, receipt in receipts.items():
+                    received = datetime.fromisoformat(receipt["received_at"]).astimezone(ZoneInfo("Asia/Shanghai"))
+                    times.append(f"{symbol} {received:%Y-%m-%d %H:%M:%S}")
+                source += "。北京收件 " + "、".join(times)
             if entry.get("negative_yield_change_proxy"):
                 source += "。债券侧用收益率负变动代理"
             score = entry.get("component_score")
@@ -343,7 +407,7 @@ def render_realtime_eval_panel(
                 f'<details><summary>{_esc(card["name"])} · {_esc(state)}</summary>'
                 f'<p>{_esc(card["target"])} {_esc(card["baseline"])}</p>'
                 f'<p>方法使用{_esc(card["inputs"])}。{_esc(card["limits"])}</p>'
-                f'<p>{_esc(status)}</p>{method}</details>'
+                f'<p>{_esc(status)}</p>{_render_card_coverage(card["family"], evidence or {})}{method}</details>'
             )
         if cards:
             method_card += '<details><summary>各类资产的方法与判断边界</summary>' + "".join(cards) + '</details>'

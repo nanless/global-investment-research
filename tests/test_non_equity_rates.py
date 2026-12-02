@@ -1,5 +1,7 @@
 import copy
+import csv
 import gzip
+import io
 import math
 import shutil
 from datetime import datetime, date, timedelta, timezone
@@ -9,6 +11,9 @@ import tempfile
 import unittest
 
 from scripts import non_equity_rates as rates
+
+ECB_RECEIPT = "c38c96bccb1195f70c292f7e9d8ff9ceec949e521b262f4d64111addaecc4ef5"
+ECB_RECEIPT_DIR = Path("settlements/20261202T174122.803205Z")
 
 
 class NonEquityRatesTests(unittest.TestCase):
@@ -271,7 +276,7 @@ class NonEquityRatesTests(unittest.TestCase):
             self.assertEqual(
                 (early["registered"], early["scored"], early["pending"]), (41, 0, 41)
             )
-            late = rates.forward_results(root)
+            late = rates.forward_results(root, published)
             self.assertEqual(late["by_window"]["nowcast"]["registered"], 25)
             self.assertEqual(late["by_window"]["full_session"]["registered"], 16)
             self.assertEqual(late["nowcast_scored"], 1)
@@ -310,6 +315,163 @@ class NonEquityRatesTests(unittest.TestCase):
         self.assertNotEqual(
             next(r for r in report["rows"] if r["id"] == "DR001")["value"], 1.285
         )
+
+    def test_ecb_target_receipt_only_scores_its_original_nowcasts(self):
+        d = rates.ROOT / rates.DIR
+        receipt = rates.read_manifest(d / ECB_RECEIPT_DIR, ECB_RECEIPT)
+        raw = rates.read_payloads(d, receipt)["ecb"]
+        source = receipt["sources"]["ecb"]
+        target = "2026-12-02"
+        base = "2026-12-01"
+        at = datetime.fromisoformat(receipt["captured_at"])
+        self.assertEqual(at.isoformat(), "2026-12-03T01:41:22.803205+08:00")
+        self.assertEqual(source["received_at"], at.isoformat())
+        self.assertGreaterEqual(at.astimezone(rates.EU).hour, 16)
+        self.assertEqual(at.astimezone(rates.EU).date().isoformat(), target)
+        before_receipt = at - timedelta(microseconds=1)
+        early = rates.forward_results(rates.ROOT, before_receipt)
+        late = rates.forward_results(rates.ROOT, at)
+        self.assertEqual(early["registered"], late["registered"])
+        self.assertEqual(
+            early["by_window"]["full_session"], late["by_window"]["full_session"]
+        )
+        ecb = {
+            (row["CURRENCY"], row["TIME_PERIOD"]): float(row["OBS_VALUE"])
+            for row in csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+        }
+        self.assertEqual((len(ecb), {day for _, day in ecb}), (20, {base, target}))
+        changed = []
+        self.assertEqual(len(early["rows"]), len(late["rows"]))
+        for old, new in zip(early["rows"], late["rows"]):
+            if old == new:
+                continue
+            changed.append(new["id"])
+            self.assertIsNone(old["settlement"])
+            self.assertEqual({**new, "settlement": None}, old)
+            self.assertEqual(
+                new["registration_sha256"], receipt["settlement_only"]["registration_sha256"]
+            )
+            self.assertEqual(new["forecast_window"]["kind"], "nowcast")
+            self.assertEqual(new["forecast"]["base_date"], base)
+            self.assertEqual(new["forecast"]["target_date"], target)
+            pair = new["id"].removeprefix("fx_")
+
+            def cross(day):
+                usd = ecb["USD", day]
+                if pair == "EURUSD":
+                    return usd
+                if pair.endswith("USD"):
+                    return usd / ecb[pair[:3], day]
+                return ecb[pair[3:], day] / usd
+
+            outcome = new["settlement"]
+            self.assertEqual(outcome["status"], "已计分")
+            self.assertEqual(outcome["next_observed_date"], target)
+            self.assertEqual(outcome["source_received_at"], source["received_at"])
+            self.assertEqual(outcome["source_url"], source["url"])
+            self.assertEqual(outcome["evidence_sha256"], ECB_RECEIPT)
+            self.assertEqual(outcome["unit"], "对数变动基点")
+            self.assertAlmostEqual(cross(base), new["forecast"]["base_value"])
+            self.assertAlmostEqual(cross(target), outcome["observed_value"])
+            actual = 10000 * math.log(cross(target) / cross(base))
+            self.assertAlmostEqual(outcome["actual_change"], actual)
+            self.assertAlmostEqual(
+                outcome["model_squared_error"], (new["forecast"]["model_change"] - actual) ** 2
+            )
+            self.assertAlmostEqual(outcome["baseline_squared_error"], actual ** 2)
+        self.assertEqual(len(changed), 10)
+        self.assertCountEqual(changed, receipt["settlement_only"]["instruments"])
+        self.assertEqual(late["nowcast_scored"] - early["nowcast_scored"], 10)
+        self.assertEqual(
+            rates.load_verified(rates.ROOT, at), rates.load_verified(rates.ROOT, before_receipt)
+        )
+
+    def test_ecb_settlement_rejects_unit_and_scale_mismatches(self):
+        d = rates.ROOT / rates.DIR
+        receipt = rates.read_manifest(d / ECB_RECEIPT_DIR, ECB_RECEIPT)
+        raw = rates.read_payloads(d, receipt)["ecb"]
+        records = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+        row = next(row for row in records if row["TIME_PERIOD"] == "2026-12-02")
+        for changed in ({**row, "UNIT": "EUR"}, {**row, "UNIT_MULT": "2"}):
+            csv_output = io.StringIO()
+            writer = csv.DictWriter(csv_output, records.fieldnames)
+            writer.writeheader()
+            writer.writerow(changed)
+            with self.assertRaisesRegex(ValueError, "单位或倍率"):
+                rates.read_sources(receipt, {"ecb": csv_output.getvalue().encode()})
+
+    def test_target_receipt_cannot_substitute_a_later_day_or_register(self):
+        d = rates.ROOT / rates.DIR
+        receipt = rates.read_manifest(d / ECB_RECEIPT_DIR, ECB_RECEIPT)
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            directory = root / rates.DIR
+            shutil.copytree(d, directory)
+            original = directory / ECB_RECEIPT_DIR / (ECB_RECEIPT + ".json")
+            original.unlink()
+            before = rates.forward_results(root)
+
+            def install(doc):
+                body = rates.encoded(doc)
+                path = original.with_name(rates.sha(body) + ".json")
+                path.write_bytes(body)
+                return path
+
+            wrong_target = copy.deepcopy(receipt)
+            wrong_target["settlement_only"]["target_date"] = "2026-12-03"
+            path = install(wrong_target)
+            self.assertEqual(rates.forward_results(root), before)
+            path.unlink()
+
+            too_soon = copy.deepcopy(receipt)
+            too_soon["sources"]["ecb"]["received_at"] = "2026-12-02T15:59:59+01:00"
+            path = install(too_soon)
+            self.assertEqual(rates.forward_results(root), before)
+            path.unlink()
+
+            wrong_registration = copy.deepcopy(receipt)
+            wrong_registration["settlement_only"]["registration_sha256"] = "a" * 64
+            path = install(wrong_registration)
+            self.assertEqual(rates.forward_results(root), before)
+            path.unlink()
+
+            install({**receipt, "frozen_forecasts": {}})
+            with self.assertRaisesRegex(ValueError, "独立到期凭证"):
+                rates.forward_results(root)
+
+    def test_future_corruption_cannot_break_earlier_rates_replay(self):
+        d = rates.ROOT / rates.DIR
+        receipt = rates.read_manifest(d / ECB_RECEIPT_DIR, ECB_RECEIPT)
+        at = datetime.fromisoformat(receipt["captured_at"])
+        before = at - timedelta(microseconds=1)
+        expected = rates.forward_results(rates.ROOT, before)
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            directory = root / rates.DIR
+            shutil.copytree(d, directory)
+            path = directory / ECB_RECEIPT_DIR / (ECB_RECEIPT + ".json")
+            original = path.read_bytes()
+            path.write_bytes(b"{}")
+            self.assertEqual(rates.forward_results(root, before), expected)
+            with self.assertRaisesRegex(ValueError, "摘要不符"):
+                rates.forward_results(root, at)
+
+            path.write_bytes(original)
+            raw_path = directory / "raw" / (receipt["sources"]["ecb"]["sha256"] + ".gz")
+            raw = raw_path.read_bytes()
+            raw_path.write_bytes(gzip.compress(b"changed source", mtime=0))
+            self.assertEqual(rates.forward_results(root, before), expected)
+            with self.assertRaisesRegex(ValueError, "内容与摘要不符"):
+                rates.forward_results(root, at)
+            raw_path.write_bytes(raw)
+
+            later = at + timedelta(hours=1)
+            later_name = later.astimezone(timezone.utc).strftime(rates.SETTLEMENT_TIME_FORMAT)
+            renamed = path.parent.with_name(later_name)
+            path.parent.rename(renamed)
+            self.assertEqual(rates.forward_results(root, at), expected)
+            with self.assertRaisesRegex(ValueError, "路径与收件时间不同"):
+                rates.forward_results(root, later)
 
 
 if __name__ == "__main__":

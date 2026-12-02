@@ -1013,6 +1013,11 @@ def _evaluate_us_etfs(
                 "effective_premium_pct": meta.get("effective_premium_pct"),
                 "iopv_source": meta.get("iopv_source"),
                 "iopv_observation": meta.get("iopv_observation"),
+                **({"premium_input_evidence": {
+                    **meta["premium_input_evidence"],
+                    "selected_premium_pct": eff_prem,
+                    "return_1y_deduction_pct": round(iopv_excess_drag_pct, 2) if premium_available else None,
+                }} if is_qdii and meta.get("premium_input_evidence") else {}),
                 "halt_active": halt_active,
                 "fee_pct": round(ter_pct, 3),
                 "div_yield_pct": round(div_yield, 2),

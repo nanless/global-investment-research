@@ -639,10 +639,25 @@ def extract_fixed_income_signals(
     dr001 = float(_first_not_none(_latest_val(rate_series.get("DR001")), _safe_float(cn_rates_state.get("dr001_pct")), 1.282))
     dr007 = float(_first_not_none(_latest_val(rate_series.get("DR007")), 1.4262))
 
-    us2y = float(_first_not_none(_safe_float(gold_snap.get("us2y_pct")), _latest_val(rate_series.get("us_2Y")), 4.69))
-    us10y = float(_first_not_none(_safe_float(gold_snap.get("us10y_pct")), _latest_val(rate_series.get("us_10Y")), 4.94))
-    us30y = float(_first_not_none(_safe_float(gold_snap.get("us30y_pct")), _latest_val(rate_series.get("us_30Y")), 5.33))
-    dfii10 = float(_first_not_none(_safe_float(gold_snap.get("dfii10_live_pct")), _latest_val(rate_series.get("tips_10Y")), 2.79))
+    anchor_sources = {}
+
+    def us_anchor(series, field, default):
+        snapshot = _safe_float(gold_snap.get(field))
+        if snapshot is not None:
+            anchor_sources[series] = {"basis": "snapshot_anchor", "field": f"黄金状态 {field}"}
+            return float(snapshot)
+        values = rate_series.get(series) or {}
+        archive = _latest_val(values)
+        if archive is not None:
+            anchor_sources[series] = {"basis": "archive"}
+            return float(archive)
+        anchor_sources[series] = {"basis": "assumption"}
+        return float(default)
+
+    us2y = us_anchor("us_2Y", "us2y_pct", 4.69)
+    us10y = us_anchor("us_10Y", "us10y_pct", 4.94)
+    us30y = us_anchor("us_30Y", "us30y_pct", 5.33)
+    dfii10 = us_anchor("tips_10Y", "dfii10_live_pct", 2.79)
     t10yie = float(_first_not_none(_safe_float(gold_snap.get("t10yie_live_pct")), round(us10y - dfii10, 4)))
     effr = float(_first_not_none(_safe_float(gold_snap.get("effr_pct")), _latest_val(rate_series.get("effr")), 3.88))
     sofr = float(_first_not_none(_safe_float(gold_snap.get("sofr_pct")), _latest_val(rate_series.get("sofr")), 3.98))
@@ -1022,6 +1037,8 @@ def extract_fixed_income_signals(
 
     return {
         "as_of_date": as_of_date.isoformat(),
+        "input_cutoff_cst": market_state.get("as_of_cst"),
+        "curve_anchor_sources": anchor_sources,
         "edition_id": str(market_state.get("edition_id") or gold_snap.get("edition_id") or ""),
         "gold_locked": gold_locked,
         "node_count": len(FIXED_INCOME_NODES),

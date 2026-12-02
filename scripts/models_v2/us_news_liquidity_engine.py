@@ -30,11 +30,11 @@ import re
 from typing import Any
 
 if __package__ and "." in __package__:
-    from ..fund_observations import premium_observation
+    from ..fund_observations import premium_observation, selected_premium_evidence
     from ..providers import cboe
     from ..providers.us_fundamentals import classify_sec_form
 else:  # pragma: no cover - script-dir top-level import
-    from fund_observations import premium_observation
+    from fund_observations import premium_observation, selected_premium_evidence
     from providers import cboe
     from providers.us_fundamentals import classify_sec_form
 if "." in __package__:
@@ -221,6 +221,9 @@ def _read_cas_latest(folder: Path) -> dict[str, Any] | None:
 def compute_us_vol_surface_state(
     gold_snapshot: dict[str, Any],
     core_klines: dict[str, Any],
+    *,
+    cutoff_cst: str | None = None,
+    calendar_overrides: list[dict] | None = None,
 ) -> dict[str, Any]:
     """Compute Cboe volatility surface regime via `providers.cboe.compute_vol_surface_regime` + futures curve."""
     series = core_klines.get("series") or {}
@@ -235,17 +238,21 @@ def compute_us_vol_surface_state(
     vix_10d_peak = _safe_float(gold_snapshot.get("vix_10d_peak_close"))
     vix_10d_peak_intraday = _safe_float(gold_snapshot.get("vix_10d_peak_intraday"))
 
-    # Synthesize Cboe series_map (use UX2 as VIX3M proxy only if VIX3M series absent, while clearly tagging!)
+    # The cash-index term structure and futures curve retain separate instruments.
     series_map: dict[str, list[tuple[str, float]]] = {}
-    if vix_pts:
+    term_evidence = cboe.snapshot_vol_term_evidence(
+        gold_snapshot, cutoff_cst=cutoff_cst, calendar_overrides=calendar_overrides,
+    )
+    if term_evidence:
+        as_of_vix = term_evidence["observation_date"]
+        series_map = {symbol: [(as_of_vix, term_evidence[symbol.lower()]["close"])]
+                      for symbol in cboe.VOL_TERM_SYMBOLS}
+    elif vix_pts:
         series_map["VIX"] = vix_pts
     elif vix_spot is not None:
         series_map["VIX"] = [(as_of_vix or "latest", vix_spot)]
     if skew is not None:
         series_map["SKEW"] = [(as_of_vix or "latest", skew)]
-    if ux2 is not None:
-        series_map["VIX3M"] = [(as_of_vix or "latest", ux2)]
-
     base_regime = cboe.compute_vol_surface_regime(series_map)
     ux1_minus_ux2 = round(ux1 - ux2, 4) if (ux1 is not None and ux2 is not None) else None
     futures_backwardation = bool(ux1 is not None and ux2 is not None and ux1 > ux2)
@@ -498,7 +505,10 @@ def extract_us_quant_signals(
     )
 
     # 6. Ring 2: Cboe Vol Surface & Gamma Structure
-    vol_surface = compute_us_vol_surface_state(gold_snapshot, core_klines)
+    vol_surface = compute_us_vol_surface_state(
+        gold_snapshot, core_klines, cutoff_cst=market_state.get("as_of_cst"),
+        calendar_overrides=market_state.get("calendar_overrides"),
+    )
     vix = vol_surface.get("vix")
     vol_stress = 0.0
     vol_notes: list[str] = []
@@ -1254,6 +1264,9 @@ def extract_us_etf_inventory_shocks(
             "gold_locked": is_gold_locked,
             "new_buy_allowed": (not is_gold_locked),
         }
+
+        if is_qdii:
+            etf_meta[code]["premium_input_evidence"] = selected_premium_evidence(inv, observed, iopv_source, cutoff)
 
         # Emit QDII / high-premium / active-halt direct shock ONCE (zero double-counting; honest copy!)
         if is_qdii and effective_prem_pct is not None:

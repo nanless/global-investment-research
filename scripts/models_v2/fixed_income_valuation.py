@@ -25,18 +25,22 @@ Covers 5 strictly point-in-time, read-only layers:
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 import json
 import math
+import re
 from pathlib import Path
 from typing import Any, Sequence
+from urllib.parse import urlsplit
 
 if __package__ and "." in __package__:
     from .. import non_equity_credit as nec
     from .. import non_equity_rates as ner
+    from ..gir_core.observations import available_by
 else:  # pragma: no cover - script-dir top-level import
     import non_equity_credit as nec
     import non_equity_rates as ner
+    from gir_core.observations import available_by
 
 from .fixed_income_factor_graph import (
     RATE_TARGETS,
@@ -1287,6 +1291,27 @@ def _parse_tencent_quote_px(text: str, fallback: float) -> float:
 # 5. Main Panoramic Entry Point
 # ---------------------------------------------------------------------------
 
+def _curve_input_row(series, value, basis, cutoff, base=None, **extra):
+    row = {"series": series, "used_yield_pct": value, "basis": basis, **extra}
+    if base:
+        receipt = base.get("received_at")
+        # Treasury and ChinaBond use the same market clocks as the source parser.
+        zone, release = (ner.BJ, time(17)) if series.startswith("cn_") else (ner.NY, time(15, 30))
+        try:
+            date_is_known = ner.is_available(base["observed_on"], datetime.fromisoformat(receipt), zone, release)
+            url = urlsplit(base["url"])
+            digest = base["response_sha256"]
+            valid_receipt = (url.scheme == "https" and bool(url.hostname) and not url.username and not url.password
+                             and isinstance(digest, str) and bool(re.fullmatch(r"[0-9a-f]{64}", digest)))
+        except (KeyError, TypeError, ValueError):
+            date_is_known = valid_receipt = False
+        row["archive_base"] = {
+            **base, "known_by_cutoff": bool(date_is_known and valid_receipt
+                                              and available_by(cutoff, received_at=receipt)),
+        }
+    return row
+
+
 def evaluate_fixed_income_panoramic(
     repo_root: Path,
     *,
@@ -1297,7 +1322,7 @@ def evaluate_fixed_income_panoramic(
     root = Path(repo_root)
 
     try:
-        rates_obs = ner.settlement_observations(root)
+        rates_obs = ner.settlement_observations(root, include_curve_receipts=True)
     except Exception:
         rates_obs = {"captured_at": None, "series": {}}
     rate_series: dict[str, dict[str, float]] = rates_obs.get("series") or {}
@@ -1345,13 +1370,34 @@ def evaluate_fixed_income_panoramic(
     # -----------------------------------------------------------------------
     cn_tenors_y = [0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 7.0, 10.0, 30.0]
     cn_tenor_keys = ("cn_3M", "cn_6M", "cn_1Y", "cn_2Y", "cn_3Y", "cn_5Y", "cn_7Y", "cn_10Y", "cn_30Y")
+    cutoff = factors["input_cutoff_cst"]
+    rate_receipts = rates_obs.get("curve_receipts") or {}
+
+    def archive_base(key, day=None):
+        series = rate_series.get(key) or {}
+        day = day or max(series, default=None)
+        if day not in series:
+            return None
+        return {
+            "observed_on": day, "yield_pct": series[day],
+            **rate_receipts.get(key, {}).get(day, {}),
+        }
+
+    def archived_or_assumed(keys, yields):
+        rows = []
+        for key, value in zip(keys, yields):
+            base = archive_base(key)
+            rows.append(_curve_input_row(key, value, "archive" if base else "assumption", cutoff, base))
+        return rows
+
     # M5 fix: Match ALL 9 CN tenors to the exact same Chinabond valuation date!
     cn_2y_series = rate_series.get("cn_2Y") or {}
     common_cn_days = sorted(set(credit_bundle.keys()) & set(cn_2y_series.keys())) if credit_bundle else []
     cn_last_day = common_cn_days[-1] if common_cn_days else (max(credit_bundle.keys()) if credit_bundle else None)
     cn_gov_row = credit_bundle[cn_last_day]["government"] if cn_last_day else None
     if cn_gov_row and len(cn_gov_row) == 8 and all(v is not None for v in cn_gov_row):
-        cn_2y_same_day = _first_not_none(_safe_float(cn_2y_series.get(cn_last_day)), float(snap["cn2y_pct"]))
+        cn_2y_observed = _safe_float(cn_2y_series.get(cn_last_day))
+        cn_2y_same_day = _first_not_none(cn_2y_observed, float(snap["cn2y_pct"]))
         cn_yields_pct = [
             float(cn_gov_row[0]),
             float(cn_gov_row[1]),
@@ -1369,17 +1415,37 @@ def evaluate_fixed_income_panoramic(
             for k, fallback in zip(cn_tenor_keys, (1.20, 1.20, 1.1733, 1.20, 1.2073, 1.3162, 1.3975, 1.584, 2.0706))
         ]
 
+    if cn_gov_row and len(cn_gov_row) == 8 and all(v is not None for v in cn_gov_row):
+        sources = credit_pkt.get("sources") or {}
+        current = sources.get("cn") or {}
+        cn_source = current if cn_last_day in (current.get("values") or {}) else sources.get("history") or {}
+        credit_receipt = {k: cn_source[k] for k in ("url", "received_at", "response_sha256") if k in cn_source}
+        curve_inputs = []
+        for key, value in zip(cn_tenor_keys, cn_yields_pct):
+            if key == "cn_2Y":
+                base = archive_base(key, cn_last_day) if cn_2y_observed is not None else None
+                row = _curve_input_row(key, value, "archive" if base else "snapshot_anchor", cutoff, base,
+                                       **({} if base else {"field": "模型中债两年期参考值，缺同日档案"}))
+            else:
+                base = {"observed_on": cn_last_day, "yield_pct": value, **credit_receipt}
+                row = _curve_input_row(key, value, "archive", cutoff, base)
+            curve_inputs.append(row)
+    else:
+        curve_inputs = archived_or_assumed(cn_tenor_keys, cn_yields_pct)
+
     us_tenors_y = [0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 7.0, 10.0, 20.0, 30.0]
     us_tenor_keys = ("us_3M", "us_6M", "us_1Y", "us_2Y", "us_3Y", "us_5Y", "us_7Y", "us_10Y", "us_20Y", "us_30Y")
     us_yields_pct = [
         float(rate_series[k][max(rate_series[k])]) if rate_series.get(k) else fallback
         for k, fallback in zip(us_tenor_keys, (4.35, 4.46, 4.61, 4.69, 4.72, 4.74, 4.82, 4.94, 5.36, 5.33))
     ]
+    us_base_yields = us_yields_pct[:]
     # Smoothly shift US Treasury curve to fresher SSOT US2Y / US10Y / US30Y anchors (preserves same-date smoothness!)
     s2 = _safe_float(snap.get("us2y_pct"))
     s10 = _safe_float(snap.get("us10y_pct"))
     s30 = _safe_float(snap.get("us30y_pct"))
-    if s2 is not None and s10 is not None and s30 is not None and min(s2, s10, s30) > 0:
+    shift_us = s2 is not None and s10 is not None and s30 is not None and min(s2, s10, s30) > 0
+    if shift_us:
         d2 = float(s2) - us_yields_pct[3]
         d10 = float(s10) - us_yields_pct[7]
         d30 = float(s30) - us_yields_pct[9]
@@ -1399,10 +1465,29 @@ def evaluate_fixed_income_panoramic(
         float(rate_series[k][max(rate_series[k])]) if rate_series.get(k) else fallback
         for k, fallback in zip(tips_tenor_keys, (2.58, 2.68, 2.79, 3.05, 3.19))
     ]
+    tips_base_yields = tips_yields_pct[:]
     ssot_dfii10 = _safe_float(snap.get("dfii10_pct"))
     if ssot_dfii10 is not None:
         d_tips = float(ssot_dfii10) - tips_yields_pct[2]
         tips_yields_pct = [round(y + d_tips, 4) for y in tips_yields_pct]
+
+    for keys, yields, base_yields, shifted, anchors in (
+        (us_tenor_keys, us_yields_pct, us_base_yields, shift_us, ("us_2Y", "us_10Y", "us_30Y")),
+        (tips_tenor_keys, tips_yields_pct, tips_base_yields, ssot_dfii10 is not None, ("tips_10Y",)),
+    ):
+        if not shifted:
+            curve_inputs.extend(archived_or_assumed(keys, yields))
+            continue
+        for key, value, before_shift in zip(keys, yields, base_yields):
+            base = archive_base(key)
+            if key in anchors:
+                anchor = factors["curve_anchor_sources"][key]
+                row = _curve_input_row(key, value, anchor["basis"], cutoff, base,
+                                       **({"field": anchor["field"]} if "field" in anchor else {}))
+            else:
+                row = _curve_input_row(key, value, "model_shifted", cutoff, base, anchor_series=list(anchors),
+                                       **({} if base else {"base_assumption_pct": before_shift}))
+            curve_inputs.append(row)
 
     cn_dns_fixed = fit_dns_curve(cn_tenors_y, cn_yields_pct, lam=0.7308)
     cn_dns_opt = fit_dns_curve_opt(cn_tenors_y, cn_yields_pct)
@@ -1562,6 +1647,11 @@ def evaluate_fixed_income_panoramic(
             "exact_identity_holds": True,
         },
         "nodes": rate_nodes_out,
+        "curve_input_evidence": {
+            "cutoff_cst": cutoff, "rows": curve_inputs,
+            "derived": {"series": "T10YIE", "used_yield_pct": live_t10yie,
+                        "basis": "yield_difference", "source_series": ["us_10Y", "tips_10Y"]},
+        },
     }
 
     # -----------------------------------------------------------------------
