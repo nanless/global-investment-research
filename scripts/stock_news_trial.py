@@ -11,8 +11,10 @@ from statistics import NormalDist, mean, stdev
 from urllib.parse import urlsplit
 
 if __package__:
+    from . import equity_trial_clock
     from .gir_core import events as event_evidence
 else:
+    import equity_trial_clock
     from gir_core import events as event_evidence
 
 
@@ -45,6 +47,19 @@ PROTOCOL = {
     "coverage": "no unexplained or unscored predictions within the final holdout date interval",
     "abstention": "missing executable closes, dated source, matched outcome or adequate holdout",
 }
+
+
+STRICT_US_PROTOCOL = {
+    **PROTOCOL,
+    "version": "issuer-news-us-before-overnight-v1",
+    "scope": "absolute stock direction in the U.S. strict registration window; one-session diagnostic and five-session evaluation",
+    "uncertainty": "fixed holdout; circular moving blocks of forecast dates, length ceil(n^(1/3)); Bonferroni 2 groups",
+    "family_size": 2,
+}
+
+
+def protocol_for_clock(clock_version):
+    return STRICT_US_PROTOCOL if clock_version == equity_trial_clock.STRICT_US_CLOCK_VERSION else PROTOCOL
 
 
 def eligible_events(calendar, timestamp):
@@ -129,24 +144,38 @@ def report(batches, packets):
     excluded = Counter()
     excluded_dates = defaultdict(Counter)
     issued = Counter()
+    def has_registered_protocol(batch):
+        expected = protocol_for_clock(batch.get("clock_version", 1))
+        return batch.get("experiment", {}).get("protocol") == expected
+
+    split_us = any(
+        has_registered_protocol(batch)
+        and equity_trial_clock.us_issue_window(batch) == equity_trial_clock.US_CLOCK_STRICT
+        for batch in batches.values()
+    )
+
+    def group_for(batch, row):
+        window = equity_trial_clock.us_issue_window(batch) if split_us else ""
+        return batch["method_version"], batch["market"], row["horizon"], window
+
     for batch in batches.values():
-        if batch.get("experiment", {}).get("protocol") != PROTOCOL:
+        if not has_registered_protocol(batch):
             continue
         for row in batch["rows"]:
             if row.get("news_trial"):
-                group = batch["method_version"], batch["market"], row["horizon"]
+                group = group_for(batch, row)
                 outstanding[group][batch["origin"]] += 1
                 issued[group] += 1
     for packet in packets.values():
         batch = batches[packet["batch_sha256"]]
-        if batch.get("experiment", {}).get("protocol") != PROTOCOL:
+        if not has_registered_protocol(batch):
             continue
         for item in packet["outcomes"]:
             row = batch["rows"][item["row"]]
             forecast = row.get("news_trial")
             if not forecast:
                 continue
-            group = batch["method_version"], batch["market"], row["horizon"]
+            group = group_for(batch, row)
             outstanding[group][batch["origin"]] -= 1
             if item.get("status") != "已结算":
                 excluded[group] += 1
@@ -169,7 +198,11 @@ def report(batches, packets):
             grouped[group][batch["origin"]].append((item["end"], losses, net_gain, bool(forecast["event_ids"]), regime, net_returns))
     groups = []
     for group in sorted(issued):
-        version, market, horizon = group
+        version, market, horizon, us_window = group
+        # A new time window has its own fixed testing family. It cannot
+        # change the previous protocol's pilot and holdout sample sizes.
+        protocol = STRICT_US_PROTOCOL if us_window == equity_trial_clock.US_CLOCK_STRICT else PROTOCOL
+        family_size = protocol["family_size"]
         dates = grouped[group]
         # Never advance a fixed holdout past an unresolved earlier cross-section.
         pending_dates = [day for day, n in outstanding[group].items() if n]
@@ -200,7 +233,7 @@ def report(batches, packets):
         minimum = PROTOCOL["minimum_gain"]
         def gain(day):
             return day[1]["price_and_earnings"] - day[1]["news_and_surprise"]
-        z = NormalDist().inv_cdf(1 - PROTOCOL["alpha"] / PROTOCOL["family_size"])
+        z = NormalDist().inv_cdf(1 - PROTOCOL["alpha"] / family_size)
         required = None
         held = []
         event_dates = [i for i, (_, values) in enumerate(independent) if values["has_event"]]
@@ -227,7 +260,7 @@ def report(batches, packets):
                         start = rng.randrange(n)
                         total += sums[start + min(block, n - offset)] - sums[start]
                     samples.append(total / n)
-                return sorted(samples)[int(len(samples) * PROTOCOL["alpha"] / PROTOCOL["family_size"])]
+                return sorted(samples)[int(len(samples) * PROTOCOL["alpha"] / family_size)]
             bounds["brier_gain"] = lower(list(map(gain, held)))
             for control in ("shuffled", "reversed"):
                 bounds[control] = lower([x[1][control] - x[1]["news_and_surprise"] for x in held])
@@ -247,6 +280,7 @@ def report(batches, packets):
         groups.append({
             "issued_rows": issued[group], "excluded_rows": excluded[group], "pending_rows": sum(outstanding[group].values()),
             "market": market, "method_version": version, "horizon": horizon, "issued_dates_scored": len(dates),
+            **({"us_issue_window": us_window} if us_window else {}),
             "independent_dates": len(independent), "pilot_event_dates": min(size, len(event_dates)),
             "holdout_dates": len(held), "holdout_event_dates": held_events, "required_holdout_event_dates": required, "mean_brier": avg,
             "holdout_excluded_rows": held_excluded, "holdout_max_drawdowns": drawdowns,
@@ -259,4 +293,8 @@ def report(batches, packets):
                 and all(bounds.get(k, 0) > 0 for k in ("net_gain", "shuffled", "reversed"))
             ) else "试验中",
         })
-    return {"protocol": PROTOCOL, "groups": groups}
+    return {
+        "protocol": PROTOCOL,
+        "groups": groups,
+        **({"strict_us_protocol": STRICT_US_PROTOCOL} if split_us else {}),
+    }

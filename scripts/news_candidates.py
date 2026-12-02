@@ -6,6 +6,7 @@ import argparse
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
+import re
 from urllib.parse import urlsplit
 
 if __package__:
@@ -16,6 +17,22 @@ else:
     from realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, poll_all_feeds
 
 SOURCE_NAMES = tuple(item[0] for item in FEED_SOURCES + RESEARCH_FEED_SOURCES)
+
+
+def _source_coverage(name, errors, feeds_with_candidates):
+    if name not in errors:
+        return {"name": name, "state": "取得线索" if name in feeds_with_candidates else "没有符合时窗的线索"}
+    error = errors[name]
+    http_status = re.match(r"HTTPError: HTTP Error ([45]\d\d)(?:\D|$)", error)
+    if http_status:
+        status = int(http_status[1])
+        return {"name": name, "state": "取数失败", "error_kind": "http", "http_status": status}
+    exception = error.partition(":")[0]
+    error_kind = {
+        "TimeoutError": "timeout", "URLError": "connection",
+        "ValueError": "format", "JSONDecodeError": "format", "ParseError": "format",
+    }.get(exception, "other")
+    return {"name": name, "state": "取数失败", "error_kind": error_kind}
 
 
 def collect_candidates(*, sources=None, timeout=8, since=None, poll=poll_all_feeds,
@@ -57,12 +74,11 @@ def collect_candidates(*, sources=None, timeout=8, since=None, poll=poll_all_fee
             "official_feed": item.is_official,
             **clock_fields,
         }
+    feeds_with_candidates = {row["feed"] for row in rows.values()}
     return {
         "started_at": started_at.isoformat(),
         "finished_at": received.isoformat(),
-        "sources": [{"name": name, "state": (
-            "取数失败" if name in errors else "取得线索" if any(r["feed"] == name for r in rows.values()) else "没有符合时窗的线索"
-        )} for name in sorted(selected)],
+        "sources": [_source_coverage(name, errors, feeds_with_candidates) for name in sorted(selected)],
         "candidates": list(rows.values()),
     }
 

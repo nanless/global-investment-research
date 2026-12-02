@@ -17,12 +17,12 @@ from zoneinfo import ZoneInfo
 
 if __package__:
     from . import equity_forward_trial as old
-    from . import quote_sessions, stock_news_trial
+    from . import equity_trial_clock, quote_sessions, stock_news_trial
     from .equity_market_challenger import interval_score
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
     import equity_forward_trial as old
-    import quote_sessions, stock_news_trial
+    import equity_trial_clock, quote_sessions, stock_news_trial
     from equity_market_challenger import interval_score
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
@@ -159,9 +159,13 @@ EARLY_WINDOWS = {
 
 
 def deadline(market, origin, rules, clock_version=CLOCK_VERSION):
-    if clock_version not in (1, 2):
+    if clock_version not in (1, 2, equity_trial_clock.STRICT_US_CLOCK_VERSION):
         raise ValueError("未知登记时钟版本")
     first = old.next_session(market, origin, rules)
+    if clock_version == equity_trial_clock.STRICT_US_CLOCK_VERSION:
+        if market != "us-stock":
+            raise ValueError("美股严格登记时钟不能用于其他市场")
+        return equity_trial_clock.strict_us_deadline(first)
     if market in old.ZONES:
         return old.issue_deadline(market, first)
     local = (
@@ -174,6 +178,14 @@ def deadline(market, origin, rules, clock_version=CLOCK_VERSION):
         local,
         ZoneInfo(quote_sessions.CASH_QUOTE_SESSIONS[market][0]),
     )
+
+
+def registration_clock(market, origin, registered_at, rules):
+    """Choose the applicable policy when first recording a batch; keep its version on replay."""
+    strict = equity_trial_clock.STRICT_US_CLOCK_VERSION
+    if market == "us-stock" and registered_at < deadline(market, origin, rules, strict):
+        return strict
+    return CLOCK_VERSION
 
 
 def make_batch(
@@ -196,7 +208,7 @@ def make_batch(
     records = []
     event_forecasts = {}
     if experiment is not None:
-        if layer != "stock" or experiment.get("protocol") != stock_news_trial.PROTOCOL:
+        if layer != "stock" or experiment.get("protocol") != stock_news_trial.protocol_for_clock(clock_version):
             raise ValueError("未知个股新闻试验方案")
         event_cutoff = old.stamp(experiment["cutoff"])
         if event_cutoff > at:
@@ -337,6 +349,10 @@ def saved_records(root, subdir):
 
 
 def summary(batches, results, late, at):
+    split_us = any(
+        equity_trial_clock.us_issue_window(batch) == equity_trial_clock.US_CLOCK_STRICT
+        for batch in batches.values()
+    )
     buckets = defaultdict(
         lambda: {"issued": 0, "scored": 0, "excluded": 0, "daily": defaultdict(list)}
     )
@@ -348,6 +364,7 @@ def summary(batches, results, late, at):
                 raise ValueError("同一判断重复结算")
             closed[key] = item
     for digest, batch in batches.items():
+        us_window = equity_trial_clock.us_issue_window(batch) if split_us else ""
         for idx, r in enumerate(batch["rows"]):
             cell = buckets[
                 (
@@ -356,6 +373,7 @@ def summary(batches, results, late, at):
                     batch["market"],
                     r["target"],
                     r["horizon"],
+                    us_window,
                 )
             ]
             cell["issued"] += 1
@@ -375,7 +393,7 @@ def summary(batches, results, late, at):
     if closed:
         raise ValueError("结算找不到对应首发记录")
     rows = []
-    for (layer, version, market, target, horizon), c in sorted(buckets.items()):
+    for (layer, version, market, target, horizon, us_window), c in sorted(buckets.items()):
         daily = [list(map(mean, zip(*samples))) for samples in c["daily"].values()]
         losses = list(map(mean, zip(*daily))) if daily else []
         if target == "interval":
@@ -398,6 +416,7 @@ def summary(batches, results, late, at):
                 "layer": layer,
                 "method_version": version,
                 "market": market,
+                **({"us_issue_window": us_window} if us_window else {}),
                 "target": target,
                 "horizon": horizon,
                 "issued": c["issued"],
@@ -408,7 +427,7 @@ def summary(batches, results, late, at):
             }
         )
     return {
-        "version": 1,
+        "version": 2 if split_us else 1,
         "checked_at": at,
         "late_in_current_run": dict(sorted(late.items())),
         "groups": rows,
@@ -448,14 +467,16 @@ def refresh(root=ROOT):
             model = reports[layer]
             if (layer, market, origin, model[2]) in existing:
                 continue
+            clock_version = registration_clock(market, origin, at, rules)
             experiment = None
             if layer == "stock":
                 calendar = json.loads((root / "equity/state/policy_calendar.json").read_bytes())
                 event_cutoff = min(at, old.stamp(calendar["as_of_cst"])).isoformat()
-                experiment = {"protocol": stock_news_trial.PROTOCOL, "cutoff": event_cutoff,
+                experiment = {"protocol": stock_news_trial.protocol_for_clock(clock_version), "cutoff": event_cutoff,
                               "events": stock_news_trial.eligible_events(calendar, event_cutoff)}
             batch = make_batch(
-                layer, market, origin, rows, observations, model, at, rules, experiment=experiment
+                layer, market, origin, rows, observations, model, at, rules,
+                clock_version, experiment=experiment,
             )
             if not batch:
                 if at >= deadline(market, origin, rules):

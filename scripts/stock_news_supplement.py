@@ -31,7 +31,8 @@ def make_record(root, base_id, base, raw, at):
     if base["layer"] != "stock" or "experiment" in base:
         return None
     market, origin = base["market"], base["origin"]
-    deadline = trials.deadline(market, origin, base["calendar_rules"], base.get("clock_version", 1))
+    clock_version = base.get("clock_version", 1)
+    deadline = trials.deadline(market, origin, base["calendar_rules"], clock_version)
     deadline = min(deadline, trials.old.stamp(base["latest_issue"]))
     if at < trials.old.stamp(base["issued_at"]) or at >= deadline:
         return None
@@ -44,10 +45,10 @@ def make_record(root, base_id, base, raw, at):
         return None
     version, forecasts, prices = trials.parse_model(root, "stock", model_raw)
     events = stock_news_trial.eligible_events(calendar, cutoff.isoformat())
-    experiment = {"protocol": stock_news_trial.PROTOCOL, "events": events, "cutoff": cutoff.isoformat()}
+    experiment = {"protocol": stock_news_trial.protocol_for_clock(clock_version), "events": events, "cutoff": cutoff.isoformat()}
     packet = trials.make_batch("stock", market, origin, forecasts.get(("stock", market, origin), []), prices,
                                (base["model_sha256"], model_raw, version), at, base["calendar_rules"],
-                               base.get("clock_version", 1), experiment)
+                               clock_version, experiment)
     if packet is None:
         return None
     rows = {}
@@ -142,7 +143,9 @@ def report(root, *, verify=True):
         output["attachments"] = [
             {"digest": digest, "market": bases[rec["base_sha256"]]["market"],
              "origin": bases[rec["base_sha256"]]["origin"], "issued_at": rec["issued_at"],
-             "latest_issue": rec["latest_issue"], "rows": len(rec["rows"])}
+             "latest_issue": rec["latest_issue"], "rows": len(rec["rows"]),
+             **({"us_issue_window": trials.equity_trial_clock.us_issue_window(bases[rec["base_sha256"]])}
+                if bases[rec["base_sha256"]]["market"] == "us-stock" else {})}
             for digest, rec in sorted(supplements.items(), key=lambda item: (item[1]["issued_at"], item[0]))
         ]
         return output

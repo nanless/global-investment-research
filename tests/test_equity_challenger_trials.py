@@ -9,6 +9,8 @@ from tempfile import TemporaryDirectory
 from scripts import (
     edition_research,
     equity_accuracy_page,
+    equity_challenger_page,
+    equity_trial_clock,
 )
 from scripts import (
     equity_challenger_trials as trials,
@@ -83,6 +85,56 @@ class TrialsTests(unittest.TestCase):
         )
         self.assertEqual(trials.deadline("kr-stock", DAY, []).hour, 8)
         self.assertEqual(trials.deadline("jp-stock", DAY, [], 1).hour, 0)
+
+    def test_us_registration_cutoffs_distinguish_regular_open_from_overnight_threshold(self):
+        market = "us-stock"
+        origin = "2026-12-02"
+        close = datetime.fromisoformat("2026-12-02T16:00:00-05:00")
+        limit = datetime.fromisoformat("2026-12-02T20:00:00-05:00")
+        regular = datetime.fromisoformat("2026-12-03T09:30:00-05:00")
+        strict = equity_trial_clock.STRICT_US_CLOCK_VERSION
+        self.assertEqual(trials.deadline(market, origin, [], 1), regular)
+        self.assertEqual(trials.deadline(market, origin, [], 2), regular)
+        self.assertEqual(trials.deadline(market, origin, [], strict), limit)
+        self.assertEqual(
+            trials.deadline(market, "2026-12-04", [], strict).isoformat(),
+            "2026-12-06T20:00:00-05:00",
+        )
+        self.assertEqual(
+            trials.deadline(market, "2026-08-05", [], strict).isoformat(),
+            "2026-08-05T20:00:00-04:00",
+        )
+        self.assertEqual(trials.registration_clock(market, origin, close, []), strict)
+        self.assertEqual(trials.registration_clock(market, origin, limit, []), trials.CLOCK_VERSION)
+        prices = observations({origin: (100, 100)}, market=market)
+        args = ("stock", market, origin, [ROW], prices, MODEL)
+        self.assertIsNone(trials.make_batch(*args, close.replace(hour=15, minute=59), [], strict))
+        self.assertEqual(trials.make_batch(*args, close, [], strict)["latest_issue"], limit.isoformat())
+        self.assertIsNone(trials.make_batch(*args, limit, [], strict))
+        self.assertIsNotNone(trials.make_batch(*args, limit, [], trials.CLOCK_VERSION))
+        self.assertIsNone(trials.make_batch(*args, regular, [], trials.CLOCK_VERSION))
+
+    def test_us_issuance_cohorts_score_and_render_separately(self):
+        a = {**batch([{**ROW, "probability": 0.2}]), "market": "us-stock"}
+        b = {**batch([{**ROW, "probability": 0.8}]), "market": "us-stock", "origin": NEXT,
+             "clock_version": equity_trial_clock.STRICT_US_CLOCK_VERSION}
+        def packet(key):
+            return {"batch_sha256": key, "outcomes": [{"row": 0, "status": "已结算", "outcome": 0}]}
+
+        old = trials.summary({"a": a}, {"one": packet("a")}, {}, CLOSE.isoformat())
+        self.assertEqual(old["version"], 1)
+        self.assertNotIn("us_issue_window", old["groups"][0])
+        both = trials.summary({"a": a, "b": b}, {"one": packet("a"), "two": packet("b")}, {}, CLOSE.isoformat())
+        self.assertEqual(both["version"], 2)
+        self.assertEqual((both["issued"], both["scored"]), (2, 2))
+        groups = {g["us_issue_window"]: g for g in both["groups"]}
+        self.assertAlmostEqual(groups[equity_trial_clock.US_CLOCK_REGULAR]["brier"][0], 0.04)
+        self.assertAlmostEqual(groups[equity_trial_clock.US_CLOCK_STRICT]["brier"][0], 0.64)
+        page = equity_challenger_page.trial_panel(both, [], CLOSE.isoformat())
+        self.assertIn("美股（常规开盘前）", page)
+        self.assertIn("美股（严格截止前）", page)
+        self.assertIn("具体证券能否夜盘交易", page)
+        self.assertIn(equity_trial_clock.BLUE_OCEAN_HOURS, page)
 
     def test_segment_gaps_delisting_and_revised_base_do_not_count_as_losses(self):
         prices = observations(

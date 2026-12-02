@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 if __package__:
-    from .providers import jpx_core30_history, nifty50_reviews, ndx_membership_history
+    from .providers import jpx_core30_history, kospi200_reviews, nifty50_reviews, ndx_membership_history
     from . import (
         a_share_industries,
         company_event_research,
@@ -20,7 +20,7 @@ if __package__:
         quarterly_filing_history,
     )
 else:
-    from providers import jpx_core30_history, nifty50_reviews, ndx_membership_history
+    from providers import jpx_core30_history, kospi200_reviews, nifty50_reviews, ndx_membership_history
     import a_share_industries, company_event_research, cross_market_factors, forecast_research, market_observations, quarterly_filing_history
 
 MARKETS = {"a-share": "A股", "hk-stock": "港股", "us-stock": "美股"}
@@ -763,6 +763,16 @@ def historical_index_reviews(root):
             add("日本 TOPIX Core30 年度调整", r["published_date"], r["public_by"], r["effective_session"],
                 r["added_count"], r["removed_count"], received,
                 [(notice["url"], "JPX 公告"), (attachment["url"], "调整附件")])
+    korea = root / kospi200_reviews.MANIFEST
+    if korea.is_file():
+        doc = json.loads(korea.read_bytes())
+        kospi200_reviews.verify_manifest(doc)
+        for r in doc["reviews"]:
+            notice, attachment = r["notice"], r["attachment"]
+            received = max((notice["received_at"], attachment["received_at"]), key=datetime.fromisoformat)
+            add("韩国 KOSPI 200 定期调整", r["published_date"], r["public_by"],
+                "公告计划 " + r["effective_session"] + " 生效", r["added_count"], r["removed_count"], received,
+                [(notice["url"], "KRX 公告（KIF 存档）")])
     india = root / nifty50_reviews.FILE
     if india.is_file():
         doc = json.loads(india.read_bytes())

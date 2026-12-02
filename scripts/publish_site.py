@@ -783,6 +783,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     mode.add_argument("--refresh-research", choices=(*edition_research.PHASES, *edition_research.LABELS, "status", "verify"), help="Collect or verify one bounded research task for an edition.")
     parser.add_argument("--retry-research", action="store_true", help="Recheck a specific research task, retaining all prior attempts.")
     parser.add_argument("--research-edition", help="Edition whose research tasks to execute or verify.")
+    parser.add_argument("--skip-news-candidates", action="store_true",
+                        help="Omit optional editorial news discovery from a research collect call.")
     mode.add_argument("--edition-token", help="Token for an active edition in the publish phase.")
     parser.add_argument(
         "--stage",
@@ -793,6 +795,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if (args.retry_research and not args.refresh_research) or bool(args.refresh_research) != bool(args.research_edition) or (args.refresh_research and (args.stage or args.message)):
         parser.error("Research actions require --research-edition and cannot stage or publish.")
+    if args.skip_news_candidates and args.refresh_research != "collect":
+        parser.error("--skip-news-candidates requires --refresh-research collect.")
     if args.edition_token and args.stage:
         parser.error("--stage cannot be combined with --edition-token.")
     if args.stage and (args.dry_run or args.check_manuscripts):
@@ -805,7 +809,8 @@ def main(argv: list[str] | None = None) -> int:
     env = _clean_env()
     try:
         if args.refresh_research:
-            return edition_research.run(args.refresh_research, args.research_edition, REPO_ROOT, retry=args.retry_research)
+            return edition_research.run(args.refresh_research, args.research_edition, REPO_ROOT,
+                                        retry=args.retry_research, include_news_candidates=not args.skip_news_candidates)
         if args.check_manuscripts:
             _check_tree_no_forbidden_files(env, "HEAD")
             with state_read_lock(REPO_ROOT):

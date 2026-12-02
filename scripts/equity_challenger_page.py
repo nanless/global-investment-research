@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 if __package__:
-    from . import accuracy_table_assets
+    from . import accuracy_table_assets, equity_trial_clock
     from .equity_research_page import (
         MARKETS,
         _filters,
@@ -19,6 +19,7 @@ if __package__:
     )
 else:
     import accuracy_table_assets
+    import equity_trial_clock
     from equity_research_page import (
         MARKETS,
         _filters,
@@ -687,6 +688,15 @@ def source_panel(markets, sectors, stocks):
     return _section("candidate-sources", "资料怎样进入判断，还有哪些缺口", content)
 
 
+def trial_market_label(row):
+    market = row["market"]
+    label = esc(REGIONS.get(market, market))
+    if market == "us-stock":
+        window = row.get("us_issue_window", equity_trial_clock.US_CLOCK_REGULAR)
+        label += "（" + esc(equity_trial_clock.US_CLOCK_LABELS[window]) + "）"
+    return label
+
+
 def trial_panel(data, registrations, cutoff):
     if data is None:
         return _section(
@@ -696,10 +706,17 @@ def trial_panel(data, registrations, cutoff):
         )
     pending = data["issued"] - data["scored"] - data["excluded"]
     content = (
-        f"<p>截至北京时间 {stamp(data['checked_at'])}，大盘、行业、个股及资金试验共在下一次开盘前登记了 {data['issued']} 条，"
+        f"<p>截至北京时间 {stamp(data['checked_at'])}，大盘、行业、个股及资金试验共在各自登记时限前留存了 {data['issued']} 条，"
         f"已到期并可评分 {data['scored']} 条，因行情或口径问题排除 {data['excluded']} 条，待结算 {pending} 条。"
         "一条登记对应一个标的、一个目标和一个期限。计分时先平均同日各标的的结果，再对各个日期等权平均。</p>"
     )
+    if any(g["market"] == "us-stock" for g in data["groups"]):
+        content += (
+            "<p>美股常规开盘前登记使用纽约当地 09:30 口径。严格口径须早于下一交易日前一晚 20:00，"
+            "参照 Blue Ocean 夜盘的开市时段。两类登记分别计分。20:00 是研究截点，"
+            "具体证券能否夜盘交易、实际成交价和成交成本需逐项核实。"
+            + link(equity_trial_clock.BLUE_OCEAN_HOURS, "夜盘交易时段原文") + "。</p>"
+        )
     times = sorted(
         {stamp(json.loads(p.read_bytes())["issued_at"]) for p in registrations}
     )
@@ -727,7 +744,7 @@ def trial_panel(data, registrations, cutoff):
         if g["target"] == "interval":
             risks.append(
                 [
-                    esc(REGIONS.get(g["market"], g["market"])),
+                    trial_market_label(g),
                     vlabel,
                     str(g["horizon"]),
                     str(g["issued"]),
@@ -748,7 +765,7 @@ def trial_panel(data, registrations, cutoff):
                     "market": "大盘",
                     "funding": "资金条件",
                 }.get(g["layer"], esc(g["layer"])),
-                esc(REGIONS.get(g["market"], g["market"])),
+                trial_market_label(g),
                 str(g["horizon"]),
                 TARGETS[g["target"]],
                 vlabel,
@@ -807,14 +824,17 @@ def trial_panel(data, registrations, cutoff):
                     "表中的登记时间取自本地首存，网页首次公开时间另凭上线记录核实。</p>")
         archive_url = "https://github.com/nanless/global-investment-research/blob/main/equity/state/challenger_trials/news_registrations/"
         content += detail("逐批核对首发概率和原始依据", table(["市场", "收盘日期", "登记时间（北京时间）", "截止（北京时间）", "比较项"], [
-            [esc(REGIONS.get(r["market"], r["market"])), esc(r["origin"]), esc(stamp(r["issued_at"])),
+            [trial_market_label(r), esc(r["origin"]), esc(stamp(r["issued_at"])),
              esc(stamp(r["latest_issue"])), link(archive_url + r["digest"] + ".json", str(r["rows"]) + " 项")]
             for r in news_trial["attachments"]
         ]))
     if news_groups:
         content += "<h3>公告能否改善个股的涨跌判断</h3><p>同一预测日期先对各股取平均，再剔除持有期重叠的日期。一日只观察概率误差。五日试验用登记后下一交易日收盘模拟建仓，扣除费用与滑点；有公告的留出日期和各项改善达到预登记门槛，才列为前瞻已验证。</p>"
+        if news_trial.get("strict_us_protocol"):
+            content += ("<p>严格美股公告试验有单独预登记的一日与五日两组检验。"
+                        "原有公告试验按首发时的六条分组规则复算，各自保留留出样本。</p>")
         content += table(["市场", "持有交易日", "登记", "待结算", "独立日期", "留出日期", "有公告的结果", "技术", "加财务", "加公告", "加意外", "乱序对照", "反向对照", "结论"], [
-            [esc(REGIONS.get(g["market"], g["market"])), str(g["horizon"]), str(g["issued_rows"]), str(g["pending_rows"]), str(g["independent_dates"]),
+            [trial_market_label(g), str(g["horizon"]), str(g["issued_rows"]), str(g["pending_rows"]), str(g["independent_dates"]),
              str(g["holdout_dates"]), str(g["event_matched_outcomes"]),
              *[loss(g["mean_brier"][k]) for k in ("price", "price_and_earnings", "news", "news_and_surprise", "shuffled", "reversed")],
              esc(g["status"])] for g in news_groups])

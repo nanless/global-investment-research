@@ -3251,6 +3251,11 @@
               : "";
           }).join("");
         }).join("");
+        const hReceipt = r.h_quote_received_at && !r.quote_date
+          ? '<div class="sec-sub">' + escHtml("港股交易日 " + r.h_quote_date + " · 收件 " + r.h_quote_received_at) +
+            (typeof r.h_quote_url === "string" && r.h_quote_url.startsWith("https://")
+              ? ' <a href="' + escHtml(r.h_quote_url) + '">H 收盘来源</a>' : "") + "</div>"
+          : "";
         const quoteProvenance = escHtml([r.quote_date || "同日行情待核", r.quote_source].filter(Boolean).join(" · ")) +
           [["收盘来源", r.quote_urls], ["报价原始行", r.quote_replay_urls]].map(function (entry) {
             const urls = entry[1] || {};
@@ -3260,7 +3265,7 @@
                 ? ' <a href="' + escHtml(url) + '">' + side.toUpperCase() + " " + entry[0] + "</a>"
                 : "";
             }).join("");
-          }).join("");
+          }).join("") + hReceipt;
         const btns = [];
         if (r.a_key) btns.push('<button type="button" class="dossier-btn" style="margin-left:0;" data-dossier-key="' + escHtml(r.a_key) + '">A 7维</button>');
         if (r.h_key) btns.push('<button type="button" class="dossier-btn" style="margin-left:0;" data-dossier-key="' + escHtml(r.h_key) + '">H 7维</button>');

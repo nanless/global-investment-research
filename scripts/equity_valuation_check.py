@@ -16,9 +16,11 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from . import ah_quote_evidence
     from .quote_sessions import closing_quote_available
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
+    import ah_quote_evidence
     from quote_sessions import closing_quote_available
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
@@ -193,7 +195,11 @@ def capture(root, goals):
         state = root / "equity/state"
         bases = load(state / "valuation_bases.json")
         book = load(state / "deep_dossiers.json")
-        calendar = load(state / "market_state.json").get("calendar_overrides", [])
+        market_state = load(state / "market_state.json")
+        calendar = market_state.get("calendar_overrides", [])
+        ah_codes = ah_quote_evidence.tracked_codes(market_state)
+        previous_path = root / DIR / "latest.json"
+        previous_ah = read_snapshot(root).get("ah_hk_closes") if previous_path.exists() else None
         raw = [
             entry
             for name, _, _ in MARKETS.values()
@@ -276,8 +282,22 @@ def capture(root, goals):
             ):
                 r["annual_eps"] = basis
 
+    hk_day = goals["hk-stock"]
+    previous_visible = ah_quote_evidence.visible_quotes(previous_ah, hk_day, now.isoformat(), calendar)
+    ah_packet = None
     with ThreadPoolExecutor(max_workers=6) as pool:
+        official = None
+        if ah_codes:
+            if set(previous_visible) == set(ah_codes):
+                ah_packet = previous_ah
+            else:
+                official = pool.submit(ah_quote_evidence.capture, hk_day, ah_codes, calendar)
         list(pool.map(quote_one, securities))
+        if official:
+            ah_packet = official.result()
+            if (previous_visible and set(previous_ah["rows"]) == set(ah_codes)
+                    and sum(row is not None for row in ah_packet["rows"].values()) < len(previous_visible)):
+                ah_packet = {**previous_ah, "last_attempt": {k: v for k, v in ah_packet.items() if k != "rows"}}
     # The SEC subset is restricted to researched ordinary shares with a checked filing identifier.
     for r in securities:
         cik = bases["sec_common_shares"].get(r["key"])
@@ -304,6 +324,8 @@ def capture(root, goals):
         "edition": edition,
         "securities": securities,
     }
+    if ah_packet:
+        snap["ah_hk_closes"] = ah_packet
     evaluate(snap)
     payload = encoded(snap)
     digest = sha256(payload).hexdigest()
@@ -592,6 +614,10 @@ if __name__ == "__main__":
         with state_read_lock(ROOT):
             result = read_snapshot(ROOT)
     rows = reviewed_rows(ROOT, result)
+    ah = result.get("ah_hk_closes")
+    if ah:
+        print("港交所收盘凭证", ah["date"], ah["status"],
+              f'{sum(row is not None for row in ah["rows"].values())}/{len(ah["rows"])}')
     print(
         result["captured_at"],
         len(rows),

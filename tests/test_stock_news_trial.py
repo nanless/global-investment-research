@@ -2,7 +2,7 @@ import json
 import unittest
 from datetime import date, timedelta
 
-from scripts import equity_challenger_trials as trials, stock_news_trial as study
+from scripts import equity_challenger_trials as trials, equity_trial_clock, stock_news_trial as study
 
 
 def event(**overrides):
@@ -92,6 +92,33 @@ class StockNewsStudyTests(unittest.TestCase):
         del packets["5"]
         pending = study.report(batches, packets)["groups"][0]
         self.assertEqual((pending["independent_dates"], pending["pending_rows"], pending["status"]), (5,1,"试验中"))
+
+    def test_us_premarket_reporting_cohorts_have_separate_outcome_scores(self):
+        def saved(origin, probability, clock):
+            row = dict(inputs("us-stock:X"), news_trial={
+                **{name: probability for name in study.PROTOCOL["alternatives"]},
+                "event_ids": ["issuer-event"],
+            })
+            return {"market": "us-stock", "method_version": "same-method", "origin": origin,
+                    "clock_version": clock, "experiment": {"protocol": study.protocol_for_clock(clock)}, "rows": [row]}
+
+        def packet(key, end):
+            return {"batch_sha256": key, "outcomes": [{"row": 0, "end": end, "status": "已结算", "outcome": 1}]}
+
+        regular = saved("2026-12-02", 0.5, 2)
+        old = study.report({"a": regular}, {"old": packet("a", "2026-12-09")})
+        self.assertNotIn("strict_us_protocol", old)
+        self.assertNotIn("us_issue_window", old["groups"][0])
+        strict = saved("2026-12-09", 0.9, equity_trial_clock.STRICT_US_CLOCK_VERSION)
+        both = study.report({"a": regular, "b": strict}, {"old": packet("a", "2026-12-09"),
+                                                       "new": packet("b", "2026-12-16")})
+        self.assertEqual(both["protocol"]["family_size"], 6)
+        self.assertEqual(both["strict_us_protocol"]["family_size"], 2)
+        self.assertNotEqual(both["strict_us_protocol"]["version"], both["protocol"]["version"])
+        groups = {g["us_issue_window"]: g for g in both["groups"]}
+        self.assertAlmostEqual(groups[equity_trial_clock.US_CLOCK_REGULAR]["mean_brier"]["news"], 0.25)
+        self.assertAlmostEqual(groups[equity_trial_clock.US_CLOCK_STRICT]["mean_brier"]["news"], 0.01)
+        self.assertEqual(sum(g["issued_rows"] for g in groups.values()), 2)
 
     def test_registration_and_settlement_lock_scores_to_preopen_evidence(self):
         from datetime import datetime

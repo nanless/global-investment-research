@@ -48,7 +48,7 @@ if __package__:
         render_three_route_comparator,
     )
     from .edition_index_contract import GOLD_LABELS
-    from .ah_dividends import parse_exchange_closes, parse_pair, visible_hk_quotes, official_hk_visible
+    from .ah_dividends import parse_exchange_closes, parse_pair, visible_hk_quotes, official_hk_visible, visible_hk_official_quotes
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
     from .quote_sessions import (
         CASH_INDEX_MARKETS, CASH_QUOTE_SESSIONS, MORNING_CLOSES, INDEX_CODE_ALIASES, INDEX_QUOTE_MARKETS,
@@ -70,7 +70,7 @@ else:
         render_three_route_comparator,
     )
     from edition_index_contract import GOLD_LABELS
-    from ah_dividends import parse_exchange_closes, parse_pair, visible_hk_quotes, official_hk_visible
+    from ah_dividends import parse_exchange_closes, parse_pair, visible_hk_quotes, official_hk_visible, visible_hk_official_quotes
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
     from quote_sessions import (
         CASH_INDEX_MARKETS, CASH_QUOTE_SESSIONS, MORNING_CLOSES, INDEX_CODE_ALIASES, INDEX_QUOTE_MARKETS,
@@ -5783,6 +5783,7 @@ def _build_ah_matrix_payload(
     rows: list[dict[str, Any]] = []
     seen_pairs: set[tuple[str, str]] = set()
     retained = visible_hk_quotes(REPO_ROOT, edition_id, as_of_cst, calendar_overrides) if edition_id and as_of_cst else {}
+    official_receipts = visible_hk_official_quotes(REPO_ROOT, fx_date, as_of_cst, calendar_overrides) if edition_id and as_of_cst else {}
     for bm in ah_benchmarks or []:
         if not isinstance(bm, dict):
             continue
@@ -5805,11 +5806,14 @@ def _build_ah_matrix_payload(
         exchange_quotes = parse_exchange_closes(bm, evidence_day)
         if as_of_cst and edition_id:
             official = (bm.get("exchange_closes") or {}).get("h") or {}
-            if not official_hk_visible(official, as_of_cst, calendar_overrides):
+            if official.get("date") == fx_date and official_hk_visible(official, as_of_cst, calendar_overrides):
+                h_quote = {**exchange_quotes["h"], "received_at": official["received_at"]}
+            else:
+                h_quote = official_receipts.get(h_cd) or retained.get(h_cd) or {}
+            if h_quote:
+                exchange_quotes["h"] = h_quote
+            else:
                 exchange_quotes.pop("h", None)
-                h_quote = retained.get(h_cd) or {}
-                if h_quote:
-                    exchange_quotes["h"] = h_quote
         if exchange_quotes.get("a", {}).get("latest_date") == fx_date:
             a_quote = exchange_quotes["a"]
         if exchange_quotes.get("h", {}).get("latest_date") == fx_date:
@@ -5968,7 +5972,7 @@ def _build_ah_matrix_payload(
                 },
                 "quote_source": (
                     f"A {_kline_source_label(a_quote.get('provider'))} · H {_kline_source_label(h_quote.get('provider'))}"
-                    + (f"（留存报价行，取回于 {h_quote['received_at']}）" if h_quote.get("line_sha256") else "")
+                    + (f"（收件 {h_quote['received_at']}）" if h_quote.get("received_at") else "")
                     if paired_quotes else ""
                 ),
                 "ah_premium_pct": round(prem, 1) if prem is not None else None,
@@ -5986,6 +5990,9 @@ def _build_ah_matrix_payload(
                 "cash_per_share": dividend_cash,
                 "a_quote_date": a_date if a_ready else "",
                 "h_quote_date": h_date if h_ready else "",
+                "h_quote_received_at": h_quote.get("received_at", "") if h_ready else "",
+                "h_quote_provider": h_quote.get("provider", "") if h_ready else "",
+                "h_quote_url": h_quote.get("source_url", "") if h_ready else "",
                 "tax_assumption": "港股通境内个人按披露的分派口径测算，实际到账请核对扣缴凭证。离岸账户另按税务身份申报。",
 
                 "dividend_basis": dividend_basis,
@@ -10347,6 +10354,8 @@ def build_screener_page(
     ah_rows = ah_matrix or []
     safe_ah_json = json.dumps(ah_rows, ensure_ascii=False, allow_nan=False).replace("</", "<\\/")
     ah_cnt = len(ah_rows)
+    ah_official = sum(r.get("h_quote_provider") == "exchange" and bool(r.get("h_quote_received_at")) for r in ah_rows)
+    ah_backup = sum(r.get("h_quote_provider") == "tencent" and bool(r.get("h_quote_received_at")) for r in ah_rows)
     ah_static_rows = []
     for r in ah_rows:
         prem = r.get("ah_premium_pct")
@@ -10381,6 +10390,12 @@ def build_screener_page(
             for label, urls in (("收盘来源", r["quote_urls"]), ("报价原始行", r["quote_replay_urls"]))
             for side, source in urls.items()
         )
+        h_receipt = ""
+        if r.get("h_quote_received_at") and not r.get("quote_date"):
+            source_url = r.get("h_quote_url", "")
+            h_link = f'<a href="{esc(source_url)}">H 收盘来源</a>' if source_url else ""
+            h_receipt = (f'<div class="sec-sub">港股交易日 {esc(r["h_quote_date"])} · '
+                         f'收件 {esc(r["h_quote_received_at"])} {h_link}</div>')
         dividend_sources = r.get("dividend_sources") or {}
         source_links = " ".join(
             f'<a href="{esc(source)}">{side.upper()} 股息来源{f" {number}" if len(sources) > 1 else ""}</a>'
@@ -10392,7 +10407,7 @@ def build_screener_page(
             "<tr>"
             f'<td><strong>{esc(r["name"])}</strong><div class="sec-sub">{esc(r["a_code"])} / {esc(r["h_code"])}</div></td>'
             f'<td><div>A: {esc(r["a_price"])}</div><div>H: {esc(r["h_price"])}</div>'
-            f'<div class="sec-sub">{esc(quote_date)}{f" · {esc(quote_source)}" if quote_source else ""} {quote_links}</div></td>'
+            f'<div class="sec-sub">{esc(quote_date)}{f" · {esc(quote_source)}" if quote_source else ""} {quote_links}</div>{h_receipt}</td>'
             f'<td><span class="{prem_cls}">{esc(prem_txt)}</span></td>'
             f'<td><div>A 持有>1年免税: <strong>{esc(a_div_txt)}</strong></div>'
             f'<div class="sec-sub">{h_label}：<strong>{esc(h_div_txt)}</strong>{tax_tag}</div>'
@@ -10514,6 +10529,7 @@ def build_screener_page(
     <section id="scr-view-ah" class="ah-matrix-panel" hidden aria-label="A/H 孪生股税后股息比价矩阵">
       <div class="sec-head" style="margin-top:4px;">
         <h2>↔ {ah_cnt} 对 A/H 孪生股溢价与税后股息比价矩阵</h2>
+        <p>截至本刊截点，港股同日报价覆盖 {ah_cnt} 对中的 {ah_official + ah_backup} 对。港交所原表 {ah_official} 对，带收件凭证的备用报价 {ah_backup} 对，其余 {ah_cnt - ah_official - ah_backup} 对待核。</p>
         <span class="sec-sub">恒生 AH 溢价指数 {hsahp_disp} · 港元中间价 {fx_disp} {esc(hkd_cny_mid_date)} · 溢价使用同日两地行情和中间价。税后排序使用可核对的港股通分派，先按统计期间分组。香港登记股东股息以税前列示。税率按 A 股持有超过 1 年、标准 H 股港股通 20% 试算。源头代扣待核的分派以税前列示。 <a href="https://fgk.chinatax.gov.cn/zcfgk/c102416/c5204006/content.html">沪港通税务政策</a></span>
       </div>
       <div class="filter-panel">

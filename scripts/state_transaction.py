@@ -59,11 +59,11 @@ def state_read_lock(repo_root: Path) -> Iterator[None]:
 
 
 @contextmanager
-def state_write_lock(repo_root: Path) -> Iterator[None]:
+def state_write_lock(repo_root: Path, *, blocking: bool = True) -> Iterator[None]:
     """Recover any interrupted transaction, then lock through read, merge and install."""
     root = repo_root.resolve()
     storage = _storage(root)
-    with _lock(storage, fcntl.LOCK_EX):
+    with _lock(storage, fcntl.LOCK_EX if blocking else fcntl.LOCK_EX | fcntl.LOCK_NB):
         _recover(root, storage / JOURNAL_NAME)
         yield
 

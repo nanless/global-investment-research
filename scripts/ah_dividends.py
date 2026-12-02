@@ -199,6 +199,21 @@ def visible_hk_quotes(root: Path, edition: str, cutoff: str, calendar):
     return result
 
 
+def visible_hk_official_quotes(root: Path, day: str, cutoff: str, calendar):
+    if not day:
+        return {}
+    if __package__:
+        from . import ah_quote_evidence, equity_valuation_check
+    else:
+        import ah_quote_evidence
+        import equity_valuation_check
+    try:
+        packet = equity_valuation_check.read_snapshot(root).get("ah_hk_closes")
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    return ah_quote_evidence.visible_quotes(packet, day, cutoff, calendar)
+
+
 def official_hk_visible(row, cutoff, calendar=None):
     """Accept a dated exchange close only when the retained source row predates the cutoff."""
     if __package__:
