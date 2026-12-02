@@ -10,6 +10,7 @@ from math import ceil
 from pathlib import Path
 from random import Random
 from statistics import NormalDist, linear_regression, mean, stdev
+from urllib.parse import urlsplit
 
 if __package__:
     from . import freeze_research_inputs as freeze, non_equity_rates as rates
@@ -81,6 +82,19 @@ def _source(root, at):
     return digest, manifest, raw
 
 
+def _verify_curve_sources(manifest, at):
+    captured = freeze.instant(manifest["captured_at"])
+    sources = [ref for key, ref in manifest["sources"].items()
+               if key.startswith("cn_") and "issue" not in ref]
+    if not sources or captured > at:
+        raise ValueError("中债训练曲线缺有效的当时收件")
+    for ref in sources:
+        url = urlsplit(ref["url"])
+        if (url._replace(query="", fragment="").geturl() != rates.CN_API or
+                url.fragment or freeze.instant(ref["received_at"]) > captured):
+            raise ValueError("中债训练曲线的来源或实收时点不符")
+
+
 def _curve_estimate(points, spreads, origin):
     pairs = []
     for ((basis, value), (outcome, next_value)) in zip(points, points[1:]):
@@ -105,6 +119,7 @@ def _curve_estimate(points, spreads, origin):
 def issuance(root, issued_at):
     at = freeze.instant(issued_at)
     digest, manifest, raw = _source(root, at)
+    _verify_curve_sources(manifest, at)
     receipts = {}
     series, _, _ = rates.read_sources(manifest, raw, curve_receipts=receipts)
     forecasts = manifest.get("frozen_forecasts", {})
@@ -219,7 +234,7 @@ def score_days(days):
 
 
 def report(root, known_at=None):
-    at = freeze.instant(known_at) if known_at is not None else None
+    at = freeze.instant(known_at or datetime.now(timezone.utc).isoformat())
     rows = rates.forward_results(root, at)["rows"]
     outcomes = {(r["id"], r["forecast"]["target_date"], r["registration_sha256"]): r["settlement"] for r in rows}
     dates, scores = [], []
@@ -227,7 +242,7 @@ def report(root, known_at=None):
     for path in sorted((root / DIRECTORY).glob("*.json")):
         raw = path.read_bytes()
         archived = json.loads(raw)
-        if at is not None and freeze.instant(archived["registered_at"]) > at:
+        if freeze.instant(archived["registered_at"]) > at:
             continue
         if (path.name != _registration_name(archived, raw) or issuance(root, archived["registered_at"]) != archived or
                 archived["target_date"] in known_dates):

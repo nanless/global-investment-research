@@ -25,6 +25,22 @@ class SovereignForwardExperimentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "登记窗口已关闭"):
             experiment.issuance(ROOT, issued["window_start"])
 
+    def test_training_archive_rejects_late_or_nonofficial_sources(self):
+        clock = "2026-12-02T10:10:23+00:00"
+        manifest = {"captured_at": clock, "sources": {"cn_2026": {
+            "url": experiment.rates.CN_API + "?locale=cn_ZH", "received_at": clock,
+        }}}
+        at = datetime.fromisoformat("2026-12-03T03:46:25+08:00")
+        experiment._verify_curve_sources(manifest, at)
+        ref = manifest["sources"]["cn_2026"]
+        ref["received_at"] = "2026-12-02T10:10:24+00:00"
+        with self.assertRaisesRegex(ValueError, "来源或实收时点不符"):
+            experiment._verify_curve_sources(manifest, at)
+        ref["received_at"] = clock
+        ref["url"] = "https://example.org/cbweb-mn/pgxh/historyQuery"
+        with self.assertRaisesRegex(ValueError, "来源或实收时点不符"):
+            experiment._verify_curve_sources(manifest, at)
+
     def test_actual_registration_cutoff_and_unavailable_result(self):
         issued = json.loads(FIRST.read_bytes())
         at = datetime.fromisoformat(issued["registered_at"])
