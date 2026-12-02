@@ -186,6 +186,7 @@ def _source_checks(key, facts):
             day("trade_suspend_date"),
             day("scheduled_delist_date"),
             "赎回价格：" + facts["gross_cny_per_bond"],
+            "赎回价格=可转债面值+当期应计利息=" + facts["face_cny_per_bond"] + "+",
             "实际派发赎回金额为人民币" + facts["individual_net_cny_per_bond_in_notice"],
             day("interest_base_date"),
             str(facts["accrual_days"]) + "天",

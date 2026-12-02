@@ -63,7 +63,10 @@ class ConvertibleCallHistoryTests(unittest.TestCase):
         self.assertEqual(net, Decimal(terms["individual_net_cny_per_bond_in_notice"]))
         result = complete["outcome_as_reported"]
         self.assertEqual(Decimal(result["redeemed_face_total_cny"]), 100 * result["redeemed_bonds"])
-        self.assertNotEqual(gross * result["redeemed_bonds"], Decimal(result["reported_gross_cash_total_cny"]))
+        calculated = gross * result["redeemed_bonds"]
+        reported = Decimal(result["reported_gross_cash_total_cny"])
+        self.assertEqual(calculated, Decimal("4452654.5370"))
+        self.assertEqual(reported - calculated, Decimal("1.3730"))
         with self.assertRaisesRegex(ValueError, "explicit offset"):
             self.at("2025-11-29T12:00:00")
 
