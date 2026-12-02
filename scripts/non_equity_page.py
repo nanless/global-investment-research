@@ -420,6 +420,23 @@ def market_commodities(data):
         ],
     )
     body += "<p>" + esc(ledger["note"]) + "</p>"
+    delayed_spot = []
+    for row in ledger["rows"]:
+        published = row.get("source_publication_date")
+        if not published:
+            continue
+        unit = " " + commodities.DAILY[row["id"]][2]
+        delayed_spot.append((
+            esc(row["name"]),
+            esc(row["origin_date"]) + " · " + number(row["origin_value"], unit),
+            esc(row["outcome_on"]) + " · " + number(row["outcome_value"], unit),
+            esc(instant(row["first_received_at"])),
+            link(row["outcome_source"], f"美国能源信息署 {published} 日表"),
+        ))
+    if delayed_spot:
+        body += expandable("查看滞后发布的能源现货读数", table(
+            ("价目", "起点", "后续观察", "实收（北京）", "来源"), delayed_spot,
+        ))
     return _section("commodities", "黄金与大宗商品", body)
 
 

@@ -1758,7 +1758,8 @@ def eia_settlement_state(folder, manifest, captured):
             raise ValueError("EIA 结算回执来源或时序不符")
         pairs = eia_spot_rows(payloads[key], key, earliest, target, released)
         daily[key] = {
-            "url": canonical, "received_at": source["received_at"], "pairs": pairs
+            "url": canonical, "received_at": source["received_at"], "pairs": pairs,
+            "publication_date": released,
         }
     return {"daily": daily}
 
@@ -1836,6 +1837,8 @@ def forward_review(folder, ledgers, cutoff):
                         raise ValueError("EIA 同源结算起点与冻结登记不符")
                 result = settle_one(r, state, issued)
                 if result:
+                    if scope is not None:
+                        result["source_publication_date"] = receipt["publication_date"]
                     r.update(**result, outcome_snapshot_sha256=digest)
     scored = [r for r in rows if r.get("score_eligible")]
 

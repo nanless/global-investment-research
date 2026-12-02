@@ -5,6 +5,7 @@ from pathlib import Path
 import unittest
 
 from scripts import non_equity_commodities as commodities
+from scripts import non_equity_page
 
 
 RECEIPT = "568e1a8ed46173b6b14d7a95cafaaedc54952f178d2b1155b0949f9eb5b2c708"
@@ -48,7 +49,20 @@ class EiaSettlementTests(unittest.TestCase):
             self.assertEqual(updated["outcome_snapshot_sha256"], RECEIPT)
             self.assertEqual(updated["first_received_at"], self.manifest["sources"][key]["received_at"])
             self.assertEqual(updated["outcome_source"], self.manifest["sources"][key]["url"])
+            self.assertEqual(updated["source_publication_date"], "2026-12-02")
         self.assertCountEqual(changed, SPOT.keys())
+
+    def test_reader_shows_source_dates_and_values_in_late_receipt(self):
+        early = commodities.load_verified(commodities.ROOT, self.before.isoformat())
+        later = commodities.load_verified(commodities.ROOT, self.at.isoformat())
+        label = "查看滞后发布的能源现货读数"
+        self.assertNotIn(label, non_equity_page.market_commodities(early))
+        page = non_equity_page.market_commodities(later)
+        self.assertIn(label, page)
+        self.assertEqual(page.count("美国能源信息署 2026-12-02 日表"), 3)
+        for key, observed in SPOT.items():
+            self.assertIn(self.manifest["sources"][key]["url"], page)
+            self.assertIn(f"2026-11-25 · {observed} {commodities.DAILY[key][2]}", page)
 
     def test_week_grid_rejects_wrong_units_and_skipped_observation(self):
         raw = commodities.read_payloads(self.folder, self.manifest)["eia_brent"]
