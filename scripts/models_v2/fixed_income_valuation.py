@@ -42,6 +42,7 @@ else:  # pragma: no cover - script-dir top-level import
     import non_equity_rates as ner
     from gir_core.observations import available_by
 
+from .cb_reit_input_evidence import disclosure_comparison, index_input, quote_input, verified_product_packet
 from .fixed_income_factor_graph import (
     RATE_TARGETS,
     _first_not_none,
@@ -897,7 +898,7 @@ def _load_json(path: Path) -> dict[str, Any]:
         return {}
 
 
-def _load_kline_shards(repo_root: Path) -> dict[str, list[list[Any]]]:
+def _load_kline_shards(repo_root: Path, *, index_details=None) -> dict[str, list[list[Any]]]:
     kdir = repo_root / "equity" / "state" / "klines"
     out: dict[str, list[list[Any]]] = {}
     for fn in ("core.json", "etfs_onshore.json", "etfs_offshore.json", "etfs_crossborder.json"):
@@ -906,6 +907,8 @@ def _load_kline_shards(repo_root: Path) -> dict[str, list[list[Any]]]:
             bars = item.get("bars") or []
             if bars:
                 out[kid] = bars
+                if index_details is not None and kid in ("idx_sh000832", "idx_932047", "idx_932006"):
+                    index_details[kid] = {"provider": item.get("provider"), "generated_at_cst": doc.get("generated_at_cst")}
     return out
 
 
@@ -1277,7 +1280,7 @@ def _pit_backtest_rate_or_spread(
     return results
 
 
-def _parse_tencent_quote_px(text: str, fallback: float) -> float:
+def _parse_tencent_quote_px(text: str, fallback: float | None) -> float | None:
     """Safe Tencent quote parser (M6 fix: no unprotected float(split("~")[3]))."""
     parts = text.split("~")
     if len(parts) > 4:
@@ -1356,7 +1359,8 @@ def evaluate_fixed_income_panoramic(
     as_of_date = date.fromisoformat(factors["as_of_date"])
     vol_mult = float(prop_20d["vol_multiplier"])
 
-    klines = _load_kline_shards(root)
+    index_details = {}
+    klines = _load_kline_shards(root, index_details=index_details)
     from .etf_inventory_helper import load_enriched_etf_inventory
 
     etf_inv: dict[str, dict[str, Any]] = load_enriched_etf_inventory(root)
@@ -2089,8 +2093,12 @@ def evaluate_fixed_income_panoramic(
     )
     # H4 & M6 fix: safe quote parse + dynamically parsed conversion price (48.50) from multi_asset_channels!
     nep_feeds = nep.get("feeds") or {}
-    px_688300 = _parse_tencent_quote_px(str((nep_feeds.get("sh688300") or {}).get("text") or ""), 91.22)
-    px_118064 = _parse_tencent_quote_px(str((nep_feeds.get("sh118064") or {}).get("text") or ""), 252.528)
+    quote_values = {
+        symbol: _parse_tencent_quote_px(str((nep_feeds.get(symbol) or {}).get("text") or ""), None)
+        for symbol in ("sh688300", "sh118064", "sz180901")
+    }
+    px_688300 = _first_not_none(quote_values["sh688300"], 91.22)
+    px_118064 = _first_not_none(quote_values["sh118064"], 252.528)
     conv_118064 = float(_first_not_none(_safe_float(snap.get("cb_118064_conv_price")), 48.50))
     cb_118064_v2 = cb_binomial_price_v2(
         stock_price=px_688300,
@@ -2151,23 +2159,25 @@ def evaluate_fixed_income_panoramic(
     reit_emp_csi300 = _empirical_beta_corr(r_tr_map, _bars_date_close(csi300_bars))
     reit_emp_cn10y = _empirical_beta_corr(r_tr_map, hist_series_map["CN10Y"], driver_is_rate=True)
 
+    housing_reference_yield = float(snap["tier1_housing_net_yield_pct"])
+    mortgage_rate_assumption = 3.05
     prop_housing = reit_property_fair_yield(
         cn10y_pct=live_levels["CN10Y"],
         sector="rental_housing",
-        tier1_housing_net_yield_pct=float(snap["tier1_housing_net_yield_pct"]),
-        mortgage_rate_pct=3.05,
+        tier1_housing_net_yield_pct=housing_reference_yield,
+        mortgage_rate_pct=mortgage_rate_assumption,
     )
     prop_dc = reit_property_fair_yield(
         cn10y_pct=live_levels["CN10Y"],
         sector="data_center",
-        tier1_housing_net_yield_pct=float(snap["tier1_housing_net_yield_pct"]),
-        mortgage_rate_pct=3.05,
+        tier1_housing_net_yield_pct=housing_reference_yield,
+        mortgage_rate_pct=mortgage_rate_assumption,
     )
     prop_office = reit_property_fair_yield(
         cn10y_pct=live_levels["CN10Y"],
         sector="office",
-        tier1_housing_net_yield_pct=float(snap["tier1_housing_net_yield_pct"]),
-        mortgage_rate_pct=3.05,
+        tier1_housing_net_yield_pct=housing_reference_yield,
+        mortgage_rate_pct=mortgage_rate_assumption,
     )
     franchise_sample = reit_franchise_irr(
         market_price=10.0,
@@ -2176,7 +2186,8 @@ def evaluate_fixed_income_panoramic(
         distribution_growth_pct=0.0,
     )
     franchise_hurdle_pct = round(max(5.0, live_levels["CN10Y"] + 3.40), 2)
-    px_180901 = _parse_tencent_quote_px(str((nep_feeds.get("sz180901") or {}).get("text") or ""), 5.580)
+    px_180901 = _first_not_none(quote_values["sz180901"], 5.580)
+    dist_180901 = 53.30
 
     c_reits_out = {
         "idx_932047_tr_close": round(r_tr_map[d_last], 2) if d_last else 929.94,
@@ -2194,7 +2205,7 @@ def evaluate_fixed_income_panoramic(
             "data_center": prop_dc,
             "office": prop_office,
             "live_180901_price": px_180901,
-            "live_180901_declared_dist_per_1000u_rmb": 53.30,
+            "live_180901_declared_dist_per_1000u_rmb": dist_180901,
         },
         "franchise_zero_terminal_model": {
             "hurdle_min_true_irr_pct": franchise_hurdle_pct,
@@ -2202,10 +2213,10 @@ def evaluate_fixed_income_panoramic(
             "meets_hurdle": (franchise_sample["true_zero_terminal_irr_pct"] or 0.0) >= franchise_hurdle_pct,
         },
         "benchmarks": {
-            "tier1_housing_net_yield_pct": float(snap["tier1_housing_net_yield_pct"]),
-            "mortgage_rate_pct": 3.05,
+            "tier1_housing_net_yield_pct": housing_reference_yield,
+            "mortgage_rate_pct": mortgage_rate_assumption,
             "mortgage_hurdle_check": mortgage_prepay_hurdle(
-                mortgage_rate_pct=3.05,
+                mortgage_rate_pct=mortgage_rate_assumption,
                 candidate_after_tax_yield_pct=prop_housing["fair_net_dist_hurdle_pct"],
             ),
         },
@@ -2254,11 +2265,42 @@ def evaluate_fixed_income_panoramic(
         "rule_zh": "若周五14:45后511880/511990溢价超过0.6bp，严禁追买（周一回归抹平周末3天息）",
     }
 
+    product_packet, product_docs = verified_product_packet(nep_dir, nep)
+    selected_cb_reit_inputs = [
+        {"code": "000832", "role": "calculation", "field": "转债指数收盘", "unit": "点",
+         **index_input(cb_idx_close, str(cb_bars[-1][0])[:10] if cb_bars else None, index_details.get("idx_sh000832", {}))},
+        {"code": "932047", "role": "calculation", "field": "REITs 全收益指数共同观察日收盘", "unit": "点",
+         **index_input(r_tr_map[d_last] if d_last else 929.94, d_last, index_details.get("idx_932047", {}))},
+        {"code": "932006", "role": "calculation", "field": "REITs 价格指数共同观察日收盘", "unit": "点",
+         **index_input(r_px_map[d_last] if d_last else 679.04, d_last, index_details.get("idx_932006", {}))},
+        *[
+            {"code": symbol[2:], "role": "calculation" if symbol == "sh688300" else "comparison",
+             "field": label, "unit": unit,
+             **quote_input(product_packet, symbol, used, quote_values[symbol] is not None, cutoff)}
+            for symbol, label, unit, used in (
+                ("sh688300", "联瑞转债正股价格", "元/股", px_688300),
+                ("sh118064", "联瑞转债市场价格", "元/张", px_118064),
+                ("sz180901", "南方润泽数据中心 REIT 场内价格", "元/份", px_180901),
+            )
+        ],
+        {"code": "118064", "role": "calculation", "field": "联瑞转债转股价", "unit": "元/股", "value": conv_118064,
+         "basis": "channel_text" if snap["parsed_fields_ok"]["cb_118064_conv_price"] else "model_constant",
+         **disclosure_comparison(product_docs.get("convert") or {}, conv_118064, "conversion")},
+        {"code": "180901", "role": "comparison", "field": "南方润泽数据中心 REIT 分派", "unit": "元/千份", "value": dist_180901,
+         "basis": "model_constant",
+         **disclosure_comparison(product_docs.get("reit") or {}, dist_180901, "per_ten", multiplier=100)},
+        {"code": "住宅", "role": "calculation", "field": "一线住宅净租金收益参考", "unit": "%",
+         "value": housing_reference_yield, "basis": "channel_text" if snap["parsed_fields_ok"]["tier1_housing_net_yield_pct"] else "model_constant"},
+        {"code": "按揭", "role": "calculation", "field": "提前还贷试算利率", "unit": "%",
+         "value": mortgage_rate_assumption, "basis": "model_constant"},
+    ]
+
     layer4 = {
         "cb_benchmark": cb_benchmark,
         "c_reits": c_reits_out,
         "us_reit_xlre": xlre_out,
         "repo_calendar": repo_cal,
+        "selected_cb_reit_inputs": selected_cb_reit_inputs,
     }
 
     # -----------------------------------------------------------------------

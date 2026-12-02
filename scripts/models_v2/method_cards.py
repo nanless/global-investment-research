@@ -60,7 +60,7 @@ _TRACK_METHOD_FILES = {
     "us_valuation": ("us_factor_graph", "us_news_liquidity_engine", "risk_cones", "scoring"),
     "global_satellite_valuation": ("global_satellite_factors", "short_term_signals", "risk_cones", "scoring"),
     "commodity_valuation": ("commodity_state_engine", "commodity_factor_graph", "risk_cones", "scoring"),
-    "fixed_income_valuation": ("fixed_income_factor_graph", "non_equity_v2", "risk_cones", "scoring"),
+    "fixed_income_valuation": ("fixed_income_factor_graph", "non_equity_v2", "risk_cones", "scoring", "cb_reit_input_evidence"),
     "global_all_assets": ("ashare_valuation", "hk_valuation", "us_valuation", "global_satellite_valuation",
                           "commodity_valuation", "fixed_income_valuation", "etf_inventory_helper"),
     "channel_scorer_v2": ("fixed_income_factor_graph", "non_equity_v2", "etf_inventory_helper"),
@@ -76,7 +76,7 @@ def _file_signatures(module, captured):
     if module in {"global_all_assets", "us_valuation"}:
         relative.add("fund_observations.py")
     if module == "fixed_income_valuation":
-        relative.update({"non_equity_credit.py", "non_equity_rates.py"})
+        relative.update({"non_equity_credit.py", "non_equity_rates.py", "non_equity_products.py"})
     files = {}
     for name in sorted(relative):
         if name not in captured:
@@ -169,6 +169,20 @@ def _coverage_data(panoramic, tracks, market_state, stress):
             "notes": [f"只核中美国债与美国通胀保值国债（TIPS）的曲线拟合输入。"
                       f"模型平移 {shifted} 项，另有直接采用的档案值 {overdue} 项缺截点前凭证。"
                       "信用、现金与外汇仍待单独检查。"],
+        }
+    layer4 = (tracks.get("fixed_income_panoramic") or {}).get("layer4_cb_reit_repo") or {}
+    cb_reit_inputs = layer4.get("selected_cb_reit_inputs") or []
+    if cb_reit_inputs:
+        calculations = [row for row in cb_reit_inputs if row["role"] == "calculation"]
+        comparators = [row for row in cb_reit_inputs if row["role"] == "comparison"]
+        verified_quotes = sum(row["basis"] == "source_quote" for row in calculations)
+        checked_comparators = sum(row["basis"] == "source_quote" for row in comparators)
+        coverage["cb_reits"] = {
+            "label": "可转债与公募 REITs 样本计算字段中有截点前原始行情凭证",
+            "observed": verified_quotes, "denominator": len(calculations), "rows": cb_reit_inputs,
+            "notes": [f"计算字段限于转债指数、个券定价和公募 REITs 的指数及产权试算。"
+                      f"另有 {len(comparators)} 项展示参考，其中 {checked_comparators} 项有截点前原始行情凭证。"
+                      "公告日期、行情观察时刻、收件时刻和分片生成时刻分别记录。"],
         }
     regional = (tracks.get("global_satellites_panoramic") or {}).get("indices") or []
     for family, regions in (("jp_europe", {"jp", "eu"}), ("asia_other", {"tw", "kr", "in", "sa"})):

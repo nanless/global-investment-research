@@ -194,6 +194,29 @@ def _render_card_coverage(family, evidence):
             '<p>美国 10 年通胀补偿率由模型采用的名义收益率减去实际收益率。'
             f'本次差值为 {_fmt_pct(spread["used_yield_pct"], signed=False, digits=4)}，单独列示。</p>'
         )
+    if family == "cb_reits" and rows:
+        names = {"model_constant": "模型固定值", "source_quote": "行情源原件",
+                 "quote_unverified": "原件或收件待核", "index_series": "指数日线分片", "channel_text": "渠道资料"}
+        providers = {"csindex_perf": "中证指数", "tencent_newfqkline": "腾讯行情"}
+        entries = []
+        for row in rows:
+            role = "用于计算" if row["role"] == "calculation" else "展示参考"
+            source = row.get("source") or row.get("disclosure_url")
+            cite_text = "行情原址" if row.get("source") else "公告对照"
+            cite = f'<a href="{_esc(source)}">{cite_text}</a>' if isinstance(source, str) and source.startswith("https://") else ""
+            dates = []
+            for field, name in (("observed_at", "行情观察"), ("received_at", "行情实收"),
+                                ("series_written_at", "分片生成"), ("disclosure_date", "披露日期"),
+                                ("terms_review_date", "条款核查日")):
+                if row.get(field):
+                    dates.append(f"{name} {_known_time(row[field])}")
+            description = names[row["basis"]]
+            if row.get("provider") in providers:
+                description += f' · {providers[row["provider"]]}'
+            entries.append((_esc(f'{row["code"]} {row["field"]}'), _esc(role),
+                            _esc(f'{row["value"]:g} {row["unit"]}'), _esc(description),
+                            _esc("；".join(dates) or "待核"), cite))
+        return table(("字段", "用途", "取值", "依据", "时间（北京）", "原址"), entries)
     return ""
 
 

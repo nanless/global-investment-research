@@ -1,16 +1,17 @@
 """Check the normal model path's version and observation evidence against current and frozen bytes."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from scripts import freeze_research_inputs as frozen
+from scripts import freeze_research_inputs as frozen, non_equity_products
 from scripts import run_realtime_evaluation as runtime
 from scripts.fund_observations import premium_observation, selected_premium_evidence
 from scripts.models_v2 import method_cards
+from scripts.models_v2.cb_reit_input_evidence import quote_input, verified_product_packet
 from scripts.models_v2.fixed_income_valuation import _curve_input_row, evaluate_fixed_income_panoramic
 from scripts.site_builder.realtime_eval_panel import render_realtime_eval_panel
 
@@ -152,6 +153,30 @@ class RealtimeInputEvidenceTests(unittest.TestCase):
         self.assertEqual(len(layer["curve_input_evidence"]["rows"]), 24)
         self.assertFalse(any(r.get("archive_base") for r in layer["curve_input_evidence"]["rows"]))
 
+    def test_cb_reit_quote_proof_requires_the_chosen_packet_and_actual_receipt(self):
+        folder = ROOT / non_equity_products.DIR
+        packet = non_equity_products.read_packet(folder)
+        good, docs = verified_product_packet(folder, packet)
+        self.assertEqual(good, packet)
+        self.assertTrue(docs["convert"]["document_sha256"])
+        self.assertEqual(verified_product_packet(folder, {**packet, "schema": 0}), ({}, {}))
+        symbol = "sh688300"
+        feed = packet["feeds"][symbol]
+        _, market_price, quote_at = non_equity_products.read_quote(symbol, feed["text"])
+        receipt = datetime.fromisoformat(feed["received_at"])
+        cut_before_receipt = (receipt - timedelta(seconds=1)).isoformat()
+        self.assertEqual(quote_input(packet, symbol, market_price, True, cut_before_receipt)["basis"], "quote_unverified")
+        verified = quote_input(packet, symbol, market_price, True, receipt.isoformat())
+        self.assertEqual(verified["basis"], "source_quote")
+        self.assertEqual(verified["original_sha256"], feed["raw_sha256"])
+        self.assertEqual(quote_input(packet, symbol, market_price + 1, True, receipt.isoformat())["basis"], "quote_unverified")
+        self.assertEqual(quote_input(packet, symbol, market_price, False, receipt.isoformat())["basis"], "model_constant")
+        early = {**feed, "received_at": (quote_at - timedelta(seconds=1)).isoformat()}
+        fake = {**packet, "feeds": {**packet["feeds"], symbol: early}}
+        self.assertEqual(quote_input(fake, symbol, market_price, True, receipt.isoformat())["basis"], "quote_unverified")
+        fake["feeds"][symbol] = {**feed, "raw_sha256": "0" * 64}
+        self.assertEqual(quote_input(fake, symbol, market_price, True, receipt.isoformat())["basis"], "quote_unverified")
+
     def test_live_shared_inputs_and_stress_evidence_render_at_normal_entry(self):
         report = runtime.run_evaluation(ROOT, include_backtest=False)
         for path, expected in report["shared_input_sha256"].items():
@@ -183,9 +208,23 @@ class RealtimeInputEvidenceTests(unittest.TestCase):
         self.assertEqual(cards["rates"]["denominator"], 24)
         self.assertEqual(cards["rates"]["derived"]["used_yield_pct"], rates["fisher_identity_check"]["live_t10yie_pct"])
 
+        layer4 = tracks["fixed_income_panoramic"]["layer4_cb_reit_repo"]
+        rows = layer4["selected_cb_reit_inputs"]
+        cb_reits = cards["cb_reits"]
+        self.assertEqual(cb_reits["rows"], rows)
+        self.assertEqual(cb_reits["denominator"], 7)
+        self.assertEqual(sum(r["role"] == "comparison" for r in rows), 3)
+        self.assertEqual(cb_reits["observed"], sum(r["role"] == "calculation" and r["basis"] == "source_quote" for r in rows))
+        stock = next(r for r in rows if r["code"] == "688300")
+        self.assertEqual(stock["value"], layer4["cb_benchmark"]["live_118064_non_call_sample"]["stock_price"])
+        reit_cash = next(r for r in rows if r["unit"] == "元/千份")
+        self.assertEqual((reit_cash["role"], reit_cash["basis"]), ("comparison", "model_constant"))
+        self.assertEqual(reit_cash["value"], layer4["c_reits"]["property_rights_model"]["live_180901_declared_dist_per_1000u_rmb"])
+
         html = render_realtime_eval_panel(report)
         self.assertIn("美股跨境模型中有截点前成对凭证的境内 QDII 折溢价", html)
         self.assertIn("官表实收到件（北京）", html)
+        self.assertIn("可转债与公募 REITs 样本计算字段中有截点前原始行情凭证", html)
         self.assertIn("本期模型的共享资料与金融压力输入", html)
         self.assertIn("所列方法及因子源码摘要", html)
         self.assertIn("观察日或窗口", html)

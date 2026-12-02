@@ -306,21 +306,23 @@ def load_verified(root):
         return evaluate(folder, read_packet(folder))
 
 
+def read_basis(folder, packet, key):
+    digest = packet[key + "_sha256"]
+    if not re.fullmatch("[0-9a-f]{64}", digest):
+        raise ValueError("产品依据摘要格式错误")
+    archive = folder / ("basis-" + digest + ".json")
+    path = archive if archive.exists() else folder / (key + ".json")
+    data = path.read_bytes()
+    if sha256(data).hexdigest() != digest:
+        raise ValueError(f"{key} 底稿摘要不符")
+    return json.loads(data)
+
+
 def evaluate(folder, packet):
     if packet.get("schema") != 1:
         raise ValueError("产品观察包版本错误")
-    files = {}
-    for key in ("coverage", "disclosures"):
-        digest = packet[key + "_sha256"]
-        if not re.fullmatch("[0-9a-f]{64}", digest):
-            raise ValueError("产品依据摘要格式错误")
-        archive = folder / ("basis-" + digest + ".json")
-        path = archive if archive.exists() else folder / (key + ".json")
-        data = path.read_bytes()
-        if sha256(data).hexdigest() != digest:
-            raise ValueError(f"{key} 底稿摘要不符")
-        files[key] = json.loads(data)
-    docs, rows = files["disclosures"], files["coverage"]
+    docs = read_basis(folder, packet, "disclosures")
+    rows = read_basis(folder, packet, "coverage")
     by_id = {r["id"]: r for r in rows}
     cutoff = datetime.fromisoformat(packet["captured_at"])
     if cutoff.utcoffset() != timedelta(hours=8) or cutoff.date().isoformat() != packet["as_of"]:
