@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "index": "FTSE TWSE Taiwan 50",
+  "scope": "two_quarterly_reviews_only",
+  "market_timezone": "Asia/Taipei",
+  "terms_url": "https://taiwanindex.com.tw/statement",
+  "licensing_url": "https://www.twse.com.tw/zh/indices/indices/auth.html",
+  "trading_hours_url": "https://twse-regulation.twse.com.tw/ENG/EN/law/DOC01.aspx?FLCODE=FL007304&FLNO=3",
+  "reviews": [
+    {
+      "period": "2026-06",
+      "notice": {
+        "url": "https://taiwanindex.com.tw/news/424",
+        "received_at": "2026-12-02T18:11:07+00:00",
+        "source_sha256": "fc77e0e13b5674c05d4fcb10dfb4f3ee3bf5029be52145a62d9f318aa4948f36",
+        "byte_length": 177754
+      },
+      "published_at": "2026-06-05T17:00:00+08:00",
+      "published_precision": "minute",
+      "review_input_date": "2026-05-25",
+      "implementation_close_session": "2026-06-18",
+      "effective_session": "2026-06-22",
+      "added_count": 4,
+      "removed_count": 4,
+      "changes_sha256": "fdf5523b6a4ccbf4d9b3af797a1f42adb0761e06f2cca60729414f6626eda740"
+    },
+    {
+      "period": "2026-09",
+      "notice": {
+        "url": "https://taiwanindex.com.tw/news/450",
+        "received_at": "2026-12-02T18:11:07+00:00",
+        "source_sha256": "02cf9aea25dc24b03c561466b56145a05e0cd2fcf0e1ab68e7b635c7375347c9",
+        "byte_length": 183666
+      },
+      "published_at": "2026-09-04T17:00:00+08:00",
+      "published_precision": "minute",
+      "review_input_date": "2026-08-24",
+      "implementation_close_session": "2026-09-18",
+      "effective_session": "2026-09-21",
+      "added_count": 1,
+      "removed_count": 1,
+      "changes_sha256": "88fe3d0fc4d4c4aeb96802288e11a08cd6820cd0eb5362ba498378a22073042f"
+    }
+  ],
+  "ftse_june_notice": {
+    "url": "https://research.ftserussell.com/products/index-notices/home/getnotice/?id=2620903",
+    "received_at": "2026-12-02T18:11:08+00:00",
+    "source_sha256": "90e9a251e10c8a43ab6a6c333789394d08efab030a918bd9433d8359b8b11919",
+    "byte_length": 54902
+  }
+}
