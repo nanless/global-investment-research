@@ -8,7 +8,7 @@ from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
-from math import isfinite
+from math import isclose, isfinite
 from pathlib import Path
 from statistics import mean
 from urllib.request import Request
@@ -213,6 +213,25 @@ def current_equity(root):
     return equity
 
 
+def _replay_matches(expected, actual, *, abs_tol=1e-12):
+    """Compare replayed payloads strictly while tolerating 1-ULP cross-Python float rounding."""
+    if type(expected) is not type(actual):
+        if isinstance(expected, (int, float)) and not isinstance(expected, bool) and isinstance(actual, (int, float)) and not isinstance(actual, bool):
+            return isclose(float(expected), float(actual), rel_tol=0.0, abs_tol=abs_tol)
+        return False
+    if isinstance(expected, float):
+        return isclose(expected, actual, rel_tol=0.0, abs_tol=abs_tol)
+    if isinstance(expected, dict):
+        return expected.keys() == actual.keys() and all(
+            _replay_matches(expected[k], actual[k], abs_tol=abs_tol) for k in expected
+        )
+    if isinstance(expected, (list, tuple)):
+        return len(expected) == len(actual) and all(
+            _replay_matches(a, b, abs_tol=abs_tol) for a, b in zip(expected, actual)
+        )
+    return expected == actual
+
+
 def check(root=ROOT):
     with state_read_lock(root):
         report, inputs = read_raw(root)
@@ -223,7 +242,9 @@ def check(root=ROOT):
         ):
             raise ValueError("资金试验的期号或基准行情已过时")
     version = report.get("method_version", METHOD)
-    if encode(from_inputs(inputs, report["input_sha256"], method_version=version)) != encode(report):
+    replayed = json.loads(encode(from_inputs(inputs, report["input_sha256"], method_version=version)))
+    saved = json.loads(encode(report))
+    if not _replay_matches(replayed, saved):
         raise ValueError("资金检验未复现")
     return report
 

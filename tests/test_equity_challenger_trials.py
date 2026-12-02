@@ -167,6 +167,18 @@ class TrialsTests(unittest.TestCase):
         scored = funding.score(panel)
         self.assertIsNone(scored["current"])
         self.assertEqual(scored["samples"], 0)
+        self.assertTrue(
+            funding._replay_matches(
+                {"brier": 0.25590661098852696, "samples": 186},
+                {"brier": 0.2559066109885270, "samples": 186},
+            )
+        )
+        self.assertFalse(
+            funding._replay_matches(
+                {"brier": 0.25590661098852696, "samples": 186},
+                {"brier": 0.255906612, "samples": 186},
+            )
+        )
 
     def test_daily_evidence_requires_the_actual_edition_and_source_cutoff(self):
         with TemporaryDirectory() as tmp:
