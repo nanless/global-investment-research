@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "implementation_commit": "81890734785501969a63933d0b7cadc8cb349909",
+  "mode": "manual, isolated, offline recovery exercise",
+  "scope": {
+    "network_fetch": false,
+    "scheduled_runs": 0,
+    "host_configuration_changes": 0,
+    "deployment": false
+  },
+  "kline_transaction": {
+    "real_execution_time": "2026-12-03T02:07:45.264002+08:00",
+    "previous_commit": "089746cd403125489aaa8a1713815638813190de",
+    "previous_edition": "2026-12-02_1130",
+    "intended_commit": "50b6bb827fd64c17b1f7e315728ef0707fda6926",
+    "intended_edition": "2026-12-02_1800",
+    "instruments": 480,
+    "fault_boundary": "supervisor SIGKILL after third durable replacement, before manifest promotion",
+    "child_return_code": -9,
+    "journal_sha256": "e6210cccda671800b3045cef734fddfed32e944bd59d4da23a829753e014ce99",
+    "read_lock_refused_mixed_generation": true,
+    "reader_diagnostic": "A state transaction needs recovery. Rerun the interrupted write command.",
+    "rollback_method": "new writer acquires normal state_write_lock",
+    "retry_method": "normal install_locked with archived target-generation content; no external quote collection",
+    "files": [
+      {
+        "path": "equity/state/klines/core.json",
+        "before_sha256": "4931db34d5851ad1e26b93ec35e6537be42b2edbb524dbc80947fe0042c419cd",
+        "target_sha256": "2ede9671867b8bebf21c1ea21e0d4def9540f7d37f89f8669ecbeb4807152861",
+        "state_before_recovery": "new",
+        "rollback_matches_archived_before": true,
+        "retry_matches_archived_target": true
+      },
+      {
+        "path": "equity/state/klines/etfs_onshore.json",
+        "before_sha256": "1b0bba14b9a4f116f17dcf002a22d906337e74332323bc93b27a66f77dddc3ac",
+        "target_sha256": "2692b142211fdcd69890288ee42f42ffb1df7941bc2d0cceb6d573b19145d252",
+        "state_before_recovery": "new",
+        "rollback_matches_archived_before": true,
+        "retry_matches_archived_target": true
+      },
+      {
+        "path": "equity/state/klines/etfs_crossborder.json",
+        "before_sha256": "8185b36c7480979fc74e8635bc5b42827fb2a6c78cb7f4a084f05d1c10709ccd",
+        "target_sha256": "fe4755f69bdf4412793cfc4127079a67eb79936fbf4805fabe4a0edb6e35d414",
+        "state_before_recovery": "new",
+        "rollback_matches_archived_before": true,
+        "retry_matches_archived_target": true
+      },
+      {
+        "path": "equity/state/klines/etfs_offshore.json",
+        "before_sha256": "34c85d9cd8fc47a4e946a36a1c5fb8cd631c5a7a9d145abea9d360faada1de50",
+        "target_sha256": "72646441ef3ed9bad0aea28de5d837491f86a08ccc495f0d5d2f423d453afc0f",
+        "state_before_recovery": "old",
+        "rollback_matches_archived_before": true,
+        "retry_matches_archived_target": true
+      },
+      {
+        "path": "equity/state/klines/stocks_a.json",
+        "before_sha256": "37e94531b27c283b04a7ba63a5b4f96876c21943f407c687eb2a5f26f2beca56",
+        "target_sha256": "e65f9c3772f0e215464df5daf14659e20ad3463eda46c37d3379138229c98f35",
+        "state_before_recovery": "old",
+        "rollback_matches_archived_before": true,
+        "retry_matches_archived_target": true
+      },
+      {
+        "path": "equity/state/klines/stocks_hk.json",
+        "before_sha256": "41514933d341ace62cd6ccedda6bb28acd2335c6245202059db72ed2bc4d752b",
+        "target_sha256": "d574e533b507b3f44731809455b06e55d21978f34609e4b0629f7b319f875a8b",
+        "state_before_recovery": "old",
+        "rollback_matches_archived_before": true,
+        "retry_matches_archived_target": true
+      },
+      {
+        "path": "equity/state/klines/stocks_us.json",
+        "before_sha256": "a38cf5623f46ea14007eb3620306d737e69930298ebf2901cf67568a71eb05e2",
+        "target_sha256": "934b9b3643da9555126f71153a853ca6467abf000324c8e76e09f222c57d16d3",
+        "state_before_recovery": "old",
+        "rollback_matches_archived_before": true,
+        "retry_matches_archived_target": true
+      },
+      {
+        "path": "equity/state/klines/manifest.json",
+        "before_sha256": "a45749feecb64c4e643451b331a25a91c5540313bff2483acd0f514720e04fa0",
+        "target_sha256": "30c95a51f228652fd6961277ce8cc61e804b088d7bd2567be23356986baade4e",
+        "state_before_recovery": "old",
+        "rollback_matches_archived_before": true,
+        "retry_matches_archived_target": true
+      }
+    ]
+  },
+  "research_close": {
+    "edition_id": "2026-12-02_1800",
+    "real_started_at": "2026-12-03T02:09:01.055174+08:00",
+    "clock_override": "budget 2026-12-02 19:02:00 CST; resume after 5 synthetic seconds, both monotonic while running",
+    "method": "One receipt and prior seal were set aside locally. Only the orchestrator clock was fixed. Worker processes, timeouts, locks and Git input bytes were real.",
+    "step": "check-public",
+    "first_budget_seconds": 0.08,
+    "first_stage_exit": 75,
+    "first_child_exit": 124,
+    "first_interrupted_by_budget": true,
+    "resumed_stage_exit": 1,
+    "resumed_child_exit": 0,
+    "resumed_stdout_sha256": "5c5bfb2d6cd23dbc66a13f81b8b36bf78c8e74090b4925ffe691a090083b686a",
+    "historical_stdout_sha256": "5c5bfb2d6cd23dbc66a13f81b8b36bf78c8e74090b4925ffe691a090083b686a",
+    "preexisting_failure": {
+      "step": "equity-register",
+      "receipt_status": "failed",
+      "caveat_present": true
+    },
+    "unchanged_other_receipt_count": 38,
+    "unchanged_other_receipts_sorted_compact_json_map_sha256": "c66e0e4a155f2505948b2dd9754e69cfb200f15758fd56be94d4b3fc8a27890f",
+    "bound_files": 174,
+    "changed_seal_entries": [
+      "equity/state/edition_research/2026-12-02_1800/check-public.json"
+    ],
+    "verify": true
+  },
+  "replay_tools_sha256": {
+    "transaction_replay.py": "82de5ebe632a1737a9fc9f4960e3d6ab296fb4dd66f1754e1b6a2c1e908ec1f7",
+    "stage_replay.py": "a7c80c34fe371ce6b5995a428c73341c49c6f4699095a0bce1e357c1b1899980"
+  }
+}
