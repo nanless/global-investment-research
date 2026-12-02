@@ -1765,6 +1765,7 @@ def evaluate_commodities_panoramic(
             "archive_sha256": state["_stitched"]["archive"]["archive_sha256"],
             "sge_same_ts_premium_rmb": state["sge_same_ts_premium_rmb"],
             "eia_fallback_mode": state["_stitched"]["eia_fallback"]["mode"],
+            "manufacturing_pmi": state["manufacturing_pmi_input"],
             "eia_archive_429_issues": state["_stitched"]["eia_fallback"]["archive_api_429_issues"],
             "btc_liquidity_canary": state["btc_liquidity_canary"],
             "g4_hike_probs": state["g4_hike_probs"],

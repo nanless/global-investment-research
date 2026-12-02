@@ -59,9 +59,15 @@ else:  # pragma: no cover - script-dir top-level import
         compute_seasonal_inventory_analytics,
     )
 if "." in __package__:
-    from ..gir_core.events import NON_DIRECTIONAL_STATES, cutoff_time, news_status, policy_news, require_nonhistorical_override, scheduled_events
+    from ..gir_core.events import (
+        MAX_NEWS_AGE_DAYS, NON_DIRECTIONAL_STATES, cutoff_time, news_status, policy_news,
+        require_nonhistorical_override, scheduled_events,
+    )
 else:
-    from gir_core.events import NON_DIRECTIONAL_STATES, cutoff_time, news_status, policy_news, require_nonhistorical_override, scheduled_events
+    from gir_core.events import (
+        MAX_NEWS_AGE_DAYS, NON_DIRECTIONAL_STATES, cutoff_time, news_status, policy_news,
+        require_nonhistorical_override, scheduled_events,
+    )
 from .commodity_factor_graph import (
     ALL_17_ETF_SPECS,
     COMMODITY_FACTOR_NODES,
@@ -885,6 +891,53 @@ def _extract_calendar_vol_impulses(
 # 4. Main Commodity Causal State Builder
 # ---------------------------------------------------------------------------
 
+def _visible_manufacturing_pmi(calendar: dict, cutoff: str) -> dict[str, Any] | None:
+    """Select the mainland manufacturing headline using the shared event clocks."""
+    records = policy_news({"event_records": calendar.get("event_records")}, cutoff)
+    oldest_release = cutoff_time(cutoff).date() - timedelta(days=MAX_NEWS_AGE_DAYS)
+    observations = []
+    for row in records:
+        actual = row.get("actual")
+        if (row.get("indicator") != "cn_manufacturing_pmi" or row.get("source_kind") != "authority"
+                or news_status(row) not in {"confirmed", "effective"} or not isinstance(actual, dict)):
+            continue
+        value, period = actual.get("value"), actual.get("period")
+        original_sha256 = row.get("original_sha256")
+        if (actual.get("unit") != "index_points" or type(value) not in (int, float) or not 0 <= value <= 100
+                or not isinstance(period, str) or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", period)
+                or not isinstance(original_sha256, str) or not re.fullmatch(r"[a-f0-9]{64}", original_sha256)):
+            continue
+        original_title = row.get("original_title")
+        year, month = period.split("-")
+        if not isinstance(original_title, str) or not re.fullmatch(
+            rf"{year}年{int(month)}月份?中国采购经理指数运行情况", original_title.strip(),
+        ):
+            continue
+        source = urlsplit(row["source_url"])
+        published_at = cutoff_time(row["published_at"])
+        received_at = cutoff_time(row["received_at"])
+        release = re.fullmatch(r"/(?:sj/(?:zxfb|zxfbhjd)|zwfwck/sjfb)/(\d{6})/t(\d{8})_\d+\.html", source.path)
+        previous_month = published_at.date().replace(day=1) - timedelta(days=1)
+        if (source.netloc.lower() not in {"www.stats.gov.cn", "stats.gov.cn"} or not release
+                or release.groups() != (published_at.strftime("%Y%m"), published_at.strftime("%Y%m%d"))
+                or published_at.date() < oldest_release
+                or period not in {published_at.strftime("%Y-%m"), previous_month.strftime("%Y-%m")}):
+            continue
+        try:
+            if any(len(stamp) <= 10 or cutoff_time(stamp) > received_at
+                   for field in ("published_at", "received_at", "available_at", "retrieved_at")
+                   if (stamp := actual.get(field))):
+                continue
+        except (TypeError, ValueError):
+            continue
+        observations.append((period, published_at, received_at, row["event_id"], {
+            "basis": "authority_record", "value": value, "unit": "index_points", "period": period,
+            "source_url": row["source_url"], "original_title": original_title, "original_sha256": original_sha256,
+            "published_at": published_at.isoformat(), "received_at": received_at.isoformat(),
+        }))
+    return max(observations, key=lambda observation: observation[:4])[-1] if observations else None
+
+
 def build_commodity_causal_state(
     repo_root: Path,
     *,
@@ -1191,14 +1244,13 @@ def build_commodity_causal_state(
     gsr_raw = max(-1.2, min(1.4, (gsr - 75.0) / 10.0 + (20.0 - cot_ag_pct) / 25.0 * 0.5))
     _set_node("SILVER_GSR_REVERSION", gsr_raw, f"GSR={gsr:.2f}(均衡~75), COT白银={cot_ag_pct:.1f}%分位")
 
-    cn_pmi = 49.4
-    for br in confirmed_briefs:
-        if "制造业采购经理指数" in str(br.get("summary") or ""):
-            m_pmi = re.search(r"(\d{2}\.\d)", str(br.get("summary")))
-            if m_pmi:
-                cn_pmi = float(m_pmi.group(1))
-                break
-    _set_node("SILVER_PV_INDUSTRIAL_DEMAND", max(-0.8, min(0.8, (cn_pmi - 50.0) / 2.0)), f"中国制造业PMI={cn_pmi:.1f}与光伏反内卷排产")
+    pmi_input = _visible_manufacturing_pmi(policy_calendar, news_cutoff)
+    cn_pmi = pmi_input["value"] if pmi_input else None
+    pmi_label = (f'{pmi_input["period"]} 国家统计局制造业总指数 {cn_pmi:.1f} 点'
+                 if pmi_input else "截点前缺少有收件记录的制造业总指数")
+    if cn_pmi is not None:
+        _set_node("SILVER_PV_INDUSTRIAL_DEMAND", max(-0.8, min(0.8, (cn_pmi - 50.0) / 2.0)),
+                  f"{pmi_label}，用于估计白银工业需求")
 
     shfe_curves_latest = (archive.get("shfe_curves") or {}).get("latest") or {}
     shfe_wh_latest = (archive.get("shfe_warehouses") or {}).get("latest") or {}
@@ -1265,12 +1317,12 @@ def build_commodity_causal_state(
     zce_raw = (
         max(-1.2, min(1.2, zce_20d / 8.0)) * 0.65
         + max(-0.8, min(0.8, zce_vs_crude_div / 10.0)) * 0.45
-        + max(-0.6, min(0.6, (cn_pmi - 50.0) / 1.8)) * 0.40
+        + (max(-0.6, min(0.6, (cn_pmi - 50.0) / 1.8)) * 0.40 if cn_pmi is not None else 0.0)
     )
     _set_node(
         "ZCE_CHEM_COAL_GLASS_CYCLE",
         zce_raw,
-        f"159981(郑商所PTA/甲醇/玻璃/动力煤)20d={zce_20d:+.1f}% vs SC0 20d={sc0_20d:+.1f}%(非油分化={zce_vs_crude_div:+.1f}%), PMI={cn_pmi:.1f}",
+        f"159981(郑商所PTA/甲醇/玻璃/动力煤)20d={zce_20d:+.1f}% vs SC0 20d={sc0_20d:+.1f}%(非油分化={zce_vs_crude_div:+.1f}%)，{pmi_label}",
     )
 
     # --- Ring C5: Copper & Non-Ferrous Metals (5 nodes) ---
@@ -1307,8 +1359,9 @@ def build_commodity_causal_state(
         ni_al_div,
         f"国内4500万吨电解铝红线(沪铝展期{al_roll:+.1f}%/仓单{al_wh_pct:.1f}%) vs 印尼镍过剩(展期{ni_roll:+.2f}%/仓单{ni_wh_pct:.1f}%)",
     )
-    pmi_mfg_raw = max(-1.0, min(1.0, (cn_pmi - 50.0) / 2.0 * 0.55 + 0.35))
-    _set_node("CN_PMI_GLOBAL_MFG_CYCLE", pmi_mfg_raw, f"中国官方制造业PMI={cn_pmi:.1f}与规模以上工业企业利润同比增速")
+    if cn_pmi is not None:
+        pmi_mfg_raw = max(-1.0, min(1.0, (cn_pmi - 50.0) / 2.0 * 0.55 + 0.35))
+        _set_node("CN_PMI_GLOBAL_MFG_CYCLE", pmi_mfg_raw, f"{pmi_label}，按模型系数换算")
 
     # --- Ring C6: Natural Gas & Agriculture / Soymeal (5 nodes) ---
     gas_inv = archive.get("gas_inventory") or {}
@@ -1474,6 +1527,7 @@ def build_commodity_causal_state(
         "upcoming_calendar_events": upcoming_events,
         "etf_direct_shocks": etf_direct_shocks,
         "etf_live_quotes": etf_live_quotes,
+        "manufacturing_pmi_input": pmi_input or {"basis": "missing", "detail_zh": pmi_label},
         "caveats": caveats,
         "_gold_snap": gold_snap,
         "_market_state": market_state,

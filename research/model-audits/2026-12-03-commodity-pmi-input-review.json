@@ -1,0 +1,121 @@
+{
+  "baseline": {
+    "cutoff": "2026-12-02T18:33:00+08:00",
+    "directional_eligible_briefs": 11,
+    "eligible_pmi_summaries": 0,
+    "node_results": {
+      "CN_PMI_GLOBAL_MFG_CYCLE": {
+        "explanation": "中国官方制造业PMI=49.4与规模以上工业企业利润同比增速",
+        "raw_intensity": 0.185
+      },
+      "SILVER_PV_INDUSTRIAL_DEMAND": {
+        "explanation": "中国制造业PMI=49.4与光伏反内卷排产",
+        "raw_intensity": -0.3
+      },
+      "ZCE_CHEM_COAL_GLASS_CYCLE": {
+        "explanation": "159981(郑商所PTA/甲醇/玻璃/动力煤)20d=-1.7% vs SC0 20d=-8.2%(非油分化=+2.8%), PMI=49.4",
+        "raw_intensity": -0.141
+      }
+    },
+    "policy_file_sha256": "0801adc6e3b254d6a76da76aefa2199065b975e8b5c828e7102f61f430fca6ef",
+    "receipt": "20261202T192254009650Z-9676a0fe4498fdabf408a871a7c5b9aafcc61847fbf05df2b33c8f74d931e050.json",
+    "result_sha256": "81a15f8cdcc0e337146fc45eaabbc3f930f4f185ac65d36c2e0b12fa22416a4f",
+    "visible_briefs": 12
+  },
+  "findings": [
+    "本次封存的政策日历有12条截点内可见新闻，其中11条可进入普通新闻筛选。没有一条摘要包含制造业采购经理指数。模型使用固定的49.4作为假设。单独的原件核对记录来自另一个未被模型读取的文件。",
+    "国家统计局11月份公布的制造业总指数同为49.4%，10月份为49.3%。本次独立下载的收件在原刊截点及商品输入首存之后。相同的数值不能代替入模原件。",
+    "铜与有色的说明同时列出规模以上工业企业利润。该节点运算只使用制造业总指数与固定偏置。白银节点同样没有读取光伏排产，输入是制造业总指数代理。",
+    "在临时视图使用同一组数字、改变摘要顺序时，生产分项50.5会被错误地当成制造业总指数。两项因子原始强度翻号。将同一模拟摘要的收件推迟一微秒后，整份原结果保持一致。模拟摘要只用于复核解析。"
+  ],
+  "observed_official_pages": [
+    {
+      "headline_manufacturing_pmi_pct": 49.3,
+      "independent_received_at": "2026-12-03T03:42:51.380277+08:00",
+      "original_sha256": "d34431943a93ecf9bcf7586772a4b36ac2bdd718244e74e7a2fc62cde4165a6a",
+      "original_size_bytes": 422000,
+      "period": "2026-10",
+      "published_at": "2026-10-31T09:30:00+08:00",
+      "source_url": "https://www.stats.gov.cn/sj/zxfb/202610/t20261031_1965718.html"
+    },
+    {
+      "headline_manufacturing_pmi_pct": 49.4,
+      "independent_received_at": "2026-12-03T03:42:52.545036+08:00",
+      "original_sha256": "3fd5a5b7d8e4f6772bf2ff9992e516728f093701c6c7525ad8b1b7ff6f46246b",
+      "original_size_bytes": 422264,
+      "period": "2026-11",
+      "published_at": "2026-11-30T09:30:00+08:00",
+      "source_url": "https://www.stats.gov.cn/sj/zxfb/202611/t20261130_1965955.html"
+    }
+  ],
+  "reproduce": [
+    "用本记录的源码提交和原私档先运行 scripts.commodity_panoramic_replay replay，known-at 设为 2026-12-03T03:22:54.009650+08:00。去掉 replay_evidence，采用 freeze_research_inputs.encoded 计算整份输出摘要。",
+    "用 panoramic_archive.frozen_view 在临时目录还原同一清单。替换临时 policy_calendar.json 的副本，仅在 policy_briefs 追加模拟摘要。该项 id 为 independent-audit-fixture，date_cst 为2026-12-02，状态 confirmed，published_at 为2026-12-02T17:00:00+08:00，received_at 使用各实验列出的时间。",
+    "对各临时视图调用 evaluate_commodities_panoramic，include_backtest=True，include_live_fetch=False。只比较原资料摘要、整份输出摘要、因子原始强度及黄金红灯。"
+  ],
+  "review_scope": "实施包11与原审查第03、07项，核对商品模型实际采用的中国制造业采购经理总指数。",
+  "schema_version": 1,
+  "source_commit": "35fdab488b65b2f6bbc88bd736d45e17d9975af8",
+  "synthetic_isolated_cases": {
+    "matched_synthetic_headline_first": {
+      "gold_locked": true,
+      "node_results": {
+        "CN_PMI_GLOBAL_MFG_CYCLE": {
+          "explanation": "中国官方制造业PMI=49.4与规模以上工业企业利润同比增速",
+          "raw_intensity": 0.185
+        },
+        "SILVER_PV_INDUSTRIAL_DEMAND": {
+          "explanation": "中国制造业PMI=49.4与光伏反内卷排产",
+          "raw_intensity": -0.3
+        },
+        "ZCE_CHEM_COAL_GLASS_CYCLE": {
+          "explanation": "159981(郑商所PTA/甲醇/玻璃/动力煤)20d=-1.7% vs SC0 20d=-8.2%(非油分化=+2.8%), PMI=49.4",
+          "raw_intensity": -0.141
+        }
+      },
+      "received_at": "2026-12-02T18:10:00+08:00",
+      "result_sha256": "81a15f8cdcc0e337146fc45eaabbc3f930f4f185ac65d36c2e0b12fa22416a4f",
+      "summary": "11月制造业采购经理指数为49.4%，生产指数为50.5%。"
+    },
+    "matched_synthetic_production_first": {
+      "gold_locked": true,
+      "node_results": {
+        "CN_PMI_GLOBAL_MFG_CYCLE": {
+          "explanation": "中国官方制造业PMI=50.5与规模以上工业企业利润同比增速",
+          "raw_intensity": 0.487
+        },
+        "SILVER_PV_INDUSTRIAL_DEMAND": {
+          "explanation": "中国制造业PMI=50.5与光伏反内卷排产",
+          "raw_intensity": 0.25
+        },
+        "ZCE_CHEM_COAL_GLASS_CYCLE": {
+          "explanation": "159981(郑商所PTA/甲醇/玻璃/动力煤)20d=-1.7% vs SC0 20d=-8.2%(非油分化=+2.8%), PMI=50.5",
+          "raw_intensity": 0.104
+        }
+      },
+      "received_at": "2026-12-02T18:10:00+08:00",
+      "result_sha256": "3059b859407fd01fa9ea0448866fd069ca4374d679cad03a8740fb78ccdd7cd7",
+      "summary": "生产指数为50.5%，11月制造业采购经理指数为49.4%。"
+    },
+    "same_synthetic_production_first_received_late": {
+      "gold_locked": true,
+      "node_results": {
+        "CN_PMI_GLOBAL_MFG_CYCLE": {
+          "explanation": "中国官方制造业PMI=49.4与规模以上工业企业利润同比增速",
+          "raw_intensity": 0.185
+        },
+        "SILVER_PV_INDUSTRIAL_DEMAND": {
+          "explanation": "中国制造业PMI=49.4与光伏反内卷排产",
+          "raw_intensity": -0.3
+        },
+        "ZCE_CHEM_COAL_GLASS_CYCLE": {
+          "explanation": "159981(郑商所PTA/甲醇/玻璃/动力煤)20d=-1.7% vs SC0 20d=-8.2%(非油分化=+2.8%), PMI=49.4",
+          "raw_intensity": -0.141
+        }
+      },
+      "received_at": "2026-12-02T18:33:00.000001+08:00",
+      "result_sha256": "81a15f8cdcc0e337146fc45eaabbc3f930f4f185ac65d36c2e0b12fa22416a4f",
+      "summary": "生产指数为50.5%，11月制造业采购经理指数为49.4%。"
+    }
+  }
+}

@@ -639,6 +639,21 @@ def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
         "（无偏结构估值与执行权限完全解耦，严禁以伪估值惩罚替代合规锁）。</div>"
     )
 
+    pmi = (cm.get("data_provenance") or {}).get("manufacturing_pmi") or {}
+    pmi_note = ""
+    if pmi.get("basis") == "missing":
+        pmi_note = ('<p class="causal-caveat">当班缺少有收件记录的中国制造业总指数，'
+                    '白银、工业金属和能化估值未计入这个指标。</p>')
+    elif pmi.get("basis") == "authority_record":
+        source = pmi.get("source_url") or ""
+        link = (f' <a href="{_esc(source)}">国家统计局原文</a>'
+                if source.startswith(("https://www.stats.gov.cn/", "https://stats.gov.cn/")) else "")
+        published = str(pmi.get("published_at") or "")[:19].replace("T", " ")
+        received = str(pmi.get("received_at") or "")[:19].replace("T", " ")
+        pmi_note = (f'<p class="causal-caveat">{_esc(pmi.get("period"))} 中国制造业总指数 '
+                    f'{_fmt_num(pmi.get("value"), " 点", 1)}。北京时间 {_esc(published)} 公布，'
+                    f'项目于 {_esc(received)} 收件。{link}</p>')
+
     bm_rows: list[str] = []
     for b in bms:
         val = b.get("valuation") or {}
@@ -686,7 +701,7 @@ def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
     n_gold_etf = sum(1 for e in etfs if isinstance(e, dict) and e.get("gold_locked"))
     n_non_gold_cmd = len(etfs) - n_gold_etf
     return (
-        f"{pol_banner}"
+        f"{pol_banner}{pmi_note}"
         f'<h4 class="gaa-subhead">一、{len(bms)} 大全球黄金、贵金属与大宗商品基准（520 日连续存档预测）</h4>'
         '<div class="table-wrap"><table class="data-table">'
         "<thead><tr><th>商品基准</th><th>最新价</th><th>展期年化</th><th>基础估值</th><th>修正估值</th><th>5日80%区间</th><th>20日80%区间</th><th>合规与状态</th><th>核心驱动</th></tr></thead>"

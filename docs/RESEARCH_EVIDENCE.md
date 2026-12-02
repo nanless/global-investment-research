@@ -147,3 +147,11 @@ python3 -m scripts.hk_panoramic_replay replay --known-at '2026-12-03T02:19:51.63
 python3 -m scripts.commodity_panoramic_replay capture --archive /path/to/private-archive
 python3 -m scripts.commodity_panoramic_replay replay --archive /path/to/private-archive --known-at '2026-12-03T03:22:54.009650+08:00'
 ```
+
+### 商品模型的中国制造业景气数据
+
+商品模型使用编辑对照国家统计局原件录入的制造业总指数。记录列出观察月份、指数点数、原文标题、发布页、原件摘要、发布时间和项目收件时间。运行时校对记录中的标题月份、发布时间和原件摘要格式。指标数值与原网页由编辑核对。统计局通常在调查当月最后一天公布，模型也允许原文显示的月份在紧邻的次月公布。 [国家统计局发布说明](https://www.stats.gov.cn/hd/cjwtjd/202302/t20230207_1902267.html) · [2 月指标于 3 月初公布的实例](https://www.stats.gov.cn/sj/zxfbhjd/202603/t20260304_1962699.html)
+
+模型沿用新闻观察期限，并按经济截点筛选已经收到的版本。白银、铜与能化使用同一读数。缺该项时，白银和铜停用这一方向分量，能化保留已有的行情分量。发布时段仍按原有日历进入波动情景。
+
+原模型的真实晚班输出和小数顺序反例保留在独立证据中，按其中注明的源码提交可复算。 [原模型入参核查](../research/model-audits/2026-12-03-commodity-pmi-input-review.json)
