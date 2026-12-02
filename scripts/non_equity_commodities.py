@@ -10,6 +10,7 @@ import csv
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
+from html import unescape
 from html.parser import HTMLParser
 import io
 from io import BytesIO
@@ -27,9 +28,11 @@ from zoneinfo import ZoneInfo
 
 if __package__:
     from . import fetch_kline_data as kl
+    from .non_equity_rates import read_payloads, settlement_receipts
     from .state_transaction import state_read_lock, state_write_lock, install_locked
 else:
     import fetch_kline_data as kl
+    from non_equity_rates import read_payloads, settlement_receipts
     from state_transaction import state_read_lock, state_write_lock, install_locked
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1688,6 +1691,78 @@ def settle_one(entry, state, issued_at):
     }
 
 
+EIA_SPOT_HISTORY = {
+    "eia_wti": (
+        "pet/hist/RWTCD.htm", "Cushing, OK WTI Spot Price FOB (Dollars per Barrel)"
+    ),
+    "eia_brent": (
+        "pet/hist/RBRTED.htm", "Europe Brent Spot Price FOB (Dollars per Barrel)"
+    ),
+    "eia_gas": (
+        "ng/hist/rngwhhdd.htm", "Henry Hub Natural Gas Spot Price (Dollars per Million Btu)"
+    ),
+}
+
+
+def eia_spot_rows(raw, key, origin, target, publication):
+    page = raw.decode("utf-8-sig")
+    title = re.search(r"<title>(.*?)</title>", page)
+    released = re.search(r">Release Date: ([\d/]+)</td>", page)
+    if not title or " ".join(title[1].split()) != EIA_SPOT_HISTORY[key][1]:
+        raise ValueError("EIA 历史表品种或现货单位不符")
+    if not released or (
+        datetime.strptime(released[1], "%m/%d/%Y").date().isoformat() != publication
+    ):
+        raise ValueError("EIA 历史表发布日不符")
+    headings = re.findall(r"<th[^>]*\bclass='G'[^>]*>([^<]*)</th>", page)
+    if [unescape(day).strip() for day in headings] != ["Mon", "Tue", "Wed", "Thu", "Fri"]:
+        raise ValueError("EIA 历史表星期列顺序不符")
+    rows = []
+    for week, cells in re.findall(
+        r"<td class='B6'>([^<]+)\s+to\s+[^<]+</td>(.*?)</tr>", page, re.S
+    ):
+        monday = datetime.strptime(" ".join(unescape(week).split()), "%Y %b-%d").date()
+        if monday.isoformat() > target or (monday + timedelta(days=4)).isoformat() < origin:
+            continue
+        values = re.findall(r"<td class='B3'>([^<]*)</td>", cells)
+        if monday.weekday() != 0 or len(values) != 5:
+            raise ValueError("EIA 历史表观察日与星期列不符")
+        for index, value in enumerate(values):
+            day = (monday + timedelta(days=index)).isoformat()
+            if origin <= day <= target and value.strip():
+                rows.append((day, price_number(value.strip())))
+    if [day for day, _ in rows] != [origin, target]:
+        raise ValueError("EIA 历史表缺原起点或目标日并列记录")
+    return rows
+
+
+def eia_settlement_state(folder, manifest, captured):
+    if manifest.get("version") != 1:
+        raise ValueError("EIA 结算回执版本不符")
+    scope = manifest["registration"]
+    earliest, target = scope["origin_date"], scope["target_date"]
+    daily = {}
+    payloads = read_payloads(folder, manifest)
+    for key, source in manifest["sources"].items():
+        canonical = "https://www.eia.gov/dnav/" + EIA_SPOT_HISTORY[key][0]
+        received = datetime.fromisoformat(source["received_at"])
+        released = source["publication_date"]
+        if (
+            source["url"] != canonical
+            or received.tzinfo is None
+            or received > captured
+            or not (
+                earliest < target <= released <= received.astimezone(NY).date().isoformat()
+            )
+        ):
+            raise ValueError("EIA 结算回执来源或时序不符")
+        pairs = eia_spot_rows(payloads[key], key, earliest, target, released)
+        daily[key] = {
+            "url": canonical, "received_at": source["received_at"], "pairs": pairs
+        }
+    return {"daily": daily}
+
+
 def forward_review(folder, ledgers, cutoff):
     packets = [l for l in ledgers if datetime.fromisoformat(l["issued_at"]) <= cutoff]
     origins = {}
@@ -1737,14 +1812,28 @@ def forward_review(folder, ledgers, cutoff):
                 < t
                 <= cutoff
             ):
-                archives.append((t, f.stem, state))
+                archives.append((t, f.stem, state, None))
         if origins:
             raise ValueError("登记引用的行情缺失")
-        for captured, digest, state in sorted(archives):
+        for captured, _, digest, manifest in settlement_receipts(folder, cutoff):
+            state = eia_settlement_state(folder, manifest, captured)
+            archives.append((captured, digest, state, manifest["registration"]))
+        for captured, digest, state, scope in sorted(archives):
             for r in rows:
                 issued = datetime.fromisoformat(r["issued_at"])
                 if r["terminal"] or captured <= issued:
                     continue
+                if scope is not None:
+                    receipt = state["daily"].get(r["id"])
+                    if (
+                        receipt is None
+                        or r["source_sha256"] != scope["source_sha256"]
+                        or r["issued_at"] != scope["issued_at"]
+                        or r["origin_date"] != scope["origin_date"]
+                    ):
+                        continue
+                    if receipt["pairs"][0][1] != r["origin_value"]:
+                        raise ValueError("EIA 同源结算起点与冻结登记不符")
                 result = settle_one(r, state, issued)
                 if result:
                     r.update(**result, outcome_snapshot_sha256=digest)
