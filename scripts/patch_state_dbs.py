@@ -2276,6 +2276,47 @@ def _validate_merged_equity_dbs(
     return errs
 
 
+def _validate_market_state_fx_proof(market_state: Any, *, edition_id: str) -> list[str]:
+    """Ensure market_state usdjpy_3d_change_pct matches usdjpy_3d_evidence to market_risk_cards precision."""
+    if not isinstance(market_state, dict) or market_state.get("edition_id") != edition_id:
+        return []
+    links = market_state.get("cross_market_linkages")
+    rules = links.get("crisis_correlation_brake") if isinstance(links, dict) else None
+    if not isinstance(rules, dict):
+        return []
+    ev = rules.get("usdjpy_3d_evidence")
+    recorded = rules.get("usdjpy_3d_change_pct")
+    if not isinstance(ev, dict) or recorded is None or isinstance(recorded, bool):
+        return []
+    start = ev.get("start") if isinstance(ev.get("start"), dict) else {}
+    end = ev.get("end") if isinstance(ev.get("end"), dict) else {}
+    if start.get("price") is None or end.get("price") is None:
+        return []
+    from datetime import date
+    from decimal import Decimal
+    import math
+    try:
+        ed_day = date.fromisoformat(str(edition_id)[:10])
+        end_day = date.fromisoformat(str(end.get("date", "")))
+        if abs((ed_day - end_day).days) > 10:
+            return []
+        p0 = Decimal(str(start["price"]))
+        p1 = Decimal(str(end["price"]))
+        rec = float(recorded)
+        if p0 <= 0 or p1 <= 0 or not math.isfinite(rec):
+            return []
+        exact = float(100 * (p1 - p0) / p0)
+    except Exception:
+        return []
+    if not math.isclose(rec, exact, rel_tol=1e-12, abs_tol=1e-12):
+        return [
+            f"market_state.json crisis_correlation_brake.usdjpy_3d_change_pct ({rec!r}) "
+            f"drifts from usdjpy_3d_evidence exact value ({exact!r}); market_risk_cards.py would degrade "
+            f"to '三日变动待核'. Run `python3 scripts/edition_data_bundle.py --ecb-usdjpy` to obtain exact precision."
+        ]
+    return []
+
+
 @_serialize_patch_operation
 def apply_equity_patch(
     repo_root: Path = REPO_ROOT,
@@ -2470,6 +2511,7 @@ def apply_equity_patch(
                 enforce_live_contract=enforce_live_contract,
             )
         )
+    errors.extend(_validate_market_state_fx_proof(market_state, edition_id=edition_id))
     if errors:
         formatted = "\n  - ".join(errors)
         raise ValueError(f"Pre-write validation failed ({len(errors)} error(s)):\n  - {formatted}")

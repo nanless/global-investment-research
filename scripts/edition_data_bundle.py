@@ -11,30 +11,115 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 import json
 from pathlib import Path
 import sys
 from typing import Any
+import xml.etree.ElementTree as ET
+from zoneinfo import ZoneInfo
 
 if __package__:
     from .gir_core import canonical_dumps, now_cst_iso, read_json, safe_float
     from .models_v2 import ashare_valuation, global_all_assets
-    from .providers import ashare_fundamentals, cboe, cffex, fiscal_data, fred, lbma, regional_spillover
+    from .providers import ashare_fundamentals, cboe, cffex, fiscal_data, fred, http as provider_http, lbma, regional_spillover
     from .state_transaction import state_read_lock
 else:  # pragma: no cover
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from gir_core import canonical_dumps, now_cst_iso, read_json, safe_float
     from models_v2 import ashare_valuation, global_all_assets
-    from providers import ashare_fundamentals, cboe, cffex, fiscal_data, fred, lbma, regional_spillover
+    from providers import ashare_fundamentals, cboe, cffex, fiscal_data, fred, http as provider_http, lbma, regional_spillover
     from state_transaction import state_read_lock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+ECB_HIST_90D_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml"
+ECB_CALENDAR_URL = "https://www.ecb.europa.eu/ecb/contacts/working-hours/html/index.en.html"
+ECB_XML_NS = {"g": "http://www.ecb.int/vocabulary/2002-08-01/eurofxref"}
 
 LIVE_FRED_SERIES: tuple[str, ...] = (
     "DGS2", "DGS10", "DGS30", "DFII10", "T10Y2Y", "T10YIE",
     "BAMLC0A0CM", "BAMLH0A0HYM2", "BAMLH0A3HYC", "SOFR", "IORB", "EFFR", "DTWEXBGS",
 )
 LIVE_CBOE_SERIES: tuple[str, ...] = ("VIX", "VIX9D", "VIX3M", "VIX6M", "VVIX", "SKEW")
+
+
+def parse_ecb_usdjpy_3d_evidence(xml_bytes: bytes, cutoff_iso: str) -> dict[str, Any]:
+    """Build exact market_risk_cards-compatible ECB USD/JPY 3-trading-day proof from ECB 90d XML."""
+    cutoff = datetime.fromisoformat(cutoff_iso)
+    if cutoff.tzinfo is None:
+        raise ValueError("cutoff_iso must include timezone offset")
+    berlin = ZoneInfo("Europe/Berlin")
+    local_cutoff = cutoff.astimezone(berlin)
+    max_day = local_cutoff.date()
+    if local_cutoff.time() < time(16, 0):
+        max_day -= timedelta(days=1)
+
+    root = ET.fromstring(xml_bytes)
+    by_day: dict[date, tuple[Decimal, Decimal]] = {}
+    for cube in root.findall(".//g:Cube[@time]", ECB_XML_NS):
+        day_str = cube.attrib.get("time", "")
+        try:
+            d = date.fromisoformat(day_str)
+        except ValueError:
+            continue
+        if d > max_day:
+            continue
+        rates = {c.attrib.get("currency"): c.attrib.get("rate") for c in cube}
+        if rates.get("USD") and rates.get("JPY"):
+            by_day[d] = (Decimal(rates["USD"]), Decimal(rates["JPY"]))
+
+    ordered = sorted(by_day.keys(), reverse=True)
+    if len(ordered) < 4:
+        raise ValueError(f"ECB XML contains fewer than 4 observations on or before {max_day}")
+    end_day, start_day = ordered[0], ordered[3]
+    closed_dates: list[str] = []
+    probe = max_day
+    while probe >= start_day:
+        if probe.weekday() < 5 and probe not in by_day:
+            closed_dates.append(probe.isoformat())
+        probe -= timedelta(days=1)
+
+    usd0, jpy0 = by_day[start_day]
+    usd1, jpy1 = by_day[end_day]
+    start_price = float(jpy0 / usd0)
+    end_price = float(jpy1 / usd1)
+    p0 = Decimal(str(start_price))
+    p1 = Decimal(str(end_price))
+    exact_change = float(100 * (p1 - p0) / p0)
+    avail = datetime.combine(end_day, time(16, 15), berlin)
+    if avail > cutoff:
+        avail = datetime.combine(end_day, time(16, 0), berlin)
+
+    evidence: dict[str, Any] = {
+        "source_url": ECB_HIST_90D_URL,
+        "timezone": "Europe/Berlin",
+        "local_time": "16:00",
+        "price_type": "ECB official reference rate cross (EUR/JPY divided by EUR/USD)",
+        "available_at": avail.isoformat(),
+        "start": {"date": start_day.isoformat(), "price": start_price},
+        "end": {"date": end_day.isoformat(), "price": end_price},
+    }
+    if closed_dates:
+        evidence["closed_dates"] = sorted(closed_dates)
+        evidence["calendar_url"] = ECB_CALENDAR_URL
+
+    return {
+        "usdjpy_level": round(end_price, 2),
+        "usdjpy_3d_change_pct": exact_change,
+        "usdjpy_3d_evidence": evidence,
+    }
+
+
+def fetch_ecb_usdjpy_3d_evidence(
+    cutoff_iso: str | None = None,
+    *,
+    timeout: int = 15,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Fetch official ECB 90-day reference XML and build exact 3-day USD/JPY proof."""
+    raw, receipt = provider_http.fetch_bytes(ECB_HIST_90D_URL, timeout=timeout)
+    payload = parse_ecb_usdjpy_3d_evidence(raw, cutoff_iso or now_cst_iso())
+    return payload, receipt.as_dict()
 
 
 def _fetch_live_providers(
@@ -53,6 +138,7 @@ def _fetch_live_providers(
     tasks["lbma:silver"] = lambda: lbma.fetch_lbma_series("silver", timeout=timeout)
     tasks["fiscal:tga"] = lambda: fiscal_data.fetch_tga_balance(page_size=20, timeout=timeout)
     tasks["fiscal:auctions"] = lambda: fiscal_data.fetch_treasury_auctions(page_size=20, timeout=timeout)
+    tasks["ecb:usdjpy_3d"] = lambda: fetch_ecb_usdjpy_3d_evidence(timeout=timeout)
     tasks["regional:spillovers"] = lambda: (regional_spillover.fetch_regional_spillovers_live(timeout=timeout), None)
     if ashare_codes:
         codes_copy = list(ashare_codes)
@@ -70,6 +156,7 @@ def _fetch_live_providers(
         "lbma": {},
         "fiscal": {},
         "cffex": {},
+        "ecb_usdjpy_3d": {},
         "regional_spillovers": {},
         "ashare_ttm_quotes": {},
         "errors": {},
@@ -103,6 +190,8 @@ def _fetch_live_providers(
                     }
                 elif group == "cffex":
                     results["cffex"][name] = {**data, "receipt": receipt.as_dict()}
+                elif group == "ecb":
+                    results["ecb_usdjpy_3d"] = {**data, "receipt": receipt}
                 elif group == "regional":
                     results["regional_spillovers"] = data
                     for sid, srow in (data.get("series") or {}).items():
@@ -271,11 +360,17 @@ def build_bundle(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=REPO_ROOT)
-    parser.add_argument("--live", action="store_true", help="Fetch live zero-key FRED/FiscalData/LBMA/Cboe/CFFEX feeds.")
+    parser.add_argument("--live", action="store_true", help="Fetch live zero-key FRED/FiscalData/LBMA/Cboe/CFFEX/ECB feeds.")
+    parser.add_argument("--ecb-usdjpy", action="store_true", help="Print only exact ECB 3-day USD/JPY proof JSON for market_state.json.")
+    parser.add_argument("--cutoff", type=str, default=None, help="Optional ISO cutoff timestamp with offset for --ecb-usdjpy.")
     parser.add_argument("--timeout", type=int, default=15)
     parser.add_argument("--out", type=Path, default=None, help="Optional file path to write JSON bundle.")
     args = parser.parse_args(argv)
-    bundle = build_bundle(args.root, include_live_providers=args.live, timeout=args.timeout)
+    if args.ecb_usdjpy:
+        payload, receipt = fetch_ecb_usdjpy_3d_evidence(args.cutoff, timeout=args.timeout)
+        bundle: dict[str, Any] = {**payload, "receipt": receipt}
+    else:
+        bundle = build_bundle(args.root, include_live_providers=args.live, timeout=args.timeout)
     text = canonical_dumps(bundle, indent=2) + "\n"
     if args.out:
         args.out.write_text(text, encoding="utf-8")

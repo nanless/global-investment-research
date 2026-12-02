@@ -1,0 +1,93 @@
+import unittest
+from pathlib import Path
+
+from scripts import edition_data_bundle, market_risk_cards, patch_state_dbs
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+SAMPLE_ECB_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
+<gesmes:Envelope xmlns:gesmes="http://www.gesmes.org/xml/2002-08-01" xmlns="http://www.ecb.int/vocabulary/2002-08-01/eurofxref">
+  <Cube>
+    <Cube time="2026-12-01">
+      <Cube currency="USD" rate="1.0907"/>
+      <Cube currency="JPY" rate="174.37"/>
+    </Cube>
+    <Cube time="2026-11-30">
+      <Cube currency="USD" rate="1.0940"/>
+      <Cube currency="JPY" rate="174.55"/>
+    </Cube>
+    <Cube time="2026-11-27">
+      <Cube currency="USD" rate="1.0955"/>
+      <Cube currency="JPY" rate="174.65"/>
+    </Cube>
+    <Cube time="2026-11-26">
+      <Cube currency="USD" rate="1.0975"/>
+      <Cube currency="JPY" rate="174.79"/>
+    </Cube>
+  </Cube>
+</gesmes:Envelope>
+"""
+
+
+class CodexHandoffAndFxProofTests(unittest.TestCase):
+    def test_equity_agents_and_readme_codex_guide_present(self):
+        eq_agents = (REPO_ROOT / "equity/AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("GEMINI.md", eq_agents)
+        self.assertIn("DAILY_REPORT_SPEC.md", eq_agents)
+        self.assertIn("../AGENTS.md", eq_agents)
+        self.assertIn("patch_state_dbs.py", eq_agents)
+
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("OpenAI Codex", readme)
+        self.assertIn("equity/AGENTS.md", readme)
+        self.assertIn("install_sidecars.py --dry-run", readme)
+
+    def test_ecb_usdjpy_3d_parser_passes_market_risk_cards_exact(self):
+        cutoff = "2026-12-02T13:18:00+08:00"
+        payload = edition_data_bundle.parse_ecb_usdjpy_3d_evidence(SAMPLE_ECB_XML, cutoff)
+        self.assertEqual(payload["usdjpy_level"], 159.87)
+        self.assertEqual(payload["usdjpy_3d_evidence"]["start"]["date"], "2026-11-26")
+        self.assertEqual(payload["usdjpy_3d_evidence"]["end"]["date"], "2026-12-01")
+
+        state = {
+            "as_of_cst": cutoff,
+            "cross_market_linkages": {
+                "crisis_correlation_brake": {
+                    **payload,
+                    "usdjpy_3d_drop_brake_pct": -3.0,
+                }
+            },
+        }
+        cond = market_risk_cards.conditions(state, {})["jpy"]
+        self.assertIs(cond.reached, False)
+        self.assertIn("三日变动 +0.38%", cond.observation)
+        self.assertNotIn("三日变动待核", cond.observation)
+
+    def test_patch_state_dbs_catches_usdjpy_precision_drift(self):
+        cutoff = "2026-12-02T13:18:00+08:00"
+        payload = edition_data_bundle.parse_ecb_usdjpy_3d_evidence(SAMPLE_ECB_XML, cutoff)
+        ok_state = {
+            "edition_id": "2026-12-02_1800",
+            "cross_market_linkages": {"crisis_correlation_brake": dict(payload)},
+        }
+        self.assertEqual(
+            patch_state_dbs._validate_market_state_fx_proof(ok_state, edition_id="2026-12-02_1800"),
+            [],
+        )
+        drifted = {
+            "edition_id": "2026-12-02_1800",
+            "cross_market_linkages": {
+                "crisis_correlation_brake": {
+                    **payload,
+                    "usdjpy_3d_change_pct": 0.3816634183892266,
+                }
+            },
+        }
+        errs = patch_state_dbs._validate_market_state_fx_proof(drifted, edition_id="2026-12-02_1800")
+        self.assertEqual(len(errs), 1)
+        self.assertIn("三日变动待核", errs[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

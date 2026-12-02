@@ -348,7 +348,7 @@ global-investment-research/
 │   ├── lint_readability.py / edition_validation.py / chart_input.py
 │   └── daily/                       # 早/午/晚主刊、SCORECARD、CHANGELOG、AUDIT_LOG、archive/ 与 RSI 台账
 ├── equity/                          # 全球三市权益、181+ 正交标注 ETF 雷达与 12 大多元渠道研报体系
-│   ├── GEMINI.md / DAILY_REPORT_SPEC.md / {a_share,hk_stock,us_stock}_market_report_{YYYY_MM,latest}.md
+│   ├── AGENTS.md / GEMINI.md / DAILY_REPORT_SPEC.md / {a_share,hk_stock,us_stock}_market_report_{YYYY_MM,latest}.md
 │   ├── edition_plan.py / lint_equity.py（及 21 张矢量 SVG 图表渲染模块）
 │   ├── state/                       # market_state / multi_asset_channels / etf_universe / deep_dossiers / policy_calendar / klines/*.json / audit_ledger / RSI
 │   └── daily/                       # 三市早/午/晚主刊与守望刊、总看板 INDEX、SCORECARD 与 CHANGELOG
@@ -379,8 +379,58 @@ global-investment-research/
 | :--- | :--- | :--- |
 | **顶层编排** | [AGENTS.md](AGENTS.md) | 单仓库三班次节拍、对称 3×2 六大市场驾驶舱、K 线管线、10+1 架构、12 渠道 4 层目录与跨轨硬不变式 |
 | **黄金子轨** | [gold/AGENTS.md](gold/AGENTS.md) · [DAILY_FORMAT_SPEC.md](gold/daily/DAILY_FORMAT_SPEC.md) | 黄金 SSOT 唯一写入权、双快照防撕裂、四步红绿灯、午盘同刻平价与 6 门禁细则 |
-| **权益与多元** | [equity/GEMINI.md](equity/GEMINI.md) · [DAILY_REPORT_SPEC.md](equity/DAILY_REPORT_SPEC.md) | 三市 7 维大盘、多指数优先级、12 渠道与 QDII 规则、181+ 正交标注 ETF、231 股 7 维深研与纯网页排版详规 |
+| **权益与多元** | [equity/AGENTS.md](equity/AGENTS.md) · [equity/GEMINI.md](equity/GEMINI.md) · [DAILY_REPORT_SPEC.md](equity/DAILY_REPORT_SPEC.md) | 三市 7 维大盘、多指数优先级、12 渠道与 QDII 规则、181+ 正交标注 ETF、231 股 7 维深研与纯网页排版详规 |
 | **工作区技能** | [黄金出版](.agents/skills/gold-research-publishing/SKILL.md) · [权益出版](.agents/skills/equity-report-publishing/SKILL.md) · [权益审校](.agents/skills/equity-research-editorial-qa/SKILL.md) · [中文技术写作](.agents/skills/clear-technical-writing/SKILL.md) | 21 图 Schema、三市休市滚存 SOP、10 项发前门禁、双账户与 QDII 税费规则、初学者可读性标准与受控 RSI 盲审 |
+
+---
+
+## 多 Agent / OpenAI Codex 接手与独立运行指南
+
+本仓库全部构建、抓取、评估、门禁与发布脚本均为**纯 Python 标准库（零第三方依赖）**，不绑定任何特定 IDE 或单一 Agent 平台。无论使用 **OpenAI Codex**、Claude Code 还是 Antigravity，都可按下方指南完整接手并执行日常维护或发刊闭环。
+
+### 1. 冷启动阅读顺序与工具名映射
+
+1. **自动发现入口**：根目录 [AGENTS.md](AGENTS.md)（≤32 KiB 预算内）、黄金目录 [gold/AGENTS.md](gold/AGENTS.md)、权益目录 [equity/AGENTS.md](equity/AGENTS.md)（单源指向 [equity/GEMINI.md](equity/GEMINI.md) 与 [equity/DAILY_REPORT_SPEC.md](equity/DAILY_REPORT_SPEC.md)）。
+2. **技能与经验手册**：按需读取 `.agents/skills/*/SKILL.md` 及双轨活体经验手册 [gold/daily/RSI_PLAYBOOK.md](gold/daily/RSI_PLAYBOOK.md)、[equity/state/RSI_PLAYBOOK.md](equity/state/RSI_PLAYBOOK.md)。
+3. **工具名无关映射**：历史文档与 [automations/unified-edition.prompt.md](automations/unified-edition.prompt.md) 中出现的 `write_file` / `edit_file` / `search_web` / `invoke_subagent`，在 Codex 等环境下分别直接映射为对应平台的写文件、补丁编辑、联网检索与子代理能力。
+
+### 2. 运行前置环境要求（Codex / 非 Antigravity 宿主必读）
+
+- **联网与外网抓取权限**：每日三班发刊强依赖实时联网调研、免密钥官源拉取与 480 只 K 线抓取（`scripts/fetch_kline_data.py`）。**Codex 默认处于无外网沙箱**，执行调研与发刊须在本地授权环境开启出网/联网检索能力；纯代码改造与本地构建验收则可在离线沙箱直接跑通。
+- **Git 推送与 GitHub CLI（`gh`）**：`scripts/publish_site.py` 需要本机具备 `git push origin main` 权限；`scripts/edition_run.py complete` 需要本机已登录 `gh` CLI 以核验 GitHub Actions `deploy-pages.yml` 上线状态。
+- **Sidecar 校验边界**：`scripts/install_sidecars.py --check` 针对本机 `~/.gemini/config/sidecars`（Antigravity 定时宿主）；在无 Antigravity 的环境或 CI 中改用 `python3 scripts/install_sidecars.py --dry-run` 校验模板完整性，且**切勿擅自增删 `automations/permissions.json` 的 56 项授权清单**。
+- **多代理拆解建议**：[automations/unified-edition.prompt.md](automations/unified-edition.prompt.md) 篇幅较长（~50 KB），接手发刊时建议启用并行子代理拆分「10 路分市场/渠道/ETF/个股调研 + 1 路独立红队核验 + 1 路独立只读盲审 RSI」，并用 `scripts/patch_state_dbs.py --inspect <target>` 按需只读查库，避免整文件塞入上下文。
+
+### 3. 单班发刊与日常研发标准 CLI 闭环
+
+```bash
+# A. 日常代码/模型/门户改动验收（完全离线可跑）
+python3 -m unittest discover -s tests
+python3 scripts/install_sidecars.py --dry-run
+python3 scripts/build_site.py --out _site
+python3 scripts/lint_site.py _site --strict
+
+# B. 完整单班发刊闭环（需联网 + git push + gh 登录；示例为午班 YYYY-MM-DD_1130）
+TOKEN=$(python3 scripts/edition_run.py begin YYYY-MM-DD_1130)
+python3 equity/lint_equity.py --plan YYYY-MM-DD_1130
+python3 scripts/publish_site.py --refresh-research collect --research-edition YYYY-MM-DD_1130
+# -> 10+1 并行调研与红队 -> 先写 gold/data_snapshot.json、黄金日报、SCORECARD 并 --prepend-gold-ledgers
+python3 scripts/edition_run.py advance "$TOKEN" gold
+python3 gold/lint_readability.py --strict gold/daily/YYYY-MM-DD_1130_午报_黄金深度研报.md
+# -> 写 equity/state/market_state.json、三市日报、INDEX/CHANGELOG/SCORECARD 并原子补丁落库
+python3 scripts/edition_run.py advance "$TOKEN" equity
+python3 scripts/patch_state_dbs.py --prepend-equity-audit && python3 scripts/patch_state_dbs.py --apply
+python3 equity/lint_equity.py --strict
+python3 scripts/publish_site.py --refresh-research edition --research-edition YYYY-MM-DD_1130
+# -> 独立盲审 RSI（核验 --inspect review-candidate）并落盘双轨 RSI + 刷新 480+ K 线 + 收口校验
+python3 scripts/patch_state_dbs.py --append-gold-rsi && python3 scripts/patch_state_dbs.py --append-equity-rsi
+python3 scripts/fetch_kline_data.py --scope all
+python3 scripts/publish_site.py --refresh-research close --research-edition YYYY-MM-DD_1130
+# -> 推进发布、严检推送并等待 GitHub Pages 实时验收
+python3 scripts/edition_run.py advance "$TOKEN" publish
+python3 scripts/publish_site.py --edition-token "$TOKEN"
+python3 scripts/edition_run.py complete "$TOKEN"
+```
 
 ---
 
