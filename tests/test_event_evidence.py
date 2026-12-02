@@ -1,6 +1,7 @@
 from datetime import date, datetime
 import json
 import unittest
+from unittest.mock import patch
 
 from scripts.gir_core.events import cutoff_time, document_visible, policy_news, scheduled_events
 from scripts.models_v2.hk_state_engine import _classify_hk_news_and_events
@@ -9,7 +10,7 @@ from scripts.models_v2.us_news_liquidity_engine import classify_us_news_item
 from scripts.patch_state_dbs import _append_event_records
 from scripts.review_evidence import _published_policy_brief, _reviewable_policy_briefs
 from scripts.news_candidates import collect_candidates
-from scripts.realtime_monitor import NewsItem
+from scripts.realtime_monitor import NewsItem, RESEARCH_FEED_SOURCES, poll_all_feeds
 
 
 DAY = date(2026, 12, 2)
@@ -47,6 +48,15 @@ class EventEvidenceTest(unittest.TestCase):
         self.assertEqual(result["candidates"][0]["publication_date"], "2026-12-02")
         self.assertNotIn("published_at", result["candidates"][0])
         self.assertEqual(result["sources"][1]["state"], "取数失败")
+
+    def test_research_feeds_do_not_enter_alert_polling(self):
+        names = {entry[0] for entry in RESEARCH_FEED_SOURCES}
+        with patch("scripts.realtime_monitor._fetch_one_feed", side_effect=lambda spec, *_: (spec[0], [], None)) as fetch:
+            self.assertEqual(poll_all_feeds(sources_filter=names), ([], {}))
+            fetch.assert_not_called()
+            result = collect_candidates(sources=names)
+        self.assertEqual({call.args[0][0] for call in fetch.call_args_list}, names)
+        self.assertEqual({row["name"] for row in result["sources"]}, names)
 
     def test_revisions_are_append_only_and_visible_at_receipt(self):
         calendar = {"as_of_cst": EVENING}

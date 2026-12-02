@@ -10,19 +10,22 @@ from urllib.parse import urlsplit
 
 if __package__:
     from .gir_core.events import cutoff_time
-    from .realtime_monitor import FEED_SOURCES, poll_all_feeds
+    from .realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, poll_all_feeds
 else:
     from gir_core.events import cutoff_time
-    from realtime_monitor import FEED_SOURCES, poll_all_feeds
+    from realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, poll_all_feeds
+
+SOURCE_NAMES = tuple(item[0] for item in FEED_SOURCES + RESEARCH_FEED_SOURCES)
 
 
 def collect_candidates(*, sources=None, timeout=8, since=None, poll=poll_all_feeds,
                        clock=lambda: datetime.now(timezone.utc)):
-    selected = sources or {item[0] for item in FEED_SOURCES}
+    selected = sources or set(SOURCE_NAMES)
     started_at = clock()
     if since and since > started_at:
         raise ValueError("检索起点晚于本次收集时刻")
-    items, errors = poll(sources_filter=selected, timeout=timeout, now_ts=started_at.timestamp())
+    items, errors = poll(sources_filter=selected, timeout=timeout, now_ts=started_at.timestamp(),
+                         include_research=True)
     received = clock()
     rows = {}
     for item in items:
@@ -59,7 +62,7 @@ def collect_candidates(*, sources=None, timeout=8, since=None, poll=poll_all_fee
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", action="append", choices=[item[0] for item in FEED_SOURCES])
+    parser.add_argument("--source", action="append", choices=SOURCE_NAMES)
     parser.add_argument("--since", type=cutoff_time, help="Start time with an explicit timezone")
     args = parser.parse_args(argv)
     print(json.dumps(collect_candidates(

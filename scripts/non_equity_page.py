@@ -417,11 +417,18 @@ def sovereign_intervals(report):
                          number(result.get("coverage_pct"), "%", 1),
                          number(result.get("mean_width_bp"), digits=2),
                          number(result.get("mean_interval_score_bp"), digits=2)))
+    paired = [r for r in report["rows"] if r["scaled"] and r["empirical"]]
+    wins = sum(r["scaled"]["mean_interval_score_bp"] < r["empirical"]["mean_interval_score_bp"] for r in paired)
+    comparison = (
+        f"<p>这份历史版本中，{len(paired)} 组可比较期限有 {wins} 组在波动调整后取得更低的区间分数。</p>"
+        if paired else "<p>目前尚无满足观察期要求的成对结果。</p>"
+    )
     return (
         '<h3 id="sovereign-intervals">国债收益率未来五次观察的区间检验</h3>'
         '<p>比较同一批起点上两种 80% 区间。基准取此前 20 个已结束的五期变动的第 10 和第 90 百分位。'
         '另一种方法先按各起点之前 20 次单期变动的均方根调整尺度，再按本次波动折回基点。'
         '每五次观察检验一次，区间宽度与越界距离均以基点计。分数为区间宽度加十倍越界距离，越低越好。</p>'
+        + comparison
         + table(("国债", "区间方法", "首个起点至末次结算", "不重叠区间数", "实际覆盖率", "平均宽度", "平均区间分数"), rows)
         + '<p>使用北京时间 ' + esc(instant(report["captured_at"])) + ' 已收取的历史版本重建。'
         '当年的首次公布值可能不同。多个期限常在同一天结算，样本数按期限各列。'

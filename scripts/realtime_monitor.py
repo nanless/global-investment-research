@@ -969,6 +969,12 @@ FEED_SOURCES: tuple[tuple[str, str, str, bool, dict[str, str]], ...] = (
     ("ft_markets", "rss", "https://www.ft.com/markets?format=rss", False, {}),
 )
 
+# Editorial discovery includes slower institutional feeds outside the alert loop.
+RESEARCH_FEED_SOURCES = (
+    ("bis_press", "rss", "https://www.bis.org/doclist/all_pressrels.rss", True, {}),
+    ("boe_stats", "rss", "https://www.bankofengland.co.uk/rss/statistics", True, {}),
+)
+
 
 def _fetch_one_feed(
     spec: tuple[str, str, str, bool, dict[str, str]], now_ts: float, timeout: int
@@ -1006,10 +1012,12 @@ def poll_all_feeds(
     sources_filter: set[str] | None = None,
     timeout: int = 8,
     now_ts: float | None = None,
+    include_research: bool = False,
 ) -> tuple[list[NewsItem], dict[str, str]]:
     """Concurrently poll all selected live policy & financial news feeds."""
     ts = now_ts if now_ts is not None else time.time()
-    specs = [s for s in FEED_SOURCES if sources_filter is None or s[0] in sources_filter]
+    available = FEED_SOURCES + RESEARCH_FEED_SOURCES if include_research else FEED_SOURCES
+    specs = [s for s in available if sources_filter is None or s[0] in sources_filter]
     items: list[NewsItem] = []
     errors: dict[str, str] = {}
     if not specs:

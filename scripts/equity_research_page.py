@@ -16,9 +16,10 @@ if __package__:
         cross_market_factors,
         forecast_research,
         market_observations,
+        quarterly_filing_history,
     )
 else:
-    import a_share_industries, company_event_research, cross_market_factors, forecast_research, market_observations
+    import a_share_industries, company_event_research, cross_market_factors, forecast_research, market_observations, quarterly_filing_history
 
 MARKETS = {"a-share": "A股", "hk-stock": "港股", "us-stock": "美股"}
 CST = timezone(timedelta(hours=8))
@@ -771,6 +772,8 @@ def render(
         '<nav class="factor-links" aria-label="研究栏目">',
     ]
     targets = [("market-" + key, name) for key, name in MARKETS.items()]
+    if (root / quarterly_filing_history.FILE).is_file():
+        targets.append(("quarterly-disclosures", "季度财报版本"))
     targets += [
         ("market-drivers", "政策与资金"),
         ("global-transmission", "全球跨市传导"),
@@ -809,6 +812,7 @@ def render(
             cross_market_factors.render_research_overview(),
             _catalog(sector_store),
             _companies(companies),
+            quarterly_filing_history.render(root),
             _events(root, events),
             _forecasts(forecasts),
             "</article>",
