@@ -1,0 +1,104 @@
+"""Reproduce the U.S. factor graph offline using one verified model capture."""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+
+if __package__:
+    from . import freeze_research_inputs as frozen
+    from .gir_core.cas import checked_object_bytes
+    from .models_v2.us_news_liquidity_engine import build_us_active_causal_state
+else:
+    import freeze_research_inputs as frozen
+    from gir_core.cas import checked_object_bytes
+    from models_v2.us_news_liquidity_engine import build_us_active_causal_state
+
+
+ROOT = Path(__file__).resolve().parents[1]
+FILES = {
+    key: frozen.MODEL_FILES[key] for key in (
+        "market_state", "gold_snapshot", "core_klines", "etf_crossborder_klines",
+        "policy_calendar", "etf_universe",
+    )
+}
+EDITION_GROUPS = ("edition_disclosures", "edition_inventory")
+
+
+def replay(root, known_at):
+    capture = frozen.replay_inputs(root, known_at)
+    if capture is None:
+        raise ValueError("指定截点前没有封存的美股因子输入")
+    edition = capture["edition_id"]
+    frozen.manifest_path(edition)
+    paths = FILES | {key: frozen.STATE / key / edition / "latest.json" for key in EDITION_GROUPS}
+    hashes = capture["source_sha256"]
+    missing = sorted(paths.keys() - hashes.keys())
+    if missing:
+        raise ValueError("封存缺少美股因子输入 " + ", ".join(missing))
+
+    with TemporaryDirectory(prefix="gir-us-factor-replay-") as tmp:
+        replay_root = Path(tmp)
+        for key, path in paths.items():
+            source = frozen._model_object_path(root, hashes[key])
+            if source is None:
+                raise FileNotFoundError(f"封存对象缺失 {key}")
+            dest = replay_root / path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(checked_object_bytes(source))
+        result = build_us_active_causal_state(replay_root)
+
+    filings = [row for row in capture["inputs"]["edition_disclosures"]["rows"] if row["key"].startswith("us-stock:")]
+    etfs = result["etf_meta"].values()
+    catalogue_codes = sorted(row["code"] for row in etfs
+                             if (row["iopv_observation"] or {}).get("source_kind") == "catalogue_observation")
+    other_iopv_codes = sorted(row["code"] for row in etfs
+                              if row["iopv_observation"] and row["code"] not in catalogue_codes)
+    return {
+        "scope": "美股五环冲击子模型，复算封存的新闻、量化、披露和基金目录输入",
+        "limits": "经济截点与整组文件实收封存时刻分别记录。校验整组封存对象，取其中八份复算。完整估值、公告的原始披露覆盖和场内同刻净值凭证需另核。",
+        "known_at": frozen.instant(known_at).isoformat(),
+        "edition_id": edition,
+        "economic_cutoff": result["as_of_cst"],
+        "captured_at": capture["captured_at"],
+        "source_sha256": {key: hashes[key] for key in paths},
+        "disclosure_coverage": {
+            "recorded": len(filings),
+            "status_counts": dict(Counter(row["status"] for row in filings)),
+            "unavailable_reasons": dict(Counter(row.get("issue") or "未注明" for row in filings
+                                                if row["status"] == "unavailable")),
+            "usable_documents": sum(len(row.get("documents") or []) for row in filings
+                                    if row["status"] == "checked"),
+        },
+        "etf_coverage": {
+            "recorded": len(etfs),
+            "same_day_nav_records": sum(row["iopv_source"] == "verified_nav" for row in etfs),
+            "without_compatible_reference": sum(row["iopv_source"] == "nav_unavailable" for row in etfs),
+            "catalogue_iopv_codes": catalogue_codes,
+            "other_iopv_codes_requiring_source_check": other_iopv_codes,
+            "limits": "目录里的同刻参考净值只用于重现原模型计算。此封存协议只绑定目录和基金收盘资料，独立同刻成交与参考净值配对凭证需要另外核证。",
+        },
+        "result_sha256": frozen.digest(frozen.encoded(result)),
+        "model_output": result,
+    }
+
+
+def block_network(event, _args):
+    if event.startswith("socket.") or event in {"subprocess.Popen", "os.system", "os.posix_spawn", "os.exec"}:
+        raise RuntimeError("历史回放进程不允许联网")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--known-at", required=True, help="须带时区的历史查询截点")
+    args = parser.parse_args()
+    sys.addaudithook(block_network)
+    print(json.dumps(replay(ROOT, args.known_at), ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()
