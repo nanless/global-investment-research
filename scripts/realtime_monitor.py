@@ -537,7 +537,7 @@ def _news_epoch(value: object) -> float | None:
         return None
 
 
-def parse_rss_xml(raw_bytes: bytes, source: str, *, is_official: bool) -> list[NewsItem]:
+def parse_rss_xml(raw_bytes: bytes, source: str, *, is_official: bool, limit: int | None = 20) -> list[NewsItem]:
     atom = "{http://www.w3.org/2005/Atom}"
     rdf = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}RDF"
     rss1 = "{http://purl.org/rss/1.0/}"
@@ -560,7 +560,7 @@ def parse_rss_xml(raw_bytes: bytes, source: str, *, is_official: bool) -> list[N
 
     items: list[NewsItem] = []
     titled = 0
-    for entry in entries[:20]:
+    for entry in entries[:limit]:
         title = _strip_html(entry.findtext(f"{prefix}title") or "")
         if not title:
             continue
@@ -575,8 +575,10 @@ def parse_rss_xml(raw_bytes: bytes, source: str, *, is_official: bool) -> list[N
                          if link.get("rel", "alternate") == "alternate"), "")
         else:
             link = entry.findtext(f"{prefix}link") or ""
+        # Press releases on the BIS website list a day. The feed uses midnight for those dates.
+        placeholder_midnight = source == "bis_press" and published.endswith("T00:00:00Z")
         items.append(NewsItem(source, title, body[:500], ts, link.strip(), 0, is_official,
-                              date_only=_is_date_only_str(published)))
+                              date_only=_is_date_only_str(published) or placeholder_midnight))
     if titled and not items:
         raise ValueError("RSS/Atom entries have no valid publication dates")
     return items
@@ -977,7 +979,8 @@ RESEARCH_FEED_SOURCES = (
 
 
 def _fetch_one_feed(
-    spec: tuple[str, str, str, bool, dict[str, str]], now_ts: float, timeout: int
+    spec: tuple[str, str, str, bool, dict[str, str]], now_ts: float, timeout: int, *,
+    rss_limit: int | None = 20,
 ) -> tuple[str, list[NewsItem], str | None]:
     src, kind, url, is_official, extra_headers = spec
     try:
@@ -1001,7 +1004,7 @@ def _fetch_one_feed(
         if kind == "html_mof":
             return src, parse_html_anchors(raw, src, url, now_ts), None
         if kind == "rss":
-            return src, parse_rss_xml(raw, src, is_official=is_official), None
+            return src, parse_rss_xml(raw, src, is_official=is_official, limit=rss_limit), None
         return src, [], f"unknown kind {kind}"
     except Exception as exc:
         return src, [], f"{type(exc).__name__}: {exc}"
@@ -1023,7 +1026,8 @@ def poll_all_feeds(
     if not specs:
         return items, errors
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(10, len(specs))) as pool:
-        futs = [pool.submit(_fetch_one_feed, s, ts, timeout) for s in specs]
+        kwargs = {"rss_limit": None} if include_research else {}
+        futs = [pool.submit(_fetch_one_feed, s, ts, timeout, **kwargs) for s in specs]
         for fut in concurrent.futures.as_completed(futs):
             src, got, err = fut.result()
             if err:

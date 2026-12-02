@@ -35,10 +35,17 @@ def collect_candidates(*, sources=None, timeout=8, since=None, poll=poll_all_fee
         except (OSError, ValueError, TypeError, OverflowError):
             continue
         if (source.scheme != "https" or not source.hostname or source.username or source.password
-                or not item.title.strip() or published > received or (since and published < since)):
+                or not item.title.strip() or published > received):
             continue
-        clock_fields = ({"publication_date": cutoff_time(published.isoformat()).date().isoformat()}
-                        if item.date_only else {"published_at": published.isoformat()})
+        if item.date_only:
+            day = cutoff_time(published.isoformat()).date()
+            if since and day < cutoff_time(since.isoformat()).date():
+                continue
+            clock_fields = {"publication_date": day.isoformat()}
+        else:
+            if since and published < since:
+                continue
+            clock_fields = {"published_at": published.isoformat()}
         identity = sha256((item.source + "\n" + item.url + "\n" + item.title).encode()).hexdigest()
         rows[identity] = {
             "candidate_id": identity,

@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any
 
 if __package__:
-    from . import gold_reader_review
+    from . import gold_reader_review, policy_claim_review
     from . import fund_observations, equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
     from . import edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
     from . import run_realtime_evaluation
@@ -58,7 +58,7 @@ if __package__:
     from .source_links import is_https_source, policy_brief_links
     from .state_transaction import state_read_lock
 else:
-    import gold_reader_review
+    import gold_reader_review, policy_claim_review
     import fund_observations, equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
     import edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
     import run_realtime_evaluation
@@ -6331,11 +6331,8 @@ def _policy_brief_display(brief: dict[str, Any]) -> dict[str, str]:
     stamp = f"{day} {clock}" if clock and clock not in day else day
     summary = _pcal_pick(brief, "summary", "plain_takeaway", "plain_chinese", "plain_summary",
                          "beginner_summary", default="持续跟踪官方口径与落地节奏。")
-    if brief.get("id") == "us_rates_oil96_premarket_ai_20261202e":
-        summary += (
-            " 复核说明：所附链接覆盖波动率、迈威尔财报及 ADP 公布入口。"
-            "文中油价、美债、盘前个股报价及航运推升油价的解释，各自还需补直接出处。"
-        )
+    if policy_claim_review.applies(brief):
+        return dict(policy_claim_review.DISPLAY)
     return {
         "attribution": f"{authority} · {stamp}",
         "headline": _pcal_pick(brief, "headline", "title", default="重要市场动态"),
@@ -6661,7 +6658,7 @@ def _render_policy_calendar_section(
         display = _policy_brief_display(b)
         trans = _pcal_pick(b, "cross_market_transmission", "market_transmission", "transmission", "cross_market_impact", "impact_chain")
         guard = _pcal_pick(b, "action_guardrail", "action_boundary", "practical_boundary", "pre_event_stance", "guardrail", "discipline")
-        mkt_imp = _pcal_pick(b, "market_impact")
+        mkt_imp = policy_claim_review.IMPACT if policy_claim_review.applies(b) else _pcal_pick(b, "market_impact")
         aff_txt = _fmt_affected(b.get("affected_markets"))
         if mkt_imp and not trans and not guard:
             if "；" in mkt_imp:
@@ -6698,6 +6695,7 @@ def _render_policy_calendar_section(
             f'<div class="pcal-brief-row"><strong>白话看懂：</strong><span data-pcal-brief-field="summary">{esc(display["summary"])}</span></div>'
             f'<div class="pcal-brief-row"><strong>跨市传导：</strong>{esc(trans)}</div>'
             f'<div class="pcal-brief-guard"><strong>实操边界：</strong>{esc(guard)}</div>'
+            f"{policy_claim_review.details(b)}"
             "</article>"
         )
 
@@ -7224,7 +7222,7 @@ def _render_market_news_radar(
             seen_cat_keys.add(cat_k)
             seen_cats.append((cat_k, cat_lbl))
         display = _policy_brief_display(b)
-        mkt_imp = _pcal_pick(b, "market_impact")
+        mkt_imp = policy_claim_review.IMPACT if policy_claim_review.applies(b) else _pcal_pick(b, "market_impact")
         aff_labels = [_mkt_cn.get(str(m).strip(), str(m).strip()) for m in (b.get("affected_markets") or []) if str(m).strip()]
         aff_txt = " / ".join(dict.fromkeys(aff_labels))
         if "；" in mkt_imp:
@@ -7252,6 +7250,7 @@ def _render_market_news_radar(
             f'<div class="pcal-brief-row"><strong>白话看懂：</strong><span data-pcal-brief-field="summary">{esc(display["summary"])}</span></div>'
             f'<div class="pcal-brief-row"><strong>跨市传导：</strong>{esc(trans)}</div>'
             f'<div class="pcal-brief-guard"><strong>实操边界：</strong>{esc(guard)}</div>'
+            f"{policy_claim_review.details(b)}"
             "</article>"
         )
 

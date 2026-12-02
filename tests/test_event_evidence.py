@@ -10,7 +10,7 @@ from scripts.models_v2.us_news_liquidity_engine import classify_us_news_item
 from scripts.patch_state_dbs import _append_event_records
 from scripts.review_evidence import _published_policy_brief, _reviewable_policy_briefs
 from scripts.news_candidates import collect_candidates
-from scripts.realtime_monitor import NewsItem, RESEARCH_FEED_SOURCES, poll_all_feeds
+from scripts.realtime_monitor import NewsItem, RESEARCH_FEED_SOURCES, parse_rss_xml, poll_all_feeds
 
 
 DAY = date(2026, 12, 2)
@@ -37,11 +37,12 @@ def event(**overrides):
 
 class EventEvidenceTest(unittest.TestCase):
     def test_feed_leads_keep_publication_precision_and_coverage(self):
-        stamps = iter(datetime.fromisoformat(x) for x in (MORNING, EVENING))
+        stamps = iter(datetime.fromisoformat(x) for x in ("2026-12-02T13:00:00+08:00", EVENING))
         lead = NewsItem("fed_press", "议息日程", "", datetime.fromisoformat(MORNING).timestamp(),
                         "https://www.federalreserve.gov/newsevents.htm", date_only=True, is_official=True)
         result = collect_candidates(
             sources={"fed_press", "hkex_rss"}, poll=lambda **kwargs: ([lead, lead], {"hkex_rss": "Unavailable"}),
+            since=datetime.fromisoformat("2026-12-02T12:00:00+08:00"),
             clock=lambda: next(stamps),
         )
         self.assertEqual(len(result["candidates"]), 1)
@@ -51,12 +52,26 @@ class EventEvidenceTest(unittest.TestCase):
 
     def test_research_feeds_do_not_enter_alert_polling(self):
         names = {entry[0] for entry in RESEARCH_FEED_SOURCES}
-        with patch("scripts.realtime_monitor._fetch_one_feed", side_effect=lambda spec, *_: (spec[0], [], None)) as fetch:
+        with patch("scripts.realtime_monitor._fetch_one_feed",
+                   side_effect=lambda spec, *_, **kw: (spec[0], [], None)) as fetch:
             self.assertEqual(poll_all_feeds(sources_filter=names), ([], {}))
             fetch.assert_not_called()
             result = collect_candidates(sources=names)
         self.assertEqual({call.args[0][0] for call in fetch.call_args_list}, names)
+        self.assertTrue(all(call.kwargs == {"rss_limit": None} for call in fetch.call_args_list))
         self.assertEqual({row["name"] for row in result["sources"]}, names)
+
+    def test_research_feed_archive_and_midnight_date_precision(self):
+        entries = "".join(
+            f"<item><title>Release {i}</title><link>https://www.bis.org/{i}</link>"
+            "<pubDate>2026-12-02T00:00:00Z</pubDate></item>"
+            for i in range(21)
+        )
+        raw = f"<rss><channel>{entries}</channel></rss>".encode()
+        self.assertEqual(len(parse_rss_xml(raw, "bis_press", is_official=True)), 20)
+        rows = parse_rss_xml(raw, "bis_press", is_official=True, limit=None)
+        self.assertEqual(len(rows), 21)
+        self.assertTrue(all(item.date_only for item in rows))
 
     def test_revisions_are_append_only_and_visible_at_receipt(self):
         calendar = {"as_of_cst": EVENING}
