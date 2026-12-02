@@ -1,0 +1,83 @@
+from datetime import timedelta, timezone
+import gzip
+from pathlib import Path
+import json
+import shutil
+import socket
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from scripts import fixed_income_panoramic_replay as replay
+from scripts import freeze_research_inputs as freeze
+
+
+class FixedIncomePanoramicReplayTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        cls.archive = Path(temp.name) / "archive"
+        cls.manifest = replay.capture(replay.ROOT, cls.archive)
+        cls.receipt = json.loads(cls.manifest.read_bytes())
+        cls.captured = freeze.instant(cls.receipt["captured_at"])
+
+    def test_real_closure_reproduces_the_ordinary_result_including_cash_and_layer_four(self):
+        expected, reads = replay._audited_model(replay.ROOT)
+        for when in (self.receipt["as_of_cst"], (self.captured - timedelta(microseconds=1)).isoformat()):
+            with self.assertRaisesRegex(ValueError, "没有完整封存的固收与现金全景输入"):
+                replay.replay(self.archive, when)
+
+        observed = replay.replay(self.archive, self.captured.isoformat())
+        evidence = observed.pop("replay_evidence")
+        self.assertEqual(observed, expected)
+        self.assertEqual(evidence["result_sha256"], freeze.digest(freeze.encoded(expected)))
+        self.assertEqual(set(evidence["source_sha256"]), {p.as_posix() for p in reads})
+        self.assertIn("gold/market_calendar.json", evidence["source_sha256"])
+        self.assertTrue(any(p.parent == replay.rates.DIR / "raw" for p in reads))
+        self.assertEqual(evidence["model_cutoff_cst"], self.receipt["as_of_cst"])
+        self.assertTrue(observed["layer4_cb_reit_repo"]["selected_cb_reit_inputs"])
+        self.assertTrue(observed["layer4_cb_reit_repo"]["repo_calendar"])
+
+    def test_later_damaged_receipt_is_filtered_before_read(self):
+        later = self.captured + timedelta(days=1)
+        expected = replay.replay(self.archive, self.captured.isoformat())
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "archive"
+            shutil.copytree(self.archive, archive)
+            stamp = later.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+            (archive / replay.VERSIONS / (stamp + "-" + "a" * 64 + ".json")).write_bytes(b"bad")
+            self.assertEqual(replay.replay(archive, self.captured.isoformat()), expected)
+            with self.assertRaises(ValueError):
+                replay.replay(archive, later.isoformat())
+
+    def test_damaged_original_rate_input_fails_at_the_receipt_boundary(self):
+        raw = next(sha for path, sha in self.receipt["sources"].items() if "/non_equity_rates/raw/" in path)
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "archive"
+            shutil.copytree(self.archive, archive)
+            object_path = freeze._model_object_path(archive, raw)
+            payload = b"altered rate source"
+            object_path.write_bytes(gzip.compress(payload) if object_path.suffix == ".gz" else payload)
+            with self.assertRaises(ValueError):
+                replay.replay(archive, self.captured.isoformat())
+
+    def test_detector_fails_when_model_swallows_network_or_live_input_error(self):
+        live = replay.ROOT / "gold/market_calendar.json"
+        with tempfile.TemporaryDirectory() as tmp:
+            view = Path(tmp)
+            for blocked in (socket.socket, live.read_bytes):
+                def defaulted_model(*args, **kwargs):
+                    try:
+                        blocked()
+                    except RuntimeError:
+                        return {"fallback": True}
+                    return {"fallback": False}
+
+                with patch.object(replay, "evaluate_fixed_income_panoramic", defaulted_model):
+                    with self.assertRaisesRegex(ValueError, "尝试使用离线档案以外的资料"):
+                        replay._audited_model(view)
+
+
+if __name__ == "__main__":
+    unittest.main()
