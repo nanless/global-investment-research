@@ -464,13 +464,13 @@ def render_ashare_causal_panel(
     total_targets = len(indices) + len(sectors) + len(etfs) + len(stocks)
     heading = (
         '<div class="sec-head" id="sec-ashare-causal">'
-        '<div><h2>🌐 全球事件·流动性·跨市场传导引擎（A股全景实时估值与预测）</h2>'
+        '<div><h3>🌐 全球事件·流动性·跨市场传导引擎（A股全景实时估值与预测）</h3>'
         f'<span class="sec-sub">实时接入 {int(cov.get("factor_graph_nodes") or 54)} 个六圈层因果因子、{int(cov.get("global_events_ingested") or 0)} 条宏观/跨市/政策信号与 {int(cov.get("disclosures_parsed") or 0)} 条交易所公告，量化修正 {len(indices)} 指数 / {len(sectors)} 行业 / {len(etfs)} 境内基金 / {len(stocks)} 核心股</span></div>'
         f'<a class="btn btn-sm" href="{_esc(detail_href)}">展开全部 {total_targets} 只标的与因果回测 →</a>'
         "</div>"
         if compact
         else '<div class="sec-head" id="ashare-causal-panel">'
-        f'<div><h2>🌐 全球事件·流动性·跨市场传导引擎（全量 {total_targets} 只 A 股生态标的实时估值与预测）</h2>'
+        f'<div><h3>🌐 全球事件·流动性·跨市场传导引擎（全量 {total_targets} 只 A 股生态标的实时估值与预测）</h3>'
         '<span class="sec-sub">覆盖六大圈层（韩/台/日/欧/资源国/航运 → 美债实际利率与离岸拆借/私募信贷 → 国内货币信用财政 → 国家队/险资吃息/两融微结构 → 行业反内卷与拥挤度 → 交易所公告与参考净值折溢价），黄金严格执行红灯禁买锁</span></div>'
         "</div>"
     )
@@ -496,7 +496,7 @@ def render_ashare_causal_panel(
 
     tabs_html = (
         '<div class="causal-tabs-wrap" data-causal-tabs="1">'
-        '<div class="filter-row" role="tablist" style="margin:14px 0 10px 0;">'
+        '<div class="filter-row causal-tablist" role="tablist">'
         f'<button type="button" role="tab" aria-selected="true" class="filter-pill active" data-causal-tab="indices">全部 {len(indices)} 大 A 股指数</button>'
         f'<button type="button" role="tab" aria-selected="false" class="filter-pill" data-causal-tab="sectors">{_esc(sec_lbl)}</button>'
         f'<button type="button" role="tab" aria-selected="false" class="filter-pill" data-causal-tab="etfs">{_esc(etf_lbl)}</button>'
@@ -508,13 +508,22 @@ def render_ashare_causal_panel(
         f'<div role="tabpanel" data-causal-pane="stocks" hidden>{stk_html}</div>'
         "</div>"
     )
+    if compact:
+        tabs_block = (
+            '<details class="rt-ashare-fold">'
+            f'<summary class="rt-ashare-fold-sum">展开 A 股 {len(indices)} 指数 · 申万行业 · 核心基金 · 焦点股实时因果估值明细表 ▾</summary>'
+            f"{tabs_html}"
+            "</details>"
+        )
+    else:
+        tabs_block = tabs_html
 
     return (
         '<div class="causal-panel">'
         f"{heading}"
         f"{sign_legend}"
         f"{radar_html}"
-        f"{tabs_html}"
+        f"{tabs_block}"
         f"{bt_html}"
         "</div>"
     )

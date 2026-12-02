@@ -145,8 +145,28 @@ def run_evaluation(
     if len(usdjpy_bars) >= 4 and usdjpy_bars[-4][4] > 0:
         usdjpy_3d = round((usdjpy_bars[-1][4] / usdjpy_bars[-4][4] - 1.0) * 100.0, 2)
 
+    # Extract full 7 live FSCI inputs from US/FI panoramic & SSOT snapshots
+    us_pan = (all_assets_res or {}).get("us_panoramic") or {}
+    fi_pan = (all_assets_res or {}).get("fixed_income_panoramic") or {}
+    fi_macro = ((fi_pan.get("factor_graph") or {}).get("macro_snapshot")) or {}
+    vol_surf = us_pan.get("vol_surface_regime") or {}
+    vix_to_vix3m = safe_float(vol_surf.get("vix_to_vix3m"))
+    move_val = safe_float(fi_macro.get("move_index")) or safe_float(gold.get("move_index"))
+    hy_oas_bp = safe_float(fi_macro.get("hy_oas_bp")) or safe_float(gold.get("hy_oas_bp"))
+    hy_oas_pct = round(hy_oas_bp / 100.0, 3) if hy_oas_bp is not None else None
+    sofr_iorb_bp = safe_float(gold.get("sofr_iorb_bp"))
+    if sofr_iorb_bp is None:
+        sofr_p = safe_float(fi_macro.get("sofr_pct"))
+        effr_p = safe_float(fi_macro.get("effr_pct"))
+        if sofr_p is not None and effr_p is not None:
+            sofr_iorb_bp = round((sofr_p - effr_p) * 100.0, 1)
+
     fsci = macro_alloc_v2.compute_fsci_7factor(
         vix=vix_close,
+        vix_to_vix3m=vix_to_vix3m,
+        move=move_val,
+        hy_oas_pct=hy_oas_pct,
+        sofr_iorb_bp=sofr_iorb_bp,
         usdjpy_3d_pct=usdjpy_3d,
         eq_bond_corr_20d=eq_bond_corr,
         eq_gold_corr_20d=eq_gold_corr,
@@ -163,7 +183,7 @@ def run_evaluation(
         },
         max_days=90,
     )
-    gold_locked = gold.get("new_buy_allowed") is False
+    gold_locked = (gold.get("new_buy_allowed") is False) or (str(gold.get("tier_code") or "").strip() == "Tier 0")
     rp_alloc = (
         macro_alloc_v2.risk_parity_allocate(
             alloc_rets,

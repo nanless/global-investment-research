@@ -48,12 +48,23 @@ from typing import Any, Callable
 import urllib.error
 import urllib.parse
 import urllib.request
+from zoneinfo import ZoneInfo
 
 if __package__:
-    from .quote_sessions import cash_bar_day_filter
+    from .quote_sessions import (
+        CASH_QUOTE_SESSIONS,
+        CASH_REGULAR_OPENS,
+        INDEX_QUOTE_MARKETS,
+        cash_bar_day_filter,
+    )
     from .state_transaction import install_locked, state_write_lock
 else:
-    from quote_sessions import cash_bar_day_filter
+    from quote_sessions import (
+        CASH_QUOTE_SESSIONS,
+        CASH_REGULAR_OPENS,
+        INDEX_QUOTE_MARKETS,
+        cash_bar_day_filter,
+    )
     from state_transaction import install_locked, state_write_lock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -1165,9 +1176,11 @@ def merge_cnbc_t0_quote(
     quote_bar: list[Any] | None,
     *,
     allow_same_day: bool = False,
+    cash_market: str | None = None,
 ) -> list[list[Any]]:
     """Splice live T-0 bar when OHLC > 0, high >= low, weekday date, and q_date > last_hist_date
-    (or q_date == last_hist_date when allow_same_day=True, refreshing in place and preserving volume)."""
+    (or q_date == last_hist_date when allow_same_day=True, refreshing in place and preserving volume).
+    Guards against pre-open phantom bars and flat zero-volume clones of prior close."""
     if not hist_bars or not quote_bar or len(quote_bar) < 5:
         return list(hist_bars)
     q_date = normalize_date_mmddyyyy(str(quote_bar[0]))
@@ -1178,6 +1191,11 @@ def merge_cnbc_t0_quote(
             return list(hist_bars)
     except ValueError:
         return list(hist_bars)
+    if cash_market and cash_market in CASH_QUOTE_SESSIONS and cash_market in CASH_REGULAR_OPENS:
+        local_now = datetime.now(ZoneInfo(CASH_QUOTE_SESSIONS[cash_market][0]))
+        local_today = local_now.date().isoformat()
+        if q_date > local_today or (q_date == local_today and local_now.time() < CASH_REGULAR_OPENS[cash_market]):
+            return list(hist_bars)
     o = _to_float(quote_bar[1])
     h = _to_float(quote_bar[2])
     l = _to_float(quote_bar[3])
@@ -1198,6 +1216,10 @@ def merge_cnbc_t0_quote(
     v = _to_float(quote_bar[5]) if len(quote_bar) > 5 else 0.0
     if v is None or v < 0:
         v = 0.0
+    if q_date > last_hist_date and v == 0.0 and o == h == l == c:
+        last_close = _to_float(hist_bars[-1][4]) if len(hist_bars[-1]) >= 5 else None
+        if last_close is not None and abs(c - last_close) <= 1e-6:
+            return list(hist_bars)
     if q_date == last_hist_date:
         replaced = False
         out: list[list[Any]] = []
@@ -2202,6 +2224,33 @@ class KlineFetcher:
             if bars:
                 return bars, "us_treasury_csv", None
             errors.append("us_treasury_csv:empty")
+            # Zero-key FRED CSV fallback when home.treasury.gov CSV endpoint is empty/unavailable
+            fred_map = {
+                ("treasury_nominal", "2 Yr"): "DGS2",
+                ("treasury_nominal", "10 Yr"): "DGS10",
+                ("treasury_nominal", "30 Yr"): "DGS30",
+                ("treasury_real", "10 YR"): "DFII10",
+            }
+            fred_sid = fred_map.get((kind, spec.provider_symbol))
+            if fred_sid:
+                try:
+                    raw_fred = self.http.request_text(
+                        f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={fred_sid}"
+                    )
+                    fred_bars: list[list[Any]] = []
+                    for row in csv.reader(io.StringIO(raw_fred)):
+                        if len(row) < 2 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", row[0].strip()):
+                            continue
+                        fv = _to_float(row[1])
+                        if fv is None or (not spec.allow_nonpositive and fv <= 0):
+                            continue
+                        fred_bars.append([row[0].strip(), fv, fv, fv, fv, 0.0])
+                    bars = _clean(fred_bars)
+                    if bars:
+                        return bars, "fred_csv", None
+                    errors.append("fred_csv:empty")
+                except Exception as exc:
+                    errors.append(f"fred_csv:{type(exc).__name__}")
 
         elif kind == "coinbase_crypto":
             url = f"https://api.exchange.coinbase.com/products/{urllib.parse.quote(spec.provider_symbol)}/candles?granularity=86400"
@@ -2222,7 +2271,9 @@ class KlineFetcher:
                 if hist_bars:
                     with self._batch_lock:
                         q_bar = self._cnbc_quote_cache.get(spec.provider_symbol)
-                    merged = merge_cnbc_t0_quote(hist_bars, q_bar, allow_same_day=True)
+                    merged = merge_cnbc_t0_quote(
+                        hist_bars, q_bar, allow_same_day=True, cash_market=INDEX_QUOTE_MARKETS.get(spec.id)
+                    )
                     bars = _clean(merged)
                     if bars:
                         return bars, "cnbc_harmony", None
@@ -2392,7 +2443,7 @@ def run_fetch(
         batches = []
         if ucits_bases:
             prior_days = {
-                prior["code"]: {bar[0] for bar in prior["bars"] if isinstance(bar, list) and bar and isinstance(bar[0], str)}
+                strip_lse_suffix(prior["code"]): {bar[0] for bar in prior["bars"] if isinstance(bar, list) and bar and isinstance(bar[0], str)}
                 for prior in existing_by_shard.get("etfs_offshore", {}).values()
                 if prior.get("provider") == "ft_chartapi" and isinstance(prior.get("bars"), list)
             }

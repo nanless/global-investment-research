@@ -3686,18 +3686,21 @@ def _inspect_state_dbs(repo_root: Path, target: str) -> dict[str, Any]:
             "Empty --inspect target (allowed: channels, channel:<id>, etf:<code>, etf-freshness, stock:<key>, stale-dossiers, ah-benchmarks, policy-calendar, review-candidate)."
         )
 
-    if raw_target == "review-candidate":
+    if raw_target.lower() == "review-candidate":
         candidate = review_evidence.working_snapshot(repo_root)
         candidate["previous_backfills"] = review_evidence.inspect_previous_backfills(repo_root, candidate["edition_id"])
         candidate["changed_historical_manuscripts"] = review_evidence.inspect_changed_historical_manuscripts(repo_root, candidate)
         return candidate
 
-    if raw_target == "channels":
+    if raw_target.lower() == "channels":
         ma = _read_json_obj(_safe_repo_path(repo_root, "equity", "state", "multi_asset_channels.json"), "multi_asset_channels.json")
         channels = ma.get("channels") if isinstance(ma.get("channels"), list) else []
         return {
             "edition_id": ma.get("edition_id"),
             "as_of_date": ma.get("as_of_date"),
+            "as_of_label": ma.get("as_of_label"),
+            "headline": ma.get("headline"),
+            "macro_anchors": ma.get("macro_anchors"),
             "total_channels": len(channels),
             "channels": [
                 {
@@ -3706,6 +3709,7 @@ def _inspect_state_dbs(repo_root: Path, target: str) -> dict[str, Any]:
                     "status_tone": ch.get("status_tone"),
                     "beginner_one_liner": ch.get("beginner_one_liner"),
                     "today_alert": ch.get("today_alert"),
+                    "key_metrics": ch.get("key_metrics"),
                 }
                 for ch in channels
                 if isinstance(ch, dict)

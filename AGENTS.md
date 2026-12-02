@@ -33,9 +33,9 @@ global-investment-research/
 │   └── daily/                       # 三市早/午/晚日报、总看板 INDEX、SCORECARD、CHANGELOG
 ├── scripts/                         # 零依赖静态门户构建、交互 K 线抓取、严格门禁、纯网页发布、本地定时安装、伴随监测与双引擎评估体系
 │   ├── gir_core/                    # 共享内核（规范 JSON、透明确定性 .json.gz CAS、CST 窗口、12 渠道 4 层唯一分类法、统一 PDF 文本抽取）
-│   ├── providers/                   # 免密钥一级官源适配层（统一 HTTP/TLS/限流/脱敏、FRED CSV、US Treasury Fiscal Data、LBMA JSON、Cboe 波动率曲面、CFFEX XML）
-│   ├── models_v2/                   # 双引擎量化/非股/宏观评估 v2（严格因果 PIT GJR-HAR+Conformal 风险锥、CRPS/Brier/HAC/DM、PEAD/资金流/同步 iNAV TAR、Cholesky Ridge、DNS/CIP/OU/6 套个人精算器、4 轴宏观时钟/实际 ERP/7 因子 FSCI/风险平价）
-│   ├── site_builder/                # 门户模块化渲染包（实时风险锥/FSCI 面板、跨境三路线成本与遗产税对比器）
+│   ├── providers/                   # 免密钥一级官源适配层（统一 HTTP/TLS/限流/脱敏、FRED CSV、US Treasury Fiscal Data、LBMA JSON、Cboe 波动率曲面、CFFEX XML，以及 P4/P5 A/港/美/非美基本面、区域溢出与 EIA/库存回退）
+│   ├── models_v2/                   # 双引擎量化/非股/宏观与全球全资产因果估值 v2（严格因果 PIT GJR-HAR+Conformal 风险锥、CRPS/Brier/HAC/DM、PEAD/资金流/同步 iNAV TAR、Cholesky Ridge、DNS/CIP/OU/6 套个人精算器、7 因子 FSCI/风险平价；P4 六环 52 节点 A 股 4 层因果估值 + P5 美/港/非美卫星/黄金大宗/国债固收与 12 渠道实时因果评分）
+│   ├── site_builder/                # 门户模块化渲染包（实时风险锥/FSCI 面板、P4 `#sec-ashare-causal`、P5 `#global-all-asset-panel`/`#sec-channels-live-scores` 与三路线跨境成本及遗产税对比器）
 │   ├── fetch_kline_data.py          # 零第三方依赖全市场 480+ 标的静态分片 K 线抓取引擎（写入 equity/state/klines/*.json）
 │   ├── build_site.py                # 零第三方依赖生成双端响应式门户（首页驾驶舱/#sec-realtime-eval/#sec-policy-calendar/charts.html/12 独立渠道页/ETF 雷达/231 股 7 维/27 对动态持有期 AH 矩阵/4 输入钱包试算/#wl= 跨设备自选与 X-Ray/新手指南/记分卡/档案）
 │   ├── svg_geometry.py              # SVG 矢量文本边界框解析与零碰撞/零越界几何校验引擎
@@ -111,7 +111,7 @@ global-investment-research/
 | 定时任务 ID | 触发时间与窗口（CST） | 班次定位 | 单会话串行产出与分层刷新重点 |
 | :--- | :--- | :--- | :--- |
 | **`daily-global-investment-research`** | **每日 `07:30`**<br>（`07:25–13:30`） | **一体化早报** | ① 黄金 `0730_早报`（刷新 `gold/data_snapshot.json` SSOT 并严检） → ② **A 股 / 港股 / 美股全发收敛主刊（`main`，≥2 图；休市切 `holiday_watch` ≥1 图）**；同步推进三大扩展库至当班 `edition_id`：早班聚焦隔夜美盘/美债/汇率、美股与爱尔兰 UCITS 官收、美股 QDII 溢价停牌、外币存款理财、港股夜期盲窗、盘前逆回购/打新/转债日历及 4–6 只焦点股 7 维刷新 → ③ 统一 RSI 盲审 + K 线抓取 + 单次纯网页发布 |
-| **`daily-global-investment-research-midday`** | **每日 `11:30`**<br>（`11:25–17:30`） | **一体化午报** | ① 黄金 `1130_午报`（锁定 `11:30 CST` 上金所/沪金早盘官收与同刻 `XAU × USD/CNY ÷ 31.1034768` 平价溢价、国内四大行金条与品牌金店当日牌价、亚盘美期/美债及 `09:15` CFETS 中间价/`09:20` 央行 OMO/`09:30` 统计局宏观数据；美东非 VIX 窗口 `vix_live` 留空） → ② **权益午班**：**A 股 `11:30` 官方早盘收盘**（全 12 优先指数、沪深半日成交、中金所午盘基差、`10:30` 停牌 QDII 复牌溢价、`11:30` `GC001`/`DR001`/10 年国债）；**港股 `11:30–11:45` 午盘前实盘**（`11:15` 官方 HKAB HIBOR、恒指/恒科/国指/恒综/AH 溢价、除权配售与新股招股；南向午盘 12:00 后披露写入 `data_caveats`）；**美股隔夜终盘（已过 09:00/08:00 盘后终盘）或休市/黑五守望刊** + 亚盘 ES/NQ/美债期货 → ③ 统一 RSI 盲审 + K 线抓取 + 单次纯网页发布 |
+| **`daily-global-investment-research-midday`** | **每日 `11:30`**<br>（`11:25–17:30`） | **一体化午报** | ① 黄金 `1130_午报`（锁定 `11:30 CST` 上金所/沪金早盘官收与同刻 `XAU × USD/CNY ÷ 31.1034768` 平价溢价、国内四大行金条与品牌金店当日牌价、亚盘美期/美债及 `09:15` CFETS 中间价/`09:20` 央行 OMO/`09:30` 统计局宏观数据；标准触发时刻处于美东非 Cboe 现货 VIX 窗，若实际截点不在当日发布窗内或无 ≤30 分钟合格盘口则 `vix_live` 与 `vix_live_as_of` 同时留空） → ② **权益午班**：**A 股 `11:30` 官方早盘收盘**（全 12 优先指数、沪深半日成交、中金所午盘基差、`10:30` 停牌 QDII 复牌溢价、`11:30` `GC001`/`DR001`/10 年国债）；**港股 `11:30–11:45` 午盘前实盘**（`11:15` 官方 HKAB HIBOR、恒指/恒科/国指/恒综/AH 溢价、除权配售与新股招股；南向午盘 12:00 后披露写入 `data_caveats`）；**美股隔夜终盘（已过 09:00/08:00 盘后终盘）或休市/黑五守望刊** + 亚盘 ES/NQ/美债期货 → ③ 统一 RSI 盲审 + K 线抓取 + 单次纯网页发布 |
 | **`daily-global-investment-research-evening`** | **每日 `18:00`**<br>（`17:55–次日 00:00`） | **一体化晚报** | ① 黄金 `1800_晚报`（刷新 `gold/data_snapshot.json` SSOT 并严检） → ② **A 股 / 港股 / 美股全发收敛主刊（`main`，≥2 图）**；封账 A/港日终官收、中金所/南向/16:30 汇率与美股盘前及滞后盘后终盘，同步推进三大扩展库至当班 `edition_id`：晚班聚焦债券 ETF/逆回购日终利率、可转债与 REITs 日终估值、非金商品 ETF 收盘、场内 QDII 日终溢价与停牌公告及 4–6 只焦点股 7 维刷新 → ③ 统一 RSI 盲审 + K 线抓取 + 单次纯网页发布 |
 | **周六 / 周日** | **周末消息与下周前瞻** | **三市每班发新稿** | 自 `2026-11-29_1130` 起，A 股、港股、美股在早、午、晚均更新。周六早班美股在周五正常交易时发复盘 `main`，其余周末刊按计划发 `holiday_watch`。覆盖前刊截点以来可核实的政策、公告、宏观与地缘变化，以及对下一交易日的条件判断。行情保留原观察日。周日 `18:00` 汇总下周重点事件，继续校准 12 大渠道和 181+ ETF，轮换 6–10 只核心龙头并更新 `SCORECARD.md`。 |
 

@@ -164,13 +164,13 @@ def risk_parity_allocate(
     names, cov = ledoit_wolf_shrunk_cov(returns_by_asset, shrinkage=shrinkage)
     k = len(names)
     if k == 0:
-        return {"weights": {}, "risk_contributions": {}, "portfolio_ann_vol_pct": 0.0}
+        return {"weights": {}, "risk_contributions_pct": {}, "portfolio_ann_vol_pct": 0.0}
 
     gold_set = {g.lower() for g in gold_keys}
     caps = dict(max_weights or {})
     active_idx = [i for i, name in enumerate(names) if not (gold_locked and name.lower() in gold_set)]
     if not active_idx:
-        return {"weights": {n: 0.0 for n in names}, "risk_contributions": {n: 0.0 for n in names}, "portfolio_ann_vol_pct": 0.0}
+        return {"weights": {n: 0.0 for n in names}, "risk_contributions_pct": {n: 0.0 for n in names}, "portfolio_ann_vol_pct": 0.0}
 
     # Initialize inverse-vol weights on active assets
     w = [0.0] * k

@@ -776,11 +776,9 @@ def _load_edition_inventory(repo: Path, edition_id: str | None) -> dict[str, dic
     if not isinstance(payload, dict):
         return {}
 
-    by_code: dict[str, dict[str, Any]] = {}
-    for row in payload.get("rows") or []:
-        if isinstance(row, dict) and row.get("code"):
-            by_code[str(row["code"])] = row
-    return by_code
+    from .etf_inventory_helper import enrich_etf_inventory_rows
+
+    return enrich_etf_inventory_rows(payload.get("rows") or [], repo)
 
 
 def _extract_calendar_vol_impulses(

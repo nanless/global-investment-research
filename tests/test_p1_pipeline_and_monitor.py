@@ -39,9 +39,12 @@ class P1PipelineAndMonitorTests(unittest.TestCase):
             rc = edition_research.run("edition", "2026-12-01_0730", batch=True, max_workers=4)
         self.assertEqual(rc, 0)
         self.assertEqual(set(executed), set(edition_research.steps_for("2026-12-01_0730", "edition")))
-        # Wave 1 must finish before Wave 3 ("freeze")
-        self.assertLess(executed.index("edition-markets"), executed.index("freeze"))
-        self.assertLess(executed.index("market-challenger"), executed.index("freeze"))
+        # Verify concurrent batch mode executes all waves in strict producer -> consumer order
+        self.assertLess(executed.index("edition-markets"), executed.index("market-study"))
+        self.assertLess(executed.index("market-study"), executed.index("sector-challenger"))
+        self.assertLess(executed.index("cross-market"), executed.index("forecast-study"))
+        self.assertLess(executed.index("sector-challenger"), executed.index("freeze"))
+        self.assertIn("market-challenger", edition_research.PHASES["close"])
 
     def test_edition_data_bundle_offline_ssot_parity(self) -> None:
         bundle = edition_data_bundle.build_bundle(include_live_providers=False)

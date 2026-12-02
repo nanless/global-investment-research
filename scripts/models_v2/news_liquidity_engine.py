@@ -488,7 +488,7 @@ def extract_liquidity_and_spillover_signals(
     ttf_gas = _safe_float(gold_snapshot.get("ttf_gas_eur"))
     if ttf_gas is not None and ttf_gas >= 45.0:
         _emit(
-            "EU_ENERGY_GRID_DEMAND",
+            "EU_ENERGY_GRID_STIMULUS",
             min(1.10, (ttf_gas - 35.0) / 45.0),
             "quant:eu_ttf_gas",
             f"欧洲TTF天然气冲高至 €{ttf_gas:.1f}/MWh",
@@ -512,10 +512,19 @@ def extract_liquidity_and_spillover_signals(
     cn_aaa_spread_bp = None
     cn_aaa_delta_bp = None
     if isinstance(funding_study, dict):
-        latest_f = funding_study.get("latest") or funding_study.get("current") or {}
+        rows_a = (funding_study.get("rows") or {}).get("a_share")
+        latest_f = rows_a if isinstance(rows_a, dict) else (funding_study.get("latest") or funding_study.get("current") or {})
         if isinstance(latest_f, dict):
-            cn_aaa_spread_bp = _safe_float(latest_f.get("spread_bp") or latest_f.get("aaa_3y_spread_bp"))
-            cn_aaa_delta_bp = _safe_float(latest_f.get("delta_bp") or latest_f.get("spread_change_bp"))
+            cn_aaa_spread_bp = _safe_float(
+                latest_f.get("value")
+                if latest_f.get("value") is not None
+                else (latest_f.get("spread_bp") or latest_f.get("aaa_3y_spread_bp"))
+            )
+            cn_aaa_delta_bp = _safe_float(
+                latest_f.get("signal_change")
+                if latest_f.get("signal_change") is not None
+                else (latest_f.get("delta_bp") or latest_f.get("spread_change_bp"))
+            )
             if cn_aaa_delta_bp is not None and abs(cn_aaa_delta_bp) >= 5.0:
                 # Widening China credit spread -> tighter credit impulse (negative CN_CREDIT_M1_PULSE)
                 _emit(
@@ -1393,6 +1402,13 @@ def build_active_causal_state(
 
     disc_payload = _read_cas_latest(state_dir / "edition_disclosures" / edition_id)
     inv_payload = _read_cas_latest(state_dir / "edition_inventory" / edition_id)
+    if isinstance(inv_payload, dict) and isinstance(inv_payload.get("rows"), list):
+        from .etf_inventory_helper import enrich_etf_inventory_rows
+
+        inv_payload = {
+            **inv_payload,
+            "rows": list(enrich_etf_inventory_rows(inv_payload["rows"], repo).values()),
+        }
 
     # 1. Quantitative liquidity & global K-line spillover signals
     quant_shocks, quant_metrics = extract_liquidity_and_spillover_signals(

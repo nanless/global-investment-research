@@ -63,7 +63,7 @@
 班次开始运行 `python3 equity/lint_equity.py --plan <edition_id>` 获取三市出刊或复用计划（可在刷新快照前运行）。以最新官方交易日历维护 `state/market_state.json` 的 `calendar_overrides`，例外结构与验收要求见[权益日报规格](../../../../equity/DAILY_REPORT_SPEC.md)：
 
 - **模式 1（三市均正常开市）**：执行全时段完整主刊标准（周一至周五 `07:30` / `11:30` / `18:00` 三市均发 `main` 主刊，必含 ≥2 张矢量图）。
-- **模式 2（局部休市或半日市）**：正常开市市场发 `main` 主刊；休市/半日市市场使用 `resources/daily_light_or_holiday_template.md` 出版升级版 `holiday_watch` 守望刊（建议 ≥1 张矢量图；沿用 `YYYY-MM-DD_{0730,1130,1800}_{market}.md`）。
+- **模式 2（局部休市或半日市）**：正常开市市场发 `main` 主刊；休市/半日市市场使用 `../resources/daily_light_or_holiday_template.md` 出版升级版 `holiday_watch` 守望刊（建议 ≥1 张矢量图；沿用 `YYYY-MM-DD_{0730,1130,1800}_{market}.md`）。
 - **模式 3（工作日三市齐休）**：按出刊计划决定是否沿用；周末另按三市守望刊规则更新。休市只沿用有来源的原交易日行情。
 - **`gold_event_id` 跨轨强校验（`edition_plan.py` 实装）**：
   1. 当权益 `calendar_overrides` 条目填写 `gold_event_id`（如 `us_thanksgiving_2026`、`global_new_year_2027`、`us_good_friday_2027`）时，引擎自动交叉核对 `gold/market_calendar.json` 中同名 `id` 事件；
@@ -84,5 +84,5 @@
    - 运行全量验收 `python3 <REPO_ROOT>/equity/lint_equity.py --strict`，确认三份旗舰源稿与 `*_latest.md` 字节一致、21 张矢量 SVG 图实时演练零重叠、三大扩展数据库完整同步且 Gate 0–5 / Gate 3B / 跨项目 Gate C1–C3 全部退出码 0、0 错 0 警；
    - 终检全绿后，先执行 `python3 <REPO_ROOT>/scripts/fetch_kline_data.py --scope all` 刷新全市场 480+ 标的静态 K 线分片至 `equity/state/klines/`，再推进本期令牌到 `publish` 阶段，通过 `python3 <REPO_ROOT>/scripts/publish_site.py --edition-token <token>` 构建静态门户、通过 S1–S7 严检并推送至 `origin/main`，再执行 `python3 <REPO_ROOT>/scripts/edition_run.py complete <token>` 验证对应 GitHub Pages 部署。无活动班次时按根仓规则使用人工入口。
 3. **第 3 步｜更新 `daily/INDEX.md` 月度归档导航**：将超 7 天的上月三市日报折叠入底部“历史月份归档区”，保持主表清爽且全部链接均为有效纯网页/Markdown 路径。
-4. **第 4 步｜更新单一事实源 `state/market_state.json`、三大扩展数据库与 `state/policy_calendar.json`**：用 `write_file` 更新 `state/market_state.json`（推进 `period_slug`、月度基准日期、刷新未来 60 天三市休市日历并校验 `gold_event_id`、无日期规范状态键、`data_caveats`、实时 `stock_pool_count`）；三大扩展大 JSON（合计 ~830 KB）及 14–30 天前瞻 `policy_calendar.json` 写嵌套补丁 `_edition_patch.json` 并调用预授权 `scripts/patch_state_dbs.py --apply` 原子合并，同步 `edition_id` 与月度刷新项（防 300s 超时）。
+4. **第 4 步｜更新单一事实源 `state/market_state.json`、三大扩展数据库与 `state/policy_calendar.json`**：用 `write_file` 更新 `state/market_state.json`（推进 `period_slug`、月度基准日期、刷新未来 60 天三市休市日历并校验 `gold_event_id`、无日期规范状态键、`data_caveats`、实时 `stock_pool_count`）；三大扩展大 JSON（合计 ~1.6 MB）及 14–30 天前瞻 `policy_calendar.json` 写嵌套补丁 `_edition_patch.json` 并调用预授权 `scripts/patch_state_dbs.py --apply` 原子合并，同步 `edition_id` 与月度刷新项（防 300s 超时）。
 5. **第 5 步｜留痕与归档移交清单**：写 3 键 `equity/state/_audit_patch.json` 经 `scripts/patch_state_dbs.py --prepend-equity-audit` 在 `state/audit_ledger.md` 倒序置顶登记新月刊核验记录；在 `daily/CHANGELOG.md` 仅以纯读者中文记录新月刊观点变化（零工程/RSI 词）。

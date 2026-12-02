@@ -373,8 +373,11 @@ def run(root, edition, mode):
         if cutoff > datetime.now(timezone.utc):
             raise ValueError("该期信息截点尚未到达")
         if state.get(POINTER) is not None:
-            verify_evidence(edition, cutoff_text, state[POINTER], read)
-            return read_json(path)
+            prior_ptr = state[POINTER]
+            same_edition_ptr = isinstance(prior_ptr, dict) and prior_ptr.get("path") == target.as_posix()
+            if mode != "freeze" or same_edition_ptr or path.exists():
+                verify_evidence(edition, cutoff_text, prior_ptr, read)
+                return read_json(path)
         if mode == "freeze":
             for metrics in (STATE / "rsi_metrics.json", Path("gold/daily/rsi_metrics.json")):
                 if (root / metrics).is_file() and any(

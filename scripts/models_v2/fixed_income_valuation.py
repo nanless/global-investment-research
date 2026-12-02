@@ -1332,15 +1332,9 @@ def evaluate_fixed_income_panoramic(
     vol_mult = float(prop_20d["vol_multiplier"])
 
     klines = _load_kline_shards(root)
-    inv_root = root / "equity" / "state" / "edition_inventory"
-    etf_inv: dict[str, dict[str, Any]] = {}
-    if inv_root.is_dir():
-        eds = sorted(p for p in inv_root.iterdir() if p.is_dir())
-        if eds:
-            ptr = _load_json(eds[-1] / "latest.json")
-            if ptr.get("sha256"):
-                inv_doc = _load_json(eds[-1] / f"{ptr['sha256']}.json")
-                etf_inv = {str(r["code"]): r for r in (inv_doc.get("rows") or []) if isinstance(r, dict) and r.get("code")}
+    from .etf_inventory_helper import load_enriched_etf_inventory
+
+    etf_inv: dict[str, dict[str, Any]] = load_enriched_etf_inventory(root)
 
     nep_dir = root / "equity" / "state" / "non_equity_products"
     nep_files = sorted(nep_dir.glob("observations-*.json")) if nep_dir.is_dir() else []
@@ -1381,12 +1375,34 @@ def evaluate_fixed_income_panoramic(
         float(rate_series[k][max(rate_series[k])]) if rate_series.get(k) else fallback
         for k, fallback in zip(us_tenor_keys, (4.35, 4.46, 4.61, 4.69, 4.72, 4.74, 4.82, 4.94, 5.36, 5.33))
     ]
+    # Smoothly shift US Treasury curve to fresher SSOT US2Y / US10Y / US30Y anchors (preserves same-date smoothness!)
+    s2 = _safe_float(snap.get("us2y_pct"))
+    s10 = _safe_float(snap.get("us10y_pct"))
+    s30 = _safe_float(snap.get("us30y_pct"))
+    if s2 is not None and s10 is not None and s30 is not None and min(s2, s10, s30) > 0:
+        d2 = float(s2) - us_yields_pct[3]
+        d10 = float(s10) - us_yields_pct[7]
+        d30 = float(s30) - us_yields_pct[9]
+        for idx_u, t_yr in enumerate(us_tenors_y):
+            if t_yr <= 2.0:
+                shift = d2 * (t_yr / 2.0)
+            elif t_yr <= 10.0:
+                w = (t_yr - 2.0) / 8.0
+                shift = d2 * (1.0 - w) + d10 * w
+            else:
+                w = (t_yr - 10.0) / 20.0
+                shift = d10 * (1.0 - w) + d30 * w
+            us_yields_pct[idx_u] = round(us_yields_pct[idx_u] + shift, 4)
     tips_tenors_y = [5.0, 7.0, 10.0, 20.0, 30.0]
     tips_tenor_keys = ("tips_5Y", "tips_7Y", "tips_10Y", "tips_20Y", "tips_30Y")
     tips_yields_pct = [
         float(rate_series[k][max(rate_series[k])]) if rate_series.get(k) else fallback
         for k, fallback in zip(tips_tenor_keys, (2.58, 2.68, 2.79, 3.05, 3.19))
     ]
+    ssot_dfii10 = _safe_float(snap.get("dfii10_pct"))
+    if ssot_dfii10 is not None:
+        d_tips = float(ssot_dfii10) - tips_yields_pct[2]
+        tips_yields_pct = [round(y + d_tips, 4) for y in tips_yields_pct]
 
     cn_dns_fixed = fit_dns_curve(cn_tenors_y, cn_yields_pct, lam=0.7308)
     cn_dns_opt = fit_dns_curve_opt(cn_tenors_y, cn_yields_pct)
@@ -1633,7 +1649,14 @@ def evaluate_fixed_income_panoramic(
     cn_aaa5_5d = float((cn_spreads_out.get("cn_aaa_mtn_5y") or {}).get("expected_5d_change_bp", prop_5d["spread_deltas_bp"]["CN_AAA_5Y"]))
     cn_aaa5_20d = float((cn_spreads_out.get("cn_aaa_mtn_5y") or {}).get("total_expected_change_bp", prop_20d["spread_deltas_bp"]["CN_AAA_5Y"]))
     move_val = float(snap["move_index"])
-    hibor_1m = float(rate_series["hkab_one_month"][max(rate_series["hkab_one_month"])]) if rate_series.get("hkab_one_month") else 3.2744
+    ms_doc = _load_json(root / "equity" / "state" / "market_state.json")
+    rfc = (ms_doc.get("cross_market_linkages") or {}).get("rates_fx_chain") or {}
+    ssot_hibor_1m = _safe_float(rfc.get("hibor_1m_pct"))
+    hibor_1m = (
+        float(ssot_hibor_1m)
+        if ssot_hibor_1m is not None and ssot_hibor_1m > 0
+        else (float(rate_series["hkab_one_month"][max(rate_series["hkab_one_month"])]) if rate_series.get("hkab_one_month") else 3.2744)
+    )
     sofr_live = float(snap["sofr_pct"])
     cb_stress_i = float(factors["saturated_intensities"]["CN_CB_CLAUSE_RESET_DEFAULT"])
     eq_seesaw_i = float(factors["saturated_intensities"]["CN_EQUITY_BOND_SEESAW"])

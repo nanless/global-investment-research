@@ -6,10 +6,12 @@ import argparse
 from bisect import bisect_right
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
+import csv
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 from html.parser import HTMLParser
+import io
 from io import BytesIO
 import json
 import math
@@ -673,19 +675,29 @@ def indicators():
             indicators.append(
                 {"id": identifier, "name": name, "url": _redact_api_key(url), "issue": str(e)[:140]}
             )
-    url = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_real_yield_curve&field_tdr_date_value="
+    tr_csv_base = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv"
     try:
         year = datetime.now(CST).year
         parts = []
         receipts = []
         for y in (year - 2, year - 1, year):
-            b, rec = download(url + str(y))
+            y_url = f"{tr_csv_base}/{y}/all?type=daily_treasury_real_yield_curve&field_tdr_date_value={y}&page&_format=csv"
+            b, rec = download(y_url)
             receipts.append(rec)
-            for props in ET.fromstring(b).findall(".//{*}properties"):
-                d = props.findtext("{*}NEW_DATE", "")[:10]
-                v = props.findtext("{*}TC_10YEAR")
-                if d and v:
-                    parts.append((iso(d), float(v)))
+            for row in csv.DictReader(io.StringIO(b.decode("utf-8-sig", errors="replace"))):
+                d_raw = (row.get("Date") or "").strip()
+                v_raw = (row.get("10 YR") or "").strip()
+                if not d_raw or not v_raw:
+                    continue
+                try:
+                    if "/" in d_raw:
+                        mm, dd, yyyy = d_raw.split("/")
+                        d_iso = f"{int(yyyy):04d}-{int(mm):02d}-{int(dd):02d}"
+                    else:
+                        d_iso = iso(d_raw)
+                    parts.append((d_iso, float(v_raw)))
+                except (ValueError, TypeError):
+                    continue
         indicators.append(
             {
                 **receipts[-1],
@@ -694,15 +706,15 @@ def indicators():
                 "name": "美国财政部十年期实际收益率",
                 "unit": "%",
                 "kind": "yield",
-                "points": sorted(parts)[-580:],
+                "points": sorted(dict(parts).items())[-580:],
             }
         )
-    except (OSError, ValueError, KeyError, ET.ParseError) as e:
+    except (OSError, ValueError, KeyError) as e:
         indicators.append(
             {
                 "id": "real_yield",
                 "name": "十年期实际收益率",
-                "url": url + str(year),
+                "url": f"{tr_csv_base}/{year}/all?type=daily_treasury_real_yield_curve&field_tdr_date_value={year}&page&_format=csv",
                 "issue": str(e)[:140],
             }
         )

@@ -64,6 +64,10 @@ def check_fx(fx, goal):
     if observation.tzinfo is None:
         raise ValueError("汇率时点缺少时区")
     observation = observation.astimezone(ZoneInfo("Asia/Hong_Kong"))
+    if fx.get("retrieved_at"):
+        retrieved = datetime.fromisoformat(fx["retrieved_at"])
+        if retrieved.tzinfo is None or retrieved < observation:
+            raise ValueError("人民币中间价收件时刻早于官方公布时刻")
     if (
         fx["date"] != goal
         or observation.date().isoformat() != goal

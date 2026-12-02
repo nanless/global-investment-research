@@ -462,7 +462,7 @@ def svg_chart_a5_targets_and_math(meta_override: dict | None = None) -> str:
     """Chart A5: CSI 300 2027 Scenarios + 21-Year Gold Math"""
     meta = load_meta(meta_override)
     cl = meta.get("chart_live", {})
-    if meta.get("period_slug") != "2026_11" or not cl.get("csi300"):
+    if not cl.get("csi300") or not cl.get("as_of_short"):
         return missing_chart_data("沪深 300 情景与组合回测")
     as_short = html_mod.escape(clean_svg_text(str(cl.get("as_of_short") or "原刊观察")))
     c3_now = int(round(float(cl["csi300"])))

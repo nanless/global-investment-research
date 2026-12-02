@@ -276,6 +276,11 @@ def _check_manuscripts(root: Path, env: dict[str, str], expected_edition: str | 
     ):
         result = _run([sys.executable, "-B", str(root / script), "--strict", *reports], env, cwd=root)
         print(_checked(result, script), end="")
+    if target_edition[:15] >= edition_research.CHALLENGERS_FROM:
+        challenger_script = root / "scripts" / "equity_challenger_trials.py"
+        if challenger_script.is_file():
+            result = _run([sys.executable, "-B", str(challenger_script), "check-all"], env, cwd=root)
+            print(_checked(result, "scripts/equity_challenger_trials.py"), end="")
 
 
 @contextlib.contextmanager

@@ -192,10 +192,16 @@ def render_realtime_eval_panel(
     )
     # Only hide in beginner mode on compact homepage (NEVER hide dedicated equity-accuracy.html! fixes H4)
     pro_attr = ' data-pro-section="1"' if compact else ""
+    gaa_counts = ((eval_report.get("global_all_assets") or {}).get("universe_counts")) or {}
+    t_idx = int(gaa_counts.get("equity_and_global_indices") or 35)
+    t_etf = int(gaa_counts.get("unique_etfs_evaluated") or 181)
+    t_stk = int(gaa_counts.get("core_stocks_total") or 231)
+    t_cmd = int(gaa_counts.get("commodity_benchmarks") or 17)
+    t_ch = int(gaa_counts.get("personal_channels_12") or 12)
     beginner_teaser = (
         '<div class="causal-beginner-teaser" data-beginner-only="1">'
         '<strong>🌐 专业数据提示：</strong>当前为「新手 3 分钟视图」，实时波动风险锥与全球全资产因果估值总控台已为您自动折叠；'
-        f'<a href="{_esc(accuracy_href)}">点此查看全球 35 指数 · 181 ETF · 231 龙头 · 17 大宗与 12 渠道实时评估 →</a>'
+        f'<a href="{_esc(accuracy_href)}">点此查看全球 {t_idx} 指数 · {t_etf} ETF · {t_stk} 龙头 · {t_cmd} 大宗与 {t_ch} 渠道实时评估 →</a>'
         "</div>"
         if compact
         else ""

@@ -1106,7 +1106,7 @@ def load_commodity_archive(
     oil_inv_issue = oil_inv_ind.get("issue")
 
     real_yield_ind = ind_by_id.get("real_yield") or {}
-    real_yield_pts: list[tuple[str, float]] = []
+    real_yield_map: dict[str, float] = {}
     for r in real_yield_ind.get("points") or []:
         if isinstance(r, list) and len(r) >= 2:
             day = str(r[0])[:10]
@@ -1114,8 +1114,42 @@ def load_commodity_archive(
                 continue
             v = _safe_float(r[1])
             if v is not None:
-                real_yield_pts.append((day, v))
-    real_yield_pts.sort(key=lambda x: x[0])
+                real_yield_map[day] = v
+    # Fallback 1: non_equity_rates verified US Treasury 10Y TIPS curve (daily CSV archive)
+    if len(real_yield_map) < 20:
+        try:
+            from scripts import non_equity_rates as _ner
+
+            ner_obs = _ner.settlement_observations(repo)
+            tips_10y = (ner_obs.get("series") or {}).get("tips_10Y") or {}
+            if isinstance(tips_10y, dict):
+                for day, val in tips_10y.items():
+                    d_str = str(day)[:10]
+                    if max_date is not None and d_str > max_date:
+                        continue
+                    fv = _safe_float(val)
+                    if fv is not None and d_str not in real_yield_map:
+                        real_yield_map[d_str] = fv
+        except Exception:
+            pass
+    # Fallback 2: core.json rate_DFII10 K-line archive
+    if len(real_yield_map) < 20:
+        core_path = repo / "equity" / "state" / "klines" / "core.json"
+        if core_path.is_file():
+            try:
+                core_doc = json.loads(core_path.read_text(encoding="utf-8"))
+                dfii_bars = ((core_doc.get("series") or {}).get("rate_DFII10") or {}).get("bars") or []
+                for bar in dfii_bars:
+                    if isinstance(bar, (list, tuple)) and len(bar) >= 5:
+                        d_str = str(bar[0])[:10]
+                        if max_date is not None and d_str > max_date:
+                            continue
+                        fv = _safe_float(bar[4])
+                        if fv is not None and d_str not in real_yield_map:
+                            real_yield_map[d_str] = fv
+            except (OSError, ValueError):
+                pass
+    real_yield_pts = sorted(real_yield_map.items(), key=lambda x: x[0])
 
     safe_reserves: dict[str, Any] | None = None
     gld_tonnes: dict[str, Any] | None = None

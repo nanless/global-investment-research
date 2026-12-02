@@ -62,12 +62,12 @@ CHALLENGER_COMMANDS = {
     "challenger-trials": ("equity_challenger_trials.py", "新旧方法开盘前登记与到期核对"),
 }
 PHASES["collect"] = ("preopen-challengers", *PHASES["collect"])
-PHASES["edition"] = (*PHASES["edition"][:-1], "market-challenger", "sector-challenger", "funding-challenger", "freeze")
-PHASES["close"] = ("stock-study", "stock-challenger", "challenger-trials", *PHASES["close"][1:])
+PHASES["edition"] = (*PHASES["edition"][:-1], "sector-challenger", "funding-challenger", "freeze")
+PHASES["close"] = ("stock-study", "market-challenger", "stock-challenger", "challenger-trials", *PHASES["close"][1:])
 LABELS.update({key: label for key, (_, label) in CHALLENGER_COMMANDS.items()})
 
 # Dependency-respecting parallel execution waves within each phase.
-# Every step in a wave writes to a disjoint state target and serializes receipt installs via state_write_lock.
+# Every step in a wave reads/writes disjoint state targets and serializes receipt installs via state_write_lock.
 PHASE_DAG_WAVES: dict[str, tuple[tuple[str, ...], ...]] = {
     "collect": (
         ("preopen-challengers",),
@@ -81,14 +81,13 @@ PHASE_DAG_WAVES: dict[str, tuple[tuple[str, ...], ...]] = {
     ),
     "edition": (
         ("edition-markets", "events"),
-        (
-            "cross-market", "forecast-study", "market-study", "market-quotes",
-            "market-challenger", "sector-challenger", "funding-challenger",
-        ),
+        ("cross-market", "market-study", "funding-challenger"),
+        ("forecast-study", "market-quotes", "sector-challenger"),
         ("freeze",),
     ),
     "close": (
-        ("stock-study", "stock-challenger", "check-assets", "check-public", "seal-public"),
+        ("stock-study", "market-challenger", "check-assets", "check-public", "seal-public"),
+        ("stock-challenger",),
         ("challenger-trials", "equity-register", "equity-settle"),
     ),
 }
@@ -136,12 +135,26 @@ def latest_close(market, now, rules):
     raise ValueError("交易日历内没有找到最近的收盘")
 
 
-def commands(edition, now, state):
+def commands(edition, now, state, root=ROOT):
     rules = state.get("calendar_overrides", [])
     days = {market: latest_close(market, now, rules) for market in MARKETS}
     # SW publishes after 15:15. Its official source, unlike a cash index, is not ready at 15:00.
     industry_day = date.fromisoformat(latest_close("a-share", now - timedelta(minutes=15), rules))
     valuation_args = [x for m in MARKETS for x in ("--" + m, days[m])]
+    # Clamp stock-study dates to market_observations.json when an upstream market observation lags wall clock.
+    stock_days = dict(days)
+    obs_path = Path(root) / "equity/state/market_observations.json"
+    if obs_path.is_file():
+        try:
+            obs_doc = json.loads(obs_path.read_text(encoding="utf-8"))
+            obs_mkts = obs_doc.get("markets") if isinstance(obs_doc, dict) else {}
+            for m, key in (("a-share", "a_share"), ("hk-stock", "hk_stock"), ("us-stock", "us_stock")):
+                obs_d = str(((obs_mkts or {}).get(key) or {}).get("observation_date") or "").strip()[:10]
+                if len(obs_d) == 10 and obs_d < stock_days[m]:
+                    stock_days[m] = obs_d
+        except (OSError, ValueError):
+            pass
+    stock_args = [x for m in MARKETS for x in ("--" + m, stock_days[m])]
     return {
         **{k: [v[0], "refresh"] for k, v in CHALLENGER_COMMANDS.items()},
         "markets": ["market_observations.py", "--observe", now.isoformat()],
@@ -172,7 +185,7 @@ def commands(edition, now, state):
         "market-study": ["market_accuracy_audit.py", "refresh"],
         "market-quotes": ["market_accuracy_audit.py", "source-check"],
         "freeze": ["freeze_research_inputs.py", "--edition", edition],
-        "stock-study": ["equity_stock_accuracy.py", "refresh", "--through", max(days.values()), *valuation_args],
+        "stock-study": ["equity_stock_accuracy.py", "refresh", "--through", max(stock_days.values()), *stock_args],
         "equity-register": ["equity_forward_trial.py", "register", "--eligible-only"],
         "equity-settle": ["equity_forward_trial.py", "settle"],
         "check-assets": ["refresh_non_equity.py", "check"],
@@ -322,7 +335,7 @@ def execute(root, edition, step, *, retry=False):
         state = json.loads((root / MARKET).read_bytes())
         if step not in PHASES["collect"] and state["edition_id"] != edition:
             raise ValueError("须先写入当期权益状态")
-        cmd = commands(edition, start, state)[step]
+        cmd = commands(edition, start, state, root=root)[step]
         sealed_dirs = {"inventory": "edition_inventory", "filings": "edition_disclosures"}
         if step in sealed_dirs and (root / MARKET.parent / sealed_dirs[step] / edition / "latest.json").is_file():
             cmd[1] = "check"
@@ -392,8 +405,13 @@ def run(action, edition, root=ROOT, *, retry=False, batch=True, max_workers=6, t
                 with ThreadPoolExecutor(max_workers=workers) as pool:
                     futures = {pool.submit(execute, root, edition, step): step for step in pending}
                     for fut in as_completed(futures):
-                        if fut.result() != 0:
+                        step_name = futures[fut]
+                        try:
+                            if fut.result() != 0:
+                                any_failed = True
+                        except Exception as exc:  # noqa: BLE001
                             any_failed = True
+                            print(f"{step_name} failed {type(exc).__name__}: {exc}")
         remaining = [s for s in steps_for(edition, action) if read_record(root, edition, s) is None]
         if remaining:
             print(f"下次继续运行 {action} 处理剩余项：{', '.join(remaining)}")

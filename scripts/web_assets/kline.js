@@ -945,8 +945,8 @@
       "</div>" +
       '<div class="kline-readout" data-kl="readout">加载 K 线行情中…</div>' +
       '<div class="kline-stage" data-kl="stage" style="height:' + heightPx + 'px;">' +
-      '<canvas class="kline-canvas-base" data-kl="base"></canvas>' +
-      '<canvas class="kline-canvas-overlay" data-kl="overlay"></canvas>' +
+      '<canvas class="kline-canvas-base" data-kl="base" role="img" aria-label="交互式 K 线价格与技术指标图表"></canvas>' +
+      '<canvas class="kline-canvas-overlay" data-kl="overlay" aria-hidden="true"></canvas>' +
       '<div class="kline-empty-overlay" data-kl="empty" hidden></div>' +
       "</div>" +
       '<div class="kline-foot-note" data-kl="foot"></div>' +
@@ -1758,6 +1758,39 @@
         ? Math.floor(state.hoverY) + 0.5
         : Math.floor(L.mainTop + ((L.pMax - b.c) / (L.pMax - L.pMin)) * L.mainH) + 0.5;
 
+      // Live sub-panel indicator readout at hovered bar
+      let hSubTxt = "";
+      const hi = state.hoverIdx;
+      if (state.ind) {
+        if (state.sub === "VOL") {
+          hSubTxt = "VOL " + fmtVol(b.v);
+        } else if (state.sub === "MACD") {
+          const d = state.ind.dif[hi], e = state.ind.dea[hi], m = state.ind.macdHist[hi];
+          hSubTxt = "MACD  DIF:" + (isFiniteNum(d) ? d.toFixed(2) : "—") + "  DEA:" + (isFiniteNum(e) ? e.toFixed(2) : "—") + "  HIST:" + (isFiniteNum(m) ? m.toFixed(2) : "—");
+        } else if (state.sub === "RSI") {
+          const r6 = state.ind.rsi6[hi], r12 = state.ind.rsi12[hi], r24 = state.ind.rsi24[hi];
+          hSubTxt = "RSI6:" + (isFiniteNum(r6) ? r6.toFixed(1) : "—") + "  RSI12:" + (isFiniteNum(r12) ? r12.toFixed(1) : "—") + "  RSI24:" + (isFiniteNum(r24) ? r24.toFixed(1) : "—");
+        } else if (state.sub === "KDJ") {
+          const k = state.ind.kdjK[hi], d = state.ind.kdjD[hi], j = state.ind.kdjJ[hi];
+          hSubTxt = "K:" + (isFiniteNum(k) ? k.toFixed(1) : "—") + "  D:" + (isFiniteNum(d) ? d.toFixed(1) : "—") + "  J:" + (isFiniteNum(j) ? j.toFixed(1) : "—");
+        } else if (state.sub === "ATR") {
+          const a = state.ind.atr14[hi];
+          hSubTxt = "ATR(14) " + (isFiniteNum(a) ? a.toFixed(2) : "—");
+        } else if (state.sub === "BIAS") {
+          const bs = state.ind.bias20[hi];
+          hSubTxt = "BIAS(20) " + (isFiniteNum(bs) ? (bs >= 0 ? "+" : "") + bs.toFixed(2) + "%" : "—");
+        }
+      }
+      if (hSubTxt) {
+        ctx.fillStyle = pal.bg;
+        ctx.fillRect(L.padL + 1, L.subTop + 1, Math.min(L.plotW - 4, 340), 15);
+        ctx.fillStyle = pal.axisText;
+        ctx.font = '600 10px -apple-system, "PingFang SC", sans-serif';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(hSubTxt, L.padL + 4, L.subTop + 3, L.plotW - 10);
+      }
+
       ctx.save();
       ctx.strokeStyle = pal.crosshair;
       ctx.lineWidth = 1;
@@ -1875,7 +1908,12 @@
         hideEmpty();
         updateFootNote();
         renderDiagnosisBlock();
-        applyTimeframe(state.timeframe > 0 ? state.timeframe : 66);
+        if (baseCanvas && res.meta) {
+          const lastB = res.bars[res.bars.length - 1];
+          const lbl = (res.meta.name || res.meta.code || "") + (lastB ? (" 最新 " + fmtPrice(lastB.c, res.meta.unit) + " (" + lastB.d + ")") : "");
+          baseCanvas.setAttribute("aria-label", "K线图：" + lbl);
+        }
+        applyTimeframe(state.timeframe >= 0 ? state.timeframe : 66);
         if (typeof opts.onSymbolChange === "function") {
           opts.onSymbolChange(res.meta, res.series, res.manifest);
         }
@@ -2444,6 +2482,8 @@
           "</div>";
         return;
       }
+      const activeIdx = filtered.findIndex(function (it) { return it.id === activeSym; });
+      if (activeIdx >= 120) listExpanded = true;
       const showAllRows = listExpanded || filtered.length <= 120;
       const cap = showAllRows ? filtered : filtered.slice(0, 120);
       let rowsHtml = cap
@@ -2455,6 +2495,8 @@
           const chg = change.value;
           const chgCls = chg == null ? "" : chg >= 0 ? "chg-up" : "chg-dn";
           const pTxt = isFiniteNum(item.latest_close) ? fmtPrice(item.latest_close, item.unit) : "待核";
+          const fullAttr = catalogQuoteAttribution(item);
+          const shortMeta = item.code + (item.latest_date ? " · " + item.latest_date : "");
           const starBtnHtml = isCrypto
             ? ""
             : '<button type="button" class="star-btn' + (isStar ? " active" : "") + '" data-watch-toggle="1" ' +
@@ -2466,9 +2508,9 @@
               'aria-label="切换自选">' + (isStar ? "★" : "☆") + "</button>";
           return (
             '<div class="kline-sym-row' + (isAct ? " active" : "") + '" data-sym-id="' + escHtml(item.id) + '" role="button" tabindex="0">' +
-            '<div class="kline-sym-main">' +
+            '<div class="kline-sym-main kline-sym-left">' +
             '<div class="kline-sym-name">' + escHtml(item.name) + "</div>" +
-            '<div class="kline-sym-code">' + escHtml(item.code + " · " + catalogQuoteAttribution(item)) + "</div>" +
+            '<div class="kline-sym-code" title="' + escHtml(item.code + " · " + fullAttr) + '">' + escHtml(shortMeta) + "</div>" +
             "</div>" +
             '<div class="kline-sym-right">' +
             '<div class="kline-sym-price">' + escHtml(pTxt) + "</div>" +
@@ -2579,7 +2621,20 @@
         const rawSym = getChipSymId(chip);
         if (!rawSym) return;
         const resolved = resolveCatalogItem(loadedManifest, rawSym);
-        selectSymbol(resolved ? resolved.id : rawSym, true);
+        const targetId = resolved ? resolved.id : rawSym;
+        if (resolved) {
+          const allGroups = Array.from(groupBtns).map(function (b) { return b.getAttribute("data-chart-group") || ""; });
+          const watchSet = getWatchSet();
+          const matchedGrp = allGroups.find(function (g) { return g && g !== "watchlist" && groupMatches(resolved, g, watchSet); });
+          if (matchedGrp && matchedGrp !== activeGroup) {
+            activeGroup = matchedGrp;
+            searchQ = "";
+            if (searchInput) searchInput.value = "";
+            if (clearBtn) clearBtn.hidden = true;
+          }
+        }
+        selectSymbol(targetId, true);
+        renderSidebar();
       });
     });
 
@@ -2595,11 +2650,13 @@
     });
 
     if (searchInput) {
+      let searchTimer = null;
       searchInput.addEventListener("input", function () {
         searchQ = searchInput.value;
         listExpanded = false;
         if (clearBtn) clearBtn.hidden = !searchQ;
-        renderSidebar();
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(renderSidebar, 60);
       });
     }
     if (clearBtn) {
@@ -2630,6 +2687,7 @@
         }
       });
       listEl.addEventListener("keydown", function (e) {
+        if (e.target.closest("[data-watch-toggle]")) return;
         if (e.key === "Enter" || e.key === " ") {
           const row = e.target.closest(".kline-sym-row[data-sym-id]");
           if (row) {
@@ -2812,11 +2870,15 @@
       const symId = btn.getAttribute("data-kline-jump");
       const tabKey = btn.getAttribute("data-kline-tab") || "";
       const homeDeck = document.querySelector('[data-kline-deck="home"]');
-      if (homeDeck && typeof homeDeck._girActivateSym === "function" && symId) {
+      const deckVisible = !!(homeDeck && homeDeck.offsetParent !== null);
+      if (deckVisible && typeof homeDeck._girActivateSym === "function" && symId) {
         e.preventDefault();
         homeDeck._girActivateSym(symId, tabKey || undefined);
         const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         homeDeck.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+      } else if (symId && btn.tagName === "BUTTON") {
+        const bp = document.body ? document.body.getAttribute("data-base-prefix") || "" : "";
+        window.location.href = bp + "charts.html#sym=" + encodeURIComponent(symId);
       }
     });
 
@@ -2844,9 +2906,9 @@
     initChartsTerminal: initChartsTerminal,
   };
 
-  if (document.readyState === "complete") {
-    initDeclarativeDecks();
-  } else {
+  if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", initDeclarativeDecks, { once: true });
+  } else {
+    initDeclarativeDecks();
   }
 })();

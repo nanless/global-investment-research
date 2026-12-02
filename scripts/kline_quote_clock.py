@@ -59,7 +59,10 @@ def describe(manifest, specs, rules, edition_cutoff):
         else:
             local = stamp.astimezone(ZoneInfo(quote_sessions.CASH_QUOTE_SESSIONS[market][0]))
             if local.date().isoformat() == day and local.time() >= quote_sessions.CASH_REGULAR_OPENS[market]:
-                note.update(status="provisional", local_time=local.strftime("%H:%M"))
+                ltime = local.strftime("%H:%M")
+                if market == "a-share" and "11:30" <= ltime < "13:00":
+                    ltime = "11:30"
+                note.update(status="provisional", local_time=ltime)
             else:
                 note["status"] = "unconfirmed"
     return {"edition_id": manifest["edition_id"], "generated_at_cst": generated, "rows": rows}

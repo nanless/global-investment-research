@@ -452,23 +452,30 @@ def _events(root, events):
             + "</ol></details>"
         )
     revisions = "<h3>同一事件的前后原件</h3>" + "".join(timeline) if timeline else ""
+    events_tbl = table(
+        [
+            "项目可见（北京）",
+            "来源公开（北京）",
+            "事项与来源",
+            "状态",
+            "证据类型",
+            "原文摘录或核实内容",
+            "影响市场",
+        ],
+        rows,
+    ).replace('<table class="data-table">', '<table id="event-records" class="data-table">', 1)
+    events_filter = (
+        '<div class="factor-controls" data-filter-target="event-records">'
+        '<label>关键词 <input type="search" aria-label="筛选事件记录" placeholder="输入事件、板块、基金代码或市场…"></label>'
+        '<span role="status" aria-live="polite"></span></div>'
+    )
     return _section(
         "events",
         "事件核实与可见时间",
         "<p>同一事件随原始消息、正式确认或澄清更新。下表按项目实际可见时间排列。已排期只说明知道事件时间，公布值须另记。日历摘录保留原作者推断，专项核查记录会指出可由原件确认的事实。只知公告日期的记录按保守可见时刻回放。</p>"
         + revisions
-        + table(
-            [
-                "项目可见（北京）",
-                "来源公开（北京）",
-                "事项与来源",
-                "状态",
-                "证据类型",
-                "原文摘录或核实内容",
-                "影响市场",
-            ],
-            rows,
-        ),
+        + events_filter
+        + events_tbl,
     )
 
 

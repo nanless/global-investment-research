@@ -206,7 +206,32 @@ def _render_scoreboard_cards(
     return f'<div class="gaa-score-grid">{"".join(cards)}</div>{more_link}'
 
 
-def _render_channels_12_strip(ch12: dict[str, Any] | None, *, compact: bool) -> str:
+def _join_alerts(alerts: list[Any], *, limit: int = 2) -> str:
+    cleaned = [
+        _clean_text(a).rstrip("。；; ")
+        for a in (alerts or [])[:limit]
+        if _clean_text(a).strip("。；; ")
+    ]
+    return ("；".join(cleaned) + "。") if cleaned else ""
+
+
+def _compact_cone_txt(cone: dict[str, Any] | None) -> str:
+    """Compact unified 5d cone label (-3.6%～+5.0%) for screener/ETF pills."""
+    if not isinstance(cone, dict):
+        return ""
+    fa = cone.get("factor_adjusted") if isinstance(cone.get("factor_adjusted"), dict) else cone
+    lo = fa.get("lo80_pct")
+    hi = fa.get("hi80_pct")
+    if lo is None:
+        lo = fa.get("p10_pct", fa.get("p10"))
+    if hi is None:
+        hi = fa.get("p90_pct", fa.get("p90"))
+    if not isinstance(lo, (int, float)) or not isinstance(hi, (int, float)):
+        return ""
+    return f"{lo:+.1f}%～{hi:+.1f}%"
+
+
+def _render_channels_12_strip(ch12: dict[str, Any] | None, *, compact: bool, link_prefix: str = "channels/") -> str:
     if not isinstance(ch12, dict):
         return ""
     ch_map = ch12.get("channels") or {}
@@ -219,16 +244,20 @@ def _render_channels_12_strip(ch12: dict[str, Any] | None, *, compact: bool) -> 
                 continue
             sc = row.get("score")
             lamp = str(row.get("lamp") or "blue")
-            sc_txt = f"{sc:.0f}分" if isinstance(sc, (int, float)) else "—"
+            if cid == "private_funds_trust" and isinstance(sc, (int, float)) and sc <= 0:
+                sc_txt = "合格投资者门槛"
+            else:
+                sc_txt = f"{sc:.0f}分" if isinstance(sc, (int, float)) else "—"
             chip = _status_chip(sc_txt, lamp=lamp)
+            href = f"{link_prefix}{cid}.html"
             pills.append(
-                f'<div class="gaa-ch-pill">'
+                f'<a class="gaa-ch-pill" href="{_esc(href)}">'
                 f'<span class="gaa-ch-name">{_esc(row.get("name_zh") or cid)}</span>'
-                f"{chip}</div>"
+                f"{chip}</a>"
             )
         return (
             '<div class="gaa-ch-strip-wrap">'
-            '<div class="sec-sub">中国大陆 12 大个人合规投资渠道实时动态评分（0–100 分，已强制叠加黄金红灯锁与高溢价拦截）：</div>'
+            '<div class="sec-sub">中国大陆 12 大个人合规投资渠道实时动态量化参考（0–100 分，已叠加黄金红灯锁与高溢价拦截；点击直达详评）：</div>'
             f'<div class="gaa-ch-strip">{"".join(pills)}</div>'
             "</div>"
         )
@@ -240,24 +269,26 @@ def _render_channels_12_strip(ch12: dict[str, Any] | None, *, compact: bool) -> 
         sc = row.get("score")
         lamp = str(row.get("lamp") or "blue")
         lamp_zh = {"green": "绿灯首选", "blue": "蓝灯均衡", "amber": "黄灯谨慎", "red": "红灯警戒"}.get(lamp, "观察")
+        if cid == "private_funds_trust" and isinstance(sc, (int, float)) and sc <= 0:
+            score_cell = '<strong>未达门槛</strong><div class="sec-sub">合格投资者另计</div>'
+        else:
+            score_cell = f'<strong>{_fmt_num(sc, "分", 1)}</strong>'
         drivers = row.get("top_3_causal_drivers") or []
         drv_txt = "；".join(
-            _short_label(str(d.get("name_zh") or d), max_len=14)
+            _short_label(str(d.get("name_zh") or d), max_len=16)
             if isinstance(d, dict)
-            else _short_label(str(d), max_len=14)
+            else _short_label(str(d), max_len=16)
             for d in drivers[:3]
         ) or "—"
-        alerts = row.get("red_line_alerts") or []
-        alert_html = (
-            f'<div class="causal-caveat">{_esc("；".join(_clean_text(a) for a in alerts[:2]))}</div>'
-            if alerts
-            else ""
-        )
+        alert_str = _join_alerts(row.get("red_line_alerts") or [], limit=2)
+        alert_html = f'<div class="causal-caveat">{_esc(alert_str)}</div>' if alert_str else ""
+        href = f"{link_prefix}{cid}.html"
         rows_html.append(
             "<tr>"
-            f'<td><strong>{_esc(row.get("name_zh") or cid)}</strong><div class="sec-sub">{_esc(row.get("compliance_badge") or "")}</div></td>'
-            f'<td class="num-cell"><strong>{_fmt_num(sc, "分", 1)}</strong></td>'
-            f'<td>{_status_chip(lamp_zh, lamp=lamp)}</td>'
+            f'<td><a class="ch-score-link" href="{_esc(href)}"><strong>{_esc(row.get("name_zh") or cid)}</strong></a>'
+            f'<div class="sec-sub">{_esc(row.get("compliance_badge") or "")}</div></td>'
+            f'<td class="num-cell th-nowrap">{score_cell}</td>'
+            f'<td class="th-nowrap">{_status_chip(lamp_zh, lamp=lamp)}</td>'
             f'<td>{_esc(row.get("summary_zh") or "—")}{alert_html}</td>'
             f'<td><div class="sec-sub">{_esc(drv_txt)}</div></td>'
             "</tr>"
@@ -265,7 +296,7 @@ def _render_channels_12_strip(ch12: dict[str, Any] | None, *, compact: bool) -> 
     return (
         '<div class="table-wrap"><table class="data-table">'
         "<thead><tr>"
-        "<th>个人合规渠道</th><th>动态评分</th><th>状态灯</th><th>核心精算与合规结论</th><th>主导因果因子</th>"
+        "<th>个人合规渠道</th><th class=\"th-nowrap\">动态评分</th><th class=\"th-nowrap\">状态灯</th><th>核心精算与合规结论</th><th>主导因果因子</th>"
         "</tr></thead>"
         f"<tbody>{''.join(rows_html)}</tbody>"
         "</table></div>"
@@ -643,13 +674,15 @@ def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
             "</tr>"
         )
 
+    n_gold_etf = sum(1 for e in etfs if isinstance(e, dict) and e.get("gold_locked"))
+    n_non_gold_cmd = len(etfs) - n_gold_etf
     return (
         f"{pol_banner}"
         f'<h4 class="gaa-subhead">一、{len(bms)} 大全球黄金、贵金属与大宗商品基准（520 日连续存档预测）</h4>'
         '<div class="table-wrap"><table class="data-table">'
         "<thead><tr><th>商品基准</th><th>最新价</th><th>展期年化</th><th>基础估值</th><th>修正估值</th><th>5日80%区间</th><th>20日80%区间</th><th>合规与状态</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(bm_rows)}</tbody></table></div>"
-        f'<h4 class="gaa-subhead">二、{len(etfs)} 只黄金与大宗商品 ETF（13 只黄金全域红灯锁 + 4 只商品期货溢价/展期）</h4>'
+        f'<h4 class="gaa-subhead">二、{len(etfs)} 只黄金与大宗商品 ETF（{n_gold_etf} 只黄金红灯锁 + {n_non_gold_cmd} 只商品期货溢价/展期）</h4>'
         '<div class="table-wrap"><table class="data-table">'
         "<thead><tr><th>ETF / 通道</th><th>收盘</th><th>实盘溢价</th><th>修正估值</th><th>合规与操作灯</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(etf_rows)}</tbody></table></div>"
@@ -750,20 +783,23 @@ def render_global_all_asset_panel(
     n_ch = counts.get("personal_channels_12", 12)
     n_nodes = sum(int(v or 0) for v in (counts.get("bespoke_causal_nodes_by_track") or {}).values())
 
+    n_gold_locked_etfs = int(audit.get("gold_locked_etf_count") or 13)
     gold_badge = (
-        '<span class="status-chip chip-danger">🛡️ 黄金红灯全域锁（13 黄金 ETF + 涉金矿企新仓 0%）</span>'
+        f'<span class="status-chip chip-danger">🛡️ 黄金红灯全域锁（{n_gold_locked_etfs} 黄金 ETF + 涉金矿企新仓 0%）</span>'
         if audit.get("gold_locked_global")
         else '<span class="status-chip chip-ok">黄金四关齐备放行</span>'
     )
 
     header_html = (
         '<div class="sec-head" id="global-all-asset-panel">'
+        "<div>"
         "<h3>🌐 全球全资产专属因果估值与实时预测总控台（美 / 港 / A / 非美卫星 / 黄金大宗 / 国债与 12 大渠道）</h3>"
-        f'<span class="sec-sub">全覆盖 {n_idx} 股市指数 · {n_sec} 行业 · {n_etf} 只 ETF · {n_stk} 只核心股 · {n_cmd} 大宗基准 · {n_ch} 大个人合规渠道 · 共 {n_nodes} 个分资产专属因果节点</span>'
+        f'<span class="sec-sub">全覆盖 {n_idx} 股市指数 · {n_sec} 行业 · {n_etf} 只 ETF · {n_stk} 只核心股 · {n_cmd} 大宗基准 · {n_ch} 大个人合规渠道 · 共 {n_nodes} 个分资产专属因果节点（估值偏离仅衡量相对贵贱，总仓位上限以大盘红绿灯为准）</span>'
+        "</div>"
         "</div>"
         f'<div class="gaa-audit-strip">{gold_badge}'
         '<span class="status-chip chip-neutral">加密资产遵守银发〔2026〕42号·只读配置0%</span>'
-        '<span class="status-chip chip-neutral">每类标的独立建模 · 正值(+%)代表偏低估/折价 · 负值(-%)代表偏高估/承压</span>'
+        '<span class="status-chip chip-neutral">分资产独立建模 · 正(+%)偏低估 · 负(-%)偏高估</span>'
         "</div>"
     )
 
@@ -843,20 +879,25 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
         stocks_map[f"{market}:{c.upper()}"] = payload
         stocks_map.setdefault(c.upper(), payload)
 
+    # Build authoritative gold-locked stock set from commodities_panoramic["commodity_stocks"]
+    cm_pane_pre = gaa.get("commodities_panoramic") if isinstance(gaa, dict) else None
+    gold_locked_stock_codes: set[str] = set()
+    for cs in (cm_pane_pre.get("commodity_stocks") or []) if isinstance(cm_pane_pre, dict) else []:
+        if isinstance(cs, dict) and cs.get("gold_locked"):
+            for fld in ("code", "ticker"):
+                v = str(cs.get(fld) or "").strip().upper()
+                if v:
+                    gold_locked_stock_codes.add(v)
+                    gold_locked_stock_codes.add(v.split(".")[0])
+
     # 1. A-share stocks (76)
     for st in (ap.get("a_share_stocks_76") or ap.get("stocks") or []) if isinstance(ap, dict) else []:
         if not isinstance(st, dict):
             continue
         code = str(st.get("code") or "").strip()
-        c5 = (st.get("cone_5d") or {}).get("factor_adjusted") or (st.get("cone_5d") or {})
-        cone_txt = ""
-        if isinstance(c5, dict) and isinstance(c5.get("lo80_pct"), (int, float)) and isinstance(c5.get("hi80_pct"), (int, float)):
-            cone_txt = f"{c5['lo80_pct']:+.1f}%～{c5['hi80_pct']:+.1f}%"
-        elif isinstance(c5, dict):
-            cone_txt = _cone_range_txt(c5)
-            if cone_txt == "—":
-                cone_txt = ""
+        cone_txt = _compact_cone_txt(st.get("cone_5d"))
         mp = st.get("adjusted_mispricing_pct")
+        is_gl = bool(st.get("gold_locked")) or (code.upper() in gold_locked_stock_codes)
         _put_stock(
             "a-share",
             code,
@@ -865,7 +906,7 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
                 "status_zh": _clean_text(st.get("adjusted_status_zh") or ""),
                 "cone_5d_txt": cone_txt,
                 "drivers_txt": _extract_drivers_text(st.get("top_drivers")),
-                "gold_locked": bool(st.get("gold_locked")),
+                "gold_locked": is_gl,
             },
         )
 
@@ -879,10 +920,9 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
             if not isinstance(st, dict):
                 continue
             code = str(st.get("ticker") or st.get("code") or "").strip()
-            cone_txt = _cone_range_txt(st.get("cone_5d"))
-            if cone_txt == "—":
-                cone_txt = ""
+            cone_txt = _compact_cone_txt(st.get("cone_5d"))
             mp = st.get("adjusted_mispricing_pct")
+            is_gl = bool(st.get("gold_locked")) or (code.upper() in gold_locked_stock_codes)
             _put_stock(
                 m_slug,
                 code,
@@ -891,7 +931,7 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
                     "status_zh": _clean_text(st.get(status_key) or st.get("adjusted_status_zh") or ""),
                     "cone_5d_txt": cone_txt,
                     "drivers_txt": _extract_drivers_text(st.get("top_drivers")),
-                    "gold_locked": bool(st.get("gold_locked")),
+                    "gold_locked": is_gl,
                 },
             )
 
@@ -906,12 +946,8 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
     for e in (ap.get("onshore_etfs_116") or ap.get("etfs") or []) if isinstance(ap, dict) else []:
         if not isinstance(e, dict):
             continue
-        c5 = (e.get("cone_5d") or {}).get("factor_adjusted") or {}
-        cone_txt = (
-            f"5日 {c5['lo80_pct']:+.1f}%～{c5['hi80_pct']:+.1f}%"
-            if isinstance(c5, dict) and isinstance(c5.get("lo80_pct"), (int, float)) and isinstance(c5.get("hi80_pct"), (int, float))
-            else ""
-        )
+        c5_compact = _compact_cone_txt(e.get("cone_5d"))
+        cone_txt = f"5日 {c5_compact}" if c5_compact else ""
         mp = e.get("adjusted_mispricing_pct")
         _put_etf(
             str(e.get("code") or ""),
@@ -932,8 +968,8 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
             if not isinstance(e, dict):
                 continue
             mp = e.get("adjusted_mispricing_pct")
-            c5_txt = _cone_range_txt(e.get("cone_5d"))
-            if c5_txt != "—":
+            c5_txt = _compact_cone_txt(e.get("cone_5d"))
+            if c5_txt:
                 h_txt = f"5日 {c5_txt}"
             elif isinstance(e.get("effective_expected_return_1y_pct"), (int, float)):
                 h_txt = f"1年预期 {e['effective_expected_return_1y_pct']:+.1f}%"
@@ -962,7 +998,7 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
             str(e.get("code") or ""),
             {
                 "mispricing_pct": round(float(mp), 2) if isinstance(mp, (int, float)) else None,
-                "horizon_txt": "红灯停·新仓0%" if e.get("gold_locked") else "",
+                "horizon_txt": "",
                 "status_zh": _clean_text(e.get("action_status_zh") or ""),
                 "drivers_txt": _extract_drivers_text(val.get("top_drivers")),
                 "gold_locked": bool(e.get("gold_locked")),
@@ -1035,22 +1071,24 @@ def render_channel_live_score_banner(cid: str, realtime_eval: dict[str, Any] | N
     sc = row.get("score")
     lamp = str(row.get("lamp") or "blue")
     lamp_zh = {"green": "绿灯首选", "blue": "蓝灯均衡", "amber": "黄灯谨慎", "red": "红灯警戒"}.get(lamp, "观察")
-    sc_txt = f"{sc:.1f} 分" if isinstance(sc, (int, float)) else "待核"
+    if cid == "private_funds_trust" and isinstance(sc, (int, float)) and sc <= 0:
+        sc_txt = "未达法定门槛（合格投资者另计）"
+    else:
+        sc_txt = f"{sc:.1f} 分" if isinstance(sc, (int, float)) else "待核"
     drivers_html = _driver_pills(row.get("top_3_causal_drivers"), limit=3)
-    alerts = row.get("red_line_alerts") or []
-    alert_html = (
-        f'<div class="causal-caveat">红线提示：{_esc("；".join(_clean_text(a) for a in alerts[:2]))}</div>'
-        if alerts
-        else ""
-    )
+    alert_str = _join_alerts(row.get("red_line_alerts") or [], limit=2)
+    alert_html = f'<div class="causal-caveat">红线提示：{_esc(alert_str)}</div>' if alert_str else ""
     badge = _clean_text(row.get("compliance_badge") or "")
     badge_html = f' <span class="status-chip chip-neutral">{_esc(badge)}</span>' if badge else ""
     return (
-        '<div class="causal-legend">'
-        f"<strong>实时渠道动态评估：{_esc(sc_txt)}</strong> "
+        '<div class="causal-legend ch-live-banner">'
+        '<div class="ch-live-head">'
+        f"<strong>实时量化动态评估：{_esc(sc_txt)}</strong> "
         f"{_status_chip(lamp_zh, lamp=lamp)}{badge_html}"
-        f'<div style="margin-top:6px;">{_esc(row.get("summary_zh") or "")}</div>'
-        f'<div style="margin-top:6px;">主导因子：{drivers_html}</div>'
+        '<span class="sec-sub">（按最新中美利率、溢价与利差动态测算，与上方制度定位互补）</span>'
+        "</div>"
+        f'<div class="ch-live-summary">{_esc(row.get("summary_zh") or "")}</div>'
+        f'<div class="ch-live-drivers">主导因子：{drivers_html}</div>'
         f"{alert_html}"
         "</div>"
     )

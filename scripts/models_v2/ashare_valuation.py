@@ -587,10 +587,11 @@ def _route_onshore_etf_exposure(
         lbl = "AA+投资级可转债（低违约+偏债久期锚）" if is_ig else "全市场中证转债双低与信用分层锚"
         return betas, float(cb.get("base_mispricing_pct") or 0.0), lbl, 0.50, []
 
-    # 4. Gold & Gold Miners (FIX H3: dynamic gold_locked + differentiate miner operating leverage!)
+    # 4. Gold & Gold Miners (unbiased parity anchor + separate gold_locked action mutex!)
     if asset_class == "gold":
         is_miner = code in ("517520", "159562") or "黄金股" in name
-        base_m = -6.5 if gold_locked else 1.5
+        # Keep intrinsic valuation unbiased (separate from red-light new_buy_allowed=False mutex)
+        base_m = 0.0
         if is_miner:
             betas = {
                 "US_REAL_RATE_SHOCK": 1.25,
@@ -918,6 +919,7 @@ def _evaluate_116_onshore_etfs(
                 "premium_status": meta.get("premium_status"),
                 "fee_pct": meta.get("fee_pct"),
                 "gold_locked": gold_locked,
+                "new_buy_allowed": not gold_locked,
                 "val_method_zh": val_method,
                 "base_mispricing_pct": round(base_mispricing, 2),
                 "liquidity_val_adj_pct": prop["liquidity_val_adj_pct"],

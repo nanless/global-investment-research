@@ -97,14 +97,24 @@ def _reviewed_weekly_levels(through):
     return _weekly_levels(json.loads(_A1_ARCHIVE.read_bytes())["moving_averages"], through)
 
 
+def _is_frozen_202611_ashare_flagship(meta) -> bool:
+    return (
+        isinstance(meta, dict)
+        and not meta.get("edition_id")
+        and meta.get("benchmark_time") == "2026年11月25日 13:30（北京时间）"
+    )
+
+
 def a1_requires_edition_history(meta):
+    if _is_frozen_202611_ashare_flagship(meta):
+        return False
     return (str(meta.get("edition_id") or "") >= "2026-12-01_0730"
             or str(meta.get("period_slug") or "") >= "2026_12")
 
 
 def a1_weekly_review(meta):
     through = _A1_CLOSES.get(meta.get("edition_id"))
-    if meta.get("period_slug") == "2026_11" and meta.get("benchmark_time") == "2026年11月25日 13:30（北京时间）":
+    if _is_frozen_202611_ashare_flagship(meta):
         through = "2026-11-25"
     if through:
         return _reviewed_weekly_levels(through)
@@ -211,10 +221,13 @@ _CITATION = re.compile(r'<a\b[^>]*\bhref="([^"]+)"[^>]*>.*?</a>', re.I | re.S)
 
 
 def correct_report_labels(slug: str, body: str) -> str:
-    if slug == "a-share-flagship-2026_11":
+    is_legacy_ashare_flagship = slug.startswith("a-share-flagship-") and (
+        "2026年11月25日" in body or slug == "a-share-flagship-2026_11"
+    )
+    if is_legacy_ashare_flagship:
         for old, new in _FLAGSHIP_202611.items():
             body = body.replace(old, new)
-    if slug in _MEAN_LEVEL_ISSUES:
+    if slug in _MEAN_LEVEL_ISSUES or is_legacy_ashare_flagship:
         body = re.sub(r"(?:过去\s*)?(?:4\s*年(?:平均)?|200\s*周)成本线", "原刊观察线", body)
         body = re.sub(r"200\s*周(?:均)?线(?=\s*[（(]?\s*(?:4,?025|3,?427)(?![\d.]))", "原刊观察线", body)
         body = body.replace("压成本线下", "低于原刊观察线")

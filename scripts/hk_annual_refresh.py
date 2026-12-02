@@ -34,13 +34,16 @@ def fixing(goal, download):
     day = date.fromisoformat(goal)
     if row["showDateForCn"] != f"{day.year}年{day.month}月{day.day}日":
         raise ValueError("官方汇率发布日与香港交易日不同")
-    stamp = datetime.fromtimestamp(int(doc["head"]["ts"]) / 1000, HKT).isoformat(timespec="seconds")
+    retrieved_at = datetime.fromtimestamp(int(doc["head"]["ts"]) / 1000, HKT).isoformat(timespec="seconds")
+    # Anchor observed_at to CFETS's official 09:15 HKT fixing release for `goal` (verified via showDateForCn)
+    observed_at = f"{goal}T09:15:00+08:00"
     usd = re.search(r"1美元对人民币([\d.]+)元", row["price"])
     hkd = re.search(r"1港元对人民币([\d.]+)元", row["price"])
     if not usd or not hkd:
         raise ValueError("人民币中间价缺港币或美元")
     fx = {"source_url": url, "page_url": "https://www.chinamoney.com.cn/chinese/ccprnoticecontent/index.html?searchDate="+goal,
-          "source_sha256": sha256(raw).hexdigest(), "date": goal, "observed_at": stamp,
+          "source_sha256": sha256(raw).hexdigest(), "date": goal, "observed_at": observed_at,
+          "retrieved_at": retrieved_at,
           "source_excerpt": f"1美元对人民币{usd[1]}元，1港元对人民币{hkd[1]}元",
           "cny_per_usd": usd[1], "cny_per_hkd": hkd[1]}
     hk.check_fx(fx, goal)

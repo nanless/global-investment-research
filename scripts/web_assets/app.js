@@ -203,6 +203,34 @@
         btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
         grp.classList.toggle("open", willOpen);
       });
+      grp.addEventListener("focusout", function (e) {
+        if (!grp.contains(e.relatedTarget)) {
+          menu.hidden = true;
+          btn.setAttribute("aria-expanded", "false");
+          grp.classList.remove("open");
+        }
+      });
+      grp.addEventListener("keydown", function (e) {
+        const items = Array.from(menu.querySelectorAll("a"));
+        if (!items.length) return;
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          if (menu.hidden) {
+            closeAllNavDropdowns(grp);
+            menu.hidden = false;
+            btn.setAttribute("aria-expanded", "true");
+            grp.classList.add("open");
+            items[0].focus();
+          } else {
+            const idx = items.indexOf(document.activeElement);
+            items[(idx + 1) % items.length].focus();
+          }
+        } else if (e.key === "ArrowUp" && !menu.hidden) {
+          e.preventDefault();
+          const idx = items.indexOf(document.activeElement);
+          items[idx <= 0 ? items.length - 1 : idx - 1].focus();
+        }
+      });
     });
 
     document.addEventListener("click", function (e) {
@@ -299,6 +327,11 @@
     const targetEl = targetId ? document.getElementById(targetId) : null;
     if (!targetEl || targetEl.classList.contains("tab-panel")) return;
     e.preventDefault();
+    if (targetEl.offsetParent === null && document.documentElement.getAttribute("data-view-mode") === "beginner") {
+      const proBtn = document.querySelector('[data-view-mode-btn="pro"]');
+      if (proBtn) proBtn.click();
+      else document.documentElement.setAttribute("data-view-mode", "pro");
+    }
     const anchorTop = window.scrollY + targetEl.getBoundingClientRect().top - getStickyOffset();
     window.scrollTo({ top: Math.max(0, anchorTop), behavior: prefersReducedMotion ? "auto" : "smooth" });
     if (history.replaceState) {
@@ -487,11 +520,53 @@
     });
   }
 
+  let sharedManifestCache = null;
+  let sharedManifestPromise = null;
+  function fetchSiteManifest(basePrefix) {
+    if (sharedManifestCache) return Promise.resolve(sharedManifestCache);
+    if (window.GIRKline && typeof window.GIRKline.loadManifest === "function") {
+      return window.GIRKline.loadManifest(basePrefix).then(function (m) {
+        if (m) sharedManifestCache = m;
+        return m;
+      });
+    }
+    if (sharedManifestPromise) return sharedManifestPromise;
+    sharedManifestPromise = fetch(basePrefix + "assets/klines/manifest.json")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (m) {
+        sharedManifestPromise = null;
+        if (m) sharedManifestCache = m;
+        return m;
+      })
+      .catch(function () {
+        sharedManifestPromise = null;
+        return null;
+      });
+    return sharedManifestPromise;
+  }
+
+  let klineScriptPromise = null;
+  function ensureKlineScript(basePrefix) {
+    if (window.GIRKline && typeof window.GIRKline.mount === "function") {
+      return Promise.resolve(window.GIRKline);
+    }
+    if (klineScriptPromise) return klineScriptPromise;
+    klineScriptPromise = new Promise(function (resolve) {
+      const s = document.createElement("script");
+      s.src = basePrefix + "assets/kline.js";
+      s.async = true;
+      s.onload = function () { resolve(window.GIRKline || null); };
+      s.onerror = function () { klineScriptPromise = null; resolve(null); };
+      document.head.appendChild(s);
+    });
+    return klineScriptPromise;
+  }
+
   function ensureCmdKlineItems() {
-    if (cmdKlineLoaded || cmdKlineLoading || !window.GIRKline) return;
+    if (cmdKlineLoaded || cmdKlineLoading) return;
     cmdKlineLoading = true;
     const basePrefix = document.body.getAttribute("data-base-prefix") || "";
-    window.GIRKline.loadManifest(basePrefix).then(function (manifest) {
+    fetchSiteManifest(basePrefix).then(function (manifest) {
       cmdKlineLoading = false;
       if (!manifest || !Array.isArray(manifest.catalog)) return;
       cmdKlineLoaded = true;
@@ -504,8 +579,13 @@
           const isEtf = idStr.startsWith("etf_");
           const isStk = idStr.startsWith("stk_");
           const kindLbl = isEtf ? "ETF K线" : isStk ? "个股 K线" : "指数/宏观 K线";
-          const move = window.GIRKline.catalogQuoteChange(c);
-          const chgStr = move.value == null ? "" : move.text;
+          let chgStr = "";
+          if (window.GIRKline && typeof window.GIRKline.catalogQuoteChange === "function") {
+            const move = window.GIRKline.catalogQuoteChange(c);
+            chgStr = move.value == null ? "" : move.text;
+          } else if (isFiniteNum(c.change_pct)) {
+            chgStr = (c.change_pct >= 0 ? "+" : "") + c.change_pct.toFixed(2) + "%";
+          }
           return {
             title: "📈 " + nameStr + (codeStr ? " (" + codeStr + ")" : ""),
             meta: [kindLbl, c.market || "", chgStr].filter(Boolean).join(" · "),
@@ -1526,16 +1606,25 @@
   }
 
   function renderWatchQuoteChange(item, cls) {
-    if (!item || !isFiniteNum(item.latest_close) || !window.GIRKline) return "";
-    const move = window.GIRKline.catalogQuoteChange(item);
-    if (move.value == null) return "";
-    return ' <span class="' + cls + (move.value >= 0 ? ' chg-up' : ' chg-dn') + '">' + escHtml(move.text) + "</span>";
+    if (!item || !isFiniteNum(item.latest_close)) return "";
+    let val = null;
+    let txt = "";
+    if (window.GIRKline && typeof window.GIRKline.catalogQuoteChange === "function") {
+      const move = window.GIRKline.catalogQuoteChange(item);
+      val = move.value;
+      txt = move.text;
+    } else if (isFiniteNum(item.change_pct)) {
+      val = item.change_pct;
+      txt = (val >= 0 ? "+" : "") + val.toFixed(2) + "%";
+    }
+    if (val == null) return "";
+    return ' <span class="' + cls + (val >= 0 ? ' chg-up' : ' chg-dn') + '">' + escHtml(txt) + "</span>";
   }
 
   function ensureWatchManifest() {
-    if (watchManifestData || watchManifestPromise || !window.GIRKline) return;
+    if (watchManifestData || watchManifestPromise) return;
     const bp = document.body.getAttribute("data-base-prefix") || "";
-    watchManifestPromise = window.GIRKline.loadManifest(bp).then(function (manifest) {
+    watchManifestPromise = fetchSiteManifest(bp).then(function (manifest) {
       watchManifestPromise = null;
       if (!manifest) return;
       watchManifestData = manifest;
@@ -1885,6 +1974,7 @@
     const cardSel = opts.cardSelector;
     const scrollTargetEl = opts.scrollTargetEl || null;
     const onPageChange = typeof opts.onPageChange === "function" ? opts.onPageChange : null;
+    const sliceMode = !!opts.sliceMode;
     const st = { page: 1, showAll: false, total: 0 };
 
     function getBounds(total) {
@@ -1901,6 +1991,7 @@
 
     function applyClasses(total) {
       const bounds = getBounds(total);
+      if (sliceMode) return bounds;
       if (tbodyEl && total > 0) {
         const trs = tbodyEl.querySelectorAll("tr");
         for (let i = 0; i < trs.length; i++) {
@@ -2081,10 +2172,9 @@
       cardsEl: cardsEl,
       cardSelector: ".scr-mcard, .stock-card",
       scrollTargetEl: document.querySelector("#scr-view-pool .screener-bar") || countEl,
+      sliceMode: true,
       onPageChange: function () {
-        if (countEl) {
-          countEl.textContent = scrPager.formatCount(currentFilteredStocks.length, allStocks.length, "家龙头公司");
-        }
+        renderScreener(false, true);
       },
     });
 
@@ -2094,6 +2184,8 @@
     const MARKET_NAMES = { "a-share": "A股", "hk-stock": "港股", "us-stock": "美股" };
     const PRESET_NAMES = {
       base: "当下底座",
+      "causal-cheap": "🟢 因果偏低估",
+      "causal-rich": "🔴 因果偏高估",
       "high-div": "全年分派率 ≥4%",
       "near-anchor": "距观察区间中点 ≤12%",
       "ah-inverted": "AH 倒挂",
@@ -2113,6 +2205,14 @@
     function matchesPreset(st, preset) {
       if (!preset || preset === "all") return true;
       if (preset === "base") return st.color === "g";
+      if (preset === "causal-cheap") {
+        const mp = st.causal_eval && st.causal_eval.mispricing_pct;
+        return isFiniteNum(mp) && mp >= 2.0 && !st.is_gold_locked && !(st.causal_eval && st.causal_eval.gold_locked);
+      }
+      if (preset === "causal-rich") {
+        const mp = st.causal_eval && st.causal_eval.mispricing_pct;
+        return isFiniteNum(mp) && mp <= -10.0;
+      }
       if (preset === "high-div") return isFiniteNum(st.div_pct) && st.div_pct >= 4.0;
       if (preset === "near-anchor") return isFiniteNum(st.anchor_gap_pct) && Math.abs(st.anchor_gap_pct) <= 12.0;
       if (preset === "ah-inverted") return isFiniteNum(st.ah_pct) && st.ah_pct < 0;
@@ -2184,6 +2284,7 @@
         chips.push('<span class="val-chip">' + escHtml(parts.join(" · ")) + "</span>");
       }
       const ce = st && st.causal_eval;
+      const isGoldLock = !!(st && st.is_gold_locked) || !!(ce && ce.gold_locked);
       if (ce && typeof ce === "object") {
         if (isFiniteNum(ce.mispricing_pct)) {
           const mp = Number(ce.mispricing_pct);
@@ -2194,9 +2295,9 @@
         if (ce.cone_5d_txt) {
           chips.push('<span class="val-chip">5日 ' + escHtml(ce.cone_5d_txt) + "</span>");
         }
-        if (ce.gold_locked) {
-          chips.push('<span class="val-chip val-neg">黄金红灯停·新仓0%</span>');
-        }
+      }
+      if (isGoldLock) {
+        chips.push('<span class="val-chip val-neg">黄金红灯停·新仓0%</span>');
       }
       if (chips.length === 0) return "";
       return '<div class="val-chips">' + chips.join("") + "</div>";
@@ -2488,6 +2589,16 @@
         const key = state.sortKey;
         const dir = state.sortDir;
         rows = rows.slice().sort(function (a, b) {
+          if (key === "causal_mp") {
+            const va = a.causal_eval && a.causal_eval.mispricing_pct;
+            const vb = b.causal_eval && b.causal_eval.mispricing_pct;
+            const aOk = isFiniteNum(va);
+            const bOk = isFiniteNum(vb);
+            if (!aOk && !bOk) return 0;
+            if (!aOk) return 1;
+            if (!bOk) return -1;
+            return (vb - va) * dir;
+          }
           if (key === "pe_num" || key === "div_pct" || key === "anchor_gap_pct") {
             const va = a[key];
             const vb = b[key];
@@ -2510,6 +2621,7 @@
       syncSortHeaders();
 
       const pgBounds = scrPager.getBounds(rows.length);
+      const pageRows = rows.slice(pgBounds.start, pgBounds.end);
       if (countEl) {
         countEl.textContent = scrPager.formatCount(rows.length, allStocks.length, "家龙头公司");
       }
@@ -2523,9 +2635,8 @@
             '<button type="button" class="btn btn-sm" data-action="scr-reset-all">清空所有筛选条件</button>' +
             "</div></td></tr>";
         } else {
-          tbody.innerHTML = rows
-            .map(function (st, idx) {
-              const pgCls = idx < pgBounds.start || idx >= pgBounds.end ? " pg-hidden" : "";
+          tbody.innerHTML = pageRows
+            .map(function (st) {
               const mark = COLOR_MARK[st.color] || "●";
               const dKey = st.market + ":" + st.code;
               const isStar = WatchlistStore.has(dKey) || WatchlistStore.has("stk_" + st.code);
@@ -2539,7 +2650,7 @@
                   ' <button type="button" class="kline-quick-btn" data-dossier-key="' + escHtml(dKey) + '" data-open-tab="kline" title="查看交互 K 线">📈 K线</button>'
                 : "";
               return (
-                '<tr class="row-' + escHtml(st.color) + pgCls + '" data-market="' + escHtml(st.market) + '">' +
+                '<tr class="row-' + escHtml(st.color) + '" data-market="' + escHtml(st.market) + '">' +
                 '<td class="col-sticky"><span class="mkt-badge mkt-' + escHtml(st.market) + '">' + escHtml(st.market_label) + "</span></td>" +
                 '<td>' + starBtn + ' <strong>' + escHtml(st.name) + '</strong> <span class="code-tag">' + escHtml(st.code) + "</span></td>" +
                 '<td class="nw">' + escHtml(st.sector) + "</td>" +
@@ -2565,9 +2676,8 @@
             '<button type="button" class="btn btn-sm" data-action="scr-reset-all">清空所有筛选条件</button>' +
             "</div>";
         } else {
-          cardsEl.innerHTML = rows
-            .map(function (st, idx) {
-              const pgCls = idx < pgBounds.start || idx >= pgBounds.end ? " pg-hidden" : "";
+          cardsEl.innerHTML = pageRows
+            .map(function (st) {
               const mark = COLOR_MARK[st.color] || "●";
               const divAh = formatDivAhCell(st);
               const dKey = st.market + ":" + st.code;
@@ -2578,7 +2688,7 @@
                 'data-watch-code="' + escHtml(st.code) + '" data-watch-name="' + escHtml(st.name) + '" aria-label="切换自选">' +
                 (isStar ? "★" : "☆") + "</button>";
               return (
-                '<div class="stock-card scr-mcard sc-' + escHtml(st.color) + pgCls + '">' +
+                '<div class="stock-card scr-mcard sc-' + escHtml(st.color) + '">' +
                 '<div class="sc-top">' +
                 '<div class="sc-title">' +
                 starBtn +
@@ -2597,9 +2707,9 @@
                 divAh +
                 '<div class="sc-summary">' + escHtml(st.summary) + "</div>" +
                 '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
-                '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+                '<div class="etf-act-row">' +
                 (st.dossier
-                  ? '<button type="button" class="dossier-btn" style="margin-left:0;" data-dossier-key="' + escHtml(dKey) + '">7 维档案</button>' +
+                  ? '<button type="button" class="dossier-btn" data-dossier-key="' + escHtml(dKey) + '">7 维档案</button>' +
                     '<button type="button" class="kline-quick-btn" data-dossier-key="' + escHtml(dKey) + '" data-open-tab="kline">📈 K线</button>'
                   : "") +
                 "</div>" +
@@ -2848,7 +2958,17 @@
         const citedFields = new Set((Array.isArray(d.evidence) ? d.evidence : []).map(function (item) {
           return item.field;
         }));
+        const ce = st.causal_eval && typeof st.causal_eval === "object" ? st.causal_eval : null;
+        const causalModalHtml = ce
+          ? '<div class="modal-causal-box">' +
+            '<div class="modal-causal-head">📊 实时因果估值与 5 日共形风险区间</div>' +
+            formatValuationChips(st) +
+            (ce.status_zh ? '<div class="modal-causal-drv"><strong>模型定位：</strong>' + escHtml(ce.status_zh) + "</div>" : "") +
+            (ce.drivers_txt ? '<div class="modal-causal-drv"><strong>主导因果因子：</strong>' + escHtml(ce.drivers_txt) + "</div>" : "") +
+            "</div>"
+          : "";
         const dossierGridHtml =
+          causalModalHtml +
           '<div class="dossier-dim"><h4>本次价格与估值核查</h4><p>' + escHtml(st.valuation) +
           (st.annual_source && /^https:\/\//i.test(st.annual_source) ? ' · <a href="' + escHtml(st.annual_source) + '">年报原件</a>' : "") +
           '</p><p>' + escHtml(st.summary) + '</p>' +
@@ -3134,6 +3254,20 @@
         if (btns.length === 0) {
           btns.push('<span class="sec-sub">—</span>');
         }
+        let verdictLabel = r.verdict_label || "均衡";
+        let verdictTone = r.verdict_tone || "neutral";
+        if (isFiniteNum(eff.effSpread) && ahHold !== ">1y") {
+          if (eff.effSpread >= 0.35) {
+            verdictLabel = "港股通税后占优";
+            verdictTone = "hk";
+          } else if (eff.effSpread <= -0.35) {
+            verdictLabel = "A股税后占优";
+            verdictTone = "a";
+          } else {
+            verdictLabel = "两地税后接近";
+            verdictTone = "neutral";
+          }
+        }
         return {
           r: r,
           premCls: premCls,
@@ -3144,6 +3278,8 @@
           hDividendLabel: hDividendLabel,
           taxTag: taxTag,
           spreadTxt: spreadTxt,
+          verdictLabel: verdictLabel,
+          verdictTone: verdictTone,
           dividendNoteHtml: dividendNoteHtml,
           quoteProvenance: quoteProvenance,
           btnsHtml: btns.join(""),
@@ -3167,8 +3303,8 @@
                 '<td><div>A: ' + escHtml(r.a_price || "—") + '</div><div>H: ' + escHtml(r.h_price || "—") + '</div><div class="sec-sub">' + x.quoteProvenance + "</div></td>" +
                 '<td><span class="' + x.premCls + '">' + escHtml(x.premTxt) + "</span>" + x.barHtml + "</td>" +
                 '<td><div>' + escHtml(ahHoldLabel(ahHold)) + ': <strong>' + escHtml(x.aDiv) + '</strong></div><div class="sec-sub">' + escHtml(x.hDividendLabel) + '：<strong>' + escHtml(x.hDividend) + "</strong>" + escHtml(x.taxTag) + '</div><div class="sec-sub">' + x.dividendNoteHtml + "</div></td>" +
-                '<td><div><span class="ah-verdict-pill ah-v-' + escHtml(r.verdict_tone || "neutral") + '">' + escHtml(r.verdict_label || "均衡") + '</span></div><div class="sec-sub">' + escHtml(x.spreadTxt) + "</div></td>" +
-                '<td><div style="display:flex;gap:5px;flex-wrap:wrap;">' + x.btnsHtml + "</div></td>" +
+                '<td><div><span class="ah-verdict-pill ah-v-' + escHtml(x.verdictTone) + '">' + escHtml(x.verdictLabel) + '</span></div><div class="sec-sub">' + escHtml(x.spreadTxt) + "</div></td>" +
+                '<td><div class="etf-act-row">' + x.btnsHtml + "</div></td>" +
                 "</tr>"
               );
             })
@@ -3195,11 +3331,11 @@
                 "</div>" +
                 '<div class="ah-mcard-grid">' +
                 '<div><div>A 股参考：<strong>' + escHtml(r.a_price || "—") + '</strong></div><div>H 股参考：<strong>' + escHtml(r.h_price || "—") + '</strong></div><div class="sec-sub">' + x.quoteProvenance + "</div></div>" +
-                '<div><div>A 免税息：<strong>' + escHtml(x.aDiv) + '</strong></div><div>' + escHtml(x.hDividendLabel) + '：<strong>' + escHtml(x.hDividend) + "</strong>" + escHtml(x.taxTag) + '</div><div class="sec-sub">' + x.dividendNoteHtml + "</div></div>" +
+                '<div><div>' + escHtml(ahHoldLabel(ahHold)) + '：<strong>' + escHtml(x.aDiv) + '</strong></div><div>' + escHtml(x.hDividendLabel) + '：<strong>' + escHtml(x.hDividend) + "</strong>" + escHtml(x.taxTag) + '</div><div class="sec-sub">' + x.dividendNoteHtml + "</div></div>" +
                 "</div>" +
                 '<div class="ah-mcard-actions">' +
-                '<div><span class="ah-verdict-pill ah-v-' + escHtml(r.verdict_tone || "neutral") + '">' + escHtml(r.verdict_label || "均衡") + '</span> <span class="sec-sub">' + escHtml(x.spreadTxt) + "</span></div>" +
-                '<div style="display:flex;gap:5px;flex-wrap:wrap;">' + x.btnsHtml + "</div>" +
+                '<div><span class="ah-verdict-pill ah-v-' + escHtml(x.verdictTone) + '">' + escHtml(x.verdictLabel) + '</span> <span class="sec-sub">' + escHtml(x.spreadTxt) + "</span></div>" +
+                '<div class="etf-act-row">' + x.btnsHtml + "</div>" +
                 "</div>" +
                 "</article>"
               );
@@ -3224,10 +3360,12 @@
       if (scrPoolPane) scrPoolPane.hidden = isAh;
       if (scrAhPane) scrAhPane.hidden = !isAh;
       if (isAh) renderAhMatrix();
-      if (syncHash && history.replaceState) {
-        try {
-          history.replaceState(null, "", isAh ? "#view=ah-matrix" : window.location.pathname + window.location.search);
-        } catch (_) {}
+      if (syncHash) {
+        if (isAh && history.replaceState) {
+          try { history.replaceState(null, "", "#view=ah-matrix"); } catch (_) {}
+        } else if (!isAh) {
+          syncUrlHash();
+        }
       }
     }
 
@@ -3364,6 +3502,27 @@
       }
     }
 
+    const scVerdictBtns = Array.from(document.querySelectorAll("[data-sc-verdict]"));
+    let scVerdict = "all";
+    scVerdictBtns.forEach(function (b) {
+      b.addEventListener("click", function () {
+        scVerdict = b.getAttribute("data-sc-verdict") || "all";
+        scVerdictBtns.forEach(function (x) {
+          x.classList.toggle("active", (x.getAttribute("data-sc-verdict") || "all") === scVerdict);
+        });
+        applyScorecardFilter();
+      });
+    });
+
+    function matchVerdictRow(tr) {
+      if (scVerdict === "all") return true;
+      if (scVerdict === "pass") return !!tr.querySelector(".st-pass");
+      if (scVerdict === "warn") return !!tr.querySelector(".st-warn");
+      if (scVerdict === "fail") return !!tr.querySelector(".st-fail");
+      if (scVerdict === "wait") return !!tr.querySelector(".vt-wait");
+      return true;
+    }
+
     function applyScorecardFilter() {
       const q = scSearchInput ? scSearchInput.value.trim() : "";
       if (scClearBtn) {
@@ -3372,16 +3531,36 @@
       }
       document.querySelectorAll(".tab-panel .article-body").forEach(resetPanelVisibility);
       const activePanel = document.querySelector(".tab-panel.active .article-body");
-      if (!q || !activePanel) {
+      if ((!q && scVerdict === "all") || !activePanel) {
         if (scStatusEl) scStatusEl.textContent = "";
         return;
       }
 
+      if (q || scVerdict !== "all") {
+        activePanel.querySelectorAll("details.sc-older-fold, details.sc-errata-fold").forEach(function (d) {
+          d.open = true;
+        });
+      }
+
       const tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
       const matchText = function (txt) {
+        if (tokens.length === 0) return true;
         const low = String(txt || "").toLowerCase();
         return tokens.every(function (tk) { return low.indexOf(tk) !== -1; });
       };
+
+      if (scVerdict !== "all") {
+        let vHits = 0;
+        activePanel.querySelectorAll("table tbody tr").forEach(function (tr) {
+          const ok = matchVerdictRow(tr) && matchText(tr.textContent);
+          setScHidden(tr, !ok);
+          if (ok) vHits++;
+        });
+        if (scStatusEl) {
+          scStatusEl.textContent = vHits > 0 ? "筛选命中 " + vHits + " 条记录" : "当前标签页下暂无匹配结算记录";
+        }
+        return;
+      }
 
       const children = Array.from(activePanel.children);
       const sections = [];
@@ -3562,7 +3741,12 @@
       } catch (_) {}
     }
 
+    const arcMonthBtns = Array.from(document.querySelectorAll("[data-arc-month]"));
+    arcState.month = "all";
     function syncArchiveButtons() {
+      arcMonthBtns.forEach(function (x) {
+        x.classList.toggle("active", (x.getAttribute("data-arc-month") || "all") === arcState.month);
+      });
       arcMktBtns.forEach(function (x) {
         x.classList.toggle("active", (x.getAttribute("data-arc-market") || "all") === arcState.market);
       });
@@ -3590,10 +3774,12 @@
       arcItems.forEach(function (el) {
         const m = el.getAttribute("data-market") || "";
         const s = el.getAttribute("data-session") || "";
+        const mo = el.getAttribute("data-month") || "";
         const ed = normalizeEditionType(el.getAttribute("data-edition-type"));
         const isSup = el.getAttribute("data-superseded") === "1";
         let ok =
           (!isSup || arcState.showSuperseded) &&
+          (arcState.month === "all" || mo === arcState.month) &&
           (arcState.market === "all" || m === arcState.market) &&
           (arcState.session === "all" || s === arcState.session) &&
           (arcState.editionType === "all" || ed === arcState.editionType);
@@ -3607,6 +3793,18 @@
         el.style.display = ok ? "" : "none";
         if (ok) shown++;
       });
+
+      const resArchive = document.getElementById("research-archive");
+      if (resArchive) {
+        resArchive.querySelectorAll("li").forEach(function (li) {
+          if (tokens.length === 0) {
+            li.hidden = false;
+            return;
+          }
+          const hay = (li.textContent || "").toLowerCase();
+          li.hidden = !tokens.every(function (tk) { return hay.indexOf(tk) !== -1; });
+        });
+      }
 
       document.querySelectorAll(".archive-day").forEach(function (day) {
         const dayVis = Array.from(day.querySelectorAll("[data-arc-item]")).filter(function (el) {
@@ -3630,6 +3828,7 @@
     }
 
     function resetArchiveFilters() {
+      arcState.month = "all";
       arcState.market = "all";
       arcState.session = "all";
       arcState.editionType = "all";
@@ -3640,6 +3839,13 @@
       syncArchiveUrlHash();
       applyArchiveFilter();
     }
+
+    arcMonthBtns.forEach(function (b) {
+      b.addEventListener("click", function () {
+        arcState.month = b.getAttribute("data-arc-month") || "all";
+        applyArchiveFilter();
+      });
+    });
 
     if (arcShowSupInput) {
       arcShowSupInput.addEventListener("change", function () {
@@ -3951,7 +4157,25 @@
     "gold_commodity",
   ];
   const VALID_ETF_REGIONS = ["all", "cn", "hk", "us", "jp", "eu", "apac_em", "global", "non_us"];
-  const VALID_ETF_PRESETS = ["all", "qdii", "low-fee", "base", "cash-shield", "high-risk", "hide-gold", "watchlist"];
+  const VALID_ETF_PRESETS = ["all", "causal-cheap", "qdii", "low-fee", "base", "cash-shield", "high-risk", "hide-gold", "watchlist"];
+  const ETF_PRESET_LABELS = {
+    "causal-cheap": "因果偏低估",
+    qdii: "境内 QDII",
+    "low-fee": "低费 ≤0.20%",
+    base: "红灯稳健底座",
+    "cash-shield": "本外币现金盾",
+    "high-risk": "高危预警",
+    "hide-gold": "隐藏黄金红灯锁",
+    watchlist: "我的自选",
+  };
+  const ETF_MARKET_LABELS = {
+    "a-share": "中国 A 股",
+    "hk-stock": "中国香港股市",
+    "us-stock": "美国股市",
+    global: "非美全球",
+    "us-global": "美股与全球",
+    "multi-asset": "多资产",
+  };
 
   function buildEtfOrthoTag(it) {
     if (!it) return "";
@@ -3963,7 +4187,16 @@
   }
 
   function cleanEtfDisplayText(txt) {
-    return String(txt || "").replace(/[（(]红灯锁[）)]\s*$/, "").trim();
+    return String(txt || "").replace(/[（(]红灯锁(?:[·・][^）)]*)?[）)]\s*$/, "").trim();
+  }
+
+  function fmtEtfFeeTd(rawFee) {
+    const s = String(rawFee || "").trim();
+    const m = s.match(/^([^（(]+?)\s*([（(].+)$/);
+    if (m) {
+      return '<td class="col-num"><strong>' + escHtml(m[1].trim()) + '</strong><div class="sec-sub">' + escHtml(m[2].trim()) + "</div></td>";
+    }
+    return '<td class="col-num"><strong>' + escHtml(s) + "</strong></td>";
   }
 
   function etfRoleClass(it) {
@@ -4080,22 +4313,55 @@
           (it.asset_class && it.asset_class !== "equity" ?
             '<a class="btn btn-sm" href="' + escHtml(basePrefix + "non-equity-research.html?fund=" + encodeURIComponent(it.code) + "#funds") + '">查看收盘相对正式净值的偏离 →</a>' : "");
 
+        const ceEtf = it.causal_eval && typeof it.causal_eval === "object" ? it.causal_eval : null;
+        const etfCausalModalHtml = ceEtf
+          ? '<div class="modal-causal-box">' +
+            '<div class="modal-causal-head">📊 实时因果估值与期限收益预期</div>' +
+            '<div class="val-chips">' +
+            (isFiniteNum(ceEtf.mispricing_pct)
+              ? '<span class="val-chip' + (ceEtf.mispricing_pct >= 2 ? " val-pos" : ceEtf.mispricing_pct <= -2 ? " val-neg" : "") + '">因果估值 ' + (ceEtf.mispricing_pct > 0 ? "+" : "") + ceEtf.mispricing_pct.toFixed(1) + "%</span>"
+              : "") +
+            (ceEtf.horizon_txt ? '<span class="val-chip">' + escHtml(ceEtf.horizon_txt) + "</span>" : "") +
+            (ceEtf.gold_locked ? '<span class="val-chip val-neg">红灯停·新仓0%</span>' : "") +
+            "</div>" +
+            (ceEtf.status_zh ? '<div class="modal-causal-drv"><strong>模型定位：</strong>' + escHtml(ceEtf.status_zh) + "</div>" : "") +
+            (ceEtf.drivers_txt ? '<div class="modal-causal-drv"><strong>主导因果因子：</strong>' + escHtml(ceEtf.drivers_txt) + "</div>" : "") +
+            "</div>"
+          : "";
+        const etfLiveCloseHtml = it.kline_close_label
+          ? '<div class="etf-live-close">' + escHtml(it.kline_close_label) + "</div>"
+          : "";
+        const detailGridHtmlWithCausal = etfLiveCloseHtml + etfCausalModalHtml + detailGridHtml;
+
         etfModalBody.innerHTML =
           '<div class="modal-tab-bar">' +
-          '<div class="modal-tab-group" role="tablist" style="display:flex;gap:6px;flex-wrap:wrap;">' +
+          '<div class="modal-tab-group" role="tablist">' +
           '<button type="button" role="tab" aria-selected="' + (startTab === "detail" ? "true" : "false") + '" class="modal-tab-btn' + (startTab === "detail" ? " active" : "") + '" data-etf-modal-tab="detail">📋 详情与税费</button>' +
           '<button type="button" role="tab" aria-selected="' + (startTab === "kline" ? "true" : "false") + '" class="modal-tab-btn' + (startTab === "kline" ? " active" : "") + '" data-etf-modal-tab="kline">📈 互动 K 线与技术指标</button>' +
           "</div>" +
           '<a class="btn btn-sm modal-tab-ext" href="' + escHtml(basePrefix + "charts.html#sym=" + encodeURIComponent(klineSym)) + '">全屏终端 ↗</a>' +
           "</div>" +
-          '<div class="modal-tab-pane" data-etf-modal-pane="detail"' + (startTab === "kline" ? " hidden" : "") + ">" + detailGridHtml + "</div>" +
+          '<div class="modal-tab-pane" data-etf-modal-pane="detail"' + (startTab === "kline" ? " hidden" : "") + ">" + detailGridHtmlWithCausal + "</div>" +
           '<div class="modal-tab-pane" data-etf-modal-pane="kline"' + (startTab !== "kline" ? " hidden" : "") + ">" +
           '<div class="kline-mount" id="etf-kline-mount"></div></div>';
         etfModalBody.scrollTop = 0;
 
         function mountEtfKline() {
           const mountEl = document.getElementById("etf-kline-mount");
-          if (!mountEl || !window.GIRKline) return;
+          if (!mountEl) return;
+          if (!window.GIRKline) {
+            mountEl.innerHTML = '<div class="sec-sub" style="padding:20px;text-align:center;">正在按需加载 K 线引擎…</div>';
+            ensureKlineScript(basePrefix).then(function (kl) {
+              const m2 = document.getElementById("etf-kline-mount");
+              if (!m2 || currentEtfCode !== it.code) return;
+              if (!kl) {
+                m2.innerHTML = '<div class="sec-sub" style="padding:20px;text-align:center;">K 线模块加载失败，请<a href="' + escHtml(basePrefix + "charts.html#sym=" + encodeURIComponent(klineSym)) + '">前往全屏 K 线终端查看 →</a></div>';
+                return;
+              }
+              mountEtfKline();
+            });
+            return;
+          }
           if (!activeEtfChart) {
             activeEtfChart = window.GIRKline.mount(mountEl, {
               symbolId: klineSym,
@@ -4231,6 +4497,8 @@
     const etfClear = document.getElementById("etf-clear");
     const etfReset = document.getElementById("etf-reset");
     const etfCount = document.getElementById("etf-count");
+    const etfActiveFiltersEl = document.getElementById("etf-active-filters");
+    const etfAdvBtn = document.querySelector(".filter-panel [data-toggle-adv-filter], .filter-panel .filter-adv-btn");
     const etfTbody = document.getElementById("etf-tbody");
     const etfCardsEl = document.getElementById("etf-cards");
     etfPager = createPaginator({
@@ -4239,10 +4507,9 @@
       cardsEl: etfCardsEl,
       cardSelector: ".etf-mcard, .etf-card",
       scrollTargetEl: document.querySelector(".screener-bar") || etfCount,
+      sliceMode: true,
       onPageChange: function () {
-        if (etfCount) {
-          etfCount.textContent = etfPager.formatCount(currentFilteredEtfs.length, allEtfs.length, "只重点 ETF");
-        }
+        renderEtfs(false, true);
       },
     });
     const etfStatOrthoTiles = Array.from(document.querySelectorAll("[data-etf-stat-ortho]"));
@@ -4264,6 +4531,10 @@
 
     function matchesEtfPreset(it, p) {
       if (!p || p === "all") return true;
+      if (p === "causal-cheap") {
+        const ce = it && it.causal_eval;
+        return !it.gold_locked && !!(ce && typeof ce.mispricing_pct === "number" && isFinite(ce.mispricing_pct) && ce.mispricing_pct >= 2.0);
+      }
       if (p === "qdii") return it.channel === "境内QDII";
       if (p === "low-fee") return isFiniteNum(it.fee_num) && it.fee_num <= 0.20;
       if (p === "cash-shield") return String(it.action_role || "").indexOf("现金盾") !== -1 || it.asset_class === "cash_mmf";
@@ -4272,6 +4543,40 @@
       if (p === "hide-gold") return !it.gold_locked;
       if (p === "watchlist") return WatchlistStore.has(it.code) || WatchlistStore.has("etf_" + it.code);
       return true;
+    }
+
+    function renderEtfActiveFilters() {
+      let advCount = 0;
+      if (etfState.assetClass !== "all") advCount += 1;
+      if (etfState.region !== "all") advCount += 1;
+      if (etfState.channel !== "all") advCount += 1;
+      if (etfState.preset === "base" || etfState.preset === "cash-shield" || etfState.preset === "hide-gold") advCount += 1;
+      if (etfAdvBtn) {
+        const isOpen = etfAdvBtn.getAttribute("aria-expanded") === "true";
+        const suffix = advCount > 0 ? " (" + advCount + ")" : "";
+        etfAdvBtn.textContent = (isOpen ? "收起精细筛选" : "精细筛选") + suffix + (isOpen ? " ▴" : " ▾");
+      }
+      if (!etfActiveFiltersEl) return;
+      const chips = [];
+      if (etfState.market !== "all") {
+        chips.push('<button type="button" class="active-chip" data-clear-etf="market">市场：' + escHtml(ETF_MARKET_LABELS[etfState.market] || etfState.market) + " ×</button>");
+      }
+      if (etfState.assetClass !== "all") {
+        chips.push('<button type="button" class="active-chip" data-clear-etf="assetClass">大类：' + escHtml(ETF_ASSET_CLASS_LABELS[etfState.assetClass] || etfState.assetClass) + " ×</button>");
+      }
+      if (etfState.region !== "all") {
+        chips.push('<button type="button" class="active-chip" data-clear-etf="region">区域：' + escHtml(ETF_REGION_LABELS[etfState.region] || etfState.region) + " ×</button>");
+      }
+      if (etfState.channel !== "all") {
+        chips.push('<button type="button" class="active-chip" data-clear-etf="channel">通道：' + escHtml(etfState.channel) + " ×</button>");
+      }
+      if (etfState.preset !== "all") {
+        chips.push('<button type="button" class="active-chip" data-clear-etf="preset">快捷：' + escHtml(ETF_PRESET_LABELS[etfState.preset] || etfState.preset) + " ×</button>");
+      }
+      if (etfState.q.trim()) {
+        chips.push('<button type="button" class="active-chip" data-clear-etf="q">搜索：“' + escHtml(etfState.q.trim()) + "” ×</button>");
+      }
+      etfActiveFiltersEl.innerHTML = chips.join("");
     }
 
     function syncEtfSortHeaders() {
@@ -4458,13 +4763,23 @@
             const vb = isFiniteNum(b.fee_num) ? b.fee_num : 99;
             return (va - vb) * dir;
           }
+          if (key === "causal_mp") {
+            const va = a.causal_eval && isFiniteNum(a.causal_eval.mispricing_pct) ? a.causal_eval.mispricing_pct : null;
+            const vb = b.causal_eval && isFiniteNum(b.causal_eval.mispricing_pct) ? b.causal_eval.mispricing_pct : null;
+            if (va === null && vb === null) return 0;
+            if (va === null) return 1;
+            if (vb === null) return -1;
+            return (va - vb) * dir;
+          }
           return String(a[key] || "").localeCompare(String(b[key] || ""), "zh-Hans-CN", { numeric: true }) * dir;
         });
       }
       currentFilteredEtfs = rows;
       syncEtfSortHeaders();
+      renderEtfActiveFilters();
 
       const etfPgBounds = etfPager.getBounds(rows.length);
+      const pageRows = rows.slice(etfPgBounds.start, etfPgBounds.end);
       if (etfCount) {
         etfCount.textContent = etfPager.formatCount(rows.length, allEtfs.length, "只重点 ETF");
       }
@@ -4482,27 +4797,29 @@
             '<button type="button" class="btn btn-sm" data-action="etf-reset-all">清空所有筛选条件</button>' +
             "</div></td></tr>";
         } else {
-          etfTbody.innerHTML = rows.map(function (it, idx) {
-            const pgCls = idx < etfPgBounds.start || idx >= etfPgBounds.end ? " pg-hidden" : "";
+          etfTbody.innerHTML = pageRows.map(function (it) {
             const dispName = cleanEtfDisplayText(it.name);
             const dispCat = cleanEtfDisplayText(it.category);
             const kSym = "etf_" + it.code;
             const isStar = WatchlistStore.has(it.code) || WatchlistStore.has(kSym);
             const orthoTag = buildEtfOrthoTag(it);
+            const closeHtml = it.kline_close_label
+              ? '<div class="etf-live-close">' + escHtml(it.kline_close_label) + "</div>"
+              : "";
             const starBtn =
               '<button type="button" class="star-btn' + (isStar ? " active" : "") + '" data-watch-toggle="1" data-watch-kind="etf" ' +
               'data-watch-id="' + escHtml(it.code) + '" data-watch-kline="' + escHtml(kSym) + '" ' +
               'data-watch-code="' + escHtml(it.code) + '" data-watch-name="' + escHtml(dispName) + '" aria-label="切换自选">' +
               (isStar ? "★" : "☆") + "</button>";
             return (
-              "<tr" + (pgCls ? ' class="pg-hidden"' : "") + ">" +
+              "<tr>" +
               '<td><div>' + starBtn + ' <strong>' + escHtml(dispName) + '</strong></div><div><span class="code-tag">' + escHtml(it.code) + '</span> <span class="etf-chan-tag">' + escHtml(dispCat) + "</span></div></td>" +
-              '<td><div><span class="mkt-badge mkt-' + escHtml(it.market) + '">' + escHtml(it.market_label) + '</span></div><div><span class="etf-chan-tag">' + escHtml(it.channel) + "</span>" + (orthoTag ? " " + orthoTag : "") + "</div></td>" +
+              '<td><div><span class="mkt-badge mkt-' + escHtml(it.market) + '">' + escHtml(it.market_label) + '</span></div><div><span class="etf-chan-tag">' + escHtml(it.channel) + "</span></div>" + (orthoTag ? "<div>" + orthoTag + "</div>" : "") + "</td>" +
               "<td><div>" + escHtml(it.tracking_index) + '</div><div class="sec-sub">' + escHtml(it.yield_or_pe) + "</div>" + formatEtfCausalChips(it) + "</td>" +
-              '<td class="col-num"><strong>' + escHtml(it.fee_total_pct) + "</strong></td>" +
-              "<td><div><strong>" + escHtml(it.aum) + '</strong></div><div class="sec-sub">' + escHtml(it.liquidity) + "</div></td>" +
+              fmtEtfFeeTd(it.fee_total_pct) +
+              "<td>" + closeHtml + "<div><strong>" + escHtml(it.aum) + '</strong></div><div class="sec-sub">' + escHtml(it.liquidity) + "</div></td>" +
               '<td><div><span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(PREM_LABELS[it.premium_status] || it.premium_status) + '</span></div><div class="sec-sub">' + escHtml(it.premium_note) + "</div></td>" +
-              '<td><div><span class="role-pill ' + etfRoleClass(it) + '">' + escHtml(it.action_role) + '</span></div><div style="margin-top:5px;display:flex;gap:5px;flex-wrap:wrap;"><button type="button" class="dossier-btn" style="margin-left:0;" data-etf-code="' + escHtml(it.code) + '">深度拆解</button><button type="button" class="kline-quick-btn" data-etf-code="' + escHtml(it.code) + '" data-open-tab="kline">📈 K线</button></div></td>' +
+              '<td><div><span class="role-pill ' + etfRoleClass(it) + '">' + escHtml(it.action_role) + '</span></div><div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="' + escHtml(it.code) + '">深度拆解</button><button type="button" class="kline-quick-btn" data-etf-code="' + escHtml(it.code) + '" data-open-tab="kline">📈 K线</button></div></td>' +
               "</tr>"
             );
           }).join("");
@@ -4518,29 +4835,32 @@
             '<button type="button" class="btn btn-sm" data-action="etf-reset-all">清空所有筛选条件</button>' +
             "</div>";
         } else {
-          etfCardsEl.innerHTML = rows.map(function (it, idx) {
-            const pgCls = idx < etfPgBounds.start || idx >= etfPgBounds.end ? " pg-hidden" : "";
+          etfCardsEl.innerHTML = pageRows.map(function (it) {
             const dispName = cleanEtfDisplayText(it.name);
             const kSym = "etf_" + it.code;
             const isStar = WatchlistStore.has(it.code) || WatchlistStore.has(kSym);
             const orthoTag = buildEtfOrthoTag(it);
+            const closeHtml = it.kline_close_label
+              ? '<div class="etf-live-close">' + escHtml(it.kline_close_label) + "</div>"
+              : "";
             const starBtn =
               '<button type="button" class="star-btn' + (isStar ? " active" : "") + '" data-watch-toggle="1" data-watch-kind="etf" ' +
               'data-watch-id="' + escHtml(it.code) + '" data-watch-kline="' + escHtml(kSym) + '" ' +
               'data-watch-code="' + escHtml(it.code) + '" data-watch-name="' + escHtml(dispName) + '" aria-label="切换自选">' +
               (isStar ? "★" : "☆") + "</button>";
             return (
-              '<div class="etf-card etf-mcard' + pgCls + '">' +
+              '<div class="etf-card etf-mcard">' +
               '<div class="etf-card-top">' +
               '<div class="etf-card-head-row">' + starBtn + ' <span class="mkt-badge mkt-' + escHtml(it.market) + '">' + escHtml(it.market_label) + "</span></div>" +
               '<span class="role-pill ' + etfRoleClass(it) + '">' + escHtml(it.action_role) + "</span>" +
               "</div>" +
               '<div class="etf-card-title-row"><strong>' + escHtml(dispName) + '</strong> <span class="code-tag">' + escHtml(it.code) + "</span></div>" +
+              closeHtml +
               '<div class="etf-card-meta"><span><strong>通道：</strong>' + escHtml(it.channel) + "</span><span><strong>费率：</strong>" + escHtml(it.fee_total_pct) + "</span><span><strong>规模：</strong>" + escHtml(it.aum) + "</span>" + orthoTag + "</div>" +
               '<div><span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(PREM_LABELS[it.premium_status] || it.premium_status) + '</span> <span class="sec-sub">' + escHtml(it.yield_or_pe) + "</span></div>" +
               formatEtfCausalChips(it) +
               '<div class="sc-summary">' + escHtml(it.thesis_deep) + "</div>" +
-              '<div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="dossier-btn" style="margin-left:0;" data-etf-code="' + escHtml(it.code) + '">ETF 7 维拆解</button><button type="button" class="kline-quick-btn" data-etf-code="' + escHtml(it.code) + '" data-open-tab="kline">📈 K线</button></div>' +
+              '<div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="' + escHtml(it.code) + '">ETF 7 维拆解</button><button type="button" class="kline-quick-btn" data-etf-code="' + escHtml(it.code) + '" data-open-tab="kline">📈 K线</button></div>' +
               "</div>"
             );
           }).join("");
@@ -4678,10 +4998,35 @@
       btn.addEventListener("click", function () {
         const k = th.getAttribute("data-sort");
         if (etfState.sortKey === k) etfState.sortDir *= -1;
-        else { etfState.sortKey = k; etfState.sortDir = 1; }
+        else {
+          etfState.sortKey = k;
+          etfState.sortDir = k === "causal_mp" ? -1 : 1;
+        }
         renderEtfs(false);
       });
     });
+    if (etfAdvBtn) {
+      etfAdvBtn.addEventListener("click", function () {
+        window.setTimeout(renderEtfActiveFilters, 0);
+      });
+    }
+    if (etfActiveFiltersEl) {
+      etfActiveFiltersEl.addEventListener("click", function (e) {
+        const btn = e.target.closest("[data-clear-etf]");
+        if (!btn) return;
+        const field = btn.getAttribute("data-clear-etf");
+        if (field === "market") etfState.market = "all";
+        else if (field === "assetClass") etfState.assetClass = "all";
+        else if (field === "region") etfState.region = "all";
+        else if (field === "channel") etfState.channel = "all";
+        else if (field === "preset") etfState.preset = "all";
+        else if (field === "q") {
+          etfState.q = "";
+          if (etfSearch) etfSearch.value = "";
+        }
+        renderEtfs(true);
+      });
+    }
     [etfTbody, etfCardsEl].forEach(function (container) {
       if (!container) return;
       container.addEventListener("click", function (e) {
@@ -5666,32 +6011,106 @@
 (function () {
   for (const controls of document.querySelectorAll("[data-filter-target]")) {
     const table = document.getElementById(controls.dataset.filterTarget);
-    if (!table) continue;
+    if (!table || !table.tBodies || !table.tBodies[0]) continue;
     const market = controls.querySelector("select");
     const query = controls.querySelector("input");
     const status = controls.querySelector('[role="status"]');
     const rows = Array.from(table.tBodies[0].rows);
-    function update() {
-      const keyword = query.value.trim().toLocaleLowerCase();
-      let count = 0;
-      for (const row of rows) {
-        row.hidden = (market.value && row.dataset.market !== market.value) ||
-          !row.textContent.toLocaleLowerCase().includes(keyword);
-        if (!row.hidden) count++;
-      }
-      status.textContent = count ? "显示 " + count + " / " + rows.length + " 项" : "没有匹配的记录";
+    rows.forEach(function (row) {
+      row._q = row.textContent.toLocaleLowerCase();
+    });
+    const usePg = rows.length > 30;
+    const pageSize = 25;
+    let curPage = 1;
+    let showAll = false;
+    let pgBar = null;
+    if (usePg) {
+      pgBar = document.createElement("div");
+      pgBar.className = "factor-pg-bar";
+      const wrap = table.closest(".table-wrap") || table;
+      wrap.insertAdjacentElement("afterend", pgBar);
     }
-    if (["stock-tests", "checked-prices", "forward-tests", "candidate-stock-lookup"].includes(table.id)) {
+
+    function update(resetPage) {
+      if (resetPage) curPage = 1;
+      const mktVal = market ? market.value : "";
+      const keyword = query ? query.value.trim().toLocaleLowerCase() : "";
+      const matched = [];
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const ok = (!mktVal || row.dataset.market === mktVal) && (!keyword || row._q.includes(keyword));
+        if (ok) matched.push(row);
+        else row.hidden = true;
+      }
+      const totalMatched = matched.length;
+      if (usePg && !showAll && totalMatched > pageSize) {
+        const totalPages = Math.max(1, Math.ceil(totalMatched / pageSize));
+        if (curPage > totalPages) curPage = totalPages;
+        const start = (curPage - 1) * pageSize;
+        const end = start + pageSize;
+        for (let i = 0; i < totalMatched; i++) {
+          matched[i].hidden = i < start || i >= end;
+        }
+      } else {
+        for (let i = 0; i < totalMatched; i++) {
+          matched[i].hidden = false;
+        }
+      }
+      if (status) {
+        status.textContent = totalMatched ? "显示 " + totalMatched + " / " + rows.length + " 项" : "没有匹配的记录";
+      }
+      if (pgBar) {
+        if (totalMatched <= pageSize) {
+          pgBar.hidden = true;
+          pgBar.innerHTML = "";
+        } else {
+          pgBar.hidden = false;
+          const totalPages = Math.max(1, Math.ceil(totalMatched / pageSize));
+          const start = showAll ? 1 : (curPage - 1) * pageSize + 1;
+          const end = showAll ? totalMatched : Math.min(totalMatched, curPage * pageSize);
+          pgBar.innerHTML =
+            '<span class="pg-info">当前展示第 ' + start + "–" + end + " / 共 " + totalMatched + " 条</span>" +
+            '<div class="pg-actions">' +
+            (showAll
+              ? ""
+              : '<button type="button" class="pg-btn" data-fpg="prev"' + (curPage <= 1 ? " disabled" : "") + ">上一页</button>" +
+                '<span class="pg-info">' + curPage + " / " + totalPages + "</span>" +
+                '<button type="button" class="pg-btn" data-fpg="next"' + (curPage >= totalPages ? " disabled" : "") + ">下一页</button>") +
+            '<button type="button" class="pg-btn pg-all-btn" data-fpg="toggle">' + (showAll ? "分页显示" : "显示全部") + "</button>" +
+            "</div>";
+        }
+      }
+    }
+
+    if (pgBar) {
+      pgBar.addEventListener("click", function (e) {
+        const btn = e.target.closest("[data-fpg]");
+        if (!btn || btn.disabled) return;
+        const act = btn.getAttribute("data-fpg");
+        if (act === "prev") curPage = Math.max(1, curPage - 1);
+        else if (act === "next") curPage += 1;
+        else if (act === "toggle") { showAll = !showAll; curPage = 1; }
+        update(false);
+      });
+    }
+
+    if (query && ["stock-tests", "checked-prices", "forward-tests", "candidate-stock-lookup"].includes(table.id)) {
       const requested = new URLSearchParams(window.location.search).get("stock");
       if (requested) query.value = requested;
     }
-    if (table.id === "fund-results") {
+    if (query && table.id === "fund-results") {
       const requested = new URLSearchParams(window.location.search).get("fund");
       if (requested) query.value = requested;
     }
-    market.addEventListener("change", update);
-    query.addEventListener("input", update);
-    update();
+    let qTimer = 0;
+    if (market) market.addEventListener("change", function () { update(true); });
+    if (query) {
+      query.addEventListener("input", function () {
+        window.clearTimeout(qTimer);
+        qTimer = window.setTimeout(function () { update(true); }, 80);
+      });
+    }
+    update(true);
   }
 })();
 
@@ -5759,15 +6178,20 @@
     function fmtWan(v) {
       return "¥" + (v / 10000).toFixed(2) + " 万";
     }
+    function parseNum(el, fallback) {
+      const v = parseFloat(el && el.value);
+      return Number.isFinite(v) ? v : fallback;
+    }
 
     function renderRoute3() {
-      const wan = Math.max(1, parseFloat(amtEl && amtEl.value) || 50);
+      const usdCny = parseFloat(box.getAttribute("data-usd-cny")) || 6.6632;
+      const wan = Math.max(1, parseNum(amtEl, 50));
       const principal = wan * 10000;
-      const years = Math.max(1, Math.min(30, parseInt(yrEl && yrEl.value, 10) || 10));
-      const grossRet = Math.max(0, parseFloat(retEl && retEl.value) || 8.0) / 100;
-      const divY = Math.max(0, parseFloat(divEl && divEl.value) || 1.4) / 100;
-      const qdiiPrem = Math.max(0, parseFloat(premEl && premEl.value) || 2.0) / 100;
-      const usDivTax = (parseFloat(taxEl && taxEl.value) || 10) / 100;
+      const years = Math.max(1, Math.min(30, Math.round(parseNum(yrEl, 10))));
+      const grossRet = Math.max(0, parseNum(retEl, 8.0)) / 100;
+      const divY = Math.max(0, parseNum(divEl, 1.4)) / 100;
+      const qdiiPrem = Math.max(0, parseNum(premEl, 2.0)) / 100;
+      const usDivTax = Math.max(0, parseNum(taxEl, 10)) / 100;
 
       // Effective net annual compounding & upfront entry drag per route
       const routes = [
@@ -5793,10 +6217,7 @@
           entryDrag: 0.0030,
           annualFee: 0.0003,
           divTaxDrag: divY * usDivTax,
-          estateRisk:
-            principal / 7.2 > 60000
-              ? "⚠️ 当前约 $" + Math.round(principal / 7.2).toLocaleString("en-US") + "，已超非居民 6 万美元美国遗产税起征点！"
-              : "当前低于 6 万美元门槛；长期复利超门槛后须注意美国遗产税",
+          estateRisk: "",
         },
         {
           id: "ucits",
@@ -5813,7 +6234,19 @@
         const startCap = principal / (1 + r.entryDrag);
         const finalVal = startCap * Math.pow(1 + netAnnual, years);
         const effCagr = (Math.pow(finalVal / principal, 1 / years) - 1) * 100;
-        return { r: r, finalVal: finalVal, effCagr: effCagr };
+        let estateRisk = r.estateRisk;
+        if (r.id === "us_etf") {
+          const initUsd = Math.round(principal / usdCny);
+          const endUsd = Math.round(finalVal / usdCny);
+          if (initUsd > 60000) {
+            estateRisk = "⚠️ 初始即约 $" + initUsd.toLocaleString("en-US") + "（按 " + usdCny.toFixed(4) + " 汇率），已超非居民 6 万美元美国遗产税起征点！";
+          } else if (endUsd > 60000) {
+            estateRisk = "⚠️ 初始约 $" + initUsd.toLocaleString("en-US") + " 低于门槛，但 " + years + " 年复利期末达 $" + endUsd.toLocaleString("en-US") + "，将触发非居民 6 万美元美国遗产税！";
+          } else {
+            estateRisk = "初始约 $" + initUsd.toLocaleString("en-US") + "、期末约 $" + endUsd.toLocaleString("en-US") + "（按 " + usdCny.toFixed(4) + " 汇率），均低于 6 万美元起征点";
+          }
+        }
+        return { r: r, estateRisk: estateRisk, finalVal: finalVal, effCagr: effCagr };
       });
       const bestVal = Math.max.apply(null, computed.map(function (x) { return x.finalVal; }));
 
@@ -5829,7 +6262,7 @@
             '<div class="route3-top"><strong>' + x.r.name + "</strong>" + badge + "</div>" +
             '<div class="route3-val">' + fmtWan(x.finalVal) + ' <span class="sec-sub">（折合税后年化 ' + x.effCagr.toFixed(2) + "%）</span></div>" +
             '<div class="sec-sub">年费 ' + (x.r.annualFee * 100).toFixed(2) + "% · 股息税损 " + (x.r.divTaxDrag * 100).toFixed(2) + "%/年 · 入场摩擦/溢价 " + (x.r.entryDrag * 100).toFixed(2) + "%</div>" +
-            '<div class="route3-estate">' + x.r.estateRisk + "</div>" +
+            '<div class="route3-estate">' + x.estateRisk + "</div>" +
             "</div>"
           );
         })
@@ -5899,24 +6332,34 @@
         filterEtfs();
       });
     });
-    if (etfSearch) etfSearch.addEventListener("input", filterEtfs);
+    let causalEtfTimer = 0;
+    if (etfSearch) {
+      etfSearch.addEventListener("input", function () {
+        window.clearTimeout(causalEtfTimer);
+        causalEtfTimer = window.setTimeout(filterEtfs, 60);
+      });
+    }
 
     // A-share core stocks multi-token search + live count & empty state
     const stkSearch = box.querySelector('[data-causal-search="stock"]');
     const stkRows = Array.from(box.querySelectorAll('tr[data-causal-row="stock"]'));
     const stkCountEl = box.querySelector('[data-causal-count="stock"]');
     const stkEmptyEl = box.querySelector('[data-causal-empty="stock"]');
+    let causalStkTimer = 0;
     if (stkSearch) {
       stkSearch.addEventListener("input", function () {
-        const q = (stkSearch.value || "").trim().toLowerCase();
-        let shown = 0;
-        stkRows.forEach(function (tr) {
-          const vis = matchTokens(tr.getAttribute("data-causal-q") || "", q);
-          tr.hidden = !vis;
-          if (vis) shown += 1;
-        });
-        if (stkCountEl) stkCountEl.textContent = "显示 " + shown + " / " + stkRows.length + " 只";
-        if (stkEmptyEl) stkEmptyEl.hidden = shown > 0;
+        window.clearTimeout(causalStkTimer);
+        causalStkTimer = window.setTimeout(function () {
+          const q = (stkSearch.value || "").trim().toLowerCase();
+          let shown = 0;
+          stkRows.forEach(function (tr) {
+            const vis = matchTokens(tr.getAttribute("data-causal-q") || "", q);
+            tr.hidden = !vis;
+            if (vis) shown += 1;
+          });
+          if (stkCountEl) stkCountEl.textContent = "显示 " + shown + " / " + stkRows.length + " 只";
+          if (stkEmptyEl) stkEmptyEl.hidden = shown > 0;
+        }, 60);
       });
     }
   });
@@ -5971,16 +6414,20 @@
       const rows = Array.from(box.querySelectorAll('tr[data-gaa-row="' + group + '"]'));
       const countEl = box.querySelector('[data-gaa-count="' + group + '"]');
       const emptyEl = box.querySelector('[data-gaa-empty="' + group + '"]');
+      let gaaTimer = 0;
       input.addEventListener("input", function () {
-        const q = (input.value || "").trim().toLowerCase();
-        let shown = 0;
-        rows.forEach(function (tr) {
-          const vis = matchGaaTokens(tr.getAttribute("data-gaa-q") || "", q);
-          tr.hidden = !vis;
-          if (vis) shown += 1;
-        });
-        if (countEl) countEl.textContent = "显示 " + shown + " / " + rows.length + " 只";
-        if (emptyEl) emptyEl.hidden = shown > 0;
+        window.clearTimeout(gaaTimer);
+        gaaTimer = window.setTimeout(function () {
+          const q = (input.value || "").trim().toLowerCase();
+          let shown = 0;
+          rows.forEach(function (tr) {
+            const vis = matchGaaTokens(tr.getAttribute("data-gaa-q") || "", q);
+            tr.hidden = !vis;
+            if (vis) shown += 1;
+          });
+          if (countEl) countEl.textContent = "显示 " + shown + " / " + rows.length + " 只";
+          if (emptyEl) emptyEl.hidden = shown > 0;
+        }, 60);
       });
     });
   });

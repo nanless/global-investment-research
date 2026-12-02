@@ -68,5 +68,5 @@ description: Orchestrates the beginner-friendly, institutional-grade pure-web go
 1. **全球多资产 12 支柱投研因子、4 级权威信源、10+1 双语检索模板、班次核查单与深度硬底线总手册**：[../equity-research-editorial-qa/references/master-research-and-sources-playbook.md](../equity-research-editorial-qa/references/master-research-and-sources-playbook.md)
 2. **小白三层编辑宪章、升级版三档词汇、A/B/D/C 画像与买金税制回购详规**：[./references/editorial-charter-and-personas.md](./references/editorial-charter-and-personas.md)
 3. **11 个 `DAILY_*` 组件（含 `DAILY_VISUAL`）JSON Schema、主报告 7 图、双快照与三班次抗阻塞日历契约**：[./references/directives-and-snapshot-schema.md](./references/directives-and-snapshot-schema.md)
-4. **纯网页 6 道门禁词表、`.sn-grid`/`.kpi-strip.cols-4`、640px 矢量防撞引擎与跨月运维**：[./references/7-gates-and-ooxml-engine.md](./references/7-gates-and-ooxml-engine.md)
+4. **纯网页 6 道门禁词表、`.sn-grid`/`.kpi-strip.cols-4`、640px 矢量防撞引擎与跨月运维（沿用旧文件名，内容已为纯网页 6 门禁）**：[./references/7-gates-and-ooxml-engine.md](./references/7-gates-and-ooxml-engine.md)
 5. **统一 10+1（独立 5+1 回退）调研红队操作手册、七大信源、月度归档与 RSI 协议**：[./references/5-plus-1-research-playbook.md](./references/5-plus-1-research-playbook.md)

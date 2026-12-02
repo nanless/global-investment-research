@@ -199,7 +199,7 @@ def fit_ou_credit_spread(spreads_bp: Sequence[float], *, horizon_days: int = 20)
     a = my - b * mx
     theta = a / (1.0 - b)
     kappa = -math.log(b)
-    half_life = math.log(2.0) / kappa if kappa > 1e-9 else float("inf")
+    half_life = math.log(2.0) / kappa if kappa > 1e-9 else 9999.0
 
     residuals = [v - (a + b * u) for u, v in zip(x, y)]
     eps_sd = math.sqrt(sum(r * r for r in residuals) / max(1, len(residuals) - 2))

@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 
-def render_three_route_comparator(*, compact: bool = False) -> str:
+def render_three_route_comparator(*, compact: bool = False, usd_cny: float | None = None) -> str:
     """Render pure client-side 3-route cross-border total cost & estate-tax comparator."""
+    fx_val = float(usd_cny) if isinstance(usd_cny, (int, float)) and 4.0 < float(usd_cny) < 12.0 else 6.6632
     subtitle = (
-        "对比境内 QDII（人民币 10 元起）、离岸美籍 ETF（如 VOO/QQQ）与爱尔兰 UCITS（如 CSPX/IWDA）在真实费率、美股股息预扣税、场内溢价与非居民 6 万美元遗产税红线下的长期净到手差异（纯本地测算零上传）"
+        "对比境内 QDII（人民币 10 元起）、离岸美籍 ETF（如 VOO/QQQ）与爱尔兰 UCITS（欧洲合规低税基金，如 CSPX/IWDA）在真实费率、美股股息预扣税、场内溢价与非居民 6 万美元遗产税红线下的长期净到手差异（纯本地测算零上传）"
     )
+    compact_cls = " route3-compact" if compact else ""
     return (
-        '<section class="route3-card" id="sec-three-route-calc" data-route3-calc="1" aria-label="全球跨境投资三路线成本与税负对比器">'
+        f'<section class="route3-card{compact_cls}" id="sec-three-route-calc" data-route3-calc="1" data-usd-cny="{fx_val:.4f}" aria-label="全球跨境投资三路线成本与税负对比器">'
         '<div class="wcalc-head">'
         '<div><div class="wcalc-title">🌍 全球跨境三路线净收益与税负对比器（QDII vs 美籍 ETF vs 爱尔兰 UCITS）</div>'
         f'<div class="sec-sub">{subtitle}</div></div>'

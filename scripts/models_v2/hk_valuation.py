@@ -118,13 +118,13 @@ def _mispricing_label(score_pct: float) -> str:
     return "明显高估警戒"
 
 
-def _safe_walkforward_cone(bars: list[Any], *, horizon: int) -> dict[str, Any] | None:
-    min_bars = 95 if horizon <= 5 else 115
+def _safe_walkforward_cone(bars: list[Any], *, horizon: int, min_train: int = 60) -> dict[str, Any] | None:
+    min_bars = max(min_train + horizon + 10, 55) if min_train < 60 else (95 if horizon <= 5 else 115)
     if not bars or len(bars) < min_bars:
         return None
     window = bars[-MAX_CONE_BARS:]
     try:
-        return risk_cones.walkforward_conformal_risk_cone(window, horizon=horizon)
+        return risk_cones.walkforward_conformal_risk_cone(window, horizon=horizon, min_train=min_train)
     except (ValueError, ZeroDivisionError):
         return None
 
@@ -1026,7 +1026,7 @@ def _evaluate_75_hk_stocks(
 
         bars = (kl_series.get(f"stk_{ticker}") or {}).get("bars") or []
         cone5 = _apply_factor_to_cone(
-            _safe_walkforward_cone(bars, horizon=5),
+            _safe_walkforward_cone(bars, horizon=5, min_train=45),
             horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"],
         )
 

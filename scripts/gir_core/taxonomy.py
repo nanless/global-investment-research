@@ -13,7 +13,7 @@ class RoleTierSpec:
     channel_ids: tuple[str, ...]
 
 
-# Canonical 4-role-tier × 3-channel symmetric MECE grouping (12 channels total).
+# Canonical 4-role-tier functional grouping (3-4-1-4 across 12 MECE channels); portal cards render a symmetric 4×3 grid.
 ROLE_TIER_SPECS: tuple[RoleTierSpec, ...] = (
     RoleTierSpec(
         tier_id="cash_liquidity",

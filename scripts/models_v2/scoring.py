@@ -83,7 +83,7 @@ def newey_west_se(series: Sequence[float], *, lags: int | None = None) -> tuple[
     n = len(series)
     if n < 3:
         mu = sum(series) / n if n else 0.0
-        return mu, float("nan"), 0.0
+        return mu, 0.0, 0.0
     mu = sum(series) / n
     demeaned = [x - mu for x in series]
     max_lag = int(max(0, min(n - 2, lags if lags is not None else int(4 * (n / 100.0) ** (2.0 / 9.0)))))

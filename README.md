@@ -76,7 +76,7 @@
 | 4 | 债券与债券 ETF | `bonds` | 储蓄国债、超长期特别国债、银行间短融 `511360` 与交易所公司债/科创债 ETF（分别核对年报税项和持有人端规则） |
 | 5 | 公募基金、银行理财与投顾 | `funds_wm` | 真净值理财（终结估值平滑）、纯债/固收+、多资产 ETF-FOF、持牌基金投顾与 2026 销售费改 |
 | 6 | 储蓄型商业保险 | `savings_insurance` | 增额终身寿险、养老年金、分红险（退保现金价值真实 IRR、实现率与前期退保损失穿透） |
-| 7 | 个人养老金与税优账户 | `tax_advantaged_accounts` | 1.2 万/年缴费抵税上限与领取 3% 税率边际盈亏线（边际税率 ≥20% 显著合算）、Y 份额与税优健康险 |
+| 7 | 个人养老金与税优账户 | `tax_advantaged_accounts` | 1.2 万/年缴费税前扣除上限与领取 3% 单独计税（法定边际税率 >3% 即具正向税差，考虑长期锁定期通常 ≥20% 税档更显合算）、Y 份额与税优健康险 |
 | 8 | QDII 跨境基金（场内溢价·直销与支付宝限购）、香港互认与理财通 | `qdii_mrf` | **10 元起普惠跨境渠道（非高净值专属）**：场内高溢价临停预警与溢价-排队盈亏平衡；TA 账户按身份证跨三方合并 vs 官方直销 App/支付宝分轨；互挂 ETF 穿透双层费；美元现汇同占 SAFE 额度；香港互认基金（MRF）分开核对转让差价与分配收益的税制、申赎状态与份额特点；理财通 2.0；2026-08-07 LOF 征求意见稿拟设 `2027-12-31` 退出期限，具体安排查交易所及基金公告 |
 | 9 | 可转债 | `convertible_bonds` | 零门槛 T+0 全市场 `511380`（管理与托管合计 0.20%/年）vs 主体 AA 及以上且评级展望非负面 `511180`（管理与托管合计 0.30%/年）、个券权限、去刚兑违约排雷、强赎 Z 标识与到期税后净兑付比对 |
 | 10 | 公募 REITs 与不动产租金对比 | `c_reits` | 产权类（NOI/出租率/资本化率）vs 特许经营权类（含还本须看中债 IRR）、薄量限价与住宅租售比 |
@@ -354,11 +354,11 @@ global-investment-research/
 │   └── daily/                       # 三市早/午/晚主刊与守望刊、总看板 INDEX、SCORECARD 与 CHANGELOG
 ├── scripts/                         # 零第三方依赖纯网页门户、交互 K 线抓取、双引擎评估、免密钥官源、大库原子补丁、发布与本机实时监测引擎
 │   ├── gir_core/                    # 共享内核（规范 JSON、确定性 .json.gz 透明 CAS、CST 窗口、12 渠道 4 层唯一分类法、统一 PDF 抽取）
-│   ├── providers/                   # 免密钥一级官源适配层（统一 HTTP/限流/脱敏、FRED CSV、Treasury Fiscal Data、LBMA JSON、Cboe 波动率曲面、CFFEX XML）
-│   ├── models_v2/                   # 双引擎量化/非股/宏观评估 v2（严格因果 PIT GJR-HAR+Conformal 风险锥、CRPS/Brier/HAC/DM、PEAD/同步 iNAV TAR、Cholesky Ridge、DNS/CIP/OU/6 套个人精算器、7 因子 FSCI/风险平价）
-│   ├── site_builder/                # 门户模块化渲染包（实时风险锥与相关性面板、全球跨境三路线对比器）
+│   ├── providers/                   # 免密钥一级官源适配层（统一 HTTP/限流/脱敏、FRED CSV、Treasury Fiscal Data、LBMA JSON、Cboe 波动率曲面、CFFEX XML，及 P4/P5 A/港/美/非美基本面、区域溢出与 EIA 回退）
+│   ├── models_v2/                   # 双引擎量化/非股/宏观与全球全资产因果估值 v2（PIT GJR-HAR+Conformal 风险锥、CRPS/Brier/HAC/DM、PEAD/同步 iNAV TAR、Cholesky Ridge、DNS/CIP/OU/6 套个人精算器、7 因子 FSCI/风险平价；P4 六环 52 节点 A 股 4 层因果估值 + P5 美/港/非美卫星/黄金大宗/国债固收与 12 渠道实时评分）
+│   ├── site_builder/                # 门户模块化渲染包（实时风险锥/FSCI 面板、P4 `#sec-ashare-causal`、P5 `#global-all-asset-panel`/`#sec-channels-live-scores` 与三路线跨境对比器）
 │   ├── fetch_kline_data.py          # 480+ 标的静态分片 K 线零依赖抓取器（输出至 equity/state/klines/）
-│   ├── build_site.py                # 静态门户构建器（首页 7 枚宏观条与 3×2 六市驾驶舱/#sec-realtime-eval/#sec-policy-calendar/charts.html/12 独立渠道页/181+ ETF 雷达/231 股/27 对动态持有期 AH/4 输入钱包试算/#wl= 自选 X-Ray/新手视图/记分卡/档案）
+│   ├── build_site.py                # 静态门户构建器（首页 7 枚宏观条与 3×2 六市驾驶舱/完整专业视图与新手 3 分钟视图切换/#sec-realtime-eval/#sec-policy-calendar/charts.html/12 独立渠道页/181+ ETF 雷达/231 股因果估值/27 对动态持有期 AH/4 输入钱包试算/#wl= 自选 X-Ray/记分卡/档案）
 │   ├── svg_geometry.py              # SVG 矢量文本边界框解析与零碰撞/零越界几何校验引擎
 │   ├── visual_widgets.py            # 零依赖 DAILY_VISUAL 640px 矢量信息图引擎（waterfall / bar_compare / anchor_range / flow_chain）
 │   ├── patch_state_dbs.py           # 三库与 policy_calendar 原子合并、账本头插、双轨 RSI 无损追加、月初原子滚存/归档与 --inspect <target> 只读查库工具
@@ -380,7 +380,7 @@ global-investment-research/
 | **顶层编排** | [AGENTS.md](AGENTS.md) | 单仓库三班次节拍、对称 3×2 六大市场驾驶舱、K 线管线、10+1 架构、12 渠道 4 层目录与跨轨硬不变式 |
 | **黄金子轨** | [gold/AGENTS.md](gold/AGENTS.md) · [DAILY_FORMAT_SPEC.md](gold/daily/DAILY_FORMAT_SPEC.md) | 黄金 SSOT 唯一写入权、双快照防撕裂、四步红绿灯、午盘同刻平价与 6 门禁细则 |
 | **权益与多元** | [equity/GEMINI.md](equity/GEMINI.md) · [DAILY_REPORT_SPEC.md](equity/DAILY_REPORT_SPEC.md) | 三市 7 维大盘、多指数优先级、12 渠道与 QDII 规则、181+ 正交标注 ETF、231 股 7 维深研与纯网页排版详规 |
-| **工作区技能** | [黄金出版](.agents/skills/gold-research-publishing/SKILL.md) · [权益出版](.agents/skills/equity-report-publishing/SKILL.md) · [权益审校](.agents/skills/equity-research-editorial-qa/SKILL.md) | 21 图 Schema、三市休市滚存 SOP、10 项发前门禁、双账户与 QDII 税费规则与受控 RSI 盲审 |
+| **工作区技能** | [黄金出版](.agents/skills/gold-research-publishing/SKILL.md) · [权益出版](.agents/skills/equity-report-publishing/SKILL.md) · [权益审校](.agents/skills/equity-research-editorial-qa/SKILL.md) · [中文技术写作](.agents/skills/clear-technical-writing/SKILL.md) | 21 图 Schema、三市休市滚存 SOP、10 项发前门禁、双账户与 QDII 税费规则、初学者可读性标准与受控 RSI 盲审 |
 
 ---
 

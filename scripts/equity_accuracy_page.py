@@ -691,6 +691,9 @@ def render(root):
         '<nav aria-label="准确度检验栏目" class="factor-links">',
     ]
     targets = (
+        ("realtime-eval", "实时风险锥与压力指数"),
+        ("global-all-asset-panel", "全球全资产因果估值"),
+        ("ashare-causal-panel", "A股全景传导引擎"),
         ("challengers", "新旧方法实测"), ("candidate-markets", "各地股指与五日区间"),
         ("candidate-sectors", "查行业"), ("candidate-stocks", "查公司"),
         ("candidate-trials", "查事前登记"), ("driver-sources", "查影响因素与出处"),

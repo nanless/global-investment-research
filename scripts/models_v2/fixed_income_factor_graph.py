@@ -451,24 +451,9 @@ def _load_json_safe(path: Path) -> dict[str, Any]:
 
 
 def _load_latest_edition_inventory(repo_root: Path) -> dict[str, dict[str, Any]]:
-    inv_root = repo_root / "equity" / "state" / "edition_inventory"
-    if not inv_root.is_dir():
-        return {}
-    editions = sorted(p for p in inv_root.iterdir() if p.is_dir())
-    if not editions:
-        return {}
-    latest_dir = editions[-1]
-    ptr = _load_json_safe(latest_dir / "latest.json")
-    sha = str(ptr.get("sha256") or "")
-    if not sha:
-        return {}
-    doc = _load_json_safe(latest_dir / f"{sha}.json")
-    rows = doc.get("rows") or []
-    return {
-        str(r.get("code") or ""): r
-        for r in rows
-        if isinstance(r, dict) and r.get("code")
-    }
+    from .etf_inventory_helper import load_enriched_etf_inventory
+
+    return load_enriched_etf_inventory(repo_root)
 
 
 def _load_latest_non_equity_products(repo_root: Path) -> dict[str, Any]:
@@ -542,7 +527,7 @@ def _parse_channel_text_metrics(mac: dict[str, Any]) -> dict[str, Any]:
     cb_median_price = _extract_first_number(cb_txt, r"转债中位[数价][^0-9]*?(\d+(?:\.\d+)?)")
     if cb_median_price is None:
         cb_median_price = _extract_first_number(cb_txt, r"中位价[^0-9]*?(\d+(?:\.\d+)?)")
-    cb_index_close = _extract_first_number(cb_txt, r"中证转债指数[^0-9]*?(?:收于|报)?\s*(\d+(?:\.\d+)?)\s*点")
+    cb_index_close = _extract_first_number(cb_txt, r"中证转债(?:指数)?[^0-9]*?(?:收于|报|日收)?\s*(\d+(?:\.\d+)?)")
     cb_118064_conv_price = _extract_first_number(cb_txt, r"公告转股价\s*(\d+(?:\.\d+)?)\s*元")
 
     # 4. C-REITs daily turnover (%) & daily volume (100M RMB) strictly anchored to turnover/volume phrases
@@ -1027,8 +1012,8 @@ def extract_fixed_income_signals(
         }
 
     boc_fx_data = ((nep.get("feeds") or {}).get("fx") or {}).get("data") or {}
-    boc_bid = float(_first_not_none(_safe_float(boc_fx_data.get("bid")), 6.6409))
-    boc_ask = float(_first_not_none(_safe_float(boc_fx_data.get("ask")), 6.6688))
+    boc_bid = round(float(_first_not_none(_safe_float(boc_fx_data.get("bid")), 6.6409)), 4)
+    boc_ask = round(float(_first_not_none(_safe_float(boc_fx_data.get("ask")), 6.6688)), 4)
 
     return {
         "as_of_date": as_of_date.isoformat(),

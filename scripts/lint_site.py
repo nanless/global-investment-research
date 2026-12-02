@@ -542,6 +542,9 @@ CORE_HUB_H1_PAGES: frozenset[str] = frozenset(
         "guide.html",
         "scorecard.html",
         "archive.html",
+        "equity-research.html",
+        "equity-accuracy.html",
+        "non-equity-research.html",
     }
 )
 
@@ -1429,7 +1432,7 @@ def _check_published_ah_matrix(
         expected = _build_ah_matrix_payload(
             pairs, [row for row in stocks if isinstance(row, dict)], kline_manifest=manifest,
             hkd_cny_mid=_safe_float(rates.get("hkd_cny_mid")),
-            fx_date=_extract_iso_date(rates.get("cfets_fixing_date") or ""),
+            fx_date=_extract_iso_date(rates.get("hkd_cny_mid_date") or rates.get("cfets_fixing_date") or ""),
             as_of_date=_extract_iso_date(market_state.get("as_of_cst") or ""),
             as_of_cst=str(market_state.get("as_of_cst") or ""),
             edition_id=market_state.get("edition_id"),
@@ -2122,7 +2125,7 @@ def run_gate_s4(
                     f"[S4] {rel_path}:{svg.lineno}: empty <svg></svg> element detected"
                 )
 
-    # Flagship pages: require >= 7 data charts each.
+    # Flagship pages: require >= 7 data charts each and zero broken missing-data placeholders.
     for rel_path, min_charts in FLAGSHIP_MIN_CHARTS.items():
         doc = parsed_htmls.get(rel_path)
         if doc is None:
@@ -2132,6 +2135,10 @@ def run_gate_s4(
             errors.append(
                 f"[S4] {rel_path}: found only {chart_count} data <svg> chart(s) "
                 f"(required >= {min_charts})"
+            )
+        if 'aria-label="本期数据未提供"' in doc.raw_text:
+            errors.append(
+                f"[S4] {rel_path}: contains broken placeholder SVG (aria-label='本期数据未提供')"
             )
 
     # Gold daily latest: >= 2 charts post-cutover (main) or >= 1 (holiday_watch / pre-cutover).
@@ -2880,19 +2887,26 @@ def run_gate_s6(
             errors.append("[S6] equity/state/market_state.json: missing or invalid 'markets' object")
         else:
             if index_doc is not None:
-                # A-Share benchmark (CSI 300 primary).
+                # A-Share benchmark (CSI 300 primary; also allow index_matrix live 000300 on midday runs).
                 a_mkt = markets.get("a_share", {})
                 if isinstance(a_mkt, dict):
                     a_val = a_mkt.get("benchmark_csi300")
+                    a_extras = [
+                        float(row["value"])
+                        for row in (a_mkt.get("index_matrix") or [])
+                        if isinstance(row, dict)
+                        and str(row.get("code") or "") in ("000300", "sh000300")
+                        and isinstance(row.get("value"), (int, float))
+                    ]
                     if a_val is not None:
-                        a_vars = _numeric_variants(float(a_val))
+                        a_vars = _numeric_variants(float(a_val), a_extras)
                         if not _contains_any_number(index_doc.visible_text, a_vars):
                             errors.append(
                                 f"[S6] index.html: missing live A-Share benchmark_csi300={a_val} "
                                 f"(expected one of {a_vars[:6]})"
                             )
 
-                # HK-Stock benchmark (HSI; allow midday HSI if present in live state).
+                # HK-Stock benchmark (HSI; allow midday HSI & index_matrix HSI if present in live state).
                 hk_mkt = markets.get("hk_stock", {})
                 if isinstance(hk_mkt, dict):
                     hk_val = hk_mkt.get("benchmark_hsi")
@@ -2900,6 +2914,12 @@ def run_gate_s6(
                         v
                         for k, v in hk_mkt.items()
                         if k.startswith("midday_") and k.endswith("_hsi") and isinstance(v, (int, float))
+                    ] + [
+                        float(row["value"])
+                        for row in (hk_mkt.get("index_matrix") or [])
+                        if isinstance(row, dict)
+                        and str(row.get("code") or "").upper() == "HSI"
+                        and isinstance(row.get("value"), (int, float))
                     ]
                     if hk_val is not None:
                         hk_vars = _numeric_variants(float(hk_val), hk_extras)
@@ -3327,7 +3347,10 @@ def run_gate_s6(
         )
 
     # 5. Restricted code warning guard across active pages (968118 / 968001 / 00011 must carry ±40-char warning).
-    active_restricted_roots = {"index.html", "charts.html", "channels.html", "etfs.html", "screener.html", "guide.html"}
+    active_restricted_roots = {
+        "index.html", "charts.html", "channels.html", "etfs.html", "screener.html", "guide.html",
+        "equity-research.html", "equity-accuracy.html", "non-equity-research.html",
+    }
     for path, doc in sorted(parsed_htmls.items()):
         if not (
             path in active_restricted_roots
@@ -3338,6 +3361,9 @@ def run_gate_s6(
         vis = doc.visible_text
         rc_hits = 0
         for m_rc in RESTRICTED_CODES_RE.finditer(vis):
+            # Ignore Hang Seng Composite Industry Index codes like 00011.01 .. 00011.13 (not 00011.HK)
+            if m_rc.group(0) == "00011" and re.match(r"^\.\d{2}(?!\d)", vis[m_rc.end():]):
+                continue
             win = vis[max(0, m_rc.start() - 40) : min(len(vis), m_rc.end() + 40)]
             if not RESTRICTED_WARN_RE.search(win):
                 errors.append(
@@ -3347,10 +3373,13 @@ def run_gate_s6(
                 if rc_hits >= 5:
                     break
 
-    # 6. A dated archive preserves its original decisions. Check live pages (incl. guide.html & charts.html) and this edition's dated copies.
+    # 6. A dated archive preserves its original decisions. Check live pages (incl. guide.html, charts.html & research pages) and this edition's dated copies.
     if gold_new_buy_blocked:
         edition_slug = str((gold_snap or {}).get("edition_id", "")).replace("_", "-")
-        live_root_pages = {"index.html", "charts.html", "channels.html", "etfs.html", "screener.html", "scorecard.html", "guide.html"}
+        live_root_pages = {
+            "index.html", "charts.html", "channels.html", "etfs.html", "screener.html",
+            "scorecard.html", "guide.html", "equity-research.html", "equity-accuracy.html", "non-equity-research.html",
+        }
         for path, doc in parsed_htmls.items():
             if (path in live_root_pages
                     or path.startswith(("reports/", "channels/")) or path.endswith("-latest.html")
@@ -3418,6 +3447,16 @@ def run_gate_s6(
                 )
 
     # 10. Policy calendar & core policy briefs check (when equity/state/policy_calendar.json exists).
+    # Verify live P3/P4/P5 real-time evaluation & causal valuation cockpits rendered on full site builds
+    core_kline_path = REPO_ROOT / "equity" / "state" / "klines" / "core.json"
+    if core_kline_path.is_file() and len(parsed_htmls) > 10:
+        for rt_page, rt_req_id in (("index.html", "sec-realtime-eval"), ("equity-accuracy.html", "ashare-causal-panel")):
+            rt_doc = parsed_htmls.get(rt_page)
+            if rt_doc is not None and rt_req_id not in rt_doc.ids:
+                errors.append(
+                    f"[S6] {rt_page}: missing live causal valuation / real-time evaluation section #{rt_req_id}"
+                )
+
     if POLICY_CALENDAR_PATH.is_file() and index_doc is not None:
         if "sec-policy-calendar" not in index_doc.ids:
             errors.append(

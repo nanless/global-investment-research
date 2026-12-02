@@ -209,22 +209,9 @@ def _top_3_causal_drivers(
 
 
 def _load_latest_edition_inventory(repo_root: Path) -> dict[str, dict[str, Any]]:
-    inv_root = repo_root / "equity" / "state" / "edition_inventory"
-    if not inv_root.is_dir():
-        return {}
-    eds = sorted(p for p in inv_root.iterdir() if p.is_dir())
-    if not eds:
-        return {}
-    ptr = _load_json(eds[-1] / "latest.json")
-    sha = str(ptr.get("sha256") or "")
-    if not sha:
-        return {}
-    doc = _load_json(eds[-1] / f"{sha}.json")
-    return {
-        str(r["code"]): r
-        for r in (doc.get("rows") or [])
-        if isinstance(r, dict) and r.get("code")
-    }
+    from .etf_inventory_helper import load_enriched_etf_inventory
+
+    return load_enriched_etf_inventory(repo_root)
 
 
 def _evaluate_live_commodities_from_state(repo_root: Path) -> dict[str, Any]:
@@ -237,12 +224,17 @@ def _evaluate_live_commodities_from_state(repo_root: Path) -> dict[str, Any]:
         returns (skipping roll-jump days when the dominant contract switches!).
       - Passes `inventory_same_week_5y = None` whenever stock history spans `< 3` calendar years.
     """
+    from scripts.gir_core.cas import read_cas_json
+
     nec_dir = repo_root / "equity" / "state" / "non_equity_commodities"
     ptr = _load_json(nec_dir / "latest.json")
     sha = str(ptr.get("sha256") or "")
     if not sha:
         return {}
-    pkt = _load_json(nec_dir / f"{sha}.json")
+    try:
+        pkt = read_cas_json(nec_dir, sha)
+    except (OSError, ValueError):
+        pkt = _load_json(nec_dir / f"{sha}.json")
     shfe_days = pkt.get("shfe") or []
     stock_days = pkt.get("stocks") or []
     cot_map = {
@@ -561,8 +553,8 @@ def evaluate_all_12_channels(
     # -----------------------------------------------------------------------
     # 3. fx_deposits_wm (境内个人外币存款与外币理财) — H1 fix: PURE CIP forward!
     # -----------------------------------------------------------------------
-    boc_bid = float(snap["boc_fx_bid"])
-    boc_ask = float(snap["boc_fx_ask"])
+    boc_bid = round(float(snap["boc_fx_bid"]), 4)
+    boc_ask = round(float(snap["boc_fx_ask"]), 4)
     boc_mid = 0.5 * (boc_bid + boc_ask)
     boc_spread_bp = float(snap["boc_fx_spread_bp"])
     usd_retail_dep_pct = 3.60
@@ -643,7 +635,7 @@ def evaluate_all_12_channels(
             },
         },
         red_line_alerts=[
-            f"中行即期买卖点差高达{boc_spread_bp:.1f}bp（{boc_bid}/{boc_ask}），按纯利率平价锁汇净利差{cip_retail['net_spread_vs_domestic_bp']:+.0f}bp。",
+            f"中行即期买卖点差高达{boc_spread_bp:.1f}bp（{boc_bid:.4f}/{boc_ask:.4f}），按纯利率平价锁汇净利差{cip_retail['net_spread_vs_domestic_bp']:+.0f}bp。",
             "严守外管局5万美元便利化额度与“六不得”合规边界；警惕无大陆存保的外资银行分行。",
         ],
         summary_zh=f"双轨分流：新换汇套息评{new_conv_score:.0f}分（严防汇损与42bp点差），存量美元评{existing_usd_score:.0f}分（限境内法人行50万存保内）。",
@@ -1177,6 +1169,14 @@ def evaluate_all_12_channels(
                 "status": "satellite_near_par",
             })
 
+    near_par_codes = [str(p["code"]) for p in comm_recs if not p.get("gold_bearing")]
+    hi_prem_codes = [
+        f"{p['code']}(+{p['premium_pct']:.2f}%)"
+        for p in comm_blocked
+        if p.get("code") != "161226" and isinstance(p.get("premium_pct"), (int, float)) and p["premium_pct"] > 2.0
+    ]
+    near_txt = f"{'/'.join(near_par_codes)}近零溢价可作小仓非金对冲" if near_par_codes else "暂无满足2%溢价红线的非金ETF"
+    hi_txt = ("；" + "、".join(hi_prem_codes) + "超2%红线暂拦截") if hi_prem_codes else ""
     channels_out["commodity_etfs"] = _finalize_channel(
         "commodity_etfs",
         score=score_comm,
@@ -1200,7 +1200,7 @@ def evaluate_all_12_channels(
             "161226白银LOF与溢价超2%的商品基金严格拦截，严禁追高！",
             "黄金红灯防守期仅限非黄金商品卫星，全组合占比严格封顶5%-10%。",
         ],
-        summary_zh=f"非金卫星分流：159980/159981近零溢价可作小仓对冲；161226({score_161226:.0f}分红灯)与高溢价159985({score_159985:.0f}分)严格拦截。",
+        summary_zh=f"非金卫星分流：{near_txt}{hi_txt}；161226({score_161226:.0f}分红灯)严格拦截。",
     )
 
     # -----------------------------------------------------------------------
