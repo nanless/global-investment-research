@@ -294,11 +294,16 @@ def _mispricing_label(score_pct: float) -> str:
     return "明显高估警戒"
 
 
+STITCHED_HISTORY_YEARS = ("2024", "2025", "2026")
+US_CASH_INDEX_IDS = tuple(row["kline_id"] for row in US_INDICES)
+STITCHED_INDEX_IDS = (*US_CASH_INDEX_IDS, "idx_TWII", "idx_N225")
+
+
 def _load_stitched_index_bars(
     state_dir: Path,
     core_klines: dict[str, Any],
     target_kids: tuple[str, ...],
-    years: tuple[str, ...] = ("2024", "2025", "2026"),
+    years: tuple[str, ...] = STITCHED_HISTORY_YEARS,
 ) -> dict[str, list[list[Any]]]:
     """Stitch multi-year `market_challenger_inputs/` close history with recent OHLC bars from `core.json`.
 
@@ -1796,8 +1801,7 @@ def evaluate_us_panoramic(
     etfs_off_series = etfs_off.get("series") or {}
     etfs_cb_series = etfs_cb.get("series") or {}
 
-    stitch_kids = tuple(row["kline_id"] for row in US_INDICES) + ("idx_TWII", "idx_N225")
-    stitched_bars = _load_stitched_index_bars(state_dir, core_klines, stitch_kids)
+    stitched_bars = _load_stitched_index_bars(state_dir, core_klines, STITCHED_INDEX_IDS)
 
     # Layer B first so GICS sector anchors feed Layer A (8 indices), Layer C (61 ETFs) & Layer D (80 stocks)
     sectors_eval = _evaluate_11_gics_sectors(causal_state, fundamentals, etfs_off_series)

@@ -1,0 +1,101 @@
+from datetime import timedelta
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+
+from scripts import freeze_research_inputs as freeze, us_panoramic_replay as replay
+from scripts.models_v2.us_valuation import evaluate_us_panoramic
+
+
+REPOSITORY = Path(__file__).resolve().parents[1]
+
+
+class USPanoramicReplayTest(TestCase):
+    def test_actual_capture_and_full_replay_use_only_private_archive(self):
+        with TemporaryDirectory() as folder:
+            private = Path(folder) / "private"
+            receipt = replay.capture(REPOSITORY, private)
+            self.assertEqual(replay.capture(REPOSITORY, private), receipt)
+            frozen = json.loads(receipt.read_bytes())
+            stamp = frozen["captured_at"]
+            self.assertEqual(len(frozen["sources"]), 20)
+            self.assertFalse((REPOSITORY / replay.VERSIONS).exists())
+            for cutoff in (frozen["as_of_cst"], (freeze.instant(stamp) - timedelta(microseconds=1)).isoformat()):
+                with self.subTest(cutoff=cutoff), self.assertRaisesRegex(ValueError, "没有完整封存"):
+                    replay.replay(private, cutoff)
+
+            with patch("scripts.providers.us_fundamentals.fetch_sec_companyfacts_live", side_effect=AssertionError("live fetch")):
+                result = replay.replay(private, stamp)
+            subprocess_result = subprocess.run(
+                [sys.executable, "scripts/us_panoramic_replay.py", "replay", "--archive", str(private), "--known-at", stamp],
+                cwd=REPOSITORY, check=True, capture_output=True,
+            )
+            self.assertEqual(freeze.encoded(result), subprocess_result.stdout)
+            base = evaluate_us_panoramic(REPOSITORY, include_live_fetch=False)
+            self.assertEqual({key: result[key] for key in base}, base)
+            self.assertEqual(result["replay_evidence"]["model_cutoff_cst"], frozen["as_of_cst"])
+            self.assertEqual(result["disclosure_coverage"]["unavailable_reasons"], {"HTTP Error 403: Forbidden": 80})
+            etf = result["etf_coverage"]
+            self.assertEqual((len(etf["catalogue_iopv_codes"]), etf["other_iopv_codes_requiring_source_check"]), (11, []))
+
+            live = private / freeze.MARKET_STATE
+            live.write_bytes(b"This stray current state is excluded from the sealed inputs.")
+            self.assertEqual(replay.replay(private, stamp), result)
+            annual_input = next(path for path in frozen["sources"]
+                                if path.startswith("equity/state/annual_valuation_evidence/") and not path.endswith("latest.json"))
+            freeze._model_object_path(private, frozen["sources"][annual_input]).unlink()
+            with self.assertRaisesRegex(FileNotFoundError, "封存对象缺失"):
+                replay.replay(private, stamp)
+
+    def test_cash_early_close_separate_from_vix_and_asian_inputs(self):
+        for symbol, market, row_date, bound in (
+            ("idx_SPX", "us-stock", "2026-11-27", "2026-11-27T13:00:00-05:00"),
+            ("idx_VIX", "us-stock", "2026-11-27", "2026-11-27T13:15:00-05:00"),
+            ("idx_VIX", "us-stock", "2026-12-01", "2026-12-01T16:15:00-05:00"),
+            ("idx_TWII", "tw-stock", "2026-12-02", "2026-12-02T13:33:00+08:00"),
+            ("idx_N225", "jp-stock", "2026-12-02", "2026-12-02T15:30:00+09:00"),
+            ("etf_03096", "hk-stock", "2026-12-24", "2026-12-24T12:10:00+08:00"),
+            ("etf_CSPX", "uk-stock", "2026-12-24", "2026-12-24T12:49:00+00:00"),
+            ("etf_513500", "a-share", "2026-12-02", "2026-12-02T15:00:00+08:00"),
+        ):
+            with self.subTest(symbol=symbol, date=row_date):
+                close = freeze.instant(bound)
+                rows = [[row_date, 100]]
+                with self.assertRaisesRegex(ValueError, f"当地收盘或遇休市 {symbol}"):
+                    replay._check_bar_cutoff(symbol, rows, close - timedelta(microseconds=1), market)
+                replay._check_bar_cutoff(symbol, rows, close, market)
+
+    def test_previous_holidays_remain_ineligible(self):
+        for symbol, market, holiday in (
+            ("idx_SPX", "us-stock", "2026-11-26"),
+            ("idx_SPX", "us-stock", "2024-12-25"),
+            ("idx_TWII", "tw-stock", "2026-01-01"),
+            ("etf_513500", "a-share", "2026-10-05"),
+            ("etf_CSPX", "uk-stock", "2026-04-03"),
+            ("etf_03096", "hk-stock", "2026-10-19"),
+        ):
+            with self.subTest(symbol=symbol, holiday=holiday), self.assertRaisesRegex(ValueError, "休市"):
+                replay._check_bar_cutoff(symbol, [[holiday, 100]], freeze.instant("2026-12-02T18:00:00Z"), market)
+
+    def test_previous_vix_global_holiday_row_retains_its_own_basis(self):
+        rows = [["2026-11-26", 26.80]]
+        with self.assertRaisesRegex(ValueError, "休市"):
+            replay._check_bar_cutoff("idx_VIX", rows, freeze.instant("2026-11-26T16:15:00-05:00"))
+        replay._check_bar_cutoff("idx_VIX", rows, freeze.instant("2026-11-27T00:00:00-05:00"))
+
+    def test_capture_refuses_shared_existing_directory_and_other_git_workspace(self):
+        with TemporaryDirectory() as folder:
+            other = Path(folder)
+            (other / "other-repo").mkdir()
+            (other / "other-repo" / ".git").write_text("gitdir: test-worktree")
+            with self.assertRaisesRegex(ValueError, "Git 工作区外"):
+                replay.capture(REPOSITORY, other / "other-repo" / "private")
+            shared = other / "shared"
+            shared.mkdir()
+            shared.chmod(0o755)
+            with self.assertRaisesRegex(ValueError, "只应允许当前用户访问"):
+                replay.capture(REPOSITORY, shared)

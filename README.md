@@ -224,6 +224,17 @@ python3 scripts/market_accuracy_audit.py replay-us --known-at 2026-12-02T14:45:0
 python3 scripts/us_factor_replay.py --known-at 2026-12-02T17:38:42.948284Z
 ```
 
+美股全景模型可从已封存的本机材料复算指数、行业、基金、个股和原方法的历史检验。先将当前模型依赖封存在仓库外的本机目录，再把收件凭证中的 `captured_at` 交给回放。程序按查询时刻选择已封存版本，结果同时记录原刊计算截点与实际封存时刻。封存内容保留公告失败和基金参考值缺证，原始资料留在指定的本机目录。目录须位于 Git 工作区外，并仅向当前用户开放。港股全景入口使用同一套摘要和时点校验，原有港股清单可继续使用。
+
+```bash
+us_replay_archive="$HOME/.local/share/gir/us-model-archive"
+us_replay_manifest=$(python3 scripts/us_panoramic_replay.py capture --archive "$us_replay_archive")
+us_replay_known_at=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["captured_at"])' "$us_replay_manifest")
+python3 scripts/us_panoramic_replay.py replay --archive "$us_replay_archive" --known-at "$us_replay_known_at"
+```
+
+收盘校验查看模型所用行情的最后一根日线，以及基金收盘报价的实际收件时间。美股与 VIX 使用各自的收盘界线，跨境基金按境内交易所、香港或伦敦挂牌地判定。Cboe 日表的较早记录可能来自美股休市日的全球时段。当日只有日期的记录在休市时等到下一纽约日；早期供应商日线保留原口径。日本与台湾指数使用当地时序。伦敦或台湾仅有日期的行情会等到可能的收盘竞价延长结束。基金净值仍按其单独记录的日期与凭证判断。 [纽交所 2025–2026 年交易日历](https://ir.theice.com/press/news-details/2024/NYSE-Group-Announces-2025-2026-and-2027-Holiday-and-Early-Closings-Calendar/default.aspx) · [纽交所 2024 年交易日历](https://ir.theice.com/press/news-details/2023/NYSE-Group-Announces-2024-2025-and-2026-Holiday-and-Early-Closings-Calendar/default.aspx) · [Cboe VIX 指数方法](https://cdn.cboe.com/resources/indices/governance/Volatility_Index_Methodology_Cboe_Volatility_Index.pdf) · [Cboe 全球时段和节日说明](https://www.cboe.com/document/tech-spec/document/technical-specifications/cboe-options-exchange-245-faq) · [上交所休市安排](https://www.sse.com.cn/disclosure/dealinstruc/closed/) · [港交所现货市场时段](https://www.hkex.com.hk/Services/Trading-hours-and-Severe-Weather-Arrangements/Trading-Hours/Securities-Market?sc_lang=en) · [伦交所 ETP 交易时段](https://www.londonstockexchange.com/en/markets-products/asset-classes/exchange-traded-products/etps-listing/how-to-list-etps) · [台湾证券交易所交易机制](https://www.twse.com.tw/en/products/system/trading.html) · [日本交易所集团收盘时段公告](https://www.jpx.co.jp/english/corporate/news/news-releases/1030/20241105-01.html)
+
 三地年报资料在 `cn_annual_evidence/`、`hk_annual_evidence/`、`annual_valuation_evidence/` 分别保存原件出处、可复查的数字和材料摘要。港股逐交易日核对外汇交易中心人民币中间价、港交所新出的全年业绩或年报、以及股份拆合；出现新文件或缺一项依据的股票列待核。港股以年度原币和目标交易日汇率折算，美国以挂牌股份类别核对发行人年报。纯网页构建用标准库读留存材料；重新自动提取境内年度报告 PDF 时，采集环境需有 PyMuPDF。市场宽度试验用剔除该股后的上涨家数与相对强弱重估概率，在同一批市场日期比较三种方法。
 
 更新到期结果时，先用 `equity_valuation_check.py capture --a-share YYYY-MM-DD --hk-stock YYYY-MM-DD --us-stock YYYY-MM-DD` 取得三地各自已收盘的数据，更新覆盖目标日的市场与行业观察，然后运行 `equity_forward_trial.py settle`。在下一次预测开盘前运行 `equity_forward_trial.py register` 会登记当时材料和概率；已有的首发凭证可逐笔复查。

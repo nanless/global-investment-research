@@ -1183,6 +1183,11 @@ def extract_us_sec_disclosure_shocks(
     return stock_shocks, parsed_log, filtered_noise_log
 
 
+def us_etf_in_scope(code, channel, region):
+    return (code in US_ETF_PROFILES or channel == "离岸美股" or region == "us"
+            or (channel == "爱尔兰UCITS" and region == "global"))
+
+
 def extract_us_etf_inventory_shocks(
     inventory_payload: dict[str, Any] | None,
     etf_universe: list[dict[str, Any]],
@@ -1207,14 +1212,7 @@ def extract_us_etf_inventory_shocks(
             continue
         ch = str(e.get("channel") or "")
         reg = str(e.get("region") or "")
-        # Scope: all 39 离岸美股 + all 10 爱尔兰UCITS (7 US + 3 global/gold USD) + 11 境内QDII US + 03096 HKEX US
-        in_us_scope = (
-            code in US_ETF_PROFILES
-            or ch == "离岸美股"
-            or reg == "us"
-            or (ch == "爱尔兰UCITS" and reg in ("us", "global"))
-        )
-        if not in_us_scope:
+        if not us_etf_in_scope(code, ch, reg):
             continue
 
         inv = inv_by_code.get(code) or {}

@@ -16,6 +16,13 @@ CALENDAR_NOTICE = {
         "NYSE-Group-Announces-2025-2026-and-2027-Holiday-and-Early-Closings-Calendar/default.aspx"
     ),
 }
+CALENDAR_NOTICE_2024 = {
+    "published_date": "2023-11-10",
+    "source_url": (
+        "https://ir.theice.com/press/news-details/2023/"
+        "NYSE-Group-Announces-2024-2025-and-2026-Holiday-and-Early-Closings-Calendar/default.aspx"
+    ),
+}
 MOURNING_NOTICE = {
     "published_date": "2024-12-30",
     "source_url": (
@@ -25,6 +32,10 @@ MOURNING_NOTICE = {
     ),
 }
 CLOSED_DATES = {
+    2024: (
+        "2024-01-01", "2024-01-15", "2024-02-19", "2024-03-29", "2024-05-27",
+        "2024-06-19", "2024-07-04", "2024-09-02", "2024-11-28", "2024-12-25",
+    ),
     2025: (
         "2025-01-01", "2025-01-09", "2025-01-20", "2025-02-17", "2025-04-18", "2025-05-26",
         "2025-06-19", "2025-07-04", "2025-09-01", "2025-11-27", "2025-12-25",
@@ -35,13 +46,14 @@ CLOSED_DATES = {
     ),
 }
 HALF_DAYS = {
+    2024: ("2024-07-03", "2024-11-29", "2024-12-24"),
     2025: ("2025-07-03", "2025-11-28", "2025-12-24"),
     2026: ("2026-11-27", "2026-12-24"),
 }
 NEW_YORK = ZoneInfo("America/New_York")
 
 
-def completed_sessions(start, end, observation_cutoff):
+def completed_sessions(start, end, observation_cutoff, *, close_delay_minutes=0):
     """Enumerate officially scheduled cash closes. NAV publication can occur later."""
     first, last = date.fromisoformat(start), date.fromisoformat(end)
     cutoff = datetime.fromisoformat(observation_cutoff)
@@ -51,7 +63,11 @@ def completed_sessions(start, end, observation_cutoff):
     years = list(range(first.year, last.year + 1))
     if any(year not in CLOSED_DATES for year in years):
         raise ValueError("截点前缺少可核对的美股现金交易日历")
-    notices = [CALENDAR_NOTICE]
+    notices = []
+    if 2024 in years:
+        notices.append(CALENDAR_NOTICE_2024)
+    if last.year > 2024:
+        notices.append(CALENDAR_NOTICE)
     if start <= "2025-01-09" <= end:
         notices.append(MOURNING_NOTICE)
     if any(notice["published_date"] >= known_by for notice in notices):
@@ -64,5 +80,6 @@ def completed_sessions(start, end, observation_cutoff):
     session_days = [(first + timedelta(days=i)).isoformat() for i in range((last - first).days + 1)]
     return [
         day for day in session_days
-        if closing_quote_available(day, "us-stock", observation_cutoff, rules, published_calendars=False)
+        if closing_quote_available(day, "us-stock", observation_cutoff, rules,
+                                   close_delay_minutes=close_delay_minutes, published_calendars=False)
     ], [dict(notice) for notice in notices]

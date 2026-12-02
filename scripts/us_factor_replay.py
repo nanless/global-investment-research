@@ -52,12 +52,6 @@ def replay(root, known_at):
             dest.write_bytes(checked_object_bytes(source))
         result = build_us_active_causal_state(replay_root)
 
-    filings = [row for row in capture["inputs"]["edition_disclosures"]["rows"] if row["key"].startswith("us-stock:")]
-    etfs = result["etf_meta"].values()
-    catalogue_codes = sorted(row["code"] for row in etfs
-                             if (row["iopv_observation"] or {}).get("source_kind") == "catalogue_observation")
-    other_iopv_codes = sorted(row["code"] for row in etfs
-                              if row["iopv_observation"] and row["code"] not in catalogue_codes)
     return {
         "scope": "美股五环冲击子模型，复算封存的新闻、量化、披露和基金目录输入",
         "limits": "经济截点与整组文件实收封存时刻分别记录。校验整组封存对象，取其中八份复算。完整估值、公告的原始披露覆盖和场内同刻净值凭证需另核。",
@@ -66,6 +60,19 @@ def replay(root, known_at):
         "economic_cutoff": result["as_of_cst"],
         "captured_at": capture["captured_at"],
         "source_sha256": {key: hashes[key] for key in paths},
+        **source_coverage(capture["inputs"]["edition_disclosures"], result["etf_meta"].values()),
+        "result_sha256": frozen.digest(frozen.encoded(result)),
+        "model_output": result,
+    }
+
+
+def source_coverage(disclosures, etfs):
+    filings = [row for row in disclosures["rows"] if row["key"].startswith("us-stock:")]
+    catalogue_codes = sorted(row["code"] for row in etfs
+                             if (row["iopv_observation"] or {}).get("source_kind") == "catalogue_observation")
+    other_iopv_codes = sorted(row["code"] for row in etfs
+                              if row["iopv_observation"] and row["code"] not in catalogue_codes)
+    return {
         "disclosure_coverage": {
             "recorded": len(filings),
             "status_counts": dict(Counter(row["status"] for row in filings)),
@@ -82,8 +89,6 @@ def replay(root, known_at):
             "other_iopv_codes_requiring_source_check": other_iopv_codes,
             "limits": "目录里的同刻参考净值只用于重现原模型计算。此封存协议只绑定目录和基金收盘资料，独立同刻成交与参考净值配对凭证需要另外核证。",
         },
-        "result_sha256": frozen.digest(frozen.encoded(result)),
-        "model_output": result,
     }
 
 
