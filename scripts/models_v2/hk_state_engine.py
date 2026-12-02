@@ -1091,6 +1091,26 @@ def build_hk_causal_state(
     hk_fundamentals: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Assemble the complete, deduplicated, strictly causal HK Factor Graph state."""
+    if as_of_override is None:
+        return _build_hk_causal_state(repo_root, extra_news=extra_news, hk_fundamentals=hk_fundamentals)
+    if extra_news is not None or hk_fundamentals is not None:
+        raise ValueError("港股历史回放仅接受已封存的模型输入")
+    if "." in (__package__ or ""):
+        from ..hk_panoramic_replay import frozen_view
+    else:  # pragma: no cover - script-dir top-level import
+        from hk_panoramic_replay import frozen_view
+    with frozen_view(Path(repo_root), as_of_override) as (view, receipt):
+        state = _build_hk_causal_state(view, as_of_override=receipt["model_cutoff_cst"])
+        return {**state, "replay_evidence": receipt}
+
+
+def _build_hk_causal_state(
+    repo_root: Path,
+    *,
+    extra_news: list[dict[str, Any]] | None = None,
+    as_of_override: str | None = None,
+    hk_fundamentals: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     repo = repo_root.resolve()
     state_dir = repo / "equity/state"
 

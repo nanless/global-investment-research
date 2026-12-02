@@ -51,7 +51,7 @@ from .hk_factor_graph import (
     is_delisted_blocked,
     propagate_hk_impulses,
 )
-from .hk_state_engine import build_hk_causal_state
+from .hk_state_engine import _build_hk_causal_state
 if __package__ and "." in __package__:
     from ..providers.hk_fundamentals import (
         fetch_hk_live_bundle,
@@ -1378,11 +1378,31 @@ def evaluate_hk_panoramic(
     dividend_tax_cut_override: bool | None = None,
 ) -> dict[str, Any]:
     """Run the complete 5-layer Hong Kong Equities & Cross-Border HK ETFs valuation & prediction engine."""
+    if as_of_override is None:
+        return _evaluate_hk_panoramic(repo_root, include_backtest, include_live_fetch, extra_news=extra_news,
+                                      dividend_tax_cut_override=dividend_tax_cut_override)
+    if include_live_fetch or extra_news is not None or dividend_tax_cut_override is not None:
+        raise ValueError("港股历史回放仅接受已封存的模型输入")
+    if "." in (__package__ or ""):
+        from ..hk_panoramic_replay import frozen_view
+    else:  # pragma: no cover - script-dir top-level import
+        from hk_panoramic_replay import frozen_view
+    with frozen_view(Path(repo_root), as_of_override) as (view, receipt):
+        result = _evaluate_hk_panoramic(view, include_backtest, False, as_of_override=receipt["model_cutoff_cst"])
+        return {**result, "replay_evidence": receipt}
+
+
+def _evaluate_hk_panoramic(
+    repo_root: Path, include_backtest: bool, include_live_fetch: bool, *,
+    extra_news: list[dict[str, Any]] | None = None,
+    as_of_override: str | None = None,
+    dividend_tax_cut_override: bool | None = None,
+) -> dict[str, Any]:
     repo = Path(repo_root).resolve()
     state_dir = repo / "equity/state"
 
     hk_fundamentals = load_hk_fundamentals_offline(repo, dividend_tax_cut_override=dividend_tax_cut_override)
-    causal_state = build_hk_causal_state(
+    causal_state = _build_hk_causal_state(
         repo,
         extra_news=extra_news,
         as_of_override=as_of_override,
