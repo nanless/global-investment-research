@@ -1,0 +1,61 @@
+from collections import Counter
+from datetime import timedelta
+import gzip
+from hashlib import sha256
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from scripts import commodity_panoramic_replay as pit
+from scripts import freeze_research_inputs as freeze
+from scripts import non_equity_rates as rates
+from scripts.panoramic_archive import Closure, read_receipt
+
+
+class CommodityPanoramicReplayTest(unittest.TestCase):
+    def test_full_real_model_replays_only_when_its_private_capture_exists(self):
+        with TemporaryDirectory() as directory:
+            private = Path(directory).resolve() / "private"
+            receipt_path = pit.capture(pit.ROOT, private)
+            self.assertEqual(private.stat().st_mode & 0o777, 0o700)
+            receipt = read_receipt(receipt_path, pit.MARKET)
+            captured = freeze.instant(receipt["captured_at"])
+            for asof in (receipt["as_of_cst"], (captured - timedelta(microseconds=1)).isoformat()):
+                with self.assertRaisesRegex(ValueError, "没有完整封存"):
+                    pit.replay(private, asof)
+            report = pit.replay(private, captured.isoformat())
+            evidence = report.pop("replay_evidence")
+            self.assertEqual(report, pit.evaluate_commodities_panoramic(pit.ROOT, include_live_fetch=False))
+            self.assertEqual(evidence["model_cutoff_cst"], receipt["as_of_cst"])
+            self.assertEqual(evidence["captured_at"], receipt["captured_at"])
+            self.assertIn("gold/market_calendar.json", evidence["source_sha256"])
+            self.assertEqual(Counter(r["selected_price_input"]["instrument_basis"] for r in report["benchmarks"]),
+                             {"continuous_proxy": 11, "vendor_spot": 3, "exchange": 3})
+            for rel, digest in receipt["sources"].items():
+                self.assertEqual(sha256((pit.ROOT / rel).read_bytes()).hexdigest(), digest)
+            self.assertEqual(pit.capture(pit.ROOT, private), receipt_path)
+
+    def test_rate_fallback_closes_over_exact_compressed_payloads(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            folder = root / rates.DIR
+            (folder / "raw").mkdir(parents=True)
+            (folder / "captures").mkdir()
+            content = b"Date,10 Yr\n01/02/2025,2.00\n"
+            digest = sha256(content).hexdigest()
+            body = gzip.compress(content, mtime=2)
+            gzip_path = folder / "raw" / (digest + ".gz")
+            gzip_path.write_bytes(body)
+            manifest = freeze.encoded({"sources": {"tips": {"sha256": digest}, "other": {"issue": "empty"}}})
+            ref = sha256(manifest).hexdigest()
+            (folder / "captures" / (ref + ".json")).write_bytes(manifest)
+            (folder / "latest.json").write_text(json.dumps({"sha256": ref}))
+            clock = freeze.instant("2026-12-03T03:25:00+08:00")
+            closed = Closure(root, clock, "test")
+            pit._rate_archive(closed, folder)
+            self.assertEqual(len(closed.files), 3)
+            self.assertEqual(closed.files[gzip_path.relative_to(root).as_posix()], body)
+            gzip_path.write_bytes(gzip.compress(content.replace(b"2.00", b"3.00"), mtime=2))
+            with self.assertRaisesRegex(ValueError, "摘要不匹配"):
+                pit._rate_archive(Closure(root, clock, "test"), folder)

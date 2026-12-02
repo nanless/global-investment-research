@@ -1,0 +1,164 @@
+"""Capture and replay the exact local inputs of the gold and commodity model."""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime
+import gzip
+import json
+from pathlib import Path
+import re
+import sys
+
+if __package__:
+    from . import freeze_research_inputs as freeze, non_equity_rates as rates, panoramic_archive as archive
+    from .gir_core.cas import cas_path, validate_sha256
+    from .models_v2.commodity_valuation import evaluate_commodities_panoramic
+    from .providers.eia_fallback import archived_real_yield_points
+    from .us_factor_replay import block_network
+else:
+    import freeze_research_inputs as freeze
+    import non_equity_rates as rates
+    import panoramic_archive as archive
+    from gir_core.cas import cas_path, validate_sha256
+    from models_v2.commodity_valuation import evaluate_commodities_panoramic
+    from providers.eia_fallback import archived_real_yield_points
+    from us_factor_replay import block_network
+
+
+ROOT = Path(__file__).resolve().parents[1]
+STATE = freeze.STATE
+VERSIONS = freeze.FOLDER / "commodity_model_versions"
+MARKET = "黄金与大宗"
+COMMODITIES = STATE / "non_equity_commodities"
+CORE = {
+    key: freeze.MODEL_FILES[key] for key in (
+        "market_state", "gold_snapshot", "policy_calendar", "etf_universe", "core_klines", "deep_dossiers",
+    )
+} | {
+    "etf_onshore_klines": STATE / "klines/etfs_onshore.json",
+    "etf_offshore_klines": STATE / "klines/etfs_offshore.json",
+    "gold_calendar": Path("gold/market_calendar.json"),
+}
+
+
+def _cas(snapshot, folder, digest):
+    path = cas_path(folder, digest)
+    if path is None:
+        raise FileNotFoundError(f"{MARKET}模型缺少引用对象 {folder.relative_to(snapshot.root)}/{digest}")
+    return snapshot.source_file(path)
+
+
+def _supplement(snapshot, folder):
+    """Keep all candidates when the live selector ranks the directory."""
+    if not folder.is_dir():
+        return
+    pointer = folder / "latest.json"
+    if pointer.is_file():
+        _cas(snapshot, folder, snapshot.read(pointer)["sha256"])
+        return
+    for path in sorted(folder.iterdir()):
+        if path.name.endswith((".json", ".json.gz")):
+            if not re.fullmatch(r"[a-f0-9]{64}\.json(?:\.gz)?", path.name):
+                raise ValueError(f"{MARKET}模型补充输入没有有效摘要 {path.name}")
+            snapshot.source_file(path)
+
+
+def _rate_archive(snapshot, folder):
+    pointer = snapshot.read(folder / "latest.json")
+    manifest = snapshot.source(folder / "captures", pointer["sha256"], allow_gzip=False)
+    for source in manifest["sources"].values():
+        if "issue" in source:
+            continue
+        digest = validate_sha256(source["sha256"])
+        raw = snapshot.bytes(folder / "raw" / (digest + ".gz"))
+        if freeze.digest(gzip.decompress(raw)) != digest:
+            raise ValueError("实际利率回退的原始资料摘要不匹配")
+
+
+def _objects(root, at):
+    snapshot = archive.Closure(root, at, MARKET)
+    core = {key: snapshot.read(root / relative) for key, relative in CORE.items()}
+    market = core["market_state"]
+    edition = market["edition_id"]
+    freeze.manifest_path(edition)
+    for key, data in core.items():
+        if data.get("edition_id") not in (None, edition) or not freeze._model_input_visible(key, data, at):
+            raise ValueError(f"{MARKET}模型输入期号不符或超出封存时刻 {key}")
+    gold_at = datetime.strptime(core["gold_snapshot"]["as_of_short"], "%Y-%m-%d %H:%M").replace(tzinfo=freeze.CST)
+    if gold_at > at:
+        raise ValueError("黄金快照晚于实际封存")
+
+    folder = root / COMMODITIES
+    pointer = snapshot.read(folder / "latest.json")
+    commodity = _cas(snapshot, folder, pointer["sha256"])
+    if commodity["captured_at"] != pointer["captured_at"]:
+        raise ValueError("大宗清单与引用资料收件时刻不符")
+    for subfolder in ("institutions", "retail"):
+        _supplement(snapshot, folder / subfolder)
+
+    inventory = root / STATE / "edition_inventory" / edition
+    if (inventory / "latest.json").is_file():
+        metadata = _cas(snapshot, inventory, snapshot.read(inventory / "latest.json")["sha256"])
+        if metadata["edition"] != edition:
+            raise ValueError("基金收件期号与模型不符")
+
+    indicators = {r.get("id"): r for r in commodity["indicators"] if isinstance(r, dict)}
+    if len(archived_real_yield_points(indicators.get("real_yield") or {})) < 20:
+        rates_dir = root / rates.DIR
+        if (rates_dir / "latest.json").is_file():
+            _rate_archive(snapshot, rates_dir)
+    return edition, market["as_of_cst"], snapshot.files
+
+
+def capture(root, private):
+    return archive.private_capture(root, private, VERSIONS, MARKET, _objects)
+
+
+def _late_file_clocks(view, evidence):
+    cutoff = freeze.instant(evidence["edition_cutoff"])
+    late = {}
+    for name in evidence["source_sha256"]:
+        if not name.endswith((".json", ".json.gz")):
+            continue
+        body = (view / name).read_bytes()
+        data = json.loads(gzip.decompress(body) if name.endswith(".gz") else body)
+        clocks = {k: v for k, v in data.items() if k in archive.ACQUISITION_CLOCKS and v and freeze.instant(v) > cutoff}
+        if clocks:
+            late[name] = clocks
+    return late
+
+
+def replay(private, known_at):
+    with archive.frozen_view(private, known_at, VERSIONS, MARKET, _objects) as (view, evidence):
+        result = evaluate_commodities_panoramic(view, include_backtest=True, include_live_fetch=False)
+        evidence["model_cutoff_cst"] = evidence["edition_cutoff"]
+        evidence["gold_snapshot_cutoff"] = result["as_of_short"]
+        evidence["late_file_clocks"] = _late_file_clocks(view, evidence)
+        evidence["limits"] = [
+            "按原计算口径重放私有资料，项目获得完整本地版本的时间见实际封存。",
+            "日线分片的生成时刻与原盘口收件及最后结算各有不同口径。主连续期货沿用分发商滚动序列。",
+            "封存校验本地字节和留存时钟。缺逐笔凭证的字段仍待核，原始行情授权未由封存认证。",
+        ]
+        return {**result, "replay_evidence": evidence}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=("capture", "replay"))
+    parser.add_argument("--root", type=Path, help="Source checkout for the actual capture.")
+    parser.add_argument("--archive", type=Path, required=True, help="Private local archive outside Git.")
+    parser.add_argument("--known-at", help="Replay availability cutoff with an explicit timezone.")
+    args = parser.parse_args(argv)
+    sys.addaudithook(block_network)
+    if args.mode == "capture":
+        if args.known_at is not None:
+            parser.error("capture uses the actual acquisition clock")
+        print(capture(args.root or ROOT, args.archive))
+        return
+    if not args.known_at or args.root is not None:
+        parser.error("replay requires --known-at and only uses --archive")
+    print(freeze.encoded(replay(args.archive, args.known_at)).decode(), end="")
+
+
+if __name__ == "__main__":
+    main()

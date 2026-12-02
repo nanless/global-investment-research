@@ -1051,6 +1051,20 @@ def compute_seasonal_inventory_analytics(
     }
 
 
+def archived_real_yield_points(indicator, *, max_date=None):
+    """Load the retained real yield points before applying any fallback."""
+    real_yield_map: dict[str, float] = {}
+    for r in indicator.get("points") or []:
+        if isinstance(r, list) and len(r) >= 2:
+            day = str(r[0])[:10]
+            if max_date is not None and day > max_date:
+                continue
+            v = _safe_float(r[1])
+            if v is not None:
+                real_yield_map[day] = v
+    return real_yield_map
+
+
 def load_commodity_archive(
     repo_root: Path,
     *,
@@ -1099,16 +1113,7 @@ def load_commodity_archive(
     oil_inv = compute_seasonal_inventory_analytics(oil_inv_pts, max_date=max_date) if oil_inv_pts else None
     oil_inv_issue = oil_inv_ind.get("issue")
 
-    real_yield_ind = ind_by_id.get("real_yield") or {}
-    real_yield_map: dict[str, float] = {}
-    for r in real_yield_ind.get("points") or []:
-        if isinstance(r, list) and len(r) >= 2:
-            day = str(r[0])[:10]
-            if max_date is not None and day > max_date:
-                continue
-            v = _safe_float(r[1])
-            if v is not None:
-                real_yield_map[day] = v
+    real_yield_map = archived_real_yield_points(ind_by_id.get("real_yield") or {}, max_date=max_date)
     # Fallback 1: non_equity_rates verified US Treasury 10Y TIPS curve (daily CSV archive)
     if len(real_yield_map) < 20:
         try:
