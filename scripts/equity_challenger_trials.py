@@ -589,8 +589,20 @@ def check(root=ROOT):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("refresh", "check", "check-all", "news-trial"))
+    parser.add_argument("action", choices=("refresh", "check", "check-all", "news-trial", "review-news"))
+    parser.add_argument("--case", type=Path, help="private prepared announcement case for review-news")
+    parser.add_argument("--receipt", type=Path, help="original issuer response receipt for review-news")
+    parser.add_argument("--raw", type=Path, help="original issuer HTML for review-news")
     args = parser.parse_args()
+    if args.action == "review-news":
+        if not all((args.case, args.receipt, args.raw)):
+            parser.error("review-news requires --case, --receipt and --raw")
+        preflight = import_module(".stock_news_preflight", __package__) if __package__ else import_module("stock_news_preflight")
+        result = preflight.read(ROOT, args.case, args.receipt, args.raw, datetime.now(UTC))
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        raise SystemExit(0)
+    if any((args.case, args.receipt, args.raw)):
+        parser.error("--case, --receipt and --raw require review-news")
     if args.action == "news-trial":
         supplement = import_module(".stock_news_supplement", __package__) if __package__ else import_module("stock_news_supplement")
         print(json.dumps(supplement.report(ROOT), ensure_ascii=False, indent=2))
