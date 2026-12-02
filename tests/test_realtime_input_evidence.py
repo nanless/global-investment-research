@@ -13,6 +13,7 @@ from scripts.fund_observations import premium_observation, selected_premium_evid
 from scripts.models_v2 import method_cards
 from scripts.models_v2.cb_reit_input_evidence import quote_input, verified_product_packet
 from scripts.models_v2.fixed_income_valuation import _curve_input_row, evaluate_fixed_income_panoramic
+from scripts.providers.eia_fallback import _benchmark_archive_point, _read_cas_payload, stitch_benchmark_ohlcv
 from scripts.site_builder.realtime_eval_panel import render_realtime_eval_panel
 
 
@@ -177,6 +178,39 @@ class RealtimeInputEvidenceTests(unittest.TestCase):
         fake["feeds"][symbol] = {**feed, "raw_sha256": "0" * 64}
         self.assertEqual(quote_input(fake, symbol, market_price, True, receipt.isoformat())["basis"], "quote_unverified")
 
+    def test_commodity_stitch_origin_and_exchange_receipt_are_distinct(self):
+        previous, today = "2026-12-01", "2026-12-02"
+        older_pairs = [[previous, 301], [today, 300], None]
+        core = [[today, 300, 300, 300, 300], [previous, None, 301, 301, 301]]
+        origins = {}
+        bars = stitch_benchmark_ohlcv(older_pairs, core, selected_origins=origins)
+        self.assertEqual([bar[4] for bar in bars], [301, 300])
+        self.assertEqual(origins, {previous: "archive", today: "core"})
+
+        cutoff = today + "T18:33:00+08:00"
+        archive = {"captured_at": today + "T18:10:30+08:00", "archive_sha256": "1" * 64}
+        source = {"pairs": older_pairs, "received_at": today + "T18:10:00+08:00",
+                  "source_sha256": "2" * 64, "url": "https://www.sge.com.cn/graph/Dailyhq?instid=Au99.99"}
+        point = _benchmark_archive_point(archive, "cmd_Au9999", source, today, cutoff)
+        self.assertTrue(point["official_exchange_receipt"])
+        wrong_series = _benchmark_archive_point(archive, "cmd_AuTD", source, today, cutoff)
+        self.assertTrue(wrong_series["known_by_cutoff"])
+        self.assertFalse(wrong_series["official_exchange_receipt"])
+        late = _benchmark_archive_point(archive, "cmd_Au9999", source, today, today + "T18:00:00+08:00")
+        self.assertFalse(late["known_by_cutoff"])
+        premature = _benchmark_archive_point(
+            archive, "cmd_Au9999", {**source, "received_at": previous + "T18:10:00+08:00"}, today, cutoff,
+        )
+        self.assertFalse(premature["known_by_cutoff"])
+        self.assertIsNone(_benchmark_archive_point(archive, "cmd_Au9999", source, "2026-12-03", cutoff))
+
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            digest = "3" * 64
+            (folder / (digest + ".json")).write_text("{}")
+            with self.assertRaises(ValueError):
+                _read_cas_payload(folder, digest)
+
     def test_live_shared_inputs_and_stress_evidence_render_at_normal_entry(self):
         report = runtime.run_evaluation(ROOT, include_backtest=False)
         for path, expected in report["shared_input_sha256"].items():
@@ -221,7 +255,19 @@ class RealtimeInputEvidenceTests(unittest.TestCase):
         self.assertEqual((reit_cash["role"], reit_cash["basis"]), ("comparison", "model_constant"))
         self.assertEqual(reit_cash["value"], layer4["c_reits"]["property_rights_model"]["live_180901_declared_dist_per_1000u_rmb"])
 
+        benchmarks = tracks["commodities_panoramic"]["benchmarks"]
+        by_id = {row["id"]: row for row in benchmarks}
+        for family, count in (("precious", 10), ("commodities", 7)):
+            self.assertEqual(cards[family]["denominator"], count)
+            for row in cards[family]["rows"]:
+                used = by_id[row["benchmark_id"]]
+                self.assertEqual(round(row["value"], 4), used["last_close"])
+                self.assertEqual(row["observed_on"], used["as_of"])
+                if row["basis"] == "core":
+                    self.assertFalse(row.get("selected_receipt"))
+
         html = render_realtime_eval_panel(report)
+        self.assertIn("基准末档计算取值中直接采用且有截点前收件的交易所报价", html)
         self.assertIn("美股跨境模型中有截点前成对凭证的境内 QDII 折溢价", html)
         self.assertIn("官表实收到件（北京）", html)
         self.assertIn("可转债与公募 REITs 样本计算字段中有截点前原始行情凭证", html)

@@ -926,7 +926,7 @@ def build_commodity_causal_state(
 
     inventory_by_code = load_commodity_edition_inventory(repo, edition_id, news_cutoff) if not is_historical_replay else {}
     stitched = build_stitched_commodity_universe(
-        repo, core_klines=core_klines, include_live_fetch=include_live_fetch, max_date=max_date_iso
+        repo, core_klines=core_klines, include_live_fetch=include_live_fetch, max_date=max_date_iso, cutoff=news_cutoff
     )
     archive = stitched["archive"]
     stitched_bm = stitched["stitched_benchmarks"]

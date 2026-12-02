@@ -217,6 +217,32 @@ def _render_card_coverage(family, evidence):
                             _esc(f'{row["value"]:g} {row["unit"]}'), _esc(description),
                             _esc("；".join(dates) or "待核"), cite))
         return table(("字段", "用途", "取值", "依据", "时间（北京）", "原址"), entries)
+    if family in {"precious", "commodities"} and rows:
+        identities = {"exchange": "交易所品种", "vendor_spot": "分发商现货", "continuous_proxy": "连续期货"}
+        basis_labels = {"core": "核心日线分片", "archive": "规范化行情存档", "missing": "待核"}
+        entries = []
+        for row in rows:
+            source = row.get("selected_receipt") or {}
+            comparison = row.get("comparison_point") or {}
+            receipt = source.get("received_at")
+            selected = basis_labels[row["basis"]]
+            if row.get("series_written_at"):
+                selected += f'，分片生成 {_known_time(row["series_written_at"])}'
+            if receipt:
+                selected += f'，源实收 {_known_time(receipt)}'
+                if not source.get("known_by_cutoff"):
+                    selected += "，截点前待核"
+            compared = "同日归档待核"
+            if comparison:
+                compared = ("同日同值 " if comparison["same_value"] else "同日值不同 ") + _known_time(comparison.get("received_at"))
+                if not comparison.get("known_by_cutoff"):
+                    compared += "，截点前待核"
+            url = source.get("source") or comparison.get("source")
+            cite = f'<a href="{_esc(url)}">来源</a>' if isinstance(url, str) and url.startswith("https://") else ""
+            value = f'{row["value"]:g} {row["unit"]}' if row["value"] is not None else "待核"
+            entries.append((_esc(row["name"]), _esc(identities[row["instrument_basis"]]), _esc(value),
+                            _esc(row.get("observed_on") or "待核"), _esc(selected), _esc(compared), cite))
+        return table(("基准", "价格口径", "模型末档", "观察日", "所选来源（北京）", "归档对照（北京）", "原址"), entries)
     return ""
 
 

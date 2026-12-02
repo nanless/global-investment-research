@@ -75,6 +75,8 @@ def _file_signatures(module, captured):
         relative.update({"run_realtime_evaluation.py", "gir_core/observations.py"})
     if module in {"global_all_assets", "us_valuation"}:
         relative.add("fund_observations.py")
+    if module == "commodity_valuation":
+        relative.add("providers/eia_fallback.py")
     if module == "fixed_income_valuation":
         relative.update({"non_equity_credit.py", "non_equity_rates.py", "non_equity_products.py"})
     files = {}
@@ -183,6 +185,32 @@ def _coverage_data(panoramic, tracks, market_state, stress):
             "notes": [f"计算字段限于转债指数、个券定价和公募 REITs 的指数及产权试算。"
                       f"另有 {len(comparators)} 项展示参考，其中 {checked_comparators} 项有截点前原始行情凭证。"
                       "公告日期、行情观察时刻、收件时刻和分片生成时刻分别记录。"],
+        }
+    benchmarks = (tracks.get("commodities_panoramic") or {}).get("benchmarks") or []
+    for family, precious in (("precious", True), ("commodities", False)):
+        rows = [
+            {"benchmark_id": row["id"], "name": row["name_zh"], "unit": row["unit"], **row["selected_price_input"]}
+            for row in benchmarks
+            if bool(row.get("complex") in {"gold", "silver_pgm"}) == precious and row.get("selected_price_input")
+        ]
+        if not rows:
+            continue
+        official = sum(
+            bool((row.get("selected_receipt") or {}).get("official_exchange_receipt"))
+            for row in rows
+        )
+        archive = sum(bool((row.get("selected_receipt") or {}).get("known_by_cutoff")) for row in rows)
+        same_value = sum(
+            bool((point := row.get("comparison_point") or {}).get("known_by_cutoff") and point.get("same_value"))
+            for row in rows
+        )
+        coverage[family] = {
+            "label": "基准末档计算取值中直接采用且有截点前收件的交易所报价",
+            "observed": official, "denominator": len(rows), "rows": rows,
+            "notes": [f"本项核对模型选用的基准日线末档。"
+                      f"各来源合计有截点前到件的实际入模末档 {archive} 项，"
+                      f"另有 {same_value} 项在分开保存的存档中可见同日同值。"
+                      "行情分片通常只留生成时刻。交易所原品种、分发商现货和连续期货各列口径。"],
         }
     regional = (tracks.get("global_satellites_panoramic") or {}).get("indices") or []
     for family, regions in (("jp_europe", {"jp", "eu"}), ("asia_other", {"tw", "kr", "in", "sa"})):

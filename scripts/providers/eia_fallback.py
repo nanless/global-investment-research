@@ -21,7 +21,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import nullcontext
 import csv
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 import gzip
 from html.parser import HTMLParser
 from io import BytesIO, StringIO
@@ -31,16 +31,19 @@ from pathlib import Path
 import re
 import struct
 from typing import Any, Sequence
+from urllib.parse import parse_qs, urlsplit
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
 from . import fred
 from .http import fetch_bytes
 
-try:
+if __package__ and "." in __package__:
     from ..gir_core.cas import read_cas_json
-except ImportError:  # pragma: no cover
-    read_cas_json = None  # type: ignore[assignment]
+    from ..gir_core.observations import available_by
+else:  # script-dir top-level import
+    from gir_core.cas import read_cas_json
+    from gir_core.observations import available_by
 
 try:
     from ..state_transaction import state_read_lock
@@ -782,16 +785,7 @@ def fetch_eia_wpsr_bundle(
 # ---------------------------------------------------------------------------
 
 def _read_cas_payload(folder: Path, sha: str) -> dict[str, Any]:
-    """Read CAS `.json.gz` or `.json` cleanly via `gir_core.cas` with direct fallback."""
-    if read_cas_json is not None:
-        return dict(read_cas_json(folder, sha))
-    gz_p = folder / f"{sha}.json.gz"
-    raw_p = folder / f"{sha}.json"
-    if gz_p.is_file():
-        return json.loads(gzip.decompress(gz_p.read_bytes()).decode("utf-8"))
-    if raw_p.is_file():
-        return json.loads(raw_p.read_text(encoding="utf-8"))
-    raise FileNotFoundError(f"Missing CAS file for {sha} in {folder}")
+    return dict(read_cas_json(folder, sha))
 
 
 def _load_latest_subdir_json(
@@ -1220,6 +1214,7 @@ def stitch_benchmark_ohlcv(
     *,
     max_date: str | None = None,
     allow_nonpositive: bool = False,
+    selected_origins: dict[str, str] | None = None,
 ) -> list[list[Any]]:
     """Stitch 520-day close archive with 150-day OHLCV bars (core OHLCV overrides overlapping dates)."""
     merged: dict[str, list[Any]] = {}
@@ -1233,6 +1228,8 @@ def stitch_benchmark_ohlcv(
         if c is None or not math.isfinite(c) or (not allow_nonpositive and c <= 0):
             continue
         merged[day] = [day, c, c, c, c, 0]
+        if selected_origins is not None:
+            selected_origins[day] = "archive"
 
     for bar in core_bars or []:
         if not isinstance(bar, (list, tuple)) or len(bar) < 5:
@@ -1248,8 +1245,42 @@ def stitch_benchmark_ohlcv(
             continue
         vol = _safe_float(bar[5]) if len(bar) >= 6 else 0.0
         merged[day] = [day, o, max(h, o, c), min(l, o, c), c, vol if vol is not None else 0.0]
+        if selected_origins is not None:
+            selected_origins[day] = "core"
 
     return [merged[d] for d in sorted(merged)]
+
+
+_SGE_BENCHMARKS = {"cmd_Au9999": "Au99.99", "cmd_AuTD": "Au(T+D)", "cmd_AgTD": "Ag(T+D)"}
+
+
+def _benchmark_archive_point(archive, kid, record, day, cutoff):
+    value = next((_safe_float(pair[1]) for pair in record.get("pairs") or []
+                  if isinstance(pair, (list, tuple)) and len(pair) >= 2 and pair[0] == day), None)
+    if value is None:
+        return None
+    point = {"value": value, "observed_on": day, "source": record.get("url"),
+             "received_at": record.get("received_at"), "source_sha256": record.get("source_sha256"),
+             "archive_sha256": archive.get("archive_sha256"), "archive_written_at": archive.get("captured_at")}
+    try:
+        receipt = datetime.fromisoformat(point["received_at"])
+        captured = datetime.fromisoformat(point["archive_written_at"])
+        url = urlsplit(point["source"])
+        has_receipt = (
+            not record.get("issue") and receipt <= captured and date.fromisoformat(day) <= receipt.date()
+            and re.fullmatch(r"[0-9a-f]{64}", point["source_sha256"])
+            and url.scheme == "https" and bool(url.hostname) and not url.username and not url.password
+            and available_by(cutoff, received_at=receipt)
+        )
+    except (KeyError, TypeError, ValueError, AttributeError):
+        has_receipt = False
+    point["known_by_cutoff"] = bool(has_receipt)
+    point["official_exchange_receipt"] = bool(
+        has_receipt and kid in _SGE_BENCHMARKS and url.hostname == "www.sge.com.cn"
+        and url.path == "/graph/Dailyhq" and parse_qs(url.query).get("instid") == [_SGE_BENCHMARKS[kid]]
+    )
+    # This archive retains a normalized point and the source response digest.
+    return point
 
 
 def build_stitched_commodity_universe(
@@ -1258,6 +1289,7 @@ def build_stitched_commodity_universe(
     core_klines: dict[str, Any] | None = None,
     include_live_fetch: bool = False,
     max_date: str | None = None,
+    cutoff: str | None = None,
 ) -> dict[str, Any]:
     """Build the unified 520d+150d stitched benchmark universe + archive analytics + EIA fallback status."""
     repo = Path(repo_root).resolve()
@@ -1273,11 +1305,30 @@ def build_stitched_commodity_universe(
 
     stitched_benchmarks: dict[str, list[list[Any]]] = {}
     stitch_stats: dict[str, dict[str, Any]] = {}
+    selected_last = {}
     for kid in BENCHMARK_17_IDS:
-        nec_pairs = (daily.get(kid) or {}).get("pairs") or []
-        core_bars = (core_series.get(kid) or {}).get("bars") or []
-        bars = stitch_benchmark_ohlcv(nec_pairs, core_bars, max_date=max_date)
+        daily_record = daily.get(kid) or {}
+        core_record = core_series.get(kid) or {}
+        nec_pairs = daily_record.get("pairs") or []
+        core_bars = core_record.get("bars") or []
+        selected_origins = {}
+        bars = stitch_benchmark_ohlcv(nec_pairs, core_bars, max_date=max_date, selected_origins=selected_origins)
         stitched_benchmarks[kid] = bars
+        if bars:
+            day, value = bars[-1][0], bars[-1][4]
+            basis = selected_origins[day]
+            selected = {"basis": basis, "observed_on": day, "value": value}
+            archive_point = _benchmark_archive_point(archive, kid, daily_record, day, cutoff)
+            if basis == "core":
+                selected["series_written_at"] = (core_klines or {}).get("generated_at_cst")
+                selected["provider"] = core_record.get("provider")
+                if archive_point:
+                    selected["comparison_point"] = {**archive_point, "same_value": archive_point["value"] == value}
+            elif archive_point:
+                selected["selected_receipt"] = archive_point
+            selected_last[kid] = selected
+        else:
+            selected_last[kid] = {"basis": "missing", "value": None}
         stitch_stats[kid] = {
             "total_bars": len(bars),
             "nec_close_bars": len(nec_pairs),
@@ -1315,6 +1366,7 @@ def build_stitched_commodity_universe(
         "archive": archive,
         "stitched_benchmarks": stitched_benchmarks,
         "stitch_stats": stitch_stats,
+        "selected_last": selected_last,
         "aux_series": aux_series,
         "eia_fallback": eia_fallback,
     }

@@ -820,6 +820,7 @@ def _evaluate_17_benchmarks(
     """Evaluate all 17 commodity benchmarks with non-double-counted anchors + 520d conformal cones."""
     snap = state["_gold_snap"]
     stitched_bm = state["_stitched"]["stitched_benchmarks"]
+    selected_last = state["_stitched"].get("selected_last") or {}
     archive = state["_stitched"]["archive"]
     shfe_curves = (archive.get("shfe_curves") or {}).get("latest") or {}
     shfe_wh = (archive.get("shfe_warehouses") or {}).get("latest") or {}
@@ -979,6 +980,14 @@ def _evaluate_17_benchmarks(
             "action_status_zh": GOLD_LOCKED_ACTION_ZH if is_locked else _mispricing_label(adj_m),
             "last_close": stats.get("last"),
             "as_of": stats.get("as_of"),
+            "selected_price_input": {
+                **(selected_last.get(bid) or {"basis": "missing", "value": None}),
+                "instrument_basis": (
+                    "exchange" if bid in ("cmd_Au9999", "cmd_AuTD", "cmd_AgTD")
+                    else "vendor_spot" if bid in ("cmd_XAU", "cmd_XAG", "cmd_XPT")
+                    else "continuous_proxy"
+                ),
+            },
             "bars_stitched": stats.get("n"),
             "chg_1d_pct": stats.get("chg_1d_pct"),
             "ret_20d_pct": stats.get("ret_20d_pct"),
