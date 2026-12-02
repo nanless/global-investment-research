@@ -40,6 +40,7 @@ class REITDistributableHistoryTests(unittest.TestCase):
         self.assertIsNone(history.compare(self.rows["reprint-2025"], result))
         self.assertIsNone(history.compare(projection, self.rows["paid-calendar-2025"]))
         self.assertIsNone(history.compare(projection, {**result, "currency": "HKD"}))
+        self.assertIsNone(history.compare({**projection, "currency": "HKD"}, {**result, "currency": "HKD"}))
         self.assertIsNone(history.compare(projection, {**result, "fund_units": 400_000_000}))
 
     def test_paid_amount_does_not_become_the_target_period_distributable_amount(self):

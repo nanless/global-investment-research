@@ -84,6 +84,7 @@ def compare(first, actual):
         first["role"] != "initial_estimate"
         or actual["role"] != "audited_actual"
         or first["basis"] != DISTRIBUTABLE_BASIS
+        or first["currency"] != "CNY"
         or any(first[f] != actual[f] for f in MATCH_FIELDS)
     ):
         return None
