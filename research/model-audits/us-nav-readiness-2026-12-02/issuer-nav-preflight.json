@@ -1,0 +1,157 @@
+{
+  "started_at": "2026-12-03T02:47:25.847916+08:00",
+  "target": "2026-12-02",
+  "previous": "2026-12-01",
+  "scope": "official issuer USD unit NAV only; no quote or outcome recorded",
+  "issuers": {
+    "GLDM": {
+      "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-gldm.xlsx",
+      "response_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-gldm.xlsx",
+      "received_at": "2026-12-03T02:47:26.628394+08:00",
+      "sha256": "8bd8c6a5ddd8e899fd2266bee6f434eacb17c80a97d4582ad7d0a769f7ceed0a",
+      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "bytes": 113568,
+      "sheet": "navhist",
+      "rows": [
+        [
+          "2026-11-27",
+          71.87644
+        ],
+        [
+          "2026-11-30",
+          72.245691
+        ],
+        [
+          "2026-12-01",
+          71.820274
+        ]
+      ]
+    },
+    "GLD": {
+      "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-gld.xlsx",
+      "response_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-gld.xlsx",
+      "received_at": "2026-12-03T02:47:26.738797+08:00",
+      "sha256": "16789a8d4cbf5ef0c290ee355e68d246ef46ebae3b67039edfb1ab77fe64782b",
+      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "bytes": 267049,
+      "sheet": "navhist",
+      "rows": [
+        [
+          "2026-11-27",
+          332.980175
+        ],
+        [
+          "2026-11-30",
+          334.68298
+        ],
+        [
+          "2026-12-01",
+          332.708959
+        ]
+      ]
+    },
+    "GDX": {
+      "url": "https://www.vaneck.com/us/en/investments/gold-miners-etf-gdx/downloads/fundhistoprices/?vecs=true",
+      "response_url": "https://www.vaneck.com/us/en/investments/gold-miners-etf-gdx/downloads/fundhistoprices/?vecs=true",
+      "received_at": "2026-12-03T02:47:37.407385+08:00",
+      "sha256": "306fa98152894e34967449813cb24c5e7e136d50c12afcac1af4e7ed2f0ab8be",
+      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "bytes": 533763,
+      "sheet": "GDX_asof_12_01_26",
+      "rows": [
+        [
+          "2026-11-27",
+          78.8853
+        ],
+        [
+          "2026-11-30",
+          78.0984
+        ],
+        [
+          "2026-12-01",
+          78.1993
+        ]
+      ]
+    },
+    "XLRE": {
+      "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlre.xlsx",
+      "response_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlre.xlsx",
+      "received_at": "2026-12-03T02:47:26.537387+08:00",
+      "sha256": "d857c8190183d6711dc07580726efabd2ce353e378c51ab05c4e65cacf00541e",
+      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "bytes": 142842,
+      "sheet": "navhist",
+      "rows": [
+        [
+          "2026-11-27",
+          44.126595
+        ],
+        [
+          "2026-11-30",
+          43.700245
+        ],
+        [
+          "2026-12-01",
+          43.578688
+        ]
+      ]
+    }
+  },
+  "issuer_product_pages": {
+    "GLDM": {
+      "url": "https://www.ssga.com/us/en/individual/etfs/spdr-gold-minishares-gldm",
+      "received_at": "2026-12-03T02:49:07.143977+08:00",
+      "sha256": "da12ee4511e08fc1a0793522c5cb21c651b0d1afca46b11c2df5295f78ecd318",
+      "bytes": 184556,
+      "title": "GLDM: SPDR® Gold MiniShares®",
+      "nav_headings": [
+        "Fund Net Asset Value"
+      ],
+      "period_field": "Dec 01 2026"
+    },
+    "GLD": {
+      "url": "https://www.ssga.com/us/en/individual/etfs/spdr-gold-shares-gld",
+      "received_at": "2026-12-03T02:49:07.287168+08:00",
+      "sha256": "6f6d51105ccd8bed8bbe2894f7da1ed8bb84616ca80f0237323a06243e881569",
+      "bytes": 183355,
+      "title": "GLD: SPDR® Gold Shares",
+      "nav_headings": [
+        "Fund Net Asset Value"
+      ],
+      "period_field": "Dec 01 2026"
+    },
+    "GDX": {
+      "url": "https://www.vaneck.com/us/en/investments/gold-miners-etf-gdx/overview/?vecs=true",
+      "received_at": "2026-12-03T02:49:27.885153+08:00",
+      "error": "HTTPError",
+      "detail": "HTTP Error 302: The HTTP server returned a redirect error that would lead to an infinite loop.\nThe last 30x error message was:\nFound"
+    },
+    "XLRE": {
+      "url": "https://www.ssga.com/us/en/institutional/etfs/state-street-real-estate-select-sector-spdr-etf-xlre",
+      "received_at": "2026-12-03T02:49:07.609052+08:00",
+      "sha256": "a3ef3c6124082c2250e9b3b3b399f233189a48932ef156842fca288877298e10",
+      "bytes": 242112,
+      "title": "XLRE: State Street® Real Estate Select Sector SPDR® ETF",
+      "nav_headings": [
+        "Fund Net Asset Value"
+      ],
+      "period_field": "Dec 01 2026"
+    },
+    "GLD_archive": {
+      "url": "https://api.spdrgoldshares.com/api/v1/historical-archive?product=gld&exchange=NYSE&lang=en",
+      "received_at": "2026-12-03T02:49:07.337523+08:00",
+      "sha256": "e73010d3d5d216a7dc54eadb401c79ad0a2c5d94ac77395a1b6d9786a2dc53db",
+      "bytes": 545219,
+      "observation_date": "2026-12-01",
+      "formal_field": "NAV/Share at 10:30am NYT",
+      "formal_matches_state_street": true,
+      "indicative_fields_are_separate": true
+    }
+  },
+  "cash_session_floor": {
+    "exchange": "NYSE Arca",
+    "new_york": "2026-12-02T16:00:00-05:00",
+    "beijing": "2026-12-03T05:00:00+08:00",
+    "url": "https://www.nyse.com/trade/trading-information"
+  }
+}
