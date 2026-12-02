@@ -49,6 +49,19 @@
 
 代码入口见 [事件证据选择](../scripts/gir_core/events.py)、[政策日历补丁](../scripts/patch_state_dbs.py)、[模型输入封存](../scripts/freeze_research_inputs.py) 和 [当班运行手册](CODEX_RUNBOOK.md)。
 
+### SEC 申报索引与发行人副本
+
+美国个股的逐班公告扫描使用 SEC 按公司提供的申报索引，成功时取得申报类型、SEC 受理时刻和文件链接。申报正文需要另行取得。SEC 说明在线索引随申报公开更新，批量 JSON 约于美东时间凌晨 3 时发布。初次验收和本次抽查均遇到 HTTP 403。以后若取得日终归档，归档可得时点仍晚于部分盘中截点。维护者按公平访问要求使用具名客户端，遇到访问拒绝保留记录。[SEC 开发者资源](https://www.sec.gov/about/developer-resources) · [SEC 申报索引说明](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) · [EDGAR 公平访问和档案时点](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data)。
+
+微软投资者关系官网列出的季度 10-Q 可手工取证。入口保留微软目录、短链回应和微软托管的 Word 文件字节，核对公司、表格和报告期，并给各响应保存摘要和实际收件时点。微软未给该文件明确的首次公开时间，记录留空，按最后一个响应的实际收件时点判断历史可用性。收件采用维护者的本机时钟，审核时须信任留存过程。摘要可校验留存文件的字节。程序另要求收件时间达到微软所在地报告日结束后。该凭证只说明本次取得这一份发行人副本。逐班的 SEC 索引覆盖、SEC 归档原件、各类临时公告和全市场覆盖仍各自核对。[微软投资者关系申报文件目录](https://www.microsoft.com/en-us/investor/sec-filings)。
+
+在仓库根目录执行以下命令。输出目录须在仓库外。验证命令使用收件清单输出的实际路径，另加 `--cutoff` 可核对指定含时区截点是否已有该文件。
+
+```bash
+python3 scripts/microsoft_ir_receipt.py capture 2027 1 /path/to/private-evidence
+python3 scripts/microsoft_ir_receipt.py verify /path/to/private-evidence/receipt-sha256.json
+```
+
 ### 个股公告的开盘前配对试验
 
 每个新登记的个股绝对上涨判断同时保存纯价格、价格加盈利、再加已核公告、再加可比意外四个概率，以及错配标的、方向反转、重复转载三组对照。无公告时，后三组与价格加盈利的判断一致。同一公告的多次转载只计一次。公告须在当班资料截点和实际登记时点前已接收，来源须为已确认的发行人、交易所或主管机关。市场暴露使用标的在研究库中的完整标识和相同预测期限。
