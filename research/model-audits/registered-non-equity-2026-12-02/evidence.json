@@ -1,0 +1,331 @@
+{
+  "capture_edition": "2026-12-02_1800",
+  "code_and_data_revision": "1a5d3c1d7c1c924fed47a5a6c743c217e1b34204",
+  "scope": "All six retained non-equity forward ledgers. No historical model was refitted.",
+  "row_count": 247,
+  "row_list_sha256": "21dc846ad4917fb6174e78bf3cd446c2249d696c73979868360b5ecd54533fd4",
+  "summary": [
+    {
+      "family": "benchmarks",
+      "group": "REITs/转债基准",
+      "window": "full_session",
+      "unit": "对数变动基点",
+      "metric": "rmse",
+      "registered": 3,
+      "settled": 3,
+      "pending": 0,
+      "protocol_scored": 3,
+      "full_window_scored": 3,
+      "outside_full_window": 0,
+      "paired_outcomes": 3,
+      "terminal_dates": 1,
+      "score_by_target_day": [
+        {
+          "day": "2026-12-01",
+          "n": 3,
+          "candidate": 71.47518040094396,
+          "baseline": 40.78688656048702
+        }
+      ]
+    },
+    {
+      "family": "commodities",
+      "group": "商品方向",
+      "window": "delayed_publication",
+      "unit": "布里尔分数",
+      "metric": "brier",
+      "registered": 3,
+      "settled": 0,
+      "pending": 3,
+      "protocol_scored": 0,
+      "full_window_scored": 0,
+      "outside_full_window": 0,
+      "paired_outcomes": 0,
+      "terminal_dates": 0,
+      "score_by_target_day": []
+    },
+    {
+      "family": "commodities",
+      "group": "商品方向",
+      "window": "full_period",
+      "unit": "布里尔分数",
+      "metric": "brier",
+      "registered": 22,
+      "settled": 0,
+      "pending": 22,
+      "protocol_scored": 0,
+      "full_window_scored": 0,
+      "outside_full_window": 0,
+      "paired_outcomes": 0,
+      "terminal_dates": 0,
+      "score_by_target_day": []
+    },
+    {
+      "family": "commodities",
+      "group": "商品方向",
+      "window": "intraday",
+      "unit": "布里尔分数",
+      "metric": "brier",
+      "registered": 74,
+      "settled": 64,
+      "pending": 10,
+      "protocol_scored": 0,
+      "full_window_scored": 0,
+      "outside_full_window": 64,
+      "paired_outcomes": 64,
+      "terminal_dates": 3,
+      "score_by_target_day": [
+        {
+          "day": "2026-11-30",
+          "n": 10,
+          "candidate": 0.2893757602780787,
+          "baseline": 0.2822964
+        },
+        {
+          "day": "2026-12-01",
+          "n": 32,
+          "candidate": 0.2443511732737599,
+          "baseline": 0.25066719822485206
+        },
+        {
+          "day": "2026-12-02",
+          "n": 22,
+          "candidate": 0.24297032568586863,
+          "baseline": 0.24649977407208176
+        }
+      ]
+    },
+    {
+      "family": "commodities",
+      "group": "商品方向",
+      "window": "partial_month",
+      "unit": "布里尔分数",
+      "metric": "brier",
+      "registered": 11,
+      "settled": 0,
+      "pending": 11,
+      "protocol_scored": 0,
+      "full_window_scored": 0,
+      "outside_full_window": 0,
+      "paired_outcomes": 0,
+      "terminal_dates": 0,
+      "score_by_target_day": []
+    },
+    {
+      "family": "credit",
+      "group": "中债信用利差",
+      "window": "next_valuation",
+      "unit": "基点",
+      "metric": "absolute",
+      "registered": 30,
+      "settled": 15,
+      "pending": 15,
+      "protocol_scored": 15,
+      "full_window_scored": 15,
+      "outside_full_window": 0,
+      "paired_outcomes": 15,
+      "terminal_dates": 1,
+      "score_by_target_day": [
+        {
+          "day": "2026-12-01",
+          "n": 15,
+          "candidate": 2.5886666666666667,
+          "baseline": 1.3293333333333337
+        }
+      ]
+    },
+    {
+      "family": "funds",
+      "group": "a-share",
+      "window": "before_venue_open",
+      "unit": "溢价百分点",
+      "metric": "absolute",
+      "registered": 26,
+      "settled": 26,
+      "pending": 0,
+      "protocol_scored": 26,
+      "full_window_scored": 26,
+      "outside_full_window": 0,
+      "paired_outcomes": 26,
+      "terminal_dates": 1,
+      "score_by_target_day": [
+        {
+          "day": "2026-12-01",
+          "n": 26,
+          "candidate": 0.43073799244970223,
+          "baseline": 0.1528926865862658
+        }
+      ]
+    },
+    {
+      "family": "funds",
+      "group": "us-stock",
+      "window": "before_venue_open",
+      "unit": "溢价百分点",
+      "metric": "absolute",
+      "registered": 8,
+      "settled": 4,
+      "pending": 4,
+      "protocol_scored": 4,
+      "full_window_scored": 4,
+      "outside_full_window": 0,
+      "paired_outcomes": 4,
+      "terminal_dates": 1,
+      "score_by_target_day": [
+        {
+          "day": "2026-11-30",
+          "n": 4,
+          "candidate": 0.2360936317879883,
+          "baseline": 0.7144367323527023
+        }
+      ]
+    },
+    {
+      "family": "products",
+      "group": "管理人基金份额",
+      "window": "next_valuation",
+      "unit": "元/万份",
+      "metric": "absolute",
+      "registered": 1,
+      "settled": 1,
+      "pending": 0,
+      "protocol_scored": 1,
+      "full_window_scored": 1,
+      "outside_full_window": 0,
+      "paired_outcomes": 1,
+      "terminal_dates": 1,
+      "score_by_target_day": [
+        {
+          "day": "2026-12-01",
+          "n": 1,
+          "candidate": 0.0021499999999999853,
+          "baseline": 0.0022999999999999687
+        }
+      ]
+    },
+    {
+      "family": "products",
+      "group": "管理人基金份额",
+      "window": "next_valuation",
+      "unit": "百分点",
+      "metric": "absolute",
+      "registered": 2,
+      "settled": 2,
+      "pending": 0,
+      "protocol_scored": 2,
+      "full_window_scored": 2,
+      "outside_full_window": 0,
+      "paired_outcomes": 2,
+      "terminal_dates": 1,
+      "score_by_target_day": [
+        {
+          "day": "2026-12-01",
+          "n": 2,
+          "candidate": 0.04374843097560421,
+          "baseline": 0.03943786227726953
+        }
+      ]
+    },
+    {
+      "family": "rates",
+      "group": "中国国债",
+      "window": "full_session",
+      "unit": "基点",
+      "metric": "rmse",
+      "registered": 18,
+      "settled": 9,
+      "pending": 9,
+      "protocol_scored": 9,
+      "full_window_scored": 9,
+      "outside_full_window": 0,
+      "paired_outcomes": 9,
+      "terminal_dates": 1,
+      "score_by_target_day": [
+        {
+          "day": "2026-12-01",
+          "n": 9,
+          "candidate": 1.3249737942901207,
+          "baseline": 1.598610507770908
+        }
+      ]
+    },
+    {
+      "family": "rates",
+      "group": "人民币资金",
+      "window": "full_session",
+      "unit": "基点",
+      "metric": "rmse",
+      "registered": 14,
+      "settled": 7,
+      "pending": 7,
+      "protocol_scored": 7,
+      "full_window_scored": 7,
+      "outside_full_window": 0,
+      "paired_outcomes": 7,
+      "terminal_dates": 1,
+      "score_by_target_day": [
+        {
+          "day": "2026-12-01",
+          "n": 7,
+          "candidate": 9.348643904713818,
+          "baseline": 9.576757578339638
+        }
+      ]
+    },
+    {
+      "family": "rates",
+      "group": "外汇参考",
+      "window": "nowcast",
+      "unit": "对数变动基点",
+      "metric": "rmse",
+      "registered": 20,
+      "settled": 10,
+      "pending": 10,
+      "protocol_scored": 10,
+      "full_window_scored": 0,
+      "outside_full_window": 10,
+      "paired_outcomes": 10,
+      "terminal_dates": 1,
+      "score_by_target_day": [
+        {
+          "day": "2026-11-30",
+          "n": 10,
+          "candidate": 50.63833847263116,
+          "baseline": 48.98547107296266
+        }
+      ]
+    },
+    {
+      "family": "rates",
+      "group": "美国国债",
+      "window": "nowcast",
+      "unit": "基点",
+      "metric": "rmse",
+      "registered": 10,
+      "settled": 0,
+      "pending": 10,
+      "protocol_scored": 0,
+      "full_window_scored": 0,
+      "outside_full_window": 0,
+      "paired_outcomes": 0,
+      "terminal_dates": 0,
+      "score_by_target_day": []
+    },
+    {
+      "family": "rates",
+      "group": "美国实际利率",
+      "window": "nowcast",
+      "unit": "基点",
+      "metric": "rmse",
+      "registered": 5,
+      "settled": 0,
+      "pending": 5,
+      "protocol_scored": 0,
+      "full_window_scored": 0,
+      "outside_full_window": 0,
+      "paired_outcomes": 0,
+      "terminal_dates": 0,
+      "score_by_target_day": []
+    }
+  ]
+}
