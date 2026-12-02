@@ -1,0 +1,823 @@
+{
+  "bytes_checked": 35825368,
+  "candidate_workflow": "https://github.com/nanless/global-investment-research/actions/runs/46925714934",
+  "checked_files": 201,
+  "commit": "a4fb6db9f684fc4e10e412cd3897bdf23ac5cf71",
+  "deployment_workflow": "https://github.com/nanless/global-investment-research/actions/runs/46931023876",
+  "edition_id": "2026-12-02_1800",
+  "files": {
+    "archive.html": {
+      "bytes": 121707,
+      "sha256": "bdcd3695ff5d3c7d5b410b99e0bcab95131d7561e73731e55eddc90920f06b63"
+    },
+    "assets/accuracy/candidate-sector-lookup-9f643d6fd3c421ac.json": {
+      "bytes": 193741,
+      "sha256": "9f643d6fd3c421acef0fdc155feccbea70a124376a8c97b89da845fc53d30bd0"
+    },
+    "assets/accuracy/candidate-stock-lookup-72322c0b6fa41988.json": {
+      "bytes": 1129252,
+      "sha256": "72322c0b6fa41988df4219ee05d17ac739299d26658e89acb70072e5a1861f48"
+    },
+    "assets/accuracy/checked-prices-8ea9b30c98705e32.json": {
+      "bytes": 192173,
+      "sha256": "8ea9b30c98705e321e1eed7e20e8d845791b2b131ad2da1d3d8e4dceb1279b78"
+    },
+    "assets/accuracy/forward-tests-6762711760fd2f51.json": {
+      "bytes": 128162,
+      "sha256": "6762711760fd2f51877a508d360f7e9aecb8717a741fc3fa06d1ff645a483b93"
+    },
+    "assets/accuracy/latest-markets-table-7543865af791d082.json": {
+      "bytes": 29661,
+      "sha256": "7543865af791d082b54b0366d40c0b9cd05a79a953abca087af10e50fabe8e90"
+    },
+    "assets/accuracy/market-tests-5862eec6dea5ad8e.json": {
+      "bytes": 188019,
+      "sha256": "5862eec6dea5ad8e26f076878541af7bca225b0e5853ef98d603762ef6aaf0f6"
+    },
+    "assets/accuracy/stock-tests-bcaf6053a6c44fcc.json": {
+      "bytes": 793123,
+      "sha256": "bcaf6053a6c44fcc9df840935d9fb1cd8fc85c1c8aa39a9175e77f37310fca52"
+    },
+    "assets/app.css": {
+      "bytes": 275914,
+      "sha256": "9ce5d50e7c15290b778292e5fd76bac7b5f91806121c361f07f914326fa66680"
+    },
+    "assets/app.js": {
+      "bytes": 293490,
+      "sha256": "a299fddbc87b6108a5ea8166f6cbd69285caa818de367677c506a5dab53253fd"
+    },
+    "assets/favicon.svg": {
+      "bytes": 709,
+      "sha256": "bf3fdbd90d68772b21e15296b0043ad92118f9ab553875d34c74a3b095cefa58"
+    },
+    "assets/kline-quote-clock.json": {
+      "bytes": 33634,
+      "sha256": "99ae51e37b43541c635345c37673e9fbc7ae809a5a3507256f54ea4c80571c41"
+    },
+    "assets/kline.js": {
+      "bytes": 118946,
+      "sha256": "3fcd53bc98a8aaf58ce8577118f5d5bbdb72db20845ddce123b75a6c605c958b"
+    },
+    "assets/klines/core.json": {
+      "bytes": 542525,
+      "sha256": "2ede9671867b8bebf21c1ea21e0d4def9540f7d37f89f8669ecbeb4807152861"
+    },
+    "assets/klines/etfs_crossborder.json": {
+      "bytes": 293877,
+      "sha256": "fe4755f69bdf4412793cfc4127079a67eb79936fbf4805fabe4a0edb6e35d414"
+    },
+    "assets/klines/etfs_offshore.json": {
+      "bytes": 490847,
+      "sha256": "72646441ef3ed9bad0aea28de5d837491f86a08ccc495f0d5d2f423d453afc0f"
+    },
+    "assets/klines/etfs_onshore.json": {
+      "bytes": 576509,
+      "sha256": "2692b142211fdcd69890288ee42f42ffb1df7941bc2d0cceb6d573b19145d252"
+    },
+    "assets/klines/manifest.json": {
+      "bytes": 180253,
+      "sha256": "30c95a51f228652fd6961277ce8cc61e804b088d7bd2567be23356986baade4e"
+    },
+    "assets/klines/stocks_a.json": {
+      "bytes": 556755,
+      "sha256": "e65f9c3772f0e215464df5daf14659e20ad3463eda46c37d3379138229c98f35"
+    },
+    "assets/klines/stocks_hk.json": {
+      "bytes": 564304,
+      "sha256": "d574e533b507b3f44731809455b06e55d21978f34609e4b0629f7b319f875a8b"
+    },
+    "assets/klines/stocks_us.json": {
+      "bytes": 628424,
+      "sha256": "934b9b3643da9555126f71153a853ca6467abf000324c8e76e09f222c57d16d3"
+    },
+    "assets/watch-catalog.js": {
+      "bytes": 35732,
+      "sha256": "8b495e38da0d42ccf6e32db0099a746509239b0736920e0507d0b5c10d8df9cf"
+    },
+    "channels.html": {
+      "bytes": 90235,
+      "sha256": "6b396d129384b7e81f274558a37af5b87547130edf44061a3422db5507d26598"
+    },
+    "channels/bonds.html": {
+      "bytes": 89261,
+      "sha256": "3dc03b99e116c634af3bebd7d7af94af748b5c9efcbb9168fbbac9005a8d179d"
+    },
+    "channels/c_reits.html": {
+      "bytes": 45135,
+      "sha256": "9f6b556b4acec36b793342175821dd24be4202ac0d9352841d42edecaeeb8a30"
+    },
+    "channels/commodity_etfs.html": {
+      "bytes": 64823,
+      "sha256": "564aa66241ae34b849515a273790b7cdf629f421efe710c6575948057b06fd9e"
+    },
+    "channels/convertible_bonds.html": {
+      "bytes": 49505,
+      "sha256": "b72a834b124fd7d058b4bee10d15e1ea8b7829b31341714d9491c65b17f11dc5"
+    },
+    "channels/funds_wm.html": {
+      "bytes": 58774,
+      "sha256": "3d034cacb7791009e2dac85a08aa2ea09d09c5022830b8454e993efdf96b6be6"
+    },
+    "channels/fx_deposits_wm.html": {
+      "bytes": 52606,
+      "sha256": "cb74920ff7e2b6047b604aefce0feb19f5bf9f9be61a65d6f2fdb57c0fed78c9"
+    },
+    "channels/large_cds.html": {
+      "bytes": 37958,
+      "sha256": "10eafed635f1b967b3cb3516c1d27564c74a8b39b112308801d5e59d53bd0467"
+    },
+    "channels/private_funds_trust.html": {
+      "bytes": 38483,
+      "sha256": "11822cd83a5543f4dc9f33a2ebd4008e087b76e5763d9ccb51f49bb6da4637f9"
+    },
+    "channels/qdii_mrf.html": {
+      "bytes": 131505,
+      "sha256": "98c8b385d6be4cc5e60cfaf67f76b945b8928266952b5c066fdb10df1e27e016"
+    },
+    "channels/reverse_repo.html": {
+      "bytes": 53880,
+      "sha256": "dbae36c029b75031048ffeeec313571452948e2880375a36a41495d618fc66af"
+    },
+    "channels/savings_insurance.html": {
+      "bytes": 38298,
+      "sha256": "40b2d243093ec77a133bef37c9fdb3e02904f88d6d55d89f444d6f2f72d61ce3"
+    },
+    "channels/tax_advantaged_accounts.html": {
+      "bytes": 56394,
+      "sha256": "b96107c968fdb15b21d6fef80e68ad42bbf1507582bc6e76be32562160dda5fc"
+    },
+    "charts.html": {
+      "bytes": 74559,
+      "sha256": "209baca5f30c8b08625bc77a44959d74809ec7d2cd66eccb32ac6d5a892d8296"
+    },
+    "daily/a-share-2026-11-24-0730.html": {
+      "bytes": 71309,
+      "sha256": "003ea74c3b7c0eef2308b0a585648280408fd92b686d01b7e88c4fa55e72cd25"
+    },
+    "daily/a-share-2026-11-24-1800.html": {
+      "bytes": 77353,
+      "sha256": "8fec3e55856a682d71d3524c80845a5db43e4796673ee5745d666d2e2bb758b8"
+    },
+    "daily/a-share-2026-11-25-0730.html": {
+      "bytes": 53465,
+      "sha256": "5135f15de2724e34c19f008bf2eba35f04f0e98240ad0a2dfd09df43633eadd8"
+    },
+    "daily/a-share-2026-11-25-1800-r2.html": {
+      "bytes": 78946,
+      "sha256": "840d68dc735faef7be8d8b8792e89a9736e804d6b278337e3f6b41cba9f630e5"
+    },
+    "daily/a-share-2026-11-25-1800.html": {
+      "bytes": 78902,
+      "sha256": "d81d1211099664a951dc7829915bae49f72c6721a22c14a183eb2e91f058c774"
+    },
+    "daily/a-share-2026-11-26-0730.html": {
+      "bytes": 53645,
+      "sha256": "7f8196f8637e7872d2522dec68d60fce84e270db7d5ca66c15cf6d3df6356df2"
+    },
+    "daily/a-share-2026-11-26-1800-r2.html": {
+      "bytes": 75707,
+      "sha256": "f878ec210319f6a5882e13986c56200bf38f4997614e54d1e3d773006069a1aa"
+    },
+    "daily/a-share-2026-11-26-1800.html": {
+      "bytes": 76064,
+      "sha256": "fbf977904b7191dc98b4bbbf96f5bec1d9f5c2378054ddb17ca4deb08ea4e45a"
+    },
+    "daily/a-share-2026-11-27-0730.html": {
+      "bytes": 78345,
+      "sha256": "d1af2248f647ab57c467c9f49ff47507fc394436f3f7d169c86d2633851f0867"
+    },
+    "daily/a-share-2026-11-27-1130.html": {
+      "bytes": 79650,
+      "sha256": "ce30d749d46a5b4d758ccf60a7a36e937c742f2ae33ebabdee24f6c4769aa519"
+    },
+    "daily/a-share-2026-11-27-1800-r2.html": {
+      "bytes": 119921,
+      "sha256": "d319f8ca282b8be42475222e85ddc18a2ef2bf5ea2bcc23ce3e8a089be3bb1bc"
+    },
+    "daily/a-share-2026-11-27-1800.html": {
+      "bytes": 80708,
+      "sha256": "0e45d269a46321ff2e315708530b4b4b2fc707cd9a96142766f32f29839ae22f"
+    },
+    "daily/a-share-2026-11-29-1800-r2.html": {
+      "bytes": 60940,
+      "sha256": "9d26a3d16bdcd4baad5cf57d00c0c74438836bd14a2626bd2801e38d5659ceec"
+    },
+    "daily/a-share-2026-11-29-1800-r3.html": {
+      "bytes": 60727,
+      "sha256": "324492fddc71d522f6a07f9cb3a9281f2ce192c6c2631e81287b51bfb1b05adf"
+    },
+    "daily/a-share-2026-11-29-1800.html": {
+      "bytes": 58177,
+      "sha256": "f5d9bf960be6d1784b0434462e65a705d10a9c513b88e2b7ede81ccc697082a1"
+    },
+    "daily/a-share-2026-11-30-1800.html": {
+      "bytes": 61683,
+      "sha256": "099b64a29635b4486227d7eda9dcb80d037c1611a7c717f5ba97f286d2038572"
+    },
+    "daily/a-share-2026-12-02-0730.html": {
+      "bytes": 63218,
+      "sha256": "ce84b86bc3042b2674c9e0bd39acc0fdd402802d09aabfed41c07df694b83d77"
+    },
+    "daily/a-share-2026-12-02-1130.html": {
+      "bytes": 78722,
+      "sha256": "3475a51c4e0f4a9c18feebac98fc609397c141f4af6ac462c3d69271325fc62b"
+    },
+    "daily/a-share-2026-12-02-1800.html": {
+      "bytes": 76288,
+      "sha256": "692a13e5af89b1052d3e917be222e9e6b14bdccccb773d7a69b161587d19d665"
+    },
+    "daily/a-share-latest.html": {
+      "bytes": 116332,
+      "sha256": "053988dcd85ba269d2e39f290bac5e3f05485dfb1218f6b7d046366e8c778248"
+    },
+    "daily/gold-2026-11-24-0730.html": {
+      "bytes": 125961,
+      "sha256": "e7c38a59939cc3ff790e4878f6862642e5c4ec210a6f6c9257533dd2d1723164"
+    },
+    "daily/gold-2026-11-24-1630.html": {
+      "bytes": 140571,
+      "sha256": "463fef00e4fc458bb5b27fb5d03aa2d24dc2794b6f5acc0fca5935086f33fcf4"
+    },
+    "daily/gold-2026-11-24-1800.html": {
+      "bytes": 135934,
+      "sha256": "48075e184e7073ee759b52bebac798a61fe649178c67679926a9234a2eee2ce1"
+    },
+    "daily/gold-2026-11-25-0730.html": {
+      "bytes": 135194,
+      "sha256": "4de355c823399a979c7cf58a9a2a43e19836c823af160d8af4fa91c532f6ceda"
+    },
+    "daily/gold-2026-11-25-1800-r2.html": {
+      "bytes": 130116,
+      "sha256": "55dba96ff44bbe84ce43f951720c08738a6fd00664d3cba8d86e4bf3e77aea4a"
+    },
+    "daily/gold-2026-11-25-1800.html": {
+      "bytes": 133372,
+      "sha256": "4cfb8424c20702f389d32e94069e055202185f9f3e40668bd269b9c48dd7fd01"
+    },
+    "daily/gold-2026-11-26-0730.html": {
+      "bytes": 121666,
+      "sha256": "5ac398fd254bf6d1be65912a51ce52e445715188b55297f393553de098c8d7e8"
+    },
+    "daily/gold-2026-11-26-1800-r2.html": {
+      "bytes": 90930,
+      "sha256": "938059a906400506fa3c65c2f59fb54813e918c83c1891a26fe4c56f234ec4d9"
+    },
+    "daily/gold-2026-11-26-1800.html": {
+      "bytes": 89590,
+      "sha256": "65946f2fc911cd8af9056de5630884fb0324b0e5277f09dd02c489a8b97006d5"
+    },
+    "daily/gold-2026-11-27-0730.html": {
+      "bytes": 88079,
+      "sha256": "d4467b6efcd6f5837cff7c12067780ef42a9904509bf1b6f9f8431015a6e183a"
+    },
+    "daily/gold-2026-11-27-1130.html": {
+      "bytes": 92270,
+      "sha256": "94d8c33681c6973a3c851d51c23b4f9aa5e6c4bf0dfc21be54736a206fffdbb7"
+    },
+    "daily/gold-2026-11-27-1800-r2.html": {
+      "bytes": 126133,
+      "sha256": "aa994a110c57a7c349f6fa0b0510405875f91610edc85725495c8d19c6971fa6"
+    },
+    "daily/gold-2026-11-27-1800.html": {
+      "bytes": 93602,
+      "sha256": "317a05bae465d88b737c6d605e7e89948c69156fc24579adc929741066b3d7e9"
+    },
+    "daily/gold-2026-11-28-0730.html": {
+      "bytes": 134343,
+      "sha256": "c6f773d203ab4ba30990024ddd80f237df9e205052233919f55083a20535b994"
+    },
+    "daily/gold-2026-11-28-1130-r2.html": {
+      "bytes": 136569,
+      "sha256": "11ba7d387d5a46ce93d8442a19708d0d323070d7d273e9ddced91fe0d485e42e"
+    },
+    "daily/gold-2026-11-28-1130.html": {
+      "bytes": 136693,
+      "sha256": "00f018fd83d5acba1497510c51b43c17819992a472703347166286ea05011071"
+    },
+    "daily/gold-2026-11-28-1800.html": {
+      "bytes": 132335,
+      "sha256": "714167ff5c51f4a833973d2104aa2ef17d69a929470a477f4ddd993650a79f25"
+    },
+    "daily/gold-2026-11-29-0730.html": {
+      "bytes": 142640,
+      "sha256": "f510e646e7cb240c887f8b3a28ca44125674713d878105dec1e433bdb14d0e37"
+    },
+    "daily/gold-2026-11-29-1800-r2.html": {
+      "bytes": 97657,
+      "sha256": "e754488d25040955ba10d474e8c4f408b0f01e4f9c3ff534af2f4c0fc61ada25"
+    },
+    "daily/gold-2026-11-29-1800-r3.html": {
+      "bytes": 97481,
+      "sha256": "b96314571ec0aa44ab5a1dbb13841e63c1f274e9b0039a20ae6469d99f74d1bb"
+    },
+    "daily/gold-2026-11-29-1800.html": {
+      "bytes": 95002,
+      "sha256": "7318dff6feefc4e94b94d22ca4649bb9a265c686b4d1e2465f83da7e245ba449"
+    },
+    "daily/gold-2026-11-30-1800.html": {
+      "bytes": 89801,
+      "sha256": "dbd484b289d1bc3e45e1c33ba1f501c263d270aed2445145602bdd95539fced6"
+    },
+    "daily/gold-2026-12-02-0730.html": {
+      "bytes": 93207,
+      "sha256": "29ea07769cfcf643c7be817b50767de8a1e510d0c4e096bfac40c364d75636e6"
+    },
+    "daily/gold-2026-12-02-1130.html": {
+      "bytes": 99177,
+      "sha256": "1716b809013031f64b1a4e6bf55ebb96c2d42f9d030ca9ae56f780cd547abd70"
+    },
+    "daily/gold-2026-12-02-1800.html": {
+      "bytes": 101607,
+      "sha256": "e12d2fa214ea8475456fa619cae7ac627ae2f1c08b80f75b13c334256ae1f885"
+    },
+    "daily/gold-latest.html": {
+      "bytes": 138972,
+      "sha256": "afb23f6ed06e772eca12a07ddadfb2edabe0a0a624d475bf74d62280893788b1"
+    },
+    "daily/hk-stock-2026-11-25-0730.html": {
+      "bytes": 58723,
+      "sha256": "60b452382b02b6cfe1d4be3cac2b530ca1656519afe641eaa084650a05f59e1b"
+    },
+    "daily/hk-stock-2026-11-25-1800-r2.html": {
+      "bytes": 72607,
+      "sha256": "e5f098e47b7524d5941c4c2e0d8005693aaf5ac7a792cda01a10677d88aed5b4"
+    },
+    "daily/hk-stock-2026-11-25-1800.html": {
+      "bytes": 72326,
+      "sha256": "acbfaffa2714db63ac84c9f59c8e19941a3dcf31aadbc96394e4fff6f32bb916"
+    },
+    "daily/hk-stock-2026-11-26-0730.html": {
+      "bytes": 58114,
+      "sha256": "2ffe31c623703121357743edc38d75c76bec91777de8da00ee052c0fc2bd281e"
+    },
+    "daily/hk-stock-2026-11-26-1800-r2.html": {
+      "bytes": 67909,
+      "sha256": "01d13b09b1a31a30c0f7f121f0fa6df562efc0d3196d5958184ffa382f3344ca"
+    },
+    "daily/hk-stock-2026-11-26-1800.html": {
+      "bytes": 66642,
+      "sha256": "1bb115d3674513cfda430f689d48cc06a9f9a04da4f0650010ad3ceb5058618b"
+    },
+    "daily/hk-stock-2026-11-27-0730.html": {
+      "bytes": 68206,
+      "sha256": "10126c985b44cce05da4d8dd7449da3c7ab74f217f8800633bc90f2f72171814"
+    },
+    "daily/hk-stock-2026-11-27-1130.html": {
+      "bytes": 70205,
+      "sha256": "0ddd63158cd205ac672a8624790e1868b5e0a9233d7fad3bcc61ccf797af28ba"
+    },
+    "daily/hk-stock-2026-11-27-1800-r2.html": {
+      "bytes": 108404,
+      "sha256": "b6d79007a4b86b9e7bc5c0214252e1ec44c8e8ec5bf5a99891984f2ddc65fb85"
+    },
+    "daily/hk-stock-2026-11-27-1800.html": {
+      "bytes": 74919,
+      "sha256": "e3f97820c634c1dbacc7526766229f74fd4b965df4014aae16c962d8118541d1"
+    },
+    "daily/hk-stock-2026-11-29-1800-r2.html": {
+      "bytes": 60195,
+      "sha256": "5ca4a4a9a79285d67efc4f9f6e43700a23020ff66872cbed9b88fd3ad70b0507"
+    },
+    "daily/hk-stock-2026-11-29-1800-r3.html": {
+      "bytes": 59992,
+      "sha256": "90d69b4646cc19e32537c9d5ddf77cc66e53072f22f25b731c053896ab766123"
+    },
+    "daily/hk-stock-2026-11-29-1800.html": {
+      "bytes": 58053,
+      "sha256": "6c978c7fb104474e529bb396c68137fe4fac51558ba1a3f2b5b3cee842e812b4"
+    },
+    "daily/hk-stock-2026-11-30-1800.html": {
+      "bytes": 52962,
+      "sha256": "d9e9840497d9e28a6a3d5fcbe98f7ad713d3ee8d12ddb2a2ad9f2c23f5bae6ca"
+    },
+    "daily/hk-stock-2026-12-02-0730.html": {
+      "bytes": 55753,
+      "sha256": "715e9aeb16a99361d29b032d6177d3e8f1c268511b8ac238c5809f068dade6fb"
+    },
+    "daily/hk-stock-2026-12-02-1130.html": {
+      "bytes": 67777,
+      "sha256": "169bf35ca17bb10e0f66c50f6aea8bf1131cdc38256290b6e26c35da9eaf9700"
+    },
+    "daily/hk-stock-2026-12-02-1800.html": {
+      "bytes": 66398,
+      "sha256": "fdd5ce62970f67d0bf3ace9bdae025a695d65ba57d42413bab5ba68fd6d59e5c"
+    },
+    "daily/hk-stock-latest.html": {
+      "bytes": 106582,
+      "sha256": "f688409ae979d4956dff40e3c7d6f3a296ff4f1e1f55d8035c478053bccda174"
+    },
+    "daily/us-stock-2026-11-24-0730.html": {
+      "bytes": 70966,
+      "sha256": "f93f02fb7c163fdc407b00a9b816397971375e3ff60182ef9d81ad70adfd70d7"
+    },
+    "daily/us-stock-2026-11-24-1800.html": {
+      "bytes": 42938,
+      "sha256": "3a92fa8f93a0b523a0c87a0297f37a71e4e93be77543034cd5621959a98ab73b"
+    },
+    "daily/us-stock-2026-11-25-0730.html": {
+      "bytes": 79872,
+      "sha256": "a856217df4426520075cf35684a92c2f6aa8ecd288ed7b778aa9142e0de4ebe5"
+    },
+    "daily/us-stock-2026-11-25-1800-r2.html": {
+      "bytes": 42319,
+      "sha256": "d006763fe5de92dc55df22ef9969e1443628dd7fc4719b7f4997dbc95b3ab14e"
+    },
+    "daily/us-stock-2026-11-25-1800.html": {
+      "bytes": 42305,
+      "sha256": "82de042f6dd93cfb6c86f3d243f7fd47481aa355c0ae281fc16211f489379c38"
+    },
+    "daily/us-stock-2026-11-26-0730.html": {
+      "bytes": 79134,
+      "sha256": "59ebf6bfae4eea34e99f42609c6df44c061a45a2568f5a30c4c250b77e837213"
+    },
+    "daily/us-stock-2026-11-26-1800-r2.html": {
+      "bytes": 48116,
+      "sha256": "4aca35280e86b06e881d9720932e50b77d6b256071d69b6e42627a5a507b0aca"
+    },
+    "daily/us-stock-2026-11-26-1800.html": {
+      "bytes": 47297,
+      "sha256": "71fb53ba793194112039e42f19380b8ee4aa02bae33172c6037f064455dec4ce"
+    },
+    "daily/us-stock-2026-11-27-0730.html": {
+      "bytes": 52438,
+      "sha256": "b9bb22532755e084fbf8a266ec057ef516f43358e13d2dda5b8d603ce9f17fa3"
+    },
+    "daily/us-stock-2026-11-27-1130.html": {
+      "bytes": 57786,
+      "sha256": "91cf2586d604a6ffec3ea77575978313a3498ce02a01dd5a4474122dda205224"
+    },
+    "daily/us-stock-2026-11-27-1800-r2.html": {
+      "bytes": 89821,
+      "sha256": "8d633b481a2b009a5170d72b9656d360eba63023492044bbfb5206e8439c97ff"
+    },
+    "daily/us-stock-2026-11-27-1800.html": {
+      "bytes": 58819,
+      "sha256": "27d12ca8cc6aa8074bf578d7c7c613d11603ba7a0314db71fdb5434ce3899d59"
+    },
+    "daily/us-stock-2026-11-28-0730.html": {
+      "bytes": 95514,
+      "sha256": "fc159831fbb9fd3c463117b172c2672ead047b784fbad7d4d848b7d894d246ad"
+    },
+    "daily/us-stock-2026-11-29-1800-r2.html": {
+      "bytes": 63667,
+      "sha256": "6d2aaca7b8b11bada5b7c35bae5eeeff87467f48be5223e13f33e6e254693c1d"
+    },
+    "daily/us-stock-2026-11-29-1800-r3.html": {
+      "bytes": 64423,
+      "sha256": "edd5558c6b678459380bfd2be9396d7ea23d0bc56f512ce6266747c210e826b9"
+    },
+    "daily/us-stock-2026-11-29-1800.html": {
+      "bytes": 61471,
+      "sha256": "823e9cba7985820cb6cc33b1280cc1daa6d7973a913eb7a10bef99724544c1dd"
+    },
+    "daily/us-stock-2026-11-30-1800.html": {
+      "bytes": 55973,
+      "sha256": "4ed71397b380a640448014fde5cecf199b431237b6f4a5519ee99fba6775b798"
+    },
+    "daily/us-stock-2026-12-02-0730.html": {
+      "bytes": 58392,
+      "sha256": "a7195fc2169868d870e90d1c81c43785cd0eaf059c8f4fcad7d6628ad8914d9c"
+    },
+    "daily/us-stock-2026-12-02-1130.html": {
+      "bytes": 71809,
+      "sha256": "c447e2b2fa4a9b16517ba288e88b1334578ac5f2d9476a65dbbc0641d6a6c528"
+    },
+    "daily/us-stock-2026-12-02-1800.html": {
+      "bytes": 67709,
+      "sha256": "428d461319977f3e818282e0f1e457d193d40145c89645c24eeb6f7a72dd942c"
+    },
+    "daily/us-stock-latest.html": {
+      "bytes": 108091,
+      "sha256": "473745398095b1abca2c4bf0c9f125bb2dfb538d443a70f552e04534c9009034"
+    },
+    "equity-accuracy.html": {
+      "bytes": 1013415,
+      "sha256": "f21ad8d4e1db51fc7f0ba91a353bf0efa407993730a5bffef820629a1148f255"
+    },
+    "equity-research.html": {
+      "bytes": 478339,
+      "sha256": "37debaba22724772849d0b4b13a71fb720e259e5c390a78f666faddbfec8b0d7"
+    },
+    "etfs.html": {
+      "bytes": 900433,
+      "sha256": "a3b0d33ae6b9358731bf5714a8d71ddf4c5701b789c4485523e16c7422b8cd45"
+    },
+    "guide.html": {
+      "bytes": 92930,
+      "sha256": "1cead7bbe046397273bdc632b88623f46083c78b7271ad284ac1e3013833f842"
+    },
+    "index.html": {
+      "bytes": 382292,
+      "sha256": "2cb92a49f746d9c65f3656271bc46ce5498c43285b112578f96b9f0d1809a65d"
+    },
+    "manifest.json": {
+      "bytes": 582,
+      "sha256": "1d6b940d95b05753f45632934f267ec18bf5f6866b232c45845b8c8bf4b59cbf"
+    },
+    "non-equity-research.html": {
+      "bytes": 660927,
+      "sha256": "00383dbd43db03c2d3c0b7294864bb1434b7d62059b11027552e7f4c55418649"
+    },
+    "reports/a-share.html": {
+      "bytes": 281521,
+      "sha256": "79ad5f0ae0af45bd87cd96ad853e431fc6e02d4d09003e743cf3f5d093860c26"
+    },
+    "reports/gold.html": {
+      "bytes": 209627,
+      "sha256": "75624d67dda7693df18f3ff9683b3275d45a7ce53d4704c78e8c2be1c2e39811"
+    },
+    "reports/hk-stock.html": {
+      "bytes": 280499,
+      "sha256": "bf871a8a5c770285d0e19519a9b6a60bc70a56bdab2fdab09b04b5dd8d7e6908"
+    },
+    "reports/us-stock.html": {
+      "bytes": 287053,
+      "sha256": "0533736db95e895f3dcd3c9118ce363c5482860763ec2d9d4a67d44a0b61a89d"
+    },
+    "research/2026-11-30-equity-accuracy-validation.html": {
+      "bytes": 28288,
+      "sha256": "dea32128e992c85ba5a71ec1f818402a128ecb2f128e5004d7a3791c7ab52398"
+    },
+    "research/2026-11-30-equity-factor-redesign.html": {
+      "bytes": 75792,
+      "sha256": "759baed56598eff400224539cb85c0539c7df16e83d3595067db4dd003591517"
+    },
+    "research/2026-11-30-equity-forecast-audit.html": {
+      "bytes": 33515,
+      "sha256": "4f1fb12d1a6f2a5bc6adb7a009fd035842db518063eb7b17153c771d5da7a850"
+    },
+    "research/2026-11-30-equity-implementation-test.html": {
+      "bytes": 16927,
+      "sha256": "0cd7e324b4dffc6ef938798b0984a1681864063d40a08e548446442c3e0aaf13"
+    },
+    "research/2026-11-30-non-equity-validation.html": {
+      "bytes": 13328,
+      "sha256": "0e25001fe5b7e63c3491cd51137b4a9c850a8f31655d04e2f4a3e65c3f8483c8"
+    },
+    "research/2026-12-01-midday-a-share.html": {
+      "bytes": 27371,
+      "sha256": "1f7547ce39cc7b427bb508638878d51279385c2a8a945e62de4a977b21c41354"
+    },
+    "research/2026-12-01-midday-gold.html": {
+      "bytes": 58444,
+      "sha256": "5edc5713cf6821ddb1411a26a7bf9f207cede128c37aaf65d8eea2cd80c073d6"
+    },
+    "research/2026-12-01-midday-hk-stock.html": {
+      "bytes": 28161,
+      "sha256": "329acc2f960e2237fbd762aebd98f3eaffae63ffc668c0243792353702b3106b"
+    },
+    "research/2026-12-01-midday-us-stock.html": {
+      "bytes": 30876,
+      "sha256": "bb08ac901b0dfa335850c79e5b65c033e30f95c3964a14b063f29129df037a3c"
+    },
+    "research/2026-12-01-publication-review.html": {
+      "bytes": 98328,
+      "sha256": "01dd68d5d9f77d8779bdd3d8adef311425e555cd5a32b1d557b68860fac8ee32"
+    },
+    "research/snapshots/2026-12-01-midday/.nojekyll": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "research/snapshots/2026-12-01-midday/archive.html": {
+      "bytes": 109257,
+      "sha256": "1132ec0e30abf88226e7066f4ff18e73a2fcefc636165be0b30ca5bc7dc44f4e"
+    },
+    "research/snapshots/2026-12-01-midday/assets/app.css": {
+      "bytes": 259979,
+      "sha256": "dead2ed83cc459189a44a836fd2035334a325aa21737fd6d91ef88f8a851a094"
+    },
+    "research/snapshots/2026-12-01-midday/assets/app.js": {
+      "bytes": 242969,
+      "sha256": "18e2d043a58ea0b02825f8e0e7eeeccf20dd8b5a6717ed8094d2ea82680c6f54"
+    },
+    "research/snapshots/2026-12-01-midday/assets/favicon.svg": {
+      "bytes": 709,
+      "sha256": "bf3fdbd90d68772b21e15296b0043ad92118f9ab553875d34c74a3b095cefa58"
+    },
+    "research/snapshots/2026-12-01-midday/assets/kline-quote-clock.json": {
+      "bytes": 34119,
+      "sha256": "aa4e5080ec0cca95cfc517262466f15a37f001548c06a3fb597d8e8efc76a7ea"
+    },
+    "research/snapshots/2026-12-01-midday/assets/kline.js": {
+      "bytes": 113917,
+      "sha256": "5c1605a1a0c8affd6350ce4734fd3ff534ff0117160e02c4be4afef100c93010"
+    },
+    "research/snapshots/2026-12-01-midday/assets/klines/core.json": {
+      "bytes": 542570,
+      "sha256": "eadd0f049ed8544373b05f9e8fa382a7f9e9f2f5a56ff598840d7c1d09e55868"
+    },
+    "research/snapshots/2026-12-01-midday/assets/klines/etfs_crossborder.json": {
+      "bytes": 293879,
+      "sha256": "4607528fbf51630feac9da8ba165e8b1d0b620de8517a7b8e8bad6168dbde020"
+    },
+    "research/snapshots/2026-12-01-midday/assets/klines/etfs_offshore.json": {
+      "bytes": 490928,
+      "sha256": "4d3b0d1768f47733f2a4ad621906cdcde9aa41b65ae37c3b9f68d52a2f5b5a5a"
+    },
+    "research/snapshots/2026-12-01-midday/assets/klines/etfs_onshore.json": {
+      "bytes": 576515,
+      "sha256": "4cae35a311433378cce64737a8ab23ae75d80f3fb349846f495b124e4ebdb248"
+    },
+    "research/snapshots/2026-12-01-midday/assets/klines/manifest.json": {
+      "bytes": 179592,
+      "sha256": "db5fbbe75305537519af2d635998c1dd0d71b5224d2185d3de71651d827f41e2"
+    },
+    "research/snapshots/2026-12-01-midday/assets/klines/stocks_a.json": {
+      "bytes": 556792,
+      "sha256": "a2ba62185dc682702ede11ba103ff7cf8a51ea36d397042b92bc45644cfd0e64"
+    },
+    "research/snapshots/2026-12-01-midday/assets/klines/stocks_hk.json": {
+      "bytes": 563814,
+      "sha256": "2c6ad23c023f9e51ca322e54f864a2ae5757d3dafe6f328ec835d182354ac134"
+    },
+    "research/snapshots/2026-12-01-midday/assets/klines/stocks_us.json": {
+      "bytes": 628336,
+      "sha256": "4d88586812c54140d80795e40943ef21c2bcbec872658eb665fffca75c929ee4"
+    },
+    "research/snapshots/2026-12-01-midday/channels.html": {
+      "bytes": 75397,
+      "sha256": "4506fba1c4ec5a9fb2397b6092a2821c3efa6d831f7a27dfb2d5335af3ed65d7"
+    },
+    "research/snapshots/2026-12-01-midday/channels/bonds.html": {
+      "bytes": 106610,
+      "sha256": "dc88b2a0b9115e71f911158e7446535e4d1b3d6a7da0ce3fa9c7a9a8e66ab378"
+    },
+    "research/snapshots/2026-12-01-midday/channels/c_reits.html": {
+      "bytes": 43927,
+      "sha256": "9ce3554adb088d15d6763d963489eb0f20985169b0e487d6fe9eadb56ec387be"
+    },
+    "research/snapshots/2026-12-01-midday/channels/commodity_etfs.html": {
+      "bytes": 69572,
+      "sha256": "419f02f9b0ce4bc311b1bc7036242c521d387f7556ced8d03d4e6c357b614105"
+    },
+    "research/snapshots/2026-12-01-midday/channels/convertible_bonds.html": {
+      "bytes": 51478,
+      "sha256": "f36c0d7f1115ed7452acb44a2d9420b960d2c0e8f45c4c2e33f1545b6b5ec9e5"
+    },
+    "research/snapshots/2026-12-01-midday/channels/funds_wm.html": {
+      "bytes": 62723,
+      "sha256": "b9cd3dd26e11875c7f783e99f11a5de101154d537f1fb048af69b9b78a13f3b2"
+    },
+    "research/snapshots/2026-12-01-midday/channels/fx_deposits_wm.html": {
+      "bytes": 52067,
+      "sha256": "1b454fe897aeb67ad850a09873f1ba341584754061d5589cb92ae951d61afe2c"
+    },
+    "research/snapshots/2026-12-01-midday/channels/large_cds.html": {
+      "bytes": 36709,
+      "sha256": "1115751ce146b5997504c49df7dee3099467dc7c3cf89721cf4afbdc297a68b0"
+    },
+    "research/snapshots/2026-12-01-midday/channels/private_funds_trust.html": {
+      "bytes": 36752,
+      "sha256": "72244c570f090110618d77857098b7b5420b3fbf81321bc6c08c8da2288f07fe"
+    },
+    "research/snapshots/2026-12-01-midday/channels/qdii_mrf.html": {
+      "bytes": 132440,
+      "sha256": "8ccbae4ea61047c44005f9e8d5754d6dde791e42142e38b9a4f211b21f558e53"
+    },
+    "research/snapshots/2026-12-01-midday/channels/reverse_repo.html": {
+      "bytes": 55943,
+      "sha256": "c13fc1eb82fa3f90d2ea8cc4b4d73a4b20d61cea2e1a44812e38be9b9ba5857e"
+    },
+    "research/snapshots/2026-12-01-midday/channels/savings_insurance.html": {
+      "bytes": 36588,
+      "sha256": "ac69e35d0fc7b8db7f9a72312b5842a90f930d2cee7e1bd6887d758a0de5ef92"
+    },
+    "research/snapshots/2026-12-01-midday/channels/tax_advantaged_accounts.html": {
+      "bytes": 58594,
+      "sha256": "1308ee17e57225dd18b20aefef13bd100a224d51b8ed49d2bf696aa498566728"
+    },
+    "research/snapshots/2026-12-01-midday/charts.html": {
+      "bytes": 74172,
+      "sha256": "02caafbabf6499c1903a120f8655ececc8528e4a6a8cba82ea426f067fe62109"
+    },
+    "research/snapshots/2026-12-01-midday/daily/a-share-2026-12-01-1130.html": {
+      "bytes": 62111,
+      "sha256": "540116ec4929ce16698b7797a80864e2409356407216ccc5a946a1159e079915"
+    },
+    "research/snapshots/2026-12-01-midday/daily/a-share-latest.html": {
+      "bytes": 103772,
+      "sha256": "1be14bae516ad09a2bfe5b32671a9e37001cee5bbddfd2e916a84ff90c394ade"
+    },
+    "research/snapshots/2026-12-01-midday/daily/gold-2026-12-01-1130.html": {
+      "bytes": 85789,
+      "sha256": "92cf98f032ddbb8fbe3ec01abc2b2b9a9b8cafa0d90d37e9ac580e9092a3470f"
+    },
+    "research/snapshots/2026-12-01-midday/daily/gold-latest.html": {
+      "bytes": 119353,
+      "sha256": "63b399832f99d634445c5635a6c27b6f6c946b0f4b6695ecd8b725c696eb1187"
+    },
+    "research/snapshots/2026-12-01-midday/daily/hk-stock-2026-12-01-1130.html": {
+      "bytes": 54617,
+      "sha256": "54143657bd3f1c394d8771ec5e51b24911051d48cd9b2d0f939323e1d5498cd4"
+    },
+    "research/snapshots/2026-12-01-midday/daily/hk-stock-latest.html": {
+      "bytes": 94369,
+      "sha256": "12023b6dadf7543132577b60d90d763b81447e5eef4b68f9979f14e5c8c6da68"
+    },
+    "research/snapshots/2026-12-01-midday/daily/us-stock-2026-12-01-1130.html": {
+      "bytes": 56931,
+      "sha256": "60d644373ecee651c45ad553c5afddd7a14d8d657d41ba06c6126d873ea8efaa"
+    },
+    "research/snapshots/2026-12-01-midday/daily/us-stock-latest.html": {
+      "bytes": 92539,
+      "sha256": "fa20fe5f7b0ad734b06d3d7512ba5af5f959d877a5d097fbb5d7a30b5c383fe6"
+    },
+    "research/snapshots/2026-12-01-midday/equity-accuracy.html": {
+      "bytes": 2101891,
+      "sha256": "804255d3aa32eb741d9b4d5d9757e1b331f3b4ca8c4917f1d2457b2b50b9a333"
+    },
+    "research/snapshots/2026-12-01-midday/equity-research.html": {
+      "bytes": 436334,
+      "sha256": "9a549e724dd04a406bd954a1bd44966fe5b5757b2fa564847638d23f6918a5ad"
+    },
+    "research/snapshots/2026-12-01-midday/etfs.html": {
+      "bytes": 1071157,
+      "sha256": "bd27990dff90ca341e5595a291427e357455e08096a458bc86b0a972dd029ce3"
+    },
+    "research/snapshots/2026-12-01-midday/guide.html": {
+      "bytes": 88401,
+      "sha256": "2c2a8620bcfbca17d2d87d1337adf760b0321d04ef935b4ec308f6c460adbdbb"
+    },
+    "research/snapshots/2026-12-01-midday/index.html": {
+      "bytes": 287766,
+      "sha256": "b49818ef06e47c1c4f1fbb596e92a36777f1c284f3266aa2827cbda094611aed"
+    },
+    "research/snapshots/2026-12-01-midday/manifest.json": {
+      "bytes": 582,
+      "sha256": "1d6b940d95b05753f45632934f267ec18bf5f6866b232c45845b8c8bf4b59cbf"
+    },
+    "research/snapshots/2026-12-01-midday/non-equity-research.html": {
+      "bytes": 630604,
+      "sha256": "652739f6047abc82d0d371e2b47de6155dcdfcb76075cc6ef47cf2163565439f"
+    },
+    "research/snapshots/2026-12-01-midday/reports/a-share.html": {
+      "bytes": 262665,
+      "sha256": "5577fb30317492a9602226118e86809e8c5b53eae95a0b34b2d48ce1f82ba221"
+    },
+    "research/snapshots/2026-12-01-midday/reports/gold.html": {
+      "bytes": 205200,
+      "sha256": "d4f3f664dd553ca8988a324cb4b11c8e58e307a9d299df238ce461f22a7ba239"
+    },
+    "research/snapshots/2026-12-01-midday/reports/hk-stock.html": {
+      "bytes": 276405,
+      "sha256": "322ce8651b100ecbe32d5aa2a2dd1c5808fdbe29d18bbda7fa0f01004f612941"
+    },
+    "research/snapshots/2026-12-01-midday/reports/us-stock.html": {
+      "bytes": 283904,
+      "sha256": "40294a565561598c5cd6634587283bd988a98b58dcc77c1cbb8660cf2424167d"
+    },
+    "research/snapshots/2026-12-01-midday/research/2026-11-30-equity-accuracy-validation.html": {
+      "bytes": 28679,
+      "sha256": "25f462bab5d793efa42a4df6df91a713f9382fc140bd0d9a0bcfc095028aab97"
+    },
+    "research/snapshots/2026-12-01-midday/research/2026-11-30-equity-factor-redesign.html": {
+      "bytes": 76183,
+      "sha256": "9006af29dccdee922b739589c03d95452ba08d4bc4b3bca238612a128dbc2ecc"
+    },
+    "research/snapshots/2026-12-01-midday/research/2026-11-30-equity-forecast-audit.html": {
+      "bytes": 33906,
+      "sha256": "40ac5122642a39604a17da9420253e05cc90abf2c8d95e0902b45919a7e0bfe6"
+    },
+    "research/snapshots/2026-12-01-midday/research/2026-11-30-equity-implementation-test.html": {
+      "bytes": 17318,
+      "sha256": "ff0fa19818a2009660970ef8cc57f5f951f36522e230a40fedfc9ba008343c89"
+    },
+    "research/snapshots/2026-12-01-midday/research/2026-11-30-non-equity-validation.html": {
+      "bytes": 13719,
+      "sha256": "28f20d39715dcefa1b9e31df969bd933c0b72d156e59f35af75c2fa32064be16"
+    },
+    "research/snapshots/2026-12-01-midday/research/2026-12-01-publication-review.html": {
+      "bytes": 99385,
+      "sha256": "63173854dce658904d9f11e96932e54508291a3019151cc9202b043402f4e97e"
+    },
+    "research/snapshots/2026-12-01-midday/scorecard.html": {
+      "bytes": 404344,
+      "sha256": "846a40b8e5a29b3647f5215087b9f297db227ded8c46f4fc25fe605ee90de071"
+    },
+    "research/snapshots/2026-12-01-midday/screener.html": {
+      "bytes": 1240904,
+      "sha256": "666fac5b3a54420c360c91c1b0cb0f9a53cf895e9ca40e290a2ccf52500cd0fd"
+    },
+    "research/snapshots/2026-12-01-midday/snapshot.json": {
+      "bytes": 8749,
+      "sha256": "6faec255c4a38090e76456e7c3acc86f8e15179f49616711247c8b7c048c69dd"
+    },
+    "scorecard.html": {
+      "bytes": 453361,
+      "sha256": "c28701edd472780cfe10e2323467577fd5cab80edd77a404c811863beba0248b"
+    },
+    "screener.html": {
+      "bytes": 1296630,
+      "sha256": "3f06e7e76c7f2e99d0ecb6325c6bef3abd246a31d5a21d5aa68ad29908c717be"
+    }
+  },
+  "forwarded_reader_changes": [
+    "equity-research.html",
+    "non-equity-research.html"
+  ],
+  "manifest": {
+    "bytes": 16331,
+    "sha256": "f32b27dc0d991e0164cf5c3845815a4b72bba5bd9d41c7615575fff5601a1ba3"
+  },
+  "verified_at": "2026-12-02T17:08:58.776741+00:00"
+}

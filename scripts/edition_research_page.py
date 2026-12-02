@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from collections import Counter, defaultdict
+from datetime import date, datetime
 from html import escape
 import json
+from math import isfinite
 import re
+from urllib.parse import urlsplit
 
 if __package__:
     from . import edition_research as runs
@@ -21,6 +24,90 @@ else:
 
 def ready(rows, key):
     return f"{sum(r.get(key) is not None for r in rows)} / {len(rows)}"
+
+
+def _received_hosts(sources, cutoff):
+    hosts = set()
+    for entry in sources:
+        if not isinstance(entry, dict):
+            continue
+        try:
+            url = urlsplit(entry.get("url", ""))
+            stamp = datetime.fromisoformat(entry.get("received_at", ""))
+        except (TypeError, ValueError):
+            continue
+        digest = entry.get("response_sha256", "")
+        if (url.scheme == "https" and url.hostname and not url.username and not url.password
+                and stamp.tzinfo is not None and stamp <= cutoff
+                and isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest)):
+            hosts.add(url.hostname)
+    return hosts
+
+
+def _current_fund_evidence(record, cutoff):
+    def price_value(key):
+        value = record.get(key)
+        return type(value) in (int, float) and isfinite(value) and value > 0
+
+    close = "缺少"
+    if price_value("close"):
+        two_sources = len(_received_hosts(record.get("price_sources") or (), cutoff)) >= 2
+        close = "凭证齐" if record.get("quality") == "双渠道收盘相符" and two_sources else "部分"
+    try:
+        nav_day = date.fromisoformat(record["last_nav_date"])
+        target_day = date.fromisoformat(record["day"])
+    except (KeyError, TypeError, ValueError):
+        nav_day = target_day = None
+    if nav_day and nav_day < target_day:
+        nav = "只有旧值"
+    elif price_value("nav"):
+        confirmed = nav_day and nav_day == target_day and _received_hosts(record.get("nav_sources") or (), cutoff)
+        nav = "凭证齐" if confirmed else "部分"
+    else:
+        nav = "缺少"
+    fee = "部分" if re.search(r"\d\s*[%％]", str(record.get("fee"))) else "缺少"
+    return close, nav, fee
+
+
+def render_fund_source_coverage(root, state, records):
+    path = root / "equity/state/etf_universe.json"
+    if not path.is_file():
+        return ""
+    catalog = json.loads(path.read_bytes())
+    if catalog.get("edition_id") != state["edition_id"]:
+        return ""
+    classes = {
+        "equity": "股票", "fixed_income": "固定收益", "gold": "黄金",
+        "cash_mmf": "货币与现金管理", "commodity": "非黄金商品",
+        "convertible_bond": "可转债", "reits": "公募不动产投资信托",
+    }
+    lookup = {(r["channel"], r["code"], r.get("asset_class")): r for r in records}
+    cutoff = datetime.fromisoformat(state["as_of_cst"])
+    totals = Counter()
+    counts = defaultdict(lambda: [Counter(), Counter(), Counter()])
+    for fund in catalog["etfs"]:
+        asset_class = fund["asset_class"]
+        totals[asset_class] += 1
+        record = lookup.get((fund["channel"], fund["code"], asset_class), {})
+        for count, status in zip(counts[asset_class], _current_fund_evidence(record, cutoff)):
+            count[status] += 1
+    if not totals:
+        return ""
+    rows = []
+    for asset_class, amount in sorted(totals.items(), key=lambda item: (-item[1], item[0])):
+        for field, count in zip(("收盘", "同估值日单位净值", "费用资料"), counts[asset_class]):
+            rows.append((escape(classes.get(asset_class, asset_class)), field, str(amount),
+                         *(str(count[key]) for key in ("凭证齐", "部分", "只有旧值", "缺少"))))
+    return (
+        '<details id="etf-source-field-coverage"><summary>本期 ETF 逐类资料与缺口</summary>'
+        f'<p>按本期登记的 {sum(totals.values())} 只基金和各自交易地的目标估值日计数。'
+        '收盘须有两个不同来源的同日核对及截点前收件凭证。'
+        '同日净值须有原始响应摘要和截点前收件时刻。只记录目标估值日前净值的列为旧值。'
+        '费用有比例的记为部分，待核适用份额、条款版本及生效区间。'
+        '管理托管费、经常性开支和总费用率应各按原有口径比较。</p>'
+        + table(("基金类别", "字段", "适用数", "凭证齐", "部分", "只有旧值", "缺少"), rows)
+        + "</details>"
+    )
 
 
 def render_event_evidence(root, state):
@@ -71,6 +158,7 @@ def render(root, state, assets):
     if edition[:15] < runs.FIRST_EDITION:
         return ""
     cutoff = datetime.fromisoformat(state["as_of_cst"])
+    fund_records = []
     counts = {}
     for key in ("commodities", "rates", "credit", "benchmarks"):
         counts[key] = ready(assets[key]["rows"], "value") + " 项有数值"
@@ -112,6 +200,7 @@ def render(root, state, assets):
                     detail.append(f"{label}已核 {done}/{len(pool)}，待补 {len(pool)-done}")
                 counts[key] = f"{checked} / {len(data)} 家查到索引或取得空结果。" + "；".join(detail)
             else:
+                fund_records = data
                 double = sum(r["quality"] == "双渠道收盘相符" for r in data)
                 counts[key] = f"{double} / {len(data)} 只的双渠道收盘相符"
         elif key == "markets":
@@ -124,7 +213,8 @@ def render(root, state, assets):
     text = ('<section class="factor-section" id="edition-coverage"><h2>这一班查到了哪些资料</h2>'
             f'<p>正文的信息截点为北京时间 {escape(stamp(state["as_of_cst"]))}。下表列核对结束的时刻。'
             '官方收盘、基金净值和年度盈利各用自己的观察日；晚于正文截点的核对留给后续跟踪。</p>'
-            + table(("项目", "相对正文截点", "核对结束（北京）", "实际覆盖或查阅位置"), rows) + "</section>")
+            + table(("项目", "相对正文截点", "核对结束（北京）", "实际覆盖或查阅位置"), rows)
+            + render_fund_source_coverage(root, state, fund_records) + "</section>")
     folder = root / "equity/state/editorial_forecasts"
     latest = folder / edition / "manuscripts.json"
     if not latest.is_file():

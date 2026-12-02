@@ -1,0 +1,207 @@
+{
+  "schema": 1,
+  "instrument": {
+    "channel": "convertible_bonds",
+    "exchange": "SSE",
+    "bond_code": "113047",
+    "issuer_code": "601636",
+    "name": "旗滨转债",
+    "currency": "CNY",
+    "exchange_timezone": "Asia/Shanghai"
+  },
+  "data_scope": "single_delisted_bond_selected_notices",
+  "sources": [
+    {
+      "id": "revision-proposal",
+      "disclosed_date": "2025-06-19",
+      "announcement": "2025-067",
+      "url": "https://static.cninfo.com.cn/finalpage/2025-06-19/1223910891.PDF",
+      "received_at": "2026-12-03T01:03:09.128713+08:00",
+      "bytes": 139631,
+      "pages": 5,
+      "sha256": "c2e92ff05b07ca86156f177aa360cf56a48a0bfb3187c97491b57f814b3cfc34",
+      "exchange_index": {
+        "url": "https://query.sse.com.cn/security/stock/queryCompanyBulletin.do?productId=601636&beginDate=2025-06-18&endDate=2025-06-19&isPagination=true&reportType=ALL&securityType=0101%2C120100%2C020100%2C020200%2C120200&pageHelp.pageSize=50&pageHelp.pageNo=1",
+        "sha256": "653bf59273e22d12f79f8a6b99d52d5585344f3a57f7789b3241ccac5ec5846b",
+        "received_at": "2026-12-03T01:02:03.126268+08:00",
+        "index_added_at": "2025-06-18T18:05:19+08:00",
+        "index_document_url": "https://www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2025-06-19/601636_20250619_8NVI.pdf"
+      },
+      "facts": {
+        "board_date": "2025-06-18",
+        "requires_shareholder_approval": true
+      }
+    },
+    {
+      "id": "annual-adjustment",
+      "disclosed_date": "2025-06-19",
+      "announcement": "2025-065",
+      "url": "https://static.cninfo.com.cn/finalpage/2025-06-19/1223911231.PDF",
+      "received_at": "2026-12-03T01:00:37.645655+08:00",
+      "bytes": 111380,
+      "pages": 3,
+      "sha256": "9dd00b9220a6f467924bbff188c96766088217fe377a890ff37a4976edc9f3ef",
+      "exchange_index": {
+        "url": "https://query.sse.com.cn/security/stock/queryCompanyBulletin.do?productId=601636&beginDate=2025-06-18&endDate=2025-06-19&isPagination=true&reportType=ALL&securityType=0101%2C120100%2C020100%2C020200%2C120200&pageHelp.pageSize=50&pageHelp.pageNo=1",
+        "sha256": "653bf59273e22d12f79f8a6b99d52d5585344f3a57f7789b3241ccac5ec5846b",
+        "received_at": "2026-12-03T01:02:03.126268+08:00",
+        "index_added_at": "2025-06-18T18:40:25+08:00",
+        "index_document_url": "https://www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2025-06-19/601636_20250619_VD5I.pdf"
+      },
+      "facts": {
+        "old_price_cny": "6.16",
+        "new_price_cny": "6.12",
+        "effective_date": "2025-06-26",
+        "conversion_suspend_from": "2025-06-18",
+        "conversion_resume": "2025-06-26"
+      }
+    },
+    {
+      "id": "conversion-revision",
+      "disclosed_date": "2025-07-05",
+      "announcement": "2025-076",
+      "url": "https://static.cninfo.com.cn/finalpage/2025-07-05/1224084622.PDF",
+      "received_at": "2026-12-03T01:00:37.623675+08:00",
+      "bytes": 121836,
+      "pages": 5,
+      "sha256": "7174ad8543f2c53e88dccfdc64931112838dfbbf8081a3c0b91da0a7b5ddca68",
+      "exchange_index": {
+        "url": "https://query.sse.com.cn/security/stock/queryCompanyBulletin.do?productId=601636&beginDate=2025-07-04&endDate=2025-07-05&isPagination=true&reportType=ALL&securityType=0101%2C120100%2C020100%2C020200%2C120200&pageHelp.pageSize=50&pageHelp.pageNo=1",
+        "sha256": "d276f8cc82c1145096109fc6c6d811efac04baa2882e635c1008115bb272f0dd",
+        "received_at": "2026-12-03T01:01:29.590547+08:00",
+        "index_added_at": "2025-07-04T18:06:38+08:00",
+        "index_document_url": "https://www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2025-07-05/601636_20250705_B8MZ.pdf"
+      },
+      "facts": {
+        "old_price_cny": "6.12",
+        "new_price_cny": "5.43",
+        "effective_date": "2025-07-08",
+        "conversion_suspend_from": "2025-07-07",
+        "conversion_resume": "2025-07-08"
+      }
+    },
+    {
+      "id": "call-decision",
+      "disclosed_date": "2025-11-06",
+      "announcement": "2025-104",
+      "url": "https://static.cninfo.com.cn/finalpage/2025-11-06/1224789392.PDF",
+      "received_at": "2026-12-03T01:00:37.665557+08:00",
+      "bytes": 127812,
+      "pages": 5,
+      "sha256": "920c399f15be0edfd88233ad0e2af65e7e48e58eeea9f55412a8cc12b240bfe3",
+      "exchange_index": {
+        "url": "https://query.sse.com.cn/security/stock/queryCompanyBulletin.do?productId=601636&beginDate=2025-11-05&endDate=2025-11-06&isPagination=true&reportType=ALL&securityType=0101%2C120100%2C020100%2C020200%2C120200&pageHelp.pageSize=50&pageHelp.pageNo=1",
+        "sha256": "47c3da988585bbccf38eac16d65926ee8652ba1bc3429a4882fc66afaa70b0fd",
+        "received_at": "2026-12-03T01:01:29.867900+08:00",
+        "index_added_at": "2025-11-05T18:59:49+08:00",
+        "index_document_url": "https://www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2025-11-06/601636_20251106_MESS.pdf"
+      },
+      "facts": {
+        "board_date": "2025-11-05",
+        "threshold_cny_per_share": "7.06",
+        "close_threshold_ratio_pct": 130,
+        "required_days": 15,
+        "rolling_window_days": 30
+      }
+    },
+    {
+      "id": "call-terms",
+      "disclosed_date": "2025-11-18",
+      "announcement": "2025-111",
+      "url": "https://static.cninfo.com.cn/finalpage/2025-11-18/1224810155.PDF",
+      "received_at": "2026-12-03T01:00:37.646760+08:00",
+      "bytes": 190122,
+      "pages": 6,
+      "sha256": "df611d3d04a4fc7821a495bf099adfa7c653da25d11ded1831e0918daaf64795",
+      "exchange_index": {
+        "url": "https://query.sse.com.cn/security/stock/queryCompanyBulletin.do?productId=601636&beginDate=2025-11-17&endDate=2025-11-18&isPagination=true&reportType=ALL&securityType=0101%2C120100%2C020100%2C020200%2C120200&pageHelp.pageSize=50&pageHelp.pageNo=1",
+        "sha256": "06dd6272a1c1655f0dd2fad87f1e11e95155ae8bd680c78d81aa7f52cbfade6f",
+        "received_at": "2026-12-03T01:01:29.900100+08:00",
+        "index_added_at": "2025-11-17T17:58:47+08:00",
+        "index_document_url": "https://www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2025-11-18/601636_20251118_2C4E.pdf"
+      },
+      "facts": {
+        "last_trade_date": "2025-11-27",
+        "trade_suspend_date": "2025-11-28",
+        "last_conversion_date": "2025-12-02",
+        "record_date": "2025-12-02",
+        "scheduled_payment_date": "2025-12-03",
+        "scheduled_delist_date": "2025-12-03",
+        "face_cny_per_bond": "100",
+        "interest_base_date": "2025-04-09",
+        "coupon_pct": "1.80",
+        "accrual_days": 238,
+        "individual_interest_tax_pct_in_notice": 20,
+        "gross_cny_per_bond": "101.1737",
+        "individual_net_cny_per_bond_in_notice": "100.9390"
+      }
+    },
+    {
+      "id": "trading-confirmation",
+      "disclosed_date": "2025-11-28",
+      "announcement": "2025-123",
+      "url": "https://static.cninfo.com.cn/finalpage/2025-11-28/1224831195.PDF",
+      "received_at": "2026-12-03T01:01:27.979571+08:00",
+      "bytes": 137246,
+      "pages": 5,
+      "sha256": "ce2e97a13eb1b31a7d280ec5b92cf3df8e64759a55c6e7641da222b303db43b4",
+      "exchange_index": {
+        "url": "https://query.sse.com.cn/security/stock/queryCompanyBulletin.do?productId=601636&beginDate=2025-11-27&endDate=2025-11-28&isPagination=true&reportType=ALL&securityType=0101%2C120100%2C020100%2C020200%2C120200&pageHelp.pageSize=50&pageHelp.pageNo=1",
+        "sha256": "dcaedc8f0378b3ce117a86d6f807fdf73b5f2fe771ca522d5c36d03c28fb62ed",
+        "received_at": "2026-12-03T01:01:30.097178+08:00",
+        "index_added_at": "2025-11-27T17:59:17+08:00",
+        "index_document_url": "https://www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2025-11-28/601636_20251128_ZE2A.pdf"
+      },
+      "facts": {
+        "trade_suspend_date": "2025-11-28",
+        "last_conversion_date": "2025-12-02"
+      }
+    },
+    {
+      "id": "completion",
+      "disclosed_date": "2025-12-04",
+      "announcement": "2025-130",
+      "url": "https://static.cninfo.com.cn/finalpage/2025-12-04/1224848403.PDF",
+      "received_at": "2026-12-03T01:00:37.600787+08:00",
+      "bytes": 110317,
+      "pages": 4,
+      "sha256": "f1cd2d8ead78e79fe9282b826b0f33fef75efbd50a3ae8693f18fbfb8db03be3",
+      "exchange_index": {
+        "url": "https://query.sse.com.cn/security/stock/queryCompanyBulletin.do?productId=601636&beginDate=2025-12-03&endDate=2025-12-04&isPagination=true&reportType=ALL&securityType=0101%2C120100%2C020100%2C020200%2C120200&pageHelp.pageSize=50&pageHelp.pageNo=1",
+        "sha256": "8d340103cf7883ca2241f803c12a97028e1db5289f3262097f65b23b0c50550b",
+        "received_at": "2026-12-03T01:01:29.594244+08:00",
+        "index_added_at": "2025-12-03T18:47:47+08:00",
+        "index_document_url": "https://www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2025-12-04/601636_20251204_KNUD.pdf"
+      },
+      "facts": {
+        "payment_date": "2025-12-03",
+        "delist_date": "2025-12-03",
+        "redeemed_bonds": 44010,
+        "redeemed_face_total_cny": "4401000",
+        "reported_gross_cash_total_cny": "4452655.91",
+        "conflicting_trade_suspend_date": "2025-12-28"
+      }
+    },
+    {
+      "id": "annual-confirmation",
+      "disclosed_date": "2026-04-23",
+      "url": "https://static.cninfo.com.cn/finalpage/2026-04-23/1225157326.PDF",
+      "received_at": "2026-12-03T01:01:28.204628+08:00",
+      "bytes": 1774549,
+      "pages": 246,
+      "sha256": "62d3b2cbbb4c939a26241fda1d018580d11accccb5116f4d927e6eeab897fcdc",
+      "exchange_index": {
+        "url": "https://query.sse.com.cn/security/stock/queryCompanyBulletin.do?productId=601636&beginDate=2026-04-22&endDate=2026-04-23&isPagination=true&reportType=ALL&securityType=0101%2C120100%2C020100%2C020200%2C120200&pageHelp.pageSize=50&pageHelp.pageNo=1",
+        "sha256": "9a58504abd734fb3853c9bd7ff6c676afb650e51859572dc5719bb303ee2ad84",
+        "received_at": "2026-12-03T01:01:30.050632+08:00",
+        "index_added_at": "2026-04-22T21:57:38+08:00",
+        "index_document_url": "https://www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-04-23/601636_20260423_5PWS.pdf"
+      },
+      "facts": {
+        "trade_suspend_date": "2025-11-28",
+        "payment_date": "2025-12-03",
+        "delist_date": "2025-12-03"
+      }
+    }
+  ]
+}
