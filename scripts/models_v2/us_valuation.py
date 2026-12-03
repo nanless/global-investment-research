@@ -1781,7 +1781,7 @@ def evaluate_us_panoramic(
     etfs_cb = json.loads((state_dir / "klines/etfs_crossborder.json").read_text(encoding="utf-8"))
     stocks_us_kl = json.loads((state_dir / "klines/stocks_us.json").read_text(encoding="utf-8"))
 
-    fund_bundle = us_fundamentals.load_us_fundamentals_offline(repo)
+    fund_bundle = us_fundamentals.load_us_fundamentals_offline(repo, known_at=causal_state["as_of_cst"])
     fundamentals = fund_bundle["records"]
 
     live_fetch_receipts: list[dict[str, Any]] = []

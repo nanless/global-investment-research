@@ -417,31 +417,52 @@ def read_pinned(directory, checksum):
     return json.loads(raw)
 
 
-def read_snapshot(root):
+def snapshot_with_digest(root, known_at=None):
+    """Select the verified annual evidence bytes that were already available."""
     directory = Path(root) / DIR
     pointer = directory / "latest.json"
     if not pointer.is_file():
-        return None
+        return None, None
     checksum = json.loads(pointer.read_bytes())["sha256"]
-    return read_pinned(directory, checksum)
+    state = read_pinned(directory, checksum)
+    if known_at is None:
+        return state, checksum
+
+    limit = datetime.fromisoformat(known_at.replace("Z", "+00:00"))
+    if limit.tzinfo is None:
+        raise ValueError("查询时刻缺时区")
+
+    def receipt(payload):
+        stamp = datetime.fromisoformat(payload["captured_at"].replace("Z", "+00:00"))
+        if stamp.tzinfo is None:
+            raise ValueError("年报快照收件缺时区")
+        return stamp
+
+    current = receipt(state)
+    if current <= limit:
+        return state, checksum
+    eligible = []
+    for path in directory.glob("*.json"):
+        candidate_sha = path.stem
+        if candidate_sha == checksum or not re.fullmatch(r"[0-9a-f]{64}", candidate_sha):
+            continue
+        candidate = read_pinned(directory, candidate_sha)
+        captured = receipt(candidate)
+        if captured <= limit:
+            eligible.append((captured, candidate_sha, candidate))
+    if not eligible:
+        return None, None
+    _, candidate_sha, candidate = max(eligible, key=lambda item: (item[0], item[1]))
+    return candidate, candidate_sha
+
+
+def read_snapshot(root, known_at=None):
+    return snapshot_with_digest(root, known_at)[0]
 
 
 def load_verified(root, known_at=None):
     """Select one complete capture by actual receipt time, then replay its determinations."""
-    state = read_snapshot(root)
-    if not state:
-        return {}
-    if known_at is not None:
-        limit = datetime.fromisoformat(known_at.replace("Z", "+00:00"))
-        if limit.tzinfo is None:
-            raise ValueError("查询时刻缺时区")
-        def receipt(payload):
-            return datetime.fromisoformat(payload["captured_at"].replace("Z", "+00:00"))
-        if receipt(state) > limit:
-            directory = Path(root) / DIR
-            snapshots = (read_pinned(directory, p.stem) for p in directory.glob("*.json")
-                         if re.fullmatch(r"[0-9a-f]{64}", p.stem))
-            state = max((s for s in snapshots if receipt(s) <= limit), key=receipt, default=None)
+    state = read_snapshot(root, known_at)
     return verified(state, known_at) if state else {}
 
 

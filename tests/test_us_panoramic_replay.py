@@ -1,14 +1,16 @@
 from datetime import timedelta
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from scripts import freeze_research_inputs as freeze, us_panoramic_replay as replay
+from scripts import equity_annual_evidence as annual, freeze_research_inputs as freeze, us_panoramic_replay as replay
 from scripts.models_v2.us_valuation import evaluate_us_panoramic
+from scripts.providers.us_fundamentals import load_us_fundamentals_offline
 
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -50,6 +52,44 @@ class USPanoramicReplayTest(TestCase):
             freeze._model_object_path(private, frozen["sources"][annual_input]).unlink()
             with self.assertRaisesRegex(FileNotFoundError, "封存对象缺失"):
                 replay.replay(private, stamp)
+
+    def test_annual_fundamentals_reject_late_and_tampered_versions(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            directory = root / annual.DIR
+            shutil.copytree(REPOSITORY / annual.DIR, directory)
+            state = root / "equity/state"
+            for name in ("stock_challenger.json", "deep_dossiers.json", "market_state.json", "klines/stocks_us.json"):
+                target = state / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(REPOSITORY / "equity/state" / name, target)
+
+            cutoff = json.loads((state / "market_state.json").read_bytes())["as_of_cst"]
+            latest, original_digest = annual.snapshot_with_digest(root, cutoff)
+            self.assertIsNotNone(latest)
+            original = load_us_fundamentals_offline(root, known_at=cutoff)
+            official = annual.verified(latest, cutoff)
+            self.assertEqual(
+                {r["key"]: r["filed_annual_eps"] for r in original["records"].values() if r["filed_annual_eps"] is not None},
+                {key: fact["value"] for key, fact in official.items()},
+            )
+            self.assertTrue(all(r["xbrl_ttm_eps"] is None for r in original["records"].values()))
+            late = {**latest, "captured_at": (freeze.instant(cutoff) + timedelta(hours=1)).isoformat()}
+            raw = annual.encoded(late)
+            digest = annual.digest(raw)
+            path = directory / (digest + ".json")
+            path.write_bytes(raw)
+            (directory / "latest.json").write_bytes(annual.encoded({"sha256": digest}))
+            self.assertEqual(annual.snapshot_with_digest(root, cutoff)[1], original_digest)
+            self.assertEqual(load_us_fundamentals_offline(root, known_at=cutoff), original)
+            one_microsecond = (freeze.instant(late["captured_at"]) - timedelta(microseconds=1)).isoformat()
+            self.assertEqual(annual.snapshot_with_digest(root, one_microsecond)[1], original_digest)
+            self.assertEqual(annual.snapshot_with_digest(root, late["captured_at"])[1], digest)
+
+            path.write_bytes(raw + b" ")
+            missing = load_us_fundamentals_offline(root, known_at=late["captured_at"])
+            self.assertEqual(set(missing["records"]), set(original["records"]))
+            self.assertTrue(all(row["filed_annual_eps"] is None for row in missing["records"].values()))
 
     def test_cash_early_close_separate_from_vix_and_asian_inputs(self):
         for symbol, market, row_date, bound in (

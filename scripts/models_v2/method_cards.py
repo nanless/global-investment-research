@@ -75,6 +75,8 @@ def _file_signatures(module, captured):
         relative.update({"run_realtime_evaluation.py", "gir_core/observations.py"})
     if module in {"global_all_assets", "us_valuation"}:
         relative.add("fund_observations.py")
+    if module == "us_valuation":
+        relative.update({"equity_annual_evidence.py", "providers/us_fundamentals.py"})
     if module == "commodity_valuation":
         relative.add("providers/eia_fallback.py")
     if module == "fixed_income_valuation":

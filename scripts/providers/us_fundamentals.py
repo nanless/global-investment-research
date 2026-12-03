@@ -14,7 +14,7 @@ Provides:
      matches (e.g. `20.6x 美债等效线` or `42–48x 伪防御超市`).
   3. `load_us_fundamentals_offline(root)`: Deterministic, zero-network fundamental database for
      ALL 80 US core stocks combining `stock_challenger.json`, `annual_valuation_evidence/latest.json`
-     (CAS-resolved SEC XBRL `EarningsPerShareDiluted` incl. 4x 10-Q TTM fallback), `deep_dossiers.json`,
+     (digest-checked, edition-visible SEC annual diluted EPS), `deep_dossiers.json`,
      and `klines/stocks_us.json`.
   4. `fetch_sec_companyfacts_live(cik, timeout=20)`: Optional zero-key live SEC EDGAR XBRL
      (`data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json`) multi-metric extractor supporting both
@@ -24,7 +24,6 @@ Provides:
 
 from __future__ import annotations
 
-import gzip
 import json
 import math
 from pathlib import Path
@@ -32,6 +31,11 @@ import re
 from typing import Any
 
 from . import http
+
+if __package__ and "." in __package__:
+    from .. import equity_annual_evidence
+else:
+    import equity_annual_evidence
 
 _NOISE_SEC_FORMS: frozenset[str] = frozenset(
     {
@@ -68,28 +72,6 @@ def _safe_float(val: Any) -> float | None:
             return v if math.isfinite(v) else None
         except ValueError:
             return None
-    return None
-
-
-def _read_cas_latest(folder: Path) -> dict[str, Any] | None:
-    latest = folder / "latest.json"
-    if not latest.exists():
-        return None
-    try:
-        ptr = json.loads(latest.read_text(encoding="utf-8"))
-    except Exception:
-        return None
-    if not isinstance(ptr, dict):
-        return None
-    sha = ptr.get("sha256")
-    if not sha:
-        return ptr
-    for ext in (".json", ".json.gz"):
-        cand = folder / f"{sha}{ext}"
-        if cand.exists():
-            if ext == ".json.gz":
-                return json.loads(gzip.decompress(cand.read_bytes()).decode("utf-8"))
-            return json.loads(cand.read_text(encoding="utf-8"))
     return None
 
 
@@ -393,11 +375,6 @@ def _compute_true_ttm_from_xbrl_facts(facts: list[dict[str, Any]]) -> tuple[floa
     return round(fy_val, 4), f"sec_xbrl_annual:{fy_end_str}"
 
 
-def _extract_xbrl_ttm_eps_from_facts(facts: list[dict[str, Any]]) -> tuple[float | None, str | None]:
-    """Compute strictly duration-guarded FY or `FY + YTD_curr - YTD_prior` TTM EPS from SEC XBRL facts."""
-    return _compute_true_ttm_from_xbrl_facts(facts)
-
-
 def _parse_cik_from_urls(urls: list[str] | None) -> int | None:
     for u in urls or []:
         m = re.search(r"CIK0*(\d+)", str(u), re.IGNORECASE)
@@ -406,7 +383,7 @@ def _parse_cik_from_urls(urls: list[str] | None) -> int | None:
     return None
 
 
-def load_us_fundamentals_offline(root: Path) -> dict[str, Any]:
+def load_us_fundamentals_offline(root: Path, *, known_at: str | None = None) -> dict[str, Any]:
     """Deterministic zero-network fundamental summary for ALL 80 US core stocks."""
     repo = root.resolve()
     state_dir = repo / "equity/state"
@@ -414,7 +391,20 @@ def load_us_fundamentals_offline(root: Path) -> dict[str, Any]:
     sc = json.loads((state_dir / "stock_challenger.json").read_text(encoding="utf-8"))
     dd = (json.loads((state_dir / "deep_dossiers.json").read_text(encoding="utf-8"))).get("dossiers") or {}
     stk_kl = (json.loads((state_dir / "klines/stocks_us.json").read_text(encoding="utf-8"))).get("series") or {}
-    ave_payload = _read_cas_latest(state_dir / "annual_valuation_evidence") or {}
+    if known_at is None:
+        market = json.loads((state_dir / "market_state.json").read_text(encoding="utf-8"))
+        known_at = market.get("as_of_cst")
+    ave_payload = {}
+    annual_eps = {}
+    if known_at:
+        try:
+            snapshot = equity_annual_evidence.read_snapshot(repo, known_at)
+            if snapshot:
+                annual_eps = equity_annual_evidence.verified(snapshot, known_at)
+                ave_payload = snapshot
+        except (OSError, ValueError, KeyError, TypeError):
+            # The frozen equity state remains usable when issuer evidence is unavailable.
+            pass
 
     ave_by_key: dict[str, dict[str, Any]] = {}
     for row in ave_payload.get("rows") or []:
@@ -466,13 +456,14 @@ def load_us_fundamentals_offline(root: Path) -> dict[str, Any]:
         elif "非正" in annual_eps_status:
             is_loss_making_gaap = True
 
-        # SEC XBRL 4-quarter TTM fallback from annual_valuation_evidence
-        concept = sec_info.get("concept") or {}
-        xbrl_facts = concept.get("facts") or []
-        xbrl_ttm_eps, xbrl_ttm_src = _extract_xbrl_ttm_eps_from_facts(xbrl_facts)
-        xbrl_ttm_pe: float | None = None
-        if xbrl_ttm_eps is not None and close_px is not None and xbrl_ttm_eps > 0.01:
-            xbrl_ttm_pe = round(close_px / xbrl_ttm_eps, 2)
+        # The annual receipt verifies the listing class, filing, period, unit and cutoff.
+        annual_basis = annual_eps.get(key) or {}
+        filed_eps = _safe_float(annual_basis.get("value"))
+        filed_pe = round(close_px / filed_eps, 2) if filed_eps is not None and filed_eps > 0.01 and close_px is not None else None
+        filing_source = None
+        if annual_basis:
+            method = "sec_xbrl_annual" if annual_basis.get("method") == "sec_entity_fact" else annual_basis["method"]
+            filing_source = f"{method}:{annual_basis['period_end']}"
 
         # Dossier structured metrics
         dm = parse_us_dossier_metrics(dossier, close_px=close_px)
@@ -510,9 +501,9 @@ def load_us_fundamentals_offline(root: Path) -> dict[str, Any]:
         elif gaap_pe_annual is not None and not is_loss_making_gaap:
             preferred_pe = gaap_pe_annual
             pe_basis = "sec_annual_gaap_pe"
-        elif xbrl_ttm_pe is not None and not is_loss_making_gaap:
-            preferred_pe = xbrl_ttm_pe
-            pe_basis = xbrl_ttm_src or "sec_xbrl_ttm_pe"
+        elif filed_pe is not None and not is_loss_making_gaap:
+            preferred_pe = filed_pe
+            pe_basis = filing_source
         elif dm["dossier_trailing_pe"] is not None:
             preferred_pe = dm["dossier_trailing_pe"]
             pe_basis = "dossier_trailing_pe"
@@ -536,9 +527,14 @@ def load_us_fundamentals_offline(root: Path) -> dict[str, Any]:
             "earnings_yield_pct": round(ey_pct, 3) if ey_pct is not None else None,
             "gaap_pe_annual": gaap_pe_annual,
             "is_loss_making_gaap": is_loss_making_gaap,
-            "xbrl_ttm_eps": xbrl_ttm_eps,
-            "xbrl_ttm_pe": xbrl_ttm_pe,
-            "xbrl_ttm_source": xbrl_ttm_src,
+            "xbrl_ttm_eps": None,
+            "xbrl_ttm_pe": None,
+            "xbrl_ttm_source": None,
+            "filed_annual_eps": filed_eps,
+            "filed_annual_pe": filed_pe,
+            "filed_annual_source": filing_source,
+            "filed_annual_period_end": annual_basis.get("period_end"),
+            "filed_annual_received_at": annual_basis.get("captured_at"),
             "preferred_pe": preferred_pe,
             "pe_basis": pe_basis,
             "gaap_distortion": gaap_distortion,

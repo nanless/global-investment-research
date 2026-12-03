@@ -9,6 +9,7 @@ import sys
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from . import equity_annual_evidence
     from . import freeze_research_inputs as freeze, panoramic_archive as archive
     from .gir_core.calendars import MAINLAND_CLOSURES_2026
     from .models_v2.us_news_liquidity_engine import us_etf_in_scope
@@ -16,6 +17,7 @@ if __package__:
     from .providers import hk_cash_calendar, us_cash_calendar
     from .us_factor_replay import block_network, source_coverage
 else:
+    import equity_annual_evidence
     import freeze_research_inputs as freeze
     import panoramic_archive as archive
     from gir_core.calendars import MAINLAND_CLOSURES_2026
@@ -113,6 +115,10 @@ def _objects(root, at):
         receipt = snapshot.source(folder, snapshot.read(folder / "latest.json")["sha256"])
         if receipt.get("edition") not in (None, edition):
             raise ValueError(f"美股模型引用资料期号不符 {folder.relative_to(root)}")
+        if folder.name == "annual_valuation_evidence":
+            _, selected = equity_annual_evidence.snapshot_with_digest(root, market["as_of_cst"])
+            if selected:
+                snapshot.source(folder, selected, allow_gzip=False)
         if folder.parent.name == "edition_inventory":
             _check_etfs(core, receipt, at, market.get("calendar_overrides"))
     history = snapshot.read(state / "market_challenger.json")
