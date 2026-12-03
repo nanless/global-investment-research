@@ -97,6 +97,8 @@ class USPanoramicReplayTest(TestCase):
             missing = load_us_fundamentals_offline(root, known_at=late["captured_at"])
             self.assertEqual(set(missing["records"]), set(original["records"]))
             self.assertTrue(all(row["filed_annual_eps"] is None for row in missing["records"].values()))
+            (state / "market_state.json").unlink()
+            self.assertEqual(load_us_fundamentals_offline(root), missing)
 
     def test_cash_early_close_separate_from_vix_and_asian_inputs(self):
         for symbol, market, row_date, bound in (

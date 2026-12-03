@@ -392,8 +392,9 @@ def load_us_fundamentals_offline(root: Path, *, known_at: str | None = None) -> 
     dd = (json.loads((state_dir / "deep_dossiers.json").read_text(encoding="utf-8"))).get("dossiers") or {}
     stk_kl = (json.loads((state_dir / "klines/stocks_us.json").read_text(encoding="utf-8"))).get("series") or {}
     if known_at is None:
-        market = json.loads((state_dir / "market_state.json").read_text(encoding="utf-8"))
-        known_at = market.get("as_of_cst")
+        market_path = state_dir / "market_state.json"
+        if market_path.is_file():
+            known_at = json.loads(market_path.read_text(encoding="utf-8")).get("as_of_cst")
     ave_payload = {}
     annual_eps = {}
     if known_at:

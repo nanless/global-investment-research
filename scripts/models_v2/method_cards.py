@@ -147,10 +147,17 @@ def _coverage_data(panoramic, tracks, market_state, stress):
     us = tracks.get("us_panoramic") or {}
     us_stocks = us.get("stocks") or []
     if us_stocks:
+        counts = us.get("coverage") or {}
         coverage["us_stock"] = _company_evidence(
             us_stocks, "live_sec_filings", "本次模型计入已解析美国证券交易委员会申报的美股公司",
-            (us.get("coverage") or {}).get("sec_disclosures_parsed"),
+            counts.get("sec_disclosures_parsed"),
         )
+        if "filed_annual_eps_stocks" in counts:
+            coverage["us_stock"]["notes"].append(
+                f"已核年度稀释每股收益 {counts['filed_annual_eps_stocks']}/{len(us_stocks)}，"
+                f"可复算的滚动十二个月稀释每股收益 {counts['verified_ttm_eps_stocks']}/{len(us_stocks)}。"
+                "两项来自独立于当班公告扫描的财务数据。"
+            )
     qdii = [row for row in us.get("etfs") or [] if row.get("channel") == "境内QDII"]
     if qdii:
         rows = [{"code": fund["code"], **(fund.get("premium_input_evidence") or {"basis": "missing"})} for fund in qdii]

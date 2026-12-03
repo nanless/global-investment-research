@@ -1831,6 +1831,8 @@ def evaluate_us_panoramic(
             "gics_sectors": len(sectors_eval),
             "us_crossborder_etfs": len(etfs_eval),
             "us_core_stocks": len(stocks_eval),
+            "filed_annual_eps_stocks": sum(row["filed_annual_eps"] is not None for row in fundamentals.values()),
+            "verified_ttm_eps_stocks": sum(row["xbrl_ttm_eps"] is not None for row in fundamentals.values()),
             "factor_graph_nodes": len(US_FACTOR_NODES),
             "active_nodes": len(causal_state["active_nodes"]),
             "global_events_ingested": causal_state["global_event_count"],
