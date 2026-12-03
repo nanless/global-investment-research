@@ -28,3 +28,29 @@ python3 research/model-audits/us-nav-readiness-2026-12-02/probe.py check-close
 ## 同一截点的非美国待定记录
 
 现有指数和管理人产品账本的目标均已结案。中国利率 16 项、信用利差 15 项及商品 22 项仍等待 12 月 3 日的下一次观察，其中上期所体系的 12 项分月合约（含上期能源原油）需要原登记月份的交易所结算价。世界银行商品表在北京时间 02:22 再取后，11 条月均价仍只到 10 月 31 日。[世界银行商品数据](https://www.worldbank.org/en/research/commodity-markets)
+
+## 12 月 2 日正式收盘后的隔离复算
+
+四只基金的原目标均是纽约 2026 年 12 月 2 日常规盘。GLDM、GLD、GDX 的原登记为北京时间 12 月 2 日 13:03:17，XLRE 的同日追加登记为 18:11:52。折溢价试验的截止是当日美东 09:30（北京时间 22:30）。两份登记均早于此时。目标日常规盘于美东 16:00（北京时间 12 月 3 日 05:00）收盘。[NYSE Arca 交易安排](https://www.nyse.com/trade/hours-calendars)
+
+| 基金 | 正常盘收盘（美元） | 当日单位净值（美元） | 观察到的折溢价 | 模型绝对误差（百分点） | 沿用上日折溢价的误差（百分点） |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GLDM | 72.43 | 72.305619 | +0.172021% | 0.610440 | 0.771121 |
+| GLD | 335.41 | 334.955182 | +0.135786% | 0.593716 | 0.763651 |
+| GDX | 79.58 | 79.4156 | +0.207015% | 0.163967 | 0.282848 |
+| XLRE | 43.79 | 43.801858 | -0.027070% | 0.050693 | 0.015811 |
+
+折溢价按「正常盘收盘价 ÷ 同日单位净值 − 1」计算。表的收盘价采用美分显示，模型重放保留来源日线的数值精度。三只 State Street 基金的产品页标明挂牌所正式收盘，与买卖报价中点和指示净值各有独立字段。VanEck 美国 GDX 工作簿分别提供 `Last Trade` 和 `NAV`。四只的 Yahoo、腾讯和 Nasdaq 历史日线相符。Nasdaq 给的是其发布的历史 `Close/Last` 字段。这四只是 NYSE Arca 挂牌，Nasdaq 日线用于交叉核对。[GLDM](https://www.ssga.com/us/en/individual/etfs/spdr-gold-minishares-gldm)、[GLD](https://www.ssga.com/us/en/individual/etfs/spdr-gold-shares-gld)、[美国版 GDX](https://www.vaneck.com/us/en/investments/gold-miners-etf-gdx/)、[XLRE](https://www.ssga.com/us/en/institutional/etfs/state-street-real-estate-select-sector-spdr-etf-xlre)
+
+北京时间 12 月 3 日 16:39:40.752581 的初次封存可结算前三只。当时 XLRE 的默认历史工作簿只列到 12 月 1 日，稍早的产品页虽已显示 12 月 2 日净值 43.80，只有两位小数。16:40:29.421620 和 16:40:29.468301 分别实收同一发行人历史文件的两个查询地址，响应字节完全相同，含 12 月 2 日净值 43.801858。该读数于 16:43:29.799181 进入独立补充封存，初次封存的值与时间照旧。记录中的时间均为本次真实收件或封存时间。发行人的取数精度及缓存差异请见两份原件摘要和时间。[State Street 默认下载](https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlre.xlsx)、[同源日期查询](https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlre.xlsx?asOf=2026-12-02)、[同源下载查询](https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlre.xlsx?download=1)
+
+### 离线复验
+
+[收件与封存清单](postclose-evidence.json) 公开地址、实收时间和 SHA-256。授权持有者将对应原件按其 SHA-256 文件名放在私有封存目录的 `objects/` 下。命令需要该私有目录。原件缺失、摘要不符、解析结果不同或观察当时尚未可得，复验会失败。
+
+```bash
+python3 research/model-audits/us-nav-readiness-2026-12-02/replay_close.py \
+  --archive /path/to/private/close-evidence
+```
+
+程序关闭网络，在临时目录恢复既有冻结底账，用正常采集解析入口重读响应，再调用正常结算读者校验四份带证据的文档。两份观察各自提前一微秒时拒绝新增结果。旧有 30 份结算和生产指针保持逐字一致，隔离视图显示 34 份结算。四只基金只增加一个独立目标日。实物黄金子组只计 GLDM 和 GLD，也只增加一个完整目标日。四只平均绝对误差由沿用上日的 0.458358 降至 0.354704 个百分点，XLRE 单项误差大于沿用上日。这个对比只覆盖一个目标日。

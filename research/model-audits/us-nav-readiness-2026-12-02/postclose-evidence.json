@@ -1,0 +1,694 @@
+{
+  "version": 1,
+  "target_day": "2026-12-02",
+  "baseline_commit": "cc2775db48a230cfcc76380ebda50fefb39c3da5",
+  "baseline": [
+    {
+      "path": "equity/state/etf_universe.json",
+      "sha256": "3cf33d572d3891e0152929180965dfb58c157f4c2d4ae3c136df02c95ab8e6fa"
+    },
+    {
+      "path": "equity/state/market_state.json",
+      "sha256": "d83682b45d0c2531379283442cbfb113ff704dd6ff2e45f70efa3379fa24b33d"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/159562.json",
+      "sha256": "0adb6e77cb4343dfbe9f531256c74d0edb3d50044a0ae8676e85ba621228c2cf"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/159562.sha256",
+      "sha256": "1700660f7e6e3f6a0439ca111bd1b3c9aa55dac22ddb8484a80928fec563932f"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/159600.json",
+      "sha256": "b769e8ec1bdde9124c18d526ee32f97cff934a7535655fa44870efb426640480"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/159600.sha256",
+      "sha256": "b2801ce2f14216b9345ccafeb40b4570f5d04b57e479bf1ac8bcd359a291f18a"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/159937.json",
+      "sha256": "f5fe4d2727677319b344018f2cd1dad3dc8fc60cbc240d2b24ae1180384714a7"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/159937.sha256",
+      "sha256": "34dbe08942f1013b4f3c2df0a35af9013a45f23c6708e17881508cddab349bca"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/159980.json",
+      "sha256": "38f02e1404551ad97a9dcd1ec08d596690364e9325bc2242910e5fa16376d134"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/159980.sha256",
+      "sha256": "9fc44b93c04aedd1aac302bac6833ecd75dd8661c1246b7e444e16981ee02123"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/159981.json",
+      "sha256": "5b66cee66642b31c5fc3b3e6ceb8760ab40273e279edbbc1bf73d8702f6b6d67"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/159981.sha256",
+      "sha256": "922464b356ff542ea4e5940cb2a24f7ab2382dc09a8ea6cceab7068b6c6733d6"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/159985.json",
+      "sha256": "368b626f9fa6adf78dad97e9fdd64c422b32bf15dcb53ce3f218b1cb273042b3"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/159985.sha256",
+      "sha256": "83e60e70ee3f951e0e847c8f6f8631605d62b8ec6fdd0b9830d0da91902f61ec"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/161226.json",
+      "sha256": "43a6052446551bf20f653f82eb9bd319ba87f45de95818a6d87cefabc81d8536"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/161226.sha256",
+      "sha256": "d35138ce9e5bdab013f919ade5cde1ec867068a65c8631852f777b3a91125d6e"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511030.json",
+      "sha256": "08abb5e08fb44853401b4a6eafd888790b90bef32c20151ec6c8b13db7c7897f"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511030.sha256",
+      "sha256": "a95b797d168695aa57004c339308c9b0d019d22995522e3ea491da64efcb0256"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511070.json",
+      "sha256": "e1c7c4cf56ae951b64dab3ad0c6a426ce077b726cc08aeb3ed3e20e1101a4dfc"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511070.sha256",
+      "sha256": "0aee8c2792a91af7195a08509c1b68a07bd48ac405e0f241d39a545247545df7"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511090.json",
+      "sha256": "61888653c7b79a4e9985f69c923a0bda1b39ae4490637d77fa6050444154f548"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511090.sha256",
+      "sha256": "2f9ad5862a34646550b6172fd693acdd1124832fdf3c8b70f071c49ccf1973e7"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511110.json",
+      "sha256": "2079f0089c9a2c1fe3ed505eddf9ae74d5263cb5dcc55741312dc5b980f5ab2e"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511110.sha256",
+      "sha256": "fc7cb097f368f037f01531d57859b13294b063b7244862b5e7c1dc7abee36373"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511130.json",
+      "sha256": "342d945c1bd98fc886e0616e17829240d833a26d47bfb335b704c412f7f20a6e"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511130.sha256",
+      "sha256": "98ccdb9758245fa2200eff83ff9cb45e455c08c0d5467e73b57cbd4341d51e90"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511180.json",
+      "sha256": "97ace562119c41c72aec377779651142bf67aac0b98f4b5dd230fbdf5d7ade16"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511180.sha256",
+      "sha256": "d45f9d35d12575f2e3bbfacb5f6735662d44f29ad7a0e12be45e32765e617427"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511220.json",
+      "sha256": "b51e2d2d83555bdd83b4df78c4e6814b02e099222d5cd442948a4d58640c93cf"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511220.sha256",
+      "sha256": "7c0cf400cb0ba3873e9b83db9a22fbc54481653780efa8f765d17724f491d0e7"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511260.json",
+      "sha256": "7b9ec1131d15000ca1762936a3c0e40347a8b4cec8f89d10dff36996aed92bda"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511260.sha256",
+      "sha256": "14eb515e4ddce9de29798f897f6114413dfbe764140d4dfa6b134e746cd90790"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511360.json",
+      "sha256": "d48e0cb85d4a580279c69f1913f2a10d5885feddb9bbb1b7dc21debc3ffd7b04"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511360.sha256",
+      "sha256": "85d119d55ce5bbb23622afad9de1ade36e79d3ab7064ec3ad82cda7e842d896d"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511380.json",
+      "sha256": "51b930c8745dac701e3710d3e0c8b4f13dceaae1d108b0dadb1c50f17a98d878"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511380.sha256",
+      "sha256": "e2718dc8b1db86a09227ac716507ce52612b7c6d4b1fedac68c35c2f82f68c13"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511520.json",
+      "sha256": "3d983180438f834f46cae11eed11f7e0ab9714f25c59443f91a800065072a04c"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511520.sha256",
+      "sha256": "d53f4bdedd83c39b5a3cf4c80228ffaa656ae4e011ada348cc7c39b7eafce051"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511580.json",
+      "sha256": "72d45e0f2194160ae604896eb07bbad46b1390240424c42ee28dcf2f7ee25320"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511580.sha256",
+      "sha256": "3c0b386c58b82ea0fc7551571792aa8afe2a8e273f0baa7dbf870202f54eeaf5"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511880.json",
+      "sha256": "c2e1425c2b9b4f5f4478615580b7855f2ff2523b94be255ef97ecf49e918bfc6"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/511880.sha256",
+      "sha256": "d529c5f7241ed86ed49ebbd0e83d16e33368993983a2b6d54e434163daa28b14"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/517520.json",
+      "sha256": "121635a642d2979e70ff5faaa54edd922da2fa177f9247b03a1390e1ea00767e"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/517520.sha256",
+      "sha256": "082c4e51281e56d88bf7f9475761ee1ed7d82f7ce21581525fb8652b4a729179"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/518660.json",
+      "sha256": "00d0b656c39c803d26e948709fd481ef517732441d794d8931aec4d33c8f03df"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/518660.sha256",
+      "sha256": "bba7ce7378f225a72fc418be6db4dccd8ef918343402530da8444e18bef81165"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/518850.json",
+      "sha256": "4f8ce20646e8358d0e9742b5ca8daac2425aacb935bc603376a563e896dfbe82"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/518850.sha256",
+      "sha256": "5beb3eebf57be61df07dbe542d27432c13bcc3914ecaef86422d226a17ef398e"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/518880.json",
+      "sha256": "b8ad226b71df91344b2160c23bd5e248bc97829b63359c723308e17158382f87"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/518880.sha256",
+      "sha256": "1930932bd1d04b48055cb585fc92411c2708c0e87e5e8a77679140cd8fa94c55"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/551500.json",
+      "sha256": "d60bcdb624bd7d0d8d4712cbdf480c773f082fc642c171563d0752d20138f700"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/551500.sha256",
+      "sha256": "1a2b46f8d99542bbc45d92169d796f895b2f557c51dd56806d174de58a282f90"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/551520.json",
+      "sha256": "5386334ba43bd15c3b6fe1f4c93b6a6125f8f13a83aaa9aeab611f6628b88458"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/a-share/2026-12-01/551520.sha256",
+      "sha256": "2f6d18d2dd8d4031ce3019652d59a9dbdfd40f4df230106d2992d6d7e9554c30"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/us-stock/2026-11-30/GDX.json",
+      "sha256": "e127c835d7d3a569c1edb865156adaa400e037401a9a0418f5b936e688e6ee86"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/us-stock/2026-11-30/GDX.sha256",
+      "sha256": "822e12c1d5a909d1f278b8418a65c9b5d8c70d6734b83313e10bbda7c3eb1f4e"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/us-stock/2026-11-30/GLD.json",
+      "sha256": "4c4a7c5a744f6012fc4fd5b0d2403b2b27fc2f12bf0f253c73d38dc4ce5bc6c0"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/us-stock/2026-11-30/GLD.sha256",
+      "sha256": "863b9d06876c51aa375202a4e237bd3cf86490feae11bca9226602bbb1f1aac7"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/us-stock/2026-11-30/GLDM.json",
+      "sha256": "a3dbf061d00dbc38a6d2d7c7b0864e0f58e7943148644ed6dc0d502d9d657b37"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/us-stock/2026-11-30/GLDM.sha256",
+      "sha256": "b1cb004f785aa8d386f34891e450b024dc3219c0c64d3ae37a4cdcc7624bbe4f"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/us-stock/2026-11-30/XLRE.json",
+      "sha256": "0c212e9244f5f16c423783a8f2fc5eebf32e263c10e7464193f53c99428b005a"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/outcomes/us-stock/2026-11-30/XLRE.sha256",
+      "sha256": "934e492a5a22c76d4f9dd2f73663cce01068895389fd6942f8f2f5ca892512ab"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/registrations/a-share/2026-12-01.json",
+      "sha256": "6ff899c19ff961df5cce1282b018613b21d5e432287bf2760aeb50fdb3f5bbfc"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/registrations/a-share/2026-12-01.sha256",
+      "sha256": "ad8d10b418b509fdd19bf7901e63b8deefa6c37d16c8785984b2b22bb96f5862"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/registrations/a-share/2026-12-01_0b082afc260ad458d9ef17553b291d0f297837913a1a5adea57cf604e20eac53.json",
+      "sha256": "3809a00db9b477e704a7fc1dd0555a50ec80e48a9f92ae8ce9f55aee600d5601"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/registrations/a-share/2026-12-01_0b082afc260ad458d9ef17553b291d0f297837913a1a5adea57cf604e20eac53.sha256",
+      "sha256": "cfaae41aaafc2298b2f8976320e13874e9a02a020c2d206a7c1b8521ee974e49"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/registrations/a-share/2026-12-01_3f60982f80b7c16cf4f27a0bada367569216f0556e0c5aa5e338b9c8dab559a6.json",
+      "sha256": "99f8e6726471c637a37f791bd34e3f2b14e3811a9546293d7d2c0ebf779e1ef3"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/registrations/a-share/2026-12-01_3f60982f80b7c16cf4f27a0bada367569216f0556e0c5aa5e338b9c8dab559a6.sha256",
+      "sha256": "864bbe65ee034fd8aa74fdbc665ffaee8e42b322d8d28a5fb912a1dff856e55e"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/registrations/us-stock/2026-11-30.json",
+      "sha256": "2443e24c214de20f20ec3d8d6d6fff3fb94c09c429741289d818358019eb6406"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/registrations/us-stock/2026-11-30.sha256",
+      "sha256": "b9ac86248430f261950ab23708bfe88fcdbc9ded8340551b09c36b5be71f39b2"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/registrations/us-stock/2026-11-30_0b082afc260ad458d9ef17553b291d0f297837913a1a5adea57cf604e20eac53.json",
+      "sha256": "d150d9f3aa4c14006de14b81ef61e163c182c72a41f14405f6cf196ac9eac2b1"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/registrations/us-stock/2026-11-30_0b082afc260ad458d9ef17553b291d0f297837913a1a5adea57cf604e20eac53.sha256",
+      "sha256": "b0486941d8639eb1c3ea650f39e43e97546fcadfd6ef804bc38bcc612c76f4c9"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/registrations/us-stock/2026-12-02.json",
+      "sha256": "b3ff5a7d12d6e8cb479fb2a4f85396e3f1c091c8e5d8335b465a17026f5d9995"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/registrations/us-stock/2026-12-02.sha256",
+      "sha256": "e9a36dc3f26fdf1e00b1f6b485e7bece1af2ddafde801a4ad5b9b9aa427a6d09"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/registrations/us-stock/2026-12-02_001bff57ad2cec4b7ee737056f28d8c3531473c8a09b16da9f75fa105ef9c87f.json",
+      "sha256": "1fc305afc0e27665e1c155f3bc8c3a0477b54f8810c756d5270780e407def18b"
+    },
+    {
+      "path": "equity/state/non_equity_fund_trials/registrations/us-stock/2026-12-02_001bff57ad2cec4b7ee737056f28d8c3531473c8a09b16da9f75fa105ef9c87f.sha256",
+      "sha256": "b86064ec4e1e17d1a36776e8849cb62c0e68b5f73dd5cffd49d3472fd58757c6"
+    },
+    {
+      "path": "equity/state/non_equity_funds/001bff57ad2cec4b7ee737056f28d8c3531473c8a09b16da9f75fa105ef9c87f.json",
+      "sha256": "001bff57ad2cec4b7ee737056f28d8c3531473c8a09b16da9f75fa105ef9c87f"
+    },
+    {
+      "path": "equity/state/non_equity_funds/00cc915e93f717f9ffa867b1cb4da80c07c57b6f1f97f744d9b1eb2a2be0efcd.json",
+      "sha256": "00cc915e93f717f9ffa867b1cb4da80c07c57b6f1f97f744d9b1eb2a2be0efcd"
+    },
+    {
+      "path": "equity/state/non_equity_funds/0b082afc260ad458d9ef17553b291d0f297837913a1a5adea57cf604e20eac53.json",
+      "sha256": "0b082afc260ad458d9ef17553b291d0f297837913a1a5adea57cf604e20eac53"
+    },
+    {
+      "path": "equity/state/non_equity_funds/299caea7116ddccd598ecb8c3e268b6ba0aa3e0322a8e734058cc06a58caabaf.json",
+      "sha256": "299caea7116ddccd598ecb8c3e268b6ba0aa3e0322a8e734058cc06a58caabaf"
+    },
+    {
+      "path": "equity/state/non_equity_funds/3f60982f80b7c16cf4f27a0bada367569216f0556e0c5aa5e338b9c8dab559a6.json",
+      "sha256": "3f60982f80b7c16cf4f27a0bada367569216f0556e0c5aa5e338b9c8dab559a6"
+    },
+    {
+      "path": "equity/state/non_equity_funds/56bbdbb08043cd7909390b3e203272cb8606d1dcb19d6b3d1770d844c979d308.json",
+      "sha256": "56bbdbb08043cd7909390b3e203272cb8606d1dcb19d6b3d1770d844c979d308"
+    },
+    {
+      "path": "equity/state/non_equity_funds/57efb582e7382aab269a79e1cd67379dcd19c268db69a6a090b6f11fefdb247a.json",
+      "sha256": "57efb582e7382aab269a79e1cd67379dcd19c268db69a6a090b6f11fefdb247a"
+    },
+    {
+      "path": "equity/state/non_equity_funds/7a0bc52fd4b3d7eb75868830c352c89b07d61c12a68c9c4d0555a5023fd3fcc4.json",
+      "sha256": "7a0bc52fd4b3d7eb75868830c352c89b07d61c12a68c9c4d0555a5023fd3fcc4"
+    },
+    {
+      "path": "equity/state/non_equity_funds/8c67b95f5695ec4361f62ae668bad0ee840d2a9197964608035a6be106adb2a5.json",
+      "sha256": "8c67b95f5695ec4361f62ae668bad0ee840d2a9197964608035a6be106adb2a5"
+    },
+    {
+      "path": "equity/state/non_equity_funds/98dde6be1b7390d95e78222c78316d4258ff311641bc78d5dd2f24c35d1f9291.json",
+      "sha256": "98dde6be1b7390d95e78222c78316d4258ff311641bc78d5dd2f24c35d1f9291"
+    },
+    {
+      "path": "equity/state/non_equity_funds/daa97647714afa1ceffad842918aeaee6d743641c20157c0ff9e11af9e046391.json",
+      "sha256": "daa97647714afa1ceffad842918aeaee6d743641c20157c0ff9e11af9e046391"
+    },
+    {
+      "path": "equity/state/non_equity_funds/latest.json",
+      "sha256": "fe039b4c59cd145f8949d3537949fbac9c8137974fca787aea9c177f30a76c04"
+    }
+  ],
+  "initial_responses": [
+    {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GLDM?period1=1776211200&period2=1796256000&interval=1d&events=div%2Csplits",
+      "received_at": "2026-12-03T16:39:17.446933+08:00",
+      "status": 200,
+      "final_url": "https://query1.finance.yahoo.com/v8/finance/chart/GLDM?period1=1776211200&period2=1796256000&interval=1d&events=div%2Csplits",
+      "content_type": "application/json;charset=utf-8",
+      "sha256": "b93ea6ff298c1be27b4ba9c413fb7eac39ff229c0374f05d55f516726f58b941",
+      "bytes": 18234
+    },
+    {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GDX?period1=1776211200&period2=1796256000&interval=1d&events=div%2Csplits",
+      "received_at": "2026-12-03T16:39:17.470576+08:00",
+      "status": 200,
+      "final_url": "https://query1.finance.yahoo.com/v8/finance/chart/GDX?period1=1776211200&period2=1796256000&interval=1d&events=div%2Csplits",
+      "content_type": "application/json;charset=utf-8",
+      "sha256": "e5a51abe2b7aefd6be96c1404d71693508f3567a9114a922a48986316a3a5127",
+      "bytes": 18315
+    },
+    {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GLD?period1=1776211200&period2=1796256000&interval=1d&events=div%2Csplits",
+      "received_at": "2026-12-03T16:39:17.621325+08:00",
+      "status": 200,
+      "final_url": "https://query1.finance.yahoo.com/v8/finance/chart/GLD?period1=1776211200&period2=1796256000&interval=1d&events=div%2Csplits",
+      "content_type": "application/json;charset=utf-8",
+      "sha256": "508ecff5c7a617f66ab70d8b771c4be55902669091db6086017d72bfb15c3dcb",
+      "bytes": 18444
+    },
+    {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/XLRE?period1=1776211200&period2=1796256000&interval=1d&events=div%2Csplits",
+      "received_at": "2026-12-03T16:39:17.623667+08:00",
+      "status": 200,
+      "final_url": "https://query1.finance.yahoo.com/v8/finance/chart/XLRE?period1=1776211200&period2=1796256000&interval=1d&events=div%2Csplits",
+      "content_type": "application/json;charset=utf-8",
+      "sha256": "00ea362f4c6d03ac6a8fe070ed9ce441a4b746ca83a1c5dc35f7bb65c9636e88",
+      "bytes": 18761
+    },
+    {
+      "url": "https://qt.gtimg.cn/q=usGLDM",
+      "received_at": "2026-12-03T16:39:19.096681+08:00",
+      "status": 200,
+      "final_url": "https://qt.gtimg.cn/q=usGLDM",
+      "content_type": "text/html; charset=GBK",
+      "sha256": "4add3c217787651151900a44ee17057870f548a225606e81c086146f40a357ee",
+      "bytes": 354
+    },
+    {
+      "url": "https://qt.gtimg.cn/q=usGDX",
+      "received_at": "2026-12-03T16:39:19.096745+08:00",
+      "status": 200,
+      "final_url": "https://qt.gtimg.cn/q=usGDX",
+      "content_type": "text/html; charset=GBK",
+      "sha256": "ef5b37eeff1a965d98204204a0fe7cd320ba39e547f9955f1e146f3635dae7d5",
+      "bytes": 328
+    },
+    {
+      "url": "https://qt.gtimg.cn/q=usXLRE",
+      "received_at": "2026-12-03T16:39:19.224663+08:00",
+      "status": 200,
+      "final_url": "https://qt.gtimg.cn/q=usXLRE",
+      "content_type": "text/html; charset=GBK",
+      "sha256": "55415412d09794c03f17084c7bec548feb7a1c802fc1c83846f84db4246f654d",
+      "bytes": 350
+    },
+    {
+      "url": "https://qt.gtimg.cn/q=usGLD",
+      "received_at": "2026-12-03T16:39:19.224762+08:00",
+      "status": 200,
+      "final_url": "https://qt.gtimg.cn/q=usGLD",
+      "content_type": "text/html; charset=GBK",
+      "sha256": "68cc3aa6e46d7b56c062f93fb1acb1f889dc95b65c056e6c91880d7bad482373",
+      "bytes": 322
+    },
+    {
+      "url": "https://api.nasdaq.com/api/quote/GDX/historical?assetclass=etf&fromdate=2026-04-16&todate=2026-12-02&limit=500",
+      "received_at": "2026-12-03T16:39:20.221927+08:00",
+      "status": 200,
+      "final_url": "https://api.nasdaq.com/api/quote/GDX/historical?assetclass=etf&fromdate=2026-04-16&todate=2026-12-02&limit=500",
+      "content_type": "application/json; charset=utf-8",
+      "sha256": "27149ae380db7948e770a39bf1c9b36dd589196ac5b7501e634ead416f9529ae",
+      "bytes": 17023
+    },
+    {
+      "url": "https://api.nasdaq.com/api/quote/GLD/historical?assetclass=etf&fromdate=2026-04-16&todate=2026-12-02&limit=500",
+      "received_at": "2026-12-03T16:39:20.285585+08:00",
+      "status": 200,
+      "final_url": "https://api.nasdaq.com/api/quote/GLD/historical?assetclass=etf&fromdate=2026-04-16&todate=2026-12-02&limit=500",
+      "content_type": "application/json; charset=utf-8",
+      "sha256": "61a9807beff35307c6f68842b3f07b3ac710a92c3828853e8494cb4c51d271ee",
+      "bytes": 17517
+    },
+    {
+      "url": "https://api.nasdaq.com/api/quote/GLDM/historical?assetclass=etf&fromdate=2026-04-16&todate=2026-12-02&limit=500",
+      "received_at": "2026-12-03T16:39:20.285615+08:00",
+      "status": 200,
+      "final_url": "https://api.nasdaq.com/api/quote/GLDM/historical?assetclass=etf&fromdate=2026-04-16&todate=2026-12-02&limit=500",
+      "content_type": "application/json; charset=utf-8",
+      "sha256": "c82fb3c4a0331ef07a58e27e4d2d1ab04cd9fd96f87bfe305a38bae0c0183895",
+      "bytes": 16854
+    },
+    {
+      "url": "https://api.nasdaq.com/api/quote/XLRE/historical?assetclass=etf&fromdate=2026-04-16&todate=2026-12-02&limit=500",
+      "received_at": "2026-12-03T16:39:20.592324+08:00",
+      "status": 200,
+      "final_url": "https://api.nasdaq.com/api/quote/XLRE/historical?assetclass=etf&fromdate=2026-04-16&todate=2026-12-02&limit=500",
+      "content_type": "application/json; charset=utf-8",
+      "sha256": "0dd2ca430ddd0873bca64258679a3ad7e22cdac12a7ca6a1ef2bdd9707ca37db",
+      "bytes": 16913
+    },
+    {
+      "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-gldm.xlsx",
+      "received_at": "2026-12-03T16:39:23.584213+08:00",
+      "status": 200,
+      "final_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-gldm.xlsx",
+      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "sha256": "ea2cbceb6b51971c0c4fdf2f85f17bedcaf44b85ca278d6b75bf390046f71348",
+      "bytes": 113603
+    },
+    {
+      "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlre.xlsx",
+      "received_at": "2026-12-03T16:39:24.405414+08:00",
+      "status": 200,
+      "final_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlre.xlsx",
+      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "sha256": "d857c8190183d6711dc07580726efabd2ce353e378c51ab05c4e65cacf00541e",
+      "bytes": 142842
+    },
+    {
+      "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-gld.xlsx",
+      "received_at": "2026-12-03T16:39:26.063249+08:00",
+      "status": 200,
+      "final_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-gld.xlsx",
+      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "sha256": "9daf0a68896558151736ee78622c60bd7e21ecbb58d057a2cdc33b8752b519ae",
+      "bytes": 267097
+    },
+    {
+      "url": "https://api.spdrgoldshares.com/api/v1/historical-archive?product=gld&exchange=NYSE&lang=en",
+      "received_at": "2026-12-03T16:39:38.293951+08:00",
+      "status": 200,
+      "final_url": "https://api.spdrgoldshares.com/api/v1/historical-archive?product=gld&exchange=NYSE&lang=en",
+      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "sha256": "981bf51197919e9c4ee67c1f98011ca30e5169bdaf125066b74f334b59aa25af",
+      "bytes": 545321
+    },
+    {
+      "url": "https://www.vaneck.com/us/en/investments/gold-miners-etf-gdx/downloads/fundhistoprices/?vecs=true",
+      "received_at": "2026-12-03T16:39:40.443647+08:00",
+      "status": 200,
+      "final_url": "https://www.vaneck.com/us/en/investments/gold-miners-etf-gdx/downloads/fundhistoprices/?vecs=true",
+      "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "sha256": "4e486f521d4ba09744e57d3a68aeea43c21f1ed0301cfb44eb7c42a230d0f505",
+      "bytes": 533471
+    }
+  ],
+  "initial_snapshot_sha256": "59b9f3d5e1a4d369fc53abf781ea87a9204dc4b3a843de23f45818af822d7119",
+  "xlre_follow_up_snapshot_sha256": "c1b282c242b06292173d86777ceede48976528540f0e0c72e30ac32b406176d9",
+  "xlre_follow_up_captured_at": "2026-12-03T16:43:29.799181+08:00",
+  "xlre_follow_up": {
+    "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlre.xlsx?asOf=2026-12-02",
+    "final_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlre.xlsx?asOf=2026-12-02",
+    "status": 200,
+    "etag": "\"0x8DF5103D0FAE58D\"",
+    "last_modified": "Thu, 03 Dec 2026 06:08:14 GMT",
+    "received_at": "2026-12-03T16:40:29.421620+08:00",
+    "sha256": "943dd0fe8770fa0122ef6590cc9029a3c1adf5fc0386bbdc05793f49c1e7e8cc",
+    "bytes": 142879
+  },
+  "xlre_second_route": {
+    "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlre.xlsx?download=1",
+    "final_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlre.xlsx?download=1",
+    "status": 200,
+    "etag": "\"0x8DF5103D0FAE58D\"",
+    "last_modified": "Thu, 03 Dec 2026 06:08:14 GMT",
+    "received_at": "2026-12-03T16:40:29.468301+08:00",
+    "sha256": "943dd0fe8770fa0122ef6590cc9029a3c1adf5fc0386bbdc05793f49c1e7e8cc",
+    "bytes": 142879
+  },
+  "diagnostics": [
+    {
+      "url": "https://api.nasdaq.com/api/quote/GLDM/historical?assetclass=etf&fromdate=2026-11-30&todate=2026-12-02&limit=10",
+      "received_at": "2026-12-03T16:38:45.505439+08:00",
+      "status": 200,
+      "final_url": "https://api.nasdaq.com/api/quote/GLDM/historical?assetclass=etf&fromdate=2026-11-30&todate=2026-12-02&limit=10",
+      "content_type": "application/json; charset=utf-8",
+      "sha256": "e83cc46b371ea87d1ef09f1a9a4e0aa65d054c9b235be788b8f7fc5c81da3c8b",
+      "bytes": 580
+    },
+    {
+      "url": "https://api.nasdaq.com/api/quote/GLD/historical?assetclass=etf&fromdate=2026-11-30&todate=2026-12-02&limit=10",
+      "received_at": "2026-12-03T16:38:45.571295+08:00",
+      "status": 200,
+      "final_url": "https://api.nasdaq.com/api/quote/GLD/historical?assetclass=etf&fromdate=2026-11-30&todate=2026-12-02&limit=10",
+      "content_type": "application/json; charset=utf-8",
+      "sha256": "7f0dad9a509f91363e61388e5e5f6aa2bbc62d7232a6350ad3d5020c58d94351",
+      "bytes": 589
+    },
+    {
+      "url": "https://api.nasdaq.com/api/quote/GDX/historical?assetclass=etf&fromdate=2026-11-30&todate=2026-12-02&limit=10",
+      "received_at": "2026-12-03T16:38:45.730439+08:00",
+      "status": 200,
+      "final_url": "https://api.nasdaq.com/api/quote/GDX/historical?assetclass=etf&fromdate=2026-11-30&todate=2026-12-02&limit=10",
+      "content_type": "application/json; charset=utf-8",
+      "sha256": "44921f0e2406ebfd6335b86de385ef2a1addfe1f3a2caab4aa347697bad124ec",
+      "bytes": 584
+    },
+    {
+      "url": "https://api.nasdaq.com/api/quote/XLRE/historical?assetclass=etf&fromdate=2026-11-30&todate=2026-12-02&limit=10",
+      "received_at": "2026-12-03T16:38:45.731765+08:00",
+      "status": 200,
+      "final_url": "https://api.nasdaq.com/api/quote/XLRE/historical?assetclass=etf&fromdate=2026-11-30&todate=2026-12-02&limit=10",
+      "content_type": "application/json; charset=utf-8",
+      "sha256": "8cf5c5b63836d5b8ec5fe13969c93e8545f417630cd5d5ba6accab7c3ae320e8",
+      "bytes": 581
+    },
+    {
+      "url": "https://www.ssga.com/us/en/individual/etfs/spdr-gold-minishares-gldm",
+      "received_at": "2026-12-03T16:38:49.621595+08:00",
+      "status": 200,
+      "final_url": "https://www.ssga.com/us/en/individual/etfs/spdr-gold-minishares-gldm",
+      "content_type": "text/html;charset=utf-8",
+      "sha256": "a7b686009daa30d5014ae1bca1385eceb015157e1dd3d6610cc63091db76edb3",
+      "bytes": 184632
+    },
+    {
+      "url": "https://www.ssga.com/us/en/individual/etfs/spdr-gold-shares-gld",
+      "received_at": "2026-12-03T16:38:49.672633+08:00",
+      "status": 200,
+      "final_url": "https://www.ssga.com/us/en/individual/etfs/spdr-gold-shares-gld",
+      "content_type": "text/html;charset=utf-8",
+      "sha256": "bdc91876f9ec9fbb508312585c5ab0420c7024768b01290d523731347ca0ccd9",
+      "bytes": 183433
+    },
+    {
+      "url": "https://www.ssga.com/us/en/institutional/etfs/state-street-real-estate-select-sector-spdr-etf-xlre",
+      "received_at": "2026-12-03T16:38:51.648684+08:00",
+      "status": 200,
+      "final_url": "https://www.ssga.com/us/en/institutional/etfs/state-street-real-estate-select-sector-spdr-etf-xlre",
+      "content_type": "text/html;charset=utf-8",
+      "sha256": "7be2cca71b0c1d7b1e1231ba9a152c29f8a8bd3f36004148e4ad66dc4f4bcbdf",
+      "bytes": 242191
+    },
+    {
+      "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/pdhist-us-en-xlre.xlsx",
+      "final_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/pdhist-us-en-xlre.xlsx",
+      "status": 200,
+      "etag": "\"0x8DF510D4B8851F7\"",
+      "last_modified": "Thu, 03 Dec 2026 07:16:05 GMT",
+      "received_at": "2026-12-03T16:40:27.242519+08:00",
+      "sha256": "bdd907daa9fcfefcbd8e185bc964e3b51f26aab866130a9fd745ba1f7a752357",
+      "bytes": 31434
+    },
+    {
+      "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlre.xlsx",
+      "final_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlre.xlsx",
+      "status": 200,
+      "etag": "\"0x8DF50668A55AB07\"",
+      "last_modified": "Wed, 02 Dec 2026 11:22:24 GMT",
+      "received_at": "2026-12-03T16:40:26.986559+08:00",
+      "sha256": "fc6f765307617382c249b70bb11a78a5d96440eba46c458ed45c5b7c0be3a9a9",
+      "bytes": 19604
+    },
+    {
+      "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlre.xlsx",
+      "final_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlre.xlsx",
+      "status": 200,
+      "etag": "\"0x8DF503FFD0CE286\"",
+      "last_modified": "Wed, 02 Dec 2026 06:46:26 GMT",
+      "received_at": "2026-12-03T16:40:29.227451+08:00",
+      "sha256": "d857c8190183d6711dc07580726efabd2ce353e378c51ab05c4e65cacf00541e",
+      "bytes": 142842
+    },
+    {
+      "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlre.xlsx?download=1",
+      "final_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlre.xlsx?download=1",
+      "status": 200,
+      "etag": "\"0x8DF5103D0FAE58D\"",
+      "last_modified": "Thu, 03 Dec 2026 06:08:14 GMT",
+      "received_at": "2026-12-03T16:40:29.468301+08:00",
+      "sha256": "943dd0fe8770fa0122ef6590cc9029a3c1adf5fc0386bbdc05793f49c1e7e8cc",
+      "bytes": 142879
+    },
+    {
+      "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlre.xlsx?asOf=2026-12-02",
+      "final_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlre.xlsx?asOf=2026-12-02",
+      "status": 200,
+      "etag": "\"0x8DF5103D0FAE58D\"",
+      "last_modified": "Thu, 03 Dec 2026 06:08:14 GMT",
+      "received_at": "2026-12-03T16:40:29.421620+08:00",
+      "sha256": "943dd0fe8770fa0122ef6590cc9029a3c1adf5fc0386bbdc05793f49c1e7e8cc",
+      "bytes": 142879
+    },
+    {
+      "url": "https://www.statestreet.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlre.xlsx",
+      "final_url": "https://www.statestreet.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlre.xlsx",
+      "status": 404,
+      "etag": null,
+      "last_modified": null,
+      "received_at": "2026-12-03T16:40:26.772028+08:00",
+      "sha256": "18e070bb6e88b8e57ec3c5c469257570829c1d6fd467a521a3254ded2718c30c",
+      "bytes": 662
+    },
+    {
+      "url": "https://www.vaneck.com/us/en/investments/gold-miners-etf-gdx/",
+      "final_url": "https://www.vaneck.com/us/en/investments/gold-miners-etf-gdx/",
+      "status": 200,
+      "etag": null,
+      "last_modified": null,
+      "received_at": "2026-12-03T16:40:36.417753+08:00",
+      "sha256": "5e579aa0a9fcd89f32d9d8f075f0bff2a5e31d2dda260450867a2ddb71e644dd",
+      "bytes": 288418
+    },
+    {
+      "url": "https://www.nyse.com/trade/hours-calendars",
+      "final_url": "https://www.nyse.com/trade/hours-calendars",
+      "status": 403,
+      "etag": null,
+      "last_modified": null,
+      "received_at": "2026-12-03T16:40:26.604252+08:00",
+      "sha256": "4afe13492d5ce1a043ddb929be548146a36d145862bd551bc7f3d9865df57e68",
+      "bytes": 4545
+    }
+  ],
+  "regular_closes_usd": {
+    "GLDM": 72.43,
+    "GLD": 335.41,
+    "GDX": 79.58,
+    "XLRE": 43.79
+  },
+  "outcome_hashes": {
+    "GLDM": "1cd9eaa21865952c6ab9f717946922f78f2736baeeb5d88adf80d1cac7e5a40b",
+    "GLD": "ea8cc619eac339ab9ea56c7d07464df35a64871342d62de0a8603ed374d2aee2",
+    "GDX": "189ea7e3b8ba8a89f1fac8f8c60d368e19f01147b805d0f641946fc85181998e",
+    "XLRE": "25702c83b066d87db908318c7e04739c542c9965876cdb5d7288172bcfdc6da6"
+  }
+}
