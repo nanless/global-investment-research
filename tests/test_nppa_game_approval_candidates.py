@@ -119,6 +119,28 @@ class NppaGameApprovalCandidatesTests(TestCase):
             selected = read_candidates(root, records, URL, [ISBN], digest=stamp.source_sha256)
             self.assertEqual(selected["source"]["received_at"], RECEIVED)
 
+    def test_mixed_receipts_and_legacy_records_without_status_are_rejected(self):
+        raw = page()
+        stamp = receipt(raw)
+        old = {"url": URL, "received_at": RECEIVED, "bytes": len(raw), "sha256": stamp.source_sha256}
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / (stamp.source_sha256 + ".raw")).write_bytes(raw)
+            records = root / "receipts.json"
+            records.write_bytes(canonical_bytes(old))
+            with self.assertRaisesRegex(ValueError, "HTTP 200"):
+                read_candidates(root, records, URL, [ISBN])
+            for changes in ({}, {"sha256": "0" * 64}, {"bytes": 1}):
+                with self.subTest(changes=changes):
+                    mixed = {**old, **stamp.as_dict(), "status": 200, **changes}
+                    records.write_bytes(canonical_bytes(mixed))
+                    with self.assertRaisesRegex(ValueError, "不得混用"):
+                        read_candidates(root, records, URL, [ISBN], digest=stamp.source_sha256)
+            repeated = {**stamp.as_dict(), "received_at": "2026-12-03T12:00:00+08:00"}
+            records.write_bytes(canonical_bytes([stamp.as_dict(), repeated]))
+            with self.assertRaisesRegex(ValueError, "唯一成功收件"):
+                read_candidates(root, records, URL, [ISBN], digest=stamp.source_sha256)
+
     def test_processing_requires_local_archived_bytes(self):
         raw = page()
         stamp = receipt(raw)

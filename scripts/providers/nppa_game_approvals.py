@@ -158,6 +158,24 @@ def extract_candidates(raw: bytes, receipt: FetchReceipt, isbns, *, cutoff: str 
     }
 
 
+def _archive_receipt(record: dict) -> FetchReceipt:
+    old_keys = {"sha256", "bytes"}
+    standard_keys = {"source_sha256", "byte_length"}
+    if old_keys & record.keys():
+        if standard_keys & record.keys() or not old_keys <= record.keys():
+            raise ValueError("旧式与标准收件字段不得混用或缺失")
+        if type(record.get("status")) is not int or record["status"] != 200:
+            raise ValueError("旧式收件须明确记录 HTTP 200")
+        digest, length = record["sha256"], record["bytes"]
+    elif standard_keys <= record.keys():
+        digest, length = record["source_sha256"], record["byte_length"]
+    else:
+        raise ValueError("收件需要完整的摘要与字节长度")
+    if type(length) is not int or length <= 0 or not isinstance(record.get("received_at"), str):
+        raise ValueError("收件记录缺实际时刻或字节长度")
+    return FetchReceipt(record["url"], record["received_at"], validate_sha256(digest), length)
+
+
 def read_candidates(archive: Path, receipts: Path, url: str, isbns, *,
                     digest: str | None = None, cutoff: str | None = None) -> dict:
     _source_day(url)
@@ -168,23 +186,21 @@ def read_candidates(archive: Path, receipts: Path, url: str, isbns, *,
         entries = [entries]
     if not isinstance(entries, list):
         raise ValueError("收件清单须为对象或对象数组")
-    matching = [
-        entry for entry in entries
-        if isinstance(entry, dict) and entry.get("url") == url
-        and entry.get("status", 200) == 200
-        and (digest is None or digest == entry.get("source_sha256", entry.get("sha256")))
-    ]
+    matching = []
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get("url") != url:
+            continue
+        if "status" in entry and (type(entry["status"]) is not int or entry["status"] != 200):
+            continue
+        receipt = _archive_receipt(entry)
+        if digest is None or receipt.source_sha256 == digest:
+            matching.append(receipt)
     if len(matching) != 1:
-        raise ValueError("未找到唯一成功收件，请核对地址或指定原件摘要")
-    record = matching[0]
-    source_sha256 = validate_sha256(record.get("source_sha256", record.get("sha256")))
-    byte_length = record.get("byte_length", record.get("bytes"))
-    if type(byte_length) is not int or byte_length <= 0 or not isinstance(record.get("received_at"), str):
-        raise ValueError("收件记录缺实际时刻或字节长度")
-    original = archive / (source_sha256 + ".raw")
+        raise ValueError("未找到唯一成功收件，请核对地址、摘要和收件记录")
+    receipt = matching[0]
+    original = archive / (receipt.source_sha256 + ".raw")
     if original.is_symlink() or not original.is_file():
         raise ValueError("原件须为归档目录下的普通文件")
-    receipt = FetchReceipt(url, record["received_at"], source_sha256, byte_length)
     return extract_candidates(original.read_bytes(), receipt, isbns, cutoff=cutoff)
 
 
