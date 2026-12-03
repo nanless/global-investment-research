@@ -25,6 +25,21 @@ class NonEquityRatesTests(unittest.TestCase):
         self.assertLess(long["price_if_up_25bp"], short["price_if_up_25bp"])
         self.assertGreater(long["price_if_down_25bp"], 100)
 
+    def test_chinabond_preview_preserves_prior_day_and_reads_todays_curve_at_release(self):
+        rows = [{"workTime": day, "qxmc": "中债国债收益率曲线", **dict.fromkeys(rates.TENORS, 1.5)}
+                for day in ("2026-12-02", "2026-12-03")]
+        raw = rates.encoded(rows)
+        ref = {"url": rates.CN_API + "?endDate=2026-12-03", "received_at": "2026-12-03T09:29:59.999999+00:00"}
+        manifest = {"sources": {"cn_2026": ref}}
+        series, _, _ = rates.read_sources(manifest, {"cn_2026": raw})
+        self.assertEqual(series["cn_10Y"], {"2026-12-02": 1.5})
+        ref["received_at"] = "2026-12-03T17:30:00+08:00"
+        series, _, _ = rates.read_sources(manifest, {"cn_2026": raw})
+        self.assertEqual(series["cn_10Y"], {"2026-12-02": 1.5, "2026-12-03": 1.5})
+        ref["url"] = "https://www.chinamoney.org.cn/chinese/bkcurvclosedy/"
+        with self.assertRaisesRegex(ValueError, "查值地址不符"):
+            rates.read_sources(manifest, {"cn_2026": raw})
+
     def test_paired_origins_nonoverlap_and_identical_baseline(self):
         days = [
             ((date(2025, 1, 1) + timedelta(days=i)).isoformat(), 2 + i * 0.001)
@@ -239,7 +254,7 @@ class NonEquityRatesTests(unittest.TestCase):
                         "captured_at": at,
                         "sources": {
                             "cn_fixture": {
-                                "url": "https://test.invalid/curve",
+                                "url": rates.CN_API,
                                 "received_at": at,
                                 "sha256": h,
                             }
@@ -247,7 +262,11 @@ class NonEquityRatesTests(unittest.TestCase):
                     }
                 )
 
-            first = evidence("2026-12-01T10:00:00+00:00", "1.63")
+            early_curve = "2026-12-01T09:29:59.999999+00:00"
+            evidence(early_curve, "1.62")
+            pending = rates.forward_results(root, early_curve)
+            self.assertIsNone(next(r for r in pending["rows"] if r["id"] == "cn_10Y")["settlement"])
+            first = evidence("2026-12-01T09:30:00+00:00", "1.63")
             evidence("2026-12-02T10:00:00+00:00", "9.99")
             self.assertEqual(
                 rates.forward_results(root, "2026-11-30T12:52:00+00:00")["registered"],

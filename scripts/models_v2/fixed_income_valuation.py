@@ -1305,7 +1305,7 @@ def _curve_input_row(series, value, basis, cutoff, base=None, **extra):
     if base:
         receipt = base.get("received_at")
         # Treasury and ChinaBond use the same market clocks as the source parser.
-        zone, release = (ner.BJ, time(17)) if series.startswith("cn_") else (ner.NY, time(15, 30))
+        zone, release = (ner.BJ, ner.CN_CURVE_RELEASE) if series.startswith("cn_") else (ner.NY, time(15, 30))
         try:
             date_is_known = ner.is_available(base["observed_on"], datetime.fromisoformat(receipt), zone, release)
             url = urlsplit(base["url"])

@@ -59,14 +59,28 @@ class SovereignForwardExperimentTests(unittest.TestCase):
                 "id": row["id"], "forecast": {"target_date": issued["target_date"]},
                 "registration_sha256": issued["source_manifest_sha256"],
                 "settlement": {"status": "已计分", "source_received_at": issued["source_captured_at"],
-                               "actual_change": 0},
+                               "actual_change": 0, "source_url": experiment.rates.CN_API,
+                               "next_observed_date": issued["target_date"], "unit": "基点"},
             })
         with patch.object(experiment.rates, "forward_results", return_value={"rows": settlements}):
             observed = experiment.report(ROOT, issued["window_start"])
             self.assertEqual(observed["dates"][0]["status"], "等待正式终值")
             for item in settlements:
-                item["settlement"]["source_received_at"] = issued["window_start"]
-            observed = experiment.report(ROOT, issued["window_start"])
+                item["settlement"]["source_received_at"] = "2026-12-03T17:29:59.999999+08:00"
+            close = "2026-12-03T17:30:00+08:00"
+            observed = experiment.report(ROOT, close)
+            self.assertEqual(observed["statistics"]["complete_days"], 0)
+            self.assertEqual(observed["dates"][0]["status"], "同口径条件未满足")
+            for item in settlements:
+                item["settlement"]["source_received_at"] = close
+            for field, invalid in (("source_url", "https://example.com/curve"),
+                                   ("next_observed_date", "2026-12-04"), ("unit", "%")):
+                row = settlements[0]["settlement"]
+                original = row[field]
+                row[field] = invalid
+                self.assertEqual(experiment.report(ROOT, close)["statistics"]["complete_days"], 0)
+                row[field] = original
+            observed = experiment.report(ROOT, close)
         self.assertEqual(observed["statistics"]["complete_days"], 1)
         self.assertEqual(observed["dates"][0]["mean_error_bp"]["unchanged"], 0)
         self.assertIsNone(observed["statistics"]["both_error_gates_pass"])

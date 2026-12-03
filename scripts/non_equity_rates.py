@@ -14,7 +14,7 @@ from bisect import bisect_left
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
@@ -32,6 +32,7 @@ BJ, NY, EU = (
     ZoneInfo(s) for s in ("Asia/Shanghai", "America/New_York", "Europe/Berlin")
 )
 CN_API = "https://yield.chinabond.com.cn/cbweb-mn/pgxh/historyQuery"
+CN_CURVE_RELEASE = time(17, 30)
 TR_API = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv"
 NY_API = "https://markets.newyorkfed.org/api/rates"
 CF_API = "https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/"
@@ -290,6 +291,16 @@ def is_available(day, received, zone, cutoff):
     return datetime.combine(date.fromisoformat(day), cutoff, zone) <= received
 
 
+def is_chinabond_history_url(url):
+    if not isinstance(url, str):
+        return False
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    return not parts.fragment and parts._replace(query="", fragment="").geturl() == CN_API
+
+
 def read_sources(manifest, payloads, *, include_dates=False, curve_receipts=None):
     book, details, links = {}, {}, {}
     for source, ref in manifest["sources"].items():
@@ -362,11 +373,13 @@ def read_sources(manifest, payloads, *, include_dates=False, curve_receipts=None
                     "quote_time": when.isoformat(),
                 }
         elif kind == "cn":
+            if not is_chinabond_history_url(ref["url"]):
+                raise ValueError("中债日终国债曲线的查值地址不符")
             for row in obj:
                 if row["qxmc"] != "中债国债收益率曲线":
                     raise ValueError("中债曲线身份错误")
                 for column, term in TENORS.items():
-                    add("cn_" + term, row["workTime"], row[column], BJ, time(17))
+                    add("cn_" + term, row["workTime"], row[column], BJ, CN_CURVE_RELEASE)
         elif kind in ("us", "tips"):
             fields = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
             for row in fields:

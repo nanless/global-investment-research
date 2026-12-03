@@ -10,7 +10,6 @@ from math import ceil, fsum
 from pathlib import Path
 from random import Random
 from statistics import NormalDist, mean, stdev
-from urllib.parse import urlsplit
 
 if __package__:
     from . import freeze_research_inputs as freeze, non_equity_rates as rates
@@ -89,9 +88,8 @@ def _verify_curve_sources(manifest, at):
     if not sources or captured > at:
         raise ValueError("中债训练曲线缺有效的当时收件")
     for ref in sources:
-        url = urlsplit(ref["url"])
-        if (url._replace(query="", fragment="").geturl() != rates.CN_API or
-                url.fragment or freeze.instant(ref["received_at"]) > captured):
+        if (not rates.is_chinabond_history_url(ref["url"]) or
+                freeze.instant(ref["received_at"]) > captured):
             raise ValueError("中债训练曲线的来源或实收时点不符")
 
 
@@ -257,7 +255,12 @@ def report(root, known_at=None):
         if any(r is None or freeze.instant(r["source_received_at"]) <= cutoff for r in settlements):
             dates.append({"target_date": archived["target_date"], "status": "等待正式终值"})
             continue
-        if any(r["status"] != "已计分" for r in settlements):
+        if any(r["status"] != "已计分" or r.get("unit") != "基点"
+               or r.get("next_observed_date") != archived["target_date"]
+               or not rates.is_chinabond_history_url(r.get("source_url"))
+               or not rates.is_available(archived["target_date"], freeze.instant(r["source_received_at"]),
+                                         rates.BJ, rates.CN_CURVE_RELEASE)
+               for r in settlements):
             dates.append({"target_date": archived["target_date"], "status": "同口径条件未满足"})
             continue
         daily = {version: mean(abs(r["predicted_change_bp"][version] - s["actual_change"])

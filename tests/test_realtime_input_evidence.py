@@ -140,6 +140,10 @@ class RealtimeInputEvidenceTests(unittest.TestCase):
         self.assertTrue(_curve_input_row("cn_2Y", 0, "archive", cutoff, base)["archive_base"]["known_by_cutoff"])
         early = {**base, "received_at": "2026-12-02T08:59:59+00:00"}
         self.assertFalse(_curve_input_row("cn_2Y", 0, "archive", cutoff, early)["archive_base"]["known_by_cutoff"])
+        pre_publication = {**base, "received_at": "2026-12-02T09:29:59.999999+00:00"}
+        self.assertFalse(_curve_input_row("cn_2Y", 0, "archive", cutoff, pre_publication)["archive_base"]["known_by_cutoff"])
+        published = {**base, "received_at": "2026-12-02T09:30:00+00:00"}
+        self.assertTrue(_curve_input_row("cn_2Y", 0, "archive", cutoff, published)["archive_base"]["known_by_cutoff"])
         late = {**base, "received_at": "2026-12-02T10:33:01+00:00"}
         self.assertFalse(_curve_input_row("cn_2Y", 0, "archive", cutoff, late)["archive_base"]["known_by_cutoff"])
         no_digest = {**base, "response_sha256": "missing"}
