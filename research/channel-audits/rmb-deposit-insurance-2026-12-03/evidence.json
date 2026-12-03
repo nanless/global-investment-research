@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "institution": "中国银行股份有限公司",
+  "product": "境内人民币一年期整存整取",
+  "rate_effective_date": "2025-05-20",
+  "rate_sheet_mobile_display_time": "2025-05-20T08:30:00+08:00",
+  "rate_sheet_mobile_url": "https://wap.boc.cn/data/rt/202505/t20250520_25356440.html",
+  "annual_rate_pct": "0.95",
+  "insured_limit_rmb": "500000.00",
+  "statute_url": "https://xzfg.moj.gov.cn/front/law/detail?LawID=419",
+  "insurance_participation_url": "https://s3.ebsnew.boc.cn/boc15/depositInsurance.html",
+  "website_terms_url": "https://www.boc.cn/custserv/cs1/200812/t20081209_135606.html",
+  "source_receipts": {
+    "rate_sheet": {
+      "url": "https://www.boc.cn/fimarkets/lilv/fd31/202505/t20250520_25356440.html",
+      "received_at": "2026-12-02T19:55:47+00:00",
+      "source_sha256": "50bf5e395a569da757823ea67d77499357e85eb2361338ec4f37e64e8569c884",
+      "byte_length": 28488
+    },
+    "product": {
+      "url": "https://www.boc.cn/pbservice/pb1/200806/t20080625_699.html",
+      "received_at": "2026-12-02T19:56:05+00:00",
+      "source_sha256": "e328b1c951870f773f36c449a443b449d120c30394bb81da63f6392bc3e180c1",
+      "byte_length": 29806
+    },
+    "announcement": {
+      "url": "https://www.boc.cn/fimarkets/bi2/202505/t20250520_25356442.html",
+      "received_at": "2026-12-02T19:56:05+00:00",
+      "source_sha256": "649f63cc31471b46e16cf0fb0ebc231c4f54dd507753ab554f62e7d9161e6487",
+      "byte_length": 26705
+    }
+  },
+  "illustration": {
+    "depositor": "同一名模拟存款人",
+    "opening_date": "2025-05-20",
+    "maturity_date": "2026-05-20",
+    "accounts": [
+      {
+        "branch": "同法人分行甲",
+        "principal_rmb": "300000.00"
+      },
+      {
+        "branch": "同法人分行乙",
+        "principal_rmb": "197000.00"
+      }
+    ]
+  }
+}
