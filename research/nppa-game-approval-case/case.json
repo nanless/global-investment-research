@@ -157,7 +157,6 @@
   "version": 1,
   "withdrawal_check": {
     "catalog_source": "nppa_withdrawal_catalog",
-    "confirmed_coverage": "两份旧公开撤销表均未发现本案例同一文号、游戏及运营主体。检查范围限于所列页面。",
     "listed_years": [
       2021,
       2020
@@ -167,6 +166,7 @@
       "https://www.nppa.gov.cn/bsfw/jggs/yxspjg/yxspcxxx/202101/t20210118_96524.html",
       "https://www.nppa.gov.cn/bsfw/jggs/yxspjg/yxspcxxx/202011/t20201130_96523.html"
     ],
+    "review_note": "人工查读两份旧公开撤销表时未见同一文号、游戏及运营主体。本机只留存目录原件，两个子页没有留存字节。",
     "status": "same_product_and_operator_unverified"
   }
 }
