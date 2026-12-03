@@ -1,0 +1,11 @@
+{
+  "byte_count": 2960,
+  "candidate_sha": "d08d0dc8a79c50a6b16c48d205d2672701d71eb9",
+  "china_markets_cutoff": "2026-12-03T09:00:00+08:00",
+  "github_run": "https://github.com/nanless/global-investment-research/actions/runs/46957396336",
+  "path": "research/model-audits/cn-sovereign-forward-v1/registrations/2026-12-03-d107fe5bda8897be405f7d9c69ae9a219ca5f6c9d828a358638466dad3185687.json",
+  "registration_at": "2026-12-02T19:46:25.189218+00:00",
+  "registration_sha256": "d107fe5bda8897be405f7d9c69ae9a219ca5f6c9d828a358638466dad3185687",
+  "verified_at": "2026-12-02T19:57:27.695454+00:00",
+  "workflow_created_at": "2026-12-02T19:54:55Z"
+}
