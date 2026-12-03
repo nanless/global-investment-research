@@ -69,6 +69,125 @@
     return [stock.price_updated_at, stock.price_source].filter(Boolean).join(" · ");
   }
 
+  function companyDisclosuresHtml(scan) {
+    const pending = '<section class="dossier-dim"><h4>公司公告</h4><p>公告索引待核。</p></section>';
+    if (!scan || scan.status !== "checked") return pending;
+    const items = (scan.documents || []).map(function (item) {
+      const clock = item.precision === "day" ? item.at + "（仅披露日期）"
+        : item.at.replace("T", " ").replace(/\+08:00$/, "（北京）");
+      const printed = item.printed_date && !item.at.startsWith(item.printed_date)
+        ? " · 文件日期 " + item.printed_date : "";
+      return '<li><a href="' + escHtml(item.url) + '">' + escHtml(item.title) + '</a> <span class="sec-sub">' +
+        escHtml(clock + printed) + '</span></li>';
+    });
+    return '<section class="dossier-dim"><h4>公司公告</h4><p>' + escHtml(scan.summary) + '。核查区间 ' +
+      escHtml(scan.window) + '。</p>' + (items.length ? '<p class="sec-sub">以下为官方索引条目，具体影响需核对公告内容。</p><ul>' +
+        items.join("") + '</ul>' : "") + (scan.candidate_count > items.length ? '<p>部分条目的正文地址待核。</p>' : '') + '</section>';
+  }
+
+  function stockFundamentalsHtml(assessment) {
+    const facts = assessment?.fundamentals;
+    const changes = [
+      ["营业收入同比", facts?.revenue_yoy_pct, "%"],
+      ["利润同比", facts?.profit_yoy_pct, "%"],
+      ["经营现金流同比", facts?.cash_flow_yoy_pct, "%"],
+      ["利润率同比变化", facts?.profit_margin_change_pp, "个百分点"],
+      ["经营现金流比率同比变化", facts?.cash_flow_margin_change_pp, "个百分点"],
+    ];
+    const confirmed = changes.some(function (change) { return isFiniteNum(change[1]); });
+    let html = '<section class="dossier-dim"><h4>本期经营证据</h4>';
+    if (confirmed) {
+      const period = facts.period || {};
+      const current = period.start && period.end ? period.start + " 至 " + period.end : period.end;
+      const previous = period.prior_start && period.prior_end ? period.prior_start + " 至 " + period.prior_end : "";
+      const basis = [current, previous ? "与 " + previous + " 比较" : "", period.accounting].filter(Boolean).join(" · ");
+      html += (basis ? '<p class="sec-sub">' + escHtml(basis) + '</p>' : '') +
+        '<ul>' + changes.map(function (change) {
+          const value = change[1];
+          const text = isFiniteNum(value) ? (value > 0 ? "+" : "") + value.toFixed(2) + change[2] : "待核";
+          return '<li>' + escHtml(change[0] + ' ' + text) + '</li>';
+        }).join('') + '</ul>';
+      if (/^https:\/\//.test(facts.source?.url || "")) {
+        const source = facts.source;
+        const clocks = [source.published_on ? "公布 " + source.published_on : "",
+          source.received_at ? "收到 " + source.received_at.replace("T", " ") : ""].filter(Boolean).join(" · ");
+        html += '<p><a href="' + escHtml(source.url) + '">核对财务公告</a> ' + escHtml(clocks) + '</p>';
+      }
+      if (facts.cash_flow_exception) html += '<p>' + escHtml(facts.cash_flow_exception) + '</p>';
+      if (assessment.decision_basis?.conclusion === "conflicting_evidence") {
+        html += '<p>估值与经营数据指向不同，继续核查利润和现金流变化。</p>';
+      }
+    } else {
+      html += '<p>近期可比期间的财务数据待核。</p>';
+    }
+    const windows = [5, 20].map(function (days) {
+      const window = assessment?.event_windows?.[days];
+      if (!window) return "";
+      const status = window.active === true ? "观察中" : window.active === false ? "观察期结束" : "观察窗口待核";
+      return '<li>' + escHtml(days + ' 日经营消息观察 · ' + status) + '</li>';
+    }).filter(Boolean);
+    if (windows.length) html += '<ul>' + windows.join('') + '</ul>';
+    return html + '</section>';
+  }
+
+  function sourceLink(source, label) {
+    const url = source?.url || source?.source_url || "";
+    return /^https:\/\//.test(url) ? ' <a href="' + escHtml(url) + '">' + escHtml(label) + '</a>' : "";
+  }
+
+  function fundBenchmark(st) {
+    return st.fund_assessment?.benchmark_exposure?.label || st.tracking_index || "基准凭证待核";
+  }
+
+  function fundLiquidity(st) {
+    const row = st.fund_assessment?.liquidity;
+    if (row?.status === "verified" && isFiniteNum(row.value)) {
+      return [row.day, "成交", row.value.toLocaleString("zh-CN"), row.currency].join(" ");
+    }
+    return "当日成交金额待核";
+  }
+
+  function fundAssessmentHtml(assessment) {
+    if (!assessment) return "";
+    const benchmark = assessment.benchmark_exposure || {};
+    const holdings = benchmark.holdings || {};
+    const nav = assessment.nav_comparison || {};
+    const liquidity = assessment.liquidity || {};
+    const fee = assessment.fees || {};
+    const trade = assessment.execution || {};
+    const primary = trade.primary || {};
+    const fieldLock = trade.secondary?.status === "gold_locked";
+    const previous = nav.latest_official_reference;
+    const events = assessment.events?.items || [];
+    const entries = [
+      ["底层基准", escHtml([benchmark.label || "待核", benchmark.proxy].filter(Boolean).join(" · ")) + sourceLink(benchmark.source, "基准出处")],
+      ["披露持仓", escHtml(holdings.day
+        ? [holdings.day, isFiniteNum(holdings.asset_funds_pct) ? "基金投资占资产 " + holdings.asset_funds_pct + "%" : ""].filter(Boolean).join(" · ")
+        : (holdings.as_of ? "目录所引资料 " + holdings.as_of : "待核")) + sourceLink(holdings.source || holdings, "持仓出处")],
+      ["收盘与单位净值", escHtml(nav.detail || "待核") + (previous
+        ? '<br>' + escHtml('近期已核单位净值 ' + previous.day + ' ' + previous.value + ' ' + previous.currency) + sourceLink(previous.sources?.[0], "单位净值出处") : "")],
+      ["当日成交金额", escHtml(liquidity.status === "verified"
+        ? [liquidity.day, liquidity.value.toLocaleString("zh-CN"), liquidity.currency].join(" ")
+        : (liquidity.detail || "待核")) + sourceLink(liquidity.source, "交易所行情")],
+      ["费用", escHtml(fee.label || fee.detail || "待核") + sourceLink(fee.source, "费用出处")],
+      ["二级市场", escHtml(!fieldLock ? trade.secondary?.detail || "交易安排待核" : "交易安排待核")],
+      ["一级申购与赎回", escHtml(primary.status === "documented"
+        ? [primary.session_date, primary.creation_allowed ? "可申购" : "暂停申购", primary.redemption_allowed ? "可赎回" : "暂停赎回"].filter(Boolean).join(" · ")
+        : "当期状态待核") + sourceLink(primary.source, "申赎清单")],
+      ["方向与风险", escHtml(assessment.forecast?.detail || "继续核对底层资产、汇率及费用")],
+    ];
+    if (fieldLock) entries.push(["项目黄金配置", escHtml(trade.secondary.detail)]);
+    const eventStates = { scheduled: "待生效", effective: "当期生效", expired: "公示适用期已结束" };
+    const eventList = events.map(function (item) {
+      const dates = item.start_date === item.end_date ? item.start_date : item.start_date + " 至 " + item.end_date;
+      return '<li>' + escHtml([item.label, dates, eventStates[item.status]].filter(Boolean).join(" · ")) +
+        sourceLink(item.source, "公告") + '</li>';
+    }).join('');
+    return '<section class="dossier-dim"><h4>本期逐项核对</h4><dl>' + entries.map(function (entry) {
+      return '<dt>' + entry[0] + '</dt><dd>' + entry[1] + '</dd>';
+    }).join('') + '</dl><h4>产品事件</h4>' + (eventList ? '<ul>' + eventList + '</ul>' : '<p>本期产品专属公告待核。</p>') + '</section>';
+  }
+
   /* ------------------------------------------------------------------------
      1. Theme Toggle (SVG-Aware — Preserves Inner <svg> Icons)
      ------------------------------------------------------------------------ */
@@ -2242,7 +2361,7 @@
 
     const COLOR_ORDER = { g: 1, y: 2, r: 3, b: 4 };
     const COLOR_MARK = { g: "●", b: "◆", y: "▲", r: "×" };
-    const COLOR_NAMES = { g: "估值低于同行", y: "估值接近同行", r: "估值高于同行", b: "评级待核" };
+    const COLOR_NAMES = { g: "估值低于同行", y: "估值接近同行", r: "估值高于同行", b: "同业估值待核" };
     const MARKET_NAMES = { "a-share": "A股", "hk-stock": "港股", "us-stock": "美股" };
     const PRESET_NAMES = {
       base: "估值低于同行",
@@ -2251,6 +2370,7 @@
       "high-div": "全年分派率 ≥4%",
       "ah-inverted": "AH 倒挂",
       "hide-red": "隐藏估值高于同行",
+      "new-disclosures": "索引有公告",
       watchlist: "★ 我的自选",
     };
 
@@ -2266,6 +2386,7 @@
     function matchesPreset(st, preset) {
       if (!preset || preset === "all") return true;
       if (preset === "base") return st.color === "g";
+      if (preset === "new-disclosures") return !!st.company_disclosures?.candidate_count;
       if (preset === "causal-cheap") {
         const mp = st.causal_eval && st.causal_eval.mispricing_pct;
         return isFiniteNum(mp) && mp >= 2.0 && !st.is_gold_locked && !(st.causal_eval && st.causal_eval.gold_locked);
@@ -2381,8 +2502,9 @@
     function stockRatingBadge(st) {
       const color = st.rating_status ? st.color : "b";
       const mark = COLOR_MARK[color] || "●";
+      const label = st.rating_status === "pending" ? "同业估值待核" : st.rating_label;
       return '<span class="act-pill act-' + escHtml(color) + '">' + mark + " " +
-        escHtml(st.rating_label || "评级待核") + "</span>";
+        escHtml(label || "同业估值待核") + "</span>";
     }
 
     function syncSortHeaders() {
@@ -2466,7 +2588,7 @@
         const token = safeDecode(raw);
         if (["a-share", "hk-stock", "us-stock"].indexOf(token) !== -1) {
           state.market = token;
-        } else if (["base", "high-div", "ah-inverted", "hide-red", "watchlist"].indexOf(token) !== -1) {
+        } else if (Object.hasOwn(PRESET_NAMES, token)) {
           state.preset = token;
         }
       } else {
@@ -2479,7 +2601,7 @@
             state.market = v;
           } else if (k === "color" && ["all", "g", "b", "y", "r"].indexOf(v) !== -1) {
             state.color = v;
-          } else if (k === "preset" && ["all", "base", "high-div", "ah-inverted", "hide-red", "watchlist"].indexOf(v) !== -1) {
+          } else if (k === "preset" && (v === "all" || Object.hasOwn(PRESET_NAMES, v))) {
             state.preset = v;
           } else if (k === "sectors" && v) {
             v.split(",").map(function (s) { return s.trim(); }).filter(Boolean).forEach(function (s) {
@@ -2572,7 +2694,7 @@
       }
       if (state.color !== "all") {
         chips.push(
-          '<button type="button" class="active-chip" data-clear-filter="color">评级 ' +
+          '<button type="button" class="active-chip" data-clear-filter="color">同业估值 ' +
           escHtml(COLOR_NAMES[state.color] || state.color) + " ×</button>"
         );
       }
@@ -2709,7 +2831,9 @@
                 "<td>" + formatDivAhCell(st) + "</td>" +
                 "<td>" + stockRatingBadge(st) +
                 (st.rating_day ? '<div class="sec-sub">' + escHtml(st.rating_day) + "</div>" : "") + "</td>" +
-                "<td>" + escHtml(st.rating_detail || st.summary) + dBtn + ' <a href="' + escHtml(st.report_url) + '" class="nw">手册 →</a></td>' +
+                "<td>" + escHtml(st.rating_detail || st.summary) + '<div class="sec-sub">' +
+                escHtml(st.company_disclosures?.summary || "公告索引待核") + '</div>' + dBtn +
+                ' <a href="' + escHtml(st.report_url) + '" class="nw">手册 →</a></td>' +
                 "</tr>"
               );
             })
@@ -2753,7 +2877,8 @@
                 "</div>" +
                 formatValuationChips(st) +
                 divAh +
-                '<div class="sc-summary">' + escHtml(st.rating_detail || st.summary) + "</div>" +
+                '<div class="sc-summary">' + escHtml(st.rating_detail || st.summary) + '<div class="sec-sub">' +
+                escHtml(st.company_disclosures?.summary || "公告索引待核") + "</div></div>" +
                 '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
                 '<div class="etf-act-row">' +
                 (st.dossier
@@ -3010,16 +3135,16 @@
             "</div>"
           : "";
         const dossierGridHtml =
+          companyDisclosuresHtml(st.company_disclosures) +
+          stockFundamentalsHtml(ce?.evidence_assessment) +
           causalModalHtml +
           '<div class="dossier-dim"><h4>本次价格与估值核查</h4><p>' + escHtml(st.valuation) +
           (st.annual_source && /^https:\/\//i.test(st.annual_source) ? ' · <a href="' + escHtml(st.annual_source) + '">年报原件</a>' : "") +
-          '</p><p>' + escHtml(st.summary) + '</p>' +
+          '</p>' +
           (st.research_benchmark ? '<p>相对表现的比较基准为' + escHtml(st.research_benchmark) + '。</p>' : '') +
           (st.price_note ? '<p>' + escHtml(st.price_note) + '</p>' : '') +
           (st.issuer_quote_source ? '<p><a href="' + escHtml(st.issuer_quote_source) + '">核对公司公布的行情或除息资料</a></p>' : '') +
           (st.rating_detail ? '<p>' + escHtml(st.rating_detail) + '</p>' : '') +
-          (st.disclosure_summary ? '<p>' + escHtml(st.disclosure_summary) + '</p>' : '') +
-          (st.disclosure_window ? '<p>公告核查区间 ' + escHtml(st.disclosure_window) + '</p>' : '') +
           '</div><h4>公司资料 · ' + escHtml(d.updated_at || "日期待核") + '</h4>' +
           '<div class="dossier-grid">' +
           DOSSIER_DIMS.map(function (pair) {
@@ -4320,7 +4445,7 @@
       if (etfModalTitle) etfModalTitle.textContent = cleanEtfDisplayText(it.name) + " (" + it.code + ")";
       if (etfModalSub) {
         etfModalSub.textContent =
-          "跟踪指数：" + it.tracking_index + " ｜ 规模：" + it.aum + " ｜ 年费率：" + it.fee_total_pct;
+          "基准：" + fundBenchmark(it);
       }
       if (etfModalBadges) {
         const modalOrtho = buildEtfOrthoTag(it);
@@ -4339,14 +4464,10 @@
       currentEtfTab = startTab;
       if (etfModalBody) {
         const blocks = [
-          ["① 核心投资逻辑与定位", it.thesis_deep],
-          ["② 估值 / 股息 / 收益特征", it.yield_or_pe + " ｜ 流动性：" + it.liquidity],
-          ["③ 核心前五大重仓 / 底层资产", it.top_holdings],
-          ["④ 折溢价雷达与交易纪律", it.premium_note],
-          ["⑤ 税费、门槛与制度细则", it.tax_and_rules],
-          ["⑥ 核心风险与排雷边界", it.risk_boundary],
-          ["⑦ 场外联接或低费替身对照", it.otc_feeder || "暂无场外联接补充，详见频道主表"],
-        ];
+          ["税务、门槛与制度", it.tax_and_rules],
+          ["产品风险", it.risk_boundary],
+          ["场外联接与同类产品", it.otc_feeder],
+        ].filter(function (block) { return !!block[1]; });
         const ratingLinks = (it.rating_sources || []).filter(function (url) {
           return /^https:\/\//i.test(url);
         }).map(function (url, index) {
@@ -4355,6 +4476,7 @@
         const executionLink = /^https:\/\//i.test(it.execution_source_url || "")
           ? '<a href="' + escHtml(it.execution_source_url) + '">交易所公告</a>' : "";
         const detailGridHtml =
+          fundAssessmentHtml(it.fund_assessment || it.causal_eval?.fund_assessment) +
           (ratingLinks ? '<p>' + ratingLinks + '</p>' : "") +
           (executionLink ? '<p>' + executionLink + '</p>' : "") +
           '<div class="dossier-grid">' +
@@ -4881,9 +5003,9 @@
               "<tr>" +
               '<td><div>' + starBtn + ' <strong>' + escHtml(dispName) + '</strong></div><div><span class="code-tag">' + escHtml(it.code) + '</span> <span class="etf-chan-tag">' + escHtml(dispCat) + "</span></div></td>" +
               '<td><div><span class="mkt-badge mkt-' + escHtml(it.market) + '">' + escHtml(it.market_label) + '</span></div><div><span class="etf-chan-tag">' + escHtml(it.channel) + "</span></div>" + (orthoTag ? "<div>" + orthoTag + "</div>" : "") + "</td>" +
-              "<td><div>" + escHtml(it.tracking_index) + '</div><div class="sec-sub">' + escHtml(compactEtfCellText(it.yield_or_pe)) + "</div>" + formatEtfCausalChips(it) + "</td>" +
+              "<td><div>" + escHtml(fundBenchmark(it)) + "</div>" + formatEtfCausalChips(it) + "</td>" +
               fmtEtfFeeTd(it.fee_total_pct) +
-              "<td>" + closeHtml + "<div><strong>" + escHtml(compactEtfCellText(it.aum)) + '</strong></div><div class="sec-sub">' + escHtml(compactEtfCellText(it.liquidity)) + "</div></td>" +
+              "<td>" + closeHtml + '<div class="sec-sub">' + escHtml(fundLiquidity(it)) + "</div></td>" +
               '<td><div><span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(it.rating_label || PREM_LABELS[it.premium_status] || "折溢价待核") + '</span></div><div class="sec-sub">' + escHtml(compactEtfCellText(it.premium_note)) + "</div></td>" +
               '<td><div><span class="role-pill ' + etfRoleClass(it) + '">' + escHtml(it.execution_note || "交易状态待核") + '</span></div><div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="' + escHtml(it.code) + '">深度拆解</button><button type="button" class="kline-quick-btn" data-etf-code="' + escHtml(it.code) + '" data-open-tab="kline">📈 K线</button></div></td>' +
               "</tr>"
@@ -4923,7 +5045,7 @@
               '<div class="etf-card-title-row"><strong>' + escHtml(dispName) + '</strong> <span class="code-tag">' + escHtml(it.code) + "</span></div>" +
               closeHtml +
               '<div class="etf-card-meta"><span><strong>通道：</strong>' + escHtml(it.channel) + "</span><span><strong>费率：</strong>" + escHtml(it.fee_total_pct) + "</span><span><strong>规模：</strong>" + escHtml(compactEtfCellText(it.aum)) + "</span>" + orthoTag + "</div>" +
-              '<div><span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(it.rating_label || PREM_LABELS[it.premium_status] || "折溢价待核") + '</span> <span class="sec-sub">' + escHtml(compactEtfCellText(it.yield_or_pe)) + "</span></div>" +
+              '<div><span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(it.rating_label || PREM_LABELS[it.premium_status] || "折溢价待核") + '</span> <span class="sec-sub">' + escHtml(fundLiquidity(it)) + "</span></div>" +
               formatEtfCausalChips(it) +
               '<div class="sc-summary">' + escHtml(compactEtfCellText(it.thesis_deep)) + "</div>" +
               '<div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="' + escHtml(it.code) + '">ETF 7 维拆解</button><button type="button" class="kline-quick-btn" data-etf-code="' + escHtml(it.code) + '" data-open-tab="kline">📈 K线</button></div>' +
@@ -6044,7 +6166,7 @@
       emptyHint.id = "mnews-empty";
       emptyHint.className = "pcal-empty";
       emptyHint.hidden = true;
-      emptyHint.textContent = "当前筛选条件下暂无匹配新闻，点击「全部」查看本市场全部重要动态。";
+      emptyHint.textContent = "当前筛选条件下暂无匹配条目。";
       grid.insertAdjacentElement("afterend", emptyHint);
     }
     function apply(f) {
@@ -6063,7 +6185,7 @@
       });
       if (status) {
         status.textContent = f === "all"
-          ? "全量收录 " + cards.length + " 条 · 无上限"
+          ? "本页收录 " + cards.length + " 条"
           : "筛选显示 " + shown + " / " + cards.length + " 条";
       }
       if (emptyHint) {

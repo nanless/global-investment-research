@@ -52,6 +52,7 @@ from .hk_factor_graph import (
     saturate_intensity,
     time_decay,
 )
+from .equity_financial_evidence import FINANCIAL_RELEASES
 from .news_liquidity_engine import (
     classify_single_news_item as _classify_shared_news_item,
     equity_news_document,
@@ -60,6 +61,7 @@ from .news_liquidity_engine import (
     load_equity_model_shard,
     one_equity_shock_per_document,
     upcoming_equity_events,
+    verified_news_by_revision,
     visible_etf_premium,
 )
 from .etf_inventory_helper import load_enriched_etf_inventory
@@ -793,6 +795,8 @@ def _classify_hk_news_and_events(
     *,
     cutoff: str | None = None,
     calendar_overrides: list[dict] | None = None,
+    evidence_root: Path | None = None,
+    legacy_direction_replay: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]:
     """Map policy briefs, scheduled events & optional news onto HK + shared nodes (zero double-counting)."""
     global_shocks: list[dict[str, Any]] = []
@@ -801,6 +805,8 @@ def _classify_hk_news_and_events(
     named_risk_events: dict[tuple[str, str, str], list[tuple[dict[str, Any], dict[str, Any]]]] = {}
     instant = cutoff or as_of_date.isoformat()
     horizon_end = cutoff_time(instant)
+    verified = verified_news_by_revision(policy_cal, instant, evidence_root=evidence_root,
+                                         legacy_replay=legacy_direction_replay)
 
     def _emit_hk(
         node_id: str,
@@ -869,8 +875,10 @@ def _classify_hk_news_and_events(
         # 1. Reuse shared classifier for global/US/CN nodes with H1 & H2 guards:
         #    - Strip `US_TECH_EXPORT_CONTROLS` if the SAME item fires `HK_US_PART851_ADR_SANCTION` (H1)
         #    - Skip `COMPANY_DIVIDEND_BUYBACK` when `affected_markets` excludes `hk_stock` (H2: stops Moutai bleed!)
+        confirmed = verified.get((item.get("event_id"), item.get("revision")), {}) if from_policy_calendar else {}
         g_sh, _, _ = _classify_shared_news_item(
             item, as_of_date, is_scheduled_event=is_sched, from_policy_calendar=from_policy_calendar,
+            verified_surprise=confirmed.get("surprise"),
         )
         for s in g_sh:
             nid = s["node_id"]
@@ -987,7 +995,7 @@ def _classify_hk_news_and_events(
         _process(brief, is_sched=False, from_policy_calendar=True)
     for scenario in policy_news({}, instant, extra_news):
         _process(scenario, is_sched=False, from_policy_calendar=False)
-    for event in upcoming_equity_events(policy_cal, instant):
+    for event in upcoming_equity_events(policy_cal, instant, evidence_root=evidence_root):
         _process(event, is_sched=True, from_policy_calendar=True)
 
     node = HK_ALL_NODES["HK_CN_GAMING_LICENSE_ADSPEND"]
@@ -1035,7 +1043,7 @@ def build_hk_causal_state(
     else:  # pragma: no cover - script-dir top-level import
         from hk_panoramic_replay import frozen_view
     with frozen_view(Path(repo_root), as_of_override) as (view, receipt):
-        state = _build_hk_causal_state(view, as_of_override=receipt["model_cutoff_cst"])
+        state = _build_hk_causal_state(view, as_of_override=receipt["model_cutoff_cst"], legacy_direction_replay=True)
         return {**state, "replay_evidence": receipt}
 
 
@@ -1045,6 +1053,7 @@ def _build_hk_causal_state(
     extra_news: list[dict[str, Any]] | None = None,
     as_of_override: str | None = None,
     hk_fundamentals: dict[str, Any] | None = None,
+    legacy_direction_replay: bool = False,
 ) -> dict[str, Any]:
     repo = repo_root.resolve()
     state_dir = repo / "equity/state"
@@ -1122,6 +1131,7 @@ def _build_hk_causal_state(
     news_shocks, cal_stock_direct, cal_etf_direct = _classify_hk_news_and_events(
         policy_cal, as_of_date, extra_news=extra_news, cutoff=as_of_str or None,
         calendar_overrides=market_state.get("calendar_overrides"),
+        evidence_root=repo, legacy_direction_replay=legacy_direction_replay and not (repo / FINANCIAL_RELEASES).is_file(),
     )
 
     stock_direct: dict[str, list[dict[str, Any]]] = {}

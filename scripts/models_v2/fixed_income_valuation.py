@@ -1792,29 +1792,54 @@ def evaluate_fixed_income_panoramic(
                 }
 
     credit_sources = credit_pkt.get("sources") or {}
-    lqd_oas = float(_first_not_none(_safe_float(((credit_sources.get("LQD") or {}).get("values") or {}).get("value")), 100.01))
-    ushy_oas = float(_first_not_none(_safe_float(((credit_sources.get("USHY") or {}).get("values") or {}).get("value")), 331.20))
-    fed_monthly = (credit_sources.get("fed") or {}).get("values") or []
-    fed_gz_bp = round(float(fed_monthly[-1][1]) * 100.0, 2) if fed_monthly else 100.46
-    fed_ebp_bp = round(float(fed_monthly[-1][2]) * 100.0, 2) if fed_monthly else -26.53
-    hy_oas_fred = float(snap["hy_oas_bp"])
-    ccc_oas_fred = float(snap["ccc_oas_bp"])
-    ccc_hy_dispersion_bp = round(ccc_oas_fred - hy_oas_fred, 1)
+
+    def received_source(key, original_url):
+        doc = credit_sources.get(key) or {}
+        digest = doc.get("response_sha256")
+        if (doc.get("url") != original_url or not isinstance(digest, str)
+                or not re.fullmatch(r"(?!0{64})[a-f0-9]{64}", digest)
+                or not available_by(cutoff, received_at=doc.get("received_at"))):
+            return {}
+        return doc
+
+    fund_credit = {}
+    for code, url in nec.ISSUERS.items():
+        source = received_source(code, url)
+        row = source.get("values") or {}
+        day = row.get("day")
+        value = _safe_float(row.get("value"))
+        if isinstance(day, str) and day <= as_of_date.isoformat() and value is not None and value >= 0:
+            fund_credit[code] = {"value": value, "observation_date": day, "source_url": url,
+                                 "received_at": source["received_at"], "sha256": source["response_sha256"]}
+
+    fed_source = received_source("fed", nec.FED)
+    fed_monthly = [row for row in fed_source.get("values") or [] if row[0] <= as_of_date.isoformat()]
+    fed_last = fed_monthly[-1] if fed_monthly else None
+    fed_gz_bp = round(float(fed_last[1]) * 100.0, 2) if fed_last else None
+    fed_ebp_bp = round(float(fed_last[2]) * 100.0, 2) if fed_last else None
+    hy_oas_fred = snap["hy_oas_bp"]
+    ccc_oas_fred = snap["ccc_oas_bp"]
+    macro = snap["macro_input_evidence"]
+    hy_day = macro.get("hy_oas_bp", {}).get("observation_date")
+    ccc_day = macro.get("ccc_oas_bp", {}).get("observation_date")
+    ccc_hy_dispersion_bp = round(ccc_oas_fred - hy_oas_fred, 1) if hy_day and ccc_day == hy_day else None
 
     us_credit_out = {
-        "lqd_ig_oas_bp": lqd_oas,
-        "ushy_oas_bp": ushy_oas,
+        "lqd_ig_oas_bp": fund_credit.get("LQD", {}).get("value"),
+        "ushy_oas_bp": fund_credit.get("USHY", {}).get("value"),
         "fred_hy_oas_bp": hy_oas_fred,
         "fred_ccc_oas_bp": ccc_oas_fred,
         "ccc_minus_hy_dispersion_bp": ccc_hy_dispersion_bp,
-        "coreweave_cds_bp": float(snap["coreweave_cds_bp"]),
+        "coreweave_cds_bp": snap["coreweave_cds_bp"],
         "fed_gz_spread_bp": fed_gz_bp,
         "fed_ebp_bp": fed_ebp_bp,
         "us_ig_forecast_5d_delta_bp": prop_5d["spread_deltas_bp"]["US_IG_OAS"],
         "us_ig_forecast_20d_delta_bp": prop_20d["spread_deltas_bp"]["US_IG_OAS"],
         "us_hy_forecast_5d_delta_bp": prop_5d["spread_deltas_bp"]["US_HY_OAS"],
         "us_hy_forecast_20d_delta_bp": prop_20d["spread_deltas_bp"]["US_HY_OAS"],
-        "tail_bifurcation_alert": ccc_hy_dispersion_bp >= 850.0,
+        "tail_bifurcation_alert": ccc_hy_dispersion_bp >= 850.0 if ccc_hy_dispersion_bp is not None else None,
+        "input_evidence": {"fund_oas": fund_credit, "fred_same_observation_date": hy_day if hy_day == ccc_day else None,
+                           "fed_monthly_observation": fed_last[0] if fed_last else None},
     }
 
     gov_5y_map = {
@@ -1841,7 +1866,8 @@ def evaluate_fixed_income_panoramic(
     cn_aaa1_20d = float((cn_spreads_out.get("cn_aaa_mtn_1y") or {}).get("total_expected_change_bp", 0.5 * prop_20d["spread_deltas_bp"]["CN_AAA_3Y"]))
     cn_aaa5_5d = float((cn_spreads_out.get("cn_aaa_mtn_5y") or {}).get("expected_5d_change_bp", prop_5d["spread_deltas_bp"]["CN_AAA_5Y"]))
     cn_aaa5_20d = float((cn_spreads_out.get("cn_aaa_mtn_5y") or {}).get("total_expected_change_bp", prop_20d["spread_deltas_bp"]["CN_AAA_5Y"]))
-    move_val = float(snap["move_index"])
+    move_val = snap["move_index"]
+    move_excess = max(0.0, move_val - 80.0) if move_val is not None else 0.0
     rfc = (ms_doc.get("cross_market_linkages") or {}).get("rates_fx_chain") or {}
     ssot_hibor_1m = _safe_float(rfc.get("hibor_1m_pct"))
     hibor_1m = (
@@ -2001,7 +2027,7 @@ def evaluate_fixed_income_panoramic(
         extra_5d_pct = 0.0
         extra_20d_pct = 0.0
         if group == "us_agg":
-            move_drag = -0.006 * max(0.0, move_val - 80.0)
+            move_drag = -0.006 * move_excess
             extra_5d_pct += move_drag * 0.35
             extra_20d_pct += move_drag
         elif group == "us_frn":
@@ -2016,8 +2042,8 @@ def evaluate_fixed_income_panoramic(
             extra_5d_pct += eq_b * eq_seesaw_i * 0.90 - credit_tail_beta * cb_stress_i * 0.35
             extra_20d_pct += eq_b * eq_seesaw_i * 1.80 - credit_tail_beta * cb_stress_i * 0.85
         elif group == "us_reit":
-            extra_5d_pct += 0.15 - 0.008 * max(0.0, move_val - 80.0)
-            extra_20d_pct += 0.45 - 0.020 * max(0.0, move_val - 80.0)
+            extra_5d_pct += 0.15 - 0.008 * move_excess
+            extra_20d_pct += 0.45 - 0.020 * move_excess
 
         underlying_5d = (
             (5.0 / 252.0) * net_carry_roll_1y_pct

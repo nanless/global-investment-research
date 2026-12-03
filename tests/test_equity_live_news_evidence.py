@@ -1,7 +1,9 @@
 from datetime import date, timedelta
+from hashlib import sha256
 import unittest
 
 from scripts.gir_core.events import event_record_error, policy_news, visible_disclosures
+from scripts.gir_core import news_materials
 from scripts.models_v2 import ashare_valuation, factor_graph, hk_factor_graph, hk_state_engine, hk_valuation
 from scripts.models_v2 import news_liquidity_engine as ashare
 from scripts.models_v2 import us_news_liquidity_engine as us, us_valuation
@@ -127,9 +129,29 @@ class EquityLiveNewsEvidenceTests(unittest.TestCase):
         self.assertEqual(policy_news(calendar, "2026-12-03T21:30:09.999999+08:00"), [])
         known, = policy_news(calendar, row["received_at"])
         result, _, _ = us.classify_us_news_item(known, DAY, from_policy_calendar=True)
+        self.assertTrue(result[0]["vol_only"])
+        self.assertEqual(ashare.verified_news_by_revision(calendar, row["received_at"]), {})
+        documents, stored = [], {}
+        for role, url, at, excerpt in (
+            ("primary", row["source_url"], row["received_at"], "The core price index increased 2.9% in November 2026."),
+            ("expectation", row["expectation"]["source_url"], "2026-12-03T21:24:00+08:00",
+             "Economists forecast core prices to rise 3.1% in November 2026."),
+        ):
+            raw = (f"{row['headline']}\n{row['summary']}\n{excerpt}" if role == "primary" else excerpt).encode()
+            path, packed = news_materials.encode_material(raw, {
+                "url": url, "received_at": at, "source_sha256": sha256(raw).hexdigest(), "byte_length": len(raw),
+            }, media="text")
+            documents.append({"role": role, "receipt_sha256": path.stem, "quote": excerpt})
+            stored[path] = packed
+        row["effect"] = {"kind": "shock", "effective_at": row["published_at"], "expires_at": "2026-12-04T21:30:00+08:00"}
+        material = {"schema_version": 1, "verified_at": row["received_at"], "documents": documents}
+        row["material"] = {**material, "binding_sha256": news_materials.binding_sha256(row, material)}
+        known, = ashare.verified_news_by_revision(calendar, row["received_at"], material_reader=stored.__getitem__).values()
+        result, _, _ = us.classify_us_news_item(known, DAY, from_policy_calendar=True, verified_surprise=known["surprise"])
         self.assertEqual([(x["node_id"], x["vol_only"], x["intensity"]) for x in result],
                          [("US_INFLATION_STICKINESS", False, -.36)])
         row["expectation"]["available_at"] = row["published_at"]
+        row["material"]["binding_sha256"] = news_materials.binding_sha256(row, material)
         known, = policy_news(calendar, row["received_at"])
         result, _, _ = us.classify_us_news_item(known, DAY, from_policy_calendar=True)
         self.assertTrue(result[0]["vol_only"])

@@ -81,7 +81,7 @@ class PagesResourceTests(unittest.TestCase):
 
                 verify()
                 self.assertEqual(set(requests), {*manifest["files"], pages_release.MANIFEST_PATH})
-                for name in (*articles, clock):
+                for name in (*articles, clock, "asset-news.html"):
                     with self.subTest(stale=name):
                         original = (site / name).read_bytes()
                         (site / name).write_bytes(b"cached old bytes")
@@ -325,7 +325,7 @@ class PagesResourceTests(unittest.TestCase):
             pages_release.write_release(site, commit, edition)
             manifest_path = site / pages_release.MANIFEST_PATH
             manifest = json.loads(manifest_path.read_bytes())
-            self.assertEqual(manifest["schema_version"], 6)
+            self.assertEqual(manifest["schema_version"], 8)
             hashes = {name: manifest["files"][name] for name in pages_release.COPIED_ASSETS}
             channel = "channels/qdii_mrf.html"
             (site / channel).write_bytes(b"stale channel")
@@ -342,6 +342,10 @@ class PagesResourceTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "equity-research.html"):
                     pages_release.verify_release(commit, edition, "example/project", hashes, timeout=15)
                 (site / "equity-research.html").write_bytes(b"equity-research.html")
+                manifest["schema_version"] = 7
+                manifest["files"].pop("asset-news.html")
+                manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+                pages_release.verify_release(commit, edition, "example/project", hashes, timeout=15)
                 manifest["schema_version"] = 5
                 manifest["files"].pop("assets/kline-quote-clock.json")
                 manifest_path.write_text(json.dumps(manifest), encoding="utf-8")

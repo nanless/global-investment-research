@@ -49,6 +49,7 @@ else:  # pragma: no cover - script-dir top-level import
     from providers import us_fundamentals
     from providers.non_us_fundamentals import load_challenger_history_cache
 from . import non_equity_v2, risk_cones, scoring
+from .equity_financial_evidence import add_equity_assessments, add_price_windows, read_releases
 from .us_factor_graph import (
     US_CRYPTO_THERMO_STOCKS,
     US_EQUITY_INDEX_CODES,
@@ -1759,12 +1760,15 @@ def evaluate_us_panoramic(
     *,
     extra_news: list[dict[str, Any]] | None = None,
     as_of_override: str | None = None,
+    _legacy_direction_replay: bool = False,
 ) -> dict[str, Any]:
     """Run the complete 5-layer panoramic US Equities & Cross-Border US ETFs engine."""
     repo = Path(repo_root).resolve()
     state_dir = repo / "equity/state"
 
-    causal_state = build_us_active_causal_state(repo, extra_news=extra_news, as_of_override=as_of_override)
+    causal_state = build_us_active_causal_state(
+        repo, extra_news=extra_news, as_of_override=as_of_override, _legacy_direction_replay=_legacy_direction_replay,
+    )
     market_state = json.loads((state_dir / "market_state.json").read_text(encoding="utf-8"))
     core_klines, etfs_off, etfs_cb, stocks_us_kl = (
         load_equity_model_shard(repo, filename, market_state.get("as_of_cst"), market_state.get("calendar_overrides"))
@@ -1804,6 +1808,17 @@ def evaluate_us_panoramic(
 
     etfs_eval = _evaluate_us_etfs(causal_state, indices_by_code, sectors_by_name, etfs_off_series, etfs_cb_series)
     stocks_eval = _evaluate_80_us_stocks(causal_state, fundamentals, stocks_us_kl, sectors_by_name)
+    financial_releases = read_releases(repo)
+    financial_coverage = None
+    if financial_releases is not None:
+        stock_series = stocks_us_kl["series"]
+        add_price_windows(stocks_eval, lambda row: stock_series.get(f"stk_{row['ticker']}", {}).get("bars", []),
+                          _safe_walkforward_cone, _apply_factor_to_cone, horizons=(20,))
+        financial_coverage = add_equity_assessments(
+            financial_releases, "us-stock", causal_state["as_of_cst"], market_state.get("calendar_overrides"),
+            json.loads((state_dir / "policy_calendar.json").read_bytes()),
+            stocks_eval, sectors_eval, indices_eval, US_INDEX_SECTOR_WEIGHTS, evidence_root=repo,
+        )
 
     backtest_5d = run_us_causal_factor_backtest(stitched_bars, core_klines, horizon=5) if include_backtest else None
     backtest_20d = run_us_causal_factor_backtest(stitched_bars, core_klines, horizon=20) if include_backtest else None
@@ -1836,6 +1851,7 @@ def evaluate_us_panoramic(
             **({"sec_disclosures_pending_review": len(pending_filings)} if pending_filings else {}),
         },
         "quant_metrics": causal_state["quant_metrics"],
+        **({"financial_evidence_coverage": financial_coverage} if financial_coverage is not None else {}),
         "vol_surface_regime": causal_state["vol_surface_regime"],
         "active_factor_radar": causal_state["active_nodes"],
         "sec_disclosure_audit": {

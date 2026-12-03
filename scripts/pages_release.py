@@ -59,10 +59,12 @@ V2_RELEASE_FILES = (
 V3_RELEASE_FILES = (*V2_RELEASE_FILES, "equity-research.html")
 V4_RELEASE_FILES = (*V3_RELEASE_FILES, "equity-accuracy.html")
 V5_RELEASE_FILES = (*V4_RELEASE_FILES, "non-equity-research.html")
-RELEASE_FILES = (*V5_RELEASE_FILES, "assets/kline-quote-clock.json")
+V6_RELEASE_FILES = (*V5_RELEASE_FILES, "assets/kline-quote-clock.json")
+RELEASE_FILES = (*V6_RELEASE_FILES, "asset-news.html")
 FIXED_FILES_BY_VERSION = {
     1: LEGACY_RELEASE_FILES, 2: V2_RELEASE_FILES, 3: V3_RELEASE_FILES,
-    4: V4_RELEASE_FILES, 5: V5_RELEASE_FILES, 6: RELEASE_FILES, 7: RELEASE_FILES,
+    4: V4_RELEASE_FILES, 5: V5_RELEASE_FILES, 6: V6_RELEASE_FILES, 7: V6_RELEASE_FILES,
+    8: RELEASE_FILES,
 }
 DATED_DAILY = re.compile(
     r"daily/(?:a-share|hk-stock|us-stock|gold)-(\d{4}-\d\d-\d\d)-"
@@ -324,14 +326,13 @@ def write_release(site: Path, commit: str, edition: str) -> None:
         _check_resource_size(name, size)
         digests[name] = hash_bytes(homepage if name == "index.html" else file.read_bytes())
     manifest = {
-        "schema_version": 7 if snapshots or details else 6,
+        "schema_version": 8,
         "commit": commit,
         "edition_id": edition,
         "files": digests,
     }
-    if snapshots or details:
-        manifest["snapshots"] = snapshots
-        manifest["detail_resources"] = sorted(details)
+    manifest["snapshots"] = snapshots
+    manifest["detail_resources"] = sorted(details)
     serialized = (json.dumps(manifest, indent=2) + "\n").encode("utf-8")
     if len(serialized) > MAX_RESOURCE_BYTES:
         raise ValueError("The Pages release manifest is too large to verify.")
@@ -465,7 +466,7 @@ def verify_release(
         raise ValueError("The Pages release manifest differs from the committed static assets.")
 
     snapshots = manifest.get("snapshots", {})
-    if version == 7:
+    if version >= 7:
         if (not isinstance(snapshots, dict) or any(
             not re.fullmatch(r"research/snapshots/[a-z0-9-]+/snapshot\.json", path)
             or not isinstance(digest, str) or not HASH_RE.fullmatch(digest)

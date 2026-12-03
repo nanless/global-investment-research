@@ -19,11 +19,13 @@ from zoneinfo import ZoneInfo
 if __package__:
     from . import equity_forward_trial as old
     from . import equity_trial_clock, quote_sessions, stock_news_trial
+    from .gir_core import news_materials
     from .equity_market_challenger import interval_score
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
     import equity_forward_trial as old
     import equity_trial_clock, quote_sessions, stock_news_trial
+    from gir_core import news_materials
     from equity_market_challenger import interval_score
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
@@ -233,14 +235,52 @@ def planned_close(market, target, rules):
     raise ValueError("登记目标交易日没有可核的收盘时点")
 
 
-def sealed_experiment(calendar_raw, at, clock_version):
+def trial_materials(root, calendar_raw, at, *, frozen=None):
+    """Freeze the list of available receipt objects, including an explicitly empty first collection."""
+    if not stock_news_trial.requires_material(at):
+        return {}
+    calendar = json.loads(calendar_raw)
+    cutoff = old.stamp(calendar["as_of_cst"])
+    paths = news_materials.event_material_paths(calendar)
+    if frozen is not None:
+        digests = frozen.get("material_sha256")
+        if (not isinstance(digests, list) or digests != sorted(set(digests))
+                or not set(digests) <= {path.stem for path in paths}):
+            raise ValueError("个股新闻首发缺少匹配的封存材料清单")
+        packets = {digest: _frozen_bytes(root, DIRECTORY / "news_inputs", digest) for digest in digests}
+        if any(old.stamp(json.loads(raw)["receipt"]["received_at"]) > cutoff for raw in packets.values()):
+            raise ValueError("封存材料收件晚于个股新闻预测截点")
+        return packets
+    packets = {}
+    for path in paths:
+        try:
+            raw = news_materials.read_material(root, path)
+            if sha256(raw).hexdigest() == path.stem and old.stamp(json.loads(raw)["receipt"]["received_at"]) <= cutoff:
+                packets[path.stem] = raw
+        except (OSError, KeyError, ValueError, TypeError, AttributeError):
+            # A malformed live attachment is unavailable. A missing sealed attachment above fails replay.
+            continue
+    return packets
+
+
+def sealed_experiment(calendar_raw, at, clock_version, *, packets=None, frozen=True):
     calendar = json.loads(calendar_raw)
     cutoff = old.stamp(calendar["as_of_cst"])
     if cutoff > at:
         raise ValueError("政策日历资料截点晚于实际登记时点")
-    return {"protocol": stock_news_trial.protocol_for_clock(clock_version, frozen=True),
-            "cutoff": cutoff.isoformat(), "calendar_sha256": sha256(calendar_raw).hexdigest(),
-            "events": stock_news_trial.eligible_events(calendar, cutoff.isoformat())}
+    strict = stock_news_trial.requires_material(at)
+    packets = packets or {}
+    events = stock_news_trial.eligible_events(calendar, cutoff.isoformat(), require_material=strict,
+                                              material_reader=lambda path: packets.get(path.stem))
+    if strict and cutoff != at:
+        # A signal known at model cutoff must still be live at the later first registration.
+        still_active = stock_news_trial.eligible_events(calendar, at.isoformat(), require_material=True,
+                                                        material_reader=lambda path: packets.get(path.stem))
+        heads = {(entry["event_id"], entry["revision"]) for entry in still_active}
+        events = [entry for entry in events if (entry["event_id"], entry["revision"]) in heads]
+    return {"protocol": stock_news_trial.protocol_for_clock(clock_version, frozen=frozen, material=strict),
+            "cutoff": cutoff.isoformat(), **({"material_sha256": sorted(packets)} if strict else {}),
+            **({"calendar_sha256": sha256(calendar_raw).hexdigest()} if frozen or strict else {}), "events": events}
 
 
 # Cash exchanges' first order, ATS pre-market, or block window, local time
@@ -309,6 +349,8 @@ def make_batch(
     experiment=None,
     *,
     receipts=None,
+    news_calendar_raw=None,
+    news_packets=None,
 ):
     limit = deadline(market, origin, rules, clock_version)
     if at >= limit or not quote_sessions.closing_quote_available(
@@ -328,15 +370,24 @@ def make_batch(
     records = []
     event_forecasts = {}
     if experiment is not None:
-        if layer != "stock" or experiment.get("protocol") != stock_news_trial.protocol_for_clock(clock_version, frozen=frozen):
+        strict = stock_news_trial.requires_material(at)
+        if layer != "stock" or experiment.get("protocol") != stock_news_trial.protocol_for_clock(
+                clock_version, frozen=frozen, material=strict):
             raise ValueError("未知个股新闻试验方案")
         event_cutoff = old.stamp(experiment["cutoff"])
         if event_cutoff > at:
             raise ValueError("个股新闻试验资料截点晚于登记")
-        visible = stock_news_trial.eligible_events({"event_records": experiment["events"]}, event_cutoff.isoformat())
-        if visible != experiment["events"]:
-            raise ValueError("个股新闻试验含未确认、重复或登记时尚不可知事件")
-        event_forecasts = stock_news_trial.forecasts(rows, visible, reject_conflicts=frozen)
+        if strict:
+            if news_calendar_raw is None or sealed_experiment(news_calendar_raw, at, clock_version, packets=news_packets,
+                                                             frozen=frozen) != experiment:
+                raise ValueError("个股方向新闻与登记时封存的原文或核证结果不同")
+            visible = experiment["events"]
+        else:
+            visible = stock_news_trial.eligible_events({"event_records": experiment["events"]}, event_cutoff.isoformat(),
+                                                       require_material=False)
+            if visible != experiment["events"]:
+                raise ValueError("个股新闻试验含未确认、重复或登记时尚不可知事件")
+        event_forecasts = stock_news_trial.forecasts(rows, visible, reject_conflicts=frozen or strict)
     targets = planned_sessions(market, origin, max(r["horizon"] for r in rows), rules) if rows and frozen else []
     target_closes = {target: planned_close(market, target, rules) for target in targets[1:]}
     for row in rows:
@@ -644,6 +695,7 @@ def refresh(root=ROOT):
         }
         updates, late = {}, Counter()
         calendar_raw = None
+        packets = {}
         for (layer, market, origin), rows in sorted(forecasts.items()):
             model = reports[layer]
             if (layer, market, origin, model[2]) in existing:
@@ -660,10 +712,11 @@ def refresh(root=ROOT):
             if layer == "stock":
                 if calendar_raw is None:
                     calendar_raw = (root / POLICY).read_bytes()
-                experiment = sealed_experiment(calendar_raw, at, clock_version)
+                    packets = trial_materials(root, calendar_raw, at)
+                experiment = sealed_experiment(calendar_raw, at, clock_version, packets=packets)
             batch = make_batch(
                 layer, market, origin, rows, observations, model, at, rules,
-                clock_version, experiment=experiment, receipts=clock_receipts,
+                clock_version, experiment=experiment, receipts=clock_receipts, news_calendar_raw=calendar_raw, news_packets=packets,
             )
             if not batch:
                 continue
@@ -672,6 +725,8 @@ def refresh(root=ROOT):
             updates[root / DIRECTORY / "models" / (model[0] + ".json")] = model[1]
             if experiment is not None:
                 store_object(root, "news_inputs", None, updates, raw=calendar_raw)
+                for material in packets.values():
+                    store_object(root, "news_inputs", None, updates, raw=material)
         for digest, batch in batches.items():
             clocks = receipts[batch["layer"]]
             if not old.stamp(batch["issued_at"]) < clocks.price_cutoff <= clocks.price_received_at <= at:
@@ -744,6 +799,7 @@ def check(root=ROOT):
             clock_version = b.get("clock_version", 1)
             experiment = b.get("experiment")
             clocks = None
+            calendar_raw, packets = None, {}
             if b.get("evidence_version") == EVIDENCE_VERSION:
                 clocks = model_receipts(root, layer, model)
                 received = clocks.model_received_at
@@ -752,8 +808,9 @@ def check(root=ROOT):
                 if layer == "stock":
                     if not experiment:
                         raise ValueError("个股前瞻登记缺少公告资料凭证")
-                    raw = _frozen_bytes(root, DIRECTORY / "news_inputs", experiment["calendar_sha256"])
-                    experiment = sealed_experiment(raw, issued, clock_version)
+                    calendar_raw = _frozen_bytes(root, DIRECTORY / "news_inputs", experiment["calendar_sha256"])
+                    packets = trial_materials(root, calendar_raw, issued, frozen=experiment)
+                    experiment = sealed_experiment(calendar_raw, issued, clock_version, packets=packets)
             batch = make_batch(
                 layer,
                 market,
@@ -763,7 +820,7 @@ def check(root=ROOT):
                 model,
                 issued,
                 b["calendar_rules"],
-                clock_version, experiment=experiment, receipts=clocks,
+                clock_version, experiment=experiment, receipts=clocks, news_calendar_raw=calendar_raw, news_packets=packets,
             )
             if batch != b:
                 raise ValueError("开盘前原始判断与留档资料不符")

@@ -1216,7 +1216,8 @@ def load_ssot_context(
     cutoff = now_cst or datetime.now(CST)
     if cutoff.tzinfo is None:
         cutoff = cutoff.replace(tzinfo=CST)
-    events = scheduled_events(pcal, cutoff.isoformat()) if isinstance(pcal.get("events"), list) else []
+    evidence_root = policy_path.parents[2] if policy_path.parts[-3:] == ("equity", "state", "policy_calendar.json") else None
+    events = scheduled_events(pcal, cutoff.isoformat(), evidence_root=evidence_root) if isinstance(pcal.get("events"), list) else []
     return {
         "edition_id": str(mstate.get("edition_id") or gold_snap.get("edition_id") or "unknown"),
         "gold_locked": gold_locked,

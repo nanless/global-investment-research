@@ -10,6 +10,7 @@ from functools import partial
 from hashlib import sha256
 from html import unescape
 import json
+from pathlib import Path
 from queue import Empty, Queue
 import re
 from threading import Lock, Thread
@@ -21,12 +22,15 @@ from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
 
 if __package__:
-    from . import realtime_monitor
+    from . import edition_disclosures, realtime_monitor
     from .gir_core.events import cutoff_time, source_document_url
+    from .providers import issuer_news
     from .realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, USER_AGENT, NewsItem, news_item_digest, parse_rss_xml, poll_all_feeds
     from .source_links import is_https_source
 else:
+    import edition_disclosures
     import realtime_monitor
+    from providers import issuer_news
     from gir_core.events import cutoff_time, source_document_url
     from realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, USER_AGENT, NewsItem, news_item_digest, parse_rss_xml, poll_all_feeds
     from source_links import is_https_source
@@ -85,6 +89,7 @@ PUBLIC_SEARCHES = {
     "shfe_notices": SearchSource("notice_index", "https://www.shfe.com.cn/publicnotice/notice/", ("gold", "commodities", "sectors"), r"/publicnotice/notice/\d{6}/t\d+_\d+\.html"),
     "sse_fund_notices": SearchSource("notice_index", "https://etf.sse.com.cn/disclosure/", ("a_share", "funds", "channels"), r"/disclosure/ssenotice/c/c_\d{8}_\d+\.shtml"),
     "ofac_actions": SearchSource("notice_index", "https://ofac.treasury.gov/recent-actions", ("politics", "fx", "rates", "commodities"), r"/recent-actions/\d{8}"),
+    "safe_fx_notices": SearchSource("notice_index", "https://www.safe.gov.cn/safe/whxw/index.html", ("a_share", "fx", "macro", "channels"), r"/safe/\d{4}/\d{4}/\d+\.html"),
     "uk_fca_news": SearchSource("feed", "https://www.fca.org.uk/news/rss.xml", ("global_satellite", "funds", "channels")),
     "uk_treasury_news": SearchSource("feed", "https://www.gov.uk/government/organisations/hm-treasury.atom", ("global_satellite", "macro", "rates", "politics")),
     "bls_latest": SearchSource("feed", "https://www.bls.gov/feed/bls_latest.rss", ("us_stock", "macro")),
@@ -93,6 +98,8 @@ PUBLIC_SEARCHES = {
     "us_financial_register": SearchSource("date_query", REGISTER, ("us_stock", "rates", "funds", "channels"), "securities-and-exchange-commission", False),
 }
 SOURCE_NAMES = tuple(FEEDS) + tuple(PUBLIC_SEARCHES)
+BATCH_SOURCE = "edition_filings_batch"
+REPO_ROOT = Path(__file__).resolve().parents[1]
 _ANCHOR = re.compile(r'<a\b[^>]*\shref=["\']([^"\']+)["\'][^>]*>(.*?)</a>', re.I | re.S)
 _DATE = re.compile(r"(?<!\d)(?:20)?\d{2}-\d{2}-\d{2}(?!\d)|\b[A-Z][a-z]+ \d{2}, 20\d{2}\b")
 _CST = ZoneInfo("Asia/Shanghai")
@@ -251,15 +258,20 @@ def _fca_date_only_feed(raw):
 
 
 def _source_topics(name):
+    if name == BATCH_SOURCE:
+        return "a_share", "hk_stock", "us_stock", "companies"
     if focus := _FOCUS.fullmatch(name):
         return "a_share", FOCUS_TYPES[focus[1]][1]
+    if issuer_news.target(name):
+        return issuer_news.source_topics(name)
     if name in PUBLIC_SEARCHES:
         return PUBLIC_SEARCHES[name].topics
     return FEED_TOPICS.get(name, ("macro", "politics", "sectors"))
 
 
 def is_news_source_name(name):
-    return isinstance(name, str) and (name in SOURCE_NAMES or bool(_FOCUS.fullmatch(name)))
+    return isinstance(name, str) and (name in SOURCE_NAMES or name == BATCH_SOURCE
+                                      or bool(_FOCUS.fullmatch(name)) or issuer_news.target(name) is not None)
 
 
 def _public_link(item):
@@ -276,6 +288,12 @@ def _is_linked_to_source(item):
         return False
     if _FOCUS.fullmatch(item.source):
         return urlsplit(item.url).hostname == urlsplit(SZSE_ATTACH).hostname
+    if issuer_news.target(item.source):
+        return urlsplit(item.url).hostname == issuer_news.source_host(item.source)
+    if item.source == BATCH_SOURCE:
+        return urlsplit(item.url).hostname in {
+            "www.sse.com.cn", "static.cninfo.com.cn", "disc.static.szse.cn", "www1.hkexnews.hk", "www.sec.gov",
+        }
     spec = PUBLIC_SEARCHES.get(item.source)
     host = urlsplit(spec.url if spec else FEEDS[item.source][2]).hostname.removeprefix("www.")
     hosts = (host, "hkexnews.hk") if item.source == "hkex_rss" else (host,)
@@ -285,6 +303,18 @@ def _is_linked_to_source(item):
 
 def _search_focus(name, since, started, timeout):
     focus = _FOCUS.fullmatch(name)
+    if not focus:
+        documents, receipts, complete, issue = issuer_news.query(name, since, started, timeout)
+        precision = issuer_news.window_precision(name)
+        details = {"query_url": receipts[-1]["url"] if receipts else issuer_news.header_url(name),
+                   "method": "ticker_query", "window_complete": complete and precision == "timestamp",
+                   "indexed_window_complete": complete, "window_clock_precision": precision,
+                   "index_receipts": receipts}
+        if issue and documents:
+            details["partial_error_kind"] = issue.partition(":")[0]
+        items = [NewsItem(name, row.title, "", row.listed_at.timestamp(), row.url,
+                          is_official=True, date_only=row.date_only, entry_id=row.identity) for row in documents]
+        return name, items, issue if not items else None, details
     channel, _ = FOCUS_TYPES[focus[1]]
     code = focus[2]
     begin = (since or started - timedelta(days=1)).astimezone(_CST).date()
@@ -336,6 +366,69 @@ def _search_focus(name, since, started, timeout):
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         return name, [], f"{type(error).__name__}: {error}", details
     return name, items, None, details
+
+
+def _search_filing_batch(root, edition, since, started, _timeout):
+    folder = root / edition_disclosures.DIR / edition
+    visible = []
+    for pointer in ("latest.json", "revision.json"):
+        marker = folder / pointer
+        if not marker.is_file():
+            continue
+        try:
+            initial = marker.read_bytes()
+            packet = edition_disclosures.read(folder, pointer)
+            if marker.read_bytes() != initial:
+                continue
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        captured = datetime.fromisoformat(packet["captured_at"])
+        if captured <= started:
+            signature = json.loads(initial)["sha256"]
+            visible.append((captured, signature, packet))
+    details = {"method": "filing_batch", "window_complete": False}
+    if not visible:
+        return BATCH_SOURCE, [], "ValueError: 尚无当前时点可用的全池公告回执", details
+    captured, signature, packet = max(visible, key=lambda item: item[:2])
+    lower = datetime.fromisoformat(packet["window_start"])
+    upper = datetime.fromisoformat(packet["window_end"])
+    counts = {}
+    items = []
+    signatures = set()
+    index_clocks = {}
+    for row in packet["rows"]:
+        market, _, _ = row["key"].partition(":")
+        total = counts.setdefault(market, {"assigned": 0, "checked": 0, "unavailable": 0})
+        total["assigned"] += 1
+        if row["status"] != "checked":
+            total["unavailable"] += 1
+            continue
+        total["checked"] += 1
+        for document in row["documents"]:
+            when = datetime.fromisoformat(document["at"])
+            precision = document["precision"]
+            date_only = precision == "day"
+            if date_only:
+                when = when.replace(tzinfo=_CST)
+            key = (row["key"], document["url"], document["at"])
+            if key in signatures:
+                continue
+            signatures.add(key)
+            identity = f'{row["key"]}:{document["url"]}'
+            if precision == "exchange_index_time":
+                index_clocks[identity] = {
+                    "source_indexed_at": when.isoformat(),
+                    "document_printed_date": date.fromisoformat(document["printed_date"]).isoformat(),
+                }
+            items.append(NewsItem(BATCH_SOURCE, document["title"], "", when.timestamp(),
+                                  document["url"], is_official=True, date_only=date_only,
+                                  entry_id=identity, publication_known=precision != "exchange_index_time"))
+    checked = sum(r["checked"] for r in counts.values())
+    details["batch"] = {"edition_id": edition, "receipt_sha256": signature,
+                        "window_start": lower.isoformat(), "window_end": upper.isoformat(),
+                        "captured_at": captured.isoformat(), "issuer_counts": counts}
+    details["index_clocks"] = index_clocks
+    return BATCH_SOURCE, items, None if checked else "ValueError: 全池公告索引均未核到", details
 
 
 def _source_coverage(name, errors, feeds_with_candidates):
@@ -405,11 +498,13 @@ def _feed_result(name, started, timeout):
     return actual, items, error, {}
 
 
-def _run_searches(selected, focus, since, started, timeout, wall_time, poll, search_public, search_focus):
+def _run_searches(selected, focus, since, started, timeout, wall_time, poll, search_public, search_focus, batch_job):
     feeds = selected.intersection(FEEDS)
     tasks = {
         name: partial(search_focus, name, since, started) for name in sorted(selected.intersection(focus))
     }
+    if batch_job is not None and BATCH_SOURCE in selected:
+        tasks[BATCH_SOURCE] = batch_job
     tasks.update({name: partial(search_public, name, since, started) for name in sorted(selected.intersection(PUBLIC_SEARCHES))})
     if poll is poll_all_feeds:
         for name in (key for key in FEEDS if key in feeds):
@@ -418,7 +513,10 @@ def _run_searches(selected, focus, since, started, timeout, wall_time, poll, sea
         # Preserve the injected aggregate poll contract for offline callers.
         tasks[None] = lambda per_source: poll(sources_filter=feeds, timeout=per_source,
                                               now_ts=started.timestamp(), include_research=True)
-    jobs = {name: lambda remaining, job=job: job(min(timeout, remaining)) for name, job in tasks.items()}
+    jobs = {
+        name: partial(_budgeted_job, job, timeout * (2 if name in focus and issuer_news.target(name) else 1))
+        for name, job in tasks.items()
+    }
     returned, attempted = _bounded_jobs(jobs, wall_time)
     if None in attempted:
         attempted.remove(None)
@@ -452,8 +550,13 @@ def _run_searches(selected, focus, since, started, timeout, wall_time, poll, sea
     return items, errors, details, attempted
 
 
+def _budgeted_job(job, timeout, remaining):
+    return job(min(timeout, remaining))
+
+
 def collect_candidates(*, sources=None, topics=None, focus=(), timeout=4, since=None, poll=poll_all_feeds,
-                       search_public=_search_public, search_focus=_search_focus,
+                       search_public=_search_public, search_focus=_search_focus, filings_edition=None,
+                       root=REPO_ROOT,
                        wall_time=DEFAULT_WALL_TIME,
                        clock=lambda: datetime.now(timezone.utc)):
     selected = set(SOURCE_NAMES if sources is None else sources)
@@ -461,9 +564,13 @@ def collect_candidates(*, sources=None, topics=None, focus=(), timeout=4, since=
     if selected - set(SOURCE_NAMES) or not wanted_topics or wanted_topics - TOPIC_LIMITS.keys():
         raise ValueError("未知新闻来源或主题")
     focus_names = set(focus)
-    if len(focus_names) > 4 or any(not _FOCUS.fullmatch(name) for name in focus_names):
-        raise ValueError("定向复搜最多四只，格式为 szse_stock:六位代码 或 szse_fund:六位代码")
+    if len(focus_names) > 8 or any(not (_FOCUS.fullmatch(name) or issuer_news.target(name)) for name in focus_names):
+        raise ValueError("定向复搜最多八只，须填写受支持的市场和证券编号")
     selected.update(focus_names)
+    batch_job = None
+    if filings_edition:
+        edition_disclosures.edition_name(filings_edition)
+        selected.add(BATCH_SOURCE)
     selected = {name for name in selected if wanted_topics.intersection(_source_topics(name))}
     started_at = clock()
     if started_at.utcoffset() is None or (since and since.utcoffset() is None):
@@ -472,8 +579,10 @@ def collect_candidates(*, sources=None, topics=None, focus=(), timeout=4, since=
         raise ValueError("检索起点晚于本次收集时刻")
     if not 0 < wall_time <= DEFAULT_WALL_TIME or not timeout > 0:
         raise ValueError("新闻取件期限须为正且不超过本地批次上限")
+    if filings_edition:
+        batch_job = partial(_search_filing_batch, Path(root), filings_edition, since, started_at)
     items, errors, details, attempted = _run_searches(
-        selected, focus_names, since, started_at, timeout, wall_time, poll, search_public, search_focus,
+        selected, focus_names, since, started_at, timeout, wall_time, poll, search_public, search_focus, batch_job,
     )
     received = clock()
     if received.utcoffset() is None or received < started_at:
@@ -493,6 +602,9 @@ def collect_candidates(*, sources=None, topics=None, focus=(), timeout=4, since=
             published = datetime.fromtimestamp(item.published_ts, timezone.utc) if item.publication_known else None
             updated = datetime.fromtimestamp(item.updated_ts, timezone.utc) if item.updated_ts is not None else None
             observed = updated or published
+            index_clock = details.get(item.source, {}).get("index_clocks", {}).get(item.entry_id, {})
+            if index_clock:
+                observed = datetime.fromisoformat(index_clock["source_indexed_at"])
         except (OSError, ValueError, TypeError, OverflowError):
             invalid[item.source] += 1
             continue
@@ -533,6 +645,7 @@ def collect_candidates(*, sources=None, topics=None, focus=(), timeout=4, since=
             "topics": list(_source_topics(item.source)),
             "discovery_method": details.get(item.source, {}).get("method", "feed"),
             **clock_fields,
+            **index_clock,
         }
     counts = Counter(row["feed"] for row in rows.values())
     errors = {**{name: "ValueError: no usable source items" for name in invalid if not usable[name]}, **errors}
@@ -545,6 +658,10 @@ def collect_candidates(*, sources=None, topics=None, focus=(), timeout=4, since=
             fallback_url, fallback_method = spec.url, spec.method
         elif name in FEEDS:
             fallback_url, fallback_method = FEEDS[name][2], "feed"
+        elif name == BATCH_SOURCE:
+            fallback_url, fallback_method = "", "filing_batch"
+        elif issuer_news.target(name):
+            fallback_url, fallback_method = issuer_news.header_url(name), "ticker_query"
         else:
             fallback_url, fallback_method = SZSE_LIST, "ticker_query"
         sources_found.append({
@@ -554,11 +671,14 @@ def collect_candidates(*, sources=None, topics=None, focus=(), timeout=4, since=
             "window_complete": bool(detail.get("window_complete") and name not in errors and not invalid[name]),
             "candidate_count": counts[name], "usable_items": usable[name],
             "outside_window": outside[name], "rejected_items": invalid[name],
-            **{key: detail[key] for key in ("response_sha256", "query_fields", "attempt_count") if key in detail},
+            **{key: detail[key] for key in ("response_sha256", "query_fields", "attempt_count", "index_receipts",
+                                           "indexed_window_complete", "window_clock_precision",
+                                           "partial_error_kind", "batch") if key in detail},
         })
     coverage = {}
     for topic, limit in TOPIC_LIMITS.items():
-        planned = sorted(name for name in set(SOURCE_NAMES) | focus_names if topic in _source_topics(name))
+        candidates = set(SOURCE_NAMES) | focus_names | ({BATCH_SOURCE} if filings_edition else set())
+        planned = sorted(name for name in candidates if topic in _source_topics(name))
         searched = [row for row in sources_found if topic in row["topics"]]
         successful = [row for row in searched if row["state"] != "取数失败"]
         limits = [limit]
@@ -587,7 +707,7 @@ def collect_candidates(*, sources=None, topics=None, focus=(), timeout=4, since=
         "since": since.isoformat() if since else None,
         "sources": sources_found,
         "candidates": sorted(rows.values(), key=lambda row: (
-            row.get("updated_at") or row.get("published_at") or row.get("publication_date") or "", row["candidate_id"],
+            row.get("updated_at") or row.get("published_at") or row.get("source_indexed_at") or row.get("publication_date") or "", row["candidate_id"],
         ), reverse=True),
         "coverage": coverage,
     }
@@ -607,12 +727,14 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", action="append", choices=SOURCE_NAMES)
     parser.add_argument("--topic", action="append", choices=tuple(TOPIC_LIMITS))
-    parser.add_argument("--focus", action="append", default=[], help="补查深市股票或ETF，例如 szse_stock:000333 或 szse_fund:159509")
+    parser.add_argument("--focus", action="append", default=[], help="补查上市公告，例如 szse_stock:000333、sse_fund:513300 或 us_stock:NVDA@0001045810")
+    parser.add_argument("--filings-edition", help="补用本地已实收的当班逐股公告核查回执")
     parser.add_argument("--since", type=_query_since, help="Start time with an explicit timezone")
     parser.add_argument("--wall-time", type=float, default=DEFAULT_WALL_TIME, help="Maximum collection time in seconds (up to 25)")
     args = parser.parse_args(argv)
     print(json.dumps(collect_candidates(
         sources=args.source, topics=args.topic, focus=args.focus, since=args.since, wall_time=args.wall_time,
+        filings_edition=args.filings_edition,
     ), ensure_ascii=False, indent=2))
 
 

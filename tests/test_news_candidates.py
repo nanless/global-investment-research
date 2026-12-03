@@ -1,10 +1,11 @@
 from argparse import ArgumentTypeError
-from datetime import datetime
+from datetime import datetime, timedelta
 from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from threading import Event
 from unittest import TestCase
 from unittest.mock import MagicMock, patch
@@ -25,6 +26,68 @@ def clock():
 
 
 class NewsCandidateDiscoveryTest(TestCase):
+    def test_filing_batch_reports_checked_denominator_and_never_backdates_receipt(self):
+        edition = "2026-12-03_1800"
+        signature = "04d5db1a89b2e8fd73265c62ee2773530086647353973dfb6b4fd0f94faaca28"
+        captured = datetime.fromisoformat("2026-12-03T20:56:32+08:00")
+        early = captured - timedelta(microseconds=1)
+        root = Path(__file__).resolve().parents[1]
+
+        def collect(known):
+            return news.collect_candidates(sources=(), filings_edition=edition, since=SINCE, root=root,
+                                           clock=lambda: known)
+
+        before = collect(early)
+        self.assertEqual(before["candidates"], [])
+        self.assertEqual(before["sources"][0]["state"], "取数失败")
+        result = collect(captured)
+        source, = result["sources"]
+        self.assertEqual(source["batch"]["receipt_sha256"], signature)
+        self.assertEqual(source["batch"]["issuer_counts"],
+                         {"a-share": {"assigned": 76, "checked": 76, "unavailable": 0},
+                          "hk-stock": {"assigned": 75, "checked": 0, "unavailable": 75},
+                          "us-stock": {"assigned": 80, "checked": 0, "unavailable": 80}})
+        self.assertFalse(source["window_complete"])
+        matched, = (row for row in result["candidates"] if "601398_20261204_CAXS.pdf" in row["source_url"])
+        self.assertEqual(matched["source_indexed_at"], "2026-12-03T16:41:41+08:00")
+        self.assertEqual(matched["document_printed_date"], "2026-12-04")
+        self.assertEqual(matched["time_precision"], "unknown")
+        self.assertEqual(matched["available_for_review_at"], captured.isoformat())
+        self.assertNotIn("published_at", matched)
+        self.assertNotIn("publication_date", matched)
+
+    def test_safe_fx_catalogue_carries_date_only_institutional_links(self):
+        raw = ('<li><dt><a href="/safe/2026/1127/28178.html">银行结售汇原表</a></dt>'
+               '<dd>2026-11-27</dd></li><li><dt>'
+               '<a href="https://unknown.invalid/safe/2026/1127/28179.html">混入列表</a></dt>'
+               '<dd>2026-11-27</dd></li>').encode()
+        with patch.object(news, "_public_bytes", return_value=raw):
+            result = news.collect_candidates(sources={"safe_fx_notices"}, clock=clock())
+        source, = result["sources"]
+        candidate, = result["candidates"]
+        self.assertFalse(source["window_complete"])
+        self.assertEqual(candidate["publication_date"], "2026-11-27")
+        self.assertTrue(candidate["official_feed"])
+        self.assertEqual(candidate["source_url"], "https://www.safe.gov.cn/safe/2026/1127/28178.html")
+
+    def test_filing_batch_preserves_both_security_ids_for_a_joint_disclosure(self):
+        edition = "2026-12-03_1800"
+        url = "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1203/2026120302412_c.xlsx"
+        document = {"url": url, "title": "联合披露", "at": "2026-12-03T20:30:00+08:00", "precision": "minute"}
+        packet = {"captured_at": "2026-12-03T20:31:00+08:00", "window_start": "2026-12-02T20:30:00+08:00",
+                  "window_end": "2026-12-03T20:30:00+08:00",
+                  "rows": [{"key": f"hk-stock:{code}", "status": "checked", "documents": [document, document]}
+                           for code in ("03033", "03153")]}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            marker = root / news.edition_disclosures.DIR / edition / "latest.json"
+            marker.parent.mkdir(parents=True)
+            marker.write_text(json.dumps({"sha256": "a" * 64}))
+            with patch.object(news.edition_disclosures, "read", return_value=packet):
+                result = news.collect_candidates(sources=(), filings_edition=edition, since=SINCE, root=root, clock=clock())
+        self.assertEqual({row["source_item_id"] for row in result["candidates"]},
+                         {f"hk-stock:03033:{url}", f"hk-stock:03153:{url}"})
+
     def test_cli_returns_healthy_leads_without_joining_stalled_source(self):
         script = """
 from datetime import datetime, timezone

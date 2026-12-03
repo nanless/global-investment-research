@@ -115,7 +115,8 @@ def fund_source_receipts(sources, cutoff, *, not_before=None):
                 and isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest)):
             receipts.append({"host": url.hostname, "url": entry["url"],
                              "received_at": entry["received_at"], "response_sha256": digest,
-                             **{field: entry[field] for field in ("observation_date", "ft_request", "nav_identity") if field in entry}})
+                             **{field: entry[field] for field in ("observation_date", "ft_request", "nav_identity",
+                                                                  "price_identity", "liquidity_identity") if field in entry}})
     return receipts
 
 
@@ -175,6 +176,15 @@ def fund_close_receipts(record, cutoff, *, calendar_overrides=None):
     receipts = []
     for receipt in fund_source_receipts(record.get("price_sources") or (), captured):
         url = urlsplit(receipt["url"])
+        if venue == "a-share" and re.fullmatch(r"1[56]\d{4}", code) and receipt["url"] == funds.szse_fund_url(code, "1815_fund_child"):
+            identity = receipt.get("price_identity") or {}
+            if (identity == {"code": code, "currency": "CNY", "observation_date": day,
+                             "field": "ss", "value": identity.get("value")}
+                    and positive(identity.get("value")) and funds.close_match(record["close"], identity["value"], "CNY")
+                    and receipt.get("observation_date") == day
+                    and closing_quote_available(day, venue, receipt["received_at"], calendar_overrides)):
+                receipts.append(receipt)
+            continue
         if url.hostname == "markets.ft.com" and (venue != "uk-stock" or code not in funds.FT_UCITS_XID_MAP
                 or receipt.get("ft_request") != {"fund_code": code, "xid": funds.FT_UCITS_XID_MAP[code],
                                                  "response_label": code, "response_xid": funds.FT_UCITS_XID_MAP[code],
@@ -216,6 +226,12 @@ def fund_nav_receipts(record, cutoff, *, calendar_overrides=None):
     receipts = []
     for receipt in fund_source_receipts(record.get("nav_sources") or (), horizon):
         observed = receipt.get("observation_date") if venue == "a-share" else receipt.get("observation_date", day)
+        if venue == "a-share" and re.fullmatch(r"1[56]\d{4}", code):
+            identity = _szse_nav_identity(funds, receipt, code)
+            if identity and (identity["observation_date"], identity["value"]) == (day, record["nav"]):
+                if closing_quote_available(day, venue, receipt["received_at"], calendar_overrides):
+                    receipts.append(receipt)
+            continue
         if code in funds.SATELLITE_VANGUARD_NAV and receipt.get("nav_identity") != {
             "code": code, "currency": "USD", "observation_date": day,
             "field": "navPrice", "value": record["nav"],
@@ -225,6 +241,62 @@ def fund_nav_receipts(record, cutoff, *, calendar_overrides=None):
                 and closing_quote_available(day, venue, receipt["received_at"], calendar_overrides)):
             receipts.append(receipt)
     return receipts
+
+
+def _szse_nav_identity(funds, receipt, code):
+    fields = {funds.szse_fund_url(code, "1785_child"): "nav_per_share"}
+    if code == "164824":
+        fields[funds.ICBC_INDIA_NAV] = "unitNetValue"
+    field = fields.get(receipt["url"])
+    observed = valid_iso_date(receipt.get("observation_date"))
+    identity = receipt.get("nav_identity")
+    if not (field and observed and isinstance(identity, dict) and positive(identity.get("value"))):
+        return None
+    expected = {"code": code, "currency": "CNY", "observation_date": observed, "field": field, "value": identity["value"]}
+    return identity if identity == expected else None
+
+
+def latest_official_reference(record, cutoff, *, calendar_overrides=None):
+    scope = _fund_source_scope(record, cutoff)
+    if not scope:
+        return None
+    funds, horizon, venue, code, target_day = scope
+    if venue != "a-share" or not re.fullmatch(r"1[56]\d{4}", code):
+        return None
+    references = []
+    for receipt in fund_source_receipts(record.get("official_nav_references") or (), horizon):
+        identity = _szse_nav_identity(funds, receipt, code)
+        if not identity:
+            continue
+        day = identity["observation_date"]
+        if day <= target_day and closing_quote_available(day, venue, receipt["received_at"], calendar_overrides):
+            references.append((day, identity["value"], receipt))
+    day = max((row[0] for row in references), default=None)
+    available = [(value, receipt) for date_key, value, receipt in references if date_key == day]
+    if not available or len({value for value, _ in available}) != 1:
+        return None
+    return {"day": day, "value": available[0][0], "currency": "CNY", "sources": [receipt for _, receipt in available]}
+
+
+def official_fund_turnover(record, cutoff, *, calendar_overrides=None):
+    scope = _fund_source_scope(record, cutoff)
+    if not scope:
+        return None
+    funds, horizon, venue, code, day = scope
+    if (venue != "a-share" or not re.fullmatch(r"1[56]\d{4}", code)
+            or day != funds.target(venue, horizon, calendar_overrides or [])):
+        return None
+    for receipt in fund_source_receipts((record.get("exchange_liquidity"),), horizon):
+        identity = receipt.get("liquidity_identity")
+        if receipt["url"] != funds.szse_fund_url(code, "1815_fund_child") or not isinstance(identity, dict):
+            continue
+        value = identity.get("value")
+        if (type(value) in (int, float) and math.isfinite(value) and value >= 0
+                and identity == {"code": code, "currency": "CNY", "observation_date": day, "field": "turnover", "value": value}
+                and receipt.get("observation_date") == day
+                and closing_quote_available(day, venue, receipt["received_at"], calendar_overrides)):
+            return {"status": "verified", "day": day, "value": value, "currency": "CNY", "source": receipt}
+    return None
 
 
 def current_fund_evidence(record, cutoff):

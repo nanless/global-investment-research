@@ -1,0 +1,259 @@
+from base64 import b64encode
+from datetime import date, timedelta
+from hashlib import sha256
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from scripts import patch_state_dbs, review_evidence
+from scripts.gir_core import events, news_materials
+from tests.test_patch_state_dbs import _build_clean_fixture
+
+
+EDITION = "2026-12-04_0730"
+CUTOFF = "2026-12-04T07:55:00+08:00"
+SOURCE = "https://www.bls.gov/news.release/cpi.fixture.htm"
+FORECAST = "https://www.reuters.com/markets/us-inflation-consensus/"
+FACT = "2026 年 12 月同比物价指数上升 2.8%。"
+TITLE = "统计部门公布当月消费者物价指数实测结果"
+
+
+class NewsMaterialChainTest(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def document(self, title, line, url, received, *, archive=True):
+        raw = f"<main><h1>{title}</h1><p>{line}</p></main>".encode()
+        receipt = {"url": url, "received_at": received, "byte_length": len(raw), "source_sha256": sha256(raw).hexdigest()}
+        path, packet = news_materials.encode_material(raw, receipt, media="html")
+        if archive:
+            target = self.root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(packet)
+        return {"receipt_sha256": path.stem, "quote": line}, {
+            "body_b64": b64encode(raw).decode(), "receipt": receipt, "media": "html",
+        }
+
+    def item(self, *, title=TITLE, fact=FACT, state="effective", revision=1, url=SOURCE,
+             published="2026-12-04T06:00:00+08:00", received="2026-12-04T06:00:19+08:00",
+             verified="2026-12-04T06:00:21+08:00", archive=True, **extra):
+        proof, packet = self.document(title, fact, url, received, archive=archive)
+        record = {
+            "event_id": "us-cpi-confirmation", "revision": revision, "headline": title, "summary": fact,
+            "date_cst": date.fromisoformat(published[:10]).isoformat(), "status": state, "source_kind": "authority",
+            "source_url": url, "published_at": published, "received_at": received, "affected_markets": ["us_stock"],
+            "effect": {"kind": "shock", "effective_at": published, "expires_at": "2026-12-05T06:00:00+08:00"},
+            **extra,
+            "material": {"schema_version": 1, "verified_at": verified, "documents": [{"role": "primary", **proof}]},
+        }
+        record["material"]["binding_sha256"] = news_materials.binding_sha256(record, record["material"])
+        return record, packet
+
+    def direction(self, calendar, cutoff, **options):
+        return events.policy_news(calendar, cutoff, purpose="direction", evidence_root=self.root, **options)
+
+    def read(self, path):
+        return news_materials.read_material(self.root, path)
+
+    def test_same_time_material_replay_and_formal_legacy_boundary(self):
+        row, _ = self.item()
+        calendar = {"edition_id": EDITION, "as_of_cst": CUTOFF}
+        self.assertEqual(patch_state_dbs._append_event_records(calendar, [row], material_reader=self.read), 1)
+        known = events.cutoff_time(row["material"]["verified_at"])
+        self.assertEqual(self.direction(calendar, (known - timedelta(microseconds=1)).isoformat()), [])
+        [visible] = self.direction(calendar, known.isoformat())
+        self.assertEqual(visible["event_id"], row["event_id"])
+        self.assertEqual(self.direction(calendar, "2026-12-05T06:00:00+08:00"), [])
+        self.assertEqual(events.policy_news(calendar, known.isoformat(), purpose="direction"), [])
+        self.assertEqual(self.direction({"edition_id": EDITION}, known.isoformat(), extra_news=[row]), [])
+        self.assertEqual(events.policy_news(
+            calendar, known.isoformat(), purpose="direction", material_reader=self.read,
+        ), [visible])
+        paths = news_materials.event_material_paths(calendar)
+        self.assertEqual(len(paths), 1)
+        (self.root / paths[0]).unlink()
+        self.assertEqual(self.direction(calendar, known.isoformat()), [])
+        self.assertEqual(events.policy_news(calendar, known.isoformat())[0]["material_status"], "unverified")
+        old = {key: value for key, value in row.items() if key not in {"material", "effect"}}
+        for key in ("date_cst", "published_at", "received_at"):
+            old[key] = old[key].replace("2026-12-04", "2026-12-03")
+        archived = {"edition_id": "2026-12-03_1800", "event_records": [old]}
+        self.assertEqual(self.direction(archived, "2026-12-03T08:00:00+08:00"), [])
+        self.assertEqual(len(self.direction(archived, "2026-12-03T08:00:00+08:00", legacy_replay=True)), 1)
+        self.assertEqual(self.direction({**archived, "edition_id": EDITION}, CUTOFF, legacy_replay=True), [])
+
+    def test_late_policy_withdrawal_or_damaged_revision_cannot_resurrect_direction(self):
+        original, _ = self.item(effect={"kind": "policy", "effective_at": "2026-12-04T06:00:00+08:00", "expires_at": None})
+        schedule = {"event_id": original["event_id"], "date_cst": "2027-02-11", "announced_at": original["published_at"]}
+        calendar = {"edition_id": "2027-02-10_0730", "as_of_cst": "2027-02-10T07:55:00+08:00", "events": [schedule]}
+        withdrawal = f"《{TITLE}》所列措施正式撤回，不再继续生效。"
+        correction, _ = self.item(
+            title="统计机构撤回前次公告的适用事项", fact=withdrawal,
+            revision=2, state="withdrawn", published="2027-02-10T06:00:00+08:00",
+            received="2027-02-10T06:00:10+08:00", verified="2027-02-10T06:00:11+08:00",
+            effect={"kind": "policy", "effective_at": "2027-02-10T06:00:00+08:00", "expires_at": None},
+            amends={"revision": 1, "reference": TITLE, "quote": withdrawal},
+        )
+        patch_state_dbs._append_event_records(calendar, [original, correction], material_reader=self.read)
+        before, at = "2027-02-10T06:00:10.999999+08:00", "2027-02-10T06:00:11+08:00"
+        self.assertEqual(self.direction(calendar, before)[0]["revision"], 1)
+        self.assertEqual(self.direction(calendar, at), [])
+        self.assertEqual(events.scheduled_events(calendar, before, material_reader=self.read), [schedule])
+        self.assertEqual(events.scheduled_events(calendar, at, material_reader=self.read), [])
+        bad = {**correction, "summary": "归档内容被篡改后仍声称撤回"}
+        changed = {**calendar, "event_records": [original, bad]}
+        self.assertEqual(self.direction(changed, at), [])
+        self.assertEqual(events.scheduled_events(changed, at, material_reader=self.read), [schedule])
+        self.assertEqual(events.policy_news(changed, at, material_reader=self.read)[0]["status"], "proposed")
+
+    def test_refetching_identical_publication_does_not_create_a_withdrawal(self):
+        fact = f"《{TITLE}》中关于此前数据撤回的事项见另行发布的通知。"
+        confirmed, _ = self.item(fact=fact)
+        reissued, _ = self.item(
+            fact=fact, state="withdrawn", revision=2, published="2026-12-04T07:00:00+08:00",
+            received="2026-12-04T07:00:03+08:00", verified="2026-12-04T07:00:05+08:00",
+            amends={"revision": 1, "reference": TITLE, "quote": fact},
+        )
+        calendar = {"edition_id": EDITION, "as_of_cst": CUTOFF}
+        patch_state_dbs._append_event_records(calendar, [confirmed], material_reader=self.read)
+        with self.assertRaisesRegex(ValueError, "同一原件重抓"):
+            patch_state_dbs._append_event_records(calendar, [reissued], material_reader=self.read)
+        self.assertEqual(len(calendar["event_records"]), 1)
+
+    def test_unrelated_official_retraction_cannot_shadow_an_event_or_a_schedule(self):
+        original, _ = self.item()
+        schedule = {"event_id": original["event_id"], "date_cst": "2026-12-05", "announced_at": original["published_at"]}
+        calendar = {"edition_id": EDITION, "as_of_cst": CUTOFF, "events": [schedule]}
+        patch_state_dbs._append_event_records(calendar, [original], material_reader=self.read)
+        for published, error in (("2025-03-28T06:00:00+08:00", "不得先于原事项"),
+                                 ("2026-12-04T07:00:00+08:00", "逐字引用原公告")):
+            with self.subTest(published=published):
+                unrelated = "现废止此前关于另一行业资料报送的法规。"
+                record, _ = self.item(
+                    title="统计机构公布废止另一部门规章的公告", fact=unrelated,
+                    revision=2, state="withdrawn", published=published,
+                    received="2026-12-04T07:00:03+08:00", verified="2026-12-04T07:00:05+08:00",
+                    effect={"kind": "policy", "effective_at": published, "expires_at": None},
+                    amends={"revision": 1, "reference": "另一行业资料报送的法规", "quote": unrelated},
+                )
+                with self.assertRaisesRegex(ValueError, error):
+                    patch_state_dbs._append_event_records(calendar, [record], material_reader=self.read)
+                candidate = {**calendar, "event_records": [original, record]}
+                self.assertEqual([item["revision"] for item in self.direction(candidate, CUTOFF)], [1])
+                self.assertEqual(events.scheduled_events(candidate, CUTOFF, material_reader=self.read), [schedule])
+        fabricated_quote = f"《{TITLE}》所列措施正式撤回。"
+        record["amends"] = {"revision": 1, "reference": TITLE, "quote": fabricated_quote}
+        record["material"]["binding_sha256"] = news_materials.binding_sha256(record, record["material"])
+        with self.assertRaisesRegex(ValueError, "原件、收件"):
+            patch_state_dbs._append_event_records(calendar, [record], material_reader=self.read)
+        two_subjects = f"《{TITLE}》所列条款继续执行。现废止另一行业的规章。"
+        record, _ = self.item(
+            title="统计机构发布多项公告处理决定", fact=two_subjects, revision=2, state="withdrawn",
+            published="2026-12-04T07:00:00+08:00", received="2026-12-04T07:00:03+08:00",
+            verified="2026-12-04T07:00:05+08:00",
+            amends={"revision": 1, "reference": TITLE, "quote": two_subjects},
+        )
+        with self.assertRaisesRegex(ValueError, "同一原句"):
+            patch_state_dbs._append_event_records(calendar, [record], material_reader=self.read)
+        record["revision"] = 1
+        record["material"]["binding_sha256"] = news_materials.binding_sha256(record, record["material"])
+        empty = {**calendar, "event_records": []}
+        with self.assertRaisesRegex(ValueError, "先登记原事项"):
+            patch_state_dbs._append_event_records(empty, [record], material_reader=self.read)
+        self.assertEqual(events.scheduled_events({**empty, "event_records": [record]}, CUTOFF, material_reader=self.read),
+                         [schedule])
+
+    def test_actual_and_forecast_require_unique_amount_unit_and_period_from_separate_sources(self):
+        row, _ = self.item(actual={"value": 2.8, "period": "2026-12", "unit": "pct"},
+                           expectation={"value": 3.1, "period": "2026-12", "unit": "pct", "source_url": FORECAST,
+                                        "available_at": "2026-12-04T05:10:00+08:00"})
+        forecast, _ = self.document("数据公布前的预期调查", "此前市场预计 2026 年 12 月同比 3.1%。", FORECAST,
+                                    "2026-12-04T05:00:00+08:00")
+        row["material"]["documents"].append({"role": "expectation", **forecast})
+        row["material"]["binding_sha256"] = news_materials.binding_sha256(row, row["material"])
+        calendar = {"edition_id": EDITION, "as_of_cst": CUTOFF, "event_records": [row]}
+        [visible] = self.direction(calendar, CUTOFF)
+        self.assertAlmostEqual(visible["surprise"], -0.3)
+        original = row["actual"].copy()
+        for altered in ({"value": 2026}, {"unit": "亿元"}, {"period": "2026-11"}):
+            with self.subTest(altered=altered):
+                row["actual"] = {**original, **altered}
+                row["material"]["binding_sha256"] = news_materials.binding_sha256(row, row["material"])
+                self.assertEqual(self.direction(calendar, CUTOFF), [])
+
+    def test_independent_source_review_must_register_each_direction_as_an_inference(self):
+        mechanism = "短端预期走高会增加固定息资产的折现压力。"
+        stock, bond = "us-stock:ABC", "us-bond:SHORT"
+        row, _ = self.item(exposures=[
+            {"instrument_id": code, "direction": "down", "mechanism": mechanism, "horizon_sessions": 2,
+             "invalidation": "若收益率未同向变动，本次传导不能成立。"} for code in (stock, bond)
+        ])
+        calendar = {"edition_id": EDITION, "as_of_cst": CUTOFF, "policy_briefs": [], "events": [], "event_records": [row]}
+        path = review_evidence.POLICY_CALENDAR_PATH
+        material = news_materials.event_material_paths(calendar)[0].as_posix()
+        raw = json.dumps(calendar, ensure_ascii=False).encode()
+        docs = {path: raw, material: (self.root / material).read_bytes()}
+        candidate = {"edition_id": EDITION, "current_manuscripts": [],
+                     "files": {name: sha256(value).hexdigest() for name, value in docs.items()}}
+        claim = {"file": path, "source_file": path, "policy_brief_id": f"event:{row['event_id']}:1",
+                 "source_url": SOURCE, "verification": "逐段核对官方盖章披露及利率方向的边界。"}
+        check = {"files": [path], "source_urls": [SOURCE], "schedule_checks": [],
+                 "claims": [{**claim, "kind": "fact", "excerpt": FACT}]}
+        with self.assertRaisesRegex(ValueError, "unreviewed directional exposure"):
+            review_evidence._validate_claims(check, candidate, "原件复核", docs.__getitem__)
+        for code in (stock, bond):
+            check["claims"].append({**claim, "kind": "inference", "instrument_id": code, "excerpt": mechanism})
+        review_evidence._validate_claims(check, candidate, "原件复核", docs.__getitem__)
+
+    def test_official_append_archives_exact_bytes_and_refuses_fabricated_headline(self):
+        original, packet = self.item(archive=False)
+        shell = {"edition_id": EDITION, "as_of_cst": CUTOFF}
+        staged = patch_state_dbs._stage_event_materials(self.root, {"event_materials": [packet]})
+        forged = {**original, "headline": "外汇部门已正式禁止原油进口"}
+        forged["material"] = original["material"].copy()
+        forged["material"]["binding_sha256"] = news_materials.binding_sha256(forged, forged["material"])
+        with self.assertRaisesRegex(ValueError, "原件、收件"):
+            patch_state_dbs._append_event_records(shell, [forged], material_reader=staged.__getitem__)
+        _build_clean_fixture(self.root, edition_id=EDITION, as_of_date=EDITION[:10])
+        cal = self.root / "equity/state/policy_calendar.json"
+        cal.write_text(json.dumps({
+            **shell, "schema_version": "1.0", "horizon_days": 21,
+            "policy_briefs": [{"id": "brief", "date_cst": EDITION[:10], "region": "US", "category": "macro_data",
+                               "impact_tier": "P1", "authority": "统计部门", "headline": TITLE, "summary": FACT,
+                               "market_impact": "按公开价格观察", "affected_markets": ["us_stock"], "source_url": SOURCE}],
+            "events": [{"event_id": "future-schedule", "title": "未来统计安排", "date_cst": "2026-12-18",
+                        "end_date_cst": "2026-12-18", "date_precision": "exact", "time_cst": "19:30", "region": "US",
+                        "category": "macro_data", "impact_tier": "P1", "affected_markets": ["us_stock"],
+                        "expected_consensus": "等待数据公布", "market_transmission": "先核对应市场变化",
+                        "pre_event_stance": "先核公开结果", "watch_triggers": {
+                            "upside_bull": "观察估值变化", "downside_bear": "观察长端利率",
+                        }, "monitor_window_min": 60, "source_url": SOURCE}],
+        }))
+        patch = cal.with_name("_edition_patch.json")
+        patch.write_text(json.dumps({
+            "edition_id": EDITION, "as_of_date": EDITION[:10], "gold_tier0_locked": True,
+            "policy_calendar": {"event_materials": [packet], "event_records_append": [original]},
+        }))
+        proof_file = self.root / next(iter(staged))
+        dry = patch_state_dbs.apply_equity_patch(self.root, dry_run=True)
+        self.assertEqual(dry["policy_calendar"]["event_materials_verified"], 1)
+        self.assertFalse(proof_file.exists())
+        patch_state_dbs.apply_equity_patch(self.root)
+        self.assertEqual(proof_file.read_bytes(), next(iter(staged.values())))
+        live = json.loads(cal.read_bytes())
+        self.assertEqual(self.direction(live, CUTOFF)[0]["event_id"], original["event_id"])
+        original_bytes = proof_file.read_bytes()
+        patch.write_text(json.dumps({
+            "edition_id": EDITION, "policy_calendar": {
+                "event_materials": [packet], "event_records_append": [original],
+            },
+        }))
+        self.assertEqual(patch_state_dbs.apply_equity_patch(self.root)["policy_calendar"]["event_records_added"], 0)
+        self.assertEqual(proof_file.read_bytes(), original_bytes)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -12,6 +12,8 @@ import sys
 if __package__:
     from . import edition_inventory, freeze_research_inputs as freeze, non_equity_rates as rates, panoramic_archive as archive
     from .gir_core.cas import cas_path, validate_sha256
+    from .gir_core.events import policy_news
+    from .gir_core.news_materials import read_material
     from .models_v2.commodity_valuation import evaluate_commodities_panoramic
     from .providers.eia_fallback import archived_real_yield_points
     from .us_factor_replay import block_network
@@ -21,6 +23,8 @@ else:
     import non_equity_rates as rates
     import panoramic_archive as archive
     from gir_core.cas import cas_path, validate_sha256
+    from gir_core.events import policy_news
+    from gir_core.news_materials import read_material
     from models_v2.commodity_valuation import evaluate_commodities_panoramic
     from providers.eia_fallback import archived_real_yield_points
     from us_factor_replay import block_network
@@ -88,6 +92,14 @@ def _objects(root, at):
     gold_at = datetime.strptime(core["gold_snapshot"]["as_of_short"], "%Y-%m-%d %H:%M").replace(tzinfo=freeze.CST)
     if gold_at > at:
         raise ValueError("黄金快照晚于实际封存")
+
+    def capture_news_material(relative):
+        raw = read_material(root, relative)
+        snapshot.files[relative.as_posix()] = raw
+        archive.check_clocks(json.loads(raw), at, relative, MARKET)
+        return raw
+
+    policy_news(core["policy_calendar"], market["as_of_cst"], purpose="direction", material_reader=capture_news_material)
 
     folder = root / COMMODITIES
     pointer = snapshot.read(folder / "latest.json")

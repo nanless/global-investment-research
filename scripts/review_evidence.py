@@ -15,12 +15,14 @@ from urllib.parse import urlsplit
 
 if __package__:
     from . import edition_news_review
+    from .gir_core import news_materials
     from .gir_core.events import policy_news
     from .research_depth import RESEARCH_DEPTH_STARTS, depth_row_urls, depth_rows, markdown_prose
     from .source_links import POLICY_EVENT_AUDIT_START, is_https_source, is_policy_event_source, policy_brief_links
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     import edition_news_review
+    from gir_core import news_materials
     from gir_core.events import policy_news
     from research_depth import RESEARCH_DEPTH_STARTS, depth_row_urls, depth_rows, markdown_prose
     from source_links import POLICY_EVENT_AUDIT_START, is_https_source, is_policy_event_source, policy_brief_links
@@ -160,14 +162,13 @@ def _published_policy_brief(brief: dict) -> bool:
     )
 
 
-def _reviewable_policy_briefs(raw: str | bytes) -> dict[str, dict]:
+def _reviewable_policy_briefs(raw: str | bytes, *, material_reader=None) -> dict[str, dict]:
     briefs = _policy_briefs(raw)
     calendar = json.loads(raw)
     if not calendar.get("event_records"):
         return briefs
-    for item in policy_news(
-        {"event_records": calendar["event_records"]}, calendar["as_of_cst"], include_inactive=True,
-    ):
+    for item in policy_news(calendar | {"policy_briefs": []}, calendar["as_of_cst"],
+                            include_inactive=True, material_reader=material_reader):
         key = f"event:{item['event_id']}:{item['revision']}"
         if key in briefs:
             raise ValueError(f"Policy review source ID is duplicated: {key}.")
@@ -312,7 +313,14 @@ def snapshot(
                 ]
         if path == POLICY_CALENDAR_PATH and edition[:15] > LAST_LEGACY_CLAIMS_SLOT:
             near_term_policy_events = _near_term_policy_events(raw, edition)
-            for brief_id, brief in _reviewable_policy_briefs(raw).items():
+            if edition[:15] >= news_materials.FIRST_EDITION:
+                materials = news_materials.event_material_paths(json.loads(raw))
+                for relative in materials:
+                    material = read(relative.as_posix())
+                    if hashlib.sha256(material).hexdigest() != relative.stem:
+                        raise ValueError(f"候选新闻原件归档摘要不符：{relative}")
+                    digests[relative.as_posix()] = relative.stem
+            for brief_id, brief in _reviewable_policy_briefs(raw, material_reader=lambda relative: read(relative.as_posix())).items():
                 details = {"id": brief_id, "headline": brief.get("headline"), "source_urls": policy_brief_links(brief)}
                 if brief.get("home_featured") is True:
                     featured_policy_briefs.append(details)
@@ -322,6 +330,8 @@ def snapshot(
                         **{field: brief[field] for field in (
                             "authority", "date_cst", "time_cst",
                             "event_id", "revision", "published_at", "received_at", "status",
+                            "effect", "material",
+                            "exposures", "material_status",
                         ) if field in brief},
                     })
     # Older editions can optionally cite auxiliary research; new editions always bind it.
@@ -894,9 +904,19 @@ def _validate_claims(
             contents[path] = markdown_prose(text, portal_fences=strict_claims) if path.endswith(".md") else text
         return contents[path]
 
-    policy_briefs = _reviewable_policy_briefs(content(POLICY_CALENDAR_PATH)) if strict_claims else {}
+    def checked_material(relative):
+        path = relative.as_posix()
+        raw = read(path)
+        if hashlib.sha256(raw).hexdigest() != candidate["files"].get(path):
+            raise ValueError(f"{label} reviewed material changed during verification: {path}.")
+        return raw
+
+    policy_briefs = _reviewable_policy_briefs(
+        content(POLICY_CALENDAR_PATH), material_reader=checked_material,
+    ) if strict_claims else {}
     reviewed_briefs = set()
     reviewed_policy_sources = set()
+    reviewed_policy_exposures = set()
     reviewed_kinds: dict[str, set[str]] = {}
     checked_manuscript_claims: dict[tuple[str, str, str], set[tuple[str, str]]] = {}
     reviewed_excerpts: dict[str, list[tuple[str, str]]] = {}
@@ -925,9 +945,16 @@ def _validate_claims(
         if strict_claims and path == POLICY_CALENDAR_PATH:
             brief_id = entry.get("policy_brief_id")
             brief = policy_briefs.get(brief_id) if isinstance(brief_id, str) else None
-            if brief is None or source_path != path or not any(
-                isinstance(value, str) and excerpt in value for value in (brief.get("headline"), brief.get("summary"))
-            ):
+            if brief is None or source_path != path:
+                raise ValueError(f"{where} must cite its policy_brief_id in {path}.")
+            if kind == "inference" and brief.get("event_record") and "material" in brief:
+                instrument = entry.get("instrument_id")
+                if not any(row["instrument_id"] == instrument and row["direction"] != "uncertain"
+                           and row["mechanism"] == excerpt for row in brief.get("exposures", ())):
+                    raise ValueError(f"{where} must cite the exact exposure mechanism and instrument.")
+                reviewed_policy_exposures.add((brief_id, instrument, excerpt))
+            elif not any(isinstance(value, str) and excerpt in value
+                         for value in (brief.get("headline"), brief.get("summary"))):
                 raise ValueError(f"{where} must cite the headline or summary of its policy_brief_id in {path}.")
             if url not in policy_brief_links(brief):
                 raise ValueError(f"{where} source URL does not belong to policy brief {brief_id}.")
@@ -966,7 +993,7 @@ def _validate_claims(
                 raise ValueError(f"{where} classifies the same claim excerpt as multiple kinds.")
             earlier.append((kind, normalized))
             checked_manuscript_claims.setdefault((path, kind, excerpt), set()).add((source_path, url))
-        key = (path, brief_id, excerpt, url)
+        key = (path, brief_id, excerpt, url, entry.get("instrument_id") if brief_id and kind == "inference" else None)
         if key in seen:
             raise ValueError(f"{where} repeats an already verified claim and source.")
         seen.add(key)
@@ -1006,5 +1033,9 @@ def _validate_claims(
         for url in policy_brief_links(brief):
             if (brief_id, url) not in reviewed_policy_sources:
                 raise ValueError(f"{label} primary_sources has unverified published policy source for {brief_id}: {url}.")
+        if (brief.get("material_status") == "verified" and brief.get("status") in {"confirmed", "effective"}
+                and any((brief_id, row["instrument_id"], row["mechanism"]) not in reviewed_policy_exposures
+                        for row in brief.get("exposures", ()) if row["direction"] != "uncertain")):
+            raise ValueError(f"{label} primary_sources has unreviewed directional exposure for {brief_id}.")
     if used_sources != set(check["source_urls"]):
         raise ValueError(f"{label} primary_sources includes unused source URLs.")

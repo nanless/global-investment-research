@@ -27,7 +27,7 @@ def _raw(root, folder, digest):
     return raw
 
 
-def make_record(root, base_id, base, raw, at):
+def make_record(root, base_id, base, raw, at, *, updates=None, frozen=None):
     if base["layer"] != "stock" or "experiment" in base:
         return None
     market, origin = base["market"], base["origin"]
@@ -44,11 +44,11 @@ def make_record(root, base_id, base, raw, at):
     if cutoff > at:
         return None
     version, forecasts, prices = trials.parse_model(root, "stock", model_raw)
-    events = stock_news_trial.eligible_events(calendar, cutoff.isoformat())
-    experiment = {"protocol": stock_news_trial.protocol_for_clock(clock_version), "events": events, "cutoff": cutoff.isoformat()}
+    packets = trials.trial_materials(root, raw, at, frozen=frozen)
+    experiment = trials.sealed_experiment(raw, at, clock_version, packets=packets, frozen=False)
     packet = trials.make_batch("stock", market, origin, forecasts.get(("stock", market, origin), []), prices,
                                (base["model_sha256"], model_raw, version), at, base["calendar_rules"],
-                               clock_version, experiment)
+                               clock_version, experiment, news_calendar_raw=raw, news_packets=packets)
     if packet is None:
         return None
     rows = {}
@@ -61,6 +61,9 @@ def make_record(root, base_id, base, raw, at):
             rows[str(idx)] = variant
     if not rows or len(packet["rows"]) != len(base["rows"]):
         raise ValueError("新闻附加登记没有完整的可比对象")
+    if updates is not None:
+        for material in packets.values():
+            trials.store_object(root, "news_inputs", None, updates, raw=material)
     return {"base_sha256": base_id, "calendar_sha256": sha256(raw).hexdigest(),
             "issued_at": packet["issued_at"], "latest_issue": packet["latest_issue"],
             "experiment": experiment, "rows": rows}
@@ -77,7 +80,7 @@ def append_open(root, bases, at, updates):
             continue
         if raw is None:
             raw = (root / POLICY).read_bytes()
-        record = make_record(root, digest, base, raw, at)
+        record = make_record(root, digest, base, raw, at, updates=updates)
         if record is not None:
             path = root / trials.DIRECTORY / "news_inputs" / (record["calendar_sha256"] + ".json")
             if path.exists() and path.read_bytes() != raw:
@@ -116,7 +119,7 @@ def report(root, *, verify=True):
             base = bases[digest]
             at = trials.old.stamp(record["issued_at"])
             raw = _raw(root, "news_inputs", record["calendar_sha256"])
-            if verify and make_record(root, digest, base, raw, at) != record:
+            if verify and make_record(root, digest, base, raw, at, frozen=record["experiment"]) != record:
                 raise ValueError("新闻附加登记与首发原始输入复算不同")
             rows = [{**row, **({"news_trial": record["rows"][str(i)]} if str(i) in record["rows"] else {})}
                     for i, row in enumerate(base["rows"])]

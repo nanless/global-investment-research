@@ -5,10 +5,10 @@ from __future__ import annotations
 import math
 
 if "." in __package__:
-    from ..fund_observations import dated_stamp, fund_close_receipts, fund_nav_receipts, fund_source_publisher, positive, premium_observation
+    from ..fund_observations import dated_stamp, fund_close_receipts, fund_nav_receipts, fund_source_publisher, latest_official_reference, positive, premium_observation
     from ..quote_sessions import valid_iso_date
 else:
-    from fund_observations import dated_stamp, fund_close_receipts, fund_nav_receipts, fund_source_publisher, positive, premium_observation
+    from fund_observations import dated_stamp, fund_close_receipts, fund_nav_receipts, fund_source_publisher, latest_official_reference, positive, premium_observation
     from quote_sessions import valid_iso_date
 
 VENUES = {
@@ -39,6 +39,8 @@ def verified_snapshot(fund, record, cutoff, closed_by, *, inventory_captured_at=
         return {}
     venue, currency = VENUES[channel]
     inventory_clock = dated_stamp(inventory_captured_at)
+    if record and (fund.get("code") != record.get("code") or channel != record.get("channel")):
+        return {}
     price_receipts = _visible_close(record, min(clock, inventory_clock), venue, currency, closed_by) if inventory_clock else []
     close = record["close"] if price_receipts else None
     day = record.get("day") if price_receipts else None
@@ -56,13 +58,18 @@ def verified_snapshot(fund, record, cutoff, closed_by, *, inventory_captured_at=
     if observation and close is not None and math.isclose(observation["close"], close, rel_tol=0, abs_tol=0.0005):
         indicative = observation
     same_day = bool(official_nav and nav_day == day)
+    reference = latest_official_reference(record, min(clock, inventory_clock)) if inventory_clock else None
+    if reference and reference["day"] >= (day or record.get("day") or ""):
+        reference = None
     return {
         "close": close, "close_date": day, "price_receipts": price_receipts,
         "close_received_at": record.get("quote_received_at") if price_receipts else None,
         "nav_live": nav if same_day else None,
         "deviation_pct_live": 100 * (close / nav - 1) if same_day else None,
-        "nav_fallback": nav if official_nav else None, "nav_date": nav_day if official_nav else None,
+        "nav_fallback": nav if official_nav else reference["value"] if reference else None,
+        "nav_date": nav_day if official_nav else reference["day"] if reference else None,
         "nav_receipts": official_nav,
-        "nav_anchor_source": "official_dated_nav" if official_nav else "unavailable",
+        "latest_official_reference": reference,
+        "nav_anchor_source": "official_dated_nav" if official_nav else "official_prior_nav_reference" if reference else "unavailable",
         "iopv_observation": None, "indicative_iopv": indicative,
     }

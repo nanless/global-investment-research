@@ -20,11 +20,16 @@ import time
 from zoneinfo import ZoneInfo
 
 if __package__:
-    from . import edition_run, quote_sessions
+    from . import asset_news_alerts, edition_run, equity_annual_evidence, news_candidates, quote_sessions
+    from .gir_core import news_materials
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
+    import asset_news_alerts
     import edition_run
+    import equity_annual_evidence
+    import news_candidates
     import quote_sessions
+    from gir_core import news_materials
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,6 +44,7 @@ NEWS_CANDIDATES_FAILED_PREFIX = "news-candidates-failed-"
 NEWS_CANDIDATES_TIMEOUT = 35.0
 NEWS_CANDIDATES_WALL_TIME = 25.0
 NEWS_CANDIDATES_REFRESH_AGE = timedelta(minutes=30)
+GLOBAL_NEWS_DISCOVERY_FROM = "2026-12-04_0730"
 
 # One fixed command per call keeps the automatic client's 300-second limit per tool call.
 # CLI arguments containing dates are calculated locally from the actual collection time.
@@ -338,18 +344,21 @@ def _news_capture_allowed(root, edition, now, *, followup=False, targets=()):
             or not set(targets).issubset(_completed_news_sources(initial)))
 
 
-def _news_focus_targets(root, edition):
-    """Prioritize recently researched Shenzhen issuers and high-risk exchange-traded funds."""
+def _news_focus_targets(root, edition, *, alert_cutoff=None):
+    """Separate trading venue from the market a fund invests in."""
     if edition[:15] < edition_run.review_evidence.NEWS_REVIEW_FROM:
         return []
     state = MARKET.parent
     try:
         dossiers = json.loads((root / state / "deep_dossiers.json").read_bytes())["dossiers"]
+    except (OSError, TypeError, ValueError, KeyError):
+        dossiers = {}
+    try:
         funds = json.loads((root / state / "etf_universe.json").read_bytes())["etfs"]
     except (OSError, TypeError, ValueError, KeyError):
-        return []
-    if not isinstance(dossiers, dict) or not isinstance(funds, list):
-        return []
+        funds = []
+    dossiers = dossiers if isinstance(dossiers, dict) else {}
+    funds = funds if isinstance(funds, list) else []
     start = (date.fromisoformat(edition[:10]) - timedelta(days=7)).isoformat()
 
     def recently_reviewed(item):
@@ -358,6 +367,8 @@ def _news_focus_targets(root, edition):
         day = str(item.get("updated_at") or "")[:10]
         return start <= day <= edition[:10]
 
+    if edition[:15] >= GLOBAL_NEWS_DISCOVERY_FROM:
+        return _global_news_focus(root, edition, dossiers, funds, recently_reviewed, alert_cutoff)
     companies = [(key.split(":", 1)[1], str(row["updated_at"])) for key, row in dossiers.items()
                  if re.fullmatch(r"a-share:(?:00|30)[0-9]{4}", key) and recently_reviewed(row)]
     etfs = [(row["code"], str(row["updated_at"])) for row in funds
@@ -369,22 +380,108 @@ def _news_focus_targets(root, edition):
     ]
 
 
+def _global_news_focus(root, edition, dossiers, funds, recently_reviewed, alert_cutoff):
+    slot = {"0730": 0, "1130": 1, "1800": 2}[edition[11:15]]
+    rotation = date.fromisoformat(edition[:10]).toordinal() + slot
+    domestic = {"境内场内", "境内QDII", "境内非QDII港股通"}
+    stocks = [(key, row) for key, row in dossiers.items() if recently_reviewed(row)]
+    products = [row for row in funds if recently_reviewed(row)]
+
+    def choose(rows, fallback):
+        if not rows:
+            return fallback
+        priority = {"high_risk": 2, "watch": 1}
+        ranked = sorted(rows, key=lambda item: (priority.get(item[1].get("premium_status"), 0),
+                                                item[1]["updated_at"], item[0]), reverse=True)
+        rank = priority.get(ranked[0][1].get("premium_status"), 0), ranked[0][1]["updated_at"]
+        top = [code for code, row in ranked if (priority.get(row.get("premium_status"), 0), row["updated_at"]) == rank]
+        return top[rotation % len(top)]
+
+    def china(stock_type, fund_type, stock_pattern, fund_pattern, prefer_fund, fallback):
+        stock_rows = [(f"{stock_type}:{key.split(':', 1)[1]}", row) for key, row in stocks
+                      if re.fullmatch(rf"a-share:{stock_pattern}", key)]
+        fund_rows = [(f"{fund_type}:{row['code']}", row) for row in products
+                     if row.get("channel") in domestic and re.fullmatch(fund_pattern, str(row.get("code")))]
+        return choose((fund_rows or stock_rows) if prefer_fund else (stock_rows or fund_rows), fallback)
+
+    shanghai = china("sse_stock", "sse_fund", r"6[0-9]{5}", r"5[0-9]{5}", slot != 1, "sse_fund:513300")
+    shenzhen = china("szse_stock", "szse_fund", r"(?:00|30)[0-9]{4}", r"15[0-9]{4}", slot != 2, "szse_fund:159509")
+    beijing = choose([(f"bse_stock:{key.split(':', 1)[1]}", row) for key, row in stocks
+                      if re.fullmatch(r"a-share:[489][0-9]{5}", key)], "bse_stock:920002")
+    hk_funds = [(f"hkex_fund:{row['code']}", row) for row in products
+                if row.get("channel") == "离岸港交所" and re.fullmatch(r"[0-9]{5}", str(row.get("code")))]
+    hk_stocks = [(f"hkex_stock:{key.split(':', 1)[1].removesuffix('.HK')}", row) for key, row in stocks
+                 if re.fullmatch(r"hk-stock:[0-9]{5}(?:\.HK)?", key)]
+    hong_kong = choose(hk_funds if slot == 1 else hk_stocks,
+                       "hkex_fund:03033" if slot == 1 else "hkex_stock:00388")
+
+    try:
+        annual = equity_annual_evidence.read_snapshot(root, known_at=alert_cutoff or datetime.now(CST).isoformat())
+    except (OSError, ValueError, KeyError, TypeError):
+        annual = None
+    cik_by_ticker = {"NVDA": 1045810}
+    for row in (annual or {}).get("rows", ()):
+        key = row.get("key") if isinstance(row, dict) else None
+        sec = row.get("sec") if isinstance(row, dict) else None
+        if not isinstance(key, str) or not key.startswith("us-stock:") or not isinstance(sec, dict):
+            continue
+        ticker = key.split(":", 1)[1].replace(".", "-")
+        cik = sec.get("cik")
+        tickers, receipt = sec.get("tickers"), sec.get("submissions_sha256")
+        if (type(cik) is int and 0 < cik < 10**10 and isinstance(tickers, list) and ticker in tickers
+                and isinstance(receipt, str) and re.fullmatch(r"[0-9a-f]{64}", receipt)):
+            cik_by_ticker[ticker] = cik
+    us_rows = []
+    for key, row in stocks:
+        if key.startswith("us-stock:"):
+            ticker = key.split(":", 1)[1].replace(".", "-")
+            if ticker in cik_by_ticker:
+                us_rows.append((f"us_stock:{ticker}@{cik_by_ticker[ticker]:010d}", row))
+    united_states = "us_fund:GLD@0001222333" if slot == 1 else choose(us_rows, "us_stock:NVDA@0001045810")
+    japan = "jp_fund:13054" if slot == 1 else "jp_stock:72030"
+    planned = [shanghai, shenzhen, beijing, hong_kong, united_states, japan, "twse_stock:2317", "chinaamc_fund:513300"]
+    if not alert_cutoff:
+        return planned
+    venues = {name.partition("_")[0] for name in planned[:-1]}
+    preferred = {}
+    try:
+        alerts = asset_news_alerts.lookup_focus(root, cutoff=alert_cutoff, cik_by_ticker={**cik_by_ticker, "GLD": 1222333})
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+        alerts = ()
+    for name in alerts:
+        if news_candidates.is_news_source_name(name) and (venue := name.partition("_")[0]) in venues:
+            preferred.setdefault(venue, name)
+    return [preferred.get(name.partition("_")[0], name) for name in planned]
+
+
 def _capture_news_candidates(root, edition, deadline, *, followup=False):
     phase = "edition" if followup else "collect"
     try:
         with step_lock(root, f"{edition}-news-candidates"):
-            targets = _news_focus_targets(root, edition)
-            if not _news_capture_allowed(root, edition, datetime.now(CST), followup=followup, targets=targets):
+            batch = edition[:15] >= GLOBAL_NEWS_DISCOVERY_FROM
+            now = datetime.now(CST)
+            earliest, latest = window(edition)
+            alert_cutoff = None
+            if followup and batch and earliest <= now < latest:
+                state = json.loads((root / MARKET).read_bytes())
+                if state.get("edition_id") == edition:
+                    cutoff = datetime.fromisoformat(state["as_of_cst"])
+                    if cutoff.utcoffset() is not None and earliest <= cutoff <= now:
+                        alert_cutoff = state["as_of_cst"]
+            targets = _news_focus_targets(root, edition, alert_cutoff=alert_cutoff)
+            due = [*targets, news_candidates.BATCH_SOURCE] if batch else targets
+            if not _news_capture_allowed(root, edition, datetime.now(CST), followup=followup, targets=due):
                 return
-            earliest, _ = window(edition)
             first = DIRECTORY / edition / NEWS_CANDIDATES_FILE
             extra = followup and (root / first).is_file()
             since = earliest - timedelta(days=1)
             if extra:
                 prior, _ = _read_news_attachment(root, edition, first)
-                if set(targets).issubset(_completed_news_sources(prior)):
+                if set(due).issubset(_completed_news_sources(prior)):
                     since = datetime.fromisoformat(prior["started_at"]) - NEWS_CANDIDATES_REFRESH_AGE
             focus = [arg for name in targets for arg in ("--focus", name)]
+            if batch:
+                focus.extend(("--filings-edition", edition))
             remaining = min(NEWS_CANDIDATES_TIMEOUT, deadline - time.monotonic())
             if remaining <= 2:
                 return
@@ -406,7 +503,7 @@ def _capture_news_candidates(root, edition, deadline, *, followup=False):
             with state_write_lock(root, blocking=False):
                 if (time.monotonic() >= deadline or target.exists()
                         or not _news_capture_allowed(
-                            root, edition, datetime.now(CST), followup=followup, targets=targets)):
+                            root, edition, datetime.now(CST), followup=followup, targets=due)):
                     return
                 install_locked(root, [(target, data)])
         if all_failed:
@@ -449,6 +546,14 @@ def fingerprints(root, edition):
     files.extend((DIRECTORY / edition / (step + ".json")) for step in steps_for(edition))
     if attachment := _verified_news_attachment(root, edition):
         files.append(attachment)
+    policy_path = root / state_dir / "policy_calendar.json"
+    if edition[:15] >= news_materials.FIRST_EDITION and policy_path.is_file():
+        policy = json.loads(policy_path.read_bytes())
+        for path in news_materials.event_material_paths(policy):
+            raw = news_materials.read_material(root, path)
+            if sha256(raw).hexdigest() != path.stem:
+                raise ValueError(f"当班新闻材料与归档摘要不符：{path}")
+            files.append(path)
     if edition[:15] >= edition_run.review_evidence.NEWS_REVIEW_FROM:
         attachment = DIRECTORY / edition / NEWS_CANDIDATES_FOLLOWUP_FILE
         if receipt := _verified_news_attachment(root, edition, attachment):

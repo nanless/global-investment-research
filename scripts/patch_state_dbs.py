@@ -36,7 +36,8 @@ from urllib.parse import urlsplit
 if __package__:
     from .edition_index_contract import LAST_LEGACY_EDITION, synchronize_heading
     from . import review_evidence
-    from .gir_core.events import EVENT_STATES, cutoff_time, event_record_error, evidence_time, news_status, observed_surprise
+    from .gir_core import news_materials
+    from .gir_core.events import EVENT_STATES, INACTIVE_STATES, cutoff_time, event_record_error, evidence_time, news_status, observed_surprise
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json, retain_inventory_evidence
     from .source_links import (
         POLICY_EVENT_AUDIT_START, is_https_source as _is_strict_https_url, is_policy_event_source, policy_extra_source_error,
@@ -46,7 +47,8 @@ if __package__:
 else:
     from edition_index_contract import LAST_LEGACY_EDITION, synchronize_heading
     import review_evidence
-    from gir_core.events import EVENT_STATES, cutoff_time, event_record_error, evidence_time, news_status, observed_surprise
+    from gir_core import news_materials
+    from gir_core.events import EVENT_STATES, INACTIVE_STATES, cutoff_time, event_record_error, evidence_time, news_status, observed_surprise
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json, retain_inventory_evidence
     from source_links import (
         POLICY_EVENT_AUDIT_START, is_https_source as _is_strict_https_url, is_policy_event_source, policy_extra_source_error,
@@ -394,6 +396,7 @@ ALLOWED_POLICY_CALENDAR_PATCH_KEYS = frozenset({
     "events_upsert",
     "events_remove",
     "event_records_append",
+    "event_materials",
 })
 ALLOWED_LEDGER_PATCH_KEYS = frozenset({
     "edition_id",
@@ -1315,7 +1318,7 @@ def _merge_deep_dossiers(
     return dd, stats
 
 
-def _append_event_records(calendar: dict[str, Any], additions: Any) -> int:
+def _append_event_records(calendar: dict[str, Any], additions: Any, *, material_reader=None) -> int:
     if not isinstance(additions, list):
         raise ValueError("event_records_append 必须为事件列表")
     original = calendar.get("event_records", [])
@@ -1323,8 +1326,11 @@ def _append_event_records(calendar: dict[str, Any], additions: Any) -> int:
     cutoff = cutoff_time(calendar["as_of_cst"])
     identities = {(item["event_id"], item["revision"]): item for item in records}
     latest = {}
+    latest_official = {}
     for item in records:
         latest[item["event_id"]] = item
+        if item["source_kind"] != "reporter":
+            latest_official[item["event_id"]] = item
     for item in additions:
         if error := event_record_error(item):
             raise ValueError(error)
@@ -1334,9 +1340,38 @@ def _append_event_records(calendar: dict[str, Any], additions: Any) -> int:
                 raise ValueError(f"事件 {key} 已登记为其他内容")
             continue
         prior = latest.get(key[0])
+        previous_release = latest_official.get(key[0])
         receipt = cutoff_time(item["received_at"])
         if evidence_time(item) > cutoff:
             raise ValueError(f"事件 {key} 晚于当班截点")
+        status = news_status(item)
+        new_edition = calendar.get("edition_id", "")[:15] >= news_materials.FIRST_EDITION
+        if new_edition and item["source_kind"] != "reporter":
+            if status in INACTIVE_STATES | {"delayed"} and previous_release is None:
+                raise ValueError(f"事件 {key} 撤回或延期须先登记原事项")
+            amended = news_materials.needs_amendment(previous_release, item)
+            if amended and (error := news_materials.amendment_error(previous_release, item)):
+                raise ValueError(f"事件 {key} {error}")
+            formal_update = ("effect" in item or "actual" in item or "expectation" in item
+                             or "share_repurchase" in item or status in INACTIVE_STATES | {"delayed"}
+                             or any(row["direction"] != "uncertain" for row in item.get("exposures", ())))
+            if formal_update or "material" in item or amended:
+                roles = news_materials.checked_material_roles(item, material_reader)
+                if "primary" not in roles:
+                    raise ValueError(f"事件 {key} 的原件、收件或核证未通过，保留为线索")
+                expected_roles = {proof["role"] for proof in item["material"]["documents"]}
+                actual = item.get("actual")
+                separate_actual = (isinstance(actual, dict)
+                                   and actual.get("source_url", item["source_url"]) != item["source_url"])
+                if (roles != expected_roles or ("expectation" in item and "expectation" not in roles)
+                        or (separate_actual and "actual" not in roles)):
+                    raise ValueError(f"事件 {key} 存在未核实的附加原件或预期材料")
+                if previous_release and status in INACTIVE_STATES | {"delayed"}:
+                    old_source = news_materials.primary_source_digest(previous_release, material_reader)
+                    if old_source == news_materials.primary_source_digest(item, material_reader):
+                        raise ValueError(f"事件 {key} 不得把同一原件重抓当作官方撤回或延期")
+                if formal_update and status in {"confirmed", "effective"} and (error := news_materials.effect_error(item.get("effect"))):
+                    raise ValueError(f"事件 {key} {error}")
         if (item.get("source_kind") != "reporter" and news_status(item) in {"confirmed", "effective"}
                 and "actual" in item and "expectation" in item and observed_surprise(item) is None):
             raise ValueError(f"事件 {key} 的公布值或预期值缺少一致的来源、时点、期间或单位")
@@ -1345,10 +1380,28 @@ def _append_event_records(calendar: dict[str, Any], additions: Any) -> int:
             raise ValueError(f"事件 {key} 的版本或收件顺序不连续")
         records.append(item)
         latest[key[0]] = item
+        if item["source_kind"] != "reporter":
+            latest_official[key[0]] = item
         identities[key] = item
     if records:
         calendar["event_records"] = records
     return len(records) - len(original)
+
+
+def _stage_event_materials(root, section):
+    documents = section.get("event_materials", []) if isinstance(section, dict) else []
+    if not isinstance(documents, list) or len(documents) > 20:
+        raise ValueError("每次补丁须提交至多20份引用的新闻原文")
+    staged = {}
+    for material in documents:
+        path, raw = news_materials.prepare_material(material)
+        target = root / path
+        if target.parent.resolve() != (root.resolve() / path.parent):
+            raise ValueError("新闻材料目录不得为符号链接")
+        if (target.exists() or target.is_symlink()) and news_materials.read_material(root, path) != raw:
+            raise ValueError("不得改写已有新闻材料归档")
+        staged[path] = raw
+    return staged
 
 
 def _merge_policy_calendar(
@@ -1359,6 +1412,7 @@ def _merge_policy_calendar(
     *,
     market_state: dict[str, Any] | None = None,
     errors: list[str] | None = None,
+    material_reader=None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     local_errors: list[str] = errors if errors is not None else []
     pc = copy.deepcopy(orig)
@@ -1451,7 +1505,9 @@ def _merge_policy_calendar(
 
             if "event_records_append" in sec:
                 try:
-                    stats["event_records_added"] = _append_event_records(pc, sec["event_records_append"])
+                    stats["event_records_added"] = _append_event_records(
+                        pc, sec["event_records_append"], material_reader=material_reader,
+                    )
                 except (KeyError, TypeError, ValueError) as exc:
                     local_errors.append(f"policy_calendar.event_records_append: {exc}")
 
@@ -2533,6 +2589,15 @@ def apply_equity_patch(
 
     merged_pc: dict[str, Any] | None = None
     pc_stats: dict[str, Any] | None = None
+    materials = {}
+    try:
+        materials = _stage_event_materials(repo_root, patch_root.get("policy_calendar"))
+    except (OSError, TypeError, ValueError) as exc:
+        errors.append(f"policy_calendar.event_materials: {exc}")
+
+    def material_reader(path):
+        return materials[path] if path in materials else news_materials.read_material(repo_root, path)
+
     if patch_root.get("policy_calendar") is not None or pc_path.is_file():
         try:
             orig_pc = _read_json_obj(pc_path, "equity/state/policy_calendar.json")
@@ -2547,7 +2612,10 @@ def apply_equity_patch(
                 as_of_date,
                 market_state=market_state,
                 errors=errors,
+                material_reader=material_reader,
             )
+            if set(materials) - set(news_materials.event_material_paths(merged_pc)):
+                errors.append("policy_calendar.event_materials 包含未由事件版本引用的原件")
 
     untouched_channel_siblings = ma_stats.pop("untouched_channel_siblings", {})
     unpatched_ah_twins = dd_stats.pop("unpatched_ah_twins", {})
@@ -2593,6 +2661,7 @@ def apply_equity_patch(
     ]
     if merged_pc is not None:
         writes.append((pc_path, _serialize_json(merged_pc)))
+    writes.extend((repo_root / path, raw) for path, raw in materials.items() if not (repo_root / path).is_file())
     index_path = _safe_repo_path(repo_root, "equity", "daily", "INDEX.md")
     if edition_id > LAST_LEGACY_EDITION and market_state and index_path.is_file():
         original = index_path.read_text(encoding="utf-8")
@@ -2625,6 +2694,8 @@ def apply_equity_patch(
             "total_briefs": len(merged_pc["policy_briefs"]),
             "total_events": len(merged_pc["events"]),
         }
+        if materials:
+            summary["policy_calendar"]["event_materials_verified"] = len(materials)
 
     if not dry_run:
         summary["patch_deleted"] = _commit_patch(repo_root, writes, patch_path, keep_patch=keep_patch)

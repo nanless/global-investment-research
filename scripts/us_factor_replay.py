@@ -40,6 +40,10 @@ def replay(root, known_at):
     frozen.manifest_path(edition)
     paths = FILES | {key: frozen.STATE / key / edition / "latest.json" for key in EDITION_GROUPS}
     hashes = capture["source_sha256"]
+    for relative in frozen.event_material_paths(capture["inputs"]["policy_calendar"]):
+        key = f"news_material:{relative.as_posix()}"
+        if key in hashes:
+            paths[key] = relative
     missing = sorted(paths.keys() - hashes.keys())
     if missing:
         raise ValueError("封存缺少美股因子输入 " + ", ".join(missing))
@@ -58,7 +62,9 @@ def replay(root, known_at):
                 dest.write_bytes(frozen.encoded({"sha256": hashes[key]}))
             else:
                 dest.write_bytes(content)
-        result = build_us_active_causal_state(replay_root)
+        result = build_us_active_causal_state(
+            replay_root, _legacy_direction_replay=capture["inputs"].get("equity_financial_releases") is None,
+        )
 
     return {
         "scope": "美股五环冲击子模型，复算封存的新闻、量化、披露和基金目录输入",

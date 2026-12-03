@@ -87,6 +87,21 @@ def _news_source_result(source):
         reason = {"timeout": "超时", "connection": "连接失败", "format": "格式无法读取"}.get(source.get("error_kind"))
         if reason:
             return f"{state}（{reason}）"
+    if batch := source.get("batch"):
+        names = {"a-share": "A 股", "hk-stock": "港股", "us-stock": "美股"}
+        counts = batch.get("issuer_counts", {})
+        parts = []
+        for market, name in names.items():
+            row = counts.get(market, {})
+            checked, assigned = row.get("checked"), row.get("assigned")
+            if type(checked) is int and type(assigned) is int and 0 <= checked <= assigned:
+                parts.append(f"{name} {checked}/{assigned}")
+        if parts:
+            state += " · 公告索引已核对 " + "、".join(parts)
+    if source.get("window_clock_precision") == "day":
+        state += " · 索引按日期"
+    elif source.get("window_clock_precision") == "timestamp" and not source.get("window_complete"):
+        state += " · 时段未查全"
     return state
 
 
@@ -153,9 +168,18 @@ def _check_news_scope(collection, sources, observed):
 
 
 def _news_source_label(name):
+    if name == "edition_filings_batch":
+        return "三市逐股公告索引"
     family, _, code = name.partition(":")
-    label = {"szse_stock": "深交所股票公告", "szse_fund": "深交所基金公告"}.get(family)
-    return f"{label}（{code}）" if label else name
+    label = {
+        "szse_stock": "深交所股票公告", "szse_fund": "深交所基金公告",
+        "sse_stock": "上交所股票公告", "sse_fund": "上交所基金公告", "bse_stock": "北交所股票公告",
+        "hkex_stock": "港交所股票公告", "hkex_fund": "港交所基金公告",
+        "us_stock": "美国证监会公司披露", "us_fund": "美国证监会基金披露",
+        "jp_stock": "日本交易所公司披露", "jp_fund": "日本交易所基金披露",
+        "twse_stock": "台湾证交所公司披露", "chinaamc_fund": "华夏基金公告",
+    }.get(family)
+    return f"{label}（{code.partition('@')[0]}）" if label else name
 
 
 def _news_scope_table(collection):
@@ -218,7 +242,8 @@ def render_event_evidence(root, state):
     if calendar.get("edition_id") != state["edition_id"]:
         return coverage
     records = [r for r in calendar.get("event_records", ()) if event_record_error(r) is None]
-    available = policy_news({"event_records": records}, state["as_of_cst"], include_inactive=True)
+    available = policy_news({**calendar, "event_records": records, "policy_briefs": []}, state["as_of_cst"],
+                            include_inactive=True, evidence_root=root)
     rows = []
     for record in sorted(available, key=lambda r: datetime.fromisoformat(r["received_at"]), reverse=True):
         status = {

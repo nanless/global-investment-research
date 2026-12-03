@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "code": "164824",
+  "channel": "境内QDII",
+  "asset_class": "equity",
+  "benchmark": {
+    "label": "90%中信证券印度ETP指数收益率＋10%税后人民币活期存款收益率",
+    "kind": "performance_benchmark",
+    "proxy": "NIFTY 50仅为模型代理",
+    "source": {
+      "url": "https://www.icbcubs.com.cn/gyrx-file/20261117/6afc25aaeac4749ac1e09785.pdf#page=2",
+      "received_at": "2026-12-04T00:34:02.374765+08:00",
+      "response_sha256": "b24b480482ee5839dd9492c0d825390cdcf0bfcf16aae1a4744dcf0f0587a606",
+      "published_date": "2026-11-18"
+    }
+  },
+  "holdings": {
+    "day": "2026-09-30",
+    "asset_funds_pct": 89.16,
+    "cash_and_settlement_pct": 10.7,
+    "top10_nav_pct": 89.02,
+    "source": {
+      "url": "https://disc.static.szse.cn/disc/disk03/finalpage/2026-10-27/2d2a5d34-5a8d-4529-92cb-c26fdf677197.PDF#page=9",
+      "received_at": "2026-12-03T16:24:06.027463+00:00",
+      "response_sha256": "3f58269879166bc0977e62ebd8a0e9502eba8f296957c3a400d1deae411b9b16",
+      "published_date": "2026-10-27"
+    },
+    "top10_source_page": 10
+  },
+  "events": [
+    {
+      "kind": "operational_holiday",
+      "start_date": "2026-11-26",
+      "end_date": "2026-11-26",
+      "label": "暂停申购、赎回和定投；人民币份额二级市场继续交易；11月27日起恢复日常业务",
+      "source": {
+        "url": "https://www.icbcubs.com.cn/gyrx-file/20261123/6b041b48eac4749ac1e097ba.pdf#page=2",
+        "received_at": "2026-12-04T00:34:02.052708+08:00",
+        "response_sha256": "b2ca8309c41995bbf11a9c6edc2210917159fa1c1600b845c90f1d7506cc47fe",
+        "published_date": "2026-11-24"
+      }
+    },
+    {
+      "kind": "management_change",
+      "start_date": "2026-11-13",
+      "end_date": "2026-11-13",
+      "label": "刘子豪离任，公告列明刘伟琳继续管理",
+      "source": {
+        "url": "https://www.icbcubs.com.cn/gyrx-file/20261116/6afa5091eac4749ac1e0976b.pdf#page=2",
+        "received_at": "2026-12-04T00:34:02.235933+08:00",
+        "response_sha256": "5c0074219ce9a496f1ff16756fa1ad780cd7907be121d0a5331fcb294140245c",
+        "published_date": "2026-11-14"
+      }
+    }
+  ],
+  "subscription_reference": {
+    "observed_date": "2026-11-24",
+    "effective_date": "2026-05-22",
+    "cap_cny": 500000,
+    "source": {
+      "url": "https://www.icbcubs.com.cn/gyrx-file/20261123/6b041b48eac4749ac1e097ba.pdf#page=2",
+      "received_at": "2026-12-04T00:34:02.052708+08:00",
+      "response_sha256": "b2ca8309c41995bbf11a9c6edc2210917159fa1c1600b845c90f1d7506cc47fe",
+      "published_date": "2026-11-24"
+    }
+  }
+}

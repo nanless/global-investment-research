@@ -12,6 +12,7 @@ if __package__:
     from . import edition_inventory, equity_annual_evidence, equity_market_challenger
     from . import freeze_research_inputs as freeze, panoramic_archive as archive
     from .gir_core.calendars import MAINLAND_CLOSURES_2026
+    from .gir_core.news_materials import event_material_paths
     from .models_v2.news_liquidity_engine import capture_equity_shard_dependencies
     from .models_v2.us_news_liquidity_engine import us_etf_in_scope
     from .models_v2.us_valuation import STITCHED_HISTORY_YEARS, STITCHED_INDEX_IDS, evaluate_us_panoramic
@@ -24,6 +25,7 @@ else:
     import freeze_research_inputs as freeze
     import panoramic_archive as archive
     from gir_core.calendars import MAINLAND_CLOSURES_2026
+    from gir_core.news_materials import event_material_paths
     from models_v2.news_liquidity_engine import capture_equity_shard_dependencies
     from models_v2.us_news_liquidity_engine import us_etf_in_scope
     from models_v2.us_valuation import STITCHED_HISTORY_YEARS, STITCHED_INDEX_IDS, evaluate_us_panoramic
@@ -100,6 +102,9 @@ def _check_etfs(core, inventory, at, calendar_overrides):
 def _objects(root, at, *, legacy_history=False):
     snapshot = archive.Closure(root, at, "美股")
     core = {key: snapshot.read(root / relative) for key, relative in CORE_INPUTS.items()}
+    for relative in (freeze.FINANCIAL_RELEASES, *event_material_paths(core["policy_calendar"])):
+        if (root / relative).is_file():
+            snapshot.read(root / relative)
     market = core["market_state"]
     capture_equity_shard_dependencies(snapshot, CORE_INPUTS.values(), market["as_of_cst"])
     edition = market["edition_id"]
@@ -147,7 +152,7 @@ def replay(archive_root, known_at):
         archive_root, known_at, VERSIONS, "美股", _objects,
         legacy_gather=lambda view, at: _objects(view, at, legacy_history=True),
     ) as (view, evidence):
-        result = evaluate_us_panoramic(view, include_backtest=True, include_live_fetch=False)
+        result = evaluate_us_panoramic(view, include_backtest=True, include_live_fetch=False, _legacy_direction_replay=True)
         # Repeat the calculation at its original economic cutoff, after the entire version is available.
         evidence["model_cutoff_cst"] = result["as_of_cst"]
         folder = view / EDITION_DISCLOSURES / result["edition_id"]

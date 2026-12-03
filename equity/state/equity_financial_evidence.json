@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "releases": [
+    {
+      "market": "a-share",
+      "security": "a-share:600519",
+      "sector": {
+        "name": "食品饮料",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801120&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      },
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-31/1225649896.PDF",
+        "sha256": "96ba51ebf414f841bce79b3ba019927df2f795142392e12e96a9d559e96ebb9b",
+        "bytes": 193430,
+        "received_at": "2026-12-03T16:18:28.513124+00:00",
+        "published_on": "2026-10-31",
+        "locator": "贵州茅台 2026 年第三季度报告第 8、9、11 页；资金来源解释见第 3 页。"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          130970743649.04,
+          128453707655.86
+        ],
+        "operating_profit": [
+          88979846257.79,
+          89489694566.48
+        ],
+        "operating_cash_flow": [
+          84058979832.29,
+          38196802155.27
+        ]
+      },
+      "cash_flow_exception": "现金流增加主要涉及控股财务公司同业存款到期与集团成员存款变化，不能单独确认主营业务收现改善。"
+    },
+    {
+      "market": "hk-stock",
+      "security": "hk-stock:00700.HK",
+      "sector": {
+        "name": "资讯科技业",
+        "url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/constituent/metadata/v2?data=top10&indexCode=00011.10&language=en-hk",
+        "observed_on": "2026-12-01",
+        "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "classification": "恒综行业指数前十成分"
+      },
+      "source": {
+        "url": "https://www.tencent.com/wp-content/uploads/2026/11/C700_3Qresults.pdf",
+        "sha256": "a66964468491e2e518c7dbd5a4313c78f1cbe8975eabf2141512b5e28f3bfbcf",
+        "bytes": 962682,
+        "received_at": "2026-12-03T13:13:35.895787+00:00",
+        "published_on": "2026-11-18",
+        "locator": "腾讯截至 2026 年 9 月 30 日三个月未经审核综合业绩公佈第 1 页。现金流量表第 24 页仅列九个月，不混入该比较。"
+      },
+      "period": {
+        "kind": "quarter",
+        "start": "2026-07-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-07-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "millions",
+        "accounting": "IFRS"
+      },
+      "metrics": {
+        "revenue": [
+          207336,
+          192869
+        ],
+        "operating_profit": [
+          59147,
+          63554
+        ]
+      }
+    },
+    {
+      "market": "us-stock",
+      "security": "us-stock:CRM",
+      "issuer_cik": 1108524,
+      "sector": {
+        "name": "信息技术",
+        "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "observed_on": "2026-11-30",
+        "available_at": "2026-12-02T18:10:13.340633+08:00",
+        "classification": "道富行业 ETF 实际持股"
+      },
+      "source": {
+        "url": "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000258/crm-q3fy27xexhibit991.htm",
+        "sha256": "727271f297020b969189c6e2188d6401d4d29ab2cac016c1a302392f8af4685a",
+        "bytes": 589305,
+        "received_at": "2026-12-03T21:46:49.070578+08:00",
+        "published_on": "2026-12-02",
+        "locator": "SEC 8-K Exhibit 99.1；合并损益表与现金流量表三个月列。",
+        "published_at": "2026-12-02T21:06:37.000Z"
+      },
+      "period": {
+        "kind": "quarter",
+        "start": "2026-08-01",
+        "end": "2026-10-31",
+        "prior_start": "2025-08-01",
+        "prior_end": "2025-10-31",
+        "currency": "USD",
+        "scale": "millions",
+        "accounting": "US_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          11630,
+          10259
+        ],
+        "operating_profit": [
+          2657,
+          2188
+        ],
+        "operating_cash_flow": [
+          1634,
+          2316
+        ]
+      }
+    }
+  ],
+  "index_exposure_observations": [
+    {
+      "market": "hk-stock",
+      "security": "hk-stock:00700.HK",
+      "index": "HSI",
+      "basis": "observed_before_review",
+      "weight_observed_on": "2026-11-18",
+      "effective_until": "2026-12-07",
+      "observed_constituent_weight_pct": 7.35,
+      "source": {
+        "url": "https://www.hsi.com.hk/content/dam/wpb/hsil/zh_cn/press_releases/content/20261120T174500.pdf",
+        "received_at": "2026-12-03T13:01:16.732940+00:00",
+        "sha256": "be809c89d875b8c38bd2e4cbdde1d4a53bd064ff69c9a534f3567b1707e3274b",
+        "bytes": 1019982,
+        "page": 6
+      }
+    },
+    {
+      "market": "hk-stock",
+      "security": "hk-stock:00700.HK",
+      "index": "HSCEI",
+      "basis": "observed_before_review",
+      "weight_observed_on": "2026-11-18",
+      "effective_until": "2026-12-07",
+      "observed_constituent_weight_pct": 7.3,
+      "source": {
+        "url": "https://www.hsi.com.hk/content/dam/wpb/hsil/zh_cn/press_releases/content/20261120T174500.pdf",
+        "received_at": "2026-12-03T13:01:16.732940+00:00",
+        "sha256": "be809c89d875b8c38bd2e4cbdde1d4a53bd064ff69c9a534f3567b1707e3274b",
+        "bytes": 1019982,
+        "page": 7
+      }
+    },
+    {
+      "market": "hk-stock",
+      "security": "hk-stock:00700.HK",
+      "index": "HSTECH",
+      "basis": "observed_before_review",
+      "weight_observed_on": "2026-11-18",
+      "effective_until": "2026-12-07",
+      "observed_constituent_weight_pct": 8.13,
+      "source": {
+        "url": "https://www.hsi.com.hk/content/dam/wpb/hsil/zh_cn/press_releases/content/20261120T174500.pdf",
+        "received_at": "2026-12-03T13:01:16.732940+00:00",
+        "sha256": "be809c89d875b8c38bd2e4cbdde1d4a53bd064ff69c9a534f3567b1707e3274b",
+        "bytes": 1019982,
+        "page": 9
+      }
+    }
+  ]
+}

@@ -164,7 +164,10 @@ class ModelsV2Tests(unittest.TestCase):
 
         empty = _compute_bespoke_index_valuation("TOPIX", {}, {})
         self.assertEqual(empty["estimate_type"], "scenario")
-        self.assertTrue(all(row["kind"] == "assumption" for row in empty["input_basis"].values()))
+        self.assertEqual(empty["input_basis"]["buyback_yield_pct"],
+                         {"value": None, "kind": "pending", "source": None, "as_of": None})
+        self.assertTrue(all(row["kind"] == "assumption" for key, row in empty["input_basis"].items()
+                            if key != "buyback_yield_pct"))
         inputs = {"index_valuations": {"TOPIX": {
             "fwd_pe": 18, "field_evidence": {"fwd_pe": {"source": "published_index_data", "as_of": "2024-01-15"}},
         }}}

@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from . import risk_cones, scoring
+from .equity_financial_evidence import add_equity_assessments, add_price_windows, read_releases
 from .hk_factor_graph import (
     GOLD_HARD_LOCK_ETFS,
     GOLD_HARD_LOCK_STOCKS,
@@ -854,6 +855,8 @@ def _evaluate_75_hk_stocks(
     hk_fundamentals: dict[str, Any],
     stocks_hk_klines: dict[str, Any],
     sectors_by_name: dict[str, dict[str, Any]],
+    *,
+    legacy_static_impulses: bool = True,
 ) -> list[dict[str, Any]]:
     """Layer D: Dual-Denominator w_sb blending + exact 28%/20%/0% tax + 30 A/H + DPU + 16 filings."""
     node_raw = causal_state.get("node_raw_intensities") or {}
@@ -929,7 +932,7 @@ def _evaluate_75_hk_stocks(
                     }
                 )
         pead_i = _safe_float(special.get("direct_pead_intensity"))
-        if pead_i and abs(pead_i) > 1e-6:
+        if legacy_static_impulses and pead_i and abs(pead_i) > 1e-6:
             dshocks.append(
                 {
                     "node_id": "COMPANY_EARNINGS_PEAD",
@@ -940,7 +943,7 @@ def _evaluate_75_hk_stocks(
                 }
             )
         gov_i = _safe_float(special.get("direct_gov_intensity"))
-        if gov_i and abs(gov_i) > 1e-6:
+        if legacy_static_impulses and gov_i and abs(gov_i) > 1e-6:
             dshocks.append(
                 {
                     "node_id": "COMPANY_GOVERNANCE_HAIRCUT",
@@ -1423,7 +1426,8 @@ def evaluate_hk_panoramic(
     else:  # pragma: no cover - script-dir top-level import
         from hk_panoramic_replay import frozen_view
     with frozen_view(Path(repo_root), as_of_override) as (view, receipt):
-        result = _evaluate_hk_panoramic(view, include_backtest, False, as_of_override=receipt["model_cutoff_cst"])
+        result = _evaluate_hk_panoramic(view, include_backtest, False, as_of_override=receipt["model_cutoff_cst"],
+                                        legacy_direction_replay=True)
         return {**result, "replay_evidence": receipt}
 
 
@@ -1432,6 +1436,7 @@ def _evaluate_hk_panoramic(
     extra_news: list[dict[str, Any]] | None = None,
     as_of_override: str | None = None,
     dividend_tax_cut_override: bool | None = None,
+    legacy_direction_replay: bool = False,
 ) -> dict[str, Any]:
     repo = Path(repo_root).resolve()
     state_dir = repo / "equity/state"
@@ -1442,6 +1447,7 @@ def _evaluate_hk_panoramic(
         extra_news=extra_news,
         as_of_override=as_of_override,
         hk_fundamentals=hk_fundamentals,
+        legacy_direction_replay=legacy_direction_replay,
     )
 
     market_state = json.loads((state_dir / "market_state.json").read_text(encoding="utf-8"))
@@ -1477,7 +1483,23 @@ def _evaluate_hk_panoramic(
     etfs_eval = _evaluate_35_hk_etfs(causal_state, indices_by_code, sectors_by_name, etf_klines_series)
 
     # Layer D: All 75 HK Core Stocks
-    stocks_eval = _evaluate_75_hk_stocks(causal_state, hk_fundamentals, stocks_hk_kl, sectors_by_name)
+    financial_releases = read_releases(repo)
+    stocks_eval = _evaluate_75_hk_stocks(
+        causal_state, hk_fundamentals, stocks_hk_kl, sectors_by_name,
+        legacy_static_impulses=legacy_direction_replay and financial_releases is None,
+    )
+    financial_coverage = None
+    if financial_releases is not None:
+        stock_series = stocks_hk_kl["series"]
+        add_price_windows(stocks_eval, lambda row: stock_series.get(f"stk_{row['ticker']}", {}).get("bars", []),
+                          _safe_walkforward_cone, _apply_factor_to_cone, horizons=(20,))
+        weights = {row["code"]: _index_weight_snapshot(row["code"], causal_state["as_of_cst"])[0]
+                   for row in indices_eval if row["code"] in HK_INDEX_SECTOR_WEIGHTS}
+        financial_coverage = add_equity_assessments(
+            financial_releases, "hk-stock", causal_state["as_of_cst"], market_state.get("calendar_overrides"),
+            json.loads((state_dir / "policy_calendar.json").read_bytes()),
+            stocks_eval, sectors_eval, indices_eval, weights, evidence_root=repo,
+        )
 
     # Layer E: Strictly Causal Walk-Forward Conformal Backtest
     backtest_out: dict[str, Any] | None = None
@@ -1523,6 +1545,7 @@ def _evaluate_hk_panoramic(
             "ah_pairs_covered": sum(1 for s in stocks_eval if s["ah_twin"]),
         },
         "quant_metrics": causal_state["quant_metrics"],
+        **({"financial_evidence_coverage": financial_coverage} if financial_coverage is not None else {}),
         "active_factor_radar": causal_state["active_nodes"],
         "disclosures": causal_state["disclosures"],
         "indices": indices_eval,

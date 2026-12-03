@@ -174,7 +174,7 @@ def _render_card_coverage(family, evidence):
         basis = {"catalogue_iopv": "目录同刻参考净值", "dated_iopv": "有时间的参考净值",
                  "same_day_nav": "同日单位净值", "missing": "待核"}
         return table(
-            ("基金", "折溢价依据", "报价或估值日（北京）", "入模折溢价", "一年预期回报扣减", "凭证"),
+            ("基金", "折溢价依据", "报价或估值日（北京）", "入模折溢价", "一年收益情景的扣减项", "凭证"),
             ((_esc(r["code"]), _esc(basis.get(r.get("basis"), "依据待核")), _esc(_known_time(r.get("observation_at"))),
               _fmt_pct(r.get("selected_premium_pct")), _fmt_pct(r.get("return_1y_deduction_pct"), signed=False),
               _esc("成对凭证齐" if r.get("comparison_receipts")

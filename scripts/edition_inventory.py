@@ -163,7 +163,7 @@ def share_count(code, day):
 def compact(row):
     day = row["goal"]
 
-    def receipt(source):
+    def receipt(source, observation=day):
         result = {
             k: source[k]
             for k in (
@@ -177,16 +177,21 @@ def compact(row):
                 "http_status",
                 "ft_request",
                 "nav_identity",
+                "price_identity",
+                "liquidity_identity",
             )
             if k in source
         }
-        if any(observed == day for observed, _ in source.get("series", ())):
-            result["observation_date"] = day
+        if any(observed == observation for observed, _ in source.get("series", ())):
+            result["observation_date"] = observation
+            for identity in source.get("nav_identities", ()):
+                if identity["observation_date"] == observation:
+                    result["nav_identity"] = identity
         return result
 
     sources = [receipt(row["price"]), receipt(row["alternate"])]
     navs = [receipt(v) for v in row["nav"] if any(d == day for d, n in v["series"])]
-    return {
+    result = {
         "code": row["code"],
         "name": row["name"],
         "channel": row["channel"],
@@ -203,6 +208,19 @@ def compact(row):
         "fee_evidence": row["fee_sources"],
         "last_nav_date": row["nav_day"],
     }
+    if exchange := row.get("exchange_price"):
+        result["exchange_liquidity"] = receipt(exchange)
+    if row["currency"] == "CNY" and re.fullmatch(r"1[56]\d{4}", row["code"]):
+        official_refs = {funds.szse_fund_url(row["code"], "1785_child")}
+        if row["code"] == "164824":
+            official_refs.add(funds.ICBC_INDIA_NAV)
+        references = []
+        for source in row["nav"]:
+            if source["url"] in official_refs and source.get("nav_identities"):
+                identity = source["nav_identities"][-1]
+                references.append(receipt(source, identity["observation_date"]))
+        result["official_nav_references"] = references
+    return result
 
 
 def citation_day(root):
@@ -245,6 +263,7 @@ def capture(root, edition):
             and history["channel"] == item["channel"]
             and datetime.fromisoformat(verified["captured_at"]).date() == cutoff.date()
             and (venue != "uk-stock" or history["alternate"].get("ft_request"))
+            and (venue != "a-share" or not re.fullmatch(r"1[56]\d{4}", code) or "exchange_price" in history)
         ):
             result = compact(history)
             result["quote_received_at"] = verified["captured_at"]

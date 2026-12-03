@@ -227,6 +227,106 @@ class EditionNewsCollectionTest(unittest.TestCase):
         targets = [argv[index + 1] for index, item in enumerate(argv) if item == "--focus"]
         self.assertEqual(targets, ["szse_stock:000333", "szse_stock:300308", "szse_fund:159509", "szse_fund:159941"])
 
+    def test_global_collect_schedules_each_venue_and_keeps_batch_failure_optional(self):
+        edition = "2026-12-04_0730"
+        stamp = datetime.fromisoformat("2026-12-04T07:31:00+08:00")
+        self.clock.now.return_value = stamp
+        state = self.root / runs.MARKET.parent
+        state.mkdir(parents=True)
+        dossier = {"updated_at": "2026-12-04"}
+        (state / "deep_dossiers.json").write_text(json.dumps({"dossiers": {
+            "us-stock:UNVERIFIED": dossier, "us-stock:AVGO": dossier, "hk-stock:00700.HK": dossier,
+            "a-share:920145": dossier, "a-share:000333": dossier, "a-share:600036": dossier,
+        }}))
+        (state / "etf_universe.json").write_text(json.dumps({"etfs": [
+            {"code": "159509", "market": "us-stock", "channel": "境内QDII", "premium_status": "high_risk", **dossier},
+            {"code": "513300", "market": "us-stock", "channel": "境内QDII", "premium_status": "watch", **dossier},
+            {"code": "513999", "market": "us-stock", "channel": "离岸美股", "premium_status": "high_risk", **dossier},
+            {"code": "03033", "market": "hk-stock", "channel": "离岸港交所", "premium_status": "normal", **dossier},
+        ]}))
+        sec_snapshot = {"rows": [
+            {"key": "us-stock:AVGO", "sec": {"cik": 1730168, "tickers": ["AVGO"], "submissions_sha256": "a" * 64}},
+            {"key": "us-stock:UNVERIFIED", "sec": {"cik": 1730168, "tickers": ["AVGO"], "submissions_sha256": "a" * 64}},
+        ]}
+        failed_batch = {"name": runs.news_candidates.BATCH_SOURCE, "state": "取数失败", "window_complete": False}
+        early = {**self.collection, "started_at": stamp.isoformat(), "finished_at": (stamp + timedelta(seconds=5)).isoformat(),
+                 "sources": [*self.collection["sources"], failed_batch]}
+        self.collector.return_value = subprocess.CompletedProcess([], 0, json.dumps(early).encode(), b"")
+        with patch.object(runs.equity_annual_evidence, "read_snapshot", return_value=sec_snapshot):
+            self.assertEqual(publish_site.main(["--refresh-research", "collect", "--research-edition", edition]), 0)
+            args = self.collector.call_args.args[0]
+            targets = [args[index + 1] for index, item in enumerate(args) if item == "--focus"]
+            self.assertEqual(targets, ["sse_fund:513300", "szse_fund:159509", "bse_stock:920145",
+                                      "hkex_stock:00700", "us_stock:AVGO@0001730168",
+                                      "jp_stock:72030", "twse_stock:2317", "chinaamc_fund:513300"])
+            self.assertEqual(args[args.index("--filings-edition") + 1], edition)
+            next_slot = runs._news_focus_targets(self.root, "2026-12-04_1130")
+            self.assertTrue({"sse_stock:600036", "hkex_fund:03033", "us_fund:GLD@0001222333",
+                             "jp_fund:13054"}.issubset(next_slot))
+        path = self.root / runs.DIRECTORY / edition / runs.NEWS_CANDIDATES_FILE
+        self.assertEqual(json.loads(path.read_bytes())["collection"], early)
+        self.assertFalse((state / "policy_calendar.json").exists())
+
+    def test_global_followup_keeps_full_window_when_same_edition_pool_was_unavailable(self):
+        edition = "2026-12-04_0730"
+        stamp = datetime.fromisoformat("2026-12-04T07:31:00+08:00")
+        later = stamp + timedelta(minutes=5)
+        self.clock.now.return_value = stamp
+        state = self.root / runs.MARKET
+        state.parent.mkdir(parents=True)
+        state.write_text(json.dumps({"edition_id": edition, "as_of_cst": later.isoformat()}))
+        fallback = "us_stock:NVDA@0001045810"
+        pool = runs.news_candidates.BATCH_SOURCE
+        early = {**self.collection, "started_at": stamp.isoformat(), "finished_at": stamp.isoformat(),
+                 "sources": [{"name": fallback, "state": "没有符合时窗的线索", "window_complete": True},
+                             {"name": pool, "state": "取数失败", "window_complete": False}]}
+        late = {**early, "started_at": later.isoformat(), "finished_at": later.isoformat(),
+                "sources": [early["sources"][0], {"name": pool, "state": "取得线索", "window_complete": False}]}
+        completed = lambda result: subprocess.CompletedProcess([], 0, json.dumps(result).encode(), b"")
+        self.collector.side_effect = [completed(early), completed(late)]
+        with patch.object(runs, "_news_focus_targets", return_value=[fallback]):
+            self.assertEqual(publish_site.main(["--refresh-research", "collect", "--research-edition", edition]), 0)
+            since = self.collector.call_args.args[0][-1]
+            self.clock.now.return_value = later
+            self.assertEqual(publish_site.main(["--refresh-research", "edition", "--research-edition", edition]), 0)
+            self.assertEqual(self.collector.call_args.args[0][-1], since)
+            self.assertEqual(self.collector.call_count, 2)
+        path = self.root / runs.DIRECTORY / edition / runs.NEWS_CANDIDATES_FOLLOWUP_FILE
+        self.assertEqual(json.loads(path.read_bytes())["collection"], late)
+
+    def test_global_followup_prioritizes_point_in_time_alerts_within_their_own_venues(self):
+        edition = "2026-12-04_0730"
+        stamp = datetime.fromisoformat("2026-12-04T07:31:00+08:00")
+        cutoff = stamp + timedelta(minutes=5)
+        collected = cutoff + timedelta(seconds=5)
+        self.clock.now.return_value = stamp
+        state = self.root / runs.MARKET
+        state.parent.mkdir(parents=True)
+        state.write_text(json.dumps({"edition_id": edition, "as_of_cst": cutoff.isoformat()}))
+        first = {**self.collection, "started_at": stamp.isoformat(), "finished_at": stamp.isoformat()}
+        followup = {**self.collection, "started_at": cutoff.isoformat(), "finished_at": collected.isoformat()}
+        completed = lambda result: subprocess.CompletedProcess([], 0, json.dumps(result).encode(), b"")
+        self.collector.side_effect = [completed(first), completed(followup)]
+        priorities = ["sse_stock:601899", "hkex_fund:03033", "sse_stock:600036", "nonexistent:0001"]
+        with patch.object(runs.asset_news_alerts, "lookup_focus", return_value=priorities) as lookup:
+            self.assertEqual(publish_site.main(["--refresh-research", "collect", "--research-edition", edition]), 0)
+            early_args = self.collector.call_args.args[0]
+            self.assertIn("sse_fund:513300", early_args)
+            self.assertIn("hkex_stock:00388", early_args)
+            lookup.assert_not_called()
+            self.clock.now.return_value = collected
+            self.assertEqual(publish_site.main(["--refresh-research", "edition", "--research-edition", edition]), 0)
+            args = self.collector.call_args.args[0]
+            targets = [args[index + 1] for index, item in enumerate(args) if item == "--focus"]
+            self.assertEqual(targets, ["sse_stock:601899", "szse_fund:159509", "bse_stock:920002",
+                                      "hkex_fund:03033", "us_stock:NVDA@0001045810", "jp_stock:72030",
+                                      "twse_stock:2317", "chinaamc_fund:513300"])
+            self.assertEqual(args[-1], early_args[-1])
+            lookup.assert_called_once_with(self.root, cutoff=cutoff.isoformat(),
+                                           cik_by_ticker={"NVDA": 1045810, "GLD": 1222333})
+        path = self.root / runs.DIRECTORY / edition / runs.NEWS_CANDIDATES_FOLLOWUP_FILE
+        self.assertEqual(json.loads(path.read_bytes())["collection"]["finished_at"], collected.isoformat())
+
     def test_new_focus_reuses_full_initial_window_even_if_the_first_scan_was_recent(self):
         cutoff = STAMP + timedelta(minutes=5)
         self.root.joinpath(runs.MARKET).parent.mkdir(parents=True)

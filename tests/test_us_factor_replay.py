@@ -70,7 +70,7 @@ import sys
 from scripts import us_factor_replay
 
 def attempted_network(*args, **kwargs):
-    assert not kwargs
+    assert kwargs == {"_legacy_direction_replay": True}
     socket.socket()
 
 us_factor_replay.build_us_active_causal_state = attempted_network

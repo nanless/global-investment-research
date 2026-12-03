@@ -30,22 +30,24 @@ if "." in __package__:
     from ..a_share_industries import materialize as materialize_industries
     from ..gir_core.gold_authorization import gold_buy_authorized
     from ..gir_core.market_inputs import select_known_shard
+    from ..gir_core.news_materials import primary_source_digest, read_material
     from ..non_equity_funds import VENUES
     from ..quote_sessions import CASH_QUOTE_SESSIONS, INDEX_QUOTE_MARKETS, closing_quote_available, valid_iso_date
     from ..providers.non_us_fundamentals import satellite_cash_filter
     from ..gir_core.events import (
-        INACTIVE_STATES, NON_DIRECTIONAL_STATES, cutoff_time, news_status, observed_surprise,
+        INACTIVE_STATES, NON_DIRECTIONAL_STATES, cutoff_time, news_status,
         policy_news, scheduled_events, source_document_url, visible_disclosures,
     )
 else:
     from a_share_industries import materialize as materialize_industries
     from gir_core.gold_authorization import gold_buy_authorized
     from gir_core.market_inputs import select_known_shard
+    from gir_core.news_materials import primary_source_digest, read_material
     from non_equity_funds import VENUES
     from quote_sessions import CASH_QUOTE_SESSIONS, INDEX_QUOTE_MARKETS, closing_quote_available, valid_iso_date
     from providers.non_us_fundamentals import satellite_cash_filter
     from gir_core.events import (
-        INACTIVE_STATES, NON_DIRECTIONAL_STATES, cutoff_time, news_status, observed_surprise,
+        INACTIVE_STATES, NON_DIRECTIONAL_STATES, cutoff_time, news_status,
         policy_news, scheduled_events, source_document_url, visible_disclosures,
     )
 from .factor_graph import (
@@ -119,11 +121,17 @@ def equity_driver_history(rows, value_column: int, *, positive_only: bool = Fals
     return days, values
 
 
-def upcoming_equity_events(calendar: dict[str, Any], cutoff: str) -> list[dict[str, Any]]:
+def verified_news_by_revision(calendar, cutoff, **source_checks):
+    return {(item["event_id"], item["revision"]): item
+            for item in policy_news(calendar, cutoff, purpose="direction", **source_checks)
+            if item.get("event_id") and item.get("revision") is not None}
+
+
+def upcoming_equity_events(calendar: dict[str, Any], cutoff: str, **source_checks) -> list[dict[str, Any]]:
     """Keep known schedules until their occurrence, never treat them as released outcomes."""
     stop = cutoff_time(cutoff)
     upcoming = []
-    for event in scheduled_events(calendar, cutoff):
+    for event in scheduled_events(calendar, cutoff, **source_checks):
         if not source_document_url(event.get("source_url")):
             continue
         try:
@@ -140,6 +148,32 @@ def upcoming_equity_events(calendar: dict[str, Any], cutoff: str) -> list[dict[s
     return upcoming
 
 
+def _sealed_equity_shard(frozen_input, selection, key, relative, cutoff):
+    evidence = selection["shards"].get(key, {"status": "unavailable"})
+    selection_key = f"selected_shard:{key}"
+    docs = frozen_input["inputs"]
+    selected = docs.get(selection_key)
+    status = evidence["status"]
+    if status == "unavailable" and selected is None:
+        return {}, evidence
+    if (status not in {"current_file", "published_archive"} or not selected or selection["as_of_cst"] != cutoff
+            or evidence["sha256"] != frozen_input["source_sha256"].get(selection_key)
+            or evidence["generated_at_cst"] != selected["generated_at_cst"]
+            or cutoff_time(evidence["known_at"]) > cutoff_time(cutoff)):
+        raise ValueError(f"A 股历史行情的封存版本或可得时刻无效 {key}")
+    if status == "published_archive":
+        snapshot_path, witness_path, _ = evidence["paths"]
+        snapshot = docs.get(f"quote_proof:{snapshot_path}") or {}
+        witness = docs.get(f"quote_proof:{witness_path}") or {}
+        if (not snapshot or not witness or evidence["edition"] != snapshot.get("edition")
+                or evidence["edition"] != witness.get("edition")
+                or evidence["known_at"] != witness.get("archived_at_cst")
+                or snapshot.get("files", {}).get(f"assets/klines/{Path(relative).name}") != evidence["sha256"]
+                or (witness.get("files", {}).get(relative) or {}).get("sha256") != evidence["sha256"]):
+            raise ValueError(f"A 股历史行情缺少相符的发布见证 {key}")
+    return selected, evidence
+
+
 def load_equity_model_shard(repo, filename, cutoff, calendar_overrides=None, *, frozen_input=None, frozen_key=None):
     """Select a retained quote bundle and admit only completed observations from it."""
     relative = f"equity/state/klines/{filename}"
@@ -152,9 +186,13 @@ def load_equity_model_shard(repo, filename, cutoff, calendar_overrides=None, *, 
                 current, digest = parsed, sha256(raw).hexdigest()
         except (OSError, ValueError):
             pass
-    selected, evidence = select_known_shard(
-        repo, relative, current, digest, cutoff, frozen_input=frozen_input, frozen_key=frozen_key,
-    )
+    sealed_selection = frozen_input["inputs"].get("selected_equity_quote_shards") if frozen_input else None
+    if sealed_selection is not None:
+        selected, evidence = _sealed_equity_shard(frozen_input, sealed_selection, frozen_key, relative, cutoff)
+    else:
+        selected, evidence = select_known_shard(
+            repo, relative, current, digest, cutoff, frozen_input=frozen_input, frozen_key=frozen_key,
+        )
     if not selected:
         return {"series": {}, "input_evidence": evidence}
     end = min(cutoff_time(cutoff), cutoff_time(selected["generated_at_cst"]))
@@ -929,6 +967,7 @@ def classify_single_news_item(
     *,
     is_scheduled_event: bool = False,
     from_policy_calendar: bool = False,
+    verified_surprise: float | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]:
     """Open-world bilingual compositional classifier mapping ANY news/event to Factor Graph shocks.
 
@@ -1270,10 +1309,10 @@ def classify_single_news_item(
             elif (item.get("indicator") == "cn_manufacturing_pmi"
                   and isinstance(item.get("actual"), dict)
                   and item["actual"].get("unit") == "index_points"
-                  and (surprise := observed_surprise(item)) is not None):
+                  and verified_surprise is not None):
                 _add_global(
-                    "CN_MACRO_PMI_PROFIT", max(-1.0, min(1.0, surprise / 1.5)),
-                    f"制造业 PMI 较发布前有凭证的预期偏离 {surprise:+.2f} 点", "cn_pmi",
+                    "CN_MACRO_PMI_PROFIT", max(-1.0, min(1.0, verified_surprise / 1.5)),
+                    f"制造业 PMI 较发布前有凭证的预期偏离 {verified_surprise:+.2f} 点", "cn_pmi",
                     verified_sign=True,
                 )
             elif pmi_val is not None:
@@ -1473,6 +1512,7 @@ def extract_company_disclosure_shocks(
 
 def _reviewed_ashare_repurchases(
     records: list[dict[str, Any]], cutoff: str, as_of_date: date,
+    *, direction_events=None,
 ) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, Any]]]:
     """Use the normal editorial event selector and its first-known cutoff."""
     shocks: dict[str, list[dict[str, Any]]] = {}
@@ -1517,6 +1557,8 @@ def _reviewed_ashare_repurchases(
             "cancelled_shares": action.get("cancelled_shares"), "document_sha256": digest,
         })
         if not action.get("cancelled_shares") or directions not in ({"up"}, {"down"}):
+            continue
+        if direction_events is not None and (event["event_id"], event["revision"]) not in direction_events:
             continue
         node_id = "COMPANY_DIVIDEND_BUYBACK"
         decay = time_decay(age, FACTOR_NODES[node_id].half_life_days)
@@ -1650,7 +1692,9 @@ def build_active_causal_state(
     etf_list = etf_raw.get("etfs", etf_raw) if isinstance(etf_raw, dict) else etf_raw
 
     edition_id = str(market_state.get("edition_id") or "")
-    as_of_str = as_of_override or str(market_state.get("as_of_cst") or policy_cal.get("as_of_cst") or "")
+    economic_cutoff = str(market_state.get("as_of_cst") or policy_cal.get("as_of_cst") or "")
+    versioned_model = historical_inputs is not None and inputs.get("equity_financial_releases") is not None
+    as_of_str = economic_cutoff if versioned_model else as_of_override or economic_cutoff
     as_of_date = _parse_iso_date(as_of_str, date(2026, 11, 30))
     core_klines = load_equity_model_shard(
         repo, "core.json", market_state.get("as_of_cst"), market_state.get("calendar_overrides"),
@@ -1680,6 +1724,21 @@ def build_active_causal_state(
             dst.setdefault(k, []).extend(arr)
 
     cutoff = as_of_str or as_of_date.isoformat()
+    if historical_inputs is not None:
+        if "." in __package__:
+            from ..freeze_research_inputs import replay_material_reader
+        else:
+            from freeze_research_inputs import replay_material_reader
+        read_receipt = replay_material_reader(repo, historical_inputs)
+        source_checks = {"material_reader": read_receipt}
+    else:
+        def read_receipt(path):
+            return read_material(repo, path)
+
+        source_checks = {"evidence_root": repo}
+    verified = verified_news_by_revision(
+        policy_cal, cutoff, **source_checks, legacy_replay=historical_inputs is not None and not versioned_model,
+    )
     briefs = [(item, True) for item in policy_news(policy_cal, cutoff)]
     briefs.extend((item, False) for item in policy_news({}, cutoff, extra_news))
     for brief, from_policy_calendar in briefs:
@@ -1688,12 +1747,15 @@ def build_active_causal_state(
             continue
         if from_policy_calendar and not source_document_url(brief.get("source_url")):
             continue
-        g, st, et = classify_single_news_item(brief, as_of_date, from_policy_calendar=from_policy_calendar)
+        confirmed = verified.get((brief.get("event_id"), brief.get("revision")), {}) if from_policy_calendar else {}
+        g, st, et = classify_single_news_item(
+            brief, as_of_date, from_policy_calendar=from_policy_calendar, verified_surprise=confirmed.get("surprise"),
+        )
         news_shocks.extend(g)
         _merge_direct(stock_direct, st)
         _merge_direct(etf_direct, et)
 
-    for ev in upcoming_equity_events(policy_cal, cutoff):
+    for ev in upcoming_equity_events(policy_cal, cutoff, **source_checks):
         if not equity_news_in_scope(ev, "a_share"):
             continue
         g, st, et = classify_single_news_item(ev, as_of_date, is_scheduled_event=True, from_policy_calendar=True)
@@ -1709,8 +1771,21 @@ def build_active_causal_state(
         visible_disclosures(disc_payload, cutoff), as_of_date, pending_buybacks=pending_buybacks
     )
     _merge_direct(stock_direct, disc_stock_shocks)
+    records = policy_cal.get("event_records") or []
+    repurchase_direction = set()
+    for event in records:
+        if not isinstance(event, dict) or not isinstance(action := event.get("share_repurchase"), dict):
+            continue
+        key = (event.get("event_id"), event.get("revision"))
+        if not isinstance(key[0], str) or type(key[1]) is not int:
+            continue
+        selected = verified.get(key)
+        if selected is None or selected.get("share_repurchase") != action or selected.get("material") != event.get("material"):
+            continue
+        if "material" not in event or primary_source_digest(event, read_receipt) == action["document_sha256"]:
+            repurchase_direction.add(key)
     buyback_shocks, reviewed_buybacks = _reviewed_ashare_repurchases(
-        policy_cal.get("event_records") or [], cutoff, as_of_date,
+        records, cutoff, as_of_date, direction_events=repurchase_direction,
     )
     _merge_direct(stock_direct, buyback_shocks)
     confirmed = {(row["code"], row["source_url"]) for row in reviewed_buybacks if "source_url" in row}

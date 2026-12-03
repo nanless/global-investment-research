@@ -10,6 +10,8 @@ from math import isfinite
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
+from . import news_materials
+
 if __package__ and "." in __package__:
     from ..source_links import is_policy_event_source
 else:
@@ -59,7 +61,7 @@ def _explicit_time(value: str) -> datetime:
     return cutoff_time(value)
 
 
-def evidence_time(item: dict, *, schedule: bool = False) -> datetime | None:
+def evidence_time(item: dict, *, schedule: bool = False, include_verification: bool = True) -> datetime | None:
     """Return the latest explicit evidence clock, ignoring the scheduled occurrence time."""
     keys = (*_EVIDENCE_CLOCKS, "announced_at") if schedule else _EVIDENCE_CLOCKS
     stamps = {key: _explicit_time(item[key]) for key in keys if item.get(key) is not None}
@@ -67,13 +69,16 @@ def evidence_time(item: dict, *, schedule: bool = False) -> datetime | None:
     for field in ("received_at", "retrieved_at"):
         if published and field in stamps and stamps[field] < published:
             raise ValueError(f"{field} 早于公布时刻")
+    material = item.get("material")
+    if include_verification and isinstance(material, dict) and "verified_at" in material:
+        stamps["verified_at"] = _explicit_time(material["verified_at"])
     if stamps:
         return max(stamps.values())
     return None
 
 
-def _known_time(item: dict) -> datetime | None:
-    explicit = evidence_time(item)
+def _known_time(item: dict, *, include_verification=True) -> datetime | None:
+    explicit = evidence_time(item, include_verification=include_verification)
     day = item.get("date_cst")
     clock = item.get("time_cst")
     if day and clock and re.fullmatch(r"\d\d:\d\d(?::\d\d)?", clock):
@@ -101,16 +106,28 @@ def _identity(item: dict) -> tuple[str, ...]:
 
 
 def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=False,
-                max_age_days: int | None = MAX_NEWS_AGE_DAYS) -> list[dict]:
-    """Return one visible revision per event. Legacy briefs retain day precision."""
+                max_age_days: int | None = MAX_NEWS_AGE_DAYS, purpose="context", evidence_root=None,
+                material_reader=None, legacy_replay=False) -> list[dict]:
+    """Select visible event heads, with opt-in source verification for formal model direction."""
+    if purpose not in ("context", "direction") or (evidence_root is not None and material_reader is not None):
+        raise ValueError("新闻用途或原件读取方式无效")
+    read = material_reader
+    if evidence_root is not None:
+        read = lambda path: news_materials.read_material(evidence_root, path)
+    version = calendar.get("edition_id")
+    restore_legacy = (legacy_replay is True and isinstance(version, str)
+                      and re.fullmatch(r"\d{4}-\d{2}-\d{2}_(?:0730|1130|1800)(?:_r\d+)?", version)
+                      and version[:15] < news_materials.FIRST_EDITION)
     instant = cutoff_time(cutoff)
     oldest = instant.date() - timedelta(days=max_age_days) if max_age_days is not None else date.min
     edition_stamp = _calendar_time(calendar)
     verified_at_cutoff = bool(edition_stamp and edition_stamp <= instant)
-    records = [record for record in calendar.get("event_records") or () if not event_record_error(record)]
+    records = [record for record in calendar.get("event_records") or ()
+               if not event_record_error(record, validate_materials=False)]
+    records = _related_revisions(records)
     visible_event_ids = {record["event_id"] for record in records
-                         if record["source_kind"] != "reporter" and evidence_time(record) <= instant}
-    selected: dict[tuple[str, ...], tuple[int, int, datetime, dict]] = {}
+                         if record["source_kind"] != "reporter" and _record_available(record) <= instant}
+    selected: dict[tuple[str, ...], tuple[int, int, datetime, dict, dict | None]] = {}
     for item, origin in chain(
         ((item, "brief") for item in calendar.get("policy_briefs") or ()),
         ((item, "record") for item in records),
@@ -118,16 +135,18 @@ def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=
     ):
         if not isinstance(item, dict):
             continue
+        if purpose == "direction" and (origin == "scenario" or (origin == "brief" and not restore_legacy)):
+            continue
         try:
             if (origin == "brief" and calendar.get("as_of_cst") and not verified_at_cutoff
                     and not (item.get("received_at") or item.get("retrieved_at"))):
                 continue
-            seen = _known_time(item)
+            seen = _record_available(item) if origin == "record" else _known_time(item)
             precision = "timestamp" if item.get("published_at") or item.get("time_cst") else "day"
             if item.get("source_publication_precision") == "day":
                 precision = "day"
             day = date.fromisoformat(item["date_cst"]) if item.get("date_cst") else None
-            if day and not oldest <= day <= instant.date():
+            if day and (day > instant.date() or (origin != "record" and day < oldest)):
                 continue
             if seen is None:
                 if day is None:
@@ -139,7 +158,7 @@ def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=
                     seen = cutoff_time(day.isoformat())
             if seen > instant:
                 continue
-            if day is None and seen.date() < oldest:
+            if day is None and origin != "record" and seen.date() < oldest:
                 continue
             revision = int(item.get("revision", 0))
         except (KeyError, TypeError, ValueError, OverflowError):
@@ -168,9 +187,65 @@ def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=
         version = (priority, revision if result.get("event_id") else 0, seen)
         current = selected.get(identity)
         if current is None or version > current[:3]:
-            selected[identity] = (*version, result)
-    return [result for _, _, _, result in selected.values()
-            if include_inactive or news_status(result) not in INACTIVE_STATES]
+            selected[identity] = (*version, result, item if origin == "record" else None)
+    output = []
+    for priority, _, _, result, record in selected.values():
+        status = news_status(result)
+        if (purpose == "context" and record and record["source_kind"] != "reporter"
+                and _record_available(record).date().isoformat() >= news_materials.FIRST_EDITION[:10]):
+            roles = news_materials.checked_material_roles(record, read)
+            result["material_status"] = "verified" if "primary" in roles else "unverified"
+            if "primary" not in roles and status in INACTIVE_STATES | {"delayed"}:
+                result["reported_status"] = status
+                result["status"] = status = "proposed"
+        if not include_inactive and status in INACTIVE_STATES:
+            continue
+        if purpose == "direction" and (priority == 0 or status in NON_DIRECTIONAL_STATES | INACTIVE_STATES):
+            continue
+        old_style = "effect" not in result and "material" not in result
+        if purpose == "direction" and not (restore_legacy and old_style):
+            if (record is None or status not in {"confirmed", "effective"}
+                    or news_materials.effect_state(result.get("effect"), instant) != "active"):
+                continue
+            roles = news_materials.checked_material_roles(record, read)
+            if "primary" not in roles:
+                continue
+            actual = record.get("actual")
+            actual_url = actual.get("source_url", record["source_url"]) if isinstance(actual, dict) else None
+            if "expectation" not in roles or ("actual" not in roles and actual_url != record["source_url"]):
+                result["surprise"] = None
+        elif date.fromisoformat(result["date_cst"]) < oldest and not (
+            purpose == "context" and isinstance(effect := result.get("effect"), dict)
+            and effect.get("kind") == "policy" and news_materials.effect_state(effect, instant) == "active"
+        ):
+            continue
+        output.append(result)
+    return output
+
+
+def _record_available(item):
+    try:
+        return _known_time(item)
+    except (TypeError, ValueError, OverflowError):
+        # A broken proof cannot revive the previous revision once this version's
+        # publication and receipt are already visible.
+        return _known_time(item, include_verification=False)
+
+
+def _related_revisions(records):
+    """Preserve stored order while rejecting unrelated official supersessions."""
+    official_heads = {}
+    accepted = set()
+    for row in sorted(records, key=lambda item: item["revision"]):
+        if row["source_kind"] != "reporter":
+            previous = official_heads.get(row["event_id"])
+            if previous is None and news_materials.is_modern_event(row) and news_status(row) in INACTIVE_STATES | {"delayed"}:
+                continue
+            if news_materials.needs_amendment(previous, row) and news_materials.amendment_error(previous, row):
+                continue
+            official_heads[row["event_id"]] = row
+        accepted.add(id(row))
+    return [row for row in records if id(row) in accepted]
 
 
 def news_status(item: dict) -> str:
@@ -189,14 +264,27 @@ def schedule_visible(event: object, cutoff: datetime, *, legacy_known: bool = Fa
         return False
 
 
-def scheduled_events(calendar: dict, cutoff: str) -> list[dict]:
+def scheduled_events(calendar: dict, cutoff: str, *, evidence_root=None, material_reader=None) -> list[dict]:
     """Select active schedules at the cutoff independently of the future occurrence date."""
     stop = cutoff_time(cutoff)
     edition_stamp = _calendar_time(calendar)
     edition_known = bool(edition_stamp and edition_stamp <= stop)
-    inactive = {row.get("event_id") for row in policy_news(calendar, cutoff, include_inactive=True, max_age_days=None)
-                if row.get("source_kind") in {"authority", "exchange", "issuer"}
-                and news_status(row) in INACTIVE_STATES | {"delayed"}}
+    read = material_reader
+    if evidence_root is not None:
+        read = lambda path: news_materials.read_material(evidence_root, path)
+    by_revision = {(row["event_id"], row["revision"]): row for row in calendar.get("event_records") or ()
+                   if not event_record_error(row, validate_materials=False)}
+    inactive = set()
+    for row in policy_news(calendar, cutoff, include_inactive=True, max_age_days=None, material_reader=read):
+        if row.get("source_kind") not in {"authority", "exchange", "issuer"} or news_status(row) not in INACTIVE_STATES | {"delayed"}:
+            continue
+        original = by_revision.get((row.get("event_id"), row.get("revision")))
+        if original is None:
+            continue
+        historical = ("material" not in original
+                      and cutoff_time(original["received_at"]).date().isoformat() < news_materials.FIRST_EDITION[:10])
+        if historical or "primary" in news_materials.checked_material_roles(original, read):
+            inactive.add(row["event_id"])
     return [event for event in calendar.get("events") or ()
             if schedule_visible(event, stop, legacy_known=edition_known)
             and str(event.get("event_id", "")) not in inactive]
@@ -272,7 +360,7 @@ def _share_repurchase_error(item: dict) -> str | None:
     return None
 
 
-def event_record_error(item: dict) -> str | None:
+def event_record_error(item: dict, *, validate_materials: bool = True) -> str | None:
     """Check the identity, version, source, facts and clocks before storage."""
     if not isinstance(item, dict):
         return "事件须为对象"
@@ -305,6 +393,10 @@ def event_record_error(item: dict) -> str | None:
         problem = _share_repurchase_error(item)
         if problem:
             return problem
+    if validate_materials and "material" in item and (problem := news_materials.material_error(item)):
+        return problem
+    if validate_materials and "effect" in item and (problem := news_materials.effect_error(item["effect"])):
+        return problem
     try:
         if not event_source_valid(item["source_url"], item["source_kind"], item.get("issuer_id")):
             return "须提供与来源类型相符的 HTTPS 原始来源"
@@ -312,7 +404,7 @@ def event_record_error(item: dict) -> str | None:
             date.fromisoformat(item["date_cst"])
         if _explicit_time(item["received_at"]) < _explicit_time(item["published_at"]):
             return "实际收件早于首次公布"
-        evidence_time(item)
+        _known_time(item, include_verification=validate_materials)
     except (ValueError, TypeError):
         return "事件时点或来源无效"
     return None

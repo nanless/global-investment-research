@@ -74,6 +74,66 @@ CLOCK = {
     "uk-stock": time(8),
 }
 WINDOW = 20
+SZSE_REPORT = "https://www.szse.cn/api/report/ShowReport/data"
+ICBC_INDIA_NAV = "https://www.icbcubs.com.cn/gyrx-product/app/fund/netValue/getList?fundCode=164824"
+
+
+def szse_fund_url(code, table):
+    return SZSE_REPORT + "?" + urlencode({"SHOWTYPE": "JSON", "CATALOGID": table, "TABKEY": "tab1", "txtDm": code})
+
+
+def szse_fund_rows(raw, code, table, required_columns, code_field):
+    report, = json.loads(raw)
+    meta = report["metadata"]
+    if (meta["catalogid"] != table or meta["tabkey"] != "tab1"
+            or any(meta["cols"].get(field) != label for field, label in required_columns.items())
+            or not any(row["name"] == "txtDm" and row["defaultValue"] == code for row in meta["conditions"])):
+        raise ValueError("深交所报告列、币种或产品不符")
+    rows = report["data"]
+    if not isinstance(rows, list) or any(row[code_field] != code for row in rows):
+        raise ValueError("深交所回执基金代码不符")
+    return rows
+
+
+def _fund_rows(rows, code, day_key, value_key, start, goal):
+    series = {}
+    for row in rows:
+        day = row[day_key]
+        if date.fromisoformat(day).isoformat() != day or day in series:
+            raise ValueError("报告日期无效或重复")
+        series[day] = positive(row[value_key])
+    visible = [[day, value] for day, value in sorted(series.items()) if start <= day <= goal]
+    identities = [{"code": code, "currency": "CNY", "observation_date": day,
+                   "field": value_key, "value": value} for day, value in visible]
+    return {"series": visible, "nav_identities": identities}
+
+
+def icbc_india_nav(raw, start, goal):
+    payload = json.loads(raw)
+    rows = payload["data"]["content"]
+    if payload["code"] != "0000" or not isinstance(rows, list) or any(row["fundCode"] != "164824" for row in rows):
+        raise ValueError("工银瑞信印度基金人民币份额不符")
+    return _fund_rows(rows, "164824", "navDate", "unitNetValue", start, goal)
+
+
+def szse_fund_nav(raw, code, start, goal):
+    rows = szse_fund_rows(raw, code, "1785_child", {"nav_date": "净值日期", "nav_per_share": "单位基金净值<br>(元)"}, "fund_code")
+    return _fund_rows(rows, code, "nav_date", "nav_per_share", start, goal)
+
+
+def szse_fund_price(raw, code, start, goal):
+    rows = szse_fund_rows(raw, code, "1815_fund_child", {"ss": "今收", "cjje": "成交金额<br>(万元)"}, "zqdm")
+    parsed = _fund_rows(rows, code, "jyrq", "ss", start, goal)
+    liquidity = None
+    for row in rows:
+        if row["jyrq"] == goal:
+            amount = float(row["cjje"].replace(",", "")) * 10_000
+            if not isfinite(amount) or amount < 0:
+                raise ValueError("深交所基金成交金额无效")
+            liquidity = {"code": code, "currency": "CNY", "observation_date": goal,
+                         "field": "turnover", "value": round(amount, 2)}
+    return {"series": parsed["series"], "liquidity_identity": liquidity,
+            "price_identity": next((r for r in parsed["nav_identities"] if r["observation_date"] == goal), None)}
 
 
 def get(url, data=None, referer=None):
@@ -391,6 +451,12 @@ def gld_reference(raw, goal):
 
 def fund_nav(code, venue, goal, start, receipts):
     if venue == "a-share":
+        if re.fullmatch(r"1[56]\d{4}", code):
+            receipts.append(attempt("深交所基金净值", szse_fund_url(code, "1785_child"),
+                                    lambda raw: szse_fund_nav(raw, code, start, goal), "https://www.szse.cn/"))
+        if code == "164824":
+            receipts.append(attempt("工银瑞信印度基金人民币单位净值", ICBC_INDIA_NAV,
+                                    lambda raw: icbc_india_nav(raw, start, goal), "https://www.icbcubs.com.cn/"))
         if code == "511990":
             receipts.append(
                 attempt(
@@ -758,6 +824,16 @@ def collect(item, cutoff, rules):
                 "https://finance.sina.com.cn/",
             ),
         ]
+    exchange_price = None
+    if venue == "a-share" and re.fullmatch(r"1[56]\d{4}", code):
+        display = szse_fund_url(code, "1815_fund_child")
+        exchange_price = attempt("深交所基金未复权收盘和成交金额", display,
+                                 lambda raw: szse_fund_price(raw, code, start, goal), "https://www.szse.cn/")
+        has_exchange_close = goal in verified_series(exchange_price, goal)
+        if has_exchange_close and goal not in verified_series(price, goal):
+            price = exchange_price
+        elif has_exchange_close and goal not in verified_series(alt, goal):
+            alt = exchange_price
     nav = []
     if code in {"GDX", "USFR"}:
         dated_closes = {d for d, price_value in price["series"] if price_value > 0}
@@ -786,6 +862,7 @@ def collect(item, cutoff, rules):
         "goal": goal,
         "price": price,
         "alternate": alt,
+        "exchange_price": exchange_price,
         "long_price": history,
         "historical_alternate": historical_alternate,
         "nav": nav,
@@ -987,6 +1064,19 @@ def evaluate(data):
                     conflicts.add(d)
                 navs[d] = p
             metrics.extend(v for v in receipt.get("metrics", []) if v["day"] <= goal)
+        if venue == "a-share" and re.fullmatch(r"1[56]\d{4}", code) and r.get("exchange_price") is not None:
+            official_nav = {}
+            for receipt in r["nav"]:
+                if receipt["url"] not in (ICBC_INDIA_NAV, szse_fund_url(code, "1785_child")):
+                    continue
+                for observed, value in verified_series(receipt, goal).items():
+                    official_nav.setdefault(observed, set()).add(value)
+            # An independently distributed same-day value remains a clue until its official counterpart exists.
+            goal_values = official_nav.get(goal, set())
+            if len(goal_values) == 1 and goal not in conflicts:
+                navs[goal] = next(iter(goal_values))
+            else:
+                navs.pop(goal, None)
         history = (
             verified_series(r["long_price"], goal)
             if r.get("long_price") and r["long_price"].get("cross_history")

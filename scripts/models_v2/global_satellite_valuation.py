@@ -44,6 +44,7 @@ if __package__ and "." in __package__:
     from ..providers.non_us_fundamentals import (
         load_challenger_history_cache,
         load_non_us_fundamentals_offline,
+        regional_metric,
         safe_float,
         SATELLITE_CASH_MARKETS,
         satellite_cash_filter,
@@ -57,6 +58,7 @@ else:  # pragma: no cover - script-dir top-level import
     from providers.non_us_fundamentals import (
         load_challenger_history_cache,
         load_non_us_fundamentals_offline,
+        regional_metric,
         safe_float,
         SATELLITE_CASH_MARKETS,
         satellite_cash_filter,
@@ -1074,6 +1076,7 @@ def _compute_bespoke_index_valuation(
     fundamentals: dict[str, Any],
     *,
     nt_ratio: float | None = None,
+    quote_cutoff: str | None = None,
 ) -> dict[str, Any]:
     """Bespoke country-specific valuation model for each of the 9 Non-US indices + Saudi TASI."""
     macro = fundamentals.get("macro") or {}
@@ -1090,7 +1093,12 @@ def _compute_bespoke_index_valuation(
             raw = None
         metadata = (source.get("field_evidence") or {}).get(key) or {}
         origin = metadata.get("source")
-        observed_at = metadata.get("as_of") or metadata.get("received_at")
+        observed_at = metadata.get("as_of")
+        if metadata.get("received_at"):
+            received = dated_stamp(metadata["received_at"])
+            limit = dated_stamp(quote_cutoff)
+            if not received or not limit or received > limit:
+                raw, origin, observed_at = None, None, None
         kind = "observation" if raw is not None and origin and observed_at else "assumption"
         number = raw if raw is not None else assumption
         input_basis[label or key] = {
@@ -1107,12 +1115,18 @@ def _compute_bespoke_index_valuation(
         pe_fwd = value(iv, "fwd_pe", 14.9)
         pb = value(iv, "pb", 1.46)
         roe = value(iv, "roe_fwd_pct", 9.8)
-        buyback = value(iv, "buyback_yield_pct", 1.95)
+        buyback = regional_metric(iv, "buyback_yield_pct", quote_cutoff, max_age_days=120)
+        buyback_evidence = (iv.get("field_evidence") or {}).get("buyback_yield_pct") if buyback is not None else None
+        input_basis["buyback_yield_pct"] = {
+            "value": buyback, "kind": "observation" if buyback_evidence else "pending",
+            "source": buyback_evidence["source"] if buyback_evidence else None,
+            "as_of": buyback_evidence["as_of"] if buyback_evidence else None,
+        }
         fx_factor = 1.0 + 0.40 * math.log(max(100.0, usd_jpy) / 145.0)
         pe_norm = round(pe_fwd * fx_factor, 2)
         ey_norm = 100.0 / pe_norm
         jp10_real = jp10y - jp_cpi
-        tsy_erp = round(ey_norm + buyback - jp10_real, 2)
+        tsy_erp = round(ey_norm + (buyback or 0.0) - jp10_real, 2)
         nom_erp = round(ey_norm - jp10y, 2)
         g_term = 2.0
         fair_pb_model = max(1.10, min(1.75, (roe - g_term) / max(3.5, jp10y + 4.8 - g_term)))
@@ -1568,6 +1582,7 @@ def _compute_sync_inav_and_tar(
         "close_received_at": nav_meta.get("close_received_at"),
         "nav_receipts": nav_meta.get("nav_receipts", []),
         "nav_anchor_source": nav_meta.get("nav_anchor_source", "unavailable"),
+        "latest_official_reference": nav_meta.get("latest_official_reference"),
         "indicative_iopv": nav_meta.get("indicative_iopv"),
     }
     is_onshore = spec["channel"] == "境内QDII"
@@ -2099,7 +2114,7 @@ def evaluate_global_satellites_panoramic(
         stats = _compute_realized_stats(bars)
 
         val_pack = _compute_bespoke_index_valuation(
-            code, stats, fundamentals, nt_ratio=nt_ratio if code == "N225" else None
+            code, stats, fundamentals, nt_ratio=nt_ratio if code == "N225" else None, quote_cutoff=as_of,
         )
         betas = resolve_index_betas(code, regime_switches)
         prop = propagate_regional_impulses(
@@ -2116,11 +2131,7 @@ def evaluate_global_satellites_panoramic(
         # Note (L2): JPY 3d carry-unwind vol expansion is handled ONCE inside `JP_BOJ_POLICY_JGB_CURVE`.
         exog_bars = stitched_map.get(spec["exog_kline_id"])
         exog_rv = _align_causal_exog_rv(bars, exog_bars)
-        iv_hint = (
-            safe_float((idx_vals_meta.get("NSEI") or {}).get("india_vix"))
-            if code == "NSEI"
-            else None
-        )
+        iv_hint = regional_metric(idx_vals_meta.get("NSEI") or {}, "india_vix", as_of) if code == "NSEI" else None
 
         cone5_raw, cone20_raw = (
             walkforward_gjr_har_x_cone(bars, horizon=horizon, exog_rv=exog_rv, implied_vol_ann_pct=iv_hint)
@@ -2128,14 +2139,16 @@ def evaluate_global_satellites_panoramic(
             for horizon in (5, 20)
         )
 
-        eff_tail_skew = max(-0.48, min(0.35, float(prop["tail_skew"]) + float(val_pack["extra_tail_skew"])))
+        verified_nifty_brake = regime_switches["in_pe_overvaluation_brake"]["upside_drift_capped_zero"] if code == "NSEI" else False
+        valuation_skew = float(val_pack["extra_tail_skew"]) if code != "NSEI" or verified_nifty_brake else 0.0
+        eff_tail_skew = max(-0.48, min(0.35, float(prop["tail_skew"]) + valuation_skew))
         cone5 = _apply_factor_to_cone(
             cone5_raw,
             horizon=5,
             drift_pct=prop["drift_5d_pct"],
             vol_mult=prop["vol_multiplier"],
             tail_skew=eff_tail_skew,
-            cap_upside_drift_zero=bool(val_pack["cap_upside_drift_zero"]),
+            cap_upside_drift_zero=verified_nifty_brake,
         )
         cone20 = _apply_factor_to_cone(
             cone20_raw,
@@ -2143,7 +2156,7 @@ def evaluate_global_satellites_panoramic(
             drift_pct=prop["drift_20d_pct"],
             vol_mult=prop["vol_multiplier"],
             tail_skew=eff_tail_skew,
-            cap_upside_drift_zero=bool(val_pack["cap_upside_drift_zero"]),
+            cap_upside_drift_zero=verified_nifty_brake,
         )
 
         # Track market_state.json staleness (specifically catches TOPIX 3,815.20 [11/27] vs core 3,878.66 [11/30]!)
@@ -2190,6 +2203,8 @@ def evaluate_global_satellites_panoramic(
             "valuation_metrics": val_pack["metrics"],
             "valuation_input_basis": val_pack["input_basis"],
             "estimate_type": val_pack["estimate_type"],
+            "direction_forecast_status": "pending_out_of_sample_validation",
+            "risk_forecast_status": "modelled" if cone5 or cone20 else "pending_history",
             "structural_adjustments_zh": val_pack["structural_adjustments_zh"],
             "base_mispricing_pct": val_pack["base_mispricing_pct"],
             "base_status_zh": _mispricing_label(val_pack["base_mispricing_pct"]),
@@ -2216,6 +2231,8 @@ def evaluate_global_satellites_panoramic(
                 (5, cone5_raw, backtest_rows_5d),
                 (20, cone20_raw, backtest_rows_20d),
             ):
+                if c_raw is None:
+                    continue
                 ev = c_raw["evaluation"]
                 dm = ev.get("diebold_mariano") or {}
                 q_map = c_raw["cone_return_pct"]
@@ -2653,6 +2670,8 @@ def evaluate_global_satellites_panoramic(
             "currency": spec["currency"],
             "primary_index": spec["primary_index"],
             "country_weights": weights,
+            "primary_index_basis": "model_proxy",
+            "country_weights_basis": "scenario_exposure",
             "country_weights_sum": round(sum(weights.values()), 4),
             "lookthrough_unavailable_sleeves": unavailable_sleeves,
             "as_of_date": etf_stats["as_of_date"],
@@ -2695,6 +2714,8 @@ def evaluate_global_satellites_panoramic(
             "tail_skew": prop["tail_skew"],
             "cone_5d": etf_cone5,
             "cone_20d": etf_cone20,
+            "direction_forecast_status": "pending_out_of_sample_validation",
+            "risk_forecast_status": "modelled" if etf_cone5 or etf_cone20 else "pending_history",
             "top_drivers": prop["top_drivers"][:5],
         }
         etfs_eval.append(etf_row)

@@ -11,6 +11,7 @@ if __package__:
     from . import edition_inventory, equity_market_challenger, freeze_research_inputs as freeze, market_observations
     from . import panoramic_archive as archive
     from .gir_core.cas import validate_sha256
+    from .gir_core.news_materials import event_material_paths
     from .models_v2.news_liquidity_engine import capture_equity_shard_dependencies
 else:
     import edition_inventory
@@ -19,6 +20,7 @@ else:
     import market_observations
     import panoramic_archive as archive
     from gir_core.cas import validate_sha256
+    from gir_core.news_materials import event_material_paths
     from models_v2.news_liquidity_engine import capture_equity_shard_dependencies
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,6 +47,9 @@ def _objects(root, at, *, legacy_history=False):
     snapshot = archive.Closure(root, at, "港股")
     read, source = snapshot.read, snapshot.source
     core = {key: read(root / relative) for key, relative in CORE_INPUTS.items()}
+    for relative in (freeze.FINANCIAL_RELEASES, *event_material_paths(core["policy_calendar"])):
+        if (root / relative).is_file():
+            read(root / relative)
     market = core["market_state"]
     capture_equity_shard_dependencies(snapshot, CORE_INPUTS.values(), market["as_of_cst"])
     edition = market["edition_id"]

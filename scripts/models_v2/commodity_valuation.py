@@ -213,7 +213,9 @@ def _compute_hln_dm(
 # 2. Shared Stats, Realized Betas & Exact O(N) Incremental Conformal Cone Engine
 # ---------------------------------------------------------------------------
 
-def _mispricing_label(score_pct: float) -> str:
+def _mispricing_label(score_pct: float | None) -> str:
+    if score_pct is None:
+        return "估值待核"
     if score_pct >= 12.0:
         return "明显低估"
     if score_pct >= 4.0:
@@ -693,20 +695,20 @@ def _evaluate_gold_layer1(state: dict[str, Any]) -> dict[str, Any]:
         snap.get("spot_gold_live_usd"),
         snap.get("spot_gold_ny_close_usd"),
         xau_stats.get("last"),
-        default=3647.25,
+        default=None,
     )
     au9999_bars = stitched_bm.get("cmd_Au9999") or []
     au9999_rmb = _first_float(
         snap.get("sge_au9999_day_rmb"),
         _bars_stats(au9999_bars).get("last"),
-        default=784.93,
+        default=None,
     )
 
-    cpi_u = _float_or(snap.get("cpi_u_index"), 337.511)
-    cpi_1980_usd = round(850.0 * (cpi_u / 77.8), 2)
-    mcap_m2_pct = _float_or(snap.get("gold_mcap_to_us_m2_pct"), 112.4)
-    snap_fv_usd = _float_or(snap.get("fair_value_usd"), 3740.0)
-    snap_fv_rmb = _float_or(snap.get("fair_value_rmb"), 800.0)
+    cpi_u = _safe_float(snap.get("cpi_u_index"))
+    cpi_1980_usd = round(850.0 * (cpi_u / 77.8), 2) if cpi_u is not None and cpi_u > 0 else None
+    mcap_m2_pct = _safe_float(snap.get("gold_mcap_to_us_m2_pct"))
+    snap_fv_usd = _safe_float(snap.get("fair_value_usd"))
+    snap_fv_rmb = _safe_float(snap.get("fair_value_rmb"))
 
     ridge_fit = _fit_gold_pit_ridge_fair_value(
         xau_bars,
@@ -714,40 +716,47 @@ def _evaluate_gold_layer1(state: dict[str, Any]) -> dict[str, Any]:
         archive.get("safe_reserves"),
         as_of_date=state["as_of_date"],
     )
-    ridge_fv = _float_or(ridge_fit.get("ridge_fair_value_usd"), snap_fv_usd)
-    regime_fv_usd = round(0.60 * snap_fv_usd + 0.40 * ridge_fv, 2)
+    ridge_fv = _safe_float(ridge_fit.get("ridge_fair_value_usd"))
+    regime_fv_usd = (
+        round(0.60 * snap_fv_usd + 0.40 * ridge_fv, 2)
+        if ridge_fv is not None and snap_fv_usd is not None
+        else _first_float(ridge_fv, snap_fv_usd, default=None)
+    )
 
-    sma_200w_lo = _float_or(snap.get("sma_200w_low_usd"), 3040.0)
-    sma_200w_hi = _float_or(snap.get("sma_200w_high_usd"), 3063.0)
-    sma_200w_q1 = _float_or(snap.get("sma_200w_q1_2027_usd"), 3136.0)
+    sma_200w_lo = _safe_float(snap.get("sma_200w_low_usd"))
+    sma_200w_hi = _safe_float(snap.get("sma_200w_high_usd"))
+    sma_200w_q1 = _safe_float(snap.get("sma_200w_q1_2027_usd"))
 
-    bank_pt = _float_or(snap.get("bank_2027_yearend_median_usd"), 5000.0)
-    bank_avg = _float_or(snap.get("bank_2027_avg_median_usd"), 4437.5)
-    bank_disc_usd = round((0.5 * bank_pt + 0.5 * bank_avg) / 1.045, 2)
+    bank_pt = _safe_float(snap.get("bank_2027_yearend_median_usd"))
+    bank_avg = _safe_float(snap.get("bank_2027_avg_median_usd"))
+    bank_disc_usd = round((0.5 * bank_pt + 0.5 * bank_avg) / 1.045, 2) if bank_pt is not None and bank_avg is not None else None
 
     cr = snap.get("cross_ratios") or {}
-    g_wti = _float_or(cr.get("gold_wti_ratio"), 43.99)
-    g_brent = _float_or(cr.get("gold_brent_ratio"), 38.29)
-    g_silver = _float_or(cr.get("gold_silver_ratio"), 83.74)
-    g_pt = _float_or(cr.get("gold_platinum_ratio"), 2.79)
+    g_wti = _safe_float(cr.get("gold_wti_ratio"))
+    g_brent = _safe_float(cr.get("gold_brent_ratio"))
+    g_silver = _safe_float(cr.get("gold_silver_ratio"))
+    g_pt = _safe_float(cr.get("gold_platinum_ratio"))
 
-    wti_excess = max(0.0, math.log(max(0.1, g_wti) / 17.0)) * 22.0
-    pt_excess = max(0.0, math.log(max(0.1, g_pt) / 1.0)) * 18.0
-    silver_excess = max(0.0, (g_silver - 74.0) / 74.0) * 15.0
-    sovereign_faith_premium_pct = round(min(45.0, 0.45 * wti_excess + 0.40 * pt_excess + 0.15 * silver_excess), 2)
-
-    fv_gap = ((regime_fv_usd / spot_usd) - 1.0) * 100.0 if spot_usd > 0 else 0.0
-    cpi_gap = ((cpi_1980_usd / spot_usd) - 1.0) * 100.0 if spot_usd > 0 else 0.0
-    bank_gap = max(-15.0, min(25.0, ((bank_disc_usd / spot_usd) - 1.0) * 100.0)) if spot_usd > 0 else 0.0
-    faith_penalty = sovereign_faith_premium_pct * 0.45
-
-    usd_base_mispricing = round(
-        max(-25.0, min(25.0, 0.45 * fv_gap + 0.25 * cpi_gap + 0.15 * bank_gap - 0.15 * faith_penalty)),
-        2,
+    wti_excess = max(0.0, math.log(g_wti / 17.0)) * 22.0 if g_wti is not None and g_wti > 0 else 0.0
+    pt_excess = max(0.0, math.log(g_pt)) * 18.0 if g_pt is not None and g_pt > 0 else 0.0
+    silver_excess = max(0.0, (g_silver - 74.0) / 74.0) * 15.0 if g_silver is not None else 0.0
+    ratio_count = sum(value is not None and value > 0 for value in (g_wti, g_pt, g_silver))
+    sovereign_faith_premium_pct = (
+        round(min(45.0, 0.45 * wti_excess + 0.40 * pt_excess + 0.15 * silver_excess), 2) if ratio_count else None
     )
+
+    usd_base_mispricing = None
+    if spot_usd is not None and spot_usd > 0 and regime_fv_usd is not None:
+        fv_gap = ((regime_fv_usd / spot_usd) - 1.0) * 100.0
+        cpi_gap = ((cpi_1980_usd / spot_usd) - 1.0) * 100.0 if cpi_1980_usd is not None else 0.0
+        bank_gap = max(-15.0, min(25.0, ((bank_disc_usd / spot_usd) - 1.0) * 100.0)) if bank_disc_usd is not None else 0.0
+        faith_penalty = sovereign_faith_premium_pct * 0.45 if sovereign_faith_premium_pct is not None else 0.0
+        usd_base_mispricing = round(
+            max(-25.0, min(25.0, 0.45 * fv_gap + 0.25 * cpi_gap + 0.15 * bank_gap - 0.15 * faith_penalty)), 2
+        )
     # H5: No FX double-counting! Keep pure structural gold mispricing in cny_base_mispricing
     # and let CN_GOLD_PARITY_FX_WEDGE own the CNY forward FX & parity wedge cleanly once!
-    cny_base_mispricing = usd_base_mispricing
+    cny_base_mispricing = usd_base_mispricing if au9999_rmb is not None and au9999_rmb > 0 else None
 
     db_trig = policy["deep_bear_tail_trigger"]
     if db_trig["triggered"]:
@@ -770,6 +779,10 @@ def _evaluate_gold_layer1(state: dict[str, Any]) -> dict[str, Any]:
         "spot_usd": spot_usd,
         "sge_au9999_rmb": au9999_rmb,
         "sge_same_ts_premium_rmb": state["sge_same_ts_premium_rmb"],
+        "valuation_input_coverage": {"spot_usd": spot_usd is not None, "sge_au9999": au9999_rmb is not None,
+                                     "cpi_anchor": cpi_1980_usd is not None, "ridge_anchor": ridge_fv is not None,
+                                     "edition_anchor": snap_fv_usd is not None, "relative_anchor_count": ratio_count,
+                                     "bank_scenario": bank_disc_usd is not None},
         "ruler1_fiat_monetary": {
             "cpi_u_index": cpi_u,
             "cpi_1980_anchor_usd": cpi_1980_usd,
@@ -828,15 +841,20 @@ def _evaluate_17_benchmarks(
     vol_only = state["vol_only_intensities"]
     policy = state["gold_policy"]
 
-    usdcny = float(state["fx_outlook"]["usd_cny_spot"])
-    regime_fv_usd = float(gold_layer1["ruler1_fiat_monetary"]["regime_adjusted_fv_usd"])
-    usd_gold_base = float(gold_layer1["unbiased_valuation"]["usd_gold_base_mispricing_pct"])
-    cny_gold_base = float(gold_layer1["unbiased_valuation"]["cny_gold_base_mispricing_pct"])
+    usdcny = state["fx_outlook"]["usd_cny_spot"]
+    regime_fv_usd = gold_layer1["ruler1_fiat_monetary"]["regime_adjusted_fv_usd"]
+    usd_gold_base = gold_layer1["unbiased_valuation"]["usd_gold_base_mispricing_pct"]
+    cny_gold_base = gold_layer1["unbiased_valuation"]["cny_gold_base_mispricing_pct"]
 
-    hg_px = _float_or(_bars_stats(stitched_bm.get("cmd_HG") or []).get("last"), 5.5405)
-    cu0_px = _float_or(_bars_stats(stitched_bm.get("cmd_CU0") or []).get("last"), 92620.0)
-    cu_import_parity_rmb = hg_px * 2204.62 * usdcny * 1.13
-    cu_arb_ratio = round(cu0_px / cu_import_parity_rmb, 4) if cu_import_parity_rmb > 0 else 1.0
+    hg_quote = _bars_stats(stitched_bm.get("cmd_HG") or [])
+    cu0_quote = _bars_stats(stitched_bm.get("cmd_CU0") or [])
+    hg_px, cu0_px = hg_quote.get("last"), cu0_quote.get("last")
+    cu_import_parity_rmb = hg_px * 2204.62 * usdcny * 1.13 if hg_px and usdcny else None
+    cu_arb_ratio = (round(cu0_px / cu_import_parity_rmb, 4)
+                    if cu0_px and cu_import_parity_rmb and hg_quote.get("as_of") == cu0_quote.get("as_of") else None)
+
+    def gap_pct(anchor, spot):
+        return ((anchor / spot) - 1.0) * 100.0 if anchor is not None and spot is not None and spot > 0 else None
 
     rows: list[dict[str, Any]] = []
     by_id: dict[str, dict[str, Any]] = {}
@@ -845,7 +863,7 @@ def _evaluate_17_benchmarks(
         bid = bm["id"]
         bars = stitched_bm.get(bid) or []
         stats = _bars_stats(bars)
-        last_px = _float_or(stats.get("last"), 0.0)
+        last_px = stats.get("last")
         shfe_prod = bm.get("shfe_prod")
         shfe_c = shfe_curves.get(shfe_prod) if shfe_prod else None
         shfe_w = shfe_wh.get(shfe_prod) if shfe_prod else None
@@ -860,42 +878,45 @@ def _evaluate_17_benchmarks(
             val_method = "黄金双标尺(CPI-1980+PIT实际利率回归+央行结构底-主权信仰溢价)"
         elif bid in ("cmd_AU0", "cmd_Au9999", "cmd_AuTD"):
             base_m = cny_gold_base  # H5: FX wedge applied cleanly once via CN_GOLD_PARITY_FX_WEDGE!
-            fair_anchor = round(regime_fv_usd * usdcny / 31.1034768, 2)
+            fair_anchor = round(regime_fv_usd * usdcny / 31.1034768, 2) if regime_fv_usd and usdcny else None
+            if fair_anchor is None:
+                base_m = None
             val_method = "人民币黄金结构平价锚(汇兑与境内仓单差额统一由CN_GOLD_PARITY_FX_WEDGE单次计入)"
             extra_metrics["sge_same_ts_premium_rmb"] = state["sge_same_ts_premium_rmb"]
         elif bid in ("cmd_XAG", "cmd_SI", "cmd_AG0", "cmd_AgTD"):
-            silver_fv_usd = round(regime_fv_usd / 74.0, 2)
+            silver_fv_usd = round(regime_fv_usd / 74.0, 2) if regime_fv_usd else None
             if bm["currency"] == "USD":
                 fair_anchor = silver_fv_usd
-                raw_gap = ((silver_fv_usd / last_px) - 1.0) * 100.0 if last_px > 0 else 0.0
             else:
-                fair_anchor = round(silver_fv_usd * (1000.0 / 31.1034768) * usdcny * 1.13, 1)
-                raw_gap = ((fair_anchor / last_px) - 1.0) * 100.0 if last_px > 0 else 0.0
-            base_m = round(max(-22.0, min(22.0, 0.65 * raw_gap)), 2)
+                fair_anchor = round(silver_fv_usd * (1000.0 / 31.1034768) * usdcny * 1.13, 1) if silver_fv_usd and usdcny else None
+            raw_gap = gap_pct(fair_anchor, last_px)
+            base_m = round(max(-22.0, min(22.0, 0.65 * raw_gap)), 2) if raw_gap is not None else None
             val_method = "金银比长期均衡锚(GSR=74)+因子图展期/工业动态修正"
             extra_metrics["silver_fv_usd"] = silver_fv_usd
         elif bid == "cmd_XPT":
             wb_pt = [float(x[1]) for x in (wb.get("Platinum") or [])]
-            wb_pct = (100.0 * sum(1 for v in wb_pt if v <= last_px) / len(wb_pt)) if wb_pt and last_px > 0 else 50.0
+            wb_pct = (100.0 * sum(1 for v in wb_pt if v <= last_px) / len(wb_pt)) if wb_pt and last_px else None
             aisc_floor = 1100.0
-            fv_pt = round(max(aisc_floor * 1.15, regime_fv_usd / 2.25), 1)
-            raw_gap = ((fv_pt / last_px) - 1.0) * 100.0 if last_px > 0 else 0.0
-            base_m = round(max(-20.0, min(20.0, 0.55 * raw_gap + (50.0 - wb_pct) * 0.12)), 2)
+            fv_pt = round(max(aisc_floor * 1.15, regime_fv_usd / 2.25), 1) if regime_fv_usd else None
+            raw_gap = gap_pct(fv_pt, last_px)
+            percentile_adj = (50.0 - wb_pct) * 0.12 if wb_pct is not None else 0.0
+            base_m = round(max(-20.0, min(20.0, 0.55 * raw_gap + percentile_adj)), 2) if raw_gap is not None else None
             fair_anchor = fv_pt
             val_method = "南非矿山AISC底($1,100)+金铂比结构锚+世行15年分位"
-            extra_metrics["wb_15y_pctile"] = round(wb_pct, 1)
+            extra_metrics["wb_15y_pctile"] = round(wb_pct, 1) if wb_pct is not None else None
         elif bid in ("cmd_HG", "cmd_CU0"):
             # H5: Pure $10,000/t greenfield incentive anchor (scarcity premium owned once by METALS_VISIBLE_INV_ARB!)
             fv_lme_t = 10000.0
             if bid == "cmd_HG":
                 fair_anchor = round(fv_lme_t / 2204.62, 4)
             else:
-                fair_anchor = round(fv_lme_t * usdcny * 1.13, 0)
-            raw_gap = ((fair_anchor / last_px) - 1.0) * 100.0 if last_px > 0 else 0.0
-            base_m = round(max(-20.0, min(20.0, 0.70 * raw_gap)), 2)
+                fair_anchor = round(fv_lme_t * usdcny * 1.13, 0) if usdcny else None
+            raw_gap = gap_pct(fair_anchor, last_px)
+            base_m = round(max(-20.0, min(20.0, 0.70 * raw_gap)), 2) if raw_gap is not None else None
             val_method = "全球90分位绿地激励价($10k/t)纯结构锚(仓单挤仓与展期统一由因子图单次计入)"
-            extra_metrics["copper_import_arb_ratio"] = cu_arb_ratio
-            extra_metrics["copper_import_parity_rmb_t"] = round(cu_import_parity_rmb, 1)
+            extra_metrics["copper_import_arb_ratio"] = None
+            extra_metrics["copper_import_cross_session_reference_ratio"] = cu_arb_ratio
+            extra_metrics["copper_import_parity_rmb_t"] = round(cu_import_parity_rmb, 1) if cu_import_parity_rmb else None
         elif bid in ("cmd_OIL", "cmd_CL", "cmd_SC0"):
             # H5: Pure Permian+OPEC equilibrium anchor (term-structure carry owned once by OIL_CURVE_ROLL_YIELD!)
             if bid == "cmd_OIL":
@@ -903,26 +924,26 @@ def _evaluate_17_benchmarks(
             elif bid == "cmd_CL":
                 fair_anchor = 75.0
             else:
-                fair_anchor = round(80.0 * usdcny, 1)
-            raw_gap = ((fair_anchor / last_px) - 1.0) * 100.0 if last_px > 0 else 0.0
-            base_m = round(max(-20.0, min(20.0, 0.80 * raw_gap)), 2)
+                fair_anchor = round(80.0 * usdcny, 1) if usdcny else None
+            raw_gap = gap_pct(fair_anchor, last_px)
+            base_m = round(max(-20.0, min(20.0, 0.80 * raw_gap)), 2) if raw_gap is not None else None
             val_method = "页岩盈亏平衡与OPEC财政均衡纯结构锚(曲线贴水展期统一由因子图单次计入)"
             if bid == "cmd_OIL":
                 extra_metrics["brent_m1_m2_spread_usd"] = None
         elif bid == "cmd_NG":
             # H5: Pure Haynesville dry-gas cost anchor ($3.45/MMBtu); storage z-score owned once by NG_STORAGE_WEATHER_HDD!
             fair_anchor = 3.45
-            raw_gap = ((fair_anchor / last_px) - 1.0) * 100.0 if last_px > 0 else 0.0
-            base_m = round(max(-20.0, min(20.0, 0.80 * raw_gap)), 2)
+            raw_gap = gap_pct(fair_anchor, last_px)
+            base_m = round(max(-20.0, min(20.0, 0.80 * raw_gap)), 2) if raw_gap is not None else None
             val_method = "Haynesville干气边际成本($3.45)纯结构锚(EIA储气偏离统一由因子图单次计入)"
             extra_metrics["eia_gas_diff_bcf"] = gas_inv.get("diff_vs_seasonal")
             extra_metrics["eia_gas_seasonal_z"] = gas_inv.get("seasonal_z")
         else:  # dce_meal
             wb_sm = [float(x[1]) for x in (wb.get("Soybean meal") or [])]
-            wb_last = wb_sm[-1] if wb_sm else 453.0
-            fair_anchor = round(wb_last * usdcny * 1.09, 1)
-            raw_gap = ((fair_anchor / last_px) - 1.0) * 100.0 if last_px > 0 else 0.0
-            base_m = round(max(-18.0, min(18.0, 0.65 * raw_gap)), 2)
+            wb_last = wb_sm[-1] if wb_sm else None
+            fair_anchor = round(wb_last * usdcny * 1.09, 1) if wb_last and usdcny else None
+            raw_gap = gap_pct(fair_anchor, last_px)
+            base_m = round(max(-18.0, min(18.0, 0.65 * raw_gap)), 2) if raw_gap is not None else None
             val_method = "美巴进口压榨平价+世行豆粕基准纯结构锚(展期与猪周期由因子图单次计入)"
             extra_metrics["wb_soymeal_usd_t"] = wb_last
 
@@ -943,10 +964,12 @@ def _evaluate_17_benchmarks(
             betas,
             target_id=bid,
             target_price_impulses=(state.get("news_intensities_by_target") or {}).get(bid),
+            target_price_impulses_by_horizon={h: targets.get(bid, {})
+                                               for h, targets in state["news_intensities_by_horizon"].items()},
             vol_only_intensities=vol_only,
             direct_shocks=direct_shocks,
         )
-        adj_m = round(max(-35.0, min(35.0, base_m + prop["total_val_adj_pct"])), 2)
+        adj_m = round(max(-35.0, min(35.0, base_m + prop["total_val_adj_pct"])), 2) if base_m is not None and last_px else None
 
         raw_c5 = _fast_walkforward_conformal_cone(bars, horizon=5)
         raw_c20 = _fast_walkforward_conformal_cone(bars, horizon=20)
@@ -960,7 +983,7 @@ def _evaluate_17_benchmarks(
                 raw_c20, horizon=20, drift_pct=prop["drift_20d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"]
             ),
             "60d": _apply_factor_to_cone(
-                raw_c60, horizon=60, drift_pct=prop["drift_20d_pct"] * 1.45, vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"]
+                raw_c60, horizon=60, drift_pct=prop["drift_60d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"]
             ),
         }
 
@@ -1034,7 +1057,7 @@ def _evaluate_17_etfs(
         -1.60,
     )
     shfe_en_rolls = state["shfe_energy_rolls"]
-    fx_drag_1y = float(state["fx_outlook"]["expected_fx_drag_1y_pct"])
+    fx_drag_1y = state["fx_outlook"]["expected_fx_drag_1y_pct"]
 
     onshore_ser = (state["_etf_onshore_kl"].get("series") or {})
     offshore_ser = (state["_etf_offshore_kl"].get("series") or {})
@@ -1095,7 +1118,8 @@ def _evaluate_17_etfs(
             roll_y = 0.0
             tbill_c = 0.0
             fx_c = fx_drag_1y if (is_gold and spec["currency"] == "CNY") else 0.0
-        net_carry = round(-fee_pct + roll_y + tbill_c + fx_c, 2)
+        carry_before_fx = round(-fee_pct + roll_y + tbill_c, 2)
+        net_carry = round(carry_before_fx + fx_c, 2) if fx_c is not None else None
 
         prem_pct = q.get("premium_pct")
         if prem_pct is None:
@@ -1112,15 +1136,15 @@ def _evaluate_17_etfs(
 
         # H5: Non-double-counted structural base_m (159980 no longer duplicates nf_weighted_roll in base_m!)
         bm_rec = benchmarks_by_id.get(spec["underlying"]) or {}
-        bm_base = _float_or((bm_rec.get("valuation") or {}).get("base_mispricing_pct"), 0.0)
+        bm_base = _safe_float((bm_rec.get("valuation") or {}).get("base_mispricing_pct"))
         if spec["is_miner"]:
-            base_m = round(max(-24.0, min(24.0, bm_base * min(1.6, miner_gold_lev * 0.85))), 2)
+            base_m = round(max(-24.0, min(24.0, bm_base * min(1.6, miner_gold_lev * 0.85))), 2) if bm_base is not None else None
         elif code == "159981":
             closes_81 = [float(b[4]) for b in etf_bars if len(b) >= 5 and float(b[4]) > 0]
-            pct_81 = (100.0 * sum(1 for x in closes_81 if x <= closes_81[-1]) / len(closes_81)) if closes_81 else 50.0
-            base_m = round(max(-16.0, min(16.0, (50.0 - pct_81) * 0.16)), 2)
+            pct_81 = 100.0 * sum(1 for x in closes_81 if x <= closes_81[-1]) / len(closes_81) if closes_81 else None
+            base_m = round(max(-16.0, min(16.0, (50.0 - pct_81) * 0.16)), 2) if pct_81 is not None else None
         else:
-            base_m = round(bm_base, 2)
+            base_m = round(bm_base, 2) if bm_base is not None else None
 
         betas = get_target_betas("etf", code)
         prop = propagate_commodity_impulses(
@@ -1128,10 +1152,12 @@ def _evaluate_17_etfs(
             betas,
             target_id=code,
             target_price_impulses=(state.get("news_intensities_by_target") or {}).get(code),
+            target_price_impulses_by_horizon={h: targets.get(code, {})
+                                               for h, targets in state["news_intensities_by_horizon"].items()},
             vol_only_intensities=vol_only,
             direct_shocks=etf_direct.get(code),
         )
-        adj_m = round(max(-35.0, min(35.0, base_m + prop["total_val_adj_pct"])), 2)
+        adj_m = round(max(-35.0, min(35.0, base_m + prop["total_val_adj_pct"])), 2) if base_m is not None else None
 
         assert abs((prop["macro_adj_pct"] + prop["micro_carry_adj_pct"] - prop["friction_haircut_pct"]) - prop["total_val_adj_pct"]) < 1e-6
 
@@ -1154,6 +1180,11 @@ def _evaluate_17_etfs(
             rp_max_wt = 0.0
         elif prem_pct is None:
             action_status_zh = "折溢价待核"
+            new_buy_allowed = False
+            target_tranche = 0.0
+            rp_max_wt = 0.0
+        elif adj_m is None:
+            action_status_zh = "估值待核"
             new_buy_allowed = False
             target_tranche = 0.0
             rp_max_wt = 0.0
@@ -1203,7 +1234,7 @@ def _evaluate_17_etfs(
             "60d": _apply_factor_to_cone(
                 bm_raw.get("60d"),
                 horizon=60,
-                drift_pct=prop["drift_20d_pct"] * 1.45,
+                drift_pct=prop["drift_60d_pct"],
                 vol_mult=prop["vol_multiplier"],
                 tail_skew=prop["tail_skew"],
                 scale_mult=vol_ratio,
@@ -1217,7 +1248,8 @@ def _evaluate_17_etfs(
             "expense_ratio_pct": round(-fee_pct, 2),
             "futures_roll_yield_ann_pct": round(roll_y, 2),
             "margin_tbill_carry_pct": round(tbill_c, 2),
-            "expected_fx_drag_1y_pct": round(fx_c, 2),
+            "expected_fx_drag_1y_pct": round(fx_c, 2) if fx_c is not None else None,
+            "carry_before_fx_ann_pct": carry_before_fx,
             "net_carry_ann_pct": net_carry,
         }
         if roll_note:
@@ -1778,6 +1810,7 @@ def evaluate_commodities_panoramic(
             "btc_liquidity_canary": state["btc_liquidity_canary"],
             "g4_hike_probs": state["g4_hike_probs"],
             "same_date_us2y_effr_spread_bp": state["same_date_us2y_effr_spread_bp"],
+            "macro_input_evidence": state["macro_input_evidence"],
             "directional_news": state["directional_news_evidence"],
             "tips_coupling": state["tips_coupling"],
             "caveats": state["caveats"],

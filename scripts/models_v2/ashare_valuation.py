@@ -30,6 +30,7 @@ import re
 from typing import Any
 
 from . import risk_cones, scoring
+from .equity_financial_evidence import add_equity_assessments, add_price_windows, read_releases
 from .factor_graph import (
     A_SHARE_INDICES,
     FACTOR_NODES,
@@ -37,7 +38,9 @@ from .factor_graph import (
     get_stock_node_beta,
     propagate_node_impulses,
 )
-from .news_liquidity_engine import build_active_causal_state, equity_driver_history, load_equity_model_shard
+from .news_liquidity_engine import (
+    build_active_causal_state, equity_driver_history, get_latest_shenwan_vintage, load_equity_model_shard,
+)
 if "." in __package__:
     from ..equity_stock_challenger import reviewed_valuation_assessments
     from ..gir_core.events import cutoff_time
@@ -1450,9 +1453,9 @@ def evaluate_ashare_panoramic(
     history = None
     if as_of_override and cutoff_time(as_of_override) < cutoff_time(market_state["as_of_cst"]):
         if "." in __package__:
-            from ..freeze_research_inputs import replay_inputs
+            from ..freeze_research_inputs import replay_inputs, replay_material_reader
         else:
-            from freeze_research_inputs import replay_inputs
+            from freeze_research_inputs import replay_inputs, replay_material_reader
         history = replay_inputs(repo, cutoff_time(as_of_override))
         if history is None:
             raise ValueError("指定历史截点没有完整封存的 A 股评估输入")
@@ -1481,16 +1484,21 @@ def evaluate_ashare_panoramic(
     causal_state = build_active_causal_state(
         repo, extra_news=extra_news, as_of_override=as_of_override, historical_inputs=history
     )
+    assessments = None
     if history is None and (state_dir / "valuation_checks/latest.json").is_file():
         assessments = reviewed_valuation_assessments(repo, cutoff_time(market_state["as_of_cst"]), market="a-share")
-        if assessments is not None:
-            stock_ch = {
-                **stock_ch, "stocks": [
-                    {**row, "assessment": {**(row.get("assessment") or {}), **assessments[row["key"]]}}
-                    if row["key"] in assessments else row
-                    for row in stock_ch.get("stocks") or []
-                ],
-            }
+    elif history and (review := history["inputs"].get("reviewed_ashare_valuation")):
+        if review["as_of_cst"] != market_state["as_of_cst"]:
+            raise ValueError("A 股历史估值的复核时点与本次截点不符")
+        assessments = review["assessments"]
+    if assessments is not None:
+        stock_ch = {
+            **stock_ch, "stocks": [
+                {**row, "assessment": {**(row.get("assessment") or {}), **assessments[row["key"]]}}
+                if row["key"] in assessments else row
+                for row in stock_ch.get("stocks") or []
+            ],
+        }
 
     etf_klines_series = {}
     etf_klines_series.update(etf_on.get("series") or {})
@@ -1509,6 +1517,28 @@ def evaluate_ashare_panoramic(
     stocks_eval = _evaluate_76_ashare_stocks(
         causal_state, stock_ch, deep_dossiers, stocks_a_kl, sectors_by_name
     )
+
+    financial_releases = history["inputs"].get("equity_financial_releases") if history else read_releases(repo)
+    financial_coverage = None
+    if financial_releases is not None:
+        cutoff = market_state["as_of_cst"]
+        calendar = market_state.get("calendar_overrides")
+        stock_series = stocks_a_kl["series"]
+        add_price_windows(stocks_eval, lambda row: stock_series.get(f"stk_{row['code']}", {}).get("bars", []),
+                          _safe_walkforward_cone, _apply_factor_to_cone, horizons=(20,))
+        _, daily = get_latest_shenwan_vintage(model_input("a_share_industries", "a_share_industries.json"), cutoff, calendar)
+
+        def sector_closes(sector):
+            rows = ((day, _safe_float((values.get(sector["code"]) or [None])[0]))
+                    for day, values in sorted(daily.items()))
+            return [[day, close, close, close, close] for day, close in rows if close is not None and close > 0]
+
+        add_price_windows(sectors_eval, sector_closes, _safe_walkforward_cone, _apply_factor_to_cone)
+        financial_coverage = add_equity_assessments(
+            financial_releases, "a-share", cutoff, calendar, model_input("policy_calendar", "policy_calendar.json"),
+            stocks_eval, sectors_eval, indices_eval, {k: v for k, v in INDEX_SECTOR_WEIGHTS.items() if k != "000832"},
+            **({"material_reader": replay_material_reader(repo, history)} if history else {"evidence_root": repo}),
+        )
 
     # Strip internal forwarding field from indices_eval cleanly
     for idx_row in indices_eval:
@@ -1539,6 +1569,7 @@ def evaluate_ashare_panoramic(
             "disclosures_parsed": causal_state["disclosure_parsed_count"],
         },
         "quant_metrics": causal_state["quant_metrics"],
+        **({"financial_evidence_coverage": financial_coverage} if financial_coverage is not None else {}),
         "active_factor_radar": causal_state["active_nodes"],
         **({"buyback_disclosure_audit": buyback_audit} if buyback_audit else {}),
         "indices_12": indices_eval,

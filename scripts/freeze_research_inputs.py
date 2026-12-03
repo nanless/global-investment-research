@@ -13,11 +13,15 @@ from zoneinfo import ZoneInfo
 
 if __package__:
     from .gir_core.cas import cas_path, checked_object_bytes, read_cas_bytes, write_cas_bytes
+    from .gir_core.news_materials import event_material_paths
+    from .models_v2.equity_financial_evidence import FINANCIAL_RELEASES, releases_available
     from . import quote_sessions
     from . import a_share_industries, company_event_research, forecast_research, market_observations
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
     from gir_core.cas import cas_path, checked_object_bytes, read_cas_bytes, write_cas_bytes
+    from gir_core.news_materials import event_material_paths
+    from models_v2.equity_financial_evidence import FINANCIAL_RELEASES, releases_available
     import quote_sessions
     import a_share_industries, company_event_research, forecast_research, market_observations
     from state_transaction import install_locked, state_read_lock, state_write_lock
@@ -162,6 +166,7 @@ MODEL_FILES = {
     "funding_study": STATE / "equity_funding_study.json", "stock_challenger": STATE / "stock_challenger.json",
     "deep_dossiers": STATE / "deep_dossiers.json", "etf_onshore_klines": STATE / "klines/etfs_onshore.json",
     "etf_crossborder_klines": STATE / "klines/etfs_crossborder.json", "stocks_a_klines": STATE / "klines/stocks_a.json",
+    "equity_financial_releases": FINANCIAL_RELEASES,
 }
 MODEL_REQUIRED = ("market_state", "gold_snapshot", "core_klines", "policy_calendar", "a_share_industries", "etf_universe")
 MODEL_VERSIONS = FOLDER / "model_versions"
@@ -191,6 +196,10 @@ def _model_input_visible(key, doc, at):
     for field in ("as_of_cst", "generated_at_cst", "retrieved_at", "captured_at"):
         if doc.get(field) and instant(doc[field]) > at:
             return False
+    if key == "news_material" or key.startswith("news_material:"):
+        return instant(doc["receipt"]["received_at"]) <= at
+    if key == "equity_financial_releases":
+        return releases_available(doc, at)
     if key == "a_share_industries":
         return all(instant(batch["retrieved_at"]) <= at and
                    all(day <= at.astimezone(CST).date().isoformat() for day in batch.get("days", {}))
@@ -207,6 +216,44 @@ def _model_input_visible(key, doc, at):
             if day > local.date() or (day == local.date() and market and local.time() < quote_sessions.CASH_REGULAR_OPENS[market]):
                 return False
     return True
+
+
+def _pin_ashare_model_dependencies(root, state, refs, blobs):
+    """Retain the normal model's cutoff-selected quotes and already verified valuation rows."""
+    if __package__:
+        from .equity_stock_challenger import reviewed_valuation_assessments
+        from .gir_core.market_inputs import select_known_shard
+    else:
+        from equity_stock_challenger import reviewed_valuation_assessments
+        from gir_core.market_inputs import select_known_shard
+
+    cutoff = state["as_of_cst"]
+    quotes = {}
+    for key, path in MODEL_FILES.items():
+        if path.parent != STATE / "klines" or key not in refs:
+            continue
+        active = blobs[refs[key]]
+        _, evidence = select_known_shard(root, path.as_posix(), json.loads(active), digest(active), cutoff)
+        quotes[key] = evidence
+        if evidence["status"] == "unavailable":
+            continue
+        if evidence["status"] == "current_file":
+            selected = active
+        else:
+            manifest, witness, shard = [root / p for p in evidence["paths"]]
+            selected = shard.read_bytes()
+            for proof in (manifest, witness):
+                refs[f"quote_proof:{proof.relative_to(root).as_posix()}"] = remember(proof.read_bytes(), blobs)
+        if digest(selected) != evidence["sha256"]:
+            raise ValueError(f"A 股行情的封存字节与选中摘要不符 {key}")
+        refs[f"selected_shard:{key}"] = remember(selected, blobs)
+    refs["selected_equity_quote_shards"] = remember(encoded({"as_of_cst": cutoff, "shards": quotes}), blobs)
+    if (root / STATE / "valuation_checks/latest.json").is_file():
+        reviews = reviewed_valuation_assessments(root, instant(cutoff), market="a-share")
+        if reviews is not None:
+            refs["reviewed_ashare_valuation"] = remember(
+                encoded({"as_of_cst": cutoff, "assessments": reviews}), blobs,
+            )
 
 
 def _model_version(root, at):
@@ -229,6 +276,15 @@ def _model_version(root, at):
                 return []
             continue
         refs[key] = remember(raw, blobs)
+    if "equity_financial_releases" in refs:
+        _pin_ashare_model_dependencies(root, state, refs, blobs)
+    policy_calendar = json.loads(blobs[refs["policy_calendar"]])
+    for path in event_material_paths(policy_calendar):
+        source = root / path
+        if source.is_file() and source.resolve() == source:
+            raw = source.read_bytes()
+            if _model_input_visible("news_material", json.loads(raw), at):
+                refs[f"news_material:{path.as_posix()}"] = remember(raw, blobs)
     for key in ("edition_disclosures", "edition_inventory"):
         folder = root / STATE / key / edition
         if (folder / "latest.json").is_file():
@@ -285,6 +341,17 @@ def replay_inputs(root, cutoff):
             return {"edition_id": doc["edition_id"], "captured_at": doc["captured_at"],
                     "inputs": inputs, "source_sha256": dict(doc["sources"])}
     return None
+
+
+def replay_material_reader(root, capture):
+    """Load a news receipt from the chosen manifest, without falling through to today's files."""
+    def read(path):
+        value = capture["source_sha256"].get(f"news_material:{path.as_posix()}")
+        source = _model_object_path(root, value) if value else None
+        if source is None:
+            raise FileNotFoundError(f"模型历史新闻材料未封存 {path}")
+        return checked_object_bytes(source)
+    return read
 
 
 def replay_edition_observations(root, cutoff):

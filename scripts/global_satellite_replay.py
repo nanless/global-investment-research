@@ -10,6 +10,7 @@ import sys
 if __package__:
     from . import edition_inventory, equity_market_challenger
     from . import freeze_research_inputs as freeze, panoramic_archive as archive
+    from .gir_core.news_materials import event_material_paths
     from .models_v2.global_satellite_valuation import evaluate_global_satellites_panoramic
     from .models_v2.news_liquidity_engine import capture_equity_shard_dependencies
     from .us_factor_replay import block_network
@@ -18,6 +19,7 @@ else:
     import equity_market_challenger
     import freeze_research_inputs as freeze
     import panoramic_archive as archive
+    from gir_core.news_materials import event_material_paths
     from models_v2.global_satellite_valuation import evaluate_global_satellites_panoramic
     from models_v2.news_liquidity_engine import capture_equity_shard_dependencies
     from us_factor_replay import block_network
@@ -38,6 +40,9 @@ def _objects(root, at, *, legacy_history=False):
     snapshot = archive.Closure(root, at, "非美卫星")
     core = {key: snapshot.read(root / relative) for key, relative in CORE_INPUTS.items()}
     market = core["market_state"]
+    for relative in event_material_paths(core["policy_calendar"]):
+        if (root / relative).is_file():
+            snapshot.read(root / relative)
     capture_equity_shard_dependencies(snapshot, CORE_INPUTS.values(), market["as_of_cst"])
     edition = market["edition_id"]
     freeze.manifest_path(edition)

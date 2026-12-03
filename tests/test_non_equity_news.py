@@ -1,11 +1,15 @@
+from copy import deepcopy
 from datetime import date, datetime, time, timedelta
+from hashlib import sha256
 import json
 from pathlib import Path
 import unittest
 from unittest.mock import patch
 
+from scripts.gir_core import news_materials
 from scripts.models_v2.cb_reit_input_evidence import runze_distribution_notice
 from scripts.models_v2.channel_scorer_v2 import evaluate_all_12_channels
+from scripts.models_v2 import commodity_valuation
 from scripts.models_v2.commodity_state_engine import build_commodity_causal_state
 from scripts.models_v2.fixed_income_factor_graph import extract_fixed_income_signals
 from scripts.models_v2.fixed_income_valuation import evaluate_fixed_income_panoramic
@@ -131,7 +135,8 @@ class NonEquityNewsTests(unittest.TestCase):
             "source_kind": "authority", "source_url": url,
             "published_at": (cutoff - timedelta(hours=1)).isoformat(),
             "received_at": (cutoff - timedelta(minutes=50)).isoformat(),
-            "original_sha256": "a" * 64,
+            "confirmed_action": {"type": "transport_disruption", "occurred_at": (cutoff - timedelta(hours=1)).isoformat()},
+            "effect": {"kind": "policy", "effective_at": (cutoff - timedelta(hours=1)).isoformat(), "expires_at": None},
             "category": "geopolitics_energy", "affected_markets": ["gold"],
             "exposures": [{
                 "instrument_id": "cmd_OIL", "direction": "up", "horizon_sessions": 5,
@@ -140,27 +145,113 @@ class NonEquityNewsTests(unittest.TestCase):
         }
         read_text = Path.read_text
 
-        def result(records):
-            calendar = {"as_of_cst": cutoff.isoformat(), "event_records": records}
+        def result(records, *, missing=(), corrupt=()):
+            files = {}
+            bound = []
+            quote = "本港航道暂停开放，相关油轮须等待正式通知。"
+            for record in records:
+                record = dict(record)
+                raw = f"{record['headline']}\n{record['summary']}\n{quote}".encode()
+                path, packet = news_materials.encode_material(raw, {
+                    "url": record["source_url"], "received_at": record["received_at"],
+                    "source_sha256": sha256(raw).hexdigest(), "byte_length": len(raw),
+                }, media="text")
+                if record["event_id"] not in missing:
+                    files[path] = packet if record["event_id"] not in corrupt else packet + b"broken"
+                material = {"schema_version": 1, "verified_at": record["received_at"], "documents": [
+                    {"role": "primary", "receipt_sha256": path.stem, "quote": quote},
+                ]}
+                material["binding_sha256"] = news_materials.binding_sha256(record, material)
+                record["material"] = material
+                bound.append(record)
+            calendar = {"as_of_cst": cutoff.isoformat(), "event_records": bound}
 
             def override(path, *args, **kwargs):
                 return json.dumps(calendar) if path == CALENDAR else read_text(path, *args, **kwargs)
 
-            with patch.object(Path, "read_text", override):
+            def read_source(root, path):
+                if path not in files:
+                    raise FileNotFoundError(path)
+                return files[path]
+
+            with patch.object(Path, "read_text", override), patch.object(news_materials, "read_material", read_source):
                 return build_commodity_causal_state(ROOT)
 
         single = result([original])
         self.assertTrue(all(val > 0 for val in single["news_intensities_by_target"]["cmd_OIL"].values()))
         duplicate = {**original, "event_id": "duplicate", "source_url": f"{url}?utm_source=copy"}
         late = {**original, "event_id": "late", "received_at": (cutoff + timedelta(microseconds=1)).isoformat()}
-        no_original = {**original, "event_id": "missing", "original_sha256": "0" * 64}
-        merged = result([original, duplicate, late, no_original])
+        no_original = {**original, "event_id": "missing", "source_url": f"{url}?id=missing"}
+        merged = result([original, duplicate, late, no_original], missing={"missing"})
         self.assertEqual(merged["news_intensities_by_target"], single["news_intensities_by_target"])
         accepted, = merged["directional_news_evidence"]["accepted_exposures"]
-        self.assertEqual(accepted["original_sha256"], original["original_sha256"])
+        self.assertEqual(len(accepted["primary_receipt_sha256"]), 64)
         self.assertNotIn(accepted["event_id"], {"late", "missing"})
+        self.assertIn("cmd_OIL", merged["news_intensities_by_horizon"][5])
+        self.assertEqual(merged["news_intensities_by_horizon"][20], {})
+        self.assertEqual(merged["news_intensities_by_horizon"][60], {})
+        reported_only = {key: value for key, value in original.items() if key != "confirmed_action"}
+        future_effect = {**original, "effect": {**original["effect"], "effective_at": (cutoff + timedelta(microseconds=1)).isoformat()}}
+        expired = {**original, "effect": {**original["effect"], "expires_at": cutoff.isoformat()}}
+        wrong_target = {**original, "exposures": [{**original["exposures"][0], "instrument_id": "dce_meal"}]}
+        for row in (reported_only, future_effect, expired, wrong_target):
+            with self.subTest(event=row):
+                self.assertEqual(result([row])["news_intensities_by_target"], {})
+        self.assertEqual(result([original], corrupt={"supply"})["news_intensities_by_target"], {})
         opposite = {**duplicate, "exposures": [{**original["exposures"][0], "direction": "down"}]}
         self.assertEqual(result([original, opposite])["news_intensities_by_target"], {})
+
+    def test_visible_macro_legs_preserve_independent_inputs_without_padded_credit_quotes(self):
+        cutoff = datetime.fromisoformat(json.loads((ROOT / "equity/state/market_state.json").read_bytes())["as_of_cst"])
+        snapshot = json.loads((ROOT / "gold/data_snapshot.json").read_bytes())
+        day = (cutoff.date() - timedelta(days=1)).isoformat()
+        received = (cutoff - timedelta(minutes=1)).isoformat()
+        after = (cutoff + timedelta(microseconds=1)).isoformat()
+        snapshot.update({
+            "hy_oas_bp": 0, "hy_oas_observation_date": day, "hy_oas_received_at": received,
+            "hy_oas_source": "https://fred.stlouisfed.org/series/BAMLH0A0HYM2",
+            "ccc_oas_bp": 1500, "ccc_oas_observation_date": day, "ccc_oas_received_at": after,
+            "ccc_oas_source": "https://fred.stlouisfed.org/series/BAMLH0A3HYC",
+            "us_initial_claims_observation_date": day, "us_initial_claims_received_at": received,
+            "us_initial_claims_source": CLAIMS, "us_initial_claims_k": 181,
+            "coreweave_cds_bp": 9999, "move_index_close": 9999, "us_core_pce_oct_yoy_pct": 9999,
+        })
+        fixed = extract_fixed_income_signals(ROOT, gold_snapshot_override=snapshot)
+        data = fixed["macro_snapshot"]
+        self.assertEqual(data["hy_oas_bp"], 0.0)
+        self.assertEqual(data["initial_claims_k"], 181)
+        for key in ("ccc_oas_bp", "coreweave_cds_bp", "move_index", "core_pce_yoy_pct"):
+            self.assertIsNone(data[key])
+        self.assertEqual(fixed["raw_intensities"]["US_MOVE_CONVEXITY_STRESS"], 0.0)
+        snapshot["ccc_oas_received_at"] = cutoff.isoformat()
+        same_cutoff = extract_fixed_income_signals(ROOT, gold_snapshot_override=snapshot)
+        self.assertEqual(same_cutoff["macro_snapshot"]["ccc_oas_bp"], 1500)
+        self.assertGreater(same_cutoff["raw_intensities"]["US_MOVE_CONVEXITY_STRESS"], 0.0)
+
+    def test_missing_spot_and_fx_leave_independent_commodity_cones_and_costs(self):
+        original = build_commodity_causal_state(ROOT)
+        missing = deepcopy(original)
+        for key in ("spot_gold_live_usd", "spot_gold_ny_close_usd", "sge_au9999_day_rmb", "fair_value_usd"):
+            missing["_gold_snap"].pop(key, None)
+        prices = missing["_stitched"]["stitched_benchmarks"]
+        prices["cmd_XAU"] = []
+        prices["cmd_Au9999"] = []
+        missing["fx_outlook"]["usd_cny_spot"] = None
+        with patch.object(commodity_valuation, "build_commodity_causal_state", return_value=missing):
+            result = commodity_valuation.evaluate_commodities_panoramic(ROOT, include_backtest=False)
+        gold = result["layer1_gold_valuation_and_policy"]
+        self.assertIsNone(gold["spot_usd"])
+        self.assertIsNone(gold["sge_au9999_rmb"])
+        self.assertIsNone(gold["unbiased_valuation"]["usd_gold_base_mispricing_pct"])
+        markets = {row["id"]: row for row in result["benchmarks"]}
+        self.assertIsNone(markets["cmd_CU0"]["valuation"]["adjusted_mispricing_pct"])
+        self.assertIsNotNone(markets["cmd_CU0"]["cones"]["5d"])
+        self.assertIsNotNone(markets["cmd_HG"]["valuation"]["adjusted_mispricing_pct"])
+        fund = next(row for row in result["etfs"] if row["code"] == "518880")
+        self.assertFalse(fund["new_buy_allowed"])
+        self.assertIsNone(fund["valuation"]["adjusted_mispricing_pct"])
+        self.assertIsNone(fund["annual_carry_drag"]["net_carry_ann_pct"])
+        self.assertLess(fund["annual_carry_drag"]["carry_before_fx_ann_pct"], 0)
 
     def test_old_channel_and_market_text_cannot_move_current_non_equity_model(self):
         before = extract_fixed_income_signals(ROOT)

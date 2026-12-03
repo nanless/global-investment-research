@@ -62,14 +62,14 @@ else:  # pragma: no cover - script-dir top-level import
     )
 if "." in __package__:
     from ..gir_core.events import (
-        MAX_NEWS_AGE_DAYS, cutoff_time, event_record_error, news_status, policy_news,
+        MAX_NEWS_AGE_DAYS, cutoff_time, news_status, policy_news,
         require_nonhistorical_override, source_document_url,
     )
     from ..gir_core.gold_authorization import gold_buy_authorized
     from ..gir_core.observations import available_by
 else:
     from gir_core.events import (
-        MAX_NEWS_AGE_DAYS, cutoff_time, event_record_error, news_status, policy_news,
+        MAX_NEWS_AGE_DAYS, cutoff_time, news_status, policy_news,
         require_nonhistorical_override, source_document_url,
     )
     from gir_core.gold_authorization import gold_buy_authorized
@@ -81,11 +81,13 @@ from .commodity_factor_graph import (
     COMMODITY_RINGS,
     GOLD_ETF_SPECS,
     GOLD_RED_LIGHT_LOCK_NODE,
+    get_target_betas,
     saturate_intensity,
     time_decay,
 )
 from .non_equity_calendar import upcoming_events as select_upcoming_events
 from .non_equity_calendar import snapshot_observation_day
+from .non_equity_macro_evidence import dated_macro_anchors, live_vix_anchor
 
 try:
     if __package__ and "." in __package__:
@@ -145,7 +147,7 @@ def _float_or(val: Any, default: float) -> float:
     return default if parsed is None else parsed
 
 
-def _first_float(*vals: Any, default: float) -> float:
+def _first_float(*vals: Any, default: float | None) -> float | None:
     """Return the first non-None finite float among `vals` (preserving 0.0!), else `default`."""
     for v in vals:
         parsed = _safe_float(v)
@@ -711,29 +713,33 @@ def verify_gold_four_gates(
 
 def compute_systemic_liquidity_signal(
     *,
-    vix_cur: float,
+    vix_cur: float | None,
     spread_bp: float | None,
-    hy_oas: float,
-    ccc_oas: float,
-    cw_cds: float,
-    sofr_iorb: float,
+    hy_oas: float | None,
+    ccc_oas: float | None,
+    cw_cds: float | None,
+    sofr_iorb: float | None,
     on_rrp_m: float | None,
     srf_b: float | None,
-    btc_20d: float,
+    btc_20d: float | None,
 ) -> tuple[str, float]:
     """Two-Stage ATM vs Fed-Pivot credit/liquidity regime classifier (preserves exact 0.0 inputs!)."""
     credit_stress = (
-        max(0.0, (hy_oas - 320.0) / 200.0) * 0.45
-        + max(0.0, (ccc_oas - 900.0) / 600.0) * 0.35
-        + max(0.0, (cw_cds - 600.0) / 800.0) * 0.30
+        (max(0.0, (hy_oas - 320.0) / 200.0) * 0.45 if hy_oas is not None else 0.0)
+        + (max(0.0, (ccc_oas - 900.0) / 600.0) * 0.35 if ccc_oas is not None else 0.0)
+        + (max(0.0, (cw_cds - 600.0) / 800.0) * 0.30 if cw_cds is not None else 0.0)
         + (max(0.0, (srf_b - 5.0) / 30.0) * 0.25 if srf_b is not None else 0.0)
         + (0.25 if on_rrp_m is not None and on_rrp_m < 2000.0 else 0.0)
-        + max(0.0, -btc_20d / 20.0) * 0.25
+        + (max(0.0, -btc_20d / 20.0) * 0.25 if btc_20d is not None else 0.0)
     )
-    if spread_bp is not None and (hy_oas > 550.0 or sofr_iorb > 20.0) and spread_bp < 25.0:
+    credit_shock = ((hy_oas is not None and hy_oas > 550.0)
+                    or (sofr_iorb is not None and sofr_iorb > 20.0))
+    if spread_bp is not None and credit_shock and spread_bp < 25.0:
         return "stage2_fed_pivot_bullish", min(1.8, 0.8 + credit_stress)
-    if spread_bp is not None and vix_cur > 30.0 and spread_bp > 55.0:
+    if spread_bp is not None and vix_cur is not None and vix_cur > 30.0 and spread_bp > 55.0:
         return "stage1_atm_margin_liquidation", -min(1.5, 0.85 + 0.5 * credit_stress)
+    if all(value is None for value in (hy_oas, ccc_oas, cw_cds, on_rrp_m, srf_b, btc_20d)):
+        return "insufficient_data", 0.0
     return "elevated_credit_tight_rrp_watch", -min(0.85, 0.45 * credit_stress)
 
 
@@ -926,6 +932,11 @@ def _visible_manufacturing_pmi(calendar: dict, cutoff: str) -> dict[str, Any] | 
     return max(observations, key=lambda observation: observation[:4])[-1] if observations else None
 
 
+def _weekdays_after(first: date, last: date) -> int:
+    weeks, rest = divmod(max(0, (last - first).days), 7)
+    return weeks * 5 + sum((first.weekday() + i) % 7 < 5 for i in range(1, rest + 1))
+
+
 def build_commodity_causal_state(
     repo_root: Path,
     *,
@@ -1030,31 +1041,47 @@ def build_commodity_causal_state(
             prev = node_evidence.get(nid)
             node_evidence[nid] = f"{prev}；{ev_zh}" if prev else ev_zh
 
+    macro_anchors = dated_macro_anchors(gold_snap, news_cutoff)
+
     # --- Ring C1: Gold & Monetary Macro (9 nodes) ---
     ry_pts = archive.get("real_yield_series") or []
+    treasury_real_date = snapshot_observation_day(gold_snap, "dfii10_treasury_date", as_of_date)
+    treasury_real = (_safe_float(gold_snap.get("dfii10_live_pct")) if treasury_real_date
+                     and gold_snap.get("dfii10_treasury_source") == "https://home.treasury.gov/api/rates/daily_treasury_real_yield_curve/current.json"
+                     else None)
     ry_cur = _first_float(
-        gold_snap.get("dfii10_live_pct"),
-        gold_snap.get("dfii10_fred_official_pct"),
+        treasury_real,
         ry_pts[-1][1] if ry_pts else None,
-        default=2.73,
+        default=None,
     )
-    ry_20d_chg = (ry_pts[-1][1] - ry_pts[-21][1]) if len(ry_pts) >= 21 else 0.0
-    ry_raw = w_tips * ((ry_cur - 2.20) / 0.50 + 0.85 * (ry_20d_chg / 0.25))
+    ry_20d_chg = (ry_pts[-1][1] - ry_pts[-21][1]) if len(ry_pts) >= 21 else None
+    ry_raw = w_tips * (((ry_cur - 2.20) / 0.50 if ry_cur is not None else 0.0)
+                      + (0.85 * (ry_20d_chg / 0.25) if ry_20d_chg is not None else 0.0))
+    ry_note = "实际利率观察待核"
+    if ry_cur is not None:
+        day = treasury_real_date.isoformat() if treasury_real is not None else ry_pts[-1][0]
+        ry_note = f"{day} 10年实际利率 {ry_cur:.2f}%"
+    if ry_20d_chg is not None:
+        ry_note += f"，公开档20点变化 {ry_20d_chg:+.2f} 个百分点"
     _set_node(
         "GOLD_REAL_YIELD_REGIME",
         ry_raw,
-        f"DFII10={ry_cur:.2f}%(20d {ry_20d_chg:+.2f}%), w_TIPS={w_tips:.2f}({tips_coupling['regime']})",
+        f"{ry_note}，模型耦合权重 {w_tips:.2f}",
     )
 
-    t10yie = _first_float(gold_snap.get("t10yie_live_pct"), gold_snap.get("t10yie_fred_pct"), default=2.15)
-    brent_cur = _first_float(
-        gold_snap.get("brent_live_usd"),
-        _bars_last_close(stitched_bm.get("cmd_OIL")),
-        default=91.93,
-    )
-    oil_20d_ret = _float_or(_bars_return_pct(stitched_bm.get("cmd_OIL"), 20), 0.0)
-    be_raw = (t10yie - 2.25) / 0.35 + 0.35 * max(-1.0, min(1.0, oil_20d_ret / 15.0))
-    _set_node("GOLD_BREAKEVEN_INFLATION", be_raw, f"T10YIE={t10yie:.2f}%, Brent 20d={oil_20d_ret:+.1f}%")
+    t10yie = macro_anchors.get("t10yie_fred_pct", {}).get("value")
+    oil_bars = stitched_bm.get("cmd_OIL")
+    brent_cur = _bars_last_close(oil_bars)
+    oil_20d_ret = _bars_return_pct(oil_bars, 20)
+    be_raw = (t10yie - 2.25) / 0.35 if t10yie is not None else 0.0
+    inflation_note = []
+    if t10yie is not None:
+        t10yie_day = macro_anchors["t10yie_fred_pct"]["observation_date"]
+        inflation_note.append(f"{t10yie_day} FRED十年盈亏平衡通胀 {t10yie:.2f}%")
+    if oil_20d_ret is not None:
+        be_raw += 0.35 * max(-1.0, min(1.0, oil_20d_ret / 15.0))
+        inflation_note.append(f"布油日线20日收益 {oil_20d_ret:+.1f}%")
+    _set_node("GOLD_BREAKEVEN_INFLATION", be_raw, "；".join(inflation_note))
 
     safe_row = archive.get("safe_reserves") or {}
     safe_chg = _float_or(safe_row.get("change"), 0.0)
@@ -1084,83 +1111,116 @@ def build_commodity_causal_state(
     spread_bp = reconciled_gold_rate_spread(gold_snap)
     curve_pressure = max(-1.0, min(1.5, (spread_bp - 25.0) / 55.0)) if spread_bp is not None else 0.0
     spread_note = f"{spread_bp:+.0f}bp" if spread_bp is not None else "同日值待核"
-    dxy_20d = _float_or(_bars_return_pct((core_series.get("fx_DXY") or {}).get("bars"), 20), 0.0)
-    dxy_cur = _first_float(gold_snap.get("dxy"), _bars_last_close((core_series.get("fx_DXY") or {}).get("bars")), default=104.31)
-    g4_raw = curve_pressure * 0.65 + max(-1.0, min(1.0, dxy_20d / 3.0)) * 0.55
+    dxy_bars = (core_series.get("fx_DXY") or {}).get("bars") or []
+    dxy_20d = _bars_return_pct(dxy_bars, 20)
+    dxy_cur = _bars_last_close(dxy_bars)
+    dxy_note = f"美元指数最后一条日线 {dxy_bars[-1][0]} {dxy_cur:.2f}" if dxy_cur is not None else "美元指数日线待核"
+    if dxy_20d is not None:
+        dxy_note += f"，20日收益 {dxy_20d:+.2f}%"
+    g4_raw = curve_pressure * 0.65
+    if dxy_20d is not None:
+        g4_raw += max(-1.0, min(1.0, dxy_20d / 3.0)) * 0.55
     _set_node(
         "G4_CB_RATE_PATH_DXY",
         g4_raw,
-        f"2Y-FF={spread_note}, 央行议息概率缺可核盘口, DXY={dxy_cur:.2f}(20d {dxy_20d:+.2f}%)",
+        f"2Y-FF={spread_note}，央行议息概率缺可核盘口，{dxy_note}",
     )
 
-    vix_cur = _first_float(gold_snap.get("vix_live"), gold_snap.get("vix_close"), default=23.81)
-    hy_oas = _float_or(gold_snap.get("hy_oas_bp"), 377.0)
-    ccc_oas = _float_or(gold_snap.get("ccc_oas_bp"), 1417.0)
-    cw_cds = _float_or(gold_snap.get("coreweave_cds_bp"), 1314.0)
-    sofr_iorb = _float_or(gold_snap.get("sofr_iorb_bp"), 8.0)
+    vix_anchor = live_vix_anchor(gold_snap, news_cutoff)
+    vix_cur = (vix_anchor or {}).get("value")
+    hy_oas = macro_anchors.get("hy_oas_bp", {}).get("value")
+    ccc_oas = macro_anchors.get("ccc_oas_bp", {}).get("value")
     rrp_day = snapshot_observation_day(gold_snap, "on_rrp_observation_date", as_of_date)
     on_rrp_m = _safe_float(gold_snap.get("on_rrp_usd_m")) if rrp_day else None
-    btc_usd = _first_float(gold_snap.get("btc_usd"), _bars_last_close((core_series.get("crypto_BTC") or {}).get("bars")), default=59333.33)
-    btc_20d = _float_or(_bars_return_pct((core_series.get("crypto_BTC") or {}).get("bars"), 20), 0.0)
+    btc_bars = (core_series.get("crypto_BTC") or {}).get("bars")
+    btc_usd = _safe_float(gold_snap.get("btc_usd"))
+    if btc_usd is None:
+        btc_usd = _bars_last_close(btc_bars)
+    btc_20d = _bars_return_pct(btc_bars, 20)
 
     liq_stage, sys_liq_raw = compute_systemic_liquidity_signal(
         vix_cur=vix_cur,
         spread_bp=spread_bp,
         hy_oas=hy_oas,
         ccc_oas=ccc_oas,
-        cw_cds=cw_cds,
-        sofr_iorb=sofr_iorb,
+        cw_cds=None,
+        sofr_iorb=None,
         on_rrp_m=on_rrp_m,
         srf_b=None,
         btc_20d=btc_20d,
     )
+    credit_notes = [f"阶段={liq_stage}"]
+    for label, value in (("盘中VIX", vix_cur), ("高收益债利差（基点）", hy_oas), ("CCC利差（基点）", ccc_oas)):
+        credit_notes.append(f"{label} {value:.2f}" if value is not None else f"{label}待核")
+    credit_notes.append("常备回购实收待核")
+    credit_notes.append(f"{rrp_day} 隔夜逆回购 {on_rrp_m:.0f} 百万美元" if on_rrp_m is not None else "隔夜逆回购观察日待核")
+    credit_notes.append(f"比特币只读温度计 {btc_usd:,.0f} 美元（配置0%）" if btc_usd is not None else "比特币只读温度计报价待核（配置0%）")
     _set_node(
         "SYSTEMIC_CREDIT_ATM_LIQUIDITY",
         sys_liq_raw,
-        f"阶段={liq_stage}, VIX={vix_cur:.2f}, HY={hy_oas:.0f}bp, CCC={ccc_oas:.0f}bp, 常备回购实收待核, "
-        + (f"{rrp_day} 隔夜逆回购 {on_rrp_m:.0f} 百万美元" if on_rrp_m is not None else "隔夜逆回购观察日待核")
-        + f", BTC只读温度计=${btc_usd:,.0f}(0%·银发〔2026〕42号)",
+        "；".join(credit_notes),
     )
 
-    # A dated headline classifies the mechanism. Direction comes from verified, named exposures.
+    # The shared gate verifies the primary publication, the edit, and the effective window.
     news_by_target: dict[str, dict[str, float]] = {}
+    news_by_horizon: dict[int, dict[str, dict[str, float]]] = {5: {}, 20: {}, 60: {}}
     directional_evidence: list[dict[str, Any]] = []
     by_document: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    for br in visible_news:
-        if (news_status(br) not in ("confirmed", "effective")
-                or br.get("source_kind") not in ("authority", "issuer", "exchange")
-                or event_record_error(br)):
+    for br in policy_news(policy_calendar, news_cutoff, purpose="direction", evidence_root=repo):
+        material = br.get("material") or {}
+        receipt = next((row["receipt_sha256"] for row in material.get("documents") or ()
+                        if row["role"] == "primary"), None)
+        effect = br.get("effect") or {}
+        if receipt is None or not effect:
             continue
-        digest = br.get("original_sha256")
-        if not isinstance(digest, str) or not re.fullmatch(r"(?!0{64})[a-f0-9]{64}", digest):
+        stop = cutoff_time(news_cutoff)
+        action = br.get("confirmed_action")
+        if not isinstance(action, dict):
             continue
-        published_at = cutoff_time(br["published_at"])
-        if published_at.date() > as_of_date:
+        occurred_at = action.get("occurred_at")
+        try:
+            if not isinstance(occurred_at, str) or len(occurred_at) <= 10:
+                continue
+            occurred = cutoff_time(occurred_at)
+            start = cutoff_time(effect["effective_at"])
+            expiration = cutoff_time(effect["expires_at"]) if effect["expires_at"] else None
+        except (TypeError, ValueError):
             continue
-        age = (as_of_date - published_at.date()).days
-        cat = str(br.get("category") or "")
-        text = f"{br.get('headline', '')} {br.get('summary', '')}"
-        magnitudes = {}
-        if cat == "geopolitics_energy" or any(k in text for k in ("海运", "航运", "能源设施", "霍尔木兹", "红海", "制裁")):
-            magnitudes["GEOPOLITICAL_WAR_TAIL"] = 0.65 * time_decay(float(age), 12.0)
-        if any(k in text for k in ("产油国", "OPEC", "JMMC", "减产", "产能基线")):
-            magnitudes["OPEC_COMPLIANCE_QUOTA"] = 0.40 * time_decay(float(age), 21.0)
-        if any(k in text for k in ("海运", "航运", "运费", "保险", "霍尔木兹", "红海")):
-            magnitudes["HORMUZ_REDSEA_SHIPPING"] = 0.90 * time_decay(float(age), 14.0)
-        if not magnitudes:
+        if not occurred <= start <= stop or (expiration is not None and expiration <= max(start, stop)):
+            continue
+        day_age = (as_of_date - start.date()).days
+        if day_age < 0:
+            continue
+        elapsed_weekdays = _weekdays_after(start.date(), as_of_date)
+        action_type = action.get("type")
+        if action_type == "producer_quota_change":
+            node, magnitude = "OPEC_COMPLIANCE_QUOTA", 0.40 * time_decay(float(day_age), 21.0)
+        elif action_type in ("transport_disruption", "transport_restoration"):
+            node, magnitude = "HORMUZ_REDSEA_SHIPPING", 0.90 * time_decay(float(day_age), 14.0)
+        elif action_type in ("energy_supply_disruption", "energy_supply_restoration", "sanction_takes_effect"):
+            node, magnitude = "GEOPOLITICAL_WAR_TAIL", 0.65 * time_decay(float(day_age), 12.0)
+        else:
             continue
         for exposure in br.get("exposures") or ():
             target = exposure["instrument_id"]
             horizon = exposure["horizon_sessions"]
             if target not in BENCHMARK_BY_ID and target not in ALL_17_ETF_SPECS:
                 continue
-            if age > math.ceil(horizon * 7 / 5):
+            betas = get_target_betas("benchmark" if target in BENCHMARK_BY_ID else "etf", target)
+            remaining = horizon - elapsed_weekdays
+            if remaining <= 0 or not betas.get(node):
                 continue
+            if expiration is not None:
+                # Count only full intervening weekdays when the notice ends at a known instant.
+                remaining = min(remaining, _weekdays_after(stop.date(), expiration.date() - timedelta(days=1)))
             by_document.setdefault((source_document_url(br["source_url"]), target), []).append({
                 "instrument_id": target, "direction": exposure["direction"], "horizon_sessions": horizon,
+                "remaining_horizon_weekdays": remaining,
+                "action_type": action_type, "occurred_at": occurred.isoformat(),
+                "effective_from": start.isoformat(), "effective_until": expiration.isoformat() if expiration else None,
                 "mechanism": exposure["mechanism"], "invalidation": exposure["invalidation"],
-                "event_id": br["event_id"], "source_url": br["source_url"], "original_sha256": digest,
-                "published_at": br["published_at"], "received_at": br["received_at"], "magnitudes": magnitudes,
+                "event_id": br["event_id"], "source_url": br["source_url"], "primary_receipt_sha256": receipt,
+                "published_at": br["published_at"], "received_at": br["received_at"], "magnitudes": {node: magnitude},
             })
     for (_, target), rows in by_document.items():
         directions = {row["direction"] for row in rows}
@@ -1171,96 +1231,76 @@ def build_commodity_causal_state(
         signals = news_by_target.setdefault(target, {})
         for node, magnitude in selected["magnitudes"].items():
             signals[node] = signals.get(node, 0.0) + signed * magnitude
+            for horizon, eligible in news_by_horizon.items():
+                if selected["remaining_horizon_weekdays"] >= horizon:
+                    scoped = eligible.setdefault(target, {})
+                    scoped[node] = scoped.get(node, 0.0) + signed * magnitude
         directional_evidence.append(selected)
 
     # Gold Positioning & Crowding
     cot_au = (archive.get("cot") or {}).get("cot_088691") or {}
-    cot_au_pct = _float_or(cot_au.get("pctile_oi"), 50.0)
-    gld_flow_1d = _float_or(gold_snap.get("gld_daily_flow_tonnes"), 0.0)
-    cn_6etf_flow = _float_or((gold_snap.get("etf_cn") or {}).get("cn_6_gold_etf_net_flow_100m"), 0.0)
-    top20_chg = _float_or((gold_snap.get("shfe_gold_top20_detail") or {}).get("gap_change_lots"), 0.0)
+    cot_au_pct = _safe_float(cot_au.get("pctile_oi"))
+    cn_6etf_flow = _safe_float((gold_snap.get("etf_cn") or {}).get("cn_6_gold_etf_net_flow_100m"))
     xau_bars = stitched_bm.get("cmd_XAU") or []
     xau_closes = [float(b[4]) for b in xau_bars if len(b) >= 5 and float(b[4]) > 0]
-    ma200_xau = (sum(xau_closes[-200:]) / 200.0) if len(xau_closes) >= 200 else (sum(xau_closes) / max(1, len(xau_closes)))
-    xau_cur = _first_float(
-        gold_snap.get("spot_gold_live_usd"),
-        xau_closes[-1] if xau_closes else None,
-        default=3647.25,
-    )
-    dist_ma200_pct = ((xau_cur / ma200_xau) - 1.0) * 100.0 if ma200_xau > 0 else 0.0
-    crowd_cot = max(-1.0, min(1.0, (45.0 - cot_au_pct) / 35.0))
-    crowd_ma = max(-1.0, min(1.0, -dist_ma200_pct / 22.0))
-    etf_flow_drag = max(-0.8, min(0.8, cn_6etf_flow / 10.0)) + max(-0.4, min(0.4, gld_flow_1d / 5.0))
+    dist_ma200_pct = ((xau_closes[-1] / (sum(xau_closes[-200:]) / 200.0)) - 1.0) * 100.0 if len(xau_closes) >= 200 else None
+    crowd_cot = max(-1.0, min(1.0, (45.0 - cot_au_pct) / 35.0)) if cot_au_pct is not None else 0.0
+    crowd_ma = max(-1.0, min(1.0, -dist_ma200_pct / 22.0)) if dist_ma200_pct is not None else 0.0
+    etf_flow_drag = max(-0.8, min(0.8, cn_6etf_flow / 10.0)) if cn_6etf_flow is not None else 0.0
     crowd_raw = 0.45 * crowd_cot + 0.35 * crowd_ma + 0.45 * etf_flow_drag
     _set_node(
         "GOLD_POSITIONING_CROWDING",
         crowd_raw,
-        f"COT黄金={cot_au_pct:.1f}%分位, 距MA200={dist_ma200_pct:+.1f}%, CN 6-ETF流={cn_6etf_flow:+.2f}亿, 上期所前20净差变={top20_chg:+.0f}",
+        "按已知 CFTC 黄金持仓分位、可得的200日日线和境内基金流量分项计算",
     )
 
     # CN Gold Parity & FX Wedge (owns the full CNY FX/parity wedge ONCE — zero base_m double-counting!)
     usdcny = _first_float(
-        gold_snap.get("usd_cny"),
+        gold_snap.get("usd_cny_1630"),
         _bars_last_close((core_series.get("fx_USDCNY") or {}).get("bars")),
-        default=6.6525,
+        default=None,
     )
-    fx_2027_med = _float_or(gold_snap.get("bank_2027_fx_median"), 6.44)
-    fx_expected_chg_pct = ((fx_2027_med / usdcny) - 1.0) * 100.0 if usdcny > 0 else 0.0
+    usdcny = usdcny if usdcny is not None and usdcny > 0 else None
     shfe_au_wh = ((archive.get("shfe_warehouses") or {}).get("latest") or {}).get("au") or {}
-    shfe_au_wh_pct = _float_or(shfe_au_wh.get("percentile"), 50.0)
-    cn_wedge_raw = max(-1.2, min(1.4, (-fx_expected_chg_pct / 2.8) * 0.85 + max(0.0, (shfe_au_wh_pct - 60.0) / 40.0) * 0.35))
+    shfe_au_wh_pct = _safe_float(shfe_au_wh.get("percentile"))
+    cn_wedge_raw = max(0.0, (shfe_au_wh_pct - 60.0) / 40.0) * 0.35 if shfe_au_wh_pct is not None else 0.0
     if sge_same_ts_prem is not None:
         cn_wedge_raw -= max(-0.6, min(0.6, sge_same_ts_prem / 15.0))
     _set_node(
         "CN_GOLD_PARITY_FX_WEDGE",
         cn_wedge_raw,
-        f"USDCNY={usdcny:.4f}->2027中位{fx_2027_med:.2f}({fx_expected_chg_pct:+.2f}%), 上期所金仓单={shfe_au_wh_pct:.1f}%分位, 同刻溢价={'待核' if sge_same_ts_prem is None else f'{sge_same_ts_prem:+.2f}元/克'}",
+        "一年汇率远期输入待核，按已知交易所仓单与同刻溢价分项计算",
     )
-
-    in_tax_loss = (as_of_date.month == 12 and as_of_date.day <= 18) or (as_of_date.month == 11 and as_of_date.day >= 28)
-    in_rebal_exec = as_of_date.month == 1 and 8 <= as_of_date.day <= 15
-    if in_rebal_exec:
-        _set_node("GOLD_INDEX_REBALANCE_FLOW", 0.95, "BCOM/GSCI年度调权实盘执行窗")
-    elif in_tax_loss:
-        _set_node("GOLD_INDEX_REBALANCE_FLOW", -0.35, "欧美年底抵税抛售观察窗（1月调权前瞻仅作波动）")
 
     # --- Ring C2: Gold Miners & Equity-Embedded Spread (4 nodes) ---
-    gdx_close = _float_or(gold_snap.get("gdx_close_usd"), 79.18)
-    gld_close = _float_or(gold_snap.get("gld_close_usd"), 334.40)
-    gdx_gld_ratio = _float_or(gold_snap.get("gdx_gld_ratio"), gdx_close / gld_close if gld_close > 0 else 0.2368)
     gdx_bars = (etf_offshore_kl.get("series") or {}).get("etf_GDX", {}).get("bars") or []
     gld_bars = (etf_offshore_kl.get("series") or {}).get("etf_GLD", {}).get("bars") or []
-    gdx_20d = _float_or(_bars_return_pct(gdx_bars, 20), 0.0)
-    gld_20d = _float_or(_bars_return_pct(gld_bars, 20), 0.0)
-    rel_miner_mom = gdx_20d - 1.5 * gld_20d
-    op_lev_ratio = xau_cur / max(500.0, xau_cur - 1750.0)
-    _set_node(
-        "MINER_OPERATING_LEVERAGE",
-        max(-1.2, min(1.2, rel_miner_mom / 12.0)),
-        f"理论利润杠杆={op_lev_ratio:.2f}x, GDX/GLD={gdx_gld_ratio:.4f}, 20d超额动量={rel_miner_mom:+.1f}%",
-    )
+    gdx_20d = _bars_return_pct(gdx_bars, 20)
+    gld_20d = _bars_return_pct(gld_bars, 20)
+    if gdx_20d is not None and gld_20d is not None and gdx_bars[-1][0] == gld_bars[-1][0]:
+        rel_miner_mom = gdx_20d - 1.5 * gld_20d
+        _set_node("MINER_OPERATING_LEVERAGE", max(-1.2, min(1.2, rel_miner_mom / 12.0)),
+                  f"截至 {gdx_bars[-1][0]}，金矿基金相对黄金基金20日模型超额动量 {rel_miner_mom:+.1f}%")
 
-    aisc_raw = max(-0.6, min(1.4, (brent_cur - 75.0) / 22.0))
-    _set_node("MINER_AISC_ENERGY_INFLATION", aisc_raw, f"布油=${brent_cur:.2f}推高矿山能源与AISC成本")
+    if brent_cur is not None:
+        aisc_raw = max(-0.6, min(1.4, (brent_cur - 75.0) / 22.0))
+        _set_node("MINER_AISC_ENERGY_INFLATION", aisc_raw, f"{oil_bars[-1][0]} 布油日线 {brent_cur:.2f} 美元，作为矿山能源成本参照")
 
     spx_20d = _float_or(_bars_return_pct((core_series.get("idx_SPX") or {}).get("bars"), 20), 0.0)
     csi300_20d = _float_or(_bars_return_pct((core_series.get("idx_sh000300") or {}).get("bars"), 20), 0.0)
     eq_beta_raw = 0.55 * max(-1.2, min(1.2, spx_20d / 6.0)) + 0.45 * max(-1.2, min(1.2, csi300_20d / 6.0))
     _set_node("MINER_EQUITY_MARKET_BETA", eq_beta_raw, f"SPX 20d={spx_20d:+.1f}%, 沪深300 20d={csi300_20d:+.1f}%")
 
-    _set_node("MINER_JURISDICTION_TAX_RISK", 0.45, "海外矿权税率/配额收紧与境内矿山安全停产折旧结构折价")
-
     # --- Ring C3: Silver & PGMs (5 nodes) ---
-    xag_cur = _first_float(
-        gold_snap.get("spot_silver_usd"),
-        _bars_last_close(stitched_bm.get("cmd_XAG")),
-        default=42.896,
-    )
-    gsr = (xau_cur / xag_cur) if xag_cur > 0 else 83.74
+    xag_bars = stitched_bm.get("cmd_XAG") or []
+    xau_cur, xag_cur = _bars_last_close(xau_bars), _bars_last_close(xag_bars)
+    gsr = xau_cur / xag_cur if xau_cur and xag_cur and xau_bars[-1][0] == xag_bars[-1][0] else None
     cot_ag = (archive.get("cot") or {}).get("cot_084691") or {}
-    cot_ag_pct = _float_or(cot_ag.get("pctile_oi"), 50.0)
-    gsr_raw = max(-1.2, min(1.4, (gsr - 75.0) / 10.0 + (20.0 - cot_ag_pct) / 25.0 * 0.5))
-    _set_node("SILVER_GSR_REVERSION", gsr_raw, f"GSR={gsr:.2f}(均衡~75), COT白银={cot_ag_pct:.1f}%分位")
+    cot_ag_pct = _safe_float(cot_ag.get("pctile_oi"))
+    gsr_ratio_leg = (gsr - 75.0) / 10.0 if gsr is not None else 0.0
+    gsr_position_leg = (20.0 - cot_ag_pct) / 25.0 * 0.5 if cot_ag_pct is not None else 0.0
+    gsr_raw = max(-1.2, min(1.4, gsr_ratio_leg + gsr_position_leg))
+    _set_node("SILVER_GSR_REVERSION", gsr_raw, "按同日日线金银比与白银持仓分项计算")
 
     pmi_input = _visible_manufacturing_pmi(policy_calendar, news_cutoff)
     cn_pmi = pmi_input["value"] if pmi_input else None
@@ -1272,21 +1312,22 @@ def build_commodity_causal_state(
 
     shfe_curves_latest = (archive.get("shfe_curves") or {}).get("latest") or {}
     shfe_wh_latest = (archive.get("shfe_warehouses") or {}).get("latest") or {}
-    shfe_ag_roll = _float_or((shfe_curves_latest.get("ag") or {}).get("roll_yield_ann_pct"), -1.60)
-    shfe_ag_wh_pct = _float_or((shfe_wh_latest.get("ag") or {}).get("percentile"), 67.8)
-    ag_vault_raw = max(-1.0, min(1.0, shfe_ag_roll / 8.0 + (50.0 - shfe_ag_wh_pct) / 50.0 * 0.5))
-    _set_node("SILVER_VAULT_SQUEEZE_CARRY", ag_vault_raw, f"沪银展期={shfe_ag_roll:+.2f}%, 上期所银仓单={shfe_ag_wh_pct:.1f}%分位")
+    shfe_ag_roll = _safe_float((shfe_curves_latest.get("ag") or {}).get("roll_yield_ann_pct"))
+    shfe_ag_wh_pct = _safe_float((shfe_wh_latest.get("ag") or {}).get("percentile"))
+    ag_roll_leg = shfe_ag_roll / 8.0 if shfe_ag_roll is not None else 0.0
+    ag_warehouse_leg = (50.0 - shfe_ag_wh_pct) / 50.0 * 0.5 if shfe_ag_wh_pct is not None else 0.0
+    ag_vault_raw = max(-1.0, min(1.0, ag_roll_leg + ag_warehouse_leg))
+    _set_node("SILVER_VAULT_SQUEEZE_CARRY", ag_vault_raw, "按有记录的沪银展期与仓单分项计算")
 
-    xpt_cur = _first_float(
-        gold_snap.get("spot_platinum_usd"),
-        _bars_last_close(stitched_bm.get("cmd_XPT")),
-        default=1306.6,
-    )
-    gold_pt_ratio = xau_cur / xpt_cur if xpt_cur > 0 else 2.79
+    xpt_bars = stitched_bm.get("cmd_XPT") or []
+    xpt_cur = _bars_last_close(xpt_bars)
+    gold_pt_ratio = xau_cur / xpt_cur if xau_cur and xpt_cur and xau_bars[-1][0] == xpt_bars[-1][0] else None
     cot_pt = (archive.get("cot") or {}).get("cot_076651") or {}
-    cot_pt_pct = _float_or(cot_pt.get("pctile_oi"), 10.1)
-    pgm_raw = max(-1.0, min(1.4, (gold_pt_ratio - 1.8) / 1.0 * 0.6 + (30.0 - cot_pt_pct) / 30.0 * 0.5))
-    _set_node("PGM_AUTO_SA_SUPPLY", pgm_raw, f"金铂比={gold_pt_ratio:.2f}, COT铂金={cot_pt_pct:.1f}%分位")
+    cot_pt_pct = _safe_float(cot_pt.get("pctile_oi"))
+    pgm_ratio_leg = (gold_pt_ratio - 1.8) * 0.6 if gold_pt_ratio is not None else 0.0
+    pgm_position_leg = (30.0 - cot_pt_pct) / 30.0 * 0.5 if cot_pt_pct is not None else 0.0
+    pgm_raw = max(-1.0, min(1.4, pgm_ratio_leg + pgm_position_leg))
+    _set_node("PGM_AUTO_SA_SUPPLY", pgm_raw, "按同日日线金铂比与铂金持仓分项计算")
 
     # --- Ring C4: Crude Oil, Shipping & ZCE Energy/Chem (6 nodes) ---
 
@@ -1320,8 +1361,9 @@ def build_commodity_causal_state(
         f"SC展期={sc_roll:+.2f}%, 燃料油={fu_roll:+.2f}%, 沥青={bu_roll:+.2f}%, COT原油={cot_wti_pct:.1f}%分位",
     )
 
-    ev_cap_raw = max(0.0, min(1.2, (brent_cur - 82.0) / 18.0))
-    _set_node("CN_REFINERY_EV_PEAK_OIL", ev_cap_raw, f"布油=${brent_cur:.2f}触发国内新能源/LNG重卡需求顶压制")
+    if brent_cur is not None:
+        ev_cap_raw = max(0.0, min(1.2, (brent_cur - 82.0) / 18.0))
+        _set_node("CN_REFINERY_EV_PEAK_OIL", ev_cap_raw, f"{oil_bars[-1][0]} 布油日线 {brent_cur:.2f} 美元，作为油品替代情景参照")
 
     etf_159981_bars = (etf_onshore_kl.get("series") or {}).get("etf_159981", {}).get("bars") or []
     zce_20d = _float_or(_bars_return_pct(etf_159981_bars, 20), 0.0)
@@ -1508,10 +1550,11 @@ def build_commodity_causal_state(
         "g4_hike_probs": g4_probs,
         "g4_avg_hike_prob_pct": None,
         "same_date_us2y_effr_spread_bp": spread_bp,
+        "macro_input_evidence": {**macro_anchors, "vix_live": vix_anchor},
         "tips_coupling": tips_coupling,
         "btc_liquidity_canary": {
             "btc_usd": btc_usd,
-            "btc_20d_ret_pct": round(btc_20d, 2),
+            "btc_20d_ret_pct": round(btc_20d, 2) if btc_20d is not None else None,
             "read_only": True,
             "allocation_pct": 0.0,
             "compliance_rule": "银发〔2026〕42号（境内虚拟货币业务禁令，本项目严格为零敞口，仅作只读全球流动性温度计）",
@@ -1522,11 +1565,12 @@ def build_commodity_causal_state(
         "shfe_energy_rolls": {"sc": sc_roll, "fu": fu_roll, "bu": bu_roll},
         "fx_outlook": {
             "usd_cny_spot": usdcny,
-            "bank_2027_fx_median": fx_2027_med,
-            "expected_fx_drag_1y_pct": round(fx_expected_chg_pct, 2),
+            "bank_2027_fx_median": None,
+            "expected_fx_drag_1y_pct": None,
         },
         "node_raw_intensities": {k: round(v, 4) for k, v in raw_nodes.items()},
         "news_intensities_by_target": news_by_target,
+        "news_intensities_by_horizon": news_by_horizon,
         "directional_news_evidence": {
             "visible_items": len(visible_news),
             "accepted_exposures": directional_evidence,

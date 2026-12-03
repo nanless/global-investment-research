@@ -46,6 +46,7 @@ else:  # pragma: no cover - script-dir top-level import
 from .commodity_state_engine import reconciled_gold_rate_spread
 from .factor_graph import RINGS, saturate_intensity
 from .non_equity_calendar import snapshot_observation_day, upcoming_events
+from .non_equity_macro_evidence import dated_macro_anchors
 from .non_equity_v2 import fit_ou_credit_spread
 
 
@@ -601,13 +602,13 @@ def extract_fixed_income_signals(
     us10y = us_anchor("us_10Y", "us10y_pct", 4.94)
     us30y = us_anchor("us_30Y", "us30y_pct", 5.33)
     dfii10 = us_anchor("tips_10Y", "dfii10_live_pct", 2.79)
-    t10yie = float(_first_not_none(_safe_float(gold_snap.get("t10yie_live_pct")), round(us10y - dfii10, 4)))
+    macro_anchors = dated_macro_anchors(gold_snap, cutoff_cst)
+    observed_t10yie = macro_anchors.get("t10yie_fred_pct", {}).get("value")
+    t10yie = observed_t10yie if observed_t10yie is not None else round(us10y - dfii10, 4)
     effr = float(_first_not_none(_safe_float(gold_snap.get("effr_pct")), _latest_val(rate_series.get("effr")), 3.88))
     sofr = float(_first_not_none(_safe_float(gold_snap.get("sofr_pct")), _latest_val(rate_series.get("sofr")), 3.98))
-    move = float(_first_not_none(_safe_float(gold_snap.get("move_index_close")), 95.3))
-    hy_oas = float(_first_not_none(_safe_float(gold_snap.get("hy_oas_bp")), 377.0))
-    ccc_oas = float(_first_not_none(_safe_float(gold_snap.get("ccc_oas_bp")), 1417.0))
-    coreweave_cds = float(_first_not_none(_safe_float(gold_snap.get("coreweave_cds_bp")), 1314.0))
+    hy_oas = macro_anchors.get("hy_oas_bp", {}).get("value")
+    ccc_oas = macro_anchors.get("ccc_oas_bp", {}).get("value")
     tga_day = snapshot_observation_day(gold_snap, "tga_observation_date", as_of_date)
     rrp_day = snapshot_observation_day(gold_snap, "on_rrp_observation_date", as_of_date)
     auction_day = snapshot_observation_day(gold_snap, "us_7y_auction_observation_date", as_of_date)
@@ -616,10 +617,9 @@ def extract_fixed_income_signals(
     auc_tail = _safe_float(gold_snap.get("us_7y_auction_tail_bp")) if auction_day else None
     auc_btc = _safe_float(gold_snap.get("us_7y_auction_btc")) if auction_day else None
     auc_indirect = _safe_float(gold_snap.get("us_7y_auction_indirects_pct")) if auction_day else None
-    core_pce_yoy = float(_first_not_none(_safe_float(gold_snap.get("us_core_pce_oct_yoy_pct")), 3.3))
-    q3_gdp = float(_first_not_none(_safe_float(gold_snap.get("us_q3_gdp_2nd_pct")), 4.3))
-    claims_k = float(_first_not_none(_safe_float(gold_snap.get("us_initial_claims_k")), 189.0))
-    brent = float(_first_not_none(_safe_float(gold_snap.get("brent_settle_usd")), 95.44))
+    core_pce_yoy = macro_anchors.get("us_core_pce_oct_yoy_pct", {}).get("value")
+    q3_gdp = macro_anchors.get("us_q3_gdp_2nd_pct", {}).get("value")
+    claims_k = macro_anchors.get("us_initial_claims_k", {}).get("value")
     jpy_ref_day = snapshot_observation_day(gold_snap, "usd_jpy_reference_date", as_of_date)
     jpy_ref_source = gold_snap.get("usd_jpy_reference_source")
     usdjpy = None
@@ -632,7 +632,7 @@ def extract_fixed_income_signals(
             reference_value = _safe_float(gold_snap.get("usd_jpy"))
             if reference_value is not None and reference_value > 0:
                 usdjpy = reference_value
-    usdcny = float(_first_not_none(_safe_float(gold_snap.get("usd_cny_1630")), _latest_val(rate_series.get("onshore_close")), 6.6527))
+    usdcny = _first_not_none(_safe_float(gold_snap.get("usd_cny_1630")), _latest_val(rate_series.get("onshore_close")))
     gold_locked = not gold_buy_authorized(
         gold_snap, edition=market_state.get("edition_id"), cutoff=cutoff_cst,
     )
@@ -775,15 +775,14 @@ def extract_fixed_income_signals(
             pair_basis = "sealed_rate_series"
     spread_signal = max(-1.0, min(1.0, (spread_2y_ff_bp - 20.0) / 75.0)) if spread_2y_ff_bp is not None else 0.0
     paired_spread_note = f"{pair_day} {spread_2y_ff_bp:+.0f}bp" if spread_2y_ff_bp is not None else "同日值待核"
-    fed_i = (
-        spread_signal
-        + max(0.0, (core_pce_yoy - 2.5) / 1.8)
-    ) * 0.55
+    inflation_signal = max(0.0, (core_pce_yoy - 2.5) / 1.8) if core_pce_yoy is not None else 0.0
+    fed_i = (spread_signal + inflation_signal) * 0.55
+    pce_note = f"核心PCE {core_pce_yoy:.1f}%" if core_pce_yoy is not None else "核心PCE原始时点待核"
     _add_signal(
         "US_FED_SEP_POLICY_PATH",
         max(-1.5, min(1.8, fed_i)),
         "non_equity_rates+gold/data_snapshot.json" if pair_basis == "sealed_rate_series" else "gold/data_snapshot.json",
-        f"2Y-EFFR={paired_spread_note}，核心PCE {core_pce_yoy:.1f}% / GDP {q3_gdp:.1f}% / 初请{claims_k:.0f}k；议息概率缺可核盘口",
+        f"2Y-EFFR={paired_spread_note}，{pce_note}；议息概率缺可核盘口",
     )
 
     # 8. US_TREASURY_SUPPLY_AUCTION
@@ -810,29 +809,26 @@ def extract_fixed_income_signals(
 
     # 9. US_BREAKEVEN_INFLATION_IMPULSE
     be_i = 0.0
-    if brent > 82.0:
-        be_i += min(0.8, (brent - 82.0) / 22.0)
-    if core_pce_yoy > 2.6:
+    if core_pce_yoy is not None and core_pce_yoy > 2.6:
         be_i += min(0.6, (core_pce_yoy - 2.6) / 1.4)
-    if t10yie > 2.10:
-        be_i += min(0.5, (t10yie - 2.10) / 0.30)
+    be_note = "10年盈亏平衡通胀原始观察待核"
+    if observed_t10yie is not None:
+        be_day = macro_anchors["t10yie_fred_pct"]["observation_date"]
+        be_note = f"{be_day} 10年盈亏平衡通胀 {observed_t10yie:.2f}%"
+        be_i += min(0.5, max(0.0, (observed_t10yie - 2.10) / 0.30))
     _add_signal(
         "US_BREAKEVEN_INFLATION_IMPULSE",
         min(1.5, be_i),
         "gold/data_snapshot.json",
-        f"布伦特原油${brent:.2f}、核心PCE {core_pce_yoy:.1f}%、T10YIE={t10yie:.2f}%推升通胀盈亏平衡预期",
+        f"{be_note}；{pce_note}",
     )
 
     # 10. US_MOVE_CONVEXITY_STRESS
-    move_i = max(0.0, (move - 80.0) / 25.0)
-    if ccc_oas > 1100.0 or coreweave_cds > 800.0:
-        move_i += 0.35
-    _add_signal(
-        "US_MOVE_CONVEXITY_STRESS",
-        min(1.7, move_i),
-        "gold/data_snapshot.json",
-        f"MOVE={move:.1f}（高于80中性线），CCC利差={ccc_oas:.0f}bp / HY利差={hy_oas:.0f}bp / CoreWeave CDS={coreweave_cds:.0f}bp",
-    )
+    if ccc_oas is not None and ccc_oas > 1100.0:
+        _add_signal(
+            "US_MOVE_CONVEXITY_STRESS", 0.35, macro_anchors["ccc_oas_bp"]["source_url"],
+            f"CCC级信用利差 {ccc_oas:.0f} 个基点；利率波动指数与个别发行人 CDS 待核",
+        )
 
     # 11. GLOBAL_FOREIGN_TIC_BOJ_REPAT
     # The ECB reference exchange rate provides context, but does not establish Treasury sales or hedge flows.
@@ -963,10 +959,10 @@ def extract_fixed_income_signals(
             "t10yie_pct": t10yie,
             "effr_pct": effr,
             "sofr_pct": sofr,
-            "move_index": move,
+            "move_index": None,
             "hy_oas_bp": hy_oas,
             "ccc_oas_bp": ccc_oas,
-            "coreweave_cds_bp": coreweave_cds,
+            "coreweave_cds_bp": None,
             "srf_usd_b": None,
             "spread_2y_ff_bp": spread_2y_ff_bp,
             "spread_2y_ff_observation_date": pair_day,
@@ -982,7 +978,8 @@ def extract_fixed_income_signals(
             "core_pce_yoy_pct": core_pce_yoy,
             "q3_gdp_pct": q3_gdp,
             "initial_claims_k": claims_k,
-            "brent_usd": brent,
+            "brent_usd": None,
+            "macro_input_evidence": macro_anchors,
             "usdjpy": usdjpy,
             "usdjpy_reference_date": jpy_ref_day.isoformat() if usdjpy is not None else None,
             "usdjpy_reference_source": jpy_ref_source if usdjpy is not None else None,

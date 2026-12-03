@@ -48,6 +48,7 @@ if __package__ and "." in __package__:
         CENTRAL_BANK_HIKE_KEYS,
         load_non_us_fundamentals_offline,
         parse_prob_midpoint,
+        regional_metric,
         safe_float,
         satellite_cash_shard,
     )
@@ -56,6 +57,7 @@ else:  # pragma: no cover - script-dir top-level import
         CENTRAL_BANK_HIKE_KEYS,
         load_non_us_fundamentals_offline,
         parse_prob_midpoint,
+        regional_metric,
         safe_float,
         satellite_cash_shard,
     )
@@ -882,6 +884,7 @@ def _classify_satellite_news_or_event(
     as_of_date: date,
     *,
     is_scheduled_event: bool,
+    direction_eligible: bool = True,
 ) -> tuple[list[dict[str, Any]], bool]:
     """Map a policy brief or upcoming calendar event onto the 35 Non-US regional nodes.
 
@@ -914,7 +917,7 @@ def _classify_satellite_news_or_event(
         return [], False
     digest = item.get("original_sha256")
     verified_observation = (
-        not is_scheduled_event
+        direction_eligible and not is_scheduled_event
         and status in {"confirmed", "effective"}
         and item.get("source_kind") in {"authority", "issuer", "exchange"}
         and event_record_error(item) is None
@@ -968,7 +971,7 @@ def _classify_satellite_news_or_event(
     def _emit_policy_move(node_id, strength, reason_zh, bucket, targets):
         # A policy announcement can include the word “hike” even when rates were held.
         # Use the numerical surprise and an explicit exposure before assigning a sign.
-        surprise = observed_surprise(item) if verified_observation else None
+        surprise = item.get("surprise", observed_surprise(item)) if verified_observation else None
         actual = item.get("actual")
         rate_unit = actual.get("unit") if isinstance(actual, dict) else None
         directions = {exposure["direction"] for exposure in exposures
@@ -1017,7 +1020,12 @@ def _classify_satellite_news_or_event(
             sign = -0.65 if re.search(r"不及预期|下滑|放缓|miss", text_l) else 0.85
             _emit("JP_SHUNTO_WAGE_CONSUMPTION", sign, "日本薪资与内需再通胀数据直接影响东证内需权重估值", "jp_shunto")
         if re.search(r"pbr|公司治理|回购|交叉持股|buyback|governance", text_l):
-            _emit("JP_TSE_PBR1_GOVERNANCE_BUYBACK", 0.85, "东证公司治理改革与回购潮支撑TOPIX结构性估值重估", "jp_tse_gov")
+            directions = {row["direction"] for row in exposures if row["instrument_id"].removeprefix("idx_") == "TOPIX"}
+            if directions in ({"up"}, {"down"}) and item.get("share_repurchase"):
+                strength = 0.85 if directions == {"up"} else -0.85
+                _emit("JP_TSE_PBR1_GOVERNANCE_BUYBACK", strength, "已核回购事件与东证指数之间的传导", "jp_tse_gov")
+            else:
+                _emit("JP_TSE_PBR1_GOVERNANCE_BUYBACK", 0.55, "治理或回购消息可增加市场波动；等待可量化的指数暴露。", "jp_tse_gov", force_vol_only=True)
 
     # --- Region 2: Europe ---
     if region in ("EU", "UK") or re.search(r"欧洲央行|英国央行|英央行|欧元区|德国|法国|天然气|ttf|oat|债务刹车|ecb|boe|hicp|bund|cac|dax|ftse", text_l):
@@ -1142,8 +1150,8 @@ def build_global_satellite_causal_state(
     """Assemble the complete, deduplicated, strictly causal 35-node Non-US Satellite shock state.
 
     Integrates:
-      - Live range-string parsed central-bank hike odds (BOJ 78.0%, ECB 93.5%, BOE 83.0%, Fed 93.75%)
-      - Live TTF gas (€84.85/MWh > €40 crisis threshold), Brent ($92+ > $85 India CAD threshold)
+      - Central-bank probabilities enter only as explicit scenario inputs.
+      - TTF gas and Brent feed regional energy-price scenarios when present.
       - All nonlinear regime switches (Saudi Regime A vs B, Japan JGB>2.0% & USDJPY>=160,
         EU OAT-Bund>70bp & TTF>€40, India PE>22.5x brake & Brent>$85)
       - Scheduled upcoming calendar catalysts strictly as `vol_only=True` (BOJ 12/18, ECB/BOE 12/17,
@@ -1195,18 +1203,26 @@ def build_global_satellite_causal_state(
     tw_sov = sovereigns.get("tw") or {}
     in_val = idx_vals.get("NSEI") or {}
 
-    jp10y = overrides.get("jp10y_pct", jp_sov.get("jp10y_pct"))
-    jp10y_20d_bp = overrides.get("jp10y_20d_chg_bp", jp_sov.get("jp10y_20d_chg_bp") or 0.0)
-    oat_bund_bp = overrides.get("oat_bund_spread_bp", eu_sov.get("oat_bund_spread_bp"))
-    nifty_pe = overrides.get("nifty_pe", in_val.get("pe"))
+    jp10y = overrides.get("jp10y_pct", regional_metric(jp_sov, "jp10y_pct", as_of_str))
+    jp10y_20d_bp = overrides.get("jp10y_20d_chg_bp", regional_metric(jp_sov, "jp10y_20d_chg_bp", as_of_str))
+    oat_bund_bp = overrides.get("oat_bund_spread_bp", regional_metric(eu_sov, "oat_bund_spread_bp", as_of_str))
+    nifty_pe = overrides.get("nifty_pe", regional_metric(in_val, "pe", as_of_str))
+    cbc_policy = overrides.get("cbc_policy_pct", regional_metric(tw_sov, "cbc_policy_pct", as_of_str, max_age_days=45))
 
     # 1. Classify policy briefs & upcoming scheduled events FIRST (needed for shipping regime detection)
     news_shocks: list[dict[str, Any]] = []
     shipping_news_detected = False
-    for brief in policy_news(policy_cal, as_of_str, extra_news):
-        sh, ship_hit = _classify_satellite_news_or_event(brief, as_of_date, is_scheduled_event=False)
+    signed_news = {(brief.get("event_id"), brief.get("revision"), brief.get("original_sha256")): brief
+                   for brief in policy_news(policy_cal, as_of_str, purpose="direction", evidence_root=repo)}
+    for brief in policy_news(policy_cal, as_of_str):
+        signed = signed_news.get((brief.get("event_id"), brief.get("revision"), brief.get("original_sha256")))
+        sh, ship_hit = _classify_satellite_news_or_event(signed or brief, as_of_date, is_scheduled_event=False,
+                                                        direction_eligible=signed is not None)
         news_shocks.extend(sh)
         shipping_news_detected = shipping_news_detected or ship_hit
+    for brief in policy_news({}, as_of_str, extra_news):
+        sh, _ = _classify_satellite_news_or_event(brief, as_of_date, is_scheduled_event=False, direction_eligible=False)
+        news_shocks.extend(sh)
     for ev in upcoming_events(policy_cal, as_of_str, horizon_days=21):
         sh, _ = _classify_satellite_news_or_event(ev, as_of_date, is_scheduled_event=True)
         news_shocks.extend(sh)
@@ -1278,7 +1294,7 @@ def build_global_satellite_causal_state(
     regime_switches: dict[str, Any] = {
         "saudi_oil_regime": saudi_regime,
         "jp_jgb_disorderly": {
-            "triggered": jp_jgb_disorderly,
+            "triggered": jp_jgb_disorderly if jp10y is not None or jp10y_20d_bp is not None else None,
             "jp10y_pct": jp10y,
             "jp10y_20d_chg_bp": jp10y_20d_bp,
             "topix_boj_beta": -1.15 if jp_jgb_disorderly else -0.55,
@@ -1299,13 +1315,13 @@ def build_global_satellite_causal_state(
             "threshold_zh": "TTF > €40/MWh 触发欧陆工业/化工非线性毛利折价（FTSE因油气权重受冲击最小）",
         },
         "eu_oat_bund_fiscal_stress": {
-            "triggered": eu_oat_bund_stress,
+            "triggered": eu_oat_bund_stress if oat_bund_bp is not None else None,
             "oat_bund_spread_bp": oat_bund_bp,
             "fchi_vs_gdaxi_beta_ratio": round(1.30 / 0.30, 2),
             "threshold_zh": "OAT-Bund 10Y利差 > 70bp 集中冲击法国CAC40/513080（贝塔 -1.30 vs DAX -0.30 / FTSE -0.15）",
         },
         "in_pe_overvaluation_brake": {
-            "triggered": in_pe_overvalued,
+            "triggered": in_pe_overvalued if nifty_pe is not None else None,
             "nifty_pe": nifty_pe,
             "upside_drift_capped_zero": bool(nifty_pe is not None and nifty_pe > 24.0),
             "threshold_zh": "Nifty50 PE > 22.5x 触发1.5倍非线性高估刹车；>24.0x封顶正漂移为0%",
@@ -1406,16 +1422,6 @@ def build_global_satellite_causal_state(
                 "jp_mof_vol",
                 vol_only=True,
             )
-
-    # Structural TSE PBR<1 governance tailwind (persistent mild structural impulse)
-    _emit_q(
-        "JP_TSE_PBR1_GOVERNANCE_BUYBACK",
-        0.55,
-        "quant:jp_tse_reform",
-        "东证PBR<1公司治理改革与创纪录回购支撑",
-        "交叉持股解绑与约1.95%回购率持续托举TOPIX公平PB中枢",
-        "jp_tse_gov",
-    )
 
     sox_20d = _series_return_pct(series, "idx_SOX", 20)
     twii_20d = _series_return_pct(series, "idx_TWII", 20)
@@ -1547,32 +1553,17 @@ def build_global_satellite_causal_state(
             "隔夜SOX强传导至台积电与台湾AI服务器ODM链",
             "tw_sox",
         )
-    if sofr is not None and tw_sov.get("cbc_policy_pct") is not None:
-        tw_swap_spread = sofr - float(tw_sov["cbc_policy_pct"])
+    if sofr is not None and cbc_policy is not None:
+        tw_swap_spread = sofr - cbc_policy
         if tw_swap_spread > 1.5:
             _emit_q(
                 "TW_TWD_LIFER_FX_HEDGE",
                 min(1.1, (tw_swap_spread - 1.2) / 2.2),
                 "quant:tw_lifer_hedge",
                 f"美台短端利差 {tw_swap_spread:.2f}% 推升台湾寿险美债避险成本",
-                f"SOFR {sofr:.2f}% vs 台湾央行 {tw_sov['cbc_policy_pct']:.2f}%，挤压寿险汇兑利差",
+                f"SOFR {sofr:.2f}% vs 台湾央行 {cbc_policy:.2f}%，挤压寿险汇兑利差",
                 "tw_lifer",
             )
-    # C1: Static Taiwan Strait +2.0% geopolitical ERP baseline is owned exclusively by TWII base_mispricing;
-    # `TW_STRAIT_GEOPOLITICAL_ERP` fires ONLY on active escalation news, hearings, or TSM ADR compression (<5%)!
-    tsm_adr = (idx_vals.get("TWII") or {}).get("tsm_adr_premium")
-    if isinstance(tsm_adr, dict):
-        adr_prem = safe_float(tsm_adr.get("adr_premium_pct"))
-        if adr_prem is not None and adr_prem < 5.0:
-            _emit_q(
-                "TW_STRAIT_GEOPOLITICAL_ERP",
-                min(1.4, (5.0 - adr_prem) / 5.0 + 0.35),
-                "quant:tw_tsm_adr_compression",
-                f"TSM美股ADR溢价收窄至 {adr_prem:+.2f}%（<5%外资避险信号）",
-                "离岸ADR溢价压缩提示外资减配或台海风险溢价阶段升温",
-                "tw_geo_adr",
-            )
-
     # --- 3.5 India quant signals ---
     if brent_usd is not None and brent_usd > 85.0:
         in_oil_i = min(1.6, (brent_usd - 85.0) / 10.0)

@@ -86,6 +86,7 @@ REQUIRED_NONEMPTY_FILES: tuple[str, ...] = (
     "equity-research.html",
     "equity-accuracy.html",
     "non-equity-research.html",
+    "asset-news.html",
     "archive.html",
     "reports/gold.html",
     "reports/a-share.html",
@@ -551,6 +552,7 @@ CORE_HUB_H1_PAGES: frozenset[str] = frozenset(
         "equity-research.html",
         "equity-accuracy.html",
         "non-equity-research.html",
+        "asset-news.html",
     }
 )
 
@@ -1393,7 +1395,7 @@ def _check_published_policy_links(
 def _check_published_inventory(
     site_dir: Path, docs: dict[str, ParsedHtml], market_state: dict, gold: dict, errors: list[str],
 ) -> None:
-    from build_site import _align_screener_quotes, _edition_gold_buy_allowed, screener_facts
+    from build_site import _align_screener_quotes, _edition_gold_buy_allowed, asset_evidence, screener_facts
 
     inputs = REPO_ROOT / "equity" / "state"
     checks = (
@@ -1458,7 +1460,7 @@ def _check_published_inventory(
                              if entry["field"] not in {"premium_note", "action_role"}]
                 for field in ("rating_status", "rating_label", "rating_day", "rating_premium_pct", "rating_sources",
                               "rating_detail", "premium_status", "premium_note", "action_role",
-                              "execution_status", "execution_note", "execution_source_url"):
+                              "execution_status", "execution_note", "execution_source_url", "fund_assessment"):
                     if row.get(field) != fund_ratings[key].get(field):
                         errors.append(f"[S6] {page}: current fund assessment {field} differs from evidence for {code}")
             if current.get("evidence") != citations:
@@ -1474,10 +1476,12 @@ def _check_published_inventory(
         if is_stock:
             quoted = [dict(row) for row in stock_rows]
             _align_screener_quotes(quoted, manifest, cutoff, calendar)
-            screener_facts.apply(quoted, *screener_facts.read_inputs(REPO_ROOT, market_state["edition_id"], cutoff, calendar_overrides=calendar))
+            prices, filings, window = screener_facts.read_inputs(REPO_ROOT, market_state["edition_id"], cutoff, calendar_overrides=calendar)
+            screener_facts.apply(quoted, prices, filings, window)
+            asset_evidence.company_disclosures(quoted, filings, window)
             quote_fields = ("price", "price_num", "price_updated_at", "price_source", "pe_num", "valuation", "annual_source", "summary",
                             "research_benchmark", "disclosure_window", "disclosure_status", "disclosure_summary", "issuer_quote_source", "price_note",
-                            "rating_status", "rating_label", "rating_day", "rating_detail", "color", "action_label")
+                            "rating_status", "rating_label", "rating_day", "rating_detail", "color", "action_label", "company_disclosures")
             for row, expected in zip(stock_rows, quoted):
                 if mismatches := [field for field in quote_fields if row.get(field) != expected.get(field)]:
                     errors.append(f"[S6] {page}: current quote or assessment for {row['code']} differs in {', '.join(mismatches)}")

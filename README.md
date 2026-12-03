@@ -31,6 +31,7 @@
 | **9. 股票与行业研究** | [equity-research.html](https://nanless.github.io/global-investment-research/equity-research.html) | 比较三地行业分化、公司证据和首发判断，查看每项观察的日期。 |
 | **10. 股票预测检验** | [equity-accuracy.html](https://nanless.github.io/global-investment-research/equity-accuracy.html) | 按市场、行业和期限比较模型与简单基准，核对误差、适用范围和事前样本。 |
 | **11. 非股票资产研究** | [non-equity-research.html](https://nanless.github.io/global-investment-research/non-equity-research.html) | 查看金价、利率、汇率、基金和个人产品各自的报价、净值或合同口径。 |
+| **12. 标的、新闻与数据覆盖** | [asset-news.html](https://nanless.github.io/global-investment-research/asset-news.html) | 按名称或代码查看当班登记、新闻查询、逐标的资料和缺口，查各类资产的传导和预测依据。 |
 
 ---
 
@@ -56,6 +57,8 @@
 ---
 
 ## 全景资产覆盖矩阵 · Multi-Asset Coverage Matrix
+
+逐标的身份、来源、新闻传导和实际模型范围见[资产与新闻覆盖对照表](docs/ASSET_NEWS_MATRIX.md)。股票详情分别核对公司公告、经营、市场风险和同业估值。基金详情分别核对底层基准、持仓、同日净值、成交、费用、申赎和产品公告。预测结果按各自的目标、期限和已结算样本报告。
 
 | 资产板块 | 实时覆盖规模 | 结构与呈现口径 | 权威数据底座（SSOT） |
 | :--- | :--- | :--- | :--- |

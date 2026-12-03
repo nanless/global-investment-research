@@ -52,6 +52,7 @@ else:
     from quote_sessions import CASH_QUOTE_SESSIONS, INDEX_QUOTE_MARKETS, closing_quote_available, valid_iso_date
 
 JAPAN_MOF_JGB_CSV_URL = "https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv"
+JAPAN_MOF_JGB_HISTORY_URL = "https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/historical/jgbcme_all.csv"
 ECB_AAA_10Y_CSV_URL = (
     "https://data-api.ecb.europa.eu/service/data/YC/"
     "B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y?format=csvdata&lastNObservations=45"
@@ -224,6 +225,51 @@ def safe_float(val: Any) -> float | None:
         except ValueError:
             return None
     return None
+
+
+def regional_metric(source, key, cutoff, *, max_age_days=4):
+    """Return a dated regional metric with an eligible scheme, publisher and actual receipt."""
+    from urllib.parse import urlsplit
+
+    allowed_hosts = {
+        "jp10y_pct": {"www.mof.go.jp"}, "jp10y_20d_chg_bp": {"www.mof.go.jp"},
+        "pe": {"www.niftyindices.com"}, "pb": {"www.niftyindices.com"},
+        "div_yield_pct": {"www.niftyindices.com"}, "india_vix": {"www.niftyindices.com"},
+        "oat_bund_spread_bp": {"data-api.ecb.europa.eu"}, "cbc_policy_pct": {"www.cbc.gov.tw"},
+        "buyback_yield_pct": {"www.jpx.co.jp"},
+    }
+    metadata = (source.get("field_evidence") or {}).get(key)
+    if not isinstance(metadata, dict):
+        return None
+    try:
+        value = safe_float(source.get(key))
+        seen = datetime.fromisoformat(metadata["received_at"])
+        stamp = datetime.fromisoformat(str(cutoff))
+        day = date.fromisoformat(metadata["as_of"])
+        origin = urlsplit(metadata["source"])
+        if not (value is not None and origin.scheme == "https" and origin.netloc in allowed_hosts[key]
+                and re.fullmatch(r"(?!0{64})[a-f0-9]{64}", metadata["source_sha256"])
+                and seen.utcoffset() is not None and stamp.utcoffset() is not None and seen <= stamp):
+            return None
+        if origin.netloc == "www.niftyindices.com" and (
+            metadata["source"] != INDIA_NSE_SNAPSHOT_URL_TMPL.format(ddmmyyyy=day.strftime("%d%m%Y"))
+            or not closing_quote_available(day.isoformat(), "in-stock", seen.isoformat())
+        ):
+            return None
+        if origin.netloc == "www.mof.go.jp" and metadata["source"] not in {JAPAN_MOF_JGB_CSV_URL, JAPAN_MOF_JGB_HISTORY_URL}:
+            return None
+        if not day <= seen.astimezone(ZoneInfo("Asia/Shanghai")).date():
+            return None
+        age = (stamp.astimezone(ZoneInfo("Asia/Shanghai")).date() - day).days
+        return value if 0 <= age <= max_age_days else None
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _live_field_evidence(feed):
+    receipt = feed.get("receipt") or {}
+    return {"source": receipt.get("url"), "as_of": feed.get("as_of_date"),
+            "received_at": receipt.get("received_at"), "source_sha256": receipt.get("source_sha256")}
 
 
 def parse_prob_midpoint(val: Any) -> float | None:
@@ -521,7 +567,7 @@ def parse_japan_mof_jgb_csv(csv_text: str) -> dict[str, Any]:
         raise ValueError("Unable to locate MOF JGB CSV header containing Date and 10Y")
 
     reader = csv.DictReader(io.StringIO("\n".join(lines[header_idx:])))
-    rows: list[dict[str, Any]] = []
+    rows: dict[str, dict[str, Any]] = {}
     for rec in reader:
         raw_dt = (rec.get("Date") or "").strip()
         jp10y = safe_float(rec.get("10Y"))
@@ -533,22 +579,19 @@ def parse_japan_mof_jgb_csv(csv_text: str) -> dict[str, Any]:
             iso_dt = f"{int(parts[0]):04d}-{int(parts[1]):02d}-{int(parts[2]):02d}"
         else:
             iso_dt = raw_dt
-        rows.append(
-            {
-                "date": iso_dt,
-                "jp2y_pct": safe_float(rec.get("2Y")),
-                "jp10y_pct": jp10y,
-                "jp30y_pct": safe_float(rec.get("30Y")),
-            }
-        )
+        if not valid_iso_date(iso_dt) or iso_dt in rows:
+            continue
+        rows[iso_dt] = {
+            "date": iso_dt, "jp2y_pct": safe_float(rec.get("2Y")), "jp10y_pct": jp10y,
+            "jp30y_pct": safe_float(rec.get("30Y")),
+        }
 
     if not rows:
         raise ValueError("No valid JGB yield observations found in MOF CSV")
 
-    rows.sort(key=lambda r: r["date"])
-    latest = rows[-1]
-    prev_20 = rows[-21] if len(rows) >= 21 else rows[0]
-    jp10_20d_bp = round((latest["jp10y_pct"] - prev_20["jp10y_pct"]) * 100.0, 1)
+    days = sorted(rows)
+    latest = rows[days[-1]]
+    jp10_20d_bp = round((latest["jp10y_pct"] - rows[days[-21]]["jp10y_pct"]) * 100.0, 1) if len(days) >= 21 else None
     slope_bp = (
         round((latest["jp30y_pct"] - latest["jp2y_pct"]) * 100.0, 1)
         if (latest["jp30y_pct"] is not None and latest["jp2y_pct"] is not None)
@@ -568,20 +611,30 @@ def parse_japan_mof_jgb_csv(csv_text: str) -> dict[str, Any]:
 
 
 def fetch_japan_mof_jgb_live(*, timeout: int = 15) -> dict[str, Any]:
-    """Fetch daily JP2Y / JP10Y / JP30Y curve directly from Japan MOF (`jgbcme.csv`)."""
-    try:
-        raw, receipt = http.fetch_bytes(JAPAN_MOF_JGB_CSV_URL, timeout=timeout, retries=2)
-        text = raw.decode("utf-8-sig", errors="replace")
-        parsed = parse_japan_mof_jgb_csv(text)
-        parsed["receipt"] = receipt.as_dict()
-        return parsed
-    except Exception as exc:  # noqa: BLE001
-        return {
-            "status": "error",
-            "source": "japan_mof_jgbcme_csv",
-            "url": JAPAN_MOF_JGB_CSV_URL,
-            "error": str(exc)[:180],
-        }
+    """Fetch the dated JGB curve and compute its 20-observation move when the official history is available."""
+    errors = []
+    feeds = []
+    for url in (JAPAN_MOF_JGB_CSV_URL, JAPAN_MOF_JGB_HISTORY_URL):
+        try:
+            raw, receipt = http.fetch_bytes(url, timeout=timeout, retries=1)
+            text = raw.decode("utf-8-sig", errors="replace")
+            parsed = parse_japan_mof_jgb_csv(text)
+            parsed["receipt"] = receipt.as_dict()
+            feeds.append(parsed)
+        except (OSError, ValueError) as exc:
+            errors.append(str(exc)[:180])
+    if not feeds:
+        return {"status": "error", "source": "japan_mof_jgbcme_csv", "url": JAPAN_MOF_JGB_CSV_URL, "errors": errors}
+    latest = max(feeds, key=lambda row: row["as_of_date"])
+    moves = [row for row in feeds if row["jp10y_20d_chg_bp"] is not None]
+    move = max(moves, key=lambda row: row["as_of_date"], default=None)
+    return {
+        **latest,
+        "jp10y_20d_chg_bp": move["jp10y_20d_chg_bp"] if move else None,
+        "move_evidence": _live_field_evidence(move) if move else None,
+        "receipts": [row["receipt"] for row in feeds],
+        "errors": errors,
+    }
 
 
 def parse_ecb_aaa_10y_csv(csv_text: str) -> dict[str, Any]:
@@ -695,6 +748,7 @@ def parse_india_nse_snapshot_csv(csv_text: str) -> dict[str, Any]:
     nifty: dict[str, Any] | None = None
     india_vix: float | None = None
     india_vix_chg: float | None = None
+    vix_day: str | None = None
     as_of_raw: str | None = None
 
     for rec in reader:
@@ -705,6 +759,8 @@ def parse_india_nse_snapshot_csv(csv_text: str) -> dict[str, Any]:
         if not name_l:
             continue
         if name_l == "nifty 50":
+            if nifty is not None:
+                raise ValueError("Nifty 50 日快照包含重复行")
             as_of_raw = str(norm.get("index date") or "")
             nifty = {
                 "index_name": name,
@@ -716,6 +772,9 @@ def parse_india_nse_snapshot_csv(csv_text: str) -> dict[str, Any]:
                 "div_yield_pct": safe_float(norm.get("div yield")),
             }
         elif name_l == "india vix":
+            if vix_day is not None:
+                raise ValueError("India VIX 日快照包含重复行")
+            vix_day = str(norm.get("index date") or "")
             india_vix = safe_float(norm.get("closing index value"))
             india_vix_chg = safe_float(norm.get("change(%)"))
 
@@ -731,8 +790,8 @@ def parse_india_nse_snapshot_csv(csv_text: str) -> dict[str, Any]:
         "pb": nifty["pb"],
         "div_yield_pct": nifty["div_yield_pct"],
         "close": nifty["close"],
-        "india_vix": india_vix,
-        "india_vix_chg_pct": india_vix_chg,
+        "india_vix": india_vix if vix_day == as_of_raw else None,
+        "india_vix_chg_pct": india_vix_chg if vix_day == as_of_raw else None,
     }
 
 
@@ -755,6 +814,11 @@ def fetch_india_nse_snapshot_live(
             raw, receipt = http.fetch_bytes(url, timeout=timeout, retries=1)
             text = raw.decode("utf-8-sig", errors="replace")
             parsed = parse_india_nse_snapshot_csv(text)
+            observed = next((parsed["as_of_date"] for pattern in ("%d-%m-%Y", "%d-%b-%Y", "%d/%m/%Y", "%Y-%m-%d")
+                             if dt.strftime(pattern).casefold() == str(parsed["as_of_date"]).casefold()), None)
+            if observed is None:
+                raise ValueError("NSE 日报内容的估值日期与请求日不符")
+            parsed["as_of_date"] = dt.isoformat()
             parsed["url"] = url
             parsed["receipt"] = receipt.as_dict()
             return parsed
@@ -1049,17 +1113,24 @@ def load_non_us_fundamentals_offline(
             cached = json.loads(cache_path.read_text(encoding="utf-8"))
             if isinstance(cached, dict):
                 for reg_k, reg_v in (cached.get("sovereigns") or {}).items():
-                    if reg_k in sovereigns and isinstance(reg_v, dict):
-                        sovereigns[reg_k].update(reg_v)
-                        sovereigns[reg_k].setdefault("source", "cached_official_snapshot")
-                        if sovereigns[reg_k]["source"] == "baseline_anchor_offline":
-                            sovereigns[reg_k]["source"] = "cached_official_snapshot"
+                    if reg_k not in sovereigns or not isinstance(reg_v, dict):
+                        continue
+                    for field in reg_v.get("field_evidence") or {}:
+                        window = 45 if field == "cbc_policy_pct" else 4
+                        if (observed := regional_metric(reg_v, field, as_of_cst, max_age_days=window)) is None:
+                            continue
+                        sovereigns[reg_k][field] = observed
+                        sovereigns[reg_k].setdefault("field_evidence", {})[field] = reg_v["field_evidence"][field]
                         cache_loaded = True
                 for idx_k, idx_v in (cached.get("index_valuations") or {}).items():
-                    if idx_k in index_vals and isinstance(idx_v, dict):
-                        index_vals[idx_k].update(idx_v)
-                        if index_vals[idx_k].get("source") in (None, "baseline_anchor_offline"):
-                            index_vals[idx_k]["source"] = "cached_official_snapshot"
+                    if idx_k not in index_vals or not isinstance(idx_v, dict):
+                        continue
+                    for field in idx_v.get("field_evidence") or {}:
+                        window = 120 if field == "buyback_yield_pct" else 4
+                        if (observed := regional_metric(idx_v, field, as_of_cst, max_age_days=window)) is None:
+                            continue
+                        index_vals[idx_k][field] = observed
+                        index_vals[idx_k].setdefault("field_evidence", {})[field] = idx_v["field_evidence"][field]
                         cache_loaded = True
         except (OSError, ValueError):
             cache_loaded = False
@@ -1079,22 +1150,21 @@ def load_non_us_fundamentals_offline(
             for fld in ("jp2y_pct", "jp10y_pct", "jp30y_pct", "jp10y_20d_chg_bp"):
                 if mof.get(fld) is not None:
                     sovereigns["jp"][fld] = mof[fld]
-                    sovereigns["jp"].setdefault("field_evidence", {})[fld] = {
-                        "source": mof.get("url") or mof.get("source"), "as_of": mof.get("as_of_date")
-                    }
+                    evidence = mof.get("move_evidence") if fld == "jp10y_20d_chg_bp" else _live_field_evidence(mof)
+                    if evidence:
+                        sovereigns["jp"].setdefault("field_evidence", {})[fld] = evidence
             sovereigns["jp"]["source"] = "japan_mof_jgbcme_csv"
             sovereigns["jp"]["as_of_date"] = mof.get("as_of_date")
 
         ecb_eu = fetch_ecb_and_eu_sovereigns_live(timeout=timeout)
         live_fetch_receipts["ecb_eu"] = ecb_eu
-        if ecb_eu.get("status") == "ok":
-            for fld in ("de10y_pct", "fr10y_pct", "uk10y_pct", "it10y_pct", "ea_aaa_10y_pct"):
-                if ecb_eu.get(fld) is not None:
-                    sovereigns["eu"][fld] = ecb_eu[fld]
-                    sovereigns["eu"].setdefault("field_evidence", {})[fld] = {
-                        "source": ecb_eu.get("url") or ecb_eu.get("source"), "as_of": ecb_eu.get("as_of_date")
-                    }
-            sovereigns["eu"]["source"] = "ecb_and_cnbc_eu_live"
+        ecbrate = ecb_eu.get("ea_aaa_10y_pct")
+        ecb_receipt = next((item for item in ecb_eu.get("receipts", ()) if item["url"] == ECB_AAA_10Y_CSV_URL), None)
+        if ecbrate is not None and ecb_receipt:
+            sovereigns["eu"]["ea_aaa_10y_pct"] = ecbrate
+            sovereigns["eu"].setdefault("field_evidence", {})["ea_aaa_10y_pct"] = _live_field_evidence({
+                **ecb_eu, "receipt": ecb_receipt,
+            })
 
         nse = fetch_india_nse_snapshot_live(as_of_date=as_of_dt, timeout=timeout)
         live_fetch_receipts["india_nse"] = nse
@@ -1102,9 +1172,7 @@ def load_non_us_fundamentals_offline(
             for fld in ("pe", "pb", "div_yield_pct", "india_vix"):
                 if nse.get(fld) is not None:
                     index_vals["NSEI"][fld] = nse[fld]
-                    index_vals["NSEI"].setdefault("field_evidence", {})[fld] = {
-                        "source": nse.get("url") or nse.get("source"), "as_of": nse.get("as_of_date")
-                    }
+                    index_vals["NSEI"].setdefault("field_evidence", {})[fld] = _live_field_evidence(nse)
             index_vals["NSEI"]["source"] = "india_nse_daily_snapshot_csv"
             index_vals["NSEI"]["as_of_date"] = nse.get("as_of_date")
 
@@ -1112,21 +1180,11 @@ def load_non_us_fundamentals_offline(
         live_fetch_receipts["taiwan_twse"] = twse
         if twse.get("status") == "ok":
             if twse.get("market_median_pe") is not None:
-                index_vals["TWII"]["ex_tsmc_fwd_pe"] = twse["market_median_pe"]
-                index_vals["TWII"].setdefault("field_evidence", {})["ex_tsmc_fwd_pe"] = {
-                    "source": twse.get("source"), "as_of": twse.get("as_of_date")
-                }
+                index_vals["TWII"]["listed_market_median_trailing_pe_reference"] = twse["market_median_pe"]
             if twse.get("market_median_dy_pct") is not None:
-                index_vals["TWII"]["div_yield_pct"] = twse["market_median_dy_pct"]
-                index_vals["TWII"].setdefault("field_evidence", {})["div_yield_pct"] = {
-                    "source": twse.get("source"), "as_of": twse.get("as_of_date")
-                }
+                index_vals["TWII"]["listed_market_median_dividend_yield_reference"] = twse["market_median_dy_pct"]
             if twse.get("tsm_adr_premium") is not None:
-                index_vals["TWII"]["tsm_adr_premium"] = twse["tsm_adr_premium"]
-                index_vals["TWII"].setdefault("field_evidence", {})["tsm_adr_premium"] = {
-                    "source": twse.get("source"), "as_of": twse.get("as_of_date")
-                }
-            index_vals["TWII"]["source"] = "twse_bwibbu_live"
+                index_vals["TWII"]["unsynchronised_tsm_adr_reference"] = twse["tsm_adr_premium"]
 
     # Compute derived EU sovereign spreads (OAT-Bund & BTP-Bund)
     eu_spreads = compute_eu_sovereign_spreads(
@@ -1135,7 +1193,9 @@ def load_non_us_fundamentals_offline(
         sovereigns["eu"].get("uk10y_pct"),
         sovereigns["eu"].get("it10y_pct"),
     )
-    sovereigns["eu"].update(eu_spreads)
+    for field, value in eu_spreads.items():
+        if field not in (sovereigns["eu"].get("field_evidence") or {}):
+            sovereigns["eu"][field] = value
 
     uses_offline_baseline = any(
         str(v.get("source") or "") == "baseline_anchor_offline"

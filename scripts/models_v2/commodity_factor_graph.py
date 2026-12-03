@@ -38,6 +38,7 @@ Zero third-party runtime dependencies (Python 3.12 stdlib only).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import chain
 import math
 from typing import Any
 
@@ -1113,6 +1114,7 @@ def propagate_commodity_impulses(
     *,
     target_id: str | None = None,
     target_price_impulses: dict[str, float] | None = None,
+    target_price_impulses_by_horizon: dict[int, dict[str, float]] | None = None,
     vol_only_intensities: dict[str, float] | None = None,
     direct_shocks: list[dict[str, Any]] | None = None,
     max_val_pct: float = 18.0,
@@ -1138,6 +1140,7 @@ def propagate_commodity_impulses(
     raw_haircut = 0.0
     drift_5d = 0.0
     drift_20d = 0.0
+    drift_for_60d = 0.0
     pos_vol_sq = 0.0
     neg_vol_sum = 0.0
     tail_skew = 0.0
@@ -1184,7 +1187,9 @@ def propagate_commodity_impulses(
 
     # The named-exposure input expresses target price direction. Other inputs express factor direction.
     target_price_impulses = target_price_impulses or {}
-    for nid, raw_i in {**node_intensities, **target_price_impulses}.items():
+    baseline_impulses = ((nid, value, False) for nid, value in node_intensities.items())
+    price_impulses = ((nid, value, True) for nid, value in target_price_impulses.items())
+    for nid, raw_i, declared_price_direction in chain(baseline_impulses, price_impulses):
         node = _lookup_node(nid)
         if node is None or abs(raw_i) < 1e-6:
             continue
@@ -1193,7 +1198,6 @@ def propagate_commodity_impulses(
             continue
 
         intensity = saturate_intensity(float(raw_i), node.saturation_cap)
-        declared_price_direction = nid in target_price_impulses
         if declared_price_direction:
             beta = abs(beta)
         elif intensity > 0 and target_id and target_id in node.positive_intensity_beta_overrides:
@@ -1205,7 +1209,16 @@ def propagate_commodity_impulses(
         dv = signed * (abs(node.unit_val_pct) if declared_price_direction else node.unit_val_pct)
         d5 = signed * (abs(node.unit_drift_5d_pct) if declared_price_direction else node.unit_drift_5d_pct)
         d20 = signed * (abs(node.unit_drift_20d_pct) if declared_price_direction else node.unit_drift_20d_pct)
-        dvol = _accum_vol(node, intensity, beta, vol_only=declared_price_direction)
+        d60_input = d20
+        if declared_price_direction and target_price_impulses_by_horizon is not None:
+            def signed_for(horizon):
+                value = target_price_impulses_by_horizon.get(horizon, {}).get(nid, 0.0)
+                return saturate_intensity(value, node.saturation_cap) * beta
+
+            d5 = signed_for(5) * abs(node.unit_drift_5d_pct)
+            d20 = signed_for(20) * abs(node.unit_drift_20d_pct)
+            d60_input = signed_for(60) * abs(node.unit_drift_20d_pct)
+        dvol = 0.0 if declared_price_direction else _accum_vol(node, intensity, beta)
         raw_dskew = 0.0 if declared_price_direction else signed * node.unit_tail_skew
         if node.is_stress_node and intensity > 0 and beta < 0 and raw_dskew > 0:
             dskew = min(0.08, raw_dskew * 0.35)
@@ -1219,6 +1232,7 @@ def propagate_commodity_impulses(
 
         drift_5d += d5
         drift_20d += d20
+        drift_for_60d += d60_input
         tail_skew += dskew
         _add_ring(node.ring, dv if node.leg in ("macro", "micro_carry") else 0.0, 0.0, d5, d20)
 
@@ -1312,6 +1326,7 @@ def propagate_commodity_impulses(
         raw_haircut += dh
         drift_5d += d5
         drift_20d += d20
+        drift_for_60d += d20
         tail_skew += dskew
         _add_ring(node.ring, dv if node.leg in ("macro", "micro_carry") else 0.0, dh, d5, d20)
 
@@ -1394,6 +1409,7 @@ def propagate_commodity_impulses(
         "sat_ratio": round(sat_ratio, 4),
         "drift_5d_pct": round(drift_5d_clamped, 2),
         "drift_20d_pct": round(drift_20d_clamped, 2),
+        "drift_60d_pct": round(saturate_intensity(drift_for_60d, max_drift_20d_pct), 2) * 1.45,
         "vol_multiplier": round(vol_multiplier, 3),
         "tail_skew": round(tail_skew_clamped, 3),
         "by_ring": by_ring_out,

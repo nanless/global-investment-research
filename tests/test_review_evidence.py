@@ -184,7 +184,7 @@ class ReviewEvidenceTest(unittest.TestCase):
         return patch_state_dbs.inspect_state_dbs(self.root, "review-candidate")
 
     def write_news_seal(self, state, *, collection=None):
-        from research_edition_fixture import bind_empty_research
+        from tests.research_edition_fixture import bind_empty_research
 
         bind_empty_research(self.root, state)
         directory = edition_research.DIRECTORY / self.edition

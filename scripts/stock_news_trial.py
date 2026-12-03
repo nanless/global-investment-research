@@ -71,16 +71,29 @@ STRICT_US_FIXED_PROTOCOL = {
 }
 
 
-def protocol_for_clock(clock_version, *, frozen=False):
+MATERIAL_CUTOVER = event_evidence.cutoff_time("2026-12-04T00:00:00+08:00")
+
+
+def requires_material(registered_at):
+    return registered_at >= MATERIAL_CUTOVER
+
+
+def protocol_for_clock(clock_version, *, frozen=False, material=False):
+    if material:
+        base = STRICT_US_FIXED_PROTOCOL if clock_version == equity_trial_clock.STRICT_US_CLOCK_VERSION else FIXED_PROTOCOL
+        return {**base, "version": base["version"].replace("-v2", "-material-v3"),
+                "news_evidence": "visible primary source bytes, active effect and separately verified surprise"}
     if clock_version == equity_trial_clock.STRICT_US_CLOCK_VERSION:
         return STRICT_US_FIXED_PROTOCOL if frozen else STRICT_US_PROTOCOL
     return FIXED_PROTOCOL if frozen else PROTOCOL
 
 
-def eligible_events(calendar, timestamp):
+def eligible_events(calendar, timestamp, *, require_material=None, material_reader=None):
     cutoff = event_evidence.cutoff_time(timestamp)
     first = cutoff - timedelta(hours=PROTOCOL["news_window_hours"])
-    records = event_evidence.policy_news({"event_records": calendar.get("event_records", [])}, timestamp)
+    strict = requires_material(cutoff) if require_material is None else require_material
+    records = event_evidence.policy_news({"event_records": calendar.get("event_records", [])}, timestamp,
+        purpose="direction" if strict else "context", material_reader=material_reader)
     return sorted((r for r in records if r.get("source_kind") in {"authority", "issuer", "exchange"}
                    and r.get("status") in {"confirmed", "effective"}
                    and first <= event_evidence.cutoff_time(r["published_at"]) <= cutoff),
@@ -176,7 +189,11 @@ def report(batches, packets):
     protocols = {}
 
     def registered_protocol(batch):
-        expected = protocol_for_clock(batch.get("clock_version", 1), frozen=batch.get("evidence_version") == 2)
+        material = "material_sha256" in batch.get("experiment", {})
+        if batch.get("issued_at") and requires_material(event_evidence.cutoff_time(batch["issued_at"])) != material:
+            return None
+        expected = protocol_for_clock(batch.get("clock_version", 1), frozen=batch.get("evidence_version") == 2,
+                                      material=material)
         return expected if batch.get("experiment", {}).get("protocol") == expected else None
 
     def has_registered_protocol(batch):
@@ -352,9 +369,9 @@ def report(batches, packets):
             "regimes": regimes, "lower_bounds": bounds, "event_matched_outcomes": sum(r[2] for rows in dates.values() for r in rows),
             **({"protocol_version": protocol_version, "planned_non_overlapping_dates": len(planned),
                 "planned_holdout_dates": len(holdout), "holdout_pending_rows": held_pending}
-               if protocol in (FIXED_PROTOCOL, STRICT_US_FIXED_PROTOCOL) else {}),
+               if protocol in (FIXED_PROTOCOL, STRICT_US_FIXED_PROTOCOL) or "news_evidence" in protocol else {}),
             "status": "前瞻已验证" if (
-                horizon == 5 and held_excluded == 0 and drawdowns is not None
+                "news_evidence" not in protocol and horizon == 5 and held_excluded == 0 and drawdowns is not None
                 and drawdowns[0] - drawdowns[1] <= PROTOCOL["maximum_excess_drawdown"]
                 and bounds.get("brier_gain", 0) > minimum
                 and all(bounds.get(k, 0) > 0 for k in ("net_gain", "shuffled", "reversed"))
@@ -363,6 +380,8 @@ def report(batches, packets):
     return {
         "protocol": PROTOCOL,
         "groups": groups,
+        **({"material_protocols": {p["version"]: p for p in protocols.values() if "news_evidence" in p}}
+           if any("news_evidence" in p for p in protocols.values()) else {}),
         **({"strict_us_protocol": STRICT_US_PROTOCOL} if split_us else {}),
         **({"fixed_protocol": FIXED_PROTOCOL, "strict_us_fixed_protocol": STRICT_US_FIXED_PROTOCOL}
            if any(p in (FIXED_PROTOCOL, STRICT_US_FIXED_PROTOCOL) for p in protocols.values()) else {}),

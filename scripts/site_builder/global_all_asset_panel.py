@@ -18,8 +18,19 @@ Strict zero-dependency pure-HTML rendering obeying every portal gate:
 from __future__ import annotations
 
 import html as _html
+from datetime import datetime
+from math import isclose, isfinite
 import re
 from typing import Any
+
+if __package__ and "." in __package__:
+    from ..gir_core.time_cst import CST, parse_iso_aware
+    from ..quote_sessions import valid_iso_date
+    from ..source_links import is_https_source
+else:
+    from gir_core.time_cst import CST, parse_iso_aware
+    from quote_sessions import valid_iso_date
+    from source_links import is_https_source
 
 
 _INTERNAL_SCRUB_RE = re.compile(
@@ -359,6 +370,13 @@ def _render_us_pane(us: dict[str, Any] | None) -> str:
         if e.get("us_estate_tax_flag"):
             tags.append("美籍遗产税提示")
         tag_html = f'<div class="causal-caveat">{_esc(" · ".join(tags))}</div>' if tags else ""
+        annual = _fmt_signed(e.get("effective_expected_return_1y_pct"))
+        breakdown = e.get("return_1y_breakdown")
+        underlying = _fmt_signed(breakdown.get("underlying_1y_ret_pct")) if isinstance(breakdown, dict) else "待核"
+        annual_basis = (
+            f'<div class="sec-sub">底层回报假设 {underlying}</div>'
+            if annual != "待核" and underlying != "待核" else ""
+        )
         q = _clean_text(f"{code} {nm} {ch} {e.get('action_status_zh')}").lower()
         etf_rows.append(
             f'<tr data-gaa-row="us_etf" data-gaa-q="{_esc(q)}">'
@@ -366,7 +384,7 @@ def _render_us_pane(us: dict[str, Any] | None) -> str:
             f'<td class="num-cell">{_fmt_num(e.get("close"))}</td>'
             f'<td class="num-cell">{_esc(prem_txt)}</td>'
             f'<td class="num-cell {_val_cls(e.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(e.get("adjusted_mispricing_pct"))}</strong></td>'
-            f'<td class="num-cell">{_fmt_signed(e.get("effective_expected_return_1y_pct"))}</td>'
+            f'<td class="num-cell">{annual}{annual_basis}</td>'
             f'<td>{_status_chip(str(e.get("action_status_zh") or ""))}</td>'
             f'<td>{_driver_pills(e.get("top_drivers"))}</td>'
             "</tr>"
@@ -417,8 +435,10 @@ def _render_us_pane(us: dict[str, Any] | None) -> str:
         '<input type="search" class="causal-search" data-gaa-search="us_etf" aria-label="检索美股与跨境ETF" placeholder="检索美股/UCITS/QDII ETF（如 VOO / CSPX / 513500 / GLD）">'
         f'<span class="sec-sub" data-gaa-count="us_etf">显示 {len(etfs)} / {len(etfs)} 只</span>'
         "</div>"
+        '<p class="sec-sub">一年收益为条件情景，由底层回报假设扣减模型所列费用与税费等摩擦后得到。'
+        '部分底层假设使用固定输入，实际账户税费以适用规则及到账记录为准。</p>'
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>ETF / 通道</th><th>收盘</th><th>参考溢价</th><th>修正估值</th><th>税后1年预期</th><th>合规与操作灯</th><th>核心驱动</th></tr></thead>"
+        "<thead><tr><th>ETF / 通道</th><th>收盘</th><th>参考溢价</th><th>修正估值</th><th>1年收益情景</th><th>合规与操作灯</th><th>核心驱动</th></tr></thead>"
         f'<tbody>{"".join(etf_rows)}<tr class="causal-empty-row" data-gaa-empty="us_etf" hidden><td colspan="7">未匹配到符合条件的美股/跨境 ETF。</td></tr></tbody></table></div></div>'
         '<div role="tabpanel" data-gaa-subpane="us_stk" hidden>'
         '<div class="causal-toolbar">'
@@ -736,6 +756,77 @@ def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
     )
 
 
+_RATE_SERIES = {
+    "CN2Y": "cn_2Y", "CN10Y": "cn_10Y", "CN30Y": "cn_30Y",
+    "US2Y": "us_2Y", "US10Y": "us_10Y", "US30Y": "us_30Y",
+    "DFII10": "tips_10Y",
+}
+_CURVE_BASIS_LABEL = {
+    "archive": "归档观测",
+    "snapshot_anchor": "快照参考",
+    "model_shifted": "由曲线平移估算",
+    "assumption": "情景假设",
+}
+
+
+def _curve_clock(value: object, cutoff: datetime | None) -> datetime | None:
+    if not isinstance(value, str) or cutoff is None:
+        return None
+    try:
+        instant = parse_iso_aware(value)
+    except ValueError:
+        return None
+    return instant.astimezone(CST) if instant <= cutoff else None
+
+
+def _rate_observation(row: dict, value: Any, cutoff: datetime | None) -> dict:
+    # A base curve receipt may document a different value from the snapshot anchor.
+    proof = row.get("archive_base") if row.get("basis") == "archive" else None
+    if not isinstance(proof, dict) or proof.get("known_by_cutoff") is not True:
+        return {}
+    used, original = row.get("used_yield_pct"), proof.get("yield_pct")
+    if (
+        any(type(v) not in (int, float) or not isfinite(v) for v in (used, original, value))
+        or not isclose(used, original, rel_tol=0, abs_tol=1e-8)
+        or not isclose(used, value, rel_tol=0, abs_tol=0.00005)
+    ):
+        return {}
+    observed = valid_iso_date(proof.get("observed_on"))
+    received = _curve_clock(proof.get("received_at"), cutoff)
+    url = proof.get("url")
+    if not observed or not received or observed > received.date().isoformat() or not is_https_source(url):
+        return {}
+    raw_published_at = proof.get("published_at")
+    published = _curve_clock(raw_published_at, received)
+    if raw_published_at not in (None, "") and (published is None or published.date().isoformat() < observed):
+        return {}
+    raw_published_on = proof.get("published_on")
+    published_on = valid_iso_date(raw_published_on)
+    if raw_published_on not in (None, "") and not observed <= published_on <= received.date().isoformat():
+        return {}
+    return {
+        "day": observed,
+        "received": received,
+        "published": published,
+        "published_on": published_on,
+        "value": used,
+        "urls": [url],
+    }
+
+
+def _rate_clock_cell(observation: dict, label: str) -> str:
+    day = observation.get("day") or "待核"
+    published = observation.get("published")
+    published_day = observation.get("published_on")
+    first_public = f"{published:%Y-%m-%d %H:%M:%S}" if published else (f"{published_day}（仅日期）" if published_day else "待核")
+    receipt = observation.get("received")
+    received = f"{receipt:%Y-%m-%d %H:%M:%S}" if receipt else "待核"
+    links = " · ".join(f'<a href="{_html.escape(url, quote=True)}" rel="noreferrer">来源{i}</a>'
+                       for i, url in enumerate(observation.get("urls", []), 1))
+    return (f'<td>{_esc(label)}<div class="sec-sub">观察日 {_esc(day)}<br>公布 {_esc(first_public)}'
+            f'<br>项目实收 {_esc(received)}' + (f"<br>{links}" if links else "") + "</div></td>")
+
+
 def _render_rates_pane(fi: dict[str, Any] | None) -> str:
     if not isinstance(fi, dict):
         return '<p class="sec-sub">全球国债与固收 ETF 数据暂未就绪。</p>'
@@ -744,6 +835,41 @@ def _render_rates_pane(fi: dict[str, Any] | None) -> str:
     l3 = (fi.get("layer3_etf_universe") or {}).get("etfs") or {}
     cn_c = l1.get("cn_curve") or {}
     us_c = l1.get("us_curve") or {}
+    evidence = l1.get("curve_input_evidence") or {}
+    with_cutoff = evidence.get("cutoff_cst")
+    try:
+        cutoff = parse_iso_aware(with_cutoff) if isinstance(with_cutoff, str) else None
+    except ValueError:
+        cutoff = None
+    input_rows = {
+        row.get("series"): row for row in evidence.get("rows") or []
+        if isinstance(row, dict) and isinstance(row.get("series"), str)
+    }
+    observations = {}
+    for key, series in _RATE_SERIES.items():
+        if isinstance(nodes.get(key), dict):
+            observations[key] = _rate_observation(input_rows.get(series, {}), nodes[key].get("live_yield_pct"), cutoff)
+    nominal, real = observations.get("US10Y"), observations.get("DFII10")
+    spread = evidence.get("derived")
+    spread_node = nodes.get("T10YIE")
+    spread_value = spread_node.get("live_yield_pct") if isinstance(spread_node, dict) else None
+    if (
+        isinstance(spread, dict)
+        and spread.get("basis") == "yield_difference"
+        and spread.get("source_series") == ["us_10Y", "tips_10Y"]
+        and nominal and real and nominal["day"] == real["day"]
+        and type(spread_value) in (int, float)
+        and isclose(spread_value, nominal["value"] - real["value"], rel_tol=0, abs_tol=0.00005)
+        and type(spread.get("used_yield_pct")) in (int, float)
+        and isclose(spread_value, spread["used_yield_pct"], rel_tol=0, abs_tol=0.00005)
+    ):
+        publications = nominal["published"], real["published"]
+        observations["T10YIE"] = {
+            "day": nominal["day"],
+            "published": max(publications) if all(publications) else None,
+            "received": max(nominal["received"], real["received"]),
+            "urls": list(dict.fromkeys(nominal["urls"] + real["urls"])),
+        }
     curve_banner = (
         f'<div class="causal-legend"><strong>📐 主权曲线拟合精度：</strong>'
         f'中国 9 期限 NSS 拟合误差 <strong>{_fmt_num(cn_c.get("nss_rmse_bp"), "bp")}</strong> · '
@@ -751,6 +877,7 @@ def _render_rates_pane(fi: dict[str, Any] | None) -> str:
         f'5 期限 TIPS 拟合误差 <strong>{_fmt_num(us_c.get("tips_dns_rmse_bp"), "bp")}</strong> · '
         "美债严格遵循费雪恒等（名义利率 = 实际利率 + 盈亏平衡通胀）。"
         '拟合误差衡量当期各期限，与未来变化的预测误差分开列示。'
+        '观察日沿用来源的日期。公布与项目实收时刻均按北京时间列出。'
         ' <a href="non-equity-research.html#rate-target-day-scores">查看首发预测与水平不变基准</a></div>'
     )
 
@@ -767,10 +894,15 @@ def _render_rates_pane(fi: dict[str, Any] | None) -> str:
             if isinstance(lo_bp, (int, float)) and isinstance(hi_bp, (int, float))
             else "—"
         )
+        basis = input_rows.get(_RATE_SERIES.get(k), {}).get("basis")
+        type_label = _CURVE_BASIS_LABEL.get(basis, "来源待核") if isinstance(basis, str) else "来源待核"
+        if k == "T10YIE":
+            type_label = "名义和实际利率相减，两条输入齐备时点"
         node_rows.append(
             "<tr>"
             f'<td><strong>{_esc(k)}</strong></td>'
             f'<td class="num-cell">{_fmt_num(n.get("live_yield_pct"), "%", 3)}</td>'
+            f'{_rate_clock_cell(observations.get(k, {}), type_label)}'
             f'<td class="num-cell">{_fmt_num(n.get("fair_yield_pct"), "%", 3)}</td>'
             f'<td class="num-cell">{_fmt_signed(n.get("mispricing_bp"), "bp", 1)}</td>'
             f'<td class="num-cell">{_fmt_signed(n.get("forecast_5d_delta_bp"), "bp", 1)}</td>'
@@ -800,11 +932,11 @@ def _render_rates_pane(fi: dict[str, Any] | None) -> str:
         f"{curve_banner}"
         '<h4 class="gaa-subhead">一、中美主权利率、实际利率与盈亏平衡通胀 8 大曲线节点</h4>'
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>利率节点</th><th>实盘利率</th><th>结构公允</th><th>偏离(bp)</th><th>5日预测变动</th><th>20日预测变动</th><th>20日80%变动区间</th></tr></thead>"
+        "<thead><tr><th>利率节点</th><th>模型采用利率</th><th>来源与时点</th><th>结构公允</th><th>偏离(bp)</th><th>5日预测变动</th><th>20日预测变动</th><th>20日80%变动区间</th></tr></thead>"
         f"<tbody>{''.join(node_rows)}</tbody></table></div>"
         f'<h4 class="gaa-subhead">二、{len(l3)} 只全球债券、现金、可转债与 REITs ETF（精准久期/凸性/税楔重定价）</h4>'
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>ETF / 角色</th><th>修正久期</th><th>万元DV01</th><th>税后1年息+骑乘</th><th>20日预期收益</th><th>+25bp即时冲击</th><th>操作状态</th></tr></thead>"
+        "<thead><tr><th>ETF / 角色</th><th>修正久期</th><th>万元DV01</th><th>税后1年息+骑乘</th><th>20日收益情景</th><th>+25bp即时冲击</th><th>操作状态</th></tr></thead>"
         f"<tbody>{''.join(etf_rows)}</tbody></table></div>"
     )
 
@@ -920,24 +1052,24 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
     gaa = realtime_eval.get("global_all_assets") or {}
     ap = realtime_eval.get("ashare_panoramic") or {}
 
-    def _put_stock(market: str, code: str, payload: dict[str, Any]) -> None:
-        c = str(code or "").strip()
-        if not c:
-            return
-        stocks_map[f"{market}:{c}"] = payload
-        stocks_map[f"{market}:{c.upper()}"] = payload
-        stocks_map.setdefault(c.upper(), payload)
+    def _put_stock(market: str, code: str, payload: dict[str, Any], source: dict[str, Any]) -> None:
+        code = code.strip().upper()
+        if code:
+            assessment = source.get("evidence_assessment")
+            if isinstance(assessment, dict):
+                payload["evidence_assessment"] = assessment
+            stocks_map[f"{market}:{code}"] = payload
 
     # Build authoritative gold-locked stock set from commodities_panoramic["commodity_stocks"]
     cm_pane_pre = gaa.get("commodities_panoramic") if isinstance(gaa, dict) else None
-    gold_locked_stock_codes: set[str] = set()
+    gold_locked_stock_codes: set[tuple[str, str]] = set()
     for cs in (cm_pane_pre.get("commodity_stocks") or []) if isinstance(cm_pane_pre, dict) else []:
-        if isinstance(cs, dict) and cs.get("gold_locked"):
-            for fld in ("code", "ticker"):
-                v = str(cs.get(fld) or "").strip().upper()
-                if v:
-                    gold_locked_stock_codes.add(v)
-                    gold_locked_stock_codes.add(v.split(".")[0])
+        if not isinstance(cs, dict) or cs.get("gold_locked") is not True:
+            continue
+        market = cs.get("market")
+        code = str(cs.get("code") or cs.get("ticker") or "").strip().upper()
+        if market in ("a-share", "hk-stock", "us-stock") and code:
+            gold_locked_stock_codes.add((market, code))
 
     # 1. A-share stocks (76)
     for st in (ap.get("a_share_stocks_76") or ap.get("stocks") or []) if isinstance(ap, dict) else []:
@@ -946,7 +1078,7 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
         code = str(st.get("code") or "").strip()
         cone_txt = _compact_cone_txt(st.get("cone_5d"))
         mp = st.get("adjusted_mispricing_pct")
-        is_gl = bool(st.get("gold_locked")) or (code.upper() in gold_locked_stock_codes)
+        is_gl = bool(st.get("gold_locked")) or (("a-share", code.upper()) in gold_locked_stock_codes)
         _put_stock(
             "a-share",
             code,
@@ -957,6 +1089,7 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
                 "drivers_txt": _extract_drivers_text(st.get("top_drivers")),
                 "gold_locked": is_gl,
             },
+            st,
         )
 
     # 2. HK stocks (75) & US stocks (80)
@@ -971,7 +1104,7 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
             code = str(st.get("ticker") or st.get("code") or "").strip()
             cone_txt = _compact_cone_txt(st.get("cone_5d"))
             mp = st.get("adjusted_mispricing_pct")
-            is_gl = bool(st.get("gold_locked")) or (code.upper() in gold_locked_stock_codes)
+            is_gl = bool(st.get("gold_locked")) or ((m_slug, code.upper()) in gold_locked_stock_codes)
             _put_stock(
                 m_slug,
                 code,
@@ -982,13 +1115,18 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
                     "drivers_txt": _extract_drivers_text(st.get("top_drivers")),
                     "gold_locked": is_gl,
                 },
+                st,
             )
 
-    def _put_etf(code: str, payload: dict[str, Any], *, overwrite: bool = False) -> None:
+    def _put_etf(code: str, payload: dict[str, Any], source: dict[str, Any], *, overwrite: bool = False) -> None:
         c = str(code or "").strip().upper()
         if not c:
             return
         if overwrite or c not in etfs_map:
+            for key in ("evidence_assessment", "fund_assessment"):
+                assessment = source.get(key)
+                if isinstance(assessment, dict):
+                    payload[key] = assessment
             etfs_map[c] = payload
 
     # 3. ETFs: first onshore A-share panoramic (base layer), then specialized panes overwrite
@@ -1007,6 +1145,7 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
                 "drivers_txt": _extract_drivers_text(e.get("top_drivers")),
                 "gold_locked": bool(e.get("gold_locked")),
             },
+            e,
             overwrite=False,
         )
 
@@ -1021,7 +1160,7 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
             if c5_txt:
                 h_txt = f"5日 {c5_txt}"
             elif isinstance(e.get("effective_expected_return_1y_pct"), (int, float)):
-                h_txt = f"1年预期 {e['effective_expected_return_1y_pct']:+.1f}%"
+                h_txt = f"1年情景 {e['effective_expected_return_1y_pct']:+.1f}%"
             else:
                 h_txt = ""
             _put_etf(
@@ -1033,6 +1172,7 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
                     "drivers_txt": _extract_drivers_text(e.get("top_drivers")),
                     "gold_locked": bool(e.get("gold_locked")),
                 },
+                e,
                 overwrite=True,
             )
 
@@ -1052,6 +1192,7 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
                 "drivers_txt": _extract_drivers_text(val.get("top_drivers")),
                 "gold_locked": bool(e.get("gold_locked")),
             },
+            e,
             overwrite=True,
         )
 
@@ -1067,7 +1208,7 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
         if isinstance(carry1y, (int, float)):
             parts.append(f"1年息+骑乘 {carry1y:.2f}%")
         if isinstance(ret20, (int, float)):
-            parts.append(f"20日预期 {ret20:+.2f}%")
+            parts.append(f"20日情景 {ret20:+.2f}%")
         _put_etf(
             str(code),
             {
@@ -1077,6 +1218,7 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
                 "drivers_txt": "",
                 "gold_locked": False,
             },
+            e,
             overwrite=True,
         )
 

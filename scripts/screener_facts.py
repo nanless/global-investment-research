@@ -1,7 +1,7 @@
 """Compute current stock and fund assessments from dated, verifiable inputs."""
 
 from collections import defaultdict
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from hashlib import sha256
 import json
@@ -9,15 +9,17 @@ import math
 import re
 from pathlib import Path
 from statistics import median
+from urllib.parse import urlsplit
 
 if __package__:
-    from . import edition_disclosures, equity_valuation_check, fund_execution_status, non_equity_funds
+    from . import edition_disclosures, equity_valuation_check, fund_execution_status, fund_observations, non_equity_funds
     from .gir_core.time_cst import CST, parse_iso_aware
     from .models_v2.etf_inventory_helper import load_enriched_etf_inventory, validated_premium_observation
 else:
     import edition_disclosures
     import equity_valuation_check
     import fund_execution_status
+    import fund_observations
     import non_equity_funds
     from gir_core.time_cst import CST, parse_iso_aware
     from models_v2.etf_inventory_helper import load_enriched_etf_inventory, validated_premium_observation
@@ -194,11 +196,10 @@ def apply_fund_ratings(rows, inventory, cutoff, *, gold_locked, calendar_overrid
     for item in rows:
         code = str(item.get("code") or "").strip()
         quote = inventory.get(code)
-        observation = None
-        if (quote and quote.get("code") == code
-                and all(quote.get(field) == item.get(field) for field in ("channel", "asset_class"))):
-            observation = validated_premium_observation(quote, horizon, require_latest_session=True,
-                                                        calendar_overrides=calendar_overrides)
+        if not quote or quote.get("code") != code or any(quote.get(field) != item.get(field) for field in ("channel", "asset_class")):
+            quote = {}
+        observation = validated_premium_observation(quote, horizon, require_latest_session=True,
+                                                     calendar_overrides=calendar_overrides)
         item.update(rating_status="pending", rating_day="", premium_status="watch", rating_premium_pct=None,
                     rating_sources=[], rating_detail="最新挂牌日收盘和同日官方单位净值的配对凭证待核。")
         if observation is not None:
@@ -217,17 +218,108 @@ def apply_fund_ratings(rows, inventory, cutoff, *, gold_locked, calendar_overrid
         label = FUND_RATINGS[item["rating_status"]]
         item.update(rating_label=label, action_role=label, premium_note=item["rating_detail"],
                     execution_status="pending", execution_note="本期场内交易状态待核。", execution_source_url="")
+        execution = {}
         if item.get("asset_class") == "gold" and gold_locked is not False:
             item.update(execution_status="gold_locked", execution_note="黄金红灯有效，新开黄金仓位为零。")
         elif root is not None and str(item.get("channel") or "").startswith("境内") and re.fullmatch(r"5\d{5}", code):
             try:
                 execution = fund_execution_status.resolve(root, code, horizon)
             except (OSError, AttributeError, KeyError, TypeError, ValueError):
-                continue
-            secondary = execution[fund_execution_status.SECONDARY]
-            if secondary["status"] == "suspension_recorded":
+                execution = {}
+            secondary = execution.get(fund_execution_status.SECONDARY, {})
+            if secondary.get("status") == "suspension_recorded":
                 item.update(execution_status="suspension_recorded", execution_source_url=secondary["source"]["url"],
                             execution_note=f"交易所公布 {secondary['session_date']} 有停牌安排，见公告时段。")
+        item["fund_assessment"] = _fund_assessment(item, quote, horizon, calendar_overrides, root, execution)
+
+
+def _known_fund_profile(root, item, horizon):
+    code = item.get("code", "")
+    if root is None or code != "164824":
+        return {}
+    try:
+        data = json.loads((root / "research/fund-product-evidence" / (code + ".json")).read_bytes())
+        if data["version"] != 1 or any(data[field] != item[field] for field in ("code", "channel", "asset_class")):
+            return {}
+    except (OSError, ValueError, TypeError, KeyError):
+        return {}
+
+    def known(section):
+        source = section["source"]
+        origin = urlsplit(source["url"])
+        received = parse_iso_aware(source["received_at"])
+        stated_day = date.fromisoformat(source["published_date"])
+        return (origin.scheme == "https" and origin.netloc in {"www.icbcubs.com.cn", "disc.static.szse.cn"}
+                and re.fullmatch(r"[a-f0-9]{64}", source["response_sha256"])
+                and stated_day <= received.astimezone(CST).date() and received <= horizon)
+
+    profile = {}
+    for field in ("benchmark", "holdings", "subscription_reference"):
+        try:
+            if known(data[field]):
+                profile[field] = data[field]
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue
+    profile["events"] = []
+    for event in data.get("events") or []:
+        try:
+            start, end = (date.fromisoformat(event[field]) for field in ("start_date", "end_date"))
+            if start <= end and known(event):
+                session = horizon.astimezone(CST).date()
+                status = "scheduled" if session < start else "expired" if session > end else "effective"
+                profile["events"].append({**event, "status": status})
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue
+    return profile
+
+
+def _catalogue_evidence(item, horizon, field):
+    eligible = []
+    for evidence in item.get("evidence") or []:
+        if evidence.get("field") == field:
+            try:
+                source = urlsplit(evidence["source_url"])
+                observed = date.fromisoformat(evidence["as_of"])
+                if (source.scheme == "https" and source.hostname and not source.username and not source.password
+                        and observed <= horizon.astimezone(CST).date()):
+                    eligible.append(evidence)
+            except (TypeError, ValueError, KeyError):
+                continue
+    return max(eligible, key=lambda row: row["as_of"], default=None)
+
+
+def _fund_assessment(item, quote, horizon, calendar_overrides, root, execution):
+    profile = _known_fund_profile(root, item, horizon)
+    benchmark = profile.get("benchmark")
+    if benchmark:
+        exposure = {"status": "disclosed", **benchmark}
+    else:
+        published = _catalogue_evidence(item, horizon, "tracking_index")
+        exposure = {"status": "catalogue_reference", "label": item.get("tracking_index") or "", "source": published}
+        if not exposure["label"] or not published:
+            exposure = {"status": "pending", "label": "产品基准凭证待核"}
+    holdings = profile.get("holdings") or _catalogue_evidence(item, horizon, "top_holdings")
+    exposure["holdings"] = holdings
+    exposures_sources = _catalogue_evidence(item, horizon, "fee_total_pct")
+    historic_nav = fund_observations.latest_official_reference(quote, horizon, calendar_overrides=calendar_overrides)
+    liquidity = fund_observations.official_fund_turnover(quote, horizon, calendar_overrides=calendar_overrides)
+    return {
+        "nav_comparison": {"status": item["rating_status"], "day": item["rating_day"],
+                           "premium_pct": item["rating_premium_pct"], "detail": item["rating_detail"],
+                           "sources": item["rating_sources"], "latest_official_reference": historic_nav},
+        "benchmark_exposure": exposure,
+        "liquidity": liquidity or {"status": "pending", "detail": "最新交易日成交金额待核"},
+        "fees": {"status": "catalogue_reference", "label": item.get("fee_total_pct"), "source": exposures_sources}
+                if exposures_sources else {"status": "pending", "detail": "费率凭证待核"},
+        "events": {"status": "dated" if profile.get("events") else "pending", "items": profile.get("events", [])},
+        "execution": {
+            "secondary": {"status": item["execution_status"], "detail": item["execution_note"], "source_url": item["execution_source_url"]},
+            "primary": execution.get(fund_execution_status.PRIMARY) or {"status": "pending"},
+            "subscription_reference": profile.get("subscription_reference"),
+        },
+        "forecast": {"direction_status": "pending", "risk_status": "pending",
+                     "detail": "需以同口径底层收益、汇率、费用和样本外表现核对方向。"},
+    }
 
 
 def apply_distributions(stocks, matrix):

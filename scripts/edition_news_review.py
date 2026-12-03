@@ -147,6 +147,18 @@ def market_moves(state, gold, sectors, calendar):
     return list(rows.values())
 
 
+def market_move_queue(root):
+    """Optional follow-up research leads, separate from mandatory manuscript review."""
+    if __package__:
+        from .asset_news_alerts import build_alerts
+    else:
+        from asset_news_alerts import build_alerts
+    try:
+        return {"status": "available", **build_alerts(root)}
+    except (OSError, ValueError, TypeError, KeyError):
+        return {"status": "unavailable", "alerts": [], "coverage": {}}
+
+
 def _checks(rows):
     if (not isinstance(rows, list) or not rows or any(
         not isinstance(row, dict) or set(row) != {"url", "result", "note"}

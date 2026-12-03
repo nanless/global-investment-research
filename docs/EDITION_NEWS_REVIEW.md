@@ -35,6 +35,18 @@
 
 权益仍可引用同一候选的黄金官源检查并按原流程复验。前向实施的新闻回执与旧刊封口互不影响。
 
+## 正式事件的原件与效期
+
+研究员用现有官源取数程序直接取得原始字节，保留它返回的 `FetchReceipt`。只采用合法可在仓内留存的原件。保留 URL、实际收件时刻、原件 SHA-256 和字节数，不从索引发布时间、文件修改时间或他人转引推算收件。原件通过现有 `patch_state_dbs.py --apply` 路径与事件一起原子提交。
+
+- 在当班 `_edition_patch.json` 的 `policy_calendar.event_materials` 列表交 `{receipt, media, body_b64}`。原件 `media` 为 `html`、`text` 或 `pdf`，`receipt` 是 `FetchReceipt.as_dict()`。用 `scripts.gir_core.news_materials.prepare_material` 计算应引用的档案文件，文件名的 SHA-256 是归档回执摘要。无法复取原文或解读格式时保留待核。
+- 在同一 `policy_calendar.event_records_append` 登记事件版本。正式事件的标题和事实摘要须与主要原文中的摘录一致。事件 `material` 含 `schema_version: 1`、实际 `verified_at`、核证文件数组 `documents` 和 `binding_sha256`。每个文件记 `role`、`receipt_sha256` 和原文中的 `quote`。用 `news_materials.binding_sha256(event, material)` 绑定核证资料和该事件的内容、版本、方向假设与效期。材料存在和摘要相符证明归档链路。经济传导仍由研究员提出，再由独立审稿核对。
+- 新公布数据可登记 `actual`。含 `value`、`unit`、`period`，必要时添原文 `source_label`。原文片段须能确定一个同单位的数，并包含正确统计期间。预期另有发布前已收的独立原文，才登记 `expectation` 并算意外值。不存在可比较市场预期时，保留本次真实值和公布时点。
+- 短期冲击用 `effect: {kind: "shock", effective_at, expires_at}`，采用不超过七天的显式效期。持续生效的法令或安排用 `kind: "policy"`，按法定生效日开始。有终止日时填 `expires_at`，没有明文终止日可以留空。开始时刻包含在有效期内，结束时刻排除。消息晚收时，实际收件和核证都必须先到查询截点。
+- 官方撤回、延期和更正登记更高版本，保留旧原件。原发布方的新材料须写清它针对哪一事项，且公布时刻须在原事项公布时刻之后或与之相同。新版本用 `amends: {revision, reference, quote}` 指明被更新的版本、原公告全称或已核的独立公文编号，以及包含该标识和状态的同一原句。重抓相同字节不改撤回或延期状态。只有日历排期而未登记原事项的撤回保留待核。晚到更正无法回写过去的时点，已绑定同事项的最新原件损坏时暂停它的方向信号。
+
+用 `policy_news(..., purpose="direction", evidence_root=repo)` 读取正式方向。历史视图采用封存原件读取器。只有已核实的旧封存可用明确的 `legacy_replay=True` 复现老规则。新闻索引、正式模型方向、研究者假设和有待成熟的预测分别保留。在发前核查的 `primary_sources.claims` 里，结构化事件的事实摘录仍按事件 `policy_brief_id` 核原文。每个已有方向的资产敞口另填 `kind: "inference"` 和 `instrument_id`，原句使用该敞口的 `mechanism`，并在核证中说明成立条件。
+
 ## 12 月 3 日晚班的已保存故障证据
 
 - 自动采集在北京时间 20:55:16 收件，尝试 33 个来源并收到 185 条待核线索。距权益截点 21:39 还有 43 分 43 秒，原流程看到首包即跳过之后的采集。美国截至 11 月 28 日当周初请的劳工部新附件于 21:30:11 实收，当班另行追回。[劳工部失业金周报](https://www.dol.gov/ui/data.pdf)

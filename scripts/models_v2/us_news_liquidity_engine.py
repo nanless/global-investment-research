@@ -39,12 +39,12 @@ else:  # pragma: no cover - script-dir top-level import
     from providers.us_fundamentals import classify_sec_form
 if "." in __package__:
     from ..gir_core.events import (
-        INACTIVE_STATES, NON_DIRECTIONAL_STATES, news_status, observed_surprise, policy_news,
+        INACTIVE_STATES, NON_DIRECTIONAL_STATES, news_status, policy_news,
         require_nonhistorical_override, source_document_url, visible_disclosures,
     )
 else:
     from gir_core.events import (
-        INACTIVE_STATES, NON_DIRECTIONAL_STATES, news_status, observed_surprise, policy_news,
+        INACTIVE_STATES, NON_DIRECTIONAL_STATES, news_status, policy_news,
         require_nonhistorical_override, source_document_url, visible_disclosures,
     )
 from .us_factor_graph import (
@@ -55,9 +55,10 @@ from .us_factor_graph import (
     time_decay,
 )
 from .etf_inventory_helper import load_enriched_etf_inventory
+from .equity_financial_evidence import FINANCIAL_RELEASES
 from .news_liquidity_engine import (
     equity_news_document, equity_news_in_scope, load_equity_model_shard, one_equity_shock_per_document,
-    upcoming_equity_events, visible_etf_premium,
+    upcoming_equity_events, verified_news_by_revision, visible_etf_premium,
 )
 
 # Map each onshore US QDII ETF code to its underlying index in klines/core.json for T-0 synthetic IOPV
@@ -816,6 +817,7 @@ def classify_us_news_item(
     *,
     is_scheduled_event: bool = False,
     from_policy_calendar: bool = False,
+    verified_surprise: float | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]:
     """Map US & Global news briefs and scheduled calendar catalysts to 5-Ring US Factor Graph impulses.
 
@@ -1004,11 +1006,10 @@ def classify_us_news_item(
         if is_scheduled_event:
             _add_global("US_INFLATION_STICKINESS", 0.85, "美国CPI/PCE/PPI通胀窗口临近，直接影响联储路径与长久期估值波动", "us_cpi_cal", vol_only=True)
         elif item.get("indicator") in {"us_cpi", "us_core_cpi", "us_core_pce"} and isinstance(item.get("actual"), dict) and item["actual"].get("unit") == "pct":
-            surprise = observed_surprise(item)
-            if surprise is not None:
+            if verified_surprise is not None:
                 _add_global(
-                    "US_INFLATION_STICKINESS", max(-1.0, min(1.0, surprise / 0.4)),
-                    f"通胀公布值较事前预期偏离 {surprise:+.2f} 个百分点", "us_inflation",
+                    "US_INFLATION_STICKINESS", max(-1.0, min(1.0, verified_surprise / 0.4)),
+                    f"通胀公布值较事前预期偏离 {verified_surprise:+.2f} 个百分点", "us_inflation",
                     verified_sign=True,
                 )
             else:
@@ -1240,6 +1241,7 @@ def build_us_active_causal_state(
     *,
     extra_news: list[dict[str, Any]] | None = None,
     as_of_override: str | None = None,
+    _legacy_direction_replay: bool = False,
 ) -> dict[str, Any]:
     """Assemble the complete, deduplicated, strictly causal 5-Ring US shock state."""
     repo = root.resolve()
@@ -1279,6 +1281,10 @@ def build_us_active_causal_state(
             dst.setdefault(k, []).extend(arr)
 
     cutoff = as_of_str or as_of_date.isoformat()
+    verified = verified_news_by_revision(
+        policy_cal, cutoff, evidence_root=repo,
+        legacy_replay=_legacy_direction_replay and not (repo / FINANCIAL_RELEASES).is_file(),
+    )
     briefs = [(brief, True) for brief in policy_news(policy_cal, cutoff)]
     briefs.extend((brief, False) for brief in policy_news({}, cutoff, extra_news))
     for brief, from_policy_calendar in briefs:
@@ -1286,12 +1292,15 @@ def build_us_active_causal_state(
             continue
         if from_policy_calendar and not source_document_url(brief.get("source_url")):
             continue
-        g, st, et = classify_us_news_item(brief, as_of_date, from_policy_calendar=from_policy_calendar)
+        confirmed = verified.get((brief.get("event_id"), brief.get("revision")), {}) if from_policy_calendar else {}
+        g, st, et = classify_us_news_item(
+            brief, as_of_date, from_policy_calendar=from_policy_calendar, verified_surprise=confirmed.get("surprise"),
+        )
         news_shocks.extend(g)
         _merge_direct(stock_direct, st)
         _merge_direct(etf_direct, et)
 
-    for ev in upcoming_equity_events(policy_cal, cutoff):
+    for ev in upcoming_equity_events(policy_cal, cutoff, evidence_root=repo):
         if not equity_news_in_scope(ev, "us_stock"):
             continue
         g, st, et = classify_us_news_item(ev, as_of_date, is_scheduled_event=True, from_policy_calendar=True)

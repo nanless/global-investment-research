@@ -99,6 +99,9 @@ class AShareRepurchaseEvidenceTests(TestCase):
         self.assertEqual(len(shocks["300502"]), 1)
         self.assertEqual(shocks["300502"][0]["node_id"], NODE)
         self.assertLess(shocks["300502"][0]["intensity"], 0)
+        self.assertEqual(engine._reviewed_ashare_repurchases(
+            [hypothesis, duplicate], cutoff, date(2026, 12, 3), direction_events={},
+        )[0], {})
         exposure["instrument_id"] = "a-share:300308"
         self.assertEqual(engine._reviewed_ashare_repurchases([hypothesis], cutoff, date(2026, 12, 3))[0], {})
 

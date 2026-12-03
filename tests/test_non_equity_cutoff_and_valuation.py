@@ -133,9 +133,12 @@ class NonEquityCutoffTests(unittest.TestCase):
                 "headline": headline, "summary": "供给消息正式公告",
                 "published_at": "2026-12-02T10:00:00+08:00",
                 "received_at": "2026-12-02T10:03:00+08:00", "original_sha256": "a" * 64,
+                "effect": {"kind": "policy", "effective_at": "2026-12-02T10:00:00+08:00", "expires_at": None},
+                "material": {"documents": [{"role": "primary", "receipt_sha256": "a" * 64}]},
+                "confirmed_action": {"type": "sanction_takes_effect", "occurred_at": "2026-12-02T10:00:00+08:00"},
                 "source_url": "https://www.eia.gov/petroleum/supply/weekly/",
                 "affected_markets": ["gold"],
-                "exposures": [{"instrument_id": target, "direction": direction, "horizon_sessions": 5,
+                "exposures": [{"instrument_id": target, "direction": direction, "horizon_sessions": 7,
                                "mechanism": "供给变化影响标的价格", "invalidation": "供给公告撤销"}],
             }
             with (patch.object(commodity_state_engine, "policy_news", return_value=[brief]),
@@ -152,6 +155,8 @@ class NonEquityCutoffTests(unittest.TestCase):
                                    down[target]["valuation"]["adjusted_mispricing_pct"])
                 self.assertGreater(up[target]["cones"]["5d"]["factor_adjusted"]["median_pct"],
                                    down[target]["cones"]["5d"]["factor_adjusted"]["median_pct"])
+                self.assertEqual(up[target]["cones"]["20d"], down[target]["cones"]["20d"])
+                self.assertEqual(up[target]["cones"]["60d"], down[target]["cones"]["60d"])
                 self.assertEqual(up["cmd_CL"], down["cmd_CL"])
                 self.assertIsNone(up["cmd_OIL"]["extra_metrics"]["brent_m1_m2_spread_usd"])
                 self.assertEqual(up["cmd_OIL"]["selected_price_input"]["basis"], "archive")

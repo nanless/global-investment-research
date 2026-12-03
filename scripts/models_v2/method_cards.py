@@ -59,13 +59,15 @@ _TRACK_METHOD_FILES = {
     "hk_valuation": ("hk_factor_graph", "hk_state_engine", "risk_cones", "scoring"),
     "us_valuation": ("us_factor_graph", "us_news_liquidity_engine", "risk_cones", "scoring"),
     "global_satellite_valuation": ("global_satellite_factors", "short_term_signals", "risk_cones", "scoring"),
-    "commodity_valuation": ("commodity_state_engine", "commodity_factor_graph", "risk_cones", "scoring", "non_equity_calendar"),
+    "commodity_valuation": ("commodity_state_engine", "commodity_factor_graph", "risk_cones", "scoring",
+                            "non_equity_calendar", "non_equity_macro_evidence"),
     "fixed_income_valuation": ("fixed_income_factor_graph", "non_equity_v2", "risk_cones", "scoring",
-                               "cb_reit_input_evidence", "non_equity_calendar", "commodity_state_engine"),
+                               "cb_reit_input_evidence", "non_equity_calendar", "commodity_state_engine",
+                               "non_equity_macro_evidence"),
     "global_all_assets": ("ashare_valuation", "hk_valuation", "us_valuation", "global_satellite_valuation",
                           "commodity_valuation", "fixed_income_valuation", "etf_inventory_helper"),
     "channel_scorer_v2": ("fixed_income_factor_graph", "non_equity_v2", "etf_inventory_helper", "deposit_insurance",
-                          "non_equity_calendar", "commodity_state_engine"),
+                          "non_equity_calendar", "commodity_state_engine", "non_equity_macro_evidence"),
     "macro_alloc_v2": (),
 }
 

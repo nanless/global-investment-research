@@ -285,7 +285,7 @@ class EventEvidenceTest(unittest.TestCase):
 
     def test_us_inflation_factor_uses_the_same_period_pre_release_expectation(self):
         item = event(
-            headline="美国 CPI 同比公布", summary="", region="US", indicator="us_cpi",
+            headline="美国 CPI 同比公布", summary="本期同比消费者价格指数已公布。", region="US", indicator="us_cpi",
             impact_tier="P1", actual={"value": 2.8, "period": "2026-11", "unit": "pct"},
             source_url="https://www.bls.gov/news.release/cpi.fixture.htm",
         )
@@ -294,7 +294,13 @@ class EventEvidenceTest(unittest.TestCase):
             estimate = {"value": expected, "unit": "pct", "period": "2026-11",
                         "available_at": "2026-12-02T09:00:00+08:00",
                         "source_url": "https://www.reuters.com/markets/expectation-fixture/"}
-            shocks = classify_us_news_item({**item, "expectation": estimate}, DAY)[0]
+            row = {**item, "expectation": estimate}
+            archived = {"edition_id": "2026-12-02_1130", "event_records": [row]}
+            [verified] = policy_news(archived, EVENING, purpose="direction", legacy_replay=True)
+            self.assertEqual(policy_news(archived, EVENING, purpose="direction"), [])
+            shocks = classify_us_news_item(
+                row, DAY, from_policy_calendar=True, verified_surprise=verified["surprise"],
+            )[0]
             signal = next(row for row in shocks if row["node_id"] == "US_INFLATION_STICKINESS")
             vals.append(signal["intensity"])
         self.assertEqual(vals, [0.75, -0.75])
