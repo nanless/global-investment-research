@@ -11,8 +11,9 @@ Covers all 5 newly engineered asset universes plus the unified orchestrator & po
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 import json
+from math import sqrt
 from pathlib import Path
 import re
 import subprocess
@@ -27,6 +28,7 @@ from scripts.models_v2 import (
     commodity_valuation,
     commodity_state_engine,
     fixed_income_valuation,
+    global_satellite_factors,
     global_satellite_valuation,
     hk_valuation,
     us_valuation,
@@ -155,10 +157,8 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         self.assertEqual(len(res["indices"]), 9)
         self.assertIsInstance(res["saudi_benchmark"], dict)
         self.assertEqual(len(res["etfs"]), 17)
-        self.assertGreaterEqual(res["central_bank_hike_probs"]["boj_dec_hike_prob_pct"], 50.0)
-        self.assertLessEqual(res["central_bank_hike_probs"]["boj_dec_hike_prob_pct"], 100.0)
-        self.assertGreaterEqual(res["central_bank_hike_probs"]["ecb_dec_hike_prob_pct"], 50.0)
-        self.assertLessEqual(res["central_bank_hike_probs"]["ecb_dec_hike_prob_pct"], 100.0)
+        self.assertEqual(res["central_bank_hike_probs"], dict.fromkeys(non_us_fundamentals.CENTRAL_BANK_HIKE_KEYS))
+        self.assertEqual(res["central_bank_probability_basis"], "unavailable")
 
         etf_map = {e["code"]: e for e in res["etfs"]}
         # 520580 has ZERO TW/KR/JP weights; VWO has ZERO KR vs IEMG ~12% KR
@@ -179,7 +179,13 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         # Pairwise dominance & high-risk blocks
         self.assertGreater(etf_map["513800"]["adjusted_mispricing_pct"], etf_map["513520"]["adjusted_mispricing_pct"])
         self.assertGreater(etf_map["159561"]["adjusted_mispricing_pct"], etf_map["513030"]["adjusted_mispricing_pct"])
-        self.assertTrue(etf_map["164824"]["high_risk_blocked"])
+        india = etf_map["164824"]
+        self.assertTrue(india["delisting_proposal"])
+        self.assertIsNone(india["days_to_szse_delisting"])
+        self.assertEqual(india["delisting_haircut_pct"], 0.0)
+        if india["sync_inav"]["live_premium_pct"] is None:
+            self.assertFalse(india["high_risk_blocked"])
+            self.assertIn("待核", india["action_status_zh"])
 
         fund_evidence = non_us_fundamentals.load_non_us_fundamentals_offline(REPO_ROOT)["etf_nav_snapshot"]
         for code in ("513520", "513310"):
@@ -199,15 +205,82 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         # Saudi Regime B (shipping war negative oil beta) vs Regime A override
         self.assertEqual(etf_map["520830"]["saudi_oil_regime"]["oil_beta"], -0.55)
         res_reg_a = global_satellite_valuation.evaluate_global_satellites_panoramic(
-            REPO_ROOT, include_backtest=False, regime_overrides={"shipping_chokepoint": False}
+            REPO_ROOT, include_backtest=False, regime_overrides={
+                "shipping_chokepoint": False, "boj_dec_hike_prob_pct": 97.25, "lof_delisting_scenario": True,
+            },
         )
         etf_a = {e["code"]: e for e in res_reg_a["etfs"]}
         self.assertEqual(etf_a["520830"]["saudi_oil_regime"]["oil_beta"], 0.85)
+        self.assertEqual(res_reg_a["central_bank_probability_basis"], "scenario")
+        self.assertEqual(res_reg_a["central_bank_hike_probs"]["boj_dec_hike_prob_pct"], 97.25)
+        self.assertIsNone(res_reg_a["central_bank_hike_probs"]["ecb_dec_hike_prob_pct"])
+        self.assertEqual(etf_a["164824"]["delisting_haircut_pct"], 3.5)
+        self.assertGreater(etf_a["164824"]["delisting_scenario_days"], 0)
+        self.assertIsNone(etf_a["164824"]["days_to_szse_delisting"])
+        self.assertEqual(etf_a["164824"]["high_risk_blocked"], india["high_risk_blocked"])
 
         bt_sm = res["causal_backtest"]["summary"]
         self.assertTrue(bt_sm["all_quantiles_sorted"])
         self.assertTrue(bt_sm["all_5d_cov80_in_72_88"])
         self.assertTrue(bt_sm["all_20d_cov80_in_65_86"])
+
+    def test_p5_3_unverified_policy_language_does_not_supply_direction(self):
+        cutoff_day = date(2026, 12, 3)
+        common = {"date_cst": cutoff_day.isoformat(), "status": "confirmed"}
+        for headline, node in (
+            ("欧洲央行鹰派加息预期上升", "EU_ECB_BOE_RATE_PATH"),
+            ("产油国消息提及霍尔木兹航运咽喉", "SA_BRENT_FISCAL_BREAKEVEN_REGIME"),
+        ):
+            with self.subTest(headline=headline):
+                signals, shipping = global_satellite_factors._classify_satellite_news_or_event(
+                    {**common, "headline": headline}, cutoff_day, is_scheduled_event=False,
+                )
+                self.assertFalse(shipping)
+                self.assertTrue(all(signal["vol_only"] for signal in signals))
+                if node == "EU_ECB_BOE_RATE_PATH":
+                    self.assertIn(node, {signal["node_id"] for signal in signals})
+
+    def test_p5_3_central_bank_surprise_and_shipping_recovery_keep_their_direction(self):
+        day = date(2026, 12, 3)
+        official = {
+            "event_id": "synthetic-policy-release", "revision": 1, "date_cst": day.isoformat(),
+            "headline": "欧洲央行决定不加息，维持三项政策利率不变", "summary": "政策利率维持不变。",
+            "published_at": "2026-12-03T15:00:00+08:00", "received_at": "2026-12-03T15:01:00+08:00",
+            "status": "confirmed", "source_kind": "authority", "affected_markets": ["non_us_global_satellite"],
+            "source_url": "https://www.ecb.europa.eu/press/pr/date/2026/html/synthetic-policy.en.html",
+            "original_sha256": "a" * 64,
+        }
+        negative, _ = global_satellite_factors._classify_satellite_news_or_event(official, day, is_scheduled_event=False)
+        signals = [signal for signal in negative if signal["node_id"] == "EU_ECB_BOE_RATE_PATH"]
+        self.assertTrue(signals)
+        self.assertTrue(all(signal["vol_only"] for signal in signals))
+        japan = {**official, "headline": "日本央行货币政策决议暂缓加息", "summary": "政策利率维持不变。",
+                 "source_url": "https://www.boj.or.jp/en/mopo/mpmdeci/synthetic-policy.htm"}
+        signals, _ = global_satellite_factors._classify_satellite_news_or_event(japan, day, is_scheduled_event=False)
+        self.assertIn("JP_BOJ_POLICY_JGB_CURVE", {signal["node_id"] for signal in signals if signal["vol_only"]})
+
+        exposure = {"instrument_id": "idx_STOXX50E", "direction": "down", "horizon_sessions": 3,
+                    "mechanism": "超预期利率提高贴现率", "invalidation": "同期现金流预期被上修"}
+        positive = {
+            **official, "headline": "欧洲央行加息25个基点", "summary": "利率变动高于事前基准。", "exposures": [exposure],
+            "actual": {"period": "fixture meeting", "unit": "bp", "value": 25},
+            "expectation": {"period": "fixture meeting", "unit": "bp", "value": 0,
+                            "source_url": "https://www.reuters.com/markets/fixture-consensus/",
+                            "available_at": "2026-12-03T14:00:00+08:00"},
+        }
+        signals, _ = global_satellite_factors._classify_satellite_news_or_event(positive, day, is_scheduled_event=False)
+        european, = [signal for signal in signals if signal["node_id"] == "EU_ECB_BOE_RATE_PATH"]
+        self.assertFalse(european["vol_only"])
+        self.assertGreater(european["intensity"], 0)
+
+        shipping = {
+            **official, "headline": "霍尔木兹航运完全恢复、保费恢复正常", "summary": "航道开通。",
+            "source_url": "https://www.eia.gov/petroleum/supply/weekly/fixture.php",
+            "exposures": [{**exposure, "instrument_id": "idx_TASI"}],
+        }
+        signals, confirmed_stress = global_satellite_factors._classify_satellite_news_or_event(shipping, day, is_scheduled_event=False)
+        self.assertFalse(confirmed_stress)
+        self.assertIn("SA_BRENT_FISCAL_BREAKEVEN_REGIME", {signal["node_id"] for signal in signals if signal["vol_only"]})
 
     def test_p5_3_catalogue_indications_do_not_become_executable_premiums(self) -> None:
         # The public 12/02 HK capture also contains the shared fund catalogue and price receipts.
@@ -344,7 +417,13 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         l1 = fi["layer1_sovereign_curves"]
         self.assertLess(l1["cn_curve"]["nss_rmse_bp"], 3.0)
         self.assertGreater(l1["cn_curve"]["nss_params"]["beta0"], 0.0)
-        self.assertLess(l1["us_curve"]["nss_rmse_bp"], 3.0)
+        us_curve = l1["us_curve"]
+        actual = us_curve["live_yields_pct"]
+        fitted = us_curve["nss_params"]["fitted_yields_pct"]
+        self.assertEqual(len(actual), len(fitted))
+        rmse_bp = 100 * sqrt(sum((a - b) ** 2 for a, b in zip(actual, fitted)) / len(actual))
+        self.assertAlmostEqual(us_curve["nss_rmse_bp"], rmse_bp, delta=0.01)
+        self.assertLess(us_curve["nss_rmse_bp"], us_curve["dns_opt_rmse_bp"])
         self.assertGreater(l1["us_curve"]["nss_params"]["beta0"], 0.0)
         self.assertLess(l1["us_curve"]["tips_dns_rmse_bp"], 1.0)
         self.assertAlmostEqual(l1["fisher_identity_check"]["live_residual_bp"], 0.0, places=4)

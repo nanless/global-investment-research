@@ -6,7 +6,7 @@ Ingests live read-only repository SSOT streams for Hong Kong Equities & Cross-Bo
   3. `klines/core.json` (5 HK indices + FX/Rates/Regional EM proxies)
   4. `sector_challenger_inputs/` (600d 1M HIBOR) + `market_observations.json` (12 Hang Seng sectors)
   5. `equity_funding_study.json` & `equity_funding_inputs/` (1,000d HKMA Aggregate Balance)
-  6. `policy_calendar.json` (12/04 HSTECH 30->50, 12/11 Biotech, 12/07 Part 851, 11/30 MSCI, etc.)
+  6. `policy_calendar.json` (known schedules, verified issuer events and editorial risk observations)
   7. `edition_inventory/<edition>/` + `non_equity_hk_nav/` + `etf_universe.json` (all 35 HK ETFs,
      capturing all 19 onshore live discounts -0.62%..-1.94% + 03152/02840/03081 NAVs)
   8. Hong Kong Exchange disclosures (`key.startswith("hk-stock:")`) in
@@ -19,7 +19,7 @@ Strictly read-only on `gold/*` and `equity/state/*`; zero third-party dependenci
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 import json
 import math
 from pathlib import Path
@@ -28,15 +28,17 @@ from typing import Any
 
 if "." in __package__:
     from ..gir_core.gold_authorization import gold_buy_authorized
+    from ..quote_sessions import closing_quote_available
     from ..gir_core.events import (
-        NON_DIRECTIONAL_STATES, event_record_error, news_status, policy_news, scheduled_events, require_nonhistorical_override,
-        visible_disclosures,
+        NON_DIRECTIONAL_STATES, cutoff_time, event_record_error, evidence_time, news_status, policy_news, require_nonhistorical_override,
+        source_document_url, visible_disclosures,
     )
 else:
     from gir_core.gold_authorization import gold_buy_authorized
+    from quote_sessions import closing_quote_available
     from gir_core.events import (
-        NON_DIRECTIONAL_STATES, event_record_error, news_status, policy_news, scheduled_events, require_nonhistorical_override,
-        visible_disclosures,
+        NON_DIRECTIONAL_STATES, cutoff_time, event_record_error, evidence_time, news_status, policy_news, require_nonhistorical_override,
+        source_document_url, visible_disclosures,
     )
 from .hk_factor_graph import (
     DELISTED_BLOCKED_TICKERS,
@@ -45,7 +47,6 @@ from .hk_factor_graph import (
     HK_ETF_PROFILES,
     HK_EXCLUDED_SHARED_NODES,
     HK_RINGS,
-    HK_STOCK_OVERRIDES,
     is_delisted_blocked,
     normalize_hk_ticker,
     saturate_intensity,
@@ -53,8 +54,12 @@ from .hk_factor_graph import (
 )
 from .news_liquidity_engine import (
     classify_single_news_item as _classify_shared_news_item,
+    equity_news_document,
+    equity_news_in_scope,
     extract_liquidity_and_spillover_signals as _extract_shared_liquidity_signals,
     load_equity_model_shard,
+    one_equity_shock_per_document,
+    upcoming_equity_events,
     visible_etf_premium,
 )
 from .etf_inventory_helper import load_enriched_etf_inventory
@@ -230,18 +235,7 @@ def extract_hk_disclosure_shocks(
     *,
     extra_blocked: list[str] | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
-    """Parse ALL live HKEX filings (`key.startswith("hk-stock:")`) with negative-first guards.
-
-    Captures:
-      - Negative/governance events FIRST: profit warnings (`盈利警告`), discounted placements (`配售新股`),
-        trading halts (`短暫停牌`), regulatory inquiries, auditor changes (`變更會計師事務所`).
-      - Positive/fundamental catalysts: NDA acceptance (`藥品上市許可申請獲受理`), maiden/interim cash
-        dividends (`現金股息`/`中期股息`/`利潤分配`), ESOP transfers (`非交易過戶完成`), and Next Day
-        Disclosure Return buybacks identified by the exchange title tag `[股份購回]`.
-      - Dividend decision dates and unlabelled Next Day Disclosure Returns are kept for review.
-      - Routine notices (`董事名單`/`公司人員`/`海外監管公告`) are audited in `parsed_log` with zero
-        valuation distortion so ALL 16/16 live HKEX filing stocks are cleanly tracked.
-    """
+    """Classify HKEX filing headings for review and issuer-specific volatility only."""
     if not disclosures_payload:
         return {}, [], {}
 
@@ -275,35 +269,30 @@ def extract_hk_disclosure_shocks(
             category = "routine_notice"
             node_id: str | None = None
             intensity = 0.0
-            haircut = 0.0
-            reason = f"港交所披露：{title}"
+            reason = f"港交所标题索引，待核公告原文及结果：{title}"
             secondary: tuple[str, float] | None = None
 
-            # 1. Negative / Governance / Dilution checked FIRST
             if re.search(r"立案調查|調查|清盤|非標準審計|保留意見|停牌", title):
                 category = "governance_alert"
-                node_id, intensity, haircut = "COMPANY_GOVERNANCE_HAIRCUT", 1.30, 6.0
+                node_id, intensity = "COMPANY_GOVERNANCE_HAIRCUT", 1.30
             elif re.search(r"盈利警告|盈警|虧損擴大|由盈轉虧", title):
                 category = "profit_warning"
-                node_id, intensity, haircut = "COMPANY_EARNINGS_PEAD", -1.10, 0.0
+                node_id, intensity = "COMPANY_EARNINGS_PEAD", 1.10
             elif re.search(r"配售新股|先舊後新|折讓配售|供股", title):
                 category = "dilutive_placement"
-                node_id, intensity, haircut = "HK_BUYBACK_CANCELLATION_WAVE", -1.10, 2.5
+                node_id, intensity = "HK_BUYBACK_CANCELLATION_WAVE", 1.10
             elif re.search(r"變更會計師事務所|更換核數師|核數師辭任", title):
                 category = "auditor_change"
                 # Routine Big-4 state-bank rotation vs private-company auditor resignation
                 is_soe_bank = ticker in ("00939.HK", "01398.HK", "03968.HK", "00857.HK", "00883.HK", "01088.HK")
                 node_id = "COMPANY_GOVERNANCE_HAIRCUT"
                 intensity = 0.20 if is_soe_bank else 0.75
-                haircut = 0.0 if is_soe_bank else 3.0
                 reason = f"港交所公告（{'国有大行常规轮换关注' if is_soe_bank else '核数师变更警戒'}）：{title}"
 
-            # 2. High-Conviction Fundamental & Shareholder Return Catalysts
             elif re.search(r"藥品上市許可申請獲受理|上市許可申請獲受理|新藥.*獲批|臨床試驗.*批准|NDA", title):
                 category = "nda_catalyst"
                 node_id, intensity = "COMPANY_CAPACITY_NDA_ORDER", 0.95
                 secondary = ("HK_BIOTECH_18A_BD_LICENSING", 0.70)
-                reason = f"港交所重磅研发催化：{title}"
             elif dividend_status := _hk_dividend_title_status(title):
                 category = dividend_status
                 if dividend_status == "dividend_decision_pending":
@@ -313,15 +302,12 @@ def extract_hk_disclosure_shocks(
             elif re.search(r"首次.*現金股息|特別股息", title):
                 category = "maiden_or_special_dividend"
                 node_id, intensity = "COMPANY_DIVIDEND_BUYBACK", 0.90
-                reason = f"港交所现金股息重磅催化：{title}"
             elif re.search(r"中期股息|末期股息|利潤分配方案|派發股息", title):
                 category = "dividend_update"
                 node_id, intensity = "COMPANY_DIVIDEND_BUYBACK", 0.75
-                reason = f"港交所分红派息落地：{title}"
             elif re.search(r"員工持股.*非交易過戶完成|激勵計劃.*完成", title):
                 category = "esop_completion"
                 node_id, intensity = "COMPANY_DIVIDEND_BUYBACK", 0.55
-                reason = f"港交所员工持股过户落地：{title}"
             elif re.search(r"盈利預喜|盈喜|扭虧為盈", title):
                 category = "profit_alert_positive"
                 node_id, intensity = "COMPANY_EARNINGS_PEAD", 0.90
@@ -330,7 +316,6 @@ def extract_hk_disclosure_shocks(
                     category = "next_day_disclosure_buyback"
                     node_id = "HK_BUYBACK_CANCELLATION_WAVE"
                     intensity = 0.40 if ticker in _EARNINGS_CLIFF_DAMPENED_BUYBACK else 0.75
-                    reason = f"港交所翌日披露报表[股份购回]{'（受盈利断崖阻尼）' if ticker in _EARNINGS_CLIFF_DAMPENED_BUYBACK else ''}：{title}"
                 else:
                     category = "share_capital_change_unverified"
                     reason = f"港交所翌日披露报表，股本变动或股份购回待核正文：{title}"
@@ -347,21 +332,23 @@ def extract_hk_disclosure_shocks(
                 "intensity": 0.0,
                 "haircut_pct": 0.0,
                 "url": doc.get("url") or "",
+                "evidence_basis": "exchange_title_only",
             }
 
-            if node_id and (abs(intensity) > 0.0 or haircut > 0.0) and node_id in HK_ALL_NODES:
+            if node_id in HK_ALL_NODES and intensity > 0.0:
                 node = HK_ALL_NODES[node_id]
                 decay = time_decay(age_days, node.half_life_days)
                 eff_i = round(intensity * decay, 3)
-                eff_h = round(haircut * decay, 2)
                 entry_meta["intensity"] = eff_i
-                entry_meta["haircut_pct"] = eff_h
+                entry_meta["vol_only"] = True
                 shock_entry = {
                     "node_id": node_id,
                     "intensity": eff_i,
                     "label_zh": title[:38],
                     "reason_zh": reason,
-                    "haircut_pct": eff_h,
+                    "haircut_pct": 0.0,
+                    "vol_only": True,
+                    "evidence_basis": "exchange_title_only",
                     "source_id": f"hkex:{ticker}:{doc_date.isoformat()}",
                     "category": category,
                     "date": doc_date.isoformat(),
@@ -375,7 +362,6 @@ def extract_hk_disclosure_shocks(
                     if (ticker, ex.get("date"), ex.get("node_id"), ex.get("category")) == dedup_key:
                         if abs(eff_i) > abs(float(ex.get("intensity") or 0.0)):
                             existing_list[idx_ex] = shock_entry
-                        existing_list[idx_ex]["haircut_pct"] = max(float(existing_list[idx_ex].get("haircut_pct") or 0.0), eff_h)
                         replaced = True
                         break
                 if not replaced:
@@ -396,6 +382,8 @@ def extract_hk_disclosure_shocks(
                                     "label_zh": title[:38],
                                     "reason_zh": reason,
                                     "haircut_pct": 0.0,
+                                    "vol_only": True,
+                                    "evidence_basis": "exchange_title_only",
                                     "source_id": f"hkex:{ticker}:{doc_date.isoformat()}:sec",
                                     "category": category,
                                     "date": doc_date.isoformat(),
@@ -804,11 +792,15 @@ def _classify_hk_news_and_events(
     extra_news: list[dict[str, Any]] | None = None,
     *,
     cutoff: str | None = None,
+    calendar_overrides: list[dict] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]:
     """Map policy briefs, scheduled events & optional news onto HK + shared nodes (zero double-counting)."""
     global_shocks: list[dict[str, Any]] = []
     stock_direct: dict[str, list[dict[str, Any]]] = {}
     etf_direct: dict[str, list[dict[str, Any]]] = {}
+    named_risk_events: dict[tuple[str, str, str], list[tuple[dict[str, Any], dict[str, Any]]]] = {}
+    instant = cutoff or as_of_date.isoformat()
+    horizon_end = cutoff_time(instant)
 
     def _emit_hk(
         node_id: str,
@@ -819,6 +811,7 @@ def _classify_hk_news_and_events(
         age_days: float,
         *,
         is_sched: bool,
+        from_policy_calendar: bool,
         vol_only: bool = False,
     ) -> None:
         node = HK_ALL_NODES.get(node_id)
@@ -829,7 +822,7 @@ def _classify_hk_news_and_events(
             return
         tier = str(item.get("impact_tier") or "P2").upper()
         tier_w = 1.15 if tier == "P0" else (1.0 if tier == "P1" else 0.75)
-        eff_vo = bool(vol_only or is_sched or news_status(item) in NON_DIRECTIONAL_STATES)
+        eff_vo = bool(vol_only or is_sched or from_policy_calendar or news_status(item) in NON_DIRECTIONAL_STATES)
         eff = (abs(intensity) if eff_vo else intensity) * tier_w * decay
         global_shocks.append(
             {
@@ -840,15 +833,24 @@ def _classify_hk_news_and_events(
                 "date_cst": _parse_iso_date(item.get("date_cst"), as_of_date).isoformat(),
                 "age_days": age_days,
                 "title_zh": str(item.get("headline") or item.get("title") or "").strip(),
-                "detail_zh": reason_zh,
+                "detail_zh": (
+                    "当班新闻仅用于波动观察，方向或强度未经同口径验证"
+                    if from_policy_calendar and not is_sched and not vol_only else reason_zh
+                ),
                 "dedup_bucket": bucket,
                 "vol_only": eff_vo,
+                **(equity_news_document(item, _parse_iso_date(item.get("date_cst"), as_of_date))
+                   if from_policy_calendar else {}),
             }
         )
 
-    def _process(item: dict[str, Any], *, is_sched: bool) -> None:
+    def _process(item: dict[str, Any], *, is_sched: bool, from_policy_calendar: bool) -> None:
+        if not equity_news_in_scope(item, "hk_stock"):
+            return
+        if from_policy_calendar and not is_sched and not source_document_url(item.get("source_url")):
+            return
         title = str(item.get("headline") or item.get("title") or "").strip()
-        summary = str(item.get("expected_consensus" if is_sched else "summary") or item.get("notes") or "").strip()
+        summary = "" if is_sched else str(item.get("summary") or item.get("notes") or "").strip()
         text = f"{title} {summary}"
         text_l = text.lower()
         ev_date = _parse_iso_date(item.get("date_cst"), as_of_date)
@@ -867,7 +869,9 @@ def _classify_hk_news_and_events(
         # 1. Reuse shared classifier for global/US/CN nodes with H1 & H2 guards:
         #    - Strip `US_TECH_EXPORT_CONTROLS` if the SAME item fires `HK_US_PART851_ADR_SANCTION` (H1)
         #    - Skip `COMPANY_DIVIDEND_BUYBACK` when `affected_markets` excludes `hk_stock` (H2: stops Moutai bleed!)
-        g_sh, _, _ = _classify_shared_news_item(item, as_of_date, is_scheduled_event=is_sched)
+        g_sh, _, _ = _classify_shared_news_item(
+            item, as_of_date, is_scheduled_event=is_sched, from_policy_calendar=from_policy_calendar,
+        )
         for s in g_sh:
             nid = s["node_id"]
             if nid not in HK_ALL_NODES or nid in HK_EXCLUDED_SHARED_NODES:
@@ -880,15 +884,16 @@ def _classify_hk_news_and_events(
 
         # 2. Bespoke HK bilingual classification onto the 20 HK nodes
         # Hang Seng / HSTECH 30->50 / MSCI rebalance (broad market = vol-only!)
-        if re.search(r"恒生科技|恒生指数.*调整|恒生.*季检|成份股扩至\s*50|msci.*港股|生科.*季检", text_l):
+        if re.search(r"恒生(?:科技|指数).{0,12}(?:调整|季检|成份|扩容)|恒生.*季检|msci.{0,12}港股.{0,12}(?:调整|季检|成份)|生科.*季检", text_l):
             _emit_hk(
                 "HK_INDEX_REBALANCE_FLOW",
                 1.15 if "50" in text_l else 0.85,
                 item,
-                "恒生系列(12/04 恒科30扩50)/MSCI季检尾盘换仓（仅放大双向波动，不预设涨跌方向）",
+                "已知的指数调整窗口可带来被动换仓与双向波动",
                 "hk_rebalance_vol",
                 age_days,
                 is_sched=is_sched,
+                from_policy_calendar=from_policy_calendar,
                 vol_only=True,
             )
 
@@ -898,15 +903,17 @@ def _classify_hk_news_and_events(
                 "HK_US_PART851_ADR_SANCTION",
                 0.95,
                 item,
-                "美31 CFR Part 851对外投资限制(12/07截止)与涉港制裁窗口",
+                "对外投资限制或涉港监管事项的适用范围待核",
                 "hk_part851",
                 age_days,
                 is_sched=is_sched,
+                from_policy_calendar=from_policy_calendar,
                 vol_only=is_sched,
             )
 
-        # HKMA Aggregate Balance / HIBOR / SOFR news
-        if re.search(r"总结余|金管局|hibor|港汇", text_l):
+        # HKD settlement balances, interbank rates and the HKD exchange rate are
+        # distinct from HKMA announcements about renminbi or retail bonds.
+        if re.search(r"总结余|hibor|港汇|港元拆息|港元汇率|aggregate balance", text_l):
             _emit_hk(
                 "HK_LERS_AGG_BAL_VALVE",
                 0.55,
@@ -915,6 +922,7 @@ def _classify_hk_news_and_events(
                 "hk_lers",
                 age_days,
                 is_sched=is_sched,
+                from_policy_calendar=from_policy_calendar,
             )
 
         # Meituan / Internet platform earnings & price-war inflection
@@ -928,6 +936,7 @@ def _classify_hk_news_and_events(
                     "hk_internet_war",
                     age_days,
                     is_sched=is_sched,
+                    from_policy_calendar=from_policy_calendar,
                 )
             elif re.search(r"补贴战|亏损|反垄断|社保成本|降佣", text_l):
                 _emit_hk(
@@ -938,40 +947,30 @@ def _classify_hk_news_and_events(
                     "hk_internet_war",
                     age_days,
                     is_sched=is_sched,
+                    from_policy_calendar=from_policy_calendar,
                 )
 
         # Macau GGR / Tourism
         if re.search(r"澳门|博彩|ggr|自由行|签注", text_l):
             sign = -0.70 if re.search(r"下滑|不及预期|收紧", text_l) else 0.75
-            _emit_hk("HK_MACAU_GGR_TRAVEL_CYCLE", sign, item, "澳门博彩GGR与跨境签注景气", "hk_macau", age_days, is_sched=is_sched)
+            _emit_hk(
+                "HK_MACAU_GGR_TRAVEL_CYCLE", sign, item, "澳门博彩GGR与跨境签注景气", "hk_macau", age_days,
+                is_sched=is_sched, from_policy_calendar=from_policy_calendar,
+            )
 
-        # Named issuer evidence is applied only to that issuer. An individual
-        # approval or a headline alone does not establish industry-wide direction.
+        # Named issuer evidence stays with that issuer as a bounded risk event.
         if re.search(r"版号|游戏审批|数字广告", text_l):
-            if not is_sched and hk_affected and item.get("event_id") and (
+            if from_policy_calendar and not is_sched and hk_affected and item.get("event_id") and (
                 item.get("source_kind") in {"authority", "issuer", "exchange"}
                 and news_status(item) in {"confirmed", "effective"}
                 and event_record_error(item) is None
             ):
-                seen = set()
+                document = equity_news_document(item, ev_date)
                 for exposure in item.get("exposures") or []:
                     instrument = exposure.get("instrument_id", "")
-                    direction = {"up": 1, "down": -1}.get(exposure.get("direction"))
-                    if not re.fullmatch(r"hk-stock:\d{1,5}\.HK", instrument) or direction is None or instrument in seen:
-                        continue
-                    if not exposure.get("mechanism") or not exposure.get("invalidation"):
-                        continue
-                    seen.add(instrument)
-                    ticker = normalize_hk_ticker(instrument)
-                    intensity = 0.75 * direction * time_decay(
-                        age_days, HK_ALL_NODES["HK_CN_GAMING_LICENSE_ADSPEND"].half_life_days,
-                    )
-                    if abs(intensity) >= 0.05:
-                        stock_direct.setdefault(ticker, []).append({
-                            "node_id": "HK_CN_GAMING_LICENSE_ADSPEND", "intensity": round(intensity, 3),
-                            "label_zh": "已核游戏或广告公司事件", "reason_zh": exposure["mechanism"],
-                            "haircut_pct": 0.0, "source_id": item["event_id"],
-                        })
+                    if re.fullmatch(r"hk-stock:\d{1,5}\.HK", instrument):
+                        key = (normalize_hk_ticker(instrument), document["source_document"], document["source_document_day"])
+                        named_risk_events.setdefault(key, []).append((item, exposure))
 
         # Buybacks in news (e.g. Yum China / Tencent / HSBC)
         if re.search(r"两地回购|回购注销|股份购回", text_l):
@@ -980,123 +979,41 @@ def _classify_hk_news_and_events(
             if hk_affected and not unconfirmed and (completed or is_sched):
                 _emit_hk(
                     "HK_BUYBACK_CANCELLATION_WAVE", 0.45, item,
-                    "已执行的回购注销可能提高每股权益", "hk_buyback", age_days, is_sched=is_sched,
+                    "已执行的回购注销可能提高每股权益", "hk_buyback", age_days,
+                    is_sched=is_sched, from_policy_calendar=from_policy_calendar,
                 )
 
-    for brief in policy_news(policy_cal, cutoff or as_of_date.isoformat(), extra_news):
-        _process(brief, is_sched=False)
-    for ev in scheduled_events(policy_cal, cutoff or as_of_date.isoformat()):
-        _process(ev, is_sched=True)
+    for brief in policy_news(policy_cal, instant):
+        _process(brief, is_sched=False, from_policy_calendar=True)
+    for scenario in policy_news({}, instant, extra_news):
+        _process(scenario, is_sched=False, from_policy_calendar=False)
+    for event in upcoming_equity_events(policy_cal, instant):
+        _process(event, is_sched=True, from_policy_calendar=True)
 
-    # Auto-arm deterministic HK calendar microstructure countdowns (zero look-ahead, strictly vs as_of_date!)
-    # A. 2026-12-04 HSTECH 30->50 & HSI/HSCEI rebalance + 2026-12-11 Biotech rebalance
-    rebal_1204_days = (date(2026, 12, 4) - as_of_date).days
-    if -1 <= rebal_1204_days <= 6:
-        prox = max(0.35, min(1.0, 1.0 - abs(rebal_1204_days) / 8.0))
-        global_shocks.append(
-            {
-                "node_id": "HK_INDEX_REBALANCE_FLOW",
-                "intensity": round(1.10 * prox, 3),
-                "source_type": "scheduled_event",
-                "source_id": "hk_cal:2026-12-04_hstech50",
-                "date_cst": "2026-12-04",
-                "age_days": float(-rebal_1204_days),
-                "title_zh": "12/04 恒生科技30扩50与恒指/国指合并季检(>125亿美元流)",
-                "detail_zh": f"距12/04收市实施还有 {rebal_1204_days} 天，大盘仅放大双向波动（不预设涨跌方向），个股按纳入/稀释/剔除定向传波",
-                "dedup_bucket": "hk_rebalance_vol",
-                "vol_only": True,
-            }
-        )
-        # Signed stock-level passive flow shocks for confirmed additions, dilutions & removals
-        rebal_stock_map = {
-            "hstech50_add": (0.85, "12/04 恒生科技30扩50新纳入被动买盘"),
-            "msci_hstech50_double_add": (1.05, "11/30 MSCI + 12/04 恒科50双纳入被动买盘"),
-            "hsi_hstech_inflow": (0.80, "12/04 恒生系列权重上调预计超8亿美元流入"),
-            "hsi_inflow": (0.50, "12/04 恒生指数权重重置被动流入"),
-            "hstech50_dilute": (-0.50, "12/04 恒生科技30扩50老成份股权重稀释抛压"),
-            "hscei_removal": (-1.10, "12/04 恒生国企指数剔除被动卖出"),
-        }
-        for tk, ov in HK_STOCK_OVERRIDES.items():
-            ev_tag = (ov.get("special") or {}).get("rebalance_event")
-            if ev_tag in rebal_stock_map:
-                ri, rdesc = rebal_stock_map[ev_tag]
-                stock_direct.setdefault(tk, []).append(
-                    {
-                        "node_id": "HK_INDEX_REBALANCE_FLOW",
-                        "intensity": round(ri * prox, 3),
-                        "label_zh": "12/04 恒生季检被动资金流",
-                        "reason_zh": rdesc,
-                        "haircut_pct": 0.0,
-                        "source_id": f"hk_cal:rebal:{tk}",
-                    }
-                )
-
-    # B. 2026-11-30 MSCI HK rebalance (01928 removal vs 00027 survivor)
-    msci_days = (as_of_date - date(2026, 11, 30)).days
-    if -2 <= msci_days <= 3:
-        stock_direct.setdefault("01928.HK", []).append(
-            {
-                "node_id": "HK_INDEX_REBALANCE_FLOW",
-                "intensity": -1.15,
-                "label_zh": "11/30 MSCI香港剔除抛压",
-                "reason_zh": "金沙中国于11/30 MSCI季检被剔除，尾盘及次日承接压力大",
-                "haircut_pct": 0.0,
-                "source_id": "hk_cal:msci_01928",
-            }
-        )
-        stock_direct.setdefault("00027.HK", []).append(
-            {
-                "node_id": "HK_INDEX_REBALANCE_FLOW",
-                "intensity": 0.55,
-                "label_zh": "11/30 MSCI保留标的承接轮动",
-                "reason_zh": "银河娱乐留任MSCI香港，承接同业01928剔除后的资金切换",
-                "haircut_pct": 0.0,
-                "source_id": "hk_cal:msci_00027",
-            }
-        )
-
-    # C. 2026-12-11 Hang Seng Biotech staggered rebalance (M1: active vol_only=True direct shock on 03069!)
-    bio_days = (date(2026, 12, 11) - as_of_date).days
-    if -1 <= bio_days <= 14:
-        bio_prox = max(0.35, min(1.0, 1.0 - abs(bio_days) / 16.0))
-        etf_direct.setdefault("03069", []).append(
-            {
-                "node_id": "HK_INDEX_REBALANCE_FLOW",
-                "intensity": round(0.85 * bio_prox, 3),
-                "vol_only": True,
-                "label_zh": "12/11 恒生生科错峰季检窗口（仅放大双向波动，不预设涨跌方向）",
-                "reason_zh": f"距12/11生科季检(12/14生效)还有{bio_days}天，仅放大双向波动、不预设涨跌方向",
-                "haircut_pct": 0.0,
-                "source_id": "hk_cal:biotech_1211",
-            }
-        )
-
-    # D. Jan-2027 A-to-H Cornerstone Lockup Supply Countdown (`02475.HK` & `03308.HK`; `01276.HK` cleared!)
-    for tk, ov in HK_STOCK_OVERRIDES.items():
-        sp = ov.get("special") or {}
-        lu_str = sp.get("lockup_date")
-        if not lu_str:
+    node = HK_ALL_NODES["HK_CN_GAMING_LICENSE_ADSPEND"]
+    for (ticker, document, published_day), entries in sorted(named_risk_events.items()):
+        if {exposure["direction"] for _, exposure in entries} not in ({"up"}, {"down"}):
             continue
-        lu_dt = _parse_iso_date(lu_str, as_of_date)
-        days_to_lu = (lu_dt - as_of_date).days
-        if -10 <= days_to_lu <= 70:
-            # Smooth countdown ramp scaled by stock's lockup beta & size (03308 270.4亿 > 02475 117.5亿!)
-            lu_beta = float((ov.get("betas") or {}).get("HK_CORNERSTONE_LOCKUP_SUPPLY", 1.0))
-            sz = float(sp.get("lockup_size_hkd_100m") or 100.0)
-            size_mult = min(1.35, 0.85 + sz / 450.0)
-            base_ramp = 1.15 if days_to_lu <= 30 else max(0.55, 1.15 * math.exp(-(days_to_lu - 30.0) / 55.0))
-            ramp = min(1.55, base_ramp * (lu_beta / 1.15) * size_mult)
-            hc = min(4.0, (1.2 + (sz / 220.0) * 1.4) * (1.0 if days_to_lu <= 45 else 0.78))
-            stock_direct.setdefault(tk, []).append(
-                {
-                    "node_id": "HK_CORNERSTONE_LOCKUP_SUPPLY",
-                    "intensity": round(ramp, 3),
-                    "label_zh": f"{lu_str} 基石解禁供给({sz:.1f}亿港元)",
-                    "reason_zh": f"距A-to-H次新股6个月基石禁售到期仅剩 {days_to_lu} 天（规模约 {sz:.1f} 亿港元），压制估值并放大解禁前波动",
-                    "haircut_pct": round(hc, 2),
-                    "source_id": f"hk_cal:lockup:{tk}",
-                }
-            )
+        item, chosen = min(entries, key=lambda entry: (
+            evidence_time(entry[0]), entry[0]["event_id"], entry[1]["horizon_sessions"], entry[1]["mechanism"],
+        ))
+        received = evidence_time(item)
+        start = received.date()
+        days = [(start + timedelta(days=offset)).isoformat()
+                for offset in range((horizon_end.date() - start).days + 1)]
+        elapsed_sessions = sum(
+            closing_quote_available(day, "hk-stock", horizon_end.isoformat(), calendar_overrides)
+            and not closing_quote_available(day, "hk-stock", received.isoformat(), calendar_overrides)
+            for day in days
+        )
+        intensity = 0.75 * time_decay((as_of_date - start).days, node.half_life_days)
+        if elapsed_sessions < chosen["horizon_sessions"] and intensity >= 0.05:
+            stock_direct.setdefault(ticker, []).append({
+                "node_id": node.node_id, "intensity": round(intensity, 3),
+                "label_zh": "已核游戏或广告公司事件（波动观察）", "reason_zh": chosen["mechanism"],
+                "haircut_pct": 0.0, "vol_only": True, "source_id": item["event_id"],
+                "source_document": document, "source_document_day": published_day,
+            })
 
     return global_shocks, stock_direct, etf_direct
 
@@ -1201,9 +1118,10 @@ def _build_hk_causal_state(
     quant_shocks = filtered_shared_quant + hk_quant
     quant_buckets = {(s["node_id"], s["dedup_bucket"]) for s in quant_shocks}
 
-    # 4. Policy Calendar, HK Rebalance & Lockup Countdowns + Optional Extra News
+    # 4. Known policy schedules, verified issuer events and optional scenarios
     news_shocks, cal_stock_direct, cal_etf_direct = _classify_hk_news_and_events(
-        policy_cal, as_of_date, extra_news=extra_news, cutoff=as_of_str or None
+        policy_cal, as_of_date, extra_news=extra_news, cutoff=as_of_str or None,
+        calendar_overrides=market_state.get("calendar_overrides"),
     )
 
     stock_direct: dict[str, list[dict[str, Any]]] = {}
@@ -1231,14 +1149,9 @@ def _build_hk_causal_state(
             raw_node_sums[nid] = raw_node_sums.get(nid, 0.0) + float(s["intensity"])
         node_event_traces.setdefault(nid, []).append(s)
 
-    brief_buckets = {
-        (s["node_id"], s["dedup_bucket"]) for s in news_shocks if s["source_type"] == "news_brief"
-    }
     grouped_news: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    for s in news_shocks:
+    for s in one_equity_shock_per_document(news_shocks):
         key = (s["node_id"], s["dedup_bucket"])
-        if s["source_type"] == "scheduled_event" and s["age_days"] == 0.0 and key in brief_buckets:
-            continue
         grouped_news.setdefault(key, []).append(s)
 
     for (nid, bucket), items in sorted(grouped_news.items()):
@@ -1304,6 +1217,7 @@ def _build_hk_causal_state(
                         "detail_zh": _sanitize_reader_text(str(ev["detail_zh"])),
                         "intensity": ev["intensity"],
                         "vol_only": bool(ev.get("vol_only")),
+                        **({"source_url": ev["source_document"]} if ev.get("source_document") else {}),
                     }
                     for ev in sorted(node_event_traces.get(nid, []), key=lambda x: abs(x["intensity"]), reverse=True)[:4]
                 ],

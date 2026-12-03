@@ -1,12 +1,14 @@
 """Read only sealed editorial receipts through the scorecard's production renderer."""
 
 from hashlib import sha256
+from datetime import datetime, timedelta
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from scripts import edition_research as runs, edition_research_page as page
+from scripts import edition_research as runs, edition_research_page as page, news_candidates
+from scripts.realtime_monitor import NewsItem
 
 
 EDITION = "2026-12-03_0730"
@@ -31,8 +33,9 @@ class NewsReceiptCoveragePageTest(unittest.TestCase):
         self.leads = [{"headline": "未审样例标题", "feed": "fed_press", "time_precision": "day",
                        "publication_date": "2026-12-02", "available_for_review_at": "2026-12-02T23:31:12+00:00"}]
 
-    def store_collection(self, sources, leads, started, received):
-        collection = {"sources": sources, "candidates": leads, "started_at": started, "finished_at": received}
+    def store_collection(self, sources, leads, started, received, **metadata):
+        collection = {"sources": sources, "candidates": leads, "started_at": started, "finished_at": received,
+                      **metadata}
         digest = runs._news_candidate_digest(collection)
         name = (f"{runs.NEWS_CANDIDATES_FAILED_PREFIX}{digest}.json"
                 if runs._all_news_sources_failed(collection) else runs.NEWS_CANDIDATES_FILE)
@@ -98,4 +101,31 @@ class NewsReceiptCoveragePageTest(unittest.TestCase):
     def test_valid_digests_do_not_allow_claimed_coverage_with_missing_leads(self):
         self.seal(self.store_collection(self.mixed, [], CUTOFF, CUTOFF))
         with self.assertRaisesRegex(ValueError, "逐源取数状态不符"):
+            page.render(self.root, self.state, self.assets)
+
+    def test_focal_search_shows_coverage_scope_without_publishing_unverified_title(self):
+        at = datetime.fromisoformat(CUTOFF)
+        item = NewsItem("szse_fund:159509", "未核停牌线索", "", at.timestamp(),
+                        "https://disc.static.szse.cn/disc/disk03/finalpage/2026-12-03/a.PDF",
+                        is_official=True, date_only=True)
+        collection = news_candidates.collect_candidates(
+            sources=[], focus=["szse_fund:159509"], topics=["funds"],
+            clock=iter((at, at + timedelta(seconds=1))).__next__,
+            search_focus=lambda name, *args: (name, [item], None, {"method": "ticker_query", "window_complete": False}),
+        )
+        metadata = {"schema_version": 2, "coverage": collection["coverage"]}
+        entry = self.store_collection(collection["sources"], collection["candidates"], CUTOFF,
+                                      collection["finished_at"], **metadata)
+        self.seal(entry)
+        rendered = page.render(self.root, self.state, self.assets)
+        section = rendered.split('id="news-receipt-coverage"', 1)[1].split("</section>", 1)[0]
+        self.assertIn("深交所基金公告（159509）", section)
+        self.assertIn("本轮资料边界", section)
+        self.assertIn("未证实完整覆盖起止时窗", section)
+        self.assertIn("正文截点后", section)
+        self.assertNotIn("未核停牌线索", section)
+        metadata["coverage"]["funds"]["candidate_count"] += 1
+        self.seal(self.store_collection(collection["sources"], collection["candidates"], CUTOFF,
+                                        collection["finished_at"], **metadata))
+        with self.assertRaisesRegex(ValueError, "新闻主题结果与逐源回执不符"):
             page.render(self.root, self.state, self.assets)

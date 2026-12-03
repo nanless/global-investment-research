@@ -52,7 +52,7 @@ from .hk_factor_graph import (
     propagate_hk_impulses,
 )
 from .hk_state_engine import _build_hk_causal_state
-from .news_liquidity_engine import load_equity_model_shard
+from .news_liquidity_engine import equity_driver_history, load_equity_model_shard
 if __package__ and "." in __package__:
     from ..gir_core.events import cutoff_time
     from ..providers.non_us_fundamentals import load_challenger_history_cache
@@ -1158,9 +1158,14 @@ def run_hk_causal_backtest(
         ("hkma_bal", hk_fundamentals.get("hkma_agg_balance_history") or []),
     ):
         if raw_pts:
-            extra_drivers[key_name] = ([p[0] for p in raw_pts], [float(p[1]) for p in raw_pts])
+            extra_drivers[key_name] = equity_driver_history(raw_pts, 1)
 
-    all_drivers = {**driver_closes, **extra_drivers}
+    all_drivers = {
+        key: equity_driver_history(zip(days, values), 1)
+        for key, (days, values) in driver_closes.items()
+        if len(days) == len(values)
+    }
+    all_drivers.update(extra_drivers)
 
     def _c_last(k: str, as_of: str) -> float | None:
         pair = all_drivers.get(k)
@@ -1353,10 +1358,8 @@ def run_hk_causal_backtest(
 
         if eff_blocks < 4.0:
             verdict = "样本独立区块不足（仅作参考）"
-        elif skill_pct > 0 and dm_t_hln < 0 and dm_p_hln < 0.10:
-            verdict = "因子融合显著优于纯价格基线"
         elif skill_pct > 0:
-            verdict = "因子融合略优（未达10%显著门槛，继续跟踪）"
+            verdict = "本历史区间量化因子分位误差较低，前瞻优势待验证"
         else:
             verdict = "纯价格自适应基线占优（维持保守低权重融合）"
 
@@ -1384,6 +1387,11 @@ def run_hk_causal_backtest(
     mean_cov90 = round(sum(t["cov90_factor_adjusted_pct"] for t in out_targets) / len(out_targets), 1) if out_targets else None
     return {
         "horizon": horizon,
+        "news_history_used": False,
+        "methodology_zh": (
+            "港股价格和跨市场量化因子回测，未含逐日封存新闻，无法证明实盘新闻层有预测增量。"
+            "历史数据按观察日截断，逐日首发版本及可用时刻未完全核证。"
+        ),
         "quantiles_strictly_sorted": all_sorted_ok,
         "mean_cov80_pct": mean_cov80,
         "mean_cov90_pct": mean_cov90,

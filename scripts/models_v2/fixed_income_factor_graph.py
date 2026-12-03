@@ -26,6 +26,7 @@ import math
 from pathlib import Path
 import re
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 if __package__ and "." in __package__:
     from ..gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
@@ -42,11 +43,9 @@ else:  # pragma: no cover - script-dir top-level import
     import non_equity_products as nep_source
     import non_equity_rates as ner
 
-if "." in __package__:
-    from ..gir_core.events import NON_DIRECTIONAL_STATES, news_status, policy_news, scheduled_events
-else:
-    from gir_core.events import NON_DIRECTIONAL_STATES, news_status, policy_news, scheduled_events
+from .commodity_state_engine import reconciled_gold_rate_spread
 from .factor_graph import RINGS, saturate_intensity
+from .non_equity_calendar import snapshot_observation_day, upcoming_events
 from .non_equity_v2 import fit_ou_credit_spread
 
 
@@ -397,38 +396,6 @@ def _first_not_none(*vals: Any) -> Any:
     return None
 
 
-def parse_cn_prob_pct(raw: Any) -> float | None:
-    """Parse Chinese/English probability strings like '93%–94.5%（预测合约参考）' -> 93.75.
-
-    Numeric rules (C4 fix):
-      - `int` values are NEVER auto-scaled (`0 -> 0.0`, `1 -> 1.0`, `93 -> 93.0`).
-      - Strictly interior `float` values `0.0 < v < 1.0` are scaled to `%` (`0.935 -> 93.5`).
-      - `'0%'` returns `0.0` (never treated as falsy None).
-    """
-    if raw is None or isinstance(raw, bool):
-        return None
-    if isinstance(raw, int):
-        return round(float(raw), 3)
-    if isinstance(raw, float):
-        if not math.isfinite(raw):
-            return None
-        return round(raw * 100.0, 3) if 0.0 < raw < 1.0 else round(raw, 3)
-    text = str(raw).strip()
-    if not text:
-        return None
-    m_range = re.search(
-        r"(\d+(?:\.\d+)?)\s*%?\s*(?:–|—|-|~|～|至|到)\s*(\d+(?:\.\d+)?)\s*%",
-        text,
-    )
-    if m_range:
-        lo, hi = float(m_range.group(1)), float(m_range.group(2))
-        return round(0.5 * (lo + hi), 3)
-    m_single = re.search(r"(\d+(?:\.\d+)?)\s*%", text)
-    if m_single:
-        return round(float(m_single.group(1)), 3)
-    return None
-
-
 def _safe_float(val: Any) -> float | None:
     if val is None or isinstance(val, bool):
         return None
@@ -442,13 +409,6 @@ def _safe_float(val: Any) -> float | None:
         return v if math.isfinite(v) else None
     except ValueError:
         return None
-
-
-def _extract_first_number(text: str, pattern: str) -> float | None:
-    m = re.search(pattern, text)
-    if not m:
-        return None
-    return _safe_float(m.group(1))
 
 
 def _load_json_safe(path: Path) -> dict[str, Any]:
@@ -546,59 +506,6 @@ def _latest_val(series_map: dict[str, float] | None) -> float | None:
     return _safe_float(series_map.get(d))
 
 
-def _parse_channel_text_metrics(mac: dict[str, Any]) -> dict[str, Any]:
-    """Extract live structured numerical metrics from multi_asset_channels.json (M1 & H4 fix)."""
-    by_id = {
-        str(ch.get("id")): ch
-        for ch in (mac.get("channels") or [])
-        if isinstance(ch, dict) and ch.get("id")
-    }
-
-    def _blob(cid: str) -> str:
-        ch = by_id.get(cid) or {}
-        parts = [
-            str(ch.get("today_alert") or ""),
-            str(ch.get("summary") or ""),
-            str(ch.get("status_tag") or ""),
-            str(ch.get("liquidity") or ""),
-            str(ch.get("beginner_explainer") or ""),
-            str(ch.get("rules_and_redlines") or ""),
-        ]
-        for km in ch.get("key_metrics") or []:
-            parts.append(f"{km.get('label', '')}:{km.get('value', '')}")
-        return " | ".join(parts)
-
-    cb_txt = _blob("convertible_bonds")
-    reit_txt = _blob("c_reits")
-
-    # 3. Convertible bond explicit median price (None if not stated in channel JSON), index & 118064 conv price
-    cb_median_price = _extract_first_number(cb_txt, r"转债中位[数价][^0-9]*?(\d+(?:\.\d+)?)")
-    if cb_median_price is None:
-        cb_median_price = _extract_first_number(cb_txt, r"中位价[^0-9]*?(\d+(?:\.\d+)?)")
-    cb_index_close = _extract_first_number(cb_txt, r"中证转债(?:指数)?[^0-9]*?(?:收于|报|日收)?\s*(\d+(?:\.\d+)?)")
-    cb_118064_conv_price = _extract_first_number(cb_txt, r"公告转股价\s*(\d+(?:\.\d+)?)\s*元")
-
-    # 4. C-REITs daily turnover (%) & daily volume (100M RMB) strictly anchored to turnover/volume phrases
-    reit_turn_pct = _extract_first_number(reit_txt, r"换手(?:率)?[^0-9]*?(\d+(?:\.\d+)?)\s*%")
-    reit_vol_100m = _extract_first_number(reit_txt, r"日(?:均)?成交(?:额)?(?:仅)?[^0-9]*?(\d+(?:\.\d+)?)\s*亿")
-    housing_yield = _extract_first_number(reit_txt, r"住宅[^0-9]*?(\d+(?:\.\d+)?)\s*%")
-
-    return {
-        "cb_median_price": cb_median_price,  # None if absent from JSON (honest disclosure; never mis-parsed!)
-        "cb_index_close_text": cb_index_close,
-        "cb_118064_conv_price": _first_not_none(cb_118064_conv_price, 48.50),
-        "reit_daily_turnover_pct": _first_not_none(reit_turn_pct, 0.36),
-        "reit_daily_vol_100m": _first_not_none(reit_vol_100m, 4.33),
-        "tier1_housing_net_yield_pct": _first_not_none(housing_yield, 1.42),
-        "parsed_fields_ok": {
-            "cb_118064_conv_price": cb_118064_conv_price is not None,
-            "reit_daily_turnover_pct": reit_turn_pct is not None,
-            "reit_daily_vol_100m": reit_vol_100m is not None,
-            "tier1_housing_net_yield_pct": housing_yield is not None,
-        },
-    }
-
-
 def extract_fixed_income_signals(
     repo_root: Path,
     *,
@@ -646,7 +553,6 @@ def extract_fixed_income_signals(
     as_of_raw = market_state.get("as_of_cst") or gold_snap.get("as_of_short") or "2026-11-30"
     as_of_date = _parse_iso_date(as_of_raw, date(2026, 11, 30))
 
-    ch_metrics = _parse_channel_text_metrics(mac)
     rates_core = market_state.get("rates_bonds_core") or {}
     cn_rates_state = rates_core.get("cn_rates") or {}
     a_sh = (market_state.get("markets") or {}).get("a_share") or {}
@@ -691,7 +597,7 @@ def extract_fixed_income_signals(
         anchor_sources[series] = {"basis": "assumption"}
         return float(default)
 
-    us2y = us_anchor("us_2Y", "us2y_pct", 4.69)
+    us2y = us_anchor("us_2Y", "us2y_treasury_official_pct", 4.69)
     us10y = us_anchor("us_10Y", "us10y_pct", 4.94)
     us30y = us_anchor("us_30Y", "us30y_pct", 5.33)
     dfii10 = us_anchor("tips_10Y", "dfii10_live_pct", 2.79)
@@ -702,27 +608,34 @@ def extract_fixed_income_signals(
     hy_oas = float(_first_not_none(_safe_float(gold_snap.get("hy_oas_bp")), 377.0))
     ccc_oas = float(_first_not_none(_safe_float(gold_snap.get("ccc_oas_bp")), 1417.0))
     coreweave_cds = float(_first_not_none(_safe_float(gold_snap.get("coreweave_cds_bp")), 1314.0))
-    srf_b = float(_first_not_none(_safe_float(gold_snap.get("srf_usd_b")), 0.0))
-    tga_b = float(_first_not_none(_safe_float(gold_snap.get("tga_usd_b")), 923.56))
-    on_rrp_m = float(_first_not_none(_safe_float(gold_snap.get("on_rrp_usd_m")), 0.0))
-    auc_tail = float(_first_not_none(_safe_float(gold_snap.get("us_7y_auction_tail_bp")), 0.0))
-    auc_btc = float(_first_not_none(_safe_float(gold_snap.get("us_7y_auction_btc")), 2.43))
-    auc_indirect = float(_first_not_none(_safe_float(gold_snap.get("us_7y_auction_indirects_pct")), 58.2))
+    tga_day = snapshot_observation_day(gold_snap, "tga_observation_date", as_of_date)
+    rrp_day = snapshot_observation_day(gold_snap, "on_rrp_observation_date", as_of_date)
+    auction_day = snapshot_observation_day(gold_snap, "us_7y_auction_observation_date", as_of_date)
+    tga_b = _safe_float(gold_snap.get("tga_usd_b")) if tga_day else None
+    on_rrp_m = _safe_float(gold_snap.get("on_rrp_usd_m")) if rrp_day else None
+    auc_tail = _safe_float(gold_snap.get("us_7y_auction_tail_bp")) if auction_day else None
+    auc_btc = _safe_float(gold_snap.get("us_7y_auction_btc")) if auction_day else None
+    auc_indirect = _safe_float(gold_snap.get("us_7y_auction_indirects_pct")) if auction_day else None
     core_pce_yoy = float(_first_not_none(_safe_float(gold_snap.get("us_core_pce_oct_yoy_pct")), 3.3))
     q3_gdp = float(_first_not_none(_safe_float(gold_snap.get("us_q3_gdp_2nd_pct")), 4.3))
     claims_k = float(_first_not_none(_safe_float(gold_snap.get("us_initial_claims_k")), 189.0))
     brent = float(_first_not_none(_safe_float(gold_snap.get("brent_settle_usd")), 95.44))
-    usdjpy = float(_first_not_none(_safe_float(gold_snap.get("usd_jpy")), _latest_val(rate_series.get("fx_USDJPY")), 159.54))
+    jpy_ref_day = snapshot_observation_day(gold_snap, "usd_jpy_reference_date", as_of_date)
+    jpy_ref_source = gold_snap.get("usd_jpy_reference_source")
+    usdjpy = None
+    if (jpy_ref_day and isinstance(jpy_ref_source, str)
+            and jpy_ref_source.startswith("https://data-api.ecb.europa.eu/")):
+        ref_url = urlsplit(jpy_ref_source)
+        query = parse_qs(ref_url.query, keep_blank_values=True)
+        if (ref_url.path == "/service/data/EXR/D.USD+JPY.EUR.SP00.A"
+                and query.get("startPeriod") == query.get("endPeriod") == [jpy_ref_day.isoformat()]):
+            reference_value = _safe_float(gold_snap.get("usd_jpy"))
+            if reference_value is not None and reference_value > 0:
+                usdjpy = reference_value
     usdcny = float(_first_not_none(_safe_float(gold_snap.get("usd_cny_1630")), _latest_val(rate_series.get("onshore_close")), 6.6527))
     gold_locked = not gold_buy_authorized(
         gold_snap, edition=market_state.get("edition_id"), cutoff=cutoff_cst,
     )
-
-    # Central bank hike probabilities parsed cleanly via _first_not_none (preserves 0.0!)
-    fed_hike_prob = float(_first_not_none(parse_cn_prob_pct(gold_snap.get("fed_dec_hike_prob")), 50.0))
-    ecb_hike_prob = float(_first_not_none(parse_cn_prob_pct(gold_snap.get("ecb_dec_hike_prob")), 50.0))
-    boe_hike_prob = float(_first_not_none(parse_cn_prob_pct(gold_snap.get("boe_dec_hike_prob")), 50.0))
-    boj_hike_prob = float(_first_not_none(parse_cn_prob_pct(gold_snap.get("boj_dec_hike_prob")), 50.0))
 
     # Credit spread 5d change & OU z-scores
     cn_aaa_3y_z, cn_aaa_5y_z, cn_aaa_3y_5d_chg = 0.0, 0.0, 0.0
@@ -850,36 +763,49 @@ def extract_fixed_income_signals(
     )
 
     # 7. US_FED_SEP_POLICY_PATH
-    spread_2y_ff_bp = (us2y - effr) * 100.0
+    spread_2y_ff_bp = reconciled_gold_rate_spread(gold_snap)
+    pair_day = gold_snap.get("effr_observation_date") if spread_2y_ff_bp is not None else None
+    pair_basis = "edition_snapshot" if spread_2y_ff_bp is not None else None
+    if spread_2y_ff_bp is None:
+        treasury = rate_series.get("us_2Y") or {}
+        effective_funds = rate_series.get("effr") or {}
+        pair_day = max(treasury.keys() & effective_funds.keys(), default=None)
+        if pair_day:
+            spread_2y_ff_bp = (treasury[pair_day] - effective_funds[pair_day]) * 100.0
+            pair_basis = "sealed_rate_series"
+    spread_signal = max(-1.0, min(1.0, (spread_2y_ff_bp - 20.0) / 75.0)) if spread_2y_ff_bp is not None else 0.0
+    paired_spread_note = f"{pair_day} {spread_2y_ff_bp:+.0f}bp" if spread_2y_ff_bp is not None else "同日值待核"
     fed_i = (
-        max(-1.0, min(1.0, (spread_2y_ff_bp - 20.0) / 75.0))
-        + max(-0.8, min(0.8, (fed_hike_prob - 50.0) / 55.0))
+        spread_signal
         + max(0.0, (core_pce_yoy - 2.5) / 1.8)
     ) * 0.55
     _add_signal(
         "US_FED_SEP_POLICY_PATH",
         max(-1.5, min(1.8, fed_i)),
-        "gold/data_snapshot.json",
-        f"2Y-EFFR={spread_2y_ff_bp:+.0f}bp，议息加息概率中值{fed_hike_prob:.2f}%，核心PCE {core_pce_yoy:.1f}% / GDP {q3_gdp:.1f}% / 初请{claims_k:.0f}k",
+        "non_equity_rates+gold/data_snapshot.json" if pair_basis == "sealed_rate_series" else "gold/data_snapshot.json",
+        f"2Y-EFFR={paired_spread_note}，核心PCE {core_pce_yoy:.1f}% / GDP {q3_gdp:.1f}% / 初请{claims_k:.0f}k；议息概率缺可核盘口",
     )
 
     # 8. US_TREASURY_SUPPLY_AUCTION
     supply_i = 0.0
-    if auc_tail > 0.0:
+    supply_evidence = []
+    if auc_tail is not None and auc_tail > 0.0:
         supply_i += min(0.7, auc_tail / 1.5)
-    if auc_btc < 2.55:
+        supply_evidence.append(f"{auction_day} 7年美债拍卖尾部 {auc_tail:+.1f} 个基点")
+    if auc_btc is not None and auc_btc < 2.55:
         supply_i += min(0.5, (2.55 - auc_btc) * 2.0)
-    if auc_indirect < 65.0:
+        supply_evidence.append(f"{auction_day} 认购倍数 {auc_btc:.2f}")
+    if auc_indirect is not None and auc_indirect < 65.0:
         supply_i += min(0.4, (65.0 - auc_indirect) / 18.0)
-    if tga_b > 800.0 and on_rrp_m < 5000.0:
+        supply_evidence.append(f"{auction_day} 间接认购 {auc_indirect:.1f}%")
+    if tga_b is not None and on_rrp_m is not None and tga_day == rrp_day and tga_b > 800 and on_rrp_m < 5000:
         supply_i += 0.35
-    if srf_b > 5.0:
-        supply_i += min(0.5, srf_b / 40.0)
+        supply_evidence.append(f"{tga_day} 财政部一般账户 {tga_b:.1f} 十亿美元，隔夜逆回购 {on_rrp_m:.0f} 百万美元")
     _add_signal(
         "US_TREASURY_SUPPLY_AUCTION",
         min(1.6, supply_i),
         "gold/data_snapshot.json",
-        f"7Y美债拍卖尾部+{auc_tail:.1f}bp / BTC {auc_btc:.2f} / 间接认购{auc_indirect:.1f}%，TGA ${tga_b:.1f}B / SRF ${srf_b:.2f}B / RRP ${on_rrp_m:.0f}M",
+        "；".join(supply_evidence),
     )
 
     # 9. US_BREAKEVEN_INFLATION_IMPULSE
@@ -909,51 +835,23 @@ def extract_fixed_income_signals(
     )
 
     # 11. GLOBAL_FOREIGN_TIC_BOJ_REPAT
-    repat_i = (
-        max(0.0, (boj_hike_prob - 45.0) / 50.0) * 0.55
-        + max(0.0, (usdjpy - 150.0) / 15.0) * 0.35
-        + max(0.0, (ecb_hike_prob - 50.0) / 80.0) * 0.25
-        + max(0.0, (boe_hike_prob - 50.0) / 80.0) * 0.20
-    )
-    _add_signal(
-        "GLOBAL_FOREIGN_TIC_BOJ_REPAT",
-        min(1.6, repat_i),
-        "gold/data_snapshot.json",
-        f"BOJ加息概率{boj_hike_prob:.1f}%、ECB {ecb_hike_prob:.1f}%、BOE {boe_hike_prob:.1f}%，USDJPY={usdjpy:.2f}",
-    )
+    # The ECB reference exchange rate provides context, but does not establish Treasury sales or hedge flows.
 
     # No date-bound rate or rule receipt is available for a current deposit/insurance impulse.
 
-    # 13. CN_CB_CLAUSE_RESET_DEFAULT
-    cb_med = ch_metrics["cb_median_price"]
-    cb_stress = 0.45 + (max(0.0, (float(cb_med) - 115.0) / 25.0) if cb_med is not None else 0.15)
-    _add_signal(
-        "CN_CB_CLAUSE_RESET_DEFAULT",
-        min(1.3, cb_stress),
-        "multi_asset_channels.json",
-        "存量可转债低评级信用排雷与临期强赎/到期兑付窗口交织",
-    )
+    # Issuer-specific notices do not establish market-wide convertible or REIT stress.
+    # The channel copy has no dated receipt for market median price or REIT turnover.
 
-    # 14. CN_REIT_FUNDAMENTAL_SUPPLY
-    reit_turn = float(ch_metrics["reit_daily_turnover_pct"])
-    reit_i = 0.45 + (0.45 if reit_turn < 0.50 else 0.0)
-    _add_signal(
-        "CN_REIT_FUNDAMENTAL_SUPPLY",
-        min(1.4, reit_i),
-        "multi_asset_channels.json",
-        f"公募REITs扩容百只且日均换手{reit_turn:.2f}%（低于0.5%薄量阈值，商办破发压制）",
-    )
-
-    # Upcoming Scheduled Catalysts -> strictly future (days_ahead >= 1) and vol_only=True
+    # Scheduled announcements change interval width while their results are pending.
     upcoming_catalysts: list[dict[str, Any]] = []
-    seen_cat_keys: set[str] = set()
+    seen_cat_keys: set[tuple] = set()
 
-    def _register_catalyst(ev_date: str, title: str, node_id: str, vol_mag: float, region: str) -> None:
-        parsed_d = _parse_iso_date(ev_date, as_of_date)
+    def _register_catalyst(event: dict, node_id: str, vol_mag: float) -> None:
+        parsed_d = date.fromisoformat(event["date_cst"])
         days_ahead = (parsed_d - as_of_date).days
-        if days_ahead <= 0 or days_ahead > 21:
-            return
-        dedup_key = f"{parsed_d.isoformat()}:{node_id}:{title[:16]}"
+        title = str(event.get("title") or "")
+        clock = event.get("time_cst")
+        dedup_key = (parsed_d, clock, node_id, title)
         if dedup_key in seen_cat_keys:
             return
         seen_cat_keys.add(dedup_key)
@@ -967,71 +865,47 @@ def extract_fixed_income_signals(
             vol_only=True,
         )
         upcoming_catalysts.append({
+            "event_id": event.get("event_id"),
             "date_cst": parsed_d.isoformat(),
             "days_ahead": days_ahead,
-            "region": region,
+            "region": event.get("region"),
             "node_id": node_id,
             "title": title,
+            "scheduled_time_cst": clock,
+            "source_url": event.get("source_url"),
             "vol_only": True,
             "vol_intensity": eff_vol,
         })
 
-    # 1) Primary source: policy_calendar.json events
-    for ev in scheduled_events(pol_cal, str(market_state.get("as_of_cst") or as_of_date.isoformat())):
-        ev_date = str(ev.get("date_cst") or "")
+    for ev in upcoming_events(pol_cal, cutoff_cst or as_of_date.isoformat(), horizon_days=21):
         title = str(ev.get("title") or "")
         region = str(ev.get("region") or "")
         tier = str(ev.get("impact_tier") or "P1")
         base_mag = 0.85 if tier == "P0" else 0.55
         t_low = title.lower()
-        if "bcred" in t_low or "黑石" in title or "私募信贷" in title:
-            _register_catalyst(ev_date, title, "US_MOVE_CONVEXITY_STRESS", 0.75, region)
-        elif "fomc" in t_low or "美联储" in title or "点阵图" in title:
-            _register_catalyst(ev_date, title, "US_FED_SEP_POLICY_PATH", 0.95, region)
-        elif "cpi" in t_low or "消费者物价" in title or "核心 pce" in t_low:
-            if region == "US":
-                _register_catalyst(ev_date, title, "US_BREAKEVEN_INFLATION_IMPULSE", 0.85, region)
-                _register_catalyst(ev_date, title, "US_FED_SEP_POLICY_PATH", 0.65, region)
-        elif "非农" in title or "nfp" in t_low:
-            _register_catalyst(ev_date, title, "US_FED_SEP_POLICY_PATH", 0.85, region)
+        if region == "US" and ("bcred" in t_low or "黑石" in title or "私募信贷" in title):
+            _register_catalyst(ev, "US_MOVE_CONVEXITY_STRESS", 0.75)
+        elif region == "US" and ("fomc" in t_low or "美联储" in title or "点阵图" in title):
+            _register_catalyst(ev, "US_FED_SEP_POLICY_PATH", 0.95)
+        elif region == "US" and ("cpi" in t_low or "消费者物价" in title or "核心 pce" in t_low):
+            _register_catalyst(ev, "US_BREAKEVEN_INFLATION_IMPULSE", 0.85)
+            _register_catalyst(ev, "US_FED_SEP_POLICY_PATH", 0.65)
+        elif region == "US" and ("非农" in title or "nfp" in t_low or "失业救济" in title):
+            _register_catalyst(ev, "US_FED_SEP_POLICY_PATH", 0.85)
         elif "欧洲央行" in title or "英国央行" in title or "日本银行" in title:
-            _register_catalyst(ev_date, title, "GLOBAL_FOREIGN_TIC_BOJ_REPAT", base_mag, region)
+            _register_catalyst(ev, "GLOBAL_FOREIGN_TIC_BOJ_REPAT", base_mag)
         elif "国债" in title and any(w in title for w in ("发行", "续发", "招标", "拍卖")):
-            node = "CN_GOV_BOND_SUPPLY_CALENDAR" if region == "CN" else "US_TREASURY_SUPPLY_AUCTION"
-            _register_catalyst(ev_date, title, node, base_mag, region)
-        elif "政治局" in title or "中央经济工作" in title:
-            _register_catalyst(ev_date, title, "CN_PBOC_YCC_WINDOW_GUIDANCE", 0.70, region)
-            _register_catalyst(ev_date, title, "CN_EQUITY_BOND_SEESAW", 0.65, region)
-        elif "lpr" in t_low:
-            _register_catalyst(ev_date, title, "CN_DEPOSIT_INSURANCE_RATE_REG", 0.55, region)
-        elif "临时拨款" in title or "政府停摆" in title:
-            _register_catalyst(ev_date, title, "US_TREASURY_SUPPLY_AUCTION", 0.70, region)
-
-    # 2) Dynamic secondary scan of policy_calendar briefs & market_state/multi_asset_channels text
-    # for scheduled MOF/CGB auction dates (zero hardcoded calendar dates!)
-    aux_texts: list[str] = [
-        str(b.get("headline") or "") + " " + str(b.get("summary") or "")
-        for b in policy_news(pol_cal, str(market_state.get("as_of_cst") or as_of_date.isoformat()))
-        if news_status(b) not in NON_DIRECTIONAL_STATES
-    ]
-    aux_texts.append(json.dumps(market_state.get("rates_bonds_core") or {}, ensure_ascii=False))
-    aux_texts.append(json.dumps(market_state.get("policy_radars") or {}, ensure_ascii=False))
-    aux_texts.append(str(mac.get("headline") or "") + " " + str(mac.get("subtitle") or ""))
-    for txt in aux_texts:
-        for m in re.finditer(
-            r"(?:(\d{4})[-/])?(\d{1,2})[-/](\d{1,2})[^，。；;\n]{0,40}?(?:国债[^，。；;\n]{0,18}(?:招标|续发|发行)|财政部[^，。；;\n]{0,30}(?:招标|续发|发行))",
-            txt,
-        ):
-            yr = int(m.group(1)) if m.group(1) else as_of_date.year
-            mo, dy = int(m.group(2)), int(m.group(3))
-            if mo < as_of_date.month and not m.group(1):
-                yr += 1
-            try:
-                ev_d = date(yr, mo, dy)
-            except ValueError:
-                continue
-            snippet = re.sub(r"\s+", " ", m.group(0)).strip()
-            _register_catalyst(ev_d.isoformat(), snippet, "CN_GOV_BOND_SUPPLY_CALENDAR", 0.75, "CN")
+            if region == "CN":
+                _register_catalyst(ev, "CN_GOV_BOND_SUPPLY_CALENDAR", base_mag)
+            elif region == "US":
+                _register_catalyst(ev, "US_TREASURY_SUPPLY_AUCTION", base_mag)
+        elif region == "CN" and ("政治局" in title or "中央经济工作" in title):
+            _register_catalyst(ev, "CN_PBOC_YCC_WINDOW_GUIDANCE", 0.70)
+            _register_catalyst(ev, "CN_EQUITY_BOND_SEESAW", 0.65)
+        elif region == "CN" and "lpr" in t_low:
+            _register_catalyst(ev, "CN_DEPOSIT_INSURANCE_RATE_REG", 0.55)
+        elif region == "US" and ("临时拨款" in title or "政府停摆" in title):
+            _register_catalyst(ev, "US_MOVE_CONVEXITY_STRESS", 0.70)
 
     upcoming_catalysts.sort(key=lambda x: (x["days_ahead"], -x["vol_intensity"]))
 
@@ -1093,17 +967,25 @@ def extract_fixed_income_signals(
             "hy_oas_bp": hy_oas,
             "ccc_oas_bp": ccc_oas,
             "coreweave_cds_bp": coreweave_cds,
-            "srf_usd_b": srf_b,
+            "srf_usd_b": None,
+            "spread_2y_ff_bp": spread_2y_ff_bp,
+            "spread_2y_ff_observation_date": pair_day,
+            "spread_2y_ff_basis": pair_basis,
             "tga_usd_b": tga_b,
+            "tga_observation_date": tga_day.isoformat() if tga_b is not None else None,
             "on_rrp_usd_m": on_rrp_m,
+            "on_rrp_observation_date": rrp_day.isoformat() if on_rrp_m is not None else None,
             "us_7y_tail_bp": auc_tail,
             "us_7y_btc": auc_btc,
             "us_7y_indirects_pct": auc_indirect,
+            "us_7y_auction_observation_date": auction_day.isoformat() if auction_day else None,
             "core_pce_yoy_pct": core_pce_yoy,
             "q3_gdp_pct": q3_gdp,
             "initial_claims_k": claims_k,
             "brent_usd": brent,
             "usdjpy": usdjpy,
+            "usdjpy_reference_date": jpy_ref_day.isoformat() if usdjpy is not None else None,
+            "usdjpy_reference_source": jpy_ref_source if usdjpy is not None else None,
             "usdcny": usdcny,
             "boc_fx_bid": boc_bid,
             "boc_fx_ask": boc_ask,
@@ -1115,17 +997,23 @@ def extract_fixed_income_signals(
             "wmp_break_par_pct": None,
             "wmp_weekly_outflow_100m": None,
             "wmp_receipt": None,
-            "fed_dec_hike_prob_pct": fed_hike_prob,
-            "ecb_dec_hike_prob_pct": ecb_hike_prob,
-            "boe_dec_hike_prob_pct": boe_hike_prob,
-            "boj_dec_hike_prob_pct": boj_hike_prob,
+            "fed_dec_hike_prob_pct": None,
+            "ecb_dec_hike_prob_pct": None,
+            "boe_dec_hike_prob_pct": None,
+            "boj_dec_hike_prob_pct": None,
             "cn_aaa_3y_ou_z": round(cn_aaa_3y_z, 3),
             "cn_aaa_5y_ou_z": round(cn_aaa_5y_z, 3),
             "cn_aaa_3y_5d_chg_bp": round(cn_aaa_3y_5d_chg, 2),
             "avg_credit_etf_disc_pct": round(avg_credit_disc_pct, 3),
             "csi300_1d_pct": csi300_chg,
             "csi1000_1d_pct": csi1000_chg,
-            **ch_metrics,
+            "cb_median_price": None,
+            "reit_daily_turnover_pct": None,
+            "reit_daily_vol_100m": None,
+            "channel_market_statistics": {
+                "basis": "missing",
+                "catalogue_edition_id": mac.get("edition_id"),
+            },
         },
     }
 

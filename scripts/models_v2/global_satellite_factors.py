@@ -4,7 +4,7 @@ Covers all 6 Non-US Global Satellite regions (zero third-party dependencies):
   1. Japan (7 nodes): BOJ/JGB curve (disorderly >2.0% switch), USDJPY exporter EPS vs CNY
      translation & >=160 MOF intervention risk, Shunto wage reflation, TSE PBR<1 governance
      buybacks, GPIF/lifer rotation, Semi/AI SPE capex cycle, China-Japan Connect IOPV/FX drag.
-  2. Europe (7 nodes): ECB/BOE rate path (live range-string parser!), OAT-Bund sovereign fiscal
+  2. Europe (7 nodes): ECB/BOE rate path, OAT-Bund sovereign fiscal
      spread (>70bp hitting FCHI/513080 far harder than DAX/FTSE), TTF gas energy shock (live
      `gold["ttf_gas_eur"]` >€40/MWh!), German debt-brake/defense/grid stimulus, China luxury &
      auto demand, EUR/GBP exporter boost vs CNY/USD translation drag, US tariff auto/pharma risk.
@@ -45,25 +45,30 @@ from typing import Any
 
 if __package__ and "." in __package__:
     from ..providers.non_us_fundamentals import (
+        CENTRAL_BANK_HIKE_KEYS,
         load_non_us_fundamentals_offline,
+        parse_prob_midpoint,
         safe_float,
         satellite_cash_shard,
     )
 else:  # pragma: no cover - script-dir top-level import
     from providers.non_us_fundamentals import (
+        CENTRAL_BANK_HIKE_KEYS,
         load_non_us_fundamentals_offline,
+        parse_prob_midpoint,
         safe_float,
         satellite_cash_shard,
     )
 if "." in __package__:
     from ..gir_core.events import (
-        INACTIVE_STATES, NON_DIRECTIONAL_STATES, news_status, policy_news, scheduled_events, require_nonhistorical_override,
+        INACTIVE_STATES, event_record_error, news_status, observed_surprise, policy_news, require_nonhistorical_override,
     )
 else:
     from gir_core.events import (
-        INACTIVE_STATES, NON_DIRECTIONAL_STATES, news_status, policy_news, scheduled_events, require_nonhistorical_override,
+        INACTIVE_STATES, event_record_error, news_status, observed_surprise, policy_news, require_nonhistorical_override,
     )
 from .factor_graph import saturate_intensity
+from .non_equity_calendar import upcoming_events
 
 
 def satellite_time_decay(
@@ -663,7 +668,7 @@ REGIONAL_FACTOR_NODES: dict[str, RegionalFactorNode] = {
     "IN_164824_LOF_DELISTING_PREMIUM": RegionalFactorNode(
         node_id="IN_164824_LOF_DELISTING_PREMIUM",
         region="in",
-        name_zh="164824印度LOF双层高费(1.95%)、高溢价与深交所2027-12-31拟议退市风险",
+        name_zh="164824印度LOF退出安排征求意见的压力情景",
         mechanism_zh="双层费归口基础费率拖累、退市折价由haircut_pct单次计入；本节点专司退市与限购引发的漂移压制、波动放大与左尾偏度（杜绝三重计值）",
         half_life_days=5.0,
         saturation_cap=2.0,
@@ -854,7 +859,7 @@ def resolve_saudi_oil_regime(
     if is_regime_b:
         return {
             "regime": "regime_b_war_chokepoint",
-            "regime_zh": "机制B · 中东战事/航运咽喉冲击（油价与沙特股市负相关）",
+            "regime_zh": "机制B · 油价与沙特股市负相关情景",
             "oil_beta": -0.55,
             "is_negative_oil_beta": True,
             "empirical_5d_corr_520830_brent": empirical_5d_corr,
@@ -868,7 +873,7 @@ def resolve_saudi_oil_regime(
         "is_negative_oil_beta": False,
         "empirical_5d_corr_520830_brent": empirical_5d_corr,
         "shipping_news_detected": shipping_news_detected,
-        "evidence_zh": "无海运战事咽喉危机且市场波动受控，按常规财政盈亏油价正贝塔建模",
+        "evidence_zh": "当前模型输入未达到切换条件，按需求拉动情景估计油价敞口。",
     }
 
 
@@ -905,9 +910,16 @@ def _classify_satellite_news_or_event(
     if is_scheduled_event and age_days < -21.0:
         return [], False
     status = news_status(item)
-    uncertainty_only = status in NON_DIRECTIONAL_STATES
     if status in INACTIVE_STATES or (not is_scheduled_event and not 0.0 <= age_days <= 35.0):
         return [], False
+    digest = item.get("original_sha256")
+    verified_observation = (
+        not is_scheduled_event
+        and status in {"confirmed", "effective"}
+        and item.get("source_kind") in {"authority", "issuer", "exchange"}
+        and event_record_error(item) is None
+        and isinstance(digest, str) and re.fullmatch(r"(?!0{64})[a-f0-9]{64}", digest) is not None
+    )
 
     # For scheduled calendar events, match strictly against `title` ONLY (prevents cross-references
     # in `expected_consensus` / `market_transmission` on NFP/CPI/Shutdown from polluting TW/SA nodes!)
@@ -915,12 +927,13 @@ def _classify_satellite_news_or_event(
     text_l = text.lower()
     shocks: list[dict[str, Any]] = []
 
-    shipping_hit = (not is_scheduled_event and not uncertainty_only) and bool(
-        re.search(
-            r"运费与保险.{0,12}三分之一|国际海运和能源设施安全|霍尔木兹|红海|航运咽喉|hormuz|shipping chokepoint|war risk insurance",
-            text_l,
-        )
-    )
+    exposures = (item.get("exposures") or ()) if verified_observation else ()
+    shipping_topic = re.search(r"国际海运和能源设施安全|霍尔木兹|红海|航运咽喉|hormuz|shipping chokepoint|war risk insurance", text_l)
+    shipping_stress = re.search(r"航运.{0,12}(?:受阻|中断)|封锁.{0,12}(?:航道|航道受阻)|运费与保险.{0,12}(?:超过|高于)三分之一", text_l)
+    shipping_recovery = re.search(r"恢复(?:正常|通航)|航运.{0,8}恢复|保费.{0,8}回落|解除封锁", text_l)
+    shipping_hit = bool(shipping_topic and shipping_stress and not shipping_recovery
+                        and {exposure["direction"] for exposure in exposures
+                             if exposure["instrument_id"].removeprefix("idx_") in {"TASI", "520830", "02830"}} == {"down"})
 
     def _emit(
         node_id: str,
@@ -936,7 +949,7 @@ def _classify_satellite_news_or_event(
         decay = satellite_time_decay(age_days, node.half_life_days, pre_event_window_days=21.0)
         if decay <= 0.01:
             return
-        eff_vol_only = bool(is_scheduled_event or force_vol_only or uncertainty_only)
+        eff_vol_only = bool(force_vol_only or not verified_observation)
         eff_i = abs(raw_intensity) if eff_vol_only else raw_intensity
         shocks.append(
             {
@@ -951,6 +964,21 @@ def _classify_satellite_news_or_event(
                 "vol_only": eff_vol_only,
             }
         )
+
+    def _emit_policy_move(node_id, strength, reason_zh, bucket, targets):
+        # A policy announcement can include the word “hike” even when rates were held.
+        # Use the numerical surprise and an explicit exposure before assigning a sign.
+        surprise = observed_surprise(item) if verified_observation else None
+        actual = item.get("actual")
+        rate_unit = actual.get("unit") if isinstance(actual, dict) else None
+        directions = {exposure["direction"] for exposure in exposures
+                      if exposure["instrument_id"].removeprefix("idx_") in targets}
+        if surprise and rate_unit in {"bp", "bps", "%", "percentage_points", "基点", "百分点"}:
+            implied_direction = "down" if surprise > 0 else "up"
+            if directions == {implied_direction}:
+                _emit(node_id, math.copysign(strength, surprise), reason_zh, bucket)
+                return
+        _emit(node_id, strength, "观察公告带来的政策不确定性，等待明确的利率意外与标的暴露。", bucket, force_vol_only=True)
 
     # --- Region 1: Japan ---
     if region == "JP" or re.search(r"日本银行|日本央行|植田|日债|财务省|外汇干预|春斗|东证|boj|jgb|usdjpy|shunto", text_l):
@@ -978,9 +1006,11 @@ def _classify_satellite_news_or_event(
             elif re.search(r"名古屋.*讲话|讲话全文|讲话材料", text_l):
                 _emit("JP_BOJ_POLICY_JGB_CURVE", 0.55, "日本银行总裁名古屋讲话全文发布，维持日股利率事件波动监测", "jp_boj_speech_event", force_vol_only=True)
             elif re.search(r"加息|鹰派|收紧|hawkish|hike", text_l):
-                _emit("JP_BOJ_POLICY_JGB_CURVE", 0.95, "日本央行鹰派信号强化加息预期与日债上行压力", "jp_boj_policy")
+                _emit_policy_move("JP_BOJ_POLICY_JGB_CURVE", 0.95, "日本央行利率高于预期，影响已列示的日股标的。",
+                                  "jp_boj_policy", {"N225", "TOPIX", "513800", "513000"})
             elif re.search(r"鸽派|维持宽松|暂缓加息|dovish", text_l):
-                _emit("JP_BOJ_POLICY_JGB_CURVE", -0.75, "日本央行偏鸽表态缓和日债与套息平仓担忧", "jp_boj_policy")
+                _emit_policy_move("JP_BOJ_POLICY_JGB_CURVE", 0.75, "日本央行利率意外影响已列示的日股标的。",
+                                  "jp_boj_policy", {"N225", "TOPIX", "513800", "513000"})
             else:
                 _emit("JP_BOJ_POLICY_JGB_CURVE", 0.55, "日本银行总裁讲话全文发布，维持日股利率事件波动监测", "jp_boj_speech_event", force_vol_only=True)
         if re.search(r"春斗|薪资|实际工资|shunto|wage", text_l):
@@ -1001,9 +1031,11 @@ def _classify_satellite_news_or_event(
                     eu_bkt = "eu_ecb_rate_decision"
                 _emit("EU_ECB_BOE_RATE_PATH", 0.85, "欧/英央行议息或欧元区HICP重磅窗口临近，放大欧股利率波动", eu_bkt, force_vol_only=True)
             elif re.search(r"降息|鸽派|回落|dovish|cut", text_l):
-                _emit("EU_ECB_BOE_RATE_PATH", -0.80, "欧/英央行偏鸽缓解欧洲贴现率压力", "eu_cb_policy")
+                _emit_policy_move("EU_ECB_BOE_RATE_PATH", 0.80, "欧英央行利率意外影响已列示的欧洲股票标的。",
+                                  "eu_cb_policy", {"STOXX50E", "GDAXI", "FCHI", "FTSE", "159561", "513080"})
             elif re.search(r"加息|鹰派|反弹|超预期|hawkish|hike", text_l):
-                _emit("EU_ECB_BOE_RATE_PATH", 0.90, "欧/英央行偏鹰收紧欧洲信贷与风险偏好", "eu_cb_policy")
+                _emit_policy_move("EU_ECB_BOE_RATE_PATH", 0.90, "欧英央行利率意外影响已列示的欧洲股票标的。",
+                                  "eu_cb_policy", {"STOXX50E", "GDAXI", "FCHI", "FTSE", "159561", "513080"})
         if re.search(r"法国.*赤字|法债|oat|标普.*法国|french fiscal|oat-bund", text_l):
             _emit("EU_SOVEREIGN_OAT_BUND_SPREAD", 0.95, "法国财政担忧推阔OAT-Bund利差，集中冲击CAC40/513080", "eu_oat_bund")
         if re.search(r"ttf|天然气|气价|能源危机|energy crisis", text_l):
@@ -1065,9 +1097,11 @@ def _classify_satellite_news_or_event(
             if is_scheduled_event:
                 _emit("IN_RBI_INR_LIQUIDITY", 0.85, "印度央行(RBI) 12月货币政策委员会会议窗口临近，放大Nifty与卢比波动", "in_rbi_event", force_vol_only=True)
             elif re.search(r"降息|鸽派|cut|dovish", text_l):
-                _emit("IN_RBI_INR_LIQUIDITY", -0.80, "RBI降息释放印度银行体系流动性与估值空间", "in_rbi_policy")
+                _emit_policy_move("IN_RBI_INR_LIQUIDITY", 0.80, "印度央行利率意外影响已列示的印度股票标的。",
+                                  "in_rbi_policy", {"NSEI", "164824"})
             elif re.search(r"加息|鹰派|收紧|hike|hawkish", text_l):
-                _emit("IN_RBI_INR_LIQUIDITY", 0.85, "RBI偏鹰维稳卢比，约束高估值印度股市弹性", "in_rbi_policy")
+                _emit_policy_move("IN_RBI_INR_LIQUIDITY", 0.85, "印度央行利率意外影响已列示的印度股票标的。",
+                                  "in_rbi_policy", {"NSEI", "164824"})
         if re.search(r"国内生产总值|gdp", text_l):
             if is_scheduled_event:
                 _emit("IN_MONSOON_RURAL_INFRA_CAPEX", 0.65, "印度季度GDP数据窗口影响内需与基建盈利预期", "in_gdp_event", force_vol_only=True)
@@ -1077,12 +1111,14 @@ def _classify_satellite_news_or_event(
                 _emit("IN_MONSOON_RURAL_INFRA_CAPEX", -0.75, "印度GDP放缓加大高估值盈利消化压力", "in_gdp")
 
     # --- Region 6: Saudi Arabia ---
-    if region == "SA" or re.search(r"沙特|产油国|opec|阿美|pif|2030愿景|saudi|aramco|tasi|海运和能源设施安全", text_l):
-        if re.search(r"opec|产油国|海运和能源设施安全|霍尔木兹", text_l):
+    if region == "SA" or shipping_topic or re.search(r"沙特|产油国|opec|阿美|pif|2030愿景|saudi|aramco|tasi", text_l):
+        if shipping_topic or re.search(r"opec|产油国", text_l):
             if is_scheduled_event:
                 _emit("SA_BRENT_FISCAL_BREAKEVEN_REGIME", 0.80, "OPEC+部长级会议窗口临近，放大油价与沙特市场双向波动", "sa_opec_event", force_vol_only=True)
             elif shipping_hit:
-                _emit("SA_BRENT_FISCAL_BREAKEVEN_REGIME", 0.90, "产油国公报证实海运与保费危机(>货值1/3)，激活机制B负油价贝塔", "sa_war_oil")
+                _emit("SA_BRENT_FISCAL_BREAKEVEN_REGIME", 0.90, "正式原件和适用标的证据支持航运受阻情景。", "sa_war_oil")
+            elif shipping_topic:
+                _emit("SA_BRENT_FISCAL_BREAKEVEN_REGIME", 0.55, "航运消息用于观察波动。", "sa_war_oil", force_vol_only=True)
         if re.search(r"2030愿景|pif|非油|vision 2030", text_l) and not is_scheduled_event:
             sign = -0.55 if re.search(r"削减|推迟|配售|scale back|offering", text_l) else 0.75
             _emit("SA_VISION2030_PIF_CAPEX", sign, "沙特2030愿景与PIF资本开支节奏重定价非油板块", "sa_pif")
@@ -1136,15 +1172,12 @@ def build_global_satellite_causal_state(
     as_of_date = _parse_iso_date(as_of_str, date(2026, 11, 30))
     overrides = dict(regime_overrides or {})
 
-    cb_probs = fundamentals.get("central_bank_hike_probs") or {}
     macro = fundamentals.get("macro") or {}
     sovereigns = fundamentals.get("sovereigns") or {}
     idx_vals = fundamentals.get("index_valuations") or {}
 
-    boj_prob = overrides.get("boj_dec_hike_prob_pct", cb_probs.get("boj_dec_hike_prob_pct"))
-    ecb_prob = overrides.get("ecb_dec_hike_prob_pct", cb_probs.get("ecb_dec_hike_prob_pct"))
-    boe_prob = overrides.get("boe_dec_hike_prob_pct", cb_probs.get("boe_dec_hike_prob_pct"))
-    fed_prob = overrides.get("fed_dec_hike_prob_pct", cb_probs.get("fed_dec_hike_prob_pct"))
+    cb_probs = {key: parse_prob_midpoint(overrides.get(key)) for key in CENTRAL_BANK_HIKE_KEYS}
+    boj_prob, ecb_prob, boe_prob, fed_prob = (cb_probs[key] for key in CENTRAL_BANK_HIKE_KEYS)
 
     ttf_gas_eur = overrides.get("ttf_gas_eur", macro.get("ttf_gas_eur"))
     brent_usd = overrides.get("brent_usd", macro.get("brent_usd"))
@@ -1174,7 +1207,7 @@ def build_global_satellite_causal_state(
         sh, ship_hit = _classify_satellite_news_or_event(brief, as_of_date, is_scheduled_event=False)
         news_shocks.extend(sh)
         shipping_news_detected = shipping_news_detected or ship_hit
-    for ev in scheduled_events(policy_cal, as_of_str):
+    for ev in upcoming_events(policy_cal, as_of_str, horizon_days=21):
         sh, _ = _classify_satellite_news_or_event(ev, as_of_date, is_scheduled_event=True)
         news_shocks.extend(sh)
 
@@ -1320,7 +1353,7 @@ def build_global_satellite_causal_state(
         notes = []
         if boj_prob is not None:
             boj_i += max(-0.6, min(1.15, (boj_prob - 40.0) / 45.0))
-            notes.append(f"BOJ 12月加息概率 {boj_prob:.1f}%")
+            notes.append(f"日本央行 12 月加息概率情景 {boj_prob:.1f}%")
         if jp10y is not None:
             boj_i += max(-0.3, min(0.85, (jp10y - 1.40) / 0.70))
             notes.append(f"JGB10Y {jp10y:.2f}%")
@@ -1331,7 +1364,7 @@ def build_global_satellite_causal_state(
             "JP_BOJ_POLICY_JGB_CURVE",
             max(-1.0, min(1.8, boj_i)),
             "quant:jp_boj_jgb",
-            f"日本央行鹰派定价与日债压力（BOJ {boj_prob or 0:.1f}%）",
+            "日本国债利率与央行情景" if boj_prob is not None else "日本国债利率观察",
             "，".join(notes),
             "jp_boj_policy",
         )
@@ -1409,8 +1442,9 @@ def build_global_satellite_causal_state(
             "EU_ECB_BOE_RATE_PATH",
             cb_i,
             "quant:eu_ecb_boe_probs",
-            f"欧央行({ecb_prob or 0:.1f}%)/英央行({boe_prob or 0:.1f}%)12月加息定价偏鹰",
-            "欧洲与英国央行高位加息定价抬升欧股无风险贴现率底并约束企业信贷",
+            "欧英央行 12 月议息概率情景",
+            "、".join(f"{name} {value:.1f}%" for name, value in (("欧央行", ecb_prob), ("英央行", boe_prob))
+                      if value is not None),
             "eu_cb_policy",
         )
 
@@ -1617,7 +1651,7 @@ def build_global_satellite_causal_state(
             r_notes.append(f"EFFR {effr:.2f}%")
         if fed_prob is not None:
             sa_rate_i += max(-0.3, min(0.65, (fed_prob - 50.0) / 70.0))
-            r_notes.append(f"联储12月定价 {fed_prob:.2f}%")
+            r_notes.append(f"联储 12 月加息概率情景 {fed_prob:.2f}%")
         _emit_q(
             "SA_SAR_USD_PEG_FED_PASSTHROUGH",
             max(-0.8, min(1.6, sa_rate_i)),
@@ -1709,12 +1743,8 @@ def build_global_satellite_causal_state(
         "as_of_cst": fundamentals.get("as_of_cst"),
         "as_of_date": as_of_date.isoformat(),
         "total_defined_nodes": len(REGIONAL_FACTOR_NODES),
-        "central_bank_hike_probs": {
-            "boj_dec_hike_prob_pct": boj_prob,
-            "ecb_dec_hike_prob_pct": ecb_prob,
-            "boe_dec_hike_prob_pct": boe_prob,
-            "fed_dec_hike_prob_pct": fed_prob,
-        },
+        "central_bank_hike_probs": cb_probs,
+        "central_bank_probability_basis": "scenario" if any(value is not None for value in cb_probs.values()) else "unavailable",
         "regime_switches": regime_switches,
         "node_raw_intensities": {k: round(v, 4) for k, v in sorted(raw_node_sums.items())},
         "vol_only_intensities": {k: round(v, 4) for k, v in sorted(vol_only_sums.items())},

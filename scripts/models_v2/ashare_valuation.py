@@ -37,7 +37,7 @@ from .factor_graph import (
     get_stock_node_beta,
     propagate_node_impulses,
 )
-from .news_liquidity_engine import build_active_causal_state, load_equity_model_shard
+from .news_liquidity_engine import build_active_causal_state, equity_driver_history, load_equity_model_shard
 if "." in __package__:
     from ..equity_stock_challenger import reviewed_valuation_assessments
     from ..gir_core.events import cutoff_time
@@ -897,9 +897,19 @@ def _evaluate_116_onshore_etfs(
         raw_adj = base_mispricing + prop["total_val_adj_pct"]
         adj_mispricing = round(max(-35.0, min(35.0, raw_adj)), 2)
 
+        premium = meta.get("deviation_pct")
+        qdii_premium_pending = ch == "境内QDII" and (
+            premium is None or not meta.get("premium_input_evidence")
+        )
+        qdii_high_premium = ch == "境内QDII" and premium is not None and premium >= 3.0
+        catalogue_warning = meta.get("premium_status") == "high_risk"
         if gold_locked:
             action_status = "红灯禁买（黄金互斥锁）"
-        elif meta.get("premium_status") == "high_risk":
+        elif qdii_premium_pending:
+            action_status = "同刻折溢价待核"
+        elif qdii_high_premium:
+            action_status = "QDII高溢价警戒"
+        elif catalogue_warning:
             action_status = "目录提示高溢价风险，交易前核对同刻价格和净值"
         elif prop["haircut_pct"] >= 4.0:
             action_status = "高溢价/LOF警戒（严禁追高）"
@@ -927,7 +937,7 @@ def _evaluate_116_onshore_etfs(
                 "premium_status": meta.get("premium_status"),
                 "fee_pct": meta.get("fee_pct"),
                 "gold_locked": gold_locked,
-                "new_buy_allowed": not gold_locked,
+                "new_buy_allowed": not (gold_locked or qdii_premium_pending or qdii_high_premium or catalogue_warning),
                 "val_method_zh": val_method,
                 "base_mispricing_pct": round(base_mispricing, 2),
                 "liquidity_val_adj_pct": prop["liquidity_val_adj_pct"],
@@ -1224,12 +1234,7 @@ def run_causal_factor_backtest(
     driver_vals: dict[str, list[float]] = {}
     for k, kid in driver_keys.items():
         bars = (series.get(kid) or {}).get("bars") or []
-        ds, vs = [], []
-        for b in bars:
-            if isinstance(b, list) and len(b) >= 5 and isinstance(b[4], (int, float)):
-                ds.append(str(b[0]))
-                vs.append(float(b[4]))
-        driver_dates[k], driver_vals[k] = ds, vs
+        driver_dates[k], driver_vals[k] = equity_driver_history(bars, 4)
 
     def _causal_ret(k: str, as_of: str, lb: int) -> float | None:
         ds, vs = driver_dates.get(k) or [], driver_vals.get(k) or []
@@ -1392,10 +1397,8 @@ def run_causal_factor_backtest(
         # Suppress "显著" claims whenever effective independent blocks < 4.0 (fixes H1!)
         if eff_blocks < 4.0:
             verdict = "样本独立区块不足（仅作参考，继续积累实时样本）"
-        elif skill_vs_price > 0 and dm_t_hln < 0 and dm_p_hln < 0.10:
-            verdict = "因子融合显著优于纯价格基线"
         elif skill_vs_price > 0:
-            verdict = "因子融合略优（尚未达10%显著门槛，继续跟踪）"
+            verdict = "本历史区间量化因子分位误差较低，前瞻优势待验证"
         else:
             verdict = "纯价格自适应基线占优（保持保守低权重融合）"
 
@@ -1411,8 +1414,8 @@ def run_causal_factor_backtest(
                 "crps_skill_vs_price_pct": round(skill_vs_price, 2),
                 "cov80_price_only_pct": round(100.0 * cov80_p / n_obs, 1),
                 "cov80_factor_adjusted_pct": round(100.0 * cov80_f / n_obs, 1),
-                "dm_t_stat_hln": round(dm_t_hln, 2),
-                "dm_p_value_hln": round(dm_p_hln, 4),
+                "dm_t_stat_hln": round(dm_t_hln, 2) if eff_blocks >= 4.0 else None,
+                "dm_p_value_hln": round(dm_p_hln, 4) if eff_blocks >= 4.0 else None,
                 "dm_sign_note": "dm_t_stat_hln < 0 表示因子融合 CRPS 低于纯价格基线",
                 "verdict_zh": verdict,
             }
@@ -1420,8 +1423,11 @@ def run_causal_factor_backtest(
 
     return {
         "horizon": horizon,
+        "news_history_used": False,
         "methodology_zh": (
-            f"严格因果自适应共形回测（t日预测仅用严格早于t日的跨市场与利率数据，"
+            f"价格和跨市场量化因子回测，未含逐日封存新闻，无法证明实盘新闻层有预测增量。"
+            f"历史数据按观察日截断，逐日首发版本及可用时刻未完全核证。"
+            f"自适应共形回测（t日预测仅用严格早于t日的跨市场与利率数据，"
             f"统一使用实盘收缩参数 drift×{LIVE_DRIFT_SHRINK} / vol×{LIVE_VOL_SHRINK}，"
             f"按分位CRPS、80%覆盖率与HLN小样本校正DM检验对比；独立区块<4不宣称显著）"
         ),

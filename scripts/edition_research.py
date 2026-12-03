@@ -34,8 +34,11 @@ DIRECTORY = Path("equity/state/edition_research")
 MARKET = Path("equity/state/market_state.json")
 NEWS_CANDIDATES_FROM = "2026-12-03_0730"
 NEWS_CANDIDATES_FILE = "news-candidates.json"
+NEWS_CANDIDATES_FOLLOWUP_FILE = "news-candidates-followup.json"
 NEWS_CANDIDATES_FAILED_PREFIX = "news-candidates-failed-"
 NEWS_CANDIDATES_TIMEOUT = 35.0
+NEWS_CANDIDATES_WALL_TIME = 25.0
+NEWS_CANDIDATES_REFRESH_AGE = timedelta(minutes=30)
 
 # One fixed command per call keeps the automatic client's 300-second limit per tool call.
 # CLI arguments containing dates are calculated locally from the actual collection time.
@@ -281,61 +284,137 @@ def _verified_news_attachment(root, edition, attachment=None):
 
 
 def _read_news_attachment(root, edition, attachment):
-    raw = (root / attachment).read_bytes()
+    path = root / attachment
+    if path.resolve() != root.resolve() / attachment:
+        raise ValueError("编辑线索收件路径无效")
+    return checked_news_attachment(path.read_bytes(), edition, attachment.name)
+
+
+def _completed_news_sources(collection):
+    return {
+        source["name"] for source in collection["sources"]
+        if source["state"] in ("取得线索", "没有符合时窗的线索") and source.get("window_complete") is True
+    }
+
+
+def checked_news_attachment(raw, edition, name):
     record = json.loads(raw)
     collection = record["collection"]
     digest = _checked_news_candidate_digest(collection, edition)
-    expected_name = (f"{NEWS_CANDIDATES_FAILED_PREFIX}{digest}.json"
-                     if _all_news_sources_failed(collection) else NEWS_CANDIDATES_FILE)
-    if record["edition_id"] != edition or record["collection_sha256"] != digest or attachment.name != expected_name:
+    if _all_news_sources_failed(collection):
+        expected_names = {f"{NEWS_CANDIDATES_FAILED_PREFIX}{digest}.json"}
+    else:
+        expected_names = {NEWS_CANDIDATES_FILE}
+        if edition[:15] >= edition_run.review_evidence.NEWS_REVIEW_FROM:
+            expected_names.add(NEWS_CANDIDATES_FOLLOWUP_FILE)
+    if record["edition_id"] != edition or record["collection_sha256"] != digest or name not in expected_names:
         raise ValueError("当班编辑线索摘要不符")
     return collection, sha256(raw).hexdigest()
 
 
-def _news_capture_allowed(root, edition, now):
+def _news_capture_allowed(root, edition, now, *, followup=False, targets=()):
     if edition[:15] < NEWS_CANDIDATES_FROM:
         return False
     earliest, latest = window(edition)
     directory = root / DIRECTORY / edition
-    return (earliest <= now < latest
-            and not (directory / NEWS_CANDIDATES_FILE).exists()
-            and not (directory / "evidence.json").exists())
+    if not earliest <= now < latest or (directory / "evidence.json").exists():
+        return False
+    first = directory / NEWS_CANDIDATES_FILE
+    if not followup:
+        return not first.exists()
+    if (edition[:15] < edition_run.review_evidence.NEWS_REVIEW_FROM
+            or (directory / NEWS_CANDIDATES_FOLLOWUP_FILE).exists()):
+        return False
+    state = json.loads((root / MARKET).read_bytes())
+    if state.get("edition_id") != edition:
+        return False
+    cutoff = datetime.fromisoformat(state["as_of_cst"])
+    if cutoff.utcoffset() is None or not earliest <= cutoff <= now:
+        return False
+    if not first.is_file():
+        return True
+    initial, _ = _read_news_attachment(root, edition, first.relative_to(root))
+    return (cutoff - datetime.fromisoformat(initial["finished_at"]) >= NEWS_CANDIDATES_REFRESH_AGE
+            or not set(targets).issubset(_completed_news_sources(initial)))
 
 
-def _capture_news_candidates(root, edition, deadline):
-    if not _news_capture_allowed(root, edition, datetime.now(CST)):
-        return
+def _news_focus_targets(root, edition):
+    """Prioritize recently researched Shenzhen issuers and high-risk exchange-traded funds."""
+    if edition[:15] < edition_run.review_evidence.NEWS_REVIEW_FROM:
+        return []
+    state = MARKET.parent
+    try:
+        dossiers = json.loads((root / state / "deep_dossiers.json").read_bytes())["dossiers"]
+        funds = json.loads((root / state / "etf_universe.json").read_bytes())["etfs"]
+    except (OSError, TypeError, ValueError, KeyError):
+        return []
+    if not isinstance(dossiers, dict) or not isinstance(funds, list):
+        return []
+    start = (date.fromisoformat(edition[:10]) - timedelta(days=7)).isoformat()
+
+    def recently_reviewed(item):
+        if not isinstance(item, dict):
+            return False
+        day = str(item.get("updated_at") or "")[:10]
+        return start <= day <= edition[:10]
+
+    companies = [(key.split(":", 1)[1], str(row["updated_at"])) for key, row in dossiers.items()
+                 if re.fullmatch(r"a-share:(?:00|30)[0-9]{4}", key) and recently_reviewed(row)]
+    etfs = [(row["code"], str(row["updated_at"])) for row in funds
+            if recently_reviewed(row) and re.fullmatch(r"15[0-9]{4}", str(row.get("code")))
+            and row.get("premium_status") in ("high_risk", "watch")]
+    return [
+        f"{kind}:{code}" for kind, rows in (("szse_stock", companies), ("szse_fund", etfs))
+        for code, _ in sorted(rows, key=lambda item: item[1], reverse=True)[:2]
+    ]
+
+
+def _capture_news_candidates(root, edition, deadline, *, followup=False):
+    phase = "edition" if followup else "collect"
     try:
         with step_lock(root, f"{edition}-news-candidates"):
-            if not _news_capture_allowed(root, edition, datetime.now(CST)):
+            targets = _news_focus_targets(root, edition)
+            if not _news_capture_allowed(root, edition, datetime.now(CST), followup=followup, targets=targets):
                 return
             earliest, _ = window(edition)
+            first = DIRECTORY / edition / NEWS_CANDIDATES_FILE
+            extra = followup and (root / first).is_file()
+            since = earliest - timedelta(days=1)
+            if extra:
+                prior, _ = _read_news_attachment(root, edition, first)
+                if set(targets).issubset(_completed_news_sources(prior)):
+                    since = datetime.fromisoformat(prior["started_at"]) - NEWS_CANDIDATES_REFRESH_AGE
+            focus = [arg for name in targets for arg in ("--focus", name)]
             remaining = min(NEWS_CANDIDATES_TIMEOUT, deadline - time.monotonic())
-            if remaining <= 0:
+            if remaining <= 2:
                 return
+            wall_time = min(NEWS_CANDIDATES_WALL_TIME, remaining - 2)
             result = subprocess.run(
-                [sys.executable, str(root / "scripts/news_candidates.py"), "--since",
-                 (earliest - timedelta(days=1)).isoformat()],
+                [sys.executable, str(root / "scripts/news_candidates.py"),
+                 "--wall-time", str(wall_time), *focus, "--since", since.isoformat()],
                 cwd=root, capture_output=True, check=True, timeout=remaining,
             )
             collection = json.loads(result.stdout)
             digest = _checked_news_candidate_digest(collection, edition)
             all_failed = _all_news_sources_failed(collection)
-            name = f"{NEWS_CANDIDATES_FAILED_PREFIX}{digest}.json" if all_failed else NEWS_CANDIDATES_FILE
+            name = NEWS_CANDIDATES_FOLLOWUP_FILE if extra else NEWS_CANDIDATES_FILE
+            if all_failed:
+                name = f"{NEWS_CANDIDATES_FAILED_PREFIX}{digest}.json"
             record = {"edition_id": edition, "collection": collection, "collection_sha256": digest}
             data = (json.dumps(record, ensure_ascii=False, indent=2) + "\n").encode()
             target = root / DIRECTORY / edition / name
             with state_write_lock(root, blocking=False):
                 if (time.monotonic() >= deadline or target.exists()
-                        or not _news_capture_allowed(root, edition, datetime.now(CST))):
+                        or not _news_capture_allowed(
+                            root, edition, datetime.now(CST), followup=followup, targets=targets)):
                     return
                 install_locked(root, [(target, data)])
         if all_failed:
-            print("所有编辑线索源均未取得数据，已保留尝试凭证。下次 collect 可续跑。")
+            print(f"所有编辑线索源均未取得数据，已保留尝试凭证。同班可重试 {phase}。")
         else:
             print(f"编辑线索已留存，{len(collection['candidates'])} 条待核。收件时间 {collection['finished_at']}。")
     except (OSError, RuntimeError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
-        print(f"编辑线索未留存，下次 collect 可续跑（{type(exc).__name__}）。")
+        print(f"编辑线索未留存，同班可重试 {phase}（{type(exc).__name__}）。")
 
 
 def fingerprints(root, edition):
@@ -370,6 +449,10 @@ def fingerprints(root, edition):
     files.extend((DIRECTORY / edition / (step + ".json")) for step in steps_for(edition))
     if attachment := _verified_news_attachment(root, edition):
         files.append(attachment)
+    if edition[:15] >= edition_run.review_evidence.NEWS_REVIEW_FROM:
+        attachment = DIRECTORY / edition / NEWS_CANDIDATES_FOLLOWUP_FILE
+        if receipt := _verified_news_attachment(root, edition, attachment):
+            files.append(receipt)
     if edition[:15] >= NEWS_CANDIDATES_FROM:
         for attempt in (root / DIRECTORY / edition).glob(f"{NEWS_CANDIDATES_FAILED_PREFIX}*.json"):
             receipt = _verified_news_attachment(root, edition, attempt.relative_to(root))
@@ -407,9 +490,11 @@ def bind(root, edition):
 
 def _bound_news_digests(files, edition):
     directory = DIRECTORY / edition
-    captured = (directory / NEWS_CANDIDATES_FILE).as_posix()
+    captured = {(directory / NEWS_CANDIDATES_FILE).as_posix()}
+    if edition[:15] >= edition_run.review_evidence.NEWS_REVIEW_FROM:
+        captured.add((directory / NEWS_CANDIDATES_FOLLOWUP_FILE).as_posix())
     failed = (directory / NEWS_CANDIDATES_FAILED_PREFIX).as_posix()
-    return {name: digest for name, digest in files.items() if name == captured or name.startswith(failed)}
+    return {name: digest for name, digest in files.items() if name in captured or name.startswith(failed)}
 
 
 def read_sealed_news_collections(root, edition):
@@ -535,16 +620,23 @@ def run(action, edition, root=ROOT, *, retry=False, batch=True, max_workers=6, t
         deadline = time.monotonic() + time_budget_s
         collect_news = (action == "collect" and include_news_candidates
                         and _news_capture_allowed(root, edition, datetime.now(CST)))
+        followup = (action == "edition" and include_news_candidates
+                    and edition[:15] >= edition_run.review_evidence.NEWS_REVIEW_FROM)
+
+        def review_news():
+            if collect_news:
+                _capture_news_candidates(root, edition, deadline)
+            elif followup:
+                _capture_news_candidates(root, edition, deadline, followup=True)
+
         if not batch:
             for step in steps_for(edition, action):
                 if needs_resume(read_record(root, edition, step)):
                     code = execute(root, edition, step, deadline=deadline)
-                    if collect_news:
-                        _capture_news_candidates(root, edition, deadline)
+                    review_news()
                     print(f"下次继续运行 {action}；每次只执行一项。")
                     return code
-            if collect_news:
-                _capture_news_candidates(root, edition, deadline)
+            review_news()
             if action == "close":
                 bind(root, edition)
             print(f"{action} 已逐项尝试。可按项目名称重试失败项。")
@@ -552,8 +644,8 @@ def run(action, edition, root=ROOT, *, retry=False, batch=True, max_workers=6, t
 
         any_failed = False
         with ThreadPoolExecutor(max_workers=max(1, max_workers)) as pool:
-            if collect_news and max_workers > 1:
-                pool.submit(_capture_news_candidates, root, edition, deadline)
+            if (collect_news or followup) and max_workers > 1:
+                pool.submit(review_news)
             for wave in waves_for(edition, action):
                 pending = iter(step for step in wave if needs_resume(read_record(root, edition, step)))
                 active = {}
@@ -577,8 +669,8 @@ def run(action, edition, root=ROOT, *, retry=False, batch=True, max_workers=6, t
                             print(f"{step} failed {type(exc).__name__}: {exc}")
                 if time.monotonic() >= deadline or any(needs_resume(read_record(root, edition, s)) for s in wave):
                     break
-        if collect_news and max_workers <= 1:
-            _capture_news_candidates(root, edition, deadline)
+        if max_workers <= 1:
+            review_news()
         remaining = [s for s in steps_for(edition, action) if needs_resume(read_record(root, edition, s))]
         if remaining and any_failed:
             print(f"{action} 执行失败，需排查以上回执或错误。未完成：{', '.join(remaining)}")

@@ -3,7 +3,7 @@
 Converts ALL live structured & unstructured repository streams into auditable, deduplicated,
 strictly causal Factor Graph impulses (zero third-party dependencies):
   1. Quantitative liquidity & global cross-market spillovers from `market_state.json`,
-     `gold/data_snapshot.json` (incl. HY/CCC OAS, CoreWeave CDS, SRF, TGA, MOVE, ECB/BOE probs),
+     `gold/data_snapshot.json` (incl. HY/CCC OAS, CoreWeave CDS, SRF, TGA, MOVE),
      `equity_funding_study.json` (China 3Y AAA credit spread), `klines/core.json` (KOSPI, TAIEX,
      SOX, NIFTY, USDJPY, Oil, Copper, CN/US 10Y), `a_share_industries.json` (278d Shenwan 31
      crowding), and `edition_inventory` + `etf_universe.json` (181 ETF IOPV premiums & high-risk flags).
@@ -17,7 +17,7 @@ strictly causal Factor Graph impulses (zero third-party dependencies):
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, time
 from hashlib import sha256
 import gzip
 import json
@@ -35,7 +35,7 @@ if "." in __package__:
     from ..providers.non_us_fundamentals import satellite_cash_filter
     from ..gir_core.events import (
         INACTIVE_STATES, NON_DIRECTIONAL_STATES, cutoff_time, news_status, observed_surprise,
-        policy_news, scheduled_events, visible_disclosures,
+        policy_news, scheduled_events, source_document_url, visible_disclosures,
     )
 else:
     from a_share_industries import materialize as materialize_industries
@@ -46,7 +46,7 @@ else:
     from providers.non_us_fundamentals import satellite_cash_filter
     from gir_core.events import (
         INACTIVE_STATES, NON_DIRECTIONAL_STATES, cutoff_time, news_status, observed_surprise,
-        policy_news, scheduled_events, visible_disclosures,
+        policy_news, scheduled_events, source_document_url, visible_disclosures,
     )
 from .factor_graph import (
     FACTOR_NODES,
@@ -56,6 +56,88 @@ from .factor_graph import (
     time_decay,
 )
 from .etf_inventory_helper import load_enriched_etf_inventory, validated_premium_observation
+
+
+def equity_news_in_scope(item: dict[str, Any], market: str) -> bool:
+    """Unscoped material can be monitored, but an explicit scope must be respected."""
+    markets = item.get("affected_markets")
+    return markets is None or (isinstance(markets, list) and (
+        not markets or market in {value.replace("-", "_") for value in markets if isinstance(value, str)}
+    ))
+
+
+def equity_news_document(item: dict[str, Any], fallback_day: date) -> dict[str, str]:
+    """Use the original publication day for documents served from a recurring URL."""
+    published_at = item.get("published_at")
+    try:
+        day = cutoff_time(published_at).date() if published_at else fallback_day
+    except (TypeError, ValueError):
+        day = fallback_day
+    return {"source_document": source_document_url(item.get("source_url")),
+            "source_document_day": day.isoformat()}
+
+
+def one_equity_shock_per_document(shocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Repeated coverage of one source does not create independent factor observations."""
+    unique = []
+    documents: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+    for shock in shocks:
+        source = shock.get("source_document")
+        if not source:
+            unique.append(shock)
+            continue
+        kind = shock.get("source_type", "")
+        when = (shock.get("date_cst", "") if kind == "scheduled_event"
+                else shock.get("source_document_day", shock.get("date_cst", "")))
+        key = (source, kind, shock["node_id"], shock.get("dedup_bucket", ""), when)
+        documents.setdefault(key, []).append(shock)
+    for rows in documents.values():
+        signed = [row for row in rows if not row.get("vol_only")]
+        strongest = min(signed or rows, key=lambda row: (-abs(row["intensity"]), row["source_id"]))
+        if any(row["intensity"] * strongest["intensity"] < 0 for row in signed):
+            strongest = {**strongest, "intensity": abs(strongest["intensity"]), "vol_only": True,
+                         "detail_zh": "同一原件对该因子的方向证据冲突，仅作波动观察"}
+        unique.append(strongest)
+    return unique
+
+
+def equity_driver_history(rows, value_column: int, *, positive_only: bool = False) -> tuple[list[str], list[float]]:
+    """Reject a driver with duplicate or reversed dates before any historical binary search."""
+    days: list[str] = []
+    values: list[float] = []
+    for row in rows:
+        if not isinstance(row, (list, tuple)) or len(row) <= value_column:
+            continue
+        value = _safe_float(row[value_column])
+        if value is None or (positive_only and value <= 0):
+            continue
+        day = valid_iso_date(str(row[0])[:10])
+        if day is None or (days and days[-1] >= day):
+            return [], []
+        days.append(day)
+        values.append(value)
+    return days, values
+
+
+def upcoming_equity_events(calendar: dict[str, Any], cutoff: str) -> list[dict[str, Any]]:
+    """Keep known schedules until their occurrence, never treat them as released outcomes."""
+    stop = cutoff_time(cutoff)
+    upcoming = []
+    for event in scheduled_events(calendar, cutoff):
+        if not source_document_url(event.get("source_url")):
+            continue
+        try:
+            day = date.fromisoformat(event["date_cst"])
+            raw_clock = event.get("time_cst")
+            if isinstance(raw_clock, str) and re.fullmatch(r"\d\d:\d\d(?::\d\d)?", raw_clock):
+                if datetime.combine(day, time.fromisoformat(raw_clock), tzinfo=stop.tzinfo) <= stop:
+                    continue
+            elif event.get("date_precision") == "exact" or day < stop.date():
+                continue
+        except (KeyError, TypeError, ValueError):
+            continue
+        upcoming.append(event)
+    return upcoming
 
 
 def load_equity_model_shard(repo, filename, cutoff, calendar_overrides=None, *, frozen_input=None, frozen_key=None):
@@ -125,26 +207,6 @@ def _safe_float(val: Any) -> float | None:
             return f if math.isfinite(f) else None
         except ValueError:
             return None
-    return None
-
-
-def _parse_prob_midpoint(val: Any) -> float | None:
-    """Parse numeric or Chinese probability range strings like '76%–80%（市场定价参考）' -> 78.0."""
-    direct = _safe_float(val)
-    if direct is not None:
-        return direct
-    if not isinstance(val, str):
-        return None
-    text = val.strip()
-    m_range = re.search(r"(\d+(?:\.\d+)?)\s*%?\s*[–—\-~～至]\s*(\d+(?:\.\d+)?)\s*%", text)
-    if m_range:
-        lo, hi = float(m_range.group(1)), float(m_range.group(2))
-        if math.isfinite(lo) and math.isfinite(hi):
-            return 0.5 * (lo + hi)
-    m_single = re.search(r"(\d+(?:\.\d+)?)\s*%", text)
-    if m_single:
-        v = float(m_single.group(1))
-        return v if math.isfinite(v) else None
     return None
 
 
@@ -545,31 +607,7 @@ def extract_liquidity_and_spillover_signals(
             "us_private_credit",
         )
 
-    # 4. EU / UK / JP Central Bank Hawkishness & EU TTF Gas Shock (range-string safe!)
-    ecb_prob = _parse_prob_midpoint(gold_snapshot.get("ecb_dec_hike_prob") or gold_snapshot.get("ecb_dec_hike_prob_pct"))
-    boe_prob = _parse_prob_midpoint(gold_snapshot.get("boe_dec_hike_prob") or gold_snapshot.get("boe_dec_hike_prob_pct"))
-    boj_prob = _parse_prob_midpoint(gold_snapshot.get("boj_dec_hike_prob") or gold_snapshot.get("boj_dec_hike_prob_pct"))
-    if ecb_prob is not None or boe_prob is not None:
-        vals = [x for x in (ecb_prob, boe_prob) if x is not None]
-        avg_p = sum(vals) / len(vals)
-        if avg_p >= 55.0:
-            _emit(
-                "EU_UK_GLOBAL_CB_RATES",
-                min(0.95, (avg_p - 45.0) / 55.0),
-                "quant:ecb_boe_rates",
-                f"欧/英央行加息定价偏鹰（均值 {avg_p:.1f}%）",
-                "非美发达央行维持紧缩抬升全球无风险利率底与欧洲外需约束",
-                "eu_uk_cb",
-            )
-    if boj_prob is not None and boj_prob >= 60.0:
-        _emit(
-            "JP_CARRY_BOJ_SHOCK",
-            min(0.90, (boj_prob - 45.0) / 50.0),
-            "quant:boj_hike_odds",
-            f"日本央行加息市场定价偏高（{boj_prob:.1f}%）",
-            "日债收益率上行与潜在日元套息平仓压制全球风险偏好",
-            "boj_hike_prob",
-        )
+    # 4. EU TTF gas. Legacy central-bank odds lack per-contract observation and receipt times.
     ttf_gas = _safe_float(gold_snapshot.get("ttf_gas_eur"))
     if ttf_gas is not None and ttf_gas >= 45.0:
         _emit(
@@ -851,9 +889,9 @@ def extract_liquidity_and_spillover_signals(
         "nsei_20d_pct": round(nsei_20d, 2) if nsei_20d is not None else None,
         "oil_20d_pct": round(oil_20d, 2) if oil_20d is not None else None,
         "copper_20d_pct": round(cu_20d, 2) if cu_20d is not None else None,
-        "ecb_hike_prob_pct": round(ecb_prob, 1) if ecb_prob is not None else None,
-        "boe_hike_prob_pct": round(boe_prob, 1) if boe_prob is not None else None,
-        "boj_hike_prob_pct": round(boj_prob, 1) if boj_prob is not None else None,
+        "ecb_hike_prob_pct": None,
+        "boe_hike_prob_pct": None,
+        "boj_hike_prob_pct": None,
         "ttf_gas_eur": round(ttf_gas, 2) if ttf_gas is not None else None,
         "gold_locked": gold_locked,
     }
@@ -895,7 +933,7 @@ def classify_single_news_item(
     """Open-world bilingual compositional classifier mapping ANY news/event to Factor Graph shocks.
 
     Upgrades from R1 Red-Team Review:
-      - Reads `expected_consensus` on scheduled events (NEVER `watch_triggers`).
+      - Matches the scheduled subject, independent of narrative context or watch triggers.
       - Drops elapsed calendar placeholders (`is_scheduled_event and age_days > 0`).
       - Emits `vol_only=True` for upcoming scheduled events (`age_days <= 0`) so un-released
         releases widen event risk cones without hallucinating direction.
@@ -903,7 +941,7 @@ def classify_single_news_item(
     """
     title = str(item.get("headline") or item.get("title") or "").strip()
     if is_scheduled_event:
-        summary = str(item.get("expected_consensus") or item.get("summary") or "").strip()
+        summary = ""
     else:
         summary = str(item.get("summary") or item.get("notes") or item.get("detail") or "").strip()
     src_url = str(item.get("source_url") or "")
@@ -940,6 +978,7 @@ def classify_single_news_item(
         dedup_bucket: str = "",
         *,
         vol_only: bool = False,
+        verified_sign: bool = False,
     ) -> None:
         node = FACTOR_NODES.get(node_id)
         if not node or abs(raw_intensity) < 0.05:
@@ -948,7 +987,8 @@ def classify_single_news_item(
         if decay <= 0.01:
             return
         # Upcoming scheduled events default to vol_only=True unless explicitly overridden
-        eff_vol_only = bool(vol_only or is_scheduled_event or uncertainty_only)
+        eff_vol_only = bool(vol_only or is_scheduled_event or uncertainty_only
+                            or (from_policy_calendar and not verified_sign))
         eff = (abs(raw_intensity) if eff_vol_only else raw_intensity) * tier_w * decay
         global_shocks.append(
             {
@@ -959,14 +999,22 @@ def classify_single_news_item(
                 "date_cst": ev_date.isoformat(),
                 "age_days": age_days,
                 "title_zh": title,
-                "detail_zh": reason_zh,
+                "detail_zh": (
+                    "当班新闻仅用于波动观察，方向或强度未经同口径验证"
+                    if from_policy_calendar and not verified_sign and not is_scheduled_event and not vol_only
+                    else reason_zh
+                ),
                 "dedup_bucket": dedup_bucket or f"news:{src_id}:{node_id}",
                 "vol_only": eff_vol_only,
+                **(equity_news_document(item, ev_date) if from_policy_calendar else {}),
             }
         )
 
-    def _add_stock(code: str, node_id: str, raw_intensity: float, reason_zh: str, haircut_pct: float = 0.0) -> None:
-        if is_scheduled_event or uncertainty_only:
+    def _add_stock(
+        code: str, node_id: str, raw_intensity: float, reason_zh: str, haircut_pct: float = 0.0,
+        *, vol_only: bool = False,
+    ) -> None:
+        if is_scheduled_event or uncertainty_only or (from_policy_calendar and not vol_only):
             return
         node = FACTOR_NODES.get(node_id)
         if not node:
@@ -977,16 +1025,18 @@ def classify_single_news_item(
         stock_shocks.setdefault(code, []).append(
             {
                 "node_id": node_id,
-                "intensity": round(raw_intensity * tier_w * decay, 3),
+                "intensity": round((abs(raw_intensity) if vol_only else raw_intensity) * tier_w * decay, 3),
                 "label_zh": title[:36],
                 "reason_zh": reason_zh,
-                "haircut_pct": round(haircut_pct * decay, 2),
+                "haircut_pct": 0.0 if vol_only else round(haircut_pct * decay, 2),
+                "vol_only": vol_only,
                 "source_id": src_id,
+                **(equity_news_document(item, ev_date) if from_policy_calendar else {}),
             }
         )
 
     def _add_etf(code: str, node_id: str, raw_intensity: float, reason_zh: str, haircut_pct: float = 0.0) -> None:
-        if is_scheduled_event or uncertainty_only:
+        if is_scheduled_event or uncertainty_only or from_policy_calendar:
             return
         node = FACTOR_NODES.get(node_id)
         if not node:
@@ -1045,18 +1095,18 @@ def classify_single_news_item(
             _add_global("TW_TECH_SUPPLY_CHAIN", sign, "台股科技月报/产能信号领先锚定A股AI算力、光模块与PCB盈利预期", "tw_tech")
 
     is_japan = region == "JP" or bool(re.search(r"日本银行|日本央行|植田|日债|日元|东证|\bboj\b|\bjgb\b|usdjpy|nikkei|\bjapan\b", text_l))
+    boj_or_carry = re.search(r"日本银行|日本央行|植田和男|\bboj\b|日元.{0,8}套息|套息.{0,8}(?:日元|平仓)", text_l)
     if is_japan:
         if re.search(r"出口管制|光刻胶|材料限制|半导体设备|精密机械|export control", text_l):
             _add_global("JP_EXPORT_CONTROL_SUBSTITUTION", 0.90, "日方材料与设备出口管制强化国内半导体设备与机器人国产替代", "jp_exp_ctrl")
         elif re.search(r"日元贬值|日元走弱|赴日免税|出境消费", text_l):
             _add_global("JPY_WEAKNESS_TOURISM_COMPETITION", 0.75, "日元走弱分流中国高端免税消费并加大日系工控价格竞争", "jpy_tourism")
-        elif re.search(r"加息|鹰派|飙升|平仓|收紧|hawkish|rate hike|tighten|unwind", text_l):
+        elif boj_or_carry and re.search(r"加息|鹰派|飙升|平仓|收紧|hawkish|rate hike|tighten|unwind", text_l):
             _add_global("JP_CARRY_BOJ_SHOCK", 0.90, "日本央行偏鹰/日债异动牵动日元套息去杠杆与亚太成长股估值", "jp_boj")
-        elif re.search(r"鸽派|维持宽松|暂缓加息|不加息|dovish", text_l):
+        elif boj_or_carry and re.search(r"鸽派|维持宽松|暂缓加息|不加息|dovish", text_l):
             _add_global("JP_CARRY_BOJ_SHOCK", -0.60, "日本央行偏鸽表态缓和日元套息平仓担忧", "jp_boj")
-        elif re.search(r"讲话|演讲|货币政策|利率决议|speech|policy", text_l):
-            # Neutral central bank speech notice -> volatility watch only (no fabricated hawkish tilt!)
-            _add_global("JP_CARRY_BOJ_SHOCK", 0.55, "日本央行政策讲话窗口，提高日元汇率与亚太成长波动警惕", "jp_boj", vol_only=True)
+        elif boj_or_carry and re.search(r"讲话|演讲|货币政策|利率决议|speech|policy", text_l):
+            _add_global("JP_CARRY_BOJ_SHOCK", 0.55, "日本央行政策或日元套息事件的双向波动观察", "jp_boj", vol_only=True)
 
     # EU / UK Central Banks, Tariffs, CBAM & Energy/Grid (strictly excluding US tariffs & Bureau of Labor!)
     is_eu_uk = region in ("EU", "UK") or bool(
@@ -1196,7 +1246,9 @@ def classify_single_news_item(
         and bool(re.search(r"中国|国内|人民银行|人行|中国财政部|国家统计局|政治局|中央经济工作会议|发改委|证监会|沪深|北交所", text_l))
     )
     if is_cn and not is_foreign_authority:
-        if re.search(r"降准|降息|逆回购|mlf|净投放|买断式|货币宽松", text_l):
+        if re.search(r"降准|降息|逆回购|mlf|净投放|净回笼|买断式|货币宽松", text_l) and (
+            not from_policy_calendar or is_scheduled_event
+        ):
             _add_global("CN_INTERBANK_LIQUIDITY", 0.90, "国内货币宽松与央行净投放直接改善A股贴现率与非银流动性", "pboc_omo")
         if re.search(r"\bm1\b|\bm2\b|社融|新增信贷|金融数据", text_l):
             if is_scheduled_event:
@@ -1222,6 +1274,7 @@ def classify_single_news_item(
                 _add_global(
                     "CN_MACRO_PMI_PROFIT", max(-1.0, min(1.0, surprise / 1.5)),
                     f"制造业 PMI 较发布前有凭证的预期偏离 {surprise:+.2f} 点", "cn_pmi",
+                    verified_sign=True,
                 )
             elif pmi_val is not None:
                 delta = (pmi_val - 50.0) / 1.5 - (0.15 if (ord_val is not None and ord_val < 50.0) else 0.0)
@@ -1295,8 +1348,8 @@ def classify_single_news_item(
         from_policy_calendar and not is_scheduled_event and status in {"", "confirmed", "effective"}
         and _approved_moutai_cash_dividend(title)
     ):
-        _add_stock("600519", "COMPANY_DIVIDEND_BUYBACK", 1.10, "贵州茅台大额中期现金分红，抬升现金回报估值锚并提振白酒蓝筹信心")
-        _add_global("COMPANY_DIVIDEND_BUYBACK", 0.45, "龙头现金分红示范提升高股息蓝筹风险偏好", "moutai_div")
+        _add_stock("600519", "COMPANY_DIVIDEND_BUYBACK", 1.10,
+                   "茅台分红方案进入公告观察，个股估值使用正式公司资料", vol_only=True)
 
     if re.search(r"异常波动|偏离值超过|立案调查|监管函|非标", text_l):
         m_code = re.search(r"\b([0368]\d{5})\b", f"{text} {src_url}")
@@ -1323,13 +1376,14 @@ def extract_company_disclosure_shocks(
     *,
     pending_buybacks: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, Any]]]:
-    """Parse exchange announcements and keep index-only repurchases for review."""
+    """Use exchange index titles as issuer-specific volatility watches pending the original."""
     if not disclosures_payload:
         return {}, []
     rows = disclosures_payload.get("rows") or []
     stock_shocks: dict[str, list[dict[str, Any]]] = {}
     parsed_log: list[dict[str, Any]] = []
 
+    seen_documents = set()
     for row in rows:
         key = str(row.get("key") or "")
         if not key.startswith("a-share:"):
@@ -1351,6 +1405,12 @@ def extract_company_disclosure_shocks(
             age_days = float((as_of_date - doc_date).days)
             if not 0.0 <= age_days <= 30.0:
                 continue
+            document = source_document_url(doc.get("url"))
+            if document:
+                identity = (code, document)
+                if identity in seen_documents:
+                    continue
+                seen_documents.add(identity)
 
             if re.search(
                 r"(?:股份|股票|A股)回购"
@@ -1367,41 +1427,29 @@ def extract_company_disclosure_shocks(
 
             node_id = None
             intensity = 0.0
-            haircut = 0.0
-            reason = ""
-
-            # Check adverse governance results before the other company signals.
+            # Headings identify the topic and the name to monitor, not the
+            # outcome, financial magnitude or ongoing execution status.
             if re.search(r"立案调查|行政处罚|非标准审计", title):
-                node_id, intensity, haircut = "COMPANY_GOVERNANCE_HAIRCUT", 1.40, 8.0
-                reason = f"官方公告：{title}"
+                node_id, intensity = "COMPANY_GOVERNANCE_HAIRCUT", 1.40
             elif re.search(r"监管函|问询函|异常波动|质押冻结|(?<!不)减持股份|大股东减持", title):
-                node_id, intensity, haircut = "COMPANY_GOVERNANCE_HAIRCUT", 0.85, 3.5
-                reason = f"官方公告：{title}"
+                node_id, intensity = "COMPANY_GOVERNANCE_HAIRCUT", 0.85
             elif re.search(r"业绩预亏|业绩预减|商誉减值|净利润.*下降", title):
-                node_id, intensity, haircut = "COMPANY_EARNINGS_PEAD", -1.00, 0.0
-                reason = f"官方公告：{title}"
+                node_id, intensity = "COMPANY_EARNINGS_PEAD", 1.00
             elif re.search(r"终止.*员工持股", title):
-                node_id, intensity, haircut = "COMPANY_GOVERNANCE_HAIRCUT", 0.45, 1.5
-                reason = f"官方公告：{title}"
+                node_id, intensity = "COMPANY_GOVERNANCE_HAIRCUT", 0.45
             elif re.search(r"独立.*董事.*辞任|独立.*董事.*辞职", title):
-                # Routine independent-director rotation -> mild watch only, zero FV haircut
-                node_id, intensity, haircut = "COMPANY_GOVERNANCE_HAIRCUT", 0.10, 0.0
-                reason = f"官方公告（常规关注）：{title}"
+                node_id, intensity = "COMPANY_GOVERNANCE_HAIRCUT", 0.10
             elif re.search(r"董事长.*辞职|总经理.*辞职|财务总监.*辞职", title):
-                node_id, intensity, haircut = "COMPANY_GOVERNANCE_HAIRCUT", 0.50, 1.5
-                reason = f"官方公告：{title}"
+                node_id, intensity = "COMPANY_GOVERNANCE_HAIRCUT", 0.50
             elif re.search(r"中期分红|特别分红|派息|员工持股计划.*完成|非交易过户完成|增持计划", title):
                 node_id = "COMPANY_DIVIDEND_BUYBACK"
                 intensity = 0.80 if "分红" in title else 0.55
-                reason = f"官方公告：{title}"
             elif re.search(r"具备商运条件|通过168小时试运行|投产|上市许可申请获受理|临床试验批准|新船建造进展|中标|重大合同", title):
                 node_id = "COMPANY_CAPACITY_NDA_ORDER"
                 intensity = 0.90 if re.search(r"商运|168小时|上市许可|中标|重大合同", title) else 0.65
-                reason = f"官方公告：{title}"
             elif re.search(r"业绩预增|扭亏为盈|净利润.*增长|利润.*超预期", title):
                 node_id = "COMPANY_EARNINGS_PEAD"
                 intensity = 0.85
-                reason = f"官方公告：{title}"
 
             if node_id and abs(intensity) > 0:
                 node = FACTOR_NODES[node_id]
@@ -1410,8 +1458,10 @@ def extract_company_disclosure_shocks(
                     "node_id": node_id,
                     "intensity": round(intensity * decay, 3),
                     "label_zh": title[:38],
-                    "reason_zh": reason,
-                    "haircut_pct": round(haircut * decay, 2),
+                    "reason_zh": f"交易所标题索引，待核公告原文及结果：{title}",
+                    "haircut_pct": 0.0,
+                    "vol_only": True,
+                    "evidence_basis": "exchange_title_only",
                     "source_id": f"disc:{code}:{doc_date.isoformat()}",
                     "url": doc.get("url") or "",
                 }
@@ -1633,19 +1683,25 @@ def build_active_causal_state(
     briefs = [(item, True) for item in policy_news(policy_cal, cutoff)]
     briefs.extend((item, False) for item in policy_news({}, cutoff, extra_news))
     for brief, from_policy_calendar in briefs:
-        if "share_repurchase" in brief:
+        if "share_repurchase" in brief or not equity_news_in_scope(brief, "a_share"):
             # Structured facts are handled below using the editorial records only.
+            continue
+        if from_policy_calendar and not source_document_url(brief.get("source_url")):
             continue
         g, st, et = classify_single_news_item(brief, as_of_date, from_policy_calendar=from_policy_calendar)
         news_shocks.extend(g)
         _merge_direct(stock_direct, st)
         _merge_direct(etf_direct, et)
 
-    for ev in scheduled_events(policy_cal, as_of_str or as_of_date.isoformat()):
-        g, st, et = classify_single_news_item(ev, as_of_date, is_scheduled_event=True)
+    for ev in upcoming_equity_events(policy_cal, cutoff):
+        if not equity_news_in_scope(ev, "a_share"):
+            continue
+        g, st, et = classify_single_news_item(ev, as_of_date, is_scheduled_event=True, from_policy_calendar=True)
         news_shocks.extend(g)
         _merge_direct(stock_direct, st)
         _merge_direct(etf_direct, et)
+
+    stock_direct = {code: one_equity_shock_per_document(shocks) for code, shocks in stock_direct.items()}
 
     # 3. Official exchange company disclosures and reviewed repurchase facts.
     pending_buybacks: list[dict[str, Any]] = []
@@ -1684,18 +1740,9 @@ def build_active_causal_state(
         raw_node_sums[nid] = raw_node_sums.get(nid, 0.0) + float(s["intensity"])
         node_event_traces.setdefault(nid, []).append(s)
 
-    # Track buckets already covered by a realized news_brief so same-day calendar placeholders don't duplicate
-    brief_buckets = {
-        (s["node_id"], s["dedup_bucket"])
-        for s in news_shocks
-        if s["source_type"] == "news_brief"
-    }
-
     grouped_news: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    for s in news_shocks:
+    for s in one_equity_shock_per_document(news_shocks):
         key = (s["node_id"], s["dedup_bucket"])
-        if s["source_type"] == "scheduled_event" and s["age_days"] == 0.0 and key in brief_buckets:
-            continue  # Realized brief already superseded today's schedule placeholder
         grouped_news.setdefault(key, []).append(s)
 
     for (nid, bucket), items in sorted(grouped_news.items()):
@@ -1765,6 +1812,7 @@ def build_active_causal_state(
                         "detail_zh": ev["detail_zh"],
                         "intensity": ev["intensity"],
                         "vol_only": bool(ev.get("vol_only")),
+                        **({"source_url": ev["source_document"]} if ev.get("source_document") else {}),
                     }
                     for ev in sorted(
                         node_event_traces.get(nid, []),

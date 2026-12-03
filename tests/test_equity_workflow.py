@@ -151,7 +151,8 @@ class EquityWorkflowTests(unittest.TestCase):
         shutil.copytree(ROOT / "scripts/gir_core", scripts / "gir_core", ignore=shutil.ignore_patterns("__pycache__"))
         for module in ("edition_index_contract.py", "source_links.py", "svg_geometry.py", "visual_widgets.py", "ah_dividends.py",
                        "inventory_evidence.py", "quote_sessions.py", "research_depth.py",
-                       "markdown_links.py", "report_corrections.py", "market_observations.py", "state_transaction.py"):
+                       "markdown_links.py", "report_corrections.py", "market_observations.py", "state_transaction.py",
+                       "reader_edition_language.py"):
             shutil.copy2(ROOT / "scripts" / module, scripts / module)
         self.state_path = equity / "state/market_state.json"
         self.gold_path = self.root / "gold/data_snapshot.json"
@@ -272,7 +273,8 @@ class EquityWorkflowTests(unittest.TestCase):
             self.issue(market, "holiday_watch")
 
     def test_plan_frontloads_committed_backfill_ids_before_writing_the_new_edition(self):
-        shutil.copy2(ROOT / "scripts/review_evidence.py", self.root / "scripts/review_evidence.py")
+        for name in ("review_evidence.py", "edition_news_review.py"):
+            shutil.copy2(ROOT / "scripts" / name, self.root / "scripts" / name)
         self.advance("2026-11-28_1800")
         self.state["pending_backfills"] = [{
             "market": "us_stock", "item": "复核随后发布的每日收盘", "due_session": "2026-11-30_0730",

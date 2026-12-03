@@ -62,15 +62,15 @@ else:  # pragma: no cover - script-dir top-level import
     )
 if "." in __package__:
     from ..gir_core.events import (
-        MAX_NEWS_AGE_DAYS, NON_DIRECTIONAL_STATES, cutoff_time, news_status, policy_news,
-        require_nonhistorical_override, scheduled_events,
+        MAX_NEWS_AGE_DAYS, cutoff_time, event_record_error, news_status, policy_news,
+        require_nonhistorical_override, source_document_url,
     )
     from ..gir_core.gold_authorization import gold_buy_authorized
     from ..gir_core.observations import available_by
 else:
     from gir_core.events import (
-        MAX_NEWS_AGE_DAYS, NON_DIRECTIONAL_STATES, cutoff_time, news_status, policy_news,
-        require_nonhistorical_override, scheduled_events,
+        MAX_NEWS_AGE_DAYS, cutoff_time, event_record_error, news_status, policy_news,
+        require_nonhistorical_override, source_document_url,
     )
     from gir_core.gold_authorization import gold_buy_authorized
     from gir_core.observations import available_by
@@ -84,6 +84,8 @@ from .commodity_factor_graph import (
     saturate_intensity,
     time_decay,
 )
+from .non_equity_calendar import upcoming_events as select_upcoming_events
+from .non_equity_calendar import snapshot_observation_day
 
 try:
     if __package__ and "." in __package__:
@@ -150,26 +152,6 @@ def _first_float(*vals: Any, default: float) -> float:
         if parsed is not None:
             return parsed
     return default
-
-
-def parse_prob_midpoint(val: Any) -> float | None:
-    """Parse numeric or range-string hike probabilities: '76%–80%' -> 78.0, '93%–94.5%' -> 93.75."""
-    direct = _safe_float(val)
-    if direct is not None:
-        return direct
-    if not isinstance(val, str):
-        return None
-    text = val.strip()
-    m_range = re.search(r"(\d+(?:\.\d+)?)\s*%?\s*[–—\-~～至]\s*(\d+(?:\.\d+)?)\s*%", text)
-    if m_range:
-        lo, hi = float(m_range.group(1)), float(m_range.group(2))
-        if math.isfinite(lo) and math.isfinite(hi):
-            return round(0.5 * (lo + hi), 4)
-    m_single = re.search(r"(\d+(?:\.\d+)?)\s*%", text)
-    if m_single:
-        v = float(m_single.group(1))
-        return round(v, 4) if math.isfinite(v) else None
-    return None
 
 
 def _parse_day(raw: Any) -> date | None:
@@ -454,6 +436,21 @@ def _check_effr_current(
     return True, None
 
 
+def reconciled_gold_rate_spread(gold_snap: dict[str, Any]) -> float | None:
+    """Reconcile the snapshot's paired Treasury and effective-rate observations."""
+    us2y = _safe_float(gold_snap.get("us2y_pct"))
+    effr = _safe_float(gold_snap.get("effr_pct"))
+    reported = _safe_float(gold_snap.get("spread_2y_ff_bp"))
+    if us2y is None or effr is None or reported is None:
+        return None
+    if ("us2y_effr_observation_date" in gold_snap
+            and gold_snap["us2y_effr_observation_date"] != gold_snap.get("effr_observation_date")):
+        return None
+    current, _ = _check_effr_current(gold_snap, _parse_bjt_datetime(gold_snap.get("as_of_short")))
+    calculated = (Decimal(str(us2y)) - Decimal(str(effr))) * Decimal("100")
+    return float(calculated) if current and abs(calculated - Decimal(str(reported))) <= Decimal("0.5") else None
+
+
 def verify_gold_four_gates(
     gold_snap: dict[str, Any],
     market_state: dict[str, Any] | None = None,
@@ -715,13 +712,13 @@ def verify_gold_four_gates(
 def compute_systemic_liquidity_signal(
     *,
     vix_cur: float,
-    spread_bp: float,
+    spread_bp: float | None,
     hy_oas: float,
     ccc_oas: float,
     cw_cds: float,
     sofr_iorb: float,
-    on_rrp_m: float,
-    srf_b: float,
+    on_rrp_m: float | None,
+    srf_b: float | None,
     btc_20d: float,
 ) -> tuple[str, float]:
     """Two-Stage ATM vs Fed-Pivot credit/liquidity regime classifier (preserves exact 0.0 inputs!)."""
@@ -729,13 +726,13 @@ def compute_systemic_liquidity_signal(
         max(0.0, (hy_oas - 320.0) / 200.0) * 0.45
         + max(0.0, (ccc_oas - 900.0) / 600.0) * 0.35
         + max(0.0, (cw_cds - 600.0) / 800.0) * 0.30
-        + max(0.0, (srf_b - 5.0) / 30.0) * 0.25
-        + (0.25 if on_rrp_m < 2000.0 else 0.0)
+        + (max(0.0, (srf_b - 5.0) / 30.0) * 0.25 if srf_b is not None else 0.0)
+        + (0.25 if on_rrp_m is not None and on_rrp_m < 2000.0 else 0.0)
         + max(0.0, -btc_20d / 20.0) * 0.25
     )
-    if (hy_oas > 550.0 or sofr_iorb > 20.0) and spread_bp < 25.0:
+    if spread_bp is not None and (hy_oas > 550.0 or sofr_iorb > 20.0) and spread_bp < 25.0:
         return "stage2_fed_pivot_bullish", min(1.8, 0.8 + credit_stress)
-    if vix_cur > 30.0 and spread_bp > 55.0:
+    if spread_bp is not None and vix_cur > 30.0 and spread_bp > 55.0:
         return "stage1_atm_margin_liquidation", -min(1.5, 0.85 + 0.5 * credit_stress)
     return "elevated_credit_tight_rrp_watch", -min(0.85, 0.45 * credit_stress)
 
@@ -811,7 +808,7 @@ def commodity_etf_quote(
 
 
 def _extract_calendar_vol_impulses(
-    policy_calendar: dict[str, Any],
+    future_events: list[dict],
     as_of_date: date,
 ) -> tuple[dict[str, float], list[dict[str, Any]]]:
     """Map upcoming 14-day scheduled events to strictly `vol_only=True` causal node cones."""
@@ -821,19 +818,14 @@ def _extract_calendar_vol_impulses(
     def _add_v(nid: str, w: float) -> None:
         vol_only[nid] = vol_only.get(nid, 0.0) + w
 
-    for ev in policy_calendar.get("events") or []:
-        if not isinstance(ev, dict):
-            continue
-        ev_date = _parse_iso_date(ev.get("date_cst"), as_of_date)
+    for ev in future_events:
+        ev_date = date.fromisoformat(ev["date_cst"])
         days_until = (ev_date - as_of_date).days
-        if days_until < 0 or days_until > 14:
-            continue
 
         title = str(ev.get("title") or "")
         cat = str(ev.get("category") or "")
         reg = str(ev.get("region") or "")
         tier = str(ev.get("impact_tier") or "P1")
-        affected = set(ev.get("affected_markets") or [])
         tier_mult = 1.0 if tier == "P0" else 0.65
         weight = tier_mult * time_decay(-float(days_until), 10.0)
         if weight < 0.05:
@@ -844,7 +836,7 @@ def _extract_calendar_vol_impulses(
             _add_v("G4_CB_RATE_PATH_DXY", weight)
             _add_v("GOLD_REAL_YIELD_REGIME", 0.75 * weight)
             mapped_nodes.extend(["G4_CB_RATE_PATH_DXY", "GOLD_REAL_YIELD_REGIME"])
-        if any(k in title for k in ("非农", "就业", "CPI", "通胀", "物价", "PCE", "JOLTS", "GDP")):
+        if any(k in title for k in ("非农", "就业", "失业救济", "CPI", "通胀", "物价", "PCE", "JOLTS", "GDP")):
             _add_v("GOLD_REAL_YIELD_REGIME", 0.85 * weight)
             _add_v("GOLD_BREAKEVEN_INFLATION", 0.65 * weight)
             mapped_nodes.extend(["GOLD_REAL_YIELD_REGIME", "GOLD_BREAKEVEN_INFLATION"])
@@ -852,13 +844,13 @@ def _extract_calendar_vol_impulses(
             _add_v("OPEC_COMPLIANCE_QUOTA", weight)
             _add_v("HORMUZ_REDSEA_SHIPPING", 0.60 * weight)
             mapped_nodes.extend(["OPEC_COMPLIANCE_QUOTA", "HORMUZ_REDSEA_SHIPPING"])
-        if any(k in title for k in ("外汇储备", "黄金储备", "外管局", "SAFE")):
+        if any(k in title for k in ("外汇储备", "黄金储备", "官方储备资产", "外管局", "SAFE")):
             _add_v("GOLD_CB_STRUCTURAL_BID", 0.85 * weight)
             mapped_nodes.append("GOLD_CB_STRUCTURAL_BID")
         if any(k in title for k in ("持仓报告", "CFTC")):
             _add_v("GOLD_POSITIONING_CROWDING", 0.70 * weight)
             mapped_nodes.append("GOLD_POSITIONING_CROWDING")
-        if any(k in title for k in ("PMI", "ISM", "制造业", "贸易", "出口", "工业")) or ("gold" in affected and reg in ("CN", "US")):
+        if any(k in title for k in ("PMI", "ISM", "采购经理", "制造业", "工业生产", "进出口", "贸易差额")):
             _add_v("CN_PMI_GLOBAL_MFG_CYCLE", 0.70 * weight)
             mapped_nodes.append("CN_PMI_GLOBAL_MFG_CYCLE")
         if any(k in title for k in ("国债", "交割", "拍卖", "流动性", "赎回", "BCRED")) or cat == "liquidity_treasury":
@@ -873,6 +865,8 @@ def _extract_calendar_vol_impulses(
                     "days_until": days_until,
                     "region": reg,
                     "title": title,
+                    "scheduled_time_cst": ev.get("time_cst"),
+                    "source_url": ev.get("source_url"),
                     "mapped_vol_only_nodes": sorted(set(mapped_nodes)),
                     "weight": round(weight, 3),
                 }
@@ -964,10 +958,7 @@ def build_commodity_causal_state(
     require_nonhistorical_override(as_of_override, news_cutoff)
     if as_of_date != snap_date:
         raise ValueError("指定日期缺少完整封存的商品输入")
-    confirmed_briefs = [
-        brief for brief in policy_news(policy_calendar, news_cutoff)
-        if news_status(brief) not in NON_DIRECTIONAL_STATES
-    ]
+    visible_news = policy_news(policy_calendar, news_cutoff)
     max_date_iso = as_of_date.isoformat()
 
     def visible_klines(doc):
@@ -1016,15 +1007,11 @@ def build_commodity_causal_state(
             }
         )
 
-    # 3. Parse G4 Hike Probabilities cleanly from range strings
+    # The legacy scenario strings lack a dated quote or model-ready probability source.
     g4_probs = {
-        "fed_dec_hike_pct": parse_prob_midpoint(gold_snap.get("fed_dec_hike_prob")),
-        "ecb_dec_hike_pct": parse_prob_midpoint(gold_snap.get("ecb_dec_hike_prob")),
-        "boe_dec_hike_pct": parse_prob_midpoint(gold_snap.get("boe_dec_hike_prob")),
-        "boj_dec_hike_pct": parse_prob_midpoint(gold_snap.get("boj_dec_hike_prob")),
+        "fed_dec_hike_pct": None, "ecb_dec_hike_pct": None,
+        "boe_dec_hike_pct": None, "boj_dec_hike_pct": None,
     }
-    valid_g4 = [v for v in g4_probs.values() if v is not None]
-    g4_avg_prob = round(sum(valid_g4) / len(valid_g4), 2) if valid_g4 else 50.0
 
     # 4. Regime-Switching TIPS Weight w_TIPS(t)
     tips_coupling = _compute_dynamic_tips_weight(
@@ -1072,32 +1059,38 @@ def build_commodity_causal_state(
     safe_row = archive.get("safe_reserves") or {}
     safe_chg = _float_or(safe_row.get("change"), 0.0)
     safe_yoy = _float_or(safe_row.get("yoy_pct"), 0.0)
-    tail_bp = _float_or(gold_snap.get("us_7y_auction_tail_bp"), 0.0)
-    indirects = _float_or(gold_snap.get("us_7y_auction_indirects_pct"), 65.0)
+    auction_day = snapshot_observation_day(gold_snap, "us_7y_auction_observation_date", as_of_date)
+    tail_bp = _safe_float(gold_snap.get("us_7y_auction_tail_bp")) if auction_day else None
+    indirects = _safe_float(gold_snap.get("us_7y_auction_indirects_pct")) if auction_day else None
     cb_raw = (
         max(0.0, min(1.2, safe_chg / 60.0)) * 0.65
         + max(0.0, min(1.0, safe_yoy / 5.0)) * 0.45
-        + max(0.0, tail_bp / 1.5) * 0.35
-        + max(0.0, (64.0 - indirects) / 10.0) * 0.30
     )
+    reserve_evidence = [f"SAFE月增{safe_chg:+.0f}万oz(YoY {safe_yoy:+.2f}%)"]
+    if tail_bp is not None:
+        cb_raw += max(0.0, tail_bp / 1.5) * 0.35
+        reserve_evidence.append(f"{auction_day} 美债7年期尾差 {tail_bp:+.1f} 个基点")
+    if indirects is not None:
+        cb_raw += max(0.0, (64.0 - indirects) / 10.0) * 0.30
+        reserve_evidence.append(f"{auction_day} 间接认购 {indirects:.1f}%")
+    if tail_bp is None and indirects is None:
+        reserve_evidence.append("美债7年期拍卖观察日待核")
     _set_node(
         "GOLD_CB_STRUCTURAL_BID",
         cb_raw,
-        f"SAFE月增{safe_chg:+.0f}万oz(YoY {safe_yoy:+.2f}%), 美债7Y尾差+{tail_bp:.1f}bp/间接{indirects:.1f}%",
+        "；".join(reserve_evidence),
     )
 
-    spread_bp = _float_or(gold_snap.get("spread_2y_ff_bp"), 81.0)
+    spread_bp = reconciled_gold_rate_spread(gold_snap)
+    curve_pressure = max(-1.0, min(1.5, (spread_bp - 25.0) / 55.0)) if spread_bp is not None else 0.0
+    spread_note = f"{spread_bp:+.0f}bp" if spread_bp is not None else "同日值待核"
     dxy_20d = _float_or(_bars_return_pct((core_series.get("fx_DXY") or {}).get("bars"), 20), 0.0)
     dxy_cur = _first_float(gold_snap.get("dxy"), _bars_last_close((core_series.get("fx_DXY") or {}).get("bars")), default=104.31)
-    g4_raw = (
-        max(-1.0, min(1.5, (spread_bp - 25.0) / 55.0)) * 0.65
-        + max(-0.8, min(1.2, (g4_avg_prob - 50.0) / 40.0)) * 0.60
-        + max(-1.0, min(1.0, dxy_20d / 3.0)) * 0.55
-    )
+    g4_raw = curve_pressure * 0.65 + max(-1.0, min(1.0, dxy_20d / 3.0)) * 0.55
     _set_node(
         "G4_CB_RATE_PATH_DXY",
         g4_raw,
-        f"2Y-FF={spread_bp:+.0f}bp, G4加息均价={g4_avg_prob:.1f}%(Fed {g4_probs['fed_dec_hike_pct']}%/BOJ {g4_probs['boj_dec_hike_pct']}%), DXY={dxy_cur:.2f}(20d {dxy_20d:+.2f}%)",
+        f"2Y-FF={spread_note}, 央行议息概率缺可核盘口, DXY={dxy_cur:.2f}(20d {dxy_20d:+.2f}%)",
     )
 
     vix_cur = _first_float(gold_snap.get("vix_live"), gold_snap.get("vix_close"), default=23.81)
@@ -1105,8 +1098,8 @@ def build_commodity_causal_state(
     ccc_oas = _float_or(gold_snap.get("ccc_oas_bp"), 1417.0)
     cw_cds = _float_or(gold_snap.get("coreweave_cds_bp"), 1314.0)
     sofr_iorb = _float_or(gold_snap.get("sofr_iorb_bp"), 8.0)
-    on_rrp_m = _float_or(gold_snap.get("on_rrp_usd_m"), 350.0)
-    srf_b = _float_or(gold_snap.get("srf_usd_b"), 23.15)
+    rrp_day = snapshot_observation_day(gold_snap, "on_rrp_observation_date", as_of_date)
+    on_rrp_m = _safe_float(gold_snap.get("on_rrp_usd_m")) if rrp_day else None
     btc_usd = _first_float(gold_snap.get("btc_usd"), _bars_last_close((core_series.get("crypto_BTC") or {}).get("bars")), default=59333.33)
     btc_20d = _float_or(_bars_return_pct((core_series.get("crypto_BTC") or {}).get("bars"), 20), 0.0)
 
@@ -1118,25 +1111,33 @@ def build_commodity_causal_state(
         cw_cds=cw_cds,
         sofr_iorb=sofr_iorb,
         on_rrp_m=on_rrp_m,
-        srf_b=srf_b,
+        srf_b=None,
         btc_20d=btc_20d,
     )
     _set_node(
         "SYSTEMIC_CREDIT_ATM_LIQUIDITY",
         sys_liq_raw,
-        f"阶段={liq_stage}, VIX={vix_cur:.2f}, HY={hy_oas:.0f}bp, CCC={ccc_oas:.0f}bp, SRF=${srf_b:.1f}B, RRP=${on_rrp_m:.0f}M, BTC只读温度计=${btc_usd:,.0f}(0%·银发〔2026〕42号)",
+        f"阶段={liq_stage}, VIX={vix_cur:.2f}, HY={hy_oas:.0f}bp, CCC={ccc_oas:.0f}bp, 常备回购实收待核, "
+        + (f"{rrp_day} 隔夜逆回购 {on_rrp_m:.0f} 百万美元" if on_rrp_m is not None else "隔夜逆回购观察日待核")
+        + f", BTC只读温度计=${btc_usd:,.0f}(0%·银发〔2026〕42号)",
     )
 
     # A dated headline classifies the mechanism. Direction comes from verified, named exposures.
     news_by_target: dict[str, dict[str, float]] = {}
-    for br in confirmed_briefs:
-        if (not isinstance(br, dict) or news_status(br) not in ("confirmed", "effective")
-                or br.get("source_kind") not in ("authority", "issuer", "exchange")):
+    directional_evidence: list[dict[str, Any]] = []
+    by_document: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for br in visible_news:
+        if (news_status(br) not in ("confirmed", "effective")
+                or br.get("source_kind") not in ("authority", "issuer", "exchange")
+                or event_record_error(br)):
             continue
-        br_date = _parse_iso_date(br.get("date_cst"), as_of_date)
-        if br_date > as_of_date:
+        digest = br.get("original_sha256")
+        if not isinstance(digest, str) or not re.fullmatch(r"(?!0{64})[a-f0-9]{64}", digest):
             continue
-        age = max(0, (as_of_date - br_date).days)
+        published_at = cutoff_time(br["published_at"])
+        if published_at.date() > as_of_date:
+            continue
+        age = (as_of_date - published_at.date()).days
         cat = str(br.get("category") or "")
         text = f"{br.get('headline', '')} {br.get('summary', '')}"
         magnitudes = {}
@@ -1146,22 +1147,31 @@ def build_commodity_causal_state(
             magnitudes["OPEC_COMPLIANCE_QUOTA"] = 0.40 * time_decay(float(age), 21.0)
         if any(k in text for k in ("海运", "航运", "运费", "保险", "霍尔木兹", "红海")):
             magnitudes["HORMUZ_REDSEA_SHIPPING"] = 0.90 * time_decay(float(age), 14.0)
-        exposures = {}
+        if not magnitudes:
+            continue
         for exposure in br.get("exposures") or ():
-            if not isinstance(exposure, dict):
+            target = exposure["instrument_id"]
+            horizon = exposure["horizon_sessions"]
+            if target not in BENCHMARK_BY_ID and target not in ALL_17_ETF_SPECS:
                 continue
-            target, direction = exposure.get("instrument_id"), exposure.get("direction")
-            horizon = exposure.get("horizon_sessions")
-            if ((target in BENCHMARK_BY_ID or target in ALL_17_ETF_SPECS)
-                    and type(horizon) is int and horizon >= 1 and age <= math.ceil(horizon * 7 / 5)):
-                exposures.setdefault(target, set()).add(direction)
-        for target, directions in exposures.items():
-            if directions not in ({"up"}, {"down"}):
+            if age > math.ceil(horizon * 7 / 5):
                 continue
-            signed = 1.0 if directions == {"up"} else -1.0
-            signals = news_by_target.setdefault(target, {})
-            for node, magnitude in magnitudes.items():
-                signals[node] = signals.get(node, 0.0) + signed * magnitude
+            by_document.setdefault((source_document_url(br["source_url"]), target), []).append({
+                "instrument_id": target, "direction": exposure["direction"], "horizon_sessions": horizon,
+                "mechanism": exposure["mechanism"], "invalidation": exposure["invalidation"],
+                "event_id": br["event_id"], "source_url": br["source_url"], "original_sha256": digest,
+                "published_at": br["published_at"], "received_at": br["received_at"], "magnitudes": magnitudes,
+            })
+    for (_, target), rows in by_document.items():
+        directions = {row["direction"] for row in rows}
+        if directions not in ({"up"}, {"down"}):
+            continue
+        selected = max(rows, key=lambda row: (cutoff_time(row["received_at"]), row["event_id"]))
+        signed = 1.0 if directions == {"up"} else -1.0
+        signals = news_by_target.setdefault(target, {})
+        for node, magnitude in selected["magnitudes"].items():
+            signals[node] = signals.get(node, 0.0) + signed * magnitude
+        directional_evidence.append(selected)
 
     # Gold Positioning & Crowding
     cot_au = (archive.get("cot") or {}).get("cot_088691") or {}
@@ -1392,7 +1402,7 @@ def build_commodity_causal_state(
 
     # 6. Upcoming Calendar `vol_only` Cones
     vol_only_intensities, upcoming_events = _extract_calendar_vol_impulses(
-        {"events": scheduled_events(policy_calendar, news_cutoff)}, as_of_date
+        select_upcoming_events(policy_calendar, news_cutoff, horizon_days=14), as_of_date
     )
 
     # 7. Per-ETF Live Friction Shocks (from `edition_inventory` exact deviation_pct)
@@ -1496,7 +1506,8 @@ def build_commodity_causal_state(
         "gold_locked": gold_policy["gold_locked"],
         "sge_same_ts_premium_rmb": sge_same_ts_prem,
         "g4_hike_probs": g4_probs,
-        "g4_avg_hike_prob_pct": g4_avg_prob,
+        "g4_avg_hike_prob_pct": None,
+        "same_date_us2y_effr_spread_bp": spread_bp,
         "tips_coupling": tips_coupling,
         "btc_liquidity_canary": {
             "btc_usd": btc_usd,
@@ -1516,6 +1527,10 @@ def build_commodity_causal_state(
         },
         "node_raw_intensities": {k: round(v, 4) for k, v in raw_nodes.items()},
         "news_intensities_by_target": news_by_target,
+        "directional_news_evidence": {
+            "visible_items": len(visible_news),
+            "accepted_exposures": directional_evidence,
+        },
         "vol_only_intensities": {k: round(v, 4) for k, v in vol_only_intensities.items()},
         "active_nodes": active_nodes,
         "upcoming_calendar_events": upcoming_events,

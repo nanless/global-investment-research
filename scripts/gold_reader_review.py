@@ -93,7 +93,7 @@ def render_gold_master_review(snapshot: dict, manuscript: str = "") -> str:
         "持仓市值乘以（1 减去目标克价除以基准克价）。金额四舍五入到元，未计交易费用。</p>"
         '<div class="table-wrap"><table class="data-table"><thead><tr><th>目标金价（元/克）</th><th>账面亏损（元）</th></tr></thead>'
         f'<tbody>{"".join(rows)}</tbody></table></div>'
-        "<p>手册原刊的动态实际利率门槛和单次降息豁免均未进入本期四关裁决。"
+        "<p>手册首发时列出的动态实际利率门槛和单次降息豁免均未进入本期四关裁决。"
         "恐慌指数较峰值回落时也要满足下列上限。</p>"
         + rule_html + f'<p><a href="{FIRST_PRINT}{MASTER_TITLE}">查看 12 月 2 日首发手册</a></p></aside>'
     )
@@ -158,11 +158,11 @@ def render_gold_daily_review(slug: str, body: str) -> str:
     free_note = "已到免费发布窗口，仍须实查。" if times["free_window_at_review"] else "早于免费窗口，继续待核。"
     return (
         '<aside class="callout callout-guard"><h2>12 月 2 日黄金晚报勘误</h2>'
-        '<p>以下复核按首发截点解释数据口径。原刊内容保留在后文。</p>'
+        '<p>以下复核按首发截点解释数据口径。后文保留当时的研究记录。</p>'
         '<div class="table-wrap"><table class="data-table"><caption>沪金主力合约与国际折算价（北京时间，元/克）</caption><thead><tr>'
-        '<th>15:00 收盘</th><th>原刊列示的同分钟国际折算</th><th>同刻价差</th><th>全日成交量加权结算均价</th>'
+        '<th>15:00 收盘</th><th>当时列示的同分钟国际折算</th><th>同刻价差</th><th>全日成交量加权结算均价</th>'
         f'</tr></thead><tbody><tr><td>{close}</td><td>{parity}</td><td>+{close-parity:.2f}</td><td>{settle}</td></tr></tbody></table></div>'
-        f'<p>原刊未逐项列出 15:00 外盘金价与汇率的原始盘口，表中复算沿用原刊折算额。日结算均价与收盘时点外盘相减得到 {settle-parity:.2f} 元/克，两个价格覆盖的时间不同。'
+        f'<p>首发报告未逐项列出 15:00 外盘金价和汇率的原始盘口，表中复算使用当时留存的折算额。日结算均价与收盘时点外盘相减得到 {settle-parity:.2f} 元/克，两个价格覆盖的时间不同。'
         f'<a href="{SHFE}">上期所结算价口径</a></p>'
         '<div class="table-wrap"><table class="data-table"><caption>上期所持仓排名变化（手）</caption><thead><tr><th>合约</th>'
         '<th>两日前二十多头与前二十空头余额差的变化</th><th>当日榜单两列持仓增减量之差</th>'

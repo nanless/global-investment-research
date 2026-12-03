@@ -31,6 +31,7 @@ class HongKongDisclosureTitleGatesTest(TestCase):
         self.assertEqual(tagged["category"], "next_day_disclosure_buyback")
         self.assertEqual(tagged["node_id"], BUYBACK)
         self.assertEqual(tagged["intensity"], 0.40)
+        self.assertTrue(tagged["vol_only"])
 
     def test_real_untagged_next_day_reports_never_imply_repurchase(self):
         packet = read_cas_latest(ROOT / "2026-12-02_1800")
@@ -92,4 +93,4 @@ class HongKongDisclosureTitleGatesTest(TestCase):
 
         self.assertFalse(matched(early))
         self.assertEqual([row["node_id"] for row in matched(known)], [BUYBACK])
-        self.assertFalse(matched(known)[0]["vol_only"])
+        self.assertTrue(matched(known)[0]["vol_only"])

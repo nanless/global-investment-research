@@ -1,41 +1,137 @@
-"""Match stock cards to dated, unadjusted prices, verified annual earnings and disclosure windows."""
+"""Compute current stock and fund assessments from dated, verifiable inputs."""
 
-from datetime import datetime, timedelta, timezone
+from collections import defaultdict
+from datetime import datetime
+from decimal import Decimal
+from hashlib import sha256
 import json
+import math
 import re
 from pathlib import Path
+from statistics import median
 
 if __package__:
-    from . import equity_valuation_check
+    from . import edition_disclosures, equity_valuation_check, fund_execution_status, non_equity_funds
+    from .gir_core.time_cst import CST, parse_iso_aware
+    from .models_v2.etf_inventory_helper import load_enriched_etf_inventory, validated_premium_observation
 else:
+    import edition_disclosures
     import equity_valuation_check
+    import fund_execution_status
+    import non_equity_funds
+    from gir_core.time_cst import CST, parse_iso_aware
+    from models_v2.etf_inventory_helper import load_enriched_etf_inventory, validated_premium_observation
 
 
-def read_inputs(root: Path, edition: str, cutoff: str):
-    snapshot = equity_valuation_check.read_snapshot(root)
-    limit = datetime.fromisoformat(cutoff)
-    if datetime.fromisoformat(snapshot["captured_at"]) > limit:
-        return {}, {}, ""
-    prices = {r["key"]: r for r in equity_valuation_check.reviewed_rows(root, snapshot, as_of=limit)}
-    report = json.loads((root / "equity/state/stock_challenger.json").read_bytes())
-    begin, end = (datetime.fromisoformat(v) for v in report["disclosure_window"])
-    if report["edition_id"] != edition or end > limit:
+STOCK_RATINGS = {
+    "lower": ("g", "估值低于同行"),
+    "near": ("y", "估值接近同行"),
+    "higher": ("r", "估值高于同行"),
+    "pending": ("b", "评级暂待核验"),
+}
+FUND_RATINGS = {"discount": "收盘折价", "par": "收盘与净值相当", "premium": "收盘溢价", "pending": "评级暂待核验"}
+STOCK_CURRENCIES = {"a-share": "CNY", "hk-stock": "HKD", "us-stock": "USD"}
+STOCK_PEER_BAND = 0.10
+FUND_PREMIUM_RISK_PCT = 2
+
+
+def _valuation_at(root, limit):
+    try:
+        snapshot = equity_valuation_check.read_snapshot(root)
+        if parse_iso_aware(snapshot["captured_at"]) <= limit:
+            return snapshot
+    except (OSError, AttributeError, KeyError, TypeError, ValueError):
+        pass
+
+    visible = []
+    for path in (root / equity_valuation_check.DIR).glob("*.json"):
+        if not re.fullmatch(r"[0-9a-f]{64}", path.stem):
+            continue
+        try:
+            raw = path.read_bytes()
+            if sha256(raw).hexdigest() != path.stem:
+                continue
+            snapshot = json.loads(raw)
+            receipt = parse_iso_aware(snapshot["captured_at"])
+            if receipt <= limit:
+                visible.append((receipt, path.stem, snapshot))
+        except (OSError, AttributeError, KeyError, TypeError, ValueError):
+            continue
+    return max(visible, key=lambda item: item[:2])[2] if visible else None
+
+
+def read_inputs(root: Path, edition: str, cutoff: str, *, calendar_overrides=None):
+    limit = parse_iso_aware(cutoff)
+    prices = {}
+    if (snapshot := _valuation_at(root, limit)) is not None:
+        try:
+            expected = {market: non_equity_funds.target(market, limit, calendar_overrides or [])
+                        for market in STOCK_CURRENCIES}
+            prices = {row["key"]: row for row in equity_valuation_check.reviewed_rows(root, snapshot, as_of=limit)
+                      if row["goal"] == expected[row["market"]]}
+        except (OSError, AttributeError, KeyError, TypeError, ValueError):
+            pass
+    disclosure_folder = root / edition_disclosures.DIR / edition
+    visible = []
+    for pointer in ("latest.json", "revision.json"):
+        try:
+            notices = edition_disclosures.read(disclosure_folder, pointer=pointer)
+            received = parse_iso_aware(notices["captured_at"])
+            if received <= limit:
+                begin, end = (parse_iso_aware(notices[key]) for key in ("window_start", "window_end"))
+                visible.append((received, begin, end, notices["rows"]))
+        except (OSError, AttributeError, KeyError, TypeError, ValueError):
+            continue
+    if not visible:
         return prices, {}, ""
-    cst = timezone(timedelta(hours=8))
-    window = f'{begin.astimezone(cst):%m-%d %H:%M} 至 {end.astimezone(cst):%m-%d %H:%M}（北京）'
-    return prices, {r["key"]: r for r in report["stocks"]}, window
+    _, begin, end, disclosed = max(visible, key=lambda item: item[0])
+    window = f'{begin.astimezone(CST):%m-%d %H:%M} 至 {end.astimezone(CST):%m-%d %H:%M}（北京）'
+    return prices, {row["key"]: row for row in disclosed}, window
+
+
+def _positive(value):
+    return type(value) in (int, float) and math.isfinite(value) and value > 0
+
+
+def _stock_rating(stock, status, detail, day=""):
+    color, label = STOCK_RATINGS[status]
+    stock.update(rating_status=status, rating_label=label, rating_day=day, rating_detail=detail,
+                 color=color, color_label=label, action_label=label)
 
 
 def apply(stocks, prices, assessments, window):
+    peers = defaultdict(dict)
+    for stock in stocks:
+        key = f'{stock["market"]}:{stock["code"]}'
+        checked = prices.get(key, {})
+        sector = str(stock.get("sector") or "").strip()
+        if (sector and sector not in {"待核", "未分类", "—"}
+                and checked.get("goal") and checked["goal"] == stock.get("price_updated_at")
+                and _positive(stock.get("price_num")) and _positive(checked.get("current"))
+                and checked.get("price_status") == "双源相符"
+                and checked.get("currency") == STOCK_CURRENCIES.get(stock["market"])
+                and checked.get("pe_status") == "已按全年稀释收益复算"
+                and _positive(checked.get("fiscal_pe"))):
+            peers[stock["market"], sector, checked["goal"]][key] = 100 / checked["fiscal_pe"]
+
     for st in stocks:
         key = f'{st["market"]}:{st["code"]}'
         checked = prices.get(key)
         st.update(valuation="本交易日年度估值待核", pe_num=None, annual_source="", div_pct=None,
-                  research_benchmark="", disclosure_window="", scenario_note="", issuer_quote_source="", price_note="")
-        study = assessments.get(key)
-        aligned = checked and checked["goal"] == st.get("price_updated_at") and checked["current"] is not None and st.get("price_num") is not None
+                  research_benchmark="", disclosure_window="", scenario_note="", issuer_quote_source="", price_note="",
+                  anchor_low=None, anchor_high=None, anchor_gap_pct=None)
+        disclosure = assessments.get(key, {})
+        if window and disclosure.get("status") == "checked":
+            documents = disclosure.get("documents", [])
+            summary = f"本期官方索引检出 {len(documents)} 份公告。" if documents else "本期核查的官方索引未见新公告。"
+            st.update(disclosure_status="checked", disclosure_summary=summary, disclosure_window=window)
+        else:
+            st.update(disclosure_status="pending", disclosure_summary="本期公司公告覆盖待核。")
+        aligned = (checked and checked["goal"] == st.get("price_updated_at")
+                   and _positive(checked.get("current")) and _positive(st.get("price_num")))
         if not aligned:
             st["summary"] = "本交易日的价格和年度盈利尚未完成交叉核对。"
+            _stock_rating(st, "pending", st["summary"])
             continue
         raw_price = checked["current"]
         if abs(raw_price - st["price_num"]) > 0.00001:
@@ -45,10 +141,6 @@ def apply(stocks, prices, assessments, window):
             chart_price = st["price_num"]
             st.update(price=f'{raw_price:,.2f} {unit}', price_num=raw_price,
                       price_source=f'腾讯与雅虎未复权收盘（同期K线 {chart_price:,.2f}）')
-            lo, hi = st.get("anchor_low"), st.get("anchor_high")
-            mid = (lo + hi) / 2 if lo and hi and lo > 0 and hi > 0 else None
-            gap = round(100 * (raw_price / mid - 1), 1) if mid else None
-            st["anchor_gap_pct"] = gap if gap is not None and -80 <= gap <= 250 else None
         if key == "us-stock:CCJ" and checked["goal"] == "2026-11-27":
             st["issuer_quote_source"] = "https://www.cameco.com/invest/stock-information/stock-quote-chart"
         if key == "a-share:000333" and checked["goal"] == "2026-11-30":
@@ -73,23 +165,69 @@ def apply(stocks, prices, assessments, window):
         if basis:
             st["annual_source"] = basis["source_url"]
             st["valuation"] += " · 财年截至 " + basis["period_end"]
-        if (key == "us-stock:AAPL" and basis and basis["period_end"] == "2026-09-26"
-                and "25x–26x" in st["dossier"].get("bear_case", "")):
-            eps = basis["value"]
-            st["scenario_note"] = (
-                f"原档案的 25–26 倍情景没有列出所用的未来盈利。若采用已披露的全年每股收益 {eps:.2f} 美元，"
-                f"乘以 25 和 26 分别得到 {25 * eps:.2f} 和 {26 * eps:.2f} 美元，乘以 27 得到 {27 * eps:.2f} 美元。"
-                "原档案列出的价格区间采用何种盈利假设仍待核实。"
-            )
-        st["summary"] = checked.get("filing_issue") or reason
-        if study and study.get("price_day") == checked["goal"]:
-            analysis = study["assessment"]
-            st["summary"] = analysis["summary"]
-            st["research_benchmark"] = study["benchmark"]
-            st["disclosure_window"] = window
-        # Carry the archive's placement warning alongside the current evidence.
-        if st["color"] == "g" and "配售" in st["dossier"].get("action_etf", ""):
-            st["summary"] += " 原档案另提示核查配售风险。"
+        peer_key = st["market"], str(st.get("sector") or "").strip(), checked["goal"]
+        group = peers[peer_key]
+        comparable = [value for other, value in group.items() if other != key]
+        if key not in group:
+            _stock_rating(st, "pending", f"暂无可直接比较的年度盈利收益率。{reason}。", checked["goal"])
+        elif len(comparable) < 3:
+            _stock_rating(st, "pending", f"同市同行仅 {len(comparable)} 家有同交易日可比估值，至少需 3 家。", checked["goal"])
+        else:
+            own = group[key]
+            middle = median(comparable)
+            relative_gap = own / middle - 1
+            band = STOCK_PEER_BAND + 1e-12
+            status = "near"
+            if relative_gap > band:
+                status = "lower"
+            elif relative_gap < -band:
+                status = "higher"
+            detail = (f"按 {checked['goal']} 未复权收盘与已核财年每股收益计算，每百元股价对应盈利 {own:.2f} 元，"
+                      f"同市同行 {len(comparable)} 家的中位数为 {middle:.2f} 元。")
+            _stock_rating(st, status, detail, checked["goal"])
+        st["summary"] = st["rating_detail"] + st["disclosure_summary"]
+
+
+def apply_fund_ratings(rows, inventory, cutoff, *, gold_locked, calendar_overrides=None, root=None):
+    """Rate the latest matched fund close and administrator NAV, leaving execution separate."""
+    horizon = parse_iso_aware(cutoff)
+    for item in rows:
+        code = str(item.get("code") or "").strip()
+        quote = inventory.get(code)
+        observation = None
+        if (quote and quote.get("code") == code
+                and all(quote.get(field) == item.get(field) for field in ("channel", "asset_class"))):
+            observation = validated_premium_observation(quote, horizon, require_latest_session=True,
+                                                        calendar_overrides=calendar_overrides)
+        item.update(rating_status="pending", rating_day="", premium_status="watch", rating_premium_pct=None,
+                    rating_sources=[], rating_detail="最新挂牌日收盘和同日官方单位净值的配对凭证待核。")
+        if observation is not None:
+            close, nav = (Decimal(str(observation[field])) for field in ("close", "nav"))
+            premium = (close / nav - 1) * 100
+            rounded = float(round(premium, 2))
+            status = "discount" if rounded < 0 else "premium" if rounded > 0 else "par"
+            evidence = observation["evidence"]
+            sources = list(dict.fromkeys(receipt["url"] for receipt in
+                                         evidence["close_receipts"] + evidence["comparison_receipts"]))
+            item.update(rating_status=status, rating_day=observation["day"], rating_premium_pct=rounded,
+                        rating_sources=sources, premium_status="high_risk" if premium > FUND_PREMIUM_RISK_PCT else "normal",
+                        rating_detail=(f"{observation['day']} 收盘 {observation['close']:g}，"
+                                       f"同日官方单位净值 {observation['nav']:g}（{observation['currency']}）。"
+                                       f"收盘相比净值 {rounded:+.2f}%。"))
+        label = FUND_RATINGS[item["rating_status"]]
+        item.update(rating_label=label, action_role=label, premium_note=item["rating_detail"],
+                    execution_status="pending", execution_note="本期场内交易状态待核。", execution_source_url="")
+        if item.get("asset_class") == "gold" and gold_locked is not False:
+            item.update(execution_status="gold_locked", execution_note="黄金红灯有效，新开黄金仓位为零。")
+        elif root is not None and str(item.get("channel") or "").startswith("境内") and re.fullmatch(r"5\d{5}", code):
+            try:
+                execution = fund_execution_status.resolve(root, code, horizon)
+            except (OSError, AttributeError, KeyError, TypeError, ValueError):
+                continue
+            secondary = execution[fund_execution_status.SECONDARY]
+            if secondary["status"] == "suspension_recorded":
+                item.update(execution_status="suspension_recorded", execution_source_url=secondary["source"]["url"],
+                            execution_note=f"交易所公布 {secondary['session_date']} 有停牌安排，见公告时段。")
 
 
 def apply_distributions(stocks, matrix):

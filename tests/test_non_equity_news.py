@@ -1,0 +1,309 @@
+from datetime import date, datetime, time, timedelta
+import json
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+from scripts.models_v2.cb_reit_input_evidence import runze_distribution_notice
+from scripts.models_v2.channel_scorer_v2 import evaluate_all_12_channels
+from scripts.models_v2.commodity_state_engine import build_commodity_causal_state
+from scripts.models_v2.fixed_income_factor_graph import extract_fixed_income_signals
+from scripts.models_v2.fixed_income_valuation import evaluate_fixed_income_panoramic
+from scripts.models_v2.non_equity_calendar import upcoming_events
+
+
+ROOT = Path(__file__).resolve().parents[1]
+CALENDAR = ROOT / "equity/state/policy_calendar.json"
+CLAIMS = "https://www.dol.gov/ui/data.pdf"
+TREASURY = "https://www.treasurydirect.gov/auctions/announcements-data-results/"
+
+
+def event(event_id, scheduled_at, title, region, *, source_url=TREASURY, **extra):
+    return {
+        "event_id": event_id,
+        "date_cst": scheduled_at.date().isoformat(),
+        "time_cst": scheduled_at.time().isoformat(),
+        "title": title,
+        "region": region,
+        "category": "macro_data",
+        "affected_markets": ["gold", "rates_bonds_core"],
+        "source_url": source_url,
+        **extra,
+    }
+
+
+class NonEquityNewsTests(unittest.TestCase):
+    def test_same_day_end_and_input_receipt_use_distinct_time_boundaries(self):
+        after = datetime.fromisoformat("2026-12-03T21:30:00+08:00")
+        before = after - timedelta(microseconds=1)
+        soon = after + timedelta(minutes=20)
+        later = after + timedelta(days=7)
+        calendar = {
+            "as_of_cst": "2026-12-03T18:00:00+08:00",
+            "events": [
+                event("claims", after, "美国发布失业救济", "US", source_url=CLAIMS),
+                event("window", soon, "同日即将开始的招标", "US", time_cst="21:50–22:00 招标"),
+                event("waiting", soon, "时间未定", "US", date_precision="window_tbd"),
+                event("late", soon, "晚到", "US", received_at=(soon + timedelta(seconds=1)).isoformat()),
+                event("wrong", soon, "缺原件", "US", source_url="https://example.invalid/"),
+                event("cancelled", later, "取消", "US", status="cancelled"),
+                event("next_week", later, "次周发布", "US", date_precision="window_tbd", time_cst="时间待定"),
+            ],
+        }
+        self.assertEqual([row["event_id"] for row in upcoming_events(calendar, before.isoformat(), horizon_days=10)],
+                         ["claims", "window", "next_week"])
+        self.assertEqual([row["event_id"] for row in upcoming_events(calendar, after.isoformat(), horizon_days=2)],
+                         ["window"])
+
+    def test_a_repeated_schedule_has_one_effect_and_a_known_time_change_replaces_it(self):
+        cutoff = datetime.fromisoformat("2026-12-03T21:39:00+08:00")
+        first = event("fed", cutoff + timedelta(days=7), "议息会议", "US")
+        calendar = {"as_of_cst": cutoff.isoformat(), "events": [first, dict(first)]}
+        self.assertEqual(upcoming_events(calendar, cutoff.isoformat(), horizon_days=14), [first])
+        revised = event("fed", cutoff - timedelta(minutes=1), "更改议息安排", "US",
+                        received_at=(cutoff - timedelta(days=1)).isoformat())
+        calendar["events"].append(revised)
+        self.assertEqual(upcoming_events(calendar, cutoff.isoformat(), horizon_days=14), [])
+        cancelled = {**first, "status": "cancelled", "received_at": cutoff.isoformat()}
+        calendar["events"] = [first, cancelled]
+        self.assertEqual(upcoming_events(calendar, cutoff.isoformat(), horizon_days=14), [])
+        cancelled["received_at"] = (cutoff + timedelta(microseconds=1)).isoformat()
+        self.assertEqual(upcoming_events(calendar, cutoff.isoformat(), horizon_days=14), [first])
+
+    def test_normal_models_use_only_forward_schedules_and_map_the_correct_jurisdiction(self):
+        cutoff = datetime.fromisoformat(json.loads((ROOT / "equity/state/market_state.json").read_bytes())["as_of_cst"])
+        current_day = cutoff.date()
+        latest = datetime.combine(current_day, time.max, tzinfo=cutoff.tzinfo).replace(microsecond=0)
+        next_day = datetime.combine(current_day + timedelta(days=1), time(15), tzinfo=cutoff.tzinfo)
+        seen = datetime.combine(current_day, time.min, tzinfo=cutoff.tzinfo)
+        calendar = {
+            "as_of_cst": seen.isoformat(),
+            "events": [
+                event("past", cutoff - timedelta(minutes=5), "美国先前公布失业救济", "US", source_url=CLAIMS),
+                event("same_day", latest, "美国今日再次公布失业救济", "US", source_url=CLAIMS),
+                event("us", next_day, "美国2年期国债招标", "US"),
+                event("cn", next_day, "中国2年期国债招标", "CN", source_url="https://gks.mof.gov.cn/ztztz/guozaiguanli/"),
+                event("jp", next_day, "日本30年期国债竞争性招标", "JP",
+                      source_url="https://www.mof.go.jp/english/policy/jgbs/auction/"),
+                event("hk", next_day, "财政部在香港发行人民币国债", "HK",
+                      source_url="https://www.hkma.gov.hk/eng/news-and-media/press-releases/"),
+                event("hearing", next_day, "美国参议院就出口管制举行公开听证", "US",
+                      source_url="https://www.banking.senate.gov/hearings"),
+            ],
+            "policy_briefs": [{
+                "id": "secondary_text",
+                "date_cst": current_day.isoformat(),
+                "headline": f"{next_day.date()} 国债将续发",
+                "source_url": TREASURY,
+            }],
+        }
+        read_text = Path.read_text
+
+        def override(path, *args, **kwargs):
+            return json.dumps(calendar) if path == CALENDAR else read_text(path, *args, **kwargs)
+
+        with patch.object(Path, "read_text", override):
+            commodities = build_commodity_causal_state(ROOT)
+            fixed = extract_fixed_income_signals(ROOT)
+        commodity_events = {row["event_id"]: row for row in commodities["upcoming_calendar_events"]}
+        fixed_events = {row["event_id"]: row for row in fixed["upcoming_catalysts"]}
+        self.assertNotIn("past", commodity_events)
+        self.assertNotIn("hearing", commodity_events)
+        self.assertNotIn("past", fixed_events)
+        self.assertNotIn("jp", fixed_events)
+        self.assertNotIn("hk", fixed_events)
+        self.assertNotIn("secondary_text", fixed_events)
+        if latest > cutoff:
+            self.assertIn("GOLD_REAL_YIELD_REGIME", commodity_events["same_day"]["mapped_vol_only_nodes"])
+            self.assertEqual(fixed_events["same_day"]["node_id"], "US_FED_SEP_POLICY_PATH")
+        self.assertEqual(fixed_events["us"]["node_id"], "US_TREASURY_SUPPLY_AUCTION")
+        self.assertEqual(fixed_events["cn"]["node_id"], "CN_GOV_BOND_SUPPLY_CALENDAR")
+        self.assertEqual(fixed_events["us"]["source_url"], TREASURY)
+        self.assertTrue(all(row["vol_only"] for row in fixed_events.values()))
+        self.assertEqual(commodities["news_intensities_by_target"], {})
+
+    def test_directional_news_requires_a_dated_original_and_deduplicates_republished_links(self):
+        cutoff = datetime.fromisoformat(json.loads((ROOT / "equity/state/market_state.json").read_bytes())["as_of_cst"])
+        url = "https://www.eia.gov/petroleum/supply/weekly/"
+        original = {
+            "event_id": "supply", "revision": 1, "status": "confirmed",
+            "headline": "原油航运受阻", "summary": "发布港口货运数据",
+            "source_kind": "authority", "source_url": url,
+            "published_at": (cutoff - timedelta(hours=1)).isoformat(),
+            "received_at": (cutoff - timedelta(minutes=50)).isoformat(),
+            "original_sha256": "a" * 64,
+            "category": "geopolitics_energy", "affected_markets": ["gold"],
+            "exposures": [{
+                "instrument_id": "cmd_OIL", "direction": "up", "horizon_sessions": 5,
+                "mechanism": "可交付供给缩减", "invalidation": "主要航线恢复",
+            }],
+        }
+        read_text = Path.read_text
+
+        def result(records):
+            calendar = {"as_of_cst": cutoff.isoformat(), "event_records": records}
+
+            def override(path, *args, **kwargs):
+                return json.dumps(calendar) if path == CALENDAR else read_text(path, *args, **kwargs)
+
+            with patch.object(Path, "read_text", override):
+                return build_commodity_causal_state(ROOT)
+
+        single = result([original])
+        self.assertTrue(all(val > 0 for val in single["news_intensities_by_target"]["cmd_OIL"].values()))
+        duplicate = {**original, "event_id": "duplicate", "source_url": f"{url}?utm_source=copy"}
+        late = {**original, "event_id": "late", "received_at": (cutoff + timedelta(microseconds=1)).isoformat()}
+        no_original = {**original, "event_id": "missing", "original_sha256": "0" * 64}
+        merged = result([original, duplicate, late, no_original])
+        self.assertEqual(merged["news_intensities_by_target"], single["news_intensities_by_target"])
+        accepted, = merged["directional_news_evidence"]["accepted_exposures"]
+        self.assertEqual(accepted["original_sha256"], original["original_sha256"])
+        self.assertNotIn(accepted["event_id"], {"late", "missing"})
+        opposite = {**duplicate, "exposures": [{**original["exposures"][0], "direction": "down"}]}
+        self.assertEqual(result([original, opposite])["news_intensities_by_target"], {})
+
+    def test_old_channel_and_market_text_cannot_move_current_non_equity_model(self):
+        before = extract_fixed_income_signals(ROOT)
+        commodity_before = build_commodity_causal_state(ROOT)
+        read_text = Path.read_text
+
+        def stale_values(path, *args, **kwargs):
+            text = read_text(path, *args, **kwargs)
+            if path == ROOT / "gold/data_snapshot.json":
+                snapshot = json.loads(text)
+                snapshot.update(srf_usd_b=1000, fed_dec_hike_prob="99%", ecb_dec_hike_prob="99%",
+                                boe_dec_hike_prob="99%", boj_dec_hike_prob="99%")
+                return json.dumps(snapshot)
+            if path == ROOT / "equity/state/multi_asset_channels.json":
+                catalogue = json.loads(text)
+                for item in catalogue["channels"]:
+                    if item["id"] == "c_reits":
+                        item["liquidity"] = "日成交仅981亿（换手98%）；住宅95%。"
+                    elif item["id"] == "convertible_bonds":
+                        item["summary"] = "中位价 200 元。"
+                return json.dumps(catalogue)
+            return text
+
+        with patch.object(Path, "read_text", stale_values):
+            fixed = evaluate_fixed_income_panoramic(ROOT, include_backtest=False)
+            commodity = build_commodity_causal_state(ROOT)
+        self.assertEqual(fixed["factor_graph"]["node_states"], before["node_states"])
+        self.assertEqual(commodity["node_raw_intensities"], commodity_before["node_raw_intensities"])
+        self.assertEqual(commodity["gold_policy"], commodity_before["gold_policy"])
+        self.assertTrue(all(value is None for value in commodity["g4_hike_probs"].values()))
+        snapshot = fixed["factor_graph"]["macro_snapshot"]
+        self.assertIsNone(snapshot["srf_usd_b"])
+        self.assertIsNone(snapshot["fed_dec_hike_prob_pct"])
+        reit = fixed["layer4_cb_reit_repo"]["c_reits"]
+        self.assertIsNone(reit["daily_turnover_pct"])
+        self.assertIsNone(reit["daily_volume_100m_rmb"])
+        self.assertIsNone(reit["route_to_otc_index_funds"])
+        retail = evaluate_all_12_channels(ROOT)["channels"]["c_reits"]
+        self.assertIsNone(retail["actuarial_metrics"]["route_to_otc_index_funds"])
+        self.assertTrue(all(row["score_contribution"] != 0 for row in retail["top_3_causal_drivers"]))
+        self.assertNotIn("CN_REIT_FUNDAMENTAL_SUPPLY",
+                         {row["node_id"] for row in retail["top_3_causal_drivers"]})
+
+    def test_commodity_policy_omits_a_missing_or_unreconciled_rate_pair(self):
+        read_text = Path.read_text
+        snapshot_path = ROOT / "gold/data_snapshot.json"
+        for spread, other_day in ((None, None), (9999, None), (95, "2999-01-01")):
+            def unmatched(path, *args, **kwargs):
+                text = read_text(path, *args, **kwargs)
+                if path != snapshot_path:
+                    return text
+                snapshot = json.loads(text)
+                snapshot["spread_2y_ff_bp"] = spread
+                if other_day:
+                    snapshot["us2y_effr_observation_date"] = other_day
+                return json.dumps(snapshot)
+
+            with self.subTest(spread=spread, other_day=other_day), patch.object(Path, "read_text", unmatched):
+                state = build_commodity_causal_state(ROOT)
+                fixed = extract_fixed_income_signals(ROOT, rates_obs={})
+            self.assertIsNone(state["same_date_us2y_effr_spread_bp"])
+            self.assertIsNone(fixed["macro_snapshot"]["spread_2y_ff_bp"])
+            self.assertFalse(state["gold_policy"]["new_buy_allowed"])
+            evidence = next((row["evidence_zh"] for row in state["active_nodes"]
+                             if row["node_id"] == "G4_CB_RATE_PATH_DXY"), "")
+            self.assertNotIn("+81bp", evidence)
+
+    def test_treasury_observations_need_recorded_dates_and_funding_legs_need_the_same_date(self):
+        snapshot_path = ROOT / "gold/data_snapshot.json"
+        read_text = Path.read_text
+        current_day = datetime.fromisoformat(json.loads((ROOT / "equity/state/market_state.json").read_bytes())["as_of_cst"]).date()
+        earlier = (current_day - timedelta(days=1)).isoformat()
+        much_earlier = (current_day - timedelta(days=2)).isoformat()
+        node = "US_TREASURY_SUPPLY_AUCTION"
+
+        def override_for(auction_day, rrp_day):
+            def override(path, *args, **kwargs):
+                text = read_text(path, *args, **kwargs)
+                if path != snapshot_path:
+                    return text
+                snapshot = json.loads(text)
+                snapshot.update({
+                    "us_7y_auction_tail_bp": 1.0, "us_7y_auction_btc": 2.43,
+                    "us_7y_auction_indirects_pct": 58.2, "us_7y_auction_observation_date": auction_day,
+                    "tga_usd_b": 942.107, "tga_observation_date": earlier,
+                    "on_rrp_usd_m": 0.0, "on_rrp_observation_date": rrp_day,
+                })
+                return json.dumps(snapshot)
+            return override
+
+        with patch.object(Path, "read_text", override_for(None, None)):
+            unverified = extract_fixed_income_signals(ROOT)
+            commodity = build_commodity_causal_state(ROOT)
+        self.assertIsNone(unverified["macro_snapshot"]["us_7y_btc"])
+        self.assertIsNone(unverified["macro_snapshot"]["on_rrp_usd_m"])
+        self.assertEqual(unverified["raw_intensities"][node], 0.0)
+        reserve = next((row["evidence_zh"] for row in commodity["active_nodes"]
+                        if row["node_id"] == "GOLD_CB_STRUCTURAL_BID"), "")
+        self.assertNotIn("间接认购 58.2%", reserve)
+
+        with patch.object(Path, "read_text", override_for(earlier, much_earlier)):
+            auction = extract_fixed_income_signals(ROOT)
+        with patch.object(Path, "read_text", override_for(earlier, earlier)):
+            both = extract_fixed_income_signals(ROOT)
+        self.assertEqual(both["macro_snapshot"]["on_rrp_usd_m"], 0.0)
+        auction_score = 1 / 1.5 + (2.55 - 2.43) * 2 + (65 - 58.2) / 18
+        self.assertAlmostEqual(auction["raw_intensities"][node], round(auction_score, 4))
+        self.assertAlmostEqual(both["raw_intensities"][node], min(1.6, auction_score + 0.35))
+
+    def test_ecb_reference_fx_spot_is_dated_context_and_does_not_imply_repatriation(self):
+        snapshot = json.loads((ROOT / "gold/data_snapshot.json").read_bytes())
+        day = (date.fromisoformat(snapshot["as_of_short"][:10]) - timedelta(days=1)).isoformat()
+        source = ("https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY.EUR.SP00.A"
+                  f"?startPeriod={day}&endPeriod={day}&format=csvdata")
+        snapshot.update(usd_jpy=161.36, usd_jpy_live=500, usd_jpy_reference_date=day,
+                        usd_jpy_reference_source=source)
+
+        valid = extract_fixed_income_signals(ROOT, gold_snapshot_override=snapshot)
+        context = valid["macro_snapshot"]
+        self.assertEqual(context["usdjpy"], 161.36)
+        self.assertEqual(context["usdjpy_reference_date"], day)
+        self.assertEqual(context["usdjpy_reference_source"], source)
+        node = "GLOBAL_FOREIGN_TIC_BOJ_REPAT"
+        self.assertEqual(valid["raw_intensities"][node], 0.0)
+
+        snapshot["usd_jpy_reference_source"] = source.replace("data-api.ecb.europa.eu", "example.com")
+        spoofed = extract_fixed_income_signals(ROOT, gold_snapshot_override=snapshot)
+        self.assertIsNone(spoofed["macro_snapshot"]["usdjpy"])
+        self.assertEqual(spoofed["raw_intensities"][node], 0.0)
+
+    def test_reit_notice_keeps_record_ex_and_payment_dates_separate(self):
+        doc = {
+            "name": "南方润泽数据中心REIT分红公告",
+            "date": "2026-11-26",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-11-26/1225687850.PDF",
+            "document_sha256": "11f77c7ef75dc6aa5a57f24223a3aab5f58152b199f9fef5e389e147934bec2e",
+            "facts": {"per_ten": 0.533, "register": "2026-11-30", "on_ex": "2026-12-01", "on_pay": "2026-12-03"},
+        }
+        self.assertIsNone(runze_distribution_notice(doc, date(2026, 11, 25)))
+        notice = runze_distribution_notice(doc, date(2026, 12, 3))
+        self.assertEqual(notice["per_ten_units_rmb"], 0.533)
+        self.assertEqual((notice["record_on"], notice["listed_ex_date"], notice["listed_payment_scheduled_on"]),
+                         ("2026-11-30", "2026-12-01", "2026-12-03"))
+        for corrupted in ({**doc, "document_sha256": "0" * 64}, {**doc, "url": "https://example.invalid/fund.pdf"},
+                          {**doc, "facts": {**doc["facts"], "on_pay": "2026-11-29"}}):
+            self.assertIsNone(runze_distribution_notice(corrupted, date(2026, 12, 3)))

@@ -14,14 +14,16 @@ import sys
 from urllib.parse import urlsplit
 
 if __package__:
+    from . import edition_news_review
     from .gir_core.events import policy_news
     from .research_depth import RESEARCH_DEPTH_STARTS, depth_row_urls, depth_rows, markdown_prose
     from .source_links import POLICY_EVENT_AUDIT_START, is_https_source, is_policy_event_source, policy_brief_links
 else:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import edition_news_review
     from gir_core.events import policy_news
     from research_depth import RESEARCH_DEPTH_STARTS, depth_row_urls, depth_rows, markdown_prose
     from source_links import POLICY_EVENT_AUDIT_START, is_https_source, is_policy_event_source, policy_brief_links
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from equity.edition_plan import edition_plan, parse_edition_id, requires_weekend_news
 
@@ -32,6 +34,7 @@ LAST_LEGACY_BACKFILL_SLOT = "2026-11-28_1800"
 RESEARCH_REVIEW_CUTOVER = "2026-11-29_0730"
 FROZEN_RESEARCH_REQUIRED = "2026-11-30_1800"
 RESEARCH_SAMPLE_COUNT_CUTOVER = "2026-11-29_1130"
+NEWS_REVIEW_FROM = edition_news_review.FIRST_EDITION
 COUNTED_RESEARCH_LANES = ("domestic_channels", "cross_border_channels", "etfs", "focus_stocks")
 WEEKEND_NEWS_HEADING = "## 周末新增与下一交易日预期"
 CHECK_IDS = (
@@ -194,6 +197,56 @@ def _public_ledger_archive_paths(paths: Iterable[str]) -> set[str]:
     }
 
 
+def _news_candidate(edition, state, read, paths, digests, sector_observations):
+    if __package__:
+        from . import edition_research
+    else:
+        import edition_research
+    directory = edition_research.DIRECTORY / edition
+    seal = (directory / "evidence.json").as_posix()
+    if seal not in paths:
+        raise ValueError("发前新闻审查须先完成当班研究收件封存")
+    raw = read(seal)
+    receipt = json.loads(raw)
+    if receipt.get("edition_id") != edition or not isinstance(receipt.get("files"), dict):
+        raise ValueError("发前新闻审查遇到不匹配的研究收件")
+    digests[seal] = hashlib.sha256(raw).hexdigest()
+    cutoff = datetime.fromisoformat(state["as_of_cst"])
+    attachments = []
+    for name, expected in sorted(edition_research._bound_news_digests(receipt["files"], edition).items()):
+        path = Path(name)
+        if path.parent != directory:
+            raise ValueError("发前新闻审查遇到无效的编辑线索收件路径")
+        collection, actual = edition_research.checked_news_attachment(read(name), edition, path.name)
+        if actual != expected:
+            raise ValueError("发前新闻审查发现编辑线索摘要和当班封口不符")
+        digests[name] = actual
+        attachments.append({
+            "file": name, "started_at": collection["started_at"], "received_at": collection["finished_at"],
+            "within_cutoff": datetime.fromisoformat(collection["finished_at"]) <= cutoff,
+            "sources_attempted": len(collection["sources"]),
+            "sources_failed": sum(row["state"] == "取数失败" for row in collection["sources"]),
+            "unverified_candidate_count": len(collection["candidates"]),
+        })
+    return {
+        "news_cutoff_cst": state["as_of_cst"],
+        "news_search_floor_cst": edition_news_review.minimum_lookback(edition).isoformat(),
+        "required_news_topics": edition_news_review.NEWS_TOPICS.copy(),
+        "news_discovery_receipts": attachments,
+        "required_news_moves": edition_news_review.market_moves(
+            state, _read_bound_json(read, digests, BACKFILL_STATE_PATHS["gold"]), sector_observations,
+            _read_bound_json(read, digests, GOLD_CALENDAR_PATH),
+        ),
+    }
+
+
+def _read_bound_json(read, digests, path):
+    raw = read(path)
+    if hashlib.sha256(raw).hexdigest() != digests[path]:
+        raise ValueError(f"候选文件在新闻审查期间发生变化：{path}")
+    return json.loads(raw)
+
+
 def snapshot(
     edition: str,
     read: Callable[[str], bytes],
@@ -273,18 +326,28 @@ def snapshot(
                     })
     # Older editions can optionally cite auxiliary research; new editions always bind it.
     # Validate from the same reader (working tree or exact Git commit) as the manuscripts.
+    news = {}
+    sectors = {}
     if "frozen_research_inputs" in state:
         if __package__:
-            from .freeze_research_inputs import verify_evidence
+            from .freeze_research_inputs import object_path, verify_evidence
         else:
-            from freeze_research_inputs import verify_evidence
+            from freeze_research_inputs import object_path, verify_evidence
         digests.update(verify_evidence(edition, state["as_of_cst"], state["frozen_research_inputs"], read))
+        if edition[:15] >= NEWS_REVIEW_FROM:
+            manifest = _read_bound_json(read, digests, state["frozen_research_inputs"]["path"])
+            sector_group = manifest["groups"]["market_observations"]
+            if sector_group["status"] == "available":
+                sectors = _read_bound_json(read, digests, object_path(sector_group["sha256"]).as_posix())
+    if edition[:15] >= NEWS_REVIEW_FROM:
+        news = _news_candidate(edition, state, read, daily_names, digests, sectors)
     encoded = json.dumps(digests, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     candidate = {
         "edition_id": edition,
         "candidate_sha256": hashlib.sha256(encoded).hexdigest(),
         "current_manuscripts": [*gold, *current_equity.values()],
         "check_ids": list(CHECK_IDS),
+        **news,
     }
     if edition[:15] >= RESEARCH_REVIEW_CUTOVER:
         candidate.update(
@@ -327,12 +390,16 @@ def working_snapshot(root: Path, edition: str | None = None) -> dict:
         edition = state.get("edition_id") if isinstance(state, dict) else None
         if not isinstance(edition, str) or not edition:
             raise ValueError("Review candidate market state has no edition_id.")
-    names = (
+    names = [
         path.relative_to(root).as_posix()
         for track in ("gold", "equity")
         for pattern in ("*.md", "archive/*/*.md", "archive/**/CHANGELOG_*.md", "archive/**/AUDIT_LOG_*.md")
         for path in (root / track / "daily").glob(pattern)
-    )
+    ]
+    if edition[:15] >= NEWS_REVIEW_FROM:
+        seal = Path("equity/state/edition_research") / edition / "evidence.json"
+        if (root / seal).is_file():
+            names.append(seal.as_posix())
     return snapshot(edition, read, names)
 
 
@@ -541,6 +608,8 @@ def validate_receipt(
     ):
         raise ValueError(f"{label} primary_sources check requires distinct public HTTPS source URLs.")
     _validate_claims(checks["primary_sources"], candidate, label, read)
+    if candidate["edition_id"][:15] >= NEWS_REVIEW_FROM:
+        _validate_news_review(checks["primary_sources"], candidate, label, read)
     if candidate["edition_id"][:15] >= RESEARCH_REVIEW_CUTOVER:
         _validate_research_coverage(closure, candidate, label, read)
     if candidate["edition_id"][:15] > LAST_LEGACY_BACKFILL_SLOT:
@@ -550,6 +619,32 @@ def validate_receipt(
 
 def _claim_identity(row: dict) -> tuple:
     return tuple(row.get(field) for field in ("file", "excerpt", "source_url"))
+
+
+def _validate_news_review(primary_sources, candidate, label, read):
+    research = "equity/state/edition_research/"
+    claims = {
+        _claim_identity(row): row["kind"] for row in primary_sources["claims"]
+        if not row["source_file"].startswith(research) and not row["file"].startswith(research)
+    }
+    caveats = {}
+
+    def has_backfill(ref):
+        if not isinstance(ref, dict) or set(ref) != {"track", "id"}:
+            return False
+        track, item = ref["track"], ref["id"]
+        if not isinstance(track, str) or track not in BACKFILL_STATE_PATHS or not isinstance(item, str):
+            return False
+        if track not in caveats:
+            path = BACKFILL_STATE_PATHS[track]
+            raw = read(path)
+            if hashlib.sha256(raw).hexdigest() != candidate["files"][path]:
+                raise ValueError(f"{label} candidate file changed during news verification: {path}.")
+            caveats[track] = _backfill_rows(raw, track)
+        row = caveats[track].get(("data_caveats", item))
+        return row is not None and row["due_session"] > candidate["edition_id"][:15]
+
+    edition_news_review.validate(primary_sources.get("news_review"), candidate, claims, has_backfill)
 
 
 def _weekend_news_lines(manuscript: str) -> list[str]:

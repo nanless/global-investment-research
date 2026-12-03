@@ -1601,20 +1601,21 @@ def propagate_node_impulses(
                 }
             )
 
-    grouped_direct: dict[str, dict[str, Any]] = {}
+    grouped_direct: dict[tuple[str, bool], dict[str, Any]] = {}
     for ds in direct_shocks or []:
         node_id = str(ds.get("node_id") or "")
         if node_id not in FACTOR_NODES:
             continue
         raw_i = float(ds.get("intensity") or 0.0)
-        dh = max(0.0, float(ds.get("haircut_pct") or 0.0))
+        risk_only = bool(ds.get("vol_only"))
+        dh = 0.0 if risk_only else max(0.0, float(ds.get("haircut_pct") or 0.0))
         if abs(raw_i) < 1e-6 and dh <= 0:
             continue
         grp = grouped_direct.setdefault(
-            node_id,
+            (node_id, risk_only),
             {"raw_i": 0.0, "haircut_pct": 0.0, "labels": [], "reasons": []},
         )
-        grp["raw_i"] += raw_i
+        grp["raw_i"] += abs(raw_i) if risk_only else raw_i
         grp["haircut_pct"] = max(grp["haircut_pct"], dh)
         lbl = str(ds.get("label_zh") or "").strip()
         rsn = str(ds.get("reason_zh") or "").strip()
@@ -1623,15 +1624,16 @@ def propagate_node_impulses(
         if rsn and rsn not in grp["reasons"]:
             grp["reasons"].append(rsn)
 
-    for node_id, grp in grouped_direct.items():
+    for (node_id, risk_only), grp in grouped_direct.items():
         node = FACTOR_NODES[node_id]
         intensity = saturate_intensity(grp["raw_i"], node.saturation_cap)
-        dv = intensity * node.unit_val_pct
-        de = intensity * node.unit_erp_bp
-        d5 = intensity * node.unit_drift_5d_pct
-        d20 = intensity * node.unit_drift_20d_pct
-        dvol = _accum_vol(node, intensity, 1.0, vol_only=False)
-        dskew = intensity * node.unit_tail_skew
+        direction = 0.0 if risk_only else intensity
+        dv = direction * node.unit_val_pct
+        de = direction * node.unit_erp_bp
+        d5 = direction * node.unit_drift_5d_pct
+        d20 = direction * node.unit_drift_20d_pct
+        dvol = _accum_vol(node, intensity, 1.0, vol_only=risk_only)
+        dskew = direction * node.unit_tail_skew
         dh = float(grp["haircut_pct"])
 
         val_pct += dv
@@ -1645,7 +1647,8 @@ def propagate_node_impulses(
             raw_liq_val += eff_val
         else:
             raw_news_val += eff_val
-        _add_ring(node.ring, dv, de, d5, d20)
+        if not risk_only:
+            _add_ring(node.ring, dv, de, d5, d20)
 
         contributions.append(
             {
@@ -1663,7 +1666,7 @@ def propagate_node_impulses(
                 "vol_mult_delta": round(dvol, 3),
                 "tail_skew": round(dskew, 3),
                 "haircut_pct": round(dh, 2),
-                "vol_only": False,
+                "vol_only": risk_only,
             }
         )
 

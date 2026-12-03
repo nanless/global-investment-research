@@ -2,9 +2,8 @@
 
 Provides zero-third-party-dependency, offline-safe + optional live fetchers for primary non-US
 global satellite sources (Japan, Europe, South Korea, Taiwan, India, Saudi Arabia):
-  1. `parse_prob_midpoint(val)` & `parse_central_bank_hike_probs(gold_snapshot)`:
-     Parses Chinese range probability strings such as `'76%–80%（市场定价参考）'` -> `78.0`,
-     fixing the dead-trigger bug where naive float parsing returned `None` on BOJ/ECB/BOE/Fed odds.
+  1. `parse_prob_midpoint(val)` parses manually specified probability scenarios. The archive has
+     no time-qualified meeting-probability feed for BOJ, ECB, BOE or Fed market pricing.
   2. `load_challenger_history_cache(...)` & `stitch_challenger_and_core_bars(...)`:
      Deterministically stitches `equity/state/market_challenger_inputs/*.json` (2016-2026 daily
      closes) with `equity/state/klines/core.json` (150-bar full OHLCV) into 450+ bar series with
@@ -275,27 +274,9 @@ def parse_prob_midpoint(val: Any) -> float | None:
     return None
 
 
-def parse_central_bank_hike_probs(gold_snapshot: dict[str, Any]) -> dict[str, Any]:
-    """Extract live BOJ / ECB / BOE / Fed hike probability midpoints from `gold/data_snapshot.json`."""
-    mapping = (
-        ("boj_dec_hike_prob_pct", ("boj_dec_hike_prob", "boj_dec_hike_prob_pct")),
-        ("ecb_dec_hike_prob_pct", ("ecb_dec_hike_prob", "ecb_dec_hike_prob_pct")),
-        ("boe_dec_hike_prob_pct", ("boe_dec_hike_prob", "boe_dec_hike_prob_pct")),
-        ("fed_dec_hike_prob_pct", ("fed_dec_hike_prob", "fed_dec_hike_prob_pct")),
-    )
-    out: dict[str, Any] = {"raw": {}}
-    for out_key, candidates in mapping:
-        parsed: float | None = None
-        raw_val: Any = None
-        for ck in candidates:
-            if ck in gold_snapshot and gold_snapshot[ck] is not None:
-                raw_val = gold_snapshot[ck]
-                parsed = parse_prob_midpoint(raw_val)
-                if parsed is not None:
-                    break
-        out[out_key] = parsed
-        out["raw"][out_key] = raw_val
-    return out
+CENTRAL_BANK_HIKE_KEYS = (
+    "boj_dec_hike_prob_pct", "ecb_dec_hike_prob_pct", "boe_dec_hike_prob_pct", "fed_dec_hike_prob_pct",
+)
 
 
 def _read_cas_latest(folder: Path) -> dict[str, Any] | None:
@@ -1014,8 +995,6 @@ def load_non_us_fundamentals_offline(
     linkages = market_state.get("cross_market_linkages") or {}
     rates_fx = linkages.get("rates_fx_chain") or {}
 
-    cb_probs = parse_central_bank_hike_probs(gold)
-
     # Core live macro snapshot extracted strictly from SSOT
     macro = {
         "ttf_gas_eur": safe_float(gold.get("ttf_gas_eur")),
@@ -1219,7 +1198,8 @@ def load_non_us_fundamentals_offline(
         "include_live_fetch": include_live_fetch,
         "cache_snapshot_loaded": cache_loaded,
         "uses_offline_baseline_anchor": uses_offline_baseline,
-        "central_bank_hike_probs": cb_probs,
+        # The historical snapshot strings have no meeting-specific source and receipt times.
+        "central_bank_hike_probs": dict.fromkeys(CENTRAL_BANK_HIKE_KEYS),
         "macro": macro,
         "sovereigns": sovereigns,
         "index_valuations": index_vals,

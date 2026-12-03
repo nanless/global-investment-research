@@ -1,4 +1,5 @@
 from contextlib import redirect_stdout
+from hashlib import sha256
 from io import StringIO
 import json
 from pathlib import Path
@@ -8,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from equity.edition_plan import parse_edition_id, requires_weekend_news
-from scripts import edition_run, patch_state_dbs, review_evidence
+from scripts import edition_research, edition_run, news_candidates, patch_state_dbs, review_evidence
 
 
 class ReviewEvidenceTest(unittest.TestCase):
@@ -133,6 +134,18 @@ class ReviewEvidenceTest(unittest.TestCase):
             "source_urls": list(dict.fromkeys(claim["source_url"] for claim in claims)),
             "claims": claims,
         })
+        if "required_news_topics" in candidate:
+            end = candidate["news_cutoff_cst"]
+            checks["primary_sources"]["news_review"] = {
+                "moves": [], "topics": [
+                    {"topic": topic, "scope": scope + "，检查近期发布信息及当日有效窗口。",
+                     "window_start": candidate["news_search_floor_cst"], "window_end": end,
+                     "checked_at": end, "status": "no_change",
+                     "sources": [{"url": self.verified_source, "result": "opened",
+                                  "note": "复核期间内跨期公告列表和最新计划。"}]}
+                    for topic, scope in candidate["required_news_topics"].items()
+                ],
+            }
         coverage = {
             lane: {
                 "lane": lane, "status": "no_change", "scope": f"{scope}，范围为上一班截点至本班。",
@@ -170,8 +183,88 @@ class ReviewEvidenceTest(unittest.TestCase):
     def inspect(self):
         return patch_state_dbs.inspect_state_dbs(self.root, "review-candidate")
 
+    def write_news_seal(self, state, *, collection=None):
+        from research_edition_fixture import bind_empty_research
+
+        bind_empty_research(self.root, state)
+        directory = edition_research.DIRECTORY / self.edition
+        files = {}
+        if collection:
+            relative = (directory / edition_research.NEWS_CANDIDATES_FILE).as_posix()
+            document = {"edition_id": self.edition, "collection": collection,
+                        "collection_sha256": edition_research._news_candidate_digest(collection)}
+            raw = json.dumps(document)
+            self.write(relative, raw)
+            files[relative] = sha256(raw.encode()).hexdigest()
+        self.write((directory / "evidence.json").as_posix(), json.dumps({"edition_id": self.edition, "files": files}))
+        self.write(review_evidence.BACKFILL_STATE_PATHS["gold"], "{}")
+        self.write(review_evidence.STATE_PATH, json.dumps(state))
+
     def validate(self, closure, candidate):
         review_evidence.validate_receipt(closure, candidate, "Gold", read=lambda path: (self.root / path).read_bytes())
+
+    def test_forward_news_gate_binds_actual_receipt_window_and_requires_original_and_counter(self):
+        self.edition = "2026-12-04_0730"
+        self.gold_daily = f"gold/daily/{self.edition}_早报_黄金深度研报.md"
+        self.us_daily = f"equity/daily/{self.edition}_us_stock.md"
+        for path in (self.gold_daily, self.us_daily):
+            self.write(path, self.manuscript())
+        state = json.loads((self.root / review_evidence.STATE_PATH).read_bytes())
+        state["edition_id"] = self.edition
+        price_url = "https://www.nasdaq.com/market-activity/index/sox/historical"
+        state["markets"]["us_stock"].update(latest_daily=self.us_daily.removeprefix("equity/"), index_matrix=[
+            {"code": "SOX", "value": 7000, "change_pct": -2.59, "observation_date": "2026-12-03",
+             "as_of": "2026-12-03 16:00 EST 常规收盘", "quote_status": "官收", "source_url": price_url},
+        ])
+        collection = {"started_at": "2026-12-04T07:31:00+08:00", "finished_at": "2026-12-04T07:32:00+08:00",
+                      "sources": [{"name": "fed_press", "state": "没有符合时窗的线索"}], "candidates": []}
+        self.write_news_seal(state, collection=collection)
+        candidate = self.inspect()
+        self.assertEqual(set(candidate["required_news_topics"]), set(news_candidates.TOPIC_LIMITS))
+        [receipt] = candidate["news_discovery_receipts"]
+        self.assertFalse(receipt["within_cutoff"])
+        self.assertIn(receipt["file"], candidate["files"])
+        [move] = candidate["required_news_moves"]
+        self.assertEqual((move["id"], move["session"]), ("us_stock:SOX", "close"))
+        closure = self.receipt(candidate)["review_closure"]
+        review = closure["checks"]["primary_sources"]["news_review"]
+        with self.assertRaisesRegex(ValueError, "遗漏异动"):
+            self.validate(closure, candidate)
+        original = {"url": self.verified_source, "result": "opened", "note": "复核收盘价与前一个交易日的比较基准。"}
+        counter = {**original, "url": self.policy_briefs[1]["source_url"], "note": "相反方向的短端利率不能单独解释本次变化。"}
+        entry = {"id": move["id"], "session": "close", "observation": move["observation"],
+                 "price": [{**original, "url": price_url}], "primary": [original], "counter": [counter],
+                 "attribution": "supported", "assessment": "外部利率与相对强弱只能支持有限的归因。",
+                 "proof": {"file": self.us_daily, "excerpt": self.inference, "source_url": self.verified_source},
+                 "known_at": candidate["news_cutoff_cst"]}
+        review["moves"] = [entry]
+        self.validate(closure, candidate)
+        for field, value, error in (
+            ("session", "pre_market", "报价时段"),
+            ("counter", [original], "单独反证"),
+            ("counter", [original, {**counter, "result": "unavailable"}], "已核反证"),
+            ("counter", [{**counter, "result": "unavailable"}], "已核反证"),
+            ("price", [*entry["price"], original], "截点前原件"),
+            ("known_at", "2026-12-04T07:30:00.000001+08:00", "截点前原件"),
+        ):
+            with self.subTest(field=field, value=value):
+                review["moves"] = [{**entry, field: value}]
+                with self.assertRaisesRegex(ValueError, error):
+                    self.validate(closure, candidate)
+        review["moves"] = [entry]
+        topic = review["topics"][0]
+        topic["sources"] = [{**original, "result": "unavailable"}]
+        with self.assertRaisesRegex(ValueError, "失败时不得填无新增"):
+            self.validate(closure, candidate)
+        topic.update(status="verified", sources=[original], known_at=receipt["received_at"],
+                     proof={"file": self.us_daily, "excerpt": self.excerpt, "source_url": self.verified_source})
+        with self.assertRaisesRegex(ValueError, "截点前已知"):
+            self.validate(closure, candidate)
+        topic["known_at"] = candidate["news_cutoff_cst"]
+        self.validate(closure, candidate)
+        self.write(receipt["file"], "changed after the independent candidate was sealed")
+        with self.assertRaises(ValueError):
+            self.inspect()
 
     def test_stale_receipt_fails_and_re_review_preserves_prior_result(self):
         first = self.receipt(self.inspect())
@@ -274,9 +367,7 @@ class ReviewEvidenceTest(unittest.TestCase):
             "mode": "mode_2_watch_brief", "affected_sessions": ["2026-12-25_1800", self.edition],
         }
         state.update(edition_id=self.edition, calendar_overrides=[holiday])
-        from research_edition_fixture import bind_empty_research
-        bind_empty_research(self.root, state)
-        self.write(review_evidence.STATE_PATH, json.dumps(state))
+        self.write_news_seal(state)
         candidate = self.inspect()
         self.assertEqual(candidate["market_closed_research_lanes"], [])
         holiday["type"] = "full_holiday"
@@ -293,9 +384,7 @@ class ReviewEvidenceTest(unittest.TestCase):
             row["latest_daily"] = f"daily/{self.edition}_{market}.md"
             self.write(f"equity/{row['latest_daily']}", self.manuscript(weekend=True))
         self.us_daily = f"equity/{state['markets']['us_stock']['latest_daily']}"
-        from research_edition_fixture import bind_empty_research
-        bind_empty_research(self.root, state)
-        self.write(review_evidence.STATE_PATH, json.dumps(state))
+        self.write_news_seal(state)
         candidate = self.inspect()
         self.assertEqual(len(candidate["current_manuscripts"]), 4)
         self.assertEqual(candidate["market_closed_research_lanes"], [])

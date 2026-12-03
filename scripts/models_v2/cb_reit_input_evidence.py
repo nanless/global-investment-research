@@ -1,9 +1,10 @@
 """Replay evidence for selected convertible bond and mainland REIT model fields."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from hashlib import sha256
 import math
+import re
 from urllib.parse import parse_qs, urlsplit
 
 if __package__ and "." in __package__:
@@ -31,6 +32,8 @@ def verified_product_packet(folder, chosen):
 
 
 def quote_input(packet, symbol, value, parsed, cutoff):
+    if value is None:
+        return {"value": None, "basis": "missing"}
     row = {"value": value, "basis": "quote_unverified" if parsed else "model_constant"}
     source = (packet.get("feeds") or {}).get(symbol) or {}
     if not source or not parsed:
@@ -115,4 +118,36 @@ def disclosure_comparison(doc, value, fact, *, multiplier=1):
     return {
         "disclosure_url": doc.get("url"), "disclosure_date": doc.get("date"),
         "disclosure_sha256": doc.get("document_sha256"), "terms_review_date": doc.get("terms_review_date"),
+    }
+
+
+def runze_distribution_notice(doc, as_of):
+    """Read the announced cash amount and settlement dates for the 180901 sample."""
+    if not isinstance(doc, dict) or doc.get("name") != "南方润泽数据中心REIT分红公告":
+        return None
+    facts = doc.get("facts")
+    if not isinstance(facts, dict):
+        return None
+    try:
+        publication, record, ex_date, payment = (
+            date.fromisoformat(day)
+            for day in (doc["date"], facts["register"], facts["on_ex"], facts["on_pay"])
+        )
+        value = facts["per_ten"]
+        source = urlsplit(doc["url"])
+        digest = doc["document_sha256"]
+    except (KeyError, TypeError, ValueError):
+        return None
+    route = rf"/finalpage/{publication.isoformat()}/\d+\.PDF"
+    if (publication > as_of or not publication <= record <= ex_date <= payment
+            or type(value) not in (int, float) or not math.isfinite(value) or value < 0
+            or source.scheme != "https" or source.netloc != "static.cninfo.com.cn"
+            or not re.fullmatch(route, source.path, flags=re.IGNORECASE)
+            or not isinstance(digest, str) or not re.fullmatch(r"(?!0{64})[a-f0-9]{64}", digest)):
+        return None
+    return {
+        "disclosure_url": doc["url"], "disclosure_date": publication.isoformat(),
+        "disclosure_sha256": digest, "per_ten_units_rmb": value,
+        "record_on": record.isoformat(), "listed_ex_date": ex_date.isoformat(),
+        "listed_payment_scheduled_on": payment.isoformat(),
     }

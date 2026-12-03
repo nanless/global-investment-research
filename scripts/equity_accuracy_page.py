@@ -72,7 +72,7 @@ def prices(root):
     intro = (
         f'<p>北京时间 {stamp(snapshot["captured_at"])} 取得数据。{len(rows)} 只证券中有 {verified} 只的腾讯报价与雅虎财经'
         f"本地交易日收盘价相符。另按原报告自己的交易日比对，{same} 只与第二报价渠道相符。两家报价渠道可能使用同一上游。</p>"
-        f"<p>原档案明确给估值字段绑定了带日期来源的有 {documented} 只；本轮另取得 {documents} 只的年度稀释每股收益，并复算了 {bases} 只的"
+        f"<p>既有记录中，有 {documented} 只股票的估值注明了带日期的来源。本轮另取得 {documents} 只的年度稀释每股收益，并复算了 {bases} 只的"
         "静态市盈率，分母为同币种、最近核实完整年度的稀释每股收益。非正盈利、缺原件或未解决拆股单列。"
         "滚动市盈率用最近四季，盈利预测用将来期间，三种口径不能互换。年度市盈率衡量已报盈利的价格，不回答股价将涨多少。</p>"
     )
@@ -441,7 +441,16 @@ def quotation(value):
     # The source URLs retain the original Markdown and line numbers.
     return (
         value.replace("**", "").replace("`", "").replace("<br>", " ").removeprefix("- ")
+        .translate(str.maketrans("", "", "🟢🔵🟡🔴"))
     )
+
+
+_HISTORICAL_GROUP_LABELS = {
+    "底座": "当时 A 组",
+    "未来主攻": "当时 B 组",
+    "分歧观察": "当时 C 组",
+    "高危回避": "当时 D 组",
+}
 
 
 def case_result(case):
@@ -478,7 +487,7 @@ def claims(report, quote_check):
         f'<p>固定历史样本截至北京时间 {stamp(report["as_of"])}。<a href="scorecard.html#publication-timing">查看当期滚动复核</a>。记分卡 {s["total"]} 条中 {s["due"]} 条到达原文节点，{s["pending"]} 条尚待验证。已到期的记录中，'
         f'{s["before_first_component"]} 条可以证明在首个核验事项之前公开，{s["partly_elapsed"]} 条公开时已有部分事项发生，'
         f'{s["after_deadline"]} 条最早可核的公开凭证在验真节点之后。公开时刻按成功部署时间换算为北京时间。</p>'
-        f'<p>原刊计分 {s["editorial_scored"]} 笔，其中全兑现 {s["full"]} 笔，部分兑现 {s["partial"]} 笔。'
+        f'<p>当时的复盘共计分 {s["editorial_scored"]} 笔，其中全兑现 {s["full"]} 笔，部分兑现 {s["partial"]} 笔。'
         f'合并两类得到 {pct(s["editorial_including_partial_pct"])}，当中还包含交易纪律和条件事件。'
         "逐日股价方向的命中率须另行登记和检验。</p>"
     )
@@ -509,7 +518,7 @@ def claims(report, quote_check):
                 "市场",
                 "原句",
                 "判断类型",
-                "原刊复盘",
+                "当时的复盘",
                 "原验真节点（北京）",
                 "可核公开时间（北京）",
                 "发布时间与事件先后",
@@ -537,16 +546,16 @@ def claims(report, quote_check):
         + "</details>"
     )
     intro += (
-        f'<h3>原稿颜色分组后，实际发生了什么</h3><p>核过 {f["market_sessions"]} 个市场交易日，其中 {f["matched_market_sessions"]} 个'
+        f'<h3>当时分组与事后表现</h3><p>核过 {f["market_sessions"]} 个市场交易日，其中 {f["matched_market_sessions"]} 个'
         f'有可在开盘前读到的分组并能比较，涉及 {f["dates"]} 个日期、{f["stocks"]} 只股票、{f["usable"]} 个股次。'
-        f'同市场同日等权比较，“底座”跑赢“高危回避” {f["base_outperformed"]} 次，平均收益差 {fmt(f["equal_weight_mean_spread_pp"], signed=True)} 个百分点。'
+        f'同市场同日等权比较，当时 A 组跑赢当时 D 组 {f["base_outperformed"]} 次，平均收益差 {fmt(f["equal_weight_mean_spread_pp"], signed=True)} 个百分点。'
         "涨跌按开盘到收盘算，盘中振幅按当日高低价差除以开盘价计算。</p>"
     )
     intro += table(
-        ["原稿分组", "股次", "上涨 / 下跌 / 平盘", "平均开盘至收盘", "平均盘中振幅"],
+        ["当时分组", "股次", "上涨 / 下跌 / 平盘", "平均开盘至收盘", "平均盘中振幅"],
         (
             (
-                esc(k),
+                esc(_HISTORICAL_GROUP_LABELS.get(k, k)),
                 str(v["n"]),
                 f'{v["up"]} / {v["down"]} / {v["flat"]}',
                 pct(v["mean_open_close_pct"]),
@@ -559,8 +568,8 @@ def claims(report, quote_check):
     alt = q["alternate_group_means"]
     intro += (
         f'<p>另用未复权的开、高、低、收复算 {q["matched"]} 个股次，涨跌方向改变 {q["sign_changes"]} 个。'
-        f'该口径下高危组与底座组的平均振幅分别为 {pct(alt["高危回避"]["range_pct"])}、{pct(alt["底座"]["range_pct"])}。'
-        f'同市场日底座组平均收益差为 {fmt(q["alternate_mean_spread_pp"],signed=True)} 个百分点。除息前的复权历史会改变日内分母。</p>'
+        f'该口径下当时 D 组与当时 A 组的平均振幅分别为 {pct(alt["高危回避"]["range_pct"])}、{pct(alt["底座"]["range_pct"])}。'
+        f'同市场同日两组的平均收益差（A 组减 D 组）为 {fmt(q["alternate_mean_spread_pp"],signed=True)} 个百分点。除息前的复权历史会改变日内分母。</p>'
     )
     return _section("claims", "已发表的判断经得起复核吗", intro)
 

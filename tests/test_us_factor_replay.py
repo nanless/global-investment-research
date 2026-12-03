@@ -47,10 +47,16 @@ class USFactorReplayTests(unittest.TestCase):
             self.assertIsNone(etfs["159509"]["effective_premium_pct"])
             self.assertTrue(all(row["premium_input_evidence"]["comparison_receipts"]
                                 for row in etfs.values() if row["nav_verified"]))
-            # This older factor capture has no eligible quote shard. Removing
-            # its late bars removes two price-based inputs, without removing disclosure evidence.
-            self.assertEqual(result["model_output"]["global_event_count"], 35)
-            self.assertEqual(len(result["model_output"]["active_nodes"]), 17)
+            # Re-evaluate the original inputs under the current evidence rules.
+            # The retained late price file must not create breadth or chip-return signals.
+            nodes = {row["node_id"]: row for row in result["model_output"]["active_nodes"]}
+            self.assertFalse({"US_BREADTH_CONCENTRATION", "US_AI_CAPEX_COWOS_CYCLE"} & nodes.keys())
+            self.assertTrue(any(source["source_type"] == "quant_us_market"
+                                for source in nodes["US_FED_REAL_RATE_PATH"]["sources"]))
+            news = [source for row in nodes.values() for source in row["sources"]
+                    if source["source_type"] in {"news_brief", "scheduled_event"}]
+            self.assertTrue(news)
+            self.assertTrue(all(source["vol_only"] for source in news))
             mutable = root / frozen.MARKET_STATE
             mutable.parent.mkdir(parents=True, exist_ok=True)
             mutable.write_text('{"edition_id":"future","as_of_cst":"2030-01-01T00:00:00Z"}')

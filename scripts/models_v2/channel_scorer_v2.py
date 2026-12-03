@@ -212,14 +212,16 @@ def _top_3_causal_drivers(
             continue
         st = node_states.get(nid) or {}
         sat_i = float(st.get("saturated_intensity", 0.0))
-        contrib = sat_i * beta
+        contrib = round(sat_i * beta, 2)
+        if not contrib:
+            continue
         rows.append({
             "node_id": nid,
             "name_zh": node.name_zh,
             "intensity": round(sat_i, 3),
             "channel_beta": round(beta, 2),
-            "score_contribution": round(contrib, 2),
-            "direction": "positive" if contrib >= 0 else "negative",
+            "score_contribution": contrib,
+            "direction": "positive" if contrib > 0 else "negative",
         })
     rows.sort(key=lambda r: abs(r["score_contribution"]), reverse=True)
     return rows[:3]
@@ -956,12 +958,11 @@ def evaluate_all_12_channels(
     reit_summary = "两只指数缺少完整的 150 日共同观察，分派贡献待核。"
     if index_distribution_proxy is not None:
         market_adjustment = 6.0 * max(-1.5, min(2.0, (index_distribution_proxy - (cn10y + 3.5)) / 2.0))
-        thin_liq_pen = 6.0 if creit["route_to_otc_index_funds"] else 0.0
-        score_creit = 56.0 + market_adjustment + 0.45 * ch_deltas["c_reits"] - thin_liq_pen
+        score_creit = 56.0 + market_adjustment + 0.45 * ch_deltas["c_reits"]
         window = creit["aligned_window"]
         reit_summary = (
             f"{window['start']} 至 {window['end']}，全收益与价格指数之比的年化变化为 {index_distribution_proxy:.2f}%。"
-            "具体持有回报按买入价、实际分派和离场价格另算。"
+            "具体持有回报按买入价、实际分派和离场价格另算；当期全市场换手待核。"
         )
     channels_out["c_reits"] = _finalize_channel(
         "c_reits",
@@ -981,7 +982,7 @@ def evaluate_all_12_channels(
         },
         red_line_alerts=[
             "发行审核按项目收入来源采用相应基准。二级持有人按买入价、分派、收费剩余期限和清算条款估算总回报。",
-            f"渠道快照场内日均换手 {creit['daily_turnover_pct']:.2f}%（{creit['daily_volume_100m_rmb']:.2f} 亿/日）。",
+            "本班缺同日全市场换手与成交证据。比较流动性时查基金当日实际成交和买卖价差。",
         ],
         summary_zh=reit_summary,
     )

@@ -1,0 +1,230 @@
+from argparse import ArgumentTypeError
+from datetime import datetime
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+import sys
+from threading import Event
+from unittest import TestCase
+from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
+
+from scripts import news_candidates as news
+from scripts.realtime_monitor import NewsItem
+
+
+START = datetime.fromisoformat("2026-12-03T21:00:00+08:00")
+END = datetime.fromisoformat("2026-12-03T21:00:05+08:00")
+SINCE = datetime.fromisoformat("2026-12-02T12:00:00+08:00")
+
+
+def clock():
+    return iter((START, END)).__next__
+
+
+class NewsCandidateDiscoveryTest(TestCase):
+    def test_cli_returns_healthy_leads_without_joining_stalled_source(self):
+        script = """
+from datetime import datetime, timezone
+from threading import Event
+from scripts import news_candidates
+from scripts import realtime_monitor
+
+def intercept(spec, *args, **kwargs):
+    name = spec[0]
+    if name == "whitehouse_rss":
+        Event().wait(30)
+    stamp = datetime.now(timezone.utc).timestamp()
+    return name, [realtime_monitor.NewsItem(
+        name, "Closing policy announcement", "", stamp,
+        "https://www.federalreserve.gov/newsevents/pressreleases/notice.htm",
+    )], None
+
+realtime_monitor._fetch_one_feed = intercept
+news_candidates.main(["--source", "whitehouse_rss", "--source", "fed_press",
+                      "--wall-time", "0.25"])
+"""
+        child = subprocess.run(
+            [sys.executable, "-c", script], cwd=Path(__file__).resolve().parents[1],
+            check=True, capture_output=True, text=True, timeout=5,
+        )
+        result = json.loads(child.stdout)
+        self.assertEqual([row["feed"] for row in result["candidates"]], ["fed_press"])
+        sources = {source["name"]: source for source in result["sources"]}
+        self.assertEqual(sources["fed_press"]["state"], "取得线索")
+        self.assertEqual(sources["whitehouse_rss"]["state"], "取数失败")
+        self.assertEqual(sources["whitehouse_rss"]["error_kind"], "timeout")
+
+    def test_unstarted_sources_stay_in_planned_scope_only(self):
+        release = Event()
+
+        def stall(spec, *args, **kwargs):
+            release.wait(3)
+            return spec[0], [], None
+
+        wanted = set(news.FEEDS)
+        try:
+            with patch.object(news.realtime_monitor, "_fetch_one_feed", side_effect=stall):
+                result = news.collect_candidates(sources=wanted, wall_time=0.15, clock=clock())
+        finally:
+            release.set()
+        attempted = {source["name"] for source in result["sources"]}
+        self.assertTrue(attempted)
+        self.assertLessEqual(len(attempted), 10)
+        self.assertTrue(all(source["error_kind"] == "timeout" for source in result["sources"]))
+        self.assertTrue(any("尚未开始" in line for chapter in result["coverage"].values()
+                            for line in chapter["unsearched"]))
+        self.assertTrue(all(set(chapter["attempted_sources"]) <= attempted
+                            for chapter in result["coverage"].values()))
+
+    def test_topic_coverage_records_actual_attempts_without_claiming_full_window(self):
+        item = NewsItem("eia_today", "Current energy release", "", START.timestamp(),
+                        "https://www.eia.gov/todayinenergy/detail.php?id=1", is_official=True)
+        with patch.object(news, "_public_bytes", side_effect=HTTPError(
+            news.PUBLIC_SEARCHES["sge_notices"].url, 403, "Forbidden", None, None,
+        )) as fetch:
+            result = news.collect_candidates(
+                sources={"sge_notices", "eia_today", "fed_press"}, topics={"commodities"}, since=SINCE,
+                clock=clock(), poll=lambda **kw: ([item], {}),
+            )
+        fetch.assert_called_once()
+        matched = result["coverage"]["commodities"]
+        self.assertEqual(matched["successful_sources"], ["eia_today"])
+        self.assertEqual(matched["failed_sources"], ["sge_notices"])
+        self.assertEqual(matched["candidate_count"], 1)
+        self.assertNotIn("fed_press", matched["attempted_sources"])
+        self.assertIn("未证实完整覆盖起止时窗", " ".join(matched["unsearched"]))
+        error = next(row for row in result["sources"] if row["name"] == "sge_notices")
+        self.assertEqual((error["state"], error["http_status"], error["attempt_count"]), ("取数失败", 403, 1))
+
+    def test_notice_retry_tracks_real_fetch_and_keeps_publication_precision(self):
+        raw = (
+            '<a href="/jjsnotice/10007697">关于2026-12-02之后的会员安排<span class="fr">26-12-03</span></a>'
+            '<a href="https://notices.other.org/jjsnotice/10007696">无关站点公告26-12-03</a>'
+        ).encode()
+        with patch.object(news, "_public_bytes", side_effect=(TimeoutError("first request"), raw)) as fetch:
+            result = news.collect_candidates(sources={"sge_notices"}, since=SINCE, clock=clock())
+        self.assertEqual(fetch.call_count, 2)
+        claim, = result["candidates"]
+        source, = result["sources"]
+        self.assertEqual(claim["publication_date"], "2026-12-03")
+        self.assertEqual(claim["headline"], "关于2026-12-02之后的会员安排")
+        self.assertEqual(claim["available_for_review_at"], END.isoformat())
+        self.assertNotIn("published_at", claim)
+        self.assertTrue(claim["official_feed"])
+        self.assertFalse(source["window_complete"])
+        self.assertEqual(source["response_sha256"], sha256(raw).hexdigest())
+        self.assertEqual(source["attempt_count"], 2)
+
+    def test_official_feed_does_not_confer_authority_on_another_host(self):
+        items = [
+            NewsItem("fed_press", "Wire copy", "", START.timestamp(),
+                     "https://www.ft.com/content/wire-copy", is_official=True),
+            NewsItem("fed_press", "Press release", "", START.timestamp(),
+                     "https://www.federalreserve.gov/newsevents/pressreleases/notice.htm", is_official=True),
+        ]
+        result = news.collect_candidates(sources={"fed_press"}, clock=clock(), poll=lambda **kw: (items, {}))
+        self.assertEqual({r["headline"]: r["official_feed"] for r in result["candidates"]},
+                         {"Wire copy": False, "Press release": True})
+
+    def test_date_query_requires_a_real_matched_first_page_and_preserves_scope(self):
+        def fetch(url, **kwargs):
+            terms = parse_qs(urlsplit(url).query)
+            self.assertEqual(terms["conditions[publication_date][gte]"], ["2026-12-01"])
+            self.assertEqual(terms["conditions[publication_date][lte]"], ["2026-12-03"])
+            agency, = terms["conditions[agencies][]"]
+            row = {"title": "Published agency record", "document_number": "2026-23456",
+                   "publication_date": "2026-12-03", "agencies": [{"slug": agency}],
+                   "html_url": "https://www.federalregister.gov/documents/2026/12/03/2026-23456/agency-record"}
+            return json.dumps({"count": 1, "results": [row]}).encode()
+
+        with patch.object(news, "_public_bytes", side_effect=fetch):
+            result = news.collect_candidates(sources={"us_trade_register"}, since=SINCE, clock=clock())
+        source, = result["sources"]
+        lead, = result["candidates"]
+        self.assertTrue(source["window_complete"])
+        self.assertEqual(lead["source_item_id"], "2026-23456")
+        self.assertFalse(lead["official_feed"])  # This index points to an informational copy.
+        with patch.object(news, "_public_bytes", return_value=b'{"count":10,"results":[]}'):
+            partial = news.collect_candidates(sources={"us_trade_register"}, since=SINCE, clock=clock())
+        self.assertEqual(partial["sources"][0]["state"], "取数失败")
+
+    def test_register_rejects_duplicate_and_wrong_document_urls_or_dates(self):
+        row = {"title": "Matching record", "document_number": "2026-23456", "publication_date": "2026-12-03",
+               "agencies": [{"slug": "international-trade-administration"}],
+               "html_url": "https://www.federalregister.gov/documents/2026/12/03/2026-23456/record"}
+        for rows in ([row, row], [dict(row, publication_date="2026-11-30")],
+                     [dict(row, html_url=row["html_url"].replace("federalregister.gov", "whitehouse.gov"))],
+                     [dict(row, document_number="2026-00000")]):
+            with self.subTest(rows=rows), patch.object(news, "_public_bytes", return_value=json.dumps(
+                {"count": len(rows), "results": rows},
+            ).encode()):
+                result = news.collect_candidates(sources={"us_trade_register"}, since=SINCE, clock=clock())
+                self.assertEqual(result["sources"][0]["state"], "取数失败")
+                self.assertFalse(result["sources"][0]["window_complete"])
+
+    def test_unrelated_redirect_cannot_supply_official_notice_data(self):
+        endpoint = MagicMock()
+        endpoint.geturl.return_value = "https://www.whitehouse.gov/jjsnotice"
+        response = MagicMock()
+        response.__enter__.return_value = endpoint
+        with patch.object(news, "urlopen", return_value=response):
+            result = news.collect_candidates(sources={"sge_notices"}, since=SINCE, clock=clock())
+        endpoint.read.assert_not_called()
+        self.assertEqual(result["sources"][0]["state"], "取数失败")
+
+    def test_boj_same_site_https_and_explicit_search_time(self):
+        source = "http://www.boj.or.jp/en/statistics/boj/fm/juqp/juqp2612.xlsx"
+        item = NewsItem("boj_rss", "Official statistics", "", START.timestamp(), source, is_official=True)
+        foreign = NewsItem("boj_rss", "Foreign link", "", START.timestamp(), source.replace("boj.or.jp", "elsewhere.jp"),
+                           is_official=True)
+        result = news.collect_candidates(sources={"boj_rss"}, clock=clock(), poll=lambda **kw: ([item, foreign], {}))
+        row, = result["candidates"]
+        self.assertEqual(row["source_url"], source.replace("http:", "https:"))
+        self.assertEqual(row["original_feed_url"], source)
+        self.assertTrue(row["official_feed"])
+        self.assertEqual(result["sources"][0]["rejected_items"], 1)
+        with self.assertRaises(ArgumentTypeError):
+            news._query_since("2026-12-02")
+        self.assertEqual(news._query_since(SINCE.isoformat()), SINCE)
+
+    def test_fca_timezone_unspecified_preserves_date_only(self):
+        item = (
+            '<rss><channel><item><title>FCA notice</title><link>https://www.fca.org.uk/news/notice/1</link>'
+            '<pubDate>Thursday, December 3, 2026 - 10:00</pubDate></item></channel></rss>'
+        ).encode()
+        with patch.object(news, "_public_bytes", return_value=item):
+            result = news.collect_candidates(sources={"uk_fca_news"}, since=SINCE, clock=clock())
+        lead, = result["candidates"]
+        self.assertEqual(lead["time_precision"], "day")
+        self.assertEqual(lead["publication_date"], "2026-12-03")
+        self.assertNotIn("published_at", lead)
+
+    def test_focus_requires_exact_security_and_does_not_upgrade_midnight_to_publish_time(self):
+        endpoint = MagicMock()
+        endpoint.geturl.return_value = news.SZSE_LIST
+        response = MagicMock()
+        response.__enter__.return_value = endpoint
+        row = {"secCode": ["159509"], "title": "159509 溢价风险提示及临时停牌公告",
+               "publishTime": "2026-12-03 00:00:00",
+               "attachPath": "/disc/disk03/finalpage/2026-12-03/aa920622-4dfd-4153-bdc0-3270f16e6e24.PDF"}
+        with patch.object(news, "urlopen", return_value=response) as fetch:
+            endpoint.read.return_value = json.dumps({"data": [row], "announceCount": 1}).encode()
+            result = news.collect_candidates(sources=[], focus=["szse_fund:159509"], since=SINCE, clock=clock())
+            query = json.loads(fetch.call_args.args[0].data)
+            self.assertEqual(query["channelCode"], ["etfNotice_disc"])
+            self.assertEqual(query["stock"], ["159509"])
+            lead, = result["candidates"]
+            self.assertEqual(lead["publication_date"], "2026-12-03")
+            self.assertTrue(lead["official_feed"])
+            self.assertNotIn("published_at", lead)
+            self.assertTrue(result["sources"][0]["window_complete"])
+            endpoint.read.return_value = json.dumps({"data": [dict(row, secCode=["159501"])], "announceCount": 1}).encode()
+            wrong = news.collect_candidates(sources=[], focus=["szse_fund:159509"], since=SINCE, clock=clock())
+            self.assertEqual(wrong["candidates"], [])
+            self.assertEqual(wrong["sources"][0]["state"], "取数失败")
+            endpoint.read.return_value = json.dumps({"data": [row, row], "announceCount": 2}).encode()
+            repeated = news.collect_candidates(sources=[], focus=["szse_fund:159509"], since=SINCE, clock=clock())
+            self.assertEqual(repeated["sources"][0]["state"], "取数失败")

@@ -1,7 +1,8 @@
 """Exercise the normal research entry and the optional immutable editorial attachment."""
 
 from contextlib import nullcontext
-from datetime import datetime
+from datetime import datetime, timedelta
+from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
@@ -40,6 +41,7 @@ class EditionNewsCollectionTest(unittest.TestCase):
             patch.object(publish_site, "_clean_env", return_value={}),
         ]
         clock, _, _, _, self.collector, _, _ = [p.start() for p in patches]
+        self.clock = clock
         self.addCleanup(lambda: [p.stop() for p in reversed(patches)])
         clock.now.return_value = STAMP
         self.collector.return_value = subprocess.CompletedProcess(
@@ -57,7 +59,10 @@ class EditionNewsCollectionTest(unittest.TestCase):
         self.assertEqual(record["edition_id"], EDITION)
         self.assertEqual(record["collection"], self.collection)
         self.assertEqual(runs._verified_news_attachment(self.root, EDITION), self.relative)
-        self.assertLessEqual(self.collector.call_args.kwargs["timeout"], runs.NEWS_CANDIDATES_TIMEOUT)
+        timeout = self.collector.call_args.kwargs["timeout"]
+        self.assertLessEqual(timeout, runs.NEWS_CANDIDATES_TIMEOUT)
+        argv = self.collector.call_args.args[0]
+        self.assertLessEqual(float(argv[argv.index("--wall-time") + 1]), timeout - 2)
         self.assertEqual(self.collect(), 0)
         self.assertEqual(path.read_bytes(), first)
         self.collector.assert_called_once()
@@ -151,3 +156,132 @@ class EditionNewsCollectionTest(unittest.TestCase):
              patch.object(runs, "_capture_news_candidates") as capture:
             self.assertEqual(runs.run("collect", EDITION, self.root, batch=False, time_budget_s=1), 0)
         self.assertEqual(execute.call_args.kwargs["deadline"], capture.call_args.args[2])
+
+    def test_edition_research_preserves_early_collection_and_records_a_late_rescan(self):
+        cutoff = STAMP + timedelta(minutes=40)
+        self.root.joinpath(runs.MARKET).parent.mkdir(parents=True)
+        self.root.joinpath(runs.MARKET).write_text(json.dumps({
+            "edition_id": EDITION, "as_of_cst": cutoff.isoformat(),
+        }))
+        with patch.object(runs.edition_run.review_evidence, "NEWS_REVIEW_FROM", EDITION):
+            self.assertEqual(self.collect(), 0)
+            first = (self.root / self.relative).read_bytes()
+            self.clock.now.return_value = cutoff + timedelta(seconds=6)
+            followed = {**self.collection, "started_at": cutoff.isoformat(),
+                        "finished_at": self.clock.now.return_value.isoformat()}
+            self.collector.return_value = subprocess.CompletedProcess([], 0, json.dumps(followed).encode(), b"")
+            self.assertEqual(publish_site.main(["--refresh-research", "edition", "--research-edition", EDITION]), 0)
+            followup = self.relative.with_name(runs.NEWS_CANDIDATES_FOLLOWUP_FILE)
+            self.assertEqual(json.loads((self.root / followup).read_bytes())["collection"], followed)
+            self.assertEqual((self.root / self.relative).read_bytes(), first)
+            self.assertEqual(self.collector.call_count, 2)
+            self.assertEqual(
+                datetime.fromisoformat(self.collector.call_args.args[0][-1]),
+                datetime.fromisoformat(self.collection["started_at"]) - runs.NEWS_CANDIDATES_REFRESH_AGE,
+            )
+            self.assertEqual(publish_site.main(["--refresh-research", "edition", "--research-edition", EDITION]), 0)
+            self.assertEqual(self.collector.call_count, 2)
+
+            attachments = {str(p): sha256((self.root / p).read_bytes()).hexdigest()
+                           for p in (self.relative, followup)}
+            seal = (self.root / self.relative).with_name("evidence.json")
+            seal.write_text(json.dumps({"edition_id": EDITION, "files": attachments}))
+            self.assertEqual(runs.read_sealed_news_collections(self.root, EDITION), [self.collection, followed])
+
+    def test_edition_skips_recent_collection_and_respects_manual_skip(self):
+        cutoff = STAMP + timedelta(minutes=5)
+        self.root.joinpath(runs.MARKET).parent.mkdir(parents=True)
+        self.root.joinpath(runs.MARKET).write_text(json.dumps({
+            "edition_id": EDITION, "as_of_cst": cutoff.isoformat(),
+        }))
+        with patch.object(runs.edition_run.review_evidence, "NEWS_REVIEW_FROM", EDITION):
+            self.assertEqual(self.collect(), 0)
+            self.clock.now.return_value = cutoff
+            args = ["--refresh-research", "edition", "--research-edition", EDITION]
+            self.assertEqual(publish_site.main(args), 0)
+            self.root.joinpath(runs.MARKET).write_text(json.dumps({
+                "edition_id": EDITION, "as_of_cst": (cutoff + timedelta(minutes=35)).isoformat(),
+            }))
+            self.clock.now.return_value = cutoff + timedelta(minutes=35)
+            self.assertEqual(publish_site.main([*args, "--skip-news-candidates"]), 0)
+            self.assertEqual(self.collector.call_count, 1)
+
+    def test_normal_collect_reaches_the_exchange_ticker_queries(self):
+        state = self.root / runs.MARKET.parent
+        state.mkdir(parents=True)
+        (state / "deep_dossiers.json").write_text(json.dumps({"dossiers": {
+            "a-share:600036": {"updated_at": "2026-12-03"},
+            "a-share:000333": {"updated_at": "2026-12-03"},
+            "a-share:300308": {"updated_at": "2026-12-02"},
+            "a-share:002594": {"updated_at": "2026-11-24"},
+        }}))
+        (state / "etf_universe.json").write_text(json.dumps({"etfs": [
+            {"code": "159509", "updated_at": "2026-12-03", "premium_status": "high_risk"},
+            {"code": "159941", "updated_at": "2026-12-02", "premium_status": "watch"},
+            {"code": "513100", "updated_at": "2026-12-03", "premium_status": "high_risk"},
+            {"code": "159915", "updated_at": "2026-12-03", "premium_status": "normal"},
+        ]}))
+        with patch.object(runs.edition_run.review_evidence, "NEWS_REVIEW_FROM", EDITION):
+            self.assertEqual(self.collect(), 0)
+        argv = self.collector.call_args.args[0]
+        targets = [argv[index + 1] for index, item in enumerate(argv) if item == "--focus"]
+        self.assertEqual(targets, ["szse_stock:000333", "szse_stock:300308", "szse_fund:159509", "szse_fund:159941"])
+
+    def test_new_focus_reuses_full_initial_window_even_if_the_first_scan_was_recent(self):
+        cutoff = STAMP + timedelta(minutes=5)
+        self.root.joinpath(runs.MARKET).parent.mkdir(parents=True)
+        self.root.joinpath(runs.MARKET).write_text(json.dumps({
+            "edition_id": EDITION, "as_of_cst": cutoff.isoformat(),
+        }))
+        planned_targets = []
+        with patch.object(runs.edition_run.review_evidence, "NEWS_REVIEW_FROM", EDITION), \
+             patch.object(runs, "_news_focus_targets", return_value=planned_targets):
+            self.assertEqual(self.collect(), 0)
+            first_since = self.collector.call_args.args[0][-1]
+            planned_targets.append("szse_stock:000333")
+            self.clock.now.return_value = cutoff + timedelta(seconds=5)
+            result = {**self.collection, "started_at": cutoff.isoformat(),
+                      "finished_at": self.clock.now.return_value.isoformat()}
+            self.collector.return_value = subprocess.CompletedProcess([], 0, json.dumps(result).encode(), b"")
+            self.assertEqual(publish_site.main(["--refresh-research", "edition", "--research-edition", EDITION]), 0)
+            self.assertEqual(self.collector.call_count, 2)
+            argv = self.collector.call_args.args[0]
+            self.assertIn("szse_stock:000333", argv)
+            self.assertEqual(argv[-1], first_since)
+
+    def test_attempted_but_incomplete_focus_needs_a_full_window_rescan(self):
+        cutoff = STAMP + timedelta(minutes=5)
+        self.root.joinpath(runs.MARKET).parent.mkdir(parents=True)
+        self.root.joinpath(runs.MARKET).write_text(json.dumps({
+            "edition_id": EDITION, "as_of_cst": cutoff.isoformat(),
+        }))
+        target = "szse_stock:000333"
+        with patch.object(runs.edition_run.review_evidence, "NEWS_REVIEW_FROM", EDITION), \
+             patch.object(runs, "_news_focus_targets", return_value=[target]):
+            for state, complete in (
+                ("取数失败", True), ("未知状态", True), ("取得线索", False),
+                ("取得线索", True), ("没有符合时窗的线索", True),
+            ):
+                with self.subTest(state=state, complete=complete):
+                    initial = {**self.collection, "sources": [
+                        *self.collection["sources"], {"name": target, "state": state, "window_complete": complete},
+                    ]}
+                    archive = self.root / self.relative
+                    archive.parent.mkdir(parents=True, exist_ok=True)
+                    archive.write_text(json.dumps({
+                        "edition_id": EDITION, "collection_sha256": runs._news_candidate_digest(initial),
+                        "collection": initial,
+                    }))
+                    self.collector.reset_mock()
+                    self.clock.now.return_value = cutoff + timedelta(seconds=5)
+                    result = {**self.collection, "started_at": cutoff.isoformat(),
+                              "finished_at": self.clock.now.return_value.isoformat()}
+                    self.collector.return_value = subprocess.CompletedProcess([], 0, json.dumps(result).encode(), b"")
+                    self.assertEqual(publish_site.main(["--refresh-research", "edition", "--research-edition", EDITION]), 0)
+                    if state in {"取数失败", "未知状态"} or not complete:
+                        self.collector.assert_called_once()
+                        earliest, _ = runs.window(EDITION)
+                        self.assertEqual(self.collector.call_args.args[0][-1], (earliest - timedelta(days=1)).isoformat())
+                        (archive.parent / runs.NEWS_CANDIDATES_FOLLOWUP_FILE).unlink()
+                    else:
+                        self.collector.assert_not_called()

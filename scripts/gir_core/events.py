@@ -32,6 +32,7 @@ _EXCHANGE_DOMAINS = ("hkex.com.hk", "hkexnews.hk", "sse.com.cn", "szse.cn", "bse
                      "sec.gov", "cboe.com", "nyse.com", "nasdaqtrader.com", "jpx.co.jp", "krx.co.kr",
                      "twse.com.tw", "nseindia.com", "bseindia.com", "euronext.com", "deutsche-boerse.com")
 _ISSUER_SOURCES = {
+    "us-stock:CRM": ("investor.salesforce.com",),
     "us-stock:NVDA": ("investor.nvidia.com", "blogs.nvidia.com", "nvidianews.nvidia.com"),
     "hk-stock:00388": ("hkex.com.hk",),
     "index-provider:MSCI": ("msci.com",),

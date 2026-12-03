@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 import sys
 from unittest.mock import patch
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 from scripts import microsoft_ir_receipt as ir
 from scripts.gir_core.json_io import canonical_bytes, sha256_bytes
@@ -24,8 +24,9 @@ def word(issuer="Microsoft Corporation", date="September 30, 2026"):
         "Form 10-Q", issuer, f"For the Quarterly Period Ended {date}",
     ))
     with ZipFile(data, "w") as archive:
+        entry = ZipInfo("word/document.xml", date_time=(2026, 12, 2, 18, 0, 0))
         archive.writestr(
-            "word/document.xml",
+            entry,
             '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
             f"<w:body>{paragraphs}</w:body></w:document>",
         )

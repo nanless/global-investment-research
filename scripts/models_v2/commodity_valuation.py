@@ -802,6 +802,7 @@ def _evaluate_gold_layer1(state: dict[str, Any]) -> dict[str, Any]:
             "phantom_compliance_penalty_pct": 0.0,
         },
         "scenario_probabilities_pct": scenario_probs,
+        "scenario_weight_basis": "illustrative",
         "execution_policy": policy,
     }
 
@@ -1776,6 +1777,8 @@ def evaluate_commodities_panoramic(
             "eia_archive_429_issues": state["_stitched"]["eia_fallback"]["archive_api_429_issues"],
             "btc_liquidity_canary": state["btc_liquidity_canary"],
             "g4_hike_probs": state["g4_hike_probs"],
+            "same_date_us2y_effr_spread_bp": state["same_date_us2y_effr_spread_bp"],
+            "directional_news": state["directional_news_evidence"],
             "tips_coupling": state["tips_coupling"],
             "caveats": state["caveats"],
         },

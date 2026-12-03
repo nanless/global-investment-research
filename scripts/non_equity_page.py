@@ -17,6 +17,7 @@ if __package__:
     )
     from .equity_research_page import esc, fmt, link, stamp, table, _section
     from .providers import convertible_call_history, reit_distributable_history
+    from .reader_edition_language import reader_copy
 else:
     import cross_market_factors, sovereign_interval_study, sovereign_forward_experiment
     import non_equity_credit as credit
@@ -24,6 +25,7 @@ else:
     import non_equity_commodities as commodities, non_equity_rates as rates, non_equity_products as products, non_equity_funds as funds, non_equity_forward as forward
     from equity_research_page import esc, fmt, link, stamp, table, _section
     from providers import convertible_call_history, reit_distributable_history
+    from reader_edition_language import reader_copy
 from datetime import datetime
 from decimal import Decimal
 from hashlib import sha256
@@ -302,12 +304,12 @@ def market_commodities(data):
     body += (
         "<p>"
         + esc(data["method"])
-        + "</p><h3>黄金和白银原刊判断复核</h3><p>"
+        + "</p><h3>黄金和白银已发布判断的核验</h3><p>"
         + esc(review["edition"])
         + "，截至 "
         + esc(review["as_of"])
         + "（北京）。"
-        + esc(review["explanation"])
+        + esc(reader_copy(review["explanation"]))
         + "</p>"
     )
     body += table(

@@ -18,12 +18,12 @@ Three-Layer Institutional Engine (zero third-party runtime dependencies; strictl
              + MY 18% + TH 15%, ZERO TW/KR/JP; differentiating `VWO` ex-KR vs `IEMG` ~12% KR;
              differentiating `513800` TOPIX vs `513520` N225; `159561` 0.60% vs `513030` 1.00%;
              `513310` 50/50 CN/KR semi; `520830` 1.77% dual-layer + Regime B oil beta; `164824`
-             1.95% FOF + SZSE 2027-12-31 LOF delisting haircut; `VWRA`/`SWDA` 0% US estate tax vs
+             1.95% FOF + optional LOF consultation scenario; `VWRA`/`SWDA` 0% US estate tax vs
              US-domiciled `$60k` US estate-tax cliff).
            - Lag-1 Synchronous Fair-iNAV + `short_term_signals.sync_inav_tar_signal()` for
              asynchronous EU QDIIs (`159561`, `513030`, `513080`) & cross-border wrappers.
            - Direct (0.60) vs Look-Through Covariance (0.40) blended 5d & 20d Risk Cones.
-           - Universal QDII Friction Gate (`prem > 2.0%` or `delisting_proposal` -> hard caution).
+           - QDII premium caution and a separate LOF consultation scenario.
   Layer C: Strictly Causal Walk-Forward Conformal Backtest across ALL 9 Non-US Indices on stitched
            450-bar history (sorted quantiles, CRPS, 80%/90% empirical coverage, HLN-adjusted DM).
 """
@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 if __package__ and "." in __package__:
+    from ..non_equity_funds import target as latest_fund_session
     from ..quote_sessions import closing_quote_available, snapshot_quote_timing
     from ..fund_observations import dated_stamp, positive
     from ..providers.non_us_fundamentals import (
@@ -50,6 +51,7 @@ if __package__ and "." in __package__:
         stitch_challenger_and_core_bars,
     )
 else:  # pragma: no cover - script-dir top-level import
+    from non_equity_funds import target as latest_fund_session
     from quote_sessions import closing_quote_available, snapshot_quote_timing
     from fund_observations import dated_stamp, positive
     from providers.non_us_fundamentals import (
@@ -76,7 +78,7 @@ from .news_liquidity_engine import load_equity_model_shard
 LIVE_DRIFT_SHRINK: float = 0.35
 LIVE_VOL_SHRINK: float = 0.60
 STITCHED_TARGET_BARS: int = 450
-SZSE_LOF_DELISTING_DATE = date(2027, 12, 31)
+LOF_DRAFT_SCENARIO_END = date(2027, 12, 31)
 
 # Canonical 9 Non-US Global Indices (strictly ordered by `AGENTS.md` / `NON_US.md` priority)
 NON_US_INDICES: tuple[dict[str, Any], ...] = (
@@ -355,7 +357,7 @@ ETF_LOOKTHROUGH_SPECS: tuple[dict[str, Any], ...] = (
     },
     {
         "code": "164824",
-        "name": "工银瑞信印度市场LOF（高危拟议退市）",
+        "name": "工银瑞信印度市场LOF",
         "channel": "境内QDII",
         "region": "apac_em",
         "currency": "CNY",
@@ -366,13 +368,13 @@ ETF_LOOKTHROUGH_SPECS: tuple[dict[str, Any], ...] = (
         "lookthrough_ter_pct": 1.95,
         "wht_drag_pct": 0.35,
         "us_estate_tax_60k_risk": False,
-        "us_estate_tax_note_zh": "境内人民币LOF，无美国遗产税风险，但面临深交所拟议退市风险",
+        "us_estate_tax_note_zh": "境内人民币LOF，无美国遗产税风险",
         "async_lag_sessions": 1,  # NSE closes 18:00 CST > 15:00 CST A-share close!
         "proxy_index_kline": "idx_NSEI",
         "proxy_fx_mode": "inr_cny",
         "delisting_proposal": True,
         "recommended_alternatives": ["006105", "VWO", "IEMG"],
-        "structure_note_zh": "FOF双层总费约1.95%+深交所2026-08-07征求意见稿2027-12-31退市时间窗；高危回避，改用006105场外或VWO/IEMG",
+        "structure_note_zh": "FOF双层总费情景约1.95%。2026年8月上市开放式基金退出安排属于征求意见，实际安排以交易所或管理人正式公告为准。",
     },
     {
         "code": "159687",
@@ -1965,14 +1967,10 @@ def _apply_regime_overrides_to_fundamentals(
         return fundamentals
     ov = dict(regime_overrides)
     out = dict(fundamentals)
-    cb = dict(fundamentals.get("central_bank_hike_probs") or {})
     macro = dict(fundamentals.get("macro") or {})
     sov = {k: dict(v) for k, v in (fundamentals.get("sovereigns") or {}).items()}
     ivals = {k: dict(v) for k, v in (fundamentals.get("index_valuations") or {}).items()}
 
-    for k in ("boj_dec_hike_prob_pct", "ecb_dec_hike_prob_pct", "boe_dec_hike_prob_pct", "fed_dec_hike_prob_pct"):
-        if k in ov:
-            cb[k] = ov[k]
     for k in ("ttf_gas_eur", "brent_usd", "us10y_pct", "effr_pct", "sofr_pct", "vix_close", "usd_jpy", "eur_usd", "gbp_usd", "usd_cny"):
         if k in ov:
             macro[k] = ov[k]
@@ -1994,7 +1992,6 @@ def _apply_regime_overrides_to_fundamentals(
     if "nifty_pe" in ov:
         ivals.setdefault("NSEI", {})["pe"] = ov["nifty_pe"]
 
-    out["central_bank_hike_probs"] = cb
     out["macro"] = macro
     out["sovereigns"] = sov
     out["index_valuations"] = ivals
@@ -2472,6 +2469,13 @@ def evaluate_global_satellites_panoramic(
             if live_prem is not None
             else (float(sync_prem) if sync_prem is not None else None)
         )
+        if spec["delisting_proposal"]:
+            horizon = dated_stamp(as_of)
+            session = latest_fund_session("a-share", horizon, market_state.get("calendar_overrides") or []) if horizon else None
+            actual_same_day = (session is not None and inav_pack.get("close_date") == session
+                               and inav_pack.get("nav_anchor_date") == session
+                               and inav_pack.get("close_receipts") and inav_pack.get("nav_receipts"))
+            eff_prem = nav_meta.get("deviation_pct_live") if actual_same_day else None
         tar_sig = inav_pack.get("tar_signal") or {}
         tar_rev = abs(min(0.0, float(tar_sig.get("expected_1d_reversion_pct") or 0.0)))
 
@@ -2494,8 +2498,9 @@ def evaluate_global_satellites_panoramic(
 
         delisting_haircut = 0.0
         days_to_delisting = None
-        if spec["delisting_proposal"]:
-            days_to_delisting = max(0, (SZSE_LOF_DELISTING_DATE - as_of_dt).days)
+        proposal_scenario = spec["delisting_proposal"] and (regime_overrides or {}).get("lof_delisting_scenario") is True
+        if proposal_scenario:
+            days_to_delisting = max(0, (LOF_DRAFT_SCENARIO_END - as_of_dt).days)
             delisting_haircut = 3.5
             # C1: `IN_164824_LOF_DELISTING_PREMIUM` has unit_val_pct=0, erp_bp=0 -> haircut_pct owns exact price penalty ONCE!
             direct_shocks.append(
@@ -2504,8 +2509,8 @@ def evaluate_global_satellites_panoramic(
                     "intensity": 1.35,
                     "beta": -1.0,
                     "haircut_pct": delisting_haircut,
-                    "label_zh": f"深交所2027-12-31拟议退市({days_to_delisting}天)折价 -{delisting_haircut:.1f}%",
-                    "reason_zh": "深交所2026-08-07征求意见稿拟定QDII LOF退市时间窗，建议改用006105场外或VWO/IEMG",
+                    "label_zh": f"按征求意见稿时间窗模拟的估值折减 -{delisting_haircut:.1f}%",
+                    "reason_zh": "按启用的压力情景估算；实施时间、执行范围和涨跌幅取决于后续公告及实际交易。",
                 }
             )
 
@@ -2528,7 +2533,7 @@ def evaluate_global_satellites_panoramic(
         prem_haircut = 0.0
         discount_bonus = 0.0
         if is_onshore:
-            if spec["delisting_proposal"] or (eff_prem is not None and eff_prem > 2.0 and not nav_pending):
+            if eff_prem is not None and eff_prem > 2.0 and not nav_pending:
                 high_risk_blocked = True
                 friction_tier = "high_risk"
                 if eff_prem is not None and eff_prem > 0.0 and not nav_pending:
@@ -2597,10 +2602,10 @@ def evaluate_global_satellites_panoramic(
         raw_adj = base_m_net + float(prop["total_val_adj_pct"])
         adj_mispricing = round(max(-35.0, min(35.0, raw_adj)), 2)
 
-        if spec["delisting_proposal"]:
-            action_status = "高危回避（LOF拟议退市/双层高费，严禁追高）"
-        elif high_risk_blocked:
+        if high_risk_blocked:
             action_status = "高危警戒（严禁追高/回避，溢价超2%红线）"
+        elif spec["delisting_proposal"]:
+            action_status = "本期场内交易与退出安排待核，跟踪正式公告。"
         elif nav_pending and not is_onshore:
             action_status = "净值待核，暂不比较场内折溢价"
         elif friction_tier == "watch":
@@ -2664,7 +2669,8 @@ def evaluate_global_satellites_panoramic(
             "us_estate_tax_60k_risk": spec["us_estate_tax_60k_risk"],
             "us_estate_tax_note_zh": spec["us_estate_tax_note_zh"],
             "delisting_proposal": spec["delisting_proposal"],
-            "days_to_szse_delisting": days_to_delisting,
+            "days_to_szse_delisting": None,
+            "delisting_scenario_days": days_to_delisting,
             "sync_inav": inav_pack,
             "effective_premium_pct": round(eff_prem, 2) if eff_prem is not None else None,
             "friction_tier": friction_tier,
@@ -2785,6 +2791,7 @@ def evaluate_global_satellites_panoramic(
             "active_regional_nodes": len(causal_state["active_nodes"]),
         },
         "central_bank_hike_probs": causal_state["central_bank_hike_probs"],
+        "central_bank_probability_basis": causal_state["central_bank_probability_basis"],
         "regime_switches": regime_switches,
         "active_factor_radar": causal_state["active_nodes"],
         "indices": indices_eval,

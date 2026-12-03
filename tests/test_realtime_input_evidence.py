@@ -267,7 +267,12 @@ class RealtimeInputEvidenceTests(unittest.TestCase):
         stock = next(r for r in rows if r["code"] == "688300")
         self.assertEqual(stock["value"], layer4["cb_benchmark"]["live_118064_non_call_sample"]["stock_price"])
         reit_cash = next(r for r in rows if r["unit"] == "元/千份")
-        self.assertEqual((reit_cash["role"], reit_cash["basis"]), ("comparison", "model_constant"))
+        self.assertEqual(reit_cash["role"], "comparison")
+        notice = layer4["c_reits"]["property_rights_model"]["180901_distribution_announcement"]
+        self.assertEqual(reit_cash["basis"], "official_terms" if notice else "missing")
+        if notice:
+            self.assertEqual(reit_cash["value"], round(notice["per_ten_units_rmb"] * 100, 4))
+            self.assertEqual(reit_cash["disclosure_sha256"], notice["disclosure_sha256"])
         self.assertEqual(reit_cash["value"], layer4["c_reits"]["property_rights_model"]["live_180901_declared_dist_per_1000u_rmb"])
 
         benchmarks = tracks["commodities_panoramic"]["benchmarks"]

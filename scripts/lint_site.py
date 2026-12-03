@@ -55,7 +55,8 @@ import report_corrections
 import equity_research_page
 from quote_sessions import cash_bar_day_filter
 from source_links import policy_brief_links
-from inventory_evidence import load_research_json
+from inventory_evidence import ETF_FIELDS, inventory_evidence, load_research_json
+from reader_edition_language import clean_reader_html
 from gir_core.gold_authorization import gold_buy_authorized
 from state_transaction import state_read_lock
 try:
@@ -1390,9 +1391,9 @@ def _check_published_policy_links(
 
 
 def _check_published_inventory(
-    site_dir: Path, docs: dict[str, ParsedHtml], market_state: dict, errors: list[str],
+    site_dir: Path, docs: dict[str, ParsedHtml], market_state: dict, gold: dict, errors: list[str],
 ) -> None:
-    from build_site import _align_screener_quotes, screener_facts
+    from build_site import _align_screener_quotes, _edition_gold_buy_allowed, screener_facts
 
     inputs = REPO_ROOT / "equity" / "state"
     checks = (
@@ -1404,6 +1405,7 @@ def _check_published_inventory(
     if manifest.get("edition_id") != market_state.get("edition_id"):
         manifest = {}
     cutoff = str(market_state.get("as_of_cst") or "")
+    calendar = market_state.get("calendar_overrides")
     for page, attribute, source_path, collection in checks:
         doc = docs.get(page)
         if doc is None or not (raw := getattr(doc, attribute)):
@@ -1423,6 +1425,17 @@ def _check_published_inventory(
             continue
         seen = set()
         stock_rows = []
+        fund_ratings = {}
+        if not is_stock:
+            candidates = [dict(fund) for fund in source.values()]
+            live_inventory = screener_facts.load_enriched_etf_inventory(
+                REPO_ROOT, cutoff=cutoff, calendar_overrides=calendar,
+            )
+            screener_facts.apply_fund_ratings(
+                candidates, live_inventory, cutoff, gold_locked=not _edition_gold_buy_allowed(gold, market_state),
+                calendar_overrides=calendar, root=REPO_ROOT,
+            )
+            fund_ratings = {str(item["code"]): item for item in candidates}
         for row in rows:
             if not isinstance(row, dict):
                 errors.append(f"[S6] {page}: invalid inventory record")
@@ -1435,7 +1448,19 @@ def _check_published_inventory(
                 errors.append(f"[S6] {page}: invalid or repeated inventory record {key}")
                 continue
             seen.add(key)
-            citations = original.get("evidence", [])
+            if is_stock:
+                omitted = {"action_etf", "valuation_anchor", "baseline_note"}
+                citations = [entry for entry in original.get("evidence", []) if entry.get("field") not in omitted]
+                if omitted.intersection(current) or any(row.get(field) is not None for field in ("anchor_low", "anchor_high", "anchor_gap_pct", "anchor_label", "scenario_note")):
+                    errors.append(f"[S6] {page}: historical action or price target is shown for {code}")
+            else:
+                citations = [entry for entry in inventory_evidence(original, ETF_FIELDS, date.fromisoformat(cutoff[:10]))
+                             if entry["field"] not in {"premium_note", "action_role"}]
+                for field in ("rating_status", "rating_label", "rating_day", "rating_premium_pct", "rating_sources",
+                              "rating_detail", "premium_status", "premium_note", "action_role",
+                              "execution_status", "execution_note", "execution_source_url"):
+                    if row.get(field) != fund_ratings[key].get(field):
+                        errors.append(f"[S6] {page}: current fund assessment {field} differs from evidence for {code}")
             if current.get("evidence") != citations:
                 errors.append(f"[S6] {page}: rendered evidence differs from the inventory for {code}")
             if isinstance(citations, list):
@@ -1448,13 +1473,14 @@ def _check_published_inventory(
             errors.append(f"[S6] {page}: missing {len(source.keys() - seen)} source inventory records")
         if is_stock:
             quoted = [dict(row) for row in stock_rows]
-            _align_screener_quotes(quoted, manifest, cutoff, market_state.get("calendar_overrides"))
-            screener_facts.apply(quoted, *screener_facts.read_inputs(REPO_ROOT, market_state["edition_id"], cutoff))
-            quote_fields = ("price", "price_num", "price_updated_at", "price_source", "anchor_gap_pct", "pe_num", "valuation", "annual_source", "summary",
-                            "research_benchmark", "disclosure_window", "scenario_note", "issuer_quote_source", "price_note")
+            _align_screener_quotes(quoted, manifest, cutoff, calendar)
+            screener_facts.apply(quoted, *screener_facts.read_inputs(REPO_ROOT, market_state["edition_id"], cutoff, calendar_overrides=calendar))
+            quote_fields = ("price", "price_num", "price_updated_at", "price_source", "pe_num", "valuation", "annual_source", "summary",
+                            "research_benchmark", "disclosure_window", "disclosure_status", "disclosure_summary", "issuer_quote_source", "price_note",
+                            "rating_status", "rating_label", "rating_day", "rating_detail", "color", "action_label")
             for row, expected in zip(stock_rows, quoted):
-                if any(row.get(field) != expected[field] for field in quote_fields):
-                    errors.append(f"[S6] {page}: quote for {row['code']} disagrees with the dated catalog")
+                if mismatches := [field for field in quote_fields if row.get(field) != expected.get(field)]:
+                    errors.append(f"[S6] {page}: current quote or assessment for {row['code']} differs in {', '.join(mismatches)}")
             _check_published_ah_matrix(doc, rows, manifest, market_state, errors)
 
 
@@ -2739,8 +2765,12 @@ def _validate_screener_json(
                 bad_entries += 1
 
         col_val = str(entry.get("color", "")).strip()
-        if gold_new_buy_blocked and col_val == "g" and GOLD_STOCK_RE.search(f"{entry.get('name', '')} {code}"):
-            errors.append(f"[S6] screener.html: Gold Tier 0 stock marked as green base: {mk}/{code}")
+        current_rating = bool(entry.get("rating_status"))
+        if gold_new_buy_blocked and GOLD_STOCK_RE.search(f"{entry.get('name', '')} {code}"):
+            if current_rating and entry.get("is_gold_locked") is not True:
+                errors.append(f"[S6] screener.html: Gold Tier 0 lock missing from current assessment: {mk}/{code}")
+            elif not current_rating and col_val == "g":
+                errors.append(f"[S6] screener.html: Gold Tier 0 stock marked as green base: {mk}/{code}")
         if col_val not in SCREENER_VALID_COLORS:
             errors.append(
                 f"[S6] screener.html: #screener-data[{idx}] ({entry.get('code', '?')}) "
@@ -2765,6 +2795,8 @@ def _validate_screener_json(
             bad_entries += 1
         else:
             for dk in DOSSIER_DIMENSIONS:
+                if current_rating and dk in {"valuation_anchor", "action_etf"}:
+                    continue
                 dv = dossier.get(dk)
                 if not isinstance(dv, str) or not dv.strip():
                     errors.append(
@@ -4182,11 +4214,14 @@ def _lint_site(site_dir: Path, *, strict: bool) -> int:
         if policy is not None:
             _check_published_policy_links(parsed_htmls, policy, errors, market_state=market_state, gold_snapshot=gold_snap)
         if market_state is not None:
-            _check_published_inventory(site_dir, parsed_htmls, market_state, errors)
+            _check_published_inventory(site_dir, parsed_htmls, market_state, gold_snap or {}, errors)
+        for name, document in parsed_htmls.items():
+            if not name.startswith("research/snapshots/") and re.search(r"原刊|原档案", document.visible_text):
+                errors.append(f"[S6] {name}: superseded edition wording in current reader-facing display")
         research_path = site_dir / "equity-research.html"
         if research_path.is_file():
             try:
-                article = equity_research_page.render_from_state(REPO_ROOT)
+                article = clean_reader_html(equity_research_page.render_from_state(REPO_ROOT))
                 if article not in research_path.read_text(encoding="utf-8"):
                     errors.append("[S6] 行业、个股与预测检验页与当前可复算资料不一致")
             except (ValueError, KeyError, TypeError, OSError) as exc:
@@ -4198,7 +4233,7 @@ def _lint_site(site_dir: Path, *, strict: bool) -> int:
             try:
                 with tempfile.TemporaryDirectory() as scratch:
                     expected_assets = Path(scratch)
-                    article = equity_accuracy_page.render(REPO_ROOT, assets_dir=expected_assets)
+                    article = clean_reader_html(equity_accuracy_page.render(REPO_ROOT, assets_dir=expected_assets))
                     if article not in accuracy_path.read_text(encoding="utf-8"):
                         errors.append("[S6] 评价与预测准确度页与留存证据不一致")
                     published = site_dir / "assets/accuracy"
@@ -4212,7 +4247,7 @@ def _lint_site(site_dir: Path, *, strict: bool) -> int:
         non_equity_path = site_dir / "non-equity-research.html"
         if non_equity_path.is_file():
             try:
-                article = non_equity_page.render(non_equity_page.read_reports(REPO_ROOT))
+                article = clean_reader_html(non_equity_page.render(non_equity_page.read_reports(REPO_ROOT)))
                 if article not in non_equity_path.read_text(encoding="utf-8"):
                     errors.append("[S6] 非股票研究页与原始观察、预测凭证不一致")
             except (ValueError, KeyError, TypeError, OSError) as exc:

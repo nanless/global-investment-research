@@ -127,9 +127,17 @@ class NonEquityCutoffTests(unittest.TestCase):
             return json.dumps(document)
 
         def result(target, direction, headline):
-            brief = {"status": "effective", "source_kind": "authority", "date_cst": "2026-12-02",
-                     "category": "geopolitics_energy", "headline": headline,
-                     "exposures": [{"instrument_id": target, "direction": direction, "horizon_sessions": 5}]}
+            brief = {
+                "event_id": "confirmed-supply-test", "revision": 1,
+                "status": "effective", "source_kind": "authority", "category": "geopolitics_energy",
+                "headline": headline, "summary": "供给消息正式公告",
+                "published_at": "2026-12-02T10:00:00+08:00",
+                "received_at": "2026-12-02T10:03:00+08:00", "original_sha256": "a" * 64,
+                "source_url": "https://www.eia.gov/petroleum/supply/weekly/",
+                "affected_markets": ["gold"],
+                "exposures": [{"instrument_id": target, "direction": direction, "horizon_sessions": 5,
+                               "mechanism": "供给变化影响标的价格", "invalidation": "供给公告撤销"}],
+            }
             with (patch.object(commodity_state_engine, "policy_news", return_value=[brief]),
                   patch.object(eia_fallback, "load_commodity_archive", return_value=archive),
                   patch.object(Path, "read_text", without_active_oil)):

@@ -2372,6 +2372,9 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
                     "source_url": source, "home_featured": True,
                 }
                 (sandbox / policy_path).write_text(json.dumps({"policy_briefs": [brief]}), encoding="utf-8")
+                research_seal = sandbox / "equity/state/edition_research" / mid_ed / "evidence.json"
+                research_seal.parent.mkdir(parents=True, exist_ok=True)
+                research_seal.write_text(json.dumps({"edition_id": mid_ed, "files": {}}), encoding="utf-8")
                 candidate = psd.inspect_state_dbs(sandbox, "review-candidate")
                 rsi_run["review_closure"].update(
                     candidate_sha256=candidate["candidate_sha256"],
@@ -2399,6 +2402,15 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
                     "file": policy_path, "source_file": policy_path, "policy_brief_id": brief["id"],
                     "excerpt": fact, "kind": "fact", "source_url": source, "verification": "核查实际利率表的当日数据。",
                 })
+                checks["primary_sources"]["news_review"] = {
+                    "moves": [], "topics": [
+                        {"topic": topic, "scope": scope + "，核查最近一班次窗口。",
+                         "window_start": candidate["news_search_floor_cst"], "window_end": candidate["news_cutoff_cst"],
+                         "checked_at": candidate["news_cutoff_cst"], "status": "no_change",
+                         "sources": [{"url": source, "result": "opened", "note": "确认所查当班发布项目和实际公告。"}]}
+                        for topic, scope in candidate["required_news_topics"].items()
+                    ],
+                }
                 coverage = [
                     {
                         "lane": lane, "status": "no_change", "scope": f"{scope}，上班截点至本班。",

@@ -5,6 +5,7 @@ from urllib.parse import unquote
 
 from scripts import research_archive
 from scripts.equity_research_page import _events
+from scripts.reader_edition_language import clean_reader_html
 
 
 class ArchiveReviewTests(unittest.TestCase):
@@ -18,9 +19,27 @@ class ArchiveReviewTests(unittest.TestCase):
             for path in sources:
                 with self.subTest(source=path.name):
                     self.assertIn('href="research/' + path.name + '"', section)
-                    self.assertEqual((dest / "research" / path.name).read_bytes(), path.read_bytes())
+                    original = path.read_bytes()
+                    public = (dest / "research" / path.name).read_bytes()
+                    self.assertEqual(public, clean_reader_html(original.decode("utf-8")).encode("utf-8"))
+                    self.assertEqual(path.read_bytes(), original)
             for rel in research_archive.LEGACY_SOURCE:
                 self.assertIn(f"/blob/{research_archive.LEGACY_REVISION}/{rel}", unquote(section))
+
+    def test_frozen_midday_snapshot_is_copied_without_reader_rewrites(self):
+        root = Path(__file__).resolve().parents[1]
+        source = root / research_archive.MIDDAY_SNAPSHOT
+        with tempfile.TemporaryDirectory() as directory:
+            dest = Path(directory)
+            note = research_archive.publish_midday_snapshot(root, dest)
+            self.assertIn("data-snapshot-sha256=", note)
+            target = dest / research_archive.MIDDAY_SNAPSHOT
+            files = {path.relative_to(source) for path in source.rglob("*") if path.is_file()}
+            self.assertTrue(files)
+            self.assertEqual(files, {path.relative_to(target) for path in target.rglob("*") if path.is_file()})
+            for name in sorted(files):
+                with self.subTest(snapshot_file=name):
+                    self.assertEqual((target / name).read_bytes(), (source / name).read_bytes())
 
     def test_mixed_schedule_names_the_source_for_each_confirmed_event(self):
         row = {

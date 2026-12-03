@@ -9,6 +9,11 @@ from html import escape, unescape
 from pathlib import Path
 from urllib.parse import quote
 
+if __package__:
+    from .reader_edition_language import clean_reader_html
+else:
+    from reader_edition_language import clean_reader_html
+
 MIDDAY_SNAPSHOT = Path("research/snapshots/2026-12-01-midday")
 
 # Archive these exact early-format documents at a revision containing all nine.
@@ -80,7 +85,7 @@ def publish(root: Path, site: Path) -> tuple[str, int]:
         notes.append(
             f'<li>{source.name[:10]} · <a href="research/{quote(source.name)}">{label}</a></li>'
         )
-        (folder / source.name).write_bytes(content)
+        (folder / source.name).write_text(clean_reader_html(content.decode("utf-8")), encoding="utf-8")
     legacy = []
     for rel in LEGACY_SOURCE:
         p = root / rel
@@ -100,4 +105,16 @@ def publish(root: Path, site: Path) -> tuple[str, int]:
         "<p>这些原稿早于现行三班次格式。链接打开存档版本，文内的时间和判断属于原报告。</p>"
         "<ul>" + "".join(legacy) + "</ul></details>",
         len(notes),
+    )
+
+
+def edition_followups(root: Path, day: str, market: str, slot: str) -> str:
+    notes = []
+    for source in sorted((root / "research").glob(f"{day}-{market}-{slot}-*.html")):
+        title = re.search(r"<title>(.*?)</title>", source.read_text(encoding="utf-8"), re.I | re.S)
+        if title:
+            notes.append(f'<li><a href="../research/{quote(source.name)}">{escape(unescape(title[1]))}</a></li>')
+    return (
+        '<aside class="callout"><strong>后续核查</strong><ul>' + "".join(notes) + "</ul></aside>"
+        if notes else ""
     )

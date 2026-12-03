@@ -67,7 +67,7 @@ from .us_factor_graph import (
     propagate_us_node_impulses,
 )
 from .us_news_liquidity_engine import build_us_active_causal_state
-from .news_liquidity_engine import load_equity_model_shard
+from .news_liquidity_engine import equity_driver_history, load_equity_model_shard
 
 # Unified calibrated shrinkage shared identically between LIVE cones and CAUSAL backtest
 LIVE_DRIFT_SHRINK_5D: float = 0.08
@@ -817,7 +817,7 @@ def _evaluate_us_etfs(
     # Fit Diebold-Li DNS curve on live US Treasury tenors for exact bond ETF pricing
     dns_curve = non_equity_v2.fit_dns_curve([0.25, 2.0, 10.0, 30.0], [effr, us2y, us10y, us30y])
     raw_tech_cap = _safe_float(qm.get("us_tech_new_cap_pct"))
-    us_tech_new_cap_is_zero = (raw_tech_cap is not None and int(round(raw_tech_cap)) == 0)
+    us_tech_new_cap_is_zero = raw_tech_cap is not None and raw_tech_cap <= 0.0
 
     rows: list[dict[str, Any]] = []
     for code, meta in sorted(etf_meta.items()):
@@ -833,7 +833,6 @@ def _evaluate_us_etfs(
         foreign_l1_wht_pct = _num(prof, "foreign_l1_wht_pct", 0.0)
         us_estate_tax = bool(prof.get("us_estate_tax")) if "us_estate_tax" in prof else (ch == "离岸美股")
         gold_locked = bool(meta.get("gold_locked"))
-        new_buy_allowed = not gold_locked
         halt_active = bool(meta.get("halt_active"))
         is_qdii = (ch == "境内QDII")
         tech_locked = bool(prof.get("tech_cap_locked") and us_tech_new_cap_is_zero)
@@ -959,13 +958,17 @@ def _evaluate_us_etfs(
         # Action Status Compliance Priority: Gold Lock > QDII Halt/High Premium > Tech Red Cap > Mispricing
         if is_qdii and not premium_available:
             eff_return_1y_pct = None
+        qdii_high_premium = is_qdii and premium_available and eff_prem >= 3.0
+        new_buy_allowed = not (
+            gold_locked or tech_locked or halt_active or (is_qdii and not premium_available) or qdii_high_premium
+        )
         if gold_locked:
             action_status = "红灯禁开新仓（黄金互斥锁）"
         elif halt_active:
             action_status = "临停高溢价警戒（严禁场内追高）"
         elif is_qdii and not premium_available:
             action_status = "同刻折溢价待核，跨境买入成本和一年净回报暂不可比"
-        elif is_qdii and eff_prem >= 3.0:
+        elif qdii_high_premium:
             action_status = "QDII高溢价警戒（优先场外/离岸替代）"
         elif prof.get("pseudo_defensive"):
             action_status = "伪防御高估值警戒（慎作避险替代）"
@@ -1008,7 +1011,7 @@ def _evaluate_us_etfs(
                     "selected_premium_pct": eff_prem,
                     "return_1y_deduction_pct": round(iopv_excess_drag_pct, 2) if premium_available else None,
                 }} if is_qdii and meta.get("premium_input_evidence") else {}),
-                "halt_active": halt_active,
+                "halt_active": meta.get("halt_active"),
                 "fee_pct": round(ter_pct, 3),
                 "div_yield_pct": round(div_yield, 2),
                 "wht_rate_cn_pct": wht_cn_pct,
@@ -1073,6 +1076,7 @@ def _evaluate_80_us_stocks(
     cw_cds_snap = _num(qm, "coreweave_cds_bp", 1314.0)
     btc_usd = _num(qm, "btc_usd_readonly", 59333.0)
     kl_series = stocks_us_klines.get("series") or {}
+    tech_cap = _safe_float(qm.get("us_tech_new_cap_pct"))
 
     rows: list[dict[str, Any]] = []
     for ticker, rec in sorted(fundamentals.items()):
@@ -1088,7 +1092,10 @@ def _evaluate_80_us_stocks(
         is_loss_gaap = bool(rec.get("is_loss_making_gaap"))
 
         gold_locked = bool(global_gold_locked and ticker in US_GOLD_LOCKED_STOCKS)
-        new_buy_allowed = (not gold_locked) and (ticker not in US_CRYPTO_THERMO_STOCKS)
+        tech_locked = tech_cap is not None and tech_cap <= 0.0 and (
+            sector_zh == "信息技术" or US_STOCK_ARCHETYPES.get(ticker, "").startswith(("A_", "B_", "C_", "D_"))
+        )
+        new_buy_allowed = not (gold_locked or tech_locked or ticker in US_CRYPTO_THERMO_STOCKS)
         pseudo_def_guard = ticker in US_PSEUDO_DEFENSIVE_STOCKS
         peak_cycle_guard = False
         hyper_duration_guard = False
@@ -1388,6 +1395,8 @@ def _evaluate_80_us_stocks(
             action_status = "加密只读观测（银发〔2026〕42号·配置0%·禁开新仓）"
         elif ticker == "CRWV":
             action_status = "高危困境信用警戒（避开）"
+        elif tech_locked:
+            action_status = "红灯科技新仓0%封顶（暂不开新仓）"
         elif pseudo_def_guard:
             action_status = "伪防御高估警戒（严控仓位）"
         elif peak_cycle_guard:
@@ -1502,12 +1511,7 @@ def run_us_causal_factor_backtest(
     driver_vals: dict[str, list[float]] = {}
 
     def _register_driver(name: str, bars: list[Any]) -> None:
-        ds, vs = [], []
-        for b in bars:
-            if isinstance(b, list) and len(b) >= 5 and isinstance(b[4], (int, float)) and b[4] > 0:
-                ds.append(str(b[0])[:10])
-                vs.append(float(b[4]))
-        driver_dates[name], driver_vals[name] = ds, vs
+        driver_dates[name], driver_vals[name] = equity_driver_history(bars, 4, positive_only=True)
 
     # Long-history stitched index drivers (~730 sessions)
     for k, kid in (
@@ -1704,10 +1708,8 @@ def run_us_causal_factor_backtest(
 
         if eff_blocks < 4.0:
             verdict = "样本独立区块不足（<4，暂抑p值仅作参考）"
-        elif skill_vs_price > 0 and dm_t_hln < 0 and dm_p_hln is not None and dm_p_hln < 0.10:
-            verdict = "因子融合显著优于纯价格基线"
         elif skill_vs_price > 0:
-            verdict = "因子融合略优（尚未达10%显著门槛，继续跟踪）"
+            verdict = "本历史区间量化因子分位误差较低，前瞻优势待验证"
         else:
             verdict = "纯价格自适应基线占优（保持保守低权重融合）"
 
@@ -1725,7 +1727,7 @@ def run_us_causal_factor_backtest(
                 "cov80_factor_adjusted_pct": round(100.0 * cov80_f / n_obs, 1),
                 "cov90_price_only_pct": round(100.0 * cov90_p / n_obs, 1),
                 "cov90_factor_adjusted_pct": round(100.0 * cov90_f / n_obs, 1),
-                "dm_t_stat_hln": round(dm_t_hln, 2),
+                "dm_t_stat_hln": round(dm_t_hln, 2) if eff_blocks >= 4.0 else None,
                 "dm_p_value_hln": dm_p_hln,
                 "dm_df": n_obs - 1,
                 "dm_sign_note": "检验统计量小于0表示因子融合概率误差低于纯价格基线；有效独立区块不足4个时抑制显著性p值",
@@ -1735,11 +1737,14 @@ def run_us_causal_factor_backtest(
 
     return {
         "horizon": horizon,
+        "news_history_used": False,
         "drift_shrink_applied": drift_shrink,
         "vol_shrink_applied": LIVE_VOL_SHRINK,
         "macro_driver_coverage": macro_driver_coverage,
         "methodology_zh": (
-            f"美股多年历史序列与近期日线拼接严格因果共形回测（t日预测仅用严格早于t日数据，"
+            f"美股价格和跨市场量化因子回测，未含逐日封存新闻，无法证明实盘新闻层有预测增量。"
+            f"历史数据按观察日截断，逐日首发版本及可用时刻未完全核证。"
+            f"多年历史序列与近期日线拼接的共形回测（t日预测仅用严格早于t日数据，"
             f"统一使用实盘收缩参数 5日漂移×{LIVE_DRIFT_SHRINK_5D} / 20日漂移×{LIVE_DRIFT_SHRINK_20D} / 波动×{LIVE_VOL_SHRINK}，"
             f"分位CRPS + 非对称区间ACI 80%/90%覆盖率 + HLN学生t(n-1)校正DM检验；有效独立区块不足4个时抑制显著性p值）"
         ),

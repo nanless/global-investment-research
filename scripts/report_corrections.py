@@ -13,9 +13,11 @@ from zoneinfo import ZoneInfo
 if __package__:
     from .gir_core.private_channels import TRUST_ASSET_MANAGEMENT_EFFECTIVE_ON, trust_management_state
     from .market_observations import moving_average
+    from .reader_edition_language import reader_copy
 else:
     from gir_core.private_channels import TRUST_ASSET_MANAGEMENT_EFFECTIVE_ON, trust_management_state
     from market_observations import moving_average
+    from reader_edition_language import reader_copy
 
 
 _GOLD_NOTES = {
@@ -79,7 +81,7 @@ def _source_note(notes, review_date="2026 年 11 月 30 日至 12 月 1 日"):
     if not notes:
         return ""
     paragraphs = "".join(
-        f'<p><strong>{escape(subject)}。</strong>{escape(detail)} '
+        f'<p><strong>{escape(subject)}。</strong>{escape(reader_copy(detail))} '
         f'<a href="{escape(url, quote=True)}">{escape(title)}</a></p>'
         for subject, detail, title, url in notes
     )
@@ -201,20 +203,20 @@ _FLAGSHIP_202611 = {
         '普通周周四的一天期通常计三天息。节前按两次资金交收日期核实天数，比较成交年利率和佣金后的净收益。'
         '<a href="https://www.sse.com.cn/aboutus/mediacenter/hotandd/c/c_20170519_4313753.shtml">上交所计息示例</a>',
     "5Y 选储蓄国债 1.70% 碾压大行存单；多数国有与主流大行禁止大额存单二次转让，二手接盘单绝不可提前支取（否则实亏本金）。":
-        "原刊样本中，五年期储蓄国债票面年利率为 1.70%。与存单比较时还要看可购额度、提前兑取利息、存单的转让条款和成交价格。",
+        "样本中的五年期储蓄国债票面年利率为 1.70%。与存单比较时还要看可购额度、提前兑取利息、存单的转让条款和成交价格。",
     "2026 人民币升值近 8%，MRF 锁汇胜未锁美元债；":
         "人民币升值会降低未对冲美元资产折回人民币的价值。比较两只基金还要核对债券价格、期限、对冲成本和费用。",
     "生死红线：产权类看净营运收入，高速等特许经营权到期归零含还本须看中债内部收益率。":
         "产权类看净营运收入与出租率。经营权有期限，分派可能包含本金，须按合同核对到期移交、清算和剩余现金流。",
     "过去 4 年全市场买该指数的平均成本": "最近 200 个完整交易周末收盘点位的算术平均值",
     "压在线下时上方全是解套抛压，放量站稳才代表趋势真正转强。": "用来观察指数相对历史均值的位置，单凭这项指标无法估算待售数量。",
-    "沪深 300 压在 4,025 点（4 年成本线）下方，站稳前追高易遇解套盘": "原刊午盘沪深 300 低于预设的 4,025 点观察线",
+    "沪深 300 压在 4,025 点（4 年成本线）下方，站稳前追高易遇解套盘": "当日午盘沪深 300 低于预设的 4,025 点观察线",
     "沪深 300 仍压在 200 周均线（4,025 点）下方约 100 点，上方累积多年解套筹码，放量站稳前不具备全面加仓条件。":
-        "沪深 300 午盘约为 3,925 点，较原刊 4,025 点观察线低约 100 点。图 1 另列当时已走完的 200 个交易周收盘均值。",
+        "沪深 300 午盘约为 3,925 点，较当时的 4,025 点观察线低约 100 点。图 1 另列当时已走完的 200 个交易周收盘均值。",
     "4,025 点成本线": "4,025 点观察线",
-    "4 年成本线": "原刊观察线",
+    "4 年成本线": "当时的观察线",
     "解套抛压尚未消化。": "该观察线仍未达到。",
-    "未站稳成本线": "低于原刊观察线",
+    "未站稳成本线": "低于当时的观察线",
 }
 
 _DEAD_CITATIONS = {
@@ -241,9 +243,9 @@ def correct_report_labels(slug: str, body: str) -> str:
         for old, new in _FLAGSHIP_202611.items():
             body = body.replace(old, new)
     if slug in _MEAN_LEVEL_ISSUES or is_legacy_ashare_flagship:
-        body = re.sub(r"(?:过去\s*)?(?:4\s*年(?:平均)?|200\s*周)成本线", "原刊观察线", body)
-        body = re.sub(r"200\s*周(?:均)?线(?=\s*[（(]?\s*(?:4,?025|3,?427)(?![\d.]))", "原刊观察线", body)
-        body = body.replace("压成本线下", "低于原刊观察线")
+        body = re.sub(r"(?:过去\s*)?(?:4\s*年(?:平均)?|200\s*周)成本线", "当时的观察线", body)
+        body = re.sub(r"200\s*周(?:均)?线(?=\s*[（(]?\s*(?:4,?025|3,?427)(?![\d.]))", "当时的观察线", body)
+        body = body.replace("压成本线下", "低于当时的观察线")
     return body
 
 

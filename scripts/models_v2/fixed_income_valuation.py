@@ -56,6 +56,7 @@ from .cb_reit_input_evidence import (
     index_input,
     quote_input,
     reit_index_inputs,
+    runze_distribution_notice,
 )
 from .fixed_income_factor_graph import (
     RATE_TARGETS,
@@ -1604,7 +1605,6 @@ def evaluate_fixed_income_panoramic(
     omo = float(snap["omo_pct"])
     dr007 = float(snap["dr007_pct"])
     effr = float(snap["effr_pct"])
-    fed_hike_prob = float(snap["fed_dec_hike_prob_pct"]) / 100.0
 
     fair_cn2y = round(omo + 0.08 * (dr007 - omo) - 0.03, 3)
     fair_cn10y = round(
@@ -1623,7 +1623,8 @@ def evaluate_fixed_income_panoramic(
         3,
     )
 
-    fair_us2y = round(effr + 0.25 * fed_hike_prob + 0.45, 3)
+    # Keep the modeled term premium and omit an unobserved policy-probability adjustment.
+    fair_us2y = round(effr + 0.45, 3)
     fair_dfii10 = round(
         2.35
         + 0.22 * factors["saturated_intensities"]["US_FED_SEP_POLICY_PATH"]
@@ -2255,7 +2256,7 @@ def evaluate_fixed_income_panoramic(
     reit_emp_csi300 = _empirical_beta_corr(r_tr_map, _bars_date_close(csi300_bars))
     reit_emp_cn10y = _empirical_beta_corr(r_tr_map, hist_series_map["CN10Y"], driver_is_rate=True)
 
-    housing_reference_yield = float(snap["tier1_housing_net_yield_pct"])
+    housing_reference_yield = 1.42
     mortgage_rate_assumption = 3.05
     prop_housing = reit_property_fair_yield(
         cn10y_pct=live_levels["CN10Y"],
@@ -2281,8 +2282,9 @@ def evaluate_fixed_income_panoramic(
         remaining_years=14,
         distribution_growth_pct=0.0,
     )
-    px_180901 = _first_not_none(quote_values["sz180901"], 5.580)
-    dist_180901 = 53.30
+    px_180901 = quote_values["sz180901"]
+    distribution_evidence = runze_distribution_notice(product_docs.get("reit"), as_of_date)
+    dist_180901 = round(distribution_evidence["per_ten_units_rmb"] * 100, 4) if distribution_evidence else None
 
     c_reits_out = {
         "idx_932047_tr_close": round(r_tr_map[d_last], 2) if d_last else None,
@@ -2303,6 +2305,7 @@ def evaluate_fixed_income_panoramic(
             "office": prop_office,
             "live_180901_price": px_180901,
             "live_180901_declared_dist_per_1000u_rmb": dist_180901,
+            "180901_distribution_announcement": distribution_evidence,
         },
         "franchise_zero_terminal_model": {
             "sample_14y_toll_energy": franchise_sample,
@@ -2315,9 +2318,9 @@ def evaluate_fixed_income_panoramic(
                 candidate_after_tax_yield_pct=prop_housing["fair_net_dist_hurdle_pct"],
             ),
         },
-        "daily_turnover_pct": float(snap["reit_daily_turnover_pct"]),
-        "daily_volume_100m_rmb": float(snap["reit_daily_vol_100m"]),
-        "route_to_otc_index_funds": float(snap["reit_daily_turnover_pct"]) < 0.50,
+        "daily_turnover_pct": None,
+        "daily_volume_100m_rmb": None,
+        "route_to_otc_index_funds": None,
         "otc_tr_index_funds": ["028272", "028251", "028277", "028270"],
     }
 
@@ -2391,10 +2394,9 @@ def evaluate_fixed_income_panoramic(
          "basis": "official_terms" if terms else "missing",
          **(disclosure_comparison(product_docs["convert"], conv_118064, "conversion") if terms else {})},
         {"code": "180901", "role": "comparison", "field": "南方润泽数据中心 REIT 分派", "unit": "元/千份", "value": dist_180901,
-         "basis": "model_constant",
-         **disclosure_comparison(product_docs.get("reit") or {}, dist_180901, "per_ten", multiplier=100)},
+         "basis": "official_terms" if distribution_evidence else "missing", **(distribution_evidence or {})},
         {"code": "住宅", "role": "calculation", "field": "一线住宅净租金收益参考", "unit": "%",
-         "value": housing_reference_yield, "basis": "channel_text" if snap["parsed_fields_ok"]["tier1_housing_net_yield_pct"] else "model_constant"},
+         "value": housing_reference_yield, "basis": "model_constant"},
         {"code": "按揭", "role": "calculation", "field": "提前还贷试算利率", "unit": "%",
          "value": mortgage_rate_assumption, "basis": "model_constant"},
     ]

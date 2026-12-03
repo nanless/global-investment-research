@@ -162,7 +162,7 @@ class AShareRepurchaseEvidenceTests(TestCase):
         for code in ("300240", "300308", "300502"):
             self.assertFalse(any(row["url"] in actual for row in later["stock_direct_shocks"].get(code, ())))
 
-    def test_real_archived_moutai_policy_brief_retains_its_registered_classification(self):
+    def test_real_archived_moutai_policy_brief_keeps_its_named_watch(self):
         proof = self.audit["legacy_policy_replay"]
         market_path = ROOT / "equity/state/market_state.json"
         policy_path = ROOT / "equity/state/policy_calendar.json"
@@ -175,11 +175,15 @@ class AShareRepurchaseEvidenceTests(TestCase):
             overrides[path] if path in overrides else read_text(path, *args, **kwargs)
         )):
             state = engine.build_active_causal_state(ROOT)
-        self.assertEqual([
+        observed = [
             shock for shock in state["stock_direct_shocks"]["600519"]
             if shock["source_id"] == proof["event_record"]["id"]
-        ], proof["stock_direct_shocks"])
-        self.assertGreater(proof["stock_direct_shocks"][0]["intensity"], 0)
+        ]
+        self.assertEqual(len(observed), 1)
+        self.assertEqual(observed[0]["node_id"], proof["stock_direct_shocks"][0]["node_id"])
+        self.assertGreater(observed[0]["intensity"], 0)
+        self.assertTrue(observed[0]["vol_only"])
+        self.assertEqual(observed[0]["haircut_pct"], 0.0)
 
     def test_unstructured_pending_repurchase_cannot_trigger_moutai_dividend(self):
         state = ROOT / "equity/state"

@@ -15,7 +15,7 @@ strictly causal 5-Ring US Factor Graph impulses (zero third-party dependencies):
   3. Live SEC EDGAR filings (`edition_disclosures/<edition>/latest.json`, keyed `us-stock:TICKER`):
      strictly filters routine bank structured notes (`424B2`/`FWP`, e.g., JPM 8x 424B2) as ZERO noise,
      keeps non-noise index entries for editorial verification; reviewed facts enter through policy events.
-  4. US/UCITS/QDII/HKEX ETF inventory & synthetic T-0 QDII IOPV premium + active exchange halt engine
+  4. US/UCITS/QDII/HKEX ETF inventory with comparable price/NAV or indicative-value evidence
      (`edition_inventory` + `etf_universe.json` + `klines/etfs_crossborder.json` + `klines/core.json`).
 """
 
@@ -39,13 +39,13 @@ else:  # pragma: no cover - script-dir top-level import
     from providers.us_fundamentals import classify_sec_form
 if "." in __package__:
     from ..gir_core.events import (
-        INACTIVE_STATES, NON_DIRECTIONAL_STATES, news_status, observed_surprise, policy_news, scheduled_events,
-        require_nonhistorical_override, visible_disclosures,
+        INACTIVE_STATES, NON_DIRECTIONAL_STATES, news_status, observed_surprise, policy_news,
+        require_nonhistorical_override, source_document_url, visible_disclosures,
     )
 else:
     from gir_core.events import (
-        INACTIVE_STATES, NON_DIRECTIONAL_STATES, news_status, observed_surprise, policy_news, scheduled_events,
-        require_nonhistorical_override, visible_disclosures,
+        INACTIVE_STATES, NON_DIRECTIONAL_STATES, news_status, observed_surprise, policy_news,
+        require_nonhistorical_override, source_document_url, visible_disclosures,
     )
 from .us_factor_graph import (
     US_ETF_PROFILES,
@@ -55,7 +55,10 @@ from .us_factor_graph import (
     time_decay,
 )
 from .etf_inventory_helper import load_enriched_etf_inventory
-from .news_liquidity_engine import load_equity_model_shard, visible_etf_premium
+from .news_liquidity_engine import (
+    equity_news_document, equity_news_in_scope, load_equity_model_shard, one_equity_shock_per_document,
+    upcoming_equity_events, visible_etf_premium,
+)
 
 # Map each onshore US QDII ETF code to its underlying index in klines/core.json for T-0 synthetic IOPV
 _QDII_UNDERLYING_KID: dict[str, str] = {
@@ -349,16 +352,10 @@ def extract_us_quant_signals(
         if (us2y is not None and effr is not None)
         else _safe_float(gold_snapshot.get("spread_2y_ff_bp"))
     )
-    fed_dec_hike_prob = parse_cn_range_midpoint(gold_snapshot.get("fed_dec_hike_prob"))
-    ecb_dec_hike_prob = parse_cn_range_midpoint(gold_snapshot.get("ecb_dec_hike_prob"))
-    boe_dec_hike_prob = parse_cn_range_midpoint(gold_snapshot.get("boe_dec_hike_prob"))
-    boj_dec_hike_prob = parse_cn_range_midpoint(gold_snapshot.get("boj_dec_hike_prob"))
-
     dfii10_20d_chg = _series_diff(series, "rate_DFII10", 20)
     us10y_20d_chg = _series_diff(series, "rate_US10Y", 20)
 
-    # C4: Drive US_FED_REAL_RATE_PATH primarily from MARGINAL 20d rate impulse + FOMC hike surprise
-    # (static US10Y/DFII10 levels are ALREADY priced into base_mispricing -> zero level double-counting!)
+    # Use observed rate changes. The legacy odds lack a contract, observation and receipt time per value.
     rate_stress = 0.0
     rate_notes: list[str] = []
     if dfii10_20d_chg is not None and abs(dfii10_20d_chg) >= 0.03:
@@ -371,9 +368,6 @@ def extract_us_quant_signals(
         # Marginal hawkish hike pricing vs neutral flat curve
         rate_stress += max(-0.40, min(0.45, (spread_2y_effr_bp - 25.0) / 140.0))
         rate_notes.append(f"2Y-EFFR利差 {spread_2y_effr_bp:+.0f}bp")
-    if fed_dec_hike_prob is not None and fed_dec_hike_prob >= 55.0:
-        rate_stress += min(0.30, (fed_dec_hike_prob - 50.0) / 150.0)
-        rate_notes.append(f"12月FOMC加息定价 {fed_dec_hike_prob:.1f}%")
     if dfii10 is not None and dfii10 > 2.55:
         # Modest extreme-tail regime surcharge only when DFII10 exceeds 20Y stress threshold (2.55%)
         rate_stress += min(0.25, (dfii10 - 2.55) / 1.00)
@@ -382,7 +376,7 @@ def extract_us_quant_signals(
         "US_FED_REAL_RATE_PATH",
         max(-0.90, min(0.95, rate_stress * 0.72)),
         "quant:us_fed_real_rate",
-        f"联储利率边际冲击与加息预期（10Y {us10y or 0.0:.2f}% / DFII10 {dfii10 or 0.0:.2f}%）",
+        "美国国债及实际利率变化",
         "，".join(rate_notes),
         "us_fed_rates",
     )
@@ -671,9 +665,6 @@ def extract_us_quant_signals(
     usdjpy_3d = _series_return_pct(series, "fx_USDJPY", 3)
     boj_i = 0.0
     boj_notes: list[str] = []
-    if boj_dec_hike_prob is not None and boj_dec_hike_prob >= 55.0:
-        boj_i += min(0.35, (boj_dec_hike_prob - 50.0) / 80.0)
-        boj_notes.append(f"日本央行12月加息定价 {boj_dec_hike_prob:.1f}%")
     if usdjpy_3d is not None and usdjpy_3d <= -1.5:
         boj_i += min(0.95, abs(usdjpy_3d) / 3.0)
         boj_notes.append(f"USD/JPY 3日急跌 {usdjpy_3d:.2f}%（套息平仓警报）")
@@ -683,7 +674,7 @@ def extract_us_quant_signals(
         "GLOBAL_BOJ_CARRY_TIC_SELL",
         max(-0.35, min(1.10, boj_i)),
         "quant:boj_carry",
-        "日本央行鹰派定价与日元套息平仓监测",
+        "日元急升与套息平仓风险监测",
         "，".join(boj_notes),
         "global_boj_carry",
     )
@@ -771,10 +762,10 @@ def extract_us_quant_signals(
         "spread_2y_effr_bp": spread_2y_effr_bp,
         "dfii10_pct": dfii10,
         "t10yie_pct": t10yie,
-        "fed_dec_hike_prob_pct": fed_dec_hike_prob,
-        "ecb_dec_hike_prob_pct": ecb_dec_hike_prob,
-        "boe_dec_hike_prob_pct": boe_dec_hike_prob,
-        "boj_dec_hike_prob_pct": boj_dec_hike_prob,
+        "fed_dec_hike_prob_pct": None,
+        "ecb_dec_hike_prob_pct": None,
+        "boe_dec_hike_prob_pct": None,
+        "boj_dec_hike_prob_pct": None,
         "fed_total_assets_usd_b": fed_assets_b,
         "fed_reserves_usd_b": reserves_b,
         "tga_usd_b": tga_b,
@@ -824,6 +815,7 @@ def classify_us_news_item(
     as_of_date: date,
     *,
     is_scheduled_event: bool = False,
+    from_policy_calendar: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]:
     """Map US & Global news briefs and scheduled calendar catalysts to 5-Ring US Factor Graph impulses.
 
@@ -877,6 +869,7 @@ def classify_us_news_item(
         dedup_bucket: str = "",
         *,
         vol_only: bool = False,
+        verified_sign: bool = False,
     ) -> None:
         node = US_FACTOR_NODES.get(node_id)
         if not node or abs(raw_intensity) < 0.05:
@@ -884,7 +877,8 @@ def classify_us_news_item(
         decay = time_decay(age_days, node.half_life_days)
         if decay <= 0.01:
             return
-        eff_vol_only = bool(vol_only or is_scheduled_event or uncertainty_only)
+        eff_vol_only = bool(vol_only or is_scheduled_event or uncertainty_only
+                            or (from_policy_calendar and not verified_sign))
         eff = (abs(raw_intensity) if eff_vol_only else raw_intensity) * tier_w * decay
         global_shocks.append(
             {
@@ -895,9 +889,14 @@ def classify_us_news_item(
                 "date_cst": ev_date.isoformat(),
                 "age_days": age_days,
                 "title_zh": title,
-                "detail_zh": reason_zh,
+                "detail_zh": (
+                    "当班新闻仅用于波动观察，方向或强度未经同口径验证"
+                    if from_policy_calendar and not verified_sign and not is_scheduled_event and not vol_only
+                    else reason_zh
+                ),
                 "dedup_bucket": dedup_bucket or f"us_news:{src_id}:{node_id}",
                 "vol_only": eff_vol_only,
+                **(equity_news_document(item, ev_date) if from_policy_calendar else {}),
             }
         )
 
@@ -916,7 +915,7 @@ def classify_us_news_item(
         decay = time_decay(age_days, node.half_life_days)
         if decay <= 0.01:
             return
-        eff_vo = bool(vol_only or is_scheduled_event or uncertainty_only)
+        eff_vo = bool(vol_only or is_scheduled_event or uncertainty_only or from_policy_calendar)
         stock_shocks.setdefault(ticker, []).append(
             {
                 "node_id": node_id,
@@ -926,11 +925,16 @@ def classify_us_news_item(
                 "haircut_pct": 0.0 if eff_vo else round(haircut_pct * decay, 2),
                 "vol_only": eff_vo,
                 "source_id": src_id,
+                **({
+                    **equity_news_document(item, ev_date),
+                    "source_type": "scheduled_event" if is_scheduled_event else "news_brief",
+                    "date_cst": ev_date.isoformat(),
+                } if from_policy_calendar else {}),
             }
         )
 
     def _add_etf(code: str, node_id: str, raw_intensity: float, reason_zh: str, haircut_pct: float = 0.0) -> None:
-        if is_scheduled_event or uncertainty_only:
+        if is_scheduled_event or uncertainty_only or from_policy_calendar:
             return
         node = US_FACTOR_NODES.get(node_id)
         if not node:
@@ -974,7 +978,8 @@ def classify_us_news_item(
     # --- RING 2: Private Credit (BCRED 12/02), Vol, MSCI MSTR ---
     if re.search(r"bcred|黑石私募|私募信贷|赎回闸门|赎回门|高收益债|coreweave|ccc.*利差|private credit", text_l):
         _add_global("US_HY_CCC_PRIVATE_CREDIT", 0.85, "黑石BCRED季度5%赎回闸门检验牵动美股私募信贷与AI算力债风偏", "us_bcred_cal", vol_only=is_scheduled_event)
-        _add_stock("BX", "US_HY_CCC_PRIVATE_CREDIT", 1.00, "BCRED季度5%赎回闸门直接检验黑石另类私募信贷流动性", vol_only=is_scheduled_event)
+        if re.search(r"\bbcred\b|黑石.*私募", text_l):
+            _add_stock("BX", "US_HY_CCC_PRIVATE_CREDIT", 1.00, "黑石私募信贷基金回购安排，关注披露的实际申请与执行", vol_only=is_scheduled_event)
 
     if re.search(r"msci.*剔除.*strategy|strategy\s*a|mstr.*剔除|剔除.*mstr", text_l):
         _add_global("GLOBAL_CRYPTO_LIQ_THERMO", 0.55, "MSCI指数剔除Strategy(MSTR)引发被动资金流出与加密主题去杠杆", "msci_mstr_cal", vol_only=is_scheduled_event)
@@ -1004,6 +1009,7 @@ def classify_us_news_item(
                 _add_global(
                     "US_INFLATION_STICKINESS", max(-1.0, min(1.0, surprise / 0.4)),
                     f"通胀公布值较事前预期偏离 {surprise:+.2f} 个百分点", "us_inflation",
+                    verified_sign=True,
                 )
             else:
                 _add_global("US_INFLATION_STICKINESS", 0.45, "通胀公布后的预期差待核", "us_inflation", vol_only=True)
@@ -1017,7 +1023,10 @@ def classify_us_news_item(
         _add_global("US_CURVE_TERM_PREMIUM", 0.55, "欧/英央行利率决议窗口临近，联动放大全球长端债市期限溢价波动", "eu_uk_cb_cal", vol_only=True)
 
     # --- RING 4: NVDA Hearings, Part 850/851 Export Controls, Tariffs 301/232, Healthcare, Defense ---
-    if re.search(r"英伟达|黄仁勋|tim teter|nvidia|出口管制|31\s*cfr|part\s*85[01]|对外投资限制|人工智能与出口管制", text_l):
+    if re.search(r"出口管制|31\s*cfr|part\s*85[01]|对外投资限制|实体清单|export control", text_l) or (
+        re.search(r"英伟达|黄仁勋|tim teter|nvidia", text_l)
+        and re.search(r"听证|质询|出口|制裁|hearing|export|sanction", text_l)
+    ):
         _add_global("US_TECH_EXPORT_ANTITRUST", 0.90, "美国国会英伟达出口管制听证与财政部对外投资规则临近，放大算力与半导体波动", "us_export_cal", vol_only=is_scheduled_event)
         if re.search(r"英伟达|黄仁勋|tim teter|nvidia", text_l):
             _add_stock("NVDA", "US_TECH_EXPORT_ANTITRUST", 1.15, "美国众议院/参议院听证直接涉及英伟达AI芯片出口政策", vol_only=is_scheduled_event)
@@ -1033,15 +1042,15 @@ def classify_us_news_item(
         _add_global("US_DEFENSE_GEOPOL_BUDGET", 0.65, "地缘安全与防务预算催化军工板块并扰动能源航线", "us_defense_cal", vol_only=is_scheduled_event)
 
     # --- RING 5: BoJ Carry, OPEC+ Energy, QDII Halts/Feeder Quotas ---
-    if region == "JP" or re.search(r"日本银行|日本央行|植田和男|名古屋讲话|日债|日元|\bboj\b", text_l):
+    if re.search(r"日本银行|日本央行|植田和男|\bboj\b|日元.{0,8}套息|套息.{0,8}(?:日元|平仓)", text_l):
         if is_scheduled_event:
             _add_global("GLOBAL_BOJ_CARRY_TIC_SELL", 0.75, "日本央行政策窗口临近，放大日元套息与美债美股联动波动", "global_boj_cal", vol_only=True)
         elif re.search(r"加息|鹰派|收紧|hawkish|hike", text_l):
             _add_global("GLOBAL_BOJ_CARRY_TIC_SELL", 0.85, "日本央行偏鹰表态推升日元套息平仓与美债抛压担忧", "global_boj_carry")
         else:
-            _add_global("GLOBAL_BOJ_CARRY_TIC_SELL", 0.50, "日本银行行长名古屋讲话材料发布，维持套息波动警惕", "global_boj_cal", vol_only=True)
+            _add_global("GLOBAL_BOJ_CARRY_TIC_SELL", 0.50, "日本央行或日元套息事件的双向波动观察", "global_boj_cal", vol_only=True)
 
-    if re.search(r"产油国|opec|欧佩克|能源设施安全|布伦特|wti|原油", text_l):
+    if re.search(r"产油国|opec|欧佩克|能源设施安全|原油(?:生产|供应|出口|限产)|油气设施|油轮运输", text_l):
         if is_scheduled_event:
             _add_global("GLOBAL_ENERGY_OPEC_WTI", 0.65, "OPEC+产油国会议窗口临近，放大油气能源与通胀预期波动", "global_opec_cal", vol_only=True)
         elif re.search(r"增产|复产|增供", text_l):
@@ -1153,7 +1162,6 @@ def extract_us_etf_inventory_shocks(
 
         is_gold_locked = bool(gold_locked and (ac == "gold" or bool(e.get("gold_locked")) or bool((US_ETF_PROFILES.get(code) or {}).get("gold_locked_asset"))))
         is_qdii = ch == "境内QDII"
-        halt_active = False  # Current confirmed halt events are applied separately.
 
         last_nav_date = str(inv.get("last_nav_date") or "").strip()[:10]
         observed = premium if premium and premium["basis"] == "same_time_iopv" else None
@@ -1177,11 +1185,11 @@ def extract_us_etf_inventory_shocks(
             "iopv_observation": observed,
             "nav_date": last_nav_date,
             "premium_status": prem_status or None,
-            "halt_active": halt_active,
+            "halt_active": None,
             "fee_pct": fee_pct,
             "quality": inv.get("quality"),
             "gold_locked": is_gold_locked,
-            "new_buy_allowed": (not is_gold_locked),
+            "new_buy_allowed": not (is_gold_locked or (is_qdii and (dev_pct is None or dev_pct >= 3.0))),
         }
 
         if premium or is_qdii:
@@ -1189,7 +1197,6 @@ def extract_us_etf_inventory_shocks(
                 "basis": "missing", "close_receipts": [], "comparison_receipts": [],
             }
 
-        # Exchange halt notices enter separately via the dated news path.
         if is_qdii and effective_prem_pct is not None:
             excess_prem = max(0.0, effective_prem_pct - 1.5)
             total_haircut = round(min(15.0, excess_prem), 2)
@@ -1271,17 +1278,28 @@ def build_us_active_causal_state(
         for k, arr in src.items():
             dst.setdefault(k, []).extend(arr)
 
-    for brief in policy_news(policy_cal, as_of_str or as_of_date.isoformat(), extra_news):
-        g, st, et = classify_us_news_item(brief, as_of_date, is_scheduled_event=False)
+    cutoff = as_of_str or as_of_date.isoformat()
+    briefs = [(brief, True) for brief in policy_news(policy_cal, cutoff)]
+    briefs.extend((brief, False) for brief in policy_news({}, cutoff, extra_news))
+    for brief, from_policy_calendar in briefs:
+        if not equity_news_in_scope(brief, "us_stock"):
+            continue
+        if from_policy_calendar and not source_document_url(brief.get("source_url")):
+            continue
+        g, st, et = classify_us_news_item(brief, as_of_date, from_policy_calendar=from_policy_calendar)
         news_shocks.extend(g)
         _merge_direct(stock_direct, st)
         _merge_direct(etf_direct, et)
 
-    for ev in scheduled_events(policy_cal, as_of_str or as_of_date.isoformat()):
-        g, st, et = classify_us_news_item(ev, as_of_date, is_scheduled_event=True)
+    for ev in upcoming_equity_events(policy_cal, cutoff):
+        if not equity_news_in_scope(ev, "us_stock"):
+            continue
+        g, st, et = classify_us_news_item(ev, as_of_date, is_scheduled_event=True, from_policy_calendar=True)
         news_shocks.extend(g)
         _merge_direct(stock_direct, st)
         _merge_direct(etf_direct, et)
+
+    stock_direct = {ticker: one_equity_shock_per_document(shocks) for ticker, shocks in stock_direct.items()}
 
     # 3. SEC filing index. Editorially reviewed facts are handled as policy events above.
     pending_filings, disc_noise_log = audit_us_sec_filing_index(
@@ -1293,10 +1311,6 @@ def build_us_active_causal_state(
         inv_payload, etf_list, core_klines, cb_klines, bool(quant_metrics.get("gold_locked")),
         cutoff=as_of_str, calendar_overrides=market_state.get("calendar_overrides"),
     )
-    # Mark halt_active on 513300/513100 if policy brief also flagged it
-    for ec, arr in list(etf_direct.items()):
-        if ec in etf_meta and any("临停" in str(a.get("label_zh") or "") or "停牌" in str(a.get("reason_zh") or "") for a in arr):
-            etf_meta[ec]["halt_active"] = True
     # Prefer inventory synthetic IOPV + halt shock cleanly without double-haircutting the same ETF
     for ec, inv_arr in inv_etf_shocks.items():
         if ec in etf_direct:
@@ -1317,17 +1331,9 @@ def build_us_active_causal_state(
         raw_node_sums[nid] = raw_node_sums.get(nid, 0.0) + float(s["intensity"])
         node_event_traces.setdefault(nid, []).append(s)
 
-    brief_buckets = {
-        (s["node_id"], s["dedup_bucket"])
-        for s in news_shocks
-        if s["source_type"] == "news_brief"
-    }
-
     grouped_news: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    for s in news_shocks:
+    for s in one_equity_shock_per_document(news_shocks):
         key = (s["node_id"], s["dedup_bucket"])
-        if s["source_type"] == "scheduled_event" and s["age_days"] == 0.0 and key in brief_buckets:
-            continue
         grouped_news.setdefault(key, []).append(s)
 
     for (nid, bucket), items in sorted(grouped_news.items()):
@@ -1397,6 +1403,7 @@ def build_us_active_causal_state(
                         "detail_zh": ev["detail_zh"],
                         "intensity": ev["intensity"],
                         "vol_only": bool(ev.get("vol_only")),
+                        **({"source_url": ev["source_document"]} if ev.get("source_document") else {}),
                     }
                     for ev in sorted(
                         node_event_traces.get(nid, []),

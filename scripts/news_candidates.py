@@ -1,21 +1,341 @@
-"""Collect publication-time leads for editorial review using the existing feed readers."""
+"""Discover dated editorial leads and record the limits of each source search."""
 
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
+from collections import Counter
+from dataclasses import dataclass, replace
+from datetime import date, datetime, time, timedelta, timezone
+from functools import partial
+from hashlib import sha256
+from html import unescape
 import json
+from queue import Empty, Queue
 import re
-from urllib.parse import urlsplit
+from threading import Lock, Thread
+from time import monotonic
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+from xml.etree import ElementTree
+from zoneinfo import ZoneInfo
 
 if __package__:
-    from .gir_core.events import cutoff_time
-    from .realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, news_item_digest, poll_all_feeds
+    from . import realtime_monitor
+    from .gir_core.events import cutoff_time, source_document_url
+    from .realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, USER_AGENT, NewsItem, news_item_digest, parse_rss_xml, poll_all_feeds
+    from .source_links import is_https_source
 else:
-    from gir_core.events import cutoff_time
-    from realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, news_item_digest, poll_all_feeds
+    import realtime_monitor
+    from gir_core.events import cutoff_time, source_document_url
+    from realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, USER_AGENT, NewsItem, news_item_digest, parse_rss_xml, poll_all_feeds
+    from source_links import is_https_source
 
-SOURCE_NAMES = tuple(item[0] for item in FEED_SOURCES + RESEARCH_FEED_SOURCES)
+FEEDS = {item[0]: item for item in FEED_SOURCES + RESEARCH_FEED_SOURCES}
+TOPIC_LIMITS = {
+    "a_share": "沪深北各上市证券完整公告及停复牌仍需逐只核对",
+    "hk_stock": "披露易全部公司和港股基金文件仍需逐只核对",
+    "us_stock": "逐股上市公司和发行人披露需要核对对应证券及原文",
+    "global_satellite": "各地区央行、统计机构、交易所及地方语言来源尚需逐市核对",
+    "sectors": "行业和产业链事件需按具体行业及影响品种查证",
+    "companies": "公司集合未遍历，公告附件和商业合同需单独核对",
+    "funds": "逐基金净值、申赎、代销限额及盘中交易状态需回管理人",
+    "rates": "逐市场官曲、债券事件与发行结果需核对应期限和发布时点",
+    "fx": "汇率交易、外汇管理和资金流需核币种及其原始出处",
+    "gold": "定盘、库存、供需和持仓须另查对应数据发布",
+    "commodities": "逐品种供需、交割及交易所公告需按具体合约补查",
+    "macro": "官方统计发布时间、观测期和修订需核对原表",
+    "politics": "制裁、外交及突发事件的事实与生效时间须查原件",
+    "channels": "银行、保险、信托等渠道的客户适当性和合同需单独核对",
+}
+FEED_TOPICS = {
+    "wscn_ashare": ("a_share", "sectors"), "wscn_hk": ("hk_stock", "sectors"), "wscn_us": ("us_stock", "sectors"),
+    "em_top": ("a_share", "macro"), "em_724": ("a_share", "sectors"), "ths_724": ("a_share", "sectors"),
+    "gov_yaowen": ("politics", "macro"), "gov_zhengce": ("politics", "macro", "channels"),
+    "csrc_json": ("a_share", "funds", "channels"), "pbc_omo": ("rates", "macro"),
+    "pbc_news": ("macro", "rates", "fx"), "mof_news": ("macro", "rates"),
+    "hkma_rss": ("hk_stock", "rates", "fx", "channels"), "hkex_rss": ("hk_stock", "funds"),
+    "sfc_rss": ("hk_stock", "funds", "channels"), "fed_press": ("us_stock", "rates", "macro"),
+    "fed_monetary": ("rates", "macro"), "bea_releases": ("us_stock", "macro", "sectors"),
+    "eia_today": ("commodities", "sectors"), "sec_rss": ("us_stock", "funds", "channels"),
+    "whitehouse_rss": ("politics", "macro"), "ecb_rss": ("global_satellite", "macro", "rates", "fx"),
+    "boj_rss": ("global_satellite", "macro", "rates", "fx"), "boe_rss": ("global_satellite", "macro", "rates", "fx"),
+    "cnbc_econ": ("us_stock", "macro"), "cnbc_pol": ("politics", "us_stock"),
+    "bis_press": ("macro", "rates", "fx"), "boe_stats": ("global_satellite", "macro", "rates"),
+}
+
+
+@dataclass(frozen=True)
+class SearchSource:
+    method: str
+    url: str
+    topics: tuple[str, ...]
+    document_path: str = ""
+    official: bool = True
+
+
+REGISTER = "https://www.federalregister.gov/api/v1/documents.json"
+SZSE_LIST = "https://www.szse.cn/api/disc/announcement/annList"
+SZSE_ATTACH = "https://disc.static.szse.cn"
+FOCUS_TYPES = {"szse_stock": ("listedNotice_disc", "companies"), "szse_fund": ("etfNotice_disc", "funds")}
+_FOCUS = re.compile(r"(szse_stock|szse_fund):([0-9]{6})")
+PUBLIC_SEARCHES = {
+    "nbs_releases": SearchSource("notice_index", "https://www.stats.gov.cn/sj/zxfb/", ("a_share", "macro", "sectors"), r"/sj/zxfb/\d{6}/t\d+_\d+\.html"),
+    "sge_notices": SearchSource("notice_index", "https://www.sge.com.cn/jjsnotice", ("gold", "commodities"), r"/jjsnotice/\d{8}"),
+    "shfe_notices": SearchSource("notice_index", "https://www.shfe.com.cn/publicnotice/notice/", ("gold", "commodities", "sectors"), r"/publicnotice/notice/\d{6}/t\d+_\d+\.html"),
+    "sse_fund_notices": SearchSource("notice_index", "https://etf.sse.com.cn/disclosure/", ("a_share", "funds", "channels"), r"/disclosure/ssenotice/c/c_\d{8}_\d+\.shtml"),
+    "ofac_actions": SearchSource("notice_index", "https://ofac.treasury.gov/recent-actions", ("politics", "fx", "rates", "commodities"), r"/recent-actions/\d{8}"),
+    "uk_fca_news": SearchSource("feed", "https://www.fca.org.uk/news/rss.xml", ("global_satellite", "funds", "channels")),
+    "uk_treasury_news": SearchSource("feed", "https://www.gov.uk/government/organisations/hm-treasury.atom", ("global_satellite", "macro", "rates", "politics")),
+    "bls_latest": SearchSource("feed", "https://www.bls.gov/feed/bls_latest.rss", ("us_stock", "macro")),
+    "sec_current_8k": SearchSource("feed", "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&owner=exclude&count=40&output=atom", ("us_stock", "companies")),
+    "us_trade_register": SearchSource("date_query", REGISTER, ("politics", "macro", "sectors", "commodities"), "international-trade-administration", False),
+    "us_financial_register": SearchSource("date_query", REGISTER, ("us_stock", "rates", "funds", "channels"), "securities-and-exchange-commission", False),
+}
+SOURCE_NAMES = tuple(FEEDS) + tuple(PUBLIC_SEARCHES)
+_ANCHOR = re.compile(r'<a\b[^>]*\shref=["\']([^"\']+)["\'][^>]*>(.*?)</a>', re.I | re.S)
+_DATE = re.compile(r"(?<!\d)(?:20)?\d{2}-\d{2}-\d{2}(?!\d)|\b[A-Z][a-z]+ \d{2}, 20\d{2}\b")
+_CST = ZoneInfo("Asia/Shanghai")
+_NEW_YORK = ZoneInfo("America/New_York")
+_LONDON = ZoneInfo("Europe/London")
+DEFAULT_WALL_TIME = 25.0
+
+
+def _plain(text):
+    return " ".join(re.sub(r"[\ue000-\uf8ff]", "", unescape(re.sub(r"<[^>]+>", " ", text))).split())
+
+
+def _index_date(text):
+    match = _DATE.search(text)
+    if not match:
+        return None
+    value = match[0]
+    if ", " in value:
+        return datetime.strptime(value, "%B %d, %Y").date()
+    return datetime.fromisoformat(("20" if len(value) == 8 else "") + value).date()
+
+
+def _read_notices(raw, name, spec):
+    page = raw.decode("utf-8")
+    anchors = list(_ANCHOR.finditer(page))
+    items = {}
+    local = _NEW_YORK if name == "ofac_actions" else _CST
+    for i, anchor in enumerate(anchors):
+        url = urljoin(spec.url, unescape(anchor[1]))
+        parts = urlsplit(url)
+        if parts.hostname != urlsplit(spec.url).hostname or not re.fullmatch(spec.document_path, parts.path):
+            continue
+        label = _plain(anchor[2])
+        tail_end = min(anchor.end() + 320, anchors[i + 1].start() if i + 1 < len(anchors) else len(page))
+        tail = re.split(r"<(?:li|tr)\b", page[anchor.end():tail_end], maxsplit=1, flags=re.I)[0]
+        # The SGE lists its date inside the anchor; other lists put it in the adjacent row element.
+        if name == "sge_notices":
+            date_match = re.search(r"\b\d{2}-\d{2}-\d{2}$", label)
+            day = _index_date(date_match[0]) if date_match else None
+            title = label[:date_match.start()].strip() if date_match else label
+        else:
+            day = _index_date(_plain(tail))
+            title = label
+        if name == "nbs_releases":
+            full = re.search(r'\btitle=["\']([^"\']+)["\']', anchor[0].partition(">")[0], flags=re.I)
+            if full:
+                title = _plain(full[1])
+        if not day or not title:
+            continue
+        item = NewsItem(name, title, "", datetime.combine(day, time.min, local).timestamp(),
+                        url, is_official=True, date_only=True, entry_id=parts.path)
+        if url not in items or len(title) > len(items[url].title):
+            items[url] = item
+    if not items:
+        raise ValueError("公告索引缺少可辨识的标题、日期或原文路径")
+    return list(items.values())
+
+
+def _register_query(spec, start, end):
+    return spec.url + "?" + urlencode({
+        "per_page": 50, "order": "newest",
+        "conditions[publication_date][gte]": start.isoformat(),
+        "conditions[publication_date][lte]": end.isoformat(),
+        "conditions[agencies][]": spec.document_path,
+        "fields[]": ("title", "document_number", "publication_date", "html_url", "agencies"),
+    }, doseq=True)
+
+
+def _read_register(raw, name, spec, start, end):
+    result = json.loads(raw)
+    rows = result.get("results")
+    count = result.get("count")
+    if type(count) is not int or count < 0 or not isinstance(rows, list) or len(rows) != min(50, count):
+        raise ValueError("登记册返回未识别的首屏/计数")
+    items = []
+    seen = set()
+    for row in rows:
+        if not any(agency.get("slug") == spec.document_path for agency in row["agencies"]):
+            raise ValueError("登记册返回其他机构的文件")
+        day = date.fromisoformat(row["publication_date"])
+        number = row["document_number"]
+        parts = urlsplit(row["html_url"])
+        if (not start <= day <= end or number in seen or not re.fullmatch(r"\d{4}-[\w-]+", number)
+                or parts.hostname != "www.federalregister.gov"
+                or not is_https_source(row["html_url"], published_source=True, direct=True)
+                or not parts.path.startswith(f"/documents/{day:%Y/%m/%d}/{number}/")):
+            raise ValueError("登记册原文、文号或日期与请求不符")
+        seen.add(number)
+        items.append(NewsItem(name, row["title"], "", datetime.combine(day, time.min, _NEW_YORK).timestamp(),
+                              row["html_url"], date_only=True, entry_id=number))
+    return items, count > len(rows)
+
+
+def _public_bytes(url, *, timeout, max_bytes):
+    requested = urlsplit(url)
+    headers = {"User-Agent": USER_AGENT, "Accept": "*/*"}
+    with urlopen(Request(url, headers=headers), timeout=timeout) as response:
+        resolved = response.geturl()
+        final = urlsplit(resolved)
+        if (not is_https_source(resolved, published_source=True, direct=True)
+                or final.hostname.removeprefix("www.") != requested.hostname.removeprefix("www.")
+                or final.path.rstrip("/") != requested.path.rstrip("/")
+                or sorted(parse_qsl(final.query)) != sorted(parse_qsl(requested.query))):
+            raise ValueError("公开来源重定向到未核实的检索路径")
+        return response.read(max_bytes)
+
+
+def _search_public(name, since, started, timeout):
+    spec = PUBLIC_SEARCHES[name]
+    start = (since or started - timedelta(days=2)).astimezone(_NEW_YORK).date()
+    end = started.astimezone(_NEW_YORK).date()
+    url = _register_query(spec, start, end) if spec.method == "date_query" else spec.url
+    details = {"query_url": url, "method": spec.method, "window_complete": False, "attempt_count": 1}
+    try:
+        try:
+            raw = _public_bytes(url, timeout=timeout, max_bytes=2_000_001)
+        except (TimeoutError, URLError) as error:
+            if isinstance(error, HTTPError):
+                raise
+            details["attempt_count"] = 2
+            raw = _public_bytes(url, timeout=timeout, max_bytes=2_000_001)
+        if not raw or len(raw) > 2_000_000:
+            raise ValueError("来源响应为空或超出允许解析范围")
+        details["response_sha256"] = sha256(raw).hexdigest()
+        if spec.method == "date_query":
+            items, limited = _read_register(raw, name, spec, start, end)
+            details["window_complete"] = since is not None and not limited
+        elif spec.method == "notice_index":
+            items = _read_notices(raw, name, spec)
+        else:
+            original = _fca_date_only_feed(raw) if name == "uk_fca_news" else raw
+            items = parse_rss_xml(original, name, is_official=spec.official, limit=None)
+            if name == "uk_fca_news":
+                items = [
+                    replace(item, published_ts=datetime.combine(
+                        datetime.fromtimestamp(item.published_ts, _CST).date(), time.min, _LONDON,
+                    ).timestamp()) if item.date_only else item
+                    for item in items
+                ]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, ElementTree.ParseError) as error:
+        return name, [], f"{type(error).__name__}: {error}", details
+    return name, items, None, details
+
+
+def _fca_date_only_feed(raw):
+    # FCA's timestamp lacks an offset. Preserve the day without claiming a minute.
+    root = ElementTree.fromstring(raw)
+    for stamp in root.findall("channel/item/pubDate"):
+        value = stamp.text or ""
+        try:
+            day = datetime.strptime(value, "%A, %B %d, %Y - %H:%M").date()
+        except ValueError:
+            continue  # The standard RSS reader will handle any properly zoned replacement.
+        stamp.text = day.isoformat()
+    return ElementTree.tostring(root)
+
+
+def _source_topics(name):
+    if focus := _FOCUS.fullmatch(name):
+        return "a_share", FOCUS_TYPES[focus[1]][1]
+    if name in PUBLIC_SEARCHES:
+        return PUBLIC_SEARCHES[name].topics
+    return FEED_TOPICS.get(name, ("macro", "politics", "sectors"))
+
+
+def is_news_source_name(name):
+    return isinstance(name, str) and (name in SOURCE_NAMES or bool(_FOCUS.fullmatch(name)))
+
+
+def _public_link(item):
+    # BOJ's feed still emits HTTP even for same-path notices served on its HTTPS origin.
+    parts = urlsplit(item.url)
+    if (item.source == "boj_rss" and parts.scheme == "http" and parts.netloc == "www.boj.or.jp"
+            and parts.path.startswith("/en/")):
+        return replace(item, url=parts._replace(scheme="https").geturl()), item.url
+    return item, None
+
+
+def _is_linked_to_source(item):
+    if not item.is_official or not source_document_url(item.url):
+        return False
+    if _FOCUS.fullmatch(item.source):
+        return urlsplit(item.url).hostname == urlsplit(SZSE_ATTACH).hostname
+    spec = PUBLIC_SEARCHES.get(item.source)
+    host = urlsplit(spec.url if spec else FEEDS[item.source][2]).hostname.removeprefix("www.")
+    hosts = (host, "hkexnews.hk") if item.source == "hkex_rss" else (host,)
+    target = urlsplit(item.url).hostname
+    return any(target == allowed or target.endswith("." + allowed) for allowed in hosts)
+
+
+def _search_focus(name, since, started, timeout):
+    focus = _FOCUS.fullmatch(name)
+    channel, _ = FOCUS_TYPES[focus[1]]
+    code = focus[2]
+    begin = (since or started - timedelta(days=1)).astimezone(_CST).date()
+    end = started.astimezone(_CST).date()
+    request = {"seDate": [begin.isoformat(), end.isoformat()], "stock": [code],
+               "pageSize": 30, "pageNum": 1, "channelCode": [channel]}
+    details = {"query_url": SZSE_LIST, "method": "ticker_query", "window_complete": False, "attempt_count": 1,
+               "query_fields": request}
+    items = []
+    try:
+        payload = json.dumps(request).encode()
+        with urlopen(Request(SZSE_LIST, data=payload, headers={
+            "User-Agent": "Global Investment Research editorial discovery",
+            "Content-Type": "application/json",
+            "Referer": "https://www.szse.cn/disclosure/listed/notice/index.html",
+        }), timeout=timeout) as response:
+            if response.geturl() != SZSE_LIST:
+                raise ValueError("深交所查询重定向到未核实地址")
+            raw = response.read(2_000_001)
+        details["response_sha256"] = sha256(raw).hexdigest()
+        data = json.loads(raw) if len(raw) <= 2_000_000 else {}
+        count, rows = data.get("announceCount"), data.get("data")
+        if type(count) is not int or count < 0 or not isinstance(rows, list) or len(rows) != min(30, count):
+            raise ValueError("深交所返回未知的公告页或计数")
+        identities = set()
+        paths = set()
+        for row in rows:
+            if not isinstance(row["secCode"], list) or code not in row["secCode"]:
+                raise ValueError("深交所返回其它证券")
+            stamp = datetime.fromisoformat(row["publishTime"])
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=_CST)
+            if not begin <= stamp.astimezone(_CST).date() <= end:
+                raise ValueError("深交所返回窗口外公告")
+            if not re.fullmatch(r"/disc/disk\d+/finalpage/\d{4}-\d{2}-\d{2}/[a-z0-9-]+\.pdf",
+                                row["attachPath"], flags=re.I):
+                raise ValueError("深交所公告原件地址异常")
+            identity = str(row.get("annId") or row["attachPath"])
+            if identity in identities or row["attachPath"] in paths:
+                raise ValueError("深交所公告重复，无法核对该页计数")
+            identities.add(identity)
+            paths.add(row["attachPath"])
+            items.append(NewsItem(
+                name, row["title"], "", stamp.timestamp(), SZSE_ATTACH + row["attachPath"],
+                is_official=True, date_only=stamp.time() == time.min,
+                entry_id=identity,
+            ))
+        details["window_complete"] = since is not None and len(items) == count
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        return name, [], f"{type(error).__name__}: {error}", details
+    return name, items, None, details
 
 
 def _source_coverage(name, errors, feeds_with_candidates):
@@ -34,33 +354,154 @@ def _source_coverage(name, errors, feeds_with_candidates):
     return {"name": name, "state": "取数失败", "error_kind": error_kind}
 
 
-def collect_candidates(*, sources=None, timeout=8, since=None, poll=poll_all_feeds,
+def _bounded_jobs(jobs, wall_time):
+    """Return finished results without joining a stalled DNS or HTTP worker."""
+    if not jobs:
+        return {}, set()
+    deadline = monotonic() + wall_time
+    pending, completed = Queue(), Queue()
+    started = set()
+    lock = Lock()
+    for key, job in jobs.items():
+        pending.put((key, job))
+
+    def run():
+        while True:
+            with lock:
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    return
+                try:
+                    key, job = pending.get_nowait()
+                except Empty:
+                    return
+                started.add(key)
+            try:
+                result = job(remaining)
+            except Exception as error:
+                result = error
+            completed.put((key, monotonic(), result))
+
+    # These workers only read remote material. They must not keep the collection
+    # process alive after its deadline like ThreadPoolExecutor's exit join does.
+    for _ in range(min(10, len(jobs))):
+        Thread(target=run, daemon=True).start()
+    returned = {}
+    while len(returned) < len(jobs):
+        try:
+            key, stamp, result = completed.get(timeout=max(0, deadline - monotonic()))
+        except Empty:
+            break
+        if stamp <= deadline:
+            returned[key] = result
+    with lock:
+        return returned, set(started)
+
+
+def _feed_result(name, started, timeout):
+    actual, items, error = realtime_monitor._fetch_one_feed(
+        FEEDS[name], started.timestamp(), timeout, rss_limit=None,
+    )
+    return actual, items, error, {}
+
+
+def _run_searches(selected, focus, since, started, timeout, wall_time, poll, search_public, search_focus):
+    feeds = selected.intersection(FEEDS)
+    tasks = {
+        name: partial(search_focus, name, since, started) for name in sorted(selected.intersection(focus))
+    }
+    tasks.update({name: partial(search_public, name, since, started) for name in sorted(selected.intersection(PUBLIC_SEARCHES))})
+    if poll is poll_all_feeds:
+        for name in (key for key in FEEDS if key in feeds):
+            tasks[name] = partial(_feed_result, name, started)
+    elif feeds:
+        # Preserve the injected aggregate poll contract for offline callers.
+        tasks[None] = lambda per_source: poll(sources_filter=feeds, timeout=per_source,
+                                              now_ts=started.timestamp(), include_research=True)
+    jobs = {name: lambda remaining, job=job: job(min(timeout, remaining)) for name, job in tasks.items()}
+    returned, attempted = _bounded_jobs(jobs, wall_time)
+    if None in attempted:
+        attempted.remove(None)
+        attempted.update(feeds)
+    items, errors, details = [], {}, {}
+    if None in returned:
+        feed_result = returned.pop(None)
+        if isinstance(feed_result, Exception):
+            errors.update({name: type(feed_result).__name__ for name in feeds})
+        else:
+            found, failures = feed_result
+            items.extend(found)
+            errors.update(failures)
+    elif poll is not poll_all_feeds:
+        errors.update({name: "TimeoutError" for name in attempted.intersection(feeds)})
+    for name in attempted.difference(feeds if poll is not poll_all_feeds else ()):
+        result = returned.get(name)
+        if result is None:
+            errors[name] = "TimeoutError"
+        elif isinstance(result, Exception):
+            errors[name] = type(result).__name__
+        else:
+            actual, found, error, detail = result
+            if actual != name:
+                errors[name] = "ValueError"
+                continue
+            items.extend(found)
+            details[name] = detail
+            if error:
+                errors[name] = error
+    return items, errors, details, attempted
+
+
+def collect_candidates(*, sources=None, topics=None, focus=(), timeout=4, since=None, poll=poll_all_feeds,
+                       search_public=_search_public, search_focus=_search_focus,
+                       wall_time=DEFAULT_WALL_TIME,
                        clock=lambda: datetime.now(timezone.utc)):
-    selected = sources or set(SOURCE_NAMES)
+    selected = set(SOURCE_NAMES if sources is None else sources)
+    wanted_topics = set(TOPIC_LIMITS if topics is None else topics)
+    if selected - set(SOURCE_NAMES) or not wanted_topics or wanted_topics - TOPIC_LIMITS.keys():
+        raise ValueError("未知新闻来源或主题")
+    focus_names = set(focus)
+    if len(focus_names) > 4 or any(not _FOCUS.fullmatch(name) for name in focus_names):
+        raise ValueError("定向复搜最多四只，格式为 szse_stock:六位代码 或 szse_fund:六位代码")
+    selected.update(focus_names)
+    selected = {name for name in selected if wanted_topics.intersection(_source_topics(name))}
     started_at = clock()
+    if started_at.utcoffset() is None or (since and since.utcoffset() is None):
+        raise ValueError("新闻搜集时刻须含时区")
     if since and since > started_at:
         raise ValueError("检索起点晚于本次收集时刻")
-    items, errors = poll(sources_filter=selected, timeout=timeout, now_ts=started_at.timestamp(),
-                         include_research=True)
+    if not 0 < wall_time <= DEFAULT_WALL_TIME or not timeout > 0:
+        raise ValueError("新闻取件期限须为正且不超过本地批次上限")
+    items, errors, details, attempted = _run_searches(
+        selected, focus_names, since, started_at, timeout, wall_time, poll, search_public, search_focus,
+    )
     received = clock()
+    if received.utcoffset() is None or received < started_at:
+        raise ValueError("新闻收件早于本次收集起点或缺少时区")
     rows = {}
-    invalid_feeds = set()
-    usable_feeds = set()
+    invalid = Counter()
+    usable = Counter()
+    outside = Counter()
     for item in items:
+        if item.source not in attempted:
+            continue
+        if item.source in errors:
+            invalid[item.source] += 1
+            continue
         try:
-            source = urlsplit(item.url)
+            item, original_url = _public_link(item)
             published = datetime.fromtimestamp(item.published_ts, timezone.utc) if item.publication_known else None
             updated = datetime.fromtimestamp(item.updated_ts, timezone.utc) if item.updated_ts is not None else None
             observed = updated or published
         except (OSError, ValueError, TypeError, OverflowError):
-            invalid_feeds.add(item.source)
+            invalid[item.source] += 1
             continue
-        if (source.scheme != "https" or not source.hostname or source.username or source.password
-                or not item.title.strip() or observed is None or observed > received
+        if (not is_https_source(item.url, published_source=True, direct=True)
+                or not isinstance(item.title, str) or not item.title.strip() or observed is None or observed > received
                 or published is not None and published > observed):
-            invalid_feeds.add(item.source)
+            invalid[item.source] += 1
             continue
-        usable_feeds.add(item.source)
+        usable[item.source] += 1
         clock_fields = {}
         if published and item.date_only:
             clock_fields["publication_date"] = cutoff_time(published.isoformat()).date().isoformat()
@@ -69,13 +510,17 @@ def collect_candidates(*, sources=None, timeout=8, since=None, poll=poll_all_fee
         if since:
             if item.date_only and updated is None:
                 if clock_fields["publication_date"] < cutoff_time(since.isoformat()).date().isoformat():
+                    outside[item.source] += 1
                     continue
             elif observed < since:
+                outside[item.source] += 1
                 continue
         if updated:
             clock_fields["updated_at"] = updated.isoformat()
         if item.entry_id:
             clock_fields["source_item_id"] = item.entry_id
+        if original_url:
+            clock_fields["original_feed_url"] = original_url
         identity = news_item_digest(item)
         rows[identity] = {
             "candidate_id": identity,
@@ -84,26 +529,90 @@ def collect_candidates(*, sources=None, timeout=8, since=None, poll=poll_all_fee
             "headline": item.title,
             "time_precision": "unknown" if published is None else "day" if item.date_only else "timestamp",
             "available_for_review_at": received.isoformat(),
-            "official_feed": item.is_official,
+            "official_feed": _is_linked_to_source(item),
+            "topics": list(_source_topics(item.source)),
+            "discovery_method": details.get(item.source, {}).get("method", "feed"),
             **clock_fields,
         }
-    feeds_with_candidates = {row["feed"] for row in rows.values()}
-    errors = {**{feed: "ValueError: no usable source items" for feed in invalid_feeds - usable_feeds}, **errors}
+    counts = Counter(row["feed"] for row in rows.values())
+    errors = {**{name: "ValueError: no usable source items" for name in invalid if not usable[name]}, **errors}
+    sources_found = []
+    for name in sorted(attempted):
+        source_row = _source_coverage(name, errors, counts)
+        detail = details.get(name, {})
+        spec = PUBLIC_SEARCHES.get(name)
+        if spec:
+            fallback_url, fallback_method = spec.url, spec.method
+        elif name in FEEDS:
+            fallback_url, fallback_method = FEEDS[name][2], "feed"
+        else:
+            fallback_url, fallback_method = SZSE_LIST, "ticker_query"
+        sources_found.append({
+            **source_row, "topics": list(_source_topics(name)),
+            "method": detail.get("method", fallback_method),
+            "query_url": detail.get("query_url", fallback_url),
+            "window_complete": bool(detail.get("window_complete") and name not in errors and not invalid[name]),
+            "candidate_count": counts[name], "usable_items": usable[name],
+            "outside_window": outside[name], "rejected_items": invalid[name],
+            **{key: detail[key] for key in ("response_sha256", "query_fields", "attempt_count") if key in detail},
+        })
+    coverage = {}
+    for topic, limit in TOPIC_LIMITS.items():
+        planned = sorted(name for name in set(SOURCE_NAMES) | focus_names if topic in _source_topics(name))
+        searched = [row for row in sources_found if topic in row["topics"]]
+        successful = [row for row in searched if row["state"] != "取数失败"]
+        limits = [limit]
+        if len(searched) < len(planned):
+            pending = selected - attempted
+            if any(topic in _source_topics(name) for name in pending):
+                limits.append("取件时间达到批次上限，部分已选来源尚未开始")
+            if any(name not in selected for name in planned):
+                limits.append("本轮未请求该主题的全部已配置来源")
+        if any(not row["window_complete"] for row in successful):
+            limits.append("部分来源仅返回近期列表或首屏，未证实完整覆盖起止时窗")
+        if any(row["rejected_items"] for row in searched):
+            limits.append("部分原始条目无法核实链接或发布时间")
+        coverage[topic] = {
+            "planned_sources": planned,
+            "attempted_sources": [row["name"] for row in searched],
+            "successful_sources": [row["name"] for row in successful],
+            "failed_sources": [row["name"] for row in searched if row["state"] == "取数失败"],
+            "candidate_count": sum(row["candidate_count"] for row in searched),
+            "unsearched": limits,
+        }
     return {
+        "schema_version": 2,
         "started_at": started_at.isoformat(),
         "finished_at": received.isoformat(),
-        "sources": [_source_coverage(name, errors, feeds_with_candidates) for name in sorted(selected)],
-        "candidates": list(rows.values()),
+        "since": since.isoformat() if since else None,
+        "sources": sources_found,
+        "candidates": sorted(rows.values(), key=lambda row: (
+            row.get("updated_at") or row.get("published_at") or row.get("publication_date") or "", row["candidate_id"],
+        ), reverse=True),
+        "coverage": coverage,
     }
+
+
+def _query_since(value):
+    try:
+        stamp = datetime.fromisoformat(value)
+        if stamp.utcoffset() is not None:
+            return stamp
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError("请填写带显式时区的日期和时间")
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", action="append", choices=SOURCE_NAMES)
-    parser.add_argument("--since", type=cutoff_time, help="Start time with an explicit timezone")
+    parser.add_argument("--topic", action="append", choices=tuple(TOPIC_LIMITS))
+    parser.add_argument("--focus", action="append", default=[], help="补查深市股票或ETF，例如 szse_stock:000333 或 szse_fund:159509")
+    parser.add_argument("--since", type=_query_since, help="Start time with an explicit timezone")
+    parser.add_argument("--wall-time", type=float, default=DEFAULT_WALL_TIME, help="Maximum collection time in seconds (up to 25)")
     args = parser.parse_args(argv)
     print(json.dumps(collect_candidates(
-        sources=set(args.source or ()), since=args.since,
+        sources=args.source, topics=args.topic, focus=args.focus, since=args.since, wall_time=args.wall_time,
     ), ensure_ascii=False, indent=2))
 
 

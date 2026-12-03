@@ -14,17 +14,23 @@ if __package__:
     from .gir_core.cas import read_cas_json
     from .gir_core.events import event_record_error, policy_news
     from .fund_observations import current_fund_evidence as _current_fund_evidence
-    from .news_candidates import SOURCE_NAMES
+    from .news_candidates import TOPIC_LIMITS, is_news_source_name
 else:
     import edition_research as runs
     from equity_research_page import stamp, table
     from gir_core.cas import read_cas_json
     from gir_core.events import event_record_error, policy_news
     from fund_observations import current_fund_evidence as _current_fund_evidence
-    from news_candidates import SOURCE_NAMES
+    from news_candidates import TOPIC_LIMITS, is_news_source_name
 
 
 NEWS_SOURCE_STATES = ("取得线索", "没有符合时窗的线索", "取数失败")
+NEWS_TOPIC_LABELS = {
+    "a_share": "A股", "hk_stock": "港股", "us_stock": "美股", "global_satellite": "其他海外市场",
+    "sectors": "行业和产业链", "companies": "公司公告", "funds": "基金", "rates": "利率和债券",
+    "fx": "外汇", "gold": "黄金", "commodities": "大宗商品", "macro": "宏观经济",
+    "politics": "时政和监管", "channels": "个人投资渠道",
+}
 
 
 def ready(rows, key):
@@ -87,19 +93,88 @@ def _news_source_result(source):
 def _checked_news_sources(collection):
     states = {}
     for source in collection["sources"]:
-        if (not isinstance(source, dict) or source.get("name") not in SOURCE_NAMES
+        if (not isinstance(source, dict) or not is_news_source_name(source.get("name"))
                 or source.get("state") not in NEWS_SOURCE_STATES or source["name"] in states):
             raise ValueError("编辑线索收件来源或取数状态无效")
-        states[source["name"]] = source["state"]
-    with_leads = {name for name, state in states.items() if state == "取得线索"}
-    observed_sources = set()
+        states[source["name"]] = source
+    with_leads = {name for name, source in states.items() if source["state"] == "取得线索"}
+    observed_sources = Counter()
     for lead in collection["candidates"]:
-        if not isinstance(lead, dict) or lead.get("feed") not in SOURCE_NAMES:
+        if not isinstance(lead, dict) or not is_news_source_name(lead.get("feed")):
             raise ValueError("编辑线索缺少已知来源")
-        observed_sources.add(lead["feed"])
-    if observed_sources != with_leads:
+        observed_sources[lead["feed"]] += 1
+    if set(observed_sources) != with_leads:
         raise ValueError("编辑线索与逐源取数状态不符")
-    return Counter(states.values())
+    version = collection.get("schema_version", 1)
+    if type(version) is not int or version not in (1, 2):
+        raise ValueError("编辑线索收件版本无效")
+    if version == 2:
+        _check_news_scope(collection, states, observed_sources)
+    return Counter(source["state"] for source in states.values())
+
+
+def _check_news_scope(collection, sources, observed):
+    coverage = collection.get("coverage")
+    if not isinstance(coverage, dict) or coverage.keys() != TOPIC_LIMITS.keys():
+        raise ValueError("新闻主题覆盖清单无效")
+    for name, source in sources.items():
+        topics = source.get("topics")
+        count = source.get("candidate_count")
+        if (not isinstance(topics, list) or not topics
+                or any(not isinstance(topic, str) or topic not in TOPIC_LIMITS for topic in topics)
+                or len(set(topics)) != len(topics)
+                or type(source.get("window_complete")) is not bool
+                or type(count) is not int or count != observed[name]
+                or (source["state"] == "取数失败" and source["window_complete"])):
+            raise ValueError("逐源新闻主题或计数无效")
+    if any(lead.get("topics") != sources[lead["feed"]]["topics"] for lead in collection["candidates"]):
+        raise ValueError("新闻线索主题与来源不符")
+    for topic, scope in coverage.items():
+        expected = {name for name, source in sources.items() if topic in source["topics"]}
+        failed = {name for name in expected if sources[name]["state"] == "取数失败"}
+        if not isinstance(scope, dict):
+            raise ValueError("新闻主题覆盖清单无效")
+        groups = {}
+        for label in ("planned_sources", "attempted_sources", "successful_sources", "failed_sources"):
+            names = scope.get(label)
+            if (not isinstance(names, list) or not all(is_news_source_name(name) for name in names)
+                    or len(set(names)) != len(names)):
+                raise ValueError("新闻主题来源清单无效")
+            groups[label] = set(names)
+        remainder = scope.get("unsearched")
+        count = scope.get("candidate_count")
+        if (groups["attempted_sources"] != expected or not expected <= groups["planned_sources"]
+                or groups["failed_sources"] != failed or groups["successful_sources"] != expected - failed
+                or type(count) is not int or count != sum(observed[name] for name in expected)
+                or not isinstance(remainder, list) or not remainder or not all(
+                    isinstance(line, str) and line.strip() for line in remainder
+                )):
+            raise ValueError("新闻主题结果与逐源回执不符")
+
+
+def _news_source_label(name):
+    family, _, code = name.partition(":")
+    label = {"szse_stock": "深交所股票公告", "szse_fund": "深交所基金公告"}.get(family)
+    return f"{label}（{code}）" if label else name
+
+
+def _news_scope_table(collection):
+    if collection.get("schema_version") != 2:
+        return ""
+    coverage = collection["coverage"]
+    rows = []
+    for topic, label in NEWS_TOPIC_LABELS.items():
+        scope = coverage[topic]
+        rows.append((
+            escape(label), f'{len(scope["attempted_sources"])} / {len(scope["planned_sources"])}',
+            str(len(scope["failed_sources"])), str(scope["candidate_count"]),
+            escape("。".join(scope["unsearched"]).rstrip("。") + "。"),
+        ))
+    return (
+        '<details><summary>按主题查看已经查过的范围和缺口</summary>'
+        '<p>一条线索可以关联多个主题。近期订阅和公告首页只能反映取件时可见的内容。</p>'
+        + table(("查找方向", "已查来源", "失败", "待核线索", "本轮资料边界"), rows) + "</details>"
+    )
 
 
 def render_news_receipt_coverage(root, state):
@@ -123,8 +198,9 @@ def render_news_receipt_coverage(root, state):
             f'{responded} 源返回 · {failed} 源失败 · {leads} 条待核线索</summary>'
             f'<p>采集从北京时间 {start_text} 开始，本次尝试 {len(collection["sources"])} 个来源。</p>'
             + table(("来源标识", "取数结果"), [
-                (escape(source["name"]), escape(_news_source_result(source))) for source in collection["sources"]
-            ]) + "</details>"
+                (escape(_news_source_label(source["name"])), escape(_news_source_result(source)))
+                for source in collection["sources"]
+            ]) + _news_scope_table(collection) + "</details>"
         )
     return (
         '<section class="factor-section" id="news-receipt-coverage"><h2>本期新闻线索收件</h2>'

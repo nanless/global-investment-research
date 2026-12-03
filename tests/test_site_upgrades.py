@@ -334,7 +334,7 @@ vm.runInNewContext(fs.readFileSync(process.argv[1], 'utf8'), {
         self.assertEqual((rows["idx_TOPIX"]["quote_date"], rows["idx_TOPIX"]["value"], rows["idx_TOPIX"]["change_pct"]),
                          ("2026-11-30", 3878.66, 1.66))
         self.assertIn("2026-12-01 00:52", rows["idx_TOPIX"]["quote_detail"])
-        self.assertIn("原刊记录 2026-11-27 的 3,815.20", rows["idx_TOPIX"]["quote_detail"])
+        self.assertIn("2026-11-27 曾记录 3,815.20", rows["idx_TOPIX"]["quote_detail"])
         self.assertIn("北京时间 2026-11-30 21:41:48", rows["idx_GDAXI"]["quote_detail"])
         self.assertFalse(build_site.report_corrections.read_benchmark_quote_reviews(
             ROOT, dict(state, as_of_cst="2026-11-30T22:01:01+08:00")))
@@ -1163,21 +1163,26 @@ class TestGateS7AndBundling(unittest.TestCase):
             etf = lint_site.parse_html_file("etfs.html", etfs, etf_html)
             stock_inventory = json.loads(stock.screener_json_raw)
             stock_inventory[0].update(price="999,999 元", price_source="交易所已认证")
+            stock_inventory[0]["rating_label"] = "改用上一期评级"
             stock.screener_json_raw = json.dumps(stock_inventory)
             inventory = json.loads(etf.etf_json_raw)
             row = next(item for item in inventory if item["evidence"])
             row[row["evidence"][0]["field"]] = "篡改后仍保留同一引文"
+            row["rating_status"] = "过期评级"
             etf.etf_json_raw = json.dumps(inventory)
             stock.raw_text = re.sub(
                 r'(<script id="ah-matrix-data" type="application/json">).*?(</script>)',
                 r"\g<1>[]\2", stock_html, flags=re.S,
             )
             market = json.loads((ROOT / "equity/state/market_state.json").read_text(encoding="utf-8"))
+            gold = json.loads((ROOT / "gold/data_snapshot.json").read_text(encoding="utf-8"))
             errors = []
-            lint_site._check_published_inventory(out_dir, {"screener.html": stock, "etfs.html": etf}, market, errors)
+            lint_site._check_published_inventory(out_dir, {"screener.html": stock, "etfs.html": etf}, market, gold, errors)
             self.assertTrue(any("rendered cited field" in error for error in errors), errors)
             self.assertTrue(any("A/H matrix differs" in error for error in errors), errors)
-            self.assertTrue(any("disagrees with the dated catalog" in error for error in errors), errors)
+            self.assertTrue(any("current quote or assessment" in error and "price_source" in error and "rating_label" in error
+                                for error in errors), errors)
+            self.assertTrue(any("current fund assessment rating_status" in error for error in errors), errors)
 
 
 class TestSixMarketCockpitAndOrthogonalEtfUpgrades(unittest.TestCase):

@@ -130,7 +130,8 @@ class UsSecDisclosureMetadataTests(unittest.TestCase):
             return [shock for shock in state["stock_direct_shocks"].get("MSTR", ())
                     if shock["source_id"] == record["event_id"]]
 
-        self.assertTrue(any(shock["intensity"] > 0 and not shock["vol_only"] for shock in matching(timely)))
+        self.assertTrue(any(shock["intensity"] > 0 and shock["vol_only"] and shock["haircut_pct"] == 0
+                            for shock in matching(timely)))
         self.assertFalse(matching(late))
         self.assertEqual(timely["disclosure_pending_review"], late["disclosure_pending_review"])
 

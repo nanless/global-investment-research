@@ -1096,13 +1096,13 @@ def render_rolling_scorecard(root):
             f'原清单 {len(study["scorecard"])} 条，当班回放结束于 {checked}。滚动人工账 {len(rows)} 条，'
             f'其中 {len(rows)-covered} 条未按原句与固定样本匹配。</p>'
             f'<p>以逐条可查的公开时间、观察起点和已评分终值为条件，公开事前分母为 {len(eligible)} 条，'
-            f'其中原刊标为完全兑现 {sum("✅" in r["label"] for r in eligible)} 条。其余保留原刊成绩及待核原因。</p>'
+            f'其中发布记录标为完全兑现 {sum("✅" in r["label"] for r in eligible)} 条。其余列出当时的计分与待核原因。</p>'
             '<details><summary>逐条查看首发原句、北京时间与验真结果</summary><div class="table-wrap">'
             '<table><thead><tr><th>锁定时间及市场</th><th>原判断</th><th>验真截止</th><th>首发依据</th>'
             '<th>公开时序</th><th>终值与复盘</th></tr></thead><tbody>' + "".join(parts) + '</tbody></table></div></details>'
             f'<h3>黄金刊次与终值观察组</h3><p>已核 {sum(map(len, groups.values()))} 条刊次判断，按观察日期、'
             f'市场和目标归入 {len(groups)} 组。另有 {unreviewed} 条已评分记录待核分组。各组仍可能相关，'
-            '小样本不足以推断长期命中率。</p><details><summary>查看终值组与各次原刊记录</summary><ul>'
+            '小样本不足以推断长期命中率。</p><details><summary>查看终值分组与各次发布记录</summary><ul>'
             + "".join(group_text) + '</ul></details></section>')
 
 

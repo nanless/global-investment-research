@@ -1,10 +1,19 @@
 """Regression tests for stock card prices, earnings periods and distribution eligibility."""
 
-import unittest
+from datetime import datetime
+from hashlib import sha256
+import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
 from unittest.mock import patch
 
 from scripts import screener_facts
+from scripts.edition_inventory import DIR, read_packet
+
+
+CUTOFF = "2026-12-02T18:33:00+08:00"
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class StockCardFacts(unittest.TestCase):
@@ -16,7 +25,9 @@ class StockCardFacts(unittest.TestCase):
         screener_facts.apply([card], {"us-stock:CCJ": row}, {}, "")
         self.assertEqual(card["price"], "63.97 美元")
         self.assertIn("63.80", card["price_source"])
-        self.assertEqual(card["anchor_gap_pct"], 18.5)
+        self.assertIsNone(card["anchor_gap_pct"])
+        self.assertEqual(card["rating_status"], "pending")
+        self.assertEqual(card["action_label"], "评级暂待核验")
         self.assertIsNone(card["pe_num"])
         self.assertIsNone(card["div_pct"])
         row.update(current=66, goal="2026-11-30", fiscal_pe=11)
@@ -25,10 +36,24 @@ class StockCardFacts(unittest.TestCase):
         self.assertEqual(card["research_benchmark"], "")
 
     def test_future_valuation_capture_is_withheld(self):
-        with patch.object(screener_facts.equity_valuation_check, "read_snapshot",
-                          return_value={"captured_at": "2026-11-30T20:30:00+08:00"}):
-            inputs = screener_facts.read_inputs(Path("."), "2026-11-30_1800", "2026-11-30T19:00:00+08:00")
+        with TemporaryDirectory() as directory, patch.object(
+            screener_facts.equity_valuation_check, "read_snapshot",
+            return_value={"captured_at": "2026-11-30T20:30:00+08:00"},
+        ):
+            inputs = screener_facts.read_inputs(Path(directory), "2026-11-30_1800", "2026-11-30T19:00:00+08:00")
         self.assertEqual(inputs, ({}, {}, ""))
+
+    def test_latest_retained_valuation_is_selected_only_after_its_receipt(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            folder = root / screener_facts.equity_valuation_check.DIR
+            folder.mkdir(parents=True)
+            for stamp, expected in (("18:10:00", "early"), ("18:22:00", "latest"), ("18:34:00", "late")):
+                payload = json.dumps({"captured_at": f"2026-12-02T{stamp}+08:00", "id": expected}).encode()
+                digest = sha256(payload).hexdigest()
+                (folder / f"{digest}.json").write_bytes(payload)
+                (folder / "latest.json").write_text(json.dumps({"sha256": digest}))
+            self.assertEqual(screener_facts._valuation_at(root, datetime.fromisoformat(CUTOFF))["id"], "latest")
 
     def test_midea_change_compares_ex_date_reference_and_two_actual_closes(self):
         card = dict(market="a-share", code="000333", price_num=92.58, price="92.58 元 (+0.08%)",
@@ -50,9 +75,53 @@ class StockCardFacts(unittest.TestCase):
         screener_facts.apply([card], {"us-stock:AAPL": row}, {"us-stock:AAPL": study}, "旧公告区间")
         self.assertIn("39.93 倍", card["valuation"])
         self.assertIn("2026-09-26", card["valuation"])
-        self.assertIn("233.48", card["scenario_note"])
+        self.assertEqual(card["scenario_note"], "")
         self.assertEqual(card["disclosure_window"], "")
         self.assertNotEqual(card["summary"], study["assessment"]["summary"])
+
+    def test_rating_excludes_stale_peers_and_discards_static_labels(self):
+        cards = [dict(market="a-share", code=code, sector="银行", price_num=10, price_updated_at=day,
+                      color="r", action_label="不实旧评级", dossier={"action_etf": "不实旧配售"})
+                 for code, day in (("1", "2026-12-02"), ("2", "2026-12-02"), ("3", "2026-12-02"),
+                                   ("4", "2026-12-02"), ("5", "2026-12-01"))]
+        rows = {}
+        for card, pe in zip(cards, (8, 11, 11, 14, 1)):
+            rows[f'a-share:{card["code"]}'] = dict(
+                goal="2026-12-02", current=10, currency="CNY", price_status="双源相符", fiscal_pe=pe,
+                pe_status="已按全年稀释收益复算", annual_eps={"source_url": "https://example.org/filing.pdf",
+                                                       "period_end": "2025-12-31"},
+            )
+        disclosures = {"a-share:1": {"status": "checked", "documents": [{"title": "测试公告"}]}}
+        screener_facts.apply(cards, rows, disclosures, "本班核查窗口")
+        self.assertEqual([card["rating_status"] for card in cards], ["lower", "near", "near", "higher", "pending"])
+        self.assertIn("同行 3 家", cards[0]["rating_detail"])
+        self.assertIn("检出 1 份公告", cards[0]["disclosure_summary"])
+        self.assertEqual(cards[1]["disclosure_status"], "pending")
+        self.assertNotIn("不实旧", json.dumps([card["summary"] for card in cards], ensure_ascii=False))
+        rows["a-share:4"]["pe_status"] = "按股本调整估算"
+        screener_facts.apply(cards, rows, disclosures, "本班核查窗口")
+        self.assertEqual(cards[0]["rating_status"], "pending")
+
+    def test_disclosure_availability_is_bound_to_actual_capture(self):
+        quote_cutoff = "2026-12-02T18:33:00+08:00"
+        packet = {"window_start": "2026-12-01T18:00:00+08:00", "window_end": "2026-12-02T18:00:00+08:00",
+                  "captured_at": "2026-12-02T18:33:00.000001+08:00",
+                  "rows": [{"key": "a-share:000333", "status": "checked", "documents": []}]}
+        revision = {**packet, "rows": [{"key": "a-share:000333", "status": "checked", "documents": [{"title": "补查样本"}]}]}
+
+        def receipt(folder, *, pointer):
+            return revision if pointer == "revision.json" else packet
+
+        with TemporaryDirectory() as directory, patch.object(screener_facts.edition_disclosures, "read", side_effect=receipt):
+            self.assertEqual(screener_facts.read_inputs(Path(directory), "2026-12-02_1800", quote_cutoff)[1:], ({}, ""))
+            packet["captured_at"] = "2026-12-02T18:30:00+08:00"
+            _, disclosures, window = screener_facts.read_inputs(Path(directory), "2026-12-02_1800", quote_cutoff)
+            self.assertEqual(disclosures["a-share:000333"]["documents"], [])
+            revision["captured_at"] = quote_cutoff
+            _, disclosures, _ = screener_facts.read_inputs(Path(directory), "2026-12-02_1800", quote_cutoff)
+        self.assertEqual(disclosures["a-share:000333"]["status"], "checked")
+        self.assertEqual(disclosures["a-share:000333"]["documents"][0]["title"], "补查样本")
+        self.assertIn("12-02 18:00", window)
 
     def test_dividend_filter_uses_matching_share_class_close_date_and_period(self):
         cards = [dict(market=m, code=c, price_updated_at="2026-11-30", div_pct=9.9, ah_pct=-82)
@@ -69,3 +138,47 @@ class StockCardFacts(unittest.TestCase):
             self.assertIn(period, cards[0]["div_label"])
         screener_facts.apply_distributions(cards, [dict(pair, quote_date="2026-11-27")])
         self.assertFalse(any(c["div_label"] or c["ah_pct"] is not None for c in cards))
+
+
+class FundCardFacts(unittest.TestCase):
+    def test_verified_nav_rates_only_the_latest_session(self):
+        packet = read_packet(ROOT / DIR / "2026-12-02_1800")
+        quote = next(row for row in packet["rows"] if row["code"] == "SGOV")
+        card = {**quote, "action_role": "不实旧角色", "premium_note": "不实旧溢价", "premium_status": "high_risk"}
+        inventory = {"SGOV": {**quote, "deviation_pct": 40}}
+        screener_facts.apply_fund_ratings([card], inventory, CUTOFF, gold_locked=True)
+        self.assertEqual((card["rating_status"], card["premium_status"], card["rating_day"]),
+                         ("discount", "normal", "2026-12-01"))
+        self.assertEqual(card["rating_premium_pct"], -0.01)
+        self.assertTrue(any("ishares.com" in source for source in card["rating_sources"]))
+        self.assertNotIn("不实旧", card["action_role"] + card["premium_note"])
+        for changed in ({"quote_received_at": "2026-12-02T18:33:00.000001+08:00"}, {"nav_sources": []},
+                        {"currency": "HKD"}, {"code": "TLT"}):
+            with self.subTest(changed=changed):
+                screener_facts.apply_fund_ratings([card], {"SGOV": {**quote, **changed}}, CUTOFF, gold_locked=True)
+                self.assertEqual((card["rating_status"], card["premium_status"]), ("pending", "watch"))
+                self.assertEqual(card["rating_sources"], [])
+        later = "2026-12-03T18:33:00+08:00"
+        screener_facts.apply_fund_ratings([card], inventory, later, gold_locked=True)
+        self.assertEqual((card["rating_status"], card["rating_day"]), ("pending", ""))
+
+    def test_gold_and_current_official_halt_are_separate_from_ratings(self):
+        code = "518680"
+        card = {"code": code, "asset_class": "gold", "channel": "境内场内", "premium_status": "high_risk"}
+        observation = {"day": "2026-12-02", "currency": "CNY", "close": 1.03, "nav": 1, "premium_pct": 3.0,
+                       "evidence": {"close_receipts": [], "comparison_receipts": []}}
+        with patch.object(screener_facts, "validated_premium_observation", return_value=observation):
+            screener_facts.apply_fund_ratings([card], {code: card.copy()}, CUTOFF, gold_locked=True)
+        self.assertEqual((card["rating_status"], card["execution_status"], card["premium_status"]),
+                         ("premium", "gold_locked", "high_risk"))
+        observation["close"] = 1.02
+        with patch.object(screener_facts, "validated_premium_observation", return_value=observation):
+            screener_facts.apply_fund_ratings([card], {code: card.copy()}, CUTOFF, gold_locked=True)
+        self.assertEqual(card["premium_status"], "normal")
+        source = "https://www.sse.com.cn/disclosure/announcement/general/c/c_20261202_12345678.shtml"
+        resolved = {screener_facts.fund_execution_status.SECONDARY: {"status": "suspension_recorded", "session_date": "2026-12-02",
+                                                                   "source": {"url": source}}}
+        with patch.object(screener_facts.fund_execution_status, "resolve", return_value=resolved):
+            screener_facts.apply_fund_ratings([card], {}, CUTOFF, gold_locked=False, root=ROOT)
+        self.assertEqual((card["rating_status"], card["execution_status"]), ("pending", "suspension_recorded"))
+        self.assertEqual(card["execution_source_url"], source)
