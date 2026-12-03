@@ -11,11 +11,13 @@ Covers all 5 newly engineered asset universes plus the unified orchestrator & po
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from pathlib import Path
 import re
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 from scripts import run_realtime_evaluation
 from scripts.models_v2 import (
@@ -342,6 +344,7 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
                 self.assertEqual(latest["c_reits"], reits)
             else:
                 self.assertTrue(latest["c_reits"]["hard_locked"])
+                self.assertIsNone(latest["c_reits"]["score"])
                 self.assertEqual(latest["c_reits"]["recommended_products"], [])
         commodity_channel = ch_def["channels"]["commodity_etfs"]
         if fi["edition_id"] == "2026-12-02_1800":
@@ -388,6 +391,36 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         self.assertLess(ch_low["channels"]["savings_insurance"]["score"], 25.0)
         self.assertEqual(ch_low["channels"]["savings_insurance"]["lamp"], "red")
         self.assertEqual(ch_low["channels"]["large_cds"]["lamp"], "amber")
+
+    def test_reits_scoring_requires_a_sealed_common_index_window(self) -> None:
+        from scripts import non_equity_benchmarks
+        from scripts.models_v2.cb_reit_input_evidence import reit_index_inputs
+
+        current = fixed_income_valuation.evaluate_fixed_income_panoramic(REPO_ROOT, include_backtest=False)
+        cutoff = current["layer1_sovereign_curves"]["curve_input_evidence"]["cutoff_cst"]
+        first_receipt = non_equity_benchmarks.archive(REPO_ROOT, cutoff)[0]["captured_at"]
+        before = (datetime.fromisoformat(first_receipt) - timedelta(microseconds=1)).isoformat()
+        self.assertEqual(reit_index_inputs(REPO_ROOT, before), ({}, {}, {}))
+        self.assertTrue(reit_index_inputs(REPO_ROOT, first_receipt)[2])
+        l4 = current["layer4_cb_reit_repo"]
+        index_rows = [r for r in l4["selected_cb_reit_inputs"] if r["code"] in {"932047", "932006"}]
+        if current["edition_id"] == "2026-12-02_1800":
+            self.assertEqual(l4["c_reits"]["aligned_window"]["sessions"], 150)
+            self.assertEqual(l4["c_reits"]["aligned_window"]["end"], "2026-12-01")
+            self.assertTrue(all(r["basis"] == "source_quote" and r["observed_at"] == "2026-12-01"
+                                for r in index_rows))
+        for inputs in (({}, {}, {}), (
+            {"2026-09-01": 100, "2026-12-01": 102},
+            {"2026-09-01": 100, "2026-12-01": 100},
+            {code: {"basis": "source_quote"} for code in ("932047", "932006")},
+        )):
+            with patch.object(fixed_income_valuation, "reit_index_inputs", return_value=inputs):
+                fixed = fixed_income_valuation.evaluate_fixed_income_panoramic(REPO_ROOT, include_backtest=False)
+            evidence = fixed["layer4_cb_reit_repo"]
+            self.assertIsNone(evidence["c_reits"]["implied_ann_dist_yield_pct"])
+            if not inputs[0]:
+                rows = [r for r in evidence["selected_cb_reit_inputs"] if r["code"] in {"932047", "932006"}]
+                self.assertEqual([(r["basis"], r["value"]) for r in rows], [("missing", None)] * 2)
 
     def test_p5_6_unified_orchestrator_and_portal_panel_hygiene(self) -> None:
         rep = run_realtime_evaluation.run_evaluation(REPO_ROOT, include_backtest=False)

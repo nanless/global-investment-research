@@ -6,9 +6,10 @@ from hashlib import sha256
 import math
 
 if __package__ and "." in __package__:
-    from .. import non_equity_products as products
+    from .. import non_equity_benchmarks as benchmarks, non_equity_products as products
     from ..gir_core.observations import available_by
 else:
+    import non_equity_benchmarks as benchmarks
     import non_equity_products as products
     from gir_core.observations import available_by
 
@@ -62,6 +63,37 @@ def index_input(value, observation_date, detail):
         "value": value, "basis": "index_series", "observed_at": observation_date,
         "provider": detail.get("provider"), "series_written_at": detail.get("generated_at_cst"),
     }
+
+
+def reit_index_inputs(root, cutoff):
+    """Read a paired CSI archive that had already arrived by the edition cut-off."""
+    if not cutoff:
+        return {}, {}, {}
+    try:
+        known = benchmarks.archive(root, cutoff)
+        if not known:
+            return {}, {}, {}
+        entry = known[-1]
+        manifest, _, books = benchmarks.reopen(root, entry)
+    except (OSError, TypeError, KeyError, ValueError):
+        return {}, {}, {}
+
+    series, evidence = [], {}
+    for code in ("932047", "932006"):
+        receipt = manifest["sources"].get(code, {})
+        book = books.get(code, {})
+        if not book:
+            return {}, {}, {}
+        received = receipt.get("received_at")
+        if not available_by(manifest["captured_at"], received_at=received):
+            return {}, {}, {}
+        series.append({day: row["close"] for day, row in book.items()})
+        evidence[code] = {
+            "basis": "source_quote", "received_at": received,
+            "source": receipt["url"], "original_sha256": receipt["sha256"],
+            "archive_sha256": entry["sha256"],
+        }
+    return series[0], series[1], evidence
 
 
 def disclosure_comparison(doc, value, fact, *, multiplier=1):

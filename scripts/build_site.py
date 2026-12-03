@@ -2312,10 +2312,10 @@ GLOSSARY_TERMS: tuple[dict[str, str], ...] = (
     },
     {
         "key": "reits_irr",
-        "term": "公募 REITs 分派率 vs 中债真实 IRR",
+        "term": "公募 REITs 分派率与内部收益率（IRR）",
         "cat": "债券与固收",
-        "plain": "产权类 REITs（保租房/商场）像买房收租看分派率与出租率；特许经营权类（高速/能源）到期资产无偿移交，高分派里混有本金归还。",
-        "avoid": "避坑提醒：绝不能把高速 REITs 8%–12% 的表面分派率当成高股息，必须核对中债真实内部收益率（IRR）与薄量限价挂单。",
+        "plain": "分派率只比较一定期间的每份分派与相应的价格。内部收益率按买入、持有期间的分派和离场的全部现金流折算。",
+        "avoid": "经营权项目定期核对分段收费期限、移交和清算条款。部分分派在经济上可能相当于收回买入成本。",
     },
     {
         "key": "dxy",
@@ -3681,9 +3681,9 @@ _DEFAULT_CHANNEL_BEGINNER: dict[str, dict[str, Any]] = {
         "how_it_earns": "分派来自底层物业租金或公路收费等经营现金流，受收入、费用与资本开支影响。卖出价格也会影响总回报。",
         "worst_case": "价格波动接近股票，历史回调幅度可达 10%–25%；特许经营权类若只看表面高分派不看真实 IRR，可能越分越亏总账。",
         "steps": [
-            ("1. 开通权限或选场外", "A 股证券账户线上零门槛即可开通 REITs 权限；没股票账户也可在支付宝/银行买场外 REITs 指数基金（如 028272/028273）。"),
+            ("1. 核对交易入口与费用", "场内产品核对证券账户权限、买卖价差与费用。场外指数基金核对代销入口、跟踪指数、费用层级和赎回规则。"),
             ("2. 先分清产权与经营权", "产权类核对出租率、租金和可供分配金额。经营权类按买入价格、分段现金流、收费期限和合同约定的期末处置估算内部收益率。"),
-            ("3. 分批限价控制仓位", "公募 REITs 日成交较薄，下单务必挂限价单防滑点，作为卫星仓位控制在总组合 10% 以内，不盲目跟风打新。"),
+            ("3. 估算持有成本", "比较公开分派、交易费用和可能的离场价格。场内成交较薄时，观察买卖价差和盘口挂单，估算成交成本。"),
         ],
         "picks": ["一键分散全市场：场外中证 REITs 全收益指数基金", "现金流稳健的头部保租房、核心消费商业与高收缴率 IDC 产权类 REITs"],
         "avoids": ["把高速公路 REITs 的表面高分派率当成永续高股息重仓买入", "大额市价扫单吃出滑点，或在解禁高峰盲目追高"],
@@ -4368,7 +4368,10 @@ def build_channel_detail_page(
     # Stage 1: Beginner 30-second explainer
     expl = _channel_explainer(ch)
     # Stage 2: 3-step buying guide
-    steps = _channel_steps(ch)
+    is_reits = cid == "c_reits"
+    steps = _DEFAULT_CHANNEL_BEGINNER["c_reits"]["steps"] if is_reits else _channel_steps(ch)
+    steps_title = "② 如何核对项目和现金流" if is_reits else "② 去哪买 · 怎么买三步走"
+    steps_caption = "按产品公告核查费率、收费期限和成交条件" if is_reits else "从选对 App 到下单防呆，一屏走完实操闭环"
     _step_prefix_re = re.compile(r"^(?:第\s*[1-3一二三]\s*步\s*[：:]\s*|[1-3]\s*\.\s*)")
     steps_html = "".join(
         f'<div class="ch-step-card">'
@@ -4380,6 +4383,11 @@ def build_channel_detail_page(
     )
     # Stage 3: Picks vs Avoids + FAQ
     picks, avoids = _channel_picks_avoids(ch)
+    picks_title = "③ 产品类型与常见风险" if is_reits else "③ 新手优选 vs 高危避坑对照"
+    picks_caption = "对照项目合同、资金期限和成交成本" if is_reits else "先区分省心底仓与容易踩雷的高危变体"
+    picks_label = "产品类型" if is_reits else "✅ 新手省心优选区"
+    if is_reits:
+        picks = ["覆盖多个项目的场外 REITs 指数基金", "持有租赁物业的产权类 REITs", "持有收费项目的经营权类 REITs"]
     picks_li = "".join(f"<li>{esc(p)}</li>" for p in picks)
     avoids_li = "".join(f"<li>{esc(a)}</li>" for a in avoids)
     faqs = _channel_faq(ch)
@@ -4648,18 +4656,18 @@ def build_channel_detail_page(
       </div>
 
       <div class="sec-head">
-        <h2>② 去哪买 · 怎么买三步走</h2>
-        <span class="sec-sub">从选对 App 到下单防呆，一屏走完实操闭环</span>
+        <h2>{esc(steps_title)}</h2>
+        <span class="sec-sub">{esc(steps_caption)}</span>
       </div>
       <div class="ch-steps-grid">{steps_html}</div>
 
       <div class="sec-head">
-        <h2>③ 新手优选 vs 高危避坑对照</h2>
-        <span class="sec-sub">先区分省心底仓与容易踩雷的高危变体</span>
+        <h2>{esc(picks_title)}</h2>
+        <span class="sec-sub">{esc(picks_caption)}</span>
       </div>
       <div class="ch-contrast-grid">
         <div class="ch-picks-box">
-          <strong>✅ 新手省心优选区</strong>
+          <strong>{esc(picks_label)}</strong>
           <ul>{picks_li}</ul>
         </div>
         <div class="ch-avoids-box">

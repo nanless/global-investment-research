@@ -42,7 +42,13 @@ else:  # pragma: no cover - script-dir top-level import
     import non_equity_rates as ner
     from gir_core.observations import available_by
 
-from .cb_reit_input_evidence import disclosure_comparison, index_input, quote_input, verified_product_packet
+from .cb_reit_input_evidence import (
+    disclosure_comparison,
+    index_input,
+    quote_input,
+    reit_index_inputs,
+    verified_product_packet,
+)
 from .fixed_income_factor_graph import (
     RATE_TARGETS,
     _first_not_none,
@@ -2138,23 +2144,21 @@ def evaluate_fixed_income_panoramic(
         ],
     }
 
-    # 4B. C-REITs (`idx_932047` TR & `idx_932006` Price) — LOW fix: align common dates strictly!
-    r_tr_bars = klines.get("idx_932047") or []
-    r_px_bars = klines.get("idx_932006") or []
-    r_tr_map = _bars_date_close(r_tr_bars)
-    r_px_map = _bars_date_close(r_px_bars)
-    common_reit_dates = sorted(set(r_tr_map) & set(r_px_map))
-    if len(common_reit_dates) >= 2:
+    # 4B. C-REITs. The site chart can receive later shards, while the edition uses sealed receipts.
+    r_tr_map, r_px_map, reit_sources = reit_index_inputs(root, cutoff)
+    common_reit_dates = sorted(r_tr_map.keys() & r_px_map.keys())[-150:]
+    d_first, d_last = None, None
+    tr_ret_150d, px_ret_150d, implied_dist_yield_pct = None, None, None
+    if common_reit_dates:
         d_first, d_last = common_reit_dates[0], common_reit_dates[-1]
-        total_ratio = r_tr_map[d_last] / r_tr_map[d_first]
-        price_ratio = r_px_map[d_last] / r_px_map[d_first]
-        tr_ret_150d = (total_ratio - 1.0) * 100.0
-        px_ret_150d = (price_ratio - 1.0) * 100.0
-        span_n = len(common_reit_dates) - 1
-        implied_dist_yield_pct = round((total_ratio / price_ratio - 1.0) * (252.0 / span_n) * 100.0, 2)
-    else:
-        d_first, d_last = None, None
-        tr_ret_150d, px_ret_150d, implied_dist_yield_pct = None, None, None
+        union_count = sum(d_first <= day <= d_last for day in r_tr_map.keys() | r_px_map.keys())
+        if len(common_reit_dates) == union_count == 150:
+            total_ratio = r_tr_map[d_last] / r_tr_map[d_first]
+            price_ratio = r_px_map[d_last] / r_px_map[d_first]
+            tr_ret_150d = (total_ratio - 1.0) * 100.0
+            px_ret_150d = (price_ratio - 1.0) * 100.0
+            days_elapsed = (date.fromisoformat(d_last) - date.fromisoformat(d_first)).days
+            implied_dist_yield_pct = round((total_ratio / price_ratio - 1.0) * (365.0 / days_elapsed) * 100.0, 2)
     reit_emp_csi300 = _empirical_beta_corr(r_tr_map, _bars_date_close(csi300_bars))
     reit_emp_cn10y = _empirical_beta_corr(r_tr_map, hist_series_map["CN10Y"], driver_is_rate=True)
 
@@ -2267,10 +2271,16 @@ def evaluate_fixed_income_panoramic(
     selected_cb_reit_inputs = [
         {"code": "000832", "role": "calculation", "field": "转债指数收盘", "unit": "点",
          **index_input(cb_idx_close, str(cb_bars[-1][0])[:10] if cb_bars else None, index_details.get("idx_sh000832", {}))},
-        {"code": "932047", "role": "calculation", "field": "REITs 全收益指数共同观察日收盘", "unit": "点",
-         **index_input(r_tr_map[d_last] if d_last else 929.94, d_last, index_details.get("idx_932047", {}))},
-        {"code": "932006", "role": "calculation", "field": "REITs 价格指数共同观察日收盘", "unit": "点",
-         **index_input(r_px_map[d_last] if d_last else 679.04, d_last, index_details.get("idx_932006", {}))},
+        *[
+            {"code": code, "role": "calculation", "field": label, "unit": "点", **(
+                {"value": values[d_last], "observed_at": d_last, **reit_sources[code]}
+                if d_last else {"value": None, "basis": "missing"}
+            )}
+            for code, label, values in (
+                ("932047", "REITs 全收益指数共同观察日收盘", r_tr_map),
+                ("932006", "REITs 价格指数共同观察日收盘", r_px_map),
+            )
+        ],
         *[
             {"code": symbol[2:], "role": "calculation" if symbol == "sh688300" else "comparison",
              "field": label, "unit": unit,

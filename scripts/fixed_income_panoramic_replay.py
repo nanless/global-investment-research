@@ -10,11 +10,12 @@ import re
 
 if __package__:
     from . import freeze_research_inputs as freeze, panoramic_archive as archive
-    from . import non_equity_credit as credit, non_equity_rates as rates
+    from . import non_equity_benchmarks as benchmarks, non_equity_credit as credit, non_equity_rates as rates
     from .models_v2.fixed_income_valuation import evaluate_fixed_income_panoramic
 else:
     import freeze_research_inputs as freeze
     import panoramic_archive as archive
+    import non_equity_benchmarks as benchmarks
     import non_equity_credit as credit
     import non_equity_rates as rates
     from models_v2.fixed_income_valuation import evaluate_fixed_income_panoramic
@@ -46,7 +47,7 @@ def _audited_model(root, *, expected=None):
 
 def _read_audited_file(closure, relative):
     path = closure.root / relative
-    if path.suffix == ".gz" and relative.parent == rates.DIR / "raw":
+    if path.suffix == ".gz" and relative.parent in {rates.DIR / "raw", benchmarks.DIR / "raw"}:
         if freeze.digest(gzip.decompress(closure.bytes(path))) != path.stem:
             raise ValueError(f"固收模型压缩原件摘要不符 {relative}")
         return None

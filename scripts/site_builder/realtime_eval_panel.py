@@ -196,7 +196,8 @@ def _render_card_coverage(family, evidence):
         )
     if family == "cb_reits" and rows:
         names = {"model_constant": "模型固定值", "source_quote": "行情源原件",
-                 "quote_unverified": "原件或收件待核", "index_series": "指数日线分片", "channel_text": "渠道资料"}
+                 "quote_unverified": "原件或收件待核", "index_series": "指数日线分片", "channel_text": "渠道资料",
+                 "missing": "共同指数观察待核"}
         providers = {"csindex_perf": "中证指数", "tencent_newfqkline": "腾讯行情"}
         entries = []
         for row in rows:
@@ -213,9 +214,9 @@ def _render_card_coverage(family, evidence):
             description = names[row["basis"]]
             if row.get("provider") in providers:
                 description += f' · {providers[row["provider"]]}'
-            entries.append((_esc(f'{row["code"]} {row["field"]}'), _esc(role),
-                            _esc(f'{row["value"]:g} {row["unit"]}'), _esc(description),
-                            _esc("；".join(dates) or "待核"), cite))
+            value = f'{row["value"]:g} {row["unit"]}' if row["value"] is not None else "待核"
+            entries.append((_esc(f'{row["code"]} {row["field"]}'), _esc(role), _esc(value),
+                            _esc(description), _esc("；".join(dates) or "待核"), cite))
         return table(("字段", "用途", "取值", "依据", "时间（北京）", "原址"), entries)
     if family in {"precious", "commodities"} and rows:
         identities = {"exchange": "交易所品种", "vendor_spot": "分发商现货", "continuous_proxy": "连续期货"}

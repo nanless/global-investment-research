@@ -342,6 +342,12 @@ class ChartA2AndGoldHtmlTests(unittest.TestCase):
                      "508001_20250606_LBE8.pdf", "剩余财产按份额比例分配",
                      "0.7985 元", "0.8396 元", "14.13%", "2.25%"):
             self.assertIn(term, reits_note)
+        from build_site import build_channel_detail_page
+        reits = next(item for item in result["channels"] if item["id"] == "c_reits")
+        reits_page = build_channel_detail_page(reits, result["channels"], result)
+        for old_term in ("新手省心优选区", "买首批4只", "必看中债真实", "特许经营权 REITs 到期归零"):
+            self.assertNotIn(old_term, reits_page)
+        self.assertIn("产品类型与常见风险", reits_page)
         old = '<a href="https://www.zjky.cn/investor/announcement/a.html">公司公告</a>'
         self.assertNotIn("zjky.cn", correct_report_html("gold-2026-11-28-1800", old))
         self.assertEqual(correct_report_html("gold-2026-11-28-0730", old), old)

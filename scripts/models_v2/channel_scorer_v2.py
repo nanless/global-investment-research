@@ -465,7 +465,7 @@ def evaluate_all_12_channels(
     def _finalize_channel(
         cid: str,
         *,
-        score: float,
+        score: float | None,
         eligible: bool = True,
         hard_locked: bool = False,
         recommended_products: list[dict[str, Any]],
@@ -479,8 +479,8 @@ def evaluate_all_12_channels(
             recommended_products, gold_locked=gold_locked, blocked_codes=gold_blocked_codes
         )
         all_blocked = list(extra_blocked or []) + gold_blocked
-        final_score = round(_clamp(score), 1)
-        lamp = _score_to_lamp(final_score, hard_locked=hard_locked or (not eligible))
+        final_score = round(_clamp(score), 1) if score is not None else None
+        lamp = "red" if final_score is None else _score_to_lamp(final_score, hard_locked=hard_locked or (not eligible))
         return {
             "channel_id": cid,
             "role_tier": CHANNEL_ROLE_TIERS[cid],
@@ -1094,23 +1094,22 @@ def evaluate_all_12_channels(
     # -----------------------------------------------------------------------
     creit = l4["c_reits"]
     index_distribution_proxy = creit["implied_ann_dist_yield_pct"]
-    market_adjustment = 0.0
-    reit_summary = "全收益与价格指数缺少共同观察，分派贡献待核。"
+    score_creit = None
+    reit_summary = "两只指数缺少完整的 150 日共同观察，分派贡献待核。"
     if index_distribution_proxy is not None:
         market_adjustment = 6.0 * max(-1.5, min(2.0, (index_distribution_proxy - (cn10y + 3.5)) / 2.0))
+        thin_liq_pen = 6.0 if creit["route_to_otc_index_funds"] else 0.0
+        score_creit = 56.0 + market_adjustment + 0.45 * ch_deltas["c_reits"] - thin_liq_pen
+        window = creit["aligned_window"]
         reit_summary = (
-            f"全收益与价格指数之比在共同观察窗的年化变化为 {index_distribution_proxy:.2f}%。"
+            f"{window['start']} 至 {window['end']}，全收益与价格指数之比的年化变化为 {index_distribution_proxy:.2f}%。"
             "具体持有回报按买入价、实际分派和离场价格另算。"
         )
-    thin_liq_pen = 6.0 if creit["route_to_otc_index_funds"] else 0.0
-    score_creit = _clamp(56.0 + market_adjustment + 0.45 * ch_deltas["c_reits"] - thin_liq_pen)
     channels_out["c_reits"] = _finalize_channel(
         "c_reits",
         score=score_creit,
         hard_locked=index_distribution_proxy is None,
-        recommended_products=[
-            {"code": "028272/028251/028277/028270", "name": "跟踪中证REITs全收益指数的场外基金对照", "status": "retail_default"},
-        ] if index_distribution_proxy is not None else [],
+        recommended_products=[],
         extra_blocked=[
             {"code": "508605_OFFICE", "name": "基本面承压/IPO破发商办类REITs", "blocked_reason": "空置率与租金下行导致风险溢价要求超400bp"},
         ],
