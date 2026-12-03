@@ -14,14 +14,13 @@ Three-Layer Institutional Engine (zero third-party runtime dependencies; strictl
   Layer B: ALL 17 Non-US & Global Equity ETFs (10 Onshore QDII: `513800`, `513520`, `159561`,
            `513030`, `513080`, `513310`, `520830`, `520580`, `164824`, `159687` + 5 US Offshore:
            `VGK`, `VWO`, `IEMG`, `VXUS`, `VT` + 2 Irish UCITS: `VWRA`, `SWDA`):
-           - Exact Look-Through Country Weight Matrix W_etf (fixing `520580` to IN 45% + ID 22%
+           - Scenario country weights W_etf (setting `520580` to IN 45% + ID 22%
              + MY 18% + TH 15%, ZERO TW/KR/JP; differentiating `VWO` ex-KR vs `IEMG` ~12% KR;
              differentiating `513800` TOPIX vs `513520` N225; `159561` 0.60% vs `513030` 1.00%;
              `513310` 50/50 CN/KR semi; `520830` 1.77% dual-layer + Regime B oil beta; `164824`
              1.95% FOF + optional LOF consultation scenario; `VWRA`/`SWDA` 0% US estate tax vs
              US-domiciled `$60k` US estate-tax cliff).
-           - Lag-1 Synchronous Fair-iNAV + `short_term_signals.sync_inav_tar_signal()` for
-             asynchronous EU QDIIs (`159561`, `513030`, `513080`) & cross-border wrappers.
+           - Same-session official NAV comparison and separate proxy scenarios for cross-border wrappers.
            - Direct (0.60) vs Look-Through Covariance (0.40) blended 5d & 20d Risk Cones.
            - QDII premium caution and a separate LOF consultation scenario.
   Layer C: Strictly Causal Walk-Forward Conformal Backtest across ALL 9 Non-US Indices on stitched
@@ -31,7 +30,7 @@ Three-Layer Institutional Engine (zero third-party runtime dependencies; strictl
 from __future__ import annotations
 
 import bisect
-from datetime import date
+from datetime import date, timedelta
 import json
 import math
 from pathlib import Path
@@ -65,7 +64,7 @@ else:  # pragma: no cover - script-dir top-level import
         satellite_cash_shard,
         stitch_challenger_and_core_bars,
     )
-from . import risk_cones, scoring, short_term_signals
+from . import risk_cones, scoring
 from .global_satellite_factors import (
     REGIONAL_FACTOR_NODES,
     SATELLITE_REGIONS,
@@ -1560,21 +1559,10 @@ def _compute_sync_inav_and_tar(
     core_series: dict[str, Any],
     nav_meta: dict[str, Any],
     calendar_overrides: list[dict] | None = None,
+    *,
+    expected_session: str | None = None,
 ) -> dict[str, Any]:
-    """Compute Synchronous Fair-iNAV and `sync_inav_tar_signal` for onshore QDII wrappers.
-
-    C3 Guarantees:
-      1. For `eff_lag == 1` (EU/US/IN markets closing AFTER 15:00 CST), looks up STRICTLY PRIOR
-         calendar date (`bisect_left(dates, dt) - 1`) — invariant whether `dt` intraday bar is
-         present or absent in `core.json` (zero double-lag!) — paired with matching prior-close FX.
-      2. NEVER uses `cmd_OIL` as a 1:1 Fair-iNAV proxy for Saudi `520830`; degrades cleanly to
-         `static_nav_stale_pending` whenever neither `idx_TASI` nor `etf_02830` is present.
-      3. Multi-country baskets (`159687`, `520580`) build a weighted multi-sleeve composite proxy
-         and compute empirical 5d tracking `R^2`; when coverage < 0.70 or `R^2 < 0.75`, marks
-         `proxy_quality="low_confidence"` and disables TAR regression & discount cushion.
-      4. Local price series require their actual currency conversion. A missing local
-         FX leg leaves that portion of the fund's proxy unavailable.
-    """
+    """Compare dated official observations and estimate an independent, non-executable proxy scenario."""
     code = spec["code"]
     evidence = {
         "close_receipts": nav_meta.get("price_receipts", []),
@@ -1585,26 +1573,28 @@ def _compute_sync_inav_and_tar(
         "latest_official_reference": nav_meta.get("latest_official_reference"),
         "indicative_iopv": nav_meta.get("indicative_iopv"),
     }
+    same_day = bool(nav_meta.get("close_date") and nav_meta["close_date"] == nav_meta.get("nav_date"))
+    day_is_current = expected_session is None or nav_meta.get("close_date") == expected_session
+    verified_comparison = same_day and day_is_current and evidence["close_receipts"] and evidence["nav_receipts"]
     is_onshore = spec["channel"] == "境内QDII"
     if not is_onshore:
         nav, close = nav_meta.get("nav_live"), nav_meta.get("close")
-        same_day = bool(nav_meta.get("close_date") and nav_meta["close_date"] == nav_meta.get("nav_date"))
-        available = same_day and positive(nav) and positive(close)
+        available = verified_comparison and positive(nav) and positive(close)
         deviation = round(100 * (close / nav - 1), 4) if available else None
         return {
             **evidence,
             "code": code, "method": "offshore_market_nav_direct" if available else "nav_unavailable",
             "proxy_quality": "high_confidence" if available else "unavailable",
             "nav_pending": not available, "nav_anchor_date": nav_meta.get("nav_date"),
-            "live_premium_pct": deviation, "sync_premium_pct": deviation,
-            "fair_inav": nav if available else None, "tar_signal": None,
+            "live_premium_pct": deviation, "sync_premium_pct": None,
+            "same_day_official_nav": nav if available else None, "fair_inav": None, "tar_signal": None,
         }
 
     close_live = nav_meta.get("close")
     if close_live is None and etf_bars:
         close_live = safe_float(etf_bars[-1][4])
-    nav_live = nav_meta.get("nav_live")
-    dev_live = nav_meta.get("deviation_pct_live")
+    nav_live = nav_meta.get("nav_live") if verified_comparison else None
+    dev_live = (100 * (close_live / nav_live - 1)) if positive(nav_live) and positive(close_live) else None
     nav_anchor = nav_meta.get("nav_fallback")
     nav_date = nav_meta.get("nav_date")
 
@@ -1621,7 +1611,7 @@ def _compute_sync_inav_and_tar(
 
     etf_map = _to_map(etf_bars)
     etf_dates = sorted(etf_map.keys())
-    last_dt = etf_dates[-1] if etf_dates else nav_meta.get("close_date")
+    last_dt = nav_meta.get("close_date") if close_live == nav_meta.get("close") else etf_dates[-1] if etf_dates else None
 
     # C3 Guard: Saudi 520830 without live TASI / 02830.HK benchmark -> NEVER fabricate oil Fair-iNAV!
     if code == "520830" and dev_live is None and ("idx_TASI" not in core_series and "etf_02830" not in core_series):
@@ -1660,7 +1650,6 @@ def _compute_sync_inav_and_tar(
     usdcny_dates = sorted(usdcny_map.keys())
     eurusd_dates = sorted(eurusd_map.keys())
     usdjpy_dates = sorted(usdjpy_map.keys())
-    star_dates = sorted(star_map.keys())
 
     def _lookup(dates: list[str], mp: dict[str, float], dt: str, *, lag: int = 0,
                 max_age_days: int | None = None) -> float | None:
@@ -1680,14 +1669,38 @@ def _compute_sync_inav_and_tar(
             return None
         return mp[point]
 
-    def _intraday(key, day):
+    def _intraday(key, day, market=None):
         cutoff = dated_stamp(day + "T15:00:00+08:00")
         points = []
         for item in (core_series.get(key) or {}).get("intraday_observations") or []:
             at, received = dated_stamp(item.get("observed_at")), dated_stamp(item.get("received_at"))
-            if at and received and at.astimezone(cutoff.tzinfo).date() == cutoff.date() and at <= received <= cutoff and positive(item.get("value")):
-                points.append((at, item["value"]))
+            if not (at and received and at.astimezone(cutoff.tzinfo).date() == cutoff.date()
+                    and at <= received <= cutoff and positive(item.get("value"))):
+                continue
+            if market:
+                observed_day, phase, issue = snapshot_quote_timing(
+                    {"as_of": at.isoformat(), "quote_date": day, "quote_status": "盘中", "value": item["value"]},
+                    market, cutoff.isoformat(), calendar_overrides,
+                )
+                if issue or observed_day != day or phase != "盘中":
+                    continue
+            points.append((at, item["value"]))
         return max(points)[1] if points else None
+
+    def _cash_index(symbol, values, day, *, nav_anchor=False):
+        market = SATELLITE_CASH_MARKETS.get(symbol)
+        if not market:
+            return None
+        declared_day = date.fromisoformat(day)
+        clock = day if nav_anchor else day + "T15:00:00+08:00"
+        if (market == "hk-stock" and not nav_anchor and not closing_quote_available(day, market, clock, calendar_overrides)
+                and (intraday := _intraday(symbol, day, market)) is not None):
+            return intraday
+        for delta in range(8):
+            candidate = (declared_day - timedelta(days=delta)).isoformat()
+            if closing_quote_available(candidate, market, clock, calendar_overrides):
+                return values.get(candidate)
+        return None
 
     def _fx_to_cny(dt: str, *, mode: str | None = None) -> float | None:
         m = mode or fx_mode
@@ -1712,49 +1725,36 @@ def _compute_sync_inav_and_tar(
         return uc if m == "usd_cny" else None
 
     # Build either single-index synchronous proxy OR weighted multi-sleeve composite proxy
-    sleeve_maps: list[tuple[str, float, list[str], dict[str, float], int, str]] = []
+    sleeve_maps: list[tuple[str, float, str, dict[str, float], str]] = []
     unmapped = []
     if fx_mode == "multi_sleeve":
-        sleeve_defs: dict[str, tuple[str, int, str]] = {
-            "JP": ("idx_TOPIX", 0, "jpy_cny"),
-            "TW": ("idx_TWII", 0, "twd_cny"),
-            "CN": ("idx_sh000300", 0, "cny"),
-            "HK": ("idx_hkHSI", 0, "hk_cny"),
-            "KR": ("idx_KS11", 0, "krw_cny"),
-            "IN": ("idx_NSEI", 1, "inr_cny"),  # NSE closes after the mainland ETF.
-            "DE": ("idx_GDAXI", 1, "eur_cny"),
-            "FR": ("idx_FCHI", 1, "eur_cny"),
+        sleeve_defs: dict[str, tuple[str, str]] = {
+            "JP": ("idx_TOPIX", "jpy_cny"), "TW": ("idx_TWII", "twd_cny"),
+            "CN": ("idx_sh000300", "cny"), "HK": ("idx_hkHSI", "hk_cny"),
+            "KR": ("idx_KS11", "krw_cny"), "IN": ("idx_NSEI", "inr_cny"),
+            "DE": ("idx_GDAXI", "eur_cny"), "FR": ("idx_FCHI", "eur_cny"),
         }
         for ctry, w in (spec.get("country_weights") or {}).items():
             if w <= 0:
                 continue
             if ctry in sleeve_defs:
-                skid, slag, sfx = sleeve_defs[ctry]
+                skid, sfx = sleeve_defs[ctry]
                 smap = _to_map((core_series.get(skid) or {}).get("bars") or [])
-                sleeve_maps.append((ctry, float(w), sorted(smap), smap, slag, sfx))
+                sleeve_maps.append((ctry, float(w), skid, smap, sfx))
             else:
                 unmapped.append(f"{ctry}:benchmark")
         idx_map: dict[str, float] = {}
-        idx_dates: list[str] = []
     else:
         idx_map = _to_map((core_series.get(proxy_kid) or {}).get("bars") or [])
-        idx_dates = sorted(idx_map.keys())
 
-    def _sync_proxy_snapshot(dt: str, *, lag_override: int | None = None):
+    def _sync_proxy_snapshot(dt: str, *, nav_anchor=False):
         if fx_mode == "multi_sleeve":
             # Weighted geometric composite index (strictly scale-invariant across different index levels!)
             log_sum = 0.0
             w_tot = 0.0
             missing = list(unmapped)
-            for sleeve, w, sdts, smap, slag, sfx in sleeve_maps:
-                elag = slag if lag_override is None else lag_override
-                if sfx == "hk_cny":
-                    hk_day = closing_quote_available(dt, "hk-stock", dt + "T15:00:00+08:00", calendar_overrides)
-                    trading_day = closing_quote_available(dt, "hk-stock", dt, calendar_overrides)
-                    intraday = _intraday("idx_hkHSI", dt) if trading_day else None
-                    iv = intraday or _lookup(sdts, smap, dt, lag=0 if hk_day else 1)
-                else:
-                    iv = _lookup(sdts, smap, dt, lag=elag)
+            for sleeve, w, symbol, smap, sfx in sleeve_maps:
+                iv = _cash_index(symbol, smap, dt, nav_anchor=nav_anchor)
                 if iv is None or iv <= 0:
                     missing.append(f"{sleeve}:benchmark")
                     continue
@@ -1766,8 +1766,7 @@ def _compute_sync_inav_and_tar(
                 w_tot += w
             return (math.exp(log_sum / w_tot) if w_tot >= 0.70 else None, w_tot, missing)
 
-        eff_lag = lag_k if lag_override is None else lag_override
-        iv = _lookup(idx_dates, idx_map, dt, lag=eff_lag)
+        iv = _cash_index(proxy_kid, idx_map, dt, nav_anchor=nav_anchor)
         fx = _fx_to_cny(dt)
         missing = []
         if iv is None:
@@ -1775,7 +1774,7 @@ def _compute_sync_inav_and_tar(
         if fx is None:
             missing.append(f"{local_fx_keys.get(fx_mode, fx_mode)}:fx")
         if fx_mode == "cn_kr_blend":
-            sv = _lookup(star_dates, star_map, dt, lag=0)
+            sv = _cash_index("idx_sh000688", star_map, dt, nav_anchor=nav_anchor)
             if sv is None:
                 missing.append("idx_sh000688:benchmark")
             if not missing:
@@ -1788,7 +1787,7 @@ def _compute_sync_inav_and_tar(
         _sync_proxy_snapshot(last_dt) if last_dt else (None, 0.0, ["fund:close"])
     )
     p_nav, anchor_coverage, missing_anchor = (
-        _sync_proxy_snapshot(nav_date, lag_override=0) if nav_date else (None, 0.0, [])
+        _sync_proxy_snapshot(nav_date, nav_anchor=True) if nav_date else (None, 0.0, [])
     )
 
     # Empirical 5d return R^2 check across trailing 60 bars (prevents low-confidence proxy TAR/discount!)
@@ -1811,76 +1810,40 @@ def _compute_sync_inav_and_tar(
             corr = num / (de * dp)
             proxy_r2 = round(max(0.0, corr * corr) if corr > 0 else 0.0, 3)
 
-    verified_anchor = evidence["nav_anchor_source"] == "official_dated_nav" and nav_meta.get("close_date") == last_dt
-    is_high_conf = bool(
-        dev_live is not None
-        or (verified_anchor and proxy_coverage >= 0.999 and anchor_coverage >= 0.999
-            and proxy_r2 is not None and proxy_r2 >= 0.75)
-    )
-    proxy_quality = (
-        "live_same_day_nav"
-        if dev_live is not None
-        else ("high_confidence" if is_high_conf else "low_confidence")
-    )
-
-    fair_inav: float | None = nav_live
-    sync_prem_pct: float | None = dev_live
-    scenario_pct = None
-    method = "live_same_day_nav"
-    nav_pending = dev_live is None
-    if nav_pending:
-        method = "nav_unavailable"
-
-    if dev_live is None and close_live is not None and nav_anchor is not None and nav_date and last_dt:
-        if p_nav and p_now and p_nav > 0 and is_high_conf:
-            fair_inav = round(nav_anchor * (p_now / p_nav), 4)
-            sync_prem_pct = round((close_live / fair_inav - 1.0) * 100.0, 2)
-            nav_pending = False
-            method = f"lag{lag_k}_sync_fair_inav_from_{nav_date}"
-        elif p_nav and p_now and p_nav > 0 and missing_anchor == missing_now:
-            fair_inav = round(nav_anchor * (p_now / p_nav), 4)
-            scenario_pct = round((close_live / fair_inav - 1.0) * 100.0, 2)
-            method = f"low_confidence_multi_sleeve_est_from_{nav_date}"
-            nav_pending = True
-        else:
-            fair_inav = None
-            sync_prem_pct = None
-            method = "static_nav_stale_pending"
-            nav_pending = True
-
-    # Run TAR regression ONLY when proxy is high-confidence (never on low-R^2 incomplete proxies!)
-    tar_out: dict[str, Any] | None = None
-    if is_high_conf and len(aligned_pairs) >= 12 and fair_inav is not None and fair_inav > 0:
-        etf_seq = [p[0] for p in aligned_pairs]
-        proxy_seq = [p[1] for p in aligned_pairs]
-        if proxy_seq[-1] > 0:
-            scale = fair_inav / proxy_seq[-1]
-            nav_seq = [p * scale for p in proxy_seq]
-            try:
-                tar_out = short_term_signals.sync_inav_tar_signal(
-                    etf_seq, nav_seq, proxy_seq, tx_cost_bps=22.0
-                )
-            except ValueError:
-                tar_out = None
+    reference = evidence["latest_official_reference"] or {}
+    has_official_anchor = (evidence["nav_anchor_source"] == "official_prior_nav_reference" and reference.get("sources")
+                           and (reference.get("day"), reference.get("value"), reference.get("currency")) == (nav_date, nav_anchor, "CNY"))
+    scenario_inav, scenario_pct = None, None
+    method = "live_same_day_nav" if dev_live is not None else "nav_unavailable"
+    if (dev_live is None and has_official_anchor and not missing_now and not missing_anchor
+            and proxy_coverage >= 0.999 and anchor_coverage >= 0.999 and positive(p_nav) and positive(p_now)
+            and positive(nav_anchor) and positive(close_live) and nav_date and last_dt
+            and (expected_session is None or last_dt == expected_session)
+            and 0 < (date.fromisoformat(last_dt) - date.fromisoformat(nav_date)).days <= 7):
+        scenario_inav = nav_anchor * (p_now / p_nav)
+        scenario_pct = round((close_live / scenario_inav - 1.0) * 100.0, 2)
+        method = "official_prior_nav_proxy_scenario"
 
     return {
         **evidence,
         "code": code,
         "method": method,
         "scenario_premium_pct": scenario_pct,
-        "proxy_quality": proxy_quality if fair_inav is not None else "unavailable",
-        "nav_pending": nav_pending,
+        "scenario_inav": round(scenario_inav, 4) if scenario_inav is not None else None,
+        "proxy_quality": "live_same_day_nav" if dev_live is not None else "scenario" if scenario_inav is not None else "unavailable",
+        "nav_pending": dev_live is None,
         "proxy_coverage": round(proxy_coverage, 3),
         "proxy_missing_legs": missing_now,
         "proxy_r2": proxy_r2,
         "async_lag_sessions": lag_k,
         "nav_anchor_date": nav_date,
         "nav_anchor": nav_anchor,
-        "clock_basis": "收盘截点为北京时间15:00，港股优先采用当日已收盘或已取回的实时报价，外汇缺同期报价时回看最近四天的前序收盘。",
-        "fair_inav": round(fair_inav, 4) if fair_inav is not None else None,
+        "clock_basis": "北京时间15:00与底层当地收盘分开。仅采用该时点前已完成的底层交易日或已收到的港股盘中报价，外汇缺同期报价时回看四天内的前序收盘。",
+        "same_day_official_nav": nav_live,
+        "fair_inav": None,
         "live_premium_pct": round(dev_live, 2) if dev_live is not None else None,
-        "sync_premium_pct": round(sync_prem_pct, 2) if sync_prem_pct is not None else None,
-        "tar_signal": tar_out,
+        "sync_premium_pct": None,
+        "tar_signal": None,
     }
 
 
@@ -2260,10 +2223,7 @@ def evaluate_global_satellites_panoramic(
                     }
                 )
 
-    # Synthetic Saudi Benchmark (`idx_TASI` fallback from `etf_520830` when absent from `core.json`)
-    # Full schema parity with the 9 canonical indices (L1)!
-    tasi_bars = (core_series.get("idx_TASI") or {}).get("bars") or (cb_series.get("etf_520830") or {}).get("bars") or []
-    tasi_is_proxy = "idx_TASI" not in core_series
+    tasi_bars = (core_series.get("idx_TASI") or {}).get("bars") or []
     tasi_stats = _compute_realized_stats(tasi_bars)
     tasi_val = _compute_bespoke_index_valuation("TASI", tasi_stats, fundamentals)
     tasi_betas = resolve_index_betas("TASI", regime_switches)
@@ -2277,12 +2237,14 @@ def evaluate_global_satellites_panoramic(
         "kline_id": "idx_TASI",
         "region": "sa",
         "region_zh": "沙特",
-        "name": "沙特全指TASI（520830合成追踪）" if tasi_is_proxy else "沙特全指TASI",
-        "currency": "CNY" if tasi_is_proxy else "SAR",
-        "price_basis": "CNY_etf_proxy" if tasi_is_proxy else "SAR_price",
+        "name": "沙特全指TASI",
+        "currency": "SAR",
+        "price_basis": "SAR_price" if tasi_bars else "unavailable",
         "bars_stitched": len(tasi_bars),
-        "is_synthetic_proxy": tasi_is_proxy,
-        "proxy_source": "etf_520830" if tasi_is_proxy else "idx_TASI",
+        "is_synthetic_proxy": False,
+        "related_exchange_fund": "520830",
+        "direction_forecast_status": "pending_out_of_sample_validation",
+        "risk_forecast_status": "modelled" if tasi_cone5_raw or tasi_cone20_raw else "pending_history",
         "saudi_oil_regime": regime_switches["saudi_oil_regime"],
         "as_of_date": tasi_stats["as_of_date"],
         "close": tasi_stats["close"],
@@ -2475,26 +2437,13 @@ def evaluate_global_satellites_panoramic(
                 if REGIONAL_FACTOR_NODES[nid].region == "kr":
                     del etf_betas[nid]
 
-        # 3. Synchronous Fair-iNAV + TAR Arbitrage + Universal QDII Friction Gate
-        inav_pack = _compute_sync_inav_and_tar(spec, etf_bars, core_series, nav_meta, market_state.get("calendar_overrides"))
-        proxy_quality = str(inav_pack.get("proxy_quality") or "high_confidence")
+        # Compare the listing's latest session. Proxy scenarios never enter execution fields.
+        horizon = dated_stamp(as_of)
+        session = latest_fund_session(listing_markets[spec["channel"]], horizon, calendar_overrides or []) if horizon else None
+        inav_pack = _compute_sync_inav_and_tar(spec, etf_bars, core_series, nav_meta, calendar_overrides,
+                                               expected_session=session or "")
         nav_pending = bool(inav_pack.get("nav_pending"))
-        live_prem = inav_pack.get("live_premium_pct")
-        sync_prem = inav_pack.get("sync_premium_pct")
-        eff_prem: float | None = (
-            float(live_prem)
-            if live_prem is not None
-            else (float(sync_prem) if sync_prem is not None else None)
-        )
-        if spec["delisting_proposal"]:
-            horizon = dated_stamp(as_of)
-            session = latest_fund_session("a-share", horizon, market_state.get("calendar_overrides") or []) if horizon else None
-            actual_same_day = (session is not None and inav_pack.get("close_date") == session
-                               and inav_pack.get("nav_anchor_date") == session
-                               and inav_pack.get("close_receipts") and inav_pack.get("nav_receipts"))
-            eff_prem = nav_meta.get("deviation_pct_live") if actual_same_day else None
-        tar_sig = inav_pack.get("tar_signal") or {}
-        tar_rev = abs(min(0.0, float(tar_sig.get("expected_1d_reversion_pct") or 0.0)))
+        eff_prem = inav_pack.get("live_premium_pct")
 
         direct_shocks: list[dict[str, Any]] = []
         # M1: CNY-only appreciation translation drag strictly isolated to `channel == "境内QDII"`
@@ -2544,64 +2493,22 @@ def evaluate_global_satellites_panoramic(
                 }
             )
 
-        # Universal Onshore QDII Friction Gate (symmetric across 513520 & 513310; respects proxy_quality!)
+        # An official same-date price gap can flag execution risk without assigning return direction.
         high_risk_blocked = False
         friction_tier = "normal"
         prem_haircut = 0.0
-        discount_bonus = 0.0
         if is_onshore:
-            if eff_prem is not None and eff_prem > 2.0 and not nav_pending:
-                high_risk_blocked = True
-                friction_tier = "high_risk"
-                if eff_prem is not None and eff_prem > 0.0 and not nav_pending:
-                    prem_haircut = round(min(15.0, eff_prem + tar_rev), 2)
-                    # Symmetric across 513520 & 513310: `JP_CN_CONNECT_IOPV_FX_DRAG` has unit_val_pct=0,
-                    # so `haircut_pct` is the ONLY valuation deduction while intensity drives drift/vol/skew!
-                    direct_shocks.append(
-                        {
-                            "node_id": "JP_CN_CONNECT_IOPV_FX_DRAG",
-                            "region": spec["region"] if spec["region"] in SATELLITE_REGIONS else "global",
-                            "region_zh": (
-                                "中韩"
-                                if code == "513310"
-                                else (
-                                    SATELLITE_REGIONS[spec["region"]]["short_zh"]
-                                    if spec["region"] in SATELLITE_REGIONS
-                                    else "跨境通道"
-                                )
-                            ),
-                            "intensity": min(1.8, eff_prem / 3.0),
-                            "beta": -1.0,
-                            "haircut_pct": prem_haircut,
-                            "label_zh": f"场内高溢价 +{eff_prem:.2f}% 警戒（TAR回归 {tar_rev:.2f}%）",
-                            "reason_zh": "溢价突破2.0%硬门禁，严禁二级市场追高",
-                        }
-                    )
-            elif nav_pending or proxy_quality in ("low_confidence", "unavailable"):
-                # C3: Low-confidence or unavailable proxy -> NEVER award fake discount cushion!
-                friction_tier = "watch"
-            elif eff_prem is not None and eff_prem > 0.5:
-                friction_tier = "watch"
-                prem_haircut = round(eff_prem, 2)
+            high_risk_blocked = not nav_pending and eff_prem is not None and eff_prem > 2.0
+            friction_tier = "high_risk" if high_risk_blocked else "watch"
+            if eff_prem is not None and eff_prem > 0.5:
+                prem_haircut = round(min(15.0, eff_prem), 2)
                 direct_shocks.append(
                     {
                         "node_id": "DIRECT_FRICTION",
                         "intensity": 0.0,
                         "haircut_pct": prem_haircut,
-                        "label_zh": f"场内温和溢价 +{eff_prem:.2f}%（同步Fair-iNAV校验）",
-                        "reason_zh": "扣减同步溢价后评估真实安全边际",
-                    }
-                )
-            elif eff_prem is not None and eff_prem < -0.25 and proxy_quality in ("live_same_day_nav", "high_confidence"):
-                friction_tier = "discounted_cushion"
-                discount_bonus = round(min(2.0, abs(eff_prem)), 2)
-                direct_shocks.append(
-                    {
-                        "node_id": "DIRECT_FRICTION",
-                        "intensity": 0.0,
-                        "bonus_pct": discount_bonus,
-                        "label_zh": f"场内折价 {eff_prem:+.2f}% 安全垫",
-                        "reason_zh": "二级市场低于参考净值提供温和折价缓冲",
+                        "label_zh": f"场内收盘较同日单位净值 +{eff_prem:.2f}%",
+                        "reason_zh": "情景扣减采用收盘和同日单位净值的可核差额，底层交易和净值计价时刻仍需另核。",
                     }
                 )
         elif is_usd_offshore:
@@ -2630,8 +2537,11 @@ def evaluate_global_satellites_panoramic(
         else:
             action_status = _mispricing_label(adj_mispricing)
 
-        # Blend only when the fund-currency sleeve series cover the whole basket.
-        lt_daily_var, unavailable_sleeves = _lookthrough_daily_variance(spec, core_series)
+        # Broad-market proxies can describe a separate risk scenario. For the live risk cone,
+        # use direct fund returns or a complete sleeve matching the actual benchmark.
+        sleeve_variance, unavailable_sleeves = _lookthrough_daily_variance(spec, core_series)
+        direct_benchmark = code in {"513800", "513520", "159561", "513030", "513080"}
+        lt_daily_var = sleeve_variance if direct_benchmark else None
         iopv_vol_pct = 0.90 if high_risk_blocked else (0.45 if is_onshore else 0.12)
 
         # H3: Enforce India PE > 24.0x zero-upside-drift cap on India-dominant ETFs (`164824`!)
@@ -2670,10 +2580,14 @@ def evaluate_global_satellites_panoramic(
             "currency": spec["currency"],
             "primary_index": spec["primary_index"],
             "country_weights": weights,
-            "primary_index_basis": "model_proxy",
+            "primary_index_basis": "matched_index_reference" if direct_benchmark else "model_proxy",
+            "declared_benchmark": nav_meta.get("tracking_index"),
             "country_weights_basis": "scenario_exposure",
             "country_weights_sum": round(sum(weights.values()), 4),
             "lookthrough_unavailable_sleeves": unavailable_sleeves,
+            "lookthrough_variance_basis": "benchmark_return_series" if direct_benchmark else "regional_proxy_scenario",
+            "lookthrough_scenario_ann_vol_pct": round(math.sqrt(sleeve_variance * 252.0) * 100, 2)
+            if sleeve_variance is not None else None,
             "as_of_date": etf_stats["as_of_date"],
             "close": etf_stats["close"],
             "chg_1d_pct": etf_stats["chg_1d_pct"],
@@ -2696,7 +2610,7 @@ def evaluate_global_satellites_panoramic(
             "high_risk_blocked": high_risk_blocked,
             "premium_haircut_pct": prem_haircut,
             "delisting_haircut_pct": delisting_haircut,
-            "discount_cushion_pct": discount_bonus,
+            "discount_cushion_pct": 0.0,
             "recommended_alternatives": list(spec["recommended_alternatives"]),
             "saudi_oil_regime": regime_switches["saudi_oil_regime"] if code == "520830" else None,
             "active_node_betas": {k: round(v, 3) for k, v in sorted(etf_betas.items()) if abs(v) > 1e-4},

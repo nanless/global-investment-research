@@ -19,7 +19,7 @@ Architecture:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, time
 from hashlib import sha256
 import json
 import math
@@ -468,17 +468,11 @@ def _eligible_product_quote(symbol, receipt, captured) -> bool:
         return False
     received = _timestamp(receipt.get("received_at"))
     digest = receipt.get("raw_sha256")
-    if received is None or not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+    if received is None or not isinstance(digest, str) or not re.fullmatch(r"(?!0{64})[a-f0-9]{64}", digest):
         return False
     try:
         if symbol == "fx":
-            data = receipt.get("data")
-            if receipt.get("url") != nep_source.FX_URL or not isinstance(data, dict):
-                return False
-            bid, ask = _safe_float(data.get("bid")), _safe_float(data.get("ask"))
-            if bid is None or ask is None or not (0 < bid <= ask):
-                return False
-            observed = _timestamp(data.get("stamp"))
+            return nep_source.verified_bank_quote(receipt, captured) is not None
         else:
             raw = receipt.get("text")
             if receipt.get("url") != f"https://qt.gtimg.cn/q={symbol}" or not isinstance(raw, str):
@@ -486,7 +480,7 @@ def _eligible_product_quote(symbol, receipt, captured) -> bool:
             if sha256(raw.encode("gb18030")).hexdigest() != digest:
                 return False
             _, _, observed = nep_source.read_quote(symbol, raw)
-    except (ValueError, IndexError):
+    except (TypeError, ValueError, IndexError, StopIteration):
         return False
     return observed is not None and observed <= received <= captured
 
@@ -586,11 +580,23 @@ def extract_fixed_income_signals(
     anchor_sources = {}
 
     def us_anchor(series, field, default):
-        snapshot = _safe_float(gold_snap.get(field))
-        if snapshot is not None:
-            anchor_sources[series] = {"basis": "snapshot_anchor", "field": f"黄金状态 {field}"}
-            return float(snapshot)
+        is_real = series == "tips_10Y"
+        day_key = "dfii10_treasury_date" if is_real else "us_nominal_treasury_observation_date"
+        source_key = "dfii10_treasury_source" if is_real else "us_nominal_treasury_source"
+        curve_path = "daily_treasury_real_yield_curve" if is_real else "daily_treasury_yield_curve"
+        expected_source = f"https://home.treasury.gov/api/rates/{curve_path}/current.json"
+        day = snapshot_observation_day(gold_snap, day_key, as_of_date)
         values = rate_series.get(series) or {}
+        archive_day = max(values, default=None)
+        snapshot = _safe_float(gold_snap.get(field))
+        if (snapshot is not None and day and cutoff and gold_snap.get(source_key) == expected_source
+                and (archive_day is None or day.isoformat() >= archive_day)
+                and ner.is_available(day.isoformat(), cutoff, ner.NY, time(15, 30))):
+            source_text = {"observed_on": day.isoformat(), "url": expected_source, "yield_pct": snapshot,
+                           "basis": "edition_snapshot_reference"}
+            anchor_sources[series] = {"basis": "snapshot_anchor", "field": f"黄金状态 {field}",
+                                      "snapshot_observation": source_text}
+            return float(snapshot)
         archive = _latest_val(values)
         if archive is not None:
             anchor_sources[series] = {"basis": "archive"}
@@ -989,7 +995,8 @@ def extract_fixed_income_signals(
             "boc_fx_spread_bp": round((boc_ask - boc_bid) / ((boc_ask + boc_bid) * 0.5) * 10000.0, 2)
             if boc_bid is not None and boc_ask is not None else None,
             "boc_fx_receipt": {"observed_at": boc_fx_data["stamp"], "received_at": boc_receipt["received_at"],
-                               "source": boc_receipt["url"], "source_sha256": boc_receipt["raw_sha256"]}
+                               "source": boc_receipt["url"], "source_sha256": boc_receipt["raw_sha256"],
+                               "basis": "bank_remittance_quote_from_original_html"}
             if boc_receipt else None,
             "wmp_break_par_pct": None,
             "wmp_weekly_outflow_100m": None,

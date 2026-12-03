@@ -1,0 +1,377 @@
+{
+  "schema_version": 1,
+  "hkex_daily": {
+    "2026-11-11": {
+      "receipt": {
+        "url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261111e.htm",
+        "received_at": "2026-12-03T17:46:51.067730+00:00",
+        "sha256": "ce15e78b661f74d96a9782d7276af5dbfb5df039c12e4093ce7f5d34e8ce8a9a",
+        "bytes": 22833311
+      },
+      "marks": {
+        "00700.HK": {
+          "currency": "HKD",
+          "close": 409.6,
+          "lines_sha256": "2f653fefd2ec43676990996bd23da19b39e2fedf9ce3d06e256abe0db2d07053"
+        },
+        "02800.HK": {
+          "currency": "HKD",
+          "close": 24.4,
+          "lines_sha256": "734ba6adb9d9f63b7b2e41f8bbc64363f28dc1112e992fbe4671168b6e8da200"
+        },
+        "03067.HK": {
+          "currency": "HKD",
+          "close": 8.5,
+          "lines_sha256": "98bb88b7785d7e9ee3069741fc924efb2182d9f0b7ccf7d9dcf89f47019def91"
+        },
+        "09988.HK": {
+          "currency": "HKD",
+          "close": 100.6,
+          "lines_sha256": "a6b3f4cd03e14e6065dd2b6e512b33ffea6e841433aadc79cc65ab53f39f3622"
+        },
+        "09999.HK": {
+          "currency": "HKD",
+          "close": 196.9,
+          "lines_sha256": "b012af6dd0a5902540df881fd1768249a41d0ea71984549357850c70820d4868"
+        },
+        "80700.HK": {
+          "currency": "CNY",
+          "close": 346.8,
+          "closing_line_sha256": "cd94023d33949f47744d72677cb2aae40056c8891a123fe53d8e9e6cfae19d83"
+        }
+      }
+    },
+    "2026-11-17": {
+      "receipt": {
+        "url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261117e.htm",
+        "received_at": "2026-12-03T17:46:51.967971+00:00",
+        "sha256": "72846e071720d0d855a596fb6d089da4720c780bf9ce917db7193eb787df0592",
+        "bytes": 23881440
+      },
+      "marks": {
+        "00700.HK": {
+          "currency": "HKD",
+          "close": 376.0,
+          "lines_sha256": "83382f0b356417761cb51f7268239a4e01fd6915e378ddeee60f07a8bde45aae"
+        },
+        "02800.HK": {
+          "currency": "HKD",
+          "close": 23.66,
+          "lines_sha256": "786e5dbd9728c7c4f2bbad969692f85f25748798c9249875fa31a4c923434114"
+        },
+        "03067.HK": {
+          "currency": "HKD",
+          "close": 7.935,
+          "lines_sha256": "62e843518a80e7ae51f3c32cfe7f3fe00bfb1106f351b64537bf4cdd782397e2"
+        },
+        "09988.HK": {
+          "currency": "HKD",
+          "close": 85.45,
+          "lines_sha256": "fa066c28e544d394076a84d6a455ebceb6d8b0922cf0a1c9a08f342ec305b777"
+        },
+        "09999.HK": {
+          "currency": "HKD",
+          "close": 189.8,
+          "lines_sha256": "be51d8eeb7178ac4ca0b62f4955aef63c0365904560623a0fb3f5bb44e7b0b31"
+        },
+        "80700.HK": {
+          "currency": "CNY",
+          "close": 320.2,
+          "closing_line_sha256": "654cbb9289a406e80bd8ffcbcf4e231b5ecf8b79b461c63a07345a48066ea24b"
+        }
+      }
+    },
+    "2026-11-18": {
+      "receipt": {
+        "url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261118e.htm",
+        "received_at": "2026-12-03T17:46:50.600552+00:00",
+        "sha256": "a637e3cccd223559cd85c39b86f541d697531e292020bd4b7a9bb1968e1532f9",
+        "bytes": 21902669
+      },
+      "marks": {
+        "00700.HK": {
+          "currency": "HKD",
+          "close": 372.8,
+          "lines_sha256": "9f5a2fde888f654a82bd94469a80f0e01aca5c24d5be8610931cc90431d7c8d9"
+        },
+        "02800.HK": {
+          "currency": "HKD",
+          "close": 23.42,
+          "lines_sha256": "3205a7c3979e48c785a207791bb82d8efe57badf9a63b781987986472bbdda5d"
+        },
+        "03067.HK": {
+          "currency": "HKD",
+          "close": 7.86,
+          "lines_sha256": "4ac04de1df7842d9ae6df09e53e05f5168c415b1ff9a4462787fe159e26fe2a7"
+        },
+        "09988.HK": {
+          "currency": "HKD",
+          "close": 85.25,
+          "lines_sha256": "f86cc590cf7558535559883b440e88c319abb7f6ddf023df57db41d9c12970a7"
+        },
+        "09999.HK": {
+          "currency": "HKD",
+          "close": 188.3,
+          "lines_sha256": "9ec8ce6a62a2cec8c868a682a0eb026218d3aca2ac5533b980fe6b9369761e1c"
+        },
+        "80700.HK": {
+          "currency": "CNY",
+          "close": 317.4,
+          "closing_line_sha256": "9c4e24eef5a5c2874b88a11542a3015e845e7f1d7e6c12e81d45a6810db9c2c7"
+        }
+      }
+    },
+    "2026-11-19": {
+      "receipt": {
+        "url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261119e.htm",
+        "received_at": "2026-12-03T17:47:05.685864+00:00",
+        "sha256": "e30eb62d5bf8679169c380af8f9182a7cccf483444e2c9c092ab08c0f4b1f4de",
+        "bytes": 24899797
+      },
+      "marks": {
+        "00700.HK": {
+          "currency": "HKD",
+          "close": 348.4,
+          "lines_sha256": "a477db7920b827fc28db9cb4313e4176bc157f275b595f9dd4ce101c6e160ab8"
+        },
+        "02800.HK": {
+          "currency": "HKD",
+          "close": 22.94,
+          "lines_sha256": "1671ba2479adbc3c280569655640a6f95818ea2c98808fae824ebdaf6b4d2d31"
+        },
+        "03067.HK": {
+          "currency": "HKD",
+          "close": 7.69,
+          "lines_sha256": "81461a1cae34de7ae6bcd9ee9ed573eb1524cebc6a6d4b97f116803a68cc63b6"
+        },
+        "09988.HK": {
+          "currency": "HKD",
+          "close": 80.55,
+          "lines_sha256": "328da65cd0ef284707e3eba6b65c0641b0a6eeabe25674373e14773c1f2a1865"
+        },
+        "09999.HK": {
+          "currency": "HKD",
+          "close": 186.9,
+          "lines_sha256": "61927d3aeb2ae617cb0cecbec8396a8221079ac3ed87d6473c1b4800d99ee7cb"
+        },
+        "80700.HK": {
+          "currency": "CNY",
+          "close": 295.0,
+          "closing_line_sha256": "981edf404999957af2905cf818f8f70b312463d85e18123c3e6b84a2452148d2"
+        }
+      }
+    },
+    "2026-11-25": {
+      "receipt": {
+        "url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261125e.htm",
+        "received_at": "2026-12-03T17:47:05.432482+00:00",
+        "sha256": "6edbd25cdbe546dcd7a74514a4d436a5f74505a4fc4923bcc30baf40192b73c8",
+        "bytes": 25580088
+      },
+      "marks": {
+        "00700.HK": {
+          "currency": "HKD",
+          "close": 337.4,
+          "lines_sha256": "7995018e62fff211485ba2cb72263756941d5791c9751503e73f37813a2ac286"
+        },
+        "02800.HK": {
+          "currency": "HKD",
+          "close": 22.12,
+          "lines_sha256": "3e11e55e4cc75353f854e4786b0d2da35a1741077fa41c91849736a6750c4b5d"
+        },
+        "03067.HK": {
+          "currency": "HKD",
+          "close": 7.13,
+          "lines_sha256": "efe3edb91088543eaa4ea35068ebbf719978660ce464f629b737436cf8447d07"
+        },
+        "09988.HK": {
+          "currency": "HKD",
+          "close": 81.2,
+          "lines_sha256": "5541a15c9c73775eb25aba3c86540c4546fe0a4ca84f52ba15dea6383356c35c"
+        },
+        "09999.HK": {
+          "currency": "HKD",
+          "close": 157.9,
+          "lines_sha256": "1e85ed169e9656c94a8be59b2616f369d6d2e3445ed490f2d6276c5342dfd647"
+        },
+        "80700.HK": {
+          "currency": "CNY",
+          "close": 286.4,
+          "closing_line_sha256": "06d91c49f345afbdc2f3bd4d00ff7b1c2d8efb840ee56055f78e9c3542f46b91"
+        }
+      }
+    }
+  },
+  "nasdaq_minutes": {
+    "CRM": {
+      "receipt": {
+        "url": "https://api.nasdaq.com/api/quote/CRM/chart?assetclass=stocks",
+        "received_at": "2026-12-03T17:47:22.435552+00:00",
+        "sha256": "3e83a0a8ad8de764d0f94436a82591c93af2c1a167eb18eb7d4bd1207c1fcfb1",
+        "bytes": 83879
+      },
+      "currency": "USD",
+      "as_of": "2026-12-03T12:47:00-05:00",
+      "previous_close_day": "2026-12-02",
+      "previous_close": 192.37,
+      "marks": {
+        "04:00": 171.0,
+        "08:59": 174.79,
+        "09:30": 171.0,
+        "09:59": 172.655,
+        "10:00": 172.5,
+        "10:30": 172.68,
+        "12:30": 179.3188
+      }
+    },
+    "NOW": {
+      "receipt": {
+        "url": "https://api.nasdaq.com/api/quote/NOW/chart?assetclass=stocks",
+        "received_at": "2026-12-03T17:47:22.401269+00:00",
+        "sha256": "bc0f3d35c438e4aacdb12f5be72a72459ef56e0276cd80f6aa4d2c06001d8ff5",
+        "bytes": 77752
+      },
+      "currency": "USD",
+      "as_of": "2026-12-03T12:47:00-05:00",
+      "previous_close_day": "2026-12-02",
+      "previous_close": 90.04,
+      "marks": {
+        "04:00": 87.95,
+        "08:59": 87.81,
+        "09:30": 86.065,
+        "09:59": 85.58,
+        "10:00": 85.8807,
+        "10:30": 85.5306,
+        "12:30": 88.232
+      }
+    },
+    "NVDA": {
+      "receipt": {
+        "url": "https://api.nasdaq.com/api/quote/NVDA/chart?assetclass=stocks",
+        "received_at": "2026-12-03T17:47:22.351794+00:00",
+        "sha256": "b34ec0ca07e535f1ebf7fd085a7fe8433c89cf7a4127cd0e3e6a3dbe395c2ac4",
+        "bytes": 84497
+      },
+      "currency": "USD",
+      "as_of": "2026-12-03T12:46:00-05:00",
+      "previous_close_day": "2026-12-02",
+      "previous_close": 151.72,
+      "marks": {
+        "04:00": 150.56,
+        "08:59": 147.66,
+        "09:30": 147.705,
+        "09:59": 149.11,
+        "10:00": 149.007,
+        "10:30": 148.905,
+        "12:30": 150.925
+      }
+    },
+    "AMD": {
+      "receipt": {
+        "url": "https://api.nasdaq.com/api/quote/AMD/chart?assetclass=stocks",
+        "received_at": "2026-12-03T18:05:06.312576+00:00",
+        "sha256": "44ae95da92bb4cb42113698b1191b2687d0756f109ed438cce51dbd0ac3aa74a",
+        "bytes": 86417
+      },
+      "currency": "USD",
+      "as_of": "2026-12-03T13:04:00-05:00",
+      "previous_close_day": "2026-12-02",
+      "previous_close": 457.75,
+      "marks": {
+        "04:00": 459.72,
+        "08:59": 460.04,
+        "09:30": 466.7799,
+        "09:59": 476.725,
+        "10:00": 477.442,
+        "10:30": 476.885,
+        "12:30": 487.66
+      }
+    },
+    "SPY": {
+      "receipt": {
+        "url": "https://api.nasdaq.com/api/quote/SPY/chart?assetclass=etf",
+        "received_at": "2026-12-03T17:47:22.759677+00:00",
+        "sha256": "e5054dcda93d63fba7ea3808ed342384a9806f36d0625211399b71e1539f0019",
+        "bytes": 84385
+      },
+      "currency": "USD",
+      "as_of": "2026-12-03T12:47:00-05:00",
+      "previous_close_day": "2026-12-02",
+      "previous_close": 738.86,
+      "marks": {
+        "04:00": 736.23,
+        "08:59": 733.6654,
+        "09:30": 734.06,
+        "09:59": 735.73,
+        "10:00": 736.2,
+        "10:30": 736.29,
+        "12:30": 739.55
+      }
+    },
+    "XLK": {
+      "receipt": {
+        "url": "https://api.nasdaq.com/api/quote/XLK/chart?assetclass=etf",
+        "received_at": "2026-12-03T17:47:23.159139+00:00",
+        "sha256": "3038389bdeb7ac9201115024782fe816e144bcff303f389c8c8012c99c0730af",
+        "bytes": 59189
+      },
+      "currency": "USD",
+      "as_of": "2026-12-03T12:47:00-05:00",
+      "previous_close_day": "2026-12-02",
+      "previous_close": 164.07,
+      "marks": {
+        "04:00": 164.472,
+        "08:59": 163.77,
+        "09:30": 164.335,
+        "09:59": 165.37,
+        "10:00": 165.51,
+        "10:30": 165.8197,
+        "12:30": 167.76
+      }
+    }
+  },
+  "event_sources": {
+    "tencent_hkex_publication": "2026-11-18T16:30:00+08:00",
+    "crm_sec_acceptance": "2026-12-02T21:06:37.000Z",
+    "senate_scheduled_at": "2026-12-03T10:00:00-05:00",
+    "senate_actual_start": null,
+    "event_receipts": {
+      "tencent_index": {
+        "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?sortDir=0&sortByOptions=DateTime&category=0&market=SEHK&stockId=7609&documentType=-1&fromDate=20261118&toDate=20261118&title=&searchType=1&tierID=0&lang=ZH&rowRange=10000",
+        "received_at": "2026-12-03T17:50:33.869584+00:00",
+        "sha256": "194a33161742ceab03eec1dfbc71f62a5062d0412d4c853b9e18bd89659e9f61",
+        "bytes": 660
+      },
+      "tencent_results": {
+        "url": "https://www.tencent.com/wp-content/uploads/2026/11/C700_3Qresults.pdf",
+        "received_at": "2026-12-03T13:13:35.895787+00:00",
+        "sha256": "a66964468491e2e518c7dbd5a4313c78f1cbe8975eabf2141512b5e28f3bfbcf",
+        "bytes": 962682
+      },
+      "crm_results": {
+        "url": "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000258/crm-q3fy27xexhibit991.htm",
+        "received_at": "2026-12-03T21:46:49.070578+08:00",
+        "sha256": "727271f297020b969189c6e2188d6401d4d29ab2cac016c1a302392f8af4685a",
+        "bytes": 589305
+      },
+      "senate_agenda": {
+        "url": "https://www.banking.senate.gov/hearings/protecting-americas-ai-advantage-oversight-of-us-export-controls",
+        "received_at": "2026-12-03T13:10:34.481918+00:00",
+        "sha256": "67e28aeba9d7220a5b6bef3beaf7d6b2c824cb5345e3dd0d91ca00248dc7e900",
+        "bytes": 73275
+      },
+      "senate_preservation": {
+        "url": "https://www.scott.senate.gov/wp-content/uploads/12.3.2026-Document-Preservation-Letter-NVIDIA.pdf",
+        "received_at": "2026-12-03T17:49:23.343769+00:00",
+        "sha256": "5d2a1d6f3c16e07c27e6cb011b75b0f52e233e956d4f24b749f87cbcedafe7fb",
+        "bytes": 262498
+      },
+      "crm_index": {
+        "url": "https://data.sec.gov/submissions/CIK0001108524.json",
+        "received_at": "2026-12-03T17:56:01.773778+00:00",
+        "sha256": "fe376aba7349fbe17f3ccdf8be86ca1a5f699e72af88734b36e34d5d33a4f6fb",
+        "bytes": 159249
+      }
+    }
+  }
+}

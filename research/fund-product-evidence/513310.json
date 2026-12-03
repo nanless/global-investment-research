@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "code": "513310",
+  "channel": "境内QDII",
+  "asset_class": "equity",
+  "benchmark": {
+    "label": "中证韩交所中韩半导体指数",
+    "kind": "tracked_index",
+    "proxy": "中证半导体15（931793）和KRX半导体15于调样生效时各占50%，此后随收益变化。KOSPI和科创50只用于区域情景。",
+    "source": {
+      "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-03-21/513310_20260321_IR26.pdf#page=4",
+      "received_at": "2026-12-04T01:46:25.359881+08:00",
+      "response_sha256": "c3055323ecc9c1e9473497d2480bb4871f70254050b07e8e3b0a22f9af776d87",
+      "published_date": "2026-03-21"
+    },
+    "scope_source": {
+      "url": "https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/indices/detail/files/zh_CN/931793factsheet.pdf",
+      "received_at": "2026-12-04T02:05:40.535122+08:00",
+      "response_sha256": "1fe8338154f74d7497349fc20a8d9c98cce05b6c137fe0934877b7eede47583b",
+      "document_date": "2026-09-30"
+    }
+  },
+  "events": []
+}

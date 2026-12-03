@@ -13,6 +13,14 @@ import html as _html
 import re
 from typing import Any
 
+from .global_all_asset_panel import (
+    equity_current_valuation,
+    equity_risk_cell,
+    equity_status,
+    equity_valuation_cell,
+    equity_valuation_components,
+)
+
 
 def _esc(val: Any) -> str:
     return _html.escape(str(val if val is not None else ""), quote=True)
@@ -44,7 +52,7 @@ def _val_cls(val: Any) -> str:
 def _status_chip(status_zh: str) -> str:
     """Map valuation/action verdict to clean non-colliding status chip (fixes R4 Review H2!)."""
     s = str(status_zh or "")
-    if "红灯禁买" in s or "高估警戒" in s:
+    if "红灯禁买" in s or "黄金红灯锁" in s or "高估警戒" in s:
         cls = "chip-danger"
     elif "偏高溢价" in s or "偏贵" in s or "偏高" in s:
         cls = "chip-warn"
@@ -158,29 +166,17 @@ def _render_radar(active_nodes: list[dict[str, Any]], *, compact: bool) -> str:
 def _render_indices_table(indices: list[dict[str, Any]]) -> str:
     rows: list[str] = []
     for r in indices:
-        c5 = r.get("cone_5d") or {}
-        po = c5.get("price_only") or {}
-        fa = c5.get("factor_adjusted") or {}
-        cone_cell = (
-            f'<div>基准 {_fmt_signed(po.get("lo80_pct"), digits=1)}～{_fmt_signed(po.get("hi80_pct"), digits=1)}</div>'
-            f'<div class="sec-sub"><strong>修正 {_fmt_signed(fa.get("lo80_pct"), digits=1)}～{_fmt_signed(fa.get("hi80_pct"), digits=1)}</strong> · 偏多概率 {_fmt_num(fa.get("p_up_pct"), "%", 0)}</div>'
-            if po and fa
-            else "待核"
-        )
         pe_txt = _fmt_num(r.get("est_pe"), "倍", 1) if r.get("est_pe") is not None else "债底锚"
         erp_txt = f"股权风险溢价 {_fmt_num(r.get('erp_pct'), '%', 1)}" if r.get("erp_pct") is not None else "转债价格分位"
         rows.append(
             "<tr>"
             f'<td><strong>{_esc(r.get("name"))}</strong> <span class="code-tag">{_esc(r.get("code"))}</span>'
             f'<div class="sec-sub">{_esc(pe_txt)} · {_esc(erp_txt)}</div></td>'
-            f'<td class="num-cell {_val_cls(r.get("base_mispricing_pct"))}">{_fmt_signed(r.get("base_mispricing_pct"))}'
-            f'<div class="sec-sub">{_esc(r.get("base_status_zh"))}</div></td>'
-            f'<td class="num-cell {_val_cls(r.get("liquidity_val_adj_pct"))}">{_fmt_signed(r.get("liquidity_val_adj_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(r.get("news_spillover_val_adj_pct"))}">{_fmt_signed(r.get("news_spillover_val_adj_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(r.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(r.get("adjusted_mispricing_pct"))}</strong>'
-            f'<div>{_status_chip(r.get("adjusted_status_zh"))}</div></td>'
-            f'<td class="num-cell">{cone_cell}</td>'
-            f'<td>{_driver_pills(r.get("top_drivers") or [], limit=2)}</td>'
+            f'{equity_valuation_components(r, "base_mispricing_pct", "liquidity_val_adj_pct", "news_spillover_val_adj_pct")}'
+            f'{equity_valuation_cell(r)}'
+            f'{equity_risk_cell(r)}'
+            f'<td>{_status_chip(equity_status(r))}'
+            f'{_driver_pills(r.get("top_drivers") or [], limit=2) if equity_current_valuation(r) is not None else ""}</td>'
             "</tr>"
         )
     return (
@@ -190,9 +186,9 @@ def _render_indices_table(indices: list[dict[str, Any]]) -> str:
         '<th class="num-cell">基础估值锚</th>'
         '<th class="num-cell">流动性修正</th>'
         '<th class="num-cell">新闻/全球外溢</th>'
-        '<th class="num-cell">实时修正状态</th>'
-        '<th class="num-cell">5日基准 vs 修正风险锥</th>'
-        "<th>首要传导因子（饱和实效）</th>"
+        '<th class="num-cell">本期相对估值</th>'
+        '<th class="num-cell">5日80%区间</th>'
+        "<th>证据状态与因子</th>"
         "</tr></thead>"
         f'<tbody>{"".join(rows)}</tbody></table></div>'
     )
@@ -221,18 +217,18 @@ def _render_sectors_table(sectors: list[dict[str, Any]], *, compact: bool) -> st
             f'<td class="num-cell">市盈 {_fmt_num(r.get("pe"), "", 1)} / 市净 {_fmt_num(r.get("pb"), "", 2)}'
             f'<div class="sec-sub">股息 {_fmt_num(r.get("dp_pct"), "%", 2)}</div></td>'
             f'<td class="num-cell">{_fmt_num(r.get("vol_share_pct"), "%", 2)}<div>{crowd_chip}</div></td>'
-            f'<td class="num-cell {_val_cls(r.get("base_mispricing_pct"))}">{_fmt_signed(r.get("base_mispricing_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(r.get("liquidity_val_adj_pct"))}">{_fmt_signed(r.get("liquidity_val_adj_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(r.get("news_spillover_val_adj_pct"))}">{_fmt_signed(r.get("news_spillover_val_adj_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(r.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(r.get("adjusted_mispricing_pct"))}</strong><div>{_status_chip(r.get("adjusted_status_zh"))}</div></td>'
-            f'<td>{_driver_pills(r.get("top_drivers") or [], limit=2)}</td>'
+            f'{equity_valuation_components(r, "base_mispricing_pct", "liquidity_val_adj_pct", "news_spillover_val_adj_pct")}'
+            f'{equity_valuation_cell(r)}'
+            f'{equity_risk_cell(r)}'
+            f'<td>{_status_chip(equity_status(r))}'
+            f'{_driver_pills(r.get("top_drivers") or [], limit=2) if equity_current_valuation(r) is not None else ""}</td>'
             "</tr>"
         )
 
     rows = [_row_html(r) for r in top_part]
     if bot_part:
         rows.append(
-            f'<tr class="causal-sep-row"><td colspan="8">…… 首页精简展示最便宜 6 个与最偏贵/拥挤 6 个行业，其余 {omitted} 个居中行业请点上方按钮查看全量表 ……</td></tr>'
+            f'<tr class="causal-sep-row"><td colspan="9">…… 首页精简展示部分行业，其余 {omitted} 个行业请点上方按钮查看全量表 ……</td></tr>'
         )
         rows.extend(_row_html(r) for r in bot_part)
 
@@ -240,13 +236,14 @@ def _render_sectors_table(sectors: list[dict[str, Any]], *, compact: bool) -> st
         '<div class="table-wrap"><table class="data-table">'
         "<thead><tr>"
         "<th>申万一级行业</th>"
-        '<th class="num-cell">估值与股息</th>'
+        '<th class="num-cell">估值倍数与股息参考</th>'
         '<th class="num-cell">成交占比/拥挤</th>'
         '<th class="num-cell">基础估值锚</th>'
         '<th class="num-cell">流动性修正</th>'
         '<th class="num-cell">新闻/外溢</th>'
-        '<th class="num-cell">修正后状态</th>'
-        "<th>核心驱动（饱和实效）</th>"
+        '<th class="num-cell">本期相对估值</th>'
+        '<th class="num-cell">5日80%区间</th>'
+        "<th>证据状态与因子</th>"
         "</tr></thead>"
         f'<tbody>{"".join(rows)}</tbody></table></div>'
     )
@@ -359,6 +356,7 @@ def _render_stocks_table(stocks: list[dict[str, Any]], *, compact: bool) -> str:
 
     rows: list[str] = []
     for s in items:
+        current = equity_current_valuation(s) is not None
         pe_txt = f'市盈 {s["stock_pe"]:.1f} 倍' if isinstance(s.get("stock_pe"), (int, float)) else "安全锚估值"
         sw_txt = f'（行业基准 {s["peer_pe_benchmark"]:.1f} 倍）' if isinstance(s.get("peer_pe_benchmark"), (int, float)) else ""
         discs = s.get("live_disclosures") or []
@@ -367,25 +365,25 @@ def _render_stocks_table(stocks: list[dict[str, Any]], *, compact: bool) -> str:
             for d in discs[:2]
         )
         hc = float(s.get("haircut_adj_pct") or 0.0)
-        hc_badge = f'<div class="causal-caveat">治理/风险折价 -{hc:.1f}%</div>' if hc >= 0.5 else ""
+        hc_badge = f'<div class="causal-caveat">治理/风险折价 -{hc:.1f}%</div>' if current and hc >= 0.5 else ""
         cav = str(s.get("valuation_caveat_zh") or "")
         cav_html = f'<div class="causal-caveat">{_esc(cav)}</div>' if cav else ""
         search_txt = (
-            f"{s.get('code', '')} {s.get('name', '')} {s.get('sector_zh', '')} {s.get('adjusted_status_zh', '')}"
+            f"{s.get('code', '')} {s.get('name', '')} {s.get('sector_zh', '')} {equity_status(s)}"
         ).lower()
         rows.append(
             f'<tr data-causal-row="stock" data-causal-q="{_esc(search_txt)}">'
             f'<td><strong>{_esc(s.get("name"))}</strong> <span class="code-tag">{_esc(s.get("code"))}</span> '
             f'<span class="sec-sub">{_esc(s.get("sector_zh"))}</span>'
             f'<div class="sec-sub">{_esc(pe_txt)}{_esc(sw_txt)}</div>{hc_badge}{cav_html}</td>'
-            f'<td class="num-cell {_val_cls(s.get("base_mispricing_pct"))}">{_fmt_signed(s.get("base_mispricing_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(s.get("liquidity_val_adj_pct"))}">{_fmt_signed(s.get("liquidity_val_adj_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(s.get("news_spillover_val_adj_pct"))}">{_fmt_signed(s.get("news_spillover_val_adj_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(s.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(s.get("adjusted_mispricing_pct"))}</strong><div>{_status_chip(s.get("adjusted_status_zh"))}</div></td>'
-            f'<td>{disc_html}{_driver_pills(s.get("top_drivers") or [], limit=2, skip_direct=bool(discs))}</td>'
+            f'{equity_valuation_components(s, "base_mispricing_pct", "liquidity_val_adj_pct", "news_spillover_val_adj_pct")}'
+            f'{equity_valuation_cell(s)}'
+            f'{equity_risk_cell(s)}'
+            f'<td>{_status_chip(equity_status(s))}{disc_html}'
+            f'{_driver_pills(s.get("top_drivers") or [], limit=2, skip_direct=bool(discs)) if current else ""}</td>'
             "</tr>"
         )
-    empty_row = '<tr class="causal-empty-row" data-causal-empty="stock" hidden><td colspan="6">未找到匹配的 A 股标的，请尝试更换代码、行业或状态关键词。</td></tr>'
+    empty_row = '<tr class="causal-empty-row" data-causal-empty="stock" hidden><td colspan="7">未找到匹配的 A 股标的，请尝试更换代码、行业或状态关键词。</td></tr>'
     return (
         toolbar
         + '<div class="table-wrap"><table class="data-table">'
@@ -394,8 +392,9 @@ def _render_stocks_table(stocks: list[dict[str, Any]], *, compact: bool) -> str:
         '<th class="num-cell">基础估值锚</th>'
         '<th class="num-cell">流动性</th>'
         '<th class="num-cell">新闻/公告/外溢</th>'
-        '<th class="num-cell">实时修正状态</th>'
-        "<th>公告催化与首要跨市因子</th>"
+        '<th class="num-cell">本期相对估值</th>'
+        '<th class="num-cell">5日80%区间</th>'
+        "<th>证据状态、公告与因子</th>"
         "</tr></thead>"
         f'<tbody>{"".join(rows)}{empty_row}</tbody></table></div>'
     )
@@ -464,13 +463,13 @@ def render_ashare_causal_panel(
     total_targets = len(indices) + len(sectors) + len(etfs) + len(stocks)
     heading = (
         '<div class="sec-head" id="sec-ashare-causal">'
-        '<div><h3>🌐 全球事件·流动性·跨市场传导引擎（A股全景实时估值与预测）</h3>'
-        f'<span class="sec-sub">实时接入 {int(cov.get("factor_graph_nodes") or 54)} 个六圈层因果因子、{int(cov.get("global_events_ingested") or 0)} 条宏观/跨市/政策信号与 {int(cov.get("disclosures_parsed") or 0)} 条交易所公告，量化修正 {len(indices)} 指数 / {len(sectors)} 行业 / {len(etfs)} 境内基金 / {len(stocks)} 核心股</span></div>'
+        '<div><h3>🌐 全球事件·流动性·跨市场传导引擎（A 股本期估值与风险）</h3>'
+        f'<span class="sec-sub">本期跟踪 {int(cov.get("factor_graph_nodes") or 54)} 个六圈层因果因子、{int(cov.get("global_events_ingested") or 0)} 条宏观/跨市/政策信号与 {int(cov.get("disclosures_parsed") or 0)} 条交易所公告，量化修正 {len(indices)} 指数 / {len(sectors)} 行业 / {len(etfs)} 境内基金 / {len(stocks)} 核心股</span></div>'
         f'<a class="btn btn-sm" href="{_esc(detail_href)}">展开全部 {total_targets} 只标的与因果回测 →</a>'
         "</div>"
         if compact
         else '<div class="sec-head" id="ashare-causal-panel">'
-        f'<div><h3>🌐 全球事件·流动性·跨市场传导引擎（全量 {total_targets} 只 A 股生态标的实时估值与预测）</h3>'
+        f'<div><h3>🌐 全球事件·流动性·跨市场传导引擎（全量 {total_targets} 只 A 股生态标的估值与风险）</h3>'
         '<span class="sec-sub">覆盖六大圈层（韩/台/日/欧/资源国/航运 → 美债实际利率与离岸拆借/私募信贷 → 国内货币信用财政 → 国家队/险资吃息/两融微结构 → 行业反内卷与拥挤度 → 交易所公告与参考净值折溢价），黄金严格执行红灯禁买锁</span></div>'
         "</div>"
     )
@@ -479,7 +478,7 @@ def render_ashare_causal_panel(
         '<div class="causal-legend">'
         '口径说明：数值 <strong>+（绿）</strong> 代表相对锚点低估安全边际或利好上修，'
         '<strong>-（红）</strong> 代表相对偏贵、溢价扣减或利空承压（非当日涨跌幅）；'
-        '全部标的均满足「基础锚 + 流动性 + 新闻外溢 − 溢价/治理扣减 = 实时修正值」。'
+        '个股、行业和指数的本期估值与风险分别核对交易时点。历史参考列明所用日期，当期资料待核时保留空缺。'
         "</div>"
     )
 
@@ -511,7 +510,7 @@ def render_ashare_causal_panel(
     if compact:
         tabs_block = (
             '<details class="rt-ashare-fold">'
-            f'<summary class="rt-ashare-fold-sum">展开 A 股 {len(indices)} 指数 · 申万行业 · 核心基金 · 焦点股实时因果估值明细表 ▾</summary>'
+            f'<summary class="rt-ashare-fold-sum">展开 A 股 {len(indices)} 指数 · 申万行业 · 核心基金 · 焦点股本期估值与风险明细 ▾</summary>'
             f"{tabs_html}"
             "</details>"
         )

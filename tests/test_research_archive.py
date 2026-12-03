@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -9,6 +10,29 @@ from scripts.reader_edition_language import clean_reader_html
 
 
 class ArchiveReviewTests(unittest.TestCase):
+    def test_market_notes_use_actual_clock_and_omit_earlier_updates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            research = root / "research"
+            research.mkdir()
+            old = research / "2026-12-03-us-stock-1800-old.html"
+            update = research / "2026-12-03-us-stock-1800-new.html"
+            meta = '<meta name="gir-market-update" content="us-stock {}"><meta name="description" content="财报 &amp; 价格">'
+            old.write_text(meta.format("2026-12-03T21:39:00+08:00"), encoding="utf-8")
+            update.write_text(meta.format("2026-12-03T17:54:00+00:00"), encoding="utf-8")
+            cutoff = {"us-stock": "2026-12-03T21:39:00+08:00"}
+            now = datetime.fromisoformat("2026-12-04T02:00:00+08:00")
+            updates = research_archive.latest_market_updates(root, cutoff, now=now)
+            rendered = research_archive.render_market_updates(updates, base_prefix="../", market="us-stock")
+            self.assertIn(f"../research/{update.name}", rendered)
+            self.assertIn("12 月 04 日 01:54", rendered)
+            self.assertIn("财报 &amp; 价格", rendered)
+            self.assertNotIn(old.name, rendered)
+            self.assertEqual(research_archive.latest_market_updates(root, {"us-stock": now.isoformat()}, now=now), {})
+            update.write_text(meta.format("2026-12-04T02:01:00+08:00"), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "晚于当前时钟"):
+                research_archive.latest_market_updates(root, cutoff, now=now)
+
     def test_research_pages_and_early_originals_have_reader_entries(self):
         root = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as directory:

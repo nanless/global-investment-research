@@ -1,18 +1,24 @@
 """Replay evidence for selected convertible bond and mainland REIT model fields."""
 from __future__ import annotations
 
+from base64 import b64decode
 from datetime import date, datetime
 from hashlib import sha256
+import json
 import math
 import re
 from urllib.parse import parse_qs, urlsplit
 
 if __package__ and "." in __package__:
     from .. import non_equity_benchmarks as benchmarks, non_equity_products as products
+    from ..gir_core import news_materials
+    from ..gir_core.events import cutoff_time, news_status, policy_news
     from ..gir_core.observations import available_by
 else:
     import non_equity_benchmarks as benchmarks
     import non_equity_products as products
+    from gir_core import news_materials
+    from gir_core.events import cutoff_time, news_status, policy_news
     from gir_core.observations import available_by
 
 
@@ -151,3 +157,86 @@ def runze_distribution_notice(doc, as_of):
         "record_on": record.isoformat(), "listed_ex_date": ex_date.isoformat(),
         "listed_payment_scheduled_on": payment.isoformat(),
     }
+
+
+def _holder_election_windows(text, bond, issuer):
+    text = re.sub(r"\s+", "", text)
+    if (not re.search(rf"证券代码[:：]{issuer}(?!\d)", text)
+            or not re.search(rf"转债代码[:：]{bond}(?!\d)", text) or "转债承继安排的公告" not in text):
+        return []
+    terms = (
+        ("holder_repurchase", "回购请求权", r"(?:对应价格为|行权价格)(\d+(?:\.\d+)?)元/张"),
+        ("principal_interest", "还本付息", r"本金和利息合计(\d+(?:\.\d+)?)元/张"),
+    )
+    windows = []
+    for kind, label, amount_pattern in terms:
+        ranges = set(re.findall(rf"{label}申报期间(?:为)?[：:]?(\d{{4}})年(\d{{1,2}})月(\d{{1,2}})日"
+                                r"至(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日", text))
+        amounts = {float(value) for value in re.findall(amount_pattern, text)}
+        if len(ranges) != 1 or len(amounts) != 1:
+            continue
+        y, m, d, ey, em, ed = next(iter(ranges))
+        try:
+            start, end = date(int(y), int(m), int(d)), date(int(ey or y), int(em), int(ed))
+        except ValueError:
+            continue
+        amount = next(iter(amounts))
+        if start <= end and math.isfinite(amount) and amount > 0:
+            windows.append({"kind": kind, "label": label, "start_on": start.isoformat(), "end_on": end.isoformat(),
+                            "announced_gross_rmb_per_bond": amount})
+    return windows
+
+
+def confirmed_convertible_elections(root, calendar, cutoff):
+    """Read bondholder options from the original exchange announcement available at cutoff."""
+    if not cutoff:
+        return []
+    current_day = cutoff_time(cutoff).date().isoformat()
+    relevant = [row for row in calendar.get("event_records") or ()
+                if isinstance(row, dict) and row.get("indicator") == "cn_convertible_holder_election"]
+    materials = {}
+
+    def read_once(path):
+        if path not in materials:
+            materials[path] = news_materials.read_material(root, path)
+        return materials[path]
+
+    records = policy_news({**calendar, "event_records": relevant, "policy_briefs": []}, cutoff, material_reader=read_once)
+    results = {}
+    for row in records:
+        if row.get("source_kind") != "exchange" or news_status(row) not in {"confirmed", "effective"}:
+            continue
+        bond, issuer = row.get("bond_code"), row.get("issuer_code")
+        if not all(isinstance(code, str) and re.fullmatch(r"\d{6}", code) for code in (bond, issuer)):
+            continue
+        location = urlsplit(row["source_url"])
+        route = (rf"(?:/site/cht/www\.sse\.com\.cn)?/disclosure/listedinfo/announcement/c/new/"
+                 rf"\d{{4}}-\d{{2}}-\d{{2}}/{issuer}_\d{{8}}_[A-Za-z0-9]+\.pdf")
+        if (location.netloc not in {"www.sse.com.cn", "static.sse.com.cn", "big5.sse.com.cn"}
+                or not re.fullmatch(route, location.path)):
+            continue
+        originals = [item for item in relevant if all(item.get(key) == row.get(key)
+                     for key in ("event_id", "revision", "source_url", "received_at"))]
+        if len(originals) != 1 or "primary" not in news_materials.checked_material_roles(originals[0], read_once):
+            continue
+        original, = originals
+        proof = next(doc for doc in original["material"]["documents"] if doc["role"] == "primary")
+        try:
+            envelope = json.loads(read_once(news_materials.material_path(proof["receipt_sha256"])))
+            if envelope["media"] != "pdf":
+                continue
+            text = news_materials._source_text(b64decode(envelope["body_b64"], validate=True), "pdf")
+        except (OSError, KeyError, TypeError, ValueError, RuntimeError):
+            continue
+        seen = cutoff_time(original["material"]["verified_at"])
+        for window in _holder_election_windows(text, bond, issuer):
+            if window["end_on"] < current_day:
+                continue
+            key = (bond, window["kind"])
+            if key in results and seen <= results[key][0]:
+                continue
+            results[key] = (seen, {**window, "code": bond, "source_url": row["source_url"],
+                                  "received_at": row["received_at"], "verified_at": seen.isoformat(),
+                                  "primary_receipt_sha256": proof["receipt_sha256"],
+                                  "status": "scheduled" if current_day < window["start_on"] else "within_announced_dates"})
+    return [row for _, row in results.values()]

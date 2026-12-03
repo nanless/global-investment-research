@@ -210,14 +210,13 @@ def compact(row):
     }
     if exchange := row.get("exchange_price"):
         result["exchange_liquidity"] = receipt(exchange)
-    if row["currency"] == "CNY" and re.fullmatch(r"1[56]\d{4}", row["code"]):
-        official_refs = {funds.szse_fund_url(row["code"], "1785_child")}
-        if row["code"] == "164824":
-            official_refs.add(funds.ICBC_INDIA_NAV)
+    official_refs = funds.official_nav_fields(row["code"], row["venue"])
+    if official_refs and (row.get("exchange_price") is not None or any(source.get("nav_identities") or source.get("nav_identity") for source in row["nav"])):
         references = []
         for source in row["nav"]:
-            if source["url"] in official_refs and source.get("nav_identities"):
-                identity = source["nav_identities"][-1]
+            identities = source.get("nav_identities") or ([source["nav_identity"]] if source.get("nav_identity") else [])
+            if source["url"] in official_refs and identities:
+                identity = max(identities, key=lambda entry: entry["observation_date"])
                 references.append(receipt(source, identity["observation_date"]))
         result["official_nav_references"] = references
     return result
@@ -263,7 +262,7 @@ def capture(root, edition):
             and history["channel"] == item["channel"]
             and datetime.fromisoformat(verified["captured_at"]).date() == cutoff.date()
             and (venue != "uk-stock" or history["alternate"].get("ft_request"))
-            and (venue != "a-share" or not re.fullmatch(r"1[56]\d{4}", code) or "exchange_price" in history)
+            and (venue != "a-share" or not funds.exchange_fund_price_url(code) or bool(history.get("exchange_price")))
         ):
             result = compact(history)
             result["quote_received_at"] = verified["captured_at"]

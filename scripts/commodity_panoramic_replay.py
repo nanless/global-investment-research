@@ -14,6 +14,7 @@ if __package__:
     from .gir_core.cas import cas_path, validate_sha256
     from .gir_core.events import policy_news
     from .gir_core.news_materials import read_material
+    from .models_v2.commodity_state_engine import _visible_manufacturing_pmi
     from .models_v2.commodity_valuation import evaluate_commodities_panoramic
     from .providers.eia_fallback import archived_real_yield_points
     from .us_factor_replay import block_network
@@ -25,6 +26,7 @@ else:
     from gir_core.cas import cas_path, validate_sha256
     from gir_core.events import policy_news
     from gir_core.news_materials import read_material
+    from models_v2.commodity_state_engine import _visible_manufacturing_pmi
     from models_v2.commodity_valuation import evaluate_commodities_panoramic
     from providers.eia_fallback import archived_real_yield_points
     from us_factor_replay import block_network
@@ -100,6 +102,7 @@ def _objects(root, at):
         return raw
 
     policy_news(core["policy_calendar"], market["as_of_cst"], purpose="direction", material_reader=capture_news_material)
+    _visible_manufacturing_pmi(core["policy_calendar"], market["as_of_cst"], material_reader=capture_news_material)
 
     folder = root / COMMODITIES
     pointer = snapshot.read(folder / "latest.json")

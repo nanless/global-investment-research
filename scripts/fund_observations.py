@@ -109,7 +109,10 @@ def fund_source_receipts(sources, cutoff, *, not_before=None):
             continue
         digest = entry.get("response_sha256", "")
         status = entry.get("http_status", entry.get("status", 200))
-        if (url.scheme == "https" and url.hostname and not url.username and not url.password and port in (None, 443)
+        sse_fund_port = (url.hostname == "yunhq.sse.com.cn" and port == 32042
+                         and re.fullmatch(r"/v1/sh1/dayk/5\d{5}", url.path)
+                         and url.query == "select=date,open,high,low,close,volume,amount&begin=-10&end=-1" and not url.fragment)
+        if (url.scheme == "https" and url.hostname and not url.username and not url.password and (port in (None, 443) or sse_fund_port)
                 and type(status) is int and 200 <= status < 300
                 and stamp.tzinfo is not None and stamp <= cutoff and (not_before is None or stamp >= not_before)
                 and isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest)):
@@ -176,10 +179,11 @@ def fund_close_receipts(record, cutoff, *, calendar_overrides=None):
     receipts = []
     for receipt in fund_source_receipts(record.get("price_sources") or (), captured):
         url = urlsplit(receipt["url"])
-        if venue == "a-share" and re.fullmatch(r"1[56]\d{4}", code) and receipt["url"] == funds.szse_fund_url(code, "1815_fund_child"):
+        if venue == "a-share" and receipt["url"] == funds.exchange_fund_price_url(code):
             identity = receipt.get("price_identity") or {}
+            price_field = "close" if code.startswith("5") else "ss"
             if (identity == {"code": code, "currency": "CNY", "observation_date": day,
-                             "field": "ss", "value": identity.get("value")}
+                             "field": price_field, "value": identity.get("value")}
                     and positive(identity.get("value")) and funds.close_match(record["close"], identity["value"], "CNY")
                     and receipt.get("observation_date") == day
                     and closing_quote_available(day, venue, receipt["received_at"], calendar_overrides)):
@@ -208,9 +212,7 @@ def fund_nav_receipts(record, cutoff, *, calendar_overrides=None):
         return []
     funds, horizon, venue, code, day = scope
     urls = set()
-    if venue == "a-share" and re.fullmatch(r"5\d{5}", code):
-        urls.add(f"https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode={code}")
-    elif venue == "hk-stock" and code in funds.non_equity_hk_nav.URL:
+    if venue == "hk-stock" and code in funds.non_equity_hk_nav.URL:
         urls.add(funds.non_equity_hk_nav.URL[code])
     elif venue in {"us-stock", "uk-stock"} and code in funds.ISHARES:
         urls.add("https://www.ishares.com/" + funds.ISHARES[code])
@@ -226,33 +228,40 @@ def fund_nav_receipts(record, cutoff, *, calendar_overrides=None):
     receipts = []
     for receipt in fund_source_receipts(record.get("nav_sources") or (), horizon):
         observed = receipt.get("observation_date") if venue == "a-share" else receipt.get("observation_date", day)
-        if venue == "a-share" and re.fullmatch(r"1[56]\d{4}", code):
-            identity = _szse_nav_identity(funds, receipt, code)
-            if identity and (identity["observation_date"], identity["value"]) == (day, record["nav"]):
-                if closing_quote_available(day, venue, receipt["received_at"], calendar_overrides):
-                    receipts.append(receipt)
+        if venue == "a-share":
+            identity = _official_nav_identity(funds, receipt, code, venue, record["currency"])
+            latest_capture = "official_nav_references" in record or "nav_identity" in receipt
+            legacy_pcf = (not latest_capture and funds.domestic_nav_fields(code).get(receipt["url"]) == "NAV"
+                          and observed == day)
+            current_match = identity and (identity["observation_date"], identity["value"]) == (day, record["nav"])
+            if ((legacy_pcf or current_match)
+                    and closing_quote_available(day, venue, receipt["received_at"], calendar_overrides)):
+                receipts.append(receipt)
             continue
-        if code in funds.SATELLITE_VANGUARD_NAV and receipt.get("nav_identity") != {
+        if code in funds.VANGUARD_NAV_CODES and (
+            code in funds.SATELLITE_VANGUARD_NAV or "nav_identity" in receipt or code in {"VOO", "VTI", "VUG", "VTV", "VIG"}
+        ) and receipt.get("nav_identity") != {
             "code": code, "currency": "USD", "observation_date": day,
             "field": "navPrice", "value": record["nav"],
         }:
             continue
+        if code in funds.ISHARES_EQUITY_NAV_CODES or code in funds.ISHARES and "nav_identity" in receipt:
+            identity = _official_nav_identity(funds, receipt, code, venue, record["currency"])
+            if not identity or (identity["observation_date"], identity["value"]) != (day, record["nav"]):
+                continue
         if (receipt["url"] in urls and observed == day
                 and closing_quote_available(day, venue, receipt["received_at"], calendar_overrides)):
             receipts.append(receipt)
     return receipts
 
 
-def _szse_nav_identity(funds, receipt, code):
-    fields = {funds.szse_fund_url(code, "1785_child"): "nav_per_share"}
-    if code == "164824":
-        fields[funds.ICBC_INDIA_NAV] = "unitNetValue"
-    field = fields.get(receipt["url"])
+def _official_nav_identity(funds, receipt, code, venue, currency):
+    field = funds.official_nav_fields(code, venue).get(receipt["url"])
     observed = valid_iso_date(receipt.get("observation_date"))
     identity = receipt.get("nav_identity")
     if not (field and observed and isinstance(identity, dict) and positive(identity.get("value"))):
         return None
-    expected = {"code": code, "currency": "CNY", "observation_date": observed, "field": field, "value": identity["value"]}
+    expected = {"code": code, "currency": currency, "observation_date": observed, "field": field, "value": identity["value"]}
     return identity if identity == expected else None
 
 
@@ -261,11 +270,11 @@ def latest_official_reference(record, cutoff, *, calendar_overrides=None):
     if not scope:
         return None
     funds, horizon, venue, code, target_day = scope
-    if venue != "a-share" or not re.fullmatch(r"1[56]\d{4}", code):
+    if not funds.official_nav_fields(code, venue):
         return None
     references = []
     for receipt in fund_source_receipts(record.get("official_nav_references") or (), horizon):
-        identity = _szse_nav_identity(funds, receipt, code)
+        identity = _official_nav_identity(funds, receipt, code, venue, record["currency"])
         if not identity:
             continue
         day = identity["observation_date"]
@@ -275,7 +284,7 @@ def latest_official_reference(record, cutoff, *, calendar_overrides=None):
     available = [(value, receipt) for date_key, value, receipt in references if date_key == day]
     if not available or len({value for value, _ in available}) != 1:
         return None
-    return {"day": day, "value": available[0][0], "currency": "CNY", "sources": [receipt for _, receipt in available]}
+    return {"day": day, "value": available[0][0], "currency": record["currency"], "sources": [receipt for _, receipt in available]}
 
 
 def official_fund_turnover(record, cutoff, *, calendar_overrides=None):
@@ -283,19 +292,20 @@ def official_fund_turnover(record, cutoff, *, calendar_overrides=None):
     if not scope:
         return None
     funds, horizon, venue, code, day = scope
-    if (venue != "a-share" or not re.fullmatch(r"1[56]\d{4}", code)
+    if (venue != "a-share" or not (quote_url := funds.exchange_fund_price_url(code))
             or day != funds.target(venue, horizon, calendar_overrides or [])):
         return None
     for receipt in fund_source_receipts((record.get("exchange_liquidity"),), horizon):
         identity = receipt.get("liquidity_identity")
-        if receipt["url"] != funds.szse_fund_url(code, "1815_fund_child") or not isinstance(identity, dict):
+        if receipt["url"] != quote_url or not isinstance(identity, dict):
             continue
         value = identity.get("value")
         if (type(value) in (int, float) and math.isfinite(value) and value >= 0
                 and identity == {"code": code, "currency": "CNY", "observation_date": day, "field": "turnover", "value": value}
                 and receipt.get("observation_date") == day
                 and closing_quote_available(day, venue, receipt["received_at"], calendar_overrides)):
-            return {"status": "verified", "day": day, "value": value, "currency": "CNY", "source": receipt}
+            return {"status": "verified", "day": day, "value": value, "currency": "CNY", "source": receipt,
+                    "source_unit": "元" if code.startswith("5") else "万元"}
     return None
 
 

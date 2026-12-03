@@ -14,14 +14,12 @@ from zoneinfo import ZoneInfo
 if __package__:
     from .gir_core.cas import cas_path, checked_object_bytes, read_cas_bytes, write_cas_bytes
     from .gir_core.news_materials import event_material_paths
-    from .models_v2.equity_financial_evidence import FINANCIAL_RELEASES, releases_available
     from . import quote_sessions
     from . import a_share_industries, company_event_research, forecast_research, market_observations
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
     from gir_core.cas import cas_path, checked_object_bytes, read_cas_bytes, write_cas_bytes
     from gir_core.news_materials import event_material_paths
-    from models_v2.equity_financial_evidence import FINANCIAL_RELEASES, releases_available
     import quote_sessions
     import a_share_industries, company_event_research, forecast_research, market_observations
     from state_transaction import install_locked, state_read_lock, state_write_lock
@@ -29,6 +27,7 @@ else:
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE = Path("equity/state")
+FINANCIAL_RELEASES = STATE / "equity_financial_evidence.json"
 MARKET_STATE = STATE / "market_state.json"
 FOLDER = STATE / "frozen_research"
 POINTER = "frozen_research_inputs"
@@ -199,6 +198,10 @@ def _model_input_visible(key, doc, at):
     if key == "news_material" or key.startswith("news_material:"):
         return instant(doc["receipt"]["received_at"]) <= at
     if key == "equity_financial_releases":
+        if __package__:
+            from .models_v2.equity_financial_evidence import releases_available
+        else:
+            from models_v2.equity_financial_evidence import releases_available
         return releases_available(doc, at)
     if key == "a_share_industries":
         return all(instant(batch["retrieved_at"]) <= at and

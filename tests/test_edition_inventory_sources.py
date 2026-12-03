@@ -99,7 +99,7 @@ class EditionSourceTests(TestCase):
 
     def test_hong_kong_rejects_incomplete_market_index(self):
         raw = json.dumps({"hasNextRow": True, "recordCnt": 22, "result": "[]"}).encode()
-        with mock.patch.object(filings.cn, "request", return_value=raw):
+        with mock.patch.object(filings.market_daily_evidence, "receive", return_value=(raw, None)):
             with self.assertRaisesRegex(ValueError, "截断"):
                 filings.hk_documents(self.start, self.end)
 
@@ -114,6 +114,6 @@ class EditionSourceTests(TestCase):
             "primaryDocument": ["a.htm"] * 3,
             "accessionNumber": ["0000000001-26-000001"] * 3,
         }
-        data = json.dumps({"cik": "1", "filings": {"recent": series}}).encode()
+        data = json.dumps({"cik": "1", "tickers": ["EX"], "filings": {"recent": series}}).encode()
         _, _, rows = filings.usa("EX", 1, self.start, self.end, lambda _: data)
         self.assertEqual([r["at"] for r in rows], ["2026-11-30T13:15:00+00:00"])

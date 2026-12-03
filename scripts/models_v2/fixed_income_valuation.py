@@ -57,6 +57,7 @@ from .cb_reit_input_evidence import (
     quote_input,
     reit_index_inputs,
     runze_distribution_notice,
+    confirmed_convertible_elections,
 )
 from .fixed_income_factor_graph import (
     RATE_TARGETS,
@@ -930,10 +931,8 @@ THIRTY_FI_ETFS: tuple[dict[str, Any], ...] = (
     {
         "code": "XLRE", "kline_id": "etf_XLRE", "shard": "etfs_offshore.json",
         "name": "SPDR 美国房地产REITs ETF", "group": "us_reit", "currency": "USD",
-        "anchor_rate": "US10Y", "maturity_y": 8.5, "coupon_pct": 4.80, "spread_bp": 160.0,
-        "spread_dur": 2.0, "fee_pct": 0.08, "corp_tax_share": 0.0, "vat_share": 0.0, "vat_grandfathered": False,
-        "us_situs": True, "qii_exempt_pct": 0.0, "wht_pct": 10.0,
-        "role_zh": "美国REITs（重仓EQIX/DLR数据中心与AMT铁塔；分红不享QII免税）",
+        "anchor_rate": "US10Y", "fee_pct": 0.08,
+        "us_situs": True, "role_zh": "美国上市房地产股票与REITs指数基金",
     },
 )
 
@@ -973,6 +972,9 @@ def _load_kline_shards(repo_root: Path, cutoff: str | None, *, calendar_override
             raw, current = b"", {}
         doc, evidence = select_known_shard(repo_root, relative, current, sha256(raw).hexdigest(), cutoff)
         selected[name] = evidence
+        # Selection already requires generation at or before the model cutoff. A later
+        # edition cannot turn a candle written during its exchange session into its close.
+        available_at = evidence.get("generated_at_cst")
         for kid, item in (doc.get("series") or {}).items():
             if kid not in _FIXED_INCOME_KLINE_IDS:
                 continue
@@ -984,7 +986,7 @@ def _load_kline_shards(repo_root: Path, cutoff: str | None, *, calendar_override
                 continue
             bars = [bar for bar in item.get("bars") or ()
                     if isinstance(bar, list) and len(bar) >= 5 and (day := valid_iso_date(bar[0]))
-                    and closing_quote_available(day, venue, cutoff, calendar_overrides)]
+                    and closing_quote_available(day, venue, available_at, calendar_overrides)]
             if bars:
                 out[kid] = bars
                 details[kid] = {"provider": item.get("provider"), **evidence}
@@ -1585,8 +1587,8 @@ def evaluate_fixed_income_panoramic(
             base = archive_base(key)
             if key in anchors:
                 anchor = factors["curve_anchor_sources"][key]
-                row = _curve_input_row(key, value, anchor["basis"], cutoff, base,
-                                       **({"field": anchor["field"]} if "field" in anchor else {}))
+                provenance = {name: anchor[name] for name in ("field", "snapshot_observation") if name in anchor}
+                row = _curve_input_row(key, value, anchor["basis"], cutoff, base, **provenance)
             else:
                 row = _curve_input_row(key, value, "model_shifted", cutoff, base, anchor_series=list(anchors),
                                        **({} if base else {"base_assumption_pct": before_shift}))
@@ -1898,6 +1900,40 @@ def evaluate_fixed_income_panoramic(
 
         ann_vol = _ann_vol_from_bars(bars)
         ann_vol_pct = round(ann_vol, 2) if ann_vol is not None else None
+        if group == "us_reit":
+            equity_closes = _bars_date_close(bars)
+            equity_rate_stats = _empirical_beta_corr(equity_closes, hist_series_map["US10Y"], driver_is_rate=True)
+            equity_rate_stats.pop("empirical_duration_y", None)
+            etfs_evaluated[code] = {
+                "code": code, "name": spec["name"], "group": group, "currency": spec["currency"],
+                "close": round(close, 4) if close is not None else None,
+                "nav": observation["nav"] if observation else None,
+                "nav_verified": observation is not None and observation["basis"] == "same_day_nav",
+                "premium_pct": prem_pct, "premium_observation": observation, "fee_pct": float(spec["fee_pct"]),
+                "ann_vol_pct": ann_vol_pct, "price_history_through": bars[-1][0] if bars else None,
+                "anchor_rate": "US10Y", "empirical_rate_stats": equity_rate_stats,
+                "empirical_rate_beta_unit": "percent_price_return_per_basis_point",
+                "valuation_method": "reit_equity_price_risk_reference",
+                "val_method_zh": "房地产股票历史风险区间与实证利率敏感度，收益估值待核",
+                "live_ytm_gross_pct": None, "modified_duration": None, "dv01_per_10k": None,
+                "convexity": None, "spread_duration": None, "credit_tail_beta": None,
+                "gross_carry_roll_1y_pct": None, "net_carry_roll_1y_pct": None, "tax_drag_pct": None,
+                "tax_disclosure_zh": "分派性质、投资人身份及实际预扣按分派公告和税表核对。",
+                "us_situs_estate_tax_flag": True, "us_estate_tax_threshold_usd": 60000,
+                "expected_return_5d_pct": None, "expected_return_20d_pct": None,
+                "underlying_scenario_5d_pct": None, "underlying_scenario_20d_pct": None,
+                "shock_plus25bp_instant_price_pct": None, "shock_plus25bp_reinvest_1y_pct": None,
+                "shock_plus25bp_1y_total_return_pct": None, "shock_plus25bp_real_instant_pct": None,
+                "shock_plus25bp_breakeven_1y_pct": None, "empirical_2f_credit_ols": None,
+                "cone_5d_pct": _fast_etf_conformal_cone_pct(bars, expected_ret_pct=0.0, horizon=5, vol_multiplier=1.0)
+                if len(equity_closes) >= 25 else None,
+                "cone_20d_pct": _fast_etf_conformal_cone_pct(bars, expected_ret_pct=0.0, horizon=20, vol_multiplier=1.0)
+                if len(equity_closes) >= 40 else None,
+                "cone_basis": "historical_price_risk_zero_drift_reference",
+                "action_status_zh": "房地产股票风险观察，估值和税后回报待核",
+                "role_zh": spec["role_zh"],
+            }
+            continue
         mat_y = float(spec["maturity_y"])
         fee_pct = float(spec["fee_pct"])
         spread_bp = float(spec["spread_bp"])
@@ -1932,9 +1968,6 @@ def evaluate_fixed_income_panoramic(
             else:
                 ytm_gross = max(eval_nss_yield(cn_nss, mat_y), dr007 - 0.05) + spread_bp / 100.0
             roll_ytm_1y = ytm_gross
-        elif group == "us_reit":
-            ytm_gross = float(spec["coupon_pct"])
-            roll_ytm_1y = ytm_gross
         elif is_cn:
             base_curve_ytm = eval_nss_yield(cn_nss, max(0.25, mat_y))
             ytm_gross = base_curve_ytm + spread_bp / 100.0
@@ -1965,10 +1998,6 @@ def evaluate_fixed_income_panoramic(
             carry_roll_1y_pct = round(ytm_gross, 3)  # Live curve/HIBOR/SOFR carry!
         elif group == "us_agg":
             convexity = 15.0  # MBS negative convexity drag
-        elif group == "us_reit":
-            mod_dur = 6.41
-            convexity = 25.0
-            carry_roll_1y_pct = round(ytm_gross, 3)
         elif group in ("cn_cb_all", "cn_cb_ig"):
             mod_dur = 1.65 if group == "cn_cb_all" else 2.05
 
@@ -2014,7 +2043,7 @@ def evaluate_fixed_income_panoramic(
         elif group in ("cn_cb_all", "cn_cb_ig"):
             ds_5d = (credit_tail_beta * cn_aaa5_5d) / 10000.0
             ds_20d = (credit_tail_beta * cn_aaa5_20d) / 10000.0
-        elif group in ("us_agg", "us_reit"):
+        elif group == "us_agg":
             ds_5d = prop_5d["spread_deltas_bp"]["US_IG_OAS"] / 10000.0
             ds_20d = prop_20d["spread_deltas_bp"]["US_IG_OAS"] / 10000.0
         elif group == "us_hy":
@@ -2041,9 +2070,6 @@ def evaluate_fixed_income_panoramic(
             eq_b = float(spec["eq_beta_csi1000"])
             extra_5d_pct += eq_b * eq_seesaw_i * 0.90 - credit_tail_beta * cb_stress_i * 0.35
             extra_20d_pct += eq_b * eq_seesaw_i * 1.80 - credit_tail_beta * cb_stress_i * 0.85
-        elif group == "us_reit":
-            extra_5d_pct += 0.15 - 0.008 * move_excess
-            extra_20d_pct += 0.45 - 0.020 * move_excess
 
         underlying_5d = (
             (5.0 / 252.0) * net_carry_roll_1y_pct
@@ -2257,11 +2283,9 @@ def evaluate_fixed_income_panoramic(
             "511180_vol_pct": etfs_evaluated["511180"]["ann_vol_pct"],
             "prefer_511180_ig_shield": cb_stress_i >= 0.40,
         },
-        "zero_loss_maturity_alerts": [
-            {"code": "113610", "name": "灵康转债", "trap_zh": "到期赎回净价112元远高于转股价值80.36元（误转股瞬亏-28.25%，严禁转股）"},
-            {"code": "123080", "name": "海波转债", "trap_zh": "到期赎回净价119.44元远高于转股价值76.68元（误转股瞬亏-35.80%，严禁转股）"},
-            {"code": "113681", "name": "镇洋转债", "trap_zh": "吸收合并停牌窗口，盯紧最后交易日与现金选择权"},
-        ],
+        "holder_election_announcements": confirmed_convertible_elections(
+            root, _load_json(root / "equity/state/policy_calendar.json"), cutoff,
+        ),
     }
 
     # 4B. C-REITs. The site chart can receive later shards, while the edition uses sealed receipts.
@@ -2354,21 +2378,22 @@ def evaluate_fixed_income_panoramic(
     xlre_bars = klines.get("etf_XLRE") or []
     spx_bars = klines.get("idx_SPX") or []
     xlre_emp_spx = _empirical_beta_corr(_bars_date_close(xlre_bars), _bars_date_close(spx_bars))
-    xlre_emp_us10y = _empirical_beta_corr(_bars_date_close(xlre_bars), hist_series_map["US10Y"], driver_is_rate=True)
-    xlre_affo_yield = 4.80
+    xlre_income = nep_store.verified_xlre_sec_yield(nep_feeds.get("xlre_income"), stop)
     xlre_out = {
         "code": "XLRE",
         "close": etfs_evaluated["XLRE"]["close"],
-        "affo_yield_est_pct": xlre_affo_yield,
+        "affo_yield_est_pct": None,
+        "official_fund_sec_yield_pct": xlre_income["sec_yield_30d_pct"] if xlre_income else None,
+        "fund_sec_yield_input": xlre_income,
         "us10y_pct": live_levels["US10Y"],
-        "affo_minus_us10y_bp": round((xlre_affo_yield - live_levels["US10Y"]) * 100.0, 1),
-        "fair_spread_target_bp": 165.0,
-        "ai_datacenter_tilt_tickers": ["EQIX", "DLR", "AMT", "PLD", "WELL"],
+        "affo_minus_us10y_bp": None,
+        "fair_spread_target_bp": None,
         "empirical_beta_spx": xlre_emp_spx,
-        "empirical_rate_stats_us10y": xlre_emp_us10y,
-        "after_tax_wht_pct": 10.0,
-        "qii_exempt": False,
+        "empirical_rate_stats_us10y": etfs_evaluated["XLRE"]["empirical_rate_stats"],
+        "after_tax_wht_pct": None,
+        "qii_exempt": None,
         "us_situs_estate_tax_flag": True,
+        "income_basis_zh": "基金标准化收益率与底层房地产企业调整后运营资金收益率分开核对。",
     }
 
     # 4D. Deterministic Repo Calendar loaded directly from `gold/market_calendar.json` (M3 fix)

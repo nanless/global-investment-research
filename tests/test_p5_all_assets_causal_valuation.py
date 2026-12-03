@@ -356,6 +356,29 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
                 self.assertIsNone(row["close"])
                 self.assertIsNone(row["close_date"])
 
+    def test_p5_silver_lof_uses_only_verified_comparable_premium_for_shock(self):
+        quote = commodity_state_engine.commodity_etf_quote
+
+        def product_quote(premium):
+            def obtain(inv, catalogue, currency, cutoff, **kwargs):
+                value = quote(inv, catalogue, currency, cutoff, **kwargs)
+                if catalogue.get("code") == "161226":
+                    return {**value, "premium_pct": premium,
+                            "premium_basis": {"kind": "same_date_official_nav"} if premium is not None else None}
+                return value
+            return obtain
+
+        for premium in (None, -1.0, 0.0, 8.0):
+            with self.subTest(premium=premium), patch.object(commodity_state_engine, "commodity_etf_quote", product_quote(premium)):
+                result = commodity_state_engine.build_commodity_causal_state(REPO_ROOT)
+                shocks = result["etf_direct_shocks"]["161226"]
+                if premium == 8.0:
+                    self.assertEqual(len(shocks), 1)
+                    self.assertEqual((shocks[0]["intensity"], shocks[0]["haircut_pct"]), (1.0, 8.0))
+                    self.assertIn("同日正式净值", shocks[0]["label_zh"])
+                else:
+                    self.assertEqual(shocks, [])
+
     def test_p5_4_gold_commodities_mutex_17_benchmarks_17_etfs_and_pit_backtest(self) -> None:
         res = commodity_valuation.evaluate_commodities_panoramic(REPO_ROOT, include_backtest=True)
         self.assertEqual(len(res["benchmarks"]), 17)
@@ -379,8 +402,10 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
             self.assertEqual(stk_map[gcode]["phantom_fv_penalty_pct"], 0.0, gcode)
 
         etf_map = {e["code"]: e for e in res["etfs"]}
-        self.assertTrue(etf_map["161226"]["structural_frictions"]["lof_delisting_risk"])
         silver = etf_map["161226"]
+        self.assertTrue(silver["structural_frictions"]["product_review_required"])
+        self.assertFalse(silver["structural_frictions"]["lof_delisting_risk"])
+        self.assertIsNone(silver["structural_frictions"]["lof_delisting_deadline"])
         self.assertFalse(silver["new_buy_allowed"])
         if silver["premium_basis"] is None:
             self.assertIsNone(silver["premium_pct"])

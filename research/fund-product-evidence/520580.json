@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "code": "520580",
+  "channel": "境内QDII",
+  "asset_class": "equity",
+  "benchmark": {
+    "label": "新交所新兴亚洲精选50指数收益率（按估值汇率调整）",
+    "kind": "tracked_index",
+    "proxy": "合格公司来自印度、印度尼西亚、马来西亚和泰国，印度入选股票使用孟买交易所口径。NIFTY 50仅用于印度市场情景。",
+    "source": {
+      "url": "https://static.cmfchina.com/fundarticle/20260227/20020806382650.pdf#page=3",
+      "received_at": "2026-12-04T02:05:40.937944+08:00",
+      "response_sha256": "648a16e3efb13e1b3dd9bb7e824ad04ca2a899cd37f0cfc5291ac619ffc4a638",
+      "published_date": "2026-02-27"
+    },
+    "scope_source": {
+      "url": "https://links.sgx.com/FileOpen/Lion-China%20Merchants%20Emerging%20Asia%20Select%20Index%20ETF_Prospectus_7%20Sep%202026.ashx?App=Announcement&FileID=903624#page=75",
+      "received_at": "2026-12-04T01:46:28.509320+08:00",
+      "response_sha256": "9b93c888baa6bcefca50cf1f8b7013d87de963dd16045d75114e6326957968cf",
+      "published_date": "2026-09-07"
+    }
+  },
+  "events": []
+}

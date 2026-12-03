@@ -5,7 +5,7 @@ from hashlib import sha256
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 import shutil
 
 from scripts import non_equity_products as products
@@ -41,6 +41,30 @@ class ProductContractTests(unittest.TestCase):
         self.assertIn(d, nav.keys() & close.keys())
         self.assertAlmostEqual(premium["value"], (close[d] / nav[d] - 1) * 100, places=6)
 
+    def test_usd_remittance_receipt_binds_html_prices_to_the_report_cutoff(self):
+        packet = deepcopy(self.packet)
+        cutoff = datetime.fromisoformat(packet["captured_at"])
+        displayed = cutoff - timedelta(minutes=7)
+        received = cutoff - timedelta(minutes=1)
+        original = ("<table><tr><th>货币名称</th><th>现汇买入价</th><th>现钞买入价</th><th>现汇卖出价</th>"
+                    "<th>发布日期</th></tr><tr><td>美元</td><td>665.03</td><td>650.00</td><td>667.83</td>"
+                    f"<td>{displayed:%Y/%m/%d %H:%M:%S}</td></tr></table>")
+        quote = {"bid": 6.6503, "ask": 6.6783, "stamp": displayed.isoformat()}
+        receipt = {"text": original, "data": quote, "url": products.FX_URL, "name": "中国银行现汇牌价",
+                   "received_at": received.isoformat(), "raw_sha256": sha256(original.encode()).hexdigest()}
+        self.assertEqual(products.verified_bank_quote(receipt, received), quote)
+        self.assertIsNone(products.verified_bank_quote(receipt, received - timedelta(microseconds=1)))
+        packet["feeds"]["fx"] = receipt
+        good = next(row for row in self.report(packet)["rows"] if row["id"] == "fx_deposits_wm")
+        self.assertEqual(len(good["checks"]), 2)
+        for bad in ({**receipt, "text": original.replace("665.03", "665.93")},
+                    {**receipt, "data": {**quote, "bid": 6.0}},
+                    {key: value for key, value in receipt.items() if key != "text"}):
+            self.assertIsNone(products.verified_bank_quote(bad, cutoff))
+            packet["feeds"]["fx"] = bad
+            report = next(row for row in self.report(packet)["rows"] if row["id"] == "fx_deposits_wm")
+            self.assertEqual(report["checks"], [])
+
     def test_cash_value_irr_and_units(self):
         for years, cash, expected in [(5, 486500, -.91099), (10, 527400, .66856)]:
             rate = products.surrender_irr(100000, 5, years, cash)
@@ -48,6 +72,40 @@ class ProductContractTests(unittest.TestCase):
             self.assertAlmostEqual(sum(100000 * (1 + rate / 100) ** (years - i) for i in range(5)), cash)
         with self.assertRaises(ValueError):
             products.surrender_irr(100000, 5, 2, 500000)
+
+    def test_xlre_sec_yield_binds_dated_issuer_table_and_instrument(self):
+        received = datetime.fromisoformat("2026-12-04T02:15:12+08:00")
+        text = ("<html><p>XLRE 81369Y860 US81369Y8600</p><p>Yields as of Dec 02 2026</p>"
+                "<p>30 Day SEC Yield <b>3.30%</b></p><p>30 Day SEC Yield (Unsubsidized) 3.27%</p>"
+                "<p>Fund Distribution Yield 3.36%</p></html>")
+
+        def receipt(body):
+            return {"url": products.XLRE_INCOME_URL, "text": body, "received_at": received.isoformat(),
+                    "raw_sha256": sha256(body.encode()).hexdigest()}
+
+        good = products.verified_xlre_sec_yield(receipt(text), received)
+        self.assertEqual((good["observation_date"], good["sec_yield_30d_pct"]), ("2026-12-02", 3.30))
+        self.assertIsNone(products.verified_xlre_sec_yield(receipt(text), received - timedelta(microseconds=1)))
+        cases = (receipt(text.replace("US81369Y8600", "US81369Y8601")),
+                 receipt(text.replace("Dec 02", "Dec 04")),
+                 receipt(text.replace("30 Day SEC Yield <b>3.30%</b>", "")),
+                 {**receipt(text), "text": text.replace("3.30%", "4.00%")})
+        for bad in cases:
+            self.assertIsNone(products.verified_xlre_sec_yield(bad, received))
+
+    def test_direct_bank_and_issuer_pages_require_the_expected_final_url(self):
+        response = MagicMock()
+        response.__enter__.return_value = response
+        with patch.object(products, "urlopen", return_value=response):
+            for url in (products.FX_URL, products.XLRE_INCOME_URL):
+                response.geturl.return_value = "https://example.invalid/copied-original"
+                response.read.reset_mock()
+                with self.assertRaisesRegex(ValueError, "返回地址不符"):
+                    products.download(url)
+                response.read.assert_not_called()
+                response.geturl.return_value = url
+                response.read.return_value = b"original"
+                self.assertEqual(products.download(url), b"original")
 
     def test_tampered_snapshot_and_prior_date(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -113,10 +171,13 @@ class ProductContractTests(unittest.TestCase):
             products.fund_history("000009", 'mk_000009_1y="0_1_2_3_4;";')
         with self.assertRaises(ValueError):
             products.closes("sz161125", '{"data":{"sz161125":{"day":[["2026-11-27","","NaN"]]}}}')
-        fx = self.packet["feeds"]["fx"]["data"]
         row = next(r for r in self.report()["rows"] if r["id"] == "fx_deposits_wm")
-        break_even = next(x["value"] for x in row["checks"] if "盈亏平衡" in x["name"])
-        self.assertAlmostEqual(break_even * 1.008, fx["ask"], places=5)
+        fx = products.verified_bank_quote(self.packet["feeds"]["fx"], datetime.fromisoformat(self.packet["captured_at"]))
+        if fx is None or fx["stamp"][:10] != self.packet["as_of"]:
+            self.assertEqual(row["checks"], [])
+        else:
+            break_even = next(x["value"] for x in row["checks"] if "盈亏平衡" in x["name"])
+            self.assertAlmostEqual(break_even * 1.008, fx["ask"], places=5)
 
     def test_nav_distribution_and_error_gain_units(self):
         history = [{"level": 1.05, "other": 0.15, "cumulative": .20},
@@ -147,7 +208,9 @@ class ProductContractTests(unittest.TestCase):
             self.assertTrue(report["sources"]["fx"]["carried"])
             old = self.packet["feeds"]["fx"]
             self.assertEqual(report["sources"]["fx"]["received_at"], old.get("received_at", self.packet["captured_at"]))
-            self.assertEqual(report["sources"]["fx"]["as_of"], old["data"]["stamp"])
+            original = products.verified_bank_quote(old, captured)
+            self.assertEqual(report["sources"]["fx"]["as_of"], original["stamp"] if original else None)
+            self.assertEqual(products.read_packet(folder)["feeds"]["fx"]["data"]["stamp"], old["data"]["stamp"])
             head = folder / "latest.json"
             before = head.read_bytes()
             with patch.object(products, "download", side_effect=OSError("模拟全部暂缺")):

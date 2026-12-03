@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from . import risk_cones, scoring
-from .equity_financial_evidence import add_equity_assessments, add_price_windows, read_releases
+from .equity_financial_evidence import add_equity_assessments, add_equity_price_freshness, add_price_windows, read_releases
 from .hk_factor_graph import (
     GOLD_HARD_LOCK_ETFS,
     GOLD_HARD_LOCK_STOCKS,
@@ -1489,16 +1489,26 @@ def _evaluate_hk_panoramic(
         legacy_static_impulses=legacy_direction_replay and financial_releases is None,
     )
     financial_coverage = None
+    price_coverage = None
     if financial_releases is not None:
         stock_series = stocks_hk_kl["series"]
-        add_price_windows(stocks_eval, lambda row: stock_series.get(f"stk_{row['ticker']}", {}).get("bars", []),
-                          _safe_walkforward_cone, _apply_factor_to_cone, horizons=(20,))
+        def stock_bars(row):
+            return stock_series.get(f"stk_{row['ticker']}", {}).get("bars", [])
+
+        add_price_windows(stocks_eval, stock_bars, _safe_walkforward_cone, _apply_factor_to_cone, horizons=(20,))
         weights = {row["code"]: _index_weight_snapshot(row["code"], causal_state["as_of_cst"])[0]
                    for row in indices_eval if row["code"] in HK_INDEX_SECTOR_WEIGHTS}
         financial_coverage = add_equity_assessments(
             financial_releases, "hk-stock", causal_state["as_of_cst"], market_state.get("calendar_overrides"),
             json.loads((state_dir / "policy_calendar.json").read_bytes()),
             stocks_eval, sectors_eval, indices_eval, weights, evidence_root=repo,
+        )
+        sector_series = hk_fundamentals.get("sector_series") or {}
+        price_coverage = add_equity_price_freshness(
+            financial_releases, "hk-stock", causal_state["as_of_cst"], market_state.get("calendar_overrides"),
+            (("indices", indices_eval, lambda row: stitched_bars.get(row["kline_id"], [])),
+             ("sectors", sectors_eval, lambda row: sector_series.get(row["code"], [])),
+             ("stocks", stocks_eval, stock_bars)),
         )
 
     # Layer E: Strictly Causal Walk-Forward Conformal Backtest
@@ -1546,6 +1556,7 @@ def _evaluate_hk_panoramic(
         },
         "quant_metrics": causal_state["quant_metrics"],
         **({"financial_evidence_coverage": financial_coverage} if financial_coverage is not None else {}),
+        **({"price_evidence_coverage": price_coverage} if price_coverage is not None else {}),
         "active_factor_radar": causal_state["active_nodes"],
         "disclosures": causal_state["disclosures"],
         "indices": indices_eval,

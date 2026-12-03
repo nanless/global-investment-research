@@ -34,7 +34,15 @@ STOCK_RATINGS = {
 FUND_RATINGS = {"discount": "收盘折价", "par": "收盘与净值相当", "premium": "收盘溢价", "pending": "评级暂待核验"}
 STOCK_CURRENCIES = {"a-share": "CNY", "hk-stock": "HKD", "us-stock": "USD"}
 STOCK_PEER_BAND = 0.10
+CONFIRMED_QUOTE_NAMES = {"hkex_daily_quotations": "港交所", "nasdaq_public_history": "纳斯达克",
+                         "yahoo_finance": "雅虎财经", "tencent_timed_quote": "腾讯行情"}
 FUND_PREMIUM_RISK_PCT = 2
+FUND_PROFILE_SOURCES = {
+    "164824": {"www.icbcubs.com.cn", "disc.static.szse.cn"},
+    "513310": {"www.sse.com.cn", "oss-ch.csindex.com.cn"},
+    "520580": {"static.cmfchina.com", "links.sgx.com"},
+    "159687": {"www.nffund.com"},
+}
 
 
 def _valuation_at(root, limit):
@@ -121,7 +129,7 @@ def apply(stocks, prices, assessments, window):
         checked = prices.get(key)
         st.update(valuation="本交易日年度估值待核", pe_num=None, annual_source="", div_pct=None,
                   research_benchmark="", disclosure_window="", scenario_note="", issuer_quote_source="", price_note="",
-                  anchor_low=None, anchor_high=None, anchor_gap_pct=None)
+                  anchor_low=None, anchor_high=None, anchor_gap_pct=None, confirmed_price_sources=[])
         disclosure = assessments.get(key, {})
         if window and disclosure.get("status") == "checked":
             documents = disclosure.get("documents", [])
@@ -136,13 +144,18 @@ def apply(stocks, prices, assessments, window):
             _stock_rating(st, "pending", st["summary"])
             continue
         raw_price = checked["current"]
+        names = [CONFIRMED_QUOTE_NAMES.get(provider, provider) for provider in checked.get("confirmed_price_providers", ())]
+        st["confirmed_price_sources"] = checked.get("confirmed_price_source_urls", [])
+        source_label = "与".join(names) or "腾讯与雅虎"
+        if names and abs(raw_price - st["price_num"]) <= 0.00001:
+            st["price_source"] = f'{source_label}未复权收盘'
         if abs(raw_price - st["price_num"]) > 0.00001:
             # A dividend can change the provider's back-adjusted historical candle.
             # A daily change needs a comparable unadjusted prior close as well.
             unit = {"CNY": "元", "HKD": "港元", "USD": "美元"}[checked["currency"]]
             chart_price = st["price_num"]
             st.update(price=f'{raw_price:,.2f} {unit}', price_num=raw_price,
-                      price_source=f'腾讯与雅虎未复权收盘（同期K线 {chart_price:,.2f}）')
+                      price_source=f'{source_label}未复权收盘（同期K线 {chart_price:,.2f}）')
         if key == "us-stock:CCJ" and checked["goal"] == "2026-11-27":
             st["issuer_quote_source"] = "https://www.cameco.com/invest/stock-information/stock-quote-chart"
         if key == "a-share:000333" and checked["goal"] == "2026-11-30":
@@ -214,7 +227,8 @@ def apply_fund_ratings(rows, inventory, cutoff, *, gold_locked, calendar_overrid
                         rating_sources=sources, premium_status="high_risk" if premium > FUND_PREMIUM_RISK_PCT else "normal",
                         rating_detail=(f"{observation['day']} 收盘 {observation['close']:g}，"
                                        f"同日官方单位净值 {observation['nav']:g}（{observation['currency']}）。"
-                                       f"收盘相比净值 {rounded:+.2f}%。"))
+                                       f"收盘相比净值 {rounded:+.2f}%。"
+                                       + ("基金挂牌与底层资产的收盘、净值计价时钟可能不同。" if item.get("channel") == "境内QDII" else "")))
         label = FUND_RATINGS[item["rating_status"]]
         item.update(rating_label=label, action_role=label, premium_note=item["rating_detail"],
                     execution_status="pending", execution_note="本期场内交易状态待核。", execution_source_url="")
@@ -235,7 +249,7 @@ def apply_fund_ratings(rows, inventory, cutoff, *, gold_locked, calendar_overrid
 
 def _known_fund_profile(root, item, horizon):
     code = item.get("code", "")
-    if root is None or code != "164824":
+    if root is None or code not in FUND_PROFILE_SOURCES:
         return {}
     try:
         data = json.loads((root / "research/fund-product-evidence" / (code + ".json")).read_bytes())
@@ -248,16 +262,17 @@ def _known_fund_profile(root, item, horizon):
         source = section["source"]
         origin = urlsplit(source["url"])
         received = parse_iso_aware(source["received_at"])
-        stated_day = date.fromisoformat(source["published_date"])
-        return (origin.scheme == "https" and origin.netloc in {"www.icbcubs.com.cn", "disc.static.szse.cn"}
+        stated_day = date.fromisoformat(source.get("published_date") or source["document_date"])
+        return (origin.scheme == "https" and origin.netloc in FUND_PROFILE_SOURCES[code]
                 and re.fullmatch(r"[a-f0-9]{64}", source["response_sha256"])
                 and stated_day <= received.astimezone(CST).date() and received <= horizon)
 
     profile = {}
     for field in ("benchmark", "holdings", "subscription_reference"):
         try:
-            if known(data[field]):
-                profile[field] = data[field]
+            section = data[field]
+            if known(section) and ("scope_source" not in section or known({"source": section["scope_source"]})):
+                profile[field] = section
         except (AttributeError, KeyError, TypeError, ValueError):
             continue
     profile["events"] = []
@@ -306,7 +321,8 @@ def _fund_assessment(item, quote, horizon, calendar_overrides, root, execution):
     return {
         "nav_comparison": {"status": item["rating_status"], "day": item["rating_day"],
                            "premium_pct": item["rating_premium_pct"], "detail": item["rating_detail"],
-                           "sources": item["rating_sources"], "latest_official_reference": historic_nav},
+                           "sources": item["rating_sources"], "latest_official_reference": historic_nav,
+                           "clock_basis": "listing_close_vs_nav_valuation_date", "synchronous_quote_confirmed": False},
         "benchmark_exposure": exposure,
         "liquidity": liquidity or {"status": "pending", "detail": "最新交易日成交金额待核"},
         "fees": {"status": "catalogue_reference", "label": item.get("fee_total_pct"), "source": exposures_sources}

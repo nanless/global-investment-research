@@ -28,6 +28,7 @@ Zero third-party runtime dependencies (Python 3.12 stdlib only).
 
 from __future__ import annotations
 
+from base64 import b64decode
 from contextlib import nullcontext
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -61,6 +62,7 @@ else:  # pragma: no cover - script-dir top-level import
         compute_seasonal_inventory_analytics,
     )
 if "." in __package__:
+    from ..gir_core import news_materials
     from ..gir_core.events import (
         MAX_NEWS_AGE_DAYS, cutoff_time, news_status, policy_news,
         require_nonhistorical_override, source_document_url,
@@ -68,6 +70,7 @@ if "." in __package__:
     from ..gir_core.gold_authorization import gold_buy_authorized
     from ..gir_core.observations import available_by
 else:
+    from gir_core import news_materials
     from gir_core.events import (
         MAX_NEWS_AGE_DAYS, cutoff_time, news_status, policy_news,
         require_nonhistorical_override, source_document_url,
@@ -885,49 +888,72 @@ def _extract_calendar_vol_impulses(
 # 4. Main Commodity Causal State Builder
 # ---------------------------------------------------------------------------
 
-def _visible_manufacturing_pmi(calendar: dict, cutoff: str) -> dict[str, Any] | None:
-    """Select the mainland manufacturing headline using the shared event clocks."""
-    records = policy_news({"event_records": calendar.get("event_records")}, cutoff)
+def _visible_manufacturing_pmi(calendar: dict, cutoff: str, *, material_reader=None) -> dict[str, Any] | None:
+    """Read the official headline index from the bytes known at the model cutoff."""
+    if material_reader is None:
+        return None
+    candidates = [row for row in calendar.get("event_records") or ()
+                  if isinstance(row, dict) and row.get("indicator") == "cn_manufacturing_pmi"]
+    documents = {}
+
+    def read_once(path):
+        if path not in documents:
+            documents[path] = material_reader(path)
+        return documents[path]
+
+    records = policy_news({**calendar, "policy_briefs": [], "event_records": candidates}, cutoff,
+                          material_reader=read_once)
     oldest_release = cutoff_time(cutoff).date() - timedelta(days=MAX_NEWS_AGE_DAYS)
     observations = []
     for row in records:
-        actual = row.get("actual")
-        if (row.get("indicator") != "cn_manufacturing_pmi" or row.get("source_kind") != "authority"
-                or news_status(row) not in {"confirmed", "effective"} or not isinstance(actual, dict)):
+        if row.get("source_kind") != "authority" or news_status(row) not in {"confirmed", "effective"}:
             continue
-        value, period = actual.get("value"), actual.get("period")
-        original_sha256 = row.get("original_sha256")
-        if (actual.get("unit") != "index_points" or type(value) not in (int, float) or not 0 <= value <= 100
-                or not isinstance(period, str) or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", period)
-                or not isinstance(original_sha256, str) or not re.fullmatch(r"[a-f0-9]{64}", original_sha256)):
+        originals = [item for item in candidates if all(item.get(key) == row.get(key)
+                     for key in ("event_id", "revision", "source_url", "received_at"))]
+        if len(originals) != 1:
             continue
-        original_title = row.get("original_title")
-        year, month = period.split("-")
-        if not isinstance(original_title, str) or not re.fullmatch(
-            rf"{year}年{int(month)}月份?中国采购经理指数运行情况", original_title.strip(),
-        ):
-            continue
-        source = urlsplit(row["source_url"])
         published_at = cutoff_time(row["published_at"])
         received_at = cutoff_time(row["received_at"])
+        source = urlsplit(row["source_url"])
         release = re.fullmatch(r"/(?:sj/(?:zxfb|zxfbhjd)|zwfwck/sjfb)/(\d{6})/t(\d{8})_\d+\.html", source.path)
         previous_month = published_at.date().replace(day=1) - timedelta(days=1)
         if (source.netloc.lower() not in {"www.stats.gov.cn", "stats.gov.cn"} or not release
                 or release.groups() != (published_at.strftime("%Y%m"), published_at.strftime("%Y%m%d"))
-                or published_at.date() < oldest_release
-                or period not in {published_at.strftime("%Y-%m"), previous_month.strftime("%Y-%m")}):
+                or published_at.date() < oldest_release):
             continue
+        original, = originals
+        if "primary" not in news_materials.checked_material_roles(original, read_once):
+            continue
+        proof = next(doc for doc in original["material"]["documents"] if doc["role"] == "primary")
         try:
-            if any(len(stamp) <= 10 or cutoff_time(stamp) > received_at
-                   for field in ("published_at", "received_at", "available_at", "retrieved_at")
-                   if (stamp := actual.get(field))):
+            packet = json.loads(read_once(news_materials.material_path(proof["receipt_sha256"])))
+            if packet["media"] != "html":
                 continue
-        except (TypeError, ValueError):
+            raw = b64decode(packet["body_b64"], validate=True)
+            title = re.search(r"<title>\s*((\d{4})年(\d{1,2})月份?中国采购经理指数运行情况)\s*-\s*国家统计局\s*</title>",
+                              raw.decode("utf-8-sig"), flags=re.IGNORECASE)
+        except (OSError, KeyError, TypeError, ValueError):
+            continue
+        if not title:
+            continue
+        original_title, year, month = title.groups()
+        period = f"{year}-{int(month):02d}"
+        if period not in {published_at.strftime("%Y-%m"), previous_month.strftime("%Y-%m")}:
+            continue
+        values = re.findall(rf"{int(month)}\s*月份[,，]\s*制造业采购经理指数\s*\(\s*PMI\s*\)\s*为\s*(\d+(?:\.\d+)?)\s*%",
+                            news_materials._source_text(raw, "html"))
+        if not values or len(set(values)) != 1 or not 0 <= (value := float(values[0])) <= 100:
+            continue
+        actual = row.get("actual")
+        if actual is not None and (not isinstance(actual, dict) or actual.get("value") != value
+                                   or actual.get("period") != period):
             continue
         observations.append((period, published_at, received_at, row["event_id"], {
             "basis": "authority_record", "value": value, "unit": "index_points", "period": period,
-            "source_url": row["source_url"], "original_title": original_title, "original_sha256": original_sha256,
+            "source_url": row["source_url"], "original_title": original_title,
+            "original_sha256": packet["receipt"]["source_sha256"], "primary_receipt_sha256": proof["receipt_sha256"],
             "published_at": published_at.isoformat(), "received_at": received_at.isoformat(),
+            "verified_at": original["material"]["verified_at"],
         }))
     return max(observations, key=lambda observation: observation[:4])[-1] if observations else None
 
@@ -1302,7 +1328,9 @@ def build_commodity_causal_state(
     gsr_raw = max(-1.2, min(1.4, gsr_ratio_leg + gsr_position_leg))
     _set_node("SILVER_GSR_REVERSION", gsr_raw, "按同日日线金银比与白银持仓分项计算")
 
-    pmi_input = _visible_manufacturing_pmi(policy_calendar, news_cutoff)
+    pmi_input = _visible_manufacturing_pmi(
+        policy_calendar, news_cutoff, material_reader=lambda relative: news_materials.read_material(repo, relative),
+    )
     cn_pmi = pmi_input["value"] if pmi_input else None
     pmi_label = (f'{pmi_input["period"]} 国家统计局制造业总指数 {cn_pmi:.1f} 点'
                  if pmi_input else "截点前缺少有收件记录的制造业总指数")
@@ -1471,18 +1499,14 @@ def build_commodity_causal_state(
 
         shocks: list[dict[str, Any]] = []
         if code == "161226":
-            prem_exact = max(0.0, dev_pct) if dev_pct is not None else 0.0
-            quote_label = (f"较{basis_label}折溢价 {dev_pct:+.2f}%" if dev_pct is not None
-                           else "当期折溢价待核")
-            shocks.append(
-                {
+            if dev_pct is not None and dev_pct > 0:
+                shocks.append({
                     "node_id": "LOF_161226_PREMIUM_DELIST_RISK",
-                    "intensity": min(2.2, 0.8 + prem_exact / 8.0),
-                    "haircut_pct": round(prem_exact, 2),
-                    "label_zh": f"白银 LOF 拟议退出风险，{quote_label}",
-                    "reason_zh": "暂停申购叠加深交所2026-08-07征求意见稿退出预期",
-                }
-            )
+                    "intensity": min(2.2, dev_pct / 8.0),
+                    "haircut_pct": round(dev_pct, 2),
+                    "label_zh": f"白银 LOF 较{basis_label}溢价 {dev_pct:+.2f}%",
+                    "reason_zh": "用本次可核正溢价评估二级市场价差收窄风险。",
+                })
         elif dev_pct is not None and dev_pct > 0.30:
             haircut_exact = round(max(0.0, dev_pct - 0.30), 2)
             if dev_pct >= 1.50:

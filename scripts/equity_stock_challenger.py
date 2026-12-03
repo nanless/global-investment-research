@@ -596,7 +596,10 @@ def describe_valuation(row, day):
             )
         ):
             value = 100 * annual["value"] / row["current"]
-    sources = [row["tencent_url"], row["yahoo_url"]]
+    if "confirmed_price_source_urls" in row:
+        sources = list(row["confirmed_price_source_urls"] or ())
+    else:
+        sources = [row["tencent_url"], row["yahoo_url"]]
     if annual:
         sources.append(annual["source_url"])
         if annual.get("fx_url"):

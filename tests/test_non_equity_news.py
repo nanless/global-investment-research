@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts.gir_core import news_materials
-from scripts.models_v2.cb_reit_input_evidence import runze_distribution_notice
+from scripts.models_v2.cb_reit_input_evidence import _holder_election_windows, confirmed_convertible_elections, runze_distribution_notice
 from scripts.models_v2.channel_scorer_v2 import evaluate_all_12_channels
 from scripts.models_v2 import commodity_valuation
 from scripts.models_v2.commodity_state_engine import build_commodity_causal_state
@@ -252,6 +252,87 @@ class NonEquityNewsTests(unittest.TestCase):
         self.assertIsNone(fund["valuation"]["adjusted_mispricing_pct"])
         self.assertIsNone(fund["annual_carry_drag"]["net_carry_ann_pct"])
         self.assertLess(fund["annual_carry_drag"]["carry_before_fx_ann_pct"], 0)
+
+    def test_xlre_keeps_equity_price_risk_without_inventing_bond_or_tax_inputs(self):
+        result = evaluate_fixed_income_panoramic(ROOT, include_backtest=False)
+        fund = result["layer3_etf_universe"]["etfs"]["XLRE"]
+        self.assertEqual(fund["valuation_method"], "reit_equity_price_risk_reference")
+        for key in ("live_ytm_gross_pct", "modified_duration", "dv01_per_10k", "net_carry_roll_1y_pct",
+                    "tax_drag_pct", "expected_return_20d_pct", "shock_plus25bp_instant_price_pct"):
+            self.assertIsNone(fund[key])
+        self.assertEqual(fund["cone_basis"], "historical_price_risk_zero_drift_reference")
+        self.assertEqual(fund["empirical_rate_beta_unit"], "percent_price_return_per_basis_point")
+        self.assertNotIn("empirical_duration_y", fund["empirical_rate_stats"])
+        reit = result["layer4_cb_reit_repo"]["us_reit_xlre"]
+        self.assertIsNone(reit["affo_yield_est_pct"])
+        self.assertIsNone(reit["after_tax_wht_pct"])
+
+    def test_us_curve_anchor_separates_official_series_date_and_fallback(self):
+        cutoff = datetime.fromisoformat(json.loads((ROOT / "equity/state/market_state.json").read_bytes())["as_of_cst"])
+        past = (cutoff.date() - timedelta(days=1)).isoformat()
+        earlier = (cutoff.date() - timedelta(days=2)).isoformat()
+        gold = json.loads((ROOT / "gold/data_snapshot.json").read_bytes())
+        treasury = "https://home.treasury.gov/api/rates/"
+        nominal = treasury + "daily_treasury_yield_curve/current.json"
+        real = treasury + "daily_treasury_real_yield_curve/current.json"
+        gold.update(us2y_treasury_official_pct=4.86, us_nominal_treasury_observation_date=past,
+                    us_nominal_treasury_source=nominal, dfii10_live_pct=2.91, dfii10_treasury_date=past,
+                    dfii10_treasury_source=real)
+        archive = {"series": {"us_2Y": {earlier: 4.69}, "tips_10Y": {earlier: 2.79}}}
+
+        def run(snapshot, rates=archive):
+            return extract_fixed_income_signals(ROOT, gold_snapshot_override=snapshot, rates_obs=rates)
+
+        valid = run(gold)
+        recorded = valid["curve_anchor_sources"]["us_2Y"]["snapshot_observation"]
+        self.assertEqual(recorded, {"basis": "edition_snapshot_reference", "observed_on": past,
+                                   "url": nominal, "yield_pct": 4.86})
+        self.assertEqual(valid["curve_anchor_sources"]["tips_10Y"]["snapshot_observation"]["url"], real)
+        for fields in ({"us_nominal_treasury_source": real},
+                       {"us_nominal_treasury_observation_date": cutoff.date().isoformat()},
+                       {"us_nominal_treasury_observation_date": None}):
+            rejected = run({**gold, **fields})
+            self.assertEqual(rejected["macro_snapshot"]["us2y_pct"], 4.69)
+            self.assertEqual(rejected["curve_anchor_sources"]["us_2Y"], {"basis": "archive"})
+            self.assertEqual(rejected["macro_snapshot"]["dfii10_pct"], 2.91)
+        rejected = run({**gold, "us_nominal_treasury_observation_date": earlier},
+                       {"series": {"us_2Y": {past: 4.89}}})
+        self.assertEqual(rejected["macro_snapshot"]["us2y_pct"], 4.89)
+        self.assertEqual(rejected["curve_anchor_sources"]["us_2Y"], {"basis": "archive"})
+
+    def test_holder_election_options_require_the_bonds_original_and_separate_dates(self):
+        heading = "镇洋转债承继安排的公告"
+        summary = "回购请求权申报期间为2026年12月4日至12月10日(交易日);还本付息申报期间为2026年12月17日至12月23日(交易日)。"
+        source_text = (f"证券代码:603213 转债代码:113681 {heading}。{summary} "
+                       "回购请求权对应价格为118.36 元/张，本金和利息合计100.79 元/张。")
+        options = _holder_election_windows(source_text, "113681", "603213")
+        self.assertEqual([item["announced_gross_rmb_per_bond"] for item in options], [118.36, 100.79])
+        self.assertEqual(_holder_election_windows(source_text, "113680", "603213"), [])
+        self.assertEqual(_holder_election_windows(source_text.replace(heading, "异议股东现金选择权公告"), "113681", "603213"), [])
+        record = {"event_id": "bond-holder-113681", "revision": 1, "headline": heading, "summary": summary,
+                  "source_kind": "exchange", "source_url": "https://big5.sse.com.cn/site/cht/www.sse.com.cn/"
+                  "disclosure/listedinfo/announcement/c/new/2026-11-27/603213_20261127_VPZT.pdf",
+                  "published_at": "2026-11-27T23:59:59+08:00", "source_publication_precision": "day",
+                  "received_at": "2026-12-04T02:02:47+08:00", "status": "confirmed", "affected_markets": ["rates"],
+                  "indicator": "cn_convertible_holder_election", "bond_code": "113681", "issuer_code": "603213"}
+        raw = b"%PDF-synthetic-test-asset"
+        path, packet = news_materials.encode_material(raw, {"url": record["source_url"], "received_at": record["received_at"],
+                                                             "source_sha256": sha256(raw).hexdigest(), "byte_length": len(raw)}, media="pdf")
+        verified_at = "2026-12-04T02:08:00+08:00"
+        material = {"schema_version": 1, "verified_at": verified_at, "documents": [
+            {"role": "primary", "receipt_sha256": path.stem, "quote": summary},
+        ]}
+        material["binding_sha256"] = news_materials.binding_sha256(record, material)
+        calendar = {"event_records": [{**record, "material": material}]}
+        with patch.object(news_materials, "read_material", return_value=packet), patch.object(news_materials, "_source_text", return_value=source_text):
+            self.assertEqual(confirmed_convertible_elections(ROOT, calendar, "2026-12-04T02:07:59.999999+08:00"), [])
+            windows = confirmed_convertible_elections(ROOT, calendar, verified_at)
+            self.assertEqual([row["status"] for row in windows], ["within_announced_dates", "scheduled"])
+            self.assertEqual([row["kind"] for row in confirmed_convertible_elections(ROOT, calendar, "2026-12-11T07:00:00+08:00")],
+                             ["principal_interest"])
+            self.assertEqual(confirmed_convertible_elections(ROOT, calendar, "2026-12-24T07:00:00+08:00"), [])
+        with patch.object(news_materials, "read_material", return_value=packet + b"tampered"):
+            self.assertEqual(confirmed_convertible_elections(ROOT, calendar, verified_at), [])
 
     def test_old_channel_and_market_text_cannot_move_current_non_equity_model(self):
         before = extract_fixed_income_signals(ROOT)

@@ -1,4 +1,6 @@
 import copy
+from datetime import datetime, timedelta
+from hashlib import sha256
 import json
 import tempfile
 import unittest
@@ -8,6 +10,139 @@ from scripts import equity_valuation_check as valuation
 
 
 class EquityValuationTests(unittest.TestCase):
+    def test_daily_capture_compares_two_closes_without_equating_share_volume(self):
+        cutoff = "2026-12-04T01:00:00+08:00"
+        days = ("2026-12-01", "2026-12-02")
+        ticks = [datetime.fromisoformat(day + "T09:30:00-05:00").timestamp() for day in days]
+        source = {
+            "meta": {"symbol": "BRK-B", "currency": "USD", "exchangeTimezoneName": "America/New_York"},
+            "timestamp": ticks, "indicators": {"quote": [{"close": [573.72, 575.96], "volume": [3573900, 4788100]}]},
+            "events": {"dividends": {"d": {"date": ticks[1], "amount": 0.25}},
+                       "splits": {"s": {"date": ticks[0], "numerator": 2, "denominator": 1}}},
+        }
+        raw = json.dumps({"chart": {"result": [source]}}).encode()
+        receipt = valuation.FetchReceipt("https://query1.finance.yahoo.com/v8/finance/chart/BRK-B",
+                                          cutoff, sha256(raw).hexdigest(), len(raw))
+        yahoo = valuation._yahoo_pair(raw, receipt, "BRK-B", "us-stock", days, [])
+        row = {"key": "us-stock:BRK.B", "market": "us-stock", "code": "BRK.B"}
+        direct = {"provider": "nasdaq_public_history", "receipt": {
+                    "received_at": cutoff, "url": "https://api.nasdaq.com/api/quote/BRK.B/historical",
+                    "source_sha256": "a"*64, "byte_length": 300},
+                  "observations": {days[0]: {"close": 573.72, "shares_traded": 3573947},
+                                   days[1]: {"close": 575.96, "shares_traded": 4791662}}}
+        pair = valuation._cash_pair(row, days, yahoo, {("us", row["code"]): direct})
+        self.assertEqual(pair["matched_close_dates"], list(days))
+        self.assertEqual(pair["volume_scope"], "provider_reported_separately")
+        self.assertNotEqual(direct["observations"][days[1]]["shares_traded"],
+                            yahoo["observations"][days[1]]["shares_traded"])
+        self.assertEqual(yahoo["reported_corporate_actions"]["dividends"][0]["amount"], 0.25)
+        self.assertEqual(yahoo["reported_corporate_actions"]["splits"][0]["numerator"], 2)
+        snap = {"captured_at": cutoff, "securities": [{**row, "daily_market_pair": pair}]}
+        early = (datetime.fromisoformat(cutoff) - timedelta(microseconds=1)).isoformat()
+        self.assertEqual(valuation.visible_cash_pairs(snap, early), {})
+        self.assertEqual(valuation.visible_cash_pairs(snap, cutoff), {row["key"]: pair})
+
+    def test_pinned_daily_snapshot_ignores_newer_latest_pointer(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            directory = root / valuation.DIR
+            directory.mkdir(parents=True)
+            original = {"captured_at": "2026-12-02T18:30:00+08:00", "securities": []}
+            raw = valuation.encoded(original)
+            digest = sha256(raw).hexdigest()
+            (directory / f"{digest}.json").write_bytes(raw)
+            (directory / "latest.json").write_text(json.dumps({"sha256":"a"*64}))
+            self.assertEqual(valuation.read_snapshot(root, digest=digest), original)
+            (directory / f"{digest}.json").write_bytes(raw+b" ")
+            with self.assertRaisesRegex(ValueError, "摘要"):
+                valuation.read_snapshot(root, digest=digest)
+
+    def test_hk_daily_confirmation_accepts_timed_tencent_but_exposes_source_conflicts(self):
+        days = ("2026-12-02", "2026-12-03")
+        clock = "2026-12-04T01:00:00+08:00"
+        code = "00700.HK"
+        row = {"market": "hk-stock", "code": code, "tencent": {
+                    "close": 341.8, "exchange_time": "2026-12-03T16:08:26+08:00"},
+               "close_receipt": {"request_url": "https://qt.gtimg.cn/q=hk00700",
+                                  "received_at": clock, "byte_length": 300,
+                                  "response_sha256": "a"*64, "line_sha256": "b"*64}}
+        yahoo = {"provider": "yahoo_finance", "receipt": {"received_at": clock},
+                 "observations": {days[0]: {"close": 345}}}
+        replies = {("hk", day): ({"received_at": clock}, {code: {"close": close}}, None)
+                   for day, close in zip(days, (345.0, 341.8))}
+        result = valuation._cash_pair(row, days, yahoo, replies)
+        self.assertEqual(result["matched_close_dates"], list(days))
+        self.assertEqual(result["conflicting_close_dates"], [])
+        self.assertNotIn("shares_traded", result["quote_sources"][-1]["observations"][days[1]])
+        yahoo["observations"][days[1]] = {"close": 342}
+        result = valuation._cash_pair(row, days, yahoo, replies)
+        self.assertEqual(result["matched_close_dates"], [days[0]])
+        self.assertEqual(result["conflicting_close_dates"], [days[1]])
+
+    def test_evaluate_uses_independent_pair_at_receipt_and_rejects_price_conflicts(self):
+        days = ["2026-12-01", "2026-12-02"]
+        received = "2026-12-04T02:14:43.636168+08:00"
+        yahoo_url = "https://query1.finance.yahoo.com/v8/finance/chart/NVDA?interval=1d"
+        direct_url = valuation.market_daily_evidence.nasdaq_url("NVDA", "prices", days)
+        row = {
+            "key": "us-stock:NVDA", "market": "us-stock", "code": "NVDA", "currency": "USD", "tencent": None,
+            "yahoo_closes": {days[1]: 151.72}, "yahoo_url": yahoo_url, "archive_date": days[0], "archive_close": 156.67,
+            "split_dates": [], "annual_eps": {"value": 4.90, "filed": "2026-03-01", "period_end": "2026-01-25",
+                                               "currency": "USD", "accession": "annual"},
+        }
+
+        def source(provider, url):
+            return {
+                "provider": provider,
+                "receipt": {"url": url, "byte_length": 500, "source_sha256": "a"*64, "received_at": received},
+                "observations": {day: {"date": day, "close": value, "currency": "USD",
+                                       "security_code": "NVDA", "price_label": "Close/Last"}
+                                 for day, value in zip(days, (156.67, 151.72))},
+            }
+
+        row["daily_market_pair"] = {"target_dates": days, "quote_sources": [
+            source("yahoo_finance", yahoo_url), source("nasdaq_public_history", direct_url),
+        ]}
+        captured = datetime.fromisoformat(received)
+        snapshot = {"version": 1, "goals": {m: days[-1] for m in valuation.MARKETS},
+                    "captured_at": received, "securities": [row]}
+        self.assertEqual(valuation.evaluate(snapshot, as_of=captured-timedelta(microseconds=1)), [])
+        checked, = valuation.evaluate(snapshot, as_of=captured)
+        self.assertEqual(checked["price_status"], "双源相符")
+        self.assertAlmostEqual(checked["fiscal_pe"], 151.72/4.90)
+        self.assertEqual(checked["confirmed_price_source_urls"], [yahoo_url, direct_url])
+
+        row["split_dates"] = [days[-1]]
+        checked, = valuation.evaluate(snapshot)
+        self.assertEqual(checked["current"], 151.72)
+        self.assertEqual(checked["pe_status"], "年度后拆股需调整")
+        self.assertIsNone(checked["fiscal_pe"])
+        row["split_dates"] = []
+        row["annual_eps"] = None
+        checked, = valuation.evaluate(snapshot)
+        self.assertEqual(checked["current"], 151.72)
+        self.assertIsNone(checked["fiscal_pe"])
+        row["tencent"] = {"exchange_time": "2026-12-02T16:00:00-05:00", "close": 152.0}
+        row["yahoo_closes"][days[-1]] = 152.0
+        checked, = valuation.evaluate(snapshot)
+        self.assertEqual(checked["price_status"], "双源有分歧")
+        self.assertIsNone(checked["current"])
+
+    def test_only_explicit_ordinary_cash_hk_entitlement_can_keep_eps_basis(self):
+        for known_cash in (
+            "CLP HOLDINGS THIRD INTERIM DIVIDEND HKD0.63 PER SHARE",
+            "CCB INTERIM (SEMI-ANNUAL) DIVIDEND RMB2.010 PER 10 SHARES (WITH OPTION TO ELECT TO RECEIVE IN RMB OR HKD)",
+            "CSC INTERIM (SEMI-ANNUAL) DIVIDEND RMB2.90 PER 10 SHARES (EQUIVALENT TO HKD3.39 PER 10 SHARES)",
+        ):
+            self.assertTrue(valuation._cash_only_hkex_entitlement(known_cash))
+        for capital_action in (
+            "SIGENERGY FIRST CAPITALISATION ISSUE: 20 CAPITALISATION SHARES FOR 10 SHARES",
+            "YUEXIU PROPERTY SPECIAL DIVIDEND BY WAY OF DISTRIBUTION IN SPECIE",
+            "SAMPLE OPEN OFFER: 1 SHARE FOR 10 SHARES",
+            "SAMPLE DIVIDEND HKD0.63 PER SHARE (WITH SCRIP OPTION)",
+        ):
+            self.assertFalse(valuation._cash_only_hkex_entitlement(capital_action))
+
     def test_identifier_and_exchange_close(self):
         self.assertEqual(
             valuation.symbols("a-share", "000333"), ("sz000333", "000333.SZ")

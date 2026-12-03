@@ -368,8 +368,9 @@ def _search_focus(name, since, started, timeout):
     return name, items, None, details
 
 
-def _search_filing_batch(root, edition, since, started, _timeout):
+def _search_filing_batch(root, edition, since, started, timeout):
     folder = root / edition_disclosures.DIR / edition
+    deadline = monotonic() + timeout
     visible = []
     for pointer in ("latest.json", "revision.json"):
         marker = folder / pointer
@@ -380,12 +381,22 @@ def _search_filing_batch(root, edition, since, started, _timeout):
             packet = edition_disclosures.read(folder, pointer)
             if marker.read_bytes() != initial:
                 continue
+            signature = json.loads(initial)["sha256"]
+            captured = datetime.fromisoformat(packet["captured_at"])
+            visited = {signature}
+            while captured > started and monotonic() < deadline and (previous := packet.get("previous_sha256")):
+                if previous in visited:
+                    raise ValueError("公告修订引用重复")
+                visited.add(previous)
+                older = edition_disclosures.read_digest(folder, previous)
+                earlier = datetime.fromisoformat(older["captured_at"])
+                if earlier >= captured or any(older[key] != packet[key] for key in ("window_start", "window_end")):
+                    raise ValueError("公告修订链范围或收件顺序不符")
+                signature, captured, packet = previous, earlier, older
+            if captured <= started:
+                visible.append((captured, signature, packet))
         except (OSError, ValueError, KeyError, TypeError):
             continue
-        captured = datetime.fromisoformat(packet["captured_at"])
-        if captured <= started:
-            signature = json.loads(initial)["sha256"]
-            visible.append((captured, signature, packet))
     details = {"method": "filing_batch", "window_complete": False}
     if not visible:
         return BATCH_SOURCE, [], "ValueError: 尚无当前时点可用的全池公告回执", details
@@ -400,11 +411,16 @@ def _search_filing_batch(root, edition, since, started, _timeout):
         market, _, _ = row["key"].partition(":")
         total = counts.setdefault(market, {"assigned": 0, "checked": 0, "unavailable": 0})
         total["assigned"] += 1
-        if row["status"] != "checked":
+        if row["status"] == "partial":
+            total["partial"] = total.get("partial", 0) + 1
+        elif row["status"] == "checked":
+            total["checked"] += 1
+        else:
             total["unavailable"] += 1
             continue
-        total["checked"] += 1
-        for document in row["documents"]:
+        sources = [(doc, True) for doc in row["documents"]]
+        sources.extend((doc, False) for doc in row.get("index_leads", ()))
+        for document, first_party in sources:
             when = datetime.fromisoformat(document["at"])
             precision = document["precision"]
             date_only = precision == "day"
@@ -420,10 +436,14 @@ def _search_filing_batch(root, edition, since, started, _timeout):
                     "source_indexed_at": when.isoformat(),
                     "document_printed_date": date.fromisoformat(document["printed_date"]).isoformat(),
                 }
+            if not first_party:
+                index_clocks[identity] = {"source_filed_date": date.fromisoformat(document["at"]).isoformat()}
+                if first_seen := document.get("first_seen_at"):
+                    index_clocks[identity]["source_receipt_at"] = datetime.fromisoformat(first_seen).isoformat()
             items.append(NewsItem(BATCH_SOURCE, document["title"], "", when.timestamp(),
-                                  document["url"], is_official=True, date_only=date_only,
-                                  entry_id=identity, publication_known=precision != "exchange_index_time"))
-    checked = sum(r["checked"] for r in counts.values())
+                                  document["url"], is_official=first_party, date_only=date_only,
+                                  entry_id=identity, publication_known=first_party and precision != "exchange_index_time"))
+    checked = sum(r["checked"] + r.get("partial", 0) for r in counts.values())
     details["batch"] = {"edition_id": edition, "receipt_sha256": signature,
                         "window_start": lower.isoformat(), "window_end": upper.isoformat(),
                         "captured_at": captured.isoformat(), "issuer_counts": counts}
@@ -603,8 +623,11 @@ def collect_candidates(*, sources=None, topics=None, focus=(), timeout=4, since=
             updated = datetime.fromtimestamp(item.updated_ts, timezone.utc) if item.updated_ts is not None else None
             observed = updated or published
             index_clock = details.get(item.source, {}).get("index_clocks", {}).get(item.entry_id, {})
-            if index_clock:
+            if "source_indexed_at" in index_clock:
                 observed = datetime.fromisoformat(index_clock["source_indexed_at"])
+            filed_day = index_clock.get("source_filed_date")
+            if filed_day:
+                observed = datetime.combine(date.fromisoformat(filed_day), time.min, _CST)
         except (OSError, ValueError, TypeError, OverflowError):
             invalid[item.source] += 1
             continue
@@ -621,7 +644,8 @@ def collect_candidates(*, sources=None, topics=None, focus=(), timeout=4, since=
             clock_fields["published_at"] = published.isoformat()
         if since:
             if item.date_only and updated is None:
-                if clock_fields["publication_date"] < cutoff_time(since.isoformat()).date().isoformat():
+                day = filed_day or clock_fields.get("publication_date")
+                if day and day < cutoff_time(since.isoformat()).date().isoformat():
                     outside[item.source] += 1
                     continue
             elif observed < since:
@@ -707,7 +731,9 @@ def collect_candidates(*, sources=None, topics=None, focus=(), timeout=4, since=
         "since": since.isoformat() if since else None,
         "sources": sources_found,
         "candidates": sorted(rows.values(), key=lambda row: (
-            row.get("updated_at") or row.get("published_at") or row.get("source_indexed_at") or row.get("publication_date") or "", row["candidate_id"],
+            row.get("updated_at") or row.get("published_at") or row.get("source_indexed_at")
+            or row.get("publication_date") or row.get("source_filed_date") or "",
+            row["candidate_id"],
         ), reverse=True),
         "coverage": coverage,
     }

@@ -212,12 +212,11 @@ COMMODITY_ETF_SPECS: dict[str, dict[str, Any]] = {
         "kline_shard": "onshore",
     },
     "161226": {
-        "name_zh": "国投瑞银白银期货LOF（高危预警！）", "asset_class": "commodity",
+        "name_zh": "国投瑞银白银期货LOF", "asset_class": "commodity",
         "sub_type": "shfe_silver_lof", "channel": "境内场内", "currency": "CNY",
         "region": "global", "fee_pct": 1.20, "underlying": "cmd_AG0",
         "us_estate_tax_situs_risk": False, "is_miner": False, "margin_tbill_carry_pct": 1.20,
-        "lof_delisting_risk": True, "lof_delisting_deadline": "2027-12-31",
-        "subscription_halted_since": "2026-01-28", "kline_shard": "onshore",
+        "product_review_required": True, "kline_shard": "onshore",
     },
 }
 
@@ -711,8 +710,8 @@ COMMODITY_FACTOR_NODES: dict[str, CommodityFactorNode] = {
         node_id="LOF_161226_PREMIUM_DELIST_RISK",
         ring="ring_c3_silver_pgm",
         leg="friction",
-        name_zh="白银LOF(161226)高溢价磨损、暂停申购与2027退市草案风险",
-        mechanism_zh="暂停申购导致的二级市场高溢价与深交所2026-08-07征求意见稿2027-12-31退出预期；通过direct_shocks按实单次扣除溢价损失，杜绝重复扣减",
+        name_zh="白银LOF(161226)折溢价收窄风险",
+        mechanism_zh="有同日正式净值或同刻参考净值时，按已核正溢价值计算一次价差磨损情景。",
         half_life_days=10.0,
         saturation_cap=2.5,
         unit_val_pct=0.0,  # Exact premium haircut applied once via direct_shocks (zero double-counting!)

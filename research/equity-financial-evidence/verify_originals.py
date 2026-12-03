@@ -73,6 +73,8 @@ def main():
     doc = read_releases(ROOT)
     result = {}
     for row in doc["releases"]:
+        if row["source"].get("method"):
+            continue
         filename, parse = PARSERS[row["security"]]
         raw = (args.originals / filename).read_bytes()
         source = row["source"]

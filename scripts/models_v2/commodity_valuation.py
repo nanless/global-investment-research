@@ -691,12 +691,18 @@ def _evaluate_gold_layer1(state: dict[str, Any]) -> dict[str, Any]:
 
     xau_bars = stitched_bm.get("cmd_XAU") or []
     xau_stats = _bars_stats(xau_bars)
-    spot_usd = _first_float(
-        snap.get("spot_gold_live_usd"),
-        snap.get("spot_gold_ny_close_usd"),
-        xau_stats.get("last"),
-        default=None,
-    )
+    price_input = {"basis": "missing", "value": None, "currency": "USD"}
+    for key, basis, raw, observed in (
+        ("spot_gold_live_usd", "edition_spot_snapshot", snap.get("spot_gold_live_usd"), snap.get("as_of_short")),
+        ("spot_gold_ny_close_usd", "edition_spot_ny_close", snap.get("spot_gold_ny_close_usd"), snap.get("spot_gold_ny_close_date")),
+        ("cmd_XAU", "selected_spot_daily_history", xau_stats.get("last"), xau_stats.get("as_of")),
+    ):
+        value = _safe_float(raw)
+        if value is not None and value > 0:
+            price_input = {"basis": basis, "value": value, "currency": "USD", "field": key,
+                           "observation_or_snapshot_clock": observed}
+            break
+    spot_usd = price_input["value"]
     au9999_bars = stitched_bm.get("cmd_Au9999") or []
     au9999_rmb = _first_float(
         snap.get("sge_au9999_day_rmb"),
@@ -777,6 +783,7 @@ def _evaluate_gold_layer1(state: dict[str, Any]) -> dict[str, Any]:
 
     return {
         "spot_usd": spot_usd,
+        "valuation_price_input": price_input,
         "sge_au9999_rmb": au9999_rmb,
         "sge_same_ts_premium_rmb": state["sge_same_ts_premium_rmb"],
         "valuation_input_coverage": {"spot_usd": spot_usd is not None, "sge_au9999": au9999_rmb is not None,
@@ -872,15 +879,25 @@ def _evaluate_17_benchmarks(
 
         # H5: Pure structural level anchors in base_m (zero duplicate carry/scarcity/storage/FX!)
         extra_metrics: dict[str, Any] = {}
-        if bid in ("cmd_XAU", "cmd_GC"):
+        valuation_input = {"basis": "benchmark_daily_observation", "value": last_px, "currency": bm["currency"],
+                           "observed_on": stats.get("as_of")}
+        if bid == "cmd_XAU":
             base_m = usd_gold_base
             fair_anchor = regime_fv_usd
+            valuation_input = gold_layer1["valuation_price_input"]
             val_method = "黄金双标尺(CPI-1980+PIT实际利率回归+央行结构底-主权信仰溢价)"
-        elif bid in ("cmd_AU0", "cmd_Au9999", "cmd_AuTD"):
+        elif bid in ("cmd_GC", "cmd_AU0", "cmd_AuTD"):
+            base_m = None
+            fair_anchor = None
+            valuation_input = {"basis": "missing_contract_basis", "value": None, "currency": bm["currency"]}
+            val_method = "合约价格风险观察。现货结构锚仅供参考，合约价格、融资和展期条件待核。"
+        elif bid == "cmd_Au9999":
             base_m = cny_gold_base  # H5: FX wedge applied cleanly once via CN_GOLD_PARITY_FX_WEDGE!
             fair_anchor = round(regime_fv_usd * usdcny / 31.1034768, 2) if regime_fv_usd and usdcny else None
             if fair_anchor is None:
                 base_m = None
+            valuation_input = {**gold_layer1["valuation_price_input"], "basis": "usd_spot_structure_for_cn_gold",
+                               "cn_cash_gold_reference_rmb": gold_layer1["sge_au9999_rmb"]}
             val_method = "人民币黄金结构平价锚(汇兑与境内仓单差额统一由CN_GOLD_PARITY_FX_WEDGE单次计入)"
             extra_metrics["sge_same_ts_premium_rmb"] = state["sge_same_ts_premium_rmb"]
         elif bid in ("cmd_XAG", "cmd_SI", "cmd_AG0", "cmd_AgTD"):
@@ -998,6 +1015,8 @@ def _evaluate_17_benchmarks(
             "gold_locked": is_locked,
             "action_status_zh": GOLD_LOCKED_ACTION_ZH if is_locked else _mispricing_label(adj_m),
             "last_close": stats.get("last"),
+            "valuation_price": valuation_input["value"],
+            "valuation_input_basis": valuation_input,
             "as_of": stats.get("as_of"),
             "selected_price_input": {
                 **(selected_last.get(bid) or {"basis": "missing", "value": None}),
@@ -1130,7 +1149,7 @@ def _evaluate_17_etfs(
             iopv_haircut = round(max(0.0, float(prem_pct) - 0.30), 2)
         else:
             iopv_haircut = 0.0
-        lof_delist = bool(spec.get("lof_delisting_risk", False))
+        product_review_required = bool(spec.get("product_review_required", False))
         high_prem_warn = prem_pct is not None and prem_pct >= 2.0
         catalogue_alert = q.get("premium_status") == "high_risk"
 
@@ -1167,9 +1186,9 @@ def _evaluate_17_etfs(
             new_buy_allowed = False
             target_tranche = 0.0
             rp_max_wt = 0.0
-        elif lof_delist:
-            action_status_zh = ("拟议退出风险，当期折溢价待核" if prem_pct is None
-                                else f"拟议退出风险，当前折溢价 {prem_pct:+.2f}%")
+        elif product_review_required:
+            action_status_zh = ("复核基金申赎和交易状态，当期折溢价待核" if prem_pct is None
+                                else f"复核基金申赎和交易状态，当前折溢价 {prem_pct:+.2f}%")
             new_buy_allowed = False
             target_tranche = 0.0
             rp_max_wt = 0.0
@@ -1283,7 +1302,8 @@ def _evaluate_17_etfs(
                 "structural_frictions": {
                     "iopv_haircut_pct": iopv_haircut,
                     "high_premium_warning": high_prem_warn,
-                    "lof_delisting_risk": lof_delist,
+                    "product_review_required": product_review_required,
+                    "lof_delisting_risk": bool(spec.get("lof_delisting_risk", False)),
                     "lof_delisting_deadline": spec.get("lof_delisting_deadline"),
                     "subscription_halted_since": spec.get("subscription_halted_since"),
                     "broker_surveillance_until": spec.get("broker_surveillance_until"),

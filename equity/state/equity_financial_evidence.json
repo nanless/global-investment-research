@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "releases": [
     {
       "market": "a-share",
@@ -128,8 +128,1966 @@
           2316
         ]
       }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:600030",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-27/1225625003.PDF",
+        "sha256": "05f481ac23e2fe620289a3b96431654a4f06e1e95eb94dd7766e001440b5668c",
+        "bytes": 667320,
+        "received_at": "2026-12-03T17:47:47+00:00",
+        "original_recorded_at": "2026-12-03T17:47:46+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-27",
+        "method": "cninfo_quarterly",
+        "locator": "第 11、13 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          66590306144.15,
+          56146513908.17
+        ],
+        "operating_profit": [
+          40473027795.77,
+          30608990617.83
+        ],
+        "operating_cash_flow": [
+          126779361212.87,
+          56202060885.02
+        ]
+      },
+      "sector": {
+        "name": "非银金融",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801790&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      },
+      "cash_flow_exception": "金融机构经营现金流含资金业务变化，单列观察，不能单独判定经营质量。"
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:600118",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-29/1225637125.PDF",
+        "sha256": "79da98e03ddc77a56de907f34f41c521caa14e5cb3171d334b4a321b0c80654a",
+        "bytes": 195159,
+        "received_at": "2026-12-03T17:47:47+00:00",
+        "original_recorded_at": "2026-12-03T17:47:46+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-29",
+        "method": "cninfo_quarterly",
+        "locator": "第 8、10 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          3956184992.15,
+          3102458195.6
+        ],
+        "operating_profit": [
+          76498547.39,
+          -23300190.1
+        ],
+        "operating_cash_flow": [
+          -413166227.9,
+          -328039615.63
+        ]
+      },
+      "sector": {
+        "name": "国防军工",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801740&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:600150",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-31/1225647448.PDF",
+        "sha256": "6af3467b5c2550575f1ea31045fd6e6cfadd9efb3225d2073701a2ac70e011bd",
+        "bytes": 224767,
+        "received_at": "2026-12-03T17:47:51+00:00",
+        "original_recorded_at": "2026-12-03T17:47:50+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-31",
+        "method": "cninfo_quarterly",
+        "locator": "第 8、10 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          131118382946.35,
+          107402803784.7
+        ],
+        "operating_profit": [
+          16527392357.81,
+          8288856084.57
+        ],
+        "operating_cash_flow": [
+          21894855281.42,
+          3094731394.8
+        ]
+      },
+      "sector": {
+        "name": "国防军工",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801740&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:600276",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-28/1225629197.PDF",
+        "sha256": "9fc0702f6de6d25d8bd2e8bfdbc57cc69b964459f38db9d87be83baa9dc0c073",
+        "bytes": 297239,
+        "received_at": "2026-12-03T17:47:49+00:00",
+        "original_recorded_at": "2026-12-03T17:47:48+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-28",
+        "method": "cninfo_quarterly",
+        "locator": "第 8、10 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          24408762724.19,
+          23188081928.77
+        ],
+        "operating_profit": [
+          7993893749.4,
+          6624512439.11
+        ],
+        "operating_cash_flow": [
+          7843650129.41,
+          9110430290.27
+        ]
+      },
+      "sector": {
+        "name": "医药生物",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801150&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T21:42:33.250870+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:600547",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-29/1225637134.PDF",
+        "sha256": "f636c33db9cfa662226b3d797ccee17cb03f62bc4287daa77532940a021274f2",
+        "bytes": 205697,
+        "received_at": "2026-12-03T17:47:54+00:00",
+        "original_recorded_at": "2026-12-03T17:47:53+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-29",
+        "method": "cninfo_quarterly",
+        "locator": "第 9、11 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          90500678022.29,
+          83783174059.44
+        ],
+        "operating_profit": [
+          9820689538.51,
+          7583321247.47
+        ],
+        "operating_cash_flow": [
+          9325826865.44,
+          15196015447.51
+        ]
+      },
+      "sector": {
+        "name": "有色金属",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801050&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:600584",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-23/1225617213.PDF",
+        "sha256": "0e165f3f29f9473c8e2a04e869cbca83a8bc0b4a639f284417efc39b8f3eb1da",
+        "bytes": 210578,
+        "received_at": "2026-12-03T17:47:51+00:00",
+        "original_recorded_at": "2026-12-03T17:47:50+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-23",
+        "method": "cninfo_quarterly",
+        "locator": "第 8、11 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          30952329578.85,
+          28668972678.71
+        ],
+        "operating_profit": [
+          1727884019.24,
+          1184043755.58
+        ],
+        "operating_cash_flow": [
+          4299927196.79,
+          3692679424.03
+        ]
+      },
+      "sector": {
+        "name": "电子",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801080&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:600690",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-30/1225641263.PDF",
+        "sha256": "2e5a3f8ecd2d580116405120ce6dcec20eb7705b4beaeb8cb987c5ce76ae74b2",
+        "bytes": 379221,
+        "received_at": "2026-12-03T17:47:55+00:00",
+        "original_recorded_at": "2026-12-03T17:47:54+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-30",
+        "method": "cninfo_quarterly",
+        "locator": "第 12、15 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          221819239428.57,
+          234053617957.34
+        ],
+        "operating_profit": [
+          18807560911.22,
+          21508519821.55
+        ],
+        "operating_cash_flow": [
+          10670049767.62,
+          17491126692.81
+        ]
+      },
+      "sector": {
+        "name": "家用电器",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801110&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:600760",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-30/1225641887.PDF",
+        "sha256": "8e572f2493081e5d30977421aaa47ed3c65dcc737df997ec00942a924c6a74d2",
+        "bytes": 220074,
+        "received_at": "2026-12-03T17:47:57+00:00",
+        "original_recorded_at": "2026-12-03T17:47:56+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-30",
+        "method": "cninfo_quarterly",
+        "locator": "第 9、12 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          13561684086.1,
+          20606584010.27
+        ],
+        "operating_profit": [
+          1198287838.14,
+          1612754486.65
+        ],
+        "operating_cash_flow": [
+          1025781933.37,
+          -2169852179.56
+        ]
+      },
+      "sector": {
+        "name": "国防军工",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801740&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:600887",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-30/1225644500.PDF",
+        "sha256": "e165e6ee19441a1c0a59199991016bbf78098073981c469f3432e533cb3ce7a0",
+        "bytes": 194380,
+        "received_at": "2026-12-03T17:47:54+00:00",
+        "original_recorded_at": "2026-12-03T17:47:53+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-30",
+        "method": "cninfo_quarterly",
+        "locator": "第 7、9 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          93581518865.47,
+          90340548118.19
+        ],
+        "operating_profit": [
+          11276271481.53,
+          12316850731.07
+        ],
+        "operating_cash_flow": [
+          15441464454.51,
+          9399863342.62
+        ]
+      },
+      "sector": {
+        "name": "食品饮料",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801120&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:600900",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-31/1225648852.PDF",
+        "sha256": "ba9cad3b152085beb53f5753982e76002c607291738839c42d5dae150a9e179e",
+        "bytes": 190821,
+        "received_at": "2026-12-03T17:47:57+00:00",
+        "original_recorded_at": "2026-12-03T17:47:56+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-31",
+        "method": "cninfo_quarterly",
+        "locator": "第 8、11 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          63056214868.25,
+          65741285681.72
+        ],
+        "operating_profit": [
+          32363628837.27,
+          34213116819.44
+        ],
+        "operating_cash_flow": [
+          40343091061.95,
+          42895214451.84
+        ]
+      },
+      "sector": {
+        "name": "公用事业",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801160&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:601138",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-30/1225639532.PDF",
+        "sha256": "45db9760abba847eaac48d78badd76f592318f17549ee177d54d8fa0e9927f10",
+        "bytes": 226018,
+        "received_at": "2026-12-03T17:47:58+00:00",
+        "original_recorded_at": "2026-12-03T17:47:57+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-30",
+        "method": "cninfo_quarterly",
+        "locator": "第 9、12 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "thousands",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          941414498.0,
+          603931430.0
+        ],
+        "operating_profit": [
+          47230993.0,
+          26297649.0
+        ],
+        "operating_cash_flow": [
+          3215590.0,
+          -4140570.0
+        ]
+      },
+      "sector": {
+        "name": "电子",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801080&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:601225",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-28/1225627982.PDF",
+        "sha256": "45ebbee98392460085ff08034295336ea47e7d9c10b780973c04fc242088d437",
+        "bytes": 208214,
+        "received_at": "2026-12-03T17:47:57+00:00",
+        "original_recorded_at": "2026-12-03T17:47:56+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-28",
+        "method": "cninfo_quarterly",
+        "locator": "第 10、12 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          122766308786.34,
+          118083109267.01
+        ],
+        "operating_profit": [
+          32630816132.35,
+          24673403712.23
+        ],
+        "operating_cash_flow": [
+          40923351363.99,
+          27724204366.72
+        ]
+      },
+      "sector": {
+        "name": "煤炭",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801950&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:601600",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-30/1225645035.PDF",
+        "sha256": "0d3e41c7359a7843aca87c52de5bd7b6aa104f9c80fd6e058086823113957bc1",
+        "bytes": 208754,
+        "received_at": "2026-12-03T17:47:59+00:00",
+        "original_recorded_at": "2026-12-03T17:47:58+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-30",
+        "method": "cninfo_quarterly",
+        "locator": "第 10、12 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "thousands",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          186594403.0,
+          176545191.0
+        ],
+        "operating_profit": [
+          38769253.0,
+          20784305.0
+        ],
+        "operating_cash_flow": [
+          40992175.0,
+          25386453.0
+        ]
+      },
+      "sector": {
+        "name": "有色金属",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801050&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:601601",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-29/1225634088.PDF",
+        "sha256": "a275ca26d0bac4b15e38b1c1a15e4b1eb5e3b28a151921ddde7c234cc4f40f25",
+        "bytes": 219858,
+        "received_at": "2026-12-03T17:48:01+00:00",
+        "original_recorded_at": "2026-12-03T17:48:00+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-29",
+        "method": "cninfo_quarterly",
+        "locator": "第 11、12 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "millions",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          291564.0,
+          344904.0
+        ],
+        "operating_profit": [
+          38303.0,
+          60210.0
+        ],
+        "operating_cash_flow": [
+          166393.0,
+          169397.0
+        ]
+      },
+      "sector": {
+        "name": "非银金融",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801790&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      },
+      "cash_flow_exception": "金融机构经营现金流含资金业务变化，单列观察，不能单独判定经营质量。"
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:601872",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-29/1225634179.PDF",
+        "sha256": "5976f4968985453a97bafd36d4b9f4f1ea4cf13c6c2d61a466a01e97d89d052d",
+        "bytes": 504414,
+        "received_at": "2026-12-03T17:48:01+00:00",
+        "original_recorded_at": "2026-12-03T17:48:00+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-29",
+        "method": "cninfo_quarterly",
+        "locator": "第 14、16 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          32421964211.82,
+          19309934744.59
+        ],
+        "operating_profit": [
+          14099217552.12,
+          3803649930.55
+        ],
+        "operating_cash_flow": [
+          13688705099.77,
+          5803489723.4
+        ]
+      },
+      "sector": {
+        "name": "交通运输",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801170&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:601899",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-24/1225620996.PDF",
+        "sha256": "ba1ba80534ed7f59b3d75b355009cfb3927129e227077544160fe4facae84733",
+        "bytes": 259212,
+        "received_at": "2026-12-03T17:48:01+00:00",
+        "original_recorded_at": "2026-12-03T17:48:00+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-24",
+        "method": "cninfo_quarterly",
+        "locator": "第 11、14 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          283452745522.0,
+          254199543240.0
+        ],
+        "operating_profit": [
+          94221918804.0,
+          56463010913.0
+        ],
+        "operating_cash_flow": [
+          84276321162.0,
+          52107388420.0
+        ]
+      },
+      "sector": {
+        "name": "有色金属",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801050&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T21:42:33.250870+08:00",
+        "classification": "申万一级行业指数成分"
+      },
+      "business_series": [
+        {
+          "label": "矿山产金",
+          "measure": "production_volume",
+          "unit": "kg",
+          "values": [
+            70130.0,
+            64945.0
+          ],
+          "locator": "第 6 页按产品产量，前三季度列"
+        }
+      ],
+      "business_events": [
+        {
+          "kind": "acquisition_completed",
+          "label": "完成赤峰黄金控制权收购",
+          "event_day": "2026-10-22",
+          "day_basis": "completion_day",
+          "exposure": "公司取得目标公司控制权，矿山新增产能与现金回报仍须用后续披露复核。",
+          "locator": "第 5 页，报告期经营情况"
+        }
+      ]
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:601919",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-30/1225642417.PDF",
+        "sha256": "ab4c251187d356f9ddccf7670cf91bf6317957d5573d39cdf83dd56c9da72c21",
+        "bytes": 230831,
+        "received_at": "2026-12-03T17:48:03+00:00",
+        "original_recorded_at": "2026-12-03T17:48:02+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-30",
+        "method": "cninfo_quarterly",
+        "locator": "第 12、14 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          187613535812.15,
+          167598747676.26
+        ],
+        "operating_profit": [
+          40780135417.04,
+          36917049088.46
+        ],
+        "operating_cash_flow": [
+          47909156683.1,
+          39981831734.27
+        ]
+      },
+      "sector": {
+        "name": "交通运输",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801170&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T21:42:33.250870+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:603019",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-28/1225631343.PDF",
+        "sha256": "1bda6acfc0d7a841cd6ac2360692158751f46015d8b05b9b02409d11a5247b94",
+        "bytes": 199493,
+        "received_at": "2026-12-03T17:48:05+00:00",
+        "original_recorded_at": "2026-12-03T17:48:04+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-28",
+        "method": "cninfo_quarterly",
+        "locator": "第 8、11 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          12238490171.34,
+          8820220222.94
+        ],
+        "operating_profit": [
+          1960603404.97,
+          1062966827.4
+        ],
+        "operating_cash_flow": [
+          266078989.94,
+          -1295679558.8
+        ]
+      },
+      "sector": {
+        "name": "计算机",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801750&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:603259",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-27/1225624435.PDF",
+        "sha256": "ec659697d4a095ec6a4940a5e583c3be6c19ae345915fad78f1001707d281608",
+        "bytes": 236799,
+        "received_at": "2026-12-03T17:48:03+00:00",
+        "original_recorded_at": "2026-12-03T17:48:02+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-27",
+        "method": "cninfo_quarterly",
+        "locator": "第 11、13 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          45537430834.54,
+          32856716508.86
+        ],
+        "operating_profit": [
+          24070465877.48,
+          15066061792.99
+        ],
+        "operating_cash_flow": [
+          17193155723.29,
+          11412834667.47
+        ]
+      },
+      "sector": {
+        "name": "医药生物",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801150&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:605499",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-30/1225640886.PDF",
+        "sha256": "f9064200a83f582e52bc253f1c531ae06d05b4f9bcc7cdafe5e2fc81c54cd25c",
+        "bytes": 225334,
+        "received_at": "2026-12-03T17:48:05+00:00",
+        "original_recorded_at": "2026-12-03T17:48:04+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-30",
+        "method": "cninfo_quarterly",
+        "locator": "第 11、14 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          18596198469.61,
+          16843967895.35
+        ],
+        "operating_profit": [
+          5304824158.69,
+          4784477273.83
+        ],
+        "operating_cash_flow": [
+          3541622524.8,
+          3132633683.92
+        ]
+      },
+      "sector": {
+        "name": "食品饮料",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801120&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:688008",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-30/1225643270.PDF",
+        "sha256": "11dbddf7f3739afbeff6b845db85f2e28ed98615d37b9d97c43b65698223ca09",
+        "bytes": 278549,
+        "received_at": "2026-12-03T17:48:05+00:00",
+        "original_recorded_at": "2026-12-03T17:48:04+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-30",
+        "method": "cninfo_quarterly",
+        "locator": "第 10、12 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          5414416191.47,
+          4057688490.81
+        ],
+        "operating_profit": [
+          3373868521.95,
+          1693766552.21
+        ],
+        "operating_cash_flow": [
+          2898317055.1,
+          1600671441.66
+        ]
+      },
+      "sector": {
+        "name": "电子",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801080&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:688012",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-31/1225646685.PDF",
+        "sha256": "d40513c66998f2ccb3faadb8b99818aaf1f8bfeedc2b7e7a961e111541379d1e",
+        "bytes": 213058,
+        "received_at": "2026-12-03T17:48:06+00:00",
+        "original_recorded_at": "2026-12-03T17:48:05+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-31",
+        "method": "cninfo_quarterly",
+        "locator": "第 10、12 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          10326148534.85,
+          8062565115.42
+        ],
+        "operating_profit": [
+          4263280016.31,
+          1224563322.42
+        ],
+        "operating_cash_flow": [
+          -105481836.09,
+          1298309239.31
+        ]
+      },
+      "sector": {
+        "name": "电子",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801080&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:688041",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-20/1225611145.PDF",
+        "sha256": "04043d80bd5ca15b8df289b13c13b00ea9536e4c57342f2220758717e6c0989a",
+        "bytes": 203180,
+        "received_at": "2026-12-03T17:48:08+00:00",
+        "original_recorded_at": "2026-12-03T17:48:07+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-20",
+        "method": "cninfo_quarterly",
+        "locator": "第 9、11 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          14954710229.13,
+          9489974831.12
+        ],
+        "operating_profit": [
+          3610331983.14,
+          2839090510.78
+        ],
+        "operating_cash_flow": [
+          -2442780168.86,
+          2254504302.55
+        ]
+      },
+      "sector": {
+        "name": "电子",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801080&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:688111",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-28/1225630176.PDF",
+        "sha256": "bb70ced62aede4ac1d3438d99b36005db9ccf11a128cd70390d1481be176fc40",
+        "bytes": 221883,
+        "received_at": "2026-12-03T17:48:06+00:00",
+        "original_recorded_at": "2026-12-03T17:48:05+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-28",
+        "method": "cninfo_quarterly",
+        "locator": "第 10、12 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          5079649806.85,
+          4178385237.73
+        ],
+        "operating_profit": [
+          2847691338.71,
+          1237453845.13
+        ],
+        "operating_cash_flow": [
+          1109703395.98,
+          1276591802.13
+        ]
+      },
+      "sector": {
+        "name": "计算机",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801750&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:688256",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-24/1225620944.PDF",
+        "sha256": "fc1b462746bfd1191e01f3665c87e4415baee28bedf65e684cad2827b62ce141",
+        "bytes": 193435,
+        "received_at": "2026-12-03T17:48:09+00:00",
+        "original_recorded_at": "2026-12-03T17:48:08+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-24",
+        "method": "cninfo_quarterly",
+        "locator": "第 8、10 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          9526401914.25,
+          4607424363.66
+        ],
+        "operating_profit": [
+          3708086377.2,
+          1605699534.07
+        ],
+        "operating_cash_flow": [
+          227636767.5,
+          -29304811.71
+        ]
+      },
+      "sector": {
+        "name": "电子",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801080&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:688271",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-10-29/1225634248.PDF",
+        "sha256": "9799bc555477892024ce7eb01d3f33fb35387389d30b79301e0fc02b5fbf1336",
+        "bytes": 190376,
+        "received_at": "2026-12-03T17:48:06+00:00",
+        "original_recorded_at": "2026-12-03T17:48:05+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-29",
+        "method": "cninfo_quarterly",
+        "locator": "第 7、10 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          10580226535.06,
+          8858916392.73
+        ],
+        "operating_profit": [
+          1143222224.41,
+          1181126237.02
+        ],
+        "operating_cash_flow": [
+          -316255050.94,
+          107213264.45
+        ]
+      },
+      "sector": {
+        "name": "医药生物",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801150&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "a-share",
+      "security": "a-share:688981",
+      "source": {
+        "url": "https://static.cninfo.com.cn/finalpage/2026-11-13/1225669092.PDF",
+        "sha256": "76f811a28c9cd68ac2019e4ed7b2c514f92b061073b01b51bd5487ac647ac62d",
+        "bytes": 201698,
+        "received_at": "2026-12-03T17:48:07+00:00",
+        "original_recorded_at": "2026-12-03T17:48:06+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-11-13",
+        "method": "cninfo_quarterly",
+        "locator": "第 13、15 页，合并损益与现金流年前三季对照"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "thousands",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          60618050.0,
+          49510416.0
+        ],
+        "operating_profit": [
+          11658076.0,
+          6189760.0
+        ],
+        "operating_cash_flow": [
+          28625494.0,
+          12287551.0
+        ]
+      },
+      "sector": {
+        "name": "电子",
+        "url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801080&begin=2026-12-03&end=2026-12-03&page_size=600&page=1",
+        "observed_on": "2026-12-03",
+        "available_at": "2026-12-03T20:55:23.454567+08:00",
+        "classification": "申万一级行业指数成分"
+      }
+    },
+    {
+      "market": "hk-stock",
+      "security": "hk-stock:01810.HK",
+      "source": {
+        "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1124/2026112400538.pdf",
+        "sha256": "ae3079de14eceb904fb33eab6bb1df5ef644713b1742714d49df6e045233d047",
+        "bytes": 747748,
+        "received_at": "2026-12-03T17:48:23+00:00",
+        "original_recorded_at": "2026-12-03T17:48:22+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-11-24",
+        "method": "hkex_pdf",
+        "locator": "第 8 页，2026 年与 2025 年当季对照"
+      },
+      "period": {
+        "kind": "quarter",
+        "start": "2026-07-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-07-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "millions",
+        "accounting": "IFRS"
+      },
+      "metrics": {
+        "revenue": [
+          107239.5,
+          113120.7
+        ],
+        "operating_profit": [
+          6572.0,
+          15110.1
+        ]
+      },
+      "sector": {
+        "name": "资讯科技业",
+        "url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/constituent/metadata/v2?data=top10&indexCode=00011.10&language=en-hk",
+        "observed_on": "2026-12-01",
+        "available_at": "2026-12-03T21:42:33.250870+08:00",
+        "classification": "恒综行业指数前十成分"
+      }
+    },
+    {
+      "market": "hk-stock",
+      "security": "hk-stock:09988.HK",
+      "source": {
+        "url": "https://www.hkexnews.hk/listedco/listconews/sehk/2026/1119/2026111900873.pdf",
+        "sha256": "0bc616698fde7a665f9d9c7117e758357c6ee1e29ec688d6e3e2a6df03c1f555",
+        "bytes": 703345,
+        "received_at": "2026-12-03T17:48:23+00:00",
+        "original_recorded_at": "2026-12-03T17:48:22+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-11-19",
+        "method": "hkex_pdf",
+        "locator": "第 31、35 页，2026 年与 2025 年人民币三个月列"
+      },
+      "period": {
+        "kind": "quarter",
+        "start": "2026-07-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-07-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "millions",
+        "accounting": "US_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          271519.0,
+          247795.0
+        ],
+        "operating_profit": [
+          29116.0,
+          5365.0
+        ],
+        "operating_cash_flow": [
+          15690.0,
+          10099.0
+        ]
+      },
+      "sector": {
+        "name": "非必需性消费",
+        "url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/constituent/metadata/v2?data=top10&indexCode=00011.12&language=en-hk",
+        "observed_on": "2026-12-01",
+        "available_at": "2026-12-02T14:41:25.241001+08:00",
+        "classification": "恒综行业指数前十成分"
+      },
+      "business_series": [
+        {
+          "label": "AI 云与算力服务",
+          "measure": "reported_segment_revenue",
+          "unit": "CNY_millions",
+          "values": [
+            60973.0,
+            39914.0
+          ],
+          "locator": "第 9 页按重述后的分部口径，人民币三个月列"
+        }
+      ]
+    },
+    {
+      "market": "hk-stock",
+      "security": "hk-stock:01347.HK",
+      "source": {
+        "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1105/2026110501410_c.pdf",
+        "sha256": "77fd1ede6aaf0f1d01d28b698f1f50e20caa63cd63751ef3ea30d4341329cb7e",
+        "bytes": 840744,
+        "received_at": "2026-12-03T17:48:23+00:00",
+        "original_recorded_at": "2026-12-03T17:48:22+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-11-05",
+        "method": "hkex_pdf",
+        "locator": "第 15、17 页，港股交易所刊载发行人同期 A 股合并口径"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "CNY",
+        "scale": "units",
+        "accounting": "PRC_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          18611210305.57,
+          16317391843.7
+        ],
+        "operating_profit": [
+          1364572674.43,
+          25169036.65
+        ],
+        "operating_cash_flow": [
+          7377300392.02,
+          4199475970.79
+        ]
+      },
+      "sector": {
+        "name": "资讯科技业",
+        "url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/constituent/metadata/v2?data=top10&indexCode=00011.10&language=en-hk",
+        "observed_on": "2026-12-01",
+        "available_at": "2026-12-03T21:42:33.250870+08:00",
+        "classification": "恒综行业指数前十成分"
+      }
+    },
+    {
+      "market": "hk-stock",
+      "security": "hk-stock:00388.HK",
+      "source": {
+        "url": "https://www.hkex.com.hk/-/media/HKEX-Market/News/News-Release/2026/261106news/261106news_e.pdf",
+        "sha256": "0422c3c1dabd22ab2ac1a3bf2189bd14f5ad4be4601b9c2187447d3c562a9ea9",
+        "bytes": 818392,
+        "received_at": "2026-12-03T17:48:23+00:00",
+        "original_recorded_at": "2026-12-03T17:48:22+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-11-06",
+        "method": "hkex_pdf",
+        "locator": "第 23 页，2026 年与 2025 年九个月列，收入分母含其他收入"
+      },
+      "period": {
+        "kind": "nine_months",
+        "start": "2026-01-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-01-01",
+        "prior_end": "2025-09-30",
+        "currency": "HKD",
+        "scale": "millions",
+        "accounting": "IFRS"
+      },
+      "metrics": {
+        "revenue": [
+          24569.0,
+          21851.0
+        ],
+        "operating_profit": [
+          18445.0,
+          16039.0
+        ]
+      },
+      "sector": {
+        "name": "金融业",
+        "url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/constituent/metadata/v2?data=top10&indexCode=00011.08&language=en-hk",
+        "observed_on": "2026-12-01",
+        "available_at": "2026-12-02T09:21:42.393708+08:00",
+        "classification": "恒综行业指数前十成分"
+      },
+      "revenue_measure": "收入及其他收益"
+    },
+    {
+      "market": "us-stock",
+      "security": "us-stock:NVDA",
+      "source": {
+        "url": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-third-quarter-fiscal-2027",
+        "sha256": "7b6d449e2d8b9f772907a631e180cb1e12f3b963b039514b6b92c852691bbc10",
+        "bytes": 398670,
+        "received_at": "2026-12-03T17:50:01+00:00",
+        "original_recorded_at": "2026-12-03T17:50:00+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-11-17",
+        "method": "issuer_ir",
+        "locator": "收入口径与营业利润均取 GAAP 同季列，经营现金流量按同期表"
+      },
+      "period": {
+        "kind": "quarter",
+        "start": "2026-07-27",
+        "end": "2026-10-25",
+        "prior_start": "2025-07-28",
+        "prior_end": "2025-10-26",
+        "currency": "USD",
+        "scale": "millions",
+        "accounting": "US_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          115844.0,
+          57006.0
+        ],
+        "operating_profit": [
+          77520.0,
+          36010.0
+        ],
+        "operating_cash_flow": [
+          48253.0,
+          23750.0
+        ]
+      },
+      "sector": {
+        "name": "信息技术",
+        "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "observed_on": "2026-11-30",
+        "available_at": "2026-12-03T21:42:33.250870+08:00",
+        "classification": "道富行业 ETF 实际持股"
+      },
+      "business_events": [
+        {
+          "kind": "reported_product_shipment",
+          "label": "披露 Vera Rubin NVL72 已开始出货",
+          "event_day": null,
+          "day_basis": "first_day_seen_in_this_release",
+          "exposure": "原件确认出货进度，实际出货数量及收入确认仍待具体数据。",
+          "locator": "财报首屏业务进展"
+        }
+      ]
+    },
+    {
+      "market": "us-stock",
+      "security": "us-stock:AMD",
+      "source": {
+        "url": "https://ir.amd.com/news-events/press-releases/detail/1303/amd-reports-third-quarter-2026-financial-results",
+        "sha256": "4ac4239a5e2e2499a3dc36545c8a22faaf690992e1f4df5fb1eb7e99f39fe761",
+        "bytes": 293316,
+        "received_at": "2026-12-03T17:50:01+00:00",
+        "original_recorded_at": "2026-12-03T17:50:00+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-11-03",
+        "method": "issuer_ir",
+        "locator": "收入口径与营业利润均取 GAAP 同季列，持续经营现金流按同期表"
+      },
+      "period": {
+        "kind": "quarter",
+        "start": "2026-06-28",
+        "end": "2026-09-26",
+        "prior_start": "2025-06-29",
+        "prior_end": "2025-09-27",
+        "currency": "USD",
+        "scale": "millions",
+        "accounting": "US_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          13377.0,
+          9246.0
+        ],
+        "operating_profit": [
+          2832.0,
+          1270.0
+        ],
+        "operating_cash_flow": [
+          1202.0,
+          1788.0
+        ]
+      },
+      "sector": {
+        "name": "信息技术",
+        "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "observed_on": "2026-11-30",
+        "available_at": "2026-12-03T21:42:33.250870+08:00",
+        "classification": "道富行业 ETF 实际持股"
+      },
+      "business_series": [
+        {
+          "label": "数据中心",
+          "measure": "reported_segment_revenue",
+          "unit": "USD_millions",
+          "values": [
+            8546.0,
+            4341.0
+          ],
+          "locator": "分部净收入表，第三财季同比列"
+        }
+      ]
+    },
+    {
+      "market": "us-stock",
+      "security": "us-stock:MSFT",
+      "source": {
+        "url": "https://www.microsoft.com/en-us/investor/earnings/fy-2027-q1/press-release-webcast",
+        "sha256": "0b00e052e13db80ed58b11949a822b6f9518a2e122af5a62ac1ce8b68827863c",
+        "bytes": 498022,
+        "received_at": "2026-12-03T17:50:01+00:00",
+        "original_recorded_at": "2026-12-03T17:50:00+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-28",
+        "method": "issuer_ir",
+        "locator": "收入口径与营业利润均取 GAAP 同季列，经营现金流量按同期表"
+      },
+      "period": {
+        "kind": "quarter",
+        "start": "2026-07-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-07-01",
+        "prior_end": "2025-09-30",
+        "currency": "USD",
+        "scale": "millions",
+        "accounting": "US_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          92279.0,
+          77673.0
+        ],
+        "operating_profit": [
+          45915.0,
+          37961.0
+        ]
+      },
+      "sector": {
+        "name": "信息技术",
+        "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "observed_on": "2026-11-30",
+        "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "classification": "道富行业 ETF 实际持股"
+      }
+    },
+    {
+      "market": "us-stock",
+      "security": "us-stock:AMZN",
+      "source": {
+        "url": "https://ir.aboutamazon.com/news-release/news-release-details/2026/Amazon-com-Announces-Third-Quarter-Results/",
+        "sha256": "effd1253e083d9616708174772116b2eeb3ecf5280ae50c5cd2f56ed65d0f9f3",
+        "bytes": 637305,
+        "received_at": "2026-12-03T17:50:02+00:00",
+        "original_recorded_at": "2026-12-03T17:50:01+00:00",
+        "receipt_precision": "second_upper_bound",
+        "published_on": "2026-10-29",
+        "method": "issuer_ir",
+        "locator": "收入口径与营业利润均取 GAAP 同季列，经营现金流量按同期表"
+      },
+      "period": {
+        "kind": "quarter",
+        "start": "2026-07-01",
+        "end": "2026-09-30",
+        "prior_start": "2025-07-01",
+        "prior_end": "2025-09-30",
+        "currency": "USD",
+        "scale": "millions",
+        "accounting": "US_GAAP"
+      },
+      "metrics": {
+        "revenue": [
+          201944.0,
+          180169.0
+        ],
+        "operating_profit": [
+          28076.0,
+          17422.0
+        ],
+        "operating_cash_flow": [
+          42422.0,
+          35525.0
+        ]
+      },
+      "sector": {
+        "name": "非必需消费",
+        "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xly.xlsx",
+        "observed_on": "2026-11-30",
+        "available_at": "2026-12-02T10:25:45.012925+08:00",
+        "classification": "道富行业 ETF 实际持股"
+      }
     }
   ],
+  "reviewed_documents": {
+    "05f481ac23e2fe620289a3b96431654a4f06e1e95eb94dd7766e001440b5668c": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-27/1225625003.PDF",
+      "securities": [
+        "a-share:600030"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "1807f12fba0f84214d1fe20fbb6c025e39867b0ac1052bb3990bcbccf9b5652c",
+      "listing_received_at": "2026-12-03T17:47:46.700494+00:00"
+    },
+    "79da98e03ddc77a56de907f34f41c521caa14e5cb3171d334b4a321b0c80654a": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-29/1225637125.PDF",
+      "securities": [
+        "a-share:600118"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "2275cec45752dcab93af10fefaf96c020f7e646606f14379aeeb4db41456c87b",
+      "listing_received_at": "2026-12-03T17:47:46.788845+00:00"
+    },
+    "6af3467b5c2550575f1ea31045fd6e6cfadd9efb3225d2073701a2ac70e011bd": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-31/1225647448.PDF",
+      "securities": [
+        "a-share:600150"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "26f840c57facebf3c09cdf4c7ca7e180d65961b6f0e6558aac5911cae428427c",
+      "listing_received_at": "2026-12-03T17:47:50.108896+00:00"
+    },
+    "9fc0702f6de6d25d8bd2e8bfdbc57cc69b964459f38db9d87be83baa9dc0c073": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-28/1225629197.PDF",
+      "securities": [
+        "a-share:600276"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "fc751d0e95d985f0382cb58cd8d317c34f3cee7b4f9abac0ae86dad6649aad98",
+      "listing_received_at": "2026-12-03T17:47:48.176332+00:00"
+    },
+    "f636c33db9cfa662226b3d797ccee17cb03f62bc4287daa77532940a021274f2": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-29/1225637134.PDF",
+      "securities": [
+        "a-share:600547"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "8b93e76701368427067a84477368ad224af501ee23097a91b0013e4b99abf0b4",
+      "listing_received_at": "2026-12-03T17:47:53.036583+00:00"
+    },
+    "0e165f3f29f9473c8e2a04e869cbca83a8bc0b4a639f284417efc39b8f3eb1da": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-23/1225617213.PDF",
+      "securities": [
+        "a-share:600584"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "1ea6f3df700595e1bb53fa7ff5e7c438b74684e486b9b22e7816017b340367c0",
+      "listing_received_at": "2026-12-03T17:47:50.389027+00:00"
+    },
+    "2e5a3f8ecd2d580116405120ce6dcec20eb7705b4beaeb8cb987c5ce76ae74b2": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-30/1225641263.PDF",
+      "securities": [
+        "a-share:600690"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "c4a17996938e767db8a7ac144c45aceea1de60cbf49059051d776c9390094bb9",
+      "listing_received_at": "2026-12-03T17:47:54.751393+00:00"
+    },
+    "8e572f2493081e5d30977421aaa47ed3c65dcc737df997ec00942a924c6a74d2": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-30/1225641887.PDF",
+      "securities": [
+        "a-share:600760"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "d4362727e88051729a9a187003bdd6a41a6e0f35efc84f9e6d9e8cbfa1bd66a9",
+      "listing_received_at": "2026-12-03T17:47:56.158431+00:00"
+    },
+    "e165e6ee19441a1c0a59199991016bbf78098073981c469f3432e533cb3ce7a0": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-30/1225644500.PDF",
+      "securities": [
+        "a-share:600887"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "5f07b3fa776d0f158e6d307fdfed8270679398ba730d8c17f553747e676a2272",
+      "listing_received_at": "2026-12-03T17:47:53.086324+00:00"
+    },
+    "ba9cad3b152085beb53f5753982e76002c607291738839c42d5dae150a9e179e": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-31/1225648852.PDF",
+      "securities": [
+        "a-share:600900"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "5899d56ce23f9033fc3a68d1460da946e49a78bbe95d0b21f46f2c1883c8de81",
+      "listing_received_at": "2026-12-03T17:47:56.243264+00:00"
+    },
+    "45db9760abba847eaac48d78badd76f592318f17549ee177d54d8fa0e9927f10": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-30/1225639532.PDF",
+      "securities": [
+        "a-share:601138"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "f3253eac20fc27ca5b49923a8fc260a8f9074322e08266974e7258691c76f357",
+      "listing_received_at": "2026-12-03T17:47:57.485905+00:00"
+    },
+    "45ebbee98392460085ff08034295336ea47e7d9c10b780973c04fc242088d437": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-28/1225627982.PDF",
+      "securities": [
+        "a-share:601225"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "a57de3f6a9be0d36a5bcb8d66f18a965bca707e9a54e0d312aff4243aac2b10c",
+      "listing_received_at": "2026-12-03T17:47:56.668262+00:00"
+    },
+    "0d3e41c7359a7843aca87c52de5bd7b6aa104f9c80fd6e058086823113957bc1": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-30/1225645035.PDF",
+      "securities": [
+        "a-share:601600"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "c4d15514f6acfff72a1ae7192ba24b4fa4734aafc56e7a313b16f5c443fca5c2",
+      "listing_received_at": "2026-12-03T17:47:58.082511+00:00"
+    },
+    "a275ca26d0bac4b15e38b1c1a15e4b1eb5e3b28a151921ddde7c234cc4f40f25": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-29/1225634088.PDF",
+      "securities": [
+        "a-share:601601"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "7b29616d98ef0ca55d71a2eaa75c81f590f9b7ffe1ff0d8d08cd4b118cbb1b29",
+      "listing_received_at": "2026-12-03T17:48:00.184556+00:00"
+    },
+    "5976f4968985453a97bafd36d4b9f4f1ea4cf13c6c2d61a466a01e97d89d052d": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-29/1225634179.PDF",
+      "securities": [
+        "a-share:601872"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "dd4dfdee4962d65c6ad640072f22083587967ba8e60e75c1a9a29e7e9b23af74",
+      "listing_received_at": "2026-12-03T17:48:00.827696+00:00"
+    },
+    "ba1ba80534ed7f59b3d75b355009cfb3927129e227077544160fe4facae84733": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-24/1225620996.PDF",
+      "securities": [
+        "a-share:601899"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "27095425d1769ca87510a4347db1b3015dd04609773fe53c3aa30bddaded8651",
+      "listing_received_at": "2026-12-03T17:48:00.490024+00:00"
+    },
+    "ab4c251187d356f9ddccf7670cf91bf6317957d5573d39cdf83dd56c9da72c21": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-30/1225642417.PDF",
+      "securities": [
+        "a-share:601919"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "b690e42585960735097021867f242e5b73d429644ce2c225f65afb6b50d27943",
+      "listing_received_at": "2026-12-03T17:48:01.967981+00:00"
+    },
+    "1bda6acfc0d7a841cd6ac2360692158751f46015d8b05b9b02409d11a5247b94": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-28/1225631343.PDF",
+      "securities": [
+        "a-share:603019"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "824259e6273cfee2e53022089f30fb9e3d7d97a4ed0b1f9e01597805e638583d",
+      "listing_received_at": "2026-12-03T17:48:04.260506+00:00"
+    },
+    "ec659697d4a095ec6a4940a5e583c3be6c19ae345915fad78f1001707d281608": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-27/1225624435.PDF",
+      "securities": [
+        "a-share:603259"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "7f211d9f0519a577bc14740a28bcc56d6ef9396d5e965aed3923749ae8da9da6",
+      "listing_received_at": "2026-12-03T17:48:02.472206+00:00"
+    },
+    "f9064200a83f582e52bc253f1c531ae06d05b4f9bcc7cdafe5e2fc81c54cd25c": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-30/1225640886.PDF",
+      "securities": [
+        "a-share:605499"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "d578ee4c2932c769022845e0106701d34f925b1c02295f9568f3613799449b7c",
+      "listing_received_at": "2026-12-03T17:48:03.946219+00:00"
+    },
+    "11dbddf7f3739afbeff6b845db85f2e28ed98615d37b9d97c43b65698223ca09": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-30/1225643270.PDF",
+      "securities": [
+        "a-share:688008"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "24ed2c3b860304991bc938f0d0285fad369ffd6a51f8a047521402f316b8b362",
+      "listing_received_at": "2026-12-03T17:48:04.143948+00:00"
+    },
+    "d40513c66998f2ccb3faadb8b99818aaf1f8bfeedc2b7e7a961e111541379d1e": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-31/1225646685.PDF",
+      "securities": [
+        "a-share:688012"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "073765c9c86c42d16413481e9413220c75180f97edae70003baf800ea3625eda",
+      "listing_received_at": "2026-12-03T17:48:05.369304+00:00"
+    },
+    "04043d80bd5ca15b8df289b13c13b00ea9536e4c57342f2220758717e6c0989a": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-20/1225611145.PDF",
+      "securities": [
+        "a-share:688041"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "df2fe8debf0e07d479b574a71b38008941368684b057bb8eb0d0f172fa03189a",
+      "listing_received_at": "2026-12-03T17:48:07.539777+00:00"
+    },
+    "bb70ced62aede4ac1d3438d99b36005db9ccf11a128cd70390d1481be176fc40": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-28/1225630176.PDF",
+      "securities": [
+        "a-share:688111"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "d95b51a226b8ebddc01f16c8680a60db346030e9bf805a403d5b678df3f448d6",
+      "listing_received_at": "2026-12-03T17:48:05.750549+00:00"
+    },
+    "fc1b462746bfd1191e01f3665c87e4415baee28bedf65e684cad2827b62ce141": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-24/1225620944.PDF",
+      "securities": [
+        "a-share:688256"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "35163ffc9aa49064746f9d04ccecc857afd73b6b67da094ad2d6fd0e5ced182b",
+      "listing_received_at": "2026-12-03T17:48:08.526012+00:00"
+    },
+    "9799bc555477892024ce7eb01d3f33fb35387389d30b79301e0fc02b5fbf1336": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-10-29/1225634248.PDF",
+      "securities": [
+        "a-share:688271"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "51fa8fe8e10f3b801d758cba4e35557802c368e26348e8e3b197a2253e1fbf14",
+      "listing_received_at": "2026-12-03T17:48:05.643140+00:00"
+    },
+    "76f811a28c9cd68ac2019e4ed7b2c514f92b061073b01b51bd5487ac647ac62d": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-11-13/1225669092.PDF",
+      "securities": [
+        "a-share:688981"
+      ],
+      "method": "cninfo_quarterly",
+      "listing_sha256": "efe50135169c6c2a45d302dbfae84b57cc6a8b43575ccca4754031fc76f19d33",
+      "listing_received_at": "2026-12-03T17:48:05.927832+00:00"
+    },
+    "ae3079de14eceb904fb33eab6bb1df5ef644713b1742714d49df6e045233d047": {
+      "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1124/2026112400538.pdf",
+      "securities": [
+        "hk-stock:01810.HK"
+      ],
+      "method": "hkex_pdf"
+    },
+    "0bc616698fde7a665f9d9c7117e758357c6ee1e29ec688d6e3e2a6df03c1f555": {
+      "url": "https://www.hkexnews.hk/listedco/listconews/sehk/2026/1119/2026111900873.pdf",
+      "securities": [
+        "hk-stock:09988.HK"
+      ],
+      "method": "hkex_pdf"
+    },
+    "77fd1ede6aaf0f1d01d28b698f1f50e20caa63cd63751ef3ea30d4341329cb7e": {
+      "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1105/2026110501410_c.pdf",
+      "securities": [
+        "hk-stock:01347.HK"
+      ],
+      "method": "hkex_pdf"
+    },
+    "0422c3c1dabd22ab2ac1a3bf2189bd14f5ad4be4601b9c2187447d3c562a9ea9": {
+      "url": "https://www.hkex.com.hk/-/media/HKEX-Market/News/News-Release/2026/261106news/261106news_e.pdf",
+      "securities": [
+        "hk-stock:00388.HK"
+      ],
+      "method": "hkex_pdf"
+    },
+    "7b6d449e2d8b9f772907a631e180cb1e12f3b963b039514b6b92c852691bbc10": {
+      "url": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-third-quarter-fiscal-2027",
+      "securities": [
+        "us-stock:NVDA"
+      ],
+      "method": "issuer_ir"
+    },
+    "4ac4239a5e2e2499a3dc36545c8a22faaf690992e1f4df5fb1eb7e99f39fe761": {
+      "url": "https://ir.amd.com/news-events/press-releases/detail/1303/amd-reports-third-quarter-2026-financial-results",
+      "securities": [
+        "us-stock:AMD"
+      ],
+      "method": "issuer_ir"
+    },
+    "0b00e052e13db80ed58b11949a822b6f9518a2e122af5a62ac1ce8b68827863c": {
+      "url": "https://www.microsoft.com/en-us/investor/earnings/fy-2027-q1/press-release-webcast",
+      "securities": [
+        "us-stock:MSFT"
+      ],
+      "method": "issuer_ir"
+    },
+    "effd1253e083d9616708174772116b2eeb3ecf5280ae50c5cd2f56ed65d0f9f3": {
+      "url": "https://ir.aboutamazon.com/news-release/news-release-details/2026/Amazon-com-Announces-Third-Quarter-Results/",
+      "securities": [
+        "us-stock:AMZN"
+      ],
+      "method": "issuer_ir"
+    }
+  },
   "index_exposure_observations": [
     {
       "market": "hk-stock",
@@ -179,5 +2137,6 @@
         "page": 9
       }
     }
-  ]
+  ],
+  "rejected_documents": {}
 }

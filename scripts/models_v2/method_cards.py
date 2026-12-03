@@ -84,11 +84,11 @@ def _file_signatures(module, captured):
     if module == "us_valuation":
         relative.update({"equity_annual_evidence.py", "providers/us_fundamentals.py"})
     if module == "commodity_valuation":
-        relative.add("providers/eia_fallback.py")
+        relative.update({"providers/eia_fallback.py", "gir_core/events.py", "gir_core/news_materials.py"})
     if module == "fixed_income_valuation":
         relative.update({
             "non_equity_credit.py", "non_equity_rates.py", "non_equity_products.py",
-            "non_equity_benchmarks.py", "fetch_kline_data.py",
+            "non_equity_benchmarks.py", "fetch_kline_data.py", "gir_core/events.py", "gir_core/news_materials.py",
         })
     if module == "channel_scorer_v2":
         relative.update({

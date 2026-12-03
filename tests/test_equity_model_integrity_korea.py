@@ -205,7 +205,9 @@ class EquityModelIntegrityTest(TestCase):
         spec = next(row for row in satellite.ETF_LOOKTHROUGH_SPECS if row["code"] == "164824")
         core = {"idx_NSEI": series(indexes), "fx_USDCNY": series([7] * len(days))}
         nav = {"close": 1.0, "close_date": days[-1], "nav_fallback": 1.0,
-               "nav_date": days[-3], "nav_anchor_source": "official_dated_nav"}
+               "nav_date": days[-3], "nav_anchor_source": "official_prior_nav_reference",
+               "latest_official_reference": {"day": days[-3], "value": 1.0, "currency": "CNY",
+                                             "sources": [{"url": "https://www.icbcubs.com.cn/gyrx-product/app/fund/netValue/getList?fundCode=164824"}]}}
         missing = satellite._compute_sync_inav_and_tar(spec, prices, core, nav)
         self.assertEqual(missing["proxy_coverage"], 0.0)
         self.assertIn("fx_USDINR:fx", missing["proxy_missing_legs"])
@@ -217,8 +219,12 @@ class EquityModelIntegrityTest(TestCase):
         rates["bars"][-2][4] = 110
         result = satellite._compute_sync_inav_and_tar(spec, prices, core, nav)
         self.assertEqual(result["proxy_coverage"], 1.0)
-        self.assertAlmostEqual(result["fair_inav"], 0.9091, places=4)
-        self.assertAlmostEqual(result["sync_premium_pct"], 10.0, places=2)
+        self.assertAlmostEqual(result["scenario_inav"], 0.9091, places=4)
+        self.assertAlmostEqual(result["scenario_premium_pct"], 10.0, places=2)
+        self.assertIsNone(result["fair_inav"])
+        self.assertIsNone(result["sync_premium_pct"])
+        self.assertIsNone(result["tar_signal"])
+        self.assertTrue(result["nav_pending"])
         variance, unavailable = satellite._lookthrough_daily_variance(spec, core)
         self.assertGreater(variance, 0)
         self.assertEqual(unavailable, [])

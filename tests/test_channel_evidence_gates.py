@@ -57,10 +57,15 @@ class ChannelEvidenceGatesTest(unittest.TestCase):
 
             def store(stamp, bid, received):
                 name = f"observations-20261202T{stamp.replace(':', '')}500000.json"
+                ask = round(bid + 0.01, 2)
+                original = ("<table><tr><th>货币名称</th><th>现汇买入价</th><th>现汇卖出价</th><th>发布日期</th></tr>"
+                            f"<tr><td>美元</td><td>{bid * 100:.2f}</td><td>{ask * 100:.2f}</td>"
+                            "<td>2026/12/02 18:20:00</td></tr></table>")
                 data = {
                     "schema": 1, "as_of": "2026-12-02", "captured_at": f"2026-12-02T{stamp}+08:00",
-                    "feeds": {"fx": {"url": FX_URL, "raw_sha256": "d" * 64, "received_at": received,
-                                     "data": {"bid": bid, "ask": bid + 0.01,
+                    "feeds": {"fx": {"url": FX_URL, "raw_sha256": hashlib.sha256(original.encode()).hexdigest(),
+                                     "received_at": received, "text": original,
+                                     "data": {"bid": bid, "ask": ask,
                                               "stamp": "2026-12-02T18:20:00+08:00"}}},
                 }
                 raw = json.dumps(data).encode()

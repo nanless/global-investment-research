@@ -1481,7 +1481,8 @@ def _check_published_inventory(
             asset_evidence.company_disclosures(quoted, filings, window)
             quote_fields = ("price", "price_num", "price_updated_at", "price_source", "pe_num", "valuation", "annual_source", "summary",
                             "research_benchmark", "disclosure_window", "disclosure_status", "disclosure_summary", "issuer_quote_source", "price_note",
-                            "rating_status", "rating_label", "rating_day", "rating_detail", "color", "action_label", "company_disclosures")
+                            "rating_status", "rating_label", "rating_day", "rating_detail", "color", "action_label", "company_disclosures",
+                            "confirmed_price_sources")
             for row, expected in zip(stock_rows, quoted):
                 if mismatches := [field for field in quote_fields if row.get(field) != expected.get(field)]:
                     errors.append(f"[S6] {page}: current quote or assessment for {row['code']} differs in {', '.join(mismatches)}")

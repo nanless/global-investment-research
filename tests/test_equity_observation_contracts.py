@@ -77,21 +77,25 @@ class FundObservationTests(unittest.TestCase):
         spec = dict(code="159687",channel="境内QDII",proxy_fx_mode="multi_sleeve",country_weights={"HK":1.0})
         core = {"idx_hkHSI": series([100,100,100,110]), "fx_USDCNY":series([7,7,7,8]),"fx_USDHKD":series([7.8]*4)}
         bars = series([10,10,10,10])["bars"]
-        anchor = {"close":10,"nav_fallback":10,"nav_date":"2026-12-01"}
+        anchor = {"close":10,"close_date":days[-1],"nav_fallback":10,"nav_date":"2026-12-01",
+                  "nav_anchor_source":"official_prior_nav_reference",
+                  "latest_official_reference":{"day":"2026-12-01","value":10,"currency":"CNY","sources":["official"]}}
         normal = inav(spec, bars, core, anchor)
         changed = copy.deepcopy(core)
         changed["idx_hkHSI"]["bars"][-1][-1] = 180
         changed["fx_USDCNY"]["bars"][-1][-1] = 12
         self.assertEqual(inav(spec,bars,changed,anchor),normal)
         half = [{"date_cst":days[-1], "type":"half_day","markets_affected":["hk_stock"]}]
-        self.assertAlmostEqual(inav(spec,bars,core,anchor,half)["fair_inav"],11)
+        self.assertAlmostEqual(inav(spec,bars,core,anchor,half)["scenario_inav"],11)
         holidays = [{"date_cst":days[-1], "type":"full_holiday","markets_affected":["hk_stock"]}]
-        self.assertEqual(inav(spec,bars,core,anchor,holidays)["fair_inav"],10)
+        self.assertEqual(inav(spec,bars,core,anchor,holidays)["scenario_inav"],10)
         for hr, expected in (("14:59", 12), ("16:01", 10)):
             changed["idx_hkHSI"]["intraday_observations"] = [
                 {"value":120, "observed_at":f"{days[-1]}T14:59:00+08:00",
                  "received_at":f"{days[-1]}T{hr}:00+08:00"}]
-            self.assertAlmostEqual(inav(spec,bars,changed,anchor)["fair_inav"],expected)
+            computed = inav(spec,bars,changed,anchor)
+            self.assertAlmostEqual(computed["scenario_inav"],expected)
+            self.assertIsNone(computed["fair_inav"])
 
     def test_verified_zero_requires_observed_matching_nav(self):
         for symbol in ("VGK","VWO","IEMG","VXUS","VT","VWRA","SWDA"):
@@ -99,7 +103,11 @@ class FundObservationTests(unittest.TestCase):
             q = {"close":85.639999,"close_date":"2026-12-01","nav_date":"2026-12-01"}
             self.assertIsNone(inav(spec,[],{},q)["sync_premium_pct"])
             self.assertTrue(inav(spec,[],{},q)["nav_pending"])
-            self.assertEqual(inav(spec,[],{},dict(q,nav_live=q["close"]))["sync_premium_pct"],0.0)
+            self.assertIsNone(inav(spec,[],{},dict(q,nav_live=q["close"]))["live_premium_pct"])
+            confirmed = dict(q,nav_live=q["close"],price_receipts=["independent close"],nav_receipts=["manager NAV"])
+            result = inav(spec,[],{},confirmed)
+            self.assertEqual(result["live_premium_pct"],0.0)
+            self.assertIsNone(result["sync_premium_pct"])
 
     def test_lot_minimum_and_health_deduction(self):
         vals = {"511360":114.238,"511880":101.023,"511180":11.345,"511380":12.233}
@@ -153,7 +161,11 @@ class RetainedEvidenceTests(unittest.TestCase):
                 def now(cls, tz=None):
                     return now + disclosures.timedelta(minutes=2)
 
-            with patch.object(disclosures,"datetime",Clock), patch.object(disclosures.sec,"ticker_hints",return_value=({"ABC":"1"},{})), patch.object(disclosures,"usa",return_value=(["https://sec"],["b"*64],[])) as retry, patch.object(disclosures,"shanghai",side_effect=AssertionError):
+            with patch.object(disclosures,"datetime",Clock), \
+                 patch.object(disclosures,"_stored_ciks",return_value={"ABC":1}), \
+                 patch.object(disclosures._UsIndexes,"sec_document",return_value=b"ok"), \
+                 patch.object(disclosures,"usa",return_value=(["https://sec"],["b"*64],[])) as retry, \
+                 patch.object(disclosures,"shanghai",side_effect=AssertionError):
                 replay=disclosures.capture(root,edition,retry_missing=True)
                 self.assertEqual(replay["window_end"],prev["window_end"])
                 self.assertEqual(replay["rows"][1]["status"],"checked")

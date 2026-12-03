@@ -6,75 +6,64 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
-from html import unescape
+from http.client import HTTPException
 import json
 from pathlib import Path
 import re
-from urllib.parse import urlencode, urljoin
+from threading import Event, Lock
+from time import monotonic, sleep
+from urllib.error import HTTPError
+from urllib.parse import urlencode, urljoin, urlsplit
+from zoneinfo import ZoneInfo
 
 if __package__:
     from . import cn_annual_evidence as cn, equity_annual_evidence as sec
     from .edition_inventory import edition_name, funds, check_capture_window
+    from .providers import market_daily_evidence
     from .state_transaction import state_read_lock, state_write_lock, install_locked
 else:
     import cn_annual_evidence as cn, equity_annual_evidence as sec
     from edition_inventory import edition_name, funds, check_capture_window
+    from providers import market_daily_evidence
     from state_transaction import state_read_lock, state_write_lock, install_locked
 
 ROOT = Path(__file__).resolve().parents[1]
 DIR = Path("equity/state/edition_disclosures")
-HK = "https://www1.hkexnews.hk"
-HK_SEARCH = HK + "/search/titleSearchServlet.do"
-ISSUES = (OSError, ValueError, TypeError, KeyError, IndexError)
+ISSUES = (OSError, HTTPException, ValueError, TypeError, KeyError, IndexError)
 CST = cn.CST
+HKT = ZoneInfo("Asia/Hong_Kong")
+
+
+def hk_disclosure_scope(start, end):
+    """Keep each official day and its own receipt even if the other day fails."""
+    first, last = start.astimezone(HKT).date(), end.astimezone(HKT).date()
+    days = [(first + timedelta(days=i)).isoformat() for i in range((last - first).days + 1)]
+
+    def get_day(day):
+        url = market_daily_evidence.hkex_index_url(day)
+        try:
+            raw, receipt = market_daily_evidence.receive(url, timeout=22, max_bytes=3_000_000)
+            docs, total = market_daily_evidence.hkex_index_rows(raw, day)
+            return {**receipt.as_dict(), "date": day, "row_count": total}, docs, None
+        except ISSUES as exc:
+            return None, [], f"{day} {type(exc).__name__}: {exc}"[:160]
+
+    rows, receipts, errors = [], [], []
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for receipt, documents, issue in pool.map(get_day, days):
+            if issue:
+                errors.append(issue)
+                continue
+            receipts.append(receipt)
+            rows.extend((code, doc) for code, doc in documents if start < datetime.fromisoformat(doc["at"]) <= end)
+    return receipts, rows, errors
 
 
 def hk_documents(start, end):
-    rows, links, hashes = [], [], []
-    for day in sorted({start.date(), end.date()}):
-        local_day = day.strftime("%Y%m%d")
-        url = (
-            HK_SEARCH
-            + "?"
-            + urlencode(
-                dict(
-                    sortDir=0,
-                    sortByOptions="DateTime",
-                    category=0,
-                    market="SEHK",
-                    stockId="",
-                    documentType=-1,
-                    fromDate=local_day,
-                    toDate=local_day,
-                    title="",
-                    searchType=1,
-                    tierID=0,
-                    lang="ZH",
-                    rowRange=10000,
-                )
-            )
-        )
-        raw = cn.request(url)
-        data = json.loads(raw)
-        lines = json.loads(data["result"])
-        if data["hasNextRow"] or len(lines) != int(data["recordCnt"]):
-            raise ValueError("港交所当日索引截断")
-        links.append(url)
-        hashes.append(sha256(raw).hexdigest())
-        for row in lines:
-            moment = datetime.strptime(row["DATE_TIME"], "%d/%m/%Y %H:%M").replace(
-                tzinfo=CST
-            )
-            if start < moment <= end:
-                doc = {
-                    "at": moment.isoformat(),
-                    "precision": "minute",
-                    "title": unescape(row["TITLE"]),
-                    "url": urljoin(HK, row["FILE_LINK"]),
-                }
-                for code in set(re.findall(r"(?<!\d)\d{5}(?!\d)", row["STOCK_CODE"])):
-                    rows.append((code, doc))
-    return links, hashes, rows
+    receipts, rows, errors = hk_disclosure_scope(start, end)
+    if errors:
+        raise ValueError("；".join(errors))
+    return [item["url"] for item in receipts], [item["source_sha256"] for item in receipts], rows
 
 
 def shanghai(code, start, end):
@@ -210,8 +199,9 @@ def usa(code, cik, start, end, fetch):
     url = sec.urls(cik)[0]
     raw = fetch(url)
     doc = json.loads(raw)
-    if int(doc["cik"]) != int(cik):
-        raise ValueError("美国证交会发行人编号不符")
+    ticker = code.replace(".", "-")
+    if int(doc["cik"]) != int(cik) or ticker not in {value.replace(".", "-") for value in doc["tickers"]}:
+        raise ValueError("美国证交会发行人编号或证券代码不符")
     recent = doc["filings"]["recent"]
     entries = []
     stamps = [
@@ -236,6 +226,143 @@ def usa(code, cik, start, end, fetch):
     return [url], [sha256(raw).hexdigest()], entries
 
 
+def _stored_ciks(root, cutoff):
+    try:
+        snapshot = sec.read_snapshot(root, known_at=cutoff.isoformat()) or {}
+    except ISSUES:
+        return {}
+    results = {}
+    for row in snapshot.get("rows", []):
+        key = row.get("key") if isinstance(row, dict) else None
+        source = row.get("sec") if isinstance(row, dict) else None
+        if not isinstance(key, str) or not key.startswith("us-stock:") or not isinstance(source, dict):
+            continue
+        ticker = key.split(":", 1)[1].replace(".", "-")
+        cik = source.get("cik")
+        symbols, digest = source.get("tickers"), source.get("submissions_sha256")
+        if (type(cik) is int and isinstance(symbols, list)
+                and ticker in {s.replace(".", "-") for s in symbols if isinstance(s, str)}
+                and isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest)):
+            results[ticker] = cik
+    return results
+
+
+class _UsIndexes:
+    """Keep SEC access stops separate from Nasdaq's independently published directory."""
+
+    def __init__(self, identities):
+        self.identities = identities
+        self.sec_fetch = lambda url: market_daily_evidence.receive(url, timeout=9, max_bytes=2_500_000)[0]
+        self.sec_stopped = Event()
+        self.sec_lock = Lock()
+        self.sec_next = 0.0
+        self.vendor_stopped = Event()
+        self.vendor_lock = Lock()
+        self.vendor_next = 0.0
+        self.vendor_deadline = None
+
+    def sec_document(self, url):
+        with self.sec_lock:
+            if self.sec_stopped.is_set():
+                raise ValueError("已因 SEC HTTP 403/429 停止同源请求")
+            wait = self.sec_next - monotonic()
+            if wait > 0:
+                sleep(wait)
+            if self.sec_stopped.is_set():
+                raise ValueError("已因 SEC HTTP 403/429 停止同源请求")
+            self.sec_next = monotonic() + 0.25
+        try:
+            return self.sec_fetch(url)
+        except HTTPError as exc:
+            if exc.code in (403, 429):
+                self.sec_stopped.set()
+            raise
+
+    def _vendor(self, code, start, end):
+        with self.vendor_lock:
+            if self.vendor_stopped.is_set():
+                raise ValueError("已因 Nasdaq HTTP 403/429 停止同源请求")
+            now = monotonic()
+            if self.vendor_deadline is None:
+                self.vendor_deadline = now + 60
+            scheduled = max(now, self.vendor_next)
+            if scheduled >= self.vendor_deadline:
+                raise TimeoutError("Nasdaq 同批公告目录已达时限")
+            if scheduled > now:
+                sleep(scheduled - now)
+            if self.vendor_stopped.is_set():
+                raise ValueError("已因 Nasdaq HTTP 403/429 停止同源请求")
+            self.vendor_next = scheduled + 0.55
+        try:
+            url = market_daily_evidence.nasdaq_filing_url(code)
+            remaining = self.vendor_deadline - monotonic()
+            if remaining <= 0:
+                raise TimeoutError("Nasdaq 同批公告目录已达时限")
+            raw, receipt = market_daily_evidence.receive(url, timeout=min(remaining, 7), max_bytes=500_000)
+        except HTTPError as exc:
+            if exc.code in (403, 429):
+                self.vendor_stopped.set()
+            raise
+        index_leads, coverage = market_daily_evidence.nasdaq_filing_index(raw, receipt, code, start, end)
+        return receipt, index_leads, coverage
+
+    def check(self, code, start, end):
+        cik = self.identities.get(code.replace(".", "-"))
+        if cik:
+            try:
+                urls, hashes, docs = usa(code, cik, start, end, self.sec_document)
+                return {"status": "checked", "index_urls": urls, "response_hashes": hashes, "documents": docs}
+            except ISSUES as exc:
+                reason = f"{type(exc).__name__}: {exc}"[:120]
+        else:
+            reason = "缺少与公开档案相符的SEC证券与发行人编号"
+        try:
+            symbol = market_daily_evidence.NASDAQ_SYMBOLS.get(code, code)
+            receipt, leads, coverage = self._vendor(symbol, start, end)
+        except ISSUES as exc:
+            raise ValueError(f"{reason}；Nasdaq公网页目录 {type(exc).__name__}: {exc}") from exc
+        return {
+            "status": "partial", "index_urls": [receipt.url], "response_hashes": [receipt.source_sha256],
+            "index_receipts": [receipt.as_dict()], "documents": [],
+            "index_leads": [{**lead, "first_seen_at": receipt.received_at} for lead in leads],
+            "index_coverage": coverage, "issue": f"{reason}；Nasdaq通过QuoteMedia转载的日期级首屏仅用于发现。",
+        }
+
+
+def _retain_partial_index(previous, new, start, end):
+    if not previous or new["status"] == "checked":
+        return new
+    if new["status"] == "unavailable":
+        return {**previous, "retry_issue": new["issue"]}
+    if new["key"].startswith("hk-stock:"):
+        days = {}
+        for row in (previous, new):
+            for receipt in row["index_receipts"]:
+                day = receipt["date"]
+                documents = [doc for doc in row["documents"]
+                             if datetime.fromisoformat(doc["at"]).astimezone(HKT).date().isoformat() == day]
+                days[day] = receipt, documents
+        receipts = [days[day][0] for day in sorted(days)]
+        docs = [doc for day in sorted(days) for doc in days[day][1]]
+        boundaries = {stamp.astimezone(HKT).date().isoformat() for stamp in (start, end)}
+        result = {**new, "index_receipts": receipts, "documents": docs}
+        if set(days) == boundaries:
+            result["status"] = "checked"
+            result.pop("issue", None)
+    else:
+        receipts = list({(receipt["url"], receipt["source_sha256"]): receipt
+                         for row in (new, previous) for receipt in row["index_receipts"]}.values())
+        leads = {row["source_item_id"]: row for row in previous["index_leads"]}
+        for lead in new["index_leads"]:
+            prior = leads.get(lead["source_item_id"])
+            if prior and all(prior.get(field) == lead[field] for field in ("url", "at", "title")):
+                continue
+            leads[lead["source_item_id"]] = lead
+        result = {**new, "index_receipts": receipts, "index_leads": list(leads.values())}
+    return {**result, "index_urls": [receipt["url"] for receipt in receipts],
+            "response_hashes": [receipt["source_sha256"] for receipt in receipts]}
+
+
 def capture(root, edition, *, retry_missing=False):
     now = datetime.now(CST)
     check_capture_window(edition, now)
@@ -257,12 +384,12 @@ def capture(root, edition, *, retry_missing=False):
             ]
         )
     retained = {r["key"]: r for r in previous["rows"] if r["status"] == "checked"} if previous else {}
+    prior_partial = {r["key"]: r for r in previous["rows"] if r["status"] == "partial"} if previous else {}
     if previous:
         roster = [r["key"] for r in previous["rows"]]
         if len(retained) == len(roster):
             return previous
     missing = [key for key in roster if key not in retained]
-    fetch = sec.Downloader()
 
     def attempt(fn):
         try:
@@ -275,8 +402,25 @@ def capture(root, edition, *, retry_missing=False):
         china, china_error = attempt(lambda: {
             r["code"]: r["orgId"] for r in json.loads(cn.request(cn.LIST))["stockList"]
         })
-    hk, hk_error = attempt(lambda: hk_documents(start, end)) if any(k.startswith("hk-stock:") for k in missing) else (None, None)
-    tickers, sec_error = attempt(lambda: sec.ticker_hints(fetch)) if any(k.startswith("us-stock:") for k in missing) else (None, None)
+    hk, hk_error = attempt(lambda: hk_disclosure_scope(start, end)) if any(k.startswith("hk-stock:") for k in missing) else (None, None)
+    us_keys = [key.split(":", 1)[1] for key in missing if key.startswith("us-stock:")]
+    us = _UsIndexes(_stored_ciks(root, end) if us_keys else {})
+    unmapped = {code.replace(".", "-") for code in us_keys} - us.identities.keys()
+    if unmapped:
+        def current_ciks():
+            raw = us.sec_document(sec.TICKERS)
+            return {row["ticker"].replace(".", "-"): row["cik_str"] for row in json.loads(raw).values()
+                    if row["ticker"].replace(".", "-") in unmapped and type(row["cik_str"]) is int}
+
+        discovered, _ = attempt(current_ciks)
+        us.identities.update(discovered or {})
+    if first_cik := next((us.identities[code.replace(".", "-")] for code in us_keys
+                          if code.replace(".", "-") in us.identities), None):
+        first_url = sec.urls(first_cik)[0]
+        first_body, _ = attempt(lambda: us.sec_document(first_url))
+        if first_body:
+            fetch = us.sec_fetch
+            us.sec_fetch = lambda url: first_body if url == first_url else fetch(url)
 
     def one(key):
         market, code = key.split(":")
@@ -292,20 +436,21 @@ def capture(root, edition, *, retry_missing=False):
             elif market == "hk-stock":
                 if hk_error:
                     raise ValueError(hk_error)
-                urls, hashes, all_entries = hk
+                receipts, all_entries, issues = hk
+                if not receipts:
+                    raise ValueError("；".join(issues))
                 entries = [
                     d for symbol, d in all_entries if symbol == code.split(".")[0]
                 ]
+                return {
+                    "key": key, "status": "partial" if issues else "checked",
+                    "index_urls": [source["url"] for source in receipts],
+                    "response_hashes": [source["source_sha256"] for source in receipts],
+                    "index_receipts": receipts, "documents": entries,
+                    **({"issue": "；".join(issues)} if issues else {}),
+                }
             else:
-                if sec_error:
-                    raise ValueError(sec_error)
-                ticker_map = tickers[0]
-                cik = ticker_map.get(code, ticker_map.get(code.replace(".", "-")))
-                if not cik and code in sec.CIK_HINTS:
-                    cik = sec.CIK_HINTS[code][0]
-                if not cik:
-                    raise KeyError("发行人编号待核")
-                urls, hashes, entries = usa(code, cik, start, end, fetch)
+                return {"key": key, **us.check(code, start, end)}
             return {
                 "key": key,
                 "status": "checked",
@@ -323,7 +468,8 @@ def capture(root, edition, *, retry_missing=False):
 
     with ThreadPoolExecutor(max_workers=8) as workers:
         for result in workers.map(one, missing):
-            result["received_at"] = datetime.now(CST).isoformat(timespec="seconds")
+            result["received_at"] = datetime.now(CST).isoformat()
+            result = _retain_partial_index(prior_partial.get(result["key"]), result, start, end)
             retained[result["key"]] = result
     rows = [retained[key] for key in roster]
     if not rows:
@@ -333,11 +479,13 @@ def capture(root, edition, *, retry_missing=False):
         "edition": edition,
         "window_start": start.isoformat(timespec="seconds"),
         "window_end": end.isoformat(timespec="seconds"),
-        "captured_at": datetime.now(CST).isoformat(timespec="seconds"),
-        "time_note": "巨潮按披露日期给出两日候选。起点日资料保留复核，不能一概计为过去24小时新公告。",
+        "captured_at": datetime.now(CST).isoformat(),
+        "time_note": "巨潮按披露日期给候选。Nasdaq转载的日期级首屏作为线索单列。披露时窗缺一段时保留实际收到的段。",
         "rows": rows,
     }
     if parent:
+        if datetime.fromisoformat(packet["captured_at"]) <= datetime.fromisoformat(previous["captured_at"]):
+            raise ValueError("公告修订收件必须晚于原留存")
         packet["previous_sha256"] = parent
     data = sec.encoded(packet)
     digest = sha256(data).hexdigest()
@@ -362,6 +510,10 @@ def capture(root, edition, *, retry_missing=False):
 
 def read(folder, pointer="latest.json"):
     hash_value = json.loads((folder / pointer).read_bytes())["sha256"]
+    return read_digest(folder, hash_value)
+
+
+def read_digest(folder, hash_value):
     if not re.fullmatch("[0-9a-f]{64}", hash_value):
         raise ValueError("公告索引摘要无效")
     raw = (folder / (hash_value + ".json")).read_bytes()
@@ -389,11 +541,33 @@ def read(folder, pointer="latest.json"):
                 raise ValueError("未取得索引时必须保留原因")
             continue
         if (
-            row["status"] != "checked"
+            row["status"] not in {"checked", "partial"}
             or not row["index_urls"]
             or not row["response_hashes"]
         ):
             raise ValueError("公告缺少官方索引凭证")
+        if row["status"] == "partial" and (not row.get("issue") or not row.get("index_receipts")):
+            raise ValueError("部分公告索引缺少实际收件或待核原因")
+        receipts = row.get("index_receipts")
+        if receipts:
+            matched = [(receipt["url"], receipt["source_sha256"]) for receipt in receipts]
+            if (matched != list(zip(row["index_urls"], row["response_hashes"], strict=True))
+                    or len(set(matched)) != len(receipts)):
+                raise ValueError("每件公告索引须对应其自身地址和原件摘要")
+            for receipt in receipts:
+                stamp = datetime.fromisoformat(receipt["received_at"])
+                if (stamp.tzinfo is None or not end <= stamp <= captured
+                        or not re.fullmatch(r"[a-f0-9]{64}", receipt["source_sha256"])
+                        or type(receipt["byte_length"]) is not int or receipt["byte_length"] <= 0):
+                    raise ValueError("公告来源收件不在本次确切范围")
+            if row["key"].startswith("hk-stock:"):
+                covered = {receipt["date"] for receipt in receipts}
+                first, last = (value.astimezone(HKT).date().isoformat() for value in (start, end))
+                if (not covered.issubset({first, last}) or (covered == {first, last}) != (row["status"] == "checked")
+                        or len(covered) != len(receipts)
+                        or any(market_daily_evidence.hkex_index_url(receipt["date"]) != receipt["url"]
+                               or type(receipt["row_count"]) is not int or receipt["row_count"] < 0 for receipt in receipts)):
+                    raise ValueError("港交所逐日索引收件与覆盖声明不符")
         for record in row["documents"]:
             if record["precision"] == "day":
                 valid = (
@@ -404,6 +578,23 @@ def read(folder, pointer="latest.json"):
                 valid = moment.tzinfo is not None and start < moment <= end
             if not valid or not record["url"].startswith("https://"):
                 raise ValueError("公告超出声明的查询范围，或缺少原件")
+        if "index_leads" in row:
+            if row["status"] != "partial" or not row["key"].startswith("us-stock:") or row["documents"]:
+                raise ValueError("第三方公告索引线索不得混作已核SEC原件")
+            ticker = row["key"].split(":", 1)[1]
+            symbol = market_daily_evidence.NASDAQ_SYMBOLS.get(ticker, ticker)
+            if set(row["index_urls"]) != {market_daily_evidence.nasdaq_filing_url(symbol)}:
+                raise ValueError("第三方公告索引与登记证券不符")
+            zone = ZoneInfo("America/New_York")
+            first, last = (time.astimezone(zone).date().isoformat() for time in (start, end))
+            for lead in row["index_leads"]:
+                if (lead["precision"] != "day" or not first <= lead["at"] <= last
+                        or urlsplit(lead["url"]).netloc != "app.quotemedia.com"
+                        or urlsplit(lead["url"]).scheme != "https"
+                        or ("first_seen_at" in lead and lead["first_seen_at"] not in {
+                            receipt["received_at"] for receipt in receipts
+                        })):
+                    raise ValueError("第三方公告线索日期或来源有误")
     return data
 
 
@@ -424,6 +615,8 @@ def main():
         data["window_end"],
         "已核发行人",
         sum(r["status"] == "checked" for r in data["rows"]),
+        "部分索引",
+        sum(r["status"] == "partial" for r in data["rows"]),
         "研究池",
         len(data["rows"]),
         "公告索引记录数",

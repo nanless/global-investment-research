@@ -10,10 +10,12 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 if "." in __package__:
+    from ..gir_core.calendars import MAINLAND_CLOSURES_2026
     from ..providers import hk_cash_calendar, us_cash_calendar
     from ..gir_core.events import cutoff_time, evidence_time, policy_news, source_document_url
     from ..quote_sessions import CASH_QUOTE_SESSIONS, closing_quote_available
 else:
+    from gir_core.calendars import MAINLAND_CLOSURES_2026
     from providers import hk_cash_calendar, us_cash_calendar
     from gir_core.events import cutoff_time, evidence_time, policy_news, source_document_url
     from quote_sessions import CASH_QUOTE_SESSIONS, closing_quote_available
@@ -22,8 +24,9 @@ FINANCIAL_RELEASES = Path("equity/state/equity_financial_evidence.json")
 MARKET_SOURCES = {
     "a-share": ({"sse.com.cn", "static.sse.com.cn", "www.sse.com.cn", "static.cninfo.com.cn",
                  "www.szse.cn", "disc.static.szse.cn"}, {"www.swsresearch.com"}),
-    "hk-stock": ({"www.tencent.com", "www.hkexnews.hk", "www1.hkexnews.hk"}, {"www.hsi.com.hk"}),
-    "us-stock": ({"www.sec.gov", "investor.salesforce.com"}, {"www.ssga.com"}),
+    "hk-stock": ({"www.tencent.com", "www.hkex.com.hk", "www.hkexnews.hk", "www1.hkexnews.hk"}, {"www.hsi.com.hk"}),
+    "us-stock": ({"www.sec.gov", "investor.salesforce.com", "nvidianews.nvidia.com", "www.microsoft.com",
+                  "ir.amd.com", "ir.aboutamazon.com"}, {"www.ssga.com"}),
 }
 REVIEWED_DOCUMENT_SECURITIES = {
     ("static.cninfo.com.cn", "/finalpage/2026-10-31/1225649896.pdf"): "a-share:600519",
@@ -42,8 +45,11 @@ def releases_available(doc, at):
     """An archive must have received every record whose exact bytes it saves."""
     releases = doc["releases"]
     weights = doc.get("index_exposure_observations", [])
-    return (all(_format_time(row["source"]["received_at"]) <= at for row in (*releases, *weights))
-            and all(_format_time(row["sector"]["available_at"]) <= at for row in releases if row.get("sector")))
+    bindings = doc.get("reviewed_documents", {})
+    return (all(_source_ready_at(row["source"]) <= at for row in (*releases, *weights))
+            and all(_format_time(row["sector"]["available_at"]) <= at for row in releases if row.get("sector"))
+            and all(_format_time(row["listing_received_at"]) <= at for row in bindings.values()
+                    if row.get("listing_received_at")))
 
 
 def _format_time(raw):
@@ -52,13 +58,40 @@ def _format_time(raw):
     return cutoff_time(raw)
 
 
-def _document_identity(row, market):
+def _source_ready_at(source):
+    received = _format_time(source["received_at"])
+    precision = source.get("receipt_precision")
+    if precision is not None:
+        original = _format_time(source["original_recorded_at"])
+        expected = original + timedelta(seconds=1) if precision == "second_upper_bound" else original
+        if precision not in {"second_upper_bound", "timestamp"} or received != expected:
+            raise ValueError("财务原件的收件精度与最早可用时间不一致")
+    return received
+
+
+def _document_identity(row, market, reviewed_documents):
     source = row["source"]
     url = source["url"]
     parsed = urlsplit(url)
     host = parsed.hostname
     if not source_document_url(url) or host not in MARKET_SOURCES[market][0]:
         raise ValueError("财务报告没有可核对的交易所或发行人原始链接")
+    if (not re.fullmatch(r"[0-9a-f]{64}", source["sha256"]) or
+            type(source["bytes"]) is not int or source["bytes"] <= 0):
+        raise ValueError("财务原件缺少内容摘要或字节数")
+    if source.get("method"):
+        if source["method"] != {"a-share": "cninfo_quarterly", "hk-stock": "hkex_pdf",
+                                "us-stock": "issuer_ir"}[market]:
+            raise ValueError("财务报告的来源方法与市场不匹配")
+        binding = reviewed_documents.get(source["sha256"], {})
+        if (source_document_url(binding.get("url")) != source_document_url(url)
+                or row["security"] not in binding.get("securities", [])
+                or source["method"] != binding.get("method")):
+            raise ValueError("原文件身份或证券代码与已核登记不符")
+        if source["method"] == "cninfo_quarterly":
+            if host != "static.cninfo.com.cn" or not re.fullmatch(r"[0-9a-f]{64}", binding.get("listing_sha256", "")):
+                raise ValueError("巨潮原始索引与证券对应关系缺失")
+        return source
     if host == "static.cninfo.com.cn" and row["security"] != REVIEWED_DOCUMENT_SECURITIES.get(
         (host, parsed.path.casefold()),
     ):
@@ -72,15 +105,12 @@ def _document_identity(row, market):
         if (type(cik) is not int or cik != REVIEWED_SEC_IDENTITIES.get(row["security"])
                 or not parsed.path.startswith(f"/Archives/edgar/data/{cik}/")):
             raise ValueError("SEC 财务原件与发行人 CIK 不匹配")
-    if (not re.fullmatch(r"[0-9a-f]{64}", source["sha256"]) or
-            type(source["bytes"]) is not int or source["bytes"] <= 0):
-        raise ValueError("财务原件缺少内容摘要或字节数")
     return source
 
 
 def select_releases(doc, market, cutoff):
     """Choose last comparable reporting period, then the last visible version of that period."""
-    if doc.get("schema_version") != 1 or not isinstance(doc.get("releases"), list):
+    if doc.get("schema_version") not in {1, 2} or not isinstance(doc.get("releases"), list):
         raise ValueError("季度财务研究资料格式无效")
     zone = ZoneInfo(CASH_QUOTE_SESSIONS[market][0])
     end = _format_time(cutoff)
@@ -88,10 +118,13 @@ def select_releases(doc, market, cutoff):
     for row in doc["releases"]:
         if row.get("market") != market:
             continue
-        receipt = _format_time(row["source"]["received_at"])
+        receipt = _source_ready_at(row["source"])
+        binding = doc.get("reviewed_documents", {}).get(row["source"]["sha256"], {})
+        if binding.get("listing_received_at"):
+            receipt = max(receipt, _format_time(binding["listing_received_at"]))
         if receipt > end:
             continue
-        source = _document_identity(row, market)
+        source = _document_identity(row, market, doc.get("reviewed_documents", {}))
         observed = date.fromisoformat(source["published_on"])
         published = (datetime.combine(observed, time.max, tzinfo=zone) if not source.get("published_at")
                      else _format_time(source["published_at"]))
@@ -108,7 +141,7 @@ def select_releases(doc, market, cutoff):
             or not 350 <= (finish - prior_finish).days <= 378
             or not row["security"].startswith(f"{market}:")
             or period["currency"] not in {"CNY", "HKD", "USD"}
-            or period["scale"] not in {"units", "millions"}
+            or period["scale"] not in {"units", "thousands", "millions"}
             or period["accounting"] not in {"PRC_GAAP", "IFRS", "US_GAAP"}
         ):
             raise ValueError("财务报告的期间、口径、证券或收件时刻不匹配")
@@ -168,12 +201,39 @@ def fundamental_assessment(row):
         status = "weakening"
     else:
         status = "stable_or_mixed"
-    return {
+    result = {
         "status": status, "period": row["period"], "source": row["source"],
         "revenue_yoy_pct": sales_growth, "profit_yoy_pct": profit_growth, "cash_flow_yoy_pct": cash_growth,
         "profit_margin_change_pp": profit_margin, "cash_flow_margin_change_pp": cash_margin,
         "cash_flow_exception": cash_exception,
     }
+    if row.get("revenue_measure"):
+        result["revenue_measure"] = row["revenue_measure"]
+    if row.get("business_series"):
+        signals = []
+        for item in row["business_series"]:
+            current, prior = _pair({"metrics": {"pair": item["values"]}}, "pair")
+            if item["measure"] not in {"production_volume", "reported_segment_revenue"}:
+                raise ValueError("经营资料未识别的指标口径")
+            signals.append({
+                "label": item["label"], "measure": item["measure"], "unit": item["unit"], "value": current,
+                "prior_value": prior, "yoy_pct": _yoy(current, prior), "locator": item["locator"], "return_effect": None,
+            })
+        result["business_observations"] = signals
+    if row.get("business_events"):
+        source = row["source"]
+        events = []
+        announced = date.fromisoformat(source["published_on"])
+        for event in row["business_events"]:
+            day = date.fromisoformat(event["event_day"]) if event["event_day"] else None
+            if (event["kind"] not in {"acquisition_completed", "reported_product_shipment"}
+                    or (event["kind"] == "acquisition_completed" and day is None)
+                    or (day is not None and day > announced)):
+                raise ValueError("经营事项的已发生状态或日期与原始披露不符")
+            events.append({**event, "source_url": source["url"], "published_on": source["published_on"],
+                           "project_received_at": source["received_at"], "return_effect": None})
+        result["business_events"] = events
+    return result
 
 
 def _session_window(market, published, cutoff, calendar, horizon):
@@ -319,6 +379,88 @@ def add_price_windows(rows, history, cone, apply, horizons=(5, 20)):
                 row[name] = apply(cone(history(row), horizon=horizon), horizon=horizon,
                                   drift_pct=row.get(f"drift_{horizon}d_pct", 0.0),
                                   vol_mult=row.get("vol_multiplier", 1.0), tail_skew=row.get("tail_skew", 0.0))
+
+
+def last_series_day(bars):
+    if not bars:
+        return None
+    try:
+        return date.fromisoformat(bars[-1][0][:10]).isoformat()
+    except (IndexError, TypeError, ValueError):
+        return None
+
+
+def latest_completed_equity_session(market, cutoff, calendar, *, delay=0):
+    end = _format_time(cutoff)
+    local_day = end.astimezone(ZoneInfo(CASH_QUOTE_SESSIONS[market][0])).date()
+    begin = local_day - timedelta(days=20)
+    complete = {"hk-stock": hk_cash_calendar.completed_sessions, "us-stock": us_cash_calendar.completed_sessions}
+    if market in complete:
+        try:
+            clock = {"close_delay_minutes": delay} if market == "us-stock" else {}
+            days, _ = complete[market](begin.isoformat(), local_day.isoformat(), end.isoformat(), **clock)
+            return next((day for day in reversed(days)
+                         if closing_quote_available(day, market, day, calendar, published_calendars=False)), None)
+        except ValueError:
+            return None
+    for offset in range(21):
+        day = local_day - timedelta(days=offset)
+        if day.year != 2026:
+            return None
+        if day.isoformat() not in MAINLAND_CLOSURES_2026 and closing_quote_available(
+            day.isoformat(), market, end.isoformat(), calendar,
+        ):
+            return day.isoformat()
+    return None
+
+
+def _price_date_status(observed, expected):
+    if observed is None:
+        return "unavailable"
+    if expected is None:
+        return "calendar_unverified"
+    if observed == expected:
+        return "current"
+    return "stale" if observed < expected else "session_unverified"
+
+
+def add_equity_price_freshness(doc, market, cutoff, calendar, groups):
+    """Keep risk and valuation measured at earlier closes available only as dated references."""
+    if doc is None or doc.get("schema_version") != 2:
+        return None
+    expected = latest_completed_equity_session(market, cutoff, calendar)
+    vix_expected = latest_completed_equity_session(market, cutoff, calendar, delay=15) if market == "us-stock" else None
+    coverage = {"market": market, "latest_completed_session": expected, "groups": {}}
+    for name, rows, series in groups:
+        statuses = Counter()
+        for row in rows:
+            evidence = row["evidence_assessment"]
+            risk_day = last_series_day(series(row))
+            reviewed = row.get("valuation_price") is not None and row.get("valuation_price_day")
+            valuation_day = reviewed or risk_day
+            is_vix = market == "us-stock" and row.get("code") == "VIX"
+            target = vix_expected if is_vix else expected
+            risk_status = _price_date_status(risk_day, target)
+            valuation_status = _price_date_status(valuation_day, target)
+            statuses[risk_status] += 1
+            evidence["price_evidence"] = {
+                "latest_completed_session": target, "risk_history_through": risk_day,
+                "valuation_price_day": valuation_day, "risk_status": risk_status,
+                "valuation_status": valuation_status,
+                "valuation_basis": "reviewed_price_observation" if reviewed else "model_price_reference",
+                "comparison_basis": "cboe_cash_comparison" if is_vix else "listing_cash_session",
+            }
+            decision = evidence["decision_basis"]
+            if risk_status != "current":
+                evidence["historical_risk"] = evidence["market_risk"] if risk_status == "stale" else {"5": None, "20": None}
+                evidence["market_risk"] = {"5": None, "20": None}
+            if valuation_status != "current":
+                decision["reference_valuation_pct"] = decision["relative_valuation_pct"] if valuation_status == "stale" else None
+                decision["relative_valuation_pct"] = None
+            if risk_status != "current" or valuation_status != "current":
+                decision["conclusion"] = "price_session_unresolved"
+        coverage["groups"][name] = {"tracked": len(rows), **dict(statuses)}
+    return coverage
 
 
 def add_equity_assessments(doc, market, cutoff, calendar, policy, stocks, sectors, indices, weights, **source_checks):

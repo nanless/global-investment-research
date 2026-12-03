@@ -11,16 +11,23 @@ import json
 from math import isfinite
 from pathlib import Path
 import re
-from urllib.parse import quote
+from threading import Event, Lock
+from time import monotonic, sleep
+from urllib.error import HTTPError
+from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 if __package__:
     from . import ah_quote_evidence
+    from .providers import market_daily_evidence
+    from .providers.http import FetchReceipt
     from .quote_sessions import closing_quote_available
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
     import ah_quote_evidence
+    from providers import market_daily_evidence
+    from providers.http import FetchReceipt
     from quote_sessions import closing_quote_available
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
@@ -127,7 +134,7 @@ def yahoo_url(symbol, goal, start):
     day = date.fromisoformat(goal)
     lo = datetime.combine(start, time(), timezone.utc) - timedelta(days=1)
     hi = datetime.combine(day + timedelta(days=1), time(), timezone.utc)
-    return f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(symbol)}?period1={int(lo.timestamp())}&period2={int(hi.timestamp())}&interval=1d&events=splits"
+    return f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(symbol)}?period1={int(lo.timestamp())}&period2={int(hi.timestamp())}&interval=1d&events=div%2Csplits"
 
 
 def parse_yahoo(raw, symbol, currency, dates):
@@ -152,6 +159,227 @@ def parse_yahoo(raw, symbol, currency, dates):
         for entry in (item.get("events", {}).get("splits") or {}).values()
     )
     return result, splits
+
+
+def _cash_pair_dates(market, goal, cutoff, calendar):
+    current = date.fromisoformat(goal)
+    for days_ago in range(1, 12):
+        previous = (current - timedelta(days=days_ago)).isoformat()
+        if closing_quote_available(previous, market, cutoff, calendar):
+            return previous, goal
+    return None
+
+
+def _yahoo_pair(raw, receipt, symbol, market, days, calendar):
+    item = json.loads(raw)["chart"]["result"][0]
+    if item["meta"]["exchangeTimezoneName"] != MARKETS[market][2]:
+        raise ValueError("独立日线交易时区不符")
+    zone = ZoneInfo(MARKETS[market][2])
+    closes, _ = parse_yahoo(raw, symbol, MARKETS[market][1], days)
+    table = item["indicators"]["quote"][0]
+    observations = {}
+    for tick, shares in zip(item["timestamp"], table["volume"], strict=True):
+        day = datetime.fromtimestamp(tick, zone).date().isoformat()
+        if day in closes and type(shares) is int and shares > 0 and closing_quote_available(
+                day, market, receipt.received_at, calendar):
+            observations[day] = {"date": day, "close": closes[day], "shares_traded": shares,
+                                 "currency": MARKETS[market][1]}
+    actions = {}
+    for group in ("dividends", "splits"):
+        actions[group] = [row for row in (item.get("events") or {}).get(group, {}).values()
+                          if datetime.fromtimestamp(row["date"], zone).date().isoformat() in days]
+    return {"provider": "yahoo_finance", "receipt": receipt.as_dict(),
+            "observations": observations, "reported_corporate_actions": actions}
+
+
+def _direct_cash_pairs(securities, dates, calendar, ah_codes):
+    """Optional supplemental sources with one wall clock and host pacing."""
+    if __package__:
+        from .news_candidates import _bounded_jobs
+    else:
+        from news_candidates import _bounded_jobs
+    hk_codes = [row["code"] for row in securities if row["market"] == "hk-stock"]
+    nasdaq_lock, nasdaq_paused = Lock(), Event()
+    next_request = 0.0
+
+    def hk(day, remaining):
+        raw, receipt = market_daily_evidence.receive(
+            ah_quote_evidence.official_url(day), timeout=remaining, max_bytes=32_000_000,
+        )
+        rows = market_daily_evidence.hkex_cash_day(raw, receipt, day, hk_codes,
+                                                   cutoff=receipt.received_at, calendar=calendar)
+        ah = ah_quote_evidence.parsed_receipt(raw, receipt, day, ah_codes) if (ah_codes and day == dates["hk-stock"][-1]) else None
+        return receipt.as_dict(), rows, ah
+
+    def us(code, remaining):
+        nonlocal next_request
+        deadline = monotonic() + remaining
+        with nasdaq_lock:
+            scheduled = max(monotonic(), next_request)
+            if nasdaq_paused.is_set() or scheduled >= deadline:
+                return None
+            sleep(max(0.0, scheduled - monotonic()))
+            if nasdaq_paused.is_set():
+                return None
+            next_request = scheduled + 0.55
+        symbol = market_daily_evidence.NASDAQ_SYMBOLS.get(code, code)
+        days = dates["us-stock"]
+        try:
+            raw, receipt = market_daily_evidence.receive(
+                market_daily_evidence.nasdaq_url(symbol, "prices", days),
+                timeout=max(0.2, min(8, deadline - monotonic())), max_bytes=100_000,
+            )
+        except HTTPError as exc:
+            if exc.code in (403, 429):
+                nasdaq_paused.set()
+            raise
+        return {"provider": "nasdaq_public_history", "receipt": receipt.as_dict(),
+                "observations": market_daily_evidence.nasdaq_price_days(
+                    raw, receipt, symbol, days, cutoff=receipt.received_at, calendar=calendar,
+                )}
+
+    jobs = {}
+    if dates["hk-stock"]:
+        jobs.update({("hk", day): lambda remaining, day=day: hk(day, remaining) for day in dates["hk-stock"]})
+    if dates["us-stock"]:
+        jobs.update({("us", row["code"]): lambda remaining, code=row["code"]: us(code, remaining)
+                     for row in securities if row["market"] == "us-stock"})
+    return _bounded_jobs(jobs, 56)[0]
+
+
+def _cash_pair(row, days, yahoo, replies):
+    sources = [yahoo] if yahoo else []
+    markets = {"hk-stock": "hkex_daily_quotations", "us-stock": "nasdaq_public_history"}
+    if row["market"] == "hk-stock":
+        for day in days:
+            response = replies.get(("hk", day))
+            if isinstance(response, tuple) and (observed := response[1].get(row["code"])):
+                sources.append({"provider": markets[row["market"]], "receipt": response[0], "observations": {day: observed}})
+        timed, proof = row.get("tencent"), row.get("close_receipt")
+        if timed and proof:
+            day = datetime.fromisoformat(timed["exchange_time"]).date().isoformat()
+            if day in days:
+                sources.append({
+                    "provider": "tencent_timed_quote",
+                    "receipt": {"url": proof["request_url"], "received_at": proof["received_at"],
+                                "source_sha256": proof["response_sha256"], "byte_length": proof["byte_length"]},
+                    "observations": {day: {"date": day, "close": timed["close"], "currency": "HKD",
+                                            "exchange_time": timed["exchange_time"], "line_sha256": proof["line_sha256"]}},
+                })
+    elif isinstance(response := replies.get(("us", row["code"])), dict):
+        sources.append(response)
+    direct = {day: value for source in sources if source["provider"] == markets[row["market"]]
+              for day, value in source["observations"].items()}
+    matching, conflicts = [], []
+    for day in days:
+        others = [source["observations"][day]["close"] for source in sources
+                  if source["provider"] != markets[row["market"]] and day in source["observations"]]
+        if day not in direct or not others:
+            continue
+        if all(agree(direct[day]["close"], other) for other in others):
+            matching.append(day)
+        else:
+            conflicts.append(day)
+    return {"target_dates": list(days), "quote_sources": sources, "matched_close_dates": matching,
+            "conflicting_close_dates": conflicts,
+            "volume_scope": "provider_reported_separately", "corporate_action_scope": (
+                "hkex_daily_entitlements" if row["market"] == "hk-stock" else "reported_yahoo_events_only"
+            )}
+
+
+def _cash_only_hkex_entitlement(text):
+    """Recognize a cash amount per share without assuming other entitlements are cash."""
+    currency = r"(?:HKD|RMB|CNY|USD|EUR|GBP|JPY|SGD)"
+    amount = rf"{currency}\s*\$?\d[\d,]*(?:\.\d+)?\s+PER\s+(?:\d[\d,]*\s+)?SHARES?"
+    currencies = rf"{currency}(?:\s*(?:,|OR|AND)\s*{currency})*"
+    payment = rf"\(WITH OPTION TO ELECT TO RECEIVE IN {currencies}\)"
+    conversion = rf"\(EQUIVALENT TO\s+(?:APPROXIMATELY\s+)?{amount}\)"
+    return re.search(rf"\bDIVIDEND\s+{amount}(?:\s*{conversion})?(?:\s*{payment})?$", text.strip(), re.I) is not None
+
+
+def _paired_valuation_quote(row, pair, goal, priced_at, calendar):
+    """Release a raw close only when actual same-security sources agree on both days."""
+    if not pair or row["market"] not in ("hk-stock", "us-stock"):
+        return None
+    market, code, currency = row["market"], row["code"], row["currency"]
+    days = pair["target_dates"]
+    if not isinstance(days, list) or len(days) != 2 or days != list(_cash_pair_dates(
+            market, goal, priced_at.isoformat(), calendar) or ()):
+        return None
+    primary = "hkex_daily_quotations" if market == "hk-stock" else "nasdaq_public_history"
+    nasdaq_symbol = market_daily_evidence.NASDAQ_SYMBOLS.get(code, code)
+    independent = {day: {} for day in days}
+    structural_action = False
+    missing_entitlement_table = False
+    for source in pair["quote_sources"]:
+        provider, proof = source["provider"], source["receipt"]
+        url = proof["url"]
+        for day, observation in source["observations"].items():
+            if (day not in independent or observation.get("date") != day
+                    or observation.get("currency") != currency or price(observation.get("close")) is None
+                    or not closing_quote_available(day, market, proof["received_at"], calendar)):
+                continue
+            if provider == "hkex_daily_quotations" and market == "hk-stock":
+                if url != ah_quote_evidence.official_url(day) or observation.get("security_code") != code:
+                    continue
+                entitlement_status = observation.get("entitlement_status")
+                missing_entitlement_table |= entitlement_status not in {"listed", "not_listed"}
+                action = observation.get("entitlement") or ""
+                structural_action |= entitlement_status == "listed" and not _cash_only_hkex_entitlement(action)
+            elif provider == "nasdaq_public_history" and market == "us-stock":
+                if (url != market_daily_evidence.nasdaq_url(nasdaq_symbol, "prices", days)
+                        or observation.get("security_code") != nasdaq_symbol or observation.get("price_label") != "Close/Last"):
+                    continue
+            elif provider == "yahoo_finance":
+                ticker = symbols(market, code)[1]
+                parsed = urlsplit(url)
+                if ((parsed.scheme, parsed.netloc, parsed.path) !=
+                        ("https", "query1.finance.yahoo.com", f"/v8/finance/chart/{quote(ticker)}")
+                        or url != row.get("yahoo_url")):
+                    continue
+                structural_action |= bool((source.get("reported_corporate_actions") or {}).get("splits"))
+            elif provider == "tencent_timed_quote" and market == "hk-stock":
+                timed = row.get("close_receipt") or {}
+                line = timed.get("quote_line")
+                if not line or url != timed.get("request_url") or proof["source_sha256"] != timed.get("response_sha256"):
+                    continue
+                if sha256(line.encode()).hexdigest() != observation.get("line_sha256"):
+                    continue
+                replay = parse_tencent(line, symbols(market, code)[0], market, day, calendar)
+                if not replay or replay["close"] != observation["close"]:
+                    continue
+            else:
+                continue
+            readings = independent[day].setdefault(provider, [])
+            readings.append((observation["close"], url))
+
+    matched, conflicted = set(), set()
+    for day, sources in independent.items():
+        if len(sources.get(primary, ())) != 1:
+            continue
+        official_close, _ = sources[primary][0]
+        comparisons = [quote for provider, rows in sources.items() if provider != primary for quote, _ in rows]
+        if day == goal:
+            comparisons.extend([value for value in (
+                (row.get("tencent") or {}).get("close"), row["yahoo_closes"].get(goal),
+            ) if value is not None])
+        if any(not agree(official_close, quote) for quote in comparisons):
+            conflicted.add(day)
+        elif len(sources) >= 2 and all(len(rows) == 1 for rows in sources.values()):
+            matched.add(day)
+    if goal in conflicted:
+        return {"conflict": True}
+    if matched != set(days):
+        return None
+    return {
+        "close": independent[goal][primary][0][0],
+        "urls": [rows[0][1] for rows in independent[goal].values()],
+        "providers": list(independent[goal]),
+        "corporate_action_issue": (
+            "本期除权股份口径待核" if structural_action else
+            "本期除权原表待核" if missing_entitlement_table else None
+        ),
+    }
 
 
 def annual_eps(raw, cik, goal):
@@ -234,13 +462,16 @@ def capture(root, goals):
     for market, target in goals.items():
         if not closing_quote_available(target, market, now.isoformat(), calendar):
             raise ValueError(f"{market} 所选交易日尚无已收盘的交易时段")
+    pair_dates = {market: _cash_pair_dates(market, goals[market], now.isoformat(), calendar)
+                  for market in ("hk-stock", "us-stock")}
+    yahoo_pairs = {}
     for i in range(0, len(securities), 30):
         batch = securities[i : i + 30]
         ids = [symbols(r["market"], r["code"])[0] for r in batch]
         url = "https://qt.gtimg.cn/q=" + ",".join(ids)
         try:
             response = download(url)
-            received_at = datetime.now(CST).isoformat(timespec="seconds")
+            received_at = datetime.now(CST).isoformat()
             text = response.decode("gb18030", "replace")
         except OSError:
             text = ""
@@ -254,6 +485,7 @@ def capture(root, goals):
                 r["close_receipt"] = {
                     "quote_line": raw[1], "received_at": received_at, "request_url": url,
                     "response_sha256": sha256(response).hexdigest(),
+                    "byte_length": len(response),
                     "line_sha256": sha256(raw[1].encode("utf-8")).hexdigest(),
                 }
 
@@ -265,9 +497,15 @@ def capture(root, goals):
         url = yahoo_url(symbol, goal, start)
         r["yahoo_url"] = url
         try:
-            r["yahoo_closes"], r["split_dates"] = parse_yahoo(
-                download(url), symbol, r["currency"], {r["archive_date"], goal}
-            )
+            raw = download(url)
+            stamp = datetime.now(CST).isoformat()
+            r["yahoo_closes"], r["split_dates"] = parse_yahoo(raw, symbol, r["currency"], {r["archive_date"], goal})
+            if days := pair_dates.get(market):
+                receipt = FetchReceipt(url, stamp, sha256(raw).hexdigest(), len(raw))
+                try:
+                    yahoo_pairs[r["key"]] = _yahoo_pair(raw, receipt, symbol, market, days, calendar)
+                except (ValueError, TypeError, KeyError, IndexError):
+                    pass
         except (OSError, ValueError, TypeError, KeyError, IndexError) as exc:
             r.update(yahoo_closes={}, split_dates=[], yahoo_issue=type(exc).__name__)
         r["annual_eps"] = None
@@ -286,18 +524,21 @@ def capture(root, goals):
     previous_visible = ah_quote_evidence.visible_quotes(previous_ah, hk_day, now.isoformat(), calendar)
     ah_packet = None
     with ThreadPoolExecutor(max_workers=6) as pool:
-        official = None
-        if ah_codes:
-            if set(previous_visible) == set(ah_codes):
-                ah_packet = previous_ah
-            else:
-                official = pool.submit(ah_quote_evidence.capture, hk_day, ah_codes, calendar)
+        reuse_ah = ah_codes and set(previous_visible) == set(ah_codes)
+        cash_pairs = pool.submit(_direct_cash_pairs, securities, pair_dates, calendar, [] if reuse_ah else ah_codes)
         list(pool.map(quote_one, securities))
-        if official:
-            ah_packet = official.result()
-            if (previous_visible and set(previous_ah["rows"]) == set(ah_codes)
-                    and sum(row is not None for row in ah_packet["rows"].values()) < len(previous_visible)):
-                ah_packet = {**previous_ah, "last_attempt": {k: v for k, v in ah_packet.items() if k != "rows"}}
+        replies = cash_pairs.result()
+    if ah_codes:
+        new_cash_day = replies.get(("hk", hk_day))
+        ah_packet = new_cash_day[2] if isinstance(new_cash_day, tuple) else None
+        if reuse_ah or (ah_packet is None and previous_visible):
+            ah_packet = previous_ah
+        elif (ah_packet and previous_visible and set(previous_ah["rows"]) == set(ah_codes)
+              and sum(row is not None for row in ah_packet["rows"].values()) < len(previous_visible)):
+            ah_packet = {**previous_ah, "last_attempt": {k: v for k, v in ah_packet.items() if k != "rows"}}
+    for row in securities:
+        if days := pair_dates.get(row["market"]):
+            row["daily_market_pair"] = _cash_pair(row, days, yahoo_pairs.get(row["key"]), replies)
     # The SEC subset is restricted to researched ordinary shares with a checked filing identifier.
     for r in securities:
         cik = bases["sec_common_shares"].get(r["key"])
@@ -314,14 +555,17 @@ def capture(root, goals):
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 r["eps_issue"] = type(exc).__name__
     if not any(
-        r["tencent"] and goals[r["market"]] in r["yahoo_closes"] for r in securities
+        (r["tencent"] and goals[r["market"]] in r["yahoo_closes"])
+        or goals[r["market"]] in r.get("daily_market_pair", {}).get("matched_close_dates", ())
+        for r in securities
     ):
         raise ValueError("没有取得当日双源收盘，保留已存证据")
     snap = {
         "version": 1,
-        "captured_at": datetime.now(CST).isoformat(timespec="seconds"),
+        "captured_at": datetime.now(CST).isoformat(),
         "goals": goals,
         "edition": edition,
+        "calendar_overrides": calendar,
         "securities": securities,
     }
     if ah_packet:
@@ -370,7 +614,7 @@ def unadjusted_splits_after_eps(market, eps, split_dates, goal):
     return [d for d in split_dates if eps["period_end"] < d <= goal]
 
 
-def evaluate(snap):
+def evaluate(snap, *, as_of=None):
     if snap.get("version") != 1 or set(snap["goals"]) != set(MARKETS):
         raise ValueError("报价观察格式不符")
     seen = set()
@@ -378,6 +622,10 @@ def evaluate(snap):
     capture_time = datetime.fromisoformat(snap["captured_at"])
     if capture_time.tzinfo is None:
         raise ValueError("缺少采集时区")
+    if as_of is not None and capture_time > as_of:
+        return []
+    visible = visible_cash_pairs(snap, capture_time.isoformat())
+    calendar = snap.get("calendar_overrides") or []
     for r in snap["securities"]:
         m = r["market"]
         goal = snap["goals"][m]
@@ -413,6 +661,16 @@ def evaluate(snap):
             )
         )
         current = first["close"] if status == "双源相符" else None
+        proof = _paired_valuation_quote(r, visible.get(r["key"]), goal, capture_time, calendar)
+        attribution = {}
+        corporate_action_issue = None
+        if proof and proof.get("conflict"):
+            status, current = "双源有分歧", None
+        elif proof:
+            status, current = "双源相符", proof["close"]
+            corporate_action_issue = proof["corporate_action_issue"]
+            attribution = {"confirmed_price_source_urls": proof["urls"],
+                           "confirmed_price_providers": proof["providers"]}
         if r["archive_date"] > goal or price(r["archive_close"]) is None:
             raise ValueError("档案价格或交易日与观察范围不符")
         previous = r["yahoo_closes"].get(r["archive_date"])
@@ -447,6 +705,8 @@ def evaluate(snap):
                 reason = "年度盈利非正"
             elif unadjusted_splits_after_eps(m, eps, r["split_dates"], goal):
                 reason = "年度后拆股需调整"
+            elif corporate_action_issue:
+                reason = corporate_action_issue
             else:
                 fiscal_pe = current / eps["value"]
                 reason = "已按全年稀释收益复算"
@@ -459,6 +719,7 @@ def evaluate(snap):
                 "archive_status": archive_status,
                 "fiscal_pe": fiscal_pe,
                 "pe_status": reason,
+                **attribution,
             }
         )
     return results
@@ -554,7 +815,7 @@ def reviewed_rows(root, snapshot, *, as_of=None):
                 raise ValueError("跨币种年报使用了其他交易日的汇率")
             row["annual_eps"] = proposal
         updated.append(row)
-    result = evaluate({**snapshot, "securities": updated})
+    result = evaluate({**snapshot, "securities": updated}, as_of=as_of)
     adjustments = {
         **cn_annual_evidence.share_adjustments(root, as_of=as_of),
         **us_share_adjustments(root),
@@ -588,14 +849,38 @@ def reviewed_rows(root, snapshot, *, as_of=None):
     return result
 
 
-def read_snapshot(root):
-    digest = load(root / DIR / "latest.json")["sha256"]
+def read_snapshot(root, digest=None):
+    if digest is None:
+        digest = load(root / DIR / "latest.json")["sha256"]
     if not re.fullmatch("[0-9a-f]{64}", digest):
         raise ValueError("报价观察摘要无效")
     raw = (root / DIR / f"{digest}.json").read_bytes()
     if sha256(raw).hexdigest() != digest:
         raise ValueError("报价观察内容与留存摘要不同")
     return json.loads(raw)
+
+
+def visible_cash_pairs(snapshot, cutoff):
+    """Read before-cutoff pairs from an already selected valuation capture."""
+    limit = datetime.fromisoformat(cutoff)
+    received = datetime.fromisoformat(snapshot["captured_at"])
+    if limit.utcoffset() is None or received.utcoffset() is None or received > limit:
+        return {}
+    result = {}
+    for row in snapshot["securities"]:
+        pair = row.get("daily_market_pair")
+        if not isinstance(pair, dict):
+            continue
+        try:
+            proofs = [source["receipt"] for source in pair["quote_sources"]]
+            times = [datetime.fromisoformat(proof["received_at"]) for proof in proofs]
+            if (times and all(stamp.utcoffset() is not None and stamp <= received for stamp in times)
+                    and all(re.fullmatch(r"[a-f0-9]{64}", proof["source_sha256"])
+                            and type(proof["byte_length"]) is int and proof["byte_length"] > 0 for proof in proofs)):
+                result[row["key"]] = pair
+        except (KeyError, ValueError, TypeError):
+            continue
+    return result
 
 
 if __name__ == "__main__":

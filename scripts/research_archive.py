@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime
 from hashlib import sha256
 from html import escape, unescape
 from pathlib import Path
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 if __package__:
     from .reader_edition_language import clean_reader_html
@@ -15,6 +17,16 @@ else:
     from reader_edition_language import clean_reader_html
 
 MIDDAY_SNAPSHOT = Path("research/snapshots/2026-12-01-midday")
+CST = ZoneInfo("Asia/Shanghai")
+MARKET_NAMES = {"gold": "黄金", "a-share": "A 股", "hk-stock": "港股", "us-stock": "美股", "non-equity": "跨市场与投资渠道"}
+MARKET_UPDATE = re.compile(r'<meta name="gir-market-update" content="([^"]+)"\s*/?>')
+DESCRIPTION = re.compile(r'<meta name="description" content="([^"]+)"\s*/?>')
+FLAGSHIP_REVIEW = {
+    "a-share": "政策表述、正式生效、公司资本支出和现金流分别核对。大盘与行业按成分和权重，公司估值按可比较的经营与资本结构更新。盘后公告的价格反应从下一场常规交易检查。",
+    "hk-stock": "区分港股现金收盘、夜盘和境外挂牌。创新药等公司分查研究进展、审批、各地权益和回款。宽基或行业的价格与公司反应按同一会话比较。",
+    "us-stock": "收入、营业利润、经营现金流和全年指引各自核对。价格按盘前、常规、盘后和隔夜分别记录。证词、正式监管决定和许可证分别对应风险、制度状态和经营条件。",
+    "gold": "对齐现货、期货、国内料价和人民币汇率的报价时刻，再核对美元、实际利率和风险资产。盘中报价衡量冲击，长期配置比较对齐价格口径。",
+}
 
 # Archive these exact early-format documents at a revision containing all nine.
 # Other daily records are published by the regular edition renderer.
@@ -32,6 +44,59 @@ LEGACY_SOURCE = [
         for market in ("a_share", "us_stock")
     ),
 ]
+
+
+def _market_update(text):
+    match = MARKET_UPDATE.search(text)
+    if match is None:
+        return None
+    market, stamp = match[1].split(" ", 1)
+    instant = datetime.fromisoformat(stamp)
+    description = DESCRIPTION.search(text)
+    if market not in MARKET_NAMES or instant.utcoffset() is None or not description:
+        raise ValueError("市场复核缺少明确市场、时间或摘要")
+    return market, instant.astimezone(CST), unescape(description[1])
+
+
+def latest_market_updates(root, cutoffs, *, now=None):
+    now = datetime.now(CST) if now is None else now
+    updates = {}
+    for page in sorted((root / "research").glob("*.html")):
+        text = page.read_text(encoding="utf-8")
+        record = _market_update(text)
+        if record is None:
+            continue
+        market, instant, description = record
+        if instant > now:
+            raise ValueError(f"市场复核时间晚于当前时钟：{page.name}")
+        cutoff = cutoffs.get(market)
+        if cutoff and datetime.fromisoformat(cutoff) >= instant:
+            continue
+        if market not in updates or instant > updates[market][0]:
+            updates[market] = instant, page.name, description
+    return updates
+
+
+def render_market_updates(updates, *, base_prefix="", market=None):
+    rows = []
+    for key, label in MARKET_NAMES.items():
+        if key not in updates or (market and market != key):
+            continue
+        stamp, page, description = updates[key]
+        href = f"{base_prefix}research/{quote(page)}"
+        when = stamp.strftime("%m 月 %d 日 %H:%M")
+        rows.append(f'<li><a href="{href}">{label} · {when} 核查</a>。{escape(description)}</li>')
+    if not rows:
+        return ""
+    return ('<aside class="callout" aria-label="最新的市场核查"><strong>最新核查 · 北京时间</strong>'
+            '<ul>' + "".join(rows) + '</ul></aside>')
+
+
+def flagship_review_html(updates, market):
+    methods = FLAGSHIP_REVIEW[market]
+    return (render_market_updates(updates, base_prefix="../", market=market)
+            + '<aside class="callout"><strong>评估方法与资料时点</strong>'
+            f'<p>{escape(methods)}手册的历史情景按各自注明的日期阅读。</p></aside>')
 
 
 def publish_midday_snapshot(root: Path, site: Path) -> str:
@@ -78,14 +143,17 @@ def publish(root: Path, site: Path) -> tuple[str, int]:
     notes = []
     for source in sorted((root / "research").glob("*.html"), reverse=True):
         content = source.read_bytes()
-        match = re.search(r"<title>(.*?)</title>", content.decode("utf-8"), re.I | re.S)
+        text = content.decode("utf-8")
+        match = re.search(r"<title>(.*?)</title>", text, re.I | re.S)
         if not match or not re.match(r"^\d{4}-\d{2}-\d{2}-", source.name):
             raise ValueError(f"专项研究缺少日期或标题 {source.name}")
         label = escape(unescape(match[1].strip()))
+        record = _market_update(text)
+        date_label = record[1].date().isoformat() if record else source.name[:10]
         notes.append(
-            f'<li>{source.name[:10]} · <a href="research/{quote(source.name)}">{label}</a></li>'
+            f'<li>{date_label} · <a href="research/{quote(source.name)}">{label}</a></li>'
         )
-        (folder / source.name).write_text(clean_reader_html(content.decode("utf-8")), encoding="utf-8")
+        (folder / source.name).write_text(clean_reader_html(text), encoding="utf-8")
     legacy = []
     for rel in LEGACY_SOURCE:
         p = root / rel

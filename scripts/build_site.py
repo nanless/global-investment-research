@@ -38,7 +38,7 @@ from typing import Any
 if __package__:
     from . import gold_reader_review, policy_claim_review, reader_edition_language
     from . import fund_observations, equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
-    from . import asset_news_matrix, edition_news_review, edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
+    from . import asset_news_matrix, audit_asset_models, edition_news_review, edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
     from . import run_realtime_evaluation
     from .site_builder import (
         asset_evidence,
@@ -64,7 +64,7 @@ if __package__:
 else:
     import gold_reader_review, policy_claim_review, reader_edition_language
     import fund_observations, equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
-    import asset_news_matrix, edition_news_review, edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
+    import asset_news_matrix, audit_asset_models, edition_news_review, edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
     import run_realtime_evaluation
     from site_builder import (
         asset_evidence,
@@ -7845,6 +7845,7 @@ def build_cockpit_page(
     fund_quotes: dict | None = None,
     policy_calendar: dict[str, Any] | None = None,
     realtime_eval: dict[str, Any] | None = None,
+    market_update_html: str = "",
 ) -> str:
     markets = eq_state.get("markets") or {}
     a_m = markets.get("a_share") or {}
@@ -9017,6 +9018,7 @@ def build_cockpit_page(
     {four_buckets_html}
     {home_channels_section_html}
     {home_etf_section_html}
+    {market_update_html}
     {policy_calendar_html}
 
     <div class="sec-head" id="sec-latest-dailies">
@@ -11831,6 +11833,13 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
 
     # Discover all non-archived dailies
     dailies, slug_map = discover_dailies()
+    updates = research_archive.latest_market_updates(REPO_ROOT, {
+        market: _publication_news_cutoff(market, eq_state, gold_snap)
+        for market in research_archive.MARKET_NAMES
+    })
+    latest_review = max((item[0] for item in updates.values()), default=None)
+    asset_evidence.add_later_financials(stocks, REPO_ROOT, eq_state["as_of_cst"],
+                                       latest_review.isoformat() if latest_review else None)
 
     # ------------------------------------------------------------------
     # A. Build 4 Flagship Evergreen Reports (reports/{gold,a-share,hk-stock,us-stock}.html)
@@ -11857,10 +11866,11 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         g_body_raw, base_prefix="../", slug_map=slug_map, ctx_market="gold"
     )
     g_body = gold_reader_review.render_gold_master_review(g_snap_master, gold_md) + inject_glossary_tips(g_body)
+    g_body = research_archive.flagship_review_html(updates, "gold") + g_body
     g_read_min = estimate_reading_minutes(g_body)
     g_footer = (
-        f"本报告（数据基线 {R.gold_report.REPORT_TIMESTAMP}）数据均经多源官方数据库核验；"
-        "投资有风险，请按家庭总资产 10%–15% 合理配置，严禁借钱或加杠杆炒金。"
+        f"长期情景使用 {R.gold_report.REPORT_TIMESTAMP} 的基线。各项数据的出处见正文。"
+        + ("当前黄金红灯，新开黄金仓位为零。" if gold_tier0_locked else "当前配置条件及新仓权限见黄金日报。")
     )
     gold_report_html = render_page_shell(
         title="黄金跨世纪周期与普通人全景配置指南（1971–2030）",
@@ -11918,6 +11928,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
     for eq_key, m_slug, _, badge_lbl, fallback_title in eq_specs:
         meta = eq_flagship_meta[eq_key]
         md_text = reader_edition_language.strip_flagship_legacy_ratings(eq_flagship_mds[eq_key])
+        md_text = re.sub(r"(?m)^> \*\*一句话总判断\*\*：.*\n", "", md_text, count=1)
         charts = get_equity_charts(R, eq_key, meta_override=meta)
         charts = reader_edition_language.current_rating_charts(charts, stocks, eq_key)
         cover_html, doc_title, _, footer_note = R.eq_pdf_common.render_cover_banner(
@@ -11939,6 +11950,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                 '<a href="../equity-research.html#trends">查看计算依据</a></aside>'
                 + body_clean
             )
+        body_clean = research_archive.flagship_review_html(updates, m_slug) + body_clean
         issue_slug = f'{m_slug}-flagship-{meta.get("period_slug", "")}'
         read_min = estimate_reading_minutes(body_clean)
         page_html = render_page_shell(
@@ -12124,7 +12136,9 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                 )
                 m_news_html = ""
                 page_body = report_corrections.correct_report_html(item.slug, enhanced_body)
-                followups = research_archive.edition_followups(REPO_ROOT, item.date_str, item.market, item.hhmm)
+                followups = (research_archive.render_market_updates(updates, base_prefix="../", market=item.market)
+                             if apply_live_overlays and item.market in updates
+                             else research_archive.edition_followups(REPO_ROOT, item.date_str, item.market, item.hhmm))
                 if followups:
                     page_body = followups + page_body
                 p_toc = list(item.toc)
@@ -12158,7 +12172,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                         item.market, policy_calendar_data, eq_state, gold_tier0_locked, cutoff=news_cutoff,
                     )
                     if mnews_cnt > 0:
-                        p_toc.append((2, "sec-market-news", f"本市场全部重要新闻（{mnews_cnt} 条）"))
+                        p_toc.append((2, "sec-market-news", f"本市场收录新闻（{mnews_cnt} 条）"))
                 doc_html = render_doc_with_toc(
                     toolbar_html=tb_html,
                     cover_html=report_corrections.correct_report_labels(item.slug, item.cover_html),
@@ -12313,18 +12327,24 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         market_attr="overview", doc_kind="research", total_pool=total_pool,
         channel_count=ch_total, channels_list=all_chs, etf_count=etf_total,
         total_kline_count=total_kline_cnt, gold_red_light=gold_tier0_locked,
-        content_html=non_equity_page.render(non_equity),
+        content_html=research_archive.render_market_updates(updates, market="non-equity") + non_equity_page.render(non_equity),
     )
     (out_dir / "non-equity-research.html").write_text(non_equity_html, encoding="utf-8")
 
-    matrix = asset_news_matrix.build_matrix(REPO_ROOT, realtime_eval=realtime_eval_report, include_models=False)
+    native_models: dict[str, Any] = {}
+    matrix = asset_news_matrix.build_matrix(REPO_ROOT, realtime_eval=realtime_eval_report, include_models=False,
+                                           audit_models=native_models)
+    audit = (audit_asset_models.build_audit(REPO_ROOT, realtime_eval=realtime_eval_report, inventory=matrix,
+                                           audit_models=native_models) if realtime_eval_report else None)
+    later_asset_evidence = audit_asset_models.read_public_late_evidence(REPO_ROOT, matrix["edition_id"], matrix["as_of_cst"])
     asset_news_html = render_page_shell(
         title="标的、新闻与数据覆盖", active_nav="asset-news", base_prefix="",
         market_attr="overview", doc_kind="research", total_pool=total_pool,
         channel_count=ch_total, channels_list=all_chs, etf_count=etf_total,
         total_kline_count=total_kline_cnt, gold_red_light=gold_tier0_locked,
         content_html=asset_evidence.render_matrix(
-            matrix, edition_research_page.NEWS_TOPIC_LABELS, edition_news_review.market_move_queue(REPO_ROOT),
+            matrix, edition_research_page.NEWS_TOPIC_LABELS, edition_news_review.market_move_queue(REPO_ROOT), audit,
+            later_asset_evidence,
         ),
     )
     (out_dir / "asset-news.html").write_text(asset_news_html, encoding="utf-8")
@@ -12517,6 +12537,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
             observations=edition_observations,
             fund_quotes=equity_cockpit.fund_observations(REPO_ROOT, eq_state),
             realtime_eval=realtime_eval_report,
+            market_update_html=research_archive.render_market_updates(updates),
         ),
     )
     (out_dir / "index.html").write_text(cockpit_html, encoding="utf-8")

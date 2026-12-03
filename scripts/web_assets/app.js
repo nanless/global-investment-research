@@ -85,7 +85,7 @@
         items.join("") + '</ul>' : "") + (scan.candidate_count > items.length ? '<p>部分条目的正文地址待核。</p>' : '') + '</section>';
   }
 
-  function stockFundamentalsHtml(assessment) {
+  function stockFundamentalsHtml(assessment, heading) {
     const facts = assessment?.fundamentals;
     const changes = [
       ["营业收入同比", facts?.revenue_yoy_pct, "%"],
@@ -95,7 +95,7 @@
       ["经营现金流比率同比变化", facts?.cash_flow_margin_change_pp, "个百分点"],
     ];
     const confirmed = changes.some(function (change) { return isFiniteNum(change[1]); });
-    let html = '<section class="dossier-dim"><h4>本期经营证据</h4>';
+    let html = '<section class="dossier-dim"><h4>' + escHtml(heading || "本期经营证据") + '</h4>';
     if (confirmed) {
       const period = facts.period || {};
       const current = period.start && period.end ? period.start + " 至 " + period.end : period.end;
@@ -109,11 +109,23 @@
         }).join('') + '</ul>';
       if (/^https:\/\//.test(facts.source?.url || "")) {
         const source = facts.source;
+        const roundedReceipt = source.receipt_precision === "second_upper_bound" && source.original_recorded_at;
         const clocks = [source.published_on ? "公布 " + source.published_on : "",
-          source.received_at ? "收到 " + source.received_at.replace("T", " ") : ""].filter(Boolean).join(" · ");
+          roundedReceipt ? "收件记录（精确到秒） " + source.original_recorded_at.replace("T", " ") : "",
+          source.received_at ? (roundedReceipt ? "最早可用 " : "收到 ") + source.received_at.replace("T", " ") : ""].filter(Boolean).join(" · ");
         html += '<p><a href="' + escHtml(source.url) + '">核对财务公告</a> ' + escHtml(clocks) + '</p>';
       }
       if (facts.cash_flow_exception) html += '<p>' + escHtml(facts.cash_flow_exception) + '</p>';
+      const business = (facts.business_observations || []).map(function (item) {
+        const value = isFiniteNum(item.value) ? item.value.toLocaleString("zh-CN") : "待核";
+        const change = isFiniteNum(item.yoy_pct) ? "，同比 " + item.yoy_pct.toFixed(2) + "%" : "";
+        return '<li>' + escHtml(item.label + " " + value + " " + item.unit + change) + '</li>';
+      });
+      const operations = (facts.business_events || []).map(function (event) {
+        const at = event.event_day ? "，事件日 " + event.event_day : "，实际起始日待核";
+        return '<li>' + escHtml(event.label + at + "。" + event.exposure) + '</li>';
+      });
+      if (business.length || operations.length) html += '<ul>' + business.concat(operations).join('') + '</ul>';
       if (assessment.decision_basis?.conclusion === "conflicting_evidence") {
         html += '<p>估值与经营数据指向不同，继续核查利润和现金流变化。</p>';
       }
@@ -3136,6 +3148,7 @@
           : "";
         const dossierGridHtml =
           companyDisclosuresHtml(st.company_disclosures) +
+          (st.later_fundamentals ? stockFundamentalsHtml({ fundamentals: st.later_fundamentals }, "正文截点后的财报核查") : '') +
           stockFundamentalsHtml(ce?.evidence_assessment) +
           causalModalHtml +
           '<div class="dossier-dim"><h4>本次价格与估值核查</h4><p>' + escHtml(st.valuation) +
@@ -3144,6 +3157,9 @@
           (st.research_benchmark ? '<p>相对表现的比较基准为' + escHtml(st.research_benchmark) + '。</p>' : '') +
           (st.price_note ? '<p>' + escHtml(st.price_note) + '</p>' : '') +
           (st.issuer_quote_source ? '<p><a href="' + escHtml(st.issuer_quote_source) + '">核对公司公布的行情或除息资料</a></p>' : '') +
+          (st.confirmed_price_sources?.length ? '<p>' + st.confirmed_price_sources.map(function (url, index) {
+            return sourceLink({ url: url }, "核对收盘来源 " + (index + 1));
+          }).join(" · ") + '</p>' : '') +
           (st.rating_detail ? '<p>' + escHtml(st.rating_detail) + '</p>' : '') +
           '</div><h4>公司资料 · ' + escHtml(d.updated_at || "日期待核") + '</h4>' +
           '<div class="dossier-grid">' +
@@ -6381,6 +6397,10 @@
     }
     if (query && table.id === "fund-results") {
       const requested = new URLSearchParams(window.location.search).get("fund");
+      if (requested) query.value = requested;
+    }
+    if (query && table.id === "asset-news-index") {
+      const requested = new URLSearchParams(window.location.search).get("asset");
       if (requested) query.value = requested;
     }
     let qTimer = 0;

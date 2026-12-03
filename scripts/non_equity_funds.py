@@ -27,6 +27,7 @@ if __package__:
     from . import non_equity_us_nav, non_equity_hk_nav
     from .non_equity_products import gain_interval
     from .fetch_kline_data import FT_UCITS_XID_MAP, parse_ft_batch_series
+    from .providers import http as issuer_http
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
     import equity_valuation_check as quotes, market_observations, quote_sessions
@@ -34,6 +35,7 @@ else:
     import non_equity_us_nav, non_equity_hk_nav
     from non_equity_products import gain_interval
     from fetch_kline_data import FT_UCITS_XID_MAP, parse_ft_batch_series
+    from providers import http as issuer_http
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,10 +57,17 @@ ISHARES = {
     "IAUM": "us/products/306979/ishares-gold-trust-micro-iaum",
     "IB01": "uk/individual/en/products/307243/ishares-treasury-bond-0-1yr-ucits-etf-ib01",
     "IGLN": "uk/individual/en/products/258441/ishares-physical-gold-etc-fund",
+    "IEMG": "us/products/244050/ishares-core-msci-emerging-markets-etf-iemg-us-class",
+    "SOXX": "us/products/239705/ishares-semiconductor-etf-soxx",
+    "CNDX": "uk/individual/en/products/253741/ishares-nasdaq-100-ucits-etf",
+    "CSPX": "uk/individual/en/products/253743/ishares-core-s-p-500-ucits-etf-cspx",
+    "SWDA": "uk/individual/en/products/251882/ishares-core-msci-world-ucits-etf-swda",
+    "IUIT": "uk/individual/en/products/280510/ishares-s-p-500-information-technology-sector-ucits-etf",
 }
+ISHARES_EQUITY_NAV_CODES = frozenset({"IEMG", "SOXX", "CNDX", "CSPX", "SWDA", "IUIT"})
 VANGUARD_PROFILE = "https://investor.vanguard.com/investment-products/etfs/profile/"
 SATELLITE_VANGUARD_NAV = frozenset({"VWO", "VGK", "VXUS", "VT"})
-VANGUARD_NAV_CODES = SATELLITE_VANGUARD_NAV | {"VBIL", "BND", "VTIP"}
+VANGUARD_NAV_CODES = SATELLITE_VANGUARD_NAV | {"VBIL", "BND", "VTIP", "VOO", "VTI", "VUG", "VTV", "VIG"}
 CLASS_NAMES = {
     "cash_mmf": "现金类",
     "fixed_income": "债券",
@@ -75,11 +84,76 @@ CLOCK = {
 }
 WINDOW = 20
 SZSE_REPORT = "https://www.szse.cn/api/report/ShowReport/data"
+SSE_FUND_DAYK = "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/"
+SSE_FUND_DAYK_QUERY = "select=date,open,high,low,close,volume,amount&begin=-10&end=-1"
 ICBC_INDIA_NAV = "https://www.icbcubs.com.cn/gyrx-product/app/fund/netValue/getList?fundCode=164824"
+CMF_ASIA_NAV = "https://static.cmfchina.com/web/fundDetail/520580/index.html"
+INVESCO_CHINA_NAV = "https://www.igwfmc.com/main/jjcp/product.html"
+INVESCO_NAV_CODES = frozenset({"159509", "513970"})
 
 
 def szse_fund_url(code, table):
     return SZSE_REPORT + "?" + urlencode({"SHOWTYPE": "JSON", "CATALOGID": table, "TABKEY": "tab1", "txtDm": code})
+
+
+def exchange_fund_price_url(code):
+    if re.fullmatch(r"5\d{5}", code):
+        return SSE_FUND_DAYK + code + "?" + SSE_FUND_DAYK_QUERY
+    if re.fullmatch(r"1[56]\d{4}", code):
+        return szse_fund_url(code, "1815_fund_child")
+    return None
+
+
+def domestic_nav_fields(code):
+    fields = {}
+    if re.fullmatch(r"5\d{5}", code):
+        fields[f"https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode={code}"] = "NAV"
+    elif re.fullmatch(r"1[56]\d{4}", code):
+        fields[szse_fund_url(code, "1785_child")] = "nav_per_share"
+    if code == "164824":
+        fields[ICBC_INDIA_NAV] = "unitNetValue"
+    if code == "520580":
+        fields[CMF_ASIA_NAV] = "issuer_unit_nav"
+    if code in INVESCO_NAV_CODES:
+        fields[INVESCO_CHINA_NAV] = "issuer_unit_nav"
+    return fields
+
+
+def official_nav_fields(code, venue):
+    if venue == "a-share":
+        return domestic_nav_fields(code)
+    if venue in {"us-stock", "uk-stock"} and code in ISHARES:
+        return {"https://www.ishares.com/" + ISHARES[code]: "issuer_unit_nav"}
+    if venue == "us-stock" and code in VANGUARD_NAV_CODES:
+        return {VANGUARD_PROFILE + code.lower(): "navPrice"}
+    return {}
+
+
+def sse_fund_price(raw, code, start, goal):
+    payload = json.loads(raw)
+    if payload["code"] != code or not re.fullmatch(r"5\d{5}", code):
+        raise ValueError("上交所日线的上市基金代码不符")
+    series, liquidity, identity = [], None, None
+    previous_day = ""
+    for row in payload["kline"]:
+        stamp, opening, high, low, close, volume, turnover = row
+        day = datetime.strptime(str(stamp), "%Y%m%d").date().isoformat()
+        prices = (opening, high, low, close)
+        if (day <= previous_day or any(type(value) not in (int, float) or not isfinite(value) or value <= 0 for value in prices)
+                or low > min(opening, close) or high < max(opening, close)):
+            raise ValueError("上交所日线的日期顺序或OHLC不符")
+        if type(volume) is not int or volume < 0 or type(turnover) not in (int, float) or not isfinite(turnover) or turnover < 0:
+            raise ValueError("上交所成交数据无效")
+        previous_day = day
+        if not start <= day <= goal:
+            continue
+        if volume > 0:
+            series.append([day, close])
+        if day == goal:
+            basis = {"code": code, "currency": "CNY", "observation_date": day}
+            identity = {**basis, "field": "close", "value": close} if volume > 0 else None
+            liquidity = {**basis, "field": "turnover", "value": turnover}
+    return {"series": series, "price_identity": identity, "liquidity_identity": liquidity}
 
 
 def szse_fund_rows(raw, code, table, required_columns, code_field):
@@ -116,6 +190,35 @@ def icbc_india_nav(raw, start, goal):
     return _fund_rows(rows, "164824", "navDate", "unitNetValue", start, goal)
 
 
+def cmf_asia_nav(raw, start, goal):
+    page = raw.decode("utf-8")
+    codes = re.findall(r'<span class="fund_code">\s*(\d{6})\s*</span>', page)
+    if codes != ["520580"]:
+        raise ValueError("招商利安新兴亚洲基金身份不符")
+    headline = re.findall(r'<strong>\s*([\d.]+)\s*</strong>\s*</div>\s*<p>\s*单位净值\(([\d-]+)\)\s*</p>', page)
+    if len(headline) != 1:
+        raise ValueError("招商利安缺少带日期的唯一单位净值")
+    price, day = headline[0]
+    return _fund_rows([{"day": day, "issuer_unit_nav": price}], "520580", "day", "issuer_unit_nav", start, goal)
+
+
+def invesco_listed_nav(raw, code, start, goal):
+    if code not in INVESCO_NAV_CODES:
+        raise ValueError("景顺长城基金不在已核人民币柜台范围")
+    page = raw.decode("utf-8")
+    cards = [card for card in re.split(r"<h1\b[^>]*>", page)[1:]
+             if f'/main/jjcp/product/{code}/detail.html' in card.partition("</h1>")[0]
+             and ("基金代码：" + code) in card.partition("</h1>")[0]]
+    if len(cards) != 1:
+        raise ValueError("景顺长城目录未能唯一标识基金")
+    card = cards[0]
+    values = re.findall(r'<div class="l2">\s*<span[^>]*>\s*([\d.]+)\s*</span>', card)
+    days = re.findall(r'净值日期：</span>\s*(\d{4}-\d{2}-\d{2})\s*</p>', card)
+    if len(values) != 1 or len(days) != 1:
+        raise ValueError("景顺长城目录未提供唯一估值日单位净值")
+    return _fund_rows([{"day": days[0], "issuer_unit_nav": values[0]}], code, "day", "issuer_unit_nav", start, goal)
+
+
 def szse_fund_nav(raw, code, start, goal):
     rows = szse_fund_rows(raw, code, "1785_child", {"nav_date": "净值日期", "nav_per_share": "单位基金净值<br>(元)"}, "fund_code")
     return _fund_rows(rows, code, "nav_date", "nav_per_share", start, goal)
@@ -137,6 +240,8 @@ def szse_fund_price(raw, code, start, goal):
 
 
 def get(url, data=None, referer=None):
+    if url.startswith("https://www.ishares.com/") and data is None:
+        return issuer_http.fetch_bytes(url, timeout=9, retries=2)[0]
     headers = {"User-Agent": "Mozilla/5.0", "Accept": "*/*"}
     if referer:
         headers["Referer"] = referer
@@ -238,10 +343,27 @@ def ishares_nav(raw, code):
     ):
         raise ValueError("发行人份额或交易柜台不一致")
     props = [p for r in data for p in r.get("additionalProperty", [])]
-    nav = next(
-        p for p in props if p.get("name") == "NAV as of" and p.get("unitText") == "USD"
-    )
-    points = [[series_date(nav["valueReference"]["value"]), float(nav["value"])]]
+    nav_candidates = props
+    if code in ISHARES_EQUITY_NAV_CODES:
+        members = [row for row in data if any(v.get("propertyID") == "ticker" and v.get("value") == code
+                                             for v in row.get("identifier", ()) if isinstance(v, dict))]
+        if len(members) != 1:
+            raise ValueError("发行人页面含重复的基金身份")
+        fund_id = members[0]["@id"]
+        provider_path = ISHARES[code].split("/products/")[1].split("/", 1)[0]
+        if not re.fullmatch(r"https?://www\.ishares\.com/.+/products/" + provider_path + r"/[^#]+#fund", fund_id):
+            raise ValueError("基金份额标识未与发行人产品编号匹配")
+        if code in {"CNDX", "CSPX", "SWDA", "IUIT"}:
+            counter = "IWDA" if code == "SWDA" else code
+            if f'"{counter} LN"' not in unescape(html):
+                raise ValueError("发行人页面缺少伦敦美元柜台")
+        nav_candidates = [prop for row in data if row.get("@id") == fund_id.removesuffix("#fund") + "#key-datapoints"
+                          for prop in row.get("additionalProperty", ())]
+    nav, = [p for p in nav_candidates if p.get("name") == "NAV as of" and p.get("unitText") == "USD"]
+    value = str(nav["value"])
+    if not re.fullmatch(r"(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?", value):
+        raise ValueError("iShares的美元单位净值格式有误")
+    points = [[series_date(nav["valueReference"]["value"]), positive(value.replace(",", ""))]]
     fields = []
     labels = {
         "30 Day SEC Yield as of": "30天标准化收益率",
@@ -457,6 +579,12 @@ def fund_nav(code, venue, goal, start, receipts):
         if code == "164824":
             receipts.append(attempt("工银瑞信印度基金人民币单位净值", ICBC_INDIA_NAV,
                                     lambda raw: icbc_india_nav(raw, start, goal), "https://www.icbcubs.com.cn/"))
+        if code == "520580":
+            receipts.append(attempt("招商基金人民币单位净值", CMF_ASIA_NAV,
+                                    lambda raw: cmf_asia_nav(raw, start, goal), "https://static.cmfchina.com/"))
+        if code in INVESCO_NAV_CODES:
+            receipts.append(attempt("景顺长城基金人民币单位净值", INVESCO_CHINA_NAV,
+                                    lambda raw: invesco_listed_nav(raw, code, start, goal), "https://www.igwfmc.com/"))
         if code == "511990":
             receipts.append(
                 attempt(
@@ -527,7 +655,7 @@ def fund_nav(code, venue, goal, start, receipts):
                 )
                 if previous >= issue or previous > goal:
                     raise ValueError("清单的适用日或前交易日超出观察范围")
-                return [[previous, positive(doc.findtext("NAV"))]]
+                return _fund_rows([{"day": previous, "NAV": doc.findtext("NAV")}], code, "day", "NAV", start, goal)
 
             receipts.append(
                 attempt("上交所申赎清单前日净值", url, pcf, "https://www.sse.com.cn/")
@@ -557,7 +685,9 @@ def fund_nav(code, venue, goal, start, receipts):
 
         def issuer(raw):
             nav, fields = ishares_nav(raw, code)
-            return {"series": nav, "metrics": fields}
+            identities = [{"code": code, "currency": "USD", "observation_date": dated, "field": "issuer_unit_nav", "value": value}
+                          for dated, value in nav]
+            return {"series": nav, "metrics": fields, "nav_identities": identities}
 
         receipts.append(attempt("贝莱德份额资料", url, issuer))
     elif code in VANGUARD_NAV_CODES:
@@ -824,16 +954,20 @@ def collect(item, cutoff, rules):
                 "https://finance.sina.com.cn/",
             ),
         ]
+    distributed_price = price
     exchange_price = None
-    if venue == "a-share" and re.fullmatch(r"1[56]\d{4}", code):
-        display = szse_fund_url(code, "1815_fund_child")
-        exchange_price = attempt("深交所基金未复权收盘和成交金额", display,
-                                 lambda raw: szse_fund_price(raw, code, start, goal), "https://www.szse.cn/")
+    if venue == "a-share" and (display := exchange_fund_price_url(code)):
+        shanghai = code.startswith("5")
+        exchange = "上交所" if shanghai else "深交所"
+        parser = sse_fund_price if shanghai else szse_fund_price
+        referer = "https://www.sse.com.cn/" if shanghai else "https://www.szse.cn/"
+        exchange_price = attempt(exchange + "基金未复权收盘和成交金额", display,
+                                 lambda raw: parser(raw, code, start, goal), referer)
         has_exchange_close = goal in verified_series(exchange_price, goal)
-        if has_exchange_close and goal not in verified_series(price, goal):
+        if has_exchange_close:
+            if goal not in verified_series(alt, goal):
+                alt = price
             price = exchange_price
-        elif has_exchange_close and goal not in verified_series(alt, goal):
-            alt = exchange_price
     nav = []
     if code in {"GDX", "USFR"}:
         dated_closes = {d for d, price_value in price["series"] if price_value > 0}
@@ -863,6 +997,7 @@ def collect(item, cutoff, rules):
         "price": price,
         "alternate": alt,
         "exchange_price": exchange_price,
+        "distributed_price": distributed_price,
         "long_price": history,
         "historical_alternate": historical_alternate,
         "nav": nav,
@@ -1064,10 +1199,10 @@ def evaluate(data):
                     conflicts.add(d)
                 navs[d] = p
             metrics.extend(v for v in receipt.get("metrics", []) if v["day"] <= goal)
-        if venue == "a-share" and re.fullmatch(r"1[56]\d{4}", code) and r.get("exchange_price") is not None:
+        if venue == "a-share" and r.get("exchange_price") is not None:
             official_nav = {}
             for receipt in r["nav"]:
-                if receipt["url"] not in (ICBC_INDIA_NAV, szse_fund_url(code, "1785_child")):
+                if receipt["url"] not in domestic_nav_fields(code):
                     continue
                 for observed, value in verified_series(receipt, goal).items():
                     official_nav.setdefault(observed, set()).add(value)
@@ -1082,8 +1217,9 @@ def evaluate(data):
             if r.get("long_price") and r["long_price"].get("cross_history")
             else {}
         )
-        historical_prices = {**history, **prices}
-        last_split = max(r["price"].get("split_dates", []), default="")
+        distribution = r.get("distributed_price") or r["price"]
+        historical_prices = {**history, **verified_series(distribution, goal), **prices}
+        last_split = max(distribution.get("split_dates", []), default="")
         series = {
             d: 100 * (p / navs[d] - 1)
             for d, p in sorted(historical_prices.items())
@@ -1093,7 +1229,7 @@ def evaluate(data):
         value = series.get(goal) if quality == "双渠道收盘相符" else None
         latest_nav = max((d for d in navs if d not in conflicts), default=None)
         latest_price = max(prices, default=None)
-        spot = r["price"].get("spot")
+        spot = distribution.get("spot")
         observed = datetime.fromisoformat(spot["at"]) if spot else None
         # A supplementary intraday indication has its own venue clock and never serves as a close.
         intraday = (

@@ -30,7 +30,7 @@ import re
 from typing import Any
 
 from . import risk_cones, scoring
-from .equity_financial_evidence import add_equity_assessments, add_price_windows, read_releases
+from .equity_financial_evidence import add_equity_assessments, add_equity_price_freshness, add_price_windows, read_releases
 from .factor_graph import (
     A_SHARE_INDICES,
     FACTOR_NODES,
@@ -1520,12 +1520,15 @@ def evaluate_ashare_panoramic(
 
     financial_releases = history["inputs"].get("equity_financial_releases") if history else read_releases(repo)
     financial_coverage = None
+    price_coverage = None
     if financial_releases is not None:
         cutoff = market_state["as_of_cst"]
         calendar = market_state.get("calendar_overrides")
         stock_series = stocks_a_kl["series"]
-        add_price_windows(stocks_eval, lambda row: stock_series.get(f"stk_{row['code']}", {}).get("bars", []),
-                          _safe_walkforward_cone, _apply_factor_to_cone, horizons=(20,))
+        def stock_bars(row):
+            return stock_series.get(f"stk_{row['code']}", {}).get("bars", [])
+
+        add_price_windows(stocks_eval, stock_bars, _safe_walkforward_cone, _apply_factor_to_cone, horizons=(20,))
         _, daily = get_latest_shenwan_vintage(model_input("a_share_industries", "a_share_industries.json"), cutoff, calendar)
 
         def sector_closes(sector):
@@ -1533,12 +1536,18 @@ def evaluate_ashare_panoramic(
                     for day, values in sorted(daily.items()))
             return [[day, close, close, close, close] for day, close in rows if close is not None and close > 0]
 
-        add_price_windows(sectors_eval, sector_closes, _safe_walkforward_cone, _apply_factor_to_cone)
+        sector_bars = {sector["code"]: sector_closes(sector) for sector in sectors_eval}
+        add_price_windows(sectors_eval, lambda row: sector_bars[row["code"]], _safe_walkforward_cone, _apply_factor_to_cone)
         financial_coverage = add_equity_assessments(
             financial_releases, "a-share", cutoff, calendar, model_input("policy_calendar", "policy_calendar.json"),
             stocks_eval, sectors_eval, indices_eval, {k: v for k, v in INDEX_SECTOR_WEIGHTS.items() if k != "000832"},
             **({"material_reader": replay_material_reader(repo, history)} if history else {"evidence_root": repo}),
         )
+        price_coverage = add_equity_price_freshness(financial_releases, "a-share", cutoff, calendar, (
+            ("indices", indices_eval, lambda row: core_klines["series"].get(row["kline_id"], {}).get("bars", [])),
+            ("sectors", sectors_eval, lambda row: sector_bars[row["code"]]),
+            ("stocks", stocks_eval, stock_bars),
+        ))
 
     # Strip internal forwarding field from indices_eval cleanly
     for idx_row in indices_eval:
@@ -1570,6 +1579,7 @@ def evaluate_ashare_panoramic(
         },
         "quant_metrics": causal_state["quant_metrics"],
         **({"financial_evidence_coverage": financial_coverage} if financial_coverage is not None else {}),
+        **({"price_evidence_coverage": price_coverage} if price_coverage is not None else {}),
         "active_factor_radar": causal_state["active_nodes"],
         **({"buyback_disclosure_audit": buyback_audit} if buyback_audit else {}),
         "indices_12": indices_eval,

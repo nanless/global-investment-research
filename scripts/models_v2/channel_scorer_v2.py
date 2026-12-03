@@ -21,7 +21,8 @@ import re
 from typing import Any
 
 if __package__ and "." in __package__:
-    from .. import fund_execution_status
+    from .. import fund_execution_status, non_equity_products
+    from ..gir_core.observations import _timestamp
     from ..providers.eia_fallback import load_commodity_archive
     from ..gir_core.private_channels import (
         PRODUCT_EVIDENCE_REQUIREMENTS, TRUST_ASSET_MANAGEMENT_EFFECTIVE_ON, trust_management_state,
@@ -29,6 +30,8 @@ if __package__ and "." in __package__:
     from ..gir_core.taxonomy import CHANNEL_IDS, CHANNEL_ROLE_TIERS, ROLE_TIER_SPECS
 else:  # pragma: no cover - script-dir top-level import
     import fund_execution_status
+    import non_equity_products
+    from gir_core.observations import _timestamp
     from providers.eia_fallback import load_commodity_archive
     from gir_core.private_channels import (
         PRODUCT_EVIDENCE_REQUIREMENTS, TRUST_ASSET_MANAGEMENT_EFFECTIVE_ON, trust_management_state,
@@ -595,8 +598,16 @@ def evaluate_all_12_channels(
     boc_bid = _safe_float(snap.get("boc_fx_bid"))
     boc_ask = _safe_float(snap.get("boc_fx_ask"))
     boc_receipt = snap.get("boc_fx_receipt") or {}
+    fx_stop = _timestamp(cutoff)
+    fx_obs = _timestamp(boc_receipt.get("observed_at"))
+    fx_received = _timestamp(boc_receipt.get("received_at"))
     fresh_fx = (boc_bid is not None and boc_ask is not None
-                and str(boc_receipt.get("observed_at", ""))[:10] == as_of_date.isoformat())
+                and 0 < boc_bid <= boc_ask and fx_obs and fx_received and fx_stop
+                and fx_obs <= fx_received <= fx_stop
+                and fx_obs.astimezone(non_equity_products.CST).date() == as_of_date
+                and fx_received.astimezone(non_equity_products.CST).date() == as_of_date
+                and boc_receipt.get("source") == non_equity_products.FX_URL
+                and boc_receipt.get("basis") == "bank_remittance_quote_from_original_html")
     boc_mid = 0.5 * (boc_bid + boc_ask) if fresh_fx else None
     boc_spread_bp = _safe_float(snap.get("boc_fx_spread_bp")) if fresh_fx else None
     usd_retail_dep_pct = deposit_rates["usd_retail_dep_pct"]["value"]
@@ -611,7 +622,8 @@ def evaluate_all_12_channels(
     ) if fwd_1y_fx is not None else None
     breakeven_exit_fx_retail = (round(boc_ask * (1.0 + cn1y / 100.0) / (1.0 + usd_retail_dep_pct / 100.0), 4)
                               if fresh_fx and cn1y is not None else None)
-    comparison = (f"同日中行美元现汇买卖价 {boc_bid:.4f}/{boc_ask:.4f}。" if fresh_fx else
+    comparison = (f"中行 {fx_obs.astimezone(non_equity_products.CST):%H:%M:%S} 美元现汇牌价，银行买入／卖出 "
+                  f"{boc_bid:.4f}／{boc_ask:.4f} 元每美元。" if fresh_fx else
                   "当前截点缺少同日双边现汇报价，换汇情景待核。")
     if breakeven_exit_fx_retail is not None:
         comparison += (f"假设美元存款年利率 {usd_retail_dep_pct:.2f}%，以已核的一年人民币国债收益率作参照，"
@@ -622,7 +634,8 @@ def evaluate_all_12_channels(
         "fx_deposits_wm", score=None,
         recommended_products=[],
         actuarial_metrics={
-            "boc_bid": boc_bid, "boc_ask": boc_ask, "boc_fx_receipt": boc_receipt or None,
+            "boc_bid": boc_bid if fresh_fx else None, "boc_ask": boc_ask if fresh_fx else None,
+            "boc_fx_receipt": boc_receipt if fresh_fx else None,
             "boc_roundtrip_spread_bp": boc_spread_bp,
             "pure_cip_forward_1y_fx": round(fwd_1y_fx, 4) if fwd_1y_fx is not None else None,
             "cip_basis_assumption": "one_year_sovereign_curve_midpoint_scenario",
@@ -921,6 +934,12 @@ def evaluate_all_12_channels(
     score_511180 = _clamp(60.0 + cb_val_adj + 0.50 * ch_deltas["convertible_bonds"] + (6.0 if cb_stress_i > 0.35 else 2.0))
     score_511380 = _clamp(56.0 + cb_val_adj + 0.65 * ch_deltas["convertible_bonds"] - 4.0 * cb_stress_i)
     score_cb = round(0.60 * score_511180 + 0.40 * score_511380, 1)
+    cb_elections = cb_bm.get("holder_election_announcements", [])
+    cb_announced_windows = [
+        f"{row['code']} 公告列明{row['label']}申报日期为 {row['start_on']} 至 {row['end_on']} 的交易日，"
+        f"金额为每张 {row['announced_gross_rmb_per_bond']:.2f} 元，账户受理与实际到账另核。"
+        for row in cb_elections
+    ]
 
     channels_out["convertible_bonds"] = _finalize_channel(
         "convertible_bonds",
@@ -937,14 +956,16 @@ def evaluate_all_12_channels(
             "fund_fee_management_and_custody_pct": {"511180": 0.30, "511380": 0.20},
             "balanced_cb_reset_v2": cb_bm["balanced_cb_reset_model"],
             "live_118064_non_call_sample": cb_bm["live_118064_non_call_sample"],
+            "holder_election_announcements": cb_elections,
             "single_bond_gate": "10万元日均资产 + 2年交易经验",
         },
         sub_tracks={
             "511180_investment_grade": {"score": round(score_511180, 1), "lamp": _score_to_lamp(score_511180)},
             "511380_all_market": {"score": round(score_511380, 1), "lamp": _score_to_lamp(score_511380)},
         },
-        red_line_alerts=[a["trap_zh"] for a in cb_bm["zero_loss_maturity_alerts"]] + [
-            "511180标的指数要求主体评级AA及以上、评级展望非负面。还需核对基金持仓、交易溢价和其他风险。",
+        red_line_alerts=cb_announced_windows + [
+            "个券上市交易、转股、回购申报和计划兑付款分别核对当期交易所公告。",
+            "511180 标的指数要求主体评级 AA 及以上、评级展望非负面。基金持仓和交易折溢价仍需核对。",
         ],
         summary_zh=f"按模型输入比较，511180 为 {score_511180:.0f} 分，511380 为 {score_511380:.0f} 分。择券需核对转股、强赎与信用条款。",
     )
@@ -1010,7 +1031,7 @@ def evaluate_all_12_channels(
 
     def _comm_etf_score(base_comp: float, prem: float | None, *, is_silver_lof: bool = False) -> float:
         if is_silver_lof:
-            # Structural restrictions cap the score independently of the premium observation.
+            # The project's product-review policy caps this score independently of the premium.
             premium_deduction = 4.0 * max(0.0, prem - 1.5) if prem is not None else 0.0
             return min(14.0, _clamp(15.0 + 3.0 * base_comp - premium_deduction))
         if prem is None:
@@ -1035,9 +1056,9 @@ def evaluate_all_12_channels(
             "lamp": "red",
             "status": "hard_avoid",
             "blocked_reason": (
-                f"当期折溢价 {prem_161226:+.2f}%。暂停申购及拟议退出风险单独触发红灯。"
+                f"当期折溢价 {prem_161226:+.2f}%。项目红灯仍生效，复核申赎与交易状态。"
                 if prem_161226 is not None
-                else "当期折溢价待核，未计入溢价扣分。暂停申购及拟议退出风险单独触发红灯。"
+                else "当期折溢价待核。项目红灯仍生效，复核申赎与交易状态。"
             ),
         },
     ]

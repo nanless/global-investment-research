@@ -165,9 +165,75 @@ def _cone_range_txt(cone: dict[str, Any] | None) -> str:
         lo = fa.get("p10")
     if hi is None:
         hi = fa.get("p90")
-    if not isinstance(lo, (int, float)) or not isinstance(hi, (int, float)):
+    if any(type(value) not in (int, float) or not isfinite(value) for value in (lo, hi)) or lo > hi:
         return "—"
     return f"[{lo:+.1f}%, {hi:+.1f}%]"
+
+
+def equity_current_valuation(row: dict[str, Any]) -> float | None:
+    evidence = row.get("evidence_assessment") or {}
+    price = evidence.get("price_evidence") or {}
+    value = (evidence.get("decision_basis") or {}).get("relative_valuation_pct")
+    if price.get("valuation_status") == "current" and type(value) in (int, float) and isfinite(value):
+        return value
+    return None
+
+
+def equity_valuation_cell(row: dict[str, Any]) -> str:
+    current = equity_current_valuation(row)
+    if current is not None:
+        return f'<td class="num-cell {_val_cls(current)}"><strong>{_fmt_signed(current)}</strong></td>'
+    evidence = row.get("evidence_assessment") or {}
+    price = evidence.get("price_evidence") or {}
+    previous = (evidence.get("decision_basis") or {}).get("reference_valuation_pct")
+    day = valid_iso_date(price.get("valuation_price_day"))
+    reference = ""
+    if price.get("valuation_status") == "stale" and day and type(previous) in (int, float) and isfinite(previous):
+        reference = f'<div class="sec-sub">历史参考 {day} {_fmt_signed(previous)}</div>'
+    return f'<td class="num-cell">本期待核{reference}</td>'
+
+
+def equity_current_risk(row: dict[str, Any]) -> dict[str, Any] | None:
+    evidence = row.get("evidence_assessment") or {}
+    if (evidence.get("price_evidence") or {}).get("risk_status") != "current":
+        return None
+    return (evidence.get("market_risk") or {}).get("5")
+
+
+def equity_risk_cell(row: dict[str, Any]) -> str:
+    evidence = row.get("evidence_assessment") or {}
+    price = evidence.get("price_evidence") or {}
+    status = price.get("risk_status")
+    if status == "current":
+        bounds = _cone_range_txt(equity_current_risk(row))
+        if bounds != "—":
+            return f'<td class="num-cell">{_esc(bounds)}</td>'
+    if status == "stale":
+        day = valid_iso_date(price.get("risk_history_through"))
+        bounds = _cone_range_txt((evidence.get("historical_risk") or {}).get("5"))
+        if day and bounds != "—":
+            return f'<td class="num-cell">本期待核<div class="sec-sub">历史参考 {day} {_esc(bounds)}</div></td>'
+    return '<td class="num-cell">本期待核</td>'
+
+
+def equity_status(row: dict[str, Any]) -> str:
+    if row.get("gold_locked") is True:
+        return "黄金红灯锁·新仓0%"
+    decision = (row.get("evidence_assessment") or {}).get("decision_basis") or {}
+    if decision.get("new_buy_allowed") is False:
+        return "本期新增受限"
+    return {
+        "price_session_unresolved": "价格证据待核",
+        "fundamentals_unresolved": "经营证据待核",
+        "conflicting_evidence": "经营与估值证据有分歧",
+        "risk_window_incomplete": "风险区间待核",
+        "reviewed_axes": "多项证据已核",
+    }.get(decision.get("conclusion"), "证据待核")
+
+
+def equity_valuation_components(row: dict[str, Any], *keys: str) -> str:
+    current = equity_current_valuation(row) is not None
+    return "".join(f'<td class="num-cell">{_fmt_signed(row.get(key) if current else None)}</td>' for key in keys)
 
 
 def _render_scoreboard_cards(
@@ -175,7 +241,14 @@ def _render_scoreboard_cards(
     *,
     compact: bool,
     detail_href: str,
+    models: dict[str, Any],
 ) -> str:
+    equity_anchors = {
+        "a_share": ("ashare_panoramic", "indices_12", "000001"),
+        "us_stock": ("us_panoramic", "indices", "SPX"),
+        "hk_stock": ("hk_panoramic", "indices", "HSI"),
+        "non_us_satellites": ("global_satellites_panoramic", "indices", "TOPIX"),
+    }
     cards: list[str] = []
     for c in scoreboard or []:
         if not isinstance(c, dict):
@@ -193,16 +266,23 @@ def _render_scoreboard_cards(
             bt_parts.append(f"概率误差技巧 {sk20:+.1f}%")
         bt_line = " · ".join(bt_parts) if bt_parts else "实时样本持续积累中"
 
-        adj = c.get("adjusted_mispricing_pct")
-        adj_html = (
-            f'<span class="gaa-card-metric {_val_cls(adj)}">综合估值偏离 {_fmt_signed(adj)}</span>'
-            if isinstance(adj, (int, float))
-            else '<span class="gaa-card-metric">利率与渠道综合评分</span>'
-        )
+        status = str(c.get("status_zh") or "")
+        equity = equity_anchors.get(c.get("track_id"))
+        if equity:
+            model, group, code = equity
+            rows = (models.get(model) or {}).get(group) or []
+            anchor = next((row for row in rows if row.get("code") == code), {})
+            adj = equity_current_valuation(anchor)
+            status = equity_status(anchor)
+            metric = f"本期相对估值 {_fmt_signed(adj)}"
+        else:
+            adj = c.get("adjusted_mispricing_pct")
+            metric = f"综合估值偏离 {_fmt_signed(adj)}" if isinstance(adj, (int, float)) else "利率与渠道综合评分"
+        adj_html = f'<span class="gaa-card-metric {_val_cls(adj)}">{_esc(metric)}</span>'
         cards.append(
             '<div class="gaa-score-card">'
             f'<div class="gaa-card-top"><strong>{_esc(c.get("title_zh"))}</strong>'
-            f'{_status_chip(str(c.get("status_zh") or ""))}</div>'
+            f'{_status_chip(status)}</div>'
             f'<div class="gaa-card-anchor">{_esc(c.get("anchor_label_zh"))} · {adj_html}</div>'
             f'<div class="causal-radar-src">{_esc(c.get("scope_zh"))}</div>'
             f'<div class="causal-radar-src">历史回测：{_esc(bt_line)}</div>'
@@ -331,12 +411,11 @@ def _render_us_pane(us: dict[str, Any] | None) -> str:
             f'<td><strong>{_esc(x.get("name"))}</strong> <span class="sec-sub">{_esc(x.get("code"))}</span></td>'
             f'<td class="num-cell">{_fmt_num(x.get("close"))}</td>'
             f'<td class="num-cell">{_esc(pe_txt)} / {_esc(erp_txt)}</td>'
-            f'<td class="num-cell {_val_cls(x.get("base_mispricing_pct"))}">{_fmt_signed(x.get("base_mispricing_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(x.get("total_val_adj_pct"))}">{_fmt_signed(x.get("total_val_adj_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(x.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(x.get("adjusted_mispricing_pct"))}</strong></td>'
-            f'<td class="num-cell">{_esc(_cone_range_txt(x.get("cone_5d")))}</td>'
-            f'<td>{_status_chip(str(x.get("adjusted_status_zh") or ""))}</td>'
-            f'<td>{_driver_pills(x.get("top_drivers"))}</td>'
+            f'{equity_valuation_components(x, "base_mispricing_pct", "total_val_adj_pct")}'
+            f'{equity_valuation_cell(x)}'
+            f'{equity_risk_cell(x)}'
+            f'<td>{_status_chip(equity_status(x))}</td>'
+            f'<td>{_driver_pills(x.get("top_drivers") if equity_current_valuation(x) is not None else None)}</td>'
             "</tr>"
         )
 
@@ -346,12 +425,11 @@ def _render_us_pane(us: dict[str, Any] | None) -> str:
             "<tr>"
             f'<td><strong>{_esc(s.get("sector_zh"))}</strong> <span class="sec-sub">{_esc(s.get("spdr_etf"))}</span></td>'
             f'<td class="num-cell">{_fmt_num(s.get("spdr_close"))}</td>'
-            f'<td class="num-cell {_val_cls(s.get("base_mispricing_pct"))}">{_fmt_signed(s.get("base_mispricing_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(s.get("total_val_adj_pct"))}">{_fmt_signed(s.get("total_val_adj_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(s.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(s.get("adjusted_mispricing_pct"))}</strong></td>'
-            f'<td class="num-cell">{_esc(_cone_range_txt(s.get("cone_5d")))}</td>'
-            f'<td>{_status_chip(str(s.get("adjusted_status_zh") or ""))}</td>'
-            f'<td>{_driver_pills(s.get("top_drivers"))}</td>'
+            f'{equity_valuation_components(s, "base_mispricing_pct", "total_val_adj_pct")}'
+            f'{equity_valuation_cell(s)}'
+            f'{equity_risk_cell(s)}'
+            f'<td>{_status_chip(equity_status(s))}</td>'
+            f'<td>{_driver_pills(s.get("top_drivers") if equity_current_valuation(s) is not None else None)}</td>'
             "</tr>"
         )
 
@@ -401,17 +479,16 @@ def _render_us_pane(us: dict[str, Any] | None) -> str:
         met_zh = _US_METRIC_ZH.get(raw_met, _clean_text(st.get("val_method_zh") or "综合估值"))
         mult = st.get("active_multiple")
         met_txt = f"{_esc(met_zh)} {_fmt_num(mult, 'x', 1)}" if isinstance(mult, (int, float)) else _esc(met_zh)
-        q = _clean_text(f"{tk} {nm} {sec} {st.get('adjusted_status_zh')}").lower()
+        q = _clean_text(f"{tk} {nm} {sec} {equity_status(st)}").lower()
         stk_rows.append(
             f'<tr data-gaa-row="us_stk" data-gaa-q="{_esc(q)}">'
             f'<td><strong>{_esc(tk)}</strong> {_esc(nm)}<div class="sec-sub">{_esc(sec)} · {met_txt}</div>{cav_html}</td>'
             f'<td class="num-cell">{_fmt_num(st.get("close"))}</td>'
-            f'<td class="num-cell {_val_cls(st.get("base_mispricing_pct"))}">{_fmt_signed(st.get("base_mispricing_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(st.get("total_val_adj_pct"))}">{_fmt_signed(st.get("total_val_adj_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(st.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(st.get("adjusted_mispricing_pct"))}</strong></td>'
-            f'<td class="num-cell">{_esc(_cone_range_txt(st.get("cone_5d")))}</td>'
-            f'<td>{_status_chip(str(st.get("adjusted_status_zh") or ""))}</td>'
-            f'<td>{_driver_pills(st.get("top_drivers"))}</td>'
+            f'{equity_valuation_components(st, "base_mispricing_pct", "total_val_adj_pct")}'
+            f'{equity_valuation_cell(st)}'
+            f'{equity_risk_cell(st)}'
+            f'<td>{_status_chip(equity_status(st))}</td>'
+            f'<td>{_driver_pills(st.get("top_drivers") if equity_current_valuation(st) is not None else None)}</td>'
             "</tr>"
         )
 
@@ -425,10 +502,10 @@ def _render_us_pane(us: dict[str, Any] | None) -> str:
         f'<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-subtab="us_stk">{len(stocks)} 只美股核心龙头</button>'
         "</div></div>"
         '<div role="tabpanel" data-gaa-subpane="us_idx"><div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>指数</th><th>收盘</th><th>前瞻PE/ERP</th><th>基础估值</th><th>因果修正</th><th>修正后估值</th><th>5日80%区间</th><th>综合判断</th><th>核心驱动</th></tr></thead>"
+        "<thead><tr><th>指数</th><th>收盘</th><th>前瞻PE/ERP</th><th>基础估值</th><th>因果修正</th><th>本期相对估值</th><th>5日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(idx_rows)}</tbody></table></div></div>"
         '<div role="tabpanel" data-gaa-subpane="us_sec" hidden><div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>GICS 板块</th><th>SPDR 收盘</th><th>基础估值</th><th>因果修正</th><th>修正后估值</th><th>5日80%区间</th><th>综合判断</th><th>核心驱动</th></tr></thead>"
+        "<thead><tr><th>GICS 板块</th><th>SPDR 收盘</th><th>基础估值</th><th>因果修正</th><th>本期相对估值</th><th>5日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(sec_rows)}</tbody></table></div></div>"
         '<div role="tabpanel" data-gaa-subpane="us_etf" hidden>'
         '<div class="causal-toolbar">'
@@ -446,7 +523,7 @@ def _render_us_pane(us: dict[str, Any] | None) -> str:
         f'<span class="sec-sub" data-gaa-count="us_stk">显示 {len(stocks)} / {len(stocks)} 只</span>'
         "</div>"
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>美股龙头 / 估值法</th><th>收盘</th><th>基础估值</th><th>因果修正</th><th>修正后估值</th><th>5日80%区间</th><th>综合判断</th><th>核心驱动</th></tr></thead>"
+        "<thead><tr><th>美股龙头 / 估值法</th><th>收盘</th><th>基础估值</th><th>因果修正</th><th>本期相对估值</th><th>5日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
         f'<tbody>{"".join(stk_rows)}<tr class="causal-empty-row" data-gaa-empty="us_stk" hidden><td colspan="8">未匹配到符合条件的美股龙头。</td></tr></tbody></table></div></div>'
         "</div>"
     )
@@ -472,12 +549,11 @@ def _render_hk_pane(hk: dict[str, Any] | None) -> str:
             f'<td><strong>{_esc(x.get("name"))}</strong> <span class="sec-sub">{_esc(x.get("code"))}</span></td>'
             f'<td class="num-cell">{_fmt_num(x.get("close"))}</td>'
             f'<td class="num-cell">{_esc(erp_txt)}</td>'
-            f'<td class="num-cell {_val_cls(x.get("base_mispricing_pct"))}">{_fmt_signed(x.get("base_mispricing_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(x.get("total_val_adj_pct"))}">{_fmt_signed(x.get("total_val_adj_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(x.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(x.get("adjusted_mispricing_pct"))}</strong></td>'
-            f'<td class="num-cell">{_esc(_cone_range_txt(x.get("cone_5d")))}</td>'
-            f'<td>{_status_chip(str(x.get("adjusted_status_zh") or ""))}</td>'
-            f'<td>{_driver_pills(x.get("top_drivers"))}</td>'
+            f'{equity_valuation_components(x, "base_mispricing_pct", "total_val_adj_pct")}'
+            f'{equity_valuation_cell(x)}'
+            f'{equity_risk_cell(x)}'
+            f'<td>{_status_chip(equity_status(x))}</td>'
+            f'<td>{_driver_pills(x.get("top_drivers") if equity_current_valuation(x) is not None else None)}</td>'
             "</tr>"
         )
 
@@ -487,12 +563,11 @@ def _render_hk_pane(hk: dict[str, Any] | None) -> str:
             "<tr>"
             f'<td><strong>{_esc(s.get("sector_zh"))}</strong> <span class="sec-sub">{_esc(s.get("code"))}</span></td>'
             f'<td class="num-cell">{_fmt_num(s.get("pe"), "x", 1)} / {_fmt_num(s.get("pb"), "x", 2)}</td>'
-            f'<td class="num-cell {_val_cls(s.get("base_mispricing_pct"))}">{_fmt_signed(s.get("base_mispricing_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(s.get("total_val_adj_pct"))}">{_fmt_signed(s.get("total_val_adj_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(s.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(s.get("adjusted_mispricing_pct"))}</strong></td>'
-            f'<td class="num-cell">{_esc(_cone_range_txt(s.get("cone_5d")))}</td>'
-            f'<td>{_status_chip(str(s.get("adjusted_status_zh") or ""))}</td>'
-            f'<td>{_driver_pills(s.get("top_drivers"))}</td>'
+            f'{equity_valuation_components(s, "base_mispricing_pct", "total_val_adj_pct")}'
+            f'{equity_valuation_cell(s)}'
+            f'{equity_risk_cell(s)}'
+            f'<td>{_status_chip(equity_status(s))}</td>'
+            f'<td>{_driver_pills(s.get("top_drivers") if equity_current_valuation(s) is not None else None)}</td>'
             "</tr>"
         )
 
@@ -527,17 +602,16 @@ def _render_hk_pane(hk: dict[str, Any] | None) -> str:
         ah_txt = f" · A/H溢价 {ah:+.1f}%" if isinstance(ah, (int, float)) else ""
         cav = str(st.get("valuation_caveat_zh") or "")
         cav_html = f'<div class="causal-caveat">{_esc(cav)}</div>' if cav else ""
-        q = _clean_text(f"{tk} {nm} {sec} {st.get('action_status_zh')}").lower()
+        q = _clean_text(f"{tk} {nm} {sec} {equity_status(st)}").lower()
         stk_rows.append(
             f'<tr data-gaa-row="hk_stk" data-gaa-q="{_esc(q)}">'
             f'<td><strong>{_esc(tk)}</strong> {_esc(nm)}<div class="sec-sub">{_esc(sec)} · {_esc(tax_note + ah_txt)}</div>{cav_html}</td>'
             f'<td class="num-cell">{_fmt_num(st.get("close"))}</td>'
-            f'<td class="num-cell {_val_cls(st.get("base_mispricing_pct"))}">{_fmt_signed(st.get("base_mispricing_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(st.get("total_val_adj_pct"))}">{_fmt_signed(st.get("total_val_adj_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(st.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(st.get("adjusted_mispricing_pct"))}</strong></td>'
-            f'<td class="num-cell">{_esc(_cone_range_txt(st.get("cone_5d")))}</td>'
-            f'<td>{_status_chip(str(st.get("action_status_zh") or ""))}</td>'
-            f'<td>{_driver_pills(st.get("top_drivers"))}</td>'
+            f'{equity_valuation_components(st, "base_mispricing_pct", "total_val_adj_pct")}'
+            f'{equity_valuation_cell(st)}'
+            f'{equity_risk_cell(st)}'
+            f'<td>{_status_chip(equity_status(st))}</td>'
+            f'<td>{_driver_pills(st.get("top_drivers") if equity_current_valuation(st) is not None else None)}</td>'
             "</tr>"
         )
 
@@ -551,10 +625,10 @@ def _render_hk_pane(hk: dict[str, Any] | None) -> str:
         f'<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-subtab="hk_stk">{len(stocks)} 只港股核心龙头</button>'
         "</div></div>"
         '<div role="tabpanel" data-gaa-subpane="hk_idx"><div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>港股指数</th><th>收盘</th><th>双分母 ERP</th><th>基础估值</th><th>因果修正</th><th>修正后估值</th><th>5日80%区间</th><th>综合判断</th><th>核心驱动</th></tr></thead>"
+        "<thead><tr><th>港股指数</th><th>收盘</th><th>双分母 ERP</th><th>基础估值</th><th>因果修正</th><th>本期相对估值</th><th>5日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(idx_rows)}</tbody></table></div></div>"
         '<div role="tabpanel" data-gaa-subpane="hk_sec" hidden><div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>恒生行业</th><th>自下而上PE/PB</th><th>基础估值</th><th>因果修正</th><th>修正后估值</th><th>5日80%区间</th><th>综合判断</th><th>核心驱动</th></tr></thead>"
+        "<thead><tr><th>恒生行业</th><th>自下而上PE/PB</th><th>基础估值</th><th>因果修正</th><th>本期相对估值</th><th>5日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(sec_rows)}</tbody></table></div></div>"
         '<div role="tabpanel" data-gaa-subpane="hk_etf" hidden>'
         '<div class="causal-toolbar">'
@@ -570,7 +644,7 @@ def _render_hk_pane(hk: dict[str, Any] | None) -> str:
         f'<span class="sec-sub" data-gaa-count="hk_stk">显示 {len(stocks)} / {len(stocks)} 只</span>'
         "</div>"
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>港股龙头 / 税制与AH</th><th>收盘</th><th>基础估值</th><th>因果修正</th><th>修正后估值</th><th>5日80%区间</th><th>综合判断</th><th>核心驱动</th></tr></thead>"
+        "<thead><tr><th>港股龙头 / 税制与AH</th><th>收盘</th><th>基础估值</th><th>因果修正</th><th>本期相对估值</th><th>5日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
         f'<tbody>{"".join(stk_rows)}<tr class="causal-empty-row" data-gaa-empty="hk_stk" hidden><td colspan="8">未匹配到符合条件的港股龙头。</td></tr></tbody></table></div></div>'
         "</div>"
     )
@@ -591,13 +665,12 @@ def _render_satellites_pane(gs: dict[str, Any] | None) -> str:
             f'<td><strong>{_esc(x.get("name"))}</strong> <span class="sec-sub">{_esc(x.get("region_zh"))} · {_esc(x.get("code"))}</span></td>'
             f'<td class="num-cell">{_fmt_num(x.get("close"))}'
             f'<div class="sec-sub">{_esc(x.get("as_of_date") or "待核")}</div></td>'
-            f'<td class="num-cell {_val_cls(x.get("base_mispricing_pct"))}">{_fmt_signed(x.get("base_mispricing_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(x.get("total_val_adj_pct"))}">{_fmt_signed(x.get("total_val_adj_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(x.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(x.get("adjusted_mispricing_pct"))}</strong></td>'
-            f'<td class="num-cell">{_esc(_cone_range_txt(x.get("cone_5d")))}</td>'
+            f'{equity_valuation_components(x, "base_mispricing_pct", "total_val_adj_pct")}'
+            f'{equity_valuation_cell(x)}'
+            f'{equity_risk_cell(x)}'
             f'<td class="num-cell">{_esc(_cone_range_txt(x.get("cone_20d")))}</td>'
-            f'<td>{_status_chip(str(x.get("adjusted_status_zh") or ""))}</td>'
-            f'<td>{_driver_pills(x.get("top_drivers"))}</td>'
+            f'<td>{_status_chip(equity_status(x))}</td>'
+            f'<td>{_driver_pills(x.get("top_drivers") if equity_current_valuation(x) is not None else None)}</td>'
             "</tr>"
         )
 
@@ -635,7 +708,7 @@ def _render_satellites_pane(gs: dict[str, Any] | None) -> str:
     return (
         '<h4 class="gaa-subhead">一、日 / 欧 / 韩 / 台 / 印 / 沙特 9+1 全球卫星指数（450 日拼接风险锥）</h4>'
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>区域指数</th><th>入模收盘与日期</th><th>基础估值</th><th>因果修正</th><th>修正后估值</th><th>5日80%区间</th><th>20日80%区间</th><th>综合判断</th><th>核心驱动</th></tr></thead>"
+        "<thead><tr><th>区域指数</th><th>入模收盘与日期</th><th>基础估值</th><th>因果修正</th><th>本期相对估值</th><th>5日80%区间</th><th>20日80%区间</th><th>证据状态</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(idx_rows)}</tbody></table></div>"
         f'<h4 class="gaa-subhead">二、{len(etfs)} 只非美与全球宽基 ETF（精准穿透国家权重 · 异步公允净值 · 费率税楔）</h4>'
         '<div class="causal-caveat">表中标为目录参考的同刻净值缺少独立凭证，仅供观察。</div>'
@@ -984,7 +1057,7 @@ def render_global_all_asset_panel(
         "</div>"
     )
 
-    cards_html = _render_scoreboard_cards(scoreboard, compact=compact, detail_href=detail_href)
+    cards_html = _render_scoreboard_cards(scoreboard, compact=compact, detail_href=detail_href, models=global_all_assets)
     if compact:
         ch_strip = _render_channels_12_strip(ch12, compact=True)
         return f'<div class="gaa-panel">{header_html}{cards_html}{ch_strip}</div>'
@@ -1076,43 +1149,43 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
         if not isinstance(st, dict):
             continue
         code = str(st.get("code") or "").strip()
-        cone_txt = _compact_cone_txt(st.get("cone_5d"))
-        mp = st.get("adjusted_mispricing_pct")
+        cone_txt = _compact_cone_txt(equity_current_risk(st))
+        mp = equity_current_valuation(st)
         is_gl = bool(st.get("gold_locked")) or (("a-share", code.upper()) in gold_locked_stock_codes)
         _put_stock(
             "a-share",
             code,
             {
                 "mispricing_pct": round(float(mp), 2) if isinstance(mp, (int, float)) else None,
-                "status_zh": _clean_text(st.get("adjusted_status_zh") or ""),
+                "status_zh": equity_status(st),
                 "cone_5d_txt": cone_txt,
-                "drivers_txt": _extract_drivers_text(st.get("top_drivers")),
+                "drivers_txt": _extract_drivers_text(st.get("top_drivers")) if mp is not None else "",
                 "gold_locked": is_gl,
             },
             st,
         )
 
     # 2. HK stocks (75) & US stocks (80)
-    for m_slug, pane_key, status_key in (
-        ("hk-stock", "hk_panoramic", "action_status_zh"),
-        ("us-stock", "us_panoramic", "adjusted_status_zh"),
+    for m_slug, pane_key in (
+        ("hk-stock", "hk_panoramic"),
+        ("us-stock", "us_panoramic"),
     ):
         pane = gaa.get(pane_key) if isinstance(gaa, dict) else None
         for st in (pane.get("stocks") or []) if isinstance(pane, dict) else []:
             if not isinstance(st, dict):
                 continue
             code = str(st.get("ticker") or st.get("code") or "").strip()
-            cone_txt = _compact_cone_txt(st.get("cone_5d"))
-            mp = st.get("adjusted_mispricing_pct")
+            cone_txt = _compact_cone_txt(equity_current_risk(st))
+            mp = equity_current_valuation(st)
             is_gl = bool(st.get("gold_locked")) or ((m_slug, code.upper()) in gold_locked_stock_codes)
             _put_stock(
                 m_slug,
                 code,
                 {
                     "mispricing_pct": round(float(mp), 2) if isinstance(mp, (int, float)) else None,
-                    "status_zh": _clean_text(st.get(status_key) or st.get("adjusted_status_zh") or ""),
+                    "status_zh": equity_status(st),
                     "cone_5d_txt": cone_txt,
-                    "drivers_txt": _extract_drivers_text(st.get("top_drivers")),
+                    "drivers_txt": _extract_drivers_text(st.get("top_drivers")) if mp is not None else "",
                     "gold_locked": is_gl,
                 },
                 st,

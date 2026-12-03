@@ -29,3 +29,17 @@ python3 -m unittest tests.test_equity_financial_evidence
 ```
 
 原件保存在私有核验目录。网页交付使用原始链接、来源回执和复算值。旧历史版本缺少新清单时，重放继续使用当时的完整封存输入。
+
+## 扩展样本与价格日期
+
+本次查了 76 只 A 股三季报索引，取到 27 份原始文件，逐份重算合并利润表和现金流量表。加上首批贵州茅台，A 股覆盖 28/76。香港新增小米、阿里巴巴、华虹半导体和港交所，美国新增英伟达、微软、超微半导体和亚马逊。加上原有报告，香港覆盖 5/75，美国覆盖 5/80。公司公告只列当季收入与营业利润、现金流表为累计口径时，当季现金流留空。只保存到整秒的收件记录使用该秒结束后的时间判断可得性。
+
+经营记录可以直接解释发生了什么。紫金矿业前三季度矿山产金从 64,945 千克增至 70,130 千克，并披露 10 月 22 日完成赤峰黄金控制权收购。阿里巴巴重述后可比的当季 AI 云与算力服务收入从 399.14 亿元增至 609.73 亿元。AMD 数据中心当季净收入从 43.41 亿美元增至 85.46 亿美元。英伟达确认 Vera Rubin NVL72 已出货，原公告未列实际出货数量。这些记录保留经营口径和收件时间，价格影响留待样本外检验。 [紫金矿业](https://static.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-10-24/601899_20261024_VT8P.pdf) · [阿里巴巴](https://www.hkexnews.hk/listedco/listconews/sehk/2026/1119/2026111900873.pdf) · [AMD](https://ir.amd.com/news-events/press-releases/detail/1303/amd-reports-third-quarter-2026-financial-results) · [英伟达](https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-third-quarter-fiscal-2027)
+
+新版本逐个对比风险行情末日、估值价日期和挂牌地最新完成交易日。历史条件下的风险区间和估值另存。12 月 3 日 21:39 时，25 个指数、231 只个股和 11 个美股行业的风险行情落后于目标日，43 个 A 股和港股行业的风险行情日期相符。12 月 4 日 02:08 的隔离查询已能使用之后实收的数据，三市 310 个评估对象的风险行情末日符合各自目标日。当时美股仍在交易，最近完成的常规交易日为美东 12 月 2 日。
+
+使用保留索引回执与官方原件可复核扩展样本。命令输出候选 JSON，正式状态由现有发布流程管理。
+
+```sh
+python3 research/equity-financial-evidence/build_expansion.py /path/to/private-expansion > /tmp/equity-financial-v2.json
+```

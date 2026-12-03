@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from scripts import freeze_research_inputs as freeze
+from scripts.equity_stock_challenger import describe_valuation
 from scripts.gir_core import news_materials
 from scripts.models_v2 import equity_financial_evidence as evidence, news_liquidity_engine
 
@@ -16,7 +17,9 @@ LATER = "2026-12-04T00:25:00+08:00"
 
 class EquityFinancialEvidenceTests(unittest.TestCase):
     def setUp(self):
-        self.doc = evidence.read_releases(ROOT)
+        self.full = evidence.read_releases(ROOT)
+        self.doc = {**self.full, "schema_version": 1, "reviewed_documents": {},
+                    "releases": [r for r in self.full["releases"] if not r["source"].get("method")]}
 
     def test_real_sources_become_available_at_actual_receipt_microsecond(self):
         prior_cutoff = "2026-12-03T21:39:00+08:00"
@@ -188,3 +191,68 @@ class EquityFinancialEvidenceTests(unittest.TestCase):
             inputs["quote_proof:witness"]["files"][relative]["sha256"] = "a" * 64
             with self.assertRaisesRegex(ValueError, "发布见证"):
                 load()
+
+    def test_new_official_reports_are_bounded_and_cross_listing_is_rejected(self):
+        current = "2026-12-04T02:05:00+08:00"
+        before = "2026-12-03T21:39:00+08:00"
+        selected = {m: evidence.select_releases(self.full, m, current) for m in ("a-share", "hk-stock", "us-stock")}
+        self.assertEqual({m: len(v) for m, v in selected.items()}, {"a-share": 28, "hk-stock": 5, "us-stock": 5})
+        self.assertEqual({m: len(evidence.select_releases(self.full, m, before)) for m in selected},
+                         {"a-share": 0, "hk-stock": 1, "us-stock": 0})
+        raw, _ = selected["a-share"]["a-share:601899"]
+        gold = evidence.fundamental_assessment(raw)
+        self.assertEqual(gold["business_observations"][0]["value"], 70130)
+        self.assertIsNone(gold["business_observations"][0]["return_effect"])
+        self.assertEqual(gold["business_events"][0]["event_day"], "2026-10-22")
+        self.assertIsNone(gold["business_events"][0]["return_effect"])
+        received = datetime.fromisoformat(raw["source"]["received_at"])
+        early = (received - timedelta(microseconds=1)).isoformat()
+        self.assertNotIn("a-share:601899", evidence.select_releases(self.full, "a-share", early))
+        wrong = {**raw, "security": "a-share:600036"}
+        with self.assertRaisesRegex(ValueError, "代码"):
+            evidence.select_releases({**self.full, "releases": [wrong]}, "a-share", current)
+        digest = raw["source"]["sha256"]
+        later_index = {**self.full["reviewed_documents"][digest], "listing_received_at": "2026-12-04T02:05:01+08:00"}
+        late = {**self.full, "releases": [raw], "reviewed_documents": {digest: later_index},
+                "index_exposure_observations": []}
+        self.assertEqual(evidence.select_releases(late, "a-share", current), {})
+        self.assertFalse(evidence.releases_available(late, datetime.fromisoformat(current)))
+        changed_precision = {**raw, "source": {**raw["source"], "received_at": raw["source"]["original_recorded_at"]}}
+        with self.assertRaisesRegex(ValueError, "收件精度"):
+            evidence.select_releases({**self.full, "releases": [changed_precision]}, "a-share", current)
+        future_fact = {**raw, "business_events": [{**raw["business_events"][0], "event_day": "2026-12-05"}]}
+        with self.assertRaisesRegex(ValueError, "日期"):
+            evidence.fundamental_assessment(future_fact)
+
+    def test_cash_holidays_late_risk_and_current_price_have_distinct_statuses(self):
+        latest = evidence.latest_completed_equity_session
+        self.assertEqual(latest("us-stock", "2026-12-04T04:59:59.999999+08:00", None), "2026-12-02")
+        self.assertEqual(latest("us-stock", "2026-12-04T05:00:00+08:00", None), "2026-12-03")
+        self.assertEqual(latest("us-stock", "2026-12-04T05:00:00+08:00", None, delay=15), "2026-12-02")
+        self.assertEqual(latest("hk-stock", "2026-12-24T12:09:59.999999+08:00", None), "2026-12-23")
+        self.assertEqual(latest("hk-stock", "2026-12-24T12:10:00+08:00", None), "2026-12-24")
+        self.assertEqual(latest("a-share", "2026-10-07T20:00:00+08:00", None), "2026-09-30")
+
+        row = {"code": "601899", "valuation_price_day": "2026-12-03", "valuation_price": 10,
+               "adjusted_mispricing_pct": 9, "cone_5d": {"factor_adjusted": {"median_pct": 2}}}
+        evidence._fill(row, {"status": "partial"})
+        coverage = evidence.add_equity_price_freshness(
+            self.full, "a-share", "2026-12-03T21:39:00+08:00", None,
+            (("stocks", [row], lambda record: [["2026-12-01", 9, 9, 9, 9]]),),
+        )
+        self.assertEqual(coverage["groups"]["stocks"], {"tracked": 1, "stale": 1})
+        result = row["evidence_assessment"]
+        self.assertIsNone(result["market_risk"]["5"])
+        self.assertEqual(result["historical_risk"]["5"]["median_pct"], 2)
+        self.assertEqual(result["decision_basis"]["relative_valuation_pct"], 9)
+        self.assertEqual(result["price_evidence"]["valuation_status"], "current")
+
+    def test_reviewed_prices_carry_the_actual_pair_of_source_urls(self):
+        day = "2026-12-02"
+        raw = {"annual_eps": None, "price_status": "双源相符", "goal": day, "fiscal_pe": 20, "pe_status": "可比",
+               "market": "us-stock", "current": 100, "tencent_url": "https://example.invalid/old-tencent",
+               "yahoo_url": "https://example.invalid/old-yahoo"}
+        urls = ["https://api.nasdaq.com/api/quote/NVDA/historical", "https://query1.finance.yahoo.com/v8/chart/NVDA"]
+        self.assertEqual(describe_valuation({**raw, "confirmed_price_source_urls": urls}, day)["source_urls"], urls)
+        self.assertEqual(describe_valuation(raw, day)["source_urls"], [raw["tencent_url"], raw["yahoo_url"]])
+        self.assertEqual(describe_valuation({**raw, "confirmed_price_source_urls": []}, day)["source_urls"], [])

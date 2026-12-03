@@ -40,6 +40,53 @@ python3 scripts/asset_news_matrix.py > /tmp/gir-asset-news-matrix.json
 
 `--check` 会检查目录关联和普通模型入口。映射缺失、同一期数据冲突、图表分片与目录错配、事件暴露找不到唯一标识或模型执行失败时，调用返回失败。来源未发布、无同日净值、一个真实的零值与一个取数失败分别保留。当前未形成逐证券原件的主题线索继续作为缺口列示。
 
+### 逐标的复算实际模型与预测
+
+覆盖清单也能与正常估值入口、原收件和已登记终值逐行对照。下面的命令重跑模型，并用原班次截点选资料。核对后来收到的终值时，可另指定结算查证时点，原刊模型输入和同班新闻不随查证时点更新。
+
+```bash
+python3 scripts/audit_asset_models.py --summary --check
+python3 scripts/audit_asset_models.py --asset a-share:000333 --asset rate_US2Y --asset fund:a-share:164824 --check
+python3 scripts/audit_asset_models.py --asset fund:us-stock:XLF --asset cmd_OIL --settlement-known-at '2026-12-04T00:23:00+08:00'
+```
+
+| 输出 | 可复核的问题 |
+| --- | --- |
+| `source_checks` 与 `topic_source_receipts` | 本标的是否有逐证券公告查询、两个收盘来源、同估值日净值或正式原件。主题查询记录另列实际时窗、取得状态和错误，查询标题仍待核正文 |
+| `model_rows` 与 `engine_evidence` | 模型实际返回的估值方法、数值、输入日期、行情分片指纹、因子调整、风险区间和交易限制。分片指纹一致只证明选择同一行情版本。因子有计算贡献还须另核输入质量、口径与原件 |
+| `forecast_differences` | 同一模型同一期限的价格区间与加入全部因素后区间分别可见，可复算共同数值的差。只有一组区间时保留单组，未公布的概率不补齐 |
+| `registered_trials` 与 `trial_comparisons` | 按标的、目标、误差单位和试验时窗重算终值与基准差。同一交易日多个标的不会成为相互独立的日期 |
+| `news_ablation_registrations` 与 `news_ablation_protocol` | 同次登记的基础方法和加新闻方法及其预测差，分别看真实核证材料、是否已到结算时点、独立日期数和留出窗口 |
+| `separate_trial_targets` | 底层登记中有独立价值但不等同于现有标的的原始序列。中证行业与申万行业、EIA现货与交易所合约、SPY净值与标普500各自核算 |
+| `remaining_checks` | 每个标的还缺哪些证据。过截点行情、公告只查部分、同日净值待核、经营证据不全、尚无试验登记以及缺终值各自可查 |
+
+12 月 3 日晚班复算，548 个标的实际返回 676 条模型结果。541 条结果声明使用的行情分片指纹与独立选版相符，608 条报告至少一个非零主因子，581 条可计算价格基线与全部因素联合调整的区间差。活跃图表文件列出的 480 项均在原班截点之后写成，因此不能直接作为该刊模型输入。估值基线加模型调整及其上限的核对没有发现数值不符。上述检查覆盖对外输出和已公开的模型证据。当前模型只列主要贡献项，其他因子的逐次原件读取仍须看特定模型的封存回放。
+
+该截点前可复算 450 份与标的清单匹配的事前登记，137 份可计分、43 份属于完整时窗之外、270 份还在等终值。可计分的记录含 35 份盘中估计，其分数单列。另外 42 种独立口径有 98 份登记和状态。新闻试验没有匹配到当时已核证的事件原件，尚无法据此估计新闻增益。把结算查证推进到 12 月 4 日 00:23 后，只对原有登记查终值。其间新登记的试验单列计数，保持原班次的模型输入和登记范围。
+
+- 美的集团估值参考 12 月 3 日价格，风险日线用 12 月 1 日已封存版本。5 日价格区间加入全部因子后，中位数比价格基线低 0.24 个百分点，当时没有合格经营三表证据，下一会话试验仍待终值。
+- 美国 2 年国债模型采用快照 12 月 2 日的 4.86%，旧历史档最后样本仍为 11 月 27 日的 4.69%。中国 10 年期原始模型输入是 1.5578%，另一官表历史序列仅保留到 1.56% 的精度。两种来源和时点各自显示。[美国财政部曲线](https://home.treasury.gov/api/rates/daily_treasury_yield_curve/current.json) · [中债曲线说明](https://yield.chinabond.com.cn/cbweb-pbc-web/pbc/more?locale=cn_zh)
+- XLF 的已结算试验以发行人净值为目标。其单次模型布里尔误差比基线低约 0.01736。美国金融业仍需独立核对估值和行业目标，这笔分数只跟随基金份额。[XLF 发行人净值文件](https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlf.xlsx)
+
+可选参数 `--supplemental-market-manifest` 接受私有原件清单。清单包含版本 `schema_version: 1`、按交易地列出的两个已完成观察日及 `entries`。每项声明资料 `kind`、原件的相对路径 `raw`、适用证券代码 `code` 或观测日 `day`，以及带 URL、实收时间、字节数和 SHA-256 的 `receipt`。支持港交所日表与全日标题，以及 Nasdaq 收盘价与成交量、可见现金派息和日期级公告目录。原件收件晚于指定查证时点时不会读取。补核结果单列，原班次的来源判定、模型输出和新闻方向仍取正式输入。
+
+截至 12 月 4 日 01:53，这个入口用新增的私有原件逐只核对了 75 只港股和 80 只美股的价格与量。港交所日表同时列除权说明。Nasdaq 的 `Close/Last` 保留为该来源标签，分红目录只覆盖可见现金派息。未取得通用拆分核证时仍将它标成未核。Nasdaq 公共目录的日期级标题继续记为第三方线索，SEC 原件完整核对另算。[港交所 12 月 3 日官方日表](https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261203e.htm) · [Nasdaq 历史报价示例](https://www.nasdaq.com/market-activity/stocks/aapl/historical)
+
+公开补核样本保留这 155 只股票的 310 条价格及成交记录，连同 243 份去重后的源回执。港股 24 小时窗口中有 25 条逐证券候选，美国目录日期重合的线索有 86 条，其具体公布时点未核。页面读取公开样本并核对固定摘要、原班截点、证券代码和每项来源。完整回包和私人目录地址未编入样本。持有原件与 `--supplemental-market-manifest` 同格式清单的维护者，可以在原班次检出目录用下例复算。[公开补核样本](../research/market-source-audits/2026-12-04-hk-us.json)
+
+```bash
+python3 - /path/to/private-market-manifest.json > /tmp/gir-rebuilt-public-late.json <<'PY'
+import json
+from pathlib import Path
+import sys
+from scripts.audit_asset_models import publishable_late_evidence
+
+sample = publishable_late_evidence(Path.cwd(), sys.argv[1], known_at="2026-12-04T01:53:00+08:00")
+print(json.dumps(sample, ensure_ascii=False, indent=2, allow_nan=False))
+PY
+cmp /tmp/gir-rebuilt-public-late.json research/market-source-audits/2026-12-04-hk-us.json
+```
+
 ### 逐标的常规查证与第二次检索
 
 新版入口从 2026 年 12 月 4 日早班起，在沪、深、北、港、美、日、台各安排一个逐代码查证名额，另留一个基金管理人公告入口。股票和基金按班次轮换，并尝试读取当班全部 231 只三市股票的目录收件结果。查询结束后按源记实际完成情况。12 月 3 日晚班仍按旧入口留存，表中的 33 个来源和 185 条线索均为该班实际收件。新版在隔离环境实跑常规入口尝试 54 个来源，取得 259 条待核线索。深交所焦点与基金管理人返回了记录，部分官方源连接未完成或返回访问拒绝。

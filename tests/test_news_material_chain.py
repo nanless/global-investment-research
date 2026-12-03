@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from scripts import patch_state_dbs, review_evidence
+from scripts import edition_news_review, patch_state_dbs, review_evidence
 from scripts.gir_core import events, news_materials
 from tests.test_patch_state_dbs import _build_clean_fixture
 
@@ -207,6 +207,34 @@ class NewsMaterialChainTest(unittest.TestCase):
         for code in (stock, bond):
             check["claims"].append({**claim, "kind": "inference", "instrument_id": code, "excerpt": mechanism})
         review_evidence._validate_claims(check, candidate, "原件复核", docs.__getitem__)
+
+    def test_closed_market_next_open_is_separate_from_the_projects_receipt(self):
+        record = {
+            "status": "confirmed", "published_at": "2026-12-02T16:06:37-05:00",
+            "received_at": "2026-12-03T21:46:49.070578+08:00",
+            "material": {"verified_at": "2026-12-04T01:49:00+08:00"},
+            "affected_markets": ["us_stock"],
+            "effect": {"kind": "shock", "effective_at": "2026-12-02T16:06:37-05:00",
+                       "expires_at": "2026-12-05T01:00:00+08:00"},
+        }
+        timing = edition_news_review.event_trade_timing(record)
+        self.assertEqual(timing["regular_cash_windows"]["us-stock"], {
+            "after_publication": "2026-12-03T09:30:00-05:00",
+            "after_project_known": "2026-12-03T12:49:00-05:00",
+        })
+        self.assertEqual(timing["formal_event_eligible_from"], "2026-12-04T01:49:00+08:00")
+        day_only = edition_news_review.event_trade_timing({
+            **record, "source_publication_precision": "day", "scheduled_release_at": "2026-12-02T16:05:00-05:00",
+        })
+        self.assertIsNone(day_only["regular_cash_windows"]["us-stock"]["after_publication"])
+        self.assertEqual(day_only["scheduled_release_at"], "2026-12-02T16:05:00-05:00")
+        self.assertEqual(day_only["publication_day"], "2026-12-02")
+        hk = edition_news_review.event_trade_timing({
+            "published_at": "2026-12-03T11:45:00+08:00", "received_at": "2026-12-03T12:15:00+08:00",
+            "affected_markets": ["hk_stock"], "status": "confirmed",
+        })
+        self.assertEqual(hk["regular_cash_windows"]["hk-stock"]["after_project_known"], "2026-12-03T13:00:00+08:00")
+        self.assertIsNone(hk["formal_event_eligible_from"])
 
     def test_official_append_archives_exact_bytes_and_refuses_fabricated_headline(self):
         original, packet = self.item(archive=False)

@@ -8,9 +8,13 @@ import re
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from . import quote_sessions
+    from .gir_core.events import record_available_at
     from .quote_sessions import quote_timestamp
     from .source_links import is_https_source
 else:
+    import quote_sessions
+    from gir_core.events import record_available_at
     from quote_sessions import quote_timestamp
     from source_links import is_https_source
 
@@ -34,6 +38,79 @@ MOVE_THRESHOLDS = {"equity_index": 2.0, "sector": 3.0, "gold": 2.0, "commodity":
 ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 MANUAL_MOVE_ID = re.compile(r"manual:[a-zA-Z0-9_.:-]{1,64}")
 SESSIONS = ("pre_market", "after_hours", "midday", "overnight", "close", "settlement", "intraday")
+
+
+def _first_regular_trade(moment, venue, overrides):
+    zone = ZoneInfo(quote_sessions.CASH_QUOTE_SESSIONS[venue][0])
+    local = moment.astimezone(zone)
+    for offset in range(28):
+        day = local.date() + timedelta(days=offset)
+        if not quote_sessions.closing_quote_available(day.isoformat(), venue, day.isoformat(), overrides):
+            continue
+        rules = quote_sessions._session_types(day.isoformat(), venue, overrides)
+        start = quote_sessions.CASH_REGULAR_OPENS[venue]
+        continuous_close = {"a-share": time(14, 57), "hk-stock": time(16), "us-stock": time(16)}[venue]
+        if "half_day" in rules:
+            close = min(continuous_close, quote_sessions.HALF_DAY_CLOSES.get(venue, continuous_close))
+        else:
+            close = continuous_close
+        midday = quote_sessions.MORNING_CLOSES.get(venue)
+        periods = [(start, close)]
+        if midday is not None:
+            periods = [(start, min(midday, close))]
+            resume = quote_sessions.AFTERNOON_OPENS[venue]
+            if resume < close:
+                periods.append((resume, close))
+        for start, end in periods:
+            opened = datetime.combine(day, start, zone)
+            closed = datetime.combine(day, end, zone)
+            if opened < closed and local < closed:
+                return max(local, opened).isoformat()
+    return None
+
+
+def event_trade_timing(record, overrides=()):
+    """Expose evidence availability and the first supported regular cash window separately."""
+    venues = {
+        quote_sessions.CASH_INDEX_MARKETS[market]
+        for market in record.get("affected_markets", ())
+        if market in quote_sessions.CASH_INDEX_MARKETS
+    }
+    supported = set(quote_sessions.CASH_INDEX_MARKETS.values())
+    for exposure in record.get("exposures", ()):
+        target = exposure["instrument_id"]
+        venue = target.partition(":")[0]
+        if venue not in supported:
+            venue = quote_sessions.INDEX_QUOTE_MARKETS.get(target)
+        if venue in supported:
+            venues.add(venue)
+    precision = record.get("source_publication_precision", "timestamp")
+    published = _clock(record.get("published_at")) if precision != "day" else None
+    scheduled = _clock(record.get("scheduled_release_at"))
+    available = record_available_at(record)
+    effect = record.get("effect") or {}
+    begins = _clock(effect.get("effective_at"))
+    ends = _clock(effect.get("expires_at"))
+    first_direction = (max(available, begins) if available and begins
+                       and record.get("status") in ("confirmed", "effective") else None)
+    if first_direction is not None and ends is not None and first_direction >= ends:
+        first_direction = None
+    clocks = {
+        "publication_exact": published.isoformat() if published else None,
+        "publication_precision": precision,
+        "publication_day": (record.get("published_at") or "")[:10] or None,
+        "scheduled_release_at": scheduled.isoformat() if scheduled else None,
+        "project_received_at": record.get("received_at"),
+        "project_known_at": available.isoformat() if available else None,
+        "formal_event_eligible_from": first_direction.isoformat() if first_direction else None,
+    }
+    clocks["regular_cash_windows"] = {
+        venue: {
+            "after_publication": _first_regular_trade(published, venue, overrides) if published else None,
+            "after_project_known": _first_regular_trade(available, venue, overrides) if available else None,
+        } for venue in sorted(venues)
+    }
+    return clocks
 
 
 def minimum_lookback(edition):

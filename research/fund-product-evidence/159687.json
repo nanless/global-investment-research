@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "code": "159687",
+  "channel": "境内QDII",
+  "asset_class": "equity",
+  "benchmark": {
+    "label": "富时亚太精选指数收益率（按估值汇率调整）",
+    "kind": "tracked_index",
+    "proxy": "台股加权等区域宽基只提供情景参考。",
+    "source": {
+      "url": "https://www.nffund.com/main/files/2026/10/26/167201843137.pdf#page=3",
+      "received_at": "2026-12-04T02:05:40.308651+08:00",
+      "response_sha256": "033b5258e38ff04e7bcedc2dfe2c8359e127ee3b926af22f332e39b9f373aa6f",
+      "published_date": "2026-10-27"
+    }
+  },
+  "holdings": {
+    "day": "2026-09-30",
+    "fund_nav_pct": 99.91,
+    "holding": "CSOP FTSE Asia Pacific Select Index ETF",
+    "source": {
+      "url": "https://www.nffund.com/main/files/2026/10/26/167201843137.pdf#page=10",
+      "received_at": "2026-12-04T02:05:40.308651+08:00",
+      "response_sha256": "033b5258e38ff04e7bcedc2dfe2c8359e127ee3b926af22f332e39b9f373aa6f",
+      "published_date": "2026-10-27"
+    }
+  },
+  "events": []
+}

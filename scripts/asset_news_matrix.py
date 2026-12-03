@@ -235,6 +235,7 @@ def add_rate_receipts(rows, packet):
         receipt = (packet.get("curve_receipts", {}).get(key) or {}).get(day, {})
         row["aliases"].append(f"rates:{key}")
         row["official_rate_series"] = {"key": key, "observations": len(series), "last_observation": day,
+                                       "last_value": series.get(day),
                                        "packet_captured_at": packet["captured_at"], "latest_row_receipt": receipt,
                                        "method_url": reference_method(key)}
 
@@ -247,7 +248,7 @@ def add_credit_receipts(rows, root, cutoff):
     for credit in report["rows"]:
         key = credit["id"]
         row = add(rows, f"series:credit:{key}", "credit", key, credit["name"], ("rates",), venue="reference")
-        row["credit_observation"] = {field: credit.get(field) for field in ("observed_on", "unit", "source_url", "history_n")}
+        row["credit_observation"] = {field: credit.get(field) for field in ("observed_on", "value", "unit", "source_url", "history_n")}
         row["credit_observation"]["available"] = credit.get("value") is not None
         row["credit_observation"]["packet_captured_at"] = packet["captured_at"]
 
@@ -368,6 +369,10 @@ def apply_issuer_and_fund_receipts(root, rows, edition, cutoff, rules):
                     "candidate_documents": len(docs), "date_only_candidates": sum(doc["precision"] == "day" for doc in docs),
                     "index_urls": result.get("index_urls", []), "issue": result.get("issue"),
                 }
+                if result.get("index_receipts"):
+                    row["issuer_index"]["index_receipts"] = result["index_receipts"]
+                if "index_leads" in result:
+                    row["issuer_index"]["third_party_candidate_count"] = len(result["index_leads"])
     catalog = edition_inventory.read_as_of(root / edition_inventory.DIR / edition, cutoff)
     for entry in (catalog or {}).get("rows", ()):
         key = row_id("fund", VENUES[entry["channel"]], entry["code"])
@@ -437,6 +442,7 @@ def market_leads(root, rows, edition, cutoff, calendar):
             row.setdefault("structured_news_exposures", []).append({
                 "event_id": event["event_id"], "revision": event["revision"], "direction": exposure["direction"],
                 "horizon_sessions": exposure["horizon_sessions"], "source_url": event["source_url"],
+                "mechanism": exposure.get("mechanism"), "invalidation": exposure.get("invalidation"),
                 "headline": event["headline"], "published_at": event["published_at"], "received_at": event["received_at"],
                 "publication_precision": precision, "direction_eligible": direction_eligible,
                 "material_receipt_sha256": primary.get("receipt_sha256"), "effect": event.get("effect"),
@@ -444,7 +450,7 @@ def market_leads(root, rows, edition, cutoff, calendar):
     return details, unmatched
 
 
-def link_model(rows, model, table, identifier, data):
+def link_model(rows, model, table, identifier, data, *, native=None):
     row = rows.get(identifier)
     if row is None:
         raise ValueError(f"模型结果没有唯一登记标识 {model}/{table}/{identifier}")
@@ -452,7 +458,7 @@ def link_model(rows, model, table, identifier, data):
     model_entry.append({"result": table, **data})
 
 
-def link_equity_model(rows, name, output):
+def link_equity_model(rows, name, output, emit=link_model):
     venue = {"ashare": "a-share", "hk": "hk-stock", "us": "us-stock", "global_satellite": "global"}[name]
     tables = {
         "index": "indices_12" if name == "ashare" else "indices",
@@ -476,17 +482,17 @@ def link_equity_model(rows, name, output):
             else:
                 key = row_id("fund", VENUES[result["channel"]], code)
             evidence = result.get("premium_input_evidence") or {}
-            link_model(rows, name, table, key, {
+            emit(rows, name, table, key, {
                 "method": result.get("val_method_zh"), "status": result.get("action_status_zh"),
                 "comparison_basis": evidence.get("basis"), "observation_date": result.get("as_of_date"),
                 "price_present": result.get("close", result.get("spdr_close")) is not None,
                 "evidence_assessment": result.get("evidence_assessment"),
-            })
+            }, native=result)
     if output.get("saudi_benchmark"):
         item = output["saudi_benchmark"]
         key = item["kline_id"]
-        link_model(rows, name, "saudi_benchmark", key, {"basis": item["price_basis"],
-                                                       "price_present": item["close"] is not None})
+        emit(rows, name, "saudi_benchmark", key, {"basis": item["price_basis"],
+                                                 "price_present": item["close"] is not None}, native=item)
 
 
 def find_fund(rows, item):
@@ -503,46 +509,68 @@ def find_fund(rows, item):
     raise ValueError(f"基金模型结果没有唯一登记标识 {item['code']}")
 
 
-def link_commodity_model(rows, output):
+def link_commodity_model(rows, output, emit=link_model):
     for item in output["benchmarks"]:
         key = item["id"]
-        link_model(rows, "commodity", "benchmarks", key, {
+        emit(rows, "commodity", "benchmarks", key, {
             "price_present": item["last_close"] is not None, "method": item.get("val_method_zh"),
             "selected_price": item.get("selected_price_input"),
-        })
+        }, native=item)
     for table in ("etfs", "related_resource_equity_etfs"):
         for item in output[table]:
             key = find_fund(rows, item)
-            link_model(rows, "commodity", table, key, {"method": item.get("val_method_zh"), "status": item.get("action_status_zh")})
+            emit(rows, "commodity", table, key, {"method": item.get("val_method_zh"), "status": item.get("action_status_zh")}, native=item)
     for item in output["commodity_stocks"]:
-        link_model(rows, "commodity", "commodity_stocks", item["dossier_key"], {"status": item.get("action_status_zh")})
+        emit(rows, "commodity", "commodity_stocks", item["dossier_key"], {"status": item.get("action_status_zh")}, native=item)
 
 
-def link_fixed_model(rows, output):
+def link_fixed_model(rows, output, emit=link_model):
     funds = output["layer3_etf_universe"]["etfs"]
     if isinstance(funds, dict):
         funds = funds.values()
     for item in funds:
-        link_model(rows, "fixed_income", "layer3_etf_universe", find_fund(rows, item),
-                   {"method": item.get("val_method_zh"), "status": item.get("action_status_zh")})
-    rates = output["layer1_sovereign_curves"]["nodes"]
+        emit(rows, "fixed_income", "layer3_etf_universe", find_fund(rows, item),
+             {"method": item.get("val_method_zh"), "status": item.get("action_status_zh")}, native=item)
+    curves = output["layer1_sovereign_curves"]
+    rates = curves["nodes"]
+    curve_evidence = curves.get("curve_input_evidence") or {}
+    curve_series = {"CN2Y": "cn_2Y", "CN10Y": "cn_10Y", "CN30Y": "cn_30Y", "US2Y": "us_2Y",
+                    "US10Y": "us_10Y", "US30Y": "us_30Y", "DFII10": "tips_10Y"}
+    observed_curves = {entry["series"]: entry for entry in curve_evidence.get("rows", ())}
+    factor_graph = output.get("factor_graph") or {}
     for code, result in rates.items():
         key = f"rate_{code}"
         if key not in rows and code == "T10YIE":
             key = "series:rates:breakeven"
-        link_model(rows, "fixed_income", "layer1_sovereign_curves", key, {"method": result.get("val_method_zh")})
-    for key in ("idx_sh000832", "idx_932047", "idx_932006", "repo:204001", "bond:118064", "fund:a-share:180901"):
-        link_model(rows, "fixed_income", "layer4_cb_reit_repo", key, {})
-    for key in output["layer2_credit_spreads"]["cn_credit_spreads"]:
+        evidence = curve_evidence.get("derived") if code == "T10YIE" else observed_curves.get(curve_series.get(code))
+        horizon_deltas = {f"{days}d": factor_graph.get(f"propagation_{days}d", {}).get("rate_deltas_bp", {}).get(code)
+                          for days in (5, 20)}
+        emit(rows, "fixed_income", "layer1_sovereign_curves", key, {"method": result.get("val_method_zh")},
+             native={**result, "input_evidence": evidence, "aggregate_factor_deltas_bp": horizon_deltas})
+    layer4 = output.get("layer4_cb_reit_repo") or {}
+    selected = layer4.get("selected_cb_reit_inputs") or []
+    c_reits = layer4.get("c_reits") or {}
+    cb = layer4.get("cb_benchmark") or {}
+    for key, code, outcome in (
+        ("idx_sh000832", "000832", cb),
+        ("idx_932047", "932047", {"close": c_reits.get("idx_932047_tr_close")}),
+        ("idx_932006", "932006", {"close": c_reits.get("idx_932006_px_close")}),
+        ("repo:204001", "204001", layer4.get("repo_calendar")),
+        ("bond:118064", "118064", cb.get("live_118064_non_call_sample")),
+        ("fund:a-share:180901", "180901", None),
+    ):
+        inputs = [entry for entry in selected if entry["code"] == code or (code == "118064" and entry["code"] == "688300")]
+        emit(rows, "fixed_income", "layer4_cb_reit_repo", key, {}, native={"values": outcome, "identified_inputs": inputs})
+    for key, item in output["layer2_credit_spreads"]["cn_credit_spreads"].items():
         label = "notes" if "_mtn_" in key else "bank"
         term = key.split("_")[-1].removesuffix("y")
         identifier = f"series:credit:{label}-{term}年"
         if identifier in rows:
-            link_model(rows, "fixed_income", "layer2_credit_spreads", identifier, {})
-    for code in output["layer2_credit_spreads"]["onshore_credit_etf_ols"]:
+            emit(rows, "fixed_income", "layer2_credit_spreads", identifier, {}, native=item)
+    for code, item in output["layer2_credit_spreads"]["onshore_credit_etf_ols"].items():
         identifier = row_id("fund", "a-share", code)
         if identifier in rows:
-            link_model(rows, "fixed_income", "layer2_credit_spreads/onshore_credit_etf_ols", identifier, {})
+            emit(rows, "fixed_income", "layer2_credit_spreads/onshore_credit_etf_ols", identifier, {}, native=item)
 
 
 def add_registered_model_targets(rows):
@@ -564,8 +592,13 @@ def add_registered_model_targets(rows):
         rows[index]["quote_proxy"] = key
 
 
-def attach_model_results(root, rows, realtime_eval, include_models):
+def attach_model_results(root, rows, realtime_eval, include_models, audit_models=None):
     models = {}
+    def emit(rows, model, table, identifier, data, *, native):
+        link_model(rows, model, table, identifier, data)
+        if audit_models is not None:
+            audit_models.setdefault("rows", {}).setdefault(identifier, []).append((model, table, native))
+
     calls = {
         "ashare": ashare_valuation.evaluate_ashare_panoramic,
         "hk": hk_valuation.evaluate_hk_panoramic,
@@ -597,17 +630,19 @@ def attach_model_results(root, rows, realtime_eval, include_models):
             models[name] = {"status": "not_run"}
             continue
         models[name] = {"status": "ok", "entry": f"{call.__module__}.{call.__name__}"}
+        if audit_models is not None:
+            audit_models.setdefault("engines", {})[name] = result
         if name == "commodity":
-            link_commodity_model(rows, result)
+            link_commodity_model(rows, result, emit)
         elif name == "fixed_income":
-            link_fixed_model(rows, result)
+            link_fixed_model(rows, result, emit)
         elif name == "channels":
             for key, item in result["channels"].items():
-                link_model(rows, name, "channels", f"channel:{key}", {
+                emit(rows, name, "channels", f"channel:{key}", {
                     "score_available": item["score_available"], "gold_locked": item["gold_lock_enforced"],
-                })
+                }, native=item)
         else:
-            link_equity_model(rows, name, result)
+            link_equity_model(rows, name, result, emit)
         models[name]["mapped_assets"] = sum(name in row["models"] for row in rows.values())
     return models
 
@@ -624,7 +659,7 @@ def source_routes():
     return routes
 
 
-def build_matrix(root, *, realtime_eval=None, include_models=True):
+def build_matrix(root, *, realtime_eval=None, include_models=True, audit_models=None):
     files = ("market_state", "klines/manifest", "deep_dossiers", "etf_universe", "a_share_industries",
              "sector_drivers", "multi_asset_channels", "policy_calendar")
     docs = {stem: read(root, STATE / (stem + ".json")) for stem in files}
@@ -648,7 +683,7 @@ def build_matrix(root, *, realtime_eval=None, include_models=True):
     link_channel_products(rows, docs["multi_asset_channels"])
     add_registered_model_targets(rows)
     apply_issuer_and_fund_receipts(root, rows, edition, cutoff, state.get("calendar_overrides"))
-    models = attach_model_results(root, rows, realtime_eval, include_models)
+    models = attach_model_results(root, rows, realtime_eval, include_models, audit_models)
     news, unmatched = market_leads(root, rows, edition, cutoff, docs["policy_calendar"])
     routes = source_routes()
     for row in rows.values():

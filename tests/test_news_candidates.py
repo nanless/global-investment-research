@@ -88,6 +88,55 @@ class NewsCandidateDiscoveryTest(TestCase):
         self.assertEqual({row["source_item_id"] for row in result["candidates"]},
                          {f"hk-stock:03033:{url}", f"hk-stock:03153:{url}"})
 
+    def test_partial_us_filing_index_is_retained_as_a_date_only_candidate(self):
+        edition = "2026-12-03_1800"
+        url = "https://app.quotemedia.com/data/downloadFiling?ref=320525583&symbol=NVDA&dateFiled=2026-12-02&formType=3"
+        lead = {"url": url, "title": "NVIDIA Corporation · 3", "at": "2026-12-02", "precision": "day"}
+        packet = {"captured_at": "2026-12-03T20:31:00+08:00", "window_start": "2026-12-02T20:30:00+08:00",
+                  "window_end": "2026-12-03T20:30:00+08:00",
+                  "rows": [{"key": "us-stock:NVDA", "status": "partial", "documents": [], "index_leads": [lead]}]}
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            marker = root / news.edition_disclosures.DIR / edition / "latest.json"
+            marker.parent.mkdir(parents=True)
+            marker.write_text(json.dumps({"sha256": "a" * 64}))
+            with patch.object(news.edition_disclosures, "read", return_value=packet):
+                result = news.collect_candidates(sources=(), filings_edition=edition, since=SINCE, root=root, clock=clock())
+        candidate, = result["candidates"]
+        self.assertFalse(candidate["official_feed"])
+        self.assertEqual(candidate["source_filed_date"], "2026-12-02")
+        self.assertEqual(candidate["time_precision"], "unknown")
+        self.assertNotIn("publication_date", candidate)
+        self.assertEqual(result["sources"][0]["batch"]["issuer_counts"]["us-stock"],
+                         {"assigned": 1, "checked": 0, "partial": 1, "unavailable": 0})
+
+    def test_filing_batch_follows_a_later_revision_to_the_capture_preceding_the_cutoff(self):
+        edition = "2026-12-03_1800"
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            folder = root / news.edition_disclosures.DIR / edition
+            folder.mkdir(parents=True)
+
+            def write(captured, pointer=None, previous=None):
+                packet = {"edition": edition, "window_start": "2026-12-02T20:30:00+08:00",
+                          "window_end": "2026-12-03T20:30:00+08:00", "captured_at": captured,
+                          "rows": [{"key": "a-share:600036", "status": "checked", "index_urls": ["https://www.sse.com.cn/"],
+                                    "response_hashes": ["a"*64], "documents": []}]}
+                if previous:
+                    packet["previous_sha256"] = previous
+                data = json.dumps(packet).encode()
+                digest = sha256(data).hexdigest()
+                (folder / f"{digest}.json").write_bytes(data)
+                if pointer:
+                    (folder / pointer).write_text(json.dumps({"sha256": digest}))
+                return digest
+
+            start = write("2026-12-03T20:35:00+08:00", "latest.json")
+            earlier_revision = write("2026-12-03T20:50:00+08:00", previous=start)
+            write("2026-12-03T21:30:00+08:00", "revision.json", previous=earlier_revision)
+            result = news.collect_candidates(sources=(), filings_edition=edition, since=SINCE, root=root, clock=clock())
+        self.assertEqual(result["sources"][0]["batch"]["receipt_sha256"], earlier_revision)
+
     def test_cli_returns_healthy_leads_without_joining_stalled_source(self):
         script = """
 from datetime import datetime, timezone

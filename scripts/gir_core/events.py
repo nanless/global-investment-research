@@ -38,6 +38,7 @@ _ISSUER_SOURCES = {
     "us-stock:NVDA": ("investor.nvidia.com", "blogs.nvidia.com", "nvidianews.nvidia.com"),
     "hk-stock:00388": ("hkex.com.hk",),
     "index-provider:MSCI": ("msci.com",),
+    "survey-provider:ISM": ("ismworld.org",),
 }
 
 
@@ -126,7 +127,7 @@ def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=
                if not event_record_error(record, validate_materials=False)]
     records = _related_revisions(records)
     visible_event_ids = {record["event_id"] for record in records
-                         if record["source_kind"] != "reporter" and _record_available(record) <= instant}
+                         if record["source_kind"] != "reporter" and record_available_at(record) <= instant}
     selected: dict[tuple[str, ...], tuple[int, int, datetime, dict, dict | None]] = {}
     for item, origin in chain(
         ((item, "brief") for item in calendar.get("policy_briefs") or ()),
@@ -141,7 +142,7 @@ def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=
             if (origin == "brief" and calendar.get("as_of_cst") and not verified_at_cutoff
                     and not (item.get("received_at") or item.get("retrieved_at"))):
                 continue
-            seen = _record_available(item) if origin == "record" else _known_time(item)
+            seen = record_available_at(item) if origin == "record" else _known_time(item)
             precision = "timestamp" if item.get("published_at") or item.get("time_cst") else "day"
             if item.get("source_publication_precision") == "day":
                 precision = "day"
@@ -192,7 +193,7 @@ def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=
     for priority, _, _, result, record in selected.values():
         status = news_status(result)
         if (purpose == "context" and record and record["source_kind"] != "reporter"
-                and _record_available(record).date().isoformat() >= news_materials.FIRST_EDITION[:10]):
+                and record_available_at(record).date().isoformat() >= news_materials.FIRST_EDITION[:10]):
             roles = news_materials.checked_material_roles(record, read)
             result["material_status"] = "verified" if "primary" in roles else "unverified"
             if "primary" not in roles and status in INACTIVE_STATES | {"delayed"}:
@@ -223,7 +224,8 @@ def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=
     return output
 
 
-def _record_available(item):
+def record_available_at(item):
+    """Use the same point-in-time clock for selection and editorial evidence."""
     try:
         return _known_time(item)
     except (TypeError, ValueError, OverflowError):

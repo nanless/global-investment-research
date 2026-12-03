@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from scripts import fixed_income_panoramic_replay as replay
 from scripts import freeze_research_inputs as freeze
+from scripts.models_v2.fixed_income_valuation import _load_kline_shards
 
 
 class FixedIncomePanoramicReplayTests(unittest.TestCase):
@@ -97,6 +98,26 @@ class FixedIncomePanoramicReplayTests(unittest.TestCase):
             object_path.write_bytes(gzip.compress(payload) if object_path.suffix == ".gz" else payload)
             with self.assertRaises(ValueError):
                 replay.replay(archive, self.captured.isoformat())
+
+    def test_a_midday_shard_cannot_supply_that_days_final_close(self):
+        latest = "2026-12-03"
+        previous = "2026-12-02"
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            shard = root / "equity/state/klines/etfs_onshore.json"
+            shard.parent.mkdir(parents=True)
+            fund = {"group": "境内场内", "bars": [[previous, 101, 101, 101, 101], [latest, 888, 888, 888, 888]]}
+            for formed_at, valuation_at, expected in (
+                ("11:30:00", "15:00:00", [[previous, 101, 101, 101, 101]]),
+                ("14:59:59.999999", "21:39:00", [[previous, 101, 101, 101, 101]]),
+                ("15:00:00", "21:39:00", fund["bars"]),
+            ):
+                with self.subTest(formed_at=formed_at, valuation_at=valuation_at):
+                    generated = f"{latest}T{formed_at}+08:00"
+                    shard.write_text(json.dumps({"generated_at_cst": generated, "series": {"etf_511090": fund}}))
+                    bars, details, _ = _load_kline_shards(root, f"{latest}T{valuation_at}+08:00")
+                    self.assertEqual(bars["etf_511090"], expected)
+                    self.assertEqual(details["etf_511090"]["generated_at_cst"], generated)
 
     def test_detector_fails_when_model_swallows_a_disallowed_access(self):
         with tempfile.TemporaryDirectory() as tmp:

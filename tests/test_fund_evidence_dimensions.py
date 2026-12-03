@@ -6,6 +6,7 @@ import unittest
 
 from scripts import edition_inventory, fund_observations, non_equity_funds, screener_facts
 from scripts.models_v2.etf_inventory_helper import validated_premium_observation
+from scripts.models_v2.global_satellite_valuation import ETF_LOOKTHROUGH_SPECS, _compute_sync_inav_and_tar
 from scripts.providers.non_us_fundamentals import parse_japan_mof_jgb_csv, regional_metric
 from scripts.providers.satellite_fund_receipts import verified_snapshot
 
@@ -109,6 +110,74 @@ class FundEvidenceDimensions(unittest.TestCase):
         row = inventory()
         row["exchange_liquidity"]["liquidity_identity"]["code"] = "159561"
         self.assertIsNone(fund_observations.official_fund_turnover(row, CUTOFF))
+
+    def test_shanghai_quote_requires_independent_matching_close_and_preserves_actual_turnover(self):
+        code = "513800"
+        url = non_equity_funds.exchange_fund_price_url(code)
+        payload = {"code": code, "kline": [[20261203, 1.780, 1.797, 1.780, 1.796, 41_669_000, 74_504_335]]}
+        quote = receipt(url, payload, lambda raw: non_equity_funds.sse_fund_price(raw, code, "2026-11-01", SESSION))
+        quote["observation_date"] = SESSION
+        second = {"url": "https://qt.gtimg.cn/q=sh513800", "received_at": RECEIVED, "response_sha256": "5" * 64}
+        row = {"code": code, "channel": CHANNEL, "currency": "CNY", "day": SESSION, "close": 1.796,
+               "quality": "双渠道收盘相符", "quote_received_at": RECEIVED, "price_sources": [quote, second], "exchange_liquidity": quote}
+        self.assertEqual(len(fund_observations.fund_close_receipts(row, CUTOFF)), 2)
+        self.assertEqual(fund_observations.official_fund_turnover(row, CUTOFF)["value"], 74_504_335)
+        self.assertEqual(fund_observations.fund_close_receipts({**row, "price_sources": [quote, quote]}, CUTOFF), [])
+        for bad_url in (url.replace(":32042", ":3443"), url.replace("513800", "513310"), url + "&adjust=qfq"):
+            altered = {**row, "price_sources": [{**quote, "url": bad_url}, second]}
+            self.assertEqual(fund_observations.fund_close_receipts(altered, CUTOFF), [])
+
+    def test_german_proxy_uses_completed_local_day_and_rejects_stale_or_unofficial_nav(self):
+        spec = next(row for row in ETF_LOOKTHROUGH_SPECS if row["code"] == "159561")
+        def bars(points):
+            return [[day, v, v, v, v] for day, v in points]
+
+        quoted = ["2026-12-01", "2026-12-02", SESSION]
+        core = {"idx_GDAXI": {"bars": bars(zip(quoted, [100, 110, 900]))},
+                "fx_USDCNY": {"bars": bars([("2026-11-30", 7), ("2026-12-02", 7)])},
+                "fx_EURUSD": {"bars": bars([("2026-11-30", 1), ("2026-12-02", 1)])}}
+        nav = {"close": 1.12, "close_date": SESSION, "nav_fallback": 1.0, "nav_date": "2026-12-01",
+               "nav_anchor_source": "official_prior_nav_reference",
+               "latest_official_reference": {"day": "2026-12-01", "value": 1.0, "currency": "CNY", "sources": ["official"]}}
+        good = _compute_sync_inav_and_tar(spec, bars([(SESSION, 1.12)]), core, nav, expected_session=SESSION)
+        self.assertEqual(good["scenario_inav"], 1.1)
+        self.assertIsNone(good["fair_inav"])
+        self.assertIsNone(good["sync_premium_pct"])
+        self.assertIsNone(good["tar_signal"])
+        stale = {**core, "idx_GDAXI": {"bars": bars([(quoted[0], 100), (quoted[2], 900)])}}
+        stale_result = _compute_sync_inav_and_tar(spec, bars([(SESSION, 1.12)]), stale, nav, expected_session=SESSION)
+        self.assertEqual(stale_result["proxy_coverage"], 0)
+        self.assertIn("idx_GDAXI:benchmark", stale_result["proxy_missing_legs"])
+        fake = _compute_sync_inav_and_tar(spec, bars([(SESSION, 1.12)]), core,
+                                          {**nav, "nav_anchor_source": "catalogue_date_only"})
+        self.assertIsNone(fake["scenario_inav"])
+
+    def test_ishares_nav_belongs_to_exact_dollar_counter(self):
+        base = "http://www.ishares.com/uk/individual/en/products/253741/ishares-nasdaq-100-ucits-etf"
+        fund = {"@id": base + "#fund", "identifier": [{"propertyID": "ticker", "value": "CNDX"}]}
+        prop = {"name": "NAV as of", "unitText": "USD", "value": "1,572.85", "valueReference": {"value": "02/Dec/2026"}}
+        def page(nodes, ticker="CNDX LN"):
+            return ('<script type="application/ld+json">' + json.dumps({"@graph": nodes}) + '</script>"' + ticker + '"').encode()
+
+        datapoints = {"@id": base + "#key-datapoints", "additionalProperty": [prop]}
+        nav, _ = non_equity_funds.ishares_nav(page([fund, datapoints]), "CNDX")
+        self.assertEqual(nav, [["2026-12-02", 1572.85]])
+        for raw in (page([fund, datapoints], "CNX1 LN"), page([fund, {**datapoints, "@id": "https://example.test/other"}]),
+                    page([fund, {**datapoints, "additionalProperty": [prop, prop]}])):
+            with self.assertRaises(ValueError):
+                non_equity_funds.ishares_nav(raw, "CNDX")
+
+    def test_disclosed_benchmark_and_wrapper_holding_follow_source_receipts(self):
+        codes = ("513310", "520580", "159687")
+        rows = [{"code": code, "channel": CHANNEL, "asset_class": "equity"} for code in codes]
+        screener_facts.apply_fund_ratings(rows, {}, "2026-12-03T21:39:00+08:00", gold_locked=False, root=ROOT)
+        self.assertTrue(all(item["fund_assessment"]["benchmark_exposure"]["status"] == "pending" for item in rows))
+        screener_facts.apply_fund_ratings(rows, {}, "2026-12-04T02:30:00+08:00", gold_locked=False, root=ROOT)
+        exposures = [item["fund_assessment"]["benchmark_exposure"] for item in rows]
+        self.assertEqual([item["status"] for item in exposures], ["disclosed"] * 3)
+        self.assertIn("931793", exposures[0]["proxy"])
+        self.assertIn("孟买交易所", exposures[1]["proxy"])
+        self.assertEqual(exposures[2]["holdings"]["fund_nav_pct"], 99.91)
 
     def test_regional_multiples_and_rates_need_dated_observations(self):
         info = {"source": "https://www.niftyindices.com/Daily_Snapshot/ind_close_all_03122026.csv",

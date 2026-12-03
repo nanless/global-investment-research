@@ -333,6 +333,8 @@ def snapshot(
                             "effect", "material",
                             "exposures", "material_status",
                         ) if field in brief},
+                        **({"timing": edition_news_review.event_trade_timing(brief, state.get("calendar_overrides", ()))}
+                           if brief.get("material_status") == "verified" else {}),
                     })
     # Older editions can optionally cite auxiliary research; new editions always bind it.
     # Validate from the same reader (working tree or exact Git commit) as the manuscripts.

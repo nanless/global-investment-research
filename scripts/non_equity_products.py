@@ -29,6 +29,7 @@ FUNDS = {"000009": "易方达天天理财货币A", "006662": "易方达安悦超
 CODES = ("sh204001", "sh688300", "sh118064", "sz180901", "sz161226", "sz161129", "sz161125")
 BARS = ("sz161125", "sz161129")
 FX_URL = "https://www.boc.cn/sourcedb/whpj/"
+XLRE_INCOME_URL = "https://www.ssga.com/us/en/individual/etfs/state-street-real-estate-select-sector-spdr-etf-xlre"
 WINDOW = 20
 
 
@@ -118,6 +119,64 @@ def bank_quote(body):
     return {"bid": bid, "ask": ask, "stamp": stamp.isoformat()}
 
 
+def verified_bank_quote(receipt, cutoff):
+    """Replay the same published USD remittance bid and ask from the bank's original HTML."""
+    if not isinstance(receipt, dict) or receipt.get("url") != FX_URL:
+        return None
+    raw = receipt.get("text")
+    if not isinstance(raw, str):
+        return None
+    try:
+        if sha256(raw.encode("utf-8")).hexdigest() != receipt.get("raw_sha256"):
+            return None
+        quote = bank_quote(raw)
+        observed = datetime.fromisoformat(quote["stamp"])
+        received = datetime.fromisoformat(receipt["received_at"])
+        if received.utcoffset() is None or not observed <= received <= cutoff or quote != receipt.get("data"):
+            return None
+    except (KeyError, IndexError, StopIteration, TypeError, ValueError):
+        return None
+    return quote
+
+
+def xlre_sec_yield(body):
+    """Read the first standardized yield in the issuer's dated XLRE yield table."""
+    if __package__:
+        from .gir_core.news_materials import _source_text
+    else:
+        from gir_core.news_materials import _source_text
+    plain = _source_text(body.encode(), "html")
+    if not re.search(r"\bXLRE\s+81369Y860\s+US81369Y8600\b", plain):
+        raise ValueError("道富基金代码、CUSIP或ISIN不符")
+    match = re.search(
+        r"Yields as of ([A-Za-z]{3} \d{1,2} \d{4})\s+30 Day SEC Yield\b(?!\s*\(Unsubsidized\))"
+        r"(?:(?!30 Day SEC Yield \(Unsubsidized\)).){0,450}?(-?\d+(?:\.\d+)?)\s*%", plain,
+    )
+    if not match:
+        raise ValueError("道富未列观察日和30日标准化收益率")
+    return {"observation_date": datetime.strptime(match[1], "%b %d %Y").date().isoformat(),
+            "sec_yield_30d_pct": finite(match[2])}
+
+
+def verified_xlre_sec_yield(receipt, cutoff):
+    if cutoff is None or not isinstance(receipt, dict) or receipt.get("url") != XLRE_INCOME_URL:
+        return None
+    raw = receipt.get("text")
+    if not isinstance(raw, str):
+        return None
+    try:
+        received = datetime.fromisoformat(receipt["received_at"])
+        if received.utcoffset() is None or received > cutoff or sha256(raw.encode()).hexdigest() != receipt.get("raw_sha256"):
+            return None
+        yield_quote = xlre_sec_yield(raw)
+        if date.fromisoformat(yield_quote["observation_date"]) > received.astimezone(ZoneInfo("America/New_York")).date():
+            return None
+    except (KeyError, TypeError, ValueError):
+        return None
+    return {**yield_quote, "source_url": XLRE_INCOME_URL, "received_at": receipt["received_at"],
+            "source_sha256": receipt["raw_sha256"], "basis": "issuer_standardized_fund_yield"}
+
+
 def closes(symbol, raw):
     data = json.loads(raw)
     # “day”是未复权交易价格。除息时复权价格不能用来实算当日溢价。
@@ -135,6 +194,8 @@ def closes(symbol, raw):
 def download(url):
     req = Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "*/*"})
     with urlopen(req, timeout=22) as response:
+        if url in {FX_URL, XLRE_INCOME_URL} and response.geturl() != url:
+            raise ValueError("银行牌价或基金原始页面的返回地址不符")
         return response.read()
 
 
@@ -236,15 +297,18 @@ def capture(root):
                               f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={s},day,{start},{today},40,")
                  for s in BARS})
     urls["fx"] = ("中国银行人民币外汇牌价 · 美元现汇", FX_URL)
+    urls["xlre_income"] = ("道富 XLRE 基金30日标准化收益率", XLRE_INCOME_URL)
     def fetch(item):
         key, (name, url) = item
         try:
             raw = download(url)
             body = raw.decode("gb18030" if key in CODES else "utf-8")
             if key == "fx":
-                value = {"data": bank_quote(body)}
+                value = {"data": bank_quote(body), "text": body}
             else:
-                if key in CODES:
+                if key == "xlre_income":
+                    xlre_sec_yield(body)
+                elif key in CODES:
                     read_quote(key, body)
                 elif key.endswith("bars"):
                     closes(key[:-4], body)
@@ -261,12 +325,17 @@ def capture(root):
     with state_write_lock(root):
         previous = read_packet(folder) if (folder / "latest.json").exists() else {}
         failures = {k: v["failed"] for k, v in feeds.items() if "failed" in v}
-        if len(failures) == len(feeds) or (failures and not previous):
+        required = urls.keys() - {"xlre_income"}
+        if required <= failures.keys() or ((failures.keys() & required) and not previous):
             raise ValueError("尚无足够的可核产品来源，保留上次完整观察")
         if previous and now < datetime.fromisoformat(previous["captured_at"]):
             raise ValueError("晚完成的旧抓取不得覆盖更新的观察包")
         for k in failures:
-            feeds[k] = dict(previous["feeds"][k])
+            old_feed = (previous.get("feeds") or {}).get(k)
+            if old_feed is None:
+                feeds.pop(k, None)
+                continue
+            feeds[k] = dict(old_feed)
             feeds[k].setdefault("received_at", previous["captured_at"])
         histories = {code: fund_history(code, feeds["f" + code]["text"]) for code in FUNDS}
         static_files = {key: (folder / (key + ".json")).read_bytes() for key in ("disclosures", "coverage")}
@@ -330,12 +399,13 @@ def evaluate(folder, packet):
     day = packet["as_of"]
     feeds = packet["feeds"]
     histories, quotes, kbars, sources = {}, {}, {}, {}
+    fx = verified_bank_quote(feeds.get("fx"), cutoff)
     for key, s in docs.items():
         if not s["anchors"] or date.fromisoformat(s["date"]) > cutoff.date():
             raise ValueError(f"{key} 披露日期或核对原句无效")
         sources[key] = {"name": s["name"], "url": s["url"], "as_of": s["date"]}
     for key, s in feeds.items():
-        if key != "fx":
+        if key not in {"fx", "xlre_income"}:
             raw = s["text"]
             codec = "gb18030" if key in CODES else "utf-8"
             if sha256(raw.encode(codec)).hexdigest() != s["raw_sha256"]:
@@ -350,16 +420,16 @@ def evaluate(folder, packet):
             if quotes[key][2] > cutoff:
                 raise ValueError(f"{key} 出现截点后的证券报价")
         elif key == "fx":
-            fx = s["data"]
-            if not 0 < finite(fx["bid"]) <= finite(fx["ask"]) or datetime.fromisoformat(fx["stamp"]) > cutoff:
-                raise ValueError("银行现汇盘口或时间无效")
-            when = fx["stamp"]
+            when = fx["stamp"] if fx is not None else None
+        elif key == "xlre_income":
+            income = verified_xlre_sec_yield(s, cutoff)
+            when = income["observation_date"] if income is not None else None
         elif key.endswith("bars") and key[:-4] in BARS:
             kbars[key[:-4]] = closes(key[:-4], s["text"])
             when = max(kbars[key[:-4]])
         else:
             raise ValueError(f"不识别的动态源 {key}")
-        if when[:10] > day:
+        if when is not None and when[:10] > day:
             raise ValueError(f"{key} 出现截点后的观测")
         sources[key] = {"name": s["name"], "url": s["url"], "as_of": when,
                         "received_at": s.get("received_at", packet["captured_at"]), "carried": key in packet.get("carried", {})}
@@ -391,14 +461,17 @@ def evaluate(folder, packet):
     assess(deposits, "两个样本按公布时对应的产品条款计息，是否还能签得同样的利率取决于银行当日发行与账户。")
 
     exchange = "fx_deposits_wm"
-    fx = feeds["fx"]["data"]
-    bid, ask = fx["bid"], fx["ask"]
-    usd_rate = facts("usd")["usd_one_year_pct"] / 100
-    hypothesis = f"用中行当天现汇卖价 {ask:g} 换美元，假设仍可按 {docs['usd']['date']} 挂牌年利率 {usd_rate:.2%} 存满一年。"
-    add(exchange, "一年后换回人民币的盈亏平衡现汇买价", ask / (1 + usd_rate), "人民币/美元", fx["stamp"], hypothesis)
-    add(exchange, "退出买价保持当下水平时的人民币净变动", 10000 * (bid * (1 + usd_rate) / ask - 1),
-        "元/万元", fx["stamp"], f"{hypothesis} 到期按 {bid:g} 换回，未计其他费用。")
-    assess(exchange, "银行现汇买卖价差可以实算，一年后的换回价和届时可签的存款利率尚待成交。")
+    if fx is not None and fx["stamp"][:10] == day:
+        bid, ask = fx["bid"], fx["ask"]
+        usd_rate = facts("usd")["usd_one_year_pct"] / 100
+        hypothesis = (f"用中行牌价时点的现汇卖价 {ask:g} 作换入情景，假设仍可按 "
+                      f"{docs['usd']['date']} 挂牌年利率 {usd_rate:.2%} 存满一年。")
+        add(exchange, "一年后换回人民币的盈亏平衡现汇买价", ask / (1 + usd_rate), "人民币/美元", fx["stamp"], hypothesis)
+        add(exchange, "退出买价保持牌价水平时的人民币净变动", 10000 * (bid * (1 + usd_rate) / ask - 1),
+            "元/万元", fx["stamp"], f"{hypothesis} 到期按 {bid:g} 换回，未计其他费用。")
+        assess(exchange, "这是中行公布时点的双边牌价情景。实际成交、锁汇和可签订的存款期限均应以合同及交易凭证为准。")
+    else:
+        assess(exchange, "当日银行双边现汇牌价的原网页与收件待核。一年换汇情景留空。")
 
     bonds = "bonds"
     gov = facts("savings")

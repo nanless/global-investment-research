@@ -49,7 +49,7 @@ else:  # pragma: no cover - script-dir top-level import
     from providers import us_fundamentals
     from providers.non_us_fundamentals import load_challenger_history_cache
 from . import non_equity_v2, risk_cones, scoring
-from .equity_financial_evidence import add_equity_assessments, add_price_windows, read_releases
+from .equity_financial_evidence import add_equity_assessments, add_equity_price_freshness, add_price_windows, read_releases
 from .us_factor_graph import (
     US_CRYPTO_THERMO_STOCKS,
     US_EQUITY_INDEX_CODES,
@@ -1810,14 +1810,23 @@ def evaluate_us_panoramic(
     stocks_eval = _evaluate_80_us_stocks(causal_state, fundamentals, stocks_us_kl, sectors_by_name)
     financial_releases = read_releases(repo)
     financial_coverage = None
+    price_coverage = None
     if financial_releases is not None:
         stock_series = stocks_us_kl["series"]
-        add_price_windows(stocks_eval, lambda row: stock_series.get(f"stk_{row['ticker']}", {}).get("bars", []),
-                          _safe_walkforward_cone, _apply_factor_to_cone, horizons=(20,))
+        def stock_bars(row):
+            return stock_series.get(f"stk_{row['ticker']}", {}).get("bars", [])
+
+        add_price_windows(stocks_eval, stock_bars, _safe_walkforward_cone, _apply_factor_to_cone, horizons=(20,))
         financial_coverage = add_equity_assessments(
             financial_releases, "us-stock", causal_state["as_of_cst"], market_state.get("calendar_overrides"),
             json.loads((state_dir / "policy_calendar.json").read_bytes()),
             stocks_eval, sectors_eval, indices_eval, US_INDEX_SECTOR_WEIGHTS, evidence_root=repo,
+        )
+        price_coverage = add_equity_price_freshness(
+            financial_releases, "us-stock", causal_state["as_of_cst"], market_state.get("calendar_overrides"),
+            (("indices", indices_eval, lambda row: stitched_bars.get(row["kline_id"], [])),
+             ("sectors", sectors_eval, lambda row: etfs_off_series.get(f"etf_{row['spdr_etf']}", {}).get("bars", [])),
+             ("stocks", stocks_eval, stock_bars)),
         )
 
     backtest_5d = run_us_causal_factor_backtest(stitched_bars, core_klines, horizon=5) if include_backtest else None
@@ -1852,6 +1861,7 @@ def evaluate_us_panoramic(
         },
         "quant_metrics": causal_state["quant_metrics"],
         **({"financial_evidence_coverage": financial_coverage} if financial_coverage is not None else {}),
+        **({"price_evidence_coverage": price_coverage} if price_coverage is not None else {}),
         "vol_surface_regime": causal_state["vol_surface_regime"],
         "active_factor_radar": causal_state["active_nodes"],
         "sec_disclosure_audit": {
