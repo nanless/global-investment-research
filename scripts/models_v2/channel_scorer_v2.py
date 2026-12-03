@@ -46,7 +46,7 @@ else:  # pragma: no cover - script-dir top-level import
     from gir_core.taxonomy import CHANNEL_IDS, CHANNEL_ROLE_TIERS, ROLE_TIER_SPECS
 
 from .commodity_state_engine import commodity_etf_quote, load_commodity_edition_inventory
-from .deposit_insurance import compare_deposit_accounts
+from .deposit_insurance import CONTRACT_FIELDS, MANDATE_FIELDS, compare_deposit_accounts
 from .fixed_income_factor_graph import FIXED_INCOME_NODES, _safe_float
 from .fixed_income_valuation import evaluate_fixed_income_panoramic
 from .non_equity_v2 import (
@@ -95,9 +95,9 @@ DEFAULT_USER_PROFILE: dict[str, Any] = {
 
 DEPOSIT_ACCOUNT_FIELDS = frozenset({
     "accounts", "account_id", "depositor_id", "institution_id", "balance_date", "all_insured_cny_accounts_reported",
-    "institution_name", "deposit_contract", "debtor_id", "debtor_name", "jurisdiction", "outlet_type",
-    "postal_mandate", "principal_id", "principal_name", "no_insured_foreign_deposits", "currency", "eligible_domestic_personal_deposit", "principal_rmb", "interest_rmb",
-})
+    "institution_name", "deposit_contract", "no_insured_foreign_deposits", "currency",
+    "eligible_domestic_personal_deposit", "principal_rmb", "interest_rmb",
+}) | CONTRACT_FIELDS | MANDATE_FIELDS
 
 # Bounds apply to the new personal-account input, where echoed assumptions must be plausible.
 ACCOUNT_PROFILE_MAXIMUM = {

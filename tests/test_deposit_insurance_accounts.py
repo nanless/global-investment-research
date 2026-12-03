@@ -239,7 +239,9 @@ class DepositScorerTests(unittest.TestCase):
 
     def test_misplaced_packet_or_row_neither_echoes_ids_nor_defaults_to_green(self):
         p = packet()
-        for misplaced in (p, p["accounts"][0], {"accounts": p["accounts"], "single_bank_deposit_rmb": 5}):
+        for misplaced in (
+            p, p["accounts"][0], {"accounts": p["accounts"], "single_bank_deposit_rmb": 5}, {"verified": True},
+        ):
             with self.subTest(keys=list(misplaced)):
                 result = self.score(misplaced)
                 data = json.dumps(result)
