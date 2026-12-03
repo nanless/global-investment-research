@@ -1,0 +1,32 @@
+{
+  "edition_id": "2026-12-03_1800",
+  "step": "markets",
+  "attempts": [
+    {
+      "started_at": "2026-12-03T20:55:05+08:00",
+      "finished_at": "2026-12-03T20:55:55+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "market_observations.py",
+        "--observe",
+        "2026-12-03T20:55:05.608782+08:00"
+      ],
+      "output_sha256": "37da5a08d1d32a3b45f9489c6ee4bfeb8685f1610a02e1ba32787a78e35843b1",
+      "summary": "hk_stock 00011.01: source unavailable: source unavailable: https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/indexes/metadata/v2?data=valueHistoryPub&language=en-hk&indexCodes=00011.01: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1032)>\nhk_stock 00011.02: source unavailable: source unavailable: https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/indexes/metadata/v2?data=valueHistoryPub&language=en-hk&indexCodes=00011.02: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1032)>\nus_stock XLV: source unavailable: source unavailable: https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlv.xlsx: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1032)>\nus_s"
+    },
+    {
+      "started_at": "2026-12-03T20:59:24+08:00",
+      "finished_at": "2026-12-03T21:00:27+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_observations.py",
+        "--observe",
+        "2026-12-03T20:59:24.818315+08:00"
+      ],
+      "output_sha256": "56370279377ad59cbb728d20b62ee20c30288be7886809eb1d5a5f2bfa785820",
+      "summary": "observation-20261203T125924Z saved separately in ./equity/state/market_observations_history/observation-20261203T125924Z-a8cb4b7b57a5b6bb.json"
+    }
+  ]
+}

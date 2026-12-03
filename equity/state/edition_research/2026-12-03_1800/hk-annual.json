@@ -1,0 +1,34 @@
+{
+  "edition_id": "2026-12-03_1800",
+  "step": "hk-annual",
+  "attempts": [
+    {
+      "started_at": "2026-12-03T20:55:05+08:00",
+      "finished_at": "2026-12-03T20:55:12+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "hk_annual_evidence.py",
+        "refresh",
+        "--quote-date",
+        "2026-12-03"
+      ],
+      "output_sha256": "f5081387b9356ba8203c3f1c1798c03c72ef65e40ce4762309c5df3a185cec25",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/hk_annual_evidence.py\", line 256, in <module>\n  File \"./scripts/hk_annual_refresh.py\", line 140, in refresh\n    raise ValueError(\"本交易日没有可核实的香港年报估值，保留上一期证据\")\nValueError: 本交易日没有可核实的香港年报估值，保留上一期证据"
+    },
+    {
+      "started_at": "2026-12-03T20:59:24+08:00",
+      "finished_at": "2026-12-03T21:01:15+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "hk_annual_evidence.py",
+        "refresh",
+        "--quote-date",
+        "2026-12-03"
+      ],
+      "output_sha256": "fcbcc39807d7e7cf5d03ff335f309e3bc3edb292b3e23f2f0511aa8115780395",
+      "summary": "{\"quote_date\": \"2026-12-03\", \"total\": 75, \"covered\": 69, \"positive\": 66, \"currency\": {\"USD\": 6, \"HKD\": 10, \"CNY\": 53}, \"gaps\": {\"hk-stock:01038.HK\": \"正式年报第53及相关附注仅给每股盈利，未明确摊薄数字或基本与摊薄相等。\", \"hk-stock:06823.HK\": \"香港电讯披露每股份合订单位盈余，证券含合订权益。\", \"hk-stock:00823.HK\": \"领展披露每基金单位盈亏，属于房地产投资信托。\", \"hk-stock:03308.HK\": \"年内新挂牌；按该H股代码检索，未找到本核查窗内正式全年业绩公告或年报。\", \"hk-stock:02475.HK\": \"年内新挂牌；按该H股代码检索，未找到本核查窗内正式全年业绩公告或年报。\", \"hk-stock:01347.HK\": \"已查到新年度披露，须重核原文盈利和股份类别\"}}"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "edition_id": "2026-12-03_1800",
+  "step": "inventory",
+  "attempts": [
+    {
+      "started_at": "2026-12-03T20:57:12+08:00",
+      "finished_at": "2026-12-03T20:58:04+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "edition_inventory.py",
+        "capture",
+        "--edition",
+        "2026-12-03_1800"
+      ],
+      "output_sha256": "6209cdfbc91b1d9b96c8a51fea210e1016158f207d7d5a67fa44fe3b9f0b7332",
+      "summary": "2026-12-03_1800 2026-12-03T20:58:04+08:00 逐只核查 181 ，双源收盘凭证齐 115 ，同日收盘及净值凭证齐 4 ，境内交易所份额 116\n本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-03T20:58:39+08:00",
+      "finished_at": "2026-12-03T20:58:39+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_inventory.py",
+        "check",
+        "--edition",
+        "2026-12-03_1800"
+      ],
+      "output_sha256": "abc6928f1ef76d88423f21f8cb9efbccf71765615c680dd3e2d01cdd5e9d8e44",
+      "summary": "2026-12-03_1800 2026-12-03T20:58:04+08:00 逐只核查 181 ，双源收盘凭证齐 115 ，同日收盘及净值凭证齐 4 ，境内交易所份额 116"
+    },
+    {
+      "started_at": "2026-12-03T21:17:10+08:00",
+      "finished_at": "2026-12-03T21:17:10+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_inventory.py",
+        "check",
+        "--edition",
+        "2026-12-03_1800"
+      ],
+      "output_sha256": "abc6928f1ef76d88423f21f8cb9efbccf71765615c680dd3e2d01cdd5e9d8e44",
+      "summary": "2026-12-03_1800 2026-12-03T20:58:04+08:00 逐只核查 181 ，双源收盘凭证齐 115 ，同日收盘及净值凭证齐 4 ，境内交易所份额 116"
+    }
+  ]
+}

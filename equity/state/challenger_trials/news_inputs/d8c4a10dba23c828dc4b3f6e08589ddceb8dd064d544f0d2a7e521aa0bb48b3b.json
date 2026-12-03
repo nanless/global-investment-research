@@ -1,0 +1,1570 @@
+{
+  "schema_version": "1.0",
+  "edition_id": "2026-12-03_1800",
+  "as_of_cst": "2026-12-03T21:39:00+08:00",
+  "horizon_days": 21,
+  "policy_briefs": [
+    {
+      "id": "us_adp_nov_verified_20261202e",
+      "date_cst": "2026-12-02",
+      "home_featured": true,
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P0",
+      "authority": "ADP 研究部门与纽约联储发布日历",
+      "headline": "美国 11 月 ADP 私营就业增加 7.6 万，10 月下修至 6.7 万",
+      "summary": "ADP 报告记录 11 月私营部门就业增加 7.6 万，10 月从 8.6 万下修至 6.7 万。继续留任员工的基本工资中位同比增长 3.0%。",
+      "market_impact": "私营薪资记录给出一条用工线索。12 月 4 日北京 21:30 的美国劳工统计局非农覆盖范围更广，工资与失业率仍有待公布。",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold",
+        "hk_stock"
+      ],
+      "source_url": "https://mediacenter.adp.com/2026-12-02-ADP-National-Employment-Report-Private-Sector-Employment-Increased-by-76,000-Jobs-in-November",
+      "source_urls": [
+        "https://www.newyorkfed.org/research/calendars/i-dec26.html",
+        "https://www.bls.gov/schedule/2026/12_sched.htm"
+      ],
+      "published_at": "2026-12-02T21:15:00+08:00",
+      "time_cst": "21:15",
+      "received_at": "2026-12-03T21:01:03+08:00"
+    },
+    {
+      "id": "us_dol_claims_20261128_20261203e",
+      "date_cst": "2026-12-03",
+      "time_cst": "21:30",
+      "home_featured": true,
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "authority": "美国劳工部就业与培训管理局",
+      "headline": "美国截至 11 月 28 日当周初请失业救济 181,000 人",
+      "summary": "美国劳工部公布截至 11 月 28 日的一周，经季节调整的初次申请失业救济人数为 181,000，四周移动平均为 194,000。前一周经修订为 191,000。截至 11 月 21 日的一周，经季节调整的持续申领为 1,730,000。两项统计周不同。",
+      "market_impact": "观察初请、持续申领和修订的方向是否一致，再与次日官方就业报告比较。周度波动不单独决定利率或权益方向。",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold",
+        "hk_stock"
+      ],
+      "source_url": "https://www.dol.gov/ui/data.pdf",
+      "published_at": "2026-12-03T21:30:00+08:00",
+      "received_at": "2026-12-03T21:30:11.492997+08:00"
+    },
+    {
+      "id": "us_salesforce_fy27_q3_verified_20261203e",
+      "date_cst": "2026-12-03",
+      "home_featured": true,
+      "region": "US",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "authority": "Salesforce 投资者关系",
+      "headline": "Salesforce 季度营收同比增 13%，全年营收指引中点上调",
+      "summary": "Salesforce 于当地 12 月 2 日收盘后公布截至 10 月 31 日的季度结果，营收 116.30 亿美元，按美国会计准则的摊薄每股收益 2.47 美元，未来一年预计确认的合同收入 336 亿美元，同比增长 14%。全年营收指引中点按名义美元提高 7,500 万美元。首次公布分钟待核。",
+      "market_impact": "软件企业的合同转化和客户采购进度仍可复核，单家公司的合同与指引不足以推断全行业同步变化。",
+      "affected_markets": [
+        "us_stock",
+        "hk_stock"
+      ],
+      "source_url": "https://investor.salesforce.com/news/news-details/2026/Salesforce-Delivers-Record-Third-Quarter-Fiscal-2027-Results/default.aspx",
+      "source_urls": [
+        "https://investor.salesforce.com/news/news-details/2026/Salesforce-Announces-Date-of-Third-Quarter-Fiscal-2027-Earnings-Release-and-Webcast/",
+        "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000258/crm-q3fy27xexhibit991.htm"
+      ]
+    },
+    {
+      "id": "global_eia_nov27_stock_20261202e",
+      "date_cst": "2026-12-02",
+      "home_featured": true,
+      "region": "GLOBAL",
+      "category": "geopolitics_energy",
+      "impact_tier": "P1",
+      "authority": "美国能源信息署",
+      "headline": "美国商业原油库存周增 330 万桶，战略储备下降",
+      "summary": "截至 11 月 27 日的一周，不含战略储备的美国商业原油库存由 4.189 亿桶升至 4.222 亿桶。汽油库存周增 110 万桶，馏分油库存周增 120 万桶。战略石油储备单列由 2.735 亿桶降至 2.705 亿桶。",
+      "market_impact": "商业库存和战略储备方向分化。油价及通胀判断还需核对炼厂开工、净进口和供应中断的持续性。",
+      "affected_markets": [
+        "gold",
+        "us_stock",
+        "rates_bonds_core",
+        "non_us_global_satellite"
+      ],
+      "source_url": "https://ir.eia.gov/wpsr/overview.pdf",
+      "source_urls": [
+        "https://www.eia.gov/petroleum/supply/weekly/schedule.php"
+      ],
+      "published_at": "2026-12-02T23:30:00+08:00",
+      "time_cst": "23:30",
+      "received_at": "2026-12-03T21:01:03+08:00"
+    },
+    {
+      "id": "cn_pboc_omo235_20261203e",
+      "date_cst": "2026-12-03",
+      "home_featured": true,
+      "region": "CN",
+      "category": "central_bank",
+      "impact_tier": "P0",
+      "authority": "中国人民银行公开市场业务操作室",
+      "headline": "央行开展 4,510 亿元隔夜逆回购，操作利率维持 1.25%",
+      "summary": "人民银行第 235 号公告披露 4,510 亿元隔夜逆回购，一级交易商投标与中标额相同。对照前一日第 234 号的 7,060 亿元隔夜操作，同期限到期与续作相抵净回笼 2,550 亿元。",
+      "market_impact": "这是隔夜公开市场工具的净额。短端资金是否收紧需结合实际银行间成交和其他工具核对。",
+      "affected_markets": [
+        "a_share",
+        "hk_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/2026120308492568945/index.html",
+      "source_urls": [
+        "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/2026120208495997722/index.html"
+      ],
+      "published_at": "2026-12-03T09:20:30+08:00",
+      "time_cst": "09:20",
+      "received_at": "2026-12-03T21:01:01+08:00"
+    },
+    {
+      "id": "cn_pboc_imf_ai_risk_20261203e",
+      "date_cst": "2026-12-03",
+      "home_featured": true,
+      "region": "CN",
+      "category": "regulation_trade",
+      "impact_tier": "P1",
+      "authority": "中国人民银行",
+      "headline": "央行与国际货币基金组织研讨人工智能投资、通胀与金融稳定",
+      "summary": "中国人民银行行长潘功胜指出，人工智能需求和供给的变化存在时差，短期投资可能推升通胀，中长期生产率提高可能压低通胀。高风险借贷和影子银行放大的科技融资波动可能跨境外溢。讲话重申适度宽松货币政策。",
+      "market_impact": "估算科技企业利润时可分别跟踪融资结构、需求和现金回收，讲话本身未公布个股订单、降息幅度或实施日。",
+      "affected_markets": [
+        "a_share",
+        "hk_stock",
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "source_url": "https://www.pbc.gov.cn/goutongjiaoliu/113456/113469/2026120308474624672/index.html",
+      "published_at": "2026-12-03T09:44:08+08:00",
+      "time_cst": "09:44",
+      "received_at": "2026-12-03T21:01:01+08:00"
+    },
+    {
+      "id": "hk_hkma_rmb_tender_20261203e",
+      "date_cst": "2026-12-03",
+      "home_featured": true,
+      "region": "HK",
+      "category": "fiscal_policy",
+      "impact_tier": "P1",
+      "authority": "香港金融管理局",
+      "headline": "香港两笔人民币机构政府债续发共 20 亿元",
+      "summary": "香港金管局公布两年期续发 7.5 亿元，认购倍数 4.46、平均接纳价对应年化收益率 1.440%。五年期续发 12.5 亿元，认购倍数 3.18、平均接纳价对应年化收益率 1.573%。两笔安排 12 月 7 日交收。原网页只标公布日期。",
+      "market_impact": "这是一级招标结果。可与同币种和剩余期限的债券比较，零售资格、现货成交报价与银行流动性各自核对。",
+      "affected_markets": [
+        "hk_stock",
+        "rates_bonds_core"
+      ],
+      "source_url": "https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/12/20261203-5/",
+      "source_urls": [
+        "https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/12/20261203-4/"
+      ],
+      "received_at": "2026-12-03T21:02:03+08:00"
+    },
+    {
+      "id": "jp_mof_jgb10_20261203e",
+      "date_cst": "2026-12-03",
+      "home_featured": true,
+      "region": "JP",
+      "category": "liquidity_treasury",
+      "impact_tier": "P1",
+      "authority": "日本财务省",
+      "headline": "日本 10 年期国债竞争性中标加权收益率 2.779%",
+      "summary": "日本财务省公布第 385 期 10 年国债入札结果，票面利率 2.8%，竞争性中标额 1.9998 万亿日元，平均价格对应收益率 2.779%，最低中标价对应收益率 2.797%。日文公布计划为北京 11:35，英文网页可能较晚。",
+      "market_impact": "招标收益率反映新券发行定价。判断日债曲线和日元方向需结合二级成交及日本银行政策预期。",
+      "affected_markets": [
+        "non_us_global_satellite",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "source_url": "https://www.mof.go.jp/english/policy/jgbs/auction/calendar/eresul/eresul20261203.htm",
+      "source_urls": [
+        "https://www.mof.go.jp/english/public_relations/weekly_schedule/index.htm"
+      ],
+      "received_at": "2026-12-03T21:01:03+08:00"
+    },
+    {
+      "id": "cn_hk_ftse_china_q4_review_20261203e",
+      "date_cst": "2026-12-03",
+      "home_featured": true,
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "authority": "富时罗素",
+      "headline": "富时中国 A50 与富时中国 50 季度调样将于 12 月 21 日开盘生效",
+      "summary": "富时罗素公告列出中国 A50 调入八只 A 股和富时中国 50 调入两只港股。A50 调入江苏银行、宁波银行、迈瑞医疗等，调出兆易创新、澜起科技、阳光电源等。港股中国 50 调入立讯精密 H 股和中际旭创 H 股。公告标示当地 12 月 2 日，首次公布分钟待核，本班已查到原件。",
+      "market_impact": "不同指数的成分与生效时钟分别核对。临近实施时关注跟踪基金的资金规模、目标权重和实际收盘成交。",
+      "affected_markets": [
+        "a_share",
+        "hk_stock",
+        "non_us_global_satellite"
+      ],
+      "source_url": "https://www.lseg.com/en/media-centre/press-releases/ftse-russell/2026/ftse-china-index-series-quarterly-review-q4-2026",
+      "received_at": "2026-12-03T21:01:04+08:00"
+    },
+    {
+      "id": "gold_sge_close_20261203e",
+      "date_cst": "2026-12-03",
+      "home_featured": false,
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "authority": "上海黄金交易所",
+      "headline": "上金所现货金 12 月 3 日收于 786.00 元每克",
+      "summary": "上海黄金交易所日行情列明，Au99.99 于 12 月 3 日收于 786.00 元每克，较上一交易日高 12.20 元。日内区间为 776.02 至 791.00 元每克。",
+      "market_impact": "这是境内交易所的交易日收盘。比较境内外价差须用同刻国际报价和人民币汇率，黄金总仓位按黄金轨道风控。",
+      "affected_markets": [
+        "gold"
+      ],
+      "source_url": "https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-03&end_date=2026-12-03",
+      "received_at": "2026-12-03T20:55:10+08:00"
+    },
+    {
+      "id": "cn_qdii_513300_halt_20261203e",
+      "date_cst": "2026-12-03",
+      "home_featured": false,
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "authority": "华夏基金与上海证券交易所",
+      "headline": "华夏纳斯达克 ETF 当日上午临停，一级申赎另按当日清单",
+      "summary": "华夏基金公告显示基金 513300 于 12 月 3 日开市至 10:30 停牌。交易所当日申赎清单列一级申购、赎回均可，表内所列公布净值为 12 月 1 日的 2.2775 元。",
+      "market_impact": "二级交易临停、一级申赎状态和净值日期分别核对；隔日净值不能代替同刻参考净值。",
+      "affected_markets": [
+        "a_share",
+        "us_stock"
+      ],
+      "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-03/513300_20261203_06CK.pdf",
+      "source_urls": [
+        "https://www.sse.com.cn/disclosure/fund/etflist/detail.shtml?fundid=513300"
+      ],
+      "received_at": "2026-12-03T20:54:25+08:00"
+    },
+    {
+      "id": "us_nyfed_srf_two_20261203e",
+      "date_cst": "2026-12-03",
+      "home_featured": false,
+      "region": "US",
+      "category": "liquidity_treasury",
+      "impact_tier": "P2",
+      "authority": "纽约联储公开市场操作原表",
+      "headline": "纽约联储 12 月 2 日两场隔夜常备回购合计 26.04 亿美元",
+      "summary": "按美东操作日，纽约联储 12 月 2 日两场隔夜常备回购分别接受 26 亿美元和 400 万美元，两场操作报出的利率均为 4.00%。最后一场官方更新时刻对应北京时间 12 月 3 日 02:45。",
+      "market_impact": "单日用量受交易商融资需求和结算安排影响。判断持续资金压力仍需合并实际回购利率、结果的连续性及其他工具余额。",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "source_url": "https://markets.newyorkfed.org/api/rp/repo/all/results/last/6.json",
+      "published_at": "2026-12-03T02:45:28+08:00",
+      "time_cst": "02:45",
+      "received_at": "2026-12-03T20:55:11+08:00"
+    },
+    {
+      "id": "hk_hkma_retail_4286_coupon_20261203e",
+      "date_cst": "2026-12-03",
+      "home_featured": false,
+      "region": "HK",
+      "category": "liquidity_treasury",
+      "impact_tier": "P2",
+      "authority": "香港金融管理局",
+      "headline": "香港零售基建债 4286 第四期付息适用年利率 3.50%",
+      "summary": "香港金管局公布 2027 年到期零售基础设施债券 4286 第四期付息的适用年利率为 3.50%，按募集通函预定于 12 月 17 日付息。",
+      "market_impact": "这只债券的本期票息适用既定条款，二级买卖的到期收益和交易价格另行核对。",
+      "affected_markets": [
+        "hk_stock",
+        "rates_bonds_core"
+      ],
+      "source_url": "https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/12/20261203-6/",
+      "received_at": "2026-12-03T21:02:03+08:00"
+    }
+  ],
+  "events": [
+    {
+      "event_id": "us_cftc_cot_thanksgiving_release_20261201",
+      "date_cst": "2026-12-01",
+      "end_date_cst": "2026-12-01",
+      "date_precision": "exact",
+      "time_cst": "04:30",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "美国商品期货交易委员会持仓报告（感恩节顺延）",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "美国商品期货交易委员会暂定日程列明感恩节顺延至 11/30 15:30 美东时间，即北京时间 12/01 04:30。",
+      "market_transmission": "核对持仓报告统计截点及资金净多变化，区分持仓变动和当日价格走势。",
+      "watch_triggers": {
+        "upside_bull": "若金价走稳且管理资金净多未出现拥挤，后续回撤压力可能较小。",
+        "downside_bear": "若价格与净头寸背离，区分新增空头和主动减多。"
+      },
+      "pre_event_stance": "黄金仍按快照红灯约束执行，以公布后的报告日期和头寸表为准。",
+      "source_url": "https://www.cftc.gov/MarketReports/CommitmentsofTraders/ReleaseSchedule/index.htm",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "us_msci_strategy_a_imi_removal_20261201",
+      "date_cst": "2026-12-01",
+      "end_date_cst": "2026-12-01",
+      "date_precision": "exact",
+      "time_cst": "05:00",
+      "region": "US",
+      "category": "market_structure",
+      "impact_tier": "P0",
+      "title": "MSCI 全球可投资市场指数剔除 Strategy A（MSTR）",
+      "affected_markets": [
+        "us_stock",
+        "non_us_global_satellite",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "MSCI 确认 Strategy A、Yellow Cake 与 Metaplanet 从 MSCI ACWI IMI 剔除。按 11/30 当地收盘实施，12/01 正式生效。对应美股常规收盘为北京时间 12/01 05:00。",
+      "market_transmission": "被动指数跟踪组合可能在实施窗口调仓，股票成交与公司比特币持仓需分别核对。",
+      "watch_triggers": {
+        "upside_bull": "若收盘竞价承接稳定，可以核对卖压是否集中在实施窗口。",
+        "downside_bear": "若失衡延续至下一交易日，关注流动性和融资风险。"
+      },
+      "pre_event_stance": "等官方公布后再区分事件冲击与原有趋势，发布时段留意价格和成交联动。",
+      "source_url": "https://www.msci.com/downloads/web/msci-com/indexes/quarterly-index-review/insights-from-msci-november-2026-index-review.pdf",
+      "monitor_window_min": 90
+    },
+    {
+      "event_id": "eu_nov_hicp_flash_20261201",
+      "date_cst": "2026-12-01",
+      "end_date_cst": "2026-12-01",
+      "date_precision": "exact",
+      "time_cst": "18:00",
+      "region": "EU",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "欧元区 11 月消费者物价初值",
+      "affected_markets": [
+        "non_us_global_satellite",
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "欧盟统计局日程列 12/01 公布。18:00 为欧元区指标常规发布时间（卢森堡 11:00），以发布页面为准。",
+      "market_transmission": "总体、核心及服务价格分项会改变欧洲央行利率预期。",
+      "watch_triggers": {
+        "upside_bull": "若核心和服务价格增速下降，长端利率上行压力可能减轻。",
+        "downside_bear": "若核心价格增幅偏高，欧元和长债利率可能重新定价。"
+      },
+      "pre_event_stance": "等官方公布后再区分事件冲击与原有趋势，发布时段留意价格和成交联动。",
+      "source_url": "https://ec.europa.eu/eurostat/web/products-euro-indicators/w/2-18112026-ap?lang=en",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "us_nov_ism_manufacturing_20261201",
+      "date_cst": "2026-12-01",
+      "end_date_cst": "2026-12-01",
+      "date_precision": "exact",
+      "time_cst": "23:00",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "美国 11 月制造业采购经理指数（ISM）",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "美国供应管理协会排定 12/01 美东 10:00。",
+      "market_transmission": "同步观察新增订单、就业与投入价格，区分需求变化和成本压力。",
+      "watch_triggers": {
+        "upside_bull": "若订单回温且投入价格放缓，增长与通胀之间的冲突减轻。",
+        "downside_bear": "若需求弱而价格强，注意盈利预期与利率方向分化。"
+      },
+      "pre_event_stance": "等官方公布后再区分事件冲击与原有趋势，发布时段留意价格和成交联动。",
+      "source_url": "https://www.ismworld.org/supply-management-news-and-reports/reports/rob-report-calendar",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "us_oct_jolts_20261201",
+      "date_cst": "2026-12-01",
+      "end_date_cst": "2026-12-01",
+      "date_precision": "exact",
+      "time_cst": "23:00",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "美国 10 月职位空缺与劳动力流动调查（JOLTS）",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "美国劳工统计局排定 12/01 美东 10:00。本次统计月份是 10 月。",
+      "market_transmission": "职位空缺及离职率辅助判断劳动力市场冷热，需与 11 月就业报告分月对照。",
+      "watch_triggers": {
+        "upside_bull": "若空缺温和下降而主动离职稳定，雇主端与员工端压力均可能缓和。",
+        "downside_bear": "若用工指标同时急变，利率与盈利预期可能重新定价。"
+      },
+      "pre_event_stance": "等官方公布后再区分事件冲击与原有趋势，发布时段留意价格和成交联动。",
+      "source_url": "https://www.bls.gov/schedule/2026/12_sched.htm",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "kr_nov_export_release_20261201",
+      "date_cst": "2026-12-01",
+      "end_date_cst": "2026-12-01",
+      "date_precision": "window_tbd",
+      "time_cst": "时间待定",
+      "region": "GLOBAL",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "韩国 11 月贸易数据观察窗口",
+      "affected_markets": [
+        "non_us_global_satellite",
+        "us_stock",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "关注韩国全月出口与半导体分项。具体发布时间以韩国产业通商部当月公告为准。",
+      "market_transmission": "半导体及设备出口反映台韩科技景气，需结合工作日数与发货节奏判断。",
+      "watch_triggers": {
+        "upside_bull": "若日均出口和半导体分项同步上升，支持相关产业景气判断。",
+        "downside_bear": "若总量与核心分项分化，先核工作日调整和基数。"
+      },
+      "pre_event_stance": "等官方公布后再区分事件冲击与原有趋势，发布时段留意价格和成交联动。",
+      "source_url": "https://www.motir.go.kr/kor/article/ATCL3f49a5a8c?searchCondition=1&searchKeyword=%EC%88%98%EC%B6%9C%EC%9E%85+%EB%8F%99%ED%96%A5",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "us_house_nvidia_huang_20261201",
+      "date_cst": "2026-12-01",
+      "end_date_cst": "2026-12-01",
+      "date_precision": "window_tbd",
+      "time_cst": "时间待定",
+      "region": "US",
+      "category": "regulation_trade",
+      "impact_tier": "P1",
+      "title": "美国众议院多委员会访谈英伟达首席执行官黄仁勋",
+      "affected_markets": [
+        "us_stock",
+        "non_us_global_satellite",
+        "hk_stock",
+        "a_share"
+      ],
+      "expected_consensus": "众议院三委员会确认英伟达首席执行官黄仁勋于美东 12/01 接受有逐字记录的访谈。公开公告未列开始时刻。",
+      "market_transmission": "涉及先进芯片出口管制与合规，供应链影响以委员会记录、后续法规或公司公告为准。",
+      "watch_triggers": {
+        "upside_bull": "若后续公告明确合规安排，可收窄对受影响出口范围的估计。",
+        "downside_bear": "若后续正式措施扩大限制，复核相关收入与供应链风险。"
+      },
+      "pre_event_stance": "等官方公布后再区分事件冲击与原有趋势，发布时段留意价格和成交联动。",
+      "source_url": "https://intelligence.house.gov/2026/11/17/jensen-huang-and-nvidia-agree-to-appear-before-congress/",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "us_bcred_gate_20261202",
+      "date_cst": "2026-12-02",
+      "end_date_cst": "2026-12-02",
+      "date_precision": "exact",
+      "time_cst": "12:59",
+      "region": "US",
+      "category": "liquidity_treasury",
+      "impact_tier": "P1",
+      "title": "黑石私募信贷旗舰（BCRED）季度 5% 赎回闸门截止检验",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "黑石旗舰非上市私募信贷基金 BCRED Q4 5% 赎回要约（上限约 8,746 万份）已于 12/02 12:59 截标；截至 13:06 美证监会无新增披露（按 12/31 净值定价存例行披露期，当前美高息债 CCC 利差约 1,371bp）。",
+      "market_transmission": "若赎回申请显著突破 5% 触发按比例限赎，将加剧市场对私募信贷与举债人工智能基建违约链的担忧，外溢至美股金融与高息债。",
+      "watch_triggers": {
+        "upside_bull": "季度赎回率平稳落在 5% 额度以内，缓和私募信贷流动性挤兑担忧。",
+        "downside_bear": "赎回率大幅超限引发限赎与净值减记忧虑，推升信用利差并拖累风险资产。"
+      },
+      "pre_event_stance": "远离高债软件与私募信贷敏感标的，离岸美元坚守 62% 公开透明超短美债（SGOV/VBIL/IB01）。",
+      "source_url": "https://www.sec.gov/Archives/edgar/data/1803498/000119312526442721/d178922dex99a1i.htm",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "us_adp_nov_20261202",
+      "date_cst": "2026-12-02",
+      "end_date_cst": "2026-12-02",
+      "date_precision": "exact",
+      "time_cst": "21:15",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "美国 11 月 ADP 私营部门就业报告",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "紧接 10 月职位空缺 773.9 万偏热数据后公布，作为周五非农就业核心前哨。",
+      "market_transmission": "直接检验美国劳动力市场是否过热，决定十年美债 5.072% 能否回落。",
+      "watch_triggers": {
+        "upside_bull": "新增就业温和放缓且薪资降温，缓和十年美债重上五厘压力。",
+        "downside_bear": "就业再超预期推高十年美债逼近 5.15%–5.25% 熔断线。"
+      },
+      "pre_event_stance": "美股与黄金保持红灯防守，不提前博弈数据方向。",
+      "source_url": "https://adpemploymentreport.com/press-releases",
+      "monitor_window_min": 30
+    },
+    {
+      "event_id": "india_rbi_mpc_20261202",
+      "date_cst": "2026-12-02",
+      "end_date_cst": "2026-12-04",
+      "date_precision": "window_tbd",
+      "time_cst": "时间待定",
+      "region": "GLOBAL",
+      "category": "central_bank",
+      "impact_tier": "P1",
+      "title": "印度储备银行货币政策委员会 12 月会议",
+      "affected_markets": [
+        "non_us_global_satellite",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "印度储备银行公布会议日期为 12/02 至 12/04，所引日程未提供决议公布时刻。",
+      "market_transmission": "政策利率及通胀判断会影响印度长债、卢比和金融股。",
+      "watch_triggers": {
+        "upside_bull": "若通胀缓和且政策措辞稳定，本币计价资产贴现压力可能减轻。",
+        "downside_bear": "若政策因食品和能源涨价进一步偏紧，金融条件可能收紧。"
+      },
+      "pre_event_stance": "等官方公布后再区分事件冲击与原有趋势，发布时段留意价格和成交联动。",
+      "source_url": "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=62422",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "us_house_nvidia_teter_20261202",
+      "date_cst": "2026-12-02",
+      "end_date_cst": "2026-12-02",
+      "date_precision": "window_tbd",
+      "time_cst": "时间待定",
+      "region": "US",
+      "category": "regulation_trade",
+      "impact_tier": "P1",
+      "title": "美国众议院多委员会访谈英伟达总法律顾问 Tim Teter",
+      "affected_markets": [
+        "us_stock",
+        "non_us_global_satellite",
+        "hk_stock",
+        "a_share"
+      ],
+      "expected_consensus": "众议院三委员会确认英伟达总法律顾问 Tim Teter于美东 12/02 接受有逐字记录的访谈。公开公告未列开始时刻。",
+      "market_transmission": "涉及先进芯片出口管制与合规，供应链影响以委员会记录、后续法规或公司公告为准。",
+      "watch_triggers": {
+        "upside_bull": "若后续公告明确合规安排，可收窄对受影响出口范围的估计。",
+        "downside_bear": "若后续正式措施扩大限制，复核相关收入与供应链风险。"
+      },
+      "pre_event_stance": "等官方公布后再区分事件冲击与原有趋势，发布时段留意价格和成交联动。",
+      "source_url": "https://intelligence.house.gov/2026/11/17/jensen-huang-and-nvidia-agree-to-appear-before-congress/",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "cn_ratingdog_services_pmi_20261203",
+      "date_cst": "2026-12-03",
+      "end_date_cst": "2026-12-03",
+      "date_precision": "exact",
+      "time_cst": "09:45",
+      "region": "CN",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "中国 11 月民间服务业采购经理指数（PMI）",
+      "affected_markets": [
+        "a_share",
+        "hk_stock",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "标普全球（RatingDog 民间服务业 PMI）于 01:45 UTC（北京 09:45）发布 11 月中国通用服务业景气指数，检验服务业与内需就业修复节奏。",
+      "market_transmission": "影响消费、互联网平台业绩预期与国内长端国债收益率。",
+      "watch_triggers": {
+        "upside_bull": "服务业新订单与就业分项回暖，提振消费与港股互联网情绪。",
+        "downside_bear": "服务业景气转弱叠加物价低迷，强化债市防御偏好。"
+      },
+      "pre_event_stance": "维持红灯仓位上限与债盾配置，不提前押注单月分项。",
+      "source_url": "https://www.pmi.spglobal.com/Public/Release/ReleaseDates",
+      "monitor_window_min": 45
+    },
+    {
+      "event_id": "us_initial_claims_week_20261128",
+      "date_cst": "2026-12-03",
+      "end_date_cst": "2026-12-03",
+      "date_precision": "exact",
+      "time_cst": "21:30",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "美国公布截至 11 月 28 日当周首次申领失业救济人数",
+      "expected_consensus": "不填未核的市场预期；请核初值、前值修订及持续申领人数。",
+      "market_transmission": "就业边际变化经美债收益率传至美元、股票与黄金。",
+      "pre_event_stance": "仅按正式报告与修订值更新当期判断。",
+      "source_url": "https://www.newyorkfed.org/research/calendars/i-dec26.html",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "watch_triggers": {
+        "upside_bull": "若初请回落且持续申领不上升，继续核验就业韧性。",
+        "downside_bear": "若初请和持续申领同步抬升，增加查验劳动力转弱风险。"
+      },
+      "monitor_window_min": 0
+    },
+    {
+      "event_id": "us_sp_services_pmi_final_20261203",
+      "date_cst": "2026-12-03",
+      "end_date_cst": "2026-12-03",
+      "date_precision": "exact",
+      "time_cst": "22:45",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "标普全球公布美国 11 月服务业采购经理调查终值",
+      "expected_consensus": "关注新订单和投入价格。供应管理协会随后公布独立调查。",
+      "market_transmission": "服务企业活动及用工预期影响长端利率和股市行业相对表现。",
+      "pre_event_stance": "将标普全球与美国供应管理协会的覆盖样本、发布时间和修订值分开。",
+      "source_url": "https://www.pmi.spglobal.com/Public/Home/PDF/UK_Rel_Dates",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "watch_triggers": {
+        "upside_bull": "若新订单与活动同向改善，复查就业和利润假设。",
+        "downside_bear": "若成本上升而新订单走弱，核对增长和价格是否分化。"
+      },
+      "monitor_window_min": 0
+    },
+    {
+      "event_id": "us_nov_ism_services_20261203",
+      "date_cst": "2026-12-03",
+      "end_date_cst": "2026-12-03",
+      "date_precision": "exact",
+      "time_cst": "23:00",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "美国 11 月服务业采购经理指数（ISM）",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "美国供应管理协会列明 12/03 10:00 美东时间发布。",
+      "market_transmission": "服务需求、就业和价格分项有助于判断通胀粘性。",
+      "watch_triggers": {
+        "upside_bull": "若需求扩张且支付价格放缓，增长和通胀之间的冲突减轻。",
+        "downside_bear": "若需求与价格均过热，可能推高利率路径预期。"
+      },
+      "pre_event_stance": "等官方公布后再区分事件冲击与原有趋势，发布时段留意价格和成交联动。",
+      "source_url": "https://www.newyorkfed.org/research/calendars/i-dec26.html",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "us_senate_nvidia_export_control_hearing_20261203",
+      "date_cst": "2026-12-03",
+      "end_date_cst": "2026-12-03",
+      "date_precision": "exact",
+      "time_cst": "23:00",
+      "region": "US",
+      "category": "regulation_trade",
+      "impact_tier": "P0",
+      "title": "美国参议院银行委员会就人工智能与出口管制举行公开听证",
+      "affected_markets": [
+        "us_stock",
+        "non_us_global_satellite",
+        "hk_stock",
+        "a_share"
+      ],
+      "expected_consensus": "参议院银行委员会排定 12/03 10:00 美东时间（北京时间 23:00），证人为英伟达首席执行官黄仁勋。",
+      "market_transmission": "听证聚焦出口管制实施及监督，实际收入影响取决于法规、行政决定和公司公告。",
+      "watch_triggers": {
+        "upside_bull": "若听证厘清既有规则的适用范围，部分情景的不确定性可能降低。",
+        "downside_bear": "若后续文件列出新限制，核对受影响的地区、产品和营收。"
+      },
+      "pre_event_stance": "等官方公布后再区分事件冲击与原有趋势，发布时段留意价格和成交联动。",
+      "source_url": "https://www.banking.senate.gov/hearings/protecting-americas-ai-advantage-oversight-of-us-export-controls",
+      "monitor_window_min": 90
+    },
+    {
+      "event_id": "us_nov_nonfarm_payrolls_20261204",
+      "date_cst": "2026-12-04",
+      "end_date_cst": "2026-12-04",
+      "date_precision": "exact",
+      "time_cst": "21:30",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P0",
+      "title": "美国 11 月非农就业报告（新增就业、失业率与时薪增速）",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold",
+        "hk_stock"
+      ],
+      "expected_consensus": "紧接12/01–03英伟达国会闭门/公开听证、12/02黑石私募信贷5%赎回闸门与12/04英伟达10-Q 常规申报截止日之后，发布美联储12月议息前最关键就业与时薪成绩单。",
+      "market_transmission": "通过 2 年与 10 年美债收益率及美元指数（DXY，对六大货币强弱）即时重定价美联储 2027 年利率路径，同步牵动黄金第 1 与第 2 关。",
+      "watch_triggers": {
+        "upside_bull": "就业温和降温且时薪放缓带动 10 年美债回落至 4.75% 下方、实际利率逼近 2.72% 门槛。",
+        "downside_bear": "就业与薪资双超预期推升 2 年美债突破 4.90%，锁定更鹰派点阵图预期并压制股金。"
+      },
+      "pre_event_stance": "数据前美股不追高、维持 28% 防弹衣 + 62% 短债；黄金维持红灯停新仓 0%，静待官方美债曲线落定。",
+      "source_url": "https://www.bls.gov/schedule/2026/12_sched.htm",
+      "monitor_window_min": 90
+    },
+    {
+      "event_id": "hk_hsi_hstech_rebalance_20261204",
+      "date_cst": "2026-12-04",
+      "end_date_cst": "2026-12-04",
+      "date_precision": "window_tbd",
+      "time_cst": "收市后实施",
+      "region": "HK",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "title": "恒生指数系列季度调整收市后实施，12 月 7 日起生效",
+      "affected_markets": [
+        "hk_stock",
+        "a_share"
+      ],
+      "expected_consensus": "恒指维持 95 只未换样，恒科扩至 50 只，12 月 4 日收市后执行调整。12 月 7 日起按新名单生效。",
+      "market_transmission": "被动资金在 16:06 后不可撤单时段集中撮合，易令调入/调出权重股与倒挂两地上市股瞬间跳价 2%–5%。",
+      "watch_triggers": {
+        "upside_bull": "腾讯等核心权重承接顺畅、成交放大且恒指守住 22,200 支撑位。",
+        "downside_bear": "尾盘竞价剧烈抽插叠港汇靠向 7.845，引发被动套利盘放大短线回撤。"
+      },
+      "pre_event_stance": "港股严守离岸 ≤35% / 港股通 ≤25% 红线，严禁在 16:06 后下市价盲单，回避 A/H 深度倒挂港股。",
+      "source_url": "https://www.hsi.com.hk/content/dam/wpb/hsil/zh_cn/press_releases/content/20261120T174500.pdf",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "in_nse_bse_cas_effective_20261207",
+      "date_cst": "2026-12-07",
+      "end_date_cst": "2026-12-07",
+      "date_precision": "exact",
+      "time_cst": "18:00",
+      "region": "GLOBAL",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "title": "印度证券市场开始实施收盘集合竞价",
+      "affected_markets": [
+        "non_us_global_satellite"
+      ],
+      "expected_consensus": "NSE十一月修订原件列明12月7日生效。现金市场收盘集合竞价北京时间18:00开始，18:00至18:10依次计算参考价并接单，随后撮合至18:15。",
+      "market_transmission": "改变印度尾盘被动指数调仓与衍生品到期撮合结构，初期可能放大尾盘波动。",
+      "watch_triggers": {
+        "upside_bull": "新机制平稳运行，提升印度机构尾盘大单成交效率。",
+        "downside_bear": "叠加 12/04 印度央行决议冲击，尾盘流动性失衡放大指数震荡。"
+      },
+      "pre_event_stance": "印度卫星维持红灯避雷，不参与 164824 LOF 二级博弈。",
+      "source_url": "https://nsearchives.nseindia.com/web/mediaattachment/2026-11/FAQs_for_CM_and_FO_FOR_CAS_2.0_20261109152618.pdf",
+      "monitor_window_min": 45
+    },
+    {
+      "event_id": "cn_politburo_cewc_window_20261207",
+      "date_cst": "2026-12-07",
+      "end_date_cst": "2026-12-12",
+      "date_precision": "window_tbd",
+      "time_cst": "全天窗口",
+      "region": "CN",
+      "category": "top_politics",
+      "impact_tier": "P0",
+      "title": "中央政治局与中央经济工作会议观察窗口",
+      "affected_markets": [
+        "a_share",
+        "hk_stock",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "具体会议日程待官方公布。",
+      "market_transmission": "政策定调决定 2027 年上半年中国名义增长斜率、10 年国债利率中枢与 A/港核心资产盈利预期，直接左右顺周期、红利与科技风格权重。",
+      "watch_triggers": {
+        "upside_bull": "财政赤字与内需刺激超预期落地且稳地产/反内卷措施具象化，带动沪深 300 稳固并扩大 4,025 点 200 周线上方优势。",
+        "downside_bear": "政策表述偏克制低于市场博弈预期，引发会前抢跑资金兑现并令长债利率再探低位。"
+      },
+      "pre_event_stance": "不博弈小作文与会前单日情绪脉冲，以红利底仓 + 6 成债盾均衡应对，等待官方通稿落地后按纪律再评估。",
+      "source_url": "https://www.gov.cn/yaowen/",
+      "monitor_window_min": 0,
+      "status": "proposed"
+    },
+    {
+      "event_id": "hk_hksar_rmb_tenders_settlement_20261207",
+      "date_cst": "2026-12-07",
+      "end_date_cst": "2026-12-07",
+      "date_precision": "window_tbd",
+      "time_cst": "日内交收",
+      "region": "HK",
+      "category": "fiscal_policy",
+      "impact_tier": "P2",
+      "title": "香港两笔人民币机构政府债券续发交收",
+      "expected_consensus": "官方结果标示交收日，具体时刻按结算安排。",
+      "market_transmission": "一级续发交收影响参与机构资金使用，机构债与零售债分开。",
+      "pre_event_stance": "核对对应债券、币种和交收安排。",
+      "source_url": "https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/12/20261203-5/",
+      "affected_markets": [
+        "hk_stock",
+        "rates_bonds_core"
+      ],
+      "watch_triggers": {
+        "upside_bull": "按期交收后查同期限人民币机构债成交。",
+        "downside_bear": "若交收安排变更，以下一份正式通知为准。"
+      },
+      "monitor_window_min": 0
+    },
+    {
+      "event_id": "cn_safe_nov_reserves_gold_20261207",
+      "date_cst": "2026-12-07",
+      "end_date_cst": "2026-12-07",
+      "date_precision": "window_tbd",
+      "time_cst": "时间待定",
+      "region": "CN",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "国家外汇管理局计划公布11月末官方储备资产",
+      "affected_markets": [
+        "gold",
+        "rates_bonds_core",
+        "a_share"
+      ],
+      "expected_consensus": "国家外汇管理局年度计划表将12月官方储备资产发布安排在12月7日。统计对象为上月，具体时刻和公布值待原件。",
+      "market_transmission": "提供官方长期配置需求锚点，但不替代美债实际利率与利差对短线红绿灯的决定作用。",
+      "watch_triggers": {
+        "upside_bull": "央行维持稳健增持步伐，巩固黄金长期中枢托底预期。",
+        "downside_bear": "若阶段性暂停增持，可能压制国内情绪溢价，凸显严守四关纪律的必要性。"
+      },
+      "pre_event_stance": "黄金继续严格按实际利率与四关红绿灯执行，不提前押注单月储备读数。",
+      "source_url": "https://www.safe.gov.cn/safe/file/file/20260113/3eae723de19f4c27a42cf1b6d73057c0.pdf",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "us_treasury_part851_deadline_20261207",
+      "date_cst": "2026-12-07",
+      "end_date_cst": "2026-12-08",
+      "date_precision": "window_tbd",
+      "time_cst": "美东日期，时刻未列",
+      "region": "US",
+      "category": "regulation_trade",
+      "impact_tier": "P1",
+      "title": "美国财政部对外投资拟议规定公众意见截止（31 CFR Parts 850 和 851）",
+      "affected_markets": [
+        "us_stock",
+        "hk_stock",
+        "a_share"
+      ],
+      "expected_consensus": "《联邦公报》规定财政部须在美国当地 12/07 收到书面评论，未列准确时刻。拟议范围包括人工智能、半导体和量子等领域。",
+      "market_transmission": "规则收紧预期直接扰动港股科技与 A 股算力半导体风险偏好，同时通过供应链合规成本与在华营收敞口反噬美国芯片龙头估值。",
+      "watch_triggers": {
+        "upside_bull": "最终意见反馈聚焦窄口径豁免且未扩大公开二级市场交易限制，港股科技与国产算力情绪修复。",
+        "downside_bear": "规则升级覆盖更广人工智能模型或设备链条，叠加美国贸易代表署关税威胁压制中美科技双边估值。"
+      },
+      "pre_event_stance": "美股科技维持新仓 0% 防守纪律，港股严守离岸 ≤35% / 港股通 ≤25% 上限，回避高度依赖跨境并购与敏感出口题材的高波动标的。",
+      "source_url": "https://www.federalregister.gov/documents/2026/10/26/2026-21786/outbound-investment-security-program-regulations",
+      "monitor_window_min": 120
+    },
+    {
+      "event_id": "jp_q3_gdp_revised_20261208",
+      "date_cst": "2026-12-08",
+      "end_date_cst": "2026-12-08",
+      "date_precision": "exact",
+      "time_cst": "07:50",
+      "region": "JP",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "日本 2026 年三季度 GDP 二次修正值公布",
+      "affected_markets": [
+        "non_us_global_satellite",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "日本内阁府于北京时间 07:50（东京 08:50）公布三季度 GDP 二次修正值，系 12/18 日央行议息前关键增长验证。",
+      "market_transmission": "若资本开支与内需上修，将进一步加固 12/18 日本央行加息定价并抬升日债收益率、牵动日元套息仓位波动。",
+      "watch_triggers": {
+        "upside_bull": "GDP 温和修正且日元平稳运行于 157–160 区间，避免套息集中平仓冲击科技与黄金。",
+        "downside_bear": "大幅上修引发日债飙升与日元 3 日急升逾 3%，或大幅下修击穿日元 161 引发外汇干预。"
+      },
+      "pre_event_stance": "日本卫星仅平价观察折价南方东证 513800（-0.33%），绕开溢价日经 513520，严防汇股双震。",
+      "source_url": "https://www.esri.cao.go.jp/en/sna/kouhyou/kouhyou_top.html",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "jp_jgb_30year_tender_20261208",
+      "date_cst": "2026-12-08",
+      "end_date_cst": "2026-12-08",
+      "date_precision": "exact",
+      "time_cst": "11:35",
+      "region": "JP",
+      "category": "liquidity_treasury",
+      "impact_tier": "P1",
+      "title": "日本财务省公布 30 年期国债竞争性招标结果",
+      "expected_consensus": "已列结果时间为日文公布计划；英文网页可能迟到。",
+      "market_transmission": "超长日债定价影响日元利率曲线与亚洲出口企业估值。",
+      "pre_event_stance": "将竞争性中标与二级报价分别记录。",
+      "source_url": "https://www.mof.go.jp/english/public_relations/weekly_schedule/index.htm",
+      "affected_markets": [
+        "non_us_global_satellite",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "watch_triggers": {
+        "upside_bull": "若投标需求改善，核对是否反映在超长日债二级价格。",
+        "downside_bear": "若尾部利率走高，核对变化是否传导至日元和风险偏好。"
+      },
+      "monitor_window_min": 0
+    },
+    {
+      "event_id": "us_bls_q3_productivity_revised_20261208",
+      "date_cst": "2026-12-08",
+      "end_date_cst": "2026-12-08",
+      "date_precision": "exact",
+      "time_cst": "21:30",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "美国第三季度生产率和劳动成本修订",
+      "expected_consensus": "以劳工统计局修订后的生产率、产出和单位劳动成本分别比较。",
+      "market_transmission": "单位劳动成本变化影响企业利润率和政策对价格压力的判断。",
+      "pre_event_stance": "核对修订来自产出变化还是用工变化，单项修订不能推断整季趋势。",
+      "source_url": "https://www.bls.gov/schedule/2026/12_sched.htm",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "watch_triggers": {
+        "upside_bull": "若生产率提高而单位劳动成本放缓，复盘盈利假设。",
+        "downside_bear": "若劳动成本上修而产出走弱，核对成本压力和销售转化。"
+      },
+      "monitor_window_min": 0
+    },
+    {
+      "event_id": "cn_gacc_nov_trade_flash_20261208",
+      "date_cst": "2026-12-08",
+      "end_date_cst": "2026-12-08",
+      "date_precision": "window_tbd",
+      "time_cst": "时间待定",
+      "region": "CN",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "中国海关总署11月进出口月度快报观察窗口",
+      "affected_markets": [
+        "a_share",
+        "hk_stock",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "海关总署2025年第240号公告的发布表列12月8日发布11月进出口快讯，12月18日发明细，未载明快讯的发布时间。",
+      "market_transmission": "检验美国关税威胁下的外贸韧性与贸易顺差，直接牵动人民币汇率与出口链板块。",
+      "watch_triggers": {
+        "upside_bull": "机电与芯片出口延续高增，稳住人民币汇率与制造业盈利预期。",
+        "downside_bear": "外需走弱加速资金回流内需红利与国债防线。"
+      },
+      "pre_event_stance": "出口链与科技严守上限，关注政策会议窗口与关税进展。",
+      "source_url": "https://www.mofcom.gov.cn/zcfb/zgdwjjmywg/art/2026/art_f1be0183462142a28dbd9fd727220e3e.html",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "cn_nov_cpi_ppi_credit_20261209",
+      "date_cst": "2026-12-09",
+      "end_date_cst": "2026-12-09",
+      "date_precision": "exact",
+      "time_cst": "09:30",
+      "region": "CN",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "中国 11 月居民消费与工业品价格指数（CPI/PPI）",
+      "affected_markets": [
+        "a_share",
+        "rates_bonds_core",
+        "hk_stock"
+      ],
+      "expected_consensus": "国家统计局定于 12 月 9 日 09:30 公布 11 月居民消费价格指数和工业生产者价格指数。",
+      "market_transmission": "验证上游资源涨价向中下游盈利传导与内需通缩修复节奏，牵动中债 10 年/30 年久期波动及消费/上游周期板块分化。",
+      "watch_triggers": {
+        "upside_bull": "核心消费通胀温和回升且企业中长期贷款改善，强化盈利修复与股市基本面支撑。",
+        "downside_bear": "消费价格走弱叠信贷不及预期，压制顺周期反弹并驱动资金回流短融与国债。"
+      },
+      "pre_event_stance": "境内债市守短融与中短国债护本、30 年超长债控仓防股市吸金波动；A 股不押注单月数据方向。",
+      "source_url": "https://www.stats.gov.cn/xxgk/sjfb/fbrcb/202512/t20251224_1962137.html",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "cn_mof_hk_cgb_9b_20261209",
+      "date_cst": "2026-12-09",
+      "end_date_cst": "2026-12-09",
+      "date_precision": "window_tbd",
+      "time_cst": "09:30–10:30 招标",
+      "region": "HK",
+      "category": "liquidity_treasury",
+      "impact_tier": "P1",
+      "title": "财政部在香港发行 2026 年第六期 90 亿元人民币国债",
+      "affected_markets": [
+        "hk_stock",
+        "rates_bonds_core",
+        "a_share"
+      ],
+      "expected_consensus": "财政部在港人民币国债竞争性续发共 90 亿元。2028、2029、2031、2041 年到期券分别续发 30 亿、30 亿、20 亿、10 亿元，12 月 11 日交收；中标价与收益率届时公布。",
+      "market_transmission": "同为人民币国债，不同剩余期限在香港的招标定价各异。分别观察中标收益率、认购倍数和二级市场。",
+      "watch_triggers": {
+        "upside_bull": "海外主权与机构认购倍数强劲，巩固人民币资产国际配置需求。",
+        "downside_bear": "若离岸拆息短暂收紧，关注对港股南向换汇情绪的微小扰动。"
+      },
+      "pre_event_stance": "冻结已有披露的招标时间和票息，结果另查，机构招标与个人二级交易分开。",
+      "source_url": "https://www.hkma.gov.hk/media/eng/doc/key-information/press-release/2026/20261203e3a1.pdf",
+      "monitor_window_min": 45
+    },
+    {
+      "event_id": "us_fomc_dec_decision_sep_20261210",
+      "date_cst": "2026-12-10",
+      "end_date_cst": "2026-12-10",
+      "date_precision": "exact",
+      "time_cst": "03:00",
+      "region": "US",
+      "category": "central_bank",
+      "impact_tier": "P0",
+      "title": "美联储 12 月议息决议（FOMC）、经济预测点阵图（SEP）与主席发布会",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold",
+        "hk_stock",
+        "a_share",
+        "non_us_global_satellite"
+      ],
+      "expected_consensus": "全球四大央行 10 天密集议息首枪，利率决议尚未公布；核心焦点在 12 月决议本身、2027 年利率点阵图终值与主席 03:30 发布会鹰鸽基调。",
+      "market_transmission": "直接定锚 2 年/10 年美债、真实利率与港美利差，是美股估值承压与黄金前两关（真实利息与加息利差）能否松动的头号变盘窗。",
+      "watch_triggers": {
+        "upside_bull": "议息靴子落地且点阵图未进一步上修，推动 2 年美债回落、10 年实际利率跌破 2.72% 打开跨年喘息窗。",
+        "downside_bear": "声明与发布会释放 2027 续收紧鹰派信号，推升 10 年美债破 5.0%、压迫港汇逼近 7.85 并砸盘金股。"
+      },
+      "pre_event_stance": "议息前全市场严守红灯防守上限，黄金保持红灯停新仓 0%、绝不提前抢跑，等 03:30 发布会与次日美债官曲确认。",
+      "source_url": "https://www.federalreserve.gov/newsevents/2026-december.htm",
+      "monitor_window_min": 120
+    },
+    {
+      "event_id": "us_avgo_fy26_q4_call_20261210",
+      "date_cst": "2026-12-10",
+      "end_date_cst": "2026-12-10",
+      "date_precision": "exact",
+      "time_cst": "06:00",
+      "region": "US",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "title": "博通第四季度和 2026 财年业绩电话会议",
+      "expected_consensus": "发行人计划美东 12 月 9 日盘后发业绩，电话会的北京时间为 12 月 10 日 06:00。",
+      "market_transmission": "关键客户的定制加速器订单、网络设备和软件续约影响芯片股与企业软件预期。",
+      "pre_event_stance": "使用发行人原稿的业务分项、现金和指引，随后核对定价反应。",
+      "source_url": "https://investors.broadcom.com/news-releases/news-release-details/broadcom-inc-announce-fourth-quarter-and-fiscal-year-2026",
+      "affected_markets": [
+        "us_stock",
+        "hk_stock"
+      ],
+      "watch_triggers": {
+        "upside_bull": "若指引改善并与分项现金兑现一致，再看供应链订单。",
+        "downside_bear": "若分项兑现落后于总体收入，核对指引假设和成本变化。"
+      },
+      "monitor_window_min": 0
+    },
+    {
+      "event_id": "us_nov_cpi_inflation_20261210",
+      "date_cst": "2026-12-10",
+      "end_date_cst": "2026-12-10",
+      "date_precision": "exact",
+      "time_cst": "21:30",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P0",
+      "title": "美国 11 月消费者物价指数和实际工资",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "美联储 12 月议息落地后当晚（北京时间 12 月 10 日 21:30）公布，重点核验高油价与关税预期是否推高商品与核心服务通胀环比增速。",
+      "market_transmission": "若通胀读数与议息表态发生背离，将引发美债盈亏平衡通胀率与实际利率二次剧烈重定价，直接冲击长久期成长股与贵金属。",
+      "watch_triggers": {
+        "upside_bull": "核心环比回落至 0.2% 及以下，缓解二次通胀担忧并压低 10 年美债收益率。",
+        "downside_bear": "核心环比冲至 0.4% 及以上，引发滞胀定价并冲击标普 7,050 与黄金 3,526 警戒线。"
+      },
+      "pre_event_stance": "紧接议息后的二次冲击窗不加仓长久期美债与高估科技，继续以超短美债吃息缓冲，黄金维持红灯停新仓 0%。",
+      "source_url": "https://www.bls.gov/schedule/2026/12_sched.htm",
+      "monitor_window_min": 90
+    },
+    {
+      "event_id": "hk_hsi_biotech_rebalance_20261211",
+      "date_cst": "2026-12-11",
+      "end_date_cst": "2026-12-11",
+      "date_precision": "window_tbd",
+      "time_cst": "收市后实施",
+      "region": "HK",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "title": "恒生生物科技指数季度调整收市后实施，12 月 14 日起生效",
+      "expected_consensus": "恒生指数公司将生物科技列第二组实施，其余主要第一组指数较早调整。",
+      "market_transmission": "跟踪生物科技指数的基金调整持仓，个股流动性压力与临近成交有关。",
+      "pre_event_stance": "先核所属指数和日期，再区分资金换仓及公司公告。",
+      "source_url": "https://www.hsi.com.hk/content/dam/wpb/hsil/zh_cn/press_releases/content/20261120T174500.pdf",
+      "affected_markets": [
+        "hk_stock"
+      ],
+      "watch_triggers": {
+        "upside_bull": "若调整执行顺畅，观察连续两日成交和折溢价。",
+        "downside_bear": "若收盘换仓冲击较大，等正式收盘与净值，再区分价量变化。"
+      },
+      "monitor_window_min": 0
+    },
+    {
+      "event_id": "us_govt_shutdown_deadline_20261212",
+      "date_cst": "2026-12-12",
+      "end_date_cst": "2026-12-12",
+      "date_precision": "exact",
+      "time_cst": "12:59",
+      "region": "US",
+      "category": "fiscal_policy",
+      "impact_tier": "P0",
+      "title": "美国联邦政府临时拨款法案到期死线（防政府停摆风险）",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "紧接美联储 12 月议息与 11 月通胀数据之后，美国国会须在美东 12 月 11 日午夜（北京时间 12 月 12 日 13:00）前通过新临时拨款法案，否则部分联邦机构将面临停摆及官方经济数据延迟发布风险。",
+      "market_transmission": "财政僵局与信用评级担忧放大 10 年期美债期限溢价、美元指数（DXY，对六大货币强弱）短线震荡及风险资产避险情绪，同时扰动后续官方宏观数据发布节奏。",
+      "watch_triggers": {
+        "upside_bull": "美国两党如期达成临时拨款延期协议避免停摆，10 年美债期限溢价回落并缓和美股短线抛压。",
+        "downside_bear": "拨款谈判破裂触发联邦停摆叠加主权信用预警，推升波动率并压制长久期美债与高估科技股。"
+      },
+      "pre_event_stance": "美股严守 28% 防弹衣 + 62% 超短美债吃息护本，不赌短线政治博弈反弹；黄金维持红灯停新仓 0%，严禁借停摆避险情绪提前抢跑。",
+      "source_url": "https://www.govinfo.gov/content/pkg/PLAW-119publ103/html/PLAW-119publ103.htm",
+      "monitor_window_min": 120
+    },
+    {
+      "event_id": "jp_boj_tankan_q4_20261214",
+      "date_cst": "2026-12-14",
+      "end_date_cst": "2026-12-14",
+      "date_precision": "exact",
+      "time_cst": "07:50",
+      "region": "JP",
+      "category": "central_bank",
+      "impact_tier": "P1",
+      "title": "日本央行四季度（12 月）短观企业景气调查公布",
+      "affected_markets": [
+        "non_us_global_satellite",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "12/17–18 日央行议息前最后一项核心企业景气、资本开支与通胀预期官方调查。",
+      "market_transmission": "大型制造业景气指数与企业物价预期直接锁定 12/18 加息 25 基点节奏及 2027 年进一步紧缩路径。",
+      "watch_triggers": {
+        "upside_bull": "企业景气稳健且通胀预期可控，支撑东证价值股并缓解日元单边急贬压力。",
+        "downside_bear": "通胀预期显著跳升迫使市场计入连续加息，引发全球套息去杠杆与风险资产承压。"
+      },
+      "pre_event_stance": "维持日本卫星黄灯轻仓观察，不加杠杆押注央行单日决议。",
+      "source_url": "https://www.boj.or.jp/en/about/calendar/index.htm",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "global_opec_momr_dec_20261214",
+      "date_cst": "2026-12-14",
+      "end_date_cst": "2026-12-14",
+      "date_precision": "exact",
+      "time_cst": "19:00",
+      "region": "GLOBAL",
+      "category": "geopolitics_energy",
+      "impact_tier": "P1",
+      "title": "欧佩克（OPEC）发布 12 月石油市场月报",
+      "affected_markets": [
+        "gold",
+        "us_stock",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "11/29 部长会已顺延 2027 产能评估至 2027-06-06，12 月月报更新霍尔木兹扰动下的全球供需平衡表。",
+      "market_transmission": "若供需缺口扩大推动布伦特原油突破 100 美元，将抬升美债通胀预期并继续锁死黄金与美股利率红灯。",
+      "watch_triggers": {
+        "upside_bull": "原油供给预期改善压低布油回落至 85–90 美元区间，缓解美债五厘压力。",
+        "downside_bear": "供需缺口走阔助推布油突破 100 美元，强化欧美央行鹰派路径。"
+      },
+      "pre_event_stance": "美股能源底座保留防弹衣配置，境内严避停申高溢价原油 LOF（501018/160723），黄金严守红灯新仓 0%。",
+      "source_url": "https://www.opec.org/opec_web/en/publications/338.htm",
+      "monitor_window_min": 90
+    },
+    {
+      "event_id": "cn_nbs_property_prices_20261215",
+      "date_cst": "2026-12-15",
+      "end_date_cst": "2026-12-15",
+      "date_precision": "exact",
+      "time_cst": "09:30",
+      "region": "CN",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "中国 11 月商品住宅销售价格指数",
+      "affected_markets": [
+        "a_share",
+        "hk_stock",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "国家统计局预告 12 月 15 日 09:30 公布商品住宅销售价格指数月度报告。",
+      "market_transmission": "房价与同比、环比变化可辅助判断房地产需求。与销售额、成交量及融资数据一起观察。",
+      "watch_triggers": {
+        "upside_bull": "多个城市价格环比改善时，再核对成交量是否同步回升。",
+        "downside_bear": "环比走弱城市范围扩大时，关注地产信用和按揭需求变化。"
+      },
+      "pre_event_stance": "区分新房和二手房，按城市变化核对全国性结论。",
+      "source_url": "https://www.stats.gov.cn/fbyg/202602/t20260211_1962590.html",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "cn_nov_activity_trio_20261215",
+      "date_cst": "2026-12-15",
+      "end_date_cst": "2026-12-15",
+      "date_precision": "exact",
+      "time_cst": "10:00",
+      "region": "CN",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "中国 11 月工业增加值、社零消费与固定资产投资三驾马车数据",
+      "affected_markets": [
+        "a_share",
+        "hk_stock",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "国家统计局年度日程列明 12 月 15 日 10:00 公布工业生产、固定资产投资和社会消费品零售等月度数据。",
+      "market_transmission": "决定年末 A 股与港股盈利预期修正方向，并影响中债 10 年期国债收益率在 1.60% 附近的波段震荡。",
+      "watch_triggers": {
+        "upside_bull": "社零消费与工业产出双双好于预期，验证内需接力并支撑消费蓝筹与恒指估值修复。",
+        "downside_bear": "投资与消费读数转弱，强化市场对年末稳增长政策加快落地的博弈并利好短中久期利率债。"
+      },
+      "pre_event_stance": "围绕红利蓝筹与短中久期债盾均衡布局，不因单月宏观分项波动追涨杀跌。",
+      "source_url": "https://www.stats.gov.cn/xxgk/sjfb/fbrcb/202512/t20251224_1962137.html",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "us_nov_ppi_20261215",
+      "date_cst": "2026-12-15",
+      "end_date_cst": "2026-12-15",
+      "date_precision": "exact",
+      "time_cst": "21:30",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "美国 11 月生产者价格指数（PPI）",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "美国劳工统计局日程列明美东 12/15 08:30（北京时间 21:30）公布 11 月 PPI，用于交叉核验上游能源与服务成本向 11 月核心 PCE 的传导。",
+      "market_transmission": "直接影响市场对 12/23 核心 PCE 的预估模型，牵动长端美债与利率敏感资产。",
+      "watch_triggers": {
+        "upside_bull": "核心服务与医疗分项温和，缓和二次通胀担忧。",
+        "downside_bear": "上游与服务分项超预期上行，强化高息持续时间预期。"
+      },
+      "pre_event_stance": "结合 12/10 CPI 共同评估 11 月核心 PCE，不据单月分项提前押注利率转向。",
+      "source_url": "https://www.bls.gov/schedule/2026/12_sched.htm",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "us_nov_retail_sales_20261216",
+      "date_cst": "2026-12-16",
+      "end_date_cst": "2026-12-16",
+      "date_precision": "exact",
+      "time_cst": "21:30",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "美国 11 月官方零售销售月报",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "美国商务部普查局 2026 固定日程排定美东 12/16 08:30（北京时间 21:30）公布，全面检验感恩节与黑五全渠道线下+线上消费成色。",
+      "market_transmission": "修正市场对美国四季度居民消费韧性与经济软着陆概率的定价，同步牵动美债与零售消费股。",
+      "watch_triggers": {
+        "upside_bull": "控制组零售温和稳健，支撑企业盈利且不引发过热加息恐慌。",
+        "downside_bear": "消费明显走弱叠高信用利差，放大盈利下修与衰退担忧。"
+      },
+      "pre_event_stance": "将黑五线上单一观测与官方全口径零售分开评估，坚守美股防弹衣与超短美债纪律。",
+      "source_url": "https://www.census.gov/economic-indicators/calendar-listview-2026.html",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "uk_boe_dec_decision_20261217",
+      "date_cst": "2026-12-17",
+      "end_date_cst": "2026-12-17",
+      "date_precision": "exact",
+      "time_cst": "20:00",
+      "region": "UK",
+      "category": "central_bank",
+      "impact_tier": "P1",
+      "title": "英国央行 12 月利率决议和纪要",
+      "affected_markets": [
+        "non_us_global_satellite",
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "英国央行确认 12/17 发布利率决议和纪要。按官方规则于伦敦 12:00（北京时间 20:00）公布。",
+      "market_transmission": "对工资及服务通胀的判断会影响英镑、英国国债与英股。",
+      "watch_triggers": {
+        "upside_bull": "若纪要显示服务业通胀缓和，英债风险溢价可能回落。",
+        "downside_bear": "若更多委员支持进一步收紧，关注英镑与长端利率重定价。"
+      },
+      "pre_event_stance": "等官方公布后再区分事件冲击与原有趋势，发布时段留意价格和成交联动。",
+      "source_url": "https://www.bankofengland.co.uk/monetary-policy",
+      "monitor_window_min": 90
+    },
+    {
+      "event_id": "eu_ecb_dec_decision_20261217",
+      "date_cst": "2026-12-17",
+      "end_date_cst": "2026-12-17",
+      "date_precision": "exact",
+      "time_cst": "21:15",
+      "region": "EU",
+      "category": "central_bank",
+      "impact_tier": "P1",
+      "title": "欧洲央行 12 月利率决议与记者会",
+      "affected_markets": [
+        "non_us_global_satellite",
+        "rates_bonds_core",
+        "gold",
+        "us_stock"
+      ],
+      "expected_consensus": "欧洲央行 12/16 至 12/17 开会。按官方发布规则，12/17 法兰克福 14:15（北京时间 21:15）发决议，14:45（北京时间 21:45）举行记者会。",
+      "market_transmission": "欧洲央行的通胀和增长判断直接影响欧元、欧债曲线及法德国债利差。",
+      "watch_triggers": {
+        "upside_bull": "若对后续利率指引比市场预期温和，欧洲长债压力可能缓解。",
+        "downside_bear": "若指引比市场预期更紧，长端利率与风险资产估值可能同时承压。"
+      },
+      "pre_event_stance": "欧洲卫星仓严控溢价（核清盘中参考净值，溢价超 2% 绝不追买），优选直投低费德股标的观察；黄金维持红灯停新仓 0%。",
+      "source_url": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html",
+      "monitor_window_min": 90
+    },
+    {
+      "event_id": "us_bls_nov_import_export_prices_20261217",
+      "date_cst": "2026-12-17",
+      "end_date_cst": "2026-12-17",
+      "date_precision": "exact",
+      "time_cst": "21:30",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P2",
+      "title": "美国 11 月进口与出口价格数据",
+      "expected_consensus": "对照官方修订和分项，出口与进口价格分别处理。",
+      "market_transmission": "贸易价格经商品成本、汇率和通胀预期影响行业。",
+      "pre_event_stance": "接入新资料前核对报告月份、汇率和费税变动。",
+      "source_url": "https://www.bls.gov/schedule/2026/12_sched.htm",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "watch_triggers": {
+        "upside_bull": "若进口成本回落，再按消费和中间投入分解。",
+        "downside_bear": "若中间投入成本抬升，核对商品分项和企业定价。"
+      },
+      "monitor_window_min": 0
+    },
+    {
+      "event_id": "hk_hkma_retail_4286_coupon_payment_20261217",
+      "date_cst": "2026-12-17",
+      "end_date_cst": "2026-12-17",
+      "date_precision": "window_tbd",
+      "time_cst": "日内付息",
+      "region": "HK",
+      "category": "liquidity_treasury",
+      "impact_tier": "P2",
+      "title": "香港零售基建债 4286 计划支付第四期利息",
+      "expected_consensus": "金管局公布该次付息适用年利率 3.50%。",
+      "market_transmission": "既有持有人按条款收息，债券价格和再投资条件随市场变化。",
+      "pre_event_stance": "核对结算账户、应付金额和实际到账日。",
+      "source_url": "https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/12/20261203-6/",
+      "affected_markets": [
+        "hk_stock",
+        "rates_bonds_core"
+      ],
+      "watch_triggers": {
+        "upside_bull": "若如期支付，核对扣费用后的实际到账。",
+        "downside_bear": "若遇公告变更，按金管局正式说明重新对账。"
+      },
+      "monitor_window_min": 0
+    },
+    {
+      "event_id": "jp_boj_governor_press_conference_20261218",
+      "date_cst": "2026-12-18",
+      "end_date_cst": "2026-12-18",
+      "date_precision": "exact",
+      "time_cst": "14:30",
+      "region": "JP",
+      "category": "central_bank",
+      "impact_tier": "P1",
+      "title": "日本银行总裁 12 月议息记者会",
+      "affected_markets": [
+        "non_us_global_satellite",
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "日本银行日文公告列明预定于 12/18 日本时间 15:30（北京时间 14:30）直播。",
+      "market_transmission": "总裁对后续加息路径和通胀的解释可使日元、日债偏离决议后的第一反应。",
+      "watch_triggers": {
+        "upside_bull": "若前瞻指引温和且日元趋稳，套息去杠杆压力可能缓和。",
+        "downside_bear": "若指引偏鹰且日元快速走强，复核海外科技与日股反应。"
+      },
+      "pre_event_stance": "等官方公布后再区分事件冲击与原有趋势，发布时段留意价格和成交联动。",
+      "source_url": "https://www.boj.or.jp/about/calendar/",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "jp_boj_dec_decision_20261218",
+      "date_cst": "2026-12-18",
+      "end_date_cst": "2026-12-18",
+      "date_precision": "window_tbd",
+      "time_cst": "时间待定",
+      "region": "JP",
+      "category": "central_bank",
+      "impact_tier": "P0",
+      "title": "日本银行 12 月货币政策决议",
+      "affected_markets": [
+        "non_us_global_satellite",
+        "us_stock",
+        "hk_stock",
+        "gold",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "日本银行确认 12/17–18 开会。11/27 更新的官网日程将 12/18 货币政策声明的公布时间列为待定。",
+      "market_transmission": "政策意外可能使日债与日元急变，并通过套息交易影响海外科技股与大宗商品。",
+      "watch_triggers": {
+        "upside_bull": "若决议符合预期且日元有序变动，套息头寸被动减仓压力可能较小。",
+        "downside_bear": "若决议超预期偏鹰且日元短时急升，观察是否引发跨市场去杠杆。"
+      },
+      "pre_event_stance": "日本卫星仓避开高溢价日经基金，仅平价观察东证低费工具并防股汇双杀；全球权益严守红灯仓位上限应对四巫日与套息共振。",
+      "source_url": "https://www.boj.or.jp/en/about/calendar/",
+      "monitor_window_min": 120
+    },
+    {
+      "event_id": "cn_dec_lpr_fixing_20261221",
+      "date_cst": "2026-12-21",
+      "end_date_cst": "2026-12-21",
+      "date_precision": "exact",
+      "time_cst": "09:00",
+      "region": "CN",
+      "category": "central_bank",
+      "impact_tier": "P1",
+      "title": "中国 12 月贷款市场报价利率（LPR）公布",
+      "affected_markets": [
+        "a_share",
+        "rates_bonds_core",
+        "hk_stock"
+      ],
+      "expected_consensus": "12 月 20 日逢周日顺延至 21 日周一 09:00 公布 1 年期与 5 年期以上报价，重点观测美联储等四大央行议息落地后国内利率工具空间。",
+      "market_transmission": "影响银行净息差预期、按揭重定价及地产与高息红利板块估值，同步牵动境内中短债与长期国债利差。",
+      "watch_triggers": {
+        "upside_bull": "报价平稳兼顾银行息差或配合存款降息同步调降，稳住国有大行与中证红利高息吸引力。",
+        "downside_bear": "单边超预期非对称下调压制银行盈利，引发金融权重承压拖累大盘。"
+      },
+      "pre_event_stance": "境内资产延续股债均衡，闲钱与债盾依托短融及中短国债稳守，关注重定价窗口前后银行股息率变化。",
+      "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125440/index.html",
+      "monitor_window_min": 45
+    },
+    {
+      "event_id": "cn_hk_ftse_china_q4_effective_20261221",
+      "date_cst": "2026-12-21",
+      "end_date_cst": "2026-12-21",
+      "date_precision": "window_tbd",
+      "time_cst": "开盘生效",
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "title": "富时中国指数系列季度调整开盘生效",
+      "expected_consensus": "富时中国 A50 调入八只，富时中国 50 调入两只。",
+      "market_transmission": "不同基准的跟踪基金执行换仓，影响个股供需与盘口价格。",
+      "pre_event_stance": "先核对应指数成分和跟踪基金，再核实际成交。",
+      "source_url": "https://www.lseg.com/en/media-centre/press-releases/ftse-russell/2026/ftse-china-index-series-quarterly-review-q4-2026",
+      "affected_markets": [
+        "a_share",
+        "hk_stock",
+        "non_us_global_satellite"
+      ],
+      "watch_triggers": {
+        "upside_bull": "若调入标的成交放大且公司有同期基本面披露，分开记录两类因素。",
+        "downside_bear": "若调整前后只出现短时冲击，待真实权重和后续成交确认。"
+      },
+      "monitor_window_min": 0
+    },
+    {
+      "event_id": "us_nov_pce_20261223",
+      "date_cst": "2026-12-23",
+      "end_date_cst": "2026-12-23",
+      "date_precision": "exact",
+      "time_cst": "21:30",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "title": "美国 11 月个人消费支出核心物价指数（核心 PCE）",
+      "affected_markets": [
+        "us_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "expected_consensus": "四大央行 12 月议息落地后与圣诞半日市前夕公布美联储最青睐通胀指标（10 月前值环比 +0.3%、同比 +3.3%），决定跨年利率预期与明年 1 月商品指数年度权重再平衡窗前的风险情绪。",
+      "market_transmission": "若 11 月核心通胀回落至 0.2% 及以下，将助推 10 年实际利率回落并打开年末跨年窗口；若维持粘性则延长高息压制。",
+      "watch_triggers": {
+        "upside_bull": "核心环比降至 0.2% 以下带动实际利率下破 2.72%，配合节后清淡盘开启跨年修复。",
+        "downside_bear": "核心环比反弹至 0.4% 及以上，迫使圣诞薄量盘面再度重估 2027 年利率顶部。"
+      },
+      "pre_event_stance": "待 12/18 四大央行议息全部落地后再依官方美债曲线重评灯号，切忌圣诞薄盘前提前抢跑。",
+      "source_url": "https://www.bea.gov/news/2026/personal-income-and-outlays-october-2026",
+      "monitor_window_min": 90
+    },
+    {
+      "event_id": "hk_global_christmas_holiday_20261225",
+      "date_cst": "2026-12-24",
+      "end_date_cst": "2026-12-25",
+      "date_precision": "window_tbd",
+      "time_cst": "各市场分时",
+      "region": "HK",
+      "category": "holiday_schedule",
+      "impact_tier": "P2",
+      "title": "欧美与港股圣诞休市窗口（港股通、美股与欧股跨市场休市安排）",
+      "affected_markets": [
+        "hk_stock",
+        "us_stock",
+        "non_us_global_satellite",
+        "gold"
+      ],
+      "expected_consensus": "各市场分时安排：12 月 24 日港股半日市（12:00 结束持续交易，适用证券收市竞价时段 12:08–12:10）；纽交所与纳斯达克美东 12 月 24 日 13:00 提早收盘（对应北京时间 12 月 25 日 02:00，美债建议北京时间 12 月 25 日 03:00 早收）；12 月 25 日港股、港股通、美股、欧股与国际期金全天休市，中国 A 股正常开市（12 月 28 日周一港股正常复市）。",
+      "market_transmission": "外盘休市叠欧美税损抛售进入尾声，离岸与商品电子盘流动性骤降，境内跨境基金因一级申赎暂停易出现二级市场溢价失真。",
+      "watch_triggers": {
+        "upside_bull": "四大央行议息逆风全部落地且跨年抛压减轻，为年末观察四步红绿灯右侧信号创造平稳环境。",
+        "downside_bear": "外盘休市期间境内散户情绪孤立炒作跨境基金或黄金基金，引发节后复市溢价回撤。"
+      },
+      "pre_event_stance": "切忌把外盘休市期间的国内孤立波动外推为全球趋势，严避高溢价跨境基金，黄金继续静待四关全部通过后再评估。",
+      "source_url": "https://www.hkex.com.hk/Services/Trading-hours-and-Severe-Weather-Arrangements/Trading-Hours/Securities-Market?sc_lang=en",
+      "monitor_window_min": 0
+    },
+    {
+      "event_id": "hk_hkex_yearend_halfday_20261231",
+      "date_cst": "2026-12-31",
+      "end_date_cst": "2026-12-31",
+      "date_precision": "window_tbd",
+      "time_cst": "上午交易，下午休市",
+      "region": "HK",
+      "category": "holiday_schedule",
+      "impact_tier": "P1",
+      "title": "港交所年末仅开上午市，香港证券市场当日不交收",
+      "expected_consensus": "结算通告列明当日没有午市交易且为非交收日。",
+      "market_transmission": "半日交易减少连续交易时段，成交与可提资金时钟分离。",
+      "pre_event_stance": "查券商公布的当日结算和可转出日期。",
+      "source_url": "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/HKSCC/2026/cc_HKSCC_CLR_047_2026.pdf",
+      "affected_markets": [
+        "hk_stock",
+        "rates_bonds_core"
+      ],
+      "watch_triggers": {
+        "upside_bull": "若确需安排现金，核对券商交收日前的可用余额。",
+        "downside_bear": "若成交稀疏，比较相同半日时段的成交和价差。"
+      },
+      "monitor_window_min": 0
+    }
+  ]
+}

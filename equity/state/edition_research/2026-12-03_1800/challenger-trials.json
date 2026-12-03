@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-03_1800",
+  "step": "challenger-trials",
+  "attempts": [
+    {
+      "started_at": "2026-12-03T21:53:41+08:00",
+      "finished_at": "2026-12-03T21:53:42+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_challenger_trials.py",
+        "refresh"
+      ],
+      "output_sha256": "eaa28376d7b65405baf97995f5d578a3c59dac6c27bc2e9b4cbc7e95ae16d1f1",
+      "summary": "事前登记 4286 项，已结算 814 项，到期缺数或口径变化 4 项。"
+    }
+  ]
+}

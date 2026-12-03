@@ -1,0 +1,2489 @@
+{
+  "schema": 1,
+  "goal": "2026-12-03",
+  "captured_at": "2026-12-03T21:01:15.190950+08:00",
+  "last_document_review_sha256": "74128bd91cea6012e443b2a82a47877e7913bf9042ad2ef93126466e04922208",
+  "fx": {
+    "source_url": "https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/fx/ccpr-notice2026-12-03.json",
+    "page_url": "https://www.chinamoney.com.cn/chinese/ccprnoticecontent/index.html?searchDate=2026-12-03",
+    "source_sha256": "ae28def9a428aa3d3c394db8a1b846bd41eee82028de9955533579ad22cafd7a",
+    "date": "2026-12-03",
+    "observed_at": "2026-12-03T09:15:00+08:00",
+    "retrieved_at": "2026-12-03T10:15:33+08:00",
+    "source_excerpt": "1美元对人民币6.7052元，1港元对人民币0.85583元",
+    "cny_per_usd": "6.7052",
+    "cny_per_hkd": "0.85583"
+  },
+  "rows": [
+    {
+      "key": "hk-stock:00005.HK",
+      "name": "汇丰控股",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0005.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "729f0eacf8c1d964fe56f2e91448bafc5b27423fc014059c6598d1d2f574106e",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0225/2026022500111.pdf",
+      "filed": "2026-02-25",
+      "filing_time": "2026-02-25T12:00:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=5&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "7c6aa1c7496c3382dc899391be4ced150afb0738517a71eeb0629bb5b6b3319a",
+      "title": "2025 results",
+      "page": 4,
+      "quote": "Diluted earnings per share ($) 1.20 1.24 1.14",
+      "reported_number": "1.20",
+      "unit": "USD",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=5&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=5&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:02388.HK",
+      "name": "中银香港",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/2388.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "1a70555efb15d8c4c26bb92e7e0e7d4e32b3a1f6451bd885d7f62d13f66fd173",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0330/2026033000462.pdf",
+      "filed": "2026-03-30",
+      "filing_time": "2026-03-30T16:30:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=4551&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "acd64eaac8232a9a59a26d4af4d244e1dd4da5781508a5fb19817576a959d817",
+      "title": "2025 Annual Results Announcement",
+      "page": 133,
+      "quote": "Basic and diluted 19 3.7947 3.6162",
+      "reported_number": "3.7947",
+      "unit": "HKD",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=4551&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=4551&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:01299.HK",
+      "name": "友邦保险",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/1299.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "2751d01f264c823eab3f85a68a4ccbe9249af57e5d184892b433b69799741915",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0319/2026031900001.pdf",
+      "filed": "2026-03-19",
+      "filing_time": "2026-03-19T06:00:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=54299&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "b385e5c09b97221cda9e63af2045125f9bd6bfa7aeea724da31dc33c1718bc47",
+      "title": "Annual Results for the year ended 31 December 2025",
+      "page": 34,
+      "quote": "Diluted earnings per share (US cents)(1) 59.01 61.74 (5)% (4)%",
+      "reported_number": "59.01",
+      "unit": "USc",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=54299&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=54299&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:00002.HK",
+      "name": "中电控股",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0002.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "3eb76a8920e7cce299ef1d0bf694bf4b1385622f2d5f5b655d8817968016ddaa",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0226/2026022600152.pdf",
+      "filed": "2026-02-26",
+      "filing_time": "2026-02-26T12:04:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=2&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "ebd6b955b0dac8df00b9ef19cbb9f52e0832f09f693e480d837a28a13a343393",
+      "title": "Announcement of Annual Results from 1 January 2025 to 31 December 2025, Dividend Declaration and Closure of Books",
+      "page": 23,
+      "quote": "Earnings per share, basic and diluted 9 HK$4.14 HK$4.65",
+      "reported_number": "4.14",
+      "unit": "HKD",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=2&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=2&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:01038.HK",
+      "name": "长江基建",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/1038.HK?period1=1767139200&period2=1796083200&interval=1d&events=splits",
+        "first_date": "2025-12-31",
+        "last_date": "2026-11-30",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0416/2026041600953.pdf",
+      "filed": "2026-04-16",
+      "filing_time": "2026-04-16T17:20:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=2373&rowRange=100&t1code=40000&t2code=40100",
+      "source_pdf_sha256": "88a3295835a3f20e2f3af6131cd3ab40a4c24a2306431176908227d2fa12a73d",
+      "title": "ANNUAL REPORT 2025",
+      "exclusion": "正式年报第53及相关附注仅给每股盈利，未明确摊薄数字或基本与摊薄相等。"
+    },
+    {
+      "key": "hk-stock:00006.HK",
+      "name": "电能实业",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0006.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "eb2079b75d838b21e9e795bcb55001f87f7a330b1a196db5180acf03c6225ac0",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0318/2026031800828.pdf",
+      "filed": "2026-03-18",
+      "filing_time": "2026-03-18T17:03:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=6&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "b697066dab51c979831cc60c1dddbbab43a4282745a75715b08dab8d9988cb96",
+      "title": "2025 Annual Results",
+      "page": 8,
+      "quote": "Basic and diluted 10 $2.93 $2.87",
+      "reported_number": "2.93",
+      "unit": "HKD",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=6&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=6&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:06823.HK",
+      "name": "香港电讯-SS",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/6823.HK?period1=1767139200&period2=1796083200&interval=1d&events=splits",
+        "first_date": "2025-12-31",
+        "last_date": "2026-11-30",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0209/2026020900404.pdf",
+      "filed": "2026-02-09",
+      "filing_time": "2026-02-09T16:40:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=68991&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "eca1e19639e692143d1aaecb94b16b897103617eb00b09d9e0b21b3c8fc2b035",
+      "title": "Annual Results Announcement for the year ended 31 December 2025",
+      "exclusion": "香港电讯披露每股份合订单位盈余，证券含合订权益。"
+    },
+    {
+      "key": "hk-stock:02888.HK",
+      "name": "渣打集团",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/2888.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "b7c0807d63254895f1103124ad415f267ab3e2004dc4c8fb042ef9e2317ee469",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0224/2026022400114.pdf",
+      "filed": "2026-02-24",
+      "filing_time": "2026-02-24T12:02:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=4652&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "5197c7d31e39573c202ca043e016d79e923fc12b6785b6569b79e0d07f1f0791",
+      "title": "Full-Year and Fourth Quarter 2025 Results Additional Financial information - Part 2",
+      "page": 39,
+      "quote": "Diluted earnings per ordinary share (cents) 189.6 137.7",
+      "reported_number": "189.6",
+      "unit": "USc",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=4652&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=4652&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:00388.HK",
+      "name": "香港交易所",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0388.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "a4c954acec4df44e5280c8d455ef4ca04b80ced3c2c97015de04b55465a4e0f1",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0226/2026022600166.pdf",
+      "filed": "2026-02-26",
+      "filing_time": "2026-02-26T12:06:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=781&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "79cfec3da9380cf6c3a3e41a2cec5cfdba30090d9df3265dd5c9e15f2e564ea8",
+      "title": "2025 Final Results, Dividend and Closure of Register of Members",
+      "page": 57,
+      "quote": "Diluted earnings per share ($) 14.01 10.29",
+      "reported_number": "14.01",
+      "unit": "HKD",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=781&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=781&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:00016.HK",
+      "name": "新鸿基地产",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0016.HK?period1=1781481600&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "dd5cb9c6406f18cc4504aed7d2bd5554729e8782dc9d8b6c1fd713be672a678f",
+        "first_date": "2026-06-16",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0910/2026091000334.pdf",
+      "filed": "2026-09-10",
+      "filing_time": "2026-09-10T16:32:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=25&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "e1e01a662e2a6fccae99d2fc3bbcb05576113d623a8505677e97c07fafcaef10",
+      "title": "2025/26 Annual Results",
+      "page": 20,
+      "quote": "Basic and diluted $7.39 $6.65",
+      "reported_number": "7.39",
+      "unit": "HKD",
+      "period_end": "2026-06-30",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "采用报表盈利，剔除物业公允值的基础盈利另列。",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=25&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=25&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:00823.HK",
+      "name": "领展房产基金",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0823.HK?period1=1767139200&period2=1796083200&interval=1d&events=splits",
+        "first_date": "2025-12-31",
+        "last_date": "2026-11-30",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0528/2026052800355.pdf",
+      "filed": "2026-05-28",
+      "filing_time": "2026-05-28T12:05:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=10148&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "8698af3ada713fe52b68bc6fbf259e87040e788f84eb1f8b4d27c6a60e25c537",
+      "title": "Final Results Announcement for the Year Ended 31 March 2026",
+      "exclusion": "领展披露每基金单位盈亏，属于房地产投资信托。"
+    },
+    {
+      "key": "hk-stock:01398.HK",
+      "name": "工商银行",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/1398.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "1829f14a62b757d972186a858df8fa2fc2259e1f511e6306bb9e5f8285c11632",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0327/2026032700688.pdf",
+      "filed": "2026-03-27",
+      "filing_time": "2026-03-27T16:30:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=12593&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "d613cbf1d7aabd40f52f7e5ba1fb77b5304a9dddaadc2f692b5d44941756a7fc",
+      "title": "2025 Annual Results Announcement",
+      "page": 130,
+      "quote": "- Diluted (RMB yuan) 1.00 0.98",
+      "reported_number": "1.00",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=12593&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=12593&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:00939.HK",
+      "name": "建设银行",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0939.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "84ba7072da63e2079fc9898642a7a32c452192533bfa9f762a74ac2583f9f3e4",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0327/2026032701092.pdf",
+      "filed": "2026-03-27",
+      "filing_time": "2026-03-27T17:17:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=9970&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "31689ae2d4943227764e49bc94d24ac611f5a212cb87db1c9a8368d0e3962bd6",
+      "title": "Announcement of Annual Results 2025",
+      "page": 14,
+      "quote": "Basic and diluted earnings per share 1.30 1.31 (0.76) 1.31 1.28 1.19",
+      "reported_number": "1.30",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=9970&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=9970&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:02318.HK",
+      "name": "中国平安",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/2318.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "0180d76e21b5467c5ae23971cc5fa744279768761c510e501cbd552ddc2e0558",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032600952.pdf",
+      "filed": "2026-03-26",
+      "filing_time": "2026-03-26T17:30:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=7641&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "e7a94dc6959c3091ba8c46d937533141d3e73f0fc8a6211f393f9f8bbbac4d2a",
+      "title": "Announcement of Audited Results for the Year Ended December 31, 2025",
+      "page": 204,
+      "quote": "– Diluted 18(2) 7.44 6.99",
+      "reported_number": "7.44",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=7641&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=7641&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:02328.HK",
+      "name": "中国财险",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/2328.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "a0825fed2f09fd7794b0f7f1753448aaaf001308f286b837766ae94f9cb98472",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032601312.pdf",
+      "filed": "2026-03-26",
+      "filing_time": "2026-03-26T18:48:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=6714&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "82767ac9ee13f1e8a4d6053e424995127e08364dcf776baaa4c8d72f20e8db75",
+      "title": "ANNOUNCEMENT OF AUDITED RESULTS FOR THE YEAR ENDED 31 DECEMBER 2025",
+      "page": 94,
+      "quote": "Diluted earnings per share 15 RMB1.815 RMB1.446",
+      "reported_number": "1.815",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=6714&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=6714&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:00941.HK",
+      "name": "中国移动",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0941.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "64df9d07d6f73666bdaecb159e158003a4cadc207a6b251c326224696e02fb10",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032600468.pdf",
+      "filed": "2026-03-26",
+      "filing_time": "2026-03-26T16:30:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=2247&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "8a58b046c3a1dcd4c6f9252c1b8445f1a128c00ec9f9ee3a117f5b684d97163d",
+      "title": "2025 ANNUAL RESULTS",
+      "page": 12,
+      "quote": "Earnings per share – Diluted 11(b) RMB6.30 RMB6.42",
+      "reported_number": "6.30",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=2247&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=2247&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:00728.HK",
+      "name": "中国电信",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0728.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "50a1ea3699d4e5a8506c97a1e2dfc66faef01a0d4765d8d57f579b7dafb77192",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0324/2026032400416.pdf",
+      "filed": "2026-03-24",
+      "filing_time": "2026-03-24T16:49:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1708&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "aa9fcc7c4acde7ce4ef25c8250250934720210c347826391d9b29950f78cd8e0",
+      "title": "ANNOUNCEMENT OF ANNUAL RESULTS FOR THE YEAR ENDED 31 DECEMBER 2025",
+      "page": 29,
+      "quote": "Diluted earnings per share (RMB) 7 0.36 0.36",
+      "reported_number": "0.36",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1708&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1708&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:02628.HK",
+      "name": "中国人寿",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/2628.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "7123c25ee0b3498e9e260bc2d603514d61039c5283e1bf0bbd4cdd319c987a5c",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0325/2026032500813.pdf",
+      "filed": "2026-03-25",
+      "filing_time": "2026-03-25T17:41:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=6882&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "29c2476575dcc9799aaa10997404d93431a71d67e4ccb60eb53b9da449496d28",
+      "title": "Announcement of Results for the Year Ended 31 December 2025",
+      "page": 26,
+      "quote": "Basic and diluted earnings per share 10 RMB5.45 RMB3.78",
+      "reported_number": "5.45",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=6882&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=6882&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:06030.HK",
+      "name": "中信证券",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/6030.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "961073cceb7cab745afbf2cc1e83bd29b7ecfb5cc3f899814c0bf89898cf9b6b",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032601930.pdf",
+      "filed": "2026-03-26",
+      "filing_time": "2026-03-26T21:10:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=67019&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "72d64f67c26ae95f1fc042c3b2e5a43c814fef825c31c55ff62ec772181b1c73",
+      "title": "2025 ANNUAL RESULTS ANNOUNCEMENT",
+      "page": 19,
+      "quote": "Diluted earnings per share (RMB/share) 1.96 1.41 1.30 1.42 1.69",
+      "reported_number": "1.96",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=67019&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=67019&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:03968.HK",
+      "name": "招商银行",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/3968.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "11dae6a4b4cb0aa7ab511772a1e5fd9935370198437a2ec827360632a02ba3a8",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0327/2026032701767.pdf",
+      "filed": "2026-03-27",
+      "filing_time": "2026-03-27T18:51:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=12208&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "7c57a67385d644a10606a3c225758b4eadaf0b28561e4cdbae6a7975d9ecce60",
+      "title": "2025 ANNUAL RESULTS ANNOUNCEMENT",
+      "page": 17,
+      "quote": "of the Bank 5.70 5.66 0.71",
+      "reported_number": "5.70",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=12208&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=12208&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:00700.HK",
+      "name": "腾讯控股",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0700.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "da551c27cc3c78755581049eef3bd0534a236537e286163fcd13f430364948d3",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0318/2026031800388.pdf",
+      "filed": "2026-03-18",
+      "filing_time": "2026-03-18T16:30:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=7609&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "b44ff0a1bf467361b70cc0046a5bd2245d927ce69e536d32ac883ea992640f3d",
+      "title": "ANNOUNCEMENT OF THE ANNUAL RESULTS FOR THE YEAR ENDED 31 DECEMBER 2025",
+      "page": 2,
+      "quote": "– diluted 24.153 20.486 18%",
+      "reported_number": "24.153",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=7609&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=7609&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:09618.HK",
+      "name": "京东集团",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/9618.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "ea2e1e2076c58dc8988f7acd1ba36b851846d9e610e1639548a2004cbbeef489",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0305/2026030501420.pdf",
+      "filed": "2026-03-05",
+      "filing_time": "2026-03-05T18:01:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000042149&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "f2208efc39e141c21f584188edab1c5e62a1b2835a510d4237cf81bb8af8fda0",
+      "title": "ANNOUNCEMENT OF THE FOURTH QUARTER AND FULL YEAR 2025 RESULTS AND ANNUAL DIVIDEND",
+      "page": 22,
+      "quote": "Diluted 3.23 (1.04) (0.15) 13.43 6.45 0.92",
+      "reported_number": "6.45",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "采用全年人民币普通股栏，每份ADS对应两股。",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000042149&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000042149&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:09999.HK",
+      "name": "网易-S",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/9999.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "338345d7fb05b09646ac2f9eb35b2ff768c2668de72cc02918773243a94023dc",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0415/2026041501230.pdf",
+      "filed": "2026-04-15",
+      "filing_time": "2026-04-15T19:29:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000041666&rowRange=100&t1code=40000&t2code=40100",
+      "source_pdf_sha256": "45fd2a807ec296857ba914ab2b2af4cf02b6051cdcf9296b7e0d7fa62a82aabf",
+      "title": "2025 ANNUAL REPORT",
+      "page": 317,
+      "quote": "Net income per share, diluted (RMB) 9.05 9.19 10.48",
+      "reported_number": "10.48",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "采用2025人民币普通股栏，ADS另列。",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000041666&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000041666&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:09988.HK",
+      "name": "阿里巴巴",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/9988.HK?period1=1773619200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "2f46a32dcc831e48f78ff2600552d0056c53478610153df6d3692c3cdc5f5c25",
+        "first_date": "2026-03-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0513/2026051300653.pdf",
+      "filed": "2026-05-13",
+      "filing_time": "2026-05-13T17:30:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000015694&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "5b4d97e9f9cd008a297f746ea2ad951c4aa17f8d5e05b7da631675700f14268e",
+      "title": "ANNOUNCEMENT OF THE MARCH QUARTER 2026 RESULTS AND  FISCAL YEAR 2026 ANNUAL RESULTS",
+      "page": 3,
+      "quote": "RMB5.50 (US$0.80 or HK$6.23). Non-GAAP diluted earnings per ADS was RMB26.80",
+      "reported_number": "5.50",
+      "unit": "CNY",
+      "period_end": "2026-03-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "采用原报表人民币普通股，发行人另列美元和港元参考值。",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000015694&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000015694&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:09626.HK",
+      "name": "哔哩哔哩",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/9626.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "a0c17bc99e377731299d87020e87d2ed1c3b9e6c6d01a1165e490bdba9dee2c3",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0305/2026030501570.pdf",
+      "filed": "2026-03-05",
+      "filing_time": "2026-03-05T18:30:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000087784&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "787f7b09060ca5f1dd80a883d6dac24dbdbf9c151b255cf9131c7c57cccfd2fc",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED DECEMBER 31, 2025",
+      "page": 18,
+      "quote": "Net (loss)/profit per share, diluted (3.23) 2.74",
+      "reported_number": "2.74",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "2025年在右栏，采用普通股摊薄净利润。",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000087784&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000087784&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:01698.HK",
+      "name": "腾讯音乐-SW",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/1698.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "e7e5e8e15c74e1b098f02895630372a3a65b1ce5094442adb9dc47724318e7ea",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0317/2026031700836.pdf",
+      "filed": "2026-03-17",
+      "filing_time": "2026-03-17T17:18:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000167021&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "c15aad1b08527c9817eda39aed0e11aae6358d6c54ff17ba312190aab318914f",
+      "title": "ANNOUNCEMENT OF THE FOURTH QUARTER AND FULL YEAR 2025 UNAUDITED FINANCIAL RESULTS",
+      "page": 14,
+      "quote": "Diluted 0.63 0.71 0.10 2.12 3.56 0.51",
+      "reported_number": "3.56",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "采用全年人民币、A/B类普通股栏，每份ADS对应两股。",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000167021&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000167021&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:01810.HK",
+      "name": "小米集团",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/1810.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "905ab700d17be8021abae0e8ed210efd384fb81cc65761bb2b187e271a9be4bc",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0324/2026032400608.pdf",
+      "filed": "2026-03-24",
+      "filing_time": "2026-03-24T17:25:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=190371&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "a75db672b1f1fe7689cf73fded51a36d6a79de3626ed3b1e8b6e2c5a65b74800",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED DECEMBER 31, 2025",
+      "page": 43,
+      "quote": "Diluted 1.56 0.93",
+      "reported_number": "1.56",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=190371&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=190371&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:03690.HK",
+      "name": "美团",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/3690.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "bb47d7dbf67362c8e8c1b6f2f1946046f844fafa1fb238c08b4885813c7ce683",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032600964.pdf",
+      "filed": "2026-03-26",
+      "filing_time": "2026-03-26T17:32:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=198419&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "881c7f2c9844a50f88eb89235c4669472212241d06e9eff0464e88306316ac7e",
+      "title": "ANNOUNCEMENT OF THE RESULTS FOR THE YEAR ENDED DECEMBER 31, 2025",
+      "page": 31,
+      "quote": "Diluted (loss)/earnings per share (3.92) 5.66",
+      "reported_number": "(3.92)",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=198419&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=198419&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:09961.HK",
+      "name": "携程集团",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/9961.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "27aab792ae6ba62d68bf6c706b73bf9142f4ab08b1857a56f165ce9815ccf4f3",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0226/2026022600001.pdf",
+      "filed": "2026-02-26",
+      "filing_time": "2026-02-26T06:07:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000090312&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "c691c51ca7ed8a1f02de6340c2edd33b07eb3d9eb83ce3e5cfe75962fec59520",
+      "title": "ANNOUNCEMENT OF THE FOURTH QUARTER AND FULL YEAR 2025 RESULTS",
+      "page": 6,
+      "quote": "For the full year of 2025, diluted earnings per share and per ADS was RMB47.67 (US$6.82).",
+      "reported_number": "47.67",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "发行人分别确认普通股与ADS的每股数值相同。",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000090312&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000090312&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:09888.HK",
+      "name": "百度集团-SW",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/9888.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "e74b6dd25f4fb77d473c0ba76bacc8fac320c412da04eb723dce0169770a6add",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0226/2026022600493.pdf",
+      "filed": "2026-02-26",
+      "filing_time": "2026-02-26T17:00:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000086901&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "45c8587cb362740621d6b1323ff89c6141ca47c38f3d74527b1ac41c779e1ce4",
+      "title": "ANNOUNCEMENT OF THE FOURTH QUARTER AND FULL YEAR 2025 RESULTS",
+      "page": 11,
+      "quote": "— Diluted 1.78 (4.23) 0.46 0.07 8.24 1.47 0.21",
+      "reported_number": "1.47",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "采用全年人民币普通股栏，每份ADS对应八股。",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000086901&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000086901&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:01024.HK",
+      "name": "快手-W",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/1024.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "1734cbe21dcd3c6c0c30a0286fa9766d16ca277196570c72129e577f393b9eb6",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0325/2026032500367.pdf",
+      "filed": "2026-03-25",
+      "filing_time": "2026-03-25T16:30:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000077859&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "b09d3d6279cf1d1f0da2c57878ab99103405a6ba07dde56a9c3f956040c948d7",
+      "title": "RESULTS ANNOUNCEMENT FOR THE YEAR ENDED DECEMBER 31, 2025 AND PROPOSED DISTRIBUTION OF 2025 FINAL DIVIDEND",
+      "page": 39,
+      "quote": "Diluted earnings per share (expressed in RMB per share) 4.23 3.48",
+      "reported_number": "4.23",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000077859&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000077859&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:01211.HK",
+      "name": "比亚迪股份",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/1211.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "929b41f3f183959e657a4757c09e013ab66388a8f93237a2d76038d0a049ea2f",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0327/2026032702644.pdf",
+      "filed": "2026-03-27",
+      "filing_time": "2026-03-27T20:50:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=2696&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "449b4c32429f98b7cb4781a9a31d3dc52ca1f855b4d928075336ccc40e31f17d",
+      "title": "2025 ANNUAL RESULTS ANNOUNCEMENT",
+      "page": 144,
+      "quote": "Diluted earnings per share 稀釋每股收益 3.58 4.61",
+      "reported_number": "3.58",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=2696&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=2696&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:03750.HK",
+      "name": "宁德时代",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/3750.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "b03ef8fdb59be60246f7901896b6774c1b8a608dcfe6e60f46bfffbb2cb07f28",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0310/2026031000039.pdf",
+      "filed": "2026-03-10",
+      "filing_time": "2026-03-10T07:23:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000259940&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "660b4496cd287bd68f1dc84a740161510459ac51613b28f7d9a2d654f03ad2f4",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED DECEMBER 31, 2025",
+      "page": 127,
+      "quote": "(2) Diluted earnings per share 16.14 11.58",
+      "reported_number": "16.14",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000259940&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000259940&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:03308.HK",
+      "name": "中际旭创",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/3308.HK?period1=1767139200&period2=1796083200&interval=1d&events=splits",
+        "first_date": "2026-07-30",
+        "last_date": "2026-11-30",
+        "splits": []
+      },
+      "exclusion": "年内新挂牌；按该H股代码检索，未找到本核查窗内正式全年业绩公告或年报。",
+      "source_queries": [
+        "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000311764&rowRange=100&t1code=10000&t2code=13300",
+        "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000311764&rowRange=100&t1code=40000&t2code=40100"
+      ]
+    },
+    {
+      "key": "hk-stock:00522.HK",
+      "name": "ASMPT",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0522.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "160d95f17e694dbbff1de78af503e27e64f0428f5d3ae7dbc80c76bf3a67dddb",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0304/2026030400011.pdf",
+      "filed": "2026-03-04",
+      "filing_time": "2026-03-04T06:44:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1108&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "1d86e3947b1f006c736632b4a683b616f65c5a9088a237aa7b5dec401648a7e2",
+      "title": "ANNOUNCEMENT OF 2025 AUDITED RESULTS FOR THE YEAR ENDED 31 DECEMBER 2025",
+      "page": 14,
+      "quote": "– Diluted HK$2.29 HK$0.01 HK$2.16 HK$0.83",
+      "reported_number": "2.16",
+      "unit": "HKD",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "采用持续及终止经营合并的全年度一栏。",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1108&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1108&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:02475.HK",
+      "name": "立讯精密",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/2475.HK?period1=1767139200&period2=1796083200&interval=1d&events=splits",
+        "first_date": "2026-07-09",
+        "last_date": "2026-11-30",
+        "splits": []
+      },
+      "exclusion": "年内新挂牌；按该H股代码检索，未找到本核查窗内正式全年业绩公告或年报。",
+      "source_queries": [
+        "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000309085&rowRange=100&t1code=10000&t2code=13300",
+        "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000309085&rowRange=100&t1code=40000&t2code=40100"
+      ]
+    },
+    {
+      "key": "hk-stock:02050.HK",
+      "name": "三花智控",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/2050.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "788848b0c472366660549e6f07695d0af5fbd96ba19381f53cff2fa0b87678b2",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0323/2026032301582.pdf",
+      "filed": "2026-03-23",
+      "filing_time": "2026-03-23T22:13:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000263114&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "d7f68ea000546be065a342bd5b1672a9c7fecd2f07ff2bb34faea4e3f2418afe",
+      "title": "ANNOUNCEMENT OF ANNUAL RESULTS FOR THE YEAR ENDED DECEMBER 31, 2025",
+      "page": 2,
+      "quote": "– Diluted 7 1.03 0.84",
+      "reported_number": "1.03",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000263114&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000263114&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:02382.HK",
+      "name": "舜宇光学科技",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/2382.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "d45ed38883c3e5e52aa5c6066893b7c35e5eb8ec94944737749fe52907f9e8ca",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0330/2026033003334.pdf",
+      "filed": "2026-03-30",
+      "filing_time": "2026-03-30T22:22:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=15785&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "a14b92e8e25b028c2e05296c37fafea59d25d1e2bde940b197c68682d022b924",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED 31 DECEMBER 2025",
+      "page": 3,
+      "quote": "– Diluted (RMB cents) 9 424.79 247.88",
+      "reported_number": "424.79",
+      "unit": "CNc",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=15785&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=15785&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:00175.HK",
+      "name": "吉利汽车",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0175.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "371eacf689192708478441c0eb30a8c841d842cfd8417017d9df8954495133b4",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0318/2026031800309.pdf",
+      "filed": "2026-03-18",
+      "filing_time": "2026-03-18T12:20:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=312&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "af512f9c4f0763e539670a06c95a34ba7ad77363db40cfb032aaffc7d19171bd",
+      "title": "ANNOUNCEMENT OF ANNUAL RESULTS FOR THE YEAR ENDED 31 DECEMBER 2025",
+      "page": 1,
+      "quote": "Diluted (RMB) 1.63 1.65 (1)",
+      "reported_number": "1.63",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=312&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=312&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:00981.HK",
+      "name": "中芯国际",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0981.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "b76c25a87c52ade84008cf626bb345f79b177586399e0142436cc2f5b9e7c7e1",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032601294.pdf",
+      "filed": "2026-03-26",
+      "filing_time": "2026-03-26T18:43:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=7249&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "e695529eec43590d4a38b8b08c294588b50f9d0d979d9ce7f55cdeffb7c20087",
+      "title": "ANNOUNCEMENT OF 2025 ANNUAL RESULTS",
+      "page": 106,
+      "quote": "Diluted 14 $0.09 $0.06",
+      "reported_number": "0.09",
+      "unit": "USD",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=7249&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=7249&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:01347.HK",
+      "name": "华虹半导体",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/1347.HK?period1=1767139200&period2=1796083200&interval=1d&events=splits",
+        "first_date": "2025-12-31",
+        "last_date": "2026-11-30",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032602730.pdf",
+      "filed": "2026-03-26",
+      "filing_time": "2026-03-26T22:22:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=112822&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "05d33830f8a7f3c0255e37b817d93d0c792940d9c682bb2c5023f396709fb29e",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED 31 DECEMBER 2025",
+      "page": 311,
+      "quote": "– For profit for the year －年內溢利 US$0.032 US$0.034",
+      "reported_number": "0.032",
+      "unit": "USD",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=112822&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "4c9e9beecdc6dc7a388925ccaaa3dcd22413d0c004b96db8b1ac60e985946845"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=112822&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ],
+      "new_filings": [
+        {
+          "file": "/listedco/listconews/sehk/2026/1201/2026120103447.pdf",
+          "title": "SUPPLEMENTAL ANNOUNCEMENT\nIN RELATION TO THE ANNUAL REPORT\nFOR THE YEAR ENDED 31 DECEMBER 2025 AND\nUSE OF PROCEEDS FROM THE RMB SHARE ISSUE",
+          "at": "01/12/2026 20:14"
+        }
+      ],
+      "exclusion": "已查到新年度披露，须重核原文盈利和股份类别"
+    },
+    {
+      "key": "hk-stock:02015.HK",
+      "name": "理想汽车",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/2015.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "dfa7c0eb417b75e8e6cdcf504689a67bd4b59c98df2f373951b5d3d2d8876ad4",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0312/2026031200487.pdf",
+      "filed": "2026-03-12",
+      "filing_time": "2026-03-12T16:59:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000108505&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "0211381c84f808e1980f129559d043243444ea064da88f64db1508ca0ddce579",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED DECEMBER 31, 2025 AND PROPOSED AMENDMENTS TO THE ARTICLES OF ASSOCIATION",
+      "page": 18,
+      "quote": "Diluted 7 3.79 0.54",
+      "reported_number": "0.54",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "2025年在右栏，采用普通股每股净盈利。",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000108505&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000108505&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:09880.HK",
+      "name": "优必选",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/9880.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "013cf3fb2c8c3b0fd2c05e68797ccf68252bf5a2fc30d4a9da528590bc6cfa70",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0331/2026033102607.pdf",
+      "filed": "2026-03-31",
+      "filing_time": "2026-03-31T20:03:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000208870&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "eb6ff552c00b7d9501c0da489a0a8f455d6f9d6117833ee08df536ff07228039",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED DECEMBER 31, 2025",
+      "page": 32,
+      "quote": "Basic and diluted losses per share (RMB) 8 (1.55) (2.67)",
+      "reported_number": "(1.55)",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000208870&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000208870&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:00883.HK",
+      "name": "中国海油",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0883.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "d7e0f0221de7f784384e384101f4105843b8b937bc4c29bec23092f7bc8e0db0",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032600500.pdf",
+      "filed": "2026-03-26",
+      "filing_time": "2026-03-26T16:31:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=2088&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "6e1ed02c840c433c53fdc597d32c9a9b58e275042df221d3f50b36bdd8c938a0",
+      "title": "2025 Annual Results Announcement",
+      "page": 12,
+      "quote": "Diluted (RMB Yuan) 2.57 2.90",
+      "reported_number": "2.57",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=2088&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=2088&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:00857.HK",
+      "name": "中国石油",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0857.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "3b2f319896e916f52799c70d4210dd8f87abaabc15143ac0603959611755b26b",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0329/2026032900005.pdf",
+      "filed": "2026-03-29",
+      "filing_time": "2026-03-29T18:04:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=2038&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "0d7548c3e7d9255ebf58202fd055c2e930ff03de821ddca2eac1b4f11437f45e",
+      "title": "RESULTS ANNOUNCEMENT FOR THE YEAR ENDED DECEMBER 31, 2025",
+      "page": 3,
+      "quote": "Diluted earnings per share (RMB) 0.86 0.90 (4.5) 0.88",
+      "reported_number": "0.86",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=2038&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=2038&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:01088.HK",
+      "name": "中国神华",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/1088.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "3b277da51afd747467d2f1c118a404419ee350b67027dabeb230e530673741db",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0330/2026033003712.pdf",
+      "filed": "2026-03-30",
+      "filing_time": "2026-03-30T22:40:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=9124&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "491e701a90b1ece239b95ce3f3de27053f420583f2458d81cbe5b21b4607fdc9",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED 31 DECEMBER 2025",
+      "page": 241,
+      "quote": "– Basic/diluted (RMB) 15 2.729 2.997",
+      "reported_number": "2.729",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=9124&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=9124&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:01816.HK",
+      "name": "中广核电力",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/1816.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "80ce25a7e581c2d7562f50521fb49084b064b4c8fd852e54328768828b5f4349",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0325/2026032501033.pdf",
+      "filed": "2026-03-25",
+      "filing_time": "2026-03-25T18:17:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=115406&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "128805201c5c9b316b126dadf902c732bab6ed4efe1ebf8de6e04704dd5ac4c8",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED DECEMBER 31, 2025",
+      "page": 4,
+      "quote": "(II) Diluted earnings per share 12 0.192 0.215",
+      "reported_number": "0.192",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=115406&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=115406&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:02899.HK",
+      "name": "紫金矿业",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/2899.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "45854a06ff57f921df98fba766fc85427fa0a85a31da6b7f0e9a41e69b3e88e0",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0322/2026032200055.pdf",
+      "filed": "2026-03-22",
+      "filing_time": "2026-03-22T18:38:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=6898&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "20c83fc3e95970368b44ea08e1faae5ccc4bb5d5da992d2640de6a32ba215f98",
+      "title": "Annual Results Announcement for the Year Ended 31 December 2025",
+      "page": 6,
+      "quote": "Diluted earnings per share 1.91 1.20",
+      "reported_number": "1.91",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=6898&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=6898&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:03993.HK",
+      "name": "洛阳钼业",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/3993.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "d0ad4302114a22fd118d44b690ae6092f1a97da182cc050e0b2135faa89cfaab",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0327/2026032703784.pdf",
+      "filed": "2026-03-27",
+      "filing_time": "2026-03-27T22:25:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=15095&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "b4ad9b186ef6e8b477356c6d11b3c6dfc8521e6c95dc481d31c43caf5ac20f5e",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED 31 DECEMBER 2025",
+      "page": 8,
+      "quote": "Diluted earnings per share (RMB/share) 0.95 0.63 50.79 0.38",
+      "reported_number": "0.95",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=15095&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=15095&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:01378.HK",
+      "name": "中国宏桥",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/1378.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "c13b7ed919636455232c949cc88d2c207ec8421b4e6f4169ad63fe0373d3126d",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0320/2026032001112.pdf",
+      "filed": "2026-03-20",
+      "filing_time": "2026-03-20T18:43:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=58953&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "d03b918451df02726073d967c317e51ec3dc434a70d69fa2e1c3f8a057497dc9",
+      "title": "ANNUAL RESULTS FOR THE YEAR ENDED 31 DECEMBER 2025",
+      "page": 3,
+      "quote": "– Diluted (RMB) 2.3842 2.3611",
+      "reported_number": "2.3842",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=58953&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=58953&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:02600.HK",
+      "name": "中国铝业",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/2600.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "9b2370e97901db470a8236b7242d12c8c25e746fce16a3ff295311f73aa70348",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0327/2026032704308.pdf",
+      "filed": "2026-03-27",
+      "filing_time": "2026-03-27T22:44:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=4646&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "e9aa5b739ccd426c08b00f4f0d502f4b3835b7b40bfe300926758ad86c0e3c44",
+      "title": "2025 ANNUAL RESULTS ANNOUNCEMENT",
+      "page": 12,
+      "quote": "Diluted earnings per share (RMB) 0.739 0.722 2.35",
+      "reported_number": "0.739",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=4646&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=4646&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:00836.HK",
+      "name": "华润电力",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0836.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "55e148ac06fa547be77c128776ae2ec966a760287614b86b7cb69c1c19f344fa",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0428/2026042801637.pdf",
+      "filed": "2026-04-28",
+      "filing_time": "2026-04-28T17:14:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=6732&rowRange=100&t1code=40000&t2code=40100",
+      "source_pdf_sha256": "ff42db19472f97059413cfbe3ec6abad6157dd70e3d1890ffe5a5adca7749950",
+      "title": "Annual Report 2025",
+      "period_end": "2025-12-31",
+      "page": 164,
+      "quote": "Basic earnings per share 15 每股基本盈利 HK$2.80港元 HK$2.97港元",
+      "reported_number": "2.80",
+      "unit": "HKD",
+      "share_basis": "发行人明确无潜在普通股，基本EPS等于摊薄等值",
+      "support_page": 262,
+      "support_quote": "there were no potential ordinary shares in issue",
+      "review_note": "年报附注指两年均无潜在普通股，故未单列摊薄EPS。",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=6732&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=6732&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:02269.HK",
+      "name": "药明生物",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/2269.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "da9349b639c95b91d092b168a3a5bd055cdaed918359fde6086e8ebc93be59aa",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0324/2026032400734.pdf",
+      "filed": "2026-03-24",
+      "filing_time": "2026-03-24T17:42:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=156537&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "e8018f5288ea41e2d22f0baacd08914e75da248e11585f04c3d5f7689b8d55fd",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED DECEMBER 31, 2025",
+      "page": 1,
+      "quote": "— Diluted 1.16 0.78 48.7%",
+      "reported_number": "1.16",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=156537&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=156537&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:06160.HK",
+      "name": "百济神州",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/6160.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "2550588db7e24c041d518c97ef2cd2c8925b3b701c9a32cca1687d6c1f478dcd",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0325/2026032501341.pdf",
+      "filed": "2026-03-25",
+      "filing_time": "2026-03-25T20:01:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=194142&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "6b7549a7e43226050de5b7ab85d871c8d2b508f1951dc86d9850acd5bac6c3a9",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED DECEMBER 31, 2025",
+      "page": 2,
+      "quote": "Diluted 17 0.19 (0.47)",
+      "reported_number": "0.19",
+      "unit": "USD",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=194142&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=194142&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:01801.HK",
+      "name": "信达生物",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/1801.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "85577d53a0f710d6ded950e0366a0bcbcd2144b28f4c7b2ef78c6176d85cd80c",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032600970.pdf",
+      "filed": "2026-03-26",
+      "filing_time": "2026-03-26T17:32:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=202911&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "b7f207db25b7da40504da34e82b2faf1a80eb27ca7e1a1a79f0a96502e3a3f9d",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED 31 DECEMBER 2025",
+      "page": 46,
+      "quote": "– Diluted (RMB Yuan) 0.47 (0.06)",
+      "reported_number": "0.47",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=202911&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=202911&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:01276.HK",
+      "name": "恒瑞医药",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/1276.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "a5437fb6edafba20d011fef45d767575b169c2590173831267e6a8ad0ec76334",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032600021.pdf",
+      "filed": "2026-03-26",
+      "filing_time": "2026-03-26T06:11:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000260506&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "0c81c1f4ecf150fe0042c147293e10aef4818624223303d79fe281df8c4d0793",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED DECEMBER 31, 2025",
+      "page": 109,
+      "quote": "Diluted (RMB) 1.18 1.00",
+      "reported_number": "1.18",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000260506&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000260506&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:03692.HK",
+      "name": "翰森制药",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/3692.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "67601a4a153c1cb7bcc29bb7d4d9e853d97bf0103df7287b64193086ca0922e0",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0329/2026032900705.pdf",
+      "filed": "2026-03-29",
+      "filing_time": "2026-03-29T19:30:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=225787&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "6c61325c0c5678943354fd81fb406deeb64b4411f8747d929e757ff9073e0860",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED DECEMBER 31, 2025",
+      "page": 24,
+      "quote": "Diluted (RMB) 0.93 0.73",
+      "reported_number": "0.93",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=225787&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=225787&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:02268.HK",
+      "name": "药明合联",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/2268.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "8b0e21d27fa2d5156cefe5da9b5ab386c2ad4f715ea7cc502b0cd2f920f2269b",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0323/2026032301346.pdf",
+      "filed": "2026-03-23",
+      "filing_time": "2026-03-23T20:06:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000206916&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "df0700f7467e48590b3f607ec4f0fe96297bd5cbc093fda25478025c778b4a6e",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED DECEMBER 31, 2025",
+      "page": 42,
+      "quote": "Diluted 1.12 0.83",
+      "reported_number": "1.12",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000206916&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000206916&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:02359.HK",
+      "name": "药明康德",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/2359.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "d2b17d43407ec6c7bb9ada4291e53717fb1bf92e4e253c8658ecb94d57aa961f",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0323/2026032300516.pdf",
+      "filed": "2026-03-23",
+      "filing_time": "2026-03-23T16:46:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=208523&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "da1dbd468c2ad08247b6cc18ee228fc1970f51b1e36b299b992d083d1dae7d9a",
+      "title": "ANNOUNCEMENT OF THE ANNUAL RESULTS FOR THE YEAR ENDED DECEMBER 31, 2025",
+      "page": 44,
+      "quote": "— Diluted 12 6.63 3.22",
+      "reported_number": "6.63",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=208523&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=208523&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:09926.HK",
+      "name": "康方生物",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/9926.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "2ce9a551644086884b1685fbb8b8c39a9c9511a7909cc709eecfbc4778768bbc",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032602886.pdf",
+      "filed": "2026-03-26",
+      "filing_time": "2026-03-26T22:33:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000035461&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "4b244fe00ac316e983d2179780d2e8dbb839db6bfbeea564a4b4c1b182cdf25c",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED DECEMBER 31, 2025",
+      "page": 35,
+      "quote": "Diluted 7 RMB(1.23) yuan RMB(0.60) yuan",
+      "reported_number": "(1.23)",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000035461&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000035461&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:00300.HK",
+      "name": "美的集团",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0300.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "e7dd296e14808bf4c9fc3feda65408f782015bb35b8ca703fb7ff50403f8eaa2",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0330/2026033001928.pdf",
+      "filed": "2026-03-30",
+      "filing_time": "2026-03-30T20:39:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000231771&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "80d90f45f2fdcbb7b650ccfbde2641390be4ef127d13a880e469f1a3e5251142",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED 31 DECEMBER 2025",
+      "page": 2,
+      "quote": "– Diluted (RMB per share) 6 5.76 5.42",
+      "reported_number": "5.76",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000231771&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000231771&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:02313.HK",
+      "name": "申洲国际",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/2313.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "1e661b343b6dc6c08f90cfb4a163af6f34b01cc75bcb3d57db9851b009140a03",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0330/2026033000295.pdf",
+      "filed": "2026-03-30",
+      "filing_time": "2026-03-30T12:00:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=10132&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "3741f723ed2ac711a05a197c1667a88224a6f108505889b30143435e486c7256",
+      "title": "PRELIMINARY ANNOUNCEMENT OF THE ANNUAL RESULTS FOR THE YEAR ENDED 31 DECEMBER 2025",
+      "page": 3,
+      "quote": "Basic and diluted (RMB) 3.88 4.15",
+      "reported_number": "3.88",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=10132&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=10132&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:00027.HK",
+      "name": "银河娱乐",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0027.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "5a115f2397d58a902ec372664da40cb9935cba84cad9616e85e6e9af68fea3c7",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0226/2026022600178.pdf",
+      "filed": "2026-02-26",
+      "filing_time": "2026-02-26T12:11:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=38&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "3d20b96626af26d358b4a5250825be33b8075e359c0a059a163a3840c76156c7",
+      "title": "Announcement of annual results for the year ended 31 December 2025",
+      "page": 4,
+      "quote": "Diluted 243.6 200.2",
+      "reported_number": "243.6",
+      "unit": "HKc",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=38&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=38&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:09633.HK",
+      "name": "农夫山泉",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/9633.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "c24d8c5f258d68e226bffbfbf567121931640d4a16bb78313aca730fbdf61219",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0324/2026032401065.pdf",
+      "filed": "2026-03-24",
+      "filing_time": "2026-03-24T19:05:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000054238&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "1e64502409a4c4fbc1929688eaa27271e3cd2095d59f6a4238534dcb731773ff",
+      "title": "ANNOUNCEMENT OF ANNUAL RESULTS FOR THE YEAR ENDED DECEMBER 31, 2025",
+      "page": 2,
+      "quote": "For profit for the year 9 RMB1.411 RMB1.078",
+      "reported_number": "1.411",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000054238&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000054238&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:02020.HK",
+      "name": "安踏体育",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/2020.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "d08cfbc2c36aa73911e337cef98adf54ea7338ba045bd928308a98eb69908a95",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0325/2026032500245.pdf",
+      "filed": "2026-03-25",
+      "filing_time": "2026-03-25T12:05:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=16111&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "3606e4a21bb80a870f4db56c109367ada6d3ef18ed3dd326b77e6bfeb38e8c67",
+      "title": "2025 ANNUAL RESULTS ANNOUNCEMENT",
+      "page": 14,
+      "quote": "– Diluted 4.80 5.41 11.3 statements with respect to the financial conditions, results",
+      "reported_number": "4.80",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=16111&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=16111&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:02097.HK",
+      "name": "蜜雪集团",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/2097.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "8a9005b4b34e1a355f0e641781e6cd9b4d8ef9071412ddc8f6b8831ddf67cd85",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0324/2026032400179.pdf",
+      "filed": "2026-03-24",
+      "filing_time": "2026-03-24T12:14:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000249228&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "1bd2d9a1c9076afea7c084bf5657462b044c866671948987f6ebce49c031fc1e",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED DECEMBER 31, 2025",
+      "page": 17,
+      "quote": "Basic and diluted (RMB) 8 15.65 12.32",
+      "reported_number": "15.65",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000249228&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000249228&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:01928.HK",
+      "name": "金沙中国",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/1928.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "14d795c4cbead4787291108fb04840c0c525122bbbc20060bb7d6d8f14bbc6b5",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0213/2026021301747.pdf",
+      "filed": "2026-02-13",
+      "filing_time": "2026-02-13T22:05:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=40743&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "2aa634d95640a266d97d6257a4109d6e20c902c7eeec89c84e3f707d04c5845e",
+      "title": "Preliminary Announcement of Annual Results for the year ended December 31, 2025, Proposed Final Dividend and Closures of Register of Members",
+      "page": 29,
+      "quote": "Earnings per share, diluted US11.08 cents US12.91 cents",
+      "reported_number": "11.08",
+      "unit": "USc",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "使用原报表美元金额。发行人另列的港元折算采用财年末汇率。",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=40743&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=40743&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:06181.HK",
+      "name": "老铺黄金",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/6181.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "123432bd724786d813bb16c482d5f41e8fb09a9b6587fe5028aadc2ae224fc75",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0323/2026032300454.pdf",
+      "filed": "2026-03-23",
+      "filing_time": "2026-03-23T16:30:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000226406&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "210cd8176c2e754f72ce275f1be21ba17ad886c5c0839ce481c28b70c53b145c",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED DECEMBER 31, 2025",
+      "page": 2,
+      "quote": "Diluted earnings per share (RMB) 9 28.25 9.47",
+      "reported_number": "28.25",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000226406&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000226406&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:01929.HK",
+      "name": "周大福",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/1929.HK?period1=1773619200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "cbcb75cefab701d9ce10767f9d915c862032df04ed2e9e6a8e6064bb0d65a093",
+        "first_date": "2026-03-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0611/2026061100424.pdf",
+      "filed": "2026-06-11",
+      "filing_time": "2026-06-11T16:35:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=69691&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "79d597f046798b9991b15cf03108a4cf27f85aa52f690d6eb7b47341d54489fe",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED 31 MARCH 2026 AND UNAUDITED KEY OPERATIONAL DATA FROM 1 APRIL TO 31 MAY 2026",
+      "page": 190,
+      "quote": "Diluted 攤薄 11 HK90.3 cents 港仙 HK59.2 cents 港仙",
+      "reported_number": "90.3",
+      "unit": "HKc",
+      "period_end": "2026-03-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=69691&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=69691&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:09992.HK",
+      "name": "泡泡玛特",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/9992.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "d4faecca36b5494c901529dd16419b556bf617bf71cea0e09d7b2723b29dc0cb",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0325/2026032500285.pdf",
+      "filed": "2026-03-25",
+      "filing_time": "2026-03-25T12:22:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000068054&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "5e3552e3a46c7ca5998e822692dded7c8d97bccfd28406aad5f68be4887bdd87",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED 31 DECEMBER 2025 AND CHANGE IN USE OF PROCEEDS",
+      "page": 3,
+      "quote": "– Diluted (expressed in RMB per share) 11 9.58 2.35",
+      "reported_number": "9.58",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000068054&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000068054&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:03606.HK",
+      "name": "福耀玻璃",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/3606.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "d7547498a8d1676152c04fa5429e1c2d82d7c16c770d0fe35d901d1894d6c4a3",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0317/2026031701494.pdf",
+      "filed": "2026-03-17",
+      "filing_time": "2026-03-17T20:18:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=120895&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "3369b4910f5fc7b4d3e571acd4c47fb49c1789767e17a7c42dc07fa2f6f3e192",
+      "title": "2025 ANNUAL RESULTS ANNOUNCEMENT",
+      "page": 10,
+      "quote": "Diluted earnings per share (RMB/share) 3.57 2.87 24.39 2.16",
+      "reported_number": "3.57",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=120895&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=120895&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:06936.HK",
+      "name": "顺丰控股",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/6936.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "091a9d098250e3c333e612d8779e4d82b7dc0533fb559a03fa1fa7796c86a2a2",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0330/2026033000530.pdf",
+      "filed": "2026-03-30",
+      "filing_time": "2026-03-30T16:37:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=1000239984&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "1aa621f855f9a0cb015d71cdb5c2225b02e3daa6f6fa8dfe426e4ab044e52781",
+      "title": "ANNUAL RESULTS ANNOUNCEMENT FOR THE YEAR ENDED 31 DECEMBER 2025",
+      "page": 13,
+      "quote": "Diluted earnings per share (RMB) 2.22 2.11 5.21% 1.70 1.28 1.03",
+      "reported_number": "2.22",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000239984&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=1000239984&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:01919.HK",
+      "name": "中远海控",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/1919.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "db7be0479ead6868aedf5b4018bd8981d72d3fbabc30974b84ad74fe068550b7",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0320/2026032000005.pdf",
+      "filed": "2026-03-20",
+      "filing_time": "2026-03-20T06:04:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=9217&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "c0a4f3743cfb8fe0b497547380d4655413c7cd0f13195c6f8da52f257ff861de",
+      "title": "ANNUAL RESULTS FOR THE YEAR ENDED 31 DECEMBER 2025",
+      "page": 2,
+      "quote": "Diluted earnings per share (in RMB) 9 1.98 3.08",
+      "reported_number": "1.98",
+      "unit": "CNY",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=9217&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=9217&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:01138.HK",
+      "name": "中远海能",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/1138.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "47ace58abaaf5423844b85343df3e3c4a9e1d3ae90602ae1cf28b0c2bdf5eb88",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0326/2026032601902.pdf",
+      "filed": "2026-03-26",
+      "filing_time": "2026-03-26T21:03:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=2559&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "5b2ebb940b1f0ab72e3cd30c2984eb7db2565ccb8a8f6f88be8548469540e882",
+      "title": "ANNUAL RESULTS FOR THE YEAR ENDED 31 DECEMBER 2025",
+      "page": 3,
+      "quote": "– Diluted (RMB cents/share) 82.62 84.75",
+      "reported_number": "82.62",
+      "unit": "CNc",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=2559&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=2559&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    },
+    {
+      "key": "hk-stock:00293.HK",
+      "name": "国泰航空",
+      "action_check": {
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/0293.HK?period1=1765843200&period2=1796342400&interval=1d&events=splits",
+        "source_sha256": "bba5ab194bb1b339e70e54350a5d1c7173a18c1540011d1d96a8da3053ea21ed",
+        "first_date": "2025-12-17",
+        "last_date": "2026-12-03",
+        "splits": []
+      },
+      "source_url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0311/2026031100129.pdf",
+      "filed": "2026-03-11",
+      "filing_time": "2026-03-11T12:00:00+08:00",
+      "source_query": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20260101&toDate=20261129&searchType=1&lang=EN&stockId=517&rowRange=100&t1code=10000&t2code=13300",
+      "source_pdf_sha256": "d299ed599577fe3d07c171e5e970022356cf668a6ed5260991f4319e45cae14a",
+      "title": "2025 Annual Results",
+      "page": 2,
+      "quote": "- Diluted HK cents 161.8 133.2 +21.5%",
+      "reported_number": "161.8",
+      "unit": "HKc",
+      "period_end": "2025-12-31",
+      "share_basis": "普通股每股法定摊薄盈利",
+      "review_note": "",
+      "filing_rechecks": [
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=517&rowRange=100&t1code=10000&t2code=13300",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        },
+        {
+          "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?category=0&market=SEHK&documentType=-1&fromDate=20261130&toDate=20261202&searchType=1&lang=EN&stockId=517&rowRange=100&t1code=40000&t2code=40100",
+          "sha256": "1596ee1e1f50dff78d33cdc04c1cc5725ab344664c794b531164fb8b367c8196"
+        }
+      ]
+    }
+  ]
+}

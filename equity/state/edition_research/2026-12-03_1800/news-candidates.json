@@ -1,0 +1,2173 @@
+{
+  "edition_id": "2026-12-03_1800",
+  "collection": {
+    "started_at": "2026-12-03T12:55:05.032095+00:00",
+    "finished_at": "2026-12-03T12:55:16.570167+00:00",
+    "sources": [
+      {
+        "name": "bea_releases",
+        "state": "取数失败",
+        "error_kind": "connection"
+      },
+      {
+        "name": "bis_press",
+        "state": "取数失败",
+        "error_kind": "connection"
+      },
+      {
+        "name": "boe_rss",
+        "state": "取数失败",
+        "error_kind": "connection"
+      },
+      {
+        "name": "boe_stats",
+        "state": "取数失败",
+        "error_kind": "connection"
+      },
+      {
+        "name": "boj_rss",
+        "state": "取数失败",
+        "error_kind": "connection"
+      },
+      {
+        "name": "cnbc_econ",
+        "state": "取数失败",
+        "error_kind": "connection"
+      },
+      {
+        "name": "cnbc_pol",
+        "state": "取数失败",
+        "error_kind": "connection"
+      },
+      {
+        "name": "csrc_json",
+        "state": "没有符合时窗的线索"
+      },
+      {
+        "name": "ecb_rss",
+        "state": "取数失败",
+        "error_kind": "connection"
+      },
+      {
+        "name": "eia_today",
+        "state": "取数失败",
+        "error_kind": "connection"
+      },
+      {
+        "name": "em_724",
+        "state": "取得线索"
+      },
+      {
+        "name": "em_top",
+        "state": "取得线索"
+      },
+      {
+        "name": "fed_monetary",
+        "state": "没有符合时窗的线索"
+      },
+      {
+        "name": "fed_press",
+        "state": "没有符合时窗的线索"
+      },
+      {
+        "name": "ft_markets",
+        "state": "取数失败",
+        "error_kind": "connection"
+      },
+      {
+        "name": "gov_yaowen",
+        "state": "取得线索"
+      },
+      {
+        "name": "gov_zhengce",
+        "state": "取得线索"
+      },
+      {
+        "name": "hkex_rss",
+        "state": "取数失败",
+        "error_kind": "connection"
+      },
+      {
+        "name": "hkma_rss",
+        "state": "取数失败",
+        "error_kind": "connection"
+      },
+      {
+        "name": "jin10_flash",
+        "state": "取得线索"
+      },
+      {
+        "name": "mof_news",
+        "state": "取得线索"
+      },
+      {
+        "name": "pbc_news",
+        "state": "取得线索"
+      },
+      {
+        "name": "pbc_omo",
+        "state": "取得线索"
+      },
+      {
+        "name": "sec_rss",
+        "state": "取数失败",
+        "error_kind": "connection"
+      },
+      {
+        "name": "sfc_rss",
+        "state": "取数失败",
+        "error_kind": "connection"
+      },
+      {
+        "name": "sina_724",
+        "state": "取得线索"
+      },
+      {
+        "name": "ths_724",
+        "state": "取得线索"
+      },
+      {
+        "name": "whitehouse_rss",
+        "state": "取数失败",
+        "error_kind": "connection"
+      },
+      {
+        "name": "wscn_ashare",
+        "state": "取得线索"
+      },
+      {
+        "name": "wscn_global",
+        "state": "取得线索"
+      },
+      {
+        "name": "wscn_hk",
+        "state": "取得线索"
+      },
+      {
+        "name": "wscn_us",
+        "state": "取得线索"
+      },
+      {
+        "name": "wsj_markets",
+        "state": "取数失败",
+        "error_kind": "connection"
+      }
+    ],
+    "candidates": [
+      {
+        "candidate_id": "e5bfe801237ebc05cfce568c980847467bc94d215545f623fd38d51dfd128bb6",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmkc0241727.d.html",
+        "headline": "【2026全球智能制造与电子产品博览会在澳门开幕】2026全球智能制造与电子产品博览会3日在澳门金光会展开幕，搭建面向全球的智能制造与电子信息产业交流合作平台。 澳门特区行政长官岑",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:54:24+00:00",
+        "source_item_id": "5257356"
+      },
+      {
+        "candidate_id": "7e0b9823bb3778bf0f3dc83b5d746c30fcb42d83a5f7fb4ce0c69c045ba74256",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210072",
+        "headline": "四通股份公告，拟以现金收购胜创光电51%股权，其中向方平辉收购50%、向李朝根及沈巍各收购0.5%，完成后标的公司纳入合并报表；胜创光电主营光无源器件，主要产品包括AWG器件及MT",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:53:15+00:00",
+        "source_item_id": "3210072"
+      },
+      {
+        "candidate_id": "8e6b14837727eb611a879b752abbbc1fba2bed76eb062b5f57bd951b8e800e35",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmix2156161.d.html",
+        "headline": "【美国购房需求仍低于去年同期水平】Redfin 发布最新报告，美国房屋售价连续第四周小幅回落。月供降至近两个月低点。当周平均房贷利率 7.21%，月供中位数 2706 美元，低于前",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:53:08+00:00",
+        "source_item_id": "5257355"
+      },
+      {
+        "candidate_id": "00c9843ffad9cb399b12db5a9c8986637be0458598ad26bf094d5302ec3a7763",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3210071",
+        "headline": "四通股份公告，拟以现金收购胜创光电51%股权，其中向方平辉收购50%、向李朝根及沈巍各收购0.5%，完成后标的公司纳入合并报表；胜创光电主营光无源器件，主要产品包括AWG器件及MT",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:52:46+00:00",
+        "source_item_id": "3210071"
+      },
+      {
+        "candidate_id": "3efde15683699a853517f4a318b3a82ec9b62941d1c206728c9120c78f0aa1a5",
+        "feed": "jin10_flash",
+        "source_url": "https://www.jin10.com/",
+        "headline": "黄金多头冲锋，3684阻力能否突破？多空博弈鹿死谁手？金十研究员Steven正在直播，立即观看>>",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:52:36+00:00",
+        "source_item_id": "20261203205236810800"
+      },
+      {
+        "candidate_id": "c4bf36ab87b192d1b03578a4ca2b78c1ee5c1955cb525a3196fc50ca29c0cd83",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210070",
+        "headline": "上海市委副书记、市长朱忠明今天（12月3日）在上海电气集团调研时指出，要切实增强责任感使命感，在新一轮改革中锻造硬核实力、重塑品牌优势，不断提升核心竞争力，加快建设成为世界一流装备",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:52:24+00:00",
+        "source_item_id": "3210070"
+      },
+      {
+        "candidate_id": "440c91e204228b891470320f1d00ef4eae1666f0fba3259e66f12115063b7b1d",
+        "feed": "jin10_flash",
+        "source_url": "https://www.jin10.com/",
+        "headline": "金十图示：2026年12月03日（周四）新闻联播今日要点",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:52:11+00:00",
+        "source_item_id": "20261203205211683800"
+      },
+      {
+        "candidate_id": "94512976b0b23c5b72e7f7cec0f895d4f2a01255cf48ce8b26442b8d112570e4",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmkf0051241.d.html",
+        "headline": "【四通股份：筹划重大资产重组暨关联交易】四通股份公告称，公司拟以现金方式收购东莞市胜创光电科技有限公司51%股权并取得其控制权，同时拟将卫生陶瓷、锆钛矿精炼、日用陶瓷及艺术陶瓷等亏",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:52:06+00:00",
+        "source_item_id": "5257354"
+      },
+      {
+        "candidate_id": "a18ea254fe75bc62aa4af22f8cb53cbaa7c278249c2f412fb8ca48b8d11c1aa1",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmkf0051075.d.html",
+        "headline": "大华继显控股已通知包括新加坡金融管理局在内的相关当局及监管机构",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:51:55+00:00",
+        "source_item_id": "5257353"
+      },
+      {
+        "candidate_id": "696898f191aac68c0dca8cda9be11690aff4f487dcf6e8b91d0d7eafd4049488",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmiy8931192.d.html",
+        "headline": "大华继显控股初步发现显示，约8.5万名个人可能受到影响。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:51:15+00:00",
+        "source_item_id": "5257352"
+      },
+      {
+        "candidate_id": "1faa8a3699921106899d79ca1e17771da49f0a6ab9a7de49c6c9ae699b97befe",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmix2154387.d.html",
+        "headline": "大华继显11月30日披露一起网络安全事件，涉及未经授权方访问其部分系统及内部数据。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:50:57+00:00",
+        "source_item_id": "5257351"
+      },
+      {
+        "candidate_id": "4385b9aa9a72dd438eaabd64ade553bbd16681e163c0aaff97153685ed1b6ba4",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmkc0239949.d.html",
+        "headline": "【四通股份：方平辉拟10.33元/股受让16.80%股份】四通股份公告，公司控股股东、实际控制人及一致行动人黄建平、谢悦增、邓建华，及部分股东蔡镇城等共11名转让方于2026年12",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:50:45+00:00",
+        "source_item_id": "5257350"
+      },
+      {
+        "candidate_id": "2547fd5533391c99d6a70ff1a8ace4c4b01350639e0a6ea6f8175fcf61557007",
+        "feed": "jin10_flash",
+        "source_url": "https://www.jin10.com/",
+        "headline": "【长电科技发布XDIPE™光电集成封装平台 拓展高速光互连技术布局】金十数据12月3日讯，12月3日，长电科技在2026先进封装开发者大会上正式发布全新光电集成封装平台XDIPE™",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:50:40+00:00",
+        "source_item_id": "20261203205040813800"
+      },
+      {
+        "candidate_id": "9181f2d6d4b9071294997f75918ebecbd09018847489c57a2669235ec40b5601",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682522090.shtml",
+        "headline": "四通股份：方平辉拟10.33元/股受让16.80%股份",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:50:37+00:00",
+        "source_item_id": "5819363"
+      },
+      {
+        "candidate_id": "60df16f6f4489eee2ea094dffee84f63565b1a17c0cdf122322cf392b11c416f",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946756935.html",
+        "headline": "涉有毒废气泄漏缺陷 美国福特全球召回近80万辆汽车",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:50:22+00:00",
+        "source_item_id": "202612033946756935"
+      },
+      {
+        "candidate_id": "538e530123aa9cee1183c9ec4eb85b76d49c2e82810c837c5a076cfa530b2039",
+        "feed": "jin10_flash",
+        "source_url": "https://www.jin10.com/",
+        "headline": "【特朗普：挪威政治势力干预诺贝尔和平奖评选】金十数据12月3日讯，美国总统特朗普发帖称：诺贝尔奖“负责人”刚刚被挪威立法者和政界人士罢免，这有力地证明，尽管诺贝尔委员会长期以来一直",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:50:21+00:00",
+        "source_item_id": "20261203205021438800"
+      },
+      {
+        "candidate_id": "eff293382698eca2aacd6aefb07fd4da131e07977e877aa78963bd41a8ae3d6a",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946757655.html",
+        "headline": "Quantum X Labs响应美国政府推动抗量子加密的号召",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:50:18+00:00",
+        "source_item_id": "202612033946757655"
+      },
+      {
+        "candidate_id": "b2c50941795b013f8939e095751917c1c93b5ce5eef055f627a4890fb7b211c2",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmix2153847.d.html",
+        "headline": "【长电科技发布XDIPE™光电集成封装平台 拓展高速光互连技术布局】12月3日，长电科技在2026先进封装开发者大会上正式发布全新光电集成封装平台XDIPE™。该平台面向人工智能、",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:50:18+00:00",
+        "source_item_id": "5257349"
+      },
+      {
+        "candidate_id": "6f993158a18709f0993e00b0c65d6b57de9742e9132c446fc8ae46c4df79d2a7",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmiy8930093.d.html",
+        "headline": "特朗普：诺贝尔委员会负责人刚刚被挪威议员与政界人士罢免，这充分证明，尽管他们长期对外宣称并非如此，但诺贝尔委员会具有极强的政治属性，受到政治操控。消息人士称，这就是我 —— 你们爱",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:50:01+00:00",
+        "source_item_id": "5257348"
+      },
+      {
+        "candidate_id": "d78153463151f20dc4d3e0467d00a56634acb733231185cb56d5c466f1226726",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946756743.html",
+        "headline": "长电科技发布XDIPE光电集成封装平台 拓展高速光互连技术布局",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:50:00+00:00",
+        "source_item_id": "202612033946756743"
+      },
+      {
+        "candidate_id": "48fc62faf9843910d14cc9bb000d39948662aa98c74ce1670ced1f09f4896a97",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmix2153515.d.html",
+        "headline": "【SpaceX美股盘前跌超2%】SpaceX美股盘前跌超2%，现报137.06美元。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:49:56+00:00",
+        "source_item_id": "5257347"
+      },
+      {
+        "candidate_id": "056500b8b7cab0189c63f990df49b69a7790839dd210cdaa35a790f33a59fdb4",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682522056.shtml",
+        "headline": "SpaceX美股盘前跌超2%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:49:35+00:00",
+        "source_item_id": "5819345"
+      },
+      {
+        "candidate_id": "eb9097f49c11b6e2d3f56098a71e3784c1c2cde91d5144462507b2beec1367dc",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmiy8929769.d.html",
+        "headline": "特朗普：诺贝尔委员会内部不少成员原本强烈认为，这份奖项理应授予特朗普，但挪威政坛势力直接叫停了这件事。与此同时他们却宣称，自己完全无权决定奖项归属，如今这番说辞已经被证实是虚假、完",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:49:33+00:00",
+        "source_item_id": "5257346"
+      },
+      {
+        "candidate_id": "532f27ea622e6329ff6ec710cb0201dc91e174dd44e85aecb783b4c17f9502ad",
+        "feed": "jin10_flash",
+        "source_url": "https://www.jin10.com/",
+        "headline": "【粤港澳大湾区五大机场在香港签署备忘录推动入境游合作】金十数据12月3日讯，粤港澳大湾区五大机场管理层3日在香港举行会议并签署备忘录，探讨加强入境旅游合作。本次会议由香港国际机场主",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:49:25+00:00",
+        "source_item_id": "20261203204925886800"
+      },
+      {
+        "candidate_id": "470a4c50c5028d38073ebccc967be23547248068e03229297be56d3593b0a49c",
+        "feed": "jin10_flash",
+        "source_url": "https://www.jin10.com/",
+        "headline": "【漳州发展：控股子公司拟出资设立合资公司，推进漳州核电5、6号机组项目】金十数据12月3日讯，12月3日，漳州发展发布公告，为推进福建漳州核电5、6号机组的项目建设，公司持有51%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:48:51+00:00",
+        "source_item_id": "20261203204851523800"
+      },
+      {
+        "candidate_id": "a084b2a20699e92cc163bb59c5351554d6d6778a2ebe968192aa592ddd500b42",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682522049.shtml",
+        "headline": "德国宣布召见俄罗斯大使 抗议驻乌使馆受损",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:48:39+00:00",
+        "source_item_id": "5819341"
+      },
+      {
+        "candidate_id": "91bfc6fc65dfd68b41c0471137e796961dfed016957cab1356d02e9f8eea4f1d",
+        "feed": "jin10_flash",
+        "source_url": "https://www.jin10.com/",
+        "headline": "【MiniMax官网上线MiniMax-M4模型】金十数据12月3日讯，MiniMax官网上线MiniMax-M4模型。据官网介绍，MiniMax-M4是3T总参数开源旗舰模型，支",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:48:36+00:00",
+        "source_item_id": "20261203204836957800"
+      },
+      {
+        "candidate_id": "8efc21c623f6ffd61a32da6ded0a84fd2694d066dcd86cecd18b159f506ca997",
+        "feed": "jin10_flash",
+        "source_url": "https://www.jin10.com/",
+        "headline": "美国总统特朗普：诺贝尔委员会“受政治控制”。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:48:32+00:00",
+        "source_item_id": "20261203204832146800"
+      },
+      {
+        "candidate_id": "05dbbab8299679adda22a3747bebf4f0e50e47371212a1ab1f0377746d16df7f",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmix2152413.d.html",
+        "headline": "量子X实验室与美国政府推动的抗量子网络安全战略保持一致，展示了使用IBM和IonQ技术实现的加密突破。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:48:29+00:00",
+        "source_item_id": "5257345"
+      },
+      {
+        "candidate_id": "95d88a5d3adc91e20420ec65b1c3177e304c77cbf040427984b3046df66eb40b",
+        "feed": "jin10_flash",
+        "source_url": "https://www.jin10.com/",
+        "headline": "【上海市市长朱忠明调研上海电气集团】金十数据12月3日讯，据“上海发布”，上海市委副书记、市长朱忠明今天（12月3日）在上海电气集团调研时指出，要在新一轮改革中锻造硬核实力、重塑品",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:48:23+00:00",
+        "source_item_id": "20261203204823656800"
+      },
+      {
+        "candidate_id": "26609cf341a807fb59e8e185d68aefc2b8d8f5ac59d284154c66de72da610b03",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmiy8928831.d.html",
+        "headline": "印尼将于12月8日发行30万亿印尼盾债券/国库券。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:48:21+00:00",
+        "source_item_id": "5257344"
+      },
+      {
+        "candidate_id": "aac04a128c006ae2b574801117e392c5b2abccbbdb6a6fa4f8de717cd9c2ee97",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmix2152255.d.html",
+        "headline": "特朗普：诺贝尔委员会“受政治控制”。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:48:16+00:00",
+        "source_item_id": "5257343"
+      },
+      {
+        "candidate_id": "f3a3b6f42a9360fc0ea5e3e418cbdf5d556f3123653ceb1c59055d3c1e93b31c",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmkc0238553.d.html",
+        "headline": "【美交通部长“甩锅”承包商遭质疑】美国交通部长肖恩·达菲2日要求对负责美国联邦航空局航空通信网络运营的承包商展开正式调查。上月，该承包商负责安装的路由器出现问题，导致美国空中交通管",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:48:06+00:00",
+        "source_item_id": "5257342"
+      },
+      {
+        "candidate_id": "0e15afd5f5a432f5a2e2756cbcded47b59be2b94756d922eb6d7dad3b74f5d17",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946754426.html",
+        "headline": "朱忠明会见加拿大鹅公司董事长兼首席执行官丹尼·瑞斯",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:47:46+00:00",
+        "source_item_id": "202612033946754426"
+      },
+      {
+        "candidate_id": "f327700f5280c76c7fb86633172f2ea03f18c12a69ddbe12d2551a4fd4f5b6f0",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946753267.html",
+        "headline": "英伟达盘前跌幅扩大至4%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:47:41+00:00",
+        "source_item_id": "202612033946753267"
+      },
+      {
+        "candidate_id": "551d015d70fb103a7f9d140acc101e12c3a1b5bd18ddf4896819cb4f2c3fb3b8",
+        "feed": "jin10_flash",
+        "source_url": "https://www.jin10.com/",
+        "headline": "西方石油(OXY.N)：在要约收购中，将第一组收购上限提高至7.466亿美元，第二组收购上限提高至12.5亿美元。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:47:29+00:00",
+        "source_item_id": "20261203204729696800"
+      },
+      {
+        "candidate_id": "fc810a6f493e163b0ab10bda2cf2a7bb54d0450cd8bb6acc9f8acda0319c9e15",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210067",
+        "headline": "德国外长瓦德富尔3日表示，针对德国驻乌克兰大使馆2日受损一事，他已下令召见俄罗斯驻德国大使。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:47:20+00:00",
+        "source_item_id": "3210067"
+      },
+      {
+        "candidate_id": "0d23368574bdabdfcbfceb065114e5ab7b223505afb7b2cdd30d26cf152f5a8e",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmix2151340.d.html",
+        "headline": "【英伟达美股盘前跌超4%】英伟达美股盘前跌超4%，现报145.52美元。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:47:19+00:00",
+        "source_item_id": "5257341"
+      },
+      {
+        "candidate_id": "0f2e22244559c52ad0e3dd28c89b20aeebdc7f22ea5cd4c325d901bc4d9c5c55",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmkf0048607.d.html",
+        "headline": "【谷歌A美股盘前跌超2%】谷歌A美股盘前跌超2%，现报285.79美元。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:47:14+00:00",
+        "source_item_id": "5257340"
+      },
+      {
+        "candidate_id": "c24dec5f5163f76394af7a5614e917d21534268d10399b3939376c1a15cc6963",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946754326.html",
+        "headline": "上海市市长朱忠明调研上海电气集团",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:47:00+00:00",
+        "source_item_id": "202612033946754326"
+      },
+      {
+        "candidate_id": "3c0827def04369a95df575cd5792a8193b85abd35592ef9851a8c641a243d491",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682522033.shtml",
+        "headline": "谷歌A美股盘前跌超2%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:47:00+00:00",
+        "source_item_id": "5819331"
+      },
+      {
+        "candidate_id": "24c743904b863f74c072589666887de34717d41a0020f2d0fb1c79d836dfc506",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682522032.shtml",
+        "headline": "英伟达美股盘前跌超4%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:46:57+00:00",
+        "source_item_id": "5819329"
+      },
+      {
+        "candidate_id": "5ef43b461a1db040380e4898753377b5852775442d5f0178cac379d0141bcad8",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3210068",
+        "headline": "英伟达美股盘前跌超4%，现报145.52美元。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:46:44+00:00",
+        "source_item_id": "3210068"
+      },
+      {
+        "candidate_id": "4179e3cb85e3bff75843506d2e0ec6462f69d8d1b785f00c99be1991e6ab671d",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210068",
+        "headline": "英伟达美股盘前跌超4%，现报145.52美元。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:46:44+00:00",
+        "source_item_id": "3210068"
+      },
+      {
+        "candidate_id": "9a9a795401393498c1b97e5e28a26f3dc8126a0ba591d54903b9e930244f8b4d",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmix2150818.d.html",
+        "headline": "【蒿慧杰会见浙商银行党委书记、董事长一行】12月3日，陕西省委常委、西安市委书记蒿慧杰会见浙商银行党委书记、董事长陈海强一行。蒿慧杰代表市委市政府对陈海强一行表示欢迎。他说，浙商银",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:46:31+00:00",
+        "source_item_id": "5257339"
+      },
+      {
+        "candidate_id": "ff9e7e74aa06f9ab72fd2b684225546b3b4294847b83924f793d4e2e52746808",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmkf0048067.d.html",
+        "headline": "【MiniMax官网上线MiniMax-M4模型】MiniMax官网上线MiniMax-M4模型。据官网介绍，MiniMax-M4是3T总参数开源旗舰模型，支持1M上下文，长程编码",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:46:14+00:00",
+        "source_item_id": "5257338"
+      },
+      {
+        "candidate_id": "21956f67366785033ecea204328c10c2022f0b4a04662c255fea20f3516d148a",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682522021.shtml",
+        "headline": "MiniMax官网上线MiniMax-M4模型",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:46:02+00:00",
+        "source_item_id": "5819325"
+      },
+      {
+        "candidate_id": "39209380c434f8b58fcfd039e2f490f21ba1beee0a091f7ddc0858e6452414e8",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmix2150190.d.html",
+        "headline": "【粤港澳大湾区五大机场在香港签署备忘录推动入境游合作】粤港澳大湾区五大机场管理层3日在香港举行会议并签署备忘录，探讨加强入境旅游合作。 根据备忘录，五大机场将在航线网络、客源组织及",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:45:46+00:00",
+        "source_item_id": "5257337"
+      },
+      {
+        "candidate_id": "0e3fe14ac849a4f90fe581094a0a6c7be9ca64d0a3d55837f30e0af22f465a24",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmkf0047584.d.html",
+        "headline": "【山东路桥：确定第二期可续期公司债券票面利率为1.97%】山东路桥公告称，公司2026年面向专业投资者公开发行可续期公司债券（第二期）为40亿元批文项下第六期发行，发行规模不超过5",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:45:29+00:00",
+        "source_item_id": "5257336"
+      },
+      {
+        "candidate_id": "d07f8e2254cbf428038a58437cd589a3f5018f61b9b6c6356f5d4141e42f135b",
+        "feed": "jin10_flash",
+        "source_url": "https://www.jin10.com/",
+        "headline": "提前预判了金银血洗、追踪贵金属超过40年的华尔街老兵指出：金银正在重演2008年，当下的恐慌不过是“充电式回调”……点击查看...",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:45:26+00:00",
+        "source_item_id": "20261203204526979800"
+      },
+      {
+        "candidate_id": "ef4a15bd46ee116c9463e9cfce91b3b20a232ca3ab86cbe00c8138d622d8506b",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210066",
+        "headline": "粤港澳大湾区五大机场管理层3日在香港举行会议并签署备忘录，探讨加强入境旅游合作。 根据备忘录，五大机场将在航线网络、客源组织及跨境通达等方面建立更紧密的合作关系，促进“航空+旅游”",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:45:26+00:00",
+        "source_item_id": "3210066"
+      },
+      {
+        "candidate_id": "9a9b6d6defadcd0e6359ef75a075ba3c009f71803e6ecf04a0a45a03b36fa0f4",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmiy8926270.d.html",
+        "headline": "【长鹰硬科：子公司拟2.8亿元投建年产1800吨高端硬质合金制品项目】长鹰硬科(920238)12月3日公告，全资子公司江西长盛硬质新材料有限公司拟与江西东乡经济开发区管理委员会签",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:45:17+00:00",
+        "source_item_id": "5257335"
+      },
+      {
+        "candidate_id": "922e6ac8872f9b384a76684f84d046c6e60e0a50a2a2ecef334a967881536dfa",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3210065",
+        "headline": "粤港澳大湾区五大机场管理层3日在香港举行会议并签署备忘录，探讨加强入境旅游合作。 根据备忘录，五大机场将在航线网络、客源组织及跨境通达等方面建立更紧密的合作关系，促进“航空+旅游”",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:45:10+00:00",
+        "source_item_id": "3210065"
+      },
+      {
+        "candidate_id": "4de83c172466c7ca4d3382c86da04d0b0b775f75c5586cc2ad90192adcac8116",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmix2149543.d.html",
+        "headline": "【以太坊基金会关联钱包抛售2800枚以太坊】据监测，在过去25分钟内，与以太坊基金会关联的钱包（0x5CBC）以1501美元的均价抛售了2800枚ETH，价值420万美元。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:44:59+00:00",
+        "source_item_id": "5257334"
+      },
+      {
+        "candidate_id": "3c23dc28ce51f48edb0f5ae8bdff946ccc33a4cee277024c167df0906ba62478",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmix2149373.d.html",
+        "headline": "伊朗军方官员阿里·阿卜杜拉希周三表示，若本国能源设施遭到攻击，伊朗将摧毁波斯湾沿岸的石油码头，使邻国“没有任何基础设施完好无损”。他称，届时德黑兰甚至无需封锁霍尔木兹海峡，“因为已",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:44:42+00:00",
+        "source_item_id": "5257333"
+      },
+      {
+        "candidate_id": "04404e4f85cbcb514fe7d632082d85af5457e09d965c6193b17e2b281761fb9a",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946751567.html",
+        "headline": "以太坊基金会关联钱包抛售2800枚以太坊",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:44:31+00:00",
+        "source_item_id": "202612033946751567"
+      },
+      {
+        "candidate_id": "cdcdb9f70fba70e58d8a8f82d8bfed4a6f98e7f0540a939cb5ec6d440b57f5ee",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946754540.html",
+        "headline": "长鹰硬科：子公司拟2.8亿元投建年产1800吨高端硬质合金制品项目",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:44:00+00:00",
+        "source_item_id": "202612033946754540"
+      },
+      {
+        "candidate_id": "31534e2a0e73f25051e3b922e3c60df99c294c4e4f71e64a1f9fe37130f56bea",
+        "feed": "jin10_flash",
+        "source_url": "https://www.jin10.com/",
+        "headline": "据银行业人士透露，土耳其央行上周进行了外汇与黄金互换交易。土耳其央行数据显示，在总额70亿美元的互换交易中动用了60公吨黄金。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:43:43+00:00",
+        "source_item_id": "20261203204343608800"
+      },
+      {
+        "candidate_id": "b8ae0a2220962a12e93ed202e543c6141b3a752acb8a0af19f99b24b7b615277",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946751037.html",
+        "headline": "“史上最强”厄尔尼诺来袭 全球如何应对",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:43:23+00:00",
+        "source_item_id": "202612033946751037"
+      },
+      {
+        "candidate_id": "3dfc1379a6c4bc5c02b48b338270737e4b9cbe62f1b32cb9fe4bb35334c18493",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkawmix2148376.d.html",
+        "headline": "土耳其央行数据显示，银行家称60公吨黄金被用于70亿美元的互换交易。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:43:21+00:00",
+        "source_item_id": "5257332"
+      },
+      {
+        "candidate_id": "d0d35d2cb0c634ce8cbbacff2dabec2f35eb2970a4e5db31568caebf32c9e03e",
+        "feed": "jin10_flash",
+        "source_url": "https://www.jin10.com/",
+        "headline": "非农就在明天，议息紧接其后。国际金这波从低点拉起的反弹，是修复还是提前把预期用掉？今晚汤哥顺姐开播，聊聊数据落地前还剩下的变量>>",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:41:06+00:00",
+        "source_item_id": "20261203204106151800"
+      },
+      {
+        "candidate_id": "c80a7315484d327267c408de950a68410b30a89a8e017f71097d34e9a473a26c",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682521473.shtml",
+        "headline": "维多利亚的秘密公司第三季度调整后利润低于预期，其股价在盘前交易中下跌约18%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:40:09+00:00",
+        "source_item_id": "5819263"
+      },
+      {
+        "candidate_id": "c9c478454b45771e5bfe97ae7664f37b98e608ebb5c72fb33fd01e8b7f64b6a0",
+        "feed": "jin10_flash",
+        "source_url": "https://www.jin10.com/",
+        "headline": "【四川：拓宽进城落户渠道 成都全域取消“积分落户”】金十数据12月3日讯，四川省政府新闻办举行“万千气象看四川·开局向新见行动”系列主题新闻发布会（第六场）。会上介绍，各地不断拓宽",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:40:08+00:00",
+        "source_item_id": "20261203204008503800"
+      },
+      {
+        "candidate_id": "6a393efbf92f33f3e507366a6ab86a95622a80df0530417ac9cef6119b5748a3",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682521189.shtml",
+        "headline": "摩根大通：美联储料连续三次加息 利率将升至4.50%—4.75%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:38:30+00:00",
+        "source_item_id": "5819237"
+      },
+      {
+        "candidate_id": "6d6c64e1e97beaa777aed9c946cd7c3bbe46ac9e67cfa83496a11cff6cfe2d83",
+        "feed": "jin10_flash",
+        "source_url": "https://www.jin10.com/",
+        "headline": "马斯克正推动特斯拉与SpaceX的潜在合并，但特斯拉接近195倍的远期市盈率令交易定价受到质疑。分析人士警告称这可能大幅摊薄SpaceX股东的每股收益。点击查看",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:37:48+00:00",
+        "source_item_id": "20261203203748432800"
+      },
+      {
+        "candidate_id": "fddc31c6cbe59a4cc3d415c6b9a22ae8e630f29a18796a835774a2dbe8073bea",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946747793.html",
+        "headline": "神州数码：截至目前未开展国产芯片设计生产相关业务",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:35:56+00:00",
+        "source_item_id": "202612033946747793"
+      },
+      {
+        "candidate_id": "276bea2c4c617e888cceab438e72309cc8ba6ba7e91febefbd8b85c5ccdc2002",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3210064",
+        "headline": "维多利亚的秘密第三季度净销售额为16.4亿美元，高于市场预期的16.1亿美元；调整后营业利润为1800万美元，低于市场预期的2380万美元。公司盘前股价跌超11%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:35:32+00:00",
+        "source_item_id": "3210064"
+      },
+      {
+        "candidate_id": "7bdff62e5a41356faf7c6117aa730a5493d843de51d1d3b5bcbbb74fcdbf6817",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210064",
+        "headline": "维多利亚的秘密第三季度净销售额为16.4亿美元，高于市场预期的16.1亿美元；调整后营业利润为1800万美元，低于市场预期的2380万美元。公司盘前股价跌超11%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:35:32+00:00",
+        "source_item_id": "3210064"
+      },
+      {
+        "candidate_id": "9da03a9b1734209d04bac3980cef0fa2c3539ccf7980d04303009fd5cba28a26",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946747870.html",
+        "headline": "京东集团与伊利集团签署战略合作协议",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:35:00+00:00",
+        "source_item_id": "202612033946747870"
+      },
+      {
+        "candidate_id": "6f79bd7b3bf689806a21992794f1009eb797c96360838e2d8d93c05cf3f8416f",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210063",
+        "headline": "有关人士向记者表示，备受关注的“罗小黑”动漫形象著作权纠纷案迎来一审结果。据悉，法院驳回了原告全部诉求，认定包括深圳创客世界科技有限公司（拓竹MakerWorld平台运营主体）在内",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:34:25+00:00",
+        "source_item_id": "3210063"
+      },
+      {
+        "candidate_id": "a7bee2e48a2f93779084ed55d7761574ba9bb427bf87eddc0a5e19733a58fb96",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946747535.html",
+        "headline": "维多利亚的秘密第三季度调整后营业利润低于预期 盘前跌超11%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:33:32+00:00",
+        "source_item_id": "202612033946747535"
+      },
+      {
+        "candidate_id": "9333a7bbaad550475ba14e62cf92f9d4bc14657a73a4c67c4d78ee6164873a25",
+        "feed": "jin10_flash",
+        "source_url": "https://www.jin10.com/",
+        "headline": "美国股指期货扩大跌幅，标普500指数期货和道指期货各跌1.2%，纳指期货下跌1.3%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:32:52+00:00",
+        "source_item_id": "20261203203252793800"
+      },
+      {
+        "candidate_id": "1ba3210203d77dcfb422727a9751818717ab4b252c8aa21cc4532d0b52e34ae7",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3210062",
+        "headline": "摩根大通全球策略师认为，随着投资者重新增加股票配置，2027年股票需求增幅预计将超过供应，从而推动股市强劲上涨。该团队预计，2027年股票总需求将接近1.6万亿美元，其中散户投资者",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:31:53+00:00",
+        "source_item_id": "3210062"
+      },
+      {
+        "candidate_id": "2d3d591d6c38e34f8482bd74d55bad52e45cc4a767f0578f7f0079176dd6a84d",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210062",
+        "headline": "摩根大通全球策略师认为，随着投资者重新增加股票配置，2027年股票需求增幅预计将超过供应，从而推动股市强劲上涨。该团队预计，2027年股票总需求将接近1.6万亿美元，其中散户投资者",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:31:53+00:00",
+        "source_item_id": "3210062"
+      },
+      {
+        "candidate_id": "5725015a75d8542e40973c22dea30e63d275fabd562c254ed9993363862b6920",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210061",
+        "headline": "12月2日，在清科控股、投资界主办的SuperLink 2026大会上，深圳市达晨财智创业投资管理有限公司创始合伙人、董事长刘昼表示，AI是一个十年以上的赛道，值得长期期待，不能因",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:31:40+00:00",
+        "source_item_id": "3210061"
+      },
+      {
+        "candidate_id": "62e579f21d9792db0a1759b3f8aba9bad8e1ea2336cc6c3c059eee4fa1521a38",
+        "feed": "jin10_flash",
+        "source_url": "https://www.jin10.com/",
+        "headline": "波兰数字事务部长：我刚刚签署了一项建议，确立了向后量子密码学迁移的国家计划。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:30:58+00:00",
+        "source_item_id": "20261203203058820800"
+      },
+      {
+        "candidate_id": "5608f8022a439db95f0d43663b974be53b3274f20f6b65ae833d0d45b672efbf",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946738058.html",
+        "headline": "小摩策略师看好2027年股市 预计股票需求激增推动上涨",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:30:56+00:00",
+        "source_item_id": "202612033946738058"
+      },
+      {
+        "candidate_id": "a05140ed21a88e2485e559382e39580f502b829c1c4a725ca95dc343ec64370f",
+        "feed": "jin10_flash",
+        "source_url": "https://www.jin10.com/",
+        "headline": "波兰数字事务部长：在大型科技公司就后量子密码学标准发表声明后，数字事务部及其下属单位已启动紧急分析工作。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:30:50+00:00",
+        "source_item_id": "20261203203050430800"
+      },
+      {
+        "candidate_id": "35110bfe041c2cd3ddb1184e2e31cac0a41d253a3788ff05605c4dfe63020d3b",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946737660.html",
+        "headline": "摩根大通：美联储料连续三次加息 利率将升至4.50%—4.75%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:30:49+00:00",
+        "source_item_id": "202612033946737660"
+      },
+      {
+        "candidate_id": "87c675717cfbfdbcc6deec59d6894c510cc28cc436e5045554f9fe6b1ebf646c",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682519732.shtml",
+        "headline": "特斯拉美股盘前跌超2%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:30:13+00:00",
+        "source_item_id": "5819007"
+      },
+      {
+        "candidate_id": "367f41622d19b4cf5d34e3139afdc60a5c73a2c4168445d7bbbb6a0823e0ecd8",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682519702.shtml",
+        "headline": "神州数码：未开展国产芯片设计生产业务",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:27:58+00:00",
+        "source_item_id": "5818961"
+      },
+      {
+        "candidate_id": "f7349d45cb4ebd621f2dfeeaa4835f7dc59867d924fec815ccfaf9f8fd4fe076",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946736245.html",
+        "headline": "现货黄金突破3750美元/盎司",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:27:00+00:00",
+        "source_item_id": "202612033946736245"
+      },
+      {
+        "candidate_id": "8cbc116f780bd277f6c7f73bc2f07d803d7c95c9a41e379555385ee111b0ff43",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946735257.html",
+        "headline": "DeepSeek跑上昇腾 国产算力替代还要闯几关？",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:25:49+00:00",
+        "source_item_id": "202612033946735257"
+      },
+      {
+        "candidate_id": "b9732a7a7f003776b9279ce88aefc04671c2bf1a00b2e016af375e676dd95b0d",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682519668.shtml",
+        "headline": "纽约期金站上3780美元/盎司",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:24:50+00:00",
+        "source_item_id": "5818935"
+      },
+      {
+        "candidate_id": "96d3b0b290bf4f9aeac703097e18a0775924c44701ede245887352228cd0be64",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210060",
+        "headline": "先导基电：子公司香港万导与重要客户签订采购订单，销售固体氧化物燃料电池（SOFC）金属连接体，订单总金额1.45亿美元（不含税），折合人民币约9.72亿元，履约期限至2027年12",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:23:55+00:00",
+        "source_item_id": "3210060"
+      },
+      {
+        "candidate_id": "49572a4dc63dcf110820492140284e3aff403dc8a60612a8170e039c116e37cc",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946731313.html",
+        "headline": "土耳其发生5.2级地震 震源深度10千米",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:23:45+00:00",
+        "source_item_id": "202612033946731313"
+      },
+      {
+        "candidate_id": "80385a0d8b42542b13866b8999056b36f9b28ed89a99cbc9f005b09e277ddd44",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682519619.shtml",
+        "headline": "现货黄金站上3750美元/盎司",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:22:14+00:00",
+        "source_item_id": "5818919"
+      },
+      {
+        "candidate_id": "eb399ca6743acef57fcc60c2624a4ff248d609810b6af869ca45907214faee4b",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3210059",
+        "headline": "漳州发展公告，公司持股51%的漳发圣城核能拟与中核漳州能源、核能开发公司、三宝钢铁签署《投资协议》，共同出资设立中核（漳州）核电有限公司（暂定名），注册资本1亿元，漳发圣城核能认缴",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:21:57+00:00",
+        "source_item_id": "3210059"
+      },
+      {
+        "candidate_id": "2e17d20aeffb789f7c7d0dcff7858d777c5b5fe13e4d26a128e6a76b324115ba",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946731195.html",
+        "headline": "荷兰近月批发天然气价格下跌5.1%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:21:34+00:00",
+        "source_item_id": "202612033946731195"
+      },
+      {
+        "candidate_id": "6c411d3267b656108955babe1f42760372255e9c5be2f9cb12efd89d39cfb23b",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946734222.html",
+        "headline": "沙河股份：拟挂牌转让子公司所持2项深圳地区自有物业",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:19:59+00:00",
+        "source_item_id": "202612033946734222"
+      },
+      {
+        "candidate_id": "52bdf648df2ad240be31eb404791b83eb7d0c493d0cb09e3315e4cbdfdd150d7",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682519548.shtml",
+        "headline": "河钢集团与宁德时代开展零碳产业链相关业务交流",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:17:17+00:00",
+        "source_item_id": "5818903"
+      },
+      {
+        "candidate_id": "e1343365696fc02028839eb401eb37f1eb586a7f267a471658b3718cb487093f",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682519535.shtml",
+        "headline": "谷歌C美股盘前跌超2%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:16:01+00:00",
+        "source_item_id": "5818899"
+      },
+      {
+        "candidate_id": "cdac53fa8d1071fe6baa553c11b30fdd3e7b4d4b80fa82d99b3ae6df3000b107",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3210058",
+        "headline": "先导基电：子公司香港万导与重要客户签订采购订单，销售固体氧化物燃料电池（SOFC）金属连接体，订单总金额1.45亿美元（不含税），折合人民币约9.72亿元，履约期限至2027年12",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:15:47+00:00",
+        "source_item_id": "3210058"
+      },
+      {
+        "candidate_id": "c2eed8377c2e5487d124c55f2abf79f048199b3d5832f1058eefe7de8ff1581f",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612033946727560.html",
+        "headline": "先导基电：子公司签署9.72亿元SOFC金属连接体采购订单",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:15:34+00:00",
+        "source_item_id": "202612033946727560"
+      },
+      {
+        "candidate_id": "7270b31a75021a4130539fd451872e806e801c2accf4ed2befbb626c5e1beb46",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682519523.shtml",
+        "headline": "先导基电：子公司签署1.45亿美元SOFC金属连接体采购订单",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:15:10+00:00",
+        "source_item_id": "5818895"
+      },
+      {
+        "candidate_id": "dc7f9df561eb84eaf7b1eca38b7067f2345a439fee8828aba499ae7998d478f0",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682519499.shtml",
+        "headline": "开能健康：拟将1309.11万元节余募集资金永久补充流动资金",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:13:40+00:00",
+        "source_item_id": "5818889"
+      },
+      {
+        "candidate_id": "ca330a48bfed395db59ccfdc1e4a0e5b3c02907d29cf6b72d85a24d2a7ccb5b3",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210057",
+        "headline": "德国国债因避险买盘扩大涨幅，10年期国债收益率日内下行5个基点至3.26%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:13:35+00:00",
+        "source_item_id": "3210057"
+      },
+      {
+        "candidate_id": "ff10cfca9800eba4216be820ff97a22484ad57dff139b165b9dee9ca03b6b864",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682519497.shtml",
+        "headline": "金固股份：选举孙锋峰为董事长并聘任其为总经理",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:13:33+00:00",
+        "source_item_id": "5818887"
+      },
+      {
+        "candidate_id": "2e6173fa65b7c39160c7a637d813ffb16d7a7119e80edebe32f6955d71291e0a",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3210056",
+        "headline": "比特币跌破5.2万美元，日内跌超13%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:11:50+00:00",
+        "source_item_id": "3210056"
+      },
+      {
+        "candidate_id": "b8450f8a35b8be85e69734e7c80ad26ca7d3dd6054a7adec4a96730e6134dc71",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210056",
+        "headline": "比特币跌破5.2万美元，日内跌超13%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:11:50+00:00",
+        "source_item_id": "3210056"
+      },
+      {
+        "candidate_id": "ff1ef6ec97b247507d94d7ac198d0f2ab296de62d41641b2ff30b50e65a6ff6b",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682519481.shtml",
+        "headline": "乐心股份：上臂式电子血压计医疗器械注册证变更获受理",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:11:48+00:00",
+        "source_item_id": "5818875"
+      },
+      {
+        "candidate_id": "4327356e04a7f6ceadd69e50e17530fcb74ba0565f132eb0973652285da930b1",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682519479.shtml",
+        "headline": "漳州发展：子公司拟出资1000万元参设合资公司推进核电项目",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:11:41+00:00",
+        "source_item_id": "5818873"
+      },
+      {
+        "candidate_id": "11e455bcc3fb8ba7b0b916db0b7aff338448695a49e189fa692b6ae307bd36f1",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261203/c682519477.shtml",
+        "headline": "沙河股份：拟公开挂牌出售深圳2项物业，初始挂牌价合计1929.01万元",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:11:36+00:00",
+        "source_item_id": "5818869"
+      },
+      {
+        "candidate_id": "121ef3b622b6459bf0ab77f42a481de6334a5974bc212544473bee434f891773",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612033946720154.html",
+        "headline": "比特币过去24小时跌幅扩大至13.65% 跌破5.2万美元",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:11:30+00:00",
+        "source_item_id": "202612033946720154"
+      },
+      {
+        "candidate_id": "818ecc5d81a7b43e71c6f6204e86d23e92093d823eedbeb8eaaf3dbb97afd162",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210055",
+        "headline": "微亿智造在港交所公告配发结果，香港公开发售获2543.07倍认购，国际发售获1.32倍认购；最终发售价12.07港元，所得款项净额3.879亿港元，H股股份将于2026年12月4日",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:10:19+00:00",
+        "source_item_id": "3210055"
+      },
+      {
+        "candidate_id": "756c66dc2ca07fd7147ecf6ac0fd26e3a32cfc1b8696e9a25d070fdcf169e0a4",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3210054",
+        "headline": "摩根大通美股盘前跌超2%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:07:45+00:00",
+        "source_item_id": "3210054"
+      },
+      {
+        "candidate_id": "043a76f343997d1d568ef512057346765334a82b51ac2fcb8c0dc510f24c9d73",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210054",
+        "headline": "摩根大通美股盘前跌超2%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:07:45+00:00",
+        "source_item_id": "3210054"
+      },
+      {
+        "candidate_id": "0f2fb921f521019b0f382f2ae0a5d789d8ef79cd9aee37f55e74f5f279cca98a",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210053",
+        "headline": "从合肥综合性国家科学中心能源研究院获悉，由能源研究院牵头，联合安徽省能源集团、华中科技大学等单位共同攻关的新一代煤电清洁灵活绿氨掺烧关键技术与核心装备，在皖能铜陵发电有限公司300",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:06:23+00:00",
+        "source_item_id": "3210053"
+      },
+      {
+        "candidate_id": "be9fa672b933f46fca658fc94d8fa7d179ca6a7e5b007d85f8a044e0ecf0ef3a",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3210052",
+        "headline": "从合肥综合性国家科学中心能源研究院获悉，由能源研究院牵头，联合安徽省能源集团、华中科技大学等单位共同攻关的新一代煤电清洁灵活绿氨掺烧关键技术与核心装备，在皖能铜陵发电有限公司300",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:06:03+00:00",
+        "source_item_id": "3210052"
+      },
+      {
+        "candidate_id": "1970cda82251d3b5bc5666a00976444c291fb8cb4f8269573013c43af198d6bc",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3210051",
+        "headline": "Anthropic表示，其在印度的前沿人工智能实验室预计将于2027年初投入运营。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:06:00+00:00",
+        "source_item_id": "3210051"
+      },
+      {
+        "candidate_id": "6648bcc9b5a4ed3daa358e23ca2c6249e471b1d014ced21659c216eeebcdc560",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210051",
+        "headline": "Anthropic表示，其在印度的前沿人工智能实验室预计将于2027年初投入运营。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T12:06:00+00:00",
+        "source_item_id": "3210051"
+      },
+      {
+        "candidate_id": "94e378fc78adc80030f8e2bdbf9a18457627d7bfb4a436f19b922cbb122f8033",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210050",
+        "headline": "12月2日，国务院国资委启动“十五五”中央企业创新联合体升级行动，推动中央企业创新联合体全面升级，并在机器人、碳能动力、低空经济、量子科技等领域新建9个创新联合体。国务院国资委党委",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T11:49:12+00:00",
+        "source_item_id": "3210050"
+      },
+      {
+        "candidate_id": "a30a078a91b06f57024393d5545cf0a479daf0f8d360847cbcc6cec850d3aebf",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3210048",
+        "headline": "上海市人民政府办公厅印发《上海市强化跨部门协同管理 推进知识产权全链条高质量发展行动方案》，方案提出，到2028年底，每万人口高价值发明专利拥有量达到77件左右；PCT国际专利年申",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T11:46:42+00:00",
+        "source_item_id": "3210048"
+      },
+      {
+        "candidate_id": "db845af4cba86495ef5a832f10aef7c6465841685d0044a8e21c70f7de2654af",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210047",
+        "headline": "从业内多位人士处了解到，交通银行总行近日完成一轮人事调整，方卫星出任总行党委委员；与此同时，原执行董事、副行长周万阜卸任党委委员职务。 公开信息显示，周万阜出生于1965年11月，",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T11:44:24+00:00",
+        "source_item_id": "3210047"
+      },
+      {
+        "candidate_id": "bca271b4b950bb77f82d79816afa44984da7830f4b6d9a9fc487d5ee4fc7aae6",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3210046",
+        "headline": "永鼎股份公告，公司拟将持有的苏州鼎芯20%股权转让给剑桥科技，转让价格15.2亿元，以苏州鼎芯100%股权协商定价76亿元为定价基础。苏州鼎芯主营磷化铟半导体光芯片，涵盖DFB激光",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T11:43:10+00:00",
+        "source_item_id": "3210046"
+      },
+      {
+        "candidate_id": "5e152b3981f9170608e83f4e34a337959b01d78b5d40ad8672b13b2887a07937",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210045",
+        "headline": "上海市人民政府办公厅印发《上海市强化跨部门协同管理 推进知识产权全链条高质量发展行动方案》。其中提出，到2028年底，每万人口高价值发明专利拥有量达到77件左右；PCT国际专利年申",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T11:38:10+00:00",
+        "source_item_id": "3210045"
+      },
+      {
+        "candidate_id": "0d35f276ab6986854bec5885f93feadb5f21842f2f8bb8ca6c84dab1c1a83ce6",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3210044",
+        "headline": "美股股指期货跌幅扩大，纳指期货、标普500指数期货均跌超1%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T11:37:21+00:00",
+        "source_item_id": "3210044"
+      },
+      {
+        "candidate_id": "0627a8027908c5dbdf3fd84e49b1860faff78fe77a0aa021f0dd13d94a8b9c94",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3210041",
+        "headline": "好时（Hershey）已同意以28亿美元现金收购Built Brands。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T11:33:21+00:00",
+        "source_item_id": "3210041"
+      },
+      {
+        "candidate_id": "0a6389c468d14b40f81ef472414a919e9c19ee44e0e81677be11a9f6c5bfcfc9",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3210036",
+        "headline": "启明星辰：2026年12月1日至12月3日连续三个交易日收盘价涨幅偏离值累计超过20%。公司AI安全业务仍处早期发展阶段，市场需求尚在培育和验证过程中，相关业务收入占营业收入比例较",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T11:22:17+00:00",
+        "source_item_id": "3210036"
+      },
+      {
+        "candidate_id": "4fd992c1a25e4c9ef141bdc39c0f2cca0aacfafc90dc8ece4684ae61d2d2f7b0",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3210034",
+        "headline": "近日，个别自媒体借助市场公开数据，推测奈雪的茶创始人夫妇离岸信托涉税相关情况，可能出现“资不抵税”，引发社会关注。奈雪的茶回应称上述信息不实。记者从深圳市南山区税务部门获悉，奈雪的",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T11:18:37+00:00",
+        "source_item_id": "3210034"
+      },
+      {
+        "candidate_id": "2aa0f4bd43623b6b8798a1afbbfd20ceb78760e8c14e08781e75cc82ffc866a7",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3210033",
+        "headline": "据浙江日报，12月3日，浙江省委书记王浩在杭州调研企业创新发展并召开企业家座谈会。他强调，要持续强化创新浙江纲举目张、支撑引领的战略地位，努力为广大浙商创新创业提供更好发展条件，汇",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T11:16:09+00:00",
+        "source_item_id": "3210033"
+      },
+      {
+        "candidate_id": "bf5090d623c9ebd816a0e6c2c8948814bfc08256bb704916c18f7684c5bb690e",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3210031",
+        "headline": "永贵智能：控股子公司江苏永贵与中车青岛四方机车车辆股份有限公司签署货物买卖合同，合同标的为时速350公里复兴号智能动车组迭代升级项目蓄电池箱，合同金额1310.8万元。（含税）",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T11:15:12+00:00",
+        "source_item_id": "3210031"
+      },
+      {
+        "candidate_id": "20984dfe8c4da6c55ad60c95bc5c18679d1a715deb34043fa368a2b133651e2e",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3210030",
+        "headline": "山石网科：连续三日涨幅偏离值累计达30%，12月3日股价再涨停。国内抗量子算法标准尚未正式发布，国内客户尚未出现规模化抗量子密码改造需求，公司抗量子密码能力未作为单独产品销售，未形",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T11:14:48+00:00",
+        "source_item_id": "3210030"
+      },
+      {
+        "candidate_id": "c0511add833fc58db43d7125f1ba59a2a6aef9efbcce51daa1b1fac9a886e78d",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3210029",
+        "headline": "三未信安：11月27日、11月30日、12月1日连续三个交易日收盘价涨幅偏离值累计超30%，12月3日股价再次涨停，较11月26日收盘价累计上涨108.26%。抗量子密码产品尚未形",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T11:14:24+00:00",
+        "source_item_id": "3210029"
+      },
+      {
+        "candidate_id": "d85a579e89afb877ae60be53bb654d513cfc9b3572cf11b8fb069bb8e5caa42c",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3210025",
+        "headline": "数据港公告，公司拟向包括控股股东市北集团在内的不超过35名特定投资者发行不超过2.59亿股，募资不超过25.08亿元，用于上海数据港中卫智算中心项目、国产智算集群建设及运营项目；市",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T11:02:23+00:00",
+        "source_item_id": "3210025"
+      },
+      {
+        "candidate_id": "44c1e24d2e8f55266fc711484ff31c5c887aedf56984810190e1c0f9f2b1fd40",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3210023",
+        "headline": "微信视频创作安全中心发布公告称，平台近期在日常巡查及用户反馈中发现，部分直播间在画面中自行添加压字或贴图，伪造平台官方标识或功能提示，虚构商品热销、限时抢购等氛围，制造官方背书的假",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T11:00:40+00:00",
+        "source_item_id": "3210023"
+      },
+      {
+        "candidate_id": "e891efc198365ebbe6071e953d6a7df7ff6c4cc5132ec1602258358a220ff083",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3210023",
+        "headline": "微信视频创作安全中心发布公告称，平台近期在日常巡查及用户反馈中发现，部分直播间在画面中自行添加压字或贴图，伪造平台官方标识或功能提示，虚构商品热销、限时抢购等氛围，制造官方背书的假",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T11:00:40+00:00",
+        "source_item_id": "3210023"
+      },
+      {
+        "candidate_id": "95ac602c8b5d8b31f39906c1c51ff102db69ecbeb3945b56a4f61c35f14fe832",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3210021",
+        "headline": "召集人浦发银行发布关于万科企业股份有限公司2022年度第四期中期票据2026年第二次持有人会议的议案概要，拟于12月8日召开“22万科MTN004”持有人会议，审议本期中期票据本息",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T10:54:26+00:00",
+        "source_item_id": "3210021"
+      },
+      {
+        "candidate_id": "7bfb0abd803b2c7d419fe45868d66057c68712363d732ef3626d804183ed0f8e",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3210020",
+        "headline": "美国企业11月宣布的计划裁员人数创2022年以来历年同期最高，也是六个月来首次同比增长。根据就业安置公司Challenger, Gray & Christmas周四公布的数据，美国",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T10:53:39+00:00",
+        "source_item_id": "3210020"
+      },
+      {
+        "candidate_id": "ad7eb9306a85d43982c6f76be3085be299ed52372e976c82f4b61e4027f0a2c0",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3210020",
+        "headline": "美国企业11月宣布的计划裁员人数创2022年以来历年同期最高，也是六个月来首次同比增长。根据就业安置公司Challenger, Gray & Christmas周四公布的数据，美国",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T10:53:39+00:00",
+        "source_item_id": "3210020"
+      },
+      {
+        "candidate_id": "44e5e0160be5ae31973eb13fb229127a4572c60528309d467e6afd8cd92d4d28",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3210019",
+        "headline": "亚马逊发布声明称，已同蓝色起源签署协议，订购120次“新格伦”火箭发射服务，旨在从2029年起将亚马逊超5000颗宽带互联网卫星送入轨道。（彭博）",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T10:49:50+00:00",
+        "source_item_id": "3210019"
+      },
+      {
+        "candidate_id": "d7070b8d424e7103c5bb8b5c331325d0ef90d478ed4f51b6c0a258130cd3c33b",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3210018",
+        "headline": "银龙股份：拟向不超过35名特定投资者发行A股，募资不超过6亿元，，用于银龙股份低碳绿色高性能预应力材料生产基地（绿电直连）项目、九江高性能锌铝镀层特大跨桥梁缆索钢丝产能升级项目、高",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T10:47:14+00:00",
+        "source_item_id": "3210018"
+      },
+      {
+        "candidate_id": "af4a38babe2a1f7634944a1276fa89676b8b4775956343102cd2d992bbc85381",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3210016",
+        "headline": "据香港特区政府新闻公报，地政总署今日（12月3日）公布，一幅位于香港渣甸山大坑道137号的内地段第9105号用地，以702万港元批予BYD (H.K.) Co., Limited（",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T10:43:48+00:00",
+        "source_item_id": "3210016"
+      },
+      {
+        "candidate_id": "b1022539fd90967aee9fa78ede96077489cd80dd0a568cb1bc2b626df137acaa",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3210014",
+        "headline": "新亚制程：连续两日涨幅偏离值累计超20%。公司未从事全固态电池材料及电解质产品的研发和生产，半固态电池产品未形成营业收入。公司当前业务不涉及半导体产品的设计、制造、封装等。公司当前",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T10:39:13+00:00",
+        "source_item_id": "3210014"
+      },
+      {
+        "candidate_id": "a3a2ebfdd3260b811b0ccdc5f11022b30176cf4e9cb955d0cdc2f5b7a7bc62f6",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3210011",
+        "headline": "在美国一系列重要经济数据公布以及美联储下周作出政策决定之前，交易员为防范美元波动支付的成本升至八个月来最高水平。衡量未来一周美元兑主要货币预期波动率的一项指标，自4月以来首次升破8",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T10:33:59+00:00",
+        "source_item_id": "3210011"
+      },
+      {
+        "candidate_id": "dac9d415994b7773f81fb799b906e9810bfd6658555506e458e01a55d1897f95",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3210005",
+        "headline": "美国11月挑战者企业裁员人数同比 5.6%，前值 -71.3%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T10:30:00+00:00",
+        "source_item_id": "3210005"
+      },
+      {
+        "candidate_id": "6c11b7c655f8d32e7af9cbed8085cf16991f190c5c667da050a19980e375790d",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3209985",
+        "headline": "美股股指期货短线跳水，纳指期货一度跌约0.7%，标普500指数期货跌超0.7%。 现货黄金持续拉升，日内涨约1.5%，报3715.9美元/盎司。 美国国债延续涨势，2年期收益率下行",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T10:05:32+00:00",
+        "source_item_id": "3209985"
+      },
+      {
+        "candidate_id": "29828f2551c96144c1871222f3e301987dfb255a3853d14cb429fdd35c116abc",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3209984",
+        "headline": "OpenAI基金会承诺投入1亿美元推出Frontier for All项目。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T10:03:10+00:00",
+        "source_item_id": "3209984"
+      },
+      {
+        "candidate_id": "0d7e38de7f5b5b613356b60b762323baf775f485f682b850958c6d90caa2f755",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612033946618248.html",
+        "headline": "比特币跌破53000美元 过去24小时跌幅扩大至11%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T09:52:46+00:00",
+        "source_item_id": "202612033946618248"
+      },
+      {
+        "candidate_id": "5c2d7a20ef04129302aa8fb66846d855c4c9a20ece0f913e3aab928ae84fdecb",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3209963",
+        "headline": "美股加密货币概念股盘前跌幅扩大，Strategy跌超12%，Circle、Coinbase跌超9%。此前比特币跌破55000美元，日内跌超7%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T09:42:39+00:00",
+        "source_item_id": "3209963"
+      },
+      {
+        "candidate_id": "f4525c79ee410ce46280f1d66bebf60d9eb5c338784f468a5159c603353b68b8",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612033946607831.html",
+        "headline": "比特币跌破55000美元 过去24小时大跌8%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T09:38:04+00:00",
+        "source_item_id": "202612033946607831"
+      },
+      {
+        "candidate_id": "ad7f125301422d69f6e6f22cb073e2ece306138d41efe945d5f7cd9e7a301f10",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612033946577822.html",
+        "headline": "央行：12月4日将开展8000亿元买断式逆回购操作",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T09:01:51+00:00",
+        "source_item_id": "202612033946577822"
+      },
+      {
+        "candidate_id": "77e82893b67ebe5907bd53f84742d8ec3a9c3f8b6c430d9cac29cef8ca984ccb",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3209925",
+        "headline": "泡泡玛特：12月3日斥资4900万港元回购股份。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T08:58:14+00:00",
+        "source_item_id": "3209925"
+      },
+      {
+        "candidate_id": "28c1854d1548a4e50a38a72bff7753a4579a656ab5b7c3277fb6e42a2d18f792",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612033946574119.html",
+        "headline": "今日已有13个分别内含50枚BTC的沉寂约17年的地址被激活",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T08:55:07+00:00",
+        "source_item_id": "202612033946574119"
+      },
+      {
+        "candidate_id": "b31e620f0d05858cbf3b762d7c38e1b8740863be6fa751b2e6b630ce6c252ca1",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612033946546840.html",
+        "headline": "港交所：将讨论增设早间交易时段和晚间交易时段",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T08:28:19+00:00",
+        "source_item_id": "202612033946546840"
+      },
+      {
+        "candidate_id": "3e7917226e93669ff6cfd7cae4494cf394919a787c4613566f58cdf1f3780ca3",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3209894",
+        "headline": "港交所表示，将讨论在现行开市时间之前增设早间交易时段（上午6时至9时）和现有收市后增设晚间交易时段（下午6时至凌晨1时）。午间休市调整不在本次讨论范围内。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T08:23:41+00:00",
+        "source_item_id": "3209894"
+      },
+      {
+        "candidate_id": "cabccf29212389cf34ce1144582624e1f41803fc44f3b6de4e776bc85e13fc43",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3209893",
+        "headline": "港股微亿智造暗盘一度涨超90%，现涨54%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T08:20:08+00:00",
+        "source_item_id": "3209893"
+      },
+      {
+        "candidate_id": "4a0dd03bfd43b6c111ac4c31b875200c748c52e4122076a259a921c329777f6a",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612033946532260.html",
+        "headline": "12月3日港股收盘：恒指跌0.56% 恒生科技指数跌0.64%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T08:10:12+00:00",
+        "source_item_id": "202612033946532260"
+      },
+      {
+        "candidate_id": "57c05ee2558d5c0d3741aea24861e907d1f30ee6925097be443601286914e4d2",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3209890",
+        "headline": "港股收盘：恒生指数跌0.56%，恒生科技指数跌0.64%。MINIMAX涨超19%；蔚来跌超2%，美团跌超2%，理想汽车跌超3%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T08:09:30+00:00",
+        "source_item_id": "3209890"
+      },
+      {
+        "candidate_id": "ee3eace6de1dc0b2eeaa377f20973eef2c7313ab843f0ccec987aded9f062bf2",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612033946517193.html",
+        "headline": "12月3日涨停复盘：92只股涨停 荣联科技10天7板",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T07:56:57+00:00",
+        "source_item_id": "202612033946517193"
+      },
+      {
+        "candidate_id": "678e590217c9672d65c8843fe26f7e999e29af2822c23af0b16fb88d1d66da32",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612033946494333.html",
+        "headline": "美国众议院预计下周将就禁止中国汽车输美投票 外交部回应",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T07:21:08+00:00",
+        "source_item_id": "202612033946494333"
+      },
+      {
+        "candidate_id": "4cfe885ee5a135bc78091cd890cccf7472d98f6c77a2268e4b83e23963a0587b",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612033946493694.html",
+        "headline": "美国有议员称黄仁勋承认一些芯片被转运至中国 外交部回应",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T07:20:21+00:00",
+        "source_item_id": "202612033946493694"
+      },
+      {
+        "candidate_id": "31f6205ed12261d62ff3c1748de298f67593b9764349e310596bb1396222b8c3",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612033946494464.html",
+        "headline": "ChatGPT付费用户突破1亿 OpenAI新智能体Dots扩大服务范围",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T07:18:33+00:00",
+        "source_item_id": "202612033946494464"
+      },
+      {
+        "candidate_id": "34f8fd0700a765554f0c88c7d03f89376b5f5986a8dc89f96bc31b4cd5c56f0b",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612033946483639.html",
+        "headline": "世界气象组织：有记录以来最强厄尔尼诺预计持续至2027年3月",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T07:07:13+00:00",
+        "source_item_id": "202612033946483639"
+      },
+      {
+        "candidate_id": "f842b236d403f5dd64b6c84bbe761e7ad25ebba5d0f2ce835f2951af96395da9",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612033946481387.html",
+        "headline": "A股三大指数缩量收跌 化工板块逆市掀涨停潮",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T07:00:01+00:00",
+        "source_item_id": "202612033946481387"
+      },
+      {
+        "candidate_id": "a1922b9c1ee86f80c5159a26788c7e37dbd7946e415eb98f2221c009ce3f78f2",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3209858",
+        "headline": "MINIMAX午后持续走高，一度涨约20%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T06:50:50+00:00",
+        "source_item_id": "3209858"
+      },
+      {
+        "candidate_id": "a5844fc7b4edf1ced7e88d92c5d0d9446fa4239eade7667c9197813618685b72",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612033946474245.html",
+        "headline": "加息到4%仅是开始？揭开美联储“零实际利率”陷阱：华尔街得小心！",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T06:43:09+00:00",
+        "source_item_id": "202612033946474245"
+      },
+      {
+        "candidate_id": "7398694ae60380d7e4e5b37fcdf859585ba53879968911eab016437831e50ced",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612033946463563.html",
+        "headline": "安克有充电宝3C证书暂停 客服回应：系外观调整并非质量问题",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T06:28:37+00:00",
+        "source_item_id": "202612033946463563"
+      },
+      {
+        "candidate_id": "ec36eee2a2db004410141cdc0d5b32fc3652bd58785be0c5ef0fee0182cc6912",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3209830",
+        "headline": "数据存储公司忆恒创源据悉考虑赴港股IPO。（彭博）",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T05:38:51+00:00",
+        "source_item_id": "3209830"
+      },
+      {
+        "candidate_id": "59238b07a7086c2fca4e90609717b7b712eeb6708e2c6cd08d79ae14548c36b5",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3209809",
+        "headline": "蔚来联合创始人、总裁秦力洪在三季度财报媒体沟通会上披露，全新ET5T将于12月19日举办的2026 NIO Day发布并开启预定，2027年3月开启试驾，4月正式交付。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T04:31:22+00:00",
+        "source_item_id": "3209809"
+      },
+      {
+        "candidate_id": "6b4ca11fe00bd1d3390174f7370613e8836febf88f1fc1ed49afe72544bb2b12",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3209808",
+        "headline": "深成指半日涨0.4%，化工、民爆板块集体爆发。 恒指半日跌0.8%，恒生科技指数跌0.7%，理想汽车、小鹏集团等跌超2%。 中国银行间债市30年国债收益率早盘跌破2%，创2025年",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T04:30:46+00:00",
+        "source_item_id": "3209808"
+      },
+      {
+        "candidate_id": "b0e28c71cda15de11e2fbcbf2524b63ce807614d418935ee276b7f58b9588b7b",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3209807",
+        "headline": "① 13:00 印度11月综合PMI终值； ② 16:50 法国11月服务业PMI终值，综合PMI终值； ③ 16:55 德国11月服务业PMI终值，综合PMI终值； ④ 17:0",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T04:30:14+00:00",
+        "source_item_id": "3209807"
+      },
+      {
+        "candidate_id": "70ebb30e7f563c27bd88ba5fbc92ca8ec426a3cbae6f0d5a7706836d133334aa",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3209794",
+        "headline": "恒生科技指数日内下跌1%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": false,
+        "published_at": "2026-12-03T03:31:06+00:00",
+        "source_item_id": "3209794"
+      },
+      {
+        "candidate_id": "e7e7d8cc1bfd3ed1299ceda3935de15d4a45df25cafbdcf17ff628ebb1e974da",
+        "feed": "gov_yaowen",
+        "source_url": "https://www.gov.cn/yaowen/liebiao/202612/content_7087937.htm",
+        "headline": "联合国《残疾人权利公约》通过20周年纪念大会在北京举行 谌贻琴出席并讲话",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-03"
+      },
+      {
+        "candidate_id": "b446ee6fa32abf03418578f9861dd965610c128def8c0b4c53210483f515d07b",
+        "feed": "gov_yaowen",
+        "source_url": "https://www.gov.cn/yaowen/liebiao/202612/content_7087934.htm",
+        "headline": "《二十大以来重要文献选编》中册主要篇目介绍",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-03"
+      },
+      {
+        "candidate_id": "24029242e14d89c829c97a09505373fd94b338723d4be61c4d7fb6a2eed2238c",
+        "feed": "gov_yaowen",
+        "source_url": "https://www.gov.cn/yaowen/liebiao/202612/content_7087933.htm",
+        "headline": "《二十大以来重要文献选编》中册出版发行",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-03"
+      },
+      {
+        "candidate_id": "be5a3300d688f1baf3d83a3d3254ccc19c02975520b4e9aaffe17b206d9444c9",
+        "feed": "gov_yaowen",
+        "source_url": "https://www.gov.cn/yaowen/liebiao/202612/content_7087920.htm",
+        "headline": "王小洪分别会见克罗地亚、卡塔尔、摩洛哥、奥地利客人",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-03"
+      },
+      {
+        "candidate_id": "d4865e77b3809c040867f3786bffabc6880b4cbc45ed34687be5b27797661517",
+        "feed": "gov_yaowen",
+        "source_url": "https://www.gov.cn/yaowen/liebiao/202612/content_7087910.htm",
+        "headline": "促进残疾人权益 保障残疾人权利",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-03"
+      },
+      {
+        "candidate_id": "f251bb21128ab09d47ce823b13b2e265e1733c912dfded2df2722f7923ea3b3b",
+        "feed": "gov_yaowen",
+        "source_url": "https://www.gov.cn/yaowen/liebiao/202612/content_7087908.htm",
+        "headline": "韩文秀：深入推进抓党建促乡村全面振兴",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-03"
+      },
+      {
+        "candidate_id": "f3909ec323fb8fbee7f8dafe3a3ba9b54192178a0f8eb320eb9fd0a6aa325d59",
+        "feed": "pbc_omo",
+        "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/2026120308492568945/index.html",
+        "headline": "公开市场业务交易公告 [2026]第235号",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-03"
+      },
+      {
+        "candidate_id": "3a12cce8d948cdc435cf0fabf12ce8e5dee264c3361cbe69db95dc254150de28",
+        "feed": "pbc_news",
+        "source_url": "https://www.pbc.gov.cn/goutongjiaoliu/113456/113469/2026120308474624672/index.html",
+        "headline": "中国人民银行行长潘功胜在中国人民银行-国际货币基金组织关于“人工智能、货...",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-03"
+      },
+      {
+        "candidate_id": "e248781a797a72c9d9a4629afdf9fdb6c1beb8cc4580373572d19284dcdfc370",
+        "feed": "mof_news",
+        "source_url": "https://www.mof.gov.cn/zhengwuxinxi/caizhengxinwen/202612/t20261203_4005820.htm",
+        "headline": "财政部有关负责人就“1+10”对话会答记者问",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-03"
+      },
+      {
+        "candidate_id": "0089d1021eb6f6b59d0338837cbf84c46428efe31188956b092e65507af34d0d",
+        "feed": "gov_yaowen",
+        "source_url": "https://www.gov.cn/zhengce/jiedu/tujie/202612/content_7087892.htm",
+        "headline": "图表：拟服务超2万家 人工智能赋能中小企业全国行启动",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-02"
+      },
+      {
+        "candidate_id": "520603b89d770038913f48f135b845b983bb10f4378bea958246469a6b36573e",
+        "feed": "gov_yaowen",
+        "source_url": "https://www.gov.cn/yaowen/liebiao/202612/content_7087885.htm",
+        "headline": "王小洪分别会见尼日利亚、比利时、葡萄牙、新西兰、纳米比亚、斯里兰卡、阿联酋、喀麦隆客人",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-02"
+      },
+      {
+        "candidate_id": "ea8db1faeedadfc6dc370fbdd7a1c428ddd64dc022bcde55d146f74c004c5888",
+        "feed": "gov_yaowen",
+        "source_url": "https://tv.cctv.com/2026/12/02/VIDEWsvDIQA06r7bGhBt0cZ3261202.shtml",
+        "headline": "【视频】《习近平谈治国理政》第五卷阿拉伯文版埃及推介会在开罗举行",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-02"
+      },
+      {
+        "candidate_id": "7e3b58ac7bda0e71535d9c653299a450eb7712428d9d04b8b347ea8e9866016b",
+        "feed": "gov_yaowen",
+        "source_url": "https://tv.cctv.com/2026/12/02/VIDE6j6Hnl3IzCFLBZWRojGN261202.shtml",
+        "headline": "【视频】习近平复信“读懂中国之友”",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-02"
+      },
+      {
+        "candidate_id": "471030b954b8912f7edbc5235be25216ec83e37b5fcdc4b6b7c73fb2b8112f2a",
+        "feed": "gov_yaowen",
+        "source_url": "https://tv.cctv.com/2026/12/02/VIDEbZ4MSUjf2fgpG5Z6s1RB261202.shtml",
+        "headline": "【视频】习近平和彭丽媛同金正恩夫妇茶叙",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-02"
+      },
+      {
+        "candidate_id": "410585061f507da53879853a0a935e9ac44408956459e01b9123c684e45a6818",
+        "feed": "gov_yaowen",
+        "source_url": "https://tv.cctv.com/2026/12/02/VIDEg7AcbBGNOnh61d9ixtYP261202.shtml",
+        "headline": "【视频】李强分别会见世界银行、国际货币基金组织、世界贸易组织负责人",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-02"
+      },
+      {
+        "candidate_id": "414fc13d6e556f43a592bc05942462949fdecf3ac31d52a2634e3c21dcc5c115",
+        "feed": "gov_yaowen",
+        "source_url": "https://tv.cctv.com/2026/12/02/VIDEi9Cl6xooFkxPn91nYOvl261202.shtml",
+        "headline": "【视频】李强同主要国际经济组织负责人举行“1+10”对话会",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-02"
+      },
+      {
+        "candidate_id": "ac5045c382970ec64440dff5284a6f53b50e47d14980040ba357d8fc413b631b",
+        "feed": "gov_yaowen",
+        "source_url": "https://www.gov.cn/yaowen/liebiao/202612/content_7087843.htm",
+        "headline": "李强分别会见世界银行、国际货币基金组织、世界贸易组织负责人",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-02"
+      },
+      {
+        "candidate_id": "e613ca93d7d012358a86858c8141fd00ba54fbffea3e898ef6ff802c0c46cdc7",
+        "feed": "gov_yaowen",
+        "source_url": "https://www.gov.cn/yaowen/liebiao/202612/content_7087836.htm",
+        "headline": "中共中央办公厅 国务院办公厅关于深入推进基础教育高质量发展的意见",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-02"
+      },
+      {
+        "candidate_id": "544509a9f536a16f8fba16f706da6622876490259bdb5ec6018e583e1e4a9319",
+        "feed": "pbc_omo",
+        "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/2026120208495997722/index.html",
+        "headline": "公开市场业务交易公告 [2026]第234号",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-02"
+      },
+      {
+        "candidate_id": "cba7243eb6b759e62aee49b81df73dc9b72a08f71a2c915eda8df99e27ea8cd8",
+        "feed": "gov_zhengce",
+        "source_url": "https://www.gov.cn/zhengce/202612/content_7087837.htm",
+        "headline": "中共中央办公厅 国务院办公厅关于深入推进基础教育高质量发展的意见",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-02"
+      },
+      {
+        "candidate_id": "fd67ac6218d892979b060d138d5e667507eadeffd7d4d1b44981b001f00f96d9",
+        "feed": "mof_news",
+        "source_url": "https://www.mof.gov.cn/zhengwuxinxi/caizhengxinwen/202612/t20261202_4005754.htm",
+        "headline": "财政部将于12月在香港发行90亿元人民币国债",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-02"
+      },
+      {
+        "candidate_id": "21d6c092cb79f32c93def54da7b8355535ea365535bb3b07a66da8c02651aa44",
+        "feed": "mof_news",
+        "source_url": "https://www.mof.gov.cn/zhengwuxinxi/xinwenlianbo/sichuancaizhengxinxilianbo/202611/t20261106_4004173.htm",
+        "headline": "四川财政构建“四维联动”监管体系 护航中省转移支付资金安全高效运行",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-03T12:55:16.570167+00:00",
+        "official_feed": true,
+        "publication_date": "2026-12-02"
+      }
+    ]
+  },
+  "collection_sha256": "21840b09314e4f01246ece114dc3f115133d3758c05141867ed30be029fc15f8"
+}

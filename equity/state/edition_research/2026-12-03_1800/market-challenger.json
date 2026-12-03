@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-03_1800",
+  "step": "market-challenger",
+  "attempts": [
+    {
+      "started_at": "2026-12-03T21:52:25+08:00",
+      "finished_at": "2026-12-03T21:53:31+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_market_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "cd7ee64b972394942c1809d28f7d3fee1ab3b5c9958dc5cd09b10445b17df1a9",
+      "summary": "2026-12-03T21:39:00+08:00  大盘判断 31 项，参照 3 项"
+    }
+  ]
+}

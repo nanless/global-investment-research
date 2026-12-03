@@ -4,6 +4,17 @@
 
 ---
 
+<!-- GOLD_EDITION_REVIEW {"edition_id": "2026-12-03_1800", "as_of_short": "2026-12-03 21:33", "note": "12月3日黄金晚报复核上金所完整日表、上海金主日定盘、上期所实际收盘和席位表，同时核对美国财政部12月2日曲线、12月1日同日有效基金利率比较、12月2日恐慌日线及纽约现货金完整日收。利率两项及价格突破未过，维持1/4红灯停新仓0%。未触发主报告五项更新条件，留待观察纽约当日完整日收与美国就业数据。", "sources": {"real_yield": ["https://home.treasury.gov/api/rates/daily_treasury_real_yield_curve/current.json", "https://home.treasury.gov/api/rates/daily_treasury_yield_curve/current.json", "https://www.federalreserve.gov/releases/h15/", "https://fred.stlouisfed.org/series/DFII10", "https://fred.stlouisfed.org/series/T10YIE"], "rate_spread": ["https://www.federalreserve.gov/releases/h15/", "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-11-26&endDate=2026-12-03&type=rate"], "vix": ["https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"], "ny_close": ["https://www.investing.com/currencies/xau-usd-historical-data", "https://hq.sinajs.cn/list=hf_XAU"]}, "forecast_review": {"status": "settled", "note": "12月2日已登记的12月3日18:00红灯延续判断兑现。原先写下的3,651.97美元固定价位已被后续同表日收越过，两项同日美国利率硬条件仍未满足，整体判断与单价格条件分列。", "sources": ["https://www.federalreserve.gov/releases/h15/", "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv", "https://www.investing.com/currencies/xau-usd-historical-data"]}} -->
+
+### 2026-12-03 21:33 · 黄金晚报
+
+- 12月3日黄金晚报复核上金所完整日表、上海金主日定盘、上期所实际收盘和席位表，同时核对美国财政部12月2日曲线、12月1日同日有效基金利率比较、12月2日恐慌日线及纽约现货金完整日收。利率两项及价格突破未过，维持1/4红灯停新仓0%。未触发主报告五项更新条件，留待观察纽约当日完整日收与美国就业数据。
+- 两期前二十名持仓榜净多差独立复算，集合可以不同。
+- 日终不以晚盘成交倒算同分钟价差。
+- 主报告五项分别核查红灯、价差、定价中位及央行路径、60日高位与深熊条件、税制及渠道。当前保留近期基线。
+
+---
+
 <!-- GOLD_EDITION_REVIEW {"edition_id": "2026-12-02_1800", "as_of_short": "2026-12-02 18:00", "note": "12月2日晚报完成12/01伦敦金定盘、12/02上期所前二十席位表pm20261202.dat及14:15/15:00/15:30三组日终同分钟境内外平价核销，白银延期翻为空付多但机构沪金净多单日减仓5,160手，欧盘十年美债5.064%锁死利率双关，维持1/4关红灯停新仓0%；同步刷新全景主报告基线至2026-12-02 18:00。", "sources": {"real_yield": ["https://www.federalreserve.gov/releases/h15/", "https://fred.stlouisfed.org/series/DFII10", "https://fred.stlouisfed.org/series/T10YIE"], "rate_spread": ["https://www.federalreserve.gov/releases/h15/", "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-11-26&endDate=2026-12-02&type=rate"], "vix": ["https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"], "ny_close": ["https://www.investing.com/currencies/xau-usd-historical-data", "https://hq.sinajs.cn/list=hf_XAU"]}, "forecast_review": {"status": "none_due", "note": "本晚班无新到期旧项（最近到期项为2026-12-03 07:30），维持16项可评分样本9兑现/7部分兑现/0证伪，新增1项至12/03 18:00红灯延续追踪。", "sources": ["https://www.federalreserve.gov/releases/h15/", "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv", "https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261202.dat"]}} -->
 
 ### 2026-12-02 18:00 晚报核查与辟谣记录（截至 18:00）

@@ -1,0 +1,60 @@
+{
+  "edition_id": "2026-12-03_1800",
+  "step": "valuations",
+  "attempts": [
+    {
+      "started_at": "2026-12-03T20:56:09+08:00",
+      "finished_at": "2026-12-03T20:57:12+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-03",
+        "--hk-stock",
+        "2026-12-03",
+        "--us-stock",
+        "2026-12-02"
+      ],
+      "output_sha256": "77b611acb6346947f44074e677023c24b14a49b75ac38f046b823c4e35e80f64",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/equity_valuation_check.py\", line 610, in <module>\n  File \"./scripts/equity_valuation_check.py\", line 319, in capture\n    raise ValueError(\"没有取得当日双源收盘，保留已存证据\")\nValueError: 没有取得当日双源收盘，保留已存证据"
+    },
+    {
+      "started_at": "2026-12-03T20:59:24+08:00",
+      "finished_at": "2026-12-03T21:01:29+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-03",
+        "--hk-stock",
+        "2026-12-03",
+        "--us-stock",
+        "2026-12-02"
+      ],
+      "output_sha256": "a5d89c8aba5091eb86dc80be7f47f10c8d6f05c94cce4786ac2ec3482aa6b8af",
+      "summary": "港交所收盘凭证 2026-12-03 http_error 0/27\n2026-12-03T21:01:29+08:00 231 {'双源相符': 231} {'同日相符': 231} {'已按全年稀释收益复算': 138, '年度后拆股需调整': 3, '按股本调整估算': 1, '未核年报每股收益': 86, '年度盈利非正': 3}"
+    },
+    {
+      "started_at": "2026-12-03T21:17:10+08:00",
+      "finished_at": "2026-12-03T21:18:46+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-03",
+        "--hk-stock",
+        "2026-12-03",
+        "--us-stock",
+        "2026-12-02"
+      ],
+      "output_sha256": "82ed0866f4dd30a6c1e1ea5733b94972c1e63a89f1eeb7ceb2eedca7b4065459",
+      "summary": "港交所收盘凭证 2026-12-03 received 27/27\n2026-12-03T21:18:45+08:00 231 {'双源相符': 231} {'同日相符': 231} {'已按全年稀释收益复算': 138, '年度后拆股需调整': 3, '按股本调整估算': 1, '未核年报每股收益': 86, '年度盈利非正': 3}"
+    }
+  ]
+}

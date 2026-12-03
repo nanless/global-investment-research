@@ -1,0 +1,19 @@
+{
+  "edition_id": "2026-12-03_1800",
+  "step": "companies",
+  "attempts": [
+    {
+      "started_at": "2026-12-03T20:55:05+08:00",
+      "finished_at": "2026-12-03T20:55:23+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "company_event_research.py",
+        "sync",
+        "--refresh-sectors"
+      ],
+      "output_sha256": "3b10eb822f1e50c47729071a3771774bdb1dc7af9c8d22af8dfd8b3a087dbd3b",
+      "summary": "行业成分待补 hk-stock 00011.01：<urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1032)>\n行业成分待补 hk-stock 00011.02：<urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1032)>\n行业成分待补 us-stock XLRE：<urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1032)>\n行业成分待补 us-stock XLU：<urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1032)>\n{\"companies\": 231, \"industry_basis\": {\"issuer_evidence\": 227, \"research_mapping\": 4}, \"with_exposures\": 30, \"events\": 163}"
+    }
+  ]
+}

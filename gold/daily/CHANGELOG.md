@@ -9,6 +9,16 @@
 
 ---
 
+<!-- GOLD_EDITION_CHANGELOG 2026-12-03_1800 -->
+
+### 2026-12-03 21:33 · 黄金晚报
+
+12月3日黄金晚报复核上金所完整日表、上海金主日定盘、上期所实际收盘和席位表，同时核对美国财政部12月2日曲线、12月1日同日有效基金利率比较、12月2日恐慌日线及纽约现货金完整日收。利率两项及价格突破未过，维持1/4红灯停新仓0%。未触发主报告五项更新条件，留待观察纽约当日完整日收与美国就业数据。
+
+- 官方原表包括 [上金所](https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-03&end_date=2026-12-03)、[上期所日行情](https://www.shfe.com.cn/data/tradedata/future/dailydata/kx20261203.dat)、[上期所席位](https://www.shfe.com.cn/data/tradedata/future/dailydata/pm20261203.dat) 与 [美联储利率](https://www.federalreserve.gov/releases/h15/)。
+
+---
+
 <!-- GOLD_EDITION_CHANGELOG 2026-12-02_1800 -->
 
 ### 2026-12-02 18:00 晚报（截至 18:00 北京时间）

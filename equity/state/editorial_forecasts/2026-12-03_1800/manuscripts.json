@@ -1,0 +1,51 @@
+{
+  "edition_id": "2026-12-03_1800",
+  "as_of_cst": "2026-12-03T21:39:00+08:00",
+  "tracks": {
+    "gold": {
+      "path": "gold/daily/2026-12-03_1800_晚报_黄金深度研报.md",
+      "sha256": "9ce7b15f4ccf720bf30c5c77e9eb4f35bafa259cc5857b55aebf50f2d69db4e0",
+      "judgment": "国内现货确认收涨，海外两项利率条件仍高，并未满足黄金新增仓位的规则。",
+      "mechanism": "美国实际利率走高会抬高持有无息黄金的机会成本。风险事件和境内买盘可暂时推升报价，是否持续看纽约完整日线和后续同日利率。",
+      "support": "美国财政部 12 月 2 日十年实际利率 2.91%，较触发线高 19 个基点，指向海外持有成本仍高。[美国财政部十年实际利率原表](https://home.treasury.gov/api/rates/daily_treasury_real_yield_curve/current.json)",
+      "contrary": "上金所 12 月 3 日现金实物合约收涨。若国内上行扩展到同表连续纽约日收，实际利率上行对短期价格的压制就会被削弱。[上金所当日完整行情](https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-03&end_date=2026-12-03)",
+      "calculation": "12 月 1 日两年期美债 和同日有效基金利率复算为 `4.84% - 3.89% = 0.95` 个百分点，即 95 个基点，高于过关线 40 个基点。[美联储名义收益率原表](https://www.federalreserve.gov/releases/h15/) · [纽约联储同期利率](https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-11-26&endDate=2026-12-03&type=rate)",
+      "invalidation": "在北京时间 2026-12-05 07:30 前，若最新有效同日实际利率降至 2.72% 以下或相等，两年美债减有效基金利率降至 55 个基点以内，恐慌关仍过线，且完整纽约日收高于对应前一日高点，再复核并解除红灯限制。否则继续按当期四关结果管理新增仓位。[纽约现货同表日线](https://www.investing.com/currencies/xau-usd-historical-data)",
+      "rules": []
+    },
+    "a_share": {
+      "path": "equity/daily/2026-12-03_1800_a_share.md",
+      "sha256": "8a8540bc3706e5cfa04aa7fa9f061170593b062870f4b40ae4441afb425b91f2",
+      "judgment": "沪深收窄到约1.63万亿元，权重承压而中小盘分化，股票上限维持四成。",
+      "mechanism": "短钱变便宜有助减轻融资成本，若权重与成交还没改善，传到股票估值的效果仍不确定。化工重组在托管阶段，利润还要看后续交割和经营。",
+      "support": "两市成交缩一成，沪深 300、科创 50 收跌，反映增量承接还不牢。沪深 300 与上证 50 的期货结算贴水扩大。[中证日表](https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000300&startDate=20261129&endDate=20261203)",
+      "contrary": "18 个一级行业上涨，小盘两个基准同涨。中证 500 的结算贴水比上一日收窄，银行间短钱利率也回落。这削弱了全市场同步失血的判断，压力主要仍在核心权重和部分科技。 [中证500日表](https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000905&startDate=20261129&endDate=20261203)",
+      "calculation": "沪深两所原额按亿元相加为 `7294.05 + 9011.73 = 16305.78`。昨同口径为 18,202.70 亿元，今日减少 10.42%。[上交所前日原表](https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_SJ_GPSJ_CJGK_MRGK_C&SEARCH_DATE=2026-12-02&PRODUCT_CODE=01%2C02%2C03%2C11%2C17&type=inParams&isPagination=false) · [深交所前日原表](https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1803&txtQueryDate=2026-12-02)",
+      "invalidation": "2026-12-04 21:30 前，若沪深 300 官收高于 4120 点、两市日成交超过 22000 亿元且中证 500 期指结算年化贴水低于 10%，撤销缺乏广泛承接的判断。",
+      "rules": []
+    },
+    "hk_stock": {
+      "path": "equity/daily/2026-12-03_1800_hk_stock.md",
+      "sha256": "29325fb0f83de53853a3d61c2e6c02977503514d8ad422b05268ff2709c922dd",
+      "judgment": "12 月 3 日四个港股价格基准同跌，南向净买仍为正但规模较前一日缩小。继续防守观察，季检涉及的股票与大盘分别看待。",
+      "mechanism": "南向净买集中，而金融、地产和国企指数下跌。收市竞价若出现集中成交，先复核指数交易；周一普通时段若继续放量扩散，再检查权益需求是否改善。",
+      "support": "恒生指数公司确认日终下跌，国企指数弱于恒综。港交所公开当天全市场成交及沽空口径，能复核当日风险。 [恒生指数公司日终数据](https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hsi&language=zh-hk) · [港交所沽空表](https://www.hkex.com.hk/eng/stat/smstat/ssturnover/ncms/ASHTMAIN.HTM)",
+      "contrary": "沪深南向共净买 12.12 亿港元，局部股份有承接。若持续扩大并扩散到更多行业，会削弱本期关于资金改善只限于局部的判断。 [港交所港股通官表](https://www.hkex.com.hk/eng/csm/DailyStat/data_tab_daily_20261203e.js)",
+      "calculation": "按交易所的百万港元单位相减，沪市净买 `22476.92 - 21537.28 = 939.64` 百万港元。深市净买为 272.35 百万港元，合计约 12.12 亿港元。",
+      "invalidation": "在北京时间 2026-12-07 16:30 前，恒指收盘高于 22711 点、恒综和恒科同日收涨且两路港股通同口径净买高于 25 亿港元，则撤销「只见局部成交改善」的当期判断，复核普通时段行情与季检影响。",
+      "rules": []
+    },
+    "us_stock": {
+      "path": "equity/daily/2026-12-03_1800_us_stock.md",
+      "sha256": "ac392ad7d55df3e6bb03ec965bddaa9d05d61fb632acac3aff5540637b91f233",
+      "judgment": "红灯观察，留意芯片低于宽基的相对表现。科技与黄金新仓各为 0%。",
+      "mechanism": "可核实的许可或订单变化先影响交货，再传到毛利、现金流和估值。较高长端利率同时增加高估值公司的折现压力。",
+      "support": "12 月 2 日费城半导体跌约 2.59%，且参院排定 12 月 3 日 23:00 的公开听证。 [纳斯达克指数历史](https://www.nasdaq.com/market-activity/index/sox/historical) [参院听证](https://www.banking.senate.gov/hearings/protecting-americas-ai-advantage-oversight-of-us-export-controls)",
+      "contrary": "Cboe 恐慌指数正式日线从 19.26 降至 18.38，隔夜等权基金也上涨，削弱了市场普遍承压的假设。 [Cboe 日线](https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv)",
+      "calculation": "以两个常规收盘点位相除，费城半导体后收盘是前收盘的 `9626.80 / 9883.19 ≈ 97.41%`，即较前收盘下跌约 2.59%。当天相对标普约弱 2.55 个百分点。若股票部分跌 5%，10 万美元组合按 28% 股票口径约损失 1,400 美元。",
+      "invalidation": "北京时间 2026-12-04 21:30 前，以纽约下一常规收盘比较。若费城半导体相对标普的日回报差高于 0 个百分点、等权基金日回报也高于 0%，且无新增约束条文或独立信用冲击，重做当班防守判断。12 月 4 日非农数据发布后再检验就业传导。",
+      "rules": []
+    }
+  },
+  "sealed_at": "2026-12-03T13:52:25.824490+00:00"
+}

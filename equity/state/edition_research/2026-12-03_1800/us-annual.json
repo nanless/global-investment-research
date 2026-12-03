@@ -1,0 +1,34 @@
+{
+  "edition_id": "2026-12-03_1800",
+  "step": "us-annual",
+  "attempts": [
+    {
+      "started_at": "2026-12-03T20:55:05+08:00",
+      "finished_at": "2026-12-03T20:55:34+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_annual_evidence.py",
+        "capture",
+        "--quote-date",
+        "2026-12-02"
+      ],
+      "output_sha256": "959ff6e0635055158ff6bce123508d8457b559935f8f28c5302f90e8ad6bc6e0",
+      "summary": "Traceback (most recent call last):\n  File \"~/miniforge3/lib/python3.13/urllib/request.py\", line 1319, in do_open\n  File \"~/miniforge3/lib/python3.13/urllib/request.py\", line 1322, in do_open\n    raise URLError(err)\nurllib.error.URLError: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1032)>"
+    },
+    {
+      "started_at": "2026-12-03T20:59:24+08:00",
+      "finished_at": "2026-12-03T21:00:27+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_annual_evidence.py",
+        "capture",
+        "--quote-date",
+        "2026-12-02"
+      ],
+      "output_sha256": "aff6688498ebe10b1cdd715c94881dae00a9e18630dd32f422726ee746d04a9f",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/equity_annual_evidence.py\", line 493, in <module>\n  File \"~/miniforge3/lib/python3.13/urllib/request.py\", line 613, in http_error_default\n    raise HTTPError(req.full_url, code, msg, hdrs, fp)\nurllib.error.HTTPError: HTTP Error 403: Forbidden"
+    }
+  ]
+}
