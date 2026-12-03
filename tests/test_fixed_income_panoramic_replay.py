@@ -51,6 +51,15 @@ class FixedIncomePanoramicReplayTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 replay.replay(archive, later.isoformat())
 
+    def test_legacy_capture_requests_its_historical_model_version(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "archive"
+            shutil.copytree(self.archive, archive)
+            (archive / replay.VERSIONS).rename(archive / replay.LEGACY_VERSIONS)
+            with self.assertRaisesRegex(ValueError, replay.LEGACY_MODEL_COMMIT):
+                replay.replay(archive, self.captured.isoformat())
+            self.assertTrue((archive / replay.LEGACY_VERSIONS / self.manifest.name).is_file())
+
     def test_damaged_original_rate_input_fails_at_the_receipt_boundary(self):
         raw = next(sha for path, sha in self.receipt["sources"].items() if "/non_equity_rates/raw/" in path)
         with tempfile.TemporaryDirectory() as tmp:

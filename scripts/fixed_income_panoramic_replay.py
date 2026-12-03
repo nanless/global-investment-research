@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime
+from datetime import datetime, timezone
 import gzip
 from pathlib import Path
 import re
@@ -22,7 +22,9 @@ else:
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSIONS = freeze.FOLDER / "fixed_income_model_versions"
+LEGACY_VERSIONS = freeze.FOLDER / "fixed_income_model_versions"
+VERSIONS = freeze.FOLDER / "fixed_income_model_versions_csindex_v1"
+LEGACY_MODEL_COMMIT = "f628c622d19aee9062d325c0412195262e0136e7"
 MARKET = "固收与现金"
 GOLD_CALENDAR = Path("gold/market_calendar.json")
 ALLOWED_GOLD = {archive.GOLD, GOLD_CALENDAR}
@@ -83,6 +85,12 @@ def capture(root, archive_root):
 
 
 def replay(archive_root, known_at):
+    end = freeze.instant(known_at).astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    for folder in (VERSIONS, LEGACY_VERSIONS):
+        if any(p.name.split("-", 1)[0] <= end for p in (archive_root / folder).glob("*.json")):
+            if folder == LEGACY_VERSIONS:
+                raise ValueError(f"该历史截点使用旧版固收模型，请用提交 {LEGACY_MODEL_COMMIT} 的回放入口")
+            break
     with archive.frozen_view(archive_root, known_at, VERSIONS, MARKET, _objects) as (view, evidence):
         result, _ = _audited_model(view, expected=set(evidence["source_sha256"]))
         evidence["model_cutoff_cst"] = result["layer1_sovereign_curves"]["curve_input_evidence"]["cutoff_cst"]
