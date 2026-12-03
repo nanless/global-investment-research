@@ -98,6 +98,15 @@ DEPOSIT_ACCOUNT_FIELDS = frozenset({
     "no_insured_foreign_deposits", "currency", "eligible_domestic_personal_deposit", "principal_rmb", "interest_rmb",
 })
 
+# Bounds apply to the new personal-account input, where echoed assumptions must be plausible.
+ACCOUNT_PROFILE_MAXIMUM = {
+    "marginal_tax_pct": 100,
+    "mortgage_rate_pct": 100,
+    "years_to_retire": 130,
+    "horizon_years": 130,
+    "fund_hold_days": 130 * 366,
+}
+
 CHANNEL_NAMES_ZH: dict[str, str] = {
     "reverse_repo": "活钱与现金管理",
     "large_cds": "人民币银行存款全家桶",
@@ -440,7 +449,15 @@ def evaluate_all_12_channels(
             valid = type(value) in (bool, int, float) and value in (0, 1)
         else:
             try:
-                valid = type(value) in (int, float, str) and math.isfinite(float(value))
+                number = float(value) if type(value) in (int, float, str) else math.nan
+                valid = math.isfinite(number)
+                if valid and has_account_input:
+                    valid = 0 <= number <= ACCOUNT_PROFILE_MAXIMUM[key]
+                    if key in ("years_to_retire", "fund_hold_days"):
+                        valid = valid and number.is_integer()
+                        profile[key] = int(number)
+                    else:
+                        profile[key] = number
             except (ValueError, OverflowError):
                 valid = False
         if not valid:

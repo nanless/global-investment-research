@@ -164,6 +164,18 @@ class DepositScorerTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, f"^Invalid user profile field: {key}$"):
                     self.score({key: private, "deposit_insurance_accounts": packet()})
 
+    def test_structured_profiles_reject_account_numbers_in_numeric_assumptions(self):
+        for pool in ({"deposit_insurance_accounts": packet()}, packet()):
+            for key, value in (("fund_hold_days", "9990000000000001"), ("fund_hold_days", "9990000000000001.25"),
+                               ("years_to_retire", "9990000000000001"), ("mortgage_rate_pct", "9990000000000001"),
+                               ("fund_hold_days", 12.5)):
+                with self.subTest(key=key, value=value):
+                    with self.assertRaisesRegex(ValueError, f"^Invalid user profile field: {key}$"):
+                        self.score({**pool, key: value})
+            result = self.score({**pool, "fund_hold_days": "0000000000000060"})
+            self.assertEqual(result["user_profile"]["fund_hold_days"], 60)
+            self.assertNotIn("0000000000000060", json.dumps(result))
+
     def test_legacy_amount_preserved(self):
         for amount, exceeded in ((500000, False), (500000.01, True)):
             result = self.score({"single_bank_deposit_rmb": amount})
