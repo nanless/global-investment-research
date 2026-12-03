@@ -1,0 +1,135 @@
+import copy
+from datetime import date
+import json
+from pathlib import Path
+import unittest
+
+from scripts.models_v2.channel_scorer_v2 import evaluate_all_12_channels, evaluate_fixed_income_panoramic
+from scripts.models_v2.deposit_insurance import compare_deposit_accounts
+
+
+ROOT = Path(__file__).resolve().parents[1]
+DAY = date(2026, 5, 20)
+SCOPE = {"institution_id": "911000001000013428", "depositor_id": "anonymous-person", "balance_date": DAY.isoformat()}
+
+
+def packet():
+    rows = [
+        {**SCOPE, "currency": "CNY", "eligible_domestic_personal_deposit": True,
+         "account_id": alias, "principal_rmb": principal, "interest_rmb": interest}
+        for alias, principal, interest in (("branch-a-deposit", "300000", "2850"),
+                                            ("branch-b-deposit", "197000", "1871.50"))
+    ]
+    return {**SCOPE, "all_insured_cny_accounts_reported": True, "no_insured_foreign_deposits": True,
+            "accounts": rows}
+
+
+def compare(p):
+    return compare_deposit_accounts(p, as_of_date=DAY)
+
+
+class DepositLimitTests(unittest.TestCase):
+    def test_exact_fen_and_boundary(self):
+        p = packet()
+        for value, excess, outcome in (("149.99", "0.00", False), (150, "0.00", False),
+                                       ("150.01", "0.01", True), ("1871.50", "1721.50", True)):
+            with self.subTest(value=value):
+                p["accounts"][1]["interest_rmb"] = value
+                r = compare(p)
+                self.assertTrue(r["complete"])
+                self.assertEqual((r["known_excess_rmb"], r["exceeds_limit"]), (excess, outcome))
+        self.assertEqual(r["known_subtotal_rmb"], "501721.50")
+
+    def test_foreign_and_incomplete_scope(self):
+        for flag in ("all_insured_cny_accounts_reported", "no_insured_foreign_deposits"):
+            for value in (False, None, 1, "true"):
+                with self.subTest(flag=flag, value=value):
+                    p = packet()
+                    p[flag] = value
+                    r = compare(p)
+                    self.assertFalse(r["complete"])
+                    self.assertTrue(r["exceeds_limit"])
+                    p["accounts"].pop()
+                    self.assertIsNone(compare(p)["exceeds_limit"])
+        p = packet()
+        p["accounts"][1]["currency"] = "USD"
+        self.assertEqual(compare(p)["known_subtotal_rmb"], "302850.00")
+        self.assertFalse(compare(p)["complete"])
+
+    def test_duplicate_rows_quarantined_in_both_orders(self):
+        p = packet()
+        p["accounts"].append({**p["accounts"][0], "principal_rmb": "900000"})
+        for rows in (p["accounts"], list(reversed(p["accounts"]))):
+            r = compare({**p, "accounts": rows})
+            self.assertEqual(r["known_subtotal_rmb"], "198871.50")
+            self.assertIsNone(r["exceeds_limit"])
+
+    def test_missing_interest_unknown_and_invalid_money(self):
+        for value in (None, "-0.01", "2.001", 0.1, False, "NaN", "Infinity", "1e3", {}):
+            with self.subTest(value=value):
+                p = packet()
+                p["accounts"][1]["interest_rmb"] = value
+                r = compare(p)
+                self.assertEqual(r["known_subtotal_rmb"], "499850.00")
+                self.assertEqual(r["complete_account_count"], 1)
+                self.assertIsNone(r["exceeds_limit"])
+
+    def test_scope_eligibility_and_identity(self):
+        for key, value in (("institution_id", "91100000100003962T"), ("depositor_id", "another"),
+                           ("balance_date", "2026-05-19"), ("eligible_domestic_personal_deposit", "true"),
+                           ("account_id", ""), ("currency", "USD")):
+            with self.subTest(key=key):
+                p = packet()
+                p["accounts"][1][key] = value
+                self.assertEqual(compare(p)["known_subtotal_rmb"], "302850.00")
+                self.assertIsNone(compare(p)["exceeds_limit"])
+        for key, value in (("institution_id", "中行北京分行"), ("institution_id", []),
+                           ("balance_date", "2026-05-21"), ("balance_date", "abc"),
+                           ("balance_date", "2014-01-01"), ("depositor_id", "")):
+            p = packet()
+            p[key] = value
+            for row in p["accounts"]:
+                row[key] = value
+            self.assertEqual(compare(p)["known_subtotal_rmb"], "0.00")
+            self.assertIsNone(compare(p)["exceeds_limit"])
+        for p in (None, [], {}, {"accounts": []}):
+            self.assertIsNone(compare(p)["exceeds_limit"])
+
+    def test_second_legal_person_has_independent_scope(self):
+        p = packet()
+        for record in [p, *p["accounts"]]:
+            record["institution_id"] = "91100000100003962T"
+        self.assertEqual(compare(p)["institution"], "中国工商银行股份有限公司")
+        self.assertTrue(compare(p)["complete"])
+
+
+class DepositScorerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.fi = evaluate_fixed_income_panoramic(ROOT, include_backtest=False)
+
+    def score(self, profile):
+        return evaluate_all_12_channels(ROOT, fi_result=self.fi, user_profile=profile)
+
+    def test_entry_point_priority_privacy_and_missing(self):
+        p = packet()
+        original = copy.deepcopy(p)
+        for supplied in (p, None):
+            result = self.score({"deposit_insurance_accounts": supplied, "single_bank_deposit_rmb": "unused"})
+            channel = result["channels"]["large_cds"]
+            comparison = channel["actuarial_metrics"]["deposit_account_comparison"]
+            self.assertIs(comparison["exceeds_limit"], True if supplied else None)
+            self.assertLessEqual(channel["score"], 51)
+            self.assertNotIn("deposit_insurance_accounts", result["user_profile"])
+            self.assertNotIn("single_bank_deposit_rmb", result["user_profile"])
+            self.assertNotIn("branch-a-deposit", json.dumps(result))
+            self.assertNotIn("anonymous-person", json.dumps(result))
+        self.assertEqual(original, p)
+
+    def test_legacy_amount_preserved(self):
+        for amount, exceeded in ((500000, False), (500000.01, True)):
+            result = self.score({"single_bank_deposit_rmb": amount})
+            metrics = result["channels"]["large_cds"]["actuarial_metrics"]
+            self.assertEqual(metrics["single_bank_exceeds_50w"], exceeded)
+            self.assertNotIn("deposit_account_comparison", metrics)
+            self.assertEqual(result["user_profile"]["single_bank_deposit_rmb"], amount)

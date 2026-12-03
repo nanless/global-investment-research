@@ -45,6 +45,7 @@ else:  # pragma: no cover - script-dir top-level import
     from gir_core.taxonomy import CHANNEL_IDS, CHANNEL_ROLE_TIERS, ROLE_TIER_SPECS
 
 from .commodity_state_engine import commodity_etf_quote, load_commodity_edition_inventory
+from .deposit_insurance import compare_deposit_accounts
 from .fixed_income_factor_graph import FIXED_INCOME_NODES, _safe_float
 from .fixed_income_valuation import evaluate_fixed_income_panoramic
 from .non_equity_v2 import (
@@ -560,8 +561,14 @@ def evaluate_all_12_channels(
     )
     spread_vs_cgb3y_bp = round((cd_3y - cn3y) * 100.0, 1)
     is_inverted_5v3 = cd_5y_big5 < cd_3y
-    single_bank_amt = float(profile.get("single_bank_deposit_rmb", 300000.0))
-    di_breach = single_bank_amt > 500000.0
+    deposit_pool = None
+    if "deposit_insurance_accounts" in profile:
+        deposit_pool = compare_deposit_accounts(profile.pop("deposit_insurance_accounts"), as_of_date=as_of_date)
+        profile.pop("single_bank_deposit_rmb", None)
+        di_breach = deposit_pool["exceeds_limit"]
+    else:
+        single_bank_amt = float(profile["single_bank_deposit_rmb"])
+        di_breach = single_bank_amt > 500000.0
     score_cd = 64.0 + 0.14 * spread_vs_cgb3y_bp + 0.65 * ch_deltas["large_cds"]
     if di_breach:
         score_cd = min(51.0, score_cd - 20.0)  # LOW fix: statutory 50w DI breach cannot stay green/blue!
@@ -570,7 +577,14 @@ def evaluate_all_12_channels(
         cd_comparison,
         "2027-03-21起大额存单门槛拟由20万元降至10万元；二手转让存单严防提前支取按0.05%活期计息实亏。",
     ]
-    if di_breach:
+    cd_summary = f"{cd_comparison} 三年期利率与同期限国债相差 {spread_vs_cgb3y_bp:+.0f} 个基点。"
+    if deposit_pool is not None:
+        cd_alerts[0] = "同一存款人在同一家投保机构的被保险人民币与外币存款本金和利息合并适用 50 万元限额。"
+        cd_summary = deposit_pool["summary_zh"]
+        if not deposit_pool["complete"]:
+            score_cd = min(51.0, score_cd)
+    elif di_breach:
+        cd_summary = f"黄灯警示：单行存款{single_bank_amt/10000:.1f}万元超出50万元法定存保上限，须先分拆银行再锁3年期阶梯。"
         cd_alerts.insert(0, f"红线警示：当前单行存款{single_bank_amt:,.0f}元已超出50万元法定存款保险上限，须立即跨行分拆！")
     channels_out["large_cds"] = _finalize_channel(
         "large_cds",
@@ -589,13 +603,10 @@ def evaluate_all_12_channels(
             "auto_routed_tenor": "3Y" if is_inverted_5v3 else "5Y",
             "deposit_insurance_cap_rmb": 500000.0,
             "single_bank_exceeds_50w": di_breach,
+            **({"deposit_account_comparison": deposit_pool} if deposit_pool is not None else {}),
         },
         red_line_alerts=cd_alerts,
-        summary_zh=(
-            f"黄灯警示：单行存款{single_bank_amt/10000:.1f}万元超出50万元法定存保上限，须先分拆银行再锁3年期阶梯。"
-            if di_breach
-            else f"{cd_comparison} 三年期利率与同期限国债相差 {spread_vs_cgb3y_bp:+.0f} 个基点。"
-        ),
+        summary_zh=cd_summary,
     )
 
     # -----------------------------------------------------------------------

@@ -84,6 +84,31 @@ def replay(cache):
             "limit_exceeded": metrics["single_bank_exceeds_50w"],
         }
 
+    scope = {
+        "depositor_id": "sample-person",
+        "institution_id": "911000001000013428",
+        "balance_date": matures.isoformat(),
+    }
+    packet = {
+        **scope,
+        "all_insured_cny_accounts_reported": True,
+        "no_insured_foreign_deposits": True,
+        "accounts": [
+            {**scope, "account_id": f"sample-{index}", "currency": "CNY",
+             "eligible_domestic_personal_deposit": True, "principal_rmb": str(principal),
+             "interest_rmb": str(earned)}
+            for index, (principal, earned) in enumerate(zip(principals, interest), 1)
+        ],
+    }
+    channel = scorer.evaluate_all_12_channels(
+        ROOT, fi_result=fixed_income, user_profile={"deposit_insurance_accounts": packet}
+    )["channels"]["large_cds"]
+    pool = channel["actuarial_metrics"]["deposit_account_comparison"]
+    if (not pool["complete"] or pool["complete_account_count"] != 2
+            or Decimal(pool["known_subtotal_rmb"]) != total or Decimal(pool["known_excess_rmb"]) != total - cap
+            or pool["exceeds_limit"] is not True or channel["lamp"] != comparisons["principal_and_interest"]["lamp"]):
+        raise ValueError("Production account comparison diverged from the two-account illustration")
+
     return {
         "rate_effective_date": effective.isoformat(),
         "source_received_at": {key: receipt["received_at"] for key, receipt in receipts.items()},
@@ -92,6 +117,7 @@ def replay(cache):
         "within_statutory_limit_rmb": f"{min(total, cap):.2f}",
         "above_statutory_limit_rmb": f"{max(total - cap, 0):.2f}",
         "existing_scorer": comparisons,
+        "account_scorer": pool,
     }
 
 
