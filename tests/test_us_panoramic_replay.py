@@ -91,6 +91,8 @@ class USPanoramicReplayTest(TestCase):
             other.write_bytes(other.read_bytes() + b" ")
             malformed = annual.encoded({**late, "captured_at": 42})
             (directory / (annual.digest(malformed) + ".json")).write_bytes(malformed)
+            incomplete = annual.encoded({**latest, "captured_at": cutoff, "rows": []})
+            (directory / (annual.digest(incomplete) + ".json")).write_bytes(incomplete)
             self.assertEqual(load_us_fundamentals_offline(root, known_at=cutoff), original)
 
             path.write_bytes(raw + b" ")

@@ -456,10 +456,13 @@ def snapshot_with_digest(root, known_at=None):
             continue
         if captured <= limit:
             eligible.append((captured, candidate_sha, candidate))
-    if not eligible:
-        return None, None
-    _, candidate_sha, candidate = max(eligible, key=lambda item: (item[0], item[1]))
-    return candidate, candidate_sha
+    for _, candidate_sha, candidate in sorted(eligible, key=lambda item: (item[0], item[1]), reverse=True):
+        try:
+            verified(candidate, known_at)
+        except (KeyError, TypeError, ValueError):
+            continue
+        return candidate, candidate_sha
+    return None, None
 
 
 def read_snapshot(root, known_at=None):
