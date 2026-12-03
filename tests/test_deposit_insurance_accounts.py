@@ -26,6 +26,27 @@ def packet():
             "accounts": rows}
 
 
+BANKS = (
+    ("911000001000013428", "中国银行股份有限公司"),
+    ("91100000100003962T", "中国工商银行股份有限公司"),
+    ("911100001000054748", "中国农业银行股份有限公司"),
+    ("911100001000044477", "中国建设银行股份有限公司"),
+    ("9131000010000595XD", "交通银行股份有限公司"),
+    ("9111000071093465XC", "中国邮政储蓄银行股份有限公司"),
+)
+
+
+def bank_packet(key, name):
+    p = packet()
+    p.update(institution_id=key, institution_name=name)
+    for row in p["accounts"]:
+        row.update(institution_id=key, deposit_contract={
+            "verified": True, "debtor_id": key, "debtor_name": name,
+            "jurisdiction": "CN-mainland", "outlet_type": "bank",
+        })
+    return p
+
+
 def compare(p):
     return compare_deposit_accounts(p, as_of_date=DAY)
 
@@ -37,6 +58,66 @@ class DepositLimitTests(unittest.TestCase):
         self.assertEqual(files[path], sha256((ROOT / "scripts" / path).read_bytes()).hexdigest())
         _, changed = _file_signatures("channel_scorer_v2", {path: "0" * 64})
         self.assertNotEqual(changed, digest)
+
+    def test_exact_parent_and_verified_domestic_contract_required(self):
+        for key, name in BANKS[2:]:
+            p = bank_packet(key, name)
+            for bad in (None, "", name + "上海分行", "中国建设银行（亚洲）股份有限公司"):
+                self.assertIsNone(compare({**p, "institution_name": bad})["exceeds_limit"])
+            for bad in (None, {}, {"verified": "true"}, {"jurisdiction": "HK"},
+                        {"debtor_name": name + "村镇银行"}, {"debtor_id": BANKS[0][0]},
+                        {"outlet_type": "overseas_branch"}, {"outlet_type": "postal_agent"}):
+                modified = copy.deepcopy(p)
+                row = modified["accounts"][1]
+                if bad is None:
+                    del row["deposit_contract"]
+                elif not bad:
+                    row["deposit_contract"] = {}
+                else:
+                    row["deposit_contract"].update(bad)
+                result = compare(modified)
+                self.assertIsNone(result["exceeds_limit"])
+                self.assertEqual(result["complete_account_count"], 1)
+                self.assertEqual(result["known_subtotal_rmb"], "302850.00")
+                self.assertIn("deposit_contract_unverified", result["issues"])
+            for row in p["accounts"]:
+                row["institution_name"] = name + "其他法人"
+            self.assertEqual(compare(p)["known_subtotal_rmb"], "0.00")
+
+    def test_postal_agent_needs_confirmed_mandate_to_the_same_legal_person(self):
+        for key, name in (BANKS[-1], BANKS[2]):
+            p = bank_packet(key, name)
+            contract = p["accounts"][1]["deposit_contract"]
+            contract["outlet_type"] = "postal_agent"
+            for mandate in (None, {"principal_id": key}, {"verified": True, "principal_name": "中国邮政集团",
+                            "principal_id": key}, {"verified": True, "principal_name": name, "principal_id": "outlet"}):
+                contract["postal_mandate"] = mandate
+                self.assertEqual(compare(p)["known_subtotal_rmb"], "302850.00")
+            contract["postal_mandate"] = {"verified": True, "principal_id": key, "principal_name": name}
+            self.assertIs(compare(p)["exceeds_limit"], True if key == BANKS[-1][0] else None)
+            contract["outlet_type"] = "bank"
+            self.assertIsNone(compare(p)["exceeds_limit"])
+
+    def test_misplaced_or_conflicting_outlet_claims_cannot_override_contract(self):
+        key, name = BANKS[-1]
+        p = bank_packet(key, name)
+        self.assertEqual(compare({**p, "outlet_type": "postal_agent"})["known_subtotal_rmb"], "0.00")
+        p["accounts"][0]["outlet_type"] = "postal_agent"
+        self.assertEqual(compare(p)["known_subtotal_rmb"], "198871.50")
+        p["accounts"][1]["deposit_contract"]["principal_name"] = "中国邮政集团"
+        self.assertEqual(compare(p)["known_subtotal_rmb"], "0.00")
+
+    def test_new_keys_remain_partial_for_foreign_balances_and_missing_interest(self):
+        for key, name in BANKS[2:]:
+            p = bank_packet(key, name)
+            p["no_insured_foreign_deposits"] = False
+            self.assertFalse(compare(p)["complete"])
+            self.assertTrue(compare(p)["exceeds_limit"])
+            del p["accounts"][1]["interest_rmb"]
+            self.assertIsNone(compare(p)["exceeds_limit"])
+            for record in [p, *p["accounts"]]:
+                record["balance_date"] = "2018-01-01"
+            self.assertEqual(compare(p)["known_subtotal_rmb"], "0.00")
 
     def test_exact_fen_and_boundary(self):
         p = packet()
@@ -119,6 +200,27 @@ class DepositScorerTests(unittest.TestCase):
 
     def score(self, profile):
         return evaluate_all_12_channels(ROOT, fi_result=self.fi, user_profile=profile)
+
+    def test_six_legal_entities_through_the_channel_scorer(self):
+        for key, name in BANKS:
+            with self.subTest(name=name):
+                p = bank_packet(key, name)
+                result = self.score({"deposit_insurance_accounts": p})
+                channel = result["channels"]["large_cds"]
+                comp = channel["actuarial_metrics"]["deposit_account_comparison"]
+                self.assertEqual((comp["institution"], comp["known_subtotal_rmb"], comp["known_excess_rmb"]),
+                                 (name, "501721.50", "1721.50"))
+                self.assertIs(comp["complete"], True)
+                self.assertLessEqual(channel["score"], 51)
+                encoded = json.dumps(result)
+                for private in (key, "anonymous-person", "branch-a-deposit", "debtor_id", "deposit_contract"):
+                    self.assertNotIn(private, encoded)
+        for stray in ({"postal_mandate": {"principal_name": "private-subject"}},
+                      {"deposit_contract": {"debtor_id": "private-subject"}}):
+            result = self.score(stray)
+            channel = result["channels"]["large_cds"]
+            self.assertIsNone(channel["actuarial_metrics"]["single_bank_exceeds_50w"])
+            self.assertNotIn("private-subject", json.dumps(result))
 
     def test_entry_point_priority_privacy_and_missing(self):
         p = packet()

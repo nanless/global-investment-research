@@ -5,10 +5,20 @@ from datetime import date
 import re
 
 # Legal persons verified against the bank documents linked in the case README.
-REVIEWED_BANKS = {
+LEGACY_BANKS = {
     "911000001000013428": "中国银行股份有限公司",
     "91100000100003962T": "中国工商银行股份有限公司",
 }
+PSBC_ID = "9111000071093465XC"
+REVIEWED_BANKS = {
+    **LEGACY_BANKS,
+    "911100001000054748": "中国农业银行股份有限公司",
+    "911100001000044477": "中国建设银行股份有限公司",
+    "9131000010000595XD": "交通银行股份有限公司",
+    PSBC_ID: "中国邮政储蓄银行股份有限公司",
+}
+CONTRACT_FIELDS = frozenset({"verified", "debtor_id", "debtor_name", "jurisdiction", "outlet_type", "postal_mandate"})
+MANDATE_FIELDS = frozenset({"verified", "principal_id", "principal_name"})
 CAP_FEN = 50_000_000
 ALIAS = re.compile(r"[a-z][a-z0-9_-]{0,63}")
 MONEY = re.compile(r"(0|[1-9][0-9]{0,17})(?:\.([0-9]{1,2}))?")
@@ -31,12 +41,29 @@ def _rmb(fen):
     return f"{fen // 100}.{fen % 100:02d}"
 
 
+def _contract_matches(contract, bank_id, bank_name):
+    """The caller checked the actual debtor, account jurisdiction and licensed outlet."""
+    if (not isinstance(contract, dict) or not CONTRACT_FIELDS.issuperset(contract) or contract.get("verified") is not True
+            or contract.get("jurisdiction") != "CN-mainland"
+            or contract.get("debtor_id") != bank_id or contract.get("debtor_name") != bank_name):
+        return False
+    if contract.get("outlet_type") == "bank":
+        return "postal_mandate" not in contract
+    mandate = contract.get("postal_mandate")
+    return (contract.get("outlet_type") == "postal_agent" and bank_id == PSBC_ID
+            and isinstance(mandate, dict) and mandate.keys() == MANDATE_FIELDS and mandate.get("verified") is True
+            and mandate.get("principal_id") == bank_id and mandate.get("principal_name") == bank_name)
+
+
 def compare_deposit_accounts(packet, *, as_of_date: date):
     """Only confirmed unique rows can contribute to the lower bound, even in partial cases."""
     packet = packet if isinstance(packet, dict) else {}
     person = packet.get("depositor_id")
     bank = packet.get("institution_id")
     bank_name = REVIEWED_BANKS.get(bank) if isinstance(bank, str) else None
+    needs_contract = bool(bank_name) and bank not in LEGACY_BANKS
+    if (needs_contract or "institution_name" in packet) and packet.get("institution_name") != bank_name:
+        bank_name = None
     day = packet.get("balance_date")
     try:
         balance_date = date.fromisoformat(day) if isinstance(day, str) else None
@@ -46,6 +73,8 @@ def compare_deposit_accounts(packet, *, as_of_date: date):
         valid_day = False
 
     issues = set()
+    if valid_day and needs_contract and balance_date < date(2020, 10, 31):
+        valid_day = False  # Earliest verified participant roster for these four entities.
     if not _alias(person):
         issues.add("unverified_depositor")
     if not bank_name:
@@ -57,6 +86,9 @@ def compare_deposit_accounts(packet, *, as_of_date: date):
     if packet.get("no_insured_foreign_deposits") is not True:
         issues.add("foreign_deposits_unresolved")
 
+    misplaced_contract = "deposit_contract" in packet or not (CONTRACT_FIELDS | MANDATE_FIELDS).isdisjoint(packet)
+    if misplaced_contract:
+        issues.add("deposit_contract_unverified")
     rows = packet.get("accounts")
     if not isinstance(rows, list) or not rows:
         rows = []
@@ -72,8 +104,16 @@ def compare_deposit_accounts(packet, *, as_of_date: date):
             issues.add("duplicate_account_id")
             continue
         if (not _alias(person) or not bank_name or not valid_day or row.get("depositor_id") != person
-                or row.get("institution_id") != bank or row.get("balance_date") != day):
+                or row.get("institution_id") != bank or row.get("balance_date") != day
+                or row.get("institution_name", bank_name) != bank_name):
             issues.add("account_scope_mismatch")
+            continue
+        if misplaced_contract or not (CONTRACT_FIELDS | MANDATE_FIELDS).isdisjoint(row):
+            issues.add("deposit_contract_unverified")
+            continue
+        if (needs_contract or "deposit_contract" in row) and not _contract_matches(
+                row.get("deposit_contract"), bank, bank_name):
+            issues.add("deposit_contract_unverified")
             continue
         if row.get("currency") != "CNY" or row.get("eligible_domestic_personal_deposit") is not True:
             issues.add("currency_or_eligibility_unverified")

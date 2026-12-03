@@ -95,7 +95,8 @@ DEFAULT_USER_PROFILE: dict[str, Any] = {
 
 DEPOSIT_ACCOUNT_FIELDS = frozenset({
     "accounts", "account_id", "depositor_id", "institution_id", "balance_date", "all_insured_cny_accounts_reported",
-    "no_insured_foreign_deposits", "currency", "eligible_domestic_personal_deposit", "principal_rmb", "interest_rmb",
+    "institution_name", "deposit_contract", "debtor_id", "debtor_name", "jurisdiction", "outlet_type",
+    "postal_mandate", "principal_id", "principal_name", "no_insured_foreign_deposits", "currency", "eligible_domestic_personal_deposit", "principal_rmb", "interest_rmb",
 })
 
 # Bounds apply to the new personal-account input, where echoed assumptions must be plausible.

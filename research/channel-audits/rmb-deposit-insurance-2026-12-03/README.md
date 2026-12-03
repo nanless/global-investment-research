@@ -17,9 +17,27 @@
 调用 `evaluate_all_12_channels(..., user_profile={"deposit_insurance_accounts": packet})` 时，每个 `packet` 比较一人在一家境内投保法人的同日余额。示例构造见本目录 `replay.py`。省略该键时继续采用 `single_bank_deposit_rmb` 单金额接口。两种输入同时存在时使用逐户明细。评分器只返回允许的个人参数。若把账户字段误放在个人参数顶层，存款结果标为待核。
 
 - `depositor_id` 与每行 `account_id` 使用本次演算的匿名代号，以小写英文字母起头，可含小写字母、数字、连字符和下划线，最多 64 个字符。同一账户跨表使用同一代号。评分器只返回汇总。
-- `institution_id` 使用境内总行统一社会信用代码。当前识别中行和工行两个法人，按分行名称、未知机构或境外子公司填报的记录待核。每行重复注明存款人、法人及余额日 `balance_date`（年月日），各自与表头一致才可计入。余额日晚于评分截点也待核。[人民银行投保机构名单](https://www.pbc.gov.cn/jinrongwendingju/146766/2165207/5885359/2025103110203144919.pdf) · [中国银行法人资料](https://e.boc.cn/cmsimage/ezcms/public/89968496/20250528/042d43e892f3425391b6589cb5e93e48.pdf#page=12) · [中国工商银行章程](https://v.icbc.com.cn/userfiles/resources/icbcltd/download/2025/Announce20250925_1.pdf)
+- `institution_id` 使用境内总行统一社会信用代码。当前识别中行、工行、农行、建行、交行和邮储六个境内法人，按分行名称、未知机构或境外子公司填报的记录待核。每行重复注明存款人、法人及余额日 `balance_date`（年月日），各自与表头一致才可计入。余额日晚于评分截点也待核。[人民银行投保机构名单](https://www.pbc.gov.cn/jinrongwendingju/146766/2165207/5885359/2025103110203144919.pdf) · [中国银行法人资料](https://e.boc.cn/cmsimage/ezcms/public/89968496/20250528/042d43e892f3425391b6589cb5e93e48.pdf#page=12) · [中国工商银行章程](https://v.icbc.com.cn/userfiles/resources/icbcltd/download/2025/Announce20250925_1.pdf)
 - 每行 `currency` 填 `CNY`。调用方核实属于该人在境内的被保险存款后，将 `eligible_domestic_personal_deposit` 设为布尔值 `true`。`principal_rmb` 和 `interest_rmb` 分别是同一余额日尚属该笔存款的本金和利息，已转存利息只归入一处。金额用整数元或最多两位小数的非负字符串。缺利息时仅计可核本金，重复账户的所有同号记录均搁置。
 - 按条例第四、五条，本外币被保险存款共用同一限额。仅在调用方确认本行全部被保险人民币账户已录入、且本行没有该人被保险外币存款时，才分别将 `all_insured_cny_accounts_reported` 和 `no_insured_foreign_deposits` 设为布尔值 `true`。存在外币、材料不完整或身份存疑时，`known_subtotal_rmb` 是已核人民币部分。已录部分超限可确定最低超额，其他情况的 `exceeds_limit` 留空。外币折算、真实账户查证和实际偿付由相应机构核定。[《存款保险条例》](https://xzfg.moj.gov.cn/front/law/detail?LawID=419)
+
+## 四家新增法人的合同核查
+
+截至 2026 年 9 月末的央行投保名录第 2 页列有农行、建行、交行和邮储，序号分别是 5、7、8、9。两名核查人在 2026 年 12 月 3 日分别打开官方附件逐行核对。本地完整附件字节仍待取得。2020 年 10 月末的名录留有可校验的原件，是此次四家核查采用的最早投保存证。评分时对更早余额日保留待核。[本次法人和分行核查](../deposit-insurance-legal-entities-2026-12-03/README.md) · [央行 2026 年 9 月末名录第 2 页](https://www.pbc.gov.cn/jinrongwendingju/146766/2165207/2026110517551354336/2026110517541134853.pdf#page=2)
+
+四家新增法人均须在表头填精确的 `institution_name` 和 `institution_id`。按下例为**每笔**存款填 `deposit_contract`，值来自对该账户合同和持照网点的核查。同一法人在不同境内分行开立的账户可以归集。单据列分行作合同当事人时，先凭合同和机构资料确认承担债务的境内法人。同品牌的村镇银行、香港子行及境外分行须另行核实。个人身份、币种、逐笔本金利息和全部账户的核查仍按前述规则执行。
+
+```json
+{
+  "verified": true,
+  "jurisdiction": "CN-mainland",
+  "outlet_type": "bank",
+  "debtor_id": "911100001000054748",
+  "debtor_name": "中国农业银行股份有限公司"
+}
+```
+
+邮储代理营业所填 `outlet_type="postal_agent"`。核实金融许可证、邮储授权和实际存款合同后，在该合同内附 `postal_mandate`，将 `verified` 设为布尔值 `true`，并填写委托人的 `principal_id` 与 `principal_name`。两项均须对应中国邮政储蓄银行股份有限公司。仅有邮政集团名称、网点编号或代销标识的金额继续待核。中行、工行原有输入照常受理，若主动补填法人全称或合同，评分器也会逐项核对。
 
 ## 离线复验
 
