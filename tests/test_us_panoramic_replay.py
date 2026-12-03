@@ -1,5 +1,8 @@
+from collections import Counter
 from datetime import timedelta
+from hashlib import sha256
 import json
+from math import isclose
 from pathlib import Path
 import shutil
 import subprocess
@@ -8,7 +11,11 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from scripts import equity_annual_evidence as annual, freeze_research_inputs as freeze, us_panoramic_replay as replay
+from scripts import edition_inventory, equity_annual_evidence as annual, equity_market_challenger, fund_observations
+from scripts import freeze_research_inputs as freeze, us_panoramic_replay as replay
+from scripts.gir_core.market_inputs import select_known_shard
+from scripts.models_v2.news_liquidity_engine import visible_etf_premium
+from scripts.models_v2.us_news_liquidity_engine import extract_us_etf_inventory_shocks
 from scripts.models_v2.us_valuation import evaluate_us_panoramic
 from scripts.providers.us_fundamentals import load_us_fundamentals_offline
 
@@ -17,6 +24,29 @@ REPOSITORY = Path(__file__).resolve().parents[1]
 
 
 class USPanoramicReplayTest(TestCase):
+    def test_historical_gldm_official_nav_remains_admissible(self):
+        folder = REPOSITORY / edition_inventory.DIR / "2026-12-02_1800"
+        packet = edition_inventory.read_packet(
+            folder, digest="2e20b1184c61c23eba4aede0adef325cd1d925ec4650d65672c49a64d6923a2c",
+        )
+        product = {"code": "GLDM", "channel": "离岸美股", "region": "global", "asset_class": "gold"}
+        _, funds = extract_us_etf_inventory_shocks(
+            packet, [product], {}, {}, True, cutoff="2026-12-02T18:33:00+08:00",
+        )
+        fund = funds["GLDM"]
+        self.assertTrue(fund["nav_verified"])
+        self.assertEqual(fund["iopv_source"], "verified_nav")
+        self.assertEqual(fund["nav_date"], "2026-12-01")
+        self.assertEqual((fund["close"], fund["nav"]), (71.389999, 71.820274))
+        self.assertEqual(fund["effective_premium_pct"], -0.60)
+        self.assertFalse(fund["new_buy_allowed"])
+        proof = fund["premium_input_evidence"]
+        self.assertEqual(len(proof["close_receipts"]), 2)
+        self.assertEqual(
+            [receipt["url"] for receipt in proof["comparison_receipts"]],
+            ["https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-gldm.xlsx"],
+        )
+
     def test_actual_capture_and_full_replay_use_only_private_archive(self):
         with TemporaryDirectory() as folder:
             private = Path(folder) / "private"
@@ -24,18 +54,34 @@ class USPanoramicReplayTest(TestCase):
             self.assertEqual(replay.capture(REPOSITORY, private), receipt)
             frozen = json.loads(receipt.read_bytes())
             stamp = frozen["captured_at"]
-            self.assertEqual(len(frozen["sources"]), 28)
-            self.assertIn("research/snapshots/2026-12-01-midday/snapshot.json", frozen["sources"])
-            self.assertIn("research/source-archive/2026-12-01_1130/manifest.json", frozen["sources"])
-            self.assertIn("research/snapshots/2026-12-01-midday/assets/klines/stocks_us.json", frozen["sources"])
-            self.assertIn(
-                "equity/state/market_challenger_versions/20261202T070929000000Z/provenance.json",
-                frozen["sources"],
+            cutoff = frozen["as_of_cst"]
+            sources = frozen["sources"]
+            self.assertTrue({path.as_posix() for path in replay.CORE_INPUTS.values()} <= sources.keys())
+            for path, digest in sources.items():
+                self.assertEqual(sha256((REPOSITORY / path).read_bytes()).hexdigest(), digest, path)
+            state = json.loads((REPOSITORY / freeze.MARKET_STATE).read_bytes())
+            for path in (replay.CORE_INPUTS["core_klines"], replay.CORE_INPUTS["us_stock_klines"]):
+                raw = (REPOSITORY / path).read_bytes()
+                _, selected_shard = select_known_shard(
+                    REPOSITORY, path.as_posix(), json.loads(raw), sha256(raw).hexdigest(), cutoff,
+                )
+                self.assertNotEqual(selected_shard["status"], "unavailable", path)
+                for dependency in selected_shard.get("paths", []):
+                    self.assertIn(dependency, sources)
+            history_path, history = equity_market_challenger.select_report(
+                REPOSITORY, cutoff, min_year=int(min(replay.STITCHED_HISTORY_YEARS)),
             )
+            self.assertIn(history_path.relative_to(REPOSITORY).as_posix(), sources)
+            provenance = history_path.parent / "provenance.json"
+            if provenance.is_file():
+                self.assertIn(provenance.relative_to(REPOSITORY).as_posix(), sources)
+            for year in replay.STITCHED_HISTORY_YEARS:
+                path = equity_market_challenger.part_path(REPOSITORY, history["input_parts"][year])
+                self.assertIn(path.relative_to(REPOSITORY).as_posix(), sources)
             self.assertFalse((REPOSITORY / replay.VERSIONS).exists())
-            for cutoff in (frozen["as_of_cst"], (freeze.instant(stamp) - timedelta(microseconds=1)).isoformat()):
-                with self.subTest(cutoff=cutoff), self.assertRaisesRegex(ValueError, "没有完整封存"):
-                    replay.replay(private, cutoff)
+            for unavailable_at in (cutoff, (freeze.instant(stamp) - timedelta(microseconds=1)).isoformat()):
+                with self.subTest(cutoff=unavailable_at), self.assertRaisesRegex(ValueError, "没有完整封存"):
+                    replay.replay(private, unavailable_at)
 
             with patch("scripts.providers.us_fundamentals.fetch_sec_companyfacts_live", side_effect=AssertionError("live fetch")):
                 result = replay.replay(private, stamp)
@@ -46,13 +92,56 @@ class USPanoramicReplayTest(TestCase):
             self.assertEqual(freeze.encoded(result), subprocess_result.stdout)
             base = evaluate_us_panoramic(REPOSITORY, include_live_fetch=False)
             self.assertEqual({key: result[key] for key in base}, base)
-            self.assertEqual(result["replay_evidence"]["model_cutoff_cst"], frozen["as_of_cst"])
-            self.assertEqual(result["disclosure_coverage"]["unavailable_reasons"], {"HTTP Error 403: Forbidden": 80})
+            self.assertEqual(result["replay_evidence"]["model_cutoff_cst"], cutoff)
+            folder = replay.EDITION_DISCLOSURES / frozen["edition_id"]
+            disclosure_digest = json.loads((REPOSITORY / folder / "latest.json").read_bytes())["sha256"]
+            disclosure_path = folder / (disclosure_digest + ".json")
+            self.assertEqual(sources[disclosure_path.as_posix()], disclosure_digest)
+            disclosure = json.loads((REPOSITORY / disclosure_path).read_bytes())
+            filings = [row for row in disclosure["rows"] if row["key"].startswith("us-stock:")]
+            self.assertEqual(len(filings), 80)
+            self.assertEqual(result["disclosure_coverage"]["recorded"], 80)
+            self.assertEqual(result["disclosure_coverage"]["status_counts"], Counter(row["status"] for row in filings))
+            self.assertEqual(result["disclosure_coverage"]["unavailable_reasons"],
+                             Counter(row.get("issue") or "未注明" for row in filings if row["status"] == "unavailable"))
+            self.assertEqual(result["disclosure_coverage"]["usable_documents"],
+                             sum(len(row.get("documents", [])) for row in filings if row["status"] == "checked"))
+
+            inventory_folder = edition_inventory.DIR / frozen["edition_id"]
+            digest, packet = edition_inventory.select_as_of(REPOSITORY / inventory_folder, freeze.instant(cutoff))
+            self.assertEqual(sources[(inventory_folder / (digest + ".json")).as_posix()], digest)
+            rows = {row["code"]: row for row in packet["rows"]}
+            catalogue = {row["code"]: row for row in json.loads(
+                (REPOSITORY / replay.CORE_INPUTS["etf_universe"]).read_bytes(),
+            )["etfs"]}
+            official, legacy = [], []
+            horizon = freeze.instant(cutoff)
+            rules = state.get("calendar_overrides")
+            for fund in result["etfs"]:
+                code = fund["code"]
+                row = rows.get(code, {})
+                product = catalogue.get(code, {})
+                day, close = row.get("day"), row.get("close")
+                if visible_etf_premium(row, product, cutoff, rules):
+                    official.append(code)
+                    self.assertTrue(fund_observations.fund_close_receipts(row, horizon, calendar_overrides=rules), code)
+                    self.assertTrue(fund_observations.fund_nav_receipts(row, horizon, calendar_overrides=rules), code)
+                    self.assertEqual(fund["iopv_source"], "verified_nav", code)
+                    self.assertAlmostEqual(fund["effective_premium_pct"], 100 * (close / row["nav"] - 1), places=2)
+                else:
+                    self.assertEqual(fund["iopv_source"], "nav_unavailable", code)
+                    self.assertIsNone(fund["effective_premium_pct"], code)
+                observation = fund_observations.premium_observation(row, day, cutoff) or (
+                    fund_observations.premium_observation(product, day, cutoff)
+                )
+                if (observation and observation["source_kind"] == "catalogue_observation"
+                        and (close is None or isclose(close, observation["close"], abs_tol=0.0005))):
+                    legacy.append(code)
             etf = result["etf_coverage"]
             self.assertEqual((etf["recorded"], etf["same_day_nav_records"], etf["without_compatible_reference"]),
-                             (61, 12, 49))
+                             (61, len(official), 61 - len(official)))
             self.assertEqual(etf["catalogue_iopv_codes"], [])
-            self.assertEqual(len(etf["legacy_catalogue_iopv_codes"]), 11)
+            self.assertEqual(etf["legacy_catalogue_iopv_codes"], sorted(legacy))
             self.assertEqual(etf["other_iopv_codes_requiring_source_check"], [])
 
             live = private / freeze.MARKET_STATE

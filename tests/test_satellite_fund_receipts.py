@@ -3,7 +3,6 @@ from datetime import datetime
 from hashlib import sha256
 import json
 from pathlib import Path
-from shutil import copyfile
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -14,13 +13,16 @@ from scripts.providers import non_us_fundamentals
 
 ROOT = Path(__file__).resolve().parents[1]
 EDITION = "2026-12-02_1800"
+CUTOFF = "2026-12-02T18:33:00+08:00"
 FOLDER = inventory.DIR / EDITION
 STATE = Path("equity/state")
+PACKET_DIGEST = "2e20b1184c61c23eba4aede0adef325cd1d925ec4650d65672c49a64d6923a2c"
+CATALOGUE = ROOT / "tests/fixtures/satellite-catalogue-2026-12-02.json"
 
 
 class SatelliteFundReceiptsTest(unittest.TestCase):
     def setUp(self):
-        self.original = inventory.read_packet(ROOT / FOLDER)
+        self.original = inventory.read_packet(ROOT / FOLDER, digest=PACKET_DIGEST)
 
     def write_packet(self, root, packet):
         folder = root / FOLDER
@@ -32,13 +34,20 @@ class SatelliteFundReceiptsTest(unittest.TestCase):
         inventory.read_packet(folder)
 
     def build_view(self, root):
-        files = (Path("gold/data_snapshot.json"), *(STATE / p for p in (
-            "market_state.json", "etf_universe.json", "deep_dossiers.json", "policy_calendar.json",
-            "klines/core.json", "klines/etfs_crossborder.json", "klines/etfs_offshore.json",
-        )))
-        for path in files:
+        # Use the original catalogue texts and inventory with their original cutoff.
+        # Forecast and macro inputs are immaterial to these fund evidence checks.
+        files = {
+            Path("gold/data_snapshot.json"): {"edition_id": EDITION},
+            STATE / "market_state.json": {"edition_id": EDITION, "as_of_cst": CUTOFF},
+            STATE / "etf_universe.json": json.loads(CATALOGUE.read_bytes()),
+            STATE / "deep_dossiers.json": {"dossiers": {}},
+            STATE / "policy_calendar.json": {},
+        }
+        for name in ("core.json", "etfs_crossborder.json", "etfs_offshore.json"):
+            files[STATE / "klines" / name] = {"series": {}}
+        for path, doc in files.items():
             (root / path).parent.mkdir(parents=True, exist_ok=True)
-            copyfile(ROOT / path, root / path)
+            (root / path).write_bytes(inventory.funds.quotes.encoded(doc))
         self.write_packet(root, self.original)
 
     def price_receipt(self, title, url, when):
@@ -71,7 +80,7 @@ class SatelliteFundReceiptsTest(unittest.TestCase):
                 with self.subTest(code=code):
                     packet, _ = self.comparison_packet(code, url, "2026-12-02T18:54:00+08:00", "2026-12-02T18:55:00+08:00")
                     self.write_packet(root, packet)
-                    self.assertEqual(inventory.read_as_of(root / FOLDER, datetime.fromisoformat("2026-12-02T18:33:00+08:00")), self.original)
+                    self.assertEqual(inventory.read_as_of(root / FOLDER, datetime.fromisoformat(CUTOFF)), self.original)
                     self.assertEqual(model.evaluate_global_satellites_panoramic(root, include_backtest=False), baseline)
 
     def test_live_model_rejects_london_intraday_price_with_a_same_date_nav(self):
@@ -133,7 +142,10 @@ class SatelliteFundReceiptsTest(unittest.TestCase):
             self.assertEqual(got["price_receipts"], [])
 
     def test_actual_snapshot_keeps_17_closes_and_catalogue_scenarios_separate(self):
-        result = model.evaluate_global_satellites_panoramic(ROOT, include_backtest=False)
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.build_view(root)
+            result = model.evaluate_global_satellites_panoramic(root, include_backtest=False)
         rows = result["etfs"]
         self.assertEqual(len(rows), 17)
         partial = {row["code"] for row in rows if len(row["sync_inav"]["close_receipts"]) != 2}

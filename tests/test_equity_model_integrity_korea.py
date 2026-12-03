@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 import json
 from pathlib import Path
 from shutil import copyfile
@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from scripts import equity_market_challenger, equity_stock_challenger as stocks
+from scripts import equity_annual_evidence, equity_market_challenger, equity_stock_challenger as stocks
 from scripts import global_satellite_replay, hk_panoramic_replay, us_panoramic_replay
 from scripts.models_v2 import ashare_valuation, global_satellite_valuation as satellite
 from scripts.models_v2 import hk_state_engine, hk_valuation, news_liquidity_engine
@@ -124,24 +124,44 @@ class EquityModelIntegrityTest(TestCase):
             self.assertIsNone(equity_market_challenger.select_report(root, CUTOFF))
 
     def test_new_replay_closures_skip_the_late_history_parts(self):
-        current = json.loads((ROOT / equity_market_challenger.REPORT).read_bytes())
-        late_part = equity_market_challenger.part_path(ROOT, current["input_parts"]["2026"]).resolve()
+        audit = json.loads((ROOT / "research/model-audits/2026-12-03-first-hk-model-replay.json").read_bytes())
+        captured = datetime.fromisoformat(audit["actual_capture_at"])
         chosen, archived = equity_market_challenger.select_report(ROOT, CUTOFF)
-        early_part = equity_market_challenger.part_path(ROOT, archived["input_parts"]["2026"])
-        read_bytes = Path.read_bytes
+        with hk_panoramic_replay.frozen_view(ROOT, captured.isoformat()) as (root, _):
+            current = json.loads((root / equity_market_challenger.REPORT).read_bytes())
+            late_part = equity_market_challenger.part_path(root, current["input_parts"]["2026"])
+            early_part = equity_market_challenger.part_path(root, archived["input_parts"]["2026"])
+            self.assertNotEqual(late_part, early_part)
+            self.assertGreater(datetime.fromisoformat(current["captured_at"]), datetime.fromisoformat(CUTOFF))
 
-        def damaged_late_part(path):
-            if path.resolve() == late_part:
-                return b'{"targets":{}}'
-            return read_bytes(path)
+            parts = [equity_market_challenger.part_path(ROOT, digest)
+                     for year, digest in archived["input_parts"].items() if year != "meta"]
+            for source in [chosen, *parts]:
+                target = root / source.relative_to(ROOT)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                copyfile(source, target)
 
-        for model in (hk_panoramic_replay, us_panoramic_replay, global_satellite_replay):
-            with self.subTest(model=model.__name__), patch.object(Path, "read_bytes", damaged_late_part):
-                _, cutoff, files = model._objects(ROOT, datetime.now(timezone.utc))
-                self.assertEqual(cutoff, CUTOFF)
-                self.assertIn(chosen.relative_to(ROOT).as_posix(), files)
-                self.assertIn(early_part.relative_to(ROOT).as_posix(), files)
-                self.assertNotIn(late_part.relative_to(ROOT).as_posix(), files)
+            # The Hong Kong capture has the historical market, gold and shared shards.
+            # Supply the two extra U.S. inputs without depending on their active pointers.
+            us_stock_klines = root / us_panoramic_replay.CORE_INPUTS["us_stock_klines"]
+            us_stock_klines.write_text('{"series": {}}', encoding="utf-8")
+            annual_digest = "0ff1d6e9fcb8d68b2e5a79e6c0946c650923640509a67d36858f0d5a504ce40a"
+            annual_archive = equity_annual_evidence.DIR / f"{annual_digest}.json"
+            annual_target = root / annual_archive
+            annual_target.parent.mkdir(parents=True, exist_ok=True)
+            copyfile(ROOT / annual_archive, annual_target)
+            (annual_target.parent / "latest.json").write_text(json.dumps({"sha256": annual_digest}), encoding="utf-8")
+
+            late_part.write_bytes(b'{"targets":{}}')
+            for model in (hk_panoramic_replay, us_panoramic_replay, global_satellite_replay):
+                with self.subTest(model=model.__name__):
+                    edition, cutoff, files = model._objects(root, captured)
+                    self.assertEqual(edition, "2026-12-02_1800")
+                    self.assertEqual(cutoff, CUTOFF)
+                    self.assertIn(equity_market_challenger.REPORT.as_posix(), files)
+                    self.assertIn(chosen.relative_to(ROOT).as_posix(), files)
+                    self.assertIn(early_part.relative_to(root).as_posix(), files)
+                    self.assertNotIn(late_part.relative_to(root).as_posix(), files)
 
     def test_hk_pb_uses_book_yield_and_hstech_after_effective_date_stays_pending(self):
         with patch.dict(hk_valuation.HK_INDEX_SECTOR_WEIGHTS, {"HSI": {"a": 0.5, "b": 0.5}}):

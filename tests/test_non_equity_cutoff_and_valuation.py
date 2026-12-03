@@ -1,5 +1,5 @@
 from copy import deepcopy
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,32 +8,42 @@ from unittest.mock import patch
 
 from scripts import non_equity_credit as credit, non_equity_rates as rates
 from scripts.models_v2 import commodity_factor_graph, commodity_state_engine, commodity_valuation, fixed_income_valuation, scoring
-from scripts.providers.eia_fallback import stitch_benchmark_ohlcv
+from scripts.providers import eia_fallback
 
 
 ROOT = Path(__file__).resolve().parents[1]
+MARKET_STATE = ROOT / "equity/state/market_state.json"
+FROZEN_COMMODITY_CUTOFF = "2026-12-02T18:33:00+08:00"
 
 
 class NonEquityCutoffTests(unittest.TestCase):
     def test_late_active_shard_does_not_override_any_fixed_income_history(self):
         fixed = fixed_income_valuation
-        baseline = fixed.evaluate_fixed_income_panoramic(ROOT)
+        cutoff = datetime.fromisoformat(json.loads(MARKET_STATE.read_text())["as_of_cst"])
+        received_after_cutoff = (cutoff + timedelta(microseconds=1)).isoformat()
         plain = Path.read_bytes
 
-        def append_late(path):
+        def late_shard(path, *, corrupt_prices):
             raw = plain(path)
             if path.parent != ROOT / "equity/state/klines" or path.name not in fixed.KLINE_SHARDS:
                 return raw
             body = json.loads(raw)
-            body["generated_at_cst"] = "2026-12-03T18:33:00+08:00"
-            for item in body["series"].values():
-                item["bars"].append(["2026-12-03", 888, 888, 888, 888, 0])
+            body["generated_at_cst"] = received_after_cutoff
+            if corrupt_prices:
+                for item in body["series"].values():
+                    if item["bars"]:
+                        bar = item["bars"][-1]
+                        bar[1:5] = [888] * 4
             return json.dumps(body).encode()
 
-        with patch.object(Path, "read_bytes", append_late):
+        with patch.object(Path, "read_bytes", lambda path: late_shard(path, corrupt_prices=False)):
+            baseline = fixed.evaluate_fixed_income_panoramic(ROOT)
+        with patch.object(Path, "read_bytes", lambda path: late_shard(path, corrupt_prices=True)):
             revised = fixed.evaluate_fixed_income_panoramic(ROOT)
         self.assertEqual(revised["kline_input_evidence"], baseline["kline_input_evidence"])
         self.assertEqual(set(revised["kline_input_evidence"]), set(fixed.KLINE_SHARDS))
+        self.assertTrue(all(item["status"] == "published_archive"
+                            for item in revised["kline_input_evidence"].values()))
         for layer in ("layer3_etf_universe", "layer4_cb_reit_repo", "layer5_pit_backtest"):
             self.assertEqual(revised[layer], baseline[layer])
 
@@ -63,14 +73,17 @@ class NonEquityCutoffTests(unittest.TestCase):
         fixed = fixed_income_valuation
         actual = fixed.evaluate_fixed_income_panoramic(ROOT, include_backtest=False)["layer1_sovereign_curves"]
         cutoff = actual["curve_input_evidence"]["cutoff_cst"]
+        stamp = datetime.fromisoformat(cutoff)
         data = rates.settlement_observations(ROOT, known_at=cutoff, include_curve_receipts=True)
         changed = deepcopy(data)
-        changed["series"]["us_7Y"]["2026-12-02"] = 7.0
-        changed["curve_receipts"]["us_7Y"]["2026-12-02"] = {
-            "received_at": "2026-12-03T07:00:00+08:00",
+        new_day = stamp.date().isoformat()
+        self.assertNotIn(new_day, data["series"]["us_7Y"])
+        changed["series"]["us_7Y"][new_day] = 7.0
+        changed["curve_receipts"]["us_7Y"][new_day] = {
+            "received_at": (stamp + timedelta(microseconds=1)).isoformat(),
         }
         changed["series"]["cn_2Y"].clear()
-        with patch.object(rates, "settlement_observations", return_value=changed) as reader:
+        with patch.object(rates, "settlement_observations", return_value=deepcopy(changed)) as reader:
             result = fixed.evaluate_fixed_income_panoramic(ROOT, include_backtest=False)
         reader.assert_called_once_with(ROOT, known_at=cutoff, include_curve_receipts=True)
         curves = result["layer1_sovereign_curves"]
@@ -78,6 +91,11 @@ class NonEquityCutoffTests(unittest.TestCase):
         self.assertEqual(curves["us_curve"]["nss_rmse_bp"], actual["us_curve"]["nss_rmse_bp"])
         self.assertIsNone(curves["cn_curve"]["as_of"])
         self.assertFalse(curves["cn_curve"]["single_date_matched"])
+        changed["curve_receipts"]["us_7Y"][new_day]["received_at"] = cutoff
+        with patch.object(rates, "settlement_observations", return_value=changed):
+            at_cutoff = fixed.evaluate_fixed_income_panoramic(ROOT, include_backtest=False)
+        self.assertNotEqual(at_cutoff["layer1_sovereign_curves"]["us_curve"]["live_yields_pct"],
+                            actual["us_curve"]["live_yields_pct"])
 
     def test_mainland_credit_slots_open_at_the_official_release(self):
         data = credit.read_packet(ROOT / credit.DIR)
@@ -94,11 +112,27 @@ class NonEquityCutoffTests(unittest.TestCase):
         self.assertEqual(len(credit.registrations([], credit.curve_bundle(source, official), official)), 15)
 
     def test_opposed_direction_moves_only_the_named_benchmark(self):
+        archive = eia_fallback.load_commodity_archive(ROOT, cutoff=FROZEN_COMMODITY_CUTOFF)
+        oil_day, oil_value = archive["daily"]["cmd_OIL"]["pairs"][-1]
+        self.assertEqual(oil_day, "2026-12-01")
+        active_core = ROOT / "equity/state/klines/core.json"
+        read_text = Path.read_text
+
+        def without_active_oil(path, *args, **kwargs):
+            text = read_text(path, *args, **kwargs)
+            if path != active_core:
+                return text
+            document = json.loads(text)
+            document["series"].pop("cmd_OIL", None)
+            return json.dumps(document)
+
         def result(target, direction, headline):
             brief = {"status": "effective", "source_kind": "authority", "date_cst": "2026-12-02",
                      "category": "geopolitics_energy", "headline": headline,
                      "exposures": [{"instrument_id": target, "direction": direction, "horizon_sessions": 5}]}
-            with patch.object(commodity_state_engine, "policy_news", return_value=[brief]):
+            with (patch.object(commodity_state_engine, "policy_news", return_value=[brief]),
+                  patch.object(eia_fallback, "load_commodity_archive", return_value=archive),
+                  patch.object(Path, "read_text", without_active_oil)):
                 packet = commodity_valuation.evaluate_commodities_panoramic(ROOT, include_backtest=False)
             return {r["id"]: r for r in packet["benchmarks"]}
 
@@ -113,7 +147,8 @@ class NonEquityCutoffTests(unittest.TestCase):
                 self.assertEqual(up["cmd_CL"], down["cmd_CL"])
                 self.assertIsNone(up["cmd_OIL"]["extra_metrics"]["brent_m1_m2_spread_usd"])
                 self.assertEqual(up["cmd_OIL"]["selected_price_input"]["basis"], "archive")
-                self.assertEqual(up["cmd_OIL"]["as_of"], "2026-12-01")
+                self.assertEqual(up["cmd_OIL"]["as_of"], oil_day)
+                self.assertEqual(up["cmd_OIL"]["last_close"], oil_value)
 
     def test_factor_increase_keeps_negative_legacy_exposure(self):
         target = "cmd_HG"
@@ -151,6 +186,7 @@ class NonEquityCutoffTests(unittest.TestCase):
 
     def test_price_models_never_bridge_a_nonpositive_futures_observation(self):
         breaks = []
+        stitch_benchmark_ohlcv = eia_fallback.stitch_benchmark_ohlcv
         bars = stitch_benchmark_ohlcv([("2020-04-17", 18.27), ("2020-04-20", -37.63), ("2020-04-21", 10.01)],
                                      [], nonpositive_breaks=breaks)
         self.assertEqual(breaks, ["2020-04-20"])

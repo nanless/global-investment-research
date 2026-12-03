@@ -194,8 +194,10 @@ class ChannelEvidenceGatesTest(unittest.TestCase):
         cutoff = "2026-12-02T18:33:00+08:00"
         day = datetime.fromisoformat(cutoff).date()
         folder = Path("equity/state/non_equity_commodities")
-        pointer = json.loads((ROOT / folder / "latest.json").read_bytes())
-        payload = read_cas_json(ROOT / folder, pointer["sha256"])
+        # Keep the historical test input available even when the live pointer moves.
+        historical_sha = "c4e388c1f874c49951685c04a3d8af8918c69d7a1a8e822495f5da6229b6d39f"
+        payload = read_cas_json(ROOT / folder, historical_sha)
+        self.assertLessEqual(datetime.fromisoformat(payload["captured_at"]), datetime.fromisoformat(cutoff))
         exchange_day = next(row for row in payload["shfe"] if row["date"] == day.isoformat())
         original = next(row for row in exchange_day["products"]["ag"] if row[0] == "2702")
         self.assertEqual(original[2:], [290812, 1284918])

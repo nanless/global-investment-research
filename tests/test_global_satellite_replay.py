@@ -105,7 +105,11 @@ class GlobalSatelliteClockTests(unittest.TestCase):
                 early_digest, _ = edition_inventory.select_as_of(inventory, cutoff)
                 (inventory / edition_inventory.AVAILABILITY).unlink(missing_ok=True)
                 late = json.loads((inventory / (early_digest + ".json")).read_bytes())
-                late["captured_at"] = (cutoff + timedelta(minutes=25)).isoformat()
+                captured = datetime.fromisoformat(early["captured_at"])
+                late_at = min(cutoff + timedelta(minutes=25), cutoff + (captured - cutoff) / 2)
+                self.assertLess(cutoff, late_at)
+                self.assertLess(late_at, captured)
+                late["captured_at"] = late_at.isoformat()
                 late["rows"][0]["name"] = "晚到测试版本"
                 new_raw = freeze.encoded(late)
                 late_digest = sha256(new_raw).hexdigest()

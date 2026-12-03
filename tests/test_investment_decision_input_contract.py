@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
+from shutil import copyfile
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -165,29 +167,44 @@ class InvestmentDecisionInputContractTests(unittest.TestCase):
                 self.assertIsNone(validated_premium_observation(malformed, CUTOFF))
 
     def test_late_core_revision_and_late_gold_metrics_are_excluded(self):
-        original_read = Path.read_bytes
         kwargs = {"include_ashare_panoramic": False, "include_global_all_assets": False}
-        baseline = run_evaluation(ROOT, **kwargs)
-        self.assertEqual(baseline["risk_series_input"]["status"], "published_archive")
-        self.assertEqual(baseline["risk_series_input"]["edition"], "2026-12-01_1130")
+        archive = Path("research/snapshots/2026-12-01-midday")
+        archived_core = archive / "assets/klines/core.json"
+        witness = Path("research/source-archive/2026-12-01_1130/manifest.json")
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            for source in (archive / "snapshot.json", archived_core, witness):
+                target = root / source
+                target.parent.mkdir(parents=True, exist_ok=True)
+                copyfile(ROOT / source, target)
 
-        def read_with_late_updates(path):
-            data = original_read(path)
-            if path == ROOT / "equity/state/klines/core.json":
-                core = json.loads(data)
-                core["generated_at_cst"] = "2026-12-02T21:01:00+08:00"
-                for row in core["series"]["idx_hkHSI"]["bars"]:
-                    if row[0] == "2026-12-01":
-                        row[4] *= 5
-                return json.dumps(core).encode()
-            if path == ROOT / "gold/data_snapshot.json":
-                gold = json.loads(data)
-                gold.update(as_of_short="2026-12-02 19:00", vix_close=55)
-                return json.dumps(gold).encode()
-            return data
+            state = root / "equity/state/market_state.json"
+            state.parent.mkdir(parents=True)
+            state.write_text(json.dumps({"edition_id": EDITION, "as_of_cst": CUTOFF}), encoding="utf-8")
+            active = root / "equity/state/klines/core.json"
+            active.parent.mkdir()
+            core = json.loads((root / archived_core).read_bytes())
+            core["generated_at_cst"] = "2026-12-02T18:46:05+08:00"
+            active.write_text(json.dumps(core), encoding="utf-8")
+            gold_path = root / "gold/data_snapshot.json"
+            gold_path.parent.mkdir()
+            gold = {"edition_id": EDITION, "as_of_short": "2026-12-02 18:00", "vix_close": 17.25}
+            gold_path.write_text(json.dumps(gold), encoding="utf-8")
 
-        with patch.object(Path, "read_bytes", read_with_late_updates):
-            result = run_evaluation(ROOT, **kwargs)
+            baseline = run_evaluation(root, **kwargs)
+            self.assertEqual(baseline["risk_series_input"]["status"], "published_archive")
+            self.assertEqual(baseline["risk_series_input"]["edition"], "2026-12-01_1130")
+            self.assertIsNotNone(baseline["risk_parity_equity_gold_sleeve"])
+            self.assertEqual(baseline["stress_factor_inputs"]["vix_stress"]["model_input"], 17.25)
+
+            core["generated_at_cst"] = "2026-12-02T21:01:00+08:00"
+            bar, = [row for row in core["series"]["idx_hkHSI"]["bars"] if row[0] == "2026-12-01"]
+            bar[4] *= 5
+            active.write_text(json.dumps(core), encoding="utf-8")
+            gold.update(as_of_short="2026-12-02 19:00", vix_close=55)
+            gold_path.write_text(json.dumps(gold), encoding="utf-8")
+            result = run_evaluation(root, **kwargs)
+
         self.assertEqual(result["risk_series_input"], baseline["risk_series_input"])
         self.assertEqual(result["risk_parity_equity_gold_sleeve"], baseline["risk_parity_equity_gold_sleeve"])
         self.assertIsNone(result["stress_gold_snapshot_at"])

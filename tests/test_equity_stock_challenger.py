@@ -5,6 +5,7 @@ from datetime import date, timedelta
 
 from scripts import equity_challenger_page as page
 from scripts import equity_stock_challenger as model
+from scripts import hk_panoramic_replay
 
 
 class PointInTimeIssuerTests(unittest.TestCase):
@@ -20,13 +21,17 @@ class PointInTimeIssuerTests(unittest.TestCase):
         self.assertNotIn("登记值", page.stock_probability(None, 0))
 
     def test_stock_reader_links_cover_query_window_and_keep_sealed_receipts(self):
-        path = Path(__file__).resolve().parents[1] / model.REPORT
-        data = json.loads(path.read_bytes())
-        html = page.stock_panel(data)
-        self.assertIn("https://www.szse.cn/www/disclosure/listed/notice/index.html", html)
-        self.assertIn("https://www1.hkexnews.hk/search/titlesearch.xhtml?lang=zh", html)
-        self.assertNotIn("www.szse.cn/api/disc/announcement/annList", html)
-        self.assertNotIn("/search/titleSearchServlet.do?", html)
+        root = Path(__file__).resolve().parents[1]
+        audit = json.loads((root / "research/model-audits/2026-12-03-first-hk-model-replay.json").read_bytes())
+        with hk_panoramic_replay.frozen_view(root, audit["actual_capture_at"]) as (view, _):
+            sealed = (view / model.REPORT).read_bytes()
+            html = page.stock_panel(json.loads(sealed))
+            self.assertIn("公告核查窗口为北京时间 2026-12-01 18:11 至 2026-12-02 18:11", html)
+            self.assertIn("https://www.szse.cn/www/disclosure/listed/notice/index.html", html)
+            self.assertIn("https://www1.hkexnews.hk/search/titlesearch.xhtml?lang=zh", html)
+            self.assertNotIn("www.szse.cn/api/disc/announcement/annList", html)
+            self.assertNotIn("/search/titleSearchServlet.do?", html)
+            self.assertEqual((view / model.REPORT).read_bytes(), sealed)
 
     def test_earnings_known_after_filing_then_retire_at_amendment(self):
         events = [

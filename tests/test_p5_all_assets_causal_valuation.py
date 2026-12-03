@@ -12,6 +12,7 @@ Covers all 5 newly engineered asset universes plus the unified orchestrator & po
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -19,7 +20,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from scripts import run_realtime_evaluation
+from scripts import hk_panoramic_replay, run_realtime_evaluation
 from scripts.models_v2 import (
     channel_scorer_v2,
     commodity_factor_graph,
@@ -34,6 +35,11 @@ from scripts.providers import non_us_fundamentals
 from scripts.site_builder import render_global_all_asset_panel
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+HK_CAPTURE_AUDIT = REPO_ROOT / "research/model-audits/2026-12-03-first-hk-model-replay.json"
+
+
+def hk_capture_at() -> str:
+    return json.loads(HK_CAPTURE_AUDIT.read_bytes())["actual_capture_at"]
 
 
 class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
@@ -101,10 +107,19 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         self.assertIsNone(idx_map["HSAHP"]["est_pe"])
 
         etf_map = {x["code"]: x for x in res["etfs"]}
+        gold_spot = res["quant_metrics"]["gold_spot_usd"]
+        gold_fair_value = res["quant_metrics"]["gold_fair_value_usd"]
+        self.assertGreater(gold_spot, 0.0)
+        self.assertGreater(gold_fair_value, 0.0)
+        gold_gap = round(max(-15.0, min(15.0, (gold_fair_value / gold_spot - 1.0) * 100)), 2)
         for gcode in ("02840", "03081"):
-            self.assertTrue(etf_map[gcode]["gold_locked"])
-            self.assertFalse(etf_map[gcode]["new_buy_allowed"])
-            self.assertGreater(etf_map[gcode]["base_mispricing_pct"], 0.0)  # zero phantom -6.5% FV penalty
+            row = etf_map[gcode]
+            self.assertTrue(row["gold_locked"])
+            self.assertFalse(row["new_buy_allowed"])
+            # The trading lock leaves the physical gold valuation unchanged.
+            fee_drag = round(max(0.0, row["fee_pct"] - 0.10) * 2.0, 2)
+            self.assertEqual(row["fee_drag_val_pct"], -fee_drag)
+            self.assertAlmostEqual(row["base_mispricing_pct"], gold_gap - fee_drag, places=2)
         self.assertAlmostEqual(etf_map["513130"]["look_through_ter_pct"], 1.29, places=2)
         self.assertTrue(etf_map["03416"]["roc_warning"])
         self.assertFalse(etf_map["513970"]["is_dividend_etf"])
@@ -123,6 +138,13 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         self.assertFalse(stk_map["01929.HK"]["new_buy_allowed"])
         self.assertFalse(stk_map["03993.HK"]["gold_locked"])
         self.assertTrue(stk_map["03993.HK"]["gold_sensitive"])
+        disclosures = res["disclosures"]
+        self.assertEqual(disclosures["stocks_with_filings"], len(disclosures["by_stock"]))
+        self.assertEqual(disclosures["documents_parsed"], sum(len(rows) for rows in disclosures["by_stock"].values()))
+
+    def test_p5_2_hk_disclosures_from_the_published_capture(self) -> None:
+        res = hk_valuation.evaluate_hk_panoramic(REPO_ROOT, as_of_override=hk_capture_at(), include_backtest=False)
+        self.assertEqual(res["edition_id"], "2026-12-02_1800")
         self.assertGreaterEqual(res["disclosures"]["stocks_with_filings"], 16)
 
     def test_p5_3_non_us_satellites_lookthrough_fx_regime_switch_and_backtest(self) -> None:
@@ -157,12 +179,22 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         # Pairwise dominance & high-risk blocks
         self.assertGreater(etf_map["513800"]["adjusted_mispricing_pct"], etf_map["513520"]["adjusted_mispricing_pct"])
         self.assertGreater(etf_map["159561"]["adjusted_mispricing_pct"], etf_map["513030"]["adjusted_mispricing_pct"])
-        for code in ("513520", "513310"):
-            row = etf_map[code]
-            self.assertIsNone(row["effective_premium_pct"])
-            self.assertEqual(row["friction_tier"], "watch")
-            self.assertGreater(row["sync_inav"]["indicative_iopv"]["premium_pct"], 2.0)
         self.assertTrue(etf_map["164824"]["high_risk_blocked"])
+
+        fund_evidence = non_us_fundamentals.load_non_us_fundamentals_offline(REPO_ROOT)["etf_nav_snapshot"]
+        for code in ("513520", "513310"):
+            with self.subTest(code=code):
+                evidence = fund_evidence[code]
+                row = etf_map[code]
+                if not evidence["nav_receipts"]:
+                    sync = row["sync_inav"]
+                    self.assertTrue(sync["nav_pending"])
+                    self.assertIsNone(sync["live_premium_pct"])
+                    self.assertIsNone(sync["sync_premium_pct"])
+                    self.assertIsNone(row["effective_premium_pct"])
+                    self.assertEqual(row["friction_tier"], "watch")
+                elif evidence["deviation_pct_live"] is not None:
+                    self.assertEqual(row["effective_premium_pct"], round(evidence["deviation_pct_live"], 2))
 
         # Saudi Regime B (shipping war negative oil beta) vs Regime A override
         self.assertEqual(etf_map["520830"]["saudi_oil_regime"]["oil_beta"], -0.55)
@@ -176,6 +208,23 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         self.assertTrue(bt_sm["all_quantiles_sorted"])
         self.assertTrue(bt_sm["all_5d_cov80_in_72_88"])
         self.assertTrue(bt_sm["all_20d_cov80_in_65_86"])
+
+    def test_p5_3_catalogue_indications_do_not_become_executable_premiums(self) -> None:
+        # The public 12/02 HK capture also contains the shared fund catalogue and price receipts.
+        with hk_panoramic_replay.frozen_view(REPO_ROOT, hk_capture_at()) as (view, _):
+            res = global_satellite_valuation.evaluate_global_satellites_panoramic(view, include_backtest=False)
+
+        self.assertEqual(res["edition_id"], "2026-12-02_1800")
+        etf_map = {row["code"]: row for row in res["etfs"]}
+        for code in ("513520", "513310"):
+            with self.subTest(code=code):
+                row = etf_map[code]
+                indication = row["sync_inav"]["indicative_iopv"]
+                self.assertIsNotNone(indication)
+                self.assertEqual(indication["source_kind"], "catalogue_observation")
+                self.assertGreater(indication["premium_pct"], 2.0)
+                self.assertIsNone(row["effective_premium_pct"])
+                self.assertEqual(row["friction_tier"], "watch")
 
     def test_p5_4_fund_premium_requires_a_comparable_denominator(self):
         quote = commodity_state_engine.commodity_etf_quote
