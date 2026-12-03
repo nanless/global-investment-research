@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from hashlib import sha256
 import math
+from urllib.parse import parse_qs, urlsplit
 
 if __package__ and "." in __package__:
     from .. import non_equity_benchmarks as benchmarks, non_equity_products as products
@@ -79,13 +80,23 @@ def reit_index_inputs(root, cutoff):
         return {}, {}, {}
 
     series, evidence = [], {}
+    official = urlsplit(benchmarks.API)
     for code in ("932047", "932006"):
         receipt = manifest["sources"].get(code, {})
         book = books.get(code, {})
         if not book:
             return {}, {}, {}
         received = receipt.get("received_at")
-        if not available_by(manifest["captured_at"], received_at=received):
+        try:
+            location = urlsplit(receipt.get("url") or "")
+        except (TypeError, ValueError):
+            return {}, {}, {}
+        if (
+            (location.scheme, location.netloc, location.path) != (official.scheme, official.netloc, official.path)
+            or location.fragment
+            or parse_qs(location.query).get("indexCode") != [code]
+            or not available_by(manifest["captured_at"], received_at=received)
+        ):
             return {}, {}, {}
         series.append({day: row["close"] for day, row in book.items()})
         evidence[code] = {
