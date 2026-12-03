@@ -379,6 +379,44 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
                 else:
                     self.assertEqual(shocks, [])
 
+    def test_p5_commodity_cash_bars_require_the_shards_local_close(self):
+        read_text = Path.read_text
+        shard_dir = REPO_ROOT / "equity/state/klines"
+        series = {
+            "core.json": {"idx_sh000300": "2026-12-03", "cmd_AU0": "2026-12-03"},
+            "etfs_onshore.json": {"etf_159981": "2026-12-03"},
+            "etfs_offshore.json": {"etf_GLD": "2026-12-02", "etf_02840": "2026-12-02", "etf_IGLN": "2026-12-02"},
+        }
+        state_keys = {"core.json": "_core_klines", "etfs_onshore.json": "_etf_onshore_kl",
+                      "etfs_offshore.json": "_etf_offshore_kl"}
+
+        def fixture(cn_clock, overseas_clock):
+            def contents(path, *args, **kwargs):
+                if path.parent != shard_dir or path.name not in series:
+                    return read_text(path, *args, **kwargs)
+                generated = overseas_clock if path.name == "etfs_offshore.json" else cn_clock
+                rows = {key: {"bars": [["2026-12-01", 1, 1, 1, 1], [day, 888, 888, 888, 888]]}
+                        for key, day in series[path.name].items()}
+                return json.dumps({"generated_at_cst": generated, "series": rows})
+            return contents
+
+        cn_closed = {"cmd_AU0", "idx_sh000300", "etf_159981"}
+        hk_closed = cn_closed | {"etf_02840"}
+        london_closed = hk_closed | {"etf_IGLN"}
+        for cn, overseas, closed in (
+            ("14:59:59.999999", "2026-12-02T16:09:59.999999+08:00", {"cmd_AU0"}),
+            ("15:00:00", "2026-12-02T16:10:00+08:00", hk_closed),
+            ("15:00:00", "2026-12-03T00:34:59.999999+08:00", hk_closed),
+            ("15:00:00", "2026-12-03T00:35:00+08:00", london_closed),
+            ("15:00:00", "2026-12-03T04:59:59.999999+08:00", london_closed),
+            ("15:00:00", "2026-12-03T05:00:00+08:00", london_closed | {"etf_GLD"}),
+        ):
+            with self.subTest(cn=cn, overseas=overseas), patch.object(Path, "read_text", fixture(f"2026-12-03T{cn}+08:00", overseas)):
+                output = commodity_state_engine.build_commodity_causal_state(REPO_ROOT)
+                present = {key for name, group in series.items() for key in group
+                           if output[state_keys[name]]["series"][key]["bars"][-1][4] == 888}
+                self.assertEqual(present, closed)
+
     def test_p5_4_gold_commodities_mutex_17_benchmarks_17_etfs_and_pit_backtest(self) -> None:
         res = commodity_valuation.evaluate_commodities_panoramic(REPO_ROOT, include_backtest=True)
         self.assertEqual(len(res["benchmarks"]), 17)

@@ -48,6 +48,8 @@ from gold.entry_rules import rules_for_edition
 if __package__ and "." in __package__:
     from ..edition_inventory import select_as_of
     from ..fund_observations import fund_view, positive
+    from ..non_equity_funds import VENUES
+    from ..quote_sessions import closing_quote_available
     from ..providers.non_us_fundamentals import extract_last_known_nav_from_text
     from ..providers.eia_fallback import (
         build_stitched_commodity_universe,
@@ -56,6 +58,8 @@ if __package__ and "." in __package__:
 else:  # pragma: no cover - script-dir top-level import
     from edition_inventory import select_as_of
     from fund_observations import fund_view, positive
+    from non_equity_funds import VENUES
+    from quote_sessions import closing_quote_available
     from providers.non_us_fundamentals import extract_last_known_nav_from_text
     from providers.eia_fallback import (
         build_stitched_commodity_universe,
@@ -217,17 +221,29 @@ def _bars_last_close(bars: Sequence[Sequence[Any]] | None) -> float | None:
     return None
 
 
-def _truncate_kline_bundle(bundle: dict[str, Any], max_date: str) -> dict[str, Any]:
-    """Return a shallow-copied klines dict with every series truncated to bars `<= max_date`."""
+_CASH_KLINE_MARKETS = {
+    **{f"etf_{code}": VENUES[spec["channel"]][0] for code, spec in ALL_17_ETF_SPECS.items()},
+    "idx_sh000300": "a-share",
+    "idx_SPX": "us-stock",
+}
+
+
+def _truncate_kline_bundle(
+    bundle: dict[str, Any], max_date: str, generated_at: str, calendar_overrides,
+) -> dict[str, Any]:
+    """Keep the observation day limit and require completed cash sessions in the shard."""
     series = bundle.get("series") or {}
     out_series: dict[str, Any] = {}
     for k, rec in series.items():
         if not isinstance(rec, dict):
             continue
         bars = rec.get("bars") or []
+        venue = _CASH_KLINE_MARKETS.get(k)
         out_series[k] = {
             **rec,
-            "bars": [b for b in bars if isinstance(b, (list, tuple)) and len(b) >= 5 and str(b[0])[:10] <= max_date],
+            "bars": [bar for bar in bars if isinstance(bar, (list, tuple)) and len(bar) >= 5
+                     and (day := str(bar[0])[:10]) <= max_date
+                     and (venue is None or closing_quote_available(day, venue, generated_at, calendar_overrides))],
         }
     return {**bundle, "series": out_series}
 
@@ -999,9 +1015,10 @@ def build_commodity_causal_state(
     max_date_iso = as_of_date.isoformat()
 
     def visible_klines(doc):
-        if not available_by(news_cutoff, received_at=doc.get("generated_at_cst")):
+        generated_at = doc.get("generated_at_cst")
+        if not available_by(news_cutoff, received_at=generated_at):
             return {}
-        return _truncate_kline_bundle(doc, max_date_iso)
+        return _truncate_kline_bundle(doc, max_date_iso, generated_at, market_state.get("calendar_overrides"))
 
     core_klines = visible_klines(core_klines)
     etf_onshore_kl = visible_klines(etf_onshore_kl)
