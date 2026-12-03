@@ -23,9 +23,11 @@ from zoneinfo import ZoneInfo
 
 if __package__:
     from .company_event_research import company_view
+    from .gir_core.time_cst import parse_iso_aware
     from .state_transaction import install_locked, state_write_lock
 else:
     from company_event_research import company_view
+    from gir_core.time_cst import parse_iso_aware
     from state_transaction import install_locked, state_write_lock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -167,6 +169,12 @@ def filing_url(cik, filing):
     return f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}/{document}"
 
 
+def _source_time(raw):
+    if not isinstance(raw, str):
+        raise ValueError("申报或实收时刻无效")
+    return parse_iso_aware(raw)
+
+
 def assess(row, goal):
     """Return the filed amount and an explicit missing-data reason for every excluded listing."""
     goal_day = date.fromisoformat(goal)
@@ -190,9 +198,7 @@ def assess(row, goal):
     filings = []
     for filing in source_evidence["filings"]:
         filed = date.fromisoformat(filing["filingDate"])
-        accepted = datetime.fromisoformat(filing["acceptanceDateTime"].replace("Z", "+00:00"))
-        if accepted.tzinfo is None:
-            raise ValueError("SEC接受时刻缺时区")
+        accepted = _source_time(filing["acceptanceDateTime"])
         if filed < goal_day and accepted.astimezone(NY).date() < goal_day:
             filings.append(filing)
     reports = [f for f in filings if f["form"] in ANNUAL_FORMS and f["reportDate"]]
@@ -206,9 +212,7 @@ def assess(row, goal):
         filings = []
         for filing in source_evidence["filings"]:
             filed = date.fromisoformat(filing["filingDate"])
-            accepted = datetime.fromisoformat(filing["acceptanceDateTime"].replace("Z", "+00:00"))
-            if accepted.tzinfo is None:
-                raise ValueError("SEC接受时刻缺时区")
+            accepted = _source_time(filing["acceptanceDateTime"])
             if filed < goal_day and accepted.astimezone(NY).date() < goal_day:
                 filings.append(filing)
         reports = [f for f in filings if f["form"] in ANNUAL_FORMS and f["reportDate"]]
@@ -385,13 +389,11 @@ def verified(state, known_at=None):
     goal = state["quote_goal"]
     if state["version"] != 1 or not state["rows"]:
         raise ValueError("年报快照版本或覆盖清单无效")
-    captured = datetime.fromisoformat(state["captured_at"].replace("Z", "+00:00"))
-    if captured.tzinfo is None or captured.astimezone(NY).date() < date.fromisoformat(goal):
+    captured = _source_time(state["captured_at"])
+    if captured.astimezone(NY).date() < date.fromisoformat(goal):
         raise ValueError("年报快照采集时刻无效")
     if known_at is not None:
-        limit = datetime.fromisoformat(known_at.replace("Z", "+00:00"))
-        if limit.tzinfo is None:
-            raise ValueError("查询时刻缺时区")
+        limit = _source_time(known_at)
         if limit < captured:
             return {}
     result, seen = {}, set()
@@ -428,20 +430,8 @@ def snapshot_with_digest(root, known_at=None):
     if known_at is None:
         return state, checksum
 
-    limit = datetime.fromisoformat(known_at.replace("Z", "+00:00"))
-    if limit.tzinfo is None:
-        raise ValueError("查询时刻缺时区")
-
-    def receipt(payload):
-        raw_stamp = payload["captured_at"]
-        if not isinstance(raw_stamp, str):
-            raise ValueError("年报快照实收时刻无效")
-        stamp = datetime.fromisoformat(raw_stamp.replace("Z", "+00:00"))
-        if stamp.tzinfo is None:
-            raise ValueError("年报快照收件缺时区")
-        return stamp
-
-    current = receipt(state)
+    limit = _source_time(known_at)
+    current = _source_time(state["captured_at"])
     if current <= limit:
         return state, checksum
     eligible = []
@@ -451,7 +441,7 @@ def snapshot_with_digest(root, known_at=None):
             continue
         try:
             candidate = read_pinned(directory, candidate_sha)
-            captured = receipt(candidate)
+            captured = _source_time(candidate["captured_at"])
         except (OSError, KeyError, TypeError, ValueError):
             continue
         if captured <= limit:

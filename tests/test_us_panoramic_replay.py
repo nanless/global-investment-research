@@ -94,6 +94,18 @@ class USPanoramicReplayTest(TestCase):
             incomplete = annual.encoded({**latest, "captured_at": cutoff, "rows": []})
             (directory / (annual.digest(incomplete) + ".json")).write_bytes(incomplete)
             self.assertEqual(load_us_fundamentals_offline(root, known_at=cutoff), original)
+            bad_filing = json.loads(annual.encoded({**latest, "captured_at": cutoff}))
+            apple = next(row for row in bad_filing["rows"] if row["key"] == "us-stock:AAPL")
+            apple["sec"]["filings"][0]["acceptanceDateTime"] = None
+            malformed_filing = annual.encoded(bad_filing)
+            malformed_sha = annual.digest(malformed_filing)
+            (directory / (malformed_sha + ".json")).write_bytes(malformed_filing)
+            self.assertEqual(load_us_fundamentals_offline(root, known_at=cutoff), original)
+            (directory / "latest.json").write_bytes(annual.encoded({"sha256": malformed_sha}))
+            malformed_active = load_us_fundamentals_offline(root, known_at=cutoff)
+            self.assertTrue(all(row["filed_annual_eps"] is None for row in malformed_active["records"].values()))
+
+            (directory / "latest.json").write_bytes(annual.encoded({"sha256": digest}))
 
             path.write_bytes(raw + b" ")
             missing = load_us_fundamentals_offline(root, known_at=late["captured_at"])
