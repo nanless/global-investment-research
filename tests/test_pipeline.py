@@ -1647,7 +1647,11 @@ class OperationalRegressionTest(unittest.TestCase):
             self.assertIn(f'href="channels/{ch["id"]}.html"', cockpit_html)
             self.assertIn(ch["name"], cockpit_html)
             detail_html = build_site.build_channel_detail_page(ch, ch_data["channels"], ch_data, etf_data=etf_data)
-            self.assertIn("table-wrap", detail_html)
+            if ch["id"] == "private_funds_trust":
+                self.assertIn("本期没有可核的产品条款、适当性和收益记录", detail_html)
+                self.assertNotIn("代表标的、代码与实操明细", detail_html)
+            else:
+                self.assertIn("table-wrap", detail_html)
             self.assertIn("核心制度、税费与避坑红线", detail_html)
             if ch["id"] == "qdii_mrf":
                 self.assertNotIn("300万合格投资者专享", detail_html)

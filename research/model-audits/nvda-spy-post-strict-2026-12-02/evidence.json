@@ -1,0 +1,302 @@
+{
+  "captures": [
+    {
+      "folder": "20261203T075836281985Z",
+      "receipt": {
+        "availability_claim": "actual receipts after strict deadline; first public availability unverified",
+        "completed_at": "2026-12-03T07:58:38.122071+00:00",
+        "formal_pair_agrees_after_strict": true,
+        "nasdaq_matches_formal_pair": false,
+        "origin_market_date": "2026-12-02",
+        "phase": "post_strict_reconciliation",
+        "registration_created": false,
+        "scheduled_cash_end": "2026-12-02T16:00:00-05:00",
+        "source_close_nvda": {
+          "nasdaq_history": null,
+          "tencent_cash_history": null,
+          "tencent_exchange_mark": 151.72,
+          "yahoo_daily": 151.720001
+        },
+        "sources": {
+          "nasdaq_history": {
+            "bytes": 160,
+            "content_type": "application/json; charset=utf-8",
+            "final_url": "https://api.nasdaq.com/api/quote/NVDA/historical?assetclass=stocks&fromdate=2026-12-02&todate=2026-12-02&limit=10",
+            "issue": "TypeError: 'NoneType' object is not subscriptable",
+            "raw_path": "nasdaq_history.response",
+            "received_at": "2026-12-03T07:58:36.963737+00:00",
+            "received_at_cst": "2026-12-03T15:58:36.963737+08:00",
+            "requested_at": "2026-12-03T07:58:36.283387+00:00",
+            "response_date_header": "Thu, 03 Dec 2026 07:58:36 GMT",
+            "sha256": "16aa5bd6bb30e4894ed5fa2762c74f6db90f60912954881d3c8d14a8763e9ac9",
+            "status": 200,
+            "url": "https://api.nasdaq.com/api/quote/NVDA/historical?assetclass=stocks&fromdate=2026-12-02&todate=2026-12-02&limit=10"
+          },
+          "spy_issuer_nav": {
+            "bytes": 279570,
+            "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "final_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-spy.xlsx",
+            "parsed": {
+              "basis": "issuer unit NAV",
+              "code": "SPY",
+              "market_date": "2026-12-02",
+              "nav": 738.667937
+            },
+            "raw_path": "spy_issuer_nav.response",
+            "received_at": "2026-12-03T07:58:38.018752+00:00",
+            "received_at_cst": "2026-12-03T15:58:38.018752+08:00",
+            "requested_at": "2026-12-03T07:58:36.284276+00:00",
+            "response_date_header": "Thu, 03 Dec 2026 07:58:36 GMT",
+            "sha256": "acbbafe559f305ea1c73e0b9dd031d0d9a155d28e4a2b999c9463ee08581d7b3",
+            "status": 200,
+            "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-spy.xlsx"
+          },
+          "tencent_cash_history": {
+            "bytes": 67,
+            "content_type": "text/html; charset=UTF-8",
+            "final_url": "https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get?param=usNVDA.OQ,day,2026-12-01,2026-12-02,20,",
+            "issue": "ValueError: Tencent returned an invalid history response",
+            "raw_path": "tencent_cash_history.response",
+            "received_at": "2026-12-03T07:58:37.693809+00:00",
+            "received_at_cst": "2026-12-03T15:58:37.693809+08:00",
+            "requested_at": "2026-12-03T07:58:36.284139+00:00",
+            "response_date_header": "Thu, 03 Dec 2026 07:58:37 GMT",
+            "sha256": "c3733a880269c31299b5938aadba069057ba626207fbc54121ae65cfb3ab06e2",
+            "status": 200,
+            "url": "https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get?param=usNVDA.OQ,day,2026-12-01,2026-12-02,20,"
+          },
+          "tencent_exchange_mark": {
+            "bytes": 410,
+            "content_type": "text/html; charset=GBK",
+            "final_url": "https://qt.gtimg.cn/q=usNVDA",
+            "parsed": {
+              "close": 151.72,
+              "exchange_time": "2026-12-02T16:00:01-05:00"
+            },
+            "raw_path": "tencent_exchange_mark.response",
+            "received_at": "2026-12-03T07:58:37.694097+00:00",
+            "received_at_cst": "2026-12-03T15:58:37.694097+08:00",
+            "requested_at": "2026-12-03T07:58:36.283655+00:00",
+            "response_date_header": "Thu, 03 Dec 2026 07:58:37 GMT",
+            "sha256": "9263c88a212cc211b248b7480e6af67eb57822347c08a61e87c02f489e2abc09",
+            "status": 200,
+            "url": "https://qt.gtimg.cn/q=usNVDA"
+          },
+          "yahoo_daily": {
+            "bytes": 1432,
+            "content_type": "application/json;charset=utf-8",
+            "final_url": "https://query1.finance.yahoo.com/v8/finance/chart/NVDA?period1=1796083200&period2=1796256000&interval=1d&events=splits",
+            "parsed": {
+              "close": 151.720001,
+              "code": "NVDA",
+              "market_date": "2026-12-02",
+              "splits": []
+            },
+            "raw_path": "yahoo_daily.response",
+            "received_at": "2026-12-03T07:58:36.983242+00:00",
+            "received_at_cst": "2026-12-03T15:58:36.983242+08:00",
+            "requested_at": "2026-12-03T07:58:36.283960+00:00",
+            "response_date_header": "Thu, 03 Dec 2026 07:58:36 GMT",
+            "sha256": "d57364e5a9f2116b72f0ef8f3bac1301cc9e5225aa847caf1ad429483bd05f2d",
+            "status": 200,
+            "url": "https://query1.finance.yahoo.com/v8/finance/chart/NVDA?period1=1796083200&period2=1796256000&interval=1d&events=splits"
+          }
+        },
+        "spy_issuer_nav": {
+          "basis": "issuer unit NAV",
+          "code": "SPY",
+          "market_date": "2026-12-02",
+          "nav": 738.667937
+        },
+        "started_at": "2026-12-03T07:58:36.281985+00:00",
+        "strict_deadline": "2026-12-02T20:00:00-05:00"
+      },
+      "receipt_sha256": "3d7c2b61be8efef622578928656c72462502e8f7646d3b736e44f32959f9c0e5"
+    },
+    {
+      "folder": "20261203T075946225957Z",
+      "receipt": {
+        "availability_claim": "actual receipts after strict deadline; first public availability unverified",
+        "completed_at": "2026-12-03T07:59:48.416812+00:00",
+        "formal_pair_agrees_after_strict": true,
+        "nasdaq_matches_formal_pair": true,
+        "origin_market_date": "2026-12-02",
+        "phase": "post_strict_reconciliation",
+        "registration_created": false,
+        "scheduled_cash_end": "2026-12-02T16:00:00-05:00",
+        "source_close_nvda": {
+          "nasdaq_history": 151.72,
+          "tencent_cash_history": 151.72,
+          "tencent_exchange_mark": 151.72,
+          "yahoo_daily": 151.720001
+        },
+        "sources": {
+          "nasdaq_history": {
+            "bytes": 611,
+            "content_type": "application/json; charset=utf-8",
+            "final_url": "https://api.nasdaq.com/api/quote/NVDA/historical?assetclass=stocks&fromdate=2026-11-30&todate=2026-12-02&limit=10",
+            "parsed": {
+              "basis": "Nasdaq published daily close",
+              "close": 151.72,
+              "code": "NVDA",
+              "market_date": "2026-12-02",
+              "volume": 206435700.0
+            },
+            "raw_path": "nasdaq_history.response",
+            "received_at": "2026-12-03T07:59:46.869438+00:00",
+            "received_at_cst": "2026-12-03T15:59:46.869438+08:00",
+            "requested_at": "2026-12-03T07:59:46.226962+00:00",
+            "response_date_header": "Thu, 03 Dec 2026 07:59:46 GMT",
+            "sha256": "66944bf5451b7e08fd5fdd1953c62b7c71c95b506261d8486a683b8cfd106895",
+            "status": 200,
+            "url": "https://api.nasdaq.com/api/quote/NVDA/historical?assetclass=stocks&fromdate=2026-11-30&todate=2026-12-02&limit=10"
+          },
+          "spy_issuer_nav": {
+            "bytes": 279570,
+            "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "final_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-spy.xlsx",
+            "parsed": {
+              "basis": "issuer unit NAV",
+              "code": "SPY",
+              "market_date": "2026-12-02",
+              "nav": 738.667937
+            },
+            "raw_path": "spy_issuer_nav.response",
+            "received_at": "2026-12-03T07:59:48.342807+00:00",
+            "received_at_cst": "2026-12-03T15:59:48.342807+08:00",
+            "requested_at": "2026-12-03T07:59:46.228677+00:00",
+            "response_date_header": "Thu, 03 Dec 2026 07:59:46 GMT",
+            "sha256": "acbbafe559f305ea1c73e0b9dd031d0d9a155d28e4a2b999c9463ee08581d7b3",
+            "status": 200,
+            "url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-spy.xlsx"
+          },
+          "tencent_cash_history": {
+            "bytes": 44837,
+            "content_type": "text/html; charset=UTF-8",
+            "final_url": "https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get?param=usNVDA.OQ,day,2026-12-01,2026-12-02,640,qfq",
+            "parsed": {
+              "basis": "qfqday",
+              "close": 151.72,
+              "market_date": "2026-12-02",
+              "ticker": "NVDA"
+            },
+            "raw_path": "tencent_cash_history.response",
+            "received_at": "2026-12-03T07:59:48.098664+00:00",
+            "received_at_cst": "2026-12-03T15:59:48.098664+08:00",
+            "requested_at": "2026-12-03T07:59:46.228293+00:00",
+            "response_date_header": "Thu, 03 Dec 2026 07:59:47 GMT",
+            "sha256": "bb55fa54531327118ddc1e93db5e2ce00ac9cd2265246be3c7234cdded6aa7aa",
+            "status": 200,
+            "url": "https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get?param=usNVDA.OQ,day,2026-12-01,2026-12-02,640,qfq"
+          },
+          "tencent_exchange_mark": {
+            "bytes": 410,
+            "content_type": "text/html; charset=GBK",
+            "final_url": "https://qt.gtimg.cn/q=usNVDA",
+            "parsed": {
+              "close": 151.72,
+              "exchange_time": "2026-12-02T16:00:01-05:00"
+            },
+            "raw_path": "tencent_exchange_mark.response",
+            "received_at": "2026-12-03T07:59:47.807563+00:00",
+            "received_at_cst": "2026-12-03T15:59:47.807563+08:00",
+            "requested_at": "2026-12-03T07:59:46.227360+00:00",
+            "response_date_header": "Thu, 03 Dec 2026 07:59:47 GMT",
+            "sha256": "9263c88a212cc211b248b7480e6af67eb57822347c08a61e87c02f489e2abc09",
+            "status": 200,
+            "url": "https://qt.gtimg.cn/q=usNVDA"
+          },
+          "yahoo_daily": {
+            "bytes": 1431,
+            "content_type": "application/json;charset=utf-8",
+            "final_url": "https://query1.finance.yahoo.com/v8/finance/chart/NVDA?period1=1796083200&period2=1796256000&interval=1d&events=splits",
+            "parsed": {
+              "close": 151.720001,
+              "code": "NVDA",
+              "market_date": "2026-12-02",
+              "splits": []
+            },
+            "raw_path": "yahoo_daily.response",
+            "received_at": "2026-12-03T07:59:46.720992+00:00",
+            "received_at_cst": "2026-12-03T15:59:46.720992+08:00",
+            "requested_at": "2026-12-03T07:59:46.227964+00:00",
+            "response_date_header": "Thu, 03 Dec 2026 07:59:46 GMT",
+            "sha256": "03ab7b647c9134a6e20a01e51dbf97dd75ec0d20aec138562097033e1d7df3b2",
+            "status": 200,
+            "url": "https://query1.finance.yahoo.com/v8/finance/chart/NVDA?period1=1796083200&period2=1796256000&interval=1d&events=splits"
+          }
+        },
+        "spy_issuer_nav": {
+          "basis": "issuer unit NAV",
+          "code": "SPY",
+          "market_date": "2026-12-02",
+          "nav": 738.667937
+        },
+        "started_at": "2026-12-03T07:59:46.225957+00:00",
+        "strict_deadline": "2026-12-02T20:00:00-05:00"
+      },
+      "receipt_sha256": "b2374e75182e41a860041c72ca223586459d0b73991ab16c6f9f0eb10c55eca8"
+    }
+  ],
+  "evidence_scope": "post_strict_reconciliation_only",
+  "issuer_nav_and_closing_price": {
+    "reference": "https://www.ssga.com/us/en/intermediary/etfs/state-street-spdr-sp-500-etf-trust-spy",
+    "same_day_exchange_close_usd": 738.86,
+    "same_day_nav_display_usd": 738.67
+  },
+  "ledger_read_only_check": {
+    "due_missing_or_basis_changed": 4,
+    "identical_before_after": true,
+    "registrations": 2459,
+    "settlements": 429,
+    "sha256": "7497417f274416a634e02ecd7f965e1e4b91a7c657e1a0e771218227a8da11f7"
+  },
+  "nasdaq_first_attempt_status": {
+    "application_code": 400,
+    "http_status": 200,
+    "message": "Provided date is less than from date",
+    "provider_error_code": 1011
+  },
+  "origin_market_date": "2026-12-02",
+  "preflight": {
+    "checked_at": "2026-12-03T08:01:14.824342+00:00",
+    "code_commit": "35c085d08da746fb4d5b6321214b63a3369b5137",
+    "issuer": {
+      "event_id": "nvda-aws-verarubin-general-availability-20261201",
+      "exposure_horizons": [
+        5
+      ],
+      "instrument_id": "us-stock:NVDA",
+      "issuer_title": "NVIDIA and AWS Bring Vera Rubin to General Availability on Amazon EC2, Advancing Agentic and Physical AI",
+      "numeric_surprise": null,
+      "prepared_at": "2026-12-02T16:10:44.012937+00:00",
+      "published_at": "2026-12-01T18:00:22+00:00",
+      "raw_sha256": "7aaa2cc509e7abade8bea99b28c755c68ac225afbeda54515e8349328e21c230",
+      "raw_size": 123396,
+      "received_at": "2026-12-02T16:09:21.332147+00:00",
+      "source_url": "https://blogs.nvidia.com/blog/aws-vera-rubin-general-availability-amazon-ec2-agentic-physical-ai/"
+    },
+    "model_gate": {
+      "archived_benchmark_day": "2026-12-01",
+      "archived_market_close": "2026-12-01",
+      "benchmark": "SPY",
+      "matched_model_horizons": [],
+      "model_version": "stock-pool-earnings-v2",
+      "origin": "2026-12-02",
+      "origin_close": "2026-12-02T16:00:00-05:00",
+      "price_input_captured_at": "2026-12-02T10:29:46+00:00",
+      "price_input_sha256": "d1f1abaf9072cf8c4625fd185c6df58f970dccf6c3d326b48896857ade691df4",
+      "regular_deadline": "2026-12-03T09:30:00-05:00",
+      "status": "awaiting_frozen_model",
+      "strict_deadline": "2026-12-02T20:00:00-05:00"
+    },
+    "policy_gate": {
+      "as_of_cst": "2026-12-02T18:33:00+08:00",
+      "candidate_present": false,
+      "edition_id": "2026-12-02_1800",
+      "sha256": "0801adc6e3b254d6a76da76aefa2199065b975e8b5c828e7102f61f430fca6ef"
+    },
+    "strict_clock_classification": "regular_only"
+  },
+  "version": 1
+}
