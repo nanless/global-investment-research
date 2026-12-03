@@ -445,6 +445,12 @@ def evaluate_all_12_channels(
     for key, value in profile.items():
         if key == "single_bank_deposit_rmb" and has_account_input:
             continue
+        if key == "is_qualified_investor":
+            if value is None:  # Historical profiles can leave this self-declaration unanswered.
+                continue
+            if isinstance(value, str) and value.strip().lower() in ("true", "false"):
+                profile[key] = value.strip().lower() == "true"
+                continue
         if isinstance(DEFAULT_USER_PROFILE[key], bool):
             valid = type(value) in (bool, int, float) and value in (0, 1)
         else:

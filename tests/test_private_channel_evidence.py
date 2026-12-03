@@ -43,6 +43,21 @@ class PrivateChannelEvidenceTest(unittest.TestCase):
                 self.assertIn("产品资料待核", banner)
                 self.assertNotIn("未达法定门槛", banner)
 
+    def test_optional_self_claim_keeps_channels_and_account_checks_unchanged(self):
+        for fields in ({}, {"deposit_insurance_accounts": None}):
+            baseline = evaluate_all_12_channels(ROOT, fi_result=self.fi, user_profile=fields)
+            for raw, canonical in ((None, None), ("false", False), (" TRUE ", True)):
+                with self.subTest(fields=fields, raw=raw):
+                    result = evaluate_all_12_channels(
+                        ROOT, fi_result=self.fi, user_profile={**fields, "is_qualified_investor": raw},
+                    )
+                    self.assertIs(result["user_profile"]["is_qualified_investor"], canonical)
+                    self.assertEqual(result["channels"], baseline["channels"])
+            with self.assertRaisesRegex(ValueError, "^Invalid user profile field: is_qualified_investor$"):
+                evaluate_all_12_channels(
+                    ROOT, fi_result=self.fi, user_profile={**fields, "is_qualified_investor": "private claimant"},
+                )
+
     def test_method_card_counts_channel_families_and_keeps_product_denominator_unknown(self):
         track = evaluate_all_12_channels(ROOT, fi_result=self.fi)
         cards = build_method_cards(
