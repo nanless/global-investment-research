@@ -1,0 +1,313 @@
+{
+  "schema_version": 1,
+  "checked_date_cst": "2026-12-03",
+  "scope": "research_only",
+  "latest_public_registry": {
+    "period_end": "2026-09-30",
+    "announced_at": "2026-11-05T17:49:03+08:00",
+    "directory_url": "https://www.pbc.gov.cn/jinrongwendingju/146766/2165207/index.html",
+    "announcement_url": "https://www.pbc.gov.cn/jinrongwendingju/146766/2165207/2026110517551354336/index.html",
+    "attachment_url": "https://www.pbc.gov.cn/jinrongwendingju/146766/2165207/2026110517551354336/2026110517541134853.pdf",
+    "announcement_read": true,
+    "attachment_received": false,
+    "attachment_page_count": 140,
+    "named_rows_online_verified": true
+  },
+  "previous_public_registry_attachment": {
+    "period_end": "2025-09-30",
+    "attachment_url": "https://www.pbc.gov.cn/jinrongwendingju/146766/2165207/5885359/2025103110203144919.pdf",
+    "attachment_received": false,
+    "named_rows_verified": false
+  },
+  "institutions": [
+    {
+      "bank": "农行",
+      "mainland_legal_name": "中国农业银行股份有限公司",
+      "unified_social_credit_code": "911100001000054748",
+      "nfra_parent_code": "B0002H111000001",
+      "insured_membership_attested": {
+        "period_end": "2020-10-31",
+        "source_id": "gov-cn-2020-10-insured-original",
+        "physical_pdf_page": 1,
+        "row": 5
+      },
+      "nfra_legal_identity_attested": {
+        "period_end": "2025-06-30",
+        "source_id": "nfra-2025-06-legal-person-pdf",
+        "physical_pdf_page": 1,
+        "row": 5
+      },
+      "issuer_identity": {
+        "source_id": "abc-2026-interim-financial-issuer",
+        "physical_pdf_page": 122
+      },
+      "domestic_branch_example": {
+        "period_end": "2025-12-31",
+        "name": "中国农业银行股份有限公司上海市分行",
+        "nfra_branch_code": "B0002B231000001",
+        "source_id": "nfra-2025-12-shanghai-regulated-branches",
+        "physical_pdf_page": 2,
+        "row": 39
+      },
+      "latest_registry_online": {
+        "physical_pdf_page": 2,
+        "row": 5
+      }
+    },
+    {
+      "bank": "建行",
+      "mainland_legal_name": "中国建设银行股份有限公司",
+      "unified_social_credit_code": "911100001000044477",
+      "nfra_parent_code": "B0004H111000001",
+      "insured_membership_attested": {
+        "period_end": "2020-10-31",
+        "source_id": "gov-cn-2020-10-insured-original",
+        "physical_pdf_page": 1,
+        "row": 7
+      },
+      "nfra_legal_identity_attested": {
+        "period_end": "2025-06-30",
+        "source_id": "nfra-2025-06-legal-person-pdf",
+        "physical_pdf_page": 1,
+        "row": 7
+      },
+      "issuer_identity": {
+        "source_id": "ccb-charter-disclosure",
+        "physical_pdf_page": 3
+      },
+      "domestic_branch_example": {
+        "period_end": "2025-12-31",
+        "name": "中国建设银行股份有限公司上海市分行",
+        "nfra_branch_code": "B0004B231000001",
+        "source_id": "nfra-2025-12-shanghai-regulated-branches",
+        "physical_pdf_page": 2,
+        "row": 41
+      },
+      "latest_registry_online": {
+        "physical_pdf_page": 2,
+        "row": 7
+      }
+    },
+    {
+      "bank": "交行",
+      "mainland_legal_name": "交通银行股份有限公司",
+      "unified_social_credit_code": "9131000010000595XD",
+      "nfra_parent_code": "B0005H131000001",
+      "insured_membership_attested": {
+        "period_end": "2020-10-31",
+        "source_id": "gov-cn-2020-10-insured-original",
+        "physical_pdf_page": 1,
+        "row": 8
+      },
+      "nfra_legal_identity_attested": {
+        "period_end": "2025-06-30",
+        "source_id": "nfra-2025-06-legal-person-pdf",
+        "physical_pdf_page": 1,
+        "row": 8
+      },
+      "issuer_identity": {
+        "source_id": "bocom-charter-exchange",
+        "physical_pdf_page": 4
+      },
+      "domestic_branch_example": {
+        "period_end": "2025-12-31",
+        "name": "交通银行股份有限公司上海市分行",
+        "nfra_branch_code": "B0005B231000001",
+        "source_id": "nfra-2025-12-shanghai-regulated-branches",
+        "physical_pdf_page": 2,
+        "row": 42
+      },
+      "latest_registry_online": {
+        "physical_pdf_page": 2,
+        "row": 8
+      }
+    },
+    {
+      "bank": "邮储",
+      "mainland_legal_name": "中国邮政储蓄银行股份有限公司",
+      "unified_social_credit_code": "9111000071093465XC",
+      "nfra_parent_code": "B0018H111000001",
+      "insured_membership_attested": {
+        "period_end": "2020-10-31",
+        "source_id": "gov-cn-2020-10-insured-original",
+        "physical_pdf_page": 1,
+        "row": 9
+      },
+      "nfra_legal_identity_attested": {
+        "period_end": "2025-06-30",
+        "source_id": "nfra-2025-06-legal-person-pdf",
+        "physical_pdf_page": 1,
+        "row": 9
+      },
+      "issuer_identity": {
+        "source_id": "psbc-charter-issuer",
+        "physical_pdf_page": 6
+      },
+      "domestic_branch_example": {
+        "period_end": "2025-12-31",
+        "name": "中国邮政储蓄银行股份有限公司上海分行",
+        "nfra_branch_code": "B0018B231000001",
+        "source_id": "nfra-2025-12-shanghai-regulated-branches",
+        "physical_pdf_page": 2,
+        "row": 43
+      },
+      "latest_registry_online": {
+        "physical_pdf_page": 2,
+        "row": 9
+      }
+    }
+  ],
+  "source_receipts": {
+    "gov-cn-2020-10-insured-original": {
+      "role": "央行投保历史名录原表，由国务院网站转载",
+      "url": "https://www.gov.cn/xinwen/2020-11/07/5558572/files/e435b262ede14593b30eb612764a1a8d.pdf",
+      "received_at": "2026-12-03T08:48:28.571367+00:00",
+      "source_sha256": "f0f1f1074524164e9c8504c45a4d92cb13be2ac85ad74e0c212c93317e08dd4a",
+      "byte_length": 568868
+    },
+    "nfra-2025-06-legal-person-pdf": {
+      "role": "金融监管总局银行业法人名录，核对总行名称和机构代码",
+      "url": "https://www.nfra.gov.cn/chinese/docfile/2025/86c58b1ad810422c8fa6c6d0107f1626.pdf",
+      "received_at": "2026-12-03T08:48:37.504857+00:00",
+      "source_sha256": "bf066a492f4d8bb34ad0e67bfee811978f815d119c29f319eaa5c4d7e965a59d",
+      "byte_length": 1191213
+    },
+    "nfra-2025-12-shanghai-regulated-branches": {
+      "role": "金融监管总局上海分支机构名录，核对境内分行示例",
+      "url": "https://www.nfra.gov.cn/chinese/docfile/2026/e0c1a76904134366b911be751cae494d.pdf",
+      "received_at": "2026-12-03T08:48:27.114148+00:00",
+      "source_sha256": "9c256e702b5bc1ea8c2ae753ba1778f488bb33bb005ece5095bb1221ac70bac2",
+      "byte_length": 178350
+    },
+    "abc-2026-listing-sponsor-official": {
+      "role": "农行官网披露上市保荐书，核对农行法人代码",
+      "url": "https://www.abchina.com/zt/aboutabc/investor_relations/announcements/a-announcement/202610/P020261008676234302089.pdf",
+      "received_at": "2026-12-03T08:46:56.476277+00:00",
+      "source_sha256": "b0f0519273e733e82fcc557ca71ab6d2b36b77fc33b59c08f38343b79bc035d1",
+      "byte_length": 1430423
+    },
+    "abc-code-official-html": {
+      "role": "农行官网业务公告，交叉核对农行法人代码",
+      "url": "https://www.abchina.com/cn/personalservices/svcbulletin/202103/t20210319_1974431.htm",
+      "received_at": "2026-12-03T08:46:39.123245+00:00",
+      "source_sha256": "6f5326fc130f5917e7e27e92c90c2b7549285ed59c4d8230fbe8b9c094d7ae53",
+      "byte_length": 144962
+    },
+    "abc-2026-interim-financial-issuer": {
+      "role": "农行中期财务报表附注，核对法人代码和金融许可证",
+      "url": "https://www.abchina.com/cn/aboutABC/investor_relations/announcements/a-announcement/202608/P020260828675540278460.pdf",
+      "received_at": "2026-12-03T08:50:31.332847+00:00",
+      "source_sha256": "fc59c6e061aad59f833254f1805758985980abfa58cea287035e966ad835894c",
+      "byte_length": 3306990
+    },
+    "ccb-charter-disclosure": {
+      "role": "建行章程由巨潮资讯网披露，核对建行法人代码",
+      "url": "https://static.cninfo.com.cn/finalpage/2024-01-05/1218808741.PDF",
+      "received_at": "2026-12-03T08:46:56.083910+00:00",
+      "source_sha256": "f65f22c52d678d0691f0019a882db2fb7f9b45ae6f85c5db39ee1bd74ab398b8",
+      "byte_length": 1220636
+    },
+    "bocom-charter-exchange": {
+      "role": "交行章程由香港交易所披露，核对交行法人代码",
+      "url": "https://www.hkexnews.hk/listedco/listconews/sehk/2025/0925/2025092502269_c.pdf",
+      "received_at": "2026-12-03T08:46:46.988767+00:00",
+      "source_sha256": "baaf24a8dc22026a9e31fdf1404881c15aadb4160b8610b9e10594036e726f21",
+      "byte_length": 574758
+    },
+    "bocom-2025-financial-statement-exchange": {
+      "role": "交行财务报告由香港交易所披露，交叉核对法人代码和金融许可证",
+      "url": "https://www.hkexnews.hk/listedco/listconews/sehk/2026/0327/2026032704408_c.pdf",
+      "received_at": "2026-12-03T08:48:06.211243+00:00",
+      "source_sha256": "1750cf281643e3e966c13a3637194af54e083fb8036bef56f7bb116274f1336c",
+      "byte_length": 13579849
+    },
+    "psbc-charter-issuer": {
+      "role": "邮储官网章程，核对邮储法人代码",
+      "url": "https://www.psbc.com/cn/gyyc/tzzgx/gsgg/aggg/202512/P020251216625541274135.pdf",
+      "received_at": "2026-12-03T08:46:46.811995+00:00",
+      "source_sha256": "00bb6cd117648b3dae5f8f633a037bd5d05eed76f788ee2c8149163fd067833e",
+      "byte_length": 502166
+    },
+    "psbc-branch-license": {
+      "role": "邮储分行许可证公告，核对一处具体代理营业所的许可信息",
+      "url": "https://www.psbc.com/cn/fhpd/xndq/scsfh/zxgg_1224/202606/t20260625_434616.html",
+      "received_at": "2026-12-03T08:46:36.957432+00:00",
+      "source_sha256": "979509391c568b8ccec56803e996d64e5d07aa134c885fc8e0310b21c5f2c0f1",
+      "byte_length": 43026
+    },
+    "nfra-psbc-outlet-rules": {
+      "role": "金融监管总局转载代理营业机构管理规定，核对邮储委托与持照要求",
+      "url": "https://www.nfra.gov.cn/chinese/docfile/2025/3170fe9e0b664916b5c1329a615d6c10.pdf",
+      "received_at": "2026-12-03T08:48:27.332515+00:00",
+      "source_sha256": "81a9a99d0214cfed96073ca5a5a2edd503a143ebaffea83f7cdd93be8ddb0953",
+      "byte_length": 232514
+    },
+    "psbc-licensed-parent": {
+      "role": "邮储官网总行许可证信息，核对法人和吸收公众存款经营范围",
+      "url": "https://www.psbc.cn/cn/common/jrxkzxx/",
+      "received_at": "2026-12-03T08:48:25.644254+00:00",
+      "source_sha256": "b3bf0dea44857121aa7396e5d5677526869216b8d5fcea8985e9270eb4d6a228",
+      "byte_length": 71472
+    },
+    "psbc-agent-contracts": {
+      "role": "邮储与邮政集团签订代理协议的发行人公告，核对代理角色",
+      "url": "https://www.psbc.com/cn/gyyc/zygg/202410/t20241023_266732.html",
+      "received_at": "2026-12-03T08:48:25.052681+00:00",
+      "source_sha256": "3d8a11fe7950a27f1ce8a33536ce66b4ed4fd41e342903c42e2078a56614a193",
+      "byte_length": 83580
+    },
+    "psbc-main-deposit-insurance-page": {
+      "role": "邮储官网以本机构名义披露存款保险说明",
+      "url": "https://www.psbc.com/cn/gyyc/ckbx/",
+      "received_at": "2026-12-03T08:53:01.553192+00:00",
+      "source_sha256": "6779be7e4bd8b0366e1d66d62502832e73bbc18d263eb4a4cfe723e67f56a586",
+      "byte_length": 86777
+    },
+    "gov-cn-deposit-insurance-regulation": {
+      "role": "国务院官网公布条例，核对投保机构、存款范围与限额",
+      "url": "https://www.gov.cn/zhengce/content/2015-03/31/content_9562.htm",
+      "received_at": "2026-12-03T08:50:06.238117+00:00",
+      "source_sha256": "2317c9a1004bc23bb409476872135023c37482902e3e0a1646d4ab68ecfa157c",
+      "byte_length": 35466
+    },
+    "nfra-commercial-banking-law": {
+      "role": "金融监管总局法规库所载商业银行法，核对分行归属及民事责任",
+      "url": "https://www.nfra.gov.cn/chinese/docfile/2025/c484f8029a434ad8a09c76be0af7a450.pdf",
+      "received_at": "2026-12-03T08:50:08.310284+00:00",
+      "source_sha256": "ddccad8b14af14c40dce48219968b523cb52d63c93debeeea29711319ae6ada9",
+      "byte_length": 201823
+    },
+    "bocom-2026-account-holder-exchange-filing": {
+      "role": "产品购买方港交所披露，涉及所列两项交行结构性存款本金的存保费范围",
+      "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1027/2026102701165_c.pdf",
+      "received_at": "2026-12-03T08:54:23.602772+00:00",
+      "source_sha256": "bbeca104b4e045a7c8047ee09d3c9a219abe639e253bf93828642e239e8ab3d1",
+      "byte_length": 552545
+    },
+    "hkma-mainland-vs-hongkong-banks": {
+      "role": "香港金融管理局跨境理财通表，分别列示多家境内法人和香港子行",
+      "url": "https://www.hkma.gov.hk/eng/key-functions/international-financial-centre/wealth-management-connect/southbound-scheme",
+      "received_at": "2026-12-03T08:53:01.007043+00:00",
+      "source_sha256": "f6af877b35fa6bbf38cbc87ce2bb46c56bf0bf655c8e0f93c1dae26fe060cee2",
+      "byte_length": 112955
+    }
+  },
+  "web_read_without_original_receipt": [
+    {
+      "url": "https://ewealth.abchina.com/CD/intro_list/P020261016594057699441.pdf",
+      "role": "农行第50期个人大额存单说明书声明该产品适用存款保险"
+    },
+    {
+      "url": "https://www.bankcomm.com/BankCommSite/shtml/jyjr/cn/7226/7231/7232/3005220/list.shtml?channelId=7232",
+      "role": "交行官网个人大额存单业务说明明确该类产品适用存款保险"
+    },
+    {
+      "url": "https://www.kr.bankcomm.com/BankCommSite/shtml/jyjr/cn/7226/7316/7337/list.shtml?channelId=7226",
+      "role": "交行个人人民币账户合约说明适用存款保险，并列实际开户分行为乙方"
+    },
+    {
+      "url": "https://www1.ccb.com/cn/public/20201216_1608103291.html",
+      "role": "建行官网以本机构名义披露存款保险说明"
+    }
+  ]
+}
