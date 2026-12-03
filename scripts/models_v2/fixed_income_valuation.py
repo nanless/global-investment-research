@@ -457,7 +457,7 @@ def reit_property_fair_yield(
     tier1_housing_net_yield_pct: float = 1.42,
     mortgage_rate_pct: float = 3.05,
 ) -> dict[str, Any]:
-    """Property-Rights C-REIT (`产权类`) NOI Cap-Rate & Net Distribution Hurdle vs CGB/Housing."""
+    """Illustrative required yield from the sovereign rate, sector premium and NOI growth."""
     sector_rp_bp = {
         "rental_housing": 220.0,
         "data_center": 230.0,
@@ -466,7 +466,7 @@ def reit_property_fair_yield(
         "office": 420.0,
     }
     rp = sector_rp_bp.get(sector, 250.0)
-    fair_cap_rate_pct = max(3.80, cn10y_pct + rp / 100.0 - noi_growth_pct)
+    fair_cap_rate_pct = max(0.0, cn10y_pct + rp / 100.0 - noi_growth_pct)
     return {
         "sector": sector,
         "cn10y_pct": round(cn10y_pct, 3),
@@ -2146,16 +2146,15 @@ def evaluate_fixed_income_panoramic(
     common_reit_dates = sorted(set(r_tr_map) & set(r_px_map))
     if len(common_reit_dates) >= 2:
         d_first, d_last = common_reit_dates[0], common_reit_dates[-1]
-        tr_ret_150d = (r_tr_map[d_last] / r_tr_map[d_first] - 1.0) * 100.0
-        px_ret_150d = (r_px_map[d_last] / r_px_map[d_first] - 1.0) * 100.0
+        total_ratio = r_tr_map[d_last] / r_tr_map[d_first]
+        price_ratio = r_px_map[d_last] / r_px_map[d_first]
+        tr_ret_150d = (total_ratio - 1.0) * 100.0
+        px_ret_150d = (price_ratio - 1.0) * 100.0
         span_n = len(common_reit_dates) - 1
+        implied_dist_yield_pct = round((total_ratio / price_ratio - 1.0) * (252.0 / span_n) * 100.0, 2)
     else:
         d_first, d_last = None, None
-        tr_ret_150d, px_ret_150d, span_n = -9.59, -13.43, 149
-    implied_dist_yield_pct = round(
-        max(0.0, ((1.0 + tr_ret_150d / 100.0) / max(0.2, 1.0 + px_ret_150d / 100.0) - 1.0) * (252.0 / span_n) * 100.0),
-        2,
-    )
+        tr_ret_150d, px_ret_150d, implied_dist_yield_pct = None, None, None
     reit_emp_csi300 = _empirical_beta_corr(r_tr_map, _bars_date_close(csi300_bars))
     reit_emp_cn10y = _empirical_beta_corr(r_tr_map, hist_series_map["CN10Y"], driver_is_rate=True)
 
@@ -2185,22 +2184,23 @@ def evaluate_fixed_income_panoramic(
         remaining_years=14,
         distribution_growth_pct=0.0,
     )
-    franchise_hurdle_pct = round(max(5.0, live_levels["CN10Y"] + 3.40), 2)
     px_180901 = _first_not_none(quote_values["sz180901"], 5.580)
     dist_180901 = 53.30
 
     c_reits_out = {
-        "idx_932047_tr_close": round(r_tr_map[d_last], 2) if d_last else 929.94,
-        "idx_932006_px_close": round(r_px_map[d_last], 2) if d_last else 679.04,
+        "idx_932047_tr_close": round(r_tr_map[d_last], 2) if d_last else None,
+        "idx_932006_px_close": round(r_px_map[d_last], 2) if d_last else None,
         "aligned_window": {"start": d_first, "end": d_last, "sessions": len(common_reit_dates)},
-        "tr_150d_return_pct": round(tr_ret_150d, 2),
-        "px_150d_return_pct": round(px_ret_150d, 2),
+        "tr_150d_return_pct": round(tr_ret_150d, 2) if tr_ret_150d is not None else None,
+        "px_150d_return_pct": round(px_ret_150d, 2) if px_ret_150d is not None else None,
         "implied_ann_dist_yield_pct": implied_dist_yield_pct,
-        "spread_vs_cn10y_bp": round((implied_dist_yield_pct - live_levels["CN10Y"]) * 100.0, 1),
+        "spread_vs_cn10y_bp": (
+            round((implied_dist_yield_pct - live_levels["CN10Y"]) * 100.0, 1)
+            if implied_dist_yield_pct is not None else None
+        ),
         "empirical_beta_csi300": reit_emp_csi300,
         "empirical_rate_stats_cn10y": reit_emp_cn10y,
         "property_rights_model": {
-            "hurdle_min_net_yield_pct": 3.80,
             "rental_housing": prop_housing,
             "data_center": prop_dc,
             "office": prop_office,
@@ -2208,9 +2208,7 @@ def evaluate_fixed_income_panoramic(
             "live_180901_declared_dist_per_1000u_rmb": dist_180901,
         },
         "franchise_zero_terminal_model": {
-            "hurdle_min_true_irr_pct": franchise_hurdle_pct,
             "sample_14y_toll_energy": franchise_sample,
-            "meets_hurdle": (franchise_sample["true_zero_terminal_irr_pct"] or 0.0) >= franchise_hurdle_pct,
         },
         "benchmarks": {
             "tier1_housing_net_yield_pct": housing_reference_yield,

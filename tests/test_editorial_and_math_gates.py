@@ -336,6 +336,12 @@ class ChartA2AndGoldHtmlTests(unittest.TestCase):
                 self.assertIn("<a href=", channel_source_note(channel["id"]))
                 for false_claim in ("档禁买", "底线净分派>=3.8%", "最划算"):
                     self.assertNotIn(false_claim, str(channel))
+        reits_note = channel_source_note("c_reits")
+        for term in ("1392009.html", "10803742.shtml", "W020251231639254490563.pdf",
+                     "150 个基点", "300 个基点", "2029 年 12 月 25 日", "2031 年 12 月 25 日",
+                     "508001_20250606_LBE8.pdf", "剩余财产按份额比例分配",
+                     "0.7985 元", "0.8396 元", "14.13%", "2.25%"):
+            self.assertIn(term, reits_note)
         old = '<a href="https://www.zjky.cn/investor/announcement/a.html">公司公告</a>'
         self.assertNotIn("zjky.cn", correct_report_html("gold-2026-11-28-1800", old))
         self.assertEqual(correct_report_html("gold-2026-11-28-0730", old), old)

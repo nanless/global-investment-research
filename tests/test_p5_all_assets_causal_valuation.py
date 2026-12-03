@@ -321,6 +321,28 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         self.assertEqual(ch_def["channel_count"], 12)
         self.assertTrue(ch_def["compliance_audit"]["zero_gold_leak_ok"])
         self.assertTrue(ch_def["compliance_audit"]["high_premium_161226_blocked_ok"])
+        cb_reits = fi["layer4_cb_reit_repo"]["c_reits"]
+        reits = ch_def["channels"]["c_reits"]
+        self.assertNotIn("3.8%", str(reits))
+        self.assertNotIn("到期归零", str(reits))
+        self.assertNotIn("property_min_hurdle_pct", reits["actuarial_metrics"])
+        self.assertAlmostEqual(
+            fixed_income_valuation.reit_property_fair_yield(cn10y_pct=1.0)["fair_net_dist_hurdle_pct"], 3.2
+        )
+        changed_example = {**cb_reits, "franchise_zero_terminal_model": {
+            "sample_14y_toll_energy": {"true_zero_terminal_irr_pct": 50.0},
+        }}
+        missing_index = {**cb_reits, "implied_ann_dist_yield_pct": None, "spread_vs_cn10y_bp": None}
+        for reit_inputs in (changed_example, missing_index):
+            fi_override = {**fi, "layer4_cb_reit_repo": {**fi["layer4_cb_reit_repo"], "c_reits": reit_inputs}}
+            latest = channel_scorer_v2.evaluate_all_12_channels(REPO_ROOT, fi_result=fi_override)["channels"]
+            self.assertEqual({k: v for k, v in latest.items() if k != "c_reits"},
+                             {k: v for k, v in ch_def["channels"].items() if k != "c_reits"})
+            if reit_inputs is changed_example:
+                self.assertEqual(latest["c_reits"], reits)
+            else:
+                self.assertTrue(latest["c_reits"]["hard_locked"])
+                self.assertEqual(latest["c_reits"]["recommended_products"], [])
         commodity_channel = ch_def["channels"]["commodity_etfs"]
         if fi["edition_id"] == "2026-12-02_1800":
             comps = commodity_channel["actuarial_metrics"]["fund_price_comparisons"]

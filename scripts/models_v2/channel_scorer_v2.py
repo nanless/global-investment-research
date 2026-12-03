@@ -1093,24 +1093,24 @@ def evaluate_all_12_channels(
     # 10. c_reits (公募 REITs 与不动产租金对比)
     # -----------------------------------------------------------------------
     creit = l4["c_reits"]
-    prop_hurdle = float(creit["property_rights_model"]["rental_housing"]["fair_net_dist_hurdle_pct"])
-    fran_irr = float(creit["franchise_zero_terminal_model"]["sample_14y_toll_energy"]["true_zero_terminal_irr_pct"] or 5.0)
-    fran_hurdle = float(creit["franchise_zero_terminal_model"]["hurdle_min_true_irr_pct"])
+    index_distribution_proxy = creit["implied_ann_dist_yield_pct"]
+    market_adjustment = 0.0
+    reit_summary = "全收益与价格指数缺少共同观察，分派贡献待核。"
+    if index_distribution_proxy is not None:
+        market_adjustment = 6.0 * max(-1.5, min(2.0, (index_distribution_proxy - (cn10y + 3.5)) / 2.0))
+        reit_summary = (
+            f"全收益与价格指数之比在共同观察窗的年化变化为 {index_distribution_proxy:.2f}%。"
+            "具体持有回报按买入价、实际分派和离场价格另算。"
+        )
     thin_liq_pen = 6.0 if creit["route_to_otc_index_funds"] else 0.0
-    score_creit = _clamp(
-        56.0
-        + 6.0 * max(-1.5, min(2.0, (creit["implied_ann_dist_yield_pct"] - (cn10y + 3.5)) / 2.0))
-        + 3.0 * (fran_irr - fran_hurdle)
-        + 0.45 * ch_deltas["c_reits"]
-        - thin_liq_pen
-    )
+    score_creit = _clamp(56.0 + market_adjustment + 0.45 * ch_deltas["c_reits"] - thin_liq_pen)
     channels_out["c_reits"] = _finalize_channel(
         "c_reits",
         score=score_creit,
+        hard_locked=index_distribution_proxy is None,
         recommended_products=[
-            {"code": "028272/028251/028277/028270", "name": "4只跟踪932047场外全收益指数基金（规避场内4.33亿薄量冲击）", "status": "retail_default"},
-            {"code": "180901", "name": "优质产权类（保租房/数据中心，要求净分派>=3.8%）", "status": "property_selective", "price": creit["property_rights_model"]["live_180901_price"]},
-        ],
+            {"code": "028272/028251/028277/028270", "name": "跟踪中证REITs全收益指数的场外基金对照", "status": "retail_default"},
+        ] if index_distribution_proxy is not None else [],
         extra_blocked=[
             {"code": "508605_OFFICE", "name": "基本面承压/IPO破发商办类REITs", "blocked_reason": "空置率与租金下行导致风险溢价要求超400bp"},
         ],
@@ -1118,18 +1118,16 @@ def evaluate_all_12_channels(
             "idx_932047_tr_close": creit["idx_932047_tr_close"],
             "implied_ann_dist_yield_pct": creit["implied_ann_dist_yield_pct"],
             "spread_vs_cn10y_bp": creit["spread_vs_cn10y_bp"],
-            "property_min_hurdle_pct": prop_hurdle,
-            "franchise_zero_terminal_irr": creit["franchise_zero_terminal_model"]["sample_14y_toll_energy"],
-            "franchise_min_hurdle_pct": fran_hurdle,
+            "property_model_required_yield_pct": creit["property_rights_model"]["rental_housing"]["fair_net_dist_hurdle_pct"],
             "tier1_housing_net_yield_pct": creit["benchmarks"]["tier1_housing_net_yield_pct"],
             "mortgage_hurdle_check": creit["benchmarks"]["mortgage_hurdle_check"],
             "route_to_otc_index_funds": creit["route_to_otc_index_funds"],
         },
         red_line_alerts=[
-            f"严分产权类（净分派>={prop_hurdle:.1f}%）与特许经营权类（到期归零，必须用真实年化>={fran_hurdle:.1f}%拆解本金返还幻觉）。",
-            f"场内日均换手仅{creit['daily_turnover_pct']:.2f}%（{creit['daily_volume_100m_rmb']:.2f}亿/日），个人默认路由至4只场外全收益指数基金。",
+            "发行审核按项目收入来源采用相应基准。二级持有人按买入价、分派、收费剩余期限和清算条款估算总回报。",
+            f"渠道快照场内日均换手 {creit['daily_turnover_pct']:.2f}%（{creit['daily_volume_100m_rmb']:.2f} 亿/日）。",
         ],
-        summary_zh=f"左侧深调后隐含分派率{creit['implied_ann_dist_yield_pct']:.2f}%（较10Y国债+{creit['spread_vs_cn10y_bp']:.0f}bp，零股票贝塔），个人首选场外指数分散配置。",
+        summary_zh=reit_summary,
     )
 
     # -----------------------------------------------------------------------

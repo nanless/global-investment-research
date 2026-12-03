@@ -57,13 +57,23 @@ _CHANNEL_NOTES = {
          "财政部、税务总局个人养老金税收公告", "https://app.www.gov.cn/govdata/gov/202412/13/522679/articleNew.html"),
     ],
     "c_reits": [
-        ("项目收益", "2023 年文件中的 3.8% 和 5% 是当时两类项目申报时考察的指标。2024 年常态化发行后，国家发展改革委取消了对项目未来收益率的要求。买入后的实际回报取决于成交价格、分派和卖出价格。",
+        ("发展改革部门推荐", "2024 年常态化发行后，国家发展改革委在本部门推荐环节取消项目未来收益率要求。",
          "国家发展改革委关于常态化发行的答记者问", "https://gbdy.ndrc.gov.cn/gbdyzcjd/202407/t20240726_1392009.html"),
+        ("沪深交易所发行上市审核", "自 2025 年 12 月 31 日起，两所审核指引按项目收入来源区分。以租赁为主的项目，预计未来两年每年的净现金流分派率原则上须达到评估基准日 10 年期国债收益率加 150 个基点（1.5 个百分点）。以收费为主的项目，基金整个存续期的内部收益率原则上须达到同一基准加 300 个基点。",
+         "上交所审核关注事项指引第 20 条", "https://www.sse.com.cn/lawandrules/sselawsrules2025/reits/c/c_20251231_10803742.shtml"),
+        ("深交所适用同一口径", "两所采用相同的项目收益审核基准，上市后的持有人收益按每份实收分派、自己的成交价格和费用另算。",
+         "深交所审核关注事项指引第 20 条", "https://docs.static.szse.cn/www/lawrules/rule/reits/W020251231639254490563.pdf#page=10"),
+        ("收费期限实例", "浙商沪杭甬 REIT（508001）的基金合同期限为 20 年，初始杭徽高速的昌昱段收费期至 2029 年 12 月 25 日，汪昌段与留汪段至 2031 年 12 月 25 日。按 2026 年 6 月资料，在不扩募的情况下，预计收费权到期后提前终止。",
+         "508001 基金产品资料概要", "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-06-05/508001_20260605_DFKV.pdf#page=2"),
+        ("合同终止与清算", "508001 的项目路产及用地按协议移交。基金清算另行估值、变现，付清清算费用、税款和基金债务后，剩余财产按份额比例分配。个人可用每份分派、买入价、费用和期末回款估算持有回报。",
+         "508001 招募说明书第 27 章", "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2025-06-06/508001_20250606_LBE8.pdf#page=349"),
+        ("508001 的三种收益口径", "2025 年报告列示每份可供分配 0.7985 元，年内实际支付每份 0.8396 元，后者包含一次按 2024 年底基准计算的分派。报告列示的当期现金流分派率为 14.13%，按年末收盘价和剩余现金流估算的内部收益率为 2.25%。",
+         "508001 的 2025 年年度报告第 7 至 9 页", "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-03-31/508001_20260331_AW50.pdf#page=7"),
     ],
 }
 
 
-def _source_note(notes):
+def _source_note(notes, review_date="2026 年 11 月 30 日至 12 月 1 日"):
     if not notes:
         return ""
     paragraphs = "".join(
@@ -71,7 +81,7 @@ def _source_note(notes):
         f'<a href="{escape(url, quote=True)}">{escape(title)}</a></p>'
         for subject, detail, title, url in notes
     )
-    return f'<aside class="callout callout-guard"><h2>来源复核（2026 年 11 月 30 日至 12 月 1 日）</h2>{paragraphs}</aside>'
+    return f'<aside class="callout callout-guard"><h2>来源复核（{review_date}）</h2>{paragraphs}</aside>'
 
 
 # These three charts used fixed decision thresholds in fields labelled as rolling averages.
@@ -279,6 +289,8 @@ def original_publication_note(slug):
 
 
 def channel_source_note(channel_id: str) -> str:
+    if channel_id == "c_reits":
+        return _source_note(_CHANNEL_NOTES[channel_id], "2026 年 12 月 3 日")
     return _source_note(_CHANNEL_NOTES.get(channel_id))
 
 

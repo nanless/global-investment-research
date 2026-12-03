@@ -155,3 +155,8 @@ python3 -m scripts.commodity_panoramic_replay replay --archive /path/to/private-
 模型沿用新闻观察期限，并按经济截点筛选已经收到的版本。白银、铜与能化使用同一读数。缺该项时，白银和铜停用这一方向分量，能化保留已有的行情分量。发布时段仍按原有日历进入波动情景。
 
 原模型的真实晚班输出和小数顺序反例保留在独立证据中，按其中注明的源码提交可复算。 [原模型入参核查](../research/model-audits/2026-12-03-commodity-pmi-input-review.json)
+
+
+沪深 REITs 的发行审核基准以项目评估基准日的 10 年期国债收益率为起点。渠道阅读页区分发展改革部门的项目推荐、交易所发行审核与二级持有回报。浙商沪杭甬 REIT（508001）的招募说明书、产品概要和 2025 年报用于复核分段收费期限、基金清算及已支付分派。2025 年的可供分配金额和自然年实际付款采用不同归属期，不能直接用一项验收另一项。历史 508003 的已登记预测继续使用原归属期对账。[上海证券交易所审核指引](https://www.sse.com.cn/lawandrules/sselawsrules2025/reits/c/c_20251231_10803742.shtml) · [深圳证券交易所审核指引](https://docs.static.szse.cn/www/lawrules/rule/reits/W020251231639254490563.pdf#page=10) · [508001 年报](https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-03-31/508001_20260331_AW50.pdf#page=7)
+
+REITs 渠道评分使用同日对齐的全收益与价格指数、宏观贡献及流动性估计。零期末回款的演算样例与产权类模型的要求回报均为研究假设，产品估值须另核项目现金流和处置条款。两指数缺少共同观察时，渠道收起产品建议，保留缺数说明。
