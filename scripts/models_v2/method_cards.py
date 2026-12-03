@@ -63,7 +63,7 @@ _TRACK_METHOD_FILES = {
     "fixed_income_valuation": ("fixed_income_factor_graph", "non_equity_v2", "risk_cones", "scoring", "cb_reit_input_evidence"),
     "global_all_assets": ("ashare_valuation", "hk_valuation", "us_valuation", "global_satellite_valuation",
                           "commodity_valuation", "fixed_income_valuation", "etf_inventory_helper"),
-    "channel_scorer_v2": ("fixed_income_factor_graph", "non_equity_v2", "etf_inventory_helper"),
+    "channel_scorer_v2": ("fixed_income_factor_graph", "non_equity_v2", "etf_inventory_helper", "deposit_insurance"),
     "macro_alloc_v2": (),
 }
 

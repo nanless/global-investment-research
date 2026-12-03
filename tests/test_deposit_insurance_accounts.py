@@ -1,11 +1,13 @@
 import copy
 from datetime import date
+from hashlib import sha256
 import json
 from pathlib import Path
 import unittest
 
 from scripts.models_v2.channel_scorer_v2 import evaluate_all_12_channels, evaluate_fixed_income_panoramic
 from scripts.models_v2.deposit_insurance import compare_deposit_accounts
+from scripts.models_v2.method_cards import _file_signatures
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +31,13 @@ def compare(p):
 
 
 class DepositLimitTests(unittest.TestCase):
+    def test_method_card_binds_account_comparison_source(self):
+        path = "models_v2/deposit_insurance.py"
+        files, digest = _file_signatures("channel_scorer_v2", {})
+        self.assertEqual(files[path], sha256((ROOT / "scripts" / path).read_bytes()).hexdigest())
+        _, changed = _file_signatures("channel_scorer_v2", {path: "0" * 64})
+        self.assertNotEqual(changed, digest)
+
     def test_exact_fen_and_boundary(self):
         p = packet()
         for value, excess, outcome in (("149.99", "0.00", False), (150, "0.00", False),
