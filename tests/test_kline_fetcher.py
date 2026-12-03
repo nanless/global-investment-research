@@ -1298,10 +1298,10 @@ class TestOfflineEndToEndWorkflow(unittest.TestCase):
             if "NewForexService" in url:
                 return _FakeResponse('/*c*/x("2026-11-24,103.50,103.20,103.90,103.70,|2026-11-25,103.70,103.60,103.85,103.80");')
 
-            if "daily_treasury_real_yield_curve" in url:
+            if "daily_treasury_real_yield_curve" in url or "par-real-yield-curve-rates-" in url:
                 return _FakeResponse('Date,"5 YR","10 YR"\n11/25/2026,2.52,2.73\n11/24/2026,2.58,2.79\n')
 
-            if "daily_treasury_yield_curve" in url:
+            if "daily_treasury_yield_curve" in url or "par-yield-curve-rates-" in url:
                 return _FakeResponse('Date,"2 Yr","10 Yr","30 Yr"\n11/25/2026,4.61,4.85,5.24\n11/24/2026,4.55,4.78,5.19\n')
 
             if "api.exchange.coinbase.com" in url:

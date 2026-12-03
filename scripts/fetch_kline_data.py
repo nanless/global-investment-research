@@ -1930,12 +1930,14 @@ class KlineFetcher:
 
     def _treasury_bars(self, spec):
         curve = "daily_treasury_real_yield_curve" if spec.kind == "treasury_real" else "daily_treasury_yield_curve"
+        archive = "par-real-yield-curve-rates" if spec.kind == "treasury_real" else "par-yield-curve-rates"
         base = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates"
         combined, attempts = [], []
         provider = None
         for year in (self.ref_year, self.ref_year - 1):
             # https://home.treasury.gov/treasury-daily-interest-rate-xml-feed
             endpoints = (
+                ("csv", f"{base}/daily-treasury-rate-archives/{archive}-{year}.csv"),
                 ("csv", f"{base}/daily-treasury-rates.csv/{year}/all?type={curve}&field_tdr_date_value={year}&page&_format=csv"),
                 ("xml", f"{base}/pages/xml?data={curve}&field_tdr_date_value={year}"),
             )

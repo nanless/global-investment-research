@@ -101,9 +101,10 @@ class ObservationProvenanceTests(unittest.TestCase):
                 bars, source, _ = collector.fetch_instrument(spec)
                 receipts = collector.treasury_attempts[spec.id]
                 self.assertEqual((bars[-1][4], source), (4.8, "us_treasury_xml"))
-                self.assertEqual([r["status"] for r in receipts[:2]], [expected, "ok"])
-                self.assertEqual(receipts[1]["parsed_rows"], 1)
-                self.assertIn("completed_at", receipts[1])
+                self.assertIn("/daily-treasury-rate-archives/par-yield-curve-rates-2026.csv", receipts[0]["url"])
+                self.assertEqual([r["status"] for r in receipts[:3]], [expected, expected, "ok"])
+                self.assertEqual(receipts[2]["parsed_rows"], 1)
+                self.assertIn("completed_at", receipts[2])
 
     @staticmethod
     def copy_frozen_edition(root, edition):
