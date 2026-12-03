@@ -6,6 +6,7 @@ import argparse
 import json
 import re
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 from datetime import date, datetime, time, timezone
 from functools import lru_cache
 from hashlib import sha256
@@ -39,6 +40,16 @@ MODULES = {
 PROBABILITIES = ("probability", "legacy_probability", "baseline_probability")
 INTERVALS = ("candidate_interval", "baseline_interval")
 MARKET_STATE = Path("equity/state/market_state.json")
+POLICY = Path("equity/state/policy_calendar.json")
+EVIDENCE_VERSION = 2
+
+# Only the retained first-issue and settlement collections may use the original
+# format, whose per-model receipt time and target session were not independently sealed.
+LEGACY_INDEX = {
+    "registrations": ("evidence_version", "0f3e0200832da6d4abdac73ca75b7534b4bb143e08f656b8b24448678db126da"),
+    "outcomes": ("evidence_version", "ff5c30332400d74f8f7760fa2c995d4f2d9200a25f561a80acee20ba5bfd81bc"),
+}
+LEGACY_MODEL_ANCHOR = "ae8ee33f2014ac0008ffd08998b24a05d4d2269a452661362f6895ddab4765e7"
 
 
 def encoded(doc):
@@ -135,6 +146,103 @@ def load_models(root):
     return reports, forecasts, markets
 
 
+def _frozen_bytes(root, path, digest):
+    if not re.fullmatch("[0-9a-f]{64}", digest):
+        raise ValueError("前瞻输入摘要无效")
+    raw = (root / path / (digest + ".json")).read_bytes()
+    if sha256(raw).hexdigest() != digest:
+        raise ValueError("前瞻输入原件摘要不符")
+    return raw
+
+
+def _frozen_input(root, path, digest):
+    return json.loads(_frozen_bytes(root, path, digest))
+
+
+@dataclass(frozen=True)
+class ModelReceipts:
+    model_received_at: datetime | None
+    price_received_at: datetime
+    price_cutoff: datetime
+    shenwan_cutoff: datetime | None = None
+
+    def __post_init__(self):
+        if (self.price_cutoff > self.price_received_at
+                or (self.model_received_at is not None and self.price_received_at > self.model_received_at)
+                or (self.shenwan_cutoff is not None and self.shenwan_cutoff > self.price_cutoff)):
+            raise ValueError("模型资料截点与真实收件时点倒序")
+
+    def cutoff_for(self, row):
+        if self.shenwan_cutoff is not None and row["key"].startswith("sector:a_share:shenwan:"):
+            return self.shenwan_cutoff
+        return self.price_cutoff
+
+
+def model_receipts(root, layer, model):
+    """Return latest input receipt and the no-later-than cutoff for settled prices."""
+    report = json.loads(model[1])
+    if layer == "market":
+        received = old.stamp(report["captured_at"])
+        return ModelReceipts(received, received, old.stamp(report["cutoff"]))
+    if layer == "funding":
+        inputs = _frozen_input(root, Path("equity/state/equity_funding_inputs"), report["input_sha256"])
+        prices = old.stamp(inputs["captured_at"])
+        return ModelReceipts(old.stamp(report["captured_at"]), prices, prices)
+    if layer == "sector":
+        price = _frozen_input(root, Path("equity/state/market_accuracy_audit_inputs"), report["input_sha256"])
+        supplement = _frozen_input(root, Path("equity/state/sector_challenger_inputs"), report["supplement_sha256"])
+        market_at, shenwan_at = (old.stamp(price[name]) for name in ("market_retrieved_at", "shenwan_retrieved_at"))
+        price_received = max(market_at, shenwan_at)
+        cutoff = old.stamp(price["observation_cutoff"])
+        if cutoff > market_at:
+            raise ValueError("行业价格截点晚于对应行情实收")
+        received = old.stamp(supplement["captured_at"]) if supplement.get("captured_at") else None
+        if received is not None and old.stamp(supplement["rates_captured_at"]) > received:
+            raise ValueError("行业利率收件晚于补充资料实收")
+        return ModelReceipts(received, price_received, cutoff, min(cutoff, shenwan_at))
+    if layer == "stock":
+        price = _frozen_input(root, Path("equity/state/stock_accuracy_inputs"), report["inputs_sha256"])
+        supplement = _frozen_input(root, Path("equity/state/stock_challenger_inputs"), report["supplement_sha256"])
+        prices = old.stamp(price["captured_at"])
+        received = old.stamp(supplement["captured_at"]) if supplement.get("captured_at") else None
+        if received is not None and (
+            old.stamp(price["sector_history_retrieved_at"]) > received
+            or (supplement.get("window_end") and old.stamp(supplement["window_end"]) > received)
+        ):
+            raise ValueError("个股行业或公告资料晚于补充资料实收")
+        return ModelReceipts(received, prices, prices)
+    raise ValueError("未知的前瞻模型")
+
+
+def planned_sessions(market, origin, horizon, rules):
+    days = [origin]
+    for _ in range(horizon):
+        days.append(old.next_session(market, days[-1], rules))
+    return days
+
+
+def planned_close(market, target, rules):
+    day = date.fromisoformat(target)
+    zone = ZoneInfo(quote_sessions.CASH_QUOTE_SESSIONS[market][0])
+    ordinary = quote_sessions.regular_close_for_day(market, day)
+    declared_half_day = quote_sessions.HALF_DAY_CLOSES.get(market, ordinary)
+    for clock in sorted({ordinary, declared_half_day}):
+        close = datetime.combine(day, clock, zone)
+        if quote_sessions.closing_quote_available(target, market, close.isoformat(), rules):
+            return close
+    raise ValueError("登记目标交易日没有可核的收盘时点")
+
+
+def sealed_experiment(calendar_raw, at, clock_version):
+    calendar = json.loads(calendar_raw)
+    cutoff = old.stamp(calendar["as_of_cst"])
+    if cutoff > at:
+        raise ValueError("政策日历资料截点晚于实际登记时点")
+    return {"protocol": stock_news_trial.protocol_for_clock(clock_version, frozen=True),
+            "cutoff": cutoff.isoformat(), "calendar_sha256": sha256(calendar_raw).hexdigest(),
+            "events": stock_news_trial.eligible_events(calendar, cutoff.isoformat())}
+
+
 # Cash exchanges' first order, ATS pre-market, or block window, local time
 # (`at < limit` strictly requires registration before the window opens, e.g. <=07:59:59).
 # European composite venues retain the restrictive midnight rule. A named version
@@ -199,16 +307,28 @@ def make_batch(
     rules,
     clock_version=CLOCK_VERSION,
     experiment=None,
+    *,
+    receipts=None,
 ):
     limit = deadline(market, origin, rules, clock_version)
     if at >= limit or not quote_sessions.closing_quote_available(
         origin, market, at.isoformat(), rules
     ):
         return None
+    frozen = receipts is not None
+    if frozen:
+        received = receipts.model_received_at
+        if received is None or received.tzinfo is None or received > at:
+            return None
+        rows = [
+            row for row in rows if quote_sessions.closing_quote_available(
+                origin, market, receipts.cutoff_for(row).isoformat(), rules
+            )
+        ]
     records = []
     event_forecasts = {}
     if experiment is not None:
-        if layer != "stock" or experiment.get("protocol") != stock_news_trial.protocol_for_clock(clock_version):
+        if layer != "stock" or experiment.get("protocol") != stock_news_trial.protocol_for_clock(clock_version, frozen=frozen):
             raise ValueError("未知个股新闻试验方案")
         event_cutoff = old.stamp(experiment["cutoff"])
         if event_cutoff > at:
@@ -216,7 +336,9 @@ def make_batch(
         visible = stock_news_trial.eligible_events({"event_records": experiment["events"]}, event_cutoff.isoformat())
         if visible != experiment["events"]:
             raise ValueError("个股新闻试验含未确认、重复或登记时尚不可知事件")
-        event_forecasts = stock_news_trial.forecasts(rows, visible)
+        event_forecasts = stock_news_trial.forecasts(rows, visible, reject_conflicts=frozen)
+    targets = planned_sessions(market, origin, max(r["horizon"] for r in rows), rules) if rows and frozen else []
+    target_closes = {target: planned_close(market, target, rules) for target in targets[1:]}
     for row in rows:
         _, prices = market_data[(layer, market, row["key"], row["basis"])]
         values = prices.get(origin)
@@ -241,6 +363,8 @@ def make_batch(
                    if row["target"] == "absolute" and (row["key"], row["horizon"]) in event_forecasts else {}),
                 "origin_price": values[0],
                 "origin_benchmark": values[1],
+                **({"target_date": targets[row["horizon"]],
+                    "target_close_at": target_closes[targets[row["horizon"]]].isoformat()} if frozen else {}),
             }
         )
     if not records:
@@ -248,11 +372,16 @@ def make_batch(
     clock = {"clock_version": clock_version} if clock_version > 1 else {}
     return {
         **clock,
+        **({"evidence_version": EVIDENCE_VERSION, "model_received_at": received.isoformat(),
+            "origin_price_cutoff": receipts.price_cutoff.isoformat(),
+            "target_sessions": targets[1:]} if frozen else {}),
+        **({"shenwan_origin_price_cutoff": receipts.shenwan_cutoff.isoformat()}
+           if frozen and receipts.shenwan_cutoff is not None else {}),
         **({"experiment": experiment} if experiment is not None else {}),
         "layer": layer,
         "market": market,
         "origin": origin,
-        "issued_at": at.isoformat(timespec="seconds"),
+        "issued_at": at.isoformat() if frozen else at.isoformat(timespec="seconds"),
         "latest_issue": limit.isoformat(),
         "calendar_rules": rules,
         "model_sha256": model[0],
@@ -270,12 +399,22 @@ def valid_price(value):
     )
 
 
-def settle_one(batch, row, market_data, now, rules):
+def settle_one(batch, row, market_data, now, rules, *, stable=False):
     source = market_data.get(
         (batch["layer"], batch["market"], row["key"], row["basis"])
     )
     origin = batch["origin"]
-    if source:
+    stable = stable or batch.get("evidence_version") == EVIDENCE_VERSION
+    if stable:
+        horizon = row["horizon"]
+        if batch.get("evidence_version") == EVIDENCE_VERSION:
+            window = [origin, *batch["target_sessions"][:horizon]]
+            if len(window) != horizon + 1 or window[-1] != row["target_date"]:
+                raise ValueError("结算目标与登记交易日不同")
+        else:
+            window = planned_sessions(batch["market"], origin, horizon, batch["calendar_rules"])
+        prices = source[1] if source else {}
+    elif source:
         days, prices = source
     else:
         # A removed security still expires with its market. Never substitute a later trade.
@@ -288,17 +427,26 @@ def settle_one(batch, row, market_data, now, rules):
             }
         )
         prices = {}
-    if origin not in days:
-        return None
-    offset = days.index(origin) + row["horizon"]
-    if offset >= len(days):
-        return None
-    end = days[offset]
+    if not stable:
+        if origin not in days:
+            return None
+        offset = days.index(origin) + row["horizon"]
+        if offset >= len(days):
+            return None
+        window = days[offset - row["horizon"] : offset + 1]
+    end = window[-1]
+    if stable:
+        if batch.get("evidence_version") == EVIDENCE_VERSION:
+            if now < old.stamp(row["target_close_at"]):
+                return None
+        elif not quote_sessions.closing_quote_available(
+            end, batch["market"], now.isoformat(), batch["calendar_rules"]
+        ):
+            return None
     if not quote_sessions.closing_quote_available(
         end, batch["market"], now.isoformat(), rules
     ):
         return None
-    window = days[offset - row["horizon"] : offset + 1]
     required = 2 if row["target"] == "excess" else 1
     missing = [
         d
@@ -310,13 +458,13 @@ def settle_one(batch, row, market_data, now, rules):
     excess = row["target"] == "excess"
     result = {"end": end, "start_prices": list(start), "end_prices": list(finish)}
     if missing:
-        return {**result, "status": "持有期缺同口径收盘", "missing_sessions": missing}
+        return None if stable else {**result, "status": "持有期缺同口径收盘", "missing_sessions": missing}
     if not all(
         abs(v - ref) / ref < 1e-6
         for v, ref in [(start[0], row["origin_price"])]
         + ([(start[1], row["origin_benchmark"])] if excess else [])
     ):
-        return {**result, "status": "起点价或复权口径修订"}
+        return None if stable else {**result, "status": "起点价或复权口径修订"}
     threshold = finish[1] / start[1] if excess else 1
     relative = finish[0] / start[0] - threshold
     payout = relative * 100
@@ -345,16 +493,35 @@ def saved_records(root, subdir):
         if sha256(raw).hexdigest() != p.stem:
             raise ValueError("前瞻记录与首存摘要不符")
         data[p.stem] = json.loads(raw)
+    if subdir in LEGACY_INDEX:
+        field, index = LEGACY_INDEX[subdir]
+        legacy = sorted(key for key, row in data.items() if field not in row)
+        if legacy and sha256("\n".join(legacy).encode()).hexdigest() != index:
+            raise ValueError("旧版前瞻记录集合与已保全的原件不符")
+        if any(type(r[field]) is not int or r[field] != EVIDENCE_VERSION for r in data.values() if field in r):
+            raise ValueError("未知前瞻凭证版本")
     return data
 
 
+def saved_trial(root):
+    batches = saved_records(root, "registrations")
+    outcomes = saved_records(root, "outcomes")
+    legacy_batches = any("evidence_version" not in row for row in batches.values())
+    legacy_outcomes = any("evidence_version" not in row for row in outcomes.values())
+    retained_model = (root / DIRECTORY / "models" / (LEGACY_MODEL_ANCHOR + ".json")).is_file()
+    if (retained_model or legacy_batches or legacy_outcomes) and not (legacy_batches and legacy_outcomes):
+        raise ValueError("已保全的旧版登记及结算必须同时存在")
+    return batches, outcomes
+
+
 def summary(batches, results, late, at):
+    modern = any("evidence_version" in row for row in (*batches.values(), *results.values()))
     split_us = any(
         equity_trial_clock.us_issue_window(batch) == equity_trial_clock.US_CLOCK_STRICT
         for batch in batches.values()
     )
     buckets = defaultdict(
-        lambda: {"issued": 0, "scored": 0, "excluded": 0, "daily": defaultdict(list)}
+        lambda: {"issued": 0, "scored": 0, "excluded": 0, "daily": defaultdict(list), "ends": defaultdict(set)}
     )
     closed = {}
     for packet in results.values():
@@ -390,6 +557,8 @@ def summary(batches, results, late, at):
                 else [(r[k] - item["outcome"]) ** 2 for k in PROBABILITIES]
             )
             cell["daily"][batch["origin"]].append(metrics)
+            if modern:
+                cell["ends"][batch["origin"]].add(item["end"])
     if closed:
         raise ValueError("结算找不到对应首发记录")
     rows = []
@@ -411,6 +580,15 @@ def summary(batches, results, late, at):
                 "brier": losses or [None, None, None],
                 "neutral_brier": 0.25 if c["scored"] else None,
             }
+        if modern:
+            non_overlapping, prior_end = 0, ""
+            for origin, ends in sorted(c["ends"].items()):
+                if origin >= prior_end:
+                    non_overlapping += 1
+                    prior_end = max(ends)
+            metrics.update(pending=c["issued"] - c["scored"] - c["excluded"],
+                           distinct_scored_targets=len({d for days in c["ends"].values() for d in days}),
+                           non_overlapping_scored_origins=non_overlapping)
         rows.append(
             {
                 "layer": layer,
@@ -437,12 +615,14 @@ def summary(batches, results, late, at):
     }
 
 
-def store_object(root, folder, obj, updates):
-    content = encoded(obj)
+def store_object(root, folder, obj, updates, *, raw=None):
+    content = encoded(obj) if raw is None else raw
     digest = sha256(content).hexdigest()
     path = root / DIRECTORY / folder / (digest + ".json")
     if not path.exists():
         updates[path] = content
+    elif raw is not None and path.read_bytes() != content:
+        raise ValueError("前瞻原件与冻结摘要不同")
     return digest
 
 
@@ -450,9 +630,9 @@ def refresh(root=ROOT):
     with state_write_lock(root):
         reports, forecasts, observations = load_models(root)
         rules = json.loads((root / MARKET_STATE).read_bytes())["calendar_overrides"]
+        receipts = {layer: model_receipts(root, layer, model) for layer, model in reports.items()}
         at = datetime.now(UTC)
-        batches = saved_records(root, "registrations")
-        results = saved_records(root, "outcomes")
+        batches, results = saved_trial(root)
         existing = {
             (b["layer"], b["market"], b["origin"], b["method_version"])
             for b in batches.values()
@@ -463,40 +643,54 @@ def refresh(root=ROOT):
             for r in p["outcomes"]
         }
         updates, late = {}, Counter()
+        calendar_raw = None
         for (layer, market, origin), rows in sorted(forecasts.items()):
             model = reports[layer]
             if (layer, market, origin, model[2]) in existing:
                 continue
             clock_version = registration_clock(market, origin, at, rules)
+            if at >= deadline(market, origin, rules, clock_version):
+                late[market] += len(rows)
+                continue
+            clock_receipts = receipts[layer]
+            known = clock_receipts.model_received_at
+            if known is None or known > at:
+                continue
             experiment = None
             if layer == "stock":
-                calendar = json.loads((root / "equity/state/policy_calendar.json").read_bytes())
-                event_cutoff = min(at, old.stamp(calendar["as_of_cst"])).isoformat()
-                experiment = {"protocol": stock_news_trial.protocol_for_clock(clock_version), "cutoff": event_cutoff,
-                              "events": stock_news_trial.eligible_events(calendar, event_cutoff)}
+                if calendar_raw is None:
+                    calendar_raw = (root / POLICY).read_bytes()
+                experiment = sealed_experiment(calendar_raw, at, clock_version)
             batch = make_batch(
                 layer, market, origin, rows, observations, model, at, rules,
-                clock_version, experiment=experiment,
+                clock_version, experiment=experiment, receipts=clock_receipts,
             )
             if not batch:
-                if at >= deadline(market, origin, rules):
-                    late[market] += len(rows)
                 continue
             digest = store_object(root, "registrations", batch, updates)
             batches[digest] = batch
             updates[root / DIRECTORY / "models" / (model[0] + ".json")] = model[1]
+            if experiment is not None:
+                store_object(root, "news_inputs", None, updates, raw=calendar_raw)
         for digest, batch in batches.items():
+            clocks = receipts[batch["layer"]]
+            if not old.stamp(batch["issued_at"]) < clocks.price_cutoff <= clocks.price_received_at <= at:
+                continue
             outcomes = []
             for idx, row in enumerate(batch["rows"]):
                 if (digest, idx) not in closed:
-                    result = settle_one(batch, row, observations, at, rules)
+                    result = settle_one(batch, row, observations, clocks.cutoff_for(row), rules, stable=True)
                     if result:
                         outcomes.append({**result, "row": idx})
             if outcomes:
                 current = reports[batch["layer"]]
                 packet = {
+                    "evidence_version": EVIDENCE_VERSION,
                     "batch_sha256": digest,
-                    "settled_at": at.isoformat(timespec="seconds"),
+                    "settled_at": at.isoformat(),
+                    "settlement_received_at": clocks.price_received_at.isoformat(),
+                    "price_cutoff": clocks.price_cutoff.isoformat(),
+                    **({"shenwan_price_cutoff": clocks.shenwan_cutoff.isoformat()} if clocks.shenwan_cutoff is not None else {}),
                     "settlement_model_sha256": current[0],
                     "calendar_rules": rules,
                     "outcomes": outcomes,
@@ -517,8 +711,7 @@ def refresh(root=ROOT):
 
 def check(root=ROOT):
     with state_read_lock(root):
-        batches = saved_records(root, "registrations")
-        outcomes = saved_records(root, "outcomes")
+        batches, outcomes = saved_trial(root)
         report = json.loads((root / DIRECTORY / "summary.json").read_bytes())
         models = {r["model_sha256"] for r in batches.values()} | {
             p["settlement_model_sha256"] for p in outcomes.values()
@@ -547,6 +740,20 @@ def check(root=ROOT):
                 raise ValueError("同方法同起点重复首发")
             seen.add(identity)
             model, rows, observations = snapshot(layer, b["model_sha256"])
+            issued = old.stamp(b["issued_at"])
+            clock_version = b.get("clock_version", 1)
+            experiment = b.get("experiment")
+            clocks = None
+            if b.get("evidence_version") == EVIDENCE_VERSION:
+                clocks = model_receipts(root, layer, model)
+                received = clocks.model_received_at
+                if received is None or received > issued or clock_version != registration_clock(market, origin, issued, b["calendar_rules"]):
+                    raise ValueError("模型真实收件或登记时钟与前瞻凭证不符")
+                if layer == "stock":
+                    if not experiment:
+                        raise ValueError("个股前瞻登记缺少公告资料凭证")
+                    raw = _frozen_bytes(root, DIRECTORY / "news_inputs", experiment["calendar_sha256"])
+                    experiment = sealed_experiment(raw, issued, clock_version)
             batch = make_batch(
                 layer,
                 market,
@@ -554,9 +761,9 @@ def check(root=ROOT):
                 rows.get((layer, market, origin), []),
                 observations,
                 model,
-                old.stamp(b["issued_at"]),
+                issued,
                 b["calendar_rules"],
-                b.get("clock_version", 1), experiment=b.get("experiment"),
+                clock_version, experiment=experiment, receipts=clocks,
             )
             if batch != b:
                 raise ValueError("开盘前原始判断与留档资料不符")
@@ -567,13 +774,25 @@ def check(root=ROOT):
             settled = old.stamp(packet["settled_at"])
             if settled < old.stamp(b["issued_at"]):
                 raise ValueError("结算早于首发")
-            _, _, observations = snapshot(b["layer"], packet["settlement_model_sha256"])
+            model, _, observations = snapshot(b["layer"], packet["settlement_model_sha256"])
+            stable = packet.get("evidence_version") == EVIDENCE_VERSION
+            if stable:
+                clocks = model_receipts(root, b["layer"], model)
+                shenwan = clocks.shenwan_cutoff.isoformat() if clocks.shenwan_cutoff is not None else None
+                if (not old.stamp(b["issued_at"]) < clocks.price_cutoff <= clocks.price_received_at <= settled
+                        or packet["settlement_received_at"] != clocks.price_received_at.isoformat()
+                        or packet["price_cutoff"] != clocks.price_cutoff.isoformat()
+                        or packet.get("shenwan_price_cutoff") != shenwan):
+                    raise ValueError("到期行情真实收件与凭证不符")
+            elif b.get("evidence_version") == EVIDENCE_VERSION:
+                raise ValueError("新版登记必须使用新版结算凭证")
             for item in packet["outcomes"]:
                 idx = item["row"]
                 if type(idx) is not int or not 0 <= idx < len(b["rows"]):
                     raise ValueError("结算序号无效")
+                known = clocks.cutoff_for(b["rows"][idx]) if stable else settled
                 expected = settle_one(
-                    b, b["rows"][idx], observations, settled, packet["calendar_rules"]
+                    b, b["rows"][idx], observations, known, packet["calendar_rules"], stable=stable
                 )
                 if not expected or {**expected, "row": idx} != item:
                     raise ValueError("实际到期价格、结果与原始行情不同")

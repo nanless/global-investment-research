@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class FundObservationTests(unittest.TestCase):
-    def test_catalogue_basis_is_shared_with_models_and_comparison_rows(self):
+    def test_catalogue_comparison_remains_display_only_without_model_receipts(self):
         day = "2026-12-02"
         # These concrete examples belong to the snapshot under test, independent fixtures exercise future editions.
         e = {"code": "159509", "channel": "境内QDII", "region":"us", "updated_at": day,
@@ -23,12 +23,19 @@ class FundObservationTests(unittest.TestCase):
         fund = {"code": "513800", "updated_at": day, "premium_note": "12/02 15:00 官收 1.767 元，对比同刻参考净值（IOPV）1.7728 元"}
         catalog = {"qdii_channel_comparison": [{"on_exchange_code": "159509 / 513800"}, {"on_exchange_code": "仅限场外"}]}
         a, b = funds.channels_view(catalog, [e, fund], {}, day)["qdii_channel_comparison"]
-        self.assertIn("+36.88%", a["on_exchange_premium_note"])
-        self.assertIn("-0.33%", a["on_exchange_premium_note"])
+        self.assertIn("待核", a["on_exchange_premium_note"])
+        self.assertNotIn("+36.88%", a["on_exchange_premium_note"])
+        self.assertNotIn("-0.33%", a["on_exchange_premium_note"])
+        self.assertAlmostEqual(funds.premium_observation(e, day)["premium_pct"], 36.88, places=2)
+        self.assertAlmostEqual(funds.premium_observation(fund, day)["premium_pct"], -0.33, places=2)
         self.assertIn("不适用", b["on_exchange_premium_note"])
-        _, meta = extract_us_etf_inventory_shocks({"rows":[{"code":"159509","day":day}]}, [e], {}, {}, False)
-        self.assertEqual(meta["159509"]["effective_premium_pct"], 36.88)
+        shocks, meta = extract_us_etf_inventory_shocks(
+            {"rows": [{"code": "159509", "day": day}]}, [e], {}, {}, False,
+            cutoff=f"{day}T18:33:00+08:00",
+        )
+        self.assertIsNone(meta["159509"]["effective_premium_pct"])
         self.assertIsNone(meta["159509"]["nav"])
+        self.assertEqual(shocks, {})
         self.assertIsNone(funds.premium_observation(e, "2026-12-03"))
         old = {"premium_note":"12/02 官收 100.0 元，对比 12/01 官净 99.0 元差幅 +1.01%；折溢价贴近平价"}
         self.assertNotIn("贴近平价", funds.fund_view(old,day)["premium_note"])

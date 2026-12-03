@@ -27,13 +27,15 @@ import re
 from typing import Any
 
 if "." in __package__:
+    from ..gir_core.gold_authorization import gold_buy_authorized
     from ..gir_core.events import (
-        NON_DIRECTIONAL_STATES, news_status, policy_news, scheduled_events, require_nonhistorical_override,
+        NON_DIRECTIONAL_STATES, event_record_error, news_status, policy_news, scheduled_events, require_nonhistorical_override,
         visible_disclosures,
     )
 else:
+    from gir_core.gold_authorization import gold_buy_authorized
     from gir_core.events import (
-        NON_DIRECTIONAL_STATES, news_status, policy_news, scheduled_events, require_nonhistorical_override,
+        NON_DIRECTIONAL_STATES, event_record_error, news_status, policy_news, scheduled_events, require_nonhistorical_override,
         visible_disclosures,
     )
 from .hk_factor_graph import (
@@ -52,13 +54,18 @@ from .hk_factor_graph import (
 from .news_liquidity_engine import (
     classify_single_news_item as _classify_shared_news_item,
     extract_liquidity_and_spillover_signals as _extract_shared_liquidity_signals,
+    load_equity_model_shard,
+    visible_etf_premium,
 )
+from .etf_inventory_helper import load_enriched_etf_inventory
 if __package__ and "." in __package__:
+    from ..providers.non_us_fundamentals import load_challenger_history_cache
     from ..providers.hk_fundamentals import (
         load_hk_fundamentals_offline,
         read_cas_latest,
     )
 else:  # pragma: no cover - script-dir top-level import
+    from providers.non_us_fundamentals import load_challenger_history_cache
     from providers.hk_fundamentals import (
         load_hk_fundamentals_offline,
         read_cas_latest,
@@ -161,26 +168,13 @@ def check_delisted_guard(
     }
 
 
-def load_hsahp_503d_stats(state_dir: Path, core_klines: dict[str, Any]) -> dict[str, Any]:
+def load_hsahp_503d_stats(state_dir: Path, core_klines: dict[str, Any], cutoff: str | None = None,
+                        calendar_overrides=None) -> dict[str, Any]:
     """Compute exact 503-day HSAHP parity mean, std, z-score & percentile from stitched history."""
-    mc_path = state_dir / "market_challenger.json"
-    pts: dict[str, float] = {}
-    if mc_path.exists():
-        try:
-            mc = json.loads(mc_path.read_text(encoding="utf-8"))
-            parts = mc.get("input_parts") or {}
-            for yr, sha in sorted(parts.items()):
-                if yr == "meta":
-                    continue
-                fp = state_dir / "market_challenger_inputs" / f"{sha}.json"
-                if not fp.exists():
-                    continue
-                d = json.loads(fp.read_text(encoding="utf-8"))
-                for row in (d.get("targets") or {}).get("idx_HSAHP") or []:
-                    if isinstance(row, list) and len(row) >= 2 and isinstance(row[1], (int, float)) and row[1] > 50:
-                        pts[str(row[0])] = float(row[1])
-        except Exception:
-            pass
+    history = load_challenger_history_cache(
+        state_dir.parent.parent, ("idx_HSAHP",), min_year=2016, known_at=cutoff, calendar_overrides=calendar_overrides,
+    )
+    pts = {day: value for day, value in history.get("idx_HSAHP", ()) if value > 50}
     for b in ((core_klines.get("series") or {}).get("idx_HSAHP") or {}).get("bars") or []:
         if isinstance(b, list) and len(b) >= 5 and isinstance(b[4], (int, float)) and b[4] > 50:
             pts[str(b[0])] = float(b[4])
@@ -422,6 +416,8 @@ def extract_hk_etf_inventory(
     *,
     gold_locked: bool,
     as_of_date: date | None = None,
+    cutoff: str | None = None,
+    calendar_overrides=None,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, dict[str, Any]]]:
     """Extract live close, NAV, discount/premium & fees for ALL 35 HK ETFs across all 3 channels."""
     inv_by_code: dict[str, dict[str, Any]] = {}
@@ -443,8 +439,12 @@ def extract_hk_etf_inventory(
         close_px = _safe_float(inv.get("close"))
         close_day = str(inv.get("day") or inv.get("close_date") or fallback_day)[:10]
         nav_val = _safe_float(inv.get("nav"))
-        dev_pct = _safe_float(inv.get("deviation_pct"))
+        premium = visible_etf_premium(inv, e, cutoff, calendar_overrides)
+        dev_pct = premium["premium_pct"] if premium else None
         nav_source = "edition_inventory" if nav_val is not None else "missing"
+        if premium:
+            close_px, nav_val = premium["close"], premium["nav"]
+            nav_source = premium["basis"]
 
         # C3: Guard stale `non_equity_hk_nav` dates (`03081` 11/26 & `02840` 11/27 vs 11/30 close)!
         # Never compute cross-date premium/discount when NAV observation date != close date!
@@ -457,8 +457,6 @@ def extract_hk_etf_inventory(
                 nav_source = f"stale_nav({nav_day})"
             else:
                 nav_source = f"non_equity_hk_nav({nav_day or 'latest'})"
-                if close_px and nav_val > 0:
-                    dev_pct = round((close_px / nav_val - 1.0) * 100.0, 2)
 
         raw_fee = _safe_float(inv.get("fee"))
         if raw_fee is None:
@@ -480,6 +478,7 @@ def extract_hk_etf_inventory(
             "nav": round(nav_val, 4) if nav_val is not None else None,
             "nav_source": nav_source,
             "deviation_pct": round(dev_pct, 2) if dev_pct is not None else None,
+            "premium_input_evidence": premium["evidence"] if premium else None,
             "fee_pct": ter_pct,
             "look_through_ter_pct": look_through_ter_pct,
             "feeder_target": prof.get("feeder_target"),
@@ -501,17 +500,6 @@ def extract_hk_etf_inventory(
                     "haircut_pct": round(min(15.0, dev_pct), 2),
                 }
             )
-        elif is_onshore_channel and str(e.get("premium_status") or "").lower() == "high_risk":
-            etf_shocks.setdefault(code, []).append(
-                {
-                    "node_id": "ETF_QDII_PREMIUM_HALT",
-                    "intensity": 1.00,
-                    "label_zh": "QDII高危溢价警戒",
-                    "reason_zh": "基金目录标记高危溢价，禁止场内追高",
-                    "haircut_pct": 5.0,
-                }
-            )
-
     return etf_shocks, etf_meta
 
 
@@ -801,7 +789,9 @@ def _extract_hk_quant_signals(
         "hk_score": hk.get("score"),
         "offshore_equity_cap_pct": hk.get("offshore_equity_cap_pct"),
         "onshore_connect_cap_pct": hk.get("onshore_connect_cap_pct"),
-        "gold_locked": gold_snapshot.get("new_buy_allowed") is False,
+        "gold_locked": not gold_buy_authorized(
+            gold_snapshot, edition=market_state.get("edition_id"), cutoff=market_state.get("as_of_cst"),
+        ),
         "gold_fair_value_usd": gold_fv_usd,
         "gold_spot_usd": gold_spot_usd,
     }
@@ -872,7 +862,7 @@ def _classify_hk_news_and_events(
         triggers_hk_part851 = bool(re.search(r"part\s*85[01]|对外投资拟议规定|香港.*301|实体清单|apex", text_l))
         affected = item.get("affected_markets")
         has_aff_list = isinstance(affected, list) and len(affected) > 0
-        hk_affected = (not has_aff_list) or ("hk_stock" in affected)
+        hk_affected = (not has_aff_list) or any(m in affected for m in ("hk_stock", "hk-stock"))
 
         # 1. Reuse shared classifier for global/US/CN nodes with H1 & H2 guards:
         #    - Strip `US_TECH_EXPORT_CONTROLS` if the SAME item fires `HK_US_PART851_ADR_SANCTION` (H1)
@@ -955,23 +945,39 @@ def _classify_hk_news_and_events(
             sign = -0.70 if re.search(r"下滑|不及预期|收紧", text_l) else 0.75
             _emit_hk("HK_MACAU_GGR_TRAVEL_CYCLE", sign, item, "澳门博彩GGR与跨境签注景气", "hk_macau", age_days, is_sched=is_sched)
 
-        # Gaming licenses and buybacks need a confirmed action.
+        # Named issuer evidence is applied only to that issuer. An individual
+        # approval or a headline alone does not establish industry-wide direction.
         if re.search(r"版号|游戏审批|数字广告", text_l):
-            unclear = re.search(r"否认|辟谣|传闻|待批|拟议|rumou?r|denied", text_l)
-            delayed = re.search(r"暂停|暂缓|撤销|叫停|取消|不予批准|suspend|delay|revoke|cancel", text_l)
-            approved = re.search(r"批准|获准|获批|正式发放|核发|approved|granted", text_l)
-            negative_approval = re.search(r"尚未|未获|未批准|not approved|not granted", text_l)
-            if not unclear and (delayed or (approved and not negative_approval) or is_sched):
-                _emit_hk(
-                    "HK_CN_GAMING_LICENSE_ADSPEND", -0.75 if delayed else 0.75,
-                    item, "游戏版号审批变化", "hk_gaming", age_days, is_sched=is_sched,
-                )
+            if not is_sched and hk_affected and item.get("event_id") and (
+                item.get("source_kind") in {"authority", "issuer", "exchange"}
+                and news_status(item) in {"confirmed", "effective"}
+                and event_record_error(item) is None
+            ):
+                seen = set()
+                for exposure in item.get("exposures") or []:
+                    instrument = exposure.get("instrument_id", "")
+                    direction = {"up": 1, "down": -1}.get(exposure.get("direction"))
+                    if not re.fullmatch(r"hk-stock:\d{1,5}\.HK", instrument) or direction is None or instrument in seen:
+                        continue
+                    if not exposure.get("mechanism") or not exposure.get("invalidation"):
+                        continue
+                    seen.add(instrument)
+                    ticker = normalize_hk_ticker(instrument)
+                    intensity = 0.75 * direction * time_decay(
+                        age_days, HK_ALL_NODES["HK_CN_GAMING_LICENSE_ADSPEND"].half_life_days,
+                    )
+                    if abs(intensity) >= 0.05:
+                        stock_direct.setdefault(ticker, []).append({
+                            "node_id": "HK_CN_GAMING_LICENSE_ADSPEND", "intensity": round(intensity, 3),
+                            "label_zh": "已核游戏或广告公司事件", "reason_zh": exposure["mechanism"],
+                            "haircut_pct": 0.0, "source_id": item["event_id"],
+                        })
 
         # Buybacks in news (e.g. Yum China / Tencent / HSBC)
         if re.search(r"两地回购|回购注销|股份购回", text_l):
             unconfirmed = re.search(r"否认|辟谣|传闻|尚未|未执行|拟议|计划|员工持股|股权激励|denied|rumou?r|proposed|not completed", text_l)
             completed = re.search(r"已执行|已完成|完成回购|已注销|完成注销|executed|completed", text_l)
-            if not unconfirmed and (completed or is_sched):
+            if hk_affected and not unconfirmed and (completed or is_sched):
                 _emit_hk(
                     "HK_BUYBACK_CANCELLATION_WAVE", 0.45, item,
                     "已执行的回购注销可能提高每股权益", "hk_buyback", age_days, is_sched=is_sched,
@@ -1128,7 +1134,6 @@ def _build_hk_causal_state(
 
     market_state = json.loads((state_dir / "market_state.json").read_text(encoding="utf-8"))
     gold_snapshot = json.loads((repo / "gold/data_snapshot.json").read_text(encoding="utf-8"))
-    core_klines = json.loads((state_dir / "klines/core.json").read_text(encoding="utf-8"))
     policy_cal = json.loads((state_dir / "policy_calendar.json").read_text(encoding="utf-8"))
     etf_raw = json.loads((state_dir / "etf_universe.json").read_text(encoding="utf-8"))
     etf_list = etf_raw.get("etfs", etf_raw) if isinstance(etf_raw, dict) else etf_raw
@@ -1148,6 +1153,9 @@ def _build_hk_causal_state(
     require_nonhistorical_override(as_of_override, policy_cal.get("as_of_cst"))
     as_of_str = as_of_override or str(market_state.get("as_of_cst") or policy_cal.get("as_of_cst") or "")
     as_of_date = _parse_iso_date(as_of_str, date(2026, 11, 30))
+    core_klines = load_equity_model_shard(
+        repo, "core.json", market_state.get("as_of_cst"), market_state.get("calendar_overrides"),
+    )
 
     hk_mkt = (market_state.get("markets") or {}).get("hk_stock") or {}
     extra_blocked = hk_mkt.get("delisted_blocked_tickers") or []
@@ -1163,14 +1171,18 @@ def _build_hk_causal_state(
     )
 
     # 2. Live HK ETF Inventory (all 35 HK ETFs incl. 19 onshore discounts + 03152/02840/03081 NAVs)
-    inv_payload = read_cas_latest(state_dir / "edition_inventory" / edition_id)
-    gold_locked = gold_snapshot.get("new_buy_allowed") is False
+    inv_payload = {"rows": list(load_enriched_etf_inventory(repo, cutoff=as_of_str).values())}
+    gold_locked = not gold_buy_authorized(
+        gold_snapshot, edition=market_state.get("edition_id"), cutoff=market_state.get("as_of_cst"),
+    )
     inv_etf_shocks, etf_meta = extract_hk_etf_inventory(
         inv_payload,
         etf_list,
         hk_fundamentals.get("non_equity_hk_navs") or {},
         gold_locked=gold_locked,
         as_of_date=as_of_date,
+        cutoff=as_of_str,
+        calendar_overrides=market_state.get("calendar_overrides"),
     )
 
     # 3. Quantitative Shared + Bespoke HK Liquidity & Microstructure Shocks (ZERO double-counting!)
@@ -1180,7 +1192,9 @@ def _build_hk_causal_state(
     filtered_shared_quant = [
         s for s in shared_quant if s["node_id"] in HK_ALL_NODES and s["node_id"] not in HK_EXCLUDED_SHARED_NODES
     ]
-    hsahp_stats = load_hsahp_503d_stats(state_dir, core_klines)
+    hsahp_stats = load_hsahp_503d_stats(
+        state_dir, core_klines, market_state.get("as_of_cst"), market_state.get("calendar_overrides"),
+    )
     hk_quant, hk_metrics = _extract_hk_quant_signals(
         market_state, gold_snapshot, core_klines, hk_fundamentals, hsahp_stats, buyback_filing_count
     )

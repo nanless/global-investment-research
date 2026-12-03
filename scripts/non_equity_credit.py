@@ -16,10 +16,12 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from .non_equity_rates import CN_CURVE_RELEASE, is_available
     from .non_equity_funds import ishares_nav
     from .non_equity_products import ExchangeTable, gain_interval
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
+    from non_equity_rates import CN_CURVE_RELEASE, is_available
     from non_equity_funds import ishares_nav
     from non_equity_products import ExchangeTable, gain_interval
     from state_transaction import install_locked, state_read_lock, state_write_lock
@@ -99,15 +101,37 @@ def encoded(obj):
     return (json.dumps(obj, ensure_ascii=False, allow_nan=False, separators=(",", ":")) + "\n").encode()
 
 
-def read_packet(folder):
-    pointer = json.loads((folder / "latest.json").read_bytes())
-    digest = pointer["sha256"]
+def _read_credit_digest(folder, digest):
     if not re.fullmatch("[a-f0-9]{64}", digest):
         raise ValueError("信用观察摘要无效")
     data = (folder / (digest + ".json")).read_bytes()
     if sha256(data).hexdigest() != digest:
         raise ValueError("信用观察包摘要不符")
     return json.loads(data)
+
+
+def read_packet(folder, known_at=None):
+    pointer = json.loads((folder / "latest.json").read_bytes())
+    digest = pointer["sha256"]
+    latest = _read_credit_digest(folder, digest)
+    if known_at is None:
+        return latest
+    cutoff = datetime.fromisoformat(known_at) if isinstance(known_at, str) else known_at
+    if cutoff.utcoffset() is None:
+        raise ValueError("信用观察截点须有时区")
+    if datetime.fromisoformat(latest["captured_at"]) <= cutoff:
+        return latest
+    eligible = []
+    for path in sorted(folder.glob("*.json")):
+        if path.stem == digest or not re.fullmatch("[a-f0-9]{64}", path.stem):
+            continue
+        packet = _read_credit_digest(folder, path.stem)
+        captured = datetime.fromisoformat(packet["captured_at"])
+        if captured <= cutoff:
+            eligible.append((captured, path.stem, packet))
+    if not eligible:
+        raise FileNotFoundError("该截点缺少信用观察凭证")
+    return max(eligible)[2]
 
 
 def inputs_at(todays_date):
@@ -132,9 +156,20 @@ def collect_source(item):
         return key, {"name": name, "url": url, "error": type(exc).__name__}
 
 
-def curve_bundle(sources):
-    current = sources.get("cn", {}).get("values", {})
-    history = sources.get("history", {}).get("values", {})
+def curve_bundle(sources, known_at=None):
+    def visible_curve(key):
+        source = sources.get(key) or {}
+        rows = source.get("values") or {}
+        stamp = source.get("received_at")
+        if not stamp:
+            return rows if known_at is None else {}
+        received = datetime.fromisoformat(stamp)
+        if received.utcoffset() is None or (known_at is not None and received > known_at):
+            return {}
+        return {day: row for day, row in rows.items() if is_available(day, received, CST, CN_CURVE_RELEASE)}
+
+    current = visible_curve("cn")
+    history = visible_curve("history")
     data = dict(history)
     for day, curves in current.items():
         if day in history and curves != history[day]:
@@ -176,6 +211,10 @@ def retrospective(series):
 
 
 def registrations(prior, bundle, now):
+    if now.utcoffset() is None:
+        raise ValueError("信用登记时间须有时区")
+    now = now.astimezone(CST)
+    bundle = {d: values for d, values in bundle.items() if is_available(d, now, CST, CN_CURVE_RELEASE)}
     records = [dict(r) for r in prior]
     day = now.date().isoformat()
     known = {(r["id"], r["origin"]) for r in records}
@@ -218,7 +257,7 @@ def capture(root):
             if "values" in prior.get("sources", {}).get(k, {}):
                 sources[k] = prior["sources"][k]
         # Retained old management metrics preserve both their valuation date and prior receive time.
-        bundle = curve_bundle(sources)
+        bundle = curve_bundle(sources, timestamp)
         packet = {"schema": 1, "captured_at": timestamp.isoformat(timespec="seconds"), "sources": sources,
                   "failed": failed, "registrations": registrations(prior.get("registrations", []), bundle, timestamp)}
         report = evaluate(packet)
@@ -242,11 +281,21 @@ def evaluate(packet):
         if "values" in s and (not re.fullmatch(r"[0-9a-f]{64}", s["response_sha256"]) or
                               datetime.fromisoformat(s["received_at"]) > captured):
             raise ValueError("信用观察来源时间或摘要无效")
-    bundle = curve_bundle(sources)
-    if any(date.fromisoformat(d) > captured.date() for d in bundle):
-        raise ValueError("中债出现截止日后的估值")
+    for entry in packet["registrations"]:
+        registered = datetime.fromisoformat(entry["registered_at"])
+        if registered.utcoffset() is None or registered > captured or not is_available(
+            entry["origin"], registered, CST, CN_CURVE_RELEASE,
+        ):
+            raise ValueError("信用登记早于正式估值或晚于收件包")
+        if entry.get("settled_at"):
+            settled = datetime.fromisoformat(entry["settled_at"])
+            if settled.utcoffset() is None or not registered < settled <= captured or not is_available(
+                entry["observation"], settled, CST, CN_CURVE_RELEASE,
+            ):
+                raise ValueError("信用终值的登记、正式估值和收件顺序不符")
+    bundle = curve_bundle(sources, captured)
     last = max(bundle, default=None)
-    today = sources.get("cn", {}).get("values", {})
+    today = curve_bundle({"cn": sources.get("cn")}, captured)
     url = CURRENT if last in today else sources["history"]["url"]
     rows, tests = [], []
     for kind, label in (("bank", "商业银行普通债AAA"), ("notes", "中短期票据AAA")):

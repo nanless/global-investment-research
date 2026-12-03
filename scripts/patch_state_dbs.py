@@ -36,7 +36,7 @@ from urllib.parse import urlsplit
 if __package__:
     from .edition_index_contract import LAST_LEGACY_EDITION, synchronize_heading
     from . import review_evidence
-    from .gir_core.events import cutoff_time, event_record_error
+    from .gir_core.events import EVENT_STATES, cutoff_time, event_record_error, evidence_time, news_status, observed_surprise
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json, retain_inventory_evidence
     from .source_links import (
         POLICY_EVENT_AUDIT_START, is_https_source as _is_strict_https_url, is_policy_event_source, policy_extra_source_error,
@@ -46,7 +46,7 @@ if __package__:
 else:
     from edition_index_contract import LAST_LEGACY_EDITION, synchronize_heading
     import review_evidence
-    from gir_core.events import cutoff_time, event_record_error
+    from gir_core.events import EVENT_STATES, cutoff_time, event_record_error, evidence_time, news_status, observed_surprise
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json, retain_inventory_evidence
     from source_links import (
         POLICY_EVENT_AUDIT_START, is_https_source as _is_strict_https_url, is_policy_event_source, policy_extra_source_error,
@@ -1335,11 +1335,11 @@ def _append_event_records(calendar: dict[str, Any], additions: Any) -> int:
             continue
         prior = latest.get(key[0])
         receipt = cutoff_time(item["received_at"])
-        if receipt > cutoff or any(
-            item.get(field) and cutoff_time(item[field]) > cutoff
-            for field in ("available_at", "retrieved_at")
-        ):
+        if evidence_time(item) > cutoff:
             raise ValueError(f"事件 {key} 晚于当班截点")
+        if (item.get("source_kind") != "reporter" and news_status(item) in {"confirmed", "effective"}
+                and "actual" in item and "expectation" in item and observed_surprise(item) is None):
+            raise ValueError(f"事件 {key} 的公布值或预期值缺少一致的来源、时点、期间或单位")
         if ((prior and (key[1] != prior["revision"] + 1 or receipt < cutoff_time(prior["received_at"])))
                 or (not prior and key[1] != 1)):
             raise ValueError(f"事件 {key} 的版本或收件顺序不连续")
@@ -1632,6 +1632,12 @@ def _validate_policy_calendar(
                 errs.append(f"policy_calendar.json: duplicate policy_brief id {bid!r}.")
             else:
                 seen_bids.add(bid)
+            try:
+                known = evidence_time(b)
+                if known is not None and as_of is not None and known > as_of:
+                    errs.append(f"policy_calendar.json: policy_briefs[{idx}]({bid}) evidence is later than as_of_cst.")
+            except (TypeError, ValueError) as exc:
+                errs.append(f"policy_calendar.json: policy_briefs[{idx}]({bid}) invalid evidence clock: {exc}")
             for field in POLICY_CAL_REQUIRED_BRIEF_STR_FIELDS:
                 val = b.get(field)
                 if not isinstance(val, str) or not val.strip():
@@ -1699,6 +1705,14 @@ def _validate_policy_calendar(
                 errs.append(f"policy_calendar.json: duplicate event_id {eid!r}.")
             else:
                 seen_eids.add(eid)
+            try:
+                known = evidence_time(ev, schedule=True)
+                if known is not None and as_of is not None and known > as_of:
+                    errs.append(f"policy_calendar.json: events[{idx}]({eid}) evidence is later than as_of_cst.")
+            except (TypeError, ValueError) as exc:
+                errs.append(f"policy_calendar.json: events[{idx}]({eid}) invalid evidence clock: {exc}")
+            if ev.get("status") is not None and news_status(ev) not in EVENT_STATES:
+                errs.append(f"policy_calendar.json: events[{idx}]({eid}) invalid status.")
             for field in POLICY_CAL_REQUIRED_EVENT_STR_FIELDS:
                 val = ev.get(field)
                 if not isinstance(val, str) or not val.strip():

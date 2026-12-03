@@ -725,18 +725,23 @@ def parse_tencent_kline(raw_text: str, symbol_key: str | None = None) -> list[li
     CRITICAL COLUMN ORDER: Tencent raw row is [date, open, close, high, low, volume, ...].
     Reorders to [date, open, high, low, close, volume].
     """
+    return _tencent_kline_with_basis(raw_text, symbol_key)[0]
+
+
+def _tencent_kline_with_basis(raw_text: str, symbol_key: str | None) -> tuple[list[list[Any]], str | None]:
     payload = json.loads(raw_text)
     if not isinstance(payload, dict) or payload.get("code") not in (0, "0", None):
-        return []
+        return [], None
     data = payload.get("data")
     if not isinstance(data, dict) or not data:
-        return []
-    entry = data.get(symbol_key) if symbol_key and symbol_key in data else next(iter(data.values()))
+        return [], None
+    entry = data.get(symbol_key) if symbol_key is not None else next(iter(data.values()))
     if not isinstance(entry, dict):
-        return []
-    rows = entry.get("qfqday") or entry.get("day") or []
+        return [], None
+    adjusted = entry.get("qfqday")
+    rows = adjusted or entry.get("day") or []
     if not isinstance(rows, list):
-        return []
+        return [], None
     out: list[list[Any]] = []
     for row in rows:
         if not isinstance(row, list) or len(row) < 5:
@@ -748,7 +753,7 @@ def parse_tencent_kline(raw_text: str, symbol_key: str | None = None) -> list[li
         l = row[4]
         v = row[5] if len(row) > 5 else 0
         out.append([date_s, o, h, l, c, v])
-    return out
+    return out, ("qfq" if adjusted else "unadjusted") if out else None
 
 
 def parse_tencent_smartbox_us_suffix(raw_text: str, ticker: str) -> str | None:
@@ -1302,7 +1307,7 @@ def parse_eastmoney_cgb(raw_text: str, column_name: str) -> list[list[Any]]:
     return out
 
 
-def parse_csindex_perf(raw_text: str) -> list[list[Any]]:
+def parse_csindex_perf(raw_text: str, index_code: str | None = None) -> list[list[Any]]:
     """Parse CSIndex index-perf JSON response into OHLCV bars.
 
     Supports both full OHLCV indices (e.g. 932047) and close-only indices (e.g. 932006)
@@ -1313,6 +1318,8 @@ def parse_csindex_perf(raw_text: str) -> list[list[Any]]:
         return []
     rows = payload.get("data") or []
     if not isinstance(rows, list):
+        return []
+    if index_code is not None and any(not isinstance(row, dict) or str(row.get("indexCode")) != index_code for row in rows):
         return []
     out: list[list[Any]] = []
     for row in rows:
@@ -1579,6 +1586,7 @@ def build_series_record(
     *,
     provider: str,
     stale: bool = False,
+    price_adjustment: str | None = None,
 ) -> dict[str, Any]:
     """Assemble standardized series record for shard JSON."""
     has_volume = False if spec.force_no_volume else any((b[5] or 0) > 0 for b in bars)
@@ -1610,6 +1618,8 @@ def build_series_record(
         rec["category"] = spec.category
     if spec.dossier_key:
         rec["dossier_key"] = spec.dossier_key
+    if price_adjustment is not None:
+        rec["price_adjustment"] = price_adjustment
     return rec
 
 
@@ -1639,6 +1649,8 @@ def catalog_entry_from_series(rec: dict[str, Any], shard: str) -> dict[str, Any]
         entry["category"] = rec["category"]
     if rec.get("dossier_key"):
         entry["dossier_key"] = rec["dossier_key"]
+    if rec.get("price_adjustment"):
+        entry["price_adjustment"] = rec["price_adjustment"]
     return entry
 
 
@@ -1652,6 +1664,7 @@ def merge_with_stale_cache(
     bars_limit: int,
     through_date: date | None = None,
     cash_day_allowed: Callable[[str, str], bool] | None = None,
+    price_adjustment: str | None = None,
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     """Preserve prior candles when a live response fails, regresses or loses history."""
     cached_bars = []
@@ -1696,11 +1709,12 @@ def merge_with_stale_cache(
             error_reason = f"live response omits cached trading day {missing} within the reported history"
             fetched_bars = None
     if fetched_bars:
-        rec = build_series_record(spec, fetched_bars, provider=provider or "unknown", stale=False)
+        rec = build_series_record(spec, fetched_bars, provider=provider or "unknown", price_adjustment=price_adjustment)
         return rec, None
 
     if cached_bars:
-        rec = build_series_record(spec, cached_bars, provider=cached_provider, stale=True)
+        rec = build_series_record(spec, cached_bars, provider=cached_provider, stale=True,
+                                  price_adjustment=cached_entry.get("price_adjustment"))
         failure = {
             "id": spec.id,
             "code": spec.code,
@@ -1748,6 +1762,7 @@ class KlineFetcher:
         self._eastmoney_cgb_cache: str | None = None
         self._treasury_responses = {}
         self.treasury_attempts = {}
+        self.price_adjustments = {}
         self._batch_lock = threading.Lock()
         self._ft_index_lock = threading.Lock()
         self._cgb_lock = threading.Lock()
@@ -1949,7 +1964,7 @@ class KlineFetcher:
 
     # --- Individual provider callers ---
 
-    def _fetch_tencent_cn(self, sym: str) -> tuple[list[list[Any]], str]:
+    def _fetch_tencent_cn(self, sym: str) -> tuple[list[list[Any]], str, str | None]:
         urls = [
             (
                 "tencent_newfqkline",
@@ -1964,14 +1979,14 @@ class KlineFetcher:
         for prov, url in urls:
             try:
                 raw = self.http.request_text(url)
-                bars = parse_tencent_kline(raw, symbol_key=sym)
+                bars, basis = _tencent_kline_with_basis(raw, sym)
                 if bars:
-                    return bars, prov
+                    return bars, prov, basis
             except Exception as exc:
                 last_err = exc
         if last_err is not None:
             raise last_err
-        return [], "tencent_newfqkline"
+        return [], "tencent_newfqkline", None
 
     def _fetch_sina_cn(self, sym: str) -> tuple[list[list[Any]], str]:
         url = (
@@ -1981,7 +1996,7 @@ class KlineFetcher:
         raw = self.http.request_text(url, headers={"Referer": SINA_REFERER}, encoding="gbk")
         return parse_sina_cn_kline(raw), "sina_cn_kline"
 
-    def _fetch_tencent_hk(self, sym: str) -> tuple[list[list[Any]], str]:
+    def _fetch_tencent_hk(self, sym: str) -> tuple[list[list[Any]], str, str | None]:
         urls = [
             (
                 "tencent_hkfqkline",
@@ -1996,14 +2011,14 @@ class KlineFetcher:
         for prov, url in urls:
             try:
                 raw = self.http.request_text(url)
-                bars = parse_tencent_kline(raw, symbol_key=sym)
+                bars, basis = _tencent_kline_with_basis(raw, sym)
                 if bars:
-                    return bars, prov
+                    return bars, prov, basis
             except Exception as exc:
                 last_err = exc
         if last_err is not None:
             raise last_err
-        return [], "tencent_hkfqkline"
+        return [], "tencent_hkfqkline", None
 
     def _resolve_us_suffix(self, ticker: str) -> str | None:
         cached = self.us_cache.get(ticker)
@@ -2021,11 +2036,11 @@ class KlineFetcher:
             pass
         return None
 
-    def _fetch_tencent_us_raw(self, full_sym: str) -> list[list[Any]]:
+    def _fetch_tencent_us_raw(self, full_sym: str) -> tuple[list[list[Any]], str | None]:
         q_sym = urllib.parse.quote(full_sym, safe=".")
         url = f"https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get?param={q_sym},day,,,{self.bars_limit},qfq"
         raw = self.http.request_text(url)
-        return parse_tencent_kline(raw, symbol_key=full_sym)
+        return _tencent_kline_with_basis(raw, full_sym)
 
     def _fetch_sina_us(self, lower_sym: str) -> tuple[list[list[Any]], str]:
         q_sym = urllib.parse.quote(lower_sym, safe=".")
@@ -2054,12 +2069,18 @@ class KlineFetcher:
                 session_day=(lambda day: self.cash_day_allowed(market, day)) if market else None,
             )
 
+        def _cash_price(raw_bars, basis):
+            bars = _clean(raw_bars)
+            if bars:
+                self.price_adjustments[spec.id] = basis
+            return bars
+
         kind = spec.kind
 
         if kind in ("cn_index", "cn_equity"):
             try:
-                raw_bars, prov = self._fetch_tencent_cn(spec.provider_symbol)
-                bars = _clean(raw_bars)
+                raw_bars, prov, basis = self._fetch_tencent_cn(spec.provider_symbol)
+                bars = _cash_price(raw_bars, basis)
                 if bars:
                     return bars, prov, None
                 errors.append(f"{prov}:empty")
@@ -2067,7 +2088,7 @@ class KlineFetcher:
                 errors.append(f"tencent_cn:{type(exc).__name__}")
             try:
                 raw_bars, prov = self._fetch_sina_cn(spec.provider_symbol)
-                bars = _clean(raw_bars)
+                bars = _cash_price(raw_bars, "source_unspecified")
                 if bars:
                     return bars, prov, None
                 errors.append(f"{prov}:empty")
@@ -2077,15 +2098,15 @@ class KlineFetcher:
         elif kind == "bj_sina":
             try:
                 raw_bars, prov = self._fetch_sina_cn(spec.provider_symbol)
-                bars = _clean(raw_bars)
+                bars = _cash_price(raw_bars, "source_unspecified")
                 if bars:
                     return bars, prov, None
                 errors.append(f"{prov}:empty")
             except Exception as exc:
                 errors.append(f"sina_bj:{type(exc).__name__}")
             try:
-                raw_bars, prov = self._fetch_tencent_cn(spec.provider_symbol)
-                bars = _clean(raw_bars)
+                raw_bars, prov, basis = self._fetch_tencent_cn(spec.provider_symbol)
+                bars = _cash_price(raw_bars, basis)
                 if bars:
                     return bars, prov, None
                 errors.append(f"{prov}:empty")
@@ -2094,8 +2115,8 @@ class KlineFetcher:
 
         elif kind in ("hk_index", "hk_equity"):
             try:
-                raw_bars, prov = self._fetch_tencent_hk(spec.provider_symbol)
-                bars = _clean(raw_bars)
+                raw_bars, prov, basis = self._fetch_tencent_hk(spec.provider_symbol)
+                bars = _cash_price(raw_bars, basis)
                 if bars:
                     return bars, prov, None
                 errors.append(f"{prov}:empty")
@@ -2104,8 +2125,8 @@ class KlineFetcher:
 
         elif kind == "us_index":
             try:
-                raw_bars = self._fetch_tencent_us_raw(spec.provider_symbol)
-                bars = _clean(raw_bars)
+                raw_bars, basis = self._fetch_tencent_us_raw(spec.provider_symbol)
+                bars = _cash_price(raw_bars, basis)
                 if bars:
                     return bars, "tencent_usfqkline", None
                 errors.append("tencent_usfqkline:empty")
@@ -2114,7 +2135,7 @@ class KlineFetcher:
             if spec.fallback_symbol:
                 try:
                     raw_bars, prov = self._fetch_sina_us(spec.fallback_symbol)
-                    bars = _clean(raw_bars)
+                    bars = _cash_price(raw_bars, "source_unspecified")
                     if bars:
                         return bars, prov, None
                     errors.append(f"{prov}:empty")
@@ -2124,7 +2145,7 @@ class KlineFetcher:
         elif kind == "us_sina_only":
             try:
                 raw_bars, prov = self._fetch_sina_us(spec.provider_symbol)
-                bars = _clean(raw_bars)
+                bars = _cash_price(raw_bars, "source_unspecified")
                 if bars:
                     return bars, prov, None
                 errors.append(f"{prov}:empty")
@@ -2136,8 +2157,8 @@ class KlineFetcher:
             suf = self._resolve_us_suffix(ticker)
             if suf:
                 try:
-                    raw_bars = self._fetch_tencent_us_raw(f"us{ticker}.{suf}")
-                    bars = _clean(raw_bars)
+                    raw_bars, basis = self._fetch_tencent_us_raw(f"us{ticker}.{suf}")
+                    bars = _cash_price(raw_bars, basis)
                     if bars:
                         return bars, "tencent_usfqkline", None
                     errors.append(f"tencent_us({suf}):empty")
@@ -2146,7 +2167,7 @@ class KlineFetcher:
             # Fallback to Sina US daily K-line (no suffix required, handles BRK.B / new ETFs)
             try:
                 raw_bars, prov = self._fetch_sina_us(spec.fallback_symbol or ticker.lower())
-                bars = _clean(raw_bars)
+                bars = _cash_price(raw_bars, "source_unspecified")
                 if bars:
                     return bars, prov, None
                 errors.append(f"{prov}:empty")
@@ -2156,8 +2177,8 @@ class KlineFetcher:
             if not suf:
                 for cand_suf in US_ALLOWED_SUFFIXES:
                     try:
-                        raw_bars = self._fetch_tencent_us_raw(f"us{ticker}.{cand_suf}")
-                        bars = _clean(raw_bars)
+                        raw_bars, basis = self._fetch_tencent_us_raw(f"us{ticker}.{cand_suf}")
+                        bars = _cash_price(raw_bars, basis)
                         if len(bars) >= 2:
                             self.us_cache.set(ticker, cand_suf)
                             return bars, "tencent_usfqkline", None
@@ -2346,7 +2367,7 @@ class KlineFetcher:
                     url,
                     headers={"Referer": "https://www.csindex.com.cn/", "Accept": "application/json"},
                 )
-                bars = _clean(parse_csindex_perf(raw))
+                bars = _clean(parse_csindex_perf(raw, spec.provider_symbol))
                 if bars:
                     return bars, "csindex_perf", None
                 errors.append("csindex_perf:empty")
@@ -2529,7 +2550,7 @@ def run_fetch(
             continue
         rec, failure = merge_with_stale_cache(
             sp, bars, prov, err, cached, bars_limit=bars_limit, through_date=market_data_date,
-            cash_day_allowed=cash_day_allowed,
+            cash_day_allowed=cash_day_allowed, price_adjustment=fetcher.price_adjustments.get(sp.id),
         )
         if attempts := fetcher.treasury_attempts.get(sp.id):
             if rec is not None:

@@ -1,0 +1,259 @@
+import hashlib
+import json
+from datetime import datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from scripts.models_v2 import channel_scorer_v2
+from scripts.models_v2.channel_scorer_v2 import evaluate_all_12_channels
+from scripts.models_v2.fixed_income_factor_graph import extract_fixed_income_signals
+from scripts.models_v2.fixed_income_factor_graph import load_non_equity_products_at
+from scripts.models_v2.fixed_income_valuation import evaluate_fixed_income_panoramic
+from scripts.gir_core.cas import read_cas_json
+from scripts.non_equity_products import DIR, FX_URL
+from scripts.site_builder.global_all_asset_panel import render_channel_live_score_banner
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def fund_row(code, close, day):
+    exchange, suffix = ("sz", "SZ") if code.startswith("1") else ("sh", "SS")
+    received = f"{day}T15:15:00+08:00"
+    noon = int(datetime.fromisoformat(f"{day}T12:00:00+08:00").timestamp())
+    return {
+        "code": code, "day": day, "channel": "境内场内", "currency": "CNY",
+        "close": close, "quality": "双渠道收盘相符", "tradable": True,
+        "quote_received_at": received,
+        "price_sources": [
+            {"url": f"https://qt.gtimg.cn/q={exchange}{code}", "response_sha256": "a" * 64,
+             "received_at": f"{day}T15:10:00+08:00"},
+            {"url": (f"https://query1.finance.yahoo.com/v8/finance/chart/{code}.{suffix}"
+                     f"?interval=1d&period1={noon - 43200}&period2={noon + 43200}"),
+             "response_sha256": "b" * 64, "received_at": f"{day}T15:11:00+08:00"},
+        ],
+        "nav": 1.0, "last_nav_date": day,
+        "nav_sources": [{"url": f"https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode={code}",
+                         "observation_date": day, "received_at": f"{day}T18:00:00+08:00", "response_sha256": "c" * 64}],
+    }
+
+
+class ChannelEvidenceGatesTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.fixed_income = evaluate_fixed_income_panoramic(ROOT, include_backtest=False)
+
+    def score(self, *, profile=None, inventory=None, fixed_income=None):
+        return evaluate_all_12_channels(ROOT, fi_result=fixed_income or self.fixed_income,
+                                        user_profile=profile, etf_inventory_override=inventory)
+
+    def test_late_product_packet_does_not_overwrite_last_receipt(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            folder = root / DIR
+            folder.mkdir(parents=True)
+
+            def store(stamp, bid, received):
+                name = f"observations-20261202T{stamp.replace(':', '')}500000.json"
+                data = {
+                    "schema": 1, "as_of": "2026-12-02", "captured_at": f"2026-12-02T{stamp}+08:00",
+                    "feeds": {"fx": {"url": FX_URL, "raw_sha256": "d" * 64, "received_at": received,
+                                     "data": {"bid": bid, "ask": bid + 0.01,
+                                              "stamp": "2026-12-02T18:20:00+08:00"}}},
+                }
+                raw = json.dumps(data).encode()
+                (folder / name).write_bytes(raw)
+                return {"file": name, "sha256": hashlib.sha256(raw).hexdigest()}
+
+            store("18:25:00", 6.65, "2026-12-02T18:22:00+08:00")
+            latest = store("18:33:00", 7.0, "2026-12-02T18:40:00+08:00")
+            (folder / "latest.json").write_text(json.dumps(latest))
+            prior = load_non_equity_products_at(root, "2026-12-02T18:33:00.499999+08:00")
+            self.assertEqual(prior["feeds"]["fx"]["data"]["bid"], 6.65)
+            current = load_non_equity_products_at(root, "2026-12-02T18:33:00.500000+08:00")
+            self.assertNotIn("fx", current["feeds"])
+            (folder / latest["file"]).write_text("{}")
+            recovered = load_non_equity_products_at(root, "2026-12-02T18:34:00+08:00")
+            self.assertEqual(recovered["feeds"]["fx"]["data"]["bid"], 6.65)
+
+    def test_verified_fund_comparison_before_threshold_and_trade_checks(self):
+        day = self.fixed_income["as_of_date"]
+        for channel, code in (("qdii_mrf", "513800"),):
+            for close, changes, trading_open, accepted, blocked in (
+                (1.02, {}, True, True, None),
+                (1.02004, {}, True, False, "avoid_high_premium"),
+                (0.5, {}, True, False, "review_trading"),
+                (1.0, {"suspended": True}, True, False, "pending_nav"),
+                (1.0, {}, False, False, "review_trading"),
+                (1.0, {"quote_received_at": f"{day}T23:59:00+08:00"}, True, False, "pending_nav"),
+                (1.0, {"premium_observation": {}, "nav": 1.0, "last_nav_date": "2026-11-20"}, True, False, "pending_nav"),
+            ):
+                with self.subTest(code=code, close=close, changes=changes):
+                    row = {**fund_row(code, close, day), **changes}
+                    states = {"secondary_trading": {"open_verified": trading_open},
+                              "primary_creation_redemption": {"status": "enabled"}}
+                    with patch.object(channel_scorer_v2.fund_execution_status, "resolve", return_value=states):
+                        result = self.score(inventory={code: row})["channels"][channel]
+                    self.assertEqual(any(p["code"] == code for p in result["recommended_products"]), accepted)
+                    if blocked:
+                        product = next(p for p in result["blocked_products"] if p["code"] == code)
+                        self.assertEqual(product["status"], blocked)
+        code = "159980"
+        result = self.score(inventory={code: fund_row(code, 1.02, day)})["channels"]["commodity_etfs"]
+        product = next(p for p in result["blocked_products"] if p["code"] == code)
+        self.assertEqual(product["status"], "pending_nav")
+        self.assertIsNone(product["premium_pct"])
+
+    def test_tax_savings_cross_a_bracket_and_zero_years_have_no_result(self):
+        actual = self.score(profile={"annual_taxable_income_rmb": 150000, "marginal_tax_pct": 20})
+        pension = actual["channels"]["tax_advantaged_accounts"]
+        eet = pension["actuarial_metrics"]["eet_result"]
+        self.assertEqual(eet["annual_tax_saved_rmb"], 1800.0)
+        self.assertEqual(eet["tax_basis"], "annual_comprehensive_income")
+        self.assertNotIn("annual_taxable_income_rmb", actual["user_profile"])
+        self.assertEqual(pension["recommended_products"], [])
+        zero = self.score(profile={"years_to_retire": 0})["channels"]["tax_advantaged_accounts"]
+        self.assertIsNone(zero["score"])
+        self.assertIsNone(zero["actuarial_metrics"]["eet_result"]["annual_tax_saved_rmb"])
+        self.assertIsNone(zero["actuarial_metrics"]["eet_result"]["effective_after_tax_cagr_pct"])
+        for invalid in ({"marginal_tax_pct": 100}, {"years_to_retire": -1}, {"years_to_retire": 3.5}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.score(profile=invalid)
+
+    def test_missing_data_and_assumptions_are_visible_in_channel_outputs(self):
+        result = self.score(profile={"horizon_years": 7.5, "fund_hold_days": 60})
+        channels = result["channels"]
+        html = render_channel_live_score_banner("reverse_repo", {"global_all_assets": {"channel_scores_12": result}})
+        self.assertIn("511360 折溢价待核", html)
+        self.assertNotIn("+0.00%", html)
+        self.assertTrue(channels["savings_insurance"]["hard_locked"])
+        self.assertEqual(channels["savings_insurance"]["recommended_products"], [])
+        self.assertIsNone(channels["bonds"]["actuarial_metrics"]["mortgage_prepay_hurdle"])
+        funds = channels["funds_wm"]["actuarial_metrics"]
+        self.assertIsNone(funds["wmp_break_par_pct"])
+        self.assertIsNone(funds["recommended_share_class"])
+        self.assertEqual(funds["ac_breakeven_index_bond_1fold"]["illustrative_lower_fee_class"], "A")
+        self.assertEqual(funds["ac_breakeven_active_equity_1fold"]["illustrative_lower_fee_class"], "C")
+
+    def test_fund_share_scenarios_are_not_fund_fee_schedules(self):
+        for hold_days, bond, equity in ((30, "C", "C"), (60, "A", "C"), (182, "A", "A"), (366, None, None)):
+            with self.subTest(hold_days=hold_days):
+                channel = self.score(profile={"fund_hold_days": hold_days})["channels"]["funds_wm"]
+                metrics = channel["actuarial_metrics"]
+                self.assertIsNone(metrics["recommended_share_class"])
+                self.assertEqual(channel["recommended_products"], [])
+                self.assertEqual(metrics["ac_breakeven_index_bond_1fold"]["illustrative_lower_fee_class"], bond)
+                self.assertEqual(metrics["ac_breakeven_active_equity_1fold"]["illustrative_lower_fee_class"], equity)
+
+    def test_fund_inputs_respect_cutoff_and_prose_is_not_verified_wmp(self):
+        import scripts.models_v2.etf_inventory_helper as inventory
+
+        real_state = json.loads((ROOT / "equity/state/market_state.json").read_bytes())
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            market_file = root / "equity/state/market_state.json"
+            market_file.parent.mkdir(parents=True)
+            real_state["rates_bonds_core"]["wmp_observation"] = {
+                "break_par_pct": 99.0, "weekly_outflow_100m": 100000.0,
+                "observed_at": "2020-01-01T00:00:00+08:00", "received_at": "2020-01-02T00:00:00+08:00",
+                "source": "https://example.com/wmp", "source_sha256": "0" * 64,
+            }
+            market_file.write_text(json.dumps(real_state))
+            with patch.object(inventory, "load_enriched_etf_inventory", return_value={}) as load:
+                result = extract_fixed_income_signals(root, rates_obs={}, credit_pkt={})
+            args = load.call_args.kwargs
+            self.assertEqual(args["cutoff"].isoformat(), real_state["as_of_cst"])
+            self.assertIsNone(result["macro_snapshot"]["wmp_break_par_pct"])
+            self.assertIsNone(result["macro_snapshot"]["wmp_weekly_outflow_100m"])
+
+    def test_late_gold_cannot_rewrite_fixed_income_curves(self):
+        gold = json.loads((ROOT / "gold/data_snapshot.json").read_bytes())
+        baseline = extract_fixed_income_signals(ROOT, gold_snapshot_override=gold)
+        cutoff = datetime.fromisoformat(baseline["input_cutoff_cst"])
+        delayed = {**gold, "as_of_short": (cutoff + timedelta(hours=1)).strftime("%Y-%m-%d %H:%M"),
+                   "us2y_pct": 9.0, "hy_oas_bp": 999.0}
+        result = extract_fixed_income_signals(ROOT, gold_snapshot_override=delayed)
+        self.assertEqual(baseline["curve_anchor_sources"]["us_2Y"]["basis"], "snapshot_anchor")
+        self.assertNotEqual(result["curve_anchor_sources"]["us_2Y"]["basis"], "snapshot_anchor")
+        self.assertNotEqual(result["macro_snapshot"]["us2y_pct"], 9.0)
+        self.assertNotEqual(result["macro_snapshot"]["hy_oas_bp"], 999.0)
+        self.assertTrue(result["gold_locked"])
+        read_text = Path.read_text
+
+        def overridden_snapshot(path, *args, **kwargs):
+            return json.dumps(delayed) if path == ROOT / "gold/data_snapshot.json" else read_text(path, *args, **kwargs)
+
+        with patch.object(Path, "read_text", overridden_snapshot):
+            full = evaluate_fixed_income_panoramic(ROOT, include_backtest=False)
+        self.assertEqual(full["factor_graph"]["macro_snapshot"]["us2y_pct"], result["macro_snapshot"]["us2y_pct"])
+        self.assertTrue(full["gold_locked"])
+
+    def test_commodity_roll_uses_exchange_open_interest_and_ignores_late_and_corrupt_cas(self):
+        cutoff = "2026-12-02T18:33:00+08:00"
+        day = datetime.fromisoformat(cutoff).date()
+        folder = Path("equity/state/non_equity_commodities")
+        pointer = json.loads((ROOT / folder / "latest.json").read_bytes())
+        payload = read_cas_json(ROOT / folder, pointer["sha256"])
+        exchange_day = next(row for row in payload["shfe"] if row["date"] == day.isoformat())
+        original = next(row for row in exchange_day["products"]["ag"] if row[0] == "2702")
+        self.assertEqual(original[2:], [290812, 1284918])
+        evaluate = channel_scorer_v2._evaluate_live_commodities_from_state
+        result = evaluate(ROOT, day, cutoff)
+        self.assertEqual(result["ag"]["front_open_interest"], 290812)
+        self.assertEqual(result["ag"]["front_contract"], "2702")
+        self.assertEqual(result["ag"]["momentum_input"]["basis"], "continuous_futures_proxy")
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / folder).mkdir(parents=True)
+
+            def seal(packet):
+                data = json.dumps(packet, separators=(",", ":"), ensure_ascii=False).encode()
+                digest = hashlib.sha256(data).hexdigest()
+                (root / folder / f"{digest}.json").write_bytes(data)
+                return {"sha256": digest, "captured_at": packet["captured_at"]}
+
+            first = seal(payload)
+            active = root / folder / "latest.json"
+            active.write_text(json.dumps(first))
+            original_scores = evaluate(root, day, cutoff)
+            missing_today_curve = seal({**payload, "shfe": [row for row in payload["shfe"] if row["date"] != day.isoformat()]})
+            active.write_text(json.dumps(missing_today_curve))
+            proxy = evaluate(root, day, cutoff)["ag"]["momentum_input"]
+            self.assertEqual(proxy["observed_on"], "2026-12-01")
+            late = seal({**payload, "captured_at": "2026-12-03T12:00:00+08:00", "shfe": []})
+            active.write_text(json.dumps(late))
+            (root / folder / f"{missing_today_curve['sha256']}.json").unlink()
+            self.assertEqual(evaluate(root, day, cutoff), original_scores)
+            active.write_text(json.dumps(first))
+            (root / folder / f"{first['sha256']}.json").write_text(json.dumps({**payload, "shfe": []}))
+            self.assertEqual(evaluate(root, day, cutoff), {})
+
+    def test_stale_catalogue_and_shifted_sovereign_rates_stay_scenarios(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            state = root / "equity/state"
+            state.mkdir(parents=True)
+            (state / "multi_asset_channels.json").write_text(json.dumps({
+                "edition_id": self.fixed_income["edition_id"], "as_of_date": "2018-04-03",
+                "channels": [{"products": [{"code": "股份城商大额", "name": "三年3年期", "metric": "99%"}]}],
+            }))
+            result = evaluate_all_12_channels(root, fi_result=self.fixed_income)["channels"]["large_cds"]
+            self.assertIsNone(result["score"])
+            self.assertIsNone(result["actuarial_metrics"]["auto_routed_tenor"])
+            self.assertEqual(result["actuarial_metrics"]["rate_inputs"]["cd_3y_top_pct"]["kind"], "assumption")
+            self.assertNotIn("99.00%", result["summary_zh"])
+
+        valuation = self.fixed_income["layer1_sovereign_curves"]
+        changed = {**self.fixed_income, "layer1_sovereign_curves": {**valuation, "curve_input_evidence": {
+            **valuation["curve_input_evidence"], "rows": [
+                {**row, "basis": "model_shifted"} if row["series"] in ("cn_1Y", "us_1Y") else row
+                for row in valuation["curve_input_evidence"]["rows"]
+            ],
+        }}}
+        fx = self.score(fixed_income=changed)["channels"]["fx_deposits_wm"]
+        metrics = fx["actuarial_metrics"]
+        self.assertIsNone(fx["score"])
+        self.assertIsNone(metrics["breakeven_exit_bank_bid_fx_vs_cn1y_sovereign"])
+        self.assertIsNone(metrics["pure_cip_forward_1y_fx"])

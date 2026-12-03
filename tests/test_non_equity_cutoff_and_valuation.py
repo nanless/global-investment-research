@@ -1,0 +1,169 @@
+from copy import deepcopy
+from datetime import date, datetime
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from scripts import non_equity_credit as credit, non_equity_rates as rates
+from scripts.models_v2 import commodity_factor_graph, commodity_state_engine, commodity_valuation, fixed_income_valuation, scoring
+from scripts.providers.eia_fallback import stitch_benchmark_ohlcv
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class NonEquityCutoffTests(unittest.TestCase):
+    def test_late_active_shard_does_not_override_any_fixed_income_history(self):
+        fixed = fixed_income_valuation
+        baseline = fixed.evaluate_fixed_income_panoramic(ROOT)
+        plain = Path.read_bytes
+
+        def append_late(path):
+            raw = plain(path)
+            if path.parent != ROOT / "equity/state/klines" or path.name not in fixed.KLINE_SHARDS:
+                return raw
+            body = json.loads(raw)
+            body["generated_at_cst"] = "2026-12-03T18:33:00+08:00"
+            for item in body["series"].values():
+                item["bars"].append(["2026-12-03", 888, 888, 888, 888, 0])
+            return json.dumps(body).encode()
+
+        with patch.object(Path, "read_bytes", append_late):
+            revised = fixed.evaluate_fixed_income_panoramic(ROOT)
+        self.assertEqual(revised["kline_input_evidence"], baseline["kline_input_evidence"])
+        self.assertEqual(set(revised["kline_input_evidence"]), set(fixed.KLINE_SHARDS))
+        for layer in ("layer3_etf_universe", "layer4_cb_reit_repo", "layer5_pit_backtest"):
+            self.assertEqual(revised[layer], baseline[layer])
+
+    def test_fixed_income_history_waits_for_the_local_listing_close(self):
+        inputs = {
+            "core.json": ("idx_sh000832", "A 股"),
+            "etfs_onshore.json": ("etf_511090", "境内场内"),
+            "etfs_offshore.json": ("etf_SGOV", "离岸美股"),
+            "etfs_crossborder.json": ("etf_IB01", "爱尔兰UCITS"),
+        }
+        rows = [[d, 10, 10, 10, 10, 0] for d in ("2026-12-01", "2026-12-02")]
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            folder = root / "equity/state/klines"
+            folder.mkdir(parents=True)
+            for filename, (key, listing) in inputs.items():
+                (folder / filename).write_text(json.dumps({"generated_at_cst": "2026-12-02T11:00:00+08:00",
+                                                         "series": {key: {"group": listing, "bars": rows}}}))
+            result, _, _ = fixed_income_valuation._load_kline_shards(root, "2026-12-02T11:30:00+08:00")
+            self.assertEqual({key: bars[-1][0] for key, bars in result.items()},
+                             {key: "2026-12-01" for key, _ in inputs.values()})
+            result, _, evidence = fixed_income_valuation._load_kline_shards(root, "2026-12-02T10:59:59+08:00")
+            self.assertEqual(result, {})
+            self.assertTrue(all(doc["status"] == "unavailable" for doc in evidence.values()))
+
+    def test_normal_curve_drops_late_receipts_and_requires_nine_matched_tenors(self):
+        fixed = fixed_income_valuation
+        actual = fixed.evaluate_fixed_income_panoramic(ROOT, include_backtest=False)["layer1_sovereign_curves"]
+        cutoff = actual["curve_input_evidence"]["cutoff_cst"]
+        data = rates.settlement_observations(ROOT, known_at=cutoff, include_curve_receipts=True)
+        changed = deepcopy(data)
+        changed["series"]["us_7Y"]["2026-12-02"] = 7.0
+        changed["curve_receipts"]["us_7Y"]["2026-12-02"] = {
+            "received_at": "2026-12-03T07:00:00+08:00",
+        }
+        changed["series"]["cn_2Y"].clear()
+        with patch.object(rates, "settlement_observations", return_value=changed) as reader:
+            result = fixed.evaluate_fixed_income_panoramic(ROOT, include_backtest=False)
+        reader.assert_called_once_with(ROOT, known_at=cutoff, include_curve_receipts=True)
+        curves = result["layer1_sovereign_curves"]
+        self.assertEqual(curves["us_curve"]["live_yields_pct"], actual["us_curve"]["live_yields_pct"])
+        self.assertEqual(curves["us_curve"]["nss_rmse_bp"], actual["us_curve"]["nss_rmse_bp"])
+        self.assertIsNone(curves["cn_curve"]["as_of"])
+        self.assertFalse(curves["cn_curve"]["single_date_matched"])
+
+    def test_mainland_credit_slots_open_at_the_official_release(self):
+        data = credit.read_packet(ROOT / credit.DIR)
+        day = "2026-12-02"
+        before = datetime.fromisoformat(day + "T17:29:59.999999+08:00")
+        official = datetime.fromisoformat(day + "T17:30:00+08:00")
+        source = deepcopy(data["sources"])
+        for key in ("cn", "history"):
+            source[key]["received_at"] = before.isoformat()
+        self.assertNotIn(day, credit.curve_bundle(source, before))
+        self.assertEqual(credit.registrations([], credit.curve_bundle(data["sources"]), before), [])
+        for key in ("cn", "history"):
+            source[key]["received_at"] = official.isoformat()
+        self.assertEqual(len(credit.registrations([], credit.curve_bundle(source, official), official)), 15)
+
+    def test_opposed_direction_moves_only_the_named_benchmark(self):
+        def result(target, direction, headline):
+            brief = {"status": "effective", "source_kind": "authority", "date_cst": "2026-12-02",
+                     "category": "geopolitics_energy", "headline": headline,
+                     "exposures": [{"instrument_id": target, "direction": direction, "horizon_sessions": 5}]}
+            with patch.object(commodity_state_engine, "policy_news", return_value=[brief]):
+                packet = commodity_valuation.evaluate_commodities_panoramic(ROOT, include_backtest=False)
+            return {r["id"]: r for r in packet["benchmarks"]}
+
+        for target in ("cmd_OIL", "cmd_HG", "cmd_CU0"):
+            with self.subTest(target=target):
+                up = result(target, "up", "OPEC减少产量，海运中断，制裁扩大")
+                down = result(target, "down", "OPEC恢复产量，海运恢复，制裁解除")
+                self.assertGreater(up[target]["valuation"]["adjusted_mispricing_pct"],
+                                   down[target]["valuation"]["adjusted_mispricing_pct"])
+                self.assertGreater(up[target]["cones"]["5d"]["factor_adjusted"]["median_pct"],
+                                   down[target]["cones"]["5d"]["factor_adjusted"]["median_pct"])
+                self.assertEqual(up["cmd_CL"], down["cmd_CL"])
+                self.assertIsNone(up["cmd_OIL"]["extra_metrics"]["brent_m1_m2_spread_usd"])
+                self.assertEqual(up["cmd_OIL"]["selected_price_input"]["basis"], "archive")
+                self.assertEqual(up["cmd_OIL"]["as_of"], "2026-12-01")
+
+    def test_factor_increase_keeps_negative_legacy_exposure(self):
+        target = "cmd_HG"
+        driver = "GEOPOLITICAL_WAR_TAIL"
+        weights = commodity_factor_graph.get_target_betas("benchmark", target)
+        results = commodity_factor_graph.propagate_commodity_impulses({driver: 0.65}, weights, target_id=target)
+        self.assertLess(results["total_val_adj_pct"], 0.0)
+        self.assertLess(results["drift_5d_pct"], 0.0)
+
+    def test_repo_observation_is_not_floored_and_missing_stays_missing(self):
+        repo = fixed_income_valuation.repo_calendar_expected_rate
+        day = date(2026, 12, 3)
+        realized = repo(day, gc001_live_pct=1.0)["as_of"]
+        self.assertEqual(realized["expected_gc001_pct"], 1.0)
+        self.assertEqual(realized["net_rmb_per_100k"], 7.22)
+        self.assertEqual(realized["modeled_gc001_pct"], 1.48)
+        missing = repo(day)["as_of"]
+        self.assertIsNone(missing["net_rmb_per_100k"])
+        self.assertIsNone(missing["net_annualized_pct"])
+
+    def test_normal_model_consumes_dated_lianrui_cashflows_and_abstains_on_missing_etf_quotes(self):
+        data = fixed_income_valuation.evaluate_fixed_income_panoramic(ROOT, include_backtest=False)
+        sample = data["layer4_cb_reit_repo"]["cb_benchmark"]["live_118064_non_call_sample"]
+        terms = sample["terms"]
+        self.assertEqual(terms["maturity"], "2032-01-07")
+        self.assertEqual(terms["redemption_including_last_coupon"], 110.0)
+        self.assertEqual(terms["counting_resumes_on"], "2027-02-25")
+        self.assertEqual([r["amount"] for r in terms["coupon_cashflows"]], [0.10, 0.30, 0.60, 1.00, 1.50])
+        self.assertTrue(sample["model_v2"]["no_call_pledge_active"])
+        for code in ("511360", "511880", "511990", "USFR"):
+            etf = data["layer3_etf_universe"]["etfs"][code]
+            self.assertIsNone(etf["premium_pct"])
+            self.assertIsNone(etf["expected_return_20d_pct"])
+            self.assertIn("待核折溢价", etf["action_status_zh"])
+
+    def test_price_models_never_bridge_a_nonpositive_futures_observation(self):
+        breaks = []
+        bars = stitch_benchmark_ohlcv([("2020-04-17", 18.27), ("2020-04-20", -37.63), ("2020-04-21", 10.01)],
+                                     [], nonpositive_breaks=breaks)
+        self.assertEqual(breaks, ["2020-04-20"])
+        self.assertEqual([r[0] for r in bars], ["2020-04-21"])
+        self.assertEqual(len(stitch_benchmark_ohlcv([("2020-04-20", -37.63)], [], allow_nonpositive=True)), 1)
+
+    def test_backtest_charges_exit_cost_and_discloses_instrument_boundary(self):
+        charged = scoring.net_economic_pnl([1.0], [0.0], cost_bps=20.0,
+                                          mark_to_market_turnover=True, liquidate_at_end=True)
+        self.assertEqual(charged["cumulative_return_pct"], -0.4)
+        packet = commodity_valuation.evaluate_commodities_panoramic(ROOT)
+        assets = {row["id"]: row for row in packet["causal_backtest"]["horizon_5d"]["targets"]}
+        self.assertEqual(assets["cmd_OIL"]["economic_basis"], "no_contract_roll_ledger")
+        self.assertIsNone(assets["cmd_OIL"]["net_economic_pnl"])
+        self.assertEqual(assets["cmd_XAU"]["economic_basis"], "next_observation_close_scenario")
+        self.assertNotEqual(packet["backtest_model_basis"], packet["live_interval_model_basis"])

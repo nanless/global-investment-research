@@ -131,7 +131,9 @@ def report(root, *, verify=True):
             for item in packet["outcomes"]:
                 row = base["rows"][item["row"]]
                 if "news_trial" in row and item["status"] == "已结算":
-                    replay = trials.settle_one(base, row, prices, trials.old.stamp(packet["settled_at"]), packet["calendar_rules"])
+                    stable = packet.get("evidence_version") == trials.EVIDENCE_VERSION
+                    known = packet["price_cutoff"] if stable else packet["settled_at"]
+                    replay = trials.settle_one(base, row, prices, trials.old.stamp(known), packet["calendar_rules"], stable=stable)
                     if not replay or replay["outcome"] != item["outcome"]:
                         raise ValueError("附加试验与原预测结算不一致")
                     item["news_trial_execution_return"] = replay["news_trial_execution_return"]

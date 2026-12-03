@@ -824,6 +824,17 @@ class Notifier:
         if self.config.quiet_enabled and not bypass and is_in_quiet_hours(now_cst, self.config.quiet_start, self.config.quiet_end):
             return DeliveryResult(provider, "suppressed_quiet", 0, 0)
 
+        if msg.dedupe_key and not self.dry_run:
+            # The cooldown key is independent of the message body and its number of chunks.
+            bucket = hashlib.sha256(f"{provider}:{msg.dedupe_key}".encode()).hexdigest()[:2]
+            lock_path = self.config.dedupe_path.with_suffix(f".delivery-{bucket}.lock")
+            lock_path.parent.mkdir(parents=True, exist_ok=True)
+            with lock_path.open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                return self._deliver_checked(provider, pcfg, msg, now_cst, sev)
+        return self._deliver_checked(provider, pcfg, msg, now_cst, sev)
+
+    def _deliver_checked(self, provider, pcfg, msg, now_cst, sev):
         if msg.dedupe_key:
             if self._check_and_update_dedupe(provider, msg.dedupe_key, sev, commit=False):
                 return DeliveryResult(provider, "suppressed_dedupe", 0, 0)

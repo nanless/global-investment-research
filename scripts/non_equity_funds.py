@@ -56,6 +56,9 @@ ISHARES = {
     "IB01": "uk/individual/en/products/307243/ishares-treasury-bond-0-1yr-ucits-etf-ib01",
     "IGLN": "uk/individual/en/products/258441/ishares-physical-gold-etc-fund",
 }
+VANGUARD_PROFILE = "https://investor.vanguard.com/investment-products/etfs/profile/"
+SATELLITE_VANGUARD_NAV = frozenset({"VWO", "VGK", "VXUS", "VT"})
+VANGUARD_NAV_CODES = SATELLITE_VANGUARD_NAV | {"VBIL", "BND", "VTIP"}
 CLASS_NAMES = {
     "cash_mmf": "现金类",
     "fixed_income": "债券",
@@ -491,27 +494,9 @@ def fund_nav(code, venue, goal, start, receipts):
             return {"series": nav, "metrics": fields}
 
         receipts.append(attempt("贝莱德份额资料", url, issuer))
-    elif code in {"VBIL", "BND", "VTIP"}:
-        url = (
-            "https://investor.vanguard.com/investment-products/etfs/profile/"
-            + code.lower()
-        )
-
-        def vanguard(raw):
-            content = unescape(raw.decode())
-            tag = re.search(r"data-vgn-funds-profile='(.*?)'", content, re.S)
-            record = json.JSONDecoder().raw_decode(content[tag.start(1) :])[0]
-            data = record["overview"]
-            if record["dashboard"]["ticker"] != code:
-                raise ValueError("发行人证券简称不符")
-            return [
-                [
-                    series_date(data["navPriceAsOfDate"]),
-                    positive(data["navPrice"].lstrip("$")),
-                ]
-            ]
-
-        receipts.append(attempt("先锋基金官方净值", url, vanguard))
+    elif code in VANGUARD_NAV_CODES:
+        receipts.append(attempt("先锋基金官方净值", VANGUARD_PROFILE + code.lower(),
+                                lambda raw: vanguard_nav(raw, code)))
     elif code in {"GLD", "GLDM", "XLRE"}:
         url = market_observations.SSGA + code.lower() + ".xlsx"
         receipts.append(
@@ -531,6 +516,24 @@ def fund_nav(code, venue, goal, start, receipts):
                 commodities.GLD_HOME,
             )
         )
+
+
+def vanguard_nav(raw, code):
+    """Read the issuer's dated unit NAV alongside its US ticker from the same data object."""
+    content = unescape(raw.decode())
+    tag = re.search(r"data-vgn-funds-profile='(.*?)'", content, re.S)
+    if tag is None:
+        raise ValueError("发行人页面缺少基金净值数据")
+    record = json.JSONDecoder().raw_decode(content[tag.start(1):])[0]
+    overview = record["overview"]
+    amount = overview["navPrice"]
+    if record["dashboard"]["ticker"] != code or not isinstance(amount, str) or not amount.startswith("$"):
+        raise ValueError("发行人证券简称或美元净值口径不符")
+    observed = series_date(overview["navPriceAsOfDate"])
+    value = positive(amount[1:].replace(",", ""))
+    return {"series": [[observed, value]],
+            "nav_identity": {"code": code, "currency": "USD", "observation_date": observed,
+                             "field": "navPrice", "value": value}}
 
 
 def attempt(label, url, parse, referer=None, body=None):
@@ -613,6 +616,21 @@ def sina_days(raw, start, goal):
     ]
 
 
+def ft_fund_price_request(code):
+    """Construct the exact product-specific FT history POST body used for the receipt."""
+    return json.dumps({
+        "days": 28,
+        "dataNormalized": False,
+        "dataPeriod": "Day",
+        "dataInterval": 1,
+        "realtime": False,
+        "yFormat": "0.###",
+        "timeServiceFormat": "JSON",
+        "returnDateType": "ISO8601",
+        "elements": [{"Label": code, "Type": "price", "Symbol": FT_UCITS_XID_MAP[code]}],
+    }).encode()
+
+
 def collect(item, cutoff, rules):
     code = item["code"]
     venue, ccy, zone = VENUES[item["channel"]]
@@ -645,32 +663,26 @@ def collect(item, cutoff, rules):
     price = attempt("雅虎财经当地有成交日线", url, primary)
     if venue == "uk-stock":
         url = "https://markets.ft.com/data/chartapi/series"
-        body = json.dumps(
-            {
-                "days": 28,
-                "dataNormalized": False,
-                "dataPeriod": "Day",
-                "dataInterval": 1,
-                "realtime": False,
-                "yFormat": "0.###",
-                "timeServiceFormat": "JSON",
-                "returnDateType": "ISO8601",
-                "elements": [
-                    {"Label": code, "Type": "price", "Symbol": FT_UCITS_XID_MAP[code]}
-                ],
-            }
-        ).encode()
-        alt = attempt(
-            "金融时报伦敦日线",
-            url,
-            lambda raw: [
-                [r[0], r[4]]
-                for r in parse_ft_batch_series(raw.decode())[code]
-                if r[0] <= goal
-            ],
-            "https://markets.ft.com/",
-            body,
-        )
+        body = ft_fund_price_request(code)
+
+        def ft_prices(raw):
+            text = raw.decode()
+            entries = json.loads(text)["Elements"]
+            xid = FT_UCITS_XID_MAP[code]
+            if len(entries) != 1 or not isinstance(entries[0], dict):
+                raise ValueError("金融时报响应未唯一识别请求的伦敦柜台")
+            element = entries[0]
+            if (element.get("Label"), element.get("Symbol"), element.get("ExchangeId"), element.get("Currency")) != (code, xid, "LSE", ccy):
+                raise ValueError("金融时报响应的柜台标识、交易所或币种不符")
+            by_label = parse_ft_batch_series(text)
+            if set(by_label) != {code}:
+                raise ValueError("金融时报响应未唯一识别请求的伦敦柜台")
+            return {"series": [[r[0], r[4]] for r in by_label[code] if r[0] <= goal],
+                    "ft_request": {"fund_code": code, "xid": xid, "body_sha256": sha256(body).hexdigest(),
+                                   "response_label": element["Label"], "response_xid": element["Symbol"],
+                                   "response_exchange": element["ExchangeId"], "response_currency": element["Currency"]}}
+
+        alt = attempt("金融时报伦敦日线", url, ft_prices, "https://markets.ft.com/", body)
     else:
         ticker = (
             ("sz" if code.startswith("1") else "sh") + code

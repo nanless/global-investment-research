@@ -68,12 +68,13 @@ def _python_import_file(path):
 
 
 class ReadScope:
-    def __init__(self, root, storage, directory, is_data, expected):
+    def __init__(self, root, storage, directory, is_data, expected, extra_listing):
         self.root = root
         self.storage = storage
         self.directory = directory
         self.is_data = is_data
         self.expected = expected
+        self.extra_listing = extra_listing
         self.reads = set()
         self.denied = set()
 
@@ -85,6 +86,8 @@ class ReadScope:
         if not path.is_relative_to(self.root):
             return False
         rel = path.relative_to(self.root)
+        if rel in self.extra_listing:
+            return True
         if not rel.is_relative_to(self.directory):
             return False
         return self.expected is None or any(Path(name).is_relative_to(rel) for name in self.expected)
@@ -138,10 +141,11 @@ def _dispatch(event, args):
 sys.addaudithook(_dispatch)
 
 
-def audited_run(root, run, *, storage, directory, is_data, expected=None):
+def audited_run(root, run, *, storage, directory, is_data, expected=None, extra_listing=()):
     """Run a synchronous calculation, preserving evidence of caught violations."""
     global _STATE
-    scope = ReadScope(root, storage, directory, is_data, frozenset(expected) if expected is not None else None)
+    scope = ReadScope(root, storage, directory, is_data, frozenset(expected) if expected is not None else None,
+                      extra_listing)
     with _SERIAL:
         if _STATE is not None:
             _STATE.reject("嵌套模型审计")

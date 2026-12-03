@@ -52,12 +52,17 @@ from .hk_factor_graph import (
     propagate_hk_impulses,
 )
 from .hk_state_engine import _build_hk_causal_state
+from .news_liquidity_engine import load_equity_model_shard
 if __package__ and "." in __package__:
+    from ..gir_core.events import cutoff_time
+    from ..providers.non_us_fundamentals import load_challenger_history_cache
     from ..providers.hk_fundamentals import (
         fetch_hk_live_bundle,
         load_hk_fundamentals_offline,
     )
 else:  # pragma: no cover - script-dir top-level import
+    from gir_core.events import cutoff_time
+    from providers.non_us_fundamentals import load_challenger_history_cache
     from providers.hk_fundamentals import (
         fetch_hk_live_bundle,
         load_hk_fundamentals_offline,
@@ -75,6 +80,29 @@ HK_INDEX_SECTOR_WEIGHTS: dict[str, dict[str, float]] = {
     "HSCEI": {"金融业": 0.30, "非必需性消费": 0.27, "资讯科技业": 0.21, "能源业": 0.08, "电讯业": 0.06, "医疗保健业": 0.03, "工业": 0.03, "原材料业": 0.02},
     "HSCI": {"金融业": 0.27, "非必需性消费": 0.23, "资讯科技业": 0.19, "能源业": 0.06, "医疗保健业": 0.06, "工业": 0.05, "电讯业": 0.04, "公用事业": 0.03, "原材料业": 0.03, "地产建筑业": 0.02, "必需性消费": 0.01, "综合企业": 0.01},
 }
+
+# Exhibit 4 gives exact pre-review values for two sectors only. Published
+# post-review figures in that exhibit were a simulation, not executed weights.
+HSTECH_REVIEW_SOURCE = "https://www.hsi.com.hk/content/dam/wpb/hsil/en_hk/index_flash/content/20261123T000000.pdf"
+HSTECH_PRE_REVIEW_WEIGHTS = {"非必需性消费": 0.497, "资讯科技业": 0.483}
+HSTECH_PRE_REVIEW_KNOWN_BY = "2026-11-24T00:00:00+08:00"
+HSTECH_REBALANCE_EFFECTIVE = "2026-12-07"
+
+
+def _index_weight_snapshot(code, cutoff):
+    if code != "HSTECH" or not cutoff:
+        return HK_INDEX_SECTOR_WEIGHTS[code], {"basis": "structural_assumption"}
+    known = cutoff_time(cutoff)
+    if known.date().isoformat() >= HSTECH_REBALANCE_EFFECTIVE:
+        return {}, {"basis": "post_review_weights_pending", "source_url": HSTECH_REVIEW_SOURCE,
+                    "effective_date": HSTECH_REBALANCE_EFFECTIVE}
+    if known >= cutoff_time(HSTECH_PRE_REVIEW_KNOWN_BY):
+        return HSTECH_PRE_REVIEW_WEIGHTS, {
+            "basis": "published_pre_review_partial", "source_url": HSTECH_REVIEW_SOURCE,
+            "observed_date": "2026-11-18", "public_by": HSTECH_PRE_REVIEW_KNOWN_BY,
+            "effective_until": HSTECH_REBALANCE_EFFECTIVE, "uncovered_weight": 0.02,
+        }
+    return HK_INDEX_SECTOR_WEIGHTS[code], {"basis": "structural_assumption"}
 
 # Dual-Denominator Fair ERP Anchors (USD offshore ERP %, CNY Southbound ERP %)
 HK_INDEX_FAIR_ERP: dict[str, tuple[float, float]] = {
@@ -213,6 +241,8 @@ def _apply_factor_to_cone(
 def _load_stitched_hk_histories(
     state_dir: Path,
     core_klines: dict[str, Any],
+    cutoff: str,
+    calendar_overrides=None,
 ) -> tuple[dict[str, list[list[Any]]], dict[str, tuple[list[str], list[float]]]]:
     """Stitch multi-year `market_challenger_inputs/` (`2016..2026`) with real OHLC `klines/core.json`.
 
@@ -227,26 +257,10 @@ def _load_stitched_hk_histories(
     )
     merged: dict[str, dict[str, list[Any]]] = {k: {} for k in driver_kids}
 
-    mc_path = state_dir / "market_challenger.json"
-    if mc_path.exists():
-        try:
-            mc = json.loads(mc_path.read_text(encoding="utf-8"))
-            parts = mc.get("input_parts") or {}
-            for yr, sha in sorted(parts.items()):
-                if yr == "meta":
-                    continue
-                fp = state_dir / "market_challenger_inputs" / f"{sha}.json"
-                if not fp.exists():
-                    continue
-                d = json.loads(fp.read_text(encoding="utf-8"))
-                tgs = d.get("targets") or {}
-                for kid in driver_kids:
-                    for row in tgs.get(kid) or []:
-                        if isinstance(row, list) and len(row) >= 2 and isinstance(row[1], (int, float)) and row[1] > 0:
-                            c = float(row[1])
-                            merged[kid][str(row[0])] = [str(row[0]), c, c, c, c]
-        except Exception:
-            pass
+    for kid, rows in load_challenger_history_cache(
+        state_dir.parent.parent, driver_kids, min_year=2016, known_at=cutoff, calendar_overrides=calendar_overrides,
+    ).items():
+        merged[kid].update({day: [day, close, close, close, close] for day, close in rows})
 
     # Overlay genuine OHLC bars from `core.json` (preserves Rogers-Satchell intraday range on latest 150d!)
     core_series = core_klines.get("series") or {}
@@ -501,8 +515,8 @@ def _evaluate_5_hk_indices(
             continue
 
         # 4 Equity Indices (HSI, HSTECH, HSCEI, HSCI)
-        weights = HK_INDEX_SECTOR_WEIGHTS[code]
-        ey_sum, w_ey, pb_sum, w_pb, dy_sum, w_dy, sec_base_sum = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+        weights, weight_snapshot = _index_weight_snapshot(code, causal_state.get("as_of_cst"))
+        ey_sum, w_ey, book_yield_sum, w_pb, dy_sum, w_dy, sec_base_sum = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
         for sec_zh, w in weights.items():
             so = sectors_by_name.get(sec_zh)
             if not so:
@@ -512,7 +526,7 @@ def _evaluate_5_hk_indices(
                 ey_sum += w * (100.0 / pe_s)
                 w_ey += w
             if pb_s and pb_s > 0:
-                pb_sum += w * pb_s
+                book_yield_sum += w / pb_s
                 w_pb += w
             if dy_s is not None:
                 dy_sum += w * dy_s
@@ -533,7 +547,7 @@ def _evaluate_5_hk_indices(
             est_pe = round(raw_pe, 2)
             pe_fwd = round(est_pe * 0.93, 2)
 
-        est_pb = round(pb_sum / w_pb, 2) if w_pb > 0 else None
+        est_pb = round(w_pb / book_yield_sum, 2) if book_yield_sum > 0 else None
         est_dy = round(dy_sum / w_dy, 2) if w_dy > 0 else 3.2
         ey_ttm = 100.0 / est_pe if est_pe > 0 else 8.0
 
@@ -547,10 +561,13 @@ def _evaluate_5_hk_indices(
         m_usd = (erp_usd_eff - fair_usd) * 4.8
         m_cny = (erp_cny - fair_cny) * 3.8 + max(-4.0, min(6.0, (div_cny_net_sp - 1.2) * 1.8))
         base_m = round(max(-26.0, min(26.0, 0.70 * ((1.0 - w_sb) * m_usd + w_sb * m_cny) + 0.30 * sec_base_sum)), 2)
+        if not weights:
+            est_pe = pe_fwd = est_dy = erp_usd_raw = erp_usd_eff = erp_cny = div_cny_net_sp = None
+            base_m = None
 
         prop = propagate_hk_impulses(node_raw, betas, vol_only_intensities=vol_only, erp_duration_mult=1.10)
-        raw_adj = base_m + prop["total_val_adj_pct"]
-        adj_m = round(max(-35.0, min(35.0, raw_adj)), 2)
+        raw_adj = base_m + prop["total_val_adj_pct"] if base_m is not None else None
+        adj_m = round(max(-35.0, min(35.0, raw_adj)), 2) if raw_adj is not None else None
 
         cone5 = _apply_factor_to_cone(
             _safe_walkforward_cone(bars, horizon=5),
@@ -569,7 +586,9 @@ def _evaluate_5_hk_indices(
                 "name": name,
                 "style": idx_info["style"],
                 "valuation_model": "dual_denominator_erp",
-                "val_method_zh": "港股双分母ERP（离岸美债+联汇附加费 × 南向人民币税后锚）",
+                "val_method_zh": ("港股双分母ERP（离岸美债+联汇附加费 × 南向人民币税后锚）"
+                                  if weights else "调样后官方权重待核，仅保留宏观和新闻风险"),
+                "index_sector_weight_evidence": weight_snapshot,
                 "close": close_px,
                 "chg_1d_pct": chg_1d,
                 "ret_5d_pct": ret_5d,
@@ -589,15 +608,15 @@ def _evaluate_5_hk_indices(
                 "fair_erp_cny_pct": fair_cny,
                 "w_sb": w_sb,
                 "base_mispricing_pct": base_m,
-                "base_status_zh": _mispricing_label(base_m),
+                "base_status_zh": _mispricing_label(base_m) if weights else "权重待核，暂不判断结构估值",
                 "liquidity_val_adj_pct": prop["liquidity_val_adj_pct"],
                 "news_spillover_val_adj_pct": prop["news_spillover_val_adj_pct"],
                 "haircut_adj_pct": prop["haircut_adj_pct"],
                 "total_val_adj_pct": prop["total_val_adj_pct"],
                 "erp_shift_bp": prop["erp_shift_bp"],
                 "adjusted_mispricing_pct": adj_m,
-                "is_clamped": abs(raw_adj) > 35.0,
-                "adjusted_status_zh": _mispricing_label(adj_m),
+                "is_clamped": raw_adj is not None and abs(raw_adj) > 35.0,
+                "adjusted_status_zh": _mispricing_label(adj_m) if adj_m is not None else "权重待核，暂不判断估值",
                 "drift_5d_pct": prop["drift_5d_pct"],
                 "drift_20d_pct": prop["drift_20d_pct"],
                 "vol_multiplier": prop["vol_multiplier"],
@@ -681,20 +700,20 @@ def _evaluate_35_hk_etfs(
             idx_anchor = prof.get("index_anchor")
             sec_anchor = prof.get("sector_anchor")
             if idx_anchor == "HSI_HSTECH_BLEND":
-                b_hsi = float((indices_by_code.get("HSI") or {}).get("base_mispricing_pct") or 0.0)
-                b_ht = float((indices_by_code.get("HSTECH") or {}).get("base_mispricing_pct") or 0.0)
-                base_underlying = round(0.65 * b_hsi + 0.35 * b_ht, 2)
+                b_hsi = _safe_float((indices_by_code.get("HSI") or {}).get("base_mispricing_pct"))
+                b_ht = _safe_float((indices_by_code.get("HSTECH") or {}).get("base_mispricing_pct"))
+                base_underlying = round(0.65 * b_hsi + 0.35 * b_ht, 2) if b_hsi is not None and b_ht is not None else None
             elif idx_anchor and idx_anchor in indices_by_code:
-                base_underlying = float(indices_by_code[idx_anchor].get("base_mispricing_pct") or 0.0)
+                base_underlying = _safe_float(indices_by_code[idx_anchor].get("base_mispricing_pct"))
             elif sec_anchor and sec_anchor in sectors_by_name:
                 base_underlying = float(sectors_by_name[sec_anchor].get("base_mispricing_pct") or 0.0)
             else:
                 base_underlying = float((indices_by_code.get("HSI") or {}).get("base_mispricing_pct") or 0.0)
 
             # Style premium/discount adjustments
-            if style in ("hk_soe_div", "hk_high_div_bal"):
+            if base_underlying is not None and style in ("hk_soe_div", "hk_high_div_bal"):
                 base_underlying = round(base_underlying + 2.2, 2)
-            elif style == "hscei_covered_call":
+            elif base_underlying is not None and style == "hscei_covered_call":
                 base_underlying = round(base_underlying - 1.5, 2)  # short-call cap + ROC drag
 
             # Channel fee drag (penalizes 513130 1.29% dual-layer TER, 03033 1.04%, 159920 0.75%!)
@@ -711,7 +730,7 @@ def _evaluate_35_hk_etfs(
             if ch in ("境内非QDII港股通", "境内QDII") and dev_pct is not None and dev_pct < 2.0:
                 dev_reversion_adj_pct = round(max(-2.0, min(2.5, -0.65 * dev_pct)), 2)
 
-        base_m = round(
+        base_m = None if base_underlying is None else round(
             max(-26.0, min(26.0, base_underlying + fee_drag_val_pct + connect_tax_drag_pct + dev_reversion_adj_pct)),
             2,
         )
@@ -738,19 +757,25 @@ def _evaluate_35_hk_etfs(
             upside_cap_scale = 0.52
             downside_scale_override = 0.90
 
-        raw_adj = base_m + prop["total_val_adj_pct"]
-        adj_m = round(max(-35.0, min(35.0, raw_adj)), 2)
+        raw_adj = base_m + prop["total_val_adj_pct"] if base_m is not None else None
+        adj_m = round(max(-35.0, min(35.0, raw_adj)), 2) if raw_adj is not None else None
 
         action_blocked = False
         if gold_locked:
             action_blocked = True
             action_status = "红灯禁开新仓（零新仓）"
         elif prop["haircut_pct"] >= 4.0:
+            action_blocked = True
             action_status = "高溢价警戒（严禁追高）"
+        elif adj_m is None:
+            action_blocked = True
+            action_status = "底层指数权重待核，暂不判断估值"
         elif is_cc:
             action_status = f"{_mispricing_label(adj_m)}（备兑封顶+ROC警示）"
         elif ac == "cash_mmf":
-            action_status = f"红灯现金防御盾（预估净息约{carry_yield_pct:.2f}%）"
+            action_blocked = dev_pct is None
+            action_status = (f"报价或净值待核（预估净息约{carry_yield_pct:.2f}%）" if action_blocked
+                             else f"现金管理观察（预估净息约{carry_yield_pct:.2f}%）")
         else:
             action_status = _mispricing_label(adj_m)
 
@@ -780,6 +805,7 @@ def _evaluate_35_hk_etfs(
                 "nav": meta.get("nav"),
                 "nav_source": meta.get("nav_source"),
                 "deviation_pct": dev_pct,
+                "premium_input_evidence": meta.get("premium_input_evidence"),
                 "fee_pct": ter_pct,
                 "look_through_ter_pct": look_through_ter_pct,
                 "feeder_target": prof.get("feeder_target"),
@@ -803,7 +829,7 @@ def _evaluate_35_hk_etfs(
                 "premium_haircut_pct": prop["haircut_pct"],
                 "total_val_adj_pct": prop["total_val_adj_pct"],
                 "adjusted_mispricing_pct": adj_m,
-                "is_clamped": abs(raw_adj) > 35.0,
+                "is_clamped": raw_adj is not None and abs(raw_adj) > 35.0,
                 "action_status_zh": action_status,
                 "drift_5d_pct": drift_5d,
                 "drift_20d_pct": drift_20d,
@@ -814,7 +840,8 @@ def _evaluate_35_hk_etfs(
             }
         )
 
-    rows.sort(key=lambda r: r["adjusted_mispricing_pct"], reverse=True)
+    rows.sort(key=lambda r: r["adjusted_mispricing_pct"]
+              if r["adjusted_mispricing_pct"] is not None else -math.inf, reverse=True)
     return rows
 
 
@@ -1410,10 +1437,10 @@ def _evaluate_hk_panoramic(
     )
 
     market_state = json.loads((state_dir / "market_state.json").read_text(encoding="utf-8"))
-    core_klines = json.loads((state_dir / "klines/core.json").read_text(encoding="utf-8"))
-    stocks_hk_kl = json.loads((state_dir / "klines/stocks_hk.json").read_text(encoding="utf-8"))
-    etf_off = json.loads((state_dir / "klines/etfs_offshore.json").read_text(encoding="utf-8"))
-    etf_cb = json.loads((state_dir / "klines/etfs_crossborder.json").read_text(encoding="utf-8"))
+    core_klines, stocks_hk_kl, etf_off, etf_cb = (
+        load_equity_model_shard(repo, filename, market_state.get("as_of_cst"), market_state.get("calendar_overrides"))
+        for filename in ("core.json", "stocks_hk.json", "etfs_offshore.json", "etfs_crossborder.json")
+    )
 
     etf_klines_series: dict[str, Any] = {}
     etf_klines_series.update(etf_off.get("series") or {})
@@ -1426,7 +1453,9 @@ def _evaluate_hk_panoramic(
         yymmdd = str(causal_state.get("as_of_date") or "").replace("-", "")[2:]
         live_bundle = fetch_hk_live_bundle(tickers, yymmdd=yymmdd if len(yymmdd) == 6 else None)
 
-    stitched_bars, driver_closes = _load_stitched_hk_histories(state_dir, core_klines)
+    stitched_bars, driver_closes = _load_stitched_hk_histories(
+        state_dir, core_klines, market_state["as_of_cst"], market_state.get("calendar_overrides"),
+    )
 
     # Layer B first so bottom-up 12 Hang Seng sector anchors feed Layers A, C, and D
     sectors_eval = _evaluate_12_hk_sectors(causal_state, hk_fundamentals)
@@ -1463,6 +1492,9 @@ def _evaluate_hk_panoramic(
         "edition_id": causal_state["edition_id"],
         "as_of_date": causal_state["as_of_date"],
         "as_of_cst": causal_state["as_of_cst"],
+        "quote_shards": {name: doc["input_evidence"] for name, doc in (
+            ("core", core_klines), ("stocks_hk", stocks_hk_kl), ("etfs_offshore", etf_off), ("etfs_crossborder", etf_cb),
+        )},
         "gold_locked": causal_state["gold_locked"],
         "delisted_guard": causal_state["delisted_guard"],
         "coverage": {

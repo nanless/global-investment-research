@@ -8118,6 +8118,28 @@ table.screener-table tbody tr.row-r td:first-child { border-left: 3.5px solid #c
 .kline-sym-row:hover {
   border-color: var(--border-strong);
 }
+.kline-sym-select {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.kline-sym-select .kline-sym-name,
+.kline-sym-select .kline-sym-price,
+.kline-sym-select .kline-sym-chg {
+  display: block;
+}
+#kline-symbol-notice:empty {
+  display: none;
+}
 #kline-search {
   padding-right: 36px;
 }

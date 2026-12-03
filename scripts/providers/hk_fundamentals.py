@@ -382,7 +382,13 @@ def load_hk_fundamentals_offline(
     market_state = json.loads((state_dir / "market_state.json").read_text(encoding="utf-8"))
     sc = json.loads((state_dir / "stock_challenger.json").read_text(encoding="utf-8"))
     dd = (json.loads((state_dir / "deep_dossiers.json").read_text(encoding="utf-8"))).get("dossiers") or {}
-    stocks_hk_kl = (json.loads((state_dir / "klines/stocks_hk.json").read_text(encoding="utf-8"))).get("series") or {}
+    if "." in __package__:
+        from ..models_v2.news_liquidity_engine import load_equity_model_shard
+    else:
+        from models_v2.news_liquidity_engine import load_equity_model_shard
+    stocks_hk_kl = load_equity_model_shard(
+        repo, "stocks_hk.json", market_state.get("as_of_cst"), market_state.get("calendar_overrides"),
+    )["series"]
     hk_annual = read_cas_latest(state_dir / "hk_annual_evidence") or {}
     mo = json.loads((state_dir / "market_observations.json").read_text(encoding="utf-8"))
 

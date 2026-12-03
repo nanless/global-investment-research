@@ -60,6 +60,33 @@ class FixedIncomePanoramicReplayTests(unittest.TestCase):
                 replay.replay(archive, self.captured.isoformat())
             self.assertTrue((archive / replay.LEGACY_VERSIONS / self.manifest.name).is_file())
 
+    def test_csi_capture_requests_the_model_before_verified_shard_selection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "archive"
+            shutil.copytree(self.archive, archive)
+            (archive / replay.VERSIONS).rename(archive / replay.CSI_VERSIONS)
+            with self.assertRaisesRegex(ValueError, replay.CSI_MODEL_COMMIT):
+                replay.replay(archive, self.captured.isoformat())
+
+    def test_published_shard_and_both_manifests_are_in_the_model_closure(self):
+        selected = replay.replay(self.archive, self.captured.isoformat())["kline_input_evidence"]
+        files = self.receipt["sources"]
+        evidence = "research/snapshots/2026-12-01-midday"
+        self.assertIn(f"{evidence}/snapshot.json", files)
+        self.assertIn("research/source-archive/2026-12-01_1130/manifest.json", files)
+        for name, doc in selected.items():
+            self.assertEqual(doc["status"], "published_archive")
+            self.assertEqual(files[f"{evidence}/assets/klines/{name}"], doc["sha256"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "archive"
+            shutil.copytree(self.archive, archive)
+            relative = f"{evidence}/assets/klines/etfs_offshore.json"
+            archive_object = freeze._model_object_path(archive, files[relative])
+            archive_object.write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                replay.replay(archive, self.captured.isoformat())
+
     def test_damaged_original_rate_input_fails_at_the_receipt_boundary(self):
         raw = next(sha for path, sha in self.receipt["sources"].items() if "/non_equity_rates/raw/" in path)
         with tempfile.TemporaryDirectory() as tmp:

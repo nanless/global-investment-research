@@ -96,12 +96,12 @@ class CboeVolTermEvidenceTest(TestCase):
                 self.assertEqual(bool(cboe.snapshot_vol_term_evidence(gold, calendar_overrides=rules)), valid)
 
     def test_normal_evaluation_and_us_surface_do_not_proxy_ux2_or_backdate_receipts(self):
-        gold = example_gold()
+        gold = {**example_gold(), "edition_id": "2026-12-02_1130"}
         core = {"series": {"idx_VIX3M": {"bars": [[DAY, 0, 0, 0, 27]]}}}
         with TemporaryDirectory() as folder:
             root = Path(folder)
             snapshots = {
-                "equity/state/market_state.json": {"edition_id": "test", "as_of_cst": "2026-12-02T12:05:00+08:00"},
+                "equity/state/market_state.json": {"edition_id": "2026-12-02_1130", "as_of_cst": "2026-12-02T12:05:00+08:00"},
                 "equity/state/klines/core.json": core,
                 "gold/data_snapshot.json": gold,
             }

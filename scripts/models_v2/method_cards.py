@@ -27,15 +27,15 @@ _METHODS = (
      "价格区间保留高斯基准，指数代理另标来源。", "缺少当地利率、汇率或指数成分时，估值只能作为情景。"),
     ("precious", "黄金、白银与铂钯", "commodity_valuation",
      "现货、期货、实际利率、交易所库存与当班黄金规则", "估计价格区间与风险情景，新增黄金配置仍取决于当班规则。",
-     "比较同期限纯价格预测及零漂移波动基准。", "持仓、库存或现货与期货截点不一致会影响溢价与方向解释。"),
+     "历史对照使用一套独立的五特征岭回归，与价格预测及零漂移基准比较。", "当前因子图区间仍需同模型回验，持仓、库存或现期货截点会影响溢价与方向解释。"),
     ("commodities", "能源、工业金属与农产品", "commodity_valuation",
      "期货价格、期限结构和可取得的库存及仓位", "结合波动与供需状态形成 5、20 日区间。",
-     "与同期纯价格模型和零漂移基准比较。", "换月、交割品和不同交易所单位会影响可比性。"),
+     "历史对照使用一套独立的五特征岭回归，与价格预测及零漂移基准比较。", "当前因子图区间仍需同模型回验。换月、交割品和交易所单位会影响可比性。"),
     ("rates", "中美国债、信用、现金与外汇", "fixed_income_valuation",
      "期限利率、信用利差、汇率和回购数据", "估算曲线、基点变化、久期和锁汇情景。",
      "利率和利差与维持原值的基准比较，收益率单位为百分点，变化按基点计。", "现金流结构、凸性、远期实际买卖价和交易日影响可执行收益。"),
     ("funds", "境内基金、QDII、港美 ETF、UCITS 与互认基金", "global_all_assets",
-     "份额、市场收盘、单位净值、参考净值及申赎状态", "计算有共同估值时点的折溢价；代理估值单列。",
+     "份额、市场收盘、正式单位净值及申赎状态", "计算有同日正式净值和收盘凭证的折溢价；目录参考净值单列。",
      "比较市场价格与相同币种和时点的净值。", "跨市休市、净值待披露或停申时，历史折溢价不能证明可交易。"),
     ("cb_reits", "可转债与公募 REITs", "fixed_income_valuation",
      "转股条件、赎回安排和可分配现金流", "拆分债底与期权价值，并对剩余经营期限计算现金流情景。",
@@ -47,7 +47,7 @@ _METHODS = (
      "合格投资者条件、申赎与费用条款及可核净值", "先判断资格，再展示期限、成本和风险情景。",
      "资格与合同核查不产生概率成绩。", "缺连续净值与独立估值时，不能从渠道评分推算经理超额收益。"),
     ("portfolio", "跨市场组合与观察指标", "macro_alloc_v2",
-     "逐对对齐的行情、黄金约束和七个宏观压力因子", "计算同期相关性、收缩协方差下的风险贡献及压力水平。",
+     "逐日对齐的行情和汇率、当班黄金授权与七个宏观压力因子", "按人民币计价估计组合的风险贡献。金融压力跟踪沿用各项原有的价格和利率口径。",
      "与零相关、等风险贡献及既定压力阈值比较。", "不足 20 个配对收益时相关性待核，七因子至少需要四项才计分。"),
 )
 
@@ -73,8 +73,10 @@ def _file_signatures(module, captured):
     relative = {f"models_v2/{name}.py" for name in (module, *_TRACK_METHOD_FILES[module])}
     if module == "macro_alloc_v2":
         relative.update({"run_realtime_evaluation.py", "gir_core/observations.py"})
-    if module in {"global_all_assets", "us_valuation"}:
-        relative.add("fund_observations.py")
+    if module in {"ashare_valuation", "hk_valuation", "us_valuation", "global_satellite_valuation",
+                  "commodity_valuation", "fixed_income_valuation", "global_all_assets", "channel_scorer_v2"}:
+        relative.update({"edition_inventory.py", "fund_observations.py", "models_v2/etf_inventory_helper.py"})
+    relative.update({"gir_core/gold_authorization.py", "gir_core/market_inputs.py"})
     if module == "us_valuation":
         relative.update({"equity_annual_evidence.py", "providers/us_fundamentals.py"})
     if module == "commodity_valuation":
@@ -85,7 +87,10 @@ def _file_signatures(module, captured):
             "non_equity_benchmarks.py", "fetch_kline_data.py",
         })
     if module == "channel_scorer_v2":
-        relative.add("gir_core/private_channels.py")
+        relative.update({
+            "fund_execution_status.py", "gir_core/private_channels.py",
+            "non_equity_products.py", "providers/eia_fallback.py",
+        })
     files = {}
     for name in sorted(relative):
         if name not in captured:
@@ -234,9 +239,14 @@ def _coverage_data(panoramic, tracks, market_state, stress):
         ], "有来源与日期的地区指数估值输入")
     channels = (tracks.get("channel_scores_12") or {}).get("channels") or {}
     coverage["retail"] = _input_basis([
-        row for key in ("large_cds", "fx_deposits_wm")
-        for row in (((channels.get(key) or {}).get("actuarial_metrics") or {}).get("rate_inputs") or {}).values()
-    ], "人民币与外币存款试算中有来源与日期的观测利率")
+        rates[key]
+        for channel, keys in (
+            ("large_cds", ("cd_3y_top_pct", "cd_5y_big5_pct")),
+            ("fx_deposits_wm", ("usd_retail_dep_pct",)),
+        )
+        if (rates := ((channels.get(channel) or {}).get("actuarial_metrics") or {}).get("rate_inputs"))
+        for key in keys if key in rates
+    ], "人民币与外币存款情景实际采用的利率中有来源与日期的观测")
     private = channels.get("private_funds_trust") or {}
     if private.get("sub_tracks"):
         coverage["private"] = {

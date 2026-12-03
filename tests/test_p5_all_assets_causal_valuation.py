@@ -189,12 +189,12 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         self.assertIsNone(lagged["premium_pct"])
         self.assertEqual((lagged["nav_date"], lagged["prior_nav_change_pct"]), ("2026-12-01", 11.03))
         same_day = {**stock, "nav": stock["close"], "last_nav_date": day}
-        self.assertEqual(quote(same_day, {}, "CNY", cutoff)["premium_pct"], 0.0)
+        self.assertIsNone(quote(same_day, {}, "CNY", cutoff)["premium_pct"])
         indicative = {"observed_at": day + "T15:00:00+08:00", "iopv_at": day + "T15:00:00+08:00",
                       "received_at": day + "T15:01:00+08:00", "currency": "CNY", "close": 1.277,
                       "iopv": 1.25, "source": "基金参考净值观测"}
         data = {**catalogue, "premium_observation": indicative}
-        self.assertEqual(quote(stock, data, "CNY", cutoff)["premium_pct"], 2.16)
+        self.assertIsNone(quote(stock, data, "CNY", cutoff)["premium_pct"])
         for inventory_currency in (None, "USD"):
             with self.subTest(inventory_currency=inventory_currency):
                 alien = {**same_day, "close": 7.0, "nav": 1.0}
@@ -206,7 +206,7 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
                 for key in ("close", "nav", "close_date", "nav_date", "premium_pct", "prior_nav_change_pct"):
                     self.assertIsNone(empty[key])
                 backup = quote(alien, {"premium_observation": indicative}, "CNY", cutoff)
-                self.assertEqual((backup["close"], backup["premium_pct"]), (1.277, 2.16))
+                self.assertEqual((backup["close"], backup["premium_pct"]), (None, None))
                 self.assertIsNone(backup["nav"])
         for change in ({"iopv_at": day + "T15:02:00+08:00"}, {"close": 1.4}, {"currency": "USD"},
                        {"received_at": day + "T18:20:00+08:00"}):
@@ -217,7 +217,8 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
     def test_p5_4_valuation_fallback_requires_a_matching_kline_currency(self):
         state = commodity_state_engine.build_commodity_causal_state(REPO_ROOT)
         state["etf_live_quotes"]["161226"] = {}
-        quote = state["_etf_onshore_kl"]["series"]["etf_161226"]
+        quote = {"bars": [[state["as_of_date"], 1.25, 1.31, 1.21, 1.277]]}
+        state["_etf_onshore_kl"] = {"series": {"etf_161226": quote}}
         for unit in ("USD", None, "CNY"):
             if unit is None:
                 quote.pop("currency", None)
@@ -266,8 +267,8 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         if res["edition_id"] == "2026-12-02_1800":
             self.assertIsNone(silver["premium_pct"])
             self.assertEqual(silver["prior_nav_change_pct"], 11.03)
-            self.assertEqual(etf_map["159985"]["premium_basis"]["kind"], "same_time_iopv")
-            self.assertEqual(etf_map["159985"]["premium_pct"], 7.02)
+            self.assertIsNone(etf_map["159985"]["premium_basis"])
+            self.assertIsNone(etf_map["159985"]["premium_pct"])
         self.assertFalse(etf_map["159985"]["new_buy_allowed"])
         self.assertGreater(etf_map["159980"]["annual_carry_drag"]["futures_roll_yield_ann_pct"], 5.0)
         primary = etf_map["159981"]["valuation"]["primary_driver_node"]
@@ -275,18 +276,11 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         self.assertTrue(nodes[primary].etf_betas.get("159981"))
         self.assertGreater(nodes["ZCE_CHEM_COAL_GLASS_CYCLE"].etf_betas["159981"], 0.0)
 
-        # Legacy date-only histories are reconstructions. Exact past times need archived inputs.
-        res_past = commodity_valuation.evaluate_commodities_panoramic(
-            REPO_ROOT, include_backtest=False, as_of_override="2025-12-01"
-        )
-        self.assertEqual(res_past["input_mode"], "historical_reconstruction")
-        with self.assertRaisesRegex(ValueError, "历史截点"):
-            commodity_valuation.evaluate_commodities_panoramic(
-                REPO_ROOT, include_backtest=False, as_of_override="2026-12-02T07:30:00+08:00"
-            )
-        for bm in res_past["benchmarks"]:
-            if bm.get("as_of"):
-                self.assertLessEqual(bm["as_of"], "2025-12-01")
+        for override in ("2025-12-01", "2026-12-02T07:30:00+08:00"):
+            with self.assertRaisesRegex(ValueError, "历史截点"):
+                commodity_valuation.evaluate_commodities_panoramic(
+                    REPO_ROOT, include_backtest=False, as_of_override=override,
+                )
 
         # Compute the reported mean on the same scoring grid regardless of the sign of skill.
         h5_sm = res["causal_backtest"]["horizon_5d"]["summary"]
@@ -349,7 +343,8 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         commodity_channel = ch_def["channels"]["commodity_etfs"]
         if fi["edition_id"] == "2026-12-02_1800":
             comps = commodity_channel["actuarial_metrics"]["fund_price_comparisons"]
-            self.assertEqual(comps["159985"]["premium_pct"], 7.02)
+            self.assertIsNone(comps["159985"]["premium_pct"])
+            self.assertAlmostEqual(comps["159985"]["prior_nav_change_pct"], 8.21, places=2)
             self.assertEqual(comps["161226"]["prior_nav_change_pct"], 11.03)
             self.assertIsNone(comps["161226"]["premium_pct"])
 
@@ -363,19 +358,18 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
             silver = next(p for p in custom["blocked_products"] if p["code"] == "161226")
             self.assertEqual((silver["status"], silver["lamp"]), ("hard_avoid", "red"))
             results.append(silver)
-        self.assertEqual([p["premium_pct"] for p in results], [None, 0.0, 17.65])
-        self.assertEqual(results[0]["score"], results[1]["score"])
-        self.assertLess(results[2]["score"], results[1]["score"])
-        self.assertNotIn("高溢价", results[1]["blocked_reason"])
-        # Zero-gold funds must NOT be falsely blocked!
-        fw_recs = [p["code"] for p in ch_def["channels"]["funds_wm"]["recommended_products"]]
-        self.assertIn("485111", fw_recs)
+        self.assertEqual([p["premium_pct"] for p in results], [None, None, None])
+        self.assertEqual(len({p["score"] for p in results}), 1)
+        self.assertTrue(all("折溢价待核" in p["blocked_reason"] for p in results))
+        funds = ch_def["channels"]["funds_wm"]
+        self.assertIn("485111", funds["actuarial_metrics"]["public_fund_share_examples"])
+        self.assertEqual(funds["recommended_products"], [])
         # Non-qualified investor hard-locked on private_funds_trust
         self.assertFalse(ch_def["channels"]["private_funds_trust"]["eligible"])
         self.assertEqual(ch_def["channels"]["private_funds_trust"]["score"], 0.0)
         self.assertEqual(ch_def["channels"]["private_funds_trust"]["lamp"], "red")
 
-        # Personalized profile overrides: 0% tax -> red pension; 5y horizon -> red insurance; >50w -> amber CD
+        # A single tax bracket is a scenario. The insurance and deposit thresholds remain separate.
         ch_low = channel_scorer_v2.evaluate_all_12_channels(
             REPO_ROOT,
             fi_result=fi,
@@ -386,8 +380,10 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
                 "is_qualified_investor": False,
             },
         )
-        self.assertLess(ch_low["channels"]["tax_advantaged_accounts"]["score"], 20.0)
-        self.assertEqual(ch_low["channels"]["tax_advantaged_accounts"]["lamp"], "red")
+        pension = ch_low["channels"]["tax_advantaged_accounts"]
+        self.assertEqual(pension["actuarial_metrics"]["eet_result"]["annual_tax_saved_rmb"], 0.0)
+        self.assertFalse(pension["hard_locked"])
+        self.assertNotIn("禁买", pension["summary_zh"])
         self.assertLess(ch_low["channels"]["savings_insurance"]["score"], 25.0)
         self.assertEqual(ch_low["channels"]["savings_insurance"]["lamp"], "red")
         self.assertEqual(ch_low["channels"]["large_cds"]["lamp"], "amber")
@@ -477,7 +473,7 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
                 self.assertIn("data-gaa-tabs", html_out)
                 self.assertIn('role="tabpanel"', html_out)
                 self.assertIn("美股与跨境 ETF", html_out)
-                self.assertIn("12 大个人合规渠道实时评分", html_out)
+                self.assertIn("12 大个人合规渠道本期评分", html_out)
                 # Ensure live risk cone ranges & NSS RMSE & sovereign 20d bp cones rendered (not dashes!)
                 self.assertRegex(html_out, r"\[-\d+\.\d+%, \+\d+\.\d+%\]")
                 self.assertRegex(html_out, r"中国 9 期限 NSS 拟合误差 <strong>\d+\.\d+bp</strong>")

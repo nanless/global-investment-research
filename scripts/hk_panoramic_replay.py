@@ -8,14 +8,18 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 if __package__:
-    from . import freeze_research_inputs as freeze, market_observations
+    from . import edition_inventory, equity_market_challenger, freeze_research_inputs as freeze, market_observations
     from . import panoramic_archive as archive
     from .gir_core.cas import validate_sha256
+    from .models_v2.news_liquidity_engine import capture_equity_shard_dependencies
 else:
+    import edition_inventory
+    import equity_market_challenger
     import freeze_research_inputs as freeze
     import market_observations
     import panoramic_archive as archive
     from gir_core.cas import validate_sha256
+    from models_v2.news_liquidity_engine import capture_equity_shard_dependencies
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLD = archive.GOLD
@@ -37,11 +41,12 @@ def _receipt(path):
     return archive.read_receipt(path, "港股")
 
 
-def _objects(root, at):
+def _objects(root, at, *, legacy_history=False):
     snapshot = archive.Closure(root, at, "港股")
     read, source = snapshot.read, snapshot.source
     core = {key: read(root / relative) for key, relative in CORE_INPUTS.items()}
     market = core["market_state"]
+    capture_equity_shard_dependencies(snapshot, CORE_INPUTS.values(), market["as_of_cst"])
     edition = market["edition_id"]
     freeze.manifest_path(edition)
     for key, data in core.items():
@@ -65,13 +70,15 @@ def _objects(root, at):
 
     for folder in (
         state_dir / "hk_annual_evidence", state_dir / "edition_disclosures" / edition,
-        state_dir / "edition_inventory" / edition,
     ):
         pointer = folder / "latest.json"
         if pointer.is_file():
             data = source(folder, read(pointer)["sha256"])
             if data.get("edition") not in (None, edition):
                 raise ValueError(f"港股模型引用资料期号不符 {folder.relative_to(root)}")
+    edition_inventory.capture_selection(
+        snapshot, root / edition_inventory.DIR / edition, freeze.instant(market["as_of_cst"]),
+    )
     for parent, child, keys in (
         ("sector_challenger.json", "sector_challenger_inputs", ("supplement_sha256", "input_sha256")),
         ("equity_funding_study.json", "equity_funding_inputs", ("input_sha256",)),
@@ -89,15 +96,13 @@ def _objects(root, at):
                 raise ValueError(f"港股模型缺少可核资料指针 {parent}")
         elif folder.exists():
             raise ValueError(f"港股模型缺少资料清单 {parent}")
-    challenger = state_dir / "market_challenger.json"
-    if challenger.is_file():
-        meta = read(challenger)
-        if not freeze._model_input_visible("market_challenger", meta, at):
-            raise ValueError("港股长期行情收件时刻超出封存时刻")
+    history_cutoff = None if legacy_history else market["as_of_cst"]
+    if meta := equity_market_challenger.capture_current_report_candidate(snapshot, history_cutoff):
         folder = state_dir / "market_challenger_inputs"
         for year, sha in meta["input_parts"].items():
             if year != "meta":
                 source(folder, sha, allow_gzip=False)
+    equity_market_challenger.capture_selected_report(snapshot, market["as_of_cst"])
     nav_dir = state_dir / "non_equity_hk_nav"
     for path in sorted(nav_dir.glob("*.json")):
         nav = read(path)
@@ -107,12 +112,16 @@ def _objects(root, at):
     return edition, market["as_of_cst"], snapshot.files
 
 
-def capture(root):
-    return archive.capture(root, VERSIONS, "港股", _objects)
+def capture(root, *, archive_root=None):
+    if archive_root is not None:
+        return archive.private_capture(root, archive_root, VERSIONS, "港股", _objects, model_clock="edition_cutoff")
+    return archive.capture(root, VERSIONS, "港股", _objects, model_clock="edition_cutoff")
 
 
 def frozen_view(root, known_at):
-    return archive.frozen_view(root, known_at, VERSIONS, "港股", _objects)
+    return archive.frozen_view(
+        root, known_at, VERSIONS, "港股", _objects, legacy_gather=lambda view, at: _objects(view, at, legacy_history=True),
+    )
 
 
 def main(argv=None):

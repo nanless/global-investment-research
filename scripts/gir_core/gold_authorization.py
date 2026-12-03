@@ -1,0 +1,50 @@
+"""Authorize a new gold allocation from the same edition's verified gate state."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+from .time_cst import CST, edition_window, parse_iso_aware
+
+ENTRY_GATE_IDS = ("real_yield", "rate_spread", "vix", "ny_close")
+
+
+def gold_snapshot_time(snapshot: dict, *, edition: str | None, cutoff: str | None) -> datetime | None:
+    """Return the known observation time of the requested edition's gold snapshot."""
+    if not edition or snapshot.get("edition_id") != edition or not cutoff:
+        return None
+    try:
+        full_time = parse_iso_aware(snapshot["as_of_cst"]) if "as_of_cst" in snapshot else None
+        if "as_of_short" in snapshot:
+            minute = datetime.strptime(snapshot["as_of_short"], "%Y-%m-%d %H:%M").replace(tzinfo=CST)
+            if full_time is not None and full_time.replace(second=0, microsecond=0) != minute:
+                return None
+            observed_at = full_time or minute
+        else:
+            observed_at = full_time
+        stop = parse_iso_aware(cutoff)
+        start, end = edition_window(edition)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+    if observed_at is not None and start <= observed_at <= stop <= end and stop - observed_at <= timedelta(hours=6):
+        return observed_at
+    return None
+
+
+def gold_buy_authorized(snapshot: dict, *, edition: str | None, cutoff: str | None) -> bool:
+    if (
+        snapshot.get("new_buy_allowed") is not True
+        or snapshot.get("tier_code") not in ("Tier 1", "Tier 2", "Tier 3")
+        or type(snapshot.get("tier1_passed")) is not int
+        or snapshot.get("tier1_passed") != 4
+        or type(snapshot.get("tier1_total")) is not int
+        or snapshot.get("tier1_total") != 4
+    ):
+        return False
+    gates = snapshot.get("tier1_gates")
+    if not isinstance(gates, list) or len(gates) != 4 or any(
+        not isinstance(gate, dict) or gate.get("passed") is not True for gate in gates
+    ):
+        return False
+    if tuple(gate.get("id") for gate in gates) != ENTRY_GATE_IDS:
+        return False
+    return gold_snapshot_time(snapshot, edition=edition, cutoff=cutoff) is not None

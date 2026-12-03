@@ -30,11 +30,11 @@ import re
 from typing import Any
 
 if __package__ and "." in __package__:
-    from ..fund_observations import premium_observation, selected_premium_evidence
+    from ..gir_core.gold_authorization import gold_buy_authorized
     from ..providers import cboe
     from ..providers.us_fundamentals import classify_sec_form
 else:  # pragma: no cover - script-dir top-level import
-    from fund_observations import premium_observation, selected_premium_evidence
+    from gir_core.gold_authorization import gold_buy_authorized
     from providers import cboe
     from providers.us_fundamentals import classify_sec_form
 if "." in __package__:
@@ -54,6 +54,8 @@ from .us_factor_graph import (
     saturate_intensity,
     time_decay,
 )
+from .etf_inventory_helper import load_enriched_etf_inventory
+from .news_liquidity_engine import load_equity_model_shard, visible_etf_premium
 
 # Map each onshore US QDII ETF code to its underlying index in klines/core.json for T-0 synthetic IOPV
 _QDII_UNDERLYING_KID: dict[str, str] = {
@@ -714,7 +716,9 @@ def extract_us_quant_signals(
     )
 
     # 16. Ring 5: Cross-Project Gold Red-Light Compliance Mutex (C1: clean Chinese copy, ZERO phantom FV hit!)
-    gold_locked = gold_snapshot.get("new_buy_allowed") is False
+    gold_locked = not gold_buy_authorized(
+        gold_snapshot, edition=market_state.get("edition_id"), cutoff=market_state.get("as_of_cst"),
+    )
     if gold_locked:
         t1_pass = gold_snapshot.get("tier1_passed")
         t1_tot = gold_snapshot.get("tier1_total")
@@ -1114,6 +1118,7 @@ def extract_us_etf_inventory_shocks(
     cb_klines: dict[str, Any],
     gold_locked: bool,
     *, cutoff: str | None = None,
+    calendar_overrides=None,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, dict[str, Any]]]:
     """Extract live NAV/premium, synthetic T-0 QDII IOPV premium, active halt flags & Gold mutex for all 61 US ETFs."""
     inv_by_code: dict[str, dict[str, Any]] = {}
@@ -1138,25 +1143,22 @@ def extract_us_etf_inventory_shocks(
         name = str(e.get("name") or inv.get("name") or code)
         ac = str(e.get("asset_class") or inv.get("asset_class") or "")
         prem_status = str(e.get("premium_status") or "").lower()
-        prem_note = str(e.get("premium_note") or "")
         fee_pct = _first_valid(_safe_float(e.get("fee_num")), _safe_float(inv.get("fee")), _safe_float(e.get("fee_total_pct")))
         close_px = _safe_float(inv.get("close"))
         nav_px = _safe_float(inv.get("nav"))
-        dev_pct = _safe_float(inv.get("deviation_pct"))
+        premium = visible_etf_premium(inv, e, cutoff, calendar_overrides)
+        dev_pct = premium["premium_pct"] if premium else None
+        if premium:
+            close_px, nav_px = premium["close"], premium["nav"]
 
         is_gold_locked = bool(gold_locked and (ac == "gold" or bool(e.get("gold_locked")) or bool((US_ETF_PROFILES.get(code) or {}).get("gold_locked_asset"))))
         is_qdii = ch == "境内QDII"
-        halt_active = bool(is_qdii and re.search(r"临时停牌|10:30\s*停牌|开市至\s*10:30", prem_note))
+        halt_active = False  # Current confirmed halt events are applied separately.
 
         last_nav_date = str(inv.get("last_nav_date") or "").strip()[:10]
-        quote_day = str(inv.get("day") or "").strip()[:10]
-        if last_nav_date != quote_day or nav_px is None:
-            dev_pct = None
-        observed = premium_observation(inv, quote_day, cutoff) or premium_observation(e, quote_day, cutoff)
-        if observed and close_px is not None and not math.isclose(close_px, observed["close"], abs_tol=0.0005):
-            observed = None
-        effective_prem_pct = observed["premium_pct"] if observed else dev_pct
-        iopv_source = "same_time_observed_iopv" if observed else ("verified_nav" if dev_pct is not None else "nav_unavailable")
+        observed = premium if premium and premium["basis"] == "same_time_iopv" else None
+        effective_prem_pct = dev_pct
+        iopv_source = "same_time_observed_iopv" if observed else ("verified_nav" if premium else "nav_unavailable")
         synthetic_iopv_prem_pct = None
 
         etf_meta[code] = {
@@ -1167,7 +1169,7 @@ def extract_us_etf_inventory_shocks(
             "region": reg,
             "close": close_px,
             "nav": nav_px,
-            "nav_verified": nav_px is not None and quote_day == last_nav_date,
+            "nav_verified": bool(premium and premium["basis"] == "same_day_nav"),
             "deviation_pct": round(dev_pct, 2) if dev_pct is not None else None,
             "synthetic_iopv_premium_pct": synthetic_iopv_prem_pct,
             "effective_premium_pct": round(effective_prem_pct, 2) if effective_prem_pct is not None else None,
@@ -1182,24 +1184,25 @@ def extract_us_etf_inventory_shocks(
             "new_buy_allowed": (not is_gold_locked),
         }
 
-        if is_qdii:
-            etf_meta[code]["premium_input_evidence"] = selected_premium_evidence(inv, observed, iopv_source, cutoff)
+        if premium or is_qdii:
+            etf_meta[code]["premium_input_evidence"] = premium["evidence"] if premium else {
+                "basis": "missing", "close_receipts": [], "comparison_receipts": [],
+            }
 
-        # Emit QDII / high-premium / active-halt direct shock ONCE (zero double-counting; honest copy!)
+        # Exchange halt notices enter separately via the dated news path.
         if is_qdii and effective_prem_pct is not None:
             excess_prem = max(0.0, effective_prem_pct - 1.5)
-            halt_extra = 3.0 if halt_active else 0.0
-            total_haircut = round(min(15.0, excess_prem + halt_extra), 2)
-            if total_haircut > 0.0 or halt_active:
-                prem_intensity = min(1.85, (excess_prem / 4.0) + (0.65 if halt_active else 0.0))
+            total_haircut = round(min(15.0, excess_prem), 2)
+            if total_haircut > 0.0:
+                prem_intensity = min(1.85, excess_prem / 4.0)
                 if observed:
-                    src_zh = f"成交价与同刻参考净值复算溢价 {effective_prem_pct:+.2f}%（{observed['source']}）"
+                    src_zh = f"成交价与同刻参考净值复算溢价 {effective_prem_pct:+.2f}%"
                     lbl_pref = "QDII同刻参考净值溢价"
                 else:
                     src_zh = f"成交价与同日正式净值复算溢价 {effective_prem_pct:+.2f}%"
                     lbl_pref = "QDII同日净值溢价"
-                lbl = f"QDII临停+{lbl_pref} ~+{effective_prem_pct:.1f}%" if halt_active else f"{lbl_pref} ~+{effective_prem_pct:.1f}%"
-                rsn = src_zh + ("；交易所已发布临停提示，额外施加3%流动性折价" if halt_active else "；超过1.5%安全线部分计入折价")
+                lbl = f"{lbl_pref} ~+{effective_prem_pct:.1f}%"
+                rsn = src_zh + "；超过1.5%安全线部分计入折价"
                 etf_shocks.setdefault(code, []).append(
                     {
                         "node_id": "US_MICRO_FILING_QDII_FRIC",
@@ -1237,8 +1240,6 @@ def build_us_active_causal_state(
 
     market_state = json.loads((state_dir / "market_state.json").read_text(encoding="utf-8"))
     gold_snapshot = json.loads((repo / "gold/data_snapshot.json").read_text(encoding="utf-8"))
-    core_klines = json.loads((state_dir / "klines/core.json").read_text(encoding="utf-8"))
-    cb_klines = json.loads((state_dir / "klines/etfs_crossborder.json").read_text(encoding="utf-8"))
     policy_cal = json.loads((state_dir / "policy_calendar.json").read_text(encoding="utf-8"))
     etf_raw = json.loads((state_dir / "etf_universe.json").read_text(encoding="utf-8"))
     etf_list = etf_raw.get("etfs", etf_raw) if isinstance(etf_raw, dict) else etf_raw
@@ -1247,9 +1248,13 @@ def build_us_active_causal_state(
     require_nonhistorical_override(as_of_override, policy_cal.get("as_of_cst"))
     as_of_str = as_of_override or str(market_state.get("as_of_cst") or policy_cal.get("as_of_cst") or "")
     as_of_date = _parse_iso_date(as_of_str, date(2026, 11, 30))
+    core_klines, cb_klines = (
+        load_equity_model_shard(repo, filename, market_state.get("as_of_cst"), market_state.get("calendar_overrides"))
+        for filename in ("core.json", "etfs_crossborder.json")
+    )
 
     disc_payload = _read_cas_latest(state_dir / "edition_disclosures" / edition_id)
-    inv_payload = _read_cas_latest(state_dir / "edition_inventory" / edition_id)
+    inv_payload = {"rows": list(load_enriched_etf_inventory(repo, cutoff=as_of_str).values())}
 
     # 1. Quantitative US rates, liquidity, credit, vol surface & global spillovers
     quant_shocks, quant_metrics, vol_surface = extract_us_quant_signals(
@@ -1285,7 +1290,8 @@ def build_us_active_causal_state(
 
     # 4. US/UCITS/QDII/HKEX ETF inventory + synthetic T-0 QDII IOPV + active halts
     inv_etf_shocks, etf_meta = extract_us_etf_inventory_shocks(
-        inv_payload, etf_list, core_klines, cb_klines, bool(quant_metrics.get("gold_locked")), cutoff=as_of_str
+        inv_payload, etf_list, core_klines, cb_klines, bool(quant_metrics.get("gold_locked")),
+        cutoff=as_of_str, calendar_overrides=market_state.get("calendar_overrides"),
     )
     # Mark halt_active on 513300/513100 if policy brief also flagged it
     for ec, arr in list(etf_direct.items()):

@@ -390,11 +390,17 @@ def load_us_fundamentals_offline(root: Path, *, known_at: str | None = None) -> 
 
     sc = json.loads((state_dir / "stock_challenger.json").read_text(encoding="utf-8"))
     dd = (json.loads((state_dir / "deep_dossiers.json").read_text(encoding="utf-8"))).get("dossiers") or {}
-    stk_kl = (json.loads((state_dir / "klines/stocks_us.json").read_text(encoding="utf-8"))).get("series") or {}
+    market_path = state_dir / "market_state.json"
+    market_state = json.loads(market_path.read_bytes()) if market_path.is_file() else {}
+    if "." in __package__:
+        from ..models_v2.news_liquidity_engine import load_equity_model_shard
+    else:
+        from models_v2.news_liquidity_engine import load_equity_model_shard
+    stk_kl = load_equity_model_shard(
+        repo, "stocks_us.json", market_state.get("as_of_cst") or known_at, market_state.get("calendar_overrides"),
+    )["series"]
     if known_at is None:
-        market_path = state_dir / "market_state.json"
-        if market_path.is_file():
-            known_at = json.loads(market_path.read_text(encoding="utf-8")).get("as_of_cst")
+        known_at = market_state.get("as_of_cst")
     ave_payload = {}
     annual_eps = {}
     if known_at:

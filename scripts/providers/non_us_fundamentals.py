@@ -38,11 +38,15 @@ from zoneinfo import ZoneInfo
 
 from . import hk_cash_calendar, http, satellite_fund_receipts, us_cash_calendar
 if __package__ and "." in __package__:
+    from ..equity_market_challenger import select_report
+    from ..gir_core.cas import checked_object_bytes
     from ..edition_inventory import read_as_of
     from ..fund_observations import dated_stamp
     from ..gir_core.calendars import MAINLAND_CLOSURES_2026
     from ..quote_sessions import CASH_QUOTE_SESSIONS, INDEX_QUOTE_MARKETS, closing_quote_available, valid_iso_date
 else:
+    from equity_market_challenger import select_report
+    from gir_core.cas import checked_object_bytes
     from edition_inventory import read_as_of
     from fund_observations import dated_stamp
     from gir_core.calendars import MAINLAND_CLOSURES_2026
@@ -389,6 +393,8 @@ def load_challenger_history_cache(
     kline_ids: Sequence[str] | None = None,
     *,
     min_year: int = 2024,
+    known_at: str | None = None,
+    calendar_overrides=None,
 ) -> dict[str, list[tuple[str, float]]]:
     """Load archived daily `[date, close]` series from `equity/state/market_challenger_inputs/`.
 
@@ -398,10 +404,18 @@ def load_challenger_history_cache(
     repo = repo_root.resolve()
     mc_path = repo / "equity/state/market_challenger.json"
     inp_dir = repo / "equity/state/market_challenger_inputs"
-    if not mc_path.exists() or not inp_dir.exists():
+    if not inp_dir.exists():
         return {}
     try:
-        mc = json.loads(mc_path.read_text(encoding="utf-8"))
+        if known_at is None:
+            mc = json.loads(mc_path.read_text(encoding="utf-8"))
+            allowed = None
+        else:
+            selected = select_report(repo, known_at, min_year=min_year)
+            if selected is None:
+                return {}
+            _, mc = selected
+            allowed = satellite_cash_filter(known_at, mc["captured_at"], calendar_overrides)
     except (OSError, ValueError):
         return {}
 
@@ -421,7 +435,7 @@ def load_challenger_history_cache(
         if not p.exists():
             continue
         try:
-            payload = json.loads(p.read_text(encoding="utf-8"))
+            payload = json.loads(checked_object_bytes(p))
         except (OSError, ValueError):
             continue
         targets = payload.get("targets") or {}
@@ -435,7 +449,10 @@ def load_challenger_history_cache(
                 if isinstance(row, (list, tuple)) and len(row) >= 2:
                     dt = str(row[0]).strip()[:10]
                     val = safe_float(row[1])
-                    if len(dt) == 10 and val is not None and val > 0.0:
+                    venue = SATELLITE_CASH_MARKETS.get(kid)
+                    if venue is None:
+                        venue = "hk-stock" if kid.startswith("idx_hk") or kid in ("idx_HSAHP", "idx_HSCI") else "us-stock"
+                    if valid_iso_date(dt) and val is not None and val > 0.0 and (allowed is None or allowed(venue, dt)):
                         bucket[dt] = val
 
     return {
@@ -974,7 +991,13 @@ def load_non_us_fundamentals_offline(
 
     gold = json.loads((repo / "gold/data_snapshot.json").read_text(encoding="utf-8"))
     market_state = json.loads((state_dir / "market_state.json").read_text(encoding="utf-8"))
-    core_klines = json.loads((state_dir / "klines/core.json").read_text(encoding="utf-8"))
+    if "." in __package__:
+        from ..models_v2.news_liquidity_engine import load_equity_model_shard
+    else:
+        from models_v2.news_liquidity_engine import load_equity_model_shard
+    core_klines = load_equity_model_shard(
+        repo, "core.json", market_state.get("as_of_cst"), market_state.get("calendar_overrides"),
+    )
     dossiers_raw = json.loads((state_dir / "deep_dossiers.json").read_text(encoding="utf-8")).get("dossiers") or {}
     etf_raw = json.loads((state_dir / "etf_universe.json").read_text(encoding="utf-8"))
     etf_list = etf_raw.get("etfs", etf_raw) if isinstance(etf_raw, dict) else etf_raw

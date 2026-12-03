@@ -21,6 +21,7 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from .gir_core.cas import checked_object_bytes, compress_json_gz
     from . import market_observations as observations
     from .fetch_kline_data import (
         build_core_specs,
@@ -35,6 +36,7 @@ if __package__:
     )
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
+    from gir_core.cas import checked_object_bytes, compress_json_gz
     import market_observations as observations
     from fetch_kline_data import build_core_specs, cash_kline_market, parse_cnbc_harmony
     from quote_sessions import (
@@ -49,6 +51,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STATE = Path("equity/state/market_state.json")
 CORE = Path("equity/state/klines/core.json")
 REPORT = Path("equity/state/market_challenger.json")
+REPORT_VERSIONS = REPORT.parent / "market_challenger_versions"
 LEGACY_VERSION = "global-close-probability-range-v1"
 VERSION = "global-close-probability-range-v2"
 START = "2016-01-04"
@@ -1042,6 +1045,90 @@ def part_path(root, signature):
     return root / "equity/state/market_challenger_inputs" / (signature + ".json")
 
 
+def _report_received(report):
+    stamp = datetime.fromisoformat(report["captured_at"])
+    cutoff = datetime.fromisoformat(report["cutoff"])
+    if stamp.utcoffset() is None or cutoff.utcoffset() is None or cutoff > stamp:
+        raise ValueError("历史行情收件时刻无效")
+    return stamp
+
+
+def report_version_path(root, report, raw):
+    key = _report_received(report).astimezone(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    return root / REPORT_VERSIONS / key / (digest(raw) + ".json.gz")
+
+
+def select_report(root, known_at, *, min_year=2016):
+    """Select the latest market-history report actually received before the model cutoff."""
+    end = datetime.fromisoformat(known_at) if isinstance(known_at, str) else known_at
+    if end is None or end.utcoffset() is None:
+        return None
+    def candidate(path, *, archived=False):
+        try:
+            raw = checked_object_bytes(path) if archived else path.read_bytes()
+            report = json.loads(raw)
+            received = _report_received(report)
+            if received > end or (archived and report_version_path(root, report, raw) != path):
+                return None
+            paths = [part_path(root, signature) for year, signature in report["input_parts"].items()
+                     if year.isdigit() and int(year) >= min_year]
+            if not paths or any(not isinstance(json.loads(checked_object_bytes(part)).get("targets"), dict)
+                                 for part in paths):
+                return None
+            return received, path, report
+        except (OSError, EOFError, ValueError, TypeError, KeyError, AttributeError):
+            return None
+
+    active = candidate(root / REPORT)
+    limit = end.astimezone(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    for folder in sorted((root / REPORT_VERSIONS).glob("*"), reverse=True):
+        if not folder.is_dir() or folder.name > limit:
+            continue
+        for path in sorted(folder.glob("*.json.gz"), reverse=True):
+            saved = candidate(path, archived=True)
+            if saved:
+                return (saved if active is None or saved[0] >= active[0] else active)[1:]
+    return active[1:] if active else None
+
+
+def capture_current_report_candidate(closure, known_at=None):
+    """Retain the active candidate bytes while keeping malformed data out of replay."""
+    path = closure.root / REPORT
+    if path.is_file():
+        try:
+            report = closure.read(path)
+            if known_at is not None:
+                stop = datetime.fromisoformat(known_at) if isinstance(known_at, str) else known_at
+                if _report_received(report) > stop:
+                    return {}
+        except (ValueError, TypeError, KeyError, AttributeError):
+            return {}
+        if isinstance(report, dict) and isinstance(report.get("input_parts"), dict):
+            return report
+    return {}
+
+
+def capture_selected_report(closure, known_at, *, min_year=2016):
+    """Record the actual time-eligible report and yearly observations for replay."""
+    selected = select_report(closure.root, known_at, min_year=min_year)
+    if selected is None:
+        return
+    path, report = selected
+    if path.name.endswith(".gz"):
+        closure.source_file(path)
+        provenance = path.parent / "provenance.json"
+        if provenance.is_file():
+            meta = closure.read(provenance)
+            if meta["capture_time"] != report["captured_at"] or meta["source_sha256"] != path.name.split(".")[0]:
+                raise ValueError("历史行情原件来历与摘要不符")
+    else:
+        closure.read(path)
+    for year, signature in report["input_parts"].items():
+        if year.isdigit() and int(year) >= min_year:
+            parent = part_path(closure.root, signature).parent
+            closure.source(parent, signature, allow_gzip=False)
+
+
 def read_inputs(root, report):
     def read(signature):
         raw = part_path(root, signature).read_bytes()
@@ -1086,7 +1173,21 @@ def install(root, inputs, state_raw, core_raw, *, captured=None):
                 writes.append((path, files[kind]))
             elif digest(path.read_bytes()) != signature:
                 raise ValueError("已保留的行情分片内容与名称不符")
-        install_locked(root, [*writes, (root / REPORT, encode(report))])
+        report_path = root / REPORT
+        raw = encode(report)
+        payloads = [(report, raw)]
+        if report_path.is_file():
+            previous_raw = report_path.read_bytes()
+            previous = json.loads(previous_raw)
+            if previous.get("captured_at") and previous.get("cutoff"):
+                payloads.append((previous, previous_raw))
+        for retained, contents in payloads:
+            retained_path = report_version_path(root, retained, contents)
+            if not retained_path.exists() and not any(path == retained_path for path, _ in writes):
+                writes.append((retained_path, compress_json_gz(contents)))
+            elif retained_path.exists() and checked_object_bytes(retained_path) != contents:
+                raise ValueError("留存的长期行情报告原件不符")
+        install_locked(root, [*writes, (report_path, raw)])
     return report
 
 

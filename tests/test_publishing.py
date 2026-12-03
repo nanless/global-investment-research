@@ -226,6 +226,65 @@ class PublicationEntryTests(unittest.TestCase):
 
 
 class WebPublicationRecoveryTests(unittest.TestCase):
+    def test_uncertain_destination_keeps_displaced_preview_and_other_sites(self):
+        for kind in ("ordinary-file", "broken-directory", "symlink", "changed-secondary-file"):
+            with self.subTest(kind=kind), TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                dest = root / "site"
+                with patch.object(publish, "SITE_DIR", dest):
+                    swap = publish._preview_swap()
+                    previous = swap / "previous"
+                    previous.mkdir(parents=True)
+                    (previous / "index.html").write_text("last valid preview")
+                    if kind == "ordinary-file":
+                        dest.write_text("unrelated")
+                    elif kind == "symlink":
+                        dest.symlink_to(root / "missing")
+                    else:
+                        dest.mkdir()
+                        if kind == "changed-secondary-file":
+                            (dest / "index.html").write_text("new")
+                            (dest / "app.js").write_text("new bytes")
+                            publish._save_json(swap / "ready.json", {"tree_sha256": publish._preview_digest(dest)})
+                            (dest / "app.js").write_text("unknown bytes")
+                    with self.assertRaisesRegex(RuntimeError, "preserved"):
+                        publish._recover_preview()
+                    self.assertEqual((previous / "index.html").read_text(), "last valid preview")
+
+    def test_recovers_displaced_preview_from_the_prior_temp_layout(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            previous = root / ".tmp_site_abcd1234/previous"
+            previous.mkdir(parents=True)
+            (previous / "index.html").write_text("prior-release")
+            with patch.object(publish, "SITE_DIR", root / "site"):
+                publish._recover_preview()
+            self.assertEqual((root / "site/index.html").read_text(), "prior-release")
+            self.assertFalse(previous.parent.exists())
+
+    def test_interrupted_preview_restores_before_a_failing_retry(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dest = root / "site"
+            with patch.object(publish, "SITE_DIR", dest):
+                swap = publish._preview_swap()
+                for name, body in (("previous", "old"), ("incoming", "partial")):
+                    (swap / name).mkdir(parents=True)
+                    (swap / name / "index.html").write_text(body)
+                with self.assertRaises(FileNotFoundError):
+                    publish._install_site(root / "absent")
+                self.assertEqual((dest / "index.html").read_text(), "old")
+                self.assertFalse(swap.exists())
+                incoming = root / "new"
+                incoming.mkdir()
+                (incoming / "index.html").write_text("new")
+                publish._install_site(incoming)
+                self.assertEqual((dest / "index.html").read_text(), "new")
+                self.assertFalse(swap.exists())
+                with patch.object(publish, "_exchange_preview", return_value=False):
+                    publish._install_site(incoming)
+                self.assertFalse(swap.exists())
+
     def test_push_timeout_checks_if_the_selected_commit_landed(self):
         sha = "a" * 40
         with patch.object(publish, "_remote_main", side_effect=[None, sha]), \

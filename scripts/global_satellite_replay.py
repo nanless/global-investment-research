@@ -8,15 +8,18 @@ from pathlib import Path
 import sys
 
 if __package__:
-    from . import edition_inventory
+    from . import edition_inventory, equity_market_challenger
     from . import freeze_research_inputs as freeze, panoramic_archive as archive
     from .models_v2.global_satellite_valuation import evaluate_global_satellites_panoramic
+    from .models_v2.news_liquidity_engine import capture_equity_shard_dependencies
     from .us_factor_replay import block_network
 else:
     import edition_inventory
+    import equity_market_challenger
     import freeze_research_inputs as freeze
     import panoramic_archive as archive
     from models_v2.global_satellite_valuation import evaluate_global_satellites_panoramic
+    from models_v2.news_liquidity_engine import capture_equity_shard_dependencies
     from us_factor_replay import block_network
 
 
@@ -31,10 +34,11 @@ CORE_INPUTS = {
 } | {"etf_offshore_klines": STATE / "klines/etfs_offshore.json"}
 
 
-def _objects(root, at):
+def _objects(root, at, *, legacy_history=False):
     snapshot = archive.Closure(root, at, "非美卫星")
     core = {key: snapshot.read(root / relative) for key, relative in CORE_INPUTS.items()}
     market = core["market_state"]
+    capture_equity_shard_dependencies(snapshot, CORE_INPUTS.values(), market["as_of_cst"])
     edition = market["edition_id"]
     freeze.manifest_path(edition)
     for key, data in core.items():
@@ -46,22 +50,14 @@ def _objects(root, at):
 
     state = root / STATE
     inventory = state / "edition_inventory" / edition
-    pointer = inventory / "latest.json"
-    if pointer.is_file():
-        latest = snapshot.read(pointer)["sha256"]
-        selected = edition_inventory.select_as_of(inventory, freeze.instant(market["as_of_cst"]))
-        snapshot.source(inventory, latest, allow_gzip=False)
-        if selected and selected[0] != latest:
-            snapshot.source(inventory, selected[0], allow_gzip=False)
+    edition_inventory.capture_selection(snapshot, inventory, freeze.instant(market["as_of_cst"]))
 
-    challenger = state / "market_challenger.json"
-    if challenger.is_file():
-        history = snapshot.read(challenger)
-        if not freeze._model_input_visible("market_challenger", history, at):
-            raise ValueError("非美卫星长期行情收件晚于封存时刻")
+    history_cutoff = None if legacy_history else market["as_of_cst"]
+    if history := equity_market_challenger.capture_current_report_candidate(snapshot, history_cutoff):
         for year, sha in history["input_parts"].items():
             if year.isdigit() and int(year) >= 2024:
                 snapshot.source(state / "market_challenger_inputs", sha, allow_gzip=False)
+    equity_market_challenger.capture_selected_report(snapshot, market["as_of_cst"], min_year=2024)
     cache = state / "non_us_fundamentals_cache.json"
     if cache.is_file():
         snapshot.read(cache)
@@ -69,11 +65,14 @@ def _objects(root, at):
 
 
 def capture(root, archive_root):
-    return archive.private_capture(root, archive_root, VERSIONS, "非美卫星", _objects)
+    return archive.private_capture(root, archive_root, VERSIONS, "非美卫星", _objects, model_clock="edition_cutoff")
 
 
 def replay(archive_root, known_at):
-    with archive.frozen_view(archive_root, known_at, VERSIONS, "非美卫星", _objects) as (view, evidence):
+    with archive.frozen_view(
+        archive_root, known_at, VERSIONS, "非美卫星", _objects,
+        legacy_gather=lambda view, at: _objects(view, at, legacy_history=True),
+    ) as (view, evidence):
         result = evaluate_global_satellites_panoramic(view, include_backtest=True, include_live_fetch=False)
         evidence["model_cutoff_cst"] = result["as_of_cst"]
         return {**result, "replay_evidence": evidence}

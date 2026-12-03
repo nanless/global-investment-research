@@ -4,17 +4,16 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
-from hashlib import sha256
 import json
 import re
 from urllib.parse import urlsplit
 
 if __package__:
     from .gir_core.events import cutoff_time
-    from .realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, poll_all_feeds
+    from .realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, news_item_digest, poll_all_feeds
 else:
     from gir_core.events import cutoff_time
-    from realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, poll_all_feeds
+    from realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, news_item_digest, poll_all_feeds
 
 SOURCE_NAMES = tuple(item[0] for item in FEED_SOURCES + RESEARCH_FEED_SOURCES)
 
@@ -45,36 +44,51 @@ def collect_candidates(*, sources=None, timeout=8, since=None, poll=poll_all_fee
                          include_research=True)
     received = clock()
     rows = {}
+    invalid_feeds = set()
+    usable_feeds = set()
     for item in items:
         try:
             source = urlsplit(item.url)
-            published = datetime.fromtimestamp(item.published_ts, timezone.utc)
+            published = datetime.fromtimestamp(item.published_ts, timezone.utc) if item.publication_known else None
+            updated = datetime.fromtimestamp(item.updated_ts, timezone.utc) if item.updated_ts is not None else None
+            observed = updated or published
         except (OSError, ValueError, TypeError, OverflowError):
+            invalid_feeds.add(item.source)
             continue
         if (source.scheme != "https" or not source.hostname or source.username or source.password
-                or not item.title.strip() or published > received):
+                or not item.title.strip() or observed is None or observed > received
+                or published is not None and published > observed):
+            invalid_feeds.add(item.source)
             continue
-        if item.date_only:
-            day = cutoff_time(published.isoformat()).date()
-            if since and day < cutoff_time(since.isoformat()).date():
+        usable_feeds.add(item.source)
+        clock_fields = {}
+        if published and item.date_only:
+            clock_fields["publication_date"] = cutoff_time(published.isoformat()).date().isoformat()
+        elif published:
+            clock_fields["published_at"] = published.isoformat()
+        if since:
+            if item.date_only and updated is None:
+                if clock_fields["publication_date"] < cutoff_time(since.isoformat()).date().isoformat():
+                    continue
+            elif observed < since:
                 continue
-            clock_fields = {"publication_date": day.isoformat()}
-        else:
-            if since and published < since:
-                continue
-            clock_fields = {"published_at": published.isoformat()}
-        identity = sha256((item.source + "\n" + item.url + "\n" + item.title).encode()).hexdigest()
+        if updated:
+            clock_fields["updated_at"] = updated.isoformat()
+        if item.entry_id:
+            clock_fields["source_item_id"] = item.entry_id
+        identity = news_item_digest(item)
         rows[identity] = {
             "candidate_id": identity,
             "feed": item.source,
             "source_url": item.url,
             "headline": item.title,
-            "time_precision": "day" if item.date_only else "timestamp",
+            "time_precision": "unknown" if published is None else "day" if item.date_only else "timestamp",
             "available_for_review_at": received.isoformat(),
             "official_feed": item.is_official,
             **clock_fields,
         }
     feeds_with_candidates = {row["feed"] for row in rows.values()}
+    errors = {**{feed: "ValueError: no usable source items" for feed in invalid_feeds - usable_feeds}, **errors}
     return {
         "started_at": started_at.isoformat(),
         "finished_at": received.isoformat(),

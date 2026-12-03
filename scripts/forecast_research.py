@@ -55,6 +55,10 @@ FORECAST_FIELDS = BASE_FIELDS | {
 OBS_FIELDS = BASE_FIELDS | {
     "series", "session_date", "value", "observed_at", "available_at", "unit",
 }
+SPX_LEGACY_METHOD = "spx-sign-laplace-60-v1"
+SPX_RAW_METHOD = "spx-raw-close-sign-laplace-60-v1"
+SPX_RAW_SERIES = "idx_SPX.raw_close"
+SPX_RAW_FIELD = "day"
 NOTES = [
     "日报登记摘取可复算的首发原句。区间只检验收盘点位，原稿的情景权重还包含成交或政策假设。",
     "同一目标的修订单列，同一收盘只形成一次实际结果。条件谓词触发与指数方向分别结算。",
@@ -76,7 +80,7 @@ def timestamp(value: str) -> datetime:
 
 
 def iso(when: datetime) -> str:
-    return when.astimezone(TIMESTAMP).isoformat(timespec="seconds")
+    return when.astimezone(TIMESTAMP).isoformat()
 
 
 def day(value: str) -> str:
@@ -105,12 +109,28 @@ def observation_id(series: str, session: str) -> str:
     return f"{series}.{session}"
 
 
+def _spx_tencent_url(start, end, limit):
+    # The US endpoint requires this request parameter even when it returns the raw day field.
+    return f"https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get?param=us.INX,day,{start},{end},{limit},qfq"
+
+
+def _spx_cash_close(session, rules):
+    day_at_early_close = datetime.combine(date.fromisoformat(session), time(13), ZoneInfo("America/New_York"))
+    return (day_at_early_close if closing_quote_available(session, "us-stock", day_at_early_close.isoformat(), rules)
+            else day_at_early_close.replace(hour=16))
+
+
 def validate(event: dict) -> None:
     if not isinstance(event, dict) or event.get("kind") not in ("forecast", "observation"):
         raise ValueError("记录类型须为 forecast 或 observation")
     is_forecast = event["kind"] == "forecast"
     shadow = is_forecast and event.get("entry_mode") == "shadow"
-    expected = FORECAST_FIELDS | {"model_inputs"} if shadow else FORECAST_FIELDS if is_forecast else OBS_FIELDS
+    if shadow:
+        expected = FORECAST_FIELDS | {"model_inputs"}
+    elif is_forecast:
+        expected = FORECAST_FIELDS
+    else:
+        expected = OBS_FIELDS | {"response_price_field"} if event.get("series") == SPX_RAW_SERIES else OBS_FIELDS
     if set(event) != expected:
         raise ValueError(f"记录字段差异 {sorted(set(event) ^ expected)}")
     if (not isinstance(event["id"], str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}", event["id"])
@@ -124,6 +144,12 @@ def validate(event: dict) -> None:
                 or not numeric(event["value"])
                 or not timestamp(event["observed_at"]) <= timestamp(event["available_at"]) <= registered):
             raise ValueError("观测日期、可得时间、数值或单位非法")
+        if event["series"] == SPX_RAW_SERIES and (
+            event["unit"] != "点" or event["source_url"] != _spx_tencent_url(session, session, 20)
+            or event["response_price_field"] != SPX_RAW_FIELD
+            or timestamp(event["observed_at"]).astimezone(ZoneInfo("America/New_York")).date().isoformat() != session
+        ):
+            raise ValueError("标普500原始收盘的证券、来源或交易日不符")
         return
     if (event["market"] not in MARKETS or
             not all(isinstance(event[k], str) and event[k].strip() for k in ("label", "target", "source_quote"))
@@ -139,15 +165,21 @@ def validate(event: dict) -> None:
     if shadow and (registered != issued or event["rule"].get("type") != "probability"):
         raise ValueError("内部概率预测须在实际登记时刻冻结")
     if shadow:
-        model_probability, baseline = shadow_probabilities(event["model_inputs"], session)
+        inputs = event["model_inputs"]
+        model_probability, baseline = shadow_probabilities(inputs, session)
+        raw = inputs["method"] == SPX_RAW_METHOD
         registration_et = registered.astimezone(ZoneInfo("America/New_York"))
         if (registration_et.date().isoformat() != session or registration_et.time() >= time(9,30)
-                or timestamp(event["model_inputs"]["feed_snapshot_at"]) > issued
-                or event["market"] != "us_stock" or event["rule"].get("series") != "idx_SPX"
+                or timestamp(inputs["feed_snapshot_at"]) > issued
+                or event["market"] != "us_stock" or event["rule"].get("series") != (SPX_RAW_SERIES if raw else "idx_SPX")
                 or (event["rule"].get("unit"), event["rule"].get("op")) != ("点", ">")
                 or (model_probability, baseline) != (event["rule"].get("probability"), event["rule"].get("baseline_probability"))
-                or event["rule"].get("threshold") != event["model_inputs"]["closes"][-1][1]):
+                or event["rule"].get("threshold") != inputs["closes"][-1][1]):
             raise ValueError("内部收涨概率或阈值与冻结输入不符")
+        if raw:
+            source = _spx_tencent_url(inputs["closes"][0][0], inputs["closes"][-1][0], 90)
+            if event["source_url"] != source or event["rule"].get("baseline_source_url") != source:
+                raise ValueError("内部原始指数行情须保存指定来源")
     w = event["scenario_weight"]
     if w is not None and (not numeric(w) or not 0 <= w <= 1):
         raise ValueError("情景权重必须在 0 至 1 之间")
@@ -256,7 +288,8 @@ def result(row: dict, observations: dict, cutoff: datetime) -> dict:
     # may still be the designated session close; observation time and visibility differ.
     facts = [f if f and timestamp(f["observed_at"]) <= timestamp(row["expires_at"]) else None for f in facts]
     status["observations"] = [
-        {key: f[key] for key in ("series", "value", "unit", "observed_at", "available_at", "source_url", "version")}
+        {**{key: f[key] for key in ("series", "value", "unit", "observed_at", "available_at", "source_url", "version")},
+         **({"response_price_field": f["response_price_field"]} if f["series"] == SPX_RAW_SERIES else {})}
         for f in facts if f
     ]
     if any(f is None for f in facts):
@@ -433,8 +466,11 @@ def required_series(row: dict) -> list:
 
 def shadow_probabilities(inputs: dict, session: str) -> tuple[float, float]:
     """Estimate next-session up frequency conditioned on the preceding sign."""
-    if (not isinstance(inputs, dict) or set(inputs) != {"method", "closes", "feed_snapshot_at"}
-            or inputs["method"] != "spx-sign-laplace-60-v1"):
+    fields = {"method", "closes", "feed_snapshot_at"}
+    method = inputs.get("method") if isinstance(inputs, dict) else None
+    if (method not in {SPX_LEGACY_METHOD, SPX_RAW_METHOD}
+            or set(inputs) != (fields | {"response_price_field"} if method == SPX_RAW_METHOD else fields)
+            or (method == SPX_RAW_METHOD and inputs["response_price_field"] != SPX_RAW_FIELD)):
         raise ValueError("内部收涨模型冻结输入错误")
     closes = clean_rows(inputs["closes"], session, 2, (1,))
     if len(closes) != 62 or len(inputs["closes"]) != 62 or closes[-1][0] >= session:
@@ -458,9 +494,7 @@ def shadow_us(root: Path, session: str, now: datetime, rows: list) -> list:
             or not coverage["start_date"] <= session <= coverage["end_date"]
             or not closing_quote_available(session, "us-stock", session, overrides)):
         raise ValueError("内部研究仅可在已核证的纽约交易日、常规开盘前登记")
-    close = datetime.combine(target, time(13), zone)
-    if not closing_quote_available(session, "us-stock", close.isoformat(), overrides):
-        close = datetime.combine(target, time(16), zone)
+    close = _spx_cash_close(session, overrides)
     previous = target - timedelta(days=1)
     while not closing_quote_available(previous.isoformat(), "us-stock", previous.isoformat(), overrides):
         previous -= timedelta(days=1)
@@ -469,24 +503,31 @@ def shadow_us(root: Path, session: str, now: datetime, rows: list) -> list:
     core = json.loads((root/CORE).read_bytes())
     source_at = timestamp(core["generated_at_cst"])
     data = core["series"]["idx_SPX"]
+    basis = data.get("price_adjustment")
     if (source_at > now or data["provider"] != "tencent_usfqkline"
+            or basis not in {"qfq", "unadjusted"}
             or not closing_quote_available(previous.isoformat(), "us-stock", source_at.isoformat(), overrides)):
-        raise ValueError("上一收盘的行情来源或可得时间无法核证")
+        raise ValueError("上一收盘的行情来源、价格口径或可得时间无法核证")
     bars = clean_rows(data["bars"], previous.isoformat(), 5, (4,))
     if not bars or bars[-1][0] != previous.isoformat():
         raise ValueError("行情缺少实际上一交易日，不能生成事前研究")
     closes = [[b[0],b[4]] for b in bars[-62:]]
-    inputs = dict(closes=closes, feed_snapshot_at=iso(source_at), method="spx-sign-laplace-60-v1")
+    raw = basis == "unadjusted"
+    inputs = dict(closes=closes, feed_snapshot_at=iso(source_at),
+                  method=SPX_RAW_METHOD if raw else SPX_LEGACY_METHOD)
+    if raw:
+        inputs["response_price_field"] = SPX_RAW_FIELD
     probability, baseline = shadow_probabilities(inputs, session)
-    url = ("https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get"
-           f"?param=us.INX,day,{closes[0][0]},{closes[-1][0]},90,qfq")
+    url = _spx_tencent_url(closes[0][0], closes[-1][0], 90)
     baseline_note = "最近 60 个已完成的逐日涨跌样本，收涨次数加一、样本数加二。持平计入未上涨。"
     return [dict(kind="forecast", id=ident, version=1, market="us_stock", entry_mode="shadow",
                  label="内部事前研究 · 标普 500 收涨概率", session_date=session, issued_at=iso(now),
                  expires_at=iso(close), publication_url=None, scenario_weight=None,
                  source_url=url, target="标普 500 当地交易日终盘高于上一交易日终盘",
-                 source_quote=f"截至 {closes[-1][0]} 收盘，统计最近 60 组相邻日涨跌。选取前一天方向与最新收盘方向相同的样本，收涨次数加一、样本数加二。",
-                 model_inputs=inputs, rule=dict(type="probability", series="idx_SPX", unit="点", op=">",
+                 source_quote=(f"截至 {closes[-1][0]} 收盘，统计最近 60 组相邻日涨跌。"
+                               "选取前一天方向与最新收盘方向相同的样本，收涨次数加一、样本数加二。"
+                               + ("历史与目标均用原始指数收盘。" if raw else "")),
+                 model_inputs=inputs, rule=dict(type="probability", series=SPX_RAW_SERIES if raw else "idx_SPX", unit="点", op=">",
                                                threshold=closes[-1][1], probability=probability,
                                                baseline_probability=baseline, baseline_note=baseline_note,
                                                baseline_source_url=url))]
@@ -543,6 +584,25 @@ def local_observations(root: Path, rows: list, now: datetime) -> list:
             ident = observation_id(series, session)
             if ident in existing or ident in pending:
                 continue
+            if series == SPX_RAW_SERIES:
+                tape = data.get("idx_SPX", {})
+                zone = ZoneInfo("America/New_York")
+                if (available > now or session >= available.astimezone(zone).date().isoformat()
+                        or tape.get("provider") != "tencent_usfqkline" or tape.get("price_adjustment") != "unadjusted"):
+                    continue
+                state = json.loads((root/STATE/"market_state.json").read_bytes())
+                observed = _spx_cash_close(session, state["calendar_overrides"])
+                if (observed != timestamp(r["expires_at"])
+                        or not closing_quote_available(session, "us-stock", observed.isoformat(), state["calendar_overrides"])):
+                    continue
+                bar = next((b for b in tape.get("bars", []) if b[0] == session), None)
+                if bar and len(bar) >= 5 and numeric(bar[4]) and bar[4] > 0:
+                    pending[ident] = dict(kind="observation", id=ident, version=1, series=series,
+                                          session_date=session, value=bar[4], unit="点",
+                                          observed_at=iso(observed), available_at=iso(available),
+                                          source_url=_spx_tencent_url(session, session, 20),
+                                          response_price_field=SPX_RAW_FIELD)
+                continue
             for market, daily, unit, url, noticed, cutoff in series_data.get(series,[]):
                 loc, close_clock = {"a_share": ("Asia/Shanghai", time(15, 0)),
                                     "hk_stock": ("Asia/Hong_Kong", time(16, 10)),
@@ -570,9 +630,13 @@ def local_observations(root: Path, rows: list, now: datetime) -> list:
             observed = datetime.combine(date.fromisoformat(session), closing_time, tzinfo=zone)
             if observed > timestamp(r["expires_at"]):
                 continue
-            provider = data[series].get("provider", "")
-            if route and provider.startswith("tencent_"):
+            tape = data[series]
+            provider = tape.get("provider", "")
+            if route and tape.get("price_adjustment") == "qfq" and provider == f"tencent_{route}":
                 url = f"https://web.ifzq.gtimg.cn/appstock/app/{route}/get?param={key},day,{session},{session},20,qfq"
+            elif route in {"newfqkline", "hkfqkline"} and tape.get("price_adjustment") == "qfq" and provider == "tencent_proxy_newfqkline":
+                url = ("https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get"
+                       f"?param={key},day,{session},{session},20,qfq")
             elif series == "rate_US10Y" and provider.startswith("us_treasury"):
                 month = session[:7].replace("-", "")
                 url = ("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/"
@@ -623,7 +687,7 @@ def main(argv=None) -> int:
     show.add_argument("--mode", choices=("public","registered","combined"), default="public")
     args = parser.parse_args(argv)
     root = args.root.resolve()
-    now = datetime.now(TIMESTAMP).replace(microsecond=0)
+    now = datetime.now(TIMESTAMP)
     try:
         if args.command == "check":
             report = verify_saved_summary(root)
@@ -636,7 +700,7 @@ def main(argv=None) -> int:
             return 0
         fresh = cross_market.get_inputs(root, now) if args.command == "refresh-cross-market" else None
         with state_write_lock(root):
-            now = datetime.now(TIMESTAMP).replace(microsecond=0)
+            now = datetime.now(TIMESTAMP)
             fresh_bytes = None
             if fresh is not None:
                 active_market = json.loads((root / OBS).read_bytes())["markets"]["a_share"]

@@ -7,16 +7,35 @@ import unicodedata
 from datetime import date, datetime, time, timedelta
 from itertools import chain
 from math import isfinite
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
+
+if __package__ and "." in __package__:
+    from ..source_links import is_policy_event_source
+else:
+    from source_links import is_policy_event_source
 
 CST = ZoneInfo("Asia/Shanghai")
 NON_DIRECTIONAL_STATES = frozenset({
     "rumor", "proposed", "scheduled", "delayed",
 })
-INACTIVE_STATES = frozenset({"denied", "withdrawn", "superseded"})
+INACTIVE_STATES = frozenset({"denied", "withdrawn", "superseded", "cancelled", "canceled"})
 EVENT_STATES = NON_DIRECTIONAL_STATES | INACTIVE_STATES | {"confirmed", "effective"}
 MAX_NEWS_AGE_DAYS = 45
+_EVIDENCE_CLOCKS = ("published_at", "available_at", "received_at", "retrieved_at")
+_AUTHORITY_DOMAINS = ("gov", "gov.cn", "gov.hk", "gov.uk", "gov.au", "gov.sg", "govt.nz", "go.jp", "go.kr",
+                      "gov.tw", "gov.in", "nic.in", "gc.ca", "gouv.fr", "admin.ch", "europa.eu",
+                      "newyorkfed.org", "stlouisfed.org", "sfc.hk", "bankofengland.co.uk", "bankofcanada.ca",
+                      "boj.or.jp", "bis.org", "imf.org", "worldbank.org", "oecd.org", "bok.or.kr",
+                      "bundesbank.de", "banque-france.fr", "riksbank.se", "mas.gov.sg")
+_EXCHANGE_DOMAINS = ("hkex.com.hk", "hkexnews.hk", "sse.com.cn", "szse.cn", "bse.cn", "cninfo.com.cn",
+                     "sec.gov", "cboe.com", "nyse.com", "nasdaqtrader.com", "jpx.co.jp", "krx.co.kr",
+                     "twse.com.tw", "nseindia.com", "bseindia.com", "euronext.com", "deutsche-boerse.com")
+_ISSUER_SOURCES = {
+    "us-stock:NVDA": ("investor.nvidia.com", "blogs.nvidia.com", "nvidianews.nvidia.com"),
+    "hk-stock:00388": ("hkex.com.hk",),
+    "index-provider:MSCI": ("msci.com",),
+}
 
 
 def cutoff_time(value: str) -> datetime:
@@ -39,16 +58,35 @@ def _explicit_time(value: str) -> datetime:
     return cutoff_time(value)
 
 
-def _known_time(item: dict) -> datetime | None:
-    clocks = [item.get(key) for key in ("published_at", "available_at", "received_at", "retrieved_at")]
-    stamps = [_explicit_time(value) for value in clocks if value]
+def evidence_time(item: dict, *, schedule: bool = False) -> datetime | None:
+    """Return the latest explicit evidence clock, ignoring the scheduled occurrence time."""
+    keys = (*_EVIDENCE_CLOCKS, "announced_at") if schedule else _EVIDENCE_CLOCKS
+    stamps = {key: _explicit_time(item[key]) for key in keys if item.get(key) is not None}
+    published = stamps.get("published_at", stamps.get("announced_at"))
+    for field in ("received_at", "retrieved_at"):
+        if published and field in stamps and stamps[field] < published:
+            raise ValueError(f"{field} 早于公布时刻")
     if stamps:
-        return max(stamps)
+        return max(stamps.values())
+    return None
+
+
+def _known_time(item: dict) -> datetime | None:
+    explicit = evidence_time(item)
     day = item.get("date_cst")
     clock = item.get("time_cst")
     if day and clock and re.fullmatch(r"\d\d:\d\d(?::\d\d)?", clock):
-        return datetime.combine(date.fromisoformat(day), time.fromisoformat(clock), tzinfo=CST)
-    return None
+        reported = datetime.combine(date.fromisoformat(day), time.fromisoformat(clock), tzinfo=CST)
+        return max(explicit, reported) if explicit else reported
+    return explicit
+
+
+def _calendar_time(calendar: dict) -> datetime | None:
+    try:
+        stamp = calendar.get("as_of_cst")
+        return cutoff_time(stamp) if stamp else None
+    except (TypeError, ValueError):
+        return None
 
 
 def _identity(item: dict) -> tuple[str, ...]:
@@ -61,40 +99,46 @@ def _identity(item: dict) -> tuple[str, ...]:
     return ("id", str(item.get("id", "")))
 
 
-def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=False) -> list[dict]:
+def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=False,
+                max_age_days: int | None = MAX_NEWS_AGE_DAYS) -> list[dict]:
     """Return one visible revision per event. Legacy briefs retain day precision."""
     instant = cutoff_time(cutoff)
-    edition_stamp = calendar.get("as_of_cst")
-    verified_at_cutoff = bool(edition_stamp and cutoff_time(edition_stamp) <= instant)
+    oldest = instant.date() - timedelta(days=max_age_days) if max_age_days is not None else date.min
+    edition_stamp = _calendar_time(calendar)
+    verified_at_cutoff = bool(edition_stamp and edition_stamp <= instant)
+    records = [record for record in calendar.get("event_records") or () if not event_record_error(record)]
+    visible_event_ids = {record["event_id"] for record in records
+                         if record["source_kind"] != "reporter" and evidence_time(record) <= instant}
     selected: dict[tuple[str, ...], tuple[int, int, datetime, dict]] = {}
     for item, origin in chain(
         ((item, "brief") for item in calendar.get("policy_briefs") or ()),
-        ((item, "record") for item in calendar.get("event_records") or ()),
+        ((item, "record") for item in records),
         ((item, "scenario") for item in extra_news or ()),
     ):
         if not isinstance(item, dict):
             continue
-        if origin == "record" and event_record_error(item):
-            continue
         try:
+            if (origin == "brief" and calendar.get("as_of_cst") and not verified_at_cutoff
+                    and not (item.get("received_at") or item.get("retrieved_at"))):
+                continue
             seen = _known_time(item)
-            precision = "timestamp" if seen else "day"
+            precision = "timestamp" if item.get("published_at") or item.get("time_cst") else "day"
+            if item.get("source_publication_precision") == "day":
+                precision = "day"
             day = date.fromisoformat(item["date_cst"]) if item.get("date_cst") else None
-            if day and not instant.date() - timedelta(days=MAX_NEWS_AGE_DAYS) <= day <= instant.date():
+            if day and not oldest <= day <= instant.date():
                 continue
             if seen is None:
                 if day is None:
                     continue
                 if origin == "brief":
-                    if edition_stamp and not verified_at_cutoff:
-                        continue
-                    seen = cutoff_time(edition_stamp) if verified_at_cutoff else cutoff_time(day.isoformat())
+                    seen = edition_stamp if verified_at_cutoff else cutoff_time(day.isoformat())
                 else:
                     # Day-only standalone material is usable after the stated day.
                     seen = cutoff_time(day.isoformat())
             if seen > instant:
                 continue
-            if day is None and seen.date() < instant.date() - timedelta(days=MAX_NEWS_AGE_DAYS):
+            if day is None and seen.date() < oldest:
                 continue
             revision = int(item.get("revision", 0))
         except (KeyError, TypeError, ValueError, OverflowError):
@@ -112,9 +156,12 @@ def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=
         if not day:
             result["date_cst"] = seen.date().isoformat()
         identity = _identity(result)
+        if (origin == "brief" and not result.get("event_id") and isinstance(result.get("id"), str)
+                and result["id"] in visible_event_ids):
+            identity = ("event", result["id"])
         if origin == "scenario":
             identity = ("scenario", *identity)
-        priority = int(origin != "record" or result["source_kind"] != "reporter")
+        priority = 1 if origin != "record" else 0 if result["source_kind"] == "reporter" else 2
         # Once two numbered revisions are available, the version order decides
         # which facts still apply. A delayed embargo must not revive an older version.
         version = (priority, revision if result.get("event_id") else 0, seen)
@@ -130,38 +177,86 @@ def news_status(item: dict) -> str:
     return str(status).strip().lower() if status else ""
 
 
+def schedule_visible(event: object, cutoff: datetime, *, legacy_known: bool = False) -> bool:
+    """An upcoming time is usable only once its active schedule is known."""
+    if not isinstance(event, dict) or news_status(event) not in {"", "scheduled", "confirmed", "effective"}:
+        return False
+    try:
+        known = evidence_time(event, schedule=True)
+        return known <= cutoff if known else legacy_known
+    except (TypeError, ValueError):
+        return False
+
+
 def scheduled_events(calendar: dict, cutoff: str) -> list[dict]:
-    """Select schedules known at the cutoff independently of the event's future date."""
+    """Select active schedules at the cutoff independently of the future occurrence date."""
     stop = cutoff_time(cutoff)
-    edition_stamp = calendar.get("as_of_cst")
-    edition_known = bool(edition_stamp and cutoff_time(edition_stamp) <= stop)
-    visible = []
-    for event in calendar.get("events") or ():
-        if not isinstance(event, dict):
-            continue
-        try:
-            official_at = event.get("announced_at")
-            clocks = [_explicit_time(event[field]) for field in (
-                "published_at", "available_at", "received_at", "retrieved_at",
-            ) if event.get(field)]
-            if official_at:
-                clocks.append(_explicit_time(official_at))
-            if (clocks and max(clocks) <= stop) or (not clocks and edition_known):
-                visible.append(event)
-        except (TypeError, ValueError):
-            continue
-    return visible
+    edition_stamp = _calendar_time(calendar)
+    edition_known = bool(edition_stamp and edition_stamp <= stop)
+    inactive = {row.get("event_id") for row in policy_news(calendar, cutoff, include_inactive=True, max_age_days=None)
+                if row.get("source_kind") in {"authority", "exchange", "issuer"}
+                and news_status(row) in INACTIVE_STATES | {"delayed"}}
+    return [event for event in calendar.get("events") or ()
+            if schedule_visible(event, stop, legacy_known=edition_known)
+            and str(event.get("event_id", "")) not in inactive]
+
+
+def _matches_domain(url: str, domains: tuple[str, ...]) -> bool:
+    host = urlsplit(url).hostname or ""
+    return any(host == domain or host.endswith(f".{domain}") for domain in domains)
+
+
+def source_document_url(url: object) -> str:
+    """Identify the same direct HTTPS document across common tracking variants."""
+    if not is_policy_event_source(url):
+        return ""
+    parsed = urlsplit(url)
+    query = sorted((key, value) for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+                   if key.lower() not in {"fbclid", "gclid", "ref", "source"} and not key.lower().startswith("utm_"))
+    return urlunsplit(("https", parsed.hostname.removeprefix("www."), parsed.path.rstrip("/"), urlencode(query), ""))
+
+
+def event_source_valid(url: object, kind: str, issuer_id: str | None = None) -> bool:
+    """Check exact citations against the stated source category where the category has a registry."""
+    if not is_policy_event_source(url):
+        return False
+    if kind == "authority":
+        return _matches_domain(url, _AUTHORITY_DOMAINS)
+    if kind == "exchange":
+        return _matches_domain(url, _EXCHANGE_DOMAINS)
+    if kind == "issuer":
+        if issuer_id is not None:
+            return isinstance(issuer_id, str) and _matches_domain(url, _ISSUER_SOURCES.get(issuer_id, ()))
+        return any(_matches_domain(url, domains) for domains in _ISSUER_SOURCES.values())
+    return kind == "reporter"
 
 
 def _share_repurchase_error(item: dict) -> str | None:
     action = item["share_repurchase"]
     if not isinstance(action, dict):
         return "回购事实须为对象"
-    if item.get("source_kind") not in {"issuer", "exchange", "authority"}:
-        return "回购事实须有发行人、交易所或主管机关原文"
     instrument = action.get("instrument_id")
     if not isinstance(instrument, str) or not re.fullmatch(r"a-share:[0-9]{6}", instrument):
         return "回购事实须有明确 A 股标的"
+    url = item.get("source_url")
+    code = instrument.split(":")[1]
+    kind = item.get("source_kind")
+    if kind == "issuer":
+        if not event_source_valid(url, kind, instrument):
+            return "回购事实须绑定该标的的发行人原文"
+    elif kind == "exchange" and event_source_valid(url, kind):
+        path = urlsplit(url).path
+        filename = path.rsplit("/", 1)[-1]
+        if _matches_domain(url, ("sse.com.cn",)):
+            valid = "/disclosure/listedinfo/announcement/" in path and filename.startswith(f"{code}_")
+        elif _matches_domain(url, ("szse.cn",)):
+            valid = code.startswith(("0", "3")) and "/finalpage/" in path
+        else:
+            valid = _matches_domain(url, ("cninfo.com.cn", "bse.cn")) and "/finalpage/" in path
+        if not valid or not filename.lower().endswith(".pdf"):
+            return "回购事实须有对应标的的交易所披露文件"
+    else:
+        return "回购事实须有独立核对的发行人或境内披露原文"
     if action.get("purpose") not in ("employee_plan", "capital_reduction", "mixed", "other", "unknown"):
         return "回购用途无效"
     shares = action.get("repurchased_shares")
@@ -210,14 +305,13 @@ def event_record_error(item: dict) -> str | None:
         if problem:
             return problem
     try:
-        source = urlsplit(item["source_url"])
-        if source.scheme != "https" or not source.hostname or source.username or source.password:
-            return "须提供 HTTPS 原始来源"
+        if not event_source_valid(item["source_url"], item["source_kind"], item.get("issuer_id")):
+            return "须提供与来源类型相符的 HTTPS 原始来源"
         if item.get("date_cst"):
             date.fromisoformat(item["date_cst"])
         if _explicit_time(item["received_at"]) < _explicit_time(item["published_at"]):
             return "实际收件早于首次公布"
-        _known_time(item)
+        evidence_time(item)
     except (ValueError, TypeError):
         return "事件时点或来源无效"
     return None
@@ -225,22 +319,46 @@ def event_record_error(item: dict) -> str | None:
 
 def observed_surprise(item: dict) -> float | None:
     """Use the expectation that was available before the confirmed release."""
-    if news_status(item) not in {"confirmed", "effective"}:
+    kind = item.get("source_kind")
+    parent_source = item.get("source_url")
+    if news_status(item) not in {"confirmed", "effective"} or kind not in {"authority", "exchange", "issuer"}:
+        return None
+    if not event_source_valid(parent_source, kind, item.get("issuer_id")):
         return None
     observation = item.get("actual")
     expectation = item.get("expectation")
     if not isinstance(observation, dict) or not isinstance(expectation, dict):
         return None
     try:
-        source = urlsplit(expectation["source_url"])
+        forecast_source = source_document_url(expectation.get("source_url"))
+        if not forecast_source:
+            return None
+        actual_source = observation.get("source_url", parent_source)
+        actual_document = source_document_url(actual_source)
+        parent_document = source_document_url(parent_source)
+        if forecast_source in {actual_document, parent_document}:
+            return None
+        if actual_document != parent_document and not any(
+            event_source_valid(actual_source, source_kind) for source_kind in ("authority", "exchange")
+        ):
+            return None
         available = _explicit_time(expectation["available_at"])
         expect_clock = _known_time(expectation)
         observed_clock = _known_time(observation)
-        if (not observation["unit"] or observation["unit"] != expectation["unit"]
-                or observation["period"] != expectation["period"]
-                or source.scheme != "https" or not source.hostname or source.username or source.password
-                or (observed_clock is not None and observed_clock > _known_time(item))
-                or max(available, expect_clock or available) >= _explicit_time(item["published_at"])):
+        release_known = evidence_time(item)
+        observed_day = date.fromisoformat(observation["date_cst"]) if observation.get("date_cst") else None
+        expected_day = date.fromisoformat(expectation["date_cst"]) if expectation.get("date_cst") else None
+        released = _explicit_time(item["published_at"])
+        if item.get("source_publication_precision") == "day":
+            release_day = date.fromisoformat(item["date_cst"]) if item.get("date_cst") else released.date()
+            released = datetime.combine(release_day, time.min, tzinfo=CST)
+        if (any(not isinstance(observation.get(key), str) or not observation[key].strip()
+                or observation[key] != expectation.get(key) for key in ("unit", "period"))
+                or (actual_document != parent_document and observed_clock is None)
+                or (observed_clock is not None and observed_clock > release_known)
+                or (observed_day is not None and observed_day > release_known.date())
+                or (expected_day is not None and expected_day > available.date())
+                or max(available, expect_clock or available) >= released):
             return None
         actual, expected = observation["value"], expectation["value"]
         if type(actual) not in (int, float) or type(expected) not in (int, float):

@@ -45,14 +45,16 @@ if not __package__ or "." not in __package__:
 from gold.entry_rules import rules_for_edition
 
 if __package__ and "." in __package__:
-    from ..fund_observations import fund_view, premium_observation, positive
+    from ..edition_inventory import select_as_of
+    from ..fund_observations import fund_view, positive
     from ..providers.non_us_fundamentals import extract_last_known_nav_from_text
     from ..providers.eia_fallback import (
         build_stitched_commodity_universe,
         compute_seasonal_inventory_analytics,
     )
 else:  # pragma: no cover - script-dir top-level import
-    from fund_observations import fund_view, premium_observation, positive
+    from edition_inventory import select_as_of
+    from fund_observations import fund_view, positive
     from providers.non_us_fundamentals import extract_last_known_nav_from_text
     from providers.eia_fallback import (
         build_stitched_commodity_universe,
@@ -63,13 +65,18 @@ if "." in __package__:
         MAX_NEWS_AGE_DAYS, NON_DIRECTIONAL_STATES, cutoff_time, news_status, policy_news,
         require_nonhistorical_override, scheduled_events,
     )
+    from ..gir_core.gold_authorization import gold_buy_authorized
+    from ..gir_core.observations import available_by
 else:
     from gir_core.events import (
         MAX_NEWS_AGE_DAYS, NON_DIRECTIONAL_STATES, cutoff_time, news_status, policy_news,
         require_nonhistorical_override, scheduled_events,
     )
+    from gir_core.gold_authorization import gold_buy_authorized
+    from gir_core.observations import available_by
 from .commodity_factor_graph import (
     ALL_17_ETF_SPECS,
+    BENCHMARK_BY_ID,
     COMMODITY_FACTOR_NODES,
     COMMODITY_RINGS,
     GOLD_ETF_SPECS,
@@ -77,11 +84,6 @@ from .commodity_factor_graph import (
     saturate_intensity,
     time_decay,
 )
-
-if __package__ and "." in __package__:
-    from ..gir_core.cas import read_cas_json
-else:
-    from gir_core.cas import read_cas_json
 
 try:
     if __package__ and "." in __package__:
@@ -648,8 +650,8 @@ def verify_gold_four_gates(
 
     # Fail-Closed Mutex: lock unless EVERY check explicitly confirms green light!
     gold_locked = (
-        (snap_new_buy is not True)
-        or (tier_code == "Tier 0")
+        not gold_buy_authorized(gold_snap, edition=(market_state or {}).get("edition_id"),
+                                cutoff=(market_state or {}).get("as_of_cst"))
         or (passed_count < 4)
         or mirror_forces_lock
         or freshness_forces_lock
@@ -745,20 +747,16 @@ def compute_systemic_liquidity_signal(
 def load_commodity_edition_inventory(repo: Path, edition_id: str, cutoff: str) -> dict[str, dict[str, Any]]:
     """Read the verified inventory from this edition and respect its capture time."""
     folder = repo / "equity/state/edition_inventory" / edition_id
-    pointer = folder / "latest.json"
-    if not pointer.is_file():
+    selected = select_as_of(folder, cutoff_time(cutoff))
+    if selected is None or selected[1].get("edition") != edition_id:
         return {}
-    digest = json.loads(pointer.read_text(encoding="utf-8"))["sha256"]
-    payload = read_cas_json(folder, digest)
-    if payload.get("edition") != edition_id or not payload.get("captured_at"):
-        return {}
-    if cutoff_time(payload["captured_at"]) > cutoff_time(cutoff):
-        return {}
+    _, payload = selected
     return {row["code"]: row for row in payload.get("rows", []) if row.get("code")}
 
 
 def commodity_etf_quote(
     inventory: dict[str, Any], catalogue: dict[str, Any], currency: str, cutoff: str,
+    *, calendar_overrides=None,
 ) -> dict[str, Any]:
     """Identify the valuation basis before calculating a fund premium or a prior-NAV comparison."""
     end = cutoff_time(cutoff)
@@ -791,28 +789,24 @@ def commodity_etf_quote(
             str(catalogue.get("premium_note") or "") + " " + str(catalogue.get("aum") or ""),
             as_of_date=end.date(),
         )
-    comparand = {}
-    explicit_quote = catalogue.get("premium_observation") or catalogue.get("iopv_observation")
-    observation = None
-    if explicit_quote or catalogue_currency == currency:
-        observation = premium_observation(catalogue, day, end.isoformat())
-    if observation and observation["currency"] == currency:
-        observed_close = observation["close"]
-        if close_date != day or math.isclose(close, observed_close, rel_tol=1e-6, abs_tol=1e-6):
-            close, close_date = observed_close, day
-            comparand = {"kind": "same_time_iopv", "value": observation["iopv"],
-                         "observed_at": observation["iopv_at"], "source": observation["source"]}
-    if not comparand and close_date and close_date == nav_date and positive(official_nav):
-        comparand = {"kind": "same_date_official_nav", "value": official_nav, "date": nav_date,
-                     "source": nav_source}
-    premium = (close / comparand["value"] - 1.0) * 100.0 if comparand else None
+    from .etf_inventory_helper import validated_premium_observation
+
+    observation = validated_premium_observation(
+        {**catalogue, **inventory}, cutoff, require_latest_session=True, calendar_overrides=calendar_overrides,
+    ) if inventory else None
+    comparand = None
+    if observation:
+        close, close_date = observation["close"], observation["day"]
+        comparand = {"kind": "same_time_iopv" if observation["basis"] == "same_time_iopv" else "same_date_official_nav",
+                     "value": observation["nav"], "observed_at": observation["observed_at"],
+                     "evidence": observation["evidence"], "source": nav_source}
     prior_change = None
     if close_date and nav_date and nav_date < close_date and positive(official_nav):
         prior_change = round((close / official_nav - 1.0) * 100.0, 2)
     return {
         "close": close, "close_date": close_date, "nav": official_nav, "nav_date": nav_date,
-        "premium_pct": round(premium, 2) if premium is not None else None,
-        "premium_basis": comparand or None, "prior_nav_change_pct": prior_change,
+        "premium_pct": observation["premium_pct"] if observation else None,
+        "premium_basis": comparand, "prior_nav_change_pct": prior_change,
     }
 
 
@@ -961,23 +955,31 @@ def build_commodity_causal_state(
     edition_id = str(gold_snap.get("edition_id") or market_state.get("edition_id") or "")
     snap_date = _parse_iso_date(gold_snap.get("as_of_short") or market_state.get("as_of_cst"), date(2026, 11, 30))
     as_of_date = _parse_iso_date(as_of_override, snap_date) if as_of_override else snap_date
-    news_cutoff = as_of_override or str(market_state.get("as_of_cst") or as_of_date.isoformat())
+    news_cutoff = market_state.get("as_of_cst")
+    if not news_cutoff:
+        raise ValueError("商品刊期截点缺失")
+    gold_time = _parse_bjt_datetime(gold_snap.get("as_of_short"))
+    if gold_time is not None and gold_time > cutoff_time(news_cutoff):
+        raise ValueError("黄金快照晚于商品刊期截点")
+    require_nonhistorical_override(as_of_override, news_cutoff)
+    if as_of_date != snap_date:
+        raise ValueError("指定日期缺少完整封存的商品输入")
     confirmed_briefs = [
         brief for brief in policy_news(policy_calendar, news_cutoff)
         if news_status(brief) not in NON_DIRECTIONAL_STATES
     ]
-    if as_of_override and len(as_of_override) > 10:
-        require_nonhistorical_override(as_of_override, market_state.get("as_of_cst"))
-    max_date_iso = as_of_date.isoformat() if as_of_override else None
-    is_historical_replay = bool(as_of_override and as_of_date < snap_date)
+    max_date_iso = as_of_date.isoformat()
 
-    # Strictly truncate all klines & archive series when as_of_override is provided (H2!)
-    if max_date_iso is not None:
-        core_klines = _truncate_kline_bundle(core_klines, max_date_iso)
-        etf_onshore_kl = _truncate_kline_bundle(etf_onshore_kl, max_date_iso)
-        etf_offshore_kl = _truncate_kline_bundle(etf_offshore_kl, max_date_iso)
+    def visible_klines(doc):
+        if not available_by(news_cutoff, received_at=doc.get("generated_at_cst")):
+            return {}
+        return _truncate_kline_bundle(doc, max_date_iso)
 
-    inventory_by_code = load_commodity_edition_inventory(repo, edition_id, news_cutoff) if not is_historical_replay else {}
+    core_klines = visible_klines(core_klines)
+    etf_onshore_kl = visible_klines(etf_onshore_kl)
+    etf_offshore_kl = visible_klines(etf_offshore_kl)
+
+    inventory_by_code = load_commodity_edition_inventory(repo, edition_id, news_cutoff)
     stitched = build_stitched_commodity_universe(
         repo, core_klines=core_klines, include_live_fetch=include_live_fetch, max_date=max_date_iso, cutoff=news_cutoff
     )
@@ -992,7 +994,6 @@ def build_commodity_causal_state(
         repo_root=repo,
         oil_bars=stitched_bm.get("cmd_OIL"),
         real_yield_pts=archive.get("real_yield_series"),
-        enforce_freshness=not is_historical_replay,
     )
 
     # 2. Same-Timestamp SGE Parity Guard (plain Chinese caveat — zero raw JSON field leaks!)
@@ -1045,7 +1046,6 @@ def build_commodity_causal_state(
     # --- Ring C1: Gold & Monetary Macro (9 nodes) ---
     ry_pts = archive.get("real_yield_series") or []
     ry_cur = _first_float(
-        ry_pts[-1][1] if (is_historical_replay and ry_pts) else None,
         gold_snap.get("dfii10_live_pct"),
         gold_snap.get("dfii10_fred_official_pct"),
         ry_pts[-1][1] if ry_pts else None,
@@ -1061,7 +1061,6 @@ def build_commodity_causal_state(
 
     t10yie = _first_float(gold_snap.get("t10yie_live_pct"), gold_snap.get("t10yie_fred_pct"), default=2.15)
     brent_cur = _first_float(
-        _bars_last_close(stitched_bm.get("cmd_OIL")) if is_historical_replay else None,
         gold_snap.get("brent_live_usd"),
         _bars_last_close(stitched_bm.get("cmd_OIL")),
         default=91.93,
@@ -1128,12 +1127,11 @@ def build_commodity_causal_state(
         f"阶段={liq_stage}, VIX={vix_cur:.2f}, HY={hy_oas:.0f}bp, CCC={ccc_oas:.0f}bp, SRF=${srf_b:.1f}B, RRP=${on_rrp_m:.0f}M, BTC只读温度计=${btc_usd:,.0f}(0%·银发〔2026〕42号)",
     )
 
-    # Dynamic policy_calendar parsing for geopolitics, OPEC & shipping (M3: no hardcoded constants!)
-    geo_raw = 0.0
-    opec_raw = 0.0
-    shipping_raw = 0.0
+    # A dated headline classifies the mechanism. Direction comes from verified, named exposures.
+    news_by_target: dict[str, dict[str, float]] = {}
     for br in confirmed_briefs:
-        if not isinstance(br, dict):
+        if (not isinstance(br, dict) or news_status(br) not in ("confirmed", "effective")
+                or br.get("source_kind") not in ("authority", "issuer", "exchange")):
             continue
         br_date = _parse_iso_date(br.get("date_cst"), as_of_date)
         if br_date > as_of_date:
@@ -1141,16 +1139,29 @@ def build_commodity_causal_state(
         age = max(0, (as_of_date - br_date).days)
         cat = str(br.get("category") or "")
         text = f"{br.get('headline', '')} {br.get('summary', '')}"
+        magnitudes = {}
         if cat == "geopolitics_energy" or any(k in text for k in ("海运", "航运", "能源设施", "霍尔木兹", "红海", "制裁")):
-            geo_raw += 0.65 * time_decay(float(age), 12.0)
+            magnitudes["GEOPOLITICAL_WAR_TAIL"] = 0.65 * time_decay(float(age), 12.0)
         if any(k in text for k in ("产油国", "OPEC", "JMMC", "减产", "产能基线")):
-            opec_raw += 0.40 * time_decay(float(age), 21.0)
+            magnitudes["OPEC_COMPLIANCE_QUOTA"] = 0.40 * time_decay(float(age), 21.0)
         if any(k in text for k in ("海运", "航运", "运费", "保险", "霍尔木兹", "红海")):
-            shipping_raw += 0.90 * time_decay(float(age), 14.0)
-            if "三分之一" in text or "33%" in text:
-                shipping_raw += 0.25 * time_decay(float(age), 14.0)
-    if geo_raw > 0:
-        _set_node("GEOPOLITICAL_WAR_TAIL", min(1.6, geo_raw), f"政策与地缘能源简报活跃(衰减强度={geo_raw:.2f})")
+            magnitudes["HORMUZ_REDSEA_SHIPPING"] = 0.90 * time_decay(float(age), 14.0)
+        exposures = {}
+        for exposure in br.get("exposures") or ():
+            if not isinstance(exposure, dict):
+                continue
+            target, direction = exposure.get("instrument_id"), exposure.get("direction")
+            horizon = exposure.get("horizon_sessions")
+            if ((target in BENCHMARK_BY_ID or target in ALL_17_ETF_SPECS)
+                    and type(horizon) is int and horizon >= 1 and age <= math.ceil(horizon * 7 / 5)):
+                exposures.setdefault(target, set()).add(direction)
+        for target, directions in exposures.items():
+            if directions not in ({"up"}, {"down"}):
+                continue
+            signed = 1.0 if directions == {"up"} else -1.0
+            signals = news_by_target.setdefault(target, {})
+            for node, magnitude in magnitudes.items():
+                signals[node] = signals.get(node, 0.0) + signed * magnitude
 
     # Gold Positioning & Crowding
     cot_au = (archive.get("cot") or {}).get("cot_088691") or {}
@@ -1162,7 +1173,6 @@ def build_commodity_causal_state(
     xau_closes = [float(b[4]) for b in xau_bars if len(b) >= 5 and float(b[4]) > 0]
     ma200_xau = (sum(xau_closes[-200:]) / 200.0) if len(xau_closes) >= 200 else (sum(xau_closes) / max(1, len(xau_closes)))
     xau_cur = _first_float(
-        xau_closes[-1] if (is_historical_replay and xau_closes) else None,
         gold_snap.get("spot_gold_live_usd"),
         xau_closes[-1] if xau_closes else None,
         default=3647.25,
@@ -1180,7 +1190,6 @@ def build_commodity_causal_state(
 
     # CN Gold Parity & FX Wedge (owns the full CNY FX/parity wedge ONCE — zero base_m double-counting!)
     usdcny = _first_float(
-        _bars_last_close((core_series.get("fx_USDCNY") or {}).get("bars")) if is_historical_replay else None,
         gold_snap.get("usd_cny"),
         _bars_last_close((core_series.get("fx_USDCNY") or {}).get("bars")),
         default=6.6525,
@@ -1233,7 +1242,6 @@ def build_commodity_causal_state(
 
     # --- Ring C3: Silver & PGMs (5 nodes) ---
     xag_cur = _first_float(
-        _bars_last_close(stitched_bm.get("cmd_XAG")) if is_historical_replay else None,
         gold_snap.get("spot_silver_usd"),
         _bars_last_close(stitched_bm.get("cmd_XAG")),
         default=42.896,
@@ -1260,7 +1268,6 @@ def build_commodity_causal_state(
     _set_node("SILVER_VAULT_SQUEEZE_CARRY", ag_vault_raw, f"沪银展期={shfe_ag_roll:+.2f}%, 上期所银仓单={shfe_ag_wh_pct:.1f}%分位")
 
     xpt_cur = _first_float(
-        _bars_last_close(stitched_bm.get("cmd_XPT")) if is_historical_replay else None,
         gold_snap.get("spot_platinum_usd"),
         _bars_last_close(stitched_bm.get("cmd_XPT")),
         default=1306.6,
@@ -1272,10 +1279,6 @@ def build_commodity_causal_state(
     _set_node("PGM_AUTO_SA_SUPPLY", pgm_raw, f"金铂比={gold_pt_ratio:.2f}, COT铂金={cot_pt_pct:.1f}%分位")
 
     # --- Ring C4: Crude Oil, Shipping & ZCE Energy/Chem (6 nodes) ---
-    if opec_raw > 0:
-        _set_node("OPEC_COMPLIANCE_QUOTA", min(1.2, opec_raw), f"policy_calendar 产油国联盟会议与履约动态(强度={opec_raw:.2f})")
-    if shipping_raw > 0:
-        _set_node("HORMUZ_REDSEA_SHIPPING", min(1.4, shipping_raw), f"policy_calendar 航运咽喉与战险运价冲击(强度={shipping_raw:.2f})")
 
     # Wire EIA_OIL_INVENTORY_SHALE directly to live/cached WPSR oil inventory when available!
     wpsr_crude = ((stitched["eia_fallback"].get("wpsr") or {}).get("crude_commercial") or {}).get("points") or []
@@ -1376,16 +1379,8 @@ def build_commodity_causal_state(
         f"EIA储气相对季节均值{gas_diff:+.1f} BCF(z={gas_z:+.2f}), COT美气={cot_ng_pct:.1f}%分位",
     )
 
-    ttf_eur = _float_or(gold_snap.get("ttf_gas_eur"), 84.85)
-    hh_usd = _float_or(_bars_last_close(stitched_bm.get("cmd_NG")), 3.36)
-    wb_eu_gas = (archive.get("worldbank") or {}).get("Natural gas, Europe") or []
-    eu_gas_mmbtu = float(wb_eu_gas[-1][1]) if wb_eu_gas else 28.5
-    ttf_hh_spread = eu_gas_mmbtu - hh_usd
-    _set_node(
-        "LNG_EXPORT_TTF_ARB",
-        max(-0.8, min(1.4, (ttf_hh_spread - 8.0) / 14.0)),
-        f"欧气TTF=€{ttf_eur:.2f}(${eu_gas_mmbtu:.1f}/MMBtu) vs HH ${hh_usd:.2f}(价差+${ttf_hh_spread:.1f})",
-    )
+    caveats.append({"id": "lng_spread_unavailable", "severity": "info",
+                    "detail_zh": "同期同单位的 TTF 与亨利港报价待核。世行欧洲月均价仅用于月度研究。"})
 
     cot_sm = (archive.get("cot") or {}).get("cot_026603") or {}
     cot_sm_pct = _float_or(cot_sm.get("pctile_oi"), 50.0)
@@ -1408,9 +1403,8 @@ def build_commodity_causal_state(
     for code, spec in ALL_17_ETF_SPECS.items():
         inv_row = inventory_by_code.get(code) or {}
         eu_row = etf_u_by_code.get(code) or {}
-        if is_historical_replay:
-            eu_row = {}
-        quote = commodity_etf_quote(inv_row, eu_row, spec["currency"], news_cutoff)
+        quote = commodity_etf_quote(inv_row, eu_row, spec["currency"], news_cutoff,
+                                    calendar_overrides=market_state.get("calendar_overrides"))
         dev_pct = quote["premium_pct"]
         basis = quote["premium_basis"] or {}
         basis_label = "同刻参考净值" if basis.get("kind") == "same_time_iopv" else "同日正式净值"
@@ -1496,9 +1490,8 @@ def build_commodity_causal_state(
     return {
         "edition_id": edition_id,
         "as_of_date": as_of_date.isoformat(),
-        "input_mode": "historical_reconstruction" if is_historical_replay else "edition",
+        "input_mode": "edition",
         "as_of_short": gold_snap.get("as_of_short"),
-        "is_historical_replay": is_historical_replay,
         "gold_policy": gold_policy,
         "gold_locked": gold_policy["gold_locked"],
         "sge_same_ts_premium_rmb": sge_same_ts_prem,
@@ -1522,6 +1515,7 @@ def build_commodity_causal_state(
             "expected_fx_drag_1y_pct": round(fx_expected_chg_pct, 2),
         },
         "node_raw_intensities": {k: round(v, 4) for k, v in raw_nodes.items()},
+        "news_intensities_by_target": news_by_target,
         "vol_only_intensities": {k: round(v, 4) for k, v in vol_only_intensities.items()},
         "active_nodes": active_nodes,
         "upcoming_calendar_events": upcoming_events,

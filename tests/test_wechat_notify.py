@@ -1006,6 +1006,30 @@ class TestQuietHoursAndSeverity(unittest.TestCase):
 class TestDeduplicationCooldown(unittest.TestCase):
     """Covers per-provider cooldown deduplication, expiry, failure non-commit, and stale pruning."""
 
+    def test_concurrent_short_messages_with_one_key_are_delivered_once(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        with tempfile.TemporaryDirectory() as temp:
+            pcfg = {"token": "fixture"}
+            cfg = _make_config(Path(temp), {"pushplus": pcfg}, quiet_enabled=False)
+            now = _cst(2026, 12, 3, 12, 0)
+            sender = wn.Notifier(cfg, now_fn=lambda: now)
+            entered, release = Event(), Event()
+            def send(*_):
+                entered.set()
+                self.assertTrue(release.wait(5))
+                return 200, {"code": 200, "data": "mock"}
+            def deliver(body):
+                msg = wn.AlertMessage(title="sample", body_md=body, severity="P1", dedupe_key="same")
+                return sender._deliver_one("pushplus", pcfg, msg, now).status
+            with mock.patch.object(sender, "_http_post_json", side_effect=send) as http, ThreadPoolExecutor(2) as workers:
+                a = workers.submit(deliver, "sample 1")
+                self.assertTrue(entered.wait(5))
+                b = workers.submit(deliver, "sample 2")
+                release.set()
+                self.assertEqual([a.result(5), b.result(5)], ["sent", "suppressed_dedupe"])
+                http.assert_called_once()
+
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp_dir = Path(self._tmp.name)

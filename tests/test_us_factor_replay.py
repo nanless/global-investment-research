@@ -38,10 +38,19 @@ class USFactorReplayTests(unittest.TestCase):
             fund_evidence = result["etf_coverage"]
             self.assertEqual((fund_evidence["recorded"], fund_evidence["same_day_nav_records"],
                               fund_evidence["without_compatible_reference"], len(fund_evidence["catalogue_iopv_codes"])),
-                             (61, 14, 36, 11))
+                             (61, 12, 49, 0))
             self.assertEqual(fund_evidence["other_iopv_codes_requiring_source_check"], [])
-            self.assertEqual(result["model_output"]["global_event_count"], 37)
-            self.assertEqual(len(result["model_output"]["active_nodes"]), 19)
+            self.assertEqual(len(fund_evidence["legacy_catalogue_iopv_codes"]), 11)
+            self.assertIn("159509", fund_evidence["legacy_catalogue_iopv_codes"])
+            etfs = result["model_output"]["etf_meta"]
+            self.assertTrue(all(row["close"] is not None for row in etfs.values()))
+            self.assertIsNone(etfs["159509"]["effective_premium_pct"])
+            self.assertTrue(all(row["premium_input_evidence"]["comparison_receipts"]
+                                for row in etfs.values() if row["nav_verified"]))
+            # This older factor capture has no eligible quote shard. Removing
+            # its late bars removes two price-based inputs, without removing disclosure evidence.
+            self.assertEqual(result["model_output"]["global_event_count"], 35)
+            self.assertEqual(len(result["model_output"]["active_nodes"]), 17)
             mutable = root / frozen.MARKET_STATE
             mutable.parent.mkdir(parents=True, exist_ok=True)
             mutable.write_text('{"edition_id":"future","as_of_cst":"2030-01-01T00:00:00Z"}')

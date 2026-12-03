@@ -686,12 +686,10 @@ def _evaluate_gold_layer1(state: dict[str, Any]) -> dict[str, Any]:
     stitched_bm = state["_stitched"]["stitched_benchmarks"]
     archive = state["_stitched"]["archive"]
     policy = state["gold_policy"]
-    is_replay = bool(state.get("is_historical_replay"))
 
     xau_bars = stitched_bm.get("cmd_XAU") or []
     xau_stats = _bars_stats(xau_bars)
     spot_usd = _first_float(
-        xau_stats.get("last") if is_replay else None,
         snap.get("spot_gold_live_usd"),
         snap.get("spot_gold_ny_close_usd"),
         xau_stats.get("last"),
@@ -699,7 +697,6 @@ def _evaluate_gold_layer1(state: dict[str, Any]) -> dict[str, Any]:
     )
     au9999_bars = stitched_bm.get("cmd_Au9999") or []
     au9999_rmb = _first_float(
-        _bars_stats(au9999_bars).get("last") if is_replay else None,
         snap.get("sge_au9999_day_rmb"),
         _bars_stats(au9999_bars).get("last"),
         default=784.93,
@@ -718,7 +715,7 @@ def _evaluate_gold_layer1(state: dict[str, Any]) -> dict[str, Any]:
         as_of_date=state["as_of_date"],
     )
     ridge_fv = _float_or(ridge_fit.get("ridge_fair_value_usd"), snap_fv_usd)
-    regime_fv_usd = round(ridge_fv if is_replay else (0.60 * snap_fv_usd + 0.40 * ridge_fv), 2)
+    regime_fv_usd = round(0.60 * snap_fv_usd + 0.40 * ridge_fv, 2)
 
     sma_200w_lo = _float_or(snap.get("sma_200w_low_usd"), 3040.0)
     sma_200w_hi = _float_or(snap.get("sma_200w_high_usd"), 3063.0)
@@ -909,11 +906,8 @@ def _evaluate_17_benchmarks(
             raw_gap = ((fair_anchor / last_px) - 1.0) * 100.0 if last_px > 0 else 0.0
             base_m = round(max(-20.0, min(20.0, 0.80 * raw_gap)), 2)
             val_method = "页岩盈亏平衡与OPEC财政均衡纯结构锚(曲线贴水展期统一由因子图单次计入)"
-            extra_metrics["brent_m1_m2_spread_usd"] = round(
-                _float_or(snap.get("brent_settle_usd"), 95.44)
-                - _float_or(snap.get("brent_feb_continuous_usd"), 90.84),
-                2,
-            )
+            if bid == "cmd_OIL":
+                extra_metrics["brent_m1_m2_spread_usd"] = None
         elif bid == "cmd_NG":
             # H5: Pure Haynesville dry-gas cost anchor ($3.45/MMBtu); storage z-score owned once by NG_STORAGE_WEATHER_HDD!
             fair_anchor = 3.45
@@ -947,6 +941,7 @@ def _evaluate_17_benchmarks(
             node_raw,
             betas,
             target_id=bid,
+            target_price_impulses=(state.get("news_intensities_by_target") or {}).get(bid),
             vol_only_intensities=vol_only,
             direct_shocks=direct_shocks,
         )
@@ -1131,6 +1126,7 @@ def _evaluate_17_etfs(
             node_raw,
             betas,
             target_id=code,
+            target_price_impulses=(state.get("news_intensities_by_target") or {}).get(code),
             vol_only_intensities=vol_only,
             direct_shocks=etf_direct.get(code),
         )
@@ -1150,8 +1146,13 @@ def _evaluate_17_etfs(
             new_buy_allowed = False
             target_tranche = 0.0
             rp_max_wt = 0.0
-        elif (not is_gold) and (high_prem_warn or catalogue_alert):
+        elif high_prem_warn or catalogue_alert:
             action_status_zh = "高溢价警戒" if high_prem_warn else "目录风险提示，复核当期申赎与价差"
+            new_buy_allowed = False
+            target_tranche = 0.0
+            rp_max_wt = 0.0
+        elif prem_pct is None:
+            action_status_zh = "折溢价待核"
             new_buy_allowed = False
             target_tranche = 0.0
             rp_max_wt = 0.0
@@ -1620,14 +1621,15 @@ def run_commodity_pit_backtest(
                 brier_probs.append(max(0.05, min(0.95, p_pos)))
                 brier_outcomes.append(1 if y_real > 0.0 else 0)
 
-                if (t - 120) % horizon == 0:
+                if (t - 120) % horizon == 0 and t + horizon + 1 < n_bars:
                     ry_lag = lagged_ry_level[t]
                     if is_gold_bm and ry_lag is not None and ry_lag > 2.72:
                         pos = 0.0
                     else:
                         pos = max(0.0, min(1.0, (p_pos - 0.45) / 0.20))
                     econ_positions.append(pos)
-                    econ_returns.append(math.exp(y_real) - 1.0)
+                    # The final bar is an input. Enter at the next observed close.
+                    econ_returns.append(closes[t + horizon + 1] / closes[t + 1] - 1.0)
 
             z_res = (y_real - eff_mu) / sig_h
             pending_m.append((t + horizon, z_res, q_z[0.10], q_z[0.90]))
@@ -1639,11 +1641,13 @@ def run_commodity_pit_backtest(
         mean_b = sum(crps_rw) / n_obs
         dm_hln = _compute_hln_dm(crps_model, crps_rw, horizon=horizon)
         brier = scoring.brier_decomposition(brier_probs, brier_outcomes, n_bins=8)
+        spot_reference = bid in ("cmd_XAU", "cmd_XAG", "cmd_Au9999", "cmd_XPT")
         econ = (
             scoring.net_economic_pnl(
-                econ_positions, econ_returns, cost_bps=cost_bps, periods_per_year=252.0 / horizon
+                econ_positions, econ_returns, cost_bps=cost_bps, periods_per_year=252.0 / horizon,
+                mark_to_market_turnover=True, liquidate_at_end=True,
             )
-            if econ_positions
+            if spot_reference and econ_positions
             else None
         )
 
@@ -1664,6 +1668,9 @@ def run_commodity_pit_backtest(
                 "gld_signal_obs_used": gld_signal_obs,
                 "brier_decomposition": brier,
                 "net_economic_pnl": econ,
+                "economic_basis": ("next_observation_close_scenario" if econ is not None
+                                   else "no_contract_roll_ledger" if not spot_reference else "insufficient_prices"),
+                "economic_cost_bps_per_turn": cost_bps if econ is not None else None,
                 "gold_red_light_rule_applied": is_gold_bm,
             }
         )
@@ -1780,4 +1787,6 @@ def evaluate_commodities_panoramic(
         "related_resource_equity_etfs": related_etfs,
         "commodity_stocks": commodity_stocks,
         "causal_backtest": backtest_out,
+        "backtest_model_basis": "five_factor_ridge_price_proxy",
+        "live_interval_model_basis": "factor_graph_adjusted_price_interval",
     }

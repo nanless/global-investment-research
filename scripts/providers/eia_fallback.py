@@ -792,6 +792,7 @@ def _load_latest_subdir_json(
     folder: Path,
     *,
     preferred_snapshot_sha: str | None = None,
+    cutoff: str | None = None,
 ) -> dict[str, Any] | None:
     """Deterministically load newest JSON inside `institutions/` or `retail/` by `(captured_at, filename)`."""
     if not folder.is_dir():
@@ -802,7 +803,11 @@ def _load_latest_subdir_json(
             ptr = json.loads(latest_ptr.read_text(encoding="utf-8"))
             sha = ptr.get("sha256")
             if isinstance(sha, str) and len(sha) == 64:
-                return _read_cas_payload(folder, sha)
+                doc = _read_cas_payload(folder, sha)
+                if (cutoff is None or available_by(cutoff, received_at=doc.get("captured_at"))) and (
+                    not preferred_snapshot_sha or doc.get("price_snapshot_sha256") == preferred_snapshot_sha
+                ):
+                    return doc
         except Exception:  # noqa: BLE001
             pass
 
@@ -818,6 +823,8 @@ def _load_latest_subdir_json(
             if not isinstance(doc, dict):
                 continue
             cap = str(doc.get("captured_at") or "")
+            if cutoff is not None and not available_by(cutoff, received_at=cap):
+                continue
             sha_match = 1 if (preferred_snapshot_sha and doc.get("price_snapshot_sha256") == preferred_snapshot_sha) else 0
             candidates.append((sha_match, cap, path.name, doc))
         except Exception:  # noqa: BLE001
@@ -1069,6 +1076,7 @@ def load_commodity_archive(
     repo_root: Path,
     *,
     max_date: str | None = None,
+    cutoff: str | None = None,
 ) -> dict[str, Any]:
     """Load the full `equity/state/non_equity_commodities/` CAS archive + institutions + retail.
 
@@ -1084,11 +1092,29 @@ def load_commodity_archive(
             raise FileNotFoundError(f"Missing {latest_path}")
         ptr = json.loads(latest_path.read_text(encoding="utf-8"))
         sha = str(ptr["sha256"])
-        payload = _read_cas_payload(nec_dir, sha)
+        if cutoff is None or available_by(cutoff, received_at=ptr.get("captured_at")):
+            payload = _read_cas_payload(nec_dir, sha)
+            if ptr.get("captured_at") != payload.get("captured_at"):
+                raise ValueError("商品归档指针与收件时间不符")
+        else:
+            candidates = []
+            for path in sorted(nec_dir.glob("*.json")):
+                if path.stem == sha or not re.fullmatch(r"[a-f0-9]{64}", path.stem):
+                    continue
+                candidate = _read_cas_payload(nec_dir, path.stem)
+                captured = candidate.get("captured_at")
+                if available_by(cutoff, received_at=captured):
+                    candidates.append((datetime.fromisoformat(captured), path.stem, candidate))
+            if not candidates:
+                raise ValueError("该刊截点缺少商品归档")
+            _, sha, payload = max(candidates)
         institutions = _load_latest_subdir_json(
-            nec_dir / "institutions", preferred_snapshot_sha=sha
+            nec_dir / "institutions", preferred_snapshot_sha=sha, cutoff=cutoff,
         )
-        retail = _load_latest_subdir_json(nec_dir / "retail")
+        retail = _load_latest_subdir_json(nec_dir / "retail", cutoff=cutoff)
+
+    def visible(record):
+        return cutoff is None or available_by(cutoff, received_at=record.get("received_at"))
 
     # Truncate daily pairs if max_date set
     raw_daily = payload.get("daily") or {}
@@ -1096,12 +1122,12 @@ def load_commodity_archive(
     for k, rec in raw_daily.items():
         if not isinstance(rec, dict):
             continue
-        pairs = rec.get("pairs") or []
+        pairs = (rec.get("pairs") or []) if visible(rec) else []
         if max_date is not None:
             pairs = [p for p in pairs if isinstance(p, (list, tuple)) and len(p) >= 2 and str(p[0])[:10] <= max_date]
         daily[k] = {**rec, "pairs": pairs}
 
-    indicators = payload.get("indicators") or []
+    indicators = [row for row in payload.get("indicators") or [] if visible(row) or row.get("issue")]
     ind_by_id = {str(ind.get("id")): ind for ind in indicators if isinstance(ind, dict)}
     cot_analytics = compute_cot_analytics(indicators, max_date=max_date)
 
@@ -1119,7 +1145,7 @@ def load_commodity_archive(
         try:
             from scripts import non_equity_rates as _ner
 
-            ner_obs = _ner.settlement_observations(repo)
+            ner_obs = _ner.settlement_observations(repo, known_at=cutoff)
             tips_10y = (ner_obs.get("series") or {}).get("tips_10Y") or {}
             if isinstance(tips_10y, dict):
                 for day, val in tips_10y.items():
@@ -1138,6 +1164,8 @@ def load_commodity_archive(
             try:
                 core_doc = json.loads(core_path.read_text(encoding="utf-8"))
                 dfii_bars = ((core_doc.get("series") or {}).get("rate_DFII10") or {}).get("bars") or []
+                if cutoff is not None and not available_by(cutoff, received_at=core_doc.get("generated_at_cst")):
+                    dfii_bars = []
                 for bar in dfii_bars:
                     if isinstance(bar, (list, tuple)) and len(bar) >= 5:
                         d_str = str(bar[0])[:10]
@@ -1181,10 +1209,11 @@ def load_commodity_archive(
                 gld_signals.append((day, bool(pair[1])))
         gld_signals.sort(key=lambda x: x[0])
 
-    shfe_curves = compute_shfe_curve_history(payload.get("shfe") or [], max_date=max_date)
-    shfe_warehouses = compute_shfe_warehouse_history(payload.get("stocks") or [], max_date=max_date)
+    shfe_curves = compute_shfe_curve_history([row for row in payload.get("shfe") or [] if visible(row)], max_date=max_date)
+    shfe_warehouses = compute_shfe_warehouse_history([row for row in payload.get("stocks") or [] if visible(row)], max_date=max_date)
 
-    raw_wb = (payload.get("worldbank") or {}).get("series") or {}
+    wb_doc = payload.get("worldbank") or {}
+    raw_wb = (wb_doc.get("series") or {}) if visible(wb_doc) else {}
     worldbank_series: dict[str, list[Any]] = {}
     for k, rows in raw_wb.items():
         if max_date is not None:
@@ -1220,9 +1249,11 @@ def stitch_benchmark_ohlcv(
     max_date: str | None = None,
     allow_nonpositive: bool = False,
     selected_origins: dict[str, str] | None = None,
+    nonpositive_breaks: list[str] | None = None,
 ) -> list[list[Any]]:
     """Stitch 520-day close archive with 150-day OHLCV bars (core OHLCV overrides overlapping dates)."""
     merged: dict[str, list[Any]] = {}
+    breaks = set()
     for row in nec_pairs or []:
         if not isinstance(row, (list, tuple)) or len(row) < 2:
             continue
@@ -1230,7 +1261,10 @@ def stitch_benchmark_ohlcv(
         if max_date is not None and day > max_date:
             continue
         c = _safe_float(row[1])
-        if c is None or not math.isfinite(c) or (not allow_nonpositive and c <= 0):
+        if c is None or not math.isfinite(c):
+            continue
+        if not allow_nonpositive and c <= 0:
+            breaks.add(day)
             continue
         merged[day] = [day, c, c, c, c, 0]
         if selected_origins is not None:
@@ -1247,13 +1281,17 @@ def stitch_benchmark_ohlcv(
             continue
         assert o is not None and h is not None and l is not None and c is not None
         if not allow_nonpositive and min(o, h, l, c) <= 0:
+            breaks.add(day)
             continue
         vol = _safe_float(bar[5]) if len(bar) >= 6 else 0.0
         merged[day] = [day, o, max(h, o, c), min(l, o, c), c, vol if vol is not None else 0.0]
         if selected_origins is not None:
             selected_origins[day] = "core"
 
-    return [merged[d] for d in sorted(merged)]
+    last_break = max(breaks, default="")
+    if nonpositive_breaks is not None:
+        nonpositive_breaks.extend(sorted(breaks))
+    return [merged[d] for d in sorted(merged) if d > last_break]
 
 
 _SGE_BENCHMARKS = {"cmd_Au9999": "Au99.99", "cmd_AuTD": "Au(T+D)", "cmd_AgTD": "Ag(T+D)"}
@@ -1298,14 +1336,15 @@ def build_stitched_commodity_universe(
 ) -> dict[str, Any]:
     """Build the unified 520d+150d stitched benchmark universe + archive analytics + EIA fallback status."""
     repo = Path(repo_root).resolve()
-    archive = load_commodity_archive(repo, max_date=max_date)
+    archive = load_commodity_archive(repo, max_date=max_date, cutoff=cutoff)
     if core_klines is None:
         core_path = repo / "equity/state/klines/core.json"
         lock_ctx = state_read_lock(repo) if state_read_lock is not None else nullcontext()
         with lock_ctx:
             core_klines = json.loads(core_path.read_text(encoding="utf-8")) if core_path.is_file() else {}
 
-    core_series = (core_klines or {}).get("series") or {}
+    core_known = cutoff is None or available_by(cutoff, received_at=(core_klines or {}).get("generated_at_cst"))
+    core_series = ((core_klines or {}).get("series") or {}) if core_known else {}
     daily = archive["daily"]
 
     stitched_benchmarks: dict[str, list[list[Any]]] = {}
@@ -1317,7 +1356,9 @@ def build_stitched_commodity_universe(
         nec_pairs = daily_record.get("pairs") or []
         core_bars = core_record.get("bars") or []
         selected_origins = {}
-        bars = stitch_benchmark_ohlcv(nec_pairs, core_bars, max_date=max_date, selected_origins=selected_origins)
+        breaks = []
+        bars = stitch_benchmark_ohlcv(nec_pairs, core_bars, max_date=max_date,
+                                     selected_origins=selected_origins, nonpositive_breaks=breaks)
         stitched_benchmarks[kid] = bars
         if bars:
             day, value = bars[-1][0], bars[-1][4]
@@ -1334,6 +1375,8 @@ def build_stitched_commodity_universe(
             selected_last[kid] = selected
         else:
             selected_last[kid] = {"basis": "missing", "value": None}
+        if breaks:
+            selected_last[kid]["recent_nonpositive_barrier"] = breaks[-1]
         stitch_stats[kid] = {
             "total_bars": len(bars),
             "nec_close_bars": len(nec_pairs),
@@ -1362,7 +1405,7 @@ def build_stitched_commodity_universe(
         stale_cache["crude_commercial"] = archive["oil_inventory"]["history"]
 
     eia_fallback = fetch_eia_wpsr_bundle(
-        include_live_fetch=include_live_fetch,
+        include_live_fetch=include_live_fetch and cutoff is None,
         stale_cache=stale_cache,
     )
     eia_fallback["archive_api_429_issues"] = eia_api_issues

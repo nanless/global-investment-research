@@ -70,6 +70,7 @@ from .global_satellite_factors import (
     resolve_index_betas,
 )
 from .multifactor_ridge import cholesky_solve
+from .news_liquidity_engine import load_equity_model_shard
 
 # Calibrated shrinkage identical to `ashare_valuation.py` & causal backtest
 LIVE_DRIFT_SHRINK: float = 0.35
@@ -368,7 +369,7 @@ ETF_LOOKTHROUGH_SPECS: tuple[dict[str, Any], ...] = (
         "us_estate_tax_note_zh": "境内人民币LOF，无美国遗产税风险，但面临深交所拟议退市风险",
         "async_lag_sessions": 1,  # NSE closes 18:00 CST > 15:00 CST A-share close!
         "proxy_index_kline": "idx_NSEI",
-        "proxy_fx_mode": "usd_cny",
+        "proxy_fx_mode": "inr_cny",
         "delisting_proposal": True,
         "recommended_alternatives": ["006105", "VWO", "IEMG"],
         "structure_note_zh": "FOF双层总费约1.95%+深交所2026-08-07征求意见稿2027-12-31退市时间窗；高危回避，改用006105场外或VWO/IEMG",
@@ -1460,76 +1461,81 @@ def _compute_bespoke_index_valuation(
     }
 
 
-def _build_empirical_region_covariance(
-    core_series: dict[str, Any],
-    cb_series: dict[str, Any],
-    *,
-    max_days: int = 120,
-) -> tuple[dict[str, dict[str, float]], dict[str, float]]:
-    """Compute empirical daily log-return covariance matrix across regional benchmark sleeves."""
-    sleeve_to_kline: dict[str, tuple[dict[str, Any], str]] = {
-        "US": (core_series, "idx_SPX"),
-        "CN": (core_series, "idx_sh000300"),
-        "HK": (core_series, "idx_hkHSI"),
-        "JP": (core_series, "idx_TOPIX"),
-        "JP_N225": (core_series, "idx_N225"),
-        "DE": (core_series, "idx_GDAXI"),
-        "FR": (core_series, "idx_FCHI"),
-        "UK": (core_series, "idx_FTSE"),
-        "EU_OTHER": (core_series, "idx_STOXX50E"),
-        "CH": (core_series, "idx_STOXX50E"),
-        "TW": (core_series, "idx_TWII"),
-        "KR": (core_series, "idx_KS11"),
-        "IN": (core_series, "idx_NSEI"),
-        "SA": (cb_series, "etf_520830"),
-        "ID": (cb_series, "etf_520580"),
-        "MY": (cb_series, "etf_520580"),
-        "TH": (cb_series, "etf_520580"),
-        "AU": (core_series, "idx_FTSE"),
-        "CA": (core_series, "idx_SPX"),
-        "SG": (core_series, "idx_hkHSI"),
-        "BR_LATAM": (core_series, "idx_NSEI"),
-        "OTHER": (core_series, "idx_STOXX50E"),
+def _lookthrough_daily_variance(
+    spec: dict[str, Any], core_series: dict[str, Any], *, max_days: int = 120,
+) -> tuple[float | None, list[str]]:
+    """Estimate fund-currency basket variance over sessions with every sleeve observed."""
+    benchmarks = {
+        "US": ("idx_SPX", "USD"), "CN": ("idx_sh000300", "CNY"), "HK": ("idx_hkHSI", "HKD"),
+        "JP": ("idx_TOPIX", "JPY"), "JP_N225": ("idx_N225", "JPY"),
+        "DE": ("idx_GDAXI", "EUR"), "FR": ("idx_FCHI", "EUR"), "UK": ("idx_FTSE", "GBP"),
+        "TW": ("idx_TWII", "TWD"), "KR": ("idx_KS11", "KRW"), "IN": ("idx_NSEI", "INR"),
+        "SA": ("idx_TASI", "SAR"),
     }
-    ret_maps: dict[str, dict[str, float]] = {}
-    fallback_daily_var: dict[str, float] = {}
-    for sleeve, (src_dict, kid) in sleeve_to_kline.items():
-        bars = (src_dict.get(kid) or {}).get("bars") or []
-        valid = [
-            (str(b[0])[:10], float(b[4]))
-            for b in bars
-            if isinstance(b, list) and len(b) >= 5 and isinstance(b[4], (int, float)) and b[4] > 0
-        ][-max_days:]
-        rm: dict[str, float] = {}
-        for i in range(1, len(valid)):
-            rm[valid[i][0]] = math.log(valid[i][1] / valid[i - 1][1])
-        ret_maps[sleeve] = rm
-        vals = list(rm.values())
-        if len(vals) >= 10:
-            mu = sum(vals) / len(vals)
-            fallback_daily_var[sleeve] = max(1e-6, sum((x - mu) ** 2 for x in vals) / (len(vals) - 1))
-        else:
-            fallback_daily_var[sleeve] = (0.18 ** 2) / 252.0
+    usd_pairs = {
+        "CNY": ("fx_USDCNY", True), "HKD": ("fx_USDHKD", True), "JPY": ("fx_USDJPY", True),
+        "EUR": ("fx_EURUSD", False), "GBP": ("fx_GBPUSD", False), "TWD": ("fx_USDTWD", True),
+        "KRW": ("fx_USDKRW", True), "INR": ("fx_USDINR", True), "SAR": ("fx_USDSAR", True),
+    }
+    price_cache: dict[str, dict[str, float]] = {}
 
-    sleeves = list(sleeve_to_kline.keys())
-    cov: dict[str, dict[str, float]] = {s: {} for s in sleeves}
-    for i, si in enumerate(sleeves):
-        ri = ret_maps[si]
-        for j in range(i, len(sleeves)):
-            sj = sleeves[j]
-            rj = ret_maps[sj]
-            common = sorted(set(ri) & set(rj))
-            if len(common) >= 20:
-                xi = [ri[d] for d in common]
-                xj = [rj[d] for d in common]
-                mi = sum(xi) / len(xi)
-                mj = sum(xj) / len(xj)
-                c_ij = sum((a - mi) * (b - mj) for a, b in zip(xi, xj)) / max(1, len(common) - 1)
-            else:
-                c_ij = fallback_daily_var[si] if si == sj else 0.0
-            cov[si][sj] = c_ij
-            cov[sj][si] = c_ij
-    return cov, fallback_daily_var
+    def prices(key: str) -> dict[str, float]:
+        if key not in price_cache:
+            price_cache[key] = {
+                str(bar[0])[:10]: float(bar[4])
+                for bar in (core_series.get(key) or {}).get("bars") or []
+                if isinstance(bar, (list, tuple)) and len(bar) >= 5
+                and positive(bar[4])
+            }
+        return price_cache[key]
+
+    def usd_value(currency: str, day: str) -> float | None:
+        if currency == "USD":
+            return 1.0
+        pair, inverse = usd_pairs[currency]
+        rates = prices(pair)
+        fx_days = sorted(rates)
+        i = bisect.bisect_left(fx_days, day) - 1
+        if i < 0 or (date.fromisoformat(day) - date.fromisoformat(fx_days[i])).days > 4:
+            return None
+        rate = rates[fx_days[i]]
+        return 1.0 / rate if inverse else rate
+
+    fund_currency = spec["currency"]
+    sleeves = {}
+    missing = []
+    for sleeve, weight in spec["country_weights"].items():
+        key = "JP_N225" if sleeve == "JP" and spec["primary_index"] == "N225" else sleeve
+        if weight <= 0:
+            continue
+        if key not in benchmarks:
+            missing.append(sleeve)
+            continue
+        benchmark, currency = benchmarks[key]
+        converted = {}
+        for day, price in sorted(prices(benchmark).items())[-max_days:]:
+            if currency == fund_currency:
+                converted[day] = price
+                continue
+            source_fx, target_fx = usd_value(currency, day), usd_value(fund_currency, day)
+            if source_fx is not None and target_fx is not None:
+                converted[day] = price * source_fx / target_fx
+        if len(converted) < 21:
+            missing.append(sleeve)
+        else:
+            sleeves[sleeve] = (weight, converted)
+    if missing or not sleeves:
+        return None, missing
+
+    days = sorted(set.intersection(*(set(values) for _, values in sleeves.values())))
+    if len(days) < 21:
+        return None, list(sleeves)
+    returns = [
+        sum(weight * math.log(values[day] / values[previous]) for weight, values in sleeves.values())
+        for previous, day in zip(days, days[1:])
+    ]
+    mean = sum(returns) / len(returns)
+    return sum((value - mean) ** 2 for value in returns) / (len(returns) - 1), []
 
 
 def _compute_sync_inav_and_tar(
@@ -1550,7 +1556,8 @@ def _compute_sync_inav_and_tar(
       3. Multi-country baskets (`159687`, `520580`) build a weighted multi-sleeve composite proxy
          and compute empirical 5d tracking `R^2`; when coverage < 0.70 or `R^2 < 0.75`, marks
          `proxy_quality="low_confidence"` and disables TAR regression & discount cushion.
-      4. `513310` (`cn_kr_blend`) includes the FX leg (`fx_USDCNY`) on the 50% Korea leg.
+      4. Local price series require their actual currency conversion. A missing local
+         FX leg leaves that portion of the fund's proxy unavailable.
     """
     code = spec["code"]
     evidence = {
@@ -1597,7 +1604,7 @@ def _compute_sync_inav_and_tar(
 
     etf_map = _to_map(etf_bars)
     etf_dates = sorted(etf_map.keys())
-    last_dt = etf_dates[-1] if etf_dates else None
+    last_dt = etf_dates[-1] if etf_dates else nav_meta.get("close_date")
 
     # C3 Guard: Saudi 520830 without live TASI / 02830.HK benchmark -> NEVER fabricate oil Fair-iNAV!
     if code == "520830" and dev_live is None and ("idx_TASI" not in core_series and "etf_02830" not in core_series):
@@ -1614,6 +1621,7 @@ def _compute_sync_inav_and_tar(
             "live_premium_pct": None,
             "sync_premium_pct": None,
             "proxy_coverage": 0.0,
+            "proxy_missing_legs": ["idx_TASI:benchmark"],
             "proxy_r2": None,
             "tar_signal": None,
         }
@@ -1622,6 +1630,13 @@ def _compute_sync_inav_and_tar(
     eurusd_map = _to_map((core_series.get("fx_EURUSD") or {}).get("bars") or [])
     usdjpy_map = _to_map((core_series.get("fx_USDJPY") or {}).get("bars") or [])
     usdhkd_map = _to_map((core_series.get("fx_USDHKD") or {}).get("bars") or [])
+    local_fx_keys = {
+        "krw_cny": "fx_USDKRW", "twd_cny": "fx_USDTWD", "inr_cny": "fx_USDINR",
+        "cn_kr_blend": "fx_USDKRW",
+    }
+    local_fx_maps = {mode: _to_map((core_series.get(key) or {}).get("bars") or [])
+                     for mode, key in local_fx_keys.items()}
+    local_fx_dates = {mode: sorted(points) for mode, points in local_fx_maps.items()}
     usdhkd_dates = sorted(usdhkd_map)
     star_map = _to_map((core_series.get("idx_sh000688") or {}).get("bars") or [])
 
@@ -1630,7 +1645,8 @@ def _compute_sync_inav_and_tar(
     usdjpy_dates = sorted(usdjpy_map.keys())
     star_dates = sorted(star_map.keys())
 
-    def _lookup(dates: list[str], mp: dict[str, float], dt: str, *, lag: int = 0) -> float | None:
+    def _lookup(dates: list[str], mp: dict[str, float], dt: str, *, lag: int = 0,
+                max_age_days: int | None = None) -> float | None:
         if not dates:
             return None
         if lag == 0:
@@ -1640,74 +1656,80 @@ def _compute_sync_inav_and_tar(
             pos = bisect.bisect_left(dates, dt) - 1
         else:
             pos = bisect.bisect_left(dates, dt) - lag
-        return mp[dates[pos]] if 0 <= pos < len(dates) else None
+        if not 0 <= pos < len(dates):
+            return None
+        point = dates[pos]
+        if max_age_days is not None and (date.fromisoformat(dt) - date.fromisoformat(point)).days > max_age_days:
+            return None
+        return mp[point]
 
     def _intraday(key, day):
         cutoff = dated_stamp(day + "T15:00:00+08:00")
         points = []
         for item in (core_series.get(key) or {}).get("intraday_observations") or []:
             at, received = dated_stamp(item.get("observed_at")), dated_stamp(item.get("received_at"))
-            if at and received and at.date() == cutoff.date() and at <= received <= cutoff and positive(item.get("value")):
+            if at and received and at.astimezone(cutoff.tzinfo).date() == cutoff.date() and at <= received <= cutoff and positive(item.get("value")):
                 points.append((at, item["value"]))
         return max(points)[1] if points else None
 
-    def _fx_to_cny(dt: str, *, fx_lag: int = 0, mode: str | None = None) -> float | None:
+    def _fx_to_cny(dt: str, *, mode: str | None = None) -> float | None:
         m = mode or fx_mode
-        # Pair foreign FX cross (`EURUSD`/`USDJPY`) at `fx_lag` matching the prior-close foreign bar;
-        # onshore `USDCNY` at same-day 15:00 CST close (`lag=0`)!
-        uc = _intraday("fx_USDCNY", dt) or _lookup(usdcny_dates, usdcny_map, dt, lag=1)
+        if m == "cny":
+            return 1.0
+        # Use quotes received by the onshore close; otherwise use only the previous day.
+        uc = _intraday("fx_USDCNY", dt) or _lookup(usdcny_dates, usdcny_map, dt, lag=1, max_age_days=4)
         if uc is None:
             return None
         if m == "hk_cny":
-            uh = _intraday("fx_USDHKD", dt) or _lookup(usdhkd_dates, usdhkd_map, dt, lag=1)
+            uh = _intraday("fx_USDHKD", dt) or _lookup(usdhkd_dates, usdhkd_map, dt, lag=1, max_age_days=4)
             return uc / uh if uh and uh > 0 else None
         if m == "eur_cny":
-            eu = _intraday("fx_EURUSD", dt) or _lookup(eurusd_dates, eurusd_map, dt, lag=1)
+            eu = _intraday("fx_EURUSD", dt) or _lookup(eurusd_dates, eurusd_map, dt, lag=1, max_age_days=4)
             return (eu * uc) if eu is not None else None
         if m == "jpy_cny":
-            uj = _intraday("fx_USDJPY", dt) or _lookup(usdjpy_dates, usdjpy_map, dt, lag=1)
+            uj = _intraday("fx_USDJPY", dt) or _lookup(usdjpy_dates, usdjpy_map, dt, lag=1, max_age_days=4)
             return (uc / uj) if (uj is not None and uj > 0) else None
-        return uc
+        if m in local_fx_keys:
+            local = _intraday(local_fx_keys[m], dt) or _lookup(local_fx_dates[m], local_fx_maps[m], dt, lag=1, max_age_days=4)
+            return uc / local if local and local > 0 else None
+        return uc if m == "usd_cny" else None
 
     # Build either single-index synchronous proxy OR weighted multi-sleeve composite proxy
-    proxy_coverage = 1.0
-    sleeve_maps: list[tuple[float, list[str], dict[str, float], int, str]] = []
+    sleeve_maps: list[tuple[str, float, list[str], dict[str, float], int, str]] = []
+    unmapped = []
     if fx_mode == "multi_sleeve":
         sleeve_defs: dict[str, tuple[str, int, str]] = {
             "JP": ("idx_TOPIX", 0, "jpy_cny"),
-            "TW": ("idx_TWII", 0, "usd_cny"),
+            "TW": ("idx_TWII", 0, "twd_cny"),
             "CN": ("idx_sh000300", 0, "cny"),
             "HK": ("idx_hkHSI", 0, "hk_cny"),
-            "KR": ("idx_KS11", 0, "usd_cny"),
-            "IN": ("idx_NSEI", 1, "usd_cny"),  # NSE closes 18:00 CST > 15:00 CST!
+            "KR": ("idx_KS11", 0, "krw_cny"),
+            "IN": ("idx_NSEI", 1, "inr_cny"),  # NSE closes after the mainland ETF.
             "DE": ("idx_GDAXI", 1, "eur_cny"),
             "FR": ("idx_FCHI", 1, "eur_cny"),
         }
-        cov_w = 0.0
         for ctry, w in (spec.get("country_weights") or {}).items():
+            if w <= 0:
+                continue
             if ctry in sleeve_defs:
                 skid, slag, sfx = sleeve_defs[ctry]
                 smap = _to_map((core_series.get(skid) or {}).get("bars") or [])
-                if smap:
-                    sleeve_maps.append((float(w), sorted(smap.keys()), smap, slag, sfx))
-                    cov_w += float(w)
-        proxy_coverage = round(cov_w, 3)
+                sleeve_maps.append((ctry, float(w), sorted(smap), smap, slag, sfx))
+            else:
+                unmapped.append(f"{ctry}:benchmark")
         idx_map: dict[str, float] = {}
         idx_dates: list[str] = []
     else:
         idx_map = _to_map((core_series.get(proxy_kid) or {}).get("bars") or [])
         idx_dates = sorted(idx_map.keys())
-        if not idx_dates:
-            proxy_coverage = 0.0
 
-    def _sync_proxy_val(dt: str, *, lag_override: int | None = None) -> float | None:
+    def _sync_proxy_snapshot(dt: str, *, lag_override: int | None = None):
         if fx_mode == "multi_sleeve":
-            if not sleeve_maps or proxy_coverage <= 0.0:
-                return None
             # Weighted geometric composite index (strictly scale-invariant across different index levels!)
             log_sum = 0.0
             w_tot = 0.0
-            for w, sdts, smap, slag, sfx in sleeve_maps:
+            missing = list(unmapped)
+            for sleeve, w, sdts, smap, slag, sfx in sleeve_maps:
                 elag = slag if lag_override is None else lag_override
                 if sfx == "hk_cny":
                     hk_day = closing_quote_available(dt, "hk-stock", dt + "T15:00:00+08:00", calendar_overrides)
@@ -1717,35 +1739,48 @@ def _compute_sync_inav_and_tar(
                 else:
                     iv = _lookup(sdts, smap, dt, lag=elag)
                 if iv is None or iv <= 0:
+                    missing.append(f"{sleeve}:benchmark")
                     continue
-                fx = 1.0 if sfx == "cny" else _fx_to_cny(dt, fx_lag=elag, mode=sfx)
+                fx = _fx_to_cny(dt, mode=sfx)
                 if fx is None or fx <= 0:
+                    missing.append(f"{sleeve}:fx")
                     continue
                 log_sum += w * math.log(iv * fx)
                 w_tot += w
-            if w_tot < 0.70:
-                return None
-            return math.exp(log_sum / w_tot)
+            return (math.exp(log_sum / w_tot) if w_tot >= 0.70 else None, w_tot, missing)
 
         eff_lag = lag_k if lag_override is None else lag_override
         iv = _lookup(idx_dates, idx_map, dt, lag=eff_lag)
-        fx = _fx_to_cny(dt, fx_lag=eff_lag)
-        if iv is None or fx is None:
-            return None
+        fx = _fx_to_cny(dt)
+        missing = []
+        if iv is None:
+            missing.append(f"{proxy_kid}:benchmark")
+        if fx is None:
+            missing.append(f"{local_fx_keys.get(fx_mode, fx_mode)}:fx")
         if fx_mode == "cn_kr_blend":
             sv = _lookup(star_dates, star_map, dt, lag=0)
-            if sv is not None and sv > 0:
+            if sv is None:
+                missing.append("idx_sh000688:benchmark")
+            if not missing:
                 # 50% China semi (CNY) + 50% Korea semi (translated via FX leg!)
-                return math.sqrt(sv) * math.sqrt(iv * fx)
-        return iv * fx
+                return math.sqrt(sv) * math.sqrt(iv * fx), 1.0, []
+            return None, 0.5 * ((sv is not None) + (iv is not None and fx is not None)), missing
+        return (None, 0.0, missing) if missing else (iv * fx, 1.0, [])
+
+    p_now, proxy_coverage, missing_now = (
+        _sync_proxy_snapshot(last_dt) if last_dt else (None, 0.0, ["fund:close"])
+    )
+    p_nav, anchor_coverage, missing_anchor = (
+        _sync_proxy_snapshot(nav_date, lag_override=0) if nav_date else (None, 0.0, [])
+    )
 
     # Empirical 5d return R^2 check across trailing 60 bars (prevents low-confidence proxy TAR/discount!)
     proxy_r2: float | None = None
     tail_dates = etf_dates[-60:] if len(etf_dates) >= 20 else []
     aligned_pairs: list[tuple[float, float]] = []
     for dt in tail_dates:
-        pv = _sync_proxy_val(dt)
-        if pv is not None and pv > 0:
+        pv, _, missing = _sync_proxy_snapshot(dt)
+        if pv is not None and pv > 0 and missing == missing_now:
             aligned_pairs.append((etf_map[dt], pv))
     if len(aligned_pairs) >= 15:
         r_e = [math.log(aligned_pairs[i][0] / aligned_pairs[i - 5][0]) for i in range(5, len(aligned_pairs))]
@@ -1762,7 +1797,8 @@ def _compute_sync_inav_and_tar(
     verified_anchor = evidence["nav_anchor_source"] == "official_dated_nav" and nav_meta.get("close_date") == last_dt
     is_high_conf = bool(
         dev_live is not None
-        or (verified_anchor and proxy_coverage >= 0.70 and proxy_r2 is not None and proxy_r2 >= 0.75)
+        or (verified_anchor and proxy_coverage >= 0.999 and anchor_coverage >= 0.999
+            and proxy_r2 is not None and proxy_r2 >= 0.75)
     )
     proxy_quality = (
         "live_same_day_nav"
@@ -1770,12 +1806,6 @@ def _compute_sync_inav_and_tar(
         else ("high_confidence" if is_high_conf else "low_confidence")
     )
 
-    observed_iopv = nav_meta.get("iopv_observation") or {}
-    if observed_iopv.get("observed_at", "")[:10] == last_dt and positive(observed_iopv.get("iopv")):
-        return {**evidence, "code": code, "method": "same_time_observed_iopv", "proxy_quality": "observed_iopv",
-                "nav_pending": nav_live is None, "nav_anchor_date": nav_date,
-                "fair_inav": observed_iopv["iopv"], "live_premium_pct": observed_iopv["premium_pct"],
-                "sync_premium_pct": observed_iopv["premium_pct"], "observation": observed_iopv, "tar_signal": None}
     fair_inav: float | None = nav_live
     sync_prem_pct: float | None = dev_live
     scenario_pct = None
@@ -1785,14 +1815,12 @@ def _compute_sync_inav_and_tar(
         method = "nav_unavailable"
 
     if dev_live is None and close_live is not None and nav_anchor is not None and nav_date and last_dt:
-        p_nav = _sync_proxy_val(nav_date, lag_override=0)
-        p_now = _sync_proxy_val(last_dt, lag_override=None)
         if p_nav and p_now and p_nav > 0 and is_high_conf:
             fair_inav = round(nav_anchor * (p_now / p_nav), 4)
             sync_prem_pct = round((close_live / fair_inav - 1.0) * 100.0, 2)
             nav_pending = False
             method = f"lag{lag_k}_sync_fair_inav_from_{nav_date}"
-        elif p_nav and p_now and p_nav > 0:
+        elif p_nav and p_now and p_nav > 0 and missing_anchor == missing_now:
             fair_inav = round(nav_anchor * (p_now / p_nav), 4)
             scenario_pct = round((close_live / fair_inav - 1.0) * 100.0, 2)
             method = f"low_confidence_multi_sleeve_est_from_{nav_date}"
@@ -1825,12 +1853,13 @@ def _compute_sync_inav_and_tar(
         "scenario_premium_pct": scenario_pct,
         "proxy_quality": proxy_quality if fair_inav is not None else "unavailable",
         "nav_pending": nav_pending,
-        "proxy_coverage": proxy_coverage,
+        "proxy_coverage": round(proxy_coverage, 3),
+        "proxy_missing_legs": missing_now,
         "proxy_r2": proxy_r2,
         "async_lag_sessions": lag_k,
         "nav_anchor_date": nav_date,
         "nav_anchor": nav_anchor,
-        "clock_basis": "收盘截点为北京时间15:00，港股优先采用当日已收盘或已取回的实时报价，外汇缺同期报价使用前一日收盘。",
+        "clock_basis": "收盘截点为北京时间15:00，港股优先采用当日已收盘或已取回的实时报价，外汇缺同期报价时回看最近四天的前序收盘。",
         "fair_inav": round(fair_inav, 4) if fair_inav is not None else None,
         "live_premium_pct": round(dev_live, 2) if dev_live is not None else None,
         "sync_premium_pct": round(sync_prem_pct, 2) if sync_prem_pct is not None else None,
@@ -1842,7 +1871,7 @@ def _blend_etf_cone_with_lookthrough(
     direct_cone: dict[str, Any] | None,
     *,
     horizon: int,
-    lt_daily_var: float,
+    lt_daily_var: float | None,
     iopv_vol_pct: float,
     drift_pct: float,
     vol_mult: float,
@@ -1850,7 +1879,16 @@ def _blend_etf_cone_with_lookthrough(
     as_of_date: str,
     cap_upside_drift_zero: bool = False,
 ) -> dict[str, Any] | None:
-    """Blend Direct ETF GJR-HAR Cone (0.60) with Look-Through Factor Covariance Cone (0.40)."""
+    """Blend the direct and look-through cones when the latter has tracked inputs."""
+    if lt_daily_var is None:
+        direct = _apply_factor_to_cone(
+            direct_cone, horizon=horizon, drift_pct=drift_pct, vol_mult=vol_mult,
+            tail_skew=tail_skew, cap_upside_drift_zero=cap_upside_drift_zero,
+        )
+        if direct:
+            direct["blend_weights"] = {"direct_etf_cone": 1.0, "lookthrough_cov_cone": 0.0}
+        return direct
+
     lt_h_sigma_pct = math.sqrt(max(1e-8, horizon * lt_daily_var)) * 100.0
     lt_total_sigma_pct = math.sqrt(lt_h_sigma_pct * lt_h_sigma_pct + iopv_vol_pct * iopv_vol_pct)
 
@@ -1992,9 +2030,10 @@ def evaluate_global_satellites_panoramic(
     )
 
     market_state = json.loads((state_dir / "market_state.json").read_text(encoding="utf-8"))
-    core_klines = json.loads((state_dir / "klines/core.json").read_text(encoding="utf-8"))
-    cb_klines = json.loads((state_dir / "klines/etfs_crossborder.json").read_text(encoding="utf-8"))
-    off_klines = json.loads((state_dir / "klines/etfs_offshore.json").read_text(encoding="utf-8"))
+    core_klines, cb_klines, off_klines = (
+        load_equity_model_shard(repo, filename, market_state.get("as_of_cst"), market_state.get("calendar_overrides"))
+        for filename in ("core.json", "etfs_crossborder.json", "etfs_offshore.json")
+    )
 
     as_of = as_of_override or causal_state["as_of_cst"] or causal_state["as_of_date"]
     calendar_overrides = market_state.get("calendar_overrides")
@@ -2015,7 +2054,9 @@ def evaluate_global_satellites_panoramic(
     history_allowed = satellite_cash_filter(as_of, calendar_overrides=calendar_overrides)
     challenger_cache = {
         key: [row for row in rows if history_allowed(SATELLITE_CASH_MARKETS[key], row[0])]
-        for key, rows in load_challenger_history_cache(repo, needed_kids, min_year=2024).items()
+        for key, rows in load_challenger_history_cache(
+            repo, needed_kids, min_year=2024, known_at=market_state["as_of_cst"], calendar_overrides=calendar_overrides,
+        ).items()
     }
 
     stitched_map: dict[str, list[list[Any]]] = {
@@ -2084,17 +2125,10 @@ def evaluate_global_satellites_panoramic(
             else None
         )
 
-        cone5_raw = walkforward_gjr_har_x_cone(
-            bars,
-            horizon=5,
-            exog_rv=exog_rv,
-            implied_vol_ann_pct=iv_hint,
-        )
-        cone20_raw = walkforward_gjr_har_x_cone(
-            bars,
-            horizon=20,
-            exog_rv=exog_rv,
-            implied_vol_ann_pct=iv_hint,
+        cone5_raw, cone20_raw = (
+            walkforward_gjr_har_x_cone(bars, horizon=horizon, exog_rv=exog_rv, implied_vol_ann_pct=iv_hint)
+            if len(bars) >= 72 + horizon else None
+            for horizon in (5, 20)
         )
 
         eff_tail_skew = max(-0.48, min(0.35, float(prop["tail_skew"]) + float(val_pack["extra_tail_skew"])))
@@ -2337,7 +2371,6 @@ def evaluate_global_satellites_panoramic(
         "SA": "TASI",
     }
 
-    cov_mat, fallback_vars = _build_empirical_region_covariance(core_series, cb_series)
     etf_nav_snapshot = fundamentals.get("etf_nav_snapshot") or {}
 
     # M1: CNY-only appreciation translation metric for `channel == "境内QDII"` (NEVER touches local EU or USD ETFs!)
@@ -2495,10 +2528,10 @@ def evaluate_global_satellites_panoramic(
         prem_haircut = 0.0
         discount_bonus = 0.0
         if is_onshore:
-            if spec["delisting_proposal"] or (eff_prem is not None and eff_prem > 2.0 and (not nav_pending or proxy_quality == "observed_iopv")):
+            if spec["delisting_proposal"] or (eff_prem is not None and eff_prem > 2.0 and not nav_pending):
                 high_risk_blocked = True
                 friction_tier = "high_risk"
-                if eff_prem is not None and eff_prem > 0.0 and (not nav_pending or proxy_quality == "observed_iopv"):
+                if eff_prem is not None and eff_prem > 0.0 and not nav_pending:
                     prem_haircut = round(min(15.0, eff_prem + tar_rev), 2)
                     # Symmetric across 513520 & 513310: `JP_CN_CONNECT_IOPV_FX_DRAG` has unit_val_pct=0,
                     # so `haircut_pct` is the ONLY valuation deduction while intensity drives drift/vol/skew!
@@ -2575,18 +2608,8 @@ def evaluate_global_satellites_panoramic(
         else:
             action_status = _mispricing_label(adj_mispricing)
 
-        # 4. Look-Through Factor Covariance Variance + Direct (0.60) / LT (0.40) Blended Cones
-        lt_daily_var = 0.0
-        w_items = list(weights.items())
-        for c1, w1 in w_items:
-            k1 = "JP_N225" if (c1 == "JP" and spec["primary_index"] == "N225") else c1
-            for c2, w2 in w_items:
-                k2 = "JP_N225" if (c2 == "JP" and spec["primary_index"] == "N225") else c2
-                c_12 = cov_mat.get(k1, {}).get(k2)
-                if c_12 is None:
-                    c_12 = fallback_vars.get(k1, (0.18 ** 2) / 252.0) if k1 == k2 else 0.0
-                lt_daily_var += w1 * w2 * c_12
-        lt_daily_var = max(1e-6, lt_daily_var)
+        # Blend only when the fund-currency sleeve series cover the whole basket.
+        lt_daily_var, unavailable_sleeves = _lookthrough_daily_variance(spec, core_series)
         iopv_vol_pct = 0.90 if high_risk_blocked else (0.45 if is_onshore else 0.12)
 
         # H3: Enforce India PE > 24.0x zero-upside-drift cap on India-dominant ETFs (`164824`!)
@@ -2626,6 +2649,7 @@ def evaluate_global_satellites_panoramic(
             "primary_index": spec["primary_index"],
             "country_weights": weights,
             "country_weights_sum": round(sum(weights.values()), 4),
+            "lookthrough_unavailable_sleeves": unavailable_sleeves,
             "as_of_date": etf_stats["as_of_date"],
             "close": etf_stats["close"],
             "chg_1d_pct": etf_stats["chg_1d_pct"],
@@ -2744,6 +2768,9 @@ def evaluate_global_satellites_panoramic(
         "edition_id": causal_state["edition_id"],
         "as_of_date": as_of_date_str,
         "as_of_cst": causal_state["as_of_cst"],
+        "quote_shards": {name: doc["input_evidence"] for name, doc in (
+            ("core", core_klines), ("etfs_crossborder", cb_klines), ("etfs_offshore", off_klines),
+        )},
         "include_live_fetch": include_live_fetch,
         "uses_offline_baseline_anchor": bool(fundamentals.get("uses_offline_baseline_anchor")),
         "gold_locked": bool((fundamentals.get("macro") or {}).get("gold_locked")),

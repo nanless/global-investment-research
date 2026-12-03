@@ -9,18 +9,22 @@ import sys
 from zoneinfo import ZoneInfo
 
 if __package__:
-    from . import equity_annual_evidence
+    from . import edition_inventory, equity_annual_evidence, equity_market_challenger
     from . import freeze_research_inputs as freeze, panoramic_archive as archive
     from .gir_core.calendars import MAINLAND_CLOSURES_2026
+    from .models_v2.news_liquidity_engine import capture_equity_shard_dependencies
     from .models_v2.us_news_liquidity_engine import us_etf_in_scope
     from .models_v2.us_valuation import STITCHED_HISTORY_YEARS, STITCHED_INDEX_IDS, evaluate_us_panoramic
     from .providers import hk_cash_calendar, us_cash_calendar
     from .us_factor_replay import block_network, source_coverage
 else:
+    import edition_inventory
     import equity_annual_evidence
+    import equity_market_challenger
     import freeze_research_inputs as freeze
     import panoramic_archive as archive
     from gir_core.calendars import MAINLAND_CLOSURES_2026
+    from models_v2.news_liquidity_engine import capture_equity_shard_dependencies
     from models_v2.us_news_liquidity_engine import us_etf_in_scope
     from models_v2.us_valuation import STITCHED_HISTORY_YEARS, STITCHED_INDEX_IDS, evaluate_us_panoramic
     from providers import hk_cash_calendar, us_cash_calendar
@@ -84,7 +88,7 @@ def _check_etfs(core, inventory, at, calendar_overrides):
             venue = markets.get(symbol.removeprefix("etf_"))
             if venue:
                 _check_bar_cutoff(symbol, series.get("bars") or [], at, venue, calendar_overrides)
-    for row in inventory["rows"]:
+    for row in inventory.get("rows", ()):
         venue = markets.get(str(row.get("code")))
         if venue and row.get("close") is not None:
             received = freeze.instant(row["quote_received_at"])
@@ -93,10 +97,11 @@ def _check_etfs(core, inventory, at, calendar_overrides):
             _check_bar_cutoff(row["code"], [[row["day"]]], received, venue, calendar_overrides)
 
 
-def _objects(root, at):
+def _objects(root, at, *, legacy_history=False):
     snapshot = archive.Closure(root, at, "美股")
     core = {key: snapshot.read(root / relative) for key, relative in CORE_INPUTS.items()}
     market = core["market_state"]
+    capture_equity_shard_dependencies(snapshot, CORE_INPUTS.values(), market["as_of_cst"])
     edition = market["edition_id"]
     freeze.manifest_path(edition)
     for key, data in core.items():
@@ -111,7 +116,7 @@ def _objects(root, at):
                 _check_bar_cutoff(symbol, series.get("bars") or [], at, INDEX_MARKETS.get(symbol, "us-stock"))
 
     state = root / freeze.STATE
-    for folder in (state / "annual_valuation_evidence", root / EDITION_DISCLOSURES / edition, state / "edition_inventory" / edition):
+    for folder in (state / "annual_valuation_evidence", root / EDITION_DISCLOSURES / edition):
         receipt = snapshot.source(folder, snapshot.read(folder / "latest.json")["sha256"])
         if receipt.get("edition") not in (None, edition):
             raise ValueError(f"美股模型引用资料期号不符 {folder.relative_to(root)}")
@@ -119,28 +124,41 @@ def _objects(root, at):
             _, selected = equity_annual_evidence.snapshot_with_digest(root, market["as_of_cst"])
             if selected:
                 snapshot.source(folder, selected, allow_gzip=False)
-        if folder.parent.name == "edition_inventory":
-            _check_etfs(core, receipt, at, market.get("calendar_overrides"))
-    history = snapshot.read(state / "market_challenger.json")
-    for year in STITCHED_HISTORY_YEARS:
-        part = snapshot.source(state / "market_challenger_inputs", history["input_parts"][year], allow_gzip=False)
-        for symbol in STITCHED_INDEX_IDS:
-            _check_bar_cutoff(symbol, part["targets"].get(symbol, []), at, INDEX_MARKETS.get(symbol, "us-stock"))
+    inventory = root / edition_inventory.DIR / edition
+    selected_inventory = edition_inventory.capture_selection(snapshot, inventory, freeze.instant(market["as_of_cst"]))
+    _check_etfs(core, selected_inventory[1] if selected_inventory else {}, at, market.get("calendar_overrides"))
+    history_cutoff = None if legacy_history else market["as_of_cst"]
+    if history := equity_market_challenger.capture_current_report_candidate(snapshot, history_cutoff):
+        for year in STITCHED_HISTORY_YEARS:
+            part = snapshot.source(state / "market_challenger_inputs", history["input_parts"][year], allow_gzip=False)
+            for symbol in STITCHED_INDEX_IDS:
+                _check_bar_cutoff(symbol, part["targets"].get(symbol, []), at, INDEX_MARKETS.get(symbol, "us-stock"))
+    equity_market_challenger.capture_selected_report(
+        snapshot, market["as_of_cst"], min_year=int(min(STITCHED_HISTORY_YEARS)),
+    )
     return edition, market["as_of_cst"], snapshot.files
 
 
 def capture(root, archive_root):
-    return archive.private_capture(root, archive_root, VERSIONS, "美股", _objects)
+    return archive.private_capture(root, archive_root, VERSIONS, "美股", _objects, model_clock="edition_cutoff")
 
 def replay(archive_root, known_at):
-    with archive.frozen_view(archive_root, known_at, VERSIONS, "美股", _objects) as (view, evidence):
+    with archive.frozen_view(
+        archive_root, known_at, VERSIONS, "美股", _objects,
+        legacy_gather=lambda view, at: _objects(view, at, legacy_history=True),
+    ) as (view, evidence):
         result = evaluate_us_panoramic(view, include_backtest=True, include_live_fetch=False)
         # Repeat the calculation at its original economic cutoff, after the entire version is available.
         evidence["model_cutoff_cst"] = result["as_of_cst"]
         folder = view / EDITION_DISCLOSURES / result["edition_id"]
         snapshot = archive.Closure(view, freeze.instant(evidence["captured_at"]), "美股")
         disclosures = snapshot.source(folder, snapshot.read(folder / "latest.json")["sha256"])
-        return {**result, "replay_evidence": evidence, **source_coverage(disclosures, result["etfs"])}
+        folder = view / edition_inventory.DIR / result["edition_id"]
+        selection = edition_inventory.select_as_of(folder, freeze.instant(result["as_of_cst"]))
+        inventory = selection[1] if selection else {"rows": []}
+        catalogue = snapshot.read(view / CORE_INPUTS["etf_universe"])
+        return {**result, "replay_evidence": evidence,
+                **source_coverage(disclosures, result["etfs"], catalogue, inventory, result["as_of_cst"])}
 
 
 def main(argv=None):

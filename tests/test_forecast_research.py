@@ -34,6 +34,20 @@ def observation(series="idx_hkHSI", value=106, unit="点", available=CLOSE):
 
 
 class ForecastLedgerTests(unittest.TestCase):
+    def test_evidence_revisions_can_arrive_in_the_same_second(self):
+        first_at = fr.timestamp(CLOSE) + timedelta(microseconds=120)
+        second_at = first_at + timedelta(microseconds=1)
+        self.assertEqual(fr.iso(fr.timestamp(CLOSE)), CLOSE)
+        f, _ = fr.append_events([], [forecast()], fr.timestamp(T0))
+        first = observation(value=106, available=fr.iso(first_at))
+        revised = dict(first, version=2, value=104, available_at=fr.iso(second_at))
+        rows, _ = fr.append_events(f, [first], first_at)
+        rows, _ = fr.append_events(rows,[revised],second_at)
+        self.assertEqual(fr.timestamp(rows[-1]["registered_at"]),second_at)
+        self.assertEqual(fr.replay(rows, first_at-timedelta(microseconds=1))[0]["status"],"awaiting_data")
+        self.assertEqual(fr.replay(rows,first_at)[0]["status"],"outside")
+        self.assertEqual(fr.replay(rows,second_at)[0]["status"],"covered")
+
     def test_first_publication_revisions_and_late_registration(self):
         v1 = forecast()
         v2 = dict(v1, version=2, issued_at=T1, rule={**v1["rule"],"high":107})
@@ -125,7 +139,7 @@ class ForecastLedgerTests(unittest.TestCase):
             days = sorted(d for d in days if d.weekday()<5 and d!=date(2026,11,26))[-62:]
             bars = [[d.isoformat(),100,105,95,100+i%4] for i,d in enumerate(days)]
             (root/fr.CORE).write_text(json.dumps({"generated_at_cst":"2026-11-29T07:30:00+08:00",
-                "series":{"idx_SPX":{"provider":"tencent_usfqkline","bars":bars}}}))
+                "series":{"idx_SPX":{"provider":"tencent_usfqkline","price_adjustment":"qfq","bars":bars}}}))
             incoming = fr.shadow_us(root,"2026-11-30",NOW,[])
             rows,_ = fr.append_events([],incoming,NOW)
             self.assertEqual(fr.shadow_us(root,"2026-11-30",NOW+timedelta(days=1),rows),[])
@@ -148,9 +162,77 @@ class ForecastLedgerTests(unittest.TestCase):
                 fr.shadow_us(root,"2026-11-30",fr.timestamp("2026-11-30T22:30:00+08:00"),[])
             with self.assertRaises(ValueError):
                 fr.append_events([], [dict(incoming[0],publication_url=SOURCE)],NOW)
+            raw = (root/fr.CORE).read_text()
+            (root/fr.CORE).write_text(raw.replace('"qfq"', '"source_unspecified"'))
+            with self.assertRaisesRegex(ValueError, "价格口径"):
+                fr.shadow_us(root,"2026-11-30",NOW,[])
+            (root/fr.CORE).write_text(raw)
             (root/fr.CORE).write_text((root/fr.CORE).read_text().replace("2026-11-27","2026-11-26"))
             with self.assertRaises(ValueError):
                 fr.shadow_us(root,"2026-11-30",NOW,[])
+
+    def test_raw_spx_index_never_pairs_with_an_adjusted_or_unknown_close(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/fr.CORE).parent.mkdir(parents=True)
+            (root/"gold").mkdir()
+            (root/"gold/market_calendar.json").write_text(json.dumps({"coverage":{
+                "start_date":"2026-09-01","end_date":"2026-12-31"}}))
+            (root/fr.STATE/"market_state.json").write_text(json.dumps({"calendar_overrides":[]}))
+            days = [date(2026,11,27)-timedelta(days=i) for i in range(120)]
+            days = sorted(d for d in days if d.weekday()<5 and d!=date(2026,11,26))[-62:]
+            tape={"provider":"tencent_usfqkline","price_adjustment":"unadjusted",
+                  "bars":[[d.isoformat(),100,105,95,100+i%4] for i,d in enumerate(days)]}
+            feed = NOW + timedelta(microseconds=339741)
+            issued = NOW + timedelta(microseconds=341883)
+            core={"generated_at_cst":feed.isoformat(),"series":{"idx_SPX":tape}}
+            (root/fr.CORE).write_text(json.dumps(core))
+            incoming, = fr.shadow_us(root,"2026-11-30",issued,[])
+            self.assertEqual(incoming["model_inputs"]["method"],fr.SPX_RAW_METHOD)
+            self.assertEqual(incoming["rule"]["series"],fr.SPX_RAW_SERIES)
+            self.assertTrue(incoming["source_url"].endswith(",90,qfq"))
+            self.assertEqual(incoming["model_inputs"]["response_price_field"],"day")
+            rows,_ = fr.append_events([], [incoming], issued)
+            self.assertEqual(fr.timestamp(rows[0]["model_inputs"]["feed_snapshot_at"]),feed)
+            self.assertEqual(fr.timestamp(rows[0]["issued_at"]),issued)
+            self.assertEqual(fr.timestamp(rows[0]["registered_at"]),issued)
+            self.assertEqual(fr.replay(rows,feed-timedelta(microseconds=1),"combined"),[])
+            self.assertEqual(fr.replay(rows,issued-timedelta(microseconds=1),"combined"),[])
+            self.assertEqual(len(fr.replay(rows,issued,"combined")),1)
+            close = incoming["expires_at"]
+            collected = fr.timestamp("2026-12-01T20:00:00.654321+08:00")
+            old = dict(observation(series="idx_SPX"), id="idx_SPX.2026-11-30",session_date="2026-11-30",
+                       observed_at=close,available_at=close)
+            rows,_ = fr.append_events(rows,[old],collected-timedelta(microseconds=1))
+            self.assertEqual(fr.replay(rows,collected,"combined")[0]["status"],"awaiting_data")
+
+            tape["bars"].append(["2026-11-30",100,110,98,108])
+            core["generated_at_cst"]=collected.isoformat()
+            for basis in ("qfq","source_unspecified"):
+                tape["price_adjustment"]=basis
+                (root/fr.CORE).write_text(json.dumps(core))
+                self.assertEqual(fr.local_observations(root,rows,collected),[])
+            tape["price_adjustment"]="unadjusted"
+            (root/fr.CORE).write_text(json.dumps(core))
+            raw, = fr.local_observations(root,rows,collected)
+            self.assertEqual(raw["series"],fr.SPX_RAW_SERIES)
+            self.assertEqual(raw["response_price_field"],"day")
+            self.assertEqual(raw["value"],108)
+            self.assertEqual(fr.timestamp(raw["available_at"]),collected)
+            self.assertEqual(fr.local_observations(root,rows,collected-timedelta(microseconds=1)),[])
+            with self.assertRaisesRegex(ValueError,"原始收盘"):
+                fr.append_events(rows,[dict(raw,source_url=SOURCE)],collected)
+            with self.assertRaisesRegex(ValueError,"原始收盘"):
+                fr.append_events(rows,[dict(raw,response_price_field="qfqday")],collected)
+            recorded = collected + timedelta(microseconds=1)
+            rows,_ = fr.append_events(rows,[raw],recorded)
+            self.assertEqual(fr.replay(rows,collected-timedelta(microseconds=1),"combined")[0]["status"],"awaiting_data")
+            self.assertEqual(fr.replay(rows,collected,"registered")[0]["status"],"awaiting_data")
+            self.assertEqual(fr.replay(rows,recorded,"registered")[0]["status"],"probability_scored")
+            result, = fr.replay(rows,collected,"combined")
+            self.assertEqual(result["status"],"probability_scored")
+            self.assertEqual(result["observations"][0]["series"],fr.SPX_RAW_SERIES)
+            self.assertEqual(fr.local_observations(root,rows,collected),[])
 
     def test_actual_industry_feed_namespaces_and_unavailable_cutoff(self):
         with TemporaryDirectory() as tmp:
@@ -201,7 +283,7 @@ class ForecastLedgerTests(unittest.TestCase):
             path = root/fr.CORE
             path.parent.mkdir(parents=True)
             core = {"generated_at_cst":"2026-11-28T11:00:00+08:00","series":{
-                "idx_hkHSI":{"provider":"tencent_hkfqkline","bars":[["2026-11-27",99,102,98,101]]}}}
+                "idx_hkHSI":{"provider":"tencent_hkfqkline","price_adjustment":"qfq","bars":[["2026-11-27",99,102,98,101]]}}}
             path.write_text(json.dumps(core))
             early = dict(forecast(),expires_at="2026-11-27T12:00:00+08:00")
             self.assertEqual(fr.local_observations(root,[early],NOW),[])
@@ -210,6 +292,13 @@ class ForecastLedgerTests(unittest.TestCase):
             self.assertEqual(expected[0]["value"],101)
             self.assertEqual(expected[0]["available_at"],"2026-11-28T11:00:00+08:00")
             self.assertEqual(fr.local_observations(root,[forecast(),expected[0]],NOW),[])
+            core["series"]["idx_hkHSI"]["price_adjustment"]="unadjusted"
+            path.write_text(json.dumps(core))
+            self.assertEqual(fr.local_observations(root,[forecast()],NOW),[])
+            core["series"]["idx_hkHSI"].update(price_adjustment="qfq", provider="tencent_proxy_newfqkline")
+            path.write_text(json.dumps(core))
+            proxy, = fr.local_observations(root,[forecast()],NOW)
+            self.assertTrue(proxy["source_url"].startswith("https://proxy.finance.qq.com/"))
             core["generated_at_cst"] = "2026-11-27T12:00:00+08:00"
             path.write_text(json.dumps(core))
             self.assertEqual(fr.local_observations(root,[forecast()],NOW),[])

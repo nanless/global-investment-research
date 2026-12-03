@@ -44,8 +44,10 @@ from typing import Any
 
 if __package__ and "." in __package__:
     from ..providers import us_fundamentals
+    from ..providers.non_us_fundamentals import load_challenger_history_cache
 else:  # pragma: no cover - script-dir top-level import
     from providers import us_fundamentals
+    from providers.non_us_fundamentals import load_challenger_history_cache
 from . import non_equity_v2, risk_cones, scoring
 from .us_factor_graph import (
     US_CRYPTO_THERMO_STOCKS,
@@ -65,6 +67,7 @@ from .us_factor_graph import (
     propagate_us_node_impulses,
 )
 from .us_news_liquidity_engine import build_us_active_causal_state
+from .news_liquidity_engine import load_equity_model_shard
 
 # Unified calibrated shrinkage shared identically between LIVE cones and CAUSAL backtest
 LIVE_DRIFT_SHRINK_5D: float = 0.08
@@ -303,7 +306,8 @@ def _load_stitched_index_bars(
     state_dir: Path,
     core_klines: dict[str, Any],
     target_kids: tuple[str, ...],
-    years: tuple[str, ...] = STITCHED_HISTORY_YEARS,
+    cutoff: str,
+    calendar_overrides=None,
 ) -> dict[str, list[list[Any]]]:
     """Stitch multi-year `market_challenger_inputs/` close history with recent OHLC bars from `core.json`.
 
@@ -311,31 +315,12 @@ def _load_stitched_index_bars(
     intraday variance on the latest 150 sessions while extending history to ~730 sessions!
     """
     core_series = core_klines.get("series") or {}
-    mc_path = state_dir / "market_challenger.json"
-    mci_dir = state_dir / "market_challenger_inputs"
-
     hist_by_kid: dict[str, dict[str, list[Any]]] = {kid: {} for kid in target_kids}
-    if mc_path.exists() and mci_dir.exists():
-        try:
-            mc = json.loads(mc_path.read_text(encoding="utf-8"))
-            parts = mc.get("input_parts") or {}
-            for yr in years:
-                sha = parts.get(yr)
-                if not sha:
-                    continue
-                fp = mci_dir / f"{sha}.json"
-                if not fp.exists():
-                    continue
-                payload = json.loads(fp.read_text(encoding="utf-8"))
-                targets = payload.get("targets") or {}
-                for kid in target_kids:
-                    for row in targets.get(kid) or []:
-                        if isinstance(row, list) and len(row) >= 2 and isinstance(row[1], (int, float)) and row[1] > 0:
-                            d = str(row[0])[:10]
-                            c = float(row[1])
-                            hist_by_kid[kid][d] = [d, c, c, c, c, 0]
-        except Exception:
-            pass
+    for kid, rows in load_challenger_history_cache(
+        state_dir.parent.parent, target_kids, min_year=int(min(STITCHED_HISTORY_YEARS)),
+        known_at=cutoff, calendar_overrides=calendar_overrides,
+    ).items():
+        hist_by_kid[kid].update({day: [day, close, close, close, close, 0] for day, close in rows})
 
     # Overlay full OHLC bars from core.json (overwrites close-only bars on overlapping dates!)
     for kid in target_kids:
@@ -1115,7 +1100,7 @@ def _evaluate_80_us_stocks(
         )
 
         val_regime = "fcf_fwd_pe_erp"
-        val_method_zh = "FCF收益率+前瞻PE风险溢价(对标10Y美债与DFII10)"
+        val_method_zh = "前瞻或年度市盈率与盈利风险溢价（对标10年期美债）"
         valuation_metric_used = "Fwd_PE" if fwd_pe is not None else "Operating_PE"
         gaap_pe_ignored = False
         active_multiple: float | None = pref_pe
@@ -1322,7 +1307,7 @@ def _evaluate_80_us_stocks(
                 fair_multiple = fair_pe
                 erp_dur = 0.70 if ticker != "CCJ" else 1.25
 
-        # === WATERFALL METHOD 1: FCF YIELD + FWD PE ERP (WITH GAAP DISTORTION & PSEUDO-DEFENSIVE GUARDS) ===
+        # === WATERFALL METHOD 1: FWD PE ERP (WITH GAAP DISTORTION & PSEUDO-DEFENSIVE GUARDS) ===
         else:
             val_regime = "fcf_fwd_pe_erp"
             fair_erp = _STOCK_FAIR_ERP_OVERRIDE.get(ticker, 2.00)
@@ -1776,10 +1761,10 @@ def evaluate_us_panoramic(
 
     causal_state = build_us_active_causal_state(repo, extra_news=extra_news, as_of_override=as_of_override)
     market_state = json.loads((state_dir / "market_state.json").read_text(encoding="utf-8"))
-    core_klines = json.loads((state_dir / "klines/core.json").read_text(encoding="utf-8"))
-    etfs_off = json.loads((state_dir / "klines/etfs_offshore.json").read_text(encoding="utf-8"))
-    etfs_cb = json.loads((state_dir / "klines/etfs_crossborder.json").read_text(encoding="utf-8"))
-    stocks_us_kl = json.loads((state_dir / "klines/stocks_us.json").read_text(encoding="utf-8"))
+    core_klines, etfs_off, etfs_cb, stocks_us_kl = (
+        load_equity_model_shard(repo, filename, market_state.get("as_of_cst"), market_state.get("calendar_overrides"))
+        for filename in ("core.json", "etfs_offshore.json", "etfs_crossborder.json", "stocks_us.json")
+    )
 
     fund_bundle = us_fundamentals.load_us_fundamentals_offline(repo, known_at=causal_state["as_of_cst"])
     fundamentals = fund_bundle["records"]
@@ -1801,7 +1786,9 @@ def evaluate_us_panoramic(
     etfs_off_series = etfs_off.get("series") or {}
     etfs_cb_series = etfs_cb.get("series") or {}
 
-    stitched_bars = _load_stitched_index_bars(state_dir, core_klines, STITCHED_INDEX_IDS)
+    stitched_bars = _load_stitched_index_bars(
+        state_dir, core_klines, STITCHED_INDEX_IDS, market_state["as_of_cst"], market_state.get("calendar_overrides"),
+    )
 
     # Layer B first so GICS sector anchors feed Layer A (8 indices), Layer C (61 ETFs) & Layer D (80 stocks)
     sectors_eval = _evaluate_11_gics_sectors(causal_state, fundamentals, etfs_off_series)
@@ -1823,6 +1810,9 @@ def evaluate_us_panoramic(
         "edition_id": causal_state["edition_id"],
         "as_of_date": causal_state["as_of_date"],
         "as_of_cst": causal_state["as_of_cst"],
+        "quote_shards": {name: doc["input_evidence"] for name, doc in (
+            ("core", core_klines), ("stocks_us", stocks_us_kl), ("etfs_offshore", etfs_off), ("etfs_crossborder", etfs_cb),
+        )},
         "gold_locked": causal_state["gold_locked"],
         "include_live_fetch": bool(include_live_fetch),
         "live_fetch_receipts": live_fetch_receipts,

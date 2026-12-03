@@ -1112,6 +1112,7 @@ def propagate_commodity_impulses(
     target_betas: dict[str, float],
     *,
     target_id: str | None = None,
+    target_price_impulses: dict[str, float] | None = None,
     vol_only_intensities: dict[str, float] | None = None,
     direct_shocks: list[dict[str, Any]] | None = None,
     max_val_pct: float = 18.0,
@@ -1181,8 +1182,9 @@ def propagate_commodity_impulses(
             return GOLD_RED_LIGHT_LOCK_NODE
         return COMMODITY_FACTOR_NODES.get(nid)
 
-    # 1. Propagate 34 directional/macro/carry nodes
-    for nid, raw_i in node_intensities.items():
+    # The named-exposure input expresses target price direction. Other inputs express factor direction.
+    target_price_impulses = target_price_impulses or {}
+    for nid, raw_i in {**node_intensities, **target_price_impulses}.items():
         node = _lookup_node(nid)
         if node is None or abs(raw_i) < 1e-6:
             continue
@@ -1191,17 +1193,20 @@ def propagate_commodity_impulses(
             continue
 
         intensity = saturate_intensity(float(raw_i), node.saturation_cap)
-        if intensity > 0 and target_id and target_id in node.positive_intensity_beta_overrides:
+        declared_price_direction = nid in target_price_impulses
+        if declared_price_direction:
+            beta = abs(beta)
+        elif intensity > 0 and target_id and target_id in node.positive_intensity_beta_overrides:
             beta = float(node.positive_intensity_beta_overrides[target_id])
             if abs(beta) < 1e-6:
                 continue
 
         signed = intensity * beta
-        dv = signed * node.unit_val_pct
-        d5 = signed * node.unit_drift_5d_pct
-        d20 = signed * node.unit_drift_20d_pct
-        dvol = _accum_vol(node, intensity, beta, vol_only=False)
-        raw_dskew = signed * node.unit_tail_skew
+        dv = signed * (abs(node.unit_val_pct) if declared_price_direction else node.unit_val_pct)
+        d5 = signed * (abs(node.unit_drift_5d_pct) if declared_price_direction else node.unit_drift_5d_pct)
+        d20 = signed * (abs(node.unit_drift_20d_pct) if declared_price_direction else node.unit_drift_20d_pct)
+        dvol = _accum_vol(node, intensity, beta, vol_only=declared_price_direction)
+        raw_dskew = 0.0 if declared_price_direction else signed * node.unit_tail_skew
         if node.is_stress_node and intensity > 0 and beta < 0 and raw_dskew > 0:
             dskew = min(0.08, raw_dskew * 0.35)
         else:

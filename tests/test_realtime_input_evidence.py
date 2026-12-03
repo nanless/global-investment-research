@@ -98,12 +98,17 @@ class RealtimeInputEvidenceTests(unittest.TestCase):
         observed_at = day + "T15:00:00+08:00"
         receipt_at = day + "T18:20:00+08:00"
 
-        def receipt(host, when=receipt_at):
-            return {"url": "https://" + host, "received_at": when, "response_sha256": "1" * 64}
+        yahoo = "https://query1.finance.yahoo.com/v8/finance/chart/513800.SS?interval=1d&period1=1776211200&period2=1796256000"
+        tencent = "https://qt.gtimg.cn/q=sh513800"
+        exchange = "https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode=513800"
+
+        def receipt(url, when=receipt_at, digest="1"):
+            return {"url": url, "received_at": when, "response_sha256": digest * 64}
 
         record = {"day": day, "last_nav_date": day, "close": 10, "nav": 10, "deviation_pct": 0,
-                  "quality": "双渠道收盘相符", "price_sources": [receipt("sse.example"), receipt("other.example")],
-                  "nav_sources": [receipt("fund.example")]}
+                  "code": "513800", "channel": "境内QDII", "currency": "CNY", "quote_received_at": receipt_at,
+                  "quality": "双渠道收盘相符", "price_sources": [receipt(yahoo), receipt(tencent, digest="2")],
+                  "nav_sources": [{**receipt(exchange), "observation_date": day}]}
         nav = selected_premium_evidence(record, None, "verified_nav", cutoff)
         self.assertEqual(nav["basis"], "same_day_nav")
         self.assertTrue(nav["comparison_receipts"])
@@ -112,9 +117,9 @@ class RealtimeInputEvidenceTests(unittest.TestCase):
         self.assertFalse(selected_premium_evidence(record, None, "nav_unavailable", cutoff)["comparison_receipts"])
         stale = selected_premium_evidence({**record, "last_nav_date": "2026-11-30"}, None, "verified_nav", cutoff)
         self.assertFalse(stale["comparison_receipts"])
-        early = {**record, "nav_sources": [receipt("fund.example", "2026-12-01T18:20:00+08:00")]}
+        early = {**record, "nav_sources": [{**receipt(exchange, "2026-12-01T18:20:00+08:00"), "observation_date": day}]}
         self.assertFalse(selected_premium_evidence(early, None, "verified_nav", cutoff)["comparison_receipts"])
-        early["price_sources"] = [receipt("sse.example", day + "T14:59:00+08:00"), receipt("other.example")]
+        early["price_sources"] = [receipt(yahoo, day + "T14:59:00+08:00"), receipt(tencent, digest="2")]
         self.assertEqual(selected_premium_evidence(early, None, "verified_nav", cutoff)["close_status"], "部分")
 
         legacy = {"code": "test", "updated_at": day,
@@ -127,9 +132,15 @@ class RealtimeInputEvidenceTests(unittest.TestCase):
         self.assertFalse(selected["comparison_receipts"])
 
         explicit = {"close": 10, "iopv": 10, "observed_at": observed_at, "iopv_at": observed_at,
-                    "currency": "CNY", "source": "exchange", **receipt("sse.example")}
+                    "currency": "CNY", "source": "exchange", "source_kind": "exchange", **receipt(exchange)}
         obs = premium_observation({"iopv_observation": explicit}, day, cutoff)
-        self.assertTrue(selected_premium_evidence(record, obs, "same_time_observed_iopv", cutoff)["comparison_receipts"])
+        self.assertFalse(selected_premium_evidence(record, obs, "same_time_observed_iopv", cutoff)["comparison_receipts"])
+        fee_notice = {**obs, "url": "https://query.sse.com.cn/notices/513800/fees.pdf"}
+        self.assertFalse(selected_premium_evidence(record, fee_notice, "same_time_observed_iopv", cutoff)["comparison_receipts"])
+        wrong_share = {**obs, "url": exchange.replace("513800", "513300")}
+        self.assertFalse(selected_premium_evidence(record, wrong_share, "same_time_observed_iopv", cutoff)["comparison_receipts"])
+        after_close = {**obs, "observed_at": day + "T18:00:00+08:00", "iopv_at": day + "T18:00:00+08:00"}
+        self.assertFalse(selected_premium_evidence(record, after_close, "same_time_observed_iopv", cutoff)["comparison_receipts"])
         future = {**explicit, "received_at": day + "T18:34:00+08:00"}
         self.assertIsNone(premium_observation({"iopv_observation": future}, day, cutoff))
 

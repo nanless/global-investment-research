@@ -48,7 +48,9 @@ class ObservationsTests(unittest.TestCase):
             item = obs.fetch_series("a_share", "000300", "2025-04-06", "2025-04-08")
         self.assertEqual(dl.call_count, 2)
         self.assertIn("startDate=20250322", dl.call_args_list[1][0][0])
-        self.assertIn("startDate=20250323", item["source_url"])
+        self.assertEqual(item["source_url"], dl.call_args_list[1][0][0])
+        self.assertRegex(item["response_sha256"], r"^[a-f0-9]{64}$")
+        self.assertIsNotNone(datetime.fromisoformat(item["source_received_at"]).tzinfo)
         self.assertEqual(item["series"], [["2025-04-07", 100], ["2025-04-08", 105]])
 
     def test_stale_sector_cache_and_benchmark_lag_use_the_correct_day(self):
@@ -57,6 +59,9 @@ class ObservationsTests(unittest.TestCase):
                 "series":[["2026-05-05",90],["2026-05-06",99]]}]}}}
         cached = obs.cached_sector(previous,"a_share","000986","2026-04-01","2026-05-07")
         self.assertEqual(cached["last_verified_at"],previous["retrieved_at"])
+        same_day = obs.cached_sector(previous, "a_share", "000986", "2026-04-01", "2026-05-06")
+        self.assertEqual(same_day["last_verified_at"], previous["retrieved_at"])
+        self.assertEqual(same_day["source_status"], "沿用此前已核收盘")
         self.assertIsNone(obs.cached_sector(previous,"a_share","000986","2026-04-01","2026-05-05"))
         bench={"code":"000985","series":[["2026-05-05",100],["2026-05-06",104]]}
         more={**cached,"series":cached["series"]+[["2026-05-07",150]]}
@@ -65,7 +70,7 @@ class ObservationsTests(unittest.TestCase):
         self.assertEqual(result["sectors"][0]["change_pct"],10)
 
     def test_recomputed_values_reject_tampered_records(self):
-        for kind in ("spread", "mean", "future", "identity", "duplicate"):
+        for kind in ("spread", "mean", "future", "identity", "duplicate", "wrong_host", "wrong_source_code", "late_receipt"):
             bad = deepcopy(self.snapshot)
             a = bad["markets"]["a_share"]
             if kind == "spread":
@@ -76,6 +81,12 @@ class ObservationsTests(unittest.TestCase):
                 a["sectors"][0]["series"].append(["2099-01-01", 10])
             elif kind == "identity":
                 a["sectors"][1]["code"] = a["sectors"][0]["code"]
+            elif kind == "wrong_host":
+                a["benchmark"]["source_url"] = a["benchmark"]["source_url"].replace("www.csindex.com.cn", "example.invalid")
+            elif kind == "wrong_source_code":
+                a["benchmark"]["source_url"] = a["benchmark"]["source_url"].replace("000985", "000986")
+            elif kind == "late_receipt":
+                a["benchmark"].update(source_received_at="2099-01-01T00:00:00+00:00", response_sha256="a" * 64)
             else:
                 a["benchmark"]["series"].append(a["benchmark"]["series"][-1])
             with self.subTest(kind=kind), self.assertRaises(ValueError):

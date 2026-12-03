@@ -8,10 +8,10 @@ from scripts import equity_challenger_trials as trials, equity_trial_clock, stoc
 def event(**overrides):
     fields = {
         "event_id": "issuer-event", "revision": 1, "status": "confirmed", "source_kind": "issuer",
-        "source_url": "https://example.org/announcement", "published_at": "2026-12-02T10:00:00+08:00",
+        "source_url": "https://investor.nvidia.com/news/press-release/example", "published_at": "2026-12-02T10:00:00+08:00",
         "received_at": "2026-12-02T10:01:00+08:00", "headline": "业绩公布", "summary": "发行人公布数据",
         "affected_markets": ["a_share"], "actual": {"value": 12, "unit": "元", "period": "2026Q3"},
-        "expectation": {"value": 10, "unit": "元", "period": "2026Q3", "source_url": "https://example.org/estimate",
+        "expectation": {"value": 10, "unit": "元", "period": "2026Q3", "source_url": "https://www.reuters.com/technology/example",
                         "available_at": "2026-12-01T10:00:00+08:00"},
         "exposures": [{"instrument_id": "a-share:X", "direction": "up", "horizon_sessions": 5,
                        "mechanism": "每股盈利提高", "invalidation": "利润经修订", "sensitivity_to_positive_surprise": "up",

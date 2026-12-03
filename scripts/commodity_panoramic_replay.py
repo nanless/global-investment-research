@@ -10,12 +10,13 @@ import re
 import sys
 
 if __package__:
-    from . import freeze_research_inputs as freeze, non_equity_rates as rates, panoramic_archive as archive
+    from . import edition_inventory, freeze_research_inputs as freeze, non_equity_rates as rates, panoramic_archive as archive
     from .gir_core.cas import cas_path, validate_sha256
     from .models_v2.commodity_valuation import evaluate_commodities_panoramic
     from .providers.eia_fallback import archived_real_yield_points
     from .us_factor_replay import block_network
 else:
+    import edition_inventory
     import freeze_research_inputs as freeze
     import non_equity_rates as rates
     import panoramic_archive as archive
@@ -97,10 +98,8 @@ def _objects(root, at):
         _supplement(snapshot, folder / subfolder)
 
     inventory = root / STATE / "edition_inventory" / edition
-    if (inventory / "latest.json").is_file():
-        metadata = _cas(snapshot, inventory, snapshot.read(inventory / "latest.json")["sha256"])
-        if metadata["edition"] != edition:
-            raise ValueError("基金收件期号与模型不符")
+    cutoff = freeze.instant(market["as_of_cst"])
+    edition_inventory.capture_selection(snapshot, inventory, cutoff)
 
     indicators = {r.get("id"): r for r in commodity["indicators"] if isinstance(r, dict)}
     if len(archived_real_yield_points(indicators.get("real_yield") or {})) < 20:

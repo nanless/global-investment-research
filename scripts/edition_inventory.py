@@ -13,16 +13,17 @@ import re
 from urllib.parse import urlencode
 
 if __package__:
-    from .fund_observations import premium_observation
+    from .fund_observations import current_fund_evidence, premium_observation
     from . import non_equity_funds as funds
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
-    from fund_observations import premium_observation
+    from fund_observations import current_fund_evidence, premium_observation
     import non_equity_funds as funds
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
 ROOT = Path(__file__).resolve().parents[1]
 DIR = Path("equity/state/edition_inventory")
+AVAILABILITY = "availability.json"
 SSE = "https://query.sse.com.cn/commonQuery.do"
 SZSE = "https://www.szse.cn/api/report/ShowReport/data"
 
@@ -160,8 +161,10 @@ def share_count(code, day):
 
 
 def compact(row):
+    day = row["goal"]
+
     def receipt(source):
-        return {
+        result = {
             k: source[k]
             for k in (
                 "name",
@@ -171,11 +174,16 @@ def compact(row):
                 "received_at",
                 "issue",
                 "error",
+                "http_status",
+                "ft_request",
+                "nav_identity",
             )
             if k in source
         }
+        if any(observed == day for observed, _ in source.get("series", ())):
+            result["observation_date"] = day
+        return result
 
-    day = row["goal"]
     sources = [receipt(row["price"]), receipt(row["alternate"])]
     navs = [receipt(v) for v in row["nav"] if any(d == day for d, n in v["series"])]
     return {
@@ -225,6 +233,7 @@ def capture(root, edition):
                 "asset_class": item.get("asset_class"),
                 "quality": "excluded_non_exchange",
                 "issue": "unsupported_channel",
+                "close": None,
             }
         venue, ccy, zone = venue_info
         goal = funds.target(venue, cutoff, rules)
@@ -235,6 +244,7 @@ def capture(root, edition):
             and history["currency"] == ccy
             and history["channel"] == item["channel"]
             and datetime.fromisoformat(verified["captured_at"]).date() == cutoff.date()
+            and (venue != "uk-stock" or history["alternate"].get("ft_request"))
         ):
             result = compact(history)
             result["quote_received_at"] = verified["captured_at"]
@@ -274,15 +284,19 @@ def capture(root, edition):
     digest = sha256(content).hexdigest()
     folder = root / DIR / edition
     with state_write_lock(root):
-        if (folder / "latest.json").exists() and read_packet(folder)[
-            "started_at"
-        ] > packet["started_at"]:
-            raise ValueError("已有更晚的目录核查")
+        pointer_path = folder / "latest.json"
+        if pointer_path.exists():
+            if datetime.fromisoformat(read_packet(folder)["started_at"]) > datetime.fromisoformat(packet["started_at"]):
+                raise ValueError("已有更晚的目录核查")
+        index_path = folder / AVAILABILITY
+        availability = _indexed_availability(index_path) if index_path.is_file() else verified_inventory_availability(folder)
+        availability[digest] = packet["captured_at"]
         install_locked(
             root,
             [
                 (folder / (digest + ".json"), content),
-                (folder / "latest.json", funds.quotes.encoded({"sha256": digest})),
+                (index_path, funds.quotes.encoded({"version": 1, "receipts": availability})),
+                (pointer_path, funds.quotes.encoded({"sha256": digest})),
             ],
         )
     return packet
@@ -307,6 +321,10 @@ def read_packet(folder, *, digest=None):
     if captured.tzinfo is None or captured < started or not data["rows"]:
         raise ValueError("基金目录收件时间或覆盖范围无效")
     for row in data["rows"]:
+        if row.get("quality") == "excluded_non_exchange" and row.get("channel") not in funds.VENUES:
+            if row.get("close") is not None or row.get("nav") is not None or row.get("deviation_pct") is not None:
+                raise ValueError("非交易所基金含未经核查的报价")
+            continue
         quote_time = datetime.fromisoformat(row["quote_received_at"])
         if (
             quote_time.tzinfo is None
@@ -330,10 +348,44 @@ def read_packet(folder, *, digest=None):
     return data
 
 
+def _packet_paths(folder):
+    return (path for path in sorted(folder.glob("*.json")) if re.fullmatch(r"[a-f0-9]{64}", path.stem))
+
+
+def verified_inventory_availability(folder):
+    """Derive the legacy clock index only from checksum-verified, readable packets."""
+    return {path.stem: read_packet(folder, digest=path.stem)["captured_at"] for path in _packet_paths(folder)}
+
+
+def _indexed_availability(index_path):
+    index = json.loads(index_path.read_bytes())
+    if not isinstance(index, dict) or index.get("version") != 1 or not isinstance(index.get("receipts"), dict):
+        raise ValueError("基金目录收件索引结构无效")
+    entries = index["receipts"]
+    for digest, captured in entries.items():
+        if (not re.fullmatch(r"[a-f0-9]{64}", digest) or not isinstance(captured, str)
+                or datetime.fromisoformat(captured).utcoffset() is None):
+            raise ValueError("基金目录收件索引无效")
+    return dict(entries)
+
+
 def select_as_of(folder, cutoff):
     """Return the exact digest and packet available by the requested instant."""
     if cutoff.utcoffset() is None:
         raise ValueError("基金目录查询截点缺时区")
+    index_path = folder / AVAILABILITY
+    if index_path.is_file():
+        entries = _indexed_availability(index_path)
+        visible = [(captured, digest) for digest, instant in entries.items()
+                   if (captured := datetime.fromisoformat(instant)) <= cutoff]
+        if not visible:
+            return None
+        captured, digest = max(visible)
+        packet = read_packet(folder, digest=digest)
+        if datetime.fromisoformat(packet["captured_at"]) != captured:
+            raise ValueError("基金目录收件时间与索引不符")
+        return digest, packet
+    # Before the first indexed capture, legacy files carry time only inside the verified packet.
     pointer = folder / "latest.json"
     if not pointer.is_file():
         return None
@@ -342,18 +394,35 @@ def select_as_of(folder, cutoff):
     if datetime.fromisoformat(latest["captured_at"]) <= cutoff:
         return latest_digest, latest
     candidates = []
-    for path in folder.glob("*.json"):
-        if re.fullmatch(r"[a-f0-9]{64}", path.stem):
-            packet = read_packet(folder, digest=path.stem)
-            captured = datetime.fromisoformat(packet["captured_at"])
-            if captured <= cutoff:
-                candidates.append((captured, path.stem, packet))
+    for path in _packet_paths(folder):
+        if path.stem == latest_digest:
+            continue
+        packet = read_packet(folder, digest=path.stem)
+        captured = datetime.fromisoformat(packet["captured_at"])
+        if captured <= cutoff:
+            candidates.append((captured, path.stem, packet))
     return max(candidates)[1:] if candidates else None
 
 
 def read_as_of(folder, cutoff):
     selected = select_as_of(folder, cutoff)
     return selected[1] if selected else None
+
+
+def capture_selection(closure, folder, cutoff):
+    """Keep the exact indexed selection or both the legacy pointer and its selection."""
+    index = folder / AVAILABILITY
+    pointer = folder / "latest.json"
+    legacy_digest = None
+    if index.is_file():
+        closure.read(index)
+    elif pointer.is_file():
+        legacy_digest = closure.read(pointer)["sha256"]
+        closure.source(folder, legacy_digest, allow_gzip=False)
+    selected = select_as_of(folder, cutoff)
+    if selected and selected[0] != legacy_digest:
+        closure.source(folder, selected[0], allow_gzip=False)
+    return selected
 
 
 def main():
@@ -367,15 +436,17 @@ def main():
     with state_read_lock(ROOT):
         record = read_packet(ROOT / DIR / ed)
     rows = record["rows"]
+    received = datetime.fromisoformat(record["captured_at"])
+    evidence = [current_fund_evidence(row, received) for row in rows]
     print(
         ed,
         record["captured_at"],
         "逐只核查",
         len(rows),
-        "，双源收盘",
-        sum(r["quality"] == "双渠道收盘相符" for r in rows),
-        "，同日净值偏离",
-        sum(r["deviation_pct"] is not None for r in rows),
+        "，双源收盘凭证齐",
+        sum(close == "凭证齐" for close, _, _ in evidence),
+        "，同日收盘及净值凭证齐",
+        sum(close == nav == "凭证齐" for close, nav, _ in evidence),
         "，境内交易所份额",
         sum(r.get("shares", {}).get("units_10k") is not None for r in rows),
     )

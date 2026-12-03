@@ -1,10 +1,17 @@
 """Comparable ETF prices, indicative values and previous NAVs for research and publication."""
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, time
+from hashlib import sha256
 import math
 import re
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
+from zoneinfo import ZoneInfo
+
+if __package__:
+    from .quote_sessions import closing_quote_available, valid_iso_date
+else:
+    from quote_sessions import closing_quote_available, valid_iso_date
 
 SSE_LOTS = "https://www.sse.com.cn/lawandrules/sselawsrules2025/stocks/exchange/c/c_20260424_10816482.shtml"
 HUABAO_INCOME = "https://www.fsfund.com/fund/511990/fundDetail.shtml"
@@ -92,31 +99,138 @@ def fund_source_receipts(sources, cutoff, *, not_before=None):
     if cutoff is None or cutoff.tzinfo is None:
         return receipts
     for entry in sources:
-        if not isinstance(entry, dict):
+        if not isinstance(entry, dict) or entry.get("issue") or entry.get("error"):
             continue
         try:
             url = urlsplit(entry.get("url", ""))
             stamp = datetime.fromisoformat(entry.get("received_at", ""))
+            port = url.port
         except (TypeError, ValueError):
             continue
         digest = entry.get("response_sha256", "")
-        if (url.scheme == "https" and url.hostname and not url.username and not url.password
+        status = entry.get("http_status", entry.get("status", 200))
+        if (url.scheme == "https" and url.hostname and not url.username and not url.password and port in (None, 443)
+                and type(status) is int and 200 <= status < 300
                 and stamp.tzinfo is not None and stamp <= cutoff and (not_before is None or stamp >= not_before)
                 and isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest)):
             receipts.append({"host": url.hostname, "url": entry["url"],
-                             "received_at": entry["received_at"], "response_sha256": digest})
+                             "received_at": entry["received_at"], "response_sha256": digest,
+                             **{field: entry[field] for field in ("observation_date", "ft_request", "nav_identity") if field in entry}})
     return receipts
 
 
-def _received_hosts(sources, cutoff):
-    return {row["host"] for row in fund_source_receipts(sources, cutoff)}
+def _fund_source_scope(record, cutoff):
+    # The acquisition code owns listing/currency and product-to-source mappings.
+    if __package__:
+        from . import non_equity_funds as funds
+    else:
+        import non_equity_funds as funds
+    horizon = cutoff if isinstance(cutoff, datetime) else dated_stamp(cutoff)
+    channel = record.get("channel")
+    venue_info = funds.VENUES.get(channel) if isinstance(channel, str) else None
+    day = valid_iso_date(record.get("day"))
+    code = record.get("code")
+    if (not horizon or horizon.tzinfo is None or not venue_info or record.get("currency") != venue_info[1]
+            or not day or not isinstance(code, str) or not code):
+        return None
+    return funds, horizon, venue_info[0], code, day
+
+
+def _price_query_covers_day(url, day, zone):
+    query = parse_qs(url.query)
+    if url.hostname == "query1.finance.yahoo.com":
+        if query.get("interval") != ["1d"] or any(len(query.get(k, ())) != 1 for k in ("period1", "period2")):
+            return False
+        try:
+            # Noon is inside the requested session, including half-day closes.
+            midpoint = datetime.combine(date.fromisoformat(day), time(12), ZoneInfo(zone)).timestamp()
+            return int(query["period1"][0]) <= midpoint < int(query["period2"][0])
+        except ValueError:
+            return False
+    if url.hostname == "api.nasdaq.com":
+        return (query.get("assetclass") == ["etf"] and len(query.get("fromdate", ())) == len(query.get("todate", ())) == 1
+                and bool(valid_iso_date(query["fromdate"][0])) and bool(valid_iso_date(query["todate"][0]))
+                and query["fromdate"][0] <= day <= query["todate"][0])
+    return not query
+
+
+def fund_close_receipts(record, cutoff, *, calendar_overrides=None):
+    scope = _fund_source_scope(record, cutoff)
+    if not scope or record.get("quality") != "双渠道收盘相符" or not positive(record.get("close")):
+        return []
+    funds, horizon, venue, code, day = scope
+    captured = dated_stamp(record.get("quote_received_at"))
+    if not captured or captured > horizon or not closing_quote_available(day, venue, captured.isoformat(), calendar_overrides):
+        return []
+    yahoo_symbol = funds.symbol_for(code, venue) if venue != "hk-stock" or code.isdecimal() else ""
+    tencent_symbol = {"a-share": "sz" if code.startswith("1") else "sh", "hk-stock": "hk", "us-stock": "us"}.get(venue, "") + code
+    routes = {("query1.finance.yahoo.com", f"/v8/finance/chart/{yahoo_symbol}")}
+    if venue == "uk-stock":
+        if code in funds.FT_UCITS_XID_MAP:
+            routes.add(("markets.ft.com", "/data/chartapi/series"))
+    else:
+        routes.add(("qt.gtimg.cn", f"/q={tencent_symbol}"))
+    if venue == "us-stock":
+        routes.add(("api.nasdaq.com", f"/api/quote/{code}/historical"))
+    receipts = []
+    for receipt in fund_source_receipts(record.get("price_sources") or (), captured):
+        url = urlsplit(receipt["url"])
+        if url.hostname == "markets.ft.com" and (venue != "uk-stock" or code not in funds.FT_UCITS_XID_MAP
+                or receipt.get("ft_request") != {"fund_code": code, "xid": funds.FT_UCITS_XID_MAP[code],
+                                                 "response_label": code, "response_xid": funds.FT_UCITS_XID_MAP[code],
+                                                 "response_exchange": "LSE", "response_currency": record["currency"],
+                                                 "body_sha256": sha256(funds.ft_fund_price_request(code)).hexdigest()}):
+            continue
+        if ((url.hostname, unquote(url.path)) in routes
+                and receipt.get("observation_date", day) == day
+                and _price_query_covers_day(url, day, funds.VENUES[record["channel"]][2])
+                and closing_quote_available(day, venue, receipt["received_at"], calendar_overrides)):
+            receipts.append(receipt)
+    if (len({fund_source_publisher(r["url"]) for r in receipts}) < 2
+            or len({r["response_sha256"] for r in receipts}) < 2):
+        return []
+    return receipts
+
+
+def fund_nav_receipts(record, cutoff, *, calendar_overrides=None):
+    scope = _fund_source_scope(record, cutoff)
+    if not scope or not positive(record.get("nav")) or record.get("last_nav_date") != record.get("day"):
+        return []
+    funds, horizon, venue, code, day = scope
+    urls = set()
+    if venue == "a-share" and re.fullmatch(r"5\d{5}", code):
+        urls.add(f"https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode={code}")
+    elif venue == "hk-stock" and code in funds.non_equity_hk_nav.URL:
+        urls.add(funds.non_equity_hk_nav.URL[code])
+    elif venue in {"us-stock", "uk-stock"} and code in funds.ISHARES:
+        urls.add("https://www.ishares.com/" + funds.ISHARES[code])
+    elif venue == "us-stock":
+        if code in {"GLD", "GLDM", "XLRE"}:
+            urls.add(funds.market_observations.SSGA + code.lower() + ".xlsx")
+        if code in funds.VANGUARD_NAV_CODES:
+            urls.add(funds.VANGUARD_PROFILE + code.lower())
+        extra = {"GLD": funds.commodities.GLD_ARCHIVE, "GDX": funds.non_equity_us_nav.VANECK,
+                 "USFR": funds.non_equity_us_nav.WISDOMTREE}
+        if code in extra:
+            urls.add(extra[code])
+    receipts = []
+    for receipt in fund_source_receipts(record.get("nav_sources") or (), horizon):
+        observed = receipt.get("observation_date") if venue == "a-share" else receipt.get("observation_date", day)
+        if code in funds.SATELLITE_VANGUARD_NAV and receipt.get("nav_identity") != {
+            "code": code, "currency": "USD", "observation_date": day,
+            "field": "navPrice", "value": record["nav"],
+        }:
+            continue
+        if (receipt["url"] in urls and observed == day
+                and closing_quote_available(day, venue, receipt["received_at"], calendar_overrides)):
+            receipts.append(receipt)
+    return receipts
 
 
 def current_fund_evidence(record, cutoff):
     close = "缺少"
     if positive(record.get("close")):
-        two_sources = len(_received_hosts(record.get("price_sources") or (), cutoff)) >= 2
-        close = "凭证齐" if record.get("quality") == "双渠道收盘相符" and two_sources else "部分"
+        close = "凭证齐" if fund_close_receipts(record, cutoff) else "部分"
     try:
         nav_day = date.fromisoformat(record["last_nav_date"])
         target_day = date.fromisoformat(record["day"])
@@ -125,7 +239,7 @@ def current_fund_evidence(record, cutoff):
     if nav_day and nav_day < target_day:
         nav = "只有旧值"
     elif positive(record.get("nav")):
-        confirmed = nav_day and nav_day == target_day and _received_hosts(record.get("nav_sources") or (), cutoff)
+        confirmed = fund_nav_receipts(record, cutoff)
         nav = "凭证齐" if confirmed else "部分"
     else:
         nav = "缺少"
@@ -136,33 +250,24 @@ def current_fund_evidence(record, cutoff):
 def selected_premium_evidence(record, observation, basis, cutoff):
     """Retain proof for the exact price and comparison basis selected by the model."""
     horizon = dated_stamp(cutoff)
-    # This model path is limited to onshore-listed QDII. Without an explicit
-    # instant the inventory values are daily closes of the mainland session.
-    close_at = dated_stamp((observation or {}).get("observed_at")) or dated_stamp(f'{record.get("day")}T15:00:00+08:00')
-    close_receipts = fund_source_receipts(record.get("price_sources") or (), horizon, not_before=close_at) if close_at else []
-    nav_receipts = fund_source_receipts(record.get("nav_sources") or (), horizon, not_before=close_at) if close_at else []
-    close_status, nav_status, _ = current_fund_evidence(
-        {**record, "price_sources": close_receipts, "nav_sources": nav_receipts}, horizon,
-    )
+    close_receipts = fund_close_receipts(record, horizon)
+    nav_receipts = fund_nav_receipts(record, horizon)
+    close_status = "凭证齐" if close_receipts else "部分" if positive(record.get("close")) else "缺少"
     if observation:
         # The inventory receipt only verifies the closing price it actually contains.
-        if not positive(record.get("close")) or not math.isclose(record["close"], observation["close"], abs_tol=0.0005):
+        if not positive(record.get("close")) or not math.isclose(record["close"], observation["close"], rel_tol=0, abs_tol=0.0005):
             close_status, close_receipts = "待核", []
-        pair_receipts = fund_source_receipts([{
-            "url": observation.get("source_url") or observation.get("url"),
-            "received_at": observation.get("received_at"),
-            "response_sha256": observation.get("response_sha256"),
-        }], horizon)
+        # An indicative value can be displayed as a reference. This archive has no direct IOPV evidence.
         kind = str(observation.get("source_kind") or "")
         return {
             "basis": "catalogue_iopv" if kind == "catalogue_observation" else "dated_iopv",
             "observation_at": observation["observed_at"], "comparison_value": observation["iopv"],
             "close_value": observation["close"], "close_receipts": close_receipts, "close_status": close_status,
-            "comparison_receipts": pair_receipts if kind != "catalogue_observation" else [],
+            "comparison_receipts": [],
         }
     selected_nav = basis == "verified_nav"
     comparable_sources = []
-    if selected_nav and nav_status == "凭证齐" and close_status == "凭证齐":
+    if selected_nav and nav_receipts and close_receipts:
         selected = record.get("deviation_pct")
         calculated = (record["close"] / record["nav"] - 1) * 100
         if type(selected) in (int, float) and math.isclose(round(selected, 2), round(calculated, 2), abs_tol=0.0001):
@@ -261,6 +366,26 @@ def _cross_day_channel_view(channel, fund, day):
     return correct(channel)
 
 
+def qdii_comparison_items(catalog):
+    """Read the active comparison table, including the legacy nested storage shape."""
+    if not isinstance(catalog, dict):
+        return []
+    table = catalog.get("qdii_channel_comparison")
+    if table is None:
+        table = next((row.get("qdii_channel_comparison") for row in catalog.get("channels") or []
+                      if isinstance(row, dict) and row.get("id") == "qdii_mrf"), None)
+    return [row for row in table if isinstance(row, dict)] if isinstance(table, list) else []
+
+
+def comparison_note_without_old_quote(value):
+    """Keep limit, document and trading-rule notes apart from the selected price evidence."""
+    clauses = re.findall(r"[^。；\n]+[。；]?", str(value or ""))
+    return " ".join(clause.strip().rstrip("；") for clause in clauses if not (
+        re.search(r"IOPV|(?:收盘|同刻)(?:参考)?净值|场内对照日期", clause, re.I)
+        or re.search(r"折溢价|折价|溢价", clause) and re.search(r"\d(?:\.\d+)?\s*[%％]", clause)
+    ))
+
+
 def channels_view(catalog, etfs, manifest, day, cutoff=None):
     if not catalog:
         return catalog
@@ -270,6 +395,7 @@ def channels_view(catalog, etfs, manifest, day, cutoff=None):
     for item in catalog.get("channels", []):
         ch = dict(item)
         cid = ch.get("id")
+        ch.pop("qdii_channel_comparison", None)
         if cid in ONSHORE_LOTS:
             lots = "；".join(lot_text(code, quotes, day) for code in ONSHORE_LOTS[cid])
             entry = "逆回购 1,000 元起" if cid == "reverse_repo" else "普通证券账户可交易场内转债 ETF，个券准入另核"
@@ -297,18 +423,26 @@ def channels_view(catalog, etfs, manifest, day, cutoff=None):
             ch = _cross_day_channel_view(ch, by_code.get("161226", {}), day)
         rows.append(ch)
     comparisons = []
-    for item in catalog.get("qdii_channel_comparison") or []:
-        codes = re.findall(r"(?<!\d)\d{6}(?!\d)", str(item.get("on_exchange_code", "")))
+    for item in qdii_comparison_items(catalog):
+        codes = list(dict.fromkeys(re.findall(r"(?<!\d)\d{6}(?!\d)", str(item.get("on_exchange_code", "")))))
         notes, values = [], []
-        for code in dict.fromkeys(codes):
+        for code in codes:
             record = by_code.get(code, {})
             obs = premium_observation(record, day, cutoff)
-            if obs:
+            proof = selected_premium_evidence(record, obs, None, cutoff) if obs else {}
+            if obs and proof.get("comparison_receipts") and proof.get("close_receipts"):
                 values.append(obs["premium_pct"])
                 notes.append(f"{code} {obs['observed_at'][:16].replace('T',' ')} 成交 {obs['close']:g} / "
                              f"同刻参考净值 {obs['iopv']:g}，折溢价 {obs['premium_pct']:+.2f}%（{obs['source']}）。")
             else:
                 notes.append(f"{code} 当期同刻折溢价待核。")
-        comparisons.append({**item, "on_exchange_premium_note": " ".join(notes) or "仅列场外份额，场内折溢价不适用。",
-                            "on_exchange_premium_pct": values[0] if len(codes) == len(values) == 1 else None})
+        comparisons.append({
+            **item,
+            "on_exchange_premium_note": " ".join(notes) or "仅列场外份额，场内折溢价不适用。",
+            "on_exchange_premium_pct": values[0] if len(codes) == len(values) == 1 else None,
+            "paired_iopv_available": bool(values),
+            "verification_note": comparison_note_without_old_quote(item.get("verification_note")),
+            "risk_note": comparison_note_without_old_quote(item.get("risk_note"))
+                         or "场内临停、申购和赎回按各自的正式公告核对。",
+        })
     return {**catalog, "channels": rows, "qdii_channel_comparison": comparisons}

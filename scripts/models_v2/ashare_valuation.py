@@ -37,10 +37,12 @@ from .factor_graph import (
     get_stock_node_beta,
     propagate_node_impulses,
 )
-from .news_liquidity_engine import build_active_causal_state
+from .news_liquidity_engine import build_active_causal_state, load_equity_model_shard
 if "." in __package__:
+    from ..equity_stock_challenger import reviewed_valuation_assessments
     from ..gir_core.events import cutoff_time
 else:
+    from equity_stock_challenger import reviewed_valuation_assessments
     from gir_core.events import cutoff_time
 
 # Unified calibrated shrinkage shared identically between LIVE cones and CAUSAL backtest (fixes H1!)
@@ -897,6 +899,8 @@ def _evaluate_116_onshore_etfs(
 
         if gold_locked:
             action_status = "红灯禁买（黄金互斥锁）"
+        elif meta.get("premium_status") == "high_risk":
+            action_status = "目录提示高溢价风险，交易前核对同刻价格和净值"
         elif prop["haircut_pct"] >= 4.0:
             action_status = "高溢价/LOF警戒（严禁追高）"
         elif prop["haircut_pct"] >= 2.0:
@@ -949,12 +953,14 @@ def _evaluate_116_onshore_etfs(
 def _extract_fallback_from_dossier(
     dossier: dict[str, Any],
     close_px: float | None,
+    *,
+    allow_pe: bool = True,
 ) -> tuple[float | None, float | None, str]:
     """Parse fallback PE (incl. ranges up to 2000x) OR safety-anchor mispricing from `deep_dossiers.json`."""
     va = str(dossier.get("valuation_anchor") or "")
     # 1. Range PE (e.g., "PE-TTM 畸高至 510–646x")
     m_rng = re.search(r"(?:PE(?:-TTM|\s*TTM)?|市盈率)[^\d]{0,14}(\d+(?:\.\d+)?)\s*[–\-~至]\s*(\d+(?:\.\d+)?)\s*[xX倍]", va)
-    if m_rng:
+    if m_rng and allow_pe:
         try:
             lo, hi = float(m_rng.group(1)), float(m_rng.group(2))
             mid = 0.5 * (lo + hi)
@@ -963,12 +969,13 @@ def _extract_fallback_from_dossier(
         except ValueError:
             pass
     # 2. Single PE
-    for pat in (
+    pe_patterns = (
         r"PE(?:-TTM|\s*TTM)?[^\d]{0,12}(\d+(?:\.\d+)?)\s*[xX倍]",
         r"约为该财年每股收益的\s*(\d+(?:\.\d+)?)\s*倍",
         r"得到\s*(\d+(?:\.\d+)?)\s*倍",
         r"市盈率[^\d]{0,10}(\d+(?:\.\d+)?)\s*[xX倍]?",
-    ):
+    )
+    for pat in pe_patterns if allow_pe else ():
         m = re.search(pat, va)
         if m:
             try:
@@ -1040,10 +1047,27 @@ def _evaluate_76_ashare_stocks(
         )
 
         ey_pct = _safe_float(assess.get("earnings_yield_pct"))
+        valuation_day = assess.get("valuation_price_day")
+        valuation_price = _safe_float(assess.get("valuation_price"))
+        risk_price_day = str(bars[-1][0])[:10] if bars else None
+        valuation_stale = bool(valuation_day and risk_price_day and valuation_day < risk_price_day)
+        if valuation_stale or not valuation_day or (valuation_price is None and valuation_day != risk_price_day):
+            ey_pct = None
+        elif valuation_day == risk_price_day and valuation_price is not None and close_px is not None and not math.isclose(
+            valuation_price, close_px, rel_tol=0, abs_tol=0.005,
+        ):
+            ey_pct = None
+        elif valuation_price is not None and (risk_price_day is None or valuation_day > risk_price_day):
+            close_px = valuation_price
+            chg_1d = None
         stock_pe: float | None = None
         anchor_fallback_m: float | None = None
         eps_source = "missing"
-        caveat_zh = ""
+        annual_status = assess.get("annual_eps_status")
+        corporate_action_pending = annual_status in ("年度后拆股需调整", "分拆后持续经营收益待核")
+        caveat_zh = str(annual_status) if corporate_action_pending else ""
+        if valuation_stale and not caveat_zh:
+            caveat_zh = "估值挂牌价早于最新风险行情，当前盈利估值待核"
 
         if ey_pct is not None:
             if ey_pct <= 0.0:
@@ -1053,7 +1077,9 @@ def _evaluate_76_ashare_stocks(
                 stock_pe = round(100.0 / ey_pct, 2)
                 eps_source = "cninfo_pdf"
         if stock_pe is None and eps_source != "loss_making":
-            fb_pe, anchor_fallback_m, eps_source = _extract_fallback_from_dossier(dossier, close_px)
+            fb_pe, anchor_fallback_m, eps_source = _extract_fallback_from_dossier(
+                dossier, close_px, allow_pe=not (corporate_action_pending or valuation_stale),
+            )
             if fb_pe is not None:
                 stock_pe = fb_pe
                 ey_pct = round(100.0 / stock_pe, 2)
@@ -1129,6 +1155,9 @@ def _evaluate_76_ashare_stocks(
                 "val_method_zh": val_method_zh,
                 "stock_pe": stock_pe,
                 "earnings_yield_pct": round(ey_pct, 2) if ey_pct is not None else None,
+                "valuation_price_day": valuation_day,
+                "valuation_price": valuation_price,
+                "risk_price_day": risk_price_day,
                 "eps_source": eps_source,
                 "valuation_caveat_zh": caveat_zh,
                 "peer_pe_benchmark": round(peer_pe, 2),
@@ -1431,15 +1460,31 @@ def evaluate_ashare_panoramic(
             raise ValueError(f"指定历史截点缺少封存输入 {key}")
         return doc
 
-    core_klines = model_input("core_klines", "klines/core.json")
-    etf_on = model_input("etf_onshore_klines", "klines/etfs_onshore.json")
-    etf_cb = model_input("etf_crossborder_klines", "klines/etfs_crossborder.json")
-    stocks_a_kl = model_input("stocks_a_klines", "klines/stocks_a.json")
+    def quote_input(key, filename):
+        return load_equity_model_shard(
+            repo, filename, market_state.get("as_of_cst"), market_state.get("calendar_overrides"),
+            frozen_input=history, frozen_key=key,
+        )
+
+    core_klines = quote_input("core_klines", "core.json")
+    etf_on = quote_input("etf_onshore_klines", "etfs_onshore.json")
+    etf_cb = quote_input("etf_crossborder_klines", "etfs_crossborder.json")
+    stocks_a_kl = quote_input("stocks_a_klines", "stocks_a.json")
     stock_ch = model_input("stock_challenger", "stock_challenger.json")
     deep_dossiers = model_input("deep_dossiers", "deep_dossiers.json")
     causal_state = build_active_causal_state(
         repo, extra_news=extra_news, as_of_override=as_of_override, historical_inputs=history
     )
+    if history is None and (state_dir / "valuation_checks/latest.json").is_file():
+        assessments = reviewed_valuation_assessments(repo, cutoff_time(market_state["as_of_cst"]), market="a-share")
+        if assessments is not None:
+            stock_ch = {
+                **stock_ch, "stocks": [
+                    {**row, "assessment": {**(row.get("assessment") or {}), **assessments[row["key"]]}}
+                    if row["key"] in assessments else row
+                    for row in stock_ch.get("stocks") or []
+                ],
+            }
 
     etf_klines_series = {}
     etf_klines_series.update(etf_on.get("series") or {})
@@ -1473,6 +1518,9 @@ def evaluate_ashare_panoramic(
         "as_of_date": causal_state["as_of_date"],
         "input_sha256": history["source_sha256"] if history else None,
         "as_of_cst": causal_state["as_of_cst"],
+        "quote_shards": {name: doc["input_evidence"] for name, doc in (
+            ("core", core_klines), ("stocks_a", stocks_a_kl), ("etfs_onshore", etf_on), ("etfs_crossborder", etf_cb),
+        )},
         "gold_locked": causal_state["gold_locked"],
         "coverage": {
             "a_share_indices": len(indices_eval),

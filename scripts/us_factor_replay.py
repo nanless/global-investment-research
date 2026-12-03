@@ -5,16 +5,19 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 import json
+from math import isclose
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
 if __package__:
     from . import freeze_research_inputs as frozen
+    from .fund_observations import premium_observation
     from .gir_core.cas import checked_object_bytes
     from .models_v2.us_news_liquidity_engine import build_us_active_causal_state
 else:
     import freeze_research_inputs as frozen
+    from fund_observations import premium_observation
     from gir_core.cas import checked_object_bytes
     from models_v2.us_news_liquidity_engine import build_us_active_causal_state
 
@@ -49,7 +52,12 @@ def replay(root, known_at):
                 raise FileNotFoundError(f"封存对象缺失 {key}")
             dest = replay_root / path
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(checked_object_bytes(source))
+            content = checked_object_bytes(source)
+            if key in EDITION_GROUPS:
+                (dest.parent / (hashes[key] + ".json")).write_bytes(content)
+                dest.write_bytes(frozen.encoded({"sha256": hashes[key]}))
+            else:
+                dest.write_bytes(content)
         result = build_us_active_causal_state(replay_root)
 
     return {
@@ -60,18 +68,36 @@ def replay(root, known_at):
         "economic_cutoff": result["as_of_cst"],
         "captured_at": capture["captured_at"],
         "source_sha256": {key: hashes[key] for key in paths},
-        **source_coverage(capture["inputs"]["edition_disclosures"], result["etf_meta"].values()),
+        **source_coverage(
+            capture["inputs"]["edition_disclosures"], result["etf_meta"].values(),
+            capture["inputs"]["etf_universe"], capture["inputs"]["edition_inventory"], result["as_of_cst"],
+        ),
         "result_sha256": frozen.digest(frozen.encoded(result)),
         "model_output": result,
     }
 
 
-def source_coverage(disclosures, etfs):
+def source_coverage(disclosures, etfs, catalogue, inventory, cutoff):
     filings = [row for row in disclosures["rows"] if row["key"].startswith("us-stock:")]
+    catalogue_by_code = {row["code"]: row for row in catalogue["etfs"]}
+    inventory_by_code = {row["code"]: row for row in inventory["rows"]}
+    legacy_catalogue_codes = []
+    for fund in etfs:
+        code = fund["code"]
+        raw = inventory_by_code.get(code, {})
+        day, close = raw.get("day"), raw.get("close")
+        observation = premium_observation(raw, day, cutoff) or premium_observation(
+            catalogue_by_code.get(code, {}), day, cutoff,
+        )
+        if (observation and observation.get("source_kind") == "catalogue_observation"
+                and (close is None or isclose(close, observation["close"], abs_tol=0.0005))):
+            legacy_catalogue_codes.append(code)
     catalogue_codes = sorted(row["code"] for row in etfs
                              if (row["iopv_observation"] or {}).get("source_kind") == "catalogue_observation")
-    other_iopv_codes = sorted(row["code"] for row in etfs
-                              if row["iopv_observation"] and row["code"] not in catalogue_codes)
+    verified_iopv_codes = sorted(row["code"] for row in etfs
+                                 if (row.get("premium_input_evidence") or {}).get("basis") == "dated_iopv")
+    other_iopv_codes = sorted(row["code"] for row in etfs if row["iopv_observation"]
+                              and row["code"] not in catalogue_codes and row["code"] not in verified_iopv_codes)
     return {
         "disclosure_coverage": {
             "recorded": len(filings),
@@ -86,8 +112,10 @@ def source_coverage(disclosures, etfs):
             "same_day_nav_records": sum(row["iopv_source"] == "verified_nav" for row in etfs),
             "without_compatible_reference": sum(row["iopv_source"] == "nav_unavailable" for row in etfs),
             "catalogue_iopv_codes": catalogue_codes,
+            "legacy_catalogue_iopv_codes": sorted(legacy_catalogue_codes),
+            "verified_same_time_iopv_codes": verified_iopv_codes,
             "other_iopv_codes_requiring_source_check": other_iopv_codes,
-            "limits": "目录里的同刻参考净值只用于重现原模型计算。此封存协议只绑定目录和基金收盘资料，独立同刻成交与参考净值配对凭证需要另外核证。",
+            "limits": "同刻参考净值或同日单位净值须有收盘和净值的数值凭证且在分析截点前实际收到。目录文字只提供读者线索。",
         },
     }
 

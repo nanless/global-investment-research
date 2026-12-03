@@ -13,7 +13,6 @@ Computes on live repository history:
 from __future__ import annotations
 
 import argparse
-from datetime import datetime
 from hashlib import sha256
 import math
 import json
@@ -21,21 +20,19 @@ from pathlib import Path
 import sys
 from typing import Any
 
-if __package__:
-    from .gir_core import canonical_dumps, now_cst_iso, safe_float
-    from .models_v2 import ashare_valuation, global_all_assets, macro_alloc_v2, method_cards, risk_cones
-    from .gir_core.observations import prior_session_close
-    from .providers import cboe
-    from .state_transaction import state_read_lock
-else:  # pragma: no cover
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from gir_core import canonical_dumps, now_cst_iso, safe_float
-    from models_v2 import ashare_valuation, global_all_assets, macro_alloc_v2, method_cards, risk_cones
-    from gir_core.observations import prior_session_close
-    from providers import cboe
-    from state_transaction import state_read_lock
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if not __package__:  # pragma: no cover
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.gir_core import canonical_dumps, now_cst_iso, safe_float
+from scripts.gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
+from scripts.gir_core.market_inputs import select_known_shard
+from scripts.gir_core.observations import prior_session_close
+from scripts.gir_core.time_cst import CST, parse_iso_aware
+from scripts.models_v2 import ashare_valuation, global_all_assets, macro_alloc_v2, method_cards, risk_cones
+from scripts.providers import cboe
+from scripts.quote_sessions import closing_quote_available, valid_iso_date
+from scripts.state_transaction import state_read_lock
 
 CONE_TARGETS: tuple[tuple[str, str], ...] = (
     ("a_share_shcomp", "idx_sh000001"),
@@ -45,6 +42,80 @@ CONE_TARGETS: tuple[tuple[str, str], ...] = (
     ("us_ndx", "idx_NDX"),
     ("gold_xau", "cmd_XAU"),
 )
+
+CASH_RISK_SERIES = {
+    "idx_sh000001": "a-share", "idx_sh000300": "a-share", "idx_hkHSI": "hk-stock",
+    "idx_SPX": "us-stock", "idx_NDX": "us-stock",
+}
+NON_CASH_RISK_SERIES = ("cmd_XAU", "rate_US10Y", "fx_USDCNY", "fx_USDHKD", "fx_USDJPY")
+CORE_KLINES_PATH = "equity/state/klines/core.json"
+
+
+def _risk_series_at_cutoff(core: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
+    try:
+        stop = parse_iso_aware(state["as_of_cst"])
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return {}
+    stop_iso = stop.isoformat()
+    cst_day = stop.astimezone(CST).date().isoformat()
+    overrides = state.get("calendar_overrides")
+    raw = core.get("series", {})
+    selected = {}
+    for key in (*CASH_RISK_SERIES, *NON_CASH_RISK_SERIES):
+        market = CASH_RISK_SERIES.get(key)
+        entry = raw.get(key, {}) if isinstance(raw, dict) else None
+        if not isinstance(entry, dict) or not isinstance(entry.get("bars", []), list):
+            selected[key] = {"invalid_series": True}
+            continue
+        available = []
+        for bar in entry.get("bars") or ():
+            day = valid_iso_date(bar[0]) if isinstance(bar, list) and len(bar) >= 5 else None
+            if not day:
+                continue
+            if market:
+                if not closing_quote_available(day, market, stop_iso, overrides):
+                    continue
+            elif day >= cst_day:
+                # A date-only, non-cash candle has no first-receipt or final-session timestamp.
+                continue
+            available.append(bar)
+        selected[key] = {"bars": available}
+    return selected
+
+
+def _estimate_risk_cones(series: dict[str, Any], vix_close: float | None) -> tuple[dict, dict, dict]:
+    estimates: dict[str, dict] = {"5d": {}, "20d": {}}
+    status = {}
+    errors = {}
+    for label, kid in CONE_TARGETS:
+        entry = series.get(kid) or {}
+        bars = entry.get("bars") or []
+        iv_hint = vix_close if label in ("us_sp500", "us_ndx") else None
+        status[label] = {}
+        for horizon, minimum in ((5, 95), (20, 115)):
+            period = f"{horizon}d"
+            if entry.get("invalid_series"):
+                status[label][period] = "unavailable"
+                errors[f"{label}/{period}"] = "invalid_series"
+                continue
+            if len(bars) < minimum:
+                status[label][period] = "insufficient_data"
+                continue
+            try:
+                result = risk_cones.walkforward_conformal_risk_cone(
+                    bars, horizon=horizon, implied_vol_ann_pct=iv_hint,
+                )
+            except Exception as exc:  # Keep independent markets and horizons available.
+                status[label][period] = "unavailable"
+                errors[f"{label}/{period}"] = type(exc).__name__
+                continue
+            if not isinstance(result, dict) or not result:
+                status[label][period] = "unavailable"
+                errors[f"{label}/{period}"] = "empty_result"
+                continue
+            estimates[period][label] = result
+            status[label][period] = "ready"
+    return estimates, status, errors
 
 
 def _aligned_log_returns(
@@ -71,6 +142,29 @@ def _aligned_log_returns(
         for label in key_map:
             out[label].append(math.log(close_maps[label][d1] / close_maps[label][d0]))
     return common_dates, out
+
+
+ALLOCATION_SERIES = {
+    "a_share": "idx_sh000300",
+    "hk_stock": "idx_hkHSI",
+    "us_stock": "idx_SPX",
+    "gold": "cmd_XAU",
+    "usd_cny": "fx_USDCNY",
+    "usd_hkd": "fx_USDHKD",
+}
+
+
+def _cny_allocation_returns(series: dict[str, Any]) -> tuple[list[str], dict[str, list[float]]]:
+    dates, returns = _aligned_log_returns(series, ALLOCATION_SERIES, max_days=90)
+    if not returns:
+        return dates, {}
+    usd_cny, usd_hkd = returns["usd_cny"], returns["usd_hkd"]
+    return dates, {
+        "a_share": returns["a_share"],
+        "hk_stock": [hk + usd - cross for hk, usd, cross in zip(returns["hk_stock"], usd_cny, usd_hkd)],
+        "us_stock": [us + fx for us, fx in zip(returns["us_stock"], usd_cny)],
+        "gold": [gold + fx for gold, fx in zip(returns["gold"], usd_cny)],
+    }
 
 
 def _equity_pair_window(series: dict[str, Any], other_id: str, *, yield_proxy: bool = False) -> dict[str, Any]:
@@ -104,20 +198,26 @@ def run_evaluation(
         return _evaluate_locked(repo, include_ashare_panoramic, include_global_all_assets, include_backtest)
 
 
-def _frozen_input_comparison(repo, edition, cutoff, observed_hashes):
+def _model_inputs_at_cutoff(repo, cutoff):
+    from scripts.freeze_research_inputs import replay_inputs
+
+    try:
+        parse_iso_aware(cutoff)
+        return replay_inputs(repo, cutoff), False
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError, AttributeError):
+        return None, True
+
+
+def _frozen_input_comparison(repo, edition, cutoff, observed_hashes, *, resolved=None):
     """Compare the actual shared inputs against the same cutoff's existing frozen contract."""
-    if __package__:
-        from .freeze_research_inputs import MODEL_FILES, replay_inputs
-    else:
-        from freeze_research_inputs import MODEL_FILES, replay_inputs
+    from scripts.freeze_research_inputs import MODEL_FILES
 
     source_keys = {key: str(path) for key, path in MODEL_FILES.items() if str(path) in observed_hashes}
     info = {"status": "unavailable", "shared_source_keys": list(source_keys)}
-    try:
-        if len(source_keys) != 3 or not cutoff or datetime.fromisoformat(cutoff).tzinfo is None:
-            return info
-        snapshot = replay_inputs(repo, cutoff)
-    except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+    if len(source_keys) != 3 or not cutoff:
+        return info
+    snapshot, failure = _model_inputs_at_cutoff(repo, cutoff) if resolved is None else resolved
+    if failure:
         return {**info, "status": "verification_failed"}
     if snapshot is None:
         return {**info, "status": "no_version_by_cutoff"}
@@ -172,7 +272,15 @@ def _evaluate_locked(
 
     gold = load_shared("gold/data_snapshot.json")
     state = load_shared("equity/state/market_state.json")
-    core = load_shared("equity/state/klines/core.json")
+    core = load_shared(CORE_KLINES_PATH)
+    edition, cutoff = state.get("edition_id"), state.get("as_of_cst")
+    resolved = _model_inputs_at_cutoff(repo, cutoff)
+    risk_core, risk_source = select_known_shard(
+        repo, CORE_KLINES_PATH, core, fingerprints[CORE_KLINES_PATH], cutoff,
+        frozen_input=resolved[0], frozen_key="core_klines",
+    )
+    gold_time = gold_snapshot_time(gold, edition=edition, cutoff=cutoff)
+    gold_inputs = gold if gold_time is not None else {}
 
     # A missing optional module does not suppress independent price and pressure results.
     panoramic: dict[str, Any] | None = None
@@ -197,23 +305,10 @@ def _evaluate_locked(
         except Exception:  # noqa: BLE001
             all_assets_res = None
 
-    series = core.get("series") or {}
-    vix_close = safe_float(gold.get("vix_close"))
+    series = _risk_series_at_cutoff(risk_core, state)
+    vix_close = safe_float(gold_inputs.get("vix_close"))
 
-    cones_5d: dict[str, Any] = {}
-    cones_20d: dict[str, Any] = {}
-    for label, kid in CONE_TARGETS:
-        bars = (series.get(kid) or {}).get("bars") or []
-        if len(bars) < 95:
-            continue
-        iv_hint = vix_close if label in ("us_sp500", "us_ndx") else None
-        cones_5d[label] = risk_cones.walkforward_conformal_risk_cone(
-            bars, horizon=5, implied_vol_ann_pct=iv_hint
-        )
-        if len(bars) >= 115:
-            cones_20d[label] = risk_cones.walkforward_conformal_risk_cone(
-                bars, horizon=20, implied_vol_ann_pct=iv_hint
-            )
+    cones, risk_status, risk_errors = _estimate_risk_cones(series, vix_close)
 
     gold_window = _equity_pair_window(series, "cmd_XAU")
     bond_window = _equity_pair_window(series, "rate_US10Y", yield_proxy=True)
@@ -231,19 +326,19 @@ def _evaluate_locked(
 
     # Extract full 7 live FSCI inputs from US/FI panoramic & SSOT snapshots
     # UX2 is a futures settlement, not the Cboe three-month constant-maturity index.
-    vix_day = gold.get("vix_10d_window_end")
+    vix_day = gold_inputs.get("vix_10d_window_end")
     term_evidence = cboe.snapshot_vol_term_evidence(
-        gold, cutoff_cst=state.get("as_of_cst"), calendar_overrides=state.get("calendar_overrides"),
+        gold_inputs, cutoff_cst=cutoff, calendar_overrides=state.get("calendar_overrides"),
     )
     vix_to_vix3m = term_evidence["vix"]["close"] / term_evidence["vix3m"]["close"] if term_evidence else None
     move_key = "move_index_close"
-    move_val = safe_float(gold.get(move_key))
+    move_val = safe_float(gold_inputs.get(move_key))
     if move_val is None:
         move_key = "move_index"
-        move_val = safe_float(gold.get(move_key))
-    hy_oas_bp = safe_float(gold.get("hy_oas_bp"))
+        move_val = safe_float(gold_inputs.get(move_key))
+    hy_oas_bp = safe_float(gold_inputs.get("hy_oas_bp"))
     hy_oas_pct = round(hy_oas_bp / 100.0, 3) if hy_oas_bp is not None else None
-    sofr_iorb_bp = safe_float(gold.get("sofr_iorb_bp"))
+    sofr_iorb_bp = safe_float(gold_inputs.get("sofr_iorb_bp"))
     fsci_inputs = dict(
         vix=vix_close, vix_to_vix3m=vix_to_vix3m, move=move_val, hy_oas_pct=hy_oas_pct,
         sofr_iorb_bp=sofr_iorb_bp, usdjpy_3d_pct=usdjpy_3d,
@@ -256,23 +351,13 @@ def _evaluate_locked(
         bond=bond_window,
     )
 
-    sofr, effr = safe_float(gold.get("sofr_pct")), safe_float(gold.get("effr_pct"))
+    sofr, effr = safe_float(gold_inputs.get("sofr_pct")), safe_float(gold_inputs.get("effr_pct"))
     fsci["usdjpy_3d_reference_date"] = prior_usdjpy[0] if prior_usdjpy else None
     fsci["sofr_minus_effr_bp_separate_reference"] = (
         round((sofr - effr) * 100.0, 2) if sofr is not None and effr is not None else None
     )
-    # Risk-Parity baseline over core multi-asset sleeves respecting live Gold Tier-0 red-light mutex
-    alloc_dates, alloc_rets = _aligned_log_returns(
-        series,
-        {
-            "a_share": "idx_sh000300",
-            "hk_stock": "idx_hkHSI",
-            "us_stock": "idx_SPX",
-            "gold": "cmd_XAU",
-        },
-        max_days=90,
-    )
-    gold_locked = (gold.get("new_buy_allowed") is False) or (str(gold.get("tier_code") or "").strip() == "Tier 0")
+    alloc_dates, alloc_rets = _cny_allocation_returns(series)
+    gold_locked = not gold_buy_authorized(gold, edition=edition, cutoff=cutoff)
     rp_alloc = (
         macro_alloc_v2.risk_parity_allocate(
             alloc_rets,
@@ -283,10 +368,29 @@ def _evaluate_locked(
         else None
     )
 
-    tracks = all_assets_res or {}
-    edition, cutoff = state.get("edition_id"), state.get("as_of_cst")
+    tracks = dict(all_assets_res or {})
+    aggregated_ashare = tracks.pop("ashare_panoramic", None)
+    panoramic = panoramic or aggregated_ashare
+    model_status = {
+        "ashare": "ready" if panoramic else (
+            "unavailable" if include_ashare_panoramic or include_global_all_assets else "disabled"
+        ),
+    }
+    for station, key in {
+        "us": "us_panoramic",
+        "hk": "hk_panoramic",
+        "global_satellites": "global_satellites_panoramic",
+        "commodities": "commodities_panoramic",
+        "fixed_income": "fixed_income_panoramic",
+        "channels_12": "channel_scores_12",
+    }.items():
+        result = tracks.get(key)
+        model_status[station] = (
+            "ready" if isinstance(result, dict) and result else
+            "unavailable" if include_global_all_assets else "disabled"
+        )
     measured_methods = method_cards.build_method_cards(
-        edition, panoramic=panoramic or tracks.get("ashare_panoramic") or {}, tracks=tracks,
+        edition, panoramic=panoramic or {}, tracks=tracks,
         market_state=state, stress=fsci, allocation=rp_alloc,
     )
     return {
@@ -294,26 +398,32 @@ def _evaluate_locked(
         "generated_at_cst": now_cst_iso(),
         "snapshot_cutoff_cst": cutoff,
         "shared_input_sha256": fingerprints,
-        "frozen_input_comparison": _frozen_input_comparison(repo, edition, cutoff, fingerprints),
+        "frozen_input_comparison": _frozen_input_comparison(repo, edition, cutoff, fingerprints, resolved=resolved),
+        "risk_series_input": risk_source,
+        "stress_gold_snapshot_at": gold_time.isoformat() if gold_time is not None else None,
         "edition_id": edition,
+        "model_status": model_status,
         "gold_locked": gold_locked,
         "fsci_7factor": fsci,
         "method_cards": measured_methods,
         "stress_factor_inputs": fsci_evidence,
         "allocation_input_window": {
+            "currency": "CNY",
+            "time_basis": "completed_cash_sessions_and_prior_dated_non_cash_bars",
             "start_date": alloc_dates[0] if alloc_dates else None,
             "end_date": alloc_dates[-1] if alloc_dates else None,
             "aligned_returns": max(0, len(alloc_dates) - 1),
-            "source_selectors": ["core_klines#idx_sh000300", "core_klines#idx_hkHSI",
-                                 "core_klines#idx_SPX", "core_klines#cmd_XAU", "gold_snapshot#new_buy_allowed",
-                                 "gold_snapshot#tier_code"],
+            "source_selectors": [f"core_klines#{series_id}" for series_id in ALLOCATION_SERIES.values()]
+            + ["gold_snapshot#new_buy_allowed", "gold_snapshot#tier_code", "gold_snapshot#tier1_gates"],
         },
         "pair_windows": {"stock_gold": gold_window, "stock_bond": bond_window},
-        "risk_cones_5d": cones_5d,
-        "risk_cones_20d": cones_20d,
+        "risk_cones_5d": cones["5d"],
+        "risk_cones_20d": cones["20d"],
+        "risk_status": risk_status,
+        "risk_errors": risk_errors,
         "risk_parity_equity_gold_sleeve": rp_alloc,
         "ashare_panoramic": panoramic,
-        "global_all_assets": all_assets_res,
+        "global_all_assets": tracks if all_assets_res is not None else None,
     }
 
 

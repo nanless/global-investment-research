@@ -57,9 +57,24 @@ STRICT_US_PROTOCOL = {
     "family_size": 2,
 }
 
+FIXED_PROTOCOL = {
+    **PROTOCOL,
+    "version": "issuer-news-v2",
+    "holdout": "select dates and event-bearing status from first registrations and fixed targets, before scoring",
+    "coverage": "unresolved or excluded rows in the selected pilot or holdout prevent validation",
+}
+STRICT_US_FIXED_PROTOCOL = {
+    **STRICT_US_PROTOCOL,
+    "version": "issuer-news-us-before-overnight-v2",
+    "holdout": FIXED_PROTOCOL["holdout"],
+    "coverage": FIXED_PROTOCOL["coverage"],
+}
 
-def protocol_for_clock(clock_version):
-    return STRICT_US_PROTOCOL if clock_version == equity_trial_clock.STRICT_US_CLOCK_VERSION else PROTOCOL
+
+def protocol_for_clock(clock_version, *, frozen=False):
+    if clock_version == equity_trial_clock.STRICT_US_CLOCK_VERSION:
+        return STRICT_US_FIXED_PROTOCOL if frozen else STRICT_US_PROTOCOL
+    return FIXED_PROTOCOL if frozen else PROTOCOL
 
 
 def eligible_events(calendar, timestamp):
@@ -88,22 +103,34 @@ def _surprise_direction(event, exposure):
     return sensitivity if surprise > 0 else -sensitivity
 
 
-def _by_security(events):
+def _by_security(events, *, reject_conflicts=True):
     by_security = defaultdict(dict)
+    candidates = defaultdict(lambda: defaultdict(set))
     for event in events:
         for exposure in event.get("exposures", []):
             direction = {"up": 1, "down": -1}.get(exposure.get("direction"))
+            if reject_conflicts and exposure.get("direction") == "uncertain":
+                direction = 0
             if direction is None or not exposure.get("mechanism") or not exposure.get("invalidation"):
                 continue
             key = exposure.get("instrument_id"), exposure.get("horizon_sessions")
-            by_security[key][event["event_id"]] = direction, _surprise_direction(event, exposure)
+            signal = direction, _surprise_direction(event, exposure)
+            if reject_conflicts:
+                candidates[key][event["event_id"]].add(signal)
+            else:
+                by_security[key][event["event_id"]] = signal
+    for key, entries in candidates.items():
+        for identity, signals in entries.items():
+            directions, surprises = map(set, zip(*signals))
+            if len(directions) == 1 and 0 not in directions:
+                by_security[key][identity] = directions.pop(), surprises.pop() if len(surprises) == 1 else 0
     return by_security
 
 
-def forecasts(rows, events):
+def forecasts(rows, events, *, reject_conflicts=True):
     """Assign signed changes only to named securities, matching the stated horizon."""
-    by_security = _by_security(events)
-    repeated = _by_security([*events, *events])
+    by_security = _by_security(events, reject_conflicts=reject_conflicts)
+    repeated = _by_security([*events, *events], reject_conflicts=reject_conflicts)
     def shifts_for(evidence):
         return (mean(s for s, _ in evidence.values()), mean(delta for _, delta in evidence.values())) if evidence else (0, 0)
 
@@ -144,9 +171,16 @@ def report(batches, packets):
     excluded = Counter()
     excluded_dates = defaultdict(Counter)
     issued = Counter()
+    horizons = defaultdict(lambda: defaultdict(set))
+    events_by_origin = defaultdict(set)
+    protocols = {}
+
+    def registered_protocol(batch):
+        expected = protocol_for_clock(batch.get("clock_version", 1), frozen=batch.get("evidence_version") == 2)
+        return expected if batch.get("experiment", {}).get("protocol") == expected else None
+
     def has_registered_protocol(batch):
-        expected = protocol_for_clock(batch.get("clock_version", 1))
-        return batch.get("experiment", {}).get("protocol") == expected
+        return registered_protocol(batch) is not None
 
     split_us = any(
         has_registered_protocol(batch)
@@ -156,7 +190,10 @@ def report(batches, packets):
 
     def group_for(batch, row):
         window = equity_trial_clock.us_issue_window(batch) if split_us else ""
-        return batch["method_version"], batch["market"], row["horizon"], window
+        protocol = registered_protocol(batch)
+        group = batch["method_version"], batch["market"], row["horizon"], window, protocol["version"]
+        protocols[group] = protocol
+        return group
 
     for batch in batches.values():
         if not has_registered_protocol(batch):
@@ -164,8 +201,14 @@ def report(batches, packets):
         for row in batch["rows"]:
             if row.get("news_trial"):
                 group = group_for(batch, row)
-                outstanding[group][batch["origin"]] += 1
+                origin = batch["origin"]
+                outstanding[group][origin] += 1
+                if row.get("target_date"):
+                    horizons[group][origin].add(row["target_date"])
+                if row["news_trial"]["event_ids"]:
+                    events_by_origin[group].add(origin)
                 issued[group] += 1
+    settled = set()
     for packet in packets.values():
         batch = batches[packet["batch_sha256"]]
         if not has_registered_protocol(batch):
@@ -176,10 +219,19 @@ def report(batches, packets):
             if not forecast:
                 continue
             group = group_for(batch, row)
-            outstanding[group][batch["origin"]] -= 1
+            origin = batch["origin"]
+            identity = packet["batch_sha256"], item["row"]
+            if identity in settled:
+                raise ValueError("同一公告对照预测重复结算")
+            settled.add(identity)
+            outstanding[group][origin] -= 1
+            if item.get("end"):
+                if row.get("target_date") and item["end"] != row["target_date"]:
+                    raise ValueError("公告试验终值日期与登记不符")
+                horizons[group][origin].add(item["end"])
             if item.get("status") != "已结算":
                 excluded[group] += 1
-                excluded_dates[group][batch["origin"]] += 1
+                excluded_dates[group][origin] += 1
                 continue
             result = item["outcome"]
             losses = {k: (forecast[k] - result) ** 2 for k in PROTOCOL["alternatives"]}
@@ -195,39 +247,46 @@ def report(batches, packets):
                 net_returns = trade * (execution - cost), ref * (execution - cost)
                 net_gain = net_returns[0] - net_returns[1]
             regime = "偏强" if forecast["price"] >= .55 else "偏弱" if forecast["price"] <= .45 else "中性"
-            grouped[group][batch["origin"]].append((item["end"], losses, net_gain, bool(forecast["event_ids"]), regime, net_returns))
+            grouped[group][origin].append((losses, net_gain, bool(forecast["event_ids"]), regime, net_returns))
     groups = []
     for group in sorted(issued):
-        version, market, horizon, us_window = group
+        version, market, horizon, us_window, protocol_version = group
         # A new time window has its own fixed testing family. It cannot
         # change the previous protocol's pilot and holdout sample sizes.
-        protocol = STRICT_US_PROTOCOL if us_window == equity_trial_clock.US_CLOCK_STRICT else PROTOCOL
+        protocol = protocols[group]
         family_size = protocol["family_size"]
         dates = grouped[group]
         # Never advance a fixed holdout past an unresolved earlier cross-section.
-        pending_dates = [day for day, n in outstanding[group].items() if n]
-        first_pending = min(pending_dates) if pending_dates else None
-        independent = []
+        planned = []
         last_end = ""
-        for day, rows in sorted(dates.items()):
-            if first_pending and day >= first_pending:
-                break
+        for day in sorted(outstanding[group]):
             if day < last_end:
                 continue
-            last_end = max(r[0] for r in rows)
-            daily = {k: mean(r[1][k] for r in rows) for k in PROTOCOL["alternatives"]}
-            daily["net_gain"] = mean(r[2] for r in rows) if all(r[2] is not None for r in rows) else None
-            daily["net_returns"] = ([mean(r[5][i] for r in rows) for i in (0, 1)]
+            if not horizons[group][day]:
+                break
+            last_end = max(horizons[group][day])
+            planned.append(day)
+        first_pending = next((day for day in planned if outstanding[group][day]), None)
+
+        def daily_scores(day):
+            rows = dates[day]
+            daily = {k: mean(r[0][k] for r in rows) for k in PROTOCOL["alternatives"]}
+            daily["net_gain"] = mean(r[1] for r in rows) if all(r[1] is not None for r in rows) else None
+            daily["net_returns"] = ([mean(r[4][i] for r in rows) for i in (0, 1)]
                                     if daily["net_gain"] is not None else None)
-            daily["has_event"] = any(r[3] for r in rows)
-            independent.append((day, daily))
+            daily["has_event"] = day in events_by_origin[group]
+            return day, daily
+
+        independent = [
+            daily_scores(day) for day in planned if day in dates and (not first_pending or day < first_pending)
+        ]
         regimes = {}
         for label in ("偏强", "中性", "偏弱"):
             samples = []
             for day, _ in independent:
-                matched = [r for r in dates[day] if r[4] == label]
+                matched = [r for r in dates[day] if r[3] == label]
                 if matched:
-                    samples.append(mean(r[1]["price_and_earnings"] - r[1]["news_and_surprise"] for r in matched))
+                    samples.append(mean(r[0]["price_and_earnings"] - r[0]["news_and_surprise"] for r in matched))
             regimes[label] = {"independent_dates": len(samples), "mean_gain": mean(samples) if samples else None}
         size = PROTOCOL["pilot_dates"]
         minimum = PROTOCOL["minimum_gain"]
@@ -235,19 +294,24 @@ def report(batches, packets):
             return day[1]["price_and_earnings"] - day[1]["news_and_surprise"]
         z = NormalDist().inv_cdf(1 - PROTOCOL["alpha"] / family_size)
         required = None
-        held = []
-        event_dates = [i for i, (_, values) in enumerate(independent) if values["has_event"]]
+        held, holdout = [], []
+        event_dates = [i for i, day in enumerate(planned) if day in events_by_origin[group]]
         if len(event_dates) >= size:
             pilot_end = event_dates[size - 1] + 1
-            sd = stdev(map(gain, independent[:pilot_end]))
-            required = max(size, ceil(((z + NormalDist().inv_cdf(PROTOCOL["power"])) * sd / minimum) ** 2))
-            holdout_end = event_dates[size + required - 1] + 1 if len(event_dates) >= size + required else len(independent)
-            held = independent[pilot_end:holdout_end]
+            pilot = planned[:pilot_end]
+            if all(day in dates and not (outstanding[group][day] or excluded_dates[group][day]) for day in pilot):
+                sd = stdev(gain(daily_scores(day)) for day in planned[:pilot_end])
+                required = max(size, ceil(((z + NormalDist().inv_cdf(PROTOCOL["power"])) * sd / minimum) ** 2))
+                holdout_end = event_dates[size + required - 1] + 1 if len(event_dates) >= size + required else len(planned)
+                holdout = planned[pilot_end:holdout_end]
+                held = [daily_scores(day) for day in holdout
+                        if day in dates and not (outstanding[group][day] or excluded_dates[group][day])]
         bounds = {}
         held_events = sum(day[1]["has_event"] for day in held)
-        held_excluded = sum(n for day, n in excluded_dates[group].items() if held and held[0][0] <= day <= held[-1][0])
+        held_excluded = sum(excluded_dates[group][day] for day in holdout)
+        held_pending = sum(outstanding[group][day] for day in holdout)
         drawdowns = None
-        if required is not None and held_events == required:
+        if required is not None and held_events == required and not (held_excluded or held_pending):
             def lower(xs):
                 n = len(xs)
                 block = ceil(n ** (1 / 3))
@@ -284,8 +348,11 @@ def report(batches, packets):
             "independent_dates": len(independent), "pilot_event_dates": min(size, len(event_dates)),
             "holdout_dates": len(held), "holdout_event_dates": held_events, "required_holdout_event_dates": required, "mean_brier": avg,
             "holdout_excluded_rows": held_excluded, "holdout_max_drawdowns": drawdowns,
-            "holdout_first": held[0][0] if held else None, "holdout_last": held[-1][0] if held else None,
-            "regimes": regimes, "lower_bounds": bounds, "event_matched_outcomes": sum(r[3] for rows in dates.values() for r in rows),
+            "holdout_first": holdout[0] if holdout else None, "holdout_last": holdout[-1] if holdout else None,
+            "regimes": regimes, "lower_bounds": bounds, "event_matched_outcomes": sum(r[2] for rows in dates.values() for r in rows),
+            **({"protocol_version": protocol_version, "planned_non_overlapping_dates": len(planned),
+                "planned_holdout_dates": len(holdout), "holdout_pending_rows": held_pending}
+               if protocol in (FIXED_PROTOCOL, STRICT_US_FIXED_PROTOCOL) else {}),
             "status": "前瞻已验证" if (
                 horizon == 5 and held_excluded == 0 and drawdowns is not None
                 and drawdowns[0] - drawdowns[1] <= PROTOCOL["maximum_excess_drawdown"]
@@ -297,4 +364,6 @@ def report(batches, packets):
         "protocol": PROTOCOL,
         "groups": groups,
         **({"strict_us_protocol": STRICT_US_PROTOCOL} if split_us else {}),
+        **({"fixed_protocol": FIXED_PROTOCOL, "strict_us_fixed_protocol": STRICT_US_FIXED_PROTOCOL}
+           if any(p in (FIXED_PROTOCOL, STRICT_US_FIXED_PROTOCOL) for p in protocols.values()) else {}),
     }

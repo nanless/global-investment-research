@@ -25,6 +25,7 @@ import os
 import re
 import sqlite3
 import sys
+import tempfile
 import time
 import traceback
 import urllib.error
@@ -38,9 +39,11 @@ from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from .gir_core.events import schedule_visible, scheduled_events, source_document_url
     from .gir_core.observations import prior_session_close
     from .state_transaction import state_read_lock
 else:
+    from gir_core.events import schedule_visible, scheduled_events, source_document_url
     from gir_core.observations import prior_session_close
     from state_transaction import state_read_lock
 
@@ -281,40 +284,6 @@ POLICY_DOMAINS: tuple[PolicyDomainRule, ...] = (
     ),
 )
 
-_OFFICIAL_SOURCE_TIERS: dict[str, tuple[int, bool]] = {
-    # source_key -> (authority_bonus_cap, is_official_primary)
-    "gov_yaowen": (40, True),
-    "gov_zhengce": (40, True),
-    "csrc_json": (40, True),
-    "pbc_omo": (40, True),
-    "pbc_news": (40, True),
-    "mof_news": (38, True),
-    "hkma_rss": (40, True),
-    "hkex_rss": (36, True),
-    "sfc_rss": (36, True),
-    "fed_press": (40, True),
-    "fed_monetary": (40, True),
-    "sec_rss": (35, True),
-    "whitehouse_rss": (40, True),
-    "ecb_rss": (36, True),
-    "boj_rss": (38, True),
-    "boe_rss": (34, True),
-    # Tier-2 financial wires (require >=2 independent sources OR official quote for K_verify=1.0)
-    "sina_724": (34, False),
-    "wscn_global": (34, False),
-    "wscn_ashare": (34, False),
-    "wscn_us": (34, False),
-    "wscn_hk": (34, False),
-    "em_top": (36, False),
-    "em_724": (34, False),
-    "ths_724": (32, False),
-    "jin10_flash": (34, False),
-    "cnbc_econ": (34, False),
-    "cnbc_pol": (34, False),
-    "wsj_markets": (34, False),
-    "ft_markets": (34, False),
-}
-
 _OFFICIAL_ENTITY_IN_TEXT_RE = re.compile(
     r"(?:新华社|央视新闻|人民日报|国务院|政治局|中国人民银行|央行公告|财政部|证监会|国家统计局|国家发改委|商务部|金融监管总局|香港金管局|港交所|美联储|白宫|美国财政部|"
     r"\b(?:FOMC|SEC|ECB|BOJ|BOE|OPEC\+|HKMA|Federal Reserve|White House|U\.S\. Treasury)\b)",
@@ -414,10 +383,41 @@ class NewsItem:
     importance_flag: int = 0  # 0 normal, 1 highlighted/red
     is_official: bool = False
     date_only: bool = False
+    entry_id: str = ""
+    updated_ts: float | None = None
+    publication_known: bool = True
+    content_sha256: str = ""
+    original_url: str = ""
+
+
+def _news_article_identity(item: NewsItem) -> tuple:
+    article_id = item.entry_id or source_document_url(item.url)
+    if article_id:
+        return item.source, article_id
+    return item.source, item.title, item.published_ts
+
+
+def news_item_digest(item: NewsItem) -> str:
+    content = item.content_sha256 or hashlib.sha256(item.body.encode()).hexdigest()
+    version = (*_news_article_identity(item), item.title, content,
+               item.published_ts if item.publication_known else None, item.updated_ts)
+    return hashlib.sha256(json.dumps(version, ensure_ascii=False).encode()).hexdigest()
 
 
 def _news_item_hash(item: NewsItem) -> str:
-    return hashlib.sha256(f"{item.source}:{item.title}".encode("utf-8")).hexdigest()[:24]
+    return news_item_digest(item)[:24]
+
+
+def _news_article_key(item: NewsItem) -> str:
+    return hashlib.sha256(json.dumps(_news_article_identity(item), ensure_ascii=False).encode()).hexdigest()
+
+
+def _legacy_news_item_hash(item: NewsItem) -> str:
+    return hashlib.sha256(f"{item.source}:{item.title}".encode()).hexdigest()[:24]
+
+
+def _news_effective_ts(item: NewsItem) -> float:
+    return item.updated_ts if item.updated_ts is not None else item.published_ts
 
 
 def _news_source_family(source: str) -> str:
@@ -548,7 +548,7 @@ def parse_rss_xml(raw_bytes: bytes, source: str, *, is_official: bool, limit: in
         raise ValueError("RSS/Atom response could not be parsed") from exc
     if root.tag == f"{atom}feed":
         entries = root.findall(f"{atom}entry")
-        prefix, description, date_tags = atom, "summary", (f"{atom}published", f"{atom}updated")
+        prefix, description, date_tags = atom, "summary", (f"{atom}published",)
     elif root.tag == "rss" and root.find("channel") is not None:
         entries = root.findall("channel/item")
         prefix, description, date_tags = "", "description", ("pubDate", dc_date)
@@ -559,34 +559,70 @@ def parse_rss_xml(raw_bytes: bytes, source: str, *, is_official: bool, limit: in
         raise ValueError("Expected an RSS/Atom feed document")
 
     items: list[NewsItem] = []
-    titled = 0
     for entry in entries[:limit]:
         title = _strip_html(entry.findtext(f"{prefix}title") or "")
         if not title:
             continue
-        titled += 1
         published = next((raw.strip() for tag in date_tags if (raw := entry.findtext(tag)) and raw.strip()), "")
-        ts = _parse_pubdate_ts(published)
-        if ts is None:
+        updated = (entry.findtext(f"{atom}updated") or "").strip() if prefix == atom else ""
+        ts = (_atom_timestamp(published) if prefix == atom else _parse_pubdate_ts(published)) if published else None
+        updated_ts = _atom_timestamp(updated) if updated else None
+        if ((published and ts is None) or (updated and updated_ts is None)
+                or (ts is None and updated_ts is None) or (ts is not None and updated_ts is not None and updated_ts < ts)):
             continue
-        body = _strip_html(entry.findtext(f"{prefix}{description}") or "")
+        body = _strip_html(entry.findtext(f"{prefix}{description}") or entry.findtext(f"{atom}content") or "")
         if prefix == atom:
             link = next((link.get("href", "") for link in entry.findall(f"{atom}link")
                          if link.get("rel", "alternate") == "alternate"), "")
+            entry_id = entry.findtext(f"{atom}id") or ""
+            origin = entry.find(f"{atom}source/{atom}link")
+            original_url = origin.get("href", "") if origin is not None else ""
         else:
             link = entry.findtext(f"{prefix}link") or ""
+            entry_id = entry.findtext("guid") or ""
+            origin = entry.find("source")
+            original_url = origin.get("url", "") if origin is not None else ""
         # Press releases on the BIS website list a day. The feed uses midnight for those dates.
         placeholder_midnight = source == "bis_press" and published.endswith("T00:00:00Z")
-        items.append(NewsItem(source, title, body[:500], ts, link.strip(), 0, is_official,
-                              date_only=_is_date_only_str(published) or placeholder_midnight))
-    if titled and not items:
-        raise ValueError("RSS/Atom entries have no valid publication dates")
+        items.append(NewsItem(source, title, body[:500], ts if ts is not None else updated_ts,
+                              link.strip(), 0, is_official, date_only=_is_date_only_str(published) or placeholder_midnight,
+                              entry_id=entry_id.strip(), updated_ts=updated_ts, publication_known=ts is not None,
+                              content_sha256=hashlib.sha256(body.encode()).hexdigest(), original_url=original_url.strip()))
+    if entries and not items:
+        raise ValueError("RSS/Atom entries have no usable titles and publication or revision clocks")
     return items
 
 
+def _atom_timestamp(value: str) -> float | None:
+    try:
+        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return stamp.timestamp() if stamp.utcoffset() is not None else None
+    except (OverflowError, ValueError):
+        return None
+
+
+def _feed_rows(raw_bytes: bytes, *path: str) -> list:
+    rows = json.loads(raw_bytes.decode("utf-8", errors="replace"))
+    for key in path:
+        if not isinstance(rows, dict) or key not in rows:
+            raise ValueError("News response does not contain the expected feed list")
+        status = (str(rows.get(field, "")) for field in ("status", "code", "status_code"))
+        if rows.get("success") is False or any(re.fullmatch(r"[45]\d\d", value) for value in status):
+            raise ValueError("News provider returned an application error")
+        rows = rows[key]
+    if not isinstance(rows, list):
+        raise ValueError("News response feed list has an unexpected format")
+    return rows
+
+
+def _check_news_rows(rows: list, parsed: list[NewsItem]) -> list[NewsItem]:
+    if rows and not parsed:
+        raise ValueError("News feed entries have no usable titles or publication clocks")
+    return parsed
+
+
 def parse_sina_724(raw_bytes: bytes, now_ts: float) -> list[NewsItem]:
-    data = json.loads(raw_bytes.decode("utf-8", errors="replace"))
-    rows = (((data.get("result") or {}).get("data") or {}).get("feed") or {}).get("list") or []
+    rows = _feed_rows(raw_bytes, "result", "data", "feed", "list")
     out: list[NewsItem] = []
     for r in rows[:25]:
         if not isinstance(r, dict):
@@ -598,13 +634,13 @@ def parse_sina_724(raw_bytes: bytes, now_ts: float) -> list[NewsItem]:
         if ts is None:
             continue
         imp = 1 if (r.get("is_focus") or int(r.get("top_value") or 0) > 0) else 0
-        out.append(NewsItem("sina_724", text[:90], text[:500], ts, str(r.get("docurl") or ""), imp, False))
-    return out
+        out.append(NewsItem("sina_724", text[:90], text[:500], ts, str(r.get("docurl") or ""), imp, False,
+                            entry_id=str(r.get("id") or "")))
+    return _check_news_rows(rows, out)
 
 
 def parse_wscn_lives(raw_bytes: bytes, source: str, now_ts: float) -> list[NewsItem]:
-    data = json.loads(raw_bytes.decode("utf-8", errors="replace"))
-    rows = (data.get("data") or {}).get("items") or []
+    rows = _feed_rows(raw_bytes, "data", "items")
     out: list[NewsItem] = []
     for r in rows[:20]:
         if not isinstance(r, dict):
@@ -616,13 +652,13 @@ def parse_wscn_lives(raw_bytes: bytes, source: str, now_ts: float) -> list[NewsI
         if ts is None:
             continue
         score = int(r.get("score") or 1)
-        out.append(NewsItem(source, text[:90], text[:500], ts, str(r.get("uri") or ""), 1 if score >= 2 else 0, False))
-    return out
+        out.append(NewsItem(source, text[:90], text[:500], ts, str(r.get("uri") or ""), 1 if score >= 2 else 0, False,
+                            entry_id=str(r.get("id") or "")))
+    return _check_news_rows(rows, out)
 
 
 def parse_eastmoney_fastnews(raw_bytes: bytes, source: str, now_ts: float) -> list[NewsItem]:
-    data = json.loads(raw_bytes.decode("utf-8", errors="replace"))
-    rows = (data.get("data") or {}).get("fastNewsList") or []
+    rows = _feed_rows(raw_bytes, "data", "fastNewsList")
     out: list[NewsItem] = []
     for r in rows[:20]:
         if not isinstance(r, dict):
@@ -637,13 +673,12 @@ def parse_eastmoney_fastnews(raw_bytes: bytes, source: str, now_ts: float) -> li
         imp = 1 if str(r.get("titleColor") or "0") == "3" else 0
         code = str(r.get("code") or "")
         url = f"https://finance.eastmoney.com/a/{code}.html" if code else ""
-        out.append(NewsItem(source, title, body[:500], ts, url, imp, False))
-    return out
+        out.append(NewsItem(source, title, body[:500], ts, url, imp, False, entry_id=code))
+    return _check_news_rows(rows, out)
 
 
 def parse_ths_724(raw_bytes: bytes, now_ts: float) -> list[NewsItem]:
-    data = json.loads(raw_bytes.decode("utf-8", errors="replace"))
-    rows = (data.get("data") or {}).get("list") or []
+    rows = _feed_rows(raw_bytes, "data", "list")
     out: list[NewsItem] = []
     for r in rows[:20]:
         if not isinstance(r, dict):
@@ -656,19 +691,21 @@ def parse_ths_724(raw_bytes: bytes, now_ts: float) -> list[NewsItem]:
         if ts is None:
             continue
         imp = 1 if str(r.get("import") or "") == "3" else 0
-        out.append(NewsItem("ths_724", title, body[:500], ts, str(r.get("url") or ""), imp, False))
-    return out
+        out.append(NewsItem("ths_724", title, body[:500], ts, str(r.get("url") or ""), imp, False,
+                            entry_id=str(r.get("id") or "")))
+    return _check_news_rows(rows, out)
 
 
 def parse_jin10_flash(raw_bytes: bytes, now_ts: float) -> list[NewsItem]:
-    data = json.loads(raw_bytes.decode("utf-8", errors="replace"))
-    rows = data.get("data") or []
+    rows = _feed_rows(raw_bytes, "data")
     out: list[NewsItem] = []
+    locked = 0
     for r in rows[:20]:
         if not isinstance(r, dict):
             continue
         inner = r.get("data") if isinstance(r.get("data"), dict) else {}
         if inner.get("lock"):
+            locked += 1
             continue
         text = _strip_html(inner.get("content") or "")
         if not text:
@@ -677,14 +714,13 @@ def parse_jin10_flash(raw_bytes: bytes, now_ts: float) -> list[NewsItem]:
         if ts is None:
             continue
         imp = 1 if int(r.get("important") or 0) >= 1 else 0
-        out.append(NewsItem("jin10_flash", text[:90], text[:500], ts, "https://www.jin10.com/", imp, False))
-    return out
+        out.append(NewsItem("jin10_flash", text[:90], text[:500], ts, "https://www.jin10.com/", imp, False,
+                            entry_id=str(r.get("id") or "")))
+    return out if locked == len(rows[:20]) else _check_news_rows(rows, out)
 
 
 def parse_gov_cn_json(raw_bytes: bytes, source: str, now_ts: float) -> list[NewsItem]:
-    rows = json.loads(raw_bytes.decode("utf-8", errors="replace"))
-    if not isinstance(rows, list):
-        return []
+    rows = _feed_rows(raw_bytes)
     out: list[NewsItem] = []
     for r in rows[:15]:
         if not isinstance(r, dict):
@@ -701,12 +737,11 @@ def parse_gov_cn_json(raw_bytes: bytes, source: str, now_ts: float) -> list[News
         if url.startswith("/"):
             url = f"https://www.gov.cn{url}"
         out.append(NewsItem(source, title, title, ts, url, 1, True, date_only=date_only))
-    return out
+    return _check_news_rows(rows, out)
 
 
 def parse_csrc_json(raw_bytes: bytes, now_ts: float) -> list[NewsItem]:
-    data = json.loads(raw_bytes.decode("utf-8", errors="replace"))
-    rows = (data.get("data") or {}).get("results") or []
+    rows = _feed_rows(raw_bytes, "data", "results")
     out: list[NewsItem] = []
     for r in rows[:12]:
         if not isinstance(r, dict):
@@ -723,7 +758,7 @@ def parse_csrc_json(raw_bytes: bytes, now_ts: float) -> list[NewsItem]:
         if url.startswith("//"):
             url = f"https:{url}"
         out.append(NewsItem("csrc_json", title, title, ts, url, 1, True, date_only=date_only))
-    return out
+    return _check_news_rows(rows, out)
 
 
 def parse_sina_batch_quotes(raw_bytes: bytes) -> dict[str, QuoteTick]:
@@ -916,7 +951,7 @@ def parse_html_anchors(raw_bytes: bytes, source: str, base_url: str, now_ts: flo
         has_dated_entries = True
         href, label = anchors[0].group(1, 2)
         title = _strip_html(label)
-        if len(title) < 8 or title in seen:
+        if len(title) < 8:
             continue
         if not any(k in title for k in ("央行", "货币", "逆回购", "利率", "财政", "国债", "关税", "税", "金融", "政策", "债券", "公告", "通知", "会议")):
             continue
@@ -927,7 +962,9 @@ def parse_html_anchors(raw_bytes: bytes, source: str, base_url: str, now_ts: flo
                 continue
         except ValueError:
             continue
-        seen.add(title)
+        if url in seen:
+            continue
+        seen.add(url)
         out.append(NewsItem(source, title[:120], title[:500], ts, url, 1, True, date_only=True))
         if len(out) >= 12:
             break
@@ -976,6 +1013,65 @@ RESEARCH_FEED_SOURCES = (
     ("bis_press", "rss", "https://www.bis.org/doclist/all_pressrels.rss", True, {}),
     ("boe_stats", "rss", "https://www.bankofengland.co.uk/rss/statistics", True, {}),
 )
+
+_OFFICIAL_FEED_HOSTS = {
+    name: (urlsplit(url).hostname.removeprefix("www."),)
+    for name, _, url, official, _ in FEED_SOURCES + RESEARCH_FEED_SOURCES if official
+}
+_OFFICIAL_FEED_HOSTS["hkex_rss"] += ("hkexnews.hk",)
+_WIRE_PUBLISHERS = {
+    "sina_724": ("sina.com.cn",), "wscn": ("wallstreetcn.com", "wscn.com"), "em": ("eastmoney.com",),
+    "ths_724": ("10jqka.com.cn",), "jin10_flash": ("jin10.com",), "cnbc": ("cnbc.com",),
+    "wsj_markets": ("wsj.com", "dowjones.com"), "ft_markets": ("ft.com",),
+}
+_WIRE_ATTRIBUTION = re.compile(
+    r"(?:来源|转自|稿源|本文来自|source|via)\s*[:：]?\s*"
+    r"(新华社|央视新闻|财联社|界面新闻|路透社|路透|彭博(?:社)?|美联社|法新社|reuters|bloomberg|associated press|xinhua)"
+    r"|^\s*(?:据\s*)?(新华社|央视新闻|财联社|界面新闻|路透社|路透|彭博(?:社)?|美联社|法新社|reuters|bloomberg|associated press|xinhua)",
+    re.IGNORECASE,
+)
+_WIRE_ORIGIN_ALIASES = {"路透": "reuters", "路透社": "reuters", "彭博": "bloomberg", "彭博社": "bloomberg",
+                        "美联社": "associated press", "新华社": "xinhua"}
+_RUMOR_CORRECTION = re.compile(r"澄清|辟谣|否认|驳斥|不实消息|denies|false claims|never announced", re.IGNORECASE)
+_RUMOR_LEAD = re.compile(r"^\W*(?:传闻|网传|小作文|未经证实|rumor)\s*", re.IGNORECASE)
+
+
+def _matches_news_host(url: str, hosts: tuple[str, ...]) -> bool:
+    host = urlsplit(url).hostname or ""
+    return any(host == domain or host.endswith(f".{domain}") for domain in hosts)
+
+
+def _official_news_item(item: NewsItem) -> bool:
+    return bool(item.is_official and source_document_url(item.url)
+                and _matches_news_host(item.url, _OFFICIAL_FEED_HOSTS.get(item.source, ()))
+                and not _hard_rumor(item))
+
+
+def _hard_rumor(item: NewsItem) -> bool:
+    return bool(_EXPLICIT_RUMOR_HARD_RE.search(f"{item.title}\n{item.body}") and (
+        _RUMOR_LEAD.search(item.title) or not _RUMOR_CORRECTION.search(item.title)
+    ))
+
+
+def _independent_wire_pair(items: list[NewsItem]) -> bool:
+    seen = []
+    for item in items:
+        family = _news_source_family(item.source)
+        url = source_document_url(item.url)
+        if not url or not _matches_news_host(url, _WIRE_PUBLISHERS.get(family, ())):
+            continue
+        origins = {urlsplit(source_document_url(item.original_url) or url).hostname}
+        for text in (item.title, item.body):
+            for cited in _WIRE_ATTRIBUTION.finditer(text):
+                attribution = next(value for value in cited.groups() if value).casefold()
+                origins.add(_WIRE_ORIGIN_ALIASES.get(attribution, attribution))
+        body = re.sub(r"[\W_]+", "", item.body.casefold())
+        if any(other_family != family and other_url != url and other_origins.isdisjoint(origins)
+               and (not body or not other_body or body != other_body)
+               for other_family, other_url, other_origins, other_body in seen):
+            return True
+        seen.append((family, url, origins, body))
+    return False
 
 
 def _fetch_one_feed(
@@ -1034,7 +1130,7 @@ def poll_all_feeds(
                 errors[src] = err
             else:
                 items.extend(got)
-    items.sort(key=lambda x: x.published_ts, reverse=True)
+    items.sort(key=_news_effective_ts, reverse=True)
     return items, errors
 
 
@@ -1094,6 +1190,7 @@ def load_ssot_context(
     policy_path: Path = POLICY_CALENDAR_PATH,
     calendar_path: Path = MARKET_CALENDAR_PATH,
     require_same_edition: bool = False,
+    now_cst: datetime | None = None,
 ) -> dict[str, Any]:
     """Read repository SSOT files strictly read-only. Fail-closed on gold_locked."""
     gold_snap = _read_json_readonly(gold_path)
@@ -1116,7 +1213,10 @@ def load_ssot_context(
     hk_m = markets.get("hk_stock") if isinstance(markets.get("hk_stock"), dict) else {}
     us_m = markets.get("us_stock") if isinstance(markets.get("us_stock"), dict) else {}
 
-    events = pcal.get("events") if isinstance(pcal.get("events"), list) else []
+    cutoff = now_cst or datetime.now(CST)
+    if cutoff.tzinfo is None:
+        cutoff = cutoff.replace(tzinfo=CST)
+    events = scheduled_events(pcal, cutoff.isoformat()) if isinstance(pcal.get("events"), list) else []
     return {
         "edition_id": str(mstate.get("edition_id") or gold_snap.get("edition_id") or "unknown"),
         "gold_locked": gold_locked,
@@ -1161,7 +1261,7 @@ def _monitor_data_root(data_root: Path | None) -> Path:
     return root
 
 
-def _load_monitor_inputs(data_root: Path | None) -> tuple[Path, dict[str, Any], dict[str, float]]:
+def _load_monitor_inputs(data_root: Path | None, *, now_cst: datetime) -> tuple[Path, dict[str, Any], dict[str, float]]:
     root = REPO_ROOT if data_root is None else data_root.expanduser().resolve()
     with state_read_lock(root):
         if data_root is not None:
@@ -1172,6 +1272,7 @@ def _load_monitor_inputs(data_root: Path | None) -> tuple[Path, dict[str, Any], 
             policy_path=root / POLICY_CALENDAR_PATH.relative_to(REPO_ROOT),
             calendar_path=root / MARKET_CALENDAR_PATH.relative_to(REPO_ROOT),
             require_same_edition=data_root is not None,
+            now_cst=now_cst,
         )
         vol_baselines = load_vol_baselines(
             root / KLINES_CORE_PATH.relative_to(REPO_ROOT),
@@ -1250,7 +1351,7 @@ def is_in_calendar_p0_window(
         else _is_in_quiet_window(now_dt, "23:30", "07:15")
     )
     for ev in events:
-        if not isinstance(ev, dict) or str(ev.get("impact_tier") or "").upper() != "P0":
+        if not schedule_visible(ev, now_dt, legacy_known=True) or str(ev.get("impact_tier") or "").upper() != "P0":
             continue
         win_min = _monitor_window_minutes(ev)
         scope = _calendar_event_scope(ev)
@@ -1268,7 +1369,7 @@ def find_next_calendar_event(events: list[dict[str, Any]], region: str, now_cst:
     now_dt = now_cst.astimezone(CST) if now_cst.tzinfo else now_cst.replace(tzinfo=CST)
     ranked = []
     for ev in events:
-        if not isinstance(ev, dict):
+        if not schedule_visible(ev, now_dt, legacy_known=True):
             continue
         scope = _calendar_event_scope(ev)
         if scope is None:
@@ -1714,7 +1815,7 @@ def classify_and_score(
     state_store: Any | None = None,
     persist_clusters: bool = True,
 ) -> list[ScoredSignal]:
-    """Cluster cross-source policy news (within & across polls) and compute deterministic 0-100 scores."""
+    """Cluster related reports while verifying only the claims supported in this poll."""
     now_dt = now_cst.astimezone(CST) if now_cst.tzinfo else now_cst.replace(tzinfo=CST)
     now_ts = now_dt.timestamp()
 
@@ -1722,8 +1823,10 @@ def classify_and_score(
     matched: list[tuple[NewsItem, PolicyDomainRule, set[str], float]] = []
     today_cst = now_dt.date()
     for it in items:
-        eff_ts = it.published_ts
-        if it.date_only and datetime.fromtimestamp(it.published_ts, tz=CST).date() == today_cst:
+        if not it.publication_known:
+            continue
+        eff_ts = _news_effective_ts(it)
+        if it.date_only and it.updated_ts is None and datetime.fromtimestamp(it.published_ts, tz=CST).date() == today_cst:
             # Date-only same-day official notices (e.g., pbc_news/mof_news) clamp to fetch time
             # so they are never silently dropped after 03:00 CST by the 3h max_age_sec filter.
             eff_ts = now_ts
@@ -1737,9 +1840,10 @@ def classify_and_score(
     # Step 2: cluster by same domain_id & 3-gram Jaccard >= 0.40 within 90 min
     clusters: list[dict[str, Any]] = []
     for it, rule, sh, eff_ts in matched:
+        hard_rumor = _hard_rumor(it)
         placed = False
         for cl in clusters:
-            if cl["rule"].domain_id != rule.domain_id:
+            if cl["rule"].domain_id != rule.domain_id or cl["hard_rumor"] != hard_rumor:
                 continue
             if abs(eff_ts - cl["latest_ts"]) > 5400:
                 continue
@@ -1750,32 +1854,34 @@ def classify_and_score(
                 placed = True
                 break
         if not placed:
-            clusters.append({"rule": rule, "items": [(it, eff_ts)], "shingles": set(sh), "latest_ts": eff_ts})
+            clusters.append({"rule": rule, "items": [(it, eff_ts)], "shingles": set(sh), "latest_ts": eff_ts,
+                             "hard_rumor": hard_rumor})
 
     signals: list[ScoredSignal] = []
     for cl in clusters:
         rule: PolicyDomainRule = cl["rule"]
         cl_pairs: list[tuple[NewsItem, float]] = cl["items"]
-        cl_pairs.sort(key=lambda pair: (1 if pair[0].is_official else 0, pair[0].importance_flag, pair[1]), reverse=True)
+        cl_pairs.sort(key=lambda pair: (_official_news_item(pair[0]), pair[0].importance_flag, pair[1]), reverse=True)
         cl_items: list[NewsItem] = [pair[0] for pair in cl_pairs]
-        rep, rep_ts = cl_pairs[0]
+        rep = cl_pairs[0][0]
         unique_sources = sorted({it.source for it in cl_items})
-        source_urls = [it.url for it in cl_items if it.url][:4]
-        combined_text = " ".join(f"{it.title} {it.body}" for it in cl_items)
         item_hashes = [_news_item_hash(it) for it in cl_items]
 
-        is_official = any(it.is_official or _OFFICIAL_SOURCE_TIERS.get(it.source, (0, False))[1] for it in cl_items)
+        is_official = _official_news_item(rep)
+        scoring_items = [rep] if is_official else cl_items
+        source_urls = list(dict.fromkeys(it.url for it in scoring_items if source_document_url(it.url)))[:4]
+        combined_text = " ".join(f"{it.title} {it.body}" for it in scoring_items)
         has_rumor_cue = bool(_RUMOR_CUE_RE.search(combined_text))
-        has_explicit_hard_rumor = bool(_EXPLICIT_RUMOR_HARD_RE.search(combined_text))
+        has_explicit_hard_rumor = cl["hard_rumor"]
         has_official_entity = bool(_OFFICIAL_ENTITY_IN_TEXT_RE.search(combined_text))
 
-        # Immutable cross-poll cluster resolution (reuses initial cluster_key & merges cross-poll sources)
+        # Earlier fuzzy matches preserve the cooldown key only.
         day_str = now_dt.strftime("%Y-%m-%d")
         norm_core = "".join(sorted(list(cl["shingles"]))[:8])
         default_ckey = f"{rule.domain_id}:{hashlib.sha256(f'{rule.domain_id}:{day_str}:{norm_core}'.encode('utf-8')).hexdigest()[:12]}"
         cluster_key = default_ckey
         if state_store is not None and hasattr(state_store, "resolve_recent_cluster"):
-            cluster_key, merged_sources, merged_official = state_store.resolve_recent_cluster(
+            cluster_key, _, _ = state_store.resolve_recent_cluster(
                 domain_id=rule.domain_id,
                 shingles=cl["shingles"],
                 sources=unique_sources,
@@ -1784,8 +1890,6 @@ def classify_and_score(
                 now_ts=now_ts,
                 persist=persist_clusters,
             )
-            unique_sources = merged_sources
-            is_official = is_official or merged_official
 
         # S_auth [0..40]
         if is_official:
@@ -1798,14 +1902,13 @@ def classify_and_score(
             s_auth = 20 + (2 if any(it.importance_flag >= 1 for it in cl_items) else 0)
 
         # K_verify [0.6 | 1.0]
-        source_families = {_news_source_family(source) for source in unique_sources}
-        k_verify = 1.0 if (is_official or (len(source_families) >= 2 and not has_rumor_cue)) else 0.6
+        k_verify = 1.0 if (is_official or (not has_rumor_cue and _independent_wire_pair(cl_items))) else 0.6
 
         # Dedicated text-level HK dividend-tax rumor firewall (applies regardless of matched domain!)
         hk_tax_unverified = False
         if rule.domain_id == "hk_southbound_tax" or _HK_TAX_TOPIC_RE.search(combined_text):
             if _HK_TAX_TOPIC_RE.search(combined_text):
-                formal_notice = is_official or (not has_rumor_cue and bool(_HK_TAX_ENACTED_RE.search(combined_text)))
+                formal_notice = is_official or (k_verify == 1.0 and bool(_HK_TAX_ENACTED_RE.search(combined_text)))
                 if not formal_notice:
                     k_verify = 0.6
                     hk_tax_unverified = True
@@ -1878,9 +1981,11 @@ def classify_and_score(
         score = max(0, min(100, int(raw_score)))
         severity = "P0" if score >= 82 else ("P1" if score >= 68 else ("P2" if score >= 50 else "SILENT"))
 
-        sig_id = hashlib.sha256(f"{rep.source}:{rep.title}:{int(rep_ts // 60)}".encode("utf-8")).hexdigest()[:16]
+        sig_id = _news_item_hash(rep)[:16]
         reported_at = datetime.fromtimestamp(rep.published_ts, tz=CST)
         pub_cst = reported_at.strftime("%Y-%m-%d（仅披露日期）" if rep.date_only else "%Y-%m-%d %H:%M CST")
+        if rep.updated_ts is not None and rep.updated_ts != rep.published_ts:
+            pub_cst += datetime.fromtimestamp(rep.updated_ts, tz=CST).strftime(" · 更新 %Y-%m-%d %H:%M CST")
 
         signals.append(
             ScoredSignal(
@@ -1925,7 +2030,8 @@ def detect_upcoming_calendar_alerts(
     pub_cst = now_dt.strftime("%Y-%m-%d %H:%M CST")
     out: list[ScoredSignal] = []
     for ev in events:
-        if not isinstance(ev, dict) or str(ev.get("impact_tier") or "").upper() != "P0" or not _monitor_window_minutes(ev):
+        if (not schedule_visible(ev, now_dt, legacy_known=True) or str(ev.get("impact_tier") or "").upper() != "P0"
+                or not _monitor_window_minutes(ev)):
             continue
         scope = _calendar_event_scope(ev)
         if scope is None or scope[2] is None:
@@ -2157,6 +2263,11 @@ class MonitorStateStore:
                 source TEXT,
                 title TEXT
             );
+            CREATE TABLE IF NOT EXISTS news_article_versions (
+                article_key TEXT PRIMARY KEY,
+                effective_ts REAL NOT NULL,
+                last_seen_ts REAL NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS pending_news (
                 item_hash TEXT PRIMARY KEY,
                 expires_ts REAL NOT NULL,
@@ -2232,8 +2343,20 @@ class MonitorStateStore:
             if persist:
                 cutoff = now_ts - retention_sec
                 self._conn.execute("DELETE FROM seen_items WHERE first_seen_ts < ?", (cutoff,))
-            for it in items:
-                if not math.isfinite(it.published_ts) or it.published_ts > now_ts + NEWS_MAX_AGE_SEC:
+                self._conn.execute("DELETE FROM news_article_versions WHERE last_seen_ts < ?", (cutoff,))
+            batch_articles = set()
+            for it in sorted(items, key=_news_effective_ts, reverse=True):
+                observed = _news_effective_ts(it)
+                if not it.publication_known or not math.isfinite(observed) or observed > now_ts + NEWS_MAX_AGE_SEC:
+                    continue
+                article_key = _news_article_key(it)
+                if article_key in batch_articles:
+                    continue
+                batch_articles.add(article_key)
+                previous = self._conn.execute(
+                    "SELECT effective_ts FROM news_article_versions WHERE article_key = ?", (article_key,),
+                ).fetchone()
+                if previous and observed < previous["effective_ts"]:
                     continue
                 h = _news_item_hash(it)
                 row = self._conn.execute("SELECT 1 FROM seen_items WHERE item_hash = ?", (h,)).fetchone()
@@ -2243,6 +2366,10 @@ class MonitorStateStore:
                         self._conn.execute(
                             "INSERT OR IGNORE INTO seen_items(item_hash, first_seen_ts, source, title) VALUES (?, ?, ?, ?)",
                             (h, now_ts, it.source, it.title[:200]),
+                        )
+                        self._conn.execute(
+                            "INSERT OR REPLACE INTO news_article_versions VALUES (?, ?, ?)",
+                            (article_key, observed, now_ts),
                         )
             if persist:
                 self._queue_news(unseen, now_ts=now_ts)
@@ -2314,20 +2441,36 @@ class MonitorStateStore:
         ]
 
     def _queue_news(self, items: list[NewsItem], *, now_ts: float) -> None:
+        if not items:
+            return
+        pending_by_article: dict[tuple, list[str]] = {}
+        for row in self._conn.execute("SELECT item_hash, item_json FROM pending_news WHERE expires_ts >= ?", (now_ts,)):
+            article = _news_article_identity(NewsItem(**json.loads(row["item_json"])))
+            pending_by_article.setdefault(article, []).append(row["item_hash"])
         for item in items:
-            expires_ts = item.published_ts + NEWS_MAX_AGE_SEC
-            if item.date_only:
+            article = _news_article_identity(item)
+            expires_ts = _news_effective_ts(item) + NEWS_MAX_AGE_SEC
+            if item.date_only and item.updated_ts is None:
                 day = datetime.fromtimestamp(item.published_ts, CST)
                 expires_ts = (day.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)).timestamp() - 1
             if expires_ts < now_ts:
                 continue
+            self._conn.executemany("DELETE FROM pending_news WHERE item_hash = ?",
+                                   ((h,) for h in pending_by_article.get(article, ())))
             self._conn.execute(
                 "INSERT OR REPLACE INTO pending_news VALUES (?, ?, ?)",
                 (_news_item_hash(item), expires_ts, json.dumps(dataclasses.asdict(item), ensure_ascii=False)),
             )
 
     def _delete_pending_news(self, item_hashes: list[str] | set[str]) -> None:
-        self._conn.executemany("DELETE FROM pending_news WHERE item_hash = ?", ((h,) for h in item_hashes))
+        keys = set(item_hashes)
+        if not keys:
+            return
+        for row in self._conn.execute("SELECT item_hash, item_json FROM pending_news"):
+            item = NewsItem(**json.loads(row["item_json"]))
+            if _news_item_hash(item) in keys and row["item_hash"] == _legacy_news_item_hash(item):
+                keys.add(row["item_hash"])
+        self._conn.executemany("DELETE FROM pending_news WHERE item_hash = ?", ((h,) for h in keys))
 
     def acknowledge_unalerted_news(self, item_hashes: set[str]) -> None:
         """Confirm items that finished scoring without a signal to record."""
@@ -2482,18 +2625,55 @@ class MonitorStateStore:
             )
 
     def export_recent_signals(self, hours: int = 24, *, now_ts: float | None = None) -> list[dict[str, Any]]:
-        cutoff = (now_ts if now_ts is not None else time.time()) - hours * 3600
-        rows = self._conn.execute(
-            """
-            SELECT created_cst, signal_id, cluster_key, severity, score, domain_id, region, title, action, escalation_tag
-            FROM signal_audit
-            WHERE created_ts >= ? AND severity IN ('P0', 'P1', 'P2')
-            ORDER BY created_ts DESC
-            LIMIT 100
-            """,
-            (cutoff,),
-        ).fetchall()
-        return [dict(r) for r in rows]
+        return list(_recent_signal_rows(self._conn, hours=hours, now_ts=now_ts))
+
+
+def _recent_signal_rows(connection: sqlite3.Connection, *, hours: int = 24, now_ts: float | None = None):
+    cutoff = (now_ts if now_ts is not None else time.time()) - hours * 3600
+    rows = connection.execute(
+        """
+        SELECT created_cst, signal_id, cluster_key, severity, score, domain_id, region, title, action, escalation_tag
+        FROM signal_audit
+        WHERE created_ts >= ? AND severity IN ('P0', 'P1', 'P2')
+        ORDER BY created_ts DESC, id ASC
+        LIMIT 100
+        """,
+        (cutoff,),
+    )
+    return (dict(row) for row in rows)
+
+
+def _export_signal_digest(db_path: Path, destination: Path) -> int:
+    _reject_repo_worktree_write(db_path, "state_db")
+    _reject_repo_worktree_write(destination, "export_digest")
+    resolved_db = db_path.resolve()
+    protected = {resolved_db, *(Path(f"{resolved_db}{suffix}") for suffix in ("-wal", "-shm", "-journal", ".lock"))}
+    if destination.resolve() in protected:
+        raise ValueError("Digest destination must differ from the monitor database")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temp_path = None
+    count = 0
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=destination.parent, delete=False) as stream:
+            temp_path = Path(stream.name)
+            exported = datetime.now(CST).isoformat(timespec="seconds")
+            stream.write(f'{{\n  "exported_at_cst": {json.dumps(exported)},\n  "signals": [')
+            if db_path.is_file():
+                uri = db_path.resolve().as_uri() + "?mode=ro"
+                with contextlib.closing(sqlite3.connect(uri, uri=True, timeout=10)) as connection:
+                    connection.row_factory = sqlite3.Row
+                    if connection.execute("SELECT 1 FROM sqlite_master WHERE name = 'signal_audit'").fetchone():
+                        for record in _recent_signal_rows(connection):
+                            stream.write((",\n" if count else "\n") + "    " + json.dumps(record, ensure_ascii=False))
+                            count += 1
+            if count:
+                stream.write("\n  ")
+            stream.write(f'],\n  "count": {count}\n}}\n')
+        os.replace(temp_path, destination)
+        return count
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
 
 
 def _sanitize_unnegated_matches(
@@ -2868,7 +3048,7 @@ def run_doctor(
 ) -> dict[str, Any]:
     """One-shot diagnostic of SSOT health, Gold Tier-0 lock, vol baselines, calendar P0 window, LLM env & WeChat channels."""
     now_dt = datetime.now(CST)
-    root, ssot, vols = _load_monitor_inputs(data_root)
+    root, ssot, vols = _load_monitor_inputs(data_root, now_cst=now_dt)
     events = ssot.get("events") or []
     scripts_dir = str(Path(__file__).resolve().parent)
     if scripts_dir not in sys.path:
@@ -2934,7 +3114,7 @@ def run_once(
         sys.path.insert(0, scripts_dir)
     import wechat_notify  # type: ignore
 
-    data_base, ssot, vol_baselines = _load_monitor_inputs(data_root)
+    data_base, ssot, vol_baselines = _load_monitor_inputs(data_root, now_cst=now_dt)
     cfg = wechat_notify.load_notify_config(config_path=notify_config_path)
     notifier = wechat_notify.Notifier(cfg, dry_run=dry_run, now_fn=lambda: now_dt)
     use_llm = enable_llm and not dry_run and notifier.has_ready_provider()
@@ -2952,17 +3132,17 @@ def run_once(
     now_ts = now_dt.timestamp()
     raw_items, feed_errors = poll_all_feeds(sources_filter=sources_filter, now_ts=now_ts)
     cold_start_bootstrap = (store.seen_items_count() == 0)
-    pending = [
-        item for item in store.pending_news(now_ts, persist=not dry_run)
-        if sources_filter is None or item.source in sources_filter
-    ]
     unseen_items = store.mark_and_filter_unseen(raw_items, now_ts, persist=not dry_run)
+    pending = [item for item in store.pending_news(now_ts, persist=not dry_run)
+               if sources_filter is None or item.source in sources_filter]
     quotes, quote_errors = poll_live_quotes(now_cst=now_dt)
     # Sources can publish while the poll is running. Keep those items queued
     # until a poll cutoff reaches their timestamp.
-    news_by_hash = {
-        _news_item_hash(item): item for item in pending + unseen_items if item.published_ts <= now_ts
-    }
+    scored_items: dict[tuple, NewsItem] = {}
+    for item in sorted(unseen_items + pending, key=_news_effective_ts, reverse=True):
+        if _news_effective_ts(item) <= now_ts and item.publication_known:
+            scored_items.setdefault(_news_article_identity(item), item)
+    news_by_hash = {_news_item_hash(item): item for item in scored_items.values()}
     news_signals = classify_and_score(
         list(news_by_hash.values()),
         quotes,
@@ -3144,23 +3324,18 @@ def main(argv: list[str] | None = None) -> int:
         ), end="")
         return 0
 
-    store = MonitorStateStore(db_path=args.state_db, read_only=args.dry_run or args.export_digest is not None)
     if args.export_digest is not None:
+        _reject_repo_worktree_write(args.export_digest, "export_digest")
         try:
-            _reject_repo_worktree_write(args.export_digest, "export_digest")
-            records = store.export_recent_signals(hours=24)
-            args.export_digest.parent.mkdir(parents=True, exist_ok=True)
-            payload = {
-                "exported_at_cst": datetime.now(CST).isoformat(timespec="seconds"),
-                "count": len(records),
-                "signals": records,
-            }
-            args.export_digest.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-            print(json.dumps({"exported": str(args.export_digest), "count": len(records)}, ensure_ascii=False))
-            return 0
-        finally:
-            store.close()
+            db_path = args.state_db if args.state_db is not None else _resolve_git_dir() / "realtime-monitor.sqlite3"
+            count = _export_signal_digest(db_path, args.export_digest)
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            print(f"[FAIL] {exc}", file=sys.stderr)
+            return 2
+        print(json.dumps({"exported": str(args.export_digest), "count": count}, ensure_ascii=False))
+        return 0
 
+    store = MonitorStateStore(db_path=args.state_db, read_only=args.dry_run)
     if not args.dry_run and not store.acquire_lock():
         print("[SKIP] Another realtime_monitor instance already holds the lock.", file=sys.stderr)
         store.close()

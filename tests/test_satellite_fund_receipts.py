@@ -51,6 +51,11 @@ class SatelliteFundReceiptsTest(unittest.TestCase):
         packet["captured_at"] = packet_received
         row.update(nav=row["close"] / 1.08, last_nav_date=row["day"],
                    nav_sources=[self.price_receipt("合成净值测试", url, nav_received)])
+        if code in inventory.funds.SATELLITE_VANGUARD_NAV:
+            row["nav_sources"][0]["nav_identity"] = {
+                "code": code, "currency": "USD", "observation_date": row["day"],
+                "field": "navPrice", "value": row["nav"],
+            }
         row["deviation_pct"] = (row["close"] / row["nav"] - 1) * 100
         return packet, row
 
@@ -96,6 +101,7 @@ class SatelliteFundReceiptsTest(unittest.TestCase):
                 (url, "2026-12-02T18:25:00+08:00", True),
                 (url, "2026-12-02T18:32:00+08:00", False),
                 (url.removesuffix("vwo") + "vgk", "2026-12-02T18:25:00+08:00", False),
+                ("https://investor.vanguard.com/fees/vwo/expenses.pdf", "2026-12-02T18:25:00+08:00", False),
             ):
                 with self.subTest(source_url=source_url, nav_received=nav_received):
                     packet, _ = self.comparison_packet("VWO", source_url, nav_received, "2026-12-02T18:31:00+08:00")
@@ -130,8 +136,29 @@ class SatelliteFundReceiptsTest(unittest.TestCase):
         result = model.evaluate_global_satellites_panoramic(ROOT, include_backtest=False)
         rows = result["etfs"]
         self.assertEqual(len(rows), 17)
-        self.assertTrue(all(len(row["sync_inav"]["close_receipts"]) == 2 for row in rows))
+        partial = {row["code"] for row in rows if len(row["sync_inav"]["close_receipts"]) != 2}
+        self.assertEqual(partial, {"VWRA", "SWDA"})
         self.assertTrue(all(not row["sync_inav"]["nav_receipts"] for row in rows))
         self.assertTrue(all(row["effective_premium_pct"] is None for row in rows))
         self.assertEqual(sum(bool(row["sync_inav"]["indicative_iopv"]) for row in rows), 9)
         self.assertEqual(sum(row["sync_inav"]["nav_anchor_source"] == "catalogue_date_only" for row in rows), 10)
+
+    def test_exchange_fund_reference_does_not_supply_a_verified_iopv(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.build_view(root)
+            packet = deepcopy(self.original)
+            row = next(r for r in packet["rows"] if r["code"] == "513800")
+            at = "2026-12-02T15:00:00+08:00"
+            row["iopv_observation"] = {
+                "close": row["close"], "iopv": row["close"] / 1.08, "observed_at": at, "iopv_at": at,
+                "currency": "CNY", "source": "合成费率公告", "source_kind": "exchange",
+                **self.price_receipt("合成费率公告", "https://www.sse.com.cn/disclosure/fund/513800/fees.pdf",
+                                     "2026-12-02T18:11:00+08:00"),
+            }
+            self.write_packet(root, packet)
+            evidence = non_us_fundamentals.load_non_us_fundamentals_offline(root)["etf_nav_snapshot"]["513800"]
+            self.assertEqual(len(evidence["price_receipts"]), 2)
+            self.assertIsNone(evidence["iopv_observation"])
+            self.assertIsNone(evidence["nav_live"])
+            self.assertIsNotNone(evidence["indicative_iopv"])

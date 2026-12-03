@@ -196,7 +196,7 @@ class ObservationProvenanceTests(unittest.TestCase):
             snapshot = json.loads((root / frozen.object_path(group["sha256"])).read_bytes())
             snapshot["moving_averages"]["hstech_200d"]["source_url"] = snapshot["moving_averages"]["hsi_200d"]["source_url"]
             self.write_edited_archive_fixture(root, manifest, snapshot)
-            with self.assertRaisesRegex(ValueError, "02083.00 缺少对应"):
+            with self.assertRaisesRegex(ValueError, "02083.00: source requested a different series"):
                 market_audit.replay_frozen_hk(root, datetime.fromisoformat(manifest["frozen_at"]))
 
     def test_hong_kong_cash_calendar_distinguishes_half_day_close_and_public_holidays(self):
@@ -293,7 +293,7 @@ class ObservationProvenanceTests(unittest.TestCase):
 
     def test_us_archive_replay_validates_nav_identity_calendar_and_split(self):
         for variant, message in (
-            ("identity", "XLB 缺少相符的道富基金净值原件"),
+            ("identity", "XLB: unexpected closing source URL"),
             ("missing_day", "XLB 缺少已知交易日 2025-10-01"),
             ("split", "份额拆分口径与发行商公告不符"),
         ):

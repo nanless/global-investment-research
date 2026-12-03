@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 import math
 from typing import Any, Sequence
 
@@ -61,6 +62,9 @@ def rogers_satchell_daily_var(bars: Sequence[Sequence[Any]]) -> tuple[list[float
     """
     if len(bars) < 3:
         raise ValueError("Need at least 3 OHLC bars")
+    days = [date.fromisoformat(str(bar[0])[:10]) for bar in bars]
+    if any(previous >= current for previous, current in zip(days, days[1:])):
+        raise ValueError("Risk cone requires distinct, increasing local trading dates")
     daily_var: list[float] = []
     log_rets: list[float] = []
     for i in range(1, len(bars)):
@@ -238,11 +242,22 @@ def walkforward_conformal_risk_cone(
             "score": None,
             "status": "unvalidated",
         }
-    dm = (
-        diebold_mariano(crps_model_list, crps_bench_list, horizon=horizon)
-        if len(crps_model_list) >= 5
-        else None
-    )
+    non_overlap_blocks = eval_count // horizon
+    dm = None
+    if eval_count:
+        model_loss = sum(crps_model_list) / eval_count
+        benchmark_loss = sum(crps_bench_list) / eval_count
+        if eval_count >= 5 and non_overlap_blocks >= 4:
+            dm = diebold_mariano(crps_model_list, crps_bench_list, horizon=horizon)
+        else:
+            dm = {
+                "n": eval_count,
+                "skill_pct": round(100 * (1 - model_loss / benchmark_loss), 3) if benchmark_loss else None,
+                "dm_t_stat": None,
+                "p_value": None,
+                "non_overlapping_eval_blocks": non_overlap_blocks,
+                "suppression_reason": "少于四个完整的不重叠评估窗口，或少于五个已评分起点",
+            }
 
     return {
         "as_of_date": str(bars[-1][0]),

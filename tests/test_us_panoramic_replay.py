@@ -24,7 +24,14 @@ class USPanoramicReplayTest(TestCase):
             self.assertEqual(replay.capture(REPOSITORY, private), receipt)
             frozen = json.loads(receipt.read_bytes())
             stamp = frozen["captured_at"]
-            self.assertEqual(len(frozen["sources"]), 20)
+            self.assertEqual(len(frozen["sources"]), 28)
+            self.assertIn("research/snapshots/2026-12-01-midday/snapshot.json", frozen["sources"])
+            self.assertIn("research/source-archive/2026-12-01_1130/manifest.json", frozen["sources"])
+            self.assertIn("research/snapshots/2026-12-01-midday/assets/klines/stocks_us.json", frozen["sources"])
+            self.assertIn(
+                "equity/state/market_challenger_versions/20261202T070929000000Z/provenance.json",
+                frozen["sources"],
+            )
             self.assertFalse((REPOSITORY / replay.VERSIONS).exists())
             for cutoff in (frozen["as_of_cst"], (freeze.instant(stamp) - timedelta(microseconds=1)).isoformat()):
                 with self.subTest(cutoff=cutoff), self.assertRaisesRegex(ValueError, "没有完整封存"):
@@ -42,7 +49,11 @@ class USPanoramicReplayTest(TestCase):
             self.assertEqual(result["replay_evidence"]["model_cutoff_cst"], frozen["as_of_cst"])
             self.assertEqual(result["disclosure_coverage"]["unavailable_reasons"], {"HTTP Error 403: Forbidden": 80})
             etf = result["etf_coverage"]
-            self.assertEqual((len(etf["catalogue_iopv_codes"]), etf["other_iopv_codes_requiring_source_check"]), (11, []))
+            self.assertEqual((etf["recorded"], etf["same_day_nav_records"], etf["without_compatible_reference"]),
+                             (61, 12, 49))
+            self.assertEqual(etf["catalogue_iopv_codes"], [])
+            self.assertEqual(len(etf["legacy_catalogue_iopv_codes"]), 11)
+            self.assertEqual(etf["other_iopv_codes_requiring_source_check"], [])
 
             live = private / freeze.MARKET_STATE
             live.write_bytes(b"This stray current state is excluded from the sealed inputs.")

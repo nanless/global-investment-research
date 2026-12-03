@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
+from hashlib import sha256
 import json
 import math
 from pathlib import Path
@@ -27,12 +28,18 @@ import re
 from typing import Any
 
 if __package__ and "." in __package__:
+    from ..gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
+    from ..gir_core.observations import _timestamp
     from ..gir_core.taxonomy import CHANNEL_IDS, CHANNEL_ROLE_TIERS
     from .. import non_equity_credit as nec
+    from .. import non_equity_products as nep_source
     from .. import non_equity_rates as ner
 else:  # pragma: no cover - script-dir top-level import
+    from gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
+    from gir_core.observations import _timestamp
     from gir_core.taxonomy import CHANNEL_IDS, CHANNEL_ROLE_TIERS
     import non_equity_credit as nec
+    import non_equity_products as nep_source
     import non_equity_rates as ner
 
 if "." in __package__:
@@ -454,20 +461,73 @@ def _load_json_safe(path: Path) -> dict[str, Any]:
         return {}
 
 
-def _load_latest_edition_inventory(repo_root: Path) -> dict[str, dict[str, Any]]:
+def _load_edition_inventory(repo_root: Path, cutoff, calendar_overrides) -> dict[str, dict[str, Any]]:
     from .etf_inventory_helper import load_enriched_etf_inventory
 
-    return load_enriched_etf_inventory(repo_root)
+    return load_enriched_etf_inventory(repo_root, cutoff=cutoff, calendar_overrides=calendar_overrides) if cutoff else {}
 
 
-def _load_latest_non_equity_products(repo_root: Path) -> dict[str, Any]:
-    nep_dir = repo_root / "equity" / "state" / "non_equity_products"
-    if not nep_dir.is_dir():
+def load_non_equity_products_at(repo_root: Path, cutoff_cst: str | None) -> dict[str, Any]:
+    """Read the latest eligible packet and validate each price against its own receipt."""
+    cutoff = _timestamp(cutoff_cst)
+    if cutoff is None:
         return {}
-    files = sorted(nep_dir.glob("observations-*.json"))
-    if not files:
-        return {}
-    return _load_json_safe(files[-1])
+    folder = repo_root / nep_source.DIR
+    head = _load_json_safe(folder / "latest.json")
+    last_capture = cutoff.astimezone(nep_source.CST).strftime("%Y%m%dT%H%M%S%f")
+    for path in sorted(folder.glob("observations-*.json"), reverse=True):
+        match = re.fullmatch(r"observations-(\d{8})T(\d{6})\d{6}\.json", path.name)
+        if not match or path.stem.removeprefix("observations-") > last_capture:
+            continue
+        try:
+            raw = path.read_bytes()
+            if path.name == head.get("file") and sha256(raw).hexdigest() != head.get("sha256"):
+                continue
+            packet = json.loads(raw)
+        except (OSError, UnicodeError, ValueError):
+            continue
+        if not isinstance(packet, dict) or packet.get("schema") != 1:
+            continue
+        captured = _timestamp(packet.get("captured_at"))
+        if (captured is None or captured > cutoff
+                or captured.astimezone(nep_source.CST).strftime("%Y%m%d%H%M%S") != "".join(match.groups())
+                or packet.get("as_of") != captured.astimezone(nep_source.CST).date().isoformat()
+                or not isinstance(packet.get("feeds"), dict)):
+            continue
+        feeds = dict(packet["feeds"])
+        for symbol in (*nep_source.CODES, "fx"):
+            if not _eligible_product_quote(symbol, feeds.get(symbol), captured):
+                feeds.pop(symbol, None)
+        return {**packet, "feeds": feeds}
+    return {}
+
+
+def _eligible_product_quote(symbol, receipt, captured) -> bool:
+    if not isinstance(receipt, dict):
+        return False
+    received = _timestamp(receipt.get("received_at"))
+    digest = receipt.get("raw_sha256")
+    if received is None or not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+        return False
+    try:
+        if symbol == "fx":
+            data = receipt.get("data")
+            if receipt.get("url") != nep_source.FX_URL or not isinstance(data, dict):
+                return False
+            bid, ask = _safe_float(data.get("bid")), _safe_float(data.get("ask"))
+            if bid is None or ask is None or not (0 < bid <= ask):
+                return False
+            observed = _timestamp(data.get("stamp"))
+        else:
+            raw = receipt.get("text")
+            if receipt.get("url") != f"https://qt.gtimg.cn/q={symbol}" or not isinstance(raw, str):
+                return False
+            if sha256(raw.encode("gb18030")).hexdigest() != digest:
+                return False
+            _, _, observed = nep_source.read_quote(symbol, raw)
+    except (ValueError, IndexError):
+        return False
+    return observed is not None and observed <= received <= captured
 
 
 def _parse_iso_date(raw: Any, fallback: date) -> date:
@@ -508,24 +568,8 @@ def _parse_channel_text_metrics(mac: dict[str, Any]) -> dict[str, Any]:
             parts.append(f"{km.get('label', '')}:{km.get('value', '')}")
         return " | ".join(parts)
 
-    fw_txt = _blob("funds_wm")
-    ins_txt = _blob("savings_insurance")
     cb_txt = _blob("convertible_bonds")
     reit_txt = _blob("c_reits")
-    cd_txt = _blob("large_cds")
-
-    # 1. WMP break-par & weekly outflow
-    wmp_break_par = _extract_first_number(fw_txt, r"破净率[^0-9]*?(\d+(?:\.\d+)?)\s*%")
-    wmp_aum_chg_100m = _extract_first_number(fw_txt, r"缩水?[^0-9]*?([\d,]+(?:\.\d+)?)\s*亿")
-
-    # 2. NFRA insurance dynamic research rate strictly anchored to `研究值` segment
-    ins_research_latest: float | None = None
-    m_res = re.search(r"研究值[^|]*", ins_txt)
-    if m_res:
-        seg = m_res.group(0).split("传统上限")[0].split("距")[0]
-        pcts = re.findall(r"(\d+\.\d+)\s*%", seg)
-        if pcts:
-            ins_research_latest = _safe_float(pcts[-1])
 
     # 3. Convertible bond explicit median price (None if not stated in channel JSON), index & 118064 conv price
     cb_median_price = _extract_first_number(cb_txt, r"转债中位[数价][^0-9]*?(\d+(?:\.\d+)?)")
@@ -539,29 +583,18 @@ def _parse_channel_text_metrics(mac: dict[str, Any]) -> dict[str, Any]:
     reit_vol_100m = _extract_first_number(reit_txt, r"日(?:均)?成交(?:额)?(?:仅)?[^0-9]*?(\d+(?:\.\d+)?)\s*亿")
     housing_yield = _extract_first_number(reit_txt, r"住宅[^0-9]*?(\d+(?:\.\d+)?)\s*%")
 
-    # 5. 3Y CD top rate
-    cd_3y_hi = _extract_first_number(cd_txt, r"3年期\s*(?:约)?\d+\.\d+%?\s*[–—-]\s*(\d+\.\d+)%")
-
     return {
-        "wmp_break_par_pct": _first_not_none(wmp_break_par, 10.59),
-        "wmp_weekly_outflow_100m": _first_not_none(wmp_aum_chg_100m, 5067.0),
-        "ins_research_rate_pct": _first_not_none(ins_research_latest, 1.90),
         "cb_median_price": cb_median_price,  # None if absent from JSON (honest disclosure; never mis-parsed!)
         "cb_index_close_text": cb_index_close,
         "cb_118064_conv_price": _first_not_none(cb_118064_conv_price, 48.50),
         "reit_daily_turnover_pct": _first_not_none(reit_turn_pct, 0.36),
         "reit_daily_vol_100m": _first_not_none(reit_vol_100m, 4.33),
         "tier1_housing_net_yield_pct": _first_not_none(housing_yield, 1.42),
-        "cd_3y_top_pct": _first_not_none(cd_3y_hi, 1.95),
         "parsed_fields_ok": {
-            "wmp_break_par_pct": wmp_break_par is not None,
-            "wmp_weekly_outflow_100m": wmp_aum_chg_100m is not None,
-            "ins_research_rate_pct": ins_research_latest is not None,
             "cb_118064_conv_price": cb_118064_conv_price is not None,
             "reit_daily_turnover_pct": reit_turn_pct is not None,
             "reit_daily_vol_100m": reit_vol_100m is not None,
             "tier1_housing_net_yield_pct": housing_yield is not None,
-            "cd_3y_top_pct": cd_3y_hi is not None,
         },
     }
 
@@ -587,24 +620,28 @@ def extract_fixed_income_signals(
         else _load_json_safe(root / "gold" / "data_snapshot.json")
     )
     market_state = _load_json_safe(root / "equity" / "state" / "market_state.json")
+    cutoff_cst = market_state.get("as_of_cst")
+    cutoff = _timestamp(cutoff_cst)
+    if gold_snapshot_time(gold_snap, edition=market_state.get("edition_id"), cutoff=cutoff_cst) is None:
+        gold_snap = {}
     mac = _load_json_safe(root / "equity" / "state" / "multi_asset_channels.json")
     pol_cal = _load_json_safe(root / "equity" / "state" / "policy_calendar.json")
-    etf_inv = _load_latest_edition_inventory(root)
-    nep = _load_latest_non_equity_products(root)
+    etf_inv = _load_edition_inventory(root, cutoff, market_state.get("calendar_overrides"))
+    nep = load_non_equity_products_at(root, cutoff_cst)
 
     if rates_obs is None:
         try:
-            rates_obs = ner.settlement_observations(root)
+            rates_obs = ner.settlement_observations(root, known_at=cutoff) if cutoff else {}
         except Exception:
             rates_obs = {"captured_at": None, "series": {}}
     rate_series: dict[str, dict[str, float]] = rates_obs.get("series") or {}
 
     if credit_pkt is None:
         try:
-            credit_pkt = nec.read_packet(root / nec.DIR)
+            credit_pkt = nec.read_packet(root / nec.DIR, known_at=cutoff) if cutoff else {}
         except Exception:
             credit_pkt = {"sources": {}}
-    credit_bundle = nec.curve_bundle(credit_pkt.get("sources") or {}) if credit_pkt.get("sources") else {}
+    credit_bundle = nec.curve_bundle(credit_pkt.get("sources") or {}, known_at=cutoff) if cutoff else {}
 
     as_of_raw = market_state.get("as_of_cst") or gold_snap.get("as_of_short") or "2026-11-30"
     as_of_date = _parse_iso_date(as_of_raw, date(2026, 11, 30))
@@ -677,7 +714,9 @@ def extract_fixed_income_signals(
     brent = float(_first_not_none(_safe_float(gold_snap.get("brent_settle_usd")), 95.44))
     usdjpy = float(_first_not_none(_safe_float(gold_snap.get("usd_jpy")), _latest_val(rate_series.get("fx_USDJPY")), 159.54))
     usdcny = float(_first_not_none(_safe_float(gold_snap.get("usd_cny_1630")), _latest_val(rate_series.get("onshore_close")), 6.6527))
-    gold_locked = not bool(gold_snap.get("new_buy_allowed", False))
+    gold_locked = not gold_buy_authorized(
+        gold_snap, edition=market_state.get("edition_id"), cutoff=cutoff_cst,
+    )
 
     # Central bank hike probabilities parsed cleanly via _first_not_none (preserves 0.0!)
     fed_hike_prob = float(_first_not_none(parse_cn_prob_pct(gold_snap.get("fed_dec_hike_prob")), 50.0))
@@ -782,23 +821,17 @@ def extract_fixed_income_signals(
         )
 
     # 5. CN_WMP_REDEMPTION_FEEDBACK
-    wmp_bp = float(ch_metrics["wmp_break_par_pct"])
-    wmp_out = float(ch_metrics["wmp_weekly_outflow_100m"])
     wmp_i = 0.0
-    if wmp_bp > 4.0:
-        wmp_i += (wmp_bp - 4.0) / 8.0
-    if wmp_out > 1500.0:
-        wmp_i += min(0.6, (wmp_out - 1500.0) / 6000.0)
+    wmp_parts = []
     if cn_aaa_3y_z > 1.0 or cn_aaa_5y_z > 1.0:
         wmp_i += min(0.6, 0.25 * max(cn_aaa_3y_z, cn_aaa_5y_z))
+        wmp_parts.append("AAA信用利差高于历史中枢")
     if avg_credit_disc_pct < -0.15:
         wmp_i += min(0.4, abs(avg_credit_disc_pct) / 0.6)
-    _add_signal(
-        "CN_WMP_REDEMPTION_FEEDBACK",
-        min(1.8, wmp_i),
-        "multi_asset_channels+non_equity_credit+edition_inventory",
-        f"银行理财破净率{wmp_bp:.2f}%、周降{wmp_out:.0f}亿，AAA信用利差显著高于均值且信用ETF均贴水{avg_credit_disc_pct:.2f}%",
-    )
+        wmp_parts.append(f"所用信用债基金平均偏离{avg_credit_disc_pct:.2f}%")
+    if wmp_parts:
+        _add_signal("CN_WMP_REDEMPTION_FEEDBACK", min(1.8, wmp_i),
+                    "non_equity_credit+edition_inventory", "信用市场压力参照：" + "、".join(wmp_parts))
 
     # 6. CN_REPO_CALENDAR_LIQUIDITY
     gc_dr_basis_bp = (gc001 - dr001) * 100.0
@@ -889,15 +922,7 @@ def extract_fixed_income_signals(
         f"BOJ加息概率{boj_hike_prob:.1f}%、ECB {ecb_hike_prob:.1f}%、BOE {boe_hike_prob:.1f}%，USDJPY={usdjpy:.2f}",
     )
 
-    # 12. CN_DEPOSIT_INSURANCE_RATE_REG
-    ins_res = float(ch_metrics["ins_research_rate_pct"])
-    reg_i = 0.55 + max(0.0, (2.00 - ins_res) * 3.0)
-    _add_signal(
-        "CN_DEPOSIT_INSURANCE_RATE_REG",
-        min(1.4, reg_i),
-        "multi_asset_channels.json",
-        f"人身险动态研究值{ins_res:.2f}%（距2.0%上限-{(2.0 - ins_res)*100:.0f}bp）及2027-03-21大额存单门槛下调",
-    )
+    # No date-bound rate or rule receipt is available for a current deposit/insurance impulse.
 
     # 13. CN_CB_CLAUSE_RESET_DEFAULT
     cb_med = ch_metrics["cb_median_price"]
@@ -1031,9 +1056,9 @@ def extract_fixed_income_signals(
             "is_stress_node": node.is_stress_node,
         }
 
-    boc_fx_data = ((nep.get("feeds") or {}).get("fx") or {}).get("data") or {}
-    boc_bid = round(float(_first_not_none(_safe_float(boc_fx_data.get("bid")), 6.6409)), 4)
-    boc_ask = round(float(_first_not_none(_safe_float(boc_fx_data.get("ask")), 6.6688)), 4)
+    boc_receipt = (nep.get("feeds") or {}).get("fx") or {}
+    boc_fx_data = boc_receipt.get("data") or {}
+    boc_bid, boc_ask = _safe_float(boc_fx_data.get("bid")), _safe_float(boc_fx_data.get("ask"))
 
     return {
         "as_of_date": as_of_date.isoformat(),
@@ -1082,7 +1107,14 @@ def extract_fixed_income_signals(
             "usdcny": usdcny,
             "boc_fx_bid": boc_bid,
             "boc_fx_ask": boc_ask,
-            "boc_fx_spread_bp": round((boc_ask - boc_bid) / ((boc_ask + boc_bid) * 0.5) * 10000.0, 2),
+            "boc_fx_spread_bp": round((boc_ask - boc_bid) / ((boc_ask + boc_bid) * 0.5) * 10000.0, 2)
+            if boc_bid is not None and boc_ask is not None else None,
+            "boc_fx_receipt": {"observed_at": boc_fx_data["stamp"], "received_at": boc_receipt["received_at"],
+                               "source": boc_receipt["url"], "source_sha256": boc_receipt["raw_sha256"]}
+            if boc_receipt else None,
+            "wmp_break_par_pct": None,
+            "wmp_weekly_outflow_100m": None,
+            "wmp_receipt": None,
             "fed_dec_hike_prob_pct": fed_hike_prob,
             "ecb_dec_hike_prob_pct": ecb_hike_prob,
             "boe_dec_hike_prob_pct": boe_hike_prob,

@@ -34,9 +34,11 @@ from . import (
 def _safe_run(fn: Any, *args: Any, **kwargs: Any) -> tuple[dict[str, Any] | None, str | None]:
     try:
         res = fn(*args, **kwargs)
-        return (res if isinstance(res, dict) else None), None
+        if not isinstance(res, dict) or not res:
+            return None, "empty_result"
+        return res, None
     except Exception as exc:  # pragma: no cover - defensive isolation
-        return None, f"{type(exc).__name__}: {exc}"
+        return None, type(exc).__name__
 
 
 def _avg_nums(vals: list[Any], digits: int = 1) -> float | None:
@@ -215,7 +217,7 @@ def evaluate_global_all_assets(
     """Run all 6 bespoke global asset causal valuation & prediction engines read-only."""
     errors: dict[str, str] = {}
 
-    def _run_fi_and_ch12() -> tuple[dict[str, Any] | None, dict[str, Any] | None, str | None]:
+    def _run_fi_and_ch12() -> tuple[dict[str, Any] | None, dict[str, Any] | None, dict[str, str]]:
         fi_res, err = _safe_run(
             fixed_income_valuation.evaluate_fixed_income_panoramic,
             repo_root,
@@ -223,9 +225,9 @@ def evaluate_global_all_assets(
             include_live_fetch=include_live_fetch,
         )
         if err:
-            return None, None, err
+            return None, None, {"fixed_income": err, "channels_12": "fixed_income_unavailable"}
         ch_res, ch_err = _safe_run(channel_scorer_v2.evaluate_all_12_channels, repo_root, fi_result=fi_res)
-        return fi_res, ch_res, ch_err
+        return fi_res, ch_res, {"channels_12": ch_err} if ch_err else {}
 
     if parallel:
         with ThreadPoolExecutor(max_workers=6) as pool:
@@ -287,9 +289,8 @@ def evaluate_global_all_assets(
             cm_res, err = f_cm.result()
             if err:
                 errors["commodities"] = err
-            fi_res, ch_res, err = f_fi.result()
-            if err:
-                errors["fixed_income_channels"] = err
+            fi_res, ch_res, fi_errors = f_fi.result()
+            errors.update(fi_errors)
     else:
         ashare_res = ashare_panoramic
         if ashare_res is None:
@@ -330,9 +331,8 @@ def evaluate_global_all_assets(
         )
         if err:
             errors["commodities"] = err
-        fi_res, ch_res, err = _run_fi_and_ch12()
-        if err:
-            errors["fixed_income_channels"] = err
+        fi_res, ch_res, fi_errors = _run_fi_and_ch12()
+        errors.update(fi_errors)
 
     # Deduplicated unique ETF code count across all 6 tracks (reconciling to full 181-ETF universe)
     unique_etfs: set[str] = set()
@@ -553,6 +553,7 @@ def evaluate_global_all_assets(
         "universe_counts": universe_counts,
         "global_compliance_audit": compliance_audit,
         "cross_asset_scoreboard": scoreboard,
+        "ashare_panoramic": ashare_res,
         "us_panoramic": us_res,
         "hk_panoramic": hk_res,
         "global_satellites_panoramic": gs_res,

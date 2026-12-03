@@ -481,6 +481,7 @@ class TestParsersAndColumnReordering(unittest.TestCase):
         # Reordered to: [date, open, high, low, close, volume]
         self.assertEqual(rows[0], ["2026-11-24", "50.00", "52.10", "49.80", "51.50", "350000"])
         self.assertEqual(rows[1], ["2026-11-25", "51.60", "52.00", "50.50", "50.90", "280000"])
+        self.assertEqual(fk.parse_tencent_kline(payload, symbol_key="sh600000"), [])
 
     def test_tencent_kline_falls_back_to_day_when_no_qfqday(self) -> None:
         payload = json.dumps({
@@ -493,6 +494,29 @@ class TestParsersAndColumnReordering(unittest.TestCase):
         })
         rows = fk.parse_tencent_kline(payload, symbol_key="sh000001")
         self.assertEqual(rows, [["2026-11-25", "3500.0", "3525.0", "3490.0", "3510.0", "450000000"]])
+
+        http = Mock()
+        http.request_text.return_value = payload
+        fetcher = fk.KlineFetcher(http, Mock())
+        spec = next(item for item in fk.build_core_specs() if item.id == "idx_sh000001")
+        bars, provider, error = fetcher.fetch_instrument(spec)
+        self.assertIsNone(error)
+        self.assertEqual(fetcher.price_adjustments[spec.id], "unadjusted")
+        record, _ = fk.merge_with_stale_cache(spec, bars, provider, error, None, bars_limit=150,
+                                             price_adjustment=fetcher.price_adjustments[spec.id])
+        self.assertEqual(record["provider"], "tencent_newfqkline")
+        self.assertEqual(fk.catalog_entry_from_series(record, "core")["price_adjustment"], "unadjusted")
+        cached, _ = fk.merge_with_stale_cache(spec, [], None, "offline", record, bars_limit=150)
+        self.assertEqual(cached["price_adjustment"], "unadjusted")
+        self.assertTrue(cached["stale"])
+
+    def test_csindex_requested_identity_must_match_all_rows(self) -> None:
+        first = {"tradeDate": "20261125", "close": 100.0, "indexCode": "932047"}
+        second = {"tradeDate": "20261126", "close": 101.0, "indexCode": "932006"}
+        self.assertTrue(fk.parse_csindex_perf(json.dumps({"data": [first]}), "932047"))
+        self.assertEqual(fk.parse_csindex_perf(json.dumps({"data": [first, second]}), "932047"), [])
+        del first["indexCode"]
+        self.assertEqual(fk.parse_csindex_perf(json.dumps({"data": [first]}), "932047"), [])
 
     def test_tencent_smartbox_us_suffix(self) -> None:
         raw_nvda = 'v_hint="us~nvda.oq~\\u82f1\\u4f1f\\u8fbe~ywd~GP^us~nvdx.am~2x~*~ETF"'
@@ -1058,8 +1082,8 @@ class TestSanityFiltersAndCacheMerge(unittest.TestCase):
         expected_a = ["2026-11-25", "2026-11-26", "2026-11-27"]
         expected_us = ["2026-11-25", "2026-11-27"]
         for symbol, remote, payload, days in (
-            ("idx_sh000001", "_fetch_tencent_cn", (bars, "fixture"), expected_a),
-            ("idx_SPX", "_fetch_tencent_us_raw", bars, expected_us),
+            ("idx_sh000001", "_fetch_tencent_cn", (bars, "fixture", "qfq"), expected_a),
+            ("idx_SPX", "_fetch_tencent_us_raw", (bars, "unadjusted"), expected_us),
         ):
             with self.subTest(symbol=symbol):
                 spec = specs[symbol]
@@ -1218,15 +1242,15 @@ class TestOfflineEndToEndWorkflow(unittest.TestCase):
                     return _FakeResponse(json.dumps({
                         "code": "200",
                         "data": [
-                            {"tradeDate": "20261125", "open": None, "high": None, "low": None, "close": 680.65, "tradingVol": 67050313.0},
-                            {"tradeDate": "20261126", "open": None, "high": None, "low": None, "close": 679.98, "tradingVol": 54182565.0},
+                            {"tradeDate": "20261125", "indexCode": "932006", "open": None, "high": None, "low": None, "close": 680.65, "tradingVol": 67050313.0},
+                            {"tradeDate": "20261126", "indexCode": "932006", "open": None, "high": None, "low": None, "close": 679.98, "tradingVol": 54182565.0},
                         ],
                     }))
                 return _FakeResponse(json.dumps({
                     "code": "200",
                     "data": [
-                        {"tradeDate": "20261125", "open": 935.25, "high": 935.71, "low": 930.36, "close": 931.36, "tradingVol": 67050313.0},
-                        {"tradeDate": "20261126", "open": 929.73, "high": 934.3, "low": 929.05, "close": 930.45, "tradingVol": 54182565.0},
+                        {"tradeDate": "20261125", "indexCode": "932047", "open": 935.25, "high": 935.71, "low": 930.36, "close": 931.36, "tradingVol": 67050313.0},
+                        {"tradeDate": "20261126", "indexCode": "932047", "open": 929.73, "high": 934.3, "low": 929.05, "close": 930.45, "tradingVol": 54182565.0},
                     ],
                 }))
 

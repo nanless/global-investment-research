@@ -1119,8 +1119,12 @@ def build_global_satellite_causal_state(
     if fundamentals is None:
         fundamentals = load_non_us_fundamentals_offline(repo, include_live_fetch=include_live_fetch)
 
-    core_klines = json.loads((state_dir / "klines/core.json").read_text(encoding="utf-8"))
-    cb_klines = json.loads((state_dir / "klines/etfs_crossborder.json").read_text(encoding="utf-8"))
+    from .news_liquidity_engine import load_equity_model_shard
+
+    core_klines, cb_klines = (
+        load_equity_model_shard(repo, filename, fundamentals.get("as_of_cst"), fundamentals.get("calendar_overrides"))
+        for filename in ("core.json", "etfs_crossborder.json")
+    )
     policy_cal = json.loads((state_dir / "policy_calendar.json").read_text(encoding="utf-8"))
 
     require_nonhistorical_override(as_of_override, policy_cal.get("as_of_cst"))

@@ -147,6 +147,8 @@ def net_economic_pnl(
     *,
     cost_bps: float = 15.0,
     periods_per_year: float = 252.0,
+    mark_to_market_turnover: bool = False,
+    liquidate_at_end: bool = False,
 ) -> dict[str, float]:
     """Compute realistic net-of-cost cumulative return, annualized Sharpe, turnover & max drawdown."""
     if len(positions) != len(period_returns) or not positions:
@@ -158,16 +160,24 @@ def net_economic_pnl(
     equity = 1.0
     peak = 1.0
     max_dd = 0.0
-    for pos, ret in zip(positions, period_returns):
+    for i, (pos, ret) in enumerate(zip(positions, period_returns)):
         turnover = abs(pos - prev_pos)
         total_turnover += turnover
         net_r = pos * ret - turnover * cost_rate
+        if mark_to_market_turnover:
+            gross_equity = 1.0 + net_r
+            prev_pos = pos * (1.0 + ret) / gross_equity if gross_equity > 0.0 else 0.0
+        else:
+            prev_pos = pos
+        if liquidate_at_end and i == len(positions) - 1:
+            exit_turnover = abs(prev_pos)
+            total_turnover += exit_turnover
+            net_r -= exit_turnover * cost_rate * max(0.0, 1.0 + net_r)
         net_rets.append(net_r)
         equity *= max(0.0, 1.0 + net_r)
         peak = max(peak, equity)
         dd = (equity / peak) - 1.0 if peak > 0 else 0.0
         max_dd = min(max_dd, dd)
-        prev_pos = pos
 
     n = len(net_rets)
     mean_r = sum(net_rets) / n

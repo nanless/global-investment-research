@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import re
 from stat import S_IMODE
 from tempfile import TemporaryDirectory
 
@@ -24,6 +25,22 @@ else:
 GOLD = Path("gold/data_snapshot.json")
 GOLD_INPUTS = frozenset({GOLD, Path("gold/market_calendar.json")})
 ACQUISITION_CLOCKS = {"received_at", "retrieved_at", "captured_at", "fetched_at", "generated_at_cst"}
+_PUBLIC_SNAPSHOTS = Path("research/snapshots")
+_MARKET_SHARDS = {"core.json", "etfs_onshore.json", "etfs_offshore.json", "etfs_crossborder.json",
+                  "stocks_a.json", "stocks_hk.json", "stocks_us.json"}
+
+
+def _published_shard_evidence(path):
+    parts = path.parts
+    if len(parts) < 4 or parts[0] != "research":
+        return False
+    if parts[1] == "source-archive":
+        return (len(parts) == 4 and parts[3] == "manifest.json"
+                and re.fullmatch(r"\d{4}-\d{2}-\d{2}_(?:0730|1130|1800)(?:_r[1-9]\d*)?", parts[2]) is not None)
+    if parts[1] != "snapshots" or not re.fullmatch(r"\d{4}-\d{2}-\d{2}-(?:morning|midday|evening)(?:-r[1-9]\d*)?", parts[2]):
+        return False
+    return parts[3:] == ("snapshot.json",) or (
+        len(parts) == 6 and parts[3:5] == ("assets", "klines") and parts[5] in _MARKET_SHARDS)
 
 
 def check_clocks(data, at, relative, market):
@@ -87,7 +104,8 @@ def receipt_name(receipt, raw):
 def read_receipt(path, market):
     raw = path.read_bytes()
     receipt = json.loads(raw)
-    if receipt.get("schema_version") != 1 or path.name != receipt_name(receipt, raw):
+    if (receipt.get("schema_version") != 1 or path.name != receipt_name(receipt, raw)
+            or receipt.get("model_clock") not in (None, "edition_cutoff")):
         raise ValueError(f"{market}模型封存清单的时间、摘要或版本无效")
     return receipt
 
@@ -95,19 +113,21 @@ def read_receipt(path, market):
 def _model_input_path(filename, market):
     relative = Path(filename)
     if (relative.is_absolute() or ".." in relative.parts or relative.as_posix() != filename
-            or (relative not in GOLD_INPUTS and not relative.is_relative_to(freeze.STATE))):
+            or (relative not in GOLD_INPUTS and not relative.is_relative_to(freeze.STATE)
+                and not (market in {"固收与现金", "港股", "美股", "非美卫星"} and _published_shard_evidence(relative)))):
         raise ValueError(f"{market}模型封存路径无效 {filename}")
     return relative
 
 
-def audited_model(root, run, *, expected=None):
+def audited_model(root, run, *, expected=None, allow_published_shards=False):
     root = root.resolve()
     return audited_run(root, run, storage=_storage(root), directory=freeze.STATE,
-                       is_data=lambda path: path in GOLD_INPUTS or path.is_relative_to(freeze.STATE),
-                       expected=expected)
+                       is_data=lambda path: (path in GOLD_INPUTS or path.is_relative_to(freeze.STATE)
+                                             or (allow_published_shards and _published_shard_evidence(path))),
+                       expected=expected, extra_listing=(_PUBLIC_SNAPSHOTS,) if allow_published_shards else ())
 
 
-def _save(root, versions, market, at, inputs):
+def _save(root, versions, market, at, inputs, *, model_clock=None):
     edition, cutoff, files = inputs
     if not files or freeze.instant(cutoff) > at:
         raise ValueError(f"{market}模型期号截点超出封存时刻或缺输入")
@@ -120,44 +140,46 @@ def _save(root, versions, market, at, inputs):
         prior = read_receipt(previous, market)
         if freeze.instant(prior["captured_at"]) > at:
             raise ValueError(f"{market}模型封存时间须递增")
-        if prior["sources"] == refs:
+        if prior["sources"] == refs and prior.get("model_clock") == model_clock:
             if freeze._model_blob_writes(root, blobs):
                 raise ValueError(f"{market}模型封存对象缺失")
             return previous
     receipt = {"schema_version": 1, "edition_id": edition, "as_of_cst": cutoff,
                "captured_at": at.isoformat(), "sources": refs}
+    if model_clock is not None:
+        receipt["model_clock"] = model_clock
     raw = freeze.encoded(receipt)
     path = folder / receipt_name(receipt, raw)
     install_locked(root, [*freeze._model_blob_writes(root, blobs), (path, raw)])
     return path
 
 
-def private_capture(source_root, archive_root, versions, market, gather):
+def private_capture(source_root, archive_root, versions, market, gather, *, model_clock=None):
     private = archive_root.resolve()
     if private.is_relative_to(source_root.resolve()) or any((path / ".git").exists() for path in (private, *private.parents)):
         raise ValueError(f"{market}本机封存目录须在 Git 工作区外")
     if private.exists() and S_IMODE(private.stat().st_mode) & 0o077:
         raise ValueError(f"{market}本机封存目录只应允许当前用户访问")
-    return capture(source_root, versions, market, gather, archive_root=private)
+    return capture(source_root, versions, market, gather, archive_root=private, model_clock=model_clock)
 
 
-def capture(source_root, versions, market, gather, *, archive_root=None):
+def capture(source_root, versions, market, gather, *, archive_root=None, model_clock=None):
     source_root = source_root.resolve()
     root = source_root if archive_root is None else archive_root.resolve()
     if root == source_root:
         with state_write_lock(root):
             at = datetime.now(timezone.utc)
-            return _save(root, versions, market, at, gather(root, at))
+            return _save(root, versions, market, at, gather(root, at), model_clock=model_clock)
     with state_read_lock(source_root):
         at = datetime.now(timezone.utc)
         inputs = gather(source_root, at)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     with state_write_lock(root):
-        return _save(root, versions, market, at, inputs)
+        return _save(root, versions, market, at, inputs, model_clock=model_clock)
 
 
 @contextmanager
-def frozen_view(root, known_at, versions, market, gather):
+def frozen_view(root, known_at, versions, market, gather, *, legacy_gather=None):
     root = root.resolve()
     end = freeze.instant(known_at)
     limit = end.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
@@ -181,10 +203,16 @@ def frozen_view(root, known_at, versions, market, gather):
                     raise FileNotFoundError(f"{market}模型封存对象缺失 {filename}")
                 target = view / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(checked_object_bytes(source))
-        edition, cutoff, files = gather(view, captured)
+                try:
+                    data = checked_object_bytes(source)
+                except (OSError, EOFError, ValueError) as exc:
+                    raise ValueError(f"{market}模型封存对象无法核验 {filename}") from exc
+                target.write_bytes(data)
+        gather_receipt = legacy_gather if legacy_gather is not None and receipt.get("model_clock") is None else gather
+        edition, cutoff, files = gather_receipt(view, captured)
         if set(files) != set(receipt["sources"]) or (edition, cutoff) != (receipt["edition_id"], receipt["as_of_cst"]):
             raise ValueError(f"{market}模型回放文件范围或期号与封存不符")
+        model_cutoff = freeze.instant(cutoff) if receipt.get("model_clock") == "edition_cutoff" else captured
         yield view, {"receipt": path.name, "captured_at": receipt["captured_at"], "edition_cutoff": cutoff,
-                     "model_cutoff_cst": captured.astimezone(freeze.CST).isoformat(),
+                     "model_cutoff_cst": model_cutoff.astimezone(freeze.CST).isoformat(),
                      "source_sha256": receipt["sources"]}

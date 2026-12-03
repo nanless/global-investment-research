@@ -8,7 +8,7 @@ import json
 import math
 import re
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from statistics import NormalDist, fmean
 
@@ -182,6 +182,7 @@ def input_data(root):
         supp["csi_watchlist"] = {
             w["industry"]: w["indicators"] for w in csi_rows
         }
+    supp["captured_at"] = datetime.now(timezone.utc).isoformat()
     return source, supp
 
 

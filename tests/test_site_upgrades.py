@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import build_site  # noqa: E402
 import lint_site  # noqa: E402
+from gir_core.gold_authorization import ENTRY_GATE_IDS  # noqa: E402
 
 
 class TestQdiiQueueCalculator(unittest.TestCase):
@@ -623,8 +624,11 @@ class TestWalletCalculatorAhMatrixAndQdii(unittest.TestCase):
         self.assertIn("新仓严格 0 元", locked_html)
 
         unlocked_html = build_site._render_wallet_calculator(
-            {"new_buy_allowed": True, "tier_code": "Tier 1"},
-            {"markets": {"a_share": {"equity_cap_pct": 55}}},
+            {"new_buy_allowed": True, "tier_code": "Tier 1", "edition_id": "2026-11-30_1130",
+             "as_of_short": "2026-11-30 11:40", "tier1_passed": 4, "tier1_total": 4,
+             "tier1_gates": [{"id": key, "passed": True} for key in ENTRY_GATE_IDS]},
+            {"edition_id": "2026-11-30_1130", "as_of_cst": "2026-11-30T11:45:00+08:00",
+             "markets": {"a_share": {"equity_cap_pct": 55}}},
         )
         m2 = re.search(r'<script id="wallet-calc-data" type="application/json">(.*?)</script>', unlocked_html, re.S)
         self.assertIsNotNone(m2)
@@ -882,6 +886,83 @@ class TestWalletCalculatorAhMatrixAndQdii(unittest.TestCase):
 
 
 class TestGateS7AndBundling(unittest.TestCase):
+    def test_risk_contribution_card_exposes_actual_input_window(self):
+        from scripts.site_builder import render_realtime_eval_panel
+
+        window = {"currency": "CNY", "start_date": "2026-07-14", "end_date": "2026-11-30", "aligned_returns": 90}
+        for compact in (True, False):
+            self.assertIn("2026-07-14 至 2026-11-30，90 个配对收益。",
+                          render_realtime_eval_panel({"allocation_input_window": window}, compact=compact))
+        for invalid in ({"end_date": None}, {"end_date": "2026-06-30"}, {"end_date": "2026-02-30"}, {"aligned_returns": True}):
+            with self.subTest(invalid=invalid):
+                html = render_realtime_eval_panel({"allocation_input_window": {**window, **invalid}})
+                self.assertIn("组合计算窗口与配对收益数待核。", html)
+
+    def test_active_channel_cards_use_current_evidence_instead_of_catalogue_recommendations(self):
+        edition = "2026-12-02_1800"
+        stale = {"id": "qdii_mrf", "name": "跨境基金", "status_tag": "旧首选", "beginner_one_liner": "旧买点",
+                 "today_alert": "旧溢价36.88%", "yield_range": "旧收益率"}
+        report = {"edition_id": edition, "global_all_assets": {"channel_scores_12": {"channels": {
+            "qdii_mrf": {"lamp": "amber", "score": 18, "summary_zh": "本班 0 只基金通过核对。"},
+        }}}}
+        channel_scores = build_site._edition_channel_scores(report, {"edition_id": edition})
+        for compact in (True, False):
+            html = build_site._render_channel_overview_cards([stale], channel_scores=channel_scores, compact=compact)
+            self.assertIn("本班 0 只基金通过核对。", html)
+            for text in ("旧首选", "旧买点", "36.88%", "旧收益率"):
+                self.assertNotIn(text, html)
+        self.assertEqual(build_site._edition_channel_scores(report, {"edition_id": "2026-12-02_1130"}), {})
+
+    def test_qdii_table_keeps_limits_but_drops_unverified_current_price_claims(self):
+        catalogue = {"qdii_channel_comparison": [{"on_exchange_code": "159513",
+                     "verification_note": "收盘参考净值（IOPV）溢价 +13.55%；场外限额覆盖定投。",
+                     "risk_note": "+17.66% 溢价；场内外产品分别核对。"}]}
+        etfs = [{"code": "159513", "updated_at": "2026-12-02",
+                 "premium_note": "12/02 15:00 官收 1.1355 元，对比同刻参考净值（IOPV）1.0000 元"}]
+        view = build_site.fund_observations.channels_view(catalogue, etfs, {}, "2026-12-02", "2026-12-02T18:33:00+08:00")
+        html = build_site._render_qdii_comparison_section(view)
+        self.assertIn("159513 当期同刻折溢价待核", html)
+        self.assertIn("场外限额覆盖定投", html)
+        self.assertIn("场内外产品分别核对", html)
+        self.assertNotIn("13.55%", html)
+        self.assertNotIn("17.66%", html)
+        nested = {"channels": [{"id": "qdii_mrf", **catalogue}]}
+        view = build_site.fund_observations.channels_view(nested, etfs, {}, "2026-12-02", "2026-12-02T18:33:00+08:00")
+        self.assertEqual(len(view["qdii_channel_comparison"]), 1)
+        self.assertNotIn("13.55%", build_site._render_qdii_comparison_section(view))
+        self.assertNotIn("13.55%", build_site._render_qdii_comparison_section(nested))
+
+    def test_site_distinguishes_missing_inputs_from_model_failure(self):
+        from scripts.site_builder import render_realtime_eval_panel
+
+        names = ("ashare", "us", "hk", "global_satellites", "commodities", "fixed_income", "channels_12")
+        report = {"model_status": dict.fromkeys(names, "ready"), "risk_series_input": {"status": "unavailable"},
+                  "fsci_7factor": {"components": {}, "observed_components": 0}}
+        ready = render_realtime_eval_panel(report)
+        self.assertIn('data-model-build-state="ready"', ready)
+        self.assertIn("截点前缺可核日线", ready)
+        report["model_status"]["commodities"] = "unavailable"
+        partial = render_realtime_eval_panel(report, compact=True)
+        self.assertIn('data-model-build-state="partial"', partial)
+        self.assertIn("以下结果待复核：黄金与商品估值。", partial)
+        self.assertIn('data-model-build-state="unavailable"', render_realtime_eval_panel(None))
+
+    def test_build_refuses_source_trees_before_rendering(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "repository"
+            root.mkdir()
+            for name in ("research", "docs", "tests"):
+                (root / name).mkdir()
+            marker = root / "research" / "original.txt"
+            marker.write_text("original", encoding="utf-8")
+            (root / "_site").symlink_to(marker.parent, target_is_directory=True)
+            with patch.object(build_site, "REPO_ROOT", root), patch.object(build_site, "_render_site") as render:
+                for out in (root, root / "docs", root / "tests" / "output", root / "research", root / "_site"):
+                    with self.subTest(out=out), self.assertRaisesRegex(ValueError, "repository sources"):
+                        build_site.build_site(out)
+                render.assert_not_called()
+            self.assertEqual(marker.read_text(encoding="utf-8"), "original")
+
     def test_gate_s7_rejects_ucits_nav_on_the_exchange_ohlc_route(self):
         spec = lint_site.InstrumentSpec("etf_IB01", "IB01", "短期美债", "ucits_etf", "离岸", "USD", "美元", "etfs_offshore", "ucits_ft")
         item = {key: getattr(spec, key) for key in (
@@ -1038,19 +1119,41 @@ class TestGateS7AndBundling(unittest.TestCase):
                 self.assertTrue((out_dir / "assets" / "klines" / "core.json").is_file())
             self.assertGreaterEqual(summary["html_files"], 10)
             live_policy = json.loads((ROOT / "equity/state/policy_calendar.json").read_text(encoding="utf-8"))
+            gold = json.loads((ROOT / "gold/data_snapshot.json").read_text(encoding="utf-8"))
+            equity = json.loads((ROOT / "equity/state/market_state.json").read_text(encoding="utf-8"))
             for market in ("gold", "a-share", "hk-stock", "us-stock"):
                 daily = (out_dir / "daily" / f"{market}-latest.html").read_text(encoding="utf-8")
                 with self.subTest(market=market):
                     self.assertIn(f'data-calendar-edition="{live_policy["edition_id"]}"', daily)
                     rendered_ids = set(re.findall(r'data-event-id="([^"]+)"', daily))
+                    cutoff = build_site._publication_news_cutoff(market, equity, gold)
+                    selected = build_site.point_in_time_events.scheduled_events(live_policy, cutoff)
                     allowed_ids = {
-                        item["event_id"] for item in live_policy["events"]
+                        item["event_id"] for item in selected
                         if market.replace("-", "_") in item["affected_markets"]
                     }
-                    self.assertTrue(rendered_ids)
+                    if allowed_ids:
+                        self.assertTrue(rendered_ids)
                     self.assertLessEqual(rendered_ids, allowed_ids)
             rc = lint_site.main([str(out_dir), "--strict"])
             self.assertEqual(rc, 0)
+
+            overviews = ["index.html", "channels.html", *(
+                f"channels/{cid}.html" for cid in lint_site.REQUIRED_MULTI_ASSET_CHANNELS
+            )]
+            overview_docs = {name: lint_site.parse_html_file(name, out_dir / name, (out_dir / name).read_text(encoding="utf-8"))
+                             for name in overviews}
+            source_channels = json.loads((ROOT / "equity/state/multi_asset_channels.json").read_text(encoding="utf-8"))
+            stale_pitch = next(row["beginner_one_liner"] for row in source_channels["channels"] if row["id"] == "qdii_mrf")
+            source_doc = overview_docs["index.html"]
+            source_doc.raw_text = re.sub(
+                r'(id="channel-card-summary-qdii_mrf">).*?(</p>)',
+                lambda match: match[1] + html.escape(stale_pitch) + match[2], source_doc.raw_text, count=1,
+            )
+            overview_errors = []
+            lint_site._check_channel_overview_summaries(overview_docs, overview_errors)
+            self.assertEqual(len(overview_errors), 1)
+            self.assertIn("#channel-card-summary-qdii_mrf", overview_errors[0])
 
             screener = out_dir / "screener.html"
             etfs = out_dir / "etfs.html"
@@ -1563,11 +1666,33 @@ class TestSixMarketCockpitAndOrthogonalEtfUpgrades(unittest.TestCase):
 
 
 class TestPolicyCalendarSectionAndGates(unittest.TestCase):
+    def test_home_and_market_do_not_reintroduce_late_briefs(self):
+        state = {"as_of_cst": "2026-12-02T18:33:00+08:00", "edition_id": "2026-12-02_1800"}
+        brief = {"id": "late", "headline": "晚到简报", "home_featured": True,
+                 "affected_markets": ["a_share"], "date_cst": "2026-12-02",
+                 "received_at": "2026-12-02T18:33:01+08:00"}
+        policy = {**state, "policy_briefs": [brief], "events": []}
+        with patch.object(build_site, "_pcal_fallback_from_radars", side_effect=AssertionError("revived raw brief")):
+            home = build_site._render_policy_calendar_section(policy, state, False)
+            daily, count = build_site._render_market_news_radar("a-share", policy, state, False)
+        self.assertEqual(count, 0)
+        self.assertIn("未收录符合时点条件", daily)
+        self.assertNotIn("晚到简报", home + daily)
+        parsed_page = lint_site.parse_html_file("index.html", ROOT / "index.html", home)
+        errors = []
+        lint_site._check_published_policy_links({"index.html": parsed_page}, policy, errors, market_state=state)
+        self.assertEqual(errors, [])
+        injected = home.replace('</section>', '<article data-pcal-brief-id="late"></article></section>', 1)
+        contaminated = lint_site.parse_html_file("index.html", ROOT / "index.html", injected)
+        lint_site._check_published_policy_links({"index.html": contaminated}, policy, errors, market_state=state)
+        self.assertTrue(any("unrelated policy briefs" in error for error in errors))
+
     def test_policy_source_links_are_bound_to_the_same_brief_and_displayed_on_both_pages(self):
         original = "https://www.federalreserve.gov/releases/h41/20261127/"
         extra = "https://www.newyorkfed.org/markets/desk-operations/repo?date=2026-11-27&view=results"
-        case = {"policy_briefs": [{
+        case = {"as_of_cst": "2026-11-28T12:00:00+08:00", "policy_briefs": [{
             "id": "fed-funding", "headline": "联储资金水位核验", "home_featured": True, "affected_markets": ["us_stock"],
+            "date_cst": "2026-11-27", "time_cst": "18:00",
             "source_url": original, "source_urls": [extra],
         }]}
         snippets = {
@@ -1710,6 +1835,7 @@ class TestPolicyCalendarSectionAndGates(unittest.TestCase):
                     "region": "CN",
                     "impact_tier": "P0",
                     "authority": "中国央行 / 国家统计局",
+                    "date_cst": "2026-11-27",
                     "timestamp_cst": "2026-11-27 09:30 CST",
                     "headline": "央行单日净投放 2,225 亿元叠加 10 月工企利润同比高增",
                     "plain_takeaway": "短期资金面偏暖、企业盈利环比改善，但红灯防守纪律未改。",
@@ -1721,6 +1847,7 @@ class TestPolicyCalendarSectionAndGates(unittest.TestCase):
                     "region": "US",
                     "impact_tier": "P1",
                     "authority": "美国财政部 / 美联储",
+                    "date_cst": "2026-11-27",
                     "timestamp_cst": "2026-11-27 06:00 CST",
                     "headline": "2,180 亿美元国债集中交割临近，10Y 美债重返 4.91%",
                     "plain_takeaway": "发债抽水推升长债收益率，压制高估值科技股。",
@@ -1732,6 +1859,7 @@ class TestPolicyCalendarSectionAndGates(unittest.TestCase):
                     "region": "GLOBAL",
                     "impact_tier": "P2",
                     "authority": "OPEC+ 秘书处",
+                    "date_cst": "2026-11-27",
                     "timestamp_cst": "2026-11-27 10:00 CST",
                     "headline": "第 42 届部长级会议临近，市场观察增产配额表态",
                     "plain_takeaway": "能源供需节奏牵动全球通胀预期。",
@@ -1817,10 +1945,11 @@ class TestPolicyCalendarSectionAndGates(unittest.TestCase):
         gold_snap = json.loads((ROOT / "gold" / "data_snapshot.json").read_text(encoding="utf-8"))
         eq_state = json.loads((ROOT / "equity" / "state" / "market_state.json").read_text(encoding="utf-8"))
         sample_pcal = self._sample_policy_cal()
+        sample_equity = {**eq_state, "as_of_cst": sample_pcal["as_of_cst"]}
 
         cockpit_live = build_site.build_cockpit_page(
             gold_snap,
-            eq_state,
+            sample_equity,
             {},
             {"a-share": 76, "hk-stock": 75, "us-stock": 80},
             policy_calendar=sample_pcal,
@@ -1953,6 +2082,7 @@ class TestPolicyCalendarSectionAndGates(unittest.TestCase):
             "policy_briefs": [
                 {
                     "id": "b_conj",
+                    "date_cst": "2026-11-27",
                     "region": "CN",
                     "impact_tier": "P1",
                     "authority": "央行",
@@ -2727,7 +2857,8 @@ class TestWave2VisualWidgetsCockpitAndSiteLinters(unittest.TestCase):
         self.assertIn("完整占比待核", rendered())
 
     def test_cockpit_dynamic_gold_gate_count_locked_and_unlocked(self):
-        eq_base = {"markets": {"a_share": {"equity_cap_pct": 40}}, "cross_market_linkages": {}}
+        eq_base = {"edition_id": "2026-11-30_1130", "as_of_cst": "2026-11-30T11:45:00+08:00",
+                   "markets": {"a_share": {"equity_cap_pct": 40}}, "cross_market_linkages": {}}
         gold_locked_2of4 = {
             "tier_code": "Tier 0",
             "new_buy_allowed": False,
@@ -2746,13 +2877,15 @@ class TestWave2VisualWidgetsCockpitAndSiteLinters(unittest.TestCase):
         self.assertNotIn("1/4 关", locked_html)
 
         gold_unlocked_4of4 = {
+            "edition_id": "2026-11-30_1130", "as_of_short": "2026-11-30 11:40",
             "tier_code": "Tier 1",
             "new_buy_allowed": True,
             "tier1_passed": 4,
             "tier1_total": 4,
             "tier_label": "黄灯试仓（允许首笔）",
             "tier1_gates": [
-                {"name": f"第 {i} 关", "passed": True, "reading": "通过"} for i in range(1, 5)
+                {"id": key, "name": f"第 {i} 关", "passed": True, "reading": "通过"}
+                for i, key in enumerate(ENTRY_GATE_IDS, 1)
             ],
         }
         unlocked_html = build_site._render_daily_visual_cockpit("gold", eq_base, gold_unlocked_4of4, "")
@@ -2760,6 +2893,8 @@ class TestWave2VisualWidgetsCockpitAndSiteLinters(unittest.TestCase):
         self.assertIn("按档位上限控制新仓", unlocked_html)
         self.assertNotIn("当前红灯", unlocked_html)
         self.assertNotIn("新仓严格 0%", unlocked_html)
+        future = {**gold_unlocked_4of4, "as_of_short": "2026-11-30 11:46"}
+        self.assertIn("新仓严格 0%", build_site._render_daily_visual_cockpit("gold", eq_base, future, ""))
 
     def test_cockpit_us_6dim_pts_and_single_card_grid(self):
         eq_base = {"markets": {"us_stock": {"equity_cap_pct": 28, "cash_cap_pct": 62, "gold_cap_pct": 10}}, "cross_market_linkages": {}}

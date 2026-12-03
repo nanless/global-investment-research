@@ -1,5 +1,6 @@
 from datetime import date, datetime
 import json
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -7,7 +8,7 @@ from scripts.gir_core.events import cutoff_time, document_visible, policy_news, 
 from scripts.models_v2.hk_state_engine import _classify_hk_news_and_events
 from scripts.models_v2.news_liquidity_engine import classify_single_news_item
 from scripts.models_v2.us_news_liquidity_engine import classify_us_news_item
-from scripts.patch_state_dbs import _append_event_records
+from scripts.patch_state_dbs import _append_event_records, _validate_policy_calendar
 from scripts.review_evidence import _published_policy_brief, _reviewable_policy_briefs
 from scripts.news_candidates import collect_candidates
 from scripts.realtime_monitor import NewsItem, RESEARCH_FEED_SOURCES, parse_rss_xml, poll_all_feeds
@@ -25,7 +26,7 @@ def event(**overrides):
         "headline": "监管机构批准新一批游戏版号",
         "summary": "监管机构官网发布本期获批名单",
         "date_cst": DAY.isoformat(),
-        "source_url": "https://example.com/announcement",
+        "source_url": "https://www.nppa.gov.cn/bsfw/jggs/yxspjg/202612/content.html",
         "source_kind": "authority",
         "status": "confirmed",
         "affected_markets": ["hk_stock"],
@@ -60,6 +61,32 @@ class EventEvidenceTest(unittest.TestCase):
         self.assertEqual({call.args[0][0] for call in fetch.call_args_list}, names)
         self.assertTrue(all(call.kwargs == {"rss_limit": None} for call in fetch.call_args_list))
         self.assertEqual({row["name"] for row in result["sources"]}, names)
+
+    def test_atom_update_only_is_not_a_publication_and_malformed_feed_is_not_an_empty_window(self):
+        versions = (
+            '<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>美联储正式公告</title>'
+            '<id>urn:fed:versioned</id><link href="https://www.federalreserve.gov/newsevents/notice.htm"/>'
+            '<updated>2026-12-02T04:05:00Z</updated><summary>修订后的原文</summary></entry></feed>'
+        ).encode()
+        responses = {"federalreserve.gov": versions, "www.gov.cn": b'{"message":"overloaded","code":503}',
+                     "www.csrc.gov.cn": b'{"data":{"results":[]}}',
+                     "api-one-wscn.awtmt.com": b'{"code":503,"data":{"items":[]}}'}
+        with patch("scripts.realtime_monitor._http_get_bytes", side_effect=lambda url, **kw:
+                   next(raw for host, raw in responses.items() if host in url)):
+            result = collect_candidates(
+                sources={"fed_press", "gov_yaowen", "csrc_json", "wscn_global"}, since=cutoff_time(MORNING),
+                clock=iter((cutoff_time(EVENING), cutoff_time("2026-12-02T18:00:05+08:00"))).__next__,
+            )
+        self.assertEqual({row["name"]: row["state"] for row in result["sources"]}, {
+            "fed_press": "取得线索", "gov_yaowen": "取数失败", "csrc_json": "没有符合时窗的线索", "wscn_global": "取数失败",
+        })
+        row, = result["candidates"]
+        self.assertNotIn("published_at", row)
+        self.assertNotIn("publication_date", row)
+        self.assertEqual(row["time_precision"], "unknown")
+        self.assertEqual(row["source_item_id"], "urn:fed:versioned")
+        self.assertEqual(row["updated_at"], "2026-12-02T04:05:00+00:00")
+        self.assertNotEqual(row["available_for_review_at"], row["updated_at"])
 
     def test_research_feed_archive_and_midnight_date_precision(self):
         entries = "".join(
@@ -121,6 +148,37 @@ class EventEvidenceTest(unittest.TestCase):
         self.assertEqual(scheduled_events(calendar, EVENING), calendar["events"])
         self.assertEqual(scheduled_events({"events": [unversioned]}, EVENING), [])
 
+    def test_late_withdrawal_shadows_matching_legacy_news_and_schedule_at_receipt(self):
+        legacy = {"id": "hk-approval", "headline": "旧游戏许可标题", "date_cst": DAY.isoformat(),
+                  "time_cst": "09:30", "received_at": "2026-12-02T09:20:00+08:00"}
+        schedule = {"event_id": legacy["id"], "date_cst": "2026-12-10", "time_cst": "09:00",
+                    "announced_at": "2026-12-02T09:30:00+08:00"}
+        withdrawal = event(status="withdrawn", published_at="2026-12-02T11:00:00+08:00",
+                           received_at="2026-12-02T11:30:00+08:00")
+        earlier = "2026-12-02T11:29:59.999999+08:00"
+        state = {"as_of_cst": EVENING, "events": [schedule], "policy_briefs": [legacy], "event_records": [withdrawal]}
+        self.assertEqual(policy_news(state, earlier)[0]["headline"], legacy["headline"])
+        legacy_without_receipt = {key: value for key, value in legacy.items() if key != "received_at"}
+        legacy_without_receipt["published_at"] = "2026-12-02T09:30:00+08:00"
+        self.assertEqual(policy_news({"as_of_cst": EVENING, "policy_briefs": [legacy_without_receipt]}, earlier), [])
+        self.assertEqual(scheduled_events(state, earlier), [schedule])
+        self.assertEqual(policy_news(state, MORNING), [])
+        self.assertEqual(scheduled_events(state, MORNING), [])
+        self.assertEqual(policy_news(state, "2026-12-02T09:25:00+08:00"), [])
+
+    def test_live_patch_rejects_evidence_received_after_edition_cutoff(self):
+        path = Path(__file__).resolve().parents[1] / "equity/state/policy_calendar.json"
+        state = json.loads(path.read_text())
+        cutoff = cutoff_time(state["as_of_cst"])
+        after = cutoff.replace(year=cutoff.year + 1).isoformat()
+        state["policy_briefs"][0]["received_at"] = after
+        state["events"][0]["announced_at"] = after
+        errors = _validate_policy_calendar(state, edition_id=state["edition_id"], as_of_date=cutoff.date().isoformat(),
+                                           gold_tier0_active=False, market_as_of_cst=state["as_of_cst"],
+                                           enforce_live_contract=True)
+        self.assertTrue(any("policy_briefs[0]" in error and "evidence is later" in error for error in errors))
+        self.assertTrue(any("events[0]" in error and "evidence is later" in error for error in errors))
+
     def test_visible_event_requires_same_source_check_as_a_news_brief(self):
         raw = json.dumps({"as_of_cst": EVENING, "policy_briefs": [], "event_records": [event()]})
         records = _reviewable_policy_briefs(raw)
@@ -153,9 +211,9 @@ class EventEvidenceTest(unittest.TestCase):
 
     def test_hong_kong_actions_distinguish_facts(self):
         cases = [
-            ("监管机构批准游戏版号，相关游戏获准上线", "HK_CN_GAMING_LICENSE_ADSPEND", 0.75),
-            ("监管机构暂停游戏版号审批，相关游戏暂缓上线", "HK_CN_GAMING_LICENSE_ADSPEND", -0.75),
-            ("监管机构决定不予批准本轮游戏版号", "HK_CN_GAMING_LICENSE_ADSPEND", -0.75),
+            ("监管机构批准游戏版号，相关游戏获准上线", "HK_CN_GAMING_LICENSE_ADSPEND", None),
+            ("监管机构暂停游戏版号审批，相关游戏暂缓上线", "HK_CN_GAMING_LICENSE_ADSPEND", None),
+            ("监管机构决定不予批准本轮游戏版号", "HK_CN_GAMING_LICENSE_ADSPEND", None),
             ("本轮游戏版号尚未获批", "HK_CN_GAMING_LICENSE_ADSPEND", None),
             ("公司确认已执行回购注销", "HK_BUYBACK_CANCELLATION_WAVE", 0.45),
             ("公司否认已执行回购注销", "HK_BUYBACK_CANCELLATION_WAVE", None),
@@ -171,7 +229,7 @@ class EventEvidenceTest(unittest.TestCase):
     def test_only_public_confirmed_release_has_measurable_surprise(self):
         fields = {"unit": "bp", "period": "2026-12"}
         estimate = {**fields, "value": 25, "available_at": "2026-12-02T09:00:00+08:00",
-                    "source_url": "https://example.com/expectation"}
+                    "source_url": "https://www.reuters.com/markets/expectation-fixture/"}
         item = event(actual={**fields, "value": 50}, expectation=estimate)
         visible = policy_news({"event_records": [item]}, MORNING)
         self.assertEqual(visible[0]["surprise"], 25)
@@ -179,6 +237,35 @@ class EventEvidenceTest(unittest.TestCase):
         self.assertIsNone(policy_news({"event_records": [revised]}, MORNING)[0]["surprise"])
         late_actual = {**item, "actual": {**item["actual"], "received_at": EVENING}}
         self.assertIsNone(policy_news({"event_records": [late_actual]}, MORNING)[0]["surprise"])
+        for fields in ({"date_cst": "2026-12-15"}, {"source_url": "http://www.reuters.com/rumor/"},
+                       {"source_url": "https://www.reuters.com/rumor/"}):
+            altered = {**item, "actual": {**item["actual"], **fields}}
+            self.assertIsNone(policy_news({"event_records": [altered]}, MORNING)[0]["surprise"])
+            with self.assertRaisesRegex(ValueError, "公布值或预期值"):
+                _append_event_records({"as_of_cst": EVENING}, [altered])
+        mislabeled = {**item, "source_url": "https://www.reuters.com/markets/expectation-fixture/"}
+        self.assertEqual(policy_news({"event_records": [mislabeled]}, MORNING), [])
+        issuer_label = {**mislabeled, "source_kind": "issuer"}
+        self.assertEqual(policy_news({"event_records": [issuer_label]}, MORNING), [])
+        only_release_link = {**item, "expectation": {**estimate, "source_url": item["source_url"] + "?utm_source=feed"}}
+        empty_period = {**item, "actual": {**item["actual"], "period": ""},
+                        "expectation": {**estimate, "period": ""}}
+        for altered in (only_release_link, empty_period):
+            self.assertIsNone(policy_news({"event_records": [altered]}, MORNING)[0]["surprise"])
+            with self.assertRaisesRegex(ValueError, "公布值或预期值"):
+                _append_event_records({"as_of_cst": EVENING}, [altered])
+
+        unbound_buyback = {"instrument_id": "a-share:600519", "purpose": "capital_reduction",
+                          "repurchased_shares": 100, "cancelled_shares": 100, "document_sha256": "a" * 64}
+        for kind, url in (
+            ("issuer", "https://www.bls.gov/news.release/cpi.nr0.htm"),
+            ("authority", "https://www.bls.gov/news.release/cpi.nr0.htm"),
+            ("exchange", "https://www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-12-02/600000_fixture.pdf"),
+        ):
+            altered = {**item, "source_kind": kind, "source_url": url, "share_repurchase": unbound_buyback}
+            self.assertEqual(policy_news({"event_records": [altered]}, MORNING), [])
+            with self.assertRaisesRegex(ValueError, "回购事实"):
+                _append_event_records({"as_of_cst": EVENING}, [altered])
         visible = policy_news({"event_records": [{**item, "source_kind": "reporter"}]}, MORNING)
         self.assertEqual(visible[0]["status"], "rumor")
         self.assertIsNone(visible[0]["surprise"])
@@ -200,12 +287,13 @@ class EventEvidenceTest(unittest.TestCase):
         item = event(
             headline="美国 CPI 同比公布", summary="", region="US", indicator="us_cpi",
             impact_tier="P1", actual={"value": 2.8, "period": "2026-11", "unit": "pct"},
+            source_url="https://www.bls.gov/news.release/cpi.fixture.htm",
         )
         vals = []
         for expected in (2.5, 3.1):
             estimate = {"value": expected, "unit": "pct", "period": "2026-11",
                         "available_at": "2026-12-02T09:00:00+08:00",
-                        "source_url": "https://example.com/expectation"}
+                        "source_url": "https://www.reuters.com/markets/expectation-fixture/"}
             shocks = classify_us_news_item({**item, "expectation": estimate}, DAY)[0]
             signal = next(row for row in shocks if row["node_id"] == "US_INFLATION_STICKINESS")
             vals.append(signal["intensity"])

@@ -5,7 +5,10 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import ctypes
+import errno
 import fcntl
+from hashlib import sha256
 import json
 import os
 import re
@@ -832,6 +835,7 @@ def main(argv: list[str] | None = None) -> int:
             git_dir = _git_dir(env)
             common = _git_dir(env, common=True)
             with _publish_lock(common):
+                _recover_preview()
                 if _git(env, "symbolic-ref", "--quiet", "--short", "HEAD").strip() != "main":
                     raise RuntimeError("Publication requires branch main.")
                 if any((git_dir / name).exists() for name in ("MERGE_HEAD", "rebase-merge", "rebase-apply")):
@@ -907,28 +911,109 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
 
+def _exchange_preview(incoming: Path, previous: Path) -> bool:
+    """Swap both nonempty directories atomically where the host filesystem supports it."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    source, target = os.fsencode(incoming), os.fsencode(previous)
+    if sys.platform == "darwin" and hasattr(libc, "renamex_np"):
+        rc = libc.renamex_np(source, target, 2)  # RENAME_SWAP
+    elif sys.platform.startswith("linux") and hasattr(libc, "renameat2"):
+        rc = libc.renameat2(-100, source, -100, target, 2)  # AT_FDCWD, RENAME_EXCHANGE
+    else:
+        return False
+    if rc == 0:
+        return True
+    code = ctypes.get_errno()
+    if code in (errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP, errno.EXDEV):
+        return False
+    raise OSError(code, os.strerror(code), str(previous))
+
+
+def _preview_swap() -> Path:
+    return SITE_DIR.parent / f".tmp_gir_preview_{SITE_DIR.name}"
+
+
+def _preview_digest(folder: Path) -> str | None:
+    index = folder / "index.html"
+    if folder.is_symlink() or not folder.is_dir() or index.is_symlink() or not index.is_file() or not index.stat().st_size:
+        return None
+    digest = sha256()
+    for path in sorted(folder.rglob("*")):
+        if path.is_symlink() or not (path.is_file() or path.is_dir()):
+            return None
+        if path.is_file():
+            digest.update(os.fsencode(path.relative_to(folder)) + b"\0")
+            digest.update(sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def _recover_preview() -> None:
+    # The publisher lock serializes recovery with creation of these sibling directories.
+    swap = _preview_swap()
+    if not swap.exists() and not swap.is_symlink():
+        if SITE_DIR.exists() or SITE_DIR.is_symlink():
+            return
+        # Older versions used mkdtemp(). Adopt only an identifiable displaced preview.
+        backups = [tmp for tmp in SITE_DIR.parent.glob(".tmp_site_*")
+                   if re.fullmatch(r"\.tmp_site_[a-z0-9_]{8}", tmp.name)
+                   and tmp.is_dir() and not tmp.is_symlink()
+                   and {child.name for child in tmp.iterdir()} <= {"previous", "incoming"}
+                   and not (tmp / "previous").is_symlink() and (tmp / "previous/index.html").is_file()]
+        if not backups:
+            return
+        if len(backups) != 1:
+            raise RuntimeError("Multiple displaced previews found; preserve them and select the prior version.")
+        backups[0].rename(swap)
+    if swap.is_symlink() or not swap.is_dir() or any(
+        child.is_symlink() or not (
+            (child.name in {"incoming", "previous"} and child.is_dir())
+            or (child.name == "ready.json" and child.is_file())
+        ) for child in swap.iterdir()
+    ):
+        raise RuntimeError(f"Unrecognized preview recovery directory: {swap}")
+    previous, incoming, receipt = swap / "previous", swap / "incoming", swap / "ready.json"
+    expected = None
+    if receipt.is_file():
+        expected = json.loads(receipt.read_bytes()).get("tree_sha256")
+        if not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected):
+            raise RuntimeError(f"Invalid preview recovery receipt: {receipt}")
+    if previous.is_dir():
+        if not SITE_DIR.exists() and not SITE_DIR.is_symlink():
+            if _preview_digest(previous) is None:
+                raise RuntimeError(f"Cannot confirm the displaced preview; preserved {swap}")
+            previous.rename(SITE_DIR)
+        elif expected is None or _preview_digest(SITE_DIR) != expected:
+            raise RuntimeError(f"Cannot confirm the installed preview; preserved {swap}")
+    elif expected is not None:
+        installed = _preview_digest(SITE_DIR)
+        if not SITE_DIR.exists() and not SITE_DIR.is_symlink() and _preview_digest(incoming) == expected:
+            incoming.rename(SITE_DIR)
+        elif installed is None or (installed != expected and _preview_digest(incoming) != expected):
+            raise RuntimeError(f"Cannot identify the installed or staged preview; preserved {swap}")
+    shutil.rmtree(swap)
+
+
 def _install_site(output: Path) -> None:
-    """Copy the validated site locally without losing an existing preview on error."""
-    tmp = Path(tempfile.mkdtemp(prefix=".tmp_site_", dir=SITE_DIR.parent))
-    incoming, previous = tmp / "incoming", tmp / "previous"
-    keep_backup = False
+    """Recover the prior preview before copying or installing another validated site."""
+    _recover_preview()
+    if SITE_DIR.is_symlink() or (SITE_DIR.exists() and not SITE_DIR.is_dir()):
+        raise RuntimeError(f"Preview destination must be a regular directory: {SITE_DIR}")
+    swap = _preview_swap()
+    swap.mkdir(mode=0o700)
+    incoming, previous = swap / "incoming", swap / "previous"
     try:
         shutil.copytree(output, incoming)
+        digest = _preview_digest(incoming)
+        if digest is None:
+            raise RuntimeError("The validated preview has no readable homepage or contains a non-regular file.")
+        _save_json(swap / "ready.json", {"tree_sha256": digest})
         if SITE_DIR.exists():
+            if _exchange_preview(incoming, SITE_DIR):
+                return
             SITE_DIR.rename(previous)
-        try:
-            incoming.rename(SITE_DIR)
-        except OSError as exc:
-            if previous.exists():
-                try:
-                    previous.rename(SITE_DIR)
-                except OSError as restore_error:
-                    keep_backup = True
-                    raise RuntimeError(f"Previous site retained at {previous}: {restore_error}") from exc
-            raise
+        incoming.rename(SITE_DIR)
     finally:
-        if not keep_backup:
-            shutil.rmtree(tmp)
+        _recover_preview()
 
 
 if __name__ == "__main__":

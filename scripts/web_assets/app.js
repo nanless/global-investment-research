@@ -333,6 +333,10 @@
       else document.documentElement.setAttribute("data-view-mode", "pro");
     }
     const anchorTop = window.scrollY + targetEl.getBoundingClientRect().top - getStickyOffset();
+    if (!targetEl.matches('a[href], button, input, select, textarea, [tabindex]')) {
+      targetEl.setAttribute("tabindex", "-1");
+    }
+    targetEl.focus({ preventScroll: true });
     window.scrollTo({ top: Math.max(0, anchorTop), behavior: prefersReducedMotion ? "auto" : "smooth" });
     if (history.replaceState) {
       try {
@@ -348,6 +352,12 @@
   const modalFocusable =
     "input:not([disabled]), button:not([disabled]), a[href], select:not([disabled]), [tabindex='0']";
 
+  function visibleDialogTargets(dialog) {
+    return Array.from(dialog.querySelectorAll(modalFocusable)).filter(function (el) {
+      return el.tabIndex >= 0 && el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible";
+    });
+  }
+
   function showDialog(dialog, preferredFocus) {
     if (!dialog) return;
     if (!document.querySelector('[aria-modal="true"].open')) {
@@ -355,7 +365,7 @@
     }
     dialog.classList.add("open");
     document.body.style.overflow = "hidden";
-    const target = preferredFocus || dialog.querySelector(modalFocusable);
+    const target = preferredFocus || visibleDialogTargets(dialog)[0];
     if (target) target.focus();
   }
 
@@ -583,12 +593,20 @@
           if (window.GIRKline && typeof window.GIRKline.catalogQuoteChange === "function") {
             const move = window.GIRKline.catalogQuoteChange(c);
             chgStr = move.value == null ? "" : move.text;
-          } else if (isFiniteNum(c.change_pct)) {
-            chgStr = (c.change_pct >= 0 ? "+" : "") + c.change_pct.toFixed(2) + "%";
+          } else if (c.bars_count !== 1 && isFiniteNum(c.latest_close) && isFiniteNum(c.prev_close)) {
+            const isRate = /^(rate_|spread_)/.test(idStr);
+            const diff = c.latest_close - c.prev_close;
+            const value = isRate ? diff * (c.unit === "bp" ? 1 : 100) :
+              (c.prev_close > 0 ? diff / c.prev_close * 100 : null);
+            if (isFiniteNum(value)) {
+              const rounded = Number(value.toFixed(2));
+              chgStr = (rounded > 0 ? "+" : "") + rounded.toFixed(2) + (isRate ? " bp" : "%");
+            }
           }
+          const day = c.latest_date ? "行情日 " + c.latest_date : "行情日待核";
           return {
             title: "📈 " + nameStr + (codeStr ? " (" + codeStr + ")" : ""),
-            meta: [kindLbl, c.market || "", chgStr].filter(Boolean).join(" · "),
+            meta: [kindLbl, c.market || "", chgStr, day, c.stale ? "沿用旧缓存" : ""].filter(Boolean).join(" · "),
             href: basePrefix + "charts.html#sym=" + encodeURIComponent(idStr),
             keywords: [idStr, codeStr, nameStr, c.market || "", c.group || "", c.dossier_key || ""].join(" "),
             _idStr: idStr,
@@ -665,7 +683,7 @@
     const jumpActions = rawQ.length >= 2
       ? [
           {
-            title: "在 K 线图表终端查看「" + rawQ + "」→",
+            title: "在 K 线图表终端搜索「" + rawQ + "」→",
             meta: "直达全市场 K 线",
             href: basePrefix + "charts.html#q=" + encodeURIComponent(rawQ),
             keywords: "",
@@ -695,24 +713,33 @@
 
     if (cmdFiltered.length === 0) {
       cmdList.innerHTML = '<div class="cmd-empty">未找到匹配的页面或报告，试试输入「黄金」「A股」「新手」「筛选」</div>';
+      syncCmdActive(true);
       return;
     }
 
     cmdList.innerHTML = cmdFiltered
       .map(function (it, idx) {
         return (
-          '<a class="cmd-item' + (idx === 0 ? " active" : "") + '" role="option" aria-selected="' + (idx === 0 ? "true" : "false") + '" data-cmd-idx="' + idx + '" href="' + escHtml(it.href) + '">' +
+          '<a class="cmd-item" role="option" id="cmd-option-' + idx + '" tabindex="-1" data-cmd-idx="' + idx + '" href="' + escHtml(it.href) + '">' +
           '<span class="cmd-item-title">' + escHtml(it.title) + "</span>" +
           (it.meta ? '<span class="cmd-item-meta">' + escHtml(it.meta) + "</span>" : "") +
           "</a>"
         );
       })
       .join("");
+    syncCmdActive(true);
   }
 
   function syncCmdActive(fromMouse) {
     if (!cmdList) return;
     const els = cmdList.querySelectorAll(".cmd-item");
+    if (cmdInput) {
+      const chosen = els[cmdIndex];
+      const expanded = !!chosen && cmdPalette.classList.contains("open");
+      cmdInput.setAttribute("aria-expanded", String(expanded));
+      if (expanded) cmdInput.setAttribute("aria-activedescendant", chosen.id);
+      else cmdInput.removeAttribute("aria-activedescendant");
+    }
     els.forEach(function (el, idx) {
       const isAct = idx === cmdIndex;
       el.classList.toggle("active", isAct);
@@ -729,11 +756,13 @@
     if (cmdInput) cmdInput.value = "";
     renderCmdList("");
     showDialog(cmdPalette, cmdInput);
+    syncCmdActive(true);
   }
 
   function closeCmdPalette() {
     if (!cmdPalette) return;
     hideDialog(cmdPalette);
+    syncCmdActive(true);
   }
 
   if (cmdOpenBtn) {
@@ -1153,6 +1182,7 @@
     }
     if (prevTrigger) {
       prevTrigger.setAttribute("aria-expanded", "false");
+      prevTrigger.removeAttribute("aria-controls");
     }
     activeTermPop = null;
     activeTermTrigger = null;
@@ -1195,6 +1225,7 @@
     const basePrefix = document.body.getAttribute("data-base-prefix") || "";
     const pop = document.createElement("div");
     pop.className = "term-popover";
+    pop.id = "term-popover";
     pop.setAttribute("role", "dialog");
     pop.setAttribute("aria-label", entry.term);
     pop.innerHTML =
@@ -1206,7 +1237,7 @@
       '<div class="term-pop-avoid">' + escHtml(entry.avoid) + "</div>" +
       '<div class="term-pop-foot"><a href="' + escHtml(basePrefix + "guide.html#term-" + key) + '">在《新手 3 分钟指南》查看全部术语 →</a></div>';
 
-    document.body.appendChild(pop);
+    trigger.after(pop);
     positionTermPopover(pop, trigger);
 
     const closeBtn = pop.querySelector(".term-pop-close");
@@ -1215,11 +1246,16 @@
         closeTermPopover(true);
       });
     }
+    pop.addEventListener("focusout", function (event) {
+      if (event.relatedTarget && !pop.contains(event.relatedTarget)) closeTermPopover(false);
+    });
     trigger.setAttribute("aria-expanded", "true");
+    trigger.setAttribute("aria-controls", pop.id);
     activeTermPop = pop;
     activeTermTrigger = trigger;
     activeTermOpenY = window.scrollY || window.pageYOffset || 0;
     activeTermOpenAt = Date.now();
+    if (closeBtn) closeBtn.focus({ preventScroll: true });
   }
 
   document.addEventListener("click", function (e) {
@@ -1322,7 +1358,7 @@
         e.preventDefault();
         dialog._girStep(e.key === "ArrowDown" ? 1 : -1);
       } else if (e.key === "Tab") {
-        const targets = dialog.querySelectorAll(modalFocusable);
+        const targets = visibleDialogTargets(dialog);
         const first = targets[0];
         const last = targets[targets.length - 1];
         if (!first) return;
@@ -6278,21 +6314,47 @@
     applyViewMode(curMode);
   }
 
-  // 2. Real-Time Risk Cone 5d / 20d Horizon Tabs
-  document.querySelectorAll("[data-rt-cone-tabs]").forEach(function (box) {
-    const tabs = Array.from(box.querySelectorAll("[data-rt-horizon]"));
-    const panes = Array.from(box.querySelectorAll("[data-rt-pane]"));
-    tabs.forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        const h = btn.getAttribute("data-rt-horizon") || "5d";
-        tabs.forEach(function (b) {
-          const act = b === btn;
-          b.classList.toggle("active", act);
-          b.setAttribute("aria-selected", act ? "true" : "false");
+  function setupModelTabs(box, tabAttribute, paneAttribute, idPrefix) {
+    const tabs = Array.from(box.querySelectorAll("[" + tabAttribute + "]"));
+    const panes = Array.from(box.querySelectorAll("[" + paneAttribute + "]"));
+    tabs.forEach(function (tab, index) {
+      const key = tab.getAttribute(tabAttribute);
+      const pane = panes.find(function (el) { return el.getAttribute(paneAttribute) === key; });
+      const active = tab.getAttribute("aria-selected") === "true";
+      tab.id = tab.id || idPrefix + "-tab-" + key;
+      tab.tabIndex = active ? 0 : -1;
+      if (pane) {
+        pane.id = pane.id || idPrefix + "-panel-" + key;
+        pane.tabIndex = 0;
+        pane.setAttribute("aria-labelledby", tab.id);
+        tab.setAttribute("aria-controls", pane.id);
+      }
+      tab.addEventListener("click", function () {
+        tabs.forEach(function (el) {
+          const selected = el === tab;
+          el.classList.toggle("active", selected);
+          el.setAttribute("aria-selected", String(selected));
+          el.tabIndex = selected ? 0 : -1;
         });
-        panes.forEach(function (p) { p.hidden = p.getAttribute("data-rt-pane") !== h; });
+        panes.forEach(function (el) {
+          el.hidden = el !== pane;
+        });
+      });
+      tab.addEventListener("keydown", function (event) {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 :
+          (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        tabs[next].click();
+        tabs[next].focus();
       });
     });
+    return panes;
+  }
+
+  // 2. Real-Time Risk Cone 5d / 20d Horizon Tabs
+  document.querySelectorAll("[data-rt-cone-tabs]").forEach(function (box, index) {
+    setupModelTabs(box, "data-rt-horizon", "data-rt-pane", "risk-horizon-" + index);
   });
 
   // 3. 3-Route Cross-Border Cost & Tax Comparator
@@ -6499,38 +6561,21 @@
 
   // 5. Phase P5: Global All-Asset Multi-Market Tabs, Subtabs & Live Search
   document.querySelectorAll("[data-gaa-tabs]").forEach(function (box) {
-    const topTabs = Array.from(box.querySelectorAll("[data-gaa-tab]"));
-    const topPanes = Array.from(box.querySelectorAll("[data-gaa-pane]"));
-    topTabs.forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        const key = btn.getAttribute("data-gaa-tab") || "us";
-        topTabs.forEach(function (b) {
-          const act = b === btn;
-          b.classList.toggle("active", act);
-          b.setAttribute("aria-selected", act ? "true" : "false");
-        });
-        topPanes.forEach(function (p) {
-          p.hidden = p.getAttribute("data-gaa-pane") !== key;
-        });
-      });
-    });
+    const topPanes = setupModelTabs(box, "data-gaa-tab", "data-gaa-pane", "gaa");
+    function showRequestedModel() {
+      const pane = topPanes.find(function (p) { return window.location.hash === "#" + p.id; });
+      if (!pane) return;
+      const tab = document.getElementById(pane.getAttribute("aria-labelledby"));
+      if (!tab) return;
+      if (pane.hidden) tab.click();
+      pane.focus({ preventScroll: true });
+      pane.scrollIntoView({ block: "start" });
+    }
+    showRequestedModel();
+    window.addEventListener("hashchange", showRequestedModel);
 
-    box.querySelectorAll("[data-gaa-subtabs]").forEach(function (subBox) {
-      const subTabs = Array.from(subBox.querySelectorAll("[data-gaa-subtab]"));
-      const subPanes = Array.from(subBox.querySelectorAll("[data-gaa-subpane]"));
-      subTabs.forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          const key = btn.getAttribute("data-gaa-subtab") || "";
-          subTabs.forEach(function (b) {
-            const act = b === btn;
-            b.classList.toggle("active", act);
-            b.setAttribute("aria-selected", act ? "true" : "false");
-          });
-          subPanes.forEach(function (p) {
-            p.hidden = p.getAttribute("data-gaa-subpane") !== key;
-          });
-        });
-      });
+    box.querySelectorAll("[data-gaa-subtabs]").forEach(function (subBox, index) {
+      setupModelTabs(subBox, "data-gaa-subtab", "data-gaa-subpane", "gaa-market-" + index);
     });
 
     function matchGaaTokens(haystack, query) {

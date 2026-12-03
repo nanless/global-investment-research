@@ -244,13 +244,13 @@ class TestParsersAndPollers(unittest.TestCase):
             <title>ECB Governing Council rate decision</title>
             <summary>Key ECB interest rates held steady.</summary>
             <link href="https://www.ecb.europa.eu/press/pr/date/2026/html/ecb.mp261125.en.html"/>
-            <updated>2026-11-25 09:45:00</updated>
+            <updated>2026-11-25T09:45:00+08:00</updated>
           </entry>
           <entry>
             <title>Published fallback entry</title>
             <summary>Fallback timestamp check</summary>
             <link href="https://www.ecb.europa.eu/press/2"/>
-            <published>2026-11-25 09:15:00</published>
+            <published>2026-11-25T09:15:00+08:00</published>
           </entry>
         </feed>""".encode("utf-8")
 
@@ -260,6 +260,10 @@ class TestParsersAndPollers(unittest.TestCase):
         self.assertEqual(items[0].url, "https://www.ecb.europa.eu/press/pr/date/2026/html/ecb.mp261125.en.html")
         self.assertAlmostEqual(items[0].published_ts, _cst(2026, 11, 25, 9, 45).timestamp(), delta=1.0)
         self.assertAlmostEqual(items[1].published_ts, _cst(2026, 11, 25, 9, 15).timestamp(), delta=1.0)
+        self.assertFalse(items[0].publication_known)
+        self.assertTrue(items[1].publication_known)
+        with self.assertRaisesRegex(ValueError, "publication or revision clocks"):
+            rm.parse_rss_xml(atom_bytes.replace(b"+08:00", b""), "ecb_rss", is_official=True)
 
         for bad_feed in (b"<rss><channel><item><title>broken", b"", b"<html><head/><body/></html>"):
             with self.assertRaisesRegex(ValueError, "RSS/Atom"):
@@ -278,7 +282,7 @@ class TestParsersAndPollers(unittest.TestCase):
         self.assertEqual(len(articles), 1)
         self.assertEqual(articles[0].published_ts, _cst(2026, 11, 20, 11).timestamp())
         self.assertEqual(articles[0].url, "https://www.ecb.europa.eu/article")
-        with self.assertRaisesRegex(ValueError, "no valid publication dates"):
+        with self.assertRaisesRegex(ValueError, "publication or revision clocks"):
             rm.parse_rss_xml(b"<rss><channel><item><title>no date</title></item></channel></rss>", "bad", is_official=False)
 
     def test_feed_distinguishes_html_error_from_valid_empty_rss(self) -> None:
@@ -471,7 +475,9 @@ class TestParsersAndPollers(unittest.TestCase):
         self.assertEqual(gov_items[0].importance_flag, 1)
         self.assertEqual(gov_items[0].url, "https://www.gov.cn/yaowen/liebiao/202611/content_123.htm")
         self.assertEqual(gov_items[1].url, "https://www.gov.cn/zhengce/202611/content_456.htm")
-        self.assertEqual(rm.parse_gov_cn_json(b'{"not": "a list"}', "gov_yaowen", self.now_ts), [])
+        with self.assertRaisesRegex(ValueError, "unexpected format"):
+            rm.parse_gov_cn_json(b'{"not": "a list"}', "gov_yaowen", self.now_ts)
+        self.assertEqual(rm.parse_gov_cn_json(b'[]', "gov_yaowen", self.now_ts), [])
 
         csrc_payload = {
             "data": {
@@ -503,11 +509,12 @@ class TestParsersAndPollers(unittest.TestCase):
         </body></html>
         """.encode("utf-8")
         items = rm.parse_html_anchors(html_doc, "pbc_news", "https://www.pbc.gov.cn", self.now_ts)
-        self.assertEqual(len(items), 3)
+        self.assertEqual(len(items), 4)
         self.assertTrue(all(it.is_official and it.importance_flag == 1 for it in items))
         self.assertEqual(items[0].url, "https://www.pbc.gov.cn/goutongjiaoliu/113456/a.html")
-        self.assertEqual(items[1].url, "https://www.pbc.gov.cn/202611/t20261125.html")
-        self.assertEqual(items[2].url, "https://www.mof.gov.cn/news/tariff.html")
+        self.assertEqual(items[1].url, "https://www.pbc.gov.cn/goutongjiaoliu/113456/a-dup.html")
+        self.assertEqual(items[2].url, "https://www.pbc.gov.cn/202611/t20261125.html")
+        self.assertEqual(items[3].url, "https://www.mof.gov.cn/news/tariff.html")
 
     def test_parse_pubdate_iso8601_and_html_anchors_nearby_date(self) -> None:
         # P1-7: ISO-8601 Z, +09:00, and -04:00 offsets
@@ -838,9 +845,7 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
         self.assertEqual(len(sigs2), 2)
         self.assertTrue(all("em_724" not in s.sources for s in sigs2))
 
-    def test_cross_poll_recent_clusters_immutable_key_and_source_merging(self) -> None:
-        # P0-4: Poll 1 (single source -> k_verify=0.6) + Poll 2 10m later (second source, Jaccard >= 0.35)
-        # must reuse the EXACT same cluster_key and upgrade to 2 sources (k_verify=1.0).
+    def test_cross_poll_cluster_key_does_not_reuse_earlier_evidence(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             store = rm.MonitorStateStore(db_path=Path(td) / "cross_poll.sqlite3")
             try:
@@ -892,12 +897,41 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
                 self.assertEqual(len(sigs2), 1)
                 s2 = sigs2[0]
                 self.assertEqual(s2.cluster_key, s1.cluster_key)
-                self.assertEqual(s2.sources, ["sina_724", "wscn_global"])
-                self.assertEqual(s2.k_verify, 1.0)
-                self.assertFalse(s2.is_rumor_capped)
-                self.assertIn(s2.severity, ("P0", "P1"))
+                self.assertEqual(s2.sources, ["wscn_global"])
+                self.assertEqual(s2.k_verify, 0.6)
+                self.assertTrue(s2.is_rumor_capped)
+                self.assertIn(s2.severity, ("SILENT", "P2"))
             finally:
                 store.close()
+
+    def test_recent_official_does_not_verify_current_rumor_or_syndication(self) -> None:
+        now = self.cn_open_cst
+        ts = now.timestamp() - 120
+        official = rm.NewsItem("fed_press", "美联储宣布降息决定", "官方首条", ts,
+                               "https://www.federalreserve.gov/official", 1, True)
+        rumor = rm.NewsItem("sina_724", "传闻美联储宣布降息决定", "网传美联储宣布降息决定，尚无官方来源", ts + 90,
+                            "https://finance.sina.com.cn/rumor", 1)
+        with tempfile.TemporaryDirectory() as tmp:
+            store = rm.MonitorStateStore(Path(tmp) / "news.sqlite")
+            try:
+                self.assertTrue(rm.classify_and_score([official], {}, self.vols, now_cst=now, state_store=store)[0].is_official)
+                signal, = rm.classify_and_score([rumor], {}, self.vols, now_cst=now, state_store=store)
+                self.assertFalse(signal.is_official)
+                self.assertEqual(signal.k_verify, 0.6)
+                self.assertEqual(signal.source_urls, [rumor.url])
+            finally:
+                store.close()
+        lead = rm.NewsItem("sina_724", official.title, "路透社报道美联储决议", ts, "https://finance.sina.com.cn/share/42")
+        syndicated = rm.NewsItem("wscn_global", lead.title, "另一个摘要", ts + 20, lead.url + "?utm_source=feed")
+        repackaged = rm.NewsItem("wscn_global", lead.title, "来源：Reuters 确认最新消息", ts + 20,
+                                "https://wallstreetcn.com/livenews/42")
+        mislabeled = rm.NewsItem("fed_press", lead.title, "转载被标作官方", ts, lead.url, 1, True)
+        title_wire = [rm.NewsItem(item.source, "路透：" + item.title, body, item.published_ts, item.url)
+                      for item, body in ((lead, "消息稿提到执行区间"), (repackaged, "公开报道列出政策条件"))]
+        for items in ([lead, syndicated], [lead, repackaged], [mislabeled], title_wire):
+            signal, = rm.classify_and_score(items, {}, self.vols, now_cst=now)
+            self.assertFalse(signal.is_official)
+            self.assertEqual(signal.k_verify, 0.6)
 
     def test_single_source_rumor_hard_capped_58_never_p0_or_p1(self) -> None:
         ts = self.cn_open_cst.timestamp() - 120
@@ -1027,6 +1061,7 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
             title="财政部公告第18号正式发布港股通红利税政策并公布互联互通优化细则",
             body="财政部公告第18号正式实施互联互通优化与港股通红利税新政。",
             published_ts=ts,
+            url="https://finance.sina.com.cn/7x24/tax-1",
             importance_flag=1,
             is_official=False,
         )
@@ -1035,6 +1070,7 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
             title="财政部公告第18号正式发布港股通红利税政策及互联互通优化细则落地",
             body="三部门联合公告落地，港股通红利税正式实施下调。",
             published_ts=ts + 15,
+            url="https://wallstreetcn.com/livenews/tax-2",
             importance_flag=1,
             is_official=False,
         )
@@ -1184,6 +1220,7 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
             title="中共中央政治局会议部署更加积极的财政与适度宽松货币政策",
             body="盘后晚间新华社通稿发布重要政策定调。",
             published_ts=ts_closed,
+            url="https://www.gov.cn/yaowen/archive/announcement",
             is_official=True,
         )
         us_official = rm.NewsItem(
@@ -1191,6 +1228,7 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
             title="Federal Reserve FOMC emergency monetary policy announcement",
             body="FOMC updates Fed rate target range outside US cash hours.",
             published_ts=ts_closed,
+            url="https://www.federalreserve.gov/pressreleases/monetary.htm",
             is_official=True,
         )
         flat_quotes = {
@@ -1357,6 +1395,20 @@ class TestMonitorStateStore(unittest.TestCase):
         self.assertEqual(store.pending_news(now_ts + rm.NEWS_MAX_AGE_SEC + 1), [])
         self.assertEqual(store.mark_and_filter_unseen([item], now_ts + rm.NEWS_MAX_AGE_SEC + 1), [])
 
+    def test_reissued_title_and_new_version_of_the_same_announcement(self) -> None:
+        store = self._new_store()
+        now = _cst(2026, 11, 26, 8, 45).timestamp()
+        v1 = rm.NewsItem("pbc_news", "央行公告", "此前版本", now, "https://www.pbc.gov.cn/notices/a")
+        next_day = rm.NewsItem(v1.source, v1.title, "次日公告", now + 86400, "https://www.pbc.gov.cn/notices/b")
+        v2 = rm.NewsItem(v1.source, v1.title, "正文已更正", now, v1.url + "?utm_source=feed", updated_ts=now + 60)
+        stale = rm.NewsItem(v1.source, v1.title, "迟到的旧正文", now, v1.url, updated_ts=now + 30)
+        self.assertEqual(store.mark_and_filter_unseen([v1, v1], now), [v1])
+        self.assertEqual(store.mark_and_filter_unseen([v1, v2], now + 60), [v2])
+        self.assertEqual(store.pending_news(now + 60), [v2])
+        self.assertEqual(store.mark_and_filter_unseen([stale], now + 120), [])
+        self.assertEqual(store.mark_and_filter_unseen([next_day], now + 86400), [next_day])
+        self.assertEqual(store.pending_news(now + 86400), [next_day])
+
     def test_upcoming_calendar_p0_prealert_and_24h_cooldown(self) -> None:
         # P1-9: T-60m proactive pre-alert for exact-time P0 events + 24h cooldown
         events = [
@@ -1403,6 +1455,13 @@ class TestMonitorStateStore(unittest.TestCase):
             },
         ]
         now_dt = _cst(2026, 11, 26, 8, 45)  # 45 min before cn_pmi_11
+        changed = [
+            {**events[0], "status": "withdrawn", "received_at": "2026-11-26T08:05:00+08:00"},
+            {**events[0], "received_at": "2026-11-26T08:46:00+08:00"},
+        ]
+        self.assertEqual(rm.detect_upcoming_calendar_alerts(changed, now_cst=now_dt), [])
+        self.assertFalse(rm.is_in_calendar_p0_window(changed, now_dt))
+        self.assertIsNone(rm.find_next_calendar_event(changed, "CN", now_dt))
         cal_sigs = rm.detect_upcoming_calendar_alerts(events, now_cst=now_dt, lead_minutes=60)
         self.assertEqual(len(cal_sigs), 1)
         sig = cal_sigs[0]
@@ -1958,6 +2017,30 @@ class TestCLIAndOperationalGuarantees(unittest.TestCase):
                 self.assertEqual(rm.main(["--once", "--dry-run", "--state-db", str(db)]), 0)
             self.assertTrue(run.call_args.kwargs["dry_run"])
             self.assertFalse(db.parent.exists())
+
+    def test_digest_export_reads_existing_sqlite_directly_and_keeps_audit_unchanged(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            db_path = Path(td) / "monitor.sqlite3"
+            digest = Path(td) / "digest.json"
+            store = rm.MonitorStateStore(db_path)
+            now = datetime.now(rm.CST)
+            with store._conn:
+                store._conn.execute("""
+                    INSERT INTO signal_audit(created_ts, created_cst, signal_id, cluster_key, severity, score,
+                                             domain_id, region, title, action)
+                    VALUES (?, ?, 'test', 'test', 'P1', 70, 'cn_pboc', 'CN', '官源公告', 'dispatched')
+                """, (now.timestamp(), now.isoformat()))
+            expected = store.export_recent_signals()
+            store.close()
+            before = db_path.read_bytes()
+            with mock.patch.object(rm, "MonitorStateStore", side_effect=AssertionError("SQLite backup is unnecessary")), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(rm.main(["--state-db", str(db_path), "--export-digest", str(digest)]), 0)
+            self.assertEqual((digest.stat().st_mode & 0o777), 0o600)
+            actual = json.loads(digest.read_text(encoding="utf-8"))
+            self.assertEqual(actual["count"], 1)
+            self.assertEqual(actual["signals"], expected)
+            self.assertEqual(db_path.read_bytes(), before)
 
     def test_isolated_data_root_tracks_complete_release_once_and_is_read_only(self) -> None:
         with tempfile.TemporaryDirectory() as td:

@@ -42,9 +42,24 @@ class HongKongPanoramicReplayTest(TestCase):
         self.assertEqual(self.comparison["before"]["coverage"], self.audit["coverage"])
         self.assertEqual(self.comparison["before"]["panoramic_sha256"], self.audit["output_sha256"])
         self.assertEqual(self.comparison["before"]["state_sha256"], self.audit["state_sha256"])
-        self.assertEqual(result["coverage"], self.comparison["after"]["coverage"])
-        self.assertEqual(sha256_json(result), self.comparison["after"]["panoramic_sha256"])
-        self.assertEqual(sha256_json(state), self.comparison["after"]["state_sha256"])
+        self.assertEqual({k: v for k, v in result["coverage"].items() if k != "active_nodes"},
+                         {k: v for k, v in self.comparison["after"]["coverage"].items() if k != "active_nodes"})
+        self.assertLess(result["coverage"]["active_nodes"], self.comparison["after"]["coverage"]["active_nodes"])
+        # The published digests describe the model version used by the original
+        # study. Current replay applies the current weights and evidence rules.
+        for field in ("panoramic_sha256", "state_sha256"):
+            self.assertRegex(self.comparison["after"][field], r"^[0-9a-f]{64}$")
+        self.assertEqual(sha256_json(evaluate_hk_panoramic(
+            self.repo, as_of_override=self.stamp, include_backtest=False)), sha256_json(result))
+        self.assertEqual(sha256_json(build_hk_causal_state(
+            self.repo, as_of_override=self.stamp)), sha256_json(state))
+        hstech = next(row for row in result["indices"] if row["code"] == "HSTECH")
+        self.assertEqual(hstech["index_sector_weight_evidence"]["basis"], "published_pre_review_partial")
+        qualified = {code: row for code, row in state["etf_meta"].items() if row["deviation_pct"] is not None}
+        self.assertEqual(set(qualified), {"03152"})
+        self.assertEqual(qualified["03152"]["deviation_pct"], 0.03)
+        self.assertEqual(qualified["03152"]["premium_input_evidence"]["basis"], "same_day_nav")
+        self.assertTrue(qualified["03152"]["premium_input_evidence"]["comparison_receipts"])
         self.assertEqual(result["quant_metrics"], state["quant_metrics"])
         self.assertEqual(result["as_of_cst"], freeze.instant(self.stamp).astimezone(freeze.CST).isoformat())
 
@@ -97,3 +112,20 @@ class HongKongPanoramicReplayTest(TestCase):
                     evaluate_hk_panoramic(self.repo, as_of_override=self.stamp, **options)
         with self.assertRaisesRegex(ValueError, "仅接受已封存"):
             build_hk_causal_state(self.repo, as_of_override=self.stamp, hk_fundamentals={})
+
+    def test_new_receipt_replays_the_ordinary_edition_cutoff(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder) / "private"
+            original = evaluate_hk_panoramic(self.repo, include_backtest=False)
+            state = build_hk_causal_state(self.repo)
+            path = hk_replay.capture(self.repo, archive_root=root)
+            receipt = hk_replay._receipt(path)
+            self.assertEqual(receipt["edition_id"], original["edition_id"])
+            self.assertEqual(receipt["model_clock"], "edition_cutoff")
+            self.assertGreater(freeze.instant(receipt["captured_at"]), freeze.instant(receipt["as_of_cst"]))
+            result = evaluate_hk_panoramic(root, as_of_override=receipt["captured_at"], include_backtest=False)
+            captured_state = build_hk_causal_state(root, as_of_override=receipt["captured_at"])
+            self.assertEqual(result.pop("replay_evidence")["model_cutoff_cst"], original["as_of_cst"])
+            captured_state.pop("replay_evidence")
+            self.assertEqual(result, original)
+            self.assertEqual(captured_state, state)

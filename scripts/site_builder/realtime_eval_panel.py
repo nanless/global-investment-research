@@ -9,8 +9,10 @@ from zoneinfo import ZoneInfo
 
 if __package__ and "." in __package__:
     from ..equity_research_page import stamp, table
+    from ..quote_sessions import valid_iso_date
 else:
     from equity_research_page import stamp, table
+    from quote_sessions import valid_iso_date
 
 from .ashare_causal_panel import render_ashare_causal_panel
 from .global_all_asset_panel import render_global_all_asset_panel
@@ -50,10 +52,20 @@ def _fmt_pct(val: Any, *, signed: bool = True, digits: int = 2) -> str:
     return fmt.format(val)
 
 
-def _render_cone_rows(cones: dict[str, Any], *, gold_locked: bool) -> str:
+def _render_cone_rows(cones: dict[str, Any], status: dict[str, Any], horizon: str, *, gold_locked: bool) -> str:
     rows: list[str] = []
     for key, (label, code) in _BENCHMARK_LABELS.items():
         item = cones.get(key)
+        lock_note = " · 红灯观察（零新仓）" if (key == "gold_xau" and gold_locked) else ""
+        state = (status.get(key) or {}).get(horizon)
+        if state in {"insufficient_data", "unavailable"}:
+            text = "缺少截点前合格行情，或可用样本不足。" if state == "insufficient_data" else "本期计算未完成，结果待复核。"
+            rows.append(
+                f'<tr data-risk-state="{state}"><td><strong>{_esc(label)}</strong> '
+                f'<span class="code-tag">{_esc(code)}</span>{_esc(lock_note)}</td>'
+                f'<td colspan="5" class="sec-sub">{text}</td></tr>'
+            )
+            continue
         if not isinstance(item, dict):
             continue
         c = item.get("cone_return_pct") or {}
@@ -73,7 +85,6 @@ def _render_cone_rows(cones: dict[str, Any], *, gold_locked: bool) -> str:
             if isinstance(cov80, (int, float)) and isinstance(cov90, (int, float))
             else "待核"
         )
-        lock_note = " · 红灯观察（零新仓）" if (key == "gold_xau" and gold_locked) else ""
         overlay_info = ""
         overlay = item.get("live_overlay")
         if overlay:
@@ -147,7 +158,7 @@ def _render_valuation_inputs(tracks: dict[str, Any]) -> str:
 
 
 def _known_time(value):
-    if not value:
+    if not isinstance(value, str) or not value:
         return "待核"
     if "T" not in value:
         return value
@@ -164,7 +175,7 @@ def _render_card_coverage(family, evidence):
                  "same_day_nav": "同日单位净值", "missing": "待核"}
         return table(
             ("基金", "折溢价依据", "报价或估值日（北京）", "入模折溢价", "一年预期回报扣减", "凭证"),
-            ((_esc(r["code"]), _esc(basis[r["basis"]]), _esc(_known_time(r.get("observation_at"))),
+            ((_esc(r["code"]), _esc(basis.get(r.get("basis"), "依据待核")), _esc(_known_time(r.get("observation_at"))),
               _fmt_pct(r.get("selected_premium_pct")), _fmt_pct(r.get("return_1y_deduction_pct"), signed=False),
               _esc("成对凭证齐" if r.get("comparison_receipts")
                    else "仅收盘凭证齐" if r.get("close_status") == "凭证齐" else "待核"))
@@ -176,8 +187,8 @@ def _render_card_coverage(family, evidence):
         markets = {"cn": "中债国债", "us": "美国国债", "tips": "美国通胀保值国债"}
         entries = []
         for row in rows:
-            series, term = row["series"].split("_", 1)
-            term_label = term[:-1] + ("个月" if term.endswith("M") else "年")
+            series, _, term = str(row.get("series") or "").partition("_")
+            term_label = term[:-1] + ("个月" if term.endswith("M") else "年") if term[:-1].isdigit() else "期限待核"
             base = row.get("archive_base") or {}
             receipt = base.get("received_at")
             timing = "待核"
@@ -186,18 +197,18 @@ def _render_card_coverage(family, evidence):
                 timing = prefix + _known_time(receipt)
             url = base.get("url")
             source = f'<a href="{_esc(url)}">官表</a>' if isinstance(url, str) and url.startswith("https://") else "待核"
-            entries.append((_esc(f"{markets[series]} {term_label}"), _fmt_pct(row["used_yield_pct"], signed=False, digits=4),
-                            _esc(basis[row["basis"]]), _fmt_pct(base.get("yield_pct"), signed=False, digits=4),
+            entries.append((_esc(f'{markets.get(series, "曲线待核")} {term_label}'), _fmt_pct(row.get("used_yield_pct"), signed=False, digits=4),
+                            _esc(basis.get(row.get("basis"), "依据待核")), _fmt_pct(base.get("yield_pct"), signed=False, digits=4),
                             _esc(base.get("observed_on") or "待核"), _esc(timing), source))
-        spread = evidence["derived"]
+        spread = evidence.get("derived") or {}
         return table(("曲线期限", "进入拟合的收益率", "模型取值", "官表基底", "官表观察日", "官表实收到件（北京）", "官表来源"), entries) + (
             '<p>美国 10 年通胀补偿率由模型采用的名义收益率减去实际收益率。'
-            f'本次差值为 {_fmt_pct(spread["used_yield_pct"], signed=False, digits=4)}，单独列示。</p>'
+            f'本次差值为 {_fmt_pct(spread.get("used_yield_pct"), signed=False, digits=4)}，单独列示。</p>'
         )
     if family == "cb_reits" and rows:
         names = {"model_constant": "模型固定值", "source_quote": "行情源原件",
                  "quote_unverified": "原件或收件待核", "index_series": "指数日线分片", "channel_text": "渠道资料",
-                 "missing": "共同指数观察待核"}
+                 "official_terms": "官方条款 · 行情和收件另核", "missing": "共同指数观察待核"}
         providers = {"csindex_perf": "中证指数", "tencent_newfqkline": "腾讯行情"}
         entries = []
         for row in rows:
@@ -211,10 +222,10 @@ def _render_card_coverage(family, evidence):
                                 ("terms_review_date", "条款核查日")):
                 if row.get(field):
                     dates.append(f"{name} {_known_time(row[field])}")
-            description = names[row["basis"]]
+            description = names.get(row.get("basis"), "依据待核")
             if row.get("provider") in providers:
                 description += f' · {providers[row["provider"]]}'
-            value = f'{row["value"]:g} {row["unit"]}' if row["value"] is not None else "待核"
+            value = f'{row["value"]:g} {row.get("unit", "")}' if isinstance(row.get("value"), (int, float)) else "待核"
             entries.append((_esc(f'{row["code"]} {row["field"]}'), _esc(role), _esc(value),
                             _esc(description), _esc("；".join(dates) or "待核"), cite))
         return table(("字段", "用途", "取值", "依据", "时间（北京）", "原址"), entries)
@@ -226,7 +237,7 @@ def _render_card_coverage(family, evidence):
             source = row.get("selected_receipt") or {}
             comparison = row.get("comparison_point") or {}
             receipt = source.get("received_at")
-            selected = basis_labels[row["basis"]]
+            selected = basis_labels.get(row.get("basis"), "依据待核")
             if row.get("series_written_at"):
                 selected += f'，分片生成 {_known_time(row["series_written_at"])}'
             if receipt:
@@ -235,13 +246,14 @@ def _render_card_coverage(family, evidence):
                     selected += "，截点前待核"
             compared = "同日归档待核"
             if comparison:
-                compared = ("同日同值 " if comparison["same_value"] else "同日值不同 ") + _known_time(comparison.get("received_at"))
+                agreement = {True: "同日同值", False: "同日值不同"}.get(comparison.get("same_value"), "同值待核")
+                compared = agreement + " " + _known_time(comparison.get("received_at"))
                 if not comparison.get("known_by_cutoff"):
                     compared += "，截点前待核"
             url = source.get("source") or comparison.get("source")
             cite = f'<a href="{_esc(url)}">来源</a>' if isinstance(url, str) and url.startswith("https://") else ""
-            value = f'{row["value"]:g} {row["unit"]}' if row["value"] is not None else "待核"
-            entries.append((_esc(row["name"]), _esc(identities[row["instrument_basis"]]), _esc(value),
+            value = f'{row["value"]:g} {row.get("unit", "")}' if isinstance(row.get("value"), (int, float)) else "待核"
+            entries.append((_esc(row["name"]), _esc(identities.get(row.get("instrument_basis"), "口径待核")), _esc(value),
                             _esc(row.get("observed_on") or "待核"), _esc(selected), _esc(compared), cite))
         return table(("基准", "价格口径", "模型末档", "观察日", "所选来源（北京）", "归档对照（北京）", "原址"), entries)
     return ""
@@ -325,17 +337,62 @@ def render_realtime_eval_panel(
     compact: bool = False,
     accuracy_href: str = "equity-accuracy.html#realtime-eval",
 ) -> str:
-    """Render the live strictly-causal Risk Cones + 7-Factor FSCI + Risk-Parity panel."""
+    """Render the edition's risk estimates and disclose any missing model output."""
     if not isinstance(eval_report, dict):
-        return ""
+        anchor = "sec-realtime-eval" if compact else "realtime-eval"
+        return (
+            f'<section id="{anchor}" class="callout" data-model-build-state="unavailable">'
+            '<h2>本期模型未生成</h2><p>本期风险区间、相对估值和渠道评分均待复核。已登记的历史研究仍可查阅。</p>'
+            '<span id="global-all-asset-panel"></span><span id="ashare-causal-panel"></span>'
+            '<span id="commodity-model"></span></section>'
+        )
+    labels = {
+        "ashare": "A 股因果估值", "us": "美股因果估值", "hk": "港股因果估值",
+        "global_satellites": "非美市场估值", "commodities": "黄金与商品估值",
+        "fixed_income": "固收与现金估值", "channels_12": "个人渠道评分",
+    }
+    status = eval_report.get("model_status")
+    missing = [label for key, label in labels.items() if not isinstance(status, dict) or status.get(key) != "ready"]
     cones_5d = eval_report.get("risk_cones_5d") or {}
     cones_20d = eval_report.get("risk_cones_20d") or {}
     fsci = eval_report.get("fsci_7factor") or {}
     rp = eval_report.get("risk_parity_equity_gold_sleeve") or {}
     gold_locked = bool(eval_report.get("gold_locked"))
-    if not cones_5d and not fsci:
-        return ""
-
+    price_input = eval_report.get("risk_series_input") or {}
+    input_status = price_input.get("status")
+    risk_status = eval_report.get("risk_status") or {}
+    for key, (name, _) in _BENCHMARK_LABELS.items():
+        states = risk_status.get(key) or {}
+        for horizon, duration in (("5d", "5 日"), ("20d", "20 日")):
+            if states.get(horizon) == "unavailable":
+                missing.append(f"{name} {duration}风险区间")
+    if not risk_status and not cones_5d and not cones_20d and input_status != "unavailable":
+        missing.append("风险区间")
+    if not fsci:
+        missing.append("跨市场压力指数")
+    if missing:
+        display_status = (
+            '<aside class="callout" data-model-build-state="partial" aria-label="本期模型缺口">'
+            f'<strong>本期部分模型未生成</strong><p>以下结果待复核：{_esc("、".join(missing))}。'
+            '已生成的结果和已登记的历史研究仍可分别查看。</p></aside>'
+        )
+    else:
+        display_status = '<span hidden data-model-build-state="ready"></span>'
+    cutoff = str(eval_report.get("snapshot_cutoff_cst") or "").replace("T", " ").removesuffix("+08:00")
+    edition = str(eval_report.get("edition_id") or "")
+    dated_input = _esc(f"输入截点：北京时间 {cutoff} · 期号 {edition}" if cutoff and edition else "输入截点待核")
+    price_edition = price_input.get("edition")
+    price_receipt = _known_time(price_input.get("known_at"))
+    if input_status == "unavailable":
+        price_note = "截点前缺可核日线，本期价格风险区间、股债相关性及组合共同收益各项按证据列示。"
+    elif input_status in {"frozen_input", "published_archive"}:
+        label = "已封存行情" if input_status == "frozen_input" else "已发布行情档案"
+        price_note = f"价格模型采用截点前可用的{label}，行情期号 {price_edition or '待核'}，可核时点（北京）{price_receipt}。"
+    elif input_status == "current_file":
+        price_note = f"价格模型采用当前行情分片，行情期号 {price_edition or '待核'}，可核时点（北京）{price_receipt}。"
+    else:
+        price_note = "所用价格序列的封存与收件时点待核。"
+    stress_time = _known_time(eval_report.get("stress_gold_snapshot_at"))
     fsci_score = fsci.get("fsci_score_0_100")
     fsci_score_txt = f"{fsci_score:.1f} / 100" if isinstance(fsci_score, (int, float)) else "待核"
     regime_txt, regime_cls = _FSCI_REGIME_LABELS.get(
@@ -388,18 +445,18 @@ def render_realtime_eval_panel(
             f'<span class="sec-sub">{_esc(rc_txt)}</span></div>'
         )
 
-    rows_5d = _render_cone_rows(cones_5d, gold_locked=gold_locked)
-    rows_20d = _render_cone_rows(cones_20d, gold_locked=gold_locked)
+    rows_5d = _render_cone_rows(cones_5d, risk_status, "5d", gold_locked=gold_locked)
+    rows_20d = _render_cone_rows(cones_20d, risk_status, "20d", gold_locked=gold_locked)
 
     heading = (
         '<div class="sec-head" id="sec-realtime-eval">'
-        '<div><h2>📊 实时波动风险锥与跨资产相关性体检（严格时点样本外评估）</h2>'
+        '<div><h2>📊 本期价格风险区间与跨资产相关性</h2>'
         '<span class="sec-sub">风险区间采用日线开高低收数据。对照基准采用过去 20 期波动率，以相同七个分位数比较误差。</span></div>'
         f'<a class="btn btn-sm" href="{_esc(accuracy_href)}">查看完整 5 日 / 20 日评估明细 →</a>'
         "</div>"
         if compact
         else '<div class="sec-head" id="realtime-eval">'
-        '<div><h2>📊 双引擎实时风险锥、跨资产压力指数与收缩风险平价</h2>'
+        '<div><h2>📊 本期价格风险区间、跨资产压力与等风险贡献</h2>'
         '<span class="sec-sub">基础模型用已到期的日线收益校准区间。表内成绩属于纯价格模型，正数表示七分位平均损失小于基准。</span></div>'
         "</div>"
     )
@@ -415,6 +472,7 @@ def render_realtime_eval_panel(
         "</tr></thead>"
     )
 
+    rows_5d_body = rows_5d or '<tr><td colspan="6" class="sec-sub">本期暂缺 5 日风险区间。</td></tr>'
     rows_20d_body = rows_20d or '<tr><td colspan="6" class="sec-sub">20 日波段样本积累中，暂未生成覆盖统计。</td></tr>'
     tables_html = (
         '<div class="rt-cone-tabs" data-rt-cone-tabs="1">'
@@ -423,7 +481,7 @@ def render_realtime_eval_panel(
         '<button type="button" role="tab" aria-selected="false" class="filter-pill" data-rt-horizon="20d">20 个交易日波段风险锥</button>'
         "</div>"
         '<div class="table-wrap" role="tabpanel" data-rt-pane="5d">'
-        f'<table class="data-table">{table_head}<tbody>{rows_5d}</tbody></table>'
+        f'<table class="data-table">{table_head}<tbody>{rows_5d_body}</tbody></table>'
         "</div>"
         '<div class="table-wrap" role="tabpanel" data-rt-pane="20d" hidden>'
         f'<table class="data-table">{table_head}<tbody>{rows_20d_body}</tbody></table>'
@@ -476,33 +534,42 @@ def render_realtime_eval_panel(
         compact=compact,
         detail_href="equity-accuracy.html#global-all-asset-panel",
     )
+    global_all_html = global_all_html or '<div id="global-all-asset-panel"><span id="commodity-model"></span>本期跨资产估值未生成。</div>'
+    causal_html = causal_html or '<div id="ashare-causal-panel">本期 A 股估值未生成。</div>'
+    allocation_window = eval_report.get("allocation_input_window") or {}
+    allocation_description = (
+        "人民币共同计价，先对齐各资产及汇率的共同日期，再计算收益。"
+        if allocation_window.get("currency") == "CNY" else "共用计价信息待核。"
+    )
+    start = valid_iso_date(allocation_window.get("start_date"))
+    end = valid_iso_date(allocation_window.get("end_date"))
+    aligned = allocation_window.get("aligned_returns")
+    allocation_sample = (
+        f"{start} 至 {end}，{aligned} 个配对收益。"
+        if start and end and start < end and type(aligned) is int and aligned > 0 else "组合计算窗口与配对收益数待核。"
+    )
     # Only hide in beginner mode on compact homepage (NEVER hide dedicated equity-accuracy.html! fixes H4)
     pro_attr = ' data-pro-section="1"' if compact else ""
-    gaa_counts = ((eval_report.get("global_all_assets") or {}).get("universe_counts")) or {}
-    t_idx = int(gaa_counts.get("equity_and_global_indices") or 35)
-    t_etf = int(gaa_counts.get("unique_etfs_evaluated") or 181)
-    t_stk = int(gaa_counts.get("core_stocks_total") or 231)
-    t_cmd = int(gaa_counts.get("commodity_benchmarks") or 17)
-    t_ch = int(gaa_counts.get("personal_channels_12") or 12)
     beginner_teaser = (
         '<div class="causal-beginner-teaser" data-beginner-only="1">'
-        '<strong>🌐 专业数据提示：</strong>当前为「新手 3 分钟视图」，实时波动风险锥与全球全资产因果估值总控台已为您自动折叠；'
-        f'<a href="{_esc(accuracy_href)}">点此查看全球 {t_idx} 指数 · {t_etf} ETF · {t_stk} 龙头 · {t_cmd} 大宗与 {t_ch} 渠道实时评估 →</a>'
+        '<strong>各资产模型</strong> '
+        f'<a href="{_esc(accuracy_href)}">查看本期风险区间、估值与历史准确度 →</a>'
         "</div>"
         if compact
         else ""
     )
 
     return (
-        f"{beginner_teaser}"
-        f'<section class="rt-eval-section"{pro_attr} aria-label="实时风险锥与跨资产相关性评估">'
-        f"{heading}"
+        f"{display_status}{beginner_teaser}"
+        f'<section class="rt-eval-section"{pro_attr} aria-label="本期风险区间与跨资产相关性">'
+        f'{heading}<p class="sec-sub">{dated_input}。盘中报价与交易日口径见行情页。</p>'
+        f'<p class="sec-sub" data-risk-input-state="{_esc(input_status or "unknown")}">{_esc(price_note)}</p>'
         '<div class="rt-kpi-grid">'
         '<div class="rt-kpi-card">'
         '<div class="rt-kpi-top"><span>跨市场压力指数（FSCI）</span>'
         f'<span class="status-chip {regime_cls}">{_esc(regime_txt)}</span></div>'
         f'<div class="rt-kpi-val">{_esc(fsci_score_txt)}</div>'
-        f'<div class="sec-sub">实际取得 {int(fsci.get("observed_components", len(fsci.get("components") or {})))} / 7 项。至少 4 项可用才计分，按已取得的指标等权。{_esc(missing_text)}</div>'
+        f'<div class="sec-sub">实际取得 {int(fsci.get("observed_components", len(fsci.get("components") or {})))} / 7 项。至少 4 项可用才计分，按已取得的指标等权。{_esc(missing_text)}黄金快照输入时点（北京）{_esc(stress_time)}。</div>'
         "</div>"
         '<div class="rt-kpi-card">'
         '<div class="rt-kpi-top"><span>美股与十年美债收益率反向变动</span>'
@@ -513,7 +580,8 @@ def render_realtime_eval_panel(
         "</div>"
         '<div class="rt-kpi-card">'
         '<div class="rt-kpi-top"><span>等风险贡献基线（收缩协方差）</span>'
-        f'<span class="sec-sub">{_esc(rp_vol_txt)}</span></div>'
+        f'<span class="sec-sub">{_esc(allocation_description)} {_esc(rp_vol_txt)}</span></div>'
+        f'<div class="sec-sub">{_esc(allocation_sample)}</div>'
         f'<div class="rt-rp-grid">{"".join(rp_pills)}</div>'
         "</div>"
         "</div>"

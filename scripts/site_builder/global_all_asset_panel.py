@@ -630,6 +630,24 @@ def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
         return '<p class="sec-sub">黄金与大宗商品数据暂未就绪。</p>'
     bms = cm.get("benchmarks") or []
     etfs = cm.get("etfs") or []
+    backtest = cm.get("causal_backtest") or {}
+    checks = []
+    if cm.get("backtest_model_basis") == "five_factor_ridge_price_proxy":
+        for key, name in (("horizon_5d", "5 期"), ("horizon_20d", "20 期")):
+            report = backtest.get(key) or {}
+            targets = report.get("targets") or []
+            if targets:
+                friction_cases = sum(target.get("economic_basis") == "next_observation_close_scenario" for target in targets)
+                checks.append(f"{name}回验 {len(targets)} 个价格基准，其中 {friction_cases} 个现货基准可做含假设成本的情景演算")
+    live_model = (
+        "下表区间由本期因子调整的价格模型产生。"
+        if cm.get("live_interval_model_basis") == "factor_graph_adjusted_price_interval" else "本期价格区间的模型版本待核。"
+    )
+    historical_model = (
+        "历史回验使用五类因子的岭回归价格代理，与价格不变基准比较。" + "。".join(checks) +
+        "。期货缺少逐合约和换月交易账本，按价格误差报告。"
+        if checks else "本期计算未给出可展示的历史回验样本。"
+    )
     layer1 = cm.get("layer1_gold_valuation_and_policy") or {}
     pol = layer1.get("execution_policy") or {}
     pol_banner = (
@@ -658,12 +676,15 @@ def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
     for b in bms:
         val = b.get("valuation") or {}
         cones = b.get("cones") or {}
+        quote = b.get("selected_price_input") or {}
+        day = quote.get("observed_on") or b.get("as_of") or "观察日待核"
+        basis = {"core": "核心日线分片", "archive": "截点内行情归档"}.get(quote.get("basis"), "取值来源待核")
         roll = b.get("shfe_roll_yield_ann_pct")
         roll_txt = _fmt_signed(roll, "%", 1) if isinstance(roll, (int, float)) else "—"
         bm_rows.append(
             "<tr>"
             f'<td><strong>{_esc(b.get("name_zh"))}</strong> <span class="sec-sub">{_esc(b.get("symbol"))} · {_esc(b.get("unit"))}</span></td>'
-            f'<td class="num-cell">{_fmt_num(b.get("last_close"))}</td>'
+            f'<td class="num-cell">{_fmt_num(b.get("last_close"))}<div class="sec-sub">{_esc(day)} · {_esc(basis)}</div></td>'
             f'<td class="num-cell">{_esc(roll_txt)}</td>'
             f'<td class="num-cell {_val_cls(val.get("base_mispricing_pct"))}">{_fmt_signed(val.get("base_mispricing_pct"))}</td>'
             f'<td class="num-cell {_val_cls(val.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(val.get("adjusted_mispricing_pct"))}</strong></td>'
@@ -702,9 +723,11 @@ def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
     n_non_gold_cmd = len(etfs) - n_gold_etf
     return (
         f"{pol_banner}{pmi_note}"
-        f'<h4 class="gaa-subhead">一、{len(bms)} 大全球黄金、贵金属与大宗商品基准（520 日连续存档预测）</h4>'
+        f'<h4 class="gaa-subhead">一、本期 {len(bms)} 个黄金、贵金属与大宗商品价格基准</h4>'
+        f'<p class="sec-sub">{_esc(live_model)} {_esc(historical_model)} '
+        '<a href="non-equity-research.html#commodities">查看原始报价、历史研究与回验记录 →</a></p>'
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>商品基准</th><th>最新价</th><th>展期年化</th><th>基础估值</th><th>修正估值</th><th>5日80%区间</th><th>20日80%区间</th><th>合规与状态</th><th>核心驱动</th></tr></thead>"
+        "<thead><tr><th>商品基准</th><th>模型采用价格</th><th>展期年化</th><th>基础估值</th><th>修正估值</th><th>5日80%价格区间</th><th>20日80%价格区间</th><th>合规与状态</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(bm_rows)}</tbody></table></div>"
         f'<h4 class="gaa-subhead">二、{len(etfs)} 只黄金与大宗商品 ETF（{n_gold_etf} 只黄金红灯锁 + {n_non_gold_cmd} 只商品期货溢价/展期）</h4>'
         '<div class="table-wrap"><table class="data-table">'
@@ -819,8 +842,8 @@ def render_global_all_asset_panel(
     header_html = (
         '<div class="sec-head" id="global-all-asset-panel">'
         "<div>"
-        "<h3>🌐 全球全资产专属因果估值与实时预测总控台（美 / 港 / A / 非美卫星 / 黄金大宗 / 国债与 12 大渠道）</h3>"
-        f'<span class="sec-sub">全覆盖 {n_idx} 股市指数 · {n_sec} 行业 · {n_etf} 只 ETF · {n_stk} 只核心股 · {n_cmd} 大宗基准 · {n_ch} 大个人合规渠道 · 共 {n_nodes} 个分资产专属因果节点（估值偏离仅衡量相对贵贱，总仓位上限以大盘红绿灯为准）</span>'
+        "<h3>🌐 本期分资产因果估值与渠道评分</h3>"
+        f'<span class="sec-sub">本期模型目录 {n_idx} 股市指数 · {n_sec} 行业 · {n_etf} 只 ETF · {n_stk} 只核心股 · {n_cmd} 大宗基准 · {n_ch} 大个人合规渠道 · 共 {n_nodes} 个分资产专属因果节点（估值偏离仅衡量相对贵贱，总仓位上限以大盘红绿灯为准）</span>'
         "</div>"
         "</div>"
         f'<div class="gaa-audit-strip">{gold_badge}'
@@ -858,12 +881,12 @@ def render_global_all_asset_panel(
         f'<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-tab="satellites">非美全球卫星（{n_gs_idx_lbl} 指数 / {n_gs_etf_lbl} ETF）</button>'
         f'<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-tab="commodities">黄金与全球大宗（{n_cm_bm_lbl} 基准 / {n_cm_etf_lbl} ETF）</button>'
         f'<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-tab="rates">中美主权债与 {n_fi_etf_lbl} 只固收 ETF</button>'
-        f'<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-tab="channels12">{n_ch} 大个人合规渠道实时评分</button>'
+        f'<button type="button" class="filter-pill" role="tab" aria-selected="false" data-gaa-tab="channels12">{n_ch} 大个人合规渠道本期评分</button>'
         "</div>"
         f'<div role="tabpanel" data-gaa-pane="us">{us_pane}</div>'
         f'<div role="tabpanel" data-gaa-pane="hk" hidden>{hk_pane}</div>'
         f'<div role="tabpanel" data-gaa-pane="satellites" hidden>{sat_pane}</div>'
-        f'<div role="tabpanel" data-gaa-pane="commodities" hidden>{cmd_pane}</div>'
+        f'<div role="tabpanel" id="commodity-model" data-gaa-pane="commodities" tabindex="-1" hidden>{cmd_pane}</div>'
         f'<div role="tabpanel" data-gaa-pane="rates" hidden>{rates_pane}</div>'
         f'<div role="tabpanel" data-gaa-pane="channels12" hidden>{ch_pane}</div>'
         "</div>"
@@ -1068,32 +1091,39 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
 
 
 def render_channels_live_score_section(realtime_eval: dict[str, Any] | None) -> str:
-    """Render live 0-100 dynamic scoring matrix for channels.html."""
+    """Render the edition's 0–100 scoring matrix for channels.html."""
     if not isinstance(realtime_eval, dict):
         return ""
     ch12 = (realtime_eval.get("global_all_assets") or {}).get("channel_scores_12")
     table_html = _render_channels_12_strip(ch12, compact=False)
     if not table_html:
         return ""
+    cutoff = str(realtime_eval.get("snapshot_cutoff_cst") or "").replace("T", " ").removesuffix("+08:00")
+    time_label = f"输入截点为北京时间 {cutoff}。" if cutoff else "输入截点待核。"
     return (
         '<section class="gaa-panel" id="sec-channels-live-scores">'
         '<div class="sec-head">'
-        "<h2>12 大个人合规渠道实时动态评分（0–100 分）</h2>"
-        '<span class="sec-sub">随中美利率、跨境溢价、信用利差与黄金红灯锁每日同步更新</span>'
+        "<h2>12 大个人合规渠道本期评分（0–100 分）</h2>"
+        f'<span class="sec-sub">{_esc(time_label)}各项的观察时点和产品证据分别核对。</span>'
         "</div>"
         f"{table_html}"
         "</section>"
     )
 
 
+def channel_summary_zh(row: dict[str, Any]) -> str:
+    return _clean_text(row.get("summary_zh")) or "本期产品条件和可用证据待核。"
+
+
 def render_channel_live_score_banner(cid: str, realtime_eval: dict[str, Any] | None) -> str:
     """Render per-channel live causal score & compliance breakdown banner on channels/<id>.html."""
-    if not isinstance(realtime_eval, dict):
-        return ""
-    ch_map = ((realtime_eval.get("global_all_assets") or {}).get("channel_scores_12") or {}).get("channels") or {}
+    report = realtime_eval if isinstance(realtime_eval, dict) else {}
+    ch_map = ((report.get("global_all_assets") or {}).get("channel_scores_12") or {}).get("channels") or {}
     row = ch_map.get(cid)
+    summary_id = f"channel-model-summary-{_esc(cid)}"
     if not isinstance(row, dict):
-        return ""
+        return ('<aside class="causal-legend ch-live-banner"><strong>本期渠道评估未生成</strong>'
+                f'<p id="{summary_id}">{_esc(channel_summary_zh({}))}</p></aside>')
     sc = row.get("score")
     lamp = str(row.get("lamp") or "blue")
     lamp_zh = {"green": "绿灯首选", "blue": "蓝灯均衡", "amber": "黄灯谨慎", "red": "红灯警戒"}.get(lamp, "观察")
@@ -1106,14 +1136,15 @@ def render_channel_live_score_banner(cid: str, realtime_eval: dict[str, Any] | N
     alert_html = f'<div class="causal-caveat">红线提示：{_esc(alert_str)}</div>' if alert_str else ""
     badge = _clean_text(row.get("compliance_badge") or "")
     badge_html = f' <span class="status-chip chip-neutral">{_esc(badge)}</span>' if badge else ""
+    cutoff = str(realtime_eval.get("snapshot_cutoff_cst") or "").replace("T", " ").removesuffix("+08:00")
     return (
         '<div class="causal-legend ch-live-banner">'
         '<div class="ch-live-head">'
-        f"<strong>实时量化动态评估：{_esc(sc_txt)}</strong> "
+        f"<strong>本期模型评分：{_esc(sc_txt)}</strong> "
         f"{_status_chip(lamp_zh, lamp=lamp)}{badge_html}"
-        '<span class="sec-sub">（按最新中美利率、溢价与利差动态测算，与上方制度定位互补）</span>'
+        f'<span class="sec-sub">{_esc("输入截点（北京）" + cutoff if cutoff else "输入截点待核")}</span>'
         "</div>"
-        f'<div class="ch-live-summary">{_esc(row.get("summary_zh") or "")}</div>'
+        f'<div class="ch-live-summary" id="{summary_id}">{_esc(channel_summary_zh(row))}</div>'
         f'<div class="ch-live-drivers">主导因子：{drivers_html}</div>'
         f"{alert_html}"
         "</div>"

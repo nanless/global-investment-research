@@ -710,6 +710,9 @@ def trial_panel(data, registrations, cutoff):
         f"已到期并可评分 {data['scored']} 条，因行情或口径问题排除 {data['excluded']} 条，待结算 {pending} 条。"
         "一条登记对应一个标的、一个目标和一个期限。计分时先平均同日各标的的结果，再对各个日期等权平均。</p>"
     )
+    scored_origins = max((g["distinct_scored_origins"] for g in data["groups"]), default=0)
+    if scored_origins:
+        content += f"<p>各组最多有 {scored_origins} 个已评分起始日。同一交易日的多只标的共享市场行情，各条记录不能分别计作独立样本。</p>"
     if any(g["market"] == "us-stock" for g in data["groups"]):
         content += (
             "<p>美股常规开盘前登记使用纽约当地 09:30 口径。严格口径须早于下一交易日前一晚 20:00，"
@@ -730,6 +733,8 @@ def trial_panel(data, registrations, cutoff):
         content += "<p><strong>当前没有可用的前瞻命中率。</strong>以后只有事先留存且到期的预测，才能检验新规则真实发出后的表现。</p>"
     rows = []
     risks = []
+    modern = any("non_overlapping_scored_origins" in g for g in data["groups"])
+    date_headers = ["已评分起始日"] + (["已评分目标日", "不重叠起始日"] if modern else [])
     for g in data["groups"]:
         version = g.get("method_version")
         method = {
@@ -741,6 +746,9 @@ def trial_panel(data, registrations, cutoff):
         vlabel = (
             detail(method, "<p>" + esc(version) + "</p>") if version else esc(method)
         )
+        dates = [str(g["distinct_scored_origins"])]
+        if modern:
+            dates.extend(str(g.get(key, "待核")) for key in ("distinct_scored_targets", "non_overlapping_scored_origins"))
         if g["target"] == "interval":
             risks.append(
                 [
@@ -749,6 +757,7 @@ def trial_panel(data, registrations, cutoff):
                     str(g["horizon"]),
                     str(g["issued"]),
                     str(g["scored"]),
+                    *dates,
                     loss(g.get("interval_score")),
                     loss(g.get("baseline_interval_score")),
                     fmt(g.get("coverage_pct"), "%"),
@@ -771,7 +780,7 @@ def trial_panel(data, registrations, cutoff):
                 vlabel,
                 str(g["issued"]),
                 str(g["scored"]),
-                str(g["distinct_scored_origins"]),
+                *dates,
                 loss(val[0]),
                 loss(val[1]),
                 loss(val[2]),
@@ -789,7 +798,7 @@ def trial_panel(data, registrations, cutoff):
                     "方法版本",
                     "登记条数",
                     "已评分",
-                    "已评分日期数",
+                    *date_headers,
                     "新误差",
                     "旧误差",
                     "频率误差",
@@ -808,6 +817,7 @@ def trial_panel(data, registrations, cutoff):
                     "交易日数",
                     "登记条数",
                     "已评分",
+                    *date_headers,
                     "新范围评分",
                     "历史范围评分",
                     "新范围覆盖率",
@@ -833,9 +843,16 @@ def trial_panel(data, registrations, cutoff):
         if news_trial.get("strict_us_protocol"):
             content += ("<p>严格美股公告试验有单独预登记的一日与五日两组检验。"
                         "原有公告试验按首发时的六条分组规则复算，各自保留留出样本。</p>")
-        content += table(["市场", "持有交易日", "登记", "待结算", "独立日期", "留出日期", "有公告的结果", "技术", "加财务", "加公告", "加意外", "乱序对照", "反向对照", "结论"], [
-            [trial_market_label(g), str(g["horizon"]), str(g["issued_rows"]), str(g["pending_rows"]), str(g["independent_dates"]),
-             str(g["holdout_dates"]), str(g["event_matched_outcomes"]),
+        fixed = any(g.get("protocol_version") for g in news_groups)
+        if fixed:
+            content += "<p>固定目标日方案从登记中确定留出期。日期缺值仍占原位置。表中留出日同时列出已评分和原计划数。</p>"
+        content += table(["市场", *(["公告试验版本"] if fixed else []), "持有交易日", "登记", "待结算", "不重叠已评分日期",
+                          "已评分 / 计划留出日" if fixed else "留出已评分日期",
+                          "有公告的结果", "技术", "加财务", "加公告", "加意外", "乱序对照", "反向对照", "结论"], [
+            [trial_market_label(g), *([esc(g.get("protocol_version", "首发方案"))] if fixed else []),
+             str(g["horizon"]), str(g["issued_rows"]), str(g["pending_rows"]), str(g["independent_dates"]),
+             (f'{g["holdout_dates"]} / {g.get("planned_holdout_dates", "待核")}' if fixed else str(g["holdout_dates"])),
+             str(g["event_matched_outcomes"]),
              *[loss(g["mean_brier"][k]) for k in ("price", "price_and_earnings", "news", "news_and_surprise", "shuffled", "reversed")],
              esc(g["status"])] for g in news_groups])
     else:

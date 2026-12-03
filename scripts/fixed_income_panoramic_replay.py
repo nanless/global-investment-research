@@ -9,10 +9,11 @@ from pathlib import Path
 import re
 
 if __package__:
-    from . import freeze_research_inputs as freeze, panoramic_archive as archive
+    from . import edition_inventory, freeze_research_inputs as freeze, panoramic_archive as archive
     from . import non_equity_benchmarks as benchmarks, non_equity_credit as credit, non_equity_rates as rates
     from .models_v2.fixed_income_valuation import evaluate_fixed_income_panoramic
 else:
+    import edition_inventory
     import freeze_research_inputs as freeze
     import panoramic_archive as archive
     import non_equity_benchmarks as benchmarks
@@ -23,8 +24,10 @@ else:
 
 ROOT = Path(__file__).resolve().parents[1]
 LEGACY_VERSIONS = freeze.FOLDER / "fixed_income_model_versions"
-VERSIONS = freeze.FOLDER / "fixed_income_model_versions_csindex_v1"
+CSI_VERSIONS = freeze.FOLDER / "fixed_income_model_versions_csindex_v1"
+VERSIONS = freeze.FOLDER / "fixed_income_model_versions_shard_receipts_v2"
 LEGACY_MODEL_COMMIT = "f628c622d19aee9062d325c0412195262e0136e7"
+CSI_MODEL_COMMIT = "6affbc735b7787978fe64abc6b4ae06f20513ea0"
 MARKET = "固收与现金"
 GOLD_CALENDAR = Path("gold/market_calendar.json")
 ALLOWED_GOLD = {archive.GOLD, GOLD_CALENDAR}
@@ -43,6 +46,7 @@ def _audited_model(root, *, expected=None):
         root,
         lambda: evaluate_fixed_income_panoramic(root, include_backtest=True, include_live_fetch=False),
         expected=expected,
+        allow_published_shards=True,
     )
     return result, {Path(path) for path in paths}
 
@@ -62,7 +66,9 @@ def _objects(root, at):
     result, paths = _audited_model(root)
     edition = result["edition_id"]
     freeze.manifest_path(edition)
-    required = REQUIRED | {freeze.STATE / "edition_inventory" / edition / "latest.json"}
+    inventory = freeze.STATE / "edition_inventory" / edition
+    index = inventory / edition_inventory.AVAILABILITY
+    required = REQUIRED | {index if index in paths else inventory / "latest.json"}
     if missing := required - paths:
         raise ValueError("固收模型缺少实际读取的输入：" + ", ".join(map(str, sorted(missing))))
     closure = archive.Closure(root, at, MARKET)
@@ -86,10 +92,10 @@ def capture(root, archive_root):
 
 def replay(archive_root, known_at):
     end = freeze.instant(known_at).astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    for folder in (VERSIONS, LEGACY_VERSIONS):
+    for folder, legacy_commit in ((VERSIONS, None), (CSI_VERSIONS, CSI_MODEL_COMMIT), (LEGACY_VERSIONS, LEGACY_MODEL_COMMIT)):
         if any(p.name.split("-", 1)[0] <= end for p in (archive_root / folder).glob("*.json")):
-            if folder == LEGACY_VERSIONS:
-                raise ValueError(f"该历史截点使用旧版固收模型，请用提交 {LEGACY_MODEL_COMMIT} 的回放入口")
+            if legacy_commit:
+                raise ValueError(f"该历史截点使用旧版固收模型，请用提交 {legacy_commit} 的回放入口")
             break
     with archive.frozen_view(archive_root, known_at, VERSIONS, MARKET, _objects) as (view, evidence):
         result, _ = _audited_model(view, expected=set(evidence["source_sha256"]))

@@ -56,6 +56,7 @@ import equity_research_page
 from quote_sessions import cash_bar_day_filter
 from source_links import policy_brief_links
 from inventory_evidence import load_research_json
+from gir_core.gold_authorization import gold_buy_authorized
 from state_transaction import state_read_lock
 try:
     from svg_geometry import check_svg_text_geometry  # type: ignore[import-not-found]
@@ -1173,6 +1174,33 @@ def _inspect_element_by_id(raw_html: str, target_id: str) -> _ElementSnapshot | 
     return parser.result()
 
 
+def _check_channel_overview_summaries(parsed: dict[str, ParsedHtml], errors: list[str]) -> None:
+    """Bind the live overview text to the same build's detailed channel model summary."""
+    glossary_hint = re.compile(r'<span class="term-q" aria-hidden="true">\?</span>')
+
+    def text(page: str, anchor: str) -> str:
+        doc = parsed.get(page)
+        if doc is None:
+            return ""
+        node = _inspect_element_by_id(glossary_hint.sub("", doc.raw_text), anchor)
+        return " ".join(node.inner_text.split()) if node else ""
+
+    for cid in REQUIRED_MULTI_ASSET_CHANNELS:
+        detail_page = f"channels/{cid}.html"
+        expected = text(detail_page, f"channel-model-summary-{cid}")
+        if not expected:
+            errors.append(f"[S6] {detail_page}: 本期渠道摘要或待核状态缺失")
+            continue
+        surfaces = [("index.html", f"channel-card-summary-{cid}"),
+                    ("channels.html", f"channel-card-summary-{cid}"),
+                    ("channels.html", f"channel-table-summary-{cid}")]
+        if cid in {"qdii_mrf", "reverse_repo", "tax_advantaged_accounts"}:
+            surfaces.append(("index.html", f"channel-action-summary-{cid}"))
+        for page, anchor in surfaces:
+            if text(page, anchor) != expected:
+                errors.append(f"[S6] {page}: #{anchor} 与本期渠道详情摘要不一致")
+
+
 PCAL_RAW_TIER_RE = re.compile(r"(?<![A-Za-z0-9_])P[012](?![A-Za-z0-9_])")
 
 
@@ -1314,18 +1342,26 @@ def _inspect_policy_calendar_section(raw_html: str) -> _PolicyCalendarSnapshot |
 
 def _check_published_policy_links(
     parsed: dict[str, ParsedHtml], policy: dict, errors: list[str],
+    *, market_state: dict | None = None, gold_snapshot: dict | None = None,
 ) -> None:
-    from build_site import _policy_brief_display
+    from build_site import _policy_brief_display, _publication_news_cutoff, _select_home_briefs
+    from gir_core.events import policy_news
 
     briefs = policy.get("policy_briefs")
-    if not isinstance(briefs, list):
-        return
-    briefs = [brief for brief in briefs if isinstance(brief, dict)]
-    groups = [("index.html", "sec-policy-calendar", [brief for brief in briefs if brief.get("home_featured") is True])]
+    briefs = [brief for brief in briefs if isinstance(brief, dict)] if isinstance(briefs, list) else []
+
+    def visible(market: str) -> list[dict]:
+        if market_state is None:
+            return briefs
+        cutoff = _publication_news_cutoff(market, market_state, gold_snapshot or {})
+        return policy_news(policy, cutoff) if cutoff else []
+
+    featured = _select_home_briefs(visible("overview")) if market_state is not None else [b for b in briefs if b.get("home_featured") is True]
+    groups = [("index.html", "sec-policy-calendar", featured)]
     for market in ("a_share", "hk_stock", "us_stock", "gold"):
         groups.append((
             f"daily/{market.replace('_', '-')}-latest.html", "sec-market-news",
-            [brief for brief in briefs if market in (brief.get("affected_markets") or [])],
+            [brief for brief in visible(market) if market in (brief.get("affected_markets") or [])],
         ))
     for page, section, required in groups:
         doc = parsed.get(page)
@@ -1337,7 +1373,7 @@ def _check_published_policy_links(
         by_id = {
             brief_id: brief for brief in required if (brief_id := (brief.get("id") or brief.get("brief_id")))
         }
-        if (page != "index.html" or 6 <= len(by_id) <= 9) and (extra := set(parser.brief_links) - by_id.keys()):
+        if (market_state is not None or page != "index.html" or 6 <= len(by_id) <= 9) and (extra := set(parser.brief_links) - by_id.keys()):
             errors.append(f"[S6] {page}: #{section} includes unrelated policy briefs {sorted(extra)!r}")
         if parser.repeated_briefs:
             errors.append(f"[S6] {page}: #{section} repeats policy briefs {sorted(parser.repeated_briefs)!r}")
@@ -2367,10 +2403,8 @@ def _load_required_json(
 def _is_gold_new_buy_blocked(gold_snap: dict | None, market_state: dict | None) -> bool:
     """Resolve authoritative Gold Tier 0 lock status from gold/data_snapshot.json (fallback to mirror if absent)."""
     if isinstance(gold_snap, dict) and ("new_buy_allowed" in gold_snap or "tier_code" in gold_snap):
-        return (
-            gold_snap.get("new_buy_allowed") is False
-            or str(gold_snap.get("tier_code", "")).strip() == "Tier 0"
-        )
+        state = market_state or {}
+        return not gold_buy_authorized(gold_snap, edition=state.get("edition_id"), cutoff=state.get("as_of_cst"))
     if isinstance(market_state, dict) and isinstance(market_state.get("markets"), dict):
         gold_mirror = market_state["markets"].get("gold_mirror_readonly")
         if isinstance(gold_mirror, dict) and (
@@ -2919,7 +2953,7 @@ def run_gate_s6(
                     )
                     if m_note:
                         note_vis = " ".join(re.sub(r"<[^>]+>", " ", m_note.group(1)).split())
-                        if gold_snap.get("new_buy_allowed") is True and (
+                        if not _is_gold_new_buy_blocked(gold_snap, market_state) and (
                             "新仓严格 0%" in note_vis or "新仓 0%" in note_vis or "当前红灯" in note_vis
                         ):
                             errors.append(
@@ -3272,6 +3306,7 @@ def run_gate_s6(
                         )
 
     # 4. Personal multi-asset channels SSOT (>= 12 standard MECE channels): verify index.html, channels.html, AND each channels/<id>.html.
+    from build_site import _CHANNEL_DETAIL_EVIDENCE
     channels_obj = _load_required_json(
         MULTI_ASSET_CHANNELS_PATH, "equity/state/multi_asset_channels.json", errors
     )
@@ -3362,7 +3397,11 @@ def run_gate_s6(
                         if any(text in detail_norm for text in ("新手省心优选区", "代表标的、代码与实操明细")):
                             errors.append(f"[S6] {detail_rel}: unverified private products must not offer execution")
                         rules = report_corrections.private_channel_view(ch, channels_obj.get("as_of_date"))["rules_and_redlines"]
-                    elif prods:
+                    else:
+                        if guide := _CHANNEL_DETAIL_EVIDENCE.get(ch_id):
+                            rules = guide.rules
+                            prods = [{"code": code, "name": name} for code, name in guide.examples]
+                    if ch_id != "private_funds_trust" and prods:
                         has_prod = any(
                             (" ".join(str(p.get("name", "")).split()) and " ".join(str(p.get("name", "")).split()) in detail_norm)
                             or (" ".join(str(p.get("code", "")).split()) and " ".join(str(p.get("code", "")).split()) in detail_norm)
@@ -3521,10 +3560,15 @@ def run_gate_s6(
                 errors.append(f"[S6] 指数比较基准凭证损坏：{exc}")
         for rt_page, rt_req_id in (("index.html", "sec-realtime-eval"), ("equity-accuracy.html", "ashare-causal-panel")):
             rt_doc = parsed_htmls.get(rt_page)
-            if rt_doc is not None and rt_req_id not in rt_doc.ids:
+            if rt_doc is None:
+                continue
+            if rt_req_id not in rt_doc.ids:
                 errors.append(
                     f"[S6] {rt_page}: missing live causal valuation / real-time evaluation section #{rt_req_id}"
                 )
+            states = re.findall(r'\bdata-model-build-state="([a-z]+)"', rt_doc.raw_text)
+            if states != ["ready"]:
+                errors.append(f"[S6] {rt_page}: 本期模型运行缺口或状态标记缺失 ({', '.join(states) or '缺失'})")
 
     if POLICY_CALENDAR_PATH.is_file() and index_doc is not None:
         if "sec-policy-calendar" not in index_doc.ids:
@@ -4125,9 +4169,18 @@ def _lint_site(site_dir: Path, *, strict: bool) -> int:
             parsed_htmls, gold_snap, market_state, errors, warnings,
             already_checked_json_gold=True,
         )
+        index = parsed_htmls.get("index.html")
+        if index is not None and "data-model-build-state=" in index.raw_text:
+            _check_channel_overview_summaries(parsed_htmls, errors)
+        if "archive.html" in parsed_htmls:
+            from pages_release import check_nested_snapshots
+            try:
+                check_nested_snapshots(site_dir)
+            except (ValueError, OSError) as exc:
+                errors.append(f"[S6] {exc}")
         policy = _load_required_json(POLICY_CALENDAR_PATH, "equity/state/policy_calendar.json", errors)
         if policy is not None:
-            _check_published_policy_links(parsed_htmls, policy, errors)
+            _check_published_policy_links(parsed_htmls, policy, errors, market_state=market_state, gold_snapshot=gold_snap)
         if market_state is not None:
             _check_published_inventory(site_dir, parsed_htmls, market_state, errors)
         research_path = site_dir / "equity-research.html"

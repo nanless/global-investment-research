@@ -33,6 +33,12 @@ class SupplementChecks(unittest.TestCase):
         self.base = trials.make_batch("stock", market, day, rows, self.source[1], self.model,
                                       self.now - timedelta(hours=5), [])
         self.base_id = sha256(trials.encoded(self.base)).hexdigest()
+        # The attachment API is only used for a retained pre-versioned registration.
+        # Install the checksum of this fixture's one known original, not an open bypass.
+        legacy_index = sha256(self.base_id.encode()).hexdigest()
+        index_patch = patch.dict(trials.LEGACY_INDEX, {"registrations": ("evidence_version", legacy_index)})
+        index_patch.start()
+        self.addCleanup(index_patch.stop)
         path = self.root / trials.DIRECTORY / "registrations" / (self.base_id + ".json")
         path.parent.mkdir()
         path.write_bytes(trials.encoded(self.base))

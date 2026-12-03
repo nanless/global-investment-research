@@ -18,7 +18,7 @@ import sqlite3
 import subprocess
 import sys
 import time
-from typing import Callable
+from typing import Callable, NamedTuple
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -1018,7 +1018,7 @@ def _gh_timeout(cmd: list[str], deadline: float | None) -> float:
     return timeout
 
 
-def _gh_json(*args: str, deadline: float | None = None):
+def _gh_text(*args: str, deadline: float | None = None) -> str:
     gh = shutil.which("gh") or next(
         (str(p) for p in (Path("/opt/homebrew/bin/gh"), Path("/usr/local/bin/gh")) if p.is_file()), None,
     )
@@ -1034,7 +1034,7 @@ def _gh_json(*args: str, deadline: float | None = None):
             cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=_gh_timeout(cmd, deadline),
         )
         if proc.returncode == 0:
-            return json.loads(proc.stdout)
+            return proc.stdout
         first_err = (proc.stderr or proc.stdout or "").strip()
         rc = proc.returncode
     except subprocess.TimeoutExpired as exc:
@@ -1049,13 +1049,24 @@ def _gh_json(*args: str, deadline: float | None = None):
             timeout=_gh_timeout(cmd, deadline),
         )
         if retry.returncode == 0:
-            return json.loads(retry.stdout)
+            return retry.stdout
         retry_err = (retry.stderr or retry.stdout or "").strip()
         detail = retry_err or first_err
         raise ValueError(
             f"gh {' '.join(args)} failed (exit {retry.returncode}; direct retry after proxy failure): {detail}"
         )
     raise ValueError(f"gh {' '.join(args)} failed (exit {rc}): {first_err}")
+
+
+def _gh_json(*args: str, deadline: float | None = None):
+    return json.loads(_gh_text(*args, deadline=deadline))
+
+
+class PagesProof(NamedTuple):
+    edition: str
+    source_hashes: dict[str, str]
+    minimum_schema: int
+    has_actions_receipt: bool
 
 
 def _remote_main_head_sha(repository: str, *, deadline: float | None = None) -> str | None:
@@ -1079,7 +1090,7 @@ def _gh_is_ancestor(repository: str, ancestor: str, descendant: str) -> bool:
         return False
 
 
-def _pages_release_proof(sha: str) -> tuple[str, dict[str, str]] | None:
+def _pages_release_proof(sha: str) -> PagesProof | None:
     """Use the deployed revision itself to distinguish legacy and stamped releases."""
     workflow = git_value("show", f"{sha}:.github/workflows/deploy-pages.yml")
     if "scripts/pages_release.py" not in workflow:
@@ -1095,7 +1106,34 @@ def _pages_release_proof(sha: str) -> tuple[str, dict[str, str]] | None:
     edition = pages_release.edition_from_snapshots([source(path) for path in pages_release.EDITION_PATHS])
     hashes = {site_path: pages_release.hash_bytes(source(repo_path))
               for site_path, repo_path in pages_release.COPIED_ASSETS.items()}
-    return edition, hashes
+    writer = source("scripts/pages_release.py").decode("utf-8")
+    # Read the serializer as data. Historical releases used a literal version, then v7
+    # for builds carrying archive snapshots or lazy table assets (v6 without either).
+    schema = re.search(r'"schema_version": (\d+)(?: if snapshots or details else (\d+))?,?\s*$', writer, re.M)
+    if not schema:
+        raise ValueError("Cannot determine the Pages schema from the target commit.")
+    minimum = int(schema[1])
+    if schema[2]:
+        files = git_value("ls-tree", "-r", "--name-only", sha, "--", "research/snapshots")
+        if not any(path.endswith("/snapshot.json") for path in files.splitlines()):
+            minimum = int(schema[2])
+    return PagesProof(edition, hashes, minimum, pages_release.ACTIONS_MANIFEST_RECEIPT in writer)
+
+
+def _actions_manifest_digest(repository: str, sha: str, details: dict, *, deadline: float | None = None) -> str:
+    job_name = "Build & Strict Lint Static Portal"
+    step_name = "Stamp verifiable Pages release"
+    jobs = [job for job in details["jobs"] if job["name"] == job_name and job.get("conclusion") == "success"]
+    if len(jobs) != 1 or type(jobs[0].get("databaseId")) is not int:
+        raise ValueError("The successful Pages build job is missing or ambiguous.")
+    log = _gh_text("run", "view", "--job", str(jobs[0]["databaseId"]), "--repo", repository, "--log",
+                   deadline=deadline)
+    pattern = (re.escape(job_name + "\t" + step_name + "\t") + r"[^\s]+Z "
+               + re.escape(pages_release.ACTIONS_MANIFEST_RECEIPT + " " + sha + " ") + r"([a-f0-9]{64})")
+    digests = [match[1] for line in log.splitlines() if (match := re.fullmatch(pattern, line))]
+    if len(digests) != 1:
+        raise ValueError("The successful Pages stamp step must report one hash for this commit.")
+    return digests[0]
 
 
 def _pages_run_summaries(payload, sha: str) -> tuple[list[dict], ValueError | None]:
@@ -1137,14 +1175,14 @@ def _pages_deploy_job(details, sha: str) -> str | None:
 
 
 def _verify_public_pages(
-    sha: str, repository: str, proof: tuple[str, dict[str, str]], *, retry: bool,
+    sha: str, repository: str, proof: PagesProof, *, retry: bool, manifest_sha256: str | None = None,
 ) -> None:
-    edition, hashes = proof
     deadline = time.monotonic() + PAGES_PUBLIC_VERIFY_SECONDS
     remaining = deadline - time.monotonic()
     while True:
         try:
-            pages_release.verify_release(sha, edition, repository, hashes, timeout=remaining)
+            pages_release.verify_release(sha, proof.edition, repository, proof.source_hashes, timeout=remaining,
+                                         minimum_schema=proof.minimum_schema, manifest_sha256=manifest_sha256)
         except (OSError, ValueError) as exc:
             remaining = deadline - time.monotonic()
             if retry and remaining > 5:
@@ -1200,7 +1238,12 @@ def verify_pages(sha: str, repository: str, wait: int = 180) -> str:
                 if proof is None:
                     print("[NOTICE] Legacy Pages release verified by its Actions deploy job.", file=sys.stderr)
                 else:
-                    _verify_public_pages(sha, repository, proof, retry=wait > 0)
+                    try:
+                        digest = _actions_manifest_digest(repository, sha, details, deadline=deadline) if proof.has_actions_receipt else None
+                    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                        transient_err = exc
+                        continue
+                    _verify_public_pages(sha, repository, proof, retry=wait > 0, manifest_sha256=digest)
                 return success_url
             if failed_url is None:
                 failed_url = run["url"]

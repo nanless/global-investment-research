@@ -1765,13 +1765,15 @@
         if (state.sub === "VOL") {
           hSubTxt = "VOL " + fmtVol(b.v);
         } else if (state.sub === "MACD") {
-          const d = state.ind.dif[hi], e = state.ind.dea[hi], m = state.ind.macdHist[hi];
+          const { dif, dea, hist } = state.ind.macd;
+          const d = dif[hi], e = dea[hi], m = hist[hi];
           hSubTxt = "MACD  DIF:" + (isFiniteNum(d) ? d.toFixed(2) : "—") + "  DEA:" + (isFiniteNum(e) ? e.toFixed(2) : "—") + "  HIST:" + (isFiniteNum(m) ? m.toFixed(2) : "—");
         } else if (state.sub === "RSI") {
           const r6 = state.ind.rsi6[hi], r12 = state.ind.rsi12[hi], r24 = state.ind.rsi24[hi];
           hSubTxt = "RSI6:" + (isFiniteNum(r6) ? r6.toFixed(1) : "—") + "  RSI12:" + (isFiniteNum(r12) ? r12.toFixed(1) : "—") + "  RSI24:" + (isFiniteNum(r24) ? r24.toFixed(1) : "—");
         } else if (state.sub === "KDJ") {
-          const k = state.ind.kdjK[hi], d = state.ind.kdjD[hi], j = state.ind.kdjJ[hi];
+          const { k: kValues, d: dValues, j: jValues } = state.ind.kdj;
+          const k = kValues[hi], d = dValues[hi], j = jValues[hi];
           hSubTxt = "K:" + (isFiniteNum(k) ? k.toFixed(1) : "—") + "  D:" + (isFiniteNum(d) ? d.toFixed(1) : "—") + "  J:" + (isFiniteNum(j) ? j.toFixed(1) : "—");
         } else if (state.sub === "ATR") {
           const a = state.ind.atr14[hi];
@@ -1913,7 +1915,7 @@
         if (baseCanvas && res.meta) {
           const lastB = res.bars[res.bars.length - 1];
           const lbl = (res.meta.name || res.meta.code || "") + (lastB ? (" 最新 " + fmtPrice(lastB.c, res.meta.unit) + " (" + lastB.t + ")") : "");
-          baseCanvas.setAttribute("aria-label", "K线图：" + lbl);
+          baseCanvas.setAttribute("aria-label", "K线图：" + lbl + "。使用左右方向键逐个读数。");
         }
         applyTimeframe(state.timeframe >= 0 ? state.timeframe : 66);
         if (typeof opts.onSymbolChange === "function") {
@@ -2280,6 +2282,7 @@
     const headTitle = document.getElementById("kline-term-title");
     const headSub = document.getElementById("kline-term-sub");
     const headStar = document.getElementById("kline-term-star");
+    const symbolNotice = document.getElementById("kline-symbol-notice");
     const groupBtns = Array.from(rootEl.querySelectorAll("[data-chart-group]"));
     const metaBridge = readMetaBridge();
     const bridgeGroups =
@@ -2446,7 +2449,10 @@
       }
       if (listEl) {
         listEl.querySelectorAll(".kline-sym-row").forEach(function (r) {
-          r.classList.toggle("active", r.getAttribute("data-sym-id") === symId);
+          const selected = r.getAttribute("data-sym-id") === symId;
+          r.classList.toggle("active", selected);
+          const button = r.querySelector(".kline-sym-select");
+          if (button) button.setAttribute("aria-pressed", String(selected));
         });
       }
       if (quickChips.length > 0) {
@@ -2454,46 +2460,49 @@
           c.classList.toggle("active", getChipSymId(c) === symId);
         });
       }
-      if (updateHash && history.replaceState) {
+      if (updateHash && history.pushState) {
+        if (symbolNotice) symbolNotice.textContent = "";
+        const hash = "#sym=" + encodeURIComponent(symId) + (searchQ ? "&q=" + encodeURIComponent(searchQ) : "");
         try {
-          history.replaceState(null, "", "#sym=" + encodeURIComponent(symId));
+          if (window.location.hash !== hash) history.pushState(null, "", hash);
         } catch (_) {}
       }
+    }
+
+    function matchingSymbols(query) {
+      const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      return catalog.filter(function (item) {
+        const hay = [item.name, item.code, item.id, item.group, item.market].join(" ").toLowerCase();
+        return tokens.every(function (token) { return hay.includes(token); });
+      });
     }
 
     function renderSidebar() {
       if (!listEl) return;
       const watchSet = getWatchSet();
-      const tokens = searchQ.trim().toLowerCase().split(/\s+/).filter(Boolean);
-      const filtered = catalog.filter(function (item) {
-        if (tokens.length === 0 && !groupMatches(item, activeGroup, watchSet)) return false;
-        if (tokens.length > 0) {
-          const hay = (
-            (item.name || "") + " " + (item.code || "") + " " + (item.id || "") + " " +
-            (item.group || "") + " " + (item.market || "")
-          ).toLowerCase();
-          return tokens.every(function (tk) { return hay.indexOf(tk) !== -1; });
-        }
-        return true;
-      });
-
+      const searching = !!searchQ.trim();
+      const filtered = searching ? matchingSymbols(searchQ) :
+        catalog.filter(function (item) { return groupMatches(item, activeGroup, watchSet); });
       groupBtns.forEach(function (b) {
-        const isAct = b.getAttribute("data-chart-group") === activeGroup && tokens.length === 0;
-        b.classList.toggle("active", isAct);
-        b.setAttribute("aria-selected", isAct ? "true" : "false");
-        b.tabIndex = b.dataset.chartGroup === activeGroup ? 0 : -1;
-        if (isAct) listEl.setAttribute("aria-labelledby", b.id);
+        const isActiveGroup = b.dataset.chartGroup === activeGroup;
+        b.classList.toggle("active", isActiveGroup && !searching);
+        b.setAttribute("aria-pressed", String(isActiveGroup && !searching));
+        b.tabIndex = isActiveGroup ? 0 : -1;
       });
+      const group = groupBtns.find(function (b) { return b.dataset.chartGroup === activeGroup; });
+      listEl.setAttribute("aria-label", searching ? "全市场标的搜索结果" : (group ? group.textContent + "标的" : "标的列表"));
       if (countEl) {
-        countEl.textContent = "共 " + filtered.length + " 项标的";
+        countEl.textContent = (searching ? "搜索结果 " : "共 ") + filtered.length + " 项标的";
       }
+      const focused = document.activeElement;
+      const focusedRow = focused && listEl.contains(focused) && focused.closest(".kline-sym-row");
       if (filtered.length === 0) {
-        listEl.innerHTML =
-          '<div class="kline-list-empty">' +
-          (activeGroup === "watchlist"
+        listEl.innerHTML = '<div class="kline-list-empty">' +
+          (activeGroup === "watchlist" && !searching
             ? "自选清单为空：点击任意标的旁的 ☆ 即可加入自选"
             : "未找到匹配标的，试试输入「上证」「标普」「黄金」「510300」或「NVDA」") +
           "</div>";
+        if (focusedRow && searchInput) searchInput.focus({ preventScroll: true });
         return;
       }
       const activeIdx = filtered.findIndex(function (it) { return it.id === activeSym; });
@@ -2519,17 +2528,18 @@
               'data-watch-kline="' + escHtml(item.id) + '" ' +
               'data-watch-name="' + escHtml(item.name) + '" ' +
               'data-watch-code="' + escHtml(item.code) + '" ' +
-              'aria-label="切换自选">' + (isStar ? "★" : "☆") + "</button>";
+              'aria-label="自选：' + escHtml(item.name) + '" aria-pressed="' + String(isStar) + '">' + (isStar ? "★" : "☆") + "</button>";
           return (
-            '<div class="kline-sym-row' + (isAct ? " active" : "") + '" data-sym-id="' + escHtml(item.id) + '" role="button" tabindex="0">' +
-            '<div class="kline-sym-main kline-sym-left">' +
-            '<div class="kline-sym-name">' + escHtml(item.name) + "</div>" +
-            '<div class="kline-sym-code" title="' + escHtml(item.code + " · " + fullAttr) + '">' + escHtml(shortMeta) + "</div>" +
-            "</div>" +
-            '<div class="kline-sym-right">' +
-            '<div class="kline-sym-price">' + escHtml(pTxt) + "</div>" +
-            '<div class="kline-sym-chg ' + chgCls + '">' + escHtml(change.text) + "</div>" +
-            "</div>" +
+            '<div class="kline-sym-row' + (isAct ? " active" : "") + '" data-sym-id="' + escHtml(item.id) + '">' +
+            '<button type="button" class="kline-sym-select" aria-pressed="' + String(isAct) + '">' +
+            '<span class="kline-sym-main kline-sym-left">' +
+            '<span class="kline-sym-name">' + escHtml(item.name) + "</span>" +
+            '<span class="kline-sym-code" title="' + escHtml(item.code + " · " + fullAttr) + '">' + escHtml(shortMeta) + "</span>" +
+            "</span>" +
+            '<span class="kline-sym-right">' +
+            '<span class="kline-sym-price">' + escHtml(pTxt) + "</span>" +
+            '<span class="kline-sym-chg ' + chgCls + '">' + escHtml(change.text) + "</span>" +
+            "</span></button>" +
             starBtnHtml +
             "</div>"
           );
@@ -2542,75 +2552,45 @@
           " 项标的 ▾</button>";
       }
       listEl.innerHTML = rowsHtml;
+      if (focusedRow) {
+        const row = Array.from(listEl.children).find(function (el) { return el.dataset.symId === focusedRow.dataset.symId; });
+        const restore = row && row.querySelector(focused.matches("[data-watch-toggle]") ? "[data-watch-toggle]" : ".kline-sym-select");
+        const target = restore || listEl.querySelector(".kline-sym-select") || searchInput;
+        if (target) target.focus({ preventScroll: true });
+      } else if (listExpanded && focused && focused.id === "kline-list-more") {
+        const firstNew = listEl.querySelectorAll(".kline-sym-select")[120];
+        if (firstNew) firstNew.focus();
+      }
     }
 
     function applyTerminalHash() {
-      const raw = (window.location.hash || "").replace(/^#/, "").trim();
-      if (!raw) return;
-      let hadSym = false;
-      let requestedGroup = "";
-      function safeDec(s) {
-        try { return decodeURIComponent(s); } catch (_) { return s; }
+      const params = new URLSearchParams(window.location.hash.slice(1));
+      const symbol = params.get("sym") || "";
+      const group = params.get("group") || "";
+      searchQ = params.get("q") || "";
+      listExpanded = false;
+      const exact = resolveCatalogItem(loadedManifest, symbol);
+      const matches = searchQ.trim() ? matchingSymbols(searchQ) : [];
+      const found = exact || matches.find(function (item) {
+        const query = searchQ.trim().toLowerCase();
+        return [item.code, item.id, item.name].some(function (value) { return String(value).toLowerCase() === query; });
+      }) || matches[0];
+      const watchSet = getWatchSet();
+      if (found) {
+        activeSym = found.id;
+        activeGroup = Array.from(availGroups).find(function (name) {
+          return name !== "watchlist" && groupMatches(found, name, watchSet);
+        }) || "a_index";
+      } else {
+        activeGroup = availGroups.has(group) ? group : "a_index";
+        const firstInGroup = catalog.find(function (item) { return groupMatches(item, activeGroup, watchSet); });
+        activeSym = firstInGroup ? firstInGroup.id : "idx_sh000001";
       }
-      raw.split("&").forEach(function (pair) {
-        const eq = pair.indexOf("=");
-        if (eq <= 0) return;
-        const k = safeDec(pair.slice(0, eq));
-        const v = safeDec(pair.slice(eq + 1));
-        if (k === "sym" && v) {
-          const vLow = v.toLowerCase();
-          const found =
-            resolveCatalogItem(loadedManifest, v) ||
-            catalog.find(function (c) {
-              return (
-                String(c.id || "").toLowerCase() === vLow ||
-                String(c.code || "").toLowerCase() === vLow ||
-                String(c.dossier_key || "").toLowerCase() === vLow
-              );
-            });
-          if (found) {
-            hadSym = true;
-            activeSym = found.id;
-            const fid = String(found.id || "");
-            const isNonUs =
-              found.group === "global_index" ||
-              found.group === "non_us_global" ||
-              (!fid.startsWith("etf_") && nonUsSet.has(fid));
-            const isBondsReits =
-              found.group === "rates_reits" ||
-              found.group === "bonds_reits" ||
-              fid.startsWith("rate_") ||
-              (!fid.startsWith("etf_") && found.group !== "a_index" && bondsReitsSet.has(fid));
-            if (isNonUs) {
-              activeGroup = availGroups.size === 0 || availGroups.has("non_us_global") ? "non_us_global" : (found.group || "all");
-            } else if (isBondsReits) {
-              activeGroup =
-                availGroups.size === 0 || availGroups.has("bonds_reits")
-                  ? "bonds_reits"
-                  : (found.group === "macro_cmd" ? "gold_macro" : (found.group || "all"));
-            } else if (found.group === "gold_metal" || found.group === "macro_cmd") {
-              activeGroup = "gold_macro";
-            } else if (fid.startsWith("etf_")) {
-              activeGroup = "etfs";
-            } else if (fid.startsWith("stk_")) {
-              activeGroup = "stocks";
-            } else if (found.group) {
-              activeGroup = found.group;
-            }
-          }
-        } else if (k === "group" && v) {
-          requestedGroup = v;
-        } else if (k === "q" && v) {
-          searchQ = v;
-          if (searchInput) searchInput.value = v;
-          if (clearBtn) clearBtn.hidden = false;
-        }
-      });
-      if (!hadSym && requestedGroup && (availGroups.size === 0 || availGroups.has(requestedGroup))) {
-        activeGroup = requestedGroup;
-        const watchSet = getWatchSet();
-        const firstInGrp = catalog.find(function (c) { return groupMatches(c, activeGroup, watchSet); });
-        if (firstInGrp) activeSym = firstInGrp.id;
+      if (searchInput) searchInput.value = searchQ;
+      if (clearBtn) clearBtn.hidden = !searchQ;
+      if (symbolNotice) {
+        symbolNotice.textContent = symbol && !exact ? "指定代码未找到。下方显示当前图表。" :
+          (searchQ.trim() && matches.length === 0 ? "搜索无匹配结果。下方显示默认图表。" : "");
       }
     }
 
@@ -2640,12 +2620,10 @@
           const allGroups = Array.from(groupBtns).map(function (b) { return b.getAttribute("data-chart-group") || ""; });
           const watchSet = getWatchSet();
           const matchedGrp = allGroups.find(function (g) { return g && g !== "watchlist" && groupMatches(resolved, g, watchSet); });
-          if (matchedGrp && matchedGrp !== activeGroup) {
-            activeGroup = matchedGrp;
-            searchQ = "";
-            if (searchInput) searchInput.value = "";
-            if (clearBtn) clearBtn.hidden = true;
-          }
+          if (matchedGrp) activeGroup = matchedGrp;
+          searchQ = "";
+          if (searchInput) searchInput.value = "";
+          if (clearBtn) clearBtn.hidden = true;
         }
         selectSymbol(targetId, true);
         renderSidebar();
@@ -2708,17 +2686,7 @@
           scrollStageOnMobile();
         }
       });
-      listEl.addEventListener("keydown", function (e) {
-        if (e.target.closest("[data-watch-toggle]")) return;
-        if (e.key === "Enter" || e.key === " ") {
-          const row = e.target.closest(".kline-sym-row[data-sym-id]");
-          if (row) {
-            e.preventDefault();
-            selectSymbol(row.getAttribute("data-sym-id"), true);
-            scrollStageOnMobile();
-          }
-        }
-      });
+
     }
 
     if (headStar) {

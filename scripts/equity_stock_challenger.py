@@ -8,7 +8,7 @@ import math
 import re
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from statistics import median
 
@@ -607,6 +607,7 @@ def describe_valuation(row, day):
         if row["goal"] == day
         else "估值价对应其他交易日",
         "valuation_price_day": row["goal"],
+        "valuation_price": row["current"] if row["price_status"] == "双源相符" else None,
         "price_status": row["price_status"],
         "annual_period_end": annual["period_end"] if annual else None,
         "annual_filed": annual["filed"] if annual else None,
@@ -614,8 +615,31 @@ def describe_valuation(row, day):
     }
 
 
+def reviewed_valuation_assessments(root, cutoff, *, market=None):
+    """Read the retained quote and annual filings when the quote was known by the cutoff."""
+    snapshot = valuations.read_snapshot(root)
+    if datetime.fromisoformat(snapshot["captured_at"]) > cutoff:
+        visible = []
+        for path in (root / valuations.DIR).glob("*.json"):
+            if not re.fullmatch(r"[0-9a-f]{64}", path.stem):
+                continue
+            candidate = frozen(path.parent, path.stem)
+            received = datetime.fromisoformat(candidate["captured_at"])
+            if received <= cutoff:
+                visible.append((received, path.stem, candidate))
+        if not visible:
+            return None
+        snapshot = max(visible, key=lambda item: item[:2])[2]
+    return {
+        row["key"]: describe_valuation(row, row["goal"])
+        for row in valuations.reviewed_rows(root, snapshot, as_of=cutoff)
+        if market is None or row["market"] == market
+    }
+
+
 def gather(root, prices, sha, previous):
-    edition = old.read(root / old.STATE / "market_state.json")["edition_id"]
+    market_state = old.read(root / old.STATE / "market_state.json")
+    edition = market_state["edition_id"]
     notice_folder = root / notices.DIR / edition
     index = (
         notices.read(notice_folder)
@@ -623,12 +647,18 @@ def gather(root, prices, sha, previous):
         else None
     )
     docs = {r["key"]: r for r in index["rows"]} if index else {}
-    checked = valuations.reviewed_rows(root, valuations.read_snapshot(root))
-    assessment = {}
-    for row in checked:
-        key = row["key"]
-        day = prices["markets"][row["market"]]["series"][-1][0]
-        out = describe_valuation(row, day)
+    cutoff = datetime.fromisoformat(market_state["as_of_cst"])
+    assessment = reviewed_valuation_assessments(root, cutoff)
+    if assessment is None:
+        assessment = {
+            key: {
+                "earnings_yield_pct": None, "annual_eps_status": "估值凭证在截点后收到",
+                "valuation_price_day": None, "price_status": "缺截点内报价",
+                "annual_period_end": None, "annual_filed": None, "source_urls": [],
+            }
+            for key in prices["stocks"]
+        }
+    for key, out in assessment.items():
         info = docs.get(key, {})
         out.update(
             disclosure_status=info.get("status", "unavailable"),
@@ -637,7 +667,6 @@ def gather(root, prices, sha, previous):
         )
         if info.get("issue"):
             out["disclosure_issue"] = info["issue"]
-        assessment[key] = out
     if set(assessment) != set(prices["stocks"]):
         raise ValueError("挂牌估值与行情清单不符")
     return {
@@ -891,6 +920,7 @@ def refresh(root=ROOT, sec_raw=None):
     supplement["sec_filings"] = sec_filings(
         root, snapshot, previous.get("sec_filings", {}), pack, sec_raw
     )
+    supplement["captured_at"] = datetime.now(timezone.utc).isoformat()
     raw = old.encode(supplement)
     fingerprint = sec.digest(raw)
     result = make_report(pack, supplement, fingerprint)

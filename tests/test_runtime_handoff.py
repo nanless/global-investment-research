@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 import json
 from pathlib import Path
 import sys
+import subprocess
 import tempfile
 import time
 import unittest
@@ -29,6 +30,7 @@ class RuntimeHandoffTests(unittest.TestCase):
     def test_running_process_times_out_and_queue_resumes_once(self):
         with tempfile.TemporaryDirectory() as temp, contextlib.ExitStack() as stack:
             root = Path(temp)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
             ed = "2026-12-02_1800"
             market = root / research.MARKET
             market.parent.mkdir(parents=True)
@@ -44,8 +46,7 @@ class RuntimeHandoffTests(unittest.TestCase):
                 for path, data in writes:
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_bytes(data)
-            for key, value in {"step_lock": lambda *_: contextlib.nullcontext(),
-                               "state_write_lock": lambda *_: contextlib.nullcontext(),
+            for key, value in {"state_write_lock": lambda *_: contextlib.nullcontext(),
                                "install_locked": save, "window": lambda _: (now - timedelta(days=1), now + timedelta(days=1)),
                                "commands": lambda *a, **k: commands, "steps_for": lambda *a: steps,
                                "waves_for": lambda *a: [[s] for s in steps]}.items():
@@ -58,6 +59,49 @@ class RuntimeHandoffTests(unittest.TestCase):
             (scripts / "slow.py").write_text("")
             self.assertEqual(research.run("collect", ed, root, max_workers=1), 0)
             self.assertEqual([len(research.read_record(root, ed, s)["attempts"]) for s in steps], [1, 2, 1])
+
+    def test_live_worker_holds_lock_after_controller_termination(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            subprocess.run(["git", "init", "-q", temp], check=True)
+            state = root / research.MARKET
+            state.parent.mkdir(parents=True)
+            state.write_text("{}")
+            (root / "scripts").mkdir()
+            (root / "scripts" / "probe.py").write_text(
+                "from pathlib import Path\nimport time\nPath('ready').touch()\n"
+                "for _ in range(1000):\n if Path('finish').exists(): break\n time.sleep(.01)\n"
+                "Path('completed').touch()\n")
+            program = """from scripts import edition_research as r
+from pathlib import Path
+from datetime import datetime,timedelta
+import sys
+r.commands=lambda *a,**kw:{'markets':['probe.py']}
+r.window=lambda _: (datetime.now(r.CST)-timedelta(minutes=1),datetime.now(r.CST)+timedelta(minutes=1))
+r.execute(Path(sys.argv[1]),'2026-12-02_1800','markets')"""
+            def await_file(path):
+                for _ in range(500):
+                    if path.exists():
+                        return
+                    time.sleep(.01)
+                self.fail(f"Timed out waiting for {path.name}")
+            with subprocess.Popen([sys.executable, "-B", "-c", program, temp], cwd=research.ROOT) as controller:
+                try:
+                    await_file(root / "ready")
+                    controller.kill()
+                    controller.wait(timeout=5)
+                    with self.assertRaisesRegex(RuntimeError, "已有采集进程"), research.step_lock(root, "markets"):
+                        pass
+                finally:
+                    (root / "finish").touch()
+                    await_file(root / "completed")
+            for _ in range(500):
+                try:
+                    with research.step_lock(root, "markets"):
+                        return
+                except RuntimeError:
+                    time.sleep(.01)
+            self.fail("Worker exit did not release the step lock")
 
     def test_deterministic_error_is_not_reported_as_budget_pause(self):
         with patch.object(research, "read_record", return_value=None), \

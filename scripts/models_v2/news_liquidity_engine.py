@@ -18,6 +18,7 @@ strictly causal Factor Graph impulses (zero third-party dependencies):
 from __future__ import annotations
 
 from datetime import date
+from hashlib import sha256
 import gzip
 import json
 import math
@@ -26,11 +27,23 @@ import re
 from typing import Any
 
 if "." in __package__:
+    from ..a_share_industries import materialize as materialize_industries
+    from ..gir_core.gold_authorization import gold_buy_authorized
+    from ..gir_core.market_inputs import select_known_shard
+    from ..non_equity_funds import VENUES
+    from ..quote_sessions import CASH_QUOTE_SESSIONS, INDEX_QUOTE_MARKETS, closing_quote_available, valid_iso_date
+    from ..providers.non_us_fundamentals import satellite_cash_filter
     from ..gir_core.events import (
         INACTIVE_STATES, NON_DIRECTIONAL_STATES, cutoff_time, news_status, observed_surprise,
         policy_news, scheduled_events, visible_disclosures,
     )
 else:
+    from a_share_industries import materialize as materialize_industries
+    from gir_core.gold_authorization import gold_buy_authorized
+    from gir_core.market_inputs import select_known_shard
+    from non_equity_funds import VENUES
+    from quote_sessions import CASH_QUOTE_SESSIONS, INDEX_QUOTE_MARKETS, closing_quote_available, valid_iso_date
+    from providers.non_us_fundamentals import satellite_cash_filter
     from gir_core.events import (
         INACTIVE_STATES, NON_DIRECTIONAL_STATES, cutoff_time, news_status, observed_surprise,
         policy_news, scheduled_events, visible_disclosures,
@@ -42,6 +55,60 @@ from .factor_graph import (
     saturate_intensity,
     time_decay,
 )
+from .etf_inventory_helper import load_enriched_etf_inventory, validated_premium_observation
+
+
+def load_equity_model_shard(repo, filename, cutoff, calendar_overrides=None, *, frozen_input=None, frozen_key=None):
+    """Select a retained quote bundle and admit only completed observations from it."""
+    relative = f"equity/state/klines/{filename}"
+    current, digest = {}, ""
+    if frozen_input is None:
+        try:
+            raw = (repo / relative).read_bytes()
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                current, digest = parsed, sha256(raw).hexdigest()
+        except (OSError, ValueError):
+            pass
+    selected, evidence = select_known_shard(
+        repo, relative, current, digest, cutoff, frozen_input=frozen_input, frozen_key=frozen_key,
+    )
+    if not selected:
+        return {"series": {}, "input_evidence": evidence}
+    end = min(cutoff_time(cutoff), cutoff_time(selected["generated_at_cst"]))
+    allowed = satellite_cash_filter(end.isoformat(), calendar_overrides=calendar_overrides, london_delay=14)
+    market_labels = {"A股": "a-share", "港股": "hk-stock", "美股": "us-stock", "离岸美股": "us-stock"}
+    listings = {channel: item[0] for channel, item in VENUES.items()}
+    series = {}
+    for symbol, item in (selected.get("series") or {}).items():
+        raw_market = item.get("market")
+        market = listings.get(item.get("group")) or INDEX_QUOTE_MARKETS.get(symbol) or market_labels.get(raw_market, raw_market)
+        if symbol.startswith(("idx_sh", "idx_sz", "idx_bj")):
+            market = "a-share"
+        elif symbol.startswith("idx_hk"):
+            market = "hk-stock"
+        if symbol == "idx_VIX":
+            market = "us-stock"
+        bars = [
+            bar for bar in item.get("bars") or []
+            if isinstance(bar, list) and len(bar) >= 5 and (day := valid_iso_date(bar[0])) and (
+                allowed(market, day) if market in CASH_QUOTE_SESSIONS
+                else day <= end.date().isoformat()
+            )
+        ]
+        series[symbol] = {**item, "bars": bars, "latest_date": bars[-1][0] if bars else None}
+    return {**selected, "series": series, "input_evidence": evidence}
+
+
+def capture_equity_shard_dependencies(closure, relative_paths, cutoff):
+    """Retain the published shard and its two manifests when the active shard was late."""
+    for relative in relative_paths:
+        if relative.parent != Path("equity/state/klines"):
+            continue
+        raw = (closure.root / relative).read_bytes()
+        _, evidence = select_known_shard(closure.root, relative.as_posix(), json.loads(raw), sha256(raw).hexdigest(), cutoff)
+        for filename in evidence.get("paths", ()):
+            closure.bytes(closure.root / filename)
 
 
 def _safe_float(val: Any) -> float | None:
@@ -154,18 +221,26 @@ def _read_cas_latest(folder: Path) -> dict[str, Any] | None:
     return None
 
 
-def get_latest_shenwan_vintage(ind_data: dict[str, Any]) -> tuple[str | None, dict[str, dict[str, list[float]]]]:
-    """Select the latest vintage in `a_share_industries.json` containing non-empty trading days."""
-    vintages = ind_data.get("vintages") or []
-    for v in reversed(vintages):
-        days = v.get("days")
-        if isinstance(days, dict) and len(days) > 0:
-            return max(days.keys()), days
-    return None, {}
+def get_latest_shenwan_vintage(
+    ind_data: dict[str, Any], cutoff: str | None = None, calendar_overrides=None,
+) -> tuple[str | None, dict[str, dict[str, list[float]]]]:
+    """Merge eligible history and corrections through the latest completed session."""
+    if not ind_data.get("vintages"):
+        return None, {}
+    known_at = cutoff_time(cutoff) if cutoff else None
+    days = materialize_industries(
+        ind_data, known_at=known_at, through=known_at.date().isoformat() if known_at else None,
+    )
+    if known_at:
+        days = {day: row for day, row in days.items()
+                if closing_quote_available(day, "a-share", known_at.isoformat(), calendar_overrides)}
+    return max(days, default=None), days
 
 
 def extract_sector_crowding_shocks(
     ind_data: dict[str, Any],
+    cutoff: str | None = None,
+    calendar_overrides=None,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, dict[str, Any]]]:
     """Compute 278d Shenwan L1 valuation & absolute+relative crowding across all 31 sectors.
 
@@ -174,7 +249,7 @@ def extract_sector_crowding_shocks(
       - Minimum activity floor (`vol_share >= 4.0% or turnover >= 3.0%`) prevents percentile-only false
         alarms on tiny-share value sectors like Banks (`vol_share=2.36%, turn=2.18%`).
     """
-    last_day, days = get_latest_shenwan_vintage(ind_data)
+    last_day, days = get_latest_shenwan_vintage(ind_data, cutoff, calendar_overrides)
     if not last_day or not days:
         return {}, {}
 
@@ -724,7 +799,9 @@ def extract_liquidity_and_spillover_signals(
         )
 
     # 9. Cross-project Gold Tier-0 Red-Light Compliance Mutex (emitted ONCE, zero FV destruction!)
-    gold_locked = gold_snapshot.get("new_buy_allowed") is False
+    gold_locked = not gold_buy_authorized(
+        gold_snapshot, edition=market_state.get("edition_id"), cutoff=market_state.get("as_of_cst"),
+    )
     if gold_locked:
         t1_pass = gold_snapshot.get("tier1_passed")
         t1_tot = gold_snapshot.get("tier1_total")
@@ -1403,17 +1480,30 @@ def _reviewed_ashare_repurchases(
     return shocks, reviewed
 
 
+def visible_etf_premium(row, catalogue, cutoff, calendar_overrides=None):
+    """Select only a verified comparison for the product's current listing session."""
+    channel = catalogue.get("channel") or row.get("channel")
+    venue = VENUES.get(channel)
+    if not cutoff or not venue or row.get("currency") != venue[1]:
+        return None
+    row = {**row, "channel": channel}
+    observation = catalogue.get("premium_observation") or catalogue.get("iopv_observation")
+    if observation and not (row.get("premium_observation") or row.get("iopv_observation")):
+        row = {**row, "premium_observation": observation}
+    return validated_premium_observation(
+        row, cutoff, require_latest_session=True, calendar_overrides=calendar_overrides,
+    )
+
+
 def extract_etf_inventory_shocks(
     inventory_payload: dict[str, Any] | None,
     etf_universe: list[dict[str, Any]],
     gold_locked: bool,
+    *,
+    cutoff: str | None = None,
+    calendar_overrides=None,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, dict[str, Any]]]:
-    """Extract live per-ETF IOPV premium/high-risk status & Gold red-light compliance flag.
-
-    Fixes R1 Review C7 & H5:
-      - Reads `etf_universe.json`'s `premium_status == "high_risk"` fallback when `nav=None` on US QDII ETFs!
-      - Does NOT emit duplicate `GOLD_RED_LIGHT_LOCK` direct shock (already carried via compliance mutex).
-    """
+    """Extract eligible per-fund premiums and preserve catalogue alerts as metadata."""
     inv_by_code: dict[str, dict[str, Any]] = {}
     for row in (inventory_payload or {}).get("rows") or []:
         c = str(row.get("code") or "").strip()
@@ -1428,7 +1518,8 @@ def extract_etf_inventory_shocks(
         if not code:
             continue
         inv = inv_by_code.get(code) or {}
-        dev_pct = _safe_float(inv.get("deviation_pct"))
+        premium = visible_etf_premium(inv, e, cutoff, calendar_overrides)
+        dev_pct = premium["premium_pct"] if premium else None
         prem_status = str(e.get("premium_status") or "").lower()
         ac = str(e.get("asset_class") or inv.get("asset_class") or "")
         ch = str(e.get("channel") or e.get("market_channel") or inv.get("channel") or "")
@@ -1442,18 +1533,16 @@ def extract_etf_inventory_shocks(
             "channel": ch,
             "asset_class": ac,
             "region": str(e.get("region") or ""),
-            "close": _safe_float(inv.get("close")),
-            "nav": _safe_float(inv.get("nav")),
+            "close": premium["close"] if premium else _safe_float(inv.get("close")),
+            "nav": premium["nav"] if premium else _safe_float(inv.get("nav")),
             "deviation_pct": round(dev_pct, 2) if dev_pct is not None else None,
+            "premium_input_evidence": premium["evidence"] if premium else None,
             "premium_status": prem_status or None,
             "fee_pct": fee_pct,
             "quality": inv.get("quality"),
             "gold_locked": is_gold_locked,
         }
 
-        is_lof_warn = ("LOF" in name.upper() or code in ("161226", "164824")) and (
-            "高危" in name or code in ("161226", "164824")
-        )
         if dev_pct is not None and dev_pct >= 2.0:
             prem_i = min(1.8, (dev_pct - 1.5) / 4.0)
             etf_shocks.setdefault(code, []).append(
@@ -1465,38 +1554,6 @@ def extract_etf_inventory_shocks(
                     "haircut_pct": round(min(15.0, dev_pct), 2),
                 }
             )
-        elif prem_status == "high_risk" or "高危溢价" in name:
-            # FIX H5: T+1 delayed US QDII NAV -> honor official high_risk flag!
-            etf_shocks.setdefault(code, []).append(
-                {
-                    "node_id": "ETF_QDII_PREMIUM_HALT",
-                    "intensity": 1.05,
-                    "label_zh": "QDII高危溢价警戒（净值T+1滞后）",
-                    "reason_zh": "基金目录标记高危溢价（场外限购/外汇额度紧张），严禁场内追高",
-                    "haircut_pct": 5.0,
-                }
-            )
-        elif "偏高溢价" in name or prem_status == "elevated":
-            etf_shocks.setdefault(code, []).append(
-                {
-                    "node_id": "ETF_QDII_PREMIUM_HALT",
-                    "intensity": 0.60,
-                    "label_zh": "场内偏高溢价提示",
-                    "reason_zh": "场内溢价偏高，需核对实时IOPV或优先走场外限购定投",
-                    "haircut_pct": 2.5,
-                }
-            )
-        elif is_lof_warn:
-            etf_shocks.setdefault(code, []).append(
-                {
-                    "node_id": "ETF_QDII_PREMIUM_HALT",
-                    "intensity": 0.90,
-                    "label_zh": "LOF高危溢价/拟议退市提示",
-                    "reason_zh": "存在LOF折溢价磨损及拟议退市规则风险，禁止追高",
-                    "haircut_pct": 4.0,
-                }
-            )
-
     return etf_shocks, etf_meta
 
 
@@ -1527,14 +1584,12 @@ def build_active_causal_state(
         inputs = historical_inputs["inputs"]
         market_state = inputs["market_state"]
         gold_snapshot = inputs["gold_snapshot"]
-        core_klines = inputs["core_klines"]
         policy_cal = inputs["policy_calendar"]
         ind_data = inputs["a_share_industries"]
         etf_raw = inputs["etf_universe"]
         funding_study = inputs.get("funding_study")
     else:
         gold_snapshot = json.loads((repo / "gold/data_snapshot.json").read_text(encoding="utf-8"))
-        core_klines = json.loads((state_dir / "klines/core.json").read_text(encoding="utf-8"))
         policy_cal = json.loads((state_dir / "policy_calendar.json").read_text(encoding="utf-8"))
         ind_data = json.loads((state_dir / "a_share_industries.json").read_text(encoding="utf-8"))
         etf_raw = json.loads((state_dir / "etf_universe.json").read_text(encoding="utf-8"))
@@ -1547,20 +1602,17 @@ def build_active_causal_state(
     edition_id = str(market_state.get("edition_id") or "")
     as_of_str = as_of_override or str(market_state.get("as_of_cst") or policy_cal.get("as_of_cst") or "")
     as_of_date = _parse_iso_date(as_of_str, date(2026, 11, 30))
+    core_klines = load_equity_model_shard(
+        repo, "core.json", market_state.get("as_of_cst"), market_state.get("calendar_overrides"),
+        frozen_input=historical_inputs, frozen_key="core_klines",
+    )
 
     if historical_inputs is not None:
         disc_payload = inputs.get("edition_disclosures")
         inv_payload = inputs.get("edition_inventory")
     else:
         disc_payload = _read_cas_latest(state_dir / "edition_disclosures" / edition_id)
-        inv_payload = _read_cas_latest(state_dir / "edition_inventory" / edition_id)
-    if historical_inputs is None and isinstance(inv_payload, dict) and isinstance(inv_payload.get("rows"), list):
-        from .etf_inventory_helper import enrich_etf_inventory_rows
-
-        inv_payload = {
-            **inv_payload,
-            "rows": list(enrich_etf_inventory_rows(inv_payload["rows"], repo).values()),
-        }
+        inv_payload = {"rows": list(load_enriched_etf_inventory(repo, cutoff=as_of_str).values())}
 
     # 1. Quantitative liquidity & global K-line spillover signals
     quant_shocks, quant_metrics = extract_liquidity_and_spillover_signals(
@@ -1609,11 +1661,14 @@ def build_active_causal_state(
     pending_buybacks = [row for row in pending_buybacks if (row["code"], row["url"]) not in confirmed]
 
     # 4. Sector trading crowding from 278d official Shenwan L1 history
-    sector_direct, sector_metrics = extract_sector_crowding_shocks(ind_data)
+    sector_direct, sector_metrics = extract_sector_crowding_shocks(
+        ind_data, as_of_str, market_state.get("calendar_overrides"),
+    )
 
     # 5. ETF IOPV premium, high-risk status & Gold red-light compliance metadata
     inv_etf_shocks, etf_meta = extract_etf_inventory_shocks(
-        inv_payload, etf_list, bool(quant_metrics.get("gold_locked"))
+        inv_payload, etf_list, bool(quant_metrics.get("gold_locked")),
+        cutoff=as_of_str, calendar_overrides=market_state.get("calendar_overrides"),
     )
     _merge_direct(etf_direct, inv_etf_shocks)
 

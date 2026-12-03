@@ -454,7 +454,7 @@ def step_lock(root, step):
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
             raise RuntimeError(f"该项研究已有采集进程 {step}") from exc
-        yield
+        yield lock.fileno()
 
 
 RESUMABLE = 75
@@ -467,7 +467,7 @@ def needs_resume(record):
 def execute(root, edition, step, *, retry=False, deadline=None):
     if deadline is not None and time.monotonic() >= deadline:
         return RESUMABLE
-    with step_lock(root, step):
+    with step_lock(root, step) as lock_fd:
         old = read_record(root, edition, step)
         if not retry and old and old["attempts"][-1]["status"] == "ok":
             print(f"{step} 已在本班完成")
@@ -492,7 +492,8 @@ def execute(root, edition, step, *, retry=False, deadline=None):
                 return RESUMABLE
             interrupted = False
             with subprocess.Popen([sys.executable, str(root / "scripts" / cmd[0]), *cmd[1:]],
-                                  cwd=root, stdout=log, stderr=subprocess.STDOUT, start_new_session=True) as process:
+                                  cwd=root, stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+                                  pass_fds=(lock_fd,)) as process:
                 try:
                     returncode = process.wait(timeout=remaining)
                 except subprocess.TimeoutExpired:

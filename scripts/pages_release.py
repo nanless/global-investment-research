@@ -76,6 +76,7 @@ EDITION_RE = re.compile(r"\d{4}-\d{2}-\d{2}_(?:0730|1130|1800)(?:_r(?:[2-9]|[1-9
 REPOSITORY_RE = re.compile(r"([a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)/([\w.-]+)", re.ASCII)
 META_RE = re.compile(rb'  <meta name="gir-release-commit" content="[a-f0-9]{40}">\n')
 MAX_RESOURCE_BYTES = 8 * 1024 * 1024
+ACTIONS_MANIFEST_RECEIPT = "GIR_PAGES_MANIFEST_SHA256"
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -207,11 +208,11 @@ class _ArchiveLinks(HTMLParser):
                 self.articles.add(path)
 
 
-def _check_archive_links(content: bytes, articles: set[str]) -> dict[str, str]:
+def _check_archive_links(content: bytes, articles: set[str] | None = None) -> dict[str, str]:
     archive = _ArchiveLinks()
     archive.feed(content.decode("utf-8"))
     archive.close()
-    if archive.articles != articles:
+    if articles is not None and archive.articles != articles:
         difference = sorted(archive.articles ^ articles)
         raise ValueError(f"Pages archive and release article lists differ: {', '.join(difference[:3])}")
 
@@ -258,6 +259,36 @@ def _detail_links(page: bytes) -> set[str]:
     return parser.resources
 
 
+def _check_resource_size(path: str, size: int) -> None:
+    if size > MAX_RESOURCE_BYTES:
+        raise ValueError(f"Pages returned an oversized release resource: {path}")
+    if size == 0 and path.rsplit("/", 1)[-1] != ".nojekyll":
+        raise ValueError(f"Pages returned an empty release resource: {path}")
+
+
+def check_nested_snapshots(site: Path, snapshots: dict[str, str] | None = None) -> None:
+    """Verify the archive's snapshot receipts without changing the generated site."""
+    if snapshots is None:
+        snapshots = _check_archive_links((site / "archive.html").read_bytes())
+    installed = {p.relative_to(site).as_posix() for p in (site / "research/snapshots").glob("*/snapshot.json")}
+    if installed != snapshots.keys():
+        raise ValueError("Nested Pages snapshot list differs from the archive.")
+    for path, digest in snapshots.items():
+        _check_resource_size(path, (site / path).stat().st_size)
+        raw = (site / path).read_bytes()
+        if hash_bytes(raw) != digest:
+            raise ValueError("Nested Pages snapshot manifest changed.")
+        children = _snapshot_files(path, raw)
+        subtree = {f.relative_to(site).as_posix() for f in (site / path).parent.rglob("*") if f.is_file()}
+        if subtree != set(children) | {path}:
+            raise ValueError("Nested Pages snapshot resource list differs from its manifest.")
+        for child, child_hash in children.items():
+            target = site / child
+            _check_resource_size(child, target.stat().st_size)
+            if target.resolve() != site.resolve() / child or hash_bytes(target.read_bytes()) != child_hash:
+                raise ValueError(f"Nested Pages snapshot changed: {child}")
+
+
 def write_release(site: Path, commit: str, edition: str) -> None:
     if not SHA_RE.fullmatch(commit) or not _valid_edition(edition):
         raise ValueError("Invalid commit or edition for the Pages release.")
@@ -272,21 +303,7 @@ def write_release(site: Path, commit: str, edition: str) -> None:
             if path not in RELEASE_FILES:
                 articles.add(path)
     snapshots = _check_archive_links((site / "archive.html").read_bytes(), articles)
-    installed = {p.relative_to(site).as_posix() for p in (site / "research/snapshots").glob("*/snapshot.json")}
-    if installed != snapshots.keys():
-        raise ValueError("Nested Pages snapshot list differs from the archive.")
-    for path, digest in snapshots.items():
-        raw = (site / path).read_bytes()
-        if hash_bytes(raw) != digest:
-            raise ValueError("Nested Pages snapshot manifest changed.")
-        children = _snapshot_files(path, raw)
-        subtree = {f.relative_to(site).as_posix() for f in (site / path).parent.rglob("*") if f.is_file()}
-        if subtree != set(children) | {path}:
-            raise ValueError("Nested Pages snapshot resource list differs from its manifest.")
-        for child, child_hash in children.items():
-            target = site / child
-            if target.resolve() != site.resolve() / child or hash_bytes(target.read_bytes()) != child_hash:
-                raise ValueError(f"Nested Pages snapshot changed: {child}")
+    check_nested_snapshots(site, snapshots)
     homepage = META_RE.sub(b"", (site / "index.html").read_bytes())
     if homepage.count(b"</head>") != 1:
         raise ValueError("The Pages homepage must have one closing head tag.")
@@ -304,8 +321,7 @@ def write_release(site: Path, commit: str, edition: str) -> None:
     for name in (*RELEASE_FILES, *sorted(articles), *sorted(details)):
         file = site / name
         size = len(homepage) if name == "index.html" else file.stat().st_size
-        if not 0 < size <= MAX_RESOURCE_BYTES:
-            raise ValueError(f"The Pages resource is empty or too large to verify: {name}")
+        _check_resource_size(name, size)
         digests[name] = hash_bytes(homepage if name == "index.html" else file.read_bytes())
     manifest = {
         "schema_version": 7 if snapshots or details else 6,
@@ -374,9 +390,8 @@ def _fetch(url: str, timeout: float) -> bytes:
                         break
                     content.extend(chunk)
                     if len(content) > MAX_RESOURCE_BYTES:
-                        raise ValueError("Pages returned an oversized release resource.")
-            if not content and not urlsplit(url).path.endswith("/.nojekyll"):
-                raise ValueError("Pages returned an empty release resource.")
+                        _check_resource_size(urlsplit(url).path, len(content))
+            _check_resource_size(urlsplit(url).path, len(content))
             return bytes(content)
     except (HTTPException, EOFError, GzipError) as exc:
         raise OSError("The Pages response was invalid or incomplete.") from exc
@@ -384,6 +399,7 @@ def _fetch(url: str, timeout: float) -> bytes:
 
 def verify_release(
     commit: str, edition: str, repository: str, source_hashes: dict[str, str], *, timeout: float,
+    minimum_schema: int = 1, manifest_sha256: str | None = None,
 ) -> None:
     match = REPOSITORY_RE.fullmatch(repository)
     if not match or not SHA_RE.fullmatch(commit) or not _valid_edition(edition):
@@ -410,6 +426,8 @@ def verify_release(
         return body
 
     release_bytes = fetch_resource(MANIFEST_PATH)
+    if manifest_sha256 is not None and hash_bytes(release_bytes) != manifest_sha256:
+        raise ValueError("The public Pages release manifest differs from the Actions build receipt.")
     try:
         manifest = json.loads(release_bytes, object_pairs_hook=_unique_object)
     except RecursionError as exc:
@@ -418,6 +436,8 @@ def verify_release(
             or manifest["schema_version"] not in FIXED_FILES_BY_VERSION):
         raise ValueError("The public Pages release manifest has an unsupported schema.")
     version = manifest["schema_version"]
+    if version < minimum_schema:
+        raise ValueError("The public Pages manifest predates the schema required by the target commit.")
     fixed_files = FIXED_FILES_BY_VERSION[version]
     live_commit, live_edition = manifest.get("commit"), manifest.get("edition_id")
     if not isinstance(live_commit, str) or not SHA_RE.fullmatch(live_commit) or not _valid_edition(live_edition):
@@ -509,6 +529,8 @@ def main() -> int:
         _check_parent_edition(ROOT, head, edition)
         _check_push_edition(ROOT, os.environ.get("GIR_PAGES_PUSH_BEFORE", "").strip(), edition)
         write_release(args.site, head, edition)
+        digest = hash_bytes((args.site / MANIFEST_PATH).read_bytes())
+        print(f"{ACTIONS_MANIFEST_RECEIPT} {head} {digest}")
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"Pages release: {exc}\n")
     return 0

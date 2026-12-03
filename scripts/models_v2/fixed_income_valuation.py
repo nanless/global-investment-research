@@ -26,6 +26,7 @@ Covers 5 strictly point-in-time, read-only layers:
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
+from hashlib import sha256
 import json
 import math
 import re
@@ -35,19 +36,26 @@ from urllib.parse import urlsplit
 
 if __package__ and "." in __package__:
     from .. import non_equity_credit as nec
+    from .. import non_equity_funds as nef
+    from .. import non_equity_products as nep_store
     from .. import non_equity_rates as ner
     from ..gir_core.observations import available_by
+    from ..gir_core.market_inputs import select_known_shard
+    from ..quote_sessions import closing_quote_available, valid_iso_date
 else:  # pragma: no cover - script-dir top-level import
     import non_equity_credit as nec
+    import non_equity_funds as nef
+    import non_equity_products as nep_store
     import non_equity_rates as ner
     from gir_core.observations import available_by
+    from gir_core.market_inputs import select_known_shard
+    from quote_sessions import closing_quote_available, valid_iso_date
 
 from .cb_reit_input_evidence import (
     disclosure_comparison,
     index_input,
     quote_input,
     reit_index_inputs,
-    verified_product_packet,
 )
 from .fixed_income_factor_graph import (
     RATE_TARGETS,
@@ -374,7 +382,8 @@ def cb_binomial_price_v2(
     is_soe: bool = False,
     no_call_until_years: float = 0.0,
     steps: int = 50,
-) -> dict[str, float]:
+    coupon_cashflows: Sequence[tuple[float, float]] | None = None,
+) -> dict[str, Any]:
     """Upgraded 50-step CRR CB tree with Downward-Reset (`下修`) & Non-Call Pledge (`不强赎承诺`)."""
     base = cb_binomial_price(
         stock_price=stock_price,
@@ -389,7 +398,7 @@ def cb_binomial_price_v2(
         put_trigger_ratio=put_trigger_ratio,
         put_price=put_price,
         steps=steps,
-    )
+    ) if coupon_cashflows is None else None
     dt = years_to_maturity / steps
     rf = rf_rate_pct / 100.0
     kd = (rf_rate_pct + credit_spread_pct) / 100.0
@@ -401,7 +410,10 @@ def cb_binomial_price_v2(
     call_stock_level = conv_price * call_trigger_ratio
     put_stock_level = conv_price * put_trigger_ratio
     reset_stock_level = conv_price * reset_trigger_ratio
-    coupon_per_step = (coupon_rate_pct / 100.0) * 100.0 * dt
+    coupon_at = {}
+    for due_in, amount in coupon_cashflows or ():
+        step = min(steps, math.ceil(due_in / dt))
+        coupon_at[step] = coupon_at.get(step, 0.0) + amount
     eff_bvps = bvps if (bvps is not None and bvps > 0) else (stock_price * 0.65)
     eff_reset_p = (0.12 if is_soe else reset_prob) if stock_price > eff_bvps else 0.0
 
@@ -416,13 +428,16 @@ def cb_binomial_price_v2(
         elapsed_y = i * dt
         remaining_y = (steps - i) * dt
         next_vals: list[float] = []
+        scheduled = coupon_at.get(i + 1, 0.0) if coupon_cashflows is not None else coupon_rate_pct * dt
         for j in range(i + 1):
             s_ij = stock_price * (u ** (i - j)) * (d ** j)
             conv_val = s_ij * conv_ratio
-            hold_eq = (p * values[j] + (1.0 - p) * values[j + 1]) * disc_rf + coupon_per_step
-            hold_bond = (p * values[j] + (1.0 - p) * values[j + 1]) * disc_kd + coupon_per_step
+            continuation = p * values[j] + (1.0 - p) * values[j + 1]
+            hold_eq = continuation * disc_rf
+            hold_bond = continuation * disc_kd
             eq_weight = max(0.0, min(1.0, (conv_val - 70.0) / 60.0))
-            hold = eq_weight * hold_eq + (1.0 - eq_weight) * hold_bond
+            hold = eq_weight * hold_eq + (1.0 - eq_weight) * hold_bond + scheduled * (
+                disc_kd if coupon_cashflows is not None else 1.0)
 
             if elapsed_y >= no_call_until_years and s_ij >= call_stock_level:
                 hold = min(hold, max(conv_val, 100.5))
@@ -445,14 +460,39 @@ def cb_binomial_price_v2(
     prem_v2 = (fair_v2 / parity - 1.0) * 100.0
     return {
         "fair_price_v2": round(fair_v2, 3),
-        "fair_price_base": base["fair_price"],
-        "clause_value_delta": round(fair_v2 - base["fair_price"], 3),
-        "bond_floor": base["bond_floor"],
+        "fair_price_base": base["fair_price"] if base else None,
+        "clause_value_delta": round(fair_v2 - base["fair_price"], 3) if base else None,
+        "bond_floor": base["bond_floor"] if base else round(
+            sum(amount * math.exp(-kd * due_in) for due_in, amount in coupon_cashflows)
+            + redemption_par * math.exp(-kd * years_to_maturity), 3),
         "conversion_value": round(parity, 3),
         "fair_conversion_premium_pct": round(prem_v2, 2),
         "double_low_at_fair": round(fair_v2 + prem_v2, 2),
         "no_call_pledge_active": no_call_until_years > 0.0,
     }
+
+
+def _lianrui_terms(as_of, disclosure):
+    facts = disclosure.get("facts") or {}
+    if not disclosure.get("date") or date.fromisoformat(disclosure["date"]) > as_of:
+        return None
+    if not _safe_float(facts.get("conversion")) or not _safe_float(facts.get("trigger_ratio")) or not facts.get("no_call_to"):
+        return None
+    coupon_source = "https://static.cninfo.com.cn/finalpage/2026-07-07/1225412377.PDF#page=2"
+    maturity_source = "https://big5.sse.com.cn/site/cht/www.sse.com.cn/disclosure/listedinfo/announcement/c/new/2026-11-25/688300_20261125_E35E.pdf#page=2"
+    maturity = date(2032, 1, 7)
+    if as_of >= maturity:
+        return None
+    # The last coupon is included in 110 per bond, so it appears only in the maturity payment.
+    cashflows = [(date(year, 1, 8), amount) for year, amount in zip(
+        range(2027, 2032), (0.10, 0.30, 0.60, 1.00, 1.50)) if date(year, 1, 8) > as_of]
+    resume = date.fromisoformat(facts["no_call_to"]) + timedelta(days=1)
+    return {"maturity": maturity.isoformat(), "redemption_including_last_coupon": 110.0,
+            "conversion_price": float(facts["conversion"]), "call_trigger_ratio": float(facts["trigger_ratio"]),
+            "observation_window_sessions": facts.get("window"), "required_trigger_sessions": facts.get("qualifying"),
+            "no_call_to": facts["no_call_to"], "counting_resumes_on": resume.isoformat(),
+            "coupon_cashflows": [{"due": due.isoformat(), "amount": amount} for due, amount in cashflows],
+            "terms_sources": [coupon_source, maturity_source, disclosure.get("url")]}
 
 
 def reit_property_fair_yield(
@@ -528,8 +568,8 @@ def repo_calendar_expected_rate(
     as_of: date,
     *,
     omo_pct: float = 1.25,
-    gc001_live_pct: float = 1.285,
-    dr001_live_pct: float = 1.282,
+    gc001_live_pct: float | None = None,
+    dr001_live_pct: float | None = None,
     csi300_1d_pct: float = 0.0,
     commission_bps: float = 0.1,
     holidays: Sequence[str] | set[str] | None = None,
@@ -582,12 +622,15 @@ def repo_calendar_expected_rate(
             bump_bp += min(25.0, csi300_1d_pct * 8.0)
 
         model_rate = omo_pct + bump_bp / 100.0
-        eff_quote = max(gc001_live_pct, model_rate) if (d == as_of and trading) else model_rate
-        gross_100k = 100000.0 * (eff_quote / 100.0) * (int_days / 365.0)
         comm_100k = 100000.0 * (commission_bps / 10000.0)
-        net_100k = gross_100k - comm_100k
-        # True annualized return over actual calendar interest-bearing days (zero misleading 365x holiday hype)
-        net_ann_pct = (net_100k / 100000.0) * (365.0 / max(1, int_days)) * 100.0
+        if d == as_of:
+            eff_quote = gc001_live_pct if trading else None
+            rate_basis = "observed" if eff_quote is not None else "missing"
+        else:
+            eff_quote, rate_basis = model_rate, "calendar_scenario"
+        net_100k = (100000.0 * (eff_quote / 100.0) * (int_days / 365.0) - comm_100k
+                    if eff_quote is not None else None)
+        net_ann_pct = (net_100k / 100000.0) * (365.0 / int_days) * 100.0 if net_100k is not None else None
         return {
             "date": d.isoformat(),
             "effective_trade_date": eff_trade_day.isoformat(),
@@ -599,9 +642,11 @@ def repo_calendar_expected_rate(
             "is_quarter_end": is_quarter_end,
             "is_tax_window": is_tax_window,
             "is_pre_holiday_golden": is_pre_holiday_golden,
-            "expected_gc001_pct": round(eff_quote, 3),
-            "net_annualized_pct": round(net_ann_pct, 3),
-            "net_rmb_per_100k": round(net_100k, 2),
+            "rate_basis": rate_basis,
+            "modeled_gc001_pct": round(model_rate, 3),
+            "expected_gc001_pct": round(eff_quote, 3) if eff_quote is not None else None,
+            "net_annualized_pct": round(net_ann_pct, 3) if net_ann_pct is not None else None,
+            "net_rmb_per_100k": round(net_100k, 2) if net_100k is not None else None,
         }
 
     # Find next Thursday trading day with >=3 interest days (within 28 days)
@@ -627,7 +672,8 @@ def repo_calendar_expected_rate(
         "next_thursday": next_thu_res,
         "pre_holiday_golden": pre_holiday_res,
         "holidays_loaded_count": len(hol_set),
-        "gc001_minus_dr001_bp": round((gc001_live_pct - dr001_live_pct) * 100.0, 2),
+        "gc001_minus_dr001_bp": (round((gc001_live_pct - dr001_live_pct) * 100.0, 2)
+                                 if gc001_live_pct is not None and dr001_live_pct is not None else None),
     }
 
 
@@ -872,12 +918,12 @@ THIRTY_FI_ETFS: tuple[dict[str, Any], ...] = (
     },
     {
         "code": "511180", "kline_id": "etf_511180", "shard": "etfs_onshore.json",
-        "name": "海富通上证投资级可转债ETF（AA+）", "group": "cn_cb_ig", "currency": "CNY",
+        "name": "海富通上证投资级可转债ETF", "group": "cn_cb_ig", "currency": "CNY",
         "anchor_rate": "CN10Y", "maturity_y": 3.8, "coupon_pct": 1.75, "spread_bp": 65.0,
         "spread_dur": 1.1, "fee_pct": 0.30, "corp_tax_share": 1.0, "vat_share": 1.0, "vat_grandfathered": False,
         "us_situs": False, "qii_exempt_pct": 100.0, "wht_pct": 0.0,
         "credit_tail_beta": 0.35, "eq_beta_csi1000": 0.251,
-        "role_zh": "AA+及以上非负面投资级转债（波动与信用尾险显著低于511380）",
+        "role_zh": "跟踪纳入主体 AA 及以上且评级展望非负面的转债指数",
     },
     # --- 1 US REIT ETF ---
     {
@@ -904,18 +950,44 @@ def _load_json(path: Path) -> dict[str, Any]:
         return {}
 
 
-def _load_kline_shards(repo_root: Path, *, index_details=None) -> dict[str, list[list[Any]]]:
-    kdir = repo_root / "equity" / "state" / "klines"
+KLINE_SHARDS = ("core.json", "etfs_onshore.json", "etfs_offshore.json", "etfs_crossborder.json")
+_FIXED_INCOME_INDEX_MARKETS = {
+    "idx_sh000832": "a-share", "idx_sh000852": "a-share", "idx_sh000300": "a-share",
+    "idx_932047": "a-share", "idx_932006": "a-share", "idx_SPX": "us-stock",
+}
+_FIXED_INCOME_KLINE_IDS = set(_FIXED_INCOME_INDEX_MARKETS) | {row["kline_id"] for row in THIRTY_FI_ETFS}
+
+
+def _load_kline_shards(repo_root: Path, cutoff: str | None, *, calendar_overrides=None):
+    """Take each shard version known at the cutoff and use completed local sessions only."""
     out: dict[str, list[list[Any]]] = {}
-    for fn in ("core.json", "etfs_onshore.json", "etfs_offshore.json", "etfs_crossborder.json"):
-        doc = _load_json(kdir / fn)
+    selected = {}
+    details = {}
+    for name in KLINE_SHARDS:
+        relative = f"equity/state/klines/{name}"
+        try:
+            raw = (repo_root / relative).read_bytes()
+            current = json.loads(raw)
+        except (OSError, ValueError):
+            raw, current = b"", {}
+        doc, evidence = select_known_shard(repo_root, relative, current, sha256(raw).hexdigest(), cutoff)
+        selected[name] = evidence
         for kid, item in (doc.get("series") or {}).items():
-            bars = item.get("bars") or []
+            if kid not in _FIXED_INCOME_KLINE_IDS:
+                continue
+            venue = _FIXED_INCOME_INDEX_MARKETS.get(kid)
+            if venue is None:
+                listing = nef.VENUES.get(item.get("group"))
+                venue = listing[0] if listing else None
+            if venue is None:
+                continue
+            bars = [bar for bar in item.get("bars") or ()
+                    if isinstance(bar, list) and len(bar) >= 5 and (day := valid_iso_date(bar[0]))
+                    and closing_quote_available(day, venue, cutoff, calendar_overrides)]
             if bars:
                 out[kid] = bars
-                if index_details is not None and kid in ("idx_sh000832", "idx_932047", "idx_932006"):
-                    index_details[kid] = {"provider": item.get("provider"), "generated_at_cst": doc.get("generated_at_cst")}
-    return out
+                details[kid] = {"provider": item.get("provider"), **evidence}
+    return out, details, selected
 
 
 def _bars_date_close(bars: Sequence[Sequence[Any]]) -> dict[str, float]:
@@ -926,10 +998,10 @@ def _bars_date_close(bars: Sequence[Sequence[Any]]) -> dict[str, float]:
     return out
 
 
-def _ann_vol_from_bars(bars: Sequence[Sequence[Any]]) -> float:
+def _ann_vol_from_bars(bars: Sequence[Sequence[Any]]) -> float | None:
     closes = [float(b[4]) for b in bars if isinstance(b, list) and len(b) >= 5 and isinstance(b[4], (int, float)) and b[4] > 0]
     if len(closes) < 10:
-        return 0.0
+        return None
     rets = [math.log(closes[i] / closes[i - 1]) for i in range(1, len(closes))]
     mu = sum(rets) / len(rets)
     var = sum((r - mu) ** 2 for r in rets) / max(1, len(rets) - 1)
@@ -941,10 +1013,10 @@ def _empirical_beta_corr(
     driver_map: dict[str, float],
     *,
     driver_is_rate: bool = False,
-) -> dict[str, float | int]:
+) -> dict[str, float | int | None]:
     common = sorted(set(asset_map) & set(driver_map))
     if len(common) < 20:
-        return {"n": len(common), "beta": 0.0, "corr": 0.0}
+        return {"n": len(common), "beta": None, "corr": None}
     ys, xs = [], []
     for i in range(1, len(common)):
         d0, d1 = common[i - 1], common[i]
@@ -963,13 +1035,13 @@ def _empirical_beta_corr(
         xs.append(dx)
     n = len(ys)
     if n < 15:
-        return {"n": n, "beta": 0.0, "corr": 0.0}
+        return {"n": n, "beta": None, "corr": None}
     mx, my = sum(xs) / n, sum(ys) / n
     sxx = sum((x - mx) ** 2 for x in xs)
     syy = sum((y - my) ** 2 for y in ys)
     sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
     if sxx <= 1e-12 or syy <= 1e-12:
-        return {"n": n, "beta": 0.0, "corr": 0.0}
+        return {"n": n, "beta": None, "corr": None}
     beta = sxy / sxx
     corr = sxy / math.sqrt(sxx * syy)
     out = {"n": n, "beta": round(beta, 5), "corr": round(corr, 3)}
@@ -1329,17 +1401,30 @@ def evaluate_fixed_income_panoramic(
 ) -> dict[str, Any]:
     """Run all 5 Fixed-Income / Credit / CB / REIT / Cash layers offline & deterministically."""
     root = Path(repo_root)
+    ms_doc = _load_json(root / "equity" / "state" / "market_state.json")
+    cutoff = ms_doc.get("as_of_cst")
+    stop = datetime.fromisoformat(cutoff) if cutoff else None
+    if stop is not None and stop.utcoffset() is None:
+        raise ValueError("固收刊期截点须有时区")
 
     try:
-        rates_obs = ner.settlement_observations(root, include_curve_receipts=True)
-    except Exception:
+        rates_obs = ner.settlement_observations(root, known_at=cutoff, include_curve_receipts=True) if cutoff else {}
+    except (OSError, TypeError, KeyError, ValueError):
         rates_obs = {"captured_at": None, "series": {}}
     rate_series: dict[str, dict[str, float]] = rates_obs.get("series") or {}
+    rate_receipts = rates_obs.get("curve_receipts") or {}
+    for key, receipts in rate_receipts.items():
+        available = rate_series.get(key, {})
+        rate_series[key] = {
+            day: value for day, value in available.items()
+            if day not in receipts or available_by(cutoff, received_at=receipts[day].get("received_at"))
+        }
+    rates_obs["series"] = rate_series
 
     try:
-        credit_pkt = nec.read_packet(root / nec.DIR)
-        credit_bundle = nec.curve_bundle(credit_pkt.get("sources") or {})
-    except Exception:
+        credit_pkt = nec.read_packet(root / nec.DIR, known_at=cutoff) if cutoff else {}
+        credit_bundle = nec.curve_bundle(credit_pkt.get("sources") or {}, stop)
+    except (OSError, TypeError, KeyError, ValueError):
         credit_pkt = {"sources": {}}
         credit_bundle = {}
 
@@ -1365,23 +1450,29 @@ def evaluate_fixed_income_panoramic(
     as_of_date = date.fromisoformat(factors["as_of_date"])
     vol_mult = float(prop_20d["vol_multiplier"])
 
-    index_details = {}
-    klines = _load_kline_shards(root, index_details=index_details)
-    from .etf_inventory_helper import load_enriched_etf_inventory
+    calendar_overrides = ms_doc.get("calendar_overrides")
+    klines, index_details, shard_inputs = _load_kline_shards(root, cutoff, calendar_overrides=calendar_overrides)
+    from .etf_inventory_helper import load_enriched_etf_inventory, validated_premium_observation
 
-    etf_inv: dict[str, dict[str, Any]] = load_enriched_etf_inventory(root)
+    etf_inv: dict[str, dict[str, Any]] = load_enriched_etf_inventory(root, cutoff=cutoff,
+                                                                   calendar_overrides=calendar_overrides)
+    etf_catalogue = _load_json(root / "equity" / "state" / "etf_universe.json")
+    etf_by_code = {row["code"]: row for row in etf_catalogue.get("etfs") or [] if row.get("code")}
 
-    nep_dir = root / "equity" / "state" / "non_equity_products"
-    nep_files = sorted(nep_dir.glob("observations-*.json")) if nep_dir.is_dir() else []
-    nep = _load_json(nep_files[-1]) if nep_files else {}
+    from .fixed_income_factor_graph import load_non_equity_products_at
+
+    nep_dir = root / nep_store.DIR
+    product_packet = load_non_equity_products_at(root, cutoff)
+    try:
+        product_docs = nep_store.read_basis(nep_dir, product_packet, "disclosures") if product_packet else {}
+    except (OSError, TypeError, KeyError, ValueError):
+        product_docs = {}
 
     # -----------------------------------------------------------------------
     # LAYER 1: Sovereign & Real Yield Curves (Single-date CN + Regularized NSS + 3F TIPS DNS)
     # -----------------------------------------------------------------------
     cn_tenors_y = [0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 7.0, 10.0, 30.0]
     cn_tenor_keys = ("cn_3M", "cn_6M", "cn_1Y", "cn_2Y", "cn_3Y", "cn_5Y", "cn_7Y", "cn_10Y", "cn_30Y")
-    cutoff = factors["input_cutoff_cst"]
-    rate_receipts = rates_obs.get("curve_receipts") or {}
 
     def archive_base(key, day=None):
         series = rate_series.get(key) or {}
@@ -1402,17 +1493,18 @@ def evaluate_fixed_income_panoramic(
 
     # M5 fix: Match ALL 9 CN tenors to the exact same Chinabond valuation date!
     cn_2y_series = rate_series.get("cn_2Y") or {}
-    common_cn_days = sorted(set(credit_bundle.keys()) & set(cn_2y_series.keys())) if credit_bundle else []
-    cn_last_day = common_cn_days[-1] if common_cn_days else (max(credit_bundle.keys()) if credit_bundle else None)
+    common_cn_days = [day for day in credit_bundle.keys() & cn_2y_series.keys()
+                      if len(credit_bundle[day].get("government", ())) == 8
+                      and all(v is not None for v in credit_bundle[day]["government"])]
+    cn_last_day = max(common_cn_days, default=None)
     cn_gov_row = credit_bundle[cn_last_day]["government"] if cn_last_day else None
-    if cn_gov_row and len(cn_gov_row) == 8 and all(v is not None for v in cn_gov_row):
-        cn_2y_observed = _safe_float(cn_2y_series.get(cn_last_day))
-        cn_2y_same_day = _first_not_none(cn_2y_observed, float(snap["cn2y_pct"]))
+    if cn_gov_row:
+        cn_2y_observed = cn_2y_series[cn_last_day]
         cn_yields_pct = [
             float(cn_gov_row[0]),
             float(cn_gov_row[1]),
             float(cn_gov_row[2]),
-            float(cn_2y_same_day),
+            float(cn_2y_observed),
             float(cn_gov_row[3]),
             float(cn_gov_row[4]),
             float(cn_gov_row[5]),
@@ -1420,12 +1512,13 @@ def evaluate_fixed_income_panoramic(
             float(cn_gov_row[7]),
         ]
     else:
+        cn_last_day = max(set.intersection(*(set(rate_series.get(k, {})) for k in cn_tenor_keys)), default=None)
         cn_yields_pct = [
-            float(rate_series[k][max(rate_series[k])]) if rate_series.get(k) else fallback
+            float(rate_series[k][cn_last_day or max(rate_series[k])]) if rate_series.get(k) else fallback
             for k, fallback in zip(cn_tenor_keys, (1.20, 1.20, 1.1733, 1.20, 1.2073, 1.3162, 1.3975, 1.584, 2.0706))
         ]
 
-    if cn_gov_row and len(cn_gov_row) == 8 and all(v is not None for v in cn_gov_row):
+    if cn_gov_row:
         sources = credit_pkt.get("sources") or {}
         current = sources.get("cn") or {}
         cn_source = current if cn_last_day in (current.get("values") or {}) else sources.get("history") or {}
@@ -1433,15 +1526,14 @@ def evaluate_fixed_income_panoramic(
         curve_inputs = []
         for key, value in zip(cn_tenor_keys, cn_yields_pct):
             if key == "cn_2Y":
-                base = archive_base(key, cn_last_day) if cn_2y_observed is not None else None
-                row = _curve_input_row(key, value, "archive" if base else "snapshot_anchor", cutoff, base,
-                                       **({} if base else {"field": "模型中债两年期参考值，缺同日档案"}))
+                row = _curve_input_row(key, value, "archive", cutoff, archive_base(key, cn_last_day))
             else:
                 base = {"observed_on": cn_last_day, "yield_pct": value, **credit_receipt}
                 row = _curve_input_row(key, value, "archive", cutoff, base)
             curve_inputs.append(row)
     else:
-        curve_inputs = archived_or_assumed(cn_tenor_keys, cn_yields_pct)
+        curve_inputs = [_curve_input_row(key, value, "archive", cutoff, archive_base(key, cn_last_day))
+                        for key, value in zip(cn_tenor_keys, cn_yields_pct)] if cn_last_day else archived_or_assumed(cn_tenor_keys, cn_yields_pct)
 
     us_tenors_y = [0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 7.0, 10.0, 20.0, 30.0]
     us_tenor_keys = ("us_3M", "us_6M", "us_1Y", "us_2Y", "us_3Y", "us_5Y", "us_7Y", "us_10Y", "us_20Y", "us_30Y")
@@ -1619,8 +1711,8 @@ def evaluate_fixed_income_panoramic(
 
     layer1 = {
         "cn_curve": {
-            "as_of": cn_last_day or factors["as_of_date"],
-            "single_date_matched": True,
+            "as_of": cn_last_day,
+            "single_date_matched": cn_last_day is not None,
             "tenors_years": cn_tenors_y,
             "live_yields_pct": [round(v, 4) for v in cn_yields_pct],
             "dns_fixed_rmse_bp": cn_dns_fixed["rmse_bp"],
@@ -1749,7 +1841,6 @@ def evaluate_fixed_income_panoramic(
     cn_aaa5_5d = float((cn_spreads_out.get("cn_aaa_mtn_5y") or {}).get("expected_5d_change_bp", prop_5d["spread_deltas_bp"]["CN_AAA_5Y"]))
     cn_aaa5_20d = float((cn_spreads_out.get("cn_aaa_mtn_5y") or {}).get("total_expected_change_bp", prop_20d["spread_deltas_bp"]["CN_AAA_5Y"]))
     move_val = float(snap["move_index"])
-    ms_doc = _load_json(root / "equity" / "state" / "market_state.json")
     rfc = (ms_doc.get("cross_market_linkages") or {}).get("rates_fx_chain") or {}
     ssot_hibor_1m = _safe_float(rfc.get("hibor_1m_pct"))
     hibor_1m = (
@@ -1769,19 +1860,17 @@ def evaluate_fixed_income_panoramic(
         group = spec["group"]
         bars = klines.get(spec["kline_id"]) or []
         inv_row = etf_inv.get(code) or {}
-        close = float(_first_not_none(_safe_float(inv_row.get("close")), float(bars[-1][4]) if bars else 100.0))
-        nav_val = _safe_float(inv_row.get("nav"))
-        dev_val = _safe_float(inv_row.get("deviation_pct"))
-        nav_verified = (dev_val is not None) or (nav_val is not None and nav_val > 0)
-        nav = nav_val if (nav_val is not None and nav_val > 0) else close
-        if dev_val is not None:
-            prem_pct = float(dev_val)
-        elif nav_val is not None and nav_val > 0:
-            prem_pct = (close / nav_val - 1.0) * 100.0
-        else:
-            prem_pct = 0.0
+        fund_catalogue = etf_by_code.get(code, {})
+        observation = validated_premium_observation(
+            {**fund_catalogue, **inv_row}, cutoff, require_latest_session=True,
+            calendar_overrides=calendar_overrides,
+        ) if inv_row.get("currency") == spec["currency"] else None
+        close = (observation["close"] if observation else
+                 _first_not_none(_safe_float(inv_row.get("close")), float(bars[-1][4]) if bars else None))
+        prem_pct = observation["premium_pct"] if observation else None
 
-        ann_vol_pct = round(_ann_vol_from_bars(bars), 2)
+        ann_vol = _ann_vol_from_bars(bars)
+        ann_vol_pct = round(ann_vol, 2) if ann_vol is not None else None
         mat_y = float(spec["maturity_y"])
         fee_pct = float(spec["fee_pct"])
         spread_bp = float(spec["spread_bp"])
@@ -1908,9 +1997,6 @@ def evaluate_fixed_income_panoramic(
             ds_5d = 0.0
             ds_20d = 0.0
 
-        tar_5d_pct = -0.45 * prem_pct
-        tar_20d_pct = -0.70 * prem_pct
-
         extra_5d_pct = 0.0
         extra_20d_pct = 0.0
         if group == "us_agg":
@@ -1932,20 +2018,18 @@ def evaluate_fixed_income_panoramic(
             extra_5d_pct += 0.15 - 0.008 * max(0.0, move_val - 80.0)
             extra_20d_pct += 0.45 - 0.020 * max(0.0, move_val - 80.0)
 
-        exp_5d_pct = round(
+        underlying_5d = (
             (5.0 / 252.0) * net_carry_roll_1y_pct
             + (-mod_dur * dy_5d + 0.5 * convexity * dy_5d * dy_5d - spread_dur * ds_5d) * 100.0
-            + tar_5d_pct
-            + extra_5d_pct,
-            3,
+            + extra_5d_pct
         )
-        exp_20d_pct = round(
+        underlying_20d = (
             (20.0 / 252.0) * net_carry_roll_1y_pct
             + (-mod_dur * dy_20d + 0.5 * convexity * dy_20d * dy_20d - spread_dur * ds_20d) * 100.0
-            + tar_20d_pct
-            + extra_20d_pct,
-            3,
+            + extra_20d_pct
         )
+        exp_5d_pct = round(underlying_5d - 0.45 * prem_pct, 3) if prem_pct is not None else None
+        exp_20d_pct = round(underlying_20d - 0.70 * prem_pct, 3) if prem_pct is not None else None
 
         # H2 fix: Separate instantaneous price shock vs 1Y total-return shock (including <1Y reinvestment!)
         shock_dy = 0.0025
@@ -1970,8 +2054,8 @@ def evaluate_fixed_income_panoramic(
         ols_2f = credit_ols_map.get(code)
 
         # H5 fix: Clean reader-facing status (zero active buy verbs, zero internal tokens, strictly consistent with exp_20d_pct!)
-        if not nav_verified and group in ("hk_cash", "hk_usd_cash"):
-            action_status_zh = "蓝灯待核净值：按实时拆息评估，挂限价单防盘口点差"
+        if prem_pct is None:
+            action_status_zh = "蓝灯待核折溢价：缺合格收盘与同口径净值"
         elif prem_pct > 2.0:
             action_status_zh = "红灯警戒：场内溢价超2%，严禁追高"
         elif group == "us_ultra_sovereign" and live_levels["US10Y"] < 5.25:
@@ -1994,12 +2078,14 @@ def evaluate_fixed_income_panoramic(
             "name": spec["name"],
             "group": group,
             "currency": spec["currency"],
-            "close": round(close, 4),
-            "nav": round(nav, 4) if nav_verified else None,
-            "nav_verified": nav_verified,
-            "premium_pct": round(prem_pct, 3) if nav_verified else None,
+            "close": round(close, 4) if close is not None else None,
+            "nav": observation["nav"] if observation else None,
+            "nav_verified": observation is not None and observation["basis"] == "same_day_nav",
+            "premium_pct": prem_pct,
+            "premium_observation": observation,
             "fee_pct": fee_pct,
             "ann_vol_pct": ann_vol_pct,
+            "price_history_through": bars[-1][0] if bars else None,
             "anchor_rate": anchor_rk,
             "modified_duration": round(mod_dur, 3),
             "dv01_per_10k": dv01_per_10k,
@@ -2015,6 +2101,8 @@ def evaluate_fixed_income_panoramic(
             "us_estate_tax_threshold_usd": 60000 if spec["us_situs"] else None,
             "expected_return_5d_pct": exp_5d_pct,
             "expected_return_20d_pct": exp_20d_pct,
+            "underlying_scenario_5d_pct": round(underlying_5d, 3),
+            "underlying_scenario_20d_pct": round(underlying_20d, 3),
             "shock_plus25bp_instant_price_pct": instant_price_shock_25bp,
             "shock_plus25bp_reinvest_1y_pct": round(reinvest_1y_25bp, 3),
             "shock_plus25bp_1y_total_return_pct": total_ret_1y_plus25bp,
@@ -2022,10 +2110,10 @@ def evaluate_fixed_income_panoramic(
             "shock_plus25bp_breakeven_1y_pct": round(be_shock_25bp_1y, 3),
             "cone_5d_pct": _fast_etf_conformal_cone_pct(
                 bars, expected_ret_pct=exp_5d_pct, horizon=5, vol_multiplier=vol_mult
-            ),
+            ) if exp_5d_pct is not None and len(bars) >= 25 else None,
             "cone_20d_pct": _fast_etf_conformal_cone_pct(
                 bars, expected_ret_pct=exp_20d_pct, horizon=20, vol_multiplier=vol_mult
-            ),
+            ) if exp_20d_pct is not None and len(bars) >= 40 else None,
             "empirical_rate_stats": emp_stats,
             "empirical_2f_credit_ols": ols_2f,
             "action_status_zh": action_status_zh,
@@ -2049,7 +2137,8 @@ def evaluate_fixed_income_panoramic(
             and etfs_evaluated["VTIP"]["shock_plus25bp_breakeven_1y_pct"] > etfs_evaluated["TLT"]["shock_plus25bp_breakeven_1y_pct"]
         ),
         "cb_511180_safer_than_511380_ok": (
-            etfs_evaluated["511180"]["ann_vol_pct"] < etfs_evaluated["511380"]["ann_vol_pct"]
+            all(etfs_evaluated[code]["ann_vol_pct"] is not None for code in ("511180", "511380"))
+            and etfs_evaluated["511180"]["ann_vol_pct"] < etfs_evaluated["511380"]["ann_vol_pct"]
             and etfs_evaluated["511180"]["credit_tail_beta"] < etfs_evaluated["511380"]["credit_tail_beta"]
         ),
         "usfr_hike_positive_carry_ok": etfs_evaluated["USFR"]["shock_plus25bp_breakeven_1y_pct"] > 0.0,
@@ -2080,7 +2169,8 @@ def evaluate_fixed_income_panoramic(
     cb_bars = klines.get("idx_sh000832") or []
     csi1000_bars = klines.get("idx_sh000852") or []
     csi300_bars = klines.get("idx_sh000300") or []
-    cb_idx_close = float(cb_bars[-1][4]) if cb_bars else 439.77
+    cb_idx_close = float(cb_bars[-1][4]) if cb_bars else None
+    cb_ann_vol = _ann_vol_from_bars(cb_bars)
     cb_emp_csi1000 = _empirical_beta_corr(_bars_date_close(cb_bars), _bars_date_close(csi1000_bars))
     cb_emp_cn10y = _empirical_beta_corr(_bars_date_close(cb_bars), hist_series_map["CN10Y"], driver_is_rate=True)
 
@@ -2097,31 +2187,32 @@ def evaluate_fixed_income_panoramic(
         bvps=5.5,
         is_soe=False,
     )
-    # H4 & M6 fix: safe quote parse + dynamically parsed conversion price (48.50) from multi_asset_channels!
-    nep_feeds = nep.get("feeds") or {}
+    nep_feeds = product_packet.get("feeds") or {}
     quote_values = {
         symbol: _parse_tencent_quote_px(str((nep_feeds.get(symbol) or {}).get("text") or ""), None)
         for symbol in ("sh688300", "sh118064", "sz180901")
     }
-    px_688300 = _first_not_none(quote_values["sh688300"], 91.22)
-    px_118064 = _first_not_none(quote_values["sh118064"], 252.528)
-    conv_118064 = float(_first_not_none(_safe_float(snap.get("cb_118064_conv_price")), 48.50))
-    cb_118064_v2 = cb_binomial_price_v2(
-        stock_price=px_688300,
-        conv_price=conv_118064,
-        years_to_maturity=4.0,
-        coupon_rate_pct=1.0,
-        redemption_par=112.0,
-        rf_rate_pct=live_levels["CN10Y"],
-        credit_spread_pct=2.0,
-        stock_vol_pct=42.0,
-        no_call_until_years=0.25,
-    )
+    px_688300 = quote_values["sh688300"]
+    px_118064 = quote_values["sh118064"]
+    terms = _lianrui_terms(as_of_date, product_docs.get("convert") or {})
+    conv_118064 = terms["conversion_price"] if terms else None
+    cb_118064_v2 = None
+    if terms and px_688300 is not None:
+        years_to_maturity = (date.fromisoformat(terms["maturity"]) - as_of_date).days / 365.25
+        no_call_until = max(0, (date.fromisoformat(terms["counting_resumes_on"]) - as_of_date).days) / 365.25
+        cb_118064_v2 = cb_binomial_price_v2(
+            stock_price=px_688300, conv_price=conv_118064, years_to_maturity=years_to_maturity,
+            coupon_rate_pct=0.0, redemption_par=terms["redemption_including_last_coupon"],
+            rf_rate_pct=eval_nss_yield(cn_nss, years_to_maturity), credit_spread_pct=2.0, stock_vol_pct=42.0,
+            call_trigger_ratio=terms["call_trigger_ratio"], no_call_until_years=no_call_until,
+            coupon_cashflows=[((date.fromisoformat(row["due"]) - as_of_date).days / 365.25, row["amount"])
+                              for row in terms["coupon_cashflows"]],
+        )
 
     cb_benchmark = {
         "index_code": "000832",
-        "close": round(cb_idx_close, 2),
-        "ann_vol_pct": round(_ann_vol_from_bars(cb_bars), 2),
+        "close": round(cb_idx_close, 2) if cb_idx_close is not None else None,
+        "ann_vol_pct": round(cb_ann_vol, 2) if cb_ann_vol is not None else None,
         "market_median_price": snap.get("cb_median_price"),
         "empirical_beta_csi1000": cb_emp_csi1000,
         "empirical_rate_stats_cn10y": cb_emp_cn10y,
@@ -2130,6 +2221,8 @@ def evaluate_fixed_income_panoramic(
             "stock_price": px_688300,
             "conversion_price": conv_118064,
             "cb_market_price": px_118064,
+            "terms": terms,
+            "scenario_limits": "票息与到期赎回按公告。信用利差与波动率为情景假设。重算日起模型按单节点近似强赎，实际还须满足公告观察窗及董事会决定。",
             "model_v2": cb_118064_v2,
         },
         "etf_comparison": {
@@ -2253,8 +2346,8 @@ def evaluate_fixed_income_panoramic(
     repo_cal = repo_calendar_expected_rate(
         as_of_date,
         omo_pct=omo,
-        gc001_live_pct=float(snap["gc001_pct"]),
-        dr001_live_pct=float(snap["dr001_pct"]),
+        gc001_live_pct=rate_series.get("gc", {}).get(as_of_date.isoformat()),
+        dr001_live_pct=rate_series.get("DR001", {}).get(as_of_date.isoformat()),
         csi300_1d_pct=float(snap["csi300_1d_pct"]),
         repo_root=root,
     )
@@ -2267,10 +2360,13 @@ def evaluate_fixed_income_panoramic(
         "rule_zh": "若周五14:45后511880/511990溢价超过0.6bp，严禁追买（周一回归抹平周末3天息）",
     }
 
-    product_packet, product_docs = verified_product_packet(nep_dir, nep)
+    cb_index_evidence = {"value": None, "basis": "missing"}
+    if cb_bars:
+        shard = index_details["idx_sh000832"]
+        cb_index_evidence = index_input(cb_idx_close, cb_bars[-1][0], shard)
+        cb_index_evidence["series_input_evidence"] = shard
     selected_cb_reit_inputs = [
-        {"code": "000832", "role": "calculation", "field": "转债指数收盘", "unit": "点",
-         **index_input(cb_idx_close, str(cb_bars[-1][0])[:10] if cb_bars else None, index_details.get("idx_sh000832", {}))},
+        {"code": "000832", "role": "calculation", "field": "转债指数收盘", "unit": "点", **cb_index_evidence},
         *[
             {"code": code, "role": "calculation", "field": label, "unit": "点", **(
                 {"value": values[d_last], "observed_at": d_last, **reit_sources[code]}
@@ -2292,8 +2388,8 @@ def evaluate_fixed_income_panoramic(
             )
         ],
         {"code": "118064", "role": "calculation", "field": "联瑞转债转股价", "unit": "元/股", "value": conv_118064,
-         "basis": "channel_text" if snap["parsed_fields_ok"]["cb_118064_conv_price"] else "model_constant",
-         **disclosure_comparison(product_docs.get("convert") or {}, conv_118064, "conversion")},
+         "basis": "official_terms" if terms else "missing",
+         **(disclosure_comparison(product_docs["convert"], conv_118064, "conversion") if terms else {})},
         {"code": "180901", "role": "comparison", "field": "南方润泽数据中心 REIT 分派", "unit": "元/千份", "value": dist_180901,
          "basis": "model_constant",
          **disclosure_comparison(product_docs.get("reit") or {}, dist_180901, "per_ten", multiplier=100)},
@@ -2358,6 +2454,7 @@ def evaluate_fixed_income_panoramic(
 
     return {
         "schema_version": "2.1",
+        "kline_input_evidence": shard_inputs,
         "as_of_date": factors["as_of_date"],
         "edition_id": factors["edition_id"],
         "gold_locked": factors["gold_locked"],

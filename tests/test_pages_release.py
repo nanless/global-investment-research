@@ -16,6 +16,41 @@ from scripts import lint_site, pages_release
 
 
 class PagesResourceTests(unittest.TestCase):
+    def test_nested_resources_match_transport_limits_and_manifest_anchor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp)
+            for name in pages_release.RELEASE_FILES:
+                path = site / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"<head></head>" if name == "index.html" else b"fixture")
+            snapshot = site / "research/snapshots/archive"
+            snapshot.mkdir(parents=True)
+            edition, sha = "2026-12-02_1800", "a" * 40
+            for size in (0, pages_release.MAX_RESOURCE_BYTES + 1, 1):
+                entries = {"index.html": b"x", "scorecard.html": b"x" * size, ".nojekyll": b""}
+                for name, body in entries.items():
+                    (snapshot / name).write_bytes(body)
+                payload = json.dumps({"files": {k: pages_release.hash_bytes(v) for k, v in entries.items()}}).encode()
+                (snapshot / "snapshot.json").write_bytes(payload)
+                (site / "archive.html").write_text(
+                    f'<a href="research/snapshots/archive/index.html" data-snapshot-sha256="{pages_release.hash_bytes(payload)}">old</a>')
+                if size != 1:
+                    with self.assertRaisesRegex(ValueError, "scorecard.html"):
+                        pages_release.write_release(site, sha, edition)
+                    continue
+                pages_release.write_release(site, sha, edition)
+            path = site / pages_release.MANIFEST_PATH
+            expected = pages_release.hash_bytes(path.read_bytes())
+            manifest = json.loads(path.read_bytes())
+            hashes = {k: manifest["files"][k] for k in pages_release.COPIED_ASSETS}
+            with patch.object(pages_release, "_fetch", return_value=path.read_bytes() + b" "):
+                with self.assertRaisesRegex(ValueError, "Actions build receipt"):
+                    pages_release.verify_release(sha, edition, "org/repo", hashes, timeout=1, manifest_sha256=expected)
+            manifest["schema_version"] = 6
+            with patch.object(pages_release, "_fetch", return_value=json.dumps(manifest).encode()):
+                with self.assertRaisesRegex(ValueError, "schema required"):
+                    pages_release.verify_release(sha, edition, "org/repo", hashes, timeout=1, minimum_schema=7)
+
     def test_all_built_articles_and_quote_clock_are_checked_against_public_bytes(self):
         commit, edition = "a" * 40, "2026-11-30_1800"
         articles = ["daily/gold-2026-11-24-1630.html", "daily/hk-stock-2026-11-29-1800-r3.html",

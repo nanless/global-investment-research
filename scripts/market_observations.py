@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 import io
 import json
@@ -13,14 +13,17 @@ from pathlib import Path
 import re
 from statistics import mean, median
 import sys
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree as ET
 import zipfile
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from .quote_sessions import closing_quote_available
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
+    from quote_sessions import closing_quote_available
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -145,44 +148,49 @@ def source_url(market: str, code: str, start: str, end: str) -> str:
 
 def fetch_series(market: str, code: str, start: str, end: str) -> dict:
     url = source_url(market, code, start, end)
+    body = _download(url)
+    received_at = datetime.now(timezone.utc).isoformat()
     if market == "a_share":
-        payload = json.loads(_download(url))
+        payload = json.loads(body)
         data = payload["data"]
         if not data or any(str(row["indexCode"]) != code for row in data):
             raise ValueError(f"CSI returned no data or unexpected index for {code}")
         rows = ((datetime.strptime(row["tradeDate"], "%Y%m%d").date().isoformat(), row["close"]) for row in data)
         series = checked_history(rows, start, end)
         # CSIndex edge CDN can cache an intraday pre-close query for the exact (startDate, endDate) pair;
-        # shifting the query buffer by 1-3 calendar days bypasses stale edge cache while preserving [start, end]
-        # and keeping the canonical source_url expected by verify_saved_quotes().
+        # Shifting the query buffer preserves the economic window. Record the URL that supplied the result.
         if series[-1][0] < end:
             for shift_days in (1, 2, 3):
                 alt_start = (date.fromisoformat(start) - timedelta(days=shift_days)).isoformat()
                 alt_url = source_url(market, code, alt_start, end)
                 try:
-                    alt_payload = json.loads(_download(alt_url))
+                    alt_body = _download(alt_url)
+                    alt_received = datetime.now(timezone.utc).isoformat()
+                    alt_payload = json.loads(alt_body)
                     alt_data = alt_payload.get("data") or []
                     if alt_data and all(str(row["indexCode"]) == code for row in alt_data):
                         alt_rows = ((datetime.strptime(row["tradeDate"], "%Y%m%d").date().isoformat(), row["close"]) for row in alt_data)
                         alt_series = checked_history(alt_rows, start, end)
                         if alt_series[-1][0] > series[-1][0]:
                             series = alt_series
+                            url, body, received_at = alt_url, alt_body, alt_received
                             if series[-1][0] >= end:
                                 break
                 except (OSError, ValueError, KeyError, IndexError):
                     continue
     elif market == "hk_stock":
-        item = json.loads(_download(url))["data"][0]
+        item = json.loads(body)["data"][0]
         if item.get("indexCode") != code:
             raise ValueError(f"Hang Seng returned a different index for {code}")
         series = checked_history(((row["date"], row["close"]) for row in item["valueHistory"]), start, end)
     elif code == "SPX":
         # The quote distribution route matches the project's existing SPX K-line input.
-        item = json.loads(_download(url))["data"]["us.INX"]
+        item = json.loads(body)["data"]["us.INX"]
         series = checked_history(((row[0], row[2]) for row in item["day"]), start, end)
     else:
-        series = nav_history(_download(url), code, start, end)
-    return {"code": code, "source_url": url, "series": series}
+        series = nav_history(body, code, start, end)
+    return {"code": code, "source_url": url, "series": series,
+            "source_received_at": received_at, "response_sha256": sha256(body).hexdigest()}
 
 
 def percentage(now: float, previous: float) -> float:
@@ -250,18 +258,14 @@ def _market_days(state: dict) -> dict:
     if stamp.tzinfo is None:
         raise ValueError("edition cutoff must include its timezone")
     result = {}
-    for market, zone, close in (("a_share", "Asia/Shanghai", time(15)), ("hk_stock", "Asia/Hong_Kong", time(16, 10)),
-                                ("us_stock", "America/New_York", time(16))):
+    for market, zone in (("a_share", "Asia/Shanghai"), ("hk_stock", "Asia/Hong_Kong"),
+                         ("us_stock", "America/New_York")):
         local = stamp.astimezone(ZoneInfo(zone))
         matrix = state.get("markets", {}).get(market, {}).get("index_matrix", [])
         first = matrix[0] if matrix else {}
         target = min(local.date(), date.fromisoformat(first.get("observation_date", local.date().isoformat())))
-        if target == local.date() and local.time() < close:
-            # Treat an early close as sealed only when the quote metadata confirms it.
-            short_day = market == "us_stock" and "早收" in (str(first.get("as_of")) + str(first.get("quote_status")))
-            if not short_day or local.time() < time(13):
-                target -= timedelta(days=1)
-        while target.weekday() >= 5:
+        while not closing_quote_available(target.isoformat(), market.replace("_", "-"),
+                                          stamp.isoformat(), state.get("calendar_overrides")):
             target -= timedelta(days=1)
         result[market] = target.isoformat()
     return result
@@ -281,8 +285,10 @@ def cached_sector(previous: dict | None, market: str, code: str, start: str, end
     if not rows:
         return None
     result = {"code": code, "source_url": item["source_url"], "series": rows}
-    if info["expected_date"] != end or item.get("last_verified_at"):
-        result.update(source_status="沿用此前已核收盘", last_verified_at=item.get("last_verified_at", previous["retrieved_at"]))
+    result.update(source_status="沿用此前已核收盘",
+                  last_verified_at=item.get("last_verified_at") or item.get("source_received_at") or previous["retrieved_at"])
+    if "source_received_at" in item and "response_sha256" in item:
+        result.update(source_received_at=item["source_received_at"], response_sha256=item["response_sha256"])
     return result
 
 
@@ -314,7 +320,7 @@ def collect(state: dict, workers: int = 5, previous: dict | None = None) -> dict
     trends = {field: moving_average(data[market, code], frequency, end[market])
               for field, (market, code, _, _, frequency) in TRENDS.items()}
     return {"schema_version": 1, "edition_id": state["edition_id"], "as_of_cst": state["as_of_cst"],
-            "retrieved_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "retrieved_at": datetime.now(timezone.utc).isoformat(),
             "split_actions": {"source_url": SPLIT_SOURCE, "by_symbol": SPLITS},
             "markets": markets, "moving_averages": trends}
 
@@ -357,6 +363,48 @@ def check_state_trends(state: dict, observations: dict) -> list[str]:
     return errors
 
 
+def _verify_series_source(market: str, row: dict, upper: str, retrieval: datetime) -> None:
+    code = row["code"]
+    source = urlsplit(row["source_url"])
+    expected = urlsplit(source_url(market, code, "2025-01-15", "2025-01-15"))
+    if ((source.scheme, source.netloc, source.path) != (expected.scheme, expected.netloc, expected.path)
+            or source.fragment):
+        raise ValueError(f"{code}: unexpected closing source URL")
+    query = parse_qs(source.query)
+    if market == "a_share":
+        if query.get("indexCode") != [code] or set(query) != {"indexCode", "startDate", "endDate"}:
+            raise ValueError(f"{code}: source requested a different index")
+        start, end = (iso_day(query[key][0]) if len(query[key]) == 1 else "" for key in ("startDate", "endDate"))
+    elif code == "SPX":
+        params = query.get("param", [])
+        parts = params[0].split(",") if len(params) == 1 else []
+        if set(query) != {"param"} or len(parts) != 6 or parts[:2] != ["us.INX", "day"] or parts[-2:] != ["640", "qfq"]:
+            raise ValueError(f"{code}: source requested a different series")
+        start, end = map(iso_day, parts[2:4])
+    else:
+        if query != parse_qs(expected.query):
+            raise ValueError(f"{code}: source requested a different series")
+        start = end = upper
+    if not start or not start <= end <= upper:
+        raise ValueError(f"{code}: source query dates exceed the observation window")
+    if (market == "a_share" or code == "SPX") and any(not start <= day <= end for day, _ in row["series"]):
+        raise ValueError(f"{code}: a closing date is outside the actual source query")
+    received = row.get("source_received_at")
+    digest = row.get("response_sha256")
+    if received is not None or digest is not None:
+        if not received or not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+            raise ValueError(f"{code}: incomplete source receipt")
+        received = datetime.fromisoformat(received)
+        if received.tzinfo is None or received > retrieval:
+            raise ValueError(f"{code}: source receipt after the snapshot")
+        if row["series"] and not closing_quote_available(row["series"][-1][0], market.replace("_", "-"), received.isoformat()):
+            raise ValueError(f"{code}: daily source was received before the closing session")
+    if cached_at := row.get("last_verified_at"):
+        verified_at = datetime.fromisoformat(cached_at)
+        if verified_at.tzinfo is None or verified_at > retrieval or (received and verified_at != received):
+            raise ValueError(f"{code}: invalid cached receipt")
+
+
 def verify_snapshot(snapshot: dict) -> None:
     """Offline structure, calendar and arithmetic check against the recorded evidence."""
     if snapshot.get("schema_version") != 1 or not snapshot.get("edition_id"):
@@ -379,8 +427,7 @@ def verify_snapshot(snapshot: dict) -> None:
         if benchmark["code"] != BENCHMARKS[market][0]:
             raise ValueError(f"{market}: unexpected benchmark")
         for row in [benchmark] + rows:
-            if not row["source_url"].startswith("https://"):
-                raise ValueError(f"invalid source for {row['code']}")
+            _verify_series_source(market, row, upper, retrieval)
             if not row["series"] and row is not benchmark and row.get("source_status"):
                 continue
             if checked_history(row["series"], "0001-01-01", upper) != row["series"]:
@@ -390,8 +437,9 @@ def verify_snapshot(snapshot: dict) -> None:
     for field, (market, code, _, _, freq) in TRENDS.items():
         item = snapshot["moving_averages"][field]
         upper = snapshot["markets"][market]["expected_date"]
-        if item["code"] != code or not item["source_url"].startswith("https://"):
+        if item["code"] != code:
             raise ValueError(f"{field}: invalid trend input")
+        _verify_series_source(market, item, upper, retrieval)
         if checked_history(item["series"], "0001-01-01", upper) != item["series"]:
             raise ValueError(f"{field}: invalid trend history")
         if moving_average(item, freq, upper) != item:
@@ -403,7 +451,7 @@ def verify_snapshot(snapshot: dict) -> None:
         if missing_days:
             raise ValueError(f"{field}: missing known market sessions starting {missing_days[0]}")
     actions = snapshot["split_actions"]
-    if not actions["source_url"].startswith("https://") or not isinstance(actions["by_symbol"], dict):
+    if actions["source_url"] != SPLIT_SOURCE or not isinstance(actions["by_symbol"], dict):
         raise ValueError("invalid issuer corporate action evidence")
     for code, items in actions["by_symbol"].items():
         if code not in (*SECTORS["us_stock"], BENCHMARKS["us_stock"][0]):

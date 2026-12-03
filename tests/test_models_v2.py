@@ -130,9 +130,15 @@ class ModelsV2Tests(unittest.TestCase):
             root = Path(directory)
             (root / "equity/state/klines").mkdir(parents=True)
             (root / "gold").mkdir()
-            (root / "equity/state/market_state.json").write_text('{"edition_id":"test"}')
+            edition = "2026-12-02_1130"
+            (root / "equity/state/market_state.json").write_text(json.dumps({
+                "edition_id": edition, "as_of_cst": "2026-12-02T12:05:00+08:00",
+            }))
             (root / "equity/state/klines/core.json").write_text('{"series":{}}')
-            gold = {"sofr_pct": 4.2, "effr_pct": 4.0, "vix_close": 21, "vix_ux2_settle": 25}
+            gold = {
+                "edition_id": edition, "as_of_short": "2026-12-02 11:50",
+                "sofr_pct": 4.2, "effr_pct": 4.0, "vix_close": 21, "vix_ux2_settle": 25,
+            }
             (root / "gold/data_snapshot.json").write_text(json.dumps(gold))
             report = run_realtime_evaluation.run_evaluation(root, include_ashare_panoramic=False, include_global_all_assets=False)
             fsci = report["fsci_7factor"]
@@ -169,24 +175,33 @@ class ModelsV2Tests(unittest.TestCase):
             root = Path(directory)
             path = root / "equity/state/multi_asset_channels.json"
             path.parent.mkdir(parents=True)
-            self.assertEqual(_deposit_rate_inputs(root, date(2024, 1, 20))["usd_retail_dep_pct"]["kind"], "assumption")
-            path.write_text(json.dumps({"as_of_date": "2024-01-15", "channels": [
-                {"products": [{"code": "外资法人行", "metric": "2.1%–3.0%"}]}
+            edition = "2024-01-15_1800"
+            self.assertEqual(_deposit_rate_inputs(root, date(2024, 1, 20), edition)["usd_retail_dep_pct"]["kind"], "assumption")
+            path.write_text(json.dumps({"edition_id": edition, "as_of_date": "2024-01-15", "channels": [
+                {"products": [{"code": "外资法人行", "name": "境内外资法人行1年期美元存款", "metric": "2.1%–3.0%"}]}
             ]}), encoding="utf-8")
-            rate = _deposit_rate_inputs(root, date(2024, 1, 20))["usd_retail_dep_pct"]
+            rate = _deposit_rate_inputs(root, date(2024, 1, 15), edition)["usd_retail_dep_pct"]
             self.assertEqual((rate["kind"], rate["as_of"], rate["value"]), ("catalogue_reference", "2024-01-15", 2.1))
-            self.assertEqual(_deposit_rate_inputs(root, date(2024, 1, 10))["usd_retail_dep_pct"]["kind"], "assumption")
+            self.assertFalse(rate["executable"])
+            for day, matching_edition in ((15, "2024-01-15_0730"), (10, "2024-01-10_1800"), (20, "2024-01-20_1800")):
+                rates = _deposit_rate_inputs(root, date(2024, 1, day), matching_edition)
+                self.assertEqual(rates["usd_retail_dep_pct"]["kind"], "assumption")
 
     def test_ashare_panorama_consumes_only_frozen_dependencies_for_past_cutoff(self):
         from scripts import freeze_research_inputs as frozen
 
         cutoff = "2024-01-15T10:00:00+08:00"
+        quote_keys = ("core_klines", "etf_onshore_klines", "etf_crossborder_klines", "stocks_a_klines")
         archive = {
-            "source_sha256": {"core_klines": "a" * 64},
-            "inputs": {k: {"read_from": k} for k in (
-                "market_state", "core_klines", "etf_onshore_klines", "etf_crossborder_klines",
-                "stocks_a_klines", "stock_challenger", "deep_dossiers",
-            )},
+            "captured_at": cutoff,
+            "source_sha256": {key: "a" * 64 for key in quote_keys},
+            "inputs": {
+                "market_state": {"as_of_cst": cutoff},
+                **{key: {"read_from": key} for key in ("stock_challenger", "deep_dossiers")},
+                **{key: {"generated_at_cst": cutoff, "series": {
+                    "stk_600036": {"market": "a-share", "bars": [["2024-01-12", 7, 7, 7, 7]]},
+                }} for key in quote_keys},
+            },
         }
         frozen_state = {
             "edition_id": "2024-01-15_0730", "as_of_date": "2024-01-15", "as_of_cst": cutoff,
@@ -206,9 +221,12 @@ class ModelsV2Tests(unittest.TestCase):
             report = ashare_valuation.evaluate_ashare_panoramic(root, as_of_override=cutoff, include_backtest=False)
             self.assertEqual(report["input_sha256"], archive["source_sha256"])
             self.assertIs(active.call_args.kwargs["historical_inputs"], archive)
-            self.assertEqual(stocks.call_args.args[1:4], tuple(archive["inputs"][key] for key in (
-                "stock_challenger", "deep_dossiers", "stocks_a_klines",
+            self.assertEqual(stocks.call_args.args[1:3], tuple(archive["inputs"][key] for key in (
+                "stock_challenger", "deep_dossiers",
             )))
+            stock_quotes = stocks.call_args.args[3]
+            self.assertEqual(stock_quotes["input_evidence"]["status"], "frozen_input")
+            self.assertEqual(stock_quotes["series"]["stk_600036"]["bars"][-1][4], 7)
             archive["inputs"]["deep_dossiers"] = None
             with self.assertRaisesRegex(ValueError, "deep_dossiers"):
                 ashare_valuation.evaluate_ashare_panoramic(root, as_of_override=cutoff, include_backtest=False)

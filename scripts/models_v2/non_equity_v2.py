@@ -353,23 +353,47 @@ def pension_eet_benefit(
     gross_return_pct: float = 4.0,
     y_share_fee_saving_pct: float = 0.30,
     annual_contrib_rmb: float = 12000.0,
+    annual_taxable_income_rmb: float | None = None,
 ) -> dict[str, Any]:
-    """Evaluate China Personal Pension EET (deduct at marginal_tax_pct, 3% withdrawal tax) + Y-share fee saving."""
-    t_in = marginal_tax_pct / 100.0
-    t_out = 0.03
+    """Compare equally funded annual contributions with a taxable account over the same horizon."""
+    if marginal_tax_pct not in (0, 3, 10, 20, 25, 30, 35, 45):
+        raise ValueError("marginal_tax_pct is not a valid annual comprehensive-income bracket")
+    if type(years_to_retire) is not int or not 0 <= years_to_retire <= 130:
+        raise ValueError("years_to_retire must be a whole number between zero and 130")
+    if not 0 <= annual_contrib_rmb <= 12000:
+        raise ValueError("annual_contrib_rmb exceeds the personal pension contribution limit")
+    if not -100 < gross_return_pct < 100 or not 0 <= y_share_fee_saving_pct < 100:
+        raise ValueError("invalid pension return scenario")
+
+    def comprehensive_tax(income):
+        boundaries = (0, 36000, 144000, 300000, 420000, 660000, 960000, math.inf)
+        rates = (0.03, 0.10, 0.20, 0.25, 0.30, 0.35, 0.45)
+        return sum(max(0, min(income, upper) - lower) * rate
+                   for lower, upper, rate in zip(boundaries, boundaries[1:], rates))
+
+    if annual_taxable_income_rmb is None:
+        tax_saved = annual_contrib_rmb * marginal_tax_pct / 100.0
+        tax_basis = "single_bracket_scenario"
+    else:
+        if not math.isfinite(annual_taxable_income_rmb) or annual_taxable_income_rmb < 0:
+            raise ValueError("annual_taxable_income_rmb must be finite and nonnegative")
+        tax_saved = comprehensive_tax(annual_taxable_income_rmb) - comprehensive_tax(
+            max(0.0, annual_taxable_income_rmb - annual_contrib_rmb))
+        tax_basis = "annual_comprehensive_income"
     r_base = gross_return_pct / 100.0
     r_y = (gross_return_pct + y_share_fee_saving_pct) / 100.0
-    # After-tax net cost today = contribution * (1 - t_in); terminal after 3% tax = contribution * (1+r_y)^N * (1 - 0.03)
-    pension_fv_per_rmb_net = ((1.0 + r_y) ** years_to_retire) * (1.0 - t_out) / max(0.01, 1.0 - t_in)
-    taxable_fv_per_rmb_net = (1.0 + r_base) ** years_to_retire
-    eff_cagr_pension = (pension_fv_per_rmb_net ** (1.0 / max(1, years_to_retire)) - 1.0) * 100.0
-    advantage_pct = (pension_fv_per_rmb_net / taxable_fv_per_rmb_net - 1.0) * 100.0
+    net_contrib = annual_contrib_rmb - tax_saved
+    pension_fv = annual_contrib_rmb * 0.97 * sum((1 + r_y) ** year for year in range(1, years_to_retire + 1))
+    taxable_fv = net_contrib * sum((1 + r_base) ** year for year in range(1, years_to_retire + 1))
+    advantage_pct = (pension_fv / taxable_fv - 1.0) * 100 if taxable_fv > 0 else None
+    annualized = solve_irr([-net_contrib] * years_to_retire + [pension_fv]) if taxable_fv > 0 else None
     return {
         "marginal_tax_pct": marginal_tax_pct,
-        "annual_tax_saved_rmb": round(annual_contrib_rmb * t_in, 2),
-        "effective_after_tax_cagr_pct": round(eff_cagr_pension, 3),
-        "terminal_wealth_advantage_pct": round(advantage_pct, 2),
-        "recommended": advantage_pct > 0.0,
+        "tax_basis": tax_basis,
+        "annual_tax_saved_rmb": round(tax_saved, 2) if years_to_retire else None,
+        "effective_after_tax_cagr_pct": round(annualized * 100.0, 3) if annualized is not None else None,
+        "terminal_wealth_advantage_pct": round(advantage_pct, 2) if advantage_pct is not None else None,
+        "recommended": advantage_pct is not None and advantage_pct > 0.0,
     }
 
 
@@ -380,12 +404,12 @@ def fund_ac_breakeven_days(
     a_redemp_fee_pct: float = 0.0,
     c_redemp_fee_pct: float = 0.0,
 ) -> dict[str, float | None]:
-    """Exact break-even holding period (days) where Class A beats Class C."""
-    if c_service_fee_pa_pct <= 0:
-        return {"breakeven_days": None, "breakeven_years": None}
+    """Break-even under the supplied linear fee scenario, before product-specific adjustments."""
     net_a_upfront = a_front_fee_pct + a_redemp_fee_pct - c_redemp_fee_pct
     if net_a_upfront <= 0:
         return {"breakeven_days": 0.0, "breakeven_years": 0.0}
+    if c_service_fee_pa_pct <= 0:
+        return {"breakeven_days": None, "breakeven_years": None}
     years = net_a_upfront / c_service_fee_pa_pct
     return {
         "breakeven_days": round(years * 365.0, 1),

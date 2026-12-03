@@ -567,6 +567,59 @@ class EditionRunTest(unittest.TestCase):
             self.assertEqual(edition_run.reconcile_previous_deployment(self.runs), "https://example.invalid/pages")
         probe.assert_not_called()
 
+    def test_build_anchor_is_specific_to_step_job_and_commit(self):
+        sha, digest = "a" * 40, "b" * 64
+        job = {"name": "Build & Strict Lint Static Portal", "conclusion": "success", "databaseId": 123}
+        stamp = "Stamp verifiable Pages release"
+        log = f"{job['name']}\t{stamp}\t2026-12-02T12:00:00.0000000Z GIR_PAGES_MANIFEST_SHA256 {sha} {digest}"
+        for text, valid in ((log, True), (log.replace(stamp, "Tests"), False), (log + "\n" + log, False),
+                            (log.replace(sha, "c" * 40), False)):
+            with self.subTest(valid=valid), patch.object(edition_run, "_gh_text", return_value=text):
+                if valid:
+                    self.assertEqual(edition_run._actions_manifest_digest("org/repo", sha, {"jobs": [job]}), digest)
+                else:
+                    with self.assertRaises(ValueError):
+                        edition_run._actions_manifest_digest("org/repo", sha, {"jobs": [job]})
+
+    def test_manifest_log_reads_share_the_absolute_actions_deadline(self):
+        sha = "a" * 40
+        row = {"headSha": sha, "headBranch": "main", "status": "completed", "url": "fixture"}
+        runs = [{**row, "databaseId": i} for i in (2, 1)]
+        details = {**row, "jobs": [{"name": edition_run.DEPLOY_JOB, "conclusion": "success"},
+                                  {"name": "Build & Strict Lint Static Portal", "conclusion": "success", "databaseId": 4}]}
+        seen = []
+        now = [100.0]
+        def slow_log(*args, deadline=None):
+            seen.append(deadline)
+            now[0] = 101.01
+            raise subprocess.TimeoutExpired(list(args), 0)
+        with (
+            patch.object(edition_run.time, "monotonic", side_effect=lambda: now[0]),
+            patch.object(edition_run, "_gh_json", side_effect=[runs, details, details]),
+            patch.object(edition_run, "_gh_text", side_effect=slow_log),
+            patch.object(edition_run, "_pages_release_proof", return_value=edition_run.PagesProof(self.edition, {}, 7, True)),
+            self.assertRaises(edition_run.DeploymentPending),
+        ):
+            edition_run.verify_pages(sha, "example/project", wait=1)
+        self.assertEqual(seen, [101.0, 101.0])
+
+    def test_anchored_deployment_needs_exact_build_receipt_before_checking_pages(self):
+        sha, digest = "a" * 40, "b" * 64
+        run = {"databaseId": 4, "headSha": sha, "headBranch": "main", "status": "completed", "url": "fixture"}
+        detail = {**run, "jobs": [{"name": edition_run.DEPLOY_JOB, "conclusion": "success"}]}
+        proof = edition_run.PagesProof(self.edition, {}, 7, True)
+        with (
+            patch.object(edition_run, "_gh_json", side_effect=[[run], detail, [run], detail]),
+            patch.object(edition_run, "_pages_release_proof", return_value=proof),
+            patch.object(edition_run, "_actions_manifest_digest", side_effect=[ValueError("missing hash"), digest]),
+            patch.object(pages_release, "verify_release") as verify,
+        ):
+            with self.assertRaisesRegex(edition_run.DeploymentPending, "missing hash"):
+                edition_run.verify_pages(sha, "example/project", wait=0)
+            verify.assert_not_called()
+            self.assertEqual(edition_run.verify_pages(sha, "example/project", wait=0), "fixture")
+            self.assertEqual(verify.call_args.kwargs["manifest_sha256"], digest)
+
     def test_new_actions_deployment_waits_for_public_pages_before_completing(self):
         token = self.reach_publish()
         sha = self.committed_edition()
@@ -574,7 +627,7 @@ class EditionRunTest(unittest.TestCase):
         edition_run.record_push(token, sha=sha, repository=repository)
         run = {"databaseId": 5, "headSha": sha, "headBranch": "main", "status": "completed", "url": "fixture"}
         detail = {**run, "jobs": [{"name": edition_run.DEPLOY_JOB, "conclusion": "success"}]}
-        proof = (self.edition, {})
+        proof = edition_run.PagesProof(self.edition, {}, 1, False)
         with patch.object(edition_run, "_pages_release_proof", return_value=proof), \
              patch.object(edition_run, "_gh_json", side_effect=[[run], detail, [run], detail]), \
              patch.object(pages_release, "verify_release", side_effect=[ValueError("cached homepage"), None]) as verify:
@@ -605,11 +658,13 @@ class EditionRunTest(unittest.TestCase):
             source = self.root / path
             source.parent.mkdir(parents=True, exist_ok=True)
             source.write_bytes(b"committed bytes\n")
+        (self.root / "scripts/pages_release.py").write_text('manifest = {\n    "schema_version": 1,\n}\n')
         self.git("add", ".")
         self.git("commit", "-qm", "Stamped workflow")
         candidate = self.git("rev-parse", "HEAD")
         (self.root / pages_release.COPIED_ASSETS["assets/app.js"]).write_bytes(b"dirty worktree")
-        issue, hashes = edition_run._pages_release_proof(candidate)
+        issue, hashes, schema, anchored = edition_run._pages_release_proof(candidate)
+        self.assertEqual((schema, anchored), (1, False))
         self.assertEqual(issue, self.edition)
         self.assertEqual(hashes, dict.fromkeys(pages_release.COPIED_ASSETS, pages_release.hash_bytes(b"committed bytes\n")))
 
@@ -838,7 +893,7 @@ class EditionRunTest(unittest.TestCase):
             now = 14.9
             return detail
 
-        def live_release(*_args, timeout):
+        def live_release(*_args, timeout, **_kwargs):
             nonlocal now
             if timeout < 30:
                 now = 15.0
@@ -847,11 +902,12 @@ class EditionRunTest(unittest.TestCase):
         with (
             patch.object(edition_run.time, "monotonic", side_effect=lambda: now),
             patch.object(edition_run, "_gh_json", side_effect=github),
-            patch.object(edition_run, "_pages_release_proof", return_value=(self.edition, {})),
+            patch.object(edition_run, "_pages_release_proof", return_value=edition_run.PagesProof(self.edition, {}, 1, False)),
             patch.object(pages_release, "verify_release", side_effect=live_release) as verify,
         ):
             self.assertEqual(edition_run.verify_pages(sha, "example/project", wait=15), run["url"])
-        verify.assert_called_once_with(sha, self.edition, "example/project", {}, timeout=100)
+        verify.assert_called_once_with(sha, self.edition, "example/project", {}, timeout=100,
+                                       minimum_schema=1, manifest_sha256=None)
 
     def test_transient_public_pages_failure_retries_without_wasting_actions_queries(self):
         sha = "a" * 40
@@ -867,7 +923,7 @@ class EditionRunTest(unittest.TestCase):
             patch.object(edition_run.time, "monotonic", side_effect=lambda: now),
             patch.object(edition_run.time, "sleep", side_effect=sleep),
             patch.object(edition_run, "_gh_json", side_effect=[[run], detail]) as github,
-            patch.object(edition_run, "_pages_release_proof", return_value=(self.edition, {})),
+            patch.object(edition_run, "_pages_release_proof", return_value=edition_run.PagesProof(self.edition, {}, 1, False)),
             patch.object(pages_release, "verify_release", side_effect=[OSError("CDN timeout"), None]) as verify,
         ):
             self.assertEqual(edition_run.verify_pages(sha, "example/project", wait=15), run["url"])
