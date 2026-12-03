@@ -14,7 +14,7 @@
 
 ## 多账户输入
 
-调用 `evaluate_all_12_channels(..., user_profile={"deposit_insurance_accounts": packet})` 时，每个 `packet` 比较一人在一家境内投保法人的同日余额。示例构造见本目录 `replay.py`。省略该键时继续采用 `single_bank_deposit_rmb` 单金额接口。两种输入同时存在时使用逐户明细。
+调用 `evaluate_all_12_channels(..., user_profile={"deposit_insurance_accounts": packet})` 时，每个 `packet` 比较一人在一家境内投保法人的同日余额。示例构造见本目录 `replay.py`。省略该键时继续采用 `single_bank_deposit_rmb` 单金额接口。两种输入同时存在时使用逐户明细。评分器只返回允许的个人参数。若把账户字段误放在个人参数顶层，存款结果标为待核。
 
 - `depositor_id` 与每行 `account_id` 使用本次演算的匿名代号，以小写英文字母起头，可含小写字母、数字、连字符和下划线，最多 64 个字符。同一账户跨表使用同一代号。评分器只返回汇总。
 - `institution_id` 使用境内总行统一社会信用代码。当前识别中行和工行两个法人，按分行名称、未知机构或境外子公司填报的记录待核。每行重复注明存款人、法人及余额日 `balance_date`（年月日），各自与表头一致才可计入。余额日晚于评分截点也待核。[人民银行投保机构名单](https://www.pbc.gov.cn/jinrongwendingju/146766/2165207/5885359/2025103110203144919.pdf) · [中国银行法人资料](https://e.boc.cn/cmsimage/ezcms/public/89968496/20250528/042d43e892f3425391b6589cb5e93e48.pdf#page=12) · [中国工商银行章程](https://v.icbc.com.cn/userfiles/resources/icbcltd/download/2025/Announce20250925_1.pdf)

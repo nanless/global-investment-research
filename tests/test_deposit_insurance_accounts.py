@@ -126,6 +126,44 @@ class DepositScorerTests(unittest.TestCase):
             self.assertNotIn("anonymous-person", json.dumps(result))
         self.assertEqual(original, p)
 
+    def test_misplaced_packet_or_row_neither_echoes_ids_nor_defaults_to_green(self):
+        p = packet()
+        for misplaced in (p, p["accounts"][0], {"accounts": p["accounts"], "single_bank_deposit_rmb": 5}):
+            with self.subTest(keys=list(misplaced)):
+                result = self.score(misplaced)
+                data = json.dumps(result)
+                for sensitive in ("anonymous-person", "branch-a-deposit", "branch-b-deposit"):
+                    self.assertNotIn(sensitive, data)
+                channel = result["channels"]["large_cds"]
+                metrics = channel["actuarial_metrics"]
+                self.assertIsNone(metrics["single_bank_exceeds_50w"])
+                self.assertLessEqual(channel["score"], 51)
+                self.assertEqual(metrics["deposit_account_comparison"]["issues"], ["misplaced_account_fields"])
+                self.assertNotIn("single_bank_deposit_rmb", result["user_profile"])
+
+    def test_allowed_profile_only_uses_nested_packet_and_preserves_other_channels(self):
+        normal = {"has_existing_usd": True, "fund_hold_days": 365, "years_to_retire": 10,
+                  "is_qualified_investor": False, "has_mortgage": False, "mortgage_rate_pct": 2.8,
+                  "horizon_years": 15, "marginal_tax_pct": 10}
+        legacy = self.score(normal)
+        p = packet()
+        expected = self.score({**normal, "deposit_insurance_accounts": p})
+        result = self.score({**normal, "deposit_insurance_accounts": p, "depositor_id": "extra-private-person",
+                             "accounts": [{"account_id": "extra-private-account"}],
+                             "custom_name": "extra-private-name"})
+        self.assertEqual(expected, result)
+        self.assertEqual(result["user_profile"], normal)
+        self.assertNotIn("extra-private", json.dumps(result))
+        for key in legacy["channels"].keys() - {"large_cds"}:
+            self.assertEqual(result["channels"][key], legacy["channels"][key])
+
+    def test_malformed_known_profile_fields_do_not_echo_private_objects(self):
+        for key, private in (("has_mortgage", packet()), ("is_qualified_investor", "sensitive-person"),
+                             ("horizon_years", {"note": "sensitive-person"})):
+            with self.subTest(key=key):
+                with self.assertRaisesRegex(ValueError, f"^Invalid user profile field: {key}$"):
+                    self.score({key: private, "deposit_insurance_accounts": packet()})
+
     def test_legacy_amount_preserved(self):
         for amount, exceeded in ((500000, False), (500000.01, True)):
             result = self.score({"single_bank_deposit_rmb": amount})

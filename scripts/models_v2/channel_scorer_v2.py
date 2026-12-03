@@ -29,6 +29,7 @@ from __future__ import annotations
 
 from datetime import date
 import json
+import math
 from pathlib import Path
 import re
 from typing import Any
@@ -91,6 +92,11 @@ DEFAULT_USER_PROFILE: dict[str, Any] = {
     "fund_hold_days": 180,
     "single_bank_deposit_rmb": 300000.0,
 }
+
+DEPOSIT_ACCOUNT_FIELDS = frozenset({
+    "accounts", "account_id", "depositor_id", "institution_id", "balance_date", "all_insured_cny_accounts_reported",
+    "no_insured_foreign_deposits", "currency", "eligible_domestic_personal_deposit", "principal_rmb", "interest_rmb",
+})
 
 CHANNEL_NAMES_ZH: dict[str, str] = {
     "reverse_repo": "活钱与现金管理",
@@ -423,7 +429,22 @@ def evaluate_all_12_channels(
 ) -> dict[str, Any]:
     """Dynamically score ALL 12 MECE `CHANNEL_IDS` with live actuarial & compliance guardrails."""
     root = Path(repo_root)
-    profile = {**DEFAULT_USER_PROFILE, **(user_profile or {})}
+    inputs = user_profile or {}
+    profile = {key: inputs.get(key, default) for key, default in DEFAULT_USER_PROFILE.items()}
+    has_account_input = "deposit_insurance_accounts" in inputs or not DEPOSIT_ACCOUNT_FIELDS.isdisjoint(inputs)
+    # Complex objects and free-form notes can contain account details even under a known key.
+    for key, value in profile.items():
+        if key == "single_bank_deposit_rmb" and has_account_input:
+            continue
+        if isinstance(DEFAULT_USER_PROFILE[key], bool):
+            valid = type(value) in (bool, int, float) and value in (0, 1)
+        else:
+            try:
+                valid = type(value) in (int, float, str) and math.isfinite(float(value))
+            except (ValueError, OverflowError):
+                valid = False
+        if not valid:
+            raise ValueError(f"Invalid user profile field: {key}")
     if fi_result is None:
         fi_result = evaluate_fixed_income_panoramic(root, include_backtest=False)
 
@@ -562,8 +583,11 @@ def evaluate_all_12_channels(
     spread_vs_cgb3y_bp = round((cd_3y - cn3y) * 100.0, 1)
     is_inverted_5v3 = cd_5y_big5 < cd_3y
     deposit_pool = None
-    if "deposit_insurance_accounts" in profile:
-        deposit_pool = compare_deposit_accounts(profile.pop("deposit_insurance_accounts"), as_of_date=as_of_date)
+    if has_account_input:
+        deposit_pool = compare_deposit_accounts(inputs.get("deposit_insurance_accounts"), as_of_date=as_of_date)
+        if "deposit_insurance_accounts" not in inputs:
+            deposit_pool["issues"] = ["misplaced_account_fields"]
+            deposit_pool["summary_zh"] = "账户明细须填入 deposit_insurance_accounts 字段，当前本外币本息合计待核。"
         profile.pop("single_bank_deposit_rmb", None)
         di_breach = deposit_pool["exceeds_limit"]
     else:
