@@ -94,7 +94,7 @@ def reit_index_inputs(root, cutoff):
         if (
             (location.scheme, location.netloc, location.path) != (official.scheme, official.netloc, official.path)
             or location.fragment
-            or parse_qs(location.query).get("indexCode") != [code]
+            or parse_qs(location.query, keep_blank_values=True).get("indexCode") != [code]
             or not available_by(manifest["captured_at"], received_at=received)
         ):
             return {}, {}, {}

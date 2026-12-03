@@ -78,7 +78,10 @@ def _file_signatures(module, captured):
     if module == "commodity_valuation":
         relative.add("providers/eia_fallback.py")
     if module == "fixed_income_valuation":
-        relative.update({"non_equity_credit.py", "non_equity_rates.py", "non_equity_products.py"})
+        relative.update({
+            "non_equity_credit.py", "non_equity_rates.py", "non_equity_products.py",
+            "non_equity_benchmarks.py", "fetch_kline_data.py",
+        })
     files = {}
     for name in sorted(relative):
         if name not in captured:

@@ -406,7 +406,11 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         manifest, rows, books = non_equity_benchmarks.reopen(REPO_ROOT, entry)
         sources = manifest["sources"]
         url = sources["932006"]["url"]
-        wrong_locations = (url.replace("www.csindex.com.cn", "example.com"), url.replace("932006", "932047"))
+        wrong_locations = (
+            url.replace("www.csindex.com.cn", "example.com"),
+            url.replace("932006", "932047"),
+            url + "&indexCode=",
+        )
         for location in wrong_locations:
             wrong = {**manifest, "sources": {**sources, "932006": {**sources["932006"], "url": location}}}
             with patch.object(non_equity_benchmarks, "reopen", return_value=(wrong, rows, books)):
