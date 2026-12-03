@@ -433,7 +433,10 @@ def snapshot_with_digest(root, known_at=None):
         raise ValueError("查询时刻缺时区")
 
     def receipt(payload):
-        stamp = datetime.fromisoformat(payload["captured_at"].replace("Z", "+00:00"))
+        raw_stamp = payload["captured_at"]
+        if not isinstance(raw_stamp, str):
+            raise ValueError("年报快照实收时刻无效")
+        stamp = datetime.fromisoformat(raw_stamp.replace("Z", "+00:00"))
         if stamp.tzinfo is None:
             raise ValueError("年报快照收件缺时区")
         return stamp
@@ -446,8 +449,11 @@ def snapshot_with_digest(root, known_at=None):
         candidate_sha = path.stem
         if candidate_sha == checksum or not re.fullmatch(r"[0-9a-f]{64}", candidate_sha):
             continue
-        candidate = read_pinned(directory, candidate_sha)
-        captured = receipt(candidate)
+        try:
+            candidate = read_pinned(directory, candidate_sha)
+            captured = receipt(candidate)
+        except (OSError, KeyError, TypeError, ValueError):
+            continue
         if captured <= limit:
             eligible.append((captured, candidate_sha, candidate))
     if not eligible:

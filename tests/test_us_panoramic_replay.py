@@ -86,6 +86,13 @@ class USPanoramicReplayTest(TestCase):
             self.assertEqual(annual.snapshot_with_digest(root, one_microsecond)[1], original_digest)
             self.assertEqual(annual.snapshot_with_digest(root, late["captured_at"])[1], digest)
 
+            other = next(p for p in directory.glob("*.json")
+                         if len(p.stem) == 64 and p.stem not in {original_digest, digest})
+            other.write_bytes(other.read_bytes() + b" ")
+            malformed = annual.encoded({**late, "captured_at": 42})
+            (directory / (annual.digest(malformed) + ".json")).write_bytes(malformed)
+            self.assertEqual(load_us_fundamentals_offline(root, known_at=cutoff), original)
+
             path.write_bytes(raw + b" ")
             missing = load_us_fundamentals_offline(root, known_at=late["captured_at"])
             self.assertEqual(set(missing["records"]), set(original["records"]))
