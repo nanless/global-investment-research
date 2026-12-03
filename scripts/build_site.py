@@ -5222,7 +5222,11 @@ def _resolve_multi_index_groups(
         "rate_CN10Y": ((cn_rates, "cgb10y_pct", "", "cgb10y_official_curve_date"), (rates, "cgb10y_pct"), (a_m, "cgb10y_pct")),
         "rate_CN30Y": ((cn_rates, "cgb30y_pct", "", "cgb30y_official_curve_date"), (rates, "cgb30y_pct")),
         "rate_CN2Y": ((cn_rates, "cgb2y_pct", "", "cgb2y_official_curve_date"), (rates, "cgb2y_pct")),
-        "rate_US2Y": ((rates, "us2y_pct"), (gold_snap, "us2y_pct")),
+        "rate_US2Y": (
+            (gold_snap, "us2y_treasury_official_pct", "", "us_nominal_treasury_observation_date"),
+            (rates, "us2y_pct"),
+            (gold_snap, "us2y_pct"),
+        ),
         "rate_US30Y": ((rates, "us30y_pct"), (gold_snap, "us30y_pct")),
         "rate_DFII10": ((rates, "dfii10_pct"), (gold_snap, "dfii10_live_pct")),
         "idx_SPX": ((us_m, "benchmark_sp500"),),
@@ -8550,7 +8554,12 @@ def build_cockpit_page(
     rb_gc001 = _safe_float(rb_cn.get("gc001_pct"))
     rb_dr001 = _safe_float(rb_cn.get("dr001_pct"))
     rb_us10 = _safe_float(rb_us.get("us10y_pct")) or _safe_float(rates.get("us10y_pct")) or _safe_float(us_m.get("us10y_pct"))
-    rb_us2 = _safe_float(rb_us.get("us2y_pct")) or _safe_float(rates.get("us2y_pct")) or _safe_float(gold_snap.get("us2y_pct"))
+    rb_us2 = (
+        _safe_float(gold_snap.get("us2y_treasury_official_pct"))
+        or _safe_float(rb_us.get("us2y_pct"))
+        or _safe_float(rates.get("us2y_pct"))
+        or _safe_float(gold_snap.get("us2y_pct"))
+    )
     rb_us30 = _safe_float(rb_us.get("us30y_pct")) or _safe_float(rates.get("us30y_pct"))
     rb_dfii = _safe_float(rb_us.get("dfii10_pct")) or _safe_float(rb_us.get("tips_dfii10_pct")) or _safe_float(rates.get("dfii10_pct")) or _safe_float(gold_snap.get("dfii10_live_pct"))
     rb_spread = _safe_float(rb_core.get("cn_us_10y_spread_bp"))
