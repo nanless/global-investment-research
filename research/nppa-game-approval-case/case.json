@@ -1,0 +1,172 @@
+{
+  "approval_on": "2026-11-30",
+  "approval_source": "nppa_approval",
+  "approved_cases": [
+    {
+      "approval_number": "国新出审〔2026〕2838号",
+      "isbn": "978-7-498-18017-9",
+      "issuer_exposure_known_at": "2026-12-02T19:55:37.359713+00:00",
+      "listed_issuer": {
+        "in_snapshot_stock_model": false,
+        "instrument_id": "a-share:002555",
+        "reference_pdf_pages": [
+          32,
+          131
+        ],
+        "relationship": "wholly_owned_subsidiary",
+        "source": "sanqi_interim",
+        "ticker": "002555"
+      },
+      "operator": "三七互娱（上海）科技有限公司",
+      "platform": "移动",
+      "publisher": "三七互娱（上海）科技有限公司",
+      "qualitative_exposure": {
+        "direction": "uncertain",
+        "invalidation": "许可调整、撤销或运营主体变化，或者项目取消。",
+        "mechanism": "许可使该产品具备出版审批条件。商业化仍取决于上线、运营和用户付费。"
+      },
+      "row": 43,
+      "title": "合合小世界"
+    },
+    {
+      "approval_number": "国新出审〔2026〕2947号",
+      "isbn": "978-7-498-18126-8",
+      "issuer_exposure_known_at": "2026-12-03T07:57:16.196804+00:00",
+      "listed_issuer": {
+        "in_snapshot_stock_model": true,
+        "instrument_id": "hk-stock:09999.HK",
+        "reference_pdf_pages": [
+          1,
+          31
+        ],
+        "relationship": "disclosed_vie_group",
+        "source": "netease_hkex_interim",
+        "ticker": "09999.HK"
+      },
+      "operator": "杭州网易雷火科技有限公司",
+      "platform": "移动、客户端",
+      "publisher": "广州网易计算机系统有限公司",
+      "qualitative_exposure": {
+        "direction": "uncertain",
+        "invalidation": "许可调整、撤销或运营主体变化，或者项目取消。",
+        "mechanism": "许可使该产品具备出版审批条件。上市公司披露了该游戏运营主体的合同控制关系。现金流还取决于上线和表现。"
+      },
+      "row": 152,
+      "title": "雾海之下"
+    }
+  ],
+  "approved_product_rows": 205,
+  "code_baseline": "94a66af77c112de86e98e8c6a17767b21ecc4d6f",
+  "conservative_publication_bound": "2026-12-01T00:00:00+08:00",
+  "original_edition": "2026-12-02_1800",
+  "original_edition_cutoff": "2026-12-02T18:33:00+08:00",
+  "page_publication_day": "2026-11-30",
+  "page_publication_precision": "day",
+  "related_evidence": [
+    {
+      "classification": "资讯科技业",
+      "index_id": "HSTECH",
+      "instrument_id": "hk-stock:09999.HK",
+      "observation_day": "2026-11-20",
+      "reference_pdf_pages": [
+        2
+      ],
+      "source": "his_hstech",
+      "weight_kind": "index_constituent_weight",
+      "weight_pct": 8.4
+    },
+    {
+      "fund_code": "03067",
+      "instrument_id": "hk-stock:09999.HK",
+      "observation_day": "2026-10-31",
+      "reference_pdf_pages": [
+        1,
+        3
+      ],
+      "source": "blackrock_hstech_holdings",
+      "weight_kind": "fund_holdings_weight",
+      "weight_pct": 8.96
+    }
+  ],
+  "scope": "weekly_watch_and_qualitative_exposure_only",
+  "sources": {
+    "blackrock_hstech_holdings": {
+      "bytes": 186955,
+      "content_type": "application/pdf",
+      "received_at": "2026-12-03T07:57:17.188743+00:00",
+      "sha256": "66a896f67a4d8762c9ad4c6b8f5b84c6376843c5dff55150f3239bfab6ad038b",
+      "status": 200,
+      "url": "https://www.blackrock.com/hk/en/literature/fact-sheet/3067-ishares-hang-seng-tech-etf-fund-fact-sheet-en-hk.pdf"
+    },
+    "his_hstech": {
+      "bytes": 459291,
+      "content_type": "application/pdf",
+      "received_at": "2026-12-03T07:57:19.572181+00:00",
+      "sha256": "c2b05f1ce27d50160280723b0b649323f161fc299873b57c20a2417a13cf7471",
+      "status": 200,
+      "url": "https://www.hsi.com.hk/content/dam/wpb/hsil/en_hk/index_flash/content/20261123T000000.pdf"
+    },
+    "netease_hkex_interim": {
+      "bytes": 561448,
+      "content_type": "application/pdf",
+      "received_at": "2026-12-03T07:57:16.196804+00:00",
+      "sha256": "6a38cb4f82e25301902bd08944f33d60cc7f67b6157708ed0301ae2c060c642b",
+      "status": 200,
+      "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0924/2026092401601.pdf"
+    },
+    "nppa_approval": {
+      "bytes": 262242,
+      "content_type": "text/html",
+      "received_at": "2026-12-02T19:55:37.202133+00:00",
+      "sha256": "97b8cc979a33a1055d07f59667e6fac7c0760867621e7328375a6766f8c11c93",
+      "status": 200,
+      "url": "https://www.nppa.gov.cn/bsfw/jggs/yxspjg/gcwlyxspxx/202611/t20261130_1018154.html"
+    },
+    "nppa_domestic_catalog": {
+      "bytes": 37563,
+      "content_type": "text/html",
+      "received_at": "2026-12-02T19:55:37.036294+00:00",
+      "sha256": "89118d2adb129f235fea8a447b6185c9d03159300008cd1588271b0067adb31c",
+      "status": 200,
+      "url": "https://www.nppa.gov.cn/bsfw/jggs/yxspjg/gcwlyxspxx/"
+    },
+    "nppa_withdrawal_catalog": {
+      "bytes": 33130,
+      "content_type": "text/html",
+      "received_at": "2026-12-02T19:55:37.160658+00:00",
+      "sha256": "bbbcc40dddbd9b928add578d0c2b937eb11281507465c623681267d3444de408",
+      "status": 200,
+      "url": "https://www.nppa.gov.cn/bsfw/jggs/yxspjg/yxspcxxx/"
+    },
+    "sanqi_interim": {
+      "bytes": 1543250,
+      "content_type": "application/pdf",
+      "received_at": "2026-12-02T19:55:37.359713+00:00",
+      "sha256": "8fb0eab42e24232083e2f4205a276fc799cb7246e074921a9c6ee25e2295ac67",
+      "status": 200,
+      "url": "https://static.cninfo.com.cn/finalpage/2026-08-26/1225502267.PDF"
+    }
+  },
+  "unverified": [
+    "两款游戏上市运营时间、用户收入和现金流影响",
+    "市场对具体游戏获批的事前量化预期和经过检验的收益方向",
+    "三七互娱在版号公开日的相关基金实际持仓权重",
+    "网易在版号公开日的基金实际持仓权重",
+    "游戏审批专项告警的上线与实际投递"
+  ],
+  "version": 1,
+  "withdrawal_check": {
+    "catalog_source": "nppa_withdrawal_catalog",
+    "confirmed_coverage": "两份旧公开撤销表均未发现本案例同一文号、游戏及运营主体。检查范围限于所列页面。",
+    "listed_years": [
+      2021,
+      2020
+    ],
+    "local_page_download_status": "unavailable",
+    "public_pages_reviewed": [
+      "https://www.nppa.gov.cn/bsfw/jggs/yxspjg/yxspcxxx/202101/t20210118_96524.html",
+      "https://www.nppa.gov.cn/bsfw/jggs/yxspjg/yxspcxxx/202011/t20201130_96523.html"
+    ],
+    "status": "same_product_and_operator_unverified"
+  }
+}
