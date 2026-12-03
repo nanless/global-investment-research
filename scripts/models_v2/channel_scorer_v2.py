@@ -20,7 +20,7 @@ Non-Negotiable Compliance & Physics Invariants:
      Year-5 surrender IRR via `solve_irr()`.
   5. `fx_deposits_wm`: pure CIP forward from `(cn1y, us1y)` (zero fabricated basis hack) splitting
      `new_rmb_conversion` (amber/red) vs `existing_usd_stock` (blue/green within 50w DI).
-  6. `private_funds_trust`: hard-locks non-qualified investors (`eligible=False, score=0, lamp="red"`),
+  6. `private_funds_trust`: leaves both product families unavailable pending separate evidence,
      `large_cds` caps at `amber (<=51)` on `>50w` single-bank DI breach, and `161226` & `>2%` QDII /
      commodity ETFs never receive buy/green status.
 """
@@ -34,8 +34,14 @@ import re
 from typing import Any
 
 if __package__ and "." in __package__:
+    from ..gir_core.private_channels import (
+        PRODUCT_EVIDENCE_REQUIREMENTS, TRUST_ASSET_MANAGEMENT_EFFECTIVE_ON, trust_management_state,
+    )
     from ..gir_core.taxonomy import CHANNEL_IDS, CHANNEL_ROLE_TIERS, ROLE_TIER_SPECS
 else:  # pragma: no cover - script-dir top-level import
+    from gir_core.private_channels import (
+        PRODUCT_EVIDENCE_REQUIREMENTS, TRUST_ASSET_MANAGEMENT_EFFECTIVE_ON, trust_management_state,
+    )
     from gir_core.taxonomy import CHANNEL_IDS, CHANNEL_ROLE_TIERS, ROLE_TIER_SPECS
 
 from .commodity_state_engine import commodity_etf_quote, load_commodity_edition_inventory
@@ -1261,68 +1267,40 @@ def evaluate_all_12_channels(
     )
 
     # -----------------------------------------------------------------------
-    # 12. private_funds_trust (合规私募与标品信托) — H5 fix: no raw `score=0` in reader text!
-    # -----------------------------------------------------------------------
-    is_qual = bool(profile.get("is_qualified_investor", False))
-    ic_im_discount_ann_pct = 15.0
-    cta_score = _clamp(62.0 + 3.0 * node_states["US_MOVE_CONVEXITY_STRESS"]["saturated_intensity"])
-    std_trust_score = 55.0
-    neutral_score = _clamp(50.0 - 1.5 * ic_im_discount_ann_pct)
-    snowball_score = 22.0
-
-    if not is_qual:
-        score_priv = 0.0
-        priv_recs: list[dict[str, Any]] = []
-        priv_blocked = [
-            {
-                "code": "ALL_PRIVATE_TRUST",
-                "name": "全部合规私募基金与标品信托",
-                "blocked_reason": "未满足合格投资者法定门槛（私募：金融资产>=300万或近3年均收>=50万；信托：加2年经历+净资产>=300万/总资产>=500万/年收>=40万），系统按合规红线禁配",
-            }
-        ]
-    else:
-        score_priv = round(0.55 * cta_score + 0.45 * std_trust_score, 1)
-        priv_recs = [
-            {"code": "MULTI_CORE_CTA", "name": "合规多核量化趋势CTA（跨品种波动率分散）", "status": "hnw_preferred", "score": round(cta_score, 1)},
-            {"code": "STD_NET_TRUST", "name": "2027新规合规净值化标品债股信托", "status": "hnw_core", "score": std_trust_score},
-        ]
-        priv_blocked = [
-            {"code": "MARKET_NEUTRAL_QUANT", "name": "股指对冲市场中性策略", "score": round(neutral_score, 1), "lamp": "red", "blocked_reason": f"IC/IM年化贴水约{ic_im_discount_ann_pct:.0f}%，对冲成本吞噬超额收益"},
-            {"code": "SNOWBALL_STRUCT", "name": "雪球敲入结构化产品", "score": snowball_score, "lamp": "red", "blocked_reason": "单品严控<=25%监管红线且尾部敲入风险不对称"},
-        ]
-
-    channels_out["private_funds_trust"] = _finalize_channel(
+    private_tracks = {
+        family: {
+            "eligible": None,
+            "status": "evidence_missing",
+            "verified_products": 0,
+            "product_population": None,
+            "requirements": list(requirements),
+        }
+        for family, requirements in PRODUCT_EVIDENCE_REQUIREMENTS.items()
+    }
+    trust_state = trust_management_state(as_of_date)
+    private_channel = _finalize_channel(
         "private_funds_trust",
-        score=score_priv,
-        eligible=is_qual,
-        hard_locked=(not is_qual),
-        recommended_products=priv_recs,
-        extra_blocked=priv_blocked,
+        score=0.0,
+        eligible=False,
+        hard_locked=True,
+        recommended_products=[],
         actuarial_metrics={
-            "is_qualified_investor": is_qual,
             "csrc_private_min_financial_assets_rmb": 3000000.0,
             "csrc_private_min_annual_income_rmb": 500000.0,
             "csrc_private_single_min_rmb": 1000000.0,
-            "nfra_trust_min_experience_years": 2,
-            "ic_im_ann_basis_discount_pct": ic_im_discount_ann_pct,
-            "new_trust_regs_effective": "2027-01-01",
+            "new_trust_regs_effective": (TRUST_ASSET_MANAGEMENT_EFFECTIVE_ON.isoformat()
+                                         if trust_state in {"announced", "effective"} else None),
+            "trust_rules_status": trust_state,
         },
-        sub_tracks={
-            "multi_core_cta": {"score": round(cta_score, 1), "lamp": _score_to_lamp(cta_score)},
-            "standardized_trust": {"score": std_trust_score, "lamp": _score_to_lamp(std_trust_score)},
-            "market_neutral_quant": {"score": round(neutral_score, 1), "lamp": "red"},
-            "snowball_structured": {"score": snowball_score, "lamp": "red"},
-        },
+        sub_tracks=private_tracks,
         red_line_alerts=[
-            "严格执行合格投资者适当性与冷静期/回访制度，非合格投资者严禁绕道拼单。",
-            f"股指期货贴水年化10%-20%压制中性策略（{neutral_score:.0f}分红灯）；严避非标通道与高敲入雪球。",
+            "私募证券基金与标品信托需要分别核实资格、适当性与单只产品资料。",
+            "核查当前合同版本、净值观察及收件时间，以及费用、锁定、赎回或转让安排。",
         ],
-        summary_zh=(
-            "合规禁配：未满足合格投资者法定门槛，严禁绕道拼单私募或信托。"
-            if not is_qual
-            else f"合格投资者优选多核CTA({cta_score:.0f}分)与标准化净值信托({std_trust_score:.0f}分)，规避深贴水中性({neutral_score:.0f}分)与雪球。"
-        ),
+        summary_zh="两类渠道的产品资料和适当性均待核，本期无可核的产品评分或操作项。",
     )
+    private_channel.update(score_available=False, causal_macro_delta=0.0, top_3_causal_drivers=[])
+    channels_out["private_funds_trust"] = private_channel
 
     gold_leak_items = [
         (cid, p)

@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "authority": "国家金融监督管理总局",
+  "scope": "同一官方页面使用的公开正文响应，保留原始字节的摘要。本次实际实收用于研究校验，原刊未按这批新凭证改写。",
+  "official_responses": [
+    {
+      "title": "信托公司管理办法",
+      "official_document_id": "1225642",
+      "source_published_at": "2025-09-12T17:02:00+08:00",
+      "research_received_at": "2026-12-03T16:03:25.237392+08:00",
+      "source_url": "https://www.nfra.gov.cn/cn/static/data/DocInfo/SelectByDocId/data_docId=1225642.json",
+      "raw_sha256": "f60594580c2405e46c221d14feb833df3ff99b3ad679053797635f8d8adce6db",
+      "raw_bytes": 197686
+    },
+    {
+      "title": "银行保险机构资产管理产品信息披露管理办法",
+      "official_document_id": "1239473",
+      "source_published_at": "2025-12-25T18:45:20+08:00",
+      "research_received_at": "2026-12-03T16:04:50.571987+08:00",
+      "source_url": "https://www.nfra.gov.cn/cn/static/data/DocInfo/SelectByDocId/data_docId=1239473.json",
+      "raw_sha256": "251134909f6b92f02cffbf78a4818b2ad8b8e8736048402f30717aaf10b8744c",
+      "raw_bytes": 236424
+    },
+    {
+      "title": "资产管理信托管理办法",
+      "official_document_id": "1277241",
+      "source_published_at": "2026-10-30T19:56:41+08:00",
+      "research_received_at": "2026-12-03T16:03:27.438966+08:00",
+      "source_url": "https://www.nfra.gov.cn/cn/static/data/DocInfo/SelectByDocId/data_docId=1277241.json",
+      "raw_sha256": "ecdd79c34424a9c2ccda784499a44f7e6e03f82bee62614450791e69ef6f21aa",
+      "raw_bytes": 611260
+    },
+    {
+      "title": "国家金融监督管理总局有关司局负责人就《资产管理信托管理办法》答记者问",
+      "official_document_id": "1277213",
+      "source_published_at": "2026-10-30T20:05:45+08:00",
+      "research_received_at": "2026-12-03T16:03:23.375482+08:00",
+      "source_url": "https://www.nfra.gov.cn/cn/static/data/DocInfo/SelectByDocId/data_docId=1277213.json",
+      "raw_sha256": "08ea70bbf7768a2492bfc84028039817768fe4231855ece8b2a4d7296035f4cc",
+      "raw_bytes": 65902
+    },
+    {
+      "title": "金融机构产品适当性管理办法",
+      "official_document_id": "1217183",
+      "source_published_at": "2025-07-11T20:10:00+08:00",
+      "research_received_at": "2026-12-03T16:08:14.586187+08:00",
+      "source_url": "https://www.nfra.gov.cn/cn/static/data/DocInfo/SelectByDocId/data_docId=1217183.json",
+      "raw_sha256": "553420d60caba033bc9df620596da7d8d826d6c599084c5624b3068babe1cbf9",
+      "raw_bytes": 238548
+    }
+  ]
+}

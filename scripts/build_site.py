@@ -3712,26 +3712,7 @@ _DEFAULT_CHANNEL_BEGINNER: dict[str, dict[str, Any]] = {
             ("普通人买商品 ETF 会像炒期货一样爆仓吗？", "不会。商品期货 ETF 是无杠杆全额保证金运作，闲置保证金还会买国债存单生息，不会发生期货爆仓倒欠钱。"),
         ],
     },
-    "private_funds_trust": {
-        "risk_stars": 4,
-        "one_liner": "面向 300 万金融资产合格投资者的进阶对冲工具，门槛高、锁定期长、新手无须碰。",
-        "today_alert": "按产品规则核验合格投资者身份、单只产品最低认购金额、备案和托管安排。",
-        "short_threshold": "300 万资产认证 · 单笔 100 万起",
-        "what_it_is": "面向法定合格投资者的合规私募证券基金（如多核量化 CTA、股票多头/指增）与净值化标品信托，提供公募无法实现的危机负相关对冲策略。",
-        "how_it_earns": "依赖管理人投研与多策略量化模型获取超额收益或危机期趋势保护，通常收固定管理费加业绩提成。",
-        "worst_case": "存在 6–12 个月锁定期或固定开放日，流动性弱；选错管理人或误碰违规非标/高杠杆雪球可能出现大幅本金亏损。",
-        "steps": [
-            ("1. 核实自身合格资质", "依法需满足家庭金融资产 ≥300 万元或近 3 年年均收入 ≥50 万元，且单只私募起投 100 万元（标品信托多为 30 万–100 万元起）。"),
-            ("2. 四道官方系统验真", "付款前务必在中基协、中国信登等官方平台核实机构牌照与产品备案，确认资金打入银行/券商独立托管专户，严拒私账与口头保本。"),
-            ("3. 严控仓位与策略分散", "用好 24 小时投资冷静期与回访确认，优先分散至多核量化 CTA 等低相关策略，远离非标政信定融与超限雪球结构。"),
-        ],
-        "picks": ["中基协备案齐全、券商/大行托管的头部多核量化 CTA", "底层为公开标准化债股资产的净值化标品信托"],
-        "avoids": ["资金未达合格门槛硬凑拼单代持", "轻信飞单保本承诺、非标政信定融或将资金转入非托管个人/公司账户"],
-        "faq": [
-            ("没有 300 万可以找朋友拼单买私募吗？", "绝对不可以。拼单代持违反合格投资者监管红线，一旦发生纠纷或管理人风险，实际出资人权益很难受到法律保护。"),
-            ("为什么标品信托和以前的非标信托不一样？", "标品信托底层投资公开市场标准化债券、基金等，每日/每周按净值波动且信息更透明；非标城投/地产信托则缺乏流动性且刚兑已彻底打破。"),
-        ],
-    },
+
 }
 
 
@@ -4333,6 +4314,9 @@ def build_channel_detail_page(
 ) -> str:
     """Render a standalone channel detail page (channels/<id>.html) with 4-stage beginner loop + institutional depth."""
     cid = str(ch.get("id", "")).strip()
+    is_private_channel = cid == "private_funds_trust"
+    if is_private_channel:
+        ch = report_corrections.private_channel_view(ch, channels_data.get("as_of_date"))
     as_of = str(channels_data.get("as_of_label") or "最新班次")
     mutex_note = str(channels_data.get("gold_mutex_note") or "").replace("零档红灯停", "红灯停")
     tone = str(ch.get("status_tone", "blue")).strip().lower()
@@ -4383,11 +4367,21 @@ def build_channel_detail_page(
     )
     # Stage 3: Picks vs Avoids + FAQ
     picks, avoids = _channel_picks_avoids(ch)
-    picks_title = "③ 产品类型与常见风险" if is_reits else "③ 新手优选 vs 高危避坑对照"
-    picks_caption = "对照项目合同、资金期限和成交成本" if is_reits else "先区分省心底仓与容易踩雷的高危变体"
-    picks_label = "产品类型" if is_reits else "✅ 新手省心优选区"
+    picks_title = "③ 新手优选 vs 高危避坑对照"
+    picks_caption = "先区分省心底仓与容易踩雷的高危变体"
+    picks_label = "✅ 新手省心优选区"
     if is_reits:
+        picks_title = "③ 产品类型与常见风险"
+        picks_caption = "对照项目合同、资金期限和成交成本"
+        picks_label = "产品类型"
         picks = ["覆盖多个项目的场外 REITs 指数基金", "持有租赁物业的产权类 REITs", "持有收费项目的经营权类 REITs"]
+    elif is_private_channel:
+        steps_title = "② 核对资格、合同与退出"
+        steps_caption = "产品资料待核"
+        picks_title = "③ 执行状态与避坑"
+        picks_caption = "两类产品的资格和执行条件分别核查"
+        picks_label = "当前产品资料"
+        picks = ["本期没有可核的产品条款、适当性和收益记录。"]
     picks_li = "".join(f"<li>{esc(p)}</li>" for p in picks)
     avoids_li = "".join(f"<li>{esc(a)}</li>" for a in avoids)
     faqs = _channel_faq(ch)

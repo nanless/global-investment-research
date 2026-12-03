@@ -4112,13 +4112,13 @@
     });
   });
 
-  /* Capital Tier Selector (Softly Dims High-Threshold Channels like 20w CDs / 300w Private Funds) */
+  /* Capital Tier Selector (Softly Dims Large CDs and Individually Verified Private Channels) */
   const capTierBtns = Array.from(document.querySelectorAll("[data-cap-tier]"));
   const capTierHint = document.getElementById("cap-tier-hint");
   const CAP_TIER_HINTS = {
     all: "当前展示全部档位：建议先留足 3–6 个月活钱与基础保障，再按期限匹配稳钱与长钱。",
     "1-5w": "1–5 万刚起步档：优先 1 元起投的活钱工具、短融/债券 ETF 与低费场外定投；已为您柔和淡化 20 万起购大额存单及 合格投资者渠道。",
-    "10-20w": "10–20 万攒桶金档：可按四笔钱比例搭配活钱池 + 储蓄国债/债券 ETF/银行理财 + 低费宽基 ETF；已淡化 300 万合格投资者渠道。",
+    "10-20w": "10–20 万攒桶金档：可按四笔钱比例搭配活钱池 + 储蓄国债/债券 ETF/银行理财 + 低费宽基 ETF；已淡化需分别核验资格的私募与标品信托。",
     "30-50w": "30–50 万家庭配档：可全盘组合活钱、50 万单行存保线内存款、债券与跨境锁汇工具；需核验资格的私募与标品信托仍为您标示淡化提醒。",
   };
 

@@ -82,6 +82,8 @@ def _file_signatures(module, captured):
             "non_equity_credit.py", "non_equity_rates.py", "non_equity_products.py",
             "non_equity_benchmarks.py", "fetch_kline_data.py",
         })
+    if module == "channel_scorer_v2":
+        relative.add("gir_core/private_channels.py")
     files = {}
     for name in sorted(relative):
         if name not in captured:
@@ -226,6 +228,14 @@ def _coverage_data(panoramic, tracks, market_state, stress):
         row for key in ("large_cds", "fx_deposits_wm")
         for row in (((channels.get(key) or {}).get("actuarial_metrics") or {}).get("rate_inputs") or {}).values()
     ], "人民币与外币存款试算中有来源与日期的观测利率")
+    private = channels.get("private_funds_trust") or {}
+    if private.get("sub_tracks"):
+        coverage["private"] = {
+            "label": "已取得可用产品级资料的渠道类别",
+            "observed": sum(row.get("verified_products", 0) > 0 for row in private["sub_tracks"].values()),
+            "denominator": len(private["sub_tracks"]),
+            "notes": ["两类分别为私募证券基金与标品信托。项目未取得可核产品清单，产品覆盖分母待核。"],
+        }
     coverage["portfolio"] = {
         "label": "已计入的金融压力因子",
         "observed": stress["observed_components"],
@@ -259,7 +269,7 @@ def _availability(panoramic, tracks, stress, allocation):
         "funds": bool((tracks.get("universe_counts") or {}).get("unique_etfs_evaluated")),
         "cb_reits": bool(terms.get("cb_benchmark") or terms.get("c_reits")),
         "retail": any(channels.get(key) for key in ("large_cds", "fx_deposits_wm", "funds_wm", "savings_insurance", "tax_advantaged_accounts")),
-        "private": bool(channels.get("private_funds_trust")),
+        "private": (channels.get("private_funds_trust") or {}).get("score_available") is True,
         "portfolio": stress["fsci_score_0_100"] is not None or bool(allocation),
     }
 

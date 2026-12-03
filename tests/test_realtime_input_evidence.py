@@ -73,7 +73,7 @@ class RealtimeInputEvidenceTests(unittest.TestCase):
         self.assertEqual(len(cards), 13)
         self.assertTrue(cards["rates"]["result_available"])
         self.assertFalse(cards["cb_reits"]["result_available"])
-        self.assertTrue(cards["private"]["result_available"])
+        self.assertFalse(cards["private"]["result_available"])
         self.assertFalse(cards["retail"]["result_available"])
         self.assertEqual(cards["us_stock"]["factor_coverage"]["observed"], 0)
         self.assertEqual(cards["us_stock"]["factor_coverage"]["denominator"], 1)
@@ -278,6 +278,7 @@ class RealtimeInputEvidenceTests(unittest.TestCase):
         self.assertIn("本期模型的共享资料与金融压力输入", html)
         self.assertIn("所列方法及因子源码摘要", html)
         self.assertIn("观察日或窗口", html)
-        self.assertIn("此页尚未逐项核查该方法的因子覆盖", html)
+        self.assertIn("已取得可用产品级资料的渠道类别 0 / 2", html)
+        self.assertIn("产品覆盖分母待核", html)
         for c in report["method_cards"]:
             self.assertIn(c["method_source_sha256"], html)

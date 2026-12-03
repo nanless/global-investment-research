@@ -244,8 +244,8 @@ def _render_channels_12_strip(ch12: dict[str, Any] | None, *, compact: bool, lin
                 continue
             sc = row.get("score")
             lamp = str(row.get("lamp") or "blue")
-            if cid == "private_funds_trust" and isinstance(sc, (int, float)) and sc <= 0:
-                sc_txt = "合格投资者门槛"
+            if row.get("score_available") is False:
+                sc_txt = "产品资料待核"
             else:
                 sc_txt = f"{sc:.0f}分" if isinstance(sc, (int, float)) else "—"
             chip = _status_chip(sc_txt, lamp=lamp)
@@ -269,8 +269,8 @@ def _render_channels_12_strip(ch12: dict[str, Any] | None, *, compact: bool, lin
         sc = row.get("score")
         lamp = str(row.get("lamp") or "blue")
         lamp_zh = {"green": "绿灯首选", "blue": "蓝灯均衡", "amber": "黄灯谨慎", "red": "红灯警戒"}.get(lamp, "观察")
-        if cid == "private_funds_trust" and isinstance(sc, (int, float)) and sc <= 0:
-            score_cell = '<strong>未达门槛</strong><div class="sec-sub">合格投资者另计</div>'
+        if row.get("score_available") is False:
+            score_cell = '<strong>产品资料待核</strong>'
         else:
             score_cell = f'<strong>{_fmt_num(sc, "分", 1)}</strong>'
         drivers = row.get("top_3_causal_drivers") or []
@@ -1097,8 +1097,8 @@ def render_channel_live_score_banner(cid: str, realtime_eval: dict[str, Any] | N
     sc = row.get("score")
     lamp = str(row.get("lamp") or "blue")
     lamp_zh = {"green": "绿灯首选", "blue": "蓝灯均衡", "amber": "黄灯谨慎", "red": "红灯警戒"}.get(lamp, "观察")
-    if cid == "private_funds_trust" and isinstance(sc, (int, float)) and sc <= 0:
-        sc_txt = "未达法定门槛（合格投资者另计）"
+    if row.get("score_available") is False:
+        sc_txt = "产品资料待核"
     else:
         sc_txt = f"{sc:.1f} 分" if isinstance(sc, (int, float)) else "待核"
     drivers_html = _driver_pills(row.get("top_3_causal_drivers"), limit=3)

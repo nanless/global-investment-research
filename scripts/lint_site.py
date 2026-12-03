@@ -51,6 +51,7 @@ from fetch_kline_data import (
 import equity_accuracy_page
 import kline_quote_clock
 import non_equity_page
+import report_corrections
 import equity_research_page
 from quote_sessions import cash_bar_day_filter
 from source_links import policy_brief_links
@@ -3308,7 +3309,7 @@ def run_gate_s6(
 
                 prods = [p for p in (ch.get("products") or []) if isinstance(p, dict)]
                 rules = [r.strip() for r in (ch.get("rules_and_redlines") or []) if isinstance(r, str) and r.strip()]
-                if not prods:
+                if not prods and ch_id != "private_funds_trust":
                     errors.append(f"[S6] multi_asset_channels.json: channel {ch_id!r} missing non-empty products")
                 if not rules:
                     errors.append(f"[S6] multi_asset_channels.json: channel {ch_id!r} missing non-empty rules_and_redlines")
@@ -3353,7 +3354,15 @@ def run_gate_s6(
                         errors.append(
                             f"[S6] {detail_rel}: missing channel name {ch_name!r} in visible text"
                         )
-                    if prods:
+                    if ch_id == "private_funds_trust":
+                        if not all(text in detail_norm for text in (
+                            "私募证券基金", "标品信托", "本期没有可核的产品条款", "核对资格、合同与退出",
+                        )):
+                            errors.append(f"[S6] {detail_rel}: missing separate private product evidence or eligibility notice")
+                        if any(text in detail_norm for text in ("新手省心优选区", "代表标的、代码与实操明细")):
+                            errors.append(f"[S6] {detail_rel}: unverified private products must not offer execution")
+                        rules = report_corrections.private_channel_view(ch, channels_obj.get("as_of_date"))["rules_and_redlines"]
+                    elif prods:
                         has_prod = any(
                             (" ".join(str(p.get("name", "")).split()) and " ".join(str(p.get("name", "")).split()) in detail_norm)
                             or (" ".join(str(p.get("code", "")).split()) and " ".join(str(p.get("code", "")).split()) in detail_norm)

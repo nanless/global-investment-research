@@ -1,7 +1,7 @@
 """Dated reader corrections with primary sources; retain original edition records."""
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from functools import lru_cache
 from html import escape
 import json
@@ -11,8 +11,10 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from .gir_core.private_channels import TRUST_ASSET_MANAGEMENT_EFFECTIVE_ON, trust_management_state
     from .market_observations import moving_average
 else:
+    from gir_core.private_channels import TRUST_ASSET_MANAGEMENT_EFFECTIVE_ON, trust_management_state
     from market_observations import moving_average
 
 
@@ -356,11 +358,131 @@ def _correct_value(value, replacements):
     return value
 
 
+_PRIVATE_FUND_SOURCES = (
+    ("国务院《私募投资基金监督管理条例》", "https://xzfg.moj.gov.cn/mobile/law/detail?LawID=1673"),
+    ("证监会私募暂行办法第十二条", "https://www.csrc.gov.cn/csrc/c106256/c1653981/content.shtml"),
+    ("证监会私募信息披露办法", "https://www.csrc.gov.cn/csrc/c101953/c7616837/content.shtml"),
+    ("基金业协会私募募集规则", "https://www.amac.org.cn/fwdt/wyb/jgdjhcpbeian/zcglcpba/xgzc/201912/t20191222_19878.html"),
+    ("基金业协会私募证券基金运作指引", "https://www.amac.org.cn/xwfb/xhyw/202404/t20240430_25508.html"),
+)
+_TRUST_SOURCES = (
+    ("银发〔2018〕106 号第五条", "https://www.safe.gov.cn/safe/2018/0427/12512.html"),
+    ("集合资金信托计划管理办法（2009 年修订）", "https://www.moj.gov.cn/pub/sfbgw/flfggz/flfggzbmgz/201004/t20100428_144798.html"),
+    ("金融监管总局信托公司管理办法", "https://www.nfra.gov.cn/cn/view/pages/rulesDetail.html?docId=1225642"),
+    ("金融监管总局产品适当性管理办法", "https://www.nfra.gov.cn/cn/view/pages/rulesDetail.html?docId=1217183"),
+    ("金融监管总局资管产品信息披露办法", "https://www.nfra.gov.cn/cn/view/pages/rulesDetail.html?docId=1239473"),
+)
+_NEW_TRUST_SOURCE = ("金融监管总局资产管理信托办法", "https://www.nfra.gov.cn/cn/view/pages/rulesDetail.html?docId=1277241")
+
+
+def private_channel_view(ch: dict, as_of: str | None) -> dict:
+    try:
+        rule_state = trust_management_state(date.fromisoformat(as_of))
+    except (TypeError, ValueError):
+        rule_state = trust_management_state(None)
+    trust_sources = list(_TRUST_SOURCES)
+    trust_rules = [
+        "标品信托按实际产品类别和信托文件核准资格、投资经历与最低认购额。银发〔2018〕106 号第五条的"
+        "自然人参考要求为 2 年以上投资经历，并满足家庭金融净资产 300 万元、家庭金融资产 500 万元或"
+        "近 3 年本人年均收入 40 万元之一。具体产品仍须核对适用标准和合同。",
+        "仅凭登记信息无法确定当期净值、费用、退出或风险匹配。开放式和封闭式产品分别按合同确认赎回、转让和清算条件。",
+        ("旧集合资金信托专门规则自新办法施行时废止。存量产品按新办法过渡要求核合同。"
+         if rule_state == "effective" else
+         "集合资金信托专门规则在适用时一并核对。资格确认须以具体产品的法律和合同材料为准。"),
+    ]
+    if rule_state in {"announced", "effective"}:
+        effective = TRUST_ASSET_MANAGEMENT_EFFECTIVE_ON.isoformat()
+        status = "自" if rule_state == "effective" else "已公布，将于"
+        trust_rules.append(
+            f"《资产管理信托管理办法》{status} {effective} 施行。该办法第八条按风险类别规定最低金额，"
+            "包括固定收益类 30 万元、混合类 40 万元、权益与商品及金融衍生品类 100 万元。"
+            "本期产品实际认购门槛仍待核。"
+        )
+        trust_sources.append(_NEW_TRUST_SOURCE)
+    return {
+        **ch,
+        "badge": "两类资格分别核实",
+        "short_threshold": "资格与产品条款待核",
+        "status_tag": "产品资料待核",
+        "status_tone": "red",
+        "beginner_one_liner": "私募证券基金与标品信托均需分别确认适当性。本期缺可核产品条款。",
+        "today_alert": "基金备案和信托登记可核身份，当前合同、费用、净值与退出安排须另核。",
+        "summary": "本期两类渠道均缺可核的单只产品和投资者适当性材料。可查两套规则及尽调项目。",
+        "yield_range": "单只产品可核净值与现金流待补",
+        "risk_level": "按合同和适当性评估确定",
+        "min_threshold": ("私募证券基金的自然人通常须金融资产至少 300 万元或最近 3 年个人年均收入至少 50 万元，"
+                          "并具备相应风险识别与承担能力、单只基金投资不少于 100 万元。标品信托按产品类别及适用规则核查。"),
+        "liquidity": "基金开放日、份额锁定和退出与信托的开放、转让、到期清算分别按合同核对。",
+        "tax_summary": "管理、托管、业绩报酬及退出费用按有效合同确认，本期无可核费率。",
+        "beginner_explainer": {
+            "what_it_is": "私募证券基金由基金管理人运作。标品信托由信托公司管理，按合同投资标准化资产。",
+            "how_it_earns": "收益取决于底层资产、策略和扣费。核算要用对应份额的净值和回款。",
+            "worst_case": "本金额可能亏损，急需资金时也可能赶不上开放日或无法按期退出。",
+        },
+        "how_to_buy_steps": [
+            {"step": "核查资格", "detail": "私募证券基金向募集机构核资格和适当性。标品信托由信托机构或其合法代销方另行审核。"},
+            {"step": "核对合同版本", "detail": "查募集或登记身份、当前合同、净值日期和披露出处，再核费用、杠杆和集中度。"},
+            {"step": "核对退出安排", "detail": "分别核入场后的封闭期、下一开放日、赎回到账、转让限制和清算。"},
+        ],
+        "beginner_picks": [],
+        "beginner_avoids": ["避开拼单代持、公开推介非公开产品、口头保本和非合同指定的收款账户。"],
+        "beginner_faq": [
+            {"q": "私募证券基金的冷静期等于持有锁定期吗？",
+             "a": "冷静期和回访适用私募基金募集规则。适用中基协现行运作指引的私募证券基金可依合同安排份额锁定或短期赎回费。标品信托按信托文件和适用规则核查。"},
+        ],
+        "key_metrics": [
+            {"label": "私募证券基金", "value": "适当性、有效合同、净值与退出资料待核"},
+            {"label": "标品信托", "value": "适当性、信托文件、净值与退出资料待核"},
+        ],
+        "products": [],
+        "rules_and_redlines": [
+            "金融监管总局《信托公司管理办法》自 2026 年 1 月 1 日施行，管理办法有独立的适用范围。",
+            "金融监管总局《金融机构产品适当性管理办法》自 2026 年 2 月 1 日施行，涵盖资产管理信托，"
+            "规定普通投资者风险承受能力评估结果原则上有效 12 个月。超期或投资者报告情形变化时，销售或交易前须重新评估。",
+            "私募基金募集适当性按中基协募集规则办理。适用该规则时，评估一般最长 3 年，超期再次推介须重新评估，"
+            "同一只已持有基金超过 3 年有例外。",
+            "证监会私募基金信息披露办法与金融监管总局资管产品信息披露办法均自 2026 年 9 月 1 日施行，各查对应规则与产品文件。",
+            *trust_rules,
+        ],
+        "tax_sources": [{"label": label, "url": url} for label, url in (*_PRIVATE_FUND_SOURCES, *trust_sources)],
+        "fit_for": "适当性须按所选份额或信托产品核实。",
+        "avoid_if": "近期要用款、无法承受亏损或产品证据不全时，先完成资格和退出核查。",
+        "related_etf_codes": [],
+    }
+
+
+def _private_allocation_view(template: dict) -> dict:
+    if template.get("id") != "tpl_hnw":
+        return template
+    slices = [
+        {**row, "channel": "待核的资金份额", "vehicles": "本期未配置。私募证券基金与标品信托的可执行产品资料待核。"}
+        if "私募" in row.get("channel", "") or "标品信托" in row.get("channel", "") else row
+        for row in template.get("slices", [])
+    ]
+    return {
+        **template,
+        "name": "方案三：跨境与多策略示例（零黄金新仓）",
+        "audience": "跨境资格、私募与标品信托的合格投资者身份均须分别核查。",
+        "target_yield": "整体收益待核",
+        "slices": slices,
+    }
+
+
 def correct_channel_catalog(catalog: dict) -> dict:
     if not isinstance(catalog.get("channels"), list):
         return catalog
-    return {**catalog, "channels": [
-        _correct_value(ch, _PHRASES[ch["id"]])
-        if isinstance(ch, dict) and ch.get("id") in _PHRASES else ch
-        for ch in catalog["channels"]
-    ]}
+    channels = []
+    for ch in catalog["channels"]:
+        cid = ch.get("id") if isinstance(ch, dict) else None
+        if cid == "private_funds_trust":
+            ch = private_channel_view(ch, catalog.get("as_of_date"))
+        elif cid in _PHRASES:
+            ch = _correct_value(ch, _PHRASES[cid])
+        channels.append(ch)
+    corrected = {**catalog, "channels": channels}
+    if isinstance(catalog.get("allocation_templates"), list):
+        corrected["allocation_templates"] = [
+            _private_allocation_view(item) if isinstance(item, dict) else item
+            for item in catalog["allocation_templates"]
+        ]
+    return corrected
