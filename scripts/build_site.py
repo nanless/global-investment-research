@@ -776,6 +776,7 @@ def _rewrite_href(raw_href: str, base_prefix: str, slug_map: dict[str, str], ctx
             "scorecard.html",
             "archive.html",
             "guide.html",
+            "research/2026-12-03-gold-1800-intraday-news.html",
         )
         if clean_path in known_static or clean_path.startswith(("reports/", "daily/", "channels/")):
             return f"{base_prefix}{href.lstrip('./')}"
@@ -12016,6 +12017,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
     for item in dailies:
         raw_md = item.source_path.read_text(encoding="utf-8")
         if item.market == "gold":
+            raw_md = gold_reader_review.reviewed_daily_markdown(item.slug, raw_md)
             title, meta, body_raw, _ = R.gold_daily.md_to_html(
                 normalize_relative_md_links(protect_backticked_comments(raw_md)), docx_mode=False
             )
@@ -12139,7 +12141,9 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                 followups = (research_archive.render_market_updates(updates, base_prefix="../", market=item.market)
                              if apply_live_overlays and item.market in updates
                              else research_archive.edition_followups(REPO_ROOT, item.date_str, item.market, item.hhmm))
-                if followups:
+                if item.slug == gold_reader_review.GOLD_RALLY_SLUG:
+                    page_body += followups
+                elif followups:
                     page_body = followups + page_body
                 p_toc = list(item.toc)
                 if apply_live_overlays:

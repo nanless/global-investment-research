@@ -69,6 +69,27 @@ class GoldReaderReviewTest(unittest.TestCase):
         self.assertTrue(html.endswith("首发正文"))
         self.assertEqual(review.render_gold_daily_review("gold-2026-12-02-1130", "原稿"), "原稿")
 
+    def test_december_3_rally_opens_the_report_body(self):
+        source = ROOT / "gold/daily/2026-12-03_1800_晚报_黄金深度研报.md"
+        manuscript = source.read_text(encoding="utf-8")
+        updated = review.reviewed_daily_markdown(review.GOLD_RALLY_SLUG, manuscript)
+        self.assertEqual(review.reviewed_daily_markdown("gold-2026-12-03-1130", manuscript), manuscript)
+        renderer = build_site.load_renderers().gold_daily
+        title, meta, raw_html, _ = renderer.md_to_html(
+            build_site.normalize_relative_md_links(updated), docx_mode=False,
+        )
+        html, _, _ = build_site.sanitize_and_extract_toc(
+            raw_html, base_prefix="../", slug_map={}, ctx_market="gold",
+        )
+        self.assertIn("现货金为何半小时涨 1.44%", title)
+        self.assertEqual(meta["as_of_short"], "2026-12-03 21:33")
+        self.assertIn("国际现货金半小时涨 1.44%", meta["summary"])
+        section = html[html.index("第一部分｜现货黄金为什么急涨"):html.index("今晚两条信号与两条噪音")]
+        self.assertRegex(section, r"</h2>\s*<p><strong>最符合当时行情的解释是避险需求走强")
+        for evidence in ("3,715.90", "4.83%", "22:48", "22:54", "3,775.21", "21:30", "20261749.pdf"):
+            self.assertIn(evidence, section)
+        self.assertIn('href="../research/2026-12-03-gold-1800-intraday-news.html"', section)
+
     def test_vix_window_and_quote_are_independent(self):
         t = datetime(2026, 12, 2, 18, 0)
         self.assertEqual(vix_quote_status(t, None, None, {}),

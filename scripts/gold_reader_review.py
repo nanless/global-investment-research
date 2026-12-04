@@ -17,12 +17,40 @@ from gold.entry_rules import rules_for_edition
 
 ROOT = Path(__file__).resolve().parents[1]
 REVIEW_EDITION = "2026-12-02_1800"
+GOLD_RALLY_SLUG = "gold-2026-12-03-1800"
 FIRST_PRINT = "https://github.com/nanless/global-investment-research/blob/50b6bb827fd64c17b1f7e315728ef0707fda6926/gold/"
 MASTER_TITLE = "黄金跨世纪周期与2026-2030终审研究报告.md"
 NY_FED = "https://www.newyorkfed.org/markets/reference-rates/additional-information-about-reference-rates"
 LBMA = "https://www.lbma.org.uk/prices-and-data/about-lbma-dauly-auction-prices"
 CBOE = "https://cdn.cboe.com/resources/indices/Volatility_Index_Methodology_Cboe_Volatility_Index.pdf#page=8"
 SHFE = "https://www.shfe.com.cn/regulation/exchangerules/otherrules/202609/t20260914_833388.html"
+
+_RALLY_LEAD = """\
+**最符合当时行情的解释是避险需求走强，美元回落也可能放大了金价涨幅。** 美国政府机构和八家科技公司分别呼吁加快升级加密系统。路透在北京时间 15:36 已报道加密资产遭到抛售，交易者担心相关技术会威胁加密资产的安全。美国政府机构当时评估，近期技术进展尚未构成即时、广泛的威胁。[美国政府联合声明](https://www.whitehouse.gov/wp-content/uploads/2026/12/Encryption-Statement.pdf) · [八家科技公司联署](https://openai.com/index/joint-statement-post-quantum-cryptography/) · [路透报道](https://www.streetinsider.com/Reuters/Crypto%2Bprices%2Bsink%2Bas%2BUS%2Btech%2Bcompanies%2Bsound%2Bquantum-security%2Balarm/27430181.html)
+
+北京时间 17:33 至 18:03，国际现货黄金从 3,663.04 涨至 3,715.90 美元/盎司，半小时上涨 1.44%。同一窗口，现货白银涨 1.69%，纳指期货跌 0.65%，美元指数跌 0.17%。17:33 至 17:57，比特币跌 4.83%。金银上涨与风险资产回落同步，公开报价尚无法确认卖出比特币的资金具体去了哪里。分钟行情于当晚 22:48 至 22:54 核对。[跨市场分钟报价](../research/2026-12-03-gold-1800-intraday-news.html)
+
+21:12，现货金一度报 3,775.21 美元/盎司。21:30，美国劳工部才公布初请失业救济人数，从前一周修订后的 19.1 万人降至 18.1 万人。金价第一段拉升比初请数据早三个多小时。国内金银日盘也收涨。判断涨势能否延续，还要看纽约完整收盘和后续实际利率。买金四关当时通过一项，新增黄金投资为 0 元。[美国劳工部公告](https://www.dol.gov/sites/dolgov/files/OPA/newsreleases/ui-claims/20261749.pdf)"""
+
+
+def reviewed_daily_markdown(slug: str, manuscript: str) -> str:
+    """Update the published lead for this edition while retaining the signed manuscript."""
+    if slug != GOLD_RALLY_SLUG:
+        return manuscript
+    return (
+        manuscript.replace("国内金银收涨，买金仍亮红灯", "现货金为何半小时涨 1.44%", 1)
+        .replace(
+            "国内金银日盘上涨，纽约现货金上一个完整收盘仍未越过同表前高。",
+            "国际现货金半小时涨 1.44%。加密资产与纳指期货下跌，美元回落，走势与避险需求走强相符。", 1,
+        )
+        .replace("第一部分｜先看盘面，再看家庭账户", "第一部分｜现货黄金为什么急涨", 1)
+        .replace(
+            "国内金银日盘收涨。今晚两条信号是国内现货反弹和美债实际利率上行，"
+            "两条噪音是把晚间报价当作纽约日收、把异时价格当作实时溢价。"
+            "买金四关只有一关过线，新增黄金投资仍为 0 元。",
+            _RALLY_LEAD, 1,
+        )
+    )
 
 
 def render_gold_rule_summary(edition_id: str) -> str:
