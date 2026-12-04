@@ -151,16 +151,20 @@ class PhaseP4GlobalCausalValuationTests(unittest.TestCase):
             self.assertTrue(etf_map[gcode]["gold_locked"])
             self.assertIn("红灯禁买", etf_map[gcode]["action_status_zh"])
 
-        # Bubble stocks & safety-anchor stocks properly penalized (fixes R2 C4)
+        # Keep the valuation comparison on evidenced rows and leave unresolved share bases empty.
         st_map = {s["code"]: s for s in res["a_share_stocks_76"]}
         self.assertEqual(st_map["600118"]["adjusted_status_zh"], "明显高估警戒")
-        self.assertLess(st_map["300502"]["base_mispricing_pct"], -10.0)
-        self.assertLess(st_map["688012"]["base_mispricing_pct"], -5.0)
-        # Value/safety-anchor bank (601398) remains near fair value and far cheaper than bubble tech
+        self.assertLess(st_map["600118"]["base_mispricing_pct"], -10.0)
+        for code in ("300502", "688012"):
+            self.assertEqual(st_map[code]["valuation_input_issue"], "share_basis_unresolved")
+            self.assertEqual(st_map[code]["adjusted_status_zh"], "本期估值待核")
+            self.assertIsNone(st_map[code]["base_mispricing_pct"])
+            self.assertIsNone(st_map[code]["adjusted_mispricing_pct"])
+        # The bank's evidenced estimate remains near fair value and well above the expensive control.
         self.assertGreater(st_map["601398"]["adjusted_mispricing_pct"], -10.0)
         self.assertGreater(
             st_map["601398"]["adjusted_mispricing_pct"],
-            st_map["300502"]["adjusted_mispricing_pct"] + 15.0,
+            st_map["600118"]["adjusted_mispricing_pct"] + 15.0,
         )
 
         # South Korea Stabilization Fund counterfactual quantitatively lifts 513310, 300750, 600150, 600030
