@@ -1203,6 +1203,7 @@ class _VisibleSectionMarkup(HTMLParser):
             return
         props = dict(attrs)
         hidden = (tag in {"script", "style", "template", "noscript"} or "hidden" in props
+                  or (tag == "details" and "open" not in props)
                   or props.get("aria-hidden") == "true" or bool(self.stack and self.stack[-1][1])
                   or bool(self._hidden_style.search(props.get("style") or "")))
         start = self._position() if not hidden and props.get("id") == self.target_id else None
@@ -4306,16 +4307,20 @@ def _lint_site(site_dir: Path, *, strict: bool) -> int:
         non_equity_path = site_dir / "non-equity-research.html"
         if non_equity_path.is_file():
             try:
-                article = clean_reader_html(non_equity_page.render(non_equity_page.read_reports(REPO_ROOT)))
-                if article not in non_equity_path.read_text(encoding="utf-8"):
+                published = non_equity_path.read_text(encoding="utf-8")
+                article = clean_reader_html(non_equity_page.render(
+                    non_equity_page.read_reports(REPO_ROOT), historical='id="latest-market-update"' in published,
+                ))
+                if article not in published:
                     errors.append("[S6] 非股票研究页与原始观察、预测凭证不一致")
             except (ValueError, KeyError, TypeError, OSError) as exc:
                 errors.append(f"[S6] 非股票资产证据校验失败：{exc}")
 
         asset_news = parsed_htmls.get("asset-news.html")
         if asset_news is not None:
-            from research_archive import latest_market_updates
-            from site_builder import asset_brief_view, asset_evidence
+            from research_archive import latest_market_updates, render_latest_daily_update
+            from market_observation_tape import load_latest as load_market_observations
+            from site_builder import asset_brief_view, asset_evidence, market_front_page
             try:
                 _, inventory, audit, brief = asset_evidence.current_inputs(REPO_ROOT)
                 expected = clean_reader_html(asset_evidence.render_current(REPO_ROOT, inventory, audit, brief))
@@ -4324,8 +4329,10 @@ def _lint_site(site_dir: Path, *, strict: bool) -> int:
                 cutoffs = {market: asset_brief_view.publication_cutoff(market, market_state or {}, gold_snap or {})
                            for market in asset_brief_view.MARKETS}
                 updates = latest_market_updates(REPO_ROOT, cutoffs)
+                latest_quotes = load_market_observations(REPO_ROOT)
                 briefs = {
-                    "index.html": asset_brief_view.render_overview(brief, updates),
+                    "index.html": (market_front_page.render(brief, updates, latest_quotes)
+                                   or market_front_page.render_formal(brief)),
                     "non-equity-research.html": asset_brief_view.render_overview(brief, updates, market="non-equity"),
                     **{f"daily/{market}-latest.html": asset_brief_view.render_overview(
                         brief, updates, market=market, base_prefix="../", official_cutoff=cutoff,
@@ -4335,6 +4342,19 @@ def _lint_site(site_dir: Path, *, strict: bool) -> int:
                     if (name in parsed_htmls and not _matches_visible_section(
                             parsed_htmls[name].raw_text, "research-brief", clean_reader_html(expected))):
                         errors.append(f"[S6] {name}: 本期判断与后续核查不一致")
+                for market in cutoffs:
+                    target_directory = "" if market == "non-equity" else "daily"
+                    name = f"daily/{market}-latest.html" if target_directory else "non-equity-research.html"
+                    if name not in parsed_htmls:
+                        continue
+                    current = updates.get(market)
+                    _, report_html = (render_latest_daily_update(REPO_ROOT, current, target_directory=target_directory)
+                                      if current else ("", ""))
+                    page = parsed_htmls[name].raw_text
+                    if not _matches_visible_section(page, "latest-market-update", clean_reader_html(report_html)):
+                        errors.append(f"[S6] {name}: 最新研报正文与审校通过的同市场报告不一致")
+                    if current and not re.search(r'<details class="disclosure-inline" id="previous-market-edition">', page):
+                        errors.append(f"[S6] {name}: 上一班次内容须按日期独立折叠")
             except (ValueError, KeyError, TypeError, OSError) as exc:
                 errors.append(f"[S6] 逐标的证据校验失败：{exc}")
 

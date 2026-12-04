@@ -159,17 +159,20 @@ def _forecast_scope(record):
     return "；".join(f"{name} {data}" for name, data in parts if data)
 
 
-def _event_card(event, official_cutoff=None, *, linked_assets=None, base_prefix=""):
+def _event_card(event, official_cutoff=None, *, linked_assets=None, base_prefix="", report_links=None):
     title = _text(event.get("title"))
     if not title:
         return ""
     when = event.get("available_at")
     official_clock, known_clock = _instant(official_cutoff), _instant(when)
     # Date-only values communicate precision and cannot establish a same-day cutoff.
+    status = _status(event.get("status")) or "研究观察"
     classification = ("截点后核查" if official_clock and known_clock and known_clock > official_clock
-                      else _status(event.get("status")) or "研究观察")
+                      else status)
     summary = _text(event.get("summary"))
     target = _forecast_scope(event)
+    reports = [f'<a href="{escape(report_links[key], quote=True)}">{escape(MARKETS[key])}研报</a>'
+               for key in event.get("markets", ()) if key in (report_links or {})]
     crosswalk = ""
     if linked_assets:
         for exposure in _records(event.get("exposures")):
@@ -193,11 +196,21 @@ def _event_card(event, official_cutoff=None, *, linked_assets=None, base_prefix=
         + (f'<p>{escape(summary)}</p>' if summary else "")
         + (_axes(event) or crosswalk)
         + (f'<p class="brief-timing">{escape(target)}</p>' if target else "")
+        + ('<p>' + ' · '.join(reports) + '</p>' if reports else "")
         + "</article>"
     )
 
 
-def asset_summary(asset, official_cutoff=None, *, shared_urls=()):
+def later_events(asset, model_cutoff):
+    cutoff = _instant(model_cutoff)
+    events = [(when, event) for event in _records(asset.get("events"))
+              if (when := _instant(event.get("available_at"))) and (not cutoff or when > cutoff)]
+    events.sort(key=lambda pair: (pair[1].get("role") != "comparison", pair[0]), reverse=True)
+    return [event for _, event in events]
+
+
+def asset_summary(asset, official_cutoff=None, *, research_cutoff=None, shared_urls=(), report_links=None,
+                  has_current_quote=False):
     if not asset:
         return ""
     source_records = _records(asset.get("sources"))
@@ -221,13 +234,22 @@ def asset_summary(asset, official_cutoff=None, *, shared_urls=()):
         f'<li>{label} · {escape(text)}</li>'
         for name, label in OUTPUTS.items() if (text := _text(method.get(name)))
     )
-    events = "".join(_event_card(event, official_cutoff) for event in _records(asset.get("events")))
-    summary = _axes(asset.get("outputs"))
-    if not any((summary, sources, common, methods, scope, events, gaps, bounds)):
+    model_clock = _instant(official_cutoff)
+    research_clock = _instant(research_cutoff)
+    stale_model = bool(model_clock and research_clock and
+                       model_clock.astimezone(_CST).date() < research_clock.astimezone(_CST).date())
+    fresh = later_events(asset, official_cutoff)
+    events = "".join(_event_card(event, report_links=report_links) for event in fresh)
+    earlier_events = [event for event in _records(asset.get("events")) if event not in fresh]
+    summary = _axes(asset.get("outputs")) if not stale_model else ""
+    if not any((summary, sources, common, methods, scope, events, earlier_events, gaps, bounds, stale_model)):
         return ""
     return (
-        '<section class="brief-asset-detail" aria-label="当前判断与依据">'
-        + summary
+        '<section class="brief-asset-detail" aria-label="研究判断与依据">'
+        + events
+        + ('<p class="brief-timing">本轮暂无逐标的新证据。</p>' if stale_model and not events and not has_current_quote else "")
+        + ('<p class="brief-timing">统一模型的估值、评级与预测待复算。</p>' if stale_model else "")
+        + (f'<p class="brief-timing">模型截点 {_clock_html(official_cutoff)}（北京时间）</p>{summary}' if summary else "")
         + (f'<details><summary>方法、期限与来源</summary>'
            + (f'<p>{escape(" · ".join(bounds))}</p>' if bounds else "")
            + (f'<p>{escape("；".join(gaps))}</p>' if gaps else "")
@@ -237,7 +259,10 @@ def asset_summary(asset, official_cutoff=None, *, shared_urls=()):
               if common else "")
            + (f'<ul>{sources}</ul>' if sources else "")
            + '</details>' if any((sources, common, methods, scope, gaps, bounds)) else "")
-        + events + '</section>'
+        + ('<details><summary>此前核对的事件</summary>'
+           + ''.join(_event_card(event) for event in earlier_events) + '</details>'
+           if earlier_events else "")
+        + '</section>'
     )
 
 

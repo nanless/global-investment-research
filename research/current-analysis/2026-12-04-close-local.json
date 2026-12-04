@@ -1,0 +1,283 @@
+{
+  "research_cutoff": "2026-12-04T16:47:17+08:00",
+  "sources": {
+    "sge_day": {
+      "url": "https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-04&end_date=2026-12-04",
+      "received_at": "2026-12-04T16:42:16+08:00",
+      "sha256": "a8111c17e80445695200a245bfed76d5da6c1c52324583cce35fd2c03050619f",
+      "size": 90012,
+      "label": "上金所 12 月 4 日正式日行情",
+      "role": "exchange_quote"
+    },
+    "sge_benchmarks": {
+      "url": "https://www.sge.com.cn/",
+      "received_at": "2026-12-04T16:46:54+08:00",
+      "sha256": "d6d0a0b26303408d9efbe43ddfdd90f95f26b7b3a000daa7ce22a1d636d540f6",
+      "size": 71934,
+      "label": "上金所 12 月 4 日上海金与上海银定盘",
+      "role": "exchange_quote"
+    },
+    "sge_gold_rounds": {
+      "url": "https://www.sge.com.cn/sjzx/shanghaiAuAuto?start_date=2026-12-04&end_date=2026-12-04",
+      "received_at": "2026-12-04T16:46:24+08:00",
+      "sha256": "235de1aafe663f7d1dffa7e9ed57ba6f7efc9eef5cd6755b03cbe7bc73d45463",
+      "size": 71645,
+      "label": "上金所上海金集中定价当日明细",
+      "role": "exchange_quote"
+    },
+    "cfets_close": {
+      "url": "https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/fx/rfx-Dollar-close-rate.json",
+      "received_at": "2026-12-04T16:45:55+08:00",
+      "sha256": "b9b049f1ae54f0015d8a3d22ee76107d894df93d48936a6a3ee13e9e0e0b95ed",
+      "size": 226,
+      "label": "中国外汇交易中心 16:30 人民币收盘",
+      "role": "exchange_quote"
+    },
+    "cfets_fix": {
+      "url": "https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/fx/ccpr.json",
+      "received_at": "2026-12-04T16:44:29+08:00",
+      "sha256": "6f36003cb49d444b65e2551252094e4b39ea2687afe62fdc0ba63411363b913d",
+      "size": 11011,
+      "label": "中国外汇交易中心 09:15 人民币中间价",
+      "role": "exchange_quote"
+    },
+    "cfets_repos": {
+      "url": "https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/currency/prr-md.json",
+      "received_at": "2026-12-04T16:45:55+08:00",
+      "sha256": "fde49012aadab793bbc89a7c8988523f41654fec4788371a625c0e7a211d8fc8",
+      "size": 871,
+      "label": "中国外汇交易中心 16:45 质押式回购行情",
+      "role": "exchange_quote"
+    },
+    "pboc_outright": {
+      "url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/5492845/2026120316385662120/index.html",
+      "received_at": "2026-12-04T16:43:38+08:00",
+      "sha256": "e0f2b2e0af4aec069ec2c0ec28ea6fc5463aae75815cc157f99060f245ea98b4",
+      "size": 27491,
+      "label": "人民银行 91 天买断式逆回购第 24 号招标公告",
+      "role": "principal"
+    },
+    "pboc_overnight": {
+      "label": "人民银行公开市场交易公告第 236 号",
+      "url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/2026120408485382818/index.html",
+      "role": "principal",
+      "received_at": "2026-12-04T06:58:06.837991+00:00",
+      "sha256": "61582cf556ad638fe8d48f18c55c9078a9296c601d89a57ec9b65c69ec436e6d",
+      "size": 30681
+    },
+    "hsi_quarter": {
+      "url": "https://www.hsi.com.hk/content/dam/wpb/hsil/zh_cn/press_releases/content/20261120T174500.pdf",
+      "received_at": "2026-12-04T16:47:17+08:00",
+      "sha256": "be809c89d875b8c38bd2e4cbdde1d4a53bd064ff69c9a534f3567b1707e3274b",
+      "size": 1019982,
+      "label": "恒生指数公司季度检讨与实施时间",
+      "role": "principal"
+    },
+    "hsi_method": {
+      "url": "https://www.hsi.com.hk/content/dam/wpb/hsil/en_hk/index_flash/content/20261123T000000.pdf",
+      "received_at": "2026-12-04T16:46:13+08:00",
+      "sha256": "c2b05f1ce27d50160280723b0b649323f161fc299873b57c20a2417a13cf7471",
+      "size": 459291,
+      "label": "恒生指数公司恒生科技调样分析",
+      "role": "principal"
+    },
+    "hkab_fix": {
+      "url": "https://www.hkab.org.hk/en/rates/hibor/",
+      "received_at": "2026-12-04T16:43:31+08:00",
+      "sha256": "3ae7edb82f2290e3f9e20ebeabec23c1e513443b578e348204fb58a0ccfea1a0",
+      "size": 256544,
+      "label": "香港银行公会 12 月 4 日 11:15 港元定盘",
+      "role": "principal"
+    },
+    "hkma_date": {
+      "url": "https://www.hkma.gov.hk/eng/data-publications-and-research/data-and-statistics/daily-monetary-statistics/2026/12/ms-20261204/",
+      "received_at": "2026-12-04T16:43:31+08:00",
+      "sha256": "d1bc50ca83efa890be748724b07d5732d32091009221cde101068130dfb0902c",
+      "size": 144094,
+      "label": "香港金管局当日总结余披露状态",
+      "role": "principal"
+    }
+  },
+  "events": [
+    {
+      "id": "sge-dec4-official-close-and-fixes",
+      "title": "上金所已发布 12 月 4 日正式日行情",
+      "source_ids": [
+        "sge_day",
+        "sge_benchmarks",
+        "sge_gold_rounds"
+      ],
+      "markets": [
+        "gold",
+        "non-equity"
+      ],
+      "summary": "Au99.99 收于 782.49 元/克，跌 0.45%。Au(T+D) 收于 781.73 元/克，跌 0.35%。Ag(T+D) 收于 10,223 元/千克，跌 4.84%。上海金早盘和午盘定盘分别为 798.57 和 781.49 元/克，上海银分别为 10,869 和 10,258 元/千克。定盘、竞价收盘和交易加权均价分别核对。",
+      "exposures": [
+        {
+          "asset_id": "cmd_Au9999",
+          "valuation": "用 782.49 元/克正式收盘作为境内竞价对照，同分钟跨币种平价仍须同步挂牌。",
+          "evaluation": "正式收盘较前收低 3.51 元/克，交易日加权均价为 790.02 元/克。",
+          "forecast": "下一场交易分别比较现货收盘和定盘，匹配美元现货与人民币报价后再检验境内外偏离。",
+          "target": "同合约收盘及同刻境内外现货价差",
+          "horizon": "下一个完整交易日及首个同刻可比窗口"
+        },
+        {
+          "asset_id": "cmd_AuTD",
+          "valuation": "按延期合约正式收盘与现货分别留值，需加上延期交收和实际持有成本。",
+          "evaluation": "收盘 781.73 元/克，低于同日现货竞价收盘 0.76 元/克。",
+          "forecast": "下一交易日比较合约收盘与竞价现货的差值变化，并核延期费用。",
+          "target": "延期合约与现货同交易日收盘差",
+          "horizon": "下一完整交易日"
+        },
+        {
+          "asset_id": "cmd_AgTD",
+          "valuation": "境内白银用人民币每千克计价，延期报价、定盘和期货合约分别匹配。",
+          "evaluation": "延期白银收盘跌幅大于延期黄金。上海银午盘定盘是另一次集中价格形成。",
+          "forecast": "从下一个同完整交易日核白银延期、固定期货与黄金延期的相对变化。",
+          "target": "人民币计价的延期白银与固定交割合约相对变化",
+          "horizon": "下一完整交易日"
+        }
+      ],
+      "published_at": null,
+      "status": "交易所日行情与定盘已核"
+    },
+    {
+      "id": "cfets-dec4-yuan-close",
+      "title": "美元兑在岸人民币 16:30 收于 6.6710",
+      "source_ids": [
+        "cfets_close",
+        "cfets_fix"
+      ],
+      "markets": [
+        "non-equity"
+      ],
+      "summary": "外汇交易中心公布 12 月 4 日在岸美元收盘价 6.6710。早上 09:15 的中间价为 6.7050。两个口径各用其自己的观察时点。",
+      "exposures": [
+        {
+          "asset_id": "series:rates:onshore_close",
+          "valuation": "人民币资产的收盘折算可以采用 16:30 在岸对照。基金净值仍按合同规定的币种和结算来源。",
+          "evaluation": "收盘口径独立于夜盘、离岸人民币和上午中间价。",
+          "forecast": "以下一次 16:30 合格在岸收盘比较汇率变化，折算价仍与可成交套保分开。",
+          "target": "下一次在岸美元人民币 16:30 收盘",
+          "horizon": "下一交易日"
+        },
+        {
+          "asset_id": "series:rates:fix_USDCNY",
+          "valuation": "保留 6.7050 作为人民币中间价观察，估值按标的实际汇兑口径。",
+          "evaluation": "比较连续中间价时使用同发布机构、同时间表和同报价方向。",
+          "forecast": "登记下一中国交易日的中间价与同时段在岸报价，分别核对。",
+          "target": "下一次官方人民币中间价",
+          "horizon": "下一交易日公布窗口"
+        }
+      ],
+      "published_at": null,
+      "status": "同日收盘及中间价已核"
+    },
+    {
+      "id": "cfets-dec4-repo-afternoon",
+      "title": "16:45 银行间回购以实际成交加权比较",
+      "source_ids": [
+        "cfets_repos",
+        "pboc_overnight",
+        "pboc_outright"
+      ],
+      "markets": [
+        "non-equity"
+      ],
+      "summary": "16:45 存款类机构质押式回购 DR001 和 DR007 的成交加权利率为 1.2517% 和 1.2756%。人行隔夜工具实际中标 2,230 亿元，利率 1.25%。91 天买断式逆回购另有 8,000 亿元的招标计划，仍须对照到期及实际结算。",
+      "exposures": [
+        {
+          "asset_id": "series:rates:DR001",
+          "valuation": "短资金成本先用成交加权利率和实际占款天数。",
+          "evaluation": "16:45 最新一笔为 1.2091%，成交加权为 1.2517%。当前是盘中读数。",
+          "forecast": "对照之后的加权利率和成交状况，分别核操作到期及市场资金。",
+          "target": "银行间隔夜回购同口径成交加权率",
+          "horizon": "当日后续与下一交易日"
+        },
+        {
+          "asset_id": "series:rates:DR007",
+          "valuation": "七天资金成本使用同期限成交和自身起息日。",
+          "evaluation": "16:45 最新一笔为 1.2800%，成交加权为 1.2756%。91 天工具不替代七天报价。",
+          "forecast": "先核下一期 DR007 加权率，再与隔夜利率和七天期限价差并读。",
+          "target": "DR007 加权利率与 DR007 对 DR001 期限价差",
+          "horizon": "下一完整交易日"
+        }
+      ],
+      "published_at": null,
+      "status": "盘中成交及政策工具已分口径"
+    },
+    {
+      "id": "hang-seng-dec4-reconstitution-window",
+      "title": "恒生科技在 12 月 4 日收市后调样",
+      "source_ids": [
+        "hsi_quarter",
+        "hsi_method"
+      ],
+      "markets": [
+        "hk-stock"
+      ],
+      "summary": "编制方规定恒生科技在 12 月 4 日收市后由 30 只扩至 50 只，12 月 7 日起生效。国企指数换两只成分，恒生指数成分数仍为 95 只且无变动。编制方估算恒科被动跟踪产品的持仓调整约 12%，实际竞价资金规模仍待核。",
+      "exposures": [
+        {
+          "asset_id": "idx_hkHSTECH",
+          "valuation": "新成分与新权重在实际生效后才用于成分盈利、估值及集中度计算。",
+          "evaluation": "收市调整窗口可能影响跟踪资金和个股成交，实际收盘竞价资金需取得成交记录。",
+          "forecast": "比较 12 月 7 日首个常规会话新旧成分的成交和贡献，观察跟踪偏差。",
+          "target": "新指数成分贡献和新权重下的市场宽度",
+          "horizon": "生效后首个完整交易日"
+        },
+        {
+          "asset_id": "idx_hkHSCEI",
+          "valuation": "从 12 月 7 日起更新国企指数的成分及权重，保持各发行人盈利独立。",
+          "evaluation": "编制方公布调入 MiniMax、智谱，调出邮储银行、申洲国际，总数保持 50 只。",
+          "forecast": "用生效后的成分贡献和竞价成交核实调样效果。",
+          "target": "国企指数新成分贡献与调样成交",
+          "horizon": "生效时及下一完整交易日"
+        },
+        {
+          "asset_id": "idx_hkHSI",
+          "valuation": "本次检讨的恒指仍为 95 只，保留自身估值分母。",
+          "evaluation": "恒生指数成分无变动。恒科扩容对恒指可作跨市场对照。",
+          "forecast": "使用恒指自身成分和成交检验与恒科的同会话收益分化。",
+          "target": "恒指与恒生科技同会话收益差",
+          "horizon": "下一完整交易日"
+        }
+      ],
+      "published_at": null,
+      "status": "编制方名单与生效日已核，实际交易待核"
+    },
+    {
+      "id": "hkab-dec4-hibor-fixing",
+      "title": "港元一个月同业拆息定盘 3.53000%",
+      "source_ids": [
+        "hkab_fix",
+        "hkma_date"
+      ],
+      "markets": [
+        "hk-stock",
+        "non-equity"
+      ],
+      "summary": "香港银行公会 12 月 4 日 11:15 港元定盘，隔夜 2.87250%，一个月 3.53000%，三个月 3.58810%。港金管局当日页面在实收时仍标示当日总结余稍后公布。",
+      "exposures": [
+        {
+          "asset_id": "series:rates:hkab_one_month",
+          "valuation": "一个月港元折现和融资对照使用同期限利率。具体贷款及套保另计条件。",
+          "evaluation": "一个月与隔夜资金价格分开。银行总结余等待金管局当日公布。",
+          "forecast": "比较下一期香港银行公会同期限定盘与该日总结余。",
+          "target": "香港银行公会一个月港元同业拆息",
+          "horizon": "下一次工作日定盘"
+        },
+        {
+          "asset_id": "series:rates:hkab_overnight",
+          "valuation": "把隔夜定盘作为港元资金成本参考，实际可借利率仍需盘口。",
+          "evaluation": "11:15 公布的日定盘和盘中实际成交各有时钟。",
+          "forecast": "比较下一工作日的隔夜定盘，另核实际同业资金而非合并多个窗口。",
+          "target": "下一次隔夜港元同业拆息定盘",
+          "horizon": "下一次工作日定盘"
+        }
+      ],
+      "published_at": null,
+      "status": "银行公会定盘已核，总结余待公布"
+    }
+  ]
+}

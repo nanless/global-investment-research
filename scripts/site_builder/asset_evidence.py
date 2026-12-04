@@ -12,11 +12,15 @@ from . import asset_brief_view
 if "." in __package__:
     from .. import asset_news_matrix, audit_asset_models, edition_news_review, edition_research_page, run_realtime_evaluation
     from ..asset_research_brief import build_research_brief
+    from ..research_archive import latest_market_updates
     from ..source_links import is_https_source
 else:
     import asset_news_matrix, audit_asset_models, edition_news_review, edition_research_page, run_realtime_evaluation
     from asset_research_brief import build_research_brief
+    from research_archive import latest_market_updates
     from source_links import is_https_source
+
+_CST = ZoneInfo("Asia/Shanghai")
 
 
 def company_disclosures(stocks, rows, window):
@@ -182,10 +186,10 @@ def _data_summary(row, audit=None):
     known_sources = []
     if chart := row.get("kline"):
         dates = (audit or {}).get("source_checks", {}).get("price_history") or {}
-        if day := dates.get("latest_closed_cash_day"):
-            items.append(f'截点内可核收盘 {day}')
-        label = "（当前图表在截点后生成）" if dates.get("active_chart_after_cutoff") or chart.get("known_by_cutoff") is False else ""
+        label = "（晚于模型截点）" if dates.get("active_chart_after_cutoff") or chart.get("known_by_cutoff") is False else ""
         items.append(f'图表最后交易日 {chart["latest_date"]}{label}' + (" · 滞后" if chart["marked_stale"] else ""))
+        if (day := dates.get("latest_closed_cash_day")) and day != chart["latest_date"]:
+            items.append(f'模型截点内可核收盘 {day}')
     if series := row.get("rate_series_evidence") or row.get("official_rate_series"):
         if series.get("last_observation"):
             receipt = series.get("observation_receipt") or {}
@@ -272,7 +276,7 @@ def _news_summary(row):
         headline = _source_link(event.get("source_url"), event["headline"])
         role = "方向候选，须经标的模型" if event.get("direction_eligible") else "方向待核"
         lines.append(headline + " · " + escape(duration + " · " + role))
-    return "<br>".join(lines) or "本期无逐标的收件记录"
+    return "<br>".join(lines) or "模型截点前未找到逐标的收件记录"
 
 
 def _asset_link(row):
@@ -329,15 +333,15 @@ _CREDIT_METHODS = {
 }
 
 
-def _audit_details(row):
+def _audit_details(row, cutoff=None):
     if not row:
         return "核对记录待生成"
     sources = row["source_checks"]
     chart = sources.get("price_history") or {}
-    lines = []
+    lines = ['<p>模型截点 ' + asset_brief_view._clock_html(cutoff) + '（北京时间）</p>']
     if day := chart.get("latest_closed_cash_day"):
         provider = chart.get("provider") or "已收行情"
-        lines.append(f'<p>本期截点可见的现金收盘 {escape(day)} · {escape(provider)}</p>')
+        lines.append(f'<p>模型截点前可核收盘 {escape(day)} · {escape(provider)}</p>')
     if chart.get("active_chart_after_cutoff"):
         lines.append('<p>当前行情图在正文截点后收到。行情图各自标明报价时间。</p>')
     for kind, label in (("fund_close", "收盘"), ("fund_nav", "净值")):
@@ -379,7 +383,7 @@ def _audit_details(row):
         lines.append(f'<p>有 {len(trials)} 条同标的登记，其中 {scored} 条已按各自期限计分。</p>')
     else:
         lines.append('<p>同标的的正式预测登记待补。</p>')
-    return '<details><summary>查看本期模型与数据</summary>' + "".join(lines) + '</details>'
+    return '<details><summary>模型方法与既有预测登记</summary>' + "".join(lines) + '</details>'
 
 
 def _late_checks(row, receipts):
@@ -417,25 +421,46 @@ def _late_checks(row, receipts):
     return '<details><summary>正文截点后的核查</summary><ul>' + "".join(parts) + '</ul></details>'
 
 
-def _source_directory(matrix, topic_labels, receipts):
+def _source_directory(matrix, topic_labels, receipts, updates):
     rows = []
     for name, route in matrix["news_source_routes"].items():
-        source = route["url"]
-        provider = urlsplit(source).hostname or name
-        received = receipts.get(name) or ()
-        last = received[-1] if received else {}
+        records = [(at, row) for row in (*(receipts.get(name) or ()), updates.get(name, {}))
+                   if (at := asset_brief_view._instant(row.get("batch_received_at")))]
+        _, last = max(records, key=lambda pair: pair[0], default=(None, {}))
+        source = last.get("query_url") or route["url"]
+        provider = route.get("label") or urlsplit(route["url"]).hostname or name
         result = last.get("state") or "本期未见取件记录"
-        timing = last.get("batch_received_at") or ""
+        if last.get("window_complete") is False and result != "取数失败":
+            result += " · 查询窗口未完整覆盖"
+        timing = asset_brief_view._clock_html(last.get("batch_received_at"))
         topics = "、".join(topic_labels.get(topic, topic) for topic in route["topics"])
         provenance = "官方发布或披露入口" if route.get("declared_official") else "资料或线索入口"
         rows.append('<tr><td>' + _source_link(source, provider) + f'<br>{provenance}</td><td>{escape(topics)}</td>'
-                    f'<td>{escape(result)}<br>{escape(timing)}</td></tr>')
+                    f'<td>{escape(result)}<br>{timing}</td></tr>')
     return (
         '<details id="asset-source-directory"><summary>逐来源查询与取件记录</summary>'
         '<p>表中按主题记录实际查询。逐股公告的结果继续在每只股票下显示。</p>'
         '<div class="table-wrap"><table class="data-table"><thead><tr><th>发布入口</th><th>主题</th>'
-        '<th>最近一次查询结果与结束时刻</th></tr></thead><tbody>' + "".join(rows) + '</tbody></table></div></details>'
+        '<th>最近一次查询结果及结束时间（北京时间）</th></tr></thead><tbody>'
+        + "".join(rows) + '</tbody></table></div></details>'
     )
+
+
+def _observed_quotes(items, sources):
+    quotes = []
+    for item in items:
+        figure = f'{item["value"]:,.{item["digits"]}f}'
+        move = item.get("change_pct")
+        change = f' · {move:+.2f}%' if move is not None else ''
+        references = ' · '.join(f'<a href="{escape(sources[key]["url"], quote=True)}">行情来源 {i}</a>'
+                                for i, key in enumerate(item["source_ids"], 1))
+        clock_label = ' · 日期 ' if len(item["observed_at"]) == 10 else ' · 观察时点 '
+        quotes.append('<div class="asset-observed-quote">'
+                      f'<strong>{escape(figure)} {escape(item["unit"])}</strong>{change}'
+                      f'<p class="brief-timing">{escape(item["basis"])}{clock_label}'
+                      + asset_brief_view._clock_html(item["observed_at"])
+                      + (f' · {references}' if references else '') + '</p></div>')
+    return ''.join(quotes)
 
 
 def current_inputs(root):
@@ -450,12 +475,19 @@ def current_inputs(root):
 
 
 def render_current(root, matrix, audit, brief):
+    if "." in __package__:
+        from ..market_observation_tape import load_latest
+    else:
+        from market_observation_tape import load_latest
+
     late = audit_asset_models.read_public_late_evidence(root, matrix["edition_id"], matrix["as_of_cst"])
+    updates = latest_market_updates(root, {})
     return render_matrix(matrix, edition_research_page.NEWS_TOPIC_LABELS, edition_news_review.market_move_queue(root),
-                         audit, late, brief)
+                         audit, late, brief, updates=updates, market_tape=load_latest(root))
 
 
-def render_matrix(matrix, topic_labels, move_report=None, audit=None, late_evidence=None, brief=None):
+def render_matrix(matrix, topic_labels, move_report=None, audit=None, late_evidence=None, brief=None, *, updates=None,
+                  market_tape=None):
     formal = matrix["assets"]
     formal_ids = {row["id"] for row in formal}
     audits = {row["id"]: row for row in audit["assets"]} if audit else {}
@@ -466,7 +498,24 @@ def render_matrix(matrix, topic_labels, move_report=None, audit=None, late_evide
         for row in brief_assets.values() if row["id"] not in formal_ids
     ]
     rows = [*formal, *after_cutoff]
+    asset_ids = formal_ids | set(brief_assets)
     official_cutoff = (brief or {}).get("as_of") or matrix.get("as_of_cst")
+    research_cutoff = (brief or {}).get("research_cutoff")
+    research_at = asset_brief_view._instant(research_cutoff)
+    model_at = asset_brief_view._instant(official_cutoff)
+    lead_cutoff = research_cutoff if research_at and (not model_at or research_at > model_at) else official_cutoff
+    current_quotes = defaultdict(list)
+    tape_cutoff = (market_tape or {}).get("observed_through")
+    tape_at = asset_brief_view._instant(tape_cutoff)
+    if tape_at and (not model_at or tape_at > model_at):
+        for card in market_tape["markets"].values():
+            for item in card["quotes"]:
+                if (identifier := item.get("asset_id")) in asset_ids:
+                    current_quotes[identifier].append(item)
+    row_updates = {row["id"]: asset_brief_view.later_events(brief_assets.get(row["id"], {}), official_cutoff)
+                   for row in rows}
+    rows.sort(key=lambda row: (any(item.get("role") != "comparison" for item in row_updates[row["id"]]),
+                               row["id"] in current_quotes, bool(row_updates[row["id"]])), reverse=True)
     shared_urls = {route["url"] for route in matrix["news_source_routes"].values()}
     late_evidence = late_evidence or {}
     late_rows = late_evidence.get("assets", {})
@@ -477,6 +526,10 @@ def render_matrix(matrix, topic_labels, move_report=None, audit=None, late_evide
     )
     kinds = sorted({r["kind"] for r in rows}, key=lambda kind: _ASSET_LABELS[kind])
     options = "".join(f'<option value="{kind}">{_ASSET_LABELS[kind]}</option>' for kind in kinds)
+    lead_at = asset_brief_view._instant(lead_cutoff)
+    presentation_cutoff = tape_cutoff if current_quotes and (not lead_at or tape_at > lead_at) else lead_cutoff
+    report_links = {market: f"research/{quote(filename)}" for market, (stamp, filename, _) in (updates or {}).items()
+                    if not lead_at or stamp.astimezone(_CST).date() >= lead_at.astimezone(_CST).date()}
     contents = []
     for row in rows:
         published = brief_assets.get(row["id"]) or {}
@@ -487,7 +540,10 @@ def render_matrix(matrix, topic_labels, move_report=None, audit=None, late_evide
             name = f'<a href="{escape(href, quote=True)}">{name}</a>'
         code = escape(row["code"])
         topics = "、".join(dict.fromkeys(topic_labels.get(topic, topic) for topic in row["topics"]))
-        evidence = asset_brief_view.asset_summary(published, official_cutoff, shared_urls=shared_urls)
+        quote_html = _observed_quotes(current_quotes.get(row["id"], ()), (market_tape or {}).get("sources", {}))
+        evidence = asset_brief_view.asset_summary(published, official_cutoff, research_cutoff=presentation_cutoff,
+                                                  shared_urls=shared_urls, report_links=report_links,
+                                                  has_current_quote=bool(quote_html))
         audit_row = audits.get(row["id"])
         search_name = escape(f'{row["name"]} {row["code"]} {row["id"]}', quote=True)
         logged = row["id"] in formal_ids
@@ -495,41 +551,51 @@ def render_matrix(matrix, topic_labels, move_report=None, audit=None, late_evide
             f'<tr data-market="{escape(row["kind"])}" data-asset-markets="{escape(markets, quote=True)}"'
             f' data-asset-id="{escape(row["id"], quote=True)}" data-asset-code="{escape(row["code"], quote=True)}"'
             f' data-asset-search="{search_name}">'
-            f'<th scope="row">{name} <span class="sec-sub">{code}</span>'
-            + ('' if logged else '<br><span class="sec-sub">后续研究观察</span>') + '</th>'
-            f'<td>{_ASSET_LABELS[row["kind"]]}<br>{escape(asset_brief_view.MARKETS.get(scope["market"], ""))}</td>'
-            f'<td>{_news_summary(row)}<div class="sec-sub">{escape(topics)}</div></td>'
-            f'<td>{_data_summary(row, audit_row)}{_late_checks(late_rows.get(row["id"]), late_receipts)}</td>'
-            f'<td>{evidence}{_audit_details(audit_row) if logged else "无原班模型登记"}</td></tr>'
+            f'<th scope="row">{name}<br><span class="sec-sub">{code}</span>'
+            f'<br><span class="sec-sub">{_ASSET_LABELS[row["kind"]]} · '
+            f'{escape(asset_brief_view.MARKETS.get(scope["market"], ""))}</span>'
+            + ('' if logged else '<br><span class="sec-sub">新闻观察标的</span>') + '</th>'
+            f'<td>{quote_html}{evidence}<details><summary>行情、净值与公告索引</summary>'
+            f'<p>{_data_summary(row, audit_row)}</p><p>{_news_summary(row)}</p>'
+            + (f'<p class="sec-sub">跟踪主题 · {escape(topics)}</p>' if topics else '')
+            + _late_checks(late_rows.get(row["id"]), late_receipts) + '</details>'
+            + (_audit_details(audit_row, official_cutoff) if logged else '<p class="brief-timing">暂无专属模型登记。</p>')
+            + '</td></tr>'
         )
     market_options = "".join(f'<option value="{key}">{value}</option>' for key, value in asset_brief_view.MARKETS.items())
+    report_buttons = [f'<a class="btn btn-sm" href="{escape(report_links[market], quote=True)}">{escape(label)}</a>'
+                      for market, label in asset_brief_view.MARKETS.items() if market in report_links]
+    report_nav = ('<nav class="factor-links" aria-label="市场研报">' + ''.join(report_buttons) + '</nav>'
+                  if report_links else '')
     return (
-        '<article class="factor-page asset-matrix" id="asset-research-page"><h1>标的、新闻与数据覆盖</h1>'
-        f'<p>{escape(matrix["edition_id"])} 正式登记 {len(formal)} 项。'
-        + (f'另有 {len(after_cutoff)} 项后续研究观察。' if after_cutoff else "")
-        + '栏目列出各标的的新闻查找方向、已取得的标的专属记录，以及行情、净值或文件日期。'
-        '市场新闻可影响多个资产，传导须经过行业、持仓、币种、期限或合同现金流逐项核对。'
-        '点开最后一列，核对各自的估值方法、因子或预测登记。全部模型调整的差值包含多类因素，新闻单独造成的变化需要成对检验。</p>'
-        + (f'<p>这期另有 {len(late_rows)} 只股票的后续核查。报价日与收到原件的时间分别列示。</p>' if late_rows else '') +
-        '<div class="factor-links"><a class="btn btn-sm" href="scorecard.html#edition-coverage">查本期取件结果</a>'
-        '<a class="btn btn-sm" href="equity-accuracy.html">查股票与行业预测记录</a>'
-        '<a class="btn btn-sm" href="non-equity-research.html#forward">查非股票资产预测记录</a></div>'
-        '<details><summary>新闻如何影响各类资产</summary><div class="table-wrap"><table class="data-table"><thead><tr>'
-        '<th>资产</th><th>优先跟踪的事件</th><th>如何核对影响</th></tr></thead><tbody>' + rules + '</tbody></table></div></details>'
-        + _move_summary(move_report) + _source_directory(matrix, topic_labels, (audit or {}).get("topic_source_receipts", {})) +
+        '<article class="factor-page asset-matrix" id="asset-research-page"><h1>逐标的研究</h1>'
+        '<p class="asset-research-lead">'
+        f'<span>研究资料截至 {asset_brief_view._clock_html(lead_cutoff)}</span>'
+        + (f'<span>行情核查截至 {asset_brief_view._clock_html(tape_cutoff)}</span>' if current_quotes else '')
+        + '</p><p class="brief-timing">北京时间 · '
+        f'{len(rows)} 个标的与参照对象</p>'
+        + report_nav +
         '<div class="factor-controls" data-filter-target="asset-news-index" id="asset-news-filters">'
+        '<label>名称或代码 <input type="search"></label>'
         f'<label>资产类型 <select data-asset-kind><option value="">全部</option>{options}</select></label>'
         f'<label>市场 <select data-asset-market><option value="">全部</option>{market_options}</select></label>'
-        '<label>名称或代码 <input type="search"></label>'
-        '<label>排序 <select data-asset-sort><option value="">登记顺序</option>'
+        '<label>排序 <select data-asset-sort><option value="">核查优先</option>'
         '<option value="name">名称</option><option value="id">标识</option></select></label>'
         '<span role="status" aria-live="polite"></span></div>'
-        '<p class="brief-scroll-cue">向右滚动可查看估值、评价和预测。</p>'
         '<div class="table-wrap accuracy-scroll" role="region" aria-label="逐标的研究表" tabindex="0">'
-        '<table class="data-table" id="asset-news-index"><thead><tr>'
-        '<th scope="col">标的</th><th scope="col">类型与市场</th><th scope="col">新闻与核查方向</th>'
-        '<th scope="col">行情与资料</th><th scope="col">估值、评价与预测</th></tr></thead>'
-        '<tbody>' + "".join(contents) + '</tbody></table></div></article>'
+        '<table class="data-table" id="asset-news-index"><colgroup><col class="asset-identity-column"><col></colgroup><thead><tr>'
+        '<th scope="col">标的</th><th scope="col">研究与证据</th></tr></thead>'
+        '<tbody>' + "".join(contents) + '</tbody></table></div>'
+        '<section class="factor-section" aria-label="核查范围与验证记录">'
+        '<div class="factor-links"><a class="btn btn-sm" href="scorecard.html#edition-coverage">正式班次收件</a>'
+        '<a class="btn btn-sm" href="equity-accuracy.html">股票与行业预测记录</a>'
+        '<a class="btn btn-sm" href="non-equity-research.html#forward">非股票资产预测记录</a></div>'
+        '<details><summary>新闻如何影响各类资产</summary><div class="table-wrap"><table class="data-table"><thead><tr>'
+        '<th>资产</th><th>优先跟踪的事件</th><th>如何核对影响</th></tr></thead><tbody>' + rules + '</tbody></table></div></details>'
+        + _move_summary(move_report)
+        + _source_directory(matrix, topic_labels, (audit or {}).get("topic_source_receipts", {}),
+                            (brief or {}).get("source_query_updates", {})) +
+        '</section></article>'
     )
 
 

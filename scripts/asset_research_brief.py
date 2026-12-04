@@ -271,8 +271,10 @@ def _source_rows(asset, audited, routes, receipt_log, discovery):
         if latest.get("window_complete") is False and state != "取数失败":
             status += " · 查询窗口未完整覆盖"
         fresh = discovery.get(name)
+        if fresh and latest and _instant(fresh["received_at"]) <= _instant(latest["batch_received_at"]):
+            fresh = None
         if fresh:
-            status = f'午后查询 · {fresh["state"]}'
+            status = fresh["state"]
             if not fresh.get("window_complete") and fresh["state"] != "取数失败":
                 status += " · 部分窗口"
         observed.append({"label": route.get("label") or urlsplit(route["url"]).hostname or name,
@@ -469,6 +471,11 @@ def build_research_brief(root: Path, *, as_of=None, inventory=None, audit=None, 
         })
     return {"edition_id": inventory["edition_id"], "as_of": cutoff.isoformat(),
             "research_cutoff": packets[-1]["research_cutoff"] if packets else None, "events": events, "assets": rows,
+            "source_query_updates": {
+                name: {"query_url": row["query_url"], "state": row["state"], "batch_received_at": row["received_at"],
+                       "window_complete": row["window_complete"]}
+                for name, row in discovery.items() if name in inventory["news_source_routes"]
+            },
             "summary": {"asset_count": len(rows), "registry_count": len(inventory["assets"]),
                         "class_count": len(Counter(row["kind"] for row in rows)),
                         "assets_with_events": sum(bool(row["events"]) for row in rows),

@@ -1,0 +1,177 @@
+{
+  "research_cutoff": "2026-12-04T16:46:00+08:00",
+  "sources": {
+    "wsj-revenue-report": {
+      "url": "https://feeds.content.dowjones.io/public/rss/RSSWSJD",
+      "received_at": "2026-12-04T16:44:39.003023+08:00",
+      "sha256": "da7bb0dd896cef41379b71cd57a1a13f75e3ac54ccb0dbca4af7417266bbf8d6",
+      "size": 28342,
+      "label": "《华尔街日报》公开报道索引（引述匿名消息人士）",
+      "role": "principal"
+    },
+    "yonhap-korea-close": {
+      "url": "https://en.yna.co.kr/view/AEN20261204005300320",
+      "received_at": "2026-12-04T16:44:40.592684+08:00",
+      "sha256": "4a08c8f0371d6e5b1c1e358efd303dbfcbe1559910e47011aa45e3a631cbedf2",
+      "size": 63366,
+      "label": "韩联社引用交易所的韩国收盘复核",
+      "role": "principal"
+    },
+    "yonhap-korea-sidecar": {
+      "url": "https://en.yna.co.kr/view/AEN20261204004600320",
+      "received_at": "2026-12-04T16:44:40.622108+08:00",
+      "sha256": "4385f8413479f1ae674efc8e0d049ba402abf3ea3c1a4e39419304c1be673e97",
+      "size": 64475,
+      "label": "韩联社引用交易所的 KOSPI 程序卖单约束通报",
+      "role": "principal"
+    },
+    "kospi-minute": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EKS11?range=1d&interval=1m",
+      "received_at": "2026-12-04T16:42:18.388799+08:00",
+      "sha256": "03678a34d87cfe2fdd385bb3a9680468c2fcc48b04637389a4c5cc420dd74744",
+      "size": 29490,
+      "label": "Yahoo Finance 韩国综指分钟分发",
+      "role": "quote"
+    },
+    "nikkei-minute": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EN225?range=1d&interval=1m",
+      "received_at": "2026-12-04T16:42:18.220819+08:00",
+      "sha256": "84e7c1f76dd9a4bdc2d894d2958a1f110731e69efc6ad37f1358bad77ff8bb92",
+      "size": 26339,
+      "label": "Yahoo Finance 日经 225 分钟分发",
+      "role": "quote"
+    },
+    "taiex-minute": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5ETWII?range=1d&interval=1m",
+      "received_at": "2026-12-04T16:42:18.649125+08:00",
+      "sha256": "7a5f19d39c055cc69f4b80612277a1476a40690f75c1cbf5f097ead8e74f1ade",
+      "size": 19952,
+      "label": "Yahoo Finance 台湾加权指数分钟分发",
+      "role": "quote"
+    },
+    "taiex-close": {
+      "url": "https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=20261204&response=json",
+      "received_at": "2026-12-04T16:42:17.105233+08:00",
+      "sha256": "55554b9a10df265c116b311d5986d65886b761e6a0c13922f9f024cbf7ebdf47",
+      "size": 700,
+      "label": "台湾证券交易所加权指数日表",
+      "role": "exchange_quote"
+    },
+    "nasdaq-future": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NQ%3DF?range=1d&interval=1m",
+      "received_at": "2026-12-04T16:42:17.523515+08:00",
+      "sha256": "6dcd34d86d1b70ec5c30bef4d5e06191f8a4388106b7dfe0284b119ab0ab058a",
+      "size": 11213,
+      "label": "Yahoo Finance 芝商所纳指 100 十二月合约分发",
+      "role": "quote"
+    },
+    "sp-future": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ES%3DF?range=1d&interval=1m",
+      "received_at": "2026-12-04T16:42:17.420060+08:00",
+      "sha256": "c5d818c16b4eebe232dc04ec396ba7477f557edf8c13fc80d3af22ea621824ad",
+      "size": 10424,
+      "label": "Yahoo Finance 芝商所标普 500 十二月合约分发",
+      "role": "quote"
+    }
+  },
+  "events": [
+    {
+      "id": "ai-demand-report-dec04",
+      "title": "AI 收入消息后，日韩台股市回落，美国科技股期货承压",
+      "summary": "北京时间 09:58，《华尔街日报》援引匿名消息人士称 OpenAI 四季度收入进度低于内部目标，公司实际收入及客户订单尚无独立佐证。以报道前一分钟 09:57 的同源盘口为基线，10:28 韩国综指、日经 225、台湾加权分别回落 1.84%、1.22%、1.00%。到 10:03，韩国和日本分别回落 0.15% 和 0.18%，台湾基本持平。16:32 芝商所 12 月纳指 100 期货较前结算跌 2.22%，同月标普 500 期货跌 1.09%。这些价格窗口记录市场反应的先后，无法单独识别每项因素的贡献。",
+      "status": "报道时间已核 · 经营数字待查 · 市场反应已观察",
+      "published_at": "2026-12-04T09:58:00+08:00",
+      "primary_source_id": "wsj-revenue-report",
+      "source_ids": [
+        "wsj-revenue-report",
+        "kospi-minute",
+        "nikkei-minute",
+        "taiex-minute",
+        "taiex-close",
+        "nasdaq-future",
+        "sp-future"
+      ],
+      "markets": [
+        "non-equity",
+        "us-stock"
+      ],
+      "exposures": [
+        {
+          "asset_id": "idx_KS11",
+          "valuation": "修订存储厂盈利前查存储合约价、供应商已披露订单和指数有效权重。",
+          "evaluation": "韩国综指的 09:57 至 10:28 窗口实跌 1.84%。行业和市场流动性同时走弱，各自计入风险。",
+          "forecast": "比较下一个韩国完整会话的指数回报、成分上涨比例及交易所成交。",
+          "target": "韩国综指回报、半导体贡献和成交",
+          "horizon": "下一韩国完整会话"
+        },
+        {
+          "asset_id": "idx_N225",
+          "valuation": "先核指数价格加权下设备商和投资控股公司的贡献。设备订单和股权估值路径分别核算。",
+          "evaluation": "日经 225 在 09:57 至 10:28 的分发盘口跌 1.22%，当天日本 15:30 收盘报 59,944.73。",
+          "forecast": "跟踪半导体设备相关成分与日经 225 的相对表现，大盘同时对照东证指数。",
+          "target": "日经 225 回报与相关成分点位贡献",
+          "horizon": "下一日本完整会话"
+        },
+        {
+          "asset_id": "idx_TWII",
+          "valuation": "按当日有效权重核晶圆制造及封装业务，销售变化须等客户订单和公司披露。",
+          "evaluation": "09:57 至 10:28 盘中跌约 1.00%，台湾证交所确认当天收 40,963.46。",
+          "forecast": "复核下一个完整会话成分广度及半导体相对大盘收益。",
+          "target": "台湾加权回报和成分广度",
+          "horizon": "下一台湾完整会话"
+        },
+        {
+          "asset_id": "idx_NDX",
+          "valuation": "先评估风险溢价和成长股现金流久期。匿名消息不进入成分企业基线营收。",
+          "evaluation": "公开报道在纽约 12 月 3 日常规收盘之后。16:32 所见下跌为 12 月期货，现货会话另核。",
+          "forecast": "比较纽约 12 月 4 日纳指 100 现货收盘、同合约结算及标普 500 相对表现；单独标记就业数据。",
+          "target": "纳指 100 现货相对标普 500 回报和期现基差",
+          "horizon": "下一完整纽约会话"
+        },
+        {
+          "asset_id": "us-stock:NVDA",
+          "valuation": "先列云客户营收和资本开支压力情景。等正式订单、客户披露与交付计划后再估收入或利润率。",
+          "evaluation": "客户商业化担忧与国会出口管制问询属于不同风险。纳指期货也不能代替英伟达的可成交报价。",
+          "forecast": "对照英伟达相对费城半导体的回报，另查正式客户订单、许可和交付变更。",
+          "target": "NVDA 相对 SOX 回报及发行人核证事项",
+          "horizon": "未来 5 个美国交易日"
+        },
+        {
+          "asset_id": "idx_SPX",
+          "valuation": "用有效成分和市值权重检验风险情景，科技客户消息不能直接改宽基盈利。",
+          "evaluation": "同一时段标普 500 十二月期货跌幅小于纳指 100 十二月期货，记录为宽基对照。",
+          "forecast": "按同一个纽约现货会话比较收益及成分成交，并单列就业数据。",
+          "target": "标普 500 现货与纳指 100 现货的同场回报差",
+          "horizon": "下一完整纽约会话",
+          "role": "comparison"
+        }
+      ]
+    },
+    {
+      "id": "kospi-program-sell-sidecar-dec04",
+      "title": "韩国综指由涨转跌，交易所暂停程序卖单五分钟",
+      "summary": "韩联社引述韩国交易所称，当地 14:43（北京 13:43）起，KOSPI 市场程序卖单受五分钟限制。当天韩国综指开盘较前收升 1.83%，盘中最高升 2.98%，收于 5,241.55 点，跌 5.01%。交易安排可能改变短窗成交和价差，不能等同于所有交易暂停。",
+      "status": "交易所措施经报道核实 · 短窗成交单独标记",
+      "published_at": "2026-12-04T14:46:00+09:00",
+      "primary_source_id": "yonhap-korea-sidecar",
+      "source_ids": [
+        "yonhap-korea-sidecar",
+        "yonhap-korea-close",
+        "kospi-minute"
+      ],
+      "markets": [
+        "non-equity"
+      ],
+      "exposures": [
+        {
+          "asset_id": "idx_KS11",
+          "valuation": "程序卖单约束作用于成交条件，盈利及本币风险溢价按各自输入计算。",
+          "evaluation": "暂停期间记录为独立交易状态。用恢复后可见报价、同市场成交和广度确认流动性。",
+          "forecast": "将解除后首个有效成交窗口与次日完整会话分开验证，独立记录价差和回报。",
+          "target": "KOSPI 恢复后价差及下一完整会话回报",
+          "horizon": "恢复后首个合格窗口及下一韩国交易日"
+        }
+      ]
+    }
+  ]
+}

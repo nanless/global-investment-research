@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 from datetime import datetime
 from hashlib import sha256
 from html import escape, unescape
+from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
 if __package__:
@@ -99,6 +101,118 @@ def latest_market_updates(root, cutoffs, *, now=None):
         if market not in updates or instant > updates[market][0]:
             updates[market] = instant, page.name, description
     return updates
+
+
+class _InlineMarketReport(HTMLParser):
+    """Embed only the approved article body, rebasing relative links at the destination."""
+
+    tags = frozenset((
+        "a article aside blockquote br caption dd details div dl dt em figure figcaption h1 h2 h3 h4 "
+        "header hr li nav ol p section small span strong summary table tbody td tfoot th thead time tr ul"
+    ).split())
+    global_attrs = frozenset("aria-hidden aria-label aria-labelledby aria-describedby class id role tabindex title".split())
+    tag_attrs = {"a": {"href"}, "td": {"colspan", "rowspan"}, "th": {"colspan", "rowspan", "scope"}, "time": {"datetime"}}
+    void_tags = {"br", "hr"}
+    id_prefix = "current-"
+
+    def __init__(self, target_directory="daily"):
+        super().__init__(convert_charrefs=True)
+        self.target_directory = target_directory
+        self.parts = []
+        self.stack = []
+        self.main_count = 0
+        self.main_classes = "factor-page"
+        self.heading_count = 0
+
+    def _href(self, raw):
+        raw = raw.strip()
+        if "\\" in raw or any(ord(char) < 32 for char in raw) or raw.startswith("/"):
+            raise ValueError("研究正文链接的路径无效")
+        url = urlsplit(raw)
+        if url.scheme == "https" and url.hostname and url.username is None and url.password is None:
+            return raw
+        if url.scheme or url.netloc:
+            raise ValueError("研究正文链接须用 HTTPS 或相对路径")
+        if not url.path:
+            return urlunsplit(("", "", "", url.query, self.id_prefix + url.fragment if url.fragment else ""))
+        path = unquote(url.path)
+        target = posixpath.normpath(posixpath.join("research", path))
+        if "\\" in path or target in {".", ".."} or target.startswith(("../", "/")):
+            raise ValueError("研究正文链接须留在站内")
+        relative = quote(posixpath.relpath(target, self.target_directory or "."), safe="/:@!$&'()*+,;=-._~")
+        return urlunsplit(("", "", relative, url.query, url.fragment))
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "main":
+            if self.main_count:
+                raise ValueError("独立研究只能有一个正文容器")
+            self.main_count += 1
+            classes = (dict(attrs).get("class") or "").split()
+            self.main_classes = " ".join(dict.fromkeys(("factor-page", *classes)))
+            self.stack.append(tag)
+            return
+        if not self.stack:
+            return
+        if tag not in self.tags:
+            raise ValueError(f"研究正文含不支持的元素：{tag}")
+        if tag == "h1":
+            self.heading_count += 1
+        rendered_attrs = []
+        for name, value in attrs:
+            if name not in self.global_attrs and name not in self.tag_attrs.get(tag, ()):
+                raise ValueError(f"研究正文含不支持的属性：{name}")
+            if value is None:
+                raise ValueError(f"研究正文属性缺少值：{name}")
+            if name == "href":
+                value = self._href(value)
+            elif name in {"id", "aria-labelledby", "aria-describedby"}:
+                value = " ".join(self.id_prefix + part for part in value.split())
+            rendered_attrs.append(f' {name}="{escape(value, quote=True)}"')
+        self.parts.append(f"<{tag}{''.join(rendered_attrs)}>")
+        if tag not in self.void_tags:
+            self.stack.append(tag)
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if tag not in self.void_tags:
+            self.handle_endtag(tag)
+
+    def handle_endtag(self, tag):
+        if not self.stack:
+            return
+        if tag != self.stack[-1]:
+            raise ValueError(f"研究正文元素未正确闭合：{tag}")
+        self.stack.pop()
+        if tag != "main":
+            self.parts.append(f"</{tag}>")
+
+    def handle_data(self, data):
+        if self.stack:
+            self.parts.append(escape(data, quote=False))
+
+
+def render_latest_daily_update(root, update, *, target_directory="daily"):
+    when, filename, _description = update
+    report = _reviewed_report(root, root / "research" / filename)
+    title = re.search(r"<title>(.*?)</title>", report, re.I | re.S)
+    parser = _InlineMarketReport(target_directory)
+    parser.feed(report)
+    parser.close()
+    if not title or parser.main_count != 1 or parser.heading_count != 1 or parser.stack:
+        raise ValueError(f"研究正文需要一个主标题及闭合的正文容器：{filename}")
+    href = quote(posixpath.relpath(f"research/{filename}", target_directory or "."), safe="/")
+    return unescape(title[1].strip()), (
+        f'<article class="{escape(parser.main_classes, quote=True)}" id="latest-market-update"'
+        f' data-research-cutoff="{when.isoformat()}">'
+        + "".join(parser.parts)
+        + f'<p><a href="{href}">本篇研报的固定链接</a></p></article>'
+    )
+
+
+def historical_market_material(label, body):
+    return ('<details class="disclosure-inline" id="previous-market-edition">'
+            '<summary class="disclosure-inline-sum">' + escape(label) + '</summary>'
+            f'<div class="disclosure-inline-body">{body}</div></details>')
 
 
 def render_market_updates(updates, *, base_prefix="", market=None):

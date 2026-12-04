@@ -1,10 +1,10 @@
 {
-  "research_cutoff": "2026-12-04T15:30:48.317172+08:00",
+  "research_cutoff": "2026-12-04T16:50:00+08:00",
   "reviewed_pages": {
-    "2026-12-04-afternoon-a-share.html": "e088ba2c862ca8b21c8cc79eb9c413486b63e8577feb4d8137071363aebe2992",
-    "2026-12-04-afternoon-gold.html": "0823fe8361f5ec14e8bdd4105f125bd2aecaeb053652f4e138569eb3654b9923",
-    "2026-12-04-afternoon-hk-stock.html": "ac005de6e2dddab2587e0e8f99be0492bcb87d975358bb8e2f85540bbd38d88c",
-    "2026-12-04-afternoon-non-equity.html": "b93a50bb00fd1b3f84ca3094aa0857cd7d5e84c6b8455eb4d80d952efdf2c097",
-    "2026-12-04-afternoon-us-stock.html": "aedf2fbe58cc721fb082069fa5b8ae9343d5cf9668aaaaf4468d985ae4567703"
+    "2026-12-04-afternoon-a-share.html": "1a63405100696a71ea4a0d87747b43aadb400f9dac019d74fe2399690a417c85",
+    "2026-12-04-afternoon-gold.html": "4665e6de0cb76330b4d07fda363910bf0ae7857b2c94030a6bc847c9797753d4",
+    "2026-12-04-afternoon-hk-stock.html": "0669cc724c72f3d014da43b63f68bdf5181f9aa61ab7181f07cbe989566efabe",
+    "2026-12-04-afternoon-non-equity.html": "29205e66b30ffc1e8aac34a53e2aaffbc4cd88287bd99ddacee9fac8d1039c1e",
+    "2026-12-04-afternoon-us-stock.html": "acec84445f01b4b3bd8410887bf7d7be656aad282d0c3687a8ff899dc4bd4fd6"
   }
 }

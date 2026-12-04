@@ -1201,12 +1201,22 @@ class TestGateS7AndBundling(unittest.TestCase):
             live_policy = json.loads((ROOT / "equity/state/policy_calendar.json").read_text(encoding="utf-8"))
             gold = json.loads((ROOT / "gold/data_snapshot.json").read_text(encoding="utf-8"))
             equity = json.loads((ROOT / "equity/state/market_state.json").read_text(encoding="utf-8"))
-            for market in ("gold", "a-share", "hk-stock", "us-stock"):
+            cutoffs = {market: build_site._publication_news_cutoff(market, equity, gold)
+                       for market in ("gold", "a-share", "hk-stock", "us-stock")}
+            updates = build_site.research_archive.latest_market_updates(
+                ROOT, {**cutoffs, "non-equity": build_site._publication_news_cutoff("non-equity", equity, gold)},
+            )
+            for market, cutoff in cutoffs.items():
                 daily = (out_dir / "daily" / f"{market}-latest.html").read_text(encoding="utf-8")
                 with self.subTest(market=market):
+                    if market in updates:
+                        _, report = build_site.research_archive.render_latest_daily_update(ROOT, updates[market])
+                        self.assertTrue(lint_site._matches_visible_section(daily, "latest-market-update", report))
+                        historical_fold = '<details class="disclosure-inline" id="previous-market-edition">'
+                        self.assertLess(daily.index('id="latest-market-update"'), daily.index(historical_fold))
+                        self.assertEqual(len(re.findall(r"<h1\b", daily)), 1)
                     self.assertIn(f'data-calendar-edition="{live_policy["edition_id"]}"', daily)
                     rendered_ids = set(re.findall(r'data-event-id="([^"]+)"', daily))
-                    cutoff = build_site._publication_news_cutoff(market, equity, gold)
                     selected = build_site.point_in_time_events.scheduled_events(live_policy, cutoff)
                     allowed_ids = {
                         item["event_id"] for item in selected
@@ -1215,6 +1225,14 @@ class TestGateS7AndBundling(unittest.TestCase):
                     if allowed_ids:
                         self.assertTrue(rendered_ids)
                     self.assertLessEqual(rendered_ids, allowed_ids)
+            if "non-equity" in updates:
+                non_equity = (out_dir / "non-equity-research.html").read_text(encoding="utf-8")
+                _, report = build_site.research_archive.render_latest_daily_update(
+                    ROOT, updates["non-equity"], target_directory="",
+                )
+                self.assertTrue(lint_site._matches_visible_section(non_equity, "latest-market-update", report))
+                self.assertLess(non_equity.index('id="previous-market-edition"'), non_equity.index('id="forward"'))
+                self.assertEqual(len(re.findall(r"<h1\b", non_equity)), 1)
             rc = lint_site.main([str(out_dir), "--strict"])
             self.assertEqual(rc, 0)
 

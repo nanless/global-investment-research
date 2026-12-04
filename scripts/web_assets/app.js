@@ -480,6 +480,10 @@
     const targetEl = targetId ? document.getElementById(targetId) : null;
     if (!targetEl || targetEl.classList.contains("tab-panel")) return;
     e.preventDefault();
+    for (let disclosure = targetEl.parentElement?.closest("details"); disclosure;
+         disclosure = disclosure.parentElement?.closest("details")) {
+      disclosure.open = true;
+    }
     if (targetEl.offsetParent === null && document.documentElement.getAttribute("data-view-mode") === "beginner") {
       const proBtn = document.querySelector('[data-view-mode-btn="pro"]');
       if (proBtn) proBtn.click();

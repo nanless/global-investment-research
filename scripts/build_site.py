@@ -40,12 +40,14 @@ if __package__:
     from . import gold_reader_review, policy_claim_review, reader_edition_language
     from . import fund_observations, equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
     from . import asset_news_matrix, audit_asset_models, edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
+    from . import market_observation_tape
     from .pages_release import record_output_ownership, verify_output_ownership
     from .site_builder import (
         asset_brief_view,
         asset_evidence,
         build_p5_asset_lookup,
         channel_summary_zh,
+        market_front_page,
         render_channel_live_score_banner,
         render_channels_live_score_section,
         render_realtime_eval_panel,
@@ -67,12 +69,14 @@ else:
     import gold_reader_review, policy_claim_review, reader_edition_language
     import fund_observations, equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
     import asset_news_matrix, audit_asset_models, edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
+    import market_observation_tape
     from pages_release import record_output_ownership, verify_output_ownership
     from site_builder import (
         asset_brief_view,
         asset_evidence,
         build_p5_asset_lookup,
         channel_summary_zh,
+        market_front_page,
         render_channel_live_score_banner,
         render_channels_live_score_section,
         render_realtime_eval_panel,
@@ -7848,6 +7852,7 @@ def build_cockpit_page(
     policy_calendar: dict[str, Any] | None = None,
     realtime_eval: dict[str, Any] | None = None,
     market_update_html: str = "",
+    fresh_front: bool = False,
 ) -> str:
     markets = eq_state.get("markets") or {}
     a_m = markets.get("a_share") or {}
@@ -8285,9 +8290,10 @@ def build_cockpit_page(
         if not it:
             continue
         mm = MARKET_META[mk]
+        feed_href = f"daily/{it.slug}.html" if fresh_front else mm["latest_href"]
         chart_pill = f'<span class="session-pill">{it.chart_count} 图</span>' if it.chart_count else ""
         feed_cards_html += (
-            f'<a class="feed-card" href="{mm["latest_href"]}">'
+            f'<a class="feed-card" href="{feed_href}">'
             f'<div class="feed-meta">'
             f'<span class="mkt-badge mkt-{mk}">{mm["emoji"]} {mm["short"]}</span>'
             f'{_edition_pill_html(it.edition_type)}'
@@ -8678,7 +8684,8 @@ def build_cockpit_page(
     nonus_stats_html = "".join(stat_parts)
 
     jump_pills: list[str] = [
-        '<a class="home-jump-pill" href="#sec-core-markets">六大市场</a>',
+        ('<a class="home-jump-pill" href="#research-brief">最新市场</a>' if fresh_front else
+         '<a class="home-jump-pill" href="#sec-core-markets">六大市场</a>'),
         '<a class="home-jump-pill" href="#sec-four-buckets">钱包试算</a>',
     ]
     if home_channels_section_html:
@@ -8686,9 +8693,11 @@ def build_cockpit_page(
     jump_pills.extend([
         '<a class="home-jump-pill" href="#sec-etf-radar">181只ETF</a>',
         '<a class="home-jump-pill" href="#sec-policy-calendar">🧭 时政深解与日历</a>',
+        '<a class="home-jump-pill" href="#sec-latest-dailies">统一班次记录</a>' if fresh_front else
         '<a class="home-jump-pill" href="#sec-latest-dailies">最新日报</a>',
         '<a class="home-jump-pill" href="#sec-kline-deck" data-pro-jump="1">交互K线</a>',
-        '<a class="home-jump-pill" href="#sec-realtime-eval" data-pro-jump="1">📊 本期风险区间与因果估值</a>',
+        ('<a class="home-jump-pill" href="#sec-realtime-eval" data-pro-jump="1">上次模型风险区间与估值</a>' if fresh_front else
+         '<a class="home-jump-pill" href="#sec-realtime-eval" data-pro-jump="1">风险区间与估值</a>'),
         '<a class="home-jump-pill" href="equity-accuracy.html#challengers">查准确度 ↗</a>',
         '<a class="home-jump-pill" href="non-equity-research.html">非股研究 ↗</a>',
     ])
@@ -8719,7 +8728,7 @@ def build_cockpit_page(
     coverage_summary = " · ".join(coverage_parts)
     live_pill_short = _short_live_pill(alert_label, max_len=48)
 
-    return f"""
+    legacy_masthead = f"""
     <section class="exec-masthead">
       <div class="exec-top">
         <span class="compact-alert-pill" title="{esc(alert_label)}"><span class="live-pulse"></span>{esc(live_pill_short)}</span>
@@ -8740,11 +8749,27 @@ def build_cockpit_page(
         </div>
       </div>
     </section>
+    """
+    model_start = (f'<details class="market-model-history"><summary>上次统一模型 · {esc(eq_as_of or gold_as_of)}</summary>'
+                   '<p>下方灯号、风控与估值对应标注的模型时点。查看上方报价可了解后来发生的市场变化。</p>'
+                   if fresh_front else "")
+    model_end = "</details>" if fresh_front else ""
+    feed_heading = "统一班次记录" if fresh_front else "四刊最新日报速递（黄金 × A/港/美 · 含债率与非美雷达）"
+    mode_switch = (
+        '<div class="view-mode-switch" role="group" aria-label="视图精简模式切换">'
+        '<button type="button" class="filter-pill active" data-view-mode-btn="pro">完整视图</button>'
+        '<button type="button" class="filter-pill" data-view-mode-btn="beginner">新手视图</button></div>'
+        if market_update_html else ""
+    )
 
+    return f"""
+    {'' if market_update_html else legacy_masthead}
     {market_update_html}
-    {crisis_ribbon_html}
-    {home_watchlist_html}
+    {mode_switch}
     {jump_bar_html}
+    {home_watchlist_html}
+    {model_start}
+    {crisis_ribbon_html}
     {disclosure_html}
     {action_lights_html}
 
@@ -9017,6 +9042,7 @@ def build_cockpit_page(
         </div>
       </article>
     </section>
+    {model_end}
 
     {four_buckets_html}
     {home_channels_section_html}
@@ -9024,7 +9050,7 @@ def build_cockpit_page(
     {policy_calendar_html}
 
     <div class="sec-head" id="sec-latest-dailies">
-      <h2>四刊最新日报速递（黄金 × A/港/美 · 含债率与非美雷达）</h2>
+      <h2>{feed_heading}</h2>
       <a href="archive.html" class="btn btn-sm">查看全部历史档案 →</a>
     </div>
 
@@ -9034,6 +9060,7 @@ def build_cockpit_page(
 
     {home_kline_deck_html}
 
+    {model_start.replace('上次统一模型', '风险区间、估值与历史评分')}
     {render_realtime_eval_panel(realtime_eval, compact=True)}
 
     <section class="radar-section" id="sec-risk-radar" data-pro-section="1" aria-label="跨市场风险雷达与家庭总账">
@@ -9101,6 +9128,7 @@ def build_cockpit_page(
       {ah_panel_html}
     </div>
     </section>
+    {model_end}
 
     <div class="sec-head" id="sec-flagships">
       <h2>四大常青旗舰全景手册（在线网页直读）</h2>
@@ -12135,6 +12163,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
             enhanced_body = _enhance_daily_body_visuals(item.body_html)
 
             def _build_daily_html(apply_live_overlays: bool) -> str:
+                market_update = updates.get(item.market) if apply_live_overlays else None
                 tb_html = (
                     build_doc_toolbar(
                         market=item.market,
@@ -12174,10 +12203,11 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                     ) if apply_live_overlays else
                     research_archive.edition_followups(REPO_ROOT, item.date_str, item.market, item.hhmm)
                 )
-                if item.slug == gold_reader_review.GOLD_RALLY_SLUG:
-                    page_body += followups
-                elif followups:
-                    page_body = followups + page_body
+                if not market_update:
+                    if item.slug == gold_reader_review.GOLD_RALLY_SLUG:
+                        page_body += followups
+                    elif followups:
+                        page_body = followups + page_body
                 p_toc = list(item.toc)
                 if apply_live_overlays:
                     verify_links: list[str] = []
@@ -12210,9 +12240,12 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                     )
                     if mnews_cnt > 0:
                         p_toc.append((2, "sec-market-news", f"本市场收录新闻（{mnews_cnt} 条）"))
+                report_cover = report_corrections.correct_report_labels(item.slug, item.cover_html)
+                if market_update:
+                    report_cover = re.sub(r"(<\/?h)1\b", r"\g<1>2", report_cover, flags=re.IGNORECASE)
                 doc_html = render_doc_with_toc(
                     toolbar_html=tb_html,
-                    cover_html=report_corrections.correct_report_labels(item.slug, item.cover_html),
+                    cover_html=report_cover,
                     body_html=page_body,
                     footer_note=report_corrections.correct_report_labels(item.slug, item.footer_note),
                     toc_items=p_toc,
@@ -12222,8 +12255,19 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                     visual_cockpit_html=v_cockpit,
                     market_news_html=m_news_html,
                 )
+                page_title = item.title
+                footer_stamp = f"{item.date_str} {item.session_label}"
+                if market_update:
+                    page_title, update_html = research_archive.render_latest_daily_update(REPO_ROOT, market_update)
+                    doc_html = (
+                        update_html + followups
+                        + research_archive.historical_market_material(
+                            f"展开 {footer_stamp} 正式研报与当班图表", doc_html,
+                        )
+                    )
+                    footer_stamp = ""
                 return render_page_shell(
-                    title=item.title,
+                    title=page_title,
                     active_nav=item.market,
                     base_prefix="../",
                     market_attr=item.market,
@@ -12236,7 +12280,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                     total_kline_count=total_kline_cnt,
                     toc_items=p_toc,
                     show_chart_modal=(item.chart_count > 0),
-                    footer_ts=f"{item.date_str} {item.session_label}",
+                    footer_ts=footer_stamp,
                     gold_red_light=gold_tier0_locked,
                     content_html=doc_html,
                 )
@@ -12353,12 +12397,25 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
 
     non_equity = non_equity_page.read_reports(REPO_ROOT)
     product_by_id = {row["id"]: row for row in non_equity["products"]["rows"]}
+    non_equity_update = updates.get("non-equity")
+    non_equity_title = "非股票资产评价与预测"
+    non_equity_body = non_equity_page.render(non_equity, historical=bool(non_equity_update))
+    non_equity_brief = asset_brief_view.render_overview(current_brief, updates, market="non-equity")
+    if non_equity_update:
+        non_equity_title, update_html = research_archive.render_latest_daily_update(
+            REPO_ROOT, non_equity_update, target_directory="",
+        )
+        non_equity_body = update_html + non_equity_brief + research_archive.historical_market_material(
+            f"展开 {eq_as_of_disp} 班次关联的模型与验证记录", non_equity_body,
+        )
+    else:
+        non_equity_body = non_equity_brief + non_equity_body
     non_equity_html = render_page_shell(
-        title="非股票资产评价与预测", active_nav="non-equity-research", base_prefix="",
+        title=non_equity_title, active_nav="non-equity-research", base_prefix="",
         market_attr="overview", doc_kind="research", total_pool=total_pool,
         channel_count=ch_total, channels_list=all_chs, etf_count=etf_total,
         total_kline_count=total_kline_cnt, gold_red_light=gold_tier0_locked,
-        content_html=asset_brief_view.render_overview(current_brief, updates, market="non-equity") + non_equity_page.render(non_equity),
+        content_html=non_equity_body,
     )
     (out_dir / "non-equity-research.html").write_text(non_equity_html, encoding="utf-8")
 
@@ -12550,6 +12607,8 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
     # ------------------------------------------------------------------
     # F. Build Global Weather Cockpit (index.html)
     # ------------------------------------------------------------------
+    latest_quotes = market_observation_tape.load_latest(REPO_ROOT)
+    fresh_front = market_front_page.render(current_brief, updates, latest_quotes)
     cockpit_html = render_page_shell(
         title="全球投研总览 · 六大市场（A/港/美 · 债/金/非美）",
         active_nav="overview",
@@ -12561,7 +12620,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         channels_list=all_chs,
         etf_count=etf_total,
         total_kline_count=total_kline_cnt,
-        footer_ts=eq_as_of_disp,
+        footer_ts="" if fresh_front else eq_as_of_disp,
         gold_red_light=gold_tier0_locked,
         content_html=(midday_snapshot_html if eq_state["edition_id"] < "2026-12-01_1130" else "") + build_cockpit_page(
             gold_snap,
@@ -12576,7 +12635,8 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
             observations=edition_observations,
             fund_quotes=equity_cockpit.fund_observations(REPO_ROOT, eq_state),
             realtime_eval=realtime_eval_report,
-            market_update_html=asset_brief_view.render_overview(current_brief, updates),
+            market_update_html=fresh_front or market_front_page.render_formal(current_brief),
+            fresh_front=bool(fresh_front),
         ),
     )
     (out_dir / "index.html").write_text(cockpit_html, encoding="utf-8")

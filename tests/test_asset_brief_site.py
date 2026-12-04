@@ -57,6 +57,75 @@ class AssetBriefSiteTests(unittest.TestCase):
             with self.subTest(inactive=inactive):
                 self.assertFalse(lint_site._matches_visible_section(altered + inactive, "research-brief", section))
 
+    def test_asset_page_prioritizes_current_evidence_without_carrying_forward_prior_rating(self):
+        usual = {"id": "a-share:600519", "kind": "stock", "venue": "a-share", "code": "600519",
+                 "name": "贵州茅台", "topics": [], "models": {}}
+        current = {**usual, "id": "us-stock:CRM", "venue": "us-stock", "code": "CRM", "name": "赛富时"}
+        event = {"title": "赛富时财报已收", "available_at": AFTER, "status": "财务指标已核", "markets": ["us-stock"],
+                 "valuation": "同样本复算为 −9.16%", "evaluation": "营业利润率与现金率单独核算",
+                 "forecast": "等待独立登记"}
+        old_output = {"valuation": {"status": "旧班估值", "value": "−8.28%"}}
+        later = {**current, "market": "us-stock", "events": [event], "outputs": old_output}
+        unchanged = {**usual, "market": "a-share", "outputs": old_output}
+        matrix = {"edition_id": "2026-12-03_1800", "as_of_cst": CUTOFF, "assets": [usual, current],
+                  "news_source_routes": {}}
+        brief = {"as_of": CUTOFF, "research_cutoff": AFTER, "assets": [unchanged, later]}
+        updates = {venue: (datetime.fromisoformat(AFTER), f"2026-12-04-afternoon-{venue}.html", "已核研究")
+                   for venue in asset_brief_view.MARKETS}
+        page = asset_evidence.render_matrix(matrix, {}, brief=brief, updates=updates)
+        self.assertIn("研究资料截至 <time datetime=", page)
+        self.assertIn("2026-12-04 14:29:00", page)
+        self.assertNotIn(matrix["edition_id"], page)
+        self.assertNotIn("−8.28%", page)
+        self.assertIn("−9.16%", page)
+        self.assertIn('href="research/2026-12-04-afternoon-us-stock.html">美股研报', page)
+        self.assertIn("本轮暂无逐标的新证据", page)
+        self.assertLess(page.index('data-asset-id="us-stock:CRM"'), page.index('data-asset-id="a-share:600519"'))
+        for _, filename, _ in updates.values():
+            self.assertIn(f'href="research/{filename}"', page)
+
+    def test_same_beijing_date_keeps_exact_model_clock_and_comparison_label(self):
+        model_at = "2026-12-03T20:20:00Z"  # 12 月 4 日 04:20 北京时间
+        compare = {"title": "公司财报对照", "available_at": AFTER, "role": "comparison",
+                   "status": "仅作对照 · 不登记方向", "evaluation": "等候同日持仓权重"}
+        asset = {"events": [compare], "outputs": {"valuation": {"status": "模型情景", "value": "4.5%"}}}
+        section = asset_brief_view.asset_summary(asset, model_at, research_cutoff=AFTER)
+        self.assertIn("仅作对照 · 不登记方向", section)
+        self.assertIn("2026-12-04 04:20:00", section)
+        self.assertIn("4.5%", section)
+        self.assertLess(section.index("仅作对照"), section.index("模型截点"))
+
+    def test_current_received_quote_matches_exact_asset_and_retains_historical_model_clock(self):
+        market = "a-share"
+        tape = {"observed_through": "2026-12-04T16:30:00+08:00", "markets": {market: {"quotes": [
+            {"asset_id": "idx_sh000001", "value": 3618.689, "digits": 2, "unit": "点", "change_pct": -1.24,
+             "basis": "交易所收盘", "observed_at": "2026-12-04", "source_ids": ["sse"]},
+        ]}}, "sources": {"sse": {"url": "https://www.sse.com.cn/market/"}}}
+        market_index = {"id": "idx_sh000001", "kind": "index", "venue": market, "code": "000001",
+                        "name": "上证指数", "topics": [], "models": {}}
+        old = {"evaluation": {"status": "旧班评级", "value": "80 分"}}
+        matrix = {"edition_id": "2026-12-03_1800", "as_of_cst": CUTOFF, "assets": [market_index], "news_source_routes": {}}
+        brief = {"as_of": CUTOFF, "assets": [{**market_index, "market": market, "outputs": old}]}
+        result = asset_evidence.render_matrix(matrix, {}, brief=brief, market_tape=tape)
+        for expected in ("16:30:00", "3,618.69 点", "-1.24%", "交易所收盘", "2026-12-04</time>",
+                         'href="https://www.sse.com.cn/market/">行情来源 1', "待复算"):
+            self.assertIn(expected, result)
+        self.assertNotIn("80 分", result)
+        self.assertNotIn("本轮暂无逐标的新证据", result)
+        tape["markets"][market]["quotes"][0]["asset_id"] = "unregistered"
+        self.assertNotIn("3,618.69 点", asset_evidence.render_matrix(matrix, {}, brief=brief, market_tape=tape))
+
+    def test_source_table_compares_receipt_instants_across_time_zones(self):
+        routes = {"news_source_routes": {"official": {"url": "https://www.sse.com.cn/press", "topics": ["policy"]}}}
+        formal = {"official": [{"state": "正式查询", "batch_received_at": "2026-12-04T13:00:00+08:00"}]}
+        supplemental = {"official": {"state": "取得线索", "query_url": "https://www.sse.com.cn/earliest",
+                                     "batch_received_at": "2026-12-04T07:10:00+00:00", "window_complete": False}}
+        page = asset_evidence._source_directory(routes, {"policy": "政策"}, formal, supplemental)
+        self.assertIn("取得线索 · 查询窗口未完整覆盖", page)
+        self.assertIn("2026-12-04 15:10:00", page)
+        self.assertIn("https://www.sse.com.cn/earliest", page)
+        self.assertNotIn("正式查询", page)
+
     def test_fund_secondary_primary_retail_and_stale_nav_are_distinct(self):
         row = {"kind": "listed_fund", "fund_receipts": {
             "same_day_comparison_ready": True, "target_observation": "2026-12-02", "latest_session_comparison": None,

@@ -1,0 +1,205 @@
+{
+  "research_cutoff": "2026-12-04T16:52:39.852357+08:00",
+  "sources": {
+    "nasdaq-halt": {
+      "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-04/513100_20261204_6TYC.pdf",
+      "received_at": "2026-12-04T16:50:55.257026+08:00",
+      "sha256": "9af4241704f5719da946c243a0f8f1f31d0ef75d7e0ea909ce7054cdc540bdca",
+      "size": 79718,
+      "label": "国泰基金 12 月 4 日风险与开市临时停牌公告",
+      "role": "principal"
+    },
+    "nasdaq-pcf": {
+      "url": "https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode=513100",
+      "received_at": "2026-12-04T16:49:57.994330+08:00",
+      "sha256": "cea64d74a0961abf4ae64713e31e3cb9d7e11ccaad99ead826c043951d0a6fbe",
+      "size": 43020,
+      "label": "上交所 513100 适用 12 月 4 日的申赎清单",
+      "role": "principal"
+    },
+    "nasdaq-close": {
+      "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/513100?select=date,open,high,low,close,volume,amount&begin=-10&end=-1",
+      "received_at": "2026-12-04T16:49:57.963555+08:00",
+      "sha256": "195cb9d894870e526028538ae5abd004dd9e53b0cab26032f3205e112ff6da23",
+      "size": 594,
+      "label": "上交所 513100 基金日线",
+      "role": "exchange_quote"
+    },
+    "hang-seng-amendment": {
+      "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-04/513130_20261204_NBB8.pdf",
+      "received_at": "2026-12-04T16:50:55.359244+08:00",
+      "sha256": "1642265e9b65da7f5ea54fc4699d033def725b36acaa30376ab11cbfd15d2628",
+      "size": 214913,
+      "label": "华泰柏瑞基金的 12 月 7 日合同修订公告",
+      "role": "principal"
+    },
+    "hang-seng-pcf": {
+      "url": "https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode=513130",
+      "received_at": "2026-12-04T16:49:57.968976+08:00",
+      "sha256": "fb52cee675c7a59ecf54b3a1e9bb6155ffcbee3761e5035f9e1f6ced470451c3",
+      "size": 1229,
+      "label": "上交所 513130 适用 12 月 4 日的申赎清单",
+      "role": "principal"
+    },
+    "hang-seng-close": {
+      "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/513130?select=date,open,high,low,close,volume,amount&begin=-10&end=-1",
+      "received_at": "2026-12-04T16:49:57.964609+08:00",
+      "sha256": "c7ce6ebfd44d228f3ccc5ff5b9ee48630b5d747cc2010fbee82cfabde2a631cc",
+      "size": 613,
+      "label": "上交所 513130 基金日线",
+      "role": "exchange_quote"
+    },
+    "sse-pcf-format": {
+      "url": "https://www.sse.com.cn/services/tradingtech/development/c/10810427/files/ef6b5d85268c4a83b99248a3c1d353ae.pdf",
+      "received_at": "2026-12-04T16:51:45.463486+08:00",
+      "sha256": "968490a33d60cc7c378c4d340da9556bb3066285890cd037cf0827e6f5a35f0e",
+      "size": 548126,
+      "label": "上交所基金接口规范第 23 页申赎开关释义",
+      "role": "principal"
+    },
+    "silver-risk": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-12-04/1225705678.PDF",
+      "received_at": "2026-12-04T16:49:58.199413+08:00",
+      "sha256": "d1a0b0ce679aec353ae1f03ef7a0a105a504aea254edc1e137532e732e47a085",
+      "size": 123462,
+      "label": "国投瑞银 12 月 4 日二级市场溢价风险提示",
+      "role": "principal"
+    },
+    "silver-suspension": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-01-27/1224951519.PDF",
+      "received_at": "2026-12-04T16:50:55.230622+08:00",
+      "sha256": "ce2ae452528cda5619806d7ff463514bcc3a7cb018f80edec54aff842bd488ce",
+      "size": 75327,
+      "label": "国投瑞银暂停申购与定投的法定公告",
+      "role": "principal"
+    },
+    "silver-szse-nav": {
+      "url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1785_child&TABKEY=tab1&txtDm=161226",
+      "received_at": "2026-12-04T16:49:58.115088+08:00",
+      "sha256": "4a042682234110cdfca596db2343d77c9d5f51a74fd7a6deacb7f0c1c856358c",
+      "size": 2149,
+      "label": "深交所 161226 份额单位净值原表",
+      "role": "principal"
+    },
+    "silver-szse-price": {
+      "url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_fund_child&TABKEY=tab1&txtDm=161226",
+      "received_at": "2026-12-04T16:49:58.113897+08:00",
+      "sha256": "314d1a39b5e2980eb3ec42e1255c4685d5e651cd6504d26c79a463c52281e03f",
+      "size": 2570,
+      "label": "深交所 161226 交易统计查询",
+      "role": "exchange_quote"
+    },
+    "silver-distributed": {
+      "url": "https://qt.gtimg.cn/q=sh510300,sh513100,sh513130,sz161226,sh518880,sh511360,sh511260,sh511380",
+      "received_at": "2026-12-04T16:49:58.175656+08:00",
+      "sha256": "03d939a597ee02f94a85bfdf8da085a7c37a254c9a7cfd50f248e6b340d50dd0",
+      "size": 4355,
+      "label": "腾讯 A 股基金批量分发行情",
+      "role": "quote"
+    },
+    "silver-distributed-nav": {
+      "url": "https://api.fund.eastmoney.com/f10/lsjz?fundCode=161226&pageSize=20&pageIndex=1&startDate=2026-11-27&endDate=2026-12-04",
+      "received_at": "2026-12-04T16:49:58.043388+08:00",
+      "sha256": "1621530ee219a1181218d7923370b182d4c4f3234bdd61b10b1127bc0abf3a3b",
+      "size": 1250,
+      "label": "天天基金 161226 份额净值与申赎状态查询",
+      "role": "quote"
+    }
+  },
+  "events": [
+    {
+      "id": "nasdaq-etf-513100-halt-redemption-dec04",
+      "title": "纳指 ETF 513100 早盘临停，当日一级仅赎回",
+      "summary": "管理人公告 12 月 4 日开市至 10:30 临时停牌。上交所当日申赎清单开关为 3，按接口定义仅允许一级赎回。12 月 4 日交易所收盘 2.137 元，较前收跌 1.70%。同次实查最新份额净值为 12 月 2 日的 1.8281 元，12 月 4 日同估值日净值待公布。",
+      "status": "交易、申赎已核 · 当日净值待核",
+      "primary_source_id": "nasdaq-halt",
+      "source_ids": [
+        "nasdaq-halt",
+        "nasdaq-pcf",
+        "nasdaq-close",
+        "sse-pcf-format"
+      ],
+      "markets": [
+        "non-equity",
+        "us-stock"
+      ],
+      "exposures": [
+        {
+          "asset_id": "fund:a-share:513100",
+          "valuation": "持仓组合以纳指 100 成分、汇率和基金费用估计；收盘价 2.137 元与不同日的 1.8281 元不计算当日折溢价。",
+          "evaluation": "停复牌窗口改变二级成交条件。一级仅赎回，无法通过一级申购增加可交易份额。",
+          "forecast": "等当日基金正式净值与申赎更新后再计算同日份额价差。下一会话继续独立核交易所公告。",
+          "target": "12 月 4 日正式份额净值及下一挂牌会话交易状态",
+          "horizon": "下一估值公布及首个合格挂牌窗口"
+        }
+      ]
+    },
+    {
+      "id": "hang-seng-etf-513130-benchmark-amendment-dec04",
+      "title": "恒科 ETF 513130 当日允许申赎，12 月 7 日基金合同生效修订",
+      "summary": "华泰柏瑞 12 月 4 日公告确认恒生科技指数成分从 30 只增至 50 只，选股及流动性条件调整，基金合同相应修订自 12 月 7 日生效。12 月 4 日的上交所申赎清单开关为 1，允许一级申购与赎回，交易所收盘 0.424 元、跌 2.30%。实查最新正式净值为 12 月 3 日 0.4361 元。",
+      "status": "当日申赎与生效日已核 · 同日份额净值待核",
+      "primary_source_id": "hang-seng-amendment",
+      "source_ids": [
+        "hang-seng-amendment",
+        "hang-seng-pcf",
+        "hang-seng-close",
+        "sse-pcf-format"
+      ],
+      "markets": [
+        "non-equity",
+        "hk-stock"
+      ],
+      "exposures": [
+        {
+          "asset_id": "fund:a-share:513130",
+          "valuation": "以实际持有的港交所 03033 份额、两层费用、净值和汇率分别核算。12 月 7 日起按生效后成分和权重拆敞口。",
+          "evaluation": "当日清单允许一级申赎；基金二级收盘在沪市，港股后续报价和内地挂牌价需各记时钟。",
+          "forecast": "复核 12 月 4 日正式单位净值、12 月 7 日新跟踪基准和挂牌成交，不用前日净值算当日溢价。",
+          "target": "同日基金份额价差和合同生效后成分跟踪结果",
+          "horizon": "首次正式净值披露和 12 月 7 日完整会话"
+        },
+        {
+          "asset_id": "idx_hkHSTECH",
+          "valuation": "比较方法调整前后的流通市值权重及行业暴露，使用当时已生效的指数分母。",
+          "evaluation": "基金合同更新属于跟踪基准变动。实施前按现行权重解释 12 月 4 日行情。",
+          "forecast": "核 12 月 7 日正式成分数据与各成分贡献，比较调整后的上涨广度。",
+          "target": "恒生科技生效后权重、上涨广度和指数回报",
+          "horizon": "12 月 7 日完整香港会话"
+        }
+      ]
+    },
+    {
+      "id": "silver-lof-trading-nav",
+      "title": "白银 LOF 161226 当日异时价差未定，停牌仍属有条件措施",
+      "summary": "国投瑞银 12 月 4 日提示溢价未有效回落时可申请停牌。截至本轮实查，未核实当日已执行的临停记录。腾讯当天 16:14:51 分发报价为 1.305 元，跌 3.55%；深交所成交统计仍仅见 12 月 3 日收盘 1.353 元。深交所已新增 12 月 3 日单位净值 1.1947 元，12 月 4 日净值待更新。1 月 28 日起暂停申购和定投，12 月 3 日销售查询仍列暂停申购、开放赎回。",
+      "status": "条件性停牌需另证 · 当日正式收盘和净值待核",
+      "primary_source_id": "silver-risk",
+      "source_ids": [
+        "silver-risk",
+        "silver-suspension",
+        "silver-szse-nav",
+        "silver-szse-price",
+        "silver-distributed",
+        "silver-distributed-nav"
+      ],
+      "markets": [
+        "gold",
+        "non-equity"
+      ],
+      "exposures": [
+        {
+          "asset_id": "fund:a-share:161226",
+          "valuation": "用固定合约和展期估底层。12 月 4 日分发价与 12 月 3 日正式净值属于不同日期，不能组合成当日折溢价。",
+          "evaluation": "把实际停复牌、二级成交、一级赎回和已暂停的申购分开显示。管理人有条件的停牌预警不证明已停牌。",
+          "forecast": "等待深交所当天收盘、同估值日正式净值和实际停复牌资料，再核持有人可执行结果。",
+          "target": "同估值日挂牌价差、可成交状态及扣费后份额结果",
+          "horizon": "下一份正式净值及合格挂牌窗口"
+        }
+      ]
+    }
+  ],
+  "revised_events": [
+    "silver-lof-trading-nav"
+  ]
+}

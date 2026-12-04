@@ -1287,13 +1287,14 @@ def sovereign_experiment_section(result):
     return _section("sovereign-experiment", "中国国债三期限前瞻对照", body)
 
 
-def render(data):
+def render(data, *, historical=False):
     c, r, p, fwd = data["commodities"], data["rates"], data["products"], data["funds"]
     histories = data.get("product_histories")
     history_link = [("historical-product-cashflow", "历史产品案例")] if histories else []
     experiment = data.get("sovereign_experiment")
     experiment_link = [("sovereign-experiment", "国债前瞻对照")] if experiment else []
-    text = '<article class="factor-page"><h1>非股票资产评价与预测</h1>'
+    heading = "h2" if historical else "h1"
+    text = f'<article class="factor-page"><{heading}>非股票资产评价与预测</{heading}>'
     text += (
         "<p>盘中报价、交易所结算、参考汇率、基金净值和合同现金流的发布时间不同。下列各项都保留自己的观察日，"
         "也列出哪些判断已有历史误差、哪些还要等到期验证。</p>"

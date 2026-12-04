@@ -1,0 +1,93 @@
+{
+  "research_cutoff": "2026-12-04T16:48:06.102721+08:00",
+  "sources": {
+    "m4_release": {
+      "url": "https://platform.minimax.cn/docs/release-notes/models",
+      "received_at": "2026-12-04T16:46:37.743126+08:00",
+      "sha256": "c3df0fd0843b3e940315a04f2c39ce7dc8e6691edacb5727cf8f0d56b033b0cd",
+      "size": 215033,
+      "label": "MiniMax 开放平台模型发布日志",
+      "role": "principal"
+    },
+    "m4_product": {
+      "url": "https://www.minimax.io/blog/m4",
+      "received_at": "2026-12-04T16:46:37.152280+08:00",
+      "sha256": "742a20a43819341d60bdc55e588415ad399a15ef2edcb380d3b6a0870ba1b35c",
+      "size": 154354,
+      "label": "MiniMax M4 产品发布与定价说明",
+      "role": "principal"
+    },
+    "m4_ir": {
+      "url": "https://ir.minimax.io/zh-HK/news-events/new-releases",
+      "received_at": "2026-12-04T16:46:42.079701+08:00",
+      "sha256": "a61dbe8276ebfd287056bc5a56fa8e4a618962fcabb841a38b77f11f67da94b2",
+      "size": 165713,
+      "label": "MiniMax 投资者关系发布目录",
+      "role": "principal"
+    },
+    "minimax_quote": {
+      "url": "https://qt.gtimg.cn/q=r_hkHSI,r_hkHSTECH,r_hkHSCEI,r_hkHSCI,r_hkHSAHP,r_hk01810,r_hk00700,r_hk03033,r_hk00100",
+      "received_at": "2026-12-04T16:42:06.525459+08:00",
+      "sha256": "3a4e0c2494a0f479184f57022ece002b159ac95948d92d3b1dbfef4c74ea92d4",
+      "size": 2944,
+      "label": "MiniMax 港股日终分发报价",
+      "role": "quote"
+    },
+    "hstech_quote": {
+      "url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hstech&language=zh-hk",
+      "received_at": "2026-12-04T16:44:19.651992+08:00",
+      "sha256": "7b5a0cd3338742a766b13eacdcf72186afd4541a5f96f84214e9080fb3352a95",
+      "size": 1269,
+      "label": "恒生指数公司恒生科技收市行情",
+      "role": "exchange_quote"
+    }
+  },
+  "events": [
+    {
+      "id": "minimax-m4-commercial-launch",
+      "title": "MiniMax 发布 M4，股价高开后回吐部分涨幅",
+      "source_ids": [
+        "m4_release",
+        "m4_product",
+        "m4_ir",
+        "minimax_quote",
+        "hstech_quote"
+      ],
+      "primary_source_id": "m4_release",
+      "markets": [
+        "hk-stock"
+      ],
+      "published_at": null,
+      "status": "产品与报价已核 · 盈利和预测待验证",
+      "summary": "MiniMax 开放平台将 M4 公告列在 12 月 3 日，投资者关系目录列 12 月 4 日，暂按各自发布日期核对。发行人已披露每百万输入和输出 token 的美元价格分别为 0.80 和 3.10。12 月 4 日 MiniMax 报开 152.40 港元，盘中高 195.80 港元，收 155.40 港元，较前收涨 17.19%。同期恒生科技指数收跌 1.38%。产品发布、指数调样与股价变动需要分别核验传导。",
+      "exposures": [
+        {
+          "asset_id": "hk-stock:00100.HK",
+          "valuation": "API 定价可用于收入及毛利情景。付费调用量、实际折扣、每单位推理成本和收入归属待披露，目前保留估值待核。",
+          "evaluation": "产品已发布、可商用定价已披露。股价由高点 195.80 回到 155.40，仍显著跑赢恒科。另核指数换仓的竞价成交，区分产品预期与资金流。",
+          "forecast": "按下一完整交易日和第 5 个交易日对照 MiniMax 与恒科同币种收市回报，查涨幅回吐、成交及公告。盈利预测待用量和成本证据。",
+          "target": "00100 收市收益相对恒生科技指数的超额表现，以及后续披露的付费调用量与推理成本",
+          "horizon": "下一及第 5 个完整香港交易会话。经营验证等待后续披露。"
+        },
+        {
+          "asset_id": "idx_hkHSTECH",
+          "role": "comparison",
+          "valuation": "指数估值按有效成分、权重及盈利计算。单家产品发布的定价或股价属于公司层面的证据。",
+          "evaluation": "恒科当日收 3,469.14 点，下跌 1.38%。指数与个股反向，可用于衡量相对表现。",
+          "forecast": "按同场收市回报与成分权重对照个股，基准不登记由单家产品发布触发的指数方向。",
+          "target": "同场恒科收市回报，用作 00100 事件参照",
+          "horizon": "与 00100 前瞻窗口对齐的第 1 及第 5 个完整香港交易会话"
+        }
+      ]
+    }
+  ],
+  "watch_instruments": [
+    {
+      "id": "hk-stock:00100.HK",
+      "name": "MiniMax",
+      "venue": "hk-stock",
+      "kind": "stock",
+      "code": "00100.HK"
+    }
+  ]
+}

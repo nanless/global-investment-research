@@ -12,6 +12,54 @@ from scripts.reader_edition_language import clean_reader_html
 
 
 class ArchiveReviewTests(unittest.TestCase):
+    def test_latest_daily_embeds_the_reviewed_body_and_rebases_its_links(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            reviews = root / "research/report_reviews"
+            reviews.mkdir(parents=True)
+            note = reviews.parent / "2026-12-04-afternoon-gold.html"
+            moment = "2026-12-04T15:00:58.372038+08:00"
+            content = (f'<meta name="gir-market-update" content="gold {moment}">'
+                       '<meta name="description" content="黄金核查"><title>黄金研究</title>'
+                       '<main class="factor-page market-report"><h1>黄金研究</h1><nav>'
+                       '<a href="2026-12-04-afternoon-a-share.html#more">A 股</a>'
+                       '<a href="../asset-news.html?asset_id=cmd_XAU&amp;market=gold#asset-news-index">资产</a>'
+                       '<a href="#valuation">估值</a></nav>'
+                       '<section id="valuation"><h2>估值与预测</h2><p>3,643.85<br />待核</p>'
+                       '<a href="https://example.com/official">数据出处</a></section></main>')
+
+            def save(body):
+                note.write_text(body, encoding="utf-8")
+                (reviews / "2026-12-04.json").write_text(json.dumps({
+                    "research_cutoff": moment, "reviewed_pages": {note.name: sha256(body.encode()).hexdigest()},
+                }))
+
+            save(content)
+            now = datetime.fromisoformat(moment)
+            update = research_archive.latest_market_updates(root, {}, now=now)["gold"]
+            title, html = research_archive.render_latest_daily_update(root, update)
+            self.assertEqual(title, "黄金研究")
+            for expected in (
+                'class="factor-page market-report"', f'data-research-cutoff="{moment}"',
+                'href="../research/2026-12-04-afternoon-a-share.html#more"',
+                'href="../asset-news.html?asset_id=cmd_XAU&amp;market=gold#asset-news-index"',
+                'href="#current-valuation"', 'id="current-valuation"', '估值与预测', '3,643.85<br>待核',
+                'href="https://example.com/official"', f'href="../research/{note.name}"',
+            ):
+                with self.subTest(expected=expected):
+                    self.assertIn(expected, html)
+            self.assertNotIn("<main", html)
+            _, root_html = research_archive.render_latest_daily_update(root, update, target_directory="")
+            self.assertIn('href="research/2026-12-04-afternoon-a-share.html#more"', root_html)
+            self.assertIn('href="asset-news.html?asset_id=cmd_XAU&amp;market=gold#asset-news-index"', root_html)
+            self.assertIn(f'href="research/{note.name}"', root_html)
+            url_before = 'href="https://example.com/official"'
+            for disallowed in ('href="javascript:alert(1)"', 'href="../%2E%2E/out.html"', url_before + ' onclick="x()"'):
+                with self.subTest(disallowed=disallowed):
+                    save(content.replace(url_before, disallowed))
+                    with self.assertRaises(ValueError):
+                        research_archive.render_latest_daily_update(root, update)
+
     def test_afternoon_updates_require_a_matching_reviewed_body(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
