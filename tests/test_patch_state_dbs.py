@@ -2407,7 +2407,8 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
                         {"topic": topic, "scope": scope + "，核查最近一班次窗口。",
                          "window_start": candidate["news_search_floor_cst"], "window_end": candidate["news_cutoff_cst"],
                          "checked_at": candidate["news_cutoff_cst"], "status": "no_change",
-                         "sources": [{"url": source, "result": "opened", "note": "确认所查当班发布项目和实际公告。"}]}
+                         "sources": [{"url": f"https://www.federalreserve.gov/releases/{topic}/index.html",
+                                      "result": "opened", "note": f"核查{scope}的当班公告和发布项目。"}]}
                         for topic, scope in candidate["required_news_topics"].items()
                     ],
                 }
