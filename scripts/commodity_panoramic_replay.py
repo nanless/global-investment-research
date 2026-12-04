@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime
+from datetime import datetime, timezone
 import gzip
 import json
 from pathlib import Path
@@ -16,7 +16,8 @@ if __package__:
     from .gir_core.news_materials import read_material
     from .models_v2.commodity_state_engine import _visible_manufacturing_pmi, select_commodity_news_context
     from .models_v2.commodity_valuation import evaluate_commodities_panoramic
-    from .providers.eia_fallback import archived_real_yield_points
+    from .models_v2.non_equity_calendar import upcoming_events
+    from .providers.eia_fallback import archived_real_yield_points, select_commodity_archive
     from .us_factor_replay import block_network
 else:
     import edition_inventory
@@ -28,13 +29,16 @@ else:
     from gir_core.news_materials import read_material
     from models_v2.commodity_state_engine import _visible_manufacturing_pmi, select_commodity_news_context
     from models_v2.commodity_valuation import evaluate_commodities_panoramic
-    from providers.eia_fallback import archived_real_yield_points
+    from models_v2.non_equity_calendar import upcoming_events
+    from providers.eia_fallback import archived_real_yield_points, select_commodity_archive
     from us_factor_replay import block_network
 
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE = freeze.STATE
-VERSIONS = freeze.FOLDER / "commodity_model_versions"
+LEGACY_VERSIONS = freeze.FOLDER / "commodity_model_versions"
+VERSIONS = freeze.FOLDER / "commodity_model_versions_treasury_inventory_v2"
+LEGACY_MODEL_COMMIT = "a5e8df432b33e6420b53620f89e71558bbbb5ac5"
 MARKET = "黄金与大宗"
 COMMODITIES = STATE / "non_equity_commodities"
 CORE = {
@@ -104,12 +108,13 @@ def _objects(root, at):
     select_commodity_news_context(core["policy_calendar"], market["as_of_cst"], material_reader=capture_news_material)
     policy_news(core["policy_calendar"], market["as_of_cst"], purpose="direction", material_reader=capture_news_material)
     _visible_manufacturing_pmi(core["policy_calendar"], market["as_of_cst"], material_reader=capture_news_material)
+    upcoming_events(core["policy_calendar"], market["as_of_cst"], horizon_days=14, material_reader=capture_news_material)
 
     folder = root / COMMODITIES
     pointer = snapshot.read(folder / "latest.json")
-    commodity = _cas(snapshot, folder, pointer["sha256"])
-    if commodity["captured_at"] != pointer["captured_at"]:
-        raise ValueError("大宗清单与引用资料收件时刻不符")
+    _, commodity = select_commodity_archive(
+        folder, market["as_of_cst"], pointer=pointer, reader=lambda digest: _cas(snapshot, folder, digest),
+    )
     for subfolder in ("institutions", "retail"):
         _supplement(snapshot, folder / subfolder)
 
@@ -158,6 +163,10 @@ def _late_file_clocks(view, evidence):
 
 
 def replay(private, known_at):
+    end = freeze.instant(known_at).astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    if (not any(p.name.split("-", 1)[0] <= end for p in (private / VERSIONS).glob("*.json"))
+            and any(p.name.split("-", 1)[0] <= end for p in (private / LEGACY_VERSIONS).glob("*.json"))):
+        raise ValueError(f"该历史截点使用旧版黄金与大宗模型，请用提交 {LEGACY_MODEL_COMMIT} 的回放入口")
     with archive.frozen_view(private, known_at, VERSIONS, MARKET, _objects) as (view, evidence):
         result = _evaluate_in_scope(view, evidence["source_sha256"])
         evidence["model_cutoff_cst"] = evidence["edition_cutoff"]

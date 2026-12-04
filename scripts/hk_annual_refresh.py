@@ -50,7 +50,7 @@ def fixing(goal, download):
     return fx
 
 
-def annual_notices(row, base_day, goal, download):
+def annual_notice_urls(row, base_day, goal):
     parsed = urlsplit(row["source_query"])
     if parsed.hostname != hk.HKEX or parsed.scheme != "https" or parsed.path != "/search/titleSearchServlet.do":
         raise ValueError("缺港交所发行人原始查询")
@@ -59,11 +59,18 @@ def annual_notices(row, base_day, goal, download):
         raise ValueError("港交所发行人标识无效")
     until = date.fromisoformat(goal) - timedelta(days=1)
     since = date.fromisoformat(base_day)
-    proofs, notices = [], []
+    urls = []
     for level1, level2 in (("10000", "13300"), ("40000", "40100")):
         params.update(fromDate=since.strftime("%Y%m%d"), toDate=until.strftime("%Y%m%d"), rowRange="100",
                       t1code=level1, t2code=level2)
-        url = urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode(params), ""))
+        urls.append(urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode(params), "")))
+    return urls, since, until
+
+
+def annual_notices(row, base_day, goal, download):
+    urls, since, until = annual_notice_urls(row, base_day, goal)
+    proofs, notices = [], []
+    for url in urls:
         raw = download(url)
         doc = json.loads(raw)
         hits = json.loads(doc["result"])
@@ -118,17 +125,15 @@ def refresh(root, goal, download=fetch):
     if goal_day > datetime.now(HKT).date():
         raise ValueError("香港报价日尚未到来")
     folder = root / hk.DIRECTORY
-    previous = hk.read_bundle(root)
+    original_hash, previous = hk.read_bundle_with_digest(root)
+    reviewed = hk.require_reviewed_extractions(root, previous, original_hash)
     if previous["goal"] == goal:
         hk.materialize(previous)
         return previous
     if previous["goal"] > goal:
         raise ValueError("不能以较早报价日替换香港年报核查")
-    original_hash = json.loads((folder / "latest.json").read_bytes())["sha256"]
-    curated = previous.get("last_document_review_sha256", original_hash)
-    if not re.fullmatch("[a-f0-9]{64}", curated):
-        raise ValueError("原始核稿清单摘要无效")
-    raw = (folder / (curated + ".json")).read_bytes()
+    curated = reviewed.stem
+    raw = reviewed.read_bytes()
     if sha256(raw).hexdigest() != curated:
         raise ValueError("香港年报人工核稿原件已改变")
     base = json.loads(raw)
@@ -140,6 +145,7 @@ def refresh(root, goal, download=fetch):
         raise ValueError("本交易日没有可核实的香港年报估值，保留上一期证据")
     doc = {"schema": 1, "goal": goal, "captured_at": datetime.now(HKT).isoformat(),
            "last_document_review_sha256": curated, "fx": fx, "rows": rows}
+    hk.require_reviewed_extractions(root, doc, curated)
     hk.materialize(doc)
     data = (json.dumps(doc, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode()
     sha = sha256(data).hexdigest()

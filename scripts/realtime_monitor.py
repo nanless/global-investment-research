@@ -1031,7 +1031,9 @@ _WIRE_ATTRIBUTION = re.compile(
     re.IGNORECASE,
 )
 _WIRE_ORIGIN_ALIASES = {"路透": "reuters", "路透社": "reuters", "彭博": "bloomberg", "彭博社": "bloomberg",
-                        "美联社": "associated press", "新华社": "xinhua"}
+                        "美联社": "associated press", "新华社": "xinhua", "法新社": "afp"}
+_WIRE_ORIGIN_HOSTS = {"reuters.com": "reuters", "bloomberg.com": "bloomberg", "apnews.com": "associated press",
+                      "xinhuanet.com": "xinhua", "news.cn": "xinhua", "afp.com": "afp"}
 _RUMOR_CORRECTION = re.compile(r"澄清|辟谣|否认|驳斥|不实消息|denies|false claims|never announced", re.IGNORECASE)
 _RUMOR_LEAD = re.compile(r"^\W*(?:传闻|网传|小作文|未经证实|rumor)\s*", re.IGNORECASE)
 
@@ -1041,9 +1043,17 @@ def _matches_news_host(url: str, hosts: tuple[str, ...]) -> bool:
     return any(host == domain or host.endswith(f".{domain}") for domain in hosts)
 
 
+def _credited_wire(text: str) -> bool:
+    return any(match[1] or match.start() == 0 for match in _WIRE_ATTRIBUTION.finditer(text))
+
+
 def _official_news_item(item: NewsItem) -> bool:
+    original = source_document_url(item.original_url)
+    hosts = _OFFICIAL_FEED_HOSTS.get(item.source, ())
     return bool(item.is_official and source_document_url(item.url)
                 and _matches_news_host(item.url, _OFFICIAL_FEED_HOSTS.get(item.source, ()))
+                and (not original or _matches_news_host(original, hosts))
+                and not (_credited_wire(item.title) or _credited_wire(item.body))
                 and not _hard_rumor(item))
 
 
@@ -1053,6 +1063,15 @@ def _hard_rumor(item: NewsItem) -> bool:
     ))
 
 
+def _wire_origin(url: str) -> str:
+    parsed = urlsplit(url)
+    host = (parsed.hostname or "").removeprefix("www.")
+    if host == "streetinsider.com" and parsed.path.casefold().startswith("/reuters/"):
+        return "reuters"
+    return next((label for domain, label in _WIRE_ORIGIN_HOSTS.items()
+                 if host == domain or host.endswith(f".{domain}")), host)
+
+
 def _independent_wire_pair(items: list[NewsItem]) -> bool:
     seen = []
     for item in items:
@@ -1060,7 +1079,7 @@ def _independent_wire_pair(items: list[NewsItem]) -> bool:
         url = source_document_url(item.url)
         if not url or not _matches_news_host(url, _WIRE_PUBLISHERS.get(family, ())):
             continue
-        origins = {urlsplit(source_document_url(item.original_url) or url).hostname}
+        origins = {_wire_origin(source_document_url(item.original_url) or url)}
         for text in (item.title, item.body):
             for cited in _WIRE_ATTRIBUTION.finditer(text):
                 attribution = next(value for value in cited.groups() if value).casefold()
@@ -1805,6 +1824,33 @@ def _anchor_snapshot(tick: QuoteTick, z: float | None) -> dict[str, Any]:
     }
 
 
+REACTION_WINDOW_SECONDS = 15 * 60
+
+
+def _reaction_tick(tick, history, news_at, market_calendar):
+    after = _quote_observed_at(tick)
+    if after is None or not 0 < after.timestamp() - news_at <= REACTION_WINDOW_SECONDS:
+        return None
+    region = _symbol_to_region(tick.symbol)
+    if _is_stale_closed_tick(tick, region, after, market_calendar=market_calendar):
+        return None
+    latest = None
+    for candidate, received in history:
+        before = _quote_observed_at(candidate)
+        if (candidate.source != tick.source or candidate.is_yield != tick.is_yield
+                or not math.isfinite(candidate.last) or candidate.last <= 0 or before is None
+                or not news_at - REACTION_WINDOW_SECONDS <= before.timestamp() <= received < news_at
+                or _is_stale_closed_tick(candidate, region, before, market_calendar=market_calendar)):
+            continue
+        if latest is None or before > latest[0]:
+            latest = before, candidate
+    if latest is None or not math.isfinite(tick.last) or tick.last <= 0:
+        return None
+    prior = latest[1].last
+    return (dataclasses.replace(tick, prev_close=prior, change_pct=100 * (tick.last / prior - 1),
+                                change_bp=100 * (tick.last - prior) if tick.is_yield else None), latest[0])
+
+
 def classify_and_score(
     items: list[NewsItem],
     quotes: dict[str, QuoteTick],
@@ -1815,6 +1861,7 @@ def classify_and_score(
     market_calendar: dict[str, Any] | None = None,
     state_store: Any | None = None,
     persist_clusters: bool = True,
+    quote_history: dict[str, list[tuple[QuoteTick, float]]] | None = None,
 ) -> list[ScoredSignal]:
     """Cluster related reports while verifying only the claims supported in this poll."""
     now_dt = now_cst.astimezone(CST) if now_cst.tzinfo else now_cst.replace(tzinfo=CST)
@@ -1919,6 +1966,7 @@ def classify_and_score(
         buckets_hit: set[str] = set()
         anchor_snaps: list[dict[str, Any]] = []
         primary_eq_pct: float | None = None
+        news_at = cl_pairs[0][1]
         for sym in rule.primary_anchors:
             tick = quotes.get(sym)
             if tick is None or _is_stale_closed_tick(
@@ -1926,18 +1974,20 @@ def classify_and_score(
                 allow_undated_reference=True,
             ):
                 continue
-            if _quote_has_clock_only(tick):
+            measurement = _reaction_tick(tick, (quote_history or {}).get(sym, ()), news_at, market_calendar)
+            if measurement is None:
                 anchor_snaps.append(_anchor_snapshot(tick, None))
                 continue
-            z = _compute_anchor_z(sym, tick, vol_baselines)
+            reaction, before = measurement
+            z = _compute_anchor_z(sym, reaction, vol_baselines)
             abs_z = abs(z)
             if abs_z > max_z:
                 max_z = abs_z
             if abs_z >= 1.2:
                 buckets_hit.add(_anchor_bucket(sym))
             if primary_eq_pct is None and _anchor_bucket(sym) == "equity":
-                primary_eq_pct = tick.change_pct
-            anchor_snaps.append(_anchor_snapshot(tick, z))
+                primary_eq_pct = reaction.change_pct
+            anchor_snaps.append(_anchor_snapshot(reaction, z) | {"reaction_base_cst": before.astimezone(CST).isoformat()})
         anchor_snaps.sort(key=lambda snap: snap["z"] is None)
 
         if max_z >= 3.0:
@@ -2274,6 +2324,13 @@ class MonitorStateStore:
                 expires_ts REAL NOT NULL,
                 item_json TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS quote_observations (
+                symbol TEXT NOT NULL,
+                observed_ts REAL NOT NULL,
+                received_ts REAL NOT NULL,
+                quote_json TEXT NOT NULL,
+                PRIMARY KEY (symbol, observed_ts, received_ts)
+            );
             CREATE TABLE IF NOT EXISTS recent_clusters (
                 cluster_key TEXT PRIMARY KEY,
                 domain_id TEXT NOT NULL,
@@ -2309,6 +2366,27 @@ class MonitorStateStore:
             """
         )
         self._conn.commit()
+
+    def quote_history(self, now_ts):
+        earliest = now_ts - NEWS_MAX_AGE_SEC - REACTION_WINDOW_SECONDS
+        history = {}
+        for row in self._conn.execute(
+            "SELECT symbol, received_ts, quote_json FROM quote_observations WHERE observed_ts >= ? AND received_ts <= ?",
+            (earliest, now_ts),
+        ):
+            history.setdefault(row["symbol"], []).append((QuoteTick(**json.loads(row["quote_json"])), row["received_ts"]))
+        return history
+
+    def remember_quotes(self, ticks, now_ts):
+        rows = []
+        for tick in ticks.values():
+            observed = _quote_observed_at(tick)
+            if observed and 0 <= now_ts - observed.timestamp() <= REACTION_WINDOW_SECONDS:
+                rows.append((tick.symbol, observed.timestamp(), now_ts, json.dumps(dataclasses.asdict(tick))))
+        with self._conn:
+            self._conn.executemany("INSERT OR IGNORE INTO quote_observations VALUES (?, ?, ?, ?)", rows)
+            self._conn.execute("DELETE FROM quote_observations WHERE observed_ts < ?",
+                               (now_ts - NEWS_MAX_AGE_SEC - REACTION_WINDOW_SECONDS,))
 
     def acquire_lock(self) -> bool:
         self._lock_fh = self.lock_path.open("a+", encoding="utf-8")
@@ -2873,6 +2951,9 @@ def interpret_and_render_memo(
                 observed = f"原报 {a['reported_clock']}，日期未核，仅作参考"
             else:
                 observed = "观测时间待核"
+            if a.get("reaction_base_cst"):
+                base = datetime.fromisoformat(a["reaction_base_cst"]).strftime("%H:%M:%S")
+                observed += f"，相对消息前 {base} 的报价"
             anchor_parts.append(f"{a['name']} {value} · {a.get('source') or '来源待核'} · {observed}")
         anchor_text = "；".join(anchor_parts)
     elif signal.is_market_closed_floor:
@@ -3137,6 +3218,7 @@ def run_once(
     pending = [item for item in store.pending_news(now_ts, persist=not dry_run)
                if sources_filter is None or item.source in sources_filter]
     quotes, quote_errors = poll_live_quotes(now_cst=now_dt)
+    quote_received = datetime.now(CST).timestamp() if now_cst is None else now_ts
     # Sources can publish while the poll is running. Keep those items queued
     # until a poll cutoff reaches their timestamp.
     scored_items: dict[tuple, NewsItem] = {}
@@ -3152,8 +3234,10 @@ def run_once(
         market_calendar=mcal,
         state_store=store,
         persist_clusters=not dry_run,
+        quote_history=store.quote_history(now_ts),
     )
     if not dry_run:
+        store.remember_quotes(quotes, quote_received)
         signal_hashes = {h for signal in news_signals if signal.severity != "SILENT" for h in signal.item_hashes}
         store.acknowledge_unalerted_news(news_by_hash.keys() - signal_hashes)
     cal_signals = detect_upcoming_calendar_alerts(events, now_cst=now_dt)

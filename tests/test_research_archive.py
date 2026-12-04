@@ -1,6 +1,8 @@
+import json
 import tempfile
 import unittest
 from datetime import datetime
+from hashlib import sha256
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -10,6 +12,32 @@ from scripts.reader_edition_language import clean_reader_html
 
 
 class ArchiveReviewTests(unittest.TestCase):
+    def test_afternoon_updates_require_a_matching_reviewed_body(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            reviews = root / "research/report_reviews"
+            reviews.mkdir(parents=True)
+            note = reviews.parent / "2026-12-04-afternoon-gold.html"
+            moment = "2026-12-04T15:00:58.372038+08:00"
+            content = (f'<meta name="gir-market-update" content="gold {moment}">'
+                       '<meta name="description" content="黄金核查"><p>现货金 3,643.85</p>')
+            note.write_text(content, encoding="utf-8")
+            now = datetime.fromisoformat(moment)
+            with self.assertRaisesRegex(ValueError, "缺少独立复核"):
+                research_archive.latest_market_updates(root, {}, now=now)
+            (reviews / "2026-12-04.json").write_text(json.dumps({
+                "research_cutoff": moment, "reviewed_pages": {note.name: sha256(content.encode()).hexdigest()},
+            }))
+            self.assertEqual(research_archive.latest_market_updates(root, {}, now=now)["gold"][1], note.name)
+            renamed = reviews.parent / "2026-12-04-gold-afternoon-alias.html"
+            renamed.write_text(content, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "正文与复核凭证不符"):
+                research_archive.latest_market_updates(root, {}, now=now)
+            renamed.unlink()
+            note.write_text(content.replace("3,643.85", "3,943.85"), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "正文与复核凭证不符"):
+                research_archive.latest_market_updates(root, {}, now=now)
+
     def test_market_notes_use_actual_clock_and_omit_earlier_updates(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -1,4 +1,5 @@
 from contextlib import redirect_stdout
+from datetime import datetime, timedelta
 from hashlib import sha256
 from io import StringIO
 import json
@@ -141,8 +142,8 @@ class ReviewEvidenceTest(unittest.TestCase):
                     {"topic": topic, "scope": scope + "，检查近期发布信息及当日有效窗口。",
                      "window_start": candidate["news_search_floor_cst"], "window_end": end,
                      "checked_at": end, "status": "no_change",
-                     "sources": [{"url": self.verified_source, "result": "opened",
-                                  "note": "复核期间内跨期公告列表和最新计划。"}]}
+                     "sources": [{"url": f"https://www.federalreserve.gov/releases/{topic}/index.html", "result": "opened",
+                                  "note": f"复核{scope}期间内公告列表和对应项目的最新计划。"}]}
                     for topic, scope in candidate["required_news_topics"].items()
                 ],
             }
@@ -232,25 +233,50 @@ class ReviewEvidenceTest(unittest.TestCase):
             self.validate(closure, candidate)
         original = {"url": self.verified_source, "result": "opened", "note": "复核收盘价与前一个交易日的比较基准。"}
         counter = {**original, "url": self.policy_briefs[1]["source_url"], "note": "相反方向的短端利率不能单独解释本次变化。"}
+        observed = datetime.fromisoformat("2026-12-03T16:00:00-05:00")
         entry = {"id": move["id"], "session": "close", "observation": move["observation"],
                  "price": [{**original, "url": price_url}], "primary": [original], "counter": [counter],
                  "attribution": "supported", "assessment": "外部利率与相对强弱只能支持有限的归因。",
                  "proof": {"file": self.us_daily, "excerpt": self.inference, "source_url": self.verified_source},
-                 "known_at": candidate["news_cutoff_cst"]}
+                 "known_at": observed.isoformat()}
         review["moves"] = [entry]
+        with self.assertRaisesRegex(ValueError, "绑定的实际收件"):
+            self.validate(closure, candidate)
+        candidate = {**candidate, "published_policy_briefs": [*candidate["published_policy_briefs"], {
+            "source_urls": [self.verified_source], "timing": {"project_known_at": observed.isoformat()},
+        }]}
         self.validate(closure, candidate)
+        linked = {**candidate, "published_policy_briefs": [*candidate["published_policy_briefs"], {
+            "source_urls": [self.verified_source], "timing": {"project_known_at": (observed - timedelta(seconds=1)).isoformat()},
+        }]}
+        with self.assertRaisesRegex(ValueError, "绑定的实际收件"):
+            self.validate(closure, linked)
         for field, value, error in (
             ("session", "pre_market", "报价时段"),
             ("counter", [original], "单独反证"),
+            ("counter", [{**original, "url": original["url"] + "?utm_source=counter#section"}], "单独反证"),
             ("counter", [original, {**counter, "result": "unavailable"}], "已核反证"),
             ("counter", [{**counter, "result": "unavailable"}], "已核反证"),
             ("price", [*entry["price"], original], "截点前原件"),
+            ("price", [*entry["price"], {**original, "url": original["url"] + "?role=price"}], "截点前原件"),
             ("known_at", "2026-12-04T07:30:00.000001+08:00", "截点前原件"),
         ):
             with self.subTest(field=field, value=value):
                 review["moves"] = [{**entry, field: value}]
                 with self.assertRaisesRegex(ValueError, error):
                     self.validate(closure, candidate)
+        review["moves"] = [{**entry, "known_at": (observed + timedelta(microseconds=1)).isoformat()}]
+        with self.assertRaisesRegex(ValueError, "不晚于报价观察"):
+            self.validate(closure, candidate)
+        review["moves"] = [entry]
+        other_sources = review["topics"][1]["sources"]
+        common = review["topics"][0]["sources"][0]
+        alias = common["url"].replace("/releases/", "/./%72eleases/")
+        review["topics"][1]["sources"] = [{**common, "url": alias + "?section_alias=duplicate&utm_source=test#section",
+                                         "note": "将同一公告改换核查说明仍属于重复来源。"}]
+        with self.assertRaisesRegex(ValueError, "本主题的独立检索"):
+            self.validate(closure, candidate)
+        review["topics"][1]["sources"] = other_sources
         review["moves"] = [entry]
         topic = review["topics"][0]
         topic["sources"] = [{**original, "result": "unavailable"}]
@@ -261,6 +287,9 @@ class ReviewEvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "截点前已知"):
             self.validate(closure, candidate)
         topic["known_at"] = candidate["news_cutoff_cst"]
+        with self.assertRaisesRegex(ValueError, "绑定的实际收件"):
+            self.validate(closure, candidate)
+        topic["known_at"] = observed.isoformat()
         self.validate(closure, candidate)
         self.write(receipt["file"], "changed after the independent candidate was sealed")
         with self.assertRaises(ValueError):

@@ -59,6 +59,7 @@ from .commodity_state_engine import (
     _safe_float,
     build_commodity_causal_state,
 )
+from .etf_inventory_helper import fund_execution_evidence
 
 # Unified calibrated shrinkage shared identically between live cones & causal backtest
 DRIFT_SHRINK: float = 0.35
@@ -685,6 +686,7 @@ def _fit_gold_pit_ridge_fair_value(
 def _evaluate_gold_layer1(state: dict[str, Any]) -> dict[str, Any]:
     """Layer 1: Gold Two-Rulers Structural Valuation + Decoupled Layer-B Execution Mutex."""
     snap = state["_gold_snap"]
+    quote_clocks = state["_gold_price_clocks"]
     stitched_bm = state["_stitched"]["stitched_benchmarks"]
     archive = state["_stitched"]["archive"]
     policy = state["gold_policy"]
@@ -693,22 +695,27 @@ def _evaluate_gold_layer1(state: dict[str, Any]) -> dict[str, Any]:
     xau_stats = _bars_stats(xau_bars)
     price_input = {"basis": "missing", "value": None, "currency": "USD"}
     for key, basis, raw, observed in (
-        ("spot_gold_live_usd", "edition_spot_snapshot", snap.get("spot_gold_live_usd"), snap.get("as_of_short")),
-        ("spot_gold_ny_close_usd", "edition_spot_ny_close", snap.get("spot_gold_ny_close_usd"), snap.get("spot_gold_ny_close_date")),
+        ("spot_gold_live_usd", "edition_spot_snapshot",
+         snap.get("spot_gold_live_usd"), quote_clocks["spot_gold_live"]),
+        ("spot_gold_ny_close_usd", "edition_spot_ny_close",
+         snap.get("spot_gold_ny_close_usd"), quote_clocks["spot_gold_ny_close"]),
         ("cmd_XAU", "selected_spot_daily_history", xau_stats.get("last"), xau_stats.get("as_of")),
     ):
         value = _safe_float(raw)
-        if value is not None and value > 0:
+        if observed is not None and value is not None and value > 0:
             price_input = {"basis": basis, "value": value, "currency": "USD", "field": key,
                            "observation_or_snapshot_clock": observed}
             break
     spot_usd = price_input["value"]
     au9999_bars = stitched_bm.get("cmd_Au9999") or []
-    au9999_rmb = _first_float(
-        snap.get("sge_au9999_day_rmb"),
-        _bars_stats(au9999_bars).get("last"),
-        default=None,
-    )
+    au9999_stats = _bars_stats(au9999_bars)
+    au9999_rmb = _safe_float(snap.get("sge_au9999_day_rmb"))
+    if quote_clocks["sge_au9999_day"] is not None and au9999_rmb is not None and au9999_rmb > 0:
+        cn_price = {"basis": "edition_sge_cash_reference", "value": au9999_rmb, "currency": "CNY",
+                    "observation_or_snapshot_clock": quote_clocks["sge_au9999_day"]}
+    else:
+        cn_price = {"basis": "selected_sge_cash_daily_history", "value": au9999_stats.get("last"),
+                    "currency": "CNY", "observed_on": au9999_stats.get("as_of")}
 
     cpi_u = _safe_float(snap.get("cpi_u_index"))
     cpi_1980_usd = round(850.0 * (cpi_u / 77.8), 2) if cpi_u is not None and cpi_u > 0 else None
@@ -760,10 +767,6 @@ def _evaluate_gold_layer1(state: dict[str, Any]) -> dict[str, Any]:
         usd_base_mispricing = round(
             max(-25.0, min(25.0, 0.45 * fv_gap + 0.25 * cpi_gap + 0.15 * bank_gap - 0.15 * faith_penalty)), 2
         )
-    # H5: No FX double-counting! Keep pure structural gold mispricing in cny_base_mispricing
-    # and let CN_GOLD_PARITY_FX_WEDGE own the CNY forward FX & parity wedge cleanly once!
-    cny_base_mispricing = usd_base_mispricing if au9999_rmb is not None and au9999_rmb > 0 else None
-
     db_trig = policy["deep_bear_tail_trigger"]
     if db_trig["triggered"]:
         scenario_probs = {
@@ -784,9 +787,10 @@ def _evaluate_gold_layer1(state: dict[str, Any]) -> dict[str, Any]:
     return {
         "spot_usd": spot_usd,
         "valuation_price_input": price_input,
-        "sge_au9999_rmb": au9999_rmb,
+        "sge_au9999_rmb": cn_price["value"],
+        "sge_au9999_price_input": cn_price,
         "sge_same_ts_premium_rmb": state["sge_same_ts_premium_rmb"],
-        "valuation_input_coverage": {"spot_usd": spot_usd is not None, "sge_au9999": au9999_rmb is not None,
+        "valuation_input_coverage": {"spot_usd": spot_usd is not None, "sge_au9999": cn_price["value"] is not None,
                                      "cpi_anchor": cpi_1980_usd is not None, "ridge_anchor": ridge_fv is not None,
                                      "edition_anchor": snap_fv_usd is not None, "relative_anchor_count": ratio_count,
                                      "bank_scenario": bank_disc_usd is not None},
@@ -815,9 +819,9 @@ def _evaluate_gold_layer1(state: dict[str, Any]) -> dict[str, Any]:
         "fx_headwind": state["fx_outlook"],
         "unbiased_valuation": {
             "usd_gold_base_mispricing_pct": usd_base_mispricing,
-            "cny_gold_base_mispricing_pct": cny_base_mispricing,
+            "cny_gold_base_mispricing_pct": None,
             "usd_status_zh": _mispricing_label(usd_base_mispricing),
-            "cny_status_zh": _mispricing_label(cny_base_mispricing),
+            "cny_status_zh": _mispricing_label(None),
             "fx_wedge_applied_in_factor_graph_only": True,
             "phantom_compliance_penalty_pct": 0.0,
         },
@@ -867,7 +871,6 @@ def _evaluate_17_benchmarks(
     usdcny = state["fx_outlook"]["usd_cny_spot"]
     regime_fv_usd = gold_layer1["ruler1_fiat_monetary"]["regime_adjusted_fv_usd"]
     usd_gold_base = gold_layer1["unbiased_valuation"]["usd_gold_base_mispricing_pct"]
-    cny_gold_base = gold_layer1["unbiased_valuation"]["cny_gold_base_mispricing_pct"]
 
     hg_quote = _bars_stats(stitched_bm.get("cmd_HG") or [])
     cu0_quote = _bars_stats(stitched_bm.get("cmd_CU0") or [])
@@ -902,30 +905,24 @@ def _evaluate_17_benchmarks(
             fair_anchor = regime_fv_usd
             valuation_input = gold_layer1["valuation_price_input"]
             val_method = "黄金双标尺(CPI-1980+PIT实际利率回归+央行结构底-主权信仰溢价)"
-        elif bid in ("cmd_GC", "cmd_AU0", "cmd_AuTD"):
+        elif bid in ("cmd_GC", "cmd_AU0", "cmd_AuTD", "cmd_SI", "cmd_AG0", "cmd_AgTD"):
             base_m = None
             fair_anchor = None
             valuation_input = {"basis": "missing_contract_basis", "value": None, "currency": bm["currency"]}
             val_method = "合约价格风险观察。现货结构锚仅供参考，合约价格、融资和展期条件待核。"
         elif bid == "cmd_Au9999":
-            base_m = cny_gold_base  # H5: FX wedge applied cleanly once via CN_GOLD_PARITY_FX_WEDGE!
-            fair_anchor = round(regime_fv_usd * usdcny / 31.1034768, 2) if regime_fv_usd and usdcny else None
-            if fair_anchor is None:
-                base_m = None
-            valuation_input = {**gold_layer1["valuation_price_input"], "basis": "usd_spot_structure_for_cn_gold",
-                               "cn_cash_gold_reference_rmb": gold_layer1["sge_au9999_rmb"]}
-            val_method = "人民币黄金结构平价锚(汇兑与境内仓单差额统一由CN_GOLD_PARITY_FX_WEDGE单次计入)"
+            base_m = fair_anchor = None
+            valuation_input = gold_layer1["sge_au9999_price_input"]
+            val_method = "人民币现金黄金报价与美元结构参照单列。同刻外盘金价、人民币汇率和上金所三腿待核。"
+            extra_metrics["usd_structural_reference"] = regime_fv_usd
             extra_metrics["sge_same_ts_premium_rmb"] = state["sge_same_ts_premium_rmb"]
-        elif bid in ("cmd_XAG", "cmd_SI", "cmd_AG0", "cmd_AgTD"):
-            silver_fv_usd = round(regime_fv_usd / 74.0, 2) if regime_fv_usd else None
-            if bm["currency"] == "USD":
-                fair_anchor = silver_fv_usd
-            else:
-                fair_anchor = round(silver_fv_usd * (1000.0 / 31.1034768) * usdcny * 1.13, 1) if silver_fv_usd and usdcny else None
+        elif bid == "cmd_XAG":
+            fair_anchor = round(regime_fv_usd / 74.0, 2) if regime_fv_usd else None
             raw_gap = gap_pct(fair_anchor, last_px)
             base_m = round(max(-22.0, min(22.0, 0.65 * raw_gap)), 2) if raw_gap is not None else None
-            val_method = "金银比长期均衡锚(GSR=74)+因子图展期/工业动态修正"
-            extra_metrics["silver_fv_usd"] = silver_fv_usd
+            val_method = "现货金价结构参照按金银比74换算的白银情景，另列可核工业和供需因子。"
+            extra_metrics["silver_fv_usd"] = fair_anchor
+            extra_metrics["structural_anchor_basis"] = "fixed_gold_silver_ratio_scenario"
         elif bid == "cmd_XPT":
             wb_pt = [float(x[1]) for x in (wb.get("Platinum") or [])]
             wb_pct = (100.0 * sum(1 for v in wb_pt if v <= last_px) / len(wb_pt)) if wb_pt and last_px else None
@@ -1077,6 +1074,7 @@ def _evaluate_17_benchmarks(
 # ---------------------------------------------------------------------------
 
 def _evaluate_17_etfs(
+    repo: Path,
     state: dict[str, Any],
     benchmarks_by_id: dict[str, dict[str, Any]],
 ) -> list[dict[str, Any]]:
@@ -1169,6 +1167,9 @@ def _evaluate_17_etfs(
         product_review_required = bool(spec.get("product_review_required", False))
         high_prem_warn = prem_pct is not None and prem_pct >= 2.0
         catalogue_alert = q.get("premium_status") == "high_risk"
+        execution = None
+        if not is_gold and prem_pct is not None:
+            execution = fund_execution_evidence(repo, code, spec["channel"], state["_market_state"]["as_of_cst"])
 
         # H5: Non-double-counted structural base_m (159980 no longer duplicates nf_weighted_roll in base_m!)
         bm_rec = benchmarks_by_id.get(spec["underlying"]) or {}
@@ -1221,6 +1222,11 @@ def _evaluate_17_etfs(
             rp_max_wt = 0.0
         elif adj_m is None:
             action_status_zh = "估值待核"
+            new_buy_allowed = False
+            target_tranche = 0.0
+            rp_max_wt = 0.0
+        elif execution is not None and (prem_pct < -2.0 or execution["secondary_trading"]["open_verified"] is not True):
+            action_status_zh = "交易状态或大幅贴水原因待核"
             new_buy_allowed = False
             target_tranche = 0.0
             rp_max_wt = 0.0
@@ -1304,6 +1310,7 @@ def _evaluate_17_etfs(
                 "underlying_benchmark": spec["underlying"],
                 "gold_locked": etf_locked,
                 "new_buy_allowed": new_buy_allowed,
+                **({"execution_evidence": execution} if execution is not None else {}),
                 "target_new_tranche_pct": target_tranche,
                 "risk_parity_max_weight": rp_max_wt,
                 "action_status_zh": action_status_zh,
@@ -1801,7 +1808,7 @@ def evaluate_commodities_panoramic(
 
     gold_layer1 = _evaluate_gold_layer1(state)
     benchmarks_list, benchmarks_by_id = _evaluate_17_benchmarks(state, gold_layer1)
-    etfs_list = _evaluate_17_etfs(state, benchmarks_by_id)
+    etfs_list = _evaluate_17_etfs(repo, state, benchmarks_by_id)
     related_etfs, commodity_stocks = _evaluate_related_etfs_and_stocks(state)
 
     for b in benchmarks_list:
@@ -1843,6 +1850,7 @@ def evaluate_commodities_panoramic(
             "archive_sha256": state["_stitched"]["archive"]["archive_sha256"],
             "sge_same_ts_premium_rmb": state["sge_same_ts_premium_rmb"],
             "eia_fallback_mode": state["_stitched"]["eia_fallback"]["mode"],
+            "eia_weekly_inventory_observations": state["weekly_inventory_releases"],
             "manufacturing_pmi": state["manufacturing_pmi_input"],
             "eia_archive_429_issues": state["_stitched"]["eia_fallback"]["archive_api_429_issues"],
             "btc_liquidity_canary": state["btc_liquidity_canary"],

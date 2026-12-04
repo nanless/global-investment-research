@@ -21,7 +21,10 @@ from zoneinfo import ZoneInfo
 
 if __package__:
     from . import asset_news_alerts, edition_run, equity_annual_evidence, news_candidates, quote_sessions
+    from . import freeze_research_inputs as frozen_inputs
     from .gir_core import news_materials
+    from .gir_core.cas import cas_path, checked_object_bytes
+    from .gir_core.time_cst import edition_window
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
     import asset_news_alerts
@@ -29,7 +32,10 @@ else:
     import equity_annual_evidence
     import news_candidates
     import quote_sessions
+    import freeze_research_inputs as frozen_inputs
     from gir_core import news_materials
+    from gir_core.cas import cas_path, checked_object_bytes
+    from gir_core.time_cst import edition_window
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -135,9 +141,7 @@ def window(edition):
     parsed = edition_run.EDITION_RE.fullmatch(edition)
     if not parsed or edition[:15] < FIRST_EDITION:
         raise ValueError("请填写启用新版研究流程后的完整期号")
-    day = date.fromisoformat(parsed[1])
-    slot = datetime(day.year, day.month, day.day, int(parsed[2][:2]), int(parsed[2][2:]), tzinfo=CST)
-    return slot - timedelta(minutes=5), slot + timedelta(hours=6)
+    return edition_window(edition)
 
 
 def latest_close(market, now, rules):
@@ -510,7 +514,7 @@ def _capture_news_candidates(root, edition, deadline, *, followup=False):
             print(f"所有编辑线索源均未取得数据，已保留尝试凭证。同班可重试 {phase}。")
         else:
             print(f"编辑线索已留存，{len(collection['candidates'])} 条待核。收件时间 {collection['finished_at']}。")
-    except (OSError, RuntimeError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
+    except (BlockingIOError, ResearchStepBusy, subprocess.TimeoutExpired) as exc:
         print(f"编辑线索未留存，同班可重试 {phase}（{type(exc).__name__}）。")
 
 
@@ -574,23 +578,200 @@ def fingerprints(root, edition):
     for name in ("forward_trials/registrations", "forward_trials/receipts", "non_equity_fund_trials",
                  "non_equity_commodities/trials", "non_equity_commodities/retail", "non_equity_commodities/institutions"):
         files.extend(path.relative_to(root) for path in (root / state_dir / name).rglob("*.json"))
+    if edition[:15] >= VERSIONED_SEALS_FROM:
+        files.append(MARKET)
+        files.extend(_pointer_targets(root, [p for p in files if p.name == "latest.json"]))
     return {str(path): sha256((root / path).read_bytes()).hexdigest() for path in sorted(set(files))}
 
 
+def _pointer_targets(root, pointers):
+    """Verify the immediate source object named by each publisher's checked latest receipt."""
+    for pointer in pointers:
+        packet = json.loads((root / pointer).read_bytes())
+        digest = packet["sha256"]
+        if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+            raise ValueError(f"无效的当班收件指针摘要：{pointer}")
+        folder = pointer.parent
+        if folder.name == "non_equity_products":
+            name = packet["file"]
+            if not re.fullmatch(r"observations-[0-9T]+\.json", name):
+                raise ValueError(f"无效的产品收件路径：{pointer}")
+            target = folder / name
+        else:
+            if folder.name in {"non_equity_rates", "non_equity_benchmarks"}:
+                folder = folder / "captures"
+            path = cas_path(root / folder, digest)
+            if path is None:
+                raise FileNotFoundError(f"缺少当班指针引用的研究原件：{pointer}")
+            target = path.relative_to(root)
+        path = root / target
+        if path.resolve() != root.resolve() / target:
+            raise ValueError(f"当班指针未引用仓内原件：{pointer}")
+        body = checked_object_bytes(path) if path.name.endswith(".gz") else path.read_bytes()
+        if sha256(body).hexdigest() != digest:
+            raise ValueError(f"当班收件指针与目标原件不符：{pointer}")
+        yield target
+        if pointer.parent.name in {"non_equity_rates", "non_equity_benchmarks"}:
+            # Both production readers need the collected response bytes as well as the selected manifest.
+            if __package__:
+                from .non_equity_rates import read_payloads
+            else:
+                from non_equity_rates import read_payloads
+            manifest = json.loads(body)
+            for key in read_payloads(root / pointer.parent, manifest):
+                raw_path = pointer.parent / "raw" / (manifest["sources"][key]["sha256"] + ".gz")
+                if (root / raw_path).resolve() != root.resolve() / raw_path:
+                    raise ValueError(f"封存须保留仓内原始响应：{raw_path}")
+                yield raw_path
+
+
+VERSIONED_SEALS_FROM = "2026-12-04_0730"
+
+
+@contextlib.contextmanager
+def edition_work_lock(root, edition, *, sealing=False):
+    """Keep seal creation exclusive with workers of this edition, including surviving subprocesses."""
+    window(edition)
+    folder = root / DIRECTORY / edition
+    folder.mkdir(parents=True, exist_ok=True)
+    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(fd, (fcntl.LOCK_EX if sealing else fcntl.LOCK_SH) | fcntl.LOCK_NB)
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def _seal_path(root, edition):
+    return root / DIRECTORY / edition / "evidence.json"
+
+
+def _parent_edition(edition):
+    base, sep, revision = edition.partition("_r")
+    if not sep:
+        return None
+    number = int(revision)
+    return base if number == 2 else f"{base}_r{number - 1}"
+
+
+def _validate_seal(root, edition, raw):
+    """Verify a seal and its immutable parent links without consulting today's mutable market data."""
+    first = True
+    child_time = None
+    while True:
+        data = json.loads(raw)
+        if (not isinstance(data, dict) or data.get("edition_id") != edition
+                or not isinstance(data.get("files"), dict)):
+            raise ValueError("研究封存期号或文件清单无效")
+        if first:
+            original = data
+            first = False
+        elif data.get("schema_version") == 2:
+            _archived_files(root, data)
+        if edition[:15] < VERSIONED_SEALS_FROM:
+            if set(data) != {"edition_id", "files"}:
+                raise ValueError("历史研究封存格式无效")
+            return original
+        parent = _parent_edition(edition)
+        expected_keys = {"schema_version", "edition_id", "files", "sealed_at"} | ({"correction"} if parent else set())
+        if (set(data) != expected_keys or data.get("schema_version") != 2 or not data["files"]
+                or any(not isinstance(name, str) or not name.startswith(("gold/", "equity/"))
+                       or ".." in Path(name).parts or str(Path(name)) != name
+                       or not isinstance(digest, str) or not re.fullmatch("[a-f0-9]{64}", digest)
+                       for name, digest in data["files"].items())):
+            raise ValueError("研究封存版本或字段无效")
+        sealed_at = datetime.fromisoformat(data["sealed_at"])
+        low, high = window(edition)
+        if (sealed_at.utcoffset() is None or not low <= sealed_at <= high
+                or (child_time is not None and sealed_at > child_time)):
+            raise ValueError("研究封存时点不在本班窗口或父修订顺序错误")
+        if not parent:
+            return original
+        correction = data["correction"]
+        if (not isinstance(correction, dict) or set(correction) != {"parent_edition", "parent_sha256", "reason"}
+                or correction["parent_edition"] != parent or not isinstance(correction["reason"], str)
+                or not correction["reason"].strip()):
+            raise ValueError("研究修订须登记上一版本及更正原因")
+        raw = _seal_path(root, parent).read_bytes()
+        if sha256(raw).hexdigest() != correction["parent_sha256"]:
+            raise ValueError("研究修订引用的父封存摘要不一致")
+        edition, child_time = parent, sealed_at
+
+
+def _check_sealed_files(root, edition, raw, hashes):
+    sealed = _validate_seal(root, edition, raw)
+    if sealed["files"] != hashes:
+        raise ValueError("已封口的研究收件不能重绑；变更须走新修订期号")
+    return sealed
+
+
+def _archived_files(root, document):
+    for name, digest in document["files"].items():
+        obj = frozen_inputs._model_object_path(root, digest)
+        if obj is None or obj.resolve() != root.resolve() / obj.relative_to(root):
+            raise ValueError(f"缺少已封存研究原件：{name}")
+        checked_object_bytes(obj)
+
+
+def verify_archived(root, edition, expected_sha256=None, *, legacy_commit=None):
+    """Verify the retained edition independently of the current market state and mutable latest pointers."""
+    window(edition)
+    relative = DIRECTORY / edition / "evidence.json"
+    if legacy_commit is not None:
+        if (edition[:15] >= VERSIONED_SEALS_FROM or not re.fullmatch("[0-9a-f]{40}", legacy_commit)):
+            raise ValueError("历史来源须为旧格式期号的完整 Git 提交")
+        def original(name):
+            return subprocess.check_output(["git", "-C", str(root), "cat-file", "blob", f"{legacy_commit}:{name}"],
+                                           timeout=15)
+        raw = original(relative)
+    else:
+        raw = (root / relative).read_bytes()
+    actual = sha256(raw).hexdigest()
+    if expected_sha256 is not None and expected_sha256 != actual:
+        raise ValueError("指定的研究封存摘要与凭证不符")
+    doc = _validate_seal(root, edition, raw)
+    if "schema_version" in doc:
+        _archived_files(root, doc)
+    elif legacy_commit is None:
+        raise ValueError("旧版研究凭证需指定原始发行提交才能离线校验")
+    else:
+        for name, digest in doc["files"].items():
+            if sha256(original(name)).hexdigest() != digest:
+                raise ValueError(f"原始发行提交与研究封存摘要不符：{name}")
+    return actual
+
+
 def bind(root, edition):
-    path = root / DIRECTORY / edition / "evidence.json"
-    with state_write_lock(root):
+    path = _seal_path(root, edition)
+    with edition_work_lock(root, edition, sealing=True), state_write_lock(root):
         check_attempts(root, edition)
         hashes = fingerprints(root, edition)
-        doc = {"edition_id": edition, "files": hashes}
         if path.exists():
-            previous = json.loads(path.read_bytes())
-            if _bound_news_digests(previous["files"], edition) != _bound_news_digests(hashes, edition):
-                raise ValueError("已封口的编辑线索摘要不能重绑")
-            if previous == doc:
-                return
+            sealed = _check_sealed_files(root, edition, path.read_bytes(), hashes)
+            if "schema_version" in sealed:
+                _archived_files(root, sealed)
+            return
+        now = datetime.now(CST)
+        low, high = window(edition)
+        if not low <= now <= high:
+            raise ValueError("首次研究封存必须在该班真实运行窗口内")
+        doc = {"edition_id": edition, "files": hashes}
+        writes = []
+        if edition[:15] >= VERSIONED_SEALS_FROM:
+            blobs = {}
+            for name, digest in hashes.items():
+                raw = (root / name).read_bytes()
+                if sha256(raw).hexdigest() != digest:
+                    raise ValueError(f"封存前研究原件发生变化：{name}")
+                blobs[digest] = raw
+            writes = frozen_inputs._model_blob_writes(root, blobs)
+            doc.update(schema_version=2, sealed_at=now.isoformat())
+            if _parent_edition(edition):
+                state = json.loads((root / MARKET).read_bytes())
+                doc["correction"] = state.get("research_correction")
         data = (json.dumps(doc, ensure_ascii=False, indent=2) + "\n").encode()
-        install_locked(root, [(path, data)])
+        _validate_seal(root, edition, data)
+        install_locked(root, [*writes, (path, data)])
 
 
 def _bound_news_digests(files, edition):
@@ -610,9 +791,7 @@ def read_sealed_news_collections(root, edition):
     seal = root / directory / "evidence.json"
     if not seal.is_file():
         return []
-    receipt = json.loads(seal.read_bytes())
-    if receipt["edition_id"] != edition:
-        raise ValueError("研究收件期号不符")
+    receipt = _validate_seal(root, edition, seal.read_bytes())
     collections = []
     for name, expected in _bound_news_digests(receipt["files"], edition).items():
         attachment = Path(name)
@@ -628,10 +807,16 @@ def read_sealed_news_collections(root, edition):
 def verify(root, edition, *, state=None):
     check_attempts(root, edition, state=state)
     path = root / DIRECTORY / edition / "evidence.json"
-    expected = {"edition_id": edition, "files": fingerprints(root, edition)}
-    if not path.is_file() or json.loads(path.read_bytes()) != expected:
-        raise ValueError("当期收件与实物摘要不同，请核对变动后重新收束 close 阶段")
+    if not path.is_file():
+        raise ValueError("本期尚未完成研究封存")
+    sealed = _check_sealed_files(root, edition, path.read_bytes(), fingerprints(root, edition))
+    if "schema_version" in sealed:
+        _archived_files(root, sealed)
     return True
+
+
+class ResearchStepBusy(RuntimeError):
+    """Another process is already acquiring this evidence."""
 
 
 @contextlib.contextmanager
@@ -643,7 +828,7 @@ def step_lock(root, step):
         try:
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise RuntimeError(f"该项研究已有采集进程 {step}") from exc
+            raise ResearchStepBusy(f"该项研究已有采集进程 {step}") from exc
         yield lock.fileno()
 
 
@@ -657,11 +842,13 @@ def needs_resume(record):
 def execute(root, edition, step, *, retry=False, deadline=None):
     if deadline is not None and time.monotonic() >= deadline:
         return RESUMABLE
-    with step_lock(root, step) as lock_fd:
+    with edition_work_lock(root, edition) as edition_fd, step_lock(root, step) as lock_fd:
         old = read_record(root, edition, step)
         if not retry and old and old["attempts"][-1]["status"] == "ok":
             print(f"{step} 已在本班完成")
             return 0
+        if _seal_path(root, edition).is_file():
+            raise ValueError("研究收件已封存，不能重试修改该期材料")
         start = datetime.now(CST)
         earliest, latest = window(edition)
         if not earliest <= start <= latest:
@@ -683,7 +870,7 @@ def execute(root, edition, step, *, retry=False, deadline=None):
             interrupted = False
             with subprocess.Popen([sys.executable, str(root / "scripts" / cmd[0]), *cmd[1:]],
                                   cwd=root, stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
-                                  pass_fds=(lock_fd,)) as process:
+                                  pass_fds=(edition_fd, lock_fd)) as process:
                 try:
                     returncode = process.wait(timeout=remaining)
                 except subprocess.TimeoutExpired:
@@ -712,6 +899,17 @@ def execute(root, edition, step, *, retry=False, deadline=None):
         return RESUMABLE if interrupted else int(returncode != 0)
 
 
+def _finish_phase(root, edition, action):
+    if action != "close":
+        return 0
+    try:
+        bind(root, edition)
+    except BlockingIOError:
+        print("当期还有正在执行的研究或封存，稍后可续跑 close。")
+        return RESUMABLE
+    return 0
+
+
 def run(action, edition, root=ROOT, *, retry=False, batch=True, max_workers=6, time_budget_s=180.0,
         include_news_candidates=True):
     window(edition)
@@ -729,28 +927,35 @@ def run(action, edition, root=ROOT, *, retry=False, batch=True, max_workers=6, t
                     and edition[:15] >= edition_run.review_evidence.NEWS_REVIEW_FROM)
 
         def review_news():
-            if collect_news:
-                _capture_news_candidates(root, edition, deadline)
-            elif followup:
-                _capture_news_candidates(root, edition, deadline, followup=True)
+            try:
+                if collect_news:
+                    _capture_news_candidates(root, edition, deadline)
+                elif followup:
+                    _capture_news_candidates(root, edition, deadline, followup=True)
+            except Exception as exc:
+                print(f"编辑线索任务异常：{type(exc).__name__}: {exc}")
+                return 1
+            return 0
 
         if not batch:
             for step in steps_for(edition, action):
                 if needs_resume(read_record(root, edition, step)):
                     code = execute(root, edition, step, deadline=deadline)
-                    review_news()
+                    news_code = review_news()
                     print(f"下次继续运行 {action}；每次只执行一项。")
-                    return code
-            review_news()
-            if action == "close":
-                bind(root, edition)
+                    return news_code or code
+            news_code = review_news()
+            closure = _finish_phase(root, edition, action)
+            failed = any(read_record(root, edition, step)["attempts"][-1]["status"] == "failed"
+                         for step in steps_for(edition, action))
             print(f"{action} 已逐项尝试。可按项目名称重试失败项。")
-            return 0
+            return news_code or closure or int(failed)
 
         any_failed = False
         with ThreadPoolExecutor(max_workers=max(1, max_workers)) as pool:
+            news_future = None
             if (collect_news or followup) and max_workers > 1:
-                pool.submit(review_news)
+                news_future = pool.submit(review_news)
             for wave in waves_for(edition, action):
                 pending = iter(step for step in wave if needs_resume(read_record(root, edition, step)))
                 active = {}
@@ -774,8 +979,10 @@ def run(action, edition, root=ROOT, *, retry=False, batch=True, max_workers=6, t
                             print(f"{step} failed {type(exc).__name__}: {exc}")
                 if time.monotonic() >= deadline or any(needs_resume(read_record(root, edition, s)) for s in wave):
                     break
-        if max_workers <= 1:
-            review_news()
+        if news_future is not None and news_future.result():
+            return 1
+        if max_workers <= 1 and review_news():
+            return 1
         remaining = [s for s in steps_for(edition, action) if needs_resume(read_record(root, edition, s))]
         if remaining and any_failed:
             print(f"{action} 执行失败，需排查以上回执或错误。未完成：{', '.join(remaining)}")
@@ -783,12 +990,13 @@ def run(action, edition, root=ROOT, *, retry=False, batch=True, max_workers=6, t
         if remaining:
             print(f"阶段可续跑 {action}，剩余 {len(remaining)} 项：{', '.join(remaining)}")
             return RESUMABLE
-        if action == "close":
-            bind(root, edition)
+        closure = _finish_phase(root, edition, action)
+        if closure:
+            return closure
         failed = [s for s in steps_for(edition, action) if read_record(root, edition, s)["attempts"][-1]["status"] == "failed"]
         if failed:
             print(f"{action} 已完成全部尝试，失败项目：{', '.join(failed)}。请查阅回执并核对公开缺数说明。")
-        else:
+        elif not any_failed:
             print(f"{action} 已完成全部并发波次。")
         return int(any_failed or bool(failed))
     if action == "status":
@@ -803,12 +1011,19 @@ def run(action, edition, root=ROOT, *, retry=False, batch=True, max_workers=6, t
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check-current", required=True, action="store_true", help="只读校验当前权益期号的收件")
-    parser.parse_args()
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--check-current", action="store_true", help="只读校验当前权益期号的收件")
+    mode.add_argument("--check-archived", metavar="EDITION", help="按历史封存版实际校验原件")
+    parser.add_argument("--seal-sha256", help="核对独立签署的原始封存摘要")
+    parser.add_argument("--source-commit", help="旧版收件对应的完整 Git 提交")
+    args = parser.parse_args()
+    if args.check_current and (args.seal_sha256 or args.source_commit):
+        parser.error("历史摘要和来源提交属于 --check-archived")
     with state_read_lock(ROOT):
-        current = json.loads((ROOT / MARKET).read_bytes())
-        if current["edition_id"][:15] >= FIRST_EDITION:
-            verify(ROOT, current["edition_id"], state=current)
-            print(current["edition_id"], "已核对当班凭证及对应资料")
+        if args.check_archived:
+            print(verify_archived(ROOT, args.check_archived, args.seal_sha256, legacy_commit=args.source_commit))
         else:
-            print(current["edition_id"], "为实施逐班研究收件前的历史期号")
+            current = json.loads((ROOT / MARKET).read_bytes())
+            if current["edition_id"][:15] >= FIRST_EDITION:
+                verify(ROOT, current["edition_id"], state=current)
+                print(f"{current['edition_id']} 已核对当班凭证及对应资料")

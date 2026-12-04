@@ -68,6 +68,12 @@ def _render_cone_rows(cones: dict[str, Any], status: dict[str, Any], horizon: st
             continue
         if not isinstance(item, dict):
             continue
+        risk_attr = history = ""
+        if state == "historical_reference":
+            risk_attr = ' data-risk-state="historical_reference"'
+            latest_label = "最新应有观察日" if key == "gold_xau" else "最近完成会话"
+            history = (f'<div class="sec-sub">历史参考 · {latest_label} '
+                       f'{_esc(item.get("latest_completed_session"))}</div>')
         c = item.get("cone_return_pct") or {}
         ev = item.get("evaluation") or {}
         dm = ev.get("diebold_mariano") or {}
@@ -94,9 +100,9 @@ def _render_cone_rows(cones: dict[str, Any], status: dict[str, Any], horizon: st
                 '叠加版本独立验证 0 期，成绩待核。</div>'
             )
         rows.append(
-            "<tr>"
+            f'<tr{risk_attr}>'
             f'<td><strong>{_esc(label)}</strong> <span class="code-tag">{_esc(code)}</span>'
-            f'<div class="sec-sub">截至 {_esc(item.get("as_of_date") or "待核")}{_esc(lock_note)}</div></td>'
+            f'<div class="sec-sub">截至 {_esc(item.get("as_of_date") or "待核")}{_esc(lock_note)}</div>{history}</td>'
             f'<td class="num-cell">{_fmt_pct(item.get("forecast_ann_vol_pct"), signed=False, digits=1)}{overlay_info}</td>'
             f'<td class="num-cell">{_fmt_pct(c.get("p10"))} ～ {_fmt_pct(c.get("p90"))}'
             f'<div class="sec-sub">中位 {_fmt_pct(c.get("p50"))}</div></td>'

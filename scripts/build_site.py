@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from difflib import SequenceMatcher
+from fcntl import LOCK_EX, flock
 from math import isfinite
 from pathlib import Path
 from typing import Any
@@ -38,9 +39,10 @@ from typing import Any
 if __package__:
     from . import gold_reader_review, policy_claim_review, reader_edition_language
     from . import fund_observations, equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
-    from . import asset_news_matrix, audit_asset_models, edition_news_review, edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
-    from . import run_realtime_evaluation
+    from . import asset_news_matrix, audit_asset_models, edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
+    from .pages_release import record_output_ownership, verify_output_ownership
     from .site_builder import (
+        asset_brief_view,
         asset_evidence,
         build_p5_asset_lookup,
         channel_summary_zh,
@@ -50,7 +52,7 @@ if __package__:
         render_three_route_comparator,
     )
     from .edition_index_contract import GOLD_LABELS
-    from .ah_dividends import parse_exchange_closes, parse_pair, visible_hk_quotes, official_hk_visible, visible_hk_official_quotes
+    from .ah_dividends import parse_exchange_closes, parse_pair, visible_cash_quotes, visible_hk_quotes, official_hk_visible, visible_hk_official_quotes
     from .gir_core import events as point_in_time_events
     from .gir_core.gold_authorization import gold_buy_authorized
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
@@ -64,9 +66,10 @@ if __package__:
 else:
     import gold_reader_review, policy_claim_review, reader_edition_language
     import fund_observations, equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
-    import asset_news_matrix, audit_asset_models, edition_news_review, edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
-    import run_realtime_evaluation
+    import asset_news_matrix, audit_asset_models, edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
+    from pages_release import record_output_ownership, verify_output_ownership
     from site_builder import (
+        asset_brief_view,
         asset_evidence,
         build_p5_asset_lookup,
         channel_summary_zh,
@@ -76,7 +79,7 @@ else:
         render_three_route_comparator,
     )
     from edition_index_contract import GOLD_LABELS
-    from ah_dividends import parse_exchange_closes, parse_pair, visible_hk_quotes, official_hk_visible, visible_hk_official_quotes
+    from ah_dividends import parse_exchange_closes, parse_pair, visible_cash_quotes, visible_hk_quotes, official_hk_visible, visible_hk_official_quotes
     from gir_core import events as point_in_time_events
     from gir_core.gold_authorization import gold_buy_authorized
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
@@ -4499,7 +4502,12 @@ def build_channel_detail_page(
         for k in kpis
     )
 
-    prods = [p for p in (ch.get("products") or []) if isinstance(p, dict)]
+    prods = [dict(p) for p in (ch.get("products") or []) if isinstance(p, dict)]
+    if cid == "commodity_etfs":
+        for product in prods:
+            if re.search(r"\b161226\b", str(product.get("code") or "")):
+                product.update(metric="本期同日折溢价及二级交易状态待核。",
+                               note="场内交易与基金申购赎回分开核查，以最新交易所及管理人公告为准。")
     prod_rows = "".join(
         f"<tr>"
         f'<td class="nw"><span class="code-tag">{esc(p.get("code", ""))}</span></td>'
@@ -4560,7 +4568,9 @@ def build_channel_detail_page(
             ]
             ce = ch_etf_causal_lookup.get(str(it.get("code") or "").strip().upper())
             if isinstance(ce, dict):
-                rc["causal_eval"] = ce
+                rc["causal_eval"] = asset_evidence.fund_model_display(rc, ce)
+            if venue := asset_news_matrix.VENUES.get(it.get("channel")):
+                rc["asset_news_id"] = f'fund:{venue}:{it["code"]}'
             k_lbl = _resolve_etf_kline_close_label(it, ch_kline_by_code, as_of_cst, calendar_overrides)
             if k_lbl:
                 rc["kline_close_label"] = k_lbl
@@ -4575,19 +4585,7 @@ def build_channel_detail_page(
             return f'<td class="col-num nw"><strong>{esc(s)}</strong></td>'
 
         def _fmt_ch_etf_causal(item: dict[str, Any]) -> str:
-            ce = item.get("causal_eval")
-            if not isinstance(ce, dict):
-                return ""
-            chips: list[str] = []
-            mp = ce.get("mispricing_pct")
-            if isinstance(mp, (int, float)):
-                cls = " val-pos" if mp >= 2.0 else (" val-neg" if mp <= -2.0 else "")
-                chips.append(f'<span class="val-chip{cls}">因果估值 {mp:+.1f}%</span>')
-            if ce.get("horizon_txt"):
-                chips.append(f'<span class="val-chip">{esc(ce["horizon_txt"])}</span>')
-            if ce.get("gold_locked"):
-                chips.append('<span class="val-chip val-neg">红灯停·新仓0%</span>')
-            return f'<div class="val-chips">{"".join(chips)}</div>' if chips else ""
+            return asset_evidence.fund_model_chips(item.get("causal_eval"))
 
         def _fmt_ch_etf_close_div(item: dict[str, Any]) -> str:
             lbl = str(item.get("kline_close_label") or "").strip()
@@ -5898,6 +5896,8 @@ def _build_ah_matrix_payload(
 
     rows: list[dict[str, Any]] = []
     seen_pairs: set[tuple[str, str]] = set()
+    retained_a = (visible_cash_quotes(REPO_ROOT, edition_id, as_of_cst, calendar_overrides, "a-share", fx_date)
+                  if edition_id and as_of_cst and fx_date else {})
     retained = visible_hk_quotes(REPO_ROOT, edition_id, as_of_cst, calendar_overrides) if edition_id and as_of_cst else {}
     official_receipts = visible_hk_official_quotes(REPO_ROOT, fx_date, as_of_cst, calendar_overrides) if edition_id and as_of_cst else {}
     for bm in ah_benchmarks or []:
@@ -5921,6 +5921,10 @@ def _build_ah_matrix_payload(
         h_quote = by_kline_id.get(cand_h_sym, {})
         exchange_quotes = parse_exchange_closes(bm, evidence_day)
         if as_of_cst and edition_id:
+            a_quote = retained_a.get(a_cd) or {}
+            exchange_quotes.pop("a", None)
+            if a_quote:
+                exchange_quotes["a"] = a_quote
             official = (bm.get("exchange_closes") or {}).get("h") or {}
             if official.get("date") == fx_date and official_hk_visible(official, as_of_cst, calendar_overrides):
                 h_quote = {**exchange_quotes["h"], "received_at": official["received_at"]}
@@ -6088,7 +6092,8 @@ def _build_ah_matrix_payload(
                 },
                 "quote_source": (
                     f"A {_kline_source_label(a_quote.get('provider'))} · H {_kline_source_label(h_quote.get('provider'))}"
-                    + (f"（收件 {h_quote['received_at']}）" if h_quote.get("received_at") else "")
+                    + "".join(f"（{side} 收件 {quote['received_at']}）" for side, quote in (("A", a_quote), ("H", h_quote))
+                              if quote.get("received_at"))
                     if paired_quotes else ""
                 ),
                 "ah_premium_pct": round(prem, 1) if prem is not None else None,
@@ -6106,6 +6111,8 @@ def _build_ah_matrix_payload(
                 "cash_per_share": dividend_cash,
                 "a_quote_date": a_date if a_ready else "",
                 "h_quote_date": h_date if h_ready else "",
+                "a_quote_received_at": a_quote.get("received_at", "") if a_ready else "",
+                "a_quote_url": a_quote.get("source_url", "") if a_ready else "",
                 "h_quote_received_at": h_quote.get("received_at", "") if h_ready else "",
                 "h_quote_provider": h_quote.get("provider", "") if h_ready else "",
                 "h_quote_url": h_quote.get("source_url", "") if h_ready else "",
@@ -6455,13 +6462,7 @@ def _reviewed_policy_original(brief: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
-def _publication_news_cutoff(market: str, equity_snapshot: dict, gold_snapshot: dict) -> str:
-    if market == "gold":
-        gold_time = str(gold_snapshot.get("as_of_short") or "")
-        if re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d", gold_time):
-            return gold_time.replace(" ", "T") + ":00+08:00"
-        return ""
-    return str(equity_snapshot.get("as_of_cst") or "")
+_publication_news_cutoff = asset_brief_view.publication_cutoff
 
 
 def _policy_brief_display(brief: dict[str, Any]) -> dict[str, str]:
@@ -8740,6 +8741,7 @@ def build_cockpit_page(
       </div>
     </section>
 
+    {market_update_html}
     {crisis_ribbon_html}
     {home_watchlist_html}
     {jump_bar_html}
@@ -9019,7 +9021,6 @@ def build_cockpit_page(
     {four_buckets_html}
     {home_channels_section_html}
     {home_etf_section_html}
-    {market_update_html}
     {policy_calendar_html}
 
     <div class="sec-head" id="sec-latest-dailies">
@@ -10024,6 +10025,12 @@ def build_channels_page(
     )
     ch_cards_rendered = _render_channel_overview_cards(channels, channel_scores=live_ch_scores)
 
+    def scenario_vehicles(value: Any) -> str:
+        raw = str(value or "")
+        if "968082" in raw and "968021" in raw:
+            return "人民币对冲累计互认基金示例（968082、968021）。具体份额的代销、申购和赎回状态待核。"
+        return raw
+
     tpl_html = "".join(
         f'<div class="tpl-card">'
         f'<div class="tpl-head">{esc(t.get("name", ""))}</div>'
@@ -10032,7 +10039,7 @@ def build_channels_page(
         f'<ul class="tpl-list">'
         + "".join(
             f'<li class="tpl-slice"><span class="tpl-weight">{esc(s.get("weight", ""))}</span>'
-            f'<strong>{esc(s.get("channel", ""))}</strong>：{esc(s.get("vehicles", ""))}</li>'
+            f'<strong>{esc(s.get("channel", ""))}</strong>：{esc(scenario_vehicles(s.get("vehicles")))}</li>'
             for s in (t.get("slices") or [])
             if isinstance(s, dict)
         )
@@ -10175,7 +10182,9 @@ def build_etfs_page(
             code_up = str(it.get("code") or "").strip().upper()
             ce = etf_causal_lookup.get(code_up)
             if isinstance(ce, dict):
-                row_copy["causal_eval"] = ce
+                row_copy["causal_eval"] = asset_evidence.fund_model_display(row_copy, ce)
+            if venue := asset_news_matrix.VENUES.get(it.get("channel")):
+                row_copy["asset_news_id"] = f'fund:{venue}:{it["code"]}'
             krow = kline_by_code.get(code_up)
             if isinstance(krow, dict) and krow.get("stale") is False:
                 ch_txt = str(it.get("channel") or "").strip()
@@ -10214,19 +10223,7 @@ def build_etfs_page(
         return f'<td class="col-num"><strong>{esc(s)}</strong></td>'
 
     def _fmt_etf_causal_chips(item: dict[str, Any]) -> str:
-        ce = item.get("causal_eval")
-        if not isinstance(ce, dict):
-            return ""
-        chips: list[str] = []
-        mp = ce.get("mispricing_pct")
-        if isinstance(mp, (int, float)):
-            mp_cls = " val-pos" if mp >= 2.0 else (" val-neg" if mp <= -2.0 else "")
-            chips.append(f'<span class="val-chip{mp_cls}">因果估值 {mp:+.1f}%</span>')
-        if ce.get("horizon_txt"):
-            chips.append(f'<span class="val-chip">{esc(ce["horizon_txt"])}</span>')
-        if ce.get("gold_locked"):
-            chips.append('<span class="val-chip val-neg">红灯停·新仓0%</span>')
-        return f'<div class="val-chips">{"".join(chips)}</div>' if chips else ""
+        return asset_evidence.fund_model_chips(item.get("causal_eval"))
 
     def _fmt_etf_close_div(item: dict[str, Any]) -> str:
         lbl = item.get("kline_close_label")
@@ -10502,12 +10499,14 @@ def build_screener_page(
             for label, urls in (("收盘来源", r["quote_urls"]), ("报价原始行", r["quote_replay_urls"]))
             for side, source in urls.items()
         )
-        h_receipt = ""
-        if r.get("h_quote_received_at") and not r.get("quote_date"):
-            source_url = r.get("h_quote_url", "")
-            h_link = f'<a href="{esc(source_url)}">H 收盘来源</a>' if source_url else ""
-            h_receipt = (f'<div class="sec-sub">港股交易日 {esc(r["h_quote_date"])} · '
-                         f'收件 {esc(r["h_quote_received_at"])} {h_link}</div>')
+        receipts = []
+        if not r.get("quote_date"):
+            for side, name in (("a", "A 股"), ("h", "港股")):
+                if captured := r.get(f"{side}_quote_received_at"):
+                    source_url = r.get(f"{side}_quote_url", "")
+                    source = f'<a href="{esc(source_url)}">收盘来源</a>' if source_url else ""
+                    receipts.append(f'<div class="sec-sub">{name}交易日 {esc(r[f"{side}_quote_date"])} · '
+                                    f'收件 {esc(captured)} {source}</div>')
         dividend_sources = r.get("dividend_sources") or {}
         source_links = " ".join(
             f'<a href="{esc(source)}">{side.upper()} 股息来源{f" {number}" if len(sources) > 1 else ""}</a>'
@@ -10519,7 +10518,8 @@ def build_screener_page(
             "<tr>"
             f'<td><strong>{esc(r["name"])}</strong><div class="sec-sub">{esc(r["a_code"])} / {esc(r["h_code"])}</div></td>'
             f'<td><div>A: {esc(r["a_price"])}</div><div>H: {esc(r["h_price"])}</div>'
-            f'<div class="sec-sub">{esc(quote_date)}{f" · {esc(quote_source)}" if quote_source else ""} {quote_links}</div>{h_receipt}</td>'
+            f'<div class="sec-sub">{esc(quote_date)}{f" · {esc(quote_source)}" if quote_source else ""} {quote_links}</div>'
+            f'{"".join(receipts)}</td>'
             f'<td><span class="{prem_cls}">{esc(prem_txt)}</span></td>'
             f'<td><div>A 持有>1年免税: <strong>{esc(a_div_txt)}</strong></div>'
             f'<div class="sec-sub">{h_label}：<strong>{esc(h_div_txt)}</strong>{tax_tag}</div>'
@@ -11588,29 +11588,56 @@ def _extract_summary_from_daily(md_text: str, meta: dict | None, is_gold: bool) 
 def build_site(out_dir: Path) -> dict[str, Any]:
     """Build a complete tree before replacing the last usable preview."""
     requested = Path(os.path.abspath(out_dir))
+    if requested.is_symlink():
+        raise ValueError(f"Output must not be a symbolic link: {requested}")
     out_dir = requested.resolve()
     root = REPO_ROOT.resolve()
     site = root / "_site"
     for target in (requested, out_dir):
         if root.is_relative_to(target) or (target.is_relative_to(root) and target != site):
             raise ValueError(f"Refusing to build over repository sources: {target}")
-    if out_dir.exists() and not out_dir.is_dir():
-        raise ValueError(f"Output is not a directory: {out_dir}")
+    def check_existing(target):
+        if target.is_symlink() or (target.exists() and not target.is_dir()):
+            raise ValueError(f"Output is not an ordinary directory: {target}")
+        if target.is_dir() and any(target.iterdir()):
+            try:
+                verify_output_ownership(target)
+            except (OSError, ValueError) as exc:
+                raise ValueError(f"Refusing to replace an unrelated output directory {out_dir}: {exc}") from exc
 
+    check_existing(out_dir)
     out_dir.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=f".{out_dir.name}-build-", dir=out_dir.parent) as scratch:
-        staging = Path(scratch) / "new"
+    scratch = Path(tempfile.mkdtemp(prefix=f".{out_dir.name}-build-", dir=out_dir.parent))
+    staging, previous = scratch / "new", scratch / "previous"
+    installed = False
+    try:
         with state_read_lock(REPO_ROOT):
             summary = _render_site(staging)
-        previous = Path(scratch) / "previous"
-        if out_dir.exists():
-            os.replace(out_dir, previous)
+            record_output_ownership(staging)
+        # Hold the stable parent inode only for installation. Readers and concurrent
+        # builders use their own staging directories while the previous output lives.
+        parent_fd = os.open(out_dir.parent, os.O_RDONLY | os.O_DIRECTORY)
         try:
-            os.replace(staging, out_dir)
-        except BaseException:
-            if previous.exists():
-                os.replace(previous, out_dir)
-            raise
+            flock(parent_fd, LOCK_EX)
+            check_existing(out_dir)
+            if out_dir.exists() or out_dir.is_symlink():
+                os.replace(out_dir, previous)
+            try:
+                check_existing(previous)
+                os.replace(staging, out_dir)
+            except BaseException:
+                if previous.exists() or previous.is_symlink():
+                    try:
+                        os.replace(previous, out_dir)
+                    except OSError as exc:
+                        raise RuntimeError(f"Previous output kept at {previous} after unable to restore {out_dir}") from exc
+                raise
+            installed = True
+        finally:
+            os.close(parent_fd)
+    finally:
+        if installed or not (previous.exists() or previous.is_symlink()):
+            shutil.rmtree(scratch)
     summary["out_dir"] = str(out_dir)
     return summary
 
@@ -11838,9 +11865,11 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         market: _publication_news_cutoff(market, eq_state, gold_snap)
         for market in research_archive.MARKET_NAMES
     })
-    latest_review = max((item[0] for item in updates.values()), default=None)
     asset_evidence.add_later_financials(stocks, REPO_ROOT, eq_state["as_of_cst"],
-                                       latest_review.isoformat() if latest_review else None)
+                                       {market: update[0].isoformat() for market, update in updates.items()})
+    realtime_eval_report, matrix, audit, current_brief = asset_evidence.current_inputs(REPO_ROOT)
+    if current_brief["edition_id"] != eq_state["edition_id"]:
+        raise ValueError("逐标的研究与股市正式期号不同")
 
     # ------------------------------------------------------------------
     # A. Build 4 Flagship Evergreen Reports (reports/{gold,a-share,hk-stock,us-stock}.html)
@@ -12138,9 +12167,13 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                 )
                 m_news_html = ""
                 page_body = report_corrections.correct_report_html(item.slug, enhanced_body)
-                followups = (research_archive.render_market_updates(updates, base_prefix="../", market=item.market)
-                             if apply_live_overlays and item.market in updates
-                             else research_archive.edition_followups(REPO_ROOT, item.date_str, item.market, item.hhmm))
+                followups = (
+                    asset_brief_view.render_overview(
+                        current_brief, updates, market=item.market, base_prefix="../",
+                        official_cutoff=_publication_news_cutoff(item.market, eq_state, gold_snap),
+                    ) if apply_live_overlays else
+                    research_archive.edition_followups(REPO_ROOT, item.date_str, item.market, item.hhmm)
+                )
                 if item.slug == gold_reader_review.GOLD_RALLY_SLUG:
                     page_body += followups
                 elif followups:
@@ -12239,14 +12272,8 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
     (out_dir / "charts.html").write_text(charts_html, encoding="utf-8")
 
     # ------------------------------------------------------------------
-    # C. Compute Live Multi-Asset Causal Evaluation & Build Stock Screener (screener.html)
+    # C. Build Stock Screener (screener.html)
     # ------------------------------------------------------------------
-    realtime_eval_report: dict[str, Any] | None = None
-    try:
-        realtime_eval_report = run_realtime_evaluation.run_evaluation(REPO_ROOT)
-    except (OSError, ValueError, KeyError):
-        realtime_eval_report = None
-
     screener_benchmarks = {
         slug: str(eq_flagship_meta[key].get("benchmark_time") or "未标明").split("（", 1)[0]
         for key, slug, *_ in eq_specs
@@ -12331,25 +12358,16 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         market_attr="overview", doc_kind="research", total_pool=total_pool,
         channel_count=ch_total, channels_list=all_chs, etf_count=etf_total,
         total_kline_count=total_kline_cnt, gold_red_light=gold_tier0_locked,
-        content_html=research_archive.render_market_updates(updates, market="non-equity") + non_equity_page.render(non_equity),
+        content_html=asset_brief_view.render_overview(current_brief, updates, market="non-equity") + non_equity_page.render(non_equity),
     )
     (out_dir / "non-equity-research.html").write_text(non_equity_html, encoding="utf-8")
 
-    native_models: dict[str, Any] = {}
-    matrix = asset_news_matrix.build_matrix(REPO_ROOT, realtime_eval=realtime_eval_report, include_models=False,
-                                           audit_models=native_models)
-    audit = (audit_asset_models.build_audit(REPO_ROOT, realtime_eval=realtime_eval_report, inventory=matrix,
-                                           audit_models=native_models) if realtime_eval_report else None)
-    later_asset_evidence = audit_asset_models.read_public_late_evidence(REPO_ROOT, matrix["edition_id"], matrix["as_of_cst"])
     asset_news_html = render_page_shell(
         title="标的、新闻与数据覆盖", active_nav="asset-news", base_prefix="",
         market_attr="overview", doc_kind="research", total_pool=total_pool,
         channel_count=ch_total, channels_list=all_chs, etf_count=etf_total,
         total_kline_count=total_kline_cnt, gold_red_light=gold_tier0_locked,
-        content_html=asset_evidence.render_matrix(
-            matrix, edition_research_page.NEWS_TOPIC_LABELS, edition_news_review.market_move_queue(REPO_ROOT), audit,
-            later_asset_evidence,
-        ),
+        content_html=asset_evidence.render_current(REPO_ROOT, matrix, audit, current_brief),
     )
     (out_dir / "asset-news.html").write_text(asset_news_html, encoding="utf-8")
 
@@ -12391,6 +12409,23 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
     total_flagship_charts = sum(flagship_stats.values())
     midday_snapshot_html = research_archive.publish_midday_snapshot(REPO_ROOT, out_dir)
     archive_notes, research_count = research_archive.publish(REPO_ROOT, out_dir)
+    dated_equity_evidence = audit_asset_models.read_public_late_evidence(
+        REPO_ROOT, audit_asset_models.PUBLIC_LATE_EDITION, audit_asset_models.PUBLIC_LATE_CUTOFF,
+    )
+    if dated_equity_evidence:
+        dated_page = render_page_shell(
+            title="12 月 3 日晚报港美股后续证据", active_nav="archive", base_prefix="../",
+            market_attr="overview", doc_kind="research", total_pool=total_pool,
+            channel_count=ch_total, channels_list=all_chs, etf_count=etf_total,
+            total_kline_count=total_kline_cnt, gold_red_light=gold_tier0_locked,
+            content_html=asset_evidence.render_dated_equity_evidence(dated_equity_evidence),
+        )
+        (out_dir / "research" / asset_evidence.LATE_EQUITY_PAGE).write_text(dated_page, encoding="utf-8")
+        archive_notes += (
+            '<p><a href="research/' + asset_evidence.LATE_EQUITY_PAGE + '">12 月 3 日晚报港美股后续证据</a></p>'
+        )
+        research_count += 1
+    asset_evidence.pin_research_links(out_dir)
     archive_html = render_page_shell(
         title="历史研报档案与全景书架",
         active_nav="archive",
@@ -12541,7 +12576,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
             observations=edition_observations,
             fund_quotes=equity_cockpit.fund_observations(REPO_ROOT, eq_state),
             realtime_eval=realtime_eval_report,
-            market_update_html=research_archive.render_market_updates(updates),
+            market_update_html=asset_brief_view.render_overview(current_brief, updates),
         ),
     )
     (out_dir / "index.html").write_text(cockpit_html, encoding="utf-8")

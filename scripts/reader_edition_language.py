@@ -24,6 +24,7 @@ _PHRASES = {
     "原刊标签": "当时的标签",
     "原刊": "当时的报告",
     "原档案": "既有记录",
+    "源档案": "资料来源",
 }
 _VISIBLE_ATTRIBUTES = {"alt", "aria-description", "aria-label", "placeholder", "title"}
 _ATTRIBUTES = re.compile(r"""(?P<name>[\w:.-]+)\s*=\s*(?P<value>"[^"]*"|'[^']*'|[^\s>]+)""")
@@ -114,7 +115,7 @@ def clean_reader_html(html: str) -> str:
             end = preserved.end()
         pieces.append(_remove_daily_rating_badges(html[end:]))
         html = "".join(pieces)
-    if "原刊" not in html and "原档案" not in html:
+    if not any(phrase in html for phrase in ("原刊", "原档案", "源档案")):
         return html
     parser = _ReaderCopy(html)
     parser.feed(html)

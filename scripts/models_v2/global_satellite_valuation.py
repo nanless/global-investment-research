@@ -70,6 +70,7 @@ from .global_satellite_factors import (
     SATELLITE_REGIONS,
     build_global_satellite_causal_state,
     propagate_regional_impulses,
+    scoped_regional_news,
     resolve_index_betas,
 )
 from .multifactor_ridge import cholesky_solve
@@ -1629,6 +1630,8 @@ def _compute_sync_inav_and_tar(
             "sync_premium_pct": None,
             "proxy_coverage": 0.0,
             "proxy_missing_legs": ["idx_TASI:benchmark"],
+            "proxy_endpoint_coverage": {endpoint: {"coverage": 0.0, "missing_legs": ["idx_TASI:benchmark"]}
+                                        for endpoint in ("fund_close", "nav_anchor")},
             "proxy_r2": None,
             "tar_signal": None,
         }
@@ -1650,28 +1653,18 @@ def _compute_sync_inav_and_tar(
     usdcny_dates = sorted(usdcny_map.keys())
     eurusd_dates = sorted(eurusd_map.keys())
     usdjpy_dates = sorted(usdjpy_map.keys())
+    cross_fx = {
+        "hk_cny": ("fx_USDHKD", usdhkd_map, usdhkd_dates),
+        "eur_cny": ("fx_EURUSD", eurusd_map, eurusd_dates),
+        "jpy_cny": ("fx_USDJPY", usdjpy_map, usdjpy_dates),
+        **{k: (key, local_fx_maps[k], local_fx_dates[k]) for k, key in local_fx_keys.items()},
+    }
+    dated_fx = {mode: sorted(set(usdcny_dates) & set(days)) for mode, (_, _, days) in cross_fx.items()}
+    dated_fx["usd_cny"] = usdcny_dates
 
-    def _lookup(dates: list[str], mp: dict[str, float], dt: str, *, lag: int = 0,
-                max_age_days: int | None = None) -> float | None:
-        if not dates:
-            return None
-        if lag == 0:
-            pos = bisect.bisect_right(dates, dt) - 1
-        elif lag == 1:
-            # Strictly prior calendar date: immune to whether `dt` intraday bar is present or deleted!
-            pos = bisect.bisect_left(dates, dt) - 1
-        else:
-            pos = bisect.bisect_left(dates, dt) - lag
-        if not 0 <= pos < len(dates):
-            return None
-        point = dates[pos]
-        if max_age_days is not None and (date.fromisoformat(dt) - date.fromisoformat(point)).days > max_age_days:
-            return None
-        return mp[point]
-
-    def _intraday(key, day, market=None):
+    def _intraday_points(key, day, market=None):
         cutoff = dated_stamp(day + "T15:00:00+08:00")
-        points = []
+        points = {}
         for item in (core_series.get(key) or {}).get("intraday_observations") or []:
             at, received = dated_stamp(item.get("observed_at")), dated_stamp(item.get("received_at"))
             if not (at and received and at.astimezone(cutoff.tzinfo).date() == cutoff.date()
@@ -1684,8 +1677,8 @@ def _compute_sync_inav_and_tar(
                 )
                 if issue or observed_day != day or phase != "盘中":
                     continue
-            points.append((at, item["value"]))
-        return max(points)[1] if points else None
+            points.setdefault(at, set()).add(item["value"])
+        return sorted(((at, next(iter(values))) for at, values in points.items() if len(values) == 1), reverse=True)
 
     def _cash_index(symbol, values, day, *, nav_anchor=False):
         market = SATELLITE_CASH_MARKETS.get(symbol)
@@ -1694,35 +1687,50 @@ def _compute_sync_inav_and_tar(
         declared_day = date.fromisoformat(day)
         clock = day if nav_anchor else day + "T15:00:00+08:00"
         if (market == "hk-stock" and not nav_anchor and not closing_quote_available(day, market, clock, calendar_overrides)
-                and (intraday := _intraday(symbol, day, market)) is not None):
-            return intraday
+                and (intraday := _intraday_points(symbol, day, market))):
+            return intraday[0][1]
         for delta in range(8):
             candidate = (declared_day - timedelta(days=delta)).isoformat()
             if closing_quote_available(candidate, market, clock, calendar_overrides):
                 return values.get(candidate)
         return None
 
+    fx_evidence = {}
+
     def _fx_to_cny(dt: str, *, mode: str | None = None) -> float | None:
         m = mode or fx_mode
         if m == "cny":
             return 1.0
-        # Use quotes received by the onshore close; otherwise use only the previous day.
-        uc = _intraday("fx_USDCNY", dt) or _lookup(usdcny_dates, usdcny_map, dt, lag=1, max_age_days=4)
-        if uc is None:
+        if m not in dated_fx:
             return None
-        if m == "hk_cny":
-            uh = _intraday("fx_USDHKD", dt) or _lookup(usdhkd_dates, usdhkd_map, dt, lag=1, max_age_days=4)
-            return uc / uh if uh and uh > 0 else None
-        if m == "eur_cny":
-            eu = _intraday("fx_EURUSD", dt) or _lookup(eurusd_dates, eurusd_map, dt, lag=1, max_age_days=4)
-            return (eu * uc) if eu is not None else None
-        if m == "jpy_cny":
-            uj = _intraday("fx_USDJPY", dt) or _lookup(usdjpy_dates, usdjpy_map, dt, lag=1, max_age_days=4)
-            return (uc / uj) if (uj is not None and uj > 0) else None
-        if m in local_fx_keys:
-            local = _intraday(local_fx_keys[m], dt) or _lookup(local_fx_dates[m], local_fx_maps[m], dt, lag=1, max_age_days=4)
-            return uc / local if local and local > 0 else None
-        return uc if m == "usd_cny" else None
+        second_key, second_map, _ = cross_fx.get(m, (None, {}, []))
+        close = dated_stamp(dt + "T15:00:00+08:00")
+        oldest = close - timedelta(minutes=30)
+        usd = [point for point in _intraday_points("fx_USDCNY", dt) if point[0] >= oldest]
+        partner = [point for point in _intraday_points(second_key, dt) if point[0] >= oldest] if second_key else []
+        pairs = [(max(a, b), a, b, uc, cross) for a, uc in usd for b, cross in partner if abs(a - b) <= timedelta(minutes=5)]
+        if not second_key and usd:
+            at, uc = usd[0]
+            fx_evidence[dt, m] = {"basis": "matched_near_close", "source_class": "unverified_intraday_scenario",
+                                  "observed_at": {"fx_USDCNY": at.isoformat()}}
+            return uc
+        if pairs:
+            _, first_at, second_at, uc, cross = max(pairs)
+            fx_evidence[dt, m] = {"basis": "matched_near_close", "source_class": "unverified_intraday_scenario",
+                                  "observed_at": {"fx_USDCNY": first_at.isoformat(), second_key: second_at.isoformat()}}
+            return uc * cross if m == "eur_cny" else uc / cross
+
+        # If a synchronized pair is unavailable, both legs must share one completed calendar date.
+        common = dated_fx[m]
+        pos = bisect.bisect_left(common, dt) - 1
+        if pos < 0 or (date.fromisoformat(dt) - date.fromisoformat(day := common[pos])).days > 4:
+            return None
+        fx_evidence[dt, m] = {"basis": "matched_prior_daily", "day": day,
+                              "series": ["fx_USDCNY", second_key] if second_key else ["fx_USDCNY"]}
+        uc = usdcny_map[day]
+        if not second_key:
+            return uc
+        return uc * second_map[day] if m == "eur_cny" else uc / second_map[day]
 
     # Build either single-index synchronous proxy OR weighted multi-sleeve composite proxy
     sleeve_maps: list[tuple[str, float, str, dict[str, float], str]] = []
@@ -1751,7 +1759,7 @@ def _compute_sync_inav_and_tar(
         if fx_mode == "multi_sleeve":
             # Weighted geometric composite index (strictly scale-invariant across different index levels!)
             log_sum = 0.0
-            w_tot = 0.0
+            available = {}
             missing = list(unmapped)
             for sleeve, w, symbol, smap, sfx in sleeve_maps:
                 iv = _cash_index(symbol, smap, dt, nav_anchor=nav_anchor)
@@ -1763,8 +1771,9 @@ def _compute_sync_inav_and_tar(
                     missing.append(f"{sleeve}:fx")
                     continue
                 log_sum += w * math.log(iv * fx)
-                w_tot += w
-            return (math.exp(log_sum / w_tot) if w_tot >= 0.70 else None, w_tot, missing)
+                available[sleeve] = w
+            w_tot = sum(available.values())
+            return (math.exp(log_sum / w_tot) if w_tot >= 0.70 else None, available, missing)
 
         iv = _cash_index(proxy_kid, idx_map, dt, nav_anchor=nav_anchor)
         fx = _fx_to_cny(dt)
@@ -1777,18 +1786,24 @@ def _compute_sync_inav_and_tar(
             sv = _cash_index("idx_sh000688", star_map, dt, nav_anchor=nav_anchor)
             if sv is None:
                 missing.append("idx_sh000688:benchmark")
+            available = {}
+            if sv is not None:
+                available["CN"] = 0.5
+            if iv is not None and fx is not None:
+                available["KR"] = 0.5
             if not missing:
                 # 50% China semi (CNY) + 50% Korea semi (translated via FX leg!)
-                return math.sqrt(sv) * math.sqrt(iv * fx), 1.0, []
-            return None, 0.5 * ((sv is not None) + (iv is not None and fx is not None)), missing
-        return (None, 0.0, missing) if missing else (iv * fx, 1.0, [])
+                return math.sqrt(sv) * math.sqrt(iv * fx), available, []
+            return None, available, missing
+        return (None, {}, missing) if missing else (iv * fx, {proxy_kid: 1.0}, [])
 
-    p_now, proxy_coverage, missing_now = (
-        _sync_proxy_snapshot(last_dt) if last_dt else (None, 0.0, ["fund:close"])
+    p_now, closing_legs, missing_now = (
+        _sync_proxy_snapshot(last_dt) if last_dt else (None, {}, ["fund:close"])
     )
-    p_nav, anchor_coverage, missing_anchor = (
-        _sync_proxy_snapshot(nav_date, nav_anchor=True) if nav_date else (None, 0.0, [])
+    p_nav, anchor_legs, missing_anchor = (
+        _sync_proxy_snapshot(nav_date, nav_anchor=True) if nav_date else (None, {}, ["fund:nav_anchor"])
     )
+    proxy_coverage = sum(closing_legs[leg] for leg in closing_legs.keys() & anchor_legs.keys())
 
     # Empirical 5d return R^2 check across trailing 60 bars (prevents low-confidence proxy TAR/discount!)
     proxy_r2: float | None = None
@@ -1816,7 +1831,7 @@ def _compute_sync_inav_and_tar(
     scenario_inav, scenario_pct = None, None
     method = "live_same_day_nav" if dev_live is not None else "nav_unavailable"
     if (dev_live is None and has_official_anchor and not missing_now and not missing_anchor
-            and proxy_coverage >= 0.999 and anchor_coverage >= 0.999 and positive(p_nav) and positive(p_now)
+            and proxy_coverage >= 0.999 and positive(p_nav) and positive(p_now)
             and positive(nav_anchor) and positive(close_live) and nav_date and last_dt
             and (expected_session is None or last_dt == expected_session)
             and 0 < (date.fromisoformat(last_dt) - date.fromisoformat(nav_date)).days <= 7):
@@ -1833,7 +1848,13 @@ def _compute_sync_inav_and_tar(
         "proxy_quality": "live_same_day_nav" if dev_live is not None else "scenario" if scenario_inav is not None else "unavailable",
         "nav_pending": dev_live is None,
         "proxy_coverage": round(proxy_coverage, 3),
-        "proxy_missing_legs": missing_now,
+        "proxy_endpoint_coverage": {
+            "fund_close": {"coverage": round(sum(closing_legs.values()), 3), "missing_legs": missing_now},
+            "nav_anchor": {"coverage": round(sum(anchor_legs.values()), 3), "missing_legs": missing_anchor},
+        },
+        "proxy_fx_evidence": {label: {mode: details for (session, mode), details in fx_evidence.items() if session == day}
+                              for label, day in (("fund_close", last_dt), ("nav_anchor", nav_date))},
+        "proxy_missing_legs": sorted(set(missing_now) | set(missing_anchor)),
         "proxy_r2": proxy_r2,
         "async_lag_sessions": lag_k,
         "nav_anchor_date": nav_date,
@@ -2084,6 +2105,7 @@ def evaluate_global_satellites_panoramic(
             node_raw,
             betas,
             vol_only_intensities=vol_only,
+            target_news=scoped_regional_news(causal_state, {kid, code}, SATELLITE_CASH_MARKETS[kid], as_of, calendar_overrides),
             erp_duration_mult=1.05,
         )
 
@@ -2180,6 +2202,7 @@ def evaluate_global_satellites_panoramic(
             "adjusted_status_zh": "情景估值 · " + _mispricing_label(adj_mispricing),
             "drift_5d_pct": prop["drift_5d_pct"],
             "drift_20d_pct": prop["drift_20d_pct"],
+            "scoped_news": prop["scoped_news"],
             "vol_multiplier": prop["vol_multiplier"],
             "tail_skew": round(eff_tail_skew, 3),
             "cone_5d": cone5,
@@ -2521,6 +2544,10 @@ def evaluate_global_satellites_panoramic(
             etf_betas,
             vol_only_intensities=vol_only,
             direct_shocks=direct_shocks,
+            target_news=scoped_regional_news(
+                causal_state, {f"fund:{listing_markets[spec['channel']]}:{code}"},
+                listing_markets[spec["channel"]], as_of, calendar_overrides,
+            ),
             erp_duration_mult=1.0,
         )
         raw_adj = base_m_net + float(prop["total_val_adj_pct"])
@@ -2629,6 +2656,7 @@ def evaluate_global_satellites_panoramic(
             "cone_5d": etf_cone5,
             "cone_20d": etf_cone20,
             "direction_forecast_status": "pending_out_of_sample_validation",
+            "scoped_news": prop["scoped_news"],
             "risk_forecast_status": "modelled" if etf_cone5 or etf_cone20 else "pending_history",
             "top_drivers": prop["top_drivers"][:5],
         }
@@ -2715,6 +2743,7 @@ def evaluate_global_satellites_panoramic(
         "include_live_fetch": include_live_fetch,
         "uses_offline_baseline_anchor": bool(fundamentals.get("uses_offline_baseline_anchor")),
         "gold_locked": bool((fundamentals.get("macro") or {}).get("gold_locked")),
+        "macro_input_evidence": (fundamentals.get("macro") or {}).get("field_evidence", {}),
         "coverage": {
             "non_us_indices": len(indices_eval),
             "saudi_synthetic_tracked": True,

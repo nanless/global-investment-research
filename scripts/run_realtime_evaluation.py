@@ -13,6 +13,7 @@ Computes on live repository history:
 from __future__ import annotations
 
 import argparse
+from datetime import date, timedelta
 from hashlib import sha256
 import math
 import json
@@ -30,8 +31,8 @@ from scripts.gir_core.market_inputs import select_known_shard
 from scripts.gir_core.observations import prior_session_close
 from scripts.gir_core.time_cst import CST, parse_iso_aware
 from scripts.models_v2 import ashare_valuation, global_all_assets, macro_alloc_v2, method_cards, risk_cones
-from scripts.providers import cboe
-from scripts.quote_sessions import closing_quote_available, valid_iso_date
+from scripts.providers import cboe, us_cash_calendar
+from scripts.quote_sessions import valid_iso_date
 from scripts.state_transaction import state_read_lock
 
 CONE_TARGETS: tuple[tuple[str, str], ...] = (
@@ -51,13 +52,24 @@ NON_CASH_RISK_SERIES = ("cmd_XAU", "rate_US10Y", "fx_USDCNY", "fx_USDHKD", "fx_U
 CORE_KLINES_PATH = "equity/state/klines/core.json"
 
 
+def _risk_sessions(market: str | None, first: str, last: str, cutoff: str, overrides=None) -> list[str]:
+    if market:
+        return risk_cones.cash_session_days(market, first, last, cutoff, overrides)
+    first_day, last_day = date.fromisoformat(first), date.fromisoformat(last)
+    # XAU uses the weekday observation schedule for this vendor series.
+    # The observed-day convention does not establish an exchange close for spot gold.
+    return [
+        day.isoformat() for offset in range((last_day - first_day).days + 1)
+        if (day := first_day + timedelta(days=offset)).weekday() < 5
+    ]
+
+
 def _risk_series_at_cutoff(core: dict[str, Any], state: dict[str, Any]) -> dict[str, Any]:
     try:
         stop = parse_iso_aware(state["as_of_cst"])
     except (KeyError, TypeError, ValueError, AttributeError):
         return {}
     stop_iso = stop.isoformat()
-    cst_day = stop.astimezone(CST).date().isoformat()
     overrides = state.get("calendar_overrides")
     raw = core.get("series", {})
     selected = {}
@@ -67,19 +79,33 @@ def _risk_series_at_cutoff(core: dict[str, Any], state: dict[str, Any]) -> dict[
         if not isinstance(entry, dict) or not isinstance(entry.get("bars", []), list):
             selected[key] = {"invalid_series": True}
             continue
+        clock_zone = us_cash_calendar.NEW_YORK if market == "us-stock" else CST
+        last_local_day = stop.astimezone(clock_zone).date()
+        if not market:
+            # Date-only non-cash bars have no first-receipt or final-session timestamp.
+            last_local_day -= timedelta(days=1)
+        day_limit = last_local_day.isoformat()
         available = []
         for bar in entry.get("bars") or ():
             day = valid_iso_date(bar[0]) if isinstance(bar, list) and len(bar) >= 5 else None
-            if not day:
-                continue
-            if market:
-                if not closing_quote_available(day, market, stop_iso, overrides):
-                    continue
-            elif day >= cst_day:
-                # A date-only, non-cash candle has no first-receipt or final-session timestamp.
-                continue
-            available.append(bar)
-        selected[key] = {"bars": available}
+            if day and day <= day_limit:
+                available.append(bar)
+        series = {"bars": available}
+        if available and (market or key == "cmd_XAU"):
+            first, last = min(bar[0] for bar in available), max(bar[0] for bar in available)
+            declared_last = min(valid_iso_date(entry.get("latest_date")), day_limit)
+            try:
+                sessions = _risk_sessions(market, first, day_limit, stop_iso, overrides)
+            except ValueError:
+                series["calendar_unavailable"] = True
+                if market:
+                    series["bars"] = []
+            else:
+                open_days = set(sessions)
+                series["session_days"] = [day for day in sessions if day <= max(last, declared_last)]
+                series["latest_completed_session"] = sessions[-1] if sessions else None
+                series["bars"] = [bar for bar in available if bar[0] in open_days]
+        selected[key] = series
     return selected
 
 
@@ -90,7 +116,9 @@ def _estimate_risk_cones(series: dict[str, Any], vix_close: float | None) -> tup
     for label, kid in CONE_TARGETS:
         entry = series.get(kid) or {}
         bars = entry.get("bars") or []
-        iv_hint = vix_close if label in ("us_sp500", "us_ndx") else None
+        latest = entry.get("latest_completed_session")
+        historical = bool(bars and latest and bars[-1][0] < latest)
+        iv_hint = vix_close if label in ("us_sp500", "us_ndx") and not historical else None
         status[label] = {}
         for horizon, minimum in ((5, 95), (20, 115)):
             period = f"{horizon}d"
@@ -98,13 +126,22 @@ def _estimate_risk_cones(series: dict[str, Any], vix_close: float | None) -> tup
                 status[label][period] = "unavailable"
                 errors[f"{label}/{period}"] = "invalid_series"
                 continue
+            if entry.get("calendar_unavailable"):
+                status[label][period] = "unavailable"
+                errors[f"{label}/{period}"] = "unverified_session_calendar"
+                continue
             if len(bars) < minimum:
                 status[label][period] = "insufficient_data"
                 continue
             try:
                 result = risk_cones.walkforward_conformal_risk_cone(
                     bars, horizon=horizon, implied_vol_ann_pct=iv_hint,
+                    session_days=entry.get("session_days"), minimum_bars=minimum,
                 )
+            except risk_cones.InsufficientSessionHistory:
+                status[label][period] = "insufficient_data"
+                errors[f"{label}/{period}"] = "insufficient_uninterrupted_sessions"
+                continue
             except Exception as exc:  # Keep independent markets and horizons available.
                 status[label][period] = "unavailable"
                 errors[f"{label}/{period}"] = type(exc).__name__
@@ -114,7 +151,11 @@ def _estimate_risk_cones(series: dict[str, Any], vix_close: float | None) -> tup
                 errors[f"{label}/{period}"] = "empty_result"
                 continue
             estimates[period][label] = result
-            status[label][period] = "ready"
+            if historical:
+                result["latest_completed_session"] = latest
+                status[label][period] = "historical_reference"
+            else:
+                status[label][period] = "ready"
     return estimates, status, errors
 
 

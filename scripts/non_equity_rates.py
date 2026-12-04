@@ -301,7 +301,7 @@ def is_chinabond_history_url(url):
     return not parts.fragment and parts._replace(query="", fragment="").geturl() == CN_API
 
 
-def read_sources(manifest, payloads, *, include_dates=False, curve_receipts=None):
+def read_sources(manifest, payloads, *, include_dates=False, curve_receipts=None, observation_receipts=None):
     book, details, links = {}, {}, {}
     for source, ref in manifest["sources"].items():
         if "issue" in ref:
@@ -310,13 +310,20 @@ def read_sources(manifest, payloads, *, include_dates=False, curve_receipts=None
         received = datetime.fromisoformat(ref["received_at"])
         kind = source.split("_")[0]
 
-        def add(key, day, value, zone=BJ, cutoff=time.min):
+        def add(key, day, value, zone=BJ, cutoff=time.min, *, derived_from=()):
             if num(value) is not None and is_available(day, received, zone, cutoff):
                 hist_add(book, key, day, value)
                 links.setdefault(key, {})[day] = (ref["url"], ref["received_at"])
                 if curve_receipts is not None and kind in ("cn", "us", "tips"):
                     curve_receipts.setdefault(key, {})[day] = {
                         "url": ref["url"], "received_at": ref["received_at"], "response_sha256": ref["sha256"],
+                    }
+                if observation_receipts is not None:
+                    status = "distributor" if kind == "sina" else "derived" if derived_from else "official_source"
+                    observation_receipts.setdefault(key, {})[day] = {
+                        "source_class": status, "url": ref["url"], "received_at": ref["received_at"],
+                        "response_sha256": ref["sha256"], "observation_date": day,
+                        "input_series": list(derived_from),
                     }
 
         obj = (
@@ -482,7 +489,7 @@ def read_sources(manifest, payloads, *, include_dates=False, curve_receipts=None
                     invert = ccy == "GBP" or ccy == "AUD"
                     symbol = ccy + "USD" if invert else "USD" + ccy
                     val = usd / values[d] if invert else values[d] / usd
-                    add("fx_" + symbol, d, val, EU, time(16))
+                    add("fx_" + symbol, d, val, EU, time(16), derived_from=("ECB:EURUSD", "ECB:EUR" + ccy))
         elif kind in ("dr", "fix", "fx", "cny"):
             if obj["head"]["rep_code"] != "200":
                 raise ValueError("中国货币网回包状态异常")
@@ -492,7 +499,8 @@ def read_sources(manifest, payloads, *, include_dates=False, curve_receipts=None
 
             def dated(key, day, value, cutoff=time.min, **extra):
                 if num(value) is not None and is_available(day, received, BJ, cutoff):
-                    add(key, day, value, BJ, cutoff)
+                    legs = ("bid", "ask") if "bid" in extra and "ask" in extra else ()
+                    add(key, day, value, BJ, cutoff, derived_from=legs)
                     details[key] = {"source_timestamp": stamped.isoformat(), **extra}
 
             if kind == "dr":
@@ -1348,15 +1356,30 @@ def load_verified(root, known_at=None):
     return result
 
 
-def settlement_observations(root, known_at=None, *, include_curve_receipts=False):
+def settlement_observations(root, known_at=None, *, include_curve_receipts=False, include_observation_receipts=False):
     """One snapshot of source publications, normalized to the exact units of registered bases."""
     manifest, blobs = _bundle(root, known_at)
     receipts = {} if include_curve_receipts else None
-    book, _, _ = read_sources(manifest, blobs, curve_receipts=receipts)
-    add_spreads(book)
+    observations = {} if include_observation_receipts else None
+    book, details, _ = read_sources(manifest, blobs, curve_receipts=receipts, observation_receipts=observations)
+    spreads = add_spreads(book)
     result = {"captured_at": manifest["captured_at"], "series": book}
     if receipts is not None:
         result["curve_receipts"] = receipts
+    if observations is not None:
+        latest = {key: observation for key, dates in observations.items() if dates
+                  for observation in (dates[max(dates)],)}
+        for key, observation in latest.items():
+            clock = details.get(key, {})
+            observation.update({field: clock[field] for field in ("source_timestamp", "quote_time") if field in clock})
+        for key, legs in spreads.items():
+            if day := max(book.get(key, {}), default=None):
+                inputs = [observations.get(leg, {}).get(day, {}) for leg in legs]
+                if all(inputs):
+                    latest[key] = {"source_class": "derived", "observation_date": day, "input_series": list(legs),
+                                   "components": inputs, "received_at": max((item["received_at"] for item in inputs),
+                                                                            key=datetime.fromisoformat)}
+        result["latest_observation_receipts"] = latest
     return result
 
 

@@ -117,9 +117,10 @@ def fetch_bytes(
         _LIMITER.wait(url)
         try:
             body = research_http.read(req, timeout=timeout)
+            received_at = datetime.now(timezone.utc).isoformat()
             receipt = FetchReceipt(
                 url=redact_url_secrets(url),
-                received_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                received_at=received_at,
                 source_sha256=sha256(body).hexdigest(),
                 byte_length=len(body),
             )

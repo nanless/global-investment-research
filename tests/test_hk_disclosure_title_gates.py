@@ -30,8 +30,12 @@ class HongKongDisclosureTitleGatesTest(TestCase):
         tagged = next(row for row in log if row["url"] == HKEX + "1130/2026113000648_c.pdf")
         self.assertEqual(tagged["category"], "next_day_disclosure_buyback")
         self.assertEqual(tagged["node_id"], BUYBACK)
-        self.assertEqual(tagged["intensity"], 0.40)
-        self.assertTrue(tagged["vol_only"])
+        self.assertEqual(tagged["intensity"], 0)
+        self.assertEqual(shocks, {})
+        archived, _, _ = extract_hk_disclosure_shocks(packet, date(2026, 11, 30), legacy_title_volatility=True)
+        original = next(shock for shock in archived[tagged["ticker"]] if shock["url"] == tagged["url"])
+        self.assertEqual(original["intensity"], 0.40)
+        self.assertTrue(original["vol_only"])
 
     def test_real_untagged_next_day_reports_never_imply_repurchase(self):
         packet = read_cas_latest(ROOT / "2026-12-02_1800")
@@ -66,9 +70,10 @@ class HongKongDisclosureTitleGatesTest(TestCase):
             "dividend_decision_pending", "dividend_no_distribution", "dividend_no_distribution",
             "maiden_or_special_dividend", "dividend_update", "share_capital_change_unverified",
         ])
-        self.assertEqual([item["node_id"] for item in shocks["09888.HK"]], ["COMPANY_DIVIDEND_BUYBACK"] * 2)
+        self.assertEqual(shocks, {})
+        self.assertEqual([item["intensity"] for item in log], [0] * len(log))
 
-    def test_verified_hsbc_cancellation_can_enter_only_on_actual_receipt(self):
+    def test_hsbc_cancellation_headline_cannot_trigger_market_shock_even_after_receipt(self):
         received = datetime.fromisoformat("2026-12-02T19:00:08.501216+00:00")
         policy = {"event_records": [{
             "event_id": "test-hsbc-20261202-buyback",
@@ -92,5 +97,4 @@ class HongKongDisclosureTitleGatesTest(TestCase):
             return [row for row in shocks if row["source_id"] == "test-hsbc-20261202-buyback"]
 
         self.assertFalse(matched(early))
-        self.assertEqual([row["node_id"] for row in matched(known)], [BUYBACK])
-        self.assertTrue(matched(known)[0]["vol_only"])
+        self.assertFalse(matched(known))

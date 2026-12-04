@@ -362,6 +362,7 @@ def _publication_tree(
     *,
     automated: bool = False,
     explicit_stage: list[str] | None = None,
+    admitted: list[str] | None = None,
 ) -> tuple[str, bool]:
     _check_no_transient_patch_files(REPO_ROOT)
     if automated:
@@ -382,7 +383,16 @@ def _publication_tree(
         _check_tree_no_forbidden_files(env, tree)
         return tree, False
 
-    if explicit_stage:
+    if automated:
+        if admitted is None or explicit_stage is not None:
+            raise RuntimeError("Edition publication requires its frozen file selection.")
+        paths = admitted
+        for path in paths:
+            relative = Path(path)
+            if (relative.is_absolute() or relative.as_posix() != path or ".." in relative.parts
+                    or not _scoped(path, scope) or path in scope or (REPO_ROOT / relative).is_dir()):
+                raise RuntimeError(f"Invalid file in edition publication selection: {path}")
+    elif explicit_stage:
         targets = _normalize_explicit_stage_paths(explicit_stage, scope)
         tracked = _git(env, "ls-files", "-z", "--", *targets).split("\0")
         paths = [
@@ -402,8 +412,17 @@ def _publication_tree(
 
     temporary = dict(env, GIT_INDEX_FILE=str(index))
     _git(temporary, "read-tree", "HEAD")
-    _git(temporary, "add", "-A", "--", *paths)
+    if automated and paths:
+        selection = index.with_suffix(".paths")
+        selection.write_bytes(b"".join(os.fsencode(path) + b"\0" for path in paths))
+        _git(temporary, "--literal-pathspecs", "add", "-A", "--pathspec-file-nul", f"--pathspec-from-file={selection}")
+    elif not automated:
+        _git(temporary, "add", "-A", "--", *paths)
     tree = _git(temporary, "write-tree").strip()
+    if automated:
+        changed = _git(temporary, "diff", "--name-only", "--no-renames", "-z", "HEAD", tree)
+        if set(filter(None, changed.split("\0"))) - set(paths):
+            raise RuntimeError("The resulting tree includes a file outside the frozen publication selection.")
     _check_tree_no_forbidden_files(env, tree)
     return tree, True
 
@@ -687,9 +706,10 @@ def _prepare_commit(
     token: str | None = None,
 ) -> tuple[str, Path]:
     current_tree = _git(env, "rev-parse", "HEAD^{tree}").strip()
+    admitted = edition_run.publication_paths(token) if token is not None else None
     with state_read_lock(REPO_ROOT):
         tree, automatic = _publication_tree(
-            env, work / "publish-index", automated=automated, explicit_stage=explicit_stage,
+            env, work / "publish-index", automated=automated, explicit_stage=explicit_stage, admitted=admitted,
         )
     if token is not None:
         edition_run.check_gold_ledger_history_for_token(token, tree)
@@ -735,7 +755,12 @@ def _push_edition(
         expected = pushed
 
     def remember(candidate: str) -> None:
-        edition_run.check_publication_candidate(token, sha=candidate, repository=repository)
+        try:
+            edition_run.check_publication_candidate(token, sha=candidate, repository=repository)
+        except edition_run.PublicationSelectionMismatch:
+            # A rebase can incorporate independent work already present on the actual remote.
+            remote = _fetch_remote_main(env)
+            edition_run.check_publication_candidate(token, sha=candidate, repository=repository, confirmed_upstream=remote)
         _save_json(intent, {"edition": edition, "repository": repository, "sha": candidate})
 
     def forget(_rejected: str) -> None:

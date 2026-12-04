@@ -230,3 +230,49 @@ class EquityModelIntegrityTest(TestCase):
         self.assertEqual(unavailable, [])
         mixed = {**spec, "country_weights": {"IN": 0.5, "BR_LATAM": 0.5}}
         self.assertEqual(satellite._lookthrough_daily_variance(mixed, core), (None, ["BR_LATAM"]))
+
+    def test_germany_proxy_requires_two_fx_legs_at_one_supported_time(self):
+        def bars(values):
+            return [[day, value, value, value, value] for day, value in values]
+
+        spec = next(row for row in satellite.ETF_LOOKTHROUGH_SPECS if row["code"] == "159561")
+        nav_day, close_day = "2026-11-30", "2026-12-02"
+        local = bars([(nav_day, 1.00), (close_day, 1.02)])
+        nav = {"close": 1.02, "close_date": close_day, "nav_fallback": 1.00, "nav_date": nav_day,
+               "nav_anchor_source": "official_prior_nav_reference", "latest_official_reference": {
+                   "day": nav_day, "value": 1.00, "currency": "CNY", "sources": [{"url": "https://www.jsfund.cn/"}],
+               }}
+        prior = "2026-11-27"
+        core = {"idx_GDAXI": {"bars": bars([(nav_day, 100.0), ("2026-12-01", 100.0)])},
+                "fx_USDCNY": {"bars": bars([(prior, 7.0), ("2026-12-01", 7.2)])},
+                "fx_EURUSD": {"bars": bars([(prior, 1.1), (nav_day, 1.2)])}}
+        unmatched = satellite._compute_sync_inav_and_tar(spec, local, core, nav)
+        self.assertEqual(unmatched["proxy_coverage"], 0.0)
+        self.assertIn("eur_cny:fx", unmatched["proxy_missing_legs"])
+        self.assertIsNone(unmatched["scenario_inav"])
+
+        core["fx_USDCNY"]["bars"].insert(1, bars([(nav_day, 7.0)])[0])
+        common = satellite._compute_sync_inav_and_tar(spec, local, core, nav)
+        self.assertEqual(common["proxy_fx_evidence"]["fund_close"]["eur_cny"]["day"], nav_day)
+        self.assertAlmostEqual(common["scenario_inav"], 1.0909, places=4)
+
+        for key, clock, value in (("fx_USDCNY", "14:59", 7.3), ("fx_EURUSD", "14:32", 2.0)):
+            stamp = close_day + f"T{clock}:00+08:00"
+            core[key]["intraday_observations"] = [{"observed_at": stamp, "received_at": stamp, "value": value}]
+        different_times = satellite._compute_sync_inav_and_tar(spec, local, core, nav)
+        self.assertEqual(different_times["scenario_inav"], common["scenario_inav"])
+        core["fx_EURUSD"]["intraday_observations"][0].update(observed_at=close_day + "T14:58:00+08:00",
+                                                            received_at=close_day + "T14:58:02+08:00", value=1.2)
+        timely = satellite._compute_sync_inav_and_tar(spec, local, core, nav)
+        self.assertEqual(timely["proxy_fx_evidence"]["fund_close"]["eur_cny"]["basis"], "matched_near_close")
+        self.assertAlmostEqual(timely["scenario_inav"], 1.1377, places=4)
+        self.assertIsNone(timely["sync_premium_pct"])
+
+        for key in ("fx_USDCNY", "fx_EURUSD"):
+            core[key] = {"bars": bars([("2026-12-01", 7.2 if key == "fx_USDCNY" else 1.2)])}
+        no_anchor = satellite._compute_sync_inav_and_tar(spec, local, core, nav)
+        self.assertEqual(no_anchor["proxy_endpoint_coverage"]["fund_close"]["coverage"], 1.0)
+        self.assertEqual(no_anchor["proxy_endpoint_coverage"]["nav_anchor"], {"coverage": 0.0, "missing_legs": ["eur_cny:fx"]})
+        self.assertEqual(no_anchor["proxy_coverage"], 0.0)
+        self.assertEqual(no_anchor["proxy_missing_legs"], ["eur_cny:fx"])
+        self.assertIsNone(no_anchor["scenario_inav"])

@@ -13,7 +13,7 @@ else:
     from source_links import is_policy_event_source
 
 
-def upcoming_events(calendar: dict, cutoff: str, *, horizon_days: int) -> list[dict]:
+def upcoming_events(calendar: dict, cutoff: str, *, horizon_days: int, evidence_root=None, material_reader=None) -> list[dict]:
     """Use known schedules whose stated occurrence has not started at the cutoff."""
     stop = cutoff_time(cutoff)
     try:
@@ -41,7 +41,8 @@ def upcoming_events(calendar: dict, cutoff: str, *, horizon_days: int) -> list[d
 
     events = []
     selected_schedules = [row for _, row in by_id.values()] + unidentified
-    for event in scheduled_events({**calendar, "events": selected_schedules}, cutoff):
+    for event in scheduled_events({**calendar, "events": selected_schedules}, cutoff,
+                                  evidence_root=evidence_root, material_reader=material_reader):
         try:
             day = date.fromisoformat(event.get("date_cst") or "")
         except (TypeError, ValueError):

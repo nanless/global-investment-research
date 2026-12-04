@@ -7,15 +7,16 @@ from hashlib import sha256
 from itertools import accumulate
 from math import ceil
 from random import Random
+import re
 from statistics import NormalDist, mean, stdev
 from urllib.parse import urlsplit
 
 if __package__:
     from . import equity_trial_clock
-    from .gir_core import events as event_evidence
+    from .gir_core import events as event_evidence, news_materials
 else:
     import equity_trial_clock
-    from gir_core import events as event_evidence
+    from gir_core import events as event_evidence, news_materials
 
 
 # Changing any specification requires another protocol/version in the append-only trial archive.
@@ -72,15 +73,29 @@ STRICT_US_FIXED_PROTOCOL = {
 
 
 MATERIAL_CUTOVER = event_evidence.cutoff_time("2026-12-04T00:00:00+08:00")
+ARMS = ("price", "price_and_earnings", "news", "news_and_surprise")
+
+# This route is a research hypothesis. A confirmed rise in the issuer's comparable
+# guidance supports the hypothesized sign, without proving a tradable price effect.
+_GUIDANCE = re.compile(
+    r"(?:the company|we) (raises|raise|lowers|lower) (?:its|our) "
+    r"(?:full-year|fiscal year) (revenue|diluted earnings per share) guidance\.",
+    re.IGNORECASE,
+)
+_METRICS = {"revenue": "issuer_revenue_guidance", "diluted earnings per share": "issuer_diluted_eps_guidance"}
 
 
 def requires_material(registered_at):
     return registered_at >= MATERIAL_CUTOVER
 
 
-def protocol_for_clock(clock_version, *, frozen=False, material=False):
+def protocol_for_clock(clock_version, *, frozen=False, material=False, four_arm=False):
     if material:
         base = STRICT_US_FIXED_PROTOCOL if clock_version == equity_trial_clock.STRICT_US_CLOCK_VERSION else FIXED_PROTOCOL
+        if four_arm:
+            return {**base, "version": base["version"].replace("-v2", "-four-arm-v4"),
+                    "news_evidence": "issuer and direction bound to the original guidance statement",
+                    "surprise": "verified surprise in the same guidance metric and reporting period"}
         return {**base, "version": base["version"].replace("-v2", "-material-v3"),
                 "news_evidence": "visible primary source bytes, active effect and separately verified surprise"}
     if clock_version == equity_trial_clock.STRICT_US_CLOCK_VERSION:
@@ -88,16 +103,73 @@ def protocol_for_clock(clock_version, *, frozen=False, material=False):
     return FIXED_PROTOCOL if frozen else PROTOCOL
 
 
-def eligible_events(calendar, timestamp, *, require_material=None, material_reader=None):
+def uses_four_arms(protocol):
+    return isinstance(protocol, dict) and protocol.get("version", "").endswith("-four-arm-v4")
+
+
+def verified_effects(event, resolved, read):
+    """Accept a direct issuer's confirmed guidance revision attested in its own words."""
+    issuer = event.get("issuer_id")
+    if not isinstance(issuer, str) or not event_evidence.event_source_valid(event["source_url"], "issuer", issuer):
+        return []
+    if event.get("source_kind") != "issuer":
+        return []
+    roles = news_materials.checked_material_roles(event, read)
+    if "primary" not in roles:
+        return []
+    quote = next(doc["quote"] for doc in event["material"]["documents"] if doc["role"] == "primary")
+    match = _GUIDANCE.match(quote.strip())
+    if not match:
+        return []
+    verb, metric = (value.casefold() for value in match.groups())
+    direction = "up" if verb.startswith("raise") else "down"
+    # The qualitative revision supplies one leg. An independently evidenced
+    # observation/expectation in the same issuer's named metric supplies the other.
+    actual, expectation = event.get("actual"), event.get("expectation")
+    same_metric = all(isinstance(doc, dict) and doc.get("metric_id") == _METRICS[metric] and doc.get("issuer_id") == issuer
+                      and str(doc.get("source_label", "")).casefold() == metric
+                      for doc in (actual, expectation))
+    surprise = resolved.get("surprise") if same_metric and "expectation" in roles else None
+    if surprise:
+        expected_quote = next(doc["quote"] for doc in event["material"]["documents"] if doc["role"] == "expectation")
+        # A manual issuer label cannot be transferred to another company's poll.
+        issuer_name = {"us-stock:CRM": "Salesforce", "us-stock:NVDA": "NVIDIA"}.get(issuer)
+        if issuer_name is None or not re.search(rf"\b{issuer_name}\b", expected_quote, re.IGNORECASE):
+            surprise = None
+    effects = []
+    for horizon in (1, 5):
+        matches = [e for e in event.get("exposures", []) if e["instrument_id"] == issuer
+                   and e["horizon_sessions"] == horizon]
+        if {e["direction"] for e in matches} == {direction}:
+            effects.append({"instrument_id": issuer, "horizon_sessions": horizon,
+                            "document_sha256": news_materials.primary_source_digest(event, read),
+                            "direction": 1 if direction == "up" else -1,
+                            "surprise": (1 if surprise > 0 else -1) if surprise else 0})
+    return effects
+
+
+def eligible_events(calendar, timestamp, *, require_material=None, material_reader=None, four_arm=False):
     cutoff = event_evidence.cutoff_time(timestamp)
     first = cutoff - timedelta(hours=PROTOCOL["news_window_hours"])
     strict = requires_material(cutoff) if require_material is None else require_material
     records = event_evidence.policy_news({"event_records": calendar.get("event_records", [])}, timestamp,
         purpose="direction" if strict else "context", material_reader=material_reader)
-    return sorted((r for r in records if r.get("source_kind") in {"authority", "issuer", "exchange"}
+    records = sorted((r for r in records if r.get("source_kind") in {"authority", "issuer", "exchange"}
                    and r.get("status") in {"confirmed", "effective"}
                    and first <= event_evidence.cutoff_time(r["published_at"]) <= cutoff),
                   key=lambda r: r["event_id"])
+    if not four_arm:
+        return records
+    originals = {}
+    for item in calendar.get("event_records", []):
+        if event_evidence.event_record_error(item, validate_materials=False):
+            continue
+        key = item["event_id"], item["revision"]
+        if key in originals:
+            raise ValueError("Duplicate original issuer event version in the assessment window")
+        originals[key] = item
+    return [{**r, "trial_effects": verified_effects(originals[r["event_id"], r["revision"]], r, material_reader)}
+            for r in records]
 
 
 def _surprise_direction(event, exposure):
@@ -140,10 +212,24 @@ def _by_security(events, *, reject_conflicts=True):
     return by_security
 
 
-def forecasts(rows, events, *, reject_conflicts=True):
+def forecasts(rows, events, *, reject_conflicts=True, four_arm=False):
     """Assign signed changes only to named securities, matching the stated horizon."""
-    by_security = _by_security(events, reject_conflicts=reject_conflicts)
-    repeated = _by_security([*events, *events], reject_conflicts=reject_conflicts)
+    if four_arm:
+        by_security = defaultdict(dict)
+        documents = defaultdict(set)
+        for event in events:
+            for effect in event["trial_effects"]:
+                key = effect["instrument_id"], effect["horizon_sessions"]
+                document = key, effect["document_sha256"]
+                documents[document].add((effect["direction"], effect["surprise"], event["event_id"]))
+        for (key, _), versions in documents.items():
+            directions = {(direction, surprise) for direction, surprise, _ in versions}
+            if len(directions) == 1:
+                by_security[key][min(event for _, _, event in versions)] = directions.pop()
+        repeated = by_security
+    else:
+        by_security = _by_security(events, reject_conflicts=reject_conflicts)
+        repeated = _by_security([*events, *events], reject_conflicts=reject_conflicts)
     def shifts_for(evidence):
         return (mean(s for s, _ in evidence.values()), mean(delta for _, delta in evidence.values())) if evidence else (0, 0)
 
@@ -165,6 +251,8 @@ def forecasts(rows, events, *, reject_conflicts=True):
         key = row["key"], row["horizon"]
         base = row["probability"]
         def adjust(shift):
+            if four_arm and not any(shift):
+                return base
             return round(max(0., min(1., base + PROTOCOL["news_shift"] * shift[0]
                                      + PROTOCOL["surprise_shift"] * shift[1])), 8)
         direction, surprise = shifts[key]
@@ -174,6 +262,10 @@ def forecasts(rows, events, *, reject_conflicts=True):
             "reversed": adjust((-direction, -surprise)), "duplicated": adjust(shifts_for(repeated[key])),
             "event_ids": sorted(by_security[key]),
         }
+        if four_arm:
+            predictions[key]["surprise_event_ids"] = sorted(
+                event for event, (_, effect) in by_security[key].items() if effect
+            )
     return predictions
 
 
@@ -193,7 +285,7 @@ def report(batches, packets):
         if batch.get("issued_at") and requires_material(event_evidence.cutoff_time(batch["issued_at"])) != material:
             return None
         expected = protocol_for_clock(batch.get("clock_version", 1), frozen=batch.get("evidence_version") == 2,
-                                      material=material)
+                                      material=material, four_arm=uses_four_arms(batch.get("experiment", {}).get("protocol")))
         return expected if batch.get("experiment", {}).get("protocol") == expected else None
 
     def has_registered_protocol(batch):

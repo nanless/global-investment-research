@@ -1,5 +1,6 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from hashlib import sha256
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -30,6 +31,103 @@ class AssetNewsMatrixTests(TestCase):
         self.assertIn("series:rates:fix_USDCNY", self.rows)
         self.assertIn("fund:a-share:164824", self.rows)
         self.assertIn("channel:reverse_repo", self.rows)
+
+    def test_fund_economic_exposure_does_not_supply_trading_or_sales_status(self):
+        india = self.rows["fund:a-share:164824"]
+        london = self.rows["fund:uk-stock:IB01"]
+        self.assertEqual(india["fund_exposure"]["listing_market"], "a-share")
+        self.assertEqual(india["fund_exposure"]["economic_region"], "apac_em")
+        self.assertEqual(india["fund_execution"]["exchange"], "szse")
+        self.assertFalse(india["fund_execution"]["secondary_trading"]["open_verified"])
+        original_catalogue = matrix.read(ROOT, matrix.STATE / "etf_universe.json")["etfs"]
+        fund = next(item for item in original_catalogue if item["code"] == "164824")
+        first = datetime.fromisoformat("2026-12-04T00:34:02.052708+08:00")
+        earlier = matrix.fund_exposure(ROOT, fund, "a-share", first - timedelta(microseconds=1))
+        at = matrix.fund_exposure(ROOT, fund, "a-share", first)
+        self.assertFalse(earlier["product_events"])
+        self.assertEqual(at["product_events"][0]["status"], "expired")
+        self.assertEqual(at["disclosed_holdings"]["day"], "2026-09-30")
+        self.assertFalse(at["weighted_holdings_verified"])
+        self.assertEqual(london["fund_exposure"]["economic_region"], "us")
+        self.assertEqual(london["fund_execution"]["exchange"], "lse")
+        for code in ("968082", "968021"):
+            row = self.rows[f"fund:cn-otc:{code}"]
+            self.assertEqual(row["identity_status"], "catalogue_only")
+            self.assertEqual(row["fund_execution"]["retail_sales"]["status"], "not_verified")
+
+    def test_rate_provenance_distinguishes_distribution_and_derived_values(self):
+        first = datetime.fromisoformat("2026-12-03T21:39:00+08:00")
+        archive = matrix.non_equity_rates.settlement_observations(ROOT, known_at=first, include_observation_receipts=True)
+        archive_before = matrix.non_equity_rates.settlement_observations(ROOT, known_at=first, include_curve_receipts=True)
+        self.assertEqual(archive["series"], archive_before["series"])
+        rows = {}
+        matrix.add_rate_receipts(rows, archive)
+        dxy = rows["series:rates:live_dxy"]
+        self.assertNotIn("official_rate_series", dxy)
+        self.assertEqual(dxy["rate_series_evidence"]["source_class"], "distributor")
+        self.assertEqual(dxy["rate_series_evidence"]["observation_receipt"]["url"],
+                         "https://hq.sinajs.cn/list=fx_susdcnh,DINIW")
+        self.assertIn("latest_row_receipt", rows["series:rates:fx_EURUSD"]["official_rate_series"])
+        spread = rows["series:rates:cn_us_10y"]["rate_series_evidence"]["observation_receipt"]
+        self.assertEqual(spread["source_class"], "derived")
+        self.assertEqual(len(spread["components"]), 2)
+        self.assertTrue(all(item["observation_date"] == spread["observation_date"] for item in spread["components"]))
+
+    def test_edition_revision_only_visible_from_its_exact_receipt(self):
+        edition = "2026-12-03_1800"
+        end = datetime.fromisoformat("2026-12-03T18:30:00+08:00")
+        with TemporaryDirectory() as directory:
+            folder = Path(directory) / edition
+            folder.mkdir()
+
+            def write(pointer, stamp, issue, **extra):
+                packet = {"edition": edition, "captured_at": stamp.isoformat(),
+                          "window_start": (end - timedelta(days=1)).isoformat(), "window_end": end.isoformat(),
+                          "rows": [{"key": "hk-stock:00700.HK", "status": "unavailable", "documents": [], "issue": issue}],
+                          **extra}
+                raw = json.dumps(packet).encode()
+                digest = sha256(raw).hexdigest()
+                (folder / f"{digest}.json").write_bytes(raw)
+                (folder / pointer).write_text(json.dumps({"sha256": digest}))
+                return digest
+
+            original = write("latest.json", end, "source_unavailable")
+            received = end + timedelta(hours=1)
+            revision = write("revision.json", received, "source_retried", previous_sha256=original)
+            self.assertEqual(matrix.edition_disclosures.read_as_of(folder, received - timedelta(microseconds=1))[0], original)
+            self.assertEqual(matrix.edition_disclosures.read_as_of(folder, received)[0], revision)
+            (folder / f"{revision}.json").write_text("invalid")
+            self.assertEqual(matrix.edition_disclosures.read_as_of(folder, received - timedelta(microseconds=1))[0], original)
+            write("revision.json", received, "unrelated_packet")
+            self.assertEqual(matrix.edition_disclosures.read_as_of(folder, received)[0], original)
+
+    def test_specialized_fund_uses_real_previous_archive_before_latest(self):
+        from shutil import copyfile
+
+        before = "001bff57ad2cec4b7ee737056f28d8c3531473c8a09b16da9f75fa105ef9c87f"
+        after = "b051a13f94e3eca546049774b1c79457d05748b70f02fe4b226552a745483f31"
+        funds = matrix.non_equity_funds
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            folder = root / funds.DIR
+            folder.mkdir(parents=True)
+            for digest in (before, after):
+                name = f"{digest}.json"
+                copyfile(ROOT / funds.DIR / name, folder / name)
+            (folder / "latest.json").write_text(json.dumps({"sha256": after}))
+            next_capture = datetime.fromisoformat(funds.read_frozen(root, after)["captured_at"])
+            orphan = json.dumps({"captured_at": (next_capture - timedelta(seconds=1)).isoformat()}).encode()
+            (folder / f"{sha256(orphan).hexdigest()}.json").write_bytes(orphan)
+            incomplete = {**funds.read_frozen(root, after), "rows": [],
+                          "quote_cutoff": (next_capture - timedelta(seconds=1)).isoformat(),
+                          "captured_at": (next_capture - timedelta(microseconds=2)).isoformat()}
+            raw = json.dumps(incomplete).encode()
+            (folder / f"{sha256(raw).hexdigest()}.json").write_bytes(raw)
+            rows = {}
+            matrix.add_specialized_fund_coverage(rows, root, next_capture - timedelta(microseconds=1))
+            self.assertEqual(len(rows), 47)
+            self.assertTrue(all(row["specialized_fund_study"]["packet_sha256"] == before for row in rows.values()))
+            self.assertEqual(funds.read_as_of(root, next_capture)[0], after)
 
     def test_cached_evaluation_uses_same_registration_without_running_model(self):
         current = self.inventory

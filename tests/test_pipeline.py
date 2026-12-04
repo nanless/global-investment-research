@@ -59,23 +59,102 @@ class EditionRunTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"runs": [review]}), encoding="utf-8")
 
-    def reach_publish(self, source="manual"):
+    def reach_publish(self, source="manual", before_review=None):
         token = self.reach_equity(source)
-        with self.assertRaisesRegex((OSError, ValueError), "rsi_metrics.json"), self.runs:
-            edition_run.advance(self.runs, token, "publish")
-        for name in ("gold/daily/rsi_metrics.json", "equity/state/rsi_metrics.json"):
-            self.write_review(name, {
-                "run_id": self.edition,
-                "review_closure": {"reviewer_completed": True, "findings": []},
-            })
-        with self.runs:
-            edition_run.advance(self.runs, token, "publish")
+        if before_review:
+            before_review()
+        # The simulated scheduled edition enters publication during its own historical window.
+        with patch.object(edition_run, "datetime", wraps=datetime) as clock:
+            low, high = edition_run.edition_window(self.edition)
+            clock.now.return_value = low + (high - low) / 2
+            with self.assertRaisesRegex((OSError, ValueError), "rsi_metrics.json"), self.runs:
+                edition_run.advance(self.runs, token, "publish")
+            for name in ("gold/daily/rsi_metrics.json", "equity/state/rsi_metrics.json"):
+                self.write_review(name, {
+                    "run_id": self.edition,
+                    "review_closure": {"reviewer_completed": True, "findings": []},
+                })
+            with self.runs:
+                edition_run.advance(self.runs, token, "publish")
         return token
 
     def committed_edition(self):
         self.git("add", "gold", "equity")
         self.git("commit", "-qm", "Current edition")
         return self.git("rev-parse", "HEAD")
+
+    def test_tokenized_tree_omits_work_started_before_edition_and_files_after_review(self):
+        private = self.root / "gold/daily/editor-work-in-progress.md"
+        tracked = self.root / "gold/daily/editor-tracked.md"
+        tracked.write_text("published version")
+        self.git("add", "gold")
+        self.git("commit", "-qm", "Existing article")
+        tracked.write_text("my unsaved draft")
+        private.write_text("my scratch notes")
+        token = self.reach_publish("antigravity-1800")
+        late = self.root / "gold/daily/editor-added-after-review.md"
+        late.write_text("new notes")
+        expected = {"gold/data_snapshot.json", "equity/state/market_state.json",
+                    "gold/daily/rsi_metrics.json", "equity/state/rsi_metrics.json"}
+        with patch.object(publish_site, "REPO_ROOT", self.root):
+            env = publish_site._clean_env()
+            for attempt in ("initial", "retry"):
+                admitted = edition_run.publication_paths(token)
+                self.assertEqual(set(admitted), expected)
+                tree, _ = publish_site._publication_tree(env, self.root / attempt, automated=True, admitted=admitted)
+                self.assertEqual(set(self.git("diff", "--name-only", "HEAD", tree).splitlines()), expected)
+                self.assertEqual(self.git("show", f"{tree}:gold/daily/editor-tracked.md"), "published version")
+                self.assertEqual(self.git("diff", "--cached", "--name-only"), "")
+            self.git("add", str(late.relative_to(self.root)))
+            with self.assertRaisesRegex(RuntimeError, "no staged changes"):
+                publish_site._publication_tree(env, self.root / "guarded", automated=True, admitted=admitted)
+            self.assertEqual(self.git("diff", "--cached", "--name-only"), str(late.relative_to(self.root)))
+        self.assertEqual(tracked.read_text(), "my unsaved draft")
+        self.assertEqual(private.read_text(), "my scratch notes")
+        # A pre-commit made outside the publisher still cannot carry original work into recovery.
+        sha = self.committed_edition()
+        with self.assertRaisesRegex(ValueError, "modified before this edition began"):
+            edition_run._check_publication_candidate(self.runs, token, sha, "test/repo")
+        self.git("restore", "--source=HEAD^", "--staged", "--worktree", "--", str(tracked.relative_to(self.root)),
+                 str(private.relative_to(self.root)))
+        self.git("commit", "-qm", "Remove the drafts again")
+        with self.assertRaisesRegex(ValueError, "modified before this edition began"):
+            edition_run._check_publication_candidate(self.runs, token, self.git("rev-parse", "HEAD"), "test/repo")
+
+    def test_outgoing_commits_must_stay_in_review_selection_after_rebase_and_retry(self):
+        token = self.reach_publish("antigravity-1800")
+        late = self.root / "gold/daily/other-editors-article.md"
+        late.write_text("published separately")
+        self.git("add", "gold/daily/other-editors-article.md")
+        self.git("commit", "-qm", "Separate change")
+        other = self.git("rev-parse", "HEAD")
+        own = self.committed_edition()
+        with self.assertRaisesRegex(ValueError, "outside the frozen selection"):
+            edition_run.check_publication_candidate(token, sha=own, repository="test/repo")
+        edition_run.check_publication_candidate(token, sha=own, repository="test/repo", confirmed_upstream=other)
+        # The exact accepted upstream is durable for this commit only.
+        edition_run.check_publication_candidate(token, sha=own, repository="test/repo")
+        late.write_text("private local content")
+        self.git("commit", "-qam", "Unreviewed local work")
+        self.git("revert", "--no-edit", "HEAD")
+        bad = self.git("rev-parse", "HEAD")
+        with self.assertRaisesRegex(ValueError, "outside the frozen selection"):
+            edition_run.check_publication_candidate(token, sha=bad, repository="test/repo", confirmed_upstream=other)
+
+    def test_legacy_run_without_selection_only_recovers_exact_intent_or_recorded_push(self):
+        token = self.reach_publish()
+        sha = self.committed_edition()
+        with self.runs:
+            self.runs.execute("DELETE FROM publication_inputs WHERE token=?", (token,))
+        with self.assertRaisesRegex(ValueError, "only its saved publication"):
+            edition_run.check_publication_candidate(token, sha=sha, repository="test/repo")
+        intent = edition_run.push_intent_path(edition_run.git_directory(), token)
+        intent.write_text(json.dumps({"edition": self.edition, "sha": sha, "repository": "test/repo"}))
+        with self.assertRaisesRegex(ValueError, "only its saved publication"):
+            edition_run.check_publication_candidate(token, sha=sha, repository="another/repo")
+        edition_run.record_push(token, sha=sha, repository="test/repo")
+        intent.unlink()
+        edition_run.check_publication_candidate(token, sha=sha, repository="test/repo")
 
     def test_review_ledger_cannot_be_a_symbolic_link_in_worktree_or_commit(self):
         metrics = self.root / "gold/daily/rsi_metrics.json"
@@ -168,7 +247,11 @@ class EditionRunTest(unittest.TestCase):
             (self.root / relative).write_bytes(originals[relative])
         self.git("add", "gold")
         self.git("commit", "-qm", "Existing Gold ledger history")
-        token = self.reach_publish()
+        def prepare_ledgers():
+            for relative, content in originals.items():
+                (self.root / relative).write_bytes(b"## New edition\n\n" + content)
+
+        token = self.reach_publish(before_review=prepare_ledgers)
 
         for relative, content in originals.items():
             ledger = self.root / relative
@@ -354,7 +437,8 @@ class EditionRunTest(unittest.TestCase):
             self.assertFalse(automatic)
             self.git("restore", "--staged", path)
             (self.root / path).unlink()
-            tree, automatic = publish_site._publication_tree(env, self.root / ".git/tokenized-index", automated=True)
+            tree, automatic = publish_site._publication_tree(env, self.root / ".git/tokenized-index", automated=True,
+                                                            admitted=edition_run.publication_paths(token))
 
         self.assertTrue(automatic)
         self.assertEqual(self.git("diff", "--cached", "--name-only"), "")

@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import json
 from contextlib import ExitStack
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import random
@@ -18,12 +18,14 @@ from scripts.site_builder.realtime_eval_panel import render_realtime_eval_panel
 from scripts import run_realtime_evaluation
 from scripts.models_v2 import (
     ashare_valuation,
+    hk_valuation,
     macro_alloc_v2,
     multifactor_ridge,
     non_equity_v2,
     risk_cones,
     scoring,
     short_term_signals,
+    us_valuation,
 )
 
 
@@ -110,6 +112,107 @@ class ModelsV2Tests(unittest.TestCase):
         self.assertGreater(len(prefix), 30)
         self.assertEqual(prefix, scored_quantiles(bars)[:len(prefix)])
         self.assertEqual(prefix, scored_quantiles(mutated)[:len(prefix)])
+
+    def test_risk_cones_require_valid_ohlc_and_do_not_span_a_missing_session(self) -> None:
+        first = date(2026, 4, 1)
+        sessions = [(first + timedelta(days=i)).isoformat() for i in range(180)]
+        bars = [[day, 100, 102, 98, 100 + i % 3] for i, day in enumerate(sessions)]
+
+        baseline = risk_cones.walkforward_conformal_risk_cone(bars, session_days=sessions)
+        with_early_gap = risk_cones.walkforward_conformal_risk_cone(
+            bars[:35] + bars[36:], session_days=sessions,
+        )
+        after_gap = risk_cones.walkforward_conformal_risk_cone(bars[36:], session_days=sessions)
+        self.assertEqual(with_early_gap["evaluation"], after_gap["evaluation"])
+        self.assertLess(with_early_gap["evaluation"]["samples"], baseline["evaluation"]["samples"])
+        self.assertEqual(with_early_gap["session_validation"]["first_used_day"], sessions[36])
+
+        with self.assertRaises(risk_cones.InsufficientSessionHistory):
+            risk_cones.walkforward_conformal_risk_cone(bars[:-10] + bars[-9:], session_days=sessions)
+        with self.assertRaises(risk_cones.InsufficientSessionHistory):
+            risk_cones.walkforward_conformal_risk_cone(bars[:-1], session_days=sessions)
+        over_many_weeks = [
+            [(first + timedelta(days=i * 9)).isoformat(), *bar[1:]] for i, bar in enumerate(bars)
+        ]
+        with self.assertRaises(risk_cones.InsufficientSessionHistory):
+            risk_cones.walkforward_conformal_risk_cone(over_many_weeks)
+        for invalid in (0, -1, math.nan, math.inf, True, 103):
+            with self.subTest(invalid=invalid):
+                changed = [[bar[0], *bar[1:]] for bar in bars]
+                changed[120][4] = invalid
+                with self.assertRaises(ValueError):
+                    risk_cones.walkforward_conformal_risk_cone(changed, session_days=sessions)
+
+    def test_live_risk_calendar_preserves_holidays_and_rejects_a_missing_real_close(self) -> None:
+        repo = run_realtime_evaluation.REPO_ROOT
+        kwargs = dict(include_ashare_panoramic=False, include_global_all_assets=False, include_backtest=False)
+        live = run_realtime_evaluation.run_evaluation(repo, **kwargs)
+        self.assertTrue(set(live["risk_status"]["a_share_shcomp"].values()) <= {"ready", "historical_reference"})
+        self.assertEqual(live["risk_cones_5d"]["a_share_shcomp"]["session_validation"]["omitted_bars_before_gap"], 0)
+        self.assertEqual(run_realtime_evaluation._risk_sessions(
+            "a-share", "2026-09-30", "2026-10-08", "2026-10-08T15:00:00+08:00"),
+            ["2026-09-30", "2026-10-08"],
+        )
+        for seconds, expected in (("12:59:59.999999", []), ("13:00:00", ["2026-11-27"])):
+            with self.subTest(black_friday=seconds):
+                self.assertEqual(run_realtime_evaluation._risk_sessions(
+                    "us-stock", "2026-11-26", "2026-11-27", f"2026-11-27T{seconds}-05:00"),
+                    expected,
+                )
+                bars = [["2026-11-26", 95, 95, 95, 95], ["2026-11-27", 100, 101, 99, 100]]
+                selected = run_realtime_evaluation._risk_series_at_cutoff(
+                    {"series": {"idx_SPX": {"bars": bars}}},
+                    {"as_of_cst": f"2026-11-27T{seconds}-05:00"},
+                )
+                self.assertEqual([bar[0] for bar in selected["idx_SPX"]["bars"]], expected)
+        bar = ["2026-12-03", 100, 101, 99, 100]
+        core = {"series": {"idx_sh000001": {"bars": [bar]}}}
+        closure = {"type": "full_holiday", "markets_affected": ["a_share"], "date_cst": bar[0]}
+        state = {"as_of_cst": "2026-12-03T21:39:00+08:00", "calendar_overrides": [closure]}
+        self.assertEqual(run_realtime_evaluation._risk_series_at_cutoff(core, state)["idx_sh000001"]["bars"], [])
+        select = run_realtime_evaluation.select_known_shard
+
+        def remove_close(*args, **kwargs):
+            core, evidence = select(*args, **kwargs)
+            core["series"]["idx_sh000001"]["bars"].pop(-8)
+            return core, evidence
+
+        with patch.object(run_realtime_evaluation, "select_known_shard", side_effect=remove_close):
+            broken = run_realtime_evaluation.run_evaluation(repo, **kwargs)
+        for horizon in ("5d", "20d"):
+            self.assertEqual(broken["risk_status"]["a_share_shcomp"][horizon], "insufficient_data")
+            self.assertEqual(broken["risk_errors"][f"a_share_shcomp/{horizon}"], "insufficient_uninterrupted_sessions")
+            self.assertNotIn("a_share_shcomp", broken[f"risk_cones_{horizon}"])
+            self.assertEqual(broken[f"risk_cones_{horizon}"]["hk_hsi"], live[f"risk_cones_{horizon}"]["hk_hsi"])
+
+        def older_close(*args, **kwargs):
+            core, evidence = select(*args, **kwargs)
+            source = core["series"]["idx_sh000001"]
+            source["bars"].pop()
+            source["latest_date"] = source["bars"][-1][0]
+            return core, evidence
+
+        with patch.object(run_realtime_evaluation, "select_known_shard", side_effect=older_close):
+            delayed = run_realtime_evaluation.run_evaluation(repo, **kwargs)
+        for horizon in ("5d", "20d"):
+            point = delayed[f"risk_cones_{horizon}"]["a_share_shcomp"]
+            self.assertEqual(delayed["risk_status"]["a_share_shcomp"][horizon], "historical_reference")
+            self.assertLess(point["as_of_date"], point["latest_completed_session"])
+        self.assertIn('data-risk-state="historical_reference"', render_realtime_eval_panel(delayed))
+
+    def test_market_risk_wrappers_require_contiguous_cash_sessions_for_new_inputs(self) -> None:
+        cutoff = "2026-12-04T18:00:00+08:00"
+        for market, model in (("a-share", ashare_valuation), ("hk-stock", hk_valuation), ("us-stock", us_valuation)):
+            with self.subTest(market=market):
+                dates = risk_cones.cash_session_days(market, "2026-04-01", "2026-12-03", cutoff)
+                bars = [[day, 100, 102, 98, 100 + i % 3] for i, day in enumerate(dates)]
+                broken = bars[:-8] + bars[-7:]
+                raw = model._safe_walkforward_cone
+                current = risk_cones.cash_risk_calculator(raw, market, cutoff, [], model.MAX_CONE_BARS)
+                legacy = risk_cones.cash_risk_calculator(raw, market, None, [], model.MAX_CONE_BARS)
+                self.assertIsNotNone(current(bars, horizon=5))
+                self.assertIsNone(current(broken, horizon=5))
+                self.assertIsNotNone(legacy(broken, horizon=5))
 
     def test_identical_model_and_gaussian_baseline_have_zero_loss_difference(self):
         for mu, sigma in [(0, 1), (4.1, 0.3), (-1, 0)]:

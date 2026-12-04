@@ -1177,6 +1177,60 @@ def _inspect_element_by_id(raw_html: str, target_id: str) -> _ElementSnapshot | 
     return parser.result()
 
 
+class _VisibleSectionMarkup(HTMLParser):
+    """Read the actual reader section; comments and inactive copies do not count."""
+
+    _hidden_style = re.compile(
+        r"(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)"
+        r"|content-visibility\s*:\s*hidden|opacity\s*:\s*0(?:\.0*)?)\s*(?:!important\s*)?(?:;|$)",
+        re.I,
+    )
+
+    def __init__(self, source: str, target_id: str):
+        super().__init__()
+        self.source = source
+        self.target_id = target_id
+        self.line_offsets = [0, *(match.end() for match in re.finditer("\n", source))]
+        self.stack: list[tuple[str, bool, int | None]] = []
+        self.sections: list[str] = []
+
+    def _position(self) -> int:
+        line, col = self.getpos()
+        return self.line_offsets[line - 1] + col
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        if tag in VOID_ELEMENTS:
+            return
+        props = dict(attrs)
+        hidden = (tag in {"script", "style", "template", "noscript"} or "hidden" in props
+                  or props.get("aria-hidden") == "true" or bool(self.stack and self.stack[-1][1])
+                  or bool(self._hidden_style.search(props.get("style") or "")))
+        start = self._position() if not hidden and props.get("id") == self.target_id else None
+        self.stack.append((tag, hidden, start))
+
+    def handle_startendtag(self, tag: str, attrs) -> None:
+        pass
+
+    def handle_endtag(self, tag: str) -> None:
+        for index in range(len(self.stack) - 1, -1, -1):
+            name, _, start = self.stack[index]
+            if name == tag:
+                del self.stack[index:]
+                if start is not None:
+                    end = self.source.index(">", self._position()) + 1
+                    self.sections.append(self.source[start:end])
+                return
+
+
+def _matches_visible_section(raw_html: str, target_id: str, expected: str) -> bool:
+    if not expected:
+        return target_id not in raw_html
+    parser = _VisibleSectionMarkup(raw_html, target_id)
+    parser.feed(raw_html)
+    parser.close()
+    return parser.sections == [expected]
+
+
 def _check_channel_overview_summaries(parsed: dict[str, ParsedHtml], errors: list[str]) -> None:
     """Bind the live overview text to the same build's detailed channel model summary."""
     glossary_hint = re.compile(r'<span class="term-q" aria-hidden="true">\?</span>')
@@ -4210,9 +4264,9 @@ def _lint_site(site_dir: Path, *, strict: bool) -> int:
         if index is not None and "data-model-build-state=" in index.raw_text:
             _check_channel_overview_summaries(parsed_htmls, errors)
         if "archive.html" in parsed_htmls:
-            from pages_release import check_nested_snapshots
+            from pages_release import validate_output_tree
             try:
-                check_nested_snapshots(site_dir)
+                validate_output_tree(site_dir)
             except (ValueError, OSError) as exc:
                 errors.append(f"[S6] {exc}")
         policy = _load_required_json(POLICY_CALENDAR_PATH, "equity/state/policy_calendar.json", errors)
@@ -4257,6 +4311,32 @@ def _lint_site(site_dir: Path, *, strict: bool) -> int:
                     errors.append("[S6] 非股票研究页与原始观察、预测凭证不一致")
             except (ValueError, KeyError, TypeError, OSError) as exc:
                 errors.append(f"[S6] 非股票资产证据校验失败：{exc}")
+
+        asset_news = parsed_htmls.get("asset-news.html")
+        if asset_news is not None:
+            from research_archive import latest_market_updates
+            from site_builder import asset_brief_view, asset_evidence
+            try:
+                _, inventory, audit, brief = asset_evidence.current_inputs(REPO_ROOT)
+                expected = clean_reader_html(asset_evidence.render_current(REPO_ROOT, inventory, audit, brief))
+                if not _matches_visible_section(asset_news.raw_text, "asset-research-page", expected):
+                    errors.append("[S6] 逐标的研报范围、时点或模型证据与可复算资料不一致")
+                cutoffs = {market: asset_brief_view.publication_cutoff(market, market_state or {}, gold_snap or {})
+                           for market in asset_brief_view.MARKETS}
+                updates = latest_market_updates(REPO_ROOT, cutoffs)
+                briefs = {
+                    "index.html": asset_brief_view.render_overview(brief, updates),
+                    "non-equity-research.html": asset_brief_view.render_overview(brief, updates, market="non-equity"),
+                    **{f"daily/{market}-latest.html": asset_brief_view.render_overview(
+                        brief, updates, market=market, base_prefix="../", official_cutoff=cutoff,
+                    ) for market, cutoff in cutoffs.items() if market != "non-equity"},
+                }
+                for name, expected in briefs.items():
+                    if (name in parsed_htmls and not _matches_visible_section(
+                            parsed_htmls[name].raw_text, "research-brief", clean_reader_html(expected))):
+                        errors.append(f"[S6] {name}: 本期判断与后续核查不一致")
+            except (ValueError, KeyError, TypeError, OSError) as exc:
+                errors.append(f"[S6] 逐标的证据校验失败：{exc}")
 
         # Gate S7: K-Line shard integrity, multi-index priority ordering & charts.html integration.
         market_edition = market_state.get("edition_id") if market_state is not None else None

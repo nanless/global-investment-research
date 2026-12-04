@@ -29,10 +29,12 @@ from zoneinfo import ZoneInfo
 if __package__:
     from . import fetch_kline_data as kl
     from .non_equity_rates import read_payloads, settlement_receipts
+    from .providers import eia_weekly_inventory
     from .state_transaction import state_read_lock, state_write_lock, install_locked
 else:
     import fetch_kline_data as kl
     from non_equity_rates import read_payloads, settlement_receipts
+    from providers import eia_weekly_inventory
     from state_transaction import state_read_lock, state_write_lock, install_locked
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -602,6 +604,30 @@ def warehouse_source(d, cache=None):
     return result
 
 
+def weekly_inventory_fallback(identifier, name):
+    provider = eia_weekly_inventory
+    if identifier == "gas_inventory":
+        urls = [provider.GAS_URL]
+    else:
+        today = datetime.now(NY).date()
+        wednesday = today - timedelta(days=(today.weekday() - 2) % 7)
+        urls = [provider.OIL_URL.format(year=day.year, day=day.strftime("%Y_%m_%d"))
+                for day in (wednesday, wednesday - timedelta(days=7))]
+    for url in urls:
+        try:
+            with urlopen(Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=10) as response:
+                final_url = response.geturl()
+                if (not provider.source_matches(identifier, final_url)
+                        or (identifier == "oil_inventory" and final_url != url)):
+                    raise ValueError("EIA weekly report redirected outside the expected source")
+                raw = response.read(180_000)
+                received = now()
+            return provider.make_indicator(identifier, name, url, raw, received)
+        except (OSError, ValueError):
+            continue
+    return None
+
+
 def indicators():
     indicators = []
     url = "https://publicreporting.cftc.gov/resource/72hh-3qpy.json?" + urlencode(
@@ -675,9 +701,10 @@ def indicators():
                 }
             )
         except (OSError, TypeError, ValueError, KeyError) as e:
-            indicators.append(
-                {"id": identifier, "name": name, "url": _redact_api_key(url), "issue": str(e)[:140]}
-            )
+            fallback = weekly_inventory_fallback(identifier, name)
+            indicators.append(fallback or {
+                "id": identifier, "name": name, "url": _redact_api_key(url), "issue": str(e)[:140],
+            })
     tr_csv_base = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv"
     try:
         year = datetime.now(CST).year
@@ -1457,7 +1484,7 @@ def calculate(state):
             raise ValueError("基本面观察缺数或时间错误")
         latest = vals[-1]
         val = latest[1] - latest[2] if e["kind"] == "cot" else latest[1]
-        row = {k: v for k, v in e.items() if k not in ("points", "parts")}
+        row = {k: v for k, v in e.items() if k not in ("points", "parts", "release_source_bytes_b64")}
         row.update(observed_on=latest[0], value=val)
         if e["kind"] == "cot":
             row.update(

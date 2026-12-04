@@ -287,6 +287,116 @@ news_candidates.main(["--source", "whitehouse_rss", "--source", "fed_press",
         endpoint.read.assert_not_called()
         self.assertEqual(result["sources"][0]["state"], "取数失败")
 
+    def test_rbi_notice_rows_keep_release_and_forecast_searches_separate(self):
+        raw = b'''<table>
+        <tr><td class="tableheader" colspan="4"><b>Dec 04, 2026<b></td></tr>
+        <tr><td><a class='link2' href=BS_PressReleaseDisplay.aspx?prid=64116>Monetary Policy Statement,
+        2026-27 Resolution of the Monetary Policy Committee December 2 to 4, 2026</a></td></tr>
+        <tr><td><a href='BS_PressReleaseDisplay.aspx?prid=64117'>Survey of Professional Forecasters</a></td></tr>
+        <tr><td><a href='https://rbi.org.in.other.net/scripts/BS_PressReleaseDisplay.aspx?prid=64118'>Lookalike</a></td></tr>
+        <tr><td class="tableheader" colspan="4"><b>Dec 03, 2026<b></td></tr>
+        <tr><td><a href=BS_PressReleaseDisplay.aspx?prid=64114>RBI to conduct 3-day Variable Rate Repo</a></td></tr>
+        </table>'''
+        start = datetime.fromisoformat("2026-12-04T14:50:00+08:00")
+        since = datetime.fromisoformat("2026-12-04T01:00:00+08:00")  # Still Dec 3 in India.
+        with patch.object(news, "_public_bytes", return_value=raw):
+            result = news.collect_candidates(sources={"rbi_releases"}, since=since, clock=lambda: start)
+        rows = {row["source_item_id"]: row for row in result["candidates"]}
+        self.assertEqual(set(rows), {"64114", "64116", "64117"})
+        self.assertEqual(rows["64114"]["publication_date"], "2026-12-03")
+        self.assertEqual(rows["64116"]["publication_timezone"], "Asia/Kolkata")
+        self.assertEqual(rows["64116"]["macro_scope"], {"kind": "actual_release", "indicator": "in_rbi_policy_repo_rate"})
+        self.assertEqual(rows["64117"]["macro_scope"], {"kind": "forecast_survey"})
+        self.assertEqual(rows["64114"]["macro_scope"], {"kind": "money_market_operation"})
+        self.assertTrue(all(row["official_feed"] for row in rows.values()))
+        self.assertTrue(all("published_at" not in row and "exposures" not in row and "expectation" not in row
+                            for row in rows.values()))
+        self.assertEqual(result["coverage"]["funds"]["attempted_sources"], [])
+        self.assertFalse(result["sources"][0]["window_complete"])
+
+    def test_rbi_inaccessible_press_index_uses_only_the_narrower_policy_directory(self):
+        raw = b'''<table><tr><td class="tableheader"><b>Dec 04, 2026</b></td></tr>
+        <tr><td>Resolution of the Monetary Policy Committee (MPC) December 2 to 4, 2026<BR>
+        <DIR><li><a href="https://www.rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid=64116">Full Document</a></li></DIR></td></tr>
+        <tr><td>Statement on Developmental and Regulatory Policies<BR>
+        <DIR><li><a href="https://www.rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid=64118">Full Document</a></li></DIR></td></tr>
+        </table>'''
+        unavailable = HTTPError(news.RBI_PRESS, 418, "Unavailable", None, None)
+        start = datetime.fromisoformat("2026-12-04T15:00:00+08:00")
+        with patch.object(news, "_public_bytes", side_effect=[unavailable, raw]) as fetch:
+            result = news.collect_candidates(sources={"rbi_releases"}, since=SINCE, clock=lambda: start)
+        self.assertEqual([call.args[0] for call in fetch.call_args_list], [news.RBI_PRESS, news.RBI_POLICY_INDEX])
+        lead, = result["candidates"]
+        source, = result["sources"]
+        self.assertEqual(lead["source_item_id"], "64116")
+        self.assertEqual(lead["publication_date"], "2026-12-04")
+        self.assertEqual(source["query_fields"], {"scope": "dated_rbi_mpc_resolutions_only"})
+        self.assertEqual(source["query_url"], news.RBI_POLICY_INDEX)
+        self.assertEqual(source["partial_http_status"], 418)
+        self.assertEqual(source["response_sha256"], sha256(raw).hexdigest())
+        self.assertFalse(source["window_complete"])
+
+    def test_eia_current_official_report_clock_and_signed_delivery(self):
+        raw = b'''<div class="report_header"><h2>Weekly Natural Gas Storage Report</h2>
+        <b>for week ending November 27, 2026</b>&nbsp;|&nbsp;
+        <strong>Released:</strong>&nbsp;December 3, 2026 at 10:30 a.m. | <strong>Next Release:</strong>
+        December 10, 2026</div><h3>Summary</h3><p>Working gas in storage was 3,834 Bcf as of
+        Friday, November 27, 2026, according to EIA estimates.</p>'''
+        endpoint = MagicMock()
+        endpoint.geturl.return_value = "https://ir.eia.gov/secure/ngs/ngs.html?Policy=abc&Signature=xyz&Key-Pair-Id=foo"
+        endpoint.read.return_value = raw
+        response = MagicMock()
+        response.__enter__.return_value = endpoint
+        published = datetime.fromisoformat("2026-12-03T15:30:00+00:00")
+        with patch.object(news, "urlopen", return_value=response):
+            before = news.collect_candidates(sources={"eia_weekly_gas_storage"},
+                                             clock=lambda: published - timedelta(microseconds=1))
+            at = news.collect_candidates(sources={"eia_weekly_gas_storage"}, clock=lambda: published)
+        self.assertEqual(before["candidates"], [])
+        self.assertEqual(before["sources"][0]["state"], "取数失败")
+        row, = at["candidates"]
+        self.assertEqual(row["source_url"], news.EIA_GAS_STORAGE)
+        self.assertEqual(row["published_at"], published.isoformat())
+        self.assertEqual(row["available_for_review_at"], published.isoformat())
+        self.assertEqual(row["macro_scope"], {"kind": "actual_release", "indicator": "us_ng_weekly_working_gas",
+                                              "observation_date": "2026-11-27"})
+        self.assertFalse(at["sources"][0]["window_complete"])
+        self.assertNotIn("Signature", json.dumps(at))
+        with patch.object(news, "_public_bytes", return_value=raw.replace(b"3,834", b"3,833")):
+            revised = news.collect_candidates(sources={"eia_weekly_gas_storage"}, clock=lambda: published)
+        self.assertEqual(revised["candidates"][0]["source_item_id"], row["source_item_id"])
+        self.assertNotEqual(revised["candidates"][0]["candidate_id"], row["candidate_id"])
+        for url in ("https://ir.eia.gov/secure/ngs/ngs.html?Policy=abc&Signature=xyz",
+                    "https://other.gov/secure/ngs/ngs.html?Policy=abc&Signature=xyz&Key-Pair-Id=foo",
+                    "https://ir.eia.gov/secure/ngs/other.html?Policy=abc&Signature=xyz&Key-Pair-Id=foo"):
+            endpoint.geturl.return_value = url
+            endpoint.read.reset_mock()
+            with self.subTest(url=url), patch.object(news, "urlopen", return_value=response):
+                invalid = news.collect_candidates(sources={"eia_weekly_gas_storage"}, clock=lambda: published)
+                self.assertEqual(invalid["sources"][0]["state"], "取数失败")
+                endpoint.read.assert_not_called()
+
+    def test_macro_research_archive_is_only_a_dated_expectation_lead(self):
+        raw = b"\n".join([
+            b"date,report_type,report_url,report_title,report_description,report_button",
+            b"4 December 2026,Markets Overview,/assets/web-resources/research/pdf/MO_261204.pdf,,RBI outlook,View",
+            b"3 December 2026,Markets Overview,/assets/web-resources/research/pdf/MO_261201.pdf,,Wrong date,View",
+            b"2 December 2026,Markets Overview,https://other.gov/assets/web-resources/research/pdf/MO_261202.pdf,,Foreign,View",
+            b"4 December 2026,FX Insights,/assets/web-resources/research/pdf/FXI_261204.pdf,,Wrong document type,View",
+        ])
+        now = datetime.fromisoformat("2026-12-04T10:00:00+08:00")
+        with patch.object(news, "_public_bytes", return_value=raw):
+            result = news.collect_candidates(sources={"uob_macro_research"}, since=SINCE, clock=lambda: now)
+        selected, = result["candidates"]
+        self.assertEqual(selected["publication_date"], "2026-12-04")
+        self.assertEqual(selected["publication_timezone"], "Asia/Singapore")
+        self.assertEqual(selected["macro_scope"], {"kind": "analyst_research"})
+        self.assertFalse(selected["official_feed"])
+        self.assertNotIn("expectation", selected)
+        self.assertNotIn("published_at", selected)
+        self.assertNotIn("exposures", selected)
+        self.assertFalse(result["sources"][0]["window_complete"])
+
     def test_boj_same_site_https_and_explicit_search_time(self):
         source = "http://www.boj.or.jp/en/statistics/boj/fm/juqp/juqp2612.xlsx"
         item = NewsItem("boj_rss", "Official statistics", "", START.timestamp(), source, is_official=True)

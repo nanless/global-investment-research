@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "event_id": "cn_hk_ftse_china_q4_effective_20261221",
+  "source_url": "https://www.lseg.com/en/media-centre/press-releases/ftse-russell/2026/ftse-china-index-series-quarterly-review-q4-2026",
+  "source_sha256": "d87c0aa1f471187bd4dcc37b774ae186dc11b1fbca6e30f42222b8396bf18614",
+  "source_bytes": 84538,
+  "published_on": "2026-12-02",
+  "captured_at": "2026-12-03T21:01:04.247058+08:00",
+  "implementation_after_session": "2026-12-18",
+  "effective_session": "2026-12-21",
+  "source_benchmarks": [
+    {"id": "ftse_china_a50", "name_zh": "富时中国 A50", "listing_market": "a-share", "additions": 8, "deletions": 8},
+    {"id": "ftse_china_50", "name_zh": "富时中国 50", "listing_market": "hk-stock", "additions": 2, "deletions": 2}
+  ],
+  "verified_a_share_changes": {
+    "600919": "addition",
+    "002714": "addition",
+    "300760": "addition",
+    "600309": "addition",
+    "603986": "deletion",
+    "688008": "deletion",
+    "300274": "deletion"
+  }
+}

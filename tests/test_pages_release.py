@@ -16,6 +16,30 @@ from scripts import lint_site, pages_release
 
 
 class PagesResourceTests(unittest.TestCase):
+    def test_unrecognized_output_is_rejected_before_any_stamp(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp)
+            homepage = b"<head></head>"
+            for name in pages_release.RELEASE_FILES:
+                path = site / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(homepage if name == "index.html" else b"fixture")
+            marker = site / ".nojekyll"
+            marker.touch()
+            extra = site / "assets" / "draft.json"
+            extra.write_text("{}")
+            with self.assertRaisesRegex(ValueError, "assets/draft.json"):
+                pages_release.write_release(site, "a" * 40, "2026-12-03_1800")
+            self.assertEqual((site / "index.html").read_bytes(), homepage)
+            self.assertFalse((site / pages_release.MANIFEST_PATH).exists())
+            extra.unlink()
+            extra.symlink_to(site / "index.html")
+            with self.assertRaisesRegex(ValueError, "assets/draft.json"):
+                pages_release.validate_output_tree(site)
+            extra.unlink()
+            pages_release.validate_output_tree(site)
+            pages_release.write_release(site, "a" * 40, "2026-12-03_1800")
+
     def test_nested_resources_match_transport_limits_and_manifest_anchor(self):
         with tempfile.TemporaryDirectory() as tmp:
             site = Path(tmp)

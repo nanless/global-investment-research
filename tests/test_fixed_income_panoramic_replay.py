@@ -69,6 +69,14 @@ class FixedIncomePanoramicReplayTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, replay.CSI_MODEL_COMMIT):
                 replay.replay(archive, self.captured.isoformat())
 
+    def test_shard_capture_requests_the_model_before_treasury_release_gating(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "archive"
+            shutil.copytree(self.archive, archive)
+            (archive / replay.VERSIONS).rename(archive / replay.SHARD_VERSIONS)
+            with self.assertRaisesRegex(ValueError, replay.SHARD_MODEL_COMMIT):
+                replay.replay(archive, self.captured.isoformat())
+
     def test_published_shard_and_both_manifests_are_in_the_model_closure(self):
         selected = replay.replay(self.archive, self.captured.isoformat())["kline_input_evidence"]
         files = self.receipt["sources"]

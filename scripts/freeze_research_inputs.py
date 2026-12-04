@@ -166,6 +166,8 @@ MODEL_FILES = {
     "deep_dossiers": STATE / "deep_dossiers.json", "etf_onshore_klines": STATE / "klines/etfs_onshore.json",
     "etf_crossborder_klines": STATE / "klines/etfs_crossborder.json", "stocks_a_klines": STATE / "klines/stocks_a.json",
     "equity_financial_releases": FINANCIAL_RELEASES,
+    "ashare_index_rebalance": STATE / "a_share_index_rebalance.json",
+    "equity_valuation_method": STATE / "equity_valuation_method.json",
 }
 MODEL_REQUIRED = ("market_state", "gold_snapshot", "core_klines", "policy_calendar", "a_share_industries", "etf_universe")
 MODEL_VERSIONS = FOLDER / "model_versions"

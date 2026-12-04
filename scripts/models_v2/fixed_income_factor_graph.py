@@ -46,7 +46,7 @@ else:  # pragma: no cover - script-dir top-level import
 from .commodity_state_engine import reconciled_gold_rate_spread
 from .factor_graph import RINGS, saturate_intensity
 from .non_equity_calendar import snapshot_observation_day, upcoming_events
-from .non_equity_macro_evidence import dated_macro_anchors
+from .non_equity_macro_evidence import dated_macro_anchors, treasury_snapshot_observation
 from .non_equity_v2 import fit_ou_credit_spread
 
 
@@ -524,7 +524,8 @@ def extract_fixed_income_signals(
     market_state = _load_json_safe(root / "equity" / "state" / "market_state.json")
     cutoff_cst = market_state.get("as_of_cst")
     cutoff = _timestamp(cutoff_cst)
-    if gold_snapshot_time(gold_snap, edition=market_state.get("edition_id"), cutoff=cutoff_cst) is None:
+    gold_time = gold_snapshot_time(gold_snap, edition=market_state.get("edition_id"), cutoff=cutoff_cst)
+    if gold_time is None:
         gold_snap = {}
     mac = _load_json_safe(root / "equity" / "state" / "multi_asset_channels.json")
     pol_cal = _load_json_safe(root / "equity" / "state" / "policy_calendar.json")
@@ -580,23 +581,12 @@ def extract_fixed_income_signals(
     anchor_sources = {}
 
     def us_anchor(series, field, default):
-        is_real = series == "tips_10Y"
-        day_key = "dfii10_treasury_date" if is_real else "us_nominal_treasury_observation_date"
-        source_key = "dfii10_treasury_source" if is_real else "us_nominal_treasury_source"
-        curve_path = "daily_treasury_real_yield_curve" if is_real else "daily_treasury_yield_curve"
-        expected_source = f"https://home.treasury.gov/api/rates/{curve_path}/current.json"
-        day = snapshot_observation_day(gold_snap, day_key, as_of_date)
         values = rate_series.get(series) or {}
-        archive_day = max(values, default=None)
-        snapshot = _safe_float(gold_snap.get(field))
-        if (snapshot is not None and day and cutoff and gold_snap.get(source_key) == expected_source
-                and (archive_day is None or day.isoformat() >= archive_day)
-                and ner.is_available(day.isoformat(), cutoff, ner.NY, time(15, 30))):
-            source_text = {"observed_on": day.isoformat(), "url": expected_source, "yield_pct": snapshot,
-                           "basis": "edition_snapshot_reference"}
+        source_text = treasury_snapshot_observation(gold_snap, field, gold_time, archive_day=max(values, default=None))
+        if source_text is not None:
             anchor_sources[series] = {"basis": "snapshot_anchor", "field": f"黄金状态 {field}",
                                       "snapshot_observation": source_text}
-            return float(snapshot)
+            return source_text["yield_pct"]
         archive = _latest_val(values)
         if archive is not None:
             anchor_sources[series] = {"basis": "archive"}
@@ -879,7 +869,7 @@ def extract_fixed_income_signals(
             "vol_intensity": eff_vol,
         })
 
-    for ev in upcoming_events(pol_cal, cutoff_cst or as_of_date.isoformat(), horizon_days=21):
+    for ev in upcoming_events(pol_cal, cutoff_cst or as_of_date.isoformat(), horizon_days=21, evidence_root=root):
         title = str(ev.get("title") or "")
         region = str(ev.get("region") or "")
         tier = str(ev.get("impact_tier") or "P1")

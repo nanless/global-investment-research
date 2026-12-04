@@ -21,6 +21,8 @@ CST = ZoneInfo("Asia/Shanghai")
 MARKET_NAMES = {"gold": "黄金", "a-share": "A 股", "hk-stock": "港股", "us-stock": "美股", "non-equity": "跨市场与投资渠道"}
 MARKET_UPDATE = re.compile(r'<meta name="gir-market-update" content="([^"]+)"\s*/?>')
 DESCRIPTION = re.compile(r'<meta name="description" content="([^"]+)"\s*/?>')
+AFTERNOON_REVIEW = re.compile(r"(\d{4}-\d{2}-\d{2})-afternoon-(gold|a-share|hk-stock|us-stock|non-equity)\.html")
+REVIEWED_MARKET_UPDATES_FROM = datetime(2026, 12, 4, 12, tzinfo=CST)
 FLAGSHIP_REVIEW = {
     "a-share": "政策表述、正式生效、公司资本支出和现金流分别核对。大盘与行业按成分和权重，公司估值按可比较的经营与资本结构更新。盘后公告的价格反应从下一场常规交易检查。",
     "hk-stock": "区分港股现金收盘、夜盘和境外挂牌。创新药等公司分查研究进展、审批、各地权益和回款。宽基或行业的价格与公司反应按同一会话比较。",
@@ -58,11 +60,33 @@ def _market_update(text):
     return market, instant.astimezone(CST), unescape(description[1])
 
 
+def _reviewed_report(root, path):
+    content = path.read_bytes()
+    text = content.decode("utf-8")
+    match = AFTERNOON_REVIEW.fullmatch(path.name)
+    update = _market_update(text)
+    if match or (update and update[1] >= REVIEWED_MARKET_UPDATES_FROM):
+        if not update:
+            raise ValueError(f"下午研究缺少市场和实收日期 {path.name}")
+        market, instant, _ = update
+        day = instant.date().isoformat()
+        if match and match.groups() != (day, market):
+            raise ValueError(f"下午研究的市场和日期与地址不符 {path.name}")
+        review = root / "research" / "report_reviews" / f"{day}.json"
+        if not review.is_file():
+            raise ValueError(f"下午研究缺少独立复核凭证 {path.name}")
+        record = json.loads(review.read_bytes())
+        if (instant.isoformat() != record.get("research_cutoff")
+                or sha256(content).hexdigest() != record.get("reviewed_pages", {}).get(path.name)):
+            raise ValueError(f"下午研究的市场、时点或正文与复核凭证不符 {path.name}")
+    return text
+
+
 def latest_market_updates(root, cutoffs, *, now=None):
     now = datetime.now(CST) if now is None else now
     updates = {}
     for page in sorted((root / "research").glob("*.html")):
-        text = page.read_text(encoding="utf-8")
+        text = _reviewed_report(root, page)
         record = _market_update(text)
         if record is None:
             continue
@@ -142,8 +166,7 @@ def publish(root: Path, site: Path) -> tuple[str, int]:
     folder.mkdir(exist_ok=True)
     notes = []
     for source in sorted((root / "research").glob("*.html"), reverse=True):
-        content = source.read_bytes()
-        text = content.decode("utf-8")
+        text = _reviewed_report(root, source)
         match = re.search(r"<title>(.*?)</title>", text, re.I | re.S)
         if not match or not re.match(r"^\d{4}-\d{2}-\d{2}-", source.name):
             raise ValueError(f"专项研究缺少日期或标题 {source.name}")

@@ -20,7 +20,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timezone
 import json
 from math import isfinite
 from pathlib import Path
@@ -30,13 +30,17 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 if __package__:
     from . import equity_challenger_trials as trials, stock_news_supplement as supplements
+    from . import stock_news_trial
     from .gir_core.news_materials import primary_source_digest
     from .gir_core.events import event_record_error, policy_news, source_document_url
+    from .providers import us_cash_calendar
     from .state_transaction import state_read_lock
 else:
     import equity_challenger_trials as trials, stock_news_supplement as supplements
+    import stock_news_trial
     from gir_core.news_materials import primary_source_digest
     from gir_core.events import event_record_error, policy_news, source_document_url
+    from providers import us_cash_calendar
     from state_transaction import state_read_lock
 
 
@@ -47,6 +51,10 @@ MIN_COHORTS = 20
 FAMILIES = ("stock", "equity_index", "sector", "fund", "gold", "commodity", "rates", "credit", "fx")
 LOSSES = {"direction_up": "brier", "close_price": "absolute_error_pct_of_origin",
           "return_pct": "absolute_error_percentage_points", "yield_bp": "absolute_error_basis_points"}
+FOUR_ARM_PROTOCOL = "four-arm-news-holdout-v2"
+COMPARISONS = (("fundamentals", "price", "price_and_earnings"),
+               ("news", "price_and_earnings", "news"),
+               ("surprise", "news", "news_and_surprise"))
 
 
 @dataclass(frozen=True, order=True)
@@ -78,6 +86,40 @@ class Pair:
     outcome_received: datetime | None = None
     excluded: bool = False
     uses_surprise: bool = False
+    arms: ArmForecasts | None = None
+    window: ForecastWindow | None = None
+    execution: Execution | None = None
+    execution_exclusion: str | None = None
+    legacy_arms: tuple[float, float, float, float] | None = None
+
+
+@dataclass(frozen=True)
+class ArmForecasts:
+    price: float
+    price_and_earnings: float
+    news: float
+    news_and_surprise: float
+    surprise_event_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ForecastWindow:
+    mode: str
+    input_received: datetime
+    deadline: datetime
+    closes: tuple[datetime, ...]
+    calendar_rules: tuple = ()
+
+
+@dataclass(frozen=True)
+class Execution:
+    entry_at: datetime
+    exit_at: datetime
+    received_at: datetime
+    entry_price: float
+    exit_price: float
+    entry_cost_bps: float
+    exit_cost_bps: float
 
 
 def _finite(value):
@@ -103,8 +145,10 @@ def _event_evidence(pair, material_reader):
                       if e["instrument_id"] == pair.instrument and e["horizon_sessions"] == pair.target.horizon_sessions}
         eligible = policy_news({"event_records": [event]}, pair.issued.isoformat(), purpose="direction",
                                material_reader=material_reader)
+        needs_surprise = (event["event_id"] in pair.arms.surprise_event_ids if pair.arms is not None
+                          else pair.uses_surprise and event.get("expectation"))
         if (directions not in ({"up"}, {"down"}) or not eligible
-                or (pair.uses_surprise and event.get("expectation") and eligible[0].get("surprise") is None)):
+                or (needs_surprise and eligible[0].get("surprise") is None)):
             verified = False
     if pair.uses_surprise and not any(e.get("expectation") for e in pair.events):
         verified = False
@@ -147,6 +191,208 @@ def _validate(pair):
         raise ValueError("Invalid binary probability or target")
     if t.target == "close_price" and (not _finite(pair.origin_value) or pair.origin_value == 0):
         raise ValueError("A price target requires a nonzero registered origin price")
+    if pair.arms is not None:
+        _validate_arms(pair)
+
+
+def official_us_cash_window(pair):
+    # New adapters must register their own official session calendar before accepting other venues.
+    if (pair.target.asset_family not in {"stock", "equity_index", "sector", "fund"}
+            or pair.target.market != "us-stock" or pair.target.session_timezone != "America/New_York"
+            or pair.target.horizon_sessions > 252):
+        raise ValueError("This producer adapter supports U.S. cash-market horizons only")
+    local = us_cash_calendar.NEW_YORK
+    start, finish = (x.astimezone(local).date() for x in (pair.origin_close, pair.target_close))
+    if not 0 < (finish - start).days <= 400:
+        raise ValueError("Invalid cash session period")
+    sessions, notices = us_cash_calendar.completed_sessions(start.isoformat(), finish.isoformat(),
+                                                            pair.target_close.isoformat())
+    if (not sessions or sessions[0] != start.isoformat() or sessions[-1] != finish.isoformat()
+            or len(sessions) != pair.target.horizon_sessions + 1
+            or any(n["published_date"] >= pair.issued.astimezone(local).date().isoformat() for n in notices)):
+        raise ValueError("Declared horizon does not match the available exchange calendar")
+    if pair.issued >= trials.equity_trial_clock.strict_us_deadline(sessions[1]):
+        raise ValueError("Registration must precede the first target session's overnight trading window")
+    dates = tuple(date.fromisoformat(day) for day in sessions)
+    closes = tuple(datetime.combine(day, time(13 if day.isoformat() in us_cash_calendar.HALF_DAYS[day.year] else 16),
+                                    local) for day in dates)
+    if pair.origin_close != closes[0] or pair.target_close != closes[-1]:
+        raise ValueError("Origin or target is not the registered exchange close")
+    return closes, trials.equity_trial_clock.strict_us_deadline(sessions[1])
+
+
+def _validate_arms(pair):
+    arms = pair.arms
+    if not all(_finite(getattr(arms, arm)) for arm in stock_news_trial.ARMS):
+        raise ValueError("Four-arm forecast scores must be finite")
+    if pair.target.target == "direction_up" and not all(0 <= getattr(arms, arm) <= 1 for arm in stock_news_trial.ARMS):
+        raise ValueError("Four-arm probabilities must be between zero and one")
+    ids = {event["event_id"] for event in pair.events}
+    if (pair.baseline != arms.price_and_earnings or pair.with_news != arms.news_and_surprise
+            or not isinstance(arms.surprise_event_ids, tuple)
+            or any(not isinstance(key, str) or not key for key in arms.surprise_event_ids)
+            or len(arms.surprise_event_ids) != len(set(arms.surprise_event_ids))
+            or not set(arms.surprise_event_ids) <= ids
+            or pair.uses_surprise != bool(arms.surprise_event_ids)
+            or (not ids and arms.news != arms.price_and_earnings)
+            or (not arms.surprise_event_ids and arms.news_and_surprise != arms.news)):
+        raise ValueError("Four-arm scores and explicit component adoption differ")
+    window = pair.window
+    if (not window or window.mode not in {"strict_before_overnight", "before_regular_cash_session", "official_us_cash"}
+            or pair.target.market not in trials.old.ZONES
+            or pair.target.session_timezone != trials.old.ZONES[pair.target.market]):
+        raise ValueError("A four-arm forecast requires a clock-verified session window")
+    times = (window.input_received, window.deadline, *window.closes)
+    if (any(not isinstance(t, datetime) or t.utcoffset() is None for t in times)
+            or len(window.closes) != pair.target.horizon_sessions + 1
+            or window.closes[0] != pair.origin_close or window.closes[-1] != pair.target_close
+            or not all(a < b for a, b in zip(window.closes, window.closes[1:]))
+            or not pair.origin_close <= window.input_received <= pair.issued < window.deadline < window.closes[1]):
+        raise ValueError("Four-arm issue time, evidence or maturity disagrees with the frozen sessions")
+    if window.mode == "official_us_cash":
+        expected, deadline = official_us_cash_window(pair)
+    else:
+        market = pair.target.market
+        origin = pair.origin_close.astimezone(ZoneInfo(pair.target.session_timezone)).date().isoformat()
+        dates = trials.planned_sessions(market, origin, pair.target.horizon_sessions, window.calendar_rules)
+        expected = tuple(trials.planned_close(market, day, window.calendar_rules) for day in dates)
+        clock_version = (trials.equity_trial_clock.STRICT_US_CLOCK_VERSION if window.mode == "strict_before_overnight"
+                         else trials.CLOCK_VERSION)
+        deadline = trials.deadline(market, origin, window.calendar_rules, clock_version)
+    if window.closes != expected or window.deadline != deadline:
+        raise ValueError("Four-arm maturity must follow the registered market calendar")
+    if pair.execution and pair.execution_exclusion:
+        raise ValueError("Settled execution and an execution exclusion cannot coexist")
+    execution = pair.execution
+    if execution:
+        if (pair.target.target != "direction_up" or pair.outcome is None or pair.excluded
+                or any(t.utcoffset() is None for t in (execution.entry_at, execution.exit_at, execution.received_at))
+                or not pair.issued < execution.entry_at < execution.exit_at == pair.target_close
+                <= execution.received_at <= pair.outcome_received
+                or not all(_finite(x) and x > 0 for x in (execution.entry_price, execution.exit_price))
+                or not all(_finite(x) and 0 <= x < 10000 for x in (execution.entry_cost_bps, execution.exit_cost_bps))):
+            raise ValueError("Four-arm net execution requires matched dated prices and explicit costs")
+
+
+def _verified_arms(pair, reader):
+    for event in pair.events:
+        for clock in (pair.window.input_received, pair.issued):
+            result = policy_news({"event_records": [event]}, clock.isoformat(), purpose="direction", material_reader=reader)
+            effects = stock_news_trial.verified_effects(event, result[0], reader) if result else []
+            matched = [x for x in effects if x["instrument_id"] == pair.instrument
+                       and x["horizon_sessions"] == pair.target.horizon_sessions]
+            if not matched or (event["event_id"] in pair.arms.surprise_event_ids and not matched[0]["surprise"]):
+                return False
+    return True
+
+
+def _economic_scope(pair):
+    t = pair.target
+    return t.asset_family, t.market, t.target, t.unit, t.basis, t.horizon_sessions, t.session_timezone
+
+
+def execution_result(pair, known_at):
+    if pair.arms is None:
+        return {"status": "legacy_reference"}
+    if pair.target.target != "direction_up":
+        return {"status": "not_applicable", "reason": "not_a_registered_long_cash_strategy"}
+    if pair.outcome_received is None or pair.outcome_received > known_at:
+        return {"status": "pending", "reason": "terminal_observation_pending"}
+    if pair.execution_exclusion or pair.excluded:
+        return {"status": "excluded", "reason": pair.execution_exclusion or "terminal_observation_excluded"}
+    if pair.execution is None:
+        return {"status": "pending", "reason": "executable_prices_and_costs_unverified"}
+    if pair.execution.received_at > known_at:
+        return {"status": "pending", "reason": "execution_receipt_not_yet_visible"}
+    entry, exit = pair.execution.entry_price, pair.execution.exit_price
+    buy = 1 + pair.execution.entry_cost_bps / 10000
+    sell = 1 - pair.execution.exit_cost_bps / 10000
+    net = exit / entry * sell / buy - 1
+    limit = stock_news_trial.PROTOCOL["participation_probability"]
+    return {"status": "scored",
+            "net_returns": {arm: net if getattr(pair.arms, arm) >= limit else 0.0 for arm in stock_news_trial.ARMS}}
+
+
+def _four_arm_report(groups, known_at, start, end):
+    development_end = {}
+    training_events = set()
+    windows = defaultdict(list)
+    for rows in groups.values():
+        for pair, keys, verified, session in rows:
+            if pair.issued < start:
+                scope = _economic_scope(pair)
+                development_end[scope] = max(pair.target_close, development_end.get(scope, pair.target_close))
+                training_events.update(keys)
+            if pair.arms is not None:
+                windows[pair.target, pair.window.mode].append((pair, keys, verified, session))
+
+    strata = []
+    for (target, mode), rows in sorted(windows.items()):
+        counts = Counter(registered=len(rows))
+        calendar = defaultdict(list)
+        for pair, keys, verified, session in rows:
+            if pair.issued < start:
+                counts["development"] += 1
+            elif pair.origin_close < start or pair.target_close >= end:
+                counts["outside_complete_holdout"] += 1
+            else:
+                maturity = pair.target_close.astimezone(ZoneInfo(target.session_timezone)).date()
+                calendar[session, maturity].append((pair, keys, verified))
+        event_ids, losses, net = set(), [], []
+        last_close = None
+        for _, cohort in sorted(calendar.items()):
+            first = min(p.origin_close for p, _, _ in cohort)
+            keys = set().union(*(k for _, k, _ in cohort))
+            if keys & (event_ids | training_events):
+                counts["reused_events"] += 1
+            elif any(p.origin_close < development_end.get(_economic_scope(p), start) for p, _, _ in cohort):
+                counts["development_overlap"] += 1
+            elif last_close is not None and first < last_close:
+                counts["holdout_overlap"] += 1
+            else:
+                last_close = max(p.target_close for p, _, _ in cohort)
+                event_ids.update(keys)
+                counts["selected_target_windows"] += 1
+                counts["selected_rows"] += len(cohort)
+                if any(not ok for _, _, ok in cohort):
+                    counts["unverified_event_windows"] += 1
+                    continue
+                if any(p.outcome_received is None or p.outcome_received > known_at for p, _, _ in cohort):
+                    counts["pending_target_windows"] += 1
+                    continue
+                if any(p.excluded for p, _, _ in cohort):
+                    counts["excluded_target_windows"] += 1
+                    continue
+                counts["scored_target_windows"] += 1
+                counts["scored_event_windows"] += bool(keys)
+                counts["scored_surprise_windows"] += any(p.uses_surprise for p, _, _ in cohort)
+                losses.append({arm: fmean(_loss(p, getattr(p.arms, arm)) for p, _, _ in cohort)
+                               for arm in stock_news_trial.ARMS})
+                execution = [execution_result(p, known_at) for p, _, _ in cohort]
+                for result in execution:
+                    counts["execution_" + result["status"] + "_rows"] += 1
+                if all(r["status"] == "scored" for r in execution):
+                    counts["scored_execution_windows"] += 1
+                    net.append({arm: fmean(r["net_returns"][arm] for r in execution)
+                                for arm in stock_news_trial.ARMS})
+        complete = known_at >= end and not any(counts[k] for k in (
+            "pending_target_windows", "excluded_target_windows", "unverified_event_windows"))
+        deltas = {}
+        for label, left, right in COMPARISONS:
+            diffs = [row[left] - row[right] for row in losses]
+            effective = counts[{"fundamentals": "scored_target_windows", "news": "scored_event_windows",
+                                "surprise": "scored_surprise_windows"}[label]]
+            deltas[label] = {"loss_reduction": fmean(diffs) if diffs and effective else None,
+                             "participating_windows": effective,
+                             "descriptive_95pct_interval": _interval(diffs) if complete and effective >= MIN_COHORTS else None}
+        strata.append({"target": vars(target), "window": mode, "counts": dict(counts), "comparisons": deltas,
+                       "mean_loss": {arm: fmean(row[arm] for row in losses) if losses else None
+                                     for arm in stock_news_trial.ARMS},
+                       "mean_net_return": {arm: fmean(row[arm] for row in net) if net else None
+                                           for arm in stock_news_trial.ARMS}})
+    return {"protocol": FOUR_ARM_PROTOCOL, "strata": strata,
+            "registered_rows": sum(s["counts"]["registered"] for s in strata),
+            "verified_event_windows": sum(s["counts"].get("scored_event_windows", 0) for s in strata)}
 
 
 def _loss(pair, forecast):
@@ -188,6 +434,8 @@ def evaluate(pairs, *, known_at, start=START, end=END, material_reader=None):
             continue
         _validate(pair)
         keys, verified = _event_evidence(pair, material_reader)
+        if pair.arms is not None:
+            verified = verified and _verified_arms(pair, material_reader)
         session = pair.origin_close.astimezone(ZoneInfo(pair.target.session_timezone)).date()
         identity = (pair.target, pair.instrument, session)
         if identity in identities:
@@ -280,7 +528,8 @@ def evaluate(pairs, *, known_at, start=START, end=END, material_reader=None):
             "interval_scope": "per_stratum_descriptive", "strata": result,
             "registered_rows": sum(group["counts"]["registered_rows"] for group in result),
             "verified_event_rows": sum(group["counts"]["verified_event_rows"] for group in result),
-            "families_without_paired_registrations": sorted(set(FAMILIES) - present)}
+            "families_without_paired_registrations": sorted(set(FAMILIES) - present),
+            "four_arm": _four_arm_report(groups, known_at, start, end)}
 
 
 def stock_archive_pairs(root):
@@ -332,11 +581,30 @@ def stock_archive_pairs(root):
                 target = Target("stock", market, horizon, "direction_up", "probability", row["basis"],
                                 batch["method_version"], experiment["protocol"]["version"],
                                 trials.quote_sessions.CASH_QUOTE_SESSIONS[market][0])
+                forecasts = tuple(arms[k] for k in stock_news_trial.ARMS)
+                modern = stock_news_trial.uses_four_arms(experiment["protocol"])
+                full = None
+                window = None
+                if modern and digest not in attached and batch.get("evidence_version") == trials.EVIDENCE_VERSION:
+                    full = ArmForecasts(*forecasts, surprise_event_ids=tuple(arms["surprise_event_ids"]))
+                    mode = ("strict_before_overnight" if batch.get("clock_version") ==
+                            trials.equity_trial_clock.STRICT_US_CLOCK_VERSION else "before_regular_cash_session")
+                    sessions = batch["target_sessions"][:horizon]
+                    window = ForecastWindow(
+                        mode, max(trials.old.stamp(batch["model_received_at"]), trials.old.stamp(experiment["cutoff"])),
+                        trials.old.stamp(batch["latest_issue"]),
+                        (origin_close, *(trials.planned_close(market, day, rules) for day in sessions)),
+                        tuple(rules),
+                    )
                 pairs.append(Pair(target, row["key"], origin_close, issued, close, arms["price_and_earnings"],
                                   arms["news_and_surprise"], tuple(events[k] for k in arms["event_ids"]),
                                   outcome=outcome.get("outcome"), outcome_received=received,
-                                  uses_surprise=arms["news"] != arms["news_and_surprise"],
-                                  excluded=bool(outcome) and outcome["status"] != "已结算"))
+                                  uses_surprise=bool(arms["surprise_event_ids"]) if modern
+                                  else arms["news"] != arms["news_and_surprise"],
+                                  excluded=bool(outcome) and outcome["status"] != "已结算",
+                                  arms=full, window=window, legacy_arms=forecasts if full is None else None,
+                                  execution_exclusion="no_complete_holding_session_after_entry"
+                                  if full is not None and horizon == 1 else None))
         return pairs
 
 

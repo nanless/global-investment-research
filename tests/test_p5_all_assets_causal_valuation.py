@@ -80,7 +80,9 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         self.assertTrue(stk_map["NEM"]["gold_locked"])
         self.assertFalse(stk_map["NEM"]["new_buy_allowed"])
         self.assertTrue(stk_map["FCX"]["gold_locked"])
-        self.assertTrue(stk_map["MU"]["peak_cycle_guard"])
+        self.assertFalse(stk_map["MU"]["peak_cycle_guard"])
+        self.assertIsNone(stk_map["MU"]["adjusted_mispricing_pct"])
+        self.assertEqual(stk_map["MU"]["cycle_valuation_scenario"]["forward_growth_evidence"], "unverified")
         self.assertTrue(stk_map["COST"]["pseudo_defensive_guard"])
         self.assertEqual(stk_map["EQIX"]["pe_basis"], "reit_affo_only")
         self.assertGreater(stk_map["CVX"]["adjusted_mispricing_pct"], 0.0)
@@ -270,7 +272,8 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         }
         signals, _ = global_satellite_factors._classify_satellite_news_or_event(positive, day, is_scheduled_event=False)
         european, = [signal for signal in signals if signal["node_id"] == "EU_ECB_BOE_RATE_PATH"]
-        self.assertFalse(european["vol_only"])
+        # The asserted surprise and digest string still lack the verified primary and expectation packets.
+        self.assertTrue(european["vol_only"])
         self.assertGreater(european["intensity"], 0)
 
         shipping = {
@@ -346,7 +349,7 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
                 quote.pop("currency", None)
             else:
                 quote["currency"] = unit
-            row = next(e for e in commodity_valuation._evaluate_17_etfs(state, {}) if e["code"] == "161226")
+            row = next(e for e in commodity_valuation._evaluate_17_etfs(REPO_ROOT, state, {}) if e["code"] == "161226")
             self.assertEqual(row["currency"], "CNY")
             self.assertIsNone(row["nav"])
             self.assertIsNone(row["premium_pct"])

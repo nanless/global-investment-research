@@ -4,7 +4,8 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from scripts.gir_core.events import cutoff_time, document_visible, policy_news, scheduled_events
+from scripts.gir_core.events import (cutoff_time, document_visible, event_record_error, event_source_valid, policy_news,
+                                    scheduled_events, source_document_url)
 from scripts.models_v2.hk_state_engine import _classify_hk_news_and_events
 from scripts.models_v2.news_liquidity_engine import classify_single_news_item
 from scripts.models_v2.us_news_liquidity_engine import classify_us_news_item
@@ -186,6 +187,22 @@ class EventEvidenceTest(unittest.TestCase):
         self.assertTrue(_published_policy_brief(record))
         self.assertEqual(record["source_url"], event()["source_url"])
 
+    def test_rbi_authority_uses_direct_release_identity_not_the_site_or_list(self):
+        source = "https://rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid=64116"
+        alias = "https://www.rbi.org.in/SCRIPTS/FS_PressRelease.aspx?fn=6&prid=64116"
+        pdf = "https://rbidocs.rbi.org.in/rdocs/PressRelease/PDFs/PR163843FDA98975D54FE597ED30D1060FD5BF.PDF"
+        self.assertEqual(source_document_url(alias), source)
+        for url in (source, alias, pdf):
+            self.assertIsNone(event_record_error(event(source_url=url)))
+        for url in (source.replace("rbi.org.in", "news.rbi.org.in"),
+                    source.replace("rbi.org.in", "rbi.org.in.other.net"),
+                    source.partition("?")[0], source + "&prid=64114", source + "&next=somewhere",
+                    "https://www.rbi.org.in/scripts/FS_PressRelease.aspx?fn=6",
+                    "https://rbidocs.rbi.org.in/rdocs/Publications/example.pdf"):
+            with self.subTest(url=url):
+                self.assertFalse(event_source_valid(url, "authority"))
+                self.assertIsNotNone(event_record_error(event(source_url=url)))
+
     def test_repeated_headlines_do_not_multiply_legacy_news(self):
         row = {"headline": "油运受阻", "date_cst": DAY.isoformat()}
         calendar = {"as_of_cst": EVENING, "policy_briefs": [row, row]}
@@ -215,7 +232,7 @@ class EventEvidenceTest(unittest.TestCase):
             ("监管机构暂停游戏版号审批，相关游戏暂缓上线", "HK_CN_GAMING_LICENSE_ADSPEND", None),
             ("监管机构决定不予批准本轮游戏版号", "HK_CN_GAMING_LICENSE_ADSPEND", None),
             ("本轮游戏版号尚未获批", "HK_CN_GAMING_LICENSE_ADSPEND", None),
-            ("公司确认已执行回购注销", "HK_BUYBACK_CANCELLATION_WAVE", 0.45),
+            ("公司确认已执行回购注销", "HK_BUYBACK_CANCELLATION_WAVE", None),
             ("公司否认已执行回购注销", "HK_BUYBACK_CANCELLATION_WAVE", None),
         ]
         for title, node, wanted in cases:

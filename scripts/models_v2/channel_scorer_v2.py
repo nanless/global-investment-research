@@ -21,7 +21,7 @@ import re
 from typing import Any
 
 if __package__ and "." in __package__:
-    from .. import fund_execution_status, non_equity_products
+    from .. import non_equity_products
     from ..gir_core.observations import _timestamp
     from ..providers.eia_fallback import load_commodity_archive
     from ..gir_core.private_channels import (
@@ -29,7 +29,6 @@ if __package__ and "." in __package__:
     )
     from ..gir_core.taxonomy import CHANNEL_IDS, CHANNEL_ROLE_TIERS, ROLE_TIER_SPECS
 else:  # pragma: no cover - script-dir top-level import
-    import fund_execution_status
     import non_equity_products
     from gir_core.observations import _timestamp
     from providers.eia_fallback import load_commodity_archive
@@ -40,7 +39,7 @@ else:  # pragma: no cover - script-dir top-level import
 
 from .commodity_state_engine import commodity_etf_quote
 from .deposit_insurance import CONTRACT_FIELDS, MANDATE_FIELDS, compare_deposit_accounts
-from .etf_inventory_helper import load_enriched_etf_inventory, validated_premium_observation
+from .etf_inventory_helper import fund_execution_evidence, load_enriched_etf_inventory, validated_premium_observation
 from .fixed_income_factor_graph import FIXED_INCOME_NODES, _safe_float
 from .fixed_income_valuation import evaluate_fixed_income_panoramic
 from .non_equity_v2 import (
@@ -443,22 +442,8 @@ def evaluate_all_12_channels(
         return observation["premium_pct"] if observation is not None else None
 
     def _execution_views(codes: tuple[str, ...]) -> dict[str, dict[str, Any]]:
-        views = {}
-        for code in codes:
-            if cutoff:
-                try:
-                    views[code] = fund_execution_status.resolve(
-                        root, code, cutoff, venue="szse" if code.startswith("1") else "sse",
-                        session_day=as_of_date.isoformat(),
-                    )
-                    continue
-                except (OSError, KeyError, TypeError, ValueError):
-                    pass
-            views[code] = {
-                "secondary_trading": {"status": "unknown", "open_verified": False},
-                "primary_creation_redemption": {"status": "unknown"},
-            }
-        return views
+        return {code: fund_execution_evidence(root, code, (catalogue.get(code) or {}).get("channel"), cutoff)
+                for code in codes}
 
     channels_out: dict[str, dict[str, Any]] = {}
 
@@ -830,22 +815,11 @@ def evaluate_all_12_channels(
     prem_513300 = _etf_prem("513300")
     prem_513800 = _etf_prem("513800")
     prem_159561 = _etf_prem("159561")
-    qdii_execution = _execution_views(("513800", "159561", "159509", "513300"))
+    qdii_execution = _execution_views(tuple(code for code, item in catalogue.items() if item.get("channel") == "境内QDII"))
 
-    # Conservative fail-closed handling when US QDII NAV is missing or premium > 2%
     us_qdii_prems = [p for p in (prem_159509, prem_513300) if p is not None]
     us_qdii_unverified = (prem_159509 is None) or (prem_513300 is None)
-    max_us_qdii_prem = max(us_qdii_prems) if us_qdii_prems else None
-    if max_us_qdii_prem is None:
-        on_exch_us_score = 30.0  # Fail-closed when NAV unavailable
-    else:
-        on_exch_us_score = _clamp(55.0 - 4.0 * max(0.0, max_us_qdii_prem - 2.0) - (25.0 if max_us_qdii_prem > 5.0 else 0.0))
 
-    otc_non_us_score = _clamp(
-        64.0
-        + (4.0 if (prem_513800 is not None and prem_513800 < 0.0) else 0.0)
-        + 0.30 * ch_deltas["qdii_mrf"]
-    )
     qdii_recs: list[dict[str, Any]] = []
     qdii_blocked: list[dict[str, Any]] = []
     for code, name, prem in (
@@ -872,7 +846,7 @@ def evaluate_all_12_channels(
                 "lamp": "red",
                 "blocked_reason": f"按原始精度计算的场内溢价 {prem:+.4f}% 超过本项目 2% 上限。",
             })
-        elif prem < -2.0 or qdii_execution[code]["secondary_trading"]["open_verified"] is not True:
+        elif prem < -2.0 or qdii_execution.get(code, {}).get("secondary_trading", {}).get("open_verified") is not True:
             qdii_blocked.append({"code": code, "name": name, "premium_pct": prem, "status": "review_trading",
                                  "lamp": "amber", "blocked_reason": "交易状态或大幅贴水原因待核。"})
         else:
@@ -884,9 +858,18 @@ def evaluate_all_12_channels(
                 "note": "场内交易与一级市场申赎分开核对。",
             })
 
+    qualified_us = any(item["code"] in ("159509", "513300") for item in qdii_recs)
+    qualified_non_us = [item["premium_pct"] for item in qdii_recs if item["code"] in ("513800", "159561")]
+    # The existing US score is 55 within the permitted premium range. Blocked observations retain their own warnings.
+    on_exch_us_score = 55.0 if qualified_us else None
+    lock_us_track = not qualified_us and (not us_qdii_prems or any(prem > 2.0 for prem in us_qdii_prems))
+    exchange_scores = ([on_exch_us_score] if on_exch_us_score is not None else []) + (
+        [_clamp(64.0 - 2.0 * max(0.0, max(qualified_non_us)) + 0.30 * ch_deltas["qdii_mrf"])]
+        if qualified_non_us else []
+    )
     channels_out["qdii_mrf"] = _finalize_channel(
         "qdii_mrf",
-        score=(on_exch_us_score + otc_non_us_score) / 2.0 if qdii_recs else None,
+        score=sum(exchange_scores) / len(exchange_scores) if exchange_scores else None,
         recommended_products=qdii_recs,
         extra_blocked=qdii_blocked,
         actuarial_metrics={
@@ -907,12 +890,14 @@ def evaluate_all_12_channels(
         },
         sub_tracks={
             "on_exchange_us_qdii": {
-                "score": round(on_exch_us_score, 1),
-                "lamp": _score_to_lamp(on_exch_us_score, hard_locked=(max_us_qdii_prem is None or max_us_qdii_prem > 2.0)),
+                "score": on_exch_us_score,
+                "lamp": "red" if lock_us_track else "blue",
                 "nav_unverified": us_qdii_unverified,
             },
-            "otc_direct_and_non_us_low_prem": {"score": round(otc_non_us_score, 1), "lamp": _score_to_lamp(otc_non_us_score)},
-            "mrf_hedged_bond": {"score": None, "lamp": "amber"},
+            "on_exchange_non_us_qdii": {"score": round(exchange_scores[-1], 1) if qualified_non_us else None,
+                                         "lamp": _score_to_lamp(exchange_scores[-1]) if qualified_non_us else "amber"},
+            "otc_direct_and_non_us_low_prem": {"score": None, "lamp": "amber", "status": "retail_sales_not_verified"},
+            "mrf_hedged_bond": {"score": None, "lamp": "amber", "status": "share_class_and_retail_sales_not_verified"},
         },
         red_line_alerts=[
             "10元起普惠跨境渠道（绝非高净值专属），严守场内溢价>2.0%及待核同估值日净值标的坚决不追高纪律。",

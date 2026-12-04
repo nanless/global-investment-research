@@ -582,7 +582,18 @@ def forward(report):
         if settled:
             result = esc(settled["status"])
             if settled["status"] == "已结算":
-                result += f' · 收 {fmt(settled["observed_close"])} · 概率误差 {fmt(settled["brier"], digits=4)} / 基准 {fmt(settled["baseline_brier"], digits=4)}'
+                unit = "点" if e["kind"] != "stock" else {"a-share": "元", "hk-stock": "港元", "us-stock": "美元"}[e["market"]]
+                result += (
+                    f' · {esc(e["target_date"])} 收 {fmt(settled["observed_close"])} {unit}'
+                    f' · 概率误差 {fmt(settled["brier"], digits=4)} / 基准 {fmt(settled["baseline_brier"], digits=4)}'
+                )
+            if settled.get("settled_at"):
+                result += f'<div class="sec-sub">结算记录 · 北京时间 {stamp(settled["settled_at"])}</div>'
+            urls = settled.get("source_urls") or ()
+            if urls:
+                result += '<div>' + " · ".join(link(url, f"终值出处 {index}") for index, url in enumerate(urls, 1)) + '</div>'
+            else:
+                result += '<div class="sec-sub">终值出处待核</div>'
         items.append(
             (
                 e["market"],
@@ -595,7 +606,9 @@ def forward(report):
                         e["kind"]
                     ],
                     esc(e["target_date"]),
-                    esc(e["base_date"]) + " · " + fmt(e["base_close"]),
+                    esc(e["base_date"]) + " · " + fmt(e["base_close"])
+                    + '<div>' + " · ".join(link(url, f"起点出处 {index}") for index, url in enumerate(e["source_urls"], 1))
+                    + '</div>',
                     esc(e["signal_date"]),
                     pct(100 * e["p_up"]),
                     pct(100 * e["p_baseline"]),

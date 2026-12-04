@@ -159,6 +159,28 @@
     return "当日成交金额待核";
   }
 
+  function assetEvidenceLink(identifier, basePrefix) {
+    if (!identifier) return "";
+    const href = (basePrefix || "") + "asset-news.html?asset_id=" + encodeURIComponent(identifier) + "#asset-news-index";
+    return '<a class="btn btn-sm" href="' + escHtml(href) + '">核对该标的新闻、估值与预测 →</a>';
+  }
+
+  function fundCausalChips(model) {
+    if (!model || typeof model !== "object") return "";
+    const chips = [];
+    if (isFiniteNum(model.mispricing_pct)) {
+      const value = model.mispricing_pct;
+      chips.push("本期估值 " + (value > 0 ? "+" : "") + value.toFixed(1) + "%");
+    } else if (model.valuation_label) {
+      chips.push(model.valuation_label);
+    }
+    if (model.horizon_txt) chips.push(model.horizon_txt);
+    if (model.gold_locked) chips.push("红灯停·新仓0%");
+    return chips.length ? '<div class="val-chips">' + chips.map(function (chip) {
+      return '<span class="val-chip">' + escHtml(chip) + "</span>";
+    }).join("") + "</div>" : "";
+  }
+
   function fundAssessmentHtml(assessment) {
     if (!assessment) return "";
     const benchmark = assessment.benchmark_exposure || {};
@@ -3139,11 +3161,16 @@
           return item.field;
         }));
         const ce = st.causal_eval && typeof st.causal_eval === "object" ? st.causal_eval : null;
+        const priceBasis = ce?.evidence_assessment?.price_evidence || {};
+        const historyThrough = priceBasis.risk_history_through;
+        const riskNote = priceBasis.risk_status !== "current" && historyThrough
+          ? '<p class="sec-sub">本期风险区间待核。历史样本截至 ' + escHtml(historyThrough) + '。</p>' : "";
         const causalModalHtml = ce
           ? '<div class="modal-causal-box">' +
-            '<div class="modal-causal-head">📊 实时因果估值与 5 日共形风险区间</div>' +
+            '<div class="modal-causal-head">本期估值与风险依据</div>' +
             formatValuationChips(st) +
             (ce.drivers_txt ? '<div class="modal-causal-drv"><strong>主导因果因子：</strong>' + escHtml(ce.drivers_txt) + "</div>" : "") +
+            riskNote +
             "</div>"
           : "";
         const dossierGridHtml =
@@ -3173,7 +3200,7 @@
               "</div>"
             );
           }).join("") +
-          "</div>" + researchEvidenceHtml(d.evidence) +
+          "</div>" + researchEvidenceHtml(d.evidence) + assetEvidenceLink(dKey) +
           '<a class="btn btn-sm" href="equity-accuracy.html?stock=' + encodeURIComponent(st.code) + '#candidate-stocks">核对这只股票的估值与预测历史 →</a>';
         dossierBody.innerHTML =
           '<div class="modal-tab-bar">' +
@@ -4504,21 +4531,22 @@
               "</div>"
             );
           }).join("") +
-          "</div>" + researchEvidenceHtml(it.evidence) +
+          "</div>" + researchEvidenceHtml(it.evidence) + assetEvidenceLink(it.asset_news_id, basePrefix) +
           (it.asset_class && it.asset_class !== "equity" ?
             '<a class="btn btn-sm" href="' + escHtml(basePrefix + "non-equity-research.html?fund=" + encodeURIComponent(it.code) + "#funds") + '">查看收盘相对正式净值的偏离 →</a>' : "");
 
         const ceEtf = it.causal_eval && typeof it.causal_eval === "object" ? it.causal_eval : null;
+        const estimates = (ceEtf?.reference_cases || []).map(function (item) {
+          const figure = (item.value > 0 ? "+" : "") + item.value.toFixed(2) + "%";
+          const when = item.observation ? "报价日 " + item.observation : "报价日待核";
+          return '<li>' + escHtml(item.label + " " + figure + " · " + when) + "</li>";
+        }).join("");
         const etfCausalModalHtml = ceEtf
           ? '<div class="modal-causal-box">' +
-            '<div class="modal-causal-head">📊 实时因果估值与期限收益预期</div>' +
-            '<div class="val-chips">' +
-            (isFiniteNum(ceEtf.mispricing_pct)
-              ? '<span class="val-chip' + (ceEtf.mispricing_pct >= 2 ? " val-pos" : ceEtf.mispricing_pct <= -2 ? " val-neg" : "") + '">因果估值 ' + (ceEtf.mispricing_pct > 0 ? "+" : "") + ceEtf.mispricing_pct.toFixed(1) + "%</span>"
-              : "") +
-            (ceEtf.horizon_txt ? '<span class="val-chip">' + escHtml(ceEtf.horizon_txt) + "</span>" : "") +
-            (ceEtf.gold_locked ? '<span class="val-chip val-neg">红灯停·新仓0%</span>' : "") +
-            "</div>" +
+            '<div class="modal-causal-head">本期份额估值与预测依据</div>' +
+            fundCausalChips(ceEtf) +
+            (estimates ? '<details><summary>核对不同模型的情景</summary><p>两种结果需要各自核对口径和输入。'
+              + '本期份额估值与实际交易状态以产品证据为准。</p><ul>' + estimates + '</ul></details>' : "") +
             (ceEtf.drivers_txt ? '<div class="modal-causal-drv"><strong>主导因果因子：</strong>' + escHtml(ceEtf.drivers_txt) + "</div>" : "") +
             "</div>"
           : "";
@@ -4823,22 +4851,7 @@
     }
 
     function formatEtfCausalChips(it) {
-      const ce = it && it.causal_eval;
-      if (!ce || typeof ce !== "object") return "";
-      const chips = [];
-      if (typeof ce.mispricing_pct === "number" && isFinite(ce.mispricing_pct)) {
-        const mp = ce.mispricing_pct;
-        const sign = mp > 0 ? "+" : "";
-        const cls = mp >= 2 ? " val-pos" : (mp <= -2 ? " val-neg" : "");
-        chips.push('<span class="val-chip' + cls + '">因果估值 ' + sign + mp.toFixed(1) + "%</span>");
-      }
-      if (ce.horizon_txt) {
-        chips.push('<span class="val-chip">' + escHtml(ce.horizon_txt) + "</span>");
-      }
-      if (ce.gold_locked) {
-        chips.push('<span class="val-chip val-neg">红灯停·新仓0%</span>');
-      }
-      return chips.length ? '<div class="val-chips">' + chips.join("") + "</div>" : "";
+      return fundCausalChips(it && it.causal_eval);
     }
 
     function renderEtfs(syncHash, keepPage) {
@@ -6309,12 +6322,21 @@
       initLazyAccuracyTable(table, controls);
       continue;
     }
-    const market = controls.querySelector("select");
+    const currentAssetIndex = table.id === "asset-news-index";
+    const datedAssetIndex = table.id === "dated-equity-evidence-index";
+    const assetIndex = currentAssetIndex || datedAssetIndex;
+    const market = controls.querySelector("[data-asset-kind], select");
     const query = controls.querySelector("input");
     const status = controls.querySelector('[role="status"]');
+    const assetMarket = controls.querySelector("[data-asset-market]");
+    const assetSort = controls.querySelector("[data-asset-sort]");
     const rows = Array.from(table.tBodies[0].rows);
+    const originalRows = rows.slice();
+    const nameCollator = new Intl.Collator("zh-CN", { numeric: true });
+    const initial = new URLSearchParams(window.location.search);
+    const exactAsset = assetIndex ? initial.get("asset_id") : "";
     rows.forEach(function (row) {
-      row._q = row.textContent.toLocaleLowerCase();
+      row._q = (assetIndex ? row.dataset.assetSearch || "" : row.textContent).trim().toLocaleLowerCase();
     });
     const usePg = rows.length > 30;
     const pageSize = 25;
@@ -6332,10 +6354,18 @@
       if (resetPage) curPage = 1;
       const mktVal = market ? market.value : "";
       const keyword = query ? query.value.trim().toLocaleLowerCase() : "";
+      const selectedAsset = exactAsset && query && query.value.trim() === exactAsset ? exactAsset : "";
+      const venue = assetMarket?.value || "";
+      const matchesMarket = (row) => (!mktVal || row.dataset.market === mktVal)
+        && (!venue || (row.dataset.assetMarkets || "").split(" ").includes(venue));
+      const matchesCode = (row) => (row.dataset.assetCode || "").toLocaleLowerCase() === keyword;
+      const exactCode = !selectedAsset && !!keyword && assetIndex && rows.some((row) => matchesMarket(row) && matchesCode(row));
       const matched = [];
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
-        const ok = (!mktVal || row.dataset.market === mktVal) && (!keyword || row._q.includes(keyword));
+        const matchesQuery = selectedAsset ? row.dataset.assetId === selectedAsset
+          : exactCode ? matchesCode(row) : !keyword || row._q.includes(keyword);
+        const ok = matchesMarket(row) && matchesQuery;
         if (ok) matched.push(row);
         else row.hidden = true;
       }
@@ -6354,7 +6384,11 @@
         }
       }
       if (status) {
-        status.textContent = totalMatched ? "显示 " + totalMatched + " / " + rows.length + " 项" : "没有匹配的记录";
+        const from = usePg && !showAll ? (curPage - 1) * pageSize + 1 : 1;
+        const to = usePg && !showAll ? Math.min(totalMatched, curPage * pageSize) : totalMatched;
+        status.textContent = totalMatched
+          ? "显示第 " + from + "–" + to + " 项，共匹配 " + totalMatched + " / " + rows.length + " 项"
+          : "没有匹配的记录";
       }
       if (pgBar) {
         if (totalMatched <= pageSize) {
@@ -6388,6 +6422,9 @@
         else if (act === "next") curPage += 1;
         else if (act === "toggle") { showAll = !showAll; curPage = 1; }
         update(false);
+        const nextFocus = pgBar.querySelector('[data-fpg="' + act + '"]:not(:disabled)')
+          || pgBar.querySelector('[data-fpg]:not(:disabled)');
+        if (nextFocus) nextFocus.focus({ preventScroll: true });
       });
     }
 
@@ -6399,12 +6436,34 @@
       const requested = new URLSearchParams(window.location.search).get("fund");
       if (requested) query.value = requested;
     }
-    if (query && table.id === "asset-news-index") {
-      const requested = new URLSearchParams(window.location.search).get("asset");
-      if (requested) query.value = requested;
+    if (query && assetIndex) {
+      query.value = exactAsset || initial.get("asset") || "";
+      if (assetMarket) assetMarket.value = initial.get("market") || "";
+      if (datedAssetIndex && market) market.value = initial.get("market") || "";
+      const directory = document.getElementById("asset-source-directory");
+      if (directory) {
+        if (window.location.hash === "#" + directory.id) directory.open = true;
+        table.addEventListener("click", function (event) {
+          if (event.target.closest('a[href="#asset-source-directory"]')) directory.open = true;
+        });
+      }
     }
     let qTimer = 0;
     if (market) market.addEventListener("change", function () { update(true); });
+    if (assetMarket) assetMarket.addEventListener("change", function () { update(true); });
+    if (assetSort) {
+      assetSort.addEventListener("change", function () {
+        const by = assetSort.value;
+        const sorted = originalRows.slice();
+        if (by) {
+          const key = by === "id" ? "assetId" : "assetSearch";
+          sorted.sort((a, b) => nameCollator.compare(a.dataset[key] || "", b.dataset[key] || ""));
+        }
+        rows.splice(0, rows.length, ...sorted);
+        table.tBodies[0].append(...rows);
+        update(true);
+      });
+    }
     if (query) {
       query.addEventListener("input", function () {
         window.clearTimeout(qTimer);

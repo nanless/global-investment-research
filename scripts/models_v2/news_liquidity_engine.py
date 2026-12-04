@@ -58,6 +58,7 @@ from .factor_graph import (
     time_decay,
 )
 from .etf_inventory_helper import load_enriched_etf_inventory, validated_premium_observation
+from .ashare_index_rebalance import is_ftse_china_review, read_review, reviewed_rebalance
 
 
 def equity_news_in_scope(item: dict[str, Any], market: str) -> bool:
@@ -1724,6 +1725,9 @@ def build_active_causal_state(
             dst.setdefault(k, []).extend(arr)
 
     cutoff = as_of_str or as_of_date.isoformat()
+    ftse_record = inputs.get("ashare_index_rebalance") if historical_inputs is not None else read_review(repo)
+    ftse_review = reviewed_rebalance(ftse_record, cutoff, market_state.get("calendar_overrides"))
+    use_scoped_rebalance = historical_inputs is None or "ashare_index_rebalance" in historical_inputs["source_sha256"]
     if historical_inputs is not None:
         if "." in __package__:
             from ..freeze_research_inputs import replay_material_reader
@@ -1742,6 +1746,8 @@ def build_active_causal_state(
     briefs = [(item, True) for item in policy_news(policy_cal, cutoff)]
     briefs.extend((item, False) for item in policy_news({}, cutoff, extra_news))
     for brief, from_policy_calendar in briefs:
+        if use_scoped_rebalance and is_ftse_china_review(brief):
+            continue
         if "share_repurchase" in brief or not equity_news_in_scope(brief, "a_share"):
             # Structured facts are handled below using the editorial records only.
             continue
@@ -1756,6 +1762,8 @@ def build_active_causal_state(
         _merge_direct(etf_direct, et)
 
     for ev in upcoming_equity_events(policy_cal, cutoff, **source_checks):
+        if use_scoped_rebalance and is_ftse_china_review(ev):
+            continue
         if not equity_news_in_scope(ev, "a_share"):
             continue
         g, st, et = classify_single_news_item(ev, as_of_date, is_scheduled_event=True, from_policy_calendar=True)
@@ -1911,6 +1919,7 @@ def build_active_causal_state(
         "active_nodes": active_nodes,
         "global_event_count": len(all_global_events),
         "stock_direct_shocks": stock_direct,
+        **({"index_rebalance_review": ftse_review} if ftse_review else {}),
         "disclosure_parsed_count": len(disc_log),
         **({"buyback_disclosure_audit": {"pending": pending_buybacks, "reviewed": reviewed_buybacks}}
            if pending_buybacks or reviewed_buybacks else {}),

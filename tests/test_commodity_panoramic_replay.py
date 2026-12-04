@@ -41,6 +41,9 @@ class CommodityPanoramicReplayTest(unittest.TestCase):
             with patch.object(pit, "evaluate_commodities_panoramic", side_effect=lambda *a, **k: outside.read_text()):
                 with self.assertRaisesRegex(ValueError, "访问越界"):
                     pit.replay(private, captured.isoformat())
+            (private / pit.VERSIONS).rename(private / pit.LEGACY_VERSIONS)
+            with self.assertRaisesRegex(ValueError, pit.LEGACY_MODEL_COMMIT):
+                pit.replay(private, captured.isoformat())
 
     def test_rate_fallback_closes_over_exact_compressed_payloads(self):
         with TemporaryDirectory() as directory:

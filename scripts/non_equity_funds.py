@@ -27,6 +27,7 @@ if __package__:
     from . import non_equity_us_nav, non_equity_hk_nav
     from .non_equity_products import gain_interval
     from .fetch_kline_data import FT_UCITS_XID_MAP, parse_ft_batch_series
+    from .gir_core.time_cst import parse_edition_id
     from .providers import http as issuer_http
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
@@ -35,6 +36,7 @@ else:
     import non_equity_us_nav, non_equity_hk_nav
     from non_equity_products import gain_interval
     from fetch_kline_data import FT_UCITS_XID_MAP, parse_ft_batch_series
+    from gir_core.time_cst import parse_edition_id
     from providers import http as issuer_http
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
@@ -1095,6 +1097,54 @@ def read_frozen(root, digest):
     if sha256(raw).hexdigest() != digest:
         raise ValueError("基金观察与冻结摘要不符")
     return json.loads(raw)
+
+
+def read_as_of(root, cutoff):
+    """Prefer the verified current packet, otherwise recover the last eligible immutable packet."""
+    if cutoff.utcoffset() is None:
+        raise ValueError("基金观察截点缺时区")
+    folder = root / DIR
+    if not folder.is_dir():
+        return None
+    invalid = (OSError, KeyError, TypeError, ValueError, IndexError, AttributeError, StopIteration, OverflowError)
+
+    def validated(digest, packet):
+        parse_edition_id(packet["catalog_edition"])
+        rows, rules = packet["rows"], packet["rules"]
+        if type(packet.get("version")) is not int or not isinstance(rows, list) or not isinstance(rules, list):
+            raise ValueError("基金观察结构无效")
+        result = evaluate(packet)
+        if not any(row["close"] is not None for row in result["rows"]):
+            raise ValueError("基金观察不含可重算收盘")
+        return digest, packet, result
+
+    with state_read_lock(root):
+        current = None
+        try:
+            current = json.loads((folder / "latest.json").read_bytes())["sha256"]
+            packet = read_frozen(root, current)
+            if datetime.fromisoformat(packet["captured_at"]) <= cutoff:
+                return validated(current, packet)
+        except invalid:
+            pass
+        candidates = []
+        for path in folder.glob("*.json"):
+            digest = path.stem
+            if digest == current or not re.fullmatch("[a-f0-9]{64}", digest):
+                continue
+            try:
+                packet = read_frozen(root, digest)
+                captured = datetime.fromisoformat(packet["captured_at"])
+                if captured.utcoffset() is not None and captured <= cutoff:
+                    candidates.append((captured, digest, packet))
+            except invalid:
+                continue
+        for _, digest, packet in sorted(candidates, key=lambda selected: selected[:2], reverse=True):
+            try:
+                return validated(digest, packet)
+            except invalid:
+                continue
+        return None
 
 
 def window_test(dates, premia, rules, venue):

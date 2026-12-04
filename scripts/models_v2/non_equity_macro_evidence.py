@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from math import isfinite
 from urllib.parse import parse_qs, urlsplit
+from zoneinfo import ZoneInfo
 
 if "." in __package__:
     from ..gir_core.events import cutoff_time
@@ -89,6 +90,36 @@ def dated_macro_anchors(snapshot, cutoff):
         anchors[field] = {"value": value, "observation_date": day.isoformat(), "source_url": source,
                           "received_at": received_at.isoformat() if received_at else None}
     return anchors
+
+
+def treasury_snapshot_observation(snapshot, field, snapshot_at, *, archive_day=None):
+    """Select a dated U.S. Treasury curve observation known when the snapshot was made."""
+    if snapshot_at is None:
+        return None
+    real = field == "dfii10_live_pct"
+    prefix = "dfii10_treasury" if real else "us_nominal_treasury"
+    day_key = prefix + ("_date" if real else "_observation_date")
+    curve_path = "daily_treasury_real_yield_curve" if real else "daily_treasury_yield_curve"
+    source = f"https://home.treasury.gov/api/rates/{curve_path}/current.json"
+    ny = ZoneInfo("America/New_York")
+    local_day = snapshot_at.astimezone(ny).date()
+    day = snapshot_observation_day(snapshot, day_key, local_day)
+    value = finite_number(snapshot.get(field))
+    if (day is None or value is None or snapshot.get(f"{prefix}_source") != source
+            or (archive_day is not None and day.isoformat() < archive_day)):
+        return None
+    available_from = datetime.combine(day, time(15, 30), ny)
+    if available_from > snapshot_at:
+        return None
+    receipt_key = f"{prefix}_received_at"
+    received = _timestamp(snapshot.get(receipt_key))
+    if (day == local_day or receipt_key in snapshot) and (received is None or not available_from <= received <= snapshot_at):
+        return None
+    observation = {"observed_on": day.isoformat(), "url": source, "yield_pct": value,
+                   "basis": "edition_snapshot_reference"}
+    if received is not None:
+        observation["received_at"] = received.isoformat()
+    return observation
 
 
 def live_vix_anchor(snapshot, cutoff):

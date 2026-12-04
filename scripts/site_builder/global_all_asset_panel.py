@@ -842,7 +842,8 @@ def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
             f'<div class="sec-sub">{_esc(e.get("channel"))} · {_esc(e.get("currency"))}</div>{note_html}</td>'
             f'<td class="num-cell">{_fmt_num(e.get("close"))}</td>'
             f'<td class="num-cell">{_fmt_signed(e.get("premium_pct"))}</td>'
-            f'<td class="num-cell {_val_cls(val.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(val.get("adjusted_mispricing_pct"))}</strong></td>'
+            f'<td class="num-cell"><strong>{_fmt_signed(val.get("adjusted_mispricing_pct"))}</strong>'
+            '<div class="sec-sub">商品模型情景</div></td>'
             f'<td>{_status_chip(str(e.get("action_status_zh") or ""))}</td>'
             f'<td>{_driver_pills(val.get("top_drivers"))}{_commodity_news_assessments(e)}</td>'
             "</tr>"
@@ -860,7 +861,7 @@ def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
         f"<tbody>{''.join(bm_rows)}</tbody></table></div>"
         f'<h4 class="gaa-subhead">二、{len(etfs)} 只黄金与大宗商品 ETF（{n_gold_etf} 只黄金红灯锁 + {n_non_gold_cmd} 只商品期货溢价/展期）</h4>'
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>ETF / 通道</th><th>收盘</th><th>实盘溢价</th><th>修正估值</th><th>合规与操作灯</th><th>核心驱动</th></tr></thead>"
+        "<thead><tr><th>ETF / 通道</th><th>收盘</th><th>同日净值折溢价</th><th>商品估值情景</th><th>合规与交易状态</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(etf_rows)}</tbody></table></div>"
     )
 
@@ -1227,16 +1228,25 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
                 st,
             )
 
-    def _put_etf(code: str, payload: dict[str, Any], source: dict[str, Any], *, overwrite: bool = False) -> None:
+    def _put_etf(code: str, payload: dict[str, Any], source: dict[str, Any], *,
+                 model_label: str, overwrite: bool = False) -> None:
         c = str(code or "").strip().upper()
         if not c:
             return
+        cases = list(etfs_map.get(c, {}).get("model_cases", ()))
+        value = payload.get("mispricing_pct")
+        if type(value) in (int, float) and isfinite(value):
+            cases.append({
+                "label": model_label, "value": value,
+                "observation": source.get("valuation_price_day") or source.get("close_date") or source.get("as_of"),
+            })
         if overwrite or c not in etfs_map:
             for key in ("evidence_assessment", "fund_assessment"):
                 assessment = source.get(key)
                 if isinstance(assessment, dict):
                     payload[key] = assessment
             etfs_map[c] = payload
+        etfs_map[c]["model_cases"] = cases
 
     # 3. ETFs: first onshore A-share panoramic (base layer), then specialized panes overwrite
     for e in (ap.get("onshore_etfs_116") or ap.get("etfs") or []) if isinstance(ap, dict) else []:
@@ -1255,6 +1265,7 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
                 "gold_locked": bool(e.get("gold_locked")),
             },
             e,
+            model_label="权益模型",
             overwrite=False,
         )
 
@@ -1282,6 +1293,8 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
                     "gold_locked": bool(e.get("gold_locked")),
                 },
                 e,
+                model_label={"us_panoramic": "美股模型", "hk_panoramic": "港股模型",
+                             "global_satellites_panoramic": "非美市场模型"}[pane_key],
                 overwrite=True,
             )
 
@@ -1302,6 +1315,7 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
                 "gold_locked": bool(e.get("gold_locked")),
             },
             e,
+            model_label="商品模型",
             overwrite=True,
         )
 
@@ -1328,6 +1342,7 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
                 "gold_locked": False,
             },
             e,
+            model_label="固收模型",
             overwrite=True,
         )
 

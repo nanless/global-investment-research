@@ -14,7 +14,7 @@ if __package__:
     from .gir_core.calendars import MAINLAND_CLOSURES_2026
     from .gir_core.news_materials import event_material_paths
     from .models_v2.news_liquidity_engine import capture_equity_shard_dependencies
-    from .models_v2.us_news_liquidity_engine import us_etf_in_scope
+    from .models_v2.us_news_liquidity_engine import BEA_EVIDENCE_PATH, us_etf_in_scope
     from .models_v2.us_valuation import STITCHED_HISTORY_YEARS, STITCHED_INDEX_IDS, evaluate_us_panoramic
     from .providers import hk_cash_calendar, us_cash_calendar
     from .us_factor_replay import block_network, source_coverage
@@ -27,7 +27,7 @@ else:
     from gir_core.calendars import MAINLAND_CLOSURES_2026
     from gir_core.news_materials import event_material_paths
     from models_v2.news_liquidity_engine import capture_equity_shard_dependencies
-    from models_v2.us_news_liquidity_engine import us_etf_in_scope
+    from models_v2.us_news_liquidity_engine import BEA_EVIDENCE_PATH, us_etf_in_scope
     from models_v2.us_valuation import STITCHED_HISTORY_YEARS, STITCHED_INDEX_IDS, evaluate_us_panoramic
     from providers import hk_cash_calendar, us_cash_calendar
     from us_factor_replay import block_network, source_coverage
@@ -102,7 +102,9 @@ def _check_etfs(core, inventory, at, calendar_overrides):
 def _objects(root, at, *, legacy_history=False):
     snapshot = archive.Closure(root, at, "美股")
     core = {key: snapshot.read(root / relative) for key, relative in CORE_INPUTS.items()}
-    for relative in (freeze.FINANCIAL_RELEASES, *event_material_paths(core["policy_calendar"])):
+    for relative in (freeze.FINANCIAL_RELEASES, freeze.MODEL_FILES["equity_valuation_method"],
+                     BEA_EVIDENCE_PATH,
+                     *event_material_paths(core["policy_calendar"])):
         if (root / relative).is_file():
             snapshot.read(root / relative)
     market = core["market_state"]
@@ -152,7 +154,12 @@ def replay(archive_root, known_at):
         archive_root, known_at, VERSIONS, "美股", _objects,
         legacy_gather=lambda view, at: _objects(view, at, legacy_history=True),
     ) as (view, evidence):
-        result = evaluate_us_panoramic(view, include_backtest=True, include_live_fetch=False, _legacy_direction_replay=True)
+        result = evaluate_us_panoramic(
+            view, include_backtest=True, include_live_fetch=False, _legacy_direction_replay=True,
+            _legacy_valuation_inputs=(
+                freeze.MODEL_FILES["equity_valuation_method"].as_posix() not in evidence["source_sha256"]
+            ),
+        )
         # Repeat the calculation at its original economic cutoff, after the entire version is available.
         evidence["model_cutoff_cst"] = result["as_of_cst"]
         folder = view / EDITION_DISCLOSURES / result["edition_id"]

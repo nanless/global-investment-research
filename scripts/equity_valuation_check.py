@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from base64 import b64encode
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta, timezone
@@ -465,6 +466,7 @@ def capture(root, goals):
     pair_dates = {market: _cash_pair_dates(market, goals[market], now.isoformat(), calendar)
                   for market in ("hk-stock", "us-stock")}
     yahoo_pairs = {}
+    tencent_responses = {}
     for i in range(0, len(securities), 30):
         batch = securities[i : i + 30]
         ids = [symbols(r["market"], r["code"])[0] for r in batch]
@@ -475,12 +477,14 @@ def capture(root, goals):
             text = response.decode("gb18030", "replace")
         except OSError:
             text = ""
+        if text and any(row["market"] == "a-share" for row in batch):
+            tencent_responses[sha256(response).hexdigest()] = b64encode(response).decode("ascii")
         for symbol, r in zip(ids, batch):
             r["tencent_url"] = "https://qt.gtimg.cn/q=" + symbol
             r["tencent"] = parse_tencent(
                 text, symbol, r["market"], goals[r["market"]], calendar
             )
-            if r["market"] == "hk-stock" and r["tencent"]:
+            if r["market"] in {"a-share", "hk-stock"} and r["tencent"]:
                 raw = re.search(r'(?:^|\n)(v_' + re.escape(symbol) + r'="[^"]*";)', text)
                 r["close_receipt"] = {
                     "quote_line": raw[1], "received_at": received_at, "request_url": url,
@@ -568,6 +572,8 @@ def capture(root, goals):
         "calendar_overrides": calendar,
         "securities": securities,
     }
+    if tencent_responses:
+        snap["tencent_cash_responses_b64"] = tencent_responses
     if ah_packet:
         snap["ah_hk_closes"] = ah_packet
     evaluate(snap)
@@ -773,14 +779,13 @@ def reviewed_rows(root, snapshot, *, as_of=None):
         and us_available
         else {}
     )
-    hk = hk_annual_evidence.read_bundle(root)
-    hk_available = as_of is None or datetime.fromisoformat(hk["captured_at"]) <= as_of
-    hk_matches = (
-        hk_annual_evidence.materialize(hk)
-        if hk["goal"] == snapshot["goals"]["hk-stock"]
-        and hk_available
-        else {}
-    )
+    if as_of is None:
+        digest, hk = hk_annual_evidence.read_bundle_with_digest(root)
+        hk_annual_evidence.require_reviewed_extractions(root, hk, digest)
+        hk_matches = hk_annual_evidence.materialize(hk) if hk["goal"] == snapshot["goals"]["hk-stock"] else {}
+    else:
+        _, hk, hk_matches = hk_annual_evidence.select_verified_bundle(root, snapshot["goals"]["hk-stock"], as_of)
+    hk_available = bool(hk)
     sources = {**mainland, **us_matches, **hk_matches}
     exclusions = {
         r["key"]: r["status"] for r in usa["rows"] if us_available and r["key"] not in us_matches
@@ -858,6 +863,26 @@ def read_snapshot(root, digest=None):
     if sha256(raw).hexdigest() != digest:
         raise ValueError("报价观察内容与留存摘要不同")
     return json.loads(raw)
+
+
+def select_snapshot(root, cutoff, *, market, goal):
+    """Return the newest physically received same-session quotation packet and its path."""
+    if cutoff is None or cutoff.utcoffset() is None or goal is None:
+        return None, None
+    selected = None
+    for path in (root / DIR).glob("*.json"):
+        if not re.fullmatch(r"[0-9a-f]{64}", path.stem):
+            continue
+        try:
+            snapshot = read_snapshot(root, path.stem)
+            received = datetime.fromisoformat(snapshot["captured_at"])
+            if received.utcoffset() is None or received > cutoff or snapshot["goals"][market] != goal:
+                continue
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        if selected is None or (received, path.name) > selected[:2]:
+            selected = received, path.name, path, snapshot
+    return selected[2:] if selected else (None, None)
 
 
 def visible_cash_pairs(snapshot, cutoff):

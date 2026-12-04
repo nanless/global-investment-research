@@ -87,7 +87,8 @@ class NonEquityCutoffTests(unittest.TestCase):
         changed["series"]["cn_2Y"].clear()
         with patch.object(rates, "settlement_observations", return_value=deepcopy(changed)) as reader:
             result = fixed.evaluate_fixed_income_panoramic(ROOT, include_backtest=False)
-        reader.assert_called_once_with(ROOT, known_at=cutoff, include_curve_receipts=True)
+        reader.assert_called_once_with(ROOT, known_at=cutoff, include_curve_receipts=True,
+                                       include_observation_receipts=True)
         curves = result["layer1_sovereign_curves"]
         self.assertEqual(curves["us_curve"]["live_yields_pct"], actual["us_curve"]["live_yields_pct"])
         self.assertEqual(curves["us_curve"]["nss_rmse_bp"], actual["us_curve"]["nss_rmse_bp"])
@@ -128,9 +129,8 @@ class NonEquityCutoffTests(unittest.TestCase):
             document["series"].pop("cmd_OIL", None)
             return json.dumps(document)
 
-        def result(target, direction, headline):
-            subject = "针对检验地区的铜出口制裁"
-            quote = f"2026-12-02T10:00:00+08:00，{subject}已生效。"
+        def result(target, direction, headline, subject, action, action_words):
+            quote = f"2026-12-02T10:00:00+08:00，{subject}{action_words}。"
             brief = {
                 "event_id": "confirmed-supply-test", "revision": 1,
                 "status": "effective", "source_kind": "authority", "category": "geopolitics_energy",
@@ -138,7 +138,7 @@ class NonEquityCutoffTests(unittest.TestCase):
                 "published_at": "2026-12-02T10:00:00+08:00",
                 "received_at": "2026-12-02T10:03:00+08:00",
                 "effect": {"kind": "policy", "effective_at": "2026-12-02T10:00:00+08:00", "expires_at": None},
-                "confirmed_action": {"type": "sanction_takes_effect", "subject": subject,
+                "confirmed_action": {"type": action, "subject": subject,
                                      "occurred_at": "2026-12-02T10:00:00+08:00"},
                 "source_url": "https://www.eia.gov/petroleum/supply/weekly/",
                 "affected_markets": ["gold"],
@@ -158,7 +158,7 @@ class NonEquityCutoffTests(unittest.TestCase):
 
             def read_fixture(path, *args, **kwargs):
                 if path == ROOT / "equity/state/policy_calendar.json":
-                    return json.dumps({"as_of_cst": FROZEN_COMMODITY_CUTOFF, "event_records": [brief]})
+                    return json.dumps({"as_of_cst": FROZEN_COMMODITY_CUTOFF, "event_records": [brief] if target else []})
                 return without_active_oil(path, *args, **kwargs)
 
             def read_original(root, path):
@@ -172,21 +172,31 @@ class NonEquityCutoffTests(unittest.TestCase):
                 packet = commodity_valuation.evaluate_commodities_panoramic(ROOT, include_backtest=False)
             return {r["id"]: r for r in packet["benchmarks"]}
 
-        for target in ("cmd_OIL", "cmd_HG", "cmd_CU0"):
-            with self.subTest(target=target):
-                up = result(target, "up", "OPEC减少产量，海运中断，制裁扩大")
-                down = result(target, "down", "OPEC恢复产量，海运恢复，制裁解除")
-                self.assertGreater(up[target]["valuation"]["adjusted_mispricing_pct"],
-                                   down[target]["valuation"]["adjusted_mispricing_pct"])
-                self.assertGreater(up[target]["cones"]["5d"]["factor_adjusted"]["median_pct"],
-                                   down[target]["cones"]["5d"]["factor_adjusted"]["median_pct"])
-                self.assertEqual(up[target]["cones"]["20d"], down[target]["cones"]["20d"])
-                self.assertEqual(up[target]["cones"]["60d"], down[target]["cones"]["60d"])
-                self.assertEqual(up["cmd_CL"], down["cmd_CL"])
-                self.assertIsNone(up["cmd_OIL"]["extra_metrics"]["brent_m1_m2_spread_usd"])
-                self.assertEqual(up["cmd_OIL"]["selected_price_input"]["basis"], "archive")
-                self.assertEqual(up["cmd_OIL"]["as_of"], oil_day)
-                self.assertEqual(up["cmd_OIL"]["last_close"], oil_value)
+        oil = "cmd_OIL"
+        quota = "北海原油产量配额"
+        up = result(oil, "up", "北海原油产量配额下调", quota, "producer_quota_change", "已下调")
+        down = result(oil, "down", "北海原油产量配额上调", quota, "producer_quota_change", "已上调")
+        self.assertGreater(up[oil]["valuation"]["adjusted_mispricing_pct"], down[oil]["valuation"]["adjusted_mispricing_pct"])
+        self.assertGreater(up[oil]["cones"]["5d"]["factor_adjusted"]["median_pct"],
+                           down[oil]["cones"]["5d"]["factor_adjusted"]["median_pct"])
+        self.assertEqual(up[oil]["cones"]["20d"], down[oil]["cones"]["20d"])
+        self.assertEqual(up[oil]["cones"]["60d"], down[oil]["cones"]["60d"])
+        for target in ("cmd_CL", "cmd_HG", "cmd_CU0"):
+            with self.subTest(unaffected=target):
+                self.assertEqual(up[target], down[target])
+
+        published = "针对检验地区的铜出口制裁"
+        neutral = result(None, None, "铜出口限制公告", published, "sanction_takes_effect", "已生效")
+        for target in (oil, "cmd_HG", "cmd_CU0"):
+            for direction in ("up", "down"):
+                with self.subTest(target=target, direction=direction):
+                    sanction = result(target, direction, "铜出口限制公告", published, "sanction_takes_effect", "已生效")
+                    self.assertEqual(sanction[target]["valuation"], neutral[target]["valuation"])
+                    self.assertEqual(sanction[target]["cones"], neutral[target]["cones"])
+        self.assertIsNone(up[oil]["extra_metrics"]["brent_m1_m2_spread_usd"])
+        self.assertEqual(up[oil]["selected_price_input"]["basis"], "archive")
+        self.assertEqual(up[oil]["as_of"], oil_day)
+        self.assertEqual(up[oil]["last_close"], oil_value)
 
     def test_factor_increase_keeps_negative_legacy_exposure(self):
         target = "cmd_HG"

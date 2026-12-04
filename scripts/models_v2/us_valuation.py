@@ -39,17 +39,25 @@ from __future__ import annotations
 import bisect
 import json
 import math
+from datetime import date
 from pathlib import Path
 from typing import Any
 
 if __package__ and "." in __package__:
+    from ..gir_core.events import cutoff_time
+    from ..gir_core.json_io import sha256_json
     from ..providers import us_fundamentals
     from ..providers.non_us_fundamentals import load_challenger_history_cache
 else:  # pragma: no cover - script-dir top-level import
+    from gir_core.events import cutoff_time
+    from gir_core.json_io import sha256_json
     from providers import us_fundamentals
     from providers.non_us_fundamentals import load_challenger_history_cache
 from . import non_equity_v2, risk_cones, scoring
-from .equity_financial_evidence import add_equity_assessments, add_equity_price_freshness, add_price_windows, read_releases
+from .equity_financial_evidence import (
+    add_equity_assessments, add_equity_price_freshness, add_price_windows,
+    fundamental_assessment, read_releases, select_releases,
+)
 from .us_factor_graph import (
     US_CRYPTO_THERMO_STOCKS,
     US_EQUITY_INDEX_CODES,
@@ -342,6 +350,7 @@ def _safe_walkforward_cone(
     *,
     horizon: int,
     implied_vol_ann_pct: float | None = None,
+    session_days=None,
 ) -> dict[str, Any] | None:
     """Compute PIT GJR-HAR+ACI conformal risk cone with runtime bar cap (`MAX_CONE_BARS`)."""
     min_bars = 95 if horizon <= 5 else 115
@@ -353,6 +362,8 @@ def _safe_walkforward_cone(
             window,
             horizon=horizon,
             implied_vol_ann_pct=implied_vol_ann_pct,
+            session_days=session_days,
+            minimum_bars=min_bars,
         )
     except (ValueError, ZeroDivisionError):
         return None
@@ -449,6 +460,9 @@ def _evaluate_11_gics_sectors(
     causal_state: dict[str, Any],
     fundamentals: dict[str, dict[str, Any]],
     etfs_offshore_series: dict[str, Any],
+    *,
+    legacy_valuation_inputs: bool = False,
+    risk_calculator=_safe_walkforward_cone,
 ) -> list[dict[str, Any]]:
     """Layer B: All 11 US GICS sectors anchored to SPDR `XL*`/`XLRE` klines & constituent medians."""
     node_raw = causal_state.get("node_raw_intensities") or {}
@@ -467,6 +481,8 @@ def _evaluate_11_gics_sectors(
         if sec not in US_GICS_L1:
             continue
         by_sec_counts[sec] += 1
+        if ticker in US_PEAK_CYCLE_STOCKS and not legacy_valuation_inputs:
+            continue  # The dossier forward multiple is an unverified cycle scenario, not a comparable observation.
         if ticker in US_REIT_STOCKS:
             m = rec.get("affo_multiple") or rec.get("core_ffo_multiple")
             if m and m > 0:
@@ -531,8 +547,8 @@ def _evaluate_11_gics_sectors(
         raw_adj = base_mispricing + prop["total_val_adj_pct"]
         adj_mispricing = round(max(-35.0, min(35.0, raw_adj)), 2)
 
-        cone5_raw = _safe_walkforward_cone(bars, horizon=5)
-        cone20_raw = _safe_walkforward_cone(bars, horizon=20)
+        cone5_raw = risk_calculator(bars, horizon=5)
+        cone20_raw = risk_calculator(bars, horizon=20)
         cone5 = _apply_factor_to_cone(
             cone5_raw, horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"]
         )
@@ -591,6 +607,8 @@ def _evaluate_8_us_indices(
     market_state: dict[str, Any],
     stitched_bars: dict[str, list[list[Any]]],
     sectors_by_name: dict[str, dict[str, Any]],
+    *,
+    risk_calculator=_safe_walkforward_cone,
 ) -> list[dict[str, Any]]:
     """Layer A: All 8 US indices (7 equity indices via constituent ERP; VIX via Vol-Surface & OU anchor)."""
     node_raw = causal_state.get("node_raw_intensities") or {}
@@ -742,8 +760,8 @@ def _evaluate_8_us_indices(
         adj_mispricing = round(max(-35.0, min(35.0, raw_adj)), 2)
 
         iv_blend = live_vix if code == "SPX" else None
-        cone5_raw = _safe_walkforward_cone(bars, horizon=5, implied_vol_ann_pct=iv_blend)
-        cone20_raw = _safe_walkforward_cone(bars, horizon=20, implied_vol_ann_pct=iv_blend)
+        cone5_raw = risk_calculator(bars, horizon=5, implied_vol_ann_pct=iv_blend)
+        cone20_raw = risk_calculator(bars, horizon=20, implied_vol_ann_pct=iv_blend)
         cone5 = _apply_factor_to_cone(
             cone5_raw, horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"]
         )
@@ -1058,11 +1076,70 @@ def _evaluate_us_etfs(
     return rows
 
 
+# Reviewed SEC 8-K exhibit 0001108524-26-000258, three-month accounting columns.
+# This digest binds the transcribed metrics to the filing identity and receipt.
+_CRM_REVIEWED_VALUATION_DIGESTS = frozenset({"71c205ab70370b6d9091397f96662f91047526a037f04c96b4762278822f7b11"})
+
+
+def _crm_reported_valuation_inputs(doc: dict[str, Any] | None, cutoff: str) -> dict[str, Any] | None:
+    """Prepare comparable quarterly observations for the CRM SaaS valuation only."""
+    if doc is None:
+        return None
+    selected = select_releases(doc, "us-stock", cutoff).get("us-stock:CRM")
+    if selected is None:
+        return None
+    row, _ = selected
+    period, source, metrics = row["period"], row["source"], row["metrics"]
+    if (
+        row.get("issuer_cik") != 1108524
+        or (period["kind"], period["currency"], period["accounting"]) != ("quarter", "USD", "US_GAAP")
+        or not 0 <= (cutoff_time(cutoff).date() - date.fromisoformat(period["end"])).days <= 180
+        or row.get("cash_flow_exception")
+    ):
+        return None
+    reviewed = {
+        "security": row["security"],
+        "issuer_cik": row["issuer_cik"],
+        "period": period,
+        "source": {key: source.get(key) for key in ("url", "sha256", "bytes", "received_at", "published_on", "published_at")},
+        "metrics": {key: metrics.get(key) for key in ("revenue", "operating_profit", "operating_cash_flow")},
+    }
+    review_digest = sha256_json(reviewed, newline=False)
+    if review_digest not in _CRM_REVIEWED_VALUATION_DIGESTS:
+        return None
+    assessment = fundamental_assessment(row)
+    sales_growth = assessment["revenue_yoy_pct"]
+    if sales_growth is None or assessment["profit_margin_change_pp"] is None or assessment["cash_flow_margin_change_pp"] is None:
+        return None
+    revenue = metrics["revenue"][0]
+    operating_margin = 100.0 * metrics["operating_profit"][0] / revenue
+    operating_cash_flow_margin = 100.0 * metrics["operating_cash_flow"][0] / revenue
+    return {
+        "period": period,
+        "source": source,
+        "review_sha256": review_digest,
+        "revenue_yoy_pct": sales_growth,
+        "operating_margin_pct": round(operating_margin, 4),
+        "operating_cash_flow_margin_pct": round(operating_cash_flow_margin, 4),
+        "operating_cash_flow_yoy_pct": assessment["cash_flow_yoy_pct"],
+        "operating_profit_margin_change_pp": assessment["profit_margin_change_pp"],
+    }
+
+
+def _rule40_fair_ev_sales(rule40: float, real_yield_pct: float) -> float:
+    log_multiple = 1.15 + 0.025 * rule40 - 0.18 * real_yield_pct
+    return round(math.exp(max(math.log(2.5), min(math.log(18.0), log_multiple))), 2)
+
+
 def _evaluate_80_us_stocks(
     causal_state: dict[str, Any],
     fundamentals: dict[str, dict[str, Any]],
     stocks_us_klines: dict[str, Any],
     sectors_by_name: dict[str, dict[str, Any]],
+    *,
+    crm_reported_inputs: dict[str, Any] | None = None,
+    legacy_valuation_inputs: bool = False,
+    risk_calculator=_safe_walkforward_cone,
 ) -> list[dict[str, Any]]:
     """Layer D: All 80 US core stocks via the 7-Method Industry-Adaptive Valuation Waterfall (§4 of US.md)."""
     node_raw = causal_state.get("node_raw_intensities") or {}
@@ -1081,6 +1158,8 @@ def _evaluate_80_us_stocks(
 
     rows: list[dict[str, Any]] = []
     for ticker, rec in sorted(fundamentals.items()):
+        accounting_valuation = None
+        cycle_valuation_scenario = None
         sector_zh = str(rec.get("sector_zh") or "")
         sec_obj = sectors_by_name.get(sector_zh) or {}
         sec_base = _num(sec_obj, "base_mispricing_pct", 0.0)
@@ -1208,10 +1287,13 @@ def _evaluate_80_us_stocks(
             val_method_zh = "Rule-of-40/EV-NTM-Sales(DFII10惩罚)与超长久期风控双锚"
             valuation_metric_used = "EV_ARR_Rule40" if ticker == "ANT" else "Rule40+Fwd_PE"
             # Rule-of-40 fair EV/Sales penalized by live DFII10: exp(1.15 + 0.025*R40 - 0.18*DFII10)
-            fair_ev_sales = round(max(2.5, min(18.0, math.exp(1.15 + 0.025 * spec["rule40"] - 0.18 * dfii10))), 2)
+            reported = crm_reported_inputs if ticker == "CRM" else None
+            operating_score = reported["revenue_yoy_pct"] + reported["operating_margin_pct"] if reported else spec["rule40"]
+            fair_ev_sales = _rule40_fair_ev_sales(operating_score, dfii10)
             cur_ev_sales = _num(rec, "arr_multiple", spec["est_ev_sales"])
             r40_m = math.log(fair_ev_sales / cur_ev_sales) * 20.0
             pe_use = fwd_pe if fwd_pe is not None else pref_pe
+            w_pe, pe_m = 0.0, 0.0
             if pe_use is not None and pe_use > 0 and ticker != "ANT":
                 pe_m = math.log(spec["fair_pe"] / min(pe_use, 500.0)) * 24.0
                 w_pe = 0.70 if pe_use < 25.0 else 0.55
@@ -1222,6 +1304,26 @@ def _evaluate_80_us_stocks(
                 comp_m = r40_m
                 active_multiple = cur_ev_sales
                 fair_multiple = fair_ev_sales
+            if reported:
+                cash_score = reported["revenue_yoy_pct"] + reported["operating_cash_flow_margin_pct"]
+                cash_fair = _rule40_fair_ev_sales(cash_score, dfii10)
+                cash_sensitivity = (1.0 - w_pe) * math.log(cash_fair / cur_ev_sales) * 20.0 + w_pe * pe_m
+                accounting_valuation = {
+                    "observed": reported,
+                    "estimate": {
+                        "basis": "reported_quarter_saas_valuation_scenario",
+                        "operating_score": round(operating_score, 4),
+                        "cash_conversion_score": round(cash_score, 4),
+                        "fair_ev_to_sales_operating": fair_ev_sales,
+                        "fair_ev_to_sales_cash_conversion": cash_fair,
+                        "prior_rule40_assumption": spec["rule40"],
+                        "current_ev_to_sales_anchor": cur_ev_sales,
+                        "current_ev_to_sales_basis": "dossier" if rec.get("arr_multiple") is not None else "model_assumption",
+                        "real_yield_pct_used": dfii10,
+                        "cash_conversion_base_sensitivity_pct": round(max(-26.0, min(26.0, cash_sensitivity)), 2),
+                    },
+                }
+                caveats.append("用已核季度营收和营业利润率更新估值情景，另列经营现金流率敏感度")
             # Hyper-Duration Guard: Fwd PE > 60x or pre-profit -> duration 1.8x & hard base ceiling <= -10% when US10Y >= 4.75%
             if (pe_use is not None and pe_use > 60.0) or is_loss_gaap or ticker == "ANT":
                 hyper_duration_guard = True
@@ -1238,7 +1340,29 @@ def _evaluate_80_us_stocks(
         # === WATERFALL METHOD 7: CYCLICAL PEAK-INVERSION, DISTRESSED CREDIT, CRYPTO & GOLD MUTEX ===
         elif ticker in _METHOD_CYCLICAL_CREDIT:
             val_regime = "cyclical_peak_credit"
-            if ticker in US_PEAK_CYCLE_STOCKS:
+            if ticker in US_PEAK_CYCLE_STOCKS and not legacy_valuation_inputs:
+                val_method_zh = "存储周期估值待核，另列已核年报参考和中周期情景"
+                valuation_metric_used = "Annual_PE"
+                active_multiple = _safe_float(rec.get("filed_annual_pe"))
+                fair_multiple = None
+                base_mispricing = None
+                erp_dur = 1.30
+                if new_buy_allowed:
+                    new_buy_allowed = None
+                norm_pe, fair_norm_pe = 13.5, 12.0
+                cycle_valuation_scenario = {
+                    "basis": "illustrative_mid_cycle_assumptions",
+                    "assumed_multiple": norm_pe,
+                    "assumed_fair_multiple": fair_norm_pe,
+                    "base_sensitivity_pct": round(math.log(fair_norm_pe / norm_pe) * 26.0 - 4.0, 2),
+                    "reported_annual_eps": rec.get("filed_annual_eps"),
+                    "reported_annual_period_end": rec.get("filed_annual_period_end"),
+                    "reported_annual_received_at": rec.get("filed_annual_received_at"),
+                    "reported_annual_source": rec.get("filed_annual_source"),
+                    "forward_growth_evidence": "unverified",
+                }
+                caveats.append("前瞻盈利倍数与可比盈利增速未核，周期顶点待判断")
+            elif ticker in US_PEAK_CYCLE_STOCKS:
                 # MU Peak-Cycle Inversion Guard: Fwd PE < 6x AND explosive EPS YoY -> replace with normalized mid-cycle EPS!
                 peak_cycle_guard = True
                 val_method_zh = "存储周期顶点低PE反转护栏（按正常化中周期盈利与PB 2.2-2.8x重估，防3.3x幻觉）"
@@ -1387,8 +1511,8 @@ def _evaluate_80_us_stocks(
             direct_shocks=dshocks,
             erp_duration_mult=round(erp_dur * 0.50, 3),
         )
-        raw_adj = base_mispricing + prop["total_val_adj_pct"]
-        adj_mispricing = round(max(-35.0, min(35.0, raw_adj)), 2)
+        raw_adj = base_mispricing + prop["total_val_adj_pct"] if base_mispricing is not None else None
+        adj_mispricing = round(max(-35.0, min(35.0, raw_adj)), 2) if raw_adj is not None else None
 
         if gold_locked:
             action_status = "红灯禁开新仓（黄金互斥锁）"
@@ -1402,11 +1526,13 @@ def _evaluate_80_us_stocks(
             action_status = "伪防御高估警戒（严控仓位）"
         elif peak_cycle_guard:
             action_status = "周期顶点低PE警惕（防景气回落）"
+        elif cycle_valuation_scenario:
+            action_status = "本期周期估值待核"
         else:
             action_status = _mispricing_label(adj_mispricing)
 
         bars = (kl_series.get(f"stk_{ticker}") or {}).get("bars") or []
-        cone5_raw = _safe_walkforward_cone(bars, horizon=5)
+        cone5_raw = risk_calculator(bars, horizon=5)
         cone5 = _apply_factor_to_cone(
             cone5_raw, horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"]
         )
@@ -1435,6 +1561,8 @@ def _evaluate_80_us_stocks(
                 "valuation_regime": val_regime,
                 "val_method_zh": val_method_zh,
                 "valuation_metric_used": valuation_metric_used,
+                **({"accounting_valuation": accounting_valuation} if accounting_valuation else {}),
+                **({"cycle_valuation_scenario": cycle_valuation_scenario} if cycle_valuation_scenario else {}),
                 "active_multiple": round(active_multiple, 2) if active_multiple is not None else None,
                 "fair_multiple": round(fair_multiple, 2) if fair_multiple is not None else None,
                 "gaap_pe_annual": gaap_pe,
@@ -1456,14 +1584,14 @@ def _evaluate_80_us_stocks(
                 "crypto_compliance_note": crypto_compliance_note or None,
                 "valuation_caveat_zh": "；".join(caveats),
                 "base_mispricing_pct": base_mispricing,
-                "base_status_zh": _mispricing_label(base_mispricing),
+                "base_status_zh": _mispricing_label(base_mispricing) if base_mispricing is not None else "本期估值待核",
                 "liquidity_val_adj_pct": prop["liquidity_val_adj_pct"],
                 "news_spillover_val_adj_pct": prop["news_spillover_val_adj_pct"],
                 "haircut_adj_pct": prop["haircut_adj_pct"],
                 "filing_haircut_pct": prop["haircut_pct"],
                 "total_val_adj_pct": prop["total_val_adj_pct"],
                 "adjusted_mispricing_pct": adj_mispricing,
-                "is_clamped": abs(raw_adj) > 35.0,
+                "is_clamped": raw_adj is not None and abs(raw_adj) > 35.0,
                 "adjusted_status_zh": action_status,
                 "drift_5d_pct": prop["drift_5d_pct"],
                 "drift_20d_pct": prop["drift_20d_pct"],
@@ -1475,7 +1603,7 @@ def _evaluate_80_us_stocks(
             }
         )
 
-    rows.sort(key=lambda r: r["adjusted_mispricing_pct"], reverse=True)
+    rows.sort(key=lambda r: (r["adjusted_mispricing_pct"] is not None, r["adjusted_mispricing_pct"] or 0.0), reverse=True)
     return rows
 
 
@@ -1761,6 +1889,7 @@ def evaluate_us_panoramic(
     extra_news: list[dict[str, Any]] | None = None,
     as_of_override: str | None = None,
     _legacy_direction_replay: bool = False,
+    _legacy_valuation_inputs: bool = False,
 ) -> dict[str, Any]:
     """Run the complete 5-layer panoramic US Equities & Cross-Border US ETFs engine."""
     repo = Path(repo_root).resolve()
@@ -1768,6 +1897,7 @@ def evaluate_us_panoramic(
 
     causal_state = build_us_active_causal_state(
         repo, extra_news=extra_news, as_of_override=as_of_override, _legacy_direction_replay=_legacy_direction_replay,
+        _legacy_valuation_inputs=_legacy_valuation_inputs,
     )
     market_state = json.loads((state_dir / "market_state.json").read_text(encoding="utf-8"))
     core_klines, etfs_off, etfs_cb, stocks_us_kl = (
@@ -1800,15 +1930,27 @@ def evaluate_us_panoramic(
     )
 
     # Layer B first so GICS sector anchors feed Layer A (8 indices), Layer C (61 ETFs) & Layer D (80 stocks)
-    sectors_eval = _evaluate_11_gics_sectors(causal_state, fundamentals, etfs_off_series)
+    cash_risk = risk_cones.cash_risk_calculator(
+        _safe_walkforward_cone, "us-stock", None if _legacy_valuation_inputs else market_state["as_of_cst"],
+        market_state.get("calendar_overrides"), MAX_CONE_BARS,
+    )
+    sectors_eval = _evaluate_11_gics_sectors(
+        causal_state, fundamentals, etfs_off_series, legacy_valuation_inputs=_legacy_valuation_inputs,
+        risk_calculator=cash_risk,
+    )
     sectors_by_name = {r["sector_zh"]: r for r in sectors_eval}
 
-    indices_eval = _evaluate_8_us_indices(causal_state, market_state, stitched_bars, sectors_by_name)
+    indices_eval = _evaluate_8_us_indices(causal_state, market_state, stitched_bars, sectors_by_name, risk_calculator=cash_risk)
     indices_by_code = {r["code"]: r for r in indices_eval}
 
     etfs_eval = _evaluate_us_etfs(causal_state, indices_by_code, sectors_by_name, etfs_off_series, etfs_cb_series)
-    stocks_eval = _evaluate_80_us_stocks(causal_state, fundamentals, stocks_us_kl, sectors_by_name)
     financial_releases = read_releases(repo)
+    stocks_eval = _evaluate_80_us_stocks(
+        causal_state, fundamentals, stocks_us_kl, sectors_by_name,
+        crm_reported_inputs=_crm_reported_valuation_inputs(financial_releases, causal_state["as_of_cst"]),
+        legacy_valuation_inputs=_legacy_valuation_inputs,
+        risk_calculator=cash_risk,
+    )
     financial_coverage = None
     price_coverage = None
     if financial_releases is not None:
@@ -1816,7 +1958,7 @@ def evaluate_us_panoramic(
         def stock_bars(row):
             return stock_series.get(f"stk_{row['ticker']}", {}).get("bars", [])
 
-        add_price_windows(stocks_eval, stock_bars, _safe_walkforward_cone, _apply_factor_to_cone, horizons=(20,))
+        add_price_windows(stocks_eval, stock_bars, cash_risk, _apply_factor_to_cone, horizons=(20,))
         financial_coverage = add_equity_assessments(
             financial_releases, "us-stock", causal_state["as_of_cst"], market_state.get("calendar_overrides"),
             json.loads((state_dir / "policy_calendar.json").read_bytes()),

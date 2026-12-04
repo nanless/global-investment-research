@@ -15,8 +15,12 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from .gir_core.observations import _timestamp
+    from .quote_sessions import closing_quote_available
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
+    from gir_core.observations import _timestamp
+    from quote_sessions import closing_quote_available
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
 
@@ -30,6 +34,10 @@ CODES = ("sh204001", "sh688300", "sh118064", "sz180901", "sz161226", "sz161129",
 BARS = ("sz161125", "sz161129")
 FX_URL = "https://www.boc.cn/sourcedb/whpj/"
 XLRE_INCOME_URL = "https://www.ssga.com/us/en/individual/etfs/state-street-real-estate-select-sector-spdr-etf-xlre"
+CB_SSE_FEEDS = {
+    f"sse_{code}": f"https://yunhq.sse.com.cn:32042/v1/sh1/dayk/{code}?select=date,open,high,low,close,volume&begin=-6&end=-1"
+    for code in ("688300", "118064")
+}
 WINDOW = 20
 
 
@@ -79,6 +87,48 @@ def read_quote(symbol, raw):
 def quote_label(symbol, stamp):
     threshold = (15, 30) if symbol == "sh204001" else (15, 0)
     return "收盘" if (stamp.hour, stamp.minute) >= threshold else "盘中"
+
+
+def verified_sse_close(key, receipt, cutoff, *, packet_at=None, target_day=None, calendar_overrides=None):
+    """Select an exchange day close from the authenticated bytes of the named SSE listing."""
+    url = CB_SSE_FEEDS.get(key)
+    if url is None or not isinstance(receipt, dict) or receipt.get("url") != url:
+        return None
+    raw = receipt.get("text")
+    received = _timestamp(receipt.get("received_at"))
+    if (not isinstance(raw, str) or received is None or cutoff is None or received > cutoff
+            or (packet_at is not None and received > packet_at)):
+        return None
+    digest = sha256(raw.encode("utf-8")).hexdigest()
+    if receipt.get("raw_sha256") != digest:
+        return None
+    code = key.removeprefix("sse_")
+    try:
+        data = json.loads(raw)
+        if (data["code"] != code or data.get("currency", "CNY") != "CNY"
+                or not isinstance(data["kline"], list)):
+            return None
+        closes = {}
+        for row in data["kline"]:
+            if not isinstance(row, list) or len(row) != 6 or type(row[0]) is not int:
+                return None
+            day = datetime.strptime(str(row[0]), "%Y%m%d").date().isoformat()
+            if day in closes or any(type(x) not in (int, float) or not math.isfinite(x) or x <= 0 for x in row[1:]):
+                return None
+            opening, high, low, close = row[1:5]
+            if not low <= min(opening, close) <= max(opening, close) <= high:
+                return None
+            closes[day] = close
+    except (KeyError, TypeError, ValueError):
+        return None
+    visible = {day: price for day, price in closes.items()
+               if closing_quote_available(day, "a-share", received.isoformat(), calendar_overrides)}
+    day = target_day if target_day is not None else max(visible, default=None)
+    if day not in visible:
+        return None
+    return {"value": visible[day], "basis": "official_exchange_close", "observed_at": day,
+            "received_at": received.isoformat(), "source": url, "original_sha256": digest,
+            "price_state": "收盘", "currency": "CNY", "security_code": code}
 
 
 class ExchangeTable(HTMLParser):
@@ -194,8 +244,8 @@ def closes(symbol, raw):
 def download(url):
     req = Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "*/*"})
     with urlopen(req, timeout=22) as response:
-        if url in {FX_URL, XLRE_INCOME_URL} and response.geturl() != url:
-            raise ValueError("银行牌价或基金原始页面的返回地址不符")
+        if url in {FX_URL, XLRE_INCOME_URL, *CB_SSE_FEEDS.values()} and response.geturl() != url:
+            raise ValueError("银行、基金或上交所原始资料的返回地址不符")
         return response.read()
 
 
@@ -298,16 +348,24 @@ def capture(root):
                  for s in BARS})
     urls["fx"] = ("中国银行人民币外汇牌价 · 美元现汇", FX_URL)
     urls["xlre_income"] = ("道富 XLRE 基金30日标准化收益率", XLRE_INCOME_URL)
+    urls.update({key: ("上交所正式日收盘 · " + key[4:], url) for key, url in CB_SSE_FEEDS.items()})
+
     def fetch(item):
         key, (name, url) = item
         try:
             raw = download(url)
+            received_at = datetime.now(CST)
             body = raw.decode("gb18030" if key in CODES else "utf-8")
             if key == "fx":
                 value = {"data": bank_quote(body), "text": body}
             else:
                 if key == "xlre_income":
                     xlre_sec_yield(body)
+                elif key in CB_SSE_FEEDS:
+                    proof = {"text": body, "url": url, "raw_sha256": sha256(raw).hexdigest(),
+                             "received_at": received_at.isoformat()}
+                    if verified_sse_close(key, proof, received_at) is None:
+                        raise ValueError("上交所正式收盘待核")
                 elif key in CODES:
                     read_quote(key, body)
                 elif key.endswith("bars"):
@@ -316,7 +374,8 @@ def capture(root):
                     fund_history(key[1:], body)
                 value = {"text": body}
             return key, {"name": name, "url": url, "raw_sha256": sha256(raw).hexdigest(),
-                         "received_at": datetime.now(CST).isoformat(timespec="seconds"), **value}
+                         "received_at": received_at.isoformat(timespec="microseconds"),
+                         **value}
         except (OSError, ValueError, IndexError, KeyError, StopIteration) as exc:
             return key, {"failed": type(exc).__name__}
     with ThreadPoolExecutor(max_workers=8) as executor:
@@ -325,7 +384,7 @@ def capture(root):
     with state_write_lock(root):
         previous = read_packet(folder) if (folder / "latest.json").exists() else {}
         failures = {k: v["failed"] for k, v in feeds.items() if "failed" in v}
-        required = urls.keys() - {"xlre_income"}
+        required = urls.keys() - {"xlre_income", *CB_SSE_FEEDS}
         if required <= failures.keys() or ((failures.keys() & required) and not previous):
             raise ValueError("尚无足够的可核产品来源，保留上次完整观察")
         if previous and now < datetime.fromisoformat(previous["captured_at"]):
@@ -339,7 +398,7 @@ def capture(root):
             feeds[k].setdefault("received_at", previous["captured_at"])
         histories = {code: fund_history(code, feeds["f" + code]["text"]) for code in FUNDS}
         static_files = {key: (folder / (key + ".json")).read_bytes() for key in ("disclosures", "coverage")}
-        packet = {"schema": 1, "as_of": now.date().isoformat(), "captured_at": now.isoformat(timespec="seconds"),
+        packet = {"schema": 1, "as_of": now.date().isoformat(), "captured_at": now.isoformat(timespec="microseconds"),
                   "feeds": feeds, "carried": failures, "forward": update_forward(previous.get("forward", []), histories, now)}
         writes = []
         for key, data in static_files.items():
@@ -424,6 +483,9 @@ def evaluate(folder, packet):
         elif key == "xlre_income":
             income = verified_xlre_sec_yield(s, cutoff)
             when = income["observation_date"] if income is not None else None
+        elif key in CB_SSE_FEEDS:
+            exchange_close = verified_sse_close(key, s, cutoff, packet_at=cutoff)
+            when = exchange_close["observed_at"] if exchange_close is not None else None
         elif key.endswith("bars") and key[:-4] in BARS:
             kbars[key[:-4]] = closes(key[:-4], s["text"])
             when = max(kbars[key[:-4]])

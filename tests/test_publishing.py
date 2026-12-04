@@ -522,7 +522,8 @@ class PublicationIsolationTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("scheduled output\n", encoding="utf-8")
             with patch.object(publish, "REPO_ROOT", root):
-                tree, automatic = publish._publication_tree(publish._clean_env(), root / "tokenized-index", automated=True)
+                tree, automatic = publish._publication_tree(publish._clean_env(), root / "tokenized-index",
+                                                            automated=True, admitted=sorted(files))
             self.assertTrue(automatic)
             self.assertEqual(set(git("-c", "core.quotePath=false", "diff", "--name-only", "HEAD", tree).splitlines()), files)
             self.assertEqual(git("diff", "--cached", "--name-only"), "")

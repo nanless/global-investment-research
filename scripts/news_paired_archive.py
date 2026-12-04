@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import asdict, replace
-from datetime import datetime, time, timezone
+from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
 import json
@@ -14,7 +14,6 @@ if __package__:
     from .gir_core.cas import read_cas_bytes, validate_sha256
     from .gir_core.json_io import canonical_bytes, sha256_bytes
     from .gir_core.news_materials import event_material_paths, read_material
-    from .providers import us_cash_calendar
     from .source_links import is_https_source
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
@@ -22,7 +21,6 @@ else:
     from gir_core.cas import read_cas_bytes, validate_sha256
     from gir_core.json_io import canonical_bytes, sha256_bytes
     from gir_core.news_materials import event_material_paths, read_material
-    from providers import us_cash_calendar
     from source_links import is_https_source
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
@@ -62,34 +60,45 @@ def _new_object(root, writes, raw):
     return digest
 
 
-def _us_cash_window(pair):
-    # New adapters must register their own official session calendar before accepting other venues.
-    if (pair.target.asset_family not in {"stock", "equity_index", "sector", "fund"}
-            or pair.target.market != "us-stock" or pair.target.session_timezone != "America/New_York"
-            or pair.target.horizon_sessions > 252):
-        raise ValueError("This producer adapter supports U.S. cash-market horizons only")
-    local = us_cash_calendar.NEW_YORK
-    start, finish = (x.astimezone(local).date() for x in (pair.origin_close, pair.target_close))
-    if not 0 < (finish - start).days <= 400:
-        raise ValueError("Invalid cash session period")
-    sessions, notices = us_cash_calendar.completed_sessions(start.isoformat(), finish.isoformat(),
-                                                            pair.target_close.isoformat())
-    if (not sessions or sessions[0] != start.isoformat() or sessions[-1] != finish.isoformat()
-            or len(sessions) != pair.target.horizon_sessions + 1
-            or any(n["published_date"] >= pair.issued.astimezone(local).date().isoformat() for n in notices)):
-        raise ValueError("Declared horizon does not match the available exchange calendar")
-    if pair.issued >= study.trials.equity_trial_clock.strict_us_deadline(sessions[1]):
-        raise ValueError("Registration must precede the first target session's overnight trading window")
-    for instant, day in ((pair.origin_close, start), (pair.target_close, finish)):
-        half = day.isoformat() in us_cash_calendar.HALF_DAYS[day.year]
-        if instant.astimezone(local).time() != time(13 if half else 16):
-            raise ValueError("Origin or target is not the registered exchange close")
+def _four_arm_baselines(inputs, code, captured, opening):
+    if code != canonical_bytes({"algorithm": "issuer-guidance-four-arm-v4", "prior": 10}):
+        raise ValueError("Four-arm replay requires the supported model definition")
+    features = inputs["features"]
+    _fields(features, "price financial")
+    probabilities = []
+    for name in ("price", "financial"):
+        feature = features[name]
+        _fields(feature, "instrument observed_at received_at wins samples source_url source_rows")
+        observed, received = _clock(feature["observed_at"]), _clock(feature["received_at"])
+        wins, n = feature["wins"], feature["samples"]
+        rows = feature["source_rows"]
+        if (feature["instrument"] != inputs["instrument"]
+                or not is_https_source(feature["source_url"], published_source=True, direct=True)
+                or not observed <= received <= captured or observed > opening
+                or type(wins) is not int or type(n) is not int or n < 1
+                or not isinstance(rows, list) or len(rows) != n):
+            raise ValueError("Four-arm input counts, instrument or evidence clocks do not match")
+        last = None
+        for row in rows:
+            _fields(row, "target_completed_at received_at up")
+            matured, known = _clock(row["target_completed_at"]), _clock(row["received_at"])
+            if (type(row["up"]) is not int or row["up"] not in (0, 1)
+                    or not matured <= observed or not matured <= known <= received
+                    or last is not None and matured <= last):
+                raise ValueError("Training outcomes must have completed and arrived before the forecast")
+            last = matured
+        if sum(row["up"] for row in rows) != wins:
+            raise ValueError("Four-arm input counts differ from retained observations")
+        probabilities.append((wins + 10 * (probabilities[-1] if probabilities else .5)) / (n + 10))
+    return probabilities
 
 
 def _pair(code, inputs_raw, forecasts_raw, registered):
     inputs, arms = json.loads(inputs_raw), json.loads(forecasts_raw)
     _fields(inputs, "target instrument origin_close target_close origin_value captured_at events features endpoint")
-    _fields(arms, "model_sha256 input_sha256 computed_at without_news with_news uses_surprise")
+    four_arm = inputs["target"].get("protocol") == study.FOUR_ARM_PROTOCOL
+    _fields(arms, "model_sha256 input_sha256 computed_at without_news with_news uses_surprise"
+            + (" price news surprise_event_ids" if four_arm else ""))
     _fields(inputs["target"], "asset_family market horizon_sessions target unit basis method protocol session_timezone")
     if (not code or sha256_bytes(code) != arms["model_sha256"] or sha256_bytes(inputs_raw) != arms["input_sha256"]
             or not isinstance(inputs["features"], dict) or not inputs["features"]
@@ -115,9 +124,72 @@ def _pair(code, inputs_raw, forecasts_raw, registered):
     pair = study.Pair(spec, inputs["instrument"], origin, issued, _clock(inputs["target_close"]),
                       arms["without_news"], arms["with_news"], tuple(inputs["events"]),
                       origin_value=inputs["origin_value"], uses_surprise=arms["uses_surprise"])
+    closes, deadline = study.official_us_cash_window(pair)
+    if four_arm:
+        if spec.target != "direction_up":
+            raise ValueError("The reviewed four-arm producer forecasts cash price direction only")
+        captured = _clock(inputs["captured_at"])
+        price, financial = _four_arm_baselines(inputs, code, captured, origin)
+        if (arms["price"], arms["without_news"]) != (price, financial):
+            raise ValueError("Four-arm baselines cannot be reproduced from frozen inputs")
+        pair = replace(pair, arms=study.ArmForecasts(price, financial, arms["news"], arms["with_news"],
+                                                    tuple(arms["surprise_event_ids"])),
+                       window=study.ForecastWindow("official_us_cash", captured, deadline, closes))
     study._validate(pair)
-    _us_cash_window(pair)
     return pair, _clock(inputs["captured_at"]), endpoint
+
+
+def _validate_news(pair, captured, reader):
+    if not all(study._event_evidence(replace(pair, issued=clock), reader)[1] for clock in {captured, pair.issued}):
+        return False
+    if pair.arms is None:
+        return True
+    if not study._verified_arms(pair, reader):
+        return False
+    visible = study.stock_news_trial.eligible_events(
+        {"event_records": pair.events}, captured.isoformat(), require_material=True, material_reader=reader, four_arm=True,
+    )
+    row = {"key": pair.instrument, "horizon": pair.target.horizon_sessions, "target": "absolute",
+           "probability": pair.baseline, "price_probability": pair.arms.price}
+    if pair.target.horizon_sessions not in (1, 5):
+        return False
+    rebuilt = study.stock_news_trial.forecasts([row], visible, four_arm=True)[pair.instrument, pair.target.horizon_sessions]
+    return (all(rebuilt[key] == getattr(pair.arms, key) for key in study.stock_news_trial.ARMS)
+            and tuple(rebuilt["surprise_event_ids"]) == pair.arms.surprise_event_ids
+            and rebuilt["event_ids"] == sorted(e["event_id"] for e in pair.events))
+
+
+def _cash_execution(pair, evidence, endpoint, received):
+    """Read the paired, normalized quote and cost evidence from the terminal source."""
+    if pair.target.horizon_sessions == 1:
+        if evidence is not None:
+            raise ValueError("No complete holding session remains after the first close")
+        return None, "no_complete_holding_session_after_entry"
+    if evidence is None:
+        return None, None
+    _fields(evidence, "instrument unit basis state entry exit")
+    if (evidence["instrument"] != pair.instrument or evidence["unit"] != endpoint["source_unit"]
+            or evidence["basis"] != pair.target.basis):
+        raise ValueError("Execution does not match the registered instrument, unit and price basis")
+    if evidence["state"] in {"halted", "not_accessible", "no_executable_size"}:
+        if evidence["entry"] is not None or evidence["exit"] is not None:
+            raise ValueError("An excluded execution cannot declare matched quotes")
+        return None, evidence["state"]
+    if evidence["state"] != "executable_quotes":
+        raise ValueError("Unknown execution state")
+    values = []
+    fees = ("commission_bps", "tax_bps", "extra_slippage_bps")
+    for quote, side, instant in ((evidence["entry"], "ask", pair.window.closes[1]),
+                                 (evidence["exit"], "bid", pair.target_close)):
+        _fields(quote, "observed_at side price size commission_bps tax_bps extra_slippage_bps")
+        if (_clock(quote["observed_at"]) != instant or quote["side"] != side
+                or not all(study._finite(quote[k]) and quote[k] > 0 for k in ("price", "size"))
+                or quote["size"] < 1
+                or any(not study._finite(quote[k]) or quote[k] < 0 for k in fees)):
+            raise ValueError("Execution quote time, available size or explicit trading costs are invalid")
+        values.append((quote["price"], sum(quote[k] for k in fees)))
+    return study.Execution(pair.window.closes[1], pair.target_close, received,
+                           values[0][0], values[1][0], values[0][1], values[1][1]), None
 
 
 def _registration_key(pair):
@@ -143,7 +215,7 @@ def register(directory, model, inputs, forecasts, material_root):
             return digest
         pair, captured, _ = _pair(model, inputs, forecasts, stamp)
         read = partial(read_material, material_root)
-        if not all(study._event_evidence(replace(pair, issued=clock), read)[1] for clock in {captured, pair.issued}):
+        if not _validate_news(pair, captured, read):
             raise ValueError("Directional event or surprise lacks visible bound source material at input freeze")
         writes = {}
         for path in event_material_paths({"event_records": pair.events}):
@@ -151,7 +223,8 @@ def register(directory, model, inputs, forecasts, material_root):
             if _new_object(root, writes, packet) != path.stem:
                 raise ValueError("News material digest mismatch")
         refs = [_new_object(root, writes, raw) for raw in (model, inputs, forecasts)]
-        receipt = canonical_bytes(dict(schema=1, registered_at=stamp, model=refs[0], inputs=refs[1], forecasts=refs[2]))
+        receipt = canonical_bytes(dict(schema=2 if pair.arms is not None else 1, registered_at=stamp,
+                                       model=refs[0], inputs=refs[1], forecasts=refs[2]))
         writes[pointer] = receipt
         install_locked(root, list(writes.items()))
         return sha256_bytes(receipt)
@@ -164,7 +237,8 @@ def _settled(pair, endpoint, outcome_raw, source_raw, stamp):
             or type(doc["byte_length"]) is not int or len(source_raw) != doc["byte_length"]):
         raise ValueError("Terminal provider bytes differ from the predeclared source and receipt")
     received, installed = _clock(doc["received_at"]), _clock(stamp)
-    rows = json.loads(source_raw)[endpoint["rows"]]
+    document = json.loads(source_raw)
+    rows = document[endpoint["rows"]]
     if not isinstance(rows, list):
         raise ValueError("Terminal source lacks the predeclared observation array")
     matched = [row[endpoint["close_value"]] for row in rows if isinstance(row, dict)
@@ -183,6 +257,9 @@ def _settled(pair, endpoint, outcome_raw, source_raw, stamp):
         value = (value / origin - 1) * 100
     # For yield_bp the normalized source value is already in basis points; price uses its native unit.
     settled = replace(pair, outcome=value, outcome_received=installed)
+    if pair.arms is not None:
+        execution, reason = _cash_execution(pair, document.get("execution"), endpoint, received)
+        settled = replace(settled, execution=execution, execution_exclusion=reason)
     study._validate(settled)
     return settled
 
@@ -191,14 +268,14 @@ def _load_registration(root, path):
     raw = path.read_bytes()
     receipt = json.loads(raw)
     _fields(receipt, "schema registered_at model inputs forecasts")
-    if receipt["schema"] != 1 or raw != canonical_bytes(receipt):
+    if receipt["schema"] not in (1, 2) or raw != canonical_bytes(receipt):
         raise ValueError("Invalid registration receipt")
     parts = [read_cas_bytes(root / "objects", receipt[k]) for k in ("model", "inputs", "forecasts")]
     pair, captured, endpoint = _pair(*parts, receipt["registered_at"])
-    if _registration_key(pair) != path.stem:
+    if _registration_key(pair) != path.stem or receipt["schema"] != (2 if pair.arms is not None else 1):
         raise ValueError("Registration identity mismatch")
     reader = lambda p: read_cas_bytes(root / "objects", p.stem)
-    if not all(study._event_evidence(replace(pair, issued=clock), reader)[1] for clock in {captured, pair.issued}):
+    if not _validate_news(pair, captured, reader):
         raise ValueError("Frozen news material cannot reproduce the admitted event")
     return sha256_bytes(raw), pair, endpoint
 

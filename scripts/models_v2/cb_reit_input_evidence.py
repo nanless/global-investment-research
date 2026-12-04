@@ -37,33 +37,32 @@ def verified_product_packet(folder, chosen):
     return packet, docs
 
 
-def quote_input(packet, symbol, value, parsed, cutoff):
-    if value is None:
-        return {"value": None, "basis": "missing"}
-    row = {"value": value, "basis": "quote_unverified" if parsed else "model_constant"}
+def product_quote_observation(packet, symbol, cutoff):
+    """Verify identity, bytes and both clocks before exposing a distributor quote."""
     source = (packet.get("feeds") or {}).get(symbol) or {}
-    if not source or not parsed:
-        return row
     try:
         name, price, stamp = products.read_quote(symbol, source["text"])
         received = datetime.fromisoformat(source["received_at"])
         archived_at = datetime.fromisoformat(packet["captured_at"])
         raw_sha = sha256(source["text"].encode("gb18030")).hexdigest()
-        if price != value or raw_sha != source["raw_sha256"] or not name or not stamp <= received <= archived_at:
-            return row
-        if source["url"] != f"https://qt.gtimg.cn/q={symbol}":
-            return row
+        if (raw_sha != source["raw_sha256"] or not name or not stamp <= received <= archived_at
+                or source["url"] != f"https://qt.gtimg.cn/q={symbol}"
+                or not available_by(cutoff, observed_at=stamp, received_at=received)):
+            return None
     except (AttributeError, OSError, IndexError, KeyError, TypeError, ValueError):
-        return row
-    row.update(
-        basis="source_quote" if available_by(cutoff, observed_at=stamp, received_at=received) else "quote_unverified",
-        observed_at=stamp.isoformat(),
-        received_at=source["received_at"],
-        source=source["url"],
-        original_sha256=raw_sha,
-        price_state=products.quote_label(symbol, stamp),
-    )
-    return row
+        return None
+    return {"value": price, "basis": "source_quote", "observed_at": stamp.isoformat(),
+            "received_at": source["received_at"], "source": source["url"], "original_sha256": raw_sha,
+            "price_state": products.quote_label(symbol, stamp)}
+
+
+def quote_input(packet, symbol, value, parsed, cutoff):
+    if value is None:
+        return {"value": None, "basis": "missing"}
+    evidence = product_quote_observation(packet, symbol, cutoff) if parsed else None
+    if evidence is not None and evidence["value"] == value:
+        return evidence
+    return {"value": value, "basis": "quote_unverified" if parsed else "model_constant"}
 
 
 def index_input(value, observation_date, detail):

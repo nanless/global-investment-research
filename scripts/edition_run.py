@@ -24,10 +24,12 @@ from uuid import uuid4
 
 if __package__:
     from . import pages_release, review_evidence
+    from .gir_core.time_cst import edition_window
     from .state_transaction import state_read_lock
 else:
     import pages_release
     import review_evidence
+    from gir_core.time_cst import edition_window
     from state_transaction import state_read_lock
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -262,6 +264,14 @@ def open_runs() -> sqlite3.Connection:
             token TEXT PRIMARY KEY REFERENCES runs(token),
             source TEXT NOT NULL, base_sha TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS publication_inputs (
+            token TEXT PRIMARY KEY REFERENCES runs(token),
+            preexisting TEXT NOT NULL, admitted TEXT
+        );
+        CREATE TABLE IF NOT EXISTS publication_upstreams (
+            token TEXT NOT NULL REFERENCES runs(token), sha TEXT NOT NULL,
+            repository TEXT NOT NULL, upstream TEXT NOT NULL, PRIMARY KEY (token, sha, repository)
+        );
         CREATE TABLE IF NOT EXISTS publications (
             token TEXT PRIMARY KEY REFERENCES runs(token),
             sha TEXT NOT NULL, repository TEXT NOT NULL, assets_json TEXT,
@@ -290,30 +300,16 @@ def _publication(runs: sqlite3.Connection, token: str) -> sqlite3.Row | None:
 
 
 def scheduled_edition(slot: str) -> str:
-    """Resolve the slot by inclusive Beijing clock minutes, including 00:00 for the prior evening."""
-    now = datetime.now(BEIJING)
-    hhmm = now.strftime("%H%M")
-    if slot == "0730":
-        in_window = "0725" <= hhmm <= "1330"
-        edition_day = now.date()
-    elif slot == "1130":
-        in_window = "1125" <= hhmm <= "1730"
-        edition_day = now.date()
-    elif slot == "1800":
-        if "1755" <= hhmm <= "2359":
-            in_window = True
-            edition_day = now.date()
-        elif hhmm == "0000":
-            in_window = True
-            edition_day = now.date() - timedelta(days=1)
-        else:
-            in_window = False
-            edition_day = now.date()
-    else:
+    """Resolve today's or yesterday's slot using the exact same inclusive window as collection."""
+    if slot not in {"0730", "1130", "1800"}:
         raise ValueError(f"Unknown scheduled slot: {slot!r}")
-    if not in_window:
-        raise ValueError(f"Outside the Beijing run window for {slot}. Use a manual edition for recovery.")
-    return f"{edition_day.isoformat()}_{slot}"
+    now = datetime.now(BEIJING)
+    for day in (now.date(), now.date() - timedelta(days=1)):
+        edition = f"{day.isoformat()}_{slot}"
+        first, last = edition_window(edition)
+        if first <= now <= last:
+            return edition
+    raise ValueError(f"Outside the Beijing run window for {slot}. Use a manual edition for recovery.")
 
 
 def _reap_stale_unpushed_run(
@@ -455,6 +451,8 @@ def begin(
     max_idle_hours: float = 2.0,
     scheduled_slot: str | None = None,
 ) -> str:
+    if scheduled_slot is not None and scheduled_edition(scheduled_slot) != edition:
+        raise ValueError("The requested edition is outside its scheduled window.")
     with _idle_publish_lock(), runs:
         base_sha = git_value("rev-parse", "HEAD")
         scheduled = source.startswith("antigravity-")
@@ -468,6 +466,14 @@ def begin(
         if reap_stale:
             _reap_stale_unpushed_run(runs, edition, max_idle_hours=max_idle_hours)
         return _begin(runs, edition, source, base_sha=base_sha)
+
+
+def _publication_changes() -> set[str]:
+    """Exact changed paths in both tracks, including deletions and untracked files."""
+    changed = git_value("diff", "HEAD", "--name-only", "--no-renames", "-z", "--", "gold", "equity")
+    staged = git_value("diff", "--cached", "--name-only", "--no-renames", "-z", "--", "gold", "equity")
+    untracked = git_value("ls-files", "--others", "--exclude-standard", "-z", "--", "gold", "equity")
+    return set("\0".join((changed, staged, untracked)).split("\0")) - {""}
 
 
 def _begin(runs: sqlite3.Connection, edition: str, source: str, *, base_sha: str | None = None) -> str:
@@ -496,6 +502,8 @@ def _begin(runs: sqlite3.Connection, edition: str, source: str, *, base_sha: str
         (token, edition, PHASES[0], now, now),
     )
     runs.execute("INSERT INTO attempts VALUES (?, ?, ?)", (token, source, base_sha))
+    runs.execute("INSERT INTO publication_inputs(token, preexisting) VALUES (?, ?)",
+                 (token, json.dumps(sorted(_publication_changes()))))
     _record_phase_timestamp(runs, token, "begin")
     return token
 
@@ -678,15 +686,25 @@ def check_edition_reviews(
                 )
 
 
+def _check_publish_entry_window(edition: str) -> None:
+    first, last = edition_window(edition)
+    if not first <= datetime.now(BEIJING) <= last:
+        raise ValueError("Outside the Beijing window for entering publication.")
+
+
 def advance(runs: sqlite3.Connection, token: str, phase: str) -> str:
     # Perform read-only state and filesystem checks before acquiring the SQLite write lock.
     row = active_run(runs, token)
     if PHASES.index(phase) != PHASES.index(row["phase"]) + 1:
         raise ValueError(f"Cannot advance from {row['phase']} to {phase}.")
     attempt = runs.execute("SELECT base_sha, source FROM attempts WHERE token = ?", (token,)).fetchone()
-    if attempt is not None and attempt["source"].startswith("antigravity-"):
+    scheduled = attempt is not None and attempt["source"].startswith("antigravity-")
+    if scheduled:
+        if phase == "publish":
+            _check_publish_entry_window(row["edition"])
         check_scheduled_runtime(git_value)
         _check_frozen_scheduled_runtime(attempt["base_sha"], "HEAD")
+    admitted = None
     if phase in ("equity", "publish"):
         with state_read_lock(ROOT):
             _check_edition_document(row["edition"], "gold/data_snapshot.json")
@@ -696,11 +714,19 @@ def advance(runs: sqlite3.Connection, token: str, phase: str) -> str:
                 _check_edition_document(row["edition"], "equity/state/market_state.json")
                 _check_extended_equity_documents(row["edition"])
                 check_edition_reviews(row["edition"], root=ROOT, base_sha=attempt["base_sha"] if attempt is not None else None)
+                baseline = runs.execute("SELECT preexisting FROM publication_inputs WHERE token = ?", (token,)).fetchone()
+                if baseline is None:
+                    raise ValueError("This attempt has no starting worktree inventory. Start a new attempt before publication.")
+                admitted = sorted(_publication_changes() - set(json.loads(baseline["preexisting"])))
 
     runs.execute("BEGIN IMMEDIATE")
     current = active_run(runs, token)
     if PHASES.index(phase) != PHASES.index(current["phase"]) + 1:
         raise ValueError(f"Cannot advance from {current['phase']} to {phase}.")
+    if scheduled and phase == "publish":
+        _check_publish_entry_window(current["edition"])
+    if admitted is not None:
+        runs.execute("UPDATE publication_inputs SET admitted = ? WHERE token = ?", (json.dumps(admitted), token))
     runs.execute("UPDATE runs SET phase = ?, updated = ? WHERE token = ?", (phase, utc_now(), token))
     _record_phase_timestamp(runs, token, phase)
     return phase
@@ -716,6 +742,16 @@ def _publishing_run(runs: sqlite3.Connection, token: str) -> sqlite3.Row:
 def publication_context(token: str) -> str:
     with closing(open_runs()) as runs, runs:
         return _publishing_run(runs, token)["edition"]
+
+
+def publication_paths(token: str) -> list[str]:
+    """Read the retained publication file selection on first use or retry."""
+    with closing(open_runs()) as runs:
+        _publishing_run(runs, token)
+        row = runs.execute("SELECT admitted FROM publication_inputs WHERE token = ?", (token,)).fetchone()
+        if row is None or row["admitted"] is None:
+            raise ValueError("This attempt has no reviewed worktree inventory. Start a new attempt before creating a commit.")
+        return json.loads(row["admitted"])
 
 
 def assert_manual_publish_allowed() -> None:
@@ -969,7 +1005,12 @@ def check_gold_ledger_history_for_token(token: str, candidate_ref: str | None = 
     _check_gold_ledger_history(base_sha, candidate_ref)
 
 
-def _check_publication_candidate(runs: sqlite3.Connection, token: str, sha: str, repository: str) -> None:
+class PublicationSelectionMismatch(ValueError):
+    """An outgoing commit touches files outside the retained edition selection."""
+
+
+def _check_publication_candidate(runs: sqlite3.Connection, token: str, sha: str, repository: str,
+                                 confirmed_upstream: str | None = None) -> None:
     if not SHA_RE.fullmatch(sha) or not REPOSITORY_RE.fullmatch(repository):
         raise ValueError("Invalid publication commit or GitHub repository.")
     row = _publishing_run(runs, token)
@@ -978,19 +1019,47 @@ def _check_publication_candidate(runs: sqlite3.Connection, token: str, sha: str,
         raise ValueError("This commit existed before the run. Start a new attempt for an unrecorded legacy run.")
     if attempt["source"].startswith("antigravity-"):
         _check_frozen_scheduled_runtime(attempt["base_sha"], sha)
+    receipt = _publication(runs, token)
+    selection = runs.execute("SELECT preexisting, admitted FROM publication_inputs WHERE token = ?", (token,)).fetchone()
+    if selection is None or selection["admitted"] is None:
+        intent = push_intent_path(git_directory(), token)
+        saved_intent = json.loads(intent.read_bytes()) if intent.is_file() else {}
+        if (not (receipt and (receipt["sha"], receipt["repository"]) == (sha, repository))
+                and saved_intent != {"edition": row["edition"], "sha": sha, "repository": repository}):
+            raise ValueError("A legacy attempt without a frozen selection may recover only its saved publication.")
+    else:
+        saved = runs.execute("SELECT upstream FROM publication_upstreams WHERE token=? AND sha=? AND repository=?",
+                             (token, sha, repository)).fetchone()
+        upstream = confirmed_upstream or (saved["upstream"] if saved else None)
+        exclude_upstream = []
+        if upstream is not None:
+            if not SHA_RE.fullmatch(upstream) or upstream == sha or not _git_is_ancestor(upstream, sha):
+                raise ValueError("The confirmed upstream is not a strict ancestor of this publication.")
+            exclude_upstream = [f"^{upstream}"]
+        # Exclude commits already published upstream. Check every remaining commit, even if later reverted.
+        changes = git_value("log", "--full-history", "--format=", "--name-only", "--no-renames", "--diff-merges=first-parent",
+                            "-z", f"{attempt['base_sha']}..{sha}", *exclude_upstream, "--", "gold", "equity")
+        extra = set(filter(None, changes.split("\0"))) - set(json.loads(selection["admitted"]))
+        if extra:
+            original = sorted(extra.intersection(json.loads(selection["preexisting"])))
+            if original:
+                raise PublicationSelectionMismatch(f"Publication includes a path modified before this edition began: {original[0]}")
+            raise PublicationSelectionMismatch(f"Outgoing commits include a path outside the frozen selection: {min(extra)}")
     _check_edition_document(row["edition"], "gold/data_snapshot.json", sha)
     _check_edition_document(row["edition"], "equity/state/market_state.json", sha)
     _check_extended_equity_documents(row["edition"], sha=sha, base_sha=attempt["base_sha"])
     check_edition_reviews(row["edition"], sha=sha, base_sha=attempt["base_sha"])
     _check_gold_ledger_history(attempt["base_sha"], sha)
-    receipt = _publication(runs, token)
     if receipt is not None and (receipt["sha"], receipt["repository"]) != (sha, repository):
         raise ValueError("A published edition cannot switch commit or repository during recovery.")
 
 
-def check_publication_candidate(token: str, *, sha: str, repository: str) -> None:
-    with closing(open_runs()) as runs:
-        _check_publication_candidate(runs, token, sha, repository)
+def check_publication_candidate(token: str, *, sha: str, repository: str, confirmed_upstream: str | None = None) -> None:
+    with closing(open_runs()) as runs, runs:
+        _check_publication_candidate(runs, token, sha, repository, confirmed_upstream)
+        if confirmed_upstream is not None:
+            runs.execute("INSERT OR REPLACE INTO publication_upstreams VALUES (?, ?, ?, ?)",
+                         (token, sha, repository, confirmed_upstream))
 
 
 def _record_push(runs: sqlite3.Connection, token: str, *, sha: str, repository: str) -> None:

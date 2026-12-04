@@ -171,14 +171,16 @@ def _mispricing_label(score_pct: float) -> str:
     return "明显高估警戒"
 
 
-def _safe_walkforward_cone(bars: list[Any], *, horizon: int) -> dict[str, Any] | None:
+def _safe_walkforward_cone(bars: list[Any], *, horizon: int, session_days=None) -> dict[str, Any] | None:
     """Safely compute conformal risk cone with O(N^2) bar cap (`MAX_CONE_BARS`) and exception guard."""
     min_bars = 95 if horizon <= 5 else 115
     if not bars or len(bars) < min_bars:
         return None
     window = bars[-MAX_CONE_BARS:]
     try:
-        return risk_cones.walkforward_conformal_risk_cone(window, horizon=horizon)
+        return risk_cones.walkforward_conformal_risk_cone(
+            window, horizon=horizon, session_days=session_days, minimum_bars=min_bars,
+        )
     except (ValueError, ZeroDivisionError):
         return None
 
@@ -376,6 +378,8 @@ def _evaluate_12_indices(
     market_state: dict[str, Any],
     core_klines: dict[str, Any],
     sectors_by_name: dict[str, dict[str, Any]],
+    *,
+    risk_calculator=_safe_walkforward_cone,
 ) -> list[dict[str, Any]]:
     """Layer A: Style-adjusted valuation + exact 3-leg bridge + live 5d/20d cones for ALL 12 indices."""
     series = core_klines.get("series") or {}
@@ -488,8 +492,8 @@ def _evaluate_12_indices(
             if (len(bars) >= 2 and bars[-2][4] > 0)
             else None
         )
-        cone5_raw = _safe_walkforward_cone(bars, horizon=5)
-        cone20_raw = _safe_walkforward_cone(bars, horizon=20)
+        cone5_raw = risk_calculator(bars, horizon=5)
+        cone20_raw = risk_calculator(bars, horizon=20)
         cone5 = _apply_factor_to_cone(
             cone5_raw, horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"]
         )
@@ -1023,6 +1027,9 @@ def _evaluate_76_ashare_stocks(
     deep_dossiers: dict[str, Any],
     stocks_a_klines: dict[str, Any],
     sectors_by_name: dict[str, dict[str, Any]],
+    *,
+    legacy_valuation_inputs: bool = False,
+    risk_calculator=_safe_walkforward_cone,
 ) -> list[dict[str, Any]]:
     """Layer D: Industry-adaptive valuation + disclosure/spillover + live cones for ALL 76 A-share stocks.
 
@@ -1064,11 +1071,13 @@ def _evaluate_76_ashare_stocks(
         valuation_price = _safe_float(assess.get("valuation_price"))
         risk_price_day = str(bars[-1][0])[:10] if bars else None
         valuation_stale = bool(valuation_day and risk_price_day and valuation_day < risk_price_day)
+        price_conflict = (
+            valuation_day is not None and valuation_day == risk_price_day and valuation_price is not None
+            and close_px is not None and not math.isclose(valuation_price, close_px, rel_tol=0, abs_tol=0.005)
+        )
         if valuation_stale or not valuation_day or (valuation_price is None and valuation_day != risk_price_day):
             ey_pct = None
-        elif valuation_day == risk_price_day and valuation_price is not None and close_px is not None and not math.isclose(
-            valuation_price, close_px, rel_tol=0, abs_tol=0.005,
-        ):
+        elif price_conflict:
             ey_pct = None
         elif valuation_price is not None and (risk_price_day is None or valuation_day > risk_price_day):
             close_px = valuation_price
@@ -1081,6 +1090,15 @@ def _evaluate_76_ashare_stocks(
         caveat_zh = str(annual_status) if corporate_action_pending else ""
         if valuation_stale and not caveat_zh:
             caveat_zh = "估值挂牌价早于最新风险行情，当前盈利估值待核"
+        valuation_input_issue = None
+        if not legacy_valuation_inputs:
+            if corporate_action_pending:
+                valuation_input_issue = "share_basis_unresolved"
+            elif price_conflict:
+                valuation_input_issue = "conflicting_same_day_price"
+                caveat_zh = "同日估值挂牌价与风险序列价格不一致，当前盈利估值待核"
+            if valuation_input_issue:
+                ey_pct = None
 
         if ey_pct is not None:
             if ey_pct <= 0.0:
@@ -1089,7 +1107,9 @@ def _evaluate_76_ashare_stocks(
             elif ey_pct > 0.005:
                 stock_pe = round(100.0 / ey_pct, 2)
                 eps_source = "cninfo_pdf"
-        if stock_pe is None and eps_source != "loss_making":
+        if valuation_input_issue:
+            eps_source = "missing"
+        elif stock_pe is None and eps_source != "loss_making":
             fb_pe, anchor_fallback_m, eps_source = _extract_fallback_from_dossier(
                 dossier, close_px, allow_pe=not (corporate_action_pending or valuation_stale),
             )
@@ -1136,6 +1156,8 @@ def _evaluate_76_ashare_stocks(
             base_mispricing = round(max(-26.0, min(26.0, rel_score + 0.55 * sec_struct_base)), 2)
         elif anchor_fallback_m is not None:
             base_mispricing = round(max(-26.0, min(26.0, 0.70 * anchor_fallback_m + 0.30 * sec_struct_base)), 2)
+        elif valuation_input_issue:
+            base_mispricing = None
         else:
             base_mispricing = round(max(-20.0, min(20.0, 0.60 * sec_struct_base)), 2)
 
@@ -1148,10 +1170,10 @@ def _evaluate_76_ashare_stocks(
             direct_shocks=dshocks,
             erp_duration_mult=1.10,
         )
-        raw_adj = base_mispricing + prop["total_val_adj_pct"]
-        adj_mispricing = round(max(-35.0, min(35.0, raw_adj)), 2)
+        raw_adj = base_mispricing + prop["total_val_adj_pct"] if base_mispricing is not None else None
+        adj_mispricing = round(max(-35.0, min(35.0, raw_adj)), 2) if raw_adj is not None else None
 
-        cone5_raw = _safe_walkforward_cone(bars, horizon=5)
+        cone5_raw = risk_calculator(bars, horizon=5)
         cone5 = _apply_factor_to_cone(
             cone5_raw, horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"]
         )
@@ -1171,6 +1193,7 @@ def _evaluate_76_ashare_stocks(
                 "valuation_price_day": valuation_day,
                 "valuation_price": valuation_price,
                 "risk_price_day": risk_price_day,
+                **({"valuation_input_issue": valuation_input_issue} if valuation_input_issue else {}),
                 "eps_source": eps_source,
                 "valuation_caveat_zh": caveat_zh,
                 "peer_pe_benchmark": round(peer_pe, 2),
@@ -1180,15 +1203,15 @@ def _evaluate_76_ashare_stocks(
                 "sw_l1_dp_pct": sw_dp,
                 "rel_pe_vs_sw_pct": rel_pe_discount_pct,
                 "base_mispricing_pct": base_mispricing,
-                "base_status_zh": _mispricing_label(base_mispricing),
+                "base_status_zh": _mispricing_label(base_mispricing) if base_mispricing is not None else "本期估值待核",
                 "liquidity_val_adj_pct": prop["liquidity_val_adj_pct"],
                 "news_spillover_val_adj_pct": prop["news_spillover_val_adj_pct"],
                 "haircut_adj_pct": prop["haircut_adj_pct"],
                 "governance_haircut_pct": prop["haircut_pct"],
                 "total_val_adj_pct": prop["total_val_adj_pct"],
                 "adjusted_mispricing_pct": adj_mispricing,
-                "is_clamped": abs(raw_adj) > 35.0,
-                "adjusted_status_zh": _mispricing_label(adj_mispricing),
+                "is_clamped": raw_adj is not None and abs(raw_adj) > 35.0,
+                "adjusted_status_zh": _mispricing_label(adj_mispricing) if adj_mispricing is not None else "本期估值待核",
                 "drift_5d_pct": prop["drift_5d_pct"],
                 "drift_20d_pct": prop["drift_20d_pct"],
                 "vol_multiplier": prop["vol_multiplier"],
@@ -1199,7 +1222,7 @@ def _evaluate_76_ashare_stocks(
             }
         )
 
-    rows.sort(key=lambda r: r["adjusted_mispricing_pct"], reverse=True)
+    rows.sort(key=lambda r: (r["adjusted_mispricing_pct"] is not None, r["adjusted_mispricing_pct"] or 0.0), reverse=True)
     return rows
 
 
@@ -1508,15 +1531,41 @@ def evaluate_ashare_panoramic(
     sectors_eval = _evaluate_31_sectors(causal_state, market_state)
     sectors_by_name = {r["sector_zh"]: r for r in sectors_eval}
 
-    indices_eval = _evaluate_12_indices(causal_state, market_state, core_klines, sectors_by_name)
+    legacy_valuation = history is not None and "equity_valuation_method" not in history["source_sha256"]
+    cash_risk = risk_cones.cash_risk_calculator(
+        _safe_walkforward_cone, "a-share", None if legacy_valuation else market_state["as_of_cst"],
+        market_state.get("calendar_overrides"), MAX_CONE_BARS,
+    )
+    indices_eval = _evaluate_12_indices(causal_state, market_state, core_klines, sectors_by_name, risk_calculator=cash_risk)
     indices_by_code = {r["code"]: r for r in indices_eval}
 
     etfs_eval = _evaluate_116_onshore_etfs(
         causal_state, indices_by_code, sectors_by_name, etf_klines_series, market_state
     )
     stocks_eval = _evaluate_76_ashare_stocks(
-        causal_state, stock_ch, deep_dossiers, stocks_a_kl, sectors_by_name
+        causal_state, stock_ch, deep_dossiers, stocks_a_kl, sectors_by_name,
+        legacy_valuation_inputs=legacy_valuation, risk_calculator=cash_risk,
     )
+    index_rebalance = causal_state.get("index_rebalance_review")
+    if index_rebalance:
+        changes = index_rebalance["verified_a_share_changes"]
+        for stock in stocks_eval:
+            if stock["code"] in changes:
+                stock["index_rebalance_observations"] = [{
+                    "event_id": index_rebalance["event_id"],
+                    "benchmark_id": "ftse_china_a50",
+                    "benchmark_name_zh": "富时中国 A50",
+                    "listing_market": "a-share",
+                    "change": changes[stock["code"]],
+                    "stage": index_rebalance["stage"],
+                    "published_on": index_rebalance["published_on"],
+                    "received_at": index_rebalance["captured_at"],
+                    "implementation_after_session": index_rebalance["implementation_after_session"],
+                    "effective_session": index_rebalance["effective_session"],
+                    "source_url": index_rebalance["source_url"],
+                    "source_sha256": index_rebalance["source_sha256"],
+                    "return_effect": None,
+                }]
 
     financial_releases = history["inputs"].get("equity_financial_releases") if history else read_releases(repo)
     financial_coverage = None
@@ -1528,7 +1577,7 @@ def evaluate_ashare_panoramic(
         def stock_bars(row):
             return stock_series.get(f"stk_{row['code']}", {}).get("bars", [])
 
-        add_price_windows(stocks_eval, stock_bars, _safe_walkforward_cone, _apply_factor_to_cone, horizons=(20,))
+        add_price_windows(stocks_eval, stock_bars, cash_risk, _apply_factor_to_cone, horizons=(20,))
         _, daily = get_latest_shenwan_vintage(model_input("a_share_industries", "a_share_industries.json"), cutoff, calendar)
 
         def sector_closes(sector):
@@ -1537,7 +1586,7 @@ def evaluate_ashare_panoramic(
             return [[day, close, close, close, close] for day, close in rows if close is not None and close > 0]
 
         sector_bars = {sector["code"]: sector_closes(sector) for sector in sectors_eval}
-        add_price_windows(sectors_eval, lambda row: sector_bars[row["code"]], _safe_walkforward_cone, _apply_factor_to_cone)
+        add_price_windows(sectors_eval, lambda row: sector_bars[row["code"]], cash_risk, _apply_factor_to_cone)
         financial_coverage = add_equity_assessments(
             financial_releases, "a-share", cutoff, calendar, model_input("policy_calendar", "policy_calendar.json"),
             stocks_eval, sectors_eval, indices_eval, {k: v for k, v in INDEX_SECTOR_WEIGHTS.items() if k != "000832"},
@@ -1548,6 +1597,9 @@ def evaluate_ashare_panoramic(
             ("sectors", sectors_eval, lambda row: sector_bars[row["code"]]),
             ("stocks", stocks_eval, stock_bars),
         ))
+        for row in stocks_eval:
+            if row.get("valuation_input_issue"):
+                row["evidence_assessment"]["decision_basis"]["conclusion"] = "price_session_unresolved"
 
     # Strip internal forwarding field from indices_eval cleanly
     for idx_row in indices_eval:
@@ -1581,6 +1633,7 @@ def evaluate_ashare_panoramic(
         **({"financial_evidence_coverage": financial_coverage} if financial_coverage is not None else {}),
         **({"price_evidence_coverage": price_coverage} if price_coverage is not None else {}),
         "active_factor_radar": causal_state["active_nodes"],
+        **({"index_rebalance_review": index_rebalance} if index_rebalance else {}),
         **({"buyback_disclosure_audit": buyback_audit} if buyback_audit else {}),
         "indices_12": indices_eval,
         "sectors_31": sectors_eval,

@@ -330,6 +330,8 @@ def news_trials(root, cutoff, known, lookup):
         _, materials_verified = news_increment_trial._event_evidence(pair, material_bytes)
         event_ids = sorted({event["event_id"] for event in pair.events})
         outcome_visible = pair.outcome_received is not None and pair.outcome_received <= known
+        arms = getattr(pair, "arms", None)
+        legacy_arms = getattr(pair, "legacy_arms", None)
         lanes[lookup[pair.instrument]].append({
             "protocol": pair.target.protocol, "method": pair.target.method, "basis": pair.target.basis,
             "target": pair.target.target, "horizon_sessions": pair.target.horizon_sessions,
@@ -338,6 +340,10 @@ def news_trials(root, cutoff, known, lookup):
             "with_news_and_surprise": pair.with_news, "prediction_difference": pair.with_news - pair.baseline,
             "event_count": len(event_ids), "event_ids": event_ids,
             "verified_event_material": bool(event_ids) and materials_verified,
+            "forecasts": vars(arms) if arms is not None else (
+                dict(zip(news_increment_trial.stock_news_trial.ARMS, legacy_arms)) if legacy_arms else None),
+            "four_arm_status": "registered" if arms is not None else "legacy_reference",
+            "execution": news_increment_trial.execution_result(pair, known) if arms is not None else None,
             "outcome": pair.outcome if outcome_visible and not pair.excluded else None,
             "outcome_received": pair.outcome_received.isoformat() if outcome_visible else None,
             "status": "excluded" if outcome_visible and pair.excluded else "observed" if outcome_visible else "pending",
@@ -376,7 +382,13 @@ def source_checks(asset, chart, receipts):
                        "day": fund.get("target_observation"), "receipts": fund.get("close_receipts", [])},
         "fund_nav": {"status": nav_status,
                      "latest_day": fund.get("latest_nav_observation"), "receipts": fund.get("matching_nav_receipts", []),
-                     "historical_study": asset.get("specialized_fund_study"), "otc_series": otc},
+                     "historical_study": asset.get("specialized_fund_study"), "otc_series": otc,
+                     "latest_completed_close_day": fund.get("latest_completed_close_day"),
+                     "latest_session_comparison": fund.get("latest_session_comparison"),
+                     "official_reference": fund.get("official_nav_reference")},
+        "fund_exposure": asset.get("fund_exposure"), "fund_execution": asset.get("fund_execution"),
+        "fund_turnover": fund.get("official_turnover"),
+        "rate_observations": asset.get("rate_series_evidence"),
         "official_observations": rate,
         "credit": asset.get("credit_observation"), "contract_document": asset.get("product_document"),
         "as_reported_market_snapshot": asset.get("snapshot_sources") or [],

@@ -13,10 +13,12 @@ import re
 from urllib.parse import urlencode
 
 if __package__:
+    from .gir_core.time_cst import edition_window
     from .fund_observations import current_fund_evidence, premium_observation
     from . import non_equity_funds as funds
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
+    from gir_core.time_cst import edition_window
     from fund_observations import current_fund_evidence, premium_observation
     import non_equity_funds as funds
     from state_transaction import install_locked, state_read_lock, state_write_lock
@@ -36,10 +38,8 @@ def edition_name(edition):
 
 def check_capture_window(edition, stamp):
     edition_name(edition)
-    slot = datetime.strptime(edition[:15], "%Y-%m-%d_%H%M").replace(tzinfo=funds.CST)
-    if stamp.tzinfo is None or not slot - timedelta(
-        minutes=5
-    ) <= stamp <= slot + timedelta(hours=6):
+    first, last = edition_window(edition)
+    if stamp.utcoffset() is None or not first <= stamp <= last:
         raise ValueError("核查时间不在本班窗口内")
 
 

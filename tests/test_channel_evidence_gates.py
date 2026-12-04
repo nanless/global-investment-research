@@ -7,11 +7,14 @@ import unittest
 from unittest.mock import patch
 
 from scripts.models_v2 import channel_scorer_v2
+from scripts.models_v2 import commodity_state_engine, commodity_valuation
 from scripts.models_v2.channel_scorer_v2 import evaluate_all_12_channels
+from scripts.models_v2.etf_inventory_helper import fund_execution_status
 from scripts.models_v2.fixed_income_factor_graph import extract_fixed_income_signals
 from scripts.models_v2.fixed_income_factor_graph import load_non_equity_products_at
 from scripts.models_v2.fixed_income_valuation import evaluate_fixed_income_panoramic
 from scripts.gir_core.cas import read_cas_json
+from scripts.non_equity_funds import szse_fund_url
 from scripts.non_equity_products import DIR, FX_URL
 from scripts.site_builder.global_all_asset_panel import render_channel_live_score_banner
 
@@ -99,17 +102,84 @@ class ChannelEvidenceGatesTest(unittest.TestCase):
                     row = {**fund_row(code, close, day), **changes}
                     states = {"secondary_trading": {"open_verified": trading_open},
                               "primary_creation_redemption": {"status": "enabled"}}
-                    with patch.object(channel_scorer_v2.fund_execution_status, "resolve", return_value=states):
+                    with patch.object(fund_execution_status, "resolve", return_value=states):
                         result = self.score(inventory={code: row})["channels"][channel]
                     self.assertEqual(any(p["code"] == code for p in result["recommended_products"]), accepted)
                     if blocked:
                         product = next(p for p in result["blocked_products"] if p["code"] == code)
                         self.assertEqual(product["status"], blocked)
+                    self.assertIsNone(result["sub_tracks"]["otc_direct_and_non_us_low_prem"]["score"])
+                    self.assertEqual(result["sub_tracks"]["on_exchange_non_us_qdii"]["score"] is not None, accepted)
         code = "159980"
         result = self.score(inventory={code: fund_row(code, 1.02, day)})["channels"]["commodity_etfs"]
         product = next(p for p in result["blocked_products"] if p["code"] == code)
         self.assertEqual(product["status"], "pending_nav")
         self.assertIsNone(product["premium_pct"])
+
+    def test_blocked_us_fund_does_not_change_score_of_eligible_fund(self):
+        day = self.fixed_income["as_of_date"]
+        eligible = fund_row("513300", 1.01, day)
+        blocked = fund_row("159509", 1.08, day)
+        blocked["nav_sources"][0].update(
+            url="https://www.igwfmc.com/main/jjcp/product.html",
+            nav_identity={"code": "159509", "currency": "CNY", "observation_date": day,
+                          "field": "issuer_unit_nav", "value": 1.0},
+        )
+        states = {"secondary_trading": {"open_verified": True},
+                  "primary_creation_redemption": {"status": "unknown"}}
+        with patch.object(fund_execution_status, "resolve", return_value=states):
+            before = self.score(inventory={"513300": eligible})["channels"]["qdii_mrf"]
+            after = self.score(inventory={"513300": eligible, "159509": blocked})["channels"]["qdii_mrf"]
+            unavailable = self.score(inventory={})["channels"]["qdii_mrf"]
+
+        for item in (before, after):
+            self.assertEqual((item["score"], item["lamp"]), (55.0, "blue"))
+            self.assertEqual(item["sub_tracks"]["on_exchange_us_qdii"]["score"], 55.0)
+            self.assertEqual(item["sub_tracks"]["on_exchange_us_qdii"]["lamp"], "blue")
+            self.assertEqual([fund["code"] for fund in item["recommended_products"]], ["513300"])
+        refused = next(fund for fund in after["blocked_products"] if fund["code"] == "159509")
+        self.assertAlmostEqual(refused["premium_pct"], 8.0)
+        self.assertEqual((refused["status"], refused["lamp"]), ("avoid_high_premium", "red"))
+        self.assertIsNone(unavailable["score"])
+        self.assertEqual(unavailable["recommended_products"], [])
+        self.assertEqual(unavailable["sub_tracks"]["on_exchange_us_qdii"],
+                         {"score": None, "lamp": "red", "nav_unverified": True})
+
+    def test_commodity_fund_requires_independent_secondary_trading_evidence(self):
+        day = self.fixed_income["as_of_date"]
+        code = "159980"
+        priced = fund_row(code, 1.01, day)
+        priced["nav_sources"][0].update(
+            url=szse_fund_url(code, "1785_child"),
+            nav_identity={"code": code, "currency": "CNY", "observation_date": day,
+                          "field": "nav_per_share", "value": 1.0},
+        )
+
+        def run():
+            result = commodity_valuation.evaluate_commodities_panoramic(ROOT, include_backtest=False)
+            fund = next(row for row in result["etfs"] if row["code"] == code)
+            silver = next(row for row in result["etfs"] if row["code"] == "161226")
+            self.assertFalse(silver["new_buy_allowed"])
+            if result["gold_locked"]:
+                self.assertTrue(all(not row["new_buy_allowed"] for row in result["etfs"] if row["asset_class"] == "gold"))
+            self.assertAlmostEqual(fund["premium_pct"], 1.0)
+            return fund
+
+        with patch.object(commodity_state_engine, "load_commodity_edition_inventory", return_value={code: priced}):
+            pending = run()
+            self.assertFalse(pending["new_buy_allowed"])
+            self.assertEqual((pending["target_new_tranche_pct"], pending["risk_parity_max_weight"]), (0.0, 0.0))
+            execution = {"status": "receipt_present", "primary_creation_redemption": {"status": "documented"},
+                         "secondary_trading": {"status": "unknown", "open_verified": False},
+                         "retail_sales": {"status": "not_verified"}}
+            with patch.object(commodity_valuation, "fund_execution_evidence", return_value=execution):
+                self.assertFalse(run()["new_buy_allowed"])
+                execution["primary_creation_redemption"] = {"status": "unknown"}
+                execution["secondary_trading"] = {"status": "open", "open_verified": True}
+                allowed = run()
+                self.assertTrue(allowed["new_buy_allowed"])
+                self.assertIsNone(allowed["target_new_tranche_pct"])
+                self.assertEqual(allowed["execution_evidence"]["retail_sales"]["status"], "not_verified")
 
     def test_tax_savings_cross_a_bracket_and_zero_years_have_no_result(self):
         actual = self.score(profile={"annual_taxable_income_rmb": 150000, "marginal_tax_pct": 20})

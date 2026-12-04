@@ -45,7 +45,8 @@ def make_record(root, base_id, base, raw, at, *, updates=None, frozen=None):
         return None
     version, forecasts, prices = trials.parse_model(root, "stock", model_raw)
     packets = trials.trial_materials(root, raw, at, frozen=frozen)
-    experiment = trials.sealed_experiment(raw, at, clock_version, packets=packets, frozen=False)
+    experiment = trials.sealed_experiment(raw, at, clock_version, packets=packets, frozen=False,
+                                         original_protocol=frozen["protocol"] if frozen is not None else None)
     packet = trials.make_batch("stock", market, origin, forecasts.get(("stock", market, origin), []), prices,
                                (base["model_sha256"], model_raw, version), at, base["calendar_rules"],
                                clock_version, experiment, news_calendar_raw=raw, news_packets=packets)

@@ -30,14 +30,14 @@ if "." in __package__:
     from ..gir_core.gold_authorization import gold_buy_authorized
     from ..quote_sessions import closing_quote_available
     from ..gir_core.events import (
-        NON_DIRECTIONAL_STATES, cutoff_time, event_record_error, evidence_time, news_status, policy_news, require_nonhistorical_override,
+        NON_DIRECTIONAL_STATES, cutoff_time, evidence_time, news_status, policy_news, require_nonhistorical_override,
         source_document_url, visible_disclosures,
     )
 else:
     from gir_core.gold_authorization import gold_buy_authorized
     from quote_sessions import closing_quote_available
     from gir_core.events import (
-        NON_DIRECTIONAL_STATES, cutoff_time, event_record_error, evidence_time, news_status, policy_news, require_nonhistorical_override,
+        NON_DIRECTIONAL_STATES, cutoff_time, evidence_time, news_status, policy_news, require_nonhistorical_override,
         source_document_url, visible_disclosures,
     )
 from .hk_factor_graph import (
@@ -236,8 +236,9 @@ def extract_hk_disclosure_shocks(
     as_of_date: date,
     *,
     extra_blocked: list[str] | None = None,
+    legacy_title_volatility: bool = False,
 ) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
-    """Classify HKEX filing headings for review and issuer-specific volatility only."""
+    """Index exchange headings for review. Historical replay retains its original title rule."""
     if not disclosures_payload:
         return {}, [], {}
 
@@ -337,7 +338,7 @@ def extract_hk_disclosure_shocks(
                 "evidence_basis": "exchange_title_only",
             }
 
-            if node_id in HK_ALL_NODES and intensity > 0.0:
+            if legacy_title_volatility and node_id in HK_ALL_NODES and intensity > 0.0:
                 node = HK_ALL_NODES[node_id]
                 decay = time_decay(age_days, node.half_life_days)
                 eff_i = round(intensity * decay, 3)
@@ -871,11 +872,42 @@ def _classify_hk_news_and_events(
         affected = item.get("affected_markets")
         has_aff_list = isinstance(affected, list) and len(affected) > 0
         hk_affected = (not has_aff_list) or any(m in affected for m in ("hk_stock", "hk-stock"))
+        confirmed = verified.get((item.get("event_id"), item.get("revision")), {}) if from_policy_calendar else {}
+        named_game = bool(re.search(r"版号|版號|游戏审批|遊戲審批|数字广告|數字廣告", text_l))
+        company_event = (
+            item.get("source_kind") == "issuer" or item.get("issuer_id") or "share_repurchase" in item
+            or any(str(row.get("instrument_id", "")).startswith("hk-stock:") for row in item.get("exposures", ())
+                   if isinstance(row, dict))
+            or re.search(r"回购|回購|购回|購回|buyback|repurchase|股权激励|股權激勵|盈利警告|盈利預警|先旧后新|先舊後新", text_l)
+            or named_game
+        )
+        if company_event and not legacy_direction_replay:
+            # The reviewed company exposure is local to its named listing. A headline, listing
+            # identifier in an index, or editorial scenario has no market-wide loadings.
+            if named_game and hk_affected and not is_sched and confirmed and confirmed.get("material"):
+                document = equity_news_document(confirmed, ev_date)
+                for exposure in confirmed.get("exposures") or []:
+                    instrument = exposure.get("instrument_id", "")
+                    if re.fullmatch(r"hk-stock:\d{1,5}(?:\.HK)?", instrument):
+                        issuer = confirmed.get("issuer_id")
+                        ticker = normalize_hk_ticker(instrument)
+                        if confirmed.get("source_kind") == "issuer" and (
+                            not isinstance(issuer, str) or normalize_hk_ticker(issuer) != ticker
+                        ):
+                            continue
+                        if confirmed.get("source_kind") != "issuer":
+                            statement = next(row["quote"] for row in confirmed["material"]["documents"] if row["role"] == "primary")
+                            code = int(ticker.split(".")[0])
+                            if not re.search(rf"(?<!\d)0*{code}\.HK\b|(?:股份代[號号碼码]|stock code)\s*[:：]?\s*0*{code}(?!\d)",
+                                             statement, re.IGNORECASE):
+                                continue
+                        key = (ticker, document["source_document"], document["source_document_day"])
+                        named_risk_events.setdefault(key, []).append((confirmed, exposure))
+            return
 
         # 1. Reuse shared classifier for global/US/CN nodes with H1 & H2 guards:
         #    - Strip `US_TECH_EXPORT_CONTROLS` if the SAME item fires `HK_US_PART851_ADR_SANCTION` (H1)
         #    - Skip `COMPANY_DIVIDEND_BUYBACK` when `affected_markets` excludes `hk_stock` (H2: stops Moutai bleed!)
-        confirmed = verified.get((item.get("event_id"), item.get("revision")), {}) if from_policy_calendar else {}
         g_sh, _, _ = _classify_shared_news_item(
             item, as_of_date, is_scheduled_event=is_sched, from_policy_calendar=from_policy_calendar,
             verified_surprise=confirmed.get("surprise"),
@@ -966,20 +998,6 @@ def _classify_hk_news_and_events(
                 is_sched=is_sched, from_policy_calendar=from_policy_calendar,
             )
 
-        # Named issuer evidence stays with that issuer as a bounded risk event.
-        if re.search(r"版号|游戏审批|数字广告", text_l):
-            if from_policy_calendar and not is_sched and hk_affected and item.get("event_id") and (
-                item.get("source_kind") in {"authority", "issuer", "exchange"}
-                and news_status(item) in {"confirmed", "effective"}
-                and event_record_error(item) is None
-            ):
-                document = equity_news_document(item, ev_date)
-                for exposure in item.get("exposures") or []:
-                    instrument = exposure.get("instrument_id", "")
-                    if re.fullmatch(r"hk-stock:\d{1,5}\.HK", instrument):
-                        key = (normalize_hk_ticker(instrument), document["source_document"], document["source_document_day"])
-                        named_risk_events.setdefault(key, []).append((item, exposure))
-
         # Buybacks in news (e.g. Yum China / Tencent / HSBC)
         if re.search(r"两地回购|回购注销|股份购回", text_l):
             unconfirmed = re.search(r"否认|辟谣|传闻|尚未|未执行|拟议|计划|员工持股|股权激励|denied|rumou?r|proposed|not completed", text_l)
@@ -991,7 +1009,7 @@ def _classify_hk_news_and_events(
                     is_sched=is_sched, from_policy_calendar=from_policy_calendar,
                 )
 
-    for brief in policy_news(policy_cal, instant):
+    for brief in policy_news(policy_cal, instant, evidence_root=evidence_root):
         _process(brief, is_sched=False, from_policy_calendar=True)
     for scenario in policy_news({}, instant, extra_news):
         _process(scenario, is_sched=False, from_policy_calendar=False)
@@ -1043,7 +1061,8 @@ def build_hk_causal_state(
     else:  # pragma: no cover - script-dir top-level import
         from hk_panoramic_replay import frozen_view
     with frozen_view(Path(repo_root), as_of_override) as (view, receipt):
-        state = _build_hk_causal_state(view, as_of_override=receipt["model_cutoff_cst"], legacy_direction_replay=True)
+        state = _build_hk_causal_state(view, as_of_override=receipt["model_cutoff_cst"], legacy_direction_replay=True,
+                                       legacy_fundamentals=receipt["legacy_fundamentals"])
         return {**state, "replay_evidence": receipt}
 
 
@@ -1054,6 +1073,7 @@ def _build_hk_causal_state(
     as_of_override: str | None = None,
     hk_fundamentals: dict[str, Any] | None = None,
     legacy_direction_replay: bool = False,
+    legacy_fundamentals: bool = False,
 ) -> dict[str, Any]:
     repo = repo_root.resolve()
     state_dir = repo / "equity/state"
@@ -1073,7 +1093,7 @@ def _build_hk_causal_state(
             funding_study = None
 
     if hk_fundamentals is None:
-        hk_fundamentals = load_hk_fundamentals_offline(repo)
+        hk_fundamentals = load_hk_fundamentals_offline(repo, legacy_fundamentals=legacy_fundamentals)
 
     edition_id = str(market_state.get("edition_id") or "")
     require_nonhistorical_override(as_of_override, policy_cal.get("as_of_cst"))
@@ -1085,16 +1105,17 @@ def _build_hk_causal_state(
 
     hk_mkt = (market_state.get("markets") or {}).get("hk_stock") or {}
     extra_blocked = hk_mkt.get("delisted_blocked_tickers") or []
+    legacy_archived_inputs = legacy_direction_replay and not (repo / FINANCIAL_RELEASES).is_file()
 
     # 1. Live HKEX Disclosures (ALL 16 stocks in edition_disclosures/<edition>/)
     disc_payload = read_cas_latest(state_dir / "edition_disclosures" / edition_id)
     disc_stock_shocks, disc_log, disc_by_stock = extract_hk_disclosure_shocks(
         visible_disclosures(disc_payload, as_of_str or as_of_date.isoformat()),
-        as_of_date, extra_blocked=extra_blocked
+        as_of_date, extra_blocked=extra_blocked, legacy_title_volatility=legacy_archived_inputs,
     )
     buyback_filing_count = sum(
         1 for tk, docs in disc_by_stock.items() if any(d["category"] == "next_day_disclosure_buyback" for d in docs)
-    )
+    ) if legacy_archived_inputs else 0
 
     # 2. Live HK ETF Inventory (all 35 HK ETFs incl. 19 onshore discounts + 03152/02840/03081 NAVs)
     inv_payload = {"rows": list(load_enriched_etf_inventory(repo, cutoff=as_of_str).values())}
@@ -1131,7 +1152,7 @@ def _build_hk_causal_state(
     news_shocks, cal_stock_direct, cal_etf_direct = _classify_hk_news_and_events(
         policy_cal, as_of_date, extra_news=extra_news, cutoff=as_of_str or None,
         calendar_overrides=market_state.get("calendar_overrides"),
-        evidence_root=repo, legacy_direction_replay=legacy_direction_replay and not (repo / FINANCIAL_RELEASES).is_file(),
+        evidence_root=repo, legacy_direction_replay=legacy_archived_inputs,
     )
 
     stock_direct: dict[str, list[dict[str, Any]]] = {}

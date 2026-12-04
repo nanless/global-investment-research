@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "captured_at": "2026-12-04T07:19:59.518772+00:00",
+  "records": [
+    {
+      "observation_date": "2026-09-30",
+      "published_at": "2026-11-25T08:30:00-05:00",
+      "received_at": "2026-12-04T07:19:59.518772+00:00",
+      "source_url": "https://www.bea.gov/news/2026/gdp-second-estimate-and-corporate-profits-3rd-quarter-2026",
+      "source_sha256": "f318c2025ea6351600c711c75fe2c6a33b6206b59d8acaa90945f903d0568a49",
+      "source_bytes": 55231,
+      "values": {"us_q3_gdp_2nd_pct": 4.3}
+    },
+    {
+      "observation_date": "2026-10-31",
+      "published_at": "2026-11-25T08:30:00-05:00",
+      "received_at": "2026-12-04T07:19:59.389388+00:00",
+      "source_url": "https://www.bea.gov/news/2026/personal-income-and-outlays-october-2026",
+      "source_sha256": "8d29dc4e0f12956721e36e30306167c0ce8f6764693ac2da7ab73c37cb888725",
+      "source_bytes": 53235,
+      "values": {"us_core_pce_oct_yoy_pct": 3.3, "us_core_pce_oct_mom_pct": 0.3}
+    }
+  ]
+}

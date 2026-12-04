@@ -1,9 +1,11 @@
 """Exercise the normal research entry and the optional immutable editorial attachment."""
 
 from contextlib import nullcontext
+from contextlib import redirect_stdout
 from datetime import datetime, timedelta
 from hashlib import sha256
 import json
+from io import StringIO
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -78,6 +80,19 @@ class EditionNewsCollectionTest(unittest.TestCase):
         self.assertEqual(self.collect(), 0)
         self.assertTrue((self.root / self.relative).is_file())
 
+    def test_news_task_exception_reaches_serial_and_concurrent_phase_results(self):
+        for batch, workers in ((False, 1), (True, 1), (True, 3)):
+            with self.subTest(batch=batch, workers=workers):
+                log = StringIO()
+                with patch.object(runs, "_capture_news_candidates", side_effect=LookupError("fixture failure")), redirect_stdout(log):
+                    code = runs.run("collect", EDITION, self.root, batch=batch, max_workers=workers)
+                self.assertEqual(code, 1)
+                self.assertIn("LookupError: fixture failure", log.getvalue())
+                self.assertNotIn("已完成全部并发波次", log.getvalue())
+        self.collector.return_value = subprocess.CompletedProcess([], 0, b"not JSON", b"")
+        self.assertEqual(self.collect(), 1)
+        self.assertFalse((self.root / self.relative).exists())
+
     def test_all_failed_sources_keep_an_immutable_attempt_then_recover_in_same_slot(self):
         failed = {**self.collection, "candidates": [], "sources": [
             {"name": "fed_press", "state": "取数失败", "error_kind": "timeout"},
@@ -146,8 +161,9 @@ class EditionNewsCollectionTest(unittest.TestCase):
                     runs.bind(self.root, EDITION)
                 self.assertEqual(json.loads(seal.read_bytes()), original)
             fingerprints.return_value = {"market.json": "d" * 64, attachment: "a" * 64, failed: "e" * 64}
-            runs.bind(self.root, EDITION)
-            self.assertEqual(json.loads(seal.read_bytes())["files"], fingerprints.return_value)
+            with self.assertRaisesRegex(ValueError, "不能重绑"):
+                runs.bind(self.root, EDITION)
+            self.assertEqual(json.loads(seal.read_bytes()), original)
 
     def test_single_step_mode_gives_required_step_and_news_the_same_deadline(self):
         with patch.object(runs, "steps_for", return_value=["markets"]), \

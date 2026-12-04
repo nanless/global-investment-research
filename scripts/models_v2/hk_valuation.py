@@ -147,13 +147,15 @@ def _mispricing_label(score_pct: float) -> str:
     return "明显高估警戒"
 
 
-def _safe_walkforward_cone(bars: list[Any], *, horizon: int, min_train: int = 60) -> dict[str, Any] | None:
+def _safe_walkforward_cone(bars: list[Any], *, horizon: int, min_train: int = 60, session_days=None) -> dict[str, Any] | None:
     min_bars = max(min_train + horizon + 10, 55) if min_train < 60 else (95 if horizon <= 5 else 115)
     if not bars or len(bars) < min_bars:
         return None
     window = bars[-MAX_CONE_BARS:]
     try:
-        return risk_cones.walkforward_conformal_risk_cone(window, horizon=horizon, min_train=min_train)
+        return risk_cones.walkforward_conformal_risk_cone(
+            window, horizon=horizon, min_train=min_train, session_days=session_days, minimum_bars=min_bars,
+        )
     except (ValueError, ZeroDivisionError):
         return None
 
@@ -288,6 +290,8 @@ def _load_stitched_hk_histories(
 def _evaluate_12_hk_sectors(
     causal_state: dict[str, Any],
     hk_fundamentals: dict[str, Any],
+    *,
+    risk_calculator=_safe_walkforward_cone,
 ) -> list[dict[str, Any]]:
     """Layer B: Bottom-up PE/PB/DY + Dual-Denominator anchor + 5d/20d cones for ALL 12 Hang Seng sectors."""
     node_raw = causal_state.get("node_raw_intensities") or {}
@@ -344,11 +348,11 @@ def _evaluate_12_hk_sectors(
         pts = sec_series.get(code) or []
         sec_bars = [[dt, c, c, c, c] for dt, c in pts]
         cone5 = _apply_factor_to_cone(
-            _safe_walkforward_cone(sec_bars, horizon=5),
+            risk_calculator(sec_bars, horizon=5),
             horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"],
         )
         cone20 = _apply_factor_to_cone(
-            _safe_walkforward_cone(sec_bars, horizon=20),
+            risk_calculator(sec_bars, horizon=20),
             horizon=20, drift_pct=prop["drift_20d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"],
         )
 
@@ -408,6 +412,8 @@ def _evaluate_5_hk_indices(
     market_state: dict[str, Any],
     stitched_bars: dict[str, list[list[Any]]],
     sectors_by_name: dict[str, dict[str, Any]],
+    *,
+    risk_calculator=_safe_walkforward_cone,
 ) -> list[dict[str, Any]]:
     """Layer A: Dual-Denominator ERP + stitched GJR-HAR+ACI 5d/20d cones for all 5 HK indices.
 
@@ -571,11 +577,11 @@ def _evaluate_5_hk_indices(
         adj_m = round(max(-35.0, min(35.0, raw_adj)), 2) if raw_adj is not None else None
 
         cone5 = _apply_factor_to_cone(
-            _safe_walkforward_cone(bars, horizon=5),
+            risk_calculator(bars, horizon=5),
             horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"],
         )
         cone20 = _apply_factor_to_cone(
-            _safe_walkforward_cone(bars, horizon=20),
+            risk_calculator(bars, horizon=20),
             horizon=20, drift_pct=prop["drift_20d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"],
         )
 
@@ -857,6 +863,7 @@ def _evaluate_75_hk_stocks(
     sectors_by_name: dict[str, dict[str, Any]],
     *,
     legacy_static_impulses: bool = True,
+    risk_calculator=_safe_walkforward_cone,
 ) -> list[dict[str, Any]]:
     """Layer D: Dual-Denominator w_sb blending + exact 28%/20%/0% tax + 30 A/H + DPU + 16 filings."""
     node_raw = causal_state.get("node_raw_intensities") or {}
@@ -1056,7 +1063,7 @@ def _evaluate_75_hk_stocks(
 
         bars = (kl_series.get(f"stk_{ticker}") or {}).get("bars") or []
         cone5 = _apply_factor_to_cone(
-            _safe_walkforward_cone(bars, horizon=5, min_train=45),
+            risk_calculator(bars, horizon=5, min_train=45),
             horizon=5, drift_pct=prop["drift_5d_pct"], vol_mult=prop["vol_multiplier"], tail_skew=prop["tail_skew"],
         )
 
@@ -1070,6 +1077,10 @@ def _evaluate_75_hk_stocks(
                 "method": method,
                 "valuation_model": valuation_model,
                 "close": close_px,
+                "valuation_price_day": rec.get("valuation_price_day"),
+                "valuation_price_kind": rec.get("valuation_price_kind"),
+                "risk_close": rec.get("risk_close"),
+                "risk_close_day": rec.get("risk_close_day"),
                 "chg_1d_pct": rec.get("chg_1d_pct"),
                 "ret_5d_pct": rec.get("ret_5d_pct"),
                 "ret_20d_pct": rec.get("ret_20d_pct"),
@@ -1427,7 +1438,7 @@ def evaluate_hk_panoramic(
         from hk_panoramic_replay import frozen_view
     with frozen_view(Path(repo_root), as_of_override) as (view, receipt):
         result = _evaluate_hk_panoramic(view, include_backtest, False, as_of_override=receipt["model_cutoff_cst"],
-                                        legacy_direction_replay=True)
+                                        legacy_direction_replay=True, legacy_fundamentals=receipt["legacy_fundamentals"])
         return {**result, "replay_evidence": receipt}
 
 
@@ -1437,11 +1448,13 @@ def _evaluate_hk_panoramic(
     as_of_override: str | None = None,
     dividend_tax_cut_override: bool | None = None,
     legacy_direction_replay: bool = False,
+    legacy_fundamentals: bool = False,
 ) -> dict[str, Any]:
     repo = Path(repo_root).resolve()
     state_dir = repo / "equity/state"
 
-    hk_fundamentals = load_hk_fundamentals_offline(repo, dividend_tax_cut_override=dividend_tax_cut_override)
+    hk_fundamentals = load_hk_fundamentals_offline(repo, dividend_tax_cut_override=dividend_tax_cut_override,
+                                                 legacy_fundamentals=legacy_fundamentals)
     causal_state = _build_hk_causal_state(
         repo,
         extra_news=extra_news,
@@ -1472,11 +1485,15 @@ def _evaluate_hk_panoramic(
     )
 
     # Layer B first so bottom-up 12 Hang Seng sector anchors feed Layers A, C, and D
-    sectors_eval = _evaluate_12_hk_sectors(causal_state, hk_fundamentals)
+    cash_risk = risk_cones.cash_risk_calculator(
+        _safe_walkforward_cone, "hk-stock", None if legacy_fundamentals else market_state["as_of_cst"],
+        market_state.get("calendar_overrides"), MAX_CONE_BARS,
+    )
+    sectors_eval = _evaluate_12_hk_sectors(causal_state, hk_fundamentals, risk_calculator=cash_risk)
     sectors_by_name = {r["sector_zh"]: r for r in sectors_eval}
 
     # Layer A: All 5 HK Indices
-    indices_eval = _evaluate_5_hk_indices(causal_state, market_state, stitched_bars, sectors_by_name)
+    indices_eval = _evaluate_5_hk_indices(causal_state, market_state, stitched_bars, sectors_by_name, risk_calculator=cash_risk)
     indices_by_code = {r["code"]: r for r in indices_eval}
 
     # Layer C: All 35 HK ETFs
@@ -1487,6 +1504,7 @@ def _evaluate_hk_panoramic(
     stocks_eval = _evaluate_75_hk_stocks(
         causal_state, hk_fundamentals, stocks_hk_kl, sectors_by_name,
         legacy_static_impulses=legacy_direction_replay and financial_releases is None,
+        risk_calculator=cash_risk,
     )
     financial_coverage = None
     price_coverage = None
@@ -1495,7 +1513,7 @@ def _evaluate_hk_panoramic(
         def stock_bars(row):
             return stock_series.get(f"stk_{row['ticker']}", {}).get("bars", [])
 
-        add_price_windows(stocks_eval, stock_bars, _safe_walkforward_cone, _apply_factor_to_cone, horizons=(20,))
+        add_price_windows(stocks_eval, stock_bars, cash_risk, _apply_factor_to_cone, horizons=(20,))
         weights = {row["code"]: _index_weight_snapshot(row["code"], causal_state["as_of_cst"])[0]
                    for row in indices_eval if row["code"] in HK_INDEX_SECTOR_WEIGHTS}
         financial_coverage = add_equity_assessments(

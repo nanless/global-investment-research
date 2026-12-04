@@ -291,9 +291,7 @@ def check_nested_snapshots(site: Path, snapshots: dict[str, str] | None = None) 
                 raise ValueError(f"Nested Pages snapshot changed: {child}")
 
 
-def write_release(site: Path, commit: str, edition: str) -> None:
-    if not SHA_RE.fullmatch(commit) or not _valid_edition(edition):
-        raise ValueError("Invalid commit or edition for the Pages release.")
+def _site_resources(site: Path) -> tuple[set[str], dict[str, str], set[str], bytes]:
     articles: set[str] = set()
     for folder in ("daily", "research"):
         if (site / folder).is_symlink():
@@ -306,10 +304,7 @@ def write_release(site: Path, commit: str, edition: str) -> None:
                 articles.add(path)
     snapshots = _check_archive_links((site / "archive.html").read_bytes(), articles)
     check_nested_snapshots(site, snapshots)
-    homepage = META_RE.sub(b"", (site / "index.html").read_bytes())
-    if homepage.count(b"</head>") != 1:
-        raise ValueError("The Pages homepage must have one closing head tag.")
-    homepage = homepage.replace(b"</head>", _commit_meta(commit) + b"\n</head>", 1)
+    homepage = (site / "index.html").read_bytes()
     details = _detail_links((site / "equity-accuracy.html").read_bytes())
     if details != {p.relative_to(site).as_posix() for p in (site / "assets/accuracy").glob("*.json")}:
         raise ValueError("Accuracy detail resources disagree with the published page.")
@@ -319,6 +314,95 @@ def write_release(site: Path, commit: str, edition: str) -> None:
         raise ValueError("Watch catalogue and homepage reference differ.")
     if references_watch:
         details.add(watch)
+    return articles, snapshots, details, homepage
+
+
+def _check_output_tree(site: Path, files: set[str], snapshots: dict[str, str]) -> set[str]:
+    for path in snapshots:
+        files.add(path)
+        files.update(_snapshot_files(path, (site / path).read_bytes()))
+    for marker in (".nojekyll", MANIFEST_PATH):
+        if (site / marker).is_file():
+            files.add(marker)
+    if ".nojekyll" in files and (site / ".nojekyll").stat().st_size != 0:
+        raise ValueError("The Pages .nojekyll marker must be empty.")
+    directories = {folder.as_posix() for file in files for folder in Path(file).parents}
+    missing = set(files)
+    for path in site.rglob("*"):
+        name = path.relative_to(site).as_posix()
+        if path.is_symlink() or not (name in files and path.is_file() or name in directories and path.is_dir()):
+            raise ValueError(f"Unexpected file or directory in the Pages output: {name}")
+        missing.discard(name)
+    if missing:
+        raise ValueError(f"Pages output is missing {sorted(missing)[0]}.")
+    return files
+
+
+def validate_output_tree(site: Path) -> set[str]:
+    """Accept only the complete portal output and its declared assets and snapshots."""
+    articles, snapshots, details, _ = _site_resources(site)
+    return _check_output_tree(site, set(RELEASE_FILES) | articles | details, snapshots)
+
+
+def _build_file_hashes(site: Path, files: set[str]) -> dict[str, str]:
+    result = {}
+    for name in sorted(files - {"manifest.json", MANIFEST_PATH}):
+        raw = (site / name).read_bytes()
+        # Pages adds its commit marker only after the generator has returned.
+        result[name] = hash_bytes(META_RE.sub(b"", raw) if name == "index.html" else raw)
+    return result
+
+
+def _portal_metadata_bytes(metadata: dict) -> bytes:
+    return json.dumps(metadata, ensure_ascii=False, indent=2).encode("utf-8")
+
+
+def record_output_ownership(site: Path) -> None:
+    files = validate_output_tree(site)
+    path = site / "manifest.json"
+    metadata = json.loads(path.read_bytes(), object_pairs_hook=_unique_object)
+    metadata["gir_build"] = {"version": 1, "metadata_sha256": hash_bytes(_portal_metadata_bytes(metadata)),
+                             "files": _build_file_hashes(site, files)}
+    path.write_bytes(_portal_metadata_bytes(metadata))
+
+
+def verify_output_ownership(site: Path) -> None:
+    files = validate_output_tree(site)
+    manifest_bytes = (site / "manifest.json").read_bytes()
+    metadata = json.loads(manifest_bytes, object_pairs_hook=_unique_object)
+    if not isinstance(metadata, dict) or metadata.get("short_name") != "全球投研" or metadata.get("start_url") != "./":
+        raise ValueError("Missing the portal's build identity.")
+    owner = metadata.get("gir_build")
+    if not isinstance(owner, dict) or owner.get("version") != 1 or not isinstance(owner.get("files"), dict):
+        raise ValueError("Missing the portal's output-ownership receipt.")
+    contents = {key: value for key, value in metadata.items() if key != "gir_build"}
+    if manifest_bytes != _portal_metadata_bytes(metadata) or owner.get("metadata_sha256") != hash_bytes(
+            _portal_metadata_bytes(contents)):
+        raise ValueError("File differs from the portal's ownership receipt: manifest.json")
+    expected = _build_file_hashes(site, files)
+    if owner["files"] != expected:
+        difference = sorted(name for name in owner["files"].keys() | expected
+                            if owner["files"].get(name) != expected.get(name))
+        raise ValueError(f"File differs from the portal's ownership receipt: {difference[0]}")
+    if MANIFEST_PATH in files:
+        release = json.loads((site / MANIFEST_PATH).read_bytes(), object_pairs_hook=_unique_object)
+        signed = release.get("files") if isinstance(release, dict) else None
+        resources = {name for name in files
+                     if name not in {".nojekyll", MANIFEST_PATH} and not name.startswith("research/snapshots/")}
+        if (not isinstance(signed, dict) or release.get("schema_version") != 8 or signed.keys() != resources
+                or any(hash_bytes((site / name).read_bytes()) != sha for name, sha in signed.items())):
+            raise ValueError("The existing Pages release receipt is invalid.")
+
+
+def write_release(site: Path, commit: str, edition: str) -> None:
+    if not SHA_RE.fullmatch(commit) or not _valid_edition(edition):
+        raise ValueError("Invalid commit or edition for the Pages release.")
+    articles, snapshots, details, homepage = _site_resources(site)
+    _check_output_tree(site, set(RELEASE_FILES) | articles | details, snapshots)
+    homepage = META_RE.sub(b"", homepage)
+    if homepage.count(b"</head>") != 1:
+        raise ValueError("The Pages homepage must have one closing head tag.")
+    homepage = homepage.replace(b"</head>", _commit_meta(commit) + b"\n</head>", 1)
     digests = {}
     for name in (*RELEASE_FILES, *sorted(articles), *sorted(details)):
         file = site / name

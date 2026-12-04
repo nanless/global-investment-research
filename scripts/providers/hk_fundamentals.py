@@ -12,14 +12,19 @@ Strictly read-only on `gold/*` and `equity/state/*`; zero third-party dependenci
 from __future__ import annotations
 
 import gzip
+from datetime import timedelta
 import json
 import math
 from pathlib import Path
 import re
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from . import http
 if __package__ and "." in __package__:
+    from .. import ah_dividends, ah_quote_evidence, equity_valuation_check, hk_annual_evidence, market_observations
+    from ..gir_core.observations import _timestamp
+    from ..quote_sessions import closing_quote_available
     from ..models_v2.hk_factor_graph import (
         HANG_SENG_L1,
         HK_SECTOR_VALUATION_SPEC,
@@ -29,6 +34,13 @@ if __package__ and "." in __package__:
         normalize_hk_ticker,
     )
 else:  # pragma: no cover - script-dir top-level import
+    import equity_valuation_check
+    import hk_annual_evidence
+    import market_observations
+    import ah_dividends
+    import ah_quote_evidence
+    from gir_core.observations import _timestamp
+    from quote_sessions import closing_quote_available
     from models_v2.hk_factor_graph import (
         HANG_SENG_L1,
         HK_SECTOR_VALUATION_SPEC,
@@ -85,7 +97,7 @@ def read_cas_latest(folder: Path) -> dict[str, Any] | None:
 
 def _convert_to_hkd(val: float, unit: str, *, hkd_cny_mid: float, usd_hkd: float) -> float | None:
     """Convert reported EPS or cash dividend in HKD/HKc/CNY/CNc/USD/USc into HKD."""
-    u = str(unit or "HKD").strip().upper()
+    u = str(unit or "").strip().upper()
     if u == "HKD":
         return val
     if u in ("HKC", "HK CENTS", "HKCENT"):
@@ -98,7 +110,7 @@ def _convert_to_hkd(val: float, unit: str, *, hkd_cny_mid: float, usd_hkd: float
         return val * usd_hkd
     if u in ("USC", "US CENTS", "USCENT"):
         return (val / 100.0) * usd_hkd
-    return val
+    return None
 
 
 def _extract_dossier_dy_pct(dossier: dict[str, Any]) -> float | None:
@@ -264,6 +276,7 @@ def aggregate_hang_seng_sector_valuations(
     *,
     cgb10y_pct: float = 1.584,
     dividend_tax_cut_enacted: bool = False,
+    legacy_fundamentals: bool = False,
 ) -> dict[str, dict[str, Any]]:
     """Construct bottom-up constituent-weighted PE/PB/DY for ALL 12 Hang Seng Composite Industries.
 
@@ -292,7 +305,7 @@ def aggregate_hang_seng_sector_valuations(
         sb_weights: list[float] = []
 
         for m in members:
-            pe_eff = m.get("pe_effective")
+            pe_eff = m.get("pe_effective" if legacy_fundamentals else "pe_statutory")
             # H3: Exclude distorted-PE (unless recurring_eps_guard, i.e., 00006.HK) and transitional-PE
             # constituents so 01024/00981/01347/01801/06160/01929/09992/02015 do not pollute sector harmonic PE!
             ov_sp = (HK_STOCK_OVERRIDES.get(str(m.get("ticker") or "")) or {}).get("special") or {}
@@ -370,10 +383,30 @@ def aggregate_hang_seng_sector_valuations(
     return out
 
 
+def hk_model_source_packets(repo, market_state):
+    """Select the actual same-session quotes/earnings and the visible industry vintage."""
+    cutoff = _timestamp(market_state.get("as_of_cst"))
+    if cutoff is None:
+        return {}, {}, {}, {}, ()
+    today = cutoff.astimezone(ZoneInfo("Asia/Hong_Kong")).date()
+    goal = next((day for offset in range(28) if closing_quote_available(
+        day := (today - timedelta(days=offset)).isoformat(), "hk-stock", cutoff.isoformat(),
+        market_state.get("calendar_overrides"),
+    )), None)
+    quote_path, quotes = equity_valuation_check.select_snapshot(repo, cutoff, market="hk-stock", goal=goal)
+    annual_path, annual, eps = hk_annual_evidence.select_verified_bundle(repo, goal, cutoff)
+    sector_path, observations = market_observations.select_verified_vintage(repo, cutoff)
+    document_path = hk_annual_evidence.reviewed_document_path(repo, annual, annual_path.stem) if annual_path else None
+    return quotes or {}, annual, eps, observations, tuple(
+        dict.fromkeys(path for path in (quote_path, annual_path, sector_path, document_path) if path is not None)
+    )
+
+
 def load_hk_fundamentals_offline(
     repo_root: Path,
     *,
     dividend_tax_cut_override: bool | None = None,
+    legacy_fundamentals: bool = False,
 ) -> dict[str, Any]:
     """Build deterministic zero-network HK fundamentals, 12-sector aggregates, HIBOR & HKMA history."""
     repo = repo_root.resolve()
@@ -389,8 +422,22 @@ def load_hk_fundamentals_offline(
     stocks_hk_kl = load_equity_model_shard(
         repo, "stocks_hk.json", market_state.get("as_of_cst"), market_state.get("calendar_overrides"),
     )["series"]
-    hk_annual = read_cas_latest(state_dir / "hk_annual_evidence") or {}
-    mo = json.loads((state_dir / "market_observations.json").read_text(encoding="utf-8"))
+    official, timed_quotes, exchange_quotes = {}, {}, {}
+    if legacy_fundamentals:
+        hk_annual = read_cas_latest(state_dir / "hk_annual_evidence") or {}
+        mo = json.loads((state_dir / "market_observations.json").read_text(encoding="utf-8"))
+    else:
+        quotes, hk_annual, verified_eps, mo, _ = hk_model_source_packets(repo, market_state)
+        if quotes:
+            cutoff = market_state["as_of_cst"]
+            day = quotes["goals"]["hk-stock"]
+            rules = market_state.get("calendar_overrides")
+            timed_quotes = ah_dividends.visible_cash_quotes(repo, market_state["edition_id"], cutoff, rules, "hk-stock", day=day)
+            exchange_quotes = ah_quote_evidence.visible_quotes(quotes.get("ah_hk_closes"), day, cutoff, rules)
+            official = {row["key"]: row for row in equity_valuation_check.evaluate({**quotes, "securities": [
+                {**row, "annual_eps": verified_eps.get(row["key"])}
+                for row in quotes["securities"] if row.get("market") == "hk-stock"
+            ]}, as_of=_timestamp(market_state.get("as_of_cst")))}
 
     hk_mkt = (market_state.get("markets") or {}).get("hk_stock") or {}
     rates_fx = (market_state.get("cross_market_linkages") or {}).get("rates_fx_chain") or {}
@@ -457,6 +504,20 @@ def load_hk_fundamentals_offline(
 
         bars = (stocks_hk_kl.get(f"stk_{ticker}") or {}).get("bars") or []
         close_px = _safe_float(bars[-1][4]) if (bars and len(bars[-1]) >= 5) else None
+        risk_close = close_px
+        checked = official.get(raw_key) or {}
+        price_sources = checked.get("confirmed_price_providers") or ()
+        valuation_price = checked.get("current") if "hkex_daily_quotations" in price_sources else None
+        valuation_price_kind = "exchange_paired_close" if valuation_price is not None else None
+        timed = (timed_quotes.get(ticker) or {}).get("latest_close")
+        exchange = (exchange_quotes.get(ticker) or {}).get("latest_close")
+        if valuation_price is None and checked.get("price_status") == "双源相符" and timed is not None and (
+            equity_valuation_check.agree(timed, checked["current"])
+        ):
+            if exchange is None:
+                valuation_price, valuation_price_kind = timed, "dual_distribution_close"
+            elif equity_valuation_check.agree(exchange, timed):
+                valuation_price, valuation_price_kind = exchange, "exchange_paired_close"
         prev_px = _safe_float(bars[-2][4]) if (len(bars) >= 2 and len(bars[-2]) >= 5) else None
         chg_1d = round((close_px / prev_px - 1.0) * 100.0, 2) if (close_px and prev_px and prev_px > 0) else None
         ret_5d = (
@@ -469,36 +530,49 @@ def load_hk_fundamentals_offline(
             if (close_px and len(bars) >= 21 and float(bars[-21][4]) > 0)
             else None
         )
+        if valuation_price is not None:
+            close_px = valuation_price
 
         # EPS & Statutory PE extraction
-        eps_status = str(assess.get("annual_eps_status") or "")
-        ey_pct = _safe_float(assess.get("earnings_yield_pct"))
-        ec = assess.get("earnings_change") or {}
-        raw_eps = _safe_float(ec.get("current_eps"))
-        raw_unit = str(ec.get("currency") or ann.get("unit") or "HKD")
-        if raw_eps is None:
-            raw_eps = _safe_float(ann.get("reported_number"))
-            raw_unit = str(ann.get("unit") or "HKD")
-        eps_hkd = (
-            round(_convert_to_hkd(raw_eps, raw_unit, hkd_cny_mid=hkd_cny_mid, usd_hkd=usd_hkd) or 0.0, 4)
-            if raw_eps is not None
-            else None
-        )
-
-        # Compute statutory FY PE
+        raw_eps, raw_unit, eps_hkd, ey_pct = None, None, None, None
         pe_statutory: float | None = None
         eps_source = "missing"
-        if eps_status == "年度盈利非正" or (ey_pct is not None and ey_pct <= 0.0) or special.get("loss_making"):
-            eps_source = "loss_making"
-        elif special.get("dpu_valuation"):
-            eps_source = "reit_ss_dpu"
-        elif ey_pct is not None and ey_pct > 0.005:
-            pe_statutory = round(100.0 / ey_pct, 2)
-            eps_source = "hk_annual_pdf"
-        elif close_px and eps_hkd and eps_hkd > 0:
-            pe_statutory = round(close_px / eps_hkd, 2)
-            ey_pct = round(100.0 / pe_statutory, 3)
-            eps_source = "hk_annual_evidence"
+        if legacy_fundamentals:
+            eps_status = str(assess.get("annual_eps_status") or "")
+            ey_pct = _safe_float(assess.get("earnings_yield_pct"))
+            ec = assess.get("earnings_change") or {}
+            raw_eps = _safe_float(ec.get("current_eps"))
+            raw_unit = str(ec.get("currency") or ann.get("unit") or "HKD")
+            if raw_eps is None:
+                raw_eps = _safe_float(ann.get("reported_number"))
+                raw_unit = str(ann.get("unit") or "HKD")
+            if raw_eps is not None:
+                translated = _convert_to_hkd(raw_eps, raw_unit, hkd_cny_mid=hkd_cny_mid, usd_hkd=usd_hkd)
+                eps_hkd = round(translated, 4) if translated is not None else None
+            if eps_status == "年度盈利非正" or (ey_pct is not None and ey_pct <= 0.0) or special.get("loss_making"):
+                eps_source = "loss_making"
+            elif special.get("dpu_valuation"):
+                eps_source = "reit_ss_dpu"
+            elif ey_pct is not None and ey_pct > 0.005:
+                pe_statutory, eps_source = round(100.0 / ey_pct, 2), "hk_annual_pdf"
+            elif close_px and eps_hkd and eps_hkd > 0:
+                pe_statutory, eps_source = round(close_px / eps_hkd, 2), "hk_annual_evidence"
+                ey_pct = round(100.0 / pe_statutory, 3)
+        else:
+            financial = verified_eps.get(raw_key) or {}
+            eps_status = ann.get("exclusion") or checked.get("pe_status") or "缺截点前同日正式凭证"
+            raw_eps = _safe_float(ann.get("reported_number")) if financial else None
+            raw_unit, eps_hkd = financial.get("reported_unit"), financial.get("value")
+            if special.get("dpu_valuation"):
+                eps_source = "reit_ss_dpu"
+            elif valuation_price is not None and checked.get("fiscal_pe") is not None:
+                pe_statutory = round(valuation_price / eps_hkd, 2)
+                ey_pct = round(100.0 * eps_hkd / valuation_price, 4)
+                eps_source = "hk_annual_evidence"
+            elif valuation_price is not None and checked.get("pe_status") == "年度盈利非正":
+                eps_source = "loss_making"
+            elif valuation_price is None and financial:
+                eps_status = "年报已核，缺同交易日相符挂牌收盘"
 
         # A/H twin & premium (all 30 A/H pairs = 27 radar + 3 non-radar)
         ah_bm = ah_by_h.get(ticker)
@@ -587,6 +661,10 @@ def load_hk_fundamentals_offline(
             "name": name,
             "sector_zh": sector_zh,
             "close": round(close_px, 3) if close_px is not None else None,
+            "valuation_price_day": checked.get("goal") if valuation_price is not None else None,
+            "valuation_price_kind": valuation_price_kind,
+            "risk_close": risk_close,
+            "risk_close_day": bars[-1][0] if bars else None,
             "chg_1d_pct": chg_1d,
             "ret_5d_pct": ret_5d,
             "ret_20d_pct": ret_20d,
@@ -651,6 +729,7 @@ def load_hk_fundamentals_offline(
         sector_observations,
         cgb10y_pct=cgb10y_pct,
         dividend_tax_cut_enacted=dividend_tax_cut_enacted,
+        legacy_fundamentals=legacy_fundamentals,
     )
 
     rate_series = _load_sector_rate_series(state_dir)

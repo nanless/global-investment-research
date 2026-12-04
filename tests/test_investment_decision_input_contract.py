@@ -224,6 +224,7 @@ class InvestmentDecisionInputContractTests(unittest.TestCase):
 
     def test_a_failed_risk_horizon_keeps_other_results_available(self):
         calculate = risk_cones.walkforward_conformal_risk_cone
+        baseline = run_evaluation(ROOT, include_ashare_panoramic=False, include_global_all_assets=False)["risk_status"]
         calls = 0
 
         def fail_first(*args, **kwargs):
@@ -235,8 +236,8 @@ class InvestmentDecisionInputContractTests(unittest.TestCase):
 
         with patch.object(risk_cones, "walkforward_conformal_risk_cone", side_effect=fail_first):
             report = run_evaluation(ROOT, include_ashare_panoramic=False, include_global_all_assets=False)
-        self.assertEqual(report["risk_status"]["a_share_shcomp"], {"5d": "unavailable", "20d": "ready"})
-        self.assertEqual(report["risk_status"]["hk_hsi"], {"5d": "ready", "20d": "ready"})
+        self.assertEqual(report["risk_status"]["a_share_shcomp"], {**baseline["a_share_shcomp"], "5d": "unavailable"})
+        self.assertEqual(report["risk_status"]["hk_hsi"], baseline["hk_hsi"])
         self.assertEqual(report["risk_errors"], {"a_share_shcomp/5d": "ValueError"})
         self.assertIsNotNone(report["risk_parity_equity_gold_sleeve"])
 
@@ -255,7 +256,7 @@ class InvestmentDecisionInputContractTests(unittest.TestCase):
         with patch.object(Path, "read_bytes", read_with_bad_series):
             report = run_evaluation(ROOT, include_ashare_panoramic=False, include_global_all_assets=False)
         self.assertEqual(report["risk_status"]["a_share_shcomp"], {"5d": "unavailable", "20d": "unavailable"})
-        self.assertEqual(report["risk_status"]["hk_hsi"], {"5d": "ready", "20d": "ready"})
+        self.assertTrue(set(report["risk_status"]["hk_hsi"].values()) <= {"ready", "historical_reference"})
         self.assertEqual(report["risk_errors"]["a_share_shcomp/20d"], "invalid_series")
 
 

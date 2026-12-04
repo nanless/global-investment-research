@@ -150,7 +150,7 @@ def collect_source(item):
     try:
         with urlopen(Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=18) as r:
             raw = r.read()
-        return key, {"name": name, "url": url, "received_at": datetime.now(CST).isoformat(timespec="seconds"),
+        return key, {"name": name, "url": url, "received_at": datetime.now(CST).isoformat(timespec="microseconds"),
                      "response_sha256": sha256(raw).hexdigest(), "values": parse(raw)}
     except (OSError, ValueError, IndexError, KeyError, StopIteration) as exc:
         return key, {"name": name, "url": url, "error": type(exc).__name__}
@@ -258,7 +258,7 @@ def capture(root):
                 sources[k] = prior["sources"][k]
         # Retained old management metrics preserve both their valuation date and prior receive time.
         bundle = curve_bundle(sources, timestamp)
-        packet = {"schema": 1, "captured_at": timestamp.isoformat(timespec="seconds"), "sources": sources,
+        packet = {"schema": 1, "captured_at": timestamp.isoformat(timespec="microseconds"), "sources": sources,
                   "failed": failed, "registrations": registrations(prior.get("registrations", []), bundle, timestamp)}
         report = evaluate(packet)
         raw = encoded(packet)

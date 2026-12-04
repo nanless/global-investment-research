@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from base64 import b64decode
 from dataclasses import dataclass
 from datetime import date, datetime
 from math import isfinite
@@ -161,42 +162,65 @@ def parse_exchange_closes(record: dict, cutoff: date | None) -> dict[str, dict]:
     return result
 
 
-def visible_hk_quotes(root: Path, edition: str, cutoff: str, calendar):
-    """Replay the retained Hong Kong quote line at the declared cutoff, never a later refresh."""
+def visible_cash_quotes(root: Path, edition: str, cutoff: str, calendar, market: str, day=None):
+    """Replay retained mainland or Hong Kong quote lines at the declared cutoff."""
     if __package__:
         from . import equity_valuation_check as valuation
     else:
         import equity_valuation_check as valuation
     try:
-        data = valuation.read_snapshot(root)
         as_of = datetime.fromisoformat(cutoff)
+        if day:
+            _, data = valuation.select_snapshot(root, as_of, market=market, goal=day)
+            if data is None:
+                return {}
+        else:
+            data = valuation.read_snapshot(root)
         captured = datetime.fromisoformat(data["captured_at"])
-        if as_of.tzinfo is None or captured > as_of or data.get("edition") != edition:
+        if as_of.tzinfo is None or captured > as_of or (not day and data.get("edition") != edition):
             return {}
     except (OSError, ValueError, KeyError, TypeError):
         return {}
     result = {}
+    bodies = {}
     for row in data.get("securities", []):
         proof = row.get("close_receipt") or {}
         raw = proof.get("quote_line")
-        if row.get("market") != "hk-stock" or not isinstance(raw, str):
+        if row.get("market") != market or not isinstance(raw, str):
             continue
         try:
             received = datetime.fromisoformat(proof["received_at"])
             if received.tzinfo is None or received > captured or sha256(raw.encode()).hexdigest() != proof["line_sha256"]:
                 continue
-            symbol, _ = valuation.symbols("hk-stock", row["code"])
-            day = data["goals"]["hk-stock"]
-            quote = valuation.parse_tencent(raw, symbol, "hk-stock", day, calendar)
+            symbol, _ = valuation.symbols(market, row["code"])
+            observation_day = data["goals"][market]
+            quote = valuation.parse_tencent(raw, symbol, market, observation_day, calendar)
+            request = urlsplit(proof.get("request_url", ""))
+            fingerprint = proof.get("response_sha256", "")
             if (not quote or datetime.fromisoformat(quote["exchange_time"]) > received
-                    or not re.fullmatch(r"[0-9a-f]{64}", proof.get("response_sha256", ""))):
+                    or not re.fullmatch(r"[0-9a-f]{64}", fingerprint)
+                    or request.scheme != "https" or request.hostname != "qt.gtimg.cn" or not request.path.startswith("/q=")
+                    or symbol not in request.path.removeprefix("/q=").split(",")):
                 continue
-            result[row["code"]] = dict(latest_close=quote["close"], latest_date=day, currency="HKD",
-                                       provider="tencent", source_url=row["tencent_url"], replay_url=None,
+            if market == "a-share":
+                if fingerprint not in bodies:
+                    saved = (data.get("tencent_cash_responses_b64") or {}).get(fingerprint)
+                    body = b64decode(saved, validate=True) if saved else b""
+                    bodies[fingerprint] = (body.decode("gb18030", "replace").splitlines()
+                                           if body and sha256(body).hexdigest() == fingerprint else ())
+                if raw not in bodies[fingerprint]:
+                    continue
+            result[row["code"]] = dict(latest_close=quote["close"], latest_date=observation_day,
+                                       currency="CNY" if market == "a-share" else "HKD",
+                                       provider="tencent", source_url="https://qt.gtimg.cn/q=" + symbol, replay_url=None,
                                        stale=False, received_at=proof["received_at"], line_sha256=proof["line_sha256"])
         except (KeyError, ValueError, TypeError):
             continue
     return result
+
+
+def visible_hk_quotes(root: Path, edition: str, cutoff: str, calendar):
+    return visible_cash_quotes(root, edition, cutoff, calendar, "hk-stock")
 
 
 def visible_hk_official_quotes(root: Path, day: str, cutoff: str, calendar):

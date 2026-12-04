@@ -228,7 +228,7 @@ class PairedTrialTests(unittest.TestCase):
             self.assertEqual(packets, {})
             empty = t.sealed_experiment(raw, now, 2, packets=packets, frozen=False)
             self.assertEqual(empty["events"], [])
-            self.assertTrue(empty["protocol"]["version"].endswith("material-v3"))
+            self.assertTrue(empty["protocol"]["version"].endswith("four-arm-v4"))
             for path, data in self.packets.items():
                 (root/path.parent).mkdir(parents=True, exist_ok=True)
                 (root/path).write_bytes(data)
@@ -245,6 +245,9 @@ class PairedTrialTests(unittest.TestCase):
             frozen_prices = t.ModelReceipts(now, now, now, None)
             native = t.sealed_experiment(raw, now, 2, packets=docs)
             self.assertEqual(t.make_batch(*args, experiment=native, receipts=frozen_prices, news_calendar_raw=raw,
+                                         news_packets=docs)["rows"][0]["news_trial"]["event_ids"], [])
+            preserved = t.sealed_experiment(raw, now, 2, packets=docs, original_protocol={"version": "issuer-news-material-v3"})
+            self.assertEqual(t.make_batch(*args, experiment=preserved, receipts=frozen_prices, news_calendar_raw=raw,
                                          news_packets=docs)["rows"][0]["news_trial"]["event_ids"], ["source"])
             with self.assertRaisesRegex(ValueError, "原文"):
                 t.make_batch(*args, experiment=exact, news_calendar_raw=raw, news_packets={})
@@ -253,7 +256,7 @@ class PairedTrialTests(unittest.TestCase):
             with patch.object(t, "parse_model", return_value=(model[2],{("stock","us-stock",row["origin"]):[row]},prices)):
                 writes = {}
                 extra = supplement.make_record(root,"base-id",base,raw,now,updates=writes)
-                self.assertEqual(extra["rows"]["0"]["event_ids"], ["source"])
+                self.assertEqual(extra["rows"]["0"]["event_ids"], [])
                 for path, value in writes.items():
                     path.parent.mkdir(parents=True,exist_ok=True)
                     path.write_bytes(value)
@@ -266,6 +269,186 @@ class PairedTrialTests(unittest.TestCase):
                 (folder/"news_inputs"/(next(iter(docs))+".json")).unlink()
                 with self.assertRaises(FileNotFoundError):
                     supplement.make_record(root,"base-id",base,raw,now,frozen=extra["experiment"])
+
+    def test_four_arm_issuer_proof_is_bound_to_direct_listing_direction_and_time(self):
+        stock = trial.stock_news_trial
+        published = datetime.fromisoformat("2026-12-04T21:10:00+00:00")
+        received = published + timedelta(minutes=1)
+        source = "https://investor.salesforce.com/news/news-details/2026/guidance/default.aspx"
+        data = b"The company raises its full-year revenue guidance."
+        path, raw = news_materials.encode_material(data, dict(url=source, received_at=received.isoformat(),
+            source_sha256=sha256_bytes(data), byte_length=len(data)), media="text")
+        key = "us-stock:CRM"
+        def compute(instrument, direction, as_of):
+            event = dict(event_id="guidance", source_url=source, source_kind="issuer", issuer_id=key,
+                         revision=1, status="confirmed", published_at=published.isoformat(),
+                         received_at=received.isoformat(), headline="full-year revenue guidance", summary=data.decode(),
+                         affected_markets=["us_stock"], effect=dict(kind="shock", effective_at=published.isoformat(),
+                                                                   expires_at=(published + DAY).isoformat()),
+                         exposures=[dict(instrument_id=instrument, direction=direction, horizon_sessions=1,
+                                         mechanism="guidance", invalidation="replacement",
+                                         sensitivity_to_positive_surprise="up", sensitivity_as_of="2026-12-03T01:00:00Z",
+                                         sensitivity_source_url="https://example.org/unverified")])
+            proof = dict(schema_version=1, verified_at=received.isoformat(),
+                         documents=[dict(role="primary", receipt_sha256=path.stem, quote=data.decode())])
+            event["material"] = {**proof, "binding_sha256": news_materials.binding_sha256(event, proof)}
+            events = stock.eligible_events({"event_records": [event]}, as_of.isoformat(), require_material=True,
+                                           material_reader={path: raw}.get, four_arm=True)
+            forecast = stock.forecasts([dict(key=instrument, target="absolute", horizon=1, probability=.54,
+                                             price_probability=.52)], events, four_arm=True)
+            return forecast[instrument, 1]
+        good = compute(key, "up", received)
+        self.assertEqual([good[arm] for arm in stock.ARMS], [.52, .54, .565, .565])
+        self.assertEqual(good["surprise_event_ids"], [])
+        for args in ((key, "down", received), ("us-stock:NVDA", "up", received),
+                     (key, "up", received - timedelta(microseconds=1))):
+            control = compute(*args)
+            self.assertEqual([control[arm] for arm in stock.ARMS], [.52, .54, .54, .54])
+
+    def test_four_arm_calendar_net_costs_and_development_crossing_are_independent(self):
+        start = datetime.fromisoformat("2026-12-01T00:00:00+00:00")
+        origin = datetime.fromisoformat("2026-12-02T21:00:00+00:00")
+        issued = origin + timedelta(hours=1)
+        terminal = origin + 2 * DAY
+        spec = replace(SPEC, horizon_sessions=2, protocol=trial.FOUR_ARM_PROTOCOL)
+        arms = trial.ArmForecasts(.49, .59, .59, .59, ())
+        window = trial.ForecastWindow("official_us_cash", issued, issued + timedelta(hours=3),
+                                      (origin, origin + DAY, terminal))
+        pair = trial.Pair(spec, "us-stock:X", origin, issued, terminal, .59, .59, (), outcome=1,
+                          outcome_received=terminal, arms=arms, window=window)
+        execution = trial.Execution(origin + DAY, terminal, terminal, 100., 101., 20., 30.)
+        known = terminal + 1 * DAY
+        self.assertEqual(trial.execution_result(pair, known)["status"], "pending")
+        self.assertEqual(trial.execution_result(replace(pair, execution_exclusion="halted"), known)["status"], "excluded")
+        executed = replace(pair, execution=execution)
+        scores = trial.execution_result(executed, known)["net_returns"]
+        self.assertEqual(scores["price"], 0)
+        self.assertAlmostEqual(scores["news"], 1.01 * .997 / 1.002 - 1)
+        report = trial.evaluate([executed], known_at=known, start=start, end=known)["four_arm"]["strata"][0]
+        self.assertEqual(report["counts"]["scored_execution_windows"], 1)
+        self.assertAlmostEqual(report["comparisons"]["fundamentals"]["loss_reduction"], .51 ** 2 - .41 ** 2)
+        self.assertIsNone(report["comparisons"]["news"]["loss_reduction"])
+        earlier = trial.Pair(spec, "us-stock:X", start - DAY, start - timedelta(minutes=1),
+                             origin + DAY, .49, .49, ())
+        embargoed = trial.evaluate([earlier, pair], known_at=known, start=start, end=known)["four_arm"]["strata"][0]
+        self.assertEqual(embargoed["counts"]["development_overlap"], 1)
+        for bad in (replace(pair, window=replace(window, deadline=issued)),
+                    replace(pair, window=replace(window, closes=(origin, terminal))),
+                    replace(executed, execution=replace(execution, entry_at=issued)),
+                    replace(executed, execution=replace(execution, exit_cost_bps=-1))):
+            with self.assertRaises(ValueError):
+                trial.evaluate([bad], known_at=known, start=start, end=known)
+
+    def test_surprise_adoption_survives_saturation_and_requires_a_prior_receipt(self):
+        stock = trial.stock_news_trial
+        key = "us-stock:CRM"
+        release = datetime.fromisoformat("2026-12-04T21:10:00+00:00")
+        seen = release + timedelta(minutes=1)
+        expectation_source = "https://www.reuters.com/markets/us/guidance-consensus"
+        release_source = "https://investor.salesforce.com/news/news-details/2026/guidance/default.aspx"
+        quote = "The company raises its full-year revenue guidance. Salesforce expects FY2027 revenue of 15 USD."
+        expected = "Salesforce FY2027 revenue consensus was 10 USD."
+        metric = dict(unit="USD", period="FY2027", issuer_id=key, metric_id="issuer_revenue_guidance", source_label="revenue")
+        for expected_seen in (release - timedelta(minutes=1), release):
+            with self.subTest(expected_seen=expected_seen):
+                event = dict(event_id="issuer-guidance", revision=1, status="confirmed", source_kind="issuer",
+                             issuer_id=key, source_url=release_source, published_at=release.isoformat(),
+                             received_at=seen.isoformat(), headline="full-year revenue guidance", summary=quote,
+                             affected_markets=["us_stock"], effect=dict(kind="shock", effective_at=release.isoformat(),
+                                                                       expires_at=(seen+DAY).isoformat()),
+                             actual=dict(metric, value=15),
+                             expectation=dict(metric, value=10, source_url=expectation_source,
+                                              available_at=expected_seen.isoformat()),
+                             exposures=[dict(instrument_id=key, direction="up", horizon_sessions=1,
+                                             mechanism="guidance", invalidation="replacement")])
+                packets = {}
+                documents = []
+                for role, body, url, at in (("primary", quote, release_source, seen),
+                                            ("expectation", expected, expectation_source, expected_seen)):
+                    data = body.encode()
+                    path, raw = news_materials.encode_material(data, dict(url=url, received_at=at.isoformat(),
+                        source_sha256=sha256_bytes(data), byte_length=len(data)), media="text")
+                    documents.append(dict(role=role, quote=body, receipt_sha256=path.stem))
+                    packets[path] = raw
+                proof = dict(schema_version=1, verified_at=seen.isoformat(), documents=documents)
+                event["material"] = {**proof, "binding_sha256": news_materials.binding_sha256(event, proof)}
+                normalized = stock.eligible_events({"event_records":[event]}, seen.isoformat(),
+                                                    require_material=True, material_reader=packets.get, four_arm=True)
+                row = dict(key=key, target="absolute", horizon=1, probability=.99, price_probability=.98)
+                result = stock.forecasts([row], normalized, four_arm=True)[key, 1]
+                self.assertEqual(result["news"], 1.)
+                self.assertEqual(result["news_and_surprise"], 1.)
+                self.assertEqual(result["surprise_event_ids"], ["issuer-guidance"] if expected_seen < release else [])
+
+    def test_four_arm_external_reader_recomputes_outputs_and_verifies_executable_sides(self):
+        origin = datetime(2026, 12, 4, 21, tzinfo=timezone.utc)
+        terminal = datetime(2026, 12, 11, 21, tzinfo=timezone.utc)
+        issued = origin + timedelta(hours=1)
+        spec = replace(SPEC, horizon_sessions=5, protocol=trial.FOUR_ARM_PROTOCOL)
+        code = canonical_bytes({"algorithm": "issuer-guidance-four-arm-v4", "prior": 10})
+        url = "https://www.nyse.com/market-data/example"
+        security = "us-stock:CRM"
+        history = [dict(target_completed_at=(origin - (7-i)*DAY).isoformat(),
+                        received_at=(origin - (7-i)*DAY).isoformat(), up=up)
+                   for i, up in enumerate((1, 1, 1, 0, 0))]
+        features = {k: dict(instrument=security, observed_at=origin.isoformat(), received_at=origin.isoformat(),
+                            wins=3, samples=5, source_url=url, source_rows=history)
+                    for k in ("price", "financial")}
+        mapping = dict(source_url=url, source_unit="USD", rows="data", instrument="series",
+                       observed_at="at", close_value="close", unit="unit", basis="basis")
+        price, baseline = 8 / 15, (3 + 10 * (8 / 15)) / 15
+        frozen = canonical_bytes(dict(target=asdict(spec), instrument=security, origin_value=100,
+            captured_at=(origin+timedelta(minutes=5)).isoformat(), origin_close=origin.isoformat(),
+            target_close=terminal.isoformat(), events=[], features=features, endpoint=mapping))
+        variants = dict(model_sha256=sha256_bytes(code), input_sha256=sha256_bytes(frozen),
+                        computed_at=(origin+timedelta(minutes=6)).isoformat(), price=price, without_news=baseline,
+                        news=baseline, with_news=baseline, uses_surprise=False, surprise_event_ids=[])
+        row = dict(series=security, at=terminal.isoformat(), close=110, unit="USD", basis=spec.basis)
+        entry = datetime(2026, 12, 7, 21, tzinfo=timezone.utc)
+        def quote(at, side, px):
+            return dict(observed_at=at.isoformat(), side=side, price=px, size=100,
+                        commission_bps=3, tax_bps=2, extra_slippage_bps=1)
+        execution = dict(instrument=security, unit="USD", basis=spec.basis, state="executable_quotes",
+                         entry=quote(entry, "ask", 100), exit=quote(terminal, "bid", 109))
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            store = folder / "trial"
+            with patch.object(archive, "now", return_value=issued):
+                with self.assertRaisesRegex(ValueError, "baselines"):
+                    archive.register(store, code, frozen, canonical_bytes({**variants, "price": .95}), folder)
+                token = archive.register(store, code, frozen, canonical_bytes(variants), folder)
+            def settle(evidence):
+                raw = canonical_bytes({"data": [row], "execution": evidence})
+                receipt = canonical_bytes(dict(url=url, byte_length=len(raw), source_sha256=sha256_bytes(raw),
+                                               received_at=terminal.isoformat()))
+                archive.settle(store, token, receipt, raw)
+            with patch.object(archive, "now", return_value=terminal+timedelta(hours=1)):
+                for wrong in (dict(execution, entry=quote(origin, "ask", 100)),
+                              dict(execution, entry=quote(entry, "bid", 100)),
+                              dict(execution, exit={**quote(terminal, "bid", 109), "size": 0})):
+                    with self.assertRaisesRegex(ValueError, "Execution quote"):
+                        settle(wrong)
+                settle(execution)
+            stored, = archive.archive_pairs(store)
+            self.assertEqual(stored.arms.price, price)
+            self.assertEqual(stored.execution.exit_cost_bps, 6)
+            self.assertEqual(trial.execution_result(stored, terminal)["status"], "pending")
+            self.assertEqual(trial.execution_result(stored, terminal+timedelta(hours=1))["status"], "scored")
+
+    def test_new_york_four_arm_maturity_uses_published_2027_holidays_and_half_day(self):
+        spec = replace(SPEC, protocol=trial.FOUR_ARM_PROTOCOL)
+        for first, last, bad in (("2026-12-31T21:00:00Z", "2027-01-04T21:00:00Z", "2027-01-01T21:00:00Z"),
+                                 ("2027-11-24T21:00:00Z", "2027-11-26T18:00:00Z", "2027-11-26T21:00:00Z")):
+            with self.subTest(first=first):
+                origin, target, wrong = map(datetime.fromisoformat, (first, last, bad))
+                issued = origin + timedelta(hours=1)
+                pair = trial.Pair(spec, "us-stock:CRM", origin, issued, target, .5, .5, ())
+                closes, deadline = trial.official_us_cash_window(pair)
+                self.assertEqual((closes[0], closes[-1]), (origin, target))
+                with self.assertRaises(ValueError):
+                    trial.official_us_cash_window(replace(pair, target_close=wrong))
+                with self.assertRaises(ValueError):
+                    trial.official_us_cash_window(replace(pair, issued=deadline))
 
     def test_prior_real_receipts_and_unchanged_original_trial(self):
         cutoff = datetime.fromisoformat("2026-12-04T00:23:00+08:00")

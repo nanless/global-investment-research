@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+from hashlib import sha256
 import os
 import unittest
 from unittest import mock
+from zoneinfo import ZoneInfo
 
+from scripts.gir_core.time_cst import parse_iso_aware
 from scripts.providers import cboe, cffex, fiscal_data, fred, http, lbma
 
 
@@ -25,6 +29,33 @@ class ProviderAdaptersTests(unittest.TestCase):
             http.redact_url_secrets("https://api.eia.gov/v2/seriesid/X?api_key=DEMO_KEY"),
             "https://api.eia.gov/v2/seriesid/X?api_key=DEMO_KEY",
         )
+
+    def test_http_receipt_preserves_exact_arrival_across_same_second_and_dst(self) -> None:
+        url = "https://example.org/observations?token=test-secret"
+        payload = b'{"value": 7}'
+        new_york = ZoneInfo("America/New_York")
+        local_cutoffs = (
+            datetime(2026, 11, 1, 1, 30, tzinfo=new_york, fold=0),
+            datetime(2026, 11, 1, 1, 30, tzinfo=new_york, fold=1),
+        )
+        self.assertEqual(local_cutoffs[0].isoformat(), "2026-11-01T01:30:00-04:00")
+        self.assertEqual(local_cutoffs[1].isoformat(), "2026-11-01T01:30:00-05:00")
+        with mock.patch.object(http.research_http, "read", return_value=payload), \
+                mock.patch.object(http, "datetime") as receipt_clock:
+            for local in local_cutoffs:
+                cutoff = parse_iso_aware(local.isoformat())
+                for delay in (0, 1, 500_000):
+                    with self.subTest(cutoff=local.isoformat(), delay=delay):
+                        utc = cutoff.astimezone(http.timezone.utc) + timedelta(microseconds=delay)
+                        receipt_clock.now.return_value = utc
+                        body, receipt = http.fetch_json(url, retries=1)
+                        self.assertEqual(body, {"value": 7})
+                        self.assertEqual(receipt.received_at, utc.isoformat())
+                        self.assertEqual(receipt.source_sha256, sha256(payload).hexdigest())
+                        self.assertEqual(receipt.byte_length, len(payload))
+                        self.assertEqual(receipt.url, "https://example.org/observations?token=REDACTED")
+                        self.assertEqual(parse_iso_aware(receipt.received_at) <= cutoff, delay == 0)
+        receipt_clock.now.assert_called_with(http.timezone.utc)
 
     def test_fred_csv_parser_and_catalog(self) -> None:
         csv_text = "observation_date,BAMLH0A0HYM2\n2026-11-26,.\n2026-11-27,3.12\n2026-11-30,3.25\n"

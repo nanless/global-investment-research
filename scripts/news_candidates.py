@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+import csv
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -26,7 +27,7 @@ from zoneinfo import ZoneInfo
 
 if __package__:
     from . import edition_disclosures, realtime_monitor
-    from .gir_core.events import cutoff_time, source_document_url
+    from .gir_core.events import cutoff_time, rbi_release_id, source_document_url
     from .providers import issuer_news
     from .realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, USER_AGENT, NewsItem, news_item_digest, parse_rss_xml, poll_all_feeds
     from .source_links import is_https_source
@@ -34,7 +35,7 @@ else:
     import edition_disclosures
     import realtime_monitor
     from providers import issuer_news
-    from gir_core.events import cutoff_time, source_document_url
+    from gir_core.events import cutoff_time, rbi_release_id, source_document_url
     from realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, USER_AGENT, NewsItem, news_item_digest, parse_rss_xml, poll_all_feeds
     from source_links import is_https_source
 
@@ -82,6 +83,10 @@ class SearchSource:
 
 
 REGISTER = "https://www.federalregister.gov/api/v1/documents.json"
+RBI_PRESS = "https://www.rbi.org.in/scripts/BS_PressReleaseDisplay.aspx"
+RBI_POLICY_INDEX = "https://rbi.org.in/SCRIPTS/Annualpolicy.aspx"
+EIA_GAS_STORAGE = "https://ir.eia.gov/ngs/ngs.html"
+UOB_DAILY_DIGEST = "https://www.uobgroup.com/assets/web-resources/research/csv/archive/todays-focus/csv/daily-digest.csv"
 SZSE_LIST = "https://www.szse.cn/api/disc/announcement/annList"
 SZSE_ATTACH = "https://disc.static.szse.cn"
 FOCUS_TYPES = {"szse_stock": ("listedNotice_disc", "companies"), "szse_fund": ("etfNotice_disc", "funds")}
@@ -97,6 +102,10 @@ PUBLIC_SEARCHES = {
     "sse_fund_notices": SearchSource("notice_index", "https://etf.sse.com.cn/disclosure/", ("a_share", "funds", "channels"), r"/disclosure/ssenotice/c/c_\d{8}_\d+\.shtml"),
     "ofac_actions": SearchSource("notice_index", "https://ofac.treasury.gov/recent-actions", ("politics", "fx", "rates", "commodities"), r"/recent-actions/\d{8}"),
     "safe_fx_notices": SearchSource("notice_index", "https://www.safe.gov.cn/safe/whxw/index.html", ("a_share", "fx", "macro", "channels"), r"/safe/\d{4}/\d{4}/\d+\.html"),
+    "rbi_releases": SearchSource("notice_index", RBI_PRESS, ("global_satellite", "macro", "rates", "fx")),
+    "eia_weekly_gas_storage": SearchSource("release_document", EIA_GAS_STORAGE, ("commodities", "sectors", "macro")),
+    "uob_macro_research": SearchSource("research_index", UOB_DAILY_DIGEST, ("global_satellite", "macro", "rates", "fx"),
+                                       official=False),
     "uk_fca_news": SearchSource("feed", "https://www.fca.org.uk/news/rss.xml", ("global_satellite", "funds", "channels")),
     "uk_treasury_news": SearchSource("feed", "https://www.gov.uk/government/organisations/hm-treasury.atom", ("global_satellite", "macro", "rates", "politics")),
     "bls_latest": SearchSource("feed", "https://www.bls.gov/feed/bls_latest.rss", ("us_stock", "macro")),
@@ -112,7 +121,9 @@ _DATE = re.compile(r"(?<!\d)(?:20)?\d{2}-\d{2}-\d{2}(?!\d)|\b[A-Z][a-z]+ \d{2}, 
 _CST = ZoneInfo("Asia/Shanghai")
 _NEW_YORK = ZoneInfo("America/New_York")
 _LONDON = ZoneInfo("Europe/London")
-_PUBLIC_DATE_ZONES = {"cisa_news": _NEW_YORK, "openai_security": ZoneInfo("America/Los_Angeles")}
+_KOLKATA = ZoneInfo("Asia/Kolkata")
+_PUBLIC_DATE_ZONES = {"cisa_news": _NEW_YORK, "openai_security": ZoneInfo("America/Los_Angeles"),
+                      "rbi_releases": _KOLKATA, "uob_macro_research": ZoneInfo("Asia/Singapore")}
 DEFAULT_WALL_TIME = 25.0
 
 
@@ -194,6 +205,126 @@ def _cisa_notices(raw, spec):
     if not items:
         raise ValueError("CISA 新闻首屏缺少带日期的原始新闻标题")
     return list(items.values())
+
+
+def _rbi_notices(raw):
+    items = {}
+    scopes = {}
+    day = None
+    for row in re.findall(r"<tr\b[^>]*>(.*?)</tr\s*>", raw.decode("utf-8"), re.I | re.S):
+        dated = re.search(r'''<td\b[^>]*\bclass=["']tableheader["'][^>]*>(.*?)</td\s*>''', row, re.I | re.S)
+        if dated:
+            label = _plain(dated[1])
+            day = (datetime.strptime(label, "%b %d, %Y").date()
+                   if re.fullmatch(r"[A-Z][a-z]{2} \d{1,2}, \d{4}", label) else None)
+            continue
+        link = re.search(r'''<a\b[^>]*\bhref\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))[^>]*>(.*?)</a\s*>''',
+                         row, re.I | re.S)
+        if not (day and link):
+            continue
+        url = urljoin(RBI_PRESS, unescape(next(value for value in link.groups()[:3] if value is not None)))
+        release_id = rbi_release_id(url)
+        title = _plain(link[4])
+        if not (release_id and title):
+            continue
+        match = re.search(r"\bMonetary Policy Statement\b.*\bResolution of the Monetary Policy Committee\b", title, re.I)
+        if match:
+            scope = {"kind": "actual_release", "indicator": "in_rbi_policy_repo_rate"}
+        elif re.search(r"\bSurvey of Professional Forecasters\b", title, re.I):
+            scope = {"kind": "forecast_survey"}
+        elif re.search(r"\b(?:Variable Rate (?:Reverse )?Repo|Money Market Operations)\b", title, re.I):
+            scope = {"kind": "money_market_operation"}
+        else:
+            scope = {"kind": "official_notice"}
+        item = NewsItem("rbi_releases", title, "", datetime.combine(day, time.min, _KOLKATA).timestamp(),
+                        source_document_url(url), is_official=True, date_only=True, entry_id=release_id)
+        if release_id in items and item != items[release_id]:
+            raise ValueError("印度央行索引同一文件编号的公告日期或标题冲突")
+        items[release_id] = item
+        scopes[release_id] = {"macro_scope": scope}
+    if not items:
+        raise ValueError("印度央行索引缺少带日期的正式公告链接")
+    return list(items.values()), scopes
+
+
+def _rbi_policy_directory(raw):
+    rows = re.split(r'<td\b[^>]*\bclass="tableheader"[^>]*>\s*<b>\s*([A-Z][a-z]{2} \d{1,2}, \d{4})'
+                    r'\s*</b>\s*</td>', raw.decode("utf-8"), flags=re.I)
+    items = {}
+    for label, group in zip(rows[1::2], rows[2::2]):
+        day = datetime.strptime(label, "%b %d, %Y").date()
+        resolution = re.search(r"(Resolution of the Monetary Policy Committee[^<]+)<br\s*/?>\s*<dir>(.*?)</dir>",
+                               group, re.I | re.S)
+        if not resolution:
+            continue
+        link = _ANCHOR.search(resolution[2])
+        if not link:
+            continue
+        url = urljoin(RBI_POLICY_INDEX, unescape(link[1]))
+        release = rbi_release_id(url)
+        if not release:
+            continue
+        item = NewsItem("rbi_releases", _plain(resolution[1]), "",
+                        datetime.combine(day, time.min, _KOLKATA).timestamp(), source_document_url(url),
+                        is_official=True, date_only=True, entry_id=release)
+        if release in items and item != items[release]:
+            raise ValueError("印度央行目录同一决议存在冲突的日期")
+        items[release] = item
+    if not items:
+        raise ValueError("印度央行货币政策目录缺少带发布日期的决议原文")
+    scope = {"macro_scope": {"kind": "actual_release", "indicator": "in_rbi_policy_repo_rate"}}
+    return list(items.values()), dict.fromkeys(items, scope)
+
+
+def _eia_gas_release(raw):
+    page = raw.decode("utf-8-sig")
+    header = re.search(r'<div\s+class="report_header"[^>]*>(.*?)</div>', page, re.I | re.S)
+    if not header:
+        raise ValueError("EIA 天然气周报缺少报告头")
+    text = _plain(header[1])
+    day = r"([A-Z][a-z]+ \d{1,2}, \d{4})"
+    fields = re.search(rf"Weekly Natural Gas Storage Report\s+for week ending {day}\s*\|\s*"
+                       rf"Released:\s*{day} at (\d{{1,2}}:\d{{2}} [ap]\.m\.)\s*\|\s*Next Release:", text)
+    summary = re.search(r"<h3\b[^>]*>\s*Summary\s*</h3>\s*<p\b[^>]*>(.*?)</p>", page, re.I | re.S)
+    body = _plain(summary[1]) if summary else ""
+    if not fields or not re.match(r"Working gas in storage was \d[\d,]* Bcf as of\b", body) or fields[1] not in body:
+        raise ValueError("EIA 天然气周报缺少对应观察周、公布时间或正文")
+    observation = datetime.strptime(fields[1], "%B %d, %Y").date()
+    published = datetime.strptime(f"{fields[2]} {fields[3].replace('.', '').upper()}",
+                                  "%B %d, %Y %I:%M %p").replace(tzinfo=_NEW_YORK)
+    if not 0 < (published.date() - observation).days <= 14:
+        raise ValueError("EIA 天然气周报观察周与发布日不符")
+    identity = "weekly-gas-storage:" + observation.isoformat()
+    item = NewsItem("eia_weekly_gas_storage", f"Weekly Natural Gas Storage Report: {fields[1]}", body,
+                    published.timestamp(), EIA_GAS_STORAGE, is_official=True, entry_id=identity)
+    return [item], {identity: {"macro_scope": {"kind": "actual_release", "indicator": "us_ng_weekly_working_gas",
+                                               "observation_date": observation.isoformat()}}}
+
+
+def _uob_research_notices(raw):
+    reader = csv.DictReader(raw.decode("utf-8-sig").splitlines())
+    if not {"date", "report_type", "report_url", "report_description"}.issubset(reader.fieldnames or ()):
+        raise ValueError("UOB 研究清单字段不明")
+    items = {}
+    zone = _PUBLIC_DATE_ZONES["uob_macro_research"]
+    for row in reader:
+        if row["report_type"] != "Markets Overview":
+            continue
+        day = datetime.strptime(row["date"], "%d %B %Y").date()
+        path = f"/assets/web-resources/research/pdf/MO_{day:%y%m%d}.pdf"
+        url = urlsplit(urljoin(UOB_DAILY_DIGEST, row["report_url"]))
+        if url.scheme != "https" or url.netloc != "www.uobgroup.com" or url.path != path:
+            continue  # Older reports use other naming schemes. Scope stays partial.
+        identity = day.isoformat()
+        item = NewsItem("uob_macro_research", f"UOB Markets Overview: {identity}", row["report_description"] or "",
+                        datetime.combine(day, time.min, zone).timestamp(), url._replace(query="", fragment="").geturl(),
+                        date_only=True, entry_id=identity)
+        if identity in items and item != items[identity]:
+            raise ValueError("UOB 同日研究题名或文本不一致")
+        items[identity] = item
+    if not items:
+        raise ValueError("UOB 研究清单缺少日期与文档匹配的直接原件")
+    return list(items.values()), {key: {"macro_scope": {"kind": "analyst_research"}} for key in items}
 
 
 def _issuer_pubdate(raw, zone):
@@ -283,10 +414,14 @@ def _public_bytes(url, *, timeout, max_bytes):
     with urlopen(Request(url, headers=headers), timeout=timeout) as response:
         resolved = response.geturl()
         final = urlsplit(resolved)
+        query = parse_qsl(final.query, keep_blank_values=True)
+        eia_delivery = (url == EIA_GAS_STORAGE and final.hostname == requested.hostname
+                        and final.path == "/secure/ngs/ngs.html"
+                        and len(query) == 3 and {key for key, value in query if value} == {"Policy", "Signature", "Key-Pair-Id"})
         if (not is_https_source(resolved, published_source=True, direct=True)
                 or final.hostname.removeprefix("www.") != requested.hostname.removeprefix("www.")
-                or final.path.rstrip("/") != requested.path.rstrip("/")
-                or sorted(parse_qsl(final.query)) != sorted(parse_qsl(requested.query))):
+                or not (eia_delivery or (final.path.rstrip("/") == requested.path.rstrip("/")
+                         and sorted(query) == sorted(parse_qsl(requested.query, keep_blank_values=True))))):
             raise ValueError("公开来源重定向到未核实的检索路径")
         raw = response.read(max_bytes)
         if issuer_feed and response.headers.get("Content-Encoding", "").lower() == "gzip":
@@ -306,6 +441,8 @@ def _search_public(name, since, started, timeout):
     end = started.astimezone(_NEW_YORK).date()
     url = _register_query(spec, start, end) if spec.method == "date_query" else spec.url
     details = {"query_url": url, "method": spec.method, "window_complete": False, "attempt_count": 1}
+    if name == "rbi_releases":
+        return _search_rbi_public(timeout, details)
     try:
         try:
             raw = _public_bytes(url, timeout=timeout, max_bytes=2_000_001)
@@ -323,6 +460,12 @@ def _search_public(name, since, started, timeout):
         elif name == "cisa_news":
             items = _cisa_notices(raw, spec)
             details["query_fields"] = {"scope": "dated_news_cards_on_first_page"}
+        elif name == "eia_weekly_gas_storage":
+            items, details["index_clocks"] = _eia_gas_release(raw)
+            details["query_fields"] = {"scope": "current_weekly_gas_storage_report"}
+        elif name == "uob_macro_research":
+            items, details["index_clocks"] = _uob_research_notices(raw)
+            details["query_fields"] = {"scope": "dated_markets_overview_research_archive"}
         elif name == "openai_security":
             items = _openai_security_news(raw)
             details["query_fields"] = {"rss_category": "Security"}
@@ -341,6 +484,34 @@ def _search_public(name, since, started, timeout):
     except (OSError, ValueError, KeyError, TypeError, AttributeError, ElementTree.ParseError) as error:
         return name, [], f"{type(error).__name__}: {error}", details
     return name, items, None, details
+
+
+def _search_rbi_public(timeout, details):
+    deadline = monotonic() + timeout
+    attempts = ((RBI_PRESS, _rbi_notices, "dated_rbi_releases_on_first_page"),
+                (RBI_POLICY_INDEX, _rbi_policy_directory, "dated_rbi_mpc_resolutions_only"))
+    error = "TimeoutError"
+    for number, (url, parser, scope) in enumerate(attempts, 1):
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            break
+        details.update(query_url=url, query_fields={"scope": scope}, attempt_count=number)
+        try:
+            raw = _public_bytes(url, timeout=remaining, max_bytes=2_000_001)
+            if not 0 < len(raw) <= 2_000_000:
+                raise ValueError("印度央行响应为空或超出解析范围")
+            items, details["index_clocks"] = parser(raw)
+        except (OSError, ValueError, KeyError, TypeError) as failure:
+            error = f"{type(failure).__name__}: {failure}"
+            if number == 1:
+                primary = _source_coverage("rbi_releases", {"rbi_releases": error}, {})
+                details["partial_error_kind"] = primary["error_kind"]
+                if "http_status" in primary:
+                    details["partial_http_status"] = primary["http_status"]
+        else:
+            details["response_sha256"] = sha256(raw).hexdigest()
+            return "rbi_releases", items, None, details
+    return "rbi_releases", [], error, details
 
 
 def _fca_date_only_feed(raw):
@@ -385,6 +556,10 @@ def _public_link(item):
 def _is_linked_to_source(item):
     if not item.is_official or not source_document_url(item.url):
         return False
+    if item.source == "rbi_releases":
+        return bool(rbi_release_id(item.url))
+    if item.source == "eia_weekly_gas_storage":
+        return item.url == EIA_GAS_STORAGE
     if _FOCUS.fullmatch(item.source):
         return urlsplit(item.url).hostname == urlsplit(SZSE_ATTACH).hostname
     if issuer_news.target(item.source):
@@ -799,7 +974,7 @@ def collect_candidates(*, sources=None, topics=None, focus=(), timeout=4, since=
             "outside_window": outside[name], "rejected_items": invalid[name],
             **{key: detail[key] for key in ("response_sha256", "query_fields", "attempt_count", "index_receipts",
                                            "indexed_window_complete", "window_clock_precision",
-                                           "partial_error_kind", "batch") if key in detail},
+                                           "partial_error_kind", "partial_http_status", "batch") if key in detail},
         })
     coverage = {}
     for topic, limit in TOPIC_LIMITS.items():

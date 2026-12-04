@@ -513,6 +513,43 @@ def read(folder, pointer="latest.json"):
     return read_digest(folder, hash_value)
 
 
+def read_as_of(folder, cutoff):
+    """Select an intact receipt from the edition's declared lineage at the given instant."""
+    if cutoff.utcoffset() is None:
+        raise ValueError("公告索引截点缺时区")
+    try:
+        anchor = json.loads((folder / "latest.json").read_bytes())["sha256"]
+    except ISSUES:
+        return None
+    candidates = []
+    for pointer in ("latest.json", "revision.json"):
+        try:
+            digest = anchor if pointer == "latest.json" else json.loads((folder / pointer).read_bytes())["sha256"]
+            packet = read_digest(folder, digest)
+            visited = {digest}
+            captured = datetime.fromisoformat(packet["captured_at"])
+            selected = (captured, digest, packet) if captured <= cutoff else None
+            while (selected is None or (pointer == "revision.json" and digest != anchor)) and (parent := packet.get("previous_sha256")):
+                if parent in visited:
+                    raise ValueError("公告索引的父版本重复")
+                visited.add(parent)
+                older = read_digest(folder, parent)
+                instant = datetime.fromisoformat(older["captured_at"])
+                if instant >= captured or any(older[key] != packet[key] for key in ("window_start", "window_end")):
+                    raise ValueError("公告索引父版本的时点或查找范围不符")
+                digest, packet, captured = parent, older, instant
+                if selected is None and captured <= cutoff:
+                    selected = (captured, digest, packet)
+            if selected is not None and (pointer == "latest.json" or anchor in visited):
+                candidates.append(selected)
+        except ISSUES:
+            continue
+    if candidates:
+        _, digest, packet = max(candidates, key=lambda selected: selected[:2])
+        return digest, packet
+    return None
+
+
 def read_digest(folder, hash_value):
     if not re.fullmatch("[0-9a-f]{64}", hash_value):
         raise ValueError("公告索引摘要无效")

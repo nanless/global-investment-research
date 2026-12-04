@@ -4,16 +4,55 @@ from __future__ import annotations
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 if "." in __package__:
-    from .. import fund_observations as funds, non_equity_funds
+    from .. import fund_execution_status, fund_observations as funds, non_equity_funds
     from ..edition_inventory import DIR, read_packet, select_as_of
     from ..gir_core.time_cst import CST, edition_window, parse_edition_id
 else:  # Direct replay CLIs import models_v2 from the scripts directory.
     import fund_observations as funds
+    import fund_execution_status
     import non_equity_funds
     from edition_inventory import DIR, read_packet, select_as_of
     from gir_core.time_cst import CST, edition_window, parse_edition_id
+
+
+def latest_fund_close_day(channel: str | None, cutoff: str | datetime | None, calendar_overrides=None):
+    """Return the most recent completed session for the actual fund listing."""
+    horizon = funds.dated_stamp(cutoff)
+    venue = non_equity_funds.VENUES.get(channel)
+    if venue and horizon:
+        try:
+            return non_equity_funds.target(venue[0], horizon, calendar_overrides or [])
+        except ValueError:
+            return None
+    return None
+
+
+def fund_execution_evidence(root, code, channel, cutoff, *, session_day=None):
+    """Keep exchange trading, creation/redemption and retail sales on separate evidence paths."""
+    listing = non_equity_funds.VENUES.get(channel)
+    exchange = None
+    if listing:
+        exchange = {"hk-stock": "hkex", "uk-stock": "lse"}.get(listing[0])
+        if listing[0] == "a-share" and isinstance(code, str) and len(code) == 6 and code.isdecimal():
+            exchange = {"1": "szse", "5": "sse"}.get(code[0])
+        if session_day is None and (horizon := funds.dated_stamp(cutoff)):
+            session_day = horizon.astimezone(ZoneInfo(listing[2])).date().isoformat()
+    states = {"exchange": exchange, "session_date": session_day,
+              "status": "not_observed" if exchange == "sse" else "source_not_integrated",
+              "secondary_trading": {"status": "unknown", "open_verified": False},
+              "primary_creation_redemption": {"status": "unknown"},
+              "retail_sales": {"status": "not_verified"}}
+    if exchange == "sse" and cutoff and session_day:
+        try:
+            result = fund_execution_status.resolve(root, code, cutoff, venue=exchange, session_day=session_day)
+        except (OSError, KeyError, TypeError, ValueError):
+            return {**states, "status": "receipt_unusable"}
+        return {**states, **result,
+                "status": "receipt_present" if any(item.get("source") for item in result.values()) else states["status"]}
+    return states
 
 
 def validated_premium_observation(
@@ -44,13 +83,8 @@ def validated_premium_observation(
         return None
     if valuation_day > horizon.astimezone(CST).date():
         return None
-    if require_latest_session:
-        venue_info = non_equity_funds.VENUES.get(row.get("channel"))
-        try:
-            if not venue_info or day != non_equity_funds.target(venue_info[0], horizon, calendar_overrides or []):
-                return None
-        except ValueError:
-            return None
+    if require_latest_session and day != latest_fund_close_day(row.get("channel"), horizon, calendar_overrides):
+        return None
     for key in ("quote_received_at", "received_at"):
         if key in row and ((stamp := funds.dated_stamp(row[key])) is None or stamp > horizon):
             return None

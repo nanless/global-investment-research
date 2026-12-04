@@ -3,6 +3,7 @@ import unittest
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 
 from gold.edition_validation import BEIJING, vix_quote_status
 from gold.entry_rules import CURRENT_RULES, LEGACY_RULES
@@ -14,6 +15,11 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class GoldReaderReviewTest(unittest.TestCase):
+    def test_gold_rally_overlay_cannot_change_without_new_reader_review(self):
+        with patch.object(review, "_RALLY_LEAD", review._RALLY_LEAD.replace("3,663.04", "3,863.04")):
+            with self.assertRaisesRegex(ValueError, "正文与独立复核版本不符"):
+                review.reviewed_daily_markdown(review.GOLD_RALLY_SLUG, "正文")
+
     def test_three_disputed_rules_match_the_model_and_reader_surfaces(self):
         gold = json.loads((ROOT / "gold/data_snapshot.json").read_bytes())
         gold.update(edition_id=review.REVIEW_EDITION, dfii10_fred_official_pct=2.85,

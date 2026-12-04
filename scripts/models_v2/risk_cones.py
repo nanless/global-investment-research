@@ -2,9 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 import math
 from typing import Any, Sequence
+
+if "." in __package__:
+    from ..gir_core.calendars import MAINLAND_CASH_CLOSURES
+    from ..providers import hk_cash_calendar, us_cash_calendar
+    from ..quote_sessions import CLOSED_SESSION_TYPES, _session_types, closing_quote_available
+else:  # pragma: no cover - the command-line import from scripts/
+    from gir_core.calendars import MAINLAND_CASH_CLOSURES
+    from providers import hk_cash_calendar, us_cash_calendar
+    from quote_sessions import CLOSED_SESSION_TYPES, _session_types, closing_quote_available
 
 from .multifactor_ridge import fit_ridge
 from .scoring import QUANTILE_LEVELS, QUANTILE_SCORE_VERSION, crps_from_quantiles, gaussian_quantile_score, diebold_mariano
@@ -20,6 +29,54 @@ _T6_UNIT_QUANTILES: dict[float, float] = {
     0.95: 1.5865,
 }
 _T6_UNIT_CVAR05: float = -2.145
+
+
+class InsufficientSessionHistory(ValueError):
+    """The latest uninterrupted run cannot support the requested model window."""
+
+def cash_session_days(market, first, last, cutoff, overrides=None) -> list[str]:
+    """Return proven completed cash sessions, reduced by any declared closures."""
+    if market == "us-stock":
+        days = us_cash_calendar.completed_sessions(first, last, cutoff)[0]
+    elif market == "hk-stock":
+        days = hk_cash_calendar.completed_sessions(first, last, cutoff)[0]
+    elif market == "a-share":
+        start, end = date.fromisoformat(first), date.fromisoformat(last)
+        years = range(start.year, end.year + 1)
+        if any(year not in MAINLAND_CASH_CLOSURES for year in years):
+            raise ValueError("缺少覆盖该年份的沪深现金交易日历")
+        closures = frozenset().union(*(MAINLAND_CASH_CLOSURES[year] for year in years))
+        days = [
+            day for offset in range((end - start).days + 1)
+            if (day := (start + timedelta(days=offset)).isoformat()) not in closures
+            and closing_quote_available(day, market, cutoff)
+        ]
+    else:
+        raise ValueError("缺少风险锥挂牌交易市场")
+    if overrides:
+        days = [day for day in days if not (
+            _session_types(day, market, overrides, published_calendars=False) & CLOSED_SESSION_TYPES
+        )]
+    return days
+
+
+def cash_risk_calculator(calculate, market, cutoff, overrides, max_bars):
+    """Bind a market's risk wrapper to the same completed-session validation."""
+    if cutoff is None:
+        return calculate
+
+    def validated(bars, **options):
+        if not bars:
+            return None
+        window = bars[-max_bars:]
+        try:
+            sessions = cash_session_days(market, window[0][0], window[-1][0], cutoff, overrides)
+        except (ValueError, TypeError, IndexError):
+            return None
+        return calculate(window, session_days=sessions, **options)
+
+    return validated
+
 
 
 def _blended_conformal_quantiles(
@@ -54,42 +111,83 @@ def _blended_conformal_quantiles(
     return q_z, cvar05_z
 
 
-def rogers_satchell_daily_var(bars: Sequence[Sequence[Any]]) -> tuple[list[float], list[float]]:
-    """Compute daily variance (Rogers-Satchell intraday + overnight gap) and log returns from OHLC bars.
-
-    Each bar is `[date, open, high, low, close, ...]`. Falls back cleanly to squared log-return
-    when OHLC is flat or degenerate.
-    """
+def _validated_ohlc(bars: Sequence[Sequence[Any]]) -> tuple[list[date], list[tuple[float, float, float, float]]]:
     if len(bars) < 3:
-        raise ValueError("Need at least 3 OHLC bars")
-    days = [date.fromisoformat(str(bar[0])[:10]) for bar in bars]
-    if any(previous >= current for previous, current in zip(days, days[1:])):
-        raise ValueError("Risk cone requires distinct, increasing local trading dates")
+        raise InsufficientSessionHistory("Need at least 3 OHLC bars")
+    dates = []
+    prices = []
+    for bar in bars:
+        if not isinstance(bar, (list, tuple)) or len(bar) < 5:
+            raise ValueError("Malformed risk-cone OHLC bar")
+        label = str(bar[0])
+        day = date.fromisoformat(label)
+        if day.isoformat() != label:
+            raise ValueError("Risk-cone bars require an ISO local session date")
+        if dates and dates[-1] >= day:
+            raise ValueError("Risk cone requires distinct, increasing local trading dates")
+        if any(isinstance(value, bool) for value in bar[1:5]):
+            raise ValueError("Malformed risk-cone OHLC prices")
+        try:
+            o, h, low, close = (float(value) for value in bar[1:5])
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("Malformed risk-cone OHLC prices") from exc
+        if not all(math.isfinite(price) and price > 0 for price in (o, h, low, close)):
+            raise ValueError("Risk-cone OHLC prices must be finite and positive")
+        if h < max(o, close) or low > min(o, close):
+            raise ValueError("Risk-cone high and low must enclose the open and close")
+        dates.append(day)
+        prices.append((o, h, low, close))
+    return dates, prices
+
+
+def _variance_and_returns(prices: Sequence[tuple[float, float, float, float]]) -> tuple[list[float], list[float]]:
     daily_var: list[float] = []
     log_rets: list[float] = []
-    for i in range(1, len(bars)):
-        prev_c = float(bars[i - 1][4])
-        o, h, l, c = float(bars[i][1]), float(bars[i][2]), float(bars[i][3]), float(bars[i][4])
-        if prev_c <= 0 or o <= 0 or h <= 0 or l <= 0 or c <= 0:
-            daily_var.append(1e-6)
-            log_rets.append(0.0)
-            continue
+    for prev, (o, h, low, c) in zip(prices, prices[1:]):
+        prev_c = prev[3]
         r_cc = math.log(c / prev_c)
         r_overnight = math.log(o / prev_c)
-        # Ensure high >= max(o, c) and low <= min(o, c) for numerical hygiene
-        h_eff = max(h, o, c)
-        l_eff = min(l, o, c)
         rs = (
-            math.log(h_eff / c) * math.log(h_eff / o)
-            + math.log(l_eff / c) * math.log(l_eff / o)
+            math.log(h / c) * math.log(h / o)
+            + math.log(low / c) * math.log(low / o)
         )
         total_v = max(1e-8, r_overnight * r_overnight + max(0.0, rs))
-        # Blend with squared return when intraday range is missing (e.g. close-only series)
-        if h_eff == l_eff:
+        # Flat OHLC is allowed for a genuine close-only series.
+        if h == low:
             total_v = max(1e-8, r_cc * r_cc)
+        if not math.isfinite(total_v) or not math.isfinite(r_cc):
+            raise ValueError("Risk-cone price ratios must be finite")
         daily_var.append(total_v)
         log_rets.append(r_cc)
     return daily_var, log_rets
+
+
+def rogers_satchell_daily_var(bars: Sequence[Sequence[Any]]) -> tuple[list[float], list[float]]:
+    """Compute Rogers–Satchell variance plus the overnight gap, and close-to-close log returns."""
+    _, prices = _validated_ohlc(bars)
+    return _variance_and_returns(prices)
+
+
+def _latest_contiguous_start(days: Sequence[date], session_days: Sequence[str] | None) -> int:
+    if session_days is None:
+        # Legacy callers may lack a declared market or source calendar. Reject
+        # evidently sparse observations without assuming which holidays were open.
+        if (days[-1] - days[0]).days > 3 * (len(days) - 1):
+            raise InsufficientSessionHistory("Observations are too sparse for daily risk windows")
+        return 0
+    calendar = [date.fromisoformat(day) for day in session_days]
+    if not calendar or any(first >= second for first, second in zip(calendar, calendar[1:])):
+        raise ValueError("Risk-cone session calendar must contain distinct, increasing dates")
+    positions = {day: index for index, day in enumerate(calendar)}
+    if not all(day in positions for day in days):
+        raise ValueError("Risk-cone bar is outside its declared session calendar")
+    if days[-1] != calendar[-1]:
+        raise InsufficientSessionHistory("Latest declared completed session is missing a close")
+    start = 0
+    for i, (previous, current) in enumerate(zip(days, days[1:]), 1):
+        if positions[current] != positions[previous] + 1:
+            start = i
+    return start
 
 
 def _empirical_quantile(sorted_vals: Sequence[float], q: float) -> float:
@@ -120,19 +218,25 @@ def walkforward_conformal_risk_cone(
     min_train: int = 60,
     calib_window: int = 120,
     implied_vol_ann_pct: float | None = None,
+    session_days: Sequence[str] | None = None,
+    minimum_bars: int = 0,
 ) -> dict[str, Any]:
     """Fit PIT GJR-HAR volatility + adaptive conformal quantiles and score live accuracy via CRPS.
 
     Strictly point-in-time: at index `t`, the model uses ONLY observations `<= t` and evaluates
     against realized cumulative log-return from `t` to `t + horizon`.
+    With a declared session calendar, train and score only on the contiguous
+    suffix. A missing close cannot become a multi-session one-day return.
     """
     if horizon < 1:
         raise ValueError("horizon must be >= 1")
-    rv, rets = rogers_satchell_daily_var(bars)
-    n = len(rv)
+    days, prices = _validated_ohlc(bars)
+    start = _latest_contiguous_start(days, session_days)
+    n = len(prices) - start - 1
     start_idx = max(22, min_train)
-    if n <= start_idx + horizon + 10:
-        raise ValueError(f"Insufficient history ({n} returns) for horizon={horizon} risk cone")
+    if n + 1 < minimum_bars or n <= start_idx + horizon + 10:
+        raise InsufficientSessionHistory(f"Insufficient uninterrupted history ({n} returns) for horizon={horizon}")
+    rv, rets = _variance_and_returns(prices[start:])
 
     # Precompute realized h-day log returns and realized h-day volatility (sqrt sum of daily RV)
     h_rets: list[float | None] = [None] * n
@@ -259,7 +363,7 @@ def walkforward_conformal_risk_cone(
                 "suppression_reason": "少于四个完整的不重叠评估窗口，或少于五个已评分起点",
             }
 
-    return {
+    result = {
         "as_of_date": str(bars[-1][0]),
         "base_forecast_ann_vol_pct": round(latest_base_sigma * math.sqrt(252.0 / horizon) * 100.0, 2),
         "live_overlay": overlay,
@@ -280,3 +384,10 @@ def walkforward_conformal_risk_cone(
             "diebold_mariano": dm,
         },
     }
+    if session_days is not None:
+        result["session_validation"] = {
+            "first_used_day": days[start].isoformat(),
+            "history_bars": n + 1,
+            "omitted_bars_before_gap": start,
+        }
+    return result

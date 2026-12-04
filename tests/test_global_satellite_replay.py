@@ -9,6 +9,7 @@ from unittest.mock import patch
 from scripts import edition_inventory, freeze_research_inputs as freeze, global_satellite_replay, panoramic_archive
 from scripts.models_v2.global_satellite_valuation import evaluate_global_satellites_panoramic
 from scripts.providers.non_us_fundamentals import satellite_cash_filter, satellite_cash_shard
+from tests.test_cross_market_event_routing import bind, rate_case
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,6 +89,64 @@ class GlobalSatelliteClockTests(unittest.TestCase):
             self.assertEqual(len(calls), 1)
             self.assertFalse(calls[0].exists())
             self.assertEqual(result, evaluate_global_satellites_panoramic(ROOT, include_backtest=True))
+
+    def test_real_archive_selection_only_requires_news_packets_visible_at_model_cutoff(self):
+        with TemporaryDirectory(prefix="gir-satellite-news-closure-") as folder:
+            private = Path(folder) / "before"
+            original = json.loads(global_satellite_replay.capture(ROOT, private).read_bytes())
+            with panoramic_archive.frozen_view(
+                private, original["captured_at"], global_satellite_replay.VERSIONS, "非美卫星",
+                global_satellite_replay._objects,
+            ) as (view, _):
+                path = view / "equity/state/policy_calendar.json"
+                calendar = json.loads(path.read_bytes())
+                stop = freeze.instant(original["as_of_cst"])
+                live, packets = rate_case()
+                late, late_packets = bind({**{k: v for k, v in live.items() if k not in {"material", "expectation", "actual"}},
+                                           "event_id": "after-cutoff-fixture",
+                                           "received_at": (stop + timedelta(microseconds=1)).isoformat()},
+                                          "此份原件晚于当班的真实截止时点。")
+                path.write_text(json.dumps({**calendar, "event_records": [live, late]}), encoding="utf-8")
+                for relative, data in {**packets, **late_packets}.items():
+                    target = view / relative
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(data if relative in packets else b"truncated JSON")
+
+                final = Path(folder) / "after"
+                captured = json.loads(global_satellite_replay.capture(view, final).read_bytes())
+                self.assertTrue({p.as_posix() for p in packets} <= captured["sources"].keys())
+                self.assertFalse({p.as_posix() for p in late_packets} & captured["sources"].keys())
+                result = global_satellite_replay.replay(final, captured["captured_at"])
+                result.pop("replay_evidence")
+                self.assertEqual(result, evaluate_global_satellites_panoramic(view, include_backtest=True))
+
+    def test_replay_preserves_normal_model_downgrade_for_wrong_or_late_gold_snapshot(self):
+        with TemporaryDirectory(prefix="gir-satellite-gold-closure-") as folder:
+            first = Path(folder) / "before"
+            original = json.loads(global_satellite_replay.capture(ROOT, first).read_bytes())
+            with panoramic_archive.frozen_view(
+                first, original["captured_at"], global_satellite_replay.VERSIONS, "非美卫星",
+                global_satellite_replay._objects,
+            ) as (view, _):
+                path = view / panoramic_archive.GOLD
+                snapshot = json.loads(path.read_bytes())
+                after_model = freeze.instant(original["as_of_cst"]) + timedelta(microseconds=1)
+                for name, changes in (
+                    ("wrong-edition", {"edition_id": "1900-01-01_0730"}),
+                    ("after-model", {"as_of_cst": after_model.isoformat(), "as_of_short": after_model.strftime("%Y-%m-%d %H:%M")}),
+                ):
+                    path.write_text(json.dumps({**snapshot, **changes}), encoding="utf-8")
+                    destination = Path(folder) / name
+                    captured = json.loads(global_satellite_replay.capture(view, destination).read_bytes())
+                    self.assertEqual(captured["sources"][panoramic_archive.GOLD.as_posix()], sha256(path.read_bytes()).hexdigest())
+                    result = global_satellite_replay.replay(destination, captured["captured_at"])
+                    self.assertEqual(result.pop("replay_evidence")["gold_snapshot_status"], "rejected_at_model_cutoff")
+                    self.assertEqual(result, evaluate_global_satellites_panoramic(view, include_backtest=True))
+
+                future = (freeze.instant(original["captured_at"]) + timedelta(days=7)).isoformat()
+                path.write_text(json.dumps({**snapshot, "as_of_cst": future}), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "黄金输入超出非美卫星模型封存时刻"):
+                    global_satellite_replay.capture(view, Path(folder) / "future")
 
 
     def test_replay_retains_the_earlier_inventory_behind_a_newer_pointer(self):

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime
+from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -13,6 +14,7 @@ if __package__:
     from .gir_core.cas import validate_sha256
     from .gir_core.news_materials import event_material_paths
     from .models_v2.news_liquidity_engine import capture_equity_shard_dependencies
+    from .providers.hk_fundamentals import hk_model_source_packets
 else:
     import edition_inventory
     import equity_market_challenger
@@ -22,11 +24,13 @@ else:
     from gir_core.cas import validate_sha256
     from gir_core.news_materials import event_material_paths
     from models_v2.news_liquidity_engine import capture_equity_shard_dependencies
+    from providers.hk_fundamentals import hk_model_source_packets
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLD = archive.GOLD
 STATE = freeze.STATE
-VERSIONS = freeze.FOLDER / "hk_model_versions"
+LEGACY_VERSIONS = freeze.FOLDER / "hk_model_versions"
+VERSIONS = freeze.FOLDER / "hk_model_versions_v2"
 CORE_INPUTS = {
     "market_state": STATE / "market_state.json", "gold_snapshot": GOLD,
     "policy_calendar": STATE / "policy_calendar.json", "etf_universe": STATE / "etf_universe.json",
@@ -43,10 +47,11 @@ def _receipt(path):
     return archive.read_receipt(path, "港股")
 
 
-def _objects(root, at, *, legacy_history=False):
+def _objects(root, at, *, legacy_history=False, legacy_fundamentals=False):
     snapshot = archive.Closure(root, at, "港股")
     read, source = snapshot.read, snapshot.source
-    core = {key: read(root / relative) for key, relative in CORE_INPUTS.items()}
+    core = {key: read(root / relative) for key, relative in CORE_INPUTS.items()
+            if legacy_fundamentals or key != "market_observations"}
     for relative in (freeze.FINANCIAL_RELEASES, *event_material_paths(core["policy_calendar"])):
         if (root / relative).is_file():
             read(root / relative)
@@ -60,7 +65,8 @@ def _objects(root, at, *, legacy_history=False):
     gold_at = datetime.strptime(core["gold_snapshot"]["as_of_short"], "%Y-%m-%d %H:%M").replace(tzinfo=freeze.CST)
     if gold_at > at:
         raise ValueError("黄金输入超出港股模型封存时刻")
-    market_observations.verify_snapshot(core["market_observations"])
+    if legacy_fundamentals:
+        market_observations.verify_snapshot(core["market_observations"])
     local_day = at.astimezone(ZoneInfo("Asia/Hong_Kong")).date().isoformat()
     for key in ("hk_stock_klines", "core_klines", "etf_offshore_klines"):
         for symbol, series in core[key].get("series", {}).items():
@@ -73,9 +79,14 @@ def _objects(root, at, *, legacy_history=False):
                 raise ValueError(f"港股行情尚未达到当日收市时刻 {symbol}")
     state_dir = root / STATE
 
-    for folder in (
-        state_dir / "hk_annual_evidence", state_dir / "edition_disclosures" / edition,
-    ):
+    folders = [state_dir / "edition_disclosures" / edition]
+    if legacy_fundamentals:
+        folders.insert(0, state_dir / "hk_annual_evidence")
+    else:
+        for path in hk_model_source_packets(root, market)[-1]:
+            if path.relative_to(root).as_posix() not in snapshot.files:
+                read(path)
+    for folder in folders:
         pointer = folder / "latest.json"
         if pointer.is_file():
             data = source(folder, read(pointer)["sha256"])
@@ -123,10 +134,19 @@ def capture(root, *, archive_root=None):
     return archive.capture(root, VERSIONS, "港股", _objects, model_clock="edition_cutoff")
 
 
+@contextmanager
 def frozen_view(root, known_at):
-    return archive.frozen_view(
-        root, known_at, VERSIONS, "港股", _objects, legacy_gather=lambda view, at: _objects(view, at, legacy_history=True),
-    )
+    end = freeze.instant(known_at).astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    _, versions = max(((path.name, versions) for versions in (VERSIONS, LEGACY_VERSIONS)
+                       for path in (root / versions).glob("*.json") if path.name.split("-", 1)[0] <= end),
+                      default=("", VERSIONS))
+    older = versions == LEGACY_VERSIONS
+    with archive.frozen_view(
+        root, known_at, versions, "港股",
+        lambda view, at: _objects(view, at, legacy_fundamentals=older),
+        legacy_gather=lambda view, at: _objects(view, at, legacy_history=True, legacy_fundamentals=older),
+    ) as (view, receipt):
+        yield view, {**receipt, "legacy_fundamentals": older}
 
 
 def main(argv=None):

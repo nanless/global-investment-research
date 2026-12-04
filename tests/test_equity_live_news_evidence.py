@@ -1,5 +1,7 @@
 from datetime import date, timedelta
 from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 from scripts.gir_core.events import event_record_error, policy_news, visible_disclosures
@@ -7,6 +9,7 @@ from scripts.gir_core import news_materials
 from scripts.models_v2 import ashare_valuation, factor_graph, hk_factor_graph, hk_state_engine, hk_valuation
 from scripts.models_v2 import news_liquidity_engine as ashare
 from scripts.models_v2 import us_news_liquidity_engine as us, us_valuation
+from tests.test_cross_market_event_routing import bind
 
 
 DAY = date(2026, 12, 3)
@@ -15,6 +18,16 @@ CUTOFF = "2026-12-03T21:39:00+08:00"
 
 def brief(headline, summary="", **fields):
     return {"date_cst": DAY.isoformat(), "headline": headline, "summary": summary, **fields}
+
+
+def save_hk_game_material(root, row):
+    event, packets = bind({**row, "effect": {"kind": "policy", "effective_at": row["published_at"], "expires_at": None}},
+                          "主管部门确认该游戏获准发行，上市发行人证券代码为 00700.HK。")
+    for relative, packet in packets.items():
+        target = root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(packet)
+    return event
 
 
 class EquityLiveNewsEvidenceTests(unittest.TestCase):
@@ -143,8 +156,8 @@ class EquityLiveNewsEvidenceTests(unittest.TestCase):
             event_id="us-cpi-test", revision=1, affected_markets=["us_stock"], source_kind="authority",
             source_url="https://www.bls.gov/news.release/archives/cpi_12102026.htm",
             published_at="2026-12-03T21:30:00+08:00", received_at="2026-12-03T21:30:10+08:00",
-            actual={"value": 2.9, "unit": "pct", "period": "2026-11"},
-            expectation={"value": 3.1, "unit": "pct", "period": "2026-11",
+            actual={"value": 2.9, "unit": "pct", "period": "2026-11", "basis": "yoy"},
+            expectation={"value": 3.1, "unit": "pct", "period": "2026-11", "basis": "yoy",
                          "source_url": "https://www.reuters.com/markets/us/test-forecast",
                          "available_at": "2026-12-03T21:25:00+08:00"},
         )
@@ -156,9 +169,9 @@ class EquityLiveNewsEvidenceTests(unittest.TestCase):
         self.assertEqual(ashare.verified_news_by_revision(calendar, row["received_at"]), {})
         documents, stored = [], {}
         for role, url, at, excerpt in (
-            ("primary", row["source_url"], row["received_at"], "The core price index increased 2.9% in November 2026."),
+            ("primary", row["source_url"], row["received_at"], "Core CPI increased 2.9% year over year in November 2026."),
             ("expectation", row["expectation"]["source_url"], "2026-12-03T21:24:00+08:00",
-             "Economists forecast core prices to rise 3.1% in November 2026."),
+             "Economists forecast core CPI to rise 3.1% year over year in November 2026."),
         ):
             raw = (f"{row['headline']}\n{row['summary']}\n{excerpt}" if role == "primary" else excerpt).encode()
             path, packed = news_materials.encode_material(raw, {
@@ -225,15 +238,21 @@ class EquityLiveNewsEvidenceTests(unittest.TestCase):
             exposures=[{"instrument_id": "hk-stock:0700.HK", "direction": "up", "horizon_sessions": 5,
                         "mechanism": "产品获得上市资格", "invalidation": "查到撤销公告"}],
         )
-        calendar = {"event_records": [row]}
-        _, direct, _ = hk_state_engine._classify_hk_news_and_events(calendar, DAY, cutoff=CUTOFF)
-        self.assertEqual(set(direct), {"00700.HK"})
-        self.assertTrue(direct["00700.HK"][0]["vol_only"])
-        row["exposures"].append({**row["exposures"][0], "instrument_id": "hk-stock:00700.HK", "direction": "down"})
-        for exposures in (row["exposures"], row["exposures"][::-1]):
-            row["exposures"] = exposures
-            _, direct, _ = hk_state_engine._classify_hk_news_and_events(calendar, DAY, cutoff=CUTOFF)
-            self.assertEqual(direct, {})
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            verified = save_hk_game_material(root, row)
+            _, direct, _ = hk_state_engine._classify_hk_news_and_events(
+                {"event_records": [verified]}, DAY, cutoff=CUTOFF, evidence_root=root,
+            )
+            self.assertEqual(set(direct), {"00700.HK"})
+            self.assertTrue(direct["00700.HK"][0]["vol_only"])
+            conflicts = [row["exposures"][0], {**row["exposures"][0], "instrument_id": "hk-stock:00700.HK", "direction": "down"}]
+            for exposures in (conflicts, conflicts[::-1]):
+                conflicting = save_hk_game_material(root, {**row, "exposures": exposures})
+                _, direct, _ = hk_state_engine._classify_hk_news_and_events(
+                    {"event_records": [conflicting]}, DAY, cutoff=CUTOFF, evidence_root=root,
+                )
+                self.assertEqual(direct, {})
 
     def test_hk_named_event_expires_at_the_last_relevant_local_close(self):
         row = brief(
@@ -244,11 +263,15 @@ class EquityLiveNewsEvidenceTests(unittest.TestCase):
             exposures=[{"instrument_id": "hk-stock:00700.HK", "direction": "up", "horizon_sessions": 1,
                         "mechanism": "产品获得上市资格", "invalidation": "查到撤销公告"}],
         )
-        cal = {"event_records": [row]}
-        before = hk_state_engine._classify_hk_news_and_events(cal, DAY, cutoff="2026-12-03T16:09:59.999999+08:00")
-        at = hk_state_engine._classify_hk_news_and_events(cal, DAY, cutoff="2026-12-03T16:10:00+08:00")
-        self.assertIn("00700.HK", before[1])
-        self.assertEqual(at[1], {})
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            cal = {"event_records": [save_hk_game_material(root, row)]}
+            before = hk_state_engine._classify_hk_news_and_events(
+                cal, DAY, cutoff="2026-12-03T16:09:59.999999+08:00", evidence_root=root,
+            )
+            at = hk_state_engine._classify_hk_news_and_events(cal, DAY, cutoff="2026-12-03T16:10:00+08:00", evidence_root=root)
+            self.assertIn("00700.HK", before[1])
+            self.assertEqual(at[1], {})
 
     def test_hk_named_event_reprints_do_not_amplify_or_restart_the_window(self):
         row = brief(
@@ -263,22 +286,28 @@ class EquityLiveNewsEvidenceTests(unittest.TestCase):
         copy = {**row, "event_id": "duplicate-game-approval", "source_url": row["source_url"] + "?utm_source=amplify",
                 "received_at": "2026-12-03T10:31:00+08:00"}
         cutoff = "2026-12-03T10:40:00+08:00"
-        expected = None
-        for events in ([row], [row, copy], [copy, row]):
-            _, stocks, _ = hk_state_engine._classify_hk_news_and_events({"event_records": events}, DAY, cutoff=cutoff)
-            shocks = stocks["00700.HK"]
-            self.assertEqual(len(shocks), 1)
-            self.assertEqual(shocks[0]["source_document"], ashare.source_document_url(row["source_url"]))
-            result = hk_factor_graph.propagate_hk_impulses({}, {}, direct_shocks=shocks)
-            self.assertGreater(result["vol_multiplier"], 1.0)
-            if expected is None:
-                expected = result
-            self.assertEqual(result, expected)
-        copy["received_at"] = "2026-12-03T16:30:00+08:00"
-        _, after, _ = hk_state_engine._classify_hk_news_and_events(
-            {"event_records": [copy, row]}, DAY, cutoff="2026-12-03T16:31:00+08:00",
-        )
-        self.assertFalse(after)
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            first = save_hk_game_material(root, row)
+            second = save_hk_game_material(root, copy)
+            expected = None
+            for events in ([first], [first, second], [second, first]):
+                _, stocks, _ = hk_state_engine._classify_hk_news_and_events(
+                    {"event_records": events}, DAY, cutoff=cutoff, evidence_root=root,
+                )
+                shocks = stocks["00700.HK"]
+                self.assertEqual(len(shocks), 1)
+                self.assertEqual(shocks[0]["source_document"], ashare.source_document_url(row["source_url"]))
+                result = hk_factor_graph.propagate_hk_impulses({}, {}, direct_shocks=shocks)
+                self.assertGreater(result["vol_multiplier"], 1.0)
+                if expected is None:
+                    expected = result
+                self.assertEqual(result, expected)
+            later = save_hk_game_material(root, {**copy, "received_at": "2026-12-03T16:30:00+08:00"})
+            _, after, _ = hk_state_engine._classify_hk_news_and_events(
+                {"event_records": [later, first]}, DAY, cutoff="2026-12-03T16:31:00+08:00", evidence_root=root,
+            )
+            self.assertFalse(after)
 
     def test_document_copies_and_conflicting_signed_entries_do_not_sum(self):
         source = "https://www.sse.com.cn/disclosure/announcement/abc.shtml"
@@ -385,7 +414,15 @@ class EquityLiveNewsEvidenceTests(unittest.TestCase):
                 ]}]}
                 earlier = visible_disclosures(payload, "2026-12-03T16:59:59.999999+08:00")
                 self.assertFalse(extract(earlier, DAY)[0])
-                shocks, = extract(visible_disclosures(payload, known), DAY)[0].values()
+                visible = visible_disclosures(payload, known)
+                if key.startswith("hk-stock:"):
+                    current, log, _ = extract(visible, DAY)
+                    self.assertEqual(current, {})
+                    self.assertEqual([row["title"] for row in log], list(titles))
+                    self.assertTrue(all(row["evidence_basis"] == "exchange_title_only" and row["intensity"] == 0 for row in log))
+                    shocks, = extract(visible, DAY, legacy_title_volatility=True)[0].values()
+                else:
+                    shocks, = extract(visible, DAY)[0].values()
                 self.assertEqual(len(shocks), 3)
                 self.assertTrue(all(s["vol_only"] and s["evidence_basis"] == "exchange_title_only"
                                     for s in shocks))

@@ -10050,6 +10050,7 @@ table.screener-table tbody tr.row-r td:first-child { border-left: 3.5px solid #c
 }
 
 .factor-page { max-width: 78rem; margin: 0 auto; padding: clamp(.5rem, 1.5vw, 1.25rem) 0; }
+main.factor-page { width: 100%; min-width: 0; padding-inline: clamp(.75rem, 3vw, 2rem); }
 .factor-page h1 { font-size: clamp(1.7rem, 4vw, 2.8rem); line-height: 1.2; }
 .factor-section { margin-block: 2rem; border-top: 1px solid var(--border-strong); padding-top: 1rem; scroll-margin-top: calc(var(--header-h) + var(--subnav-h, 0px) + 18px); }
 .factor-section p { max-width: 72ch; line-height: 1.7; }
@@ -10074,6 +10075,81 @@ table.screener-table tbody tr.row-r td:first-child { border-left: 3.5px solid #c
 .factor-page .accuracy-scroll { max-height: 37rem; overflow: auto; }
 .factor-page .accuracy-scroll td details[open] { min-width: min(42rem, 80vw); }
 .factor-page .accuracy-scroll td details table { font-size: .9em; }
+
+.research-brief {
+  margin: 1.25rem 0;
+  padding: clamp(.9rem, 2.5vw, 1.5rem);
+  border: 1px solid var(--border);
+  border-radius: .9rem;
+  background: var(--surface);
+  min-width: 0;
+}
+.brief-head {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: .65rem 1rem;
+  margin-bottom: 1rem;
+}
+.brief-head h2 { margin: 0 0 .3rem; line-height: 1.25; }
+.brief-head p, .brief-timing, .brief-axes small { color: var(--ink-muted); font-size: .85rem; }
+.brief-head p, .brief-timing, .brief-event-status { margin: 0; }
+.brief-clocks, .brief-axes { margin: 0; }
+.brief-clocks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem 1.6rem;
+  padding-block-end: .95rem;
+  border-bottom: 1px solid var(--border);
+}
+.brief-clocks dt, .brief-axes dt, .brief-event-status {
+  color: var(--ink-muted);
+  font-size: .8rem;
+  font-weight: 650;
+}
+.brief-clocks dd, .brief-axes dd { margin: .2rem 0 0; }
+.brief-clocks dd { font-variant-numeric: tabular-nums; }
+.brief-updates, .brief-events, .factor-page .summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: .9rem;
+  margin: 1rem 0 0;
+}
+.brief-updates { padding: 0; list-style: none; }
+.brief-updates li, .brief-event, .factor-page .factor-card {
+  min-width: 0;
+  padding: .8rem;
+  border: 1px solid var(--border);
+  border-radius: .6rem;
+  background: var(--surface-warm);
+  overflow-wrap: anywhere;
+}
+.brief-updates a, .brief-event h3 { font-weight: 700; }
+.brief-updates time { display: inline-block; margin-inline-start: .4rem; font-size: .8rem; color: var(--ink-muted); }
+.brief-updates p, .brief-event p { margin: .4rem 0 0; }
+.factor-page .factor-card h2 { margin: 0 0 .4rem; font-size: .95rem; }
+.factor-page .factor-card p { margin: .4rem 0 0; }
+.factor-page .factor-card strong { font-size: clamp(1.1rem, 3vw, 1.5rem); }
+.factor-page .brief-source-links { font-size: .875rem; overflow-wrap: anywhere; }
+.brief-event h3 { font-size: 1.05rem; margin: .35rem 0; line-height: 1.4; }
+.brief-timing span, .brief-axes small { display: block; margin-top: .2rem; }
+.brief-axes { display: grid; gap: .45rem; margin-top: .6rem; }
+.brief-axes > div {
+  min-width: 0;
+  border-inline-start: 2px solid var(--border-strong);
+  padding-inline-start: .6rem;
+}
+.asset-matrix .brief-asset-detail { min-width: min(20rem, 82vw); margin-bottom: .5rem; }
+.brief-asset-detail details, .brief-asset-detail .brief-event { margin-top: .65rem; }
+.brief-scroll-cue { display: none; color: var(--ink-muted); font-size: .85rem; }
+.factor-page .table-wrap:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+@media (max-width: 40rem) {
+  .brief-scroll-cue { display: block; }
+  .brief-events { grid-template-columns: 1fr; }
+  .research-brief { margin: .8rem 0; }
+  .factor-page .summary-grid { grid-template-columns: 1fr; }
+}
 
 /* The accuracy comparisons must remain legible with both site palettes. */
 .factor-page :is(#challengers, [id^="candidate-"]) .data-table thead th {

@@ -5,8 +5,8 @@ Covers all 6 Non-US Global Satellite regions (zero third-party dependencies):
      translation & >=160 MOF intervention risk, Shunto wage reflation, TSE PBR<1 governance
      buybacks, GPIF/lifer rotation, Semi/AI SPE capex cycle, China-Japan Connect IOPV/FX drag.
   2. Europe (7 nodes): ECB/BOE rate path, OAT-Bund sovereign fiscal
-     spread (>70bp hitting FCHI/513080 far harder than DAX/FTSE), TTF gas energy shock (live
-     `gold["ttf_gas_eur"]` >€40/MWh!), German debt-brake/defense/grid stimulus, China luxury &
+     spread (>70bp hitting FCHI/513080 far harder than DAX/FTSE), dated TTF gas scenarios,
+     German debt-brake/defense/grid stimulus, China luxury &
      auto demand, EUR/GBP exporter boost vs CNY/USD translation drag, US tariff auto/pharma risk.
   3. South Korea (6 nodes): Market Stabilization / Value-Up / NPS, HBM/DRAM/NAND memory cycle,
      10d/20d preliminary exports & USD/KRW, China industry rivalry, BOK/household debt, MSCI DM.
@@ -36,12 +36,14 @@ Sign & Mathematical Guarantees:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 import json
 import math
 from pathlib import Path
 import re
 from typing import Any
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 if __package__ and "." in __package__:
     from ..providers.non_us_fundamentals import (
@@ -50,6 +52,7 @@ if __package__ and "." in __package__:
         parse_prob_midpoint,
         regional_metric,
         safe_float,
+        satellite_cash_filter,
         satellite_cash_shard,
     )
 else:  # pragma: no cover - script-dir top-level import
@@ -59,16 +62,21 @@ else:  # pragma: no cover - script-dir top-level import
         parse_prob_midpoint,
         regional_metric,
         safe_float,
+        satellite_cash_filter,
         satellite_cash_shard,
     )
 if "." in __package__:
     from ..gir_core.events import (
-        INACTIVE_STATES, event_record_error, news_status, observed_surprise, policy_news, require_nonhistorical_override,
+        INACTIVE_STATES, cutoff_time, evidence_time, news_status, policy_news, require_nonhistorical_override,
     )
+    from ..gir_core import news_materials
+    from ..quote_sessions import CASH_QUOTE_SESSIONS
 else:
     from gir_core.events import (
-        INACTIVE_STATES, event_record_error, news_status, observed_surprise, policy_news, require_nonhistorical_override,
+        INACTIVE_STATES, cutoff_time, evidence_time, news_status, policy_news, require_nonhistorical_override,
     )
+    from gir_core import news_materials
+    from quote_sessions import CASH_QUOTE_SESSIONS
 from .factor_graph import saturate_intensity
 from .non_equity_calendar import upcoming_events
 
@@ -275,7 +283,7 @@ REGIONAL_FACTOR_NODES: dict[str, RegionalFactorNode] = {
         node_id="EU_ECB_BOE_RATE_PATH",
         region="eu",
         name_zh="欧央行(ECB)与英央行(BOE)鹰派加息定价与利率路径",
-        mechanism_zh="ECB/BOE高加息概率定价(实时解析区间字符串)抬升欧元区/英国无风险贴现率底并收紧欧陆企业信贷",
+        mechanism_zh="实收的政策利率意外只影响已核适用资产和期限；显式议息情景单独计算",
         half_life_days=16.0,
         saturation_cap=2.0,
         unit_val_pct=1.7,
@@ -884,7 +892,7 @@ def _classify_satellite_news_or_event(
     as_of_date: date,
     *,
     is_scheduled_event: bool,
-    direction_eligible: bool = True,
+    primary_digest: str | None = None,
 ) -> tuple[list[dict[str, Any]], bool]:
     """Map a policy brief or upcoming calendar event onto the 35 Non-US regional nodes.
 
@@ -915,13 +923,10 @@ def _classify_satellite_news_or_event(
     status = news_status(item)
     if status in INACTIVE_STATES or (not is_scheduled_event and not 0.0 <= age_days <= 35.0):
         return [], False
-    digest = item.get("original_sha256")
     verified_observation = (
-        direction_eligible and not is_scheduled_event
+        primary_digest is not None and not is_scheduled_event
         and status in {"confirmed", "effective"}
         and item.get("source_kind") in {"authority", "issuer", "exchange"}
-        and event_record_error(item) is None
-        and isinstance(digest, str) and re.fullmatch(r"(?!0{64})[a-f0-9]{64}", digest) is not None
     )
 
     # For scheduled calendar events, match strictly against `title` ONLY (prevents cross-references
@@ -931,12 +936,20 @@ def _classify_satellite_news_or_event(
     shocks: list[dict[str, Any]] = []
 
     exposures = (item.get("exposures") or ()) if verified_observation else ()
+
+    def matching_exposures(targets, direction):
+        candidates = {}
+        for row in exposures:
+            code = row["instrument_id"].rsplit(":", 1)[-1].removeprefix("idx_")
+            if code in targets:
+                candidates.setdefault(code, []).append(row)
+        return [row for rows in candidates.values() if {row["direction"] for row in rows} == {direction} for row in rows]
+
     shipping_topic = re.search(r"国际海运和能源设施安全|霍尔木兹|红海|航运咽喉|hormuz|shipping chokepoint|war risk insurance", text_l)
     shipping_stress = re.search(r"航运.{0,12}(?:受阻|中断)|封锁.{0,12}(?:航道|航道受阻)|运费与保险.{0,12}(?:超过|高于)三分之一", text_l)
     shipping_recovery = re.search(r"恢复(?:正常|通航)|航运.{0,8}恢复|保费.{0,8}回落|解除封锁", text_l)
-    shipping_hit = bool(shipping_topic and shipping_stress and not shipping_recovery
-                        and {exposure["direction"] for exposure in exposures
-                             if exposure["instrument_id"].removeprefix("idx_") in {"TASI", "520830", "02830"}} == {"down"})
+    shipping_targets = matching_exposures({"TASI", "520830", "02830"}, "down")
+    shipping_hit = bool(shipping_topic and shipping_stress and not shipping_recovery and shipping_targets)
 
     def _emit(
         node_id: str,
@@ -945,6 +958,7 @@ def _classify_satellite_news_or_event(
         dedup_bucket: str,
         *,
         force_vol_only: bool = False,
+        target_exposures: list[dict[str, Any]] | None = None,
     ) -> None:
         node = REGIONAL_FACTOR_NODES.get(node_id)
         if not node:
@@ -952,10 +966,9 @@ def _classify_satellite_news_or_event(
         decay = satellite_time_decay(age_days, node.half_life_days, pre_event_window_days=21.0)
         if decay <= 0.01:
             return
-        eff_vol_only = bool(force_vol_only or not verified_observation)
+        eff_vol_only = bool(force_vol_only or not target_exposures)
         eff_i = abs(raw_intensity) if eff_vol_only else raw_intensity
-        shocks.append(
-            {
+        shock = {
                 "node_id": node_id,
                 "intensity": round(eff_i * tier_w * decay, 3),
                 "source_type": "scheduled_event" if is_scheduled_event else "news_brief",
@@ -965,21 +978,35 @@ def _classify_satellite_news_or_event(
                 "detail_zh": reason_zh,
                 "dedup_bucket": dedup_bucket,
                 "vol_only": eff_vol_only,
-            }
-        )
+        }
+        if not eff_vol_only:
+            shock.update(exposures=target_exposures, known_at=evidence_time(item).isoformat(),
+                         expires_at=item["effect"]["expires_at"],
+                         primary_sha256=primary_digest, revision=item["revision"], source_url=item["source_url"])
+        shocks.append(shock)
 
     def _emit_policy_move(node_id, strength, reason_zh, bucket, targets):
         # A policy announcement can include the word “hike” even when rates were held.
         # Use the numerical surprise and an explicit exposure before assigning a sign.
-        surprise = item.get("surprise", observed_surprise(item)) if verified_observation else None
+        surprise = item.get("surprise") if verified_observation else None
         actual = item.get("actual")
         rate_unit = actual.get("unit") if isinstance(actual, dict) else None
-        directions = {exposure["direction"] for exposure in exposures
-                      if exposure["instrument_id"].removeprefix("idx_") in targets}
-        if surprise and rate_unit in {"bp", "bps", "%", "percentage_points", "基点", "百分点"}:
+        publisher = (urlsplit(item.get("source_url") or "").hostname or "").removeprefix("www.")
+        authority = {
+            "jp_boj_policy": {"boj.or.jp"}, "eu_cb_policy": {"ecb.europa.eu", "bankofengland.co.uk"},
+            "in_rbi_policy": {"rbi.org.in"},
+        }[bucket]
+        if publisher == "bankofengland.co.uk":
+            targets = targets & {"FTSE"}
+        elif publisher == "ecb.europa.eu":
+            targets = targets - {"FTSE"}
+        if (surprise and item.get("source_kind") == "authority"
+                and publisher in authority
+                and rate_unit in {"bp", "bps", "%", "percentage_points", "基点", "百分点"}):
             implied_direction = "down" if surprise > 0 else "up"
-            if directions == {implied_direction}:
-                _emit(node_id, math.copysign(strength, surprise), reason_zh, bucket)
+            scoped = matching_exposures(targets, implied_direction)
+            if scoped:
+                _emit(node_id, strength, reason_zh, bucket, target_exposures=scoped)
                 return
         _emit(node_id, strength, "观察公告带来的政策不确定性，等待明确的利率意外与标的暴露。", bucket, force_vol_only=True)
 
@@ -1020,12 +1047,7 @@ def _classify_satellite_news_or_event(
             sign = -0.65 if re.search(r"不及预期|下滑|放缓|miss", text_l) else 0.85
             _emit("JP_SHUNTO_WAGE_CONSUMPTION", sign, "日本薪资与内需再通胀数据直接影响东证内需权重估值", "jp_shunto")
         if re.search(r"pbr|公司治理|回购|交叉持股|buyback|governance", text_l):
-            directions = {row["direction"] for row in exposures if row["instrument_id"].removeprefix("idx_") == "TOPIX"}
-            if directions in ({"up"}, {"down"}) and item.get("share_repurchase"):
-                strength = 0.85 if directions == {"up"} else -0.85
-                _emit("JP_TSE_PBR1_GOVERNANCE_BUYBACK", strength, "已核回购事件与东证指数之间的传导", "jp_tse_gov")
-            else:
-                _emit("JP_TSE_PBR1_GOVERNANCE_BUYBACK", 0.55, "治理或回购消息可增加市场波动；等待可量化的指数暴露。", "jp_tse_gov", force_vol_only=True)
+            _emit("JP_TSE_PBR1_GOVERNANCE_BUYBACK", 0.55, "治理或回购消息可增加市场波动；等待可量化的指数暴露。", "jp_tse_gov")
 
     # --- Region 2: Europe ---
     if region in ("EU", "UK") or re.search(r"欧洲央行|英国央行|英央行|欧元区|德国|法国|天然气|ttf|oat|债务刹车|ecb|boe|hicp|bund|cac|dax|ftse", text_l):
@@ -1100,14 +1122,14 @@ def _classify_satellite_news_or_event(
             _emit("TW_TSMC_ODM_MONTHLY_REV_COWOS", sign, "台积电与AI服务器ODM月度营收验证CoWoS需求景气", "tw_monthly_rev")
 
     # --- Region 5: India ---
-    if region == "IN" or re.search(r"印度|rbi|nifty|印度储备银行|季风|india|monsoon", text_l):
-        if re.search(r"印度储备银行|货币政策委员会|rbi|利率决议", text_l):
+    if region == "IN" or re.search(r"印度|rbi|nifty|印度储备银行|季风|india|monsoon|policy repo rate", text_l):
+        if re.search(r"印度储备银行|货币政策委员会|rbi|利率决议|monetary policy committee|policy repo rate", text_l):
             if is_scheduled_event:
                 _emit("IN_RBI_INR_LIQUIDITY", 0.85, "印度央行(RBI) 12月货币政策委员会会议窗口临近，放大Nifty与卢比波动", "in_rbi_event", force_vol_only=True)
             elif re.search(r"降息|鸽派|cut|dovish", text_l):
                 _emit_policy_move("IN_RBI_INR_LIQUIDITY", 0.80, "印度央行利率意外影响已列示的印度股票标的。",
                                   "in_rbi_policy", {"NSEI", "164824"})
-            elif re.search(r"加息|鹰派|收紧|hike|hawkish", text_l):
+            elif re.search(r"加息|鹰派|收紧|hike|hawkish|increase|raise", text_l):
                 _emit_policy_move("IN_RBI_INR_LIQUIDITY", 0.85, "印度央行利率意外影响已列示的印度股票标的。",
                                   "in_rbi_policy", {"NSEI", "164824"})
         if re.search(r"国内生产总值|gdp", text_l):
@@ -1124,7 +1146,8 @@ def _classify_satellite_news_or_event(
             if is_scheduled_event:
                 _emit("SA_BRENT_FISCAL_BREAKEVEN_REGIME", 0.80, "OPEC+部长级会议窗口临近，放大油价与沙特市场双向波动", "sa_opec_event", force_vol_only=True)
             elif shipping_hit:
-                _emit("SA_BRENT_FISCAL_BREAKEVEN_REGIME", 0.90, "正式原件和适用标的证据支持航运受阻情景。", "sa_war_oil")
+                _emit("SA_BRENT_FISCAL_BREAKEVEN_REGIME", 0.90, "正式原件和适用标的证据支持航运受阻情景。", "sa_war_oil",
+                      target_exposures=shipping_targets)
             elif shipping_topic:
                 _emit("SA_BRENT_FISCAL_BREAKEVEN_REGIME", 0.55, "航运消息用于观察波动。", "sa_war_oil", force_vol_only=True)
         if re.search(r"2030愿景|pif|非油|vision 2030", text_l) and not is_scheduled_event:
@@ -1212,18 +1235,32 @@ def build_global_satellite_causal_state(
     # 1. Classify policy briefs & upcoming scheduled events FIRST (needed for shipping regime detection)
     news_shocks: list[dict[str, Any]] = []
     shipping_news_detected = False
-    signed_news = {(brief.get("event_id"), brief.get("revision"), brief.get("original_sha256")): brief
-                   for brief in policy_news(policy_cal, as_of_str, purpose="direction", evidence_root=repo)}
-    for brief in policy_news(policy_cal, as_of_str):
-        signed = signed_news.get((brief.get("event_id"), brief.get("revision"), brief.get("original_sha256")))
-        sh, ship_hit = _classify_satellite_news_or_event(signed or brief, as_of_date, is_scheduled_event=False,
-                                                        direction_eligible=signed is not None)
+    read = lambda path: news_materials.read_material(repo, path)
+    raw_records = {}
+    for row in policy_cal.get("event_records") or []:
+        if not isinstance(row, dict) or not isinstance(row.get("material"), dict):
+            continue
+        digest = row["material"].get("binding_sha256")
+        if isinstance(digest, str) and isinstance(row.get("event_id"), str) and type(row.get("revision")) is int:
+            raw_records[row["event_id"], row["revision"], digest] = row
+    signed_news = {}
+    for record in policy_news(policy_cal, as_of_str, purpose="direction", material_reader=read):
+        key = (record["event_id"], record["revision"])
+        original = raw_records[key + (record["material"]["binding_sha256"],)]
+        signed_news[key] = record, news_materials.primary_source_digest(original, read)
+    for brief in policy_news(policy_cal, as_of_str, material_reader=read):
+        if brief.get("effect") and news_materials.effect_state(brief["effect"], cutoff_time(as_of_str)) in (
+            "expired", "not_yet_effective",
+        ):
+            continue
+        signed, digest = signed_news.get((brief.get("event_id"), brief.get("revision")), (brief, None))
+        sh, ship_hit = _classify_satellite_news_or_event(signed, as_of_date, is_scheduled_event=False, primary_digest=digest)
         news_shocks.extend(sh)
         shipping_news_detected = shipping_news_detected or ship_hit
     for brief in policy_news({}, as_of_str, extra_news):
-        sh, _ = _classify_satellite_news_or_event(brief, as_of_date, is_scheduled_event=False, direction_eligible=False)
+        sh, _ = _classify_satellite_news_or_event(brief, as_of_date, is_scheduled_event=False)
         news_shocks.extend(sh)
-    for ev in upcoming_events(policy_cal, as_of_str, horizon_days=21):
+    for ev in upcoming_events(policy_cal, as_of_str, horizon_days=21, material_reader=read):
         sh, _ = _classify_satellite_news_or_event(ev, as_of_date, is_scheduled_event=True)
         news_shocks.extend(sh)
 
@@ -1264,10 +1301,11 @@ def build_global_satellite_causal_state(
         brent_usd=brent_usd,
         vix_close=vix,
         ttf_gas_eur=ttf_gas_eur,
-        shipping_news_detected=shipping_news_detected,
+        shipping_news_detected=False,
         empirical_5d_corr=emp_corr_sa_oil,
         shipping_chokepoint_override=overrides.get("shipping_chokepoint"),
     )
+    saudi_regime["shipping_news_detected"] = shipping_news_detected
 
     # M3: Under explicit Regime A counterfactual (`shipping_chokepoint=False`), suppress war-shipping
     # news shocks on `SA_BRENT_FISCAL_BREAKEVEN_REGIME` so war alerts never turn paradoxically bullish!
@@ -1669,13 +1707,16 @@ def build_global_satellite_causal_state(
             raw_node_sums[nid] = raw_node_sums.get(nid, 0.0) + float(s["intensity"])
             quant_buckets.add((nid, s["dedup_bucket"]))
 
+    # Target direction and regional volatility have separate evidence and cannot displace one another.
+    directional_news = [shock for shock in news_shocks if not shock["vol_only"]]
+    contextual_news = [shock for shock in news_shocks if shock["vol_only"]]
     brief_buckets = {
         (s["node_id"], s["dedup_bucket"])
-        for s in news_shocks
+        for s in contextual_news
         if s["source_type"] == "news_brief"
     }
     grouped_news: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    for s in news_shocks:
+    for s in contextual_news:
         k = (s["node_id"], s["dedup_bucket"])
         if s["source_type"] == "scheduled_event" and s["age_days"] == 0.0 and k in brief_buckets:
             continue
@@ -1739,8 +1780,9 @@ def build_global_satellite_causal_state(
         "regime_switches": regime_switches,
         "node_raw_intensities": {k: round(v, 4) for k, v in sorted(raw_node_sums.items())},
         "vol_only_intensities": {k: round(v, 4) for k, v in sorted(vol_only_sums.items())},
+        "directional_news_candidates": directional_news,
         "active_nodes": active_nodes,
-        "event_count": len(all_events),
+        "event_count": len(all_events) + len(directional_news),
         "fundamentals": fundamentals,
     }
 
@@ -1762,12 +1804,60 @@ def resolve_index_betas(index_code: str, regime_switches: dict[str, Any]) -> dic
     return betas
 
 
+def scoped_regional_news(causal_state, identifiers, venue, as_of, calendar_overrides):
+    """Return verified source/target evidence with its remaining completed-session window."""
+    if venue not in CASH_QUOTE_SESSIONS:
+        return []
+    stop = cutoff_time(as_of)
+    zone = ZoneInfo(CASH_QUOTE_SESSIONS[venue][0])
+    stop_day = stop.astimezone(zone).date()
+    closed_by_stop = satellite_cash_filter(stop.isoformat(), calendar_overrides=calendar_overrides, london_delay=14)
+    grouped = {}
+    for shock in causal_state["directional_news_candidates"]:
+        matches = [row for row in shock["exposures"] if row["instrument_id"] in identifiers]
+        if not matches:
+            continue
+        known = cutoff_time(shock["known_at"])
+        if known > stop:
+            continue
+        first_day = known.astimezone(zone).date()
+        closed_at_receipt = satellite_cash_filter(known.isoformat(), calendar_overrides=calendar_overrides, london_delay=14)
+        elapsed = sum(closed_by_stop(venue, day) and not closed_at_receipt(venue, day) for day in (
+            (first_day + timedelta(days=offset)).isoformat() for offset in range((stop_day - first_day).days + 1)
+        ))
+        for exposure in matches:
+            remaining = exposure["horizon_sessions"] - elapsed
+            if remaining < 1:
+                continue
+            budget = min(20, remaining)
+            if shock["expires_at"]:
+                ends = cutoff_time(shock["expires_at"]) - timedelta(microseconds=1)
+                closed_by_expiry = satellite_cash_filter(ends.isoformat(), calendar_overrides=calendar_overrides, london_delay=14)
+                eligible = 0
+                day = stop_day
+                while day <= ends.astimezone(zone).date() and eligible < budget:
+                    label = day.isoformat()
+                    if closed_by_expiry(venue, label) and not closed_by_stop(venue, label):
+                        eligible += 1
+                    day += timedelta(days=1)
+                budget = eligible
+            row = {**exposure, "remaining_declared_sessions": remaining, "eligible_model_sessions": budget,
+                   "expires_at": shock["expires_at"], "node_id": shock["node_id"],
+                   "intensity": shock["intensity"], "event_id": shock["source_id"], "revision": shock["revision"],
+                   "source_url": shock["source_url"], "source_sha256": shock["primary_sha256"],
+                   "known_at": shock["known_at"]}
+            grouped.setdefault((row["node_id"], row["source_sha256"]), []).append(row)
+    return [min(rows, key=lambda row: (row["eligible_model_sessions"], row["known_at"], row["event_id"]))
+            for rows in grouped.values() if len({row["direction"] for row in rows}) == 1]
+
+
 def propagate_regional_impulses(
     node_intensities: dict[str, float],
     target_betas: dict[str, float],
     *,
     vol_only_intensities: dict[str, float] | None = None,
     direct_shocks: list[dict[str, Any]] | None = None,
+    target_news: list[dict[str, Any]] | None = None,
     erp_duration_mult: float = 1.05,
     max_val_pct: float = 16.0,
     max_erp_bp: float = 130.0,
@@ -1962,6 +2052,22 @@ def propagate_regional_impulses(
             }
         )
 
+    scoped_results = []
+    for event in target_news or []:
+        node = REGIONAL_FACTOR_NODES[event["node_id"]]
+        beta = abs(float(target_betas.get(node.node_id, 0.0)))
+        signed = math.copysign(saturate_intensity(event["intensity"], node.saturation_cap) * beta,
+                               1 if event["direction"] == "up" else -1)
+        # A signed short-term exposure only adjusts an existing matching return horizon.
+        # A fair-value or volatility adjustment requires its own economic evidence.
+        horizons = [horizon for horizon in (5, 20) if beta and event["eligible_model_sessions"] >= horizon]
+        d5 = signed * abs(node.unit_drift_5d_pct) if 5 in horizons else 0.0
+        d20 = signed * abs(node.unit_drift_20d_pct) if 20 in horizons else 0.0
+        drift_5d += d5
+        drift_20d += d20
+        scoped_results.append({**event, "modelled_horizons": horizons,
+                               "drift_5d_pct": round(d5, 3), "drift_20d_pct": round(d20, 3)})
+
     erp_val_equiv_pct = -(erp_bp / 10.0) * erp_duration_mult
     total_val_adj_raw = val_pct + erp_val_equiv_pct - haircut_pct
     total_val_adj_pct = saturate_intensity(total_val_adj_raw, max_val_pct)
@@ -2010,6 +2116,7 @@ def propagate_regional_impulses(
         "sat_ratio": round(sat_ratio, 4),
         "drift_5d_pct": round(drift_5d_clamped, 2),
         "drift_20d_pct": round(drift_20d_clamped, 2),
+        "scoped_news": scoped_results,
         "vol_multiplier": round(vol_multiplier, 3),
         "tail_skew": round(tail_skew_clamped, 3),
         "top_drivers": contributions[:8],

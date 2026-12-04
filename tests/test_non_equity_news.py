@@ -206,9 +206,35 @@ class NonEquityNewsTests(unittest.TestCase):
         future_effect = {**original, "effect": {**original["effect"], "effective_at": (cutoff + timedelta(microseconds=1)).isoformat()}}
         expired = {**original, "effect": {**original["effect"], "expires_at": cutoff.isoformat()}}
         wrong_target = {**original, "exposures": [{**original["exposures"][0], "instrument_id": "dce_meal"}]}
-        for row in (reported_only, future_effect, expired, wrong_target):
+        wrong_gas = {**original, "exposures": [{**original["exposures"][0], "instrument_id": "cmd_NG"}]}
+        basket_etf = {**original, "exposures": [{**original["exposures"][0], "instrument_id": "159981"}]}
+        wrong_sign = {**original, "exposures": [{**original["exposures"][0], "direction": "down"}]}
+        rebuttal = {**original, "headline": "博斯普鲁斯原油航线公告：航道正常",
+                    "summary": "网上传播的引语不实，航道从未暂停。以下是被否认的原传闻："}
+        for row in (reported_only, future_effect, expired, wrong_target, wrong_gas, basket_etf, wrong_sign, rebuttal):
             with self.subTest(event=row):
                 self.assertEqual(result([row])["news_intensities_by_target"], {})
+        for action, physical_subject, wording, target in (
+            ("energy_supply_disruption", "WTI-indexed LNG exports", "were halted", "cmd_CL"),
+            ("energy_supply_disruption", "Henry Hub-indexed crude oil exports", "were halted", "cmd_NG"),
+            ("producer_quota_change", "North Sea crude oil production quotas",
+             "were revised. The South African natural gas quotas were cut", "cmd_OIL"),
+        ):
+            with self.subTest(action=action, subject=physical_subject):
+                record = {**original, "confirmed_action": {"type": action, "subject": physical_subject, "occurred_at": occurred},
+                          "exposures": [{**original["exposures"][0], "instrument_id": target}]}
+                quote = f"At {occurred}, {physical_subject} {wording}."
+                self.assertEqual(result([record], primary_quote=quote)["news_intensities_by_target"], {})
+        quota = {**original, "confirmed_action": {"type": "producer_quota_change",
+                                                   "subject": "North Sea crude oil production quotas", "occurred_at": occurred}}
+        quota_result = result([quota], primary_quote=f"At {occurred}, North Sea crude oil production quotas were cut. "
+                              "The South African natural gas quotas were raised.")
+        self.assertEqual(quota_result["news_intensities_by_target"]["cmd_OIL"], {"OPEC_COMPLIANCE_QUOTA": 0.4})
+        restored = {**wrong_sign, "confirmed_action": {**original["confirmed_action"], "type": "transport_restoration"},
+                    "headline": "原油航道恢复通航"}
+        recovery = result([restored], primary_quote=f"{occurred}，{subject}已恢复通航。")
+        self.assertEqual(recovery["news_intensities_by_target"]["cmd_OIL"], {"HORMUZ_REDSEA_SHIPPING": -0.9})
+        self.assertEqual(recovery["news_intensities_by_horizon"][5]["cmd_OIL"], {"HORMUZ_REDSEA_SHIPPING": -0.9})
         white_house = {
             **original, "event_id": "encryption-statement",
             "source_url": "https://www.whitehouse.gov/wp-content/uploads/2026/12/Encryption-Statement.pdf",

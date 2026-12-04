@@ -1,0 +1,786 @@
+{
+  "research_cutoff": "2026-12-04T15:30:48.317172+08:00",
+  "sources": {
+    "xau": {
+      "url": "https://stock2.finance.sina.com.cn/futures/api/jsonp.php/data/GlobalFuturesService.getGlobalFuturesMinLine?symbol=XAU",
+      "received_at": "2026-12-04T15:00:58.210601+08:00",
+      "sha256": "fb21acf872a9b1b9fccf58434cff4debd41150af648f169084b0e4f23712356b",
+      "size": 29867,
+      "label": "现货金分钟报价",
+      "role": "quote"
+    },
+    "xag": {
+      "url": "https://stock2.finance.sina.com.cn/futures/api/jsonp.php/data/GlobalFuturesService.getGlobalFuturesMinLine?symbol=XAG",
+      "received_at": "2026-12-04T15:00:58.202911+08:00",
+      "sha256": "517bdd9d718ceab12c1b309d29f4a80ec657c580c766178c3711e734918f994f",
+      "size": 27945,
+      "label": "现货银分钟报价",
+      "role": "quote"
+    },
+    "sge": {
+      "url": "https://sge.com.cn/h5_sjzx/yshq",
+      "received_at": "2026-12-04T15:00:58.372038+08:00",
+      "sha256": "3bf81a096290b27bc8a57940fd38f656e842bbfd2964879791b45a1c6ef3f15a",
+      "size": 30467,
+      "label": "上金所当日延时行情",
+      "role": "exchange_quote"
+    },
+    "gold_rates": {
+      "label": "美国财政部 10 年实际利率日表",
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-real-yield-curve-rates-2026.csv",
+      "role": "principal",
+      "received_at": "2026-12-04T14:29:42.390331+08:00",
+      "sha256": "75639d6890e4cdc895e46c5010b1ff6c747fbb9d62d447202809080e7cf16036",
+      "size": 8358
+    },
+    "cisa": {
+      "label": "美国机构联合声明",
+      "url": "https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities",
+      "role": "principal",
+      "received_at": "2026-12-04T14:29:42.581794+08:00",
+      "sha256": "77ae49d02f61b1145cddec0e7a9c5dd2594458007dc1ede709875c9e625dbbb8",
+      "size": 57960
+    },
+    "cn_quantum": {
+      "label": "三未信安异动公告",
+      "url": "https://static.cninfo.com.cn/finalpage/2026-12-04/1225706908.PDF",
+      "role": "principal",
+      "received_at": "2026-12-04T14:52:40.877820+08:00",
+      "sha256": "30a29dbfd7afaa4c98d615a7427fcf588ef187a6b1255f41071eca4853a91f83",
+      "size": 102871
+    },
+    "cn_midday": {
+      "label": "A 股午间报价交叉参考",
+      "url": "https://www.thepaper.cn/newsDetail_forward_34622611",
+      "role": "quote",
+      "received_at": "2026-12-04T14:52:41.092878+08:00",
+      "sha256": "1781aa88da30040d87cdb24ca581e31d4826a3c8eb087a9d11ffb7ecae6040fd",
+      "size": 21828
+    },
+    "cn_quotes": {
+      "url": "https://qt.gtimg.cn/q=sh000001,sh000300,sz399001,sh000510,sh000016,sz399006,sh000688,sh000905,sh000852,sh000922,bj899050,sh000832,sh688489,sh600919,sh603986",
+      "sha256": "358497204be32e1146b2515c2371263b8b8491b4a0eabf1dec61d63507c94779",
+      "received_at": "2026-12-04T14:58:45.829752+08:00",
+      "size": 7055,
+      "label": "A 股午后分发报价",
+      "role": "quote"
+    },
+    "hk_quotes": {
+      "url": "https://qt.gtimg.cn/q=r_hkHSI,r_hkHSTECH,r_hkHSCEI,r_hkHSCI,r_hkHSAHP,r_hk01810,r_hk00700,r_hk03033,r_hk00100",
+      "sha256": "7bbbb09fce221f395785c8a83977ea4f75170ca472d840298f63b15dcb337d76",
+      "received_at": "2026-12-04T14:58:45.831038+08:00",
+      "size": 2944,
+      "label": "港股午后分发报价",
+      "role": "quote"
+    },
+    "us_quotes": {
+      "url": "https://qt.gtimg.cn/q=us.INX,us.DJI,us.IXIC,us.NDX,usSOXX,usIWM,usRSP,usNVDA,usCRM,usSPY,usQQQ,usXLK",
+      "sha256": "9ae636f25ea23d31fd9ffa4ab19578bac27c40c6bdc44ce9cb8849d7c642a1a7",
+      "received_at": "2026-12-04T14:58:45.839056+08:00",
+      "size": 4060,
+      "label": "美股报价分发与状态待核",
+      "role": "quote"
+    },
+    "crm": {
+      "label": "美国证监会 CRM 财报附件",
+      "url": "https://www.sec.gov/Archives/edgar/data/1108524/000110852426000258/crm-q3fy27xexhibit991.htm",
+      "role": "principal",
+      "received_at": "2026-12-03T21:46:49.070578+08:00",
+      "sha256": "727271f297020b969189c6e2188d6401d4d29ab2cac016c1a302392f8af4685a",
+      "size": 589305
+    },
+    "ftse": {
+      "label": "富时罗素中国指数系列调样",
+      "url": "https://www.lseg.com/en/media-centre/press-releases/ftse-russell/2026/ftse-china-index-series-quarterly-review-q4-2026",
+      "role": "principal",
+      "received_at": "2026-12-03T21:01:04.247058+08:00",
+      "sha256": "d87c0aa1f471187bd4dcc37b774ae186dc11b1fbca6e30f42222b8396bf18614",
+      "size": 84538
+    },
+    "claims": {
+      "label": "美国劳工部初请报告",
+      "url": "https://www.dol.gov/ui/data.pdf",
+      "role": "principal",
+      "received_at": "2026-12-03T21:30:11.492997+08:00",
+      "sha256": "85909e1277051ae558c6372d212b39ac8e34905d167a22be9c48575a5f4509ba",
+      "size": 487092
+    },
+    "nvda": {
+      "label": "美国参议院听证议程",
+      "url": "https://www.banking.senate.gov/hearings/protecting-americas-ai-advantage-oversight-of-us-export-controls",
+      "role": "principal",
+      "received_at": "2026-12-04T01:49:22.306165+08:00",
+      "sha256": "3c159069194ef0e699e69b6b41c892b77fe87a8547f971064c3f740d0b2dcf7e",
+      "size": 75423
+    },
+    "nvda_letter": {
+      "label": "参议员记录保全函",
+      "url": "https://www.scott.senate.gov/wp-content/uploads/12.3.2026-Document-Preservation-Letter-NVIDIA.pdf",
+      "role": "principal",
+      "received_at": "2026-12-04T01:49:23.343769+08:00",
+      "sha256": "5d2a1d6f3c16e07c27e6cb011b75b0f52e233e956d4f24b749f87cbcedafe7fb",
+      "size": 262498
+    },
+    "rbi": {
+      "label": "印度央行利率决议",
+      "url": "https://rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid=64116",
+      "role": "principal",
+      "received_at": "2026-12-04T14:33:29.746167+08:00",
+      "sha256": "c0d9a1d813267addee7760f238d33f24ed8a170ead9f51dd83d8f5ee6340efb3",
+      "size": 118790
+    },
+    "nifty": {
+      "label": "Nifty 50 分钟参考",
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/%5ENSEI?period1=1796355900&period2=1796365800&interval=1m",
+      "role": "quote",
+      "received_at": "2026-12-04T14:33:28.207129+08:00",
+      "sha256": "5c51bc1c4c256fbf978b8f7f939df51c3ea1e42bd1b1fa4ab9b54196b3a7474e",
+      "size": 12686
+    },
+    "jgb": {
+      "label": "日本财务省十年招标",
+      "url": "https://www.mof.go.jp/english/policy/jgbs/auction/calendar/eresul/eresul20261203.htm",
+      "role": "principal",
+      "received_at": "2026-12-04T14:33:28.076445+08:00",
+      "sha256": "1de934944672b9b03d6a59d451c5dedda194c5823ed6791aad50f5fea25e9ced",
+      "size": 18554
+    },
+    "jgb_secondary": {
+      "label": "日本财务省二级参考曲线",
+      "url": "https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv",
+      "role": "principal",
+      "received_at": "2026-12-04T14:33:28.076238+08:00",
+      "sha256": "560a7c2cbae47615a86569928e5a0ce7b5fb22d5c0e0c28cd9cf8cadcaa7fba8",
+      "size": 542
+    },
+    "gas": {
+      "label": "美国能源信息署天然气当周原表",
+      "url": "https://ir.eia.gov/ngs/ngs.html",
+      "role": "principal",
+      "received_at": "2026-12-04T01:49:22.244983+08:00",
+      "sha256": "9d86a94e0c9a4f431921b75bbebbc2fa36e76c26faba97b57bfb5aa988e96965",
+      "size": 25182
+    },
+    "crude": {
+      "label": "美国能源信息署固定期号原表",
+      "url": "https://www.eia.gov/petroleum/supply/weekly/archive/2026/2026_12_02/download/table4.csv",
+      "role": "principal",
+      "received_at": "2026-12-04T14:34:00.518121+08:00",
+      "sha256": "98ef2240c914022e7b1f61af3cb846ec070490ae2d62648fe49f0acba0c2213c",
+      "size": 2327
+    },
+    "hkma2": {
+      "label": "香港金管局两年人民币债",
+      "url": "https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/12/20261203-4/",
+      "role": "principal",
+      "received_at": "2026-12-03T21:02:03.492265+08:00",
+      "sha256": "116d8f62e9a8a14f228fb9c886ec905f11db123465ed04919b2d8787721a06f1",
+      "size": 84065
+    },
+    "hkma5": {
+      "label": "香港金管局五年人民币债",
+      "url": "https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/12/20261203-5/",
+      "role": "principal",
+      "received_at": "2026-12-03T21:02:03.317450+08:00",
+      "sha256": "ca495db6bd9d8f4f313d1881f708ab1e28a6d5981a64bba71fe922813f7d34d0",
+      "size": 84063
+    },
+    "hkma_retail": {
+      "label": "香港金管局零售债付息",
+      "url": "https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/12/20261203-6/",
+      "role": "principal",
+      "received_at": "2026-12-03T21:02:03.366409+08:00",
+      "sha256": "5686358aaa51a6e371f0724242fa237a66fd5b4181b690b8a512f7728ff6ee0d",
+      "size": 82482
+    },
+    "india_lof": {
+      "label": "工银瑞信印度基金假日公告",
+      "url": "https://www.icbcubs.com.cn/gyrx-file/20261123/6b041b48eac4749ac1e097ba.pdf",
+      "role": "principal",
+      "received_at": "2026-12-04T14:52:46.258692+08:00",
+      "sha256": "b2ca8309c41995bbf11a9c6edc2210917159fa1c1600b845c90f1d7506cc47fe",
+      "size": 75113
+    },
+    "silver_lof": {
+      "label": "国投瑞银白银期货份额公告",
+      "url": "https://static.cninfo.com.cn/finalpage/2026-12-04/1225705678.PDF",
+      "role": "principal",
+      "received_at": "2026-12-04T14:52:46.308459+08:00",
+      "sha256": "d1a0b0ce679aec353ae1f03ef7a0a105a504aea254edc1e137532e732e47a085",
+      "size": 123462
+    },
+    "xiaomi": {
+      "label": "港交所小米回购与证券变动原件",
+      "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1203/2026120301898_c.pdf",
+      "role": "principal",
+      "received_at": "2026-12-04T01:56:04.597578+08:00",
+      "sha256": "7fbc7e6066997454d03efa9999aad597768ed7f94c5675c672de1c781f78884d",
+      "size": 145069
+    },
+    "shfe": {
+      "url": "https://www.shfe.com.cn/data/tradedata/future/dailydata/kx20261204.dat",
+      "received_at": "2026-12-04T15:00:58.090662+08:00",
+      "sha256": "cec8e2295fe00268a6ef2555fba0be500193ce8ccd1024d32603dc03d12a8cbc",
+      "size": 122920,
+      "label": "上期所 12 月 4 日交易日官方表",
+      "role": "exchange_quote"
+    },
+    "pboc236": {
+      "label": "人民银行公开市场交易公告第 236 号",
+      "url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/2026120408485382818/index.html",
+      "role": "principal",
+      "received_at": "2026-12-04T06:58:06.837991+00:00",
+      "sha256": "61582cf556ad638fe8d48f18c55c9078a9296c601d89a57ec9b65c69ec436e6d",
+      "size": 30681
+    },
+    "cn_cash_followup": {
+      "url": "https://qt.gtimg.cn/q=sh000001,sh000300,sz399001,sh000510,sh000016,sz399006,sh000688,sh000905,sh000852,sh000922,bj899050,sh000832,sh688489,sh600919,sh603986",
+      "sha256": "f0121abe5fd196ac320dc9e5ae9a33cd78c0ba776926755ef006d1c5ccae02f6",
+      "received_at": "2026-12-04T15:30:48.095892+08:00",
+      "size": 7130,
+      "label": "境内收市后分发报价",
+      "role": "quote"
+    },
+    "sse_close": {
+      "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/000001?select=date,close&begin=-6&end=-1",
+      "sha256": "64ac77629775d0717e5a401bb37a2971de3ceb77ac2d8c83f777904becf161e0",
+      "received_at": "2026-12-04T15:30:48.180438+08:00",
+      "size": 169,
+      "label": "上交所上证指数日线",
+      "role": "exchange_quote"
+    },
+    "szse_close": {
+      "url": "https://www.szse.cn/api/market/ssjjhq/getTimeData?marketId=1&code=399006",
+      "sha256": "d2efbd2048352050b3f2f3db6b1afc25395eb75c19b1b80458cd55dbae03dd0f",
+      "received_at": "2026-12-04T15:30:48.317172+08:00",
+      "size": 21269,
+      "label": "深交所创业板指 15:00 日行情",
+      "role": "exchange_quote"
+    },
+    "hk_1530": {
+      "url": "https://qt.gtimg.cn/q=r_hkHSI,r_hkHSTECH,r_hkHSCEI,r_hkHSCI,r_hkHSAHP,r_hk01810,r_hk00700,r_hk03033,r_hk00100",
+      "sha256": "be1ec4694eb5016e0b0abcc2af2cf109423650e89522b71f1053eda9f284da0f",
+      "received_at": "2026-12-04T15:30:48.047089+08:00",
+      "size": 2946,
+      "label": "香港 15:30 连续交易分发报价",
+      "role": "quote"
+    },
+    "xau_1528": {
+      "url": "https://stock2.finance.sina.com.cn/futures/api/jsonp.php/data/GlobalFuturesService.getGlobalFuturesMinLine?symbol=XAU",
+      "sha256": "404eeb9d87c36be9f35e64c5280c44df4a232220946a625e752ba6d284baa022",
+      "received_at": "2026-12-04T15:30:48.189770+08:00",
+      "size": 31727,
+      "label": "现货金分钟报价",
+      "role": "quote"
+    },
+    "xag_1528": {
+      "url": "https://stock2.finance.sina.com.cn/futures/api/jsonp.php/data/GlobalFuturesService.getGlobalFuturesMinLine?symbol=XAG",
+      "sha256": "39fc228f393754132bb1e2805840aef3df1c89a53f508e6fe1525f6bb1e87a1b",
+      "received_at": "2026-12-04T15:30:48.313578+08:00",
+      "size": 29627,
+      "label": "现货银分钟报价",
+      "role": "quote"
+    },
+    "sge_daily_1530": {
+      "url": "https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-04&end_date=2026-12-04",
+      "sha256": "010d0d33df08c0c57913aa7891aec4e0873ab68b430ee32d931487800bcea118",
+      "received_at": "2026-12-04T15:30:48.182054+08:00",
+      "size": 73771,
+      "label": "上金所日行情查询",
+      "role": "exchange_quote"
+    }
+  },
+  "events": [
+    {
+      "id": "gold-rally-reversal",
+      "title": "黄金跌回首轮拉升起点下方",
+      "source_ids": [
+        "xau",
+        "xag",
+        "gold_rates",
+        "cisa",
+        "sge",
+        "shfe",
+        "xau_1528",
+        "xag_1528",
+        "sge_daily_1530"
+      ],
+      "markets": [
+        "gold",
+        "non-equity"
+      ],
+      "summary": "15:28 现货金 3,641.91 美元、现货银 43.221 美元，分别较同源前收跌 2.45% 和 5.84%。上期所 AU2702 当日收盘 784.26 元/克，正式结算 802.34 元/克。15:30 上金所日行情还没有该日记录。前一观察日美国十年实际利率为 2.95%。",
+      "exposures": [
+        {
+          "asset_id": "cmd_XAU",
+          "valuation": "现金流不存在，长期锚只在实际利率、实物购金或结构性需求有新证据时重估。",
+          "evaluation": "跌破上一日第一波起点 3,663.04，降低隔夜上涨延续性。币市同跌不能确认资金流向。",
+          "forecast": "核今晚就业发布后 5/30/60 分钟反应，再独立检验下一完整会话是否收复起点。",
+          "target": "现货金同源价格与美元、利率的方向一致性",
+          "horizon": "事件后 5/30/60 分钟及下一完整会话"
+        },
+        {
+          "asset_id": "cmd_XAG",
+          "valuation": "若沿固定金银比做敏感性，只解释相对价格。工业需求和库存单独核。",
+          "evaluation": "银跌幅大于金。判断分开仓位退出、工业需求和现货流动性。",
+          "forecast": "复核金银比、现货银与固定交割合约是否同步。",
+          "target": "同源现货金银比与独立银价",
+          "horizon": "下一完整会话"
+        },
+        {
+          "asset_id": "cmd_Au9999",
+          "valuation": "国际现货与人民币现汇须同步，现有延时表仅用于各自观察价。",
+          "evaluation": "上金所延时表 782.10 元/克，实际逐笔分钟或收盘须另外核验。",
+          "forecast": "同刻人民币平价和正式结算齐全后再核境内外偏离。",
+          "target": "上海现货金同刻溢价与正式收盘",
+          "horizon": "首个合格同刻及当日收盘"
+        },
+        {
+          "asset_id": "cmd_GC",
+          "valuation": "使用明确交割月和实际结算，区分现货、期货基差及展期。",
+          "evaluation": "现货跌回起点不能替代表内交易量和可交割库存。",
+          "forecast": "用下一正式结算和对应合约当日基差验证。",
+          "target": "COMEX 固定月份合约结算和基差",
+          "horizon": "下一完整交易日"
+        },
+        {
+          "asset_id": "cmd_AU0",
+          "valuation": "本日固定月 AU2702 收盘与结算各有依据；连续合约与当月品种分开，不能只用一个外盘现货锚。",
+          "evaluation": "上期所 AU2702 收盘 784.26 元/克，结算 802.34 元/克，上日结算 785.50 元/克。同合约的收盘和结算用途不同。",
+          "forecast": "下一交易日比较同一合约收盘、结算及曲线。跨币种平价先锁同分钟时钟。",
+          "target": "沪金 AU2702 结算和相邻月期差",
+          "horizon": "下一合格交易日"
+        }
+      ],
+      "published_at": null,
+      "status": "报价已核 · 上涨归因待核"
+    },
+    {
+      "id": "sanwei-quantum-notice",
+      "title": "三未信安明确抗量子业务尚未形成规模收入",
+      "source_ids": [
+        "cn_quantum",
+        "cisa",
+        "cn_quotes"
+      ],
+      "markets": [
+        "a-share",
+        "gold"
+      ],
+      "summary": "抗量子迁移文件是行业需求线索。三未信安公告称技术与产品尚未形成规模化收入，短期业绩贡献有限。",
+      "exposures": [
+        {
+          "asset_id": "a-share:688489",
+          "valuation": "保留采购与营收两种经营情景。没有签单、确认收入和毛利数据时无法提高盈利基准。",
+          "evaluation": "午后分发样本 49.61 元，涨停价格约束会截断观察。股价异动本身触发公告。",
+          "forecast": "跟踪未来五场常规交易中相对科创 50 的收益，并在下一披露期核业务收入。",
+          "target": "个股相对收益及发行人新增业务收入",
+          "horizon": "后 5 个交易日及下一财务披露"
+        },
+        {
+          "asset_id": "idx_sh000688",
+          "valuation": "指数估值等权重、受益成分与盈利贡献核齐再改。",
+          "evaluation": "半导体与安全股的方向可不同，用成分对照和上涨广度核。",
+          "forecast": "首个完整会话比较成分贡献，方向不从一家公司平移。",
+          "target": "科创 50 收益和上涨广度",
+          "horizon": "下一完整会话"
+        }
+      ],
+      "published_at": null
+    },
+    {
+      "id": "ftse-china-index-review",
+      "title": "富时中国 A50 与中国 50 分开调样",
+      "source_ids": [
+        "ftse",
+        "cn_quotes"
+      ],
+      "markets": [
+        "a-share",
+        "hk-stock"
+      ],
+      "summary": "12 月 18 日当地收盘后落实，12 月 21 日生效。江苏银行 A 股等调入，兆易创新 A 股等调出，中国 50 的变更属于另一基准。",
+      "exposures": [
+        {
+          "asset_id": "a-share:600919",
+          "valuation": "调入主要影响跟踪资金和报价。净息差、贷款增长与资产质量独立估计。",
+          "evaluation": "午后分发样本 13.78 元，涨 1.55%，不把差异全归给未来调样。",
+          "forecast": "对照未调样银行的同会话成交，重点检查生效前一日收盘竞价。",
+          "target": "相对银行行业回报及异常换手",
+          "horizon": "生效前收盘至后 1 个会话"
+        },
+        {
+          "asset_id": "a-share:603986",
+          "valuation": "调出影响跟踪资金流。现金流看芯片价格、库存与客户开支。",
+          "evaluation": "A 股挂牌变更只影响对应基准。",
+          "forecast": "观察调出日前后相对同业成交与盘口。",
+          "target": "相对半导体回报及成交额",
+          "horizon": "生效前收盘至后 1 个会话"
+        },
+        {
+          "asset_id": "hk-stock:03308.HK",
+          "valuation": "港股属于富时中国 50 调入，A 股、H 股和行业估值保持各自分母。",
+          "evaluation": "调整可能集中在收盘竞价，指数公司的名单本身不证明资金量。",
+          "forecast": "比对港股同会话成交、价差和正式基金权重。",
+          "target": "港股新纳入成分的竞价成交",
+          "horizon": "生效前收盘至后 1 个会话"
+        }
+      ],
+      "published_at": null
+    },
+    {
+      "id": "xiaomi-repurchase",
+      "title": "小米完成回购，股本影响等实际注销",
+      "source_ids": [
+        "xiaomi",
+        "hk_quotes",
+        "hk_1530"
+      ],
+      "markets": [
+        "hk-stock"
+      ],
+      "summary": "已回购 400 万股 B 类股，支付约 9,800 万港元。报告时尚未注销，同日员工持股计划新发 10,000 股。",
+      "exposures": [
+        {
+          "asset_id": "hk-stock:01810.HK",
+          "valuation": "按回购款更新现金开支情景，实际股数仍用披露值。待注销生效后再更新每股分母。",
+          "evaluation": "15:30 报价 23.84 港元，跌 2.45%。回购与其他公司或基金的影响各查各的证据。",
+          "forecast": "用同一上市证券核下一香港现金会话及治理文件，控制恒科同日波动。",
+          "target": "小米相对恒科回报及实际已发行股数",
+          "horizon": "下一完整会话及下一股本公告"
+        }
+      ],
+      "published_at": "2026-12-03T18:23:00+08:00"
+    },
+    {
+      "id": "salesforce-cash-and-growth",
+      "title": "赛富时收入和利润率改善，收现走弱",
+      "source_ids": [
+        "crm",
+        "us_quotes"
+      ],
+      "markets": [
+        "us-stock"
+      ],
+      "summary": "营业收入同比增长 13.36%，营业利润率提升 1.52 个百分点，自由现金流同比下降 32.66%，收入含并购贡献。",
+      "exposures": [
+        {
+          "asset_id": "us-stock:CRM",
+          "valuation": "当时实际收到 SEC 财报后，确认 GAAP 利润率与现金率，分别计算营收倍数和现金情景。",
+          "evaluation": "区分有机增长、并购规模、履约额和实际现金。价格反弹也不直接补回现金率。",
+          "forecast": "只从合格可交易的下一会话起算，分别核相对 XLK 和同软件同行的 5 日、20 日回报。",
+          "target": "公司相对软件同行收益与下一季度现金率",
+          "horizon": "5、20 个交易日及下一季财报"
+        },
+        {
+          "asset_id": "fund:us-stock:XLK",
+          "valuation": "行业 ETF 的影响需对应持仓日权重，这份财报数值只用于相对参照。",
+          "evaluation": "科技板块净值、CRM 本身与部分同业可不同向。",
+          "forecast": "用 XLK 同口径总收益作公司试验基准；基金独立检验。",
+          "target": "行业 ETF 总收益",
+          "horizon": "5 个交易日",
+          "role": "comparison"
+        }
+      ],
+      "published_at": "2026-12-03T05:06:37+08:00"
+    },
+    {
+      "id": "nvidia-oversight",
+      "title": "听证和保全函改变监管关注，出口条款另有正式入口",
+      "source_ids": [
+        "nvda",
+        "nvda_letter",
+        "us_quotes"
+      ],
+      "markets": [
+        "us-stock"
+      ],
+      "summary": "国会讨论出口管制落实。保全函要求保留业务记录，未提供新的生效禁令或实际收入损失。",
+      "exposures": [
+        {
+          "asset_id": "us-stock:NVDA",
+          "valuation": "营收和利润率仅在许可证、客户收入或订单条件可量化时改。",
+          "evaluation": "执法与供应链查问提升情景风险。对销售许可、请求与实际交货分别核。",
+          "forecast": "在未来 5 个交易日对照费城半导体，同时查正式规则或新的许可原件。",
+          "target": "英伟达相对 SOX 收益及许可状态",
+          "horizon": "5 个交易日"
+        },
+        {
+          "asset_id": "idx_SOX",
+          "valuation": "分开半导体制造、存储与设计公司，单一公司的敞口需按权重。",
+          "evaluation": "已知非全行业事件，先看成分分歧。",
+          "forecast": "比较市值加权和成分上涨广度后再解释风险。",
+          "target": "SOX 收益及成分上涨广度",
+          "horizon": "下一完整美股会话"
+        }
+      ],
+      "published_at": null
+    },
+    {
+      "id": "us-claims-later-window",
+      "title": "美国初请 18.1 万，晚于黄金首轮拉升",
+      "source_ids": [
+        "claims"
+      ],
+      "markets": [
+        "gold",
+        "us-stock",
+        "non-equity"
+      ],
+      "summary": "12 月 3 日 21:30 公布初请 181,000 人，前周修订为 191,000 人。它属于单独的美洲时段窗口。",
+      "exposures": [
+        {
+          "asset_id": "rate_US10Y",
+          "valuation": "就业观察进入利率路径和期限补偿情景。同一日官表收益率与政策预期分别对齐。",
+          "evaluation": "单周初请同时受节假日季调影响，仍需就业报告的失业率、薪资与就业。",
+          "forecast": "对照下一次完整市场观察窗的 2 年、10 年利率与昨日不变基准。",
+          "target": "下一独立窗口期限利率的基点变化",
+          "horizon": "下一完整美国交易会话"
+        },
+        {
+          "asset_id": "cmd_XAU",
+          "valuation": "与实际利率同步变化后再更新利率情景。",
+          "evaluation": "公告晚于首轮上涨，须单独检查 21:30 后走势。",
+          "forecast": "比较同期美元、实际收益率，周五就业单独登记。",
+          "target": "现货金外盘窗口收益",
+          "horizon": "下一完整会话"
+        }
+      ],
+      "published_at": "2026-12-03T21:30:00+08:00"
+    },
+    {
+      "id": "india-rbi-policy",
+      "title": "印度央行加息 50 个基点并上调增长展望",
+      "source_ids": [
+        "rbi",
+        "nifty",
+        "india_lof"
+      ],
+      "markets": [
+        "non-equity"
+      ],
+      "summary": "RBI 政策回购利率升至 6.00%，增长展望由 7.1% 升至 7.5%。Nifty 50 公布附近先跌后回升。",
+      "exposures": [
+        {
+          "asset_id": "idx_NSEI",
+          "valuation": "贴现率上行和增长预期改善方向相反，银行与出口商分别计算。",
+          "evaluation": "09:59、10:04、10:44 印度时间参考为 25,625.60、25,505.90、25,767.05。",
+          "forecast": "分别观察印度股指、银行指数与卢比，5/20 日独立计分。",
+          "target": "Nifty 本币回报相对自身仅价格基准",
+          "horizon": "5、20 个印度交易日"
+        },
+        {
+          "asset_id": "fund:a-share:164824",
+          "valuation": "基金正式业绩基准和 Nifty 参考分列，收盘折溢价等同日净值。",
+          "evaluation": "印度经济敞口、底层境外挂牌、境内二级交易和一级申赎各用自己的日历。",
+          "forecast": "后 1–3 个交易日核同日 NAV、汇率、份额交易与申赎，再核实际价差。",
+          "target": "正式净值与境内挂牌收盘价差",
+          "horizon": "后 1–3 个境内交易日"
+        }
+      ],
+      "published_at": null
+    },
+    {
+      "id": "jgb-auction-curve",
+      "title": "日债十年招标与二级参考曲线分开",
+      "source_ids": [
+        "jgb",
+        "jgb_secondary"
+      ],
+      "markets": [
+        "non-equity"
+      ],
+      "summary": "12 月 3 日日本十年国债招标的中标加权收益率为 2.779%，当天二级参考曲线为 2.810%。",
+      "exposures": [
+        {
+          "asset_id": "idx_TOPIX",
+          "valuation": "日本银行资产和出口制造汇兑条件分拆，现有招标收益率不可作为股指唯一折现率。",
+          "evaluation": "有证据支持一级和二级收益率不同；日元和国内资金压力另核。",
+          "forecast": "与银行行业、日元和未调整利率基准并列检验。",
+          "target": "TOPIX 当地股指收益与日元变动",
+          "horizon": "5、20 个日本交易日"
+        },
+        {
+          "asset_id": "fund:a-share:513800",
+          "valuation": "产品跟踪 TOPIX 途径用最新申赎清单，场内份额仍查同日净值。",
+          "evaluation": "一级资格、人民币挂牌价和日本底层收盘分开。",
+          "forecast": "先核同估值日价和净值，再测试实际跟踪误差。",
+          "target": "人民币份额净值与基准跟踪误差",
+          "horizon": "下一基金估值和其后 5 个交易日"
+        }
+      ],
+      "published_at": null
+    },
+    {
+      "id": "eia-energy-inventories",
+      "title": "商业原油库存增加，天然气抽库仍慢于季节均值",
+      "source_ids": [
+        "crude",
+        "gas"
+      ],
+      "markets": [
+        "gold",
+        "non-equity"
+      ],
+      "summary": "美国商业原油周增 328.7 万桶，战略储备减少 300.7 万桶。天然气库存 3,834 Bcf，周减 24 Bcf，比五年同季节高 96 Bcf。",
+      "exposures": [
+        {
+          "asset_id": "cmd_CL",
+          "valuation": "把商储与政府库存分开入模，市场供需使用商业库存和季节基准。",
+          "evaluation": "总量变化抵消可能遮住商储压力。还需同合约、真实运费和供应中断。",
+          "forecast": "跟踪同一合约与近远月结构，库存周下一次核是否持续。",
+          "target": "美油固定合约结算及跨月价差",
+          "horizon": "5 个会话与下一周库存"
+        },
+        {
+          "asset_id": "cmd_OIL",
+          "valuation": "布伦特另核大西洋供需及运输，不能从单一美油库存直接计算合理价。",
+          "evaluation": "LNG 船事件与原油航路供应影响各自确认。",
+          "forecast": "用近月相对 WTI、交割和运费验证库存与地缘的竞合。",
+          "target": "固定布伦特近月及同会话价差",
+          "horizon": "5 个会话与下一周库存"
+        },
+        {
+          "asset_id": "cmd_NG",
+          "valuation": "库存数据接入经营供需观察。缺同周基线时保留空值。",
+          "evaluation": "周度抽库与高于季节库存同时成立，需分开交易。",
+          "forecast": "检验固定交割月、温度和 LNG 进气。库存下周按同一观察期比较。",
+          "target": "气价同交割月结算和库存偏离",
+          "horizon": "5 个会话与下一周库存"
+        }
+      ],
+      "published_at": null
+    },
+    {
+      "id": "hong-kong-rmb-auctions",
+      "title": "香港两笔人民币续发和零售债付息各自计量",
+      "source_ids": [
+        "hkma2",
+        "hkma5",
+        "hkma_retail"
+      ],
+      "markets": [
+        "hk-stock",
+        "non-equity"
+      ],
+      "summary": "人民币机构债两年与五年平均承接收益率为 1.440% 和 1.573%，12 月 7 日交收。零售债 4286 年率 3.50%，12 月 17 日付息。",
+      "exposures": [
+        {
+          "asset_id": "channel:bonds",
+          "valuation": "每个编号使用独立的币种、天数、票息和兑付。跨境客户结果需对应费用及适当性。",
+          "evaluation": "机构续发收益率、零售付息和二级报价各有合同口径。",
+          "forecast": "分别核交收和现金到账，再与同币种同期限工具比较。",
+          "target": "12/7 实际交收与 12/17 实际利息",
+          "horizon": "合同生效日和到账日"
+        },
+        {
+          "asset_id": "fx_USDHKD",
+          "valuation": "本条公告没有测得港元融资和汇兑成本，汇率参考延续当班自身证据。",
+          "evaluation": "两笔人民币机构债不能当作港元利率或流动性宽松信号。",
+          "forecast": "观察自身港元报价、港息和实际金管局流动性。",
+          "target": "美元/港元实际同口径报价及 HIBOR",
+          "horizon": "下一本地观察日",
+          "role": "comparison"
+        }
+      ],
+      "published_at": null
+    },
+    {
+      "id": "silver-lof-trading-nav",
+      "title": "白银期货 LOF 份额和底层使用不同价格时钟",
+      "source_ids": [
+        "silver_lof",
+        "xag"
+      ],
+      "markets": [
+        "gold",
+        "non-equity"
+      ],
+      "summary": "管理人列 12 月 3 日场内收盘 1.353 元和 12 月 2 日单位净值 1.1493 元。日期不同，暂不认定为同日价差。",
+      "exposures": [
+        {
+          "asset_id": "fund:a-share:161226",
+          "valuation": "基金估值拆底层、合约展期、同期净值和挂牌价。旧报价与不同日净值不组成当日折溢价。",
+          "evaluation": "复核正式申赎和停复牌公告。场内流动性与底层银价分别评价。",
+          "forecast": "待同估值日正式净值、开闭市和合约证据齐全才登记执行结果。",
+          "target": "同期实际成交相对份额净值及扣费后结果",
+          "horizon": "下一估值日及下一合格交易时段"
+        }
+      ],
+      "published_at": null
+    },
+    {
+      "id": "pboc-overnight-operation",
+      "title": "人民银行 2,230 亿元隔夜逆回购",
+      "source_ids": [
+        "pboc236"
+      ],
+      "markets": [
+        "a-share",
+        "non-equity"
+      ],
+      "summary": "人民银行 09:20 公布当日隔夜逆回购 2,230 亿元，1.25%，全部中标。期限更长的已预告工具及实际到期另列。",
+      "published_at": "2026-12-04T09:20:30+08:00",
+      "exposures": [
+        {
+          "asset_id": "channel:reverse_repo",
+          "valuation": "同期限实际可成交利率、占款和手续费决定到手。央行的中标利率不能代替个人回购成交。",
+          "evaluation": "区分隔夜操作、中长期工具和实际资金价格。",
+          "forecast": "分别核官方银行间成交、交易所回购和节假日前实际占款。",
+          "target": "境内同工具的实际成交及到账",
+          "horizon": "下一个实际占款和到账日"
+        },
+        {
+          "asset_id": "idx_sh000001",
+          "role": "comparison",
+          "valuation": "只有资金成本实际变化时，才检验股票的风险溢价敏感度。",
+          "evaluation": "核操作对短期资金价格的影响，宽基涨跌保留成交与盈利归因。",
+          "forecast": "同期复核资金价、成分广度和风险溢价。",
+          "target": "下一完整会话的沪指及资金报价",
+          "horizon": "下一本地会话"
+        }
+      ]
+    },
+    {
+      "id": "mainland-close-pressure",
+      "title": "上证与创业板收盘继续分化",
+      "source_ids": [
+        "sse_close",
+        "szse_close",
+        "cn_cash_followup"
+      ],
+      "markets": [
+        "a-share"
+      ],
+      "summary": "交易所 12 月 4 日正式收盘记录，上证指数 3,618.6890，较前收跌 1.24%，创业板指 2,354.09，跌 4.48%。",
+      "status": "官方收盘已核 · 原因分项查证",
+      "exposures": [
+        {
+          "asset_id": "idx_sh000001",
+          "valuation": "指数价值跟踪成分盈利、实际现金流和贴现率。收盘变化用于观察价格与估值空间。",
+          "evaluation": "上证从午间跌 0.62% 扩大至全天跌 1.24%。区分涨跌广度、权重和实际成交。",
+          "forecast": "用下一完整会话对照最新收盘和同权重成分贡献；只用价格作基础对照。",
+          "target": "上证指数本地收盘方向和区间",
+          "horizon": "下一场完整常规交易"
+        },
+        {
+          "asset_id": "idx_sz399006",
+          "valuation": "成长股先查实际盈利和可比贴现率，题材急跌无法直接换算全板块盈利变化。",
+          "evaluation": "创业板午收 2,422.09，正式收盘 2,354.09。与沪指相差约 3.24 个百分点。",
+          "forecast": "用下一会话相对沪深 300 收益、交易广度和实际成交检验分化。",
+          "target": "创业板相对沪深 300 的同会话表现",
+          "horizon": "下一场完整常规交易"
+        }
+      ]
+    }
+  ],
+  "watch_instruments": [
+    {
+      "id": "a-share:688489",
+      "name": "三未信安",
+      "venue": "a-share",
+      "kind": "stock",
+      "code": "688489"
+    }
+  ]
+}

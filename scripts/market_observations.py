@@ -64,6 +64,8 @@ TRENDS = {
 
 
 def iso_day(value: str) -> str:
+    if re.fullmatch(r"[0-9]{8}", value):
+        return date(int(value[:4]), int(value[4:6]), int(value[6:])).isoformat()
     return date.fromisoformat(value).isoformat()
 
 
@@ -555,6 +557,37 @@ def load_vintage(root: Path, known_at: str | None = None, *, include_observation
         if not eligible:
             raise ValueError("no snapshot actually captured by that time")
         return max(eligible, key=lambda row: row[:2])[2]
+
+
+def select_verified_vintage(root: Path, cutoff: datetime):
+    """Return the most recent immutable, verified capture visible by the model clock."""
+    if cutoff is None or cutoff.utcoffset() is None:
+        return None, {}
+    eligible = []
+    for path in (root / OBSERVATIONS, *(root / ARCHIVE).glob("*.json")):
+        try:
+            raw = path.read_bytes()
+            if path != root / OBSERVATIONS:
+                digest = sha256(raw).hexdigest()
+                ordinary = path.stem == digest
+                observation = re.fullmatch(r"observation-\d{8}T\d{6}Z-([0-9a-f]{16})", path.stem)
+                if not ordinary and (not observation or not digest.startswith(observation[1])):
+                    continue
+            snap = json.loads(raw)
+            acquired = datetime.fromisoformat(snap["retrieved_at"])
+            economic = datetime.fromisoformat(snap["as_of_cst"])
+            if acquired.utcoffset() is None or economic.utcoffset() is None or not economic <= acquired <= cutoff:
+                continue
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            continue
+        eligible.append((economic, acquired, path.as_posix(), path, snap))
+    for _, _, _, path, snap in sorted(eligible, key=lambda row: row[:3], reverse=True):
+        try:
+            verify_snapshot(snap)
+            return path, snap
+        except (ValueError, TypeError, KeyError, AttributeError, IndexError, ZeroDivisionError):
+            continue
+    return None, {}
 
 
 def main(argv=None) -> int:

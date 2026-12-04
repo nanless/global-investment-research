@@ -9,7 +9,7 @@ import hashlib
 import json
 import re
 from collections import Counter
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -33,9 +33,16 @@ UNITS = {
 }
 HEX = re.compile(r"[0-9a-f]{64}")
 HKEX = "www1.hkexnews.hk"
+# This manually reviewed extract was checked against the original HKEX pages.
+# A new source/period/share class requires another reviewed extract, not a rolling FX refresh.
+REVIEWED_DOCUMENTS = frozenset({"74128bd91cea6012e443b2a82a47877e7913bf9042ad2ef93126466e04922208"})
+DOCUMENT_FIELDS = (
+    "key", "period_end", "source_url", "source_query", "source_pdf_sha256", "filed", "filing_time", "page",
+    "quote", "reported_number", "unit", "share_basis", "support_page", "support_quote",
+)
 
 
-def read_bundle(root):
+def read_bundle_with_digest(root):
     root = Path(root)
     with state_read_lock(root):
         folder = root / DIRECTORY
@@ -45,7 +52,11 @@ def read_bundle(root):
         raw = (folder / (digest + ".json")).read_bytes()
         if hashlib.sha256(raw).hexdigest() != digest:
             raise ValueError("年报凭证摘要不符")
-        return json.loads(raw)
+        return digest, json.loads(raw)
+
+
+def read_bundle(root):
+    return read_bundle_with_digest(root)[1]
 
 
 def reported_eps(number, unit):
@@ -177,11 +188,96 @@ def materialize(bundle):
 
 def load_verified(root=ROOT, as_of=None):
     """Return direct keyed EPS dictionaries; date changes require fresh FX and action checks."""
-    bundle = read_bundle(root)
+    digest, bundle = read_bundle_with_digest(root)
+    require_reviewed_extractions(root, bundle, digest)
     records = materialize(bundle)
     if as_of is not None and str(as_of) != bundle["goal"]:
         return {}
     return records
+
+
+def reviewed_document_path(root, bundle, digest):
+    review_digest = bundle.get("last_document_review_sha256", digest)
+    if review_digest not in REVIEWED_DOCUMENTS:
+        raise ValueError("香港年报缺独立审核的原文抽取版本")
+    return Path(root) / DIRECTORY / f"{review_digest}.json"
+
+
+def require_reviewed_extractions(root, bundle, digest):
+    """The routine date/FX refresh cannot change the audited annual statement extraction."""
+    path = reviewed_document_path(root, bundle, digest)
+    original = path.read_bytes()
+    if hashlib.sha256(original).hexdigest() != path.stem:
+        raise ValueError("香港年报人工核稿原件摘要不符")
+    source = json.loads(original)
+    previous_at = datetime.fromisoformat(source["captured_at"])
+    received_at = datetime.fromisoformat(bundle["captured_at"])
+    if (previous_at.utcoffset() is None or received_at.utcoffset() is None or previous_at > received_at
+            or bundle["goal"] < source["goal"]):
+        raise ValueError("香港年报所用核稿版本晚于收件或交易日")
+    approved_rows = {row["key"]: row for row in source["rows"]}
+    for row in bundle["rows"]:
+        if row.get("exclusion"):
+            continue
+        approved = approved_rows.get(row["key"])
+        if (not approved or approved.get("exclusion")
+                or any(row.get(key) != approved.get(key) for key in DOCUMENT_FIELDS)):
+            raise ValueError(f"港股 {row['key']} 的财年、单位或原文提取与人工核稿不一致")
+        if row.get("new_filings"):
+            raise ValueError(f"港股 {row['key']} 有更新年度披露，须先复核原文")
+        if digest != path.stem or bundle["goal"] != source["goal"]:
+            _check_refreshed_source_scope(row, approved, source["goal"], bundle["goal"])
+    return path
+
+
+def _check_refreshed_source_scope(row, approved, base_day, quote_day):
+    if __package__:
+        from . import equity_valuation_check, hk_annual_refresh
+    else:
+        import equity_valuation_check
+        import hk_annual_refresh
+    code = int(approved["key"].split(":")[1].split(".")[0])
+    start = date.fromisoformat(approved["period_end"]) - timedelta(days=14)
+    scope = equity_valuation_check.yahoo_url(f"{code:04d}.HK", quote_day, start)
+    action = row["action_check"]
+    if (action.get("source_url") not in (scope, scope.replace("events=div%2Csplits", "events=splits"))
+            or not HEX.fullmatch(str(action.get("source_sha256") or "")) or action["source_sha256"] == "0" * 64
+            or not start <= date.fromisoformat(action["first_date"]) <= date.fromisoformat(approved["period_end"])
+            or action.get("last_date") != quote_day):
+        raise ValueError(f"港股 {row['key']} 的股本行动凭证范围或版本不符")
+    expected, _, _ = hk_annual_refresh.annual_notice_urls(approved, base_day, quote_day)
+    proofs = row.get("filing_rechecks") or ()
+    if ([proof.get("url") for proof in proofs] != expected
+            or any(not HEX.fullmatch(str(proof.get("sha256") or "")) or proof["sha256"] == "0" * 64 for proof in proofs)):
+        raise ValueError(f"港股 {row['key']} 的年度公告复核范围或凭证不符")
+
+
+def select_verified_bundle(root, quote_day, cutoff):
+    """Select a materialized bundle with this trading day's currency and true capture."""
+    if not quote_day or cutoff is None or cutoff.utcoffset() is None:
+        return None, {}, {}
+    folder = Path(root) / DIRECTORY
+    selected = None
+    for path in folder.glob("*.json"):
+        if not HEX.fullmatch(path.stem):
+            continue
+        try:
+            raw = path.read_bytes()
+            if hashlib.sha256(raw).hexdigest() != path.stem:
+                continue
+            bundle = json.loads(raw)
+            received = datetime.fromisoformat(bundle["captured_at"])
+            fx_received = datetime.fromisoformat(bundle["fx"]["retrieved_at"])
+            if (bundle["goal"] != quote_day or received.utcoffset() is None or fx_received.utcoffset() is None
+                    or not fx_received <= received <= cutoff):
+                continue
+            require_reviewed_extractions(root, bundle, path.stem)
+            rows = materialize(bundle)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, ArithmeticError):
+            continue
+        if selected is None or (received, path.name) > selected[:2]:
+            selected = received, path.name, path, bundle, rows
+    return selected[2:] if selected else (None, {}, {})
 
 
 def check_documents(bundle, cache_dir=None):
@@ -235,7 +331,8 @@ def main():
             import hk_annual_refresh
         bundle = hk_annual_refresh.refresh(args.root, args.quote_date.isoformat())
     else:
-        bundle = read_bundle(args.root)
+        digest, bundle = read_bundle_with_digest(args.root)
+        require_reviewed_extractions(args.root, bundle, digest)
     rows = materialize(bundle)
     result = {
         "quote_date": bundle["goal"],

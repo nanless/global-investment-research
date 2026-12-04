@@ -958,10 +958,90 @@ class TestGateS7AndBundling(unittest.TestCase):
             (root / "_site").symlink_to(marker.parent, target_is_directory=True)
             with patch.object(build_site, "REPO_ROOT", root), patch.object(build_site, "_render_site") as render:
                 for out in (root, root / "docs", root / "tests" / "output", root / "research", root / "_site"):
-                    with self.subTest(out=out), self.assertRaisesRegex(ValueError, "repository sources"):
+                    with self.subTest(out=out), self.assertRaisesRegex(ValueError, "repository sources|symbolic link"):
                         build_site.build_site(out)
                 render.assert_not_called()
             self.assertEqual(marker.read_text(encoding="utf-8"), "original")
+
+    def test_build_preserves_unrelated_external_outputs_and_rebuilds_known_preview(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        from scripts.pages_release import RELEASE_FILES
+
+        def preview(site):
+            for name in RELEASE_FILES:
+                path = site / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("<head></head>" if name == "index.html" else "preview")
+            (site / "manifest.json").write_text('{"short_name":"全球投研","start_url":"./"}')
+            return {}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp)
+            out = parent / "preview"
+            out.mkdir()
+            marker = out / "manuscript.txt"
+            marker.write_text("keep reader files")
+            with patch.object(build_site, "_render_site", side_effect=preview) as render:
+                with self.assertRaisesRegex(ValueError, "unrelated output"):
+                    build_site.build_site(out)
+                self.assertEqual(marker.read_text(), "keep reader files")
+                render.assert_not_called()
+                marker.unlink()
+                build_site.build_site(out)
+                build_site.build_site(out)
+                marker.write_text("keep even under a known portal")
+                with self.assertRaisesRegex(ValueError, "Unexpected file"):
+                    build_site.build_site(out)
+                self.assertEqual(marker.read_text(), "keep even under a known portal")
+                self.assertEqual(render.call_count, 2)
+                marker.unlink()
+                guide = out / "guide.html"
+                guide.write_text("independently authored guide")
+                with self.assertRaisesRegex(ValueError, "ownership receipt: guide.html"):
+                    build_site.build_site(out)
+                self.assertEqual(guide.read_text(), "independently authored guide")
+                guide.write_text("preview")
+                manifest = out / "manifest.json"
+                published = manifest.read_bytes()
+                changed = json.loads(published)
+                changed["description"] = "independently authored launcher description"
+                manifest.write_text(json.dumps(changed, ensure_ascii=False, indent=2))
+                with self.assertRaisesRegex(ValueError, "ownership receipt: manifest.json"):
+                    build_site.build_site(out)
+                self.assertIn("independently authored launcher description", manifest.read_text())
+                manifest.write_bytes(published)
+                alias = parent / "alias"
+                alias.symlink_to(out, target_is_directory=True)
+                with self.assertRaisesRegex(ValueError, "symbolic link"):
+                    build_site.build_site(alias)
+
+                real_rename = build_site.os.replace
+
+                def fail_install(source, destination):
+                    if source.name == "new":
+                        raise OSError("interrupted installation")
+                    return real_rename(source, destination)
+
+                with patch.object(build_site.os, "replace", side_effect=fail_install):
+                    with self.assertRaisesRegex(OSError, "interrupted installation"):
+                        build_site.build_site(out)
+                self.assertEqual((out / "index.html").read_text(), "<head></head>")
+
+                staged = Barrier(2, timeout=5)
+
+                def parallel_preview(site):
+                    summary = preview(site)
+                    staged.wait()
+                    return summary
+
+                render.side_effect = parallel_preview
+                with ThreadPoolExecutor(2) as pool:
+                    for result in pool.map(build_site.build_site, (out, out)):
+                        self.assertEqual(result["out_dir"], str(out.resolve()))
+                self.assertEqual((out / "index.html").read_text(), "<head></head>")
+                self.assertFalse(list(parent.glob(".preview-build-*")))
 
     def test_gate_s7_rejects_ucits_nav_on_the_exchange_ohlc_route(self):
         spec = lint_site.InstrumentSpec("etf_IB01", "IB01", "短期美债", "ucits_etf", "离岸", "USD", "美元", "etfs_offshore", "ucits_ft")
@@ -2987,9 +3067,14 @@ class TestWave2VisualWidgetsCockpitAndSiteLinters(unittest.TestCase):
                     (tmp_state_dir / st_child.name).symlink_to(st_child)
 
             out_dir = tmp_path / "_site"
+            ordinary_dailies, _ = build_site.discover_dailies()
+            preview_dailies = [fri_item, *(item for item in ordinary_dailies if item.market != "a-share")]
             with (
                 patch.object(build_site, "EQUITY_DIR", tmp_eq_dir),
-                patch.object(build_site, "discover_dailies", return_value=([fri_item], {})),
+                patch.object(build_site, "discover_dailies", return_value=(preview_dailies, {})),
+                patch.object(build_site.asset_evidence, "build_research_brief", return_value={
+                    "edition_id": "2026-11-28_1130", "as_of": "2026-11-28T12:00:00+08:00", "assets": [], "events": [],
+                }),
             ):
                 build_site.build_site(out_dir)
 

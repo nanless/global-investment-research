@@ -71,16 +71,16 @@ if "." in __package__:
         MAX_NEWS_AGE_DAYS, cutoff_time, event_record_error, news_status, policy_news, record_available_at,
         require_nonhistorical_override, source_document_url,
     )
-    from ..gir_core.gold_authorization import gold_buy_authorized
-    from ..gir_core.observations import available_by
+    from ..gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
+    from ..gir_core.observations import _timestamp, available_by
 else:
     from gir_core import news_materials
     from gir_core.events import (
         MAX_NEWS_AGE_DAYS, cutoff_time, event_record_error, news_status, policy_news, record_available_at,
         require_nonhistorical_override, source_document_url,
     )
-    from gir_core.gold_authorization import gold_buy_authorized
-    from gir_core.observations import available_by
+    from gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
+    from gir_core.observations import _timestamp, available_by
 from .commodity_factor_graph import (
     ALL_17_ETF_SPECS,
     BENCHMARK_BY_ID,
@@ -94,7 +94,7 @@ from .commodity_factor_graph import (
 )
 from .non_equity_calendar import upcoming_events as select_upcoming_events
 from .non_equity_calendar import snapshot_observation_day
-from .non_equity_macro_evidence import dated_macro_anchors, live_vix_anchor
+from .non_equity_macro_evidence import dated_macro_anchors, live_vix_anchor, treasury_snapshot_observation
 
 try:
     if __package__ and "." in __package__:
@@ -195,6 +195,36 @@ def _parse_bjt_datetime(raw: Any) -> datetime | None:
         return dt.astimezone(BEIJING) if dt.tzinfo is not None else dt.replace(tzinfo=BEIJING)
     except ValueError:
         return None
+
+
+def gold_price_clock(snapshot: dict, field: str, snapshot_at: datetime | None, *, earliest=None):
+    """Recognize legacy same-edition references and verify any supplied quote clocks."""
+    if snapshot_at is None:
+        return None
+    observed_key = f"{field}_observed_at"
+    received_key = f"{field}_received_at"
+    if observed_key not in snapshot and received_key not in snapshot:
+        return (earliest or snapshot_at).isoformat()
+    observed = _timestamp(snapshot.get(observed_key)) if observed_key in snapshot else earliest
+    received = _timestamp(snapshot.get(received_key))
+    if (observed is None or received is None or not observed <= received <= snapshot_at
+            or (earliest is not None and observed < earliest)):
+        return None
+    return observed.isoformat()
+
+
+def gold_ny_close_clock(snapshot: dict, snapshot_at: datetime | None, us_holidays):
+    day = _parse_day(snapshot.get("spot_gold_ny_close_date"))
+    if (day is None or snapshot_at is None or not _is_ny_session(day, us_holidays)
+            or not 0 <= (snapshot_at.astimezone(NEW_YORK).date() - day).days <= 7):
+        return None
+    close_at = datetime.combine(day, time(17), NEW_YORK)
+    if close_at > snapshot_at:
+        return None
+    observed = _timestamp(gold_price_clock(snapshot, "spot_gold_ny_close", snapshot_at, earliest=close_at))
+    if observed is None or observed.astimezone(NEW_YORK).date() != day:
+        return None
+    return observed.isoformat()
 
 
 def _bars_return_pct(bars: Sequence[Sequence[Any]] | None, lookback: int) -> float | None:
@@ -480,6 +510,7 @@ def verify_gold_four_gates(
     oil_bars: Sequence[Sequence[Any]] | None = None,
     real_yield_pts: Sequence[tuple[str, float]] | None = None,
     enforce_freshness: bool = True,
+    us_holidays: set[date] | None = None,
 ) -> dict[str, Any]:
     """Exact 4-Gate Gold Verification + Fail-Closed Layer-B `GoldExecutionPolicy`.
 
@@ -490,7 +521,8 @@ def verify_gold_four_gates(
     edition_id = str(gold_snap.get("edition_id") or "")
     policy = rules_for_edition(edition_id)
     as_of_bjt = _parse_bjt_datetime(gold_snap.get("as_of_short"))
-    us_holidays = _load_us_full_holidays(repo_root)
+    if us_holidays is None:
+        us_holidays = _load_us_full_holidays(repo_root)
 
     # --- Gate 1: Real Yield (primary matches edition_validation.py:625 FRED DFII10 <= 2.72) ---
     real_yield_fred = _safe_float(gold_snap.get("dfii10_fred_official_pct"))
@@ -990,8 +1022,8 @@ _ENERGY_SUBJECT = (
 _COMMODITY_ACTION_PROOFS = {
     "producer_quota_change": (
         r".+(?:原油|石油|天然气)产量配额|.+ (?:crude oil|oil|natural gas) production quotas?",
-        r"已(?:上调|下调|调整)|(?:has been|have been|was|were) (?:raised|cut|revised)",
-        r"raised|cut|revised|已(?:上调|下调|调整)",
+        r"已(?:上调|下调)|(?:has been|have been|was|were) (?:raised|cut)",
+        r"raised|cut|已(?:上调|下调)",
     ),
     "transport_disruption": (
         _TRANSPORT_SUBJECT,
@@ -1031,12 +1063,14 @@ _COMMODITY_ACTION_CLOCK = re.compile(
     re.IGNORECASE,
 )
 _COMMODITY_NON_OPERATIVE = re.compile(
-    r"草案|拟议|计划|可能|尚未|并未|预计|如果|假设|演练|传闻|辟谣|否认|虚假|误报|未经证实|"
+    r"草案|拟议|计划|可能|尚未|并未|從未|从未|没有暂停|沒有暫停|预计|如果|假设|演练|传闻|傳聞|"
+    r"辟谣|闢謠|否认|否認|虚假|误报|未经证实|"
     r"\b(?:draft|proposal|proposed|plans?|planned|if|expected|will|would|could|might|scenario|simulation|"
     r"exercise|drill|not|never|requested|seeks?|considering|mock|example only|"
-    r"rumou?r|denied|false|alleged|unconfirmed|incorrect)\b",
+    r"rumou?rs?|denied|false|falsely|alleged|unconfirmed|incorrect)\b",
     re.IGNORECASE,
 )
+_TRANSPORT_OPEN = re.compile(r"航道正常|正常通航|\b(?:operating normally|remains open)\b", re.IGNORECASE)
 _ACTION_EFFECTIVE = re.compile(
     r"该(?:措施|决定)(?:已于|生效时刻|生效时间)|\b(?:this|the) (?:measure|order|decision) "
     r"(?:took effect|entered into force)\b", re.IGNORECASE,
@@ -1072,7 +1106,13 @@ def _commodity_proof_clock(value):
     return None
 
 
-def _confirmed_commodity_action(event, primary, cutoff):
+def _commodity_operation(subject, passive, active):
+    named = re.escape(subject)
+    connector = r"(?:\s|[,，:：(）()]|\bat\b|\bon\b|于|在)*"
+    return rf"(?<![A-Za-z0-9])(?:{named}{connector}(?:{passive})|(?:{active}){connector}{named})(?![A-Za-z0-9])"
+
+
+def _confirmed_commodity_action(event, primary, cutoff, *, source_statements=()):
     """Check the operative claim inside the already verified primary quote."""
     action = event.get("confirmed_action")
     if not isinstance(action, dict) or set(action) != {"type", "subject", "occurred_at"}:
@@ -1089,11 +1129,12 @@ def _confirmed_commodity_action(event, primary, cutoff):
     subject_pattern, passive, active = rule
     if not re.fullmatch(subject_pattern, subject, re.IGNORECASE):
         return None
-    named = re.escape(subject)
-    connector = r"(?:\s|[,，:：(）()]|\bat\b|\bon\b|于|在)*"
-    operation = rf"(?<![A-Za-z0-9])(?:{named}{connector}(?:{passive})|(?:{active}){connector}{named})(?![A-Za-z0-9])"
+    operation = _commodity_operation(subject, passive, active)
     proof = news_materials._normalize(quote)
-    if _COMMODITY_NON_OPERATIVE.search(proof):
+    context = (proof, event.get("headline", ""), event.get("summary", ""), *source_statements)
+    if any(_COMMODITY_NON_OPERATIVE.search(value) for value in context):
+        return None
+    if action["type"] == "transport_disruption" and any(_TRANSPORT_OPEN.search(value) for value in context):
         return None
     action_clocks, effect_clocks, expiry_clocks = set(), set(), set()
     for sentence in re.split(r"[。！？!?；;]|(?<!\.[A-Za-z])\.(?=\s|$)", proof):
@@ -1126,6 +1167,44 @@ def _confirmed_commodity_action(event, primary, cutoff):
     if expires is not None and expires <= cutoff:
         return None
     return occurred, start, expires
+
+
+def _commodity_price_scope(action, quote):
+    """Return the narrow benchmark set and the direct physical-supply direction."""
+    subject = news_materials._normalize(action["subject"])
+    named_targets = {target for target, pattern in (
+        ("cmd_CL", r"\b(?:WTI|West Texas Intermediate)\b|西德克萨斯原油"),
+        ("cmd_SC0", r"\b(?:Shanghai crude oil|INE crude oil)\b|上海(?:国际能源交易中心)?原油"),
+        ("cmd_NG", r"\bHenry Hub\b|亨利港"),
+        ("cmd_OIL", r"\bBrent\b|布伦特原油"),
+    ) if re.search(pattern, subject, re.I)}
+    non_crude = re.search(r"\b(?:natural gas|LNG|coal)\b|天然[气氣]|煤炭", subject, re.I)
+    crude = re.search(r"\b(?:crude oil|oil)\b|原油|石油", subject, re.I)
+    if len(named_targets) > 1 or re.search(r"\bindexed\b|挂[钩鈎]|掛[鉤鈎]", subject, re.I):
+        return None
+    if named_targets:
+        target = named_targets.pop()
+        if (target == "cmd_NG" and (crude or re.search(r"\b(?:LNG|coal)\b|液化天然[气氣]|煤炭", subject, re.I))
+                or target != "cmd_NG" and non_crude):
+            return None
+    elif re.search(r"\bcrude oil\b|原油", subject, re.I) and not non_crude:
+        target = "cmd_OIL"
+    else:
+        return None
+    kind = action["type"]
+    if kind in {"transport_disruption", "energy_supply_disruption"}:
+        return target, "up"
+    if kind in {"transport_restoration", "energy_supply_restoration"}:
+        return target, "down"
+    if kind == "producer_quota_change":
+        statement = _COMMODITY_ACTION_CLOCK.sub(" ", news_materials._normalize(quote))
+        movements = {direction for direction, passive, active in (
+            ("up", r"已下调|已下調|(?:has been|have been|was|were) cut", r"cut|已下调|已下調"),
+            ("down", r"已上调|已上調|(?:has been|have been|was|were) raised", r"raised|已上调|已上調"),
+        ) if re.search(_commodity_operation(subject, passive, active), statement, re.I)}
+        if len(movements) == 1:
+            return target, movements.pop()
+    return None
 
 
 def select_commodity_news_context(calendar, cutoff, **material_source):
@@ -1191,15 +1270,18 @@ def build_commodity_causal_state(
         policy_calendar = json.loads((repo / "equity/state/policy_calendar.json").read_text(encoding="utf-8"))
         deep_dossiers = json.loads((repo / "equity/state/deep_dossiers.json").read_text(encoding="utf-8"))
 
-    edition_id = str(gold_snap.get("edition_id") or market_state.get("edition_id") or "")
-    snap_date = _parse_iso_date(gold_snap.get("as_of_short") or market_state.get("as_of_cst"), date(2026, 11, 30))
+    edition_id = str(market_state.get("edition_id") or "")
+    snap_date = _parse_iso_date(market_state.get("as_of_cst"), date(2026, 11, 30))
     as_of_date = _parse_iso_date(as_of_override, snap_date) if as_of_override else snap_date
     news_cutoff = market_state.get("as_of_cst")
     if not news_cutoff:
         raise ValueError("商品刊期截点缺失")
-    gold_time = _parse_bjt_datetime(gold_snap.get("as_of_short"))
-    if gold_time is not None and gold_time > cutoff_time(news_cutoff):
+    gold_time = gold_snapshot_time(gold_snap, edition=edition_id, cutoff=news_cutoff)
+    legacy_gold_time = _parse_bjt_datetime(gold_snap.get("as_of_short"))
+    if legacy_gold_time is not None and legacy_gold_time > cutoff_time(news_cutoff):
         raise ValueError("黄金快照晚于商品刊期截点")
+    if gold_time is None:
+        gold_snap = {}
     require_nonhistorical_override(as_of_override, news_cutoff)
     if as_of_date != snap_date:
         raise ValueError("指定日期缺少完整封存的商品输入")
@@ -1225,16 +1307,31 @@ def build_commodity_causal_state(
     core_series = core_klines.get("series") or {}
 
     # 1. Exact 4-Gate Gold Tier-0/Tier-1 Verification & Fail-Closed Execution Policy
+    ry_pts = archive.get("real_yield_series") or []
+    treasury_real = treasury_snapshot_observation(
+        gold_snap, "dfii10_live_pct", gold_time, archive_day=ry_pts[-1][0] if ry_pts else None,
+    )
+    us_holidays = _load_us_full_holidays(repo)
+    gold_price_clocks = {
+        "spot_gold_live": gold_price_clock(gold_snap, "spot_gold_live", gold_time),
+        "spot_gold_ny_close": gold_ny_close_clock(gold_snap, gold_time, us_holidays),
+        "sge_au9999_day": gold_price_clock(gold_snap, "sge_au9999_day", gold_time),
+    }
+    gate_snapshot = {**gold_snap, "dfii10_live_pct": treasury_real["yield_pct"] if treasury_real else None}
+    if gold_price_clocks["spot_gold_ny_close"] is None:
+        gate_snapshot["spot_gold_ny_close_usd"] = None
     gold_policy = verify_gold_four_gates(
-        gold_snap,
+        gate_snapshot,
         market_state,
         repo_root=repo,
         oil_bars=stitched_bm.get("cmd_OIL"),
         real_yield_pts=archive.get("real_yield_series"),
+        us_holidays=us_holidays,
     )
 
     # 2. Same-Timestamp SGE Parity Guard (plain Chinese caveat — zero raw JSON field leaks!)
-    sge_same_ts_prem = _safe_float(gold_snap.get("sge_same_ts_premium_rmb"))
+    # The scalar in the edition contains no three-leg quote clocks or authenticated pair.
+    sge_same_ts_prem = None
     caveats: list[dict[str, str]] = []
     if sge_same_ts_prem is None:
         caveats.append(
@@ -1279,13 +1376,8 @@ def build_commodity_causal_state(
     macro_anchors = dated_macro_anchors(gold_snap, news_cutoff)
 
     # --- Ring C1: Gold & Monetary Macro (9 nodes) ---
-    ry_pts = archive.get("real_yield_series") or []
-    treasury_real_date = snapshot_observation_day(gold_snap, "dfii10_treasury_date", as_of_date)
-    treasury_real = (_safe_float(gold_snap.get("dfii10_live_pct")) if treasury_real_date
-                     and gold_snap.get("dfii10_treasury_source") == "https://home.treasury.gov/api/rates/daily_treasury_real_yield_curve/current.json"
-                     else None)
     ry_cur = _first_float(
-        treasury_real,
+        treasury_real["yield_pct"] if treasury_real else None,
         ry_pts[-1][1] if ry_pts else None,
         default=None,
     )
@@ -1294,7 +1386,7 @@ def build_commodity_causal_state(
                       + (0.85 * (ry_20d_chg / 0.25) if ry_20d_chg is not None else 0.0))
     ry_note = "实际利率观察待核"
     if ry_cur is not None:
-        day = treasury_real_date.isoformat() if treasury_real is not None else ry_pts[-1][0]
+        day = treasury_real["observed_on"] if treasury_real else ry_pts[-1][0]
         ry_note = f"{day} 10年实际利率 {ry_cur:.2f}%"
     if ry_20d_chg is not None:
         ry_note += f"，公开档20点变化 {ry_20d_chg:+.2f} 个百分点"
@@ -1402,15 +1494,25 @@ def build_commodity_causal_state(
     directional_evidence: list[dict[str, Any]] = []
     by_document: dict[tuple[str, str], list[dict[str, Any]]] = {}
     stop = cutoff_time(news_cutoff)
+    originals = {(row["event_id"], row["revision"]): row for row in policy_calendar.get("event_records") or ()
+                 if isinstance(row, dict) and isinstance(row.get("event_id"), str) and type(row.get("revision")) is int}
     for br in policy_news(policy_calendar, news_cutoff, purpose="direction", evidence_root=repo):
         material = br.get("material") or {}
         primary = next((row for row in material.get("documents") or ()
                         if row["role"] == "primary"), None)
-        clocks = _confirmed_commodity_action(br, primary, stop) if primary is not None else None
+        original = originals.get((br["event_id"], br["revision"]))
+        statements = (news_materials.checked_primary_statements(original, lambda path: news_materials.read_material(repo, path))
+                      if primary is not None and br.get("confirmed_action") and original and original.get("material") == material
+                      else ())
+        clocks = _confirmed_commodity_action(br, primary, stop, source_statements=statements) if statements else None
         if clocks is None:
             continue
         occurred, start, expiration = clocks
         action = br["confirmed_action"]
+        scope = _commodity_price_scope(action, primary["quote"])
+        if scope is None:
+            continue
+        qualified_target, qualified_direction = scope
         day_age = (as_of_date - start.date()).days
         if day_age < 0:
             continue
@@ -1420,16 +1522,16 @@ def build_commodity_causal_state(
             node, magnitude = "OPEC_COMPLIANCE_QUOTA", 0.40 * time_decay(float(day_age), 21.0)
         elif action_type in ("transport_disruption", "transport_restoration"):
             node, magnitude = "HORMUZ_REDSEA_SHIPPING", 0.90 * time_decay(float(day_age), 14.0)
-        elif action_type in ("energy_supply_disruption", "energy_supply_restoration", "sanction_takes_effect"):
+        elif action_type in ("energy_supply_disruption", "energy_supply_restoration"):
             node, magnitude = "GEOPOLITICAL_WAR_TAIL", 0.65 * time_decay(float(day_age), 12.0)
         else:
             continue
         for exposure in br.get("exposures") or ():
             target = exposure["instrument_id"]
             horizon = exposure["horizon_sessions"]
-            if target not in BENCHMARK_BY_ID and target not in ALL_17_ETF_SPECS:
+            if target != qualified_target:
                 continue
-            betas = get_target_betas("benchmark" if target in BENCHMARK_BY_ID else "etf", target)
+            betas = get_target_betas("benchmark", target)
             remaining = horizon - elapsed_weekdays
             if remaining <= 0 or not betas.get(node):
                 continue
@@ -1438,6 +1540,7 @@ def build_commodity_causal_state(
                 remaining = min(remaining, _weekdays_after(stop.date(), expiration.date() - timedelta(days=1)))
             by_document.setdefault((source_document_url(br["source_url"]), target), []).append({
                 "instrument_id": target, "direction": exposure["direction"], "horizon_sessions": horizon,
+                "qualified_direction": qualified_direction,
                 "remaining_horizon_weekdays": remaining,
                 "action_type": action_type, "occurred_at": occurred.isoformat(),
                 "action_subject": action["subject"], "action_quote": primary["quote"],
@@ -1449,7 +1552,7 @@ def build_commodity_causal_state(
             })
     for (_, target), rows in by_document.items():
         directions = {row["direction"] for row in rows}
-        if directions not in ({"up"}, {"down"}):
+        if directions not in ({"up"}, {"down"}) or any(row["direction"] != row["qualified_direction"] for row in rows):
             continue
         selected = max(rows, key=lambda row: (cutoff_time(row["received_at"]), row["event_id"]))
         signed = 1.0 if directions == {"up"} else -1.0
@@ -1479,7 +1582,7 @@ def build_commodity_causal_state(
         "按已知 CFTC 黄金持仓分位、可得的200日日线和境内基金流量分项计算",
     )
 
-    # CN Gold Parity & FX Wedge (owns the full CNY FX/parity wedge ONCE — zero base_m double-counting!)
+    # Warehouse positioning remains available while the synchronized parity and forward legs await evidence.
     usdcny = _first_float(
         gold_snap.get("usd_cny_1630"),
         _bars_last_close((core_series.get("fx_USDCNY") or {}).get("bars")),
@@ -1489,12 +1592,10 @@ def build_commodity_causal_state(
     shfe_au_wh = ((archive.get("shfe_warehouses") or {}).get("latest") or {}).get("au") or {}
     shfe_au_wh_pct = _safe_float(shfe_au_wh.get("percentile"))
     cn_wedge_raw = max(0.0, (shfe_au_wh_pct - 60.0) / 40.0) * 0.35 if shfe_au_wh_pct is not None else 0.0
-    if sge_same_ts_prem is not None:
-        cn_wedge_raw -= max(-0.6, min(0.6, sge_same_ts_prem / 15.0))
     _set_node(
         "CN_GOLD_PARITY_FX_WEDGE",
         cn_wedge_raw,
-        "一年汇率远期输入待核，按已知交易所仓单与同刻溢价分项计算",
+        "按可核上期所仓单分位计算，境内外同刻溢价与一年汇率远期待核",
     )
 
     # --- Ring C2: Gold Miners & Equity-Embedded Spread (4 nodes) ---
@@ -1565,16 +1666,25 @@ def build_commodity_causal_state(
         if wpsr_crude
         else archive.get("oil_inventory")
     )
+    weekly_inventory_releases = archive["weekly_inventory_releases"]
+    oil_release = weekly_inventory_releases.get("oil_inventory")
     if oil_inv_stats and _safe_float(oil_inv_stats.get("seasonal_z")) is not None:
         oil_z = float(oil_inv_stats["seasonal_z"])
-        eia_oil_raw = max(-1.2, min(1.4, -oil_z * 0.65 + 0.35))
+        eia_oil_raw = max(-1.2, min(1.4, -oil_z * 0.65))
         _set_node(
             "EIA_OIL_INVENTORY_SHALE",
             eia_oil_raw,
-            f"EIA商业原油库存季节偏离z={oil_z:+.2f}({oil_inv_stats.get('diff_vs_seasonal'):+.0f}千桶)+低位SPR约束",
+            f"EIA商业原油库存季节偏离z={oil_z:+.2f}（{oil_inv_stats['diff_vs_seasonal']:+.0f}千桶）",
         )
+    elif oil_release:
+        commercial = oil_release["observations"]["commercial"]
+        strategic = oil_release["observations"]["strategic"]
+        _set_node("EIA_OIL_INVENTORY_SHALE", 0.0,
+                  f"{oil_release['observation_date']} 商业原油库存{commercial['level']:,.0f}千桶，"
+                  f"周变动{commercial['weekly_change']:+,.0f}千桶，战略储备周变动"
+                  f"{strategic['weekly_change']:+,.0f}千桶。季节序列待核。")
     else:
-        _set_node("EIA_OIL_INVENTORY_SHALE", 0.45, "美国SPR处于历史低位（离线模式沿用SPR低缓冲基线，实时WPSR静态表待联网刷新）")
+        _set_node("EIA_OIL_INVENTORY_SHALE", 0.0, "EIA商业原油库存和战略储备待核")
 
     sc_roll = _float_or((shfe_curves_latest.get("sc") or {}).get("roll_yield_ann_pct"), 0.0)
     fu_roll = _float_or((shfe_curves_latest.get("fu") or {}).get("roll_yield_ann_pct"), 0.0)
@@ -1647,15 +1757,29 @@ def build_commodity_causal_state(
 
     # --- Ring C6: Natural Gas & Agriculture / Soymeal (5 nodes) ---
     gas_inv = archive.get("gas_inventory") or {}
-    gas_z = _float_or(gas_inv.get("seasonal_z"), 0.0)
-    gas_diff = _float_or(gas_inv.get("diff_vs_seasonal"), 0.0)
+    gas_z = _safe_float(gas_inv.get("seasonal_z"))
+    gas_diff = _safe_float(gas_inv.get("diff_vs_seasonal"))
+    gas_release = weekly_inventory_releases.get("gas_inventory")
     cot_ng = (archive.get("cot") or {}).get("cot_023651") or {}
-    cot_ng_pct = _float_or(cot_ng.get("pctile_oi"), 50.0)
-    ng_raw = max(-1.2, min(1.6, -gas_z * 0.65 + max(0.0, (25.0 - cot_ng_pct) / 25.0) * 0.75))
+    cot_ng_pct = _safe_float(cot_ng.get("pctile_oi"))
+    gas_note = "EIA储气待核"
+    if gas_z is not None and gas_diff is not None:
+        gas_note = f"EIA储气相对季节均值{gas_diff:+.1f} Bcf（z={gas_z:+.2f}）"
+    elif gas_release:
+        work_gas = gas_release["observations"]["working_gas"]
+        gas_note = (f"{gas_release['observation_date']} EIA工作库存{work_gas['level']:,.0f} Bcf，"
+                    f"周变动{work_gas['weekly_change']:+,.0f} Bcf")
+        if "five_year_average_diff" in work_gas:
+            gas_note += f"，比同周五年平均{work_gas['five_year_average_diff']:+,.0f} Bcf"
+        gas_note += "。模型季节序列待核"
+    inventory_effect = -gas_z * 0.65 if gas_z is not None else 0.0
+    position_effect = max(0.0, (25.0 - cot_ng_pct) / 25.0) * 0.75 if cot_ng_pct is not None else 0.0
+    position_note = f"COT美气{cot_ng_pct:.1f}%分位" if cot_ng_pct is not None else "COT美气持仓待核"
+    ng_raw = max(-1.2, min(1.6, inventory_effect + position_effect))
     _set_node(
         "NG_STORAGE_WEATHER_HDD",
         ng_raw,
-        f"EIA储气相对季节均值{gas_diff:+.1f} BCF(z={gas_z:+.2f}), COT美气={cot_ng_pct:.1f}%分位",
+        f"{gas_note}。{position_note}",
     )
 
     caveats.append({"id": "lng_spread_unavailable", "severity": "info",
@@ -1671,7 +1795,7 @@ def build_commodity_causal_state(
 
     # 6. Upcoming Calendar `vol_only` Cones
     vol_only_intensities, upcoming_events = _extract_calendar_vol_impulses(
-        select_upcoming_events(policy_calendar, news_cutoff, horizon_days=14), as_of_date
+        select_upcoming_events(policy_calendar, news_cutoff, horizon_days=14, evidence_root=repo), as_of_date
     )
 
     # 7. Per-ETF Live Friction Shocks (from `edition_inventory` exact deviation_pct)
@@ -1770,6 +1894,7 @@ def build_commodity_causal_state(
         "gold_policy": gold_policy,
         "gold_locked": gold_policy["gold_locked"],
         "sge_same_ts_premium_rmb": sge_same_ts_prem,
+        "weekly_inventory_releases": weekly_inventory_releases,
         "g4_hike_probs": g4_probs,
         "g4_avg_hike_prob_pct": None,
         "same_date_us2y_effr_spread_bp": spread_bp,
@@ -1810,6 +1935,7 @@ def build_commodity_causal_state(
         "manufacturing_pmi_input": pmi_input or {"basis": "missing", "detail_zh": pmi_label},
         "caveats": caveats,
         "_gold_snap": gold_snap,
+        "_gold_price_clocks": gold_price_clocks,
         "_market_state": market_state,
         "_stitched": stitched,
         "_core_klines": core_klines,

@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 from stat import S_IMODE
+from threading import Lock, local
 from typing import Iterator
 from uuid import uuid4
 
@@ -38,14 +39,53 @@ def _sync_directory(path: Path) -> None:
         os.close(fd)
 
 
+# flock is attached to an open file description. Reopening the same directory for a
+# nested reader can block the thread holding the original exclusive description.
+_owners = local()
+_fd_guard = Lock()
+_open_lock_fds: set[int] = set()
+
+
+def _discard_forked_locks():
+    global _owners
+    # A forked child must not keep its parent's locks alive or inherit permission
+    # to skip locking. Closing the child's copies leaves the parent's locks intact.
+    for fd in _open_lock_fds:
+        os.close(fd)
+    _open_lock_fds.clear()
+    _owners = local()
+    _fd_guard.release()
+
+
+os.register_at_fork(before=_fd_guard.acquire, after_in_parent=_fd_guard.release,
+                    after_in_child=_discard_forked_locks)
+
+
 @contextmanager
 def _lock(folder: Path, mode: int) -> Iterator[None]:
-    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+    folder = folder.resolve()
+    held = getattr(_owners, "held", None)
+    if held is None:
+        _owners.held = held = set()
+    if folder in held:
+        if mode & fcntl.LOCK_EX:
+            raise RuntimeError("A state writer must own the outer transaction; nested writes or upgrades are unsafe.")
+        yield
+        return
+    owner_pid = os.getpid()
+    with _fd_guard:
+        fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+        _open_lock_fds.add(fd)
     try:
         fcntl.flock(fd, mode)
+        held.add(folder)
         yield
     finally:
-        os.close(fd)
+        if os.getpid() == owner_pid:
+            held.discard(folder)
+            with _fd_guard:
+                _open_lock_fds.remove(fd)
+                os.close(fd)
 
 
 @contextmanager

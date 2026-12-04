@@ -42,6 +42,7 @@ if __package__ and "." in __package__:
     from ..edition_inventory import read_as_of
     from ..fund_observations import dated_stamp
     from ..gir_core.calendars import MAINLAND_CLOSURES_2026
+    from ..gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
     from ..quote_sessions import CASH_QUOTE_SESSIONS, INDEX_QUOTE_MARKETS, closing_quote_available, valid_iso_date
 else:
     from equity_market_challenger import select_report
@@ -49,6 +50,7 @@ else:
     from edition_inventory import read_as_of
     from fund_observations import dated_stamp
     from gir_core.calendars import MAINLAND_CLOSURES_2026
+    from gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
     from quote_sessions import CASH_QUOTE_SESSIONS, INDEX_QUOTE_MARKETS, closing_quote_available, valid_iso_date
 
 JAPAN_MOF_JGB_CSV_URL = "https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv"
@@ -1018,6 +1020,69 @@ def _series_last(series: dict[str, Any], kid: str) -> float | None:
     return None
 
 
+def _satellite_macro_inputs(gold, market_state, shard):
+    """Select observed levels with both a clock and a source-specific basis."""
+    cutoff = market_state.get("as_of_cst")
+    stop = dated_stamp(cutoff)
+    edition = market_state.get("edition_id")
+    gold_time = gold_snapshot_time(gold, edition=edition, cutoff=cutoff)
+    shard_evidence = shard.get("input_evidence") or {}
+    evidence = {}
+    macro = dict.fromkeys(("ttf_gas_eur", "brent_settle_usd", "effr_pct", "sofr_pct", "move_index_close"))
+    daily_series = {
+        "brent_usd": "cmd_OIL", "brent_kline_usd": "cmd_OIL", "wti_usd": "cmd_CL", "copper_usd": "cmd_HG",
+        "us10y_pct": "rate_US10Y", "dfii10_pct": "rate_DFII10", "cgb10y_pct": "rate_CN10Y", "vix_close": "idx_VIX",
+        "dxy": "fx_DXY", "usd_jpy": "fx_USDJPY", "eur_usd": "fx_EURUSD", "gbp_usd": "fx_GBPUSD",
+        "usd_cny": "fx_USDCNY", "usd_cnh": "fx_USDCNH",
+    }
+    received = dated_stamp(shard_evidence.get("known_at"))
+    series = shard.get("series") or {}
+    for field, key in daily_series.items():
+        macro[field] = None
+        row = series.get(key) or {}
+        bars = row.get("bars") or []
+        if not bars or not stop or not received or received > stop:
+            continue
+        day = valid_iso_date(bars[-1][0])
+        value = safe_float(bars[-1][4])
+        if (not day or not stop.date() - timedelta(days=7) <= date.fromisoformat(day) <= stop.date()
+                or value is None or (not key.startswith("rate_") and value <= 0)):
+            continue
+        macro[field] = value
+        evidence[field] = {"source": key, "as_of": day, "received_at": received.isoformat(),
+                           "source_sha256": shard_evidence.get("sha256"), "basis": "retained_daily_series"}
+
+    def checked_gold_level(field, day, checked, source):
+        if (gold_time and day and checked and date.fromisoformat(day) <= checked.date()
+                and stop.date() - timedelta(days=7) <= date.fromisoformat(day) <= stop.date()
+                and checked <= gold_time and (value := safe_float(gold.get(field))) is not None):
+            macro[field] = value
+            evidence[field] = {"source": source, "as_of": day, "received_at": None,
+                               "verified_at": checked.isoformat(), "basis": "same_edition_source_check"}
+
+    def checked_minute(value):
+        try:
+            return datetime.strptime(value, "%Y-%m-%d %H:%M").replace(tzinfo=ZoneInfo("Asia/Shanghai"))
+        except (TypeError, ValueError):
+            return None
+
+    vix_source = "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
+    vix_day = valid_iso_date(gold.get("vix_10d_window_end"))
+    vix_check = (gold.get("vix_daily_row_checks") or {}).get(vix_day) or {}
+    if (vix_check.get("source") == vix_source and vix_check.get("status") == "published"
+            and any(isinstance(row, dict) and row.get("date") == vix_day and row.get("close") == gold.get("vix_close")
+                    for row in gold.get("vix_10d_session_closes") or [])):
+        checked_gold_level("vix_close", vix_day, checked_minute(vix_check.get("checked_at")), vix_source)
+    effr_source = gold.get("effr_source")
+    if isinstance(effr_source, str) and effr_source.startswith("https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?"):
+        checked_gold_level("effr_pct", valid_iso_date(gold.get("effr_observation_date")),
+                           checked_minute(gold.get("effr_verified_at")), effr_source)
+
+    macro["gold_locked"] = not gold_buy_authorized(gold, edition=edition, cutoff=cutoff)
+    macro["field_evidence"] = evidence
+    return macro
+
+
 def load_non_us_fundamentals_offline(
     repo_root: Path,
     *,
@@ -1056,38 +1121,7 @@ def load_non_us_fundamentals_offline(
         as_of_dt = date(2026, 11, 30)
 
     series = core_klines.get("series") or {}
-    linkages = market_state.get("cross_market_linkages") or {}
-    rates_fx = linkages.get("rates_fx_chain") or {}
-
-    # Core live macro snapshot extracted strictly from SSOT
-    macro = {
-        "ttf_gas_eur": safe_float(gold.get("ttf_gas_eur")),
-        "brent_usd": safe_float(gold.get("brent_live_usd"))
-        or safe_float(gold.get("brent_settle_usd"))
-        or _series_last(series, "cmd_OIL"),
-        "brent_settle_usd": safe_float(gold.get("brent_settle_usd")),
-        "brent_kline_usd": _series_last(series, "cmd_OIL"),
-        "wti_usd": _series_last(series, "cmd_CL"),
-        "copper_usd": _series_last(series, "cmd_HG"),
-        "us10y_pct": safe_float(gold.get("us10y_pct"))
-        or safe_float(rates_fx.get("us10y_pct"))
-        or _series_last(series, "rate_US10Y"),
-        "dfii10_pct": safe_float(gold.get("dfii10_live_pct"))
-        or safe_float(rates_fx.get("dfii10_pct"))
-        or _series_last(series, "rate_DFII10"),
-        "effr_pct": safe_float(gold.get("effr_pct")) or safe_float(rates_fx.get("effr_pct")),
-        "sofr_pct": safe_float(gold.get("sofr_pct")) or safe_float(rates_fx.get("sofr_pct")),
-        "cgb10y_pct": safe_float(rates_fx.get("cgb10y_pct")) or _series_last(series, "rate_CN10Y"),
-        "vix_close": safe_float(gold.get("vix_close")) or _series_last(series, "idx_VIX"),
-        "move_index_close": safe_float(gold.get("move_index_close")),
-        "dxy": safe_float(gold.get("dxy")) or _series_last(series, "fx_DXY"),
-        "usd_jpy": _series_last(series, "fx_USDJPY") or safe_float(gold.get("usd_jpy")),
-        "eur_usd": _series_last(series, "fx_EURUSD"),
-        "gbp_usd": _series_last(series, "fx_GBPUSD"),
-        "usd_cny": _series_last(series, "fx_USDCNY") or safe_float(gold.get("usd_cny")),
-        "usd_cnh": _series_last(series, "fx_USDCNH"),
-        "gold_locked": bool(gold.get("new_buy_allowed") is False or "红灯" in str(gold.get("tier_status_sub") or "")),
-    }
+    macro = _satellite_macro_inputs(gold, market_state, core_klines)
 
     # Non-US bellwether dossiers already audited inside `deep_dossiers.json`
     bellwethers: dict[str, dict[str, Any]] = {}
@@ -1095,12 +1129,6 @@ def load_non_us_fundamentals_offline(
         d = dossiers_raw.get(f"us-stock:{sym}")
         if isinstance(d, dict):
             bellwethers[sym] = _parse_dossier_bellwether(d)
-
-    macro["field_evidence"] = {}
-    for key, series_id in (("usd_jpy", "fx_USDJPY"), ("brent_usd", "cmd_OIL")):
-        row = series.get(series_id) or {}
-        if macro.get(key) == row.get("latest_close") and row.get("latest_date"):
-            macro["field_evidence"][key] = {"source": series_id, "as_of": row["latest_date"]}
 
     # Deep copy offline structural baselines, then overlay optional cached snapshot if present (M5)
     sovereigns = {k: dict(v) for k, v in OFFLINE_SOVEREIGN_BASELINES.items()}

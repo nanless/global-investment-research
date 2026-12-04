@@ -711,6 +711,25 @@ class TestParsersAndPollers(unittest.TestCase):
 # ===========================================================================
 
 
+def _stamp_quotes(quotes: dict[str, rm.QuoteTick], now: datetime):
+    before = now - timedelta(minutes=5)
+    history = {}
+    for tick in quotes.values():
+        tick.timestamp = now.isoformat()
+        prior = rm.dataclasses.replace(tick, last=tick.prev_close, timestamp=before.isoformat())
+        history[tick.symbol] = [(prior, before.timestamp())]
+    return history
+
+
+def _remember_prior_market(store, now):
+    before = now - timedelta(minutes=6)
+    quotes = {
+        symbol: rm.QuoteTick(symbol, symbol, value, value, 0, timestamp=before.isoformat(), source="sina")
+        for symbol, value in (("sh000001", 3300), ("fx_susdcnh", 7.21))
+    }
+    store.remember_quotes(quotes, before.timestamp())
+
+
 class TestScoringClusteringAndFirewalls(unittest.TestCase):
     def setUp(self) -> None:
         # Wed 2026-11-25 10:30 CST: CN & HK open, US closed
@@ -720,6 +739,47 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
         # Wed 2026-11-25 23:00 CST: US cash open
         self.us_open_cst = _cst(2026, 11, 25, 23, 0)
         self.vols = dict(rm._DEFAULT_SIGMA_15M)
+
+    def test_only_prices_after_the_news_support_move_confirmation(self):
+        now = self.cn_open_cst
+        item = rm.NewsItem("pbc_news", "中国人民银行宣布全面降准", "调整存款准备金率", now.timestamp() - 120,
+                           "https://www.pbc.gov.cn/notice", is_official=True)
+        before = _cst(2026, 11, 25, 10, 25)
+        prior = _tick("sh000001", 3300, 0, timestamp=before.isoformat())
+        history = {prior.symbol: [(prior, before.timestamp())]}
+        for minute, admitted in ((25, False), (28, False), (29, True)):
+            tick = _tick("sh000001", 3390, 4.0, timestamp=_cst(2026, 11, 25, 10, minute).isoformat())
+            signal, = rm.classify_and_score([item], {tick.symbol: tick}, self.vols, now_cst=now, quote_history=history)
+            self.assertEqual(signal.max_z > 0, admitted)
+        flat = rm.dataclasses.replace(prior, last=3390)
+        signal, = rm.classify_and_score([item], {tick.symbol: tick}, self.vols, now_cst=now,
+                                       quote_history={flat.symbol: [(flat, before.timestamp())]})
+        self.assertEqual(signal.max_z, 0)
+        tick.timestamp = ""
+        signal, = rm.classify_and_score([item], {tick.symbol: tick}, self.vols, now_cst=now, quote_history=history)
+        self.assertEqual(signal.max_z, 0)
+
+        midday = _cst(2026, 11, 25, 12, 58)
+        afternoon = _cst(2026, 11, 25, 13, 1)
+        tick.timestamp = afternoon.isoformat()
+        closed = rm.dataclasses.replace(prior, timestamp=midday.isoformat())
+        event = rm.dataclasses.replace(item, published_ts=_cst(2026, 11, 25, 13).timestamp())
+        signal, = rm.classify_and_score([event], {tick.symbol: tick}, self.vols, now_cst=afternoon,
+                                       quote_history={closed.symbol: [(closed, midday.timestamp())]})
+        self.assertEqual(signal.max_z, 0)
+
+    def test_wire_credit_and_original_domain_share_one_independent_identity(self):
+        ts = self.cn_open_cst.timestamp() - 120
+        title = "美国政府公布提高部分关税的新一轮措施"
+        a = rm.NewsItem("sina_724", title, "独立摘要文字。", ts, "https://finance.sina.com.cn/notice",
+                        original_url="https://www.reuters.com/world/tariffs/news")
+        b = rm.NewsItem("wscn_global", title, "来源：路透社，经济评论。", ts, "https://wallstreetcn.com/notice")
+        self.assertFalse(rm._independent_wire_pair([a, b]))
+        copy = rm.NewsItem("gov_yaowen", title, "转载。", ts, "https://www.gov.cn/news/notice",
+                           is_official=True, original_url=a.original_url)
+        self.assertFalse(rm._official_news_item(copy))
+        explicit_credit = rm.dataclasses.replace(copy, original_url="", body="编者按。来源：路透社，报道美元承压。")
+        self.assertFalse(rm._official_news_item(explicit_credit))
 
     def test_official_pboc_politburo_fomc_multi_anchor_scores_p0_p1(self) -> None:
         ts = self.cn_open_cst.timestamp() - 120
@@ -738,7 +798,8 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
             "sh511260": _tick("sh511260", 115.8, 0.70, name="十年国债ETF"),   # sigma=0.28 -> z = +2.50 (rates)
             "fx_susdcnh": _tick("fx_susdcnh", 7.16, -0.75, name="离岸人民币"), # sigma=0.30 -> z = -2.50 (fx)
         }
-        sigs = rm.classify_and_score([pboc_item], quotes, self.vols, now_cst=self.cn_open_cst)
+        history_quotes = _stamp_quotes(quotes, self.cn_open_cst)
+        sigs = rm.classify_and_score([pboc_item], quotes, self.vols, now_cst=self.cn_open_cst, quote_history=history_quotes)
         self.assertEqual(len(sigs), 1)
         s = sigs[0]
         self.assertEqual(s.domain_id, "cn_pboc")
@@ -762,7 +823,8 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
             "sh000001": _tick("sh000001", 3405.0, 3.20),    # sigma=1.25 -> z = +2.56 (equity)
             "fx_susdcnh": _tick("fx_susdcnh", 7.16, -0.70), # sigma=0.30 -> z = -2.33 (fx)
         }
-        poli_sigs = rm.classify_and_score([poli_item], poli_quotes, self.vols, now_cst=self.cn_open_cst)
+        history_poli_quotes = _stamp_quotes(poli_quotes, self.cn_open_cst)
+        poli_sigs = rm.classify_and_score([poli_item], poli_quotes, self.vols, now_cst=self.cn_open_cst, quote_history=history_poli_quotes)
         self.assertEqual(len(poli_sigs), 1)
         self.assertEqual(poli_sigs[0].domain_id, "cn_top_meeting")
         self.assertEqual(poli_sigs[0].severity, "P0")
@@ -783,14 +845,16 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
             "US10Y": _tick("US10Y", 4.72, 4.9, change_bp=22.0, is_yield=True),  # sigma=7.5bp -> z = +2.93 (rates)
             "hf_ES": _tick("hf_ES", 5820.0, -3.10),                             # sigma=1.20  -> z = -2.58 (equity)
         }
-        fomc_strong = rm.classify_and_score([fomc_item], fomc_quotes_strong, self.vols, now_cst=self.us_open_cst)[0]
+        history_fomc_quotes_strong = _stamp_quotes(fomc_quotes_strong, self.us_open_cst)
+        fomc_strong = rm.classify_and_score([fomc_item], fomc_quotes_strong, self.vols, now_cst=self.us_open_cst, quote_history=history_fomc_quotes_strong)[0]
         self.assertEqual(fomc_strong.domain_id, "us_fed_fomc")
         self.assertEqual(fomc_strong.severity, "P0")
 
         fomc_quotes_mod = {
             "US10Y": _tick("US10Y", 4.62, 2.7, change_bp=12.0, is_yield=True),  # sigma=7.5bp -> z = 1.60 -> s_confirm=20, 1 bucket -> s_spillover=17
         }
-        fomc_mod = rm.classify_and_score([fomc_item], fomc_quotes_mod, self.vols, now_cst=self.us_open_cst)[0]
+        history_fomc_quotes_mod = _stamp_quotes(fomc_quotes_mod, self.us_open_cst)
+        fomc_mod = rm.classify_and_score([fomc_item], fomc_quotes_mod, self.vols, now_cst=self.us_open_cst, quote_history=history_fomc_quotes_mod)[0]
         self.assertEqual(fomc_mod.severity, "P1")
         self.assertEqual(fomc_mod.score, 77)
 
@@ -818,7 +882,8 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
             "sh000001": _tick("sh000001", 3402.0, 3.10),    # sigma=1.25 -> z = 2.48
             "sh511260": _tick("sh511260", 115.6, 0.56),     # sigma=0.28 -> z = 2.00
         }
-        sigs = rm.classify_and_score([item_a, item_b], quotes, self.vols, now_cst=self.cn_open_cst)
+        history_quotes = _stamp_quotes(quotes, self.cn_open_cst)
+        sigs = rm.classify_and_score([item_a, item_b], quotes, self.vols, now_cst=self.cn_open_cst, quote_history=history_quotes)
         self.assertEqual(len(sigs), 1)
         sig = sigs[0]
         self.assertEqual(sig.sources, ["sina_724", "wscn_global"])
@@ -841,7 +906,7 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
             published_ts=ts - 6000,  # > 5400s from item_a
             is_official=False,
         )
-        sigs2 = rm.classify_and_score([item_a, far_apart, stale_item], quotes, self.vols, now_cst=self.cn_open_cst)
+        sigs2 = rm.classify_and_score([item_a, far_apart, stale_item], quotes, self.vols, now_cst=self.cn_open_cst, quote_history=history_quotes)
         self.assertEqual(len(sigs2), 2)
         self.assertTrue(all("em_724" not in s.sources for s in sigs2))
 
@@ -993,7 +1058,8 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
             "fx_susdcnh": _tick("fx_susdcnh", 7.35, 1.15, name="离岸人民币"),    # sigma=0.30 -> z=+3.83 >= 3.0!
             "rt_hkHSTECH": _tick("rt_hkHSTECH", 4000.0, -7.80, name="恒生科技"), # sigma=2.40 -> z=-3.25
         }
-        sig = rm.classify_and_score([unverified_tariff], extreme_quotes, self.vols, now_cst=self.cn_open_cst)[0]
+        history_extreme_quotes = _stamp_quotes(extreme_quotes, self.cn_open_cst)
+        sig = rm.classify_and_score([unverified_tariff], extreme_quotes, self.vols, now_cst=self.cn_open_cst, quote_history=history_extreme_quotes)[0]
         self.assertEqual(sig.k_verify, 0.6)
         self.assertGreaterEqual(sig.max_z, 3.0)
         self.assertTrue(sig.is_flash_unverified)
@@ -1013,6 +1079,7 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
             "rt_hkHSTECH": _tick("rt_hkHSTECH", 4780.0, 7.60, name="恒生科技"), # sigma=2.40 -> z = 3.17
             "sh000300": _tick("sh000300", 4160.0, 4.10, name="沪深300"),        # sigma=1.35 -> z = 3.04
         }
+        history_extreme_hk_quotes = _stamp_quotes(extreme_hk_quotes, self.cn_open_cst)
         # Non-official media (even 2 independent wires + extreme |z| >= 3.0!) MUST be downgraded <= 58
         wire1 = rm.NewsItem(
             source="sina_724",
@@ -1030,7 +1097,7 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
             importance_flag=1,
             is_official=False,
         )
-        blocked = rm.classify_and_score([wire1, wire2], extreme_hk_quotes, self.vols, now_cst=self.cn_open_cst)[0]
+        blocked = rm.classify_and_score([wire1, wire2], extreme_hk_quotes, self.vols, now_cst=self.cn_open_cst, quote_history=history_extreme_hk_quotes)[0]
         self.assertEqual(blocked.domain_id, "hk_southbound_tax")
         self.assertEqual(blocked.k_verify, 0.6)
         self.assertTrue(blocked.is_rumor_capped)
@@ -1048,7 +1115,7 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
             importance_flag=1,
             is_official=True,
         )
-        passed = rm.classify_and_score([official_notice], extreme_hk_quotes, self.vols, now_cst=self.cn_open_cst)[0]
+        passed = rm.classify_and_score([official_notice], extreme_hk_quotes, self.vols, now_cst=self.cn_open_cst, quote_history=history_extreme_hk_quotes)[0]
         self.assertEqual(passed.domain_id, "hk_southbound_tax")
         self.assertEqual(passed.k_verify, 1.0)
         self.assertFalse(passed.is_rumor_capped)
@@ -1074,7 +1141,7 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
             importance_flag=1,
             is_official=False,
         )
-        passed_dual = rm.classify_and_score([formal_wire1, formal_wire2], extreme_hk_quotes, self.vols, now_cst=self.cn_open_cst)[0]
+        passed_dual = rm.classify_and_score([formal_wire1, formal_wire2], extreme_hk_quotes, self.vols, now_cst=self.cn_open_cst, quote_history=history_extreme_hk_quotes)[0]
         self.assertEqual(passed_dual.domain_id, "hk_southbound_tax")
         self.assertEqual(passed_dual.k_verify, 1.0)
         self.assertFalse(passed_dual.is_rumor_capped)
@@ -1136,6 +1203,7 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
             "fx_susdcnh": _tick("fx_susdcnh", 7.36, 1.20),  # z = 4.00 >= 3.0
             "rt_hkHSTECH": _tick("rt_hkHSTECH", 3980.0, -8.20),  # z = -3.42
         }
+        history_extreme_quotes = _stamp_quotes(extreme_quotes, self.cn_open_cst)
         hk_cross_domain_1 = rm.NewsItem(
             source="sina_724",
             title="网传港股股息税将减免，市场期待财政部公告",
@@ -1153,7 +1221,7 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
             is_official=False,
         )
         sig_hk_text = rm.classify_and_score(
-            [hk_cross_domain_1, hk_cross_domain_2], extreme_quotes, self.vols, now_cst=self.cn_open_cst
+            [hk_cross_domain_1, hk_cross_domain_2], extreme_quotes, self.vols, now_cst=self.cn_open_cst, quote_history=history_extreme_quotes
         )[0]
         self.assertEqual(sig_hk_text.k_verify, 0.6)
         self.assertTrue(sig_hk_text.is_rumor_capped)
@@ -1170,7 +1238,7 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
                 importance_flag=1,
                 is_official=False,
             )
-            sig_hard = rm.classify_and_score([hard_rumor], extreme_quotes, self.vols, now_cst=self.cn_open_cst)[0]
+            sig_hard = rm.classify_and_score([hard_rumor], extreme_quotes, self.vols, now_cst=self.cn_open_cst, quote_history=history_extreme_quotes)[0]
             self.assertGreaterEqual(sig_hard.max_z, 3.0)
             self.assertFalse(sig_hard.is_flash_unverified, f"{hard_cue!r} must NOT promote to flash_unverified")
             self.assertTrue(sig_hard.is_rumor_capped)
@@ -1191,14 +1259,16 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
             "sh000001": _tick("sh000001", 3270.0, -0.85, name="上证指数"),
             "sh000300": _tick("sh000300", 3920.0, -0.90, name="沪深300"),
         }
-        sig_div = rm.classify_and_score([pos_headline], sell_fact_quotes, self.vols, now_cst=self.cn_open_cst)[0]
+        history_sell_fact_quotes = _stamp_quotes(sell_fact_quotes, self.cn_open_cst)
+        sig_div = rm.classify_and_score([pos_headline], sell_fact_quotes, self.vols, now_cst=self.cn_open_cst, quote_history=history_sell_fact_quotes)[0]
         self.assertTrue(sig_div.is_divergence)
         _, memo_md = rm.interpret_and_render_memo(sig_div, _sample_ssot(), now_cst=self.cn_open_cst)
         self.assertIn("买预期卖事实", memo_md)
 
         # Positive headline + positive equity -> no divergence
         aligned_quotes = {"sh000001": _tick("sh000001", 3360.0, 1.10, name="上证指数")}
-        sig_aligned = rm.classify_and_score([pos_headline], aligned_quotes, self.vols, now_cst=self.cn_open_cst)[0]
+        history_aligned_quotes = _stamp_quotes(aligned_quotes, self.cn_open_cst)
+        sig_aligned = rm.classify_and_score([pos_headline], aligned_quotes, self.vols, now_cst=self.cn_open_cst, quote_history=history_aligned_quotes)[0]
         self.assertFalse(sig_aligned.is_divergence)
 
         # Reverse divergence: negative tariff headline + primary equity rally >= +0.8% -> is_divergence=True
@@ -1210,7 +1280,8 @@ class TestScoringClusteringAndFirewalls(unittest.TestCase):
             is_official=True,
         )
         rally_quotes = {"hf_CHA50CFD": _tick("hf_CHA50CFD", 13200.0, 1.15, name="富时A50")}
-        sig_rev = rm.classify_and_score([neg_headline], rally_quotes, self.vols, now_cst=self.cn_open_cst)[0]
+        history_rally_quotes = _stamp_quotes(rally_quotes, self.cn_open_cst)
+        sig_rev = rm.classify_and_score([neg_headline], rally_quotes, self.vols, now_cst=self.cn_open_cst, quote_history=history_rally_quotes)[0]
         self.assertTrue(sig_rev.is_divergence)
 
     def test_market_closed_s_grade_official_floor(self) -> None:
@@ -1615,6 +1686,9 @@ class TestMonitorStateStore(unittest.TestCase):
             "rt_hkHSI": rm.QuoteTick("rt_hkHSI", "恒指", 22700.0, 22000.0, 3.18),
             "US10Y": rm.QuoteTick("US10Y", "US10Y", 4.95, 4.80, 3.12, change_bp=15.0, is_yield=True),
         }
+        history = _stamp_quotes(quotes, now_dt)
+        before = now_dt - timedelta(minutes=5)
+        store.remember_quotes({symbol: values[0][0] for symbol, values in history.items()}, before.timestamp())
         with mock.patch.object(rm, "poll_all_feeds", return_value=(items, {})), mock.patch.object(
             rm, "poll_live_quotes", return_value=(quotes, {})
         ), mock.patch.object(rm, "detect_market_first_anomalies", return_value=[]), mock.patch.object(
@@ -2208,7 +2282,7 @@ class TestCLIAndOperationalGuarantees(unittest.TestCase):
         now_dt = _cst(2026, 11, 25, 10, 30)
         # sh000001 +2.21% (< 2.5% shock threshold, z~1.8) + fx_susdcnh -0.83% (z~-2.8) -> strong news signal without standalone market shock
         sh_parts = ["上证指数", "3300", "3300", "3373"] + ["0"] * 26 + ["2026-11-25", "10:30:00", "00"]
-        fx_parts = ["10:30:00", "7.1500", "7.1505", "7.2100", "0", "7.20", "7.21", "7.14", "7.15", "离岸人民币"]
+        fx_parts = ["10:30:00", "7.1500", "7.1505", "7.2100", "0", "7.20", "7.21", "7.14", "7.15", "离岸人民币"] + [""] * 7 + ["2026-11-25"]
         gov_payload = json.dumps(
             [
                 {
@@ -2255,6 +2329,7 @@ class TestCLIAndOperationalGuarantees(unittest.TestCase):
             os.chmod(notify_cfg, 0o600)
 
             store = rm.MonitorStateStore(db_path=d / "monitor.sqlite3")
+            _remember_prior_market(store, now_dt)
             try:
                 with mock.patch.object(rm, "_http_get_bytes", side_effect=fake_http_get), mock.patch.object(
                     rm, "_call_tier2_llm", side_effect=AssertionError("dry-run must not call an LLM"),
@@ -2296,7 +2371,7 @@ class TestCLIAndOperationalGuarantees(unittest.TestCase):
     def test_run_once_live_mode_dedupe_and_failed_delivery_does_not_lock_cooldown(self) -> None:
         now_dt = _cst(2026, 11, 25, 10, 30)
         sh_parts = ["上证指数", "3300", "3300", "3373"] + ["0"] * 26 + ["2026-11-25", "10:30:00", "00"]
-        fx_parts = ["10:30:00", "7.1500", "7.1505", "7.2100", "0", "7.20", "7.21", "7.14", "7.15", "离岸人民币"]
+        fx_parts = ["10:30:00", "7.1500", "7.1505", "7.2100", "0", "7.20", "7.21", "7.14", "7.15", "离岸人民币"] + [""] * 7 + ["2026-11-25"]
         gov_payload = json.dumps(
             [
                 {
@@ -2344,6 +2419,7 @@ class TestCLIAndOperationalGuarantees(unittest.TestCase):
             )
             os.chmod(empty_cfg, 0o600)
             store_empty = rm.MonitorStateStore(db_path=d / "empty.sqlite3")
+            _remember_prior_market(store_empty, now_dt)
             try:
                 with mock.patch.object(rm, "_http_get_bytes", side_effect=fake_http_get), mock.patch.dict(
                     os.environ, {}, clear=True
@@ -2409,6 +2485,7 @@ class TestCLIAndOperationalGuarantees(unittest.TestCase):
                     self.assertFalse(restored.pending_news(now_dt.timestamp()))
 
             store_fail = rm.MonitorStateStore(db_path=d / "fail.sqlite3")
+            _remember_prior_market(store_fail, now_dt)
             try:
                 with mock.patch.object(rm, "_http_get_bytes", side_effect=fake_http_get), mock.patch(
                     "urllib.request.urlopen",
@@ -2429,6 +2506,7 @@ class TestCLIAndOperationalGuarantees(unittest.TestCase):
 
             # 3. Live successful delivery commits seen_items & sent_clusters, deduping poll 2
             store_ok = rm.MonitorStateStore(db_path=d / "ok.sqlite3")
+            _remember_prior_market(store_ok, now_dt)
             try:
                 with mock.patch.object(rm, "_http_get_bytes", side_effect=fake_http_get), mock.patch(
                     "urllib.request.urlopen",

@@ -16,11 +16,13 @@ if not __package__:
 from scripts import edition_disclosures, edition_inventory, edition_research, non_equity_credit, non_equity_funds
 from scripts import non_equity_products, non_equity_rates
 from scripts.edition_research_page import NEWS_TOPIC_LABELS
-from scripts.fund_observations import fund_close_receipts, fund_nav_receipts
+from scripts.fund_observations import fund_close_receipts, fund_nav_receipts, latest_official_reference, official_fund_turnover
 from scripts.gir_core.events import event_record_error, news_status, policy_news
 from scripts.models_v2 import ashare_valuation, channel_scorer_v2, commodity_factor_graph, commodity_valuation, fixed_income_valuation
 from scripts.models_v2 import fixed_income_factor_graph, global_satellite_valuation, hk_valuation, us_valuation
+from scripts.models_v2.etf_inventory_helper import fund_execution_evidence, latest_fund_close_day, validated_premium_observation
 from scripts.news_candidates import FEEDS, PUBLIC_SEARCHES, _source_topics
+from scripts.screener_facts import _catalogue_evidence, _known_fund_profile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -119,22 +121,43 @@ def chart_kind(chart):
     raise ValueError(f"未识别的K线分类 {identifier}")
 
 
-def chart_quality(chart, shard):
+def chart_quality(chart, shard, cutoff):
     source = shard["series"].get(chart["id"])
     bars = source and source.get("bars")
     if not source or len(bars or ()) != chart["bars_count"] or source.get("latest_date") != chart["latest_date"]:
         raise ValueError(f"K线分片与目录不一致 {chart['id']}")
     if bars and bars[-1][0] != chart["latest_date"]:
         raise ValueError(f"K线日期与目录不一致 {chart['id']}")
+    generated = datetime.fromisoformat(shard["generated_at_cst"])
+    generated_by_cutoff = generated.utcoffset() is not None and generated <= cutoff
     return {
         "id": chart["id"], "file": f"equity/state/klines/{chart['shard']}.json",
         "provider": chart["provider"], "latest_date": chart["latest_date"],
         "generated_at": shard["generated_at_cst"], "bars": chart["bars_count"], "marked_stale": chart["stale"],
         "currency": chart["currency"], "unit": chart["unit"],
+        "known_by_cutoff": None if generated_by_cutoff else False,
     }
 
 
-def inventory(root, docs):
+def fund_exposure(root, fund, venue, cutoff):
+    """Catalogue labels and source links do not establish point-in-time portfolio weights."""
+    fields = {}
+    for name in ("tracking_index", "top_holdings"):
+        item = _catalogue_evidence(fund, cutoff, name)
+        fields[name] = [{"url": item["source_url"], "as_of": item["as_of"]}] if item else []
+    profile = _known_fund_profile(root, fund, cutoff)
+    return {
+        "listing_market": venue, "access_channel": fund.get("channel"),
+        "economic_region": fund.get("region"), "asset_class": fund.get("asset_class"),
+        "declared_benchmark": fund.get("tracking_index"), "declared_holdings": fund.get("top_holdings"),
+        "catalogue_field_sources": fields, "disclosed_benchmark": profile.get("benchmark"),
+        "disclosed_holdings": profile.get("holdings"), "weighted_holdings_verified": False,
+        "underlying_trading_venues": [], "product_events": profile.get("events", []),
+        "retail_subscription_reference": profile.get("subscription_reference"),
+    }
+
+
+def inventory(root, docs, cutoff):
     rows = {}
     for key, stock in docs["deep_dossiers"]["dossiers"].items():
         market, code = key.split(":", 1)
@@ -148,8 +171,11 @@ def inventory(root, docs):
         if fund["region"] not in {"cn", "hk", "us"}:
             topics.add("global_satellite")
         topics.add(MARKET_TOPICS.get(fund["market"], MARKET_TOPICS.get(venue, "global_satellite")))
+        if venue in MARKET_TOPICS:
+            topics.add(MARKET_TOPICS[venue])
         add(rows, row_id("fund", venue, code), kind, code, fund["name"], topics, venue=venue,
-            portfolio_region=fund["region"], asset_class=fund["asset_class"], access_channel=fund["channel"])
+            portfolio_region=fund["region"], asset_class=fund["asset_class"], access_channel=fund["channel"],
+            fund_exposure=fund_exposure(root, fund, venue, cutoff))
     shenwan = {label: code for code, label in docs["a_share_industries"]["industries"].items()}
     for sector in docs["sector_drivers"]["industries"]:
         venue, name = sector["market"], sector["industry"]
@@ -179,7 +205,7 @@ def inventory(root, docs):
             row = rows[identifier]
             if original != identifier:
                 row["aliases"].append(original)
-            row["kline"] = chart_quality(chart, shard)
+            row["kline"] = chart_quality(chart, shard, cutoff)
     for market in docs["market_state"]["markets"].values():
         mark_snapshots(rows, market.get("index_matrix", ()))
     market_state = docs["market_state"]
@@ -232,12 +258,15 @@ def add_rate_receipts(rows, packet):
             kind = "fx_reference" if fx else "liquidity_reference" if is_liquidity else "rate"
             row = add(rows, f"series:rates:{key}", kind, key, key, ("fx",) if fx else ("rates",), venue="reference")
         day = max(series, default=None)
-        receipt = (packet.get("curve_receipts", {}).get(key) or {}).get(day, {})
+        receipt = packet.get("latest_observation_receipts", {}).get(key, {})
         row["aliases"].append(f"rates:{key}")
-        row["official_rate_series"] = {"key": key, "observations": len(series), "last_observation": day,
-                                       "last_value": series.get(day),
-                                       "packet_captured_at": packet["captured_at"], "latest_row_receipt": receipt,
-                                       "method_url": reference_method(key)}
+        row["rate_series_evidence"] = evidence = {
+            "key": key, "observations": len(series), "last_observation": day, "last_value": series.get(day),
+            "packet_captured_at": packet["captured_at"], "observation_receipt": receipt,
+            "source_class": receipt.get("source_class", "unavailable"), "method_url": reference_method(key),
+        }
+        if evidence["source_class"] == "official_source":
+            row["official_rate_series"] = {**evidence, "latest_row_receipt": receipt}
 
 
 def add_credit_receipts(rows, root, cutoff):
@@ -326,19 +355,24 @@ def link_channel_products(rows, catalog):
             identifier = row_id("channel_product", family, code)
             row = add(rows, identifier, "channel_product", code, name, CHANNEL_TOPICS[family], venue="a-share",
                       catalogue_only=True, channel_id=family, related_assets=[])
-            related = {row["id"] for row in rows.values() if row["code"] in re.split(r"\s*[/、｜]\s*", code)
+            codes = re.split(r"\s*[/、｜]\s*", code)
+            if family == "qdii_mrf" and all(re.fullmatch(r"968\d{3}", item) for item in codes):
+                for share in codes:
+                    key = row_id("fund", "cn-otc", share)
+                    if key not in rows:
+                        add(rows, key, "otc_fund", share, f"{name} {share}", CHANNEL_TOPICS[family], venue="cn-otc",
+                            access_channel="北向互认", identity_status="catalogue_only")
+            related = {row["id"] for row in rows.values() if row["code"] in codes
                        and row["kind"] != "channel_product"}
             row["related_assets"] = sorted(related)
 
 
 def add_specialized_fund_coverage(rows, root, cutoff):
-    pointer = root / non_equity_funds.DIR / "latest.json"
-    if not pointer.is_file():
+    selected = non_equity_funds.read_as_of(root, cutoff)
+    if selected is None:
         return
-    packet = non_equity_funds.read_frozen(root, json.loads(pointer.read_bytes())["sha256"])
-    if datetime.fromisoformat(packet["captured_at"]) > cutoff:
-        return
-    for result in non_equity_funds.evaluate(packet)["rows"]:
+    digest, packet, evaluation = selected
+    for result in evaluation["rows"]:
         code = result["code"]
         identifier = row_id("fund", result["venue"], code)
         if identifier not in rows:
@@ -347,6 +381,7 @@ def add_specialized_fund_coverage(rows, root, cutoff):
                 asset_class=result["asset_class"], access_channel=result["channel"])
         rows[identifier]["specialized_fund_study"] = {
             "catalogue_edition": packet["catalog_edition"], "captured_at": packet["captured_at"],
+            "packet_sha256": digest,
             "last_price_day": result["last_price_day"], "nav_day": result["nav_day"],
             "same_day_premium_present": result["premium_pct"] is not None, "quality": result["quality"],
             "historical_test_observations": (result.get("test") or {}).get("n", 0),
@@ -355,35 +390,44 @@ def add_specialized_fund_coverage(rows, root, cutoff):
 
 def apply_issuer_and_fund_receipts(root, rows, edition, cutoff, rules):
     filings_dir = root / edition_disclosures.DIR / edition
-    if (filings_dir / "latest.json").is_file():
-        packet = edition_disclosures.read(filings_dir)
-        if datetime.fromisoformat(packet["captured_at"]) <= cutoff:
-            for result in packet["rows"]:
-                row = rows.get(result["key"])
-                if row is None:
-                    continue
-                docs = result["documents"]
-                row["issuer_index"] = {
-                    "status": result["status"], "window_start": packet["window_start"],
-                    "window_end": packet["window_end"], "received_at": result.get("received_at"),
-                    "candidate_documents": len(docs), "date_only_candidates": sum(doc["precision"] == "day" for doc in docs),
-                    "index_urls": result.get("index_urls", []), "issue": result.get("issue"),
-                }
-                if result.get("index_receipts"):
-                    row["issuer_index"]["index_receipts"] = result["index_receipts"]
-                if "index_leads" in result:
-                    row["issuer_index"]["third_party_candidate_count"] = len(result["index_leads"])
+    if selected := edition_disclosures.read_as_of(filings_dir, cutoff):
+        digest, packet = selected
+        for result in packet["rows"]:
+            row = rows.get(result["key"])
+            if row is None:
+                continue
+            docs = result["documents"]
+            row["issuer_index"] = {
+                "status": result["status"], "window_start": packet["window_start"],
+                "window_end": packet["window_end"], "received_at": result.get("received_at"),
+                "candidate_documents": len(docs), "date_only_candidates": sum(doc["precision"] == "day" for doc in docs),
+                "index_urls": result.get("index_urls", []), "issue": result.get("issue"), "packet_sha256": digest,
+            }
+            if result.get("index_receipts"):
+                row["issuer_index"]["index_receipts"] = result["index_receipts"]
+            if "index_leads" in result:
+                row["issuer_index"]["third_party_candidate_count"] = len(result["index_leads"])
     catalog = edition_inventory.read_as_of(root / edition_inventory.DIR / edition, cutoff)
     for entry in (catalog or {}).get("rows", ()):
         key = row_id("fund", VENUES[entry["channel"]], entry["code"])
         row = rows[key]
         closes = fund_close_receipts(entry, cutoff, calendar_overrides=rules)
         navs = fund_nav_receipts(entry, cutoff, calendar_overrides=rules)
+        eligible = validated_premium_observation(entry, cutoff, require_latest_session=True, calendar_overrides=rules)
         row["fund_receipts"] = {
             "target_observation": entry["day"], "close_receipts": closes,
             "latest_nav_observation": entry.get("last_nav_date"), "matching_nav_receipts": navs,
             "same_day_comparison_ready": bool(closes and navs), "packet_captured_at": catalog["captured_at"],
+            "latest_completed_close_day": latest_fund_close_day(entry.get("channel"), cutoff, rules),
+            "latest_session_comparison": eligible,
+            "official_turnover": official_fund_turnover(entry, cutoff, calendar_overrides=rules),
+            "official_nav_reference": latest_official_reference(entry, cutoff, calendar_overrides=rules),
         }
+    for row in rows.values():
+        if row["kind"] in {"listed_fund", "lof", "reit", "otc_fund"}:
+            row["fund_execution"] = fund_execution_evidence(root, row["code"], row.get("access_channel"), cutoff)
+            if terms := row.get("fund_exposure", {}).get("retail_subscription_reference"):
+                row["fund_execution"]["retail_sales"] = {"status": "dated_terms_only", "reference": terms}
 
 
 def market_leads(root, rows, edition, cutoff, calendar):
@@ -674,9 +718,9 @@ def build_matrix(root, *, realtime_eval=None, include_models=True, audit_models=
     for stem in ("deep_dossiers", "etf_universe", "multi_asset_channels", "policy_calendar", "gold"):
         if docs[stem]["edition_id"] != edition:
             raise ValueError(f"标的登记册期号与市场状态不一致 {stem}")
-    rows = inventory(root, docs)
+    rows = inventory(root, docs, cutoff)
     add_products(rows, root, docs, cutoff)
-    rates = non_equity_rates.settlement_observations(root, known_at=cutoff, include_curve_receipts=True)
+    rates = non_equity_rates.settlement_observations(root, known_at=cutoff, include_observation_receipts=True)
     add_rate_receipts(rows, rates)
     add_credit_receipts(rows, root, cutoff)
     add_specialized_fund_coverage(rows, root, cutoff)
@@ -705,11 +749,15 @@ def build_matrix(root, *, realtime_eval=None, include_models=True, audit_models=
         "unique_assets": len(rows), **actual,
         "types": dict(Counter(row["kind"] for row in rows.values())),
         "registered_series_with_official_rate_archive": sum("official_rate_series" in row for row in rows.values()),
+        "rate_observation_source_classes": dict(Counter(row["rate_series_evidence"]["source_class"]
+                                                         for row in rows.values() if "rate_series_evidence" in row)),
         "model_outputs_present": sum(bool(row["models"]) for row in rows.values()),
         "issuer_index_results": dict(Counter(row["issuer_index"]["status"] for row in rows.values() if "issuer_index" in row)),
         "issuer_index_documents": sum(row["issuer_index"]["candidate_documents"] for row in rows.values() if "issuer_index" in row),
         "funds_with_two_close_sources": sum(bool(row.get("fund_receipts", {}).get("close_receipts")) for row in rows.values()),
         "funds_with_compatible_same_day_nav": sum(bool(row.get("fund_receipts", {}).get("same_day_comparison_ready")) for row in rows.values()),
+        "funds_with_eligible_latest_session_nav": sum(bool(row.get("fund_receipts", {}).get("latest_session_comparison")) for row in rows.values()),
+        "funds_with_second_market_open_verified": sum(row.get("fund_execution", {}).get("secondary_trading", {}).get("open_verified") is True for row in rows.values()),
         "assets_with_structured_news_exposure": sum(bool(row.get("structured_news_exposures")) for row in rows.values()),
         "assets_with_direction_eligible_news": sum(any(event["direction_eligible"] for event in
                                                    row.get("structured_news_exposures", ())) for row in rows.values()),

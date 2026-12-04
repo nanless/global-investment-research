@@ -263,6 +263,7 @@ def _render_etfs_table(etfs: list[dict[str, Any]], *, compact: bool) -> str:
     bucket_counts: dict[str, int] = {"all": len(items)}
     for e in items:
         bk = _etf_filter_bucket(e)
+        code = str(e.get("code") or "")
         bucket_counts[bk] = bucket_counts.get(bk, 0) + 1
 
     filter_bar = ""
@@ -308,12 +309,14 @@ def _render_etfs_table(etfs: list[dict[str, Any]], *, compact: bool) -> str:
         rows.append(
             f'<tr data-causal-row="etf" data-causal-cat="{bk}" data-causal-q="{_esc(search_txt)}">'
             f'<td><strong>{_esc(e.get("name"))}</strong> <span class="code-tag">{_esc(e.get("code"))}</span>'
-            f'<div class="sec-sub">{_esc(e.get("channel"))} · {_esc(e.get("val_method_zh"))}</div></td>'
+            f'<div class="sec-sub">{_esc(e.get("channel"))} · {_esc(e.get("val_method_zh"))}</div>'
+            f'<a href="asset-news.html?asset_id=fund%3Aa-share%3A{_esc(code)}#asset-news-index">核对份额资料</a></td>'
             f'<td class="num-cell {_val_cls(e.get("base_mispricing_pct"))}">{_fmt_signed(e.get("base_mispricing_pct"))}</td>'
             f'<td class="num-cell {_val_cls(e.get("liquidity_val_adj_pct"))}">{_fmt_signed(e.get("liquidity_val_adj_pct"))}</td>'
             f'<td class="num-cell {_val_cls(e.get("news_spillover_val_adj_pct"))}">{_fmt_signed(e.get("news_spillover_val_adj_pct"))}</td>'
             f'<td class="num-cell {"val-neg" if hc >= 1.0 else ""}">{_esc(hc_txt)}</td>'
-            f'<td class="num-cell {_val_cls(e.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(e.get("adjusted_mispricing_pct"))}</strong><div>{_status_chip(e.get("action_status_zh"))}</div></td>'
+            f'<td class="num-cell"><strong>{_fmt_signed(e.get("adjusted_mispricing_pct"))}</strong>'
+            f'<div class="sec-sub">{"黄金红灯 · 新仓0%" if e.get("gold_locked") else "权益模型情景"}</div></td>'
             f'<td class="num-cell">{_esc(c5_txt)}</td>'
             "</tr>"
         )
@@ -327,8 +330,8 @@ def _render_etfs_table(etfs: list[dict[str, Any]], *, compact: bool) -> str:
         '<th class="num-cell">流动性</th>'
         '<th class="num-cell">新闻/外溢</th>'
         '<th class="num-cell">溢价扣减</th>'
-        '<th class="num-cell">实盘修正状态</th>'
-        '<th class="num-cell">5日修正80%区间</th>'
+        '<th class="num-cell">权益模型估值情景</th>'
+        '<th class="num-cell">5日模型情景（80%）</th>'
         "</tr></thead>"
         f'<tbody>{"".join(rows)}{empty_row}</tbody></table></div>'
     )

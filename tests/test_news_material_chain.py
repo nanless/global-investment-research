@@ -166,6 +166,43 @@ class NewsMaterialChainTest(unittest.TestCase):
         self.assertEqual(events.scheduled_events({**empty, "event_records": [record]}, CUTOFF, material_reader=self.read),
                          [schedule])
 
+    def test_original_context_distinguishes_cancellation_and_denial_from_reports_of_them(self):
+        title = "Weekly Unemployment Claims Publication Schedule"
+        original, _ = self.item(title=title, fact="The regular weekly publication is scheduled.")
+        schedule = {"event_id": original["event_id"], "date_cst": "2026-12-05", "announced_at": original["published_at"]}
+        calendar = {"edition_id": EDITION, "as_of_cst": CUTOFF, "events": [schedule]}
+        patch_state_dbs._append_event_records(calendar, [original], material_reader=self.read)
+        cancelled = f"The {title} is cancelled"
+        for state, quote, context, accepted in (
+            ("cancelled", cancelled + ".", cancelled + ".", True),
+            ("cancelled", f"The {title} is not cancelled and will proceed as planned.",
+             f"The {title} is not cancelled and will proceed as planned.", False),
+            ("cancelled", cancelled, f"Rumor: {cancelled}. The original schedule remains in effect.", False),
+            ("cancelled", f"《{title}》并未取消，仍按原计划进行。", f"《{title}》并未取消，仍按原计划进行。", False),
+            ("cancelled", f"The agency rejected a request to cancel the {title}.",
+             f"The agency rejected a request to cancel the {title}.", False),
+            ("cancelled", f"代理人请求取消《{title}》。", f"代理人请求取消《{title}》。", False),
+            ("denied", f"The assertion about the {title} is false.", f"The assertion about the {title} is false.", True),
+            ("denied", f"We did not deny the {title}.", f"We did not deny the {title}.", False),
+        ):
+            with self.subTest(state=state, quote=quote):
+                update, _ = self.item(title="An update from the issuing department", fact=context, state=state,
+                                      revision=2, published="2026-12-04T06:30:00+08:00",
+                                      received="2026-12-04T06:30:10+08:00", verified="2026-12-04T06:30:12+08:00",
+                                      url="https://www.bls.gov/news.release/calendar-update.htm",
+                                      amends={"revision": 1, "reference": title, "quote": quote})
+                working = {**calendar, "event_records": [original]}
+                known = update["material"]["verified_at"]
+                if accepted:
+                    self.assertEqual(patch_state_dbs._append_event_records(working, [update], material_reader=self.read), 1)
+                    before = (events.cutoff_time(known) - timedelta(microseconds=1)).isoformat()
+                    self.assertEqual(events.scheduled_events(working, before, material_reader=self.read), [schedule])
+                    self.assertEqual(events.scheduled_events(working, known, material_reader=self.read), [])
+                else:
+                    with self.assertRaises(ValueError):
+                        patch_state_dbs._append_event_records(working, [update], material_reader=self.read)
+                    self.assertEqual(events.scheduled_events(working, known, material_reader=self.read), [schedule])
+
     def test_actual_and_forecast_require_unique_amount_unit_and_period_from_separate_sources(self):
         row, _ = self.item(actual={"value": 2.8, "period": "2026-12", "unit": "pct"},
                            expectation={"value": 3.1, "period": "2026-12", "unit": "pct", "source_url": FORECAST,
@@ -183,6 +220,81 @@ class NewsMaterialChainTest(unittest.TestCase):
                 row["actual"] = {**original, **altered}
                 row["material"]["binding_sha256"] = news_materials.binding_sha256(row, row["material"])
                 self.assertEqual(self.direction(calendar, CUTOFF), [])
+
+    def test_typed_core_cpi_separates_measure_and_official_release(self):
+        release = "https://www.bls.gov/news.release/archives/cpi_11102026.htm"
+        cpi = "Core CPI rose 0.3 percent month over month in October 2026."
+        estimate = "Economists forecast core CPI would rise 0.2 percent month over month in October 2026."
+        basis = {"unit": "pct", "period": "2026-10", "basis": "mom_sa"}
+        actual = {**basis, "value": 0.3}
+        expected = {**basis, "value": 0.2, "source_url": FORECAST, "available_at": "2026-12-04T05:10:00+08:00"}
+        forecast, _ = self.document("Inflation forecast", estimate, FORECAST, "2026-12-04T05:00:00+08:00")
+        row, _ = self.item(url=release, fact=cpi, indicator="us_core_cpi", actual=actual, expectation=expected)
+        archived_pdf = {**row, "actual": {**actual, "source_url": release.replace(".htm", ".pdf")}}
+        self.assertTrue(news_materials.measurement_identity_valid(archived_pdf))
+        row["material"]["documents"].append({"role": "expectation", **forecast})
+        row["material"]["binding_sha256"] = news_materials.binding_sha256(row, row["material"])
+        calendar = {"edition_id": EDITION, "as_of_cst": CUTOFF}
+        patch_state_dbs._append_event_records(calendar, [row], material_reader=self.read)
+        [visible] = self.direction(calendar, CUTOFF)
+        self.assertAlmostEqual(visible["surprise"], 0.1)
+
+        dol = "https://www.dol.gov/ui/data.pdf"
+        dol_quote = "The advance seasonally adjusted insured unemployment rate was 1.1 percent for the week ending November 21."
+        found, _ = self.document("Unemployment Insurance Weekly Claims", dol_quote, dol, row["received_at"])
+        probe = {**row, "actual": {**actual, "value": 1.1, "source_url": dol, "received_at": row["received_at"]}}
+        probe["material"] = {**row["material"], "documents": [*row["material"]["documents"], {"role": "actual", **found}]}
+        probe["material"]["binding_sha256"] = news_materials.binding_sha256(probe, probe["material"])
+        self.assertIsNone(events.observed_surprise(probe))
+        with self.assertRaises(ValueError):
+            patch_state_dbs._append_event_records({"edition_id": EDITION, "as_of_cst": CUTOFF}, [probe], material_reader=self.read)
+        self.assertIsNone(events.policy_news({"event_records": [probe]}, CUTOFF, material_reader=self.read)[0]["surprise"])
+
+        for bad_estimate, bad_basis in (
+            ("Economists forecast headline CPI would rise 0.2 percent month over month in October 2026.", "mom_sa"),
+            ("Economists forecast core CPI would rise 0.2 percent year over year in October 2026.", "yoy"),
+            ("Core CPI was 0.2 percent month over month in October 2026.", "mom_sa"),
+            ("Economists did not forecast core CPI would rise 0.2 percent month over month in October 2026.", "mom_sa"),
+            ("Economists forecast core CPI would rise 0.2 percent month over month in September 2026, while "
+             "October 2026 data were unavailable.", "mom_sa"),
+        ):
+            with self.subTest(bad_estimate=bad_estimate):
+                forecast, _ = self.document("Other metric", bad_estimate, FORECAST, "2026-12-04T05:00:00+08:00")
+                bad = {**row, "expectation": {**expected, "basis": bad_basis}}
+                bad["material"] = {**row["material"], "documents": [row["material"]["documents"][0],
+                                                                            {"role": "expectation", **forecast}]}
+                bad["material"]["binding_sha256"] = news_materials.binding_sha256(bad, bad["material"])
+                self.assertNotIn("expectation", news_materials.checked_material_roles(bad, self.read))
+                with self.assertRaises(ValueError):
+                    patch_state_dbs._append_event_records({"edition_id": EDITION, "as_of_cst": CUTOFF}, [bad],
+                                                          material_reader=self.read)
+
+        for wrong_actual in (
+            "Core CPI declined 0.3 percent month over month in October 2026.",
+            "Core CPI eased 0.3 percent month over month in October 2026.",
+            "Core CPI posted a 0.3 percent decline month over month in October 2026.",
+            "Core CPI was unchanged; the gasoline index rose 0.3 percent month over month in October 2026.",
+            "Unadjusted core CPI rose 0.3 percent month over month in October 2026.",
+            "Core CPI did not rise 0.3 percent month over month in October 2026.",
+        ):
+            with self.subTest(wrong_actual=wrong_actual):
+                bad, _ = self.item(url=release, fact=wrong_actual, indicator="us_core_cpi", actual=actual, expectation=expected)
+                bad["material"]["documents"].append(row["material"]["documents"][1])
+                bad["material"]["binding_sha256"] = news_materials.binding_sha256(bad, bad["material"])
+                self.assertNotIn("primary", news_materials.checked_material_roles(bad, self.read))
+
+        cropped, _ = self.item(url=release, fact="Unadjusted " + cpi, indicator="us_core_cpi", actual=actual, expectation=expected)
+        cropped["material"]["documents"][0]["quote"] = cpi
+        cropped["material"]["documents"].append(row["material"]["documents"][1])
+        cropped["material"]["binding_sha256"] = news_materials.binding_sha256(cropped, cropped["material"])
+        self.assertNotIn("primary", news_materials.checked_material_roles(cropped, self.read))
+
+        forecast, _ = self.document("Other metric", "Economists did not forecast core CPI would rise 0.2 percent "
+                                    "month over month in October 2026.", FORECAST, "2026-12-04T05:00:00+08:00")
+        forecast["quote"] = estimate.removeprefix("Economists ")
+        row["material"]["documents"][1] = {"role": "expectation", **forecast}
+        row["material"]["binding_sha256"] = news_materials.binding_sha256(row, row["material"])
+        self.assertNotIn("expectation", news_materials.checked_material_roles(row, self.read))
 
     def test_independent_source_review_must_register_each_direction_as_an_inference(self):
         mechanism = "短端预期走高会增加固定息资产的折现压力。"

@@ -25,9 +25,11 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 LEGACY_VERSIONS = freeze.FOLDER / "fixed_income_model_versions"
 CSI_VERSIONS = freeze.FOLDER / "fixed_income_model_versions_csindex_v1"
-VERSIONS = freeze.FOLDER / "fixed_income_model_versions_shard_receipts_v2"
+SHARD_VERSIONS = freeze.FOLDER / "fixed_income_model_versions_shard_receipts_v2"
+VERSIONS = freeze.FOLDER / "fixed_income_model_versions_treasury_receipts_v3"
 LEGACY_MODEL_COMMIT = "f628c622d19aee9062d325c0412195262e0136e7"
 CSI_MODEL_COMMIT = "6affbc735b7787978fe64abc6b4ae06f20513ea0"
+SHARD_MODEL_COMMIT = "a5e8df432b33e6420b53620f89e71558bbbb5ac5"
 MARKET = "固收与现金"
 GOLD_CALENDAR = Path("gold/market_calendar.json")
 ALLOWED_GOLD = {archive.GOLD, GOLD_CALENDAR}
@@ -92,7 +94,10 @@ def capture(root, archive_root):
 
 def replay(archive_root, known_at):
     end = freeze.instant(known_at).astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    for folder, legacy_commit in ((VERSIONS, None), (CSI_VERSIONS, CSI_MODEL_COMMIT), (LEGACY_VERSIONS, LEGACY_MODEL_COMMIT)):
+    for folder, legacy_commit in (
+        (VERSIONS, None), (SHARD_VERSIONS, SHARD_MODEL_COMMIT),
+        (CSI_VERSIONS, CSI_MODEL_COMMIT), (LEGACY_VERSIONS, LEGACY_MODEL_COMMIT),
+    ):
         if any(p.name.split("-", 1)[0] <= end for p in (archive_root / folder).glob("*.json")):
             if legacy_commit:
                 raise ValueError(f"该历史截点使用旧版固收模型，请用提交 {legacy_commit} 的回放入口")

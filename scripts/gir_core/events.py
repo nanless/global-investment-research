@@ -7,7 +7,7 @@ import unicodedata
 from datetime import date, datetime, time, timedelta
 from itertools import chain
 from math import isfinite
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit, urlunsplit
 from zoneinfo import ZoneInfo
 
 from . import news_materials
@@ -196,6 +196,8 @@ def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=
                 and record_available_at(record).date().isoformat() >= news_materials.FIRST_EDITION[:10]):
             roles = news_materials.checked_material_roles(record, read)
             result["material_status"] = "verified" if "primary" in roles else "unverified"
+            if result.get("surprise") is not None and not _surprise_material_verified(record, roles):
+                result["surprise"] = None
             if "primary" not in roles and status in INACTIVE_STATES | {"delayed"}:
                 result["reported_status"] = status
                 result["status"] = status = "proposed"
@@ -211,9 +213,7 @@ def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=
             roles = news_materials.checked_material_roles(record, read)
             if "primary" not in roles:
                 continue
-            actual = record.get("actual")
-            actual_url = actual.get("source_url", record["source_url"]) if isinstance(actual, dict) else None
-            if "expectation" not in roles or ("actual" not in roles and actual_url != record["source_url"]):
+            if result.get("surprise") is not None and not _surprise_material_verified(record, roles):
                 result["surprise"] = None
         elif date.fromisoformat(result["date_cst"]) < oldest and not (
             purpose == "context" and isinstance(effect := result.get("effect"), dict)
@@ -222,6 +222,11 @@ def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=
             continue
         output.append(result)
     return output
+
+
+def _surprise_material_verified(record, roles):
+    actual_source = record["actual"].get("source_url", record["source_url"])
+    return {"primary", "expectation"} <= roles and ("actual" in roles or actual_source == record["source_url"])
 
 
 def record_available_at(item):
@@ -301,10 +306,31 @@ def source_document_url(url: object) -> str:
     """Identify the same direct HTTPS document across common tracking variants."""
     if not is_policy_event_source(url):
         return ""
+    if release := rbi_release_id(url):
+        return f"https://rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid={release}"
     parsed = urlsplit(url)
     query = sorted((key, value) for key, value in parse_qsl(parsed.query, keep_blank_values=True)
                    if key.lower() not in {"fbclid", "gclid", "ref", "source"} and not key.lower().startswith("utm_"))
     return urlunsplit(("https", parsed.hostname.removeprefix("www."), parsed.path.rstrip("/"), urlencode(query), ""))
+
+
+def rbi_release_id(url: object) -> str:
+    """Identify a direct Reserve Bank of India public release, apart from its listings."""
+    if not is_policy_event_source(url):
+        return ""
+    parts = urlsplit(url)
+    if parts.hostname not in {"rbi.org.in", "www.rbi.org.in"}:
+        return ""
+    path = parts.path.lower()
+    if path not in {"/scripts/bs_pressreleasedisplay.aspx", "/scripts/fs_pressrelease.aspx"}:
+        return ""
+    query = parse_qs(parts.query, keep_blank_values=True)
+    release = query.pop("prid", [])
+    function = query.pop("fn", []) if path.endswith("/fs_pressrelease.aspx") else []
+    if (query or len(release) != 1 or not re.fullmatch(r"[1-9]\d{3,7}", release[0])
+            or (function and (len(function) != 1 or not re.fullmatch(r"\d{1,5}", function[0])))):
+        return ""
+    return release[0]
 
 
 def event_source_valid(url: object, kind: str, issuer_id: str | None = None) -> bool:
@@ -312,6 +338,10 @@ def event_source_valid(url: object, kind: str, issuer_id: str | None = None) -> 
     if not is_policy_event_source(url):
         return False
     if kind == "authority":
+        parts = urlsplit(url)
+        if rbi_release_id(url) or (parts.hostname == "rbidocs.rbi.org.in" and not parts.query
+                                   and re.fullmatch(r"/rdocs/PressRelease/PDFs/PR[A-Z0-9]+\.PDF", parts.path, re.I)):
+            return True
         return _matches_domain(url, _AUTHORITY_DOMAINS)
     if kind == "exchange":
         return _matches_domain(url, _EXCHANGE_DOMAINS)
@@ -425,6 +455,8 @@ def observed_surprise(item: dict) -> float | None:
     if not isinstance(observation, dict) or not isinstance(expectation, dict):
         return None
     try:
+        if news_materials.is_modern_event(item) and not news_materials.measurement_identity_valid(item):
+            return None
         forecast_source = source_document_url(expectation.get("source_url"))
         if not forecast_source:
             return None

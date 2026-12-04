@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime, time, timedelta
 from math import isfinite
+import posixpath
 import re
+from urllib.parse import parse_qsl, urlsplit
 from zoneinfo import ZoneInfo
 
 if __package__:
@@ -38,6 +40,11 @@ MOVE_THRESHOLDS = {"equity_index": 2.0, "sector": 3.0, "gold": 2.0, "commodity":
 ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 MANUAL_MOVE_ID = re.compile(r"manual:[a-zA-Z0-9_.:-]{1,64}")
 SESSIONS = ("pre_market", "after_hours", "midday", "overnight", "close", "settlement", "intraday")
+DOCUMENT_QUERY_KEYS = {
+    ("rbi.org.in", "/scripts/bs_pressreleasedisplay.aspx"): {"prid"},
+    ("rbi.org.in", "/scripts/fs_pressrelease.aspx"): {"prid"},
+    ("stat.go.jp", "/data/cpi/sokuhou/tsuki/index-z.html"): {"year", "month"},
+}
 
 
 def _first_regular_trade(moment, venue, overrides):
@@ -127,6 +134,13 @@ def _clock(value):
     return stamp if stamp.utcoffset() is not None else None
 
 
+def _observed_clock(value):
+    if not isinstance(value, str):
+        return None
+    day = ISO_DAY.search(value)
+    return _clock(value) or (quote_timestamp(value, day[0]) if day else None)
+
+
 def _number(value):
     return type(value) in (float, int) and isfinite(value)
 
@@ -137,6 +151,19 @@ def _text(value):
 
 def _url(value):
     return is_https_source(value, published_source=True, direct=True)
+
+
+def _coverage_source(url):
+    parsed = urlsplit(url)
+    host = parsed.hostname.removeprefix("www.")
+    def unreserved(match):
+        value = chr(int(match[0][1:], 16))
+        return value if re.fullmatch(r"[A-Za-z0-9._~-]", value) else match[0].upper()
+    decoded = re.sub(r"%[0-9a-fA-F]{2}", unreserved, parsed.path)
+    page = posixpath.normpath("/" + decoded.lstrip("/")).rstrip("/")
+    meaningful = DOCUMENT_QUERY_KEYS.get((host, page.lower()), ())
+    native = sorted((key.lower(), value) for key, value in parse_qsl(parsed.query) if key.lower() in meaningful)
+    return host, page, tuple(native)
 
 
 def _session(row, default):
@@ -264,7 +291,15 @@ def validate(review, candidate, claims, has_backfill):
     topics = review["topics"]
     if not isinstance(topics, list) or len(topics) != len(NEWS_TOPICS):
         raise ValueError("发前新闻回执须覆盖全部新闻主题")
+    source_clocks = {}
+    for brief in candidate.get("published_policy_briefs", ()):
+        timing = brief.get("timing") or {}
+        bound = _clock(timing.get("project_known_at"))
+        if bound:
+            for url in brief.get("source_urls", ()):
+                source_clocks.setdefault(_coverage_source(url), set()).add(bound)
     covered = set()
+    unchanged_checks = set()
     for row in topics:
         topic = row.get("topic") if isinstance(row, dict) else None
         if not isinstance(topic, str) or topic not in NEWS_TOPICS or topic in covered:
@@ -282,10 +317,17 @@ def validate(review, candidate, claims, has_backfill):
             known = _clock(row.get("known_at"))
             if not proof or proof[2] not in opened or known is None or not start <= known <= cutoff:
                 raise ValueError(f"新闻主题 {topic} 须有截点前已知、已打开原件的审定事实")
+            indexed_clocks = source_clocks.get(_coverage_source(proof[2]))
+            if indexed_clocks and indexed_clocks != {known}:
+                raise ValueError(f"新闻主题 {topic} 的已知时点与候选绑定的实际收件不符")
             fields |= {"proof", "known_at"}
         elif status == "no_change":
             if not opened:
                 raise ValueError(f"新闻主题 {topic} 原始来源均失败时不得填无新增")
+            identities = {_coverage_source(url) for url in opened}
+            if not identities - unchanged_checks:
+                raise ValueError(f"新闻主题 {topic} 须有本主题的独立检索范围和核对结果")
+            unchanged_checks.update(identities)
         elif status == "pending":
             if not has_backfill(row.get("backfill")):
                 raise ValueError(f"新闻主题 {topic} 暂缺须绑定本班公开说明及未来复查")
@@ -323,16 +365,22 @@ def validate(review, candidate, claims, has_backfill):
             raise ValueError(f"异动 {key} 必须核对候选行情及可用的比较出处")
         primary = _checks(row.get("primary"))
         counter = _checks(row.get("counter"))
-        primary_urls = {source["url"] for source in row["primary"]}
-        counter_urls = {source["url"] for source in row["counter"]}
+        primary_urls = {_coverage_source(source["url"]) for source in row["primary"]}
+        counter_urls = {_coverage_source(source["url"]) for source in row["counter"]}
         if not (counter_urls - primary_urls) or not _text(row.get("assessment")):
             raise ValueError(f"异动 {key} 需要单独反证核查和有内容的归因说明")
         if row.get("attribution") == "supported":
             proof = _claim(row.get("proof"), claims, {"inference"})
             known = _clock(row.get("known_at"))
-            if (not price_opened or not (counter - primary_urls) or not proof or proof[2] not in primary - prices
-                    or known is None or known > cutoff):
-                raise ValueError(f"异动 {key} 有条件归因须有截点前原件、已核反证及候选推论")
+            observed = _observed_clock(row.get("observation"))
+            if (not price_opened or not ({_coverage_source(url) for url in counter} - primary_urls)
+                    or not proof or proof[2] not in primary
+                    or _coverage_source(proof[2]) in {_coverage_source(url) for url in prices}
+                    or known is None or observed is None or known > min(observed, cutoff)):
+                raise ValueError(f"异动 {key} 有条件归因须有截点前原件，且不晚于报价观察。同时须有已核反证及候选推论")
+            indexed_clocks = source_clocks.get(_coverage_source(proof[2]))
+            if indexed_clocks != {known}:
+                raise ValueError(f"异动 {key} 的已知时点与候选绑定的实际收件不符")
             fields |= {"proof", "known_at"}
         elif row.get("attribution") == "uncertain":
             if not price_opened or not (primary or counter):

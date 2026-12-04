@@ -29,7 +29,13 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run zero-dependency pipeline & workflow tests
+      - name: Install the PDF evidence decoder
+        shell: bash
+        run: |
+          printf '%s\n' 'PyMuPDF==1.27.2.3 --hash=sha256:857842b4888827bd6155a1131341b2822a7ebe9a8c15a975fd7d490d7a64a30c' > "$RUNNER_TEMP/gir-evidence-requirements.txt"
+          python3 -m pip install --require-hashes --only-binary=:all: -r "$RUNNER_TEMP/gir-evidence-requirements.txt"
+
+      - name: Run pipeline & workflow tests
         shell: bash
         run: |
           python3 -m unittest discover -s tests -v 2>&1 | tee "$RUNNER_TEMP/gir-unittest.log"

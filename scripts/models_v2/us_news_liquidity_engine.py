@@ -21,7 +21,7 @@ strictly causal 5-Ring US Factor Graph impulses (zero third-party dependencies):
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 import gzip
 import json
 import math
@@ -31,10 +31,14 @@ from typing import Any
 
 if __package__ and "." in __package__:
     from ..gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
+    from ..gir_core.json_io import sha256_json
+    from ..gir_core.observations import _timestamp
     from ..providers import cboe
     from ..providers.us_fundamentals import classify_sec_form
 else:  # pragma: no cover - script-dir top-level import
     from gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
+    from gir_core.json_io import sha256_json
+    from gir_core.observations import _timestamp
     from providers import cboe
     from providers.us_fundamentals import classify_sec_form
 if "." in __package__:
@@ -295,11 +299,40 @@ def compute_us_vol_surface_state(
     }
 
 
+BEA_EVIDENCE_PATH = Path("equity/state/us_bea_release_evidence.json")
+# Canonical digest of the reviewed facts transcribed from the two authenticated
+# BEA responses identified by their independent byte digests in the packet.
+_BEA_REVIEWED_SHA256 = "d54b6e2e5634ef37875dd114c381d470534444871209ff09b6c449fc11d6cca1"
+
+
+def _reviewed_bea_values(evidence, cutoff):
+    stop = _timestamp(cutoff)
+    if stop is None or not isinstance(evidence, dict):
+        return {}
+    try:
+        if sha256_json(evidence, newline=False) != _BEA_REVIEWED_SHA256:
+            return {}
+    except (TypeError, ValueError):
+        return {}
+    values = {}
+    for record in evidence["records"]:
+        age_limit = 140 if "us_q3_gdp_2nd_pct" in record["values"] else 75
+        if (
+            _timestamp(record["published_at"]) <= _timestamp(record["received_at"]) <= stop
+            and stop.date() - date.fromisoformat(record["observation_date"]) <= timedelta(days=age_limit)
+        ):
+            values.update(record["values"])
+    return values
+
+
 def extract_us_quant_signals(
     market_state: dict[str, Any],
     gold_snapshot: dict[str, Any],
     core_klines: dict[str, Any],
     as_of_date: date,
+    *,
+    legacy_valuation_inputs: bool = False,
+    bea_evidence: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
     """Deterministically extract quantitative US rates, liquidity, credit, vol & spillover shocks."""
     shocks: list[dict[str, Any]] = []
@@ -567,11 +600,12 @@ def extract_us_quant_signals(
         )
 
     # 9. Ring 3: Macro Growth & Labor (Q3 GDP + Initial Claims)
-    gdp_q3 = _safe_float(gold_snapshot.get("us_q3_gdp_2nd_pct"))
     cutoff = market_state.get("as_of_cst")
-    claims_k = None
-    if gold_snapshot_time(gold_snapshot, edition=market_state.get("edition_id"), cutoff=cutoff) is not None:
-        claims_k = dated_macro_anchors(gold_snapshot, cutoff).get("us_initial_claims_k", {}).get("value")
+    snapshot_at = gold_snapshot_time(gold_snapshot, edition=market_state.get("edition_id"), cutoff=cutoff)
+    macro_anchors = dated_macro_anchors(gold_snapshot, cutoff) if snapshot_at is not None else {}
+    claims_k = macro_anchors.get("us_initial_claims_k", {}).get("value")
+    bea_values = gold_snapshot if legacy_valuation_inputs else _reviewed_bea_values(bea_evidence, cutoff)
+    gdp_q3 = _safe_float(bea_values.get("us_q3_gdp_2nd_pct"))
     growth_i = 0.0
     g_notes: list[str] = []
     if gdp_q3 is not None:
@@ -584,14 +618,14 @@ def extract_us_quant_signals(
         "US_MACRO_GROWTH_LABOR",
         max(-0.85, min(0.85, growth_i * 0.70)),
         "quant:us_growth_labor",
-        "美国实体增长与就业数据维持韧性",
+        "美国实体增长与就业数据维持韧性" if legacy_valuation_inputs else "美国实体增长与就业",
         "，".join(g_notes),
         "us_growth",
     )
 
     # 10. Ring 3: Inflation Stickiness (Oct Core PCE YoY / MoM + T10YIE)
-    core_pce_yoy = _safe_float(gold_snapshot.get("us_core_pce_oct_yoy_pct"))
-    core_pce_mom = _safe_float(gold_snapshot.get("us_core_pce_oct_mom_pct"))
+    core_pce_yoy = _safe_float(bea_values.get("us_core_pce_oct_yoy_pct"))
+    core_pce_mom = _safe_float(bea_values.get("us_core_pce_oct_mom_pct"))
     inf_i = 0.0
     inf_notes: list[str] = []
     if core_pce_yoy is not None:
@@ -607,7 +641,8 @@ def extract_us_quant_signals(
         "US_INFLATION_STICKINESS",
         max(-0.55, min(0.75, inf_i)),
         "quant:us_core_pce",
-        f"美国核心PCE粘性偏高（同比 +{core_pce_yoy or 0.0:.1f}%）",
+        (f"美国核心PCE粘性偏高（同比 +{core_pce_yoy or 0.0:.1f}%）" if legacy_valuation_inputs
+         else f"美国核心PCE同比 {core_pce_yoy:+.1f}%" if core_pce_yoy is not None else "美国通胀预期观察"),
         "，".join(inf_notes),
         "us_inflation",
     )
@@ -1246,6 +1281,7 @@ def build_us_active_causal_state(
     extra_news: list[dict[str, Any]] | None = None,
     as_of_override: str | None = None,
     _legacy_direction_replay: bool = False,
+    _legacy_valuation_inputs: bool = False,
 ) -> dict[str, Any]:
     """Assemble the complete, deduplicated, strictly causal 5-Ring US shock state."""
     repo = root.resolve()
@@ -1270,8 +1306,15 @@ def build_us_active_causal_state(
     inv_payload = {"rows": list(load_enriched_etf_inventory(repo, cutoff=as_of_str).values())}
 
     # 1. Quantitative US rates, liquidity, credit, vol surface & global spillovers
+    bea_evidence = None
+    if not _legacy_valuation_inputs:
+        try:
+            bea_evidence = json.loads((repo / BEA_EVIDENCE_PATH).read_bytes())
+        except (OSError, ValueError):
+            pass
     quant_shocks, quant_metrics, vol_surface = extract_us_quant_signals(
-        market_state, gold_snapshot, core_klines, as_of_date
+        market_state, gold_snapshot, core_klines, as_of_date, legacy_valuation_inputs=_legacy_valuation_inputs,
+        bea_evidence=bea_evidence,
     )
     quant_buckets = {(s["node_id"], s["dedup_bucket"]) for s in quant_shocks}
 

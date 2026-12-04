@@ -35,7 +35,7 @@ from urllib.parse import parse_qs, urlsplit
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
-from . import fred
+from . import eia_weekly_inventory, fred
 from .http import fetch_bytes
 
 if __package__ and "." in __package__:
@@ -1072,6 +1072,44 @@ def archived_real_yield_points(indicator, *, max_date=None):
     return real_yield_map
 
 
+def select_commodity_archive(folder, cutoff, *, pointer, reader):
+    """Read the eligible snapshot through the caller's closure-aware object reader."""
+    digest = str(pointer["sha256"])
+    if cutoff is None or available_by(cutoff, received_at=pointer.get("captured_at")):
+        payload = reader(digest)
+        if pointer.get("captured_at") != payload.get("captured_at"):
+            raise ValueError("商品归档指针与收件时间不符")
+        return digest, payload
+    candidates = []
+    for path in sorted(folder.glob("*.json")):
+        if path.stem == digest or not re.fullmatch(r"[a-f0-9]{64}", path.stem):
+            continue
+        candidate = reader(path.stem)
+        captured = candidate.get("captured_at")
+        if available_by(cutoff, received_at=captured):
+            candidates.append((datetime.fromisoformat(captured), path.stem, candidate))
+    if not candidates:
+        raise ValueError("该刊截点缺少商品归档")
+    _, digest, payload = max(candidates)
+    return digest, payload
+
+
+def _inventory_history(record, series, unit, max_date):
+    """The dated weekly release is never an inventory history."""
+    if "release_source_bytes_b64" in record or record.get("unit") != unit:
+        return None
+    url = record.get("url")
+    if not isinstance(url, str):
+        return None
+    try:
+        source = urlsplit(url)
+    except ValueError:
+        return None
+    if (source.scheme, source.netloc, source.path) != ("https", "api.eia.gov", f"/v2/seriesid/{series}"):
+        return None
+    return compute_seasonal_inventory_analytics(record.get("points") or [], max_date=max_date)
+
+
 def load_commodity_archive(
     repo_root: Path,
     *,
@@ -1091,23 +1129,9 @@ def load_commodity_archive(
         if not latest_path.is_file():
             raise FileNotFoundError(f"Missing {latest_path}")
         ptr = json.loads(latest_path.read_text(encoding="utf-8"))
-        sha = str(ptr["sha256"])
-        if cutoff is None or available_by(cutoff, received_at=ptr.get("captured_at")):
-            payload = _read_cas_payload(nec_dir, sha)
-            if ptr.get("captured_at") != payload.get("captured_at"):
-                raise ValueError("商品归档指针与收件时间不符")
-        else:
-            candidates = []
-            for path in sorted(nec_dir.glob("*.json")):
-                if path.stem == sha or not re.fullmatch(r"[a-f0-9]{64}", path.stem):
-                    continue
-                candidate = _read_cas_payload(nec_dir, path.stem)
-                captured = candidate.get("captured_at")
-                if available_by(cutoff, received_at=captured):
-                    candidates.append((datetime.fromisoformat(captured), path.stem, candidate))
-            if not candidates:
-                raise ValueError("该刊截点缺少商品归档")
-            _, sha, payload = max(candidates)
+        sha, payload = select_commodity_archive(
+            nec_dir, cutoff, pointer=ptr, reader=lambda digest: _read_cas_payload(nec_dir, digest),
+        )
         institutions = _load_latest_subdir_json(
             nec_dir / "institutions", preferred_snapshot_sha=sha, cutoff=cutoff,
         )
@@ -1132,12 +1156,16 @@ def load_commodity_archive(
     cot_analytics = compute_cot_analytics(indicators, max_date=max_date)
 
     gas_inv_ind = ind_by_id.get("gas_inventory") or {}
-    gas_inv = compute_seasonal_inventory_analytics(gas_inv_ind.get("points") or [], max_date=max_date)
+    gas_inv = _inventory_history(gas_inv_ind, "NG.NW2_EPG0_SWO_R48_BCF.W", "十亿立方英尺", max_date)
 
     oil_inv_ind = ind_by_id.get("oil_inventory") or {}
-    oil_inv_pts = oil_inv_ind.get("points") or []
-    oil_inv = compute_seasonal_inventory_analytics(oil_inv_pts, max_date=max_date) if oil_inv_pts else None
+    oil_inv = _inventory_history(oil_inv_ind, "PET.WCESTUS1.W", "千桶", max_date)
     oil_inv_issue = oil_inv_ind.get("issue")
+    weekly_releases = {}
+    for identifier, indicator in (("oil_inventory", oil_inv_ind), ("gas_inventory", gas_inv_ind)):
+        release = eia_weekly_inventory.indicator_source(indicator, cutoff=cutoff)
+        if release is not None and (max_date is None or release["observation_date"] <= max_date):
+            weekly_releases[identifier] = release
 
     real_yield_map = archived_real_yield_points(ind_by_id.get("real_yield") or {}, max_date=max_date)
     # Fallback 1: non_equity_rates verified US Treasury 10Y TIPS curve (daily CSV archive)
@@ -1232,6 +1260,7 @@ def load_commodity_archive(
         "gas_inventory": gas_inv,
         "oil_inventory": oil_inv,
         "oil_inventory_issue": oil_inv_issue,
+        "weekly_inventory_releases": weekly_releases,
         "real_yield_series": real_yield_pts,
         "worldbank": worldbank_series,
         "safe_reserves": safe_reserves,

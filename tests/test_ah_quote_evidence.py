@@ -1,3 +1,4 @@
+from base64 import b64encode
 from datetime import date, datetime
 from hashlib import sha256
 import json
@@ -34,6 +35,43 @@ def packet(raw, received_at=AFTER_CLOSE, day=DAY):
 
 
 class AHPairOfficialReceiptsTests(unittest.TestCase):
+    def test_mainland_valuation_uses_the_timed_close_and_rejects_untimed_exchange_rewrite(self):
+        raw = raw_source(P1, P2)
+        fields = ["0"] * 31
+        fields[2], fields[3], fields[30] = "601088", "39.33", "20261202150000"
+        line = f'v_sh601088="{"~".join(fields)}";'
+        fingerprint = sha256(line.encode()).hexdigest()
+        proof = {"quote_line": line, "received_at": AFTER_CLOSE, "response_sha256": fingerprint,
+                 "request_url": "https://qt.gtimg.cn/q=sh601088", "line_sha256": fingerprint}
+        stock = {"market": "a-share", "code": "601088", "close_receipt": proof}
+        snapshot = {"captured_at": AFTER_CLOSE, "goals": {"a-share": DAY}, "securities": [stock],
+                    "ah_hk_closes": packet(raw),
+                    "tencent_cash_responses_b64": {fingerprint: b64encode(line.encode()).decode("ascii")}}
+        source = ("https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C"
+                  "&SEC_CODE=601088&TX_DATE=20261202")
+        row = {"name": "中国神华", "a": "601088", "h": "01088.HK", "exchange_closes": {
+            "a": {"code": "601088", "currency": "CNY", "date": DAY, "close": 888, "source_url": source}}}
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            with patch.object(build_site, "REPO_ROOT", root), patch.object(
+                equity_valuation_check, "read_snapshot", return_value=snapshot,
+            ), patch.object(equity_valuation_check, "select_snapshot", return_value=(None, snapshot)):
+                def market_row():
+                    return build_site._build_ah_matrix_payload([row], [], fx_date=DAY, as_of_date=DAY,
+                        as_of_cst=STATE_CUTOFF, hkd_cny_mid=0.85, edition_id="2026-12-02_1800")[0]
+
+                observed = market_row()
+                self.assertEqual(observed["a_price"], "39.33 元")
+                self.assertEqual(observed["a_quote_received_at"], AFTER_CLOSE)
+                self.assertIsNotNone(observed["ah_premium_pct"])
+                proof["quote_line"] = line.replace("39.33", "888")
+                proof["line_sha256"] = sha256(proof["quote_line"].encode()).hexdigest()
+                self.assertIsNone(market_row()["ah_premium_pct"])
+                proof["quote_line"] = line
+                proof["line_sha256"] = fingerprint
+                proof["received_at"] = "2026-12-02T18:33:00.000001+08:00"
+                self.assertEqual(market_row()["a_price"], "—")
+
     def test_accepts_section_date_and_pagination_and_keeps_the_missing_denominator(self):
         raw = raw_source(P1, P2, P3, P4)
         doc = packet(raw)

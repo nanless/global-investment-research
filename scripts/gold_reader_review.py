@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal, ROUND_HALF_UP
+from hashlib import sha256
 from html import escape
 import json
 from pathlib import Path
@@ -18,6 +19,7 @@ from gold.entry_rules import rules_for_edition
 ROOT = Path(__file__).resolve().parents[1]
 REVIEW_EDITION = "2026-12-02_1800"
 GOLD_RALLY_SLUG = "gold-2026-12-03-1800"
+GOLD_RALLY_REVIEWED_TEXT_SHA256 = "e35319fa1014e4c565a632912c7f563e0c0302ad7b21f8c4161222def63e53f4"
 FIRST_PRINT = "https://github.com/nanless/global-investment-research/blob/50b6bb827fd64c17b1f7e315728ef0707fda6926/gold/"
 MASTER_TITLE = "黄金跨世纪周期与2026-2030终审研究报告.md"
 NY_FED = "https://www.newyorkfed.org/markets/reference-rates/additional-information-about-reference-rates"
@@ -45,20 +47,23 @@ def reviewed_daily_markdown(slug: str, manuscript: str) -> str:
     """Update the published lead for this edition while retaining the signed manuscript."""
     if slug != GOLD_RALLY_SLUG:
         return manuscript
-    return (
-        manuscript.replace("国内金银收涨，买金仍亮红灯", "现货金为何半小时涨 1.44%", 1)
-        .replace(
-            "国内金银日盘上涨，纽约现货金上一个完整收盘仍未越过同表前高。",
-            "国际现货金半小时涨 1.44%。加密资产与纳指期货下跌，美元回落，走势与避险需求走强相符。", 1,
-        )
-        .replace("第一部分｜先看盘面，再看家庭账户", "第一部分｜现货黄金为什么急涨", 1)
-        .replace(
-            "国内金银日盘收涨。今晚两条信号是国内现货反弹和美债实际利率上行，"
-            "两条噪音是把晚间报价当作纽约日收、把异时价格当作实时溢价。"
-            "买金四关只有一关过线，新增黄金投资仍为 0 元。",
-            _RALLY_LEAD, 1,
-        )
+    changes = (
+        ("国内金银收涨，买金仍亮红灯", "现货金为何半小时涨 1.44%"),
+        ("国内金银日盘上涨，纽约现货金上一个完整收盘仍未越过同表前高。",
+         "国际现货金半小时涨 1.44%。加密资产与纳指期货下跌，美元回落，走势与避险需求走强相符。"),
+        ("第一部分｜先看盘面，再看家庭账户", "第一部分｜现货黄金为什么急涨"),
+        ("国内金银日盘收涨。今晚两条信号是国内现货反弹和美债实际利率上行，"
+         "两条噪音是把晚间报价当作纽约日收、把异时价格当作实时溢价。"
+         "买金四关只有一关过线，新增黄金投资仍为 0 元。", _RALLY_LEAD),
     )
+    normalized = json.dumps(changes, ensure_ascii=False, separators=(",", ":")).encode()
+    if sha256(normalized).hexdigest() != GOLD_RALLY_REVIEWED_TEXT_SHA256:
+        raise ValueError("12 月 3 日黄金行情说明的正文与独立复核版本不符")
+    for source, replacement in changes:
+        if manuscript.count(source) != 1:
+            raise ValueError("12 月 3 日黄金行情说明对应的待更正内容不唯一")
+        manuscript = manuscript.replace(source, replacement, 1)
+    return manuscript
 
 
 def render_gold_rule_summary(edition_id: str) -> str:

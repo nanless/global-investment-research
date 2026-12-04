@@ -44,6 +44,17 @@ MAINLAND_CLOSURES_2026 = frozenset(
     ).split()
 )
 
+MAINLAND_CASH_CLOSURES = {
+    # SSE notice 2024-38, https://www.sse.com.cn/disclosure/announcement/general/c/c_20241223_10767108.shtml
+    2025: frozenset(
+        "2025-" + month_day for month_day in (
+            "01-01 01-28 01-29 01-30 01-31 02-03 02-04 04-04 05-01 05-02 05-05 "
+            "06-02 10-01 10-02 10-03 10-06 10-07 10-08"
+        ).split()
+    ),
+    2026: MAINLAND_CLOSURES_2026,
+}
+
 
 # Exchange-specific dates from STOXX's published per-exchange 2026 calendar.
 # https://www.stoxx.com/documents/stoxxnet/Documents/Resources/Methodology/Dissemination/Realtime_Data/dissemination_calendar_2026.csv

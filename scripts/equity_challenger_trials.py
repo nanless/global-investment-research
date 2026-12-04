@@ -263,22 +263,24 @@ def trial_materials(root, calendar_raw, at, *, frozen=None):
     return packets
 
 
-def sealed_experiment(calendar_raw, at, clock_version, *, packets=None, frozen=True):
+def sealed_experiment(calendar_raw, at, clock_version, *, packets=None, frozen=True, original_protocol=None):
     calendar = json.loads(calendar_raw)
     cutoff = old.stamp(calendar["as_of_cst"])
     if cutoff > at:
         raise ValueError("政策日历资料截点晚于实际登记时点")
     strict = stock_news_trial.requires_material(at)
+    four_arm = strict and (original_protocol is None or stock_news_trial.uses_four_arms(original_protocol))
     packets = packets or {}
     events = stock_news_trial.eligible_events(calendar, cutoff.isoformat(), require_material=strict,
-                                              material_reader=lambda path: packets.get(path.stem))
+                                              material_reader=lambda path: packets.get(path.stem), four_arm=four_arm)
     if strict and cutoff != at:
         # A signal known at model cutoff must still be live at the later first registration.
         still_active = stock_news_trial.eligible_events(calendar, at.isoformat(), require_material=True,
-                                                        material_reader=lambda path: packets.get(path.stem))
+                                                        material_reader=lambda path: packets.get(path.stem), four_arm=four_arm)
         heads = {(entry["event_id"], entry["revision"]) for entry in still_active}
         events = [entry for entry in events if (entry["event_id"], entry["revision"]) in heads]
-    return {"protocol": stock_news_trial.protocol_for_clock(clock_version, frozen=frozen, material=strict),
+    return {"protocol": stock_news_trial.protocol_for_clock(clock_version, frozen=frozen,
+                                                            material=strict, four_arm=four_arm),
             "cutoff": cutoff.isoformat(), **({"material_sha256": sorted(packets)} if strict else {}),
             **({"calendar_sha256": sha256(calendar_raw).hexdigest()} if frozen or strict else {}), "events": events}
 
@@ -371,15 +373,16 @@ def make_batch(
     event_forecasts = {}
     if experiment is not None:
         strict = stock_news_trial.requires_material(at)
+        four_arm = stock_news_trial.uses_four_arms(experiment.get("protocol"))
         if layer != "stock" or experiment.get("protocol") != stock_news_trial.protocol_for_clock(
-                clock_version, frozen=frozen, material=strict):
+                clock_version, frozen=frozen, material=strict, four_arm=four_arm):
             raise ValueError("未知个股新闻试验方案")
         event_cutoff = old.stamp(experiment["cutoff"])
         if event_cutoff > at:
             raise ValueError("个股新闻试验资料截点晚于登记")
         if strict:
             if news_calendar_raw is None or sealed_experiment(news_calendar_raw, at, clock_version, packets=news_packets,
-                                                             frozen=frozen) != experiment:
+                                                             frozen=frozen, original_protocol=experiment["protocol"]) != experiment:
                 raise ValueError("个股方向新闻与登记时封存的原文或核证结果不同")
             visible = experiment["events"]
         else:
@@ -387,7 +390,7 @@ def make_batch(
                                                        require_material=False)
             if visible != experiment["events"]:
                 raise ValueError("个股新闻试验含未确认、重复或登记时尚不可知事件")
-        event_forecasts = stock_news_trial.forecasts(rows, visible, reject_conflicts=frozen or strict)
+        event_forecasts = stock_news_trial.forecasts(rows, visible, reject_conflicts=frozen or strict, four_arm=four_arm)
     targets = planned_sessions(market, origin, max(r["horizon"] for r in rows), rules) if rows and frozen else []
     target_closes = {target: planned_close(market, target, rules) for target in targets[1:]}
     for row in rows:
@@ -810,7 +813,8 @@ def check(root=ROOT):
                         raise ValueError("个股前瞻登记缺少公告资料凭证")
                     calendar_raw = _frozen_bytes(root, DIRECTORY / "news_inputs", experiment["calendar_sha256"])
                     packets = trial_materials(root, calendar_raw, issued, frozen=experiment)
-                    experiment = sealed_experiment(calendar_raw, issued, clock_version, packets=packets)
+                    experiment = sealed_experiment(calendar_raw, issued, clock_version, packets=packets,
+                                                   original_protocol=experiment["protocol"])
             batch = make_batch(
                 layer,
                 market,
