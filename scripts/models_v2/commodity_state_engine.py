@@ -68,7 +68,7 @@ else:  # pragma: no cover - script-dir top-level import
 if "." in __package__:
     from ..gir_core import news_materials
     from ..gir_core.events import (
-        MAX_NEWS_AGE_DAYS, cutoff_time, news_status, policy_news,
+        MAX_NEWS_AGE_DAYS, cutoff_time, event_record_error, news_status, policy_news, record_available_at,
         require_nonhistorical_override, source_document_url,
     )
     from ..gir_core.gold_authorization import gold_buy_authorized
@@ -76,7 +76,7 @@ if "." in __package__:
 else:
     from gir_core import news_materials
     from gir_core.events import (
-        MAX_NEWS_AGE_DAYS, cutoff_time, news_status, policy_news,
+        MAX_NEWS_AGE_DAYS, cutoff_time, event_record_error, news_status, policy_news, record_available_at,
         require_nonhistorical_override, source_document_url,
     )
     from gir_core.gold_authorization import gold_buy_authorized
@@ -979,6 +979,198 @@ def _weekdays_after(first: date, last: date) -> int:
     return weeks * 5 + sum((first.weekday() + i) % 7 < 5 for i in range(1, rest + 1))
 
 
+_TRANSPORT_SUBJECT = (
+    r".+(?:航道|海峡|运河|航线|港口)|"
+    r".+ (?:shipping lane|tanker route|canal|port|strait)|(?:the )?strait of .+"
+)
+_ENERGY_SUBJECT = (
+    r".+(?:原油|石油|天然气|液化天然气|煤炭)(?:产量|供应|输送|出口|装运)|"
+    r".+ (?:crude oil|oil|natural gas|lng|coal) (?:production|supply|deliveries|exports|shipments)"
+)
+_COMMODITY_ACTION_PROOFS = {
+    "producer_quota_change": (
+        r".+(?:原油|石油|天然气)产量配额|.+ (?:crude oil|oil|natural gas) production quotas?",
+        r"已(?:上调|下调|调整)|(?:has been|have been|was|were) (?:raised|cut|revised)",
+        r"raised|cut|revised|已(?:上调|下调|调整)",
+    ),
+    "transport_disruption": (
+        _TRANSPORT_SUBJECT,
+        r"已(?:关闭|中断|暂停通航)|(?:has been|was) (?:closed|suspended)",
+        r"closed|suspended|已(?:关闭|中断|暂停)",
+    ),
+    "transport_restoration": (
+        _TRANSPORT_SUBJECT,
+        r"已(?:重新开放|恢复通航)|(?:has reopened|(?:has been|was) reopened)",
+        r"reopened|已(?:重新开放|恢复)",
+    ),
+    "energy_supply_disruption": (
+        _ENERGY_SUBJECT,
+        r"已(?:暂停|中断|停止)|(?:has been|have been|was|were) (?:halted|interrupted|suspended)",
+        r"halted|interrupted|suspended|已(?:暂停|中断|停止)",
+    ),
+    "energy_supply_restoration": (
+        _ENERGY_SUBJECT,
+        r"已(?:恢复|重启)|(?:(?:has|have) resumed|(?:has been|have been|was|were) restored)",
+        r"resumed|restored|已(?:恢复|重启)",
+    ),
+    "sanction_takes_effect": (
+        r"针对.+(?:原油|石油|天然气|煤炭|金属|铜|铝|镍|铁矿石).*(?:的)?制裁|"
+        r"sanctions on .+(?:crude oil|oil|natural gas|coal|metal|copper|aluminium|aluminum|nickel|iron ore).*",
+        r"已(?:生效|实施)|(?:entered into force|took effect)",
+        r"implemented|brought into force|已实施",
+    ),
+}
+_ACTION_MONTH = r"(?:Jan\w*|Feb\w*|Mar\w*|Apr\w*|May|Jun\w*|Jul\w*|Aug\w*|Sep\w*|Oct\w*|Nov\w*|Dec\w*)"
+_ACTION_ZONE = r"(?:Z|\s*(?:UTC|GMT|[+-]\d{2}:?\d{2}))"
+_ACTION_TIME = r"\d{2}:\d{2}(?::\d{2})?"
+_COMMODITY_ACTION_CLOCK = re.compile(
+    rf"(?<!\d)(?:\d{{4}}-\d{{2}}-\d{{2}}[T ]{_ACTION_TIME}{_ACTION_ZONE}|"
+    rf"(?:{_ACTION_MONTH} \d{{1,2}},? \d{{4}}|\d{{1,2}} {_ACTION_MONTH} \d{{4}})"
+    rf"(?: at |,? ){_ACTION_TIME}{_ACTION_ZONE}|"
+    rf"北京时间\s*\d{{4}}年\d{{1,2}}月\d{{1,2}}日\s*{_ACTION_TIME})(?![\w:])",
+    re.IGNORECASE,
+)
+_COMMODITY_NON_OPERATIVE = re.compile(
+    r"草案|拟议|计划|可能|尚未|并未|预计|如果|假设|演练|传闻|辟谣|否认|虚假|误报|未经证实|"
+    r"\b(?:draft|proposal|proposed|plans?|planned|if|expected|will|would|could|might|scenario|simulation|"
+    r"exercise|drill|not|never|requested|seeks?|considering|mock|example only|"
+    r"rumou?r|denied|false|alleged|unconfirmed|incorrect)\b",
+    re.IGNORECASE,
+)
+_ACTION_EFFECTIVE = re.compile(
+    r"该(?:措施|决定)(?:已于|生效时刻|生效时间)|\b(?:this|the) (?:measure|order|decision) "
+    r"(?:took effect|entered into force)\b", re.IGNORECASE,
+)
+_ACTION_REFERENCE_CLOCK = re.compile(
+    r"截至|截止至|发布于|报道于|昨日|前一日|早些时候|\b(?:as of|published|reported at|updated at|"
+    r"yesterday|the previous day|earlier)\b", re.IGNORECASE,
+)
+_ACTION_END = re.compile(
+    r"措施终止|停止生效|失效|有效期至|解除时间|\b(?:expired|expires|ended|ends|lifted|until|rescinded)\b", re.IGNORECASE,
+)
+
+
+def _commodity_proof_clock(value):
+    value = re.sub(r"\s*(?:UTC|GMT)$", "+00:00", value, flags=re.IGNORECASE)
+    if value.startswith("北京时间"):
+        value = re.sub(
+            r"北京时间\s*(\d{4})年(\d{1,2})月(\d{1,2})日\s*",
+            lambda m: f"{m[1]}-{int(m[2]):02d}-{int(m[3]):02d}T", value,
+        ) + "+08:00"
+    try:
+        return cutoff_time(value)
+    except ValueError:
+        pass
+    value = " ".join(re.sub(r",|\bat\b", "", value, flags=re.IGNORECASE).split())
+    value = re.sub(r"\s+(?=[+-]\d{2}:?\d{2}$)", "", value)
+    for layout in ("%B %d %Y", "%b %d %Y", "%d %B %Y", "%d %b %Y"):
+        for clock in ("%H:%M:%S", "%H:%M"):
+            try:
+                return datetime.strptime(value, f"{layout} {clock}%z").astimezone(BEIJING)
+            except ValueError:
+                continue
+    return None
+
+
+def _confirmed_commodity_action(event, primary, cutoff):
+    """Check the operative claim inside the already verified primary quote."""
+    action = event.get("confirmed_action")
+    if not isinstance(action, dict) or set(action) != {"type", "subject", "occurred_at"}:
+        return None
+    if not all(isinstance(action[field], str) and action[field].strip() for field in action):
+        return None
+    rule = _COMMODITY_ACTION_PROOFS.get(action["type"])
+    quote = primary.get("quote")
+    if rule is None or not isinstance(quote, str):
+        return None
+    subject = news_materials._normalize(action["subject"])
+    if not 5 <= len(subject) <= 140 or _COMMODITY_NON_OPERATIVE.search(subject):
+        return None
+    subject_pattern, passive, active = rule
+    if not re.fullmatch(subject_pattern, subject, re.IGNORECASE):
+        return None
+    named = re.escape(subject)
+    connector = r"(?:\s|[,，:：(）()]|\bat\b|\bon\b|于|在)*"
+    operation = rf"(?<![A-Za-z0-9])(?:{named}{connector}(?:{passive})|(?:{active}){connector}{named})(?![A-Za-z0-9])"
+    proof = news_materials._normalize(quote)
+    if _COMMODITY_NON_OPERATIVE.search(proof):
+        return None
+    action_clocks, effect_clocks, expiry_clocks = set(), set(), set()
+    for sentence in re.split(r"[。！？!?；;]|(?<!\.[A-Za-z])\.(?=\s|$)", proof):
+        stamps = {_commodity_proof_clock(match[0]) for match in _COMMODITY_ACTION_CLOCK.finditer(sentence)}
+        if _ACTION_END.search(sentence):
+            if len(stamps) != 1 or None in stamps or re.search(operation, sentence, re.IGNORECASE):
+                return None
+            expiry_clocks.update(stamps)
+            continue
+        if len(stamps) != 1 or None in stamps:
+            continue
+        statement = _COMMODITY_ACTION_CLOCK.sub(" ", sentence)
+        if re.search(operation, statement, re.IGNORECASE) and not _ACTION_REFERENCE_CLOCK.search(statement):
+            action_clocks.update(stamps)
+        if _ACTION_EFFECTIVE.search(statement):
+            effect_clocks.update(stamps)
+    effect = event.get("effect") or {}
+    try:
+        occurred = cutoff_time(action["occurred_at"])
+        start = cutoff_time(effect["effective_at"])
+        expires = cutoff_time(effect["expires_at"]) if effect["expires_at"] else None
+        published = cutoff_time(event["published_at"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if (action_clocks != {occurred} or (effect_clocks or action_clocks) != {start}
+            or not occurred <= start <= published <= cutoff):
+        return None
+    if expiry_clocks and expiry_clocks != {expires}:
+        return None
+    if expires is not None and expires <= cutoff:
+        return None
+    return occurred, start, expires
+
+
+def select_commodity_news_context(calendar, cutoff, **material_source):
+    """Open originals only for commodity-related event histories, including their later revisions."""
+    records = [record for record in calendar.get("event_records") or ()
+               if not event_record_error(record, validate_materials=False)]
+    commodity_ids = {
+        record["event_id"] for record in records
+        if any(exposure["instrument_id"] in BENCHMARK_BY_ID or exposure["instrument_id"] in ALL_17_ETF_SPECS
+               for exposure in record.get("exposures", ()))
+    }
+    selected = {**calendar, "policy_briefs": [],
+                "event_records": [record for record in records if record["event_id"] in commodity_ids]}
+    return policy_news(selected, cutoff, **material_source)
+
+
+def _commodity_news_assessments(visible_news, directional_evidence, cutoff):
+    """Keep verified, asset-specific mechanisms visible even without a fitted price adjustment."""
+    used = {(row["event_id"], row["instrument_id"], row["horizon_sessions"], row["direction"], row["mechanism"]): row
+            for row in directional_evidence}
+    targets = {}
+    for event in visible_news:
+        if news_status(event) not in {"confirmed", "effective"} or event.get("material_status") != "verified":
+            continue
+        effect = event.get("effect")
+        if effect and news_materials.effect_state(effect, cutoff) != "active":
+            continue
+        for exposure in event.get("exposures", ()):
+            target = exposure["instrument_id"]
+            if target not in BENCHMARK_BY_ID and target not in ALL_17_ETF_SPECS:
+                continue
+            horizon = exposure["horizon_sessions"]
+            applied = used.get((event["event_id"], target, horizon, exposure["direction"], exposure["mechanism"]))
+            horizons = [days for days in (5, 20, 60) if applied and applied["remaining_horizon_weekdays"] >= days]
+            targets.setdefault(target, []).append({
+                "event_id": event["event_id"], "revision": event["revision"], "headline": event["headline"],
+                "source_url": event["source_url"], "known_at": record_available_at(event).isoformat(),
+                "mechanism": exposure["mechanism"], "invalidation": exposure["invalidation"],
+                "direction": exposure["direction"], "horizon_sessions": horizon,
+                "candidate_nodes": sorted(applied["magnitudes"]) if applied else [],
+                "forecast_horizons_applied": horizons,
+            })
+    return targets
+
+
 def build_commodity_causal_state(
     repo_root: Path,
     *,
@@ -1209,28 +1401,16 @@ def build_commodity_causal_state(
     news_by_horizon: dict[int, dict[str, dict[str, float]]] = {5: {}, 20: {}, 60: {}}
     directional_evidence: list[dict[str, Any]] = []
     by_document: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    stop = cutoff_time(news_cutoff)
     for br in policy_news(policy_calendar, news_cutoff, purpose="direction", evidence_root=repo):
         material = br.get("material") or {}
-        receipt = next((row["receipt_sha256"] for row in material.get("documents") or ()
+        primary = next((row for row in material.get("documents") or ()
                         if row["role"] == "primary"), None)
-        effect = br.get("effect") or {}
-        if receipt is None or not effect:
+        clocks = _confirmed_commodity_action(br, primary, stop) if primary is not None else None
+        if clocks is None:
             continue
-        stop = cutoff_time(news_cutoff)
-        action = br.get("confirmed_action")
-        if not isinstance(action, dict):
-            continue
-        occurred_at = action.get("occurred_at")
-        try:
-            if not isinstance(occurred_at, str) or len(occurred_at) <= 10:
-                continue
-            occurred = cutoff_time(occurred_at)
-            start = cutoff_time(effect["effective_at"])
-            expiration = cutoff_time(effect["expires_at"]) if effect["expires_at"] else None
-        except (TypeError, ValueError):
-            continue
-        if not occurred <= start <= stop or (expiration is not None and expiration <= max(start, stop)):
-            continue
+        occurred, start, expiration = clocks
+        action = br["confirmed_action"]
         day_age = (as_of_date - start.date()).days
         if day_age < 0:
             continue
@@ -1260,9 +1440,11 @@ def build_commodity_causal_state(
                 "instrument_id": target, "direction": exposure["direction"], "horizon_sessions": horizon,
                 "remaining_horizon_weekdays": remaining,
                 "action_type": action_type, "occurred_at": occurred.isoformat(),
+                "action_subject": action["subject"], "action_quote": primary["quote"],
                 "effective_from": start.isoformat(), "effective_until": expiration.isoformat() if expiration else None,
                 "mechanism": exposure["mechanism"], "invalidation": exposure["invalidation"],
-                "event_id": br["event_id"], "source_url": br["source_url"], "primary_receipt_sha256": receipt,
+                "event_id": br["event_id"], "source_url": br["source_url"],
+                "primary_receipt_sha256": primary["receipt_sha256"],
                 "published_at": br["published_at"], "received_at": br["received_at"], "magnitudes": {node: magnitude},
             })
     for (_, target), rows in by_document.items():
@@ -1612,6 +1794,10 @@ def build_commodity_causal_state(
         "node_raw_intensities": {k: round(v, 4) for k, v in raw_nodes.items()},
         "news_intensities_by_target": news_by_target,
         "news_intensities_by_horizon": news_by_horizon,
+        "news_assessments_by_target": _commodity_news_assessments(
+            select_commodity_news_context(policy_calendar, news_cutoff, evidence_root=repo),
+            directional_evidence, cutoff_time(news_cutoff),
+        ),
         "directional_news_evidence": {
             "visible_items": len(visible_news),
             "accepted_exposures": directional_evidence,

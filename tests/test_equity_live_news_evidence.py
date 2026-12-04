@@ -82,6 +82,29 @@ class EquityLiveNewsEvidenceTests(unittest.TestCase):
         self.assertIn("quant:us_fed_real_rate", sources)
         self.assertIn("quant:boj_carry", sources)
 
+    def test_us_initial_claims_require_the_edition_and_their_own_timely_receipt(self):
+        edition = "2026-12-03_1800"
+        market = {"edition_id": edition, "as_of_cst": CUTOFF}
+        gold = {"edition_id": edition, "as_of_short": "2026-12-03 21:33", "us_initial_claims_k": 181,
+                "us_initial_claims_observation_date": "2026-11-28", "us_initial_claims_received_at": CUTOFF,
+                "us_initial_claims_source": "https://www.dol.gov/ui/data.pdf"}
+        shocks, metrics, _ = us.extract_us_quant_signals(market, gold, {}, DAY)
+        self.assertEqual(metrics["us_initial_claims_k"], 181)
+        self.assertEqual(next(s["intensity"] for s in shocks if s["source_id"] == "quant:us_growth_labor"), 0.35)
+
+        for changes in (
+            {"us_initial_claims_received_at": "2026-12-03T21:39:00.000001+08:00"},
+            {"us_initial_claims_received_at": None},
+            {"us_initial_claims_source": "https://www.dol.gov/newsroom/releases/eta"},
+            {"us_initial_claims_observation_date": "2026-11-10"},
+            {"as_of_short": "2026-12-03 21:40"},
+            {"edition_id": "2026-12-03_1130"},
+        ):
+            with self.subTest(changes=changes):
+                shocks, metrics, _ = us.extract_us_quant_signals(market, {**gold, **changes}, {}, DAY)
+                self.assertIsNone(metrics["us_initial_claims_k"])
+                self.assertFalse(any(s["source_id"] == "quant:us_growth_labor" for s in shocks))
+
     def test_japan_finance_ministry_auction_is_not_a_boj_speech(self):
         auction = brief(
             "日本 10 年期国债竞争性中标加权收益率 2.779%",

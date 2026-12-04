@@ -831,6 +831,22 @@ def _evaluate_gold_layer1(state: dict[str, Any]) -> dict[str, Any]:
 # 4. Layer 2: All 17 Commodity Benchmarks Valuation & 520d Conformal Cones (H5 + M1)
 # ---------------------------------------------------------------------------
 
+def _available_news_assessments(state, target, adjusted_value, cones, node_use):
+    assessments = (state.get("news_assessments_by_target") or {}).get(target, ())
+    result = []
+    for row in assessments:
+        used = [node_use[node] for node in row["candidate_nodes"] if node in node_use]
+        forecast_horizons = {days for node in used for days in node["forecast_horizons"]}
+        result.append({
+            **row,
+            "valuation_input_used": adjusted_value is not None and any(node["valuation"] for node in used),
+            "forecast_horizons_applied": [days for days in row["forecast_horizons_applied"]
+                                          if days in forecast_horizons and cones.get(f"{days}d")],
+            "net_direction_zero": bool(row["candidate_nodes"]) and not used,
+        })
+    return result
+
+
 def _evaluate_17_benchmarks(
     state: dict[str, Any],
     gold_layer1: dict[str, Any],
@@ -1009,6 +1025,7 @@ def _evaluate_17_benchmarks(
             "id": bid,
             "symbol": bm["symbol"],
             "name_zh": bm["name_zh"],
+            "news_assessments": _available_news_assessments(state, bid, adj_m, cones, prop["news_node_use"]),
             "unit": bm["unit"],
             "currency": bm["currency"],
             "complex": bm["complex"],
@@ -1278,6 +1295,7 @@ def _evaluate_17_etfs(
             {
                 "code": code,
                 "name_zh": spec["name_zh"],
+                "news_assessments": _available_news_assessments(state, code, adj_m, cones, prop["news_node_use"]),
                 "asset_class": asset_class,
                 "sub_type": spec["sub_type"],
                 "region": spec["region"],

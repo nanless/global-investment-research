@@ -30,11 +30,11 @@ import re
 from typing import Any
 
 if __package__ and "." in __package__:
-    from ..gir_core.gold_authorization import gold_buy_authorized
+    from ..gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
     from ..providers import cboe
     from ..providers.us_fundamentals import classify_sec_form
 else:  # pragma: no cover - script-dir top-level import
-    from gir_core.gold_authorization import gold_buy_authorized
+    from gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
     from providers import cboe
     from providers.us_fundamentals import classify_sec_form
 if "." in __package__:
@@ -56,6 +56,7 @@ from .us_factor_graph import (
 )
 from .etf_inventory_helper import load_enriched_etf_inventory
 from .equity_financial_evidence import FINANCIAL_RELEASES
+from .non_equity_macro_evidence import dated_macro_anchors
 from .news_liquidity_engine import (
     equity_news_document, equity_news_in_scope, load_equity_model_shard, one_equity_shock_per_document,
     upcoming_equity_events, verified_news_by_revision, visible_etf_premium,
@@ -567,7 +568,10 @@ def extract_us_quant_signals(
 
     # 9. Ring 3: Macro Growth & Labor (Q3 GDP + Initial Claims)
     gdp_q3 = _safe_float(gold_snapshot.get("us_q3_gdp_2nd_pct"))
-    claims_k = _safe_float(gold_snapshot.get("us_initial_claims_k"))
+    cutoff = market_state.get("as_of_cst")
+    claims_k = None
+    if gold_snapshot_time(gold_snapshot, edition=market_state.get("edition_id"), cutoff=cutoff) is not None:
+        claims_k = dated_macro_anchors(gold_snapshot, cutoff).get("us_initial_claims_k", {}).get("value")
     growth_i = 0.0
     g_notes: list[str] = []
     if gdp_q3 is not None:

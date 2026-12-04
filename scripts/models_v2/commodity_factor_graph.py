@@ -1146,6 +1146,7 @@ def propagate_commodity_impulses(
 
     contributions: list[dict[str, Any]] = []
     by_ring_raw: dict[str, dict[str, float]] = {}
+    news_node_use: dict[str, dict[str, Any]] = {}
 
     def _add_ring(ring: str, dv_core: float, dh: float, d5: float, d20: float) -> None:
         b = by_ring_raw.setdefault(
@@ -1217,6 +1218,11 @@ def propagate_commodity_impulses(
             d5 = signed_for(5) * abs(node.unit_drift_5d_pct)
             d20 = signed_for(20) * abs(node.unit_drift_20d_pct)
             d60_input = signed_for(60) * abs(node.unit_drift_20d_pct)
+        if declared_price_direction:
+            news_node_use[nid] = {
+                "valuation": dv != 0 and node.leg in ("macro", "micro_carry"),
+                "forecast_horizons": [days for days, drift in ((5, d5), (20, d20), (60, d60_input)) if drift != 0],
+            }
         dvol = 0.0 if declared_price_direction else _accum_vol(node, intensity, beta)
         raw_dskew = 0.0 if declared_price_direction else signed * node.unit_tail_skew
         if node.is_stress_node and intensity > 0 and beta < 0 and raw_dskew > 0:
@@ -1412,6 +1418,7 @@ def propagate_commodity_impulses(
         "vol_multiplier": round(vol_multiplier, 3),
         "tail_skew": round(tail_skew_clamped, 3),
         "by_ring": by_ring_out,
+        "news_node_use": news_node_use,
         "top_drivers": contributions[:8],
         "driver_count": len(contributions),
     }

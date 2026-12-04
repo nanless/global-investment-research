@@ -718,6 +718,45 @@ def _render_satellites_pane(gs: dict[str, Any] | None) -> str:
     )
 
 
+def _commodity_news_assessments(row: dict[str, Any]) -> str:
+    notes = []
+    for item in row.get("news_assessments") or ():
+        source = item.get("source_url")
+        if not is_https_source(source, published_source=True, direct=True):
+            continue
+        horizons = item["forecast_horizons_applied"]
+        uses = (["计入估值调整"] if item["valuation_input_used"] else [])
+        if horizons:
+            uses.append("计入 " + "、".join(str(days) for days in horizons) + " 日区间")
+        use = "净方向调整为零" if item["net_direction_zero"] else ("，".join(uses) if uses else "列为条件情景")
+        known = parse_iso_aware(item["known_at"]).astimezone(CST)
+        notes.append(
+            f'<p class="sec-sub"><a href="{_esc(source)}">{_esc(item["headline"])}</a>。'
+            f'北京时间 {known:%m 月 %d 日 %H:%M} 可用。{_esc(use)}，观察 {item["horizon_sessions"]} 个交易日。{_esc(item["mechanism"])}。'
+            f'失效条件为{_esc(item["invalidation"])}。</p>'
+        )
+    return "".join(notes)
+
+
+def _commodity_price_basis(row: dict[str, Any]) -> str:
+    selected = row.get("selected_price_input") or {}
+    valuation = row.get("valuation_input_basis") or {}
+    day = selected.get("observed_on") or row.get("as_of") or "观察日待核"
+    source = {"core": "核心日线", "archive": "截点内行情"}.get(selected.get("basis"), "取值来源待核")
+    closing_price = _fmt_num(row.get("last_close"))
+    basis = valuation.get("basis")
+    if not basis or basis == "benchmark_daily_observation":
+        return f'{closing_price}<div class="sec-sub">{_esc(day)} · {_esc(source)}</div>'
+    value = _fmt_num(row.get("valuation_price"))
+    if basis in {"edition_spot_snapshot", "edition_spot_ny_close", "selected_spot_daily_history", "usd_spot_structure_for_cn_gold"}:
+        clock = valuation.get("observation_or_snapshot_clock") or "观察时点待核"
+        label = "国际现货折算参考" if basis == "usd_spot_structure_for_cn_gold" else "估值采用的现货"
+        price_html = f'{value}<div class="sec-sub">{label}（美元/盎司） · {_esc(clock)}</div>'
+    else:
+        price_html = '<div class="sec-sub">估值用价待核</div>'
+    return price_html + f'<div class="sec-sub">区间起点 {_esc(day)} · {closing_price} {_esc(row.get("unit"))}</div>'
+
+
 def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
     if not isinstance(cm, dict):
         return '<p class="sec-sub">黄金与大宗商品数据暂未就绪。</p>'
@@ -769,22 +808,19 @@ def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
     for b in bms:
         val = b.get("valuation") or {}
         cones = b.get("cones") or {}
-        quote = b.get("selected_price_input") or {}
-        day = quote.get("observed_on") or b.get("as_of") or "观察日待核"
-        basis = {"core": "核心日线分片", "archive": "截点内行情归档"}.get(quote.get("basis"), "取值来源待核")
         roll = b.get("shfe_roll_yield_ann_pct")
         roll_txt = _fmt_signed(roll, "%", 1) if isinstance(roll, (int, float)) else "—"
         bm_rows.append(
             "<tr>"
             f'<td><strong>{_esc(b.get("name_zh"))}</strong> <span class="sec-sub">{_esc(b.get("symbol"))} · {_esc(b.get("unit"))}</span></td>'
-            f'<td class="num-cell">{_fmt_num(b.get("last_close"))}<div class="sec-sub">{_esc(day)} · {_esc(basis)}</div></td>'
+            f'<td class="num-cell">{_commodity_price_basis(b)}</td>'
             f'<td class="num-cell">{_esc(roll_txt)}</td>'
             f'<td class="num-cell {_val_cls(val.get("base_mispricing_pct"))}">{_fmt_signed(val.get("base_mispricing_pct"))}</td>'
             f'<td class="num-cell {_val_cls(val.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(val.get("adjusted_mispricing_pct"))}</strong></td>'
             f'<td class="num-cell">{_esc(_cone_range_txt(cones.get("5d")))}</td>'
             f'<td class="num-cell">{_esc(_cone_range_txt(cones.get("20d")))}</td>'
             f'<td>{_status_chip(str(b.get("action_status_zh") or val.get("adjusted_status_zh") or ""))}</td>'
-            f'<td>{_driver_pills(val.get("top_drivers"))}</td>'
+            f'<td>{_driver_pills(val.get("top_drivers"))}{_commodity_news_assessments(b)}</td>'
             "</tr>"
         )
 
@@ -808,7 +844,7 @@ def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
             f'<td class="num-cell">{_fmt_signed(e.get("premium_pct"))}</td>'
             f'<td class="num-cell {_val_cls(val.get("adjusted_mispricing_pct"))}"><strong>{_fmt_signed(val.get("adjusted_mispricing_pct"))}</strong></td>'
             f'<td>{_status_chip(str(e.get("action_status_zh") or ""))}</td>'
-            f'<td>{_driver_pills(val.get("top_drivers"))}</td>'
+            f'<td>{_driver_pills(val.get("top_drivers"))}{_commodity_news_assessments(e)}</td>'
             "</tr>"
         )
 
@@ -820,7 +856,7 @@ def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
         f'<p class="sec-sub">{_esc(live_model)} {_esc(historical_model)} '
         '<a href="non-equity-research.html#commodities">查看原始报价、历史研究与回验记录 →</a></p>'
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>商品基准</th><th>模型采用价格</th><th>展期年化</th><th>基础估值</th><th>修正估值</th><th>5日80%价格区间</th><th>20日80%价格区间</th><th>合规与状态</th><th>核心驱动</th></tr></thead>"
+        "<thead><tr><th>商品基准</th><th>估值价与区间起点</th><th>展期年化</th><th>基础估值</th><th>修正估值</th><th>5日80%收益区间</th><th>20日80%收益区间</th><th>合规与状态</th><th>估值与预测依据</th></tr></thead>"
         f"<tbody>{''.join(bm_rows)}</tbody></table></div>"
         f'<h4 class="gaa-subhead">二、{len(etfs)} 只黄金与大宗商品 ETF（{n_gold_etf} 只黄金红灯锁 + {n_non_gold_cmd} 只商品期货溢价/展期）</h4>'
         '<div class="table-wrap"><table class="data-table">'

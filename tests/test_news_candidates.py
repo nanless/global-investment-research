@@ -302,6 +302,73 @@ news_candidates.main(["--source", "whitehouse_rss", "--source", "fed_press",
             news._query_since("2026-12-02")
         self.assertEqual(news._query_since(SINCE.isoformat()), SINCE)
 
+    def test_cisa_binds_date_to_article_not_neighbor_and_keeps_source_local_window(self):
+        def card(day, slug, heading):
+            return (f'<article><time datetime="2026-12-{day}T12:00:00Z">Dec {day}, 2026</time>'
+                    f'<h3 class="title"><a href="{slug}"><span>{heading}</span></a></h3></article>')
+        raw = (card("02", "/news-events/news/joint-statement-test", "Joint government statement")
+               + card("01", "/news-events/news/previous-update", "Older notice")
+               + card("02", "https://other.org/news-events/news/lookalike", "Outside domain")).encode()
+        # Dec 3 in Beijing is still Dec 2 in New York, so a date-only Dec 2 item remains possible.
+        boundary = datetime.fromisoformat("2026-12-03T00:05:00+08:00")
+        with patch.object(news, "_public_bytes", return_value=raw):
+            data = news.collect_candidates(sources={"cisa_news"}, since=boundary, clock=clock())
+        item, = data["candidates"]
+        self.assertEqual((item["headline"], item["publication_date"], item["publication_timezone"]),
+                         ("Joint government statement", "2026-12-02", "America/New_York"))
+        self.assertTrue(item["official_feed"])
+        self.assertEqual(item["time_precision"], "day")
+        self.assertNotIn("published_at", item)
+        source, = data["sources"]
+        self.assertFalse(source["window_complete"])
+        self.assertEqual((source["outside_window"], source["response_sha256"]), (1,sha256(raw).hexdigest()))
+        for topic in ("gold","politics","sectors","a_share","hk_stock","us_stock"):
+            self.assertIn("cisa_news", data["coverage"][topic]["successful_sources"])
+        with patch.object(news, "_public_bytes", return_value=raw.replace(b"Dec 02,", b"Dec 01,")):
+            failed = news.collect_candidates(sources={"cisa_news"}, since=boundary, clock=clock())
+        self.assertEqual(failed["sources"][0]["state"], "取数失败")
+        self.assertEqual(failed["candidates"], [])
+
+    def test_issuer_security_tag_only_and_midnight_is_not_publication_time(self):
+        def entry(slug, hour, tag="Security", host="openai.com"):
+            return (f'<item><title>{slug}</title><link>https://{host}/index/{slug}</link>'
+                    f'<category>{tag}</category><pubDate>Wed, 02 Dec 2026 {hour}:00 GMT</pubDate></item>')
+        raw = ("<rss><channel>" + entry("joint-statement","08:00") + entry("explicit-time","16:05")
+               + entry("company-promotion","17:00","Company") + entry("off-domain","08:00",host="other.org")
+               + entry("utc-day","00:00")
+               + entry("unstated-iso","16:05").replace("Wed, 02 Dec 2026 16:05:00 GMT", "2026-12-02T16:05:00")
+               + entry("unstated-rfc","16:05").replace("16:05:00 GMT", "16:05:00")
+               + "</channel></rss>").encode()
+        with patch.object(news, "_public_bytes", return_value=raw):
+            data = news.collect_candidates(sources={"openai_security"},
+                since=datetime.fromisoformat("2026-12-03T00:05:00+08:00"), clock=clock())
+        items = {r["headline"]:r for r in data["candidates"]}
+        self.assertEqual(set(items), {"joint-statement","explicit-time","utc-day","unstated-iso","unstated-rfc"})
+        for title in ("joint-statement","utc-day","unstated-iso","unstated-rfc"):
+            self.assertEqual((items[title]["time_precision"],items[title]["publication_date"],
+                              items[title]["publication_timezone"]), ("day","2026-12-02","America/Los_Angeles"))
+            self.assertNotIn("published_at",items[title])
+        self.assertEqual(items["explicit-time"]["published_at"], "2026-12-02T16:05:00+00:00")
+        self.assertFalse(data["sources"][0]["window_complete"])
+        self.assertEqual(data["sources"][0]["query_fields"], {"rss_category":"Security"})
+
+    def test_issuer_gzip_receipt_is_bounded_and_matches_decompressed_original(self):
+        import gzip
+        response = MagicMock()
+        url = news.PUBLIC_SEARCHES["openai_security"].url
+        response.geturl.return_value = url
+        response.headers = {"Content-Encoding": "gzip"}
+        endpoint = MagicMock()
+        endpoint.__enter__.return_value = response
+        with patch.object(news,"urlopen",return_value=endpoint):
+            raw = b"news" * 1200
+            response.read.return_value = gzip.compress(raw)
+            self.assertEqual(news._public_bytes(url,timeout=1,max_bytes=5000),raw)
+            self.assertEqual(len(news._public_bytes(url,timeout=1,max_bytes=100)),100)
+            response.read.return_value = response.read.return_value[:-4]
+            with self.assertRaisesRegex(ValueError,"不完整"):
+                news._public_bytes(url,timeout=1,max_bytes=5000)
+
     def test_fca_timezone_unspecified_preserves_date_only(self):
         item = (
             '<rss><channel><item><title>FCA notice</title><link>https://www.fca.org.uk/news/notice/1</link>'

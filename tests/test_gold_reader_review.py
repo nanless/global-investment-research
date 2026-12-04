@@ -89,6 +89,9 @@ class GoldReaderReviewTest(unittest.TestCase):
         for evidence in ("3,715.90", "4.83%", "22:48", "22:54", "3,775.21", "21:30", "20261749.pdf"):
             self.assertIn(evidence, section)
         self.assertIn('href="../research/2026-12-03-gold-1800-intraday-news.html"', section)
+        for evidence in ("3,846.33", "183 美元", "82 美元", "综合估值为中性", "下一交易日的独立行情检验",
+                         "12 月 2 日完整收盘", "3,733.27", "105.04", "2.95%", "三未信安风险提示公告"):
+            self.assertIn(evidence, section)
 
     def test_vix_window_and_quote_are_independent(self):
         t = datetime(2026, 12, 2, 18, 0)

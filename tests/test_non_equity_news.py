@@ -10,10 +10,11 @@ from scripts.gir_core import news_materials
 from scripts.models_v2.cb_reit_input_evidence import _holder_election_windows, confirmed_convertible_elections, runze_distribution_notice
 from scripts.models_v2.channel_scorer_v2 import evaluate_all_12_channels
 from scripts.models_v2 import commodity_valuation
-from scripts.models_v2.commodity_state_engine import build_commodity_causal_state
+from scripts.models_v2.commodity_state_engine import _confirmed_commodity_action, build_commodity_causal_state
 from scripts.models_v2.fixed_income_factor_graph import extract_fixed_income_signals
 from scripts.models_v2.fixed_income_valuation import evaluate_fixed_income_panoramic
 from scripts.models_v2.non_equity_calendar import upcoming_events
+from scripts.site_builder.global_all_asset_panel import _render_commodities_pane
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -129,14 +130,16 @@ class NonEquityNewsTests(unittest.TestCase):
     def test_directional_news_requires_a_dated_original_and_deduplicates_republished_links(self):
         cutoff = datetime.fromisoformat(json.loads((ROOT / "equity/state/market_state.json").read_bytes())["as_of_cst"])
         url = "https://www.eia.gov/petroleum/supply/weekly/"
+        occurred = (cutoff - timedelta(hours=1)).replace(microsecond=0).isoformat()
+        subject = "博斯普鲁斯原油运输航道"
         original = {
             "event_id": "supply", "revision": 1, "status": "confirmed",
             "headline": "原油航运受阻", "summary": "发布港口货运数据",
             "source_kind": "authority", "source_url": url,
-            "published_at": (cutoff - timedelta(hours=1)).isoformat(),
+            "published_at": occurred,
             "received_at": (cutoff - timedelta(minutes=50)).isoformat(),
-            "confirmed_action": {"type": "transport_disruption", "occurred_at": (cutoff - timedelta(hours=1)).isoformat()},
-            "effect": {"kind": "policy", "effective_at": (cutoff - timedelta(hours=1)).isoformat(), "expires_at": None},
+            "confirmed_action": {"type": "transport_disruption", "subject": subject, "occurred_at": occurred},
+            "effect": {"kind": "policy", "effective_at": occurred, "expires_at": None},
             "category": "geopolitics_energy", "affected_markets": ["gold"],
             "exposures": [{
                 "instrument_id": "cmd_OIL", "direction": "up", "horizon_sessions": 5,
@@ -145,10 +148,10 @@ class NonEquityNewsTests(unittest.TestCase):
         }
         read_text = Path.read_text
 
-        def result(records, *, missing=(), corrupt=()):
+        def result(records, *, missing=(), corrupt=(), run_at=cutoff, report=False, primary_quote=None):
             files = {}
             bound = []
-            quote = "本港航道暂停开放，相关油轮须等待正式通知。"
+            quote = primary_quote or f"{occurred}，{subject}已暂停通航。"
             for record in records:
                 record = dict(record)
                 raw = f"{record['headline']}\n{record['summary']}\n{quote}".encode()
@@ -164,10 +167,15 @@ class NonEquityNewsTests(unittest.TestCase):
                 material["binding_sha256"] = news_materials.binding_sha256(record, material)
                 record["material"] = material
                 bound.append(record)
-            calendar = {"as_of_cst": cutoff.isoformat(), "event_records": bound}
+            calendar = {"as_of_cst": run_at.isoformat(), "event_records": bound}
 
             def override(path, *args, **kwargs):
-                return json.dumps(calendar) if path == CALENDAR else read_text(path, *args, **kwargs)
+                if path == CALENDAR:
+                    return json.dumps(calendar)
+                body = read_text(path, *args, **kwargs)
+                if path == ROOT / "equity/state/market_state.json":
+                    return json.dumps({**json.loads(body), "as_of_cst": run_at.isoformat()})
+                return body
 
             def read_source(root, path):
                 if path not in files:
@@ -175,6 +183,8 @@ class NonEquityNewsTests(unittest.TestCase):
                 return files[path]
 
             with patch.object(Path, "read_text", override), patch.object(news_materials, "read_material", read_source):
+                if report:
+                    return commodity_valuation.evaluate_commodities_panoramic(ROOT, include_backtest=False)
                 return build_commodity_causal_state(ROOT)
 
         single = result([original])
@@ -186,6 +196,8 @@ class NonEquityNewsTests(unittest.TestCase):
         self.assertEqual(merged["news_intensities_by_target"], single["news_intensities_by_target"])
         accepted, = merged["directional_news_evidence"]["accepted_exposures"]
         self.assertEqual(len(accepted["primary_receipt_sha256"]), 64)
+        self.assertEqual(accepted["action_quote"], f"{occurred}，{subject}已暂停通航。")
+        self.assertEqual(accepted["action_subject"], subject)
         self.assertNotIn(accepted["event_id"], {"late", "missing"})
         self.assertIn("cmd_OIL", merged["news_intensities_by_horizon"][5])
         self.assertEqual(merged["news_intensities_by_horizon"][20], {})
@@ -197,9 +209,129 @@ class NonEquityNewsTests(unittest.TestCase):
         for row in (reported_only, future_effect, expired, wrong_target):
             with self.subTest(event=row):
                 self.assertEqual(result([row])["news_intensities_by_target"], {})
+        white_house = {
+            **original, "event_id": "encryption-statement",
+            "source_url": "https://www.whitehouse.gov/wp-content/uploads/2026/12/Encryption-Statement.pdf",
+            "headline": "Joint Statement on Recent Advances in Cryptographic and Cybersecurity Capabilities",
+            "summary": "Recent advances do not present an immediate and widespread threat to that cryptography.",
+        }
+        self.assertEqual(result([white_house], primary_quote=white_house["summary"])["news_intensities_by_target"], {})
+        for unproven in (
+            f"{occurred}，{subject}拟暂停通航。",
+            f"{occurred}，{subject}已恢复通航。",
+            f"{occurred[:10]}，{subject}已暂停通航。",
+            f"{occurred}，博斯普鲁斯天然气运输航道已暂停通航。",
+            f"{occurred}，演练中该{subject}已暂停通航。",
+        ):
+            with self.subTest(lead=unproven):
+                self.assertEqual(result([original], primary_quote=unproven)["news_intensities_by_target"], {})
         self.assertEqual(result([original], corrupt={"supply"})["news_intensities_by_target"], {})
         opposite = {**duplicate, "exposures": [{**original["exposures"][0], "direction": "down"}]}
         self.assertEqual(result([original, opposite])["news_intensities_by_target"], {})
+
+        # A verified but unquantified exposure belongs beside the correct asset's valuation and forecast.
+        known_at = max(cutoff + timedelta(hours=1), datetime.fromisoformat("2026-12-04T00:00:00+08:00"))
+        watch = {**reported_only, "event_id": "watch", "received_at": known_at.isoformat(),
+                 "exposures": [{**original["exposures"][0], "instrument_id": "cmd_XAU", "direction": "uncertain"}]}
+        del watch["effect"]
+        without = result([], run_at=known_at, report=True)
+        before = result([watch], run_at=known_at - timedelta(microseconds=1), report=True)
+        after = result([watch], run_at=known_at, report=True)
+        gold = lambda report: next(row for row in report["benchmarks"] if row["id"] == "cmd_XAU")
+        self.assertEqual(gold(before)["news_assessments"], [])
+        assessment, = gold(after)["news_assessments"]
+        self.assertEqual(assessment["known_at"], known_at.isoformat())
+        self.assertEqual(assessment["direction"], "uncertain")
+        self.assertFalse(assessment["valuation_input_used"])
+        self.assertEqual(assessment["forecast_horizons_applied"], [])
+        for field in ("valuation_price", "fair_value_anchor", "valuation", "cones", "gold_locked"):
+            self.assertEqual(gold(after)[field], gold(without)[field])
+        self.assertEqual(gold(result([watch], corrupt={"watch"}, run_at=known_at, report=True))["news_assessments"], [])
+        self.assertTrue(all(not row["news_assessments"] for row in after["benchmarks"] if row["id"] != "cmd_XAU"))
+        pane = _render_commodities_pane({"benchmarks": [gold(after)]})
+        self.assertIn("估值采用的现货（美元/盎司）", pane)
+        self.assertIn("区间起点", pane)
+        self.assertIn("列为条件情景，观察 5 个交易日", pane)
+        self.assertIn("失效条件为主要航线恢复", pane)
+
+    def test_primary_quote_identifies_each_commodity_action_and_its_clocks(self):
+        cases = (
+            ("producer_quota_change", "OPEC+成员原油产量配额", "已下调"),
+            ("transport_disruption", "赫尔木兹海峡", "已暂停通航"),
+            ("transport_restoration", "the Strait of Hormuz", " has reopened"),
+            ("energy_supply_disruption", "里海北部区块原油供应", "已中断"),
+            ("energy_supply_restoration", "North Field natural gas shipments", " have resumed"),
+            ("sanction_takes_effect", "sanctions on Example Country copper exports", " entered into force"),
+        )
+        clock, later = "2026-12-04T01:00:00Z", "2026-12-04T01:30:00Z"
+        cutoff = datetime.fromisoformat("2026-12-04T11:30:00+08:00")
+        for kind, subject, status in cases:
+            event = {
+                "confirmed_action": {"type": kind, "subject": subject, "occurred_at": clock},
+                "effect": {"effective_at": later, "expires_at": None},
+                "published_at": "2026-12-04T02:00:00Z",
+            }
+            indexed = f"{clock}，{subject}{status}。"
+            with self.subTest(action=kind):
+                proof = {"quote": f"{indexed} 该措施生效时刻：{later}。"}
+                occurred, effective, expires = _confirmed_commodity_action(event, proof, cutoff)
+                self.assertEqual(occurred, datetime.fromisoformat(clock))
+                self.assertEqual(effective, datetime.fromisoformat(later))
+                self.assertIsNone(expires)
+                self.assertIsNone(_confirmed_commodity_action(event, {"quote": indexed}, cutoff))
+                early = {**event, "published_at": clock}
+                self.assertIsNone(_confirmed_commodity_action(early, proof, cutoff))
+
+        transport = {
+            "confirmed_action": {"type": "transport_disruption", "subject": "the Strait of Hormuz", "occurred_at": clock},
+            "effect": {"effective_at": clock, "expires_at": None},
+            "published_at": "2026-12-04T02:00:00Z",
+        }
+        self.assertIsNotNone(_confirmed_commodity_action(transport, {
+            "quote": "The maritime authority closed the Strait of Hormuz on December 4, 2026 at 01:00 UTC.",
+        }, cutoff))
+        self.assertIsNotNone(_confirmed_commodity_action(transport, {
+            "quote": "The Strait of Hormuz at 4 December 2026 01:00 UTC was closed.",
+        }, cutoff))
+        for quote in (
+            "The authority denied false reports that the Strait of Hormuz was closed on December 4, 2026 at 01:00 UTC.",
+            "The Strait of Hormuz was closed on December 4, 2026.",
+            "The Strait of Hormuz was closed on December 4, 2026 at 01:00 UTC or December 4, 2026 at 01:30 UTC.",
+            f"Published at {clock}, the Strait of Hormuz was closed yesterday.",
+            f"As of {clock}, the Strait of Hormuz was closed.",
+            f"At {clock}, the Strait of Hormuz was closed. This was a simulation.",
+            f"At {clock}, the Strait of Hormuz was closed. This decision expired at {later}.",
+        ):
+            with self.subTest(quote=quote):
+                self.assertIsNone(_confirmed_commodity_action(transport, {"quote": quote}, cutoff))
+        expiry = "2026-12-04T04:00:00Z"
+        timed = {**transport, "effect": {**transport["effect"], "expires_at": expiry}}
+        proof = {"quote": f"At {clock}, the Strait of Hormuz was closed. This decision expires at {expiry}."}
+        self.assertIsNone(_confirmed_commodity_action(transport, proof, cutoff))
+        self.assertEqual(_confirmed_commodity_action(timed, proof, cutoff)[2], datetime.fromisoformat(expiry))
+
+    def test_news_eligibility_reports_the_net_input_used_by_the_factor_graph(self):
+        node = "HORMUZ_REDSEA_SHIPPING"
+        target = "cmd_OIL"
+        assessment = {"candidate_nodes": [node], "forecast_horizons_applied": [5]}
+        state = {"news_assessments_by_target": {target: [assessment]}}
+        betas = commodity_valuation.get_target_betas("benchmark", target)
+
+        def valuation(amount):
+            prop = commodity_valuation.propagate_commodity_impulses(
+                {}, betas, target_id=target, target_price_impulses={node: amount},
+                target_price_impulses_by_horizon={5: {node: amount}},
+            )
+            news, = commodity_valuation._available_news_assessments(
+                state, target, 2.5, {"5d": {"factor_adjusted": {"lo80_pct": -2}}}, prop["news_node_use"],
+            )
+            return news
+
+        self.assertTrue(valuation(0.5)["valuation_input_used"])
+        self.assertEqual(valuation(0.5)["forecast_horizons_applied"], [5])
+        self.assertFalse(valuation(0.0)["valuation_input_used"])
+        self.assertEqual(valuation(0.0)["forecast_horizons_applied"], [])
+        self.assertTrue(valuation(0.0)["net_direction_zero"])
 
     def test_visible_macro_legs_preserve_independent_inputs_without_padded_credit_quotes(self):
         cutoff = datetime.fromisoformat(json.loads((ROOT / "equity/state/market_state.json").read_bytes())["as_of_cst"])

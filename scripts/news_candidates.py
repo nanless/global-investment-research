@@ -6,7 +6,10 @@ import argparse
 from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from functools import partial
+import gzip
+from io import BytesIO
 from hashlib import sha256
 from html import unescape
 import json
@@ -83,7 +86,11 @@ SZSE_LIST = "https://www.szse.cn/api/disc/announcement/annList"
 SZSE_ATTACH = "https://disc.static.szse.cn"
 FOCUS_TYPES = {"szse_stock": ("listedNotice_disc", "companies"), "szse_fund": ("etfNotice_disc", "funds")}
 _FOCUS = re.compile(r"(szse_stock|szse_fund):([0-9]{6})")
+CYBER_REVIEW_TOPICS = ("politics", "sectors", "companies", "a_share", "hk_stock", "us_stock", "gold")
 PUBLIC_SEARCHES = {
+    "cisa_news": SearchSource("notice_index", "https://www.cisa.gov/news-events/news", CYBER_REVIEW_TOPICS,
+                              r"/news-events/news/[a-z0-9-]+/?"),
+    "openai_security": SearchSource("feed", "https://openai.com/news/rss.xml", CYBER_REVIEW_TOPICS),
     "nbs_releases": SearchSource("notice_index", "https://www.stats.gov.cn/sj/zxfb/", ("a_share", "macro", "sectors"), r"/sj/zxfb/\d{6}/t\d+_\d+\.html"),
     "sge_notices": SearchSource("notice_index", "https://www.sge.com.cn/jjsnotice", ("gold", "commodities"), r"/jjsnotice/\d{8}"),
     "shfe_notices": SearchSource("notice_index", "https://www.shfe.com.cn/publicnotice/notice/", ("gold", "commodities", "sectors"), r"/publicnotice/notice/\d{6}/t\d+_\d+\.html"),
@@ -105,6 +112,7 @@ _DATE = re.compile(r"(?<!\d)(?:20)?\d{2}-\d{2}-\d{2}(?!\d)|\b[A-Z][a-z]+ \d{2}, 
 _CST = ZoneInfo("Asia/Shanghai")
 _NEW_YORK = ZoneInfo("America/New_York")
 _LONDON = ZoneInfo("Europe/London")
+_PUBLIC_DATE_ZONES = {"cisa_news": _NEW_YORK, "openai_security": ZoneInfo("America/Los_Angeles")}
 DEFAULT_WALL_TIME = 25.0
 
 
@@ -158,6 +166,79 @@ def _read_notices(raw, name, spec):
     return list(items.values())
 
 
+def _cisa_notices(raw, spec):
+    months = ("January", "February", "March", "April", "May", "June",
+              "July", "August", "September", "October", "November", "December")
+    items = {}
+    for card in re.findall(r"<article\b[^>]*>(.*?)</article\s*>", raw.decode("utf-8"), re.I | re.S):
+        heading = re.search(r"<h3\b[^>]*>(.*?)</h3\s*>", card, re.I | re.S)
+        when = re.search(r"""<time\b[^>]*\sdatetime=["']([^"']+)["'][^>]*>(.*?)</time\s*>""", card, re.I | re.S)
+        link = _ANCHOR.search(heading[1]) if heading else None
+        if not link or not when:
+            continue
+        url = urljoin(spec.url, unescape(link[1]))
+        parts = urlsplit(url)
+        if (not is_https_source(url, published_source=True, direct=True)
+                or parts.netloc != urlsplit(spec.url).netloc or not re.fullmatch(spec.document_path, parts.path)):
+            continue
+        day = date.fromisoformat(when[1][:10])
+        label = _plain(when[2])
+        month = months[day.month - 1]
+        if not any(label == f"{name} {number}, {day.year}"
+                   for name in (month[:3], month) for number in (str(day.day), f"{day.day:02}")):
+            raise ValueError("CISA 卡片展示日期与机器日期不符")
+        title = _plain(link[2])
+        if title:
+            items[url] = NewsItem("cisa_news", title, "", datetime.combine(day, time.min, _NEW_YORK).timestamp(),
+                                  url, is_official=True, date_only=True, entry_id=parts.path)
+    if not items:
+        raise ValueError("CISA 新闻首屏缺少带日期的原始新闻标题")
+    return list(items.values())
+
+
+def _issuer_pubdate(raw, zone):
+    """Normalize a labeled RSS date. Unzoned clocks and midnight placeholders keep the written day."""
+    try:
+        stamp = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        stamp = parsedate_to_datetime(raw)
+    if stamp.utcoffset() is None or stamp.time() == time.min:
+        return stamp.date().isoformat()
+    local = stamp.astimezone(zone)
+    if local.time() == time.min:
+        return local.date().isoformat()
+    return stamp.isoformat()
+
+
+def _openai_security_news(raw):
+    feed = ElementTree.fromstring(raw)
+    channel = feed.find("channel")
+    if feed.tag != "rss" or channel is None or not channel.findall("item/category"):
+        raise ValueError("OpenAI 来源缺少可识别的 RSS 新闻栏目")
+    zone = _PUBLIC_DATE_ZONES["openai_security"]
+    for entry in channel.findall("item"):
+        if not any((tag.text or "").strip().casefold() == "security" for tag in entry.findall("category")):
+            channel.remove(entry)
+            continue
+        stamp = entry.find("pubDate")
+        if stamp is None or not stamp.text:
+            raise ValueError("OpenAI 安全栏目条目缺少披露日期")
+        stamp.text = _issuer_pubdate(stamp.text.strip(), zone)
+    rows = parse_rss_xml(ElementTree.tostring(feed), "openai_security", is_official=True, limit=None)
+    result = []
+    for item in rows:
+        if urlsplit(item.url).netloc != "openai.com" or not source_document_url(item.url):
+            continue
+        if item.date_only:
+            # The common RSS parser represents date-only XML text at Beijing midnight.
+            day = datetime.fromtimestamp(item.published_ts, _CST).date()
+            item = replace(item, published_ts=datetime.combine(day, time.min, zone).timestamp())
+        result.append(item)
+    if rows and not result:
+        raise ValueError("OpenAI 安全栏目没有可核的发行方原文链接")
+    return result
+
+
 def _register_query(spec, start, end):
     return spec.url + "?" + urlencode({
         "per_page": 50, "order": "newest",
@@ -196,6 +277,9 @@ def _read_register(raw, name, spec, start, end):
 def _public_bytes(url, *, timeout, max_bytes):
     requested = urlsplit(url)
     headers = {"User-Agent": USER_AGENT, "Accept": "*/*"}
+    issuer_feed = url == PUBLIC_SEARCHES["openai_security"].url
+    if issuer_feed:
+        headers["Accept-Encoding"] = "gzip"
     with urlopen(Request(url, headers=headers), timeout=timeout) as response:
         resolved = response.geturl()
         final = urlsplit(resolved)
@@ -204,7 +288,16 @@ def _public_bytes(url, *, timeout, max_bytes):
                 or final.path.rstrip("/") != requested.path.rstrip("/")
                 or sorted(parse_qsl(final.query)) != sorted(parse_qsl(requested.query))):
             raise ValueError("公开来源重定向到未核实的检索路径")
-        return response.read(max_bytes)
+        raw = response.read(max_bytes)
+        if issuer_feed and response.headers.get("Content-Encoding", "").lower() == "gzip":
+            if len(raw) == max_bytes:
+                raise ValueError("压缩来源响应超过限制")
+            try:
+                with gzip.GzipFile(fileobj=BytesIO(raw)) as stream:
+                    return stream.read(max_bytes)
+            except (EOFError, OSError) as error:
+                raise ValueError("压缩来源响应不完整") from error
+        return raw
 
 
 def _search_public(name, since, started, timeout):
@@ -227,6 +320,12 @@ def _search_public(name, since, started, timeout):
         if spec.method == "date_query":
             items, limited = _read_register(raw, name, spec, start, end)
             details["window_complete"] = since is not None and not limited
+        elif name == "cisa_news":
+            items = _cisa_notices(raw, spec)
+            details["query_fields"] = {"scope": "dated_news_cards_on_first_page"}
+        elif name == "openai_security":
+            items = _openai_security_news(raw)
+            details["query_fields"] = {"rss_category": "Security"}
         elif spec.method == "notice_index":
             items = _read_notices(raw, name, spec)
         else:
@@ -638,14 +737,17 @@ def collect_candidates(*, sources=None, topics=None, focus=(), timeout=4, since=
             continue
         usable[item.source] += 1
         clock_fields = {}
+        date_zone = _PUBLIC_DATE_ZONES.get(item.source, _CST)
         if published and item.date_only:
-            clock_fields["publication_date"] = cutoff_time(published.isoformat()).date().isoformat()
+            clock_fields["publication_date"] = published.astimezone(date_zone).date().isoformat()
+            if item.source in _PUBLIC_DATE_ZONES:
+                clock_fields["publication_timezone"] = date_zone.key
         elif published:
             clock_fields["published_at"] = published.isoformat()
         if since:
             if item.date_only and updated is None:
                 day = filed_day or clock_fields.get("publication_date")
-                if day and day < cutoff_time(since.isoformat()).date().isoformat():
+                if day and day < since.astimezone(date_zone).date().isoformat():
                     outside[item.source] += 1
                     continue
             elif observed < since:

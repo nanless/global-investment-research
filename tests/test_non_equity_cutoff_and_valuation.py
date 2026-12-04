@@ -1,5 +1,6 @@
 from copy import deepcopy
 from datetime import date, datetime, timedelta
+from hashlib import sha256
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -7,7 +8,8 @@ import unittest
 from unittest.mock import patch
 
 from scripts import non_equity_credit as credit, non_equity_rates as rates
-from scripts.models_v2 import commodity_factor_graph, commodity_state_engine, commodity_valuation, fixed_income_valuation, scoring
+from scripts.gir_core import news_materials
+from scripts.models_v2 import commodity_factor_graph, commodity_valuation, fixed_income_valuation, scoring
 from scripts.providers import eia_fallback
 
 
@@ -127,23 +129,46 @@ class NonEquityCutoffTests(unittest.TestCase):
             return json.dumps(document)
 
         def result(target, direction, headline):
+            subject = "针对检验地区的铜出口制裁"
+            quote = f"2026-12-02T10:00:00+08:00，{subject}已生效。"
             brief = {
                 "event_id": "confirmed-supply-test", "revision": 1,
                 "status": "effective", "source_kind": "authority", "category": "geopolitics_energy",
                 "headline": headline, "summary": "供给消息正式公告",
                 "published_at": "2026-12-02T10:00:00+08:00",
-                "received_at": "2026-12-02T10:03:00+08:00", "original_sha256": "a" * 64,
+                "received_at": "2026-12-02T10:03:00+08:00",
                 "effect": {"kind": "policy", "effective_at": "2026-12-02T10:00:00+08:00", "expires_at": None},
-                "material": {"documents": [{"role": "primary", "receipt_sha256": "a" * 64}]},
-                "confirmed_action": {"type": "sanction_takes_effect", "occurred_at": "2026-12-02T10:00:00+08:00"},
+                "confirmed_action": {"type": "sanction_takes_effect", "subject": subject,
+                                     "occurred_at": "2026-12-02T10:00:00+08:00"},
                 "source_url": "https://www.eia.gov/petroleum/supply/weekly/",
                 "affected_markets": ["gold"],
                 "exposures": [{"instrument_id": target, "direction": direction, "horizon_sessions": 7,
                                "mechanism": "供给变化影响标的价格", "invalidation": "供给公告撤销"}],
             }
-            with (patch.object(commodity_state_engine, "policy_news", return_value=[brief]),
+            raw = f"{headline}\n{brief['summary']}\n{quote}".encode()
+            original, packet_bytes = news_materials.encode_material(raw, {
+                "url": brief["source_url"], "received_at": brief["received_at"],
+                "source_sha256": sha256(raw).hexdigest(), "byte_length": len(raw),
+            }, media="text")
+            material = {"schema_version": 1, "verified_at": brief["received_at"], "documents": [
+                {"role": "primary", "receipt_sha256": original.stem, "quote": quote},
+            ]}
+            material["binding_sha256"] = news_materials.binding_sha256(brief, material)
+            brief["material"] = material
+
+            def read_fixture(path, *args, **kwargs):
+                if path == ROOT / "equity/state/policy_calendar.json":
+                    return json.dumps({"as_of_cst": FROZEN_COMMODITY_CUTOFF, "event_records": [brief]})
+                return without_active_oil(path, *args, **kwargs)
+
+            def read_original(root, path):
+                if path != original:
+                    raise FileNotFoundError(path)
+                return packet_bytes
+
+            with (patch.object(news_materials, "read_material", read_original),
                   patch.object(eia_fallback, "load_commodity_archive", return_value=archive),
-                  patch.object(Path, "read_text", without_active_oil)):
+                  patch.object(Path, "read_text", read_fixture)):
                 packet = commodity_valuation.evaluate_commodities_panoramic(ROOT, include_backtest=False)
             return {r["id"]: r for r in packet["benchmarks"]}
 
