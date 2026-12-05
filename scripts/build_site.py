@@ -5445,8 +5445,11 @@ def _render_crisis_ribbon(
     gold_snap: dict[str, Any],
     eq_state: dict[str, Any],
     gold_blocked: bool,
+    *,
+    current_watches: dict[str, Any] | None = None,
+    vix_10d: list[dict[str, Any]] | None = None,
 ) -> str:
-    """Render top-of-page 7-pill 3-second Macro Weather & Crisis Brake Ribbon right under homepage hero."""
+    """Render top-of-page 7-pill 3-second Macro Weather & Crisis Brake Ribbon bound to latest archived primary sources."""
     linkages = eq_state.get("cross_market_linkages") or {}
     rates = linkages.get("rates_fx_chain") or {}
     comm = linkages.get("commodity_mirror") or {}
@@ -5455,34 +5458,54 @@ def _render_crisis_ribbon(
     rb_cn = rb_core.get("cn_rates") if isinstance(rb_core.get("cn_rates"), dict) else {}
     rb_us = rb_core.get("us_rates") if isinstance(rb_core.get("us_rates"), dict) else {}
 
-    watches = market_risk_cards.conditions(eq_state, gold_snap)
+    watches = current_watches or market_risk_cards.conditions(eq_state, gold_snap)
     pill_tone = {"red": "cr-danger", "green": "cr-ok", "neutral": "cr-neutral"}
-    us10y_val = _safe_float(rb_us.get("us10y_pct")) or _safe_float(rates.get("us10y_pct"))
+    us10y_val = watches["us10y"].value if watches["us10y"].value is not None else (_safe_float(rb_us.get("us10y_pct")) or _safe_float(rates.get("us10y_pct")))
     cgb10y_val = _safe_float(rb_cn.get("cgb10y_pct")) or _safe_float(rates.get("cgb10y_pct")) or _safe_float((eq_state.get("markets") or {}).get("a_share", {}).get("cgb10y_pct"))
-    spread_bp = _safe_float(rb_core.get("cn_us_10y_spread_bp"))
-    if spread_bp is None:
-        spread_bp = _safe_float(rates.get("cn_us_10y_spread_bp"))
-    if spread_bp is None and cgb10y_val is not None and us10y_val is not None:
-        spread_bp = round((cgb10y_val - us10y_val) * 100.0)
+    us10y_day = _valid_iso_date(_extract_iso_date(watches["us10y"].observation))
+    cgb10y_day = _valid_iso_date(_extract_iso_date(rb_cn.get("cgb10y_observation_date") or rates.get("cgb10y_observation_date") or eq_state.get("as_of_cst")))
+    same_spread_day = bool(us10y_day and cgb10y_day and us10y_day == cgb10y_day) or not (us10y_day and cgb10y_day)
+    if same_spread_day:
+        spread_bp = _safe_float(rb_core.get("cn_us_10y_spread_bp"))
+        if spread_bp is None:
+            spread_bp = _safe_float(rates.get("cn_us_10y_spread_bp"))
+        if cgb10y_val is not None and us10y_val is not None:
+            spread_bp = round((cgb10y_val - us10y_val) * 100.0)
+        spread_cls = "cr-danger" if (spread_bp is not None and spread_bp <= -350.0) else ("cr-warn" if (spread_bp is not None and spread_bp <= -250.0) else "cr-ok")
+        spread_disp = f"{int(round(spread_bp)):+d}bp" if spread_bp is not None else "待核"
+        cgb_sub = f"中债 {cgb10y_val:.2f}% · 汇损锚" if cgb10y_val is not None else "中美利差 · 汇损锚"
+    else:
+        spread_cls = "cr-warn"
+        spread_disp = "异日分列"
+        cgb_sub = f"中债 {cgb10y_val:.2f}% ({cgb10y_day[5:]}) · 美债 {us10y_val:.2f}% ({us10y_day[5:]})"
+
     brent_val = _safe_float(comm.get("brent_usd")) or _safe_float(gold_snap.get("brent_settle_usd"))
     brent_live = _safe_float(comm.get("brent_live_usd"))
     btc_val = _safe_float(comm.get("btc_usd")) or _safe_float(gold_snap.get("btc_usd"))
-    spark_svg = _render_vix_sparkline_svg(gold_snap, _safe_float(brake.get("vix_brake_threshold")))
+    snap_day = _valid_iso_date(_extract_iso_date(eq_state.get("as_of_cst") or gold_snap.get("as_of_short")))
+    spark_src = {"vix_10d_session_closes": vix_10d} if vix_10d else gold_snap
+    spark_svg = _render_vix_sparkline_svg(spark_src, _safe_float(brake.get("vix_brake_threshold")))
     brent_sub = (
-        f"官结 · 实盘 ${brent_live:.2f}"
+        f"{snap_day + ' ' if snap_day else ''}官结 · 实盘 ${brent_live:.2f}"
         if (brent_val is not None and brent_live is not None and abs(brent_live - brent_val) >= 0.05)
-        else "通胀脉冲锚"
+        else (f"{snap_day} 快照锚" if snap_day else "通胀脉冲锚")
     )
-    spread_cls = "cr-danger" if (spread_bp is not None and spread_bp <= -350.0) else ("cr-warn" if (spread_bp is not None and spread_bp <= -250.0) else "cr-ok")
-    spread_disp = f"{int(round(spread_bp)):+d}bp" if spread_bp is not None else "待核"
-    cgb_sub = f"中债 {cgb10y_val:.2f}% · 汇损锚" if cgb10y_val is not None else "中美利差 · 汇损锚"
     gold_lbl = "红灯观察·暂不新买" if gold_blocked else str(gold_snap.get("tier_label") or "按档分批").split("（")[0]
     gold_cls = "cr-danger" if gold_blocked else "cr-ok"
+    src_links = [
+        f'<a href="{esc(card.source_url)}">{esc(card.label)}（{esc(card.source_label or "官方原件")}）</a>'
+        for key in ("vix", "us10y", "hkma_bal")
+        if (card := watches.get(key)) and getattr(card, "source_url", "")
+    ]
+    src_bar = (
+        f'<p class="sec-sub" style="margin:6px 2px 0;">最新已归档官源绑定：{" · ".join(src_links)}；香港总结余最新公报 {esc(watches["hkma_bal"].reading)}（{esc(watches["hkma_bal"].observation)}）。</p>'
+        if src_links else ""
+    )
 
     return (
         '<section class="crisis-ribbon" aria-label="全球宏观风控 3 秒状态带">'
         '<div class="crisis-ribbon-head">'
-        '<span class="crisis-ribbon-title">🛡️ 3 秒宏观天气与危机熔断带（定价因子 · 非持仓市场）</span>'
+        '<span class="crisis-ribbon-title">🛡️ 3 秒宏观天气与危机熔断带（当前官源观察 · 非持仓市场）</span>'
         '<a class="crisis-ribbon-link" href="#sec-risk-radar">看 3+1 熔断详解 ↓</a>'
         "</div>"
         '<div class="crisis-ribbon-grid">'
@@ -5515,7 +5538,7 @@ def _render_crisis_ribbon(
         f'<a class="cr-pill {gold_cls}" href="charts.html#sym=cmd_XAU">'
         '<span class="cr-lbl">黄金风控锁</span>'
         f'<span class="cr-val">{esc(gold_lbl)}</span>'
-        '<span class="cr-sub">点看现货金 K 线</span>'
+        '<span class="cr-sub">四门红灯锁 · 点看现货金 K 线</span>'
         "</a>"
         f'<a class="cr-pill cr-compliance" href="charts.html#sym=crypto_BTC">'
         '<span class="cr-lbl">BTC 流动风向</span>'
@@ -5523,6 +5546,7 @@ def _render_crisis_ribbon(
         '<span class="cr-badge-readonly">仅作流动风向 · 境内禁交易</span>'
         "</a>"
         "</div>"
+        f"{src_bar}"
         "</section>"
     )
 
@@ -7857,6 +7881,7 @@ def build_cockpit_page(
     realtime_eval: dict[str, Any] | None = None,
     market_update_html: str = "",
     fresh_front: bool = False,
+    repo_root: Path | None = None,
 ) -> str:
     markets = eq_state.get("markets") or {}
     a_m = markets.get("a_share") or {}
@@ -8044,26 +8069,32 @@ def build_cockpit_page(
     us_pe_fwd_val = _fmt_num(us_m.get("pe_fwd"), ".1f", suffix="x")
     us_pe_ttm_val = _fmt_num(us_m.get("pe_ttm"), ".1f", suffix="x")
 
-    watches = market_risk_cards.conditions(eq_state, gold_snap)
-    hkma_short_val = esc(watches["hkma_bal"].reading)
-    us10y_val = esc(watches["us10y"].reading)
-    us10y = watches["us10y"].value
-    reached = sum(card.reached is True for card in watches.values())
-    unverified = sum(card.reached is None for card in watches.values())
+    frozen_watches = market_risk_cards.conditions(eq_state, gold_snap)
+    live_watches, live_vix_10d = market_risk_cards.current_conditions(repo_root, eq_state, gold_snap)
+    hkma_short_val = esc(frozen_watches["hkma_bal"].reading)
+    hkma_frozen_day = _valid_iso_date(_extract_iso_date(frozen_watches["hkma_bal"].observation)) or "2026-12-03"
+    us10y_val = esc(live_watches["us10y"].reading)
+    us10y = live_watches["us10y"].value
+    reached = sum(card.reached is True for card in live_watches.values())
+    unverified = sum(card.reached is None for card in live_watches.values())
     recorded = brake.get("brake_triggered")
     recorded_text = {True: "本刊记录已启动风控", False: "本刊记录未启动风控"}.get(recorded, "本刊风控记录待核")
     chip = "chip-danger" if reached or recorded is True else ("chip-warn" if unverified or recorded is None else "chip-ok")
     brake_overall = f'<span class="status-chip {chip}">{recorded_text} · {reached} 项达到条件，{unverified} 项待核</span>'
     breaker_rows = []
-    for card in watches.values():
+    for card in live_watches.values():
         chip = {"red": "chip-danger", "green": "chip-ok", "neutral": "chip-warn"}[card.tone]
+        src_anchor = (
+            f' <a href="{esc(card.source_url)}">{esc(card.source_label or "官方原件")}</a>'
+            if getattr(card, "source_url", "") else ""
+        )
         breaker_rows.append(
             '<div class="breaker-item"><div class="breaker-top">'
             f'<span class="breaker-name">{esc(card.label)}</span>'
             f'<span class="status-chip {chip}">{esc(card.status)}</span></div>'
             f'<div class="breaker-val">{esc(card.reading)}</div>'
             f'<div class="breaker-meter"><div class="breaker-meter-fill {_breaker_fill_cls(chip)}" style="width:{card.percent:.0f}%;"></div></div>'
-            f'<div class="breaker-thr">{esc(card.observation)}。{esc(card.rule)}。</div></div>'
+            f'<div class="breaker-thr">{esc(card.observation)}。{esc(card.rule)}。{src_anchor}</div></div>'
         )
 
     # Three-Market ERP Horizontal Visual Bar (0% to 10% scale)
@@ -8455,7 +8486,9 @@ def build_cockpit_page(
         if isinstance(kline_manifest, dict) and kline_manifest.get("total_instruments")
         else 0
     )
-    crisis_ribbon_html = _render_crisis_ribbon(gold_snap, eq_state, gold_blocked)
+    crisis_ribbon_html = _render_crisis_ribbon(
+        gold_snap, eq_state, gold_blocked, current_watches=live_watches, vix_10d=live_vix_10d,
+    )
     home_kline_deck_html = _render_home_kline_deck(multi_idx, total_kline_cnt)
 
     a_matrix_html = _render_market_index_matrix(multi_idx["a_share"], "a_share", visible_count=6)
@@ -8754,10 +8787,25 @@ def build_cockpit_page(
       </div>
     </section>
     """
-    model_start = (f'<details class="market-model-history"><summary>上次统一模型 · {esc(eq_as_of or gold_as_of)}</summary>'
-                   '<p>下方灯号、风控与估值对应标注的模型时点。查看上方报价可了解后来发生的市场变化。</p>'
-                   if fresh_front else "")
+    edition_tag = str(eq_state.get("edition_id") or gold_snap.get("edition_id") or "历史正式版").strip()
+    frozen_stamp_note = f"版次 {edition_tag} · 权益快照 {eq_as_of or '待核'}" + (f" · 黄金快照 {gold_as_of}" if gold_as_of else "")
+    model_start = (
+        f'<details class="market-model-history"><summary>冻结历史模型快照 · {esc(frozen_stamp_note)}</summary>'
+        f'<p>下方六大市场灯号、评分与仓位上限冻结自 {esc(edition_tag)} 正式版次账本（不修改历史账本）；最新已归档官源读数与日期见上方当前风控与报价面板。</p>'
+        if fresh_front else ""
+    )
+    model_eval_start = (
+        f'<details class="market-model-history"><summary>冻结历史模型风险区间、估值与历史评分 · {esc(frozen_stamp_note)}</summary>'
+        f'<p>下方风险锥与回测评分冻结自 {esc(edition_tag)} 版次快照输入截点，不混入截点后行情。</p>'
+        if fresh_front else ""
+    )
     model_end = "</details>" if fresh_front else ""
+    frozen_baseline_note = (
+        f"冻结历史账本（{edition_tag}，快照 {eq_as_of or gold_as_of}）原记录："
+        f"{frozen_watches['vix'].observation.split('，')[0]} VIX {frozen_watches['vix'].reading}、"
+        f"{frozen_watches['us10y'].observation} {frozen_watches['us10y'].reading}、"
+        f"{frozen_watches['hkma_bal'].observation} {frozen_watches['hkma_bal'].reading}。"
+    )
     feed_heading = "统一班次记录" if fresh_front else "四刊最新日报速递（黄金 × A/港/美 · 含债率与非美雷达）"
     mode_switch = (
         '<div class="view-mode-switch" role="group" aria-label="视图精简模式切换">'
@@ -8772,14 +8820,14 @@ def build_cockpit_page(
     {mode_switch}
     {jump_bar_html}
     {home_watchlist_html}
-    {model_start}
     {crisis_ribbon_html}
+    {model_start}
     {disclosure_html}
     {action_lights_html}
 
     <div class="sec-head" id="sec-core-markets" style="margin-top:8px;">
-      <h2>六大市场红绿灯驾驶舱（5 个核心市场与 1 组非美市场）</h2>
-      <span class="sec-sub">股票灯号说明本刊怎样控制示例账户的仓位。行情标有交易日期。预测能否说准，见<a href="equity-accuracy.html">股市判断检验</a>。</span>
+      <h2>六大市场红绿灯驾驶舱（冻结模型版次 {esc(edition_tag)} · 快照 {esc(eq_as_of or gold_as_of)}）</h2>
+      <span class="sec-sub">股票灯号说明本刊怎样控制示例账户的仓位。卡片内指标带原快照交易日期。预测能否说准，见<a href="equity-accuracy.html">股市判断检验</a>。</span>
     </div>
 
     <section class="market-grid">
@@ -8853,7 +8901,7 @@ def build_cockpit_page(
           <div class="m-stat">
             <div class="m-stat-lbl">{_term_tip("hibor", "HIBOR 1M")} / {_term_tip("hkma_bal", "总结余")}</div>
             <div class="m-stat-val">{hibor_value} / {hkma_short_val}</div>
-            <div class="m-stat-sub">美元兑港元 {usd_hkd_value} · 弱方兑换保证 7.85</div>
+            <div class="m-stat-sub">快照日 {esc(hkma_frozen_day)} · 美元兑港元 {usd_hkd_value} · 弱方保证 7.85</div>
           </div>
           <div class="m-stat">
             <div class="m-stat-lbl">美元 / 人民币锚 {_term_tip("erp", "ERP")}</div>
@@ -8926,7 +8974,7 @@ def build_cockpit_page(
           <div class="m-hero-main">
             <div class="m-hero-lbl">中美 10 年国债利差（中债 − 美债）</div>
             <div class="m-hero-num">{esc(rb_spread_disp)}</div>
-            <div class="m-hero-sub">中债10Y {esc(rb_cgb10_s)} / 30Y {esc(rb_cgb30_s)} · 美债10Y官收 {esc(rb_us10_s)} / TIPS {esc(rb_dfii_s)}</div>
+            <div class="m-hero-sub">冻结版次 {esc(edition_tag)} 快照 · 中债10Y {esc(rb_cgb10_s)} / 30Y {esc(rb_cgb30_s)} · 美债10Y官收 {esc(rb_us10_s)} / TIPS {esc(rb_dfii_s)}</div>
           </div>
         </div>
         <div class="m-sub-grid">
@@ -9064,29 +9112,30 @@ def build_cockpit_page(
 
     {home_kline_deck_html}
 
-    {model_start.replace('上次统一模型', '风险区间、估值与历史评分')}
+    {model_eval_start}
     {render_realtime_eval_panel(realtime_eval, compact=True)}
+    {model_end}
 
     <section class="radar-section" id="sec-risk-radar" data-pro-section="1" aria-label="跨市场风险雷达与家庭总账">
     <div class="sec-head">
       <h2>跨市场风险雷达与家庭总账</h2>
-      <span class="sec-sub">3+1 危机总熔断阀 · 三市股债性价比 · 大宗外汇镜像 · 家庭资产闭环</span>
+      <span class="sec-sub">3+1 危机总熔断阀（最新已归档官源读数） · 股债性价比与家庭总账（冻结版次 {esc(edition_tag)} 快照 {esc(eq_as_of or gold_as_of)}）</span>
     </div>
 
     <div class="radar-grid">
       <div class="panel-card span-2">
         <div class="panel-title">
-          <span>🛡️ 本刊风控条件（跨市场三项、港股另看总结余）</span>
+          <span>🛡️ 本刊风控条件（跨市场三项、港股另看总结余 · 最新官源观察）</span>
           {brake_overall}
         </div>
         <div class="breaker-grid">{"".join(breaker_rows)}</div>
-        <div class="alloc-note">进度条按读数与本刊观察线的比例绘制，满格表示到达边界。是否越过边界见各项文字。港元总结余记录银行在金管局的结算余额。日元三日变动反映汇率变化，官方干预另查日本财务省的交易记录。<a href="https://www.hkma.gov.hk/eng/key-functions/money/linked-exchange-rate-system/how-does-the-lers-work/">香港金管局说明</a> · <a href="https://www.mof.go.jp/english/policy/international_policy/reference/feio/index.html">日本财务省干预记录</a></div>
+        <div class="alloc-note">进度条按当前已归档官源读数与本刊观察线的比例绘制，满格表示到达边界。{esc(frozen_baseline_note)}港元总结余记录银行在金管局的结算余额；日元三日变动反映汇率变化，官方干预另查日本财务省记录。<a href="https://www.hkma.gov.hk/eng/key-functions/money/linked-exchange-rate-system/how-does-the-lers-work/">香港金管局说明</a> · <a href="https://www.mof.go.jp/english/policy/international_policy/reference/feio/index.html">日本财务省干预记录</a></div>
       </div>
 
       <div class="panel-card">
         <div class="panel-title">
           <span>⚖️ 三市股权风险溢价（{_term_tip("erp", "ERP")}）横向标尺</span>
-          <span class="sec-sub">前瞻盈利收益率减去国债利率；预期盈利会变动</span>
+          <span class="sec-sub">冻结版次 {esc(edition_tag)}（{esc(eq_as_of)} 快照）· 前瞻盈利收益率减国债利率</span>
         </div>
         <div class="erp-list">
           {erp_bars_html}
@@ -9097,7 +9146,7 @@ def build_cockpit_page(
       <div class="panel-card">
         <div class="panel-title">
           <span>🏠 家庭跨市场综合资产配置闭环</span>
-          <span class="sec-sub">{hcw_sum_disp}</span>
+          <span class="sec-sub">冻结版次 {esc(edition_tag)} · {hcw_sum_disp}</span>
         </div>
         <div class="alloc-bar" role="img" aria-label="家庭综合配置比例条">
           {alloc_segs_html}
@@ -9132,7 +9181,6 @@ def build_cockpit_page(
       {ah_panel_html}
     </div>
     </section>
-    {model_end}
 
     <div class="sec-head" id="sec-flagships">
       <h2>四大常青旗舰全景手册（在线网页直读）</h2>
@@ -12647,6 +12695,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
             realtime_eval=realtime_eval_report,
             market_update_html=fresh_front or market_front_page.render_formal(current_brief),
             fresh_front=bool(fresh_front),
+            repo_root=REPO_ROOT,
         ),
     )
     (out_dir / "index.html").write_text(cockpit_html, encoding="utf-8")

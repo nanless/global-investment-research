@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import csv
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+import gzip
+import hashlib
+import io
+import json
 import math
+from pathlib import Path
 import re
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 if __package__:
@@ -44,6 +50,8 @@ class Condition:
     reached: bool | None
     percent: float
     value: float | None = None
+    source_url: str = ""
+    source_label: str = ""
 
     @property
     def tone(self) -> str:
@@ -207,14 +215,209 @@ def conditions(equity, gold):
     day = _day(rates.get("hkma_agg_bal_observation_date"))
     if not day:
         note = ((equity.get("policy_radars") or {}).get("hk_stock") or {}).get("peg_us_rate_valve") or ""
-        match = re.search(r"(\d{1,2}月\d{1,2}日)收市总结余\s*([\d.]+)\s*亿港元", note)
-        if match and bal is not None and _number(match[2]) == bal:
-            day = match[1]
+        match = re.search(r"(\d{1,2})月(\d{1,2})日收市总结余\s*([\d.]+)\s*亿港元", note)
+        if match and bal is not None and _number(match[3]) == bal:
+            year_hint = str(equity.get("edition_id") or equity.get("as_of_cst") or "")[:4]
+            if year_hint.isdigit():
+                try:
+                    day = date(int(year_hint), int(match[1]), int(match[2])).isoformat()
+                except ValueError:
+                    day = f"{match[1]}月{match[2]}日"
+            else:
+                day = f"{match[1]}月{match[2]}日"
     line = _number(rules.get("hkma_agg_bal_brake_100m"))
     reached, percent = _compare(bal, line, lower=True)
     hk_card = Condition("香港银行体系总结余", _fmt(bal, 2, " 亿港元"), f"{day or '日期待核'} 收市余额",
                         f"本刊为港股设的条件为余额低于 {line:g} 亿港元" if line is not None else "港股观察线待核", reached, percent, bal)
     return {"vix": vix_card, "jpy": fx_card, "us10y": us_card, "hkma_bal": hk_card}
+
+
+def _us_mmddyyyy_to_iso(value: str | None) -> str | None:
+    if not isinstance(value, str):
+        return None
+    m = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", value.strip())
+    if not m:
+        return None
+    try:
+        return date(int(m[3]), int(m[1]), int(m[2])).isoformat()
+    except ValueError:
+        return None
+
+
+def _extract_iso_day(text: str) -> str:
+    m = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", text or "")
+    return m.group(1) if m else ""
+
+
+def _verified_material_bytes(materials_dir: Path, src: dict, cutoff_dt: datetime) -> bytes | None:
+    url = src.get("url")
+    digest = src.get("sha256")
+    received = src.get("received_at")
+    if not is_https_source(url, published_source=True, direct=True):
+        return None
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        return None
+    try:
+        rec_dt = datetime.fromisoformat(str(received).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if rec_dt.tzinfo is None or rec_dt > cutoff_dt:
+        return None
+    gz_path = materials_dir / f"{digest}.gz"
+    if not gz_path.is_file():
+        return None
+    try:
+        raw = gzip.decompress(gz_path.read_bytes())
+    except OSError:
+        return None
+    if hashlib.sha256(raw).hexdigest() != digest:
+        return None
+    expected_size = src.get("size")
+    if isinstance(expected_size, int) and len(raw) != expected_size:
+        return None
+    return raw
+
+
+def current_conditions(
+    root: Path | None, equity: dict, gold: dict,
+) -> tuple[dict[str, Condition], list[dict[str, float | str]] | None]:
+    """Overlay byte-verified newer archived primary sources onto the four risk conditions without mutating frozen ledgers."""
+    cards = dict(conditions(equity, gold))
+    if root is None:
+        return cards, None
+    analysis_dir = Path(root) / "research" / "current-analysis"
+    materials_dir = analysis_dir / "materials"
+    if not analysis_dir.is_dir() or not materials_dir.is_dir():
+        return cards, None
+    try:
+        formal_dt = datetime.fromisoformat(str(equity.get("as_of_cst") or "").replace("Z", "+00:00"))
+    except ValueError:
+        formal_dt = None
+
+    links = equity.get("cross_market_linkages") or {}
+    rules = links.get("crisis_correlation_brake") or {}
+    vix_line = _number(rules.get("vix_brake_threshold"))
+    us10y_line = _number(rules.get("us10y_brake_pct"))
+    hkma_line = _number(rules.get("hkma_agg_bal_brake_100m"))
+
+    best_vix: tuple[str, Condition, list[dict[str, float | str]]] | None = None
+    best_us10y: tuple[str, Condition] | None = None
+    best_hkma: tuple[str, Condition] | None = None
+
+    for mf in sorted(analysis_dir.glob("*.json")):
+        if mf.name == "latest-discovery.json":
+            continue
+        try:
+            doc = json.loads(mf.read_text(encoding="utf-8"))
+            rc_dt = datetime.fromisoformat(str(doc.get("research_cutoff") or "").replace("Z", "+00:00"))
+        except (OSError, ValueError, TypeError):
+            continue
+        if rc_dt.tzinfo is None or (formal_dt is not None and formal_dt.tzinfo is not None and rc_dt <= formal_dt):
+            continue
+        sources = doc.get("sources")
+        if not isinstance(sources, dict):
+            continue
+        for src in sources.values():
+            if not isinstance(src, dict):
+                continue
+            url = str(src.get("url") or "")
+            if (
+                "cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv" in url
+                or "par-yield-curve-rates-" in url
+                or "/daily-monetary-statistics/" in url
+            ):
+                raw = _verified_material_bytes(materials_dir, src, rc_dt)
+                if raw is None:
+                    continue
+                text = raw.decode("utf-8", errors="replace")
+                if "VIX_History.csv" in url:
+                    rows = []
+                    for r in csv.DictReader(io.StringIO(text)):
+                        d_iso = _us_mmddyyyy_to_iso(r.get("DATE"))
+                        c_val = _number(r.get("CLOSE"))
+                        if d_iso and c_val is not None and c_val > 0:
+                            rows.append((d_iso, c_val))
+                    if len(rows) >= 2 and all(a[0] < b[0] for a, b in zip(rows, rows[1:])):
+                        obs_day, vix_val = rows[-1]
+                        prior_day, prior_val = rows[-2]
+                        frozen_day = _extract_iso_day(cards["vix"].observation)
+                        if obs_day >= frozen_day and (best_vix is None or obs_day >= best_vix[0]):
+                            pair = min(vix_val, prior_val)
+                            reached, pct = _compare(pair, vix_line)
+                            cond = Condition(
+                                "VIX 波动率指数",
+                                _fmt(vix_val),
+                                f"{obs_day} Cboe 官方收盘，前一观察日 {prior_day} 收于 {prior_val:.2f}",
+                                f"连续两个交易日收盘均高于 {vix_line:g} 点" if vix_line is not None else "两日收盘观察线待核",
+                                reached,
+                                pct,
+                                vix_val,
+                                source_url=url,
+                                source_label="Cboe 日表原件",
+                            )
+                            tail_10 = [{"date": d, "close": c} for d, c in rows[-10:]]
+                            best_vix = (obs_day, cond, tail_10)
+                elif "home.treasury.gov/" in url and "par-yield-curve-rates-" in url:
+                    t_rows = []
+                    for r in csv.DictReader(io.StringIO(text)):
+                        d_iso = _us_mmddyyyy_to_iso(r.get("Date"))
+                        y10 = _number(r.get("10 Yr"))
+                        if d_iso and y10 is not None:
+                            t_rows.append((d_iso, y10))
+                    if t_rows:
+                        t_rows.sort(key=lambda item: item[0])
+                        obs_day, rate_val = t_rows[-1]
+                        frozen_day = _extract_iso_day(cards["us10y"].observation)
+                        if obs_day >= frozen_day and (best_us10y is None or obs_day >= best_us10y[0]):
+                            reached, pct = _compare(rate_val, us10y_line)
+                            cond = Condition(
+                                "10 年期美债收益率",
+                                _fmt(rate_val, 2, "%"),
+                                f"{obs_day} 美国财政部官方日表",
+                                f"收益率高于 {us10y_line:g}%" if us10y_line is not None else "收益率观察线待核",
+                                reached,
+                                pct,
+                                rate_val,
+                                source_url=url,
+                                source_label="美国财政部原件",
+                            )
+                            best_us10y = (obs_day, cond)
+                elif "www.hkma.gov.hk/" in url and "/daily-monetary-statistics/" in url:
+                    m_day = re.search(r"/ms-(\d{4})(\d{2})(\d{2})/?$", url)
+                    plain = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", text))
+                    m_bal = re.search(r"Closing Aggregate Balance[^0-9]{0,40}([\d,]+)\s*mn", plain)
+                    if m_day and m_bal:
+                        try:
+                            obs_day = date(int(m_day[1]), int(m_day[2]), int(m_day[3])).isoformat()
+                            bal_100m = float(m_bal[1].replace(",", "")) / 100.0
+                        except ValueError:
+                            obs_day = ""
+                            bal_100m = None
+                        frozen_day = _extract_iso_day(cards["hkma_bal"].observation)
+                        if obs_day and bal_100m is not None and obs_day >= frozen_day and (best_hkma is None or obs_day >= best_hkma[0]):
+                            reached, pct = _compare(bal_100m, hkma_line, lower=True)
+                            cond = Condition(
+                                "香港银行体系总结余",
+                                _fmt(bal_100m, 2, " 亿港元"),
+                                f"{obs_day} 金管局公报收市余额",
+                                f"本刊为港股设的条件为余额低于 {hkma_line:g} 亿港元" if hkma_line is not None else "港股观察线待核",
+                                reached,
+                                pct,
+                                bal_100m,
+                                source_url=url,
+                                source_label="香港金管局原件",
+                            )
+                            best_hkma = (obs_day, cond)
+
+    vix_10d = None
+    if best_vix is not None:
+        cards["vix"] = best_vix[1]
+        vix_10d = best_vix[2]
+    if best_us10y is not None:
+        cards["us10y"] = best_us10y[1]
+    if best_hkma is not None:
+        cards["hkma_bal"] = best_hkma[1]
+    return cards, vix_10d
 
 
 def _day(value):

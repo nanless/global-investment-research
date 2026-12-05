@@ -3140,7 +3140,8 @@ def run_gate_s6(
                                 f"(expected one of {us_vars[:6]})"
                             )
 
-                # Cross-market cockpit SSOT: us10y, vix, hkma_agg_bal, household_composite_weights == 100.
+                # Cross-market cockpit SSOT: us10y, vix, hkma_agg_bal, household_composite_weights == 100,
+                # plus strict current-vs-frozen separation when newer archived primary sources exist.
                 if isinstance(linkages, dict):
                     rates = linkages.get("rates_fx_chain", {})
                     brake = linkages.get("crisis_correlation_brake", {})
@@ -3152,14 +3153,14 @@ def run_gate_s6(
                             u10_vars = _numeric_variants(float(us10y_val)) + [f"{float(us10y_val):.3f}"]
                             if not _contains_any_number(index_doc.visible_text, u10_vars):
                                 errors.append(
-                                    f"[S6] index.html: missing live us10y_pct={us10y_val}"
+                                    f"[S6] index.html: missing frozen snapshot us10y_pct={us10y_val}"
                                 )
                         hkma_val = rates.get("hkma_agg_bal_hkd_100m")
                         if isinstance(hkma_val, (int, float)):
                             hkma_vars = _numeric_variants(float(hkma_val))
                             if not _contains_any_number(index_doc.visible_text, hkma_vars):
                                 errors.append(
-                                    f"[S6] index.html: missing live hkma_agg_bal_hkd_100m={hkma_val}"
+                                    f"[S6] index.html: missing hkma_agg_bal_hkd_100m={hkma_val}"
                                 )
 
                     if isinstance(brake, dict):
@@ -3168,11 +3169,43 @@ def run_gate_s6(
                             vix_vars = _numeric_variants(float(vix_val))
                             if not _contains_any_number(index_doc.visible_text, vix_vars):
                                 errors.append(
-                                    f"[S6] index.html: missing live vix_close={vix_val}"
+                                    f"[S6] index.html: missing frozen snapshot vix_close={vix_val}"
                                 )
 
                     if isinstance(hcw, dict) and hcw:
                         _check_household_weights(hcw, index_doc.visible_text, errors)
+
+                import market_risk_cards
+                live_cards, _ = market_risk_cards.current_conditions(REPO_ROOT, market_state, gold_snap or {})
+                frozen_cards = market_risk_cards.conditions(market_state, gold_snap or {})
+                ribbon_match = re.search(r'<section class="crisis-ribbon"[^>]*>(.*?)</section>', index_doc.raw_text, flags=re.S)
+                if ribbon_match is None:
+                    errors.append("[S6] index.html: missing <section class=\"crisis-ribbon\">")
+                else:
+                    ribbon_html = ribbon_match.group(1)
+                    before_ribbon = index_doc.raw_text[:ribbon_match.start()]
+                    if before_ribbon.count("<details class=\"market-model-history\">") > before_ribbon.count("</details>"):
+                        errors.append("[S6] index.html: crisis-ribbon must stay in current observation area outside market-model-history")
+                    for key in ("vix", "us10y", "hkma_bal"):
+                        live_c = live_cards[key]
+                        froz_c = frozen_cards[key]
+                        if live_c.source_url:
+                            if live_c.reading not in index_doc.visible_text:
+                                errors.append(f"[S6] index.html: missing current official {key} reading {live_c.reading}")
+                            if html.escape(live_c.source_url, quote=True) not in index_doc.raw_text and live_c.source_url not in index_doc.raw_text:
+                                errors.append(f"[S6] index.html: current official {key} missing archived primary link {live_c.source_url}")
+                            if key in ("vix", "us10y"):
+                                if live_c.reading not in ribbon_html:
+                                    errors.append(f"[S6] index.html: crisis-ribbon missing current official {key}={live_c.reading}")
+                                if froz_c.reading != live_c.reading and f">{froz_c.reading}<" in ribbon_html:
+                                    errors.append(f"[S6] index.html: crisis-ribbon still displays stale {key}={froz_c.reading}")
+                if "<details class=\"market-model-history\">" in index_doc.raw_text:
+                    ed_id = str(market_state.get("edition_id") or "")
+                    for summary_txt in re.findall(r'<details class="market-model-history">\s*<summary>(.*?)</summary>', index_doc.raw_text, flags=re.S):
+                        if ed_id and ed_id not in summary_txt:
+                            errors.append(f"[S6] index.html: market-model-history summary missing frozen edition_id {ed_id}")
+                        if "冻结历史模型" not in summary_txt:
+                            errors.append("[S6] index.html: market-model-history summary must explicitly label '冻结历史模型'")
 
                 # Production 6-market cockpit cards, HK offshore role & QDII prominence.
                 for req_card_id in (
