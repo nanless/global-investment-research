@@ -4232,7 +4232,7 @@ def _match_related_etfs_for_channel(ch: dict[str, Any] | str, etf_data: dict[str
     return matched[:10]
 
 
-_ETF_LOCK_SUFFIX_RE = re.compile(r"[（(]红灯锁(?:[·・][^）)]{1,14})?[）)]\s*$")
+_ETF_LOCK_SUFFIX_RE = re.compile(r"[（(](?:红灯锁(?:[·・][^）)]{1,14})?|高危溢价！?)[）)]\s*$")
 _ETF_RISK_SUFFIX_RE = re.compile(
     r"[（(](?:高危溢价！?|退市大限高危预警！?|高危预警！?|红灯锁)[）)]\s*$"
 )

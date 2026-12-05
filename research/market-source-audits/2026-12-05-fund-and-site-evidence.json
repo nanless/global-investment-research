@@ -6282,9 +6282,24 @@
             "observation_date": "2026-12-04"
           }
         ],
-        "nav": null,
-        "nav_sources": [],
-        "deviation_pct": null,
+        "nav": 0.4585,
+        "nav_sources": [
+          {
+            "name": "景顺长城基金人民币单位净值",
+            "url": "https://www.igwfmc.com/main/jjcp/product.html",
+            "response_sha256": "99199e415e54dc9459b2efb20e6bab5f2583eb6fb50e2ddaf0436aa309b36068",
+            "received_at": "2026-12-05T20:26:27+08:00",
+            "observation_date": "2026-12-04",
+            "nav_identity": {
+              "code": "513980",
+              "currency": "CNY",
+              "observation_date": "2026-12-04",
+              "field": "issuer_unit_nav",
+              "value": 0.4585
+            }
+          }
+        ],
+        "deviation_pct": -1.4176663031624903,
         "fee": "0.60%",
         "fee_evidence": [
           {
@@ -6294,7 +6309,7 @@
             "note": "第 3 页。基金产品资料原文列示每年管理费 0.50%、托管费 0.10%，管托两项相加为 0.60%。同一原文另列年化综合运作费测算 0.61%。"
           }
         ],
-        "last_nav_date": "2026-12-03",
+        "last_nav_date": "2026-12-04",
         "exchange_liquidity": {
           "name": "上交所基金未复权收盘和成交金额",
           "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/513980?select=date,open,high,low,close,volume,amount&begin=-10&end=-1",
@@ -6317,6 +6332,20 @@
           "observation_date": "2026-12-04"
         },
         "official_nav_references": [
+          {
+            "name": "景顺长城基金人民币单位净值",
+            "url": "https://www.igwfmc.com/main/jjcp/product.html",
+            "response_sha256": "99199e415e54dc9459b2efb20e6bab5f2583eb6fb50e2ddaf0436aa309b36068",
+            "received_at": "2026-12-05T20:26:27+08:00",
+            "observation_date": "2026-12-04",
+            "nav_identity": {
+              "code": "513980",
+              "currency": "CNY",
+              "observation_date": "2026-12-04",
+              "field": "issuer_unit_nav",
+              "value": 0.4585
+            }
+          },
           {
             "name": "上交所申赎清单前日净值",
             "url": "https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode=513980",
@@ -9629,7 +9658,7 @@
       },
       {
         "code": "159509",
-        "name": "景顺长城纳指科技ETF（高危溢价！）",
+        "name": "景顺长城纳指科技ETF",
         "channel": "境内QDII",
         "currency": "CNY",
         "asset_class": "equity",
@@ -22429,8 +22458,8 @@
   "summary": {
     "total_funds": 181,
     "dual_close_2026_12_04": 171,
-    "same_day_official_nav_2026_12_04": 2,
-    "prior_day_official_nav_reference": 111,
+    "same_day_official_nav_2026_12_04": 3,
+    "prior_day_official_nav_reference": 110,
     "official_exchange_turnover_2026_12_04": 132,
     "sse_pcf_documented": 68,
     "by_channel_total": {
@@ -22450,11 +22479,12 @@
     },
     "by_channel_same_day_nav_1204": {
       "离岸港交所": 1,
-      "境内QDII": 1
+      "境内QDII": 1,
+      "境内非QDII港股通": 1
     },
     "by_channel_prior_official_nav": {
       "境内场内": 70,
-      "境内非QDII港股通": 10,
+      "境内非QDII港股通": 9,
       "境内QDII": 27,
       "离岸美股": 4
     },

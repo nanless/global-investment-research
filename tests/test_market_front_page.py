@@ -122,7 +122,7 @@ class MarketFrontPageTests(TestCase):
             sse_primary_overrides=pcf_overrides,
         )
         rated_codes = sorted(r["code"] for r in rows if r["rating_status"] != "pending")
-        self.assertEqual(rated_codes, ["03152", "513970"])
+        self.assertEqual(rated_codes, ["03152", "513970", "513980"])
         by_code = {r["code"]: r for r in rows}
         for v_code in ("VT", "VXUS", "VGK", "VWO"):
             self.assertEqual(by_code[v_code]["rating_status"], "pending")
@@ -137,6 +137,9 @@ class MarketFrontPageTests(TestCase):
         self.assertIn('id="etf-primary-evidence-summary"', cov_html)
         self.assertIn("0/4 计入 12-04 同日净值覆盖", cov_html)
         self.assertIn("-0.82%", cov_html)
+        self.assertIn("-1.42%", cov_html)
+        self.assertIn("513980", cov_html)
+        self.assertIn("159509", cov_html)
         self.assertNotIn("12-07 盘前", cov_html)
         self.assertNotIn("开盘前披露", cov_html)
         self.assertNotIn("下一交易日盘前", cov_html)
@@ -156,7 +159,7 @@ class MarketFrontPageTests(TestCase):
         audit = post_edition_evidence.load_raw_archive_audit(repo_root)
         self.assertEqual(
             audit["manifest_sha256"],
-            "9b2f6c500ddadecc3d843e10e647f54ac5b04399a6ff89566c85788474cfcf8a",
+            "15bfdc235f0a301fdfb1a37eb57efad2b27c6a06dff5a8f7ca65c48b154b7d94",
         )
         self.assertEqual(audit["backfilled_verified_gz_count"], 138)
         self.assertGreaterEqual(audit["materials_total_gz_count"], 593)

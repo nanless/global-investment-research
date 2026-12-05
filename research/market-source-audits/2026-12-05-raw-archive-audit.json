@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "audited_at": "2026-12-05T23:03:15+08:00",
+  "audited_at": "2026-12-05T23:45:00+08:00",
   "locked_manifest_path": "research/market-source-audits/2026-12-05-fund-and-site-evidence.json",
-  "manifest_sha256": "9b2f6c500ddadecc3d843e10e647f54ac5b04399a6ff89566c85788474cfcf8a",
+  "manifest_sha256": "15bfdc235f0a301fdfb1a37eb57efad2b27c6a06dff5a8f7ca65c48b154b7d94",
   "materials_dir": "research/market-source-audits/materials",
   "materials_total_gz_count": 593,
   "backfilled_verified_gz_count": 138,

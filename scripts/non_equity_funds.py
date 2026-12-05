@@ -95,7 +95,7 @@ SSE_FUND_DAYK_QUERY = "select=date,open,high,low,close,volume,amount&begin=-10&e
 ICBC_INDIA_NAV = "https://www.icbcubs.com.cn/gyrx-product/app/fund/netValue/getList?fundCode=164824"
 CMF_ASIA_NAV = "https://static.cmfchina.com/web/fundDetail/520580/index.html"
 INVESCO_CHINA_NAV = "https://www.igwfmc.com/main/jjcp/product.html"
-INVESCO_NAV_CODES = frozenset({"159509", "513970"})
+INVESCO_NAV_CODES = frozenset({"159509", "513970", "513980"})
 
 
 def szse_fund_url(code, table):
