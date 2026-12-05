@@ -83,6 +83,17 @@ class PhaseP3PortalUpgradesTests(unittest.TestCase):
         for token in ("encodeShareHash", "importFromHash", "runXRay", "ahTaxRateForHold", "renderRoute3", "gir_view_mode"):
             self.assertIn(token, src)
 
+        # Verify cleanEtfDisplayText matches Python _clean_etf_display_text across dynamic table, card, and modal
+        m = __import__("re").search(r"function cleanEtfDisplayText\(txt\)[\s\S]*?\n  \}", src)
+        self.assertIsNotNone(m)
+        js_check = (
+            m.group(0)
+            + "; if (cleanEtfDisplayText('景顺长城纳指科技ETF（高危溢价！）') !== '景顺长城纳指科技ETF') process.exit(1);"
+            + "if (cleanEtfDisplayText('黄金ETF（红灯锁）') !== '黄金ETF') process.exit(2);"
+        )
+        res_clean = subprocess.run([node, "-e", js_check], capture_output=True, text=True)
+        self.assertEqual(res_clean.returncode, 0, res_clean.stderr)
+
     def test_source_archive_offloaded_cleanly_on_main(self) -> None:
         arch_dir = REPO_ROOT / "research" / "source-archive" / "2026-12-01_1130"
         self.assertTrue((arch_dir / "README.md").is_file())

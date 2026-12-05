@@ -4421,7 +4421,7 @@
   }
 
   function cleanEtfDisplayText(txt) {
-    return String(txt || "").replace(/[（(]红灯锁(?:[·・][^）)]*)?[）)]\s*$/, "").trim();
+    return String(txt || "").replace(/[（(](?:红灯锁(?:[·・][^）)]{1,14})?|高危溢价！?)[）)]\s*$/, "").trim();
   }
 
   function fmtEtfFeeTd(rawFee) {
