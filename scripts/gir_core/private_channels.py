@@ -1,5 +1,7 @@
 """Shared policy date and evidence requirements for the two private channels."""
 
+from __future__ import annotations
+
 from datetime import date
 
 

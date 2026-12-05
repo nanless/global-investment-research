@@ -440,7 +440,7 @@ class PairedTrialTests(unittest.TestCase):
         for first, last, bad in (("2026-12-31T21:00:00Z", "2027-01-04T21:00:00Z", "2027-01-01T21:00:00Z"),
                                  ("2027-11-24T21:00:00Z", "2027-11-26T18:00:00Z", "2027-11-26T21:00:00Z")):
             with self.subTest(first=first):
-                origin, target, wrong = map(datetime.fromisoformat, (first, last, bad))
+                origin, target, wrong = (datetime.fromisoformat(s.replace("Z", "+00:00")) for s in (first, last, bad))
                 issued = origin + timedelta(hours=1)
                 pair = trial.Pair(spec, "us-stock:CRM", origin, issued, target, .5, .5, ())
                 closes, deadline = trial.official_us_cash_window(pair)

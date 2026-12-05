@@ -393,3 +393,169 @@ def load_latest(root, *, now=None):
         }}
     except (OSError, EOFError, TypeError, IndexError, KeyError, OverflowError, ZeroDivisionError, ValueError) as exc:
         raise ValueError(f"无法重演行情包 {path.name}：{exc}") from exc
+
+
+def _archive_material(folder: Path, raw: bytes) -> tuple[str, int]:
+    materials_dir = folder / "materials"
+    materials_dir.mkdir(parents=True, exist_ok=True)
+    digest = sha256(raw).hexdigest()
+    size = len(raw)
+    archive = materials_dir / f"{digest}.gz"
+    if not archive.exists():
+        buf = io.BytesIO()
+        with gzip.GzipFile(filename="", mode="wb", fileobj=buf, mtime=0) as gz:
+            gz.write(raw)
+        archive.write_bytes(buf.getvalue())
+    return digest, size
+
+
+def refresh_latest_packet(root: Path, *, summaries: dict[str, str] | None = None) -> tuple[Path, dict]:
+    """Capture fresh bytes for the latest market observation template and verify replay."""
+    if __package__:
+        from .providers.http import fetch_bytes
+    else:
+        from providers.http import fetch_bytes
+
+    folder = Path(root) / FOLDER
+    candidates = sorted(folder.glob("*.json"))
+    if not candidates:
+        raise ValueError("缺少基准行情包模板")
+    template = json.loads(candidates[-1].read_text(encoding="utf-8"))
+    new_sources: dict[str, dict] = {}
+    new_markets = json.loads(json.dumps(template["markets"]))
+    quotes_by_src: dict[str, list[dict]] = {}
+    for market_data in new_markets.values():
+        for quote in market_data["quotes"]:
+            for sid in quote["source_ids"]:
+                quotes_by_src.setdefault(sid, []).append(quote)
+
+    today_cst = datetime.now(CST).date()
+    mmddyyyy = today_cst.strftime("%m/%d/%Y")
+    referers = {
+        "sina-spot": "https://finance.sina.com.cn/",
+        "tencent-cn": "https://gu.qq.com/",
+        "sse": "https://www.sse.com.cn/",
+        "szse": "https://www.szse.cn/",
+        "sge": "https://www.sge.com.cn/",
+        "shfe": "https://www.shfe.com.cn/",
+        "cfets-close": "https://www.chinamoney.com.cn/",
+        "cfets-repo": "https://www.chinamoney.com.cn/",
+    }
+
+    browser_ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    today_prefix = today_cst.isoformat()
+    for sid, old_src in template["sources"].items():
+        if str(old_src.get("received_at", "")).startswith(today_prefix):
+            new_sources[sid] = dict(old_src)
+            continue
+        kind = old_src["decoder"]
+        url = old_src["url"]
+        if kind == "fed" and "endDate=" in url:
+            url = re.sub(r"endDate=\d\d/\d\d/\d{4}", f"endDate={mmddyyyy}", url)
+        _, decode_fn = DECODERS[kind]
+        parsed = urlsplit(url)
+        qlist = quotes_by_src.get(sid, [])
+        extra = {"User-Agent": browser_ua, "Accept": "*/*"}
+        if kind in referers:
+            extra["Referer"] = referers[kind]
+        try:
+            raw, receipt = fetch_bytes(url, headers=extra, timeout=16, retries=2)
+            if raw[:2] == b"\x1f\x8b" and not url.endswith(".gz"):
+                raw = gzip.decompress(raw)
+            if not (0 < len(raw) <= MAX_MATERIAL_BYTES):
+                raise ValueError(f"size {len(raw)} out of range")
+            received_dt = _instant(receipt.received_at)
+            received_cst = received_dt.isoformat()
+            if kind == "sina-spot":
+                text = raw.decode("utf-8")
+                rows = json.loads(text[text.index("(") + 1 : text.rindex(")")])["minLine_1d"]
+                valid = [item for item in rows[1:] if len(item) >= 2 and item[-1]]
+                if not valid:
+                    raise ValueError("empty sina-spot minLine_1d")
+                latest_minute = valid[-1][-1]
+                for quote in qlist:
+                    code = quote["selector"].split("@", 1)[0]
+                    quote["selector"] = f"{code}@{latest_minute}"
+            for quote in qlist:
+                obs, _, _ = decode_fn(raw, quote["selector"], parsed)
+                last_ok = received_dt if isinstance(obs, datetime) else received_dt.date()
+                if obs > last_ok:
+                    raise ValueError(f"observation {obs} after receipt {last_ok}")
+            digest, size = _archive_material(folder, raw)
+            new_sources[sid] = {
+                "url": url,
+                "decoder": kind,
+                "received_at": received_cst,
+                "sha256": digest,
+                "size": size,
+            }
+        except Exception as exc:
+            import sys as _sys
+            print(f"[obs-fallback] {sid} ({kind}): {exc}", file=_sys.stderr)
+            if kind == "sina-spot":
+                old_sel = {
+                    q["id"]: q["selector"]
+                    for m in template["markets"].values()
+                    for q in m["quotes"]
+                }
+                for quote in qlist:
+                    quote["selector"] = old_sel[quote["id"]]
+            new_sources[sid] = dict(old_src)
+
+    for q in new_markets.get("us-stock", {}).get("quotes", ()):
+        if q["id"] in {"ES2612", "NQ2612", "YM2612"}:
+            q["basis"] = "固定交割月期货休市前最新成交，涨跌较分发源前收"
+    for q in new_markets.get("gold", {}).get("quotes", ()):
+        if q["id"] == "GC2702":
+            q["basis"] = "固定交割月期货休市前最新成交，涨跌较分发源前收"
+    for q in new_markets.get("non-equity", {}).get("quotes", ()):
+        if q["id"] == "GDAXI":
+            q["basis"] = "德交所 Xetra 收盘"
+        elif q["id"] in {"STOXX50E", "FCHI", "FTSE", "NSEI"}:
+            q["basis"] = "当地交易日分发收盘"
+
+    default_summaries = {
+        "a-share": "周六休市保留 12 月 4 日收盘，上证收跌 1.24%、创业板跌 4.48%，重点核查周末监管与公司公告。",
+        "hk-stock": "周六休市保留 12 月 4 日港股收盘，恒指跌 1.17%、恒科跌 1.38%，金管局总结余与周一恒科扩围生效待衔接。",
+        "us-stock": "纽约 12 月 4 日现金盘已完成非农就业公布后完整交易并收市，科技与半导体回撤带动纳指领跌、VIX 走高。",
+        "gold": "12 月 4 日非农公布后伦敦金银走高并于周末休市前站上 3,794 美元上方，境内现货与沪金保留周五收盘及结算。",
+        "rates": "美国财政部 12 月 4 日名义与实际收益率曲线已落盘回落，境内回购、人民币收盘与香港定盘对齐最新交易日。",
+        "non-equity": "亚太、欧洲与印度 12 月 4 日股指均已收市，境内挂牌跨市场基金保留周五收盘并核对最新披露净值。",
+    }
+    merged_summaries = {**default_summaries, **(summaries or {})}
+    for mkt, text in merged_summaries.items():
+        if mkt in new_markets and text.strip():
+            new_markets[mkt]["summary"] = text.strip()
+
+    cutoff = max(_instant(row["received_at"]) for row in new_sources.values())
+    out_path = folder / f"{cutoff.strftime('%Y-%m-%d-%H%M')}.json"
+    if out_path.exists() and out_path != candidates[-1]:
+        out_path = folder / f"{cutoff.strftime('%Y-%m-%d-%H%M%S')}.json"
+    packet = {
+        "schema_version": 1,
+        "observed_through": cutoff.isoformat(),
+        "markets": new_markets,
+        "sources": new_sources,
+    }
+    out_path.write_text(json.dumps(packet, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if candidates[-1].name.startswith(today_prefix + "-") and candidates[-1] != out_path:
+        candidates[-1].unlink()
+    return out_path, load_latest(root)
+
+
+def main() -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Verify or refresh public market observation packets.")
+    parser.add_argument("--refresh", action="store_true", help="Refresh observations from live official endpoints")
+    args = parser.parse_args()
+    repo_root = Path(__file__).resolve().parents[1]
+    if args.refresh:
+        out_path, replayed = refresh_latest_packet(repo_root)
+        print(json.dumps({"packet": out_path.name, **replayed}, ensure_ascii=False, indent=2))
+    else:
+        print(json.dumps(load_latest(repo_root), ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -200,7 +200,7 @@ def apply(stocks, prices, assessments, window):
             detail = (f"按 {checked['goal']} 未复权收盘与已核财年每股收益计算，每百元股价对应盈利 {own:.2f} 元，"
                       f"同市同行 {len(comparable)} 家的中位数为 {middle:.2f} 元。")
             _stock_rating(st, status, detail, checked["goal"])
-        st["summary"] = st["rating_detail"] + st["disclosure_summary"]
+        st["summary"] = st["rating_detail"] + (st["disclosure_summary"] if st.get("disclosure_status") == "checked" else "")
 
 
 def apply_fund_ratings(rows, inventory, cutoff, *, gold_locked, calendar_overrides=None, root=None):
@@ -234,7 +234,8 @@ def apply_fund_ratings(rows, inventory, cutoff, *, gold_locked, calendar_overrid
                     execution_status="pending", execution_note="本期场内交易状态待核。", execution_source_url="")
         execution = {}
         if item.get("asset_class") == "gold" and gold_locked is not False:
-            item.update(execution_status="gold_locked", execution_note="黄金红灯有效，新开黄金仓位为零。")
+            item.update(action_role="红灯锁 · 新仓0%", execution_status="gold_locked",
+                        execution_note="黄金红灯有效，新开黄金仓位为零。")
         elif root is not None and str(item.get("channel") or "").startswith("境内") and re.fullmatch(r"5\d{5}", code):
             try:
                 execution = fund_execution_status.resolve(root, code, horizon)
@@ -244,7 +245,15 @@ def apply_fund_ratings(rows, inventory, cutoff, *, gold_locked, calendar_overrid
             if secondary.get("status") == "suspension_recorded":
                 item.update(execution_status="suspension_recorded", execution_source_url=secondary["source"]["url"],
                             execution_note=f"交易所公布 {secondary['session_date']} 有停牌安排，见公告时段。")
-        item["fund_assessment"] = _fund_assessment(item, quote, horizon, calendar_overrides, root, execution)
+        assessment = _fund_assessment(item, quote, horizon, calendar_overrides, root, execution)
+        if observation is None:
+            historic_nav = (assessment.get("nav_comparison") or {}).get("latest_official_reference")
+            if isinstance(historic_nav, dict) and historic_nav.get("day") and historic_nav.get("nav") is not None:
+                nav_note = (f"最近官方净值 {historic_nav['day']} 为 {historic_nav['nav']:g} "
+                            f"{historic_nav.get('currency') or item.get('currency') or ''}；最新挂牌日同日净值待披露。")
+                item.update(rating_detail=nav_note, premium_note=nav_note)
+                assessment["nav_comparison"]["detail"] = nav_note
+        item["fund_assessment"] = assessment
 
 
 def _known_fund_profile(root, item, horizon):
@@ -342,8 +351,8 @@ def apply_distributions(stocks, matrix):
     pairs = {(market, row[field]): row for row in matrix
              for market, field in (("a-share", "a_code"), ("hk-stock", "h_code"))}
     for stock in stocks:
-        stock.update(ah_pct=None, ah_quote_date="", div_label="", div_pct=None)
         pair = pairs.get((stock["market"], stock["code"]))
+        stock.update(ah_paired=bool(pair), ah_pct=None, ah_quote_date="", div_label="", div_pct=None)
         if not pair:
             continue
         side = "a" if stock["market"] == "a-share" else "h"

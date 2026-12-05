@@ -224,8 +224,10 @@ def _cash_alert(shard, clock, chart, identity, kind, venue, days, known, rules, 
         current = [fund_rows.get((venue, chart["code"], day)) for day in days[-2:]]
         if any(receipt is None for receipt in current):
             return "missing_fund_close_receipts", None
-        if any(receipt["currency"] != item["currency"] or abs(receipt["close"] - prices[day]) > 0.00051
-               for day, receipt in zip(days[-2:], current, strict=True)):
+        if len(days[-2:]) != len(current) or any(
+            receipt["currency"] != item["currency"] or abs(receipt["close"] - prices[day]) > 0.00051
+            for day, receipt in zip(days[-2:], current)
+        ):
             return "fund_close_disagreement", None
         evidence["paired_close_receipts"] = current
     return _as_alert(kind, identity, chart["code"], chart["name"], venue, days, prices, "pct", evidence)

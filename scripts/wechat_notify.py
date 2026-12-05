@@ -21,6 +21,7 @@ import sqlite3
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -542,19 +543,29 @@ class Notifier:
             path.parent.mkdir(parents=True, exist_ok=True)
         now_ts = self._now().timestamp()
         compound = f"{provider}:{dedupe_key}"
-        with path.open("r" if self.dry_run else "a+", encoding="utf-8") as fh:
-            if not self.dry_run:
-                try:
-                    os.chmod(path, 0o600)
-                except OSError:
-                    pass
-            fcntl.flock(fh, fcntl.LOCK_SH if self.dry_run else fcntl.LOCK_EX)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if self.dry_run and not path.exists():
+            return False
+        lock_path = path.with_name(f".{path.name}.lock")
+        lock_mode = "a+" if not self.dry_run else ("r" if lock_path.exists() else "a+")
+        with lock_path.open(lock_mode, encoding="utf-8") as lock_fh:
             try:
-                fh.seek(0)
-                raw = fh.read().strip()
+                os.chmod(lock_path, 0o600)
+            except OSError:
+                pass
+            fcntl.flock(lock_fh, fcntl.LOCK_SH if self.dry_run else fcntl.LOCK_EX)
+            try:
+                raw = path.read_text(encoding="utf-8").strip() if path.is_file() else ""
                 try:
                     data = json.loads(raw) if raw else {}
                 except json.JSONDecodeError:
+                    if not self.dry_run and path.is_file():
+                        corrupt_path = path.with_name(f"{path.name}.corrupt.{int(now_ts)}")
+                        try:
+                            os.replace(path, corrupt_path)
+                            os.chmod(corrupt_path, 0o600)
+                        except OSError:
+                            pass
                     data = {}
                 if not isinstance(data, dict):
                     data = {}
@@ -563,15 +574,24 @@ class Notifier:
                 prev = data.get(compound)
                 if isinstance(prev, (int, float)) and (now_ts - float(prev)) < cooldown:
                     return True
-                if commit:
+                if commit and not self.dry_run:
                     data[compound] = now_ts
-                    fh.seek(0)
-                    fh.truncate()
-                    fh.write(json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True))
-                    fh.flush()
+                    serialized = (json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
+                    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+                    tmp_path = Path(tmp_name)
+                    try:
+                        with os.fdopen(fd, "wb") as tmp_fh:
+                            tmp_fh.write(serialized)
+                            tmp_fh.flush()
+                            os.fchmod(tmp_fh.fileno(), 0o600)
+                            os.fsync(tmp_fh.fileno())
+                        os.replace(tmp_path, path)
+                    except Exception:
+                        tmp_path.unlink(missing_ok=True)
+                        raise
                 return False
             finally:
-                fcntl.flock(fh, fcntl.LOCK_UN)
+                fcntl.flock(lock_fh, fcntl.LOCK_UN)
 
     def _http_post_json(self, url: str, payload: dict[str, Any], *, timeout: int = 10) -> tuple[int, dict[str, Any]]:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")

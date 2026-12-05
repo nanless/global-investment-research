@@ -11123,6 +11123,46 @@ main.factor-page { width: 100%; min-width: 0; padding-inline: clamp(.75rem, 3vw,
   .rt-rp-grid {
     grid-template-columns: 1fr;
   }
+  .subnav-bar,
+  .factor-links {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+  .factor-pg-bar {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
+
+/* 首屏导航栏与披露条纵向紧凑化及高对比度键盘焦点环 */
+.subnav-bar {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.factor-links {
+  margin-top: 6px;
+  margin-bottom: 8px;
+  gap: 6px 8px;
+}
+
+.disclosure-inline {
+  padding-top: 7px;
+  padding-bottom: 7px;
+  margin-top: 6px;
+  margin-bottom: 8px;
+}
+
+.subnav-bar a:focus-visible,
+.factor-links a:focus-visible,
+.factor-pg-bar button:focus-visible,
+.pg-bar button:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent, #2563eb);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 @media print {

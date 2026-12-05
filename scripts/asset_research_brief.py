@@ -483,3 +483,181 @@ def build_research_brief(root: Path, *, as_of=None, inventory=None, audit=None, 
                         "registered_trials": audit["statistics"]["matched_registered_trials"],
                         "verified_trials": audit["statistics"]["trial_statuses"].get("scored", 0),
                         "latest_news_search": discovery_summary}}
+
+
+def capture_research_sources(root: Path, specs: list[str]) -> dict[str, dict]:
+    """Archive live HTTPS sources into research/current-analysis/materials/ and return descriptors."""
+    import gzip as _gzip
+    import io as _io
+    if __package__:
+        from .providers.http import fetch_bytes
+    else:
+        from providers.http import fetch_bytes
+
+    mat_dir = Path(root) / RESEARCH / "materials"
+    mat_dir.mkdir(parents=True, exist_ok=True)
+    results: dict[str, dict] = {}
+    for spec in specs:
+        parts = spec.split("|", 3)
+        if len(parts) != 4:
+            raise ValueError(f"Invalid capture spec (expected id|role|label|url): {spec}")
+        sid, role, label, url = parts
+        if role not in SOURCE_LABELS or not _https(url):
+            raise ValueError(f"Invalid role or URL for {sid}: {role} {url}")
+        host = (urlsplit(url).hostname or "").lower()
+        extra: dict[str, str] = {}
+        if not host.endswith("sec.gov"):
+            extra["User-Agent"] = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            extra["Accept"] = "*/*"
+        if "sina.com.cn" in host:
+            extra["Referer"] = "https://finance.sina.com.cn/"
+        elif "gtimg.cn" in host:
+            extra["Referer"] = "https://gu.qq.com/"
+        elif "eastmoney.com" in host:
+            extra["Referer"] = "https://fundf10.eastmoney.com/"
+        elif "szse.cn" in host:
+            extra["Referer"] = "https://www.szse.cn/"
+        elif "sse.com.cn" in host:
+            extra["Referer"] = "https://www.sse.com.cn/"
+        try:
+            fetch_url = url
+            if host == "www.sse.com.cn" and "/disclosure/listedinfo/" in url and url.lower().endswith(".pdf"):
+                fetch_url = url.replace("://www.sse.com.cn/", "://static.sse.com.cn/", 1)
+            raw, receipt = fetch_bytes(fetch_url, headers=extra or None, timeout=20, retries=2)
+            if raw[:2] == b"\x1f\x8b" and not fetch_url.endswith(".gz"):
+                raw = _gzip.decompress(raw)
+            if fetch_url.lower().endswith(".pdf") and not raw.startswith(b"%PDF-"):
+                raise ValueError("Expected PDF bytes, got HTML/WAF challenge")
+            if not (0 < len(raw) <= MAX_SOURCE_BYTES):
+                raise ValueError(f"Source {sid} size {len(raw)} out of range")
+            url = fetch_url
+        except Exception as exc:
+            import sys as _sys
+            print(f"[capture-skip] {sid}: {exc}", file=_sys.stderr)
+            continue
+        digest = sha256(raw).hexdigest()
+        archive = mat_dir / f"{digest}.gz"
+        if not archive.exists():
+            buf = _io.BytesIO()
+            with _gzip.GzipFile(filename="", mode="wb", fileobj=buf, mtime=0) as gz:
+                gz.write(raw)
+            archive.write_bytes(buf.getvalue())
+        received_cst = _instant(receipt.received_at).isoformat()
+        results[sid] = {
+            "url": url,
+            "received_at": received_cst,
+            "sha256": digest,
+            "size": len(raw),
+            "label": label,
+            "role": role,
+        }
+    return results
+
+
+def capture_discovery_and_followups(root: Path) -> dict[str, dict]:
+    """Capture official candidate URLs from latest-discovery and follow-up sources from prior packets."""
+    folder = Path(root) / RESEARCH
+    specs: list[str] = []
+    seen_urls: set[str] = set()
+    pointer_path = folder / DISCOVERY
+    csrc_base = ""
+    bls_query = ""
+    if pointer_path.exists():
+        pointer = json.loads(pointer_path.read_bytes())
+        receipt = json.loads(_read_material(folder, pointer["sha256"], pointer["size"]))
+        for srow in receipt.get("sources", ()):
+            if srow.get("name") == "bls_latest":
+                bls_query = str(srow.get("query_url") or "")
+        idx = 0
+        for row in receipt.get("candidates", ()):
+            url = str(row.get("source_url") or "")
+            feed = str(row.get("feed") or "")
+            if feed == "csrc_json" and "/csrc/" in url and not csrc_base:
+                csrc_base = url.split("/csrc/", 1)[0] + "/csrc/"
+            if not _https(url) or url in seen_urls:
+                continue
+            if row.get("official_feed") or ":" in feed:
+                idx += 1
+                seen_urls.add(url)
+                clean_feed = re.sub(r"[^a-z0-9]+", "_", feed.lower()).strip("_")
+                label = str(row.get("headline") or feed).strip()[:80]
+                specs.append(f"disc_{idx:02d}_{clean_feed}|principal|{label}|{url}")
+                if idx >= 42:
+                    break
+    if "/feed/" in bls_query:
+        bls_root = bls_query.split("/feed/", 1)[0]
+        specs.append(f"bls_empsit_nov2026|principal|美国劳工统计局 2026 年 11 月就业形势公报（USDL-26-1747）|{bls_root}/news.release/archives/empsit_12042026.htm")
+    if csrc_base:
+        specs.append(f"csrc_insider_rule|principal|中国证监会《证券市场内幕交易案件行政处罚实施规则（征求意见稿）》公开征求意见通知|{csrc_base}c101981/c7675133/content.shtml")
+        specs.append(f"csrc_rat_rule|principal|中国证监会《利用未公开信息交易案件行政处罚实施规则（征求意见稿）》公开征求意见通知|{csrc_base}c101981/c7675016/content.shtml")
+
+    followup_keys = {
+        "hkma_date",
+        "hkma2",
+        "silver-szse-nav",
+        "silver-szse-price",
+        "silver-distributed-nav",
+        "us_quotes",
+        "hk_quotes",
+        "nasdaq-pcf",
+        "hang-seng-pcf",
+    }
+    for path in sorted(folder.glob("2026-12-04-*.json")):
+        pkg = json.loads(path.read_text(encoding="utf-8"))
+        for key, src in pkg.get("sources", {}).items():
+            url = src.get("url", "")
+            if key not in followup_keys or not _https(url):
+                continue
+            if key == "hkma2":
+                efac_url = url.replace("20261203-4", "20261204-3")
+                if efac_url not in seen_urls:
+                    seen_urls.add(efac_url)
+                    specs.append(f"hkma_efac_20261204|principal|香港金管局外汇基金咨询委员会货币发行委员会会议记录（12 月 4 日发布）|{efac_url}")
+                continue
+            if url not in seen_urls:
+                seen_urls.add(url)
+                clean_key = re.sub(r"[^a-z0-9]+", "_", key.lower()).strip("_")
+                specs.append(f"fup_{clean_key}|{src['role']}|{src['label']}|{url}")
+            if key == "silver-distributed-nav":
+                for fcode, fname in (
+                    ("513100", "纳指 ETF 513100"),
+                    ("513130", "恒生科技 ETF 513130"),
+                    ("513800", "日本东证指数 ETF 513800"),
+                    ("518880", "黄金 ETF 518880"),
+                    ("164824", "印度基金 LOF 164824"),
+                    ("159561", "德国 DAX ETF 159561"),
+                ):
+                    furl = url.replace("fundCode=161226", f"fundCode={fcode}").replace("2026-12-04", "2026-12-05")
+                    if furl not in seen_urls:
+                        seen_urls.add(furl)
+                        specs.append(f"nav_{fcode}|quote|{fname} 最新披露份额净值与申赎状态|{furl}")
+            if key == "silver-szse-nav":
+                for fcode, fname in (("164824", "印度基金 LOF 164824"), ("159561", "德国 DAX ETF 159561")):
+                    furl = url.replace("txtDm=161226", f"txtDm={fcode}")
+                    if furl not in seen_urls:
+                        seen_urls.add(furl)
+                        specs.append(f"szse_nav_{fcode}|principal|深交所 {fname} 官方份额净值表|{furl}")
+    return capture_research_sources(root, specs)
+
+
+def main() -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Verify or capture current asset research sources.")
+    parser.add_argument("--capture", action="append", default=[], help="id|role|label|url")
+    parser.add_argument("--capture-discovery", action="store_true", help="Capture official leads and follow-ups")
+    args = parser.parse_args()
+    repo_root = Path(__file__).resolve().parents[1]
+    if args.capture_discovery:
+        captured = capture_discovery_and_followups(repo_root)
+        print(json.dumps(captured, ensure_ascii=False, indent=2))
+    elif args.capture:
+        captured = capture_research_sources(repo_root, args.capture)
+        print(json.dumps(captured, ensure_ascii=False, indent=2))
+    else:
+        brief = build_research_brief(repo_root)
+        print(json.dumps(brief["summary"], ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

@@ -87,11 +87,16 @@ def replay_initial(packet, responses, catalog, rules, archive):
         actual = [funds.collect(items[code], cutoff, rules) for code in CODES]
     if used != set(received):
         raise ValueError("初次原件与行情、净值解析入口未全部对应")
-    for expected, row in zip(packet["rows"], actual, strict=True):
-        for old, new in zip(source_rows(expected), source_rows(row), strict=True):
+    if len(packet["rows"]) != len(actual):
+        raise ValueError("初次基金观察行数不符")
+    for expected, row in zip(packet["rows"], actual):
+        exp_sources, act_sources = source_rows(expected), source_rows(row)
+        if len(exp_sources) != len(act_sources):
+            raise ValueError("初次基金来源项数量不符")
+        for old, new in zip(exp_sources, act_sources):
             meta = received[old["url"]]
-            delay = (datetime.fromisoformat(old["received_at"])
-                     - datetime.fromisoformat(meta["received_at"])).total_seconds()
+            delay = (datetime.fromisoformat(old["received_at"].replace("Z", "+00:00"))
+                     - datetime.fromisoformat(meta["received_at"].replace("Z", "+00:00"))).total_seconds()
             if not -1 < delay < 2:
                 raise ValueError("模型收件记录与原始响应时间不符")
             # 解析程序会记录本次机器时间。指标使用原响应对应的真实历史收件时间。

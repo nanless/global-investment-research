@@ -96,8 +96,12 @@ def comparison(baseline, model, outcome, loss, *, archived=None):
     error = abs(outcome - baseline), abs(outcome - model)
     if loss in ("brier", "squared_error"):
         error = tuple(difference ** 2 for difference in error)
-    if archived is not None and any(abs(expected - found) > 1e-8 for expected, found in zip(error, archived, strict=True)):
-        raise ValueError("独立复算的成对误差与封存账不同")
+    if archived is not None:
+        archived_seq = list(archived)
+        if len(error) != len(archived_seq):
+            raise ValueError("独立复算的成对误差长度与封存账不同")
+        if any(abs(expected - found) > 1e-8 for expected, found in zip(error, archived_seq)):
+            raise ValueError("独立复算的成对误差与封存账不同")
     return {"baseline_loss": error[0], "model_loss": error[1], "loss_reduction": error[0] - error[1]}
 
 
@@ -173,9 +177,12 @@ def summarize_forecasts(records):
         key = tuple(record.get(field) for field in ("experiment", "target", "loss", "unit", "window", "basis"))
         groups[key].append(record)
     result = []
+    fields = ("experiment", "target", "loss", "unit", "window", "basis")
     for key, group in groups.items():
+        if len(key) != len(fields):
+            raise ValueError("试验分组键维度不匹配")
         scores = [row for row in group if row["status"] == "scored"]
-        result.append(dict(zip(("experiment", "target", "loss", "unit", "window", "basis"), key, strict=True)) | {
+        result.append(dict(zip(fields, key)) | {
             "counts": dict(Counter(row["status"] for row in group)),
             "scored_target_days": len({item["target_day"] for item in scores}),
             "mean_loss_reduction": fmean(row["loss_reduction"] for row in scores) if scores else None,

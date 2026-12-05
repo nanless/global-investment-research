@@ -186,13 +186,19 @@ def _event_card(event, official_cutoff=None, *, linked_assets=None, base_prefix=
                 + (f'<p class="brief-timing">{escape(scope)}</p>' if (scope := _forecast_scope(exposure)) else "")
             )
             break
+    pub_raw = _text(event.get("published_at"))
+    if _clock(pub_raw):
+        pub_prefix = "公开日期" if len(pub_raw) == 10 else "公开"
+        timing_inner = f'{pub_prefix} {_clock_html(pub_raw)} <span>证据可用 {_clock_html(when)}</span>'
+    elif _clock(when):
+        timing_inner = f'<span>证据可用 {_clock_html(when)}</span>'
+    else:
+        timing_inner = f'公开 {_clock_html(pub_raw)} <span>证据可用 {_clock_html(when)}</span>'
     return (
         '<article class="brief-event">'
         f'<p class="brief-event-status">{escape(classification)}</p>'
         f'<h3>{_source(event.get("url"), title)}</h3>'
-        '<p class="brief-timing">'
-        f'公开 {_clock_html(event.get("published_at"))}'
-        f' <span>证据可用 {_clock_html(when)}</span></p>'
+        f'<p class="brief-timing">{timing_inner}</p>'
         + (f'<p>{escape(summary)}</p>' if summary else "")
         + (_axes(event) or crosswalk)
         + (f'<p class="brief-timing">{escape(target)}</p>' if target else "")

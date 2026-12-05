@@ -156,7 +156,11 @@
     if (row?.status === "verified" && isFiniteNum(row.value)) {
       return [row.day, "成交", row.value.toLocaleString("zh-CN"), row.currency].join(" ");
     }
-    return "当日成交金额待核";
+    const rawLiq = String(st.liquidity || "").trim();
+    if (rawLiq && rawLiq !== "当日成交金额待核" && rawLiq !== "待核" && rawLiq.indexOf("官收") === -1) {
+      return rawLiq;
+    }
+    return "交易所成交额待补";
   }
 
   function assetEvidenceLink(identifier, basePrefix) {
@@ -2238,7 +2242,7 @@
       barEl.hidden = false;
       const infoTxt = st.showAll
         ? "第 1–" + total + " / 共 " + total + " 项"
-        : "第 " + (bounds.start + 1) + "–" + bounds.end + " / 共 " + total + " 项";
+        : "第 " + (bounds.start + 1) + "–" + bounds.end + " / 共 " + total + " 项（第 " + st.page + "/" + bounds.totalPages + " 页）";
       const ctrlHtml = st.showAll
         ? '<button type="button" class="pg-btn pg-all-btn active" data-pg-act="collapse">恢复分页</button>'
         : '<button type="button" class="pg-btn" data-pg-act="prev"' +
@@ -2252,7 +2256,7 @@
           total +
           ")</button>";
       barEl.innerHTML =
-        '<span class="pg-info">' + escHtml(infoTxt) + "</span>" +
+        '<span class="pg-info" role="status" aria-live="polite" aria-atomic="true">' + escHtml(infoTxt) + "</span>" +
         '<div class="pg-actions" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' + ctrlHtml + "</div>";
     }
 
@@ -2287,23 +2291,27 @@
         if (!btn || btn.disabled) return;
         const act = btn.getAttribute("data-pg-act");
         const totalPages = Math.max(1, Math.ceil(st.total / pageSize));
+        let didChange = false;
         if (act === "prev" && st.page > 1) {
           st.page -= 1;
           const b = applyClasses(st.total);
           renderBar(st.total);
           if (onPageChange) onPageChange(b, st.total, st.showAll);
           scrollToListTop();
+          didChange = true;
         } else if (act === "next" && st.page < totalPages) {
           st.page += 1;
           const b = applyClasses(st.total);
           renderBar(st.total);
           if (onPageChange) onPageChange(b, st.total, st.showAll);
           scrollToListTop();
+          didChange = true;
         } else if (act === "show-all") {
           st.showAll = true;
           const b = applyClasses(st.total);
           renderBar(st.total);
           if (onPageChange) onPageChange(b, st.total, st.showAll);
+          didChange = true;
         } else if (act === "collapse") {
           st.showAll = false;
           st.page = 1;
@@ -2311,6 +2319,12 @@
           renderBar(st.total);
           if (onPageChange) onPageChange(b, st.total, st.showAll);
           scrollToListTop();
+          didChange = true;
+        }
+        if (didChange) {
+          const nextFocus = barEl.querySelector('[data-pg-act="' + act + '"]:not(:disabled)')
+            || barEl.querySelector('[data-pg-act]:not(:disabled)');
+          if (nextFocus) nextFocus.focus({ preventScroll: true });
         }
       });
     }
@@ -2532,7 +2546,7 @@
         chips.push('<span class="' + cls + '">AH ' + sign + st.ah_pct.toFixed(1) + "%</span>");
       }
       if (chips.length === 0) {
-        return '<span class="sec-sub">分派率待核</span>';
+        return '<span class="sec-sub">' + (st.ah_paired ? "同日分派待核" : "单市场挂牌 · 分红见档案") + "</span>";
       }
       return '<div class="val-chips">' + chips.join("") + "</div>";
     }
@@ -2869,8 +2883,8 @@
                 "<td>" + formatDivAhCell(st) + "</td>" +
                 "<td>" + stockRatingBadge(st) +
                 (st.rating_day ? '<div class="sec-sub">' + escHtml(st.rating_day) + "</div>" : "") + "</td>" +
-                "<td>" + escHtml(st.rating_detail || st.summary) + '<div class="sec-sub">' +
-                escHtml(st.company_disclosures?.summary || "公告索引待核") + '</div>' + dBtn +
+                "<td>" + escHtml(st.rating_detail || st.summary) +
+                (st.company_disclosures?.status === "checked" && st.company_disclosures?.summary ? '<div class="sec-sub">' + escHtml(st.company_disclosures.summary) + "</div>" : "") + dBtn +
                 ' <a href="' + escHtml(st.report_url) + '" class="nw">手册 →</a></td>' +
                 "</tr>"
               );
@@ -2915,8 +2929,8 @@
                 "</div>" +
                 formatValuationChips(st) +
                 divAh +
-                '<div class="sc-summary">' + escHtml(st.rating_detail || st.summary) + '<div class="sec-sub">' +
-                escHtml(st.company_disclosures?.summary || "公告索引待核") + "</div></div>" +
+                '<div class="sc-summary">' + escHtml(st.rating_detail || st.summary) +
+                (st.company_disclosures?.status === "checked" && st.company_disclosures?.summary ? '<div class="sec-sub">' + escHtml(st.company_disclosures.summary) + "</div>" : "") + "</div>" +
                 '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
                 '<div class="etf-act-row">' +
                 (st.dossier
@@ -6337,10 +6351,28 @@
     const rows = Array.from(table.tBodies[0].rows);
     const originalRows = rows.slice();
     const nameCollator = new Intl.Collator("zh-CN", { numeric: true });
+    function visibleRowSearchText(node) {
+      if (!node) return "";
+      if (node.nodeType === 3) return node.nodeValue || "";
+      if (node.nodeType !== 1) return "";
+      const tag = (node.tagName || "").toUpperCase();
+      if (tag === "SCRIPT" || tag === "STYLE" || tag === "NOSCRIPT") return "";
+      if (node.hasAttribute && node.hasAttribute("hidden")) return "";
+      if (tag === "DETAILS" && !node.hasAttribute("open")) {
+        const sum = node.querySelector(":scope > summary") || node.querySelector("summary");
+        return sum ? visibleRowSearchText(sum) : "";
+      }
+      let acc = "";
+      for (let k = 0; k < node.childNodes.length; k++) {
+        const seg = visibleRowSearchText(node.childNodes[k]);
+        if (seg) acc += " " + seg;
+      }
+      return acc;
+    }
     const initial = new URLSearchParams(window.location.search);
-    const exactAsset = assetIndex ? initial.get("asset_id") : "";
+    const exactAsset = assetIndex ? (initial.get("asset_id") || initial.get("asset") || "").trim() : "";
     rows.forEach(function (row) {
-      row._q = (assetIndex ? row.dataset.assetSearch || "" : row.textContent).trim().toLocaleLowerCase();
+      row._q = (assetIndex ? row.dataset.assetSearch || "" : visibleRowSearchText(row)).replace(/\s+/g, " ").trim().toLocaleLowerCase();
     });
     const usePg = rows.length > 30;
     const pageSize = 25;
@@ -6358,17 +6390,20 @@
       if (resetPage) curPage = 1;
       const mktVal = market ? market.value : "";
       const keyword = query ? query.value.trim().toLocaleLowerCase() : "";
-      const selectedAsset = exactAsset && query && query.value.trim() === exactAsset ? exactAsset : "";
+      const selectedAsset = exactAsset && query && query.value.trim().toLocaleLowerCase() === exactAsset.toLocaleLowerCase() ? exactAsset.toLocaleLowerCase() : "";
       const venue = assetMarket?.value || "";
       const matchesMarket = (row) => (!mktVal || row.dataset.market === mktVal)
         && (!venue || (row.dataset.assetMarkets || "").split(" ").includes(venue));
-      const matchesCode = (row) => (row.dataset.assetCode || "").toLocaleLowerCase() === keyword;
-      const exactCode = !selectedAsset && !!keyword && assetIndex && rows.some((row) => matchesMarket(row) && matchesCode(row));
+      const matchesExactIdOrCode = (row) =>
+        (row.dataset.assetId || "").toLocaleLowerCase() === keyword ||
+        (row.dataset.assetCode || "").toLocaleLowerCase() === keyword;
+      const hasExactHit = !!keyword && assetIndex && rows.some((row) => matchesMarket(row) && matchesExactIdOrCode(row));
       const matched = [];
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
-        const matchesQuery = selectedAsset ? row.dataset.assetId === selectedAsset
-          : exactCode ? matchesCode(row) : !keyword || row._q.includes(keyword);
+        const matchesQuery = hasExactHit
+          ? matchesExactIdOrCode(row)
+          : (!keyword || row._q.includes(keyword));
         const ok = matchesMarket(row) && matchesQuery;
         if (ok) matched.push(row);
         else row.hidden = true;

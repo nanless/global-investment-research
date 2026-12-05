@@ -154,7 +154,13 @@ def _git(env: dict[str, str], *args: str) -> str:
 
 @contextlib.contextmanager
 def _publish_lock(common_git_dir: Path) -> Iterator[None]:
-    with (common_git_dir / "publish_site.lock").open("a+", encoding="utf-8") as lock:
+    lock_path = common_git_dir / "publish_site.lock"
+    fd = os.open(str(lock_path), os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+    except OSError:
+        pass
+    with os.fdopen(fd, "a+", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield
 
@@ -683,6 +689,7 @@ def _save_json(path: Path, value: dict) -> None:
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as file:
         temporary = Path(file.name)
         try:
+            os.fchmod(file.fileno(), 0o600)
             json.dump(value, file, ensure_ascii=False, indent=2, sort_keys=True)
             file.write("\n")
             file.flush()

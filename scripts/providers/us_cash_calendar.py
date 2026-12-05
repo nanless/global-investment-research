@@ -61,7 +61,8 @@ NEW_YORK = ZoneInfo("America/New_York")
 def completed_sessions(start, end, observation_cutoff, *, close_delay_minutes=0):
     """Enumerate officially scheduled cash closes. NAV publication can occur later."""
     first, last = date.fromisoformat(start), date.fromisoformat(end)
-    cutoff = datetime.fromisoformat(observation_cutoff)
+    iso_cutoff = observation_cutoff[:-1] + "+00:00" if isinstance(observation_cutoff, str) and observation_cutoff.endswith("Z") else observation_cutoff
+    cutoff = datetime.fromisoformat(iso_cutoff)
     if first > last or cutoff.utcoffset() is None:
         raise ValueError("美股交易日范围无效或截点没有时区")
     known_by = cutoff.astimezone(NEW_YORK).date().isoformat()

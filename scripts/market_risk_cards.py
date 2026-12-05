@@ -194,6 +194,8 @@ def conditions(equity, gold):
     rate = _number(us_rates.get("us10y_pct"), rates.get("us10y_pct"), gold.get("us10y_pct"), us.get("us10y_pct"))
     estimate = gold.get("dfii10_implied_estimate") or {}
     day = _day(us_rates.get("us10y_observation_date") or rates.get("us10y_observation_date"))
+    if not day and rate is not None and rate == _number(gold.get("us10y_pct")):
+        day = _day(gold.get("us_nominal_treasury_observation_date"))
     if not day and rate is not None and rate == _number(estimate.get("nominal_pct")):
         day = _day(estimate.get("observation_date"))
     line = _number(rules.get("us10y_brake_pct"))

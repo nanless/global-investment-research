@@ -275,10 +275,14 @@ def _american(search):
         raise ValueError("基金申报人为多份额实体，需要单独的份额级证据")
     latest = doc["filings"]["recent"]
     fields = ("acceptanceDateTime", "accessionNumber", "primaryDocument", "form")
+    columns = [list(latest[key]) for key in fields]
+    if len({len(col) for col in columns}) != 1:
+        raise ValueError("美国证交会披露索引列长度不一致")
     earliest = None
     seen = set()
-    for stamp, accession, document, form in zip(*(latest[key] for key in fields), strict=True):
-        moment = datetime.fromisoformat(stamp)
+    for stamp, accession, document, form in zip(*columns):
+        iso_stamp = stamp[:-1] + "+00:00" if isinstance(stamp, str) and stamp.endswith("Z") else stamp
+        moment = datetime.fromisoformat(iso_stamp)
         if moment.utcoffset() is None or not re.fullmatch(r"\d{10}-\d{2}-\d{6}", accession) or accession in seen:
             raise ValueError("美国证交会披露时间或申报编号异常")
         seen.add(accession)

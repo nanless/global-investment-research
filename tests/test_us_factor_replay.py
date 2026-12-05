@@ -27,7 +27,7 @@ class USFactorReplayTests(unittest.TestCase):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(source.read_bytes())
 
-            before = (datetime.fromisoformat(FROZEN_AT) - timedelta(microseconds=1)).isoformat()
+            before = (datetime.fromisoformat(FROZEN_AT.replace("Z", "+00:00")) - timedelta(microseconds=1)).isoformat()
             with self.assertRaisesRegex(ValueError, "没有封存的美股因子输入"):
                 replay.replay(root, before)
             result = replay.replay(root, FROZEN_AT)

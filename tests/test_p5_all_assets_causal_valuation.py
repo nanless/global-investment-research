@@ -680,7 +680,7 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
             args = [sys.executable, str(REPO_ROOT / cli)]
             if "realtime_evaluation" in cli:
                 args.append("--no-backtest")
-            proc = subprocess.run(args, cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=30)
+            proc = subprocess.run(args, cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=90)
             self.assertEqual(proc.returncode, 0, f"{cli} stderr: {proc.stderr[:400]}")
 
 

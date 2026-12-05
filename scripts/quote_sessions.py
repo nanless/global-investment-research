@@ -194,7 +194,8 @@ def closing_quote_available(
     """Check a dated daily bar against the local cash session and declared holidays."""
     try:
         day = date.fromisoformat(observed)
-        stamp = datetime.fromisoformat(cutoff)
+        iso_cut = cutoff[:-1] + "+00:00" if isinstance(cutoff, str) and cutoff.endswith("Z") else cutoff
+        stamp = datetime.fromisoformat(iso_cut)
     except (TypeError, ValueError):
         return False
     if day.weekday() >= 5 and (market, day) not in SPECIAL_SESSIONS:

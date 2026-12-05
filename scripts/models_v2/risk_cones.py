@@ -324,6 +324,9 @@ def walkforward_conformal_risk_cone(
 
     # Final live conformal risk cone using ONLY fully-matured residuals as of final bar
     calib_z = sorted(realized_residuals[-calib_window:])
+    calib_n = len(calib_z)
+    eff_blocks = calib_n / max(1.0, float(horizon)) if calib_n else 0.0
+    w_emp = eff_blocks / (eff_blocks + 4.0) if calib_n else 0.0
     live_qz, cvar05_z = _blended_conformal_quantiles(calib_z, horizon=horizon, aci_scale=aci_scale)
     live_quantiles_pct = {
         f"p{int(q * 100):02d}": round((math.exp(live_qz[q] * latest_sigma_hat) - 1.0) * 100.0, 3)
@@ -377,6 +380,10 @@ def walkforward_conformal_risk_cone(
             "forecast": "price_only",
             "benchmark": "zero_drift_trailing_20_return_vol",
             "samples": eval_count,
+            "calib_samples": calib_n,
+            "effective_blocks": round(eff_blocks, 2),
+            "empirical_weight": round(w_emp, 4),
+            "aci_scale": round(aci_scale, 4),
             "mean_crps_model": round(sum(crps_model_list) / eval_count, 6) if eval_count else None,
             "mean_crps_bench": round(sum(crps_bench_list) / eval_count, 6) if eval_count else None,
             "coverage_80_pct": round(100.0 * cov80_hits / eval_count, 2) if eval_count else None,

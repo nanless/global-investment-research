@@ -179,7 +179,11 @@ def _yahoo_pair(raw, receipt, symbol, market, days, calendar):
     closes, _ = parse_yahoo(raw, symbol, MARKETS[market][1], days)
     table = item["indicators"]["quote"][0]
     observations = {}
-    for tick, shares in zip(item["timestamp"], table["volume"], strict=True):
+    timestamps = list(item["timestamp"])
+    volumes = list(table["volume"])
+    if len(timestamps) != len(volumes):
+        raise ValueError("独立日线时间戳与成交量长度不符")
+    for tick, shares in zip(timestamps, volumes):
         day = datetime.fromtimestamp(tick, zone).date().isoformat()
         if day in closes and type(shares) is int and shares > 0 and closing_quote_available(
                 day, market, receipt.received_at, calendar):

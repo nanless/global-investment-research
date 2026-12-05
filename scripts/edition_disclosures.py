@@ -588,7 +588,8 @@ def read_digest(folder, hash_value):
         receipts = row.get("index_receipts")
         if receipts:
             matched = [(receipt["url"], receipt["source_sha256"]) for receipt in receipts]
-            if (matched != list(zip(row["index_urls"], row["response_hashes"], strict=True))
+            if (len(row["index_urls"]) != len(row["response_hashes"])
+                    or matched != list(zip(row["index_urls"], row["response_hashes"]))
                     or len(set(matched)) != len(receipts)):
                 raise ValueError("每件公告索引须对应其自身地址和原件摘要")
             for receipt in receipts:

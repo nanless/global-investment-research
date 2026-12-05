@@ -1,0 +1,792 @@
+{
+  "research_cutoff": "2026-12-05T17:48:00+08:00",
+  "sources": {
+    "us_treasury_2026": {
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-2026.csv",
+      "received_at": "2026-12-05T15:57:03.705224+08:00",
+      "sha256": "9bca63222d9a837a5cbdc63a980fa1bf9a0bd993bc6cb2b29666502882980e18",
+      "size": 18902,
+      "label": "美国财政部 2026 年名义国债收益率官方日表（更新至 12 月 4 日）",
+      "role": "principal"
+    },
+    "us_real_treasury_2026": {
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-real-yield-curve-rates-2026.csv",
+      "received_at": "2026-12-05T15:57:05.822689+08:00",
+      "sha256": "8238d314bd20d07e698abada3b5071276f72df82c7fbfb416fe5e11c93bef97d",
+      "size": 8394,
+      "label": "美国财政部 2026 年实际国债收益率（TIPS）官方日表（更新至 12 月 4 日）",
+      "role": "principal"
+    },
+    "nyfed_effr": {
+      "url": "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=12/02/2026&endDate=12/05/2026",
+      "received_at": "2026-12-05T15:57:07.891898+08:00",
+      "sha256": "3655345a831cb952c1ef767c3b7083d3590c5f6cdddeb0641a72b446ac31b49a",
+      "size": 582,
+      "label": "纽约联储有效联邦基金利率（EFFR）官方查询",
+      "role": "principal"
+    },
+    "nyfed_sofr": {
+      "url": "https://markets.newyorkfed.org/api/rates/secured/sofr/search.json?startDate=12/02/2026&endDate=12/05/2026",
+      "received_at": "2026-12-05T15:57:09.647916+08:00",
+      "sha256": "e7b7ed7c94d2d6dbb5aa39ca6e169c775d0cb0c0079170ecf2c7ee590a4e9aec",
+      "size": 494,
+      "label": "纽约联储有担保隔夜融资利率（SOFR）官方查询",
+      "role": "principal"
+    },
+    "cboe_vix_daily": {
+      "url": "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv",
+      "received_at": "2026-12-05T16:51:37.872524+08:00",
+      "sha256": "768a06929407201bd6e943863f641ff3572bce7ef07453bd6728ef6bc95cb0c6",
+      "size": 475624,
+      "label": "芝加哥期权交易所 VIX 历史日表（含 12 月 4 日收盘 21.67）",
+      "role": "exchange_quote"
+    },
+    "cnbc_global_close": {
+      "url": "https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=%40ES.1%7C%40NQ.1%7C%40DJ.1%7C%40GC.1%7C%40SI.1%7C.GDAXI%7C.FCHI%7C.FTSE%7C.STOXX50E%7C.NSEI%7C.TOPX%7C.N225%7C.KS11%7C.TWII%7C.SPX%7C.IXIC%7C.DJI%7C.NDX%7C.VIX&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&events=1",
+      "received_at": "2026-12-05T16:51:28.635146+08:00",
+      "sha256": "c8030d75042304eefda7ef016211e28c40eaf2cd56f75aa9e932974db7baabca",
+      "size": 15496,
+      "label": "CNBC 美欧印与亚太股指 12 月 4 日第三方收盘分发行情",
+      "role": "quote"
+    },
+    "xau_min_dec05": {
+      "url": "https://stock2.finance.sina.com.cn/futures/api/jsonp.php/data/GlobalFuturesService.getGlobalFuturesMinLine?symbol=XAU",
+      "received_at": "2026-12-05T15:56:53.023696+08:00",
+      "sha256": "474aff891bb23e18771ccc4f2c0bc7d0715d1a651d54d901180290e3ba33014b",
+      "size": 85295,
+      "label": "伦敦现货黄金 1,374 根第三方分钟分发行情（覆盖 12 月 4 日 21:30 窗口至 12 月 5 日 05:54 休市）",
+      "role": "quote"
+    },
+    "xag_min_dec05": {
+      "url": "https://stock2.finance.sina.com.cn/futures/api/jsonp.php/data/GlobalFuturesService.getGlobalFuturesMinLine?symbol=XAG",
+      "received_at": "2026-12-05T15:56:53.286100+08:00",
+      "sha256": "8af5041ff8700957f675d8cdb604d6efcd184f03ba562bf1b370a69b39d00de3",
+      "size": 79797,
+      "label": "伦敦现货白银 1,374 根第三方分钟分发行情（覆盖 12 月 4 日 21:30 窗口至 12 月 5 日 05:54 休市）",
+      "role": "quote"
+    },
+    "dax_xetra_close": {
+      "url": "https://live.deutsche-boerse.com/index/dax",
+      "received_at": "2026-12-05T15:57:19.546524+08:00",
+      "sha256": "c61b3e52fac6fb319459039bdc7ae87491a51e1903b44d7937cfcc5adfebc209",
+      "size": 297739,
+      "label": "德意志交易所 Xetra DAX 12 月 4 日收盘页面",
+      "role": "exchange_quote"
+    },
+    "cfets_repo_1700": {
+      "url": "https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/currency/prr-md.json",
+      "received_at": "2026-12-05T15:56:53.987848+08:00",
+      "sha256": "e7e107be0b1056610d7e5bea88083f0dde206f42a746f34d35a084a74271d365",
+      "size": 871,
+      "label": "中国外汇交易中心 12 月 4 日 17:00 质押式回购终盘行情",
+      "role": "exchange_quote"
+    },
+    "fed_order_dec04": {
+      "url": "https://www.federalreserve.gov/newsevents/pressreleases/orders20261204a.htm",
+      "received_at": "2026-12-05T17:00:39.548914+08:00",
+      "sha256": "2ca87766cc7cd8e3d07ddbd181213250820285d14da5f586412621ebe43a241d",
+      "size": 83360,
+      "label": "Federal Reserve Board announces approval of application by First Bancorp",
+      "role": "principal"
+    },
+    "csrc_insider_rule": {
+      "url": "https://www.csrc.gov.cn/csrc/c101981/c7675133/content.shtml",
+      "received_at": "2026-12-05T17:02:45.480272+08:00",
+      "sha256": "393e15857e8e9b315aa1b0455848087a2c3b0e80accdfc656df117078b8460bd",
+      "size": 14382,
+      "label": "中国证监会《证券市场内幕交易案件行政处罚实施规则（征求意见稿）》公开征求意见通知",
+      "role": "principal"
+    },
+    "csrc_rat_rule": {
+      "url": "https://www.csrc.gov.cn/csrc/c101981/c7675016/content.shtml",
+      "received_at": "2026-12-05T17:02:45.633196+08:00",
+      "sha256": "3b49c560c01f6a52ccb34ff06f84c14121099b7579b4bbc798da14eda061f47a",
+      "size": 14982,
+      "label": "中国证监会《利用未公开信息交易案件行政处罚实施规则（征求意见稿）》公开征求意见通知",
+      "role": "principal"
+    },
+    "pboc_imf_ai_forum": {
+      "url": "https://www.pbc.gov.cn/goutongjiaoliu/113456/113469/2026120418133030631/index.html",
+      "received_at": "2026-12-05T17:02:02.494018+08:00",
+      "sha256": "c0def8cfb35a23e06acb9b963bd780d872e3cf794386389691b74958debb5e19",
+      "size": 27078,
+      "label": "中国人民银行和国际货币基金组织联合举办“人工智能、货币政策和金融稳定”...",
+      "role": "principal"
+    },
+    "nbs_late_nov_prices": {
+      "url": "https://www.stats.gov.cn/sj/zxfb/202612/t20261203_1966001.html",
+      "received_at": "2026-12-05T17:02:36.227428+08:00",
+      "sha256": "da11c40f1d612ccff7b65e84f258740e9d5dcc65cbe315e5578dc003be74a9fa",
+      "size": 436186,
+      "label": "2026年11月下旬流通领域重要生产资料市场价格变动情况",
+      "role": "principal"
+    },
+    "hkma_ms_20261204": {
+      "url": "https://www.hkma.gov.hk/eng/data-publications-and-research/data-and-statistics/daily-monetary-statistics/2026/12/ms-20261204/",
+      "received_at": "2026-12-05T17:02:58.292998+08:00",
+      "sha256": "e680bb95aac013845afa6034df50f3a969f92007b3c5fab1ba127d07cae5233a",
+      "size": 162569,
+      "label": "香港金管局 2026 年 12 月 4 日每日金融数据正式公报",
+      "role": "principal"
+    },
+    "hkma_efac_20261204": {
+      "url": "https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/12/20261204-3/",
+      "received_at": "2026-12-05T17:02:51.599032+08:00",
+      "sha256": "6858e02dcc604860b5ad051f35d0ae03d53488d67841979e94e4f5fa045a0bf4",
+      "size": 84518,
+      "label": "香港金管局外汇基金咨询委员会货币发行委员会会议记录（12 月 4 日发布）",
+      "role": "principal"
+    },
+    "hkex_xiaomi_nov_monthly": {
+      "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1204/2026120401851_c.pdf",
+      "received_at": "2026-12-05T17:01:08.349250+08:00",
+      "sha256": "7a5e37516ccbd168edbbe9d76054fc3057aefeb5e2c577d9a892a38e8afbc328",
+      "size": 165919,
+      "label": "港交所小米集团-W（01810.HK）截至 2026 年 11 月 30 日证券变动月报表",
+      "role": "principal"
+    },
+    "hk_close_quotes": {
+      "url": "https://qt.gtimg.cn/q=r_hkHSI,r_hkHSTECH,r_hkHSCEI,r_hkHSCI,r_hkHSAHP,r_hk01810,r_hk00700,r_hk03033,r_hk00100",
+      "received_at": "2026-12-05T17:02:45.732250+08:00",
+      "sha256": "f2bc65cbf88b768270154b0df1bb56fb1cbf1f007e7ed53992115fc87424b849",
+      "size": 2944,
+      "label": "港股核心指数与权重股 12 月 4 日收市分发报价",
+      "role": "quote"
+    },
+    "us_close_quotes": {
+      "url": "https://qt.gtimg.cn/q=us.INX,us.DJI,us.IXIC,us.NDX,usSOXX,usIWM,usRSP,usNVDA,usCRM,usSPY,usQQQ,usXLK",
+      "received_at": "2026-12-05T17:02:45.892786+08:00",
+      "sha256": "b0d6e477a5a470749c3c1eb4975f4eb64ac0f0ba0bd363122ecb32f6eb4418a2",
+      "size": 4095,
+      "label": "美股指数、行业 ETF 与权重股 12 月 4 日收盘分发报价",
+      "role": "quote"
+    },
+    "rbi_sgb_64127": {
+      "url": "https://rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid=64127",
+      "received_at": "2026-12-05T17:01:18.194314+08:00",
+      "sha256": "f4c5803c26f042470858d33734d8c4460f98a5d60c4b82ecf30a7dcad7999ff4",
+      "size": 113859,
+      "label": "印度央行主权黄金债券（SGB 2021-22 Series VIII）提前赎回价格公告",
+      "role": "principal"
+    },
+    "rbi_vrr_64120": {
+      "url": "https://rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid=64120",
+      "received_at": "2026-12-05T17:01:45.921607+08:00",
+      "sha256": "b8627e56a96d42cbe82fbccaf6e258d3c0309a3968394228f7a056eb5bc26056",
+      "size": 113441,
+      "label": "印度央行 12 月 4 日 3 天期可变利率逆回购（VRR）招标结果",
+      "role": "principal"
+    },
+    "szse_161226_price": {
+      "url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_fund_child&TABKEY=tab1&txtDm=161226",
+      "received_at": "2026-12-05T17:02:52.635742+08:00",
+      "sha256": "f3bbaa74f73251c9896ad29bddf312dd520edbb81c8554bca104c50fcdf62415",
+      "size": 2570,
+      "label": "深交所白银期货 LOF（161226）12 月 4 日官方交易统计",
+      "role": "exchange_quote"
+    },
+    "szse_161226_nav": {
+      "url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1785_child&TABKEY=tab1&txtDm=161226",
+      "received_at": "2026-12-05T17:02:51.950371+08:00",
+      "sha256": "4a042682234110cdfca596db2343d77c9d5f51a74fd7a6deacb7f0c1c856358c",
+      "size": 2149,
+      "label": "深交所 161226 份额单位净值原表",
+      "role": "principal"
+    },
+    "nav_161226_dec04": {
+      "url": "https://api.fund.eastmoney.com/f10/lsjz?fundCode=161226&pageSize=20&pageIndex=1&startDate=2026-11-27&endDate=2026-12-04",
+      "received_at": "2026-12-05T17:02:52.707727+08:00",
+      "sha256": "071b1dc98422d95201b64fad0c4f8f790b1f1ab3e47cdbcf25aa5399c35fdfc8",
+      "size": 1464,
+      "label": "天天基金 161226 第三方净值分发线索（列至 12 月 4 日）",
+      "role": "quote"
+    },
+    "sse_513100_pcf": {
+      "url": "https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode=513100",
+      "received_at": "2026-12-05T17:02:51.680557+08:00",
+      "sha256": "cea64d74a0961abf4ae64713e31e3cb9d7e11ccaad99ead826c043951d0a6fbe",
+      "size": 43020,
+      "label": "上交所 513100 适用 12 月 4 日官方申赎清单（含 12 月 2 日官方净值 1.8281）",
+      "role": "principal"
+    },
+    "sse_513130_pcf": {
+      "url": "https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode=513130",
+      "received_at": "2026-12-05T17:02:51.741030+08:00",
+      "sha256": "fb52cee675c7a59ecf54b3a1e9bb6155ffcbee3761e5035f9e1f6ced470451c3",
+      "size": 1229,
+      "label": "上交所 513130 适用 12 月 4 日官方申赎清单（含 12 月 3 日官方净值 0.4361）",
+      "role": "principal"
+    },
+    "nav_513100": {
+      "url": "https://api.fund.eastmoney.com/f10/lsjz?fundCode=513100&pageSize=20&pageIndex=1&startDate=2026-11-27&endDate=2026-12-05",
+      "received_at": "2026-12-05T17:02:52.760966+08:00",
+      "sha256": "54dd39bcf51e00e01d633127929441000ec8d40eeccff7e1e73ab50af0de092d",
+      "size": 1257,
+      "label": "天天基金 513100 第三方净值分发线索（列至 12 月 3 日）",
+      "role": "quote"
+    },
+    "nav_513130": {
+      "url": "https://api.fund.eastmoney.com/f10/lsjz?fundCode=513130&pageSize=20&pageIndex=1&startDate=2026-11-27&endDate=2026-12-05",
+      "received_at": "2026-12-05T17:02:52.822922+08:00",
+      "sha256": "bf619bd3a86602a6ca6b6a26e6d75a3a7b131bebc170b878574a3522f46af213",
+      "size": 1474,
+      "label": "天天基金 513130 第三方净值分发线索（列至 12 月 4 日）",
+      "role": "quote"
+    },
+    "nav_513800": {
+      "url": "https://api.fund.eastmoney.com/f10/lsjz?fundCode=513800&pageSize=20&pageIndex=1&startDate=2026-11-27&endDate=2026-12-05",
+      "received_at": "2026-12-05T17:02:52.894607+08:00",
+      "sha256": "ed292e5390f7c05ba19b4b163a287ea7cde50c816d07ba73658a63f67de625f0",
+      "size": 1472,
+      "label": "天天基金 513800 第三方净值分发线索（列至 12 月 4 日）",
+      "role": "quote"
+    },
+    "nav_518880": {
+      "url": "https://api.fund.eastmoney.com/f10/lsjz?fundCode=518880&pageSize=20&pageIndex=1&startDate=2026-11-27&endDate=2026-12-05",
+      "received_at": "2026-12-05T17:02:52.967339+08:00",
+      "sha256": "7797d80cfa379bc2d88dc4c393b5afc96d42391f46b4fe9acfe110ff7f8a88d8",
+      "size": 1481,
+      "label": "天天基金 518880 第三方净值分发线索（列至 12 月 4 日）",
+      "role": "quote"
+    },
+    "nav_164824": {
+      "url": "https://api.fund.eastmoney.com/f10/lsjz?fundCode=164824&pageSize=20&pageIndex=1&startDate=2026-11-27&endDate=2026-12-05",
+      "received_at": "2026-12-05T17:02:53.035782+08:00",
+      "sha256": "3bd2172f72c6edabac9009d3285243587af9d0aba68d6af188627bee1368fe3f",
+      "size": 1282,
+      "label": "天天基金 164824 第三方净值分发线索（列至 12 月 3 日）",
+      "role": "quote"
+    },
+    "nav_159561": {
+      "url": "https://api.fund.eastmoney.com/f10/lsjz?fundCode=159561&pageSize=20&pageIndex=1&startDate=2026-11-27&endDate=2026-12-05",
+      "received_at": "2026-12-05T17:02:53.100594+08:00",
+      "sha256": "29fe81aae9f0cc24af7eff891d9de7d9fad0b9d3a8874945f3ba252e6692d339",
+      "size": 1258,
+      "label": "天天基金 159561 第三方净值分发线索（列至 12 月 3 日）",
+      "role": "quote"
+    },
+    "szse_164824_nav": {
+      "url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1785_child&TABKEY=tab1&txtDm=164824",
+      "received_at": "2026-12-05T17:02:52.215149+08:00",
+      "sha256": "4f9052b08cb113b6126bae4713a394851711cc85031addbdef0f34981f732eee",
+      "size": 2149,
+      "label": "深交所 印度基金 LOF 164824 官方份额净值表（列至 12 月 2 日 1.3646）",
+      "role": "principal"
+    },
+    "szse_159561_nav": {
+      "url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1785_child&TABKEY=tab1&txtDm=159561",
+      "received_at": "2026-12-05T17:02:52.436110+08:00",
+      "sha256": "4c9a6427b736aa3f25e1bd06f133c6b9642255eb7ea03836fd4e1c9b8421df68",
+      "size": 2149,
+      "label": "深交所 德国 DAX ETF 159561 官方份额净值表（列至 12 月 2 日 1.2506）",
+      "role": "principal"
+    },
+    "sse_510300_pcf": {
+      "url": "https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode=510300",
+      "received_at": "2026-12-05T17:47:32.330968+08:00",
+      "sha256": "cf75da25009da68f72944deaaf2be2d6022004bc947826b522407cf0d353cdd9",
+      "size": 116462,
+      "label": "上交所 510300 适用 12 月 4 日官方申赎清单（含 12 月 3 日官方净值 4.1366）",
+      "role": "principal"
+    },
+    "sse_513800_pcf": {
+      "url": "https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode=513800",
+      "received_at": "2026-12-05T17:47:32.568077+08:00",
+      "sha256": "c499f8cb4926fa1e49517892e92a9b7db1df34ea2218ac745d52130f034c68dd",
+      "size": 1287,
+      "label": "上交所 513800 适用 12 月 4 日官方申赎清单（含 12 月 3 日官方净值 1.8066）",
+      "role": "principal"
+    },
+    "sse_518880_pcf": {
+      "url": "https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode=518880",
+      "received_at": "2026-12-05T17:47:32.510692+08:00",
+      "sha256": "764bbffdb5819c014ef96e00046182d9fa56b45196e8b3f0480eb56c1f24ad06",
+      "size": 1228,
+      "label": "上交所 518880 适用 12 月 4 日官方申赎清单（含 12 月 3 日官方净值 7.4657）",
+      "role": "principal"
+    },
+    "sse_511360_pcf": {
+      "url": "https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode=511360",
+      "received_at": "2026-12-05T17:47:32.649056+08:00",
+      "sha256": "a1093045026f1790a6b1af17791a5ad506d120ac0fd70a56d22c155103b99750",
+      "size": 59059,
+      "label": "上交所 511360 适用 12 月 4 日官方申赎清单（含 12 月 3 日官方净值 114.253）",
+      "role": "principal"
+    },
+    "sse_511260_pcf": {
+      "url": "https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode=511260",
+      "received_at": "2026-12-05T17:47:32.709970+08:00",
+      "sha256": "47987d609dc23a725a3df43f53a5da6bc673d06806755ac67344b189c0c3e01f",
+      "size": 4461,
+      "label": "上交所 511260 适用 12 月 4 日官方申赎清单（含 12 月 3 日官方净值 136.344）",
+      "role": "principal"
+    },
+    "sse_511380_pcf": {
+      "url": "https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode=511380",
+      "received_at": "2026-12-05T17:47:32.800986+08:00",
+      "sha256": "1da9f73c747427b4d0053d8dc18a8af50f0c99d3349f20115f2354e717ed6605",
+      "size": 128708,
+      "label": "上交所 511380 适用 12 月 4 日官方申赎清单（含 12 月 3 日官方净值 12.2149）",
+      "role": "principal"
+    },
+    "icbc_164824_limit": {
+      "url": "https://www.icbcubs.com.cn/gyrx-file/20261123/6b041b48eac4749ac1e097ba.pdf",
+      "received_at": "2026-12-04T14:52:46.258692+08:00",
+      "sha256": "b2ca8309c41995bbf11a9c6edc2210917159fa1c1600b845c90f1d7506cc47fe",
+      "size": 75113,
+      "label": "工银瑞信印度市场证券投资基金（LOF）申赎状态与境外休市官方公告",
+      "role": "principal"
+    },
+    "hsi_quarter_50": {
+      "url": "https://www.hsi.com.hk/content/dam/wpb/hsil/zh_cn/press_releases/content/20261120T174500.pdf",
+      "received_at": "2026-12-04T16:47:17+08:00",
+      "sha256": "be809c89d875b8c38bd2e4cbdde1d4a53bd064ff69c9a534f3567b1707e3274b",
+      "size": 1019982,
+      "label": "恒生指数公司季度检讨及恒生科技成分股扩至 50 只官方公告",
+      "role": "principal"
+    },
+    "sse_513130_amendment": {
+      "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-04/513130_20261204_NBB8.pdf",
+      "received_at": "2026-12-04T16:50:55.359244+08:00",
+      "sha256": "1642265e9b65da7f5ea54fc4699d033def725b36acaa30376ab11cbfd15d2628",
+      "size": 214913,
+      "label": "华泰柏瑞基金关于修订恒生科技 ETF（513130）基金合同等法律文件自 12 月 7 日生效的独立公告",
+      "role": "principal"
+    },
+    "sse_513100_halt": {
+      "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-04/513100_20261204_6TYC.pdf",
+      "received_at": "2026-12-04T16:50:55.257026+08:00",
+      "sha256": "9af4241704f5719da946c243a0f8f1f31d0ef75d7e0ea909ce7054cdc540bdca",
+      "size": 79718,
+      "label": "国泰纳斯达克 100 ETF（513100）12 月 4 日溢价风险提示及临时停牌公告",
+      "role": "principal"
+    },
+    "cninfo_161226_risk": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-12-04/1225705678.PDF",
+      "received_at": "2026-12-04T16:49:58.199413+08:00",
+      "sha256": "d1a0b0ce679aec353ae1f03ef7a0a105a504aea254edc1e137532e732e47a085",
+      "size": 123462,
+      "label": "国投瑞银白银期货 LOF（161226）12 月 4 日二级市场交易价格溢价风险提示公告",
+      "role": "principal"
+    },
+    "cninfo_161226_suspension": {
+      "url": "https://static.cninfo.com.cn/finalpage/2026-01-27/1224951519.PDF",
+      "received_at": "2026-12-04T16:50:55.230622+08:00",
+      "sha256": "ce2ae452528cda5619806d7ff463514bcc3a7cb018f80edec54aff842bd488ce",
+      "size": 75327,
+      "label": "国投瑞银白银期货 LOF（161226）暂停申购业务官方公告",
+      "role": "principal"
+    }
+  },
+  "events": [
+    {
+      "id": "us-treasury-curve-drop-and-gold-reclaim-dec05",
+      "title": "美债名义与实际利率 12 月 4 日官方日表同步回落，第三方现货金分钟线收复 3,663.04 并停于 3,794.92 美元",
+      "summary": "美国财政部 12 月 4 日官方收益率曲线全线下移：2 年期降 7 基点至 4.79%（前日 4.86%），10 年期降 7 基点至 5.01%（前日 5.08%），30 年期降 5 基点至 5.37%，10 年期 TIPS 实际利率降 5 基点至 2.90%（前日 2.95%），10 年盈亏平衡通胀约 2.11%；纽约联储最新已发布（12 月 3 日生效）官方 EFFR 为 3.89%、SOFR 降至 3.93%，2Y-EFFR 利差收窄至 +90 基点。第三方同源分钟分发行情显示，伦敦现货黄金（XAU）在 21:29 报 3,681.05 美元/盎司，21:30 就业数据发布当分钟跳升至 3,695.25，21:35、22:00、22:30 分别升至 3,697.42、3,712.64、3,719.69，周六 05:54 休市前报 3,794.92 美元/盎司（+1.65%），收复 12 月 3 日首轮拉升起点 3,663.04；现货白银（XAG）第三方分钟线报 46.296 美元/盎司（+0.85%）。但 10 年实际利率（2.90%）与 2Y-EFFR（+90bp）仍未触发黄金四门模型放行条件，正式风控维持四门零档红灯锁（0% 新增买入门槛）。",
+      "status": "财政部与纽约联储官方利率已核 · 第三方分钟行情已复盘 · 四门维持红灯零档锁定",
+      "primary_source_id": "us_real_treasury_2026",
+      "source_ids": [
+        "us_real_treasury_2026",
+        "us_treasury_2026",
+        "nyfed_effr",
+        "nyfed_sofr",
+        "xau_min_dec05",
+        "xag_min_dec05",
+        "sse_518880_pcf",
+        "nav_518880"
+      ],
+      "markets": [
+        "gold",
+        "us-stock",
+        "non-equity"
+      ],
+      "exposures": [
+        {
+          "asset_id": "cmd_XAU",
+          "valuation": "美国财政部官方 10 年实际利率由 2.95% 回落至 2.90%，边际缓解持有黄金的实际利率机会成本，但绝对水平仍处高位区间。",
+          "evaluation": "第三方分钟分发行情在 21:30 后 5/30/60 分钟及周末停盘连续走高至 3,794.92 美元，兑现 3,663.04 收复检验；伦敦定盘与 COMEX 正式结算原表待补查，正式仓位受四门红灯锁约束保持 0% 新增。",
+          "forecast": "下周初观察亚盘与伦敦开盘后 3,750—3,795 美元区间能否在同窗实际利率不反弹的前提下站稳。",
+          "target": "伦敦现货金在下一完整交易日的收盘保持率与同窗财政部 DFII10 方向",
+          "horizon": "下一完整交易会话及 5 个交易日"
+        },
+        {
+          "asset_id": "cmd_XAG",
+          "valuation": "按第三方分钟分发行情，金银比随金价领涨回升至约 81.97（3,794.92 / 46.296），工业需求与金融属性继续分层定价。",
+          "evaluation": "第三方现货银从 21:29 的 44.394 美元升至 05:54 的 46.296 美元，修复了 12 月 4 日亚欧盘的部分跌幅。",
+          "forecast": "跟踪金银比变化及周一上金所 Ag(T+D)、上期所 AG2702 官方开盘对隔夜外盘反弹的映射幅度。",
+          "target": "伦敦现货银与境内白银主力合约的隔夜映射价差",
+          "horizon": "下一完整境内及伦敦会话"
+        },
+        {
+          "asset_id": "rate_DFII10",
+          "valuation": "美国财政部 12 月 4 日官方 TIPS 曲线 5Y、10Y、30Y 实际利率分别报 2.73%、2.90%、3.26%，较前日全线回落 4 至 5 基点。",
+          "evaluation": "实际利率占当日 10 年名义美债收益率 7 基点降幅中的 5 基点，表明长端下行主要由实际增长与政策路径重定价驱动。",
+          "forecast": "在下周美国通胀与国债拍卖前，检验 10 年实际利率是否继续向 2.80% 下方收敛。",
+          "target": "美国财政部 10 年期实际利率官方日表变动（基点）",
+          "horizon": "未来 5 个美国国债交易日"
+        },
+        {
+          "asset_id": "rate_US10Y",
+          "valuation": "美国财政部官方名义 10 年期国债收益率由 5.08% 降至 5.01%，10Y-2Y 期限利差维持 +22 基点（5.01% 对 4.79%）。",
+          "evaluation": "收益率回落缓冲了美股等权重与小盘股估值压力，但未能抵消半导体板块的独立去估值冲击。",
+          "forecast": "检验 5.00% 整数关口下方的买盘承接及与 SOFR/EFFR 短端利差的联动。",
+          "target": "美国财政部 10 年期与 2 年期名义国债官方收益率及期限利差",
+          "horizon": "未来 5 个美国国债交易日"
+        },
+        {
+          "asset_id": "rate_US2Y",
+          "valuation": "美国财政部官方 2 年期美债收益率由 4.86% 降至 4.79%，相对纽约联储 EFFR（3.89%）仍高出 +90 基点。",
+          "evaluation": "短端降幅（-7bp）与 10 年期一致，黄金四门模型第二门（2Y-EFFR 倒挂门）仍处于未通过状态。",
+          "forecast": "跟踪联邦基金期货与 2 年期国债在议息静默期内的利差收敛速度。",
+          "target": "美国财政部 2 年期国债官方收益率相对 EFFR 利差",
+          "horizon": "至本月美联储议息决议窗口"
+        },
+        {
+          "asset_id": "fund:a-share:518880",
+          "valuation": "华安黄金 ETF（518880）12 月 4 日上交所官收 7.428 元；上交所申赎清单列 12 月 3 日官方净值 7.4657 元（对比 12-03 官收 7.499 元同日官方溢价 +0.45%）；第三方分发列 12 月 4 日净值线索 7.4325 元（待周一新申赎清单正式确认）。",
+          "evaluation": "申赎清单开关为 1（开放申赎），周五 15:00 收盘尚未包含当晚 21:30 后外盘金价拉升；尽管周一存在外盘映射，正式组合严格执行黄金红灯锁（0% 新增买入）。",
+          "forecast": "周一核查上交所新申赎清单披露的 12 月 4 日官方单位净值及开盘与上金所 Au99.99 的联动。",
+          "target": "518880 同估值日官方折溢价率及相对上金所 Au99.99 跟踪偏离",
+          "horizon": "12 月 7 日沪市完整交易会话"
+        }
+      ]
+    },
+    {
+      "id": "us-cash-close-semiconductor-derating-vix-dec05",
+      "title": "Cboe 官方 VIX 升至 21.67，美股第三方收盘显示半导体跌超 6%、等权重标普仅微跌 0.07%",
+      "summary": "芝加哥期权交易所（Cboe）官方历史日表确认 12 月 4 日 VIX 开盘 21.49、最高 22.42、收盘 21.67（+17.39%）。CNBC 与腾讯双源第三方收盘分发行情显示：标普 500 收 7,297.07（-1.47%），纳斯达克综合收 24,186.78（-2.37%），纳斯达克 100 收 26,895.39（-2.59%），道琼斯工业收 50,760.79（-0.77%）；半导体 ETF（SOXX）收跌 6.59% 至 137.60 美元，英伟达（NVDA）收跌 7.81% 至 138.81 美元，科技行业 ETF（XLK）跌 3.76% 至 160.81 美元，赛富时（CRM）冲高 189.90 美元后收于 180.23 美元（-1.45%）；而标普 500 等权重 ETF（RSP）仅微跌 0.07% 至 219.78 美元，罗素 2000 ETF（IWM）仅跌 0.33% 至 275.80 美元。境内挂牌的纳指 ETF（513100）上交所申赎清单列 12 月 2 日官方净值 1.8281 元（同日官方溢价 +18.32%，申赎开关=3 仅允许赎回），第三方列 12 月 3 日净值线索 1.8436 元，缺 12 月 4 日同日净值且未反映周五 NDX 2.59% 跌幅。",
+      "status": "Cboe 官方 VIX 日表已核 · 双源第三方美股收盘已对齐 · 513100 缺 12-04 同日官方净值",
+      "primary_source_id": "fed_order_dec04",
+      "source_ids": [
+        "fed_order_dec04",
+        "cboe_vix_daily",
+        "cnbc_global_close",
+        "us_close_quotes",
+        "us_treasury_2026",
+        "sse_513100_pcf",
+        "sse_513100_halt",
+        "nav_513100"
+      ],
+      "markets": [
+        "us-stock",
+        "non-equity"
+      ],
+      "exposures": [
+        {
+          "asset_id": "idx_SPX",
+          "valuation": "双源第三方收盘中市值加权标普 500 跌 1.47%，而等权重 RSP 仅跌 0.07%，140 基点的单日剪刀差表明回撤高度集中于超大盘 AI 科技权重。",
+          "evaluation": "美国财政部官方长端美债收益率下行 7 基点对非科技成分形成估值支撑，避免了宽基出现全面流动性抛售。",
+          "forecast": "检验下周初等权重广度能否维持韧性，以及 VIX 官方站上 21 后波动率目标资金的仓位调整。",
+          "target": "标普 500 市值加权指数与等权重基准（RSP）的 5 日相对收益差",
+          "horizon": "未来 5 个美股现金交易会话"
+        },
+        {
+          "asset_id": "idx_NDX",
+          "valuation": "第三方收盘显示纳斯达克 100 收于 26,895.39（-2.59%），低于昨日亚欧盘期指 27,042 水平，AI 资本开支回报率审视压过无风险利率下行利好。",
+          "evaluation": "考虑到 NDX 20 日风险锥近期历史覆盖率偏低且 ACI 乘子处于扩张通道，尾部波动区间需保持审慎冗余。",
+          "forecast": "观察半导体权重企稳前 NDX 相对 SPX 的超额波动及 26,800 点一线支撑。",
+          "target": "纳斯达克 100 指数 1 日方向与 5 日实际波动幅度",
+          "horizon": "未来 1 至 5 个美股现金交易会话"
+        },
+        {
+          "asset_id": "idx_VIX",
+          "valuation": "Cboe 官方日表收盘 21.67（日内高低 18.98—22.42），较前日官方收盘 18.46 跃升 17.39%，回到 20 上方的中高波动体制。",
+          "evaluation": "仍低于黄金风控第三门上限（32.301），但对美股高贝塔科技仓位构成明确波动率惩罚。",
+          "forecast": "观察周一美股开盘 VIX 期限结构是否维持近高远低或快速回落至 20 下方。",
+          "target": "Cboe VIX 官方日表收盘值",
+          "horizon": "未来 5 个美股交易日"
+        },
+        {
+          "asset_id": "us-stock:NVDA",
+          "valuation": "第三方收盘跌 7.81% 至 138.81 美元（成交约 3.46 亿股），动态估值随 AI 需求持续性与出口监管听证不确定性同步压缩。",
+          "evaluation": "周五常规交易已充分放大半导体抛压；国会听证议程与商务部正式生效出口管制规则须严格区分。",
+          "forecast": "独立跟踪下周常规盘成交承接情况及相对 SOXX 的超额收益。",
+          "target": "NVDA 含分派常规盘 5 日回报及相对 SOXX 超额表现",
+          "horizon": "未来 5 个美股现金交易会话"
+        },
+        {
+          "asset_id": "us-stock:CRM",
+          "valuation": "第三方行情显示早盘冲高至 189.90 美元（+3.84%），尾盘收于 180.23 美元（-1.45%）；估值底锚定 SEC 三季报原件披露的经营现金流与 cRPO。",
+          "evaluation": "相对 XLK（-3.76%）与 NDX（-2.59%）录得显著正超额，印证自由现金流软件对估值的垫底作用。",
+          "forecast": "在财政部 10Y 利率维持 5.01% 附近时，继续比较现金流软件股相对硬件半导体的防御韧性。",
+          "target": "CRM 相对 XLK 的 5 日与 20 日超额回报",
+          "horizon": "未来 5 至 20 个美股交易会话"
+        },
+        {
+          "asset_id": "fund:us-stock:SOXX",
+          "valuation": "第三方收盘报 137.60 美元（-6.59%），单日跌幅居美股主流行业 ETF 首位（发行人 12 月 4 日同估值日官方美元净值待归档核对）。",
+          "evaluation": "把算力芯片、设备与存储成分分开归因，避免将单一权重股波动外推为全产业链需求逆转。",
+          "forecast": "检验连续急跌后的 5 日均值回归与成交量衰减信号。",
+          "target": "SOXX 相对标普 500 指数的 5 日相对收益",
+          "horizon": "未来 5 个美股交易会话"
+        },
+        {
+          "asset_id": "fund:us-stock:RSP",
+          "valuation": "第三方收盘报 219.78 美元（-0.07%），盘中最高 221.56 美元（发行人 12 月 4 日同日官方美元净值待归档），对冲了超大盘科技权重拖累。",
+          "evaluation": "验证非农走弱带动美债官方收益率下行后，医疗、公用事业及内需板块的广度支撑有效。",
+          "forecast": "继续作为美股内部浓度风险的核心对照基准。",
+          "target": "RSP 与市值加权基准的周度收益差",
+          "horizon": "未来 5 个美股交易会话"
+        },
+        {
+          "asset_id": "fund:us-stock:IWM",
+          "valuation": "第三方收盘报 275.80 美元（-0.33%，发行人同日官方美元净值待归档），对短端美债官方收益率下行 7 基点的正敏感度抵消了就业放缓担忧。",
+          "evaluation": "小盘股融资成本压力边际缓和，但盈利质量分化仍限制单边追高。",
+          "forecast": "观察美债 2Y 官方收益率在 4.79% 附近时小盘股相对大盘成长的比价。",
+          "target": "IWM 相对 NDX 与 SPX 的 5 日相对收益",
+          "horizon": "未来 5 个美股交易会话"
+        },
+        {
+          "asset_id": "fund:a-share:513100",
+          "valuation": "上交所 12 月 4 日官收 2.137 元；上交所申赎清单官方载明 12 月 2 日净值 1.8281 元（对比 12-02 官收 2.163 元同日官方溢价 +18.32%）；第三方列 12 月 3 日净值线索 1.8436 元，缺 12 月 4 日同日官方净值且未计入周五 NDX 2.59% 跌幅。",
+          "evaluation": "上交所申赎清单开关为 3（仅允许一级赎回、暂停申购），国泰基金 12 月 4 日已发溢价风险与早盘临停官方公告，高溢价二级接盘面临周一补跌风险。",
+          "forecast": "严格回避高溢价追买，待 12 月 4 日官方单位净值落表与周一开盘价差收敛同步核验。",
+          "target": "12 月 4 日官方单位净值公布后的同估值日溢价率及周一沪市开盘价差变化",
+          "horizon": "下一份 QDII 官方净值披露及 12 月 7 日沪市会话"
+        }
+      ]
+    },
+    {
+      "id": "csrc-administrative-penalty-rules-and-pboc-ai-forum-dec05",
+      "title": "证监会就内幕交易与未公开信息交易两项行政处罚实施规则征求意见，央行联合 IMF 研讨 AI 与金融稳定",
+      "summary": "中国证监会官网 12 月 4 日发布《证券市场内幕交易案件行政处罚实施规则（征求意见稿）》（索引号 bm56000001/2026-00013892）及《利用未公开信息交易案件行政处罚实施规则（征求意见稿）》（索引号 bm56000001/2026-00013857），公开征求意见至 2027 年 1 月 4 日。同日人民银行官网披露与国际货币基金组织（IMF）联合举办“人工智能、货币政策和金融稳定”高级别会议，强调完善人工智能企业多元化融资支持体系；外汇交易中心 12 月 4 日 17:00 官方终盘确认 DR001 加权利率稳定在 1.2514%、DR007 为 1.2756%；上交所 510300 申赎清单列 12 月 3 日官方净值 4.1366 元（12-03 同日官方折价 -0.18%），12 月 4 日同日官方净值待周一新清单核对。",
+      "status": "监管征求意见原件、回购终盘与 510300 申赎清单已核 · 510300 缺 12-04 同日净值不预设平价",
+      "primary_source_id": "csrc_insider_rule",
+      "source_ids": [
+        "csrc_insider_rule",
+        "csrc_rat_rule",
+        "pboc_imf_ai_forum",
+        "nbs_late_nov_prices",
+        "cfets_repo_1700",
+        "sse_510300_pcf",
+        "sse_511360_pcf",
+        "sse_511260_pcf",
+        "sse_511380_pcf"
+      ],
+      "markets": [
+        "a-share",
+        "non-equity"
+      ],
+      "exposures": [
+        {
+          "asset_id": "idx_sh000001",
+          "valuation": "行政执法裁量标准规范化（目前处征求意见期）不直接改变指数当期盈利分母，长期有助于压缩信息不对称带来的治理折价。",
+          "evaluation": "周五上交所官收 3,618.69（-1.24%），外汇交易中心隔夜回购 DR001 官方终盘 1.2514% 显示境内狭义流动性保持充裕。",
+          "forecast": "结合周末外盘科技回撤与美债官方利率下行，观察周一沪指在 3,600 点上方的官方成交额与权重承接。",
+          "target": "上证指数周一官方收盘回报及沪深成交额变化",
+          "horizon": "12 月 7 日起 1 至 5 个沪市交易会话"
+        },
+        {
+          "asset_id": "idx_sh000300",
+          "valuation": "沪深 300 周五上交所官收 4,005.79（-1.33%），核心权重现金流与无风险利率锚相对稳定。",
+          "evaluation": "严厉打击内幕交易与未公开信息交易强化机构合规约束，对大盘蓝筹与规范治理标的偏正面。",
+          "forecast": "核周一机构重仓股在美股半导体回调背景下的相对抗跌度。",
+          "target": "沪深 300 相对创业板指与中证 1000 的 5 日风格收益差",
+          "horizon": "未来 5 个 A 股交易会话"
+        },
+        {
+          "asset_id": "idx_sz399006",
+          "valuation": "创业板指周五深交所官收跌 4.48% 至 2,354.09，高估值成长股对题材交易降温与海外科技去估值更为敏感。",
+          "evaluation": "执法细则征求意见叠加周五晚美股纳指 100 第三方收盘跌 2.59%、SOXX 跌 6.59%，短期高换手题材与算力硬件链仍面临情绪考验。",
+          "forecast": "观察周一成长板块成交占比回落幅度，区分有真实订单现金流的龙头与纯题材炒作。",
+          "target": "创业板指 1 日及 5 日官方收盘回报与换手率变化",
+          "horizon": "未来 1 至 5 个深市交易会话"
+        },
+        {
+          "asset_id": "idx_sh000688",
+          "valuation": "科创 50 周五上交所官收 1,361.08（-1.60%），硬科技企业融资支持政策导向与海外半导体估值回调形成多空交织。",
+          "evaluation": "央行完善 AI 企业融资支持体系构成中长期信用与一级支持，但二级市场周一须先消化美股半导体回调映射。",
+          "forecast": "对比科创 50 相对美股半导体基准及沪深 300 的跨市场韧性。",
+          "target": "科创 50 周一开盘跳空及 5 日相对沪深 300 表现",
+          "horizon": "未来 1 至 5 个沪市交易会话"
+        },
+        {
+          "asset_id": "fund:a-share:510300",
+          "valuation": "华泰柏瑞沪深 300 ETF 周五上交所官收 4.080 元（-1.19%，成交 158.92 亿元）；上交所适用 12 月 4 日的申赎清单列 12 月 3 日官方净值 4.1366 元（对比 12-03 官收 4.129 元同日官方折价 -0.18%），暂缺 12 月 4 日同日官方净值。",
+          "evaluation": "申赎清单开关为 1（正常开放申赎），一级流动性畅通，但在周一新申赎清单披露 12 月 4 日同日官方净值前不作当日平价断言。",
+          "forecast": "周一核查上交所新申赎清单披露的 12 月 4 日官方单位净值及总份额变动。",
+          "target": "510300 同估值日官方折溢价率与日度份额变动",
+          "horizon": "12 月 7 日起 5 个沪市交易会话"
+        }
+      ]
+    },
+    {
+      "id": "hkma-dec04-aggregate-balance-and-xiaomi-monthly-return-dec05",
+      "title": "香港金管局公报确认 12 月 4 日总结余稳定于 540.36 亿港元，小米披露 11 月月报表，恒科扩围与 513130 独立合同修订周一同步生效",
+      "summary": "香港金管局官方发布 12 月 4 日每日金融数据公报：开市与收市总结余均稳定于 54,036 百万港元（540.36 亿港元），当日市场运作与贴现窗变动均为 0，金管局日终隔夜拆息参考 2.77%、银行公会 1 个月 HIBOR 官方定盘 3.53000%，港汇指数 100.8（+0.1）。同日金管局货币发行委员会官方会议记录指出美国长端国债收益率受期限溢价及大规模人工智能投资发债推动上行。公司层面，港交所披露易发布小米集团-W（01810.HK）截至 11 月 30 日之证券变动月报表官方原件。指数与基金层面严格分源：恒生指数公司季检公告确认恒生科技成分由 30 只扩至 50 只于 12 月 7 日生效，华泰柏瑞基金独立发布公告（513130_20261204_NBB8.pdf）确认 513130 修订基金合同自 12 月 7 日生效；上交所申赎清单列 513130 之 12 月 3 日官方净值 0.4361 元（同日官方折价 -0.48%），第三方分发的 12 月 4 日净值线索 0.4304 元待周一新申赎清单确认。",
+      "published_at": "2026-12-04T18:47:00+08:00",
+      "status": "金管局公报、小米月报表及恒指季检与 513130 独立合同公告均已核实 · 513130 12-04 官方净值待周一清单",
+      "primary_source_id": "hkex_xiaomi_nov_monthly",
+      "source_ids": [
+        "hkex_xiaomi_nov_monthly",
+        "hkma_ms_20261204",
+        "hkma_efac_20261204",
+        "hsi_quarter_50",
+        "sse_513130_amendment",
+        "sse_513130_pcf",
+        "hk_close_quotes",
+        "nav_513130"
+      ],
+      "markets": [
+        "hk-stock",
+        "non-equity"
+      ],
+      "exposures": [
+        {
+          "asset_id": "hk-stock:01810.HK",
+          "valuation": "11 月底法定已发行股本基数由港交所披露易证券变动月报表原件锁定；12 月初实施的回购股份在完成法定注销前先计入现金流出与待注销状态，不提前缩减历史分母。",
+          "evaluation": "12 月 4 日第三方港股收市分发行情报 24.02 港元（-1.72%），月报表按期披露消除了月底股本口径不确定性。",
+          "forecast": "跟踪后续次日披露报表及已回购股份正式注销完成公告，验证每股分母缩减时点。",
+          "target": "01810.HK 相对恒生科技指数的 5 日超额收益及后续回购注销法定披露",
+          "horizon": "12 月 7 日起 5 个港股交易会话"
+        },
+        {
+          "asset_id": "idx_hkHSI",
+          "valuation": "恒指公司官方收盘 22,272.52（-1.17%）；金管局官方总结余稳定在 540.36 亿港元且贴现窗零动用，叠加美债 10Y 官方收益率回落 7bp 至 5.01%，无风险折现端压力边际缓解。",
+          "evaluation": "港元银行间资金面平稳，但美股科技隔夜调整仍将通过大型科网股对周一恒指开盘形成交叉拉锯。",
+          "forecast": "观察周一恒指在美债利率回落与美股科技下跌两股力量对冲下的开盘方向与成交承接。",
+          "target": "恒生指数 12 月 7 日官方收盘回报及主板成交额",
+          "horizon": "12 月 7 日完整香港交易会话"
+        },
+        {
+          "asset_id": "idx_hkHSTECH",
+          "valuation": "恒指公司官方收盘 3,469.14（-1.38%）；按恒生指数公司季检官方公告（20261120T174500.pdf），12 月 7 日起成分股由 30 只扩至 50 只正式生效。",
+          "evaluation": "生效首日需按新 50 成分权重拆解涨跌贡献，不再沿用旧 30 成分集中度做线性归因。",
+          "forecast": "重点检验 12 月 7 日新成分生效首日的换手分布、成分上涨广度与跟踪基金调仓表现。",
+          "target": "恒生科技指数 12 月 7 日生效首日官方回报、广度及与恒指相对表现",
+          "horizon": "12 月 7 日起 1 至 5 个港股会话"
+        },
+        {
+          "asset_id": "fx_USDHKD",
+          "valuation": "联系汇率强弱方兑换保证区间内运行，金管局官方总结余 540.36 亿港元无异动，纽约联储 SOFR 回落至 3.93% 令美港利差边际收敛。",
+          "evaluation": "金管局货币发行委员会会议记录确认兑换保证未触发、外汇及拆息市场运行有序。",
+          "forecast": "继续监测年结资金需求下 1 个月 HIBOR 与 SOFR 利差及总结余水平。",
+          "target": "美元兑港元现汇区间与金管局总结余官方日终公布值",
+          "horizon": "未来 5 个香港银行营业日"
+        },
+        {
+          "asset_id": "fund:a-share:513130",
+          "valuation": "12 月 4 日上交所官收 0.424 元；上交所申赎清单列 12 月 3 日官方净值 0.4361 元（对比 12-03 官收 0.434 元同日官方折价 -0.48%）；第三方分发列 12 月 4 日净值线索 0.4304 元（待周一新申赎清单确认）。",
+          "evaluation": "申赎清单开关为 1（正常开放申赎）；恒生科技指数 30 扩至 50 成分由恒指公司季检公告确认，而 513130 基金合同修订自 12 月 7 日生效由华泰柏瑞独立公告（513130_20261204_NBB8.pdf）确认，两份官方原件分源闭环。",
+          "forecast": "周一核对上交所新申赎清单中的 12 月 4 日官方单位净值，并验证新基准生效首日跟踪偏离。",
+          "target": "513130 同估值日官方折溢价率及新合同生效首日跟踪偏离",
+          "horizon": "12 月 7 日完整沪港重叠交易会话"
+        }
+      ]
+    },
+    {
+      "id": "europe-india-dec04-closes-rbi-sgb-and-qdii-navs-dec05",
+      "title": "德交所确认 DAX 收涨 0.40%、印度央行公布黄金债赎回价与逆回购结果，跨市场基金按同估值日官方净值核对",
+      "summary": "德交所 Xetra 官方页面确认 12 月 4 日德国 DAX 收 25,917.05（+0.40%）；CNBC 第三方日终分发行情显示英国富时 100 报 10,976.26（+0.46%）、欧洲斯托克 50 报 6,201.54（-0.31%）、法国 CAC 40 报 8,347.40（-0.22%）、印度 Nifty 50 报 25,698.90（+0.20%）。印度央行同日官方公告 3 天期可变利率逆回购（VRR）实际中标 465.33 十亿卢比（加权利率 6.01%，低于 750 十亿卢比通知额度），并核定 SGB 2021-22 第八期主权黄金债 12 月 7 日提前赎回价为 12,613 卢比/克。境内跨市场基金严格按官方同估值日净值核算：513800 上交所申赎清单列 12 月 3 日官方净值 1.8066 元（同日官方折价 -0.59%，第三方 12-04 线索 1.7686 元待周一清单确认）；159561 深交所官方净值表列至 12 月 2 日 1.2506 元（同日官方折价 -0.93%，第三方 12-03 线索 1.2480 元，缺 12-04 同日净值前不断言溢价高低）；164824 工银瑞信官网披露 12 月 3 日官方净值 1.3577 元（同日官方折价 -1.67%，维持限制大额申购）。",
+      "status": "德交所与印度央行官源已核 · 513800/159561/164824 按官方同估值日净值分列",
+      "primary_source_id": "rbi_sgb_64127",
+      "source_ids": [
+        "rbi_sgb_64127",
+        "rbi_vrr_64120",
+        "dax_xetra_close",
+        "cnbc_global_close",
+        "sse_513800_pcf",
+        "szse_159561_nav",
+        "szse_164824_nav",
+        "icbc_164824_limit",
+        "nav_513800",
+        "nav_159561",
+        "nav_164824"
+      ],
+      "markets": [
+        "gold",
+        "non-equity"
+      ],
+      "exposures": [
+        {
+          "asset_id": "idx_GDAXI",
+          "valuation": "德交所 Xetra 官方确认 DAX 12 月 4 日收于 25,917.05（+0.40%），在美股科技大跌当日录得独立正收益，体现工业与金融成分对单一算力芯片链的低相关性。",
+          "evaluation": "昨日 16:42 盘中观察已由德交所官方收盘数据闭环确认。",
+          "forecast": "跟踪美债官方收益率回落及欧元区利率预期对 DAX 工业出口权重的下周初传导。",
+          "target": "德国 DAX 指数未来 5 个法兰克福交易日官方回报",
+          "horizon": "未来 5 个德交所交易会话"
+        },
+        {
+          "asset_id": "idx_STOXX50E",
+          "valuation": "第三方收盘分发行情显示欧洲斯托克 50 报 6,201.54（-0.31%），受半导体设备与奢侈品成分拖累弱于德交所官方 DAX（+0.40%）与富时 100（+0.46%）。",
+          "evaluation": "欧洲内部呈现德英偏强、法荷科技消费偏弱的结构分化。",
+          "forecast": "比较欧元区蓝筹相对美股标普 500 在高波动窗口的回撤控制能力。",
+          "target": "STOXX 50 相对标普 500 指数的 5 日本币收益差",
+          "horizon": "未来 5 个欧洲交易会话"
+        },
+        {
+          "asset_id": "idx_NSEI",
+          "valuation": "第三方收盘分发行情显示印度 Nifty 50 收于 25,698.90（+0.20%，日内区间 25,457.15—25,802.65）；印度央行官方 VRR 中标利率 6.01% 且未满额投标印证短期卢比流动性平稳。",
+          "evaluation": "在日韩台股市周五大幅回调 1.7%—5.0% 的背景下，印度内需主导结构展现出低相关特征。",
+          "forecast": "检验决议消化后 Nifty 50 在 25,500—25,800 点区间的延续性及卢比汇率影响。",
+          "target": "印度 Nifty 50 指数未来 5 个孟买交易会话回报",
+          "horizon": "未来 5 个印度国家证交所会话"
+        },
+        {
+          "asset_id": "fund:a-share:513800",
+          "valuation": "12 月 4 日上交所官收 1.765 元；上交所申赎清单官方载明 12 月 3 日净值 1.8066 元（对比 12-03 官收 1.796 元同日官方折价 -0.59%）；第三方分发的 12 月 4 日净值线索 1.7686 元待周一新申赎清单确认。",
+          "evaluation": "上交所申赎清单开关为 1（正常开放申赎），人民币份额回报同时包含东证股价与日元兑人民币汇兑变动。",
+          "forecast": "周一核查上交所新申赎清单披露的 12 月 4 日官方单位净值及日元汇率联动影响。",
+          "target": "513800 同估值日官方折溢价率与东证基准人民币折算跟踪误差",
+          "horizon": "12 月 7 日沪东重叠交易会话"
+        },
+        {
+          "asset_id": "fund:a-share:159561",
+          "valuation": "深交所 12 月 4 日官方交易统计收盘 1.2450 元（-0.32%，成交 6,732.86 万元）；深交所 1785_child 官方净值表最新列至 12 月 2 日 1.2506 元（对比 12-02 官收 1.2390 元同日官方折价 -0.93%），第三方列 12 月 3 日净值线索 1.2480 元。",
+          "evaluation": "因跨时区 QDII 净值按 T+2 节奏披露，当前暂缺 12 月 4 日同估值日官方净值，严禁跨日混算，亦不在同日官方净值落表前对当日折溢价高低作断言。",
+          "forecast": "待下周初 12 月 4 日官方单位净值披露后复核同估值日折溢价及欧元汇兑贡献。",
+          "target": "159561 12 月 4 日官方单位净值与同估值日二级挂牌价差",
+          "horizon": "下一份 QDII 官方净值披露及 12 月 7 日深市会话"
+        },
+        {
+          "asset_id": "fund:a-share:164824",
+          "valuation": "深交所 12 月 4 日官方交易统计收盘 1.3420 元（+0.52%，成交 27,149.52 万元）；工银瑞信管理人官网已披露至 12 月 3 日官方单位净值 1.3577 元（对比 12-03 深交所官收 1.3350 元同日官方折价 -1.67%；深交所表列至 12-02 之 1.3646 元），缺 12 月 4 日同日净值。",
+          "evaluation": "按工银瑞信官方公告处于限制大额申购、开放赎回状态，且 LOF 管理托管费率与申赎确认时滞显著高于普通宽基 ETF。",
+          "forecast": "待 12 月 4 日管理人或深交所官方单位净值公布后再核算同估值日折溢价，严格区分底层指数表现与扣费后份额回报。",
+          "target": "164824 12 月 4 日官方单位净值与同估值日场内折溢价率",
+          "horizon": "下一份 QDII 官方净值披露及 12 月 7 日深市会话"
+        }
+      ]
+    },
+    {
+      "id": "silver-lof-trading-nav",
+      "title": "深交所确认白银 LOF 161226 周五官收 1.3050 元（12-03 官方同日溢价 +13.25%），第三方 12-04 净值线索待深交所原表确认",
+      "summary": "深交所官方基金行情统计（1815_fund_child）确认 161226 于 12 月 4 日正式收盘 1.3050 元（较 12 月 3 日官收 1.3530 元跌 3.55%，成交 19,019.55 万元）；深交所官方净值表（1785_child）周六最新列至 12 月 3 日官方单位净值 1.1947 元（对比 12 月 3 日官收 1.3530 元，最近已闭环的官方同估值日场内溢价率为 +13.25%）。第三方净值分发接口（天天基金）列示 12 月 4 日单位净值线索 1.2172 元（+1.88%，反映按上期所沪银当日结算价 10,827 元/千克而非 15:00 收盘价 10,264 元/千克估值，对照 1.3050 元对应参考溢价 +7.21%，待周一深交所官方净值表更新确认）。按管理人官方公告，该基金自 1 月 28 日起暂停申购、开放赎回，并保留盘中临停风险提示。",
+      "status": "深交所 12-04 官收与 12-03 官方同日溢价（+13.25%）已核 · 12-04 官方净值待深交所原表确认",
+      "primary_source_id": "szse_161226_nav",
+      "source_ids": [
+        "szse_161226_nav",
+        "szse_161226_price",
+        "cninfo_161226_risk",
+        "cninfo_161226_suspension",
+        "nav_161226_dec04",
+        "xag_min_dec05"
+      ],
+      "markets": [
+        "gold",
+        "non-equity"
+      ],
+      "exposures": [
+        {
+          "asset_id": "fund:a-share:161226",
+          "valuation": "深交所官方表最近闭环的 12 月 3 日同估值日溢价为 +13.25%（官收 1.3530 元对官方净值 1.1947 元）；12 月 4 日深交所官收 1.3050 元，第三方 12-04 净值线索 1.2172 元（参考溢价 +7.21%）待周一深交所 1785_child 原表确认。",
+          "evaluation": "因法定公告持续暂停申购，正向套利机制阻断，叠加管理人 12 月 4 日溢价风险提示公告保留的盘中临停措施，二级高溢价接盘风险极高。",
+          "forecast": "周一核查深交所 1785_child 官方净值表对 12 月 4 日行的更新、早盘停复牌公告及沪银开盘结算价对溢价率的消化。",
+          "target": "161226 深交所官方同估值日溢价率及周一早盘停复牌状态",
+          "horizon": "12 月 7 日深市完整交易会话及官方净值表更新"
+        },
+        {
+          "asset_id": "cmd_AgTD",
+          "valuation": "上金所 Ag(T+D) 12 月 4 日官方日表收于 10,223 元/千克（-4.84%），早于周五 21:30 美国非农发布及第三方伦敦现货银向 46.296 美元的反弹。",
+          "evaluation": "境内外白银价格因交易时段错位产生隔夜缺口，不能直接用周五 15:30 境内官方收盘与周六凌晨第三方外盘停盘价混算无套利价差。",
+          "forecast": "检验周一境内开市后 Ag(T+D) 对外盘白银与在岸人民币汇率的同步补涨幅度。",
+          "target": "上金所 Ag(T+D) 下一交易日官方收盘及结算价变动",
+          "horizon": "12 月 7 日上金所完整交易会话"
+        }
+      ]
+    }
+  ],
+  "revised_events": [
+    "silver-lof-trading-nav"
+  ]
+}

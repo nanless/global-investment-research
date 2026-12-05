@@ -286,8 +286,9 @@ S3_RAW_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 S3_RAW_MD_SEP_RE = re.compile(
     r"\|\s*(?::-{2,}:?|-{2,}:)\s*\||\|\s*-{3,}\s*\|\s*-{3,}\s*\|"
 )
-# Unrendered Markdown bold (**...**) and stray backticks (`) in visible prose outside <code>/<pre>.
+# Unrendered Markdown bold (**...**), inline [label](https://...) links, and stray backticks (`) in visible prose.
 S3_RAW_MD_BOLD_RE = re.compile(r"\*\*[^\s*\n][^*\n]{0,160}\*\*")
+S3_RAW_MD_LINK_RE = re.compile(r"\[[^\]]{1,80}\]\(https?://[^)\s]+\)")
 S3_STRAY_BACKTICK_RE = re.compile(r"`")
 # Literal JS rendering corruption tokens in visible HTML or embedded payloads.
 S3_JS_RENDER_LEAK_RE = re.compile(
@@ -318,6 +319,11 @@ S3_READER_INTERNAL_TERM_RE = re.compile(
     r"(?:红队|\bTier\s*[0-3]\b|\bLinter\b|daily/[A-Za-z0-9_*-]+\.md)",
     re.IGNORECASE,
 )
+S3_RAW_PIPELINE_TOKEN_RE = re.compile(
+    r"(?<![A-Za-z0-9_-])(?:vix_live|no_row_confirmed|provisional_close)(?![A-Za-z0-9_-])",
+    re.IGNORECASE,
+)
+S5_EMPTY_TBODY_RE = re.compile(r"<tbody\b[^>]*>\s*</tbody>", re.IGNORECASE)
 INTERNAL_LEAK_CUTOVER: tuple[str, int, int] = ("2026-11-26", 730, 1)
 
 # Canonical restricted-code & warning regexes synced byte-for-byte with patch_state_dbs.py & equity/lint_equity.py.
@@ -2068,6 +2074,20 @@ def run_gate_s3(
             and (m_dated_s3.group(2), int(m_dated_s3.group(3)), int(m_dated_s3.group(4) or 1)) < INTERNAL_LEAK_CUTOVER
         )
         if not is_legacy_dated:
+            if not rel_path.startswith("research/snapshots/"):
+                m_md_link = S3_RAW_MD_LINK_RE.search(doc.prose_text)
+                if m_md_link:
+                    errors.append(
+                        f"[S3] {rel_path}: unrendered Markdown link in visible prose -> {m_md_link.group(0)!r}"
+                    )
+                m_pipe_tok = S3_RAW_PIPELINE_TOKEN_RE.search(doc.visible_text)
+                if m_pipe_tok:
+                    snippet = " ".join(
+                        doc.visible_text[max(0, m_pipe_tok.start() - 18) : min(len(doc.visible_text), m_pipe_tok.end() + 18)].split()
+                    )
+                    errors.append(
+                        f"[S3] {rel_path}: leaked raw pipeline status token ({m_pipe_tok.group(0)}) in visible HTML -> {snippet!r}"
+                    )
             m_term = S3_READER_INTERNAL_TERM_RE.search(doc.visible_text)
             if m_term:
                 snippet = " ".join(
@@ -2449,6 +2469,11 @@ def run_gate_s5(
             errors.append(
                 f"[S5] {rel_path}: {len(unwrapped_lines)} unwrapped <table> element(s) inside "
                 f"<article>/<main> without scrollable wrapper ({sample}{extra})"
+            )
+
+        if not rel_path.startswith("research/snapshots/") and S5_EMPTY_TBODY_RE.search(doc.raw_text):
+            errors.append(
+                f"[S5] {rel_path}: empty <tbody></tbody> table rendered without fallback notice"
             )
 
         # Audit all HTML classes against declared CSS rules (+ explicit JS hook allowlist).

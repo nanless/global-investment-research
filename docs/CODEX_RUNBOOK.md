@@ -30,17 +30,28 @@ project_doc_max_bytes = 65536
 
 ---
 
-## 2. 日常代码维护验收闭环（离线可跑）
+## 2. 日常代码维护验收闭环（离线可跑，与 `.github/workflows/deploy-pages.yml` 对齐）
+
+- **运行环境区分**：日常离线构建、定量回放、单测与 `lint_site.py --strict` 门禁兼容 macOS 自带 `python3`（3.9+）与 Python 3.12+；本机定时发刊模板安装（`scripts/install_sidecars.py`）与 PDF 原件抽取强制要求 **Python 3.12+ 与 PyMuPDF**（CI 固定 `PyMuPDF==1.27.2.3`）。
 
 ```bash
 # 1. 全量零依赖回归测试（与 GitHub Actions CI 口径一致）
 python3 -m unittest discover -s tests
 
-# 2. 校验定时模板完整性（不依赖 ~/.gemini/config/sidecars）
+# 2. 校验定时模板完整性（需 Python 3.12+；3.9 环境由 unittest 覆盖模板契约）
 python3 scripts/install_sidecars.py --dry-run
 
-# 3. 本地构建纯网页门户并执行 S1–S7 严格门禁（必须 0 errors, 0 warnings）
+# 3. 前端脚本语法校验
+node --check scripts/web_assets/app.js && node --check scripts/web_assets/kline.js
+
+# 4. 当期研究回执、四臂对照试验与双轨源稿校验
+python3 scripts/edition_research.py --check-current
+python3 scripts/equity_challenger_trials.py check-all
+python3 scripts/publish_site.py --check-manuscripts
+
+# 5. 本地构建纯网页门户、校验发布清单并执行 S1–S7 严格门禁（必须 0 errors, 0 warnings）
 python3 scripts/build_site.py --out _site
+python3 scripts/pages_release.py --site _site --commit "$(git rev-parse HEAD)"
 python3 scripts/lint_site.py _site --strict
 ```
 

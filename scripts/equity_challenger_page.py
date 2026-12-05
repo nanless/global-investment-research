@@ -230,10 +230,22 @@ def market_panel(data, funding):
             for k, v in cur.get("observed_external", {}).items()
         )
         b = cur.get("peer_breadth") or {}
+        dd_val = cur.get("drawdown_252d_pct")
+        dd_txt = (
+            f"自近一年高点回撤 {fmt(dd_val, '%')}"
+            if dd_val is not None
+            else "近一年高点回撤因连续样本未满252日暂不计算"
+        )
+        peer_n = b.get("peers_available", 0)
+        peer_txt = (
+            f"本市可比指数中 {b.get('up', 0)} 个上涨，共观察 {peer_n} 个。指数成分可能重叠。"
+            if peer_n > 0
+            else "本市暂未接入其他同日可比宽基指数。"
+        )
         more = (
             f"<p>{esc(r['price_basis'])}。回撤按最近最多252个交易日里的最高收盘衡量。"
-            f"近20日涨跌为 {fmt(cur.get('return_20d_pct'), '%', signed=True)}，自近一年高点回撤 {fmt(cur.get('drawdown_252d_pct'), '%')}。"
-            f"本市可比指数中 {b.get('up', 0)} 个上涨，共观察 {b.get('peers_available', 0)} 个。指数成分可能重叠。</p>"
+            f"近20日涨跌为 {fmt(cur.get('return_20d_pct'), '%', signed=True)}，{dd_txt}。"
+            f"{peer_txt}</p>"
             f"<p>起点收盘时已知的境外或波动资料有{external or '待补'}。</p>"
             f"<p>同日比较 {d['n']} 次，覆盖 {esc(d.get('first_origin') or '待核')} 至 {esc(d.get('last_origin') or '待核')}。"
             f"新规则、只用本地信息、旧规则、历史上涨频率的误差依次为 {loss(d.get('new_brier'))}、{loss(d.get('local_only_brier'))}、"

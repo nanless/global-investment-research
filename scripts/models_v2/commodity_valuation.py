@@ -1174,10 +1174,12 @@ def _evaluate_17_etfs(
         # H5: Non-double-counted structural base_m (159980 no longer duplicates nf_weighted_roll in base_m!)
         bm_rec = benchmarks_by_id.get(spec["underlying"]) or {}
         bm_base = _safe_float((bm_rec.get("valuation") or {}).get("base_mispricing_pct"))
+        window_bars_used: int | None = None
         if spec["is_miner"]:
             base_m = round(max(-24.0, min(24.0, bm_base * min(1.6, miner_gold_lev * 0.85))), 2) if bm_base is not None else None
         elif code == "159981":
-            closes_81 = [float(b[4]) for b in etf_bars if len(b) >= 5 and float(b[4]) > 0]
+            closes_81 = [float(b[4]) for b in etf_bars if len(b) >= 5 and float(b[4]) > 0][-81:]
+            window_bars_used = len(closes_81)
             pct_81 = 100.0 * sum(1 for x in closes_81 if x <= closes_81[-1]) / len(closes_81) if closes_81 else None
             base_m = round(max(-16.0, min(16.0, (50.0 - pct_81) * 0.16)), 2) if pct_81 is not None else None
         else:
@@ -1351,6 +1353,7 @@ def _evaluate_17_etfs(
                     "by_ring": prop["by_ring"],
                     "top_drivers": prop["top_drivers"][:5],
                 },
+                **({"extra_metrics": {"window_bars_used": window_bars_used}} if window_bars_used is not None else {}),
                 "cones": cones,
             }
         )

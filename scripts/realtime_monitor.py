@@ -1026,14 +1026,18 @@ _WIRE_PUBLISHERS = {
 }
 _WIRE_ATTRIBUTION = re.compile(
     r"(?:来源|转自|稿源|本文来自|source|via)\s*[:：]?\s*"
-    r"(新华社|央视新闻|财联社|界面新闻|路透社|路透|彭博(?:社)?|美联社|法新社|reuters|bloomberg|associated press|xinhua)"
-    r"|^\s*(?:据\s*)?(新华社|央视新闻|财联社|界面新闻|路透社|路透|彭博(?:社)?|美联社|法新社|reuters|bloomberg|associated press|xinhua)",
+    r"(新华社|央视新闻|财联社|界面新闻|路透社|路透|彭博(?:社)?|美联社|法新社|道琼斯|reuters|bloomberg|associated press|xinhua|dow jones|afp)"
+    r"|^\s*(?:据\s*)?(新华社|央视新闻|财联社|界面新闻|路透社|路透|彭博(?:社)?|美联社|法新社|道琼斯|reuters|bloomberg|associated press|xinhua|dow jones|afp)",
     re.IGNORECASE,
 )
 _WIRE_ORIGIN_ALIASES = {"路透": "reuters", "路透社": "reuters", "彭博": "bloomberg", "彭博社": "bloomberg",
-                        "美联社": "associated press", "新华社": "xinhua", "法新社": "afp"}
+                        "美联社": "associated press", "新华社": "xinhua", "法新社": "afp", "道琼斯": "dow jones"}
 _WIRE_ORIGIN_HOSTS = {"reuters.com": "reuters", "bloomberg.com": "bloomberg", "apnews.com": "associated press",
-                      "xinhuanet.com": "xinhua", "news.cn": "xinhua", "afp.com": "afp"}
+                      "xinhuanet.com": "xinhua", "news.cn": "xinhua", "afp.com": "afp", "dowjones.com": "dow jones"}
+_OFFICIAL_REPOST_RE = re.compile(
+    r"/(?:mtbd|xwbd|meitibaodao)/|^\s*[\[【]?(?:媒体报道|媒体聚焦|转载)[\]】]?",
+    re.IGNORECASE,
+)
 _RUMOR_CORRECTION = re.compile(r"澄清|辟谣|否认|驳斥|不实消息|denies|false claims|never announced", re.IGNORECASE)
 _RUMOR_LEAD = re.compile(r"^\W*(?:传闻|网传|小作文|未经证实|rumor)\s*", re.IGNORECASE)
 
@@ -1053,6 +1057,7 @@ def _official_news_item(item: NewsItem) -> bool:
     return bool(item.is_official and source_document_url(item.url)
                 and _matches_news_host(item.url, _OFFICIAL_FEED_HOSTS.get(item.source, ()))
                 and (not original or _matches_news_host(original, hosts))
+                and not _OFFICIAL_REPOST_RE.search(f"{item.url}\n{item.title}")
                 and not (_credited_wire(item.title) or _credited_wire(item.body))
                 and not _hard_rumor(item))
 

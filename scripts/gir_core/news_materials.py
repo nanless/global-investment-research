@@ -93,7 +93,7 @@ _MEASUREMENT_NEGATION = re.compile(
 def _instant(value):
     if not isinstance(value, str) or len(value) <= 10:
         raise ValueError("新闻须记录带时区的精确时间")
-    stamp = datetime.fromisoformat(value)
+    stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
     if stamp.utcoffset() is None:
         raise ValueError("新闻时间缺少时区")
     return stamp

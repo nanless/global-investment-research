@@ -1775,6 +1775,8 @@ def build_commodity_causal_state(
     inventory_effect = -gas_z * 0.65 if gas_z is not None else 0.0
     position_effect = max(0.0, (25.0 - cot_ng_pct) / 25.0) * 0.75 if cot_ng_pct is not None else 0.0
     position_note = f"COT美气{cot_ng_pct:.1f}%分位" if cot_ng_pct is not None else "COT美气持仓待核"
+    if gas_z is None and cot_ng_pct is not None:
+        position_note += "（库存分项待核，信号仅来自持仓分项）"
     ng_raw = max(-1.2, min(1.6, inventory_effect + position_effect))
     _set_node(
         "NG_STORAGE_WEATHER_HDD",

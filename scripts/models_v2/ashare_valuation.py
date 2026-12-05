@@ -290,37 +290,12 @@ def _evaluate_31_sectors(
         )
         pe = sm.get("pe")
         pb = sm.get("pb")
-        dp = sm.get("dp") or 0.0
+        raw_dp = sm.get("dp")
+        has_val_evidence = not (pe is None and pb is None and raw_dp is None)
+        dp = raw_dp if raw_dp is not None else (0.0 if has_val_evidence else None)
         pe_p = sm.get("pe_pctile") if sm.get("pe_pctile") is not None else 50.0
         pb_p = sm.get("pb_pctile") if sm.get("pb_pctile") is not None else 50.0
-        div_spread = round(dp - cgb10y, 2)
-
-        # 70% Multi-cycle structural anchor (log-ratio vs long-term fair PB/PE & Div-CGB10Y spread)
-        # + 30% 278-day relative position (fixes short-window bubble inversion on Electronics & Banks!)
-        pb_anchor = math.log(fair_pb / pb) * 26.0 if (pb and pb > 0) else 0.0
-        pe_anchor = math.log(fair_pe / pe) * 24.0 if (pe and pe > 0) else 0.0
-        div_anchor = (div_spread - fair_div_sp) * 4.2
-
-        if method_key == "pb_div":
-            struct_m = 0.55 * pb_anchor + 0.45 * div_anchor
-            rel_278 = (50.0 - pb_p) * 0.12
-        elif method_key == "div_pb":
-            struct_m = 0.55 * div_anchor + 0.45 * pb_anchor
-            rel_278 = (50.0 - pb_p) * 0.12
-        elif method_key == "pb_cycle":
-            struct_m = 0.80 * pb_anchor + 0.20 * max(-12.0, min(12.0, pe_anchor))
-            rel_278 = (50.0 - pb_p) * 0.14
-        elif method_key == "pe_div":
-            struct_m = 0.60 * pe_anchor + 0.40 * div_anchor
-            rel_278 = (50.0 - pe_p) * 0.12
-        elif method_key == "pe_pb_crowd":
-            struct_m = 0.50 * pe_anchor + 0.50 * pb_anchor
-            rel_278 = ((50.0 - pe_p) + (50.0 - pb_p)) * 0.06
-        else:
-            struct_m = 0.50 * pe_anchor + 0.50 * pb_anchor
-            rel_278 = ((50.0 - pe_p) + (50.0 - pb_p)) * 0.06
-
-        base_mispricing = round(max(-26.0, min(26.0, 0.75 * struct_m + rel_278)), 2)
+        div_spread = round(dp - cgb10y, 2) if dp is not None else None
 
         betas = {nid: float(node.sector_betas.get(name_zh, 0.0)) for nid, node in FACTOR_NODES.items()}
         prop = propagate_node_impulses(
@@ -330,8 +305,45 @@ def _evaluate_31_sectors(
             direct_shocks=sector_direct.get(name_zh),
             erp_duration_mult=1.10,
         )
-        raw_adj = base_mispricing + prop["total_val_adj_pct"]
-        adj_mispricing = round(max(-35.0, min(35.0, raw_adj)), 2)
+
+        if has_val_evidence:
+            # 70% Multi-cycle structural anchor (log-ratio vs long-term fair PB/PE & Div-CGB10Y spread)
+            # + 30% 278-day relative position (fixes short-window bubble inversion on Electronics & Banks!)
+            pb_anchor = math.log(fair_pb / pb) * 26.0 if (pb and pb > 0) else 0.0
+            pe_anchor = math.log(fair_pe / pe) * 24.0 if (pe and pe > 0) else 0.0
+            div_anchor = (float(div_spread) - fair_div_sp) * 4.2
+
+            if method_key == "pb_div":
+                struct_m = 0.55 * pb_anchor + 0.45 * div_anchor
+                rel_278 = (50.0 - pb_p) * 0.12
+            elif method_key == "div_pb":
+                struct_m = 0.55 * div_anchor + 0.45 * pb_anchor
+                rel_278 = (50.0 - pb_p) * 0.12
+            elif method_key == "pb_cycle":
+                struct_m = 0.80 * pb_anchor + 0.20 * max(-12.0, min(12.0, pe_anchor))
+                rel_278 = (50.0 - pb_p) * 0.14
+            elif method_key == "pe_div":
+                struct_m = 0.60 * pe_anchor + 0.40 * div_anchor
+                rel_278 = (50.0 - pe_p) * 0.12
+            elif method_key == "pe_pb_crowd":
+                struct_m = 0.50 * pe_anchor + 0.50 * pb_anchor
+                rel_278 = ((50.0 - pe_p) + (50.0 - pb_p)) * 0.06
+            else:
+                struct_m = 0.50 * pe_anchor + 0.50 * pb_anchor
+                rel_278 = ((50.0 - pe_p) + (50.0 - pb_p)) * 0.06
+
+            base_mispricing: float | None = round(max(-26.0, min(26.0, 0.75 * struct_m + rel_278)), 2)
+            raw_adj = base_mispricing + prop["total_val_adj_pct"]
+            adj_mispricing: float | None = round(max(-35.0, min(35.0, raw_adj)), 2)
+            is_clamped = abs(raw_adj) > 35.0
+            base_status_zh = _mispricing_label(base_mispricing)
+            adjusted_status_zh = _mispricing_label(adj_mispricing)
+        else:
+            base_mispricing = None
+            adj_mispricing = None
+            is_clamped = False
+            base_status_zh = "估值证据待核"
+            adjusted_status_zh = "估值证据待核"
 
         rows.append(
             {
@@ -347,20 +359,20 @@ def _evaluate_31_sectors(
                 "fair_pe_anchor": fair_pe,
                 "fair_pb_anchor": fair_pb,
                 "div_cgb_spread_pct": div_spread,
-                "pe_pctile_278d": pe_p,
-                "pb_pctile_278d": pb_p,
+                "pe_pctile_278d": pe_p if has_val_evidence else None,
+                "pb_pctile_278d": pb_p if has_val_evidence else None,
                 "vol_share_pct": sm.get("vol_share_pct"),
                 "turnover_pct": sm.get("turnover_pct"),
                 "crowded_level": sm.get("crowded_level") or "正常",
                 "base_mispricing_pct": base_mispricing,
-                "base_status_zh": _mispricing_label(base_mispricing),
+                "base_status_zh": base_status_zh,
                 "liquidity_val_adj_pct": prop["liquidity_val_adj_pct"],
                 "news_spillover_val_adj_pct": prop["news_spillover_val_adj_pct"],
                 "haircut_adj_pct": prop["haircut_adj_pct"],
                 "total_val_adj_pct": prop["total_val_adj_pct"],
                 "adjusted_mispricing_pct": adj_mispricing,
-                "is_clamped": abs(raw_adj) > 35.0,
-                "adjusted_status_zh": _mispricing_label(adj_mispricing),
+                "is_clamped": is_clamped,
+                "adjusted_status_zh": adjusted_status_zh,
                 "drift_5d_pct": prop["drift_5d_pct"],
                 "drift_20d_pct": prop["drift_20d_pct"],
                 "vol_multiplier": prop["vol_multiplier"],
@@ -369,7 +381,13 @@ def _evaluate_31_sectors(
             }
         )
 
-    rows.sort(key=lambda r: r["adjusted_mispricing_pct"], reverse=True)
+    rows.sort(
+        key=lambda r: (
+            r["adjusted_mispricing_pct"] is not None,
+            r["adjusted_mispricing_pct"] if r["adjusted_mispricing_pct"] is not None else -1e9,
+        ),
+        reverse=True,
+    )
     return rows
 
 

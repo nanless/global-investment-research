@@ -1482,7 +1482,7 @@ def evaluate_fixed_income_panoramic(
     )
     prop_5d = propagate_fixed_income_impulses(
         factors["saturated_intensities"],
-        vol_only_intensities=factors["vol_only_intensities"],
+        vol_only_intensities=factors.get("vol_only_intensities_5d", factors["vol_only_intensities"]),
         horizon_days=5,
         already_saturated=True,
     )
@@ -1494,6 +1494,7 @@ def evaluate_fixed_income_panoramic(
     )
     snap = factors["macro_snapshot"]
     as_of_date = date.fromisoformat(factors["as_of_date"])
+    vol_mult_5d = float(prop_5d["vol_multiplier"])
     vol_mult = float(prop_20d["vol_multiplier"])
 
     calendar_overrides = ms_doc.get("calendar_overrides")
@@ -1743,7 +1744,7 @@ def evaluate_fixed_income_panoramic(
     for rk in RATE_TARGETS:
         mis_bp = round((live_levels[rk] - fair_levels[rk]) * 100.0, 2)
         cone_5d = _conformal_rate_cone_bp(
-            hist_series_map[rk], expected_delta_bp=fc_5d_bp[rk], horizon=5, vol_multiplier=vol_mult,
+            hist_series_map[rk], expected_delta_bp=fc_5d_bp[rk], horizon=5, vol_multiplier=vol_mult_5d,
         )
         cone_20d = _conformal_rate_cone_bp(
             hist_series_map[rk], expected_delta_bp=fc_20d_bp[rk], horizon=20, vol_multiplier=vol_mult,
@@ -2230,7 +2231,7 @@ def evaluate_fixed_income_panoramic(
             "shock_plus25bp_real_instant_pct": real_shock_25bp_instant,
             "shock_plus25bp_breakeven_1y_pct": round(be_shock_25bp_1y, 3),
             "cone_5d_pct": _fast_etf_conformal_cone_pct(
-                bars, expected_ret_pct=exp_5d_pct, horizon=5, vol_multiplier=vol_mult
+                bars, expected_ret_pct=exp_5d_pct, horizon=5, vol_multiplier=vol_mult_5d
             ) if exp_5d_pct is not None and len(bars) >= 25 else None,
             "cone_20d_pct": _fast_etf_conformal_cone_pct(
                 bars, expected_ret_pct=exp_20d_pct, horizon=20, vol_multiplier=vol_mult

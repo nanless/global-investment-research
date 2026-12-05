@@ -102,7 +102,7 @@ def fund_liquidity_text(row):
     liquidity = (row.get("fund_assessment") or {}).get("liquidity", {})
     if liquidity.get("status") == "verified":
         return f'{liquidity["day"]} 成交 {liquidity["value"]:,.2f} {liquidity["currency"]}'
-    return "当日成交金额待核"
+    return "交易所成交额待补"
 
 
 def fund_model_display(row, model):
@@ -370,7 +370,10 @@ def _audit_details(row, cutoff=None):
                 results.append(f'{label} {delta:+.2f} 个百分点')
         if results:
             price_state = (model.get("evidence_assessment") or {}).get("price_evidence", {})
-            if price_state.get("risk_status") not in (None, "current"):
+            risk_status = price_state.get("risk_status")
+            if risk_status in ("session_unverified", "calendar_unverified"):
+                prefix = "交易时段或日历待核的参考复算"
+            elif risk_status not in (None, "current"):
                 date_label = price_state.get("risk_history_through")
                 prefix = f'历史样本截至 {date_label} 的复算' if date_label else "已归档样本复算"
             else:
@@ -573,7 +576,7 @@ def render_matrix(matrix, topic_labels, move_report=None, audit=None, late_evide
         f'<span>研究资料截至 {asset_brief_view._clock_html(lead_cutoff)}</span>'
         + (f'<span>行情核查截至 {asset_brief_view._clock_html(tape_cutoff)}</span>' if current_quotes else '')
         + '</p><p class="brief-timing">北京时间 · '
-        f'{len(rows)} 个标的与参照对象</p>'
+        f'{len(rows)} 个标的与参照对象（含正式登记 {len(formal_ids)} 项与观察参照 {len(rows) - len(formal_ids)} 项）</p>'
         + report_nav +
         '<div class="factor-controls" data-filter-target="asset-news-index" id="asset-news-filters">'
         '<label>名称或代码 <input type="search"></label>'

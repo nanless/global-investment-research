@@ -51,6 +51,9 @@ jobs:
       - name: Validate automation sidecar templates (dry-run)
         run: python3 scripts/install_sidecars.py --dry-run
 
+      - name: Check frontend JavaScript syntax
+        run: node --check scripts/web_assets/app.js && node --check scripts/web_assets/kline.js
+
       - name: Verify research receipts against the edition evidence
         run: python3 scripts/edition_research.py --check-current
 

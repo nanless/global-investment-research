@@ -22,7 +22,7 @@ class AssetNewsAlertsTest(TestCase):
         origin = date(2026, 7, 1)
         days = [(origin + timedelta(days=i)).isoformat() for i in range(60)]
         before_last = [100 + i for i in range(59)]
-        prices = dict(zip(days, [*before_last, 250], strict=True))
+        prices = dict(zip(days, [*before_last, 250]))
         status, item = alerts._as_alert("stock", "a-share:000333", "000333", "美的集团", "a-share",
                                         days, prices, "pct", {"provider": "test"})
         self.assertEqual(status, "unusual_move")
@@ -34,7 +34,7 @@ class AssetNewsAlertsTest(TestCase):
     def test_small_positive_yield_moves_keep_their_sorting_threshold(self):
         origin = date(2026, 7, 1)
         days = [(origin + timedelta(days=i)).isoformat() for i in range(60)]
-        prices = dict(zip(days, [*(1.0 + i * 1e-11 for i in range(59)), 1.01], strict=True))
+        prices = dict(zip(days, [*(1.0 + i * 1e-11 for i in range(59)), 1.01]))
         status, item = alerts._as_alert("rate", "rate_CN10Y", "cn_10Y", "中国十年国债", "a-share",
                                         days, prices, "bp", {})
         self.assertEqual(status, "unusual_move")

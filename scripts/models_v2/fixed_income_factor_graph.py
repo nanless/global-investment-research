@@ -837,6 +837,7 @@ def extract_fixed_income_signals(
     # Scheduled announcements change interval width while their results are pending.
     upcoming_catalysts: list[dict[str, Any]] = []
     seen_cat_keys: set[tuple] = set()
+    vol_only_5d_raw: dict[str, float] = dict(vol_only_intensities)
 
     def _register_catalyst(event: dict, node_id: str, vol_mag: float) -> None:
         parsed_d = date.fromisoformat(event["date_cst"])
@@ -856,6 +857,8 @@ def extract_fixed_income_signals(
             f"前瞻催化({parsed_d.isoformat()}, T+{days_ahead}d): {title}",
             vol_only=True,
         )
+        if 0 <= days_ahead <= 7:
+            vol_only_5d_raw[node_id] = vol_only_5d_raw.get(node_id, 0.0) + eff_vol
         upcoming_catalysts.append({
             "event_id": event.get("event_id"),
             "date_cst": parsed_d.isoformat(),
@@ -903,12 +906,15 @@ def extract_fixed_income_signals(
 
     saturated_intensities: dict[str, float] = {}
     saturated_vol_only: dict[str, float] = {}
+    saturated_vol_only_5d: dict[str, float] = {}
     node_states: dict[str, dict[str, Any]] = {}
     for nid, node in FIXED_INCOME_NODES.items():
         sat = saturate_intensity(raw_intensities[nid], node.saturation_cap)
         sat_vo = saturate_intensity(vol_only_intensities[nid], node.saturation_cap)
+        sat_vo_5d = saturate_intensity(vol_only_5d_raw.get(nid, 0.0), node.saturation_cap)
         saturated_intensities[nid] = round(sat, 4)
         saturated_vol_only[nid] = round(sat_vo, 4)
+        saturated_vol_only_5d[nid] = round(sat_vo_5d, 4)
         node_states[nid] = {
             "node_id": nid,
             "ring": node.ring,
@@ -917,6 +923,7 @@ def extract_fixed_income_signals(
             "raw_intensity": round(raw_intensities[nid], 4),
             "saturated_intensity": round(sat, 4),
             "vol_only_intensity": round(sat_vo, 4),
+            "vol_only_intensity_5d": round(sat_vo_5d, 4),
             "half_life_days": node.half_life_days,
             "saturation_cap": node.saturation_cap,
             "is_stress_node": node.is_stress_node,
@@ -936,6 +943,7 @@ def extract_fixed_income_signals(
         "raw_intensities": {k: round(v, 4) for k, v in raw_intensities.items()},
         "saturated_intensities": saturated_intensities,
         "vol_only_intensities": saturated_vol_only,
+        "vol_only_intensities_5d": saturated_vol_only_5d,
         "node_states": node_states,
         "upcoming_catalysts": upcoming_catalysts,
         "signal_log": signal_log,

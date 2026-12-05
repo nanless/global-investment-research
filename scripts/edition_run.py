@@ -250,7 +250,12 @@ def _idle_publish_lock():
 
 
 def open_runs() -> sqlite3.Connection:
-    runs = sqlite3.connect(git_directory() / "edition-runs.sqlite3", timeout=10)
+    db_path = git_directory() / "edition-runs.sqlite3"
+    runs = sqlite3.connect(db_path, timeout=10)
+    try:
+        os.chmod(db_path, 0o600)
+    except OSError:
+        pass
     runs.row_factory = sqlite3.Row
     runs.executescript("""
         CREATE TABLE IF NOT EXISTS runs (

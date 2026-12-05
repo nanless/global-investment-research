@@ -472,6 +472,72 @@ class ModelsV2Tests(unittest.TestCase):
         if report["gold_locked"] and report["risk_parity_equity_gold_sleeve"]:
             self.assertEqual(report["risk_parity_equity_gold_sleeve"]["weights"]["gold"], 0.0)
 
+    def test_remediation_regressions_81bar_sector_missing_shrinkage_5d_catalyst_and_iso_z(self) -> None:
+        from scripts.gir_core import news_materials
+        from scripts.models_v2 import commodity_state_engine, commodity_valuation, fixed_income_factor_graph
+        from scripts import publish_site
+
+        # 1. Python 3.9+ ISO-8601 Z suffix parsing in news_materials._instant
+        dt_z = news_materials._instant("2026-12-04T09:30:00Z")
+        self.assertIsNotNone(dt_z)
+        self.assertEqual(dt_z.utcoffset(), timedelta(0))
+
+        # 2. Atomic 0o600 file permissions in publish_site._save_json
+        with TemporaryDirectory() as tmp:
+            secret_file = Path(tmp) / "edition-push-test.json"
+            publish_site._save_json(secret_file, {"ok": True})
+            self.assertEqual(secret_file.stat().st_mode & 0o777, 0o600)
+
+        # 3. Missing-all-multiples sectors return None mispricing instead of fake 0.0% dividend spread
+        missing_sec = ashare_valuation._evaluate_31_sectors(
+            {"node_raw_intensities": {}, "vol_only_intensities": {}, "quant_metrics": {"cn10y_pct": 1.85}},
+            {"markets": {"a_share": {}}},
+        )
+        self.assertEqual(len(missing_sec), 31)
+        self.assertTrue(all(row["base_mispricing_pct"] is None for row in missing_sec))
+        self.assertTrue(all(row["adjusted_mispricing_pct"] is None for row in missing_sec))
+        self.assertTrue(all(row["adjusted_status_zh"] == "估值证据待核" for row in missing_sec))
+
+        # 4. Risk cone evaluation exposes conformal shrinkage diagnostics
+        first = date(2026, 3, 1)
+        bars = [
+            [(first + timedelta(days=i)).isoformat(), 100.0, 102.5, 98.5, 100.0 + (i % 5) * 0.4, 1000]
+            for i in range(180)
+        ]
+        cone = risk_cones.walkforward_conformal_risk_cone(bars, horizon=5, min_train=55)
+        for diag_key in ("calib_samples", "effective_blocks", "empirical_weight", "aci_scale"):
+            self.assertIn(diag_key, cone["evaluation"])
+        self.assertGreaterEqual(cone["evaluation"]["empirical_weight"], 0.0)
+        self.assertLessEqual(cone["evaluation"]["empirical_weight"], 1.0)
+
+        # 5. Commodity 159981 slices strictly [-81:] bars when 150 bars exist + NG note clarifies missing EIA storage
+        repo = run_realtime_evaluation.REPO_ROOT
+        c_state = commodity_state_engine.build_commodity_causal_state(repo)
+        ng_nodes = [n for n in c_state["active_nodes"] if n["node_id"] == "NG_STORAGE_WEATHER_HDD"]
+        if ng_nodes and "EIA储气待核" in ng_nodes[0]["evidence_zh"]:
+            self.assertIn("库存分项待核", ng_nodes[0]["evidence_zh"])
+        c_state["_etf_onshore_kl"] = {
+            "series": {
+                "etf_159981": {
+                    "currency": "CNY",
+                    "bars": [
+                        [(first + timedelta(days=i)).isoformat(), 1.50 + 0.001 * i, 1.55 + 0.001 * i, 1.45 + 0.001 * i, 1.50 + 0.001 * i, 5000]
+                        for i in range(150)
+                    ],
+                }
+            }
+        }
+        gold_l1 = commodity_valuation._evaluate_gold_layer1(c_state)
+        _, bm_by_id = commodity_valuation._evaluate_17_benchmarks(c_state, gold_l1)
+        etfs_17 = commodity_valuation._evaluate_17_etfs(repo, c_state, bm_by_id)
+        e159981 = next(e for e in etfs_17 if e["code"] == "159981")
+        self.assertEqual(e159981["extra_metrics"]["window_bars_used"], 81)
+
+        # 6. Fixed-income 5d catalyst volatility excludes >7d distant events
+        fi_sig = fixed_income_factor_graph.extract_fixed_income_signals(repo)
+        self.assertIn("vol_only_intensities_5d", fi_sig)
+        self.assertLessEqual(set(fi_sig["vol_only_intensities_5d"]), set(fi_sig["vol_only_intensities"]))
+
 
 if __name__ == "__main__":
     unittest.main()

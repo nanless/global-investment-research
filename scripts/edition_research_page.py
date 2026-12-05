@@ -346,10 +346,22 @@ def render(root, state, assets):
         return text + render_event_evidence(root, state)
     sealed = json.loads(latest.read_bytes())
     names = {"gold": "黄金", "a_share": "A 股", "hk_stock": "港股", "us_stock": "美股"}
+    _md_link_re = re.compile(r"\[([^\]]+)\]\((https://[^)\s]+)\)")
+
+    def _esc_with_md_links(raw_txt: str) -> str:
+        out: list[str] = []
+        pos = 0
+        for m in _md_link_re.finditer(raw_txt):
+            out.append(escape(raw_txt[pos:m.start()]))
+            out.append(f'<a href="{escape(m.group(2), quote=True)}" rel="noreferrer">{escape(m.group(1))}</a>')
+            pos = m.end()
+        out.append(escape(raw_txt[pos:]))
+        return "".join(out)
+
     text += '<section class="factor-section" id="edition-judgments"><h2>本期原文的判断与失效条件</h2><p>可逐笔核算的条件单独登记。保留原句的定性判断用于复核，不进入命中率。</p>'
     for market, track in sealed["tracks"].items():
-        text += (f'<details><summary>{names[market]}</summary><p>{escape(track["judgment"])}</p>'
-                 f'<p>失效条件　{escape(track["invalidation"])}</p></details>')
+        text += (f'<details><summary>{names[market]}</summary><p>{_esc_with_md_links(track["judgment"])}</p>'
+                 f'<p>失效条件　{_esc_with_md_links(track["invalidation"])}</p></details>')
     evidence = []
     for path in sorted(folder.glob("*/deployment.json"), reverse=True)[:12]:
         receipt = json.loads(path.read_bytes())

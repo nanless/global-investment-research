@@ -196,26 +196,30 @@ def band(values):
 def market_commodities(data):
     rows = []
     for r in data["rows"]:
-        tests = table(
-            [
-                "以后几期",
-                "检验起点",
-                "方向命中 / 基准",
-                "概率误差 / 基准",
-                "误差改善近似95%区间",
-            ],
-            (
-                (
-                    str(t["horizon"]),
-                    str(t["n"]),
-                    fmt(t["hit_pct"], "%") + " / " + fmt(t["baseline_hit_pct"], "%"),
-                    fmt(t["model_brier"], digits=4)
-                    + " / "
-                    + fmt(t["baseline_brier"], digits=4),
-                    band(t.get("paired_interval_95")),
-                )
-                for t in r["tests"]
-            ),
+        tests = (
+            table(
+                [
+                    "以后几期",
+                    "检验起点",
+                    "方向命中 / 基准",
+                    "概率误差 / 基准",
+                    "误差改善近似95%区间",
+                ],
+                [
+                    (
+                        str(t["horizon"]),
+                        str(t["n"]),
+                        fmt(t["hit_pct"], "%") + " / " + fmt(t["baseline_hit_pct"], "%"),
+                        fmt(t["model_brier"], digits=4)
+                        + " / "
+                        + fmt(t["baseline_brier"], digits=4),
+                        band(t.get("paired_interval_95")),
+                    )
+                    for t in r["tests"]
+                ],
+            )
+            if r["tests"]
+            else '<p class="sec-sub">当前序列暂无满足起点要求的滚动检验样本。</p>'
         )
         candidate = r.get("candidate")
         if candidate:
@@ -228,25 +232,26 @@ def market_commodities(data):
                 + esc(factor["condition"])
                 + f'。指标至少滞后 {factor["lag_days"]} 个自然日。</p>'
             )
-            tests += table(
-                [
-                    "以后几期",
-                    "有效起点",
-                    "模型概率误差",
-                    "历史频率误差",
-                    "误差改善近似95%区间",
-                ],
-                [
-                    (
-                        str(t["horizon"]),
-                        str(t["n"]),
-                        fmt(t["model_brier"], digits=4),
-                        fmt(t["baseline_brier"], digits=4),
-                        band(t.get("paired_interval_95")),
-                    )
-                    for t in factor["tests"]
-                ],
-            )
+            if factor["tests"]:
+                tests += table(
+                    [
+                        "以后几期",
+                        "有效起点",
+                        "模型概率误差",
+                        "历史频率误差",
+                        "误差改善近似95%区间",
+                    ],
+                    [
+                        (
+                            str(t["horizon"]),
+                            str(t["n"]),
+                            fmt(t["model_brier"], digits=4),
+                            fmt(t["baseline_brier"], digits=4),
+                            band(t.get("paired_interval_95")),
+                        )
+                        for t in factor["tests"]
+                    ],
+                )
         rows.append(
             (
                 r["family"],
@@ -312,17 +317,18 @@ def market_commodities(data):
         + esc(reader_copy(review["explanation"]))
         + "</p>"
     )
-    body += table(
-        ["原判断", "可核对的结果", "仍需什么资料"],
-        [
-            (
-                expandable(c["name"], "<p>" + esc(c["claim"]) + "</p>"),
-                esc(c["result"]) + " " + link(c["source_url"]),
-                esc(c["limitation"]),
-            )
-            for c in review["case_checks"]
-        ],
-    )
+    if review["case_checks"]:
+        body += table(
+            ["原判断", "可核对的结果", "仍需什么资料"],
+            [
+                (
+                    expandable(c["name"], "<p>" + esc(c["claim"]) + "</p>"),
+                    esc(c["result"]) + " " + link(c["source_url"]),
+                    esc(c["limitation"]),
+                )
+                for c in review["case_checks"]
+            ],
+        )
     body += (
         "<p>"
         + esc(review["domestic_premium"]["formula"])
@@ -685,17 +691,22 @@ def product_rows(data):
         + "</nav>"
     )
     for r in data["rows"]:
-        checks = table(
-            ["已核事项", "实算或观察值", "适用时点", "计算与限制"],
-            (
-                (
-                    esc(c["name"]),
-                    number(c["value"], " " + str(c["unit"])),
-                    esc(c["as_of"]),
-                    words(c["detail"]),
-                )
-                for c in r.get("checks", [])
-            ),
+        check_rows = list(r.get("checks") or [])
+        checks = (
+            table(
+                ["已核事项", "实算或观察值", "适用时点", "计算与限制"],
+                [
+                    (
+                        esc(c["name"]),
+                        number(c["value"], " " + str(c["unit"])),
+                        esc(c["as_of"]),
+                        words(c["detail"]),
+                    )
+                    for c in check_rows
+                ],
+            )
+            if check_rows
+            else ""
         )
         body += (
             f'<section id="product-{esc(r["id"])}"><h3>{esc(r["name"])}</h3><p>{words(r["assessment"])}</p>'

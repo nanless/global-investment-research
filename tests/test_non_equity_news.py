@@ -301,8 +301,8 @@ class NonEquityNewsTests(unittest.TestCase):
             with self.subTest(action=kind):
                 proof = {"quote": f"{indexed} 该措施生效时刻：{later}。"}
                 occurred, effective, expires = _confirmed_commodity_action(event, proof, cutoff)
-                self.assertEqual(occurred, datetime.fromisoformat(clock))
-                self.assertEqual(effective, datetime.fromisoformat(later))
+                self.assertEqual(occurred, datetime.fromisoformat(clock.replace("Z", "+00:00")))
+                self.assertEqual(effective, datetime.fromisoformat(later.replace("Z", "+00:00")))
                 self.assertIsNone(expires)
                 self.assertIsNone(_confirmed_commodity_action(event, {"quote": indexed}, cutoff))
                 early = {**event, "published_at": clock}
@@ -334,7 +334,7 @@ class NonEquityNewsTests(unittest.TestCase):
         timed = {**transport, "effect": {**transport["effect"], "expires_at": expiry}}
         proof = {"quote": f"At {clock}, the Strait of Hormuz was closed. This decision expires at {expiry}."}
         self.assertIsNone(_confirmed_commodity_action(transport, proof, cutoff))
-        self.assertEqual(_confirmed_commodity_action(timed, proof, cutoff)[2], datetime.fromisoformat(expiry))
+        self.assertEqual(_confirmed_commodity_action(timed, proof, cutoff)[2], datetime.fromisoformat(expiry.replace("Z", "+00:00")))
 
     def test_news_eligibility_reports_the_net_input_used_by_the_factor_graph(self):
         node = "HORMUZ_REDSEA_SHIPPING"

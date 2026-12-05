@@ -67,16 +67,21 @@ class EditionSealRecoveryTests(unittest.TestCase):
                 edition_run.advance(db,"t","publish")
         self.assertEqual(db.execute("SELECT phase FROM runs").fetchone()[0],"equity")
 
+    def _enter_cm(self, cm):
+        res = cm.__enter__()
+        self.addCleanup(cm.__exit__, None, None, None)
+        return res
+
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
         (self.root / FIELD).parent.mkdir(parents=True)
         (self.root / FIELD).write_bytes(b"original evidence")
-        self.clock = self.enterContext(patch.object(research, "datetime", wraps=datetime))
+        self.clock = self._enter_cm(patch.object(research, "datetime", wraps=datetime))
         self.clock.now.return_value = datetime.fromisoformat("2026-12-04T21:55:00+08:00")
-        self.enterContext(patch.object(research, "check_attempts", return_value=True))
-        self.enterContext(patch.object(research, "fingerprints", side_effect=self.hashes))
+        self._enter_cm(patch.object(research, "check_attempts", return_value=True))
+        self._enter_cm(patch.object(research, "fingerprints", side_effect=self.hashes))
 
     def hashes(self, root, edition):
         return {FIELD: sha256((root / FIELD).read_bytes()).hexdigest()}

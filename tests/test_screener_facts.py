@@ -182,3 +182,44 @@ class FundCardFacts(unittest.TestCase):
             screener_facts.apply_fund_ratings([card], {}, CUTOFF, gold_locked=False, root=ROOT)
         self.assertEqual((card["rating_status"], card["execution_status"]), ("pending", "suspension_recorded"))
         self.assertEqual(card["execution_source_url"], source)
+
+    def test_ah_paired_flag_disclosure_dedup_and_gold_etf_lock_role(self):
+        from scripts import market_risk_cards
+
+        # 1. ah_paired distinguishes A/H paired vs single-market stocks while preserving div_label == ""
+        cards = [
+            dict(market="a-share", code="600036", price_updated_at="2026-12-04"),
+            dict(market="a-share", code="600519", price_updated_at="2026-12-04"),
+        ]
+        pair = dict(a_code="600036", h_code="03968.HK", quote_date="2026-12-03", ah_premium_pct=None,
+                    a_div_pct=None, h_div_pct=None, dividend_period="", dividend_sources={})
+        screener_facts.apply_distributions(cards, [pair])
+        self.assertTrue(cards[0]["ah_paired"])
+        self.assertFalse(cards[1]["ah_paired"])
+        self.assertEqual((cards[0]["div_label"], cards[1]["div_label"]), ("", ""))
+
+        # 2. Stock summary does not duplicate pending disclosure notice already in disclosure_summary
+        st_card = dict(market="a-share", code="600519", price_num=1500.0, price_updated_at="2026-12-04",
+                       color="y", dossier={})
+        screener_facts.apply([st_card], {}, {}, "")
+        self.assertEqual(st_card["disclosure_status"], "pending")
+        self.assertNotIn("本期公司公告覆盖待核", st_card["summary"])
+
+        # 3. Gold ETF action_role reflects red-light lock and pending ETF rating_detail cites latest official reference
+        gold_etf = {"code": "518880", "asset_class": "gold", "channel": "境内场内", "currency": "CNY"}
+        inv = {"518880": {"code": "518880", "asset_class": "gold", "channel": "境内场内", "currency": "CNY"}}
+        ref_nav = {"day": "2026-12-03", "nav": 6.08, "currency": "CNY"}
+        with patch.object(screener_facts.fund_observations, "latest_official_reference", return_value=ref_nav):
+            screener_facts.apply_fund_ratings([gold_etf], inv, "2026-12-04T18:00:00+08:00", gold_locked=True)
+        self.assertEqual(gold_etf["action_role"], "红灯锁 · 新仓0%")
+        self.assertIn("2026-12-03", gold_etf["rating_detail"])
+
+        # 4. US 10Y risk card recovers exact Treasury observation date when matching gold snapshot us10y_pct
+        gold = json.loads((ROOT / "gold/data_snapshot.json").read_text(encoding="utf-8"))
+        ms = json.loads((ROOT / "equity/state/market_state.json").read_text(encoding="utf-8"))
+        conds = market_risk_cards.conditions(ms, gold)
+        self.assertFalse(any("日期待核 美国日线" in str(c) for c in conds))
+
+
+if __name__ == "__main__":
+    unittest.main()

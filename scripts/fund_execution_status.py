@@ -64,13 +64,20 @@ def _receipt_stamp(value):
     return _aware(value).astimezone(timezone.utc).strftime(CLOCK_FORMAT)
 
 
+def _parse_iso_or_compact_date(value: str) -> date:
+    s = str(value).strip()
+    if len(s) == 8 and s.isdigit():
+        return date(int(s[:4]), int(s[4:6]), int(s[6:8]))
+    return date.fromisoformat(s)
+
+
 def _notice_date(url):
     source = urlsplit(url)
     rule = NOTICE_PATHS.get(source.netloc)
     match = re.fullmatch(rule, source.path) if rule else None
     if source.scheme != "https" or not match or source.query or source.fragment:
         raise ValueError("需要上交所的停牌公告原始地址")
-    return date.fromisoformat(match[1])
+    return _parse_iso_or_compact_date(match[1])
 
 
 def _parse_pcf(raw, code, receipt_time):
@@ -89,7 +96,7 @@ def _parse_pcf(raw, code, receipt_time):
     trade_day, prior_day = field("TradingDay"), field("PreTradingDay")
     if not all(re.fullmatch(r"\d{8}", value) for value in (trade_day, prior_day)):
         raise ValueError("申赎清单日期格式无效")
-    day, pre_day = date.fromisoformat(trade_day), date.fromisoformat(prior_day)
+    day, pre_day = _parse_iso_or_compact_date(trade_day), _parse_iso_or_compact_date(prior_day)
     switch = field("CreationRedemptionSwitch")
     unit = field("CreationRedemptionUnit")
     if (field("FundInstrumentID") != code or switch not in SWITCH or not re.fullmatch(r"[1-9]\d{0,7}", unit)

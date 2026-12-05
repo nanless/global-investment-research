@@ -445,9 +445,13 @@ global-investment-research/
 ### 3. 单班发刊与日常研发标准 CLI 闭环
 
 ```bash
-# A. 日常代码/模型/门户改动验收（完全离线可跑）
+# A. 日常代码/模型/门户改动验收（完全离线可跑，与 CI deploy-pages.yml 对齐）
 python3 -m unittest discover -s tests
 python3 scripts/install_sidecars.py --dry-run
+node --check scripts/web_assets/app.js && node --check scripts/web_assets/kline.js
+python3 scripts/edition_research.py --check-current
+python3 scripts/equity_challenger_trials.py check-all
+python3 scripts/publish_site.py --check-manuscripts
 python3 scripts/build_site.py --out _site
 python3 scripts/lint_site.py _site --strict
 

@@ -515,6 +515,10 @@ _SOFT_FILENAME_REPS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"`?AUDIT_LOG\s*#(\d+)`?"), r"核查记录 #\1"),
     (re.compile(r"<code>\s*daily/[A-Za-z0-9_*.\u4e00-\u9fff-]+\.md\s*</code>", re.IGNORECASE), "站内研报档案"),
     (re.compile(r"(?<!\]\()(?<!href=\")(?<!href=')`?daily/[A-Za-z0-9_*.\u4e00-\u9fff-]+\.md`?"), "站内研报档案"),
+    (re.compile(r"`?vix_live\s*=\s*null`?", re.IGNORECASE), "盘外实时值置空"),
+    (re.compile(r"`?no_row_confirmed`?", re.IGNORECASE), "当日终表未出"),
+    (re.compile(r"`?provisional_close`?", re.IGNORECASE), "盘后暂定收盘"),
+    (re.compile(r"`?checked_at\s+(\d{1,2}:\d{2})`?", re.IGNORECASE), r"\1 核验"),
     (re.compile(r"daily/\s*目录下"), "站内"),
 )
 _SCORECARD_TOP_NAV_RE = re.compile(r"^>\s*(?:返回|快速导航|关联公开档案)\s*[：:]")
@@ -9231,7 +9235,12 @@ def _render_static_screener_row(stock: dict[str, Any]) -> str:
     ah_pct = stock.get("ah_pct")
     rating_day = stock.get("rating_day")
     rating_timestamp = f'<div class="sec-sub">{esc(rating_day)}</div>' if rating_day else ""
-    news = stock.get("company_disclosures", {}).get("summary", "公告索引待核")
+    disc_obj = stock.get("company_disclosures") or {}
+    news_html = (
+        f'<div class="sec-sub">{esc(disc_obj["summary"])}</div>'
+        if disc_obj.get("status") == "checked" and disc_obj.get("summary")
+        else ""
+    )
     rating_label = "同业估值待核" if stock.get("rating_status") == "pending" else stock.get("rating_label")
 
     raw_val = str(stock.get("valuation") or "").strip()
@@ -9264,10 +9273,11 @@ def _render_static_screener_row(stock: dict[str, Any]) -> str:
     if isinstance(ah_pct, (int, float)):
         ah_cls = "ah-pill ah-disc" if ah_pct < 0 else "ah-pill ah-prem"
         div_ah_chips.append(f'<span class="{ah_cls}">AH {ah_pct:+.1f}%</span>')
+    div_ah_fallback = "同日分派待核" if stock.get("ah_paired") else "单市场挂牌 · 分红见档案"
     div_ah_html = (
         f'<div class="val-chips">{"".join(div_ah_chips)}</div>'
         if div_ah_chips
-        else '<span class="sec-sub">分派率待核</span>'
+        else f'<span class="sec-sub">{div_ah_fallback}</span>'
     )
 
     d_key = f'{stock["market"]}:{stock["code"]}'
@@ -9293,7 +9303,7 @@ def _render_static_screener_row(stock: dict[str, Any]) -> str:
         f'<td><div><strong>{esc(stock["price"])}</strong></div>{quote_html}{val_chips_html}</td>'
         f"<td>{div_ah_html}</td>"
         f'<td><span class="act-pill act-{esc(col)}">{mark} {esc(rating_label or "同业估值待核")}</span>{rating_timestamp}</td>'
-        f'<td>{esc(stock.get("rating_detail") or stock["summary"])}<div class="sec-sub">{esc(news)}</div>{d_btn} <a href="{esc(stock["report_url"])}" class="nw">手册 →</a></td>'
+        f'<td>{esc(stock.get("rating_detail") or stock["summary"])}{news_html}{d_btn} <a href="{esc(stock["report_url"])}" class="nw">手册 →</a></td>'
         f"</tr>"
     )
 

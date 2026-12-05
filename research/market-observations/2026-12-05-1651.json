@@ -1,0 +1,1236 @@
+{
+  "schema_version": 1,
+  "observed_through": "2026-12-05T16:51:37.872524+08:00",
+  "markets": {
+    "a-share": {
+      "summary": "周六休市保留 12 月 4 日收盘，上证收跌 1.24%、创业板跌 4.48%，重点核查周末监管与公司公告。",
+      "quotes": [
+        {
+          "id": "000001",
+          "label": "上证指数",
+          "digits": 2,
+          "unit": "点",
+          "basis": "上交所收盘",
+          "source_ids": [
+            "sse"
+          ],
+          "decoder": "sse",
+          "selector": "000001",
+          "asset_id": "idx_sh000001"
+        },
+        {
+          "id": "000300",
+          "label": "沪深 300",
+          "digits": 2,
+          "unit": "点",
+          "basis": "上交所收盘",
+          "source_ids": [
+            "sse300"
+          ],
+          "decoder": "sse",
+          "selector": "000300",
+          "asset_id": "idx_sh000300"
+        },
+        {
+          "id": "399001",
+          "label": "深证成指",
+          "digits": 2,
+          "unit": "点",
+          "basis": "深交所收盘",
+          "source_ids": [
+            "szse_component"
+          ],
+          "decoder": "szse",
+          "selector": "399001",
+          "asset_id": "idx_sz399001"
+        },
+        {
+          "id": "000510",
+          "label": "中证 A500",
+          "digits": 2,
+          "unit": "点",
+          "basis": "上交所收盘",
+          "source_ids": [
+            "sseA500"
+          ],
+          "decoder": "sse",
+          "selector": "000510",
+          "asset_id": "idx_sh000510"
+        },
+        {
+          "id": "000016",
+          "label": "上证 50",
+          "digits": 2,
+          "unit": "点",
+          "basis": "上交所收盘",
+          "source_ids": [
+            "sse50"
+          ],
+          "decoder": "sse",
+          "selector": "000016",
+          "asset_id": "idx_sh000016"
+        },
+        {
+          "id": "399006",
+          "label": "创业板指",
+          "digits": 2,
+          "unit": "点",
+          "basis": "深交所收盘",
+          "source_ids": [
+            "szse_chinext"
+          ],
+          "decoder": "szse",
+          "selector": "399006",
+          "asset_id": "idx_sz399006"
+        },
+        {
+          "id": "000688",
+          "label": "科创 50",
+          "digits": 2,
+          "unit": "点",
+          "basis": "上交所收盘",
+          "source_ids": [
+            "sseSTAR"
+          ],
+          "decoder": "sse",
+          "selector": "000688",
+          "asset_id": "idx_sh000688"
+        },
+        {
+          "id": "000905",
+          "label": "中证 500",
+          "digits": 2,
+          "unit": "点",
+          "basis": "上交所收盘",
+          "source_ids": [
+            "sse500"
+          ],
+          "decoder": "sse",
+          "selector": "000905",
+          "asset_id": "idx_sh000905"
+        },
+        {
+          "id": "000852",
+          "label": "中证 1000",
+          "digits": 2,
+          "unit": "点",
+          "basis": "上交所收盘",
+          "source_ids": [
+            "sse1000"
+          ],
+          "decoder": "sse",
+          "selector": "000852",
+          "asset_id": "idx_sh000852"
+        },
+        {
+          "id": "000922",
+          "label": "中证红利",
+          "digits": 2,
+          "unit": "点",
+          "basis": "盘后分发行情",
+          "source_ids": [
+            "a_quotes"
+          ],
+          "decoder": "tencent-cn",
+          "selector": "sh000922",
+          "asset_id": "idx_sh000922"
+        },
+        {
+          "id": "899050",
+          "label": "北证 50",
+          "digits": 2,
+          "unit": "点",
+          "basis": "盘后分发行情",
+          "source_ids": [
+            "a_quotes"
+          ],
+          "decoder": "tencent-cn",
+          "selector": "bj899050",
+          "asset_id": "idx_bj899050"
+        },
+        {
+          "id": "000832",
+          "label": "中证转债",
+          "digits": 2,
+          "unit": "点",
+          "basis": "盘后分发行情",
+          "source_ids": [
+            "a_quotes"
+          ],
+          "decoder": "tencent-cn",
+          "selector": "sh000832",
+          "asset_id": "idx_sh000832"
+        },
+        {
+          "id": "688489",
+          "label": "三未信安",
+          "digits": 2,
+          "unit": "元",
+          "basis": "盘后分发行情",
+          "source_ids": [
+            "a_quotes"
+          ],
+          "decoder": "tencent-cn",
+          "selector": "sh688489",
+          "asset_id": "a-share:688489"
+        },
+        {
+          "id": "600919",
+          "label": "江苏银行",
+          "digits": 2,
+          "unit": "元",
+          "basis": "盘后分发行情",
+          "source_ids": [
+            "a_quotes"
+          ],
+          "decoder": "tencent-cn",
+          "selector": "sh600919",
+          "asset_id": "a-share:600919"
+        },
+        {
+          "id": "603986",
+          "label": "兆易创新",
+          "digits": 2,
+          "unit": "元",
+          "basis": "盘后分发行情",
+          "source_ids": [
+            "a_quotes"
+          ],
+          "decoder": "tencent-cn",
+          "selector": "sh603986",
+          "asset_id": "a-share:603986"
+        }
+      ]
+    },
+    "hk-stock": {
+      "summary": "周六休市保留 12 月 4 日港股收盘，恒指跌 1.17%、恒科跌 1.38%，金管局总结余与周一恒科扩围生效待衔接。",
+      "quotes": [
+        {
+          "id": "HSI",
+          "label": "恒生指数",
+          "digits": 2,
+          "unit": "点",
+          "basis": "恒生指数公司收盘",
+          "source_ids": [
+            "hsi_hsi"
+          ],
+          "decoder": "hsi",
+          "selector": "HSI",
+          "asset_id": "idx_hkHSI"
+        },
+        {
+          "id": "HSTECH",
+          "label": "恒生科技",
+          "digits": 2,
+          "unit": "点",
+          "basis": "恒生指数公司收盘",
+          "source_ids": [
+            "hsi_hstech"
+          ],
+          "decoder": "hsi",
+          "selector": "HSTECH",
+          "asset_id": "idx_hkHSTECH"
+        },
+        {
+          "id": "HSCEI",
+          "label": "恒生国企",
+          "digits": 2,
+          "unit": "点",
+          "basis": "恒生指数公司收盘",
+          "source_ids": [
+            "hsi_hscei"
+          ],
+          "decoder": "hsi",
+          "selector": "HSCEI",
+          "asset_id": "idx_hkHSCEI"
+        },
+        {
+          "id": "HSCI",
+          "label": "恒生综合",
+          "digits": 2,
+          "unit": "点",
+          "basis": "恒生指数公司收盘",
+          "source_ids": [
+            "hsi_hsci"
+          ],
+          "decoder": "hsi",
+          "selector": "HSCI",
+          "asset_id": "idx_HSCI"
+        },
+        {
+          "id": "HSAHP",
+          "label": "恒生 AH 溢价指数",
+          "digits": 2,
+          "unit": "点",
+          "basis": "恒生指数公司收盘",
+          "source_ids": [
+            "hsi_ahpremium"
+          ],
+          "decoder": "hsi",
+          "selector": "HSAHP",
+          "asset_id": "idx_HSAHP"
+        }
+      ]
+    },
+    "us-stock": {
+      "summary": "纽约 12 月 4 日现金盘已完成非农后完整交易：标普跌 1.47%、纳指 100 跌 2.59%、道指跌 0.77%，VIX 升至 21.67。",
+      "quotes": [
+        {
+          "id": "ES2612",
+          "label": "标普 500 期货 2026 年 12 月",
+          "digits": 2,
+          "unit": "点",
+          "basis": "固定交割月延时期货 12 月 4 日盘前快照，日终收盘以现金指数为准",
+          "source_ids": [
+            "es2612"
+          ],
+          "decoder": "yahoo",
+          "selector": "ES=F"
+        },
+        {
+          "id": "NQ2612",
+          "label": "纳指 100 期货 2026 年 12 月",
+          "digits": 2,
+          "unit": "点",
+          "basis": "固定交割月延时期货 12 月 4 日盘前快照，日终收盘以现金指数为准",
+          "source_ids": [
+            "nq2612"
+          ],
+          "decoder": "yahoo",
+          "selector": "NQ=F"
+        },
+        {
+          "id": "YM2612",
+          "label": "道指期货 2026 年 12 月",
+          "digits": 2,
+          "unit": "点",
+          "basis": "固定交割月延时期货 12 月 4 日盘前快照，日终收盘以现金指数为准",
+          "source_ids": [
+            "ym2612"
+          ],
+          "decoder": "yahoo",
+          "selector": "YM=F"
+        },
+        {
+          "id": "SPX",
+          "label": "标普 500",
+          "digits": 2,
+          "unit": "点",
+          "basis": "纽约当地交易日分发收盘",
+          "source_ids": [
+            "cnbc"
+          ],
+          "decoder": "cnbc",
+          "selector": ".SPX",
+          "asset_id": "idx_SPX"
+        },
+        {
+          "id": "IXIC",
+          "label": "纳斯达克综合",
+          "digits": 2,
+          "unit": "点",
+          "basis": "纽约当地交易日分发收盘",
+          "source_ids": [
+            "cnbc"
+          ],
+          "decoder": "cnbc",
+          "selector": ".IXIC",
+          "asset_id": "idx_IXIC"
+        },
+        {
+          "id": "NDX",
+          "label": "纳斯达克 100",
+          "digits": 2,
+          "unit": "点",
+          "basis": "纽约当地交易日分发收盘",
+          "source_ids": [
+            "cnbc"
+          ],
+          "decoder": "cnbc",
+          "selector": ".NDX",
+          "asset_id": "idx_NDX"
+        },
+        {
+          "id": "DJI",
+          "label": "道琼斯工业",
+          "digits": 2,
+          "unit": "点",
+          "basis": "纽约当地交易日分发收盘",
+          "source_ids": [
+            "cnbc"
+          ],
+          "decoder": "cnbc",
+          "selector": ".DJI",
+          "asset_id": "idx_DJI"
+        },
+        {
+          "id": "VIX",
+          "label": "VIX 波动率指数",
+          "digits": 2,
+          "unit": "点",
+          "basis": "芝加哥期权交易所日表收盘",
+          "source_ids": [
+            "vix_history"
+          ],
+          "decoder": "vix",
+          "selector": "VIX",
+          "asset_id": "idx_VIX"
+        }
+      ]
+    },
+    "gold": {
+      "summary": "非农夜美债利率回落后伦敦金收复 3,663.04 并于周末休市前报 3,794.92 美元，境内现货与沪金保留 12 月 4 日收盘及结算。",
+      "quotes": [
+        {
+          "id": "XAU",
+          "label": "伦敦现货黄金",
+          "digits": 2,
+          "unit": "美元/盎司",
+          "basis": "同源分钟分发行情，涨跌较同源前收",
+          "source_ids": [
+            "xau"
+          ],
+          "decoder": "sina-spot",
+          "selector": "XAU@2026-12-05 05:54:00",
+          "asset_id": "cmd_XAU"
+        },
+        {
+          "id": "XAG",
+          "label": "伦敦现货白银",
+          "digits": 3,
+          "unit": "美元/盎司",
+          "basis": "同源分钟分发行情，涨跌较同源前收",
+          "source_ids": [
+            "xag"
+          ],
+          "decoder": "sina-spot",
+          "selector": "XAG@2026-12-05 05:54:00",
+          "asset_id": "cmd_XAG"
+        },
+        {
+          "id": "Au9999",
+          "label": "上金所 Au99.99",
+          "digits": 2,
+          "unit": "元/克",
+          "basis": "上海黄金交易所日表收盘",
+          "source_ids": [
+            "sge_close"
+          ],
+          "decoder": "sge",
+          "selector": "Au99.99",
+          "asset_id": "cmd_Au9999"
+        },
+        {
+          "id": "AuTD",
+          "label": "上金所 Au(T+D)",
+          "digits": 2,
+          "unit": "元/克",
+          "basis": "上海黄金交易所日表收盘",
+          "source_ids": [
+            "sge_close"
+          ],
+          "decoder": "sge",
+          "selector": "Au(T+D)",
+          "asset_id": "cmd_AuTD"
+        },
+        {
+          "id": "AgTD",
+          "label": "上金所 Ag(T+D)",
+          "digits": 0,
+          "unit": "元/千克",
+          "basis": "上海黄金交易所日表收盘",
+          "source_ids": [
+            "sge_close"
+          ],
+          "decoder": "sge",
+          "selector": "Ag(T+D)",
+          "asset_id": "cmd_AgTD"
+        },
+        {
+          "id": "GC2702",
+          "label": "纽约黄金 2027 年 2 月",
+          "digits": 2,
+          "unit": "美元/盎司",
+          "basis": "固定交割月延时期货 12 月 4 日盘中快照，日终现价以伦敦现货金为准",
+          "source_ids": [
+            "gc2702"
+          ],
+          "decoder": "yahoo",
+          "selector": "GC=F"
+        },
+        {
+          "id": "AU2702.close",
+          "label": "沪金 2702 收盘",
+          "digits": 2,
+          "unit": "元/克",
+          "basis": "上期所固定合约收盘，涨跌较上交易日结算",
+          "source_ids": [
+            "shfe_close"
+          ],
+          "decoder": "shfe",
+          "selector": "au:2702:CLOSEPRICE"
+        },
+        {
+          "id": "AU2702.settlement",
+          "label": "沪金 2702 结算",
+          "digits": 2,
+          "unit": "元/克",
+          "basis": "上期所固定合约结算，涨跌较上交易日结算",
+          "source_ids": [
+            "shfe_close"
+          ],
+          "decoder": "shfe",
+          "selector": "au:2702:SETTLEMENTPRICE"
+        },
+        {
+          "id": "AG2702.close",
+          "label": "沪银 2702 收盘",
+          "digits": 0,
+          "unit": "元/千克",
+          "basis": "上期所固定合约收盘，涨跌较上交易日结算",
+          "source_ids": [
+            "shfe_close"
+          ],
+          "decoder": "shfe",
+          "selector": "ag:2702:CLOSEPRICE"
+        },
+        {
+          "id": "AG2702.settlement",
+          "label": "沪银 2702 结算",
+          "digits": 0,
+          "unit": "元/千克",
+          "basis": "上期所固定合约结算，涨跌较上交易日结算",
+          "source_ids": [
+            "shfe_close"
+          ],
+          "decoder": "shfe",
+          "selector": "ag:2702:SETTLEMENTPRICE"
+        }
+      ]
+    },
+    "rates": {
+      "summary": "美国财政部 12 月 4 日 10 年名义收益率降至 5.01%、实际利率降至 2.90%，纽约联储与境内外汇回购对齐最新已发布日。",
+      "quotes": [
+        {
+          "id": "DR001",
+          "label": "银行间隔夜回购 DR001",
+          "digits": 4,
+          "unit": "%",
+          "basis": "外汇交易中心 16:30 成交加权利率",
+          "source_ids": [
+            "dr"
+          ],
+          "decoder": "cfets-repo",
+          "selector": "DR001"
+        },
+        {
+          "id": "USDCNY",
+          "label": "美元兑在岸人民币",
+          "digits": 4,
+          "unit": "元/美元",
+          "basis": "外汇交易中心收盘价",
+          "source_ids": [
+            "cfets_close"
+          ],
+          "decoder": "cfets-close",
+          "selector": "USD/CNY",
+          "asset_id": "fx_USDCNY"
+        },
+        {
+          "id": "HKAB.ON",
+          "label": "香港银行间隔夜利率",
+          "digits": 5,
+          "unit": "%",
+          "basis": "香港银行公会 11:15 港元定盘",
+          "source_ids": [
+            "hkab"
+          ],
+          "decoder": "hkab",
+          "selector": "Overnight"
+        },
+        {
+          "id": "HKAB.1M",
+          "label": "香港银行间一个月利率",
+          "digits": 5,
+          "unit": "%",
+          "basis": "香港银行公会 11:15 港元定盘",
+          "source_ids": [
+            "hkab"
+          ],
+          "decoder": "hkab",
+          "selector": "1 Month"
+        },
+        {
+          "id": "HKAB.3M",
+          "label": "香港银行间三个月利率",
+          "digits": 5,
+          "unit": "%",
+          "basis": "香港银行公会 11:15 港元定盘",
+          "source_ids": [
+            "hkab"
+          ],
+          "decoder": "hkab",
+          "selector": "3 Months"
+        },
+        {
+          "id": "US2Y",
+          "label": "美国 2 年期国债收益率",
+          "digits": 2,
+          "unit": "%",
+          "basis": "美国财政部名义利率日表（纽约当地日期）",
+          "source_ids": [
+            "us_treasury"
+          ],
+          "decoder": "treasury",
+          "selector": "2 Yr",
+          "asset_id": "rate_US2Y"
+        },
+        {
+          "id": "US10Y",
+          "label": "美国 10 年期国债收益率",
+          "digits": 2,
+          "unit": "%",
+          "basis": "美国财政部名义利率日表（纽约当地日期）",
+          "source_ids": [
+            "us_treasury"
+          ],
+          "decoder": "treasury",
+          "selector": "10 Yr",
+          "asset_id": "rate_US10Y"
+        },
+        {
+          "id": "US30Y",
+          "label": "美国 30 年期国债收益率",
+          "digits": 2,
+          "unit": "%",
+          "basis": "美国财政部名义利率日表（纽约当地日期）",
+          "source_ids": [
+            "us_treasury"
+          ],
+          "decoder": "treasury",
+          "selector": "30 Yr",
+          "asset_id": "rate_US30Y"
+        },
+        {
+          "id": "TIPS10Y",
+          "label": "美国 10 年期实际利率",
+          "digits": 2,
+          "unit": "%",
+          "basis": "美国财政部实际利率日表（纽约当地日期）",
+          "source_ids": [
+            "real_treasury"
+          ],
+          "decoder": "treasury",
+          "selector": "10 YR",
+          "asset_id": "rate_DFII10"
+        },
+        {
+          "id": "EFFR",
+          "label": "有效联邦基金利率",
+          "digits": 2,
+          "unit": "%",
+          "basis": "纽约联储最近已发布生效日",
+          "source_ids": [
+            "effr"
+          ],
+          "decoder": "fed",
+          "selector": "EFFR"
+        },
+        {
+          "id": "SOFR",
+          "label": "有担保隔夜融资利率",
+          "digits": 2,
+          "unit": "%",
+          "basis": "纽约联储最近已发布生效日",
+          "source_ids": [
+            "sofr"
+          ],
+          "decoder": "fed",
+          "selector": "SOFR"
+        }
+      ]
+    },
+    "non-equity": {
+      "summary": "亚太、欧洲与印度 12 月 4 日股指均已收市（DAX 涨 0.40%、Nifty 50 涨 0.20%），境内跨市场基金保留周五收盘价。",
+      "quotes": [
+        {
+          "id": "N225",
+          "label": "日经 225",
+          "digits": 2,
+          "unit": "点",
+          "basis": "分发收盘",
+          "source_ids": [
+            "cnbc"
+          ],
+          "decoder": "cnbc",
+          "selector": ".N225",
+          "asset_id": "idx_N225"
+        },
+        {
+          "id": "TOPIX",
+          "label": "东证 TOPIX",
+          "digits": 2,
+          "unit": "点",
+          "basis": "分发收盘",
+          "source_ids": [
+            "cnbc"
+          ],
+          "decoder": "cnbc",
+          "selector": ".TOPX",
+          "asset_id": "idx_TOPIX"
+        },
+        {
+          "id": "KS11",
+          "label": "韩国 KOSPI",
+          "digits": 2,
+          "unit": "点",
+          "basis": "分发收盘",
+          "source_ids": [
+            "cnbc"
+          ],
+          "decoder": "cnbc",
+          "selector": ".KS11",
+          "asset_id": "idx_KS11"
+        },
+        {
+          "id": "TWII",
+          "label": "中国台湾加权指数",
+          "digits": 2,
+          "unit": "点",
+          "basis": "台湾证券交易所日表收盘",
+          "source_ids": [
+            "taiwan"
+          ],
+          "decoder": "twse",
+          "selector": "TWII",
+          "asset_id": "idx_TWII"
+        },
+        {
+          "id": "GDAXI",
+          "label": "德国 DAX",
+          "digits": 2,
+          "unit": "点",
+          "basis": "德交所 Xetra 收盘",
+          "source_ids": [
+            "dax_official"
+          ],
+          "decoder": "dax",
+          "selector": "DE0008469008",
+          "asset_id": "idx_GDAXI"
+        },
+        {
+          "id": "STOXX50E",
+          "label": "欧洲斯托克 50",
+          "digits": 2,
+          "unit": "点",
+          "basis": "当地交易日分发收盘",
+          "source_ids": [
+            "cnbc"
+          ],
+          "decoder": "cnbc",
+          "selector": ".STOXX50E",
+          "asset_id": "idx_STOXX50E"
+        },
+        {
+          "id": "FCHI",
+          "label": "法国 CAC 40",
+          "digits": 2,
+          "unit": "点",
+          "basis": "当地交易日分发收盘",
+          "source_ids": [
+            "cnbc"
+          ],
+          "decoder": "cnbc",
+          "selector": ".FCHI",
+          "asset_id": "idx_FCHI"
+        },
+        {
+          "id": "FTSE",
+          "label": "英国富时 100",
+          "digits": 2,
+          "unit": "点",
+          "basis": "当地交易日分发收盘",
+          "source_ids": [
+            "cnbc"
+          ],
+          "decoder": "cnbc",
+          "selector": ".FTSE",
+          "asset_id": "idx_FTSE"
+        },
+        {
+          "id": "NSEI",
+          "label": "印度 Nifty 50",
+          "digits": 2,
+          "unit": "点",
+          "basis": "当地交易日分发收盘",
+          "source_ids": [
+            "cnbc"
+          ],
+          "decoder": "cnbc",
+          "selector": ".NSEI",
+          "asset_id": "idx_NSEI"
+        },
+        {
+          "id": "510300",
+          "label": "沪深 300 ETF（510300）",
+          "digits": 3,
+          "unit": "元",
+          "basis": "上交所份额收盘价，涨跌较前收",
+          "source_ids": [
+            "fund-510300"
+          ],
+          "decoder": "sse",
+          "selector": "510300",
+          "asset_id": "fund:a-share:510300"
+        },
+        {
+          "id": "513100",
+          "label": "纳斯达克 100 ETF（513100）",
+          "digits": 3,
+          "unit": "元",
+          "basis": "上交所份额收盘价，涨跌较前收",
+          "source_ids": [
+            "fund-513100"
+          ],
+          "decoder": "sse",
+          "selector": "513100",
+          "asset_id": "fund:a-share:513100"
+        },
+        {
+          "id": "513130",
+          "label": "恒生科技 ETF（513130）",
+          "digits": 3,
+          "unit": "元",
+          "basis": "上交所份额收盘价，涨跌较前收",
+          "source_ids": [
+            "fund-513130"
+          ],
+          "decoder": "sse",
+          "selector": "513130",
+          "asset_id": "fund:a-share:513130"
+        },
+        {
+          "id": "518880",
+          "label": "黄金 ETF（518880）",
+          "digits": 3,
+          "unit": "元",
+          "basis": "上交所份额收盘价，涨跌较前收",
+          "source_ids": [
+            "fund-518880"
+          ],
+          "decoder": "sse",
+          "selector": "518880",
+          "asset_id": "fund:a-share:518880"
+        },
+        {
+          "id": "511360",
+          "label": "短融 ETF（511360）",
+          "digits": 3,
+          "unit": "元",
+          "basis": "上交所份额收盘价，涨跌较前收",
+          "source_ids": [
+            "fund-511360"
+          ],
+          "decoder": "sse",
+          "selector": "511360",
+          "asset_id": "fund:a-share:511360"
+        },
+        {
+          "id": "511260",
+          "label": "十年国债 ETF（511260）",
+          "digits": 3,
+          "unit": "元",
+          "basis": "上交所份额收盘价，涨跌较前收",
+          "source_ids": [
+            "fund-511260"
+          ],
+          "decoder": "sse",
+          "selector": "511260",
+          "asset_id": "fund:a-share:511260"
+        },
+        {
+          "id": "511380",
+          "label": "可转债 ETF（511380）",
+          "digits": 3,
+          "unit": "元",
+          "basis": "上交所份额收盘价，涨跌较前收",
+          "source_ids": [
+            "fund-511380"
+          ],
+          "decoder": "sse",
+          "selector": "511380",
+          "asset_id": "fund:a-share:511380"
+        },
+        {
+          "id": "513800",
+          "label": "日本东证 TOPIX ETF（513800）",
+          "digits": 3,
+          "unit": "元",
+          "basis": "上交所份额收盘价，涨跌较前收",
+          "source_ids": [
+            "fund-513800"
+          ],
+          "decoder": "sse",
+          "selector": "513800",
+          "asset_id": "fund:a-share:513800"
+        },
+        {
+          "id": "159561",
+          "label": "德国 DAX ETF（159561）",
+          "digits": 3,
+          "unit": "元",
+          "basis": "深交所份额收盘价，涨跌较前收",
+          "source_ids": [
+            "fund-159561"
+          ],
+          "decoder": "szse",
+          "selector": "159561",
+          "asset_id": "fund:a-share:159561"
+        },
+        {
+          "id": "164824",
+          "label": "印度基金 LOF（164824）",
+          "digits": 3,
+          "unit": "元",
+          "basis": "深交所份额收盘价，涨跌较前收",
+          "source_ids": [
+            "fund-164824"
+          ],
+          "decoder": "szse",
+          "selector": "164824",
+          "asset_id": "fund:a-share:164824"
+        },
+        {
+          "id": "161226",
+          "label": "白银期货 LOF（161226）",
+          "digits": 3,
+          "unit": "元",
+          "basis": "深交所份额收盘价，涨跌较前收",
+          "source_ids": [
+            "fund-161226"
+          ],
+          "decoder": "szse",
+          "selector": "161226",
+          "asset_id": "fund:a-share:161226"
+        }
+      ]
+    }
+  },
+  "sources": {
+    "sse": {
+      "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/000001?select=date,open,high,low,close,volume,amount&begin=-6&end=-1",
+      "decoder": "sse",
+      "received_at": "2026-12-05T15:56:28.426007+08:00",
+      "sha256": "11186edd3bd56eec1a0952394d024c30b3eb321049d32a12ccd80cafa788a360",
+      "size": 435
+    },
+    "sse300": {
+      "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/000300?select=date,close&begin=-6&end=-1",
+      "decoder": "sse",
+      "received_at": "2026-12-05T15:56:28.492549+08:00",
+      "sha256": "23e01bc8eb9a16c168e0400edd7c641412332a324255df45b62bb391daadb73f",
+      "size": 169
+    },
+    "szse_component": {
+      "url": "https://www.szse.cn/api/market/ssjjhq/getTimeData?marketId=1&code=399001",
+      "decoder": "szse",
+      "received_at": "2026-12-05T15:56:28.749742+08:00",
+      "sha256": "12a3721a21e9f8228892c5dc47b8622bc582477dde46ffbc4d0bd933a0cbba2e",
+      "size": 22022
+    },
+    "sseA500": {
+      "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/000510?select=date,close&begin=-6&end=-1",
+      "decoder": "sse",
+      "received_at": "2026-12-05T15:56:28.806838+08:00",
+      "sha256": "a1ce6aa8959acc9d17832940069aca8d600e9c9153fd803fa07855b64d7ceb9a",
+      "size": 169
+    },
+    "sse50": {
+      "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/000016?select=date,close&begin=-6&end=-1",
+      "decoder": "sse",
+      "received_at": "2026-12-05T15:56:28.864310+08:00",
+      "sha256": "6f8da053a1a0cd641e638ba474b2e4e89846a9efb4929f91f8573e8e44084d04",
+      "size": 169
+    },
+    "szse_chinext": {
+      "url": "https://www.szse.cn/api/market/ssjjhq/getTimeData?marketId=1&code=399006",
+      "decoder": "szse",
+      "received_at": "2026-12-05T15:56:29.207884+08:00",
+      "sha256": "d2efbd2048352050b3f2f3db6b1afc25395eb75c19b1b80458cd55dbae03dd0f",
+      "size": 21269
+    },
+    "sseSTAR": {
+      "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/000688?select=date,close&begin=-6&end=-1",
+      "decoder": "sse",
+      "received_at": "2026-12-05T15:56:29.270783+08:00",
+      "sha256": "af6d4eafafd38d85f1c9ab6a04c1614600d4cbb654e5e17d506e5efa093bd058",
+      "size": 169
+    },
+    "sse500": {
+      "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/000905?select=date,close&begin=-6&end=-1",
+      "decoder": "sse",
+      "received_at": "2026-12-05T15:56:29.328859+08:00",
+      "sha256": "2c0edeba7935c58fa59c8c5e71edd4f4104296ffb481ca5f36ebe65d15b7b03d",
+      "size": 169
+    },
+    "sse1000": {
+      "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/000852?select=date,close&begin=-6&end=-1",
+      "decoder": "sse",
+      "received_at": "2026-12-05T15:56:29.385407+08:00",
+      "sha256": "387f9c8feff78b57486a0630fb50cdefd621b98cf4a4a22119260866e0ac9ab2",
+      "size": 169
+    },
+    "a_quotes": {
+      "url": "https://qt.gtimg.cn/q=sh000001,sh000300,sz399001,sh000510,sh000016,sz399006,sh000688,sh000905,sh000852,sh000922,bj899050,sh000832,sh688489,sh600919,sh603986",
+      "decoder": "tencent-cn",
+      "received_at": "2026-12-05T15:56:29.508736+08:00",
+      "sha256": "e2135b4c1e55cd14d607aa67a693d755d2a715fcf16c20ce47c605159687ea98",
+      "size": 7130
+    },
+    "hsi_hsi": {
+      "url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hsi&language=zh-hk",
+      "decoder": "hsi",
+      "received_at": "2026-12-05T16:51:07.034812+08:00",
+      "sha256": "6aa906f27a8f6afd5d95d7052618fa5c6dc7e6c6b8e004757bab7645ef84a3b3",
+      "size": 2881
+    },
+    "hsi_hstech": {
+      "url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hstech&language=zh-hk",
+      "decoder": "hsi",
+      "received_at": "2026-12-05T16:51:08.196490+08:00",
+      "sha256": "7b5a0cd3338742a766b13eacdcf72186afd4541a5f96f84214e9080fb3352a95",
+      "size": 1269
+    },
+    "hsi_hscei": {
+      "url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hscei&language=zh-hk",
+      "decoder": "hsi",
+      "received_at": "2026-12-05T16:51:09.971063+08:00",
+      "sha256": "b93f9be36e3beff6f07f59235934363463363baef572b7755ac2548ae1e8b1dc",
+      "size": 1315
+    },
+    "hsi_hsci": {
+      "url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hsci&language=zh-hk",
+      "decoder": "hsi",
+      "received_at": "2026-12-05T16:51:11.730654+08:00",
+      "sha256": "9316215dd24ff6e3ac234f32aba6cc17ec8e90329ffdaa93c6e4a44a9385006c",
+      "size": 1280
+    },
+    "hsi_ahpremium": {
+      "url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=ahpremium&language=zh-hk",
+      "decoder": "hsi",
+      "received_at": "2026-12-05T16:51:12.888619+08:00",
+      "sha256": "833b838d5e65377d93300c88bfdc749e2181b6f3697182977207a895b7c40b3d",
+      "size": 441
+    },
+    "es2612": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/ES%3DF?range=1d&interval=1m",
+      "received_at": "2026-12-04T16:42:17.420060+08:00",
+      "sha256": "c5d818c16b4eebe232dc04ec396ba7477f557edf8c13fc80d3af22ea621824ad",
+      "size": 10424,
+      "decoder": "yahoo"
+    },
+    "nq2612": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/NQ%3DF?range=1d&interval=1m",
+      "received_at": "2026-12-04T16:42:17.523515+08:00",
+      "sha256": "6dcd34d86d1b70ec5c30bef4d5e06191f8a4388106b7dfe0284b119ab0ab058a",
+      "size": 11213,
+      "decoder": "yahoo"
+    },
+    "ym2612": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/YM%3DF?range=1d&interval=1m",
+      "received_at": "2026-12-04T16:42:17.980493+08:00",
+      "sha256": "c2ceb2810fca33c4e930906d4e6fed034a0862e5b9f83577d540c07ce9d624bd",
+      "size": 11044,
+      "decoder": "yahoo"
+    },
+    "cnbc": {
+      "url": "https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=%40ES.1%7C%40NQ.1%7C%40DJ.1%7C%40GC.1%7C%40SI.1%7C.GDAXI%7C.FCHI%7C.FTSE%7C.STOXX50E%7C.NSEI%7C.TOPX%7C.N225%7C.KS11%7C.TWII%7C.SPX%7C.IXIC%7C.DJI%7C.NDX%7C.VIX&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&events=1",
+      "decoder": "cnbc",
+      "received_at": "2026-12-05T16:51:28.635146+08:00",
+      "sha256": "c8030d75042304eefda7ef016211e28c40eaf2cd56f75aa9e932974db7baabca",
+      "size": 15496
+    },
+    "vix_history": {
+      "url": "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv",
+      "decoder": "vix",
+      "received_at": "2026-12-05T16:51:37.872524+08:00",
+      "sha256": "768a06929407201bd6e943863f641ff3572bce7ef07453bd6728ef6bc95cb0c6",
+      "size": 475624
+    },
+    "xau": {
+      "url": "https://stock2.finance.sina.com.cn/futures/api/jsonp.php/data/GlobalFuturesService.getGlobalFuturesMinLine?symbol=XAU",
+      "decoder": "sina-spot",
+      "received_at": "2026-12-05T15:56:53.023696+08:00",
+      "sha256": "474aff891bb23e18771ccc4f2c0bc7d0715d1a651d54d901180290e3ba33014b",
+      "size": 85295
+    },
+    "xag": {
+      "url": "https://stock2.finance.sina.com.cn/futures/api/jsonp.php/data/GlobalFuturesService.getGlobalFuturesMinLine?symbol=XAG",
+      "decoder": "sina-spot",
+      "received_at": "2026-12-05T15:56:53.286100+08:00",
+      "sha256": "8af5041ff8700957f675d8cdb604d6efcd184f03ba562bf1b370a69b39d00de3",
+      "size": 79797
+    },
+    "sge_close": {
+      "url": "https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-04&end_date=2026-12-04",
+      "decoder": "sge",
+      "received_at": "2026-12-05T15:56:53.473786+08:00",
+      "sha256": "bb80a41e0ec4ee7d9e2fcc59022d3d62f16e622e9bee61839eb0d5784aff1dd1",
+      "size": 90012
+    },
+    "gc2702": {
+      "url": "https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF?range=1d&interval=1m",
+      "received_at": "2026-12-04T16:42:18.451691+08:00",
+      "sha256": "18c30adb1bd945cccb5876ae5c9291a20bd28e2ba096f3a72a3bdd23c66ae17e",
+      "size": 17426,
+      "decoder": "yahoo"
+    },
+    "shfe_close": {
+      "url": "https://www.shfe.com.cn/data/tradedata/future/dailydata/kx20261204.dat",
+      "decoder": "shfe",
+      "received_at": "2026-12-05T15:56:53.800023+08:00",
+      "sha256": "8094bfd4ca2edb2a7e8a217c1d28b98a669d599cd242184d3a8424748d86eddb",
+      "size": 123364
+    },
+    "dr": {
+      "url": "https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/currency/prr-md.json",
+      "decoder": "cfets-repo",
+      "received_at": "2026-12-05T15:56:53.987848+08:00",
+      "sha256": "e7e107be0b1056610d7e5bea88083f0dde206f42a746f34d35a084a74271d365",
+      "size": 871
+    },
+    "cfets_close": {
+      "url": "https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/fx/rfx-Dollar-close-rate.json",
+      "decoder": "cfets-close",
+      "received_at": "2026-12-05T15:56:54.145324+08:00",
+      "sha256": "b9b049f1ae54f0015d8a3d22ee76107d894df93d48936a6a3ee13e9e0e0b95ed",
+      "size": 226
+    },
+    "hkab": {
+      "url": "https://www.hkab.org.hk/en/rates/hibor",
+      "received_at": "2026-12-04T16:42:24.816649+08:00",
+      "sha256": "bab9f1025e7f2f4ebb6fcd6dd1182e8b1818e68367575b1e8a7e6f568447cb6a",
+      "size": 256498,
+      "decoder": "hkab"
+    },
+    "us_treasury": {
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-2026.csv",
+      "decoder": "treasury",
+      "received_at": "2026-12-05T15:57:03.705224+08:00",
+      "sha256": "9bca63222d9a837a5cbdc63a980fa1bf9a0bd993bc6cb2b29666502882980e18",
+      "size": 18902
+    },
+    "real_treasury": {
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-real-yield-curve-rates-2026.csv",
+      "decoder": "treasury",
+      "received_at": "2026-12-05T15:57:05.822689+08:00",
+      "sha256": "8238d314bd20d07e698abada3b5071276f72df82c7fbfb416fe5e11c93bef97d",
+      "size": 8394
+    },
+    "effr": {
+      "url": "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=12/02/2026&endDate=12/05/2026",
+      "decoder": "fed",
+      "received_at": "2026-12-05T15:57:07.891898+08:00",
+      "sha256": "3655345a831cb952c1ef767c3b7083d3590c5f6cdddeb0641a72b446ac31b49a",
+      "size": 582
+    },
+    "sofr": {
+      "url": "https://markets.newyorkfed.org/api/rates/secured/sofr/search.json?startDate=12/02/2026&endDate=12/05/2026",
+      "decoder": "fed",
+      "received_at": "2026-12-05T15:57:09.647916+08:00",
+      "sha256": "e7b7ed7c94d2d6dbb5aa39ca6e169c775d0cb0c0079170ecf2c7ee590a4e9aec",
+      "size": 494
+    },
+    "taiwan": {
+      "url": "https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date=20261204&response=json",
+      "decoder": "twse",
+      "received_at": "2026-12-05T15:57:11.143476+08:00",
+      "sha256": "9f4d4cfadf266a20ff1975b45c1bddb6d98a93c2d726a6415cbdcdcb33dbc9b7",
+      "size": 875
+    },
+    "dax_official": {
+      "url": "https://live.deutsche-boerse.com/index/dax",
+      "decoder": "dax",
+      "received_at": "2026-12-05T15:57:19.546524+08:00",
+      "sha256": "c61b3e52fac6fb319459039bdc7ae87491a51e1903b44d7937cfcc5adfebc209",
+      "size": 297739
+    },
+    "fund-510300": {
+      "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/510300?select=date,open,high,low,close,volume,amount&begin=-10&end=-1",
+      "decoder": "sse",
+      "received_at": "2026-12-05T15:57:19.931572+08:00",
+      "sha256": "88349e4e2a9aa28d843e5823a81bee102349c00f480cef6077e03c4c8677e2ae",
+      "size": 614
+    },
+    "fund-513100": {
+      "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/513100?select=date,open,high,low,close,volume,amount&begin=-10&end=-1",
+      "decoder": "sse",
+      "received_at": "2026-12-05T15:57:19.998430+08:00",
+      "sha256": "195cb9d894870e526028538ae5abd004dd9e53b0cab26032f3205e112ff6da23",
+      "size": 594
+    },
+    "fund-513130": {
+      "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/513130?select=date,open,high,low,close,volume,amount&begin=-10&end=-1",
+      "decoder": "sse",
+      "received_at": "2026-12-05T15:57:20.061094+08:00",
+      "sha256": "c7ce6ebfd44d228f3ccc5ff5b9ee48630b5d747cc2010fbee82cfabde2a631cc",
+      "size": 613
+    },
+    "fund-518880": {
+      "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/518880?select=date,open,high,low,close,volume,amount&begin=-10&end=-1",
+      "decoder": "sse",
+      "received_at": "2026-12-05T15:57:20.124859+08:00",
+      "sha256": "fe843ad79cf7a3ae4d914048184d8594ed334de9d831f2276b4a7f2085eefbfe",
+      "size": 604
+    },
+    "fund-511360": {
+      "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/511360?select=date,open,high,low,close,volume,amount&begin=-10&end=-1",
+      "decoder": "sse",
+      "received_at": "2026-12-05T15:57:20.180734+08:00",
+      "sha256": "b92ae9d13903016a3496b1ed237a659a81a955df7d8ef082cb2adaefdf9b3ac8",
+      "size": 685
+    },
+    "fund-511260": {
+      "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/511260?select=date,open,high,low,close,volume,amount&begin=-10&end=-1",
+      "decoder": "sse",
+      "received_at": "2026-12-05T15:57:20.245817+08:00",
+      "sha256": "a07acc493fb4b6d09fbc6a8fff9111bcf0e7baa1827d46002ef7c1b25237bc71",
+      "size": 667
+    },
+    "fund-511380": {
+      "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/511380?select=date,open,high,low,close,volume,amount&begin=-10&end=-1",
+      "decoder": "sse",
+      "received_at": "2026-12-05T15:57:20.308481+08:00",
+      "sha256": "08bb0f0461ca1e27066b2338de0101fa7cd4ef10c029d2d92fa03ff5bb866245",
+      "size": 643
+    },
+    "fund-513800": {
+      "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/513800?select=date,close&begin=-6&end=-1",
+      "decoder": "sse",
+      "received_at": "2026-12-05T15:57:20.371900+08:00",
+      "sha256": "8984e177e338b40ffb179cb140625eed0bb8720ec96cea184c44590e9b954e69",
+      "size": 154
+    },
+    "fund-159561": {
+      "url": "https://www.szse.cn/api/market/ssjjhq/getTimeData?marketId=1&code=159561",
+      "decoder": "szse",
+      "received_at": "2026-12-05T15:57:20.787842+08:00",
+      "sha256": "e3e19a81e00019ec6d2ec2d765949022703743599b02313bf36c0e666bea6260",
+      "size": 32017
+    },
+    "fund-164824": {
+      "url": "https://www.szse.cn/api/market/ssjjhq/getTimeData?marketId=1&code=164824",
+      "decoder": "szse",
+      "received_at": "2026-12-05T15:57:21.167898+08:00",
+      "sha256": "6047e3a70b6000c6637981fdcd284d42a674ac9e94bbff5e0b62eadac448b544",
+      "size": 23803
+    },
+    "fund-161226": {
+      "url": "https://www.szse.cn/api/market/ssjjhq/getTimeData?marketId=1&code=161226",
+      "decoder": "szse",
+      "received_at": "2026-12-05T15:57:21.529322+08:00",
+      "sha256": "742d8caab2bbf58629e76f7eb1ded83c02b26efe75edbf651cb1c9e66052d6ed",
+      "size": 24247
+    }
+  }
+}
