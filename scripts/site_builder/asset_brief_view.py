@@ -263,7 +263,7 @@ def asset_summary(asset, official_cutoff=None, *, research_cutoff=None, shared_u
         + (f'<p class="brief-timing">模型截点 {_clock_html(official_cutoff)}（北京时间）</p>{summary}' if summary else "")
         + (f'<details><summary>方法、期限与来源</summary>'
            + (f'<p>{escape(" · ".join(bounds))}</p>' if bounds else "")
-           + (f'<p>{escape("；".join(gaps))}</p>' if gaps else "")
+           + (f'<p>冻结模型截点待核 · {escape("；".join(gaps))}</p>' if gaps else "")
            + (f'<ul>{methods}</ul>' if methods else "")
            + (f'<p>{escape(scope)}</p>' if scope else "")
            + ('<p><a href="#asset-source-directory">共用查询入口</a> · ' + escape("、".join(common)) + '</p>'
