@@ -4608,7 +4608,9 @@ def build_channel_detail_page(
 
         etf_rows = "".join(
             f"<tr>"
-            f'<td class="nw"><strong>{esc(_clean_etf_display_text(it.get("name", "")))}</strong><br><span class="code-tag">{esc(it.get("code", ""))}</span></td>'
+            f'<td class="nw"><strong>{esc(_clean_etf_display_text(it.get("name", "")))}</strong><br><span class="code-tag">{esc(it.get("code", ""))}</span>'
+            + (f' <a class="etf-chan-tag" href="../asset-news.html?asset_id={esc(it["asset_news_id"])}#asset-news-index">资料卡</a>' if it.get("asset_news_id") else '')
+            + '</td>'
             f'<td><span class="etf-chan-tag">{esc(it.get("channel", ""))}</span><div class="sec-sub">{esc(it.get("tracking_index", ""))}</div>{_fmt_ch_etf_causal(it)}</td>'
             f'{_fmt_ch_etf_fee_td(it.get("fee_total_pct", ""))}'
             f'<td>{_fmt_ch_etf_close_div(it)}<div class="sec-sub">{esc(asset_evidence.fund_liquidity_text(it))}</div></td>'
@@ -10372,7 +10374,7 @@ def build_etfs_page(
 
     static_rows = "".join(
         f"<tr>"
-        f'<td><div><button type="button" class="star-btn" data-watch-toggle="1" data-watch-kind="etf" data-watch-id="{esc(it.get("code", ""))}" data-watch-kline="etf_{esc(it.get("code", ""))}" data-watch-code="{esc(it.get("code", ""))}" data-watch-name="{esc(_clean_etf_display_text(it.get("name", "")))}" aria-label="切换自选">☆</button> <strong>{esc(_clean_etf_display_text(it.get("name", "")))}</strong></div><div><span class="code-tag">{esc(it.get("code", ""))}</span> <span class="etf-chan-tag">{esc(_clean_etf_display_text(it.get("category", "")))}</span></div></td>'
+        f'<td><div><button type="button" class="star-btn" data-watch-toggle="1" data-watch-kind="etf" data-watch-id="{esc(it.get("code", ""))}" data-watch-kline="etf_{esc(it.get("code", ""))}" data-watch-code="{esc(it.get("code", ""))}" data-watch-name="{esc(_clean_etf_display_text(it.get("name", "")))}" aria-label="切换自选">☆</button> <strong>{esc(_clean_etf_display_text(it.get("name", "")))}</strong></div><div><span class="code-tag">{esc(it.get("code", ""))}</span> <span class="etf-chan-tag">{esc(_clean_etf_display_text(it.get("category", "")))}</span>' + (f' <a class="etf-chan-tag" href="asset-news.html?asset_id=fund:{esc(asset_news_matrix.VENUES.get(it.get("channel"), ""))}:{esc(it.get("code", ""))}#asset-news-index">资料卡</a>' if asset_news_matrix.VENUES.get(it.get("channel")) else '') + '</div></td>'
         f'<td><div><span class="mkt-badge mkt-{esc(it.get("market", ""))}">{esc(it.get("market_label", ""))}</span></div><div><span class="etf-chan-tag">{esc(it.get("channel", ""))}</span></div><div><span class="etf-ortho-tag">{esc(_ETF_ASSET_CLASS_LABELS.get(it["asset_class"], it["asset_class"]))} · {esc(_ETF_REGION_LABELS.get(it["region"], it["region"]))}</span></div></td>'
         f'<td><div>{esc(asset_evidence.fund_benchmark_text(it))}</div>{_fmt_etf_causal_chips(it)}</td>'
         f'{_fmt_etf_fee_td(it.get("fee_total_pct", ""))}'
@@ -10657,7 +10659,9 @@ def build_screener_page(
         dividend_note = esc(r.get("dividend_basis") or "股息资料待核")
         ah_static_rows.append(
             "<tr>"
-            f'<td><strong>{esc(r["name"])}</strong><div class="sec-sub">{esc(r["a_code"])} / {esc(r["h_code"])}</div></td>'
+            f'<td><strong>{esc(r["name"])}</strong><div class="sec-sub">{esc(r["a_code"])} / {esc(r["h_code"])} '
+            f'<a class="etf-chan-tag" href="asset-news.html?asset_id=a-share:{esc(r["a_code"])}#asset-news-index">A股资料卡</a> '
+            f'<a class="etf-chan-tag" href="asset-news.html?asset_id=hk-stock:{esc(r["h_code"])}#asset-news-index">H股资料卡</a></div></td>'
             f'<td><div>A: {esc(r["a_price"])}</div><div>H: {esc(r["h_price"])}</div>'
             f'<div class="sec-sub">{esc(quote_date)}{f" · {esc(quote_source)}" if quote_source else ""} {quote_links}</div>'
             f'{"".join(receipts)}</td>'

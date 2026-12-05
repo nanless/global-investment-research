@@ -1,0 +1,168 @@
+"""Automated per-card evidence, dossier ID parity, cross-page entry, and zero-cross-day verification."""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import re
+from typing import Any
+
+if __package__:
+    from .asset_research_brief import build_research_brief
+else:
+    from asset_research_brief import build_research_brief
+
+REQUIRED_SECTIONS = ("evaluation", "valuation", "conditional_view", "evidence_and_gaps")
+
+
+def verify_brief_and_site(root: Path, site_dir: Path | None = None) -> dict[str, Any]:
+    brief = build_research_brief(root)
+    assets = brief["assets"]
+    reg_count = sum(1 for a in assets if not a.get("watch_only"))
+    watch_count = sum(1 for a in assets if a.get("watch_only"))
+    expected_reg = int((brief.get("summary") or {}).get("registry_count", reg_count))
+
+    errors: list[dict[str, str]] = []
+    if reg_count != expected_reg:
+        errors.append({"rule": "denominator", "msg": f"registered={reg_count} != {expected_reg}"})
+
+    complete_cards = 0
+    explicit_gap_cards = 0
+    pending_cards = 0
+    cross_day_violations = 0
+    by_kind: dict[str, int] = {}
+
+    for asset in assets:
+        aid = str(asset.get("id") or "")
+        kind = str(asset.get("kind") or "unknown")
+        by_kind[kind] = by_kind.get(kind, 0) + 1
+        card = asset.get("dossier_card")
+        if not isinstance(card, dict):
+            errors.append({"rule": "dossier_card", "asset_id": aid, "msg": "missing dossier_card"})
+            continue
+        sec = card.get("sections") or {}
+        missing_sec = [k for k in REQUIRED_SECTIONS if not str(sec.get(k) or "").strip()]
+        if missing_sec:
+            errors.append({"rule": "four_sections", "asset_id": aid, "msg": f"empty sections: {missing_sec}"})
+        else:
+            complete_cards += 1
+
+        if card.get("gap_codes") or card.get("verified_source_count", 0) == 0:
+            pending_cards += 1
+            ev_txt = str(sec.get("evidence_and_gaps") or "")
+            if card.get("has_explicit_gap") and any(tok in ev_txt for tok in ("缺证", "无回执", "零可用", "无可用")):
+                explicit_gap_cards += 1
+            else:
+                errors.append({"rule": "explicit_gap", "asset_id": aid, "msg": "pending/unverified item lacks explicit gap text"})
+
+        val_text = str(sec.get("valuation") or "")
+        if not card.get("same_day_paired") and re.search(r"同日折溢价\s*[+-]?\d", val_text):
+            cross_day_violations += 1
+            errors.append({"rule": "cross_day", "asset_id": aid, "msg": "cross-day premium computed"})
+
+    html_matched_asset_ids = 0
+    html_matched_dossier_ids = 0
+    cross_page_checks: dict[str, bool] = {}
+
+    if site_dir is not None:
+        if not site_dir.is_dir():
+            errors.append({"rule": "site_dir", "msg": f"missing site dir: {site_dir}"})
+        else:
+            asset_news = site_dir / "asset-news.html"
+            if not asset_news.is_file():
+                errors.append({"rule": "asset_news", "msg": "missing asset-news.html"})
+            else:
+                html = asset_news.read_text(encoding="utf-8")
+                expected_ids = {str(a["id"]) for a in assets}
+                asset_id_list = re.findall(r'data-asset-id="([^"]+)"', html)
+                dossier_id_list = re.findall(r'data-dossier-id="([^"]+)"', html)
+                if len(dossier_id_list) != len(set(dossier_id_list)):
+                    errors.append({"rule": "duplicate_dossier_id", "msg": "duplicate data-dossier-id in asset-news.html"})
+                if set(asset_id_list) != expected_ids:
+                    errors.append({"rule": "asset_id_parity", "msg": f"asset_id mismatch: {len(set(asset_id_list))} != {len(expected_ids)}"})
+                if set(dossier_id_list) != expected_ids:
+                    errors.append({"rule": "dossier_id_parity", "msg": f"dossier_id mismatch: {len(set(dossier_id_list))} != {len(expected_ids)}"})
+                html_matched_asset_ids = len(expected_ids & set(asset_id_list))
+                html_matched_dossier_ids = len(expected_ids & set(dossier_id_list))
+
+                # Verify 513970, 513980, 03152 same-day NAV parity and inline source links in rendered dossier cards
+                for code, pct in (("513970", "-0.82%"), ("513980", "-1.42%"), ("03152", "+0.02%")):
+                    m = re.search(rf'data-dossier-id="fund:[^"]*:{code}"[^>]*>(.*?)</dl>', html)
+                    if not m or pct not in m.group(1) or "未取得同估值日官净配对" in m.group(1) or '<a href="https://' not in m.group(1):
+                        errors.append({"rule": "same_day_nav_card", "asset_id": code, "msg": f"{code} dossier card missing {pct}, inline URL, or shows contradicting gap"})
+
+                # Verify 159509 does not misclassify query/clue partial-window routes as verified receipts
+                m159 = re.search(r'data-dossier-id="fund:[^"]*:159509"[^>]*>(.*?)</dl>', html)
+                if not m159 or "已核直接凭证 20 项" in m159.group(1):
+                    errors.append({"rule": "source_classification", "asset_id": "159509", "msg": "159509 misclassified query routes as verified receipts"})
+
+            # Cross-page entry & consistency checks
+            for pg, marker in (
+                ("screener.html", "asset-news.html?asset_id="),
+                ("etfs.html", "asset-news.html?asset_id="),
+                ("channels/qdii_mrf.html", "asset-news.html?asset_id="),
+                ("non-equity-research.html", "asset-news.html"),
+            ):
+                p = site_dir / pg
+                ok = p.is_file() and marker in p.read_text(encoding="utf-8")
+                cross_page_checks[pg] = ok
+                if not ok:
+                    errors.append({"rule": "cross_page_entry", "msg": f"{pg} missing expected marker {marker}"})
+
+    total = len(assets)
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "summary": {
+            "total_assets": total,
+            "registered_assets": reg_count,
+            "watch_only_assets": watch_count,
+            "four_section_complete_cards": complete_cards,
+            "four_section_complete_rate": round(complete_cards / total, 6) if total else 0.0,
+            "pending_cards": pending_cards,
+            "explicit_gap_cards": explicit_gap_cards,
+            "explicit_gap_rate": round(explicit_gap_cards / pending_cards, 6) if pending_cards else 1.0,
+            "cross_day_violations": cross_day_violations,
+            "html_matched_asset_ids": html_matched_asset_ids,
+            "html_matched_dossier_ids": html_matched_dossier_ids,
+            "cross_page_checks": cross_page_checks,
+            "by_kind": dict(sorted(by_kind.items())),
+            "error_count": len(errors),
+            "passed": len(errors) == 0,
+        },
+        "errors": errors,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Verify all asset dossier cards and cross-page parity.")
+    parser.add_argument("--site", type=Path, default=None, help="Optional built _site directory")
+    parser.add_argument("--json-out", type=Path, default=None)
+    parser.add_argument("--log-out", type=Path, default=None)
+    args = parser.parse_args()
+
+    repo_root = Path(__file__).resolve().parents[1]
+    report = verify_brief_and_site(repo_root, site_dir=args.site)
+    s = report["summary"]
+    log_text = (
+        f"[verify_card_evidence] generated_at={report['generated_at']}\n"
+        f"total={s['total_assets']} (registered={s['registered_assets']}, watch_only={s['watch_only_assets']})\n"
+        f"four_section_complete={s['four_section_complete_cards']}/{s['total_assets']} ({s['four_section_complete_rate']:.2%})\n"
+        f"explicit_gap={s['explicit_gap_cards']}/{s['pending_cards']} ({s['explicit_gap_rate']:.2%})\n"
+        f"cross_day_violations={s['cross_day_violations']} asset_ids={s['html_matched_asset_ids']} dossier_ids={s['html_matched_dossier_ids']}\n"
+        f"cross_page_checks={s['cross_page_checks']}\n"
+        f"errors={s['error_count']} passed={s['passed']}\n"
+    )
+    if args.json_out:
+        args.json_out.parent.mkdir(parents=True, exist_ok=True)
+        args.json_out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if args.log_out:
+        args.log_out.parent.mkdir(parents=True, exist_ok=True)
+        args.log_out.write_text(log_text, encoding="utf-8")
+    print(log_text, end="")
+    return 0 if s["passed"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

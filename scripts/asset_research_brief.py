@@ -14,13 +14,17 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 if __package__:
-    from . import asset_news_matrix, audit_asset_models, edition_research_page
+    from . import asset_news_matrix, audit_asset_models, edition_research_page, fund_observations, post_edition_evidence
     from .run_realtime_evaluation import run_evaluation
+    from .site_builder import dossier_cards
 else:
     import asset_news_matrix
     import audit_asset_models
     import edition_research_page
+    import fund_observations
+    import post_edition_evidence
     from run_realtime_evaluation import run_evaluation
+    from site_builder import dossier_cards
 
 CST = ZoneInfo("Asia/Shanghai")
 RESEARCH = Path("research/current-analysis")
@@ -221,7 +225,7 @@ def _packet_events(packet, registry):
             "url": principal["url"], "available_at": received.isoformat(), "published_at": published,
             "primary_available_at": principal["received_at"],
             "sources": [{"url": source["url"], "label": source["label"], "status": SOURCE_LABELS[source["role"]],
-                         "available_at": source["received_at"]} for source in references],
+                         "source_type": "verified_receipt", "available_at": source["received_at"]} for source in references],
         }
         exposures = event["exposures"]
         if not exposures or len({exposure["asset_id"] for exposure in exposures}) != len(exposures):
@@ -277,28 +281,38 @@ def _source_rows(asset, audited, routes, receipt_log, discovery):
             status = fresh["state"]
             if not fresh.get("window_complete") and fresh["state"] != "取数失败":
                 status += " · 部分窗口"
+        if any(tok in status for tok in ("无可核", "失败", "待核")):
+            src_type = "unverified"
+        else:
+            src_type = "query_route"
         observed.append({"label": route.get("label") or urlsplit(route["url"]).hostname or name,
-                         "status": status, "url": fresh["query_url"] if fresh else route["url"],
+                         "status": status, "source_type": src_type,
+                         "url": fresh["query_url"] if fresh else route["url"],
                          "available_at": fresh["received_at"] if fresh else latest.get("batch_received_at")})
     for row in discovery.values():
         if row.get("asset_id") == asset["id"]:
-            observed.append({"label": "逐证券公告查询", "status": row["state"], "url": row["query_url"],
-                             "available_at": row["received_at"]})
+            st = str(row["state"])
+            src_type = "unverified" if any(tok in st for tok in ("无可核", "失败", "待核")) else "query_route"
+            observed.append({"label": "逐证券公告查询", "status": st, "source_type": src_type,
+                             "url": row["query_url"], "available_at": row["received_at"]})
     for url in (asset.get("issuer_index") or {}).get("index_urls", []):
-        observed.append({"label": "发行人公告索引", "status": "查询" if checks["issuer_index"] and
-                         checks["issuer_index"]["status"] == "checked" else "覆盖待核", "url": url})
+        checked_idx = bool(checks["issuer_index"] and checks["issuer_index"]["status"] == "checked")
+        observed.append({"label": "发行人公告索引", "status": "查询" if checked_idx else "覆盖待核",
+                         "source_type": "query_route" if checked_idx else "unverified", "url": url})
     chart = checks.get("price_history")
     offered = asset.get("kline")
     if chart or offered:
         stamp = chart.get("latest_closed_cash_day") if chart else None
         status = f"{stamp} 已核会话" if stamp else "行情时钟或同口径尚待核"
-        observed.insert(0, {"label": "收盘与价格序列", "status": status})
+        observed.insert(0, {"label": "收盘与价格序列", "status": status,
+                            "source_type": "verified_receipt" if stamp else "unverified"})
     for label, key in (("利率与汇率原始观测", "official_observations"), ("信用原始观测", "credit"),
                        ("合同原件", "contract_document")):
         item = checks.get(key) or {}
         url = item.get("source_url") if isinstance(item, dict) else None
         if url and _https(url):
-            observed.append({"label": label, "status": "有来源记录 · 使用条件另核", "url": url})
+            observed.append({"label": label, "status": "有来源记录 · 使用条件另核",
+                             "source_type": "secondary_ref", "url": url})
     return observed
 
 
@@ -451,6 +465,30 @@ def build_research_brief(root: Path, *, as_of=None, inventory=None, audit=None, 
         _add_research_watches(packet, registry, audited)
     discovery, discovery_summary = _read_discovery(folder, ceiling, registry)
     events, by_asset = _current_events(packets, registry)
+    post_bundle = post_edition_evidence.load_verified_bundle(root, inventory["edition_id"])
+    post_fund_map: dict[str, dict[str, Any]] = {}
+    if post_bundle:
+        pb_horizon = _instant(post_bundle["captured_at"])
+        if pb_horizon <= ceiling:
+            pb_day = str(post_bundle.get("target_session_date") or "")
+            for f_row in (post_bundle.get("fund_inventory") or {}).get("rows") or ():
+                c_recs = fund_observations.fund_close_receipts(f_row, pb_horizon)
+                n_recs = fund_observations.fund_nav_receipts(f_row, pb_horizon)
+                h_ref = fund_observations.latest_official_reference(f_row, pb_horizon)
+                same_day = bool(f_row.get("day") == pb_day and c_recs and f_row.get("last_nav_date") == pb_day and n_recs)
+                post_fund_map[str(f_row.get("code") or "")] = {
+                    "day": pb_day,
+                    "close": f_row.get("close") if (f_row.get("day") == pb_day and c_recs) else None,
+                    "nav": f_row.get("nav") if same_day else None,
+                    "same_day_nav": same_day,
+                    "currency": f_row.get("currency") or "",
+                    "hist_nav_day": h_ref["day"] if (h_ref and h_ref["day"] < pb_day) else None,
+                    "hist_nav_val": h_ref["value"] if (h_ref and h_ref["day"] < pb_day) else None,
+                    "close_url": c_recs[0]["url"] if c_recs else None,
+                    "nav_url": n_recs[0]["url"] if (same_day and n_recs) else None,
+                    "hist_nav_url": (h_ref["sources"][0]["url"] if (h_ref and h_ref.get("sources")) else None),
+                }
+
     rows = []
     for identifier, asset in registry.items():
         proof = audited[identifier]
@@ -460,6 +498,12 @@ def build_research_brief(root: Path, *, as_of=None, inventory=None, audit=None, 
         source_rows = _source_rows(asset, proof, inventory["news_source_routes"], audit["topic_source_receipts"], discovery)
         source_rows += [source for event in news for source in event.get("sources", ())]
         sources = list({(source["label"], source.get("url")): source for source in source_rows}.values())
+        outputs = _outputs(asset, proof, news, cutoff)
+        card = dossier_cards.build_dossier_card(
+            asset, proof, method, outputs, news, sources, cutoff.isoformat(),
+            edition_id=str(inventory.get("edition_id") or ""),
+            post_fund_info=post_fund_map.get(str(asset.get("code") or "")) if asset.get("kind") in {"listed_fund", "lof"} else None,
+        )
         rows.append({
             "id": identifier, "name": asset["name"], "market": _market(asset), "kind": asset["kind"],
             "method": method, "events": news, "sources": sources, "code": asset["code"], "watch_only": bool(asset.get("watch_only")),
@@ -467,7 +511,8 @@ def build_research_brief(root: Path, *, as_of=None, inventory=None, audit=None, 
                          "comparison_events": sum(event.get("role") == "comparison" for event in news),
                          "direction_checks": sum(event["status"] == "通过方向输入核查" for event in news),
                          "pending_checks": proof["remaining_checks"], "native_models": len(proof["model_rows"])},
-            "outputs": _outputs(asset, proof, news, cutoff),
+            "outputs": outputs,
+            "dossier_card": card,
         })
     return {"edition_id": inventory["edition_id"], "as_of": cutoff.isoformat(),
             "research_cutoff": packets[-1]["research_cutoff"] if packets else None, "events": events, "assets": rows,

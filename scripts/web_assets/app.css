@@ -11184,6 +11184,32 @@ summary:focus-visible {
   margin-top: 0.25rem;
 }
 
+.brief-dossier-grid {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.7rem;
+  border-left: 3px solid var(--accent, #2563eb);
+  background: var(--surface-subtle, rgba(15, 23, 42, 0.02));
+  border-radius: 0 6px 6px 0;
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.brief-dossier-row {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr;
+  gap: 0.45rem;
+  margin: 0.22rem 0;
+}
+
+.brief-dossier-row dt {
+  font-weight: 600;
+  color: var(--text-muted, #475569);
+}
+
+.brief-dossier-row dd {
+  margin: 0;
+}
+
 @media print {
   #companies .table-wrap,
   #events .table-wrap,

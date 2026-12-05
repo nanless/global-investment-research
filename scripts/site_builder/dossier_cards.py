@@ -1,0 +1,354 @@
+"""Unified four-section dossier card builder & renderer for all registered and watch-only assets."""
+
+from __future__ import annotations
+
+from html import escape
+from math import isfinite
+from typing import Any, Mapping, Sequence
+from urllib.parse import urlsplit
+
+GAP_DESCRIPTIONS: dict[str, tuple[str, str]] = {
+    "current_chart_file_arrived_after_cutoff": (
+        "当前行情图表文件在正式模型截点之后收到",
+        "模型估值锚定当期冻结快照，不将刊后图表混入未重跑模型。",
+    ),
+    "missing_before_cutoff": (
+        "正式截点内缺同口径收盘行情",
+        "仅保留最近已核历史收盘作参照，不做当日估值外推。",
+    ),
+    "archived_series_flagged_stale": (
+        "已归档参考序列存在接口超时或滞后",
+        "保留上一已核观测值（如 ECB 欧元曲线），不作为当期跨市触发器。",
+    ),
+    "issuer_disclosures_not_fully_checked": (
+        "公司公告原文或分钟级时间戳覆盖尚待补齐",
+        "以日级披露易/交易所公告索引作参考，事件归因保留时序边界。",
+    ),
+    "fund_close_delivered_by_fewer_than_two_independent_sources": (
+        "基金收盘价未完成双独立数据源交叉印证",
+        "保留历史可读读数备查，不计入最新交易日双源覆盖。",
+    ),
+    "fund_price_nav_does_not_have_a_verified_same_day_pair": (
+        "尚未取得同估值日官方净值与双源收盘配对",
+        "严禁将前日历史净值与最新收盘跨日拼算折溢价；披露按管理人文件。",
+    ),
+    "no_native_model_output_for_this_registry_identity": (
+        "本标的暂无独立模型输出",
+        "仅展示已核事实观测与同类估值/风控方法论参照。",
+    ),
+    "no_chart_selector_match_reported_for_this_asset_model": (
+        "模型用价与前端图表版本映射关系待核",
+        "估值输入以冻结快照账本为准，前端图表单独标明自身报价时点。",
+    ),
+    "fundamental_evidence_missing_or_partial": (
+        "经营财务证据或非 A/H 股分红明细缺失或不完整",
+        "可用当期冻结估值及最近完整财报期 TTM 数据作历史参照。",
+    ),
+    "no_same_instrument_forecast_registration": (
+        "暂无同标的事前预测登记",
+        "以所属资产类别的目标与中性基准作对照，不给出确定性点位预测。",
+    ),
+    "no_scored_outcome_for_registered_forecasts": (
+        "已登记预测尚无可计分到期终值",
+        "按预设观察窗与实际截止日结算，不提前截断成绩。",
+    ),
+    "news_ablation_has_no_verified_event_material": (
+        "新闻增量对照尚无当期核证事件原件",
+        "保持事实观察中性，等待后续官方公告或权威新闻原件。",
+    ),
+}
+
+_FUND_KINDS = frozenset({"listed_fund", "lof", "otc_fund"})
+_EQUITY_KINDS = frozenset({"stock", "index", "sector"})
+_MACRO_KINDS = frozenset({"rate", "credit", "fx", "fx_reference", "commodity", "repo", "liquidity_reference"})
+_GOLD_IDS = frozenset({"cmd_XAU", "cmd_GC", "cmd_AU0", "cmd_Au9999", "cmd_AuTD"})
+_MISSING_GZ_CODES = frozenset({"VT", "VXUS", "VGK", "VWO"})
+_UNVERIFIED_STATUS_TOKENS = ("无可核", "失败", "待核", "尚待核")
+_QUERY_ROUTE_TOKENS = ("查询", "部分窗口", "当班", "线索")
+_VERIFIED_STATUS_TOKENS = ("事实原件已收", "分发行情已收", "交易所查询已收", "已核会话")
+
+
+def _num(val: Any) -> bool:
+    return isinstance(val, (int, float)) and not isinstance(val, bool) and isfinite(val)
+
+
+def _https_ok(url: Any) -> bool:
+    if not isinstance(url, str) or not url:
+        return False
+    p = urlsplit(url)
+    return p.scheme == "https" and bool(p.hostname)
+
+
+def _classify_sources(sources: Sequence[Mapping[str, Any]]) -> tuple[list[str], list[str], list[str], list[str]]:
+    verified: list[str] = []
+    routes: list[str] = []
+    secondary: list[str] = []
+    unverified: list[str] = []
+    for src in sources:
+        lbl = str(src.get("label") or "").strip() or "未命名来源"
+        st = str(src.get("status") or "").strip()
+        stype = str(src.get("source_type") or "").strip()
+        has_url = _https_ok(src.get("url"))
+
+        if stype == "unverified" or any(tok in st for tok in _UNVERIFIED_STATUS_TOKENS):
+            unverified.append(f"{lbl}（{st or '无回执'}）")
+        elif stype == "query_route" or any(tok in st for tok in _QUERY_ROUTE_TOKENS):
+            routes.append(f"{lbl}（{st or '查询'}）")
+        elif stype == "verified_receipt" or any(tok in st for tok in _VERIFIED_STATUS_TOKENS):
+            if has_url or "已核会话" in st:
+                verified.append(f"{lbl}（{st or '已收'}）")
+            else:
+                unverified.append(f"{lbl}（缺URL）")
+        elif stype == "secondary_ref" or (has_url and "使用条件另核" in st):
+            secondary.append(f"{lbl}（{st or '参考'}）")
+        else:
+            unverified.append(f"{lbl}（{st or '未分类'}）")
+    return verified, routes, secondary, unverified
+
+
+def _not_applicable_note(kind: str, asset_id: str) -> str:
+    if kind in {"index", "sector"}:
+        return "单体企业自由现金流（FCF）与股息贴现不适用；改用指数/行业成分权重聚合与宽基相对强弱。"
+    if kind == "otc_fund":
+        return "场外基金无二级市场实时成交价，场内折溢价指标不适用；改用净值总收益与申赎费率对比。"
+    if kind in {"rate", "credit", "repo", "fx", "fx_reference", "liquidity_reference"}:
+        return "权益市盈率（PE）/市净率（PB）不适用；改用收益率曲线、利差基点、利率平价及占款净息。"
+    if kind == "commodity" or asset_id in _GOLD_IDS:
+        return "企业盈利折现模型不适用；改用实际利率（DFII10）、现货交割口径（SGE）及远期期限结构。"
+    if kind in {"channel", "channel_product"}:
+        return "高频二级市场价格弹性不适用；改用合同现金流、税费新老划断及流动性退出条件。"
+    return "跨市场/跨日未经同源核验的估算倍数不适用；各指标仅在其同口径同日样本内比较。"
+
+
+def _detect_gold_lock(asset_id: str, proof: Mapping[str, Any], eval_out: Mapping[str, Any]) -> bool | None:
+    native = [r for r in (proof.get("model_rows") or ()) if isinstance(r, Mapping)]
+    for row in native:
+        cond = row.get("conditions")
+        if isinstance(cond, Mapping) and "gold_locked" in cond:
+            return bool(cond["gold_locked"])
+    if asset_id in _GOLD_IDS:
+        return eval_out.get("status") == "黄金红灯"
+    return None
+
+
+def build_dossier_card(
+    asset: Mapping[str, Any],
+    proof: Mapping[str, Any],
+    method: Mapping[str, Any],
+    outputs: Mapping[str, Any],
+    events: Sequence[Mapping[str, Any]],
+    sources: Sequence[Mapping[str, Any]],
+    cutoff_iso: str,
+    *,
+    edition_id: str = "",
+    post_fund_info: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build canonical four-section dossier card (评估 / 估值 / 条件式观点 / 证据与缺证)."""
+    asset_id = str(asset.get("id") or "")
+    code = str(asset.get("code") or asset_id)
+    name = str(asset.get("name") or asset_id)
+    kind = str(asset.get("kind") or "reference")
+    market = str(asset.get("market") or asset.get("venue") or "non-equity")
+    watch_only = bool(asset.get("watch_only"))
+    edition_lbl = edition_id or cutoff_iso[:10]
+
+    eval_out = outputs.get("evaluation") or {}
+    val_out = outputs.get("valuation") or {}
+    fc_out = outputs.get("forecast") or {}
+    gold_locked = _detect_gold_lock(asset_id, proof, eval_out)
+
+    # 1. 评估
+    eval_parts = [
+        f"状态：{eval_out.get('status') or '证据待齐'}（{eval_out.get('summary') or '按同类口径独立核对'}）",
+    ]
+    if eval_out.get("value") is not None:
+        eval_parts.append(f"计分/读数：{eval_out['value']}")
+    if kind in {"channel", "channel_product"} and ("private" in code or "trust" in code):
+        eval_parts.append("合规红线：无当期核验合同文本，强制维持「产品资料待核」")
+    if gold_locked is True:
+        eval_parts.append(f"黄金风控（版次 {edition_lbl}）：黄金红灯生效中，新开黄金仓位 0%")
+    elif gold_locked is False and asset_id in _GOLD_IDS:
+        eval_parts.append(f"黄金风控（版次 {edition_lbl}）：红灯未锁定，按当期条件评估")
+    eval_parts.append(f"不适用与替代：{ _not_applicable_note(kind, asset_id) }")
+    evaluation_text = "；".join(eval_parts) + "。"
+
+    # 2. 估值 + 就近原件链接
+    val_parts = [
+        f"冻结模型口径（版次 {edition_lbl}，截点 {cutoff_iso}）：{val_out.get('status') or '待核'} — {val_out.get('summary') or ''}",
+    ]
+    if val_out.get("value") is not None:
+        val_parts.append(f"模型读数：{val_out['value']}")
+
+    same_day_paired = False
+    same_day_prem: float | None = None
+    valuation_links: list[dict[str, str]] = []
+    if kind in _FUND_KINDS:
+        if post_fund_info and _num(post_fund_info.get("close")) and _num(post_fund_info.get("nav")) and post_fund_info.get("same_day_nav"):
+            prem = (post_fund_info["close"] / post_fund_info["nav"] - 1.0) * 100.0
+            same_day_paired = True
+            same_day_prem = prem
+            val_parts.append(
+                f"刊后同估值日配对（{post_fund_info['day']}）：双源收盘 {post_fund_info['close']:g} "
+                f"/ 官方净值 {post_fund_info['nav']:g} {post_fund_info.get('currency', '')}，"
+                f"同日折溢价 {prem:+.2f}%"
+            )
+            if _https_ok(post_fund_info.get("close_url")):
+                valuation_links.append({"label": "收盘原件", "url": str(post_fund_info["close_url"])})
+            if _https_ok(post_fund_info.get("nav_url")):
+                valuation_links.append({"label": "同日官净原件", "url": str(post_fund_info["nav_url"])})
+        elif post_fund_info and post_fund_info.get("hist_nav_day") and _num(post_fund_info.get("hist_nav_val")):
+            close_seg = (
+                f"双源收盘 {post_fund_info['close']:g} {post_fund_info.get('currency', '')}；"
+                if _num(post_fund_info.get("close"))
+                else ""
+            )
+            val_parts.append(
+                f"刊后观测（{post_fund_info.get('day', '')}）：{close_seg}未取得同估值日官净配对，折溢价置空；"
+                f"仅列 {post_fund_info['hist_nav_day']} 历史官净参照 {post_fund_info['hist_nav_val']:g} "
+                f"{post_fund_info.get('currency', '')}，严禁跨日拼算"
+            )
+            if _https_ok(post_fund_info.get("close_url")):
+                valuation_links.append({"label": "收盘原件", "url": str(post_fund_info["close_url"])})
+            if _https_ok(post_fund_info.get("hist_nav_url")):
+                valuation_links.append({"label": f"{post_fund_info['hist_nav_day']} 官净原件", "url": str(post_fund_info["hist_nav_url"])})
+        else:
+            val_parts.append("刊后折溢价：未取得同估值日官净配对，折溢价置空，严禁与历史净值跨日拼算")
+
+    val_parts.append(f"估值方法：{method.get('valuation', '')}")
+    val_parts.append("假设与失效条件：依赖截点前同口径可核报价与财务/合同基准；若跨日混算、除权分红未同步或底层停牌则失效")
+    valuation_text = "；".join(p for p in val_parts if p) + "。"
+
+    # 3. 条件式观点（按标的实测状态分化，避免对折价基金套高溢价模板）
+    triggers: list[str] = []
+    risks: list[str] = ["行情/净值时滞或接口超时导致参数偏移", "流动性冲击或跨市场汇率波动放大"]
+    if gold_locked is True:
+        triggers.append("仅当黄金风控门控重新满足开仓门槛时才评估恢复试仓；红灯期间新仓维持 0%")
+        risks.insert(0, "实际利率（DFII10）维持高位压制无息黄金机会成本")
+    elif kind in _FUND_KINDS:
+        if same_day_paired and same_day_prem is not None:
+            if same_day_prem < -0.5:
+                triggers.append(
+                    f"当前同日折价（{same_day_prem:+.2f}%），继续观察折价收敛及二级流动性与一级申赎折算条件，不盲目外推套利"
+                )
+            elif abs(same_day_prem) <= 0.5:
+                triggers.append(
+                    f"当前同日折溢价微幅波动（{same_day_prem:+.2f}%），维持中性观察，关注流动性与跟踪误差"
+                )
+            else:
+                triggers.append(
+                    f"当前同日溢价偏高（{same_day_prem:+.2f}%），优先等待溢价回落或改用场外合规申赎渠道"
+                )
+        else:
+            triggers.append(
+                f"当日真实折溢价未知（缺同估值日官净配对），需待取得同估值日官净原件后再复算（目标：{method.get('target', '净值与价差')}）"
+            )
+        if "债" in name or "短融" in name or "国债" in name:
+            triggers.append("测算债基/债券 ETF 税后净收益时须计入 2025-08-08 国债/地方债/金融债增值税新老划断边界")
+    elif kind in _EQUITY_KINDS:
+        if val_out.get("value") is not None:
+            triggers.append(
+                f"绑定冻结模型估值 {val_out['value']}（截点 {cutoff_iso}），待盈利预期修正或估值向行业中枢收敛（检验目标：{method.get('target', '相对行业收益')}）"
+            )
+        else:
+            triggers.append(
+                f"尚无独立模型定量估值支撑，待补齐同口径财务与行情原件后再评估（分析框架：{method.get('target', '相对行业收益')}）"
+            )
+    elif kind in _MACRO_KINDS:
+        triggers.append("按央行政策信号、实际利差及流动性水位阈值触发久期或汇率敞口微调")
+    else:
+        triggers.append("核验当期有效合同、税费新老划断及退出限制与家庭现金流匹配后方可配置")
+
+    conditional_text = (
+        f"触发条件：{'；'.join(triggers)}；"
+        f"主要风险：{'；'.join(risks)}；"
+        f"纪律约束：仅作条件式情景观察，不作确定性买卖建议，预测状态「{fc_out.get('status') or '目标待登记'}」。"
+    )
+
+    # 4. 证据与缺证
+    verified_srcs, query_routes, secondary_refs, unverified_routes = _classify_sources(sources)
+    if same_day_paired:
+        verified_srcs.append(f"刊后同日收盘与官净配对（{post_fund_info['day']}）")
+
+    pending_codes = list((proof.get("remaining_checks") or []))
+    if same_day_paired:
+        pending_codes = [
+            c for c in pending_codes
+            if c != "fund_price_nav_does_not_have_a_verified_same_day_pair"
+        ]
+    gap_lines: list[str] = []
+    for gcode in pending_codes:
+        if gcode in GAP_DESCRIPTIONS:
+            miss, ref = GAP_DESCRIPTIONS[gcode]
+            gap_lines.append(f"{miss}（历史参照：{ref}）")
+        else:
+            gap_lines.append(str(gcode))
+    if code in _MISSING_GZ_CODES:
+        gap_lines.append("历史净值产品页仅存摘要回执、缺 .gz 原始字节（0/4 计入同日覆盖，同日双源收盘另有原件）")
+    if code == "159509":
+        gap_lines.append("管理人官网仅核到 2026-12-03 历史净值 2.0137 元，不与 12-04 收盘 2.687 元拼算当日溢价")
+    if asset_id == "fx_cny_spot" or "rfx-sp-quot" in asset_id:
+        gap_lines.append("CFETS 即期报价 rfx-sp-quot.json 仅存摘要回执、缺 .gz 原始字节（CFETS 中间价与 17:00 回购另有独立原件）")
+
+    ev_parts = [
+        f"已核直接凭证 {len(verified_srcs)} 项"
+        + (f"（{'；'.join(verified_srcs[:3])}）" if verified_srcs else "（当前零可用直接原件）"),
+        f"查询/线索入口 {len(query_routes)} 项",
+        f"事件 {len(events)} 条",
+    ]
+    if secondary_refs:
+        ev_parts.append(f"二手/合同参考 {len(secondary_refs)} 项")
+    if unverified_routes:
+        ev_parts.append(f"无回执/待核入口 {len(unverified_routes)} 项（{'；'.join(unverified_routes[:2])}）")
+    if gap_lines:
+        evidence_text = "；".join(ev_parts) + f"；缺证与历史参照：{'；'.join(gap_lines)}。"
+    elif verified_srcs:
+        evidence_text = "；".join(ev_parts) + "；当前截点已核凭证覆盖完整。"
+    else:
+        evidence_text = "；".join(ev_parts) + "；当前无可用逐标的原件，仅作方法论参照。"
+
+    return {
+        "asset_id": asset_id,
+        "code": code,
+        "name": name,
+        "kind": kind,
+        "market": market,
+        "watch_only": watch_only,
+        "edition_id": edition_lbl,
+        "as_of": cutoff_iso,
+        "same_day_paired": same_day_paired,
+        "verified_source_count": len(verified_srcs),
+        "valuation_links": valuation_links,
+        "sections": {
+            "evaluation": evaluation_text,
+            "valuation": valuation_text,
+            "conditional_view": conditional_text,
+            "evidence_and_gaps": evidence_text,
+        },
+        "gap_codes": pending_codes,
+        "has_explicit_gap": bool(gap_lines) or len(verified_srcs) == 0,
+    }
+
+
+def render_dossier_card_html(card: Mapping[str, Any]) -> str:
+    """Render four-section dossier card grid with declared CSS classes and inline source links."""
+    sec = card.get("sections") or {}
+    val_links = card.get("valuation_links") or ()
+    links_html = (
+        " " + " · ".join(
+            f'<a href="{escape(str(lnk["url"]), quote=True)}">{escape(str(lnk["label"]))}</a>'
+            for lnk in val_links if lnk.get("url")
+        )
+        if val_links
+        else ""
+    )
+    rows = (
+        ("评估", escape(str(sec.get("evaluation", "")))),
+        ("估值", escape(str(sec.get("valuation", ""))) + links_html),
+        ("条件式观点", escape(str(sec.get("conditional_view", "")))),
+        ("证据与缺证", escape(str(sec.get("evidence_and_gaps", "")))),
+    )
+    items = "".join(
+        f'<div class="brief-dossier-row"><dt>{escape(lbl)}</dt><dd>{val_html}</dd></div>'
+        for lbl, val_html in rows
+    )
+    return f'<dl class="brief-dossier-grid" data-dossier-id="{escape(str(card.get("asset_id", "")), quote=True)}">{items}</dl>'

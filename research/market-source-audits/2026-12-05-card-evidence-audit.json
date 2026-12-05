@@ -1,0 +1,46 @@
+{
+  "generated_at": "2026-12-05T17:29:21.709231+00:00",
+  "summary": {
+    "total_assets": 793,
+    "registered_assets": 791,
+    "watch_only_assets": 2,
+    "four_section_complete_cards": 793,
+    "four_section_complete_rate": 1.0,
+    "pending_cards": 793,
+    "explicit_gap_cards": 793,
+    "explicit_gap_rate": 1.0,
+    "cross_day_violations": 0,
+    "html_matched_asset_ids": 793,
+    "html_matched_dossier_ids": 793,
+    "cross_page_checks": {
+      "screener.html": true,
+      "etfs.html": true,
+      "channels/qdii_mrf.html": true,
+      "non-equity-research.html": true
+    },
+    "by_kind": {
+      "channel": 12,
+      "channel_product": 60,
+      "commodity": 17,
+      "convertible_bond": 1,
+      "credit": 20,
+      "fx": 7,
+      "fx_reference": 62,
+      "index": 36,
+      "liquidity_reference": 1,
+      "listed_fund": 188,
+      "lof": 3,
+      "otc_fund": 43,
+      "rate": 49,
+      "reference": 2,
+      "reit": 2,
+      "repo": 1,
+      "sector": 54,
+      "stock": 234,
+      "synthetic_reference": 1
+    },
+    "error_count": 0,
+    "passed": true
+  },
+  "errors": []
+}

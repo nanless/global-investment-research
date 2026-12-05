@@ -11,6 +11,7 @@ if "." in __package__:
     from ..source_links import is_https_source
 else:
     from source_links import is_https_source
+from . import dossier_cards
 
 
 MARKETS = {
@@ -248,13 +249,15 @@ def asset_summary(asset, official_cutoff=None, *, research_cutoff=None, shared_u
     events = "".join(_event_card(event, report_links=report_links) for event in fresh)
     earlier_events = [event for event in _records(asset.get("events")) if event not in fresh]
     summary = _axes(asset.get("outputs")) if not stale_model else ""
-    if not any((summary, sources, common, methods, scope, events, earlier_events, gaps, bounds, stale_model)):
+    dossier_html = dossier_cards.render_dossier_card_html(asset["dossier_card"]) if asset.get("dossier_card") else ""
+    if not any((summary, dossier_html, sources, common, methods, scope, events, earlier_events, gaps, bounds, stale_model)):
         return ""
     return (
         '<section class="brief-asset-detail" aria-label="研究判断与依据">'
         + events
         + ('<p class="brief-timing">本轮暂无逐标的新证据。</p>' if stale_model and not events and not has_current_quote else "")
         + ('<p class="brief-timing">统一模型的估值、评级与预测待复算。</p>' if stale_model else "")
+        + dossier_html
         + (f'<p class="brief-timing">模型截点 {_clock_html(official_cutoff)}（北京时间）</p>{summary}' if summary else "")
         + (f'<details><summary>方法、期限与来源</summary>'
            + (f'<p>{escape(" · ".join(bounds))}</p>' if bounds else "")
