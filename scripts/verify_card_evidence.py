@@ -62,6 +62,8 @@ def verify_brief_and_site(root: Path, site_dir: Path | None = None) -> dict[str,
         if not card.get("same_day_paired") and re.search(r"同日折溢价\s*[+-]?\d", val_text):
             cross_day_violations += 1
             errors.append({"rule": "cross_day", "asset_id": aid, "msg": "cross-day premium computed"})
+        if card.get("has_dual_source_close") and "基金收盘价未完成双独立数据源交叉印证" in str(sec.get("evidence_and_gaps") or ""):
+            errors.append({"rule": "dual_close_contradiction", "asset_id": aid, "msg": "dual-source close card still claims missing dual-source close"})
 
     html_matched_asset_ids = 0
     html_matched_dossier_ids = 0
@@ -90,11 +92,14 @@ def verify_brief_and_site(root: Path, site_dir: Path | None = None) -> dict[str,
                 html_matched_asset_ids = len(expected_ids & set(asset_id_list))
                 html_matched_dossier_ids = len(expected_ids & set(dossier_id_list))
 
-                # Verify 513970, 513980, 03152 same-day NAV parity, exact precision (1139.8329), and inline source links
+                # Verify 513970, 513980, 03152 same-day NAV parity, exact precision (1139.8329), inline source links, and no header/gap contradiction
                 for code, pct, exact_nav in (("513970", "-0.82%", "0.8137"), ("513980", "-1.42%", "0.4585"), ("03152", "+0.02%", "1139.8329")):
                     m = re.search(rf'data-dossier-id="fund:[^"]*:{code}"[^>]*>(.*?)</dl>', html)
-                    if not m or pct not in m.group(1) or exact_nav not in m.group(1) or "缺同估值日官净配对" in m.group(1) or '<a href="https://' not in m.group(1):
+                    if not m or pct not in m.group(1) or exact_nav not in m.group(1) or "缺同估值日官净配对" in m.group(1) or "基金收盘价未完成双独立数据源交叉印证" in m.group(1) or '<a href="https://' not in m.group(1):
                         errors.append({"rule": "same_day_nav_card", "asset_id": code, "msg": f"{code} dossier card missing {pct}/{exact_nav}, inline URL, or shows contradicting gap"})
+                    ma = re.search(rf'data-asset-id="fund:[^"]*:{code}"[^>]*>(.*?)</tr>', html, re.S)
+                    if not ma or "本轮暂无逐标的新证据" in ma.group(1):
+                        errors.append({"rule": "same_day_card_header", "asset_id": code, "msg": f"{code} card header still claims 本轮暂无逐标的新证据"})
 
                 # Verify 159509 does not misclassify query/clue partial-window routes as verified receipts
                 m159 = re.search(r'data-dossier-id="fund:[^"]*:159509"[^>]*>(.*?)</dl>', html)

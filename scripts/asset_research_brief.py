@@ -472,13 +472,20 @@ def build_research_brief(root: Path, *, as_of=None, inventory=None, audit=None, 
         if pb_horizon <= ceiling:
             pb_day = str(post_bundle.get("target_session_date") or "")
             for f_row in (post_bundle.get("fund_inventory") or {}).get("rows") or ():
+                venue = asset_news_matrix.VENUES.get(f_row.get("channel"))
+                code_str = str(f_row.get("code") or "").strip()
+                if not venue or not code_str:
+                    continue
+                fund_id = f"fund:{venue}:{code_str}"
                 c_recs = fund_observations.fund_close_receipts(f_row, pb_horizon)
                 n_recs = fund_observations.fund_nav_receipts(f_row, pb_horizon)
                 h_ref = fund_observations.latest_official_reference(f_row, pb_horizon)
-                same_day = bool(f_row.get("day") == pb_day and c_recs and f_row.get("last_nav_date") == pb_day and n_recs)
-                post_fund_map[str(f_row.get("code") or "")] = {
+                has_dual_close = bool(f_row.get("day") == pb_day and c_recs)
+                same_day = bool(has_dual_close and f_row.get("last_nav_date") == pb_day and n_recs)
+                post_fund_map[fund_id] = {
                     "day": pb_day,
-                    "close": f_row.get("close") if (f_row.get("day") == pb_day and c_recs) else None,
+                    "has_dual_source_close": has_dual_close,
+                    "close": f_row.get("close") if has_dual_close else None,
                     "nav": f_row.get("nav") if same_day else None,
                     "same_day_nav": same_day,
                     "currency": f_row.get("currency") or "",
@@ -502,7 +509,7 @@ def build_research_brief(root: Path, *, as_of=None, inventory=None, audit=None, 
         card = dossier_cards.build_dossier_card(
             asset, proof, method, outputs, news, sources, cutoff.isoformat(),
             edition_id=str(inventory.get("edition_id") or ""),
-            post_fund_info=post_fund_map.get(str(asset.get("code") or "")) if asset.get("kind") in {"listed_fund", "lof"} else None,
+            post_fund_info=post_fund_map.get(identifier) if asset.get("kind") in {"listed_fund", "lof"} else None,
         )
         rows.append({
             "id": identifier, "name": asset["name"], "market": _market(asset), "kind": asset["kind"],

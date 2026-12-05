@@ -187,6 +187,11 @@ def build_dossier_card(
         val_parts.append(f"冻结模型读数：{val_out['value']}（指标/方法：{val_method}）")
 
     same_day_paired = False
+    has_dual_source_close = bool(
+        post_fund_info
+        and _num(post_fund_info.get("close"))
+        and (post_fund_info.get("has_dual_source_close") or post_fund_info.get("same_day_nav"))
+    )
     same_day_prem: float | None = None
     valuation_links: list[dict[str, str]] = []
     if kind == "otc_fund":
@@ -227,6 +232,13 @@ def build_dossier_card(
                 valuation_links.append({"label": "收盘原件", "url": str(post_fund_info["close_url"])})
             if _https_ok(post_fund_info.get("hist_nav_url")):
                 valuation_links.append({"label": f"{post_fund_info['hist_nav_day']} 官净原件", "url": str(post_fund_info["hist_nav_url"])})
+        elif has_dual_source_close:
+            val_parts.append(
+                f"刊后观测（{post_fund_info.get('day', '')}）：双源收盘 {_fmt_num_exact(post_fund_info['close'])} "
+                f"{post_fund_info.get('currency', '')}；场内基金缺同估值日官净配对，折溢价置空，严禁与历史净值跨日拼算"
+            )
+            if _https_ok(post_fund_info.get("close_url")):
+                valuation_links.append({"label": "收盘原件", "url": str(post_fund_info["close_url"])})
         else:
             val_parts.append("刊后折溢价：场内基金缺同估值日官净配对，折溢价置空，严禁与历史净值跨日拼算")
 
@@ -291,12 +303,22 @@ def build_dossier_card(
     verified_srcs, query_routes, secondary_refs, unverified_routes = _classify_sources(sources)
     if same_day_paired:
         verified_srcs.append(f"刊后同日收盘与官净配对（{post_fund_info['day']}）")
+    elif has_dual_source_close:
+        verified_srcs.append(f"刊后双源收盘原件（{post_fund_info['day']}）")
 
     pending_codes = list((proof.get("remaining_checks") or []))
     if same_day_paired:
         pending_codes = [
             c for c in pending_codes
-            if c != "fund_price_nav_does_not_have_a_verified_same_day_pair"
+            if c not in {
+                "fund_price_nav_does_not_have_a_verified_same_day_pair",
+                "fund_close_delivered_by_fewer_than_two_independent_sources",
+            }
+        ]
+    elif has_dual_source_close:
+        pending_codes = [
+            c for c in pending_codes
+            if c != "fund_close_delivered_by_fewer_than_two_independent_sources"
         ]
     gap_lines: list[str] = []
     for gcode in pending_codes:
@@ -339,6 +361,7 @@ def build_dossier_card(
         "edition_id": edition_lbl,
         "as_of": cutoff_iso,
         "same_day_paired": same_day_paired,
+        "has_dual_source_close": has_dual_source_close,
         "verified_source_count": len(verified_srcs),
         "valuation_links": valuation_links,
         "sections": {

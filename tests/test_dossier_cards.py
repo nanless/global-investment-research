@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 
 from scripts import asset_research_brief, build_site, verify_card_evidence
-from scripts.site_builder import dossier_cards
+from scripts.site_builder import asset_brief_view, dossier_cards
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -35,8 +35,24 @@ class DossierCardsTests(unittest.TestCase):
                 self.assertIn("交易成本", card["sections"]["conditional_view"], code)
                 self.assertNotIn("高溢价", card["sections"]["conditional_view"], code)
 
-        self.assertIn("1139.8329", by_code["03152"]["dossier_card"]["sections"]["valuation"])
-        self.assertIn("站内观察分类", by_code["03152"]["dossier_card"]["sections"]["conditional_view"])
+        c03152 = by_code["03152"]["dossier_card"]
+        self.assertTrue(c03152["has_dual_source_close"])
+        self.assertIn("1139.8329", c03152["sections"]["valuation"])
+        self.assertIn("站内观察分类", c03152["sections"]["conditional_view"])
+        self.assertNotIn("基金收盘价未完成双独立数据源交叉印证", c03152["sections"]["evidence_and_gaps"])
+        html_03152 = asset_brief_view.asset_summary(
+            by_code["03152"], brief["as_of"], research_cutoff=brief["research_cutoff"],
+        )
+        self.assertNotIn("本轮暂无逐标的新证据", html_03152)
+        self.assertIn("统一模型的估值、评级与预测待复算", html_03152)
+
+        only_close = next(
+            a for a in brief["assets"]
+            if a.get("kind") in {"listed_fund", "lof"} and a["dossier_card"].get("has_dual_source_close") and not a["dossier_card"].get("same_day_paired")
+        )
+        self.assertNotIn("基金收盘价未完成双独立数据源交叉印证", only_close["dossier_card"]["sections"]["evidence_and_gaps"])
+        self.assertIn("双源收盘", only_close["dossier_card"]["sections"]["valuation"])
+        self.assertNotIn("本轮暂无逐标的新证据", asset_brief_view.asset_summary(only_close, brief["as_of"], research_cutoff=brief["research_cutoff"]))
 
         card_159509 = by_code["159509"]["dossier_card"]
         self.assertFalse(card_159509["same_day_paired"])
@@ -76,6 +92,23 @@ class DossierCardsTests(unittest.TestCase):
         self.assertIn("红灯未锁定", card["sections"]["evaluation"])
         self.assertIn("当前零可用直接原件", card["sections"]["evidence_and_gaps"])
         self.assertNotIn("已核凭证覆盖完整", card["sections"]["evidence_and_gaps"])
+
+        dual_only = dossier_cards.build_dossier_card(
+            {"id": "fund:us-stock:TEST", "code": "TEST", "name": "测试ETF", "kind": "listed_fund", "market": "us-stock"},
+            {"model_rows": [], "remaining_checks": ["fund_close_delivered_by_fewer_than_two_independent_sources", "fund_price_nav_does_not_have_a_verified_same_day_pair"]},
+            {"valuation": "双源收盘与同日净值", "target": "净值与价差"},
+            {"evaluation": {"status": "待核", "summary": ""}, "valuation": {"status": "待核", "summary": ""}, "forecast": {"status": "目标待登记"}},
+            [],
+            [],
+            "2026-12-03T18:00:00+08:00",
+            post_fund_info={"day": "2026-12-04", "has_dual_source_close": True, "close": 12.34, "same_day_nav": False, "currency": "USD", "close_url": "https://example.com/close"},
+        )
+        self.assertTrue(dual_only["has_dual_source_close"])
+        self.assertFalse(dual_only["same_day_paired"])
+        self.assertIn("双源收盘 12.34 USD", dual_only["sections"]["valuation"])
+        self.assertEqual(dual_only["valuation_links"], [{"label": "收盘原件", "url": "https://example.com/close"}])
+        self.assertNotIn("基金收盘价未完成双独立数据源交叉印证", dual_only["sections"]["evidence_and_gaps"])
+        self.assertIn("刊后双源收盘原件", dual_only["sections"]["evidence_and_gaps"])
 
 
 if __name__ == "__main__":

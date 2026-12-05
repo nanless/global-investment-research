@@ -249,13 +249,15 @@ def asset_summary(asset, official_cutoff=None, *, research_cutoff=None, shared_u
     events = "".join(_event_card(event, report_links=report_links) for event in fresh)
     earlier_events = [event for event in _records(asset.get("events")) if event not in fresh]
     summary = _axes(asset.get("outputs")) if not stale_model else ""
-    dossier_html = dossier_cards.render_dossier_card_html(asset["dossier_card"]) if asset.get("dossier_card") else ""
+    card_data = asset.get("dossier_card") if isinstance(asset.get("dossier_card"), dict) else None
+    has_post_card_evidence = bool(card_data and (card_data.get("same_day_paired") or card_data.get("has_dual_source_close")))
+    dossier_html = dossier_cards.render_dossier_card_html(card_data) if card_data else ""
     if not any((summary, dossier_html, sources, common, methods, scope, events, earlier_events, gaps, bounds, stale_model)):
         return ""
     return (
         '<section class="brief-asset-detail" aria-label="研究判断与依据">'
         + events
-        + ('<p class="brief-timing">本轮暂无逐标的新证据。</p>' if stale_model and not events and not has_current_quote else "")
+        + ('<p class="brief-timing">本轮暂无逐标的新证据。</p>' if stale_model and not events and not has_current_quote and not has_post_card_evidence else "")
         + ('<p class="brief-timing">统一模型的估值、评级与预测待复算。</p>' if stale_model else "")
         + dossier_html
         + (f'<p class="brief-timing">模型截点 {_clock_html(official_cutoff)}（北京时间）</p>{summary}' if summary else "")
