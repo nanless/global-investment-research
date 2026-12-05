@@ -203,9 +203,29 @@ def apply(stocks, prices, assessments, window):
         st["summary"] = st["rating_detail"] + (st["disclosure_summary"] if st.get("disclosure_status") == "checked" else "")
 
 
-def apply_fund_ratings(rows, inventory, cutoff, *, gold_locked, calendar_overrides=None, root=None):
+_CHANNEL_MISSING_NAV_REASON = {
+    "境内场内": "当日上交所 PCF 按规则仅载前一交易日净值、深交所净值表未切至同估值日且未逐家接入管理人官网或证监会信披平台原件，暂不做折溢价评级。",
+    "境内非QDII港股通": "当日上交所 PCF 按规则仅载前一交易日净值、深交所净值表未切至同估值日且未逐家接入管理人官网或证监会信披平台原件，暂不做折溢价评级。",
+    "境内QDII": "欧美跨时区品种按合同于 T+1/T+2 工作日内披露净值、亚太同日收市品种尚未逐家取回管理人官网同估值日净值原件，暂不做折溢价评级。",
+    "离岸港交所": "发行人官网按章程于收市后或次一营业日披露净值，本轮尚未逐家取回同估值日官方净值原件，暂不做折溢价评级。",
+    "离岸美股": "海外发行人官网按章程于收市后披露净值，本轮因站点连接超时同估值日官方单位净值待补抓，暂不做折溢价评级。",
+    "爱尔兰UCITS": "伦敦 LSE 最新交易日收盘与海外发行人官网同估值日官方单位净值因连接超时待补抓，暂不做折溢价评级。",
+}
+
+
+def apply_fund_ratings(
+    rows,
+    inventory,
+    cutoff,
+    *,
+    gold_locked,
+    calendar_overrides=None,
+    root=None,
+    sse_primary_overrides=None,
+):
     """Rate the latest matched fund close and administrator NAV, leaving execution separate."""
     horizon = parse_iso_aware(cutoff)
+    pcf_map = sse_primary_overrides or {}
     for item in rows:
         code = str(item.get("code") or "").strip()
         quote = inventory.get(code)
@@ -241,18 +261,39 @@ def apply_fund_ratings(rows, inventory, cutoff, *, gold_locked, calendar_overrid
                 execution = fund_execution_status.resolve(root, code, horizon)
             except (OSError, AttributeError, KeyError, TypeError, ValueError):
                 execution = {}
+            if code in pcf_map and (execution.get(fund_execution_status.PRIMARY) or {}).get("status") in (None, "pending"):
+                execution = {**execution, fund_execution_status.PRIMARY: pcf_map[code]}
             secondary = execution.get(fund_execution_status.SECONDARY, {})
             if secondary.get("status") == "suspension_recorded":
                 item.update(execution_status="suspension_recorded", execution_source_url=secondary["source"]["url"],
                             execution_note=f"交易所公布 {secondary['session_date']} 有停牌安排，见公告时段。")
         assessment = _fund_assessment(item, quote, horizon, calendar_overrides, root, execution)
         if observation is None:
+            v_close = assessment.get("verified_close")
             historic_nav = (assessment.get("nav_comparison") or {}).get("latest_official_reference")
-            if isinstance(historic_nav, dict) and historic_nav.get("day") and historic_nav.get("nav") is not None:
-                nav_note = (f"最近官方净值 {historic_nav['day']} 为 {historic_nav['nav']:g} "
-                            f"{historic_nav.get('currency') or item.get('currency') or ''}；最新挂牌日同日净值待披露。")
+            h_val = historic_nav.get("value") if isinstance(historic_nav, dict) else None
+            if h_val is None and isinstance(historic_nav, dict):
+                h_val = historic_nav.get("nav")
+            ch_key = str(item.get("channel") or "").strip()
+            gap_tail = _CHANNEL_MISSING_NAV_REASON.get(ch_key, "最新挂牌日同日官方单位净值待核，暂不做折溢价评级。")
+            note_parts = []
+            src_urls = []
+            if isinstance(v_close, dict) and v_close.get("day") and v_close.get("close") is not None:
+                note_parts.append(f"{v_close['day']} 双源收盘 {v_close['close']:g} {v_close.get('currency') or ''}".strip())
+                src_urls.extend(v_close.get("sources") or [])
+            if isinstance(historic_nav, dict) and historic_nav.get("day") and h_val is not None:
+                ccy_s = historic_nav.get("currency") or item.get("currency") or ""
+                note_parts.append(f"最近官方净值历史参照 {historic_nav['day']} 为 {h_val:g} {ccy_s}".strip())
+                src_urls.extend(r["url"] for r in (historic_nav.get("sources") or []) if isinstance(r, dict) and r.get("url"))
+            if note_parts:
+                nav_note = "；".join(note_parts) + "；" + gap_tail
+                dedup_srcs = list(dict.fromkeys(src_urls))
                 item.update(rating_detail=nav_note, premium_note=nav_note)
                 assessment["nav_comparison"]["detail"] = nav_note
+                assessment["nav_comparison"]["sources"] = dedup_srcs
+            elif quote:
+                item.update(rating_detail=gap_tail, premium_note=gap_tail)
+                assessment["nav_comparison"]["detail"] = gap_tail
         item["fund_assessment"] = assessment
 
 
@@ -327,7 +368,19 @@ def _fund_assessment(item, quote, horizon, calendar_overrides, root, execution):
     exposures_sources = _catalogue_evidence(item, horizon, "fee_total_pct")
     historic_nav = fund_observations.latest_official_reference(quote, horizon, calendar_overrides=calendar_overrides)
     liquidity = fund_observations.official_fund_turnover(quote, horizon, calendar_overrides=calendar_overrides)
+    close_recs = fund_observations.fund_close_receipts(quote, horizon, calendar_overrides=calendar_overrides) if quote else []
+    verified_close = (
+        {
+            "day": quote["day"],
+            "close": quote["close"],
+            "currency": quote.get("currency") or item.get("currency") or "",
+            "sources": list(dict.fromkeys(r["url"] for r in close_recs if isinstance(r, dict) and r.get("url"))),
+        }
+        if (quote and quote.get("day") and quote.get("close") is not None and close_recs)
+        else None
+    )
     return {
+        "verified_close": verified_close,
         "nav_comparison": {"status": item["rating_status"], "day": item["rating_day"],
                            "premium_pct": item["rating_premium_pct"], "detail": item["rating_detail"],
                            "sources": item["rating_sources"], "latest_official_reference": historic_nav,

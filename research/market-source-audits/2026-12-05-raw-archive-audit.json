@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "audited_at": "2026-12-05T23:03:15+08:00",
+  "locked_manifest_path": "research/market-source-audits/2026-12-05-fund-and-site-evidence.json",
+  "manifest_sha256": "9b2f6c500ddadecc3d843e10e647f54ac5b04399a6ff89566c85788474cfcf8a",
+  "materials_dir": "research/market-source-audits/materials",
+  "materials_total_gz_count": 593,
+  "backfilled_verified_gz_count": 138,
+  "hkex_quotations_excerpt_sha256": "dcee59cc44f3e0bbbcd1d070dbf5525c66f1e3d71460928656032e40ef3d2dac",
+  "missing_raw_bytes_count": 5,
+  "missing_raw_bytes_receipts": [
+    {
+      "sha256": "4ca981fcab69a2bdb757fe6cb912241d6b9b8e6224630f44e9e02891e4fdd3d9",
+      "host": "www.chinamoney.com.cn",
+      "path": "/r/cms/www/chinamoney/data/fx/rfx-sp-quot.json",
+      "category": "site_fx_spot",
+      "symbol_or_series": "CFETS rfx-sp-quot.json",
+      "reference_date": "2026-12-04",
+      "status": "missing_raw_bytes",
+      "label_zh": "中国外汇交易中心人民币汇率即期报价 JSON（rfx-sp-quot.json）",
+      "impact_zh": "仅即期报价回执缺 .gz 原始字节；CFETS 人民币汇率中间价与 17:00 回购利率另有独立已归档 .gz 原件"
+    },
+    {
+      "sha256": "b59ac22fef3f17050188f617093b7fec85777d949c8dd972db64d196fbf5eb2b",
+      "host": "investor.vanguard.com",
+      "path": "/investment-products/etfs/profile/vxus",
+      "category": "fund_historical_nav_ref",
+      "symbol_or_series": "VXUS",
+      "reference_date": "2026-12-02",
+      "status": "missing_raw_bytes",
+      "label_zh": "Vanguard VXUS 产品页（2026-12-02 历史净值引用）",
+      "impact_zh": "仅作 2026-12-02 历史净值参照，0/4 计入 2026-12-04 同日净值覆盖，2026-12-04 双源收盘另有独立归档原件"
+    },
+    {
+      "sha256": "c1fa654fb91eed700c2ae03916b233eb9cb975b23cd1d96840fcf717a64139e4",
+      "host": "investor.vanguard.com",
+      "path": "/investment-products/etfs/profile/vwo",
+      "category": "fund_historical_nav_ref",
+      "symbol_or_series": "VWO",
+      "reference_date": "2026-12-02",
+      "status": "missing_raw_bytes",
+      "label_zh": "Vanguard VWO 产品页（2026-12-02 历史净值引用）",
+      "impact_zh": "仅作 2026-12-02 历史净值参照，0/4 计入 2026-12-04 同日净值覆盖，2026-12-04 双源收盘另有独立归档原件"
+    },
+    {
+      "sha256": "d53ff753ae26d067dabc719f13f518b484b32f4e216fa1127686b2fe361be79b",
+      "host": "investor.vanguard.com",
+      "path": "/investment-products/etfs/profile/vgk",
+      "category": "fund_historical_nav_ref",
+      "symbol_or_series": "VGK",
+      "reference_date": "2026-12-02",
+      "status": "missing_raw_bytes",
+      "label_zh": "Vanguard VGK 产品页（2026-12-02 历史净值引用）",
+      "impact_zh": "仅作 2026-12-02 历史净值参照，0/4 计入 2026-12-04 同日净值覆盖，2026-12-04 双源收盘另有独立归档原件"
+    },
+    {
+      "sha256": "f5b6062091ed34c22e98ba0952c59e99123d04793c61e9c5ed9816bc863564ef",
+      "host": "investor.vanguard.com",
+      "path": "/investment-products/etfs/profile/vt",
+      "category": "fund_historical_nav_ref",
+      "symbol_or_series": "VT",
+      "reference_date": "2026-12-02",
+      "status": "missing_raw_bytes",
+      "label_zh": "Vanguard VT 产品页（2026-12-02 历史净值引用）",
+      "impact_zh": "仅作 2026-12-02 历史净值参照，0/4 计入 2026-12-04 同日净值覆盖，2026-12-04 双源收盘另有独立归档原件"
+    }
+  ]
+}

@@ -16,20 +16,27 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 MANUAL = ROOT / "equity/state/non_equity_us_nav"
-VANECK = "https://www.vaneck.com/us/en/investments/gold-miners-etf-gdx/downloads/fundhistoprices/?vecs=true"
+VANECK_BASE = "https://www.vaneck.com/us/en/investments/"
+VANECK_SUFFIX = "/downloads/fundhistoprices/?vecs=true"
+VANECK = VANECK_BASE + "gold-miners-etf-gdx" + VANECK_SUFFIX
+VANECK_SMH = VANECK_BASE + "semiconductor-etf-smh" + VANECK_SUFFIX
+VANECK_FUNDS = {
+    "GDX": (VANECK, "VanEck Gold Miners ETF - GDX", "VanEck美国版GDX官方美元净值工作簿"),
+    "SMH": (VANECK_SMH, "VanEck Semiconductor ETF - SMH", "VanEck美国版SMH官方美元净值工作簿"),
+}
 WISDOMTREE = "https://www.wisdomtree.com/us/products/fixed-income/usfr"
 CST = ZoneInfo("Asia/Shanghai")
 
 
-def vaneck_rows(raw, trading_days=None):
+def vaneck_rows(raw, trading_days=None, *, code="GDX", expected_title="VanEck Gold Miners ETF - GDX"):
     """The workbook repeats prior NAV on market holidays, even with nonzero volume."""
     with ZipFile(BytesIO(raw)) as book:
         strings = ["".join(e.itertext()) for e in ET.fromstring(book.read("xl/sharedStrings.xml"))]
         sheet = ET.fromstring(book.read("xl/workbook.xml")).find(".//{*}sheet")
         name = sheet.get("name", "") if sheet is not None else ""
-        if not re.fullmatch(r"GDX_asof_\d{2}_\d{2}_\d{2}", name):
+        if not re.fullmatch(re.escape(code) + r"_asof_\d{2}_\d{2}_\d{2}", name):
             raise ValueError("VanEck 工作表基金或估值日不符")
-        asof = datetime.strptime(name, "GDX_asof_%m_%d_%y").date()
+        asof = datetime.strptime(name, f"{code}_asof_%m_%d_%y").date()
         rows = ET.fromstring(book.read("xl/worksheets/sheet1.xml")).findall(".//{*}row")
     def columns(row):
         fields = {}
@@ -40,7 +47,7 @@ def vaneck_rows(raw, trading_days=None):
             value = c.findtext("{*}v", "")
             fields[ref[1]] = strings[int(value)] if c.get("t") == "s" else value
         return fields
-    if len(rows) < 3 or columns(rows[0]).get("A") != "VanEck Gold Miners ETF - GDX":
+    if len(rows) < 3 or columns(rows[0]).get("A") != expected_title:
         raise ValueError("VanEck 基金身份不符")
     header = columns(rows[1])
     if header.get("A") != "Date" or header.get("B") != "NAV" or header.get("E") != "Last Trade":
@@ -88,20 +95,24 @@ def manual_receipts(folder, trading_days=None):
 
 
 def fetch(code, trading_days=None):
-    """Return dated evidence. Supply observed exchange sessions to request GDX history."""
+    """Return dated evidence. Supply observed exchange sessions to request GDX/SMH history."""
     if code == "USFR":
         return manual_receipts(MANUAL, None if trading_days is None else set(trading_days))
-    if code != "GDX":
+    if code not in VANECK_FUNDS:
         raise ValueError("未知的美国基金净值标识")
-    label = "VanEck美国版GDX官方美元净值工作簿"
+    url, expected_title, label = VANECK_FUNDS[code]
     try:
         opener = build_opener(HTTPCookieProcessor(CookieJar()))
-        req = Request(VANECK, headers={"User-Agent": "Mozilla/5.0", "Accept": "*/*", "Accept-Language": "en-US,en;q=0.9"})
+        req = Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "*/*", "Accept-Language": "en-US,en;q=0.9"})
         with opener.open(req, timeout=15) as response:
             raw = response.read()
         received = datetime.now(CST).isoformat(timespec="seconds")
-        return [{"name": label, "url": VANECK, "currency": "USD", "isin": "US92189F1066",
+        series = vaneck_rows(raw, trading_days, code=code, expected_title=expected_title)
+        identities = [{"code": code, "currency": "USD", "observation_date": d,
+                       "field": "vaneck_unit_nav", "value": v} for d, v in series]
+        extra = {"isin": "US92189F1066"} if code == "GDX" else {}
+        return [{"name": label, "url": url, "currency": "USD", **extra,
                  "received_at": received, "response_sha256": sha256(raw).hexdigest(),
-                 "series": vaneck_rows(raw, trading_days)}]
+                 "series": series, "nav_identities": identities}]
     except (OSError, ValueError, KeyError, IndexError, BadZipFile, ET.ParseError) as exc:
-        return [{"name": label, "url": VANECK, "series": [], "error": type(exc).__name__ + ": " + str(exc)}]
+        return [{"name": label, "url": url, "series": [], "error": type(exc).__name__ + ": " + str(exc)}]

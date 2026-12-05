@@ -2285,7 +2285,10 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
             (sandbox / "gold/data_snapshot.json").write_text(json.dumps(gold_obj, ensure_ascii=False), encoding="utf-8")
             ms_obj = json.loads((sandbox / "equity/state/market_state.json").read_text(encoding="utf-8"))
             ms_obj.update(edition_id=mid_ed, as_of_cst="2099-12-31T11:30:00+08:00")
-            from research_edition_fixture import bind_empty_research
+            try:
+                from research_edition_fixture import bind_empty_research
+            except ModuleNotFoundError:
+                from tests.research_edition_fixture import bind_empty_research
             bind_empty_research(sandbox, ms_obj)
             (sandbox / "equity/state/market_state.json").write_text(json.dumps(ms_obj, ensure_ascii=False), encoding="utf-8")
 

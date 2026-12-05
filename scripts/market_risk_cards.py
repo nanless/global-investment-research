@@ -52,6 +52,7 @@ class Condition:
     value: float | None = None
     source_url: str = ""
     source_label: str = ""
+    change_bp: float | None = None
 
     @property
     def tone(self) -> str:
@@ -367,6 +368,7 @@ def current_conditions(
                     if t_rows:
                         t_rows.sort(key=lambda item: item[0])
                         obs_day, rate_val = t_rows[-1]
+                        chg_bp = round((rate_val - t_rows[-2][1]) * 100.0, 2) if len(t_rows) >= 2 else None
                         frozen_day = _extract_iso_day(cards["us10y"].observation)
                         if obs_day >= frozen_day and (best_us10y is None or obs_day >= best_us10y[0]):
                             reached, pct = _compare(rate_val, us10y_line)
@@ -380,6 +382,7 @@ def current_conditions(
                                 rate_val,
                                 source_url=url,
                                 source_label="美国财政部原件",
+                                change_bp=chg_bp,
                             )
                             best_us10y = (obs_day, cond)
                 elif "www.hkma.gov.hk/" in url and "/daily-monetary-statistics/" in url:

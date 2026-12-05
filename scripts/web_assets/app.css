@@ -11165,6 +11165,25 @@ summary:focus-visible {
   border-radius: 4px;
 }
 
+.evidence-raw-archive-note {
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--border, #d8dee6);
+  border-radius: 6px;
+  background: var(--surface-subtle, rgba(15, 23, 42, 0.03));
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.evidence-raw-gap-list {
+  margin: 0.45rem 0 0 1.25rem;
+  padding: 0;
+}
+
+.evidence-raw-gap-list li + li {
+  margin-top: 0.25rem;
+}
+
 @media print {
   #companies .table-wrap,
   #events .table-wrap,

@@ -177,6 +177,7 @@ def fund_close_receipts(record, cutoff, *, calendar_overrides=None):
     if venue == "us-stock":
         routes.add(("api.nasdaq.com", f"/api/quote/{code}/historical"))
     receipts = []
+    hkex_url = f"https://www.hkex.com.hk/eng/stat/smstat/dayquot/d{date.fromisoformat(day):%y%m%d}e.htm" if venue == "hk-stock" else None
     for receipt in fund_source_receipts(record.get("price_sources") or (), captured):
         url = urlsplit(receipt["url"])
         if venue == "a-share" and receipt["url"] == funds.exchange_fund_price_url(code):
@@ -185,6 +186,15 @@ def fund_close_receipts(record, cutoff, *, calendar_overrides=None):
             if (identity == {"code": code, "currency": "CNY", "observation_date": day,
                              "field": price_field, "value": identity.get("value")}
                     and positive(identity.get("value")) and funds.close_match(record["close"], identity["value"], "CNY")
+                    and receipt.get("observation_date") == day
+                    and closing_quote_available(day, venue, receipt["received_at"], calendar_overrides)):
+                receipts.append(receipt)
+            continue
+        if venue == "hk-stock" and receipt["url"] == hkex_url:
+            identity = receipt.get("price_identity") or {}
+            if (identity == {"code": code, "currency": "HKD", "observation_date": day,
+                             "field": "hkex_close", "value": identity.get("value")}
+                    and positive(identity.get("value")) and funds.close_match(record["close"], identity["value"], "HKD")
                     and receipt.get("observation_date") == day
                     and closing_quote_available(day, venue, receipt["received_at"], calendar_overrides)):
                 receipts.append(receipt)
@@ -217,12 +227,12 @@ def fund_nav_receipts(record, cutoff, *, calendar_overrides=None):
     elif venue in {"us-stock", "uk-stock"} and code in funds.ISHARES:
         urls.add("https://www.ishares.com/" + funds.ISHARES[code])
     elif venue == "us-stock":
-        if code in {"GLD", "GLDM", "XLRE"}:
+        if code in funds.SSGA_NAV_CODES:
             urls.add(funds.market_observations.SSGA + code.lower() + ".xlsx")
         if code in funds.VANGUARD_NAV_CODES:
             urls.add(funds.VANGUARD_PROFILE + code.lower())
         extra = {"GLD": funds.commodities.GLD_ARCHIVE, "GDX": funds.non_equity_us_nav.VANECK,
-                 "USFR": funds.non_equity_us_nav.WISDOMTREE}
+                 "SMH": funds.non_equity_us_nav.VANECK_SMH, "USFR": funds.non_equity_us_nav.WISDOMTREE}
         if code in extra:
             urls.add(extra[code])
     receipts = []
@@ -292,8 +302,19 @@ def official_fund_turnover(record, cutoff, *, calendar_overrides=None):
     if not scope:
         return None
     funds, horizon, venue, code, day = scope
-    if (venue != "a-share" or not (quote_url := funds.exchange_fund_price_url(code))
-            or day != funds.target(venue, horizon, calendar_overrides or [])):
+    if day != funds.target(venue, horizon, calendar_overrides or []):
+        return None
+    if venue == "a-share":
+        quote_url = funds.exchange_fund_price_url(code)
+        expected_ccy = "CNY"
+        source_unit = "元" if code.startswith("5") else "万元"
+    elif venue == "hk-stock":
+        quote_url = f"https://www.hkex.com.hk/eng/stat/smstat/dayquot/d{date.fromisoformat(day):%y%m%d}e.htm"
+        expected_ccy = "HKD"
+        source_unit = "港元"
+    else:
+        return None
+    if not quote_url:
         return None
     for receipt in fund_source_receipts((record.get("exchange_liquidity"),), horizon):
         identity = receipt.get("liquidity_identity")
@@ -301,11 +322,11 @@ def official_fund_turnover(record, cutoff, *, calendar_overrides=None):
             continue
         value = identity.get("value")
         if (type(value) in (int, float) and math.isfinite(value) and value >= 0
-                and identity == {"code": code, "currency": "CNY", "observation_date": day, "field": "turnover", "value": value}
+                and identity == {"code": code, "currency": expected_ccy, "observation_date": day, "field": "turnover", "value": value}
                 and receipt.get("observation_date") == day
                 and closing_quote_available(day, venue, receipt["received_at"], calendar_overrides)):
-            return {"status": "verified", "day": day, "value": value, "currency": "CNY", "source": receipt,
-                    "source_unit": "元" if code.startswith("5") else "万元"}
+            return {"status": "verified", "day": day, "value": value, "currency": expected_ccy, "source": receipt,
+                    "source_unit": source_unit}
     return None
 
 

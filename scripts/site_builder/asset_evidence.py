@@ -10,12 +10,12 @@ from zoneinfo import ZoneInfo
 from . import asset_brief_view
 
 if "." in __package__:
-    from .. import asset_news_matrix, audit_asset_models, edition_news_review, edition_research_page, run_realtime_evaluation
+    from .. import asset_news_matrix, audit_asset_models, edition_news_review, edition_research_page, post_edition_evidence, run_realtime_evaluation
     from ..asset_research_brief import build_research_brief
     from ..research_archive import latest_market_updates
     from ..source_links import is_https_source
 else:
-    import asset_news_matrix, audit_asset_models, edition_news_review, edition_research_page, run_realtime_evaluation
+    import asset_news_matrix, audit_asset_models, edition_news_review, edition_research_page, post_edition_evidence, run_realtime_evaluation
     from asset_research_brief import build_research_brief
     from research_archive import latest_market_updates
     from source_links import is_https_source
@@ -479,18 +479,22 @@ def current_inputs(root):
 
 def render_current(root, matrix, audit, brief):
     if "." in __package__:
+        from .. import post_edition_evidence
         from ..market_observation_tape import load_latest
     else:
+        import post_edition_evidence
         from market_observation_tape import load_latest
 
     late = audit_asset_models.read_public_late_evidence(root, matrix["edition_id"], matrix["as_of_cst"])
     updates = latest_market_updates(root, {})
+    post_bundle = post_edition_evidence.load_verified_bundle(root, matrix.get("edition_id"))
     return render_matrix(matrix, edition_research_page.NEWS_TOPIC_LABELS, edition_news_review.market_move_queue(root),
-                         audit, late, brief, updates=updates, market_tape=load_latest(root))
+                         audit, late, brief, updates=updates, market_tape=load_latest(root),
+                         post_bundle=post_bundle)
 
 
 def render_matrix(matrix, topic_labels, move_report=None, audit=None, late_evidence=None, brief=None, *, updates=None,
-                  market_tape=None):
+                  market_tape=None, post_bundle=None):
     formal = matrix["assets"]
     formal_ids = {row["id"] for row in formal}
     audits = {row["id"]: row for row in audit["assets"]} if audit else {}
@@ -560,6 +564,7 @@ def render_matrix(matrix, topic_labels, move_report=None, audit=None, late_evide
             + ('' if logged else '<br><span class="sec-sub">新闻观察标的</span>') + '</th>'
             f'<td>{quote_html}{evidence}<details><summary>行情、净值与公告索引</summary>'
             f'<p>{_data_summary(row, audit_row)}</p><p>{_news_summary(row)}</p>'
+            + (post_edition_evidence.post_cutoff_asset_summary(row, post_bundle) if post_bundle else '')
             + (f'<p class="sec-sub">跟踪主题 · {escape(topics)}</p>' if topics else '')
             + _late_checks(late_rows.get(row["id"]), late_receipts) + '</details>'
             + (_audit_details(audit_row, official_cutoff) if logged else '<p class="brief-timing">暂无专属模型登记。</p>')
@@ -570,6 +575,7 @@ def render_matrix(matrix, topic_labels, move_report=None, audit=None, late_evide
                       for market, label in asset_brief_view.MARKETS.items() if market in report_links]
     report_nav = ('<nav class="factor-links" aria-label="市场研报">' + ''.join(report_buttons) + '</nav>'
                   if report_links else '')
+    post_panel = post_edition_evidence.render_site_evidence_panel(post_bundle) if post_bundle else ''
     return (
         '<article class="factor-page asset-matrix" id="asset-research-page"><h1>逐标的研究</h1>'
         '<p class="asset-research-lead">'
@@ -577,7 +583,7 @@ def render_matrix(matrix, topic_labels, move_report=None, audit=None, late_evide
         + (f'<span>行情核查截至 {asset_brief_view._clock_html(tape_cutoff)}</span>' if current_quotes else '')
         + '</p><p class="brief-timing">北京时间 · '
         f'{len(rows)} 个标的与参照对象（含正式登记 {len(formal_ids)} 项与观察参照 {len(rows) - len(formal_ids)} 项）</p>'
-        + report_nav +
+        + report_nav + post_panel +
         '<div class="factor-controls" data-filter-target="asset-news-index" id="asset-news-filters">'
         '<label>名称或代码 <input type="search"></label>'
         f'<label>资产类型 <select data-asset-kind><option value="">全部</option>{options}</select></label>'

@@ -40,7 +40,7 @@ if __package__:
     from . import gold_reader_review, policy_claim_review, reader_edition_language
     from . import fund_observations, equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
     from . import asset_news_matrix, audit_asset_models, edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
-    from . import market_observation_tape
+    from . import market_observation_tape, post_edition_evidence
     from .pages_release import record_output_ownership, verify_output_ownership
     from .site_builder import (
         asset_brief_view,
@@ -69,7 +69,7 @@ else:
     import gold_reader_review, policy_claim_review, reader_edition_language
     import fund_observations, equity_cockpit, kline_quote_clock, market_risk_cards, report_corrections, research_archive, screener_facts
     import asset_news_matrix, audit_asset_models, edition_research_page, equity_accuracy_page, equity_research_page, market_observations, non_equity_page
-    import market_observation_tape
+    import market_observation_tape, post_edition_evidence
     from pages_release import record_output_ownership, verify_output_ownership
     from site_builder import (
         asset_brief_view,
@@ -4301,6 +4301,13 @@ def _resolve_etf_kline_close_label(
     as_of_cst: str = "",
     calendar_overrides: list[dict] | None = None,
 ) -> str:
+    vc = (it.get("fund_assessment") or {}).get("verified_close")
+    if isinstance(vc, dict) and vc.get("day") and vc.get("close") is not None:
+        unit = {"CNY": "元", "HKD": "港元", "USD": "美元", "GBP": "英镑", "EUR": "欧元"}.get(
+            str(vc.get("currency") or it.get("currency") or "CNY"), ""
+        )
+        px_s = format(float(vc["close"]), ",.3f").rstrip("0").rstrip(".")
+        return f"{vc['day']} 双源收盘 {px_s}{(' ' + unit) if unit else ''}"
     code_up = str(it.get("code") or "").strip().upper()
     krow = kline_by_code.get(code_up)
     if not (isinstance(krow, dict) and krow.get("stale") is False):
@@ -5239,8 +5246,14 @@ def _resolve_multi_index_groups(
             (rates, "us2y_pct"),
             (gold_snap, "us2y_pct"),
         ),
-        "rate_US30Y": ((rates, "us30y_pct"), (gold_snap, "us30y_pct")),
-        "rate_DFII10": ((rates, "dfii10_pct"), (gold_snap, "dfii10_live_pct")),
+        "rate_US30Y": (
+            (gold_snap, "us30y_pct", "", "us_nominal_treasury_observation_date"),
+            (rates, "us30y_pct", "", "dfii10_treasury_date"),
+        ),
+        "rate_DFII10": (
+            (rates, "dfii10_pct", "", "dfii10_treasury_date"),
+            (gold_snap, "dfii10_live_pct", "", "dfii10_treasury_date"),
+        ),
         "idx_SPX": ((us_m, "benchmark_sp500"),),
         "idx_NDX": ((gold_snap, "ndx_close", "ndx_change_pct"),),
         "idx_DJI": ((gold_snap, "dow_close", "dow_change_pct"),),
@@ -5255,7 +5268,11 @@ def _resolve_multi_index_groups(
         "cmd_CL": ((comm, "wti_usd"), (gold_snap, "wti_settle_usd", "wti_change_pct")),
         "cmd_HG": ((comm, "comex_copper_usd_lb", "comex_copper_chg_pct"),),
         "fx_DXY": ((rates, "dxy"), (gold_snap, "dxy", "dxy_change_pct")),
-        "rate_US10Y": ((rates, "us10y_pct"), (us_m, "us10y_pct")),
+        "rate_US10Y": (
+            (gold_snap, "us10y_pct", "", "us_nominal_treasury_observation_date"),
+            (rates, "us10y_pct", "", "dfii10_treasury_date"),
+            (us_m, "us10y_pct"),
+        ),
         "fx_USDCNH": ((rates, "usd_cnh"),),
         "fx_USDJPY": ((rates, "usd_jpy"), (brake, "usdjpy_level")),
         "crypto_BTC": ((comm, "btc_usd", "btc_chg_pct"), (gold_snap, "btc_usd", "btc_change_pct")),
@@ -5322,6 +5339,14 @@ def _resolve_multi_index_groups(
                             "www.hsi.com.hk": "恒生指数公司", "query1.finance.yahoo.com": "雅虎财经",
                             "www.niftyindices.com": "印度 NSE 指数公司",
                         }.get(urllib.parse.urlsplit(quote_url).hostname, source)
+                    if not observed_day and sid in ("rate_US10Y", "rate_US2Y", "rate_US30Y", "rate_DFII10"):
+                        observed_day = _valid_iso_date(
+                            gold_snap.get("us_nominal_treasury_observation_date")
+                            or rates.get("dfii10_treasury_date")
+                        )
+                        if observed_day and status in ("", "盘口待核"):
+                            status = "官收"
+                            source = "美国财政部"
                     observation = value, change, observed_day, status, str(override.get("source_label") or source)
 
             catalog = cat_by_id.get(sid, {})
@@ -8536,9 +8561,7 @@ def build_cockpit_page(
         chg_v, change_unit = _quote_move(row)
         chg_part = _fmt_chg_span(chg_v, unit=change_unit) if chg_v is not None else ""
         ref_part = ""
-        if rid == "rate_US10Y" and us10y is not None and rv is not None and abs(rv - us10y) >= 0.01:
-            ref_part = f"官收 {us10y:.2f}%"
-        elif rid == "cmd_OIL" and brent_usd is not None and rv is not None and abs(rv - brent_usd) >= 0.05:
+        if rid == "cmd_OIL" and brent_usd is not None and rv is not None and abs(rv - brent_usd) >= 0.05:
             ref_part = f"官结 ${brent_usd:.2f}"
         elif rid == "cmd_CL" and wti_usd is not None and rv is not None and abs(rv - wti_usd) >= 0.05:
             ref_part = f"官结 ${wti_usd:.2f}"
@@ -8568,7 +8591,25 @@ def build_cockpit_page(
             nm = re.sub(r"[（(]只读[）)]", "", nm).strip() + "（只读·禁交易）"
         return nm
 
-    mirror_rows = [r for r in multi_idx["macro"] if r.get("id") not in ("fx_USDCNH", "fx_USDHKD")]
+    us10y_live_card = live_watches["us10y"]
+    us10y_live_day = _valid_iso_date(_extract_iso_date(us10y_live_card.observation))
+    mirror_rows = []
+    for r in multi_idx["macro"]:
+        if r.get("id") in ("fx_USDCNH", "fx_USDHKD"):
+            continue
+        if r.get("id") == "rate_US10Y" and us10y_live_card.source_url and us10y_live_card.value is not None and us10y_live_day:
+            r = {
+                **r,
+                "value": us10y_live_card.value,
+                "value_disp": us10y_live_card.reading,
+                "change_bp": us10y_live_card.change_bp,
+                "quote_date": us10y_live_day,
+                "quote_status": "官收",
+                "quote_source": "美国财政部",
+                "quote_detail": "",
+                "quote_url": us10y_live_card.source_url,
+            }
+        mirror_rows.append(r)
     xag_row = next((r for r in (multi_idx.get("gold") or []) if r.get("id") == "cmd_XAG"), None)
     if xag_row is not None:
         mirror_rows.append(xag_row)
@@ -8629,11 +8670,19 @@ def build_cockpit_page(
     rb_dr_s = _fmt_num(rb_dr001, ".3f", suffix="%")
     rb_fx_drag_range = str(rb_fx.get("real_rmb_drag_range") or rb_fx.get("ytd_rmb_drag_label") or "防赚息亏汇").strip()
     rb_fx_spot = _fmt_num(_safe_float(rb_fx.get("usd_cny_spot")) or _safe_float(rates.get("usd_cny_1630")) or _safe_float(rates.get("usd_cnh")), ".4f")
+    rb_cn_obs_day = _valid_iso_date(rb_cn.get("cgb10y_official_curve_date") or eq_state.get("as_of_cst", "")[:10])
+    rb_us_obs_day = _valid_iso_date(
+        rb_us.get("us10y_observation_date")
+        or gold_snap.get("us_nominal_treasury_observation_date")
+        or rates.get("dfii10_treasury_date")
+    )
     rb_verdict = str(rb_core.get("headline") or rb_core.get("verdict_plain") or "中债短融/短债与美元短债双盾并举；严禁把30年超长债或破净理财当保本活钱，警惕未锁汇美元赚息亏汇。")
     rb_cn_dur = _short_stance_lbl(rb_dur.get("cn_short_cash") or rb_dur.get("cn_short_label"), "活钱/短债优先")
     rb_cn_long_dur = _short_stance_lbl(rb_dur.get("cn_intermediate_long") or rb_dur.get("cn_long_label"), "长债控久期")
     rb_us_dur = _short_stance_lbl(rb_dur.get("us_short_tbill") or rb_dur.get("us_short_label"), "0-1Y短美债甜区")
     rb_us_long_dur = _short_stance_lbl(rb_dur.get("us_long_treasury") or rb_dur.get("us_long_label"), "20Y+长美债审慎")
+    if rb_us_obs_day and rb_us_obs_day not in rb_us_long_dur and "美国" in rb_us_long_dur:
+        rb_us_long_dur = f"{rb_us_obs_day} {rb_us_long_dur}"
 
     nonus = eq_state.get("non_us_global_satellite") if isinstance(eq_state.get("non_us_global_satellite"), dict) else {}
     nonus_raw_mkts = nonus.get("markets") if isinstance(nonus.get("markets"), list) and nonus.get("markets") else None
@@ -8901,7 +8950,7 @@ def build_cockpit_page(
           <div class="m-stat">
             <div class="m-stat-lbl">{_term_tip("hibor", "HIBOR 1M")} / {_term_tip("hkma_bal", "总结余")}</div>
             <div class="m-stat-val">{hibor_value} / {hkma_short_val}</div>
-            <div class="m-stat-sub">快照日 {esc(hkma_frozen_day)} · 美元兑港元 {usd_hkd_value} · 弱方保证 7.85</div>
+            <div class="m-stat-sub">快照日 {esc(hkma_frozen_day)} · 美元兑港元 {usd_hkd_value} · 弱方兑换保证 7.85</div>
           </div>
           <div class="m-stat">
             <div class="m-stat-lbl">美元 / 人民币锚 {_term_tip("erp", "ERP")}</div>
@@ -8974,12 +9023,12 @@ def build_cockpit_page(
           <div class="m-hero-main">
             <div class="m-hero-lbl">中美 10 年国债利差（中债 − 美债）</div>
             <div class="m-hero-num">{esc(rb_spread_disp)}</div>
-            <div class="m-hero-sub">冻结版次 {esc(edition_tag)} 快照 · 中债10Y {esc(rb_cgb10_s)} / 30Y {esc(rb_cgb30_s)} · 美债10Y官收 {esc(rb_us10_s)} / TIPS {esc(rb_dfii_s)}</div>
+            <div class="m-hero-sub">冻结版次 {esc(edition_tag)} 快照 · {esc(rb_cn_obs_day + ' ' if rb_cn_obs_day else '')}中债10Y {esc(rb_cgb10_s)} / 30Y {esc(rb_cgb30_s)} · {esc(rb_us_obs_day + ' ' if rb_us_obs_day else '')}美债10Y官收 {esc(rb_us10_s)} / TIPS {esc(rb_dfii_s)}</div>
           </div>
         </div>
         <div class="m-sub-grid">
           <button type="button" class="m-sub-tile" data-kline-jump="rate_CN10Y" data-kline-tab="bonds_reits" title="点击查看中国 10Y 国债收益率 K 线">
-            <span class="m-sub-head"><span>🇨🇳 中债 10Y / 30Y</span><span class="m-sub-grade">中债压舱</span></span>
+            <span class="m-sub-head"><span>🇨🇳 中债 10Y / 30Y</span><span class="m-sub-grade">{esc((rb_cn_obs_day + ' ' if rb_cn_obs_day else '') + '中债压舱')}</span></span>
             <span class="m-sub-val">{esc(rb_cgb10_s)} / {esc(rb_cgb30_s)}</span>
             <span class="m-sub-meta">511260 / 511090（防长债大回撤）</span>
           </button>
@@ -8989,9 +9038,9 @@ def build_cockpit_page(
             <span class="m-sub-meta">短融 ETF 511360 · 底层税费按基金披露核对</span>
           </button>
           <button type="button" class="m-sub-tile" data-kline-jump="rate_US10Y" data-kline-tab="bonds_reits" title="点击查看美债 10Y 收益率 K 线">
-            <span class="m-sub-head"><span>🇺🇸 美债 2Y / 10Y / 30Y</span><span class="m-sub-grade">官收基准</span></span>
+            <span class="m-sub-head"><span>🇺🇸 美债 2Y / 10Y / 30Y</span><span class="m-sub-grade">{esc((rb_us_obs_day + ' ' if rb_us_obs_day else '') + '官收基准')}</span></span>
             <span class="m-sub-val">2Y {esc(rb_us2_s)} · 10Y {esc(rb_us10_s)}</span>
-            <span class="m-sub-meta">30Y {esc(rb_us30_s)} · 短盾 SGOV / IB01</span>
+            <span class="m-sub-meta">{esc(rb_us_obs_day + ' ' if rb_us_obs_day else '')}30Y {esc(rb_us30_s)} · 短盾 SGOV / IB01</span>
           </button>
           <button type="button" class="m-sub-tile" data-kline-jump="fx_USDCNH" data-kline-tab="gold_macro" title="点击查看离岸人民币 USD/CNH 汇率 K 线">
             <span class="m-sub-head"><span>💱 未锁汇美元汇损</span><span class="m-sub-grade">盯 {esc(rb_fx_spot)}</span></span>
@@ -10271,25 +10320,31 @@ def build_etfs_page(
                 row_copy["causal_eval"] = asset_evidence.fund_model_display(row_copy, ce)
             if venue := asset_news_matrix.VENUES.get(it.get("channel")):
                 row_copy["asset_news_id"] = f'fund:{venue}:{it["code"]}'
-            krow = kline_by_code.get(code_up)
-            if isinstance(krow, dict) and krow.get("stale") is False:
-                ch_txt = str(it.get("channel") or "").strip()
-                if "爱尔兰" in ch_txt or str(krow.get("provider") or "") == "ft_chartapi":
-                    k_mkt = "uk-stock"
-                elif ch_txt.startswith("境内"):
-                    k_mkt = "a-share"
-                elif ch_txt == "离岸港交所":
-                    k_mkt = "hk-stock"
-                elif ch_txt == "离岸美股":
-                    k_mkt = "us-stock"
-                else:
-                    k_mkt = str(krow.get("market") or "global")
-                kd, kv, kchg = _resolve_closed_kline_quote(krow, k_mkt, as_of_cst, calendar_overrides)
-                if kd and kv is not None and kv > 0:
-                    unit = etf_unit_map.get(str(krow.get("currency") or "CNY"), "")
-                    px_s = format(kv, ",.3f").rstrip("0").rstrip(".")
-                    chg_s = f" ({kchg:+.2f}%)" if isinstance(kchg, (int, float)) else ""
-                    row_copy["kline_close_label"] = f"{kd} 收盘 {px_s}{(' ' + unit) if unit else ''}{chg_s}"
+            vc = (it.get("fund_assessment") or {}).get("verified_close")
+            if isinstance(vc, dict) and vc.get("day") and vc.get("close") is not None:
+                unit = etf_unit_map.get(str(vc.get("currency") or it.get("currency") or "CNY"), "")
+                px_s = format(float(vc["close"]), ",.3f").rstrip("0").rstrip(".")
+                row_copy["kline_close_label"] = f"{vc['day']} 双源收盘 {px_s}{(' ' + unit) if unit else ''}"
+            else:
+                krow = kline_by_code.get(code_up)
+                if isinstance(krow, dict) and krow.get("stale") is False:
+                    ch_txt = str(it.get("channel") or "").strip()
+                    if "爱尔兰" in ch_txt or str(krow.get("provider") or "") == "ft_chartapi":
+                        k_mkt = "uk-stock"
+                    elif ch_txt.startswith("境内"):
+                        k_mkt = "a-share"
+                    elif ch_txt == "离岸港交所":
+                        k_mkt = "hk-stock"
+                    elif ch_txt == "离岸美股":
+                        k_mkt = "us-stock"
+                    else:
+                        k_mkt = str(krow.get("market") or "global")
+                    kd, kv, kchg = _resolve_closed_kline_quote(krow, k_mkt, as_of_cst, calendar_overrides)
+                    if kd and kv is not None and kv > 0:
+                        unit = etf_unit_map.get(str(krow.get("currency") or "CNY"), "")
+                        px_s = format(kv, ",.3f").rstrip("0").rstrip(".")
+                        chg_s = f" ({kchg:+.2f}%)" if isinstance(kchg, (int, float)) else ""
+                        row_copy["kline_close_label"] = f"{kd} 收盘 {px_s}{(' ' + unit) if unit else ''}{chg_s}"
             enriched_etfs.append(row_copy)
             cnt_m[str(it.get("market", ""))] += 1
             cnt_ac[ac] += 1
@@ -11872,16 +11927,17 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         encoding="utf-8",
     )
     fund_day = str(eq_state.get("as_of_cst", ""))[:10]
+    post_fund_bundle = None
     if etf_data:
-        fund_cutoff = eq_state["as_of_cst"]
         calendar_overrides = eq_state.get("calendar_overrides")
-        fund_inventory = screener_facts.load_enriched_etf_inventory(
-            REPO_ROOT, cutoff=fund_cutoff, calendar_overrides=calendar_overrides,
+        fund_cutoff, fund_inventory, pcf_overrides, post_fund_bundle = post_edition_evidence.active_fund_inputs(
+            REPO_ROOT, eq_state,
         )
-        rows = [fund_observations.fund_view(row, fund_day, fund_cutoff) for row in etf_data["etfs"]]
+        rows = [fund_observations.fund_view(row, fund_day, eq_state["as_of_cst"]) for row in etf_data["etfs"]]
         screener_facts.apply_fund_ratings(
             rows, fund_inventory, fund_cutoff, gold_locked=gold_tier0_locked,
             calendar_overrides=calendar_overrides, root=REPO_ROOT,
+            sse_primary_overrides=pcf_overrides,
         )
         etf_data = {**etf_data, "etfs": rows}
     channels_data = fund_observations.channels_view(
@@ -12628,7 +12684,10 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         footer_ts=eq_as_of_disp,
         gold_red_light=gold_tier0_locked,
         content_html=(
-            build_etfs_page(
+            post_edition_evidence.render_fund_coverage_panel(
+                post_fund_bundle, calendar_overrides=eq_state.get("calendar_overrides"),
+            )
+            + build_etfs_page(
                 etf_data,
                 channel_count=ch_total,
                 channels_data=channels_data,

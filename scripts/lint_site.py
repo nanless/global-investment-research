@@ -51,6 +51,7 @@ from fetch_kline_data import (
 import equity_accuracy_page
 import kline_quote_clock
 import non_equity_page
+import post_edition_evidence
 import report_corrections
 import equity_research_page
 from quote_sessions import cash_bar_day_filter
@@ -1491,12 +1492,12 @@ def _check_published_inventory(
         fund_ratings = {}
         if not is_stock:
             candidates = [dict(fund) for fund in source.values()]
-            live_inventory = screener_facts.load_enriched_etf_inventory(
-                REPO_ROOT, cutoff=cutoff, calendar_overrides=calendar,
+            fund_cutoff, live_inventory, pcf_overrides, _ = post_edition_evidence.active_fund_inputs(
+                REPO_ROOT, market_state,
             )
             screener_facts.apply_fund_ratings(
-                candidates, live_inventory, cutoff, gold_locked=not _edition_gold_buy_allowed(gold, market_state),
-                calendar_overrides=calendar, root=REPO_ROOT,
+                candidates, live_inventory, fund_cutoff, gold_locked=not _edition_gold_buy_allowed(gold, market_state),
+                calendar_overrides=calendar, root=REPO_ROOT, sse_primary_overrides=pcf_overrides,
             )
             fund_ratings = {str(item["code"]): item for item in candidates}
         for row in rows:
@@ -3199,6 +3200,30 @@ def run_gate_s6(
                                     errors.append(f"[S6] index.html: crisis-ribbon missing current official {key}={live_c.reading}")
                                 if froz_c.reading != live_c.reading and f">{froz_c.reading}<" in ribbon_html:
                                     errors.append(f"[S6] index.html: crisis-ribbon still displays stale {key}={froz_c.reading}")
+                    us10_live = live_cards["us10y"]
+                    us10_froz = frozen_cards["us10y"]
+                    if us10_live.source_url and us10_live.reading != us10_froz.reading:
+                        for chip_html in re.findall(r'<a class="mirror-chip[^>]*data-kline-jump="rate_US10Y"[^>]*>.*?</a>', index_doc.raw_text, flags=re.S):
+                            if us10_live.reading not in chip_html:
+                                errors.append(f"[S6] index.html: rate_US10Y mirror chip missing current official reading {us10_live.reading}")
+                            if us10_froz.reading in chip_html:
+                                errors.append(f"[S6] index.html: rate_US10Y mirror chip mixes frozen {us10_froz.reading} with live reading")
+                        froz_us_day = market_risk_cards._extract_iso_day(us10_froz.observation)
+                        if froz_us_day:
+                            for pill_html in re.findall(r'<button[^>]*data-deck-sym="rate_US10Y"[^>]*>.*?</button>', index_doc.raw_text, flags=re.S):
+                                if us10_froz.reading in pill_html and froz_us_day not in pill_html:
+                                    errors.append(f"[S6] index.html: historical rate_US10Y deck capsule missing date {froz_us_day}")
+                            for tile_html in re.findall(r'<button[^>]*class="m-sub-tile"[^>]*data-kline-jump="rate_US10Y"[^>]*>.*?</button>', index_doc.raw_text, flags=re.S):
+                                if us10_froz.reading in tile_html and froz_us_day not in tile_html:
+                                    errors.append(f"[S6] index.html: historical rate_US10Y rates capsule missing date {froz_us_day}")
+                post_bundle = post_edition_evidence.load_verified_bundle(REPO_ROOT, market_state.get("edition_id"))
+                if post_bundle is not None:
+                    etf_doc = parsed_htmls.get("etfs.html")
+                    if etf_doc is not None and 'id="etf-primary-evidence-summary"' not in etf_doc.raw_text:
+                        errors.append("[S6] etfs.html: missing #etf-primary-evidence-summary coverage panel")
+                    an_doc = parsed_htmls.get("asset-news.html")
+                    if an_doc is not None and 'id="post-cutoff-primary-evidence"' not in an_doc.raw_text:
+                        errors.append("[S6] asset-news.html: missing #post-cutoff-primary-evidence coverage panel")
                 if "<details class=\"market-model-history\">" in index_doc.raw_text:
                     ed_id = str(market_state.get("edition_id") or "")
                     for summary_txt in re.findall(r'<details class="market-model-history">\s*<summary>(.*?)</summary>', index_doc.raw_text, flags=re.S):

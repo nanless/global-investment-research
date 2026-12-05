@@ -70,6 +70,10 @@ ISHARES_EQUITY_NAV_CODES = frozenset({"IEMG", "SOXX", "CNDX", "CSPX", "SWDA", "I
 VANGUARD_PROFILE = "https://investor.vanguard.com/investment-products/etfs/profile/"
 SATELLITE_VANGUARD_NAV = frozenset({"VWO", "VGK", "VXUS", "VT"})
 VANGUARD_NAV_CODES = SATELLITE_VANGUARD_NAV | {"VBIL", "BND", "VTIP", "VOO", "VTI", "VUG", "VTV", "VIG"}
+SSGA_NAV_CODES = frozenset({
+    "SPYM", "XLK", "XLF", "XLE", "XLV", "XLP", "XLI", "XLC",
+    "XLU", "XLY", "XLB", "XLRE", "GLDM", "GLD",
+})
 CLASS_NAMES = {
     "cash_mmf": "现金类",
     "fixed_income": "债券",
@@ -128,6 +132,12 @@ def official_nav_fields(code, venue):
         return {"https://www.ishares.com/" + ISHARES[code]: "issuer_unit_nav"}
     if venue == "us-stock" and code in VANGUARD_NAV_CODES:
         return {VANGUARD_PROFILE + code.lower(): "navPrice"}
+    if venue == "us-stock" and code in SSGA_NAV_CODES:
+        return {market_observations.SSGA + code.lower() + ".xlsx": "ssga_unit_nav"}
+    if venue == "us-stock" and code in non_equity_us_nav.VANECK_FUNDS:
+        return {non_equity_us_nav.VANECK_FUNDS[code][0]: "vaneck_unit_nav"}
+    if venue == "hk-stock" and code in non_equity_hk_nav.URL:
+        return {non_equity_hk_nav.URL[code]: "hk_issuer_unit_nav"}
     return {}
 
 
@@ -695,15 +705,16 @@ def fund_nav(code, venue, goal, start, receipts):
     elif code in VANGUARD_NAV_CODES:
         receipts.append(attempt("先锋基金官方净值", VANGUARD_PROFILE + code.lower(),
                                 lambda raw: vanguard_nav(raw, code)))
-    elif code in {"GLD", "GLDM", "XLRE"}:
+    elif code in SSGA_NAV_CODES:
         url = market_observations.SSGA + code.lower() + ".xlsx"
-        receipts.append(
-            attempt(
-                "道富历史单位净值",
-                url,
-                lambda raw: market_observations.nav_history(raw, code, start, goal),
-            )
-        )
+
+        def ssga_issuer(raw):
+            series = market_observations.nav_history(raw, code, start, goal)
+            identities = [{"code": code, "currency": "USD", "observation_date": dated,
+                           "field": "ssga_unit_nav", "value": value} for dated, value in series]
+            return {"series": series, "nav_identities": identities}
+
+        receipts.append(attempt("道富历史单位净值", url, ssga_issuer))
 
     if code == "GLD":
         receipts.append(
@@ -971,17 +982,25 @@ def collect(item, cutoff, rules):
                 alt = price
             price = exchange_price
     nav = []
-    if code in {"GDX", "USFR"}:
+    if code in {"GDX", "SMH", "USFR"}:
         dated_closes = {d for d, price_value in price["series"] if price_value > 0}
         nav.extend(non_equity_us_nav.fetch(code, trading_days=dated_closes))
     else:
         fund_nav(code, venue, goal, start, nav)
         if venue == "hk-stock" and code in non_equity_hk_nav.URL:
-            nav.extend(
-                non_equity_hk_nav.fetch(
-                    code, trading_days={d for d, value in price["series"] if value > 0}
-                )
-            )
+            for hk_rec in non_equity_hk_nav.fetch(
+                code, trading_days={d for d, value in price["series"] if value > 0}
+            ):
+                if hk_rec.get("series") and not hk_rec.get("nav_identities"):
+                    hk_rec = {
+                        **hk_rec,
+                        "nav_identities": [
+                            {"code": code, "currency": "HKD", "observation_date": d,
+                             "field": "hk_issuer_unit_nav", "value": v}
+                            for d, v in hk_rec["series"]
+                        ],
+                    }
+                nav.append(hk_rec)
     return {
         "code": code,
         "name": item["name"],

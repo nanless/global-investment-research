@@ -97,3 +97,67 @@ class MarketFrontPageTests(TestCase):
             fallback, fallback_10d = market_risk_cards.current_conditions(bad_root, equity, gold)
             self.assertEqual(fallback["vix"].reading, frozen["vix"].reading)
             self.assertIsNone(fallback_10d)
+        self.assertEqual(live["us10y"].change_bp, -7.0)
+
+    def test_post_edition_hkex_excerpt_181_funds_and_portal_wiring(self):
+        from scripts import post_edition_evidence, screener_facts
+
+        repo_root = Path(__file__).resolve().parents[1]
+        equity = json.loads((repo_root / "equity/state/market_state.json").read_text(encoding="utf-8"))
+        etf_doc = json.loads((repo_root / "equity/state/etf_universe.json").read_text(encoding="utf-8"))
+
+        cutoff, inv, pcf_overrides, bundle = post_edition_evidence.active_fund_inputs(repo_root, equity)
+        self.assertIsNotNone(bundle)
+        hkex_q = bundle["site_evidence"]["hkex_quotations_20261204"]
+        self.assertEqual(hkex_q["sha256"], "dcee59cc44f3e0bbbcd1d070dbf5525c66f1e3d71460928656032e40ef3d2dac")
+        self.assertEqual((hkex_q["excerpt_start"], hkex_q["excerpt_end"]), (0, 2_559_999))
+        self.assertEqual(len(hkex_q["segment_receipts"]), 14)
+        self.assertEqual(hkex_q["matched_hk_stocks"], 75)
+        self.assertEqual(hkex_q["matched_hk_etfs"], 16)
+
+        rows = [dict(r) for r in etf_doc["etfs"]]
+        screener_facts.apply_fund_ratings(
+            rows, inv, cutoff, gold_locked=True,
+            calendar_overrides=equity.get("calendar_overrides"), root=repo_root,
+            sse_primary_overrides=pcf_overrides,
+        )
+        rated_codes = sorted(r["code"] for r in rows if r["rating_status"] != "pending")
+        self.assertEqual(rated_codes, ["03152", "513970"])
+        by_code = {r["code"]: r for r in rows}
+        for v_code in ("VT", "VXUS", "VGK", "VWO"):
+            self.assertEqual(by_code[v_code]["rating_status"], "pending")
+            self.assertIn("2026-12-02", by_code[v_code]["rating_detail"])
+        self.assertEqual(
+            sum(1 for r in rows if (r.get("fund_assessment") or {}).get("verified_close")),
+            171,
+        )
+        cov_html = post_edition_evidence.render_fund_coverage_panel(
+            bundle, calendar_overrides=equity.get("calendar_overrides"), repo_root=repo_root,
+        )
+        self.assertIn('id="etf-primary-evidence-summary"', cov_html)
+        self.assertIn("0/4 计入 12-04 同日净值覆盖", cov_html)
+        self.assertIn("-0.82%", cov_html)
+        self.assertNotIn("12-07 盘前", cov_html)
+        self.assertNotIn("开盘前披露", cov_html)
+        self.assertNotIn("下一交易日盘前", cov_html)
+        site_html = post_edition_evidence.render_site_evidence_panel(
+            bundle, calendar_overrides=equity.get("calendar_overrides"), repo_root=repo_root,
+        )
+        self.assertIn('id="post-cutoff-primary-evidence"', site_html)
+        self.assertIn("0–2,559,999", site_html)
+        for token in ("593", "138", "rfx-sp-quot.json", "VT", "VXUS", "VGK", "VWO", "0/4"):
+            self.assertIn(token, cov_html)
+            self.assertIn(token, site_html)
+
+    def test_raw_archive_disclosure_preserves_locked_manifest_and_marks_five_gaps(self):
+        from scripts import post_edition_evidence
+
+        repo_root = Path(__file__).resolve().parents[1]
+        audit = post_edition_evidence.load_raw_archive_audit(repo_root)
+        self.assertEqual(
+            audit["manifest_sha256"],
+            "9b2f6c500ddadecc3d843e10e647f54ac5b04399a6ff89566c85788474cfcf8a",
+        )
+        self.assertEqual(audit["backfilled_verified_gz_count"], 138)
+        self.assertGreaterEqual(audit["materials_total_gz_count"], 593)
+        self.assertEqual(audit["missing_count"], 5)
