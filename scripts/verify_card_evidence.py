@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import re
 from typing import Any
+from urllib.parse import unquote
 
 if __package__:
     from .asset_research_brief import build_research_brief
@@ -64,7 +65,10 @@ def verify_brief_and_site(root: Path, site_dir: Path | None = None) -> dict[str,
 
     html_matched_asset_ids = 0
     html_matched_dossier_ids = 0
+    deep_links_checked = 0
+    invalid_deep_links: list[str] = []
     cross_page_checks: dict[str, bool] = {}
+    expected_ids = {str(a["id"]) for a in assets}
 
     if site_dir is not None:
         if not site_dir.is_dir():
@@ -75,7 +79,6 @@ def verify_brief_and_site(root: Path, site_dir: Path | None = None) -> dict[str,
                 errors.append({"rule": "asset_news", "msg": "missing asset-news.html"})
             else:
                 html = asset_news.read_text(encoding="utf-8")
-                expected_ids = {str(a["id"]) for a in assets}
                 asset_id_list = re.findall(r'data-asset-id="([^"]+)"', html)
                 dossier_id_list = re.findall(r'data-dossier-id="([^"]+)"', html)
                 if len(dossier_id_list) != len(set(dossier_id_list)):
@@ -87,21 +90,40 @@ def verify_brief_and_site(root: Path, site_dir: Path | None = None) -> dict[str,
                 html_matched_asset_ids = len(expected_ids & set(asset_id_list))
                 html_matched_dossier_ids = len(expected_ids & set(dossier_id_list))
 
-                # Verify 513970, 513980, 03152 same-day NAV parity and inline source links in rendered dossier cards
-                for code, pct in (("513970", "-0.82%"), ("513980", "-1.42%"), ("03152", "+0.02%")):
+                # Verify 513970, 513980, 03152 same-day NAV parity, exact precision (1139.8329), and inline source links
+                for code, pct, exact_nav in (("513970", "-0.82%", "0.8137"), ("513980", "-1.42%", "0.4585"), ("03152", "+0.02%", "1139.8329")):
                     m = re.search(rf'data-dossier-id="fund:[^"]*:{code}"[^>]*>(.*?)</dl>', html)
-                    if not m or pct not in m.group(1) or "未取得同估值日官净配对" in m.group(1) or '<a href="https://' not in m.group(1):
-                        errors.append({"rule": "same_day_nav_card", "asset_id": code, "msg": f"{code} dossier card missing {pct}, inline URL, or shows contradicting gap"})
+                    if not m or pct not in m.group(1) or exact_nav not in m.group(1) or "缺同估值日官净配对" in m.group(1) or '<a href="https://' not in m.group(1):
+                        errors.append({"rule": "same_day_nav_card", "asset_id": code, "msg": f"{code} dossier card missing {pct}/{exact_nav}, inline URL, or shows contradicting gap"})
 
                 # Verify 159509 does not misclassify query/clue partial-window routes as verified receipts
                 m159 = re.search(r'data-dossier-id="fund:[^"]*:159509"[^>]*>(.*?)</dl>', html)
                 if not m159 or "已核直接凭证 20 项" in m159.group(1):
                     errors.append({"rule": "source_classification", "asset_id": "159509", "msg": "159509 misclassified query routes as verified receipts"})
 
+                # Verify otc_fund cards explicitly mark exchange premium/discount as not applicable
+                otc_ids = [str(a["id"]) for a in assets if a.get("kind") == "otc_fund"][:3]
+                for oid in otc_ids:
+                    mo = re.search(rf'data-dossier-id="{re.escape(oid)}"[^>]*>(.*?)</dl>', html)
+                    if not mo or "场内折溢价：不适用" not in mo.group(1):
+                        errors.append({"rule": "otc_fund_na", "asset_id": oid, "msg": "otc_fund missing 场内折溢价：不适用"})
+
+            # Validate every asset-news.html?asset_id=... deep link across all built HTML files
+            for html_file in sorted(site_dir.rglob("*.html")):
+                rel = str(html_file.relative_to(site_dir))
+                text = html_file.read_text(encoding="utf-8")
+                for raw_id in re.findall(r'asset-news\.html\?asset_id=([^"#&]+)', text):
+                    deep_links_checked += 1
+                    target_id = unquote(raw_id)
+                    if target_id not in expected_ids:
+                        invalid_deep_links.append(f"{rel}->{target_id}")
+                        errors.append({"rule": "invalid_deep_link", "asset_id": target_id, "msg": f"{rel} links to non-existent dossier ID {target_id}"})
+
             # Cross-page entry & consistency checks
             for pg, marker in (
-                ("screener.html", "asset-news.html?asset_id="),
+                ("screener.html", "仅作 A/H 比较"),
                 ("etfs.html", "asset-news.html?asset_id="),
+                ("channels/bonds.html", "channel_product%3Abonds"),
                 ("channels/qdii_mrf.html", "asset-news.html?asset_id="),
                 ("non-equity-research.html", "asset-news.html"),
             ):
@@ -126,6 +148,8 @@ def verify_brief_and_site(root: Path, site_dir: Path | None = None) -> dict[str,
             "cross_day_violations": cross_day_violations,
             "html_matched_asset_ids": html_matched_asset_ids,
             "html_matched_dossier_ids": html_matched_dossier_ids,
+            "deep_links_checked": deep_links_checked,
+            "invalid_deep_links": invalid_deep_links,
             "cross_page_checks": cross_page_checks,
             "by_kind": dict(sorted(by_kind.items())),
             "error_count": len(errors),
@@ -150,7 +174,7 @@ def main() -> int:
         f"total={s['total_assets']} (registered={s['registered_assets']}, watch_only={s['watch_only_assets']})\n"
         f"four_section_complete={s['four_section_complete_cards']}/{s['total_assets']} ({s['four_section_complete_rate']:.2%})\n"
         f"explicit_gap={s['explicit_gap_cards']}/{s['pending_cards']} ({s['explicit_gap_rate']:.2%})\n"
-        f"cross_day_violations={s['cross_day_violations']} asset_ids={s['html_matched_asset_ids']} dossier_ids={s['html_matched_dossier_ids']}\n"
+        f"cross_day_violations={s['cross_day_violations']} asset_ids={s['html_matched_asset_ids']} dossier_ids={s['html_matched_dossier_ids']} deep_links_checked={s['deep_links_checked']} invalid_deep_links={len(s['invalid_deep_links'])}\n"
         f"cross_page_checks={s['cross_page_checks']}\n"
         f"errors={s['error_count']} passed={s['passed']}\n"
     )

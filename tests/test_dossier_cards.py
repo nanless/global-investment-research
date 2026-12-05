@@ -3,7 +3,7 @@
 from pathlib import Path
 import unittest
 
-from scripts import asset_research_brief, verify_card_evidence
+from scripts import asset_research_brief, build_site, verify_card_evidence
 from scripts.site_builder import dossier_cards
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -31,8 +31,12 @@ class DossierCardsTests(unittest.TestCase):
             self.assertNotIn("未取得同估值日官净配对", card["sections"]["valuation"], code)
             self.assertTrue(card.get("valuation_links"), code)
             if code in ("513980", "513970"):
-                self.assertIn("同日折价", card["sections"]["conditional_view"], code)
+                self.assertIn("站内观察分类", card["sections"]["conditional_view"], code)
+                self.assertIn("交易成本", card["sections"]["conditional_view"], code)
                 self.assertNotIn("高溢价", card["sections"]["conditional_view"], code)
+
+        self.assertIn("1139.8329", by_code["03152"]["dossier_card"]["sections"]["valuation"])
+        self.assertIn("站内观察分类", by_code["03152"]["dossier_card"]["sections"]["conditional_view"])
 
         card_159509 = by_code["159509"]["dossier_card"]
         self.assertFalse(card_159509["same_day_paired"])
@@ -41,6 +45,19 @@ class DossierCardsTests(unittest.TestCase):
         self.assertIn("严禁跨日拼算", card_159509["sections"]["valuation"])
         self.assertIn("当日真实折溢价未知", card_159509["sections"]["conditional_view"])
         self.assertLess(card_159509["verified_source_count"], 5)
+
+        otc = next(a for a in brief["assets"] if a.get("kind") == "otc_fund")
+        self.assertIn("场内折溢价：不适用", otc["dossier_card"]["sections"]["valuation"])
+
+        dossier_ids = frozenset(str(a["id"]) for a in brief["assets"])
+        self.assertNotIn("a-share:688347", dossier_ids)
+        self.assertNotIn("a-share:003816", dossier_ids)
+        self.assertEqual(
+            build_site._dossier_link("a-share:688347", dossier_ids, fallback_html='<span class="etf-chan-tag">仅作 A/H 比较</span>'),
+            '<span class="etf-chan-tag">仅作 A/H 比较</span>',
+        )
+        cp_link = build_site._dossier_link("channel_product:bonds:159600/511070", dossier_ids, prefix="../", label="产品资料卡")
+        self.assertIn("channel_product%3Abonds%3A159600%2F511070", cp_link)
 
     def test_dynamic_edition_gold_unlocked_and_zero_verified_sources(self) -> None:
         card = dossier_cards.build_dossier_card(

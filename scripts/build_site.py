@@ -4398,6 +4398,15 @@ _CHANNEL_DETAIL_EVIDENCE = {
 }
 
 
+def _dossier_link(asset_id: str, dossier_ids: Any | None, *, prefix: str = "", label: str = "资料卡", fallback_html: str = "") -> str:
+    if not asset_id:
+        return fallback_html
+    if dossier_ids is not None and asset_id not in dossier_ids:
+        return fallback_html
+    q_id = urllib.parse.quote(asset_id, safe="")
+    return f'<a class="etf-chan-tag" href="{prefix}asset-news.html?asset_id={q_id}#asset-news-index">{esc(label)}</a>'
+
+
 def build_channel_detail_page(
     ch: dict[str, Any],
     all_channels: list[dict[str, Any]],
@@ -4410,6 +4419,7 @@ def build_channel_detail_page(
     kline_manifest: dict[str, Any] | None = None,
     as_of_cst: str = "",
     calendar_overrides: list[dict] | None = None,
+    dossier_ids: Any | None = None,
 ) -> str:
     """Render a standalone channel detail page (channels/<id>.html) with 4-stage beginner loop + institutional depth."""
     cid = str(ch.get("id", "")).strip()
@@ -4525,7 +4535,9 @@ def build_channel_detail_page(
                                note="场内交易与基金申购赎回分开核查，以最新交易所及管理人公告为准。")
     prod_rows = "".join(
         f"<tr>"
-        f'<td class="nw"><span class="code-tag">{esc(p.get("code", ""))}</span></td>'
+        f'<td class="nw"><span class="code-tag">{esc(p.get("code", ""))}</span>'
+        + (" " + _dossier_link(f"channel_product:{cid}:{p.get('code', '')}", dossier_ids, prefix="../", label="产品资料卡") if dossier_ids is not None else "")
+        + "</td>"
         f"<td><strong>{esc(p.get('name', ''))}</strong></td>"
         f"<td>{esc(p.get('metric', ''))}</td>"
         f'<td class="nw">{esc(p.get("fee", ""))}</td>'
@@ -4609,7 +4621,7 @@ def build_channel_detail_page(
         etf_rows = "".join(
             f"<tr>"
             f'<td class="nw"><strong>{esc(_clean_etf_display_text(it.get("name", "")))}</strong><br><span class="code-tag">{esc(it.get("code", ""))}</span>'
-            + (f' <a class="etf-chan-tag" href="../asset-news.html?asset_id={esc(it["asset_news_id"])}#asset-news-index">资料卡</a>' if it.get("asset_news_id") else '')
+            + (f' {_dossier_link(str(it.get("asset_news_id") or ""), dossier_ids, prefix="../", label="资料卡")}' if it.get("asset_news_id") else '')
             + '</td>'
             f'<td><span class="etf-chan-tag">{esc(it.get("channel", ""))}</span><div class="sec-sub">{esc(it.get("tracking_index", ""))}</div>{_fmt_ch_etf_causal(it)}</td>'
             f'{_fmt_ch_etf_fee_td(it.get("fee_total_pct", ""))}'
@@ -10272,6 +10284,7 @@ def build_etfs_page(
     kline_manifest: dict[str, Any] | None = None,
     as_of_cst: str = "",
     calendar_overrides: list[dict] | None = None,
+    dossier_ids: Any | None = None,
 ) -> str:
     """Render the interactive Global Multi-Channel ETF Radar page (etfs.html)."""
     data = etf_data if isinstance(etf_data, dict) else {}
@@ -10374,7 +10387,7 @@ def build_etfs_page(
 
     static_rows = "".join(
         f"<tr>"
-        f'<td><div><button type="button" class="star-btn" data-watch-toggle="1" data-watch-kind="etf" data-watch-id="{esc(it.get("code", ""))}" data-watch-kline="etf_{esc(it.get("code", ""))}" data-watch-code="{esc(it.get("code", ""))}" data-watch-name="{esc(_clean_etf_display_text(it.get("name", "")))}" aria-label="切换自选">☆</button> <strong>{esc(_clean_etf_display_text(it.get("name", "")))}</strong></div><div><span class="code-tag">{esc(it.get("code", ""))}</span> <span class="etf-chan-tag">{esc(_clean_etf_display_text(it.get("category", "")))}</span>' + (f' <a class="etf-chan-tag" href="asset-news.html?asset_id=fund:{esc(asset_news_matrix.VENUES.get(it.get("channel"), ""))}:{esc(it.get("code", ""))}#asset-news-index">资料卡</a>' if asset_news_matrix.VENUES.get(it.get("channel")) else '') + '</div></td>'
+        f'<td><div><button type="button" class="star-btn" data-watch-toggle="1" data-watch-kind="etf" data-watch-id="{esc(it.get("code", ""))}" data-watch-kline="etf_{esc(it.get("code", ""))}" data-watch-code="{esc(it.get("code", ""))}" data-watch-name="{esc(_clean_etf_display_text(it.get("name", "")))}" aria-label="切换自选">☆</button> <strong>{esc(_clean_etf_display_text(it.get("name", "")))}</strong></div><div><span class="code-tag">{esc(it.get("code", ""))}</span> <span class="etf-chan-tag">{esc(_clean_etf_display_text(it.get("category", "")))}</span>' + (" " + _dossier_link(f"fund:{asset_news_matrix.VENUES.get(it.get('channel'), '')}:{it.get('code', '')}", dossier_ids, label="资料卡") if asset_news_matrix.VENUES.get(it.get("channel")) else '') + '</div></td>'
         f'<td><div><span class="mkt-badge mkt-{esc(it.get("market", ""))}">{esc(it.get("market_label", ""))}</span></div><div><span class="etf-chan-tag">{esc(it.get("channel", ""))}</span></div><div><span class="etf-ortho-tag">{esc(_ETF_ASSET_CLASS_LABELS.get(it["asset_class"], it["asset_class"]))} · {esc(_ETF_REGION_LABELS.get(it["region"], it["region"]))}</span></div></td>'
         f'<td><div>{esc(asset_evidence.fund_benchmark_text(it))}</div>{_fmt_etf_causal_chips(it)}</td>'
         f'{_fmt_etf_fee_td(it.get("fee_total_pct", ""))}'
@@ -10576,6 +10589,7 @@ def build_screener_page(
     hkd_cny_mid: float | None = None,
     hkd_cny_mid_date: str = "",
     realtime_eval: dict[str, Any] | None = None,
+    dossier_ids: Any | None = None,
 ) -> str:
     total = len(stocks)
     cnt_m = defaultdict(int)
@@ -10660,8 +10674,8 @@ def build_screener_page(
         ah_static_rows.append(
             "<tr>"
             f'<td><strong>{esc(r["name"])}</strong><div class="sec-sub">{esc(r["a_code"])} / {esc(r["h_code"])} '
-            f'<a class="etf-chan-tag" href="asset-news.html?asset_id=a-share:{esc(r["a_code"])}#asset-news-index">A股资料卡</a> '
-            f'<a class="etf-chan-tag" href="asset-news.html?asset_id=hk-stock:{esc(r["h_code"])}#asset-news-index">H股资料卡</a></div></td>'
+            + _dossier_link(f"a-share:{r['a_code']}", dossier_ids, label="A股资料卡", fallback_html='<span class="etf-chan-tag">仅作 A/H 比较</span>') + " "
+            + _dossier_link(f"hk-stock:{r['h_code']}", dossier_ids, label="H股资料卡", fallback_html='<span class="etf-chan-tag">仅作 A/H 比较</span>') + '</div></td>'
             f'<td><div>A: {esc(r["a_price"])}</div><div>H: {esc(r["h_price"])}</div>'
             f'<div class="sec-sub">{esc(quote_date)}{f" · {esc(quote_source)}" if quote_source else ""} {quote_links}</div>'
             f'{"".join(receipts)}</td>'
@@ -12014,6 +12028,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
     asset_evidence.add_later_financials(stocks, REPO_ROOT, eq_state["as_of_cst"],
                                        {market: update[0].isoformat() for market, update in updates.items()})
     realtime_eval_report, matrix, audit, current_brief = asset_evidence.current_inputs(REPO_ROOT)
+    dossier_ids = frozenset(str(a.get("id") or "") for a in (current_brief.get("assets") or []) if a.get("id"))
     if current_brief["edition_id"] != eq_state["edition_id"]:
         raise ValueError("逐标的研究与股市正式期号不同")
 
@@ -12485,6 +12500,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
             hkd_cny_mid=hkd_cny_mid,
             hkd_cny_mid_date=hkd_cny_mid_date,
             realtime_eval=realtime_eval_report,
+            dossier_ids=dossier_ids,
         ),
     )
     (out_dir / "screener.html").write_text(screener_html, encoding="utf-8")
@@ -12669,7 +12685,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                 total_kline_count=total_kline_cnt,
                 footer_ts=str(channels_data.get("as_of_label") or eq_as_of_disp),
                 gold_red_light=gold_tier0_locked,
-                content_html=build_channel_detail_page(ch, all_chs, channels_data, etf_data=etf_data, research_summary=non_equity_page.channel_summary(product_by_id[cid], "../"), realtime_eval=realtime_eval_report, usd_cny=usd_cny_live, fx_observation=fx_observation, kline_manifest=kline_manifest, as_of_cst=str(eq_state.get("as_of_cst") or ""), calendar_overrides=eq_state.get("calendar_overrides")),
+                content_html=build_channel_detail_page(ch, all_chs, channels_data, etf_data=etf_data, research_summary=non_equity_page.channel_summary(product_by_id[cid], "../"), realtime_eval=realtime_eval_report, usd_cny=usd_cny_live, fx_observation=fx_observation, kline_manifest=kline_manifest, as_of_cst=str(eq_state.get("as_of_cst") or ""), calendar_overrides=eq_state.get("calendar_overrides"), dossier_ids=dossier_ids),
             )
             (out_dir / "channels" / f"{cid}.html").write_text(detail_html, encoding="utf-8")
             channel_detail_pages += 1
@@ -12699,6 +12715,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                 kline_manifest=kline_manifest,
                 as_of_cst=str(eq_state.get("as_of_cst") or ""),
                 calendar_overrides=eq_state.get("calendar_overrides"),
+                dossier_ids=dossier_ids,
             )
             + render_three_route_comparator(compact=True, usd_cny=usd_cny_live, fx_observation=fx_observation)
             + '<div class="page-verify-bar no-print"><a class="btn btn-sm" href="non-equity-research.html#funds">核对基金收盘与正式净值的日期和价差 →</a></div>'

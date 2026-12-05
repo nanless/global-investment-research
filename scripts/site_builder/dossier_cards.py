@@ -72,6 +72,12 @@ def _num(val: Any) -> bool:
     return isinstance(val, (int, float)) and not isinstance(val, bool) and isfinite(val)
 
 
+def _fmt_num_exact(val: float) -> str:
+    """Preserve original decimal precision without :g 6-sig-fig truncation."""
+    text = f"{val:.6f}".rstrip("0").rstrip(".")
+    return text or "0"
+
+
 def _https_ok(url: Any) -> bool:
     if not isinstance(url, str) or not url:
         return False
@@ -177,19 +183,29 @@ def build_dossier_card(
         f"冻结模型口径（版次 {edition_lbl}，截点 {cutoff_iso}）：{val_out.get('status') or '待核'} — {val_out.get('summary') or ''}",
     ]
     if val_out.get("value") is not None:
-        val_parts.append(f"模型读数：{val_out['value']}")
+        val_method = method.get("valuation") or "同口径冻结估值模型"
+        val_parts.append(f"冻结模型读数：{val_out['value']}（指标/方法：{val_method}）")
 
     same_day_paired = False
     same_day_prem: float | None = None
     valuation_links: list[dict[str, str]] = []
-    if kind in _FUND_KINDS:
+    if kind == "otc_fund":
+        val_parts.append("场内折溢价：不适用（场外基金无二级市场实时成交价，仅跟踪官方净值与申赎费率对比）")
+        if post_fund_info and post_fund_info.get("hist_nav_day") and _num(post_fund_info.get("hist_nav_val")):
+            val_parts.append(
+                f"官方净值参考（{post_fund_info['hist_nav_day']}）："
+                f"{_fmt_num_exact(post_fund_info['hist_nav_val'])} {post_fund_info.get('currency', '')}"
+            )
+            if _https_ok(post_fund_info.get("hist_nav_url")):
+                valuation_links.append({"label": f"{post_fund_info['hist_nav_day']} 官净原件", "url": str(post_fund_info["hist_nav_url"])})
+    elif kind in _FUND_KINDS:
         if post_fund_info and _num(post_fund_info.get("close")) and _num(post_fund_info.get("nav")) and post_fund_info.get("same_day_nav"):
             prem = (post_fund_info["close"] / post_fund_info["nav"] - 1.0) * 100.0
             same_day_paired = True
             same_day_prem = prem
             val_parts.append(
-                f"刊后同估值日配对（{post_fund_info['day']}）：双源收盘 {post_fund_info['close']:g} "
-                f"/ 官方净值 {post_fund_info['nav']:g} {post_fund_info.get('currency', '')}，"
+                f"刊后同估值日配对（{post_fund_info['day']}）：双源收盘 {_fmt_num_exact(post_fund_info['close'])} "
+                f"/ 官方净值 {_fmt_num_exact(post_fund_info['nav'])} {post_fund_info.get('currency', '')}，"
                 f"同日折溢价 {prem:+.2f}%"
             )
             if _https_ok(post_fund_info.get("close_url")):
@@ -198,13 +214,13 @@ def build_dossier_card(
                 valuation_links.append({"label": "同日官净原件", "url": str(post_fund_info["nav_url"])})
         elif post_fund_info and post_fund_info.get("hist_nav_day") and _num(post_fund_info.get("hist_nav_val")):
             close_seg = (
-                f"双源收盘 {post_fund_info['close']:g} {post_fund_info.get('currency', '')}；"
+                f"双源收盘 {_fmt_num_exact(post_fund_info['close'])} {post_fund_info.get('currency', '')}；"
                 if _num(post_fund_info.get("close"))
                 else ""
             )
             val_parts.append(
-                f"刊后观测（{post_fund_info.get('day', '')}）：{close_seg}未取得同估值日官净配对，折溢价置空；"
-                f"仅列 {post_fund_info['hist_nav_day']} 历史官净参照 {post_fund_info['hist_nav_val']:g} "
+                f"刊后观测（{post_fund_info.get('day', '')}）：{close_seg}场内基金缺同估值日官净配对，折溢价置空；"
+                f"仅列 {post_fund_info['hist_nav_day']} 历史官净参照 {_fmt_num_exact(post_fund_info['hist_nav_val'])} "
                 f"{post_fund_info.get('currency', '')}，严禁跨日拼算"
             )
             if _https_ok(post_fund_info.get("close_url")):
@@ -212,42 +228,49 @@ def build_dossier_card(
             if _https_ok(post_fund_info.get("hist_nav_url")):
                 valuation_links.append({"label": f"{post_fund_info['hist_nav_day']} 官净原件", "url": str(post_fund_info["hist_nav_url"])})
         else:
-            val_parts.append("刊后折溢价：未取得同估值日官净配对，折溢价置空，严禁与历史净值跨日拼算")
+            val_parts.append("刊后折溢价：场内基金缺同估值日官净配对，折溢价置空，严禁与历史净值跨日拼算")
 
     val_parts.append(f"估值方法：{method.get('valuation', '')}")
     val_parts.append("假设与失效条件：依赖截点前同口径可核报价与财务/合同基准；若跨日混算、除权分红未同步或底层停牌则失效")
     valuation_text = "；".join(p for p in val_parts if p) + "。"
 
-    # 3. 条件式观点（按标的实测状态分化，避免对折价基金套高溢价模板）
+    # 3. 条件式观点（按标的实测状态分化，明确站内观察分类与交易成本/申赎条件）
     triggers: list[str] = []
     risks: list[str] = ["行情/净值时滞或接口超时导致参数偏移", "流动性冲击或跨市场汇率波动放大"]
     if gold_locked is True:
         triggers.append("仅当黄金风控门控重新满足开仓门槛时才评估恢复试仓；红灯期间新仓维持 0%")
         risks.insert(0, "实际利率（DFII10）维持高位压制无息黄金机会成本")
+    elif kind == "otc_fund":
+        triggers.append(
+            f"场内折溢价不适用，聚焦最新官方净值、申购赎回费率及持有期流动性条件（目标：{method.get('target', '净值与费用')}）"
+        )
+        if "债" in name or "短融" in name or "国债" in name:
+            triggers.append("测算债基税后净收益时须计入 2025-08-08 国债/地方债/金融债增值税新老划断边界")
     elif kind in _FUND_KINDS:
         if same_day_paired and same_day_prem is not None:
             if same_day_prem < -0.5:
                 triggers.append(
-                    f"当前同日折价（{same_day_prem:+.2f}%），继续观察折价收敛及二级流动性与一级申赎折算条件，不盲目外推套利"
+                    f"站内观察分类：同日折价（{same_day_prem:+.2f}%，偏离超过 -0.5% 观察带）；继续观察折价收敛及二级交易成本、流动性与一级申赎折算条件，不盲目外推套利"
                 )
             elif abs(same_day_prem) <= 0.5:
                 triggers.append(
-                    f"当前同日折溢价微幅波动（{same_day_prem:+.2f}%），维持中性观察，关注流动性与跟踪误差"
+                    f"站内观察分类：同日折溢价窄幅波动（{same_day_prem:+.2f}%，±0.5% 观察带内）；维持中性观察，结合买卖滑点、交易成本与跟踪误差判断"
                 )
             else:
                 triggers.append(
-                    f"当前同日溢价偏高（{same_day_prem:+.2f}%），优先等待溢价回落或改用场外合规申赎渠道"
+                    f"站内观察分类：同日溢价偏高（{same_day_prem:+.2f}%，超过 +0.5% 观察带）；结合交易成本与一级申赎条件，优先等待溢价回落或改用场外合规申赎渠道"
                 )
         else:
             triggers.append(
-                f"当日真实折溢价未知（缺同估值日官净配对），需待取得同估值日官净原件后再复算（目标：{method.get('target', '净值与价差')}）"
+                f"当日真实折溢价未知（场内基金缺同估值日官净配对），需待取得同估值日官净原件后再复算（目标：{method.get('target', '净值与价差')}）"
             )
         if "债" in name or "短融" in name or "国债" in name:
             triggers.append("测算债基/债券 ETF 税后净收益时须计入 2025-08-08 国债/地方债/金融债增值税新老划断边界")
     elif kind in _EQUITY_KINDS:
         if val_out.get("value") is not None:
+            val_method = method.get("valuation") or "同口径估值模型"
             triggers.append(
-                f"绑定冻结模型估值 {val_out['value']}（截点 {cutoff_iso}），待盈利预期修正或估值向行业中枢收敛（检验目标：{method.get('target', '相对行业收益')}）"
+                f"绑定冻结模型读数 {val_out['value']}（口径：{val_method}，截点 {cutoff_iso}），待盈利预期修正或估值向行业中枢收敛（检验目标：{method.get('target', '相对行业收益')}）"
             )
         else:
             triggers.append(

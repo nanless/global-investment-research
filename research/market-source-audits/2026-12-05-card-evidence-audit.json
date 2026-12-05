@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-05T17:29:21.709231+00:00",
+  "generated_at": "2026-12-05T17:53:00.091366+00:00",
   "summary": {
     "total_assets": 793,
     "registered_assets": 791,
@@ -12,9 +12,12 @@
     "cross_day_violations": 0,
     "html_matched_asset_ids": 793,
     "html_matched_dossier_ids": 793,
+    "deep_links_checked": 615,
+    "invalid_deep_links": [],
     "cross_page_checks": {
       "screener.html": true,
       "etfs.html": true,
+      "channels/bonds.html": true,
       "channels/qdii_mrf.html": true,
       "non-equity-research.html": true
     },
