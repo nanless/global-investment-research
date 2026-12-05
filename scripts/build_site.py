@@ -4589,6 +4589,7 @@ def build_channel_detail_page(
             k_lbl = _resolve_etf_kline_close_label(it, ch_kline_by_code, as_of_cst, calendar_overrides)
             if k_lbl:
                 rc["kline_close_label"] = k_lbl
+            rc["name"] = _clean_etf_display_text(rc.get("name", ""))
             enriched_ch_etfs.append(rc)
         related_etfs = enriched_ch_etfs
 
@@ -10310,6 +10311,7 @@ def build_etfs_page(
             row_copy = dict(it)
             row_copy["asset_class"] = ac
             row_copy["region"] = reg
+            row_copy["name"] = _clean_etf_display_text(row_copy.get("name", ""))
             row_copy["evidence"] = [
                 entry for entry in inventory_evidence(it, ETF_FIELDS, cutoff)
                 if entry["field"] not in {"premium_note", "action_role"}
