@@ -22,15 +22,17 @@ from zoneinfo import ZoneInfo
 
 if __package__:
     from .gir_core.cas import validate_sha256
+    from .gir_core.http_transport import sec_user_agent
     from .gir_core.json_io import canonical_bytes, sha256_bytes
     from .gir_core.time_cst import parse_iso_aware
 else:
     from gir_core.cas import validate_sha256
+    from gir_core.http_transport import sec_user_agent
     from gir_core.json_io import canonical_bytes, sha256_bytes
     from gir_core.time_cst import parse_iso_aware
 
 CATALOG = "https://www.microsoft.com/en-us/investor/sec-filings"
-USER_AGENT = "GlobalInvestmentResearch/1.0 (nanless@users.noreply.github.com)"
+USER_AGENT = sec_user_agent()
 QUARTERS = {
     1: ("First", 9, 30, "September"),
     2: ("Second", 12, 31, "December"),

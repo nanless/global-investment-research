@@ -18,11 +18,18 @@ from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import build_site  # noqa: E402
 import lint_site  # noqa: E402
 from gir_core.gold_authorization import ENTRY_GATE_IDS  # noqa: E402
+from tests._site_fixture import (  # noqa: E402
+    get_prebuilt_site_if_available,
+    get_shared_readonly_site,
+    verify_shared_site_strict_lint,
+)
 
 
 class TestQdiiQueueCalculator(unittest.TestCase):
@@ -1189,98 +1196,97 @@ class TestGateS7AndBundling(unittest.TestCase):
         self.assertIsNotNone(build_site._HARD_INFRA_RE.search("脚本 fetch_kline_data.py"))
 
     def test_live_build_bundles_klines_and_passes_all_7_strict_gates(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            out_dir = Path(tmp) / "site"
-            summary = build_site.build_site(out_dir)
-            self.assertTrue((out_dir / "charts.html").is_file())
-            self.assertTrue((out_dir / "assets" / "kline.js").is_file())
-            if (ROOT / "equity" / "state" / "klines" / "manifest.json").is_file():
-                self.assertTrue((out_dir / "assets" / "klines" / "manifest.json").is_file())
-                self.assertTrue((out_dir / "assets" / "klines" / "core.json").is_file())
-            self.assertGreaterEqual(summary["html_files"], 10)
-            live_policy = json.loads((ROOT / "equity/state/policy_calendar.json").read_text(encoding="utf-8"))
-            gold = json.loads((ROOT / "gold/data_snapshot.json").read_text(encoding="utf-8"))
-            equity = json.loads((ROOT / "equity/state/market_state.json").read_text(encoding="utf-8"))
-            cutoffs = {market: build_site._publication_news_cutoff(market, equity, gold)
-                       for market in ("gold", "a-share", "hk-stock", "us-stock")}
-            updates = build_site.research_archive.latest_market_updates(
-                ROOT, {**cutoffs, "non-equity": build_site._publication_news_cutoff("non-equity", equity, gold)},
+        out_dir = get_shared_readonly_site()
+        self.assertTrue((out_dir / "charts.html").is_file())
+        self.assertTrue((out_dir / "assets" / "kline.js").is_file())
+        if (ROOT / "equity" / "state" / "klines" / "manifest.json").is_file():
+            self.assertTrue((out_dir / "assets" / "klines" / "manifest.json").is_file())
+            self.assertTrue((out_dir / "assets" / "klines" / "core.json").is_file())
+        html_files_count = sum(1 for _ in out_dir.rglob("*.html"))
+        self.assertGreaterEqual(html_files_count, 10)
+        live_policy = json.loads((ROOT / "equity/state/policy_calendar.json").read_text(encoding="utf-8"))
+        gold = json.loads((ROOT / "gold/data_snapshot.json").read_text(encoding="utf-8"))
+        equity = json.loads((ROOT / "equity/state/market_state.json").read_text(encoding="utf-8"))
+        cutoffs = {market: build_site._publication_news_cutoff(market, equity, gold)
+                   for market in ("gold", "a-share", "hk-stock", "us-stock")}
+        updates = build_site.research_archive.latest_market_updates(
+            ROOT, {**cutoffs, "non-equity": build_site._publication_news_cutoff("non-equity", equity, gold)},
+        )
+        for market, cutoff in cutoffs.items():
+            daily = (out_dir / "daily" / f"{market}-latest.html").read_text(encoding="utf-8")
+            with self.subTest(market=market):
+                if market in updates:
+                    _, report = build_site.research_archive.render_latest_daily_update(ROOT, updates[market])
+                    self.assertTrue(lint_site._matches_visible_section(daily, "latest-market-update", report))
+                    historical_fold = '<details class="disclosure-inline" id="previous-market-edition">'
+                    self.assertLess(daily.index('id="latest-market-update"'), daily.index(historical_fold))
+                    self.assertEqual(len(re.findall(r"<h1\b", daily)), 1)
+                self.assertIn(f'data-calendar-edition="{live_policy["edition_id"]}"', daily)
+                rendered_ids = set(re.findall(r'data-event-id="([^"]+)"', daily))
+                selected = build_site.point_in_time_events.scheduled_events(live_policy, cutoff)
+                allowed_ids = {
+                    item["event_id"] for item in selected
+                    if market.replace("-", "_") in item["affected_markets"]
+                }
+                if allowed_ids:
+                    self.assertTrue(rendered_ids)
+                self.assertLessEqual(rendered_ids, allowed_ids)
+        if "non-equity" in updates:
+            non_equity = (out_dir / "non-equity-research.html").read_text(encoding="utf-8")
+            _, report = build_site.research_archive.render_latest_daily_update(
+                ROOT, updates["non-equity"], target_directory="",
             )
-            for market, cutoff in cutoffs.items():
-                daily = (out_dir / "daily" / f"{market}-latest.html").read_text(encoding="utf-8")
-                with self.subTest(market=market):
-                    if market in updates:
-                        _, report = build_site.research_archive.render_latest_daily_update(ROOT, updates[market])
-                        self.assertTrue(lint_site._matches_visible_section(daily, "latest-market-update", report))
-                        historical_fold = '<details class="disclosure-inline" id="previous-market-edition">'
-                        self.assertLess(daily.index('id="latest-market-update"'), daily.index(historical_fold))
-                        self.assertEqual(len(re.findall(r"<h1\b", daily)), 1)
-                    self.assertIn(f'data-calendar-edition="{live_policy["edition_id"]}"', daily)
-                    rendered_ids = set(re.findall(r'data-event-id="([^"]+)"', daily))
-                    selected = build_site.point_in_time_events.scheduled_events(live_policy, cutoff)
-                    allowed_ids = {
-                        item["event_id"] for item in selected
-                        if market.replace("-", "_") in item["affected_markets"]
-                    }
-                    if allowed_ids:
-                        self.assertTrue(rendered_ids)
-                    self.assertLessEqual(rendered_ids, allowed_ids)
-            if "non-equity" in updates:
-                non_equity = (out_dir / "non-equity-research.html").read_text(encoding="utf-8")
-                _, report = build_site.research_archive.render_latest_daily_update(
-                    ROOT, updates["non-equity"], target_directory="",
-                )
-                self.assertTrue(lint_site._matches_visible_section(non_equity, "latest-market-update", report))
-                self.assertLess(non_equity.index('id="previous-market-edition"'), non_equity.index('id="forward"'))
-                self.assertEqual(len(re.findall(r"<h1\b", non_equity)), 1)
-            rc = lint_site.main([str(out_dir), "--strict"])
-            self.assertEqual(rc, 0)
+            self.assertTrue(lint_site._matches_visible_section(non_equity, "latest-market-update", report))
+            self.assertLess(non_equity.index('id="previous-market-edition"'), non_equity.index('id="forward"'))
+            self.assertEqual(len(re.findall(r"<h1\b", non_equity)), 1)
+        rc = verify_shared_site_strict_lint(out_dir)
+        self.assertEqual(rc, 0)
 
-            overviews = ["index.html", "channels.html", *(
-                f"channels/{cid}.html" for cid in lint_site.REQUIRED_MULTI_ASSET_CHANNELS
-            )]
-            overview_docs = {name: lint_site.parse_html_file(name, out_dir / name, (out_dir / name).read_text(encoding="utf-8"))
-                             for name in overviews}
-            source_channels = json.loads((ROOT / "equity/state/multi_asset_channels.json").read_text(encoding="utf-8"))
-            stale_pitch = next(row["beginner_one_liner"] for row in source_channels["channels"] if row["id"] == "qdii_mrf")
-            source_doc = overview_docs["index.html"]
-            source_doc.raw_text = re.sub(
-                r'(id="channel-card-summary-qdii_mrf">).*?(</p>)',
-                lambda match: match[1] + html.escape(stale_pitch) + match[2], source_doc.raw_text, count=1,
-            )
-            overview_errors = []
-            lint_site._check_channel_overview_summaries(overview_docs, overview_errors)
-            self.assertEqual(len(overview_errors), 1)
-            self.assertIn("#channel-card-summary-qdii_mrf", overview_errors[0])
+        overviews = ["index.html", "channels.html", *(
+            f"channels/{cid}.html" for cid in lint_site.REQUIRED_MULTI_ASSET_CHANNELS
+        )]
+        overview_docs = {name: lint_site.parse_html_file(name, out_dir / name, (out_dir / name).read_text(encoding="utf-8"))
+                         for name in overviews}
+        source_channels = json.loads((ROOT / "equity/state/multi_asset_channels.json").read_text(encoding="utf-8"))
+        stale_pitch = next(row["beginner_one_liner"] for row in source_channels["channels"] if row["id"] == "qdii_mrf")
+        source_doc = overview_docs["index.html"]
+        source_doc.raw_text = re.sub(
+            r'(id="channel-card-summary-qdii_mrf">).*?(</p>)',
+            lambda match: match[1] + html.escape(stale_pitch) + match[2], source_doc.raw_text, count=1,
+        )
+        overview_errors = []
+        lint_site._check_channel_overview_summaries(overview_docs, overview_errors)
+        self.assertEqual(len(overview_errors), 1)
+        self.assertIn("#channel-card-summary-qdii_mrf", overview_errors[0])
 
-            screener = out_dir / "screener.html"
-            etfs = out_dir / "etfs.html"
-            stock_html = screener.read_text(encoding="utf-8")
-            etf_html = etfs.read_text(encoding="utf-8")
-            stock = lint_site.parse_html_file("screener.html", screener, stock_html)
-            etf = lint_site.parse_html_file("etfs.html", etfs, etf_html)
-            stock_inventory = json.loads(stock.screener_json_raw)
-            stock_inventory[0].update(price="999,999 元", price_source="交易所已认证")
-            stock_inventory[0]["rating_label"] = "改用上一期评级"
-            stock.screener_json_raw = json.dumps(stock_inventory)
-            inventory = json.loads(etf.etf_json_raw)
-            row = next(item for item in inventory if item["evidence"])
-            row[row["evidence"][0]["field"]] = "篡改后仍保留同一引文"
-            row["rating_status"] = "过期评级"
-            etf.etf_json_raw = json.dumps(inventory)
-            stock.raw_text = re.sub(
-                r'(<script id="ah-matrix-data" type="application/json">).*?(</script>)',
-                r"\g<1>[]\2", stock_html, flags=re.S,
-            )
-            market = json.loads((ROOT / "equity/state/market_state.json").read_text(encoding="utf-8"))
-            gold = json.loads((ROOT / "gold/data_snapshot.json").read_text(encoding="utf-8"))
-            errors = []
-            lint_site._check_published_inventory(out_dir, {"screener.html": stock, "etfs.html": etf}, market, gold, errors)
-            self.assertTrue(any("rendered cited field" in error for error in errors), errors)
-            self.assertTrue(any("A/H matrix differs" in error for error in errors), errors)
-            self.assertTrue(any("current quote or assessment" in error and "price_source" in error and "rating_label" in error
-                                for error in errors), errors)
-            self.assertTrue(any("current fund assessment rating_status" in error for error in errors), errors)
+        screener = out_dir / "screener.html"
+        etfs = out_dir / "etfs.html"
+        stock_html = screener.read_text(encoding="utf-8")
+        etf_html = etfs.read_text(encoding="utf-8")
+        stock = lint_site.parse_html_file("screener.html", screener, stock_html)
+        etf = lint_site.parse_html_file("etfs.html", etfs, etf_html)
+        stock_inventory = json.loads(stock.screener_json_raw)
+        stock_inventory[0].update(price="999,999 元", price_source="交易所已认证")
+        stock_inventory[0]["rating_label"] = "改用上一期评级"
+        stock.screener_json_raw = json.dumps(stock_inventory)
+        inventory = json.loads(etf.etf_json_raw)
+        row = next(item for item in inventory if item["evidence"])
+        row[row["evidence"][0]["field"]] = "篡改后仍保留同一引文"
+        row["rating_status"] = "过期评级"
+        etf.etf_json_raw = json.dumps(inventory)
+        stock.raw_text = re.sub(
+            r'(<script id="ah-matrix-data" type="application/json">).*?(</script>)',
+            r"\g<1>[]\2", stock_html, flags=re.S,
+        )
+        market = json.loads((ROOT / "equity/state/market_state.json").read_text(encoding="utf-8"))
+        gold = json.loads((ROOT / "gold/data_snapshot.json").read_text(encoding="utf-8"))
+        errors = []
+        lint_site._check_published_inventory(out_dir, {"screener.html": stock, "etfs.html": etf}, market, gold, errors)
+        self.assertTrue(any("rendered cited field" in error for error in errors), errors)
+        self.assertTrue(any("A/H matrix differs" in error for error in errors), errors)
+        self.assertTrue(any("current quote or assessment" in error and "price_source" in error and "rating_label" in error
+                            for error in errors), errors)
+        self.assertTrue(any("current fund assessment rating_status" in error for error in errors), errors)
 
 
 class TestSixMarketCockpitAndOrthogonalEtfUpgrades(unittest.TestCase):
@@ -1317,22 +1323,27 @@ class TestSixMarketCockpitAndOrthogonalEtfUpgrades(unittest.TestCase):
         self.assertEqual(etf_data.get("counts_by_region"), dict(rg_counter))
 
     def test_six_market_cockpit_hk_role_btc_guard_qdii_ctas_and_six_tab_kline(self):
-        gold_snap, eq_state, ch_data, etf_data, kline_manifest = self._load_live_ssots()
-        stock_counts = {
-            "a-share": int(eq_state["markets"]["a_share"]["stock_pool_count"]),
-            "hk-stock": int(eq_state["markets"]["hk_stock"]["stock_pool_count"]),
-            "us-stock": int(eq_state["markets"]["us_stock"]["stock_pool_count"]),
-        }
-        cockpit = build_site.build_cockpit_page(
-            gold_snap,
-            eq_state,
-            {},
-            stock_counts,
-            channels_data=ch_data,
-            etf_data=etf_data,
-            kline_manifest=kline_manifest,
-        )
-        doc = lint_site.parse_html_file("index.html", Path("index.html"), f"<!doctype html><html><body>{cockpit}</body></html>")
+        prebuilt = get_prebuilt_site_if_available()
+        if prebuilt is not None:
+            cockpit = (prebuilt / "index.html").read_text(encoding="utf-8")
+            doc = lint_site.parse_html_file("index.html", prebuilt / "index.html", cockpit)
+        else:
+            gold_snap, eq_state, ch_data, etf_data, kline_manifest = self._load_live_ssots()
+            stock_counts = {
+                "a-share": int(eq_state["markets"]["a_share"]["stock_pool_count"]),
+                "hk-stock": int(eq_state["markets"]["hk_stock"]["stock_pool_count"]),
+                "us-stock": int(eq_state["markets"]["us_stock"]["stock_pool_count"]),
+            }
+            cockpit = build_site.build_cockpit_page(
+                gold_snap,
+                eq_state,
+                {},
+                stock_counts,
+                channels_data=ch_data,
+                etf_data=etf_data,
+                kline_manifest=kline_manifest,
+            )
+            doc = lint_site.parse_html_file("index.html", Path("index.html"), f"<!doctype html><html><body>{cockpit}</body></html>")
 
         # 1. All 6 cockpit cards
         for req_card in ("card-a-share", "card-hk-stock", "card-us-stock", "card-rates", "card-gold", "card-nonus"):
@@ -1437,17 +1448,26 @@ class TestSixMarketCockpitAndOrthogonalEtfUpgrades(unittest.TestCase):
             f"Channel 08 (qdii_mrf) name must start with 'QDII', got {ch08.get('name')!r}",
         )
 
-        cockpit = build_site.build_cockpit_page(
-            gold_snap,
-            eq_state,
-            {},
-            {"a-share": 76, "hk-stock": 75, "us-stock": 80},
-            channels_data=ch_data,
-            etf_data=etf_data,
-            kline_manifest=kline_manifest,
-        )
+        prebuilt = get_prebuilt_site_if_available()
+        if prebuilt is not None:
+            cockpit = (prebuilt / "index.html").read_text(encoding="utf-8")
+            doc = lint_site.parse_html_file("index.html", prebuilt / "index.html", cockpit)
+            channels_html = (prebuilt / "channels.html").read_text(encoding="utf-8")
+            qdii_detail = (prebuilt / "channels" / "qdii_mrf.html").read_text(encoding="utf-8")
+        else:
+            cockpit = build_site.build_cockpit_page(
+                gold_snap,
+                eq_state,
+                {},
+                {"a-share": 76, "hk-stock": 75, "us-stock": 80},
+                channels_data=ch_data,
+                etf_data=etf_data,
+                kline_manifest=kline_manifest,
+            )
+            doc = lint_site.parse_html_file("index.html", Path("index.html"), f"<!doctype html><html><body>{cockpit}</body></html>")
+            channels_html = build_site.build_channels_page(ch_data, etf_data=etf_data, eq_state=eq_state)
+            qdii_detail = build_site.build_channel_detail_page(ch08, ch_data["channels"], ch_data, etf_data=etf_data)
         self.assertIn("ch-role-group", cockpit)
-        doc = lint_site.parse_html_file("index.html", Path("index.html"), f"<!doctype html><html><body>{cockpit}</body></html>")
         for cid in lint_site.REQUIRED_MULTI_ASSET_CHANNELS:
             self.assertIn(f"ch-{cid}", doc.ids, f"Missing Layer 3 channel card #ch-{cid} inside .ch-role-group")
 
@@ -1457,13 +1477,11 @@ class TestSixMarketCockpitAndOrthogonalEtfUpgrades(unittest.TestCase):
         self.assertNotIn("ch-hnw", qdii_home.classes)
         self.assertNotIn("300万门槛", qdii_home.inner_text)
 
-        channels_html = build_site.build_channels_page(ch_data, etf_data=etf_data, eq_state=eq_state)
         qdii_ch_page = lint_site._inspect_element_by_id(channels_html, "ch-qdii_mrf")
         self.assertIsNotNone(qdii_ch_page)
         self.assertNotIn("ch-hnw", qdii_ch_page.classes)
         self.assertNotIn("300万门槛", qdii_ch_page.inner_text)
 
-        qdii_detail = build_site.build_channel_detail_page(ch08, ch_data["channels"], ch_data, etf_data=etf_data)
         self.assertNotIn("300万门槛", qdii_detail)
         self.assertNotIn("300万合格投资者专享", qdii_detail)
 
@@ -1474,10 +1492,17 @@ class TestSixMarketCockpitAndOrthogonalEtfUpgrades(unittest.TestCase):
         self.assertIn("合格投资者", pft_home.inner_text)
 
     def test_etfs_orthogonal_filters_and_charts_expanded_groups(self):
-        gold_snap, eq_state, ch_data, etf_data, kline_manifest = self._load_live_ssots()
-        etfs_html = build_site.build_etfs_page(
-            etf_data, channel_count=len(ch_data["channels"]), channels_data=ch_data,
-        )
+        prebuilt = get_prebuilt_site_if_available()
+        if prebuilt is not None:
+            etfs_html = (prebuilt / "etfs.html").read_text(encoding="utf-8")
+            charts_html = (prebuilt / "charts.html").read_text(encoding="utf-8")
+        else:
+            gold_snap, eq_state, ch_data, etf_data, kline_manifest = self._load_live_ssots()
+            etfs_html = build_site.build_etfs_page(
+                etf_data, channel_count=len(ch_data["channels"]), channels_data=ch_data,
+            )
+            multi_idx = build_site._resolve_multi_index_groups(gold_snap, eq_state, kline_manifest)
+            charts_html = build_site.build_charts_page(gold_snap, eq_state, multi_idx, [], etf_data, kline_manifest)
         self.assertIn('data-etf-preset="qdii"', etfs_html)
 
         # Top .stat-tile cards on etfs.html use orthogonal data-etf-stat-ortho
@@ -1522,8 +1547,6 @@ class TestSixMarketCockpitAndOrthogonalEtfUpgrades(unittest.TestCase):
             self.assertIn(req_ch, ch_vals, f"etfs.html missing channel filter {req_ch!r}")
 
         # charts.html renders non_us_global & bonds_reits group filters
-        multi_idx = build_site._resolve_multi_index_groups(gold_snap, eq_state, kline_manifest)
-        charts_html = build_site.build_charts_page(gold_snap, eq_state, multi_idx, [], etf_data, kline_manifest)
         self.assertIn('data-chart-group="non_us_global"', charts_html)
         self.assertIn('data-chart-group="bonds_reits"', charts_html)
 
@@ -3087,12 +3110,14 @@ class TestWave2VisualWidgetsCockpitAndSiteLinters(unittest.TestCase):
             out_dir = tmp_path / "_site"
             ordinary_dailies, _ = build_site.discover_dailies()
             preview_dailies = [fri_item, *(item for item in ordinary_dailies if item.market != "a-share")]
+            stub_brief = {
+                "edition_id": "2026-11-28_1130", "as_of": "2026-11-28T12:00:00+08:00", "assets": [], "events": [],
+            }
             with (
                 patch.object(build_site, "EQUITY_DIR", tmp_eq_dir),
                 patch.object(build_site, "discover_dailies", return_value=(preview_dailies, {})),
-                patch.object(build_site.asset_evidence, "build_research_brief", return_value={
-                    "edition_id": "2026-11-28_1130", "as_of": "2026-11-28T12:00:00+08:00", "assets": [], "events": [],
-                }),
+                patch.object(build_site.asset_evidence, "current_inputs", return_value=(None, {}, {}, stub_brief)),
+                patch.object(build_site.asset_evidence, "render_current", return_value=""),
             ):
                 build_site.build_site(out_dir)
 

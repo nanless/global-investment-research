@@ -8,9 +8,11 @@ import gzip
 from hashlib import sha256
 import json
 from math import isfinite
+import os
 from pathlib import Path
 import re
 from statistics import fmean
+import subprocess
 from zoneinfo import ZoneInfo
 
 if __package__:
@@ -24,6 +26,9 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 CASE = ROOT / "research/event-price-reactions/2026-12-04-quotes.json"
 SNAP = Path("research/snapshots/2026-12-01-midday/assets/klines")
+ENV_SNAPSHOT_KLINES_DIR = "GIR_SNAPSHOT_KLINES_DIR"
+ENV_ARCHIVE_BRANCH = "GIR_ARCHIVE_BRANCH"
+DEFAULT_ARCHIVE_BRANCH = "archive/editions"
 NY = ZoneInfo("America/New_York")
 HK = ZoneInfo("Asia/Hong_Kong")
 HK_DAYS = ("2026-11-11", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-25")
@@ -166,10 +171,77 @@ def intraday_comparison(us, asset, peer):
     return result
 
 
-def historical_control(root, official):
+def resolve_snapshot_klines_dir(root: Path, snapshot_dir: Path | str | None = None) -> Path:
+    """Resolve historical klines directory from explicit arg, env override, or default SNAP."""
+    root_path = Path(root)
+    raw_override = snapshot_dir if snapshot_dir is not None else os.environ.get(ENV_SNAPSHOT_KLINES_DIR)
+    if raw_override:
+        candidate = Path(raw_override)
+        if not candidate.is_absolute():
+            candidate = root_path / candidate
+        if not (candidate / "stocks_hk.json").is_file() and (candidate / "assets" / "klines").is_dir():
+            return candidate / "assets" / "klines"
+        return candidate
+    return root_path / SNAP
+
+
+def _read_klines_from_archive_branch(root: Path, archive_branch: str, filename: str) -> bytes | None:
+    """Read a historical kline shard from a git archive branch without touching the working tree."""
+    candidates = (
+        f"{SNAP.as_posix()}/{filename}",
+        f"equity/state/klines/{filename}",
+    )
+    for rel in candidates:
+        res = subprocess.run(
+            ["git", "-C", str(root), "cat-file", "blob", f"{archive_branch}:{rel}"],
+            capture_output=True,
+            check=False,
+        )
+        if res.returncode == 0 and res.stdout:
+            return res.stdout
+    return None
+
+
+def historical_control(root, official, *, snapshot_dir=None, archive_branch=None, allow_missing=True):
     # Freeze both the data vintage and the out-of-time split. This vintage was acquired after the event.
+    root_path = Path(root)
+    klines_dir = resolve_snapshot_klines_dir(root_path, snapshot_dir)
+    archive_ref = archive_branch if archive_branch is not None else os.environ.get(ENV_ARCHIVE_BRANCH)
+
+    required = (("stocks_hk.json", "stk_00700.HK"), ("etfs_offshore.json", "etf_02800"))
+    raw_by_file = {}
+    missing_files = []
+    for filename, _ in required:
+        disk_path = klines_dir / filename
+        if disk_path.is_file():
+            raw_by_file[filename] = disk_path.read_bytes()
+            continue
+        if archive_ref:
+            archived_raw = _read_klines_from_archive_branch(root_path, archive_ref, filename)
+            if archived_raw is not None:
+                raw_by_file[filename] = archived_raw
+                continue
+        missing_files.append(filename)
+
+    if missing_files:
+        if not allow_missing:
+            raise FileNotFoundError(
+                f"Historical control kline shards missing in {klines_dir}: {', '.join(missing_files)}"
+            )
+        return {
+            "status": "snapshot_unavailable",
+            "reason": "historical_snapshot_offloaded_or_missing",
+            "expected_dir": str(klines_dir),
+            "missing_files": missing_files,
+            "archive_branch": archive_ref or DEFAULT_ARCHIVE_BRANCH,
+            "hint": (
+                f"Pass --snapshot-dir / {ENV_SNAPSHOT_KLINES_DIR} "
+                f"or set {ENV_ARCHIVE_BRANCH}={DEFAULT_ARCHIVE_BRANCH}"
+            ),
+        }
+
     def prices(file, code):
-        series = json.loads((root / SNAP / file).read_bytes())["series"][code]
+        series = json.loads(raw_by_file[file])["series"][code]
         if series["id"] != code or series["currency"] != "HKD" or series["market"] != "hk-stock":
             raise ValueError("Historical control requires the same HKD securities throughout")
         bars = series["bars"]
@@ -247,13 +319,16 @@ def event_timeline(sources):
             time.fromisoformat(k), NY)-hearing).total_seconds()/60) for k in MARKS}}
 
 
-def report(quotes, root):
+def report(quotes, root, *, snapshot_dir=None, archive_branch=None, allow_missing_snapshot=True):
     h,m = quotes["hkex_daily"],quotes["nasdaq_minutes"]
     return {"event_timeline":event_timeline(quotes["event_sources"]), "tencent_hkd":{"prior_1_session":daily_comparison(h,HK_DAYS[1],HK_DAYS[2]),
                            "prior_5_sessions":daily_comparison(h,HK_DAYS[0],HK_DAYS[2]),
                            "next_1_session":daily_comparison(h,HK_DAYS[2],HK_DAYS[3]),
                            "next_5_sessions":daily_comparison(h,HK_DAYS[2],HK_DAYS[4]),
-                           "date_ordered_retrospective_control":historical_control(root,h)},
+                           "date_ordered_retrospective_control":historical_control(
+                               root, h, snapshot_dir=snapshot_dir, archive_branch=archive_branch,
+                               allow_missing=allow_missing_snapshot,
+                           )},
             "salesforce_intraday":intraday_comparison(m,"CRM","NOW"), "nvidia_intraday":intraday_comparison(m,"NVDA","AMD"),
             "nvidia_around_scheduled_hearing":narrow_window(m,"NVDA","09:59","10:30",peer="AMD"),
             "forecast_archive_known_at":RATE_SNAPSHOT,"registered_forecasts":trial_rows(root)}
@@ -261,12 +336,27 @@ def report(quotes, root):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--case", type=Path, default=CASE, help="Path to compact quotes JSON case file")
     p.add_argument("--originals",type=Path,help="Check compact marks against retained original acquisition files")
+    p.add_argument("--snapshot-dir", type=Path, default=None, help="Override historical snapshot klines directory")
+    p.add_argument("--archive-branch", default=None, help="Optional git archive branch fallback (e.g. archive/editions)")
+    p.add_argument("--strict-snapshot", action="store_true", help="Fail instead of degrading if snapshot klines are absent")
     args = p.parse_args()
-    quotes = json.loads(CASE.read_bytes())
+    quotes = json.loads(args.case.read_bytes())
     if args.originals and extract(args.originals) != quotes:
         raise ValueError("Original provider bytes do not reproduce the compact marks")
-    print(json.dumps(report(quotes,ROOT),indent=2,ensure_ascii=False,allow_nan=False))
+    print(json.dumps(
+        report(
+            quotes,
+            ROOT,
+            snapshot_dir=args.snapshot_dir,
+            archive_branch=args.archive_branch,
+            allow_missing_snapshot=not args.strict_snapshot,
+        ),
+        indent=2,
+        ensure_ascii=False,
+        allow_nan=False,
+    ))
 
 
 if __name__ == "__main__":

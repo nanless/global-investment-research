@@ -12,21 +12,26 @@ from hashlib import sha256
 from io import StringIO
 import json
 from math import isfinite
-import os
 from pathlib import Path
 import re
-from threading import Lock
-import time
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
 from zoneinfo import ZoneInfo
 
 if __package__:
     from .company_event_research import company_view
+    from .gir_core.http_transport import (
+        HostRateLimiter,
+        fetch_bytes,
+    )
     from .gir_core.time_cst import parse_iso_aware
     from .state_transaction import install_locked, state_write_lock
 else:
     from company_event_research import company_view
+    from gir_core.http_transport import (
+        HostRateLimiter,
+        fetch_bytes,
+    )
     from gir_core.time_cst import parse_iso_aware
     from state_transaction import install_locked, state_write_lock
 
@@ -76,34 +81,19 @@ def digest(raw):
 class Downloader:
     """Pace all worker threads together below EDGAR's ten requests per second."""
 
-    def __init__(self):
-        self.lock = Lock()
-        self.next_request = 0.0
+    def __init__(self, *, rate_limiter: HostRateLimiter | None = None):
+        self.rate_limiter = rate_limiter or HostRateLimiter(default_interval_s=0.25)
 
     def __call__(self, url):
-        for attempt in range(3):
-            with self.lock:
-                delay = self.next_request - time.monotonic()
-                if delay > 0:
-                    time.sleep(delay)
-                self.next_request = time.monotonic() + 0.25
-            headers = {
-                "User-Agent": os.getenv(
-                    "GIR_SEC_USER_AGENT",
-                    "GlobalInvestmentResearch/1.0 (nanless@users.noreply.github.com)",
-                ),
-                "From": "nanless@users.noreply.github.com",
-            }
-            try:
-                with urlopen(Request(url, headers=headers), timeout=20) as response:
-                    return response.read()
-            except HTTPError as error:
-                if error.code not in (429, 500, 502, 503, 504) or attempt == 2:
-                    raise
-            except (TimeoutError, URLError):
-                if attempt == 2:
-                    raise
-            time.sleep(2 ** (attempt + 1))
+        return fetch_bytes(
+            url,
+            timeout=20,
+            retries=2,
+            backoff_base=2.0,
+            follow_redirects=True,
+            rate_limiter=self.rate_limiter,
+            opener=urlopen,
+        )
 
 
 def ticker_hints(fetch):

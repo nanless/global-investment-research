@@ -20,14 +20,22 @@ from zoneinfo import ZoneInfo
 if __package__:
     from . import cn_annual_evidence as cn, equity_annual_evidence as sec
     from .edition_inventory import edition_name, funds, check_capture_window
+    from .gir_core.http_transport import (
+        DEFAULT_SEC_UA as SEC_USER_AGENT,
+        build_ssl_context,
+        is_ssl_eof_error,
+    )
     from .providers import market_daily_evidence
-    from .providers.http import DEFAULT_SEC_UA as SEC_USER_AGENT, build_ssl_context, is_ssl_eof_error
     from .state_transaction import state_read_lock, state_write_lock, install_locked
 else:
     import cn_annual_evidence as cn, equity_annual_evidence as sec
     from edition_inventory import edition_name, funds, check_capture_window
+    from gir_core.http_transport import (
+        DEFAULT_SEC_UA as SEC_USER_AGENT,
+        build_ssl_context,
+        is_ssl_eof_error,
+    )
     from providers import market_daily_evidence
-    from providers.http import DEFAULT_SEC_UA as SEC_USER_AGENT, build_ssl_context, is_ssl_eof_error
     from state_transaction import state_read_lock, state_write_lock, install_locked
 
 ROOT = Path(__file__).resolve().parents[1]

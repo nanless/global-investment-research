@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import posixpath
 import re
+import subprocess
 from datetime import datetime
 from hashlib import sha256
 from html import escape, unescape
@@ -19,6 +21,9 @@ else:
     from reader_edition_language import clean_reader_html
 
 MIDDAY_SNAPSHOT = Path("research/snapshots/2026-12-01-midday")
+ENV_MIDDAY_SNAPSHOT_DIR = "GIR_MIDDAY_SNAPSHOT_DIR"
+ENV_ARCHIVE_BRANCH = "GIR_ARCHIVE_BRANCH"
+DEFAULT_ARCHIVE_BRANCH = "archive/editions"
 CST = ZoneInfo("Asia/Shanghai")
 MARKET_NAMES = {"gold": "黄金", "a-share": "A 股", "hk-stock": "港股", "us-stock": "美股", "non-equity": "跨市场与投资渠道"}
 MARKET_UPDATE = re.compile(r'<meta name="gir-market-update" content="([^"]+)"\s*/?>')
@@ -237,31 +242,137 @@ def flagship_review_html(updates, market):
             f'<p>{escape(methods)}手册的历史情景按各自注明的日期阅读。</p></aside>')
 
 
-def publish_midday_snapshot(root: Path, site: Path) -> str:
+_STRIPPED_GIT_ENV_VARS: tuple[str, ...] = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+)
+
+
+def _clean_git_env() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items() if k not in _STRIPPED_GIT_ENV_VARS}
+
+
+def resolve_midday_snapshot(root: Path, snapshot_dir: Path | str | None = None) -> tuple[Path, Path]:
+    """Resolve midday snapshot source directory and portal-relative destination path."""
+    root_path = Path(root)
+    override = snapshot_dir if snapshot_dir is not None else os.environ.get(ENV_MIDDAY_SNAPSHOT_DIR)
+    if override:
+        candidate = Path(override)
+        if ".." in candidate.parts:
+            raise ValueError(f"快照路径不得包含上级目录跳转：{override}")
+        if candidate.is_absolute():
+            return candidate, MIDDAY_SNAPSHOT
+        if not candidate.parts:
+            raise ValueError(f"快照相对路径无效：{override}")
+        source = root_path / candidate
+        if not source.resolve().is_relative_to(root_path.resolve()):
+            raise ValueError(f"快照路径越界：{override}")
+        return source, candidate
+    return root_path / MIDDAY_SNAPSHOT, MIDDAY_SNAPSHOT
+
+
+def midday_snapshot_status(
+    root: Path,
+    *,
+    snapshot_dir: Path | str | None = None,
+    archive_branch: str | None = None,
+) -> dict[str, object]:
+    """Inspect local availability or archive-branch offload status of the historical snapshot."""
+    root_path = Path(root)
+    source, dest_rel = resolve_midday_snapshot(root_path, snapshot_dir)
+    manifest_path = source / "snapshot.json"
+    archive_ref = archive_branch or os.environ.get(ENV_ARCHIVE_BRANCH) or DEFAULT_ARCHIVE_BRANCH
+    if source.is_dir() and manifest_path.is_file():
+        try:
+            files = json.loads(manifest_path.read_bytes()).get("files", {})
+            file_count = len(files) if isinstance(files, dict) else 0
+        except (OSError, ValueError):
+            file_count = 0
+        return {
+            "status": "available",
+            "path": str(source),
+            "dest_rel": dest_rel.as_posix(),
+            "file_count": file_count,
+            "archive_branch": archive_ref,
+        }
+    check = subprocess.run(
+        ["git", "-C", str(root_path), "cat-file", "-e", f"{archive_ref}:{dest_rel.as_posix()}/snapshot.json"],
+        capture_output=True,
+        check=False,
+        env=_clean_git_env(),
+    )
+    if check.returncode == 0:
+        return {
+            "status": "offloaded_to_archive",
+            "path": str(source),
+            "dest_rel": dest_rel.as_posix(),
+            "archive_branch": archive_ref,
+        }
+    return {
+        "status": "snapshot_unavailable",
+        "path": str(source),
+        "dest_rel": dest_rel.as_posix(),
+        "archive_branch": archive_ref,
+    }
+
+
+def publish_midday_snapshot(
+    root: Path,
+    site: Path,
+    *,
+    snapshot_dir: Path | str | None = None,
+    archive_branch: str | None = None,
+    status_out: dict[str, object] | None = None,
+) -> str:
     """Copy the dated portal and verify its frozen files against their inventory."""
-    source = root / MIDDAY_SNAPSHOT
-    if not source.is_dir():
+    source, dest_rel = resolve_midday_snapshot(root, snapshot_dir)
+    manifest_path = source / "snapshot.json"
+    if not source.is_dir() or not manifest_path.is_file():
+        if status_out is not None:
+            status_out.update(
+                midday_snapshot_status(root, snapshot_dir=snapshot_dir, archive_branch=archive_branch)
+            )
         return ""
-    manifest = (source / "snapshot.json").read_bytes()
+    manifest = manifest_path.read_bytes()
     files = json.loads(manifest)["files"]
     actual = {
         file.relative_to(source).as_posix(): file
-        for file in source.rglob("*") if file.is_file() and file != source / "snapshot.json"
+        for file in source.rglob("*") if file.is_file() and file != manifest_path
     }
     if set(actual) != set(files) or not {"index.html", "scorecard.html"} <= set(actual):
         raise ValueError("12 月 1 日午报站点文件与清单不一致")
 
-    destination = site / MIDDAY_SNAPSHOT
+    site_resolved = Path(site).resolve()
+    destination = Path(site) / dest_rel
+    dest_resolved = destination.resolve()
+    if not dest_resolved.is_relative_to(site_resolved):
+        raise ValueError(f"12 月 1 日午报站点输出路径越界：{dest_rel}")
     for name, source_file in actual.items():
+        name_path = Path(name)
+        if name_path.is_absolute() or ".." in name_path.parts:
+            raise ValueError(f"12 月 1 日午报站点文件清单路径非法：{name}")
         contents = source_file.read_bytes()
         if source_file.is_symlink() or sha256(contents).hexdigest() != files[name]:
             raise ValueError(f"12 月 1 日午报站点文件摘要不一致：{name}")
         target = destination / name
+        if not target.resolve().is_relative_to(dest_resolved):
+            raise ValueError(f"12 月 1 日午报站点目标路径越界：{name}")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(contents)
     (destination / "snapshot.json").write_bytes(manifest)
+    if status_out is not None:
+        status_out.update(
+            {
+                "status": "available",
+                "path": str(source),
+                "dest_rel": dest_rel.as_posix(),
+                "file_count": len(actual),
+            }
+        )
 
-    url = MIDDAY_SNAPSHOT.as_posix()
+    url = dest_rel.as_posix()
     return (
         '<aside class="callout" aria-label="12 月 1 日午报补发">'
         '<strong>12 月 1 日午报已补发</strong>'
@@ -275,11 +386,35 @@ def publish_midday_snapshot(root: Path, site: Path) -> str:
     )
 
 
+def _legacy_heading(root: Path, rel: str) -> str:
+    p = root / rel
+    text: str | None = None
+    if p.is_file():
+        text = p.read_text(encoding="utf-8")
+    else:
+        res = subprocess.run(
+            ["git", "-C", str(root), "cat-file", "blob", f"{LEGACY_REVISION}:{rel}"],
+            capture_output=True,
+            check=False,
+            env=_clean_git_env(),
+        )
+        if res.returncode == 0 and res.stdout:
+            text = res.stdout.decode("utf-8", errors="replace")
+    if text is None:
+        return p.stem
+    heading = re.search(r"^# (.+)$", text, re.M)
+    if not heading:
+        raise ValueError(f"早期原稿缺少标题 {p.name}")
+    return heading[1]
+
+
 def publish(root: Path, site: Path) -> tuple[str, int]:
     folder = site / "research"
     folder.mkdir(exist_ok=True)
     notes = []
-    for source in sorted((root / "research").glob("*.html"), reverse=True):
+    research_dir = root / "research"
+    sources = sorted(research_dir.glob("*.html"), reverse=True) if research_dir.is_dir() else []
+    for source in sources:
         text = _reviewed_report(root, source)
         match = re.search(r"<title>(.*?)</title>", text, re.I | re.S)
         if not match or not re.match(r"^\d{4}-\d{2}-\d{2}-", source.name):
@@ -294,12 +429,10 @@ def publish(root: Path, site: Path) -> tuple[str, int]:
     legacy = []
     for rel in LEGACY_SOURCE:
         p = root / rel
-        heading = re.search(r"^# (.+)$", p.read_text(encoding="utf-8"), re.M)
-        if not heading:
-            raise ValueError(f"早期原稿缺少标题 {p.name}")
+        title = _legacy_heading(root, rel)
         ref = f"https://github.com/nanless/global-investment-research/blob/{LEGACY_REVISION}/{quote(rel)}"
         legacy.append(
-            f'<li>{escape(p.stem.split("_")[0])} · <a href="{ref}">{escape(heading[1])}</a></li>'
+            f'<li>{escape(p.stem.split("_")[0])} · <a href="{ref}">{escape(title)}</a></li>'
         )
     return (
         '<section class="factor-section" id="research-archive"><h2>专项研究与复核记录</h2>'

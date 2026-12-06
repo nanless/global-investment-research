@@ -20,10 +20,12 @@ Fixed safe commands (no arbitrary external path arguments accepted):
 from __future__ import annotations
 
 import argparse
+from base64 import b64decode
 from collections import Counter
 import copy
 from datetime import date, datetime, timedelta
 from functools import wraps
+from hashlib import sha256
 import json
 import math
 import os
@@ -36,9 +38,24 @@ from urllib.parse import urlsplit
 if __package__:
     from .edition_index_contract import LAST_LEGACY_EDITION, synchronize_heading
     from . import review_evidence
+    from .events.verify_event_claims import (
+        ALLOWED_DIRECTIONS as EVENT_CLAIM_ALLOWED_DIRECTIONS,
+        ALLOWED_MECHANISM_TAGS as EVENT_CLAIM_ALLOWED_MECHANISM_TAGS,
+        ALLOWED_SOURCE_TIERS as EVENT_CLAIM_ALLOWED_SOURCE_TIERS,
+        CasSourceStore,
+        EVENT_SOURCES_REL_DIR,
+        MAX_SOURCE_BYTES as EVENT_CLAIM_MAX_SOURCE_BYTES,
+        gold_buy_authorized as _gold_buy_authorized,
+        load_known_asset_universe as _load_known_asset_universe,
+        verify_event_claims,
+    )
     from .gir_core import news_materials
     from .gir_core.events import EVENT_STATES, INACTIVE_STATES, cutoff_time, event_record_error, evidence_time, news_status, observed_surprise
-    from .gir_core.gold_authorization import GOLD_DOSSIER_KEYS as _CORE_GOLD_DOSSIER_KEYS
+    from .gir_core.gold_authorization import (
+        GOLD_DOSSIER_KEYS as _CORE_GOLD_DOSSIER_KEYS,
+        GOLD_ETF_CODES,
+        GOLD_EXTRA_DOSSIER_KEYS,
+    )
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json, retain_inventory_evidence
     from .source_links import (
         POLICY_EVENT_AUDIT_START, is_https_source as _is_strict_https_url, is_policy_event_source, policy_extra_source_error,
@@ -48,9 +65,24 @@ if __package__:
 else:
     from edition_index_contract import LAST_LEGACY_EDITION, synchronize_heading
     import review_evidence
+    from events.verify_event_claims import (
+        ALLOWED_DIRECTIONS as EVENT_CLAIM_ALLOWED_DIRECTIONS,
+        ALLOWED_MECHANISM_TAGS as EVENT_CLAIM_ALLOWED_MECHANISM_TAGS,
+        ALLOWED_SOURCE_TIERS as EVENT_CLAIM_ALLOWED_SOURCE_TIERS,
+        CasSourceStore,
+        EVENT_SOURCES_REL_DIR,
+        MAX_SOURCE_BYTES as EVENT_CLAIM_MAX_SOURCE_BYTES,
+        gold_buy_authorized as _gold_buy_authorized,
+        load_known_asset_universe as _load_known_asset_universe,
+        verify_event_claims,
+    )
     from gir_core import news_materials
     from gir_core.events import EVENT_STATES, INACTIVE_STATES, cutoff_time, event_record_error, evidence_time, news_status, observed_surprise
-    from gir_core.gold_authorization import GOLD_DOSSIER_KEYS as _CORE_GOLD_DOSSIER_KEYS
+    from gir_core.gold_authorization import (
+        GOLD_DOSSIER_KEYS as _CORE_GOLD_DOSSIER_KEYS,
+        GOLD_ETF_CODES,
+        GOLD_EXTRA_DOSSIER_KEYS,
+    )
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json, retain_inventory_evidence
     from source_links import (
         POLICY_EVENT_AUDIT_START, is_https_source as _is_strict_https_url, is_policy_event_source, policy_extra_source_error,
@@ -301,21 +333,12 @@ CHANNEL_META_KEYS = frozenset({
 })
 DOSSIER_META_KEYS = frozenset({"market", "code", "name", "depth_tier", "updated_at", "evidence"})
 
-GOLD_ETF_CODES = frozenset({
-    "518660", "518880", "518850", "159934", "159937", "518800",
-    "517520", "159562", "02840", "03081",
-    "GLD", "IAU", "IAUM", "GLDM", "IGLN", "GDX", "GDXJ",
-})
 GOLD_ETF_NAME_RE = re.compile(
     r"(?<!非)(?:黄金|金矿|实物金|沪金|金股|SPDR\s*金(?!融)|SPDR\s*Gold|iShares\s*Gold|Physical\s*Gold|Gold\s*Miners)",
     flags=re.IGNORECASE,
 )
 GOLD_ETF_FORBIDDEN_ROLE_RE = re.compile(r"(?:底座|买入|推荐|定投|配置|建仓|吸纳|加仓)")
-GOLD_DOSSIER_KEYS = _CORE_GOLD_DOSSIER_KEYS | frozenset({
-    "a-share:600489", "a-share:600988", "a-share:000975",
-    "hk-stock:01818.HK", "hk-stock:01787.HK", "hk-stock:02099.HK",
-    "us-stock:B", "us-stock:AEM", "us-stock:WPM", "us-stock:FNV",
-})
+GOLD_DOSSIER_KEYS = _CORE_GOLD_DOSSIER_KEYS | GOLD_EXTRA_DOSSIER_KEYS
 GOLD_BASE_ROLE_RE = re.compile(r"(?:当下底座|绿色底座|🟢)")
 GOLD_BASE_NEGATION_RE = re.compile(
     r"(?:严禁|禁止|切忌|不可|不得|暂不|不宜|绝不|决不|不要|不能|不|非|不是|勿)"
@@ -396,9 +419,14 @@ ALLOWED_EQUITY_PATCH_TOP_KEYS = frozenset({
     "etf_universe",
     "deep_dossiers",
     "policy_calendar",
+    "event_claims",
+    "rebuild_fundamentals",
+    "stock_fundamentals",
+    "etf_fundamentals",
     "note",
     "summary",
 })
+ALLOWED_EVENT_CLAIMS_PATCH_KEYS = frozenset({"claims", "source_materials"})
 ALLOWED_MULTI_ASSET_PATCH_KEYS = frozenset({"top_level_updates", "channels_patch"})
 ALLOWED_ETF_PATCH_KEYS = frozenset({"top_level_updates", "etfs_upsert", "etfs_remove"})
 ALLOWED_DOSSIERS_PATCH_KEYS = frozenset({"top_level_updates", "dossiers_patch"})
@@ -2432,6 +2460,254 @@ def _validate_merged_equity_dbs(
     return errs
 
 
+def _event_claims_schema_hint() -> dict[str, Any]:
+    return {
+        "required_fields": [
+            "claim_id",
+            "published_at_cst",
+            "source_url",
+            "source_accession_sha256",
+            "verbatim_excerpt",
+            "summary_zh",
+            "affected_assets",
+            "mechanism_tag",
+            "direction",
+            "falsification_rule",
+        ],
+        "optional_fields": ["source_tier"],
+        "allowed_source_tiers": sorted(EVENT_CLAIM_ALLOWED_SOURCE_TIERS),
+        "allowed_mechanism_tags": sorted(EVENT_CLAIM_ALLOWED_MECHANISM_TAGS),
+        "allowed_directions": sorted(EVENT_CLAIM_ALLOWED_DIRECTIONS),
+        "allowed_patch_object_keys": sorted(ALLOWED_EVENT_CLAIMS_PATCH_KEYS),
+    }
+
+
+def _stage_event_claim_sources(
+    repo_root: Path,
+    source_materials: Any,
+) -> tuple[dict[Path, bytes], dict[str, Any]]:
+    if source_materials is None:
+        return {}, {}
+    if not isinstance(source_materials, list) or len(source_materials) > 40:
+        raise ValueError("event_claims.source_materials must be a list of at most 40 archived source objects.")
+    staged: dict[Path, bytes] = {}
+    overlay: dict[str, Any] = {}
+    raw_sources_dir = repo_root / EVENT_SOURCES_REL_DIR
+    if raw_sources_dir.is_symlink():
+        raise ValueError("event_claims.source_materials target directory cannot be a symlink.")
+    base_dir = _safe_repo_path(repo_root, "equity", "state", "event_sources")
+    for idx, doc in enumerate(source_materials):
+        if not isinstance(doc, dict):
+            raise ValueError(f"event_claims.source_materials[{idx}] must be an object.")
+        if "body_b64" in doc and isinstance(doc.get("receipt"), dict):
+            rel_path, packet_bytes = news_materials.prepare_material(doc)
+            target = repo_root / rel_path
+            if target.parent.resolve() != (repo_root.resolve() / rel_path.parent):
+                raise ValueError("event_claims.source_materials target directory cannot be a symlink.")
+            if (target.exists() or target.is_symlink()) and news_materials.read_material(repo_root, rel_path) != packet_bytes:
+                raise ValueError(f"Refusing to overwrite existing archived source {rel_path}.")
+            if rel_path in staged and staged[rel_path] != packet_bytes:
+                raise ValueError(f"Conflicting duplicate source_materials target {rel_path}.")
+            staged[rel_path] = packet_bytes
+            encoded_doc = json.loads(packet_bytes.decode("utf-8"))
+            src_sha = encoded_doc["receipt"]["source_sha256"]
+            overlay[src_sha] = encoded_doc
+            overlay[rel_path.stem] = encoded_doc
+            continue
+
+        body_b64 = doc.get("body_b64")
+        if not isinstance(body_b64, str) or len(body_b64) > 2 * EVENT_CLAIM_MAX_SOURCE_BYTES:
+            raise ValueError(f"event_claims.source_materials[{idx}] requires valid base64 'body_b64'.")
+        raw = b64decode(body_b64, validate=True)
+        if not 0 < len(raw) <= EVENT_CLAIM_MAX_SOURCE_BYTES:
+            raise ValueError(f"event_claims.source_materials[{idx}] raw bytes empty or exceed size limit.")
+        digest = sha256(raw).hexdigest()
+        declared_sha = doc.get("source_sha256") or doc.get("source_accession_sha256")
+        if declared_sha is not None and declared_sha != digest:
+            raise ValueError(
+                f"event_claims.source_materials[{idx}] sha256_mismatch: declared {declared_sha!r} != actual {digest!r}."
+            )
+        media = str(doc.get("media") or "auto").strip().lower()
+        if media not in {"auto", "html", "text", "pdf"}:
+            raise ValueError(f"event_claims.source_materials[{idx}] invalid media {media!r}.")
+        if "url" in doc and "source_url" in doc and doc["url"] != doc["source_url"]:
+            raise ValueError(f"event_claims.source_materials[{idx}] conflicting 'url' and 'source_url'.")
+        raw_url = doc.get("url") if "url" in doc else doc.get("source_url")
+        if not isinstance(raw_url, str) or not _is_strict_https_url(raw_url.strip(), published_source=True, direct=True):
+            raise ValueError(
+                f"event_claims.source_materials[{idx}] requires a valid direct HTTPS 'url' (got {raw_url!r})."
+            )
+        url = raw_url.strip()
+        stored_obj: dict[str, Any] = {
+            "schema_version": 1,
+            "source_sha256": digest,
+            "byte_length": len(raw),
+            "media": media,
+            "url": url,
+            "body_b64": body_b64,
+        }
+        packet_bytes = _serialize_json(stored_obj)
+        rel_path = EVENT_SOURCES_REL_DIR / f"{digest}.json"
+        target = base_dir / f"{digest}.json"
+        if target.is_symlink():
+            raise ValueError(f"event_claims.source_materials symlink target rejected: {rel_path}.")
+        if target.exists() and target.read_bytes() != packet_bytes:
+            raise ValueError(f"Refusing to overwrite existing archived event source {rel_path}.")
+        if rel_path in staged and staged[rel_path] != packet_bytes:
+            raise ValueError(f"Conflicting duplicate source_materials target {rel_path}.")
+        staged[rel_path] = packet_bytes
+        overlay[digest] = {"raw": raw, "media": media, "url": url}
+    return staged, overlay
+
+
+def _process_event_claims_patch(
+    repo_root: Path,
+    raw_section: Any,
+    *,
+    edition_id: str,
+    as_of_date: str,
+    gold_snap: dict[str, Any] | None,
+    gold_tier0_active: bool,
+    market_state: dict[str, Any] | None,
+    merged_pc: dict[str, Any] | None,
+    merged_eu: dict[str, Any] | None,
+    merged_dd: dict[str, Any] | None,
+    staged_materials: dict[Path, bytes],
+    errors: list[str],
+) -> tuple[dict[str, Any] | None, dict[Path, bytes]]:
+    claims_list: Any = None
+    source_materials: Any = None
+    if isinstance(raw_section, list):
+        claims_list = raw_section
+    elif isinstance(raw_section, dict):
+        unknown = set(raw_section.keys()) - ALLOWED_EVENT_CLAIMS_PATCH_KEYS
+        if unknown:
+            errors.append(
+                f"Unknown key(s) in event_claims patch: {sorted(unknown)} "
+                f"(allowed: {sorted(ALLOWED_EVENT_CLAIMS_PATCH_KEYS)})"
+            )
+            return None, {}
+        claims_list = raw_section.get("claims")
+        source_materials = raw_section.get("source_materials")
+        if not isinstance(claims_list, list):
+            errors.append("event_claims.claims must be a list of structured event claim objects.")
+            return None, {}
+    else:
+        errors.append("patch.event_claims must be a list of event claim objects (or an object with 'claims').")
+        return None, {}
+
+    staged_sources: dict[Path, bytes] = {}
+    overlay: dict[str, Any] = {}
+    try:
+        staged_sources, overlay = _stage_event_claim_sources(repo_root, source_materials)
+    except (OSError, TypeError, ValueError) as exc:
+        errors.append(f"event_claims.source_materials: {exc}")
+        return None, {}
+
+    cutoff_cst: str | None = None
+    for candidate_ts in (
+        market_state.get("as_of_cst") if isinstance(market_state, dict) else None,
+        merged_pc.get("as_of_cst") if isinstance(merged_pc, dict) else None,
+    ):
+        if isinstance(candidate_ts, str) and candidate_ts.strip():
+            try:
+                cutoff_cst = _validate_iso_cst_timestamp(candidate_ts, "event_claims.cutoff_cst")
+                break
+            except ValueError:
+                continue
+    if cutoff_cst is None:
+        if DATE_RE.fullmatch(as_of_date) and len(edition_id) >= 15 and edition_id[11:15].isdigit():
+            cutoff_cst = f"{as_of_date}T{edition_id[11:13]}:{edition_id[13:15]}:00+08:00"
+        else:
+            errors.append("event_claims: cannot determine valid CST cutoff timestamp for anti-lookahead check.")
+            return None, {}
+
+    if gold_snap is not None and "tier1_gates" in gold_snap:
+        gold_claims_blocked = gold_tier0_active or not _gold_buy_authorized(
+            gold_snap, edition=edition_id, cutoff=cutoff_cst,
+        )
+    else:
+        gold_claims_blocked = gold_tier0_active
+
+    extra_assets: set[str] = set()
+    extra_gold_assets: set[str] = set()
+    if isinstance(merged_eu, dict) and isinstance(merged_eu.get("etfs"), list):
+        for item in merged_eu["etfs"]:
+            if not isinstance(item, dict):
+                continue
+            code = str(item.get("code", "")).strip()
+            if code:
+                extra_assets.add(code)
+                extra_assets.add(f"etf_{code}")
+                norm_c = _normalize_etf_code(code)
+                if norm_c:
+                    extra_assets.add(norm_c)
+                if item.get("asset_class") == "gold" or item.get("gold_locked") is True:
+                    extra_gold_assets.add(code)
+                    if norm_c:
+                        extra_gold_assets.add(norm_c)
+    if isinstance(merged_dd, dict) and isinstance(merged_dd.get("dossiers"), dict):
+        for dkey in merged_dd["dossiers"]:
+            if isinstance(dkey, str) and dkey.strip():
+                extra_assets.add(dkey.strip())
+                if ":" in dkey:
+                    cpart = dkey.split(":", 1)[1].strip()
+                    if cpart:
+                        extra_assets.add(cpart)
+                        extra_assets.add(f"stk_{cpart}")
+
+    source_store = CasSourceStore(
+        repo_root=repo_root,
+        overlay=overlay,
+        material_packets=staged_materials,
+    )
+    known_universe = _load_known_asset_universe(repo_root, extra_assets=extra_assets)
+
+    verified, rejected, audit_summary = verify_event_claims(
+        claims_list,
+        cutoff_cst=cutoff_cst,
+        source_store=source_store,
+        gold_new_buy_blocked=gold_claims_blocked,
+        known_assets=known_universe,
+        extra_gold_assets=extra_gold_assets or None,
+    )
+
+    if rejected:
+        for rej in rejected:
+            cid = rej.get("claim_id", "unknown")
+            reasons_txt = ", ".join(rej.get("reasons", []))
+            details_txt = "; ".join(rej.get("details", []))
+            errors.append(f"event_claims[{cid}] rejected ({reasons_txt}): {details_txt}")
+        return None, {}
+
+    # Reader-facing hygiene checks on verified Chinese summaries & falsification rules
+    for claim in verified:
+        cid = claim["claim_id"]
+        for fld in ("summary_zh", "falsification_rule"):
+            sval = str(claim.get(fld, ""))
+            if LOCAL_PATH_RE.search(sval):
+                errors.append(f"event_claims[{cid}].{fld}: leaked local filesystem path.")
+            if fld == "summary_zh":
+                hits = BANNED_INTERNAL_RE.findall(sval)
+                if hits:
+                    errors.append(f"event_claims[{cid}].summary_zh: leaked internal term(s): {sorted(set(hits))}")
+                errors.extend(_scan_text_for_crypto_buy(f"event_claims[{cid}].summary_zh", sval))
+                if gold_claims_blocked:
+                    errors.extend(_scan_text_for_gold_buy(f"event_claims[{cid}].summary_zh", sval))
+
+    persisted_doc: dict[str, Any] = {
+        "schema_version": 1,
+        "edition_id": edition_id,
+        "as_of_date": as_of_date,
+        "cutoff_cst": cutoff_cst,
+        "gold_new_buy_blocked": gold_claims_blocked,
+        "total_claims": len(verified),
+        "summary": audit_summary,
+        "claims": verified,
+    }
+    return persisted_doc, staged_sources
+
+
 def _validate_market_state_fx_proof(market_state: Any, *, edition_id: str) -> list[str]:
     """Ensure market_state usdjpy_3d_change_pct matches usdjpy_3d_evidence to market_risk_cards precision."""
     if not isinstance(market_state, dict) or market_state.get("edition_id") != edition_id:
@@ -2471,6 +2747,93 @@ def _validate_market_state_fx_proof(market_state: Any, *, edition_id: str) -> li
             f"to '三日变动待核'. Run `python3 scripts/edition_data_bundle.py --ecb-usdjpy` to obtain exact precision."
         ]
     return []
+
+
+def _dedupe_staged_writes(
+    repo_root: Path,
+    *staged_maps: tuple[str, dict[Path, bytes]],
+) -> list[tuple[Path, bytes]]:
+    """Deduplicate staged relative writes across sources; fail closed on conflicting bytes."""
+    deduped: dict[Path, tuple[Path, bytes]] = {}
+    for source_label, blob_map in staged_maps:
+        for rel_path, raw in blob_map.items():
+            target = repo_root / rel_path
+            resolved = target.resolve()
+            if resolved in deduped:
+                if deduped[resolved][1] != raw:
+                    raise ValueError(
+                        f"Conflicting bytes for duplicate staged destination {rel_path} ({source_label})."
+                    )
+                continue
+            if target.is_file():
+                if target.read_bytes() != raw:
+                    raise ValueError(f"Refusing to overwrite existing archived source {rel_path}.")
+                continue
+            deduped[resolved] = (target, raw)
+    return list(deduped.values())
+
+
+def _rebuild_fundamentals_ssot(
+    repo_root: Path,
+    *,
+    rebuild_stock: bool,
+    rebuild_etf: bool,
+    merged_ma: dict[str, Any],
+    merged_eu: dict[str, Any],
+    merged_dd: dict[str, Any],
+    merged_pc: dict[str, Any] | None,
+) -> tuple[list[tuple[Path, bytes]], dict[str, Any]]:
+    """Run build_fundamentals_ssot builders against in-memory merged DBs for atomic installation."""
+    if __package__:
+        from . import build_fundamentals_ssot as bfs
+    else:
+        import build_fundamentals_ssot as bfs
+
+    overrides: dict[Path, Any] = {
+        _safe_repo_path(repo_root, "equity", "state", "multi_asset_channels.json"): merged_ma,
+        _safe_repo_path(repo_root, "equity", "state", "etf_universe.json"): merged_eu,
+        _safe_repo_path(repo_root, "equity", "state", "deep_dossiers.json"): merged_dd,
+    }
+    if merged_pc is not None:
+        overrides[_safe_repo_path(repo_root, "equity", "state", "policy_calendar.json")] = merged_pc
+
+    orig_read_json = bfs.json_io.read_json
+
+    def _overlay_read_json(path: Path) -> Any:
+        resolved = Path(path).resolve()
+        if resolved in overrides:
+            return copy.deepcopy(overrides[resolved])
+        return orig_read_json(path)
+
+    writes_out: list[tuple[Path, bytes]] = []
+    stats_out: dict[str, Any] = {}
+    bfs.json_io.read_json = _overlay_read_json
+    try:
+        if rebuild_stock:
+            stock_payload = bfs.build_stock_fundamentals(repo_root)
+            stock_bytes = bfs.json_io.canonical_bytes(stock_payload, indent=None, newline=True)
+            stock_path = _safe_repo_path(repo_root, "equity", "state", "stock_fundamentals.json")
+            writes_out.append((stock_path, stock_bytes))
+            stats_out["stock_fundamentals"] = {
+                "rebuilt": True,
+                "edition_id": stock_payload.get("edition_id"),
+                "total_stocks": stock_payload.get("total_stocks"),
+                "output_path": "equity/state/stock_fundamentals.json",
+            }
+        if rebuild_etf:
+            etf_payload = bfs.build_etf_fundamentals(repo_root)
+            etf_bytes = bfs.json_io.canonical_bytes(etf_payload, indent=None, newline=True)
+            etf_path = _safe_repo_path(repo_root, "equity", "state", "etf_fundamentals.json")
+            writes_out.append((etf_path, etf_bytes))
+            stats_out["etf_fundamentals"] = {
+                "rebuilt": True,
+                "edition_id": etf_payload.get("edition_id"),
+                "total_etfs": etf_payload.get("total_etfs"),
+                "output_path": "equity/state/etf_fundamentals.json",
+            }
+    finally:
+        bfs.json_io.read_json = orig_read_json
+    return writes_out, stats_out
 
 
 @_serialize_patch_operation
@@ -2680,6 +3043,93 @@ def apply_equity_patch(
             )
         )
     errors.extend(_validate_market_state_fx_proof(market_state, edition_id=edition_id))
+
+    # Fundamentals SSOT rebuild trigger (explicitly reject unsupported raw mutations instead of silent no-op)
+    rebuild_all_fundamentals = False
+    if "rebuild_fundamentals" in patch_root and patch_root["rebuild_fundamentals"] is not None:
+        raw_rebuild_all = patch_root["rebuild_fundamentals"]
+        if type(raw_rebuild_all) is not bool:
+            errors.append("patch.rebuild_fundamentals must be a boolean.")
+        else:
+            rebuild_all_fundamentals = raw_rebuild_all
+
+    rebuild_stock_fundamentals = rebuild_all_fundamentals
+    rebuild_etf_fundamentals = rebuild_all_fundamentals
+    for opt_fund_key in ("stock_fundamentals", "etf_fundamentals"):
+        if opt_fund_key in patch_root and patch_root[opt_fund_key] is not None:
+            fund_val = patch_root[opt_fund_key]
+            if (
+                not isinstance(fund_val, dict)
+                or set(fund_val.keys()) != {"rebuild"}
+                or type(fund_val.get("rebuild")) is not bool
+            ):
+                errors.append(
+                    f"patch.{opt_fund_key} does not accept raw mutations "
+                    f"({opt_fund_key}.json is deterministically derived via scripts/build_fundamentals_ssot.py); "
+                    f"pass {{'rebuild': true}} or top-level 'rebuild_fundamentals': true instead."
+                )
+            else:
+                want_rebuild = fund_val["rebuild"]
+                if rebuild_all_fundamentals and not want_rebuild:
+                    errors.append(
+                        f"patch.{opt_fund_key}.rebuild=false conflicts with top-level rebuild_fundamentals=true."
+                    )
+                elif opt_fund_key == "stock_fundamentals":
+                    rebuild_stock_fundamentals = rebuild_stock_fundamentals or want_rebuild
+                else:
+                    rebuild_etf_fundamentals = rebuild_etf_fundamentals or want_rebuild
+
+    verified_claims_path = _safe_repo_path(repo_root, "equity", "state", "verified_event_claims.json")
+    verified_claims_doc: dict[str, Any] | None = None
+    claim_source_writes: dict[Path, bytes] = {}
+    if patch_root.get("event_claims") is not None:
+        verified_claims_doc, claim_source_writes = _process_event_claims_patch(
+            repo_root,
+            patch_root["event_claims"],
+            edition_id=edition_id,
+            as_of_date=as_of_date,
+            gold_snap=gold_snap,
+            gold_tier0_active=gold_tier0_active,
+            market_state=market_state,
+            merged_pc=merged_pc,
+            merged_eu=merged_eu,
+            merged_dd=merged_dd,
+            staged_materials=materials,
+            errors=errors,
+        )
+
+    staged_file_writes: list[tuple[Path, bytes]] = []
+    try:
+        staged_file_writes = _dedupe_staged_writes(
+            repo_root,
+            ("policy_calendar.event_materials", materials),
+            ("event_claims.source_materials", claim_source_writes),
+        )
+    except (OSError, ValueError) as exc:
+        errors.append(str(exc))
+
+    fundamentals_writes: list[tuple[Path, bytes]] = []
+    fundamentals_stats: dict[str, Any] = {}
+    if (
+        not errors
+        and (rebuild_stock_fundamentals or rebuild_etf_fundamentals)
+        and merged_ma is not None
+        and merged_eu is not None
+        and merged_dd is not None
+    ):
+        try:
+            fundamentals_writes, fundamentals_stats = _rebuild_fundamentals_ssot(
+                repo_root,
+                rebuild_stock=rebuild_stock_fundamentals,
+                rebuild_etf=rebuild_etf_fundamentals,
+                merged_ma=merged_ma,
+                merged_eu=merged_eu,
+                merged_dd=merged_dd,
+                merged_pc=merged_pc,
+            )
+        except (OSError, KeyError, TypeError, ValueError) as exc:
+            errors.append(f"rebuild_fundamentals failed: {exc}")
+
     if errors:
         formatted = "\n  - ".join(errors)
         raise ValueError(f"Pre-write validation failed ({len(errors)} error(s)):\n  - {formatted}")
@@ -2692,7 +3142,10 @@ def apply_equity_patch(
     ]
     if merged_pc is not None:
         writes.append((pc_path, _serialize_json(merged_pc)))
-    writes.extend((repo_root / path, raw) for path, raw in materials.items() if not (repo_root / path).is_file())
+    if verified_claims_doc is not None:
+        writes.append((verified_claims_path, _serialize_json(verified_claims_doc)))
+    writes.extend(staged_file_writes)
+    writes.extend(fundamentals_writes)
     index_path = _safe_repo_path(repo_root, "equity", "daily", "INDEX.md")
     if edition_id > LAST_LEGACY_EDITION and market_state and index_path.is_file():
         original = index_path.read_text(encoding="utf-8")
@@ -2727,6 +3180,19 @@ def apply_equity_patch(
         }
         if materials:
             summary["policy_calendar"]["event_materials_verified"] = len(materials)
+    if verified_claims_doc is not None:
+        vc_sum = verified_claims_doc["summary"]
+        summary["event_claims"] = {
+            "total_claims": len(verified_claims_doc["claims"]),
+            "l1_verified_count": vc_sum["l1_verified_count"],
+            "l2_hint_verified_count": vc_sum["l2_hint_verified_count"],
+            "l2_clamped_count": vc_sum["l2_clamped_count"],
+            "gold_mutex_clamped_count": vc_sum["gold_mutex_clamped_count"],
+            "output_path": "equity/state/verified_event_claims.json",
+        }
+        if claim_source_writes:
+            summary["event_claims"]["source_materials_staged"] = len(claim_source_writes)
+    summary.update(fundamentals_stats)
 
     if not dry_run:
         summary["patch_deleted"] = _commit_patch(repo_root, writes, patch_path, keep_patch=keep_patch)
@@ -3902,7 +4368,7 @@ def _inspect_state_dbs(repo_root: Path, target: str) -> dict[str, Any]:
     raw_target = str(target or "").strip()
     if not raw_target:
         raise ValueError(
-            "Empty --inspect target (allowed: channels, channel:<id>, etf:<code>, etf-freshness, stock:<key>, stale-dossiers, ah-benchmarks, policy-calendar, review-candidate)."
+            "Empty --inspect target (allowed: channels, channel:<id>, etf:<code>, etf-freshness, stock:<key>, stale-dossiers, ah-benchmarks, policy-calendar, event-claims, review-candidate)."
         )
 
     if raw_target.lower() == "review-candidate":
@@ -4124,9 +4590,81 @@ def _inspect_state_dbs(repo_root: Path, target: str) -> dict[str, Any]:
             ],
         }
 
+    if raw_target.lower() == "event-claims":
+        claims_path = _safe_repo_path(repo_root, "equity", "state", "verified_event_claims.json")
+        if not claims_path.is_file():
+            return {
+                "schema_version": 1,
+                "exists": False,
+                "edition_id": None,
+                "as_of_date": None,
+                "cutoff_cst": None,
+                "gold_new_buy_blocked": None,
+                "total_claims": 0,
+                "counts_by_tier": {},
+                "counts_by_mechanism": {},
+                "counts_by_direction": {},
+                "gold_mutex_clamped_count": 0,
+                "claims": [],
+                "patch_schema_hint": _event_claims_schema_hint(),
+            }
+        doc = _read_json_obj(claims_path, "equity/state/verified_event_claims.json")
+        claims = doc.get("claims") if isinstance(doc.get("claims"), list) else []
+        tier_counter: Counter[str] = Counter()
+        mech_counter: Counter[str] = Counter()
+        dir_counter: Counter[str] = Counter()
+        for item in claims:
+            if not isinstance(item, dict):
+                continue
+            tv = str(item.get("source_tier", "")).strip()
+            mv = str(item.get("mechanism_tag", "")).strip()
+            dv = str(item.get("direction", "")).strip()
+            if tv:
+                tier_counter[tv] += 1
+            if mv:
+                mech_counter[mv] += 1
+            if dv:
+                dir_counter[dv] += 1
+        return {
+            "schema_version": doc.get("schema_version", 1),
+            "exists": True,
+            "edition_id": doc.get("edition_id"),
+            "as_of_date": doc.get("as_of_date"),
+            "cutoff_cst": doc.get("cutoff_cst"),
+            "gold_new_buy_blocked": doc.get("gold_new_buy_blocked"),
+            "total_claims": len(claims),
+            "counts_by_tier": dict(sorted(tier_counter.items())),
+            "counts_by_mechanism": dict(sorted(mech_counter.items())),
+            "counts_by_direction": dict(sorted(dir_counter.items())),
+            "gold_mutex_clamped_count": sum(
+                1 for c in claims if isinstance(c, dict) and c.get("gold_mutex_clamped") is True
+            ),
+            "summary": doc.get("summary"),
+            "claims": [
+                {
+                    "claim_id": c.get("claim_id"),
+                    "published_at_cst": c.get("published_at_cst"),
+                    "source_tier": c.get("source_tier"),
+                    "source_url": c.get("source_url"),
+                    "source_accession_sha256": c.get("source_accession_sha256"),
+                    "summary_zh": c.get("summary_zh"),
+                    "affected_assets": c.get("affected_assets"),
+                    "mechanism_tag": c.get("mechanism_tag"),
+                    "direction": c.get("direction"),
+                    "direction_clamped": bool(c.get("direction_clamped", False)),
+                    "gold_mutex_clamped": bool(c.get("gold_mutex_clamped", False)),
+                    "action_allowed": bool(c.get("action_allowed", True)),
+                    "falsification_rule": c.get("falsification_rule"),
+                }
+                for c in claims
+                if isinstance(c, dict)
+            ],
+            "patch_schema_hint": _event_claims_schema_hint(),
+        }
+
     raise ValueError(
         f"Unknown --inspect target {raw_target!r} "
-        "(allowed: channels, channel:<id>, etf:<code>, etf-freshness, stock:<key>, stale-dossiers, ah-benchmarks, policy-calendar, review-candidate)."
+        "(allowed: channels, channel:<id>, etf:<code>, etf-freshness, stock:<key>, stale-dossiers, ah-benchmarks, policy-calendar, event-claims, review-candidate)."
     )
 
 
@@ -4171,7 +4709,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     mode.add_argument(
         "--inspect",
         metavar="TARGET",
-        help="Read-only JSON summary: channels, channel:<id>, etf:<code>, etf-freshness, stock:<key>, stale-dossiers, ah-benchmarks, policy-calendar, review-candidate.",
+        help="Read-only JSON summary: channels, channel:<id>, etf:<code>, etf-freshness, stock:<key>, stale-dossiers, ah-benchmarks, policy-calendar, event-claims, review-candidate.",
     )
     parser.add_argument(
         "--dry-run",

@@ -34,6 +34,11 @@ from .factor_graph import (
     time_decay,
 )
 
+try:
+    from ..gir_core.tax_rules import resolve_hk_dividend_tax
+except ImportError:  # Direct invocation with scripts/ on sys.path
+    from gir_core.tax_rules import resolve_hk_dividend_tax  # type: ignore[no-redef]
+
 # ---------------------------------------------------------------------------
 # HK Rings, Indices & 12 Hang Seng Composite Industries
 # ---------------------------------------------------------------------------
@@ -1138,38 +1143,8 @@ HK_ETF_PROFILES: dict[str, dict[str, Any]] = {
 
 # ---------------------------------------------------------------------------
 # Complete Per-Stock Idiosyncratic Overrides for ALL 75 HK Core Stocks (§8)
+# `resolve_hk_dividend_tax` is imported from `gir_core.tax_rules` (single SSOT).
 # ---------------------------------------------------------------------------
-
-def resolve_hk_dividend_tax(
-    tax_domicile: str | None,
-    *,
-    southbound_eligible: bool = True,
-    div_tax_cut: bool = False,
-) -> tuple[float | None, float, bool]:
-    """Canonical SSOT for HK dividend withholding tax retention multipliers.
-
-    Returns `(tau_sb, tau_offshore, requires_withholding_check)` covering:
-      - `HK_0%`: HK-incorporated / 0% offshore WHT (20% SB PIT; 0% if SB tax cut enacted)
-      - `H_20%`: Mainland H-share (10% offshore CIT; 20% SB PIT, 10% if SB tax cut enacted)
-      - `RED_28%`: Mainland-tax-resident Red-Chip (10% CIT + 20% SB PIT = 28%; 10% if SB tax cut enacted)
-      - `CH_35%`: Swiss-domiciled issuer e.g. 06160.HK BeiGene (35% statutory Swiss WHT)
-    When `southbound_eligible=False` (e.g. 00823.HK Link REIT), `tau_sb` is strictly `None`.
-    """
-    dom = str(tax_domicile or "H_20%").strip()
-    if dom == "RED_28%":
-        tau_off = 0.90
-        tau_sb: float | None = (0.90 if div_tax_cut else 0.72) if southbound_eligible else None
-    elif dom == "CH_35%":
-        tau_off = 0.65
-        tau_sb = 0.65 if southbound_eligible else None
-    elif dom == "H_20%":
-        tau_off = 0.90
-        tau_sb = (0.90 if div_tax_cut else 0.80) if southbound_eligible else None
-    else:
-        tau_off = 1.00
-        tau_sb = (1.00 if div_tax_cut else 0.80) if southbound_eligible else None
-    requires_check = dom in ("RED_28%", "CH_35%")
-    return tau_sb, tau_off, requires_check
 
 
 def _mk_stock(
@@ -2211,6 +2186,7 @@ __all__ = [
     "is_delisted_blocked",
     "normalize_hk_ticker",
     "propagate_hk_impulses",
+    "resolve_hk_dividend_tax",
     "saturate_intensity",
     "time_decay",
 ]

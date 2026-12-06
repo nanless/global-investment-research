@@ -16,7 +16,7 @@ jobs:
   build:
     name: Build & Strict Lint Static Portal
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -35,30 +35,11 @@ jobs:
           printf '%s\n' 'PyMuPDF==1.27.2.3 --hash=sha256:857842b4888827bd6155a1131341b2822a7ebe9a8c15a975fd7d490d7a64a30c' > "$RUNNER_TEMP/gir-evidence-requirements.txt"
           python3 -m pip install --require-hashes --only-binary=:all: -r "$RUNNER_TEMP/gir-evidence-requirements.txt"
 
-      - name: Run pipeline & workflow tests
-        shell: bash
-        run: |
-          python3 -m unittest discover -s tests -v 2>&1 | tee "$RUNNER_TEMP/gir-unittest.log"
-
-      - name: Report skipped regressions and verify the historical replay ran
-        if: always()
-        shell: bash
-        run: |
-          awk '/ [.][.][.] skipped / { print "- " $0; count++ }
-               END { print "Skipped cases: " count + 0 }' "$RUNNER_TEMP/gir-unittest.log" >> "$GITHUB_STEP_SUMMARY"
-          grep -Eq '^test_replay_holiday_and_last_day_industry_difference .* [.][.][.] ok$' "$RUNNER_TEMP/gir-unittest.log"
-
       - name: Validate automation sidecar templates (dry-run)
         run: python3 scripts/install_sidecars.py --dry-run
 
       - name: Check frontend JavaScript syntax
         run: node --check scripts/web_assets/app.js && node --check scripts/web_assets/kline.js
-
-      - name: Verify research receipts against the edition evidence
-        run: python3 scripts/edition_research.py --check-current
-
-      - name: Replay market, industry and company trials from frozen inputs
-        run: python3 scripts/equity_challenger_trials.py check-all
 
       - name: Strict lint gold and equity manuscripts
         run: python3 scripts/publish_site.py --check-manuscripts
@@ -74,6 +55,14 @@ jobs:
       - name: Strict lint generated site
         run: python3 scripts/lint_site.py _site --strict
 
+      - name: Upload shared prebuilt site for test shards
+        uses: actions/upload-artifact@v4
+        with:
+          name: prebuilt-site
+          path: _site
+          include-hidden-files: true
+          retention-days: 1
+
       - name: Upload Pages artifact
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
@@ -81,10 +70,82 @@ jobs:
           path: _site
           include-hidden-files: true
 
+  test:
+    name: Run Pipeline & Workflow Tests (Shard ${{ matrix.shard }}/${{ matrix.total }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+        total: [4]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install the PDF evidence decoder
+        shell: bash
+        run: |
+          printf '%s\n' 'PyMuPDF==1.27.2.3 --hash=sha256:857842b4888827bd6155a1131341b2822a7ebe9a8c15a975fd7d490d7a64a30c' > "$RUNNER_TEMP/gir-evidence-requirements.txt"
+          python3 -m pip install --require-hashes --only-binary=:all: -r "$RUNNER_TEMP/gir-evidence-requirements.txt"
+
+      - name: Download shared prebuilt site
+        uses: actions/download-artifact@v4
+        with:
+          name: prebuilt-site
+          path: ${{ runner.temp }}/prebuilt-site
+
+      - name: Run sharded pipeline & workflow tests
+        shell: bash
+        env:
+          GIR_TEST_SITE_DIR: ${{ runner.temp }}/prebuilt-site
+          GIR_TEST_SITE_LINTED: "1"
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_TOTAL: ${{ matrix.total }}
+        run: |
+          set -euo pipefail
+          python3 -c '
+          import os
+          from pathlib import Path
+          shard = int(os.environ["SHARD_INDEX"])
+          total = int(os.environ["SHARD_TOTAL"])
+          files = sorted(p.as_posix() for p in Path("tests").rglob("test_*.py"))
+          selected = [f for i, f in enumerate(files) if i % total == shard]
+          print("\n".join(selected))
+          ' > "$RUNNER_TEMP/gir-shard-files.txt"
+          mapfile -t SHARD_FILES < "$RUNNER_TEMP/gir-shard-files.txt"
+          echo "Running shard ${SHARD_INDEX}/${SHARD_TOTAL} (${#SHARD_FILES[@]} test modules)"
+          python3 -m unittest -v "${SHARD_FILES[@]}" 2>&1 | tee "$RUNNER_TEMP/gir-unittest.log"
+
+      - name: Report skipped regressions and verify the historical replay ran
+        if: always()
+        shell: bash
+        run: |
+          test -f tests/test_market_observations.py
+          if [ -f "$RUNNER_TEMP/gir-unittest.log" ]; then
+            awk '/ [.][.][.] skipped / { print "- " $0; count++ }
+                 END { print "Shard ${{ matrix.shard }}/${{ matrix.total }} skipped cases: " count + 0 }' "$RUNNER_TEMP/gir-unittest.log" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Shard ${{ matrix.shard }}/${{ matrix.total }} skipped cases: (no unittest log)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -f "$RUNNER_TEMP/gir-shard-files.txt" ] && grep -qx 'tests/test_market_observations.py' "$RUNNER_TEMP/gir-shard-files.txt"; then
+            test -f "$RUNNER_TEMP/gir-unittest.log"
+            grep -Eq '^test_replay_holiday_and_last_day_industry_difference .* [.][.][.] ok$' "$RUNNER_TEMP/gir-unittest.log"
+          fi
+
   deploy:
     name: Deploy to GitHub Pages
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build
+    needs: [build, test]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

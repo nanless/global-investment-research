@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import gzip
+from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 from stat import S_IMODE
+import subprocess
 from tempfile import TemporaryDirectory
 
 if __package__:
@@ -26,21 +30,83 @@ GOLD = Path("gold/data_snapshot.json")
 GOLD_INPUTS = frozenset({GOLD, Path("gold/market_calendar.json")})
 ACQUISITION_CLOCKS = {"received_at", "retrieved_at", "captured_at", "fetched_at", "generated_at_cst"}
 _PUBLIC_SNAPSHOTS = Path("research/snapshots")
+_SOURCE_ARCHIVE = Path("research/source-archive")
+ENV_PUBLIC_SNAPSHOTS_DIR = "GIR_PUBLIC_SNAPSHOTS_DIR"
+ENV_SOURCE_ARCHIVE_DIR = "GIR_SOURCE_ARCHIVE_DIR"
+ENV_ARCHIVE_BRANCH = "GIR_ARCHIVE_BRANCH"
+DEFAULT_ARCHIVE_BRANCH = "archive/editions"
 _MARKET_SHARDS = {"core.json", "etfs_onshore.json", "etfs_offshore.json", "etfs_crossborder.json",
                   "stocks_a.json", "stocks_hk.json", "stocks_us.json"}
 
 
-def _published_shard_evidence(path):
-    parts = path.parts
-    if len(parts) < 4 or parts[0] != "research":
+def _resolve_relative_dir(default_rel: Path, override: Path | str | None, env_var: str) -> Path:
+    raw = override if override is not None else os.environ.get(env_var)
+    if not raw:
+        return default_rel
+    candidate = Path(raw)
+    if candidate.is_absolute() or ".." in candidate.parts or not candidate.parts:
+        raise ValueError(f"发布快照目录覆盖须为仓库内相对路径：{raw}")
+    return candidate
+
+
+def _published_shard_evidence(path, *, snapshots_dir=None, source_archive_dir=None):
+    snapshots_rel = _resolve_relative_dir(_PUBLIC_SNAPSHOTS, snapshots_dir, ENV_PUBLIC_SNAPSHOTS_DIR)
+    source_archive_rel = _resolve_relative_dir(_SOURCE_ARCHIVE, source_archive_dir, ENV_SOURCE_ARCHIVE_DIR)
+    if path.is_relative_to(source_archive_rel):
+        tail = path.relative_to(source_archive_rel).parts
+        return (len(tail) == 2 and tail[1] == "manifest.json"
+                and re.fullmatch(r"\d{4}-\d{2}-\d{2}_(?:0730|1130|1800)(?:_r[1-9]\d*)?", tail[0]) is not None)
+    if not path.is_relative_to(snapshots_rel):
         return False
-    if parts[1] == "source-archive":
-        return (len(parts) == 4 and parts[3] == "manifest.json"
-                and re.fullmatch(r"\d{4}-\d{2}-\d{2}_(?:0730|1130|1800)(?:_r[1-9]\d*)?", parts[2]) is not None)
-    if parts[1] != "snapshots" or not re.fullmatch(r"\d{4}-\d{2}-\d{2}-(?:morning|midday|evening)(?:-r[1-9]\d*)?", parts[2]):
+    tail = path.relative_to(snapshots_rel).parts
+    if len(tail) < 2 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}-(?:morning|midday|evening)(?:-r[1-9]\d*)?", tail[0]):
         return False
-    return parts[3:] == ("snapshot.json",) or (
-        len(parts) == 6 and parts[3:5] == ("assets", "klines") and parts[5] in _MARKET_SHARDS)
+    return tail[1:] == ("snapshot.json",) or (
+        len(tail) == 4 and tail[1:3] == ("assets", "klines") and tail[3] in _MARKET_SHARDS)
+
+
+def published_snapshot_status(
+    root: Path,
+    *,
+    snapshots_dir: Path | str | None = None,
+    source_archive_dir: Path | str | None = None,
+    archive_branch: str | None = None,
+) -> dict[str, object]:
+    """Report availability of local published snapshots or archive-branch offload status without raising."""
+    root_path = Path(root).resolve()
+    snapshots_rel = _resolve_relative_dir(_PUBLIC_SNAPSHOTS, snapshots_dir, ENV_PUBLIC_SNAPSHOTS_DIR)
+    source_archive_rel = _resolve_relative_dir(_SOURCE_ARCHIVE, source_archive_dir, ENV_SOURCE_ARCHIVE_DIR)
+    archive_ref = archive_branch or os.environ.get(ENV_ARCHIVE_BRANCH) or DEFAULT_ARCHIVE_BRANCH
+
+    snap_root = root_path / snapshots_rel
+    arch_root = root_path / source_archive_rel
+    local_snapshots = sorted(
+        p.name for p in snap_root.iterdir()
+        if p.is_dir() and (p / "snapshot.json").is_file()
+    ) if snap_root.is_dir() else []
+    local_source_archives = sorted(
+        p.name for p in arch_root.iterdir()
+        if p.is_dir() and (p / "manifest.json").is_file()
+    ) if arch_root.is_dir() else []
+
+    if local_snapshots or local_source_archives:
+        status = "available"
+    else:
+        probe = subprocess.run(
+            ["git", "-C", str(root_path), "rev-parse", "--verify", "--quiet", f"{archive_ref}^{{commit}}"],
+            capture_output=True,
+            check=False,
+        )
+        status = "offloaded_to_archive" if probe.returncode == 0 else "snapshot_unavailable"
+
+    return {
+        "status": status,
+        "snapshots_dir": snapshots_rel.as_posix(),
+        "source_archive_dir": source_archive_rel.as_posix(),
+        "local_snapshots": local_snapshots,
+        "local_source_archives": local_source_archives,
+        "archive_branch": archive_ref,
+    }
 
 
 def check_clocks(data, at, relative, market):
@@ -119,12 +185,27 @@ def _model_input_path(filename, market):
     return relative
 
 
-def audited_model(root, run, *, expected=None, allow_published_shards=False):
+def audited_model(root, run, *, expected=None, allow_published_shards=False, snapshots_dir=None, source_archive_dir=None):
     root = root.resolve()
-    return audited_run(root, run, storage=_storage(root), directory=freeze.STATE,
-                       is_data=lambda path: (path in GOLD_INPUTS or path.is_relative_to(freeze.STATE)
-                                             or (allow_published_shards and _published_shard_evidence(path))),
-                       expected=expected, extra_listing=(_PUBLIC_SNAPSHOTS,) if allow_published_shards else ())
+    snapshots_rel = _resolve_relative_dir(_PUBLIC_SNAPSHOTS, snapshots_dir, ENV_PUBLIC_SNAPSHOTS_DIR)
+    return audited_run(
+        root,
+        run,
+        storage=_storage(root),
+        directory=freeze.STATE,
+        is_data=lambda path: (
+            path in GOLD_INPUTS
+            or path.is_relative_to(freeze.STATE)
+            or (
+                allow_published_shards
+                and _published_shard_evidence(
+                    path, snapshots_dir=snapshots_dir, source_archive_dir=source_archive_dir
+                )
+            )
+        ),
+        expected=expected,
+        extra_listing=(snapshots_rel,) if allow_published_shards else (),
+    )
 
 
 def _save(root, versions, market, at, inputs, *, model_clock=None):
@@ -178,18 +259,71 @@ def capture(source_root, versions, market, gather, *, archive_root=None, model_c
         return _save(root, versions, market, at, inputs, model_clock=model_clock)
 
 
+def _read_archived_model_object(root: Path, filename: str, sha: str, archive_branch: str) -> bytes | None:
+    """Attempt SHA-256 verified recovery of an offloaded model object from a git archive branch."""
+    candidates = (
+        (f"equity/state/frozen_research/objects/{sha[:2]}/{sha}.json.gz", True),
+        (f"equity/state/frozen_research/objects/{sha[:2]}/{sha}.txt", False),
+        (filename, filename.endswith(".gz")),
+    )
+    for rel, is_gz in candidates:
+        res = subprocess.run(
+            ["git", "-C", str(root), "cat-file", "blob", f"{archive_branch}:{rel}"],
+            capture_output=True,
+            check=False,
+        )
+        if res.returncode != 0:
+            continue
+        blob = res.stdout
+        try:
+            payload = gzip.decompress(blob) if is_gz else blob
+        except (OSError, EOFError, ValueError):
+            continue
+        if sha256(payload).hexdigest() == sha:
+            return payload
+    return None
+
+
 @contextmanager
-def frozen_view(root, known_at, versions, market, gather, *, legacy_gather=None):
+def frozen_view(
+    root,
+    known_at,
+    versions,
+    market,
+    gather,
+    *,
+    legacy_gather=None,
+    archive_branch=None,
+    allow_missing=False,
+):
     root = root.resolve()
     end = freeze.instant(known_at)
     limit = end.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    archive_ref = archive_branch if archive_branch is not None else os.environ.get(ENV_ARCHIVE_BRANCH)
+
+    def _unavailable(reason: str) -> dict[str, object]:
+        return {
+            "status": "snapshot_unavailable",
+            "market": market,
+            "known_at": str(known_at),
+            "reason": reason,
+            "archive_branch": archive_ref or DEFAULT_ARCHIVE_BRANCH,
+        }
+
     if not root.is_dir():
+        if allow_missing:
+            yield None, _unavailable("archive_root_missing")
+            return
         raise ValueError(f"指定历史截点没有完整封存的{market}全景输入")
     with TemporaryDirectory(prefix="gir_panoramic_model_") as folder:
         view = Path(folder).resolve()
         with state_read_lock(root):
-            eligible = [path for path in (root / versions).glob("*.json") if path.name.split("-", 1)[0] <= limit]
+            versions_dir = root / versions
+            eligible = [path for path in versions_dir.glob("*.json") if path.name.split("-", 1)[0] <= limit] if versions_dir.is_dir() else []
             if not eligible:
+                if allow_missing:
+                    yield None, _unavailable("no_eligible_receipt_before_cutoff")
+                    return
                 raise ValueError(f"指定历史截点没有完整封存的{market}全景输入")
             path = max(eligible)
             receipt = read_receipt(path, market)
@@ -199,14 +333,21 @@ def frozen_view(root, known_at, versions, market, gather, *, legacy_gather=None)
             for filename, sha in receipt["sources"].items():
                 relative = _model_input_path(filename, market)
                 source = freeze._model_object_path(root, sha)
-                if source is None:
+                data = None
+                if source is not None:
+                    try:
+                        data = checked_object_bytes(source)
+                    except (OSError, EOFError, ValueError) as exc:
+                        raise ValueError(f"{market}模型封存对象无法核验 {filename}") from exc
+                elif archive_ref:
+                    data = _read_archived_model_object(root, filename, sha, archive_ref)
+                if data is None:
+                    if allow_missing:
+                        yield None, _unavailable(f"missing_sealed_object:{filename}")
+                        return
                     raise FileNotFoundError(f"{market}模型封存对象缺失 {filename}")
                 target = view / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
-                try:
-                    data = checked_object_bytes(source)
-                except (OSError, EOFError, ValueError) as exc:
-                    raise ValueError(f"{market}模型封存对象无法核验 {filename}") from exc
                 target.write_bytes(data)
         gather_receipt = legacy_gather if legacy_gather is not None and receipt.get("model_clock") is None else gather
         edition, cutoff, files = gather_receipt(view, captured)

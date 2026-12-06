@@ -2,26 +2,29 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from hashlib import sha256
 from html import unescape
 import json
 from math import isfinite
 import re
-import ssl
-from time import monotonic
-from urllib.error import URLError
 from urllib.parse import parse_qs, quote, urlencode, urljoin, urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
 from zoneinfo import ZoneInfo
 
-from .http import FetchReceipt, build_headers, build_ssl_context, is_ssl_eof_error
-
 try:
-    from .. import ah_quote_evidence, research_http
+    from .. import ah_quote_evidence
+    from ..gir_core.http_transport import (
+        build_ssl_context,
+        receive_strict,
+    )
     from ..quote_sessions import closing_quote_available
 except ImportError:  # Support the repository's direct script entry points.
-    import ah_quote_evidence, research_http
+    import ah_quote_evidence
+    from gir_core.http_transport import (
+        build_ssl_context,
+        receive_strict,
+    )
     from quote_sessions import closing_quote_available
 
 HKEXNEWS = "https://www1.hkexnews.hk"
@@ -35,49 +38,13 @@ NASDAQ_RESPONSE_SYMBOLS = {"BRK.B": "BRK/B"}
 
 def receive(url, *, timeout, max_bytes):
     """Read a specific HTTPS response with a byte and elapsed-time limit."""
-    deadline = monotonic() + timeout
-    request = Request(url, headers=build_headers(url, {"Accept": "application/json,text/html,*/*"}))
-    is_https = url.startswith("https://")
-    open_kwargs = {"context": build_ssl_context()} if is_https else {}
-    data = bytearray()
-    try:
-        with urlopen(request, timeout=min(timeout, 10), **open_kwargs) as response:
-            if response.geturl() != url or getattr(response, "status", 200) != 200:
-                raise ValueError("数据取件落在未核证的地址")
-            content_length = response.headers.get("Content-Length")
-            if content_length is not None and int(content_length) > max_bytes:
-                raise ValueError("数据响应超出字节限制")
-            while chunk := response.read1(65_536):
-                data.extend(chunk)
-                if len(data) > max_bytes:
-                    raise ValueError("数据响应超出字节限制")
-                if monotonic() > deadline:
-                    raise TimeoutError("数据响应超出总收件时限")
-        if not data or (content_length is not None and int(content_length) != len(data)):
-            raise ValueError("数据响应为空或未接收完整")
-        if monotonic() > deadline:
-            raise TimeoutError("数据响应超出总收件时限")
-        raw = bytes(data)
-    except (URLError, ssl.SSLError, OSError) as exc:
-        if not (is_https and is_ssl_eof_error(exc)):
-            raise
-        remaining = deadline - monotonic()
-        if remaining <= 0:
-            raise TimeoutError("数据响应超出总收件时限") from exc
-        try:
-            raw = research_http.curl_read(
-                request, remaining, max_bytes=max_bytes, follow_redirects=False, cause=exc,
-            )
-        except FileNotFoundError:
-            raise exc from None
-        if not raw:
-            raise ValueError("数据响应为空或未接收完整")
-        if len(raw) > max_bytes:
-            raise ValueError("数据响应超出字节限制")
-        if monotonic() > deadline:
-            raise TimeoutError("数据响应超出总收件时限")
-    receipt = FetchReceipt(url, datetime.now(timezone.utc).isoformat(), sha256(raw).hexdigest(), len(raw))
-    return raw, receipt
+    return receive_strict(
+        url,
+        headers={"Accept": "application/json,text/html,*/*"},
+        timeout=timeout,
+        max_bytes=max_bytes,
+        opener=urlopen,
+    )
 
 
 def _receipt(raw, receipt, expected_url):

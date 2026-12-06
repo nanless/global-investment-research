@@ -13,7 +13,20 @@ from urllib.parse import urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
-from .http import build_headers
+try:
+    from ..gir_core.http_transport import (
+        build_headers,
+        read_request,
+    )
+except ImportError:  # pragma: no cover
+    from pathlib import Path
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from gir_core.http_transport import (
+        build_headers,
+        read_request,
+    )
 
 CN = ZoneInfo("Asia/Shanghai")
 HK = ZoneInfo("Asia/Hong_Kong")
@@ -121,17 +134,24 @@ class Search:
         remaining = self.remaining_until - monotonic()
         if remaining <= 0:
             raise TimeoutError("证券公告源已达请求期限")
-        headers = build_headers(url, {"Accept": "*/*"})
+        extra = {"Accept": "*/*"}
         if data is not None:
-            headers["Content-Type"] = "application/x-www-form-urlencoded"
+            extra["Content-Type"] = "application/x-www-form-urlencoded"
         if referer is not None:
-            headers["Referer"] = referer
-        with urlopen(Request(url, data=data, headers=headers), timeout=min(request_cap, remaining)) as response:
-            if response.geturl() != url:
-                raise ValueError("公告索引重定向到未核实地址")
-            raw = response.read(2_500_001)
-        if not raw or len(raw) > 2_500_000:
-            raise ValueError("公告索引响应为空或超出范围")
+            extra["Referer"] = referer
+        headers = build_headers(url, extra)
+        req = Request(url, data=data, headers=headers)
+        raw = read_request(
+            req,
+            timeout=min(request_cap, remaining),
+            max_bytes=2_500_000,
+            follow_redirects=False,
+            require_exact_url=True,
+            exact_url_error="公告索引重定向到未核实地址",
+            empty_error="公告索引响应为空或超出范围",
+            oversize_error="公告索引响应为空或超出范围",
+            opener=urlopen,
+        )
         receipt = {"url": url, "sha256": sha256(raw).hexdigest()}
         if data is not None:
             receipt["request_sha256"] = sha256(data).hexdigest()

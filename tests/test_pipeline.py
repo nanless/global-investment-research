@@ -16,29 +16,51 @@ import shutil
 from scripts import build_site, edition_run, fetch_kline_data, install_sidecars, lint_site, pages_release, patch_state_dbs, publish_site
 from scripts.state_transaction import JOURNAL_NAME, install_locked, state_write_lock
 
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+from tests._site_fixture import get_prebuilt_site_if_available  # noqa: E402
+
 
 class EditionRunTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._template_dir = tempfile.TemporaryDirectory()
+        cls._template_root = Path(cls._template_dir.name) / "base"
+        cls._template_root.mkdir()
+        git_base = [
+            "git",
+            "-c", "user.name=Test",
+            "-c", "user.email=fixture@example.invalid",
+            "-c", "commit.gpgsign=false",
+        ]
+        subprocess.run([*git_base, "init", "-q", "-b", "main"], cwd=cls._template_root, capture_output=True, text=True, check=True)
+        for relative in edition_run.GOLD_HISTORY_LEDGERS:
+            ledger = cls._template_root / relative
+            ledger.parent.mkdir(parents=True, exist_ok=True)
+            ledger.write_text("## Previous edition\n\n- Original evidence\n", encoding="utf-8")
+        subprocess.run([*git_base, "add", "gold"], cwd=cls._template_root, capture_output=True, text=True, check=True)
+        subprocess.run([*git_base, "commit", "-qm", "Previous deployment"], cwd=cls._template_root, capture_output=True, text=True, check=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._template_dir.cleanup()
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        self.root = Path(temporary.name) / "repo"
+        shutil.copytree(self._template_root, self.root)
         repository = patch.object(edition_run, "ROOT", self.root)
         repository.start()
         self.addCleanup(repository.stop)
-        self.git("init", "-q", "-b", "main")
-        for relative in edition_run.GOLD_HISTORY_LEDGERS:
-            ledger = self.root / relative
-            ledger.parent.mkdir(parents=True, exist_ok=True)
-            ledger.write_text("## Previous edition\n\n- Original evidence\n", encoding="utf-8")
-        self.git("add", "gold")
-        self.git("commit", "-qm", "Previous deployment")
         self.runs = edition_run.open_runs()
         self.addCleanup(self.runs.close)
         self.edition = "2026-11-26_1800"
 
     def git(self, *args):
         return subprocess.run(
-            ["git", "-c", "user.name=Test", "-c", "user.email=fixture@example.invalid", *args],
+            ["git", "-c", "user.name=Test", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", *args],
             cwd=self.root, capture_output=True, text=True, check=True,
         ).stdout.strip()
 
@@ -1741,7 +1763,12 @@ class OperationalRegressionTest(unittest.TestCase):
         etf_data = json.loads((repo / "equity" / "state" / "etf_universe.json").read_text("utf-8"))
         dos_data = json.loads((repo / "equity" / "state" / "deep_dossiers.json").read_text("utf-8"))
 
-        ch_html = build_site.build_channels_page(ch_data, etf_data=etf_data, eq_state=ms_data)
+        prebuilt = get_prebuilt_site_if_available()
+        ch_html = (
+            (prebuilt / "channels.html").read_text(encoding="utf-8")
+            if prebuilt is not None
+            else build_site.build_channels_page(ch_data, etf_data=etf_data, eq_state=ms_data)
+        )
         self.assertGreaterEqual(len(ch_data["channels"]), 12)
         core_channel_ids = {
             "reverse_repo",
@@ -1786,7 +1813,11 @@ class OperationalRegressionTest(unittest.TestCase):
             self.assertIn(f'id="ch-{ch["id"]}"', cockpit_html)
             self.assertIn(f'href="channels/{ch["id"]}.html"', cockpit_html)
             self.assertIn(ch["name"], cockpit_html)
-            detail_html = build_site.build_channel_detail_page(ch, ch_data["channels"], ch_data, etf_data=etf_data)
+            detail_html = (
+                (prebuilt / "channels" / f"{ch['id']}.html").read_text(encoding="utf-8")
+                if prebuilt is not None
+                else build_site.build_channel_detail_page(ch, ch_data["channels"], ch_data, etf_data=etf_data)
+            )
             if ch["id"] == "private_funds_trust":
                 self.assertIn("本期没有可核的产品条款、适当性和收益记录", detail_html)
                 self.assertNotIn("代表标的、代码与实操明细", detail_html)
@@ -1802,7 +1833,11 @@ class OperationalRegressionTest(unittest.TestCase):
         for forbidden in ("PDF ↗", "Word ↗", "latest-reports", "离线下载中心"):
             self.assertNotIn(forbidden, cockpit_html)
 
-        etf_html = build_site.build_etfs_page(etf_data, channel_count=len(ch_data["channels"]))
+        etf_html = (
+            (prebuilt / "etfs.html").read_text(encoding="utf-8")
+            if prebuilt is not None
+            else build_site.build_etfs_page(etf_data, channel_count=len(ch_data["channels"]))
+        )
         self.assertGreaterEqual(len(etf_data["etfs"]), 140)
         self.assertEqual(len(etf_data["etfs"]), etf_data["total_etfs"])
         self.assertIn('id="etf-data"', etf_html)

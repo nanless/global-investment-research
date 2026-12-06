@@ -41,6 +41,7 @@ import os
 from pathlib import Path
 import random
 import re
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -53,6 +54,14 @@ import urllib.request
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from .gir_core.http_transport import (
+        build_ssl_context,
+        call_opener,
+        curl_read,
+        enforce_sec_headers,
+        is_sec_host,
+        should_curl_fallback,
+    )
     from .quote_sessions import (
         CASH_QUOTE_SESSIONS,
         CASH_REGULAR_OPENS,
@@ -61,6 +70,14 @@ if __package__:
     )
     from .state_transaction import install_locked, state_write_lock
 else:
+    from gir_core.http_transport import (
+        build_ssl_context,
+        call_opener,
+        curl_read,
+        enforce_sec_headers,
+        is_sec_host,
+        should_curl_fallback,
+    )
     from quote_sessions import (
         CASH_QUOTE_SESSIONS,
         CASH_REGULAR_OPENS,
@@ -1438,6 +1455,8 @@ class RateLimitedHttpClient:
         req_headers = {"User-Agent": USER_AGENT}
         if headers:
             req_headers.update(headers)
+        if is_sec_host(url):
+            req_headers = enforce_sec_headers(url, req_headers)
         sem = self._semaphores[self._bucket_for_url(url)]
         last_err: Exception | None = None
         for attempt in range(self.retries + 1):
@@ -1450,8 +1469,29 @@ class RateLimitedHttpClient:
                     if self.deadline is not None:
                         deadline = min(deadline, self.deadline)
                     req = urllib.request.Request(url, data=data, headers=req_headers)
-                    with self._opener(req, timeout=self._time_left(deadline)) as resp:
-                        raw = self._read_response(resp, deadline)
+                    is_https = urllib.parse.urlparse(url).scheme.lower() == "https"
+                    ctx = build_ssl_context() if is_https else None
+                    try:
+                        with call_opener(
+                            self._opener,
+                            req,
+                            timeout=self._time_left(deadline),
+                            context=ctx,
+                        ) as resp:
+                            raw = self._read_response(resp, deadline)
+                    except (urllib.error.URLError, ssl.SSLError, OSError) as tls_exc:
+                        if not should_curl_fallback(url, req.get_method(), tls_exc):
+                            raise
+                        try:
+                            raw = curl_read(
+                                req,
+                                timeout=self._time_left(deadline),
+                                max_bytes=MAX_PROVIDER_RESPONSE_BYTES,
+                                follow_redirects=True,
+                                cause=tls_exc,
+                            )
+                        except FileNotFoundError:
+                            raise tls_exc from None
                 finally:
                     sem.release()
                 try:

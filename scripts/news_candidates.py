@@ -28,19 +28,34 @@ from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
 
 if __package__:
-    from . import edition_disclosures, realtime_monitor, research_http
+    from . import edition_disclosures, realtime_monitor
     from .gir_core.events import cutoff_time, rbi_release_id, source_document_url
+    from .gir_core.http_transport import (
+        build_headers,
+        build_ssl_context,
+        call_opener,
+        curl_read,
+        is_sec_host,
+        read_request,
+        should_curl_fallback,
+    )
     from .providers import issuer_news
-    from .providers.http import build_ssl_context, sec_user_agent
     from .realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, USER_AGENT, NewsItem, news_item_digest, parse_rss_xml, poll_all_feeds
     from .source_links import is_https_source
 else:
     import edition_disclosures
     import realtime_monitor
-    import research_http
-    from providers import issuer_news
-    from providers.http import build_ssl_context, sec_user_agent
     from gir_core.events import cutoff_time, rbi_release_id, source_document_url
+    from gir_core.http_transport import (
+        build_headers,
+        build_ssl_context,
+        call_opener,
+        curl_read,
+        is_sec_host,
+        read_request,
+        should_curl_fallback,
+    )
+    from providers import issuer_news
     from realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, USER_AGENT, NewsItem, news_item_digest, parse_rss_xml, poll_all_feeds
     from source_links import is_https_source
 
@@ -412,19 +427,17 @@ def _read_register(raw, name, spec, start, end):
 
 def _public_bytes(url, *, timeout, max_bytes):
     requested = urlsplit(url)
-    host = (requested.hostname or "").lower()
-    headers = {"User-Agent": USER_AGENT, "Accept": "*/*"}
-    if host == "sec.gov" or host.endswith(".sec.gov"):
-        headers["User-Agent"] = sec_user_agent()
-        headers["From"] = "nanless@users.noreply.github.com"
+    extra = {"Accept": "*/*"}
+    if not is_sec_host(url):
+        extra["User-Agent"] = USER_AGENT
     issuer_feed = url == PUBLIC_SEARCHES["openai_security"].url
     if issuer_feed:
-        headers["Accept-Encoding"] = "gzip"
-    req = Request(url, headers=headers)
-    is_https = url.startswith("https://")
-    open_kwargs = {"context": build_ssl_context()} if is_https else {}
+        extra["Accept-Encoding"] = "gzip"
+    req = Request(url, headers=build_headers(url, extra))
+    is_https = requested.scheme.lower() == "https"
+    ctx = build_ssl_context() if is_https else None
     try:
-        with urlopen(req, timeout=timeout, **open_kwargs) as response:
+        with call_opener(urlopen, req, timeout=timeout, context=ctx) as response:
             resolved = response.geturl()
             final = urlsplit(resolved)
             query = parse_qsl(final.query, keep_blank_values=True)
@@ -439,11 +452,11 @@ def _public_bytes(url, *, timeout, max_bytes):
             raw = response.read(max_bytes)
             is_gzip = issuer_feed and response.headers.get("Content-Encoding", "").lower() == "gzip"
     except (URLError, ssl.SSLError, OSError) as exc:
-        if not is_https or not research_http.is_ssl_eof_error(exc):
+        if not should_curl_fallback(url, "GET", exc):
             raise
         try:
-            raw = research_http.curl_read(
-                req, timeout, max_bytes=max_bytes, follow_redirects=False, cause=exc,
+            raw = curl_read(
+                req, timeout=timeout, max_bytes=max_bytes, follow_redirects=False, cause=exc,
             )
         except FileNotFoundError:
             raise exc from None
@@ -624,14 +637,27 @@ def _search_focus(name, since, started, timeout):
     items = []
     try:
         payload = json.dumps(request).encode()
-        with urlopen(Request(SZSE_LIST, data=payload, headers={
-            "User-Agent": USER_AGENT,
-            "Content-Type": "application/json",
-            "Referer": "https://www.szse.cn/disclosure/listed/notice/index.html",
-        }), timeout=timeout, context=build_ssl_context()) as response:
-            if response.geturl() != SZSE_LIST:
-                raise ValueError("深交所查询重定向到未核实地址")
-            raw = response.read(2_000_001)
+        req = Request(
+            SZSE_LIST,
+            data=payload,
+            headers=build_headers(
+                SZSE_LIST,
+                {
+                    "User-Agent": USER_AGENT,
+                    "Content-Type": "application/json",
+                    "Referer": "https://www.szse.cn/disclosure/listed/notice/index.html",
+                },
+            ),
+        )
+        raw = read_request(
+            req,
+            timeout=timeout,
+            max_bytes=2_000_000,
+            require_exact_url=True,
+            exact_url_error="深交所查询重定向到未核实地址",
+            oversize_error="深交所返回未知的公告页或计数",
+            opener=urlopen,
+        )
         details["response_sha256"] = sha256(raw).hexdigest()
         data = json.loads(raw) if len(raw) <= 2_000_000 else {}
         count, rows = data.get("announceCount"), data.get("data")

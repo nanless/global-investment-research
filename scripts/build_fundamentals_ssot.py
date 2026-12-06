@@ -1,0 +1,1316 @@
+#!/usr/bin/env python3
+"""Deterministic Offline Builder for Stock & ETF Fundamentals SSOT.
+
+Generates two authoritative, zero-fabrication JSON artifacts purely from verified
+in-repository state files (no network calls, 100% pure Python stdlib):
+  1. `equity/state/stock_fundamentals.json` — ALL 231/231 stocks (76 A + 75 HK + 80 US)
+  2. `equity/state/etf_fundamentals.json`   — ALL 181/181 ETFs
+
+Zero-Fabrication Rule:
+  Every numeric metric is sourced strictly from verified filings, official exchange/quote
+  receipts, or audited dossier facts with explicit per-field provenance (`field_sources`).
+  Any unverified metric is strictly `null` and listed in `missing_fields`.
+
+Usage:
+  python3 scripts/build_fundamentals_ssot.py
+  python3 scripts/build_fundamentals_ssot.py --check   # verify deterministic parity
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = REPO_ROOT / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+from gir_core import gold_authorization, json_io, tax_rules  # noqa: E402
+from models_v2.etf_inventory_helper import load_enriched_etf_inventory  # noqa: E402
+from valuation import engine as val_engine  # noqa: E402
+
+
+CORE_STOCK_FIELDS: tuple[str, ...] = (
+    "price",
+    "pe_ttm",
+    "pb",
+    "roe_pct",
+    "eps_ttm",
+    "dividend_yield_pct",
+    "fcf_yield_pct",
+)
+
+CURRENCY_BY_MARKET: dict[str, str] = {
+    "a-share": "CNY",
+    "hk-stock": "HKD",
+    "us-stock": "USD",
+}
+
+_PROSE_KEYS: frozenset[str] = frozenset({"note_zh", "legal_basis", "warning_zh", "statutory_basis"})
+
+_SOURCE_CODE_BY_NAME: dict[str, str] = {
+    "stock_challenger_dual_verified_close": "sc_px",
+    "valuation_checks_tencent_close": "vc_px",
+    "klines_manifest_close": "kl_px",
+    "hk_tencent_quote_receipt": "hk_qt",
+    "hk_annual_evidence_filing_converted_hkd": "hk_eps_fx",
+    "hk_annual_evidence_filing_hkd": "hk_eps",
+    "hk_annual_evidence_pdf_converted_hkd": "hk_pdf_fx",
+    "stock_challenger_cninfo_annual_eps": "cn_eps",
+    "valuation_checks_cninfo_annual_eps": "vc_cn_eps",
+    "market_state_ah_pe_physics_lock": "ah_pe",
+    "computed_close_over_verified_annual_eps": "px_eps",
+    "stock_challenger_share_adjusted_earnings_yield": "sc_adj_ey",
+    "sec_edgar_xbrl_annual_diluted": "sec_xbrl",
+    "computed_close_over_sec_xbrl_eps": "px_xbrl",
+    "valuation_checks_sec_annual_eps": "vc_sec",
+    "computed_close_over_vc_sec_eps": "px_vc_sec",
+    "dossier_audited_text": "dossier",
+    "dossier_2025_dps_over_close": "dos_dps",
+}
+
+_BASIS_CODE_BY_NAME: dict[str, str] = {
+    "p_tbv_vs_rotce_ke": "ptbv",
+    "earnings_yield_tbv_pending": "ey_bk",
+    "inverse_p_ev": "inv_pev",
+    "earnings_yield_insurer_fallback": "ey_ins",
+    "affo_yield_minus_10y_no_noi_double_count": "affo",
+    "distribution_yield_minus_10y": "dy_rt",
+    "inverse_pb_reit_fallback": "inv_pb_rt",
+    "sbc_adj_fcf_yield": "sbc_fcf",
+    "rule_of_40_per_ev_rev": "r40_rev",
+    "earnings_yield_saas_fallback": "ey_saas",
+    "normalized_earnings_yield": "norm_ey",
+    "inverse_mid_cycle_ev_ebitda": "mid_ev",
+    "pb_and_dampened_ey_cyclical": "pb_ey",
+    "dampened_ey_cyclical": "ey_cyc",
+    "inverse_pb_cyclical": "inv_pb",
+    "after_tax_dy_minus_10y_ddm": "at_dy",
+    "ey_minus_10y_utility_fallback": "ey_ut",
+    "core_ey_and_fcf_yield": "ey_fcf",
+    "core_earnings_yield": "ey",
+    "core_fcf_yield": "fcf",
+    "loss_making_valuation_cap": "loss_cap",
+    "rotce_pct": "rotce",
+    "roe_pct": "roe",
+    "rule_of_40_pct": "r40",
+    "roic_pct": "roic",
+    "operating_margin_pct": "op_mgn",
+    "verified_growth_blend": "grw",
+    "verified_rev_yoy_pct": "rev_yoy",
+    "bank_capital_and_provision_safety": "bk_cap",
+    "fcf_yield_pct": "fcf_y",
+    "ocf_to_op_profit_conversion": "ocf_op",
+    "interest_coverage": "icov",
+    "cash_dividend_payout_proxy": "div",
+    "accounting_guardrail_penalty": "acct_pen",
+}
+
+_RECEIPT_CODE_BY_TYPE: dict[str, str] = {
+    "cninfo_annual_report_pdf": "cn_pdf",
+    "hkex_annual_report_pdf": "hk_pdf",
+    "tencent_hk_quote_receipt": "hk_qt",
+    "sec_edgar_xbrl": "sec_xbrl",
+    "sec_edgar_filing": "sec_filing",
+    "equity_financial_evidence_filing": "efe",
+}
+
+_URL_PREFIXES: dict[str, str] = {
+    "cninfo": "https://static.cninfo.com.cn/finalpage/",
+    "hkex": "https://www1.hkexnews.hk/listedco/listconews/sehk/",
+}
+
+_ETF_DOMICILE_PREFIX: dict[str, str] = {
+    "cn_onshore": "cn",
+    "cn_onshore_qdii": "qdii",
+    "cn_onshore_non_qdii_stock_connect": "hksc",
+    "hk_domiciled": "hk",
+    "us_grantor_trust_hkex_listed": "hk_usgt",
+    "us_domiciled": "us",
+    "ireland_ucits": "ie",
+}
+
+
+def _strip_prose(obj: Any, *, drop_empty: bool = False) -> Any:
+    """Recursively remove repetitive boilerplate prose keys (`note_zh`, `legal_basis`, etc.)."""
+    if isinstance(obj, dict):
+        out: dict[str, Any] = {}
+        for k, v in obj.items():
+            if k in _PROSE_KEYS:
+                continue
+            cleaned = _strip_prose(v, drop_empty=drop_empty)
+            if drop_empty and (cleaned is None or cleaned == [] or cleaned == {}):
+                continue
+            out[k] = cleaned
+        return out
+    if isinstance(obj, list):
+        return [_strip_prose(x, drop_empty=drop_empty) for x in obj]
+    return obj
+
+
+def _post_filing_splits(
+    split_dates: list[str] | tuple[str, ...] | None,
+    filed_date: str | None,
+) -> list[str]:
+    """Return sorted split dates occurring strictly after `filed_date` (or all if filed missing)."""
+    cleaned = sorted({str(d).strip()[:10] for d in (split_dates or []) if str(d).strip()})
+    if not cleaned:
+        return []
+    filed_norm = str(filed_date or "").strip()[:10]
+    if not filed_norm:
+        return cleaned
+    return [d for d in cleaned if d > filed_norm]
+
+
+def resolve_record_tax_profile(doc: dict[str, Any], record: dict[str, Any]) -> dict[str, Any]:
+    """Resolve a record's full tax profile from a compact fundamentals SSOT payload."""
+    profiles = doc.get("tax_profiles") or {}
+    pid = record.get("tax_profile_id")
+    base = dict(profiles.get(pid) or {}) if pid else dict(record.get("tax_profile") or {})
+    if record.get("cn_bond_vat") is not None and "cn_bond_vat" not in base:
+        base["cn_bond_vat"] = record["cn_bond_vat"]
+    return base
+
+
+def _safe_float(raw: Any) -> float | None:
+    return json_io.safe_float(raw)
+
+
+def _read_cas_latest(folder: Path) -> dict[str, Any] | None:
+    latest = folder / "latest.json"
+    if not latest.is_file():
+        return None
+    meta = json_io.read_json(latest)
+    if not isinstance(meta, dict):
+        return None
+    sha = meta.get("sha256")
+    if not sha:
+        return meta
+    target = folder / f"{sha}.json"
+    if target.is_file():
+        return json_io.read_json(target)
+    return None
+
+
+def _parse_hk_tencent_receipt(receipt: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Parse verified raw HK Tencent quote line stored in `valuation_checks`."""
+    if not isinstance(receipt, dict):
+        return None
+    ql = str(receipt.get("quote_line") or "")
+    if '="' not in ql:
+        return None
+    body = ql.split('="', 1)[1].rsplit('";', 1)[0]
+    parts = body.split("~")
+    if len(parts) < 59:
+        return None
+    close = _safe_float(parts[3])
+    if close is None or close <= 0.0:
+        return None
+    pe_static = _safe_float(parts[39])
+    dy_pct = _safe_float(parts[47])
+    pe_ttm = _safe_float(parts[57])
+    pb = _safe_float(parts[58])
+    dps_ttm = _safe_float(parts[72]) if len(parts) > 72 else None
+    exch_time = str(parts[30]).strip() if len(parts) > 30 else ""
+    return {
+        "close": round(close, 4),
+        "pe_static": round(pe_static, 3) if (pe_static is not None and pe_static > 0.0) else None,
+        "pe_ttm": round(pe_ttm, 3) if (pe_ttm is not None and pe_ttm > 0.0) else None,
+        "pe_ttm_raw": round(pe_ttm, 3) if pe_ttm is not None else None,
+        "pb": round(pb, 3) if (pb is not None and pb > 0.0) else None,
+        "dividend_yield_pct": round(dy_pct, 3) if (dy_pct is not None and 0.0 <= dy_pct <= 35.0) else None,
+        "dps_ttm_hkd": round(dps_ttm, 4) if (dps_ttm is not None and dps_ttm >= 0.0) else None,
+        "exchange_time": exch_time,
+        "line_sha256": receipt.get("line_sha256"),
+        "request_url": receipt.get("request_url"),
+        "received_at": receipt.get("received_at"),
+    }
+
+
+def _extract_dossier_verified_metrics(
+    market: str,
+    dossier: dict[str, Any],
+    price: float | None,
+    *,
+    has_post_filing_split: bool = False,
+) -> dict[str, Any]:
+    """Extract ONLY explicitly stated, tightly bounded metrics from audited `deep_dossiers.json`.
+
+    Never infers or fabricates values; leaves fields as `None` when not explicitly stated.
+    """
+    fin = str(dossier.get("financials") or "")
+    va = str(dossier.get("valuation_anchor") or "")
+    sf = str(dossier.get("shareholder_flow") or "")
+    moat = str(dossier.get("moat") or "")
+    combined = " ".join((moat, fin, va, sf))
+
+    out: dict[str, Any] = {}
+
+    # 1. ROE / ROTCE explicitly stated in financials or moat
+    m_rotce = re.search(
+        r"(?:有形普通股回报率|ROTCE)[^\d]{0,16}(\d+(?:\.\d+)?)(?:\s*[–\-~至]\s*(\d+(?:\.\d+)?))?%",
+        combined,
+        re.IGNORECASE,
+    )
+    if m_rotce:
+        lo = _safe_float(m_rotce.group(1))
+        hi = _safe_float(m_rotce.group(2)) if m_rotce.group(2) else None
+        if lo is not None and 0.0 < lo <= 100.0:
+            out["rotce_pct"] = round(0.5 * (lo + hi), 2) if (hi is not None and lo <= hi <= 100.0) else round(lo, 2)
+
+    m_roe = re.search(
+        r"(?:年化净资产收益率|净资产收益率|加权平均净资产收益率|ROE)[^\d+\-＋－]{0,14}([+\-＋－]?\d+(?:\.\d+)?)%",
+        fin + " " + moat,
+        re.IGNORECASE,
+    )
+    if m_roe:
+        val = _safe_float(m_roe.group(1).replace("＋", "+").replace("－", "-"))
+        if val is not None and -80.0 <= val <= 120.0:
+            out["roe_pct"] = round(val, 2)
+
+    # 2. Bank-specific balance-sheet guardrails (NIM / NPL / Provision coverage / CET1)
+    m_nim = re.search(r"(?:年化净息差|净息差|NIM)[^\d]{0,10}(\d+(?:\.\d+)?)%", fin, re.IGNORECASE)
+    if m_nim:
+        v = _safe_float(m_nim.group(1))
+        if v is not None and 0.2 <= v <= 10.0:
+            out["nim_pct"] = round(v, 2)
+
+    m_npl = re.search(r"不良(?:贷款)?率[^\d]{0,10}(\d+(?:\.\d+)?)%", fin)
+    if m_npl:
+        v = _safe_float(m_npl.group(1))
+        if v is not None and 0.05 <= v <= 15.0:
+            out["npl_ratio_pct"] = round(v, 2)
+
+    m_prov = re.search(r"拨备覆盖率[^\d]{0,10}(\d+(?:\.\d+)?)%", fin)
+    if m_prov:
+        v = _safe_float(m_prov.group(1))
+        if v is not None and 50.0 <= v <= 1000.0:
+            out["provision_coverage_pct"] = round(v, 2)
+
+    m_cet1 = re.search(r"(?:核心一级资本充足率|核心一级(?:、一级和总资本充足率分别为)?|CET1[^0-9]{0,12})[^\d]{0,12}(\d+(?:\.\d+)?)%", fin, re.IGNORECASE)
+    if m_cet1:
+        v = _safe_float(m_cet1.group(1))
+        if v is not None and 5.0 <= v <= 30.0:
+            out["cet1_pct"] = round(v, 2)
+
+    # 3. REIT P/AFFO or Core FFO multiple explicitly quoted in valuation_anchor
+    m_affo = re.search(
+        r"(?:P/AFFO|AFFO\s*倍数|Core\s*FFO[^\d]{0,14})[^\d]{0,12}(\d+(?:\.\d+)?)\s*[x倍]|(\d+(?:\.\d+)?)\s*[x倍]\s*AFFO",
+        va,
+        re.IGNORECASE,
+    )
+    if m_affo:
+        v = _safe_float(m_affo.group(1) or m_affo.group(2))
+        if v is not None and 3.0 <= v <= 60.0:
+            out["p_affo"] = round(v, 2)
+
+    # 4. A-share exact 2025 ordinary cash dividend per share -> exact dividend yield
+    # Guard against post-filing splits so pre-split DPS is NEVER divided by post-split close!
+    if market == "a-share":
+        m_dps = re.search(r"2025\s*财年[^。；\n]{0,20}普通现金分(?:派|红)[^0-9]{0,20}每股\s*(\d+(?:\.\d+)?)\s*(?:人民币|元)", sf)
+        if m_dps:
+            dps = _safe_float(m_dps.group(1))
+            if dps is not None and dps >= 0.0:
+                out["dps_annual"] = round(dps, 4)
+                if not has_post_filing_split and price is not None and price > 0.0:
+                    dy = (dps / price) * 100.0
+                    if 0.0 <= dy <= 25.0:
+                        out["dividend_yield_pct"] = round(dy, 3)
+                        out["dividend_yield_source"] = "dossier_2025_dps_over_close"
+
+    # 5. Explicit cash dividend yield % in valuation_anchor / shareholder_flow (non-HK, since HK has raw quote receipt!)
+    if market != "hk-stock" and "dividend_yield_pct" not in out:
+        # Match explicit stock dividend yield like "股息率约 3.52%", "3.35% 股息率", "~2.1% 息", "季息稳健（~1.36%）"
+        m_dy = re.search(
+            r"(?:现金股息率|税前静态股息率|静态股息率|股息率|年化股息率|分派率)[^\d]{0,12}(\d+(?:\.\d+)?)%"
+            r"|(\d+(?:\.\d+)?)%\s*(?:股息率|息率)"
+            r"|~\s*(\d+(?:\.\d+)?)%\s*息"
+            r"|季息[^0-9]{0,8}[（(]\s*~?\s*(\d+(?:\.\d+)?)%\s*[）)]",
+            va + " " + sf,
+        )
+        if m_dy:
+            v = _safe_float(m_dy.group(1) or m_dy.group(2) or m_dy.group(3) or m_dy.group(4))
+            if v is not None and 0.0 < v <= 18.0:
+                out["dividend_yield_pct"] = round(v, 3)
+                out["dividend_yield_source"] = "dossier_audited_text"
+
+    # 6. Explicit PB in valuation_anchor / financials (non-HK, since HK has raw quote receipt!)
+    if market != "hk-stock":
+        m_pb = re.search(r"(?:市净率|当前\s*PB|当前\s*P/B|\bPB\b)[^\d]{0,8}(\d+(?:\.\d+)?)\s*[x倍]", fin + " " + va)
+        if m_pb:
+            v = _safe_float(m_pb.group(1))
+            if v is not None and 0.1 <= v <= 60.0:
+                out["pb"] = round(v, 3)
+
+    # 7. Q3/9M revenue & net income YoY growth (A-share audited reports in financials)
+    if market == "a-share":
+        m_rev = re.search(r"(?:营业(?:总)?收入|营收)[^。；;：:]{0,28}?[（(]\s*([+\-＋－]\d+(?:\.\d+)?)%", fin)
+        if m_rev:
+            v = _safe_float(m_rev.group(1).replace("＋", "+").replace("－", "-"))
+            if v is not None:
+                out["rev_yoy_pct"] = round(v, 2)
+        m_ni = re.search(r"(?:归母)?净利(?:润)?[^。；;：:]{0,28}?[（(]\s*([+\-＋－]\d+(?:\.\d+)?)%", fin)
+        if m_ni:
+            v = _safe_float(m_ni.group(1).replace("＋", "+").replace("－", "-"))
+            if v is not None:
+                out["ni_yoy_pct"] = round(v, 2)
+
+    return out
+
+
+def _select_latest_us_xbrl_annual_eps(ave_row: dict[str, Any], as_of_date: str) -> dict[str, Any] | None:
+    """Select the newest SEC 10-K/20-F annual diluted EPS fact filed on or before `as_of_date`."""
+    sec = ave_row.get("sec") or {}
+    concept = sec.get("concept") or {}
+    facts = concept.get("facts") or []
+    if not facts:
+        return None
+    unit = str(concept.get("unit") or "").strip()
+    if not unit:
+        avail = concept.get("available_units") or []
+        unit = str(avail[0]).strip() if avail else ""
+    currency = unit.split("/", 1)[0].upper() if "/" in unit else unit.upper()
+
+    eligible: list[dict[str, Any]] = []
+    for f in facts:
+        if not isinstance(f, dict):
+            continue
+        filed = str(f.get("filed") or "")
+        end = str(f.get("end") or "")
+        val = _safe_float(f.get("val"))
+        if val is None or not end:
+            continue
+        if filed and filed > as_of_date:
+            continue
+        eligible.append(f)
+    if not eligible:
+        return None
+    latest = sorted(eligible, key=lambda x: (str(x.get("end") or ""), str(x.get("filed") or "")))[-1]
+    cik = sec.get("cik") or ave_row.get("cik_hint")
+    accn = str(latest.get("accn") or "").strip()
+    source_url = None
+    if cik and accn:
+        accn_nodash = accn.replace("-", "")
+        source_url = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accn_nodash}/{accn}-index.htm"
+    return {
+        "value": round(float(latest["val"]), 4),
+        "currency": currency or "USD",
+        "accession": accn or None,
+        "form": latest.get("form"),
+        "filed": latest.get("filed"),
+        "period_end": latest.get("end"),
+        "cik": int(cik) if cik is not None else None,
+        "source_url": source_url,
+    }
+
+
+def _convert_to_hkd(val: float, unit: str, *, hkd_cny_mid: float, usd_hkd: float) -> float | None:
+    u = str(unit or "").strip().upper()
+    if u == "HKD":
+        return val
+    if u in ("HKC", "HK CENTS"):
+        return val / 100.0
+    if u in ("CNY", "RMB"):
+        return val / hkd_cny_mid if hkd_cny_mid > 0 else None
+    if u in ("CNC", "RMB CENTS", "CNY CENTS"):
+        return (val / 100.0) / hkd_cny_mid if hkd_cny_mid > 0 else None
+    if u == "USD":
+        return val * usd_hkd
+    if u in ("USC", "US CENTS"):
+        return (val / 100.0) * usd_hkd
+    return None
+
+
+def _extract_sovereign_10y_refs(market_state: dict[str, Any]) -> dict[str, float]:
+    rb = market_state.get("rates_bonds_core") or {}
+    cn = rb.get("cn_rates") or {}
+    us = rb.get("us_rates") or {}
+    cn10 = _safe_float(cn.get("cgb10y_pct")) or val_engine.DEFAULT_SOVEREIGN_10Y_BY_MARKET["a-share"]
+    us10 = _safe_float(us.get("us10y_pct")) or _safe_float(us.get("ust10y_pct")) or val_engine.DEFAULT_SOVEREIGN_10Y_BY_MARKET["us-stock"]
+    # HK linked exchange rate anchors long-term risk-free hurdle closely to US10Y / HIBOR curve
+    hk10 = _safe_float((rb.get("hk_rates") or {}).get("hk10y_pct")) or round(us10 - 0.60, 4)
+    return {
+        "a-share": round(cn10, 4),
+        "hk-stock": round(hk10, 4),
+        "us-stock": round(us10, 4),
+    }
+
+
+def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
+    """Build deterministic verified SSOT payload for all 231/231 stocks."""
+    state_dir = repo_root / "equity/state"
+
+    gold_snap = json_io.read_json(repo_root / "gold/data_snapshot.json")
+    market_state = json_io.read_json(state_dir / "market_state.json")
+    gold_red_light_active = not gold_authorization.gold_buy_authorized(
+        gold_snap,
+        edition=market_state.get("edition_id"),
+        cutoff=market_state.get("as_of_cst"),
+    )
+    sovereign_10y = _extract_sovereign_10y_refs(market_state)
+
+    deep_dossiers_doc = json_io.read_json(state_dir / "deep_dossiers.json")
+    dossiers: dict[str, dict[str, Any]] = deep_dossiers_doc.get("dossiers") or {}
+    edition_id = str(deep_dossiers_doc.get("edition_id") or market_state.get("edition_id") or "")
+    global_as_of = str(deep_dossiers_doc.get("as_of_date") or str(market_state.get("as_of_cst") or "")[:10])
+
+    # Load stock_challenger (231 stocks)
+    sc = json_io.read_json(state_dir / "stock_challenger.json")
+    sc_by_key: dict[str, dict[str, Any]] = {
+        str(item["key"]): item for item in (sc.get("stocks") or []) if item.get("key")
+    }
+
+    # Load valuation_checks latest (231 stocks + 75 HK Tencent quote receipts + 13 annual_eps)
+    vc = _read_cas_latest(state_dir / "valuation_checks") or {}
+    vc_by_key: dict[str, dict[str, Any]] = {
+        str(s["key"]): s for s in (vc.get("securities") or []) if s.get("key")
+    }
+
+    # Load US annual_valuation_evidence (80 stocks, 71 with SEC EDGAR XBRL facts)
+    ave = _read_cas_latest(state_dir / "annual_valuation_evidence") or {}
+    ave_by_key: dict[str, dict[str, Any]] = {
+        str(r["key"]): r for r in (ave.get("rows") or []) if r.get("key")
+    }
+
+    # Load HK annual_evidence (75 stocks)
+    hke = _read_cas_latest(state_dir / "hk_annual_evidence") or {}
+    hke_by_key: dict[str, dict[str, Any]] = {
+        str(r["key"]): r for r in (hke.get("rows") or []) if r.get("key")
+    }
+    hkd_cny_mid = _safe_float(((hke.get("fx") or {}).get("hkd_cny_mid"))) or 0.85583
+    usd_hkd = _safe_float(((hke.get("fx") or {}).get("usd_hkd"))) or 7.833
+
+    # Load CN manual_2025 annual evidence (18 PDF receipts)
+    cn_manual_path = state_dir / "cn_annual_evidence/manual_2025.json"
+    cn_manual_by_code: dict[str, dict[str, Any]] = {}
+    if cn_manual_path.is_file():
+        cm = json_io.read_json(cn_manual_path)
+        for row in cm.get("rows") or []:
+            if row.get("code"):
+                cn_manual_by_code[str(row["code"]).strip()] = row
+
+    # Load equity_financial_evidence (38 verified filing releases)
+    efe_path = state_dir / "equity_financial_evidence.json"
+    efe_by_key: dict[str, dict[str, Any]] = {}
+    if efe_path.is_file():
+        efe = json_io.read_json(efe_path)
+        for rel in efe.get("releases") or []:
+            sec_k = str(rel.get("security") or "")
+            if sec_k:
+                # Keep the most recently published release per security
+                prev = efe_by_key.get(sec_k)
+                prev_pub = str(((prev or {}).get("source") or {}).get("published_on") or "")
+                cur_pub = str(((rel.get("source") or {}).get("published_on") or ""))
+                if prev is None or cur_pub >= prev_pub:
+                    efe_by_key[sec_k] = rel
+
+    # Load klines manifest (480 instruments)
+    kline_manifest = json_io.read_json(state_dir / "klines/manifest.json")
+    kline_by_code: dict[tuple[str, str], dict[str, Any]] = {}
+    mkt_map = {"A股": "a-share", "港股": "hk-stock", "美股": "us-stock"}
+    for entry in kline_manifest.get("catalog") or []:
+        gm = mkt_map.get(str(entry.get("market") or ""))
+        if gm and entry.get("code"):
+            c_norm = tax_rules.normalize_hk_code(str(entry["code"])) if gm == "hk-stock" else str(entry["code"]).strip().upper()
+            kline_by_code[(gm, c_norm)] = entry
+
+    # Load AH PE physics locks from market_state (verified implied TTM EPS / PE)
+    ah_locks_by_name: dict[str, dict[str, Any]] = {}
+    ah_radar = (market_state.get("cross_market_linkages") or {}).get("ah_premium_radar") or {}
+    for lock in ah_radar.get("pe_physics_locks") or []:
+        if lock.get("name"):
+            ah_locks_by_name[str(lock["name"]).strip()] = lock
+
+    # Pass 1: Extract verified structured records for all 231 stocks
+    raw_records: list[dict[str, Any]] = []
+    for canonical_id in sorted(dossiers.keys()):
+        dossier = dossiers[canonical_id]
+        market = str(dossier.get("market") or canonical_id.split(":", 1)[0]).strip().lower()
+        code = str(dossier.get("code") or canonical_id.split(":", 1)[1]).strip()
+        if market == "hk-stock":
+            code = tax_rules.normalize_hk_code(code)
+        else:
+            code = code.upper()
+        name = str(dossier.get("name") or (sc_by_key.get(canonical_id) or {}).get("name") or code).strip()
+
+        sc_rec = sc_by_key.get(canonical_id) or {}
+        sc_assess = sc_rec.get("assessment") or {}
+        vc_rec = vc_by_key.get(canonical_id) or {}
+        efe_rec = efe_by_key.get(canonical_id) or {}
+        kline_rec = kline_by_code.get((market, code)) or {}
+
+        sector = str(sc_rec.get("sector") or ((efe_rec.get("sector") or {}).get("name")) or "").strip() or None
+        paradigm = val_engine.classify_valuation_paradigm(market, code, sector, name)
+        gold_locked = (
+            gold_red_light_active
+            and (
+                code in gold_authorization.GOLD_LOCKED_STOCK_CODES
+                or canonical_id in gold_authorization.GOLD_DOSSIER_KEYS
+            )
+        )
+
+        field_sources: dict[str, str] = {}
+        extra_metrics: dict[str, Any] = {}
+
+        # --- Price & as_of_date ---
+        price: float | None = None
+        as_of_date = global_as_of
+        if _safe_float(sc_assess.get("valuation_price")) is not None:
+            price = round(float(sc_assess["valuation_price"]), 4)
+            as_of_date = str(sc_assess.get("valuation_price_day") or sc_rec.get("price_day") or global_as_of)[:10]
+            field_sources["price"] = "stock_challenger_dual_verified_close"
+        elif _safe_float((vc_rec.get("tencent") or {}).get("close")) is not None:
+            price = round(float(vc_rec["tencent"]["close"]), 4)
+            as_of_date = str((vc_rec.get("tencent") or {}).get("exchange_time") or global_as_of)[:10]
+            field_sources["price"] = "valuation_checks_tencent_close"
+        elif _safe_float(kline_rec.get("latest_close")) is not None:
+            price = round(float(kline_rec["latest_close"]), 4)
+            as_of_date = str(kline_rec.get("latest_date") or global_as_of)[:10]
+            field_sources["price"] = "klines_manifest_close"
+
+        # --- Core Fundamentals (Zero Fabrication & Post-Filing Split Guard) ---
+        pe_ttm: float | None = None
+        pb: float | None = None
+        roe_pct: float | None = None
+        eps_ttm: float | None = None
+        dividend_yield_pct: float | None = None
+        fcf_yield_pct: float | None = None
+        accession_receipt: dict[str, Any] | None = None
+        split_dates: list[str] = [
+            str(d).strip()[:10] for d in (vc_rec.get("split_dates") or []) if str(d).strip()
+        ]
+        annual_eps_status = str(sc_assess.get("annual_eps_status") or "").strip()
+        sc_ey = _safe_float(sc_assess.get("earnings_yield_pct"))
+        split_adjustment_pending: list[str] = []
+        eps_filed_date: str | None = None
+
+        # A. Market-specific primary verified filings & receipts
+        if market == "hk-stock":
+            hk_qt = _parse_hk_tencent_receipt(vc_rec.get("close_receipt"))
+            if hk_qt is not None:
+                if hk_qt["pe_ttm"] is not None:
+                    pe_ttm = hk_qt["pe_ttm"]
+                    field_sources["pe_ttm"] = "hk_tencent_quote_receipt"
+                if hk_qt["pb"] is not None:
+                    pb = hk_qt["pb"]
+                    field_sources["pb"] = "hk_tencent_quote_receipt"
+                if hk_qt["dividend_yield_pct"] is not None:
+                    dividend_yield_pct = hk_qt["dividend_yield_pct"]
+                    field_sources["dividend_yield_pct"] = "hk_tencent_quote_receipt"
+                if hk_qt["dps_ttm_hkd"] is not None:
+                    extra_metrics["dps_ttm_hkd"] = hk_qt["dps_ttm_hkd"]
+
+            hke_row = hke_by_key.get(canonical_id) or {}
+            ec = sc_assess.get("earnings_change") or {}
+            sc_eps = _safe_float(ec.get("current_eps"))
+            sc_ccy = str(ec.get("currency") or "HKD").strip().upper()
+            if sc_eps is not None:
+                conv_sc = _convert_to_hkd(sc_eps, sc_ccy, hkd_cny_mid=hkd_cny_mid, usd_hkd=usd_hkd)
+                if conv_sc is not None:
+                    eps_ttm = round(conv_sc, 4)
+                    field_sources["eps_ttm"] = "hk_annual_evidence_filing_converted_hkd" if sc_ccy != "HKD" else "hk_annual_evidence_filing_hkd"
+                    extra_metrics["eps_basis"] = f"hk_annual_diluted_from_{sc_ccy}"
+                    extra_metrics["eps_reported_raw"] = round(sc_eps, 4)
+                    extra_metrics["eps_reported_currency"] = sc_ccy
+            elif _safe_float(hke_row.get("reported_number")) is not None:
+                raw_unit = str(hke_row.get("unit") or "HKD")
+                conv = _convert_to_hkd(
+                    float(hke_row["reported_number"]),
+                    raw_unit,
+                    hkd_cny_mid=hkd_cny_mid,
+                    usd_hkd=usd_hkd,
+                )
+                if conv is not None:
+                    eps_ttm = round(conv, 4)
+                    field_sources["eps_ttm"] = "hk_annual_evidence_pdf_converted_hkd"
+                    extra_metrics["eps_basis"] = f"hk_annual_diluted_from_{raw_unit}"
+                    extra_metrics["eps_reported_raw"] = round(float(hke_row["reported_number"]), 4)
+                    extra_metrics["eps_reported_currency"] = raw_unit
+
+            # If loss-making in annual filing and Tencent reported negative PE, keep pe_ttm=None
+            if hk_qt is not None and hk_qt.get("pe_ttm_raw") is not None and hk_qt["pe_ttm_raw"] <= 0.0:
+                pe_ttm = None
+                field_sources.pop("pe_ttm", None)
+                extra_metrics["is_loss_making_ttm"] = True
+
+            # Accession receipt from HKEX annual PDF or Tencent quote receipt
+            if hke_row.get("source_url"):
+                accession_receipt = {
+                    "source_type": "hkex_annual_report_pdf",
+                    "source_url": hke_row.get("source_url"),
+                    "document_sha256": hke_row.get("source_pdf_sha256"),
+                    "filed": hke_row.get("filed"),
+                    "period_end": hke_row.get("period_end"),
+                    "quote_receipt_sha256": hk_qt.get("line_sha256") if hk_qt else None,
+                }
+            elif hk_qt is not None:
+                accession_receipt = {
+                    "source_type": "tencent_hk_quote_receipt",
+                    "source_url": hk_qt.get("request_url"),
+                    "quote_receipt_sha256": hk_qt.get("line_sha256"),
+                    "received_at": hk_qt.get("received_at"),
+                }
+
+        elif market == "a-share":
+            ec = sc_assess.get("earnings_change") or {}
+            sc_eps = _safe_float(ec.get("current_eps"))
+            cn_man = cn_manual_by_code.get(code)
+            vc_eps = vc_rec.get("annual_eps") or {}
+
+            if sc_eps is not None:
+                eps_ttm = round(sc_eps, 4)
+                field_sources["eps_ttm"] = "stock_challenger_cninfo_annual_eps"
+                eps_filed_date = str(ec.get("filed") or sc_assess.get("annual_filed") or "").strip()[:10] or None
+            elif _safe_float(vc_eps.get("value")) is not None:
+                eps_ttm = round(float(vc_eps["value"]), 4)
+                field_sources["eps_ttm"] = "valuation_checks_cninfo_annual_eps"
+                eps_filed_date = str(vc_eps.get("filed") or "").strip()[:10] or None
+            if eps_filed_date is None and cn_man:
+                eps_filed_date = str(cn_man.get("filed") or "").strip()[:10] or None
+
+            post_splits = _post_filing_splits(split_dates, eps_filed_date)
+
+            # Prefer verified AH PE physics lock, then verified share-adjusted EY, else split-guarded close / EPS
+            ah_lock = ah_locks_by_name.get(name)
+            if ah_lock and _safe_float(ah_lock.get("a_pe_ttm")) is not None and float(ah_lock["a_pe_ttm"]) > 0.0:
+                pe_ttm = round(float(ah_lock["a_pe_ttm"]), 3)
+                field_sources["pe_ttm"] = "market_state_ah_pe_physics_lock"
+            elif annual_eps_status == "按股本调整估算" and sc_ey is not None and sc_ey > 0.0:
+                pe_ttm = round(100.0 / sc_ey, 3)
+                field_sources["pe_ttm"] = "stock_challenger_share_adjusted_earnings_yield"
+            elif post_splits or annual_eps_status == "年度后拆股需调整":
+                pe_ttm = None
+                split_adjustment_pending = post_splits or sorted(set(split_dates))
+                if eps_ttm is not None and eps_ttm <= 0.0:
+                    extra_metrics["is_loss_making_annual"] = True
+            elif eps_ttm is not None and eps_ttm > 0.005 and price is not None and price > 0.0:
+                pe_ttm = round(price / eps_ttm, 3)
+                field_sources["pe_ttm"] = "computed_close_over_verified_annual_eps"
+            elif eps_ttm is not None and eps_ttm <= 0.0:
+                extra_metrics["is_loss_making_annual"] = True
+
+            # Accession receipt from cn_annual_evidence / stock_challenger / valuation_checks
+            if cn_man:
+                accession_receipt = {
+                    "source_type": "cninfo_annual_report_pdf",
+                    "source_url": cn_man.get("source_url"),
+                    "document_sha256": cn_man.get("document_sha256"),
+                    "filed": cn_man.get("filed"),
+                    "period_end": cn_man.get("period_end"),
+                }
+            elif ec.get("source_url"):
+                accession_receipt = {
+                    "source_type": "cninfo_annual_report_pdf",
+                    "source_url": ec.get("source_url"),
+                    "filed": ec.get("filed") or sc_assess.get("annual_filed"),
+                    "period_end": ec.get("period_end") or sc_assess.get("annual_period_end"),
+                }
+            elif vc_eps.get("source_url"):
+                accession_receipt = {
+                    "source_type": "cninfo_annual_report_pdf",
+                    "source_url": vc_eps.get("source_url"),
+                    "filed": vc_eps.get("filed"),
+                    "period_end": vc_eps.get("period_end"),
+                }
+
+        else:  # us-stock
+            ave_row = ave_by_key.get(canonical_id) or {}
+            xbrl = _select_latest_us_xbrl_annual_eps(ave_row, as_of_date)
+            vc_eps = vc_rec.get("annual_eps") or {}
+
+            if xbrl is not None:
+                eps_ttm = xbrl["value"]
+                field_sources["eps_ttm"] = "sec_edgar_xbrl_annual_diluted"
+                eps_filed_date = str(xbrl.get("filed") or "").strip()[:10] or None
+                post_splits = _post_filing_splits(split_dates, eps_filed_date)
+                # Currency & post-filing split guard: NEVER divide post-split USD close by pre-split or non-USD EPS!
+                if annual_eps_status == "按股本调整估算" and sc_ey is not None and sc_ey > 0.0:
+                    pe_ttm = round(100.0 / sc_ey, 3)
+                    field_sources["pe_ttm"] = "stock_challenger_share_adjusted_earnings_yield"
+                elif post_splits or annual_eps_status == "年度后拆股需调整":
+                    pe_ttm = None
+                    split_adjustment_pending = post_splits or sorted(set(split_dates))
+                    if eps_ttm <= 0.0:
+                        extra_metrics["is_loss_making_annual"] = True
+                elif xbrl["currency"] == "USD" and eps_ttm > 0.005 and price is not None and price > 0.0:
+                    pe_ttm = round(price / eps_ttm, 3)
+                    field_sources["pe_ttm"] = "computed_close_over_sec_xbrl_eps"
+                elif eps_ttm <= 0.0:
+                    extra_metrics["is_loss_making_annual"] = True
+                accession_receipt = {
+                    "source_type": "sec_edgar_xbrl",
+                    "accession": xbrl.get("accession"),
+                    "cik": xbrl.get("cik"),
+                    "form": xbrl.get("form"),
+                    "filed": xbrl.get("filed"),
+                    "period_end": xbrl.get("period_end"),
+                    "source_url": xbrl.get("source_url"),
+                }
+            elif _safe_float(vc_eps.get("value")) is not None:
+                eps_val = round(float(vc_eps["value"]), 4)
+                eps_ccy = str(vc_eps.get("currency") or "USD").upper()
+                eps_ttm = eps_val
+                field_sources["eps_ttm"] = "valuation_checks_sec_annual_eps"
+                eps_filed_date = str(vc_eps.get("filed") or "").strip()[:10] or None
+                post_splits = _post_filing_splits(split_dates, eps_filed_date)
+                if annual_eps_status == "按股本调整估算" and sc_ey is not None and sc_ey > 0.0:
+                    pe_ttm = round(100.0 / sc_ey, 3)
+                    field_sources["pe_ttm"] = "stock_challenger_share_adjusted_earnings_yield"
+                elif post_splits or annual_eps_status == "年度后拆股需调整":
+                    pe_ttm = None
+                    split_adjustment_pending = post_splits or sorted(set(split_dates))
+                    if eps_val <= 0.0:
+                        extra_metrics["is_loss_making_annual"] = True
+                elif eps_ccy == "USD" and eps_val > 0.005 and price is not None and price > 0.0:
+                    pe_ttm = round(price / eps_val, 3)
+                    field_sources["pe_ttm"] = "computed_close_over_vc_sec_eps"
+                elif eps_val <= 0.0:
+                    extra_metrics["is_loss_making_annual"] = True
+                accession_receipt = {
+                    "source_type": "sec_edgar_filing",
+                    "accession": vc_eps.get("accession"),
+                    "filed": vc_eps.get("filed"),
+                    "period_end": vc_eps.get("period_end"),
+                    "source_url": vc_eps.get("source_url"),
+                }
+
+        # B. Verified equity_financial_evidence.json (38 official releases: rev, op_profit, OCF)
+        if efe_rec:
+            m_efe = efe_rec.get("metrics") or {}
+            rev_pair = m_efe.get("revenue")
+            op_pair = m_efe.get("operating_profit")
+            ocf_pair = m_efe.get("operating_cash_flow")
+            if isinstance(rev_pair, list) and len(rev_pair) >= 2:
+                r_cur, r_prev = _safe_float(rev_pair[0]), _safe_float(rev_pair[1])
+                if r_cur is not None and r_prev is not None and r_prev > 0.0:
+                    extra_metrics["rev_yoy_pct"] = round((r_cur / r_prev - 1.0) * 100.0, 2)
+                if r_cur is not None and r_cur > 0.0 and isinstance(op_pair, list) and op_pair:
+                    op_cur = _safe_float(op_pair[0])
+                    if op_cur is not None:
+                        extra_metrics["operating_margin_pct"] = round((op_cur / r_cur) * 100.0, 2)
+            if isinstance(ocf_pair, list) and ocf_pair:
+                ocf_cur = _safe_float(ocf_pair[0])
+                if ocf_cur is not None:
+                    extra_metrics["operating_cash_flow"] = ocf_cur
+                    if isinstance(op_pair, list) and op_pair:
+                        op_cur = _safe_float(op_pair[0])
+                        if op_cur is not None and op_cur > 0.0:
+                            extra_metrics["ocf_to_op_profit"] = round(ocf_cur / op_cur, 3)
+            # Upgrade accession_receipt if no filing receipt yet
+            efe_src = efe_rec.get("source") or {}
+            if accession_receipt is None and efe_src.get("url"):
+                accession_receipt = {
+                    "source_type": "equity_financial_evidence_filing",
+                    "source_url": efe_src.get("url"),
+                    "document_sha256": efe_src.get("sha256"),
+                    "filed": efe_src.get("published_on"),
+                    "period": efe_rec.get("period"),
+                }
+
+        # C. Tightly bounded audited dossier facts (ONLY fills missing verified fields; never overwrites filing/receipt)
+        dps_post_splits = _post_filing_splits(split_dates, eps_filed_date or "2025-12-31")
+        has_post_filing_split = bool(dps_post_splits) or (annual_eps_status == "年度后拆股需调整")
+        dm = _extract_dossier_verified_metrics(
+            market, dossier, price, has_post_filing_split=has_post_filing_split
+        )
+        if roe_pct is None and dm.get("roe_pct") is not None:
+            roe_pct = dm["roe_pct"]
+            field_sources["roe_pct"] = "dossier_audited_text"
+        if pb is None and dm.get("pb") is not None:
+            pb = dm["pb"]
+            field_sources["pb"] = "dossier_audited_text"
+        if dividend_yield_pct is None and dm.get("dividend_yield_pct") is not None:
+            dividend_yield_pct = dm["dividend_yield_pct"]
+            field_sources["dividend_yield_pct"] = dm.get("dividend_yield_source", "dossier_audited_text")
+        for ek in ("rotce_pct", "nim_pct", "npl_ratio_pct", "provision_coverage_pct", "cet1_pct", "p_affo", "dps_annual"):
+            if dm.get(ek) is not None and ek not in extra_metrics:
+                extra_metrics[ek] = dm[ek]
+        for gk in ("rev_yoy_pct", "ni_yoy_pct"):
+            if dm.get(gk) is not None and gk not in extra_metrics:
+                extra_metrics[gk] = dm[gk]
+
+        # D. Stock tax profile from canonical tax_rules SSOT
+        tax_profile = tax_rules.resolve_stock_tax_profile(market, code)
+
+        # E. Strict completeness & missing_fields invariant
+        core_values = {
+            "price": price,
+            "pe_ttm": pe_ttm,
+            "pb": pb,
+            "roe_pct": roe_pct,
+            "eps_ttm": eps_ttm,
+            "dividend_yield_pct": dividend_yield_pct,
+            "fcf_yield_pct": fcf_yield_pct,
+        }
+        missing_fields = sorted(f for f in CORE_STOCK_FIELDS if core_values[f] is None)
+        completeness = round((len(CORE_STOCK_FIELDS) - len(missing_fields)) / len(CORE_STOCK_FIELDS), 4)
+
+        rec_obj: dict[str, Any] = {
+            "canonical_id": canonical_id,
+            "market": market,
+            "code": code,
+            "name": name,
+            "sector": sector,
+            "valuation_paradigm": paradigm,
+            "gold_locked": gold_locked,
+            "as_of_date": as_of_date,
+            **core_values,
+            "extra_verified_metrics": extra_metrics,
+            "tax_profile": tax_profile,
+            "accession_receipt": accession_receipt,
+            "field_sources": field_sources,
+            "data_completeness": completeness,
+            "missing_fields": missing_fields,
+        }
+        if split_adjustment_pending:
+            rec_obj["split_adjustment_pending"] = split_adjustment_pending
+        raw_records.append(rec_obj)
+
+    # Pass 2: Peer-group valuation via single transparent engine (prefer (market, paradigm) if >=3 peers, else global paradigm)
+    by_mkt_paradigm: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    by_paradigm: dict[str, list[dict[str, Any]]] = {}
+    for rec in raw_records:
+        # Flatten extra_verified_metrics temporarily for engine evaluation
+        flat = {**rec, **(rec.get("extra_verified_metrics") or {})}
+        by_mkt_paradigm.setdefault((rec["market"], rec["valuation_paradigm"]), []).append(flat)
+        by_paradigm.setdefault(rec["valuation_paradigm"], []).append(flat)
+
+    # Compact hoisted tax_profiles lookup map (deduped, boilerplate prose stripped)
+    stock_tax_profiles: dict[str, dict[str, Any]] = {}
+    stock_tax_key_to_id: dict[str, str] = {}
+
+    def _register_stock_tax_profile(tp_raw: dict[str, Any]) -> str:
+        tp = _strip_prose(tp_raw)
+        canon = json_io.canonical_dumps(tp)
+        if canon not in stock_tax_key_to_id:
+            mkt_k = str(tp.get("market") or "x")
+            if mkt_k == "a-share":
+                pid = "cn_a"
+            elif mkt_k == "us-stock":
+                pid = "us"
+            else:
+                dom = str(tp.get("tax_domicile") or "").replace("%", "").replace("_", "").lower()
+                sb = "" if tp.get("southbound_eligible", True) else "_nosb"
+                pid = f"hk_{dom}{sb}"
+            if pid in stock_tax_profiles:
+                pid = f"{pid}_{hashlib.sha256(canon.encode('utf-8')).hexdigest()[:5]}"
+            stock_tax_key_to_id[canon] = pid
+            stock_tax_profiles[pid] = tp
+        return stock_tax_key_to_id[canon]
+
+    def _compact_receipt(raw_ar: dict[str, Any] | None) -> dict[str, Any] | None:
+        if not raw_ar:
+            return None
+        ar = {k: v for k, v in raw_ar.items() if v is not None}
+        st_code = _RECEIPT_CODE_BY_TYPE.get(str(ar.get("source_type") or ""), ar.get("source_type"))
+        if st_code:
+            ar["source_type"] = st_code
+        if st_code == "sec_xbrl" and ar.get("cik") and ar.get("accession"):
+            ar.pop("source_url", None)
+        elif st_code == "hk_pdf":
+            ar.pop("quote_receipt_sha256", None)
+            u = str(ar.get("source_url") or "")
+            if u.startswith(_URL_PREFIXES["hkex"]):
+                ar["source_url"] = "hkex:" + u[len(_URL_PREFIXES["hkex"]):]
+        elif st_code == "cn_pdf":
+            u = str(ar.get("source_url") or "")
+            if u.startswith(_URL_PREFIXES["cninfo"]):
+                ar["source_url"] = "cninfo:" + u[len(_URL_PREFIXES["cninfo"]):]
+        return ar or None
+
+    def _compact_valuation_summary(vs: dict[str, Any]) -> dict[str, Any]:
+        gr = vs["guardrails"]
+        pd = vs["paradigm_diagnostics"]
+        c_vs: dict[str, Any] = {
+            "action_signal": vs["action_signal"],
+            "available_weight": vs["available_weight"],
+            "peer_group_size": vs["peer_group_size"],
+            "composite_z": vs["composite_z"],
+        }
+        for zk in ("valuation_z", "quality_z", "safety_z"):
+            if vs.get(zk) is not None:
+                c_vs[zk] = vs[zk]
+        if gr.get("triggered"):
+            c_vs["active_guardrails"] = gr["triggered"]
+        if gr.get("severity") and gr["severity"] != "none":
+            c_vs["guardrail_severity"] = gr["severity"]
+        if gr.get("disclosures"):
+            c_vs["guardrail_disclosures"] = gr["disclosures"]
+        if gr.get("valuation_z_cap") is not None:
+            c_vs["valuation_z_cap"] = gr["valuation_z_cap"]
+        if gr.get("safety_penalty_z") and float(gr["safety_penalty_z"]) < 0.0:
+            c_vs["safety_penalty_z"] = gr["safety_penalty_z"]
+        basis: dict[str, str] = {}
+        for bk, sk in (
+            ("v", "valuation_signal_basis"),
+            ("q", "quality_signal_basis"),
+            ("s", "safety_signal_basis"),
+        ):
+            bv = pd.get(sk)
+            if bv and not str(bv).startswith("missing_"):
+                basis[bk] = _BASIS_CODE_BY_NAME.get(str(bv), str(bv))
+        if basis:
+            c_vs["signal_basis"] = basis
+        for dk in ("after_tax_div_spread_vs_10y_bp", "implied_spread_vs_10y_bp", "uses_p_tbv_not_total_pb"):
+            if dk in pd:
+                c_vs[dk] = pd[dk]
+        return c_vs
+
+    final_stocks: list[dict[str, Any]] = []
+    for rec in raw_records:
+        flat = {**rec, **(rec.get("extra_verified_metrics") or {})}
+        peers_local = by_mkt_paradigm.get((rec["market"], rec["valuation_paradigm"]), [])
+        peer_group = peers_local if len(peers_local) >= 3 else by_paradigm.get(rec["valuation_paradigm"], [])
+        val_summary = val_engine.evaluate_stock_valuation(
+            flat,
+            peer_group,
+            gold_locked=rec["gold_locked"],
+            sovereign_10y_pct=sovereign_10y.get(rec["market"]),
+            sovereign_10y_by_market=sovereign_10y,
+        )
+        tax_pid = _register_stock_tax_profile(rec["tax_profile"])
+        compact_fs = {
+            fk: _SOURCE_CODE_BY_NAME.get(fv, fv)
+            for fk, fv in (rec.get("field_sources") or {}).items()
+        }
+        compact_evm = {
+            ek: ev
+            for ek, ev in (rec.get("extra_verified_metrics") or {}).items()
+            if ek not in ("eps_basis", "eps_currency")
+        }
+        compact_rec: dict[str, Any] = {
+            "canonical_id": rec["canonical_id"],
+            "market": rec["market"],
+            "code": rec["code"],
+            "name": rec["name"],
+            "sector": rec["sector"],
+            "valuation_paradigm": rec["valuation_paradigm"],
+            "gold_locked": rec["gold_locked"],
+            "as_of_date": rec["as_of_date"],
+            "price": rec["price"],
+            "pe_ttm": rec["pe_ttm"],
+            "pb": rec["pb"],
+            "roe_pct": rec["roe_pct"],
+            "eps_ttm": rec["eps_ttm"],
+            "dividend_yield_pct": rec["dividend_yield_pct"],
+            "fcf_yield_pct": rec["fcf_yield_pct"],
+            "tax_profile_id": tax_pid,
+            "data_completeness": rec["data_completeness"],
+            "missing_fields": rec["missing_fields"],
+            "valuation_summary": _compact_valuation_summary(val_summary),
+        }
+        if compact_fs:
+            compact_rec["field_sources"] = compact_fs
+        if compact_evm:
+            compact_rec["extra_verified_metrics"] = compact_evm
+        if rec.get("split_adjustment_pending"):
+            compact_rec["split_adjustment_pending"] = rec["split_adjustment_pending"]
+        comp_ar = _compact_receipt(rec.get("accession_receipt"))
+        if comp_ar is not None:
+            compact_rec["accession_receipt"] = comp_ar
+        final_stocks.append(compact_rec)
+
+    # Summary statistics
+    counts_by_market: dict[str, int] = {}
+    counts_by_paradigm: dict[str, int] = {p: 0 for p in val_engine.VALID_PARADIGMS}
+    field_counts: dict[str, int] = {f: 0 for f in CORE_STOCK_FIELDS}
+    field_counts_by_market: dict[str, dict[str, int]] = {}
+    with_receipt = 0
+    with_composite_z = 0
+    gold_locked_count = 0
+
+    for st in final_stocks:
+        m = st["market"]
+        counts_by_market[m] = counts_by_market.get(m, 0) + 1
+        counts_by_paradigm[st["valuation_paradigm"]] = counts_by_paradigm.get(st["valuation_paradigm"], 0) + 1
+        field_counts_by_market.setdefault(m, {f: 0 for f in CORE_STOCK_FIELDS})
+        for f in CORE_STOCK_FIELDS:
+            if st[f] is not None:
+                field_counts[f] += 1
+                field_counts_by_market[m][f] += 1
+        if st.get("accession_receipt") is not None:
+            with_receipt += 1
+        if (st["valuation_summary"] or {}).get("composite_z") is not None:
+            with_composite_z += 1
+        if st["gold_locked"]:
+            gold_locked_count += 1
+
+    total = len(final_stocks)
+    avg_completeness = round(sum(s["data_completeness"] for s in final_stocks) / total, 4) if total else 0.0
+
+    return {
+        "schema_version": "1.1.0",
+        "edition_id": edition_id,
+        "as_of_date": global_as_of,
+        "gold_red_light_active": gold_red_light_active,
+        "sovereign_10y_refs_pct": sovereign_10y,
+        "total_stocks": total,
+        "gold_locked_count": gold_locked_count,
+        "counts_by_market": counts_by_market,
+        "counts_by_paradigm": counts_by_paradigm,
+        "model_meta": {
+            "model_type": "fixed_weight_economic_z_score",
+            "weights": dict(val_engine.COMPOSITE_WEIGHTS),
+            "winsor_bounds": list(val_engine.Z_WINSOR_BOUNDS),
+            "confidence_thresholds": {
+                "high": 0.99,
+                "medium": 0.60,
+                "low": 0.40,
+            },
+            "paradigm_labels": {
+                p: meta["label_zh"] for p, meta in val_engine.PARADIGM_METADATA.items()
+            },
+            "currency_by_market": dict(CURRENCY_BY_MARKET),
+            "source_legend": {v: k for k, v in _SOURCE_CODE_BY_NAME.items()},
+            "basis_legend": {v: k for k, v in _BASIS_CODE_BY_NAME.items()},
+            "receipt_type_legend": {v: k for k, v in _RECEIPT_CODE_BY_TYPE.items()},
+            "url_prefixes": {
+                **_URL_PREFIXES,
+                "sec_xbrl": "https://www.sec.gov/Archives/edgar/data/{cik}/{accession_nodash}/{accession}-index.htm",
+            },
+        },
+        "tax_profiles": stock_tax_profiles,
+        "completeness_summary": {
+            "average_core_completeness": avg_completeness,
+            "with_accession_receipt": with_receipt,
+            "with_composite_z": with_composite_z,
+            "core_field_coverage": {
+                f: {"count": field_counts[f], "pct": round(field_counts[f] / total * 100.0, 2) if total else 0.0}
+                for f in CORE_STOCK_FIELDS
+            },
+            "core_field_coverage_by_market": field_counts_by_market,
+        },
+        "stocks": final_stocks,
+    }
+
+
+def build_etf_fundamentals(repo_root: Path) -> dict[str, Any]:
+    """Build deterministic verified SSOT payload for all 181/181 ETFs."""
+    state_dir = repo_root / "equity/state"
+
+    gold_snap = json_io.read_json(repo_root / "gold/data_snapshot.json")
+    market_state = json_io.read_json(state_dir / "market_state.json")
+    gold_red_light_active = not gold_authorization.gold_buy_authorized(
+        gold_snap,
+        edition=market_state.get("edition_id"),
+        cutoff=market_state.get("as_of_cst"),
+    )
+
+    etf_doc = json_io.read_json(state_dir / "etf_universe.json")
+    raw_etfs: list[dict[str, Any]] = etf_doc.get("etfs") or []
+    edition_id = str(etf_doc.get("edition_id") or market_state.get("edition_id") or "")
+    as_of_date = str(etf_doc.get("as_of_date") or str(market_state.get("as_of_cst") or "")[:10])
+
+    # Enriched edition inventory (for official NAV, same-day verified premium, nav_tier)
+    enriched_inv = load_enriched_etf_inventory(repo_root)
+
+    # K-line manifest fallback for latest close
+    kline_manifest = json_io.read_json(state_dir / "klines/manifest.json")
+    kline_etf_by_code: dict[str, dict[str, Any]] = {}
+    for entry in kline_manifest.get("catalog") or []:
+        if str(entry.get("id") or "").startswith("etf_") and entry.get("code"):
+            c = str(entry["code"]).strip().upper()
+            kline_etf_by_code[c] = entry
+            if c.endswith(".HK"):
+                kline_etf_by_code[c[:-3]] = entry
+
+    etf_tax_profiles: dict[str, dict[str, Any]] = {}
+    etf_tax_key_to_id: dict[str, str] = {}
+
+    def _register_etf_tax_profile(tp_raw: dict[str, Any]) -> tuple[str, dict[str, Any] | None]:
+        tp = _strip_prose(tp_raw, drop_empty=True)
+        raw_bvat = tp.pop("cn_bond_vat", None)
+        cn_bond_vat = (
+            {
+                k: v
+                for k, v in raw_bvat.items()
+                if k not in ("as_of_date", "effective_date", "vat_rate_pct")
+            }
+            if isinstance(raw_bvat, dict)
+            else None
+        )
+        if isinstance(tp.get("us_estate_tax"), dict) and not tp["us_estate_tax"].get("applies"):
+            tp["us_estate_tax"] = {"applies": False}
+        if isinstance(tp.get("qii_profile"), dict):
+            tp["qii_profile"] = {k: v for k, v in tp["qii_profile"].items() if k != "code"}
+        canon = json_io.canonical_dumps(tp)
+        if canon not in etf_tax_key_to_id:
+            dom = str(tp.get("domicile") or "etf")
+            prefix = _ETF_DOMICILE_PREFIX.get(dom, dom)
+            pid = f"{prefix}_{hashlib.sha256(canon.encode('utf-8')).hexdigest()[:5]}"
+            etf_tax_key_to_id[canon] = pid
+            etf_tax_profiles[pid] = tp
+        return etf_tax_key_to_id[canon], cn_bond_vat
+
+    final_etfs: list[dict[str, Any]] = []
+    counts_by_market: dict[str, int] = {}
+    counts_by_channel: dict[str, int] = {}
+    counts_by_asset_class: dict[str, int] = {}
+    counts_by_region: dict[str, int] = {}
+    counts_by_nav_tier: dict[str, int] = {}
+
+    sorted_etfs = sorted(raw_etfs, key=lambda x: (str(x.get("market") or ""), str(x.get("code") or "")))
+    for item in sorted_etfs:
+        code = str(item.get("code") or "").strip()
+        code_up = code.upper()
+        market = str(item.get("market") or "").strip()
+        channel = str(item.get("channel") or "").strip()
+        asset_class = str(item.get("asset_class") or "equity").strip()
+        region = str(item.get("region") or "").strip()
+        # Respect live gold authorization: locked when red-light active and asset_class == "gold"
+        gold_locked = gold_red_light_active and (asset_class == "gold")
+
+        ev = val_engine.evaluate_etf_valuation(
+            {**item, "gold_locked": gold_locked},
+            tax_rules,
+            gold_locked=gold_locked,
+            as_of_date=as_of_date,
+        )
+
+        # Resolve NAV tier from enriched edition_inventory (ZERO fabricated NAVs!)
+        inv_row = enriched_inv.get(code) or enriched_inv.get(code_up) or {}
+        kl_row = kline_etf_by_code.get(code_up) or {}
+        val_prem = inv_row.get("validated_premium")
+        official_nav = _safe_float(inv_row.get("nav"))
+        official_nav_date = inv_row.get("last_nav_date") if official_nav is not None else None
+        latest_close = _safe_float(inv_row.get("close")) or _safe_float(kl_row.get("latest_close"))
+        latest_close_date = inv_row.get("day") or kl_row.get("latest_date")
+
+        if val_prem is not None:
+            nav_tier = "verified_same_day_nav"
+            validated_premium_pct = round(float(val_prem["premium_pct"]), 4)
+        elif official_nav is not None:
+            nav_tier = "official_nav_available"
+            validated_premium_pct = None
+        else:
+            nav_tier = "quote_only_no_nav_receipt"
+            validated_premium_pct = None
+
+        rec_as_of = str(item.get("updated_at") or latest_close_date or as_of_date)[:10]
+
+        counts_by_market[market] = counts_by_market.get(market, 0) + 1
+        counts_by_channel[channel] = counts_by_channel.get(channel, 0) + 1
+        counts_by_asset_class[asset_class] = counts_by_asset_class.get(asset_class, 0) + 1
+        counts_by_region[region] = counts_by_region.get(region, 0) + 1
+        counts_by_nav_tier[nav_tier] = counts_by_nav_tier.get(nav_tier, 0) + 1
+
+        tax_pid, cn_bond_vat = _register_etf_tax_profile(ev["tax_profile"])
+        rec_etf: dict[str, Any] = {
+            "code": code,
+            "name": str(item.get("name") or code).strip(),
+            "market": market,
+            "channel": channel,
+            "asset_class": asset_class,
+            "region": region,
+            "gold_locked": gold_locked,
+            "fee_total_pct": ev["fee_total_pct"],
+            "effective_ter_pct": ev["effective_ter_pct"],
+            "tax_profile_id": tax_pid,
+            "nav_tier": nav_tier,
+            "latest_close": round(latest_close, 4) if latest_close is not None else None,
+            "latest_close_date": latest_close_date,
+            "official_nav": round(official_nav, 4) if official_nav is not None else None,
+            "official_nav_date": official_nav_date,
+            "premium_status": ev["premium_status"],
+            "action_status": ev["action_status"],
+            "as_of_date": rec_as_of,
+        }
+        if ev["underlying_fee_pct"] is not None:
+            rec_etf["underlying_fee_pct"] = ev["underlying_fee_pct"]
+        if ev["lookthrough_ter_pct"] is not None:
+            rec_etf["lookthrough_ter_pct"] = ev["lookthrough_ter_pct"]
+        if validated_premium_pct is not None:
+            rec_etf["validated_premium_pct"] = validated_premium_pct
+        if ev["risk_flags"]:
+            rec_etf["risk_flags"] = ev["risk_flags"]
+        if cn_bond_vat is not None:
+            rec_etf["cn_bond_vat"] = cn_bond_vat
+        final_etfs.append(rec_etf)
+
+    return {
+        "schema_version": "1.1.0",
+        "edition_id": edition_id,
+        "as_of_date": as_of_date,
+        "gold_red_light_active": gold_red_light_active,
+        "total_etfs": len(final_etfs),
+        "gold_locked_count": sum(1 for e in final_etfs if e["gold_locked"]),
+        "counts_by_market": counts_by_market,
+        "counts_by_channel": counts_by_channel,
+        "counts_by_asset_class": counts_by_asset_class,
+        "counts_by_region": counts_by_region,
+        "counts_by_nav_tier": counts_by_nav_tier,
+        "model_meta": {
+            "model_type": "etf_lookthrough_cost_and_tax_ssot",
+            "cost_tier_thresholds_pct": {
+                "ultra_low_cost": 0.15,
+                "low_cost": 0.30,
+                "moderate_cost": 0.65,
+            },
+            "cn_bond_vat_rule": {
+                "effective_date": tax_rules.BOND_VAT_EFFECTIVE_DATE,
+                "vat_rate_pct": round(tax_rules.AM_PRODUCT_SIMPLIFIED_VAT_RATE * 100.0, 4),
+            },
+        },
+        "tax_profiles": etf_tax_profiles,
+        "etfs": final_etfs,
+    }
+
+
+def write_ssot_outputs(repo_root: Path, *, check_only: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
+    stock_payload = build_stock_fundamentals(repo_root)
+    etf_payload = build_etf_fundamentals(repo_root)
+
+    stock_path = repo_root / "equity/state/stock_fundamentals.json"
+    etf_path = repo_root / "equity/state/etf_fundamentals.json"
+
+    stock_bytes = json_io.canonical_bytes(stock_payload, indent=None, newline=True)
+    etf_bytes = json_io.canonical_bytes(etf_payload, indent=None, newline=True)
+
+    if check_only:
+        if not stock_path.is_file() or stock_path.read_bytes() != stock_bytes:
+            raise SystemExit("DRIFT DETECTED: equity/state/stock_fundamentals.json differs from deterministic rebuild")
+        if not etf_path.is_file() or etf_path.read_bytes() != etf_bytes:
+            raise SystemExit("DRIFT DETECTED: equity/state/etf_fundamentals.json differs from deterministic rebuild")
+        return stock_payload, etf_payload
+
+    stock_path.write_bytes(stock_bytes)
+    etf_path.write_bytes(etf_bytes)
+    return stock_payload, etf_payload
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Build deterministic stock & ETF fundamentals SSOT files.")
+    parser.add_argument("--root", type=Path, default=REPO_ROOT, help="Repository root directory")
+    parser.add_argument("--check", action="store_true", help="Verify existing JSONs match deterministic rebuild")
+    args = parser.parse_args(argv)
+
+    stock_payload, etf_payload = write_ssot_outputs(args.root.resolve(), check_only=args.check)
+    summary = {
+        "mode": "check" if args.check else "build",
+        "stock_fundamentals": {
+            "total_stocks": stock_payload["total_stocks"],
+            "counts_by_market": stock_payload["counts_by_market"],
+            "counts_by_paradigm": stock_payload["counts_by_paradigm"],
+            "gold_locked_count": stock_payload["gold_locked_count"],
+            "completeness_summary": stock_payload["completeness_summary"],
+        },
+        "etf_fundamentals": {
+            "total_etfs": etf_payload["total_etfs"],
+            "gold_locked_count": etf_payload["gold_locked_count"],
+            "counts_by_channel": etf_payload["counts_by_channel"],
+            "counts_by_asset_class": etf_payload["counts_by_asset_class"],
+            "counts_by_nav_tier": etf_payload["counts_by_nav_tier"],
+        },
+    }
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

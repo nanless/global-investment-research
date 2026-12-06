@@ -27,6 +27,67 @@ GOLD_DOSSIER_KEYS: frozenset[str] = frozenset({
     "us-stock:FCX",
 })
 
+GOLD_COMMODITY_IDS: frozenset[str] = frozenset({
+    "gold",
+    "cmd_XAU",
+    "cmd_GC",
+    "cmd_AU0",
+    "cmd_Au9999",
+    "cmd_AuTD",
+    "XAU",
+    "XAUUSD",
+    "GC",
+    "AU0",
+})
+
+GOLD_ETF_CODES: frozenset[str] = frozenset({
+    "518660",
+    "518880",
+    "518850",
+    "159934",
+    "159937",
+    "518800",
+    "517520",
+    "159562",
+    "02840",
+    "02840.HK",
+    "03081",
+    "03081.HK",
+    "GLD",
+    "IAU",
+    "IAUM",
+    "GLDM",
+    "IGLN",
+    "GDX",
+    "GDXJ",
+})
+
+GOLD_EXTRA_STOCK_CODES: frozenset[str] = frozenset({
+    "600489",
+    "600988",
+    "000975",
+    "01818.HK",
+    "01787.HK",
+    "02099.HK",
+    "B",
+    "AEM",
+    "WPM",
+    "FNV",
+})
+
+GOLD_EXTRA_DOSSIER_KEYS: frozenset[str] = frozenset({
+    "a-share:600489",
+    "a-share:600988",
+    "a-share:000975",
+    "hk-stock:01818.HK",
+    "hk-stock:01787.HK",
+    "hk-stock:02099.HK",
+    "us-stock:B",
+    "us-stock:AEM",
+    "us-stock:WPM",
+    "us-stock:FNV",
+})
+
 
 def gold_snapshot_time(snapshot: dict, *, edition: str | None, cutoff: str | None) -> datetime | None:
     """Return the known observation time of the requested edition's gold snapshot."""

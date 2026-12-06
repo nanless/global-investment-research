@@ -40,13 +40,29 @@ from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 if __package__:
-    from . import research_http
     from .gir_core.events import schedule_visible, scheduled_events, source_document_url
+    from .gir_core.http_transport import (
+        DEFAULT_SEC_UA,
+        build_headers as _transport_build_headers,
+        build_ssl_context,
+        call_opener,
+        curl_read,
+        is_sec_host,
+        should_curl_fallback,
+    )
     from .gir_core.observations import prior_session_close
     from .state_transaction import state_read_lock
 else:
-    import research_http
     from gir_core.events import schedule_visible, scheduled_events, source_document_url
+    from gir_core.http_transport import (
+        DEFAULT_SEC_UA,
+        build_headers as _transport_build_headers,
+        build_ssl_context,
+        call_opener,
+        curl_read,
+        is_sec_host,
+        should_curl_fallback,
+    )
     from gir_core.observations import prior_session_close
     from state_transaction import state_read_lock
 
@@ -65,7 +81,7 @@ KLINES_CORE_PATH = REPO_ROOT / "equity" / "state" / "klines" / "core.json"
 MARKET_CALENDAR_PATH = REPO_ROOT / "gold" / "market_calendar.json"
 
 DEFAULT_PORTAL_URL = "https://nanless.github.io/global-investment-research/"
-USER_AGENT = "GlobalInvestmentResearch/2.0 (nanless@users.noreply.github.com)"
+USER_AGENT = DEFAULT_SEC_UA
 
 # Gold Tier-0 red-light active buy guard (aligned across linters & monitor; uses ASCII lookarounds so CJK+ASCII never bypasses)
 _GOLD_ASSETS_PAT = (
@@ -475,35 +491,18 @@ class ScoredSignal:
     delivery_version: str = ""
 
 
-def build_ssl_context() -> ssl.SSLContext:
-    """Build a verified default SSLContext tolerating OpenSSL 3.x unexpected EOF."""
-    return research_http.build_ssl_context()
-
-
 def _build_request_headers(url: str, headers: dict[str, str] | None = None) -> dict[str, str]:
-    hdrs = {"User-Agent": USER_AGENT, "Accept": "*/*"}
-    host = (urlsplit(url).hostname or "").lower()
-    is_sec = host == "sec.gov" or host.endswith(".sec.gov")
-    if is_sec:
-        env_ua = (os.environ.get("GIR_SEC_USER_AGENT") or "").strip()
-        hdrs["User-Agent"] = env_ua if (env_ua and "@" in env_ua) else USER_AGENT
-        hdrs["From"] = "nanless@users.noreply.github.com"
+    extra: dict[str, str] = {"Accept": "*/*"}
+    if not is_sec_host(url):
+        extra["User-Agent"] = USER_AGENT
     if headers:
-        hdrs.update(headers)
-    if is_sec and "@" not in hdrs.get("User-Agent", ""):
-        hdrs["User-Agent"] = USER_AGENT
-    return hdrs
+        extra.update(headers)
+    return _transport_build_headers(url, extra)
 
 
 def _urlopen_https(req: urllib.request.Request, *, timeout: float):
-    if req.full_url.startswith("https://"):
-        ctx = build_ssl_context()
-        try:
-            return urllib.request.urlopen(req, timeout=timeout, context=ctx)
-        except TypeError as exc:
-            if "context" not in str(exc):
-                raise
-    return urllib.request.urlopen(req, timeout=timeout)
+    ctx = build_ssl_context() if urlsplit(req.full_url).scheme.lower() == "https" else None
+    return call_opener(urllib.request.urlopen, req, timeout=timeout, context=ctx)
 
 
 def _http_get_bytes(
@@ -515,9 +514,9 @@ def _http_get_bytes(
         with _urlopen_https(req, timeout=timeout) as resp:
             return resp.read(max_bytes)
     except (urllib.error.URLError, ssl.SSLError, OSError) as exc:
-        if url.startswith("https://") and research_http.is_ssl_eof_error(exc):
+        if should_curl_fallback(url, "GET", exc):
             try:
-                return research_http.curl_read(req, timeout, max_bytes=max_bytes, cause=exc)
+                return curl_read(req, timeout=timeout, max_bytes=max_bytes, cause=exc)
             except FileNotFoundError:
                 raise exc from None
         raise
