@@ -1164,6 +1164,49 @@ def _gh_is_ancestor(repository: str, ancestor: str, descendant: str) -> bool:
         return False
 
 
+def _expected_pages_schema_versions(
+    writer: str,
+    *,
+    workflow: str = "",
+    has_snapshots: bool | None = None,
+) -> tuple[int, tuple[int, ...]]:
+    """Parse expected Pages schema version(s) from committed `scripts/pages_release.py` text.
+
+    Read the serializer as data without executing code from the commit:
+    - Dual-persona releases export `CURRENT_READER_SCHEMA_VERSION` / `CURRENT_LAB_SCHEMA_VERSION`
+      (supporting both v9 `reader` and v8 `lab`).
+    - Historical releases (v1..v8) fall back to the literal `"schema_version": N` regex
+      (including the v6/v7 conditional snapshot form).
+    """
+    reader_match = re.search(r"^\s*CURRENT_READER_SCHEMA_VERSION(?:\s*:\s*int)?\s*=\s*(\d+)\s*$", writer, re.M)
+    lab_match = re.search(r"^\s*CURRENT_LAB_SCHEMA_VERSION(?:\s*:\s*int)?\s*=\s*(\d+)\s*$", writer, re.M)
+    if reader_match or lab_match:
+        versions = tuple(sorted({int(m[1]) for m in (lab_match, reader_match) if m}))
+        pages_line = next((line for line in workflow.splitlines() if "scripts/pages_release.py" in line), "")
+        site_build_line = next(
+            (line for line in workflow.splitlines() if "scripts/build_site.py" in line and "--out _site" in line),
+            "",
+        )
+        hint = f"{pages_line}\n{site_build_line}".strip() or workflow
+        if reader_match and re.search(r"--profile(?:=|\s+)reader\b", hint):
+            minimum = int(reader_match[1])
+        elif lab_match and re.search(r"--profile(?:=|\s+)lab\b", hint):
+            minimum = int(lab_match[1])
+        else:
+            minimum = min(versions)
+        return minimum, versions
+
+    schema = re.search(r'"schema_version": (\d+)(?: if snapshots or details else (\d+))?,?\s*$', writer, re.M)
+    if not schema:
+        raise ValueError("Cannot determine the Pages schema from the target commit.")
+    primary = int(schema[1])
+    if schema[2]:
+        secondary = int(schema[2])
+        minimum = secondary if has_snapshots is False else primary
+        return minimum, tuple(sorted({primary, secondary}))
+    return primary, (primary,)
+
+
 def _pages_release_proof(sha: str) -> PagesProof | None:
     """Use the deployed revision itself to distinguish legacy and stamped releases."""
     workflow = git_value("show", f"{sha}:.github/workflows/deploy-pages.yml")
@@ -1181,16 +1224,11 @@ def _pages_release_proof(sha: str) -> PagesProof | None:
     hashes = {site_path: pages_release.hash_bytes(source(repo_path))
               for site_path, repo_path in pages_release.COPIED_ASSETS.items()}
     writer = source("scripts/pages_release.py").decode("utf-8")
-    # Read the serializer as data. Historical releases used a literal version, then v7
-    # for builds carrying archive snapshots or lazy table assets (v6 without either).
-    schema = re.search(r'"schema_version": (\d+)(?: if snapshots or details else (\d+))?,?\s*$', writer, re.M)
-    if not schema:
-        raise ValueError("Cannot determine the Pages schema from the target commit.")
-    minimum = int(schema[1])
-    if schema[2]:
+    has_snapshots: bool | None = None
+    if "if snapshots or details else" in writer:
         files = git_value("ls-tree", "-r", "--name-only", sha, "--", "research/snapshots")
-        if not any(path.endswith("/snapshot.json") for path in files.splitlines()):
-            minimum = int(schema[2])
+        has_snapshots = any(path.endswith("/snapshot.json") for path in files.splitlines())
+    minimum, _supported = _expected_pages_schema_versions(writer, workflow=workflow, has_snapshots=has_snapshots)
     return PagesProof(edition, hashes, minimum, pages_release.ACTIONS_MANIFEST_RECEIPT in writer)
 
 

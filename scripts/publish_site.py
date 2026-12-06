@@ -165,10 +165,16 @@ def _publish_lock(common_git_dir: Path) -> Iterator[None]:
         yield
 
 
-def _build_and_lint(root: Path, output: Path, env: dict[str, str]) -> None:
+DEFAULT_SITE_PROFILE = "reader"
+
+
+def _build_and_lint(
+    root: Path, output: Path, env: dict[str, str], *, profile: str | None = None,
+) -> None:
+    effective_profile = profile or DEFAULT_SITE_PROFILE
     for script, args in (
-        ("build_site.py", ["--out", str(output)]),
-        ("lint_site.py", [str(output), "--strict"]),
+        ("build_site.py", ["--out", str(output), "--profile", effective_profile]),
+        ("lint_site.py", [str(output), "--strict", "--profile", effective_profile]),
     ):
         result = _run([sys.executable, "-B", str(root / "scripts" / script), *args], env, cwd=root)
         print(_checked(result, script), end="")
@@ -471,11 +477,12 @@ def _remote_repository(url: str) -> str:
 
 def _validate_revision(
     revision: str, output: Path, env: dict[str, str], *, edition: str | None = None,
+    profile: str | None = None,
 ) -> None:
     _check_tree_no_forbidden_files(env, revision)
     with _checkout_revision(revision, env) as source:
         _check_manuscripts(source, env, edition)
-        _build_and_lint(source, output, env)
+        _build_and_lint(source, output, env, profile=profile)
 
 
 def _require_nonregressing_edition(env: dict[str, str], candidate: str, baseline: str) -> None:
@@ -615,6 +622,7 @@ def _push_main(
     on_push_rejected: Callable[[str], None] | None = None,
     validated_tree: str | None = None,
     validated_output: Path | None = None,
+    profile: str | None = None,
 ) -> str:
     for attempt in (1, 2):
         remote = None
@@ -659,7 +667,10 @@ def _push_main(
             )
         else:
             print(f"[git] Validating final commit {commit[:12]} before push {attempt}/2.")
-            _validate_revision(commit, output, env, edition=edition)
+            val_kwargs = {"edition": edition}
+            if profile is not None:
+                val_kwargs["profile"] = profile
+            _validate_revision(commit, output, env, **val_kwargs)
             validated_tree = commit_tree
             validated_output = output
         try:
@@ -711,6 +722,7 @@ def _prepare_commit(
     automated: bool = False,
     explicit_stage: list[str] | None = None,
     token: str | None = None,
+    profile: str | None = None,
 ) -> tuple[str, Path]:
     current_tree = _git(env, "rev-parse", "HEAD^{tree}").strip()
     admitted = edition_run.publication_paths(token) if token is not None else None
@@ -721,7 +733,10 @@ def _prepare_commit(
     if token is not None:
         edition_run.check_gold_ledger_history_for_token(token, tree)
     _require_nonregressing_edition(env, tree, current_tree)
-    _validate_revision(tree, output, env, edition=edition)
+    val_kwargs = {"edition": edition}
+    if profile is not None:
+        val_kwargs["profile"] = profile
+    _validate_revision(tree, output, env, **val_kwargs)
     if tree == current_tree:
         return tree, output
     if automated:
@@ -748,6 +763,7 @@ def _prepare_commit(
 def _push_edition(
     token: str, edition: str, repository: str, env: dict[str, str], *,
     git_dir: Path, common: Path, work: Path, output: Path, message: str | None,
+    profile: str | None = None,
 ) -> tuple[str, Path]:
     intent = edition_run.push_intent_path(common, token)
     pushed = edition_run.publication_commit(token)
@@ -777,7 +793,10 @@ def _push_edition(
         head_changed = _git(env, "rev-parse", "HEAD").strip() != expected
         if head_changed and not _is_commit_on_remote_main(env, expected):
             raise RuntimeError(f"Resume the recorded publication commit {expected} before creating another commit.")
-        _validate_revision(expected, output, env, edition=edition)
+        val_kwargs = {"edition": edition}
+        if profile is not None:
+            val_kwargs["profile"] = profile
+        _validate_revision(expected, output, env, **val_kwargs)
         edition_run.check_publication_candidate(token, sha=expected, repository=repository)
         try:
             _push_verified_commit(env, expected, already_pushed=pushed is not None or head_changed, automated=True)
@@ -787,13 +806,23 @@ def _push_edition(
                 sha = expected
             else:
                 intent.unlink(missing_ok=True)
+                push_kwargs = {}
+                if profile is not None:
+                    push_kwargs["profile"] = profile
                 sha = _push_main(
                     env, output, git_dir, edition=edition,
                     before_push=remember, on_push_rejected=forget,
+                    **push_kwargs,
                 )
     else:
+        prep_kwargs = {}
+        push_kwargs = {}
+        if profile is not None:
+            prep_kwargs["profile"] = profile
+            push_kwargs["profile"] = profile
         prepared = _prepare_commit(
             env, work, output, edition=edition, message=message, automated=True, token=token,
+            **prep_kwargs,
         )
         validated_tree, validated_output = (
             prepared if isinstance(prepared, tuple) and len(prepared) == 2 else (None, output)
@@ -802,6 +831,7 @@ def _push_edition(
             env, output, git_dir, edition=edition,
             before_push=remember, on_push_rejected=forget,
             validated_tree=validated_tree, validated_output=validated_output,
+            **push_kwargs,
         )
     edition_run.record_push(token, sha=sha, repository=repository)
     intent.unlink(missing_ok=True)
@@ -821,6 +851,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--skip-news-candidates", action="store_true",
                         help="Omit optional editorial news discovery from a research collect or edition call.")
     mode.add_argument("--edition-token", help="Token for an active edition in the publish phase.")
+    parser.add_argument(
+        "--profile",
+        choices=("reader", "lab"),
+        default=DEFAULT_SITE_PROFILE,
+        help="Target static portal build profile (default: reader).",
+    )
     parser.add_argument(
         "--stage",
         nargs="+",
@@ -859,7 +895,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.dry_run:
                 with state_read_lock(REPO_ROOT):
                     _check_manuscripts(REPO_ROOT, env)
-                    _build_and_lint(REPO_ROOT, output, env)
+                    _build_and_lint(REPO_ROOT, output, env, profile=args.profile)
                 print(_git(env, "--no-optional-locks", "status", "--short"), end="")
                 print("[dry-run] Temporary web portal validated.")
                 return 0
@@ -898,12 +934,12 @@ def main(argv: list[str] | None = None) -> int:
                     )
                     pushed_sha, _ = _push_edition(
                         token, edition, repository, env, git_dir=git_dir, common=common, work=work,
-                        output=output, message=args.message,
+                        output=output, message=args.message, profile=args.profile,
                     )
                 else:
                     prepared = _prepare_commit(
                         env, work, output, edition=None, message=args.message,
-                        automated=False, explicit_stage=args.stage,
+                        automated=False, explicit_stage=args.stage, profile=args.profile,
                     )
                     validated_tree, validated_output = (
                         prepared if isinstance(prepared, tuple) and len(prepared) == 2 else (None, output)
@@ -912,6 +948,7 @@ def main(argv: list[str] | None = None) -> int:
                         pushed_sha = _push_main(
                             env, output, git_dir,
                             validated_tree=validated_tree, validated_output=validated_output,
+                            profile=args.profile,
                         )
 
                 try:

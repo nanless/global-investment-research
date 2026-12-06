@@ -979,11 +979,15 @@
     function syncControlsUI() {
       containerEl.querySelectorAll("[data-kl-tf]").forEach(function (b) {
         const tf = Number(b.getAttribute("data-kl-tf"));
-        b.classList.toggle("active", state.timeframe === tf);
+        const isAct = state.timeframe === tf;
+        b.classList.toggle("active", isAct);
+        b.setAttribute("aria-pressed", String(isAct));
       });
       containerEl.querySelectorAll("[data-kl-ov]").forEach(function (b) {
         const key = b.getAttribute("data-kl-ov");
-        b.classList.toggle("active", !!state.overlays[key]);
+        const isAct = !!state.overlays[key];
+        b.classList.toggle("active", isAct);
+        b.setAttribute("aria-pressed", String(isAct));
       });
       if (anchorBtn) {
         const hasAnchor = !!(state.safeAnchor && isFiniteNum(state.safeAnchor.low));
@@ -996,10 +1000,13 @@
         volBtn.classList.toggle("kline-chip-disabled", !canVol);
       }
       containerEl.querySelectorAll("[data-kl-sub]").forEach(function (b) {
-        b.classList.toggle("active", b.getAttribute("data-kl-sub") === state.sub);
+        const isAct = b.getAttribute("data-kl-sub") === state.sub;
+        b.classList.toggle("active", isAct);
+        b.setAttribute("aria-pressed", String(isAct));
       });
       if (colorBtn) {
         colorBtn.textContent = state.colorConv === "us" ? "绿涨红跌" : "红涨绿跌";
+        colorBtn.setAttribute("aria-pressed", String(state.colorConv === "us"));
       }
       if (widgetEl) {
         widgetEl.dataset.klColorMode = state.colorConv;
@@ -1033,15 +1040,6 @@
       state.viewCount = nextCount;
       state.timeframe = -1;
       syncControlsUI();
-      drawAll();
-    }
-
-    function panByBars(deltaBars) {
-      const n = state.bars.length;
-      if (n === 0 || deltaBars === 0) return;
-      const nextStart = Math.max(0, Math.min(n - state.viewCount, state.viewStart + deltaBars));
-      if (nextStart === state.viewStart) return;
-      state.viewStart = nextStart;
       drawAll();
     }
 
@@ -1217,7 +1215,7 @@
       const mkt = (state.series && state.series.market) || (state.meta && state.meta.market) || "";
 
       const padL = 10;
-      const padR = w < 440 ? 66 : 74;
+      const padR = w < 440 ? 68 : 76;
       const padT = 14;
       const xAxisH = 22;
       const subGap = 14;
@@ -1761,9 +1759,10 @@
       // Live sub-panel indicator readout at hovered bar
       let hSubTxt = "";
       const hi = state.hoverIdx;
+      const hoverMkt = (state.series && state.series.market) || (state.meta && state.meta.market) || "";
       if (state.ind) {
         if (state.sub === "VOL") {
-          hSubTxt = "VOL " + fmtVol(b.v);
+          hSubTxt = "VOL " + fmtVol(b.v, hoverMkt);
         } else if (state.sub === "MACD") {
           const { dif, dea, hist } = state.ind.macd;
           const d = dif[hi], e = dea[hi], m = hist[hi];
@@ -2088,6 +2087,7 @@
           touchStartY = t.clientY;
           touchOrigStart = state.viewStart;
           holdTimer = window.setTimeout(function () {
+            if (state.destroyed || !state.layout) return;
             touchMode = "scrub";
             state.hoverLocked = true;
             const rect = baseCanvas.getBoundingClientRect();

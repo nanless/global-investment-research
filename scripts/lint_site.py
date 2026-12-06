@@ -64,6 +64,20 @@ from gir_core.gold_authorization import (
     gold_buy_authorized,
 )
 from state_transaction import state_read_lock
+if __package__:
+    from .pages_release import (
+        LAB_ONLY_PAGES as _PAGES_LAB_ONLY_PAGES,
+        PWA_ASSETS as _PAGES_PWA_ASSETS,
+        resolve_site_profile as _pages_resolve_site_profile,
+        validate_output_tree as _pages_validate_output_tree,
+    )
+else:
+    from pages_release import (
+        LAB_ONLY_PAGES as _PAGES_LAB_ONLY_PAGES,
+        PWA_ASSETS as _PAGES_PWA_ASSETS,
+        resolve_site_profile as _pages_resolve_site_profile,
+        validate_output_tree as _pages_validate_output_tree,
+    )
 try:
     from svg_geometry import check_svg_text_geometry  # type: ignore[import-not-found]
 except ImportError:
@@ -107,6 +121,10 @@ REQUIRED_NONEMPTY_FILES: tuple[str, ...] = (
     "assets/favicon.svg",
     "manifest.json",
 )
+
+LAB_ONLY_PAGES: frozenset[str] = frozenset(_PAGES_LAB_ONLY_PAGES)
+PWA_ASSETS: tuple[str, ...] = _PAGES_PWA_ASSETS
+PWA_REQUIRED_FILES: tuple[str, ...] = ("manifest.json", *PWA_ASSETS)
 
 MIN_HTML_BYTES = 3_000
 HTML_SUFFIXES = {".html", ".htm"}
@@ -328,7 +346,39 @@ S3_RAW_PIPELINE_TOKEN_RE = re.compile(
     r"(?<![A-Za-z0-9_-])(?:vix_live|no_row_confirmed|provisional_close)(?![A-Za-z0-9_-])",
     re.IGNORECASE,
 )
+S3_JS_READER_TIER_BADGE_RE = re.compile(
+    r"\bTier\s*[1-3]\s*·",
+    re.IGNORECASE,
+)
+_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 S5_EMPTY_TBODY_RE = re.compile(r"<tbody\b[^>]*>\s*</tbody>", re.IGNORECASE)
+DYNAMIC_TBODY_ATTR_RE = re.compile(
+    r"""(?<![A-Za-z0-9_-])data-dynamic-tbody(?![A-Za-z0-9_-])"""
+    r"""(?:\s*=\s*(?:"(?:1|true)"|'(?:1|true)'|(?:1|true)(?=[\s/>]|$))|(?=\s*(?:[^=\s/>]|/?>|$)))""",
+    re.IGNORECASE,
+)
+UNPROMOTED_DIRECTIONAL_RE = re.compile(
+    r"""(?<![A-Za-z0-9_-])data-unpromoted-directional(?![A-Za-z0-9_-])"""
+    r"""(?:\s*=\s*(?!(?:"(?:0|false)"|'(?:0|false)'|(?:0|false)(?=[\s/>]|$)))"""
+    r"""(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)"""
+    r"""|(?=\s*(?:[^=\s/>]|/?>|$)))""",
+    re.IGNORECASE,
+)
+PROMOTION_META_UNPROMOTED_RE = re.compile(
+    r"""(?:<meta\b[^>]*name\s*=\s*["']gir-promotion-gate["'][^>]*content\s*=\s*["']([^"']+)["']|\bdata-promotion-gate\s*=\s*["']([^"']+)["']|\bdata-promotion-promoted\s*=\s*["']false["'])""",
+    re.IGNORECASE,
+)
+_UNPROMOTED_STATUS_TOKENS: frozenset[str] = frozenset(
+    {
+        "vol_only",
+        "shadow_suppressed",
+        "shadow_accumulating",
+        "lab_exploratory_only",
+        "unpromoted",
+        "suppressed",
+        "blocked",
+    }
+)
 INTERNAL_LEAK_CUTOVER: tuple[str, int, int] = ("2026-11-26", 730, 1)
 
 # Canonical restricted-code & warning regexes synced byte-for-byte with patch_state_dbs.py & equity/lint_equity.py.
@@ -1632,6 +1682,79 @@ def _line_number_at(text: str, pos: int) -> int:
     return text.count("\n", 0, pos) + 1
 
 
+def resolve_site_profile(site_dir: Path, requested_profile: str = "auto") -> str:
+    """Resolve site lint profile ('reader' or 'lab') via pages_release SSOT or explicit CLI flag."""
+    if requested_profile not in ("auto", "reader", "lab"):
+        raise ValueError(f"Unsupported site profile: {requested_profile!r} (expected auto, reader, or lab)")
+    if requested_profile != "auto":
+        # Defer manifest.json site_profile mismatch reporting to Gate S1 for structured [S1] errors.
+        return requested_profile
+    try:
+        return _pages_resolve_site_profile(site_dir, "auto")
+    except ValueError:
+        # Invalid site_profile value in manifest.json is explicitly reported by Gate S1.
+        return "lab"
+
+
+def _has_unexpected_empty_tbody(raw_html: str) -> bool:
+    stripped = _HTML_COMMENT_RE.sub("", raw_html)
+    for match in S5_EMPTY_TBODY_RE.finditer(stripped):
+        if not DYNAMIC_TBODY_ATTR_RE.search(match.group(0)):
+            return True
+    return False
+
+
+def _promotion_status_node_unpromoted(node: object) -> bool | None:
+    if isinstance(node, bool):
+        return not node
+    if isinstance(node, str):
+        tok = node.strip().lower()
+        if not tok:
+            return None
+        if tok in _UNPROMOTED_STATUS_TOKENS or tok == "false":
+            return True
+        if tok in {"reader_promoted", "promoted", "true"}:
+            return False
+        return True
+    if isinstance(node, dict):
+        if isinstance(node.get("all_promoted"), bool):
+            return not node["all_promoted"]
+        total_tracks = node.get("total_tracks")
+        promoted_cnt = node.get("promoted_count", node.get("promoted_tracks"))
+        if (
+            isinstance(total_tracks, int)
+            and not isinstance(total_tracks, bool)
+            and isinstance(promoted_cnt, int)
+            and not isinstance(promoted_cnt, bool)
+        ):
+            return not (total_tracks > 0 and promoted_cnt >= total_tracks)
+        if "promoted" in node and isinstance(node["promoted"], bool):
+            return not node["promoted"]
+        for key in ("status", "mode", "direction_mode", "state", "decision"):
+            if key in node:
+                res = _promotion_status_node_unpromoted(node[key])
+                if res is not None:
+                    return res
+        seen_results = [r for v in node.values() if (r := _promotion_status_node_unpromoted(v)) is not None]
+        if any(seen_results):
+            return True
+        if seen_results:
+            return False
+    return None
+
+
+def _is_promotion_gate_unpromoted(
+    site_manifest: dict | None,
+    parsed_htmls: dict[str, ParsedHtml] | None = None,
+) -> bool:
+    """Return True unless manifest.json proves all tracks are promoted (fail-closed diagnostic)."""
+    if isinstance(site_manifest, dict) and "promotion_gate_status" in site_manifest:
+        res = _promotion_status_node_unpromoted(site_manifest["promotion_gate_status"])
+        if res is not None:
+            return res
+    return True
+
+
 # ---------------------------------------------------------------------------
 # Gate runners
 # ---------------------------------------------------------------------------
@@ -1639,6 +1762,8 @@ def run_gate_s1(
     site_dir: Path,
     errors: list[str],
     warnings: list[str],
+    *,
+    profile: str = "lab",
 ) -> tuple[dict[str, ParsedHtml], list[Path]]:
     """Gate S1: Completeness, valid UTF-8, >= 3,000 byte HTML floor, valid manifest.json."""
     parsed_htmls: dict[str, ParsedHtml] = {}
@@ -1653,12 +1778,25 @@ def run_gate_s1(
         if not p.is_file():
             errors.append(f"[S1] Missing required sentinel file: {rel}")
 
-    for rel in REQUIRED_NONEMPTY_FILES:
+    if profile == "reader":
+        required_nonempty: tuple[str, ...] = (
+            *(rel for rel in REQUIRED_NONEMPTY_FILES if rel not in LAB_ONLY_PAGES),
+            *(rel for rel in PWA_REQUIRED_FILES if rel not in REQUIRED_NONEMPTY_FILES),
+        )
+    else:
+        required_nonempty = REQUIRED_NONEMPTY_FILES
+
+    for rel in required_nonempty:
         p = site_dir / rel
         if not p.is_file():
             errors.append(f"[S1] Missing required core artifact: {rel}")
         elif p.stat().st_size == 0:
             errors.append(f"[S1] Required core artifact is empty (0 bytes): {rel}")
+
+    if profile == "reader":
+        for lab_page in sorted(LAB_ONLY_PAGES):
+            if (site_dir / lab_page).exists() or (site_dir / lab_page).is_symlink():
+                errors.append(f"[S1] Reader profile must omit lab-only page: {lab_page}")
 
     manifest_path = site_dir / "manifest.json"
     if manifest_path.is_file() and manifest_path.stat().st_size > 0:
@@ -1666,6 +1804,14 @@ def run_gate_s1(
             manifest_obj = json.loads(manifest_path.read_text(encoding="utf-8"))
             if not isinstance(manifest_obj, dict) or not manifest_obj:
                 errors.append("[S1] manifest.json must be a non-empty JSON object")
+            elif manifest_obj.get("site_profile") is not None:
+                m_prof = manifest_obj.get("site_profile")
+                if m_prof not in ("reader", "lab"):
+                    errors.append(f"[S1] manifest.json has invalid site_profile: {m_prof!r}")
+                elif m_prof != profile:
+                    errors.append(
+                        f"[S1] manifest.json site_profile={m_prof!r} disagrees with lint profile={profile!r}"
+                    )
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             errors.append(f"[S1] manifest.json failed UTF-8/JSON parsing: {exc}")
 
@@ -1740,6 +1886,8 @@ def run_gate_s2(
     parsed_htmls: dict[str, ParsedHtml],
     errors: list[str],
     warnings: list[str],
+    *,
+    profile: str = "lab",
 ) -> None:
     """Gate S2: Zero broken internal links, assets, anchors, duplicate IDs, or non-canonical Release URLs."""
     site_root = site_dir.resolve()
@@ -1834,10 +1982,18 @@ def run_gate_s2(
                 )
                 continue
 
+            rel_target = target_path.relative_to(site_root).as_posix()
+            if profile == "reader" and rel_target in LAB_ONLY_PAGES:
+                errors.append(
+                    f"[S2] {rel_path}:{link.lineno}: reader profile forbids link to excluded lab page: "
+                    f"<{link.tag} {link.attr}=\"{raw_ref}\"> (resolved: {rel_target})"
+                )
+                continue
+
             if not target_path.exists() or not target_path.is_file():
                 errors.append(
                     f"[S2] {rel_path}:{link.lineno}: broken internal {link.tag}[{link.attr}] target: "
-                    f"\"{raw_ref}\" (resolved: {target_path.relative_to(site_root).as_posix()})"
+                    f"\"{raw_ref}\" (resolved: {rel_target})"
                 )
                 continue
 
@@ -2151,6 +2307,26 @@ def run_gate_s3(
                 check_gold_tier0=gold_new_buy_blocked,
                 gate_tag="S3",
             )
+
+    app_js_path = site_dir / "assets" / "app.js"
+    if app_js_path.is_file():
+        try:
+            app_js_text = app_js_path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            app_js_text = ""
+        tier_hits = 0
+        for m_tier in S3_JS_READER_TIER_BADGE_RE.finditer(app_js_text):
+            ln = _line_number_at(app_js_text, m_tier.start())
+            snippet = " ".join(
+                app_js_text[max(0, m_tier.start() - 16) : min(len(app_js_text), m_tier.end() + 24)].split()
+            )
+            errors.append(
+                f"[S3] assets/app.js:{ln}: leaked forbidden reader badge copy ({m_tier.group(0)}) "
+                f"in runtime JS -> {snippet!r}"
+            )
+            tier_hits += 1
+            if tier_hits >= 5:
+                break
 
 
 def _edition_key_from_text(text: str | None) -> tuple[str, int, int] | None:
@@ -2479,9 +2655,10 @@ def run_gate_s5(
                 f"<article>/<main> without scrollable wrapper ({sample}{extra})"
             )
 
-        if not rel_path.startswith("research/snapshots/") and S5_EMPTY_TBODY_RE.search(doc.raw_text):
+        if not rel_path.startswith("research/snapshots/") and _has_unexpected_empty_tbody(doc.raw_text):
             errors.append(
-                f"[S5] {rel_path}: empty <tbody></tbody> table rendered without fallback notice"
+                f"[S5] {rel_path}: empty <tbody></tbody> table rendered without fallback notice "
+                "(populate statically or mark JS container with data-dynamic-tbody)"
             )
 
         # Audit all HTML classes against declared CSS rules (+ explicit JS hook allowlist).
@@ -3033,6 +3210,8 @@ def run_gate_s6(
     warnings: list[str],
     *,
     already_checked_json_gold: bool = False,
+    profile: str = "lab",
+    site_manifest: dict | None = None,
 ) -> None:
     """Gate S6: Live SSOT fidelity on index.html, screener.html JSON schema, channels/ETFs, and Gold Tier 0 mutex."""
     index_doc = parsed_htmls.get("index.html")
@@ -3747,9 +3926,10 @@ def run_gate_s6(
                 seen_caveat_titles[norm_ct] = raw_ct
 
     # 8. Exact h1 == 1 accessibility check on core hub pages, channel details, flagships & latest dailies (Gate S6).
+    hub_h1_pages = CORE_HUB_H1_PAGES if profile == "lab" else (CORE_HUB_H1_PAGES - LAB_ONLY_PAGES)
     for path, doc in sorted(parsed_htmls.items()):
         if (
-            path in CORE_HUB_H1_PAGES
+            path in hub_h1_pages
             or path.startswith("channels/")
             or path.startswith("reports/")
             or path.endswith("-latest.html")
@@ -3757,6 +3937,23 @@ def run_gate_s6(
             if doc.h1_count != 1:
                 errors.append(
                     f"[S6] {path}: expected exactly 1 <h1> heading for accessibility, found {doc.h1_count}"
+                )
+
+    # 8b. Reader profile Promotion Gate enforcement (Gate S6; empty <tbody> is enforced once in Gate S5).
+    if profile == "reader":
+        all_tracks_unpromoted = _is_promotion_gate_unpromoted(site_manifest, parsed_htmls)
+        for path, doc in sorted(parsed_htmls.items()):
+            if path.startswith("research/snapshots/"):
+                continue
+            if UNPROMOTED_DIRECTIONAL_RE.search(doc.raw_text):
+                detail = (
+                    "promotion_gate_status is not fully promoted"
+                    if all_tracks_unpromoted
+                    else "unpromoted directional markers are unconditionally forbidden in reader profile"
+                )
+                errors.append(
+                    f"[S6] {path}: forbidden unpromoted directional prediction badge "
+                    f"(data-unpromoted-directional) rendered in reader profile ({detail})"
                 )
 
     # 9. Permanent-invariant scan on reports/*.html & guide.html (Gate S6).
@@ -3789,7 +3986,12 @@ def run_gate_s6(
                 errors.extend(f"[S6] {e}" for e in published_move_errors(index_doc.raw_text, market_rows))
             except (TypeError, KeyError, ValueError, OSError) as exc:
                 errors.append(f"[S6] 指数比较基准凭证损坏：{exc}")
-        for rt_page, rt_req_id in (("index.html", "sec-realtime-eval"), ("equity-accuracy.html", "ashare-causal-panel")):
+        rt_targets = (
+            (("index.html", "sec-realtime-eval"), ("equity-accuracy.html", "ashare-causal-panel"))
+            if profile == "lab"
+            else (("index.html", "sec-realtime-eval"),)
+        )
+        for rt_page, rt_req_id in rt_targets:
             rt_doc = parsed_htmls.get(rt_page)
             if rt_doc is None:
                 continue
@@ -4331,7 +4533,7 @@ def run_gate_s7(
 # CLI entrypoint
 # ---------------------------------------------------------------------------
 def _usage() -> str:
-    return "Usage: python3 scripts/lint_site.py [site_dir] [--strict]"
+    return "Usage: python3 scripts/lint_site.py [site_dir] [--strict] [--profile {auto,reader,lab}]"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -4341,16 +4543,34 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     strict = False
+    requested_profile = "auto"
     positional: list[str] = []
-    for arg in args:
+    idx = 0
+    while idx < len(args):
+        arg = args[idx]
         if arg == "--strict":
             strict = True
+        elif arg == "--profile":
+            if idx + 1 >= len(args):
+                print("Missing value for --profile (expected auto, reader, or lab).", file=sys.stderr)
+                print(_usage(), file=sys.stderr)
+                return 2
+            idx += 1
+            requested_profile = args[idx]
+        elif arg.startswith("--profile="):
+            requested_profile = arg.split("=", 1)[1]
         elif arg.startswith("-"):
             print(f"Unknown option: {arg}", file=sys.stderr)
             print(_usage(), file=sys.stderr)
             return 2
         else:
             positional.append(arg)
+        idx += 1
+
+    if requested_profile not in ("auto", "reader", "lab"):
+        print(f"Invalid --profile value: {requested_profile!r} (expected auto, reader, or lab).", file=sys.stderr)
+        print(_usage(), file=sys.stderr)
+        return 2
 
     if len(positional) > 1:
         print(f"Expected at most 1 site_dir argument, got {len(positional)}.", file=sys.stderr)
@@ -4361,15 +4581,149 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         with state_read_lock(REPO_ROOT):
-            return _lint_site(site_dir, strict=strict)
+            return _lint_site(site_dir, strict=strict, requested_profile=requested_profile)
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"[FAIL] Cannot validate the site: {exc}", file=sys.stderr)
         return 1
 
 
-def _lint_site(site_dir: Path, *, strict: bool) -> int:
+def _normalize_expected_section_html(
+    raw_html: str,
+    *,
+    profile: str,
+    base_prefix: str = "",
+) -> str:
+    """Apply the exact same reader link rewriting and reader-language cleaning as build_site.render_page_shell."""
+    if not raw_html:
+        return ""
+    if profile == "reader":
+        if __package__:
+            from .build_site import _strip_lab_links_for_reader
+        else:
+            from build_site import _strip_lab_links_for_reader
+        raw_html = _strip_lab_links_for_reader(raw_html, base_prefix=base_prefix)
+    return clean_reader_html(raw_html)
+
+
+def _check_research_brief_and_updates(
+    parsed_htmls: dict[str, ParsedHtml],
+    market_state: dict | None,
+    gold_snap: dict | None,
+    errors: list[str],
+    *,
+    profile: str = "lab",
+) -> None:
+    """Verify #research-brief, #latest-market-update, and #previous-market-edition parity in BOTH reader & lab profiles,
+    while keeping asset-news.html and non-equity-research.html checks gated on profile == 'lab'."""
+    asset_news = parsed_htmls.get("asset-news.html") if profile == "lab" else None
+    common_targets = (
+        "index.html",
+        "daily/gold-latest.html",
+        "daily/a-share-latest.html",
+        "daily/hk-stock-latest.html",
+        "daily/us-stock-latest.html",
+    )
+    has_common_target = any(name in parsed_htmls for name in common_targets)
+    has_non_equity_lab = profile == "lab" and "non-equity-research.html" in parsed_htmls
+    if not (has_common_target or has_non_equity_lab or asset_news is not None):
+        return
+
+    if __package__:
+        from .research_archive import latest_market_updates, render_latest_daily_update
+        from .market_observation_tape import load_latest as load_market_observations
+        from .site_builder import asset_brief_view, asset_evidence, market_front_page
+    else:
+        from research_archive import latest_market_updates, render_latest_daily_update
+        from market_observation_tape import load_latest as load_market_observations
+        from site_builder import asset_brief_view, asset_evidence, market_front_page
+
+    try:
+        _, inventory, audit, brief = asset_evidence.current_inputs(REPO_ROOT)
+        if profile == "lab" and asset_news is not None:
+            expected_asset_page = clean_reader_html(
+                asset_evidence.render_current(REPO_ROOT, inventory, audit, brief)
+            )
+            if not _matches_visible_section(asset_news.raw_text, "asset-research-page", expected_asset_page):
+                errors.append("[S6] 逐标的研报范围、时点或模型证据与可复算资料不一致")
+
+        cutoffs = {
+            market: asset_brief_view.publication_cutoff(market, market_state or {}, gold_snap or {})
+            for market in asset_brief_view.MARKETS
+        }
+        updates = latest_market_updates(REPO_ROOT, cutoffs)
+        latest_quotes = load_market_observations(REPO_ROOT)
+
+        briefs: dict[str, tuple[str, str]] = {
+            "index.html": (
+                market_front_page.render(brief, updates, latest_quotes)
+                or market_front_page.render_formal(brief),
+                "",
+            ),
+            **{
+                f"daily/{market}-latest.html": (
+                    asset_brief_view.render_overview(
+                        brief, updates, market=market, base_prefix="../", official_cutoff=cutoff,
+                    ),
+                    "../",
+                )
+                for market, cutoff in cutoffs.items()
+                if market != "non-equity"
+            },
+        }
+        if profile == "lab":
+            briefs["non-equity-research.html"] = (
+                asset_brief_view.render_overview(brief, updates, market="non-equity"),
+                "",
+            )
+
+        for name, (raw_expected, base_prefix) in briefs.items():
+            if name not in parsed_htmls:
+                continue
+            expected_html = _normalize_expected_section_html(
+                raw_expected, profile=profile, base_prefix=base_prefix,
+            )
+            if not _matches_visible_section(parsed_htmls[name].raw_text, "research-brief", expected_html):
+                errors.append(f"[S6] {name}: 本期判断与后续核查不一致")
+
+        for market in cutoffs:
+            if market == "non-equity" and profile != "lab":
+                continue
+            target_directory = "" if market == "non-equity" else "daily"
+            name = f"daily/{market}-latest.html" if target_directory else "non-equity-research.html"
+            base_prefix = "../" if target_directory else ""
+            if name not in parsed_htmls:
+                continue
+            current = updates.get(market)
+            _, report_html = (
+                render_latest_daily_update(REPO_ROOT, current, target_directory=target_directory)
+                if current
+                else ("", "")
+            )
+            expected_report = _normalize_expected_section_html(
+                report_html, profile=profile, base_prefix=base_prefix,
+            )
+            page = parsed_htmls[name].raw_text
+            if not _matches_visible_section(page, "latest-market-update", expected_report):
+                errors.append(f"[S6] {name}: 最新研报正文与审校通过的同市场报告不一致")
+            if current and not re.search(r'<details class="disclosure-inline" id="previous-market-edition">', page):
+                errors.append(f"[S6] {name}: 上一班次内容须按日期独立折叠")
+    except (ValueError, KeyError, TypeError, OSError) as exc:
+        errors.append(f"[S6] 逐标的证据校验失败：{exc}")
+
+
+def _lint_site(site_dir: Path, *, strict: bool, requested_profile: str = "auto") -> int:
     errors: list[str] = []
     warnings: list[str] = []
+    profile = resolve_site_profile(site_dir, requested_profile)
+    site_manifest: dict | None = None
+    manifest_file = site_dir / "manifest.json"
+    if manifest_file.is_file():
+        try:
+            raw_manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+            if isinstance(raw_manifest, dict):
+                site_manifest = raw_manifest
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            site_manifest = None
 
     # Pre-load required SSOT JSONs (missing or corrupt files fail Gate S6 cleanly).
     gold_snap = _load_required_json(GOLD_SNAPSHOT_PATH, "gold/data_snapshot.json", errors)
@@ -4377,11 +4731,11 @@ def _lint_site(site_dir: Path, *, strict: bool) -> int:
     gold_new_buy_blocked = _is_gold_new_buy_blocked(gold_snap, market_state)
 
     # Gate S1: Completeness & non-empty output (also parses all HTML files once).
-    parsed_htmls, all_files = run_gate_s1(site_dir, errors, warnings)
+    parsed_htmls, all_files = run_gate_s1(site_dir, errors, warnings, profile=profile)
 
     if site_dir.is_dir():
         # Gate S2: Internal links, assets & anchors.
-        run_gate_s2(site_dir, parsed_htmls, errors, warnings)
+        run_gate_s2(site_dir, parsed_htmls, errors, warnings, profile=profile)
 
         # Gate S3: Zero PII, local paths, secrets, unresolved directives & JSON payload leaks.
         run_gate_s3(
@@ -4399,14 +4753,15 @@ def _lint_site(site_dir: Path, *, strict: bool) -> int:
         run_gate_s6(
             parsed_htmls, gold_snap, market_state, errors, warnings,
             already_checked_json_gold=True,
+            profile=profile,
+            site_manifest=site_manifest,
         )
         index = parsed_htmls.get("index.html")
         if index is not None and "data-model-build-state=" in index.raw_text:
             _check_channel_overview_summaries(parsed_htmls, errors)
         if "archive.html" in parsed_htmls:
-            from pages_release import validate_output_tree
             try:
-                validate_output_tree(site_dir)
+                _pages_validate_output_tree(site_dir, profile=profile)
             except (ValueError, OSError) as exc:
                 errors.append(f"[S6] {exc}")
         policy = _load_required_json(POLICY_CALENDAR_PATH, "equity/state/policy_calendar.json", errors)
@@ -4417,85 +4772,52 @@ def _lint_site(site_dir: Path, *, strict: bool) -> int:
         for name, document in parsed_htmls.items():
             if not name.startswith("research/snapshots/") and re.search(r"原刊|原档案", document.visible_text):
                 errors.append(f"[S6] {name}: superseded edition wording in current reader-facing display")
-        research_path = site_dir / "equity-research.html"
-        if research_path.is_file():
-            try:
-                article = clean_reader_html(equity_research_page.render_from_state(REPO_ROOT))
-                if article not in research_path.read_text(encoding="utf-8"):
-                    errors.append("[S6] 行业、个股与预测检验页与当前可复算资料不一致")
-            except (ValueError, KeyError, TypeError, OSError) as exc:
-                errors.append(f"[S6] 权益研究输入校验失败：{exc}")
 
+        if profile == "lab":
+            research_path = site_dir / "equity-research.html"
+            if research_path.is_file():
+                try:
+                    article = clean_reader_html(equity_research_page.render_from_state(REPO_ROOT))
+                    if article not in research_path.read_text(encoding="utf-8"):
+                        errors.append("[S6] 行业、个股与预测检验页与当前可复算资料不一致")
+                except (ValueError, KeyError, TypeError, OSError) as exc:
+                    errors.append(f"[S6] 权益研究输入校验失败：{exc}")
 
-        accuracy_path = site_dir / "equity-accuracy.html"
-        if accuracy_path.is_file():
-            try:
-                with tempfile.TemporaryDirectory() as scratch:
-                    expected_assets = Path(scratch)
-                    article = clean_reader_html(equity_accuracy_page.render(REPO_ROOT, assets_dir=expected_assets))
-                    if article not in accuracy_path.read_text(encoding="utf-8"):
-                        errors.append("[S6] 评价与预测准确度页与留存证据不一致")
-                    published = site_dir / "assets/accuracy"
-                    expected = {p.name: p.read_bytes() for p in expected_assets.glob("*.json")}
-                    actual = {p.name: p.read_bytes() for p in published.glob("*.json")}
-                    if actual != expected:
-                        errors.append("[S6] 准确度页历史明细分片与留存证据不一致")
-            except (ValueError, KeyError, TypeError, OSError) as exc:
-                errors.append(f"[S6] 准确度证据校验失败：{exc}")
+            accuracy_path = site_dir / "equity-accuracy.html"
+            if accuracy_path.is_file():
+                try:
+                    with tempfile.TemporaryDirectory() as scratch:
+                        expected_assets = Path(scratch)
+                        article = clean_reader_html(equity_accuracy_page.render(REPO_ROOT, assets_dir=expected_assets))
+                        if article not in accuracy_path.read_text(encoding="utf-8"):
+                            errors.append("[S6] 评价与预测准确度页与留存证据不一致")
+                        published = site_dir / "assets/accuracy"
+                        expected = {p.name: p.read_bytes() for p in expected_assets.glob("*.json")}
+                        actual = {p.name: p.read_bytes() for p in published.glob("*.json")}
+                        if actual != expected:
+                            errors.append("[S6] 准确度页历史明细分片与留存证据不一致")
+                except (ValueError, KeyError, TypeError, OSError) as exc:
+                    errors.append(f"[S6] 准确度证据校验失败：{exc}")
 
-        non_equity_path = site_dir / "non-equity-research.html"
-        if non_equity_path.is_file():
-            try:
-                published = non_equity_path.read_text(encoding="utf-8")
-                article = clean_reader_html(non_equity_page.render(
-                    non_equity_page.read_reports(REPO_ROOT), historical='id="latest-market-update"' in published,
-                ))
-                if article not in published:
-                    errors.append("[S6] 非股票研究页与原始观察、预测凭证不一致")
-            except (ValueError, KeyError, TypeError, OSError) as exc:
-                errors.append(f"[S6] 非股票资产证据校验失败：{exc}")
+            non_equity_path = site_dir / "non-equity-research.html"
+            if non_equity_path.is_file():
+                try:
+                    published = non_equity_path.read_text(encoding="utf-8")
+                    article = clean_reader_html(non_equity_page.render(
+                        non_equity_page.read_reports(REPO_ROOT), historical='id="latest-market-update"' in published,
+                    ))
+                    if article not in published:
+                        errors.append("[S6] 非股票研究页与原始观察、预测凭证不一致")
+                except (ValueError, KeyError, TypeError, OSError) as exc:
+                    errors.append(f"[S6] 非股票资产证据校验失败：{exc}")
 
-        asset_news = parsed_htmls.get("asset-news.html")
-        if asset_news is not None:
-            from research_archive import latest_market_updates, render_latest_daily_update
-            from market_observation_tape import load_latest as load_market_observations
-            from site_builder import asset_brief_view, asset_evidence, market_front_page
-            try:
-                _, inventory, audit, brief = asset_evidence.current_inputs(REPO_ROOT)
-                expected = clean_reader_html(asset_evidence.render_current(REPO_ROOT, inventory, audit, brief))
-                if not _matches_visible_section(asset_news.raw_text, "asset-research-page", expected):
-                    errors.append("[S6] 逐标的研报范围、时点或模型证据与可复算资料不一致")
-                cutoffs = {market: asset_brief_view.publication_cutoff(market, market_state or {}, gold_snap or {})
-                           for market in asset_brief_view.MARKETS}
-                updates = latest_market_updates(REPO_ROOT, cutoffs)
-                latest_quotes = load_market_observations(REPO_ROOT)
-                briefs = {
-                    "index.html": (market_front_page.render(brief, updates, latest_quotes)
-                                   or market_front_page.render_formal(brief)),
-                    "non-equity-research.html": asset_brief_view.render_overview(brief, updates, market="non-equity"),
-                    **{f"daily/{market}-latest.html": asset_brief_view.render_overview(
-                        brief, updates, market=market, base_prefix="../", official_cutoff=cutoff,
-                    ) for market, cutoff in cutoffs.items() if market != "non-equity"},
-                }
-                for name, expected in briefs.items():
-                    if (name in parsed_htmls and not _matches_visible_section(
-                            parsed_htmls[name].raw_text, "research-brief", clean_reader_html(expected))):
-                        errors.append(f"[S6] {name}: 本期判断与后续核查不一致")
-                for market in cutoffs:
-                    target_directory = "" if market == "non-equity" else "daily"
-                    name = f"daily/{market}-latest.html" if target_directory else "non-equity-research.html"
-                    if name not in parsed_htmls:
-                        continue
-                    current = updates.get(market)
-                    _, report_html = (render_latest_daily_update(REPO_ROOT, current, target_directory=target_directory)
-                                      if current else ("", ""))
-                    page = parsed_htmls[name].raw_text
-                    if not _matches_visible_section(page, "latest-market-update", clean_reader_html(report_html)):
-                        errors.append(f"[S6] {name}: 最新研报正文与审校通过的同市场报告不一致")
-                    if current and not re.search(r'<details class="disclosure-inline" id="previous-market-edition">', page):
-                        errors.append(f"[S6] {name}: 上一班次内容须按日期独立折叠")
-            except (ValueError, KeyError, TypeError, OSError) as exc:
-                errors.append(f"[S6] 逐标的证据校验失败：{exc}")
+        _check_research_brief_and_updates(
+            parsed_htmls,
+            market_state,
+            gold_snap,
+            errors,
+            profile=profile,
+        )
 
         # Gate S7: K-Line shard integrity, multi-index priority ordering & charts.html integration.
         market_edition = market_state.get("edition_id") if market_state is not None else None
@@ -4516,7 +4838,7 @@ def _lint_site(site_dir: Path, *, strict: bool) -> int:
 
     mode = "STRICT" if strict else "STANDARD"
     print(
-        f"=== lint_site.py [{mode}] checked {len(parsed_htmls)} HTML / "
+        f"=== lint_site.py [{mode} profile={profile}] checked {len(parsed_htmls)} HTML / "
         f"{len(all_files)} total file(s) in {site_dir.name} ==="
     )
     if not errors and not warnings:

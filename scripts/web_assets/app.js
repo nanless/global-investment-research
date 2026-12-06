@@ -163,8 +163,17 @@
     return "交易所成交额待补";
   }
 
+  function isLabSiteProfile() {
+    return !!(
+      typeof document !== "undefined" &&
+      document.body &&
+      typeof document.body.getAttribute === "function" &&
+      document.body.getAttribute("data-site-profile") === "lab"
+    );
+  }
+
   function assetEvidenceLink(identifier, basePrefix) {
-    if (!identifier) return "";
+    if (!identifier || !isLabSiteProfile()) return "";
     const href = (basePrefix || "") + "asset-news.html?asset_id=" + encodeURIComponent(identifier) + "#asset-news-index";
     return '<a class="btn btn-sm" href="' + escHtml(href) + '">核对该标的新闻、估值与预测 →</a>';
   }
@@ -3279,7 +3288,9 @@
             );
           }).join("") +
           "</div>" + researchEvidenceHtml(d.evidence) + assetEvidenceLink(dKey) +
-          '<a class="btn btn-sm" href="equity-accuracy.html?stock=' + encodeURIComponent(st.code) + '#candidate-stocks">核对这只股票的估值与预测历史 →</a>';
+          (isLabSiteProfile()
+            ? '<a class="btn btn-sm" href="equity-accuracy.html?stock=' + encodeURIComponent(st.code) + '#candidate-stocks">核对这只股票的估值与预测历史 →</a>'
+            : "");
         dossierBody.innerHTML =
           '<div class="modal-tab-bar">' +
           '<div class="modal-tab-group" role="tablist" style="display:flex;gap:6px;flex-wrap:wrap;">' +
@@ -4629,6 +4640,39 @@
     return "role-watch";
   }
 
+  function renderNavTierBadge(it) {
+    if (!it || it.nav_tier == null || it.nav_tier === "") return "";
+    const norm = String(it.nav_tier).trim().toLowerCase().replace(/^tier[\s_-]*(?=[123]$)/, "").replace(/[\s_-]+/g, "");
+    let tierKey = "";
+    let cssCls = "";
+    let fallbackLabel = "";
+    if (norm === "1" || norm === "sameday" || norm === "t0") {
+      tierKey = "tier_1";
+      cssCls = "nav-tier-1";
+      fallbackLabel = "一级 · 同日官净";
+    } else if (norm === "2" || norm === "tminus1" || norm === "t1") {
+      tierKey = "tier_2";
+      cssCls = "nav-tier-2";
+      fallbackLabel = "二级 · T-1官净";
+    } else if (norm === "3" || norm === "pending" || norm === "unverified") {
+      tierKey = "tier_3";
+      cssCls = "nav-tier-3";
+      fallbackLabel = "三级 · 净值待核";
+    } else {
+      return "";
+    }
+    const rawLabel = typeof it.nav_tier_label === "string" ? it.nav_tier_label.trim() : "";
+    const label = rawLabel && !/\btier\s*[0-3]\b/i.test(rawLabel) ? rawLabel : fallbackLabel;
+    const rawTitle = typeof it.nav_tier_title === "string" ? it.nav_tier_title.trim() : "";
+    const title = rawTitle && !/\btier\s*[0-3]\b/i.test(rawTitle) ? rawTitle : label;
+    return (
+      '<span class="nav-tier-badge ' + cssCls +
+      '" data-nav-tier="' + escHtml(tierKey) +
+      '" title="' + escHtml(title) + '">' +
+      escHtml(label) + "</span>"
+    );
+  }
+
   function createEtfModalController(etfList, getNavList, onStep) {
     const etfModal = document.getElementById("etf-modal");
     const etfModalTitle = document.getElementById("etf-modal-title");
@@ -4697,11 +4741,13 @@
       }
       if (etfModalBadges) {
         const modalOrtho = buildEtfOrthoTag(it);
+        const modalNavTier = renderNavTierBadge(it);
         etfModalBadges.innerHTML =
           '<span class="mkt-badge mkt-' + escHtml(it.market) + '">' + escHtml(it.market_label) + "</span>" +
           '<span class="etf-chan-tag">' + escHtml(it.channel) + "</span>" +
           modalOrtho +
           '<span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(it.rating_label || PREM_LABELS[it.premium_status] || "折溢价待核") + "</span>" +
+          modalNavTier +
           renderEtfRolePillInline(it) +
           '<button type="button" class="star-btn' + (isStar ? " active" : "") + '" data-watch-toggle="1" data-watch-kind="etf" ' +
           'data-watch-id="' + escHtml(it.code) + '" data-watch-kline="' + escHtml(klineSym) + '" ' +
@@ -4737,7 +4783,7 @@
             );
           }).join("") +
           "</div>" + researchEvidenceHtml(it.evidence) + assetEvidenceLink(it.asset_news_id, basePrefix) +
-          (it.asset_class && it.asset_class !== "equity" ?
+          (isLabSiteProfile() && it.asset_class && it.asset_class !== "equity" ?
             '<a class="btn btn-sm" href="' + escHtml(basePrefix + "non-equity-research.html?fund=" + encodeURIComponent(it.code) + "#funds") + '">查看收盘相对正式净值的偏离 →</a>' : "");
 
         const ceEtf = it.causal_eval && typeof it.causal_eval === "object" ? it.causal_eval : null;
@@ -5237,6 +5283,7 @@
             const kSym = "etf_" + it.code;
             const isStar = WatchlistStore.has(kSym);
             const orthoTag = buildEtfOrthoTag(it);
+            const navTierHtml = renderNavTierBadge(it);
             const closeHtml = it.kline_close_label
               ? '<div class="etf-live-close">' + escHtml(it.kline_close_label) + "</div>"
               : "";
@@ -5252,7 +5299,7 @@
               "<td><div>" + escHtml(fundBenchmark(it)) + "</div>" + formatEtfCausalChips(it) + "</td>" +
               fmtEtfFeeTd(it) +
               "<td>" + closeHtml + '<div class="sec-sub">' + escHtml(fundLiquidity(it)) + "</div></td>" +
-              '<td><div><span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(it.rating_label || PREM_LABELS[it.premium_status] || "折溢价待核") + '</span></div><div class="sec-sub">' + escHtml(compactEtfCellText(it.premium_note)) + "</div></td>" +
+              '<td><div><span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(it.rating_label || PREM_LABELS[it.premium_status] || "折溢价待核") + "</span>" + (navTierHtml ? " " + navTierHtml : "") + '</div><div class="sec-sub">' + escHtml(compactEtfCellText(it.premium_note)) + "</div></td>" +
               "<td>" + renderEtfRolePillBlock(it) + '<div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="' + escHtml(it.code) + '">深度拆解</button><button type="button" class="kline-quick-btn" data-etf-code="' + escHtml(it.code) + '" data-open-tab="kline">📈 K线</button></div></td>' +
               "</tr>"
             );
@@ -5274,6 +5321,7 @@
             const kSym = "etf_" + it.code;
             const isStar = WatchlistStore.has(kSym);
             const orthoTag = buildEtfOrthoTag(it);
+            const navTierHtml = renderNavTierBadge(it);
             const closeHtml = it.kline_close_label
               ? '<div class="etf-live-close">' + escHtml(it.kline_close_label) + "</div>"
               : "";
@@ -5291,7 +5339,7 @@
               '<div class="etf-card-title-row"><strong>' + escHtml(dispName) + '</strong> <span class="code-tag">' + escHtml(it.code) + "</span></div>" +
               closeHtml +
               '<div class="etf-card-meta"><span><strong>通道：</strong>' + escHtml(it.channel) + "</span><span><strong>费率：</strong>" + escHtml(fmtEtfFeeInline(it)) + "</span><span><strong>规模：</strong>" + escHtml(compactEtfCellText(it.aum)) + "</span>" + orthoTag + "</div>" +
-              '<div><span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(it.rating_label || PREM_LABELS[it.premium_status] || "折溢价待核") + '</span> <span class="sec-sub">' + escHtml(fundLiquidity(it)) + "</span></div>" +
+              '<div><span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(it.rating_label || PREM_LABELS[it.premium_status] || "折溢价待核") + "</span>" + (navTierHtml ? " " + navTierHtml : "") + ' <span class="sec-sub">' + escHtml(fundLiquidity(it)) + "</span></div>" +
               formatEtfCausalChips(it) +
               '<div class="sc-summary">' + escHtml(compactEtfCellText(it.thesis_deep)) + "</div>" +
               '<div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="' + escHtml(it.code) + '">ETF 7 维拆解</button><button type="button" class="kline-quick-btn" data-etf-code="' + escHtml(it.code) + '" data-open-tab="kline">📈 K线</button></div>' +
@@ -7123,3 +7171,875 @@
     });
   });
 })();
+
+/* ==========================================================================
+   Phase P3-C: Household Actuarial 5-Calculator Engine + Safe PWA Registration
+   Exact parity (< 0.01%) with scripts/models_v2/non_equity_v2.py
+   ========================================================================== */
+(function (globalScope) {
+  "use strict";
+
+  const CSRC_2026_SALES_FEE_CAPS = {
+    equity: { a_front_cap_pct: 0.80, c_service_cap_pa_pct: 0.40, c_fee_exempt_after_days: 365.0 },
+    mixed: { a_front_cap_pct: 0.50, c_service_cap_pa_pct: 0.20, c_fee_exempt_after_days: 365.0 },
+    bond: { a_front_cap_pct: 0.30, c_service_cap_pa_pct: 0.15, c_fee_exempt_after_days: 365.0 },
+    index_bond: { a_front_cap_pct: 0.30, c_service_cap_pa_pct: 0.15, c_fee_exempt_after_days: 365.0 },
+  };
+  const FIRST_MORTGAGE_IIT_DEDUCTION_MONTHLY_RMB = 1000.0;
+  const FIRST_MORTGAGE_IIT_DEDUCTION_ANNUAL_RMB = 12000.0;
+  const VALID_PENSION_BRACKETS = [0, 3, 10, 20, 25, 30, 35, 45];
+
+  function finiteOr(val, fallback) {
+    if (val == null || val === "" || (typeof val === "string" && val.trim() === "")) return fallback;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  function roundTo(val, digits) {
+    if (!Number.isFinite(val)) return null;
+    const factor = Math.pow(10, digits);
+    return Math.round((val + Number.EPSILON) * factor) / factor;
+  }
+
+  function escCalcHtml(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function fmtRmbExact(v) {
+    if (!Number.isFinite(v)) return "—";
+    return "¥" + Math.round(v).toLocaleString("en-US");
+  }
+
+  function fmtSignedPct(v, dp) {
+    if (!Number.isFinite(v)) return "—";
+    const d = dp == null ? 2 : dp;
+    return (v > 0 ? "+" : "") + v.toFixed(d) + "%";
+  }
+
+  function comprehensiveTax(income) {
+    const boundaries = [0, 36000, 144000, 300000, 420000, 660000, 960000, Infinity];
+    const rates = [0.03, 0.10, 0.20, 0.25, 0.30, 0.35, 0.45];
+    let tax = 0;
+    for (let i = 0; i < rates.length; i += 1) {
+      const span = Math.max(0, Math.min(income, boundaries[i + 1]) - boundaries[i]);
+      tax += span * rates[i];
+    }
+    return tax;
+  }
+
+  /**
+   * Hybrid safeguarded Bisection + Newton-Raphson annualized IRR solver.
+   * Matches scripts/models_v2/non_equity_v2.py:solve_irr to < 1e-8.
+   */
+  function solveIrr(cashflows, tol) {
+    const eps = Number.isFinite(tol) && tol > 0 ? tol : 1e-9;
+    if (!Array.isArray(cashflows) || cashflows.length < 2) return null;
+    let hasNeg = false;
+    let hasPos = false;
+    for (let i = 0; i < cashflows.length; i += 1) {
+      const c = Number(cashflows[i]);
+      if (!Number.isFinite(c)) return null;
+      if (c < 0) hasNeg = true;
+      if (c > 0) hasPos = true;
+    }
+    if (!hasNeg || !hasPos) return null;
+
+    function npvAndDeriv(r) {
+      let val = 0;
+      let deriv = 0;
+      const base = 1.0 + r;
+      for (let t = 0; t < cashflows.length; t += 1) {
+        const cf = Number(cashflows[t]);
+        if (cf === 0) continue;
+        const denom = Math.pow(base, t);
+        val += cf / denom;
+        if (t > 0) {
+          deriv -= (t * cf) / (denom * base);
+        }
+      }
+      return { val: val, deriv: deriv };
+    }
+
+    let lo = -0.95;
+    let hi = 5.0;
+    let fLo = npvAndDeriv(lo).val;
+    let fHi = npvAndDeriv(hi).val;
+    if (!Number.isFinite(fLo) || !Number.isFinite(fHi)) return null;
+    if (Math.abs(fLo) < eps) return lo;
+    if (Math.abs(fHi) < eps) return hi;
+    if (fLo * fHi > 0) return null;
+
+    let x = 0.5 * (lo + hi);
+    for (let iter = 0; iter < 120; iter += 1) {
+      const cur = npvAndDeriv(x);
+      if (!Number.isFinite(cur.val)) return null;
+      if (Math.abs(cur.val) < eps || (hi - lo) < eps) {
+        return x;
+      }
+      if (fLo * cur.val <= 0) {
+        hi = x;
+      } else {
+        lo = x;
+        fLo = cur.val;
+      }
+      const mid = 0.5 * (lo + hi);
+      // After initial bisection narrows bracket, use safeguarded Newton-Raphson step
+      let nextX = mid;
+      if (iter >= 8 && Number.isFinite(cur.deriv) && Math.abs(cur.deriv) > 1e-12) {
+        const newton = x - cur.val / cur.deriv;
+        if (Number.isFinite(newton) && newton > lo && newton < hi) {
+          nextX = newton;
+        }
+      }
+      x = nextX;
+    }
+    return 0.5 * (lo + hi);
+  }
+
+  /**
+   * Calculator #3: Personal Pension EET Tax-Arbitrage (exact parity w/ non_equity_v2.pension_eet_benefit).
+   */
+  function pensionEetBenefit(opts) {
+    const cfg = opts || {};
+    const rawBracket = finiteOr(cfg.marginal_tax_pct, 3);
+    const marginalTaxPct = VALID_PENSION_BRACKETS.indexOf(rawBracket) !== -1
+      ? rawBracket
+      : Math.max(0, Math.min(45, rawBracket));
+    const yearsToRetire = Math.max(0, Math.min(130, Math.round(finiteOr(cfg.years_to_retire, 20))));
+    const grossReturnPct = Math.max(-99.9, Math.min(99.9, finiteOr(cfg.gross_return_pct, 4.0)));
+    const yShareFeeSavingPct = Math.max(0, Math.min(99.9, finiteOr(cfg.y_share_fee_saving_pct, 0.0)));
+    const annualContribRmb = Math.max(0, Math.min(12000, finiteOr(cfg.annual_contrib_rmb, 12000.0)));
+    const rawIncome = finiteOr(cfg.annual_taxable_income_rmb, null);
+    const hasIncome = rawIncome !== null;
+
+    let taxSaved;
+    let taxBasis;
+    if (!hasIncome) {
+      taxSaved = (annualContribRmb * marginalTaxPct) / 100.0;
+      taxBasis = "single_bracket_scenario";
+    } else {
+      const income = Math.max(0, rawIncome);
+      taxSaved = comprehensiveTax(income) - comprehensiveTax(Math.max(0.0, income - annualContribRmb));
+      taxBasis = "annual_comprehensive_income";
+    }
+
+    const rBase = grossReturnPct / 100.0;
+    const rY = (grossReturnPct + yShareFeeSavingPct) / 100.0;
+    const netContrib = annualContribRmb - taxSaved;
+    let baseAccFactor = 0.0;
+    let yAccFactor = 0.0;
+    for (let yr = 1; yr <= yearsToRetire; yr += 1) {
+      baseAccFactor += Math.pow(1.0 + rBase, yr);
+      yAccFactor += Math.pow(1.0 + rY, yr);
+    }
+
+    const taxableFv = netContrib * baseAccFactor;
+    const pensionFvPureTax = annualContribRmb * 0.97 * baseAccFactor;
+    const pensionFv = annualContribRmb * 0.97 * yAccFactor;
+
+    const pureTaxAdvantagePct = taxableFv > 0 ? (pensionFvPureTax / taxableFv - 1.0) * 100.0 : null;
+    const feeSavingAdvantagePct = taxableFv > 0 ? ((pensionFv - pensionFvPureTax) / taxableFv) * 100.0 : null;
+    const advantagePct = taxableFv > 0 ? (pensionFv / taxableFv - 1.0) * 100.0 : null;
+    const effBracketPct = annualContribRmb > 0 ? (taxSaved / annualContribRmb) * 100.0 : marginalTaxPct;
+    const bracketOk = !hasIncome ? marginalTaxPct > 3 : true;
+    const recommended = Boolean(
+      bracketOk &&
+      effBracketPct > 3.0 + 1e-9 &&
+      pureTaxAdvantagePct !== null &&
+      pureTaxAdvantagePct > 0.0 &&
+      advantagePct !== null &&
+      advantagePct > 0.0
+    );
+
+    let annualized = null;
+    if (taxableFv > 0 && yearsToRetire > 0) {
+      const cfs = new Array(yearsToRetire).fill(-netContrib);
+      cfs.push(pensionFv);
+      annualized = solveIrr(cfs);
+    }
+
+    return {
+      marginal_tax_pct: marginalTaxPct,
+      eff_bracket_pct: roundTo(effBracketPct, 2),
+      tax_basis: taxBasis,
+      annual_contrib_rmb: roundTo(annualContribRmb, 2),
+      years_to_retire: yearsToRetire,
+      annual_tax_saved_rmb: yearsToRetire ? roundTo(taxSaved, 2) : null,
+      effective_after_tax_cagr_pct: annualized !== null ? roundTo(annualized * 100.0, 3) : null,
+      pure_tax_arbitrage_advantage_pct: pureTaxAdvantagePct !== null ? roundTo(pureTaxAdvantagePct, 2) : null,
+      optional_fee_saving_advantage_pct: feeSavingAdvantagePct !== null ? roundTo(feeSavingAdvantagePct, 2) : null,
+      y_share_fee_saving_pct_assumed: roundTo(yShareFeeSavingPct, 3),
+      terminal_wealth_advantage_pct: advantagePct !== null ? roundTo(advantagePct, 2) : null,
+      recommended: recommended,
+      taxable_fv_rmb: roundTo(taxableFv, 2),
+      pension_fv_pure_tax_rmb: roundTo(pensionFvPureTax, 2),
+      pension_fv_rmb: roundTo(pensionFv, 2),
+      net_annual_outlay_rmb: roundTo(netContrib, 2),
+    };
+  }
+
+  /**
+   * Calculator #4: Fund A vs C Share Breakeven under 2026 CSRC Fee Reform Caps.
+   * Exact parity w/ non_equity_v2.fund_ac_breakeven_days + holding-period RMB cost.
+   */
+  function fundAcBreakeven(opts) {
+    const cfg = opts || {};
+    const rawType = String(cfg.fund_type || "equity").trim().toLowerCase();
+    const ftype = Object.prototype.hasOwnProperty.call(CSRC_2026_SALES_FEE_CAPS, rawType) ? rawType : "equity";
+    const caps = CSRC_2026_SALES_FEE_CAPS[ftype];
+    const aFront = Math.max(0, finiteOr(cfg.a_front_fee_pct, caps.a_front_cap_pct));
+    const cService = Math.max(0, finiteOr(cfg.c_service_fee_pa_pct, caps.c_service_cap_pa_pct));
+    const aRedemp = Math.max(0, finiteOr(cfg.a_redemp_fee_pct, 0.0));
+    const cRedemp = Math.max(0, finiteOr(cfg.c_redemp_fee_pct, 0.0));
+    const capAt1Yr = cfg.cap_c_service_at_1yr == null ? true : Boolean(cfg.cap_c_service_at_1yr);
+    const holdDays = Math.max(1, Math.round(finiteOr(cfg.hold_days, 365)));
+    const amountRmb = Math.max(100, finiteOr(cfg.amount_rmb, 100000));
+
+    const netAUpfront = aFront + aRedemp - cRedemp;
+    const exceedsCap = Boolean(
+      aFront > caps.a_front_cap_pct + 1e-9 || cService > caps.c_service_cap_pa_pct + 1e-9
+    );
+    const cMax1Yr = roundTo(Math.max(0.0, cService), 4);
+
+    const effCDays = capAt1Yr ? Math.min(holdDays, 365) : holdDays;
+    const aFeePct = Math.max(0, aFront + aRedemp);
+    const cFeePct = Math.max(0, cService * (effCDays / 365.0) + cRedemp);
+    const aFeeRmb = roundTo((amountRmb * aFeePct) / 100.0, 2);
+    const cFeeRmb = roundTo((amountRmb * cFeePct) / 100.0, 2);
+    const cheaperShare = Math.abs(aFeePct - cFeePct) < 1e-9 ? "tie" : (aFeePct < cFeePct ? "A" : "C");
+    const savingRmb = roundTo(Math.abs(aFeeRmb - cFeeRmb), 2);
+
+    const baseOut = {
+      fund_type: ftype,
+      a_front_fee_pct: roundTo(aFront, 4),
+      c_service_fee_pa_pct: roundTo(cService, 4),
+      cap_c_service_at_1yr: capAt1Yr,
+      exceeds_2026_csrc_cap: exceedsCap,
+      csrc_2026_caps: Object.assign({}, caps),
+      hold_days: holdDays,
+      amount_rmb: amountRmb,
+      a_fee_pct: roundTo(aFeePct, 4),
+      c_fee_pct: roundTo(cFeePct, 4),
+      a_fee_rmb: aFeeRmb,
+      c_fee_rmb: cFeeRmb,
+      cheaper_share: cheaperShare,
+      saving_rmb: savingRmb,
+    };
+
+    if (netAUpfront <= 0) {
+      return Object.assign(baseOut, {
+        breakeven_days: 0.0,
+        breakeven_years: 0.0,
+        linear_uncapped_breakeven_days: 0.0,
+        c_max_cumulative_fee_pct: capAt1Yr ? cMax1Yr : null,
+        a_never_breaks_even_under_1yr_cap: false,
+      });
+    }
+    if (cService <= 0) {
+      return Object.assign(baseOut, {
+        breakeven_days: null,
+        breakeven_years: null,
+        linear_uncapped_breakeven_days: null,
+        c_max_cumulative_fee_pct: capAt1Yr ? 0.0 : null,
+        a_never_breaks_even_under_1yr_cap: capAt1Yr,
+      });
+    }
+
+    const linearYears = netAUpfront / cService;
+    const linearDays = roundTo(linearYears * 365.0, 1);
+    if (capAt1Yr && netAUpfront > cService + 1e-12) {
+      return Object.assign(baseOut, {
+        breakeven_days: null,
+        breakeven_years: null,
+        linear_uncapped_breakeven_days: linearDays,
+        c_max_cumulative_fee_pct: cMax1Yr,
+        a_never_breaks_even_under_1yr_cap: true,
+      });
+    }
+
+    return Object.assign(baseOut, {
+      breakeven_days: linearDays,
+      breakeven_years: roundTo(linearYears, 2),
+      linear_uncapped_breakeven_days: linearDays,
+      c_max_cumulative_fee_pct: capAt1Yr ? cMax1Yr : null,
+      a_never_breaks_even_under_1yr_cap: false,
+    });
+  }
+
+  /**
+   * Calculator #5: Mortgage Prepayment Hurdle & First-Home "Keep Small Tail" IIT Deduction.
+   * Exact parity w/ non_equity_v2.mortgage_prepay_hurdle.
+   */
+  function mortgagePrepayHurdle(opts) {
+    const cfg = opts || {};
+    const mortgageRatePct = Math.max(0, finiteOr(cfg.mortgage_rate_pct, 3.05));
+    const candidateYieldPct = finiteOr(cfg.candidate_after_tax_yield_pct, 1.70);
+    const claimFirstHome = Boolean(cfg.claim_first_mortgage_deduction);
+    const marginalTaxPct = Math.max(0, Math.min(45, finiteOr(cfg.marginal_tax_pct, 0.0)));
+    const rawPrincipal = finiteOr(cfg.remaining_principal_rmb, null);
+    const remainingPrincipalRmb = rawPrincipal !== null && rawPrincipal > 0 ? rawPrincipal : null;
+
+    const annualIitSaving = claimFirstHome
+      ? FIRST_MORTGAGE_IIT_DEDUCTION_ANNUAL_RMB * (marginalTaxPct / 100.0)
+      : 0.0;
+    const zeroCostTailRmb = annualIitSaving > 0.0 && mortgageRatePct > 0.0
+      ? roundTo(annualIitSaving / (mortgageRatePct / 100.0), 2)
+      : 0.0;
+
+    let deductionYieldOffsetPct = 0.0;
+    let effectiveHurdlePct = mortgageRatePct;
+    if (claimFirstHome && remainingPrincipalRmb !== null && remainingPrincipalRmb > 0) {
+      deductionYieldOffsetPct = (annualIitSaving / remainingPrincipalRmb) * 100.0;
+      effectiveHurdlePct = mortgageRatePct - deductionYieldOffsetPct;
+    }
+
+    const spreadBp = (candidateYieldPct - effectiveHurdlePct) * 100.0;
+    const keepSmallTail = Boolean(claimFirstHome && annualIitSaving > 0.0);
+
+    return {
+      mortgage_hurdle_pct: roundTo(mortgageRatePct, 3),
+      effective_mortgage_hurdle_pct: roundTo(effectiveHurdlePct, 3),
+      candidate_net_yield_pct: roundTo(candidateYieldPct, 3),
+      spread_vs_mortgage_bp: roundTo(spreadBp, 1),
+      prefer_prepay: spreadBp < 0.0,
+      claim_first_mortgage_deduction: claimFirstHome,
+      first_mortgage_monthly_deduction_rmb: claimFirstHome ? FIRST_MORTGAGE_IIT_DEDUCTION_MONTHLY_RMB : 0.0,
+      annual_iit_tax_saving_rmb: roundTo(annualIitSaving, 2),
+      deduction_rate_offset_pct: roundTo(deductionYieldOffsetPct, 3),
+      keep_small_tail_zero_cost_principal_rmb: zeroCostTailRmb,
+      keep_small_tail_recommended: keepSmallTail,
+      remaining_principal_rmb: remainingPrincipalRmb,
+    };
+  }
+
+  /**
+   * Calculator #6: Savings Insurance True Compound IRR (with Dividend Realization % Scaling).
+   * Pure-JS IRR matches non_equity_v2.solve_irr to < 0.01%.
+   */
+  function insuranceIrr(opts) {
+    const cfg = opts || {};
+    const annualPremium = Math.max(100, finiteOr(cfg.annual_premium_rmb, 50000));
+    const payYears = Math.max(1, Math.min(50, Math.round(finiteOr(cfg.pay_years, 5))));
+    const holdYears = Math.max(1, Math.min(100, Math.round(finiteOr(cfg.hold_years, 20))));
+    const surrenderIllustrated = Math.max(0, finiteOr(cfg.surrender_value_rmb, 360000));
+    const realizePct = Math.max(0, Math.min(200, finiteOr(cfg.realize_pct, 100)));
+
+    const actualPayYears = Math.min(payYears, holdYears);
+    const totalPaid = annualPremium * actualPayYears;
+    const rawFloor = finiteOr(cfg.guaranteed_surrender_rmb, null);
+    const guaranteedFloor = rawFloor !== null
+      ? Math.min(surrenderIllustrated, Math.max(0, rawFloor))
+      : Math.min(surrenderIllustrated, totalPaid);
+    const dividendExcess = Math.max(0, surrenderIllustrated - guaranteedFloor);
+    const effectiveSurrender = guaranteedFloor + dividendExcess * (realizePct / 100.0);
+
+    const cfs = new Array(holdYears + 1).fill(0);
+    for (let t = 0; t < actualPayYears; t += 1) {
+      cfs[t] = -annualPremium;
+    }
+    cfs[holdYears] = effectiveSurrender;
+
+    const irr = solveIrr(cfs, 1e-9);
+    const irrPct = irr !== null ? roundTo(irr * 100.0, 3) : null;
+    const simpleAvgYieldPct = totalPaid > 0
+      ? roundTo(((effectiveSurrender / totalPaid - 1.0) / holdYears) * 100.0, 3)
+      : null;
+
+    return {
+      annual_premium_rmb: roundTo(annualPremium, 2),
+      pay_years: actualPayYears,
+      hold_years: holdYears,
+      total_paid_rmb: roundTo(totalPaid, 2),
+      guaranteed_floor_rmb: roundTo(guaranteedFloor, 2),
+      illustrated_surrender_rmb: roundTo(surrenderIllustrated, 2),
+      realize_pct: roundTo(realizePct, 1),
+      effective_surrender_rmb: roundTo(effectiveSurrender, 2),
+      net_profit_rmb: roundTo(effectiveSurrender - totalPaid, 2),
+      true_irr_pct: irrPct,
+      simple_yield_illusion_pct: simpleAvgYieldPct,
+      principal_loss: effectiveSurrender < totalPaid,
+      cashflows: cfs,
+    };
+  }
+
+  /**
+   * Calculator #7 (Bonus): Foreign Currency Deposit vs RMB Deposit Breakeven FX Depreciation.
+   */
+  function fxDepositBreakeven(opts) {
+    const cfg = opts || {};
+    const fxRatePct = Math.max(-5, Math.min(30, finiteOr(cfg.fx_rate_pct, 4.20)));
+    const rmbRatePct = Math.max(-5, Math.min(20, finiteOr(cfg.rmb_rate_pct, 1.65)));
+    const spreadPct = Math.max(0, Math.min(100, finiteOr(cfg.spread_pct, 0.40)));
+    const years = Math.max(0.25, Math.min(10, finiteOr(cfg.years, 1.0)));
+
+    const rFx = fxRatePct / 100.0;
+    const rRmb = rmbRatePct / 100.0;
+    const spread = spreadPct / 100.0;
+
+    const rmbFactor = Math.pow(1.0 + rRmb, years);
+    const fxFlatFactor = (1.0 - spread) * Math.pow(1.0 + rFx, years);
+    const breakevenRatio = fxFlatFactor > 0 ? rmbFactor / fxFlatFactor : Infinity;
+    const breakevenCumDepPct = Number.isFinite(breakevenRatio) ? (1.0 - breakevenRatio) * 100.0 : -100.0;
+    const breakevenAnnDepPct = Number.isFinite(breakevenRatio) && breakevenRatio > 0
+      ? (1.0 - Math.pow(breakevenRatio, 1.0 / years)) * 100.0
+      : -100.0;
+    const flatFxNetCagrPct = fxFlatFactor > 0 ? (Math.pow(fxFlatFactor, 1.0 / years) - 1.0) * 100.0 : -100.0;
+    const flatAdvantagePct = flatFxNetCagrPct - rmbRatePct;
+
+    return {
+      fx_rate_pct: roundTo(fxRatePct, 3),
+      rmb_rate_pct: roundTo(rmbRatePct, 3),
+      spread_pct: roundTo(spreadPct, 3),
+      years: roundTo(years, 2),
+      breakeven_cum_depreciation_pct: roundTo(breakevenCumDepPct, 3),
+      breakeven_ann_depreciation_pct: roundTo(breakevenAnnDepPct, 3),
+      flat_fx_net_cagr_pct: roundTo(flatFxNetCagrPct, 3),
+      flat_fx_spread_vs_rmb_pct: roundTo(flatAdvantagePct, 3),
+      fx_terminal_per_10k_rmb: roundTo(10000.0 * fxFlatFactor, 2),
+      rmb_terminal_per_10k_rmb: roundTo(10000.0 * rmbFactor, 2),
+      fx_beats_rmb_at_flat: fxFlatFactor > rmbFactor,
+    };
+  }
+
+  function parseFieldNum(el, fallback) {
+    if (!el) return fallback;
+    const v = parseFloat(el.value);
+    return Number.isFinite(v) ? v : fallback;
+  }
+
+  function fieldUsesWanUnit(el) {
+    if (!el) return false;
+    if (typeof el.getAttribute === "function" && String(el.getAttribute("data-unit") || "").toLowerCase() === "wan") return true;
+    const field = typeof el.closest === "function" ? el.closest(".calc-field") : null;
+    if (!field || typeof field.querySelector !== "function") return false;
+    const lbl = field.querySelector("label") || field;
+    const txt = String(lbl.textContent || "");
+    return txt.indexOf("万元") !== -1 || txt.indexOf("（万") !== -1 || txt.indexOf("(万") !== -1;
+  }
+
+  function readRmbInput(el, fallbackRmb) {
+    const raw = parseFieldNum(el, null);
+    if (raw === null) return fallbackRmb;
+    return fieldUsesWanUnit(el) ? raw * 10000.0 : raw;
+  }
+
+  function bindCalcInputs(els, handler) {
+    els.forEach(function (el) {
+      if (!el) return;
+      el.addEventListener("input", handler);
+      if (el.tagName === "SELECT" || el.type === "checkbox") {
+        el.addEventListener("change", handler);
+      }
+    });
+  }
+
+  function syncCalcHeaderChip(box, tone, text) {
+    const chip = box && typeof box.querySelector === "function" ? box.querySelector(".wcalc-head .status-chip") : null;
+    if (!chip) return;
+    chip.className = "status-chip " + tone;
+    chip.textContent = text;
+  }
+
+  function initHouseholdCalculators() {
+    if (typeof document === "undefined") return;
+
+    // #3 Personal Pension EET Calculator
+    document.querySelectorAll('[data-calc="pension-eet"]').forEach(function (box) {
+      const bracketEl = box.querySelector("[data-peet-bracket]");
+      const contribEl = box.querySelector("[data-peet-contrib]");
+      const yearsEl = box.querySelector("[data-peet-years]");
+      const retEl = box.querySelector("[data-peet-ret]");
+      const ysaveEl = box.querySelector("[data-peet-ysave]");
+      const outEl = box.querySelector("[data-peet-out]");
+      if (!outEl) return;
+
+      function render() {
+        const res = pensionEetBenefit({
+          marginal_tax_pct: parseFieldNum(bracketEl, 20),
+          annual_contrib_rmb: readRmbInput(contribEl, 12000),
+          years_to_retire: parseFieldNum(yearsEl, 20),
+          gross_return_pct: parseFieldNum(retEl, 4.0),
+          y_share_fee_saving_pct: parseFieldNum(ysaveEl, 0.0),
+        });
+        const pureTxt = res.pure_tax_arbitrage_advantage_pct != null ? fmtSignedPct(res.pure_tax_arbitrage_advantage_pct, 2) : "—";
+        const totalTxt = res.terminal_wealth_advantage_pct != null ? fmtSignedPct(res.terminal_wealth_advantage_pct, 2) : "—";
+        const cagrTxt = res.effective_after_tax_cagr_pct != null ? res.effective_after_tax_cagr_pct.toFixed(2) + "%" : "—";
+        const zeroBase = res.years_to_retire === 0 || res.annual_contrib_rmb === 0;
+        syncCalcHeaderChip(
+          box,
+          zeroBase ? "chip-neutral" : (res.recommended ? "chip-ok" : "chip-warn"),
+          zeroBase
+            ? "待填入正数缴存额与年数"
+            : (res.recommended ? "适合参与节税（纯税优 " + pureTxt + "）" : "不建议为节税锁仓（0%/3%税档）")
+        );
+        const verdictHtml = zeroBase
+          ? '<div class="calc-note"><strong>ℹ️ 待输入有效基数：</strong>缴存金额或距退休年数为 0，当前无节税与复利测算基数，请先填入正数。</div>'
+          : (res.recommended
+            ? '<div class="calc-ok"><strong>✅ 适合参与个人养老金节税：</strong>当前边际税率 ' + escCalcHtml(res.eff_bracket_pct) +
+              "% 显著高于领取期 3% 税率，纯税优终值增厚 <strong>" + escCalcHtml(pureTxt) +
+              "</strong>（每年先省税 " + fmtRmbExact(res.annual_tax_saved_rmb) + "）。</div>"
+            : '<div class="calc-warn"><strong>⚠️ 不建议为节税锁仓（0% / 3% 税档负向或零套利）：</strong>领取时须对<strong>本金+全部收益</strong>统一缴 3% 个税，' +
+              (res.eff_bracket_pct <= 0.01
+                ? "0% 税档当前不省税却平白倒扣 3%，纯税优劣势 " + escCalcHtml(pureTxt) + "。"
+                : "3% 税档首年省税仅抵消退出的 3%，且资金锁定至退休，纯税优优势 " + escCalcHtml(pureTxt) + "（不值得牺牲数十年流动性）。") +
+              "</div>");
+        outEl.innerHTML =
+          '<div class="calc-kpi-row">' +
+          '<div class="calc-kpi"><span>年省个税</span><strong>' + fmtRmbExact(res.annual_tax_saved_rmb) + "</strong></div>" +
+          '<div class="calc-kpi"><span>纯税优终值差</span><strong>' + escCalcHtml(pureTxt) + "</strong></div>" +
+          '<div class="calc-kpi"><span>含 Y 份额综合增厚</span><strong>' + escCalcHtml(totalTxt) + "</strong></div>" +
+          '<div class="calc-kpi"><span>税后真实年化</span><strong>' + escCalcHtml(cagrTxt) + "</strong></div>" +
+          "</div>" +
+          verdictHtml +
+          '<div class="calc-note">等额税后净投入对比（年净掏腰包 ' + fmtRmbExact(res.net_annual_outlay_rmb) +
+          "）：普通账户期末 " + fmtRmbExact(res.taxable_fv_rmb) + " vs 养老金账户税后 " + fmtRmbExact(res.pension_fv_rmb) +
+          "（纯税优不含费差 " + fmtRmbExact(res.pension_fv_pure_tax_rmb) + "；年度缴费上限 ¥12,000）。</div>";
+      }
+
+      bindCalcInputs([bracketEl, contribEl, yearsEl, retEl, ysaveEl], render);
+      render();
+    });
+
+    // #4 Fund A vs C Share Breakeven Calculator (2026 CSRC Caps)
+    document.querySelectorAll('[data-calc="fund-ac"]').forEach(function (box) {
+      const typeEl = box.querySelector("[data-fac-type]");
+      const afrontEl = box.querySelector("[data-fac-afront]");
+      const cservEl = box.querySelector("[data-fac-cserv]");
+      const daysEl = box.querySelector("[data-fac-days]");
+      const amtEl = box.querySelector("[data-fac-amount]");
+      const cap1yEl = box.querySelector("[data-fac-cap1y]");
+      const outEl = box.querySelector("[data-fac-out]");
+      if (!outEl) return;
+
+      const knownACaps = [0.80, 0.50, 0.30];
+      const knownCCaps = [0.40, 0.20, 0.15];
+      if (typeEl) {
+        typeEl.addEventListener("change", function () {
+          const ft = String(typeEl.value || "equity").trim().toLowerCase();
+          const caps = CSRC_2026_SALES_FEE_CAPS[ft] || CSRC_2026_SALES_FEE_CAPS.equity;
+          if (afrontEl && knownACaps.indexOf(parseFloat(afrontEl.value)) !== -1) {
+            afrontEl.value = caps.a_front_cap_pct.toFixed(2);
+          }
+          if (cservEl && knownCCaps.indexOf(parseFloat(cservEl.value)) !== -1) {
+            cservEl.value = caps.c_service_cap_pa_pct.toFixed(2);
+          }
+        });
+      }
+
+      function render() {
+        const res = fundAcBreakeven({
+          fund_type: typeEl ? typeEl.value : "equity",
+          a_front_fee_pct: parseFieldNum(afrontEl, null),
+          c_service_fee_pa_pct: parseFieldNum(cservEl, null),
+          hold_days: parseFieldNum(daysEl, 365),
+          amount_rmb: readRmbInput(amtEl, 100000),
+          cap_c_service_at_1yr: cap1yEl ? Boolean(cap1yEl.checked) : true,
+        });
+        const beTxt = res.a_never_breaks_even_under_1yr_cap
+          ? "永不反超（C 类满 1 年封顶）"
+          : (res.breakeven_days != null ? res.breakeven_days.toFixed(1) + " 天（约 " + (res.breakeven_years || 0).toFixed(2) + " 年）" : "—");
+        syncCalcHeaderChip(
+          box,
+          res.cheaper_share === "tie" ? "chip-neutral" : "chip-ok",
+          res.cheaper_share === "C"
+            ? "选 C 类更省（省 " + fmtRmbExact(res.saving_rmb) + "）"
+            : res.cheaper_share === "A"
+              ? "选 A 类更省（省 " + fmtRmbExact(res.saving_rmb) + "）"
+              : "A/C 两类打平"
+        );
+        let verdictHtml;
+        if (res.cheaper_share === "C") {
+          verdictHtml = '<div class="calc-ok"><strong>✅ 选 C 类更省钱（省 ' + fmtRmbExact(res.saving_rmb) +
+            "）：</strong>持有 " + res.hold_days + " 天 C 类累计销售服务费 " + res.c_fee_pct.toFixed(3) +
+            "% 低于 A 类申购费 " + res.a_fee_pct.toFixed(3) + "%。" +
+            (res.a_never_breaks_even_under_1yr_cap ? " 2026 费改 C 类满 1 年免收后续服务费后，未打折 A 类长期也无法反超！" : "") +
+            "</div>";
+        } else if (res.cheaper_share === "A") {
+          verdictHtml = '<div class="calc-ok"><strong>✅ 选 A 类更省钱（省 ' + fmtRmbExact(res.saving_rmb) +
+            "）：</strong>当前持有 " + res.hold_days + " 天已跨过盈亏平衡线（" + escCalcHtml(beTxt) + "），A 类一次性申购费更低。</div>";
+        } else {
+          verdictHtml = '<div class="calc-note"><strong>⚖️ A/C 两类费用基本打平：</strong>请核对具体基金 7 天/30 天赎回费与直销一折优惠。</div>';
+        }
+        const capWarn = res.exceeds_2026_csrc_cap
+          ? '<div class="calc-warn">⚠️ 输入费率高于 2026 证监会销售费改法定上限（该类 A 类申购上限 ' +
+            res.csrc_2026_caps.a_front_cap_pct.toFixed(2) + "% / C 类服务费上限 " +
+            res.csrc_2026_caps.c_service_cap_pa_pct.toFixed(2) + "%/年），请优先确认官方直销或一折申购费。</div>"
+          : "";
+        outEl.innerHTML =
+          '<div class="calc-kpi-row">' +
+          '<div class="calc-kpi"><span>A 类预计费用</span><strong>' + fmtRmbExact(res.a_fee_rmb) + "（" + res.a_fee_pct.toFixed(2) + "%）</strong></div>" +
+          '<div class="calc-kpi"><span>C 类预计费用</span><strong>' + fmtRmbExact(res.c_fee_rmb) + "（" + res.c_fee_pct.toFixed(2) + "%）</strong></div>" +
+          '<div class="calc-kpi"><span>A/C 盈亏平衡天数</span><strong>' + escCalcHtml(beTxt) + "</strong></div>" +
+          "</div>" +
+          verdictHtml +
+          capWarn +
+          '<div class="calc-note">2026 费改基准上限：A 类 ≤ ' + res.csrc_2026_caps.a_front_cap_pct.toFixed(2) +
+          "% · C 类服务费 ≤ " + res.csrc_2026_caps.c_service_cap_pa_pct.toFixed(2) +
+          "%/年" + (res.cap_c_service_at_1yr ? "（勾选满 1 年封顶：C 类累计最高 " + (res.c_max_cumulative_fee_pct || 0).toFixed(2) + "%）" : "（未启用 1 年封顶，线性外推）") + "。</div>";
+      }
+
+      bindCalcInputs([typeEl, afrontEl, cservEl, daysEl, amtEl, cap1yEl], render);
+      render();
+    });
+
+    // #5 Mortgage Prepayment Hurdle & First-Home "Keep Small Tail" Calculator
+    document.querySelectorAll('[data-calc="mortgage-tail"]').forEach(function (box) {
+      const rateEl = box.querySelector("[data-mt-rate]");
+      const principalEl = box.querySelector("[data-mt-principal]");
+      const bracketEl = box.querySelector("[data-mt-bracket]");
+      const firstHomeEl = box.querySelector("[data-mt-firsthome]");
+      const yieldEl = box.querySelector("[data-mt-yield]");
+      const outEl = box.querySelector("[data-mt-out]");
+      if (!outEl) return;
+
+      function render() {
+        const defaultYield = parseFloat(box.getAttribute("data-default-yield"));
+        const principalInput = readRmbInput(principalEl, 800000);
+        const zeroPrincipal = principalInput <= 0;
+        const res = mortgagePrepayHurdle({
+          mortgage_rate_pct: parseFieldNum(rateEl, 3.05),
+          remaining_principal_rmb: principalInput,
+          marginal_tax_pct: parseFieldNum(bracketEl, 20),
+          claim_first_mortgage_deduction: firstHomeEl ? Boolean(firstHomeEl.checked) : true,
+          candidate_after_tax_yield_pct: parseFieldNum(yieldEl, Number.isFinite(defaultYield) ? defaultYield : 1.70),
+        });
+        const tailWan = (res.keep_small_tail_zero_cost_principal_rmb / 10000.0).toFixed(2);
+        syncCalcHeaderChip(
+          box,
+          zeroPrincipal
+            ? "chip-neutral"
+            : (!res.prefer_prepay || (res.keep_small_tail_recommended && res.remaining_principal_rmb != null && res.remaining_principal_rmb <= res.keep_small_tail_zero_cost_principal_rmb)
+              ? "chip-ok"
+              : "chip-warn"),
+          zeroPrincipal
+            ? "剩余本金为 0 · 无需测算"
+            : (res.keep_small_tail_recommended
+              ? (res.remaining_principal_rmb != null && res.remaining_principal_rmb <= res.keep_small_tail_zero_cost_principal_rmb
+                ? "零成本留尾款区间 · 勿结清"
+                : "建议还大头 · 留尾款约 " + fmtRmbExact(res.keep_small_tail_zero_cost_principal_rmb))
+              : (res.prefer_prepay ? "提前还贷更优" : "暂无需提前还贷"))
+        );
+        let verdictHtml;
+        if (zeroPrincipal) {
+          verdictHtml = '<div class="calc-note"><strong>ℹ️ 无需测算：</strong>当前剩余本金为 0 元，无需再做提前还贷测算。</div>';
+        } else if (res.keep_small_tail_recommended && res.remaining_principal_rmb != null && res.remaining_principal_rmb <= res.keep_small_tail_zero_cost_principal_rmb) {
+          verdictHtml = '<div class="calc-ok"><strong>✅ 切勿提前结清！当前已落入「零成本留尾款」区间：</strong>剩余本金 ' +
+            fmtRmbExact(res.remaining_principal_rmb) + " ≤ 零成本临界尾款 " + fmtRmbExact(res.keep_small_tail_zero_cost_principal_rmb) +
+            "，每年首套房贷个税返现 " + fmtRmbExact(res.annual_iit_tax_saving_rmb) + " 已完全覆盖甚至反超房贷利息（真实净利率 " +
+            res.effective_mortgage_hurdle_pct.toFixed(2) + "% ≤ 0%）。</div>";
+        } else if (!res.prefer_prepay) {
+          verdictHtml = '<div class="calc-ok"><strong>✅ 暂无需提前还贷：</strong>计入首套房贷个税抵扣后，真实房贷资金成本降至 <strong>' +
+            res.effective_mortgage_hurdle_pct.toFixed(2) + "%</strong>，低于稳健无风险收益率 " +
+            res.candidate_net_yield_pct.toFixed(2) + "%（利差 " + (res.spread_vs_mortgage_bp >= 0 ? "+" : "") +
+            res.spread_vs_mortgage_bp.toFixed(0) + " bp）。</div>";
+        } else if (res.keep_small_tail_recommended) {
+          verdictHtml = '<div class="calc-warn"><strong>💡 建议「部分提前还贷 + 留小尾款」：</strong>超额本金真实成本 ' +
+            res.effective_mortgage_hurdle_pct.toFixed(2) + "% 高于无风险收益 " + res.candidate_net_yield_pct.toFixed(2) +
+            "%，优先还清超出部分；但<strong>保留约 " + fmtRmbExact(res.keep_small_tail_zero_cost_principal_rmb) +
+            "（约 " + tailWan + " 万）尾款</strong>可继续每年白拿 " + fmtRmbExact(res.annual_iit_tax_saving_rmb) + " 个税抵扣！</div>";
+        } else {
+          verdictHtml = '<div class="calc-warn"><strong>💡 提前还贷优于无风险理财：</strong>名义房贷利率 ' +
+            res.mortgage_hurdle_pct.toFixed(2) + "% 显著高于无风险税后收益 " + res.candidate_net_yield_pct.toFixed(2) +
+            "%（相当于无风险锁定 +" + Math.abs(res.spread_vs_mortgage_bp).toFixed(0) + " bp 确定性回报）。</div>";
+        }
+        outEl.innerHTML =
+          '<div class="calc-kpi-row">' +
+          '<div class="calc-kpi"><span>名义房贷利率</span><strong>' + res.mortgage_hurdle_pct.toFixed(2) + "%</strong></div>" +
+          '<div class="calc-kpi"><span>抵税后真实门槛</span><strong>' + res.effective_mortgage_hurdle_pct.toFixed(2) + "%</strong></div>" +
+          '<div class="calc-kpi"><span>年省房贷个税</span><strong>' + fmtRmbExact(res.annual_iit_tax_saving_rmb) + "</strong></div>" +
+          '<div class="calc-kpi"><span>零成本留尾款线</span><strong>' + fmtRmbExact(res.keep_small_tail_zero_cost_principal_rmb) + "</strong></div>" +
+          "</div>" +
+          verdictHtml +
+          '<div class="calc-note">首套住房贷款利息个税专项附加扣除为固定 ¥1,000/月（¥12,000/年，最长 240 个月），与剩余贷款本金大小无关；若一次性全额还清将永久丧失剩余月份抵税权。</div>';
+      }
+
+      bindCalcInputs([rateEl, principalEl, bracketEl, firstHomeEl, yieldEl], render);
+      render();
+    });
+
+    // #6 Savings Insurance True Compound IRR Calculator
+    document.querySelectorAll('[data-calc="insurance-irr"]').forEach(function (box) {
+      const annualEl = box.querySelector("[data-ins-annual]");
+      const payEl = box.querySelector("[data-ins-payyears]");
+      const holdEl = box.querySelector("[data-ins-holdyears]");
+      const surrEl = box.querySelector("[data-ins-surrender]");
+      const realEl = box.querySelector("[data-ins-realize]");
+      const guarEl = box.querySelector("[data-ins-guaranteed]");
+      const outEl = box.querySelector("[data-ins-out]");
+      if (!outEl) return;
+
+      function render() {
+        const res = insuranceIrr({
+          annual_premium_rmb: readRmbInput(annualEl, 50000),
+          pay_years: parseFieldNum(payEl, 5),
+          hold_years: parseFieldNum(holdEl, 20),
+          surrender_value_rmb: readRmbInput(surrEl, 360000),
+          realize_pct: parseFieldNum(realEl, 100),
+          guaranteed_surrender_rmb: guarEl && guarEl.value !== "" ? readRmbInput(guarEl, null) : null,
+        });
+        const irrTxt = res.true_irr_pct != null ? res.true_irr_pct.toFixed(2) + "%" : "无解";
+        const simpleTxt = res.simple_yield_illusion_pct != null ? res.simple_yield_illusion_pct.toFixed(2) + "%" : "—";
+        syncCalcHeaderChip(
+          box,
+          res.principal_loss ? "chip-danger" : (res.true_irr_pct !== null && res.true_irr_pct < 2.0 ? "chip-warn" : "chip-ok"),
+          res.principal_loss ? "退保亏损 · IRR " + irrTxt : "真实复利 IRR " + irrTxt
+        );
+        let verdictHtml;
+        if (res.principal_loss) {
+          verdictHtml = '<div class="calc-warn"><strong>🔴 退保亏损警示：</strong>第 ' + res.hold_years +
+            " 年末退保现金价值 " + fmtRmbExact(res.effective_surrender_rmb) + " 低于累计已交保费 " +
+            fmtRmbExact(res.total_paid_rmb) + "（净亏 " + fmtRmbExact(Math.abs(res.net_profit_rmb)) +
+            "，真实复利 IRR " + escCalcHtml(irrTxt) + "），储蓄险前期退保磨损极大！</div>";
+        } else if (res.true_irr_pct !== null && res.true_irr_pct < 2.0) {
+          verdictHtml = '<div class="calc-warn"><strong>🟡 真实复利偏低（' + escCalcHtml(irrTxt) +
+            "）：</strong>按 " + res.realize_pct.toFixed(0) + "% 分红实现率折算后，真实 IRR 低于 2.0%，务必对比超长期国债/大额存单并核实保单合同保证现金价值表。</div>";
+        } else {
+          verdictHtml = '<div class="calc-ok"><strong>✅ 真实复利 IRR ' + escCalcHtml(irrTxt) +
+            "（锁息基准）：</strong>累计实交 " + fmtRmbExact(res.total_paid_rmb) + "，第 " + res.hold_years +
+            " 年末预计现金价值 " + fmtRmbExact(res.effective_surrender_rmb) + "（净收益 " + fmtRmbExact(res.net_profit_rmb) + "）。</div>";
+        }
+        outEl.innerHTML =
+          '<div class="calc-kpi-row">' +
+          '<div class="calc-kpi"><span>真实复利 IRR</span><strong>' + escCalcHtml(irrTxt) + "</strong></div>" +
+          '<div class="calc-kpi"><span>累计实交保费</span><strong>' + fmtRmbExact(res.total_paid_rmb) + "</strong></div>" +
+          '<div class="calc-kpi"><span>折算退保现价</span><strong>' + fmtRmbExact(res.effective_surrender_rmb) + "</strong></div>" +
+          '<div class="calc-kpi"><span>名义单利幻觉</span><strong>' + escCalcHtml(simpleTxt) + "</strong></div>" +
+          "</div>" +
+          verdictHtml +
+          '<div class="calc-note">算法：年初缴费（t=0..' + (res.pay_years - 1) + "）与第 " + res.hold_years +
+          " 年末退保现价精确求解复利 IRR；分红实现率（" + res.realize_pct.toFixed(0) +
+          "%）仅作用于超出保证底线（" + fmtRmbExact(res.guaranteed_floor_rmb) + "）的演示超额部分。</div>";
+      }
+
+      bindCalcInputs([annualEl, payEl, holdEl, surrEl, realEl, guarEl], render);
+      render();
+    });
+
+    // #7 (Bonus) Foreign Currency Deposit vs RMB Deposit Breakeven FX Depreciation
+    document.querySelectorAll('[data-calc="fx-deposit"]').forEach(function (box) {
+      const fxRateEl = box.querySelector("[data-fxd-fxrate]");
+      const rmbRateEl = box.querySelector("[data-fxd-rmbrate]");
+      const spreadEl = box.querySelector("[data-fxd-spread]");
+      const yearsEl = box.querySelector("[data-fxd-years]");
+      const outEl = box.querySelector("[data-fxd-out]");
+      if (!outEl) return;
+
+      function render() {
+        const res = fxDepositBreakeven({
+          fx_rate_pct: parseFieldNum(fxRateEl, 4.20),
+          rmb_rate_pct: parseFieldNum(rmbRateEl, 1.65),
+          spread_pct: parseFieldNum(spreadEl, 0.40),
+          years: parseFieldNum(yearsEl, 1.0),
+        });
+        syncCalcHeaderChip(
+          box,
+          res.breakeven_cum_depreciation_pct <= 0 ? "chip-danger" : (res.breakeven_cum_depreciation_pct < 1.5 ? "chip-warn" : "chip-ok"),
+          res.breakeven_cum_depreciation_pct <= 0
+            ? "点差倒挂 · 需升值 " + Math.abs(res.breakeven_cum_depreciation_pct).toFixed(2) + "%"
+            : "汇率安全垫 " + res.breakeven_cum_depreciation_pct.toFixed(2) + "%"
+        );
+        let verdictHtml;
+        if (res.breakeven_cum_depreciation_pct <= 0) {
+          verdictHtml = '<div class="calc-warn"><strong>🔴 倒挂警示：点差已吃光利差！</strong>即便外币汇率纹丝不动，' +
+            "扣完 " + res.spread_pct.toFixed(2) + "% 往返汇兑点差后年化仅 " + res.flat_fx_net_cagr_pct.toFixed(2) +
+            "%（低于人民币定存 " + res.rmb_rate_pct.toFixed(2) + "%），外币反而需升值 " +
+            Math.abs(res.breakeven_cum_depreciation_pct).toFixed(2) + "% 才能打平！</div>";
+        } else if (res.breakeven_cum_depreciation_pct < 1.5) {
+          verdictHtml = '<div class="calc-warn"><strong>🟡 汇率安全垫偏薄（仅 ' +
+            res.breakeven_cum_depreciation_pct.toFixed(2) + "%）：</strong>外币只需在 " + res.years +
+            " 年内对人民币贬值超过 " + res.breakeven_cum_depreciation_pct.toFixed(2) +
+            "% 就会倒贴利息，普通人若无真实用汇需求切忌盲目裸换汇！</div>";
+        } else {
+          verdictHtml = '<div class="calc-ok"><strong>✅ 汇率贬值容忍安全垫 ' +
+            res.breakeven_cum_depreciation_pct.toFixed(2) + "%（年均 " + res.breakeven_ann_depreciation_pct.toFixed(2) +
+            "%/年）：</strong>若到期外币对人民币跌幅小于该阈值，则跑赢人民币定存；汇率走平时每 ¥10,000 多赚 " +
+            fmtRmbExact(res.fx_terminal_per_10k_rmb - res.rmb_terminal_per_10k_rmb) + "。</div>";
+        }
+        outEl.innerHTML =
+          '<div class="calc-kpi-row">' +
+          '<div class="calc-kpi"><span>累计贬值盈亏线</span><strong>' + res.breakeven_cum_depreciation_pct.toFixed(2) + "%</strong></div>" +
+          '<div class="calc-kpi"><span>年均贬值盈亏线</span><strong>' + res.breakeven_ann_depreciation_pct.toFixed(2) + "%/年</strong></div>" +
+          '<div class="calc-kpi"><span>走平扣点差年化</span><strong>' + res.flat_fx_net_cagr_pct.toFixed(2) + "%</strong></div>" +
+          '<div class="calc-kpi"><span>¥1万走平差额</span><strong>' + (res.fx_terminal_per_10k_rmb >= res.rmb_terminal_per_10k_rmb ? "+" : "-") +
+            fmtRmbExact(Math.abs(res.fx_terminal_per_10k_rmb - res.rmb_terminal_per_10k_rmb)) + "</strong></div>" +
+          "</div>" +
+          verdictHtml +
+          '<div class="calc-note">按精确复利与双边汇兑点差（' + res.spread_pct.toFixed(2) +
+          "%）核算；境内个人年度便利化购结汇额度为等值 5 万美元，汇率波动属双向风险。</div>";
+      }
+
+      bindCalcInputs([fxRateEl, rmbRateEl, spreadEl, yearsEl], render);
+      render();
+    });
+  }
+
+  function registerPwaServiceWorker() {
+    if (typeof window === "undefined" || typeof navigator === "undefined" || !("serviceWorker" in navigator)) {
+      return;
+    }
+    const loc = window.location;
+    if (!loc) return;
+    const isSecure =
+      loc.protocol === "https:" ||
+      loc.hostname === "localhost" ||
+      loc.hostname === "127.0.0.1" ||
+      loc.hostname === "[::1]";
+    if (!isSecure) return;
+    const manifestLink = document.querySelector('link[rel="manifest"]');
+    let swUrl = "sw.js";
+    let scopeUrl = "./";
+    if (manifestLink && manifestLink.getAttribute("href")) {
+      try {
+        const resolvedManifest = new URL(manifestLink.getAttribute("href"), loc.href);
+        swUrl = new URL("sw.js", resolvedManifest).href;
+        scopeUrl = new URL("./", resolvedManifest).href;
+      } catch (_) {
+        const bp = (document.body && document.body.getAttribute("data-base-prefix")) || "";
+        swUrl = bp + "sw.js";
+        scopeUrl = bp || "./";
+      }
+    } else {
+      const bp = (document.body && document.body.getAttribute("data-base-prefix")) || "";
+      swUrl = bp + "sw.js";
+      scopeUrl = bp || "./";
+    }
+    const doRegister = function () {
+      navigator.serviceWorker.register(swUrl, { scope: scopeUrl }).catch(function () {});
+    };
+    if (document.readyState === "complete") {
+      doRegister();
+    } else {
+      window.addEventListener("load", doRegister, { once: true });
+    }
+  }
+
+  const GIRCalculators = {
+    CSRC_2026_SALES_FEE_CAPS: CSRC_2026_SALES_FEE_CAPS,
+    FIRST_MORTGAGE_IIT_DEDUCTION_MONTHLY_RMB: FIRST_MORTGAGE_IIT_DEDUCTION_MONTHLY_RMB,
+    FIRST_MORTGAGE_IIT_DEDUCTION_ANNUAL_RMB: FIRST_MORTGAGE_IIT_DEDUCTION_ANNUAL_RMB,
+    solveIrr: solveIrr,
+    pensionEetBenefit: pensionEetBenefit,
+    fundAcBreakeven: fundAcBreakeven,
+    mortgagePrepayHurdle: mortgagePrepayHurdle,
+    insuranceIrr: insuranceIrr,
+    fxDepositBreakeven: fxDepositBreakeven,
+    initHouseholdCalculators: initHouseholdCalculators,
+    registerPwaServiceWorker: registerPwaServiceWorker,
+  };
+
+  if (globalScope) {
+    globalScope.GIRCalculators = GIRCalculators;
+  }
+  if (typeof module === "object" && module && module.exports) {
+    module.exports = GIRCalculators;
+  }
+  if (typeof document !== "undefined") {
+    initHouseholdCalculators();
+    registerPwaServiceWorker();
+  }
+})(typeof window !== "undefined" ? window : globalThis);

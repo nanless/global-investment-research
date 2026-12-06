@@ -976,7 +976,7 @@ class TestGateS7AndBundling(unittest.TestCase):
 
         from scripts.pages_release import RELEASE_FILES
 
-        def preview(site):
+        def preview(site, *, profile="lab"):
             for name in RELEASE_FILES:
                 path = site / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -1038,8 +1038,8 @@ class TestGateS7AndBundling(unittest.TestCase):
 
                 staged = Barrier(2, timeout=5)
 
-                def parallel_preview(site):
-                    summary = preview(site)
+                def parallel_preview(site, *, profile="lab"):
+                    summary = preview(site, profile=profile)
                     staged.wait()
                     return summary
 

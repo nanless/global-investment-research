@@ -44,22 +44,27 @@ jobs:
       - name: Strict lint gold and equity manuscripts
         run: python3 scripts/publish_site.py --check-manuscripts
 
-      - name: Build static site
-        run: python3 scripts/build_site.py --out _site
+      - name: Build static site (reader profile for GitHub Pages)
+        run: python3 scripts/build_site.py --out _site --profile reader
 
       - name: Stamp verifiable Pages release
         env:
           GIR_PAGES_PUSH_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
-        run: python3 scripts/pages_release.py --site _site --commit "$GITHUB_SHA"
+        run: python3 scripts/pages_release.py --site _site --commit "$GITHUB_SHA" --profile reader
 
-      - name: Strict lint generated site
-        run: python3 scripts/lint_site.py _site --strict
+      - name: Strict lint generated site (reader profile)
+        run: python3 scripts/lint_site.py _site --strict --profile reader
+
+      - name: Build & strict lint lab portal for shared test fixture
+        run: |
+          python3 scripts/build_site.py --out "${{ runner.temp }}/lab-site" --profile lab
+          python3 scripts/lint_site.py "${{ runner.temp }}/lab-site" --strict --profile lab
 
       - name: Upload shared prebuilt site for test shards
         uses: actions/upload-artifact@v4
         with:
           name: prebuilt-site
-          path: _site
+          path: ${{ runner.temp }}/lab-site
           include-hidden-files: true
           retention-days: 1
 

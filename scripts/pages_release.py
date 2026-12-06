@@ -61,10 +61,26 @@ V4_RELEASE_FILES = (*V3_RELEASE_FILES, "equity-accuracy.html")
 V5_RELEASE_FILES = (*V4_RELEASE_FILES, "non-equity-research.html")
 V6_RELEASE_FILES = (*V5_RELEASE_FILES, "assets/kline-quote-clock.json")
 RELEASE_FILES = (*V6_RELEASE_FILES, "asset-news.html")
+LAB_ONLY_PAGES = (
+    "asset-news.html",
+    "equity-accuracy.html",
+    "equity-research.html",
+    "non-equity-research.html",
+)
+PWA_ASSETS = (
+    "sw.js",
+    "assets/icon-192.png",
+    "assets/icon-512.png",
+)
+V9_READER_BASE_FILES = tuple(path for path in RELEASE_FILES if path not in LAB_ONLY_PAGES)
+V9_READER_RELEASE_FILES = (*V9_READER_BASE_FILES, *PWA_ASSETS)
+CURRENT_LAB_SCHEMA_VERSION = 8
+CURRENT_READER_SCHEMA_VERSION = 9
 FIXED_FILES_BY_VERSION = {
     1: LEGACY_RELEASE_FILES, 2: V2_RELEASE_FILES, 3: V3_RELEASE_FILES,
     4: V4_RELEASE_FILES, 5: V5_RELEASE_FILES, 6: V6_RELEASE_FILES, 7: V6_RELEASE_FILES,
     8: RELEASE_FILES,
+    9: V9_READER_BASE_FILES,
 }
 DATED_DAILY = re.compile(
     r"daily/(?:a-share|hk-stock|us-stock|gold)-(\d{4}-\d\d-\d\d)-"
@@ -291,30 +307,80 @@ def check_nested_snapshots(site: Path, snapshots: dict[str, str] | None = None) 
                 raise ValueError(f"Nested Pages snapshot changed: {child}")
 
 
-def _site_resources(site: Path) -> tuple[set[str], dict[str, str], set[str], bytes]:
+def resolve_site_profile(site: Path, profile: str = "auto") -> str:
+    """Resolve portal build profile ('reader' or 'lab') from manifest.json or explicit flag."""
+    if profile not in {"auto", "reader", "lab"}:
+        raise ValueError(f"Unsupported Pages site profile: {profile!r}")
+    manifest_profile: str | None = None
+    manifest_path = site / "manifest.json"
+    if manifest_path.is_file() and not manifest_path.is_symlink():
+        try:
+            manifest = json.loads(manifest_path.read_bytes(), object_pairs_hook=_unique_object)
+        except (OSError, UnicodeDecodeError, ValueError):
+            manifest = None
+        if isinstance(manifest, dict) and manifest.get("site_profile") is not None:
+            candidate = manifest.get("site_profile")
+            if candidate not in {"reader", "lab"}:
+                raise ValueError(f"Invalid site_profile in manifest.json: {candidate!r}")
+            manifest_profile = candidate
+    if profile != "auto":
+        if manifest_profile is not None and manifest_profile != profile:
+            raise ValueError(
+                f"Requested profile {profile!r} disagrees with manifest.json site_profile {manifest_profile!r}."
+            )
+        return profile
+    if manifest_profile is not None:
+        return manifest_profile
+    return "reader" if not (site / "asset-news.html").exists() else "lab"
+
+
+def _present_pwa_assets(site: Path) -> tuple[str, ...]:
+    return tuple(
+        rel for rel in PWA_ASSETS
+        if (site / rel).exists() and not (site / rel).is_symlink() and (site / rel).is_file()
+    )
+
+
+def _expected_release_files(site: Path, site_profile: str) -> tuple[str, ...]:
+    base = V9_READER_BASE_FILES if site_profile == "reader" else RELEASE_FILES
+    return (*base, *_present_pwa_assets(site))
+
+
+def _site_resources(
+    site: Path, *, profile: str = "auto",
+) -> tuple[str, tuple[str, ...], set[str], dict[str, str], set[str], bytes]:
+    site_profile = resolve_site_profile(site, profile)
+    fixed_files = _expected_release_files(site, site_profile)
+    fixed_set = set(fixed_files)
     articles: set[str] = set()
     for folder in ("daily", "research"):
         if (site / folder).is_symlink():
             raise ValueError(f"Unexpected symlink in Pages release: {folder}")
         for file in (site / folder).glob("*.html"):
             path = file.relative_to(site).as_posix()
-            if file.is_symlink() or (path not in RELEASE_FILES and not _is_archived_article(path)):
+            if file.is_symlink() or (path not in fixed_set and not _is_archived_article(path)):
                 raise ValueError(f"Unexpected article path in Pages release: {path}")
-            if path not in RELEASE_FILES:
+            if path not in fixed_set:
                 articles.add(path)
     snapshots = _check_archive_links((site / "archive.html").read_bytes(), articles)
     check_nested_snapshots(site, snapshots)
     homepage = (site / "index.html").read_bytes()
-    details = _detail_links((site / "equity-accuracy.html").read_bytes())
-    if details != {p.relative_to(site).as_posix() for p in (site / "assets/accuracy").glob("*.json")}:
-        raise ValueError("Accuracy detail resources disagree with the published page.")
+    if site_profile == "lab":
+        details = _detail_links((site / "equity-accuracy.html").read_bytes())
+        if details != {p.relative_to(site).as_posix() for p in (site / "assets/accuracy").glob("*.json")}:
+            raise ValueError("Accuracy detail resources disagree with the published page.")
+    else:
+        details = set()
+        accuracy_dir = site / "assets/accuracy"
+        if accuracy_dir.exists() or accuracy_dir.is_symlink():
+            raise ValueError("Reader Pages release must not include lab accuracy detail resources.")
     watch = "assets/watch-catalog.js"
     references_watch = b'src="assets/watch-catalog.js"' in homepage
     if references_watch != (site / watch).is_file():
         raise ValueError("Watch catalogue and homepage reference differ.")
     if references_watch:
         details.add(watch)
-    return articles, snapshots, details, homepage
+    return site_profile, fixed_files, articles, snapshots, details, homepage
 
 
 def _check_output_tree(site: Path, files: set[str], snapshots: dict[str, str]) -> set[str]:
@@ -338,10 +404,10 @@ def _check_output_tree(site: Path, files: set[str], snapshots: dict[str, str]) -
     return files
 
 
-def validate_output_tree(site: Path) -> set[str]:
+def validate_output_tree(site: Path, *, profile: str = "auto") -> set[str]:
     """Accept only the complete portal output and its declared assets and snapshots."""
-    articles, snapshots, details, _ = _site_resources(site)
-    return _check_output_tree(site, set(RELEASE_FILES) | articles | details, snapshots)
+    _site_profile, fixed_files, articles, snapshots, details, _ = _site_resources(site, profile=profile)
+    return _check_output_tree(site, set(fixed_files) | articles | details, snapshots)
 
 
 def _build_file_hashes(site: Path, files: set[str]) -> dict[str, str]:
@@ -367,7 +433,8 @@ def record_output_ownership(site: Path) -> None:
 
 
 def verify_output_ownership(site: Path) -> None:
-    files = validate_output_tree(site)
+    site_profile = resolve_site_profile(site)
+    files = validate_output_tree(site, profile=site_profile)
     manifest_bytes = (site / "manifest.json").read_bytes()
     metadata = json.loads(manifest_bytes, object_pairs_hook=_unique_object)
     if not isinstance(metadata, dict) or metadata.get("short_name") != "全球投研" or metadata.get("start_url") != "./":
@@ -387,30 +454,38 @@ def verify_output_ownership(site: Path) -> None:
     if MANIFEST_PATH in files:
         release = json.loads((site / MANIFEST_PATH).read_bytes(), object_pairs_hook=_unique_object)
         signed = release.get("files") if isinstance(release, dict) else None
+        expected_schema = (
+            CURRENT_READER_SCHEMA_VERSION if site_profile == "reader" else CURRENT_LAB_SCHEMA_VERSION
+        )
         resources = {name for name in files
                      if name not in {".nojekyll", MANIFEST_PATH} and not name.startswith("research/snapshots/")}
-        if (not isinstance(signed, dict) or release.get("schema_version") != 8 or signed.keys() != resources
+        if (not isinstance(signed, dict) or release.get("schema_version") != expected_schema
+                or signed.keys() != resources
                 or any(hash_bytes((site / name).read_bytes()) != sha for name, sha in signed.items())):
             raise ValueError("The existing Pages release receipt is invalid.")
 
 
-def write_release(site: Path, commit: str, edition: str) -> None:
+def write_release(site: Path, commit: str, edition: str, *, profile: str = "auto") -> None:
     if not SHA_RE.fullmatch(commit) or not _valid_edition(edition):
         raise ValueError("Invalid commit or edition for the Pages release.")
-    articles, snapshots, details, homepage = _site_resources(site)
-    _check_output_tree(site, set(RELEASE_FILES) | articles | details, snapshots)
+    site_profile, fixed_files, articles, snapshots, details, homepage = _site_resources(site, profile=profile)
+    _check_output_tree(site, set(fixed_files) | articles | details, snapshots)
     homepage = META_RE.sub(b"", homepage)
     if homepage.count(b"</head>") != 1:
         raise ValueError("The Pages homepage must have one closing head tag.")
     homepage = homepage.replace(b"</head>", _commit_meta(commit) + b"\n</head>", 1)
     digests = {}
-    for name in (*RELEASE_FILES, *sorted(articles), *sorted(details)):
+    for name in (*fixed_files, *sorted(articles), *sorted(details)):
         file = site / name
         size = len(homepage) if name == "index.html" else file.stat().st_size
         _check_resource_size(name, size)
         digests[name] = hash_bytes(homepage if name == "index.html" else file.read_bytes())
+    schema_version = (
+        CURRENT_READER_SCHEMA_VERSION if site_profile == "reader" else CURRENT_LAB_SCHEMA_VERSION
+    )
     manifest = {
-        "schema_version": 8,
+        "schema_version": schema_version,
+        "site_profile": site_profile,
         "commit": commit,
         "edition_id": edition,
         "files": digests,
@@ -524,6 +599,12 @@ def verify_release(
     if version < minimum_schema:
         raise ValueError("The public Pages manifest predates the schema required by the target commit.")
     fixed_files = FIXED_FILES_BY_VERSION[version]
+    live_profile = manifest.get("site_profile")
+    if version == CURRENT_READER_SCHEMA_VERSION:
+        if live_profile != "reader":
+            raise ValueError("The public Pages release manifest has an invalid site_profile for schema v9.")
+    elif live_profile is not None and live_profile != "lab":
+        raise ValueError("The public Pages release manifest has an invalid site_profile.")
     live_commit, live_edition = manifest.get("commit"), manifest.get("edition_id")
     if not isinstance(live_commit, str) or not SHA_RE.fullmatch(live_commit) or not _valid_edition(live_edition):
         raise ValueError("The public Pages release manifest has an invalid commit or edition.")
@@ -539,9 +620,11 @@ def verify_release(
     if (not isinstance(details, list) or any(not isinstance(path, str) or (
         path != "assets/watch-catalog.js" and not re.fullmatch(r"assets/accuracy/[a-z0-9_-]+-[0-9a-f]{16}\.json", path)
     ) for path in details) or len(set(details)) != len(details) or not set(details) <= expected.keys()
-            or version < 7 and details):
+            or (version < 7 and details)
+            or (version == CURRENT_READER_SCHEMA_VERSION and any(path != "assets/watch-catalog.js" for path in details))):
         raise ValueError("Invalid Pages detail resource inventory.")
-    articles = expected.keys() - set(fixed_files) - set(details)
+    optional_pwa = {path for path in PWA_ASSETS if path in expected} if version >= CURRENT_LAB_SCHEMA_VERSION else set()
+    articles = expected.keys() - set(fixed_files) - set(details) - optional_pwa
     if articles and (version < 6 or not all(_is_archived_article(path) for path in articles)):
         raise ValueError("The public Pages release manifest contains an unexpected resource path.")
     if any(not isinstance(digest, str) or not HASH_RE.fullmatch(digest) for digest in expected.values()):
@@ -579,7 +662,7 @@ def verify_release(
             if version >= 7 and declared != snapshots:
                 raise ValueError("Nested Pages snapshot list differs from the archive.")
 
-    release_files = (*fixed_files, *sorted(articles), *details)
+    release_files = (*fixed_files, *sorted(optional_pwa), *sorted(articles), *details)
     # Consume each body in its worker. Bound the queued requests even for years of archives.
     with ThreadPoolExecutor(max_workers=8) as downloads:
         for start in range(0, len(release_files), 16):
@@ -604,6 +687,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--site", type=Path, required=True)
     parser.add_argument("--commit", required=True)
+    parser.add_argument("--profile", choices=("auto", "reader", "lab"), default="auto")
     args = parser.parse_args()
     try:
         head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, timeout=10).strip()
@@ -613,7 +697,7 @@ def main() -> int:
         edition = edition_from_snapshots([(ROOT / path).read_bytes() for path in EDITION_PATHS])
         _check_parent_edition(ROOT, head, edition)
         _check_push_edition(ROOT, os.environ.get("GIR_PAGES_PUSH_BEFORE", "").strip(), edition)
-        write_release(args.site, head, edition)
+        write_release(args.site, head, edition, profile=args.profile)
         digest = hash_bytes((args.site / MANIFEST_PATH).read_bytes())
         print(f"{ACTIONS_MANIFEST_RECEIPT} {head} {digest}")
     except (OSError, ValueError, subprocess.SubprocessError) as exc:

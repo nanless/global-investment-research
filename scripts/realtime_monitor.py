@@ -19,6 +19,7 @@ import email.utils
 import fcntl
 import hashlib
 import html
+import ipaddress
 import json
 import math
 import os
@@ -35,14 +36,16 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from datetime import date, datetime, time as wall_time, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable
-from urllib.parse import urljoin, urlsplit
+from typing import Any, Callable, Sequence
+from urllib.parse import urlencode, urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from .gir_core import http_transport
     from .gir_core.events import schedule_visible, scheduled_events, source_document_url
     from .gir_core.http_transport import (
         DEFAULT_SEC_UA,
+        HostRateLimiter,
         build_headers as _transport_build_headers,
         build_ssl_context,
         call_opener,
@@ -51,11 +54,18 @@ if __package__:
         should_curl_fallback,
     )
     from .gir_core.observations import prior_session_close
+    from .providers.l1_official_pack import (
+        classify_margin_turnover_regime,
+        parse_prediction_market_odds,
+    )
+    from .providers.l1_registry import is_sunset_endpoint
     from .state_transaction import state_read_lock
 else:
+    from gir_core import http_transport
     from gir_core.events import schedule_visible, scheduled_events, source_document_url
     from gir_core.http_transport import (
         DEFAULT_SEC_UA,
+        HostRateLimiter,
         build_headers as _transport_build_headers,
         build_ssl_context,
         call_opener,
@@ -64,6 +74,11 @@ else:
         should_curl_fallback,
     )
     from gir_core.observations import prior_session_close
+    from providers.l1_official_pack import (
+        classify_margin_turnover_regime,
+        parse_prediction_market_odds,
+    )
+    from providers.l1_registry import is_sunset_endpoint
     from state_transaction import state_read_lock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -92,28 +107,45 @@ _GOLD_ASSETS_PAT = (
 )
 _GOLD_BUY_VERBS_CN = (
     r"(?:(?:立即|马上|抓紧|逢低|逢回调|分批|逐步|果断)\s*)?"
-    r"(?:抄底|加仓|补仓|补齐|补足|新建|建仓|定投|买入|买进|增配|加配|低吸|布局|上车|入手|吸纳|配置|做多|抢筹|买金)"
+    r"(?:抄底买|逢低买|立即买|买入|买进|购入|增持|抄底|加仓|补仓|补齐|补足|新建|建仓|定投|增配|加配|低吸|布局|上车|入手|吸纳|配置|做多|抢筹|买金(?!条|矿|饰|仓)|买(?![盘方家卖断单]|预期))"
+)
+_GOLD_BUY_VERBS_EN = (
+    r"(?<![A-Za-z0-9])(?:"
+    r"buy(?:ing)?|purchase|purchasing|add(?:ing)?|accumulate|accumulating|"
+    r"allocate|allocating|enter(?:ing)?|dca|"
+    r"(?<!as\s)(?<!how\s)(?<!so\s)(?<!too\s)(?<!for\s)(?:go(?:ing)?\s+)?long(?!\s*[-]?\s*(?:term|run|time|ago|before|after|enough|way|as)\b)"
+    r")(?![A-Za-z0-9])"
 )
 _GOLD_ACTIVE_BUY_RE = re.compile(
-    rf"{_GOLD_BUY_VERBS_CN}[^\n。；;！？!，,]{{0,14}}{_GOLD_ASSETS_PAT}"
-    rf"|{_GOLD_ASSETS_PAT}[^\n。；;！？!，,]{{0,12}}(?:立即买|逢低买|抄底买|果断加仓|立刻补仓|开启定投|分批建仓|分批布局|低吸|布局良机|上车|买进|买入|加仓|做多)"
-    rf"|(?<![A-Za-z0-9])(?:buy|add|accumulate|allocate|dca|go\s+long)(?![A-Za-z0-9])[^\n.;!?,]{{0,24}}(?<![A-Za-z0-9])(?:gold|xau|gc|gld|gldm|iau|iaum|gdx|gdxj|igln|bullion)(?![A-Za-z0-9])",
+    rf"{_GOLD_BUY_VERBS_CN}[^\n。；;！？!，,&]{{0,14}}{_GOLD_ASSETS_PAT}"
+    rf"|{_GOLD_ASSETS_PAT}[^\n。；;！？!，,&]{{0,12}}(?:立即买|逢低买|抄底买|果断加仓|立刻补仓|开启定投|分批建仓|分批布局|低吸|布局良机|上车|买进|买入|购入|增持|建仓|抄底|定投|加仓|做多)"
+    rf"|{_GOLD_BUY_VERBS_EN}[^\n.;!?,&]{{0,24}}(?<![A-Za-z0-9])(?:gold|xau|gc|gld|gldm|iau|iaum|gdx|gdxj|igln|bullion)(?![A-Za-z0-9])",
     re.IGNORECASE,
 )
 _GOLD_NEGATION_RE = re.compile(
     r"(?:严禁|禁止|不可|不要|勿|切勿|暂不|暂停|避免|绝不|切忌|不要急于|不得|不建议|无需|严防|切莫|"
-    r"(?<![A-Za-z0-9])(?:do\s+not|don't|never|avoid|must\s+not|should\s+not|no\s+new)(?![A-Za-z0-9]))",
+    r"(?<![A-Za-z0-9])(?:do\s+not|don['’]t|never|avoid|must\s+not|should\s+not|no\s+new)(?![A-Za-z0-9]))",
+    re.IGNORECASE,
+)
+_RHETORICAL_ACTION_NEG_RE = re.compile(
+    r"(?:"
+    r"(?<![A-Za-z0-9])(?:never|don['’]t|do\s+not)\s+(?:ever\s+)?(?:hesitate|miss(?:\s+out)?|wait|delay|fear|be\s+afraid)(?![A-Za-z0-9])"
+    r"|(?:绝不|切勿|切莫|千万别|不要|不可|勿|别)(?:再)?(?:犹豫|错过|等待|错失|迟疑)"
+    r")",
     re.IGNORECASE,
 )
 _CRYPTO_ASSETS_PAT = (
     r"(?:比特币|以太坊|虚拟货币|加密货币|数字货币|稳定币|微策略|"
     r"(?<![A-Za-z0-9])(?:BTC|ETH|USDT|USDC|SOL|Solana|DOGE|XRP|IBIT|FBTC|BITO|ETHA|MSTR|crypto|bitcoin|ethereum)(?![A-Za-z0-9]))"
 )
+_CRYPTO_BUY_VERBS_CN = (
+    r"(?:(?:立即|马上|抓紧|逢低|逢回调|分批|逐步|果断)\s*)?"
+    r"(?:抄底买|逢低买|立即买|买入|买进|购入|增持|加仓|补仓|抄底|配置|增配|加配|低吸|布局|上车|入手|吸纳|定投|做多|建仓|重仓|买(?![盘方家卖断单]|预期))"
+)
 _CRYPTO_BUY_RE = re.compile(
-    rf"(?:(?:立即|马上|抓紧|逢低|逢回调|分批|逐步|果断)\s*)?"
-    rf"(?:买入|买进|加仓|补仓|抄底|配置|增配|低吸|布局|上车|入手|吸纳|定投|做多|建仓|重仓)[^\n。；;！？!，,]{{0,14}}{_CRYPTO_ASSETS_PAT}"
-    rf"|{_CRYPTO_ASSETS_PAT}[^\n。；;！？!，,]{{0,12}}(?:买入|买进|加仓|抄底|配置|增配|低吸|布局|上车|定投|做多|建仓)"
-    rf"|(?<![A-Za-z0-9])(?:buy|accumulate|allocate|dca|go\s+long)(?![A-Za-z0-9])[^\n.;!?,]{{0,24}}(?<![A-Za-z0-9])(?:btc|eth|bitcoin|ethereum|crypto|sol|usdt|usdc|ibit|fbtc|mstr)(?![A-Za-z0-9])",
+    rf"{_CRYPTO_BUY_VERBS_CN}[^\n。；;！？!，,&]{{0,14}}{_CRYPTO_ASSETS_PAT}"
+    rf"|{_CRYPTO_ASSETS_PAT}[^\n。；;！？!，,&]{{0,12}}(?:立即买|逢低买|抄底买|买入|买进|购入|增持|加仓|抄底|配置|增配|低吸|布局|上车|定投|做多|建仓)"
+    rf"|{_GOLD_BUY_VERBS_EN}[^\n.;!?,&]{{0,24}}(?<![A-Za-z0-9])(?:btc|eth|bitcoin|ethereum|crypto|sol|usdt|usdc|ibit|fbtc|mstr)(?![A-Za-z0-9])",
     re.IGNORECASE,
 )
 _CLAUSE_SPLIT_RE = re.compile(r"[。！？；，,、|;!?\n]|(?<!\d)\.(?!\d)")
@@ -2441,9 +2473,117 @@ class MonitorStateStore:
                 escalation_tag TEXT NOT NULL DEFAULT '',
                 memo_md TEXT NOT NULL DEFAULT ''
             );
+            CREATE TABLE IF NOT EXISTS l2_kv_state (
+                state_key TEXT PRIMARY KEY,
+                updated_ts REAL NOT NULL,
+                payload_json TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS l2_signal_audit (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                created_ts REAL NOT NULL,
+                created_cst TEXT NOT NULL,
+                signal_id TEXT NOT NULL,
+                source TEXT NOT NULL,
+                data_tier TEXT NOT NULL,
+                title TEXT NOT NULL,
+                payload_json TEXT NOT NULL
+            );
             """
         )
         self._conn.commit()
+
+    def get_l2_state(self, state_key: str) -> Any | None:
+        row = self._conn.execute(
+            "SELECT payload_json FROM l2_kv_state WHERE state_key = ?",
+            (str(state_key),),
+        ).fetchone()
+        if row is None:
+            return None
+        try:
+            return json.loads(row["payload_json"])
+        except Exception:
+            return None
+
+    def set_l2_state(self, state_key: str, payload: Any, now_ts: float) -> None:
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO l2_kv_state(state_key, updated_ts, payload_json)
+                VALUES (?, ?, ?)
+                ON CONFLICT(state_key) DO UPDATE SET
+                    updated_ts = excluded.updated_ts,
+                    payload_json = excluded.payload_json
+                """,
+                (str(state_key), float(now_ts), json.dumps(payload, ensure_ascii=False)),
+            )
+
+    def record_l2_signals(
+        self,
+        signals: list[dict[str, Any]],
+        now_cst: datetime,
+        *,
+        dedupe_ttl_sec: int = 7200,
+        retention_sec: int = 14 * 86400,
+    ) -> list[dict[str, Any]]:
+        """Persist unseen L2 advisory signals in SQLite (isolated under .git/) with cooldown dedupe."""
+        now_dt = now_cst.astimezone(CST) if now_cst.tzinfo else now_cst.replace(tzinfo=CST)
+        now_ts = now_dt.timestamp()
+        dedupe_cutoff = now_ts - max(0, int(dedupe_ttl_sec))
+        prune_cutoff = now_ts - max(3600, int(retention_sec))
+        recorded: list[dict[str, Any]] = []
+        seen_in_batch: set[str] = set()
+        with self._conn:
+            self._conn.execute("DELETE FROM l2_signal_audit WHERE created_ts < ?", (prune_cutoff,))
+            for sig in signals:
+                sid = str(sig.get("signal_id") or "")
+                if not sid or sid in seen_in_batch:
+                    continue
+                seen_in_batch.add(sid)
+                exists = self._conn.execute(
+                    "SELECT 1 FROM l2_signal_audit WHERE signal_id = ? AND created_ts >= ? LIMIT 1",
+                    (sid, dedupe_cutoff),
+                ).fetchone()
+                if exists is not None:
+                    continue
+                self._conn.execute(
+                    """
+                    INSERT INTO l2_signal_audit(created_ts, created_cst, signal_id, source, data_tier, title, payload_json)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        now_ts,
+                        now_dt.isoformat(timespec="seconds"),
+                        sid,
+                        str(sig.get("source") or "l2_advisory"),
+                        str(sig.get("data_tier") or L2_DATA_TIER),
+                        str(sig.get("title") or "")[:240],
+                        json.dumps(sig, ensure_ascii=False),
+                    ),
+                )
+                recorded.append(sig)
+        return recorded
+
+    def export_recent_l2_signals(self, hours: int = 24, *, now_ts: float | None = None) -> list[dict[str, Any]]:
+        cutoff = (now_ts if now_ts is not None else time.time()) - hours * 3600
+        rows = self._conn.execute(
+            """
+            SELECT created_cst, signal_id, source, data_tier, title, payload_json
+            FROM l2_signal_audit
+            WHERE created_ts >= ?
+            ORDER BY created_ts DESC, id ASC
+            LIMIT 100
+            """,
+            (cutoff,),
+        )
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            rec = dict(row)
+            try:
+                rec["payload"] = json.loads(rec.pop("payload_json"))
+            except Exception:
+                rec["payload"] = {}
+            out.append(rec)
+        return out
 
     def quote_history(self, now_ts):
         earliest = now_ts - NEWS_MAX_AGE_SEC - REACTION_WINDOW_SECONDS
@@ -2839,8 +2979,9 @@ def _sanitize_unnegated_matches(
     """Replace only matches whose immediately preceding clause (within sentence/comma boundary) is NOT negated."""
     def _repl(m: re.Match[str]) -> str:
         prefix = text[: m.start()]
-        clause = _CLAUSE_SPLIT_RE.split(prefix)[-1][-24:]
-        if _GOLD_NEGATION_RE.search(clause):
+        clause = _CLAUSE_SPLIT_RE.split(prefix)[-1]
+        effective_clause = _RHETORICAL_ACTION_NEG_RE.sub(" ", clause)[-24:]
+        if _GOLD_NEGATION_RE.search(effective_clause):
             return m.group(0)
         return replacement
 
@@ -2867,6 +3008,1229 @@ def enforce_safety_gates(text: str, ssot: dict[str, Any], *, append_footer: bool
         out, _CRYPTO_BUY_RE, "严禁境内配仓虚拟货币（遵照央行银发〔2026〕42号，0%配仓）"
     )
     return out
+
+
+# ---------------------------------------------------------------------------
+# Part 2B: Compliant Zero-Cost L2 Social / Practitioner & Micro-Flow Monitors
+# (Strictly non-authoritative advisory tier; zero Reddit/paid-X/paywall scraping;
+#  all live HTTP via gir_core.http_transport; all state isolated in SQLite.)
+# ---------------------------------------------------------------------------
+
+L2_DATA_TIER = "L2_advisory_non_authoritative"
+
+BLUESKY_PUBLIC_AUTHOR_FEED_URL = (
+    "https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed"
+)
+POLYMARKET_GAMMA_PUBLIC_URL = (
+    "https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=50"
+)
+KALSHI_PUBLIC_V2_URL = (
+    "https://api.elections.kalshi.com/trade-api/v2/markets?status=open&limit=50"
+)
+
+DEFAULT_L2_BLUESKY_HANDLES: tuple[str, ...] = (
+    "nicktimiraos.bsky.social",
+    "claudiasahm.bsky.social",
+    "paulkrugman.bsky.social",
+    "jasonfurman.bsky.social",
+    "bradsetser.bsky.social",
+)
+
+DEFAULT_L2_SUBSTACK_FEEDS: tuple[tuple[str, str], ...] = (
+    ("stay_at_home_macro", "https://stayathomemacro.substack.com/feed"),
+    ("apricitas", "https://www.apricitas.io/feed"),
+    ("semianalysis", "https://www.semianalysis.com/feed"),
+    ("kyla_scanlon", "https://kyla.substack.com/feed"),
+)
+
+L2_MACRO_AI_KEYWORDS: tuple[str, ...] = (
+    # Fed / Central Banks / Rates / Macro
+    "fed", "fomc", "powell", "rate cut", "rate cuts", "rate hike", "rate hikes",
+    "interest rate", "treasury", "treasuries", "yield", "yields", "us10y", "10y", "2y",
+    "real yield", "tips yield", "tips breakeven", "treasury tips", "inflation", "cpi", "pce", "payroll", "payrolls", "nonfarm",
+    "recession", "gdp", "qt", "qe", "rrp", "tga", "qra", "dot plot", "boj", "ecb",
+    "pboc", "boe", "carry trade", "usdjpy", "credit spread", "hy spread", "vix",
+    "tariff", "tariffs", "liquidity", "balance sheet", "term premium", "neutral rate",
+    # AI Supply Chain / Semis / Capex
+    "ai capex", "hyperscaler", "hyperscalers", "tsmc", "cowos", "hbm", "blackwell",
+    "rubin", "nvidia", "nvda", "semiconductor", "semiconductors", "foundry", "wafer",
+    "gpu", "asml", "datacenter", "data center", "ai supply chain", "export control",
+    "export controls", "chip ban", "optical transceiver",
+    # CJK Macro / Rates / AI Supply Chain
+    "美联储", "降息", "加息", "美债", "国债收益率", "实际利率", "通胀", "非农",
+    "关税", "流动性", "缩表", "算力", "台积电", "英伟达", "光模块", "半导体", "套息交易",
+)
+
+L2_PREDICTION_MACRO_KEYWORDS: tuple[str, ...] = (
+    "fed", "fomc", "powell", "rate cut", "rate hike", "interest rate", "bps",
+    "cpi", "pce", "inflation", "recession", "gdp", "unemployment", "payroll", "payrolls",
+    "treasury", "yield", "tariff", "tariffs", "shutdown", "debt ceiling", "qra",
+    "ecb", "boj", "pboc", "boe", "china", "oil", "opec", "gold", "hormuz", "ceasefire",
+    "美联储", "降息", "加息", "通胀", "衰退", "关税", "原油", "黄金",
+)
+
+_L2_FORBIDDEN_HOSTS: tuple[str, ...] = (
+    "reddit.com",
+    "redd.it",
+    "x.com",
+    "twitter.com",
+    "twimg.com",
+)
+
+_L2_FORBIDDEN_HOST_SUFFIXES: tuple[str, ...] = (
+    ".localhost",
+    ".local",
+    ".internal",
+    ".home.arpa",
+    ".lan",
+)
+
+_L2_HANDLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{1,252}$")
+_L2_DID_RE = re.compile(r"^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$")
+_L2_BSKY_RKEY_RE = re.compile(r"^[A-Za-z0-9._~-]+$")
+_L2_ENCODED_TRAVERSAL_RE = re.compile(r"%(?:2[ef]|5c|00|23|3f)", re.IGNORECASE)
+_XML_UNSAFE_DTD_BYTES_RE = re.compile(rb"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
+_XML_UNSAFE_DTD_STR_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
+
+_L2_RATE_LIMITER = HostRateLimiter(
+    default_interval_s=0.30,
+    host_intervals={
+        "public.api.bsky.app": 0.35,
+        "gamma-api.polymarket.com": 0.35,
+        "api.elections.kalshi.com": 0.35,
+        "substack.com": 0.40,
+    },
+)
+
+
+class _L2NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse automatic redirects inside urllib so SSRF/banned targets are never contacted."""
+
+    def http_error_302(self, req, fp, code, msg, headers):
+        raise urllib.error.HTTPError(req.full_url, code, msg, headers, fp)
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+
+def _l2_no_redirect_opener(
+    request: urllib.request.Request,
+    *,
+    timeout: float | int = 8.0,
+    context: ssl.SSLContext | None = None,
+) -> Any:
+    ctx = context if context is not None else build_ssl_context()
+    director = urllib.request.build_opener(
+        urllib.request.HTTPSHandler(context=ctx),
+        _L2NoRedirectHandler(),
+    )
+    return director.open(request, timeout=timeout)
+
+
+def _extract_redirect_location(headers: Any) -> str:
+    if headers is None:
+        return ""
+    if hasattr(headers, "get"):
+        loc = headers.get("Location") or headers.get("location")
+        if loc:
+            return str(loc).strip()
+    if hasattr(headers, "items"):
+        for k, v in headers.items():
+            if str(k).lower() == "location" and v:
+                return str(v).strip()
+    return ""
+
+
+def _validate_l2_public_url(url: str) -> str:
+    """Validate that an L2 URL is public HTTPS on port 443 and free of SSRF/Reddit/X/L4-sunset targets."""
+    cleaned = str(url or "").strip()
+    if not cleaned or any(ch.isspace() or ord(ch) < 32 for ch in cleaned):
+        raise ValueError(f"Invalid L2 feed URL: {url!r}")
+    try:
+        parsed = urlsplit(cleaned)
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError(f"Malformed L2 URL {cleaned!r}: {exc}") from exc
+
+    if (
+        parsed.scheme.lower() != "https"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+    ):
+        raise ValueError(f"L2 monitors require credential-free HTTPS URLs: {cleaned!r}")
+    if port not in (None, 443):
+        raise ValueError(f"L2 monitors only permit default HTTPS port 443, got port {port}: {cleaned!r}")
+
+    host = parsed.hostname.lower().rstrip(".")
+    if not host or "%" in host:
+        raise ValueError(f"Invalid L2 hostname: {cleaned!r}")
+
+    ip_candidate = host[1:-1] if host.startswith("[") and host.endswith("]") else host
+    try:
+        ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address | None = ipaddress.ip_address(ip_candidate)
+    except ValueError:
+        ip_obj = None
+
+    if ip_obj is not None:
+        if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+            ip_obj = ip_obj.ipv4_mapped
+        if (
+            not ip_obj.is_global
+            or ip_obj.is_private
+            or ip_obj.is_loopback
+            or ip_obj.is_link_local
+            or ip_obj.is_multicast
+            or ip_obj.is_reserved
+            or ip_obj.is_unspecified
+        ):
+            raise ValueError(f"Disallowed non-global L2 IP host {host!r}")
+    else:
+        if (
+            "." not in host
+            or host == "localhost"
+            or any(host.endswith(suffix) for suffix in _L2_FORBIDDEN_HOST_SUFFIXES)
+            or any(not label for label in host.split("."))
+        ):
+            raise ValueError(f"Disallowed internal or single-label L2 host {host!r}")
+        tld = host.rsplit(".", 1)[-1]
+        if tld.isdigit() or tld.startswith("0x"):
+            raise ValueError(f"Disallowed numeric/obfuscated L2 host {host!r}")
+
+    for banned in _L2_FORBIDDEN_HOSTS:
+        if host == banned or host.endswith(f".{banned}"):
+            raise ValueError(
+                f"Disallowed L2 host {host!r} (Reddit .rss/.json & paid X/Twitter API are prohibited)"
+            )
+    sunset = is_sunset_endpoint(cleaned)
+    if sunset is not None:
+        raise ValueError(
+            f"Refusing decommissioned L4 sunset endpoint ({sunset['id']}): {cleaned!r}"
+        )
+    return cleaned
+
+
+def _match_l2_keywords(text: str, keywords: Sequence[str] | None = None) -> list[str]:
+    low = str(text or "").lower()
+    if not low.strip():
+        return []
+    vocab = keywords if keywords is not None else L2_MACRO_AI_KEYWORDS
+    matched: list[str] = []
+    for kw in vocab:
+        k = str(kw or "").strip()
+        if k and _kw_in_text(k, low):
+            matched.append(k)
+    return sorted(dict.fromkeys(matched))
+
+
+def _finalize_l2_signal(
+    signal: dict[str, Any],
+    *,
+    ssot: dict[str, Any] | None = None,
+    gold_locked: bool | None = None,
+) -> dict[str, Any]:
+    """Attach mandatory L2 compliance tags & enforce Gold Red-Light Lock + PBOC Doc 42 firewall."""
+    if gold_locked is not None:
+        eff_gold_locked = bool(gold_locked)
+    elif ssot is not None:
+        eff_gold_locked = bool(ssot.get("gold_locked", True))
+    else:
+        eff_gold_locked = True  # Fail-closed when SSOT is omitted
+
+    eff_ssot = dict(ssot or {})
+    eff_ssot["gold_locked"] = eff_gold_locked
+
+    out = dict(signal)
+    for field_name in (
+        "title",
+        "summary",
+        "advisory_note",
+        "question",
+        "body",
+        "author_display_name",
+        "author",
+    ):
+        if isinstance(out.get(field_name), str) and out[field_name]:
+            out[field_name] = enforce_safety_gates(
+                out[field_name], eff_ssot, append_footer=False
+            )
+
+    out["data_tier"] = L2_DATA_TIER
+    out["is_price_authoritative"] = False
+    out["gold_mutex_respected"] = True
+    out["gold_locked"] = eff_gold_locked
+    return out
+
+
+def _is_valid_bluesky_actor(actor: str) -> bool:
+    candidate = str(actor or "").strip()
+    if not candidate or ".." in candidate or _L2_ENCODED_TRAVERSAL_RE.search(candidate):
+        return False
+    return bool(_L2_HANDLE_RE.fullmatch(candidate) or _L2_DID_RE.fullmatch(candidate))
+
+
+def _bluesky_web_url(uri: str, author_handle: str, *, fallback_handle: str = "") -> str:
+    raw = str(uri or "").strip()
+    m = re.match(r"^at://([^/]+)/app\.bsky\.feed\.post/([^/?#]+)$", raw)
+    if not m:
+        return ""
+    rkey = m.group(2).strip()
+    if not rkey or rkey in (".", "..") or not _L2_BSKY_RKEY_RE.fullmatch(rkey):
+        return ""
+    for candidate in (
+        str(author_handle or "").strip().lstrip("@"),
+        str(fallback_handle or "").strip().lstrip("@"),
+        m.group(1).strip(),
+    ):
+        if candidate and _is_valid_bluesky_actor(candidate):
+            return f"https://bsky.app/profile/{candidate}/post/{rkey}"
+    return ""
+
+
+def parse_bluesky_author_feed(
+    payload: Any,
+    handle: str,
+    *,
+    keywords: Sequence[str] | None = None,
+    ssot: dict[str, Any] | None = None,
+    gold_locked: bool | None = None,
+    max_items: int | None = 10,
+) -> list[dict[str, Any]]:
+    """Parse public Bluesky ATProto `app.bsky.feed.getAuthorFeed` JSON into L2 advisory signals.
+
+    Gracefully returns `[]` on empty or malformed payloads. Filters for curated macro/Fed/rates/
+    AI-supply-chain keywords and enforces L2 compliance tags + Gold Red-Light Lock on every signal.
+    """
+    if payload is None:
+        return []
+    if isinstance(payload, (bytes, bytearray)):
+        if not payload.strip():
+            return []
+        try:
+            payload = json.loads(payload.decode("utf-8", errors="replace"))
+        except (ValueError, TypeError):
+            return []
+    elif isinstance(payload, str):
+        if not payload.strip():
+            return []
+        try:
+            payload = json.loads(payload)
+        except (ValueError, TypeError):
+            return []
+
+    if not isinstance(payload, dict):
+        return []
+    feed = payload.get("feed")
+    if not isinstance(feed, list) or not feed:
+        return []
+
+    clean_handle = str(handle or "").strip().lstrip("@")
+    out: list[dict[str, Any]] = []
+    seen_keys: set[str] = set()
+    entries = feed if max_items is None else feed[: max(0, int(max_items))]
+
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        post = entry.get("post") if isinstance(entry.get("post"), dict) else (
+            entry if isinstance(entry.get("record"), dict) else None
+        )
+        if not isinstance(post, dict):
+            continue
+        record = post.get("record")
+        if not isinstance(record, dict):
+            continue
+        text = re.sub(r"\s+", " ", str(record.get("text") or "")).strip()
+        if not text:
+            continue
+
+        matched_kws = _match_l2_keywords(text, keywords)
+        if not matched_kws:
+            continue
+
+        uri = str(post.get("uri") or "").strip()
+        dedupe_token = uri or hashlib.sha256(f"{clean_handle}:{text}".encode("utf-8")).hexdigest()
+        if dedupe_token in seen_keys:
+            continue
+        seen_keys.add(dedupe_token)
+
+        author = post.get("author") if isinstance(post.get("author"), dict) else {}
+        raw_author_handle = str(author.get("handle") or "").strip().lstrip("@")
+        safe_clean_handle = clean_handle if _is_valid_bluesky_actor(clean_handle) else ""
+        author_handle = raw_author_handle if _is_valid_bluesky_actor(raw_author_handle) else safe_clean_handle
+        display_name = str(author.get("displayName") or "").strip()
+        created_at = str(record.get("createdAt") or post.get("indexedAt") or "").strip()
+        pub_ts = _parse_pubdate_ts(created_at) if created_at else None
+        pub_cst = (
+            datetime.fromtimestamp(pub_ts, tz=CST).isoformat(timespec="seconds")
+            if pub_ts is not None
+            else None
+        )
+        web_url = _bluesky_web_url(uri, raw_author_handle, fallback_handle=safe_clean_handle)
+        effective_handle = author_handle or "unknown"
+        sig_id = hashlib.sha256(f"bsky:{effective_handle}:{dedupe_token}".encode("utf-8")).hexdigest()[:16]
+        headline = text[:120] + ("…" if len(text) > 120 else "")
+
+        raw_sig: dict[str, Any] = {
+            "signal_id": sig_id,
+            "source": "bluesky_atproto",
+            "channel": "bluesky",
+            "handle": effective_handle,
+            "author_display_name": display_name,
+            "uri": uri,
+            "url": web_url,
+            "title": f"[Bluesky/@{effective_handle}] {headline}",
+            "summary": text[:500],
+            "published_at": created_at,
+            "published_ts": pub_ts,
+            "published_cst": pub_cst,
+            "matched_keywords": matched_kws,
+            "engagement": {
+                "likes": int(post.get("likeCount") or 0) if isinstance(post.get("likeCount"), int) else 0,
+                "reposts": int(post.get("repostCount") or 0) if isinstance(post.get("repostCount"), int) else 0,
+                "replies": int(post.get("replyCount") or 0) if isinstance(post.get("replyCount"), int) else 0,
+            },
+            "severity": "ADVISORY",
+            "advisory_note": "L2 公共从业者快讯参考，非权威定价依据，须核对央行/交易所一级公告。",
+        }
+        out.append(_finalize_l2_signal(raw_sig, ssot=ssot, gold_locked=gold_locked))
+
+    return out
+
+
+def fetch_bluesky_l2_signals(
+    handles: Sequence[str] | None = None,
+    *,
+    limit: int = 10,
+    timeout: float = 8.0,
+    retries: int = 1,
+    keywords: Sequence[str] | None = None,
+    ssot: dict[str, Any] | None = None,
+    gold_locked: bool | None = None,
+    rate_limiter: HostRateLimiter | None = None,
+    opener: Callable[..., Any] | None = None,
+    reader: Callable[..., bytes] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """Fetch public Bluesky ATProto author feeds exclusively via `gir_core.http_transport.fetch_json`."""
+    target_handles = list(handles) if handles is not None else list(DEFAULT_L2_BLUESKY_HANDLES)
+    eff_limit = max(1, min(50, int(limit)))
+    limiter = rate_limiter if rate_limiter is not None else _L2_RATE_LIMITER
+    signals: list[dict[str, Any]] = []
+    errors: dict[str, str] = {}
+
+    for raw_handle in target_handles:
+        clean_handle = str(raw_handle or "").strip().lstrip("@")
+        if not clean_handle or not _L2_HANDLE_RE.fullmatch(clean_handle):
+            errors[str(raw_handle)] = f"ValueError: invalid Bluesky handle {raw_handle!r}"
+            continue
+        url = f"{BLUESKY_PUBLIC_AUTHOR_FEED_URL}?{urlencode({'actor': clean_handle, 'limit': str(eff_limit)})}"
+        eff_opener = opener if opener is not None else (_l2_no_redirect_opener if reader is None else None)
+        try:
+            _validate_l2_public_url(url)
+            payload, receipt = http_transport.fetch_json(
+                url,
+                headers={"Accept": "application/json"},
+                timeout=timeout,
+                max_bytes=1_000_000,
+                retries=retries,
+                follow_redirects=False,
+                rate_limiter=limiter,
+                opener=eff_opener,
+                reader=reader,
+            )
+            parsed = parse_bluesky_author_feed(
+                payload,
+                clean_handle,
+                keywords=keywords,
+                ssot=ssot,
+                gold_locked=gold_locked,
+                max_items=eff_limit,
+            )
+            for sig in parsed:
+                sig["receipt_sha256"] = receipt.source_sha256
+                signals.append(sig)
+        except Exception as exc:  # noqa: BLE001
+            errors[clean_handle] = http_transport.redact_secrets(f"{type(exc).__name__}: {exc}")[:160]
+
+    signals.sort(key=lambda s: float(s.get("published_ts") or 0.0), reverse=True)
+    return signals, errors
+
+
+def parse_substack_rss(
+    xml_bytes: bytes | str,
+    publication: str,
+    *,
+    keywords: Sequence[str] | None = None,
+    filter_keywords: bool = True,
+    ssot: dict[str, Any] | None = None,
+    gold_locked: bool | None = None,
+    max_items: int | None = 15,
+) -> list[dict[str, Any]]:
+    """Parse public Substack RSS `<item>` titles, links & pubDates (zero paywalled body scraping!).
+
+    Explicitly ignores `<content:encoded>` and never fetches article HTML bodies.
+    """
+    if xml_bytes is None:
+        return []
+    raw = xml_bytes.encode("utf-8") if isinstance(xml_bytes, str) else bytes(xml_bytes)
+    if not raw.strip():
+        return []
+    if _XML_UNSAFE_DTD_BYTES_RE.search(raw):
+        return []
+    if b"\x00" in raw:
+        decoded_probe = ""
+        for enc in ("utf-32", "utf-16", "utf-16-be", "utf-16-le"):
+            try:
+                decoded_probe = raw.decode(enc)
+                break
+            except UnicodeError:
+                continue
+        if not decoded_probe or _XML_UNSAFE_DTD_STR_RE.search(decoded_probe):
+            return []
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError:
+        return []
+
+    atom_ns = "{http://www.w3.org/2005/Atom}"
+    dc_date = "{http://purl.org/dc/elements/1.1/}date"
+    dc_creator = "{http://purl.org/dc/elements/1.1/}creator"
+
+    if root.tag == "rss" and root.find("channel") is not None:
+        entries = root.findall("channel/item")
+        is_atom = False
+    elif root.tag == f"{atom_ns}feed":
+        entries = root.findall(f"{atom_ns}entry")
+        is_atom = True
+    else:
+        return []
+
+    pub_label = str(publication or "").strip() or "substack"
+    sliced = entries if max_items is None else entries[: max(0, int(max_items))]
+    out: list[dict[str, Any]] = []
+    seen_keys: set[str] = set()
+
+    for entry in sliced:
+        if is_atom:
+            title = _strip_html(entry.findtext(f"{atom_ns}title") or "")[:240]
+            link = next(
+                (
+                    str(el.get("href") or "").strip()
+                    for el in entry.findall(f"{atom_ns}link")
+                    if el.get("rel", "alternate") == "alternate"
+                ),
+                "",
+            )
+            pub_raw = (
+                (entry.findtext(f"{atom_ns}published") or "").strip()
+                or (entry.findtext(f"{atom_ns}updated") or "").strip()
+            )
+            guid = (entry.findtext(f"{atom_ns}id") or "").strip()
+            author = _strip_html(entry.findtext(f"{atom_ns}author/{atom_ns}name") or "")
+            # Public subtitle/summary only; NEVER read <content> / paywalled body
+            teaser = _strip_html(entry.findtext(f"{atom_ns}summary") or "")[:240]
+        else:
+            title = _strip_html(entry.findtext("title") or "")[:240]
+            link = (entry.findtext("link") or "").strip()
+            pub_raw = (
+                (entry.findtext("pubDate") or "").strip()
+                or (entry.findtext(dc_date) or "").strip()
+            )
+            guid = (entry.findtext("guid") or "").strip()
+            author = _strip_html(entry.findtext(dc_creator) or entry.findtext("author") or "")
+            # Public RSS <description> teaser only; strictly ignore <content:encoded>
+            teaser = _strip_html(entry.findtext("description") or "")[:240]
+
+        if not title:
+            continue
+
+        if link:
+            try:
+                link = _validate_l2_public_url(link)
+            except ValueError:
+                link = ""
+
+        matched_kws = _match_l2_keywords(f"{title} {teaser}", keywords)
+        if filter_keywords and not matched_kws:
+            continue
+
+        dedupe_key = guid or link or title
+        if dedupe_key in seen_keys:
+            continue
+        seen_keys.add(dedupe_key)
+
+        pub_ts = _parse_pubdate_ts(pub_raw) if pub_raw else None
+        pub_cst = (
+            datetime.fromtimestamp(pub_ts, tz=CST).isoformat(timespec="seconds")
+            if pub_ts is not None
+            else None
+        )
+        sig_id = hashlib.sha256(f"substack:{pub_label}:{dedupe_key}".encode("utf-8")).hexdigest()[:16]
+
+        raw_sig: dict[str, Any] = {
+            "signal_id": sig_id,
+            "source": "substack_rss",
+            "channel": "substack",
+            "publication": pub_label,
+            "title": title,
+            "summary": teaser or title,
+            "url": link,
+            "guid": guid,
+            "author": author,
+            "published_at": pub_raw,
+            "published_ts": pub_ts,
+            "published_cst": pub_cst,
+            "matched_keywords": matched_kws,
+            "body_scraped": False,
+            "severity": "ADVISORY",
+            "advisory_note": "L2 公开 RSS 标题与元数据索引（零付费正文抓取），非权威定价依据。",
+        }
+        out.append(_finalize_l2_signal(raw_sig, ssot=ssot, gold_locked=gold_locked))
+
+    return out
+
+
+def _fetch_l2_substack_bytes_safe(
+    url: str,
+    *,
+    headers: dict[str, str],
+    timeout: float,
+    max_bytes: int,
+    retries: int,
+    rate_limiter: HostRateLimiter,
+    opener: Callable[..., Any] | None = None,
+    reader: Callable[..., bytes] | None = None,
+    max_redirects: int = 3,
+) -> bytes:
+    """Fetch Substack RSS bytes with strict hop-by-hop `_validate_l2_public_url` redirect validation."""
+    current_url = _validate_l2_public_url(url)
+    eff_opener = opener if opener is not None else (_l2_no_redirect_opener if reader is None else None)
+    for hop in range(max_redirects + 1):
+        try:
+            return http_transport.fetch_bytes(
+                current_url,
+                headers=headers,
+                timeout=timeout,
+                max_bytes=max_bytes,
+                retries=retries,
+                follow_redirects=False,
+                rate_limiter=rate_limiter,
+                opener=eff_opener,
+                reader=reader,
+            )
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (301, 302, 303, 307, 308):
+                raise
+            location = _extract_redirect_location(exc.headers)
+            with contextlib.suppress(Exception):
+                exc.close()
+            if not location or hop >= max_redirects:
+                raise ValueError(
+                    f"Refusing L2 redirect ({exc.code}) from {http_transport.redact_secrets(current_url)}"
+                ) from exc
+            next_url = urljoin(current_url, location)
+            current_url = _validate_l2_public_url(next_url)
+    raise ValueError(f"Exceeded max L2 redirects ({max_redirects}) for {http_transport.redact_secrets(url)}")
+
+
+def fetch_substack_l2_signals(
+    feeds: dict[str, str] | Sequence[tuple[str, str]] | Sequence[str] | None = None,
+    *,
+    timeout: float = 8.0,
+    retries: int = 1,
+    keywords: Sequence[str] | None = None,
+    filter_keywords: bool = True,
+    ssot: dict[str, Any] | None = None,
+    gold_locked: bool | None = None,
+    rate_limiter: HostRateLimiter | None = None,
+    opener: Callable[..., Any] | None = None,
+    reader: Callable[..., bytes] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """Fetch public Substack RSS feeds exclusively via `gir_core.http_transport.fetch_bytes`."""
+    resolved_feeds: list[tuple[str, str]] = []
+    if feeds is None:
+        resolved_feeds = list(DEFAULT_L2_SUBSTACK_FEEDS)
+    elif isinstance(feeds, dict):
+        resolved_feeds = [(str(k), str(v)) for k, v in feeds.items()]
+    else:
+        for item in feeds:
+            if isinstance(item, (tuple, list)) and len(item) >= 2:
+                resolved_feeds.append((str(item[0]), str(item[1])))
+            elif isinstance(item, str):
+                host = (urlsplit(item.strip()).hostname or "substack").split(".")[0]
+                resolved_feeds.append((host, item.strip()))
+
+    limiter = rate_limiter if rate_limiter is not None else _L2_RATE_LIMITER
+    signals: list[dict[str, Any]] = []
+    errors: dict[str, str] = {}
+
+    for pub, url in resolved_feeds:
+        try:
+            raw = _fetch_l2_substack_bytes_safe(
+                url,
+                headers={"Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8"},
+                timeout=timeout,
+                max_bytes=2_000_000,
+                retries=retries,
+                rate_limiter=limiter,
+                opener=opener,
+                reader=reader,
+            )
+            parsed = parse_substack_rss(
+                raw,
+                pub,
+                keywords=keywords,
+                filter_keywords=filter_keywords,
+                ssot=ssot,
+                gold_locked=gold_locked,
+            )
+            signals.extend(parsed)
+        except Exception as exc:  # noqa: BLE001
+            errors[pub] = http_transport.redact_secrets(f"{type(exc).__name__}: {exc}")[:160]
+
+    signals.sort(key=lambda s: float(s.get("published_ts") or 0.0), reverse=True)
+    return signals, errors
+
+
+def _is_normalized_pm_list(rows: Any) -> bool:
+    if not isinstance(rows, list):
+        return False
+    if not rows:
+        return True
+    first = rows[0]
+    return (
+        isinstance(first, dict)
+        and "venue" in first
+        and "yes_prob" in first
+        and "outcomePrices" not in first
+        and "yes_bid" not in first
+        and "yes_bid_dollars" not in first
+    )
+
+
+def _normalize_prediction_market_rows(odds_input: Any) -> list[dict[str, Any]]:
+    """Normalize Polymarket/Kalshi odds snapshots reusing `providers.l1_official_pack.parse_prediction_market_odds`."""
+    if odds_input is None:
+        return []
+    if isinstance(odds_input, (bytes, bytearray)):
+        if not odds_input.strip():
+            return []
+        try:
+            odds_input = json.loads(odds_input.decode("utf-8", errors="replace"))
+        except (ValueError, TypeError):
+            return []
+    elif isinstance(odds_input, str):
+        if not odds_input.strip():
+            return []
+        try:
+            odds_input = json.loads(odds_input)
+        except (ValueError, TypeError):
+            return []
+
+    if isinstance(odds_input, dict):
+        if "polymarket" in odds_input or "kalshi" in odds_input:
+            poly_part = odds_input.get("polymarket")
+            kalshi_part = odds_input.get("kalshi")
+            out: list[dict[str, Any]] = []
+            if poly_part is not None:
+                if _is_normalized_pm_list(poly_part):
+                    out.extend(m for m in poly_part if isinstance(m, dict))
+                else:
+                    out.extend(parse_prediction_market_odds(polymarket_json=poly_part)["polymarket"])
+            if kalshi_part is not None:
+                if _is_normalized_pm_list(kalshi_part):
+                    out.extend(m for m in kalshi_part if isinstance(m, dict))
+                else:
+                    out.extend(parse_prediction_market_odds(kalshi_json=kalshi_part)["kalshi"])
+            return out
+        if isinstance(odds_input.get("markets"), list):
+            sample = odds_input["markets"][0] if odds_input["markets"] else {}
+            if isinstance(sample, dict) and (
+                "ticker" in sample or "yes_bid" in sample or "yes_bid_dollars" in sample or "last_price" in sample
+            ):
+                return parse_prediction_market_odds(kalshi_json=odds_input)["kalshi"]
+            return parse_prediction_market_odds(polymarket_json=odds_input)["polymarket"]
+        if isinstance(odds_input.get("events"), list):
+            return parse_prediction_market_odds(polymarket_json=odds_input)["polymarket"]
+        return []
+
+    if isinstance(odds_input, list):
+        if _is_normalized_pm_list(odds_input):
+            return [m for m in odds_input if isinstance(m, dict)]
+        kalshi_raw = [
+            m for m in odds_input
+            if isinstance(m, dict) and (
+                "ticker" in m or "yes_bid" in m or "yes_bid_dollars" in m or "last_price" in m
+            )
+        ]
+        poly_raw = [m for m in odds_input if isinstance(m, dict) and m not in kalshi_raw]
+        parsed = parse_prediction_market_odds(
+            polymarket_json=poly_raw or None,
+            kalshi_json=kalshi_raw or None,
+        )
+        return [*parsed["polymarket"], *parsed["kalshi"]]
+
+    return []
+
+
+def detect_prediction_market_shifts(
+    current_odds: Any,
+    previous_odds: Any,
+    shift_threshold_pp: float = 8.0,
+    *,
+    filter_macro: bool = True,
+    ssot: dict[str, Any] | None = None,
+    gold_locked: bool | None = None,
+) -> list[dict[str, Any]]:
+    """Detect >= `shift_threshold_pp` implied probability jumps across Polymarket & Kalshi markets.
+
+    Reuses `providers.l1_official_pack.parse_prediction_market_odds` to normalize raw or parsed
+    Polymarket/Kalshi snapshots and tags every alert as `L2_advisory_non_authoritative`.
+    """
+    if isinstance(shift_threshold_pp, bool) or not isinstance(shift_threshold_pp, (int, float)):
+        raise ValueError(f"shift_threshold_pp must be numeric, got {shift_threshold_pp!r}")
+    threshold = float(shift_threshold_pp)
+    if not math.isfinite(threshold) or threshold <= 0:
+        raise ValueError(f"shift_threshold_pp must be positive finite, got {shift_threshold_pp!r}")
+
+    curr_rows = _normalize_prediction_market_rows(current_odds)
+    prev_rows = _normalize_prediction_market_rows(previous_odds)
+    if not curr_rows or not prev_rows:
+        return []
+
+    def _row_key(row: dict[str, Any]) -> tuple[str, str]:
+        venue = str(row.get("venue") or "unknown").strip().lower()
+        ident = str(row.get("id") or "").strip().lower()
+        if ident:
+            return venue, ident
+        return venue, str(row.get("question") or "").strip().lower()
+
+    prev_map: dict[tuple[str, str], dict[str, Any]] = {}
+    for row in prev_rows:
+        prob = row.get("yes_prob")
+        if isinstance(prob, bool) or not isinstance(prob, (int, float)):
+            continue
+        prob_val = float(prob)
+        if not (math.isfinite(prob_val) and 0.0 <= prob_val <= 1.0):
+            continue
+        prev_map[_row_key(row)] = row
+
+    alerts: list[dict[str, Any]] = []
+    for row in curr_rows:
+        key = _row_key(row)
+        prev = prev_map.get(key)
+        if prev is None:
+            continue
+        curr_prob_raw = row.get("yes_prob")
+        if isinstance(curr_prob_raw, bool) or not isinstance(curr_prob_raw, (int, float)):
+            continue
+        curr_prob = float(curr_prob_raw)
+        prev_prob = float(prev["yes_prob"])
+        if not (
+            math.isfinite(curr_prob)
+            and math.isfinite(prev_prob)
+            and 0.0 <= prev_prob <= 1.0
+            and 0.0 <= curr_prob <= 1.0
+        ):
+            continue
+
+        question = str(row.get("question") or prev.get("question") or "").strip()
+        if not question:
+            continue
+        matched_kws = _match_l2_keywords(question, L2_PREDICTION_MACRO_KEYWORDS)
+        if filter_macro and not matched_kws:
+            continue
+
+        prev_pct = round(prev_prob * 100.0, 2)
+        curr_pct = round(curr_prob * 100.0, 2)
+        shift_pp = round(curr_pct - prev_pct, 2)
+        abs_shift = round(abs(shift_pp), 2)
+        if abs_shift < threshold:
+            continue
+
+        venue = str(row.get("venue") or "unknown").strip().lower()
+        market_id = str(row.get("id") or "")
+        direction = "up" if shift_pp > 0 else "down"
+        sig_id = hashlib.sha256(
+            f"pm_shift:{venue}:{market_id or question}:{direction}:{int(round(curr_pct))}".encode("utf-8")
+        ).hexdigest()[:16]
+
+        raw_sig: dict[str, Any] = {
+            "signal_id": sig_id,
+            "source": "prediction_market_shift",
+            "channel": "prediction_markets",
+            "venue": venue,
+            "market_id": market_id,
+            "question": question,
+            "previous_prob_pct": prev_pct,
+            "current_prob_pct": curr_pct,
+            "shift_pp": shift_pp,
+            "abs_shift_pp": abs_shift,
+            "threshold_pp": threshold,
+            "direction": direction,
+            "matched_keywords": matched_kws,
+            "severity": "ADVISORY",
+            "title": (
+                f"[L2预测市场异动/{venue.upper()}] {question[:72]} "
+                f"隐含概率 {prev_pct:.1f}% → {curr_pct:.1f}%（{shift_pp:+.1f}pp）"
+            ),
+            "summary": (
+                f"{venue.upper()} 合约「{question}」隐含概率由 {prev_pct:.1f}% 变动至 {curr_pct:.1f}% "
+                f"（变动 {shift_pp:+.1f} 个百分点，超过 ±{threshold:g}pp 警戒阈）。"
+                "严格作为 L2 群体概率参考，不替代美联储/官方一级定价数据。"
+            ),
+            "advisory_note": "预测市场盘口波动受流动性影响，仅作 L2 辅助情绪参考，不作权威定价依据。",
+        }
+        alerts.append(_finalize_l2_signal(raw_sig, ssot=ssot, gold_locked=gold_locked))
+
+    alerts.sort(key=lambda a: float(a.get("abs_shift_pp") or 0.0), reverse=True)
+    return alerts
+
+
+def fetch_prediction_market_l2_odds(
+    *,
+    polymarket_url: str | None = POLYMARKET_GAMMA_PUBLIC_URL,
+    kalshi_url: str | None = KALSHI_PUBLIC_V2_URL,
+    timeout: float = 8.0,
+    retries: int = 1,
+    rate_limiter: HostRateLimiter | None = None,
+    opener: Callable[..., Any] | None = None,
+    reader: Callable[..., bytes] | None = None,
+) -> tuple[dict[str, Any], dict[str, str]]:
+    """Fetch public no-key Polymarket & Kalshi REST v2 markets via `gir_core.http_transport.fetch_json`."""
+    limiter = rate_limiter if rate_limiter is not None else _L2_RATE_LIMITER
+    eff_opener = opener if opener is not None else (_l2_no_redirect_opener if reader is None else None)
+    poly_raw: Any = None
+    kalshi_raw: Any = None
+    errors: dict[str, str] = {}
+
+    if polymarket_url:
+        try:
+            safe_url = _validate_l2_public_url(polymarket_url)
+            poly_raw, _ = http_transport.fetch_json(
+                safe_url,
+                headers={"Accept": "application/json"},
+                timeout=timeout,
+                max_bytes=2_000_000,
+                retries=retries,
+                follow_redirects=False,
+                rate_limiter=limiter,
+                opener=eff_opener,
+                reader=reader,
+            )
+        except Exception as exc:  # noqa: BLE001
+            errors["polymarket"] = http_transport.redact_secrets(f"{type(exc).__name__}: {exc}")[:160]
+
+    if kalshi_url:
+        try:
+            safe_url = _validate_l2_public_url(kalshi_url)
+            kalshi_raw, _ = http_transport.fetch_json(
+                safe_url,
+                headers={"Accept": "application/json"},
+                timeout=timeout,
+                max_bytes=2_000_000,
+                retries=retries,
+                follow_redirects=False,
+                rate_limiter=limiter,
+                opener=eff_opener,
+                reader=reader,
+            )
+        except Exception as exc:  # noqa: BLE001
+            errors["kalshi"] = http_transport.redact_secrets(f"{type(exc).__name__}: {exc}")[:160]
+
+    parsed = parse_prediction_market_odds(polymarket_json=poly_raw, kalshi_json=kalshi_raw)
+    return parsed, errors
+
+
+def evaluate_microflow_and_tff_alerts(
+    southbound_hkd_b: float | None = None,
+    margin_buy_pct: float | None = None,
+    cftc_tff_zscore: float | None = None,
+    *,
+    cftc_contract: str = "SPX_E_MINI",
+    southbound_inflow_threshold_hkd_b: float = 15.0,
+    southbound_outflow_threshold_hkd_b: float = -10.0,
+    cftc_tff_threshold_z: float = 2.0,
+    ssot: dict[str, Any] | None = None,
+    gold_locked: bool | None = None,
+) -> list[dict[str, Any]]:
+    """Evaluate exchange micro-flow & CFTC TFF extreme positioning into L2 advisory alerts.
+
+    Reuses `providers.l1_official_pack.classify_margin_turnover_regime` for A-share margin
+    turnover overheat detection (`>11%`), checks HKEX Southbound daily net flow extremes,
+    and flags CFTC TFF crowded positioning extremes (`|z| >= threshold`, `pit_lag_days=3`).
+    """
+    alerts: list[dict[str, Any]] = []
+
+    if margin_buy_pct is not None:
+        margin_info = classify_margin_turnover_regime(margin_buy_pct)
+        if margin_info["regime"] == "overheat":
+            pct_val = margin_info["margin_buy_pct"]
+            sig_id = hashlib.sha256(f"microflow:margin_overheat:{pct_val:.2f}".encode("utf-8")).hexdigest()[:16]
+            alerts.append(
+                _finalize_l2_signal(
+                    {
+                        "signal_id": sig_id,
+                        "source": "exchange_microflow_tff",
+                        "channel": "a_share_margin",
+                        "alert_type": "a_share_margin_overheat",
+                        "region": "CN",
+                        "metric_name": "margin_buy_pct",
+                        "metric_value": pct_val,
+                        "threshold": margin_info["threshold_band"],
+                        "margin_regime": margin_info,
+                        "pit_lag_days": 1,
+                        "severity": "ADVISORY",
+                        "title": f"[L2融资杠杆过热] A股融资买入占成交额达 {pct_val:.2f}%（{margin_info['threshold_band']}过热警戒）",
+                        "summary": (
+                            f"A股两融买入占全市场成交额比例达 {pct_val:.2f}%，进入过热区间"
+                            f"（regime={margin_info['regime']} / {margin_info['risk_flag']}，T+1盘前口径），"
+                            "警惕短线杠杆拥挤回撤，严守红绿灯仓位纪律、不追高加杠杆。"
+                        ),
+                        "advisory_note": "两融占比属拥挤度预警参考（T+1披露滞后），不替代指数基本面与红绿灯总阀。",
+                    },
+                    ssot=ssot,
+                    gold_locked=gold_locked,
+                )
+            )
+
+    if southbound_hkd_b is not None:
+        if isinstance(southbound_hkd_b, bool) or not isinstance(southbound_hkd_b, (int, float)):
+            raise ValueError(f"southbound_hkd_b must be numeric, got {southbound_hkd_b!r}")
+        sb_val = float(southbound_hkd_b)
+        if not math.isfinite(sb_val):
+            raise ValueError(f"southbound_hkd_b must be finite, got {southbound_hkd_b!r}")
+        if sb_val >= float(southbound_inflow_threshold_hkd_b):
+            sig_id = hashlib.sha256(f"microflow:southbound_inflow:{sb_val:.1f}".encode("utf-8")).hexdigest()[:16]
+            alerts.append(
+                _finalize_l2_signal(
+                    {
+                        "signal_id": sig_id,
+                        "source": "exchange_microflow_tff",
+                        "channel": "hk_southbound",
+                        "alert_type": "hk_southbound_extreme_inflow",
+                        "direction": "inflow",
+                        "region": "HK",
+                        "metric_name": "southbound_hkd_b",
+                        "metric_value": round(sb_val, 2),
+                        "threshold": f">={float(southbound_inflow_threshold_hkd_b):g}B HKD",
+                        "pit_lag_days": 0,
+                        "severity": "ADVISORY",
+                        "title": f"[L2南向资金极值净流入] 港股通单日净买入 {sb_val:+.2f}B 港元（约 {sb_val * 10:+.1f} 亿港元，超 +{float(southbound_inflow_threshold_hkd_b):g}B 阈值）",
+                        "summary": (
+                            f"港股通南向资金单日净流入达 {sb_val:+.2f}B HKD，达到极端净流入观察阈值，"
+                            "留意港股高息央国企与科技权重盘后动量持续性，不盲目追高。"
+                        ),
+                        "advisory_note": "南向单日资金流属微观流动性辅助参考，须结合联汇与基本面研判。",
+                    },
+                    ssot=ssot,
+                    gold_locked=gold_locked,
+                )
+            )
+        elif sb_val <= float(southbound_outflow_threshold_hkd_b):
+            sig_id = hashlib.sha256(f"microflow:southbound_outflow:{sb_val:.1f}".encode("utf-8")).hexdigest()[:16]
+            alerts.append(
+                _finalize_l2_signal(
+                    {
+                        "signal_id": sig_id,
+                        "source": "exchange_microflow_tff",
+                        "channel": "hk_southbound",
+                        "alert_type": "hk_southbound_extreme_outflow",
+                        "direction": "outflow",
+                        "region": "HK",
+                        "metric_name": "southbound_hkd_b",
+                        "metric_value": round(sb_val, 2),
+                        "threshold": f"<={float(southbound_outflow_threshold_hkd_b):g}B HKD",
+                        "pit_lag_days": 0,
+                        "severity": "ADVISORY",
+                        "title": f"[L2南向资金极值净流出] 港股通单日净卖出 {sb_val:+.2f}B 港元（约 {sb_val * 10:+.1f} 亿港元，破 {float(southbound_outflow_threshold_hkd_b):g}B 警戒）",
+                        "summary": (
+                            f"港股通南向资金单日净流出达 {sb_val:+.2f}B HKD，触发极端净流出提示，"
+                            "核查汇率波动与离岸流动性，严守港股通仓位上限、不盲目抄底。"
+                        ),
+                        "advisory_note": "南向单日流出受调仓与假期效应影响，仅作 L2 流动性预警参考。",
+                    },
+                    ssot=ssot,
+                    gold_locked=gold_locked,
+                )
+            )
+
+    if cftc_tff_zscore is not None:
+        if isinstance(cftc_tff_zscore, bool) or not isinstance(cftc_tff_zscore, (int, float)):
+            raise ValueError(f"cftc_tff_zscore must be numeric, got {cftc_tff_zscore!r}")
+        z_val = float(cftc_tff_zscore)
+        if not math.isfinite(z_val):
+            raise ValueError(f"cftc_tff_zscore must be finite, got {cftc_tff_zscore!r}")
+        z_thresh = abs(float(cftc_tff_threshold_z))
+        if abs(z_val) >= z_thresh:
+            is_long = z_val > 0
+            alert_type = "cftc_tff_extreme_long" if is_long else "cftc_tff_extreme_short"
+            direction = "crowded_long" if is_long else "crowded_short"
+            label_cn = "多头极端拥挤" if is_long else "空头极端拥挤"
+            contract_label = str(cftc_contract or "SPX_E_MINI").strip()
+            sig_id = hashlib.sha256(
+                f"microflow:cftc_tff:{contract_label}:{direction}:{z_val:.2f}".encode("utf-8")
+            ).hexdigest()[:16]
+            alerts.append(
+                _finalize_l2_signal(
+                    {
+                        "signal_id": sig_id,
+                        "source": "exchange_microflow_tff",
+                        "channel": "cftc_tff",
+                        "alert_type": alert_type,
+                        "direction": direction,
+                        "region": "US",
+                        "contract": contract_label,
+                        "metric_name": "cftc_tff_zscore",
+                        "metric_value": round(z_val, 2),
+                        "threshold": f"|z|>={z_thresh:g}",
+                        "pit_lag_days": 3,
+                        "severity": "ADVISORY",
+                        "title": f"[L2持仓极值] CFTC TFF {contract_label} 杠杆资金净持仓 {label_cn}（Z={z_val:+.2f}σ）",
+                        "summary": (
+                            f"CFTC TFF 报告显示 {contract_label} 净持仓 Z 分数达 {z_val:+.2f}σ（超过 ±{z_thresh:g}σ 阈，"
+                            "对应周二持仓快照、周五公布，存在 T+3 日滞后），提示警惕仓位反转与波动放大，按既定风控纪律应对。"
+                        ),
+                        "advisory_note": "CFTC TFF 持仓存在 3 天披露滞后，仅作 L2 拥挤度参考，严禁作为单边交易依据。",
+                    },
+                    ssot=ssot,
+                    gold_locked=gold_locked,
+                )
+            )
+
+    return alerts
+
+
+def poll_l2_advisory_signals(
+    *,
+    ssot: dict[str, Any],
+    store: MonitorStateStore | None = None,
+    dry_run: bool = False,
+    now_cst: datetime | None = None,
+    bluesky_handles: Sequence[str] | None = None,
+    substack_feeds: dict[str, str] | Sequence[tuple[str, str]] | Sequence[str] | None = None,
+    include_prediction_markets: bool = True,
+    shift_threshold_pp: float = 8.0,
+    microflow_inputs: dict[str, Any] | None = None,
+    timeout: float = 8.0,
+    rate_limiter: HostRateLimiter | None = None,
+    opener: Callable[..., Any] | None = None,
+    reader: Callable[..., bytes] | None = None,
+) -> dict[str, Any]:
+    """Poll opt-in compliant zero-cost L2 advisory monitors with SQLite-only state isolation."""
+    now_dt = now_cst if now_cst is not None else datetime.now(CST)
+    if now_dt.tzinfo is None:
+        now_dt = now_dt.replace(tzinfo=CST)
+    else:
+        now_dt = now_dt.astimezone(CST)
+    now_ts = now_dt.timestamp()
+
+    all_signals: list[dict[str, Any]] = []
+    errors: dict[str, str] = {}
+    counts_by_source: dict[str, int] = {
+        "bluesky_atproto": 0,
+        "substack_rss": 0,
+        "prediction_market_shift": 0,
+        "exchange_microflow_tff": 0,
+    }
+
+    bsky_sigs, bsky_errs = fetch_bluesky_l2_signals(
+        bluesky_handles,
+        timeout=timeout,
+        ssot=ssot,
+        rate_limiter=rate_limiter,
+        opener=opener,
+        reader=reader,
+    )
+    all_signals.extend(bsky_sigs)
+    counts_by_source["bluesky_atproto"] = len(bsky_sigs)
+    for k, v in bsky_errs.items():
+        errors[f"bluesky:{k}"] = v
+
+    sub_sigs, sub_errs = fetch_substack_l2_signals(
+        substack_feeds,
+        timeout=timeout,
+        ssot=ssot,
+        rate_limiter=rate_limiter,
+        opener=opener,
+        reader=reader,
+    )
+    all_signals.extend(sub_sigs)
+    counts_by_source["substack_rss"] = len(sub_sigs)
+    for k, v in sub_errs.items():
+        errors[f"substack:{k}"] = v
+
+    if include_prediction_markets:
+        curr_odds, pm_errs = fetch_prediction_market_l2_odds(
+            timeout=timeout,
+            rate_limiter=rate_limiter,
+            opener=opener,
+            reader=reader,
+        )
+        for k, v in pm_errs.items():
+            errors[f"prediction_markets:{k}"] = v
+        prev_odds = store.get_l2_state("prediction_market_odds") if store is not None else None
+        if prev_odds is not None and curr_odds.get("total_markets", 0) > 0:
+            pm_sigs = detect_prediction_market_shifts(
+                curr_odds,
+                prev_odds,
+                shift_threshold_pp=shift_threshold_pp,
+                ssot=ssot,
+            )
+            all_signals.extend(pm_sigs)
+            counts_by_source["prediction_market_shift"] = len(pm_sigs)
+        if store is not None and not dry_run and curr_odds.get("total_markets", 0) > 0:
+            merged_odds = dict(curr_odds) if isinstance(curr_odds, dict) else {}
+            if isinstance(prev_odds, dict):
+                for venue_key in ("polymarket", "kalshi"):
+                    curr_list = merged_odds.get(venue_key)
+                    prev_list = prev_odds.get(venue_key)
+                    if (
+                        (not isinstance(curr_list, list) or not curr_list)
+                        and isinstance(prev_list, list)
+                        and prev_list
+                    ):
+                        merged_odds[venue_key] = list(prev_list)
+            poly_rows = merged_odds.get("polymarket") if isinstance(merged_odds.get("polymarket"), list) else []
+            kalshi_rows = merged_odds.get("kalshi") if isinstance(merged_odds.get("kalshi"), list) else []
+            merged_odds["polymarket"] = poly_rows
+            merged_odds["kalshi"] = kalshi_rows
+            merged_odds["polymarket_count"] = len(poly_rows)
+            merged_odds["kalshi_count"] = len(kalshi_rows)
+            merged_odds["total_markets"] = len(poly_rows) + len(kalshi_rows)
+            store.set_l2_state("prediction_market_odds", merged_odds, now_ts)
+
+    if microflow_inputs:
+        try:
+            if not isinstance(microflow_inputs, dict):
+                raise TypeError(f"microflow_inputs must be a dict, got {type(microflow_inputs).__name__}")
+            mf_sigs = evaluate_microflow_and_tff_alerts(
+                southbound_hkd_b=microflow_inputs.get("southbound_hkd_b"),
+                margin_buy_pct=microflow_inputs.get("margin_buy_pct"),
+                cftc_tff_zscore=microflow_inputs.get("cftc_tff_zscore"),
+                cftc_contract=str(microflow_inputs.get("cftc_contract") or "SPX_E_MINI"),
+                ssot=ssot,
+            )
+            all_signals.extend(mf_sigs)
+            counts_by_source["exchange_microflow_tff"] = len(mf_sigs)
+        except Exception as exc:  # noqa: BLE001
+            errors["microflow"] = http_transport.redact_secrets(f"{type(exc).__name__}: {exc}")[:160]
+
+    if store is not None and not dry_run:
+        emitted = store.record_l2_signals(all_signals, now_dt)
+    else:
+        emitted = list(all_signals)
+
+    return {
+        "data_tier": L2_DATA_TIER,
+        "is_price_authoritative": False,
+        "gold_mutex_respected": True,
+        "gold_locked": bool(ssot.get("gold_locked", True)),
+        "signals_count": len(all_signals),
+        "new_signals_count": len(emitted),
+        "counts_by_source": counts_by_source,
+        "signals": emitted,
+        "errors": errors,
+    }
 
 
 _TRANSMISSION_HYPOTHESES = {
@@ -3248,6 +4612,21 @@ def run_doctor(
             "keys_present": llm_ready,
             "note": "Pass --enable-llm or set GIR_MONITOR_LLM=1 to activate Tier-2 LLM on P0/P1 signals.",
         },
+        "l2_advisory_monitors": {
+            "data_tier": L2_DATA_TIER,
+            "is_price_authoritative": False,
+            "gold_mutex_respected": True,
+            "opt_in_flag": "--include-l2",
+            "sources": [
+                "bluesky_atproto",
+                "substack_rss",
+                "prediction_market_shift",
+                "exchange_microflow_tff",
+            ],
+            "default_bluesky_handles": len(DEFAULT_L2_BLUESKY_HANDLES),
+            "default_substack_feeds": len(DEFAULT_L2_SUBSTACK_FEEDS),
+            "zero_reddit_or_paid_x": True,
+        },
         "notify": wechat_notify.run_doctor(cfg),
     }
 
@@ -3261,6 +4640,10 @@ def run_once(
     notify_config_path: Path | None = None,
     data_root: Path | None = None,
     now_cst: datetime | None = None,
+    include_l2: bool = False,
+    l2_bluesky_handles: Sequence[str] | None = None,
+    l2_substack_feeds: dict[str, str] | Sequence[tuple[str, str]] | Sequence[str] | None = None,
+    l2_microflow_inputs: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Execute one full poll -> score -> cooldown -> interpret -> notify cycle (dry_run never mutates production dedupe)."""
     now_dt = now_cst if now_cst is not None else datetime.now(CST)
@@ -3414,7 +4797,7 @@ def run_once(
                 store.record_signal(sig, reason, now_dt)
             suppressed.append({"severity": sig.severity, "score": sig.score, "domain_id": sig.domain_id, "title": sig.title, "reason": reason})
 
-    return {
+    summary: dict[str, Any] = {
         "timestamp_cst": now_dt.isoformat(timespec="seconds"),
         "edition_id": ssot["edition_id"],
         "gold_locked": ssot["gold_locked"],
@@ -3437,6 +4820,17 @@ def run_once(
         "suppressed_count": len(suppressed),
         "suppressed_preview": suppressed[:8],
     }
+    if include_l2:
+        summary["l2_advisory"] = poll_l2_advisory_signals(
+            ssot=ssot,
+            store=store,
+            dry_run=dry_run,
+            now_cst=now_dt,
+            bluesky_handles=l2_bluesky_handles,
+            substack_feeds=l2_substack_feeds,
+            microflow_inputs=l2_microflow_inputs,
+        )
+    return summary
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -3448,6 +4842,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     mode.add_argument("--print-launchd", action="store_true", help="Print a valid macOS LaunchAgent XML plist and exit.")
     p.add_argument("--dry-run", action="store_true", help="Poll live sources without external AI, notifications, or production state writes.")
     p.add_argument("--enable-llm", action="store_true", help="Enable optional Tier-2 LLM interpreter for P0/P1 signals.")
+    p.add_argument("--include-l2", action="store_true", help="Opt-in poll of compliant zero-cost L2 social/practitioner & prediction-market advisory monitors.")
     p.add_argument("--export-digest", type=Path, default=None, help="Export last 24h P0/P1/P2 audit digest JSON to path (outside repo worktree).")
     p.add_argument("--state-db", type=Path, default=None, help="Custom SQLite path (default .git/realtime-monitor.sqlite3; outside repo worktree).")
     p.add_argument("--data-root", type=Path, default=None, help="Read a separate validated snapshot tree instead of the source checkout.")
@@ -3518,6 +4913,7 @@ def main(argv: list[str] | None = None) -> int:
                         notify_config_path=args.notify_config,
                         data_root=args.data_root,
                         now_cst=now_dt,
+                        include_l2=args.include_l2,
                     )
                     print(json.dumps(summary, ensure_ascii=False), flush=True)
                     in_active = summary["in_calendar_p0_window"] or summary["in_market_session"]
@@ -3539,6 +4935,7 @@ def main(argv: list[str] | None = None) -> int:
                 sources_filter=src_filter,
                 notify_config_path=args.notify_config,
                 data_root=args.data_root,
+                include_l2=args.include_l2,
             )
             print(json.dumps(summary, ensure_ascii=False, indent=2))
             return 0
