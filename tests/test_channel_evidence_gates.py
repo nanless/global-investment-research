@@ -13,6 +13,7 @@ from scripts.models_v2.etf_inventory_helper import fund_execution_status
 from scripts.models_v2.fixed_income_factor_graph import extract_fixed_income_signals
 from scripts.models_v2.fixed_income_factor_graph import load_non_equity_products_at
 from scripts.models_v2.fixed_income_valuation import evaluate_fixed_income_panoramic
+from scripts import non_equity_funds
 from scripts.gir_core.cas import read_cas_json
 from scripts.non_equity_funds import szse_fund_url
 from scripts.non_equity_products import DIR, FX_URL
@@ -88,23 +89,35 @@ class ChannelEvidenceGatesTest(unittest.TestCase):
 
     def test_verified_fund_comparison_before_threshold_and_trade_checks(self):
         day = self.fixed_income["as_of_date"]
+        open_confirmed = {"status": "open_confirmed", "secondary_status": "open_confirmed", "open_verified": True}
+        suspended = {"status": "suspension_recorded", "secondary_status": "suspended", "open_verified": False}
+        unverified = {
+            "status": "unverified_no_halt_notice",
+            "secondary_status": "unverified_no_halt_notice",
+            "open_verified": False,
+        }
         for channel, code in (("qdii_mrf", "513800"),):
-            for close, changes, trading_open, accepted, blocked in (
-                (1.02, {}, True, True, None),
-                (1.02004, {}, True, False, "avoid_high_premium"),
-                (0.5, {}, True, False, "review_trading"),
-                (1.0, {"suspended": True}, True, False, "pending_nav"),
-                (1.0, {}, False, False, "review_trading"),
-                (1.0, {"quote_received_at": f"{day}T23:59:00+08:00"}, True, False, "pending_nav"),
-                (1.0, {"premium_observation": {}, "nav": 1.0, "last_nav_date": "2026-11-20"}, True, False, "pending_nav"),
+            for close, changes, secondary_state, accepted, blocked, expected_badge in (
+                (1.02, {}, open_confirmed, True, None, False),
+                (1.02004, {}, open_confirmed, False, "avoid_high_premium", False),
+                (0.5, {}, open_confirmed, False, "review_trading", False),
+                (1.0, {"suspended": True}, open_confirmed, False, "pending_nav", False),
+                (1.0, {}, suspended, False, "suspended", False),
+                (1.0, {}, unverified, True, None, True),
+                (1.0, {"quote_received_at": f"{day}T23:59:00+08:00"}, open_confirmed, False, "pending_nav", False),
+                (1.0, {"premium_observation": {}, "nav": 1.0, "last_nav_date": "2026-11-20"}, open_confirmed, False, "pending_nav", False),
             ):
-                with self.subTest(code=code, close=close, changes=changes):
+                with self.subTest(code=code, close=close, changes=changes, secondary=secondary_state["secondary_status"]):
                     row = {**fund_row(code, close, day), **changes}
-                    states = {"secondary_trading": {"open_verified": trading_open},
+                    states = {"secondary_trading": dict(secondary_state),
                               "primary_creation_redemption": {"status": "enabled"}}
                     with patch.object(fund_execution_status, "resolve", return_value=states):
                         result = self.score(inventory={code: row})["channels"][channel]
-                    self.assertEqual(any(p["code"] == code for p in result["recommended_products"]), accepted)
+                    rec = next((p for p in result["recommended_products"] if p["code"] == code), None)
+                    self.assertEqual(rec is not None, accepted)
+                    if rec is not None:
+                        self.assertEqual(rec["secondary_status"], secondary_state["secondary_status"])
+                        self.assertEqual("trading_status_badge" in rec, expected_badge)
                     if blocked:
                         product = next(p for p in result["blocked_products"] if p["code"] == code)
                         self.assertEqual(product["status"], blocked)
@@ -146,12 +159,18 @@ class ChannelEvidenceGatesTest(unittest.TestCase):
                          {"score": None, "lamp": "red", "nav_unverified": True})
 
     def test_commodity_fund_requires_independent_secondary_trading_evidence(self):
-        day = self.fixed_income["as_of_date"]
+        market_state = json.loads((ROOT / "equity/state/market_state.json").read_bytes())
+        cutoff_dt = datetime.fromisoformat(market_state["as_of_cst"])
+        target_day = non_equity_funds.target("a-share", cutoff_dt, market_state.get("calendar_overrides") or [])
         code = "159980"
-        priced = fund_row(code, 1.01, day)
+        priced = fund_row(code, 1.01, target_day)
+        priced["quote_received_at"] = f"{target_day}T15:05:00+08:00"
+        for src in priced["price_sources"]:
+            src["received_at"] = f"{target_day}T15:04:00+08:00"
         priced["nav_sources"][0].update(
             url=szse_fund_url(code, "1785_child"),
-            nav_identity={"code": code, "currency": "CNY", "observation_date": day,
+            received_at=f"{target_day}T15:05:00+08:00",
+            nav_identity={"code": code, "currency": "CNY", "observation_date": target_day,
                           "field": "nav_per_share", "value": 1.0},
         )
 
@@ -165,19 +184,61 @@ class ChannelEvidenceGatesTest(unittest.TestCase):
             self.assertAlmostEqual(fund["premium_pct"], 1.0)
             return fund
 
-        with patch.object(commodity_state_engine, "load_commodity_edition_inventory", return_value={code: priced}):
-            pending = run()
-            self.assertFalse(pending["new_buy_allowed"])
-            self.assertEqual((pending["target_new_tranche_pct"], pending["risk_parity_max_weight"]), (0.0, 0.0))
+        with TemporaryDirectory() as tmp_dir, patch.object(
+            commodity_state_engine, "load_commodity_edition_inventory", return_value={code: priced}
+        ):
+            # Deterministic post-15:00 SZSE kline shard pinned to a known trading session (immune to 07:30 morning clock).
+            tmp_root = Path(tmp_dir)
+            pinned_day = "2026-12-03"
+            pinned_cutoff = "2026-12-03T18:00:00+08:00"
+            kline_dir = tmp_root / "equity" / "state" / "klines"
+            kline_dir.mkdir(parents=True)
+            (kline_dir / "etfs_onshore.json").write_text(json.dumps({
+                "generated_at_cst": f"{pinned_day}T15:30:00+08:00",
+                "series": {f"etf_{code}": {"bars": [[pinned_day, 1.0, 1.02, 0.99, 1.01, 250000]]}},
+            }), encoding="utf-8")
+            orig_enrich = fund_execution_status.enrich_execution_evidence
+            with patch.object(
+                fund_execution_status,
+                "enrich_execution_evidence",
+                side_effect=lambda _repo, c, ev, _cutoff, **kw: orig_enrich(
+                    tmp_root, c, ev, pinned_cutoff, session_day=pinned_day
+                ),
+            ):
+                # Verified SZSE kline volume + 0 halt notices resolves to open_confirmed (no permanent deadlock).
+                confirmed = run()
+            self.assertTrue(confirmed["new_buy_allowed"])
+            self.assertEqual(confirmed["execution_evidence"]["secondary_trading"]["secondary_status"], "open_confirmed")
+            self.assertTrue(confirmed["execution_evidence"]["secondary_trading"]["open_verified"])
+            self.assertGreater(confirmed["execution_evidence"]["secondary_trading"]["kline_volume"], 0)
+
+            # Recorded suspension strictly blocks trading.
             execution = {"status": "receipt_present", "primary_creation_redemption": {"status": "documented"},
-                         "secondary_trading": {"status": "unknown", "open_verified": False},
+                         "secondary_trading": {"status": "suspension_recorded", "secondary_status": "suspended",
+                                               "open_verified": False},
                          "retail_sales": {"status": "not_verified"}}
             with patch.object(commodity_valuation, "fund_execution_evidence", return_value=execution):
-                self.assertFalse(run()["new_buy_allowed"])
+                halted = run()
+                self.assertFalse(halted["new_buy_allowed"])
+                self.assertEqual((halted["target_new_tranche_pct"], halted["risk_parity_max_weight"]), (0.0, 0.0))
+                self.assertIn("停牌", halted["action_status_zh"])
+
+                # Unverified secondary trading without a halt notice is badged rather than permanently deadlocked.
+                execution["secondary_trading"] = {"status": "unknown", "open_verified": False}
+                unverified = run()
+                self.assertTrue(unverified["new_buy_allowed"])
+                self.assertEqual(
+                    unverified["execution_evidence"]["secondary_trading"]["secondary_status"],
+                    "unverified_no_halt_notice",
+                )
+                self.assertIn("未见停牌·成交待核", unverified["action_status_zh"])
+
+                # Explicitly open_confirmed clears the unverified badge.
                 execution["primary_creation_redemption"] = {"status": "unknown"}
                 execution["secondary_trading"] = {"status": "open", "open_verified": True}
                 allowed = run()
                 self.assertTrue(allowed["new_buy_allowed"])
+                self.assertNotIn("成交待核", allowed["action_status_zh"])
                 self.assertIsNone(allowed["target_new_tranche_pct"])
                 self.assertEqual(allowed["execution_evidence"]["retail_sales"]["status"], "not_verified")
 
@@ -213,7 +274,7 @@ class ChannelEvidenceGatesTest(unittest.TestCase):
         self.assertEqual(funds["ac_breakeven_active_equity_1fold"]["illustrative_lower_fee_class"], "C")
 
     def test_fund_share_scenarios_are_not_fund_fee_schedules(self):
-        for hold_days, bond, equity in ((30, "C", "C"), (60, "A", "C"), (182, "A", "A"), (366, None, None)):
+        for hold_days, bond, equity in ((0, None, None), (30, "C", "C"), (60, "A", "C"), (182, "A", "A"), (366, "A", "A")):
             with self.subTest(hold_days=hold_days):
                 channel = self.score(profile={"fund_hold_days": hold_days})["channels"]["funds_wm"]
                 metrics = channel["actuarial_metrics"]

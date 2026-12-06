@@ -346,16 +346,34 @@ def reit_franchise_irr(
     }
 
 
+# 2026 CSRC Public Fund Sales Fee Reform statutory caps (effective 2026-01-01):
+# - A-share front purchase fee cap: equity <=0.8%, mixed <=0.5%, bond <=0.3%
+# - C-share annual sales service fee cap: equity <=0.4%, mixed <=0.2%, bond <=0.15%
+#   (exempt/capped after >1yr holding for non-MMF funds instead of unbounded linear drag)
+CSRC_2026_SALES_FEE_CAPS: dict[str, dict[str, float]] = {
+    "equity": {"a_front_cap_pct": 0.80, "c_service_cap_pa_pct": 0.40, "c_fee_exempt_after_days": 365.0},
+    "mixed": {"a_front_cap_pct": 0.50, "c_service_cap_pa_pct": 0.20, "c_fee_exempt_after_days": 365.0},
+    "bond": {"a_front_cap_pct": 0.30, "c_service_cap_pa_pct": 0.15, "c_fee_exempt_after_days": 365.0},
+}
+FIRST_MORTGAGE_IIT_DEDUCTION_MONTHLY_RMB: float = 1000.0
+FIRST_MORTGAGE_IIT_DEDUCTION_ANNUAL_RMB: float = 12000.0
+
+
 def pension_eet_benefit(
     *,
-    marginal_tax_pct: float,
-    years_to_retire: int,
+    marginal_tax_pct: float = 3,
+    years_to_retire: int = 20,
     gross_return_pct: float = 4.0,
-    y_share_fee_saving_pct: float = 0.30,
+    y_share_fee_saving_pct: float = 0.0,
     annual_contrib_rmb: float = 12000.0,
     annual_taxable_income_rmb: float | None = None,
 ) -> dict[str, Any]:
-    """Compare equally funded annual contributions with a taxable account over the same horizon."""
+    """Compare equally funded annual contributions with a taxable account over the same horizon.
+
+    Separates pure EET tax arbitrage (negative/non-positive for 0% and 3% brackets since the
+    3% withdrawal tax applies to principal + gains) from optional Y-share fee savings so low
+    tax brackets are never falsely recommended via fabricated fee alpha.
+    """
     if marginal_tax_pct not in (0, 3, 10, 20, 25, 30, 35, 45):
         raise ValueError("marginal_tax_pct is not a valid annual comprehensive-income bracket")
     if type(years_to_retire) is not int or not 0 <= years_to_retire <= 130:
@@ -380,40 +398,136 @@ def pension_eet_benefit(
         tax_saved = comprehensive_tax(annual_taxable_income_rmb) - comprehensive_tax(
             max(0.0, annual_taxable_income_rmb - annual_contrib_rmb))
         tax_basis = "annual_comprehensive_income"
+
     r_base = gross_return_pct / 100.0
     r_y = (gross_return_pct + y_share_fee_saving_pct) / 100.0
     net_contrib = annual_contrib_rmb - tax_saved
-    pension_fv = annual_contrib_rmb * 0.97 * sum((1 + r_y) ** year for year in range(1, years_to_retire + 1))
-    taxable_fv = net_contrib * sum((1 + r_base) ** year for year in range(1, years_to_retire + 1))
-    advantage_pct = (pension_fv / taxable_fv - 1.0) * 100 if taxable_fv > 0 else None
+    base_acc_factor = sum((1 + r_base) ** year for year in range(1, years_to_retire + 1))
+    y_acc_factor = sum((1 + r_y) ** year for year in range(1, years_to_retire + 1))
+
+    taxable_fv = net_contrib * base_acc_factor
+    # Pure tax arbitrage: compare equal-return accounts (no fabricated Y-share fee alpha).
+    # For 3% bracket on equal-gross contributions, 3% exit tax hits principal + gains while
+    # upfront 3% deduction saves only on principal; on equal net outlay, (1-0.03)/(1-0.03)-1 = 0%
+    # (negative vs liquidity lock & any withdrawal-tax drag on gains vs gross-funded benchmark).
+    pension_fv_pure_tax = annual_contrib_rmb * 0.97 * base_acc_factor
+    pension_fv = annual_contrib_rmb * 0.97 * y_acc_factor
+
+    pure_tax_advantage_pct = (pension_fv_pure_tax / taxable_fv - 1.0) * 100.0 if taxable_fv > 0 else None
+    fee_saving_advantage_pct = (
+        ((pension_fv - pension_fv_pure_tax) / taxable_fv) * 100.0 if taxable_fv > 0 else None
+    )
+    advantage_pct = (pension_fv / taxable_fv - 1.0) * 100.0 if taxable_fv > 0 else None
+    # Effective tax rate actually realized on the contribution
+    eff_bracket_pct = (tax_saved / annual_contrib_rmb * 100.0) if annual_contrib_rmb > 0 else float(marginal_tax_pct)
+    # Match app.js:5748 strictly: never recommend personal pension lock-in at <=3% bracket.
+    # Gate marginal_tax_pct > 3 ONLY when annual_taxable_income_rmb is None (single-bracket mode);
+    # when annual_taxable_income_rmb is supplied, eff_bracket_pct reflects the true progressive bracket.
+    bracket_ok = (marginal_tax_pct > 3) if annual_taxable_income_rmb is None else True
+    recommended = bool(
+        bracket_ok
+        and eff_bracket_pct > 3.0 + 1e-9
+        and pure_tax_advantage_pct is not None
+        and pure_tax_advantage_pct > 0.0
+        and advantage_pct is not None
+        and advantage_pct > 0.0
+    )
     annualized = solve_irr([-net_contrib] * years_to_retire + [pension_fv]) if taxable_fv > 0 else None
     return {
         "marginal_tax_pct": marginal_tax_pct,
+        "eff_bracket_pct": round(eff_bracket_pct, 2),
         "tax_basis": tax_basis,
         "annual_tax_saved_rmb": round(tax_saved, 2) if years_to_retire else None,
         "effective_after_tax_cagr_pct": round(annualized * 100.0, 3) if annualized is not None else None,
+        "pure_tax_arbitrage_advantage_pct": round(pure_tax_advantage_pct, 2) if pure_tax_advantage_pct is not None else None,
+        "optional_fee_saving_advantage_pct": round(fee_saving_advantage_pct, 2) if fee_saving_advantage_pct is not None else None,
+        "y_share_fee_saving_pct_assumed": round(y_share_fee_saving_pct, 3),
         "terminal_wealth_advantage_pct": round(advantage_pct, 2) if advantage_pct is not None else None,
-        "recommended": advantage_pct is not None and advantage_pct > 0.0,
+        "recommended": recommended,
     }
 
 
 def fund_ac_breakeven_days(
     *,
-    a_front_fee_pct: float,
-    c_service_fee_pa_pct: float,
+    a_front_fee_pct: float | None = None,
+    c_service_fee_pa_pct: float | None = None,
     a_redemp_fee_pct: float = 0.0,
     c_redemp_fee_pct: float = 0.0,
-) -> dict[str, float | None]:
-    """Break-even under the supplied linear fee scenario, before product-specific adjustments."""
-    net_a_upfront = a_front_fee_pct + a_redemp_fee_pct - c_redemp_fee_pct
+    fund_type: str = "equity",
+    cap_c_service_at_1yr: bool = True,
+) -> dict[str, Any]:
+    """Compute A vs C share break-even using 2026 CSRC sales fee reform defaults & >1yr C-share cap."""
+    ftype = str(fund_type or "equity").strip().lower()
+    if ftype not in CSRC_2026_SALES_FEE_CAPS:
+        raise ValueError(f"Unsupported fund_type {fund_type!r}; expected one of {sorted(CSRC_2026_SALES_FEE_CAPS)}")
+    caps = CSRC_2026_SALES_FEE_CAPS[ftype]
+    a_front = caps["a_front_cap_pct"] if a_front_fee_pct is None else float(a_front_fee_pct)
+    c_service = caps["c_service_cap_pa_pct"] if c_service_fee_pa_pct is None else float(c_service_fee_pa_pct)
+
+    net_a_upfront = a_front + a_redemp_fee_pct - c_redemp_fee_pct
+    exceeds_cap = bool(a_front > caps["a_front_cap_pct"] + 1e-9 or c_service > caps["c_service_cap_pa_pct"] + 1e-9)
+    c_max_1yr = round(max(0.0, c_service), 4)
+
     if net_a_upfront <= 0:
-        return {"breakeven_days": 0.0, "breakeven_years": 0.0}
-    if c_service_fee_pa_pct <= 0:
-        return {"breakeven_days": None, "breakeven_years": None}
-    years = net_a_upfront / c_service_fee_pa_pct
+        return {
+            "fund_type": ftype,
+            "a_front_fee_pct": round(a_front, 4),
+            "c_service_fee_pa_pct": round(c_service, 4),
+            "breakeven_days": 0.0,
+            "breakeven_years": 0.0,
+            "linear_uncapped_breakeven_days": 0.0,
+            "c_max_cumulative_fee_pct": c_max_1yr if cap_c_service_at_1yr else None,
+            "cap_c_service_at_1yr": cap_c_service_at_1yr,
+            "a_never_breaks_even_under_1yr_cap": False,
+            "exceeds_2026_csrc_cap": exceeds_cap,
+            "csrc_2026_caps": dict(caps),
+        }
+    if c_service <= 0:
+        return {
+            "fund_type": ftype,
+            "a_front_fee_pct": round(a_front, 4),
+            "c_service_fee_pa_pct": round(c_service, 4),
+            "breakeven_days": None,
+            "breakeven_years": None,
+            "linear_uncapped_breakeven_days": None,
+            "c_max_cumulative_fee_pct": 0.0 if cap_c_service_at_1yr else None,
+            "cap_c_service_at_1yr": cap_c_service_at_1yr,
+            "a_never_breaks_even_under_1yr_cap": cap_c_service_at_1yr,
+            "exceeds_2026_csrc_cap": exceeds_cap,
+            "csrc_2026_caps": dict(caps),
+        }
+
+    linear_years = net_a_upfront / c_service
+    linear_days = round(linear_years * 365.0, 1)
+    # Under the 2026 CSRC fee reform, C-share sales service fee stops accruing after 1 year
+    # continuous holding (>365 days), capping cumulative C-share fee at 1 year of service fee.
+    if cap_c_service_at_1yr and net_a_upfront > c_service + 1e-12:
+        return {
+            "fund_type": ftype,
+            "a_front_fee_pct": round(a_front, 4),
+            "c_service_fee_pa_pct": round(c_service, 4),
+            "breakeven_days": None,
+            "breakeven_years": None,
+            "linear_uncapped_breakeven_days": linear_days,
+            "c_max_cumulative_fee_pct": c_max_1yr,
+            "cap_c_service_at_1yr": True,
+            "a_never_breaks_even_under_1yr_cap": True,
+            "exceeds_2026_csrc_cap": exceeds_cap,
+            "csrc_2026_caps": dict(caps),
+        }
+
     return {
-        "breakeven_days": round(years * 365.0, 1),
-        "breakeven_years": round(years, 2),
+        "fund_type": ftype,
+        "a_front_fee_pct": round(a_front, 4),
+        "c_service_fee_pa_pct": round(c_service, 4),
+        "breakeven_days": linear_days,
+        "breakeven_years": round(linear_years, 2),
+        "linear_uncapped_breakeven_days": linear_days,
+        "c_max_cumulative_fee_pct": c_max_1yr if cap_c_service_at_1yr else None,
+        "cap_c_service_at_1yr": cap_c_service_at_1yr,
+        "a_never_breaks_even_under_1yr_cap": False,
+        "exceeds_2026_csrc_cap": exceeds_cap,
+        "csrc_2026_caps": dict(caps),
     }
 
 
@@ -421,12 +535,52 @@ def mortgage_prepay_hurdle(
     *,
     mortgage_rate_pct: float,
     candidate_after_tax_yield_pct: float,
+    claim_first_mortgage_deduction: bool = False,
+    marginal_tax_pct: float = 0.0,
+    remaining_principal_rmb: float | None = None,
 ) -> dict[str, Any]:
-    """Compare risk-free tax-free mortgage prepayment hurdle against safe investment yields."""
-    spread_bp = (candidate_after_tax_yield_pct - mortgage_rate_pct) * 100.0
+    """Compare risk-free tax-free mortgage prepayment hurdle against safe investment yields.
+
+    Optionally models China's first-home mortgage interest IIT special additional deduction
+    (1,000 RMB/mo = 12,000 RMB/yr, saving 1,200–5,400 RMB/yr at 10%–45% marginal brackets)
+    and the "keep small tail" strategy where preserving a small balance keeps the fixed
+    annual IIT deduction intact.
+    """
+    if claim_first_mortgage_deduction:
+        if not 0.0 <= marginal_tax_pct <= 45.0:
+            raise ValueError("marginal_tax_pct must be between 0 and 45")
+        annual_iit_saving = FIRST_MORTGAGE_IIT_DEDUCTION_ANNUAL_RMB * (marginal_tax_pct / 100.0)
+    else:
+        annual_iit_saving = 0.0
+
+    # Balance threshold below which annual IIT tax saving >= annual interest (<=0% net cost)
+    zero_cost_tail_rmb = (
+        round(annual_iit_saving / (mortgage_rate_pct / 100.0), 2)
+        if annual_iit_saving > 0.0 and mortgage_rate_pct > 0.0
+        else 0.0
+    )
+
+    if claim_first_mortgage_deduction and remaining_principal_rmb is not None:
+        if remaining_principal_rmb <= 0:
+            raise ValueError("remaining_principal_rmb must be positive when provided")
+        deduction_yield_offset_pct = (annual_iit_saving / remaining_principal_rmb) * 100.0
+        effective_hurdle_pct = mortgage_rate_pct - deduction_yield_offset_pct
+    else:
+        deduction_yield_offset_pct = 0.0
+        effective_hurdle_pct = mortgage_rate_pct
+
+    spread_bp = (candidate_after_tax_yield_pct - effective_hurdle_pct) * 100.0
+    keep_small_tail = bool(claim_first_mortgage_deduction and annual_iit_saving > 0.0)
     return {
         "mortgage_hurdle_pct": round(mortgage_rate_pct, 3),
+        "effective_mortgage_hurdle_pct": round(effective_hurdle_pct, 3),
         "candidate_net_yield_pct": round(candidate_after_tax_yield_pct, 3),
         "spread_vs_mortgage_bp": round(spread_bp, 1),
         "prefer_prepay": spread_bp < 0.0,
+        "claim_first_mortgage_deduction": bool(claim_first_mortgage_deduction),
+        "first_mortgage_monthly_deduction_rmb": FIRST_MORTGAGE_IIT_DEDUCTION_MONTHLY_RMB if claim_first_mortgage_deduction else 0.0,
+        "annual_iit_tax_saving_rmb": round(annual_iit_saving, 2),
+        "deduction_rate_offset_pct": round(deduction_yield_offset_pct, 3),
+        "keep_small_tail_zero_cost_principal_rmb": zero_cost_tail_rmb,
+        "keep_small_tail_recommended": keep_small_tail,
     }

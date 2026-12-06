@@ -58,7 +58,11 @@ from quote_sessions import cash_bar_day_filter
 from source_links import policy_brief_links
 from inventory_evidence import ETF_FIELDS, inventory_evidence, load_research_json
 from reader_edition_language import clean_reader_html
-from gir_core.gold_authorization import gold_buy_authorized
+from gir_core.gold_authorization import (
+    ASHARE_GOLD_LOCKED_STOCKS,
+    GOLD_LOCKED_STOCK_CODES,
+    gold_buy_authorized,
+)
 from state_transaction import state_read_lock
 try:
     from svg_geometry import check_svg_text_geometry  # type: ignore[import-not-found]
@@ -1539,7 +1543,10 @@ def _check_published_inventory(
             quoted = [dict(row) for row in stock_rows]
             _align_screener_quotes(quoted, manifest, cutoff, calendar)
             prices, filings, window = screener_facts.read_inputs(REPO_ROOT, market_state["edition_id"], cutoff, calendar_overrides=calendar)
-            screener_facts.apply(quoted, prices, filings, window)
+            screener_facts.apply(
+                quoted, prices, filings, window,
+                gold_new_buy_blocked=not _edition_gold_buy_allowed(gold, market_state),
+            )
             asset_evidence.company_disclosures(quoted, filings, window)
             quote_fields = ("price", "price_num", "price_updated_at", "price_source", "pe_num", "valuation", "annual_source", "summary",
                             "research_benchmark", "disclosure_window", "disclosure_status", "disclosure_summary", "issuer_quote_source", "price_note",
@@ -2852,10 +2859,14 @@ def _validate_screener_json(
 
         col_val = str(entry.get("color", "")).strip()
         current_rating = bool(entry.get("rating_status"))
-        if gold_new_buy_blocked and GOLD_STOCK_RE.search(f"{entry.get('name', '')} {code}"):
+        is_gold_stock = (
+            code in GOLD_LOCKED_STOCK_CODES
+            or bool(GOLD_STOCK_RE.search(f"{entry.get('name', '')} {code}"))
+        )
+        if gold_new_buy_blocked and is_gold_stock:
             if current_rating and entry.get("is_gold_locked") is not True:
                 errors.append(f"[S6] screener.html: Gold Tier 0 lock missing from current assessment: {mk}/{code}")
-            elif not current_rating and col_val == "g":
+            if col_val == "g":
                 errors.append(f"[S6] screener.html: Gold Tier 0 stock marked as green base: {mk}/{code}")
         if col_val not in SCREENER_VALID_COLORS:
             errors.append(
@@ -2933,6 +2944,31 @@ def _validate_screener_json(
 
         if bad_entries >= 10:
             break
+
+    if gold_new_buy_blocked:
+        raw_no_scripts = re.sub(r"<script\b[^>]*>.*?</script>", "", screener_doc.raw_text, flags=re.S | re.I)
+        for m_tr in re.finditer(r"(<tr\b[^>]*>)(.*?)</tr>", raw_no_scripts, flags=re.S | re.I):
+            tr_open, tr_body = m_tr.group(1), m_tr.group(2)
+            has_green = bool(
+                re.search(r'\bclass="[^"]*\brow-g\b', tr_open, re.I)
+                or re.search(r'\bclass="[^"]*\bact-g\b', tr_body, re.I)
+            )
+            if not has_green:
+                continue
+            m_code = re.search(r'<span\b[^>]*class="[^"]*\bcode-tag\b[^"]*"[^>]*>([^<]+)</span>', tr_body, re.I)
+            m_strong = re.search(r"<strong\b[^>]*>([^<]+)</strong>", tr_body, re.I)
+            row_code = m_code.group(1).strip().upper() if m_code else ""
+            row_name = m_strong.group(1).strip() if m_strong else ""
+            if not row_code and not row_name:
+                tds = re.findall(r"<td\b[^>]*>(.*?)</td>", tr_body, flags=re.S | re.I)
+                ident_txt = re.sub(r"<[^>]+>", " ", " ".join(tds[:2]))
+            else:
+                ident_txt = f"{row_name} {row_code}"
+            if row_code in GOLD_LOCKED_STOCK_CODES or GOLD_STOCK_RE.search(ident_txt):
+                errors.append(
+                    f"[S6] screener.html: Gold Tier 0 stock rendered with static green row-g/act-g "
+                    f"({row_code or ident_txt.strip()})"
+                )
 
     for mk, exp_cnt in expected_by_market.items():
         act_cnt = actual_by_market.get(mk, 0)
@@ -3670,6 +3706,26 @@ def run_gate_s6(
                         _scan_embedded_json_payload(
                             path, "ch-etf-data", doc.ch_etf_json_raw, errors,
                             check_eng=False, check_gold_tier0=True, gate_tag="S6",
+                        )
+        eq_acc_doc = parsed_htmls.get("equity-accuracy.html")
+        if eq_acc_doc is not None:
+            for m_tr in re.finditer(
+                r'<tr\b[^>]*data-causal-row="stock"[^>]*>(.*?)</tr>',
+                eq_acc_doc.raw_text,
+                flags=re.S | re.I,
+            ):
+                tr_body = m_tr.group(1)
+                m_code = re.search(
+                    r'<span\b[^>]*class="[^"]*\bcode-tag\b[^"]*"[^>]*>([^<]+)</span>',
+                    tr_body,
+                    re.I,
+                )
+                row_code = m_code.group(1).strip().upper() if m_code else ""
+                if row_code in ASHARE_GOLD_LOCKED_STOCKS:
+                    if "黄金红灯锁" not in tr_body or re.search(r'\bclass="[^"]*\bchip-ok\b', tr_body, re.I):
+                        errors.append(
+                            f"[S6] equity-accuracy.html: A-share gold stock {row_code} bypassed Gold Tier 0 lock "
+                            "(expected '黄金红灯锁' without chip-ok)"
                         )
 
     # 7. Zero duplicate data_caveats titles on index.html and daily/*-latest.html (Gate S6 / G8).

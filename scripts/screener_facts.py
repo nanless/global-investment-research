@@ -1,7 +1,7 @@
 """Compute current stock and fund assessments from dated, verifiable inputs."""
 
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 from hashlib import sha256
 import json
@@ -13,16 +13,18 @@ from urllib.parse import urlsplit
 
 if __package__:
     from . import edition_disclosures, equity_valuation_check, fund_execution_status, fund_observations, non_equity_funds
+    from .gir_core.gold_authorization import GOLD_LOCKED_STOCK_CODES
     from .gir_core.time_cst import CST, parse_iso_aware
-    from .models_v2.etf_inventory_helper import load_enriched_etf_inventory, validated_premium_observation
+    from .models_v2.etf_inventory_helper import validated_premium_observation
 else:
     import edition_disclosures
     import equity_valuation_check
     import fund_execution_status
     import fund_observations
     import non_equity_funds
+    from gir_core.gold_authorization import GOLD_LOCKED_STOCK_CODES
     from gir_core.time_cst import CST, parse_iso_aware
-    from models_v2.etf_inventory_helper import load_enriched_etf_inventory, validated_premium_observation
+    from models_v2.etf_inventory_helper import validated_premium_observation
 
 
 STOCK_RATINGS = {
@@ -34,6 +36,27 @@ STOCK_RATINGS = {
 FUND_RATINGS = {"discount": "收盘折价", "par": "收盘与净值相当", "premium": "收盘溢价", "pending": "评级暂待核验"}
 STOCK_CURRENCIES = {"a-share": "CNY", "hk-stock": "HKD", "us-stock": "USD"}
 STOCK_PEER_BAND = 0.10
+GOLD_LOCK_ACTION_LABEL = "红灯锁 · 新仓0%"
+HIGH_RISK_FUND_CODES = frozenset({"159509", "161226", "164824"})
+HIGH_RISK_FLAGS = frozenset({
+    "high_premium",
+    "high_premium_warning",
+    "suspended_subscription",
+    "lof_delisting_risk",
+    "lof_delisting_proposal",
+    "szse_lof_delisting_proposal_2027",
+    "silver_lof_high_risk",
+    "high_risk_avoid",
+})
+_PREMIUM_OR_STRUCTURAL_RISK_FLAGS = frozenset({
+    "high_premium",
+    "high_premium_warning",
+    "suspended_subscription",
+    "lof_delisting_risk",
+    "lof_delisting_proposal",
+    "szse_lof_delisting_proposal_2027",
+    "silver_lof_high_risk",
+})
 CONFIRMED_QUOTE_NAMES = {"hkex_daily_quotations": "港交所", "nasdaq_public_history": "纳斯达克",
                          "yahoo_finance": "雅虎财经", "tencent_timed_quote": "腾讯行情"}
 FUND_PREMIUM_RISK_PCT = 2
@@ -103,13 +126,26 @@ def _positive(value):
     return type(value) in (int, float) and math.isfinite(value) and value > 0
 
 
-def _stock_rating(stock, status, detail, day=""):
+def _stock_rating(stock, status, detail, day="", *, gold_locked=False):
     color, label = STOCK_RATINGS[status]
+    if gold_locked:
+        # Gold red-light mutex: lock color to amber ("y", NEVER green "g") and expose lock label.
+        action_label = GOLD_LOCK_ACTION_LABEL
+        rating_label = GOLD_LOCK_ACTION_LABEL if status == "lower" else f"{label} · 红灯锁"
+        stock.update(rating_status=status, rating_label=rating_label, rating_day=day, rating_detail=detail,
+                     color="y", color_label=action_label, action_label=action_label,
+                     gold_locked=True, is_gold_locked=True)
+        return
     stock.update(rating_status=status, rating_label=label, rating_day=day, rating_detail=detail,
                  color=color, color_label=label, action_label=label)
 
 
-def apply(stocks, prices, assessments, window):
+def apply(stocks, prices, assessments, window, *, gold_locked_codes=None, gold_new_buy_blocked: bool | None = None):
+    locked_codes = (
+        {str(c).strip().upper() for c in gold_locked_codes if str(c).strip()}
+        if gold_locked_codes is not None
+        else GOLD_LOCKED_STOCK_CODES
+    )
     peers = defaultdict(dict)
     for stock in stocks:
         key = f'{stock["market"]}:{stock["code"]}'
@@ -126,6 +162,19 @@ def apply(stocks, prices, assessments, window):
 
     for st in stocks:
         key = f'{st["market"]}:{st["code"]}'
+        code_up = str(st.get("code") or "").strip().upper()
+        key_up = f'{st["market"]}:{code_up}'.upper()
+        if gold_new_buy_blocked is True:
+            stock_gold_locked = bool(
+                st.get("gold_locked")
+                or st.get("is_gold_locked")
+                or code_up in locked_codes
+                or key_up in locked_codes
+            )
+        elif gold_new_buy_blocked is False:
+            stock_gold_locked = False
+        else:
+            stock_gold_locked = bool(st.get("gold_locked") or st.get("is_gold_locked"))
         checked = prices.get(key)
         st.update(valuation="本交易日年度估值待核", pe_num=None, annual_source="", div_pct=None,
                   research_benchmark="", disclosure_window="", scenario_note="", issuer_quote_source="", price_note="",
@@ -141,7 +190,7 @@ def apply(stocks, prices, assessments, window):
                    and _positive(checked.get("current")) and _positive(st.get("price_num")))
         if not aligned:
             st["summary"] = "本交易日的价格和年度盈利尚未完成交叉核对。"
-            _stock_rating(st, "pending", st["summary"])
+            _stock_rating(st, "pending", st["summary"], gold_locked=stock_gold_locked)
             continue
         raw_price = checked["current"]
         names = [CONFIRMED_QUOTE_NAMES.get(provider, provider) for provider in checked.get("confirmed_price_providers", ())]
@@ -184,9 +233,11 @@ def apply(stocks, prices, assessments, window):
         group = peers[peer_key]
         comparable = [value for other, value in group.items() if other != key]
         if key not in group:
-            _stock_rating(st, "pending", f"暂无可直接比较的年度盈利收益率。{reason}。", checked["goal"])
+            _stock_rating(st, "pending", f"暂无可直接比较的年度盈利收益率。{reason}。", checked["goal"],
+                          gold_locked=stock_gold_locked)
         elif len(comparable) < 3:
-            _stock_rating(st, "pending", f"同市同行仅 {len(comparable)} 家有同交易日可比估值，至少需 3 家。", checked["goal"])
+            _stock_rating(st, "pending", f"同市同行仅 {len(comparable)} 家有同交易日可比估值，至少需 3 家。", checked["goal"],
+                          gold_locked=stock_gold_locked)
         else:
             own = group[key]
             middle = median(comparable)
@@ -199,17 +250,17 @@ def apply(stocks, prices, assessments, window):
                 status = "higher"
             detail = (f"按 {checked['goal']} 未复权收盘与已核财年每股收益计算，每百元股价对应盈利 {own:.2f} 元，"
                       f"同市同行 {len(comparable)} 家的中位数为 {middle:.2f} 元。")
-            _stock_rating(st, status, detail, checked["goal"])
+            _stock_rating(st, status, detail, checked["goal"], gold_locked=stock_gold_locked)
         st["summary"] = st["rating_detail"] + (st["disclosure_summary"] if st.get("disclosure_status") == "checked" else "")
 
 
 _CHANNEL_MISSING_NAV_REASON = {
-    "境内场内": "当日上交所 PCF 按字段规则仅载前一交易日净值、深交所净值表未切至同估值日，尚未取得 12-04 同日原件，披露按管理人文件，暂不做折溢价评级。",
-    "境内非QDII港股通": "当日上交所 PCF 按字段规则仅载前一交易日净值、深交所净值表未切至同估值日，尚未取得 12-04 同日原件，披露按管理人文件，暂不做折溢价评级。",
-    "境内QDII": "尚未取得 12-04 同日原件，披露按管理人文件（如 159561 嘉实招募说明书约定最迟第 2 个工作日内公告），暂不做折溢价评级。",
-    "离岸港交所": "尚未取得 12-04 同日官方净值原件，披露按管理人文件，暂不做折溢价评级。",
-    "离岸美股": "SEC 规定依赖 Rule 6c-11 的 ETF 披露以上一营业日收盘为准的数据，本轮因海外管理人站点超时尚未取得 12-04 同日原件，暂不做折溢价评级。",
-    "爱尔兰UCITS": "伦敦 LSE 最新交易日收盘与海外管理人同日官方单位净值因连接超时尚未取得，披露按管理人文件，暂不做折溢价评级。",
+    "境内场内": "当日上交所 PCF 按字段规则仅载前一交易日净值、深交所净值表未切至同估值日，尚未取得最新估值日同日原件，披露按管理人文件，暂不做折溢价评级。",
+    "境内非QDII港股通": "当日上交所 PCF 按字段规则仅载前一交易日净值、深交所净值表未切至同估值日，尚未取得最新估值日同日原件，披露按管理人文件，暂不做折溢价评级。",
+    "境内QDII": "尚未取得最新估值日同日原件，披露按管理人文件（如 159561 嘉实招募说明书约定最迟第 2 个工作日内公告），暂不做折溢价评级。",
+    "离岸港交所": "尚未取得最新挂牌日同日官方净值原件，披露按管理人文件，暂不做折溢价评级。",
+    "离岸美股": "SEC 规定依赖 Rule 6c-11 的 ETF 披露以上一营业日收盘为准的数据，本轮尚未取得最新挂牌日同日官方净值原件，暂不做折溢价评级。",
+    "爱尔兰UCITS": "伦敦 LSE 最新交易日收盘或海外管理人最新挂牌日同日官方单位净值尚未取得，披露按管理人文件，暂不做折溢价评级。",
 }
 
 
@@ -226,15 +277,69 @@ def apply_fund_ratings(
     """Rate the latest matched fund close and administrator NAV, leaving execution separate."""
     horizon = parse_iso_aware(cutoff)
     pcf_map = sse_primary_overrides or {}
+    rating_labels_set = set(FUND_RATINGS.values()) | {GOLD_LOCK_ACTION_LABEL}
     for item in rows:
         code = str(item.get("code") or "").strip()
+        # Preserve original structural_role & risk_flags BEFORE overwriting display action_role / premium_status.
+        orig_structural_role = str(item.get("structural_role") or "").strip()
+        orig_action_role = str(item.get("action_role") or "").strip()
+        if orig_structural_role:
+            structural_role = orig_structural_role
+        elif (orig_action_role and orig_action_role not in rating_labels_set
+              and not orig_action_role.startswith("高危警戒 · ")):
+            structural_role = orig_action_role
+        else:
+            structural_role = ""
+        item["structural_role"] = structural_role
+
+        orig_premium_status = str(item.get("premium_status") or "").strip()
+        existing_flags = [
+            str(f).strip()
+            for f in (item.get("risk_flags") if isinstance(item.get("risk_flags"), (list, tuple)) else [])
+            if str(f).strip()
+        ]
+        risk_flags = list(existing_flags)
+        name_txt = str(item.get("name") or "")
+        risk_boundary_txt = str(item.get("risk_boundary") or "")
         quote = inventory.get(code)
         if not quote or quote.get("code") != code or any(quote.get(field) != item.get(field) for field in ("channel", "asset_class")):
             quote = {}
         observation = validated_premium_observation(quote, horizon, require_latest_session=True,
                                                      calendar_overrides=calendar_overrides)
-        item.update(rating_status="pending", rating_day="", premium_status="watch", rating_premium_pct=None,
-                    rating_sources=[], rating_detail="最新挂牌日收盘和同日官方单位净值的配对凭证待核。")
+
+        if "高危" in structural_role or "高危" in orig_action_role:
+            risk_flags.append("high_risk_avoid")
+        if code == "159509" or "高危溢价" in name_txt or (orig_premium_status == "high_risk" and observation is None):
+            risk_flags.append("high_premium_warning")
+        if code == "161226" or "白银期货LOF" in name_txt:
+            risk_flags.append("silver_lof_high_risk")
+        is_lof_fund = (
+            code.startswith(("16", "501"))
+            or "LOF" in name_txt.upper()
+            or str(item.get("fund_structure") or "").strip().lower() == "cross_border_lof_fof"
+        )
+        if code == "164824" or (
+            is_lof_fund
+            and (
+                "拟议退市" in risk_boundary_txt
+                or "退市" in risk_boundary_txt
+                or "szse_lof_delisting_proposal_2027" in existing_flags
+            )
+        ):
+            risk_flags.append("lof_delisting_proposal")
+        is_gold_locked_fund = item.get("asset_class") == "gold" and gold_locked is not False
+        if is_gold_locked_fund:
+            risk_flags.append("gold_red_light_lock")
+
+        preserve_high_risk = (
+            code in HIGH_RISK_FUND_CODES
+            or orig_premium_status == "high_risk"
+            or bool(_PREMIUM_OR_STRUCTURAL_RISK_FLAGS.intersection(risk_flags))
+        )
+        pending_premium_status = "high_risk" if preserve_high_risk else "watch"
+        item.update(rating_status="pending", rating_day="", premium_status=pending_premium_status,
+                    rating_premium_pct=None, rating_sources=[],
+                    rating_detail="最新挂牌日收盘和同日官方单位净值的配对凭证待核。")
         if observation is not None:
             close, nav = (Decimal(str(observation[field])) for field in ("close", "nav"))
             premium = (close / nav - 1) * 100
@@ -243,30 +348,51 @@ def apply_fund_ratings(
             evidence = observation["evidence"]
             sources = list(dict.fromkeys(receipt["url"] for receipt in
                                          evidence["close_receipts"] + evidence["comparison_receipts"]))
+            obs_prem_status = "high_risk" if premium > FUND_PREMIUM_RISK_PCT else "normal"
+            if obs_prem_status == "high_risk":
+                risk_flags.extend(("high_premium", "verified_high_premium"))
             item.update(rating_status=status, rating_day=observation["day"], rating_premium_pct=rounded,
-                        rating_sources=sources, premium_status="high_risk" if premium > FUND_PREMIUM_RISK_PCT else "normal",
+                        rating_sources=sources, premium_status=obs_prem_status,
                         rating_detail=(f"{observation['day']} 收盘 {observation['close']:g}，"
                                        f"同日官方单位净值 {observation['nav']:g}（{observation['currency']}）。"
                                        f"收盘相比净值 {rounded:+.2f}%。"
                                        + ("基金挂牌与底层资产的收盘、净值计价时钟可能不同。" if item.get("channel") == "境内QDII" else "")))
+        item["risk_flags"] = list(dict.fromkeys(risk_flags))
         label = FUND_RATINGS[item["rating_status"]]
-        item.update(rating_label=label, action_role=label, premium_note=item["rating_detail"],
+        has_high_risk_flag = (
+            code in HIGH_RISK_FUND_CODES
+            or bool(HIGH_RISK_FLAGS.intersection(item["risk_flags"]))
+            or item["premium_status"] == "high_risk"
+        )
+        display_action_role = (
+            f"高危警戒 · {label}"
+            if (not is_gold_locked_fund and has_high_risk_flag)
+            else label
+        )
+        item.update(rating_label=label, action_role=display_action_role, premium_note=item["rating_detail"],
                     execution_status="pending", execution_note="本期场内交易状态待核。", execution_source_url="")
         execution = {}
-        if item.get("asset_class") == "gold" and gold_locked is not False:
-            item.update(action_role="红灯锁 · 新仓0%", execution_status="gold_locked",
-                        execution_note="黄金红灯有效，新开黄金仓位为零。")
-        elif root is not None and str(item.get("channel") or "").startswith("境内") and re.fullmatch(r"5\d{5}", code):
+        if root is not None and str(item.get("channel") or "").startswith("境内") and re.fullmatch(r"[15]\d{5}", code):
             try:
-                execution = fund_execution_status.resolve(root, code, horizon)
+                venue = "sse" if code.startswith("5") else "szse"
+                execution = fund_execution_status.resolve(root, code, horizon, venue=venue)
             except (OSError, AttributeError, KeyError, TypeError, ValueError):
                 execution = {}
-            if code in pcf_map and (execution.get(fund_execution_status.PRIMARY) or {}).get("status") in (None, "pending"):
-                execution = {**execution, fund_execution_status.PRIMARY: pcf_map[code]}
+        if code in pcf_map and (execution.get(fund_execution_status.PRIMARY) or {}).get("status") in (None, "pending", "unknown"):
+            execution = {**execution, fund_execution_status.PRIMARY: pcf_map[code]}
+        if is_gold_locked_fund:
+            item.update(action_role=GOLD_LOCK_ACTION_LABEL, execution_status="gold_locked",
+                        execution_note="黄金红灯有效，新开黄金仓位为零。")
+        elif execution:
             secondary = execution.get(fund_execution_status.SECONDARY, {})
-            if secondary.get("status") == "suspension_recorded":
-                item.update(execution_status="suspension_recorded", execution_source_url=secondary["source"]["url"],
+            sec_state = fund_execution_status.classify_secondary_trading(secondary) if secondary else ""
+            if sec_state == fund_execution_status.SECONDARY_SUSPENDED or secondary.get("status") == "suspension_recorded":
+                item.update(execution_status="suspension_recorded",
+                            execution_source_url=(secondary.get("source") or {}).get("url", ""),
                             execution_note=f"交易所公布 {secondary['session_date']} 有停牌安排，见公告时段。")
+            elif sec_state == fund_execution_status.SECONDARY_OPEN_CONFIRMED:
+                item.update(execution_status="open_confirmed",
+                            execution_note=f"{secondary.get('session_date') or ''} 场内成交活跃，未见停牌公告。".strip())
         assessment = _fund_assessment(item, quote, horizon, calendar_overrides, root, execution)
         if observation is None:
             v_close = assessment.get("verified_close")

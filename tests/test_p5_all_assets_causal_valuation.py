@@ -407,7 +407,7 @@ class PhaseP5AllAssetsCausalValuationTests(unittest.TestCase):
         hk_closed = cn_closed | {"etf_02840"}
         london_closed = hk_closed | {"etf_IGLN"}
         for cn, overseas, closed in (
-            ("14:59:59.999999", "2026-12-02T16:09:59.999999+08:00", {"cmd_AU0"}),
+            ("14:59:59.999999", "2026-12-02T16:09:59.999999+08:00", set()),
             ("15:00:00", "2026-12-02T16:10:00+08:00", hk_closed),
             ("15:00:00", "2026-12-03T00:34:59.999999+08:00", hk_closed),
             ("15:00:00", "2026-12-03T00:35:00+08:00", london_closed),

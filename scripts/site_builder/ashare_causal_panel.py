@@ -263,7 +263,6 @@ def _render_etfs_table(etfs: list[dict[str, Any]], *, compact: bool) -> str:
     bucket_counts: dict[str, int] = {"all": len(items)}
     for e in items:
         bk = _etf_filter_bucket(e)
-        code = str(e.get("code") or "")
         bucket_counts[bk] = bucket_counts.get(bk, 0) + 1
 
     filter_bar = ""
@@ -294,6 +293,7 @@ def _render_etfs_table(etfs: list[dict[str, Any]], *, compact: bool) -> str:
     rows: list[str] = []
     for e in items:
         bk = _etf_filter_bucket(e)
+        row_code = str(e.get("code") or "").strip()
         hc = float(e.get("haircut_adj_pct") or 0.0)
         hc_txt = f"-{hc:.1f}%" if hc >= 0.1 else "0.0%"
         c5 = (e.get("cone_5d") or {}).get("factor_adjusted") or {}
@@ -303,14 +303,14 @@ def _render_etfs_table(etfs: list[dict[str, Any]], *, compact: bool) -> str:
             else "—"
         )
         search_txt = (
-            f"{e.get('code', '')} {e.get('name', '')} {e.get('channel', '')} "
+            f"{row_code} {e.get('name', '')} {e.get('channel', '')} "
             f"{e.get('val_method_zh', '')} {e.get('action_status_zh', '')}"
         ).lower()
         rows.append(
             f'<tr data-causal-row="etf" data-causal-cat="{bk}" data-causal-q="{_esc(search_txt)}">'
-            f'<td><strong>{_esc(e.get("name"))}</strong> <span class="code-tag">{_esc(e.get("code"))}</span>'
+            f'<td><strong>{_esc(e.get("name"))}</strong> <span class="code-tag">{_esc(row_code)}</span>'
             f'<div class="sec-sub">{_esc(e.get("channel"))} · {_esc(e.get("val_method_zh"))}</div>'
-            f'<a href="asset-news.html?asset_id=fund%3Aa-share%3A{_esc(code)}#asset-news-index">核对份额资料</a></td>'
+            f'<a href="asset-news.html?asset_id=fund%3Aa-share%3A{_esc(row_code)}#asset-news-index">核对份额资料</a></td>'
             f'<td class="num-cell {_val_cls(e.get("base_mispricing_pct"))}">{_fmt_signed(e.get("base_mispricing_pct"))}</td>'
             f'<td class="num-cell {_val_cls(e.get("liquidity_val_adj_pct"))}">{_fmt_signed(e.get("liquidity_val_adj_pct"))}</td>'
             f'<td class="num-cell {_val_cls(e.get("news_spillover_val_adj_pct"))}">{_fmt_signed(e.get("news_spillover_val_adj_pct"))}</td>'
@@ -371,8 +371,10 @@ def _render_stocks_table(stocks: list[dict[str, Any]], *, compact: bool) -> str:
         hc_badge = f'<div class="causal-caveat">治理/风险折价 -{hc:.1f}%</div>' if current and hc >= 0.5 else ""
         cav = str(s.get("valuation_caveat_zh") or "")
         cav_html = f'<div class="causal-caveat">{_esc(cav)}</div>' if cav else ""
+        is_gold_locked = bool(s.get("gold_locked"))
+        status_zh = equity_status(s, gold_locked=is_gold_locked)
         search_txt = (
-            f"{s.get('code', '')} {s.get('name', '')} {s.get('sector_zh', '')} {equity_status(s)}"
+            f"{s.get('code', '')} {s.get('name', '')} {s.get('sector_zh', '')} {status_zh}"
         ).lower()
         rows.append(
             f'<tr data-causal-row="stock" data-causal-q="{_esc(search_txt)}">'
@@ -382,7 +384,7 @@ def _render_stocks_table(stocks: list[dict[str, Any]], *, compact: bool) -> str:
             f'{equity_valuation_components(s, "base_mispricing_pct", "liquidity_val_adj_pct", "news_spillover_val_adj_pct")}'
             f'{equity_valuation_cell(s)}'
             f'{equity_risk_cell(s)}'
-            f'<td>{_status_chip(equity_status(s))}{disc_html}'
+            f'<td>{_status_chip(status_zh)}{disc_html}'
             f'{_driver_pills(s.get("top_drivers") or [], limit=2, skip_direct=bool(discs)) if current else ""}</td>'
             "</tr>"
         )

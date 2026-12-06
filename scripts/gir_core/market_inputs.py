@@ -6,12 +6,14 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .observations import filter_shard_document_at_cutoff, shard_available_for_cutoff
 from .time_cst import parse_edition_id, parse_iso_aware
 
 
 def select_known_shard(
     repo: Path, relative_path: str, current: dict[str, Any], current_sha256: str, cutoff: str | None,
     *, frozen_input: dict[str, Any] | None = None, frozen_key: str | None = None,
+    expected_edition_id: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Prefer a bounded active shard, then verify the newest eligible archive version."""
     target = Path(relative_path)
@@ -39,7 +41,25 @@ def select_known_shard(
         return {}, {"status": "unavailable"}
     available = candidate(current, current_sha256, "current_file", current.get("generated_at_cst"), stop)
     if available:
-        return available[1:]
+        return filter_shard_document_at_cutoff(available[1], stop), available[2]
+    if (
+        isinstance(current, dict)
+        and current.get("series")
+        and shard_available_for_cutoff(
+            stop,
+            edition_id=current.get("edition_id"),
+            generated_at=current.get("generated_at_cst"),
+            expected_edition_id=expected_edition_id,
+        )
+    ):
+        bounded = filter_shard_document_at_cutoff(current, stop)
+        return bounded, {
+            "status": "current_file",
+            "edition": current.get("edition_id"),
+            "generated_at_cst": current.get("generated_at_cst"),
+            "known_at": stop.isoformat(),
+            "sha256": current_sha256,
+        }
 
     alternatives = []
     if frozen_input and frozen_key and frozen_input["inputs"].get(frozen_key):
@@ -78,5 +98,6 @@ def select_known_shard(
         except (OSError, KeyError, TypeError, ValueError, AttributeError):
             continue
     if alternatives:
-        return max(alternatives, key=lambda item: item[0])[1:]
+        _, chosen_doc, chosen_evidence = max(alternatives, key=lambda item: item[0])
+        return filter_shard_document_at_cutoff(chosen_doc, stop), chosen_evidence
     return {}, {"status": "unavailable"}

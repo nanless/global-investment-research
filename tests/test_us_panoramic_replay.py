@@ -211,8 +211,22 @@ class USPanoramicReplayTest(TestCase):
             missing = load_us_fundamentals_offline(root, known_at=late["captured_at"])
             self.assertEqual(set(missing["records"]), set(original["records"]))
             self.assertTrue(all(row["filed_annual_eps"] is None for row in missing["records"].values()))
+            self.assertTrue(any(row["close"] is not None for row in missing["records"].values()))
             (state / "market_state.json").unlink()
-            self.assertEqual(load_us_fundamentals_offline(root), missing)
+            no_market_state = load_us_fundamentals_offline(root)
+            self.assertEqual(set(no_market_state["records"]), set(missing["records"]))
+            self.assertTrue(all(row["filed_annual_eps"] is None for row in no_market_state["records"].values()))
+            self.assertTrue(all(row["close"] is None and row["chg_1d_pct"] is None
+                                for row in no_market_state["records"].values()))
+            price_fields = {"close", "chg_1d_pct", "safety_anchor_mispricing_pct"}
+            strip_prices = lambda payload: {
+                **payload,
+                "records": {
+                    tk: {k: v for k, v in rec.items() if k not in price_fields}
+                    for tk, rec in payload["records"].items()
+                },
+            }
+            self.assertEqual(strip_prices(no_market_state), strip_prices(missing))
 
     def test_cash_early_close_separate_from_vix_and_asian_inputs(self):
         for symbol, market, row_date, bound in (

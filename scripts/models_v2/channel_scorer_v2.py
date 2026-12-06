@@ -39,10 +39,11 @@ else:  # pragma: no cover - script-dir top-level import
 
 from .commodity_state_engine import commodity_etf_quote
 from .deposit_insurance import CONTRACT_FIELDS, MANDATE_FIELDS, compare_deposit_accounts
-from .etf_inventory_helper import fund_execution_evidence, load_enriched_etf_inventory, validated_premium_observation
+from .etf_inventory_helper import fund_execution_evidence, fund_execution_status, load_enriched_etf_inventory, validated_premium_observation
 from .fixed_income_factor_graph import FIXED_INCOME_NODES, _safe_float
 from .fixed_income_valuation import evaluate_fixed_income_panoramic
 from .non_equity_v2 import (
+    CSRC_2026_SALES_FEE_CAPS,
     cip_hedged_spread,
     fund_ac_breakeven_days,
     mortgage_prepay_hurdle,
@@ -331,6 +332,82 @@ def _deposit_rate_inputs(root: Path, as_of: date, edition: str) -> dict[str, dic
     return result
 
 
+def _classify_exchange_fund_candidate(
+    *,
+    code: str,
+    name: str,
+    premium_pct: float | None,
+    secondary_trading: dict[str, Any] | None,
+    ok_status: str,
+    high_premium_lamp: str,
+    score: float | None = None,
+    include_note: bool = False,
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """Classify an exchange-traded fund candidate using the shared 3-state secondary-trading & ±2% premium gate."""
+    sec_state = fund_execution_status.classify_secondary_trading(secondary_trading)
+    score_extra = {"score": round(score, 1)} if score is not None else {}
+
+    if premium_pct is None:
+        return None, {
+            "code": code,
+            "name": name,
+            "premium_pct": None,
+            **score_extra,
+            "lamp": "amber",
+            "status": "pending_nav",
+            "blocked_reason": "场内交易状态、同日净值或同刻参考值待核。",
+        }
+    if premium_pct > 2.0:
+        return None, {
+            "code": code,
+            "name": name,
+            "premium_pct": premium_pct,
+            **score_extra,
+            "lamp": high_premium_lamp,
+            "status": "avoid_high_premium",
+            "blocked_reason": f"按原始精度计算的场内溢价 {premium_pct:+.4f}% 超过本项目 2% 上限。",
+        }
+    if sec_state == fund_execution_status.SECONDARY_SUSPENDED:
+        return None, {
+            "code": code,
+            "name": name,
+            "premium_pct": premium_pct,
+            **score_extra,
+            "lamp": "red",
+            "status": "suspended",
+            "blocked_reason": "交易所已公布停牌安排，暂停推荐。",
+        }
+    if premium_pct < -2.0:
+        return None, {
+            "code": code,
+            "name": name,
+            "premium_pct": premium_pct,
+            "lamp": "amber",
+            "status": "review_trading",
+            "blocked_reason": "大幅贴水原因待核。",
+        }
+
+    is_open_confirmed = sec_state == fund_execution_status.SECONDARY_OPEN_CONFIRMED
+    rec_item: dict[str, Any] = {
+        "code": code,
+        "name": name,
+        "premium_pct": premium_pct,
+        **score_extra,
+        "status": ok_status,
+        "secondary_status": sec_state,
+        "open_verified": is_open_confirmed,
+    }
+    if include_note:
+        rec_item["note"] = (
+            "场内交易与一级市场申赎分开核对。"
+            if is_open_confirmed
+            else "场内交易与一级市场申赎分开核对；未见交易所停牌公告，成交状态待核。"
+        )
+    if not is_open_confirmed:
+        rec_item["trading_status_badge"] = "交易状态待核（未见停牌公告）"
+    return rec_item, None
+
+
 def evaluate_all_12_channels(
     repo_root: Path,
     *,
@@ -442,8 +519,11 @@ def evaluate_all_12_channels(
         return observation["premium_pct"] if observation is not None else None
 
     def _execution_views(codes: tuple[str, ...]) -> dict[str, dict[str, Any]]:
-        return {code: fund_execution_evidence(root, code, (catalogue.get(code) or {}).get("channel"), cutoff)
-                for code in codes}
+        views: dict[str, dict[str, Any]] = {}
+        for code in codes:
+            raw_view = fund_execution_evidence(root, code, (catalogue.get(code) or {}).get("channel"), cutoff)
+            views[code] = fund_execution_status.enrich_execution_evidence(root, code, raw_view, cutoff)
+        return views
 
     channels_out: dict[str, dict[str, Any]] = {}
 
@@ -497,11 +577,45 @@ def evaluate_all_12_channels(
     repo_day = repo_cal["as_of"]
     live_repo_rate = _safe_float(repo_day.get("expected_gc001_pct"))
     repo_net = _safe_float(repo_day.get("net_annualized_pct"))
+    dr001_live = _safe_float(snap.get("dr001_pct"))
+    modeled_repo_rate = _safe_float(repo_day.get("modeled_gc001_pct"))
+    gc001_minus_dr001_bp = _safe_float(repo_cal.get("gc001_minus_dr001_bp"))
+    # Detect SSE GC001 15:00-15:30 closing-crash distortion (tail-session idle-cash dump below DR001 / modeled rate)
+    closing_crash_distorted = bool(
+        live_repo_rate is not None
+        and (
+            (gc001_minus_dr001_bp is not None and gc001_minus_dr001_bp < -5.0)
+            or (modeled_repo_rate is not None and live_repo_rate < modeled_repo_rate - 0.20)
+        )
+    )
     prem_360 = _etf_prem("511360")
-    score_repo = None if repo_net is None else _clamp(60.0 + 18.0 * repo_net + 0.55 * ch_deltas["reverse_repo"])
+    if repo_net is None:
+        score_repo = None
+    else:
+        # Calibrate around 1.50% neutral cash hurdle so sub-1.1% closing-crash quotes never score green / #1.
+        score_repo = _clamp(50.0 + 14.0 * (repo_net - 1.50) + 0.35 * ch_deltas["reverse_repo"])
+        if closing_crash_distorted:
+            score_repo = min(score_repo, 55.0)
     short_fund_display = "511360 折溢价待核" if prem_360 is None else f"511360 已核折溢价 {prem_360:+.2f}%"
-    repo_display = ("逆回购报价待核" if repo_net is None else
-                    f"按已核报价和 {repo_day['actual_interest_days']} 天占款估算，逆回购年化净息 {repo_net:.2f}%")
+    if repo_net is None:
+        repo_display = "逆回购报价待核"
+    elif closing_crash_distorted:
+        repo_display = (
+            f"按收盘报价和 {repo_day['actual_interest_days']} 天占款估算，逆回购年化净息 {repo_net:.2f}%"
+            "（尾盘报价低于DR001/常态水平，存在15:00-15:30尾盘跳水失真，建议14:30前操作）"
+        )
+    else:
+        repo_display = f"按已核报价和 {repo_day['actual_interest_days']} 天占款估算，逆回购年化净息 {repo_net:.2f}%"
+    repo_alerts = [
+        "按券商列示的计息天数、资金可用日、可取日与佣金比较逆回购期限。",
+        "短融基金具有价格和信用风险。不同期限的逆回购年化与债券基金一年情景分开看。",
+    ]
+    if closing_crash_distorted:
+        repo_alerts.insert(
+            0,
+            f"尾盘失真提示：GC001 收盘报价 {live_repo_rate:.3f}%（净年化 {repo_net:.2f}%）低于 DR001/日内常态，"
+            "实操应避开 15:00-15:30 尾盘跳水时段。",
+        )
     channels_out["reverse_repo"] = _finalize_channel(
         "reverse_repo",
         score=score_repo,
@@ -509,16 +623,16 @@ def evaluate_all_12_channels(
         actuarial_metrics={
             "gc001_live_pct": live_repo_rate,
             "gc001_net_annualized_pct": repo_net,
+            "dr001_live_pct": dr001_live,
+            "gc001_minus_dr001_bp": gc001_minus_dr001_bp,
+            "gc001_closing_crash_distorted": closing_crash_distorted,
             "511360_net_yield_pct": e511360["net_carry_roll_1y_pct"],
             "511360_premium_pct": prem_360,
             "next_thursday_repo": repo_cal["next_thursday"],
             "pre_holiday_golden_day": repo_cal["pre_holiday_golden"],
             "friday_mmf_trap_check": repo_cal["friday_mmf_premium_trap"],
         },
-        red_line_alerts=[
-            "按券商列示的计息天数、资金可用日、可取日与佣金比较逆回购期限。",
-            "短融基金具有价格和信用风险。不同期限的逆回购年化与债券基金一年情景分开看。",
-        ],
+        red_line_alerts=repo_alerts,
         summary_zh=f"{repo_display}。{short_fund_display}。",
     )
 
@@ -598,13 +712,56 @@ def evaluate_all_12_channels(
     usd_retail_dep_pct = deposit_rates["usd_retail_dep_pct"]["value"]
     fwd_1y_fx = (boc_mid * (1.0 + cn1y / 100.0) / (1.0 + us1y / 100.0)
                  if boc_mid is not None and cn1y is not None and us1y is not None else None)
-    cip_inst = cip_hedged_spread(
-        foreign_yield_pct=us1y, domestic_yield_pct=cn1y, spot_fx=boc_mid, forward_1y_fx=fwd_1y_fx,
-    ) if fwd_1y_fx is not None else None
-    cip_retail = cip_hedged_spread(
-        foreign_yield_pct=usd_retail_dep_pct, domestic_yield_pct=cn1y,
-        spot_fx=boc_ask, forward_1y_fx=fwd_1y_fx,
-    ) if fwd_1y_fx is not None else None
+    theoretical_cip_hedge_cost_pct = (
+        round(((1.0 + cn1y / 100.0) / (1.0 + us1y / 100.0) - 1.0) * 100.0, 3)
+        if cn1y is not None and us1y is not None
+        else None
+    )
+    bank_fwd_1y_fx = _safe_float(snap.get("bank_forward_1y_bid"))
+    bank_fwd_verified = bool(bank_fwd_1y_fx is not None and bank_fwd_1y_fx > 0 and fresh_fx)
+    if bank_fwd_verified and cn1y is not None and us1y is not None:
+        cip_inst = {
+            **cip_hedged_spread(
+                foreign_yield_pct=us1y, domestic_yield_pct=cn1y,
+                spot_fx=boc_mid, forward_1y_fx=bank_fwd_1y_fx,
+            ),
+            "status": "verified_bank_forward",
+            "forward_basis": "observed_bank_forward_1y",
+            "theoretical_cip_hedge_cost_pct": theoretical_cip_hedge_cost_pct,
+        }
+        cip_retail = {
+            **cip_hedged_spread(
+                foreign_yield_pct=usd_retail_dep_pct, domestic_yield_pct=cn1y,
+                spot_fx=boc_ask, forward_1y_fx=bank_fwd_1y_fx,
+            ),
+            "status": "verified_bank_forward",
+            "forward_basis": "observed_bank_forward_1y",
+            "theoretical_cip_hedge_cost_pct": theoretical_cip_hedge_cost_pct,
+        }
+    elif fwd_1y_fx is not None:
+        # Never evaluate cip_hedged_spread() against a self-synthesized CIP forward (which yields a tautological 0.0bp).
+        cip_inst = {
+            "status": "unverified_bank_forward",
+            "forward_basis": "theoretical_cip_only",
+            "theoretical_cip_forward_1y_fx": round(fwd_1y_fx, 4),
+            "theoretical_cip_hedge_cost_pct": theoretical_cip_hedge_cost_pct,
+            "hedged_foreign_yield_pct": None,
+            "net_spread_vs_domestic_bp": None,
+            "note_zh": "缺少可成交银行1年期远期结汇报价；仅列理论利率平价对冲成本，不自反算0.0bp套利利差。",
+        }
+        cip_retail = {
+            "status": "unverified_bank_forward",
+            "forward_basis": "theoretical_cip_only",
+            "theoretical_cip_forward_1y_fx": round(fwd_1y_fx, 4),
+            "theoretical_cip_hedge_cost_pct": theoretical_cip_hedge_cost_pct,
+            "retail_spot_ask_slippage_bp": round(((boc_ask / boc_mid) - 1.0) * 10000.0, 1) if boc_mid else None,
+            "hedged_foreign_yield_pct": None,
+            "net_spread_vs_domestic_bp": None,
+            "note_zh": "银行零售远期锁汇实盘报价待核；仅列理论利率平价对冲成本与现汇点差作参照。",
+        }
+    else:
+        cip_inst = None
+        cip_retail = None
     breakeven_exit_fx_retail = (round(boc_ask * (1.0 + cn1y / 100.0) / (1.0 + usd_retail_dep_pct / 100.0), 4)
                               if fresh_fx and cn1y is not None else None)
     comparison = (f"中行 {fx_obs.astimezone(non_equity_products.CST):%H:%M:%S} 美元现汇牌价，银行买入／卖出 "
@@ -623,7 +780,13 @@ def evaluate_all_12_channels(
             "boc_fx_receipt": boc_receipt if fresh_fx else None,
             "boc_roundtrip_spread_bp": boc_spread_bp,
             "pure_cip_forward_1y_fx": round(fwd_1y_fx, 4) if fwd_1y_fx is not None else None,
-            "cip_basis_assumption": "one_year_sovereign_curve_midpoint_scenario",
+            "theoretical_cip_hedge_cost_pct": theoretical_cip_hedge_cost_pct,
+            "bank_forward_1y_verified": bank_fwd_verified,
+            "cip_basis_assumption": (
+                "observed_bank_forward_1y"
+                if bank_fwd_verified
+                else "theoretical_cip_cost_unverified_bank_forward"
+            ),
             "cip_institutional_1y": cip_inst, "cip_retail_usd_360": cip_retail, "cip_retail_usd": cip_retail,
             "rate_inputs": deposit_rates,
             "breakeven_exit_fx_vs_rmb_cd": None,
@@ -705,22 +868,65 @@ def evaluate_all_12_channels(
                    f"已核一周理财观测，破净率 {wmp_bp:.2f}%，规模周净流出 {wmp_out:.0f} 亿元（负数表示净流入）。")
 
     hold_days = profile["fund_hold_days"]
+    # 2026 CSRC public-fund sales fee reform caps imported from non_equity_v2.CSRC_2026_SALES_FEE_CAPS (effective 2026-01-01).
+    csrc_2026_fee_caps = {
+        "effective_date": "2026-01-01",
+        "equity": {
+            "a_front_cap_pct": CSRC_2026_SALES_FEE_CAPS["equity"]["a_front_cap_pct"],
+            "c_service_cap_pa_pct": CSRC_2026_SALES_FEE_CAPS["equity"]["c_service_cap_pa_pct"],
+        },
+        "mixed": {
+            "a_front_cap_pct": CSRC_2026_SALES_FEE_CAPS["mixed"]["a_front_cap_pct"],
+            "c_service_cap_pa_pct": CSRC_2026_SALES_FEE_CAPS["mixed"]["c_service_cap_pa_pct"],
+        },
+        "bond": {
+            "a_front_cap_pct": CSRC_2026_SALES_FEE_CAPS["bond"]["a_front_cap_pct"],
+            "c_service_cap_pa_pct": CSRC_2026_SALES_FEE_CAPS["bond"]["c_service_cap_pa_pct"],
+        },
+        "index_bond": {
+            "a_front_cap_pct": CSRC_2026_SALES_FEE_CAPS["bond"]["a_front_cap_pct"],
+            "c_service_cap_pa_pct": CSRC_2026_SALES_FEE_CAPS["mixed"]["c_service_cap_pa_pct"],
+        },
+        "c_service_waived_after_1y": True,
+    }
     fee_scenarios = {}
-    for group, front, service in (("index_bond", .06, .40), ("active_equity", .15, .75)):
-        breakeven = fund_ac_breakeven_days(a_front_fee_pct=front, c_service_fee_pa_pct=service)
-        class_c_cost = service * hold_days / 365.0
+    for group, ftype, front, service in (
+        ("index_bond", "bond", 0.03, 0.20),
+        ("bond", "bond", 0.03, 0.15),
+        ("mixed", "mixed", 0.05, 0.20),
+        ("active_equity", "equity", 0.08, 0.40),
+    ):
+        breakeven = fund_ac_breakeven_days(
+            a_front_fee_pct=front,
+            c_service_fee_pa_pct=service,
+            fund_type=ftype,
+        )
+        effective_c_days = min(hold_days, 365)
+        class_c_cost = service * effective_c_days / 365.0
         illustrative_class = None
-        if 0 < hold_days <= 365:
+        if hold_days > 0:
             illustrative_class = "相同" if math.isclose(front, class_c_cost) else "A" if front < class_c_cost else "C"
-        fee_scenarios[group] = {**breakeven, "a_front_fee_pct": front, "c_service_fee_pa_pct": service,
-                                "illustrative_lower_fee_class": illustrative_class}
+        cap_entry = csrc_2026_fee_caps[group if group in csrc_2026_fee_caps else ftype]
+        fee_scenarios[group] = {
+            **breakeven,
+            "a_front_fee_pct": front,
+            "c_service_fee_pa_pct": service,
+            "a_front_cap_pct": cap_entry["a_front_cap_pct"],
+            "c_service_cap_pa_pct": cap_entry["c_service_cap_pa_pct"],
+            "c_fee_capped_after_1y": True,
+            "c_cost_at_hold_days_pct": round(class_c_cost, 4),
+            "illustrative_lower_fee_class": illustrative_class,
+        }
     channels_out["funds_wm"] = _finalize_channel(
         "funds_wm", score=score_funds_wm, recommended_products=[],
         actuarial_metrics={
             "wmp_break_par_pct": wmp_bp,
             "wmp_weekly_outflow_100m_rmb": wmp_out,
             "wmp_receipt": snap.get("wmp_receipt"),
+            "csrc_2026_fee_caps": csrc_2026_fee_caps,
             "ac_breakeven_index_bond_1fold": fee_scenarios["index_bond"],
+            "ac_breakeven_bond_1fold": fee_scenarios["bond"],
+            "ac_breakeven_mixed_1fold": fee_scenarios["mixed"],
             "ac_breakeven_active_equity_1fold": fee_scenarios["active_equity"],
             "user_hold_days": hold_days,
             "recommended_share_class": None,
@@ -775,11 +981,15 @@ def evaluate_all_12_channels(
     tax_pct = profile["marginal_tax_pct"]
     yrs_retire = profile["years_to_retire"]
     taxable_income = profile["annual_taxable_income_rmb"]
-    pension_assumptions = {"years_to_retire": yrs_retire, "gross_return_pct": 4.0, "y_share_fee_saving_pct": 0.30}
+    pension_assumptions = {"years_to_retire": yrs_retire, "gross_return_pct": 4.0, "y_share_fee_saving_pct": 0.0}
     eet = pension_eet_benefit(marginal_tax_pct=tax_pct, annual_taxable_income_rmb=taxable_income, **pension_assumptions)
     days_to_dec31 = max(0, (date(as_of_date.year, 12, 31) - as_of_date).days)
     advantage = eet["terminal_wealth_advantage_pct"]
-    score_pension = None if advantage is None else _clamp(50.0 + 1.2 * advantage)
+    if advantage is None:
+        score_pension = None
+    else:
+        raw_pension_score = _clamp(50.0 + 1.2 * advantage)
+        score_pension = min(45.0, raw_pension_score) if not eet["recommended"] else raw_pension_score
     bracket_table = {f"{bracket}%": pension_eet_benefit(marginal_tax_pct=bracket, **pension_assumptions)
                      for bracket in (0, 3, 10, 20, 25, 30, 35, 45)}
     if advantage is None:
@@ -828,35 +1038,19 @@ def evaluate_all_12_channels(
         ("159509", "景顺长城纳指科技ETF", prem_159509),
         ("513300", "华夏纳斯达克ETF", prem_513300),
     ):
-        if prem is None:
-            qdii_blocked.append({
-                "code": code,
-                "name": name,
-                "premium_pct": None,
-                "status": "pending_nav",
-                "lamp": "amber",
-                "blocked_reason": "场内交易状态、同日净值或同刻参考值待核。",
-            })
-        elif prem > 2.0:
-            qdii_blocked.append({
-                "code": code,
-                "name": name,
-                "premium_pct": prem,
-                "status": "avoid_high_premium",
-                "lamp": "red",
-                "blocked_reason": f"按原始精度计算的场内溢价 {prem:+.4f}% 超过本项目 2% 上限。",
-            })
-        elif prem < -2.0 or qdii_execution.get(code, {}).get("secondary_trading", {}).get("open_verified") is not True:
-            qdii_blocked.append({"code": code, "name": name, "premium_pct": prem, "status": "review_trading",
-                                 "lamp": "amber", "blocked_reason": "交易状态或大幅贴水原因待核。"})
-        else:
-            qdii_recs.append({
-                "code": code,
-                "name": name,
-                "premium_pct": prem,
-                "status": "eligible_low_premium",
-                "note": "场内交易与一级市场申赎分开核对。",
-            })
+        rec_item, blk_item = _classify_exchange_fund_candidate(
+            code=code,
+            name=name,
+            premium_pct=prem,
+            secondary_trading=qdii_execution.get(code, {}).get("secondary_trading"),
+            ok_status="eligible_low_premium",
+            high_premium_lamp="red",
+            include_note=True,
+        )
+        if rec_item is not None:
+            qdii_recs.append(rec_item)
+        if blk_item is not None:
+            qdii_blocked.append(blk_item)
 
     qualified_us = any(item["code"] in ("159509", "513300") for item in qdii_recs)
     qualified_non_us = [item["premium_pct"] for item in qdii_recs if item["code"] in ("513800", "159561")]
@@ -1052,37 +1246,19 @@ def evaluate_all_12_channels(
         ("159981", "建信能源化工期货ETF（通胀对冲卫星）", prem_159981, score_159981),
         ("159985", "华夏豆粕期货ETF", prem_159985, score_159985),
     ):
-        if prem is None:
-            comm_blocked.append({
-                "code": code,
-                "name": name,
-                "premium_pct": None,
-                "score": round(sc_val, 1),
-                "lamp": "amber",
-                "status": "pending_nav",
-                "blocked_reason": "场内交易状态、同日净值或同刻参考值待核。",
-            })
-        elif prem > 2.0:
-            comm_blocked.append({
-                "code": code,
-                "name": name,
-                "premium_pct": prem,
-                "score": round(sc_val, 1),
-                "lamp": "amber",
-                "status": "avoid_high_premium",
-                "blocked_reason": f"按原始精度计算的场内溢价 {prem:+.4f}% 超过本项目 2% 上限。",
-            })
-        elif prem < -2.0 or commodity_execution[code]["secondary_trading"]["open_verified"] is not True:
-            comm_blocked.append({"code": code, "name": name, "premium_pct": prem, "status": "review_trading",
-                                 "lamp": "amber", "blocked_reason": "交易状态或大幅贴水原因待核。"})
-        else:
-            comm_recs.append({
-                "code": code,
-                "name": name,
-                "premium_pct": prem,
-                "score": round(sc_val, 1),
-                "status": "satellite_near_par",
-            })
+        rec_item, blk_item = _classify_exchange_fund_candidate(
+            code=code,
+            name=name,
+            premium_pct=prem,
+            secondary_trading=commodity_execution.get(code, {}).get("secondary_trading"),
+            ok_status="satellite_near_par",
+            high_premium_lamp="amber",
+            score=sc_val,
+        )
+        if rec_item is not None:
+            comm_recs.append(rec_item)
+        if blk_item is not None:
+            comm_blocked.append(blk_item)
 
     near_par_codes = [str(p["code"]) for p in comm_recs if not p.get("gold_bearing")]
     hi_prem_codes = [

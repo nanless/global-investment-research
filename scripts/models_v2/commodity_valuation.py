@@ -59,7 +59,7 @@ from .commodity_state_engine import (
     _safe_float,
     build_commodity_causal_state,
 )
-from .etf_inventory_helper import fund_execution_evidence
+from .etf_inventory_helper import fund_execution_evidence, fund_execution_status
 
 # Unified calibrated shrinkage shared identically between live cones & causal backtest
 DRIFT_SHRINK: float = 0.35
@@ -1169,7 +1169,10 @@ def _evaluate_17_etfs(
         catalogue_alert = q.get("premium_status") == "high_risk"
         execution = None
         if not is_gold and prem_pct is not None:
-            execution = fund_execution_evidence(repo, code, spec["channel"], state["_market_state"]["as_of_cst"])
+            raw_exec = fund_execution_evidence(repo, code, spec["channel"], state["_market_state"]["as_of_cst"])
+            execution = fund_execution_status.enrich_execution_evidence(
+                repo, code, raw_exec, state["_market_state"]["as_of_cst"]
+            )
 
         # H5: Non-double-counted structural base_m (159980 no longer duplicates nf_weighted_roll in base_m!)
         bm_rec = benchmarks_by_id.get(spec["underlying"]) or {}
@@ -1227,8 +1230,15 @@ def _evaluate_17_etfs(
             new_buy_allowed = False
             target_tranche = 0.0
             rp_max_wt = 0.0
-        elif execution is not None and (prem_pct < -2.0 or execution["secondary_trading"]["open_verified"] is not True):
-            action_status_zh = "交易状态或大幅贴水原因待核"
+        elif execution is not None and fund_execution_status.classify_secondary_trading(
+            execution.get("secondary_trading")
+        ) == fund_execution_status.SECONDARY_SUSPENDED:
+            action_status_zh = "交易所停牌暂停"
+            new_buy_allowed = False
+            target_tranche = 0.0
+            rp_max_wt = 0.0
+        elif execution is not None and prem_pct < -2.0:
+            action_status_zh = "大幅贴水原因待核"
             new_buy_allowed = False
             target_tranche = 0.0
             rp_max_wt = 0.0
@@ -1238,7 +1248,17 @@ def _evaluate_17_etfs(
             target_tranche = float(policy["target_new_tranche_pct"])
             rp_max_wt = float(policy["risk_parity_max_weight"])
         else:
-            action_status_zh = _mispricing_label(adj_m)
+            sec_state = (
+                fund_execution_status.classify_secondary_trading(execution.get("secondary_trading"))
+                if execution is not None
+                else None
+            )
+            base_label = _mispricing_label(adj_m)
+            action_status_zh = (
+                f"{base_label}（未见停牌·成交待核）"
+                if sec_state == fund_execution_status.SECONDARY_UNVERIFIED
+                else base_label
+            )
             new_buy_allowed = True
             target_tranche = None
             rp_max_wt = None

@@ -1350,7 +1350,12 @@ def _parse_anchor(summary: str, price_num: float | None) -> tuple[float | None, 
     return round(lo, 2), round(hi, 2), gap
 
 
-def _enrich_stock_metrics(entry: dict[str, Any], ah_lookup: dict[str, float]) -> dict[str, Any]:
+def _enrich_stock_metrics(
+    entry: dict[str, Any],
+    ah_lookup: dict[str, float],
+    *,
+    gold_tier0_locked: bool = True,
+) -> dict[str, Any]:
     price_num = _parse_price_num(entry["price"])
     pe_num = _parse_pe_num(entry["valuation"], entry["market"])
     div_pct = _parse_div_pct(entry["valuation"], entry["summary"], entry["market"])
@@ -1360,12 +1365,13 @@ def _enrich_stock_metrics(entry: dict[str, Any], ah_lookup: dict[str, float]) ->
     anchor_low, anchor_high, anchor_gap_pct = _parse_anchor(entry["summary"], price_num)
     comb_txt = f"{entry['valuation']} {entry['summary']}"
     code_key = str(entry.get("code") or "").strip().upper()
-    is_gold_locked = (
+    is_gold_exposed = (
         ("禁新买" in comb_txt)
         or ("黄金红灯" in comb_txt)
         or ("金红灯" in comb_txt)
         or (code_key in _GOLD_LOCKED_CODES)
     )
+    is_gold_locked = bool(is_gold_exposed and gold_tier0_locked)
     entry.update(
         {
             "price_num": price_num,
@@ -1375,7 +1381,9 @@ def _enrich_stock_metrics(entry: dict[str, Any], ah_lookup: dict[str, float]) ->
             "anchor_low": anchor_low,
             "anchor_high": anchor_high,
             "anchor_gap_pct": anchor_gap_pct,
+            "is_gold_exposed": is_gold_exposed,
             "is_gold_locked": is_gold_locked,
+            "gold_locked": is_gold_locked,
         }
     )
     return entry
@@ -1387,6 +1395,7 @@ def extract_all_stocks(
     us_md: str,
     *,
     ah_benchmarks: list[dict[str, Any]] | None = None,
+    gold_tier0_locked: bool = True,
 ) -> list[dict[str, Any]]:
     """Extract all flagship pool stocks across A-Share, HK-Stock, and US-Stock with 4-color ratings & numeric helpers."""
     ah_lookup: dict[str, float] = {}
@@ -1464,6 +1473,7 @@ def extract_all_stocks(
                     "report_url": "reports/a-share.html",
                 },
                 ah_lookup,
+                gold_tier0_locked=gold_tier0_locked,
             )
         )
 
@@ -1497,6 +1507,7 @@ def extract_all_stocks(
                     "report_url": "reports/hk-stock.html",
                 },
                 ah_lookup,
+                gold_tier0_locked=gold_tier0_locked,
             )
         )
 
@@ -1530,6 +1541,7 @@ def extract_all_stocks(
                     "report_url": "reports/us-stock.html",
                 },
                 ah_lookup,
+                gold_tier0_locked=gold_tier0_locked,
             )
         )
 
@@ -4604,13 +4616,6 @@ def build_channel_detail_page(
             enriched_ch_etfs.append(rc)
         related_etfs = enriched_ch_etfs
 
-        def _fmt_ch_etf_fee_td(raw_fee: Any) -> str:
-            s = str(raw_fee or "").strip()
-            m_p = re.match(r"^([^（(]+?)\s*([（(].+)$", s)
-            if m_p:
-                return f'<td class="col-num"><strong>{esc(m_p.group(1).strip())}</strong><div class="sec-sub">{esc(m_p.group(2).strip())}</div></td>'
-            return f'<td class="col-num nw"><strong>{esc(s)}</strong></td>'
-
         def _fmt_ch_etf_causal(item: dict[str, Any]) -> str:
             return asset_evidence.fund_model_chips(item.get("causal_eval"))
 
@@ -4624,10 +4629,10 @@ def build_channel_detail_page(
             + (f' {_dossier_link(str(it.get("asset_news_id") or ""), dossier_ids, prefix="../", label="资料卡")}' if it.get("asset_news_id") else '')
             + '</td>'
             f'<td><span class="etf-chan-tag">{esc(it.get("channel", ""))}</span><div class="sec-sub">{esc(it.get("tracking_index", ""))}</div>{_fmt_ch_etf_causal(it)}</td>'
-            f'{_fmt_ch_etf_fee_td(it.get("fee_total_pct", ""))}'
+            f'{_fmt_etf_fee_td(it)}'
             f'<td>{_fmt_ch_etf_close_div(it)}<div class="sec-sub">{esc(asset_evidence.fund_liquidity_text(it))}</div></td>'
             f'<td><span class="prem-pill prem-{esc(it.get("premium_status", "normal"))}">{esc(it.get("rating_label") or "折溢价待核")}</span><div class="sec-sub">{esc(_compact_etf_cell_text(it.get("premium_note", "")))}</div></td>'
-            f'<td><div><span class="role-pill {_etf_role_cls(it)}">{esc(it.get("execution_note") or "交易状态待核")}</span></div>'
+            f'<td>{_render_etf_role_pill_block(it)}'
             f'<div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="{esc(it.get("code", ""))}">深度拆解</button>'
             f'<button type="button" class="kline-quick-btn" data-etf-code="{esc(it.get("code", ""))}" data-open-tab="kline">📈 K线</button></div></td>'
             f"</tr>"
@@ -4909,6 +4914,146 @@ def _infer_etf_ortho(it: dict[str, Any]) -> tuple[str, str]:
     return ac, reg
 
 
+_LOF_DELISTING_RISK_CODES: frozenset[str] = frozenset({"161226", "164824"})
+_ETF_LOF_DELISTING_FLAGS: frozenset[str] = frozenset(
+    {
+        "lof_delisting_risk",
+        "lof_delisting_proposal",
+        "szse_lof_delisting_proposal_2027",
+        "silver_lof_high_risk",
+    }
+)
+_ETF_HIGH_PREMIUM_FLAGS: frozenset[str] = frozenset(
+    {
+        "high_premium",
+        "high_premium_warning",
+        "verified_high_premium",
+    }
+)
+_ETF_HIGH_RISK_FLAGS: frozenset[str] = (
+    _ETF_LOF_DELISTING_FLAGS
+    | _ETF_HIGH_PREMIUM_FLAGS
+    | frozenset({"high_risk_avoid"})
+)
+
+
+def _effective_etf_fee(item: dict[str, Any] | None) -> float | None:
+    """Return look-through total expense ratio when available, else nominal fee_num."""
+    if not isinstance(item, dict):
+        return None
+    lt = item.get("lookthrough_ter_pct")
+    if isinstance(lt, (int, float)) and not isinstance(lt, bool) and isfinite(lt):
+        return float(lt)
+    fn = item.get("fee_num")
+    if isinstance(fn, (int, float)) and not isinstance(fn, bool) and isfinite(fn):
+        return float(fn)
+    return None
+
+
+def _fmt_etf_fee_td(item_or_raw: Any) -> str:
+    """Render ETF annual fee cell, prioritizing look-through TER breakdown when present."""
+    if isinstance(item_or_raw, dict):
+        lt = item_or_raw.get("lookthrough_ter_pct")
+        if isinstance(lt, (int, float)) and not isinstance(lt, bool) and isfinite(lt):
+            fn = item_or_raw.get("fee_num")
+            uf = item_or_raw.get("underlying_fee_pct")
+            fn_ok = isinstance(fn, (int, float)) and not isinstance(fn, bool) and isfinite(fn)
+            uf_ok = isinstance(uf, (int, float)) and not isinstance(uf, bool) and isfinite(uf)
+            main_txt = f"{float(lt):.2f}%"
+            if uf_ok and float(uf) > 0 and fn_ok:
+                sub_txt = f"（穿透总费，含境内{float(fn):.2f}%+底层{float(uf):.2f}%）"
+            elif fn_ok and float(lt) > float(fn) + 1e-6:
+                sub_txt = f"（穿透总费，境内名义管托{float(fn):.2f}%）"
+            else:
+                sub_txt = "（穿透总费，直投无底层费）"
+            return f'<td class="col-num"><strong>{esc(main_txt)}</strong><div class="sec-sub">{esc(sub_txt)}</div></td>'
+        raw_fee = item_or_raw.get("fee_total_pct", "")
+    else:
+        raw_fee = item_or_raw
+    s = str(raw_fee or "").strip()
+    m_p = re.match(r"^([^（(]+?)\s*([（(].+)$", s)
+    if m_p:
+        return f'<td class="col-num"><strong>{esc(m_p.group(1).strip())}</strong><div class="sec-sub">{esc(m_p.group(2).strip())}</div></td>'
+    return f'<td class="col-num"><strong>{esc(s)}</strong></td>'
+
+
+def _is_etf_high_risk(item: dict[str, Any]) -> bool:
+    """Identify high-risk LOF/QDII ETFs via premium_status, explicit HIGH_RISK_FLAGS allowlist, or lof_delisting_risk."""
+    if not isinstance(item, dict) or item.get("gold_locked"):
+        return False
+    if item.get("premium_status") == "high_risk" or item.get("lof_delisting_risk") is True:
+        return True
+    flags = item.get("risk_flags")
+    if isinstance(flags, (list, tuple, set)) and any(str(f).strip() in _ETF_HIGH_RISK_FLAGS for f in flags):
+        return True
+    role_txt = f"{item.get('structural_role') or ''} {item.get('action_role') or ''}"
+    return any(tok in role_txt for tok in ("高危", "退市"))
+
+
+def _etf_role_pill_display(item: dict[str, Any]) -> tuple[str, str]:
+    """Return (pill_text, secondary_execution_note) so high-risk ETFs always show an explicit warning pill."""
+    exec_note = str(item.get("execution_note") or "").strip()
+    if item.get("gold_locked"):
+        return (exec_note or str(item.get("action_role") or "红灯锁 · 新仓0%").strip(), "")
+    if _is_etf_high_risk(item):
+        flags = {
+            str(f).strip()
+            for f in (item.get("risk_flags") if isinstance(item.get("risk_flags"), (list, tuple, set)) else [])
+            if str(f).strip()
+        }
+        ar = str(item.get("action_role") or "").strip()
+        sr = str(item.get("structural_role") or "").strip()
+        has_lof = bool(item.get("lof_delisting_risk")) or bool(flags & _ETF_LOF_DELISTING_FLAGS) or ("退市" in f"{ar} {sr}")
+        has_prem = bool(flags & _ETF_HIGH_PREMIUM_FLAGS) or (item.get("premium_status") == "high_risk" and not flags)
+        if has_lof and has_prem:
+            pill_txt = "高危警戒 · 拟议退市/高溢价"
+        elif has_lof:
+            pill_txt = "高危警戒 · 拟议退市风险"
+        elif has_prem:
+            pill_txt = "高危警戒 · 高溢价回避"
+        elif ar and any(tok in ar for tok in ("高危", "退市")):
+            pill_txt = ar
+        else:
+            pill_txt = "高危警戒 · 高危回避"
+        sub_txt = exec_note if (exec_note and exec_note != pill_txt) else ""
+        return (pill_txt, sub_txt)
+    return (exec_note or "交易状态待核", "")
+
+
+def _render_etf_role_pill_block(item: dict[str, Any]) -> str:
+    pill_txt, sub_txt = _etf_role_pill_display(item)
+    title_attr = f' title="{esc(sub_txt)}"' if sub_txt else ""
+    sub_html = f'<div class="sec-sub">{esc(sub_txt)}</div>' if sub_txt else ""
+    return f'<div><span class="role-pill {_etf_role_cls(item)}"{title_attr}>{esc(pill_txt)}</span></div>{sub_html}'
+
+
+def _format_risk_card_observation(label: str, observation: str) -> str:
+    """Format high-precision USD/JPY floats inside risk-card observations cleanly to 2 decimal places."""
+    text = str(observation or "")
+    if not text:
+        return text
+    if label == "jpy" or "美元兑日元" in str(label or ""):
+        return re.sub(
+            r"(?<![A-Za-z0-9.])(\d+\.\d{3,})(?![A-Za-z0-9.])",
+            lambda m: f"{float(m.group(1)):.2f}",
+            text,
+        )
+    return text
+
+
+def _is_event_risk_red(st: dict[str, Any] | None) -> bool:
+    """Return True only for actual event/governance danger, never solely for valuation-above-peers."""
+    if not isinstance(st, dict):
+        return False
+    if st.get("event_risk_red") is True:
+        return True
+    if st.get("color") != "r":
+        return False
+    if st.get("rating_status") == "higher" or str(st.get("rating_label") or "").strip() == "估值高于同行":
+        return False
+    return True
+
+
 def _render_home_etf_showcase(etf_data: dict[str, Any] | None, total_pool: int) -> str:
     """Render 6 orthogonal ETF overview cards (3x2 grid) on index.html linking directly to filtered etfs.html views."""
     if not isinstance(etf_data, dict):
@@ -4939,8 +5084,8 @@ def _render_home_etf_showcase(etf_data: dict[str, Any] | None, total_pool: int) 
     ]
     summary_cards: list[str] = []
     for grp_id, title, items, sub, href in groups:
-        low_cnt = sum(1 for x in items if isinstance(x.get("fee_num"), (int, float)) and x["fee_num"] <= 0.20)
-        risk_cnt = sum(1 for x in items if x.get("premium_status") == "high_risk")
+        low_cnt = sum(1 for x in items if (ef := _effective_etf_fee(x)) is not None and ef <= 0.20)
+        risk_cnt = sum(1 for x in items if _is_etf_high_risk(x))
         non_locked = [x for x in items if not x.get("gold_locked")]
         if grp_id == "fi-cash":
             by_code = {str(x.get("code") or "").strip().upper(): x for x in non_locked}
@@ -4963,7 +5108,14 @@ def _render_home_etf_showcase(etf_data: dict[str, Any] | None, total_pool: int) 
             f"</a>"
         )
 
-    high_risks = [x for x in etfs if x.get("premium_status") == "high_risk" and not x.get("gold_locked")]
+    high_risks = [x for x in etfs if _is_etf_high_risk(x)]
+    high_risks.sort(
+        key=lambda x: (
+            0 if str(x.get("code") or "").strip().upper() in {"159509", "161226", "164824"} else 1,
+            0 if (x.get("lof_delisting_risk") or any(str(f).strip() in _ETF_LOF_DELISTING_FLAGS for f in (x.get("risk_flags") or []))) else 1,
+            0 if x.get("premium_status") == "high_risk" else 1,
+        )
+    )
     alert_html = ""
     if high_risks:
         codes_str = "、".join(
@@ -5158,7 +5310,9 @@ _MULTI_INDEX_SPECS: dict[str, tuple[dict[str, Any], ...]] = {
     ),
 }
 
-_SPECIAL_WITHHOLDING_CODES: frozenset[str] = frozenset({"00883.HK", "00941.HK", "00836.HK", "00291.HK", "00992.HK", "00267.HK"})
+_SPECIAL_WITHHOLDING_CODES: frozenset[str] = frozenset(
+    {"00883.HK", "00941.HK", "00836.HK", "00291.HK", "00992.HK", "00267.HK", "01378.HK"}
+)
 
 def _kline_source_label(provider: Any) -> str:
     family = str(provider or "").lower().split("_", 1)[0]
@@ -5572,7 +5726,7 @@ def _render_crisis_ribbon(
         f'<a class="cr-pill {pill_tone[watches["jpy"].tone]}" href="charts.html#sym=fx_USDJPY">'
         '<span class="cr-lbl">美元 / 日元</span>'
         f'<span class="cr-val">{esc(watches["jpy"].reading)}</span>'
-        f'<span class="cr-sub">{esc(watches["jpy"].observation)}</span>'
+        f'<span class="cr-sub">{esc(_format_risk_card_observation("jpy", watches["jpy"].observation))}</span>'
         "</a>"
         f'<a class="cr-pill {gold_cls}" href="charts.html#sym=cmd_XAU">'
         '<span class="cr-lbl">黄金风控锁</span>'
@@ -5988,14 +6142,31 @@ def _build_ah_matrix_payload(
         h_st = by_code.get(h_cd)
         cand_a_sym = f"stk_{a_cd}"
         cand_h_sym = f"stk_{h_cd}"
-        a_quote = by_kline_id.get(cand_a_sym, {})
-        h_quote = by_kline_id.get(cand_h_sym, {})
+        kline_a_quote = by_kline_id.get(cand_a_sym, {})
+        kline_h_quote = by_kline_id.get(cand_h_sym, {})
+        a_quote = kline_a_quote
+        h_quote = kline_h_quote
+        a_used_kline_fallback = False
+        h_used_kline_fallback = False
         exchange_quotes = parse_exchange_closes(bm, evidence_day)
         if as_of_cst and edition_id:
             a_quote = retained_a.get(a_cd) or {}
             exchange_quotes.pop("a", None)
             if a_quote:
                 exchange_quotes["a"] = a_quote
+            elif (
+                kline_a_quote
+                and fx_date
+                and kline_a_quote.get("stale") is False
+                and kline_a_quote.get("currency") == "CNY"
+                and _closing_quote_available(fx_date, "a-share", as_of_cst, calendar_overrides)
+            ):
+                ka_date, ka_close, _ = _resolve_closed_kline_quote(
+                    kline_a_quote, "a-share", as_of_cst, calendar_overrides, exact_date=fx_date
+                )
+                if ka_date == fx_date and ka_close is not None and ka_close > 0:
+                    a_quote = kline_a_quote
+                    a_used_kline_fallback = True
             official = (bm.get("exchange_closes") or {}).get("h") or {}
             if official.get("date") == fx_date and official_hk_visible(official, as_of_cst, calendar_overrides):
                 h_quote = {**exchange_quotes["h"], "received_at": official["received_at"]}
@@ -6005,6 +6176,19 @@ def _build_ah_matrix_payload(
                 exchange_quotes["h"] = h_quote
             else:
                 exchange_quotes.pop("h", None)
+                if (
+                    kline_h_quote
+                    and fx_date
+                    and kline_h_quote.get("stale") is False
+                    and kline_h_quote.get("currency") == "HKD"
+                    and _closing_quote_available(fx_date, "hk-stock", as_of_cst, calendar_overrides)
+                ):
+                    kh_date, kh_close, _ = _resolve_closed_kline_quote(
+                        kline_h_quote, "hk-stock", as_of_cst, calendar_overrides, exact_date=fx_date
+                    )
+                    if kh_date == fx_date and kh_close is not None and kh_close > 0:
+                        h_quote = kline_h_quote
+                        h_used_kline_fallback = True
         if exchange_quotes.get("a", {}).get("latest_date") == fx_date:
             a_quote = exchange_quotes["a"]
         if exchange_quotes.get("h", {}).get("latest_date") == fx_date:
@@ -6117,7 +6301,7 @@ def _build_ah_matrix_payload(
             else None
         )
 
-        is_warn = bool((a_st and a_st.get("color") == "r") or (h_st and h_st.get("color") == "r"))
+        is_warn = bool(bm.get("event_risk_red") is True or _is_event_risk_red(a_st) or _is_event_risk_red(h_st))
         if is_warn:
             v_lbl, v_tone = "高危/事件警示", "red"
         elif prem is not None and prem < 0:
@@ -6153,16 +6337,22 @@ def _build_ah_matrix_payload(
                 "a_price": f"{a_close:g} 元" if a_ready and (paired_quotes or edition_id) else "—",
                 "h_price": f"{h_close:g} 港元" if h_ready and (paired_quotes or edition_id) else "—",
                 "quote_date": fx_date if paired_quotes else "",
+                "quote_tier": (
+                    "收盘核验"
+                    if paired_quotes and (a_used_kline_fallback or h_used_kline_fallback)
+                    else ("官方收件" if paired_quotes else "")
+                ),
                 "quote_urls": {
                     side: quote["source_url"] for side, quote in exchange_quotes.items()
-                    if paired_quotes and quote["latest_date"] == fx_date
+                    if paired_quotes and quote.get("latest_date") == fx_date and quote.get("source_url")
                 },
                 "quote_replay_urls": {
                     side: quote["replay_url"] for side, quote in exchange_quotes.items()
-                    if paired_quotes and quote["latest_date"] == fx_date and quote["replay_url"]
+                    if paired_quotes and quote.get("latest_date") == fx_date and quote.get("replay_url")
                 },
                 "quote_source": (
-                    f"A {_kline_source_label(a_quote.get('provider'))} · H {_kline_source_label(h_quote.get('provider'))}"
+                    f"A {_kline_source_label(a_quote.get('provider'))}{'（收盘核验）' if a_used_kline_fallback else ''}"
+                    f" · H {_kline_source_label(h_quote.get('provider'))}{'（收盘核验）' if h_used_kline_fallback else ''}"
                     + "".join(f"（{side} 收件 {quote['received_at']}）" for side, quote in (("A", a_quote), ("H", h_quote))
                               if quote.get("received_at"))
                     if paired_quotes else ""
@@ -6357,7 +6547,7 @@ def build_charts_page(
         if isinstance(st.get("anchor_low"), (int, float)):
             entry["anchor_low"] = st["anchor_low"]
             entry["anchor_high"] = st.get("anchor_high") if isinstance(st.get("anchor_high"), (int, float)) else st["anchor_low"]
-        if st.get("is_gold_locked"):
+        if st.get("is_gold_locked") and st.get("gold_new_buy_blocked", True):
             entry["gold_locked"] = True
         if entry:
             meta_bridge[sym] = entry
@@ -7657,7 +7847,7 @@ def _render_daily_visual_cockpit(
         '<div class="dvc-gauge">'
         f'<div class="dvc-g-top"><span class="dvc-g-lbl">{esc(card.label)}</span><strong class="dvc-tone-{card.tone}">{esc(card.reading)}</strong></div>'
         f'<div class="dvc-bar-track"><div class="dvc-bar-fill dvc-fill-{card.tone}" style="width:{card.percent:.0f}%"></div></div>'
-        f'<div class="dvc-g-sub">{esc(card.observation)}。{esc(card.rule)}。{esc(card.status)}。</div></div>'
+        f'<div class="dvc-g-sub">{esc(_format_risk_card_observation(card.label, card.observation))}。{esc(card.rule)}。{esc(card.status)}。</div></div>'
         for card in market_risk_cards.conditions(eq_state, gold_snap).values()
     )
 
@@ -8133,7 +8323,7 @@ def build_cockpit_page(
             f'<span class="status-chip {chip}">{esc(card.status)}</span></div>'
             f'<div class="breaker-val">{esc(card.reading)}</div>'
             f'<div class="breaker-meter"><div class="breaker-meter-fill {_breaker_fill_cls(chip)}" style="width:{card.percent:.0f}%;"></div></div>'
-            f'<div class="breaker-thr">{esc(card.observation)}。{esc(card.rule)}。{src_anchor}</div></div>'
+            f'<div class="breaker-thr">{esc(_format_risk_card_observation(card.label, card.observation))}。{esc(card.rule)}。{src_anchor}</div></div>'
         )
 
     # Three-Market ERP Horizontal Visual Bar (0% to 10% scale)
@@ -9340,7 +9530,21 @@ _COLOR_MARKS: dict[str, str] = {"g": "●", "b": "◆", "y": "▲", "r": "×"}
 
 def _render_static_screener_row(stock: dict[str, Any]) -> str:
     """Render static initial screener row matching app.js renderScreener() identically (zero CLS)."""
-    col = str(stock["color"])
+    ce = stock.get("causal_eval")
+    explicit_unlocked = stock.get("gold_new_buy_blocked") is False
+    is_gold_lock = (
+        False
+        if explicit_unlocked
+        else (
+            bool(stock.get("is_gold_locked") or stock.get("gold_locked"))
+            or (isinstance(ce, dict) and bool(ce.get("gold_locked")))
+        )
+    )
+    gold_blocked = bool(stock.get("gold_new_buy_blocked", True)) if is_gold_lock else False
+    raw_col = str(stock["color"])
+    col = str(stock.get("display_color") or ("y" if (is_gold_lock and gold_blocked and raw_col == "g") else raw_col))
+    if is_gold_lock and gold_blocked and col == "g":
+        col = "y"
     mark = _COLOR_MARKS.get(col, "●")
     div_pct = stock.get("div_pct")
     ah_pct = stock.get("ah_pct")
@@ -9353,12 +9557,16 @@ def _render_static_screener_row(stock: dict[str, Any]) -> str:
         else ""
     )
     rating_label = "同业估值待核" if stock.get("rating_status") == "pending" else stock.get("rating_label")
+    if is_gold_lock and gold_blocked and raw_col == "g":
+        if not rating_label or "红灯锁" not in str(rating_label):
+            rating_label = f"{rating_label or '估值低于同行'}（红灯锁·新仓0%）"
+    elif is_gold_lock and gold_blocked:
+        if not rating_label or "红灯锁" not in str(rating_label):
+            rating_label = f"{rating_label or '同业估值待核'} · 红灯锁"
 
     raw_val = str(stock.get("valuation") or "").strip()
     val_parts = [p.strip() for p in re.split(r"\s*[·｜|;；]\s*", raw_val) if p.strip()][:4] if raw_val else []
     val_chips_list = [f'<span class="val-chip">{esc(p)}</span>' for p in val_parts]
-    ce = stock.get("causal_eval")
-    is_gold_lock = bool(stock.get("is_gold_locked")) or (isinstance(ce, dict) and bool(ce.get("gold_locked")))
     if isinstance(ce, dict):
         mp = ce.get("mispricing_pct")
         if isinstance(mp, (int, float)):
@@ -9366,7 +9574,7 @@ def _render_static_screener_row(stock: dict[str, Any]) -> str:
             val_chips_list.append(f'<span class="val-chip{mp_cls}">因果估值 {mp:+.1f}%</span>')
         if ce.get("cone_5d_txt"):
             val_chips_list.append(f'<span class="val-chip">5日 {esc(ce["cone_5d_txt"])}</span>')
-    if is_gold_lock:
+    if is_gold_lock and gold_blocked:
         val_chips_list.append('<span class="val-chip val-neg">黄金红灯停·新仓0%</span>')
     val_chips_html = (
         '<div class="val-chips">'
@@ -9636,13 +9844,16 @@ def _overlay_fresher_dossier_on_stock(
     market = str(stock.get("market") or "").strip()
     code_raw = str(stock.get("code") or "").strip()
     code_key = code_raw.upper()
-    is_gold_locked = bool(
-        stock.get("is_gold_locked")
+    is_gold_exposed = bool(
+        stock.get("is_gold_exposed")
+        or stock.get("is_gold_locked")
         or stock.get("gold_locked")
         or code_key in _GOLD_LOCKED_CODES
     )
-    if is_gold_locked:
-        stock["is_gold_locked"] = True
+    stock["is_gold_exposed"] = is_gold_exposed
+    is_gold_locked = bool(is_gold_exposed and gold_tier0_locked)
+    stock["is_gold_locked"] = is_gold_locked
+    stock["gold_locked"] = is_gold_locked
 
     updated_at = _extract_iso_date(dossier.get("updated_at") or "")
     flagship_dt = _extract_iso_date(flagship_date_str)
@@ -10265,7 +10476,9 @@ def build_channels_page(
 def _etf_role_cls(item: dict[str, Any]) -> str:
     if item.get("gold_locked"):
         return "role-lock"
-    role = str(item.get("action_role", ""))
+    if _is_etf_high_risk(item):
+        return "role-danger"
+    role = f"{item.get('structural_role') or ''} {item.get('action_role') or ''}"
     if "高危" in role or "高费" in role:
         return "role-danger"
     if "现金盾" in role:
@@ -10369,14 +10582,20 @@ def build_etfs_page(
     cnt_nonus = cnt_reg["jp"] + cnt_reg["eu"] + cnt_reg["apac_em"] + cnt_reg["global"]
     cnt_fi_plus = cnt_ac["fixed_income"] + cnt_ac["cash_mmf"] + cnt_ac["convertible_bond"] + cnt_ac["reits"]
     cnt_gold_cmd = cnt_ac["gold"] + cnt_ac["commodity"]
-
-
-    def _fmt_etf_fee_td(raw_fee: Any) -> str:
-        s = str(raw_fee or "").strip()
-        m_p = re.match(r"^([^（(]+?)\s*([（(].+)$", s)
-        if m_p:
-            return f'<td class="col-num"><strong>{esc(m_p.group(1).strip())}</strong><div class="sec-sub">{esc(m_p.group(2).strip())}</div></td>'
-        return f'<td class="col-num"><strong>{esc(s)}</strong></td>'
+    cnt_causal_cheap = sum(
+        1
+        for it in enriched_etfs
+        if not it.get("gold_locked")
+        and isinstance((it.get("causal_eval") or {}).get("mispricing_pct"), (int, float))
+        and not isinstance((it.get("causal_eval") or {}).get("mispricing_pct"), bool)
+        and isfinite((it.get("causal_eval") or {})["mispricing_pct"])
+        and (it.get("causal_eval") or {})["mispricing_pct"] >= 2.0
+    )
+    causal_cheap_btn_html = (
+        f'<button type="button" class="preset-pill" data-etf-preset="causal-cheap">🟢 因果偏低估 ({cnt_causal_cheap})</button>'
+        if cnt_causal_cheap > 0
+        else ""
+    )
 
     def _fmt_etf_causal_chips(item: dict[str, Any]) -> str:
         return asset_evidence.fund_model_chips(item.get("causal_eval"))
@@ -10390,10 +10609,10 @@ def build_etfs_page(
         f'<td><div><button type="button" class="star-btn" data-watch-toggle="1" data-watch-kind="etf" data-watch-id="{esc(it.get("code", ""))}" data-watch-kline="etf_{esc(it.get("code", ""))}" data-watch-code="{esc(it.get("code", ""))}" data-watch-name="{esc(_clean_etf_display_text(it.get("name", "")))}" aria-label="切换自选">☆</button> <strong>{esc(_clean_etf_display_text(it.get("name", "")))}</strong></div><div><span class="code-tag">{esc(it.get("code", ""))}</span> <span class="etf-chan-tag">{esc(_clean_etf_display_text(it.get("category", "")))}</span>' + (" " + _dossier_link(f"fund:{asset_news_matrix.VENUES.get(it.get('channel'), '')}:{it.get('code', '')}", dossier_ids, label="资料卡") if asset_news_matrix.VENUES.get(it.get("channel")) else '') + '</div></td>'
         f'<td><div><span class="mkt-badge mkt-{esc(it.get("market", ""))}">{esc(it.get("market_label", ""))}</span></div><div><span class="etf-chan-tag">{esc(it.get("channel", ""))}</span></div><div><span class="etf-ortho-tag">{esc(_ETF_ASSET_CLASS_LABELS.get(it["asset_class"], it["asset_class"]))} · {esc(_ETF_REGION_LABELS.get(it["region"], it["region"]))}</span></div></td>'
         f'<td><div>{esc(asset_evidence.fund_benchmark_text(it))}</div>{_fmt_etf_causal_chips(it)}</td>'
-        f'{_fmt_etf_fee_td(it.get("fee_total_pct", ""))}'
+        f'{_fmt_etf_fee_td(it)}'
         f'<td>{_fmt_etf_close_div(it)}<div class="sec-sub">{esc(asset_evidence.fund_liquidity_text(it))}</div></td>'
         f'<td><div><span class="prem-pill prem-{esc(it.get("premium_status", "normal"))}">{esc(it.get("rating_label") or "折溢价待核")}</span></div><div class="sec-sub">{esc(_compact_etf_cell_text(it.get("premium_note", "")))}</div></td>'
-        f'<td><div><span class="role-pill {_etf_role_cls(it)}">{esc(it.get("execution_note") or "交易状态待核")}</span></div><div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="{esc(it.get("code", ""))}">深度拆解</button><button type="button" class="kline-quick-btn" data-etf-code="{esc(it.get("code", ""))}" data-open-tab="kline">📈 K线</button></div></td>'
+        f'<td>{_render_etf_role_pill_block(it)}<div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="{esc(it.get("code", ""))}">深度拆解</button><button type="button" class="kline-quick-btn" data-etf-code="{esc(it.get("code", ""))}" data-open-tab="kline">📈 K线</button></div></td>'
         f"</tr>"
         for it in enriched_etfs
     )
@@ -10471,7 +10690,7 @@ def build_etfs_page(
         </div>
         <div class="preset-row" role="group" aria-label="ETF 快捷筛选">
           <button type="button" class="preset-pill active" data-etf-preset="all">全部</button>
-          <button type="button" class="preset-pill" data-etf-preset="causal-cheap">🟢 因果偏低估</button>
+          {causal_cheap_btn_html}
           <button type="button" class="preset-pill preset-pill-qdii" data-etf-preset="qdii">⚡ QDII排雷 ({cnt_qdii})</button>
           <button type="button" class="preset-pill" data-etf-preset="watchlist">★ 自选</button>
           <button type="button" class="preset-pill" data-etf-preset="low-fee">低费 ≤0.20%</button>
@@ -10600,14 +10819,21 @@ def build_screener_page(
         if not st.get("rating_status"):
             st.update(color="b", action_label="评级待核", rating_label="评级待核")
         cnt_m[st["market"]] += 1
-        cnt_c[st["color"]] += 1
+        eff_col = str(st.get("display_color") or st["color"])
+        if (st.get("is_gold_locked") or st.get("gold_locked")) and st.get("gold_new_buy_blocked") and eff_col == "g":
+            eff_col = "y"
+        cnt_c[eff_col] += 1
         st["benchmark_time"] = benchmarks[st["market"]]
         ce = (
             stock_causal_lookup.get(f"{st['market']}:{st['code']}")
             or stock_causal_lookup.get(f"{st['market']}:{str(st['code']).upper()}")
         )
         if isinstance(ce, dict):
-            st["causal_eval"] = ce
+            st["causal_eval"] = (
+                {**ce, "gold_locked": False}
+                if (st.get("gold_new_buy_blocked") is False and ce.get("gold_locked"))
+                else ce
+            )
     source_labels = " · ".join(
         f"{label}（{cnt_m[slug]} 家，{esc(benchmarks[slug])}）"
         for slug, label in (("a-share", "A 股"), ("hk-stock", "港股"), ("us-stock", "美股"))
@@ -10620,8 +10846,10 @@ def build_screener_page(
     ah_rows = ah_matrix or []
     safe_ah_json = json.dumps(ah_rows, ensure_ascii=False, allow_nan=False).replace("</", "<\\/")
     ah_cnt = len(ah_rows)
+    ah_paired_cnt = sum(r.get("ah_premium_pct") is not None for r in ah_rows)
     ah_official = sum(r.get("h_quote_provider") == "exchange" and bool(r.get("h_quote_received_at")) for r in ah_rows)
     ah_backup = sum(r.get("h_quote_provider") == "tencent" and bool(r.get("h_quote_received_at")) for r in ah_rows)
+    ah_kline_paired = sum(r.get("ah_premium_pct") is not None and r.get("quote_tier") == "收盘核验" for r in ah_rows)
     ah_static_rows = []
     for r in ah_rows:
         prem = r.get("ah_premium_pct")
@@ -10801,7 +11029,7 @@ def build_screener_page(
     <section id="scr-view-ah" class="ah-matrix-panel" hidden aria-label="A/H 孪生股税后股息比价矩阵">
       <div class="sec-head" style="margin-top:4px;">
         <h2>↔ {ah_cnt} 对 A/H 孪生股溢价与税后股息比价矩阵</h2>
-        <p>截至本刊截点，港股同日报价覆盖 {ah_cnt} 对中的 {ah_official + ah_backup} 对。港交所原表 {ah_official} 对，带收件凭证的备用报价 {ah_backup} 对，其余 {ah_cnt - ah_official - ah_backup} 对待核。</p>
+        <p>截至本刊截点，两地同日配对 {ah_paired_cnt} / {ah_cnt} 对（港股同日报价覆盖 {ah_official + ah_backup} 对：港交所原表 {ah_official} 对、带收件凭证备用 {ah_backup} 对；A 股收盘核验配对 {ah_kline_paired} 对；其余 {ah_cnt - ah_paired_cnt} 对待核）。</p>
         <span class="sec-sub">恒生 AH 溢价指数 {hsahp_disp} · 港元中间价 {fx_disp} {esc(hkd_cny_mid_date)} · 溢价使用同日两地行情和中间价。税后排序使用可核对的港股通分派，先按统计期间分组。香港登记股东股息以税前列示。税率按 A 股持有超过 1 年、标准 H 股港股通 20% 试算。源头代扣待核的分派以税前列示。 <a href="https://fgk.chinatax.gov.cn/zcfgk/c102416/c5204006/content.html">沪港通税务政策</a></span>
       </div>
       <div class="filter-panel">
@@ -11862,17 +12090,18 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         .get("ah_premium_radar", {})
         .get("benchmarks")
     )
+    gold_tier0_locked = not _edition_gold_buy_allowed(gold_snap, eq_state)
     stocks = extract_all_stocks(
         eq_flagship_mds["a_share"],
         eq_flagship_mds["hk_stock"],
         eq_flagship_mds["us_stock"],
         ah_benchmarks=ah_benchmarks,
+        gold_tier0_locked=gold_tier0_locked,
     )
     flagship_dates = {
         slug: _extract_iso_date(eq_flagship_meta[eq_key].get("benchmark_time") or "")
         for eq_key, slug, *_ in eq_specs
     }
-    gold_tier0_locked = not _edition_gold_buy_allowed(gold_snap, eq_state)
     stocks = merge_stock_dossiers(
         stocks,
         dossiers_data,
@@ -11935,7 +12164,7 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
                 domicile = "US"
         watch_catalog[symbol] = {
             "kind": "stock" if stock else "etf" if fund else "index",
-            "gold": bool(member.get("gold_locked") or member.get("is_gold_locked")
+            "gold": bool(member.get("is_gold_exposed") or member.get("gold_locked") or member.get("is_gold_locked")
                          or symbol in {"cmd_XAU", "cmd_GC", "cmd_AU0", "cmd_Au9999", "cmd_AuTD"}),
             "domicile": domicile,
             "us_listing": member.get("market") == "us-stock" or member.get("channel") == "离岸美股",
@@ -11980,9 +12209,33 @@ def _render_site(out_dir: Path) -> dict[str, Any]:
         REPO_ROOT, eq_state["edition_id"], eq_state["as_of_cst"],
         calendar_overrides=eq_state.get("calendar_overrides"),
     )
-    screener_facts.apply(stocks, rating_prices, disclosure_rows, disclosure_window)
+    screener_facts.apply(
+        stocks,
+        rating_prices,
+        disclosure_rows,
+        disclosure_window,
+        gold_new_buy_blocked=bool(gold_tier0_locked),
+    )
     asset_evidence.company_disclosures(stocks, disclosure_rows, disclosure_window)
     for stock in stocks:
+        code_key = str(stock.get("code") or "").strip().upper()
+        is_gold_exp = bool(
+            stock.get("is_gold_exposed")
+            or code_key in _GOLD_LOCKED_CODES
+        )
+        stock["is_gold_exposed"] = is_gold_exp
+        is_gl = bool(is_gold_exp and gold_tier0_locked)
+        stock["is_gold_locked"] = is_gl
+        stock["gold_locked"] = is_gl
+        stock["gold_new_buy_blocked"] = bool(gold_tier0_locked) if is_gold_exp else False
+        if is_gl:
+            if stock.get("color") == "g":
+                stock["display_color"] = "y"
+                if not stock.get("rating_status"):
+                    stock["color"] = "y"
+                    stock["action_label"] = COLOR_LABELS["y"]
+        else:
+            stock.pop("display_color", None)
         for field in ("anchor_low", "anchor_high", "anchor_gap_pct", "anchor_label", "scenario_note"):
             stock.pop(field, None)
         if isinstance(stock.get("dossier"), dict):

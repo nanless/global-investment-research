@@ -1028,14 +1028,32 @@ def classify_us_news_item(
 
     # --- RING 3: US Macro (NFP 12/04, ISM 12/01 & 12/03, JOLTS, CPI 12/10, PCE 12/23, PPI 12/15, Retail 12/16) ---
     # H3.2: Match both "制造业采购经理指数（ISM）" and "ISM制造业/服务业"!
-    if is_us_or_global and not is_non_us_cb and re.search(
-        r"非农|nonfarm|\bnfp\b|(?:ism|采购经理指数).{0,8}(?:制造业|服务业)|(?:制造业|服务业).{0,12}(?:ism|采购经理指数)|jolts|职位空缺|零售销售|初请失业金",
-        text_l,
-    ):
+    is_jobless_claims = bool(re.search(r"初请失业金|续请失业金|失业金申领|jobless\s*claims|initial\s*claims", text_l))
+    has_other_procyclical_macro = bool(
+        re.search(
+            r"非农|nonfarm|\bnfp\b|(?:ism|采购经理指数).{0,8}(?:制造业|服务业)|(?:制造业|服务业).{0,12}(?:ism|采购经理指数)|jolts|职位空缺|零售销售",
+            text_l,
+        )
+    )
+    if is_us_or_global and not is_non_us_cb and (has_other_procyclical_macro or is_jobless_claims):
         if is_scheduled_event:
             _add_global("US_MACRO_GROWTH_LABOR", 0.80, "美国非农/ISM/JOLTS/零售等关键增长窗口临近，双向放大美股波动", "us_labor_cal", vol_only=True)
             if re.search(r"非农|nonfarm|\bnfp\b", text_l):
                 _add_global("US_FED_REAL_RATE_PATH", 0.75, "非农就业为12月FOMC议息前核心定价锚，显著放大利率与股市波动", "us_nfp_rates_cal", vol_only=True)
+        elif is_jobless_claims and not has_other_procyclical_macro:
+            # Initial/continuing jobless claims are INVERSE labor indicators:
+            # falling / below-expectation claims => stronger/tighter labor (+);
+            # rising / above-expectation claims => weaker labor (-).
+            if re.search(r"高于预期|超预期|多于预期|above\s*expect|higher\s*than\s*expect|worse\s*than\s*expect", text_l):
+                _add_global("US_MACRO_GROWTH_LABOR", -0.75, "美国初请失业金高于预期，反映劳动力市场边际走弱", "us_growth")
+            elif re.search(r"低于预期|少于预期|不及预期|below\s*expect|lower\s*than\s*expect|better\s*than\s*expect", text_l):
+                _add_global("US_MACRO_GROWTH_LABOR", 0.70, "美国初请失业金低于预期，验证劳动力市场偏紧具韧性", "us_growth")
+            elif re.search(r"上升|增长|增加|攀升|飙升|走高|升至|反弹|创.{0,6}新高|rise|rose|surge|jump|increase|higher", text_l):
+                _add_global("US_MACRO_GROWTH_LABOR", -0.75, "美国初请失业金人数上升，反映劳动力市场边际走弱", "us_growth")
+            elif re.search(r"下降|回落|减少|降至|跌至|走低|创.{0,6}新低|fall|fell|drop|decline|lower", text_l):
+                _add_global("US_MACRO_GROWTH_LABOR", 0.70, "美国初请失业金人数下降，验证劳动力市场偏紧具韧性", "us_growth")
+            else:
+                _add_global("US_MACRO_GROWTH_LABOR", 0.45, "美国初请失业金数据公布，方向待核预期差", "us_growth", vol_only=True)
         elif re.search(r"萎缩|走弱|不及预期|下降|衰退|miss", text_l):
             _add_global("US_MACRO_GROWTH_LABOR", -0.75, "美国实体/就业数据走弱压制顺周期盈利预期", "us_growth")
         else:

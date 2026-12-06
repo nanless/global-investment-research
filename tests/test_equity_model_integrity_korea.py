@@ -163,24 +163,50 @@ class EquityModelIntegrityTest(TestCase):
                     self.assertIn(early_part.relative_to(root).as_posix(), files)
                     self.assertNotIn(late_part.relative_to(root).as_posix(), files)
 
-    def test_hk_pb_uses_book_yield_and_hstech_after_effective_date_stays_pending(self):
+    def test_hk_pb_uses_book_yield_and_hstech_post_rebalance_and_cash_etf_carry(self):
         with patch.dict(hk_valuation.HK_INDEX_SECTOR_WEIGHTS, {"HSI": {"a": 0.5, "b": 0.5}}):
             sectors = {"a": {"pe": 10, "pb": 0.5}, "b": {"pe": 20, "pb": 5}}
             before = {"as_of_cst": CUTOFF}
             indices = {row["code"]: row for row in hk_valuation._evaluate_5_hk_indices(before, {}, {}, sectors)}
             self.assertEqual(indices["HSI"]["est_pb"], 0.91)
             self.assertEqual(indices["HSTECH"]["index_sector_weight_evidence"]["basis"], "published_pre_review_partial")
-            after = {"as_of_cst": "2026-12-07T10:00:00+08:00"}
+            after = {
+                "as_of_cst": "2026-12-07T10:00:00+08:00",
+                "quant_metrics": {"hibor_1m_pct": 3.27, "sofr_pct": 3.98},
+            }
             indices = {row["code"]: row for row in hk_valuation._evaluate_5_hk_indices(after, {}, {}, sectors)}
             hstech = indices["HSTECH"]
-            self.assertIsNone(hstech["base_mispricing_pct"])
-            self.assertIsNone(hstech["adjusted_mispricing_pct"])
-            self.assertIn("权重待核", hstech["adjusted_status_zh"])
+            ev = hstech["index_sector_weight_evidence"]
+            self.assertIn(ev["basis"], {"post_rebalance_provisional", "post_rebalance_official"})
+            self.assertEqual(ev["source_file"], "equity/state/hstech_weights.json")
+            self.assertIsNotNone(hstech["base_mispricing_pct"])
+            self.assertIsNotNone(hstech["adjusted_mispricing_pct"])
+            if ev["basis"] == "post_rebalance_provisional":
+                self.assertTrue(ev["provisional"])
+                self.assertIn("50股暂行权重", hstech["adjusted_status_zh"])
             etfs = {row["code"]: row for row in hk_valuation._evaluate_35_hk_etfs(after, indices, sectors, {})}
-            self.assertIsNone(etfs["03033"]["adjusted_mispricing_pct"])
-            self.assertFalse(etfs["03033"]["new_buy_allowed"])
-            self.assertFalse(etfs["03053"]["new_buy_allowed"])
-            self.assertIn("报价或净值待核", etfs["03053"]["action_status_zh"])
+            self.assertIsNotNone(etfs["03033"]["adjusted_mispricing_pct"])
+            self.assertTrue(etfs["03033"]["new_buy_allowed"])
+            self.assertIsNone(etfs["03053"]["deviation_pct"])
+            self.assertEqual(etfs["03053"]["valuation_basis"], "mmf_carry_and_nav_tracking")
+            self.assertGreater(etfs["03053"]["carry_yield_pct"], 0.0)
+            self.assertTrue(etfs["03053"]["new_buy_allowed"])
+            self.assertIn("现金避风港可用", etfs["03053"]["action_status_zh"])
+            # Missing HIBOR/SOFR fails closed on cash MMF sleeves instead of inventing hardcoded yields
+            no_rate_etfs = {
+                row["code"]: row
+                for row in hk_valuation._evaluate_35_hk_etfs(
+                    {"as_of_cst": "2026-12-07T10:00:00+08:00"}, indices, sectors, {}
+                )
+            }
+            self.assertIsNone(no_rate_etfs["03053"]["carry_yield_pct"])
+            self.assertFalse(no_rate_etfs["03053"]["new_buy_allowed"])
+            # If hstech_weights.json is unavailable, post-rebalance still degrades fail-closed to pending.
+            with patch.object(hk_valuation, "_load_hstech_weights", return_value=None):
+                fallback = {row["code"]: row for row in hk_valuation._evaluate_5_hk_indices(after, {}, {}, sectors)}["HSTECH"]
+                self.assertEqual(fallback["index_sector_weight_evidence"]["basis"], "post_review_weights_pending")
+                self.assertIsNone(fallback["base_mispricing_pct"])
+                self.assertIn("权重待核", fallback["adjusted_status_zh"])
 
     def test_hk_gaming_keyword_alone_does_not_imply_direction(self):
         day = date.fromisoformat(CUTOFF[:10])

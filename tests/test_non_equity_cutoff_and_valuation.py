@@ -22,7 +22,9 @@ class NonEquityCutoffTests(unittest.TestCase):
     def test_late_active_shard_does_not_override_any_fixed_income_history(self):
         fixed = fixed_income_valuation
         cutoff = datetime.fromisoformat(json.loads(MARKET_STATE.read_text())["as_of_cst"])
-        received_after_cutoff = (cutoff + timedelta(microseconds=1)).isoformat()
+        next_day = (cutoff.date() + timedelta(days=1)).isoformat()
+        next_edition_id = f"{next_day}_0730"
+        received_after_cutoff = f"{next_day}T08:00:00+08:00"
         plain = Path.read_bytes
 
         def late_shard(path, *, corrupt_prices):
@@ -30,6 +32,7 @@ class NonEquityCutoffTests(unittest.TestCase):
             if path.parent != ROOT / "equity/state/klines" or path.name not in fixed.KLINE_SHARDS:
                 return raw
             body = json.loads(raw)
+            body["edition_id"] = next_edition_id
             body["generated_at_cst"] = received_after_cutoff
             if corrupt_prices:
                 for item in body["series"].values():

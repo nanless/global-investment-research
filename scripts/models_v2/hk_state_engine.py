@@ -79,6 +79,38 @@ else:  # pragma: no cover - script-dir top-level import
     )
 
 _EARNINGS_CLIFF_DAMPENED_BUYBACK: frozenset[str] = frozenset({"09992.HK"})
+_HKEX_NEXT_DAY_RE = re.compile(r"翌日披露[報报]表")
+_HKEX_BUYBACK_PHRASE_RE = re.compile(r"股份[購购]回|[購购]回股份|回[購购]")
+_HKEX_TITLE_BUYBACK_TAG_RE = re.compile(r"股份[購购]回|[購购]回股份")
+_HKEX_BUYBACK_NEGATION_RE = re.compile(
+    r"(?:[並并]?[無无]|未(?:有|進行|进行)?|不涉及|非|沒[有]?|没[有]?)\s*(?:任何)?\s*(?:股份[購购]回|[購购]回股份|回[購购])"
+    r"|(?:股份[購购]回|[購购]回股份|回[購购])(?:授[權权])?[並并]?[無无](?:變動|变动)"
+)
+_HKEX_PLACEMENT_RE = re.compile(r"配售新股|先舊後新|先旧后新|折[讓让]配售|供股")
+_HKEX_NON_BUYBACK_ISSUANCE_RE = re.compile(
+    r"行使[購购]股[權权]|[購购]股[權权](?:計劃|计划)?行使|股份[獎奖][勵励]|配售新股"
+)
+
+
+def _is_hkex_next_day_buyback(title: str, excerpt: str = "") -> bool:
+    """Match HKEX Next-Day Disclosure buybacks in Traditional/Simplified title or excerpt,
+    allowing dual-purpose buyback + ESOP filings when the title explicitly carries a buyback tag,
+    while excluding negated mentions, placements, and pure share-option / share-award filings."""
+    t = title or ""
+    if not _HKEX_NEXT_DAY_RE.search(t):
+        return False
+    combined = f"{t} {excerpt or ''}".strip()
+    if not _HKEX_BUYBACK_PHRASE_RE.search(combined):
+        return False
+    if _HKEX_BUYBACK_NEGATION_RE.search(combined):
+        return False
+    if _HKEX_PLACEMENT_RE.search(combined):
+        return False
+    if _HKEX_TITLE_BUYBACK_TAG_RE.search(t):
+        return True
+    if _HKEX_NON_BUYBACK_ISSUANCE_RE.search(combined):
+        return False
+    return True
 
 
 def _safe_float(raw: Any) -> float | None:
@@ -261,6 +293,7 @@ def extract_hk_disclosure_shocks(
             title = str(doc.get("title") or doc.get("headline") or "").strip()
             if not title:
                 continue
+            excerpt = str(doc.get("excerpt") or doc.get("summary") or "").strip()
             doc_date = _parse_iso_date(
                 doc.get("at") or doc.get("published_at") or doc.get("date"),
                 as_of_date,
@@ -314,8 +347,8 @@ def extract_hk_disclosure_shocks(
             elif re.search(r"盈利預喜|盈喜|扭虧為盈", title):
                 category = "profit_alert_positive"
                 node_id, intensity = "COMPANY_EARNINGS_PEAD", 0.90
-            elif "翌日披露報表" in title:
-                if title.endswith("[股份購回]"):
+            elif _HKEX_NEXT_DAY_RE.search(title):
+                if _is_hkex_next_day_buyback(title, excerpt):
                     category = "next_day_disclosure_buyback"
                     node_id = "HK_BUYBACK_CANCELLATION_WAVE"
                     intensity = 0.40 if ticker in _EARNINGS_CLIFF_DAMPENED_BUYBACK else 0.75

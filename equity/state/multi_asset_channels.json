@@ -5,7 +5,7 @@
   "as_of_label": "2026年12月3日（周四）21:39 晚刊",
   "headline": "12月3日晚间个人投资渠道复核",
   "subtitle": "收盘与结算分列，场内交易与基金一级申赎分开核对。",
-  "gold_mutex_note": "黄金红灯停（12月3日21:33，四关过一关），禁止新增黄金仓位，黄金新仓为0%。",
+  "gold_mutex_note": "黄金红灯停（12月3日21:33，四关过一关），禁止新增黄金仓位，黄金新仓为0%。工行、建行等主要银行已于 2026-07-24 全面永久关停个人代理上金所贵金属现货延期业务，银行账户贵金属（纸黄金/纸白银）亦已长期暂停新开仓并逐步清退，切勿误信旧通道或非持牌代客渠道。",
   "macro_anchors": [
     {
       "label": "中债国债收益率",
@@ -161,18 +161,11 @@
           "note": "三季末规模 940.92 亿元（12/01 官净 114.2359），证券账户内最高效活钱底座。"
         },
         {
-          "code": "511880",
-          "name": "银华日利场内货基",
-          "metric": "7日1.12%–1.15% · 约1,392亿",
-          "fee": "实费0.39%（销服0%至12/30）",
-          "note": "流动性极深，避开周五尾盘高溢价。"
-        },
-        {
-          "code": "511990",
-          "name": "华宝添益场内货基",
-          "metric": "7日1.00%–1.03% · 约1,273亿",
-          "fee": "0.44%（2026-10-01降费）",
-          "note": "净值恒定100元，防周五尾盘溢价损耗。"
+          "code": "511880/511990",
+          "name": "银华日利 511880 / 华宝添益 511990（场内货基）",
+          "metric": "12/02 收 101.023 (179.7亿) / 100.000 (101.0亿) · 7日年化约 1.01%–1.09%",
+          "fee": "0.39%–0.44%/年（511880 实费 0.39% 销服优惠至 12/30；511990 为 0.44%，多数券商免佣）",
+          "note": "三季末官方规模 1,073.76 亿 / 958.00 亿（511880 为累计净值型、511990 净值恒定 100 元），T+0 当日买卖无缝衔接股票打新，避开周五尾盘高溢价损耗。"
         },
         {
           "code": "现金理财/存单",
@@ -180,13 +173,6 @@
           "metric": "理财1.2%–1.4% · 指基0.97%–1.30%",
           "fee": "约0.20%–0.35%/年",
           "note": "快赎限1万；1年期存单二级1.38%–1.41%。"
-        },
-        {
-          "code": "511880/511990",
-          "name": "银华日利 511880 / 华宝添益 511990",
-          "metric": "12/02 收 101.023 (179.7亿) / 100.000 (101.0亿) · 7日年化约 1.01%–1.09%",
-          "fee": "0.39%–0.44%/年（511880 为 0.39%、511990 为 0.44%，多数券商免佣）",
-          "note": "三季末官方规模 1,073.76 亿 / 958.00 亿，T+0 当日买卖无缝衔接股票打新。"
         }
       ],
       "rules_and_redlines": [
@@ -201,7 +187,9 @@
         "511360",
         "511880",
         "511990"
-      ]
+      ],
+      "role_layer": "cash_liquidity",
+      "role_layer_label": "活钱与安全垫"
     },
     {
       "id": "large_cds",
@@ -316,7 +304,9 @@
       ],
       "fit_for": "追求100%本金零波动、为1–5年确定支出或养老筑护盾的稳健家庭。",
       "avoid_if": "资金随时急用却全押长期定存，或接二手存单却无法拿至到期。",
-      "related_etf_codes": []
+      "related_etf_codes": [],
+      "role_layer": "cash_liquidity",
+      "role_layer_label": "活钱与安全垫"
     },
     {
       "id": "fx_deposits_wm",
@@ -443,7 +433,9 @@
         "03096",
         "IB01",
         "SGOV"
-      ]
+      ],
+      "role_layer": "cash_liquidity",
+      "role_layer_label": "活钱与安全垫"
     },
     {
       "id": "bonds",
@@ -558,13 +550,6 @@
           "note": "场内成交还要计入佣金、买卖价差和成交时间。"
         },
         {
-          "code": "511220/511030",
-          "name": "城投债511220 / 平安公司债511030",
-          "metric": "2026-11-30 官收 10.348 元（历史估值日参考，关注信用利差）。",
-          "fee": "约0.20%/年",
-          "note": "场内成交还要计入佣金、买卖价差和成交时间。"
-        },
-        {
           "code": "511260/511520",
           "name": "十年国债511260 / 政金债511520",
           "metric": "12/02 官收 136.327 (+0.05%, 44.8亿) / 119.330 (+0.02%, 27.7亿)",
@@ -583,7 +568,7 @@
           "name": "平安公司债511030 / 城投债511220",
           "metric": "分别核对底层票息、信用、久期、基金承担的税费与成交溢价。",
           "fee": "0.20%/年",
-          "note": "三季末规模 442.40 亿 / 555.59 亿，流动性充沛但须盯信用利差与企债利息代扣税。"
+          "note": "三季末官方规模 442.40 亿 / 555.59 亿，流动性充沛；场内成交须计入佣金与买卖价差，并紧盯信用利差及企债利息代扣税。"
         }
       ],
       "rules_and_redlines": [
@@ -607,7 +592,9 @@
         "511070",
         "511110",
         "511090"
-      ]
+      ],
+      "role_layer": "fixed_income_core",
+      "role_layer_label": "稳健生息与税优底座"
     },
     {
       "id": "funds_wm",
@@ -699,10 +686,10 @@
         },
         {
           "code": "009249 / 009250",
-          "name": "易方达磐泰一年混合（A/C）",
-          "metric": "11.1亿｜近1年+3.15%｜零金",
-          "fee": "按 A/C 份额合同、渠道及持有期核对",
-          "note": "一年锁定期，长持首选1折A类"
+          "name": "易方达磐泰一年持有混合（A/C，无金固收+）",
+          "metric": "一年持有期份额（11.1亿｜零金），按基金合同核对锁定期、费率与最新净值。",
+          "fee": "管理 0.60% + 托管 0.15%（A类；C类另核销售服务费及渠道1折申购）",
+          "note": "1 年持有期管住追涨杀跌，长持首选低费 A 类，黄金红灯暂停新买期稳健替代，对应个人养老金 Y 份额 029388。"
         },
         {
           "code": "000107",
@@ -724,13 +711,6 @@
           "metric": "0.97%–1.30%｜26只浮动基6成跑赢",
           "fee": "存单约0.25%｜投顾0.2%–0.5%叠底层",
           "note": "同公司换基善用基金转换省踏空"
-        },
-        {
-          "code": "009249",
-          "name": "易方达磐泰一年持有 A（无金固收+）",
-          "metric": "一年持有期份额，按基金合同核对锁定、费率与最新净值。",
-          "fee": "管理 0.60% + 托管 0.15%",
-          "note": "1 年持有期管住追涨杀跌，黄金红灯暂停新买期稳健替代，对应 Y 份额 029388。"
         }
       ],
       "rules_and_redlines": [
@@ -746,7 +726,9 @@
         "511580",
         "510300",
         "563020"
-      ]
+      ],
+      "role_layer": "fixed_income_core",
+      "role_layer_label": "稳健生息与税优底座"
     },
     {
       "id": "savings_insurance",
@@ -869,7 +851,9 @@
       ],
       "fit_for": "基础保障已齐、有10年以上不动闲钱并求合同锁死复利的家庭。",
       "avoid_if": "3至5年内有急用资金计划、基础保障缺位，或误把演示当保本存款。",
-      "related_etf_codes": []
+      "related_etf_codes": [],
+      "role_layer": "fixed_income_core",
+      "role_layer_label": "稳健生息与税优底座"
     },
     {
       "id": "tax_advantaged_accounts",
@@ -1005,7 +989,9 @@
           "label": "个人养老金个人所得税公告",
           "url": "https://shanxi.chinatax.gov.cn/zdgk/detail/sx-11400-545-1802422"
         }
-      ]
+      ],
+      "role_layer": "fixed_income_core",
+      "role_layer_label": "稳健生息与税优底座"
     },
     {
       "id": "qdii_mrf",
@@ -1094,17 +1080,17 @@
       "products": [
         {
           "code": "021000 / 000834 / 050025",
-          "name": "纳指与标普场外份额",
-          "metric": "南方 I 类 021000 公告所列 200 元上限，非同份额平台对比。大成 000834 各渠道额度 11/30 调整。",
-          "fee": "费率、限额按份额公告查询",
-          "note": "博时 A/C 已有暂停申购公告，华安和广发也分别有暂停公告。交易前确认是否恢复。"
+          "name": "纳指与标普场外限额队列（南方I / 大成联接 / 博时）",
+          "metric": "南方 I 类 021000 公告所列 200 元上限，大成 000834 直销 50 元 / 代销 5 元（11/30 起）；不同份额分别核对最新公告。",
+          "fee": "0.60%–0.80%/年（按各份额公告与申购渠道核对）",
+          "note": "同一管理人登记结算（TA）账户全网按身份证合并限额；博时 050025、广发 270042、景顺 017091、易方达 161130、华安 040046 均存在暂停申购公告，交易前确认是否恢复。"
         },
         {
           "code": "513800 / 159561 / 513080",
-          "name": "非美场内指数产品",
-          "metric": "逐一比较东证、DAX 和其他欧洲指数的净值与价格",
-          "fee": "境内管理和托管年费合计：513800 为 0.25%，159561 为 0.60%，513080 为 0.65%。513800 的底层基金费用及其他费用另按产品资料核对。",
-          "note": "查当期溢价和临停。东证与日经的样本范围、权重不同。"
+          "name": "非美场内指数基金（东证 513800 / 德国 159561 / 法国 513080）",
+          "metric": "12/02 德国 159561(-0.16%) 与法国 513080(-0.41%) 贴近平价；东证 513800 待核同日净值。",
+          "fee": "境内管理和托管年费合计：513800 为 0.25%（穿透约 0.34%），159561 为 0.60%，513080 为 0.65%。",
+          "note": "全球低溢价分散核心工具，下单前须查当期折溢价与临停；避开日经 513520（+3.13% 溢价）与印度 LOF 164824（深市拟议退市规则）。"
         },
         {
           "code": "202801 / 012920 / 007280",
@@ -1133,20 +1119,6 @@
           "metric": "IB01短美债锁高息；CSPX/VWRA自动累息",
           "fee": "IB01/CSPX 0.07%/年 · VWRA 0.14%/年",
           "note": "按税务居民身份和所得类别核对申报与抵免"
-        },
-        {
-          "code": "021000/000834",
-          "name": "场外美股指数限额队列（南方I / 大成联接）",
-          "metric": "南方021000与大成000834是不同份额，管理人直销和代销各自按最新公告核对。",
-          "fee": "0.60%–0.80%/年",
-          "note": "TA 账户全网按身份证合并限额；博时 050025、广发 270042、景顺 017091、易方达 161130 均暂停申购。"
-        },
-        {
-          "code": "513800/159561",
-          "name": "非美指数场内基金（东证513800 / 德国159561）",
-          "metric": "比较当日成交、对应正式净值、二级交易状态及费用；缺同日资料时保留待核。",
-          "fee": "513800 0.25%+底层 / 159561 0.60%",
-          "note": "零溢价全球分散首选；避开 513520 日经（+3.13% 溢价）与 164824 印度 LOF（面临拟议退市规则）。"
         }
       ],
       "rules_and_redlines": [
@@ -1177,7 +1149,9 @@
         "IB01",
         "CSPX",
         "VWRA"
-      ]
+      ],
+      "role_layer": "global_cross_border",
+      "role_layer_label": "全球跨境与低门槛配置"
     },
     {
       "id": "convertible_bonds",
@@ -1287,7 +1261,9 @@
       "related_etf_codes": [
         "511180",
         "511380"
-      ]
+      ],
+      "role_layer": "alternative_satellites",
+      "role_layer_label": "攻守卫星与进阶合规通道"
     },
     {
       "id": "c_reits",
@@ -1397,7 +1373,9 @@
       "avoid_if": "把到期归零的特许经营权高分派当保本股息，或无法承受薄量流动性约束。",
       "related_etf_codes": [
         "XLRE"
-      ]
+      ],
+      "role_layer": "alternative_satellites",
+      "role_layer_label": "攻守卫星与进阶合规通道"
     },
     {
       "id": "commodity_etfs",
@@ -1492,23 +1470,18 @@
           "note": "追踪郑商所易盛能化 A 指数，受中东油气与内盘化工联动影响，12/02 贴近平价。"
         },
         {
-          "code": "161226（高危排雷）",
-          "name": "国投瑞银白银期货上市基金",
-          "metric": "2026-12-02 11:30 午收 1.260 元（-1.87%），较 12/01 官净 1.1501 元仍溢价 +9.56% 且暂停申购。",
-          "fee": "1.20%/年",
-          "note": "同受深交所 08/07 LOF 拟议退市征求意见约束，坚决回避。"
-        },
-        {
           "code": "161226",
-          "name": "国投白银期货 LOF（高危预警）",
-          "metric": "12/02 官收 1.277 元 (-0.55%, 1.02亿)，较 12/01 官净 1.1501 溢价 +11.03%（暂停申购）",
+          "name": "国投瑞银白银期货 LOF（高危排雷）",
+          "metric": "12/02 官收 1.277 元 (-0.55%, 1.02亿)，较 12/01 官净 1.1501 元溢价 +11.03%（自 2026-01-28 暂停申购）",
           "fee": "1.20%/年",
-          "note": "双风险叠加：停申高溢价 + 深市商品 LOF 2027-12-31 拟议退市规则，普通人坚决远离。"
+          "note": "双风险叠加：暂停申购伴高溢价 + 深交所 2026-08-07 征求意见稿拟定 2027-12-31 商品期货 LOF 退出期限，普通人坚决远离。"
         }
       ],
       "rules_and_redlines": [
         "基金的申购、赎回和二级市场交易各有条件。",
-        "对暂停交易或溢价偏高的品种，先核查管理人当日原件。"
+        "对暂停交易或溢价偏高的品种，先核查管理人当日原件。",
+        "银行贵金属旧通道已关停：工行、建行等主要银行已于 2026-07-24 全面永久关停个人代理上金所贵金属现货延期业务，且银行账户贵金属（俗称「纸黄金/纸白银」）早已暂停新开仓与逐步清退，切勿误信旧业务仍可开户或转向无牌私盘。",
+        "离岸美股商品避坑（IRS Section 1446(f) 公开交易合伙企业 PTP 陷阱）：非美国税务居民通过离岸账户卖出适用美国国税局 Section 1446(f) 条款的美国公开交易合伙企业（PTP，常见于部分美股商品期货基金如 USO/UNG/DBC 等，以发行人最新 PTP 清单为准）时，将被按「卖出总成交金额（而非盈利）」强制代扣 10% 预提税，即使亏损卖出亦会硬扣 10% 本金，严禁误买涉 PTP 境外商品基金。"
       ],
       "fit_for": "已搭好股债主组合、希望用5%–10%无杠杆非黄金商品卫星对冲通胀的进阶投资者。",
       "avoid_if": "短期就要用到这笔钱，或无法承受商品和基金价差同时下跌。",
@@ -1519,7 +1492,9 @@
         "161226",
         "512400",
         "XLB"
-      ]
+      ],
+      "role_layer": "alternative_satellites",
+      "role_layer_label": "攻守卫星与进阶合规通道"
     },
     {
       "id": "private_funds_trust",
@@ -1621,7 +1596,9 @@
       ],
       "fit_for": "符合相应产品合格投资者标准、理解净值波动与锁定期，并可承受本金损失的投资者。",
       "avoid_if": "未满足所选产品的合格投资者条件、短期需用该资金或无法承担亏损者。",
-      "related_etf_codes": []
+      "related_etf_codes": [],
+      "role_layer": "alternative_satellites",
+      "role_layer_label": "攻守卫星与进阶合规通道"
     }
   ],
   "allocation_templates": [
@@ -1943,7 +1920,8 @@
       "risk_note": "场外申购按份额净值确认。场内买卖另有价格偏离、临停及流动性风险。",
       "verification_note": "200 元与 10 元来自不同份额，不能计算同份额直销与代销倍数。",
       "source_url": "https://www.nffund.com/main/nffund/transaction-guide/product-status-and-limits.shtml",
-      "direct_app_limit_rmb": 200
+      "direct_app_limit_rmb": 200,
+      "on_exchange_premium_note": "仅列场外份额，无场内折溢价适用。"
     },
     {
       "track": "纳斯达克 100（大成基金最新直销/代销分轨限额）",
@@ -1956,7 +1934,8 @@
       "alipay_limit": "大成公告规定各代销机构按单日单基金账户分份额各限5元。支付宝当前订单页未核实。",
       "risk_note": "场外申购按份额净值确认。场内买卖另有价格偏离、临停及流动性风险。",
       "verification_note": "11月27日基金管理人原公告，11月30日起生效。按销售渠道分别阅读，并核对实际订单回执。",
-      "source_url": "https://www.dcfund.com.cn/plat_files/upload/ann_upload/20261126/202611261795698779141.pdf"
+      "source_url": "https://www.dcfund.com.cn/plat_files/upload/ann_upload/20261126/202611261795698779141.pdf",
+      "on_exchange_premium_note": "159513 尚未纳入当期场内参考净值（IOPV）同刻核验清单，场内折溢价待核。"
     },
     {
       "track": "纳斯达克 100（嘉实与易方达不同产品）",
@@ -1975,7 +1954,8 @@
         "https://disc.static.szse.cn/disc/disk03/finalpage/2026-12-03/66b78ec1-9096-4343-b752-1131b0b78fdc.PDF",
         "https://www.jsfund.cn/main/fund/016532/fundSaleOrg.shtml",
         "https://www.jsfund.cn/Services/cn/jsp/product/DetailList.jsp?type=7"
-      ]
+      ],
+      "on_exchange_premium_note": "159501/159696 于 12 月 3 日开市临停至 10:30，当期同日净值与收盘配对仍待核。"
     },
     {
       "track": "纳斯达克 100（广发、国泰、华安及华夏）",
@@ -1998,7 +1978,8 @@
         "https://www.huaan.com.cn/news/2026-10-20/240938_1.shtml",
         "https://fund.chinaamc.com/ProductForWeb/getCalendar",
         "https://www.gtfund.com/product/productlist/haiwai/160213/summary/index.html"
-      ]
+      ],
+      "on_exchange_premium_note": "159941/513100/159632/513300 于 12 月 3 日开市临停至 10:30，当期同日净值与收盘配对仍待核。"
     },
     {
       "track": "纳斯达克科技（景顺长城）",
@@ -2015,14 +1996,15 @@
       "source_urls": [
         "https://www.igwfmc.com/main/index/",
         "https://www.igwfmc.com/upload/20261102/20261102085222433.pdf"
-      ]
+      ],
+      "on_exchange_premium_note": "159509 于 12 月 3 日开市临停至 10:30，12/03 正式同日单位净值待披露（异日差幅不作正式溢价）。"
     },
     {
       "track": "标普 500（博时暂停申购公告）",
       "fund_company": "博时基金",
       "on_exchange_code": "513500",
       "on_exchange_fee": "0.80%",
-      "on_exchange_premium_pct": null,
+      "on_exchange_premium_pct": 9.3,
       "otc_codes": "人民币 A 050025 / C 006075 / E 018738",
       "direct_app_limit": "管理人公告自 5/11 暂停 A/C 申购、转换转入与定投。E 类官网列暂停申购。",
       "alipay_limit": "管理人公告为 A/C 暂停申购，查看是否有后续恢复公告以及代销端显示。",
@@ -2032,14 +2014,15 @@
       "source_urls": [
         "https://www.bosera.com/fund/018738.html",
         "https://pdf.dfcfw.com/pdf/H2_AN202611031831377324_1.pdf"
-      ]
+      ],
+      "on_exchange_premium_note": "513500 12/02 15:00 官收 2.566 元对比同刻参考净值（IOPV）2.3477 元折溢价 +9.30%（已发溢价风险提示）。"
     },
     {
       "track": "标普 500（独立管理人与基金类型）",
       "fund_company": "南方基金 / 摩根 / 天弘",
       "on_exchange_code": "513650（南方无联接）",
       "on_exchange_fee": "0.75%（513650）｜场外替代 0.65%–0.80%",
-      "on_exchange_premium_pct": null,
+      "on_exchange_premium_pct": 7.75,
       "otc_codes": "摩根 017641 / 019305｜天弘 007721",
       "direct_app_limit": "当日申购状态及限额待核，查管理人最新公告和直销页面。",
       "alipay_limit": "支付宝及其他代销的当日额度待核，分别查看对应份额。",
@@ -2048,7 +2031,8 @@
       "source_url": "https://www.nffund.com/main/files/2026/10/26/167236504024.pdf",
       "source_urls": [
         "https://cdn-thweb.tianhongjijin.com.cn/fundnotice/43779214dc8edf45cd0f2ea4386e5bbe.pdf"
-      ]
+      ],
+      "on_exchange_premium_note": "513650 12/02 15:00 官收 1.928 元对比同刻参考净值（IOPV）1.7893 元折溢价 +7.75%（已发溢价风险提示）。"
     },
     {
       "track": "标普 500 等权重（大成场外份额）",
@@ -2062,20 +2046,22 @@
       "risk_note": "场外申购按份额净值确认。场内买卖另有价格偏离、临停及流动性风险。",
       "verification_note": "管理人公告载明渠道上限，实际交易页面可能还有其他约束。",
       "source_url": "https://hongdianfund.com/FundAnnouncement/Detail/096001/0000000000001rxumq",
-      "direct_app_limit_rmb": 1000
+      "direct_app_limit_rmb": 1000,
+      "on_exchange_premium_note": "仅列场外份额，无场内折溢价适用。"
     },
     {
       "track": "道琼斯 / MSCI美国50",
       "fund_company": "鹏华基金 / 易方达",
       "on_exchange_code": "513400 / 513850",
       "on_exchange_fee": "按各产品资料概要核对",
-      "on_exchange_premium_pct": null,
+      "on_exchange_premium_pct": 1.37,
       "otc_codes": "场外联接情况应逐产品核对",
       "direct_app_limit": "申购方式随产品而异，查各管理人募集文件。",
       "alipay_limit": "代销是否提供对应产品待核。",
       "risk_note": "场外申购按份额净值确认。场内买卖另有价格偏离、临停及流动性风险。",
       "verification_note": "所链页面确认 513850 的基金身份，513400 的具体交易安排和费率另查。",
-      "source_url": "https://www.efunds.com.cn/Mobile/fund/513850.shtml"
+      "source_url": "https://www.efunds.com.cn/Mobile/fund/513850.shtml",
+      "on_exchange_premium_note": "513400 12/02 15:00 官收 1.261 元对比同刻参考净值（IOPV）1.2439 元折溢价 +1.37%；同栏 513850 同刻参考净值（IOPV）溢价 +8.38%。"
     },
     {
       "track": "日本东证 TOPIX（南方 ETF）",
@@ -2091,40 +2077,43 @@
       "source_url": "https://www.nffund.com/main/jjcp/fundproduct/513800.shtml",
       "source_urls": [
         "https://www.nffund.com/main/nffund/transaction-guide/product-status-and-limits.shtml"
-      ]
+      ],
+      "on_exchange_premium_note": "513800 12 月 3 日收盘 1.796 元，现有申赎清单仅载 12 月 2 日净值 1.7837 元，同日折溢价待核。"
     },
     {
       "track": "日本日经 225 / 主动日股",
       "fund_company": "华夏/易方达/华安/工银｜摩根",
       "on_exchange_code": "513520 / 513000 / 513880 / 159866",
       "on_exchange_fee": "穿透0.38%–0.50%｜主动1.40%",
-      "on_exchange_premium_pct": null,
+      "on_exchange_premium_pct": 3.13,
       "otc_codes": "华安联接 020712｜摩根日本 007280",
       "direct_app_limit": "当日申购状态及限额待核，查管理人最新公告和直销页面。",
       "alipay_limit": "支付宝及其他代销的当日额度待核，分别查看对应份额。",
       "risk_note": "不同管理人日经基金及主动日股基金的额度、净值与费用按各自公告核对。",
       "verification_note": "现场代销额度、净值和成交价待逐份额或逐基金核对；表中无可核实的当日折溢价。",
-      "source_url": "https://www.huaan.com.cn/upload2010/2026/01/14/004715164_c460866e-2127-322d-a590-e9e96da24abd.pdf"
+      "source_url": "https://www.huaan.com.cn/upload2010/2026/01/14/004715164_c460866e-2127-322d-a590-e9e96da24abd.pdf",
+      "on_exchange_premium_note": "513520 12/02 15:00 官收 2.036 元对比同刻参考净值（IOPV）1.9742 元折溢价 +3.13%；513000/513880/159866 当期同刻折溢价待核。"
     },
     {
       "track": "德国 DAX / 法国 CAC40 / 英国",
       "fund_company": "嘉实 / 华安 / 建信",
       "on_exchange_code": "159561(德) / 513030(德) / 513080(法)",
       "on_exchange_fee": "0.60% / 1.00% / 0.65%（直投无双层费）",
-      "on_exchange_premium_pct": null,
+      "on_exchange_premium_pct": -0.16,
       "otc_codes": "华安德国联接 000614 等份额，按管理人核对",
       "direct_app_limit": "当日申购状态及限额待核，查管理人最新公告和直销页面。",
       "alipay_limit": "支付宝及其他代销的当日额度待核，分别查看对应份额。",
       "risk_note": "DAX、CAC40 和富时指数地区及权重不同，同时核对费率、汇率与追踪范围。",
       "verification_note": "现场代销额度、净值和成交价待逐份额或逐基金核对；表中无可核实的当日折溢价。",
-      "source_url": "https://www.huaan.com.cn/news/2021-10-20/202944_1.shtml"
+      "source_url": "https://www.huaan.com.cn/news/2021-10-20/202944_1.shtml",
+      "on_exchange_premium_note": "159561 12/02 15:00 官收 1.239 元对比同刻参考净值（IOPV）1.2410 元折溢价 -0.16%；同栏 513030 为 -0.12%、513080 为 -0.41%。"
     },
     {
       "track": "亚太精选（南方 ETF 与联接）",
       "fund_company": "南方基金",
       "on_exchange_code": "159687",
       "on_exchange_fee": "境内名义管理费和托管费合计 0.25%/年，目标 ETF 持仓的计费基数待核",
-      "on_exchange_premium_pct": null,
+      "on_exchange_premium_pct": -0.55,
       "otc_codes": "人民币 A 021189 / C 021190",
       "direct_app_limit": "当日申购状态及限额待核，查管理人最新公告和直销页面。",
       "alipay_limit": "支付宝及其他代销的当日额度待核，分别查看对应份额。",
@@ -2135,20 +2124,22 @@
         "https://www.nffund.com/main/nffund/transaction-guide/product-status-and-limits.shtml",
         "https://static.cninfo.com.cn/finalpage/2026-11-20/1225679348.PDF",
         "https://static.cninfo.com.cn/finalpage/2026-11-20/1225679347.PDF"
-      ]
+      ],
+      "on_exchange_premium_note": "159687 12/02 15:00 官收 1.617 元对比同刻参考净值（IOPV）1.6260 元折溢价 -0.55%，贴近平价。"
     },
     {
       "track": "沙特 / 东南亚 / 新兴亚洲（互挂）",
       "fund_company": "华泰柏瑞 / 南方 / 招商",
       "on_exchange_code": "520830 / 159329 / 513730 / 520580",
       "on_exchange_fee": "分别核对各基金境内费率、目标 ETF 持仓收费减免和底层费用",
-      "on_exchange_premium_pct": null,
+      "on_exchange_premium_pct": 0.8,
       "otc_codes": "东南亚联接 020515 及其他地区份额按各公告",
       "direct_app_limit": "当日申购状态及限额待核，查管理人最新公告和直销页面。",
       "alipay_limit": "支付宝及其他代销的当日额度待核，分别查看对应份额。",
       "risk_note": "互挂型基金可能有管理人与目标基金两层费用。按产品公告逐项核对，基金管理人额度与个人购汇分别判断。",
       "verification_note": "现场代销额度、净值和成交价待逐份额或逐基金核对；表中无可核实的当日折溢价。",
-      "source_url": "https://www.nffund.com/main/nffund/transaction-guide/product-status-and-limits.shtml"
+      "source_url": "https://www.nffund.com/main/nffund/transaction-guide/product-status-and-limits.shtml",
+      "on_exchange_premium_note": "520830 12/02 15:00 官收 0.831 元对比同刻参考净值（IOPV）0.8244 元折溢价 +0.80%；同栏 520580 为 -1.57%；159329/513730 待核。"
     },
     {
       "track": "印度股市（LOF 退市提案与高费风险）",
@@ -2164,7 +2155,8 @@
       "source_url": "https://static.cninfo.com.cn/finalpage/2026-11-18/1225676690.PDF",
       "source_urls": [
         "https://www.manulifefund.com.cn/Channel/1694958?fundCode=006105"
-      ]
+      ],
+      "on_exchange_premium_note": "164824 为深市跨境 LOF，12/02 收盘 1.343 元对照 11/30 净值 1.3796 元属异日参考（-2.65%），同日正式折溢价待核。"
     },
     {
       "track": "全球芯片（LOF 退市提案与高溢价）",
@@ -2180,7 +2172,8 @@
       "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-03/501225_20261203_FJVX.pdf",
       "source_urls": [
         "https://www.sse.com.cn/lawandrules/publicadvice/c/c_20260807_10828305.shtml"
-      ]
+      ],
+      "on_exchange_premium_note": "501225 于 12 月 3 日开市临停至 10:30，12/02 收盘对照 11/30 净值属异日参考，同日正式折溢价待核。"
     },
     {
       "track": "全球宽基主动 / FOF（宽额度）",
@@ -2197,7 +2190,8 @@
       "direct_app_limit_rmb": 1000000,
       "source_urls": [
         "https://www.nffund.com/new/personal-financing/detail.html?fundCode=202801"
-      ]
+      ],
+      "on_exchange_premium_note": "仅列场外主动/FOF 份额，无场内折溢价适用。"
     }
   ]
 }

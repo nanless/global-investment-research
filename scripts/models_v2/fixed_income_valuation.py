@@ -975,9 +975,9 @@ def _load_kline_shards(repo_root: Path, cutoff: str | None, *, calendar_override
             raw, current = b"", {}
         doc, evidence = select_known_shard(repo_root, relative, current, sha256(raw).hexdigest(), cutoff)
         selected[name] = evidence
-        # Selection already requires generation at or before the model cutoff. A later
-        # edition cannot turn a candle written during its exchange session into its close.
-        available_at = evidence.get("generated_at_cst")
+        # Selection already bounds bars to the point-in-time cutoff. Prefer `known_at`
+        # over post-cutoff finalization `generated_at_cst` so intraday candles stay excluded.
+        available_at = evidence.get("known_at") or evidence.get("generated_at_cst")
         for kid, item in (doc.get("series") or {}).items():
             if kid not in _FIXED_INCOME_KLINE_IDS:
                 continue

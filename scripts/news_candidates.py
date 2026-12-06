@@ -13,10 +13,12 @@ import gzip
 from io import BytesIO
 from hashlib import sha256
 from html import unescape
+from http.client import HTTPException
 import json
 from pathlib import Path
 from queue import Empty, Queue
 import re
+import ssl
 from threading import Lock, Thread
 from time import monotonic
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit
@@ -26,15 +28,18 @@ from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
 
 if __package__:
-    from . import edition_disclosures, realtime_monitor
+    from . import edition_disclosures, realtime_monitor, research_http
     from .gir_core.events import cutoff_time, rbi_release_id, source_document_url
     from .providers import issuer_news
+    from .providers.http import build_ssl_context, sec_user_agent
     from .realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, USER_AGENT, NewsItem, news_item_digest, parse_rss_xml, poll_all_feeds
     from .source_links import is_https_source
 else:
     import edition_disclosures
     import realtime_monitor
+    import research_http
     from providers import issuer_news
+    from providers.http import build_ssl_context, sec_user_agent
     from gir_core.events import cutoff_time, rbi_release_id, source_document_url
     from realtime_monitor import FEED_SOURCES, RESEARCH_FEED_SOURCES, USER_AGENT, NewsItem, news_item_digest, parse_rss_xml, poll_all_feeds
     from source_links import is_https_source
@@ -407,32 +412,51 @@ def _read_register(raw, name, spec, start, end):
 
 def _public_bytes(url, *, timeout, max_bytes):
     requested = urlsplit(url)
+    host = (requested.hostname or "").lower()
     headers = {"User-Agent": USER_AGENT, "Accept": "*/*"}
+    if host == "sec.gov" or host.endswith(".sec.gov"):
+        headers["User-Agent"] = sec_user_agent()
+        headers["From"] = "nanless@users.noreply.github.com"
     issuer_feed = url == PUBLIC_SEARCHES["openai_security"].url
     if issuer_feed:
         headers["Accept-Encoding"] = "gzip"
-    with urlopen(Request(url, headers=headers), timeout=timeout) as response:
-        resolved = response.geturl()
-        final = urlsplit(resolved)
-        query = parse_qsl(final.query, keep_blank_values=True)
-        eia_delivery = (url == EIA_GAS_STORAGE and final.hostname == requested.hostname
-                        and final.path == "/secure/ngs/ngs.html"
-                        and len(query) == 3 and {key for key, value in query if value} == {"Policy", "Signature", "Key-Pair-Id"})
-        if (not is_https_source(resolved, published_source=True, direct=True)
-                or final.hostname.removeprefix("www.") != requested.hostname.removeprefix("www.")
-                or not (eia_delivery or (final.path.rstrip("/") == requested.path.rstrip("/")
-                         and sorted(query) == sorted(parse_qsl(requested.query, keep_blank_values=True))))):
-            raise ValueError("公开来源重定向到未核实的检索路径")
-        raw = response.read(max_bytes)
-        if issuer_feed and response.headers.get("Content-Encoding", "").lower() == "gzip":
-            if len(raw) == max_bytes:
-                raise ValueError("压缩来源响应超过限制")
-            try:
-                with gzip.GzipFile(fileobj=BytesIO(raw)) as stream:
-                    return stream.read(max_bytes)
-            except (EOFError, OSError) as error:
-                raise ValueError("压缩来源响应不完整") from error
-        return raw
+    req = Request(url, headers=headers)
+    is_https = url.startswith("https://")
+    open_kwargs = {"context": build_ssl_context()} if is_https else {}
+    try:
+        with urlopen(req, timeout=timeout, **open_kwargs) as response:
+            resolved = response.geturl()
+            final = urlsplit(resolved)
+            query = parse_qsl(final.query, keep_blank_values=True)
+            eia_delivery = (url == EIA_GAS_STORAGE and final.hostname == requested.hostname
+                            and final.path == "/secure/ngs/ngs.html"
+                            and len(query) == 3 and {key for key, value in query if value} == {"Policy", "Signature", "Key-Pair-Id"})
+            if (not is_https_source(resolved, published_source=True, direct=True)
+                    or final.hostname.removeprefix("www.") != requested.hostname.removeprefix("www.")
+                    or not (eia_delivery or (final.path.rstrip("/") == requested.path.rstrip("/")
+                             and sorted(query) == sorted(parse_qsl(requested.query, keep_blank_values=True))))):
+                raise ValueError("公开来源重定向到未核实的检索路径")
+            raw = response.read(max_bytes)
+            is_gzip = issuer_feed and response.headers.get("Content-Encoding", "").lower() == "gzip"
+    except (URLError, ssl.SSLError, OSError) as exc:
+        if not is_https or not research_http.is_ssl_eof_error(exc):
+            raise
+        try:
+            raw = research_http.curl_read(
+                req, timeout, max_bytes=max_bytes, follow_redirects=False, cause=exc,
+            )
+        except FileNotFoundError:
+            raise exc from None
+        is_gzip = issuer_feed and raw[:2] == b"\x1f\x8b"
+    if is_gzip:
+        if len(raw) == max_bytes:
+            raise ValueError("压缩来源响应超过限制")
+        try:
+            with gzip.GzipFile(fileobj=BytesIO(raw)) as stream:
+                return stream.read(max_bytes)
+        except (EOFError, OSError) as error:
+            raise ValueError("压缩来源响应不完整") from error
+    return raw
 
 
 def _search_public(name, since, started, timeout):
@@ -446,7 +470,7 @@ def _search_public(name, since, started, timeout):
     try:
         try:
             raw = _public_bytes(url, timeout=timeout, max_bytes=2_000_001)
-        except (TimeoutError, URLError) as error:
+        except (TimeoutError, URLError, ssl.SSLError, HTTPException) as error:
             if isinstance(error, HTTPError):
                 raise
             details["attempt_count"] = 2
@@ -481,7 +505,7 @@ def _search_public(name, since, started, timeout):
                     ).timestamp()) if item.date_only else item
                     for item in items
                 ]
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, ElementTree.ParseError) as error:
+    except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError, ElementTree.ParseError) as error:
         return name, [], f"{type(error).__name__}: {error}", details
     return name, items, None, details
 
@@ -501,7 +525,7 @@ def _search_rbi_public(timeout, details):
             if not 0 < len(raw) <= 2_000_000:
                 raise ValueError("印度央行响应为空或超出解析范围")
             items, details["index_clocks"] = parser(raw)
-        except (OSError, ValueError, KeyError, TypeError) as failure:
+        except (OSError, HTTPException, ValueError, KeyError, TypeError) as failure:
             error = f"{type(failure).__name__}: {failure}"
             if number == 1:
                 primary = _source_coverage("rbi_releases", {"rbi_releases": error}, {})
@@ -601,10 +625,10 @@ def _search_focus(name, since, started, timeout):
     try:
         payload = json.dumps(request).encode()
         with urlopen(Request(SZSE_LIST, data=payload, headers={
-            "User-Agent": "Global Investment Research editorial discovery",
+            "User-Agent": USER_AGENT,
             "Content-Type": "application/json",
             "Referer": "https://www.szse.cn/disclosure/listed/notice/index.html",
-        }), timeout=timeout) as response:
+        }), timeout=timeout, context=build_ssl_context()) as response:
             if response.geturl() != SZSE_LIST:
                 raise ValueError("深交所查询重定向到未核实地址")
             raw = response.read(2_000_001)
@@ -637,7 +661,7 @@ def _search_focus(name, since, started, timeout):
                 entry_id=identity,
             ))
         details["window_complete"] = since is not None and len(items) == count
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+    except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError) as error:
         return name, [], f"{type(error).__name__}: {error}", details
     return name, items, None, details
 
@@ -725,20 +749,55 @@ def _search_filing_batch(root, edition, since, started, timeout):
     return BATCH_SOURCE, items, None if checked else "ValueError: 全池公告索引均未核到", details
 
 
+def _classify_error(error: str) -> tuple[str, int | None]:
+    text = str(error or "")
+    http_status = re.search(r"(?:HTTPError:\s*HTTP Error|returned error:)\s*([45]\d\d)(?:\D|$)", text)
+    if http_status:
+        status = int(http_status[1])
+        if status == 403:
+            return "http_403", status
+        if status == 429:
+            return "http_429", status
+        if 400 <= status <= 499:
+            return "http_4xx", status
+        return "http_5xx", status
+    exception = text.partition(":")[0].strip()
+    lower = text.lower()
+    if (exception == "SSLEOFError"
+            or "unexpected_eof_while_reading" in lower
+            or "eof occurred in violation of protocol" in lower):
+        return "tls_eof", None
+    if (exception == "SSLCertVerificationError"
+            or "certificate_verify_failed" in lower
+            or "certificate verify failed" in lower
+            or (exception == "SSLError" and "timed out" not in lower)):
+        return "tls_cert", None
+    if (exception in {"TimeoutError", "timeout"}
+            or (exception in {"URLError", "OSError", "SSLError", "TimeoutExpired"}
+                and ("timed out" in lower or "timeout" in lower))):
+        return "timeout", None
+    if exception in {
+        "ValueError", "JSONDecodeError", "ParseError",
+        "UnicodeDecodeError", "KeyError", "TypeError", "AttributeError",
+    }:
+        return "parse_error", None
+    if exception in {
+        "URLError", "OSError", "ConnectionError", "ConnectionRefusedError",
+        "ConnectionResetError", "ConnectionAbortedError", "BrokenPipeError",
+        "gaierror", "RemoteDisconnected", "IncompleteRead", "HTTPException",
+    }:
+        return "dns_or_connect", None
+    return "other", None
+
+
 def _source_coverage(name, errors, feeds_with_candidates):
     if name not in errors:
         return {"name": name, "state": "取得线索" if name in feeds_with_candidates else "没有符合时窗的线索"}
-    error = errors[name]
-    http_status = re.match(r"HTTPError: HTTP Error ([45]\d\d)(?:\D|$)", error)
-    if http_status:
-        status = int(http_status[1])
-        return {"name": name, "state": "取数失败", "error_kind": "http", "http_status": status}
-    exception = error.partition(":")[0]
-    error_kind = {
-        "TimeoutError": "timeout", "URLError": "connection",
-        "ValueError": "format", "JSONDecodeError": "format", "ParseError": "format",
-    }.get(exception, "other")
-    return {"name": name, "state": "取数失败", "error_kind": error_kind}
+    error_kind, http_status = _classify_error(errors[name])
+    row = {"name": name, "state": "取数失败", "error_kind": error_kind}
+    if http_status is not None:
+        row["http_status"] = http_status
+    return row
 
 
 def _bounded_jobs(jobs, wall_time):
@@ -819,7 +878,7 @@ def _run_searches(selected, focus, since, started, timeout, wall_time, poll, sea
     if None in returned:
         feed_result = returned.pop(None)
         if isinstance(feed_result, Exception):
-            errors.update({name: type(feed_result).__name__ for name in feeds})
+            errors.update({name: f"{type(feed_result).__name__}: {feed_result}" for name in feeds})
         else:
             found, failures = feed_result
             items.extend(found)
@@ -831,7 +890,7 @@ def _run_searches(selected, focus, since, started, timeout, wall_time, poll, sea
         if result is None:
             errors[name] = "TimeoutError"
         elif isinstance(result, Exception):
-            errors[name] = type(result).__name__
+            errors[name] = f"{type(result).__name__}: {result}"
         else:
             actual, found, error, detail = result
             if actual != name:

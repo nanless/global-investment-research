@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+from html import unescape
 import json
 from pathlib import Path
 import re
@@ -81,8 +82,8 @@ def verify_brief_and_site(root: Path, site_dir: Path | None = None) -> dict[str,
                 errors.append({"rule": "asset_news", "msg": "missing asset-news.html"})
             else:
                 html = asset_news.read_text(encoding="utf-8")
-                asset_id_list = re.findall(r'data-asset-id="([^"]+)"', html)
-                dossier_id_list = re.findall(r'data-dossier-id="([^"]+)"', html)
+                asset_id_list = [unescape(v) for v in re.findall(r'data-asset-id="([^"]+)"', html)]
+                dossier_id_list = [unescape(v) for v in re.findall(r'data-dossier-id="([^"]+)"', html)]
                 if len(dossier_id_list) != len(set(dossier_id_list)):
                     errors.append({"rule": "duplicate_dossier_id", "msg": "duplicate data-dossier-id in asset-news.html"})
                 if set(asset_id_list) != expected_ids:
@@ -92,26 +93,83 @@ def verify_brief_and_site(root: Path, site_dir: Path | None = None) -> dict[str,
                 html_matched_asset_ids = len(expected_ids & set(asset_id_list))
                 html_matched_dossier_ids = len(expected_ids & set(dossier_id_list))
 
-                # Verify 513970, 513980, 03152 same-day NAV parity, exact precision (1139.8329), inline source links, and no header/gap contradiction
-                for code, pct, exact_nav in (("513970", "-0.82%", "0.8137"), ("513980", "-1.42%", "0.4585"), ("03152", "+0.02%", "1139.8329")):
-                    m = re.search(rf'data-dossier-id="fund:[^"]*:{code}"[^>]*>(.*?)</dl>', html)
-                    if not m or pct not in m.group(1) or exact_nav not in m.group(1) or "缺同估值日官净配对" in m.group(1) or "基金收盘价未完成双独立数据源交叉印证" in m.group(1) or '<a href="https://' not in m.group(1):
-                        errors.append({"rule": "same_day_nav_card", "asset_id": code, "msg": f"{code} dossier card missing {pct}/{exact_nav}, inline URL, or shows contradicting gap"})
-                    ma = re.search(rf'data-asset-id="fund:[^"]*:{code}"[^>]*>(.*?)</tr>', html, re.S)
-                    if not ma or "本轮暂无逐标的新证据" in ma.group(1):
-                        errors.append({"rule": "same_day_card_header", "asset_id": code, "msg": f"{code} card header still claims 本轮暂无逐标的新证据"})
+                dossier_blocks = {
+                    unescape(m.group(1)): m.group(2)
+                    for m in re.finditer(r'data-dossier-id="([^"]+)"[^>]*>(.*?)</dl>', html, re.S)
+                }
+                row_blocks = {
+                    unescape(m.group(1)): m.group(2)
+                    for m in re.finditer(r'data-asset-id="([^"]+)"[^>]*>(.*?)</tr>', html, re.S)
+                }
 
-                # Verify 159509 does not misclassify query/clue partial-window routes as verified receipts
-                m159 = re.search(r'data-dossier-id="fund:[^"]*:159509"[^>]*>(.*?)</dl>', html)
-                if not m159 or "已核直接凭证 20 项" in m159.group(1):
-                    errors.append({"rule": "source_classification", "asset_id": "159509", "msg": "159509 misclassified query routes as verified receipts"})
+                # Invariant checks across all rendered dossier cards (edition-agnostic, zero hardcoded live numbers)
+                for asset in assets:
+                    aid = str(asset.get("id") or "")
+                    kind = str(asset.get("kind") or "")
+                    card = asset.get("dossier_card")
+                    if not isinstance(card, dict):
+                        continue
+                    dl_html = dossier_blocks.get(aid, "")
+                    row_html = row_blocks.get(aid, "")
+                    if not dl_html:
+                        errors.append({"rule": "dossier_html_missing", "asset_id": aid, "msg": "missing rendered dossier <dl>"})
+                        continue
 
-                # Verify otc_fund cards explicitly mark exchange premium/discount as not applicable
-                otc_ids = [str(a["id"]) for a in assets if a.get("kind") == "otc_fund"][:3]
-                for oid in otc_ids:
-                    mo = re.search(rf'data-dossier-id="{re.escape(oid)}"[^>]*>(.*?)</dl>', html)
-                    if not mo or "场内折溢价：不适用" not in mo.group(1):
-                        errors.append({"rule": "otc_fund_na", "asset_id": oid, "msg": "otc_fund missing 场内折溢价：不适用"})
+                    expected_vcount = f"已核直接凭证 {int(card.get('verified_source_count', 0))} 项"
+                    if expected_vcount not in dl_html:
+                        errors.append({
+                            "rule": "source_classification",
+                            "asset_id": aid,
+                            "msg": f"rendered dossier missing expected count {expected_vcount!r}",
+                        })
+
+                    if card.get("same_day_paired"):
+                        needs_link = bool(card.get("valuation_links"))
+                        if (
+                            "同日折溢价" not in dl_html
+                            or "缺同估值日官净配对" in dl_html
+                            or "基金收盘价未完成双独立数据源交叉印证" in dl_html
+                            or (needs_link and '<a href="https://' not in dl_html)
+                        ):
+                            errors.append({
+                                "rule": "same_day_nav_card",
+                                "asset_id": aid,
+                                "msg": "same_day_paired dossier missing 同日折溢价/inline URL or shows contradicting gap",
+                            })
+                        if not row_html or "本轮暂无逐标的新证据" in row_html:
+                            errors.append({
+                                "rule": "same_day_card_header",
+                                "asset_id": aid,
+                                "msg": "same_day_paired card header still claims 本轮暂无逐标的新证据",
+                            })
+                    elif card.get("has_dual_source_close"):
+                        if "基金收盘价未完成双独立数据源交叉印证" in dl_html:
+                            errors.append({
+                                "rule": "dual_close_html_contradiction",
+                                "asset_id": aid,
+                                "msg": "dual-source close dossier still shows missing dual-source close gap in HTML",
+                            })
+                        if not row_html or "本轮暂无逐标的新证据" in row_html:
+                            errors.append({
+                                "rule": "dual_close_card_header",
+                                "asset_id": aid,
+                                "msg": "dual-source close card header still claims 本轮暂无逐标的新证据",
+                            })
+
+                    if kind in {"listed_fund", "lof"} and not card.get("same_day_paired"):
+                        if re.search(r"同日折溢价\s*[+-]?\d", dl_html):
+                            errors.append({
+                                "rule": "cross_day_html",
+                                "asset_id": aid,
+                                "msg": "unpaired fund dossier computed cross-day 同日折溢价 in HTML",
+                            })
+
+                    if kind == "otc_fund" and "场内折溢价：不适用" not in dl_html:
+                        errors.append({
+                            "rule": "otc_fund_na",
+                            "asset_id": aid,
+                            "msg": "otc_fund missing 场内折溢价：不适用",
+                        })
 
             # Validate every asset-news.html?asset_id=... deep link across all built HTML files
             for html_file in sorted(site_dir.rglob("*.html")):

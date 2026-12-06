@@ -7,6 +7,26 @@ from .time_cst import CST, edition_window, parse_iso_aware
 
 ENTRY_GATE_IDS = ("real_yield", "rate_spread", "vix", "ny_close")
 
+ASHARE_GOLD_LOCKED_STOCKS: frozenset[str] = frozenset({"600547", "601899"})
+GOLD_LOCKED_STOCK_CODES: frozenset[str] = frozenset({
+    "600547",
+    "601899",
+    "02899.HK",
+    "06181.HK",
+    "01929.HK",
+    "NEM",
+    "FCX",
+})
+GOLD_DOSSIER_KEYS: frozenset[str] = frozenset({
+    "a-share:600547",
+    "a-share:601899",
+    "hk-stock:02899.HK",
+    "hk-stock:06181.HK",
+    "hk-stock:01929.HK",
+    "us-stock:NEM",
+    "us-stock:FCX",
+})
+
 
 def gold_snapshot_time(snapshot: dict, *, edition: str | None, cutoff: str | None) -> datetime | None:
     """Return the known observation time of the requested edition's gold snapshot."""

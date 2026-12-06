@@ -40,10 +40,18 @@ from .http import fetch_bytes
 
 if __package__ and "." in __package__:
     from ..gir_core.cas import read_cas_json
-    from ..gir_core.observations import available_by
+    from ..gir_core.observations import (
+        available_by,
+        filter_shard_document_at_cutoff,
+        shard_available_for_cutoff,
+    )
 else:  # script-dir top-level import
     from gir_core.cas import read_cas_json
-    from gir_core.observations import available_by
+    from gir_core.observations import (
+        available_by,
+        filter_shard_document_at_cutoff,
+        shard_available_for_cutoff,
+    )
 
 try:
     from ..state_transaction import state_read_lock
@@ -1191,9 +1199,16 @@ def load_commodity_archive(
         if core_path.is_file():
             try:
                 core_doc = json.loads(core_path.read_text(encoding="utf-8"))
+                if cutoff is not None:
+                    if shard_available_for_cutoff(
+                        cutoff,
+                        edition_id=core_doc.get("edition_id"),
+                        generated_at=core_doc.get("generated_at_cst"),
+                    ):
+                        core_doc = filter_shard_document_at_cutoff(core_doc, cutoff)
+                    else:
+                        core_doc = {}
                 dfii_bars = ((core_doc.get("series") or {}).get("rate_DFII10") or {}).get("bars") or []
-                if cutoff is not None and not available_by(cutoff, received_at=core_doc.get("generated_at_cst")):
-                    dfii_bars = []
                 for bar in dfii_bars:
                     if isinstance(bar, (list, tuple)) and len(bar) >= 5:
                         d_str = str(bar[0])[:10]
@@ -1372,8 +1387,17 @@ def build_stitched_commodity_universe(
         with lock_ctx:
             core_klines = json.loads(core_path.read_text(encoding="utf-8")) if core_path.is_file() else {}
 
-    core_known = cutoff is None or available_by(cutoff, received_at=(core_klines or {}).get("generated_at_cst"))
-    core_series = ((core_klines or {}).get("series") or {}) if core_known else {}
+    if cutoff is None:
+        bounded_core = core_klines or {}
+    elif isinstance(core_klines, dict) and shard_available_for_cutoff(
+        cutoff,
+        edition_id=core_klines.get("edition_id"),
+        generated_at=core_klines.get("generated_at_cst"),
+    ):
+        bounded_core = filter_shard_document_at_cutoff(core_klines, cutoff)
+    else:
+        bounded_core = {}
+    core_series = bounded_core.get("series") or {}
     daily = archive["daily"]
 
     stitched_benchmarks: dict[str, list[list[Any]]] = {}

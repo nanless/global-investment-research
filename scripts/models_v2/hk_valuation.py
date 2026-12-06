@@ -51,6 +51,7 @@ from .hk_factor_graph import (
     get_hk_stock_betas,
     is_delisted_blocked,
     propagate_hk_impulses,
+    resolve_hk_dividend_tax,
 )
 from .hk_state_engine import _build_hk_causal_state
 from .news_liquidity_engine import equity_driver_history, load_equity_model_shard
@@ -88,20 +89,64 @@ HSTECH_REVIEW_SOURCE = "https://www.hsi.com.hk/content/dam/wpb/hsil/en_hk/index_
 HSTECH_PRE_REVIEW_WEIGHTS = {"非必需性消费": 0.497, "资讯科技业": 0.483}
 HSTECH_PRE_REVIEW_KNOWN_BY = "2026-11-24T00:00:00+08:00"
 HSTECH_REBALANCE_EFFECTIVE = "2026-12-07"
+DEFAULT_REPO_ROOT = Path(__file__).resolve().parents[2]
+HSTECH_WEIGHTS_REL = Path("equity/state/hstech_weights.json")
 
 
-def _index_weight_snapshot(code, cutoff):
+def _load_hstech_weights(repo_root: Path | None = None) -> dict[str, Any] | None:
+    """Load structured pre/post HSTECH 30->50 rebalance weights from `equity/state/hstech_weights.json`."""
+    base = DEFAULT_REPO_ROOT if repo_root is None else Path(repo_root)
+    path = base / HSTECH_WEIGHTS_REL
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+        except (OSError, ValueError):
+            return None
+    return None
+
+
+def _index_weight_snapshot(code, cutoff, *, repo_root: Path | None = None):
     if code != "HSTECH" or not cutoff:
         return HK_INDEX_SECTOR_WEIGHTS[code], {"basis": "structural_assumption"}
     known = cutoff_time(cutoff)
-    if known.date().isoformat() >= HSTECH_REBALANCE_EFFECTIVE:
-        return {}, {"basis": "post_review_weights_pending", "source_url": HSTECH_REVIEW_SOURCE,
-                    "effective_date": HSTECH_REBALANCE_EFFECTIVE}
+    doc = _load_hstech_weights(repo_root)
+    effective_date = str((doc or {}).get("effective_date") or HSTECH_REBALANCE_EFFECTIVE)
+    if known.date().isoformat() >= effective_date:
+        post = (doc or {}).get("post_rebalance") or {}
+        raw_weights = post.get("sector_weights") if isinstance(post, dict) else None
+        weights = {
+            str(k): float(v)
+            for k, v in (raw_weights or {}).items()
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v > 0.0
+        }
+        if weights:
+            pending_list = post.get("pending_dossier_enrichment") or []
+            basis_val = str(post.get("basis") or "post_rebalance_provisional")
+            return weights, {
+                "basis": basis_val,
+                "provisional": basis_val != "post_rebalance_official",
+                "status": str(post.get("status") or "provisional_until_official_closing_weights_settle"),
+                "effective_date": effective_date,
+                "pro_forma_as_of_date": str((doc or {}).get("pro_forma_as_of_date") or "2026-11-18"),
+                "constituent_count": int(post.get("constituent_count") or 50),
+                "new_additions_count": int(post.get("new_additions_count") or 20),
+                "pending_dossier_count": int(post.get("pending_dossier_enrichment_count") or len(pending_list)),
+                "single_constituent_cap_pct": float((doc or {}).get("single_constituent_cap_pct") or 8.0),
+                "source_url": HSTECH_REVIEW_SOURCE,
+                "source_file": HSTECH_WEIGHTS_REL.as_posix(),
+            }
+        return {}, {
+            "basis": "post_review_weights_pending",
+            "source_url": HSTECH_REVIEW_SOURCE,
+            "effective_date": effective_date,
+        }
     if known >= cutoff_time(HSTECH_PRE_REVIEW_KNOWN_BY):
         return HSTECH_PRE_REVIEW_WEIGHTS, {
             "basis": "published_pre_review_partial", "source_url": HSTECH_REVIEW_SOURCE,
             "observed_date": "2026-11-18", "public_by": HSTECH_PRE_REVIEW_KNOWN_BY,
-            "effective_until": HSTECH_REBALANCE_EFFECTIVE, "uncovered_weight": 0.02,
+            "effective_until": effective_date, "uncovered_weight": 0.02,
         }
     return HK_INDEX_SECTOR_WEIGHTS[code], {"basis": "structural_assumption"}
 
@@ -287,33 +332,186 @@ def _load_stitched_hk_histories(
 # Layer B: All 12 Hang Seng Composite Industries
 # ---------------------------------------------------------------------------
 
+def _stock_liquidity_weight(bars: list[Any], lookback: int = 20) -> float | None:
+    """Compute 20-day average HKD turnover (`close * volume`) as a size/liquidity proxy."""
+    if not bars:
+        return None
+    turnovers = [
+        float(b[4]) * float(b[5])
+        for b in bars[-lookback:]
+        if isinstance(b, list)
+        and len(b) >= 6
+        and isinstance(b[4], (int, float))
+        and isinstance(b[5], (int, float))
+        and b[4] > 0.0
+        and b[5] > 0.0
+    ]
+    if not turnovers:
+        return None
+    return sum(turnovers) / len(turnovers)
+
+
 def _evaluate_12_hk_sectors(
     causal_state: dict[str, Any],
     hk_fundamentals: dict[str, Any],
     *,
+    stocks_hk_klines: dict[str, Any] | None = None,
     risk_calculator=_safe_walkforward_cone,
 ) -> list[dict[str, Any]]:
-    """Layer B: Bottom-up PE/PB/DY + Dual-Denominator anchor + 5d/20d cones for ALL 12 Hang Seng sectors."""
+    """Layer B: Liquidity-weighted PE/PB/DY + small-sample guards + Dual-Denominator anchor for ALL 12 Hang Seng sectors."""
     node_raw = causal_state.get("node_raw_intensities") or {}
     vol_only = causal_state.get("vol_only_intensities") or {}
     qm = causal_state.get("quant_metrics") or {}
     r_usd_eff = float(qm.get("r_usd_eff_pct") or 5.12)
     cgb10y = float(qm.get("cgb10y_pct") or 1.584)
+    div_tax_cut = bool(qm.get("dividend_tax_cut_enacted"))
 
     sec_vals = hk_fundamentals.get("sectors") or {}
     sec_series = hk_fundamentals.get("sector_series") or {}
+    stock_records = hk_fundamentals.get("stocks") or {}
+    kl_series = (stocks_hk_klines or {}).get("series") or {}
+    extra_blocked = (causal_state.get("delisted_guard") or {}).get("blocked_tickers") or []
+
+    members_by_sec: dict[str, list[dict[str, Any]]] = {sec_zh: [] for sec_zh in HANG_SENG_L1.values()}
+    for tk, rec in stock_records.items():
+        if is_delisted_blocked(tk, extra_blocked):
+            continue
+        sz = str(rec.get("sector_zh") or "")
+        if sz in members_by_sec:
+            members_by_sec[sz].append(rec)
 
     rows: list[dict[str, Any]] = []
     for code, sec_zh in HANG_SENG_L1.items():
         sv = sec_vals.get(code) or {}
         method_key, val_method_zh, fair_pe, fair_pb, fair_dy_sp, default_w_sb = HK_SECTOR_VALUATION_SPEC[sec_zh]
-        pe = _safe_float(sv.get("pe")) or fair_pe
-        pb = _safe_float(sv.get("pb")) or fair_pb
-        dy_gross = _safe_float(sv.get("dy_gross_pct")) or 0.0
-        dy_sb_net = _safe_float(sv.get("dy_sb_aftertax_pct")) or round(dy_gross * 0.80, 2)
-        div_net_sp = round(dy_sb_net - cgb10y, 2)
-        w_sb = float(sv.get("avg_w_sb") or default_w_sb)
+        members = members_by_sec.get(sec_zh) or []
+        pool_count = len(members) if members else int(sv.get("pool_count") or 0)
         px_pct = _safe_float(sv.get("price_pctile_406d")) or 50.0
+
+        # Liquidity-weighted (20d HKD turnover) constituent aggregation with explicit len==0 and len==1 guards
+        member_liq: dict[str, float | None] = {}
+        real_turnovers: list[float] = []
+        for m in members:
+            tk = str(m.get("ticker") or "")
+            bars_m = (kl_series.get(f"stk_{tk}") or {}).get("bars") or []
+            lw = _stock_liquidity_weight(bars_m)
+            if lw is not None and lw > 0.0:
+                member_liq[tk] = lw
+                real_turnovers.append(lw)
+            else:
+                member_liq[tk] = None
+
+        if real_turnovers:
+            s_turn = sorted(real_turnovers)
+            mid = len(s_turn) // 2
+            median_turnover = (
+                0.5 * (s_turn[mid - 1] + s_turn[mid]) if len(s_turn) % 2 == 0 else s_turn[mid]
+            )
+        else:
+            median_turnover = 1.0
+
+        pe_entries: list[tuple[str, float, float, bool]] = []
+        pb_entries: list[tuple[float, float]] = []
+        dy_entries: list[tuple[float, float]] = []
+        net_dy_entries: list[tuple[float, float]] = []
+        wsb_entries: list[tuple[float, float]] = []
+
+        for m in members:
+            tk = str(m.get("ticker") or "")
+            ov = HK_STOCK_OVERRIDES.get(tk) or {}
+            ov_sp = ov.get("special") or {}
+            liq_w = member_liq.get(tk)
+            has_real_liq = liq_w is not None and liq_w > 0.0
+            w_m = liq_w if has_real_liq else median_turnover
+
+            is_distorted = bool(ov_sp.get("distorted_pe_guard")) and m.get("eps_source") != "recurring_eps_guard"
+            is_transitional = bool(ov_sp.get("transitional_pe_guard"))
+            pe_cand = _safe_float(
+                m.get("pe_effective") if m.get("eps_source") == "recurring_eps_guard" else m.get("pe_statutory")
+            )
+            if pe_cand is not None and not is_distorted and not is_transitional and 2.5 <= pe_cand <= 120.0:
+                pe_entries.append((tk, pe_cand, w_m, has_real_liq))
+
+            pb_cand = _safe_float(m.get("pb_est"))
+            if pb_cand is not None and 0.15 <= pb_cand <= 20.0:
+                pb_entries.append((pb_cand, w_m))
+
+            dy_cand = _safe_float(m.get("dy_gross_pct"))
+            sb_elig = bool(ov.get("southbound_eligible", True))
+            if dy_cand is not None and 0.0 <= dy_cand <= 20.0:
+                dy_entries.append((dy_cand, w_m))
+                tax_d = str(ov.get("tax_domicile") or m.get("tax_domicile") or "H_20%")
+                t_sb, _, _ = resolve_hk_dividend_tax(
+                    tax_d, southbound_eligible=sb_elig, div_tax_cut=div_tax_cut
+                )
+                if t_sb is not None:
+                    net_dy_entries.append((dy_cand * t_sb, w_m))
+
+            w_sb_m = 0.0 if not sb_elig else (
+                float(ov["w_sb"]) if ov.get("w_sb") is not None else float(m.get("w_sb") or default_w_sb)
+            )
+            wsb_entries.append((w_sb_m, w_m))
+
+        used_turnover_weights = any(has_real for _, _, _, has_real in pe_entries)
+        sample_guard: str | None = None
+        pe_weighting_method = "fallback"
+        constituent_pe_weights_pct: dict[str, float] = {}
+
+        if len(pe_entries) == 0:
+            # Explicit len == 0 guard (e.g., 00011.11 综合企业 with 0 pool constituents)
+            pe = _safe_float(sv.get("pe")) or fair_pe
+            pe_source = sv.get("pe_source") or ("sotp_benchmark_0_pool" if pool_count == 0 else "sector_fair_fallback")
+            sample_guard = "zero_constituent_benchmark_fallback"
+            pe_weighting_method = "zero_constituent_benchmark_fallback"
+        elif len(pe_entries) == 1:
+            # Explicit len == 1 guard (e.g., 00011.09 地产建筑业 where 00823 REIT is DPU-only leaving only 00016 SHKP):
+            # Shrink 50/50 toward sector fair_pe in earnings-yield space so a single stock cannot hijack the sector anchor.
+            tk_only, single_pe, _, _ = pe_entries[0]
+            blended_ey = 0.50 * (100.0 / single_pe) + 0.50 * (100.0 / fair_pe)
+            pe = round(100.0 / blended_ey, 2) if blended_ey > 0 else fair_pe
+            pe_source = f"liquidity_weighted_single_stock_shrunk(1/{pool_count})"
+            sample_guard = "single_stock_shrunk_to_fair_anchor"
+            pe_weighting_method = "single_stock_shrunk_to_fair_anchor"
+            constituent_pe_weights_pct = {tk_only: 100.0}
+        elif used_turnover_weights:
+            w_tot = sum(w for _, _, w, _ in pe_entries)
+            w_ey = sum((w / w_tot) * (100.0 / p) for _, p, w, _ in pe_entries) if w_tot > 0 else 0.0
+            pe = round(100.0 / w_ey, 2) if w_ey > 0 else (_safe_float(sv.get("pe")) or fair_pe)
+            pe_source = f"liquidity_weighted_harmonic({len(pe_entries)}/{pool_count})"
+            pe_weighting_method = "turnover_20d_liquidity_weighted"
+            constituent_pe_weights_pct = {
+                tk: round(100.0 * w / w_tot, 2) for tk, _, w, _ in sorted(pe_entries, key=lambda x: -x[2])
+            }
+        else:
+            pe = _safe_float(sv.get("pe")) or fair_pe
+            pe_source = sv.get("pe_source") or f"bottom_up_harmonic({len(pe_entries)}/{pool_count})"
+            pe_weighting_method = "equal_weight_fallback_no_klines"
+
+        if pb_entries and used_turnover_weights:
+            w_pb_tot = sum(w for _, w in pb_entries)
+            inv_pb = sum((w / w_pb_tot) / p for p, w in pb_entries) if w_pb_tot > 0 else 0.0
+            pb = round(1.0 / inv_pb, 2) if inv_pb > 0 else (_safe_float(sv.get("pb")) or fair_pb)
+        else:
+            pb = _safe_float(sv.get("pb")) or fair_pb
+
+        if dy_entries and used_turnover_weights:
+            w_dy_tot = sum(w for _, w in dy_entries)
+            dy_gross = round(sum(d * w for d, w in dy_entries) / w_dy_tot, 2) if w_dy_tot > 0 else 0.0
+            if net_dy_entries:
+                w_ndy_tot = sum(w for _, w in net_dy_entries)
+                dy_sb_net = round(sum(d * w for d, w in net_dy_entries) / w_ndy_tot, 2) if w_ndy_tot > 0 else 0.0
+            else:
+                dy_sb_net = round(dy_gross * 0.80, 2)
+        else:
+            dy_gross = _safe_float(sv.get("dy_gross_pct")) or 0.0
+            dy_sb_net = _safe_float(sv.get("dy_sb_aftertax_pct")) or round(dy_gross * 0.80, 2)
+
+        div_net_sp = round(dy_sb_net - cgb10y, 2)
+        if wsb_entries:
+            w_wsb_tot = sum(w for _, w in wsb_entries)
+            w_sb = round(sum(ws * w for ws, w in wsb_entries) / w_wsb_tot, 3) if w_wsb_tot > 0 else default_w_sb
+        else:
+            w_sb = float(sv["avg_w_sb"]) if sv.get("avg_w_sb") is not None else default_w_sb
 
         # Dual-Denominator Sector Mispricing
         pe_anchor = math.log(fair_pe / pe) * 24.0 if pe > 0 else 0.0
@@ -362,7 +560,11 @@ def _evaluate_12_hk_sectors(
                 "sector_zh": sec_zh,
                 "method_key": method_key,
                 "val_method_zh": val_method_zh,
-                "pool_count": int(sv.get("pool_count") or 0),
+                "pool_count": pool_count,
+                "valid_pe_count": len(pe_entries),
+                "sample_guard": sample_guard,
+                "pe_weighting_method": pe_weighting_method,
+                "constituent_pe_weights_pct": constituent_pe_weights_pct,
                 "close": sv.get("close"),
                 "chg_1d_pct": sv.get("chg_1d_pct"),
                 "ret_5d_pct": sv.get("ret_5d_pct"),
@@ -370,7 +572,7 @@ def _evaluate_12_hk_sectors(
                 "price_pctile_406d": sv.get("price_pctile_406d"),
                 "history_days": int(sv.get("history_days") or 0),
                 "pe": round(pe, 2),
-                "pe_source": sv.get("pe_source") or "fallback",
+                "pe_source": pe_source,
                 "pb": round(pb, 2),
                 "dy_gross_pct": round(dy_gross, 2),
                 "dy_sb_aftertax_pct": round(dy_sb_net, 2),
@@ -413,6 +615,7 @@ def _evaluate_5_hk_indices(
     stitched_bars: dict[str, list[list[Any]]],
     sectors_by_name: dict[str, dict[str, Any]],
     *,
+    repo_root: Path | None = None,
     risk_calculator=_safe_walkforward_cone,
 ) -> list[dict[str, Any]]:
     """Layer A: Dual-Denominator ERP + stitched GJR-HAR+ACI 5d/20d cones for all 5 HK indices.
@@ -522,7 +725,8 @@ def _evaluate_5_hk_indices(
             continue
 
         # 4 Equity Indices (HSI, HSTECH, HSCEI, HSCI)
-        weights, weight_snapshot = _index_weight_snapshot(code, causal_state.get("as_of_cst"))
+        weights, weight_snapshot = _index_weight_snapshot(code, causal_state.get("as_of_cst"), repo_root=repo_root)
+        is_provisional_rebal = weight_snapshot.get("basis") == "post_rebalance_provisional"
         ey_sum, w_ey, book_yield_sum, w_pb, dy_sum, w_dy, sec_base_sum = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
         for sec_zh, w in weights.items():
             so = sectors_by_name.get(sec_zh)
@@ -593,8 +797,15 @@ def _evaluate_5_hk_indices(
                 "name": name,
                 "style": idx_info["style"],
                 "valuation_model": "dual_denominator_erp",
-                "val_method_zh": ("港股双分母ERP（离岸美债+联汇附加费 × 南向人民币税后锚）"
-                                  if weights else "调样后官方权重待核，仅保留宏观和新闻风险"),
+                "val_method_zh": (
+                    "港股双分母ERP（离岸美债+联汇附加费 × 南向人民币税后锚；恒科50调样后暂行模拟权重，待官方收盘权重落定更新）"
+                    if is_provisional_rebal
+                    else (
+                        "港股双分母ERP（离岸美债+联汇附加费 × 南向人民币税后锚）"
+                        if weights
+                        else "调样后官方权重待核，仅保留宏观和新闻风险"
+                    )
+                ),
                 "index_sector_weight_evidence": weight_snapshot,
                 "close": close_px,
                 "chg_1d_pct": chg_1d,
@@ -615,7 +826,11 @@ def _evaluate_5_hk_indices(
                 "fair_erp_cny_pct": fair_cny,
                 "w_sb": w_sb,
                 "base_mispricing_pct": base_m,
-                "base_status_zh": _mispricing_label(base_m) if weights else "权重待核，暂不判断结构估值",
+                "base_status_zh": (
+                    f"{_mispricing_label(base_m)}（50股暂行权重）"
+                    if (is_provisional_rebal and base_m is not None)
+                    else (_mispricing_label(base_m) if weights else "权重待核，暂不判断结构估值")
+                ),
                 "liquidity_val_adj_pct": prop["liquidity_val_adj_pct"],
                 "news_spillover_val_adj_pct": prop["news_spillover_val_adj_pct"],
                 "haircut_adj_pct": prop["haircut_adj_pct"],
@@ -623,7 +838,11 @@ def _evaluate_5_hk_indices(
                 "erp_shift_bp": prop["erp_shift_bp"],
                 "adjusted_mispricing_pct": adj_m,
                 "is_clamped": raw_adj is not None and abs(raw_adj) > 35.0,
-                "adjusted_status_zh": _mispricing_label(adj_m) if adj_m is not None else "权重待核，暂不判断估值",
+                "adjusted_status_zh": (
+                    f"{_mispricing_label(adj_m)}（50股暂行权重）"
+                    if (is_provisional_rebal and adj_m is not None)
+                    else (_mispricing_label(adj_m) if adj_m is not None else "权重待核，暂不判断估值")
+                ),
                 "drift_5d_pct": prop["drift_5d_pct"],
                 "drift_20d_pct": prop["drift_20d_pct"],
                 "vol_multiplier": prop["vol_multiplier"],
@@ -655,8 +874,8 @@ def _evaluate_35_hk_etfs(
     qm = causal_state.get("quant_metrics") or {}
     global_gold_locked = bool(causal_state.get("gold_locked"))
     div_tax_cut = bool(qm.get("dividend_tax_cut_enacted"))
-    hibor_1m = float(qm.get("hibor_1m_pct") or 3.27441)
-    sofr = float(qm.get("sofr_pct") or 3.98)
+    hibor_1m = _safe_float(qm.get("hibor_1m_pct"))
+    sofr = _safe_float(qm.get("sofr_pct"))
     hk_lamp = str(qm.get("hk_lamp") or "red")
     gold_fv_usd = _safe_float(qm.get("gold_fair_value_usd"))
     gold_spot_usd = _safe_float(qm.get("gold_spot_usd"))
@@ -688,12 +907,20 @@ def _evaluate_35_hk_etfs(
         if ac == "cash_mmf":
             erp_dur = 0.10
             if style == "usd_mmf":
-                carry_yield_pct = round(sofr - ter_pct, 2)
-                base_underlying = round(1.0 + max(0.0, (carry_yield_pct - 2.95) * 1.4), 2)
+                if sofr is not None:
+                    carry_yield_pct = round(sofr - ter_pct, 2)
+                    base_underlying = round(1.0 + max(0.0, (carry_yield_pct - 2.95) * 1.4), 2)
+                else:
+                    carry_yield_pct = None
+                    base_underlying = None
             else:
-                carry_yield_pct = round(hibor_1m - ter_pct, 2)
-                # 03152 (0.22%) beats 03053 (0.31%) by 9bp TER
-                base_underlying = round((1.0 if hk_lamp == "red" else 0.3) + (0.31 - ter_pct) * 3.0, 2)
+                if hibor_1m is not None:
+                    carry_yield_pct = round(hibor_1m - ter_pct, 2)
+                    # 03152 (0.22%) beats 03053 (0.31%) by 9bp TER
+                    base_underlying = round((1.0 if hk_lamp == "red" else 0.3) + (0.31 - ter_pct) * 3.0, 2)
+                else:
+                    carry_yield_pct = None
+                    base_underlying = None
         elif ac == "gold":
             # C1: Unbiased physical gold FV completely independent of `gold_locked` (ZERO phantom -6.5% FV distortion!)
             erp_dur = 0.50
@@ -774,15 +1001,24 @@ def _evaluate_35_hk_etfs(
         elif prop["haircut_pct"] >= 4.0:
             action_blocked = True
             action_status = "高溢价警戒（严禁追高）"
+        elif ac == "cash_mmf":
+            # Safe-haven HKD/USD cash MMFs (03053/03152/03096) anchor on money-market carry yield
+            # (HIBOR/SOFR - TER) & NAV tracking rather than equity-index deviation_pct, so missing
+            # paired deviation_pct never locks out safe-haven cash sleeves during red-light regimes.
+            if carry_yield_pct is None or carry_yield_pct <= 0.0:
+                action_blocked = True
+                action_status = "货币市场净息待核（暂不启用）"
+            elif dev_pct is not None:
+                action_blocked = False
+                action_status = f"现金避风港可用（预估净息约{carry_yield_pct:.2f}%，同日折溢价{dev_pct:+.2f}%）"
+            else:
+                action_blocked = False
+                action_status = f"现金避风港可用（按货币市场净息约{carry_yield_pct:.2f}%与净值跟踪锚定，下单前核盘口价差）"
         elif adj_m is None:
             action_blocked = True
             action_status = "底层指数权重待核，暂不判断估值"
         elif is_cc:
             action_status = f"{_mispricing_label(adj_m)}（备兑封顶+ROC警示）"
-        elif ac == "cash_mmf":
-            action_blocked = dev_pct is None
-            action_status = (f"报价或净值待核（预估净息约{carry_yield_pct:.2f}%）" if action_blocked
-                             else f"现金管理观察（预估净息约{carry_yield_pct:.2f}%）")
         else:
             action_status = _mispricing_label(adj_m)
 
@@ -828,6 +1064,11 @@ def _evaluate_35_hk_etfs(
                 "gold_locked": gold_locked,
                 "action_blocked": action_blocked,
                 "new_buy_allowed": not action_blocked,
+                "valuation_basis": (
+                    "mmf_carry_and_nav_tracking"
+                    if ac == "cash_mmf"
+                    else ("physical_gold_fv" if ac == "gold" else "equity_index_or_sector_anchor")
+                ),
                 "val_method_zh": prof["val_method_zh"],
                 "base_mispricing_pct": base_m,
                 "liquidity_val_adj_pct": prop["liquidity_val_adj_pct"],
@@ -876,7 +1117,7 @@ def _evaluate_75_hk_stocks(
 
     r_usd_eff = float(qm.get("r_usd_eff_pct") or 5.12)
     cgb10y = float(qm.get("cgb10y_pct") or 1.584)
-    hibor_1m = float(qm.get("hibor_1m_pct") or 3.27441)
+    hibor_1m = _safe_float(qm.get("hibor_1m_pct"))
     extra_blocked = (causal_state.get("delisted_guard") or {}).get("blocked_tickers") or []
 
     kl_series = stocks_hk_klines.get("series") or {}
@@ -901,10 +1142,25 @@ def _evaluate_75_hk_stocks(
         pe_eff = _safe_float(rec.get("pe_effective"))
         pb_est = _safe_float(rec.get("pb_est"))
         dy_gross = float(rec.get("dy_gross_pct") or 0.0)
-        tau_sb = float(rec.get("tau_sb") or 0.80)
-        tau_off = float(rec.get("tau_offshore") or 1.00)
-        dy_sb_net = round(dy_gross * tau_sb, 2)
-        w_sb = float(rec.get("w_sb") or sec_spec[5])
+        southbound_eligible = bool(ov.get("southbound_eligible", True))
+        tax_domicile = str(ov.get("tax_domicile") or rec.get("tax_domicile") or "H_20%")
+        tau_sb, tau_off_default, req_check_default = resolve_hk_dividend_tax(
+            tax_domicile, southbound_eligible=southbound_eligible, div_tax_cut=div_tax_cut
+        )
+        tau_off = float(ov["tau_offshore"]) if ov.get("tau_offshore") is not None else tau_off_default
+        if not southbound_eligible:
+            w_sb = 0.0
+            dy_sb_net: float | None = None
+        else:
+            w_sb = float(ov["w_sb"]) if ov.get("w_sb") is not None else (
+                float(rec["w_sb"]) if rec.get("w_sb") is not None else float(sec_spec[5])
+            )
+            dy_sb_net = round(dy_gross * tau_sb, 2) if tau_sb is not None else None
+        requires_withholding_check = bool(
+            ov["requires_withholding_check"]
+            if "requires_withholding_check" in ov
+            else req_check_default
+        )
         eps_source = str(rec.get("eps_source") or "missing")
         ah_twin = rec.get("ah_twin")
         ah_prem = _safe_float(rec.get("ah_premium_pct"))
@@ -969,7 +1225,7 @@ def _evaluate_75_hk_stocks(
                 ah_hurdle_pct = 10.0
             elif div_tax_cut:
                 ah_hurdle_pct = 11.1
-            elif rec.get("tax_domicile") == "RED_28%":
+            elif tax_domicile == "RED_28%":
                 ah_hurdle_pct = 39.0
             else:
                 ah_hurdle_pct = 25.0
@@ -993,11 +1249,15 @@ def _evaluate_75_hk_stocks(
             # STRICT INVARIANT: 00823.HK & 06823.HK valued via DPU-vs-HIBOR spread (NEVER PE!)
             valuation_model = "dpu_vs_hibor_spread"
             stock_pe_out = None
-            dpu_hibor_spread = round(dy_gross - hibor_1m, 2)
-            fair_dpu_sp = float(special.get("fair_dpu_hibor_spread_pct") or 2.8)
-            dpu_score = (dpu_hibor_spread - fair_dpu_sp) * 4.5
             pb_score = math.log(fair_pb / pb_est) * 14.0 if (pb_est and pb_est > 0 and fair_pb > 0) else 0.0
-            base_m = round(max(-26.0, min(26.0, 0.70 * dpu_score + 0.30 * pb_score)), 2)
+            if hibor_1m is not None:
+                dpu_hibor_spread = round(dy_gross - hibor_1m, 2)
+                fair_dpu_sp = float(special.get("fair_dpu_hibor_spread_pct") or 2.8)
+                dpu_score = (dpu_hibor_spread - fair_dpu_sp) * 4.5
+                base_m = round(max(-26.0, min(26.0, 0.70 * dpu_score + 0.30 * pb_score)), 2)
+            else:
+                dpu_hibor_spread = None
+                base_m = round(max(-26.0, min(26.0, pb_score)), 2)
         elif eps_source == "loss_making":
             valuation_model = "loss_making_non_pe"
             stock_pe_out = None
@@ -1007,7 +1267,7 @@ def _evaluate_75_hk_stocks(
             # H3: Added `pb_metal_gold` (01378/02600/02899/03993) to PB-anchored valuation dispatch!
             valuation_model = "dual_pb_aftertax_dy"
             pb_score = math.log(fair_pb / pb_est) * 24.0 if (pb_est and pb_est > 0 and fair_pb > 0) else 0.0
-            div_sp_cny = dy_sb_net - cgb10y
+            div_sp_cny = (dy_sb_net if dy_sb_net is not None else dy_gross * tau_off) - cgb10y
             m_cny = 0.55 * pb_score + 0.45 * ((div_sp_cny + buyback_yield * 0.7 - fair_dy_sp) * 3.8)
             pe_part = math.log(fair_pe / min(pe_eff, 80.0)) * 14.0 if (pe_eff and pe_eff > 0 and not special.get("distorted_pe_guard")) else pb_score
             m_usd = 0.60 * pb_score + 0.40 * pe_part + buyback_yield * 1.1
@@ -1028,7 +1288,7 @@ def _evaluate_75_hk_stocks(
                 erp_usd_s = ey_stock - r_usd_eff
                 erp_fair_usd = 100.0 / fair_pe - 4.20
                 m_usd = 0.65 * pe_score + 0.35 * ((erp_usd_s - erp_fair_usd) * 3.2) + buyback_yield * 1.2
-                div_cny_sp = dy_sb_net - cgb10y
+                div_cny_sp = (dy_sb_net if dy_sb_net is not None else dy_gross * tau_off) - cgb10y
                 if method in ("soe_div_oil", "telco_aftertax_dy", "util_rab_yield"):
                     m_cny = 0.45 * pe_score + 0.55 * ((div_cny_sp - fair_dy_sp) * 4.2)
                 else:
@@ -1044,6 +1304,12 @@ def _evaluate_75_hk_stocks(
             )
 
         betas = get_hk_stock_betas(ticker, sector_zh)
+        ah_parity_applied_in_base = bool(ah_twin and ah_prem is not None)
+        if ah_parity_applied_in_base:
+            # Eliminate A/H parity double-counting: stock-specific A/H parity vs tax-adjusted
+            # hurdle is already priced into base_m via `ah_parity_adj_pct`, so omit redundant
+            # market-wide `HK_AH_PARITY_MEAN_REVERSION` impulse propagation on the same stock.
+            betas = {k: v for k, v in betas.items() if k != "HK_AH_PARITY_MEAN_REVERSION"}
         prop = propagate_hk_impulses(
             node_raw, betas, vol_only_intensities=vol_only, direct_shocks=dshocks, erp_duration_mult=1.10
         )
@@ -1091,16 +1357,18 @@ def _evaluate_75_hk_stocks(
                 "dpu_hkd": dpu_hkd,
                 "dpu_hibor_spread_pct": dpu_hibor_spread,
                 "dy_gross_pct": dy_gross,
-                "tax_domicile": rec["tax_domicile"],
+                "tax_domicile": tax_domicile,
+                "southbound_eligible": southbound_eligible,
                 "tau_sb": tau_sb,
                 "tau_offshore": tau_off,
                 "dy_sb_aftertax_pct": dy_sb_net,
-                "requires_withholding_check": bool(rec.get("requires_withholding_check")),
+                "requires_withholding_check": requires_withholding_check,
                 "w_sb": w_sb,
                 "ah_twin": ah_twin,
                 "ah_premium_pct": ah_prem,
                 "ah_hurdle_pct": ah_hurdle_pct,
                 "ah_parity_adj_pct": ah_parity_adj_pct,
+                "ah_parity_deduplicated": ah_parity_applied_in_base,
                 "is_ah_inverted": bool(rec.get("is_ah_inverted")),
                 "gold_locked": is_gold_hard,
                 "gold_sensitive": is_gold_sens,
@@ -1489,11 +1757,15 @@ def _evaluate_hk_panoramic(
         _safe_walkforward_cone, "hk-stock", None if legacy_fundamentals else market_state["as_of_cst"],
         market_state.get("calendar_overrides"), MAX_CONE_BARS,
     )
-    sectors_eval = _evaluate_12_hk_sectors(causal_state, hk_fundamentals, risk_calculator=cash_risk)
+    sectors_eval = _evaluate_12_hk_sectors(
+        causal_state, hk_fundamentals, stocks_hk_klines=stocks_hk_kl, risk_calculator=cash_risk
+    )
     sectors_by_name = {r["sector_zh"]: r for r in sectors_eval}
 
     # Layer A: All 5 HK Indices
-    indices_eval = _evaluate_5_hk_indices(causal_state, market_state, stitched_bars, sectors_by_name, risk_calculator=cash_risk)
+    indices_eval = _evaluate_5_hk_indices(
+        causal_state, market_state, stitched_bars, sectors_by_name, repo_root=repo, risk_calculator=cash_risk
+    )
     indices_by_code = {r["code"]: r for r in indices_eval}
 
     # Layer C: All 35 HK ETFs
@@ -1514,7 +1786,7 @@ def _evaluate_hk_panoramic(
             return stock_series.get(f"stk_{row['ticker']}", {}).get("bars", [])
 
         add_price_windows(stocks_eval, stock_bars, cash_risk, _apply_factor_to_cone, horizons=(20,))
-        weights = {row["code"]: _index_weight_snapshot(row["code"], causal_state["as_of_cst"])[0]
+        weights = {row["code"]: _index_weight_snapshot(row["code"], causal_state["as_of_cst"], repo_root=repo)[0]
                    for row in indices_eval if row["code"] in HK_INDEX_SECTOR_WEIGHTS}
         financial_coverage = add_equity_assessments(
             financial_releases, "hk-stock", causal_state["as_of_cst"], market_state.get("calendar_overrides"),

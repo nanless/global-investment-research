@@ -8,6 +8,7 @@ from hashlib import sha256
 import json
 import os
 import re
+import ssl
 from threading import Lock
 import time
 from typing import Any
@@ -26,6 +27,22 @@ PRICE_BASIS_VALUES: frozenset[str] = frozenset({"qfq", "adj", "raw", "yield", "i
 
 DEFAULT_UA = "GlobalInvestmentResearch/2.0"
 DEFAULT_SEC_UA = "GlobalInvestmentResearch/2.0 (nanless@users.noreply.github.com)"
+
+
+def build_ssl_context() -> ssl.SSLContext:
+    """Build a verified default SSLContext tolerating OpenSSL 3.x unexpected EOF."""
+    return research_http.build_ssl_context()
+
+
+is_ssl_eof_error = research_http.is_ssl_eof_error
+
+
+def sec_user_agent() -> str:
+    """Return an SEC EDGAR-compliant User-Agent guaranteed to carry a contact email."""
+    candidate = (os.getenv("GIR_SEC_USER_AGENT") or "").strip()
+    if candidate and "@" in candidate:
+        return candidate
+    return DEFAULT_SEC_UA
 
 _SECRET_QUERY_RE = re.compile(
     r"([?&](?:api_key|apikey|token|key)=)(?!DEMO_KEY(?:&|$))[^&]+", re.IGNORECASE
@@ -89,9 +106,10 @@ class FetchReceipt:
 
 def build_headers(url: str, extra: dict[str, str] | None = None) -> dict[str, str]:
     host = (urlparse(url).hostname or "").lower()
+    is_sec = host == "sec.gov" or host.endswith(".sec.gov")
     headers: dict[str, str] = {"User-Agent": DEFAULT_UA}
-    if host.endswith("sec.gov"):
-        headers["User-Agent"] = os.getenv("GIR_SEC_USER_AGENT", DEFAULT_SEC_UA)
+    if is_sec:
+        headers["User-Agent"] = sec_user_agent()
         headers["From"] = "nanless@users.noreply.github.com"
     elif host == "api.github.com":
         headers["Accept"] = "application/vnd.github+json"
@@ -100,6 +118,8 @@ def build_headers(url: str, extra: dict[str, str] | None = None) -> dict[str, st
             headers["Authorization"] = f"Bearer {token}"
     if extra:
         headers.update(extra)
+    if is_sec and "@" not in headers.get("User-Agent", ""):
+        headers["User-Agent"] = sec_user_agent()
     return headers
 
 

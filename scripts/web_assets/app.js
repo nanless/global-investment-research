@@ -2435,13 +2435,28 @@
       }
     });
 
+    function isStockGoldLocked(st) {
+      if (!st || st.gold_new_buy_blocked === false) return false;
+      const ce = st.causal_eval;
+      return !!(st.is_gold_locked || st.gold_locked) || !!(ce && ce.gold_locked);
+    }
+
+    function effectiveStockColor(st) {
+      const raw = st && st.rating_status ? st.color : ((st && st.color) || "b");
+      if (isStockGoldLocked(st) && st && st.gold_new_buy_blocked !== false) {
+        if (st.display_color && st.display_color !== "g") return st.display_color;
+        if (raw === "g") return "y";
+      }
+      return raw;
+    }
+
     function matchesPreset(st, preset) {
       if (!preset || preset === "all") return true;
-      if (preset === "base") return st.color === "g";
+      if (preset === "base") return effectiveStockColor(st) === "g" && !isStockGoldLocked(st);
       if (preset === "new-disclosures") return !!st.company_disclosures?.candidate_count;
       if (preset === "causal-cheap") {
         const mp = st.causal_eval && st.causal_eval.mispricing_pct;
-        return isFiniteNum(mp) && mp >= 2.0 && !st.is_gold_locked && !(st.causal_eval && st.causal_eval.gold_locked);
+        return isFiniteNum(mp) && mp >= 2.0 && !isStockGoldLocked(st);
       }
       if (preset === "causal-rich") {
         const mp = st.causal_eval && st.causal_eval.mispricing_pct;
@@ -2514,7 +2529,7 @@
         chips.push('<span class="val-chip">' + escHtml(parts.join(" · ")) + "</span>");
       }
       const ce = st && st.causal_eval;
-      const isGoldLock = !!(st && st.is_gold_locked) || !!(ce && ce.gold_locked);
+      const isGoldLock = isStockGoldLocked(st);
       if (ce && typeof ce === "object") {
         if (isFiniteNum(ce.mispricing_pct)) {
           const mp = Number(ce.mispricing_pct);
@@ -2552,9 +2567,18 @@
     }
 
     function stockRatingBadge(st) {
-      const color = st.rating_status ? st.color : "b";
+      const isGoldLock = isStockGoldLocked(st);
+      const goldBlocked = isGoldLock && st && st.gold_new_buy_blocked !== false;
+      const color = effectiveStockColor(st);
       const mark = COLOR_MARK[color] || "●";
-      const label = st.rating_status === "pending" ? "同业估值待核" : st.rating_label;
+      let label = st.rating_status === "pending" ? "同业估值待核" : st.rating_label;
+      if (goldBlocked && st.color === "g") {
+        if (!label || label.indexOf("红灯锁") === -1) {
+          label = (label || "估值低于同行") + "（红灯锁·新仓0%）";
+        }
+      } else if (goldBlocked && (!label || label.indexOf("红灯锁") === -1)) {
+        label = (label || "同业估值待核") + " · 红灯锁";
+      }
       return '<span class="act-pill act-' + escHtml(color) + '">' + mark + " " +
         escHtml(label || "同业估值待核") + "</span>";
     }
@@ -2794,7 +2818,7 @@
       const tokens = state.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
       let rows = allStocks.filter(function (st) {
         if (state.market !== "all" && st.market !== state.market) return false;
-        if (state.color !== "all" && st.color !== state.color) return false;
+        if (state.color !== "all" && effectiveStockColor(st) !== state.color) return false;
         if (!matchesPreset(st, state.preset)) return false;
         if (state.sectors.size > 0 && !state.sectors.has(st.sector)) return false;
         if (tokens.length > 0) {
@@ -2872,8 +2896,9 @@
                 ? ' <button type="button" class="dossier-btn" data-dossier-key="' + escHtml(dKey) + '">7维深研</button>' +
                   ' <button type="button" class="kline-quick-btn" data-dossier-key="' + escHtml(dKey) + '" data-open-tab="kline" title="查看交互 K 线">📈 K线</button>'
                 : "";
+              const rowColor = effectiveStockColor(st);
               return (
-                '<tr class="row-' + escHtml(st.color) + '" data-market="' + escHtml(st.market) + '">' +
+                '<tr class="row-' + escHtml(rowColor) + '" data-market="' + escHtml(st.market) + '">' +
                 '<td class="col-sticky"><span class="mkt-badge mkt-' + escHtml(st.market) + '">' + escHtml(st.market_label) + "</span></td>" +
                 '<td>' + starBtn + ' <strong>' + escHtml(st.name) + '</strong> <span class="code-tag">' + escHtml(st.code) + "</span></td>" +
                 '<td class="nw">' + escHtml(st.sector) + "</td>" +
@@ -2912,8 +2937,9 @@
                 'data-watch-id="' + escHtml(dKey) + '" data-watch-kline="' + escHtml("stk_" + st.code) + '" ' +
                 'data-watch-code="' + escHtml(st.code) + '" data-watch-name="' + escHtml(st.name) + '" aria-label="切换自选">' +
                 (isStar ? "★" : "☆") + "</button>";
+              const cardColor = effectiveStockColor(st);
               return (
-                '<div class="stock-card scr-mcard sc-' + escHtml(st.color) + '">' +
+                '<div class="stock-card scr-mcard sc-' + escHtml(cardColor) + '">' +
                 '<div class="sc-top">' +
                 '<div class="sc-title">' +
                 starBtn +
@@ -3096,9 +3122,11 @@
     const DOSSIER_DIMS = [
       ["moat", "① 护城河与商业拆解"],
       ["financials", "② 财务质量、现金流与债墙"],
+      ["valuation_anchor", "③ 当期估值核查与同业比较"],
       ["shareholder_flow", "④ 股东回报、回购与筹码微结构"],
       ["catalysts", "⑤ 核心催化与 90 天排雷日历"],
       ["bear_case", "⑥ 空头证伪与下行风险底线"],
+      ["action_etf", "⑦ 执行纪律、风控锁与核对通道"],
     ];
 
     let activeDossierChart = null;
@@ -3209,11 +3237,43 @@
           '</div><h4>公司资料 · ' + escHtml(d.updated_at || "日期待核") + '</h4>' +
           '<div class="dossier-grid">' +
           DOSSIER_DIMS.map(function (pair) {
-            const val = d[pair[0]] || "暂无补充";
+            const key = pair[0];
+            const rawVal = d[key];
+            let val = rawVal;
+            let isLiveSynth = false;
+            if (!val) {
+              if (key === "valuation_anchor") {
+                const liveParts = [
+                  st.valuation,
+                  st.rating_label ? "同业定位：" + st.rating_label : "",
+                  st.rating_detail,
+                  st.div_label,
+                  isFiniteNum(st.ah_pct) ? "A/H 溢价 " + (st.ah_pct >= 0 ? "+" : "") + st.ah_pct.toFixed(1) + "%" : "",
+                ].filter(Boolean);
+                val = liveParts.length > 0
+                  ? liveParts.join(" · ")
+                  : "当期估值锚与同业分位核验待补（已隔离历史静态目标价，请以上方当期收盘与同业估值核查为准）。";
+                isLiveSynth = true;
+              } else if (key === "action_etf") {
+                const isGl = isStockGoldLocked(st);
+                const actParts = [];
+                if (isGl && st.gold_new_buy_blocked !== false) {
+                  actParts.push("🛑 黄金红灯观察锁：新仓严格 0%，老仓稳拿不追高，严禁列为当下底座。");
+                } else if (st.action_label) {
+                  actParts.push("当期同业定位：" + st.action_label);
+                }
+                if (st.disclosure_summary) actParts.push(st.disclosure_summary);
+                actParts.push("执行请严守当期所属市场仓位上限与单股集中度红线（历史静态配售指令已自动隔离）。");
+                val = actParts.filter(Boolean).join(" · ");
+                isLiveSynth = true;
+              } else {
+                val = "暂无补充";
+              }
+            }
             return (
               '<div class="dossier-dim">' +
               '<div class="dossier-dim-lbl">' + escHtml(pair[1]) +
-              (d[pair[0]] && !citedFields.has(pair[0]) ? ' <span class="sec-sub">· 本栏未附直接出处</span>' : "") + "</div>" +
+              (rawVal && !isLiveSynth && !citedFields.has(key) ? ' <span class="sec-sub">· 本栏未附直接出处</span>' : "") + "</div>" +
               '<div class="dossier-dim-txt">' + escHtml(val) + "</div>" +
               "</div>"
             );
@@ -3243,7 +3303,7 @@
               mode: "modal",
               anchorLow: st.anchor_low,
               anchorHigh: st.anchor_high,
-              goldLocked: !!st.is_gold_locked,
+              goldLocked: isStockGoldLocked(st),
             });
           } else {
             activeDossierChart.resize();
@@ -4424,18 +4484,145 @@
     return String(txt || "").replace(/[（(](?:红灯锁(?:[·・][^）)]{1,14})?|高危溢价！?)[）)]\s*$/, "").trim();
   }
 
-  function fmtEtfFeeTd(rawFee) {
-    const s = String(rawFee || "").trim();
-    const m = s.match(/^([^（(]+?)\s*([（(].+)$/);
-    if (m) {
-      return '<td class="col-num"><strong>' + escHtml(m[1].trim()) + '</strong><div class="sec-sub">' + escHtml(m[2].trim()) + "</div></td>";
+  const ETF_LOF_DELISTING_FLAGS = new Set([
+    "lof_delisting_risk",
+    "lof_delisting_proposal",
+    "szse_lof_delisting_proposal_2027",
+    "silver_lof_high_risk",
+  ]);
+  const ETF_HIGH_PREMIUM_FLAGS = new Set([
+    "high_premium",
+    "high_premium_warning",
+    "verified_high_premium",
+  ]);
+  const ETF_HIGH_RISK_FLAGS = new Set([
+    "high_risk_avoid",
+    "high_premium",
+    "high_premium_warning",
+    "verified_high_premium",
+    "silver_lof_high_risk",
+    "lof_delisting_risk",
+    "lof_delisting_proposal",
+    "szse_lof_delisting_proposal_2027",
+  ]);
+
+  function effectiveEtfFee(it) {
+    if (!it) return NaN;
+    if (it.lookthrough_ter_pct != null && typeof it.lookthrough_ter_pct === "number" && Number.isFinite(it.lookthrough_ter_pct)) {
+      return it.lookthrough_ter_pct;
     }
-    return '<td class="col-num"><strong>' + escHtml(s) + "</strong></td>";
+    if (it.fee_num != null && typeof it.fee_num === "number" && Number.isFinite(it.fee_num)) {
+      return it.fee_num;
+    }
+    return NaN;
+  }
+
+  function fmtEtfFeeParts(itOrRaw) {
+    if (itOrRaw && typeof itOrRaw === "object") {
+      const lt = itOrRaw.lookthrough_ter_pct;
+      if (typeof lt === "number" && Number.isFinite(lt)) {
+        const fn = itOrRaw.fee_num;
+        const uf = itOrRaw.underlying_fee_pct;
+        const fnOk = typeof fn === "number" && Number.isFinite(fn);
+        const ufOk = typeof uf === "number" && Number.isFinite(uf);
+        const main = lt.toFixed(2) + "%";
+        let sub = "（穿透总费，直投无底层费）";
+        if (ufOk && uf > 0 && fnOk) {
+          sub = "（穿透总费，含境内" + fn.toFixed(2) + "%+底层" + uf.toFixed(2) + "%）";
+        } else if (fnOk && lt > fn + 1e-6) {
+          sub = "（穿透总费，境内名义管托" + fn.toFixed(2) + "%）";
+        }
+        return { main: main, sub: sub };
+      }
+      itOrRaw = itOrRaw.fee_total_pct;
+    }
+    const s = String(itOrRaw || "").trim();
+    const m = s.match(/^([^（(]+?)\s*([（(].+)$/);
+    if (m) return { main: m[1].trim(), sub: m[2].trim() };
+    return { main: s, sub: "" };
+  }
+
+  function fmtEtfFeeTd(itOrRaw) {
+    const p = fmtEtfFeeParts(itOrRaw);
+    if (p.sub) {
+      return '<td class="col-num"><strong>' + escHtml(p.main) + '</strong><div class="sec-sub">' + escHtml(p.sub) + "</div></td>";
+    }
+    return '<td class="col-num"><strong>' + escHtml(p.main) + "</strong></td>";
+  }
+
+  function fmtEtfFeeInline(it) {
+    const p = fmtEtfFeeParts(it);
+    return p.main + p.sub;
+  }
+
+  function isEtfHighRiskItem(it) {
+    if (!it || it.gold_locked) return false;
+    if (it.premium_status === "high_risk" || it.lof_delisting_risk === true) return true;
+    if (
+      Array.isArray(it.risk_flags) &&
+      it.risk_flags.some(function (f) {
+        return ETF_HIGH_RISK_FLAGS.has(String(f || "").trim());
+      })
+    ) {
+      return true;
+    }
+    const r = String(it.structural_role || "") + " " + String(it.action_role || "");
+    return r.indexOf("高危") !== -1 || r.indexOf("退市") !== -1;
+  }
+
+  function etfRolePillDisplay(it) {
+    const execNote = String((it && it.execution_note) || "").trim();
+    if (it && it.gold_locked) {
+      return { text: execNote || String(it.action_role || "红灯锁 · 新仓0%").trim(), sub: "" };
+    }
+    if (isEtfHighRiskItem(it)) {
+      const flags = new Set(
+        Array.isArray(it.risk_flags)
+          ? it.risk_flags.map(function (f) { return String(f || "").trim(); }).filter(Boolean)
+          : []
+      );
+      const ar = String(it.action_role || "").trim();
+      const sr = String(it.structural_role || "").trim();
+      const hasLof =
+        it.lof_delisting_risk === true ||
+        Array.from(flags).some(function (f) { return ETF_LOF_DELISTING_FLAGS.has(f); }) ||
+        (ar + " " + sr).indexOf("退市") !== -1;
+      const hasPrem =
+        Array.from(flags).some(function (f) { return ETF_HIGH_PREMIUM_FLAGS.has(f); }) ||
+        (it.premium_status === "high_risk" && flags.size === 0);
+      let pillTxt = "高危警戒 · 高危回避";
+      if (hasLof && hasPrem) {
+        pillTxt = "高危警戒 · 拟议退市/高溢价";
+      } else if (hasLof) {
+        pillTxt = "高危警戒 · 拟议退市风险";
+      } else if (hasPrem) {
+        pillTxt = "高危警戒 · 高溢价回避";
+      } else if (ar && (ar.indexOf("高危") !== -1 || ar.indexOf("退市") !== -1)) {
+        pillTxt = ar;
+      }
+      const subTxt = execNote && execNote !== pillTxt ? execNote : "";
+      return { text: pillTxt, sub: subTxt };
+    }
+    return { text: execNote || "交易状态待核", sub: "" };
+  }
+
+  function renderEtfRolePillInline(it) {
+    const d = etfRolePillDisplay(it);
+    const titleAttr = d.sub ? ' title="' + escHtml(d.sub) + '"' : "";
+    return '<span class="role-pill ' + etfRoleClass(it) + '"' + titleAttr + ">" + escHtml(d.text) + "</span>";
+  }
+
+  function renderEtfRolePillBlock(it) {
+    const d = etfRolePillDisplay(it);
+    const titleAttr = d.sub ? ' title="' + escHtml(d.sub) + '"' : "";
+    const subHtml = d.sub ? '<div class="sec-sub">' + escHtml(d.sub) + "</div>" : "";
+    return '<div><span class="role-pill ' + etfRoleClass(it) + '"' + titleAttr + ">" + escHtml(d.text) + "</span></div>" + subHtml;
   }
 
   function etfRoleClass(it) {
     if (it.gold_locked) return "role-lock";
-    const r = String(it.action_role || "");
+    if (isEtfHighRiskItem(it)) return "role-danger";
+    const r = String(it.structural_role || "") + " " + String(it.action_role || "");
     if (r.indexOf("高危") !== -1 || r.indexOf("高费") !== -1) return "role-danger";
     if (r.indexOf("现金盾") !== -1) return "role-shield";
     if (r.indexOf("底座") !== -1 || r.indexOf("核心") !== -1 || r.indexOf("卫星") !== -1) return "role-base";
@@ -4515,7 +4702,7 @@
           '<span class="etf-chan-tag">' + escHtml(it.channel) + "</span>" +
           modalOrtho +
           '<span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(it.rating_label || PREM_LABELS[it.premium_status] || "折溢价待核") + "</span>" +
-          '<span class="role-pill ' + etfRoleClass(it) + '">' + escHtml(it.execution_note || "交易状态待核") + "</span>" +
+          renderEtfRolePillInline(it) +
           '<button type="button" class="star-btn' + (isStar ? " active" : "") + '" data-watch-toggle="1" data-watch-kind="etf" ' +
           'data-watch-id="' + escHtml(it.code) + '" data-watch-kline="' + escHtml(klineSym) + '" ' +
           'data-watch-code="' + escHtml(it.code) + '" data-watch-name="' + escHtml(cleanEtfDisplayText(it.name)) + '" aria-label="切换自选">' +
@@ -4771,15 +4958,25 @@
 
     function matchesEtfPreset(it, p) {
       if (!p || p === "all") return true;
+      const roleText = String(it.structural_role || "") + " " + String(it.action_role || "");
       if (p === "causal-cheap") {
         const ce = it && it.causal_eval;
         return !it.gold_locked && !!(ce && typeof ce.mispricing_pct === "number" && isFinite(ce.mispricing_pct) && ce.mispricing_pct >= 2.0);
       }
       if (p === "qdii") return it.channel === "境内QDII";
-      if (p === "low-fee") return isFiniteNum(it.fee_num) && it.fee_num <= 0.20;
-      if (p === "cash-shield") return String(it.action_role || "").indexOf("现金盾") !== -1 || it.asset_class === "cash_mmf";
-      if (p === "base") return !it.gold_locked && String(it.action_role || "").indexOf("底座") !== -1;
-      if (p === "high-risk") return it.premium_status === "high_risk" || String(it.action_role || "").indexOf("高危") !== -1;
+      if (p === "low-fee") {
+        const ef = effectiveEtfFee(it);
+        return isFiniteNum(ef) && ef <= 0.20;
+      }
+      if (p === "cash-shield") return roleText.indexOf("现金盾") !== -1 || it.asset_class === "cash_mmf";
+      if (p === "base") {
+        return !it.gold_locked && !isEtfHighRiskItem(it) && (
+          roleText.indexOf("底座") !== -1 ||
+          roleText.indexOf("核心宽基") !== -1 ||
+          (!it.structural_role && (it.asset_class === "fixed_income" || it.asset_class === "cash_mmf"))
+        );
+      }
+      if (p === "high-risk") return isEtfHighRiskItem(it);
       if (p === "hide-gold") return !it.gold_locked;
       if (p === "watchlist") return WatchlistStore.has("etf_" + it.code);
       return true;
@@ -4984,8 +5181,10 @@
         const dir = etfState.sortDir;
         rows = rows.slice().sort(function (a, b) {
           if (key === "fee_num") {
-            const va = isFiniteNum(a.fee_num) ? a.fee_num : 99;
-            const vb = isFiniteNum(b.fee_num) ? b.fee_num : 99;
+            const ea = effectiveEtfFee(a);
+            const eb = effectiveEtfFee(b);
+            const va = isFiniteNum(ea) ? ea : 99;
+            const vb = isFiniteNum(eb) ? eb : 99;
             return (va - vb) * dir;
           }
           if (key === "causal_mp") {
@@ -5051,10 +5250,10 @@
               '<td><div>' + starBtn + ' <strong>' + escHtml(dispName) + '</strong></div><div><span class="code-tag">' + escHtml(it.code) + '</span> <span class="etf-chan-tag">' + escHtml(dispCat) + "</span></div></td>" +
               '<td><div><span class="mkt-badge mkt-' + escHtml(it.market) + '">' + escHtml(it.market_label) + '</span></div><div><span class="etf-chan-tag">' + escHtml(it.channel) + "</span></div>" + (orthoTag ? "<div>" + orthoTag + "</div>" : "") + "</td>" +
               "<td><div>" + escHtml(fundBenchmark(it)) + "</div>" + formatEtfCausalChips(it) + "</td>" +
-              fmtEtfFeeTd(it.fee_total_pct) +
+              fmtEtfFeeTd(it) +
               "<td>" + closeHtml + '<div class="sec-sub">' + escHtml(fundLiquidity(it)) + "</div></td>" +
               '<td><div><span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(it.rating_label || PREM_LABELS[it.premium_status] || "折溢价待核") + '</span></div><div class="sec-sub">' + escHtml(compactEtfCellText(it.premium_note)) + "</div></td>" +
-              '<td><div><span class="role-pill ' + etfRoleClass(it) + '">' + escHtml(it.execution_note || "交易状态待核") + '</span></div><div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="' + escHtml(it.code) + '">深度拆解</button><button type="button" class="kline-quick-btn" data-etf-code="' + escHtml(it.code) + '" data-open-tab="kline">📈 K线</button></div></td>' +
+              "<td>" + renderEtfRolePillBlock(it) + '<div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="' + escHtml(it.code) + '">深度拆解</button><button type="button" class="kline-quick-btn" data-etf-code="' + escHtml(it.code) + '" data-open-tab="kline">📈 K线</button></div></td>' +
               "</tr>"
             );
           }).join("");
@@ -5087,11 +5286,11 @@
               '<div class="etf-card etf-mcard">' +
               '<div class="etf-card-top">' +
               '<div class="etf-card-head-row">' + starBtn + ' <span class="mkt-badge mkt-' + escHtml(it.market) + '">' + escHtml(it.market_label) + "</span></div>" +
-              '<span class="role-pill ' + etfRoleClass(it) + '">' + escHtml(it.execution_note || "交易状态待核") + "</span>" +
+              renderEtfRolePillInline(it) +
               "</div>" +
               '<div class="etf-card-title-row"><strong>' + escHtml(dispName) + '</strong> <span class="code-tag">' + escHtml(it.code) + "</span></div>" +
               closeHtml +
-              '<div class="etf-card-meta"><span><strong>通道：</strong>' + escHtml(it.channel) + "</span><span><strong>费率：</strong>" + escHtml(it.fee_total_pct) + "</span><span><strong>规模：</strong>" + escHtml(compactEtfCellText(it.aum)) + "</span>" + orthoTag + "</div>" +
+              '<div class="etf-card-meta"><span><strong>通道：</strong>' + escHtml(it.channel) + "</span><span><strong>费率：</strong>" + escHtml(fmtEtfFeeInline(it)) + "</span><span><strong>规模：</strong>" + escHtml(compactEtfCellText(it.aum)) + "</span>" + orthoTag + "</div>" +
               '<div><span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(it.rating_label || PREM_LABELS[it.premium_status] || "折溢价待核") + '</span> <span class="sec-sub">' + escHtml(fundLiquidity(it)) + "</span></div>" +
               formatEtfCausalChips(it) +
               '<div class="sc-summary">' + escHtml(compactEtfCellText(it.thesis_deep)) + "</div>" +
@@ -5623,23 +5822,29 @@
       const liqAmt = Math.round((total * liqPct) / 100);
       const eqAmt = Math.round((total * eqPct) / 100);
       const multiAmt = Math.round((total * multiPct) / 100);
-      const stabAmt = goldAllowed
+      const hasGoldAlloc = goldAllowed && goldPct > 0;
+      const stabAmt = hasGoldAlloc
         ? Math.round((total * stabPct) / 100)
         : total - (liqAmt + eqAmt + multiAmt);
-      const goldAmt = goldAllowed ? total - liqAmt - stabAmt - eqAmt - multiAmt : 0;
+      const goldAmt = hasGoldAlloc ? total - liqAmt - stabAmt - eqAmt - multiAmt : 0;
       const singleStockCap = eqAmt > 0
         ? Math.min(Math.round(total * 0.08), Math.round(eqAmt * 0.25))
         : 0;
       const cashPlusStable = liqAmt + stabAmt;
+      // 仅对可能配置银行定期/大额存单的稳健桶核算 50 万存款保险红线（剔除活钱桶中短融ETF/国债逆回购/货基等非存款工具）
+      const depositCdAmt = stabAmt;
+      const depositCd3yTotal = Math.round(depositCdAmt * (1 + 0.0165 * 3));
+      const depositCd5yTotal = Math.round(depositCdAmt * (1 + 0.0180 * 5));
+      const needsBankSplit = (depositCd5yTotal > 500000) || (depositCdAmt > 450000);
 
       const shortBondLot = isFiniteNum(wCfg.short_bond_lot_rmb) && wCfg.short_bond_lot_rmb > 0 ? wCfg.short_bond_lot_rmb : null;
       const canCoverLot = shortBondLot != null && liqAmt >= shortBondLot;
       const liqVehicle = canCoverLot
-        ? "短融 ETF（511360）/ 国债逆回购 / 货币基金"
-        : "货币基金（起点看产品）/ 国债逆回购（1,000 元面额起）";
-      const stabVehicle = cashPlusStable > 500000
-        ? "储蓄国债 / 政金债 ETF / 拆存 " + Math.ceil(cashPlusStable / 470000) + " 家银行存款（单行 ≤47万）"
-        : "储蓄国债 / 债券 ETF（511260/511580）/ 单行 50 万内存款";
+        ? "短融 ETF（511360）/ 国债逆回购 / 货币基金（非存款工具，不占银行 50 万存保额度）"
+        : "货币基金（起点看产品）/ 国债逆回购（1,000 元面额起，非存款工具）";
+      const stabVehicle = needsBankSplit
+        ? "储蓄国债 / 政金债 ETF / 3–5 年期定存与大额存单请拆存至少 " + Math.max(2, Math.ceil(depositCdAmt / 450000)) + " 家独立法人银行（单行本金 ≤45万，防 5 年本息超 50 万）"
+        : "储蓄国债 / 债券 ETF（511260/511580）/ 单行本金 ≤45 万定存（预留 3–5 年利息空间，到期本息严控 ≤50 万）";
       const eqVehicle = singleStockCap < 15000
         ? "红利/宽基低费 ETF（510300 / 563360 / 515180，规避单股碎股摩擦）"
         : "红利低波 + 沪深300/A500 核心宽基 + 防弹衣龙头（单股严控 ≤" + fmtRmb(singleStockCap) + "）";
@@ -5653,6 +5858,10 @@
         liqAmt: liqAmt, stabAmt: stabAmt, eqAmt: eqAmt, multiAmt: multiAmt, goldAmt: goldAmt,
         singleStockCap: singleStockCap,
         cashPlusStable: cashPlusStable,
+        depositCdAmt: depositCdAmt,
+        depositCd3yTotal: depositCd3yTotal,
+        depositCd5yTotal: depositCd5yTotal,
+        needsBankSplit: needsBankSplit,
         liqVehicle: liqVehicle,
         stabVehicle: stabVehicle,
         eqVehicle: eqVehicle,
@@ -5740,19 +5949,27 @@
           rules.push("511360 的 100 份参考金额 " + fmtRmb(Math.ceil(p.shortBondLot)) + refDate +
             (p.canCoverLot ? "，成交金额以实际盘口为准。" : "，当前活钱未达到这个金额。"));
         }
-        if (p.cashPlusStable > 500000) {
-          const banks = Math.ceil(p.cashPlusStable / 470000);
-          rules.push("🏦 50 万存保分银行提醒：活钱 + 稳健合计 " + fmtRmb(p.cashPlusStable) + " 超过 50 万元，银行存款部分请拆分至至少 " + banks + " 家独立法人银行，单行本息严控 47 万元以内。");
+        if (p.needsBankSplit) {
+          const banks = Math.max(2, Math.ceil(p.depositCdAmt / 450000));
+          rules.push(
+            "🏦 50 万存保本息红线提醒：稳健压舱桶 " + fmtRmb(p.depositCdAmt) +
+            "（已剔除活钱桶中短融 ETF/国债逆回购/货基等非存款工具）超过 45 万元 5 年期安全本金线，若集中存入单家银行 3–5 年期定存或大额存单，到期本息合计约 " +
+            fmtRmb(p.depositCd3yTotal) + "–" + fmtRmb(p.depositCd5yTotal) +
+            "，将突破 50 万元存款保险上限；请拆分至至少 " + banks + " 家独立法人银行（单行本金严控 ≤45 万元，本息合计 ≤50 万元）。"
+          );
         }
         rules.push("🎯 单股集中度红线：本次单只个股最高严控 " + fmtRmb(p.singleStockCap) + "（取总资金 8% 与权益仓 25% 孰低" + (p.singleStockCap < 15000 ? "；小体量优先使用低费率 ETF 分散" : "") + "）。");
         if (curTax >= 10) {
           const savedTax = Math.round(12000 * (curTax / 100));
-          rules.push("🧾 个人养老金税优（边际税率 " + curTax + "%）：每年 1.2 万元缴存当年节税约 " + fmtRmb(savedTax) + "，领取税率 3%，叠加宽基 Y 份额降费，长期税后占优（须确保退休前不动用）。");
+          rules.push("🧾 个人养老金税优（边际税率 " + curTax + "%）：每年 1.2 万元缴存当年节税约 " + fmtRmb(savedTax) + "，领取税率 3%，纯税优利差显著为正（须确保退休前不动用）。");
         } else {
           rules.push("🧾 个人养老金提醒（边际税率 " + curTax + "%）：当前税档低于或等于 3% 领取税率，无显性节税收益，不建议把流动性锁进养老金账户。");
         }
         if (curMortgage >= 2.5) {
-          rules.push("🏠 提前还房贷无税基准（" + curMortgage.toFixed(2) + "%）：存量房贷利率属确定性无税回报；留足活钱后，若稳健存款/短债净收益低于 " + curMortgage.toFixed(2) + "%，优先评估提前还贷。");
+          const tailNote = curTax >= 10
+            ? "（若属首套房贷且享 1,000 元/月专项附加扣除，当前 " + curTax + "% 税档每年额外节税约 " + fmtRmb(12000 * curTax / 100) + "，可优先大额部分提前还贷并保留小额尾贷以保住扣除额度）"
+            : "";
+          rules.push("🏠 提前还房贷无税基准（" + curMortgage.toFixed(2) + "%）：存量房贷利率属确定性无税回报；留足活钱后，若稳健存款/短债净收益低于 " + curMortgage.toFixed(2) + "%，优先评估提前还贷" + tailNote + "。");
         }
         if (curHasGold && !p.goldAllowed) {
           rules.push("🪙 已有存量黄金：红灯观察期老仓稳拿不乱卖，新增资金严守 0 元不追高。");
@@ -5760,13 +5977,16 @@
         if (curHasOffshore) {
           const rate = wCfg.usd_cny;
           if (isFiniteNum(rate) && rate > 0 && wCfg.fx_observation) {
-            const usdEquiv = p.multiAmt / rate;
-            rules.push("跨境桶约 $" + Math.round(usdEquiv).toLocaleString("en-US") +
-              "（" + wCfg.fx_observation + "，1 美元兑 " + rate.toFixed(4) + " 元）。" +
-              "折算金额" + (usdEquiv > 60000 ? "高于" : "未超过") +
-              " 6 万美元。遗产申报还取决于身份及死亡时的美国所在地资产。");
+            const offshoreUsdEquiv = p.multiAmt / rate;
+            rules.push(
+              "🇺🇸 美国 6 万美元遗产税门槛（美元口径折算）：跨境与多元桶人民币 " + fmtRmb(p.multiAmt) +
+              " 按 " + wCfg.fx_observation + "（1 USD = " + rate.toFixed(4) + " RMB）折合离岸美元敞口约 $" +
+              Math.round(offshoreUsdEquiv).toLocaleString("en-US") + " USD，折算美元金额" +
+              (offshoreUsdEquiv > 60000 ? "高于" : "未超过") +
+              " $60,000 USD（仅针对离岸美股/美籍 ETF 等美国所在地资产；境内人民币 QDII 及爱尔兰 UCITS 不计入美国所在地遗产税基，具体申报以身份与死亡时实际资产为准）。"
+            );
           } else {
-            rules.push("汇率观察日期或报价待核，暂不折算跨境桶美元金额。");
+            rules.push("汇率观察日期或报价待核，暂不将人民币跨境桶折算为美元对比 $60,000 USD 美国遗产税门槛。");
           }
         }
         outRulesEl.innerHTML = rules.map(function (r) { return "<li>" + escHtml(r) + "</li>"; }).join("");
@@ -6589,14 +6809,19 @@
     setupModelTabs(box, "data-rt-horizon", "data-rt-pane", "risk-horizon-" + index);
   });
 
-  // 3. 3-Route Cross-Border Cost & Tax Comparator
+  // 3. 3-Route Cross-Border Cost & Tax Comparator (with China CRS 20% CGT, +10% US div top-up, Acc/Dist UCITS, 2026 0% QDII fee & round-trip FX/wire)
   document.querySelectorAll("[data-route3-calc]").forEach(function (box) {
     const amtEl = box.querySelector("[data-r3-amt]");
     const yrEl = box.querySelector("[data-r3-years]");
     const retEl = box.querySelector("[data-r3-ret]");
     const divEl = box.querySelector("[data-r3-div]");
     const premEl = box.querySelector("[data-r3-prem]");
+    const qdiiFeeEl = box.querySelector("[data-r3-qdiifee]");
     const taxEl = box.querySelector("[data-r3-ustax]");
+    const ucitsModeEl = box.querySelector("[data-r3-ucits-mode]");
+    const fxRtEl = box.querySelector("[data-r3-fxrt]");
+    const wireEl = box.querySelector("[data-r3-wire]");
+    const crsEl = box.querySelector("[data-r3-crs]");
     const outEl = box.querySelector("[data-r3-results]");
     if (!outEl) return;
 
@@ -6616,64 +6841,116 @@
       const grossRet = Math.max(0, parseNum(retEl, 8.0)) / 100;
       const divY = Math.max(0, parseNum(divEl, 1.4)) / 100;
       const qdiiPrem = Math.max(0, parseNum(premEl, 2.0)) / 100;
-      const usDivTax = Math.max(0, parseNum(taxEl, 10)) / 100;
+      const qdiiSubFee = Math.max(0, parseNum(qdiiFeeEl, 0.0)) / 100;
+      const usDivWht = Math.max(0, parseNum(taxEl, 10)) / 100;
+      const crsOn = crsEl ? !!crsEl.checked : true;
+      const isDistUcits = ucitsModeEl ? String(ucitsModeEl.value || "acc").toLowerCase() === "dist" : false;
+      const fxRoundTrip = Math.max(0, parseNum(fxRtEl, 0.60)) / 100;
+      const fxOneWay = fxRoundTrip / 2;
+      const wireRoundTrip = Math.max(0, parseNum(wireEl, 600));
+      const wireOneWay = wireRoundTrip / 2;
 
-      // Effective net annual compounding & upfront entry drag per route
+      const cgtRate = crsOn ? 0.20 : 0.0;
+      const usCnTopUp = crsOn ? Math.max(0, 0.20 - usDivWht) : 0.0;
+      const usDivEff = usDivWht + usCnTopUp;
+      const ucitsDivEff = crsOn && isDistUcits ? (1 - 0.85 * 0.80) : 0.15;
+
       const routes = [
         {
           id: "qdii_otc",
           name: "🇨🇳 境内 QDII（场外直销/支付宝零溢价）",
-          entryDrag: 0.0012,
+          entryDrag: qdiiSubFee,
+          exitFx: 0,
+          wireIn: 0,
+          wireOut: 0,
           annualFee: 0.0065,
-          divTaxDrag: divY * 0.10,
-          estateRisk: "以人民币持有境内基金份额，申购起点与单日限额按产品核对。",
+          divTaxRate: 0.10,
+          accumulating: true,
+          cgtRate: 0,
+          taxSummary: "境内公募免 20% 资本利得税 · 申购费 " + (qdiiSubFee * 100).toFixed(2) + "%",
+          estateRisk: "以人民币持有境内基金份额，不涉及美国遗产税；单日限额与申购费按产品及直销渠道核对。",
         },
         {
           id: "qdii_exch",
           name: "🇨🇳 境内 QDII（场内按当前溢价买入）",
           entryDrag: qdiiPrem + 0.0005,
+          exitFx: 0,
+          wireIn: 0,
+          wireOut: 0,
           annualFee: 0.0065,
-          divTaxDrag: divY * 0.10,
-          estateRisk: "假设净值不变、溢价回归零，按买入金额计算损失 " + (100 * qdiiPrem / (1 + qdiiPrem)).toFixed(2) + "%（交易费用另计）。",
+          divTaxRate: 0.10,
+          accumulating: true,
+          cgtRate: 0,
+          taxSummary: "境内公募免 20% 资本利得税 · 场内溢价入场损 " + (qdiiPrem * 100).toFixed(2) + "%",
+          estateRisk: "假设净值不变、溢价回归零，按买入金额计算溢价损失 " + (100 * qdiiPrem / (1 + qdiiPrem)).toFixed(2) + "%（交易佣金另计）。",
         },
         {
           id: "us_etf",
           name: "🇺🇸 离岸美籍 ETF（如 VOO / QQQ）",
-          entryDrag: 0.0030,
+          entryDrag: fxOneWay,
+          exitFx: fxOneWay,
+          wireIn: wireOneWay,
+          wireOut: wireOneWay,
           annualFee: 0.0003,
-          divTaxDrag: divY * usDivTax,
+          divTaxRate: usDivEff,
+          accumulating: false,
+          cgtRate: cgtRate,
+          taxSummary: crsOn
+            ? "美股息 " + (usDivWht * 100).toFixed(0) + "% + 境内补税 " + (usCnTopUp * 100).toFixed(0) + "% = " + (usDivEff * 100).toFixed(0) + "% · 退出 CRS 20% 利得税 · 往返汇兑 " + (fxRoundTrip * 100).toFixed(2) + "% + 电汇 ¥" + Math.round(wireRoundTrip)
+            : "税前口径（未计中国 CRS 20% 个税）· 美股息预扣 " + (usDivWht * 100).toFixed(0) + "% · 往返汇兑 " + (fxRoundTrip * 100).toFixed(2) + "% + 电汇 ¥" + Math.round(wireRoundTrip),
           estateRisk: "",
         },
         {
           id: "ucits",
-          name: "🇮🇪 爱尔兰 UCITS（如 CSPX / IWDA）",
-          entryDrag: 0.0030,
+          name: isDistUcits ? "🇮🇪 爱尔兰 UCITS 派息型（Dist，如 VUSD）" : "🇮🇪 爱尔兰 UCITS 累积型（Acc，如 CSPX / IWDA）",
+          entryDrag: fxOneWay,
+          exitFx: fxOneWay,
+          wireIn: wireOneWay,
+          wireOut: wireOneWay,
           annualFee: 0.0007,
-          divTaxDrag: divY * 0.15,
-          estateRisk: "核对所持基金份额的注册地与法律结构，以及居住地的所得申报条件。",
+          divTaxRate: ucitsDivEff,
+          accumulating: !isDistUcits,
+          cgtRate: cgtRate,
+          taxSummary: crsOn
+            ? (isDistUcits
+              ? "有效股息税 32%（1 - 0.85×0.80）· 退出 CRS 20% 利得税 · 往返汇兑 " + (fxRoundTrip * 100).toFixed(2) + "% + 电汇 ¥" + Math.round(wireRoundTrip)
+              : "基金内 15% 预扣 · 退出递延 CRS 20% 利得税 · 往返汇兑 " + (fxRoundTrip * 100).toFixed(2) + "% + 电汇 ¥" + Math.round(wireRoundTrip))
+            : "税前口径（未计中国 CRS 20% 个税）· 爱尔兰端 15% 预扣 · 往返汇兑 " + (fxRoundTrip * 100).toFixed(2) + "% + 电汇 ¥" + Math.round(wireRoundTrip),
+          estateRisk: "爱尔兰注册 UCITS 非美国所在地资产，规避美国 $60,000 USD 非居民遗产税门槛；请核对份额类型（Acc/Dist）及居住地 CRS 所得申报义务。",
         },
       ];
 
       const computed = routes.map(function (r) {
-        const netAnnual = Math.max(-0.5, grossRet - r.annualFee - r.divTaxDrag);
-        const startCap = principal / (1 + r.entryDrag);
-        const finalVal = startCap * Math.pow(1 + netAnnual, years);
-        const effCagr = (Math.pow(finalVal / principal, 1 / years) - 1) * 100;
+        let cap = Math.max(0, (principal - r.wireIn) / (1 + r.entryDrag));
+        let basis = cap;
+        const priceRet = Math.max(-0.5, grossRet - divY - r.annualFee);
+        for (let y = 0; y < years; y += 1) {
+          const divNet = cap * divY * (1 - r.divTaxRate);
+          cap = cap * (1 + priceRet) + divNet;
+          if (!r.accumulating) {
+            basis += divNet;
+          }
+        }
+        const taxableGain = Math.max(0, cap - basis);
+        const cgtPaid = taxableGain * r.cgtRate;
+        const afterCgt = cap - cgtPaid;
+        const finalVal = Math.max(0, afterCgt * (1 - r.exitFx) - r.wireOut);
+        const effCagr = finalVal > 0 ? (Math.pow(finalVal / principal, 1 / years) - 1) * 100 : -100;
         let estateRisk = r.estateRisk;
         if (r.id === "us_etf") {
           if (Number.isFinite(usdCny) && usdCny > 0 && box.dataset.fxObservation) {
             const initUsd = principal / usdCny;
-            const endUsd = finalVal / usdCny;
-            estateRisk = "按 " + box.dataset.fxObservation + "（1 美元兑 " + usdCny.toFixed(4) +
-              " 元），初始约 $" + Math.round(initUsd).toLocaleString("en-US") +
-              "（" + (initUsd > 60000 ? "高于" : "未超过") + " 6 万美元），" + years + " 年假设终值约 $" + Math.round(endUsd).toLocaleString("en-US") +
-              "。模拟终值" + (endUsd > 60000 ? "高于" : "未超过") +
-              " 6 万美元。遗产申报取决于身份及死亡时美国所在地资产等条件，模拟金额不能确定税额。";
+            const endUsd = cap / usdCny;
+            estateRisk = "按 " + box.dataset.fxObservation + "（1 USD = " + usdCny.toFixed(4) +
+              " RMB），初始约 $" + Math.round(initUsd).toLocaleString("en-US") + " USD" +
+              "（" + (initUsd > 60000 ? "高于" : "未超过") + " $60,000 USD 门槛），" + years + " 年税前美籍资产市值（FMV）约 $" + Math.round(endUsd).toLocaleString("en-US") +
+              " USD。模拟期末美国所在地资产市值" + (endUsd > 60000 ? "高于" : "未超过") +
+              " $60,000 USD。美籍商品 PTP（如 USO/UNG/DBC）另受 IRS Section 1446(f) 卖出总额 10% 预扣约束。";
           } else {
-            estateRisk = "汇率观察日期或报价待核，暂不折算美元金额。";
+            estateRisk = "汇率观察日期或报价待核，暂不折算美元金额。美籍商品 PTP（如 USO/UNG/DBC）另受 IRS Section 1446(f) 卖出总额 10% 预扣约束。";
           }
         }
-        return { r: r, estateRisk: estateRisk, finalVal: finalVal, effCagr: effCagr };
+        return { r: r, estateRisk: estateRisk, finalVal: finalVal, cgtPaid: cgtPaid, effCagr: effCagr };
       });
       const bestVal = Math.max.apply(null, computed.map(function (x) { return x.finalVal; }));
 
@@ -6682,13 +6959,14 @@
           const isBest = Math.abs(x.finalVal - bestVal) < 1;
           const diff = x.finalVal - bestVal;
           const badge = isBest
-            ? '<span class="status-chip chip-ok">净终值最高</span>'
+            ? '<span class="status-chip chip-ok">税后净终值最高</span>'
             : '<span class="sec-sub">较最优差 ' + fmtWan(diff) + "</span>";
+          const cgtStr = x.cgtPaid > 1 ? " · 退出 CRS 利得税 -" + fmtWan(x.cgtPaid) : "";
           return (
             '<div class="route3-item' + (isBest ? " route3-best" : "") + '">' +
             '<div class="route3-top"><strong>' + x.r.name + "</strong>" + badge + "</div>" +
-            '<div class="route3-val">' + fmtWan(x.finalVal) + ' <span class="sec-sub">（扣示例费用与股息预提后年化 ' + x.effCagr.toFixed(2) + "%）</span></div>" +
-            '<div class="sec-sub">年费 ' + (x.r.annualFee * 100).toFixed(2) + "% · 股息税损 " + (x.r.divTaxDrag * 100).toFixed(2) + "%/年 · 入场摩擦/溢价 " + (x.r.entryDrag * 100).toFixed(2) + "%</div>" +
+            '<div class="route3-val">' + fmtWan(x.finalVal) + ' <span class="sec-sub">（扣费税后年化 ' + x.effCagr.toFixed(2) + "%" + cgtStr + "）</span></div>" +
+            '<div class="sec-sub">年费 ' + (x.r.annualFee * 100).toFixed(2) + "% · 股息税损 " + (divY * x.r.divTaxRate * 100).toFixed(2) + "%/年 · " + x.r.taxSummary + "</div>" +
             '<div class="route3-estate">' + x.estateRisk + "</div>" +
             "</div>"
           );
@@ -6696,9 +6974,12 @@
         .join("");
     }
 
-    [amtEl, yrEl, retEl, divEl, premEl, taxEl].forEach(function (el) {
-      if (el) el.addEventListener("input", renderRoute3);
-      if (el && el.tagName === "SELECT") el.addEventListener("change", renderRoute3);
+    [amtEl, yrEl, retEl, divEl, premEl, qdiiFeeEl, taxEl, ucitsModeEl, fxRtEl, wireEl, crsEl].forEach(function (el) {
+      if (!el) return;
+      el.addEventListener("input", renderRoute3);
+      if (el.tagName === "SELECT" || el.type === "checkbox") {
+        el.addEventListener("change", renderRoute3);
+      }
     });
     renderRoute3();
   });

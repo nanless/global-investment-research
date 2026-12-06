@@ -20,15 +20,16 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 if __package__:
-    from . import ah_quote_evidence
+    from . import ah_quote_evidence, research_http
     from .providers import market_daily_evidence
-    from .providers.http import FetchReceipt
+    from .providers.http import FetchReceipt, build_ssl_context, is_ssl_eof_error, sec_user_agent
     from .quote_sessions import closing_quote_available
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
     import ah_quote_evidence
+    import research_http
     from providers import market_daily_evidence
-    from providers.http import FetchReceipt
+    from providers.http import FetchReceipt, build_ssl_context, is_ssl_eof_error, sec_user_agent
     from quote_sessions import closing_quote_available
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
@@ -41,7 +42,7 @@ MARKETS = {
     "us-stock": ("stocks_us", "USD", "America/New_York"),
 }
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (compatible; EquityResearch/1.0)",
+    "User-Agent": sec_user_agent(),
     "Accept": "application/json, */*",
 }
 
@@ -64,11 +65,24 @@ def load(path):
 
 
 def download(url):
+    headers = dict(HEADERS)
+    host = (urlsplit(url).hostname or "").lower()
+    if host == "sec.gov" or host.endswith(".sec.gov"):
+        headers["User-Agent"] = sec_user_agent()
+        headers["From"] = "nanless@users.noreply.github.com"
+    req = Request(url, headers=headers)
+    is_https = url.startswith("https://")
+    open_kwargs = {"context": build_ssl_context()} if is_https else {}
     for attempt in range(2):
         try:
-            with urlopen(Request(url, headers=HEADERS), timeout=10) as response:
+            with urlopen(req, timeout=10, **open_kwargs) as response:
                 return response.read()
-        except OSError:
+        except OSError as exc:
+            if is_https and is_ssl_eof_error(exc):
+                try:
+                    return research_http.curl_read(req, timeout=10, cause=exc)
+                except FileNotFoundError:
+                    pass
             if attempt:
                 raise
 

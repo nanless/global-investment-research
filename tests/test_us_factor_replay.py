@@ -47,12 +47,14 @@ class USFactorReplayTests(unittest.TestCase):
             self.assertIsNone(etfs["159509"]["effective_premium_pct"])
             self.assertTrue(all(row["premium_input_evidence"]["comparison_receipts"]
                                 for row in etfs.values() if row["nav_verified"]))
-            # Re-evaluate the original inputs under the current evidence rules.
-            # The retained late price file must not create breadth or chip-return signals.
+            # Re-evaluate the original inputs under the current same-edition shard rules:
+            # the 2026-12-02_1800 core shard (serialized 13m after cutoff) admits only bars
+            # completed by 2026-12-02T18:33:00+08:00, unlocking breadth and chip-return signals.
             nodes = {row["node_id"]: row for row in result["model_output"]["active_nodes"]}
-            self.assertFalse({"US_BREADTH_CONCENTRATION", "US_AI_CAPEX_COWOS_CYCLE"} & nodes.keys())
-            self.assertTrue(any(source["source_type"] == "quant_us_market"
-                                for source in nodes["US_FED_REAL_RATE_PATH"]["sources"]))
+            self.assertTrue({"US_BREADTH_CONCENTRATION", "US_AI_CAPEX_COWOS_CYCLE"} <= nodes.keys())
+            for node_id in ("US_BREADTH_CONCENTRATION", "US_AI_CAPEX_COWOS_CYCLE", "US_FED_REAL_RATE_PATH"):
+                self.assertTrue(any(source["source_type"] == "quant_us_market"
+                                    for source in nodes[node_id]["sources"]))
             news = [source for row in nodes.values() for source in row["sources"]
                     if source["source_type"] in {"news_brief", "scheduled_event"}]
             self.assertTrue(news)

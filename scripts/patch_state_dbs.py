@@ -38,6 +38,7 @@ if __package__:
     from . import review_evidence
     from .gir_core import news_materials
     from .gir_core.events import EVENT_STATES, INACTIVE_STATES, cutoff_time, event_record_error, evidence_time, news_status, observed_surprise
+    from .gir_core.gold_authorization import GOLD_DOSSIER_KEYS as _CORE_GOLD_DOSSIER_KEYS
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json, retain_inventory_evidence
     from .source_links import (
         POLICY_EVENT_AUDIT_START, is_https_source as _is_strict_https_url, is_policy_event_source, policy_extra_source_error,
@@ -49,6 +50,7 @@ else:
     import review_evidence
     from gir_core import news_materials
     from gir_core.events import EVENT_STATES, INACTIVE_STATES, cutoff_time, event_record_error, evidence_time, news_status, observed_surprise
+    from gir_core.gold_authorization import GOLD_DOSSIER_KEYS as _CORE_GOLD_DOSSIER_KEYS
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json, retain_inventory_evidence
     from source_links import (
         POLICY_EVENT_AUDIT_START, is_https_source as _is_strict_https_url, is_policy_event_source, policy_extra_source_error,
@@ -118,7 +120,18 @@ ETF_ALL_21_KEYS = frozenset({
     "otc_feeder",
     "gold_locked",
 })
-ETF_OPTIONAL_KEYS = frozenset({"updated_at", "asset_class", "region", "evidence"})
+ETF_OPTIONAL_KEYS = frozenset({
+    "updated_at",
+    "asset_class",
+    "region",
+    "evidence",
+    "underlying_fee_pct",
+    "lookthrough_ter_pct",
+    "structural_role",
+    "fund_structure",
+    "risk_flags",
+    "nav_tier",
+})
 ETF_NEW_REQUIRED_KEYS = ETF_ALL_21_KEYS | frozenset({"asset_class", "region"})
 ETF_ALLOWED_KEYS = ETF_ALL_21_KEYS | ETF_OPTIONAL_KEYS
 ETF_ALLOWED_MARKETS = frozenset({"a-share", "hk-stock", "us-stock", "global", "multi-asset"})
@@ -282,9 +295,9 @@ OTC_DISCLOSURE_RE = re.compile(r"(?:限购|暂停)")
 IOPV_RE = re.compile(r"(?<![A-Za-z])IOPV(?![A-Za-z])", flags=re.IGNORECASE)
 IOPV_GLOSS_RE = re.compile(r"(?:参考净值|实时净值|盘中净值)")
 CHANNEL_META_KEYS = frozenset({
-    "id", "order", "category", "category_label", "money_bucket",
-    "high_net_worth_only", "min_amount_tier", "risk_stars", "status_tone",
-    "related_etf_codes",
+    "id", "order", "category", "category_label", "role_layer", "role_layer_label",
+    "money_bucket", "high_net_worth_only", "min_amount_tier", "risk_stars",
+    "status_tone", "related_etf_codes",
 })
 DOSSIER_META_KEYS = frozenset({"market", "code", "name", "depth_tier", "updated_at", "evidence"})
 
@@ -298,11 +311,10 @@ GOLD_ETF_NAME_RE = re.compile(
     flags=re.IGNORECASE,
 )
 GOLD_ETF_FORBIDDEN_ROLE_RE = re.compile(r"(?:底座|买入|推荐|定投|配置|建仓|吸纳|加仓)")
-GOLD_DOSSIER_KEYS = frozenset({
-    "a-share:601899", "a-share:600547", "a-share:600489", "a-share:600988", "a-share:000975",
-    "hk-stock:02899.HK", "hk-stock:06181.HK", "hk-stock:01929.HK", "hk-stock:01818.HK",
-    "hk-stock:01787.HK", "hk-stock:02099.HK",
-    "us-stock:NEM", "us-stock:B", "us-stock:AEM", "us-stock:WPM", "us-stock:FNV",
+GOLD_DOSSIER_KEYS = _CORE_GOLD_DOSSIER_KEYS | frozenset({
+    "a-share:600489", "a-share:600988", "a-share:000975",
+    "hk-stock:01818.HK", "hk-stock:01787.HK", "hk-stock:02099.HK",
+    "us-stock:B", "us-stock:AEM", "us-stock:WPM", "us-stock:FNV",
 })
 GOLD_BASE_ROLE_RE = re.compile(r"(?:当下底座|绿色底座|🟢)")
 GOLD_BASE_NEGATION_RE = re.compile(
@@ -328,7 +340,7 @@ GOLD_DEFER_GUARD_RE = re.compile(
     r"|(?:原稿曾建议|原稿曾考虑|过去曾建议|曾建议)[\s“‘「\x22]*$"
 )
 GOLD_MINER_TICKERS_RE = re.compile(
-    r"(?:NEM|纽蒙特|山东黄金|中金黄金|赤峰黄金|山金国际|紫金黄金|紫金矿业|招金|老铺黄金|周大福|"
+    r"(?:(?<![A-Za-z0-9])(?:NEM|FCX)(?![A-Za-z0-9])|纽蒙特|山东黄金|中金黄金|赤峰黄金|山金国际|紫金黄金|紫金矿业|招金|老铺黄金|周大福|"
     r"GLD|GLDM|IAU|IAUM|IGLN|GDX|GDXJ|518660|518880|518850|518800|517520|159934|159937|159562|02840|03081|02899|06181|01929)",
     flags=re.IGNORECASE,
 )
@@ -2115,6 +2127,25 @@ def _validate_merged_equity_dbs(
                     _validate_date(item["updated_at"], f"etfs[{idx}]({code}).updated_at")
                 except ValueError as exc:
                     errs.append(f"etf_universe.json: {exc}")
+            for fee_opt_key in ("underlying_fee_pct", "lookthrough_ter_pct"):
+                if fee_opt_key in item and item[fee_opt_key] is not None:
+                    fv = item[fee_opt_key]
+                    if (
+                        isinstance(fv, bool)
+                        or not isinstance(fv, (int, float))
+                        or not math.isfinite(fv)
+                        or fv < 0.0
+                    ):
+                        errs.append(f"etf_universe.json: etfs[{idx}]({code}) invalid {fee_opt_key} {fv!r}.")
+            for str_opt_key in ("structural_role", "fund_structure", "nav_tier"):
+                if str_opt_key in item and item[str_opt_key] is not None:
+                    sv_opt = item[str_opt_key]
+                    if not isinstance(sv_opt, str) or not sv_opt.strip():
+                        errs.append(f"etf_universe.json: etfs[{idx}]({code}) invalid {str_opt_key} {sv_opt!r}.")
+            if "risk_flags" in item and item["risk_flags"] is not None:
+                rf = item["risk_flags"]
+                if not isinstance(rf, list) or any(not isinstance(x, str) or not x.strip() for x in rf):
+                    errs.append(f"etf_universe.json: etfs[{idx}]({code}) risk_flags must be a list of non-empty strings.")
             try:
                 inventory_evidence(item, ETF_FIELDS, cutoff)
             except ValueError as exc:

@@ -110,8 +110,9 @@ def parse_ecb_usdjpy_3d_evidence(xml_bytes: bytes, cutoff_iso: str, *, received_
         "expected_release_at": datetime.combine(end_day, time(16), berlin).isoformat(),
         "received_at": received_at,
         "available_at": received_at,
-        "start": {"date": start_day.isoformat(), "price": start_price},
-        "end": {"date": end_day.isoformat(), "price": end_price},
+        "usdjpy_3d_change_exact_pct": exact_change,
+        "start": {"date": start_day.isoformat(), "price": start_price, "display_price": round(start_price, 2)},
+        "end": {"date": end_day.isoformat(), "price": end_price, "display_price": round(end_price, 2)},
     }
     if closed_dates:
         evidence["closed_dates"] = sorted(closed_dates)
@@ -120,6 +121,7 @@ def parse_ecb_usdjpy_3d_evidence(xml_bytes: bytes, cutoff_iso: str, *, received_
     return {
         "usdjpy_level": round(end_price, 2),
         "usdjpy_3d_change_pct": exact_change,
+        "usdjpy_3d_change_display_pct": round(exact_change, 2),
         "usdjpy_3d_evidence": evidence,
     }
 

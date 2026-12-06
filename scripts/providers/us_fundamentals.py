@@ -2,8 +2,10 @@
 
 Provides:
   1. `classify_sec_form(title_or_form)`: Classifies SEC EDGAR filing forms into:
-       - `noise_filtered` (`424B2`, `424B3`, `424B5`, `FWP`, `S-3ASR`, etc. — e.g. JPM routine
-         structured bank notes filtered strictly as ZERO valuation/governance noise!)
+       - `noise_filtered` (`424B2`, `424B3`, `FWP`, `S-3ASR`, etc. — e.g. JPM routine
+         structured bank notes filtered strictly as ZERO valuation/governance noise)
+       - `tier1_dilution_watch` (`424B5`, `424B5/A` — ATM equity offering / prospectus
+         supplements retained with explicit dilution watch tag, never dropped as noise!)
        - `tier1_material` (`8-K`, `6-K`, `10-K`, `10-Q`, `20-F`, `40-F`, `S-4`, `SC 13D`, etc.)
        - `tier2_insider` (`144`, `4`, `SC 13G`)
        - `tier3_other`
@@ -24,6 +26,8 @@ Provides:
 
 from __future__ import annotations
 
+from collections import Counter
+from datetime import date as _date
 import json
 import math
 from pathlib import Path
@@ -37,11 +41,19 @@ if __package__ and "." in __package__:
 else:
     import equity_annual_evidence
 
+# Routine non-dilutive structured-note / administrative SEC forms filtered as noise.
+# NOTE: `424B5` / `424B5/A` (ATM equity offerings & dilutive prospectus supplements)
+# are NEVER noise and are routed to `_DILUTION_OFFERING_FORMS`.
 _NOISE_SEC_FORMS: frozenset[str] = frozenset(
     {
-        "424B1", "424B2", "424B3", "424B4", "424B5", "424B7", "424B8", "424A",
+        "424B1", "424B2", "424B3", "424B4", "424B7", "424B8", "424A",
         "FWP", "S-3ASR", "S-3", "S-8", "EFFECT", "CERT", "CERTNYS", "497", "497K",
         "N-PX", "PX14A6G", "CORRESP", "UPLOAD",
+    }
+)
+_DILUTION_OFFERING_FORMS: frozenset[str] = frozenset(
+    {
+        "424B5", "424B5/A",
     }
 )
 _TIER1_MATERIAL_FORMS: frozenset[str] = frozenset(
@@ -80,14 +92,15 @@ def classify_sec_form(title_or_form: str) -> dict[str, Any]:
 
     Examples:
       - `"424B2 form424b2.htm"` -> `form="424B2", tier="noise_filtered", is_noise=True, priority=0`
+      - `"424B5 mstr-atm.htm"` -> `form="424B5", tier="tier1_dilution_watch", is_noise=False, priority=1, dilution_watch=True`
       - `"8-K mstr-20261130.htm"` -> `form="8-K", tier="tier1_material", is_noise=False, priority=1`
       - `"6-K f6k_113026.htm"` -> `form="6-K", tier="tier1_material", is_noise=False, priority=1`
       - `"144 xsl144X01/primary_doc.xml"` -> `form="144", tier="tier2_insider", is_noise=False, priority=2`
     """
     raw = str(title_or_form or "").strip()
-    upper = re.sub(r"^FORM\s+(?=8-K(?:/A)?(?:$|[\s:;()]))", "", raw.upper())
+    upper = re.sub(r"^FORM\s+(?=(?:8-K|424B5)(?:/A)?(?:$|[\s:;()]))", "", raw.upper())
     if not upper:
-        return {"form": "UNKNOWN", "tier": "tier3_other", "priority": 3, "is_noise": False}
+        return {"form": "UNKNOWN", "tier": "tier3_other", "priority": 3, "is_noise": False, "dilution_watch": False}
 
     # Handle two-token forms first (SC 13D, SC 13G, SC TO-T, FORM 144, FORM 4)
     m2 = re.match(r"^(SC\s+13[DG](?:/A)?|SC\s+TO-[TC](?:/A)?|FORM\s+144(?:/A)?|FORM\s+4(?:/A)?)\b", upper)
@@ -97,13 +110,22 @@ def classify_sec_form(title_or_form: str) -> dict[str, Any]:
         tok = re.split(r"[\s:;()]+", upper, maxsplit=1)[0]
         form = tok.strip()
 
-    if form in _NOISE_SEC_FORMS or form.startswith("424B"):
-        return {"form": form, "tier": "noise_filtered", "priority": 0, "is_noise": True}
+    if form in _DILUTION_OFFERING_FORMS:
+        return {
+            "form": form,
+            "tier": "tier1_dilution_watch",
+            "priority": 1,
+            "is_noise": False,
+            "dilution_watch": True,
+            "watch_tag": "atm_equity_offering_dilution_watch",
+        }
+    if form in _NOISE_SEC_FORMS:
+        return {"form": form, "tier": "noise_filtered", "priority": 0, "is_noise": True, "dilution_watch": False}
     if form in _TIER1_MATERIAL_FORMS:
-        return {"form": form, "tier": "tier1_material", "priority": 1, "is_noise": False}
+        return {"form": form, "tier": "tier1_material", "priority": 1, "is_noise": False, "dilution_watch": False}
     if form in _TIER2_INSIDER_FORMS:
-        return {"form": form, "tier": "tier2_insider", "priority": 2, "is_noise": False}
-    return {"form": form, "tier": "tier3_other", "priority": 3, "is_noise": False}
+        return {"form": form, "tier": "tier2_insider", "priority": 2, "is_noise": False, "dilution_watch": False}
+    return {"form": form, "tier": "tier3_other", "priority": 3, "is_noise": False, "dilution_watch": False}
 
 
 def _strip_benchmark_comparisons(text: str) -> str:
@@ -292,87 +314,340 @@ def parse_us_dossier_metrics(
     }
 
 
-def _fact_duration_days(fact: dict[str, Any]) -> int | None:
-    """Return exact reporting-period span `(end - start).days` for an XBRL flow fact."""
-    start_s = str(fact.get("start") or "")[:10]
-    end_s = str(fact.get("end") or "")[:10]
-    if len(start_s) != 10 or len(end_s) != 10:
+_ANNUAL_XBRL_FORMS: frozenset[str] = frozenset({"10-K", "10-K/A", "20-F", "20-F/A", "40-F", "40-F/A"})
+_INTERIM_XBRL_FORMS: frozenset[str] = frozenset({"10-Q", "10-Q/A", "6-K", "6-K/A"})
+_FLOW_XBRL_FORMS: frozenset[str] = _ANNUAL_XBRL_FORMS | _INTERIM_XBRL_FORMS
+
+
+def _parse_iso_day(raw: Any) -> _date | None:
+    s = str(raw or "").strip()[:10]
+    if len(s) != 10:
         return None
     try:
-        from datetime import date
-        return (date.fromisoformat(end_s) - date.fromisoformat(start_s)).days
+        return _date.fromisoformat(s)
     except ValueError:
         return None
 
 
-def _compute_true_ttm_from_xbrl_facts(facts: list[dict[str, Any]]) -> tuple[float | None, str | None]:
-    """Compute strict duration-guarded TTM = `FY(10-K) + YTD_curr(10-Q) - YTD_prior(10-Q)` (M1).
+def _normalize_xbrl_currency(unit_key: Any) -> str | None:
+    """Normalize XBRL unit key (`USD`, `USD/shares`, `EUR/shares`, `TWD`, `RMB`, ...) to ISO currency code."""
+    raw = str(unit_key or "").strip()
+    if not raw:
+        return None
+    base = raw.split("/", 1)[0].strip().upper()
+    if not base or base in ("SHARES", "PURE", "RATIO"):
+        return None
+    if base == "RMB":
+        return "CNY"
+    if re.fullmatch(r"[A-Z]{3}", base):
+        return base
+    return None
 
-    Guards:
-      - Annual facts MUST have `330 <= (end - start).days <= 385` (blocks 90-day Q4 facts inside
-        10-Ks, such as ABBV `2025-10-01 -> 2025-12-31`, from impersonating full-year FY!).
-      - Computes true TTM via `FY + YTD_curr - YTD_prior_year` when post-FY YTD 10-Q pairs exist,
-        avoiding naive 4x 10-Q summation that drops Q4!
+
+def _detect_xbrl_split_brackets(
+    revisions_by_period: dict[tuple[_date, _date], list[tuple[str, str, float]]],
+) -> list[tuple[str, str, float]]:
+    """Detect stock-split restatement intervals `(max_pre_filed, min_post_filed, ratio)`.
+
+    When a comparative period `(start, end)` is reported in an earlier filing (`fl1`, `v1`) and
+    restated in a later filing (`fl2 > fl1`, `v2`) with `ratio = v2 / v1` outside `[0.85, 1.15]`
+    (e.g., 10:1 NVDA/AVGO split -> `ratio = 0.10`), a split occurred in `(fl1, fl2]`.
+    Overlapping intervals with consistent ratios are tightened to `(max_pre, min_post, ratio)`.
+    """
+    raw_events: list[tuple[str, str, float]] = []
+    for revs in revisions_by_period.values():
+        dated = sorted(
+            ((fl, v) for fl, _, v in revs if fl),
+            key=lambda x: x[0],
+        )
+        if len(dated) < 2:
+            continue
+        for idx in range(len(dated) - 1):
+            fl1, v1 = dated[idx]
+            fl2, v2 = dated[idx + 1]
+            if fl2 <= fl1 or abs(v1) <= 1e-9 or abs(v2) <= 1e-9 or (v1 * v2) <= 0:
+                continue
+            ratio = v2 / v1
+            if ratio < 0.85 or ratio > 1.15:
+                raw_events.append((fl1, fl2, ratio))
+
+    if not raw_events:
+        return []
+
+    raw_events.sort(key=lambda x: (x[1], x[0]))
+    brackets: list[list[Any]] = []
+    for fl1, fl2, ratio in raw_events:
+        merged = False
+        for br in brackets:
+            b_pre, b_post, b_ratio = br
+            rel = ratio / b_ratio if b_ratio else 0.0
+            if 0.85 <= rel <= 1.15 and max(b_pre, fl1) < min(b_post, fl2):
+                br[0] = max(b_pre, fl1)
+                br[1] = min(b_post, fl2)
+                merged = True
+                break
+        if not merged:
+            brackets.append([fl1, fl2, ratio])
+    return [(b[0], b[1], b[2]) for b in brackets]
+
+
+def _period_already_reflects_ratio(
+    revs: list[tuple[str, str, float]],
+    latest_val: float,
+    ratio: float,
+) -> bool:
+    """Return True if an earlier revision of this same period already transitioned by `ratio`."""
+    if len(revs) < 2 or abs(ratio) <= 1e-9:
+        return False
+    for _, _, v_old in revs:
+        if abs(v_old) <= 1e-9 or (v_old * latest_val) <= 0:
+            continue
+        obs_ratio = latest_val / v_old
+        if 0.85 <= (obs_ratio / ratio) <= 1.15:
+            return True
+    return False
+
+
+def _compute_true_ttm_from_xbrl_facts(
+    facts: list[dict[str, Any]],
+    *,
+    allow_annual_fallback: bool = True,
+    as_of_date: str | None = None,
+    per_share: bool = False,
+) -> tuple[float | None, str | None]:
+    """Compute strict start/end-aligned TTM from XBRL flow facts without summing overlapping YTD periods.
+
+    Supported methods:
+      1. `FY(10-K/20-F/40-F) + YTD_curr(10-Q/6-K) - YTD_prior(10-Q/6-K)` with strict start-date
+         alignment: `curr_start` MUST align with `fy_end + 1d` (`0..10d`) and `prior_start` MUST
+         align with `fy_start` (`|delta| <= 10d`), blocking standalone Q2/Q3 3M facts from
+         masquerading as cumulative YTD! When `per_share=True`, cross-filing stock split
+         restatements on comparative prior YTD rescale `fy_val * ratio` consistently.
+      2. Strict non-overlapping contiguous 4-quarter chain `Q1 + Q2 + Q3 + Q4` (`70..110d` each,
+         `0 <= (next.start - prev.end).days <= 10`, total span `330..385d`), deriving missing
+         standalone quarters from same-start YTD/FY differences when needed; fails closed when
+         `per_share=True` encounters an unresolvable mixed split basis.
+      3. Full-year annual fallback (`330..385d`) only when `allow_annual_fallback=True`.
     """
     if not facts:
         return None, None
 
-    # 1. Strictly full-year annual facts (330..385 days)
-    annuals: list[dict[str, Any]] = []
+    cutoff_day = _parse_iso_day(as_of_date) if as_of_date else None
+
+    # Deduplicate by (start, end) while preserving full revision history for stock-split detection.
+    dedup_all: dict[tuple[_date, _date], tuple[str, str, float]] = {}
+    annual_map: dict[tuple[_date, _date], tuple[str, float]] = {}
+    interim_map: dict[tuple[_date, _date], tuple[str, float]] = {}
+    revisions_by_period: dict[tuple[_date, _date], list[tuple[str, str, float]]] = {}
+
     for f in facts:
-        if str(f.get("form") or "").upper() not in ("10-K", "20-F", "40-F"):
+        if not isinstance(f, dict):
+            continue
+        form = str(f.get("form") or "").upper().strip()
+        if form not in _FLOW_XBRL_FORMS:
             continue
         val = _safe_float(f.get("val"))
-        span = _fact_duration_days(f)
-        if val is not None and span is not None and 330 <= span <= 385:
-            annuals.append(f)
-
-    if not annuals:
-        return None, None
-
-    annuals.sort(key=lambda f: (str(f.get("end") or ""), str(f.get("filed") or "")))
-    latest_fy = annuals[-1]
-    fy_val = float(latest_fy["val"])
-    fy_end_str = str(latest_fy.get("end") or "")[:10]
-
-    # 2. Check for true YTD 10-Q facts ending strictly AFTER `fy_end_str` + matched prior-year YTD!
-    ytd_facts: list[tuple[str, int, str, float]] = []
-    for f in facts:
-        if str(f.get("form") or "").upper() not in ("10-Q", "10-Q/A"):
+        start_d = _parse_iso_day(f.get("start"))
+        end_d = _parse_iso_day(f.get("end"))
+        if val is None or start_d is None or end_d is None or end_d <= start_d:
             continue
-        val = _safe_float(f.get("val"))
-        span = _fact_duration_days(f)
-        end_s = str(f.get("end") or "")[:10]
         filed_s = str(f.get("filed") or "")[:10]
-        if val is None or span is None or len(end_s) != 10:
-            continue
-        # YTD spans: Q1 (~80-105d), 6M (~170-195d), 9M (~260-290d)
-        if (75 <= span <= 105) or (165 <= span <= 195) or (255 <= span <= 290):
-            ytd_facts.append((end_s, span, filed_s, val))
+        if cutoff_day is not None:
+            if end_d > cutoff_day:
+                continue
+            if filed_s:
+                filed_d = _parse_iso_day(filed_s)
+                if filed_d is not None and filed_d > cutoff_day:
+                    continue
+        span = (end_d - start_d).days
+        key = (start_d, end_d)
+        revisions_by_period.setdefault(key, []).append((filed_s, form, val))
+        prev = dedup_all.get(key)
+        if prev is None or filed_s >= prev[0]:
+            dedup_all[key] = (filed_s, form, val)
+        if form in _ANNUAL_XBRL_FORMS and 330 <= span <= 385:
+            prev_a = annual_map.get(key)
+            if prev_a is None or filed_s >= prev_a[0]:
+                annual_map[key] = (filed_s, val)
+        if form in _INTERIM_XBRL_FORMS and 70 <= span <= 300:
+            prev_i = interim_map.get(key)
+            if prev_i is None or filed_s >= prev_i[0]:
+                interim_map[key] = (filed_s, val)
 
-    post_fy = [y for y in ytd_facts if y[0] > fy_end_str]
-    if post_fy:
-        # Pick the latest post-FY YTD fact (longest span at latest end date, latest filed)
-        post_fy.sort(key=lambda y: (y[0], y[1], y[2]))
-        curr_end, curr_span, _, curr_val = post_fy[-1]
-        try:
-            from datetime import date
-            curr_d = date.fromisoformat(curr_end)
-            prior_matches = []
-            for p_end, p_span, p_filed, p_val in ytd_facts:
-                p_d = date.fromisoformat(p_end)
-                day_gap = (curr_d - p_d).days
-                if 350 <= day_gap <= 380 and abs(p_span - curr_span) <= 12:
-                    prior_matches.append((p_end, p_filed, p_val))
+    split_brackets = _detect_xbrl_split_brackets(revisions_by_period) if per_share else []
+
+    # Latest full-year annual anchor (330..385 days)
+    latest_fy: tuple[_date, _date, str, float] | None = None
+    if annual_map:
+        fy_items = [(s, e, fl, v) for (s, e), (fl, v) in annual_map.items()]
+        fy_items.sort(key=lambda x: (x[1], x[2], x[0]))
+        latest_fy = fy_items[-1]
+
+    # Method A: Strict start-date-aligned FY + YTD_curr - YTD_prior
+    ytd_candidate: tuple[_date, float, str] | None = None
+    if latest_fy is not None:
+        fy_start, fy_end, fy_filed, fy_val = latest_fy
+        post_fy_ytd: list[tuple[_date, _date, int, str, float]] = []
+        for (s, e), (fl, v) in interim_map.items():
+            span = (e - s).days
+            if e <= fy_end:
+                continue
+            # Start-date alignment: current YTD must begin at the start of the post-FY fiscal year!
+            if not (0 <= (s - fy_end).days <= 10):
+                continue
+            if 70 <= span <= 300:
+                post_fy_ytd.append((s, e, span, fl, v))
+        if post_fy_ytd:
+            post_fy_ytd.sort(key=lambda x: (x[1], x[2], x[3]))
+            curr_s, curr_e, curr_span, curr_filed, curr_val = post_fy_ytd[-1]
+            prior_matches: list[tuple[_date, _date, str, float]] = []
+            for (ps, pe), (pfl, pval) in interim_map.items():
+                p_span = (pe - ps).days
+                # Prior YTD must start with the SAME FY start as latest_fy and end ~1 year before curr_e!
+                if abs((ps - fy_start).days) > 10:
+                    continue
+                if 350 <= (curr_e - pe).days <= 380 and abs(p_span - curr_span) <= 14:
+                    prior_matches.append((ps, pe, pfl, pval))
             if prior_matches:
-                prior_matches.sort(key=lambda x: (x[0], x[1]))
-                prior_val = prior_matches[-1][2]
-                ttm_val = fy_val + curr_val - prior_val
-                return round(ttm_val, 4), f"sec_xbrl_fy_ytd_ttm:{curr_end}"
-        except ValueError:
-            pass
+                prior_matches.sort(key=lambda x: (x[1], x[2], x[0]))
+                prior_s, prior_e, prior_filed, prior_val = prior_matches[-1]
+                fy_val_eff = fy_val
+                prior_val_eff = prior_val
+                if per_share and fy_filed and curr_filed and fy_filed < curr_filed:
+                    prior_revs = revisions_by_period.get((prior_s, prior_e), [])
+                    fy_revs = revisions_by_period.get((fy_start, fy_end), [])
+                    orig_revs = sorted(
+                        ((fl, v) for fl, _, v in prior_revs if fl and fl <= fy_filed),
+                        key=lambda x: x[0],
+                    )
+                    restated_revs = sorted(
+                        ((fl, v) for fl, _, v in prior_revs if fl and fy_filed < fl <= curr_filed),
+                        key=lambda x: x[0],
+                    )
+                    if orig_revs and restated_revs:
+                        v_orig = orig_revs[-1][1]
+                        v_restated = restated_revs[-1][1]
+                        prior_val_eff = v_restated
+                        if abs(v_orig) > 1e-9 and abs(v_restated) > 1e-9 and (v_orig * v_restated) > 0:
+                            ratio = v_restated / v_orig
+                            if (ratio < 0.85 or ratio > 1.15) and not _period_already_reflects_ratio(
+                                fy_revs, fy_val, ratio
+                            ):
+                                fy_val_eff = fy_val * ratio
+                    elif split_brackets:
+                        for _, sp_post, sp_ratio in split_brackets:
+                            if fy_filed < sp_post <= curr_filed:
+                                if not _period_already_reflects_ratio(fy_revs, fy_val, sp_ratio):
+                                    fy_val_eff = fy_val * sp_ratio
+                                if prior_filed and prior_filed < sp_post:
+                                    prior_val_eff = prior_val * sp_ratio
+                                break
+                ytd_candidate = (
+                    curr_e,
+                    round(fy_val_eff + curr_val - prior_val_eff, 4),
+                    f"sec_xbrl_fy_ytd_ttm:{curr_e.isoformat()}",
+                )
 
-    return round(fy_val, 4), f"sec_xbrl_annual:{fy_end_str}"
+    # Method B: Strict non-overlapping contiguous 4-quarter chain (Q1 + Q2 + Q3 + Q4)
+    # Seed with reported single quarters (70..110d) and safely derive missing quarters from
+    # strictly same-start YTD/FY differences (e.g. Q2 = 6M - Q1, Q3 = 9M - 6M, Q4 = FY - 9M).
+    quarters: dict[tuple[_date, _date], tuple[float, bool, str]] = {}
+    for (s, e), (fl, frm, v) in dedup_all.items():
+        if 70 <= (e - s).days <= 110:
+            quarters[(s, e)] = (v, frm in _INTERIM_XBRL_FORMS, fl)
+
+    all_periods = sorted(dedup_all.keys(), key=lambda x: (x[0], x[1]))
+    for idx_a, (sa, ea) in enumerate(all_periods):
+        fla, fa, va = dedup_all[(sa, ea)]
+        for sb, eb in all_periods[idx_a + 1 :]:
+            if (sb - sa).days > 3:
+                break
+            if eb <= ea:
+                continue
+            derived_span = (eb - ea).days
+            if 70 <= derived_span <= 115:
+                flb, fb, vb = dedup_all[(sb, eb)]
+                va_eff, fla_eff = va, fla
+                if per_share and split_brackets and fla and flb:
+                    straddles = any(min(fla, flb) < sp_post <= max(fla, flb) for _, sp_post, _ in split_brackets)
+                    if straddles:
+                        # Attempt to align (sa, ea) to a revision on the same side of the split as flb.
+                        aligned_a = [
+                            (fl_r, v_r)
+                            for fl_r, _, v_r in revisions_by_period.get((sa, ea), [])
+                            if fl_r and not any(
+                                min(fl_r, flb) < sp_post <= max(fl_r, flb) for _, sp_post, _ in split_brackets
+                            )
+                        ]
+                        if not aligned_a:
+                            continue
+                        aligned_a.sort(key=lambda x: x[0])
+                        fla_eff, va_eff = aligned_a[-1]
+                q_start = _date.fromordinal(ea.toordinal() + 1)
+                q_key = (q_start, eb)
+                # Only fill if no direct standalone quarter already covers this period
+                if not any(abs((qs - q_start).days) <= 4 and abs((qe - eb).days) <= 4 for qs, qe in quarters):
+                    quarters[q_key] = (
+                        vb - va_eff,
+                        (fa in _INTERIM_XBRL_FORMS) or (fb in _INTERIM_XBRL_FORMS),
+                        flb or fla_eff,
+                    )
+
+    q4_candidate: tuple[_date, float, str] | None = None
+    if len(quarters) >= 4:
+        q_list = sorted(quarters.items(), key=lambda item: (item[0][1], item[0][0]), reverse=True)
+        for (s4, e4), (v4, is_int4, fl4) in q_list:
+            # Never replace a completed full-year 10-K/20-F with a 4Q sum of the same/older FY
+            if latest_fy is not None and e4 <= latest_fy[1]:
+                continue
+            chain = [((s4, e4), v4, is_int4, fl4)]
+            cur_start = s4
+            while len(chain) < 4:
+                prev_candidates = [
+                    ((ps, pe), pv, pis_int, pfl)
+                    for (ps, pe), (pv, pis_int, pfl) in quarters.items()
+                    if 0 <= (cur_start - pe).days <= 10 and ps < pe < cur_start
+                ]
+                if not prev_candidates:
+                    break
+                # Pick closest contiguous predecessor
+                prev_candidates.sort(key=lambda item: (cur_start - item[0][1]).days)
+                chosen = prev_candidates[0]
+                chain.append(chosen)
+                cur_start = chosen[0][0]
+            if len(chain) == 4:
+                first_start = chain[-1][0][0]
+                total_span = (e4 - first_start).days
+                has_interim = any(item[2] for item in chain)
+                if 330 <= total_span <= 385 and (has_interim or allow_annual_fallback):
+                    if per_share and split_brackets:
+                        chain_filed = [item[3] for item in chain if item[3]]
+                        if chain_filed and any(
+                            min(chain_filed) < sp_post <= max(chain_filed)
+                            for _, sp_post, _ in split_brackets
+                        ):
+                            # Unresolvable mixed split basis across the 4-quarter chain: fail closed!
+                            continue
+                    ttm_4q = round(sum(item[1] for item in chain), 4)
+                    q4_candidate = (e4, ttm_4q, f"sec_xbrl_4q_ttm:{e4.isoformat()}")
+                    break
+
+    # Select freshest true TTM (preferring FY+YTD_curr-YTD_prior on identical end date)
+    if ytd_candidate is not None and q4_candidate is not None:
+        if q4_candidate[0] > ytd_candidate[0]:
+            return q4_candidate[1], q4_candidate[2]
+        return ytd_candidate[1], ytd_candidate[2]
+    if ytd_candidate is not None:
+        return ytd_candidate[1], ytd_candidate[2]
+    if q4_candidate is not None:
+        return q4_candidate[1], q4_candidate[2]
+
+    if allow_annual_fallback and latest_fy is not None:
+        if per_share and split_brackets and latest_fy[2]:
+            if any(latest_fy[2] < sp_post for _, sp_post, _ in split_brackets):
+                return None, None
+        return round(latest_fy[3], 4), f"sec_xbrl_annual:{latest_fy[1].isoformat()}"
+    return None, None
 
 
 def _parse_cik_from_urls(urls: list[str] | None) -> int | None:
@@ -383,7 +658,12 @@ def _parse_cik_from_urls(urls: list[str] | None) -> int | None:
     return None
 
 
-def load_us_fundamentals_offline(root: Path, *, known_at: str | None = None) -> dict[str, Any]:
+def load_us_fundamentals_offline(
+    root: Path,
+    *,
+    known_at: str | None = None,
+    companyfacts_by_ticker: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """Deterministic zero-network fundamental summary for ALL 80 US core stocks."""
     repo = root.resolve()
     state_dir = repo / "equity/state"
@@ -517,6 +797,61 @@ def load_us_fundamentals_offline(root: Path, *, known_at: str | None = None) -> 
         elif is_loss_making_gaap:
             pe_basis = "loss_making"
 
+        # Wire true XBRL TTM EPS (strictly non-overlapping 4Q or start-aligned FY+YTD_curr-YTD_prior)
+        # with explicit FPI reporting currency guard (never divide USD close by TWD/EUR/DKK/CNY EPS!).
+        cutoff_day_str = str(known_at)[:10] if known_at else None
+        xbrl_ttm_eps: float | None = None
+        xbrl_ttm_pe: float | None = None
+        xbrl_ttm_source: str | None = None
+        xbrl_ttm_currency: str | None = None
+        reporting_currency: str | None = None
+        xbrl_extra_metrics: dict[str, Any] | None = None
+
+        concept_info = sec_info.get("concept") or {}
+        avail_units = concept_info.get("available_units") or []
+        if avail_units:
+            for u in avail_units:
+                c_norm = _normalize_xbrl_currency(u)
+                if c_norm:
+                    reporting_currency = c_norm
+                    break
+        elif concept_info.get("unit"):
+            reporting_currency = _normalize_xbrl_currency(concept_info.get("unit"))
+
+        if companyfacts_by_ticker and ticker in companyfacts_by_ticker:
+            xbrl_extra_metrics = extract_xbrl_companyfacts_metrics(
+                companyfacts_by_ticker[ticker],
+                as_of_date=cutoff_day_str,
+            )
+            xbrl_ttm_eps = xbrl_extra_metrics.get("xbrl_ttm_eps")
+            xbrl_ttm_source = xbrl_extra_metrics.get("xbrl_ttm_eps_source")
+            xbrl_ttm_currency = xbrl_extra_metrics.get("xbrl_ttm_eps_currency")
+            if xbrl_extra_metrics.get("reporting_currency"):
+                reporting_currency = xbrl_extra_metrics["reporting_currency"]
+        else:
+            ave_facts = concept_info.get("facts") or []
+            if ave_facts:
+                ttm_val, ttm_src = _compute_true_ttm_from_xbrl_facts(
+                    ave_facts,
+                    allow_annual_fallback=False,
+                    as_of_date=cutoff_day_str,
+                    per_share=True,
+                )
+                if ttm_val is not None:
+                    xbrl_ttm_eps = ttm_val
+                    xbrl_ttm_source = ttm_src
+                    xbrl_ttm_currency = _normalize_xbrl_currency(concept_info.get("unit")) or reporting_currency
+
+        if (
+            xbrl_ttm_eps is not None
+            and xbrl_ttm_eps > 0.01
+            and close_px is not None
+            and xbrl_ttm_currency == "USD"
+        ):
+            xbrl_ttm_pe = round(close_px / xbrl_ttm_eps, 2)
+
+        is_non_usd_reporter = bool(reporting_currency and reporting_currency != "USD")
+
         records[ticker] = {
             "ticker": ticker,
             "key": key,
@@ -534,9 +869,12 @@ def load_us_fundamentals_offline(root: Path, *, known_at: str | None = None) -> 
             "earnings_yield_pct": round(ey_pct, 3) if ey_pct is not None else None,
             "gaap_pe_annual": gaap_pe_annual,
             "is_loss_making_gaap": is_loss_making_gaap,
-            "xbrl_ttm_eps": None,
-            "xbrl_ttm_pe": None,
-            "xbrl_ttm_source": None,
+            "xbrl_ttm_eps": xbrl_ttm_eps,
+            "xbrl_ttm_pe": xbrl_ttm_pe,
+            "xbrl_ttm_source": xbrl_ttm_source,
+            "xbrl_ttm_currency": xbrl_ttm_currency,
+            "reporting_currency": reporting_currency,
+            "is_non_usd_reporter": is_non_usd_reporter,
             "filed_annual_eps": filed_eps,
             "filed_annual_pe": filed_pe,
             "filed_annual_source": filing_source,
@@ -545,6 +883,7 @@ def load_us_fundamentals_offline(root: Path, *, known_at: str | None = None) -> 
             "preferred_pe": preferred_pe,
             "pe_basis": pe_basis,
             "gaap_distortion": gaap_distortion,
+            **({"xbrl_companyfacts": xbrl_extra_metrics} if xbrl_extra_metrics is not None else {}),
             **dm,
         }
 
@@ -555,37 +894,415 @@ def load_us_fundamentals_offline(root: Path, *, known_at: str | None = None) -> 
         "with_cik": sum(1 for r in records.values() if r["cik"] is not None),
         "with_fwd_pe": sum(1 for r in records.values() if r["fwd_pe_mid"] is not None),
         "with_preferred_pe": sum(1 for r in records.values() if r["preferred_pe"] is not None),
+        "with_xbrl_ttm_eps": sum(1 for r in records.values() if r["xbrl_ttm_eps"] is not None),
         "gaap_distorted_count": sum(1 for r in records.values() if r["gaap_distortion"]),
         "records": records,
     }
 
 
-def _latest_xbrl_flow_ttm(facts_root: dict[str, Any], tag_candidates: tuple[tuple[str, str], ...]) -> float | None:
-    """Extract duration-guarded FY or `FY + YTD_curr - YTD_prior` TTM for an income/cashflow XBRL tag (M1)."""
+def _select_xbrl_unit(
+    units_node: dict[str, Any],
+    *,
+    per_share: bool = False,
+    shares_only: bool = False,
+    as_of_date: str | None = None,
+) -> tuple[str | None, list[dict[str, Any]]]:
+    """Select the freshest valid XBRL unit bucket, preferring USD/USD-per-share only on tie.
+
+    Preserves exact non-USD FPI reporting currencies (`TWD`, `EUR`, `DKK`, `CNY`, etc.) rather
+    than assuming `USD` or picking an arbitrary dictionary key, and enforces `as_of_date` PIT.
+    """
+    if not isinstance(units_node, dict) or not units_node:
+        return None, []
+
+    if shares_only:
+        for k in ("shares", "SHARES"):
+            if k in units_node and isinstance(units_node[k], list) and units_node[k]:
+                return k, units_node[k]
+        return None, []
+
+    cutoff_day = _parse_iso_day(as_of_date) if as_of_date else None
+    candidates: list[tuple[str, int, str, list[dict[str, Any]]]] = []
+    for unit_key, rows in units_node.items():
+        if not isinstance(rows, list) or not rows:
+            continue
+        u_str = str(unit_key)
+        is_per_share_unit = "/SHARES" in u_str.upper()
+        if per_share and not is_per_share_unit:
+            continue
+        if not per_share and (is_per_share_unit or u_str.lower() in ("shares", "pure")):
+            continue
+        latest_end = ""
+        for r in rows:
+            if not isinstance(r, dict) or _safe_float(r.get("val")) is None:
+                continue
+            end_s = str(r.get("end") or "")[:10]
+            if cutoff_day is not None:
+                end_d = _parse_iso_day(end_s)
+                if end_d is not None and end_d > cutoff_day:
+                    continue
+                filed_s = str(r.get("filed") or "")[:10]
+                if filed_s:
+                    filed_d = _parse_iso_day(filed_s)
+                    if filed_d is not None and filed_d > cutoff_day:
+                        continue
+            if end_s > latest_end:
+                latest_end = end_s
+        if not latest_end:
+            continue
+        ccy = _normalize_xbrl_currency(u_str)
+        usd_tie_break = 1 if ccy == "USD" else 0
+        candidates.append((latest_end, usd_tie_break, u_str, rows))
+
+    if not candidates:
+        # When an as_of_date cutoff filtered out every future-dated observation, fail closed.
+        if cutoff_day is not None:
+            return None, []
+        # Fallback to first non-empty bucket if unit naming is unusual
+        for unit_key, rows in units_node.items():
+            if isinstance(rows, list) and rows:
+                return str(unit_key), rows
+        return None, []
+
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    _, _, best_key, best_rows = candidates[-1]
+    return best_key, best_rows
+
+
+def _latest_xbrl_flow_ttm_with_meta(
+    facts_root: dict[str, Any],
+    tag_candidates: tuple[tuple[str, str], ...],
+    *,
+    per_share: bool = False,
+    allow_annual_fallback: bool = True,
+    as_of_date: str | None = None,
+) -> tuple[float | None, str | None, str | None]:
+    """Extract duration-guarded TTM + source tag + exact ISO reporting currency for an XBRL flow concept."""
     for taxonomy, tag in tag_candidates:
         node = ((facts_root.get(taxonomy) or {}).get(tag) or {}).get("units") or {}
         if not node:
             continue
-        unit_key = "USD" if "USD" in node else next(iter(node))
-        rows = node.get(unit_key) or []
-        ttm_val, _ = _compute_true_ttm_from_xbrl_facts(rows)
+        unit_key, rows = _select_xbrl_unit(node, per_share=per_share, as_of_date=as_of_date)
+        if not rows:
+            continue
+        ttm_val, ttm_src = _compute_true_ttm_from_xbrl_facts(
+            rows,
+            allow_annual_fallback=allow_annual_fallback,
+            as_of_date=as_of_date,
+            per_share=per_share,
+        )
         if ttm_val is not None:
-            return ttm_val
-    return None
+            return ttm_val, ttm_src, _normalize_xbrl_currency(unit_key)
+    return None, None, None
 
 
-def _latest_xbrl_instant(facts_root: dict[str, Any], tag_candidates: tuple[tuple[str, str], ...]) -> float | None:
-    """Extract latest balance-sheet instant value for an XBRL tag (us-gaap or ifrs-full)."""
+def _latest_xbrl_instant_with_meta(
+    facts_root: dict[str, Any],
+    tag_candidates: tuple[tuple[str, str], ...],
+    *,
+    shares_only: bool = False,
+    as_of_date: str | None = None,
+) -> tuple[float | None, str | None, str | None, str | None]:
+    """Extract latest balance-sheet instant value + end date + ISO reporting currency + matched tag."""
+    cutoff_day = _parse_iso_day(as_of_date) if as_of_date else None
     for taxonomy, tag in tag_candidates:
         node = ((facts_root.get(taxonomy) or {}).get(tag) or {}).get("units") or {}
         if not node:
             continue
-        unit_key = "USD" if "USD" in node else ("shares" if "shares" in node else next(iter(node)))
-        rows = [r for r in (node.get(unit_key) or []) if isinstance(r.get("val"), (int, float))]
+        unit_key, raw_rows = _select_xbrl_unit(node, shares_only=shares_only, as_of_date=as_of_date)
+        rows = []
+        for r in raw_rows:
+            if not isinstance(r, dict) or _safe_float(r.get("val")) is None:
+                continue
+            if cutoff_day is not None:
+                ed = _parse_iso_day(r.get("end"))
+                if ed is not None and ed > cutoff_day:
+                    continue
+                if r.get("filed"):
+                    fd = _parse_iso_day(r.get("filed"))
+                    if fd is not None and fd > cutoff_day:
+                        continue
+            rows.append(r)
         if rows:
             rows.sort(key=lambda r: (str(r.get("end") or ""), str(r.get("filed") or "")))
-            return float(rows[-1]["val"])
-    return None
+            latest = rows[-1]
+            return (
+                float(latest["val"]),
+                str(latest.get("end") or "")[:10] or None,
+                _normalize_xbrl_currency(unit_key),
+                tag,
+            )
+    return None, None, None, None
+
+
+def extract_xbrl_companyfacts_metrics(
+    payload: dict[str, Any] | None,
+    *,
+    as_of_date: str | None = None,
+) -> dict[str, Any]:
+    """Pure offline/live extractor for SEC EDGAR XBRL CompanyFacts JSON (`us-gaap` + `ifrs-full`).
+
+    Extracts duration-guarded TTM flows, balance-sheet working capital / debt / liquidity items,
+    diluted EPS TTM, and explicit ISO reporting currency metadata (never assuming USD for 20-F FPIs).
+    """
+    facts = (payload or {}).get("facts") or {}
+    metric_currencies: dict[str, str] = {}
+
+    def _flow(
+        field_name: str,
+        tags: tuple[tuple[str, str], ...],
+        *,
+        per_share: bool = False,
+    ) -> tuple[float | None, str | None, str | None]:
+        val, src, ccy = _latest_xbrl_flow_ttm_with_meta(
+            facts, tags, per_share=per_share, allow_annual_fallback=True, as_of_date=as_of_date,
+        )
+        if val is not None and ccy:
+            metric_currencies[field_name] = ccy
+        return val, src, ccy
+
+    def _inst(
+        field_name: str,
+        tags: tuple[tuple[str, str], ...],
+        *,
+        shares_only: bool = False,
+    ) -> tuple[float | None, str | None, str | None, str | None]:
+        val, end_s, ccy, tag = _latest_xbrl_instant_with_meta(
+            facts, tags, shares_only=shares_only, as_of_date=as_of_date,
+        )
+        if val is not None and ccy:
+            metric_currencies[field_name] = ccy
+        return val, end_s, ccy, tag
+
+    eps_ttm, eps_src, eps_ccy = _flow(
+        "xbrl_ttm_eps",
+        (
+            ("us-gaap", "EarningsPerShareDiluted"),
+            ("ifrs-full", "DilutedEarningsLossPerShare"),
+        ),
+        per_share=True,
+    )
+    revenue, _, rev_ccy = _flow(
+        "revenue",
+        (
+            ("us-gaap", "RevenueFromContractWithCustomerExcludingAssessedTax"),
+            ("us-gaap", "Revenues"),
+            ("us-gaap", "SalesRevenueNet"),
+            ("ifrs-full", "Revenue"),
+        ),
+    )
+    op_inc, _, op_ccy = _flow(
+        "operating_income",
+        (
+            ("us-gaap", "OperatingIncomeLoss"),
+            ("ifrs-full", "ProfitLossFromOperatingActivities"),
+        ),
+    )
+    net_inc, _, ni_ccy = _flow(
+        "net_income",
+        (
+            ("us-gaap", "NetIncomeLoss"),
+            ("us-gaap", "ProfitLoss"),
+            ("ifrs-full", "ProfitLossAttributableToOwnersOfParent"),
+            ("ifrs-full", "ProfitLoss"),
+        ),
+    )
+    sbc, _, sbc_ccy = _flow(
+        "share_based_compensation",
+        (
+            ("us-gaap", "ShareBasedCompensation"),
+            ("us-gaap", "AllocatedShareBasedCompensationExpense"),
+            ("ifrs-full", "ExpenseFromSharebasedPaymentTransactionsWithEmployees"),
+        ),
+    )
+    ocf, _, ocf_ccy = _flow(
+        "ocf",
+        (
+            ("us-gaap", "NetCashProvidedByUsedInOperatingActivities"),
+            ("ifrs-full", "CashFlowsFromUsedInOperatingActivities"),
+        ),
+    )
+    capex, _, capex_ccy = _flow(
+        "capex",
+        (
+            ("us-gaap", "PaymentsToAcquirePropertyPlantAndEquipment"),
+            ("ifrs-full", "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"),
+        ),
+    )
+    da, _, da_ccy = _flow(
+        "da",
+        (
+            ("us-gaap", "DepreciationDepletionAndAmortization"),
+            ("us-gaap", "DepreciationAndAmortization"),
+            ("ifrs-full", "DepreciationAndAmortisationExpense"),
+        ),
+    )
+    buybacks, _, _ = _flow(
+        "buybacks",
+        (
+            ("us-gaap", "PaymentsForRepurchaseOfCommonStock"),
+            ("ifrs-full", "PaymentsToAcquireOrRedeemEntitysShares"),
+        ),
+    )
+    equity, _, _, _ = _inst(
+        "stockholders_equity",
+        (
+            ("us-gaap", "StockholdersEquity"),
+            ("ifrs-full", "Equity"),
+        ),
+    )
+    lt_debt, _, lt_ccy, lt_tag = _inst(
+        "long_term_debt",
+        (
+            ("us-gaap", "LongTermDebtNoncurrent"),
+            ("us-gaap", "LongTermDebt"),
+            ("ifrs-full", "NoncurrentBorrowings"),
+        ),
+    )
+    st_debt, _, st_ccy, st_tag = _inst(
+        "short_term_debt",
+        (
+            ("us-gaap", "DebtCurrent"),
+            ("us-gaap", "ShortTermBorrowings"),
+            ("us-gaap", "LongTermDebtCurrent"),
+            ("us-gaap", "LongTermDebtAndCapitalLeaseObligationsCurrent"),
+            ("ifrs-full", "CurrentBorrowingsAndCurrentPortionOfNoncurrentBorrowings"),
+            ("ifrs-full", "ShorttermBorrowings"),
+        ),
+    )
+    cash, _, cash_ccy, _ = _inst(
+        "cash",
+        (
+            ("us-gaap", "CashAndCashEquivalentsAtCarryingValue"),
+            ("ifrs-full", "CashAndCashEquivalents"),
+        ),
+    )
+    mkt_sec, _, mkt_ccy, _ = _inst(
+        "marketable_securities",
+        (
+            ("us-gaap", "MarketableSecuritiesCurrent"),
+            ("us-gaap", "ShortTermInvestments"),
+            ("us-gaap", "AvailableForSaleSecuritiesDebtSecuritiesCurrent"),
+            ("ifrs-full", "OtherCurrentFinancialAssets"),
+        ),
+    )
+    accounts_rec, _, _, _ = _inst(
+        "accounts_receivable",
+        (
+            ("us-gaap", "AccountsReceivableNetCurrent"),
+            ("us-gaap", "ReceivablesNetCurrent"),
+            ("us-gaap", "AccountsNotesAndLoansReceivableNetCurrent"),
+            ("ifrs-full", "TradeAndOtherCurrentReceivables"),
+        ),
+    )
+    inventory, _, _, _ = _inst(
+        "inventory",
+        (
+            ("us-gaap", "InventoryNet"),
+            ("ifrs-full", "Inventories"),
+        ),
+    )
+    shares, _, _, _ = _inst(
+        "shares_outstanding",
+        (
+            ("dei", "EntityCommonStockSharesOutstanding"),
+            ("us-gaap", "CommonStockSharesOutstanding"),
+        ),
+        shares_only=True,
+    )
+
+    # Determine canonical reporting currency across extracted monetary concepts
+    ccy_counts = Counter(metric_currencies.values())
+    reporting_currency = ccy_counts.most_common(1)[0][0] if ccy_counts else None
+    is_non_usd_reporter = bool(reporting_currency and reporting_currency != "USD")
+
+    def _same_ccy(*ccys: str | None) -> bool:
+        present = {c for c in ccys if c}
+        return len(present) <= 1
+
+    fcf = (ocf - abs(capex)) if (ocf is not None and capex is not None and _same_ccy(ocf_ccy, capex_ccy)) else None
+    sbc_adj_fcf = (fcf - abs(sbc)) if (fcf is not None and sbc is not None and _same_ccy(ocf_ccy, sbc_ccy)) else None
+    ebitda = (op_inc + abs(da)) if (op_inc is not None and da is not None and _same_ccy(op_ccy, da_ccy)) else None
+
+    total_debt: float | None = None
+    if lt_debt is not None and st_debt is not None and _same_ccy(lt_ccy, st_ccy):
+        if lt_tag == "LongTermDebt":
+            # us-gaap:LongTermDebt already includes current maturities; do not double-count st_debt.
+            total_debt = lt_debt
+        else:
+            total_debt = lt_debt + st_debt
+    elif lt_debt is not None:
+        total_debt = lt_debt
+    elif st_debt is not None:
+        total_debt = st_debt
+
+    total_cash_and_mkt: float | None = None
+    if cash is not None and mkt_sec is not None and _same_ccy(cash_ccy, mkt_ccy):
+        total_cash_and_mkt = cash + mkt_sec
+    elif cash is not None:
+        total_cash_and_mkt = cash
+    elif mkt_sec is not None:
+        total_cash_and_mkt = mkt_sec
+
+    debt_ccy = lt_ccy or st_ccy
+    liq_ccy = cash_ccy or mkt_ccy
+    net_debt = (
+        (total_debt - (total_cash_and_mkt or 0.0))
+        if (total_debt is not None and _same_ccy(debt_ccy, liq_ccy))
+        else None
+    )
+
+    fcf_margin_pct = (
+        round(fcf / revenue * 100.0, 2)
+        if (fcf is not None and revenue and revenue > 0 and _same_ccy(ocf_ccy, rev_ccy))
+        else None
+    )
+    opm_pct = (
+        round(op_inc / revenue * 100.0, 2)
+        if (op_inc is not None and revenue and revenue > 0 and _same_ccy(op_ccy, rev_ccy))
+        else None
+    )
+    net_margin_pct = (
+        round(net_inc / revenue * 100.0, 2)
+        if (net_inc is not None and revenue and revenue > 0 and _same_ccy(ni_ccy, rev_ccy))
+        else None
+    )
+
+    return {
+        "entity_name": (payload or {}).get("entityName"),
+        "reporting_currency": reporting_currency,
+        "is_non_usd_reporter": is_non_usd_reporter,
+        "metric_currencies": metric_currencies,
+        "xbrl_ttm_eps": eps_ttm,
+        "xbrl_ttm_eps_source": eps_src,
+        "xbrl_ttm_eps_currency": eps_ccy,
+        "revenue": revenue,
+        "operating_income": op_inc,
+        "net_income": net_inc,
+        "share_based_compensation": sbc,
+        "ocf": ocf,
+        "capex": capex,
+        "fcf": fcf,
+        "sbc_adjusted_fcf": sbc_adj_fcf,
+        "ebitda": ebitda,
+        "buybacks": buybacks,
+        "stockholders_equity": equity,
+        "long_term_debt": lt_debt,
+        "long_term_debt_tag": lt_tag,
+        "short_term_debt": st_debt,
+        "short_term_debt_tag": st_tag,
+        "total_debt": total_debt,
+        "cash": cash,
+        "marketable_securities": mkt_sec,
+        "total_cash_and_marketable_securities": total_cash_and_mkt,
+        "net_debt": net_debt,
+        "accounts_receivable": accounts_rec,
+        "inventory": inventory,
+        "shares_outstanding": shares,
+        "fcf_margin_pct": fcf_margin_pct,
+        "opm_pct": opm_pct,
+        "net_margin_pct": net_margin_pct,
+    }
 
 
 def fetch_sec_companyfacts_live(cik: int, *, timeout: int = 20) -> dict[str, Any]:
@@ -596,106 +1313,10 @@ def fetch_sec_companyfacts_live(cik: int, *, timeout: int = 20) -> dict[str, Any
     """
     url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{int(cik):010d}.json"
     payload, receipt = http.fetch_json(url, timeout=timeout, retries=2)
-    facts = (payload or {}).get("facts") or {}
-
-    revenue = _latest_xbrl_flow_ttm(
-        facts,
-        (
-            ("us-gaap", "RevenueFromContractWithCustomerExcludingAssessedTax"),
-            ("us-gaap", "Revenues"),
-            ("us-gaap", "SalesRevenueNet"),
-            ("ifrs-full", "Revenue"),
-        ),
-    )
-    op_inc = _latest_xbrl_flow_ttm(
-        facts,
-        (
-            ("us-gaap", "OperatingIncomeLoss"),
-            ("ifrs-full", "ProfitLossFromOperatingActivities"),
-        ),
-    )
-    ocf = _latest_xbrl_flow_ttm(
-        facts,
-        (
-            ("us-gaap", "NetCashProvidedByUsedInOperatingActivities"),
-            ("ifrs-full", "CashFlowsFromUsedInOperatingActivities"),
-        ),
-    )
-    capex = _latest_xbrl_flow_ttm(
-        facts,
-        (
-            ("us-gaap", "PaymentsToAcquirePropertyPlantAndEquipment"),
-            ("ifrs-full", "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"),
-        ),
-    )
-    da = _latest_xbrl_flow_ttm(
-        facts,
-        (
-            ("us-gaap", "DepreciationDepletionAndAmortization"),
-            ("us-gaap", "DepreciationAndAmortization"),
-            ("ifrs-full", "DepreciationAndAmortisationExpense"),
-        ),
-    )
-    buybacks = _latest_xbrl_flow_ttm(
-        facts,
-        (
-            ("us-gaap", "PaymentsForRepurchaseOfCommonStock"),
-            ("ifrs-full", "PaymentsToAcquireOrRedeemEntitysShares"),
-        ),
-    )
-    equity = _latest_xbrl_instant(
-        facts,
-        (
-            ("us-gaap", "StockholdersEquity"),
-            ("ifrs-full", "Equity"),
-        ),
-    )
-    lt_debt = _latest_xbrl_instant(
-        facts,
-        (
-            ("us-gaap", "LongTermDebtNoncurrent"),
-            ("us-gaap", "LongTermDebt"),
-            ("ifrs-full", "NoncurrentBorrowings"),
-        ),
-    )
-    cash = _latest_xbrl_instant(
-        facts,
-        (
-            ("us-gaap", "CashAndCashEquivalentsAtCarryingValue"),
-            ("ifrs-full", "CashAndCashEquivalents"),
-        ),
-    )
-    shares = _latest_xbrl_instant(
-        facts,
-        (
-            ("dei", "EntityCommonStockSharesOutstanding"),
-            ("us-gaap", "CommonStockSharesOutstanding"),
-        ),
-    )
-
-    fcf = (ocf - abs(capex)) if (ocf is not None and capex is not None) else None
-    ebitda = (op_inc + abs(da)) if (op_inc is not None and da is not None) else None
-    net_debt = (lt_debt - (cash or 0.0)) if lt_debt is not None else None
-    fcf_margin_pct = round(fcf / revenue * 100.0, 2) if (fcf is not None and revenue and revenue > 0) else None
-    opm_pct = round(op_inc / revenue * 100.0, 2) if (op_inc is not None and revenue and revenue > 0) else None
-
+    extracted = extract_xbrl_companyfacts_metrics(payload)
     return {
         "provider": "sec_edgar_companyfacts_live",
         "cik": int(cik),
-        "entity_name": (payload or {}).get("entityName"),
         "receipt": receipt.as_dict(),
-        "revenue": revenue,
-        "operating_income": op_inc,
-        "ocf": ocf,
-        "capex": capex,
-        "fcf": fcf,
-        "ebitda": ebitda,
-        "buybacks": buybacks,
-        "stockholders_equity": equity,
-        "long_term_debt": lt_debt,
-        "cash": cash,
-        "net_debt": net_debt,
-        "shares_outstanding": shares,
-        "fcf_margin_pct": fcf_margin_pct,
-        "opm_pct": opm_pct,
+        **extracted,
     }

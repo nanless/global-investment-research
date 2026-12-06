@@ -96,34 +96,68 @@ class MarketDailyEvidenceTest(TestCase):
         found = market.nasdaq_cash_dividends(raw, receipt(raw, url), "NVDA", DAYS, cutoff=RECEIVED)
         self.assertEqual(found[0]["cash_per_share"], 0.25)
 
-    def test_blocked_primary_does_not_retry_and_vendor_index_stays_out_of_verified_documents(self):
+    def test_blocked_primary_trips_breaker_after_five_distinct_ciks_and_vendor_index_stays_out_of_verified_documents(self):
         clock_start = datetime.fromisoformat("2026-12-02T21:39:00+08:00")
         clock_end = datetime.fromisoformat("2026-12-03T21:39:00+08:00")
-        fleet = edition_disclosures._UsIndexes({"NVDA": 1045810})
-        fleet.sec_fetch = lambda url: (_ for _ in ()).throw(HTTPError(url, 403, "Forbidden", None, None))
+        ciks = {"NVDA": 1045810, "AAPL": 320193, "MSFT": 789019, "AMZN": 1018724, "META": 1326801, "GOOGL": 1652044}
+        fleet = edition_disclosures._UsIndexes(ciks)
+        fleet.sec_backoff_base = 0
+        calls = []
+
+        def deny_403(url):
+            calls.append(url)
+            raise HTTPError(url, 403, "Forbidden", None, None)
+
+        fleet.sec_fetch = deny_403
         url = market.nasdaq_filing_url("NVDA")
         link = "https://app.quotemedia.com/data/downloadFiling?ref=320525583&symbol=NVDA&dateFiled=2026-12-02&formType=3"
         raw = packet({"status": {"rCode": 200}, "data": {"symbol": "NVDA", "totalRecords": 200, "rows": [
             {"companyName": "NVIDIA Corporation", "filed": "12/02/2026", "formType": "3", "view": {"htmlLink": link}},
         ]}})
-        with patch.object(market, "receive", return_value=(raw, receipt(raw, url))):
+        with patch.object(edition_disclosures, "sleep"), \
+                patch.object(market, "receive", return_value=(raw, receipt(raw, url))):
             result = fleet.check("NVDA", clock_start, clock_end)
-        self.assertTrue(fleet.sec_stopped.is_set())
+        # Single-CIK 403 retries bounded (<= 2 retries => 3 attempts) and does NOT trip global breaker yet.
+        self.assertEqual(len(calls), 1 + fleet.SEC_MAX_RETRIES)
+        self.assertFalse(fleet.sec_stopped.is_set())
         self.assertEqual(result["status"], "partial")
         self.assertIn("HTTP 403", result["issue"].replace("Error ", ""))
         self.assertEqual(result["documents"], [])
         self.assertEqual(result["index_leads"][0]["precision"], "day")
         self.assertEqual(result["index_coverage"]["rows_reported"], 200)
 
-    def test_sec_rate_limit_applies_to_other_issuers_without_a_second_request(self):
+        # 4 more distinct-CIK 403s (5 consecutive distinct CIKs total) trip the circuit breaker.
+        with patch.object(edition_disclosures, "sleep"):
+            for ticker in ("AAPL", "MSFT", "AMZN", "META"):
+                with self.assertRaises(HTTPError):
+                    fleet.sec_document(edition_disclosures.sec.urls(ciks[ticker])[0])
+            self.assertTrue(fleet.sec_stopped.is_set())
+            before_sixth = len(calls)
+            with self.assertRaisesRegex(ValueError, "熔断停止"):
+                fleet.sec_document(edition_disclosures.sec.urls(ciks["GOOGL"])[0])
+            self.assertEqual(len(calls), before_sixth)
+
+    def test_sec_rate_limit_retries_bounded_without_tripping_global_breaker(self):
         fleet = edition_disclosures._UsIndexes({"NVDA": 1045810, "AAPL": 320193})
+        fleet.sec_backoff_base = 0
         first, second = (edition_disclosures.sec.urls(cik)[0] for cik in (1045810, 320193))
-        with patch.object(market, "receive", side_effect=HTTPError(first, 429, "Too Many Requests", None, None)) as get:
+        ok_raw = b'{"cik": "0000320193"}'
+        responses = [
+            HTTPError(first, 429, "Too Many Requests", None, None),
+            HTTPError(first, 429, "Too Many Requests", None, None),
+            HTTPError(first, 429, "Too Many Requests", None, None),
+            HTTPError(second, 429, "Too Many Requests", None, None),
+            (ok_raw, receipt(ok_raw, second)),
+        ]
+        with patch.object(edition_disclosures, "sleep"), \
+                patch.object(market, "receive", side_effect=responses) as get:
             with self.assertRaises(HTTPError):
                 fleet.sec_document(first)
-            with self.assertRaisesRegex(ValueError, "停止"):
-                fleet.sec_document(second)
-        get.assert_called_once_with(first, timeout=9, max_bytes=2_500_000)
+            self.assertEqual(get.call_count, 1 + fleet.SEC_MAX_RETRIES)
+            self.assertFalse(fleet.sec_stopped.is_set())
+            # Second issuer is NOT blocked by first issuer's 429 and recovers within bounded retries.
+            self.assertEqual(fleet.sec_document(second), ok_raw)
+        self.assertEqual(get.call_count, 1 + fleet.SEC_MAX_RETRIES + 2)
 
     def test_partial_hk_days_complete_together_without_losing_first_receipt(self):
         dates = ("2026-12-02", "2026-12-03")

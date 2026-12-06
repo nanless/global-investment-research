@@ -661,12 +661,21 @@ def extract_liquidity_and_spillover_signals(
     # 5. China Interbank Liquidity (PBOC OMO + AAA credit spread) & Long Bond Curve (decoupled!)
     pboc_net = _safe_float(a_sh.get("pboc_total_net_100m"))
     if pboc_net is not None:
+        if pboc_net < 0:
+            pboc_title = f"央行公开市场净回笼 {abs(pboc_net):.0f} 亿元"
+            pboc_detail = (
+                f"操作日 {a_sh.get('pboc_op_date') or '最新'}，"
+                "公开市场到期回笼边际收敛短端流动性（需区分税期后常规到期与主动收紧）"
+            )
+        else:
+            pboc_title = f"央行公开市场净投放 {pboc_net:+.0f} 亿元"
+            pboc_detail = f"操作日 {a_sh.get('pboc_op_date') or '最新'}，反映短端银行间资金呵护力度"
         _emit(
             "CN_INTERBANK_LIQUIDITY",
             max(-0.8, min(0.9, pboc_net / 3500.0)),
             "quant:pboc_omo",
-            f"央行公开市场净投放 {pboc_net:+.0f} 亿元",
-            f"操作日 {a_sh.get('pboc_op_date') or '最新'}，反映短端银行间资金呵护力度",
+            pboc_title,
+            pboc_detail,
             "pboc_omo",
         )
 
@@ -722,14 +731,30 @@ def extract_liquidity_and_spillover_signals(
             )
 
     # 6. China Margin Leverage & FX Stability (using REAL CFETS fixing lean + 20d CNH trend!)
+    # Concave / overheat-capped mapping: healthy expansion (1.75T-2.00T) is modestly positive,
+    # 2.00T-2.15T tapers toward neutral, and >2.15T (e.g., 2.225T near historic leverage peaks)
+    # turns cautionary negative instead of linearly bullish.
     margin_100m = _safe_float(a_sh.get("margin_balance_100m"))
     if margin_100m is not None:
+        margin_date = a_sh.get("margin_balance_date") or "最新"
+        if margin_100m <= 17500.0:
+            margin_intensity = max(-0.50, (margin_100m - 17500.0) / 6000.0)
+            margin_detail = f"统计日 {margin_date}，反映场内杠杆风险偏好偏谨慎"
+        elif margin_100m <= 20000.0:
+            margin_intensity = (margin_100m - 17500.0) / 6250.0  # capped at +0.40
+            margin_detail = f"统计日 {margin_date}，反映场内杠杆风险偏好温和活跃"
+        elif margin_100m <= 21500.0:
+            margin_intensity = 0.40 * (21500.0 - margin_100m) / 1500.0
+            margin_detail = f"统计日 {margin_date}，两融余额偏高、边际推力收敛，需防范杠杆拥挤"
+        else:
+            margin_intensity = max(-0.55, -(margin_100m - 21500.0) / 2000.0)
+            margin_detail = f"统计日 {margin_date}，两融余额处历史高位过热区间，警惕杠杆拥挤与去杠杆波动"
         _emit(
             "CN_MARGIN_LEVERAGE_POLICY",
-            max(-0.5, min(0.75, (margin_100m - 17500.0) / 6000.0)),
+            margin_intensity,
             "quant:margin_balance",
             f"两融余额 {margin_100m / 10000.0:.2f} 万亿元",
-            f"统计日 {a_sh.get('margin_balance_date') or '最新'}，反映场内杠杆风险偏好活跃度",
+            margin_detail,
             "margin_bal",
         )
 
@@ -1289,7 +1314,63 @@ def classify_single_news_item(
         if re.search(r"降准|降息|逆回购|mlf|净投放|净回笼|买断式|货币宽松", text_l) and (
             not from_policy_calendar or is_scheduled_event
         ):
-            _add_global("CN_INTERBANK_LIQUIDITY", 0.90, "国内货币宽松与央行净投放直接改善A股贴现率与非银流动性", "pboc_omo")
+            if is_scheduled_event:
+                _add_global(
+                    "CN_INTERBANK_LIQUIDITY",
+                    0.55,
+                    "国内货币政策/公开市场操作窗口临近，放大短端流动性与利率预期波动",
+                    "pboc_omo",
+                    vol_only=True,
+                )
+            else:
+                # Strip negated or cooled-expectation rate/RRR-cut mentions so they NEVER override actual 净回笼!
+                cut_check_text = re.sub(
+                    r"(?:不急于|未|暂无|打破|推迟|落空|降温|并未|暂缓|暂不|难言|不宜).{0,6}"
+                    r"(?:(?:降准|降息|下调.{0,8}利率|货币宽松)[、/与和或]?)+"
+                    r"|(?:(?:降准|降息)[、/与和或]?)+(?:预期)?(?:落空|降温|推迟|延后|破灭)",
+                    "",
+                    text_l,
+                )
+                has_rate_rrr_cut = bool(re.search(r"降准|降息|下调.{0,8}利率|货币宽松", cut_check_text))
+                has_withdrawal = bool(re.search(r"净回笼|回笼资金|缩量续作|收紧流动性", text_l))
+                has_injection = bool(re.search(r"净投放|超额续作|加量续作|投放流动性", text_l))
+                is_routine_maturity = bool(
+                    re.search(r"税期后|跨月后|跨季后|节后|跨节后|自然到期|例行回笼|常规到期|到期自然回笼|到期回笼", text_l)
+                )
+                if has_withdrawal and has_injection:
+                    amt_w = bool(re.search(r"净回笼\s*[\d,]+", text_l))
+                    amt_i = bool(re.search(r"净投放\s*[\d,]+", text_l))
+                    if amt_w and not amt_i:
+                        has_injection = False
+                    elif amt_i and not amt_w:
+                        has_withdrawal = False
+                if has_rate_rrr_cut:
+                    _add_global("CN_INTERBANK_LIQUIDITY", 0.90, "国内降准降息或货币宽松直接改善A股贴现率与非银流动性", "pboc_omo")
+                elif has_withdrawal and not has_injection:
+                    if is_routine_maturity:
+                        _add_global(
+                            "CN_INTERBANK_LIQUIDITY",
+                            -0.25,
+                            "税期/跨月后公开市场自然到期净回笼，属常规回摆、短端流动性温和收敛",
+                            "pboc_omo",
+                        )
+                    else:
+                        _add_global(
+                            "CN_INTERBANK_LIQUIDITY",
+                            -0.60,
+                            "央行公开市场净回笼/缩量操作边际收紧短端银行间流动性",
+                            "pboc_omo",
+                        )
+                elif has_injection and not has_withdrawal:
+                    _add_global("CN_INTERBANK_LIQUIDITY", 0.75, "央行公开市场净投放呵护短端银行间流动性与非银融资环境", "pboc_omo")
+                else:
+                    _add_global(
+                        "CN_INTERBANK_LIQUIDITY",
+                        0.35,
+                        "央行公开市场常规续作/操作观察，未显式指明净投放或净回笼方向",
+                        "pboc_omo",
+                        vol_only=True,
+                    )
         if re.search(r"\bm1\b|\bm2\b|社融|新增信贷|金融数据", text_l):
             if is_scheduled_event:
                 _add_global("CN_CREDIT_M1_PULSE", 0.60, "国内金融社融数据窗口临近，牵动顺周期与金融估值预期", "cn_credit", vol_only=True)
@@ -1347,7 +1428,9 @@ def classify_single_news_item(
     if re.search(r"公募|业绩比较基准|费率改革|风格漂移", text_l):
         _add_global("CN_PUBLIC_FUND_BENCHMARK", 0.85, "公募考核向宽基基准收敛，推动资金回补低配大盘权重", "pub_fund_bench")
 
-    if re.search(r"雪球|敲入|量化|dma|微盘|期指贴水|转融通", text_l) and re.search(r"敲入|踩踏|平仓|深贴水|恐慌|收缩", text_l):
+    # Note: CSRC suspended 转融券 (securities relending) effective 2024-07-11;
+    # stale `转融通` live crash trigger removed to prevent inactive-rule false stress alerts.
+    if re.search(r"雪球|敲入|量化|dma|微盘|期指贴水", text_l) and re.search(r"敲入|踩踏|平仓|深贴水|恐慌|收缩", text_l):
         _add_global("CN_QUANT_SNOWBALL_STRESS", 1.15, "量化降仓或雪球敲入引发中小微盘流动性踩踏与波动飙升", "cn_quant_stress")
 
     # A-share index rebalance (strictly exclude HK-only Hang Seng rebalance -> routes to Southbound!)

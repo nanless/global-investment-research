@@ -12,7 +12,7 @@ Strictly read-only on `gold/*` and `equity/state/*`; zero third-party dependenci
 from __future__ import annotations
 
 import gzip
-from datetime import timedelta
+from datetime import date, timedelta
 import json
 import math
 from pathlib import Path
@@ -20,19 +20,11 @@ import re
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from . import http
+from . import hk_cash_calendar, http
 if __package__ and "." in __package__:
     from .. import ah_dividends, ah_quote_evidence, equity_valuation_check, hk_annual_evidence, market_observations
     from ..gir_core.observations import _timestamp
     from ..quote_sessions import closing_quote_available
-    from ..models_v2.hk_factor_graph import (
-        HANG_SENG_L1,
-        HK_SECTOR_VALUATION_SPEC,
-        HK_STOCK_OVERRIDES,
-        RED_CHIP_28_TICKERS,
-        is_delisted_blocked,
-        normalize_hk_ticker,
-    )
 else:  # pragma: no cover - script-dir top-level import
     import equity_valuation_check
     import hk_annual_evidence
@@ -41,14 +33,16 @@ else:  # pragma: no cover - script-dir top-level import
     import ah_quote_evidence
     from gir_core.observations import _timestamp
     from quote_sessions import closing_quote_available
-    from models_v2.hk_factor_graph import (
-        HANG_SENG_L1,
-        HK_SECTOR_VALUATION_SPEC,
-        HK_STOCK_OVERRIDES,
-        RED_CHIP_28_TICKERS,
-        is_delisted_blocked,
-        normalize_hk_ticker,
-    )
+
+
+def _hk_factor_graph():
+    """Lazy import of `models_v2.hk_factor_graph` to avoid circular import when
+    `scripts.providers.hk_fundamentals` is imported before `scripts.models_v2`."""
+    if __package__ and "." in __package__:
+        from ..models_v2 import hk_factor_graph as hfg
+    else:  # pragma: no cover - script-dir top-level import
+        from models_v2 import hk_factor_graph as hfg
+    return hfg
 
 
 def _safe_float(raw: Any) -> float | None:
@@ -270,6 +264,140 @@ def _load_non_equity_hk_navs(state_dir: Path) -> dict[str, dict[str, Any]]:
     return out
 
 
+_HK_CLOSED_DATES: frozenset[str] = frozenset(
+    d
+    for entry in hk_cash_calendar.CIRCULARS.values()
+    for d in (entry.get("closed_dates") or ())
+)
+
+
+def _is_consecutive_hk_session(prev_day: str, next_day: str) -> bool:
+    """Return True iff `next_day` is the immediate next HKEX trading session after `prev_day`."""
+    try:
+        d1 = date.fromisoformat(prev_day)
+        d2 = date.fromisoformat(next_day)
+    except ValueError:
+        return False
+    gap = (d2 - d1).days
+    if gap < 1 or gap > 7:
+        return False
+    for offset in range(1, gap):
+        mid = d1 + timedelta(days=offset)
+        if mid.weekday() < 5 and mid.isoformat() not in _HK_CLOSED_DATES:
+            return False
+    return True
+
+
+def _align_hk_close_and_returns(
+    bars: list[Any],
+    *,
+    valuation_price: float | None = None,
+    valuation_price_day: str | None = None,
+    checked: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Compute HK close price and trailing 1d/5d/20d returns strictly aligned to one verified `bar_date`.
+
+    Prevents cross-date mixing (e.g. pairing a 12-03 official close with 12-01 K-line returns!).
+    When `valuation_price_day` is strictly after `bars[-1][0]`, trailing returns are computed ONLY
+    when verified intervening session close(s) contiguously bridge actual HKEX trading sessions
+    according to `_HK_CLOSED_DATES`; otherwise unaligned returns stay `None`.
+    """
+    pts: list[tuple[str, float]] = []
+    for b in bars or []:
+        if isinstance(b, list) and len(b) >= 5:
+            d = str(b[0] or "").strip()[:10]
+            c = _safe_float(b[4])
+            if len(d) == 10 and c is not None and c > 0:
+                pts.append((d, c))
+
+    risk_close = pts[-1][1] if pts else None
+    risk_close_day = pts[-1][0] if pts else None
+
+    def _pct(curr: float, prev: float) -> float | None:
+        return round((curr / prev - 1.0) * 100.0, 2) if (curr > 0 and prev > 0) else None
+
+    def _pack(
+        close_px: float | None,
+        bar_date: str | None,
+        aligned_pts: list[tuple[str, float]] | None = None,
+        *,
+        chg_1d_override: float | None = None,
+        ret_bar_override: str | None = None,
+    ) -> dict[str, Any]:
+        if aligned_pts is not None and close_px is not None:
+            return {
+                "close": close_px,
+                "bar_date": bar_date,
+                "risk_close": risk_close,
+                "risk_close_day": risk_close_day,
+                "return_bar_date": bar_date if len(aligned_pts) >= 2 else None,
+                "chg_1d_pct": _pct(close_px, aligned_pts[-2][1]) if len(aligned_pts) >= 2 else None,
+                "ret_5d_pct": _pct(close_px, aligned_pts[-6][1]) if len(aligned_pts) >= 6 else None,
+                "ret_20d_pct": _pct(close_px, aligned_pts[-21][1]) if len(aligned_pts) >= 21 else None,
+            }
+        return {
+            "close": close_px,
+            "bar_date": bar_date,
+            "risk_close": risk_close,
+            "risk_close_day": risk_close_day,
+            "return_bar_date": ret_bar_override,
+            "chg_1d_pct": chg_1d_override,
+            "ret_5d_pct": None,
+            "ret_20d_pct": None,
+        }
+
+    val_day = str(valuation_price_day).strip()[:10] if (valuation_price is not None and valuation_price_day) else None
+    if valuation_price is not None and val_day and len(val_day) == 10:
+        close_px = float(valuation_price)
+        bar_date = val_day
+        pts_le = [p for p in pts if p[0] <= val_day]
+
+        if pts_le and pts_le[-1][0] == val_day:
+            return _pack(close_px, bar_date, pts_le[:-1] + [(val_day, close_px)])
+
+        # Valuation date is strictly newer than the latest K-line bar (e.g. 12-03 vs 12-01).
+        # Only bridge via verified official prior-day archive close (`archive_status == "同日相符"`).
+        chk = checked or {}
+        arch_day = str(chk.get("archive_date") or "").strip()[:10]
+        arch_close = _safe_float(chk.get("archive_close"))
+        arch_ok = (
+            chk.get("archive_status") == "同日相符"
+            and len(arch_day) == 10
+            and arch_close is not None
+            and arch_close > 0
+            and arch_day < val_day
+        )
+
+        # Check contiguous verified bridge from pts_le[-1] -> (optional arch_day) -> val_day
+        if pts_le:
+            last_bar_day = pts_le[-1][0]
+            if _is_consecutive_hk_session(last_bar_day, val_day) and (not arch_ok or arch_day <= last_bar_day):
+                return _pack(close_px, bar_date, pts_le + [(val_day, close_px)])
+
+            if (
+                arch_ok
+                and last_bar_day < arch_day < val_day
+                and _is_consecutive_hk_session(last_bar_day, arch_day)
+                and _is_consecutive_hk_session(arch_day, val_day)
+            ):
+                return _pack(close_px, bar_date, pts_le + [(arch_day, arch_close), (val_day, close_px)])
+
+        # Unbridged multi-day gap: compute ONLY 1D return if verified immediate prior session close exists,
+        # never attach stale 12-01 returns to a 12-03 close!
+        if arch_ok and _is_consecutive_hk_session(arch_day, val_day):
+            return _pack(
+                close_px,
+                bar_date,
+                chg_1d_override=_pct(close_px, arch_close),
+                ret_bar_override=bar_date,
+            )
+
+        return _pack(close_px, bar_date)
+
+    # No separate official valuation override: close and returns both anchored on bars[-1] (`risk_close_day`).
+    return _pack(risk_close, risk_close_day, pts)
+
+
 def aggregate_hang_seng_sector_valuations(
     stock_records: dict[str, dict[str, Any]],
     sector_observations: dict[str, dict[str, Any]],
@@ -283,6 +411,10 @@ def aggregate_hang_seng_sector_valuations(
     Closes the `pe=None, dp=None` data gap in `sector_challenger.json`!
     Handles `00011.11 综合企业` (0 pool stocks) via its 406d Hang Seng price history + SOTP spec.
     """
+    hfg = _hk_factor_graph()
+    HANG_SENG_L1 = hfg.HANG_SENG_L1
+    HK_SECTOR_VALUATION_SPEC = hfg.HK_SECTOR_VALUATION_SPEC
+    HK_STOCK_OVERRIDES = hfg.HK_STOCK_OVERRIDES
     by_sector: dict[str, list[dict[str, Any]]] = {name: [] for name in HANG_SENG_L1.values()}
     for rec in stock_records.values():
         sec = str(rec.get("sector_zh") or "")
@@ -320,9 +452,9 @@ def aggregate_hang_seng_sector_valuations(
             dy_v = m.get("dy_gross_pct")
             if dy_v is not None and 0.0 <= dy_v <= 20.0:
                 valid_dys.append(dy_v)
-                tau_sb = float(m.get("tau_sb") or 0.80)
-                valid_net_dys.append(dy_v * tau_sb)
-            sb_weights.append(float(m.get("w_sb") or 0.45))
+                if m.get("tau_sb") is not None:
+                    valid_net_dys.append(dy_v * float(m["tau_sb"]))
+            sb_weights.append(float(m["w_sb"]) if m.get("w_sb") is not None else 0.45)
 
         if valid_eys:
             mean_ey = sum(valid_eys) / len(valid_eys)
@@ -352,7 +484,11 @@ def aggregate_hang_seng_sector_valuations(
 
         if valid_dys:
             sec_dy_gross = round(sum(valid_dys) / len(valid_dys), 2)
-            sec_dy_sb_net = round(sum(valid_net_dys) / len(valid_net_dys), 2)
+            sec_dy_sb_net = (
+                round(sum(valid_net_dys) / len(valid_net_dys), 2)
+                if valid_net_dys
+                else round(sec_dy_gross * 0.80, 2)
+            )
         elif code == "00011.11":
             sec_dy_gross = 4.60
             sec_dy_sb_net = round(4.60 * (1.00 if dividend_tax_cut_enacted else 0.80), 2)
@@ -409,6 +545,13 @@ def load_hk_fundamentals_offline(
     legacy_fundamentals: bool = False,
 ) -> dict[str, Any]:
     """Build deterministic zero-network HK fundamentals, 12-sector aggregates, HIBOR & HKMA history."""
+    hfg = _hk_factor_graph()
+    HANG_SENG_L1 = hfg.HANG_SENG_L1
+    HK_STOCK_OVERRIDES = hfg.HK_STOCK_OVERRIDES
+    RED_CHIP_28_TICKERS = hfg.RED_CHIP_28_TICKERS
+    is_delisted_blocked = hfg.is_delisted_blocked
+    normalize_hk_ticker = hfg.normalize_hk_ticker
+
     repo = repo_root.resolve()
     state_dir = repo / "equity/state"
 
@@ -503,8 +646,6 @@ def load_hk_fundamentals_offline(
         special = ov.get("special") or {}
 
         bars = (stocks_hk_kl.get(f"stk_{ticker}") or {}).get("bars") or []
-        close_px = _safe_float(bars[-1][4]) if (bars and len(bars[-1]) >= 5) else None
-        risk_close = close_px
         checked = official.get(raw_key) or {}
         price_sources = checked.get("confirmed_price_providers") or ()
         valuation_price = checked.get("current") if "hkex_daily_quotations" in price_sources else None
@@ -518,20 +659,21 @@ def load_hk_fundamentals_offline(
                 valuation_price, valuation_price_kind = timed, "dual_distribution_close"
             elif equity_valuation_check.agree(exchange, timed):
                 valuation_price, valuation_price_kind = exchange, "exchange_paired_close"
-        prev_px = _safe_float(bars[-2][4]) if (len(bars) >= 2 and len(bars[-2]) >= 5) else None
-        chg_1d = round((close_px / prev_px - 1.0) * 100.0, 2) if (close_px and prev_px and prev_px > 0) else None
-        ret_5d = (
-            round((close_px / float(bars[-6][4]) - 1.0) * 100.0, 2)
-            if (close_px and len(bars) >= 6 and float(bars[-6][4]) > 0)
-            else None
+
+        aligned_px = _align_hk_close_and_returns(
+            bars,
+            valuation_price=valuation_price,
+            valuation_price_day=checked.get("goal") if valuation_price is not None else None,
+            checked=checked,
         )
-        ret_20d = (
-            round((close_px / float(bars[-21][4]) - 1.0) * 100.0, 2)
-            if (close_px and len(bars) >= 21 and float(bars[-21][4]) > 0)
-            else None
-        )
-        if valuation_price is not None:
-            close_px = valuation_price
+        close_px = aligned_px["close"]
+        bar_date = aligned_px["bar_date"]
+        risk_close = aligned_px["risk_close"]
+        risk_close_day = aligned_px["risk_close_day"]
+        return_bar_date = aligned_px["return_bar_date"]
+        chg_1d = aligned_px["chg_1d_pct"]
+        ret_5d = aligned_px["ret_5d_pct"]
+        ret_20d = aligned_px["ret_20d_pct"]
 
         # EPS & Statutory PE extraction
         raw_eps, raw_unit, eps_hkd, ey_pct = None, None, None, None
@@ -643,17 +785,19 @@ def load_hk_fundamentals_offline(
         if pb_est is None:
             pb_est = _safe_float(ov.get("fallback_pb"))
 
-        # H4: Complete Southbound dividend tax multiplier tau_sb (incl. 1.00 for non-Mainland when tax cut enacted!)
+        # H4: Unified HK dividend tax SSOT (handles HK_0%, H_20%, RED_28%, CH_35%, and non-SB-eligible -> tau_sb=None)
+        southbound_eligible = bool(ov.get("southbound_eligible", True))
         tax_domicile = str(ov.get("tax_domicile") or ("RED_28%" if ticker in RED_CHIP_28_TICKERS else "H_20%"))
-        if tax_domicile == "RED_28%":
-            tau_sb = 0.90 if dividend_tax_cut_enacted else 0.72
-            tau_offshore = 0.90
-        elif tax_domicile == "H_20%":
-            tau_sb = 0.90 if dividend_tax_cut_enacted else 0.80
-            tau_offshore = 0.90
-        else:
-            tau_sb = 1.00 if dividend_tax_cut_enacted else 0.80
-            tau_offshore = 1.00
+        tau_sb, tau_offshore, requires_withholding_check = hfg.resolve_hk_dividend_tax(
+            tax_domicile,
+            southbound_eligible=southbound_eligible,
+            div_tax_cut=dividend_tax_cut_enacted,
+        )
+        w_sb_val = (
+            0.0
+            if not southbound_eligible
+            else (float(ov["w_sb"]) if ov.get("w_sb") is not None else 0.45)
+        )
 
         stock_records[ticker] = {
             "ticker": ticker,
@@ -661,10 +805,12 @@ def load_hk_fundamentals_offline(
             "name": name,
             "sector_zh": sector_zh,
             "close": round(close_px, 3) if close_px is not None else None,
+            "bar_date": bar_date,
+            "return_bar_date": return_bar_date,
             "valuation_price_day": checked.get("goal") if valuation_price is not None else None,
             "valuation_price_kind": valuation_price_kind,
             "risk_close": risk_close,
-            "risk_close_day": bars[-1][0] if bars else None,
+            "risk_close_day": risk_close_day,
             "chg_1d_pct": chg_1d,
             "ret_5d_pct": ret_5d,
             "ret_20d_pct": ret_20d,
@@ -680,12 +826,13 @@ def load_hk_fundamentals_offline(
             "dpu_hkd": dpu_hkd,
             "dy_gross_pct": dy_gross_pct,
             "dy_source": dy_source,
+            "southbound_eligible": southbound_eligible,
             "tax_domicile": tax_domicile,
             "tau_sb": tau_sb,
             "tau_offshore": tau_offshore,
-            "dy_sb_aftertax_pct": round(dy_gross_pct * tau_sb, 2),
-            "requires_withholding_check": tax_domicile == "RED_28%",
-            "w_sb": float(ov.get("w_sb") or 0.45),
+            "dy_sb_aftertax_pct": round(dy_gross_pct * tau_sb, 2) if tau_sb is not None else None,
+            "requires_withholding_check": requires_withholding_check,
+            "w_sb": w_sb_val,
             "ah_twin": ah_twin,
             "ah_premium_pct": ah_premium_pct,
             "is_ah_inverted": bool(ah_premium_pct is not None and ah_premium_pct < 0.0),
@@ -761,7 +908,7 @@ def load_hk_fundamentals_offline(
 # ---------------------------------------------------------------------------
 
 def _hk_tencent_symbol(ticker: str) -> str:
-    norm = normalize_hk_ticker(ticker)
+    norm = _hk_factor_graph().normalize_hk_ticker(ticker)
     return f"r_hk{norm.replace('.HK', '')}"
 
 
@@ -803,7 +950,8 @@ def fetch_hk_tencent_quotes_live(
     records: dict[str, dict[str, Any]] = {}
     receipts: list[dict[str, Any]] = []
     errors: list[str] = []
-    clean = [normalize_hk_ticker(t) for t in tickers if t and not is_delisted_blocked(t)]
+    hfg = _hk_factor_graph()
+    clean = [hfg.normalize_hk_ticker(t) for t in tickers if t and not hfg.is_delisted_blocked(t)]
     for i in range(0, len(clean), max(1, batch_size)):
         chunk = clean[i : i + batch_size]
         url = "https://qt.gtimg.cn/q=" + ",".join(_hk_tencent_symbol(t) for t in chunk)

@@ -489,6 +489,27 @@ def comparison_note_without_old_quote(value):
     ))
 
 
+_BACKFILL_STAMP_RE = re.compile(r"(?:\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2})\s+\d{1,2}:\d{2}")
+_BACKFILL_SOURCE_RE = re.compile(r"(?:同刻参考净值|IOPV|官方单位净值|同日净值|官收)", re.IGNORECASE)
+_CROSS_DAY_OR_HYPOTHETICAL_RE = re.compile(r"(?:异日|跨日|假设净值|情景估算)")
+
+
+def _verified_backfill_premium(item):
+    """Preserve a row's verified same-instant IOPV/official-NAV backfill when no fresher receipt exists."""
+    pct = item.get("on_exchange_premium_pct")
+    if isinstance(pct, bool) or not isinstance(pct, (int, float)) or not math.isfinite(pct):
+        return None
+    note = str(item.get("on_exchange_premium_note") or "").strip()
+    if (
+        not note
+        or _CROSS_DAY_OR_HYPOTHETICAL_RE.search(note)
+        or not _BACKFILL_STAMP_RE.search(note)
+        or not _BACKFILL_SOURCE_RE.search(note)
+    ):
+        return None
+    return float(pct), note
+
+
 def channels_view(catalog, etfs, manifest, day, cutoff=None):
     if not catalog:
         return catalog
@@ -539,11 +560,24 @@ def channels_view(catalog, etfs, manifest, day, cutoff=None):
                              f"同刻参考净值 {obs['iopv']:g}，折溢价 {obs['premium_pct']:+.2f}%（{obs['source']}）。")
             else:
                 notes.append(f"{code} 当期同刻折溢价待核。")
+        if values:
+            prem_note = " ".join(notes) or "仅列场外份额，场内折溢价不适用。"
+            prem_pct = values[0] if len(codes) == len(values) == 1 else None
+            paired_avail = True
+        else:
+            backfill = _verified_backfill_premium(item) if codes else None
+            if backfill is not None:
+                prem_pct, prem_note = backfill
+                paired_avail = True
+            else:
+                prem_note = " ".join(notes) or "仅列场外份额，场内折溢价不适用。"
+                prem_pct = None
+                paired_avail = False
         comparisons.append({
             **item,
-            "on_exchange_premium_note": " ".join(notes) or "仅列场外份额，场内折溢价不适用。",
-            "on_exchange_premium_pct": values[0] if len(codes) == len(values) == 1 else None,
-            "paired_iopv_available": bool(values),
+            "on_exchange_premium_note": prem_note,
+            "on_exchange_premium_pct": prem_pct,
+            "paired_iopv_available": paired_avail,
             "verification_note": comparison_note_without_old_quote(item.get("verification_note")),
             "risk_note": comparison_note_without_old_quote(item.get("risk_note"))
                          or "场内临停、申购和赎回按各自的正式公告核对。",

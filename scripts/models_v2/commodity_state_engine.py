@@ -72,7 +72,11 @@ if "." in __package__:
         require_nonhistorical_override, source_document_url,
     )
     from ..gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
-    from ..gir_core.observations import _timestamp, available_by
+    from ..gir_core.observations import (
+        _timestamp,
+        filter_shard_document_at_cutoff,
+        shard_available_for_cutoff,
+    )
 else:
     from gir_core import news_materials
     from gir_core.events import (
@@ -80,7 +84,11 @@ else:
         require_nonhistorical_override, source_document_url,
     )
     from gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
-    from gir_core.observations import _timestamp, available_by
+    from gir_core.observations import (
+        _timestamp,
+        filter_shard_document_at_cutoff,
+        shard_available_for_cutoff,
+    )
 from .commodity_factor_graph import (
     ALL_17_ETF_SPECS,
     BENCHMARK_BY_ID,
@@ -1290,9 +1298,22 @@ def build_commodity_causal_state(
 
     def visible_klines(doc):
         generated_at = doc.get("generated_at_cst")
-        if not available_by(news_cutoff, received_at=generated_at):
+        if not shard_available_for_cutoff(
+            news_cutoff,
+            edition_id=doc.get("edition_id"),
+            generated_at=generated_at,
+        ):
             return {}
-        return _truncate_kline_bundle(doc, max_date_iso, generated_at, market_state.get("calendar_overrides"))
+        bounded = filter_shard_document_at_cutoff(doc, news_cutoff)
+        stop_dt = _timestamp(news_cutoff)
+        gen_dt = _timestamp(generated_at)
+        effective_dt = (
+            min(stop_dt, gen_dt)
+            if (stop_dt is not None and gen_dt is not None)
+            else (stop_dt or gen_dt)
+        )
+        effective_iso = effective_dt.isoformat() if effective_dt is not None else news_cutoff
+        return _truncate_kline_bundle(bounded, max_date_iso, effective_iso, market_state.get("calendar_overrides"))
 
     core_klines = visible_klines(core_klines)
     etf_onshore_kl = visible_klines(etf_onshore_kl)

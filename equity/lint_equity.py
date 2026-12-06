@@ -265,7 +265,7 @@ _GOLD_DOSSIER_KEYS = frozenset({
     "a-share:601899", "a-share:600547", "a-share:600489", "a-share:600988", "a-share:000975",
     "hk-stock:02899.HK", "hk-stock:06181.HK", "hk-stock:01929.HK", "hk-stock:01818.HK",
     "hk-stock:01787.HK", "hk-stock:02099.HK",
-    "us-stock:NEM", "us-stock:B", "us-stock:AEM", "us-stock:WPM", "us-stock:FNV",
+    "us-stock:NEM", "us-stock:FCX", "us-stock:B", "us-stock:AEM", "us-stock:WPM", "us-stock:FNV",
 })
 _GOLD_BASE_ROLE_RE = re.compile(r"(?:当下底座|绿色底座|🟢)")
 _GOLD_BASE_NEGATION_RE = re.compile(
@@ -300,7 +300,7 @@ _GOLD_DEFER_GUARD_RE = re.compile(
     r"|(?:原稿曾建议|原稿曾考虑|过去曾建议|曾建议)[\s“‘「\x22]*$"
 )
 _GOLD_MINER_TICKERS_RE = re.compile(
-    r"(?:NEM|纽蒙特|山东黄金|中金黄金|赤峰黄金|山金国际|紫金黄金|紫金矿业|招金|老铺黄金|周大福|"
+    r"(?:NEM|FCX|纽蒙特|山东黄金|中金黄金|赤峰黄金|山金国际|紫金黄金|紫金矿业|招金|老铺黄金|周大福|"
     r"GLD|GLDM|IAU|IAUM|IGLN|GDX|GDXJ|518660|518880|518850|518800|517520|159934|159937|159562|02840|03081|02899|06181|01929)",
     flags=re.IGNORECASE,
 )

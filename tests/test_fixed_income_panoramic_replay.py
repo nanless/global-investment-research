@@ -1,5 +1,6 @@
 from datetime import timedelta, timezone
 import gzip
+from hashlib import sha256
 from pathlib import Path
 import json
 import shutil
@@ -10,6 +11,7 @@ from unittest.mock import patch
 
 from scripts import fixed_income_panoramic_replay as replay
 from scripts import freeze_research_inputs as freeze
+from scripts.gir_core.market_inputs import select_known_shard
 from scripts.models_v2.fixed_income_valuation import _load_kline_shards
 
 
@@ -77,24 +79,69 @@ class FixedIncomePanoramicReplayTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, replay.SHARD_MODEL_COMMIT):
                 replay.replay(archive, self.captured.isoformat())
 
-    def test_published_shard_and_both_manifests_are_in_the_model_closure(self):
-        selected = replay.replay(self.archive, self.captured.isoformat())["kline_input_evidence"]
+    def test_current_edition_shards_are_in_the_model_closure_and_tamper_checked(self):
+        replayed = replay.replay(self.archive, self.captured.isoformat())
+        selected = replayed["kline_input_evidence"]
         files = self.receipt["sources"]
-        evidence = "research/snapshots/2026-12-01-midday"
-        self.assertIn(f"{evidence}/snapshot.json", files)
-        self.assertIn("research/source-archive/2026-12-01_1130/manifest.json", files)
+        cutoff = freeze.instant(self.receipt["as_of_cst"])
         for name, doc in selected.items():
-            self.assertEqual(doc["status"], "published_archive")
-            self.assertEqual(files[f"{evidence}/assets/klines/{name}"], doc["sha256"])
+            relative = f"equity/state/klines/{name}"
+            self.assertEqual(doc["status"], "current_file", name)
+            self.assertEqual(doc["edition"], self.receipt["edition_id"], name)
+            self.assertEqual(files[relative], doc["sha256"], name)
+            self.assertLessEqual(freeze.instant(doc["known_at"]), cutoff, name)
 
         with tempfile.TemporaryDirectory() as tmp:
             archive = Path(tmp) / "archive"
             shutil.copytree(self.archive, archive)
-            relative = f"{evidence}/assets/klines/etfs_offshore.json"
+            relative = "equity/state/klines/etfs_offshore.json"
             archive_object = freeze._model_object_path(archive, files[relative])
             archive_object.write_bytes(b"changed")
             with self.assertRaises(ValueError):
                 replay.replay(archive, self.captured.isoformat())
+
+    def test_published_archive_fallback_when_active_shard_is_missing_or_from_later_edition(self):
+        evidence_dir = Path("research/snapshots/2026-12-01-midday")
+        witness_rel = Path("research/source-archive/2026-12-01_1130/manifest.json")
+        shard_rel = "equity/state/klines/etfs_offshore.json"
+        archived_shard_rel = evidence_dir / "assets/klines/etfs_offshore.json"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel in (evidence_dir / "snapshot.json", witness_rel, archived_shard_rel):
+                dest = root / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(replay.ROOT / rel, dest)
+
+            expected_sha = sha256((root / archived_shard_rel).read_bytes()).hexdigest()
+            historical_cutoff = "2026-12-02T18:33:00+08:00"
+
+            # Case 1: active shard absent -> falls back to verified published_archive with both witnesses
+            doc, proof = select_known_shard(root, shard_rel, {}, "", historical_cutoff)
+            self.assertTrue(doc.get("series"))
+            self.assertEqual(proof["status"], "published_archive")
+            self.assertEqual(proof["edition"], "2026-12-01_1130")
+            self.assertEqual(proof["sha256"], expected_sha)
+            self.assertIn(f"{evidence_dir.as_posix()}/snapshot.json", proof["paths"])
+            self.assertIn(witness_rel.as_posix(), proof["paths"])
+
+            # Case 2: active shard belongs to a later edition -> rejected, falls back to published_archive
+            later_active = {
+                "edition_id": "2026-12-03_1800",
+                "generated_at_cst": "2026-12-03T21:50:29+08:00",
+                "series": {"etf_SGOV": {"group": "离岸美股", "bars": [["2026-12-02", 100, 100, 100, 100, 10]]}},
+            }
+            doc_hist, proof_hist = select_known_shard(
+                root, shard_rel, later_active, sha256(json.dumps(later_active).encode()).hexdigest(), historical_cutoff,
+            )
+            self.assertEqual(proof_hist["status"], "published_archive")
+            self.assertEqual(proof_hist["sha256"], expected_sha)
+            self.assertEqual(doc_hist["edition_id"], "2026-12-01_1130")
+
+            # Case 3: tampered archived shard fails checksum verification and yields unavailable
+            (root / archived_shard_rel).write_bytes(b"corrupted")
+            tampered_doc, tampered_proof = select_known_shard(root, shard_rel, {}, "", historical_cutoff)
+            self.assertEqual(tampered_doc, {})
+            self.assertEqual(tampered_proof["status"], "unavailable")
 
     def test_damaged_original_rate_input_fails_at_the_receipt_boundary(self):
         raw = next(sha for path, sha in self.receipt["sources"].items() if "/non_equity_rates/raw/" in path)

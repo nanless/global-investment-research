@@ -1140,6 +1140,38 @@ HK_ETF_PROFILES: dict[str, dict[str, Any]] = {
 # Complete Per-Stock Idiosyncratic Overrides for ALL 75 HK Core Stocks (§8)
 # ---------------------------------------------------------------------------
 
+def resolve_hk_dividend_tax(
+    tax_domicile: str | None,
+    *,
+    southbound_eligible: bool = True,
+    div_tax_cut: bool = False,
+) -> tuple[float | None, float, bool]:
+    """Canonical SSOT for HK dividend withholding tax retention multipliers.
+
+    Returns `(tau_sb, tau_offshore, requires_withholding_check)` covering:
+      - `HK_0%`: HK-incorporated / 0% offshore WHT (20% SB PIT; 0% if SB tax cut enacted)
+      - `H_20%`: Mainland H-share (10% offshore CIT; 20% SB PIT, 10% if SB tax cut enacted)
+      - `RED_28%`: Mainland-tax-resident Red-Chip (10% CIT + 20% SB PIT = 28%; 10% if SB tax cut enacted)
+      - `CH_35%`: Swiss-domiciled issuer e.g. 06160.HK BeiGene (35% statutory Swiss WHT)
+    When `southbound_eligible=False` (e.g. 00823.HK Link REIT), `tau_sb` is strictly `None`.
+    """
+    dom = str(tax_domicile or "H_20%").strip()
+    if dom == "RED_28%":
+        tau_off = 0.90
+        tau_sb: float | None = (0.90 if div_tax_cut else 0.72) if southbound_eligible else None
+    elif dom == "CH_35%":
+        tau_off = 0.65
+        tau_sb = 0.65 if southbound_eligible else None
+    elif dom == "H_20%":
+        tau_off = 0.90
+        tau_sb = (0.90 if div_tax_cut else 0.80) if southbound_eligible else None
+    else:
+        tau_off = 1.00
+        tau_sb = (1.00 if div_tax_cut else 0.80) if southbound_eligible else None
+    requires_check = dom in ("RED_28%", "CH_35%")
+    return tau_sb, tau_off, requires_check
+
+
 def _mk_stock(
     method: str,
     w_sb: float,
@@ -1151,17 +1183,23 @@ def _mk_stock(
     fallback_pb: float | None = None,
     fair_pe: float | None = None,
     fair_pb: float | None = None,
+    southbound_eligible: bool = True,
     special: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    tau_sb = 0.72 if tax == "RED_28%" else 0.80
-    tau_off = 0.90 if tax in ("H_20%", "RED_28%") else 1.00
+    if not southbound_eligible:
+        w_sb = 0.0
+    tau_sb, tau_off, requires_check = resolve_hk_dividend_tax(
+        tax, southbound_eligible=southbound_eligible, div_tax_cut=False
+    )
+
     return {
         "method": method,
         "w_sb": w_sb,
+        "southbound_eligible": southbound_eligible,
         "tax_domicile": tax,
         "tau_sb_base": tau_sb,
         "tau_offshore": tau_off,
-        "requires_withholding_check": tax == "RED_28%",
+        "requires_withholding_check": requires_check,
         "ah_twin": ah_twin,
         "fallback_dy_pct": fallback_dy,
         "fallback_pb": fallback_pb,
@@ -1251,10 +1289,13 @@ HK_STOCK_OVERRIDES: dict[str, dict[str, Any]] = {
         special={"note_zh": "罗氏155亿美元ADC BD合作($4亿首付款)；12/11生科季检"},
     ),
     "06160.HK": _mk_stock(
-        "biotech_bd_rnpv", 0.25, "H_20%",
+        "biotech_bd_rnpv", 0.25, "CH_35%",
         {"HK_OVERNIGHT_FUTURES_ADR_GAP": 1.25, "HK_BIOTECH_18A_BD_LICENSING": 1.30, "US_BIOTECH_FINANCING_CYCLE": 1.20},
         ah_twin="688235", fallback_dy=0.0, fallback_pb=11.0, fair_pe=42.0,
-        special={"transitional_pe_guard": True, "note_zh": "锚定美股ONC与泽布替尼全球化EV/Sales，忽略176x扭亏过渡期PE"},
+        special={
+            "transitional_pe_guard": True,
+            "note_zh": "2025年迁册瑞士(BeOne Medicines AG)，非H股20%口径（瑞士法定35%股息预扣税，当前零派息）；锚定美股ONC与泽布替尼全球化EV/Sales，忽略176x扭亏过渡期PE",
+        },
     ),
     "09926.HK": _mk_stock(
         "biotech_loss_18a", 0.50, "CY_0%",
@@ -1298,14 +1339,21 @@ HK_STOCK_OVERRIDES: dict[str, dict[str, Any]] = {
         special={"note_zh": "香港核心地产龙头；按NAV折让(公允PB 0.55x)+HIBOR利率锚估值"},
     ),
     "00823.HK": _mk_stock(
-        "prop_nav_dpu", 0.20, "REIT_0%",
-        {"HK_LOCAL_PROPERTY_CRE_RETAIL": 1.35, "HK_HIBOR_SOFR_CARRY": 1.30, "HK_BUYBACK_CANCELLATION_WAVE": 0.75, "HK_HKEX_ADT_IPO_VELOCITY": 0.50},
+        "prop_nav_dpu", 0.0, "REIT_0%",
+        {
+            "HK_LOCAL_PROPERTY_CRE_RETAIL": 1.35,
+            "HK_HIBOR_SOFR_CARRY": 1.30,
+            "HK_BUYBACK_CANCELLATION_WAVE": 0.75,
+            "HK_HKEX_ADT_IPO_VELOCITY": 0.50,
+            "HK_SOUTHBOUND_FLOW_TAX_ARB": 0.0,
+        },
         fallback_dy=6.27, fallback_pb=0.71, fair_pe=None, fair_pb=0.75,
+        southbound_eligible=False,
         special={
             "dpu_valuation": True,
             "dpu_hkd": 2.545,
             "fair_dpu_hibor_spread_pct": 2.8,
-            "note_zh": "香港REIT严禁按普通股PE估值！按DPU 2.545港元(6.27%)减1M HIBOR利差+3,830万单位回购+REIT通催化重估",
+            "note_zh": "香港REIT严禁按普通股PE估值且暂未纳入港股通（w_sb=0.0，非南向标的）！按DPU 2.545港元(6.27%)减1M HIBOR利差+3,830万单位回购+REIT通催化重估",
         },
     ),
     # ==================== 工业 (5) ====================
@@ -1424,10 +1472,13 @@ HK_STOCK_OVERRIDES: dict[str, dict[str, Any]] = {
         special={"distorted_pe_guard": True, "rebalance_event": "hstech50_dilute", "note_zh": "资本开支折旧扭曲79x PE，须改按晶圆PB锚定+头号Part851制裁敞口"},
     ),
     "01347.HK": _mk_stock(
-        "pb_cycle", 0.70, "H_20%",
+        "pb_cycle", 0.70, "HK_0%",
         {"HK_US_PART851_ADR_SANCTION": 1.45, "US_TECH_EXPORT_CONTROLS": 1.35, "TW_TECH_SUPPLY_CHAIN": 1.20, "HK_AH_PARITY_MEAN_REVERSION": 1.15},
         ah_twin="688347", fallback_dy=0.0, fallback_pb=2.70, fair_pe=30.0, fair_pb=1.40,
-        special={"distorted_pe_guard": True, "note_zh": "318x PE已完全失真，严格改用晶圆PB周期锚+极端SOX/Part851高波护栏"},
+        special={
+            "distorted_pe_guard": True,
+            "note_zh": "香港注册公司（离岸0%股息预扣税，非H股20%口径）；318x PE已完全失真，严格改用晶圆PB周期锚+极端SOX/Part851高波护栏",
+        },
     ),
     "01810.HK": _mk_stock(
         "tech_semi_game", 0.65, "CY_0%",

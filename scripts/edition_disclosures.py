@@ -9,6 +9,7 @@ from hashlib import sha256
 from http.client import HTTPException
 import json
 from pathlib import Path
+import random
 import re
 from threading import Event, Lock
 from time import monotonic, sleep
@@ -20,11 +21,13 @@ if __package__:
     from . import cn_annual_evidence as cn, equity_annual_evidence as sec
     from .edition_inventory import edition_name, funds, check_capture_window
     from .providers import market_daily_evidence
+    from .providers.http import DEFAULT_SEC_UA as SEC_USER_AGENT, build_ssl_context, is_ssl_eof_error
     from .state_transaction import state_read_lock, state_write_lock, install_locked
 else:
     import cn_annual_evidence as cn, equity_annual_evidence as sec
     from edition_inventory import edition_name, funds, check_capture_window
     from providers import market_daily_evidence
+    from providers.http import DEFAULT_SEC_UA as SEC_USER_AGENT, build_ssl_context, is_ssl_eof_error
     from state_transaction import state_read_lock, state_write_lock, install_locked
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -247,8 +250,20 @@ def _stored_ciks(root, cutoff):
     return results
 
 
+_SEC_CIK_RE = re.compile(r"CIK(\d{1,10})\.json", re.IGNORECASE)
+
+
+def _sec_cik_key(url: str) -> str:
+    match = _SEC_CIK_RE.search(url)
+    return match.group(1).zfill(10) if match else url
+
+
 class _UsIndexes:
     """Keep SEC access stops separate from Nasdaq's independently published directory."""
+
+    SEC_MAX_RETRIES = 2
+    SEC_403_BREAKER_THRESHOLD = 5
+    SEC_BACKOFF_BASE = 0.5
 
     def __init__(self, identities):
         self.identities = identities
@@ -256,27 +271,78 @@ class _UsIndexes:
         self.sec_stopped = Event()
         self.sec_lock = Lock()
         self.sec_next = 0.0
+        self._sec_consecutive_403_ciks: set[str] = set()
+        self.sec_max_retries = self.SEC_MAX_RETRIES
+        self.sec_403_breaker_threshold = self.SEC_403_BREAKER_THRESHOLD
+        self.sec_backoff_base = self.SEC_BACKOFF_BASE
         self.vendor_stopped = Event()
         self.vendor_lock = Lock()
         self.vendor_next = 0.0
         self.vendor_deadline = None
 
-    def sec_document(self, url):
+    def _sec_wait_slot(self):
         with self.sec_lock:
             if self.sec_stopped.is_set():
-                raise ValueError("已因 SEC HTTP 403/429 停止同源请求")
-            wait = self.sec_next - monotonic()
-            if wait > 0:
-                sleep(wait)
-            if self.sec_stopped.is_set():
-                raise ValueError("已因 SEC HTTP 403/429 停止同源请求")
-            self.sec_next = monotonic() + 0.25
-        try:
-            return self.sec_fetch(url)
-        except HTTPError as exc:
-            if exc.code in (403, 429):
-                self.sec_stopped.set()
-            raise
+                raise ValueError(
+                    f"已因 SEC 连续 {self.sec_403_breaker_threshold} 个发行人 HTTP 403 熔断停止同源请求"
+                )
+            now = monotonic()
+            scheduled = max(now, self.sec_next)
+            wait = scheduled - now
+            self.sec_next = scheduled + 0.25
+        if wait > 0:
+            sleep(wait)
+        if self.sec_stopped.is_set():
+            raise ValueError(
+                f"已因 SEC 连续 {self.sec_403_breaker_threshold} 个发行人 HTTP 403 熔断停止同源请求"
+            )
+
+    def _sec_backoff(self, attempt: int, retry_after: str | None = None) -> None:
+        base = self.sec_backoff_base
+        if base <= 0:
+            return
+        delay = base * (2 ** attempt) + random.uniform(0.0, base * 0.5)
+        if retry_after:
+            try:
+                ra_val = float(retry_after)
+                if 0 < ra_val <= 5.0:
+                    delay = max(delay, ra_val)
+            except ValueError:
+                pass
+        sleep(delay)
+
+    def sec_document(self, url):
+        cik_key = _sec_cik_key(url)
+        max_attempts = 1 + max(0, int(self.sec_max_retries))
+        for attempt in range(max_attempts):
+            self._sec_wait_slot()
+            try:
+                body = self.sec_fetch(url)
+            except HTTPError as exc:
+                if exc.code in (429, 503):
+                    if attempt + 1 < max_attempts:
+                        retry_after = exc.headers.get("Retry-After") if exc.headers else None
+                        self._sec_backoff(attempt, retry_after=retry_after)
+                        continue
+                    raise
+                if exc.code == 403:
+                    if attempt + 1 < max_attempts:
+                        self._sec_backoff(attempt)
+                        continue
+                    with self.sec_lock:
+                        self._sec_consecutive_403_ciks.add(cik_key)
+                        if len(self._sec_consecutive_403_ciks) >= self.sec_403_breaker_threshold:
+                            self.sec_stopped.set()
+                    raise
+                raise
+            except Exception as exc:
+                if is_ssl_eof_error(exc) and attempt + 1 < max_attempts:
+                    self._sec_backoff(attempt)
+                    continue
+                raise
+            with self.sec_lock:
+                self._sec_consecutive_403_ciks.clear()
+            return body
 
     def _vendor(self, code, start, end):
         with self.vendor_lock:

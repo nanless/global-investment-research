@@ -216,8 +216,8 @@ def equity_risk_cell(row: dict[str, Any]) -> str:
     return '<td class="num-cell">本期待核</td>'
 
 
-def equity_status(row: dict[str, Any]) -> str:
-    if row.get("gold_locked") is True:
+def equity_status(row: dict[str, Any], *, gold_locked: bool = False) -> str:
+    if gold_locked or row.get("gold_locked") is True:
         return "黄金红灯锁·新仓0%"
     decision = (row.get("evidence_assessment") or {}).get("decision_basis") or {}
     if decision.get("new_buy_allowed") is False:
@@ -1194,7 +1194,7 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
             code,
             {
                 "mispricing_pct": round(float(mp), 2) if isinstance(mp, (int, float)) else None,
-                "status_zh": equity_status(st),
+                "status_zh": equity_status(st, gold_locked=is_gl),
                 "cone_5d_txt": cone_txt,
                 "drivers_txt": _extract_drivers_text(st.get("top_drivers")) if mp is not None else "",
                 "gold_locked": is_gl,
@@ -1220,7 +1220,7 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
                 code,
                 {
                     "mispricing_pct": round(float(mp), 2) if isinstance(mp, (int, float)) else None,
-                    "status_zh": equity_status(st),
+                    "status_zh": equity_status(st, gold_locked=is_gl),
                     "cone_5d_txt": cone_txt,
                     "drivers_txt": _extract_drivers_text(st.get("top_drivers")) if mp is not None else "",
                     "gold_locked": is_gl,

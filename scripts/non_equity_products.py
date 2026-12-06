@@ -156,17 +156,58 @@ class ExchangeTable(HTMLParser):
             self.rows.append(self.row)
 
 
+def _parse_boc_timestamp(raw_stamp):
+    text = re.sub(r"\s+", " ", str(raw_stamp or "").strip())
+    for fmt in ("%Y/%m/%d %H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y.%m.%d %H:%M:%S"):
+        try:
+            return datetime.strptime(text, fmt).replace(tzinfo=CST)
+        except ValueError:
+            continue
+    raise ValueError(f"美元现汇发布时间格式无效: {text}")
+
+
 def bank_quote(body):
     table = ExchangeTable()
     table.feed(body)
-    header = next(r for r in table.rows if "现汇买入价" in r and "现汇卖出价" in r and "发布日期" in r)
-    row = next(r for r in table.rows if r[0] == "美元")
+    header = next(
+        r for r in table.rows
+        if "现汇买入价" in r and "现汇卖出价" in r and ("发布日期" in r or "发布时间" in r)
+    )
+    row = next(r for r in table.rows if r and r[0].strip() == "美元")
     bid = finite(row[header.index("现汇买入价")]) / 100
     ask = finite(row[header.index("现汇卖出价")]) / 100
-    stamp = datetime.strptime(row[header.index("发布日期")], "%Y/%m/%d %H:%M:%S").replace(tzinfo=CST)
+    if "发布日期" in header and "发布时间" in header:
+        d_part = row[header.index("发布日期")].strip()
+        t_part = row[header.index("发布时间")].strip()
+        raw_stamp = d_part if " " in d_part else f"{d_part} {t_part}"
+    elif "发布日期" in header:
+        raw_stamp = row[header.index("发布日期")]
+    else:
+        raw_stamp = row[header.index("发布时间")]
+    stamp = _parse_boc_timestamp(raw_stamp)
     if not 0 < bid <= ask:
         raise ValueError("美元现汇买卖价无效")
     return {"bid": bid, "ask": ask, "stamp": stamp.isoformat()}
+
+
+def build_bank_fx_receipt(raw, *, received_at, name="中国银行人民币外汇牌价 · 美元现汇", url=FX_URL):
+    """Build a canonical BOC FX receipt that ALWAYS preserves raw HTML `text` alongside parsed `data`."""
+    if isinstance(raw, str):
+        body = raw
+        raw_bytes = raw.encode("utf-8")
+    else:
+        raw_bytes = bytes(raw)
+        body = raw_bytes.decode("utf-8")
+    quote = bank_quote(body)
+    stamp_str = received_at.isoformat(timespec="microseconds") if isinstance(received_at, datetime) else str(received_at)
+    return {
+        "name": name,
+        "url": url,
+        "raw_sha256": sha256(raw_bytes).hexdigest(),
+        "received_at": stamp_str,
+        "data": quote,
+        "text": body,
+    }
 
 
 def verified_bank_quote(receipt, cutoff):
@@ -182,7 +223,9 @@ def verified_bank_quote(receipt, cutoff):
         quote = bank_quote(raw)
         observed = datetime.fromisoformat(quote["stamp"])
         received = datetime.fromisoformat(receipt["received_at"])
-        if received.utcoffset() is None or not observed <= received <= cutoff or quote != receipt.get("data"):
+        if received.utcoffset() is None or not observed <= received <= cutoff:
+            return None
+        if "data" in receipt and receipt["data"] is not None and quote != receipt["data"]:
             return None
     except (KeyError, IndexError, StopIteration, TypeError, ValueError):
         return None
@@ -357,7 +400,10 @@ def capture(root):
             received_at = datetime.now(CST)
             body = raw.decode("gb18030" if key in CODES else "utf-8")
             if key == "fx":
-                value = {"data": bank_quote(body), "text": body}
+                receipt = build_bank_fx_receipt(raw, received_at=received_at, name=name, url=url)
+                if verified_bank_quote(receipt, received_at) is None:
+                    raise ValueError("银行牌价原网页与收件校验未通过")
+                return key, receipt
             else:
                 if key == "xlre_income":
                     xlre_sec_yield(body)

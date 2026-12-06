@@ -3840,7 +3840,10 @@
           "note": "上交所基金概况列证券代码 513130、扩位简称 恒生科技ETF华泰柏瑞 及基金管理人。"
         }
       ],
-      "updated_at": "2026-12-02"
+      "updated_at": "2026-12-02",
+      "underlying_fee_pct": 1.04,
+      "lookthrough_ter_pct": 1.29,
+      "fund_structure": "hk_connect_feeder_etf"
     },
     {
       "code": "513970",
@@ -6466,7 +6469,10 @@
           "as_of": "2026-12-03",
           "note": "目录取到同日分发数值但该网址为净值分发渠道，待管理人或交易所来源交叉核对。"
         }
-      ]
+      ],
+      "underlying_fee_pct": 0.09,
+      "lookthrough_ter_pct": 0.34,
+      "fund_structure": "cn_jp_cross_listed_feeder"
     },
     {
       "code": "513030",
@@ -6564,7 +6570,10 @@
           "note": "基金产品资料原文列示每年管理费 0.40%、托管费 0.10%，管托两项相加为 0.50%。"
         }
       ],
-      "updated_at": "2026-12-02"
+      "updated_at": "2026-12-02",
+      "underlying_fee_pct": 1.18,
+      "lookthrough_ter_pct": 1.68,
+      "fund_structure": "sh_sgx_cross_listed_feeder"
     },
     {
       "code": "513310",
@@ -6622,7 +6631,10 @@
           "as_of": "2026-11-27",
           "note": "11 月 27 日管理人公告提醒二级市场价格明显高于份额参考净值。"
         }
-      ]
+      ],
+      "underlying_fee_pct": 0.0,
+      "lookthrough_ter_pct": 1.03,
+      "fund_structure": "direct_cross_border_etf"
     },
     {
       "code": "520830",
@@ -6674,7 +6686,10 @@
           "as_of": "2026-11-28",
           "note": "上交所基金概况列证券代码 520830、扩位简称 沙特ETF华泰柏瑞 及基金管理人。"
         }
-      ]
+      ],
+      "underlying_fee_pct": 1.17,
+      "lookthrough_ter_pct": 1.77,
+      "fund_structure": "sh_hk_cross_listed_feeder"
     },
     {
       "code": "513520",
@@ -6738,7 +6753,10 @@
           "as_of": "2026-05-29",
           "note": "基金最新产品资料概要的运作费用表列年管理费 0.20%、托管费 0.05%。该版本列年化运作费测算 0.27%，交易费用及税负按基金文件核对。"
         }
-      ]
+      ],
+      "underlying_fee_pct": 0.14,
+      "lookthrough_ter_pct": 0.39,
+      "fund_structure": "cn_jp_cross_listed_feeder"
     },
     {
       "code": "513080",
@@ -6818,6 +6836,13 @@
           "source_url": "https://static.cninfo.com.cn/finalpage/2026-11-18/1225676690.PDF",
           "note": "第 3 页。基金产品资料原文列示每年管理费 1.20%、托管费 0.20%，管托两项相加为 1.40%。同一原文另列年化综合运作费测算 1.41%。"
         }
+      ],
+      "underlying_fee_pct": 0.55,
+      "lookthrough_ter_pct": 1.95,
+      "fund_structure": "cross_border_lof_fof",
+      "risk_flags": [
+        "szse_lof_delisting_proposal_2027",
+        "double_layer_fee"
       ]
     },
     {
@@ -7300,7 +7325,7 @@
       "liquidity": "12/02 官收 1.277 元（-0.55%），全天成交 1.02 亿元。",
       "yield_or_pe": "12月2日收盘1.277元；12月1日管理人单位净值1.1501元；同日正式折溢价待核。",
       "top_holdings": "上期所白银期货合约（属商品期货 LOF）",
-      "premium_status": "watch",
+      "premium_status": "high_risk",
       "premium_note": "已核12月2日收盘1.277元与12月1日正式净值1.1501元，两个观察日分别披露。12月3日正式折溢价待核；一级申购状态以管理人最新公告为准。",
       "tax_and_rules": "费率 1.20%，自 2026-01-28 起暂停申购（含定投），恢复安排以管理人正式公告为准。深交所 2026-08-07 征求意见稿拟将 2027-12-31 列为商品期货 LOF 退出期限，实际退出安排以正式规则和基金公告为准。",
       "thesis_deep": "白银期货净值波动和场内溢价会同时影响收益。若按正式规则退出场内交易，买入时支付的溢价可能损失。",
@@ -7322,6 +7347,11 @@
           "source_url": "https://static.cninfo.com.cn/finalpage/2026-06-12/1225364199.PDF",
           "note": "基金产品资料原文列示每年管理费 1.00%、托管费 0.20%，管托两项相加为 1.20%。同一原文另列年化综合运作费测算 1.21%。"
         }
+      ],
+      "risk_flags": [
+        "suspended_subscription",
+        "high_premium",
+        "szse_lof_delisting_proposal_2027"
       ]
     },
     {
@@ -8674,7 +8704,10 @@
           "source_url": "https://static.cninfo.com.cn/finalpage/2026-06-25/1225384671.PDF",
           "note": "第 4 页。基金产品资料原文列示每年管理费 0.50%、托管费 0.10%，管托两项相加为 0.60%。同一原文另列年化综合运作费测算 0.62%。"
         }
-      ]
+      ],
+      "underlying_fee_pct": 0.0,
+      "lookthrough_ter_pct": 0.6,
+      "fund_structure": "direct_physical_qdii_etf"
     },
     {
       "code": "159687",
@@ -8756,7 +8789,10 @@
           "as_of": "2026-04-30",
           "note": "基金合同基金费用计提章节列以全基金前一日资产净值为计提基数，实际基数差异待管理人说明。"
         }
-      ]
+      ],
+      "underlying_fee_pct": 0.8,
+      "lookthrough_ter_pct": 1.05,
+      "fund_structure": "sz_sgx_cross_listed_feeder"
     }
   ]
 }

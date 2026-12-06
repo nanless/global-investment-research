@@ -44,9 +44,11 @@ from .news_liquidity_engine import (
 if "." in __package__:
     from ..equity_stock_challenger import reviewed_valuation_assessments
     from ..gir_core.events import cutoff_time
+    from ..gir_core.gold_authorization import ASHARE_GOLD_LOCKED_STOCKS
 else:
     from equity_stock_challenger import reviewed_valuation_assessments
     from gir_core.events import cutoff_time
+    from gir_core.gold_authorization import ASHARE_GOLD_LOCKED_STOCKS
 
 # Unified calibrated shrinkage shared identically between LIVE cones and CAUSAL backtest (fixes H1!)
 LIVE_DRIFT_SHRINK: float = 0.35
@@ -1197,12 +1199,15 @@ def _evaluate_76_ashare_stocks(
         )
 
         disc_notes = [str(d.get("label_zh") or "") for d in (stock_direct.get(code) or []) if d.get("label_zh")]
+        stock_gold_locked = bool(causal_state.get("gold_locked") and code in ASHARE_GOLD_LOCKED_STOCKS)
 
         rows.append(
             {
                 "code": code,
                 "name": name,
                 "sector_zh": sector_zh,
+                "gold_locked": stock_gold_locked,
+                "new_buy_allowed": False if stock_gold_locked else None,
                 "close": round(close_px, 2) if close_px is not None else None,
                 "chg_1d_pct": chg_1d,
                 "val_method_zh": val_method_zh,

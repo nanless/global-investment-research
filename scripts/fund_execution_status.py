@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import argparse
 from datetime import date, datetime, time, timezone
+from functools import lru_cache
 from hashlib import sha256
 from html.parser import HTMLParser
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -15,10 +17,14 @@ from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
 if __package__:
+    from .gir_core.calendars import MAINLAND_CASH_CLOSURES
+    from .gir_core.observations import bound_shard_if_available
     from .gir_core.time_cst import CST
     from .quote_sessions import closing_quote_available, regular_close_for_day
     from .state_transaction import install_locked, state_write_lock
 else:
+    from gir_core.calendars import MAINLAND_CASH_CLOSURES
+    from gir_core.observations import bound_shard_if_available
     from gir_core.time_cst import CST
     from quote_sessions import closing_quote_available, regular_close_for_day
     from state_transaction import install_locked, state_write_lock
@@ -31,6 +37,15 @@ CLOCK_FORMAT = "%Y%m%dT%H%M%S.%fZ"
 MAX_BYTES = 2 * 1024 * 1024
 PRIMARY = "primary_creation_redemption"
 SECONDARY = "secondary_trading"
+SECONDARY_OPEN_CONFIRMED = "open_confirmed"
+SECONDARY_SUSPENDED = "suspended"
+SECONDARY_UNVERIFIED = "unverified_no_halt_notice"
+SECONDARY_STATUSES = frozenset({
+    SECONDARY_OPEN_CONFIRMED,
+    SECONDARY_SUSPENDED,
+    SECONDARY_UNVERIFIED,
+})
+KLINE_SHARD_FILES = ("etfs_onshore.json", "etfs_crossborder.json")
 SWITCH = {"0": (False, False), "1": (True, True), "2": (True, False), "3": (False, True)}
 PCF_LIMITS = (
     "CreationLimit", "RedemptionLimit", "NetCreationLimit", "NetRedemptionLimit",
@@ -260,15 +275,154 @@ def verify_raw(record, archive):
     return rebuilt
 
 
+@lru_cache(maxsize=8)
+def _load_kline_shard(path_str: str, mtime_ns: int):
+    del mtime_ns
+    try:
+        data = json.loads(Path(path_str).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def _open_confirmed_record(session_day: str, kline_vol: dict[str, object]) -> dict[str, object]:
+    """Build the standardized secondary-trading confirmation record from verified kline volume."""
+    return {
+        "status": SECONDARY_OPEN_CONFIRMED,
+        "secondary_status": SECONDARY_OPEN_CONFIRMED,
+        "open_verified": True,
+        "session_date": session_day,
+        "kline_volume": kline_vol["volume"],
+        "kline_source": kline_vol["shard"],
+        "verification_basis": "verified_kline_volume_no_halt_notice",
+    }
+
+
+def _verified_kline_session_volume(root: Path, code: str, session_day: str, horizon: datetime):
+    """Confirm active secondary-market trading on a completed session via positive kline volume."""
+    try:
+        day = date.fromisoformat(session_day)
+    except ValueError:
+        return None
+    if session_day in MAINLAND_CASH_CLOSURES.get(day.year, ()):
+        return None
+    if not closing_quote_available(session_day, "a-share", horizon.isoformat()):
+        return None
+    klines_dir = Path(root) / "equity" / "state" / "klines"
+    if not klines_dir.is_dir():
+        return None
+    sym_key = f"etf_{code}"
+    for shard_name in KLINE_SHARD_FILES:
+        shard_path = klines_dir / shard_name
+        if not shard_path.is_file():
+            continue
+        try:
+            mtime_ns = shard_path.stat().st_mtime_ns
+        except OSError:
+            continue
+        shard = _load_kline_shard(str(shard_path.resolve()), mtime_ns)
+        bounded = bound_shard_if_available(shard, horizon)
+        series = bounded.get("series")
+        if not isinstance(series, dict):
+            continue
+        entry = series.get(sym_key)
+        if not isinstance(entry, dict) or entry.get("has_volume") is False:
+            continue
+        for bar in reversed(entry.get("bars") or ()):
+            if not isinstance(bar, (list, tuple)) or len(bar) < 6:
+                continue
+            if str(bar[0]) != session_day:
+                continue
+            close_val, vol_val = bar[4], bar[5]
+            if (type(close_val) in (int, float) and math.isfinite(close_val) and close_val > 0
+                    and type(vol_val) in (int, float) and math.isfinite(vol_val) and vol_val > 0):
+                return {
+                    "session_date": session_day,
+                    "volume": vol_val,
+                    "close": close_val,
+                    "provider": entry.get("provider"),
+                    "shard": shard_name,
+                }
+            break
+    return None
+
+
+def classify_secondary_trading(secondary) -> str:
+    """Normalize any secondary-trading record into the 3-state enum."""
+    if not isinstance(secondary, dict):
+        return SECONDARY_UNVERIFIED
+    sec_st = str(secondary.get("secondary_status") or "").strip().lower()
+    raw_st = str(secondary.get("status") or "").strip().lower()
+    if sec_st == SECONDARY_SUSPENDED or raw_st in {"suspended", "suspension_recorded", "halted"}:
+        return SECONDARY_SUSPENDED
+    if secondary.get("open_verified") is True or sec_st == SECONDARY_OPEN_CONFIRMED or raw_st in {"open_confirmed", "open"}:
+        return SECONDARY_OPEN_CONFIRMED
+    return SECONDARY_UNVERIFIED
+
+
+def enrich_execution_evidence(root, code, execution, cutoff, *, session_day=None):
+    """Apply clean 3-state secondary-trading resolution (including kline volume check) to an execution view."""
+    base = dict(execution) if isinstance(execution, dict) else {}
+    sec = dict(base.get(SECONDARY) or {})
+    state = classify_secondary_trading(sec)
+    if state == SECONDARY_SUSPENDED:
+        sec["secondary_status"] = SECONDARY_SUSPENDED
+        sec["open_verified"] = False
+        base[SECONDARY] = sec
+        return base
+    if state == SECONDARY_OPEN_CONFIRMED:
+        sec["secondary_status"] = SECONDARY_OPEN_CONFIRMED
+        sec["open_verified"] = True
+        base[SECONDARY] = sec
+        return base
+
+    # Unverified and no recorded halt notice: check verified exchange kline volume for unintegrated venues (e.g., SZSE).
+    if (base.get("exchange") == "szse" and base.get("status") == "source_not_integrated"
+            and isinstance(code, str) and re.fullmatch(r"1\d{5}", code) and cutoff):
+        try:
+            horizon = _aware(cutoff)
+            day = date.fromisoformat(
+                session_day or base.get("session_date") or horizon.astimezone(CST).date().isoformat()
+            ).isoformat()
+            kline_vol = _verified_kline_session_volume(Path(root), code, day, horizon)
+        except (OSError, TypeError, ValueError):
+            kline_vol = None
+        if kline_vol is not None:
+            sec.update(_open_confirmed_record(day, kline_vol))
+            base[SECONDARY] = sec
+            return base
+
+    sec.setdefault("status", SECONDARY_UNVERIFIED)
+    if sec.get("status") == "unknown":
+        sec["status"] = SECONDARY_UNVERIFIED
+    sec["secondary_status"] = SECONDARY_UNVERIFIED
+    sec["open_verified"] = False
+    base[SECONDARY] = sec
+    return base
+
+
 def resolve(root, code, cutoff, *, venue="sse", session_day=None):
     """Resolve separate evidence for a specified session using actual receipt time."""
     horizon = _aware(cutoff)
     day = session_day or horizon.astimezone(CST).date().isoformat()
     day = date.fromisoformat(day).isoformat()
-    states = {PRIMARY: {"status": "unknown"}, SECONDARY: {"status": "unknown", "open_verified": False}}
+    states = {
+        PRIMARY: {"status": "unknown"},
+        SECONDARY: {
+            "status": SECONDARY_UNVERIFIED,
+            "secondary_status": SECONDARY_UNVERIFIED,
+            "open_verified": False,
+        },
+    }
+    if venue == "szse" and isinstance(code, str) and re.fullmatch(r"1\d{5}", code):
+        kline_vol = _verified_kline_session_volume(Path(root), code, day, horizon)
+        if kline_vol is not None:
+            states[SECONDARY] = _open_confirmed_record(day, kline_vol)
+        return states
     if venue != "sse" or not isinstance(code, str) or not re.fullmatch(r"5\d{5}", code):
         return states
-    folder = root / DIR / "sse" / code
+    folder = Path(root) / DIR / "sse" / code
+    resolved_kinds = set()
     for group in sorted(folder.iterdir(), reverse=True) if folder.is_dir() else ():
         if (not re.fullmatch(r"\d{8}T\d{6}\.\d{6}Z", group.name)
                 or datetime.strptime(group.name, CLOCK_FORMAT).replace(tzinfo=timezone.utc) > horizon):
@@ -277,14 +431,22 @@ def resolve(root, code, cutoff, *, venue="sse", session_day=None):
         for path in sorted(group.glob("*.json")):
             record = _load_receipt(path, code, group.name)
             kind, details = record["kind"], record["details"]
-            if details["session_date"] == day and states[kind]["status"] == "unknown":
+            if details["session_date"] == day and kind not in resolved_kinds:
                 if kind in matching and matching[kind]["details"] != details:
                     raise ValueError("同一收件时间的同类基金状态相互矛盾")
                 matching.setdefault(kind, record)
         for kind, record in matching.items():
-            states[kind] = {**record["details"], "source": record["source"]}
-        if all(value["status"] != "unknown" for value in states.values()):
+            entry = {**record["details"], "source": record["source"]}
+            if kind == SECONDARY:
+                entry["secondary_status"] = classify_secondary_trading(entry)
+            states[kind] = entry
+            resolved_kinds.add(kind)
+        if PRIMARY in resolved_kinds and SECONDARY in resolved_kinds:
             break
+    if SECONDARY not in resolved_kinds:
+        kline_vol = _verified_kline_session_volume(Path(root), code, day, horizon)
+        if kline_vol is not None:
+            states[SECONDARY] = _open_confirmed_record(day, kline_vol)
     return states
 
 

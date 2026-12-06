@@ -24,6 +24,7 @@ import math
 import os
 import re
 import sqlite3
+import ssl
 import sys
 import tempfile
 import time
@@ -39,10 +40,12 @@ from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from . import research_http
     from .gir_core.events import schedule_visible, scheduled_events, source_document_url
     from .gir_core.observations import prior_session_close
     from .state_transaction import state_read_lock
 else:
+    import research_http
     from gir_core.events import schedule_visible, scheduled_events, source_document_url
     from gir_core.observations import prior_session_close
     from state_transaction import state_read_lock
@@ -62,7 +65,7 @@ KLINES_CORE_PATH = REPO_ROOT / "equity" / "state" / "klines" / "core.json"
 MARKET_CALENDAR_PATH = REPO_ROOT / "gold" / "market_calendar.json"
 
 DEFAULT_PORTAL_URL = "https://nanless.github.io/global-investment-research/"
-USER_AGENT = "GlobalInvestmentResearch-Monitor/1.0 (https://github.com/nanless/global-investment-research)"
+USER_AGENT = "GlobalInvestmentResearch/2.0 (nanless@users.noreply.github.com)"
 
 # Gold Tier-0 red-light active buy guard (aligned across linters & monitor; uses ASCII lookarounds so CJK+ASCII never bypasses)
 _GOLD_ASSETS_PAT = (
@@ -472,15 +475,52 @@ class ScoredSignal:
     delivery_version: str = ""
 
 
+def build_ssl_context() -> ssl.SSLContext:
+    """Build a verified default SSLContext tolerating OpenSSL 3.x unexpected EOF."""
+    return research_http.build_ssl_context()
+
+
+def _build_request_headers(url: str, headers: dict[str, str] | None = None) -> dict[str, str]:
+    hdrs = {"User-Agent": USER_AGENT, "Accept": "*/*"}
+    host = (urlsplit(url).hostname or "").lower()
+    is_sec = host == "sec.gov" or host.endswith(".sec.gov")
+    if is_sec:
+        env_ua = (os.environ.get("GIR_SEC_USER_AGENT") or "").strip()
+        hdrs["User-Agent"] = env_ua if (env_ua and "@" in env_ua) else USER_AGENT
+        hdrs["From"] = "nanless@users.noreply.github.com"
+    if headers:
+        hdrs.update(headers)
+    if is_sec and "@" not in hdrs.get("User-Agent", ""):
+        hdrs["User-Agent"] = USER_AGENT
+    return hdrs
+
+
+def _urlopen_https(req: urllib.request.Request, *, timeout: float):
+    if req.full_url.startswith("https://"):
+        ctx = build_ssl_context()
+        try:
+            return urllib.request.urlopen(req, timeout=timeout, context=ctx)
+        except TypeError as exc:
+            if "context" not in str(exc):
+                raise
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
 def _http_get_bytes(
     url: str, *, headers: dict[str, str] | None = None, timeout: int = 10, max_bytes: int = 5_000_000
 ) -> bytes:
-    hdrs = {"User-Agent": USER_AGENT, "Accept": "*/*"}
-    if headers:
-        hdrs.update(headers)
+    hdrs = _build_request_headers(url, headers)
     req = urllib.request.Request(url, headers=hdrs, method="GET")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read(max_bytes)
+    try:
+        with _urlopen_https(req, timeout=timeout) as resp:
+            return resp.read(max_bytes)
+    except (urllib.error.URLError, ssl.SSLError, OSError) as exc:
+        if url.startswith("https://") and research_http.is_ssl_eof_error(exc):
+            try:
+                return research_http.curl_read(req, timeout, max_bytes=max_bytes, cause=exc)
+            except FileNotFoundError:
+                raise exc from None
+        raise
 
 
 def _strip_html(raw: str) -> str:
@@ -1879,11 +1919,19 @@ def classify_and_score(
         if not it.publication_known:
             continue
         eff_ts = _news_effective_ts(it)
-        if it.date_only and it.updated_ts is None and datetime.fromtimestamp(it.published_ts, tz=CST).date() == today_cst:
-            # Date-only same-day official notices (e.g., pbc_news/mof_news) clamp to fetch time
-            # so they are never silently dropped after 03:00 CST by the 3h max_age_sec filter.
-            eff_ts = now_ts
-        if not 0 <= now_ts - eff_ts <= max_age_sec:
+        is_same_day_date_only = (
+            it.date_only
+            and it.updated_ts is None
+            and datetime.fromtimestamp(it.published_ts, tz=CST).date() == today_cst
+        )
+        if is_same_day_date_only:
+            # Preserve true date-boundary timestamp (NEVER overwrite with now_ts, which
+            # would prevent _reaction_tick from ever seeing after > news_at). Same-day
+            # date-only official notices survive the full CST calendar day instead of
+            # expiring after 03:00 CST under the 3h max_age_sec cutoff.
+            if eff_ts > now_ts:
+                continue
+        elif not 0 <= now_ts - eff_ts <= max_age_sec:
             continue
         rule = match_policy_domain(it.title, it.body)
         if rule is None:
@@ -1894,21 +1942,41 @@ def classify_and_score(
     clusters: list[dict[str, Any]] = []
     for it, rule, sh, eff_ts in matched:
         hard_rumor = _hard_rumor(it)
+        it_is_date_only = it.date_only and it.updated_ts is None
+        it_day = datetime.fromtimestamp(eff_ts, tz=CST).date()
         placed = False
         for cl in clusters:
             if cl["rule"].domain_id != rule.domain_id or cl["hard_rumor"] != hard_rumor:
                 continue
-            if abs(eff_ts - cl["latest_ts"]) > 5400:
+            if it_is_date_only:
+                if it_day not in cl["days"]:
+                    continue
+            elif cl["exact_latest_ts"] is not None:
+                if abs(eff_ts - cl["exact_latest_ts"]) > 5400:
+                    continue
+            elif it_day not in cl["days"]:
                 continue
             if _jaccard(sh, cl["shingles"]) >= 0.40:
                 cl["items"].append((it, eff_ts))
                 cl["shingles"] |= sh
                 cl["latest_ts"] = max(cl["latest_ts"], eff_ts)
+                if not it_is_date_only:
+                    cl["exact_latest_ts"] = (
+                        eff_ts if cl["exact_latest_ts"] is None else max(cl["exact_latest_ts"], eff_ts)
+                    )
+                cl["days"].add(it_day)
                 placed = True
                 break
         if not placed:
-            clusters.append({"rule": rule, "items": [(it, eff_ts)], "shingles": set(sh), "latest_ts": eff_ts,
-                             "hard_rumor": hard_rumor})
+            clusters.append({
+                "rule": rule,
+                "items": [(it, eff_ts)],
+                "shingles": set(sh),
+                "latest_ts": eff_ts,
+                "exact_latest_ts": None if it_is_date_only else eff_ts,
+                "days": {it_day},
+                "hard_rumor": hard_rumor,
+            })
 
     signals: list[ScoredSignal] = []
     for cl in clusters:
@@ -1971,7 +2039,10 @@ def classify_and_score(
         buckets_hit: set[str] = set()
         anchor_snaps: list[dict[str, Any]] = []
         primary_eq_pct: float | None = None
-        news_at = cl_pairs[0][1]
+        exact_ts = next(
+            (ts for item, ts in cl_pairs if not item.date_only or item.updated_ts is not None),
+            None,
+        )
         for sym in rule.primary_anchors:
             tick = quotes.get(sym)
             if tick is None or _is_stale_closed_tick(
@@ -1979,7 +2050,10 @@ def classify_and_score(
                 allow_undated_reference=True,
             ):
                 continue
-            measurement = _reaction_tick(tick, (quote_history or {}).get(sym, ()), news_at, market_calendar)
+            if exact_ts is None:
+                anchor_snaps.append(_anchor_snapshot(tick, None))
+                continue
+            measurement = _reaction_tick(tick, (quote_history or {}).get(sym, ()), exact_ts, market_calendar)
             if measurement is None:
                 anchor_snaps.append(_anchor_snapshot(tick, None))
                 continue
@@ -2857,7 +2931,7 @@ def _call_tier2_llm(signal: ScoredSignal, _ssot: dict[str, Any], *, timeout: int
                 headers={"Content-Type": "application/json", "x-goog-api-key": gemini_key},
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with _urlopen_https(req, timeout=timeout) as resp:
                 data = json.loads(resp.read().decode("utf-8", errors="replace"))
             raw_txt = (((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or [{}])[0].get("text") or ""
         else:
@@ -2884,7 +2958,7 @@ def _call_tier2_llm(signal: ScoredSignal, _ssot: dict[str, Any], *, timeout: int
                 headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with _urlopen_https(req, timeout=timeout) as resp:
                 data = json.loads(resp.read().decode("utf-8", errors="replace"))
             raw_txt = (((data.get("choices") or [{}])[0].get("message") or {}).get("content")) or ""
 
