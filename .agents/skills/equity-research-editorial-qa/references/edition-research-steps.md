@@ -1,20 +1,7 @@
-# 班次研究、写作与预测登记
+# Edition Research Collection & Forecast Registration
 
-取得期号后读取 `.agents/skills/clear-technical-writing/SKILL.md` 及其中的初学者、图示两份参考。先写发生了什么、影响谁、哪种变化会推翻判断，再解释专业词。选一张图回答一个问题，标注交易日、单位、对照基准和原出处。图中变化应与正文逐项相符。
-
-运行 `python3 scripts/publish_site.py --refresh-research collect --research-edition <edition_id>`。同一条命令逐次执行，直到显示本阶段已逐项尝试。每次只取下一项，单项最多 240 秒；有进展时发心跳。可以按项目名重试。用 `python3 scripts/publish_site.py --refresh-research status --research-edition <edition_id>` 查看进度。大盘、两套行业分类、逐股收盘与年报、上市公司公告、ETF 全池、黄金、商品、利率、信用、基金和个人产品各有原始时间。分母写实际覆盖；年报复核须列报告期和遗漏，尚未发布的交易所或管理人数据须保留原日。同步取数期间开始十路人工查证，把“某部门可能出手”之类市场说法追回当事机构的具体披露。
-
-本期可计分的公开判断使用正文原句和可复算规则；规则写法见仓库 README 的“记录公开判断”。合格数值规则与定性判断分别跟踪。
-
-从本期收件选材，分清事前已知证据、盘后新补的材料、真实预测登记和历史回看。行业或单股须给本地行业基准和与大盘表现不同的理由。条件判断写清适用的交易日、终值取法与停止使用的条件。取得收盘会产生新的报价版本，同日复算不重复记入命中次数。
-
-各阶段的先后顺序、逐项命令及公开判断规则见[仓库说明](../../../../README.md#每个班次怎样更新研究)。
-
-
-从 2026 年 12 月 1 日早班开始，`collect` 首项用最近已完成的研究，抢在当地开盘前登记。相同起点和方法版本保留首份。随后 `edition` 阶段复算大盘、行业与三地资金研究，`close` 阶段复算逐股盈利模型，再按各地实际开盘窗口登记。编辑写稿时先查上次已完成的同口径检验，在本期复算后逐句核对。引用次日、五日或二十日判断须写明判断的是绝对涨跌还是跑赢哪个基准。给出样本的交易日数、旧规则和简单对照的结果。若差异仍在统计误差内，直说“这组数据还分不清未来方向”。保留当前行业、公司或市场的事实评价，交代哪些新证据会改变判断。五日区间注明起点及历史实际覆盖率。
-
-申万个别行业有估值与换手，美国公司可核同份申报中的同期每股盈利（兼容 52/53 周零售财年 16–17 周单季窗口 75–122 天，剔除半年及以上累计口径）。跨市场归因须区分政策资金护盘与产业景气外溢：韩国股市稳定基金与国民年金战略外汇对冲驱动的韩股反弹不等同于存储景气回暖，须核对韩国关税厅前 10/20 日半导体出口及台积电月度营收后再传导至 A 股电子与港股科技；韩国盘前预测锁定于北京时间 07:00（首尔 08:00 Nextrade 与交易所盘前竞价开启前），印度自 2026 年 12 月 7 日起按 15:40 IST 收盘竞价后取终盘。其余标的按实际资料填写。未确认参与者身份的成交、未经发行人核实的传言、事后修订的宏观数据不能写成当时已经知道的买卖动因。登记数、到期可评分数、缺数和本地登记时间与网页上线时间要分别对账。本地收盘前查不到终值时保留待结算状态。历史复算和开盘前登记在股市判断检验页分别列示。
-
-班次复核时，把项目自己的收益筛选标准、个人节税效果和法定准入条件分别写清（如大额存单区分现行个人 20 万元起存与央行 2026 年第 30 号公告自 2027 年 3 月 21 日起施行的 10 万元新规）。核对计息或回报例子所用的价格、税费、持有期和交收日。仓单、回购、听证和会议以有日期的原始文件逐项核对数字和单位。一张日历合并多项事件时，每项列自己的出处及核实进度。收盘前取得的日线标明观察时刻和交易状态。指数均线按历史收盘值计算，涉及投资者成本的判断须另找成交量和持仓证据。发布前对照本期原稿核实图中的正式灯号、评分、时间和单位；本期未提供数据的图标明缺数，避免读者把另一班的事件或报价读成本班事实。
-
-核对首页股市卡和个股弹窗时，逐项记下标的、指数点或基金价格、币种、报价时刻、交易状态和比较日期。行业上涨数量注明指数或基金净值及覆盖数。比较基金收盘和净值时须使用同日同币种的记录。逐股市盈率用未复权收盘和同口径、可追溯的年度每股收益复算，美股按 ASC 260 准则区分年报提交日前已追溯重述的拆股与提交日后的新拆股，A 股与港股核查报告期末后的除权送转，遇除息、拆股、亏损或分拆单列处理。每栏分别标出直接出处和待补材料。日报的账户配置从该市场的原始账户示例读取，评分、配置和情景各自说明用途。缺项保留待核，风控条件用原规则规定的观察窗口和单位核对。
+1. **Cold Start**: After `edition_id`, read `clear-technical-writing/SKILL.md` + beginner/diagram refs. State what happened, who is affected, and falsification triggers before defining terms; 1 chart = 1 question w/ date, unit, benchmark, source matching prose.
+2. **Collect**: Loop `publish_site.py --refresh-research collect --research-edition <id>` until all items tried (`≤240s`/item; `status`). Keep original dates, state actual coverage denominators, trace rumors to named disclosures in 10-lane review.
+3. **PIT vs Forecasts (`docs/CODEX_RUNBOOK.md#3-单班发刊严格顺序状态机与哈希锁硬约束`)**: Separate pre-cutoff evidence, backfills, live registrations, and backtests. Since `2026-12-01_0730`, `collect` registers pre-open from latest study (first per start/method); `edition` recomputes index/sector/flow; `close` recomputes earnings; re-runs never double-count hits.
+4. **Benchmarks**: Match same-target, same-horizon evaluations (days, `N_eff`, naive baseline, 5d coverage). Inside noise, state "这组数据还分不清未来方向" while preserving factual analysis & falsification triggers.
+5. **Cross-Market & Valuation**: US EPS uses same-filing period (52/53w retail `75–122d`, no YTD) & ASC 260 splits; A/HK check ex-rights; unadjusted PE = close ÷ traceable annual EPS (isolate losses/splits/spin-offs). Separate KR policy flows (stabilization fund/NPS hedge) from semi demand (KR 10/20d exports & TSMC rev); KR locks `07:00 CST`; India `15:40 IST` (`2026-12-07+`). Separate yield filters, tax benefit, and statutory floors (CD 200k→100k `2027-03-21` `央行公告〔2026〕第30号`). Reconcile counts/scores/missing items/publish times; mark missing chart data.

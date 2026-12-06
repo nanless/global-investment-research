@@ -672,8 +672,120 @@ def _render_nav_tier_badge(item: dict[str, Any]) -> str:
     return f'<span class="nav-tier-badge {css_cls}" data-nav-tier="{esc(tier_key)}" title="{esc(title)}">{esc(lbl)}</span>'
 
 
-def _summarize_promotion_gate(realtime_eval: dict[str, Any] | None) -> dict[str, Any]:
-    """Extract fail-closed Promotion Gate summary from realtime_eval_report."""
+_PROMOTION_GATE_CANONICAL_IDS: tuple[str, ...] = (
+    "G1_pit_canary",
+    "G2_effective_sample_and_regimes",
+    "G3_calibration_and_scoring",
+    "G4_skill_and_multiple_testing",
+    "G5_net_economic_feasibility",
+    "G6_stress_and_perturbation_stability",
+)
+_PROMOTION_GATE_SPEC_IDS: tuple[str, ...] = (
+    "g1_sample_power",
+    "g2_dm_significance",
+    "g3_fdr_control",
+    "g4_dsr_haircut",
+    "g5_net_cost_positive",
+    "g6_regime_stability",
+)
+_GOLD_PROMOTION_TRACK_NAMES: frozenset[str] = frozenset({
+    "gold",
+    "gold_xau",
+    "gold_dual_track",
+    "gold_mirror_readonly",
+    "xau",
+    "cmd_xau",
+})
+
+
+def _verify_track_promotion_verdict(
+    track_id: str,
+    val: dict[str, Any],
+    *,
+    gold_blocked: bool,
+) -> tuple[bool, bool]:
+    """Strictly verify one track's promotion verdict. Returns (verified_promoted, is_tampered)."""
+    for bkey in (
+        "promoted",
+        "directional_signal_authorized",
+        "new_buy_allowed",
+        "gold_new_buy_allowed",
+        "tactical_buy_allowed",
+    ):
+        if bkey in val and val[bkey] is not None and not isinstance(val[bkey], bool):
+            return False, True
+
+    raw_dir_mode = val.get("direction_mode")
+    if raw_dir_mode is not None and not isinstance(raw_dir_mode, str):
+        return False, True
+    dir_mode = str(raw_dir_mode or "").strip().lower()
+    tier = str(val.get("tier") or "").strip().lower()
+    promo_tier = str(val.get("promotion_tier") or "").strip().lower()
+
+    track_norm = str(track_id or "").strip().lower()
+    tc_norm = str(val.get("tier_code") or "").strip().lower()
+    is_gold_track = (
+        track_norm in _GOLD_PROMOTION_TRACK_NAMES
+        or "红灯停" in str(val.get("entry_action") or "")
+        or "红灯停" in str(val.get("tier_label") or "")
+        or tc_norm == "tier 0"
+    )
+
+    claims_promoted = (
+        val.get("promoted") is True
+        or val.get("directional_signal_authorized") is True
+        or (bool(dir_mode) and dir_mode != "vol_only")
+        or tier == "reader_promoted"
+        or promo_tier == "reader_promoted"
+    )
+    if not claims_promoted:
+        if is_gold_track and gold_blocked and (
+            val.get("new_buy_allowed") is True or val.get("tactical_buy_allowed") is True
+        ):
+            return False, True
+        return False, False
+
+    if val.get("promoted") is not True:
+        return False, True
+    if is_gold_track and gold_blocked:
+        return False, True
+
+    gates = val.get("gates")
+    if not isinstance(gates, dict) or len(gates) < 6:
+        return False, True
+    gate_keys = set(gates.keys())
+    if not (
+        set(_PROMOTION_GATE_CANONICAL_IDS) <= gate_keys
+        or set(_PROMOTION_GATE_SPEC_IDS) <= gate_keys
+    ):
+        return False, True
+
+    for gval in gates.values():
+        if gval is True:
+            continue
+        if (
+            isinstance(gval, dict)
+            and gval.get("passed") is True
+            and (gval.get("has_nan_inf") is None or gval.get("has_nan_inf") is False)
+        ):
+            continue
+        return False, True
+
+    failed_gates = val.get("failed_gates")
+    if failed_gates is not None and not (
+        isinstance(failed_gates, (list, tuple)) and len(failed_gates) == 0
+    ):
+        return False, True
+
+    return True, False
+
+
+def _summarize_promotion_gate(
+    realtime_eval: dict[str, Any] | None,
+    *,
+    gold_blocked: bool | None = None,
+) -> dict[str, Any]:
+    """Extract fail-closed, 6-gate-verified Promotion Gate summary from realtime_eval_report."""
     ga = (realtime_eval or {}).get("global_all_assets") if isinstance(realtime_eval, dict) else {}
     pmap = ga.get("promotion_gate_status") if isinstance(ga, dict) else {}
     if not isinstance(pmap, dict) or not pmap:
@@ -684,22 +796,54 @@ def _summarize_promotion_gate(realtime_eval: dict[str, Any] | None) -> dict[str,
             "total_tracks": 0,
             "shadow_tracks": 0,
             "lab_tracks": 0,
+            "tampered_tracks": [],
         }
+
+    if isinstance(gold_blocked, bool):
+        eff_gold_blocked = gold_blocked
+    else:
+        gca = ga.get("global_compliance_audit") if isinstance(ga, dict) else None
+        gdt = (
+            (realtime_eval or {}).get("gold_dual_track")
+            if isinstance(realtime_eval, dict)
+            else None
+        ) or (ga.get("gold_dual_track") if isinstance(ga, dict) else None)
+        if isinstance(gca, dict) and isinstance(gca.get("gold_locked_global"), bool):
+            eff_gold_blocked = gca["gold_locked_global"]
+        elif isinstance(gdt, dict) and isinstance(gdt.get("red_light_mutex_active"), bool):
+            eff_gold_blocked = gdt["red_light_mutex_active"]
+        else:
+            eff_gold_blocked = True
+
     total = 0
     promoted_cnt = 0
     shadow_cnt = 0
     lab_cnt = 0
-    for val in pmap.values():
-        if not isinstance(val, dict):
-            continue
+    tampered_tracks: list[str] = []
+    for track_id, val in pmap.items():
         total += 1
-        if val.get("promoted") is True:
+        if not isinstance(val, dict):
+            shadow_cnt += 1
+            tampered_tracks.append(str(track_id))
+            continue
+        verified_promoted, is_tampered = _verify_track_promotion_verdict(
+            str(track_id), val, gold_blocked=eff_gold_blocked
+        )
+        if is_tampered:
+            shadow_cnt += 1
+            tampered_tracks.append(str(track_id))
+        elif verified_promoted:
             promoted_cnt += 1
-        elif str(val.get("tier") or "") == "shadow_suppressed":
+        elif str(val.get("tier") or val.get("promotion_tier") or "").strip().lower() == "shadow_suppressed":
             shadow_cnt += 1
         else:
             lab_cnt += 1
-    any_promoted = promoted_cnt > 0 and total > 0
+
+    if tampered_tracks:
+        promoted_cnt = 0
+        any_promoted = False
+    else:
+        any_promoted = promoted_cnt > 0 and total > 0
     return {
         "promoted": any_promoted,
         "direction_mode": "promoted_directional" if any_promoted else "vol_only",
@@ -707,6 +851,7 @@ def _summarize_promotion_gate(realtime_eval: dict[str, Any] | None) -> dict[str,
         "total_tracks": total,
         "shadow_tracks": shadow_cnt,
         "lab_tracks": lab_cnt,
+        "tampered_tracks": tampered_tracks,
     }
 
 
@@ -716,7 +861,7 @@ def _render_promotion_and_gold_dual_track_strip(
     gold_blocked: bool,
 ) -> str:
     """Render concise, beginner-friendly Promotion Gate & Gold Dual-Track governance strip."""
-    pg = _summarize_promotion_gate(realtime_eval)
+    pg = _summarize_promotion_gate(realtime_eval, gold_blocked=gold_blocked)
     promoted_bool = bool(pg["promoted"])
     dir_mode = str(pg["direction_mode"])
     total_tracks = int(pg["total_tracks"])
@@ -7581,7 +7726,7 @@ def _pcal_fallback_from_radars(
                 "authority": "全球宏观与三市政策跟踪",
                 "timestamp_cst": as_of_compact,
                 "headline": alert_label or "三市政策雷达常规跟踪中（A/港/美与宏观利率同步巡检）",
-                "plain_takeaway": "当前按早/午/晚三班持续核验央行、财政、美联储与交易所官方公告，严守先看红绿灯再行动纪律。",
+                "plain_takeaway": "当前按早/晚班次与盘中监测持续核验央行、财政、美联储与交易所官方公告，严守先看红绿灯再行动纪律。",
                 "cross_market_transmission": "中美利率差、美元汇率与三市政策节奏共同决定权益与债市仓位上限。",
                 "action_guardrail": (
                     "严守各市场仓位上限与单股不超过 8% 纪律；黄金处于红灯观察期，老仓稳拿、暂不新开仓。"
@@ -8024,7 +8169,7 @@ def _render_policy_calendar_section(
     )
     foot_note = (
         f"基线 {as_of_disp}"
-        + (" · 由三市政策雷达自动汇整" if used_fallback else " · 同步早/午/晚三班滚动核验")
+        + (" · 由三市政策雷达自动汇整" if used_fallback else " · 同步早/晚班次与盘中滚动核验")
         + gold_note
     )
     empty_hidden = " hidden" if initial_shown > 0 else ""
@@ -13010,7 +13155,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
         raise ValueError("逐标的研究与股市正式期号不同")
 
     edition_tag_pwa = str(eq_state.get("edition_id") or gold_snap.get("edition_id") or "")
-    promo_summary = _summarize_promotion_gate(realtime_eval_report)
+    promo_summary = _summarize_promotion_gate(realtime_eval_report, gold_blocked=bool(gold_tier0_locked))
     manifest = {
         "name": "全球投研 · 六大市场（A/港/美 · 债/金/非美）",
         "short_name": "全球投研",

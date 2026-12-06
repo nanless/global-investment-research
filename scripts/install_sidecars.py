@@ -46,18 +46,17 @@ PERMISSION_GRANT_COUNT = 56
 SHELL_INJECTION_RE = re.compile(r"(?:;|&&|\|\||\||`|\$\()")
 FENCED_CODE_BLOCK_RE = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
 SCHEDULES = {
-    "daily-global-investment-research": "CRON_TZ=Asia/Shanghai 30 7 * * *",
-    "daily-global-investment-research-midday": "CRON_TZ=Asia/Shanghai 30 11 * * *",
-    "daily-global-investment-research-evening": "CRON_TZ=Asia/Shanghai 0 18 * * *",
+    "daily-global-investment-research": "CRON_TZ=Asia/Shanghai 30 7 * * 1-5",
+    "daily-global-investment-research-evening": "CRON_TZ=Asia/Shanghai 0 18 * * 0-5",
 }
 SLOTS = {
     "daily-global-investment-research": "0730",
-    "daily-global-investment-research-midday": "1130",
     "daily-global-investment-research-evening": "1800",
 }
 RETIRED_IDS = frozenset({
     "daily-gold-deep-research", "daily-gold-deep-research-evening",
     "daily-a-us-equity-research", "daily-a-us-equity-research-evening",
+    "daily-global-investment-research-midday",
 })
 STALE_PREFIXES = ("gir-local-replay-",)
 DEFAULT_PERMISSION_PRESET = "AGENT_PERMISSION_PRESET_DEFAULT"
@@ -102,7 +101,7 @@ def discover_templates(template_dir: Path) -> list[tuple[str, Path]]:
                 raise ValueError(f"Empty sidecar id for template: {path}")
             templates.append((sidecar_id, path))
     if {sidecar_id for sidecar_id, _ in templates} != set(SCHEDULES):
-        raise ValueError("The automation directory must contain exactly the three unified templates.")
+        raise ValueError("The automation directory must contain exactly the two unified templates.")
     return templates
 
 

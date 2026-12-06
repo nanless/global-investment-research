@@ -1,63 +1,14 @@
-# 发版前 10 项全量质量与合规门禁（Pre-Flight 10 Gates · 纯网页三班次 10+1 21 图 + 交互 K 线版）
+# Pre-Flight 10 Gates (Pure-Web)
 
-每次发布 **A 股 / 港股 / 美股** 独立全时段主刊（`main`，07:30 早 / 11:30 午 / 18:00 晚）、升级版休市守望刊（`holiday_watch`）或修订三份旗舰常青手册前，必须逐项通过以下 **10 道硬门禁**（已与最新 `lint_equity.py` Gate 0–5、Gate 3B、三大扩展数据库与 `policy_calendar.json` 校验、跨项目黄金门禁 C1–C3 及静态站点门禁 `lint_site.py` **S1–S7** 100% 同步）；自查溯源隔离记入 `state/audit_ledger.md`，双轨严检全绿后再执行 Step 5 受控 RSI 盲审、480+ K 线抓取与纯网页发布。
+Synced w/ `equity/lint_equity.py` (0–5, 3B, C1–C3) & `scripts/lint_site.py` (S1–S7). Log provenance in `state/audit_ledger.md`.
 
----
-
-## 门禁 1｜7 类一手源核验、多指数优先级秩序、跨项目黄金 SSOT 与透明披露反阻塞
-- ☐ 全部收盘/午收、成交额、央行公开市场、国债拍卖、公司财报、退市状态、**按 4 大执行角色分层的 12 大个人多元渠道实时利率/溢价/公告**、**181+ 正交标注（`asset_class × region × 6 通道`）重点 ETF 数据**与 **14–30 天前瞻 `policy_calendar.json` 财经/政策事件** 均经 10 路调研核验至 7 类官方一手信源，严禁采信未刷新缓存（中金所必核 `YYYYMMDD` 日期戳）；**严禁单指数播报，强制按 Layer 2 对称 `3×2` 六市场架构与机构优先级排序**（A 股必以**上证指数 `000001` #1 领衔** 12 指数，港股离岸折价腿恒指/恒科/国指/恒综 `HSCI`/AH 溢价 `HSAHP`，美股标普/纳综/纳100/道指/罗素/等权/费半/VIX，同步追踪 `rates_bonds_core` 中美利率与 `non_us_global_satellite` 9 只非美指数；BTC 严守央行 **`银发〔2026〕42号`** 中国大陆 0% 严禁配仓，仅作 Layer 1 只读流动性温度计）。
-- ☐ **跨项目黄金 SSOT 与三班次单向截点宽限（Gate C1）**：黄金与权益声明同一有效 `edition_id`（`0730`/`1130`/`1800`）；黄金截点早于或同分钟于权益且间隔 **≤ 6 小时**，两轨截点与日报 `chart_live.as_of_full` 各落在所标班次 **`[-5 分钟, +6 小时]`** 单向窗口内；共享宏观键完全对齐；按实际资料截点与 Cboe 日程判断，遇假日、周末或美东非 VIX 发布窗时允许双轨 `brent_live_usd` 与 `vix_live` 同口径同时留空；期铜异动 `≥ 3.5%` 时 A/港报告须评估有色传导（Gate C3）。
-- ☐ 严防退市股、停申基金与到期兑付误判：绝不列入已于 2026-01-27 退市的恒生银行 `00011`（用渣打 `02888` 替代）；**严禁推荐已暂停申购的 MRF `968118`，并须警示派息份额 `968001`（披露分配收益代扣及转让差价暂免的条件，按现金流需求解释份额区别）**。
-- ☐ **反阻塞透明披露**：截点未出官值或暂不可取数据严禁编造、亦不阻塞按时发刊，写入文末“待下期补核项”、挂入 `pending_backfills` 并同步写入纯读者中文 `data_caveats` 数组供门户展示。
-
-## 门禁 2｜算术 100% 闭环、焦点股正文↔深研库对账、A/H 物理学锁与完整 10 点拆分
-- ☐ 任何资产配置表格（含 `INDEX.md` 家庭总盘子与 10 万/1 万元双刻度钱包实算及常规/极端两档回撤压力测算）与口语概括中，各类资产占比加总**精确等于 100%**。
-- ☐ **焦点股正文↔`deep_dossiers.json` 数学对账**：当班 4–6 只焦点股按现价实算 **实际股息率 = 年化每股分红 ÷ 现价** 与同口径 PE（防止沿用过期记忆值），并与 `deep_dossiers.json` 5 项硬锚点 100% 一致。
-- ☐ **A/H 同股估值物理学一致**：同口径 PE 与股息率满足 `PE_A / PE_H ≈ 1 + AH 溢价率`、`Div_H / Div_A ≈ 1 + AH 溢价率`。
-- ☐ 均线偏离率、6 维体检拆解、压力测试与自然频率 10 点进度条（**四情景完整拆分与理由，四行之和精确 = 10，严禁只甩偷懒单边如 `7/10`**）经反算零误差，严禁伪精确小数概率。
-
-## 门禁 3｜四灯、6 维拆解、48 小时双向剧本、四色锁仓与三市危机熔断统一
-- ☐ 首屏、正文、SVG 与 `state/market_state.json` 四灯、体检分（含 **6 维拆解分项**）、股票上限、防踏空阈值及 `stock_pool_count` 100% 一致，零 `Tier 0–3` 或混用 `✅`；配齐 **1 句利率→汇率→信用→大宗→ERP 跨资产传导链**、**全量重要一手官源政策/时政财经要闻覆盖**（取消旧 1–2 条上限：同步写入 `state/policy_calendar.json`，首页 `#sec-policy-calendar` 精选 6–9 条【`home_featured: true`】，单市场页 `#sec-market-news` 按 `affected_markets` 无上限全量呈现，重磅政策走完 5 环传导链）与 **4 列未来 7–14 天全北京时间财经与政策日历表**（纯中文级别徽章如重磅/重要，零裸 `P0`/`P1`，严守黄金红灯锁）、**未来 48 小时上行/下行双向催化剧本**以及 **1–2 张 `<!-- DAILY_VISUAL {...} -->` 零碰撞矢量信息图**（杜绝纯文字墙）。
-- ☐ 全部 `🔵 🔒未来主攻` 买点解锁锚点严格低于现价/现估值；图文色标 100% 一致。
-- ☐ **三市危机总熔断三阀完全统一**：`VIX 连 2 日 > 30` / 美元兑日元三个交易日跌幅超过 3% / 10 年美债 `>5.25%`（港股叠加金管局总结余 `<400 亿港元`）。
-- ☐ 复算美元兑日元。按同一报价源和同一盘口的 T、T−3 日期、时刻、时区及价格计算 `100 ×（期末价 ÷ 期初价 − 1）`，核对带符号读数与严格门槛。缺少可比报价时，检查正文与卡片均显示“三日变动待核”。
-- ☐ 下单前 3 秒自检卡 100% 正向“全选是”，含 `☐` 方框、单股 ≤ 8%、跨三市 AI 科技 ≤ 20%、≥2 条当期特化核对项及“事前验尸”条款。
-
-## 门禁 4｜双账户权限、12 大多元渠道红线、跨轨统一税费与 3 项已证伪误导拦截（详表见 `dual_account_tax_and_rules.md`）
-- ☐ **A 股、可转债与黄金联接统一费率**：
-  - 场内首选 0.20% 宽基/现金流/红利/银行 ETF（`510300`/`563360`/`159201`/`563020`/`515180`/`516310`），严防把 `561910`（电池）误作银行、`515080`（中证红利）误作红利质量、或推荐微型 `158008`/`020035`；
-  - **可转债 ETF 跨库费率护栏**：全市场 `511380` 为 **0.20%/年**、主体 AA 及以上且评级展望非负面 `511180` 为 **0.30%/年**，`multi_asset_channels.json`、`etf_universe.json` 与正文严禁混写；
-  - `008142`/`008143` 按现行基金合同核对份额和渠道费率。适用份额持有超过一年后停止继续收取销售服务费。旧版 `008143` 免赎回期为满 30 天。[证监会销售费用管理规定](https://www.csrc.gov.cn/csrc/c101954/c7606091/content.shtml)
-- ☐ **12 大渠道与 QDII 制度硬红线零遗漏**：① 活钱逆回购周四 3 天息与节前倒数第 2 交易日窗口；② 存款/大额存单多数大行**禁止二次转让**、二手接盘单直接提前支取亏本陷阱及单法人 50 万存保；③ 境内外币存款理财核算汇兑损益与 5 万美元额度；④ 债券 2025-08-08 增值税新老划断，并**逐只核对基金年报税项，`511360` 区分企业债券利息代扣个税和同业往来利息免增值税**；⑤ 银行理财禁估值平滑与固收+真实含权；⑥ 储蓄保险用真实年化 IRR 穿透演示话术与前期退保损失；⑦ 个人养老金按法定领取 3% 计税（边际税率 >3% 即具正向税差，计入长期锁定流动性折价通常 ≥20% 税档更显合算，按缴费前后税额差实算）；⑧ 渠道 08 显式定名 **「QDII 跨境基金（场内溢价·直销与支付宝限购）、香港互认与理财通」**（10 元起普通人普惠跨境渠道，绝非高净值专属），落实 **QDII 五铁律**（溢价 >2%–3% 不追且用 `0.5 × (N/250) × r_excess` 衡量排队盈亏平衡、TA 账户跨三方合并拒单 vs 直销/代销双轨分计、美元现汇仍占同公司 SAFE 额度、互挂 ETF 必披露穿透双层年费、严禁臆测联接代码；凡限额/溢价变动必同步 `multi_asset_channels.qdii_channel_comparison`、`etf_universe.key_2026_rules` 与同系纳指兄弟 ETF）、MRF 分配收益代扣与转让差价暂免规则（**禁推停申 `968118`、警示派息份额 `968001` 改选累计份额**）与 2026-08-07 LOF 征求意见稿拟设的退出期限、相应交易所正式规则与个别基金公告；⑨ 可转债（`511380` 0.20% vs `511180` 0.30%）去刚兑违约、强赎 Z 标识及【误导拦截 1】严禁写“末日二级卖出免 20% 个人税”；⑩ REITs 产权 NOI vs 特许经营权含还本看中债 IRR 及薄量破发；⑪ 非金商品豆粕 `159985` 正展期 vs 白银/原油 LOF 溢价磨损与拟议退市风险；⑫ 私募与标品信托严守合格投资者法定门槛（分别核验私募与信托资产/收入标准）与远离非标资金池。
-- ☐ **港股三通道与离岸美股/UCITS 合规**：①【误导拦截 2】严禁笼统写“红筹股一律 28% 税”；②【误导拦截 3】非 QDII 港股通 ETF（`159545`/`159792`/`520900`/`159570`/`513750`）买前仍须查折溢价，严禁写“零溢价”；准确标明 `513530`/`513950`/`513970`/`513260`/`513010` 属 **QDII**；绝不把沙特 `520830`、A 股电力 `159611`、亚洲半导体 `03119` 或亚投债 `03141` 误作港股红利；离岸恒科用 `03067` 替代 `03033`；③ 美股/爱尔兰 UCITS 核对 W-8BEN、QII、6 万美元美国遗产税，**特别预警 `02840.HK` 底层美国信托计入美国遗产税（大额红灯解除后改选 `IGLN.L` / `03081.HK`）**，并明示**中国居民个人境外所得 20% 全球申报与 CRS 透明合规**及 5 万美元便利化购汇禁用于境外证券。
-
-## 门禁 5｜精准时区、冬夏令时、07:30/11:30/18:00 截点与工作日日历
-- ☐ 全篇北京时间为主、美东轻附括号；**美股早刊只引用北京时间当日 07:30 前已核的盘后终盘**，带具名交易场所、日期、时刻与原文，周一以计划所列最近美东交易日为核查起点；港股 07:30 按有实际交易的时段校正夜期盲窗，休市时保留原交易日、11:30 必校 11:15 官方 HIBOR 并将 12:00 后公布的南向半日流透明记入 `data_caveats`；涨跌一律写“上涨/下跌/由跌转涨”配正负号；美股必带中文名 + ≤10 字业务标签；`SCORECARD.md` 新登检验日严格落在交易工作日且**仅登可证伪投资预判（禁混入后台数据回补工单）**。
-
-## 门禁 6｜小白友好三层写作、反重复读、零后台审计腔与反引号白名单
-- ☐ 落实 **「30 秒红绿灯白话结论 → 10 万/1 万元钱包实算与三步怎么买 → 机构级 7 维硬核证据」**；`DXY`/`COT`/`CDS`/`ERP`/`IRR` 等专业词移出裸用名单，首次出现必配简短白话括注或交由站内术语白话浮窗。
-- ☐ **零后台审计腔与反重复读**：标题与导语严禁出现「旧缺口清零」「挂账核销成绩单」类运维话术，正文禁塞冗余核销成绩单表；开篇导语 ≤200 字（推荐 ≤160 字）；同一核心数字在正文提及 ≤3 次。
-- ☐ 全部读者可见文件（含 `.md`、JSON、三大扩展数据库、K 线分片 JSON、`data_caveats`、SVG、`INDEX.md`、`CHANGELOG.md`、`SCORECARD.md`）**零**版本号、`Subagent`、`红队`/`法证`、`Tier 0–3`、`Tier A/B/C`、`Meta-RSI`、脚本名（含 `fetch_kline_data.py`）、内部规范/快照/账本文件名及居高临下说教口号（`1 分钟定心丸`/`小白词典`/`直接抄`/`蠢事`/`保命铁律`）；鼓励平等温和的「3 分钟速读结论」「关键词白话速查」。
-- ☐ 反引号代码白名单 100% 达标（正文避免裸写 `ON RRP`/`IOPV`/`数字+bp`/`熊平`/`¢` 及裸期限 `2Y/3Y/5Y/10Y/20Y/30Y`）。
-
-## 门禁 7｜Gate 3B 排版密度、231 股零模板化 7 维深研与弹性龙头池闭环
-- ☐ 页面主标题（目标日报 ≤27 / 旗舰 ≤36 字）、一句话结论（≤50 字）、单段（≤130 字）、列表项（≤160 字）、粗体占比（**`5%–12%`**，底线 `≥4.5%`）、主表 ≤5 列（日报焦点股表 3 列但须体现 7 维实质依据与一手门槛）全项达标。
-- ☐ **旗舰附表二与 231 股深研闭环（Gate 3B）**：三本旗舰附表二行数 100% 等于 `report_meta_*.json`、`market_state.json` 的 `markets.<market>.stock_pool_count`（76/75/80 = 231）及 `state/deep_dossiers.json` 覆盖数；每只焦点股与池内股票均为**零模板化** 7 维机构级深研档案。
-
-## 门禁 8｜21 张矢量 SVG 图动态键覆写、`CHART_A2` 贴水正号与黄金红灯全载体锁（Gate C2）
-- ☐ 嵌入式图表动态键齐全；SVG 字号 `≥ 9.0`；**`CHART_A2` 期货贴水 `ann_disc` 须为正数（折价/贴水 > 0，升水 < 0，严禁贴水填负号）**；`H6`/`U5`/`U6` 精准动态布局、双端零碰撞零截断。
-- ☐ **跨项目黄金红灯互斥锁全载体达标（Gate C2 & Gate S6/S7）**：黄金红灯停期，Markdown、JSON、`state/market_state.json`（Gate C2 同步扫描）、**三大扩展数据库（`multi_asset_channels.json`/`etf_universe.json`【强制 `asset_class == "gold" <=> gold_locked=True`】/`deep_dossiers.json`）**、`state/policy_calendar.json`、交互 K 线技术诊断条、渲染后 SVG 与全站网页均零新买/补齐黄金指令，严禁将黄金/金矿股或 ETF（`518660`/`517520`/`02840`/`03081`/`IAUM`/`IGLN`/`NEM`/`601899`/`02899.HK`）标为绿色底座。
-
-## 门禁 9｜三市六文件 + 三大扩展数据库与政策日历同期 `edition_id` 锁、兄弟/孪生同步与审计账本闭环
-一次标准发版常规禁 `edit_file`（**仅允许用 `edit_file` 定点修正当班新建且尚未发布的日报 Markdown，或修复 `equity/state/_edition_patch.json` 校验报错**）且严禁单轮并行打包 >2 个大型 `write_file`：中小 Markdown 与轻量状态文件（1–5 项）一律用 `write_file` 全量写盘；**第 6 项三大扩展大 JSON 及可选 `state/policy_calendar.json` 写嵌套补丁 `_edition_patch.json` 走 `scripts/patch_state_dbs.py --apply`（只读查库用 `--inspect <target>`，含 `policy-calendar`），第 7 项持续增长的 `state/audit_ledger.md` 强制写 3 键 `_audit_patch.json` 走 `--prepend-equity-audit` 无损头插（严禁全量重写），月初切换 `period_slug` 写 `_rollover_patch.json` 走 `--rollover-equity-month`（防 300s 超时）**：
-1. ☐ `daily/YYYY-MM-DD_{0730,1130,1800}_{a_share,hk_stock,us_stock}.md`（或 `_r2`）
-2. ☐ `daily/INDEX.md`（刷新顶部 ≤4 列驾驶舱 + 100% 闭环总占比 + 最新行，仅纯网页/Markdown 链接，严禁离线附件链接；前刊勘误须联动更新）
-3. ☐ `daily/CHANGELOG.md`（纯读者中文观点演进，单条 ≤130 字）
-4. ☐ `daily/SCORECARD.md`（客观回填到期预判 + 工作日新登可证伪投资预判，禁混入后台数据回补工单；前刊勘误须联动更新）
-5. ☐ `state/market_state.json`（规范无日期键 + 多指数 `index_matrix` + 27 对 A/H 基准 + 黄金镜像 + `pending_backfills` + 纯读者中文 `data_caveats`）
-6. ☐ **`state/multi_asset_channels.json`、`state/etf_universe.json`、`state/deep_dossiers.json` 与 `state/policy_calendar.json`**（经 `_edition_patch.json` + `scripts/patch_state_dbs.py --apply` 原子合并并**强制同步 `edition_id`**，同步扫清修改标的关联兄弟字段与 27 对 A/H 孪生股口径，**严守诚实单股 `updated_at`（仅更新本期实审股票，绝不批量刷写未核查标的）**，按早/午/晚/周分层刷新矩阵更新 12 大渠道、181+ 正交标注重点 ETF、14–30 天前瞻政策日历与当班 4–6 只焦点股 / 周日 6–10 只轮换龙头的 7 维深度档案）
-7. ☐ `state/audit_ledger.md`（强制写 3 键 `equity/state/_audit_patch.json` 经 `scripts/patch_state_dbs.py --prepend-equity-audit` 无损头插一手源核验、红队纠偏 Diff 与数据回补记录）
-- ☐ 命中旗舰 5 条触发阈值或月初跨月滚存时，跨月一律写 `_rollover_patch.json` 走 `scripts/patch_state_dbs.py --rollover-equity-month` 原子克隆 `{market}_market_report_{slug}.md`、`{market}_market_report_latest.md`（字节一致）与 `report_meta_*.json`。
-
-## 门禁 10｜纯网页源稿严检、Step 5 盲审闭环、480+ K 线抓取与单次静态门户发布
-- ☐ 运行 `lint_equity.py --strict`（覆盖 Gate 0–5、Gate 3B、三大深研库、21 张 SVG 演练、旗舰 `.md` 同步与跨项目黄金 C1–C3，退出码 0、0 错 0 警）→ Step 5 独立盲审闭环并经 `scripts/patch_state_dbs.py --append-equity-rsi`（及 `--append-gold-rsi`）无损追加 `rsi_metrics.json` 后复跑双轨严检 → 运行 `scripts/fetch_kline_data.py --scope all` 刷新全市场 480+ 标的（含 68 只核心基准）静态 K 线分片至 `equity/state/klines/` → 推进 `publish` 执行 `publish_site.py --edition-token <token>`（构建完整纯网页门户含 `charts.html` 与 `#sec-policy-calendar` 并通过 **S1–S7** 严检后推送）→ 执行 `edition_run.py complete <token>` 验证 GitHub Pages 实际部署成功；如发布构建报错则用已授权的 `build_site.py` / `lint_site.py` / `unittest` 排障修复后再发布。本机伴随工具 `scripts/realtime_monitor.py` 与 `scripts/wechat_notify.py` 独立于定时 56 项权限之外只读运行（状态落 `.git/realtime-monitor.sqlite3` 零仓库污染）。
+1. **L1 & Gold SSOT (C1/C3)**: Verify quotes/policies/12-ch/181+ ETFs/`policy_calendar` at L1 (`l1_registry.py`); SSE #1; BTC=0% (`银发〔2026〕42号`); shared `edition_id` in `[-5m,+6h]` (`0≤eq−gold≤6h`); Cu `≥3.5%` note; gaps → plain-ZH `data_caveats`.
+2. **Math & A/H**: Allocations `=100%` (100k/10k+2 stress); focus `div/price` & PE == `deep_dossiers.json`; 27 A/H obey `PE_A/PE_H≈1+AH_prem`; 4-scenario 10-dots `=10` (no backticks).
+3. **Lights & Breakers**: Sync 4-light, 6-dim (no "其余均0"), cap, anti-FOMO, `stock_pool_count`, 1-line chain, unlimited `#sec-market-news` (6–9 `home_featured`), 7–14d CST calendar (no `P0`/`P1`), 1–2 `DAILY_VISUAL`, `🔵🔒 <price`, breakers (`VIX>30×2d`, USD/JPY 3d `>3%` or `三日变动待核`, `US10Y>5.25%`, `HKMA<400亿`), 3s checklist (`≤8%` stock, `≤20%` AI, 2 custom+pre-mortem).
+4. **Tax & 3 Myths**: Match `dual_account_tax_and_rules.md`/`tax_rules.py`. Ban: CB last-day tax-free, blanket red-chip 28%, non-QDII HK ETF "zero prem".
+5. **Time & Scorecard**: CST primary; US `0730` pre-07:30 only; HK night blind; `上涨/下跌`+sign; US ZH name+≤10-char tag; `SCORECARD.md` weekday falsifiable calls only.
+6. **Plain & Zero Leaks**: Gloss `DXY`/`COT`/`CDS`/`ERP`/`IRR`/`IOPV`; intro `≤200`; anti-echo `≤3×`; zero ops tone/internal filenames/versions/RSI/scripts/6 slogans; no bare `ON RRP`/`IOPV`/`bp`/`2Y..30Y`.
+7. **3B & 231 Dossiers**: Title ≤27/≤36, 1-line ≤50, para ≤130, bullet ≤160, bold `5–12%`(≥4.5%), table ≤5 cols; flagship App 2 == `stock_pool_count`(76/75/80=231) == `deep_dossiers.json`.
+8. **SVGs & Gold Lock (C2/S6/S7)**: Nested overrides (`chart_meta_schema.md`), `A2` discount `>0`, zero SVG collision; Gold Tier 0 bans buy-gold & green gold across MD/JSON/3 DBs (`asset_class=="gold"<=>gold_locked=True`)/K-lines/SVGs/HTML.
+9. **Atomic Sync**: `write_file` dailies/INDEX/CHANGELOG/SCORECARD/`market_state.json`; `--apply` DBs/`policy_calendar`/fundamentals (`edition_id`, twins, siblings, honest `updated_at`); `--prepend-equity-audit`; `--rollover-equity-month`.
+10. **Deploy**: `lint_{readability,equity}.py --strict` → `publish_site.py --refresh-research edition` → `fetch_kline_data.py --scope all` → `publish_site.py --refresh-research close` → `publish_site.py --refresh-research verify` → `patch_state_dbs.py --inspect review-candidate` → Blind RSI → `--append-gold-rsi` & `--append-equity-rsi` → `edition_run.py advance <token> publish` → `publish_site.py --edition-token <token>` (`--profile reader`, S1–S7) → `edition_run.py complete <token>`.

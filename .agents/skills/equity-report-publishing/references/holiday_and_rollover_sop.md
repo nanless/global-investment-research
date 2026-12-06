@@ -1,88 +1,22 @@
-# 2026–2027 中美港三市休市/半日市/冬夏令时表与跨月滚存 SOP
+# 2026–2027 3-Market Holiday / DST Table & Rollover SOP
 
-本参考文档提供精确到**北京时间（CST）**的冬/夏令时换算标准、2026 年 11 月至 2027 年 11 月经国务院与沪深/港交所/NYSE/SIFMA 核验的三市核心休市与半日市调度日历、`gold_event_id` 跨轨校验规则，以及三市标准 5 步纯网页跨月滚存操作流程。
+## 1. DST ↔ CST & D2 11 Shifts/Week Cadence
+- **DST**: EST (`+13h`) `2026-11-01..2027-03-13`; EDT (`+12h`) `2027-03-14..2027-11-07`.
+- **US in CST (EST/EDT)**: Pre `17:00/16:00` | Open `22:30/21:30` | Close `05:00/04:00`(+1d) | AH `09:00/08:00`(+1d) | Half-day `02:00/01:00` (SIFMA bond `+1h`; pre-Thanksgiving Wed normal). HK night ends `03:00` (2h/1h gap). Midnight `_r2` cutoff `05:30 CST`.
+- **D2 (11/wk)**: Mon–Fri `07:30` (`07:25–13:30`), Sun & Mon–Fri `18:00` (`17:55–00:00`); midday via `realtime_monitor.py`; `1130` manual/historical. Gold ≤ Equity (`≤6h`). Mon `07:30` US = weekly preview `main` (`us_last_cash_session`, T+1 BTC read-only). Sun `18:00` = weekly full-DB calibration (`holiday_watch`, 5d catalysts, 6–10 stock rotation, 12-ch & 181+ ETF check). HKEX pre-open filing window: `18:00–20:00 HKT` prior non-business day.
 
----
+## 2. 2026.11–2027.11 Holidays (`gold_event_id`) & Modes
+- `2026-11-26` Thanksgiving (`us_thanksgiving_2026`) US X (`1800`/`0730` watch); `11-27` Black Fri (`us_black_friday_2026`) US Half `02:00`/b `03:00`.
+- `2026-12-24` Xmas Eve (`christmas_eve_2026`) HK Half `12:00`(CAS `12:08–10`), US Half `02:00`; `12-25` (`christmas_day_2026`) HK/US X; `12-31` (`new_years_eve_2026`) HK Half `12:00`, US bond `03:00`.
+- `2027-01-01` (`global_new_year_2027`) All X (`0730` US main `12/31`, A/HK reuse; `1800` reuse).
+- `2027-02-05..14` CNY (`china_spring_festival_2027`) A X (`02/15` O), HK `05` H/`08–09` X; `03-14`/`11-07` US DST ±1h; `03-26` (`us_good_friday_2027`) HK(`+29`)/US X; `04-05` (`cn_hk_qingming_2027`) A/HK X; `05-01..05` (`cn_labor_day_2027`) A X(`06` O), HK `01` X(`03` O).
+- US Single Holidays (`M2` US watch): `2027-01-18` MLK (`us_mlk_day_2027`), `02-15` Pres (`us_presidents_day_cn_reopen_2027`), `05-31`, `06-18`, `07-05`, `09-06`.
+- **Modes & `gold_event_id` (`edition_plan.py`)**: Run `lint_equity.py --plan <id>`. M1 open (`main`), M2 partial (`holiday_watch`), M3 all closed (reuse; `weekend_news:true` fresh delta). `gold_event_id` matches `gold/market_calendar.json` dates, markets (`a_share→CN_A_SHARE`, `hk_stock→HK_EQUITY`, `us_stock→US_EQUITY`), `affected_sessions` (never mix US w/ A/HK).
 
-## 一、美股冬令时 vs 夏令时精准北京时间对照与全时段主刊节拍
-
-> **切换规则**：美东**冬令时（EST = UTC-5，北京 `+13h`）**自 11 月第一个周日至次年 3 月第二个周日；**夏令时（EDT = UTC-4，北京 `+12h`）**自 3 月第二个周日至 11 月第一个周日。  
-> **一体化三班次顺序执行与单向截点宽限**：每日 **`07:30` 早报 / `11:30` 午报 / `18:00` 晚报**（北京时间）先验证当期黄金，再由权益读取相同 `edition_id` 的快照。黄金截点须早于或同分钟于权益，差值最多 **6 小时**，两轨截点与日报 `chart_live.as_of_full` 各须落在所标班次 **`[-5 分钟, +6 小时]`** 单向窗口内（早班 `07:25–13:30` / 午班 `11:25–17:30` / 晚班 `17:55–次日 00:00` CST）。按实际资料截点与 Cboe 日程判断，遇假日、周末或美东非发布窗且无盘中观测时，双轨 `brent_live_usd` 与 `vix_live` 允许同口径同时留空。
-
-| 交易时段 / 发刊截点 | 冬令时（2026-11-01 至 2027-03-13 · EST `+13h`） | 夏令时（2027-03-14 至 2027-11-07 · EDT `+12h`） | 投研截点铁律 |
-| :--- | :--- | :--- | :--- |
-| 美股正规盘前开盘 | 北京时间 `17:00`（美东 `04:00`） | 北京时间 `16:00`（美东 `04:00`） | **18:00 美股主刊冬令时已覆盖正规盘前 1h+，夏令时已覆盖 2h+！** |
-| 美股常规交易开盘 | 北京时间 `22:30`（美东 `09:30`） | 北京时间 `21:30`（美东 `09:30`） | 均以北京时间为主轴、美东轻附括号 |
-| 美股常规官方收盘 | 北京时间次日 `05:00`（美东 `16:00`） | 北京时间次日 `04:00`（美东 `16:00`） | 07:30 美股早刊（`_0730_`）隔夜复盘主刊官收基准 |
-| 美股早刊标准截点 `07:30` | 对应美东 **`18:30 EST`**（盘后尚余 1.5h） | 对应美东 **`19:30 EDT`**（盘后尚余 0.5h） | **早刊只引用当日 07:30 前已结束且核实的场所盘口。** |
-| 美股盘后交易终盘 | 北京时间次日 `09:00`（美东 `20:00`） | 北京时间次日 `08:00`（美东 `20:00`） | 常规日终盘到 07:30 尚未结束，午/晚刊可核后补录。休市或提前收盘日以具体交易场所的官方公告为准。 |
-| 午刊标准截点 `11:30` | 对应美东前日 **`22:30 EST`**（美股已终盘 2.5h） | 对应美东前日 **`23:30 EDT`**（美股已终盘 3.5h） | **A 股 11:30 官方早盘收 + 港股 11:30–11:45 午盘前与 11:15 官方 HIBOR + 美股按 `day - 1` 判定（休市切 `holiday_watch`）** |
-| 美股半日市提前收盘 | 北京时间次日 `02:00`（美东 `13:00`） | 北京时间次日 `01:00`（美东 `13:00`） | SIFMA 美债推后 1 小时收（次日 `03:00` / `02:00 CST`，**注意：感恩节前周三美债正常收市，提前收仅在黑五！**） |
-| 港股夜期盲窗校正 | 恒指夜期 `03:00 CST` 收，距美股 `05:00` 差 **2 小时** | 恒指夜期 `03:00 CST` 收，距美股 `04:00` 差 **1 小时** | 先核实两段是否确有交易。周一或假日无夜盘时保留有证据的原交易日，有实际交易的独立参考另列 |
-| 突发 `_r2` 跨午夜切割线 | **北京时间 `05:30`** | **北京时间 `05:30`** | `05:30` 前归前日 `1800_r2`，`05:30` 起归当日 `0730` |
-
-### 每周常规节拍（三班次全时段完整主刊 + 分层刷新矩阵）
-- **周一至周五 `07:30 CST`（`_0730_`）、`11:30 CST`（`_1130_`）& `18:00 CST`（`_1800_`）**：A 股、港股、美股**开市市场全部发布结构统一的完整主刊（`main`，必含 ≥2 张标准矢量图 + 1–2 张 `DAILY_VISUAL` 零碰撞矢量信息图，实行首页 6–9 条精选 + 单市场重要新闻无上限全量收录 `#sec-market-news` 与 4 列未来 7–14 天全北京时间财经/政策日历表）**，中小 Markdown 与轻量快照用 `write_file` 全量写盘（常规禁 `edit_file`，仅允许用 `edit_file` 定点修正当班新建且尚未发布的日报 Markdown，或修复 `equity/state/_edition_patch.json` 校验报错且单轮禁打包 >2 个大型 `write_file`）；**三大扩展大 JSON 及可选 `state/policy_calendar.json` 写嵌套 `_edition_patch.json` 走 `scripts/patch_state_dbs.py --apply`（只读查库用 `--inspect <target>`，含 `policy-calendar`），`state/audit_ledger.md` 走 `--prepend-equity-audit`，`state/rsi_metrics.json` 走 `--append-equity-rsi`，月初切换 `period_slug` 走 `--rollover-equity-month`**，发布前统一执行 `scripts/fetch_kline_data.py --scope all` 刷新全市场 480+ 静态 K 线分片，强制同步 `edition_id` 并按早/午/晚分层重点增量刷新。
-  - **周一 `07:30 CST` 美股特例**：升级为**周度全维前瞻主刊（`main`，≥2 图）**，按计划的 `us_last_cash_session` 和具体交易场所公告核实最近美东交易日的常规收盘及盘后终盘，分别注明当地交易日、完整北京时间和来源。半日市沿用当日原时间，交易场所及其时段分别核对。回补最近交易日现货比特币 ETF 已发布流向（BTC 遵照央行 `银发〔2026〕42号` 中国大陆 0% 严禁配仓，仅作只读全球流动性观察），覆盖本周完整宏观/央行/财报/债市日历与周末加密/大宗映射（严禁将周末加密波动写成美股官收）。
-  - **工作日 `11:30 CST` 午报重点**：A 股锁定 `11:30` 官方早盘收盘（12 大优先指数且上证 #1、沪深半日成交、中金所午盘基差、`10:30` 停牌 QDII 复牌溢价、逆回购/10 年国债及 09:15–09:30 官方宏观）；港股锁定 `11:30–11:45` 午盘前实盘与 `11:15` 官方 HIBOR（南向半日流待 12:00 后披露记入 `data_caveats`）；美股因对应美东前一日 `22:30 EST` / `23:30 EDT` 按 `day - 1` 判定（常规日封账今早盘后终盘 + 亚盘期货；前一日美股法定假日按计划发 `holiday_watch`）。
-- **周六 `07:30 CST`**：A 股、港股发周末守望刊。美股在周五正常交易时发复盘主刊，半日市和全休均发守望刊。三市包含本市新增披露及复市展望。周六午班复核周五盘后和滞后官数，仍未可用的项目按实际可复查时点安排后续班次。
-- **周六 `11:30` / `18:00` 与周日三班**：三市按班各写周末守望刊，说明上期截点后新消息、下一交易日的基准及双向条件。周日 `18:00` 汇总未来 5 个交易日催化，继续周度校准，更新记分卡、轮换精修 6–10 只焦点股并核对 12 渠道与 181+ ETF。在规划中从 `2026-11-29_1130` 起实施。
-
----
-
-## 二、2026.11–2027.11 中美港三市核心休市、半日市与时令切换表
-
-> 国务院办公厅公布 2027 年春节 02/05–02/13 放假，02/14 是调休上班的周日。内地证券市场具体休市安排以交易所公告为准。适用港股收市竞价的证券在半日市 12:06 进入不可撤单阶段，12:08–12:10 随机收市。[国务院通知](https://www.gov.cn/zhengce/content/202611/content_7085101.htm) · [港交所假期](https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/cc_SEHK_CT_077_2026.pdf) · [港交所收市竞价](https://www.hkex.com.hk/Global/Exchange/FAQ/Securities-Market/Trading/CAS?sc_lang=en)
-
-| 公历日期（北京时间参考） | 节日 / 事件 | A 股 | 港股 / 陆港通 | 美股（含北京时间收盘点） | 三市调度模式与执行动作 |
-| :--- | :--- | :---: | :---: | :--- | :--- |
-| **2026-11-26（周四）** | 美国感恩节（`us_thanksgiving_2026`） | 正常 | 正常 | **全天休市**（前一日 11/25 周三美股美债均正常收市！`affected_sessions`: `2026-11-26_1800`, `2026-11-27_0730`, `2026-11-27_1130`） | **模式 2**：11/26 07:30 仍正常出美股 11/25 隔夜主刊；11/26 18:00、11/27 07:30 与 11/27 11:30 美股切升级版 `holiday_watch`（建议 ≥1 图），A/港正常发完整主刊 |
-| **2026-11-27（周五）** | 美国黑色星期五（`us_black_friday_2026`） | 正常 | 正常 | **半日市（11/28 02:00 常规盘收，03:00 SIFMA 债市建议早收，06:00 纳斯达克盘后终盘）** | **模式 2**：A/港股 11/27 正常发完整主刊；美股 11/27 18:00、11/28 07:30 发升级版 `holiday_watch` |
-| **2026-12-24（周四）** | 平安夜（`christmas_eve_2026`） | 正常 | **半日市（12:00 停持续交易，适用证券 12:08–12:10 随机收市；下午港股通休）** | **半日市（12/25 02:00 CST 常规盘收；SIFMA 债 03:00 建议早收）** | **模式 2**：A 股正常发完整主刊（提醒下午无港股通）；港/美按受影响班次发升级版 `holiday_watch` |
-| **2026-12-25（周五）** | 圣诞节（`christmas_day_2026`） | 正常 | **全天休市 / 陆港通休** | **全天休市** | **模式 2**：A 股正常发完整主刊（提示无外资通道）；港/美各发升级版 `holiday_watch` |
-| **2026-12-26（周六）** | 圣诞节后首日 | 周末休 | 周末休（**12/28 周一港股与港股通正常开市不顺延**） | 周末休 | 周末三市发守望刊，行情保留原交易日 |
-| **2026-12-31（周四）** | 跨年夜（`new_years_eve_2026`） | 正常 | **半日市（12:00 停持续交易，适用证券 12:08–12:10 随机收市；下午港股通休）** | 股市正常 / **SIFMA 美债 01/01 03:00 建议早收** | **模式 2**：A/美正常发完整主刊，港股发半日市 `holiday_watch`；启动 `2026_12 -> 2027_01` 跨月滚存筹备 |
-| **2027-01-01（周五）** | **元旦（`global_new_year_2027`）** | 休市 | 休市 | 当日休市，早午班承接 12/31 | `01-01_0730` 与 `01-01_1130` 美股发 12/31 正常交易日主刊，A/港沿用；`01-01_1800` 三市复用；`01-02_0730` 三市均发周末守望刊。 |
-| **2027-01-18（周一）** | 马丁·路德·金日（`us_mlk_day_2027`） | 正常 | 正常 | **全天休市**（影响 `01-18_1800`、`01-19_0730`、`01-19_1130`） | **模式 2**：A/港正常发完整主刊；美股发升级版 `holiday_watch` |
-| **2027-02-05 至 02-14** | **2027 中国春节（`china_spring_festival_2027` · 正月初一 02/06）** | **预计 02/05–02/14 休市，02/15 复市，待交易所公告复核** | **02/05 半日（12:00 停持续交易）；02/08–02/09 休市；02/10 复市** | 正常 | **模式 2**：美股正常发完整主刊；港股 02/10 复市恢复主刊；A 股发春节 `holiday_watch` 盯港股/中概映射 |
-| **2027-02-15（周一）** | 美国总统日 + A 股复市（`us_presidents_day_cn_reopen_2027`） | **节后复市** | 正常 | **全天休市**（影响 `02-15_1800`、`02-16_0730`、`02-16_1130`） | **模式 2**：A/港正常发完整主刊；美股发升级版 `holiday_watch` |
-| **2027-03-14（周日）15:00** | **美东切夏令时（EDT）** | 周末休 | 周末休 | **03/15 起开盘 21:30 / 官收 04:00 / 盘后 08:00 CST** | **时区切换日**：同步更新 `benchmark_time` 与未来排雷表全部换算（`+12h`） |
-| **2027-03-26（周五）** | **耶稣受难日（`us_good_friday_2027`）** | 正常 | **全天休市（03/29 复活节周一续休）** | **全天休市**（影响 `03-26_1800`；`03-27_0730` 周六美股发守望刊） | **模式 2**：A 股正常发完整主刊；港股 `03/26`（及 `03/29`）与美股 `03/26_1800` 按计划发升级版 `holiday_watch`；周六 `03/27_0730` 三市发周末守望刊 |
-| **2027-04-05（周一）** | 清明节（`cn_hk_qingming_2027`） | **休市** | **休市** | 正常 | **模式 2**：美股正常发完整主刊；A/港发清明 `holiday_watch` |
-| **2027-05-01 至 05-05** | 五一劳动节（`cn_labor_day_2027`） | **连休 5 天（05/06 复市）** | 05/01 休市（**05/03 周一港股正常开市**） | 正常 | **模式 2**：美/港正常发完整主刊；A 股发长假 `holiday_watch` |
-| **2027-05-31（周一）** | 阵亡将士纪念日（`us_memorial_day_2027`） | 正常 | 正常 | **全天休市**（影响 `05-31_1800`、`06-01_0730`、`06-01_1130`） | **模式 2**：A/港正常发完整主刊；美股发升级版 `holiday_watch` |
-| **2027-06-18（周五）** | 六月节（`us_juneteenth_2027`，06/19 补休） | 正常 | 正常 | **全天休市**（影响 `06-18_1800`；`06-19_0730` 发周末守望刊） | **模式 2**：A/港正常发完整主刊；美股 `06/18_1800` 发升级版 `holiday_watch` |
-| **2027-07-05（周一）** | 美国独立日（07/04 补休） | 正常 | 正常 | **全天休市** | **模式 2**：A/港正常发完整主刊；美股发升级版 `holiday_watch` |
-| **2027-09-06（周一）** | 美国劳工节 | 正常 | 正常 | **全天休市** | **模式 2**：A/港正常发完整主刊；美股发升级版 `holiday_watch` |
-| **2027-11-07（周日）14:00** | **美东切回冬令时（EST）** | 周末休 | 周末休 | **11/08 起恢复 22:30 开 / 05:00 收 / 09:00 盘后** | **时区切换日**：全部北京时间换算恢复 `+13h` |
-
-港交所对紧接营业日前的非营业日设普通公告发布窗，香港时间 18:00–20:00。停牌、部分澄清和海外监管披露可在通常窗口之外发布。早午班实查已发布材料，注明晚间窗口待补。晚班只覆盖到实际锁稿时刻，尚余时段留待后续复查。 [港交所公告发布时段](https://www.hkex.com.hk/Global/Exchange/FAQ/ESS-All-FAQs/ESS-Operation-and-Configuration/ESS-Operation-Hours-and-Timing-of-Publication?sc_lang=en)
-
-### 三市休市三模式速判与 `gold_event_id` 跨轨校验规则
-
-班次开始运行 `python3 equity/lint_equity.py --plan <edition_id>` 获取三市出刊或复用计划（可在刷新快照前运行）。以最新官方交易日历维护 `state/market_state.json` 的 `calendar_overrides`，例外结构与验收要求见[权益日报规格](../../../../equity/DAILY_REPORT_SPEC.md)：
-
-- **模式 1（三市均正常开市）**：执行全时段完整主刊标准（周一至周五 `07:30` / `11:30` / `18:00` 三市均发 `main` 主刊，必含 ≥2 张矢量图）。
-- **模式 2（局部休市或半日市）**：正常开市市场发 `main` 主刊；休市/半日市市场使用 `../resources/daily_light_or_holiday_template.md` 出版升级版 `holiday_watch` 守望刊（建议 ≥1 张矢量图；沿用 `YYYY-MM-DD_{0730,1130,1800}_{market}.md`）。
-- **模式 3（工作日三市齐休）**：按出刊计划决定是否沿用；周末另按三市守望刊规则更新。休市只沿用有来源的原交易日行情。
-- **`gold_event_id` 跨轨强校验（`edition_plan.py` 实装）**：
-  1. 当权益 `calendar_overrides` 条目填写 `gold_event_id`（如 `us_thanksgiving_2026`、`global_new_year_2027`、`us_good_friday_2027`）时，引擎自动交叉核对 `gold/market_calendar.json` 中同名 `id` 事件；
-  2. 强制要求：① 起止日期 `date_cst` / `end_date_cst` 与黄金 `date` / `end_date` 完全一致；② `markets_affected` 中所有市场均映射到黄金 `markets`（`a_share -> CN_A_SHARE`、`hk_stock -> HK_EQUITY`、`us_stock -> US_EQUITY`）；③ 单市美股声明 `affected_sessions` 时必须与黄金 `affected_editions` 完全一致；
-  3. 同一条带 `affected_sessions` 的规则严禁混写美股与 A 股/港股；单日美股休市窗口（`mode_2_watch_brief`）兼容经典 2 场集合 `{当日 1800, 次日 0730}` 与次日为工作日时的 3 场集合 `{当日 1800, 次日 0730, 次日 1130}`；不同市场实际休市日期不同时须拆条登记；如 `2027-01-01`（`global_new_year_2027`）因美股早/午刊均按前一日美东交易日（`2026-12-31`）判定，`edition_plan.py` 会自动判定 `2027-01-01_0730` 与 `2027-01-01_1130` 美股发 `main`、A/港复用，而 `2027-01-01_1800` 三市复用，`2027-01-02_0730` 三市发周末守望刊。
-
----
-
-## 三、三市标准 5 步纯网页跨月滚存 SOP（以 `2026_11` → `2026_12` 为范例）
-
-> **根目录冻结与零未授权 Shell 铁律**：工作区根目录 `<REPO_ROOT>/equity` **永久不改名**；沙箱内严禁调用 `mv`/`rm`，物理清理旧档一律登记清单交由用户确认执行；归档不得让曾公开的静态网页地址失效。
-
-1. **第 1 步｜月初零超时原子滚存三旗舰与 `report_meta_*.json`（同步黄金月度归档）**：
-   - **严禁手写 636 KB 全量旗舰触发 300s 超时！** 当 `lint_equity.py --plan` 提示跨月切换 `period_slug`（如 `2026_11` → `2026_12`）时，用 `write_file` 写紧凑 `equity/state/_rollover_patch.json` 并运行预授权 **`python3 <REPO_ROOT>/scripts/patch_state_dbs.py --rollover-equity-month`**（原子克隆 `a_share_market_report_2026_12.md`、`hk_stock_market_report_2026_12.md`、`us_stock_market_report_2026_12.md` 与各自 `_latest.md` 保持字节 100% 一致，并同步更新 `report_meta_a_share.json`、`report_meta_hk_stock.json` 与 `report_meta_us_stock.json` 中的 `"period_slug": "2026_12"`、`"version": "2026年12月刊"`、`"page_footer"` 等月刊标识，同时保留图表原观察数据及附表二完整行）。
-   - 若同日同步归档上月黄金历史双账本（`gold/daily/{CHANGELOG,AUDIT_LOG}.md`），写紧凑 `gold/daily/_archive_patch.json` 运行预授权 **`python3 <REPO_ROOT>/scripts/patch_state_dbs.py --archive-gold-ledgers`** 无损归档至 `gold/daily/archive/{CHANGELOG,AUDIT_LOG}_YYYY_MM.md`。
-   - 滚存补丁的 `as_of_full` 与 `as_of_year_float` 登记实际滚存时点。新月刊沿用原图表的观测时刻、基准日与数据，不借滚存重标历史日期。只有在实际刷新数据并完成核验时，才单独同步旗舰图表和观测时点。
-2. **第 2 步｜源稿严检、全市场 K 线抓取、静态门户构建严检与纯网页发布**：
-   - 运行全量验收 `python3 <REPO_ROOT>/equity/lint_equity.py --strict`，确认三份旗舰源稿与 `*_latest.md` 字节一致、21 张矢量 SVG 图实时演练零重叠、三大扩展数据库完整同步且 Gate 0–5 / Gate 3B / 跨项目 Gate C1–C3 全部退出码 0、0 错 0 警；
-   - 终检全绿后，先执行 `python3 <REPO_ROOT>/scripts/fetch_kline_data.py --scope all` 刷新全市场 480+ 标的静态 K 线分片至 `equity/state/klines/`，再推进本期令牌到 `publish` 阶段，通过 `python3 <REPO_ROOT>/scripts/publish_site.py --edition-token <token>` 构建静态门户、通过 S1–S7 严检并推送至 `origin/main`，再执行 `python3 <REPO_ROOT>/scripts/edition_run.py complete <token>` 验证对应 GitHub Pages 部署。无活动班次时按根仓规则使用人工入口。
-3. **第 3 步｜更新 `daily/INDEX.md` 月度归档导航**：将超 7 天的上月三市日报折叠入底部“历史月份归档区”，保持主表清爽且全部链接均为有效纯网页/Markdown 路径。
-4. **第 4 步｜更新单一事实源 `state/market_state.json`、三大扩展数据库与 `state/policy_calendar.json`**：用 `write_file` 更新 `state/market_state.json`（推进 `period_slug`、月度基准日期、刷新未来 60 天三市休市日历并校验 `gold_event_id`、无日期规范状态键、`data_caveats`、实时 `stock_pool_count`）；三大扩展大 JSON（合计 ~1.6 MB）及 14–30 天前瞻 `policy_calendar.json` 写嵌套补丁 `_edition_patch.json` 并调用预授权 `scripts/patch_state_dbs.py --apply` 原子合并，同步 `edition_id` 与月度刷新项（防 300s 超时）。
-5. **第 5 步｜留痕与归档移交清单**：写 3 键 `equity/state/_audit_patch.json` 经 `scripts/patch_state_dbs.py --prepend-equity-audit` 在 `state/audit_ledger.md` 倒序置顶登记新月刊核验记录；在 `daily/CHANGELOG.md` 仅以纯读者中文记录新月刊观点变化（零工程/RSI 词）。
+## 3. 5-Step Monthly Rollover SOP
+Freeze `equity/`; ban `mv`/`rm`; keep public URLs.
+1. `_rollover_patch.json` → `patch_state_dbs.py --rollover-equity-month` (byte-identical flagship+`_latest.md`, updates `period_slug`/`version`/`page_footer`, keeps original chart dates unless refreshed); pair gold `--archive-gold-ledgers`.
+2. `lint_equity.py --strict` → `fetch_kline_data.py --scope all` → `publish_site.py --edition-token <token>` (`--profile reader`, S1–S7) → `edition_run.py complete <token>`.
+3. Fold >7d links in `daily/INDEX.md` (web/MD only).
+4. Update `market_state.json` (`period_slug`, 60d calendar + `gold_event_id`) & patch DBs/fundamentals via `--apply`.
+5. `--prepend-equity-audit`; plain-ZH delta in `daily/CHANGELOG.md`.

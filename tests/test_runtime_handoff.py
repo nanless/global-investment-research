@@ -16,6 +16,8 @@ from tests.test_realtime_monitor import _signal
 
 class RuntimeHandoffTests(unittest.TestCase):
     def test_all_slots_render_from_shared_workflow(self):
+        self.assertEqual(set(sidecars.SLOTS.values()), {"0730", "1800"})
+        self.assertIn("daily-global-investment-research-midday", sidecars.RETIRED_IDS)
         for task, slot in sidecars.SLOTS.items():
             _, rendered = sidecars.render_template(sidecars.TEMPLATE_DIR / (task + sidecars.TEMPLATE_SUFFIX),
                                                   sidecars.REPO_ROOT, sys.executable)

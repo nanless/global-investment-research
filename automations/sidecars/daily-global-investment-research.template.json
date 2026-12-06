@@ -2,7 +2,7 @@
   "builtin": "schedule",
   "restart_policy": "always",
   "args": [
-    "CRON_TZ=Asia/Shanghai 30 7 * * *",
+    "CRON_TZ=Asia/Shanghai 30 7 * * 1-5",
     "agentapi",
     "new-conversation",
     "--model=gemini-4-neon-xhigh",
@@ -10,7 +10,7 @@
     "__UNIFIED_PROMPT__"
   ],
   "display_name": "全球大类资产深度投研（07:30 一体化早报 · 黄金×A/港/美×12大渠道）",
-  "description": "北京 07:30。核对隔夜美欧行情、黄金、港股夜期、盘前政策和跨境基金公告；周六按计划做黄金周末专题及美股复盘。 按休市计划发守望刊或沿用旧稿。完成原始出处核验、跨库与图表对账、独立盲审、K 线刷新和 GitHub Pages 部署确认。",
+  "description": "周一至周五北京 07:30。核对隔夜美欧行情、黄金、港股夜期、盘前政策和跨境基金公告（周六休刊）。按休市计划发守望刊或沿用旧稿。完成原始出处核验、跨库与图表对账、独立盲审、K 线刷新和 GitHub Pages 部署确认。",
   "agent_permissions": {
     "workspace_uris": [
       "file://__REPO_ROOT__"

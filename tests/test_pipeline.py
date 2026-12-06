@@ -2230,7 +2230,7 @@ class OperationalRegressionTest(unittest.TestCase):
         expected_grants = len(install_sidecars._dedupe_preserve_order(raw_perms))
         self.assertEqual(expected_grants, 56)
         templates = dict(install_sidecars.discover_templates(root / "automations" / "sidecars"))
-        self.assertEqual(len(templates), 3)
+        self.assertEqual(len(templates), 2)
         for _, path in templates.items():
             _, definition = install_sidecars.render_template(path, root, "/usr/bin/python3")
             grants = definition["agent_permissions"]["access_grants"]
@@ -2837,15 +2837,27 @@ class OperationalRegressionTest(unittest.TestCase):
                 finally:
                     runs.close()
 
-        # 3. install_sidecars midday template schedule & slot rendering
+        # 3. install_sidecars midday template retired (D2: 21 -> 11 shifts/week); 0730 & 1800 active
         repo = Path(__file__).resolve().parent.parent
-        templates = dict(install_sidecars.discover_templates(repo / "automations" / "sidecars"))
-        self.assertIn("daily-global-investment-research-midday", templates)
-        _, midday_def = install_sidecars.render_template(
-            templates["daily-global-investment-research-midday"], repo, sys.executable
+        sidecar_dir = repo / "automations" / "sidecars"
+        templates = dict(install_sidecars.discover_templates(sidecar_dir))
+        self.assertEqual(
+            set(templates),
+            {"daily-global-investment-research", "daily-global-investment-research-evening"},
         )
-        self.assertEqual(midday_def["args"][0], "CRON_TZ=Asia/Shanghai 30 11 * * *")
-        self.assertIn("begin --scheduled 1130", midday_def["args"][-1])
+        self.assertIn("daily-global-investment-research-midday", install_sidecars.RETIRED_IDS)
+        self.assertNotIn("daily-global-investment-research-midday", templates)
+        self.assertFalse((sidecar_dir / "daily-global-investment-research-midday.template.json").exists())
+        _, morning_def = install_sidecars.render_template(
+            templates["daily-global-investment-research"], repo, sys.executable
+        )
+        _, evening_def = install_sidecars.render_template(
+            templates["daily-global-investment-research-evening"], repo, sys.executable
+        )
+        self.assertEqual(morning_def["args"][0], "CRON_TZ=Asia/Shanghai 30 7 * * 1-5")
+        self.assertIn("begin --scheduled 0730", morning_def["args"][-1])
+        self.assertEqual(evening_def["args"][0], "CRON_TZ=Asia/Shanghai 0 18 * * 0-5")
+        self.assertIn("begin --scheduled 1800", evening_def["args"][-1])
 
         # 4. publish_site._latest_daily selects 1130 over 0730, 1800 over 1130, and ignores retired 1630
         with tempfile.TemporaryDirectory() as temporary:

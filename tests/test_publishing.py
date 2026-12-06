@@ -186,6 +186,21 @@ class PublicationEntryTests(unittest.TestCase):
                 reviews.assert_called_once_with(current, root=root)
                 self.assertEqual(lint.call_count, 2)
 
+                # Tampered Gold Red-Light Lock in snapshot must fail inside _check_manuscripts before linters run
+                (root / "gold" / "data_snapshot.json").write_text(
+                    json.dumps({"edition_id": current, "entry_action": "红灯停", "new_buy_pct": 4.0}),
+                    encoding="utf-8",
+                )
+                lint.reset_mock()
+                with self.assertRaisesRegex(RuntimeError, "Gold Red-Light Lock violation"):
+                    publish._check_manuscripts(root, {})
+                lint.assert_not_called()
+
+    def test_default_publish_profile_is_reader(self):
+        self.assertEqual(publish.DEFAULT_SITE_PROFILE, "reader")
+        self.assertEqual(publish.parse_args(["--dry-run"]).profile, "reader")
+        self.assertEqual(publish.parse_args(["--dry-run", "--profile", "lab"]).profile, "lab")
+
     def test_publishing_recovery_preserves_existing_preview(self):
         with TemporaryDirectory() as tmp:
             git_dir = Path(tmp)

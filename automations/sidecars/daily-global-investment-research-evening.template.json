@@ -2,7 +2,7 @@
   "builtin": "schedule",
   "restart_policy": "always",
   "args": [
-    "CRON_TZ=Asia/Shanghai 0 18 * * *",
+    "CRON_TZ=Asia/Shanghai 0 18 * * 0-5",
     "agentapi",
     "new-conversation",
     "--model=gemini-4-neon-xhigh",
@@ -10,7 +10,7 @@
     "__UNIFIED_PROMPT__"
   ],
   "display_name": "全球大类资产深度投研（18:00 一体化晚报 · 黄金×A/港/美×12大渠道）",
-  "description": "北京 18:00。核对 A 股和港股日终收盘、南向资金、汇率、境内基金与债券收盘数据。周日 18:00 承担唯一一轮全库周度校准。 按休市计划发守望刊或沿用旧稿。完成原始出处核验、跨库与图表对账、独立盲审、K 线刷新和 GitHub Pages 部署确认。",
+  "description": "周日至周五北京 18:00。核对 A 股和港股日终收盘、南向资金、汇率、境内基金与债券收盘数据；周日 18:00 承担唯一一轮全库周度校准（周六休刊）。按休市计划发守望刊或沿用旧稿。完成原始出处核验、跨库与图表对账、独立盲审、K 线刷新和 GitHub Pages 部署确认。",
   "agent_permissions": {
     "workspace_uris": [
       "file://__REPO_ROOT__"

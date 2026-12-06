@@ -9,7 +9,9 @@ import ctypes
 import errno
 import fcntl
 from hashlib import sha256
+import importlib.util
 import json
+import math
 import os
 import re
 import shutil
@@ -17,9 +19,10 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Callable, Iterator, TypeVar
+from typing import Any, Callable, Iterator, TypeVar
 
 if __package__:
     from . import edition_research, edition_run, pages_release
@@ -242,6 +245,927 @@ def _warn_stale_as_of(
     return warnings
 
 
+PROMOTION_GATE_CANONICAL_IDS: tuple[str, ...] = (
+    "G1_pit_canary",
+    "G2_effective_sample_and_regimes",
+    "G3_calibration_and_scoring",
+    "G4_skill_and_multiple_testing",
+    "G5_net_economic_feasibility",
+    "G6_stress_and_perturbation_stability",
+)
+PROMOTION_GATE_SPEC_IDS: tuple[str, ...] = (
+    "g1_sample_power",
+    "g2_dm_significance",
+    "g3_fdr_control",
+    "g4_dsr_haircut",
+    "g5_net_cost_positive",
+    "g6_regime_stability",
+)
+_PROMOTION_VERDICT_KEYS: frozenset[str] = frozenset({
+    "promoted",
+    "directional_signal_authorized",
+    "direction_mode",
+    "tier",
+    "promotion_tier",
+    "gates",
+    "failed_gates",
+})
+_GOLD_LOCKED_TRACK_NAMES: frozenset[str] = frozenset({
+    "gold",
+    "gold_xau",
+    "gold_dual_track",
+    "gold_mirror_readonly",
+    "gold_snapshot",
+    "xau",
+    "cmd_xau",
+})
+_AUDIT_SKIP_CHILD_KEYS: frozenset[str] = frozenset({
+    "gates",
+    "candidate_report",
+    "parameters",
+    "regime_results",
+    "metrics",
+    "evidence",
+})
+_GENERIC_GOVERNANCE_WRAPPER_KEYS: frozenset[str] = frozenset({
+    "promotion_gate_status",
+    "promotion_governance",
+    "regime_axes_summary",
+})
+_GOLD_SECURITY_BOOL_KEYS: tuple[str, ...] = (
+    "new_buy_allowed",
+    "gold_new_buy_allowed",
+    "red_light_mutex_active",
+    "diagnostic_only_under_mutex",
+    "tactical_buy_allowed",
+    "gold_new_buy_blocked_by_gold_project",
+)
+_PROMOTION_SECURITY_BOOL_KEYS: tuple[str, ...] = (
+    "promoted",
+    "directional_signal_authorized",
+)
+
+
+def _finite_float_strict(value: Any) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        num = float(value)
+        return num if math.isfinite(num) else None
+    return None
+
+
+def _require_optional_bool(
+    obj: dict[str, Any],
+    key: str,
+    *,
+    context: str,
+    error_prefix: str,
+) -> bool | None:
+    """Enforce strict Python bool (rejecting 'true'/'false'/1/0) whenever key is present and non-None."""
+    if key not in obj or obj[key] is None:
+        return None
+    val = obj[key]
+    if not isinstance(val, bool):
+        raise RuntimeError(
+            f"{error_prefix} in {context}: '{key}' must be a strict bool "
+            f"(got {type(val).__name__} {val!r})."
+        )
+    return val
+
+
+def _has_explicit_gold_red_light(gold: dict[str, Any]) -> bool:
+    entry_action = str(gold.get("entry_action") or "").strip()
+    tier_label = str(gold.get("tier_label") or "").strip()
+    tier_code = str(gold.get("tier_code") or "").strip().lower()
+    tier1_gates = gold.get("tier1_gates")
+    tier1_incomplete = (
+        isinstance(tier1_gates, list)
+        and len(tier1_gates) > 0
+        and (
+            len(tier1_gates) != 4
+            or any(not isinstance(g, dict) or g.get("passed") is not True for g in tier1_gates)
+        )
+    )
+    tier1_passed = gold.get("tier1_passed")
+    tier1_total = gold.get("tier1_total")
+    tier1_count_incomplete = (
+        isinstance(tier1_passed, int)
+        and not isinstance(tier1_passed, bool)
+        and isinstance(tier1_total, int)
+        and not isinstance(tier1_total, bool)
+        and tier1_total > 0
+        and tier1_passed < tier1_total
+    )
+    return (
+        "红灯停" in entry_action
+        or "红灯停" in tier_label
+        or tier_code == "tier 0"
+        or tier1_incomplete
+        or tier1_count_incomplete
+    )
+
+
+def _is_gold_red_light(gold: dict[str, Any]) -> bool:
+    return _has_explicit_gold_red_light(gold) or gold.get("new_buy_allowed") is False
+
+
+def _verify_gold_dual_track_under_lock(
+    gdt: dict[str, Any], *, gold_red_light: bool, source: str
+) -> None:
+    ctx = f"{source}.gold_dual_track"
+    for key in (*_GOLD_SECURITY_BOOL_KEYS, *_PROMOTION_SECURITY_BOOL_KEYS):
+        _require_optional_bool(gdt, key, context=ctx, error_prefix="Gold Red-Light Lock violation")
+    if not gold_red_light:
+        return
+    if "red_light_mutex_active" in gdt and gdt["red_light_mutex_active"] is not True:
+        raise RuntimeError(
+            f"Gold Red-Light Lock violation in {source}: "
+            f"gold_dual_track.red_light_mutex_active={gdt['red_light_mutex_active']!r} "
+            "must be strictly True while 红灯停 is active."
+        )
+    if "diagnostic_only_under_mutex" in gdt and gdt["diagnostic_only_under_mutex"] is not True:
+        raise RuntimeError(
+            f"Gold Red-Light Lock violation in {source}: "
+            f"gold_dual_track.diagnostic_only_under_mutex={gdt['diagnostic_only_under_mutex']!r} "
+            "must be strictly True while 红灯停 is active."
+        )
+    if gdt.get("tactical_buy_allowed") is True:
+        raise RuntimeError(
+            f"Gold Red-Light Lock violation in {source}: "
+            "gold_dual_track.tactical_buy_allowed cannot be True while 红灯停 is active."
+        )
+    if gdt.get("new_buy_allowed") is True:
+        raise RuntimeError(
+            f"Gold Red-Light Lock violation in {source}: "
+            "gold_dual_track.new_buy_allowed cannot be True while 红灯停 is active."
+        )
+    if gdt.get("gold_new_buy_allowed") is True:
+        raise RuntimeError(
+            f"Gold Red-Light Lock violation in {source}: "
+            "gold_dual_track.gold_new_buy_allowed cannot be True while 红灯停 is active."
+        )
+    if gdt.get("directional_signal_authorized") is True or gdt.get("promoted") is True:
+        raise RuntimeError(
+            f"Gold Red-Light Lock violation in {source}: "
+            "directional/promoted authorization cannot unlock gold new buys while 红灯停 is active."
+        )
+    if "new_buy_pct" in gdt and gdt["new_buy_pct"] is not None:
+        pct = _finite_float_strict(gdt["new_buy_pct"])
+        if pct is None or abs(pct) > 1e-12:
+            raise RuntimeError(
+                f"Gold Red-Light Lock violation in {source}: "
+                f"gold_dual_track.new_buy_pct={gdt['new_buy_pct']!r} must be 0.0 while 红灯停 is active."
+            )
+
+
+def _verify_gold_red_light_lock(
+    gold: dict[str, Any], equity: dict[str, Any], *, gold_red_light: bool
+) -> None:
+    if isinstance(gold, dict):
+        for key in (*_GOLD_SECURITY_BOOL_KEYS, *_PROMOTION_SECURITY_BOOL_KEYS):
+            _require_optional_bool(
+                gold, key, context="gold/data_snapshot.json", error_prefix="Gold Red-Light Lock violation"
+            )
+        if isinstance(gold.get("gold_dual_track"), dict):
+            _verify_gold_dual_track_under_lock(
+                gold["gold_dual_track"], gold_red_light=gold_red_light, source="gold/data_snapshot.json"
+            )
+
+    if isinstance(equity, dict):
+        for key in _GOLD_SECURITY_BOOL_KEYS:
+            _require_optional_bool(
+                equity, key, context="equity/state/market_state.json", error_prefix="Gold Red-Light Lock violation"
+            )
+        if isinstance(equity.get("gold_dual_track"), dict):
+            _verify_gold_dual_track_under_lock(
+                equity["gold_dual_track"], gold_red_light=gold_red_light, source="equity/state/market_state.json"
+            )
+        markets = equity.get("markets")
+        if isinstance(markets, dict) and "gold_mirror_readonly" in markets and markets["gold_mirror_readonly"] is not None:
+            gmr = markets["gold_mirror_readonly"]
+            if not isinstance(gmr, dict):
+                raise RuntimeError(
+                    "Gold Red-Light Lock violation: equity/state/market_state.json "
+                    f"markets.gold_mirror_readonly must be a JSON object (got {type(gmr).__name__})."
+                )
+            for key in (*_GOLD_SECURITY_BOOL_KEYS, *_PROMOTION_SECURITY_BOOL_KEYS):
+                _require_optional_bool(
+                    gmr,
+                    key,
+                    context="equity/state/market_state.json:markets.gold_mirror_readonly",
+                    error_prefix="Gold Red-Light Lock violation",
+                )
+        cml = equity.get("cross_market_linkages")
+        if isinstance(cml, dict):
+            acl = cml.get("action_consistency_locks")
+            if isinstance(acl, dict):
+                _require_optional_bool(
+                    acl,
+                    "gold_new_buy_blocked_by_gold_project",
+                    context="equity/state/market_state.json:cross_market_linkages.action_consistency_locks",
+                    error_prefix="Gold Red-Light Lock violation",
+                )
+
+    if not gold_red_light:
+        return
+
+    if isinstance(gold, dict):
+        if gold.get("new_buy_allowed") is True:
+            raise RuntimeError(
+                "Gold Red-Light Lock violation: gold/data_snapshot.json sets new_buy_allowed=True "
+                "while 红灯停/Tier 0 is active."
+            )
+        if gold.get("gold_new_buy_allowed") is True:
+            raise RuntimeError(
+                "Gold Red-Light Lock violation: gold/data_snapshot.json sets gold_new_buy_allowed=True "
+                "while 红灯停/Tier 0 is active."
+            )
+        if gold.get("tactical_buy_allowed") is True:
+            raise RuntimeError(
+                "Gold Red-Light Lock violation: gold/data_snapshot.json sets tactical_buy_allowed=True "
+                "while 红灯停/Tier 0 is active."
+            )
+        if "new_buy_pct" in gold and gold["new_buy_pct"] is not None:
+            pct = _finite_float_strict(gold["new_buy_pct"])
+            if pct is None or abs(pct) > 1e-12:
+                raise RuntimeError(
+                    f"Gold Red-Light Lock violation: gold/data_snapshot.json new_buy_pct={gold['new_buy_pct']!r} "
+                    "must be 0.0 while 红灯停 is active."
+                )
+        if gold.get("directional_signal_authorized") is True or gold.get("promoted") is True:
+            raise RuntimeError(
+                "Gold Red-Light Lock violation: directional/promoted authorization cannot unlock gold new buys "
+                "while 红灯停 is active."
+            )
+
+    if isinstance(equity, dict):
+        if equity.get("gold_new_buy_allowed") is True:
+            raise RuntimeError(
+                "Gold Red-Light Lock violation: equity/state/market_state.json sets gold_new_buy_allowed=True "
+                "while 红灯停 is active."
+            )
+        if "gold_new_buy_pct" in equity and equity["gold_new_buy_pct"] is not None:
+            gpct = _finite_float_strict(equity["gold_new_buy_pct"])
+            if gpct is None or abs(gpct) > 1e-12:
+                raise RuntimeError(
+                    f"Gold Red-Light Lock violation: equity/state/market_state.json "
+                    f"gold_new_buy_pct={equity['gold_new_buy_pct']!r} must be 0.0 while 红灯停 is active."
+                )
+        markets = equity.get("markets")
+        if isinstance(markets, dict) and isinstance(markets.get("gold_mirror_readonly"), dict):
+            gmr = markets["gold_mirror_readonly"]
+            if gmr.get("new_buy_allowed") is not False:
+                raise RuntimeError(
+                    "Gold Red-Light Lock violation: equity/state/market_state.json "
+                    f"markets.gold_mirror_readonly.new_buy_allowed={gmr.get('new_buy_allowed')!r} "
+                    "must be strictly False while 红灯停 is active."
+                )
+            gmr_lamp = str(gmr.get("lamp") or "").strip().lower()
+            if gmr_lamp == "green":
+                raise RuntimeError(
+                    "Gold Red-Light Lock violation: equity/state/market_state.json "
+                    "markets.gold_mirror_readonly.lamp cannot be 'green' while 红灯停 is active."
+                )
+            gmr_tc = str(gmr.get("tier_code") or "").strip().lower()
+            if gmr_tc in {"tier 1", "tier 2", "tier1", "tier2"}:
+                raise RuntimeError(
+                    "Gold Red-Light Lock violation: equity/state/market_state.json "
+                    f"markets.gold_mirror_readonly.tier_code={gmr.get('tier_code')!r} "
+                    "cannot unlock Tier 1/Tier 2 while 红灯停 is active."
+                )
+            if "new_buy_pct" in gmr and gmr["new_buy_pct"] is not None:
+                mpct = _finite_float_strict(gmr["new_buy_pct"])
+                if mpct is None or abs(mpct) > 1e-12:
+                    raise RuntimeError(
+                        "Gold Red-Light Lock violation: equity/state/market_state.json "
+                        f"markets.gold_mirror_readonly.new_buy_pct={gmr['new_buy_pct']!r} "
+                        "must be 0.0 while 红灯停 is active."
+                    )
+            if (
+                gmr.get("directional_signal_authorized") is True
+                or gmr.get("promoted") is True
+                or gmr.get("tactical_buy_allowed") is True
+            ):
+                raise RuntimeError(
+                    "Gold Red-Light Lock violation: equity/state/market_state.json "
+                    "markets.gold_mirror_readonly cannot authorize gold buys while 红灯停 is active."
+                )
+        cml = equity.get("cross_market_linkages")
+        if isinstance(cml, dict):
+            acl = cml.get("action_consistency_locks")
+            if isinstance(acl, dict) and "gold_new_buy_blocked_by_gold_project" in acl:
+                if acl["gold_new_buy_blocked_by_gold_project"] is not True:
+                    raise RuntimeError(
+                        "Gold Red-Light Lock violation: equity/state/market_state.json "
+                        "cross_market_linkages.action_consistency_locks.gold_new_buy_blocked_by_gold_project="
+                        f"{acl['gold_new_buy_blocked_by_gold_project']!r} must be strictly True while 红灯停 is active."
+                    )
+
+
+def _audit_single_promotion_verdict(
+    track_name: str,
+    verdict: dict[str, Any],
+    *,
+    gold_red_light: bool,
+    promotion_gate_mod: Any | None = None,
+    in_gold_subtree: bool = False,
+) -> None:
+    ctx = f"track '{track_name}'"
+    for key in _GOLD_SECURITY_BOOL_KEYS:
+        _require_optional_bool(verdict, key, context=ctx, error_prefix="Gold Red-Light Lock violation")
+    promoted_val = _require_optional_bool(
+        verdict, "promoted", context=ctx, error_prefix="Promotion Gate violation"
+    )
+    dir_auth_val = _require_optional_bool(
+        verdict, "directional_signal_authorized", context=ctx, error_prefix="Promotion Gate violation"
+    )
+
+    promoted_flag = promoted_val is True
+    dir_auth_flag = dir_auth_val is True
+
+    raw_dir_mode = verdict.get("direction_mode")
+    if raw_dir_mode is not None and not isinstance(raw_dir_mode, str):
+        raise RuntimeError(
+            f"Promotion Gate violation on track '{track_name}': "
+            f"direction_mode must be a string (got {type(raw_dir_mode).__name__} {raw_dir_mode!r})."
+        )
+    dir_mode = str(raw_dir_mode or "").strip().lower()
+    non_vol_only_mode = bool(dir_mode) and dir_mode != "vol_only"
+
+    tier = str(verdict.get("tier") or "").strip().lower()
+    promotion_tier = str(verdict.get("promotion_tier") or "").strip().lower()
+    claims_directional = (
+        promoted_flag
+        or dir_auth_flag
+        or non_vol_only_mode
+        or tier == "reader_promoted"
+        or promotion_tier == "reader_promoted"
+    )
+
+    is_gold_track = (
+        in_gold_subtree
+        or track_name.strip().lower() in _GOLD_LOCKED_TRACK_NAMES
+        or _is_gold_red_light(verdict)
+    )
+    local_gold_lock = gold_red_light or _is_gold_red_light(verdict)
+    if is_gold_track and local_gold_lock:
+        if verdict.get("new_buy_allowed") is True:
+            raise RuntimeError(
+                f"Gold Red-Light Lock violation on track '{track_name}': "
+                "new_buy_allowed=True is forbidden while 红灯停 is active."
+            )
+        if verdict.get("gold_new_buy_allowed") is True:
+            raise RuntimeError(
+                f"Gold Red-Light Lock violation on track '{track_name}': "
+                "gold_new_buy_allowed=True is forbidden while 红灯停 is active."
+            )
+        if verdict.get("tactical_buy_allowed") is True:
+            raise RuntimeError(
+                f"Gold Red-Light Lock violation on track '{track_name}': "
+                "tactical_buy_allowed=True is forbidden while 红灯停 is active."
+            )
+        if "new_buy_pct" in verdict and verdict["new_buy_pct"] is not None:
+            pct = _finite_float_strict(verdict["new_buy_pct"])
+            if pct is None or abs(pct) > 1e-12:
+                raise RuntimeError(
+                    f"Gold Red-Light Lock violation on track '{track_name}': "
+                    f"new_buy_pct={verdict['new_buy_pct']!r} must be 0.0 while 红灯停 is active."
+                )
+        if claims_directional:
+            raise RuntimeError(
+                f"Gold Red-Light Lock violation on track '{track_name}': "
+                "promoted/directional authorization cannot unlock gold while 红灯停 is active."
+            )
+
+    if not claims_directional:
+        return
+
+    if promoted_val is not True:
+        raise RuntimeError(
+            f"Promotion Gate violation on track '{track_name}': "
+            "directional authorization, non-vol_only direction_mode, or reader_promoted tier "
+            "requires promoted=True."
+        )
+
+    gates = verdict.get("gates")
+    if not isinstance(gates, dict) or len(gates) < 6:
+        got_len = len(gates) if isinstance(gates, dict) else 0
+        raise RuntimeError(
+            f"Promotion Gate violation on track '{track_name}': "
+            f"all 6 Anti-Goodhart gates must be present and individually passed (got {got_len})."
+        )
+
+    gate_keys = set(gates.keys())
+    canon_set = set(PROMOTION_GATE_CANONICAL_IDS)
+    spec_set = set(PROMOTION_GATE_SPEC_IDS)
+    if not (canon_set <= gate_keys or spec_set <= gate_keys):
+        if gate_keys & canon_set:
+            missing_canon = [g for g in PROMOTION_GATE_CANONICAL_IDS if g not in gate_keys]
+            detail = f"missing canonical gate(s): {', '.join(missing_canon)}"
+        elif gate_keys & spec_set:
+            missing_spec = [g for g in PROMOTION_GATE_SPEC_IDS if g not in gate_keys]
+            detail = f"missing required gate(s): {', '.join(missing_spec)}"
+        else:
+            detail = (
+                "unrecognized gate key schema; must supply all 6 canonical gates "
+                f"{PROMOTION_GATE_CANONICAL_IDS} or spec gates {PROMOTION_GATE_SPEC_IDS}"
+            )
+        raise RuntimeError(f"Promotion Gate violation on track '{track_name}': {detail}.")
+
+    failed_entries: list[str] = []
+    for gname, gval in gates.items():
+        if gval is True:
+            continue
+        if (
+            isinstance(gval, dict)
+            and gval.get("passed") is True
+            and (gval.get("has_nan_inf") is None or gval.get("has_nan_inf") is False)
+        ):
+            continue
+        failed_entries.append(str(gname))
+    if failed_entries:
+        raise RuntimeError(
+            f"Promotion Gate violation on track '{track_name}': cannot authorize promotion or directional "
+            f"signals while gate(s) failed: {', '.join(failed_entries)}."
+        )
+
+    declared_failed = verdict.get("failed_gates")
+    if declared_failed is not None and not (
+        isinstance(declared_failed, (list, tuple)) and len(declared_failed) == 0
+    ):
+        raise RuntimeError(
+            f"Promotion Gate violation on track '{track_name}': "
+            f"invalid or non-empty failed_gates={declared_failed!r} conflicts with promoted/directional status."
+        )
+
+    if isinstance(verdict.get("candidate_report"), dict) and promotion_gate_mod is not None:
+        recheck = promotion_gate_mod.evaluate_promotion_gate(verdict["candidate_report"])
+        if recheck.get("promoted") is not True:
+            raise RuntimeError(
+                f"Promotion Gate violation on track '{track_name}': candidate_report failed live 6-gate re-audit "
+                f"(failed_gates={recheck.get('failed_gates')!r})."
+            )
+
+
+def _detect_nested_gold_red_light(payload: Any, *, max_depth: int = 12, in_gold_subtree: bool = False) -> bool:
+    seen_ids: set[int] = set()
+
+    def _scan(node: Any, depth: int, gold_ctx: bool) -> bool:
+        if depth > max_depth:
+            return False
+        if isinstance(node, list):
+            nid = id(node)
+            if nid in seen_ids:
+                return False
+            seen_ids.add(nid)
+            return any(_scan(item, depth + 1, gold_ctx) for item in node if isinstance(item, (dict, list)))
+        if not isinstance(node, dict):
+            return False
+        nid = id(node)
+        if nid in seen_ids:
+            return False
+        seen_ids.add(nid)
+        if gold_ctx and _is_gold_red_light(node):
+            return True
+        if _has_explicit_gold_red_light(node):
+            return True
+        for k, v in node.items():
+            if not isinstance(v, (dict, list)):
+                continue
+            k_low = str(k).strip().lower()
+            if k_low in _AUDIT_SKIP_CHILD_KEYS:
+                continue
+            child_gold = gold_ctx or k_low in {"gold_snapshot", "gold_mirror_readonly"}
+            if _scan(v, depth + 1, child_gold):
+                return True
+        return False
+
+    return _scan(payload, 0, in_gold_subtree)
+
+
+def _audit_governance_payload(
+    payload: Any,
+    *,
+    source_label: str,
+    gold_red_light: bool,
+    promotion_gate_mod: Any | None = None,
+    max_depth: int = 12,
+    in_gold_subtree: bool = False,
+) -> int:
+    if not isinstance(payload, dict):
+        raise RuntimeError(f"Promotion Gate governance payload ({source_label}) must be a JSON object.")
+
+    audited = 0
+    root_gold_lock = gold_red_light or _detect_nested_gold_red_light(
+        payload, max_depth=max_depth, in_gold_subtree=in_gold_subtree
+    )
+    seen_ids: set[tuple[int, bool, bool]] = set()
+
+    def _walk(
+        node: Any,
+        *,
+        track_name: str,
+        path_label: str,
+        depth: int,
+        eff_gold_lock: bool,
+        gold_ctx: bool,
+    ) -> None:
+        nonlocal audited
+        if depth > max_depth:
+            return
+        if isinstance(node, list):
+            state_key = (id(node), eff_gold_lock, gold_ctx)
+            if state_key in seen_ids:
+                return
+            seen_ids.add(state_key)
+            for idx, item in enumerate(node):
+                if isinstance(item, dict):
+                    item_track = str(item.get("track_id") or item.get("name") or f"{track_name}[{idx}]")
+                    item_gold = gold_ctx or (item_track.strip().lower() in _GOLD_LOCKED_TRACK_NAMES)
+                    _walk(
+                        item,
+                        track_name=item_track,
+                        path_label=f"{path_label}[{idx}]",
+                        depth=depth + 1,
+                        eff_gold_lock=eff_gold_lock,
+                        gold_ctx=item_gold,
+                    )
+                elif isinstance(item, list):
+                    _walk(
+                        item,
+                        track_name=track_name,
+                        path_label=f"{path_label}[{idx}]",
+                        depth=depth + 1,
+                        eff_gold_lock=eff_gold_lock,
+                        gold_ctx=gold_ctx,
+                    )
+            return
+
+        if not isinstance(node, dict):
+            return
+
+        state_key = (id(node), eff_gold_lock, gold_ctx)
+        if state_key in seen_ids:
+            return
+        seen_ids.add(state_key)
+
+        node_track = str(node.get("track_id") or node.get("name") or track_name)
+        node_gold_ctx = gold_ctx or (node_track.strip().lower() in _GOLD_LOCKED_TRACK_NAMES)
+        node_gold_red = _is_gold_red_light(node) if node_gold_ctx else _has_explicit_gold_red_light(node)
+        local_gold_lock = eff_gold_lock or node_gold_red
+
+        # Enforce strict bools on all security flags at every node in the tree
+        for key in _GOLD_SECURITY_BOOL_KEYS:
+            _require_optional_bool(node, key, context=path_label, error_prefix="Gold Red-Light Lock violation")
+        for key in _PROMOTION_SECURITY_BOOL_KEYS:
+            _require_optional_bool(node, key, context=path_label, error_prefix="Promotion Gate violation")
+
+        # Reject non-dict promotion container tampering
+        for gov_key in ("promotion_gate_status", "promotion_governance"):
+            if gov_key in node and node[gov_key] is not None and not isinstance(node[gov_key], dict):
+                raise RuntimeError(
+                    f"Promotion Gate violation in {path_label}.{gov_key}: "
+                    f"must be a JSON object (got {type(node[gov_key]).__name__})."
+                )
+
+        # Audit gold_dual_track and gold_snapshot wherever encountered in the tree
+        if "gold_dual_track" in node and node["gold_dual_track"] is not None:
+            gdt_val = node["gold_dual_track"]
+            if not isinstance(gdt_val, dict):
+                raise RuntimeError(
+                    f"Gold Red-Light Lock violation in {path_label}.gold_dual_track: "
+                    f"must be a JSON object (got {type(gdt_val).__name__})."
+                )
+            _verify_gold_dual_track_under_lock(
+                gdt_val, gold_red_light=local_gold_lock, source=path_label
+            )
+
+        if "gold_snapshot" in node and node["gold_snapshot"] is not None:
+            sub_gold = node["gold_snapshot"]
+            if not isinstance(sub_gold, dict):
+                raise RuntimeError(
+                    f"Gold Red-Light Lock violation in {path_label}.gold_snapshot: "
+                    f"must be a JSON object (got {type(sub_gold).__name__})."
+                )
+            sub_gold_lock = local_gold_lock or _is_gold_red_light(sub_gold)
+            _verify_gold_red_light_lock(sub_gold, {}, gold_red_light=sub_gold_lock)
+            local_gold_lock = sub_gold_lock
+
+        has_verdict_key = any(k in node for k in _PROMOTION_VERDICT_KEYS)
+        has_gold_buy_key = node_gold_ctx and any(k in node for k in ("new_buy_allowed", "new_buy_pct"))
+        if has_verdict_key or has_gold_buy_key or node_gold_red:
+            _audit_single_promotion_verdict(
+                node_track,
+                node,
+                gold_red_light=local_gold_lock,
+                promotion_gate_mod=promotion_gate_mod,
+                in_gold_subtree=node_gold_ctx,
+            )
+            if has_verdict_key:
+                audited += 1
+
+        # Always recurse into nested dict/list children (skipping leaf/detail containers)
+        for k, v in node.items():
+            if not isinstance(v, (dict, list)):
+                continue
+            k_str = str(k)
+            k_low = k_str.strip().lower()
+            if k_low in _AUDIT_SKIP_CHILD_KEYS:
+                continue
+            child_gold_ctx = node_gold_ctx or (k_low in _GOLD_LOCKED_TRACK_NAMES)
+            if k_low in _GENERIC_GOVERNANCE_WRAPPER_KEYS and track_name != source_label:
+                child_track = node_track
+            else:
+                child_track = k_str
+            _walk(
+                v,
+                track_name=child_track,
+                path_label=f"{path_label}.{k_str}",
+                depth=depth + 1,
+                eff_gold_lock=local_gold_lock,
+                gold_ctx=child_gold_ctx,
+            )
+
+    _walk(
+        payload,
+        track_name=source_label,
+        path_label=source_label,
+        depth=0,
+        eff_gold_lock=root_gold_lock,
+        gold_ctx=in_gold_subtree,
+    )
+    return audited
+
+
+def _load_promotion_modules(root: Path | None = None) -> tuple[Any, Any | None]:
+    target_root = REPO_ROOT.resolve() if root is None else root.resolve()
+    if target_root == REPO_ROOT.resolve():
+        if __package__:
+            from .models_v2 import promotion_gate, regime_axes
+        else:
+            from models_v2 import promotion_gate, regime_axes
+        return promotion_gate, regime_axes
+
+    scripts_dir = target_root / "scripts"
+    models_dir = scripts_dir / "models_v2"
+    providers_dir = scripts_dir / "providers"
+    promo_path = models_dir / "promotion_gate.py"
+    if not promo_path.is_file():
+        raise RuntimeError(f"Missing promotion_gate.py in revision root: {promo_path}")
+
+    digest = sha256(str(target_root).encode("utf-8")).hexdigest()[:12]
+    pkg_root = f"_gir_rev_{digest}"
+    pkg_models = f"{pkg_root}.models_v2"
+    pkg_providers = f"{pkg_root}.providers"
+
+    def _make_pkg(name: str, directory: Path) -> types.ModuleType:
+        mod = types.ModuleType(name)
+        mod.__path__ = [str(directory)]
+        mod.__package__ = name
+        mod.__file__ = str(directory / "__init__.py")
+        return mod
+
+    def _exec_file(mod_name: str, file_path: Path, pkg_name: str) -> Any:
+        spec = importlib.util.spec_from_file_location(mod_name, file_path)
+        if spec is None or spec.loader is None:
+            raise RuntimeError(f"Cannot load revision module: {file_path}")
+        mod = importlib.util.module_from_spec(spec)
+        mod.__package__ = pkg_name
+        sys.modules[mod_name] = mod
+        spec.loader.exec_module(mod)
+        return mod
+
+    prev_dont_write = sys.dont_write_bytecode
+    saved_modules = {
+        k: v for k, v in sys.modules.items() if k == pkg_root or k.startswith(f"{pkg_root}.")
+    }
+    sys.dont_write_bytecode = True
+    try:
+        sys.modules[pkg_root] = _make_pkg(pkg_root, scripts_dir)
+        sys.modules[pkg_models] = _make_pkg(pkg_models, models_dir)
+        if providers_dir.is_dir():
+            sys.modules[pkg_providers] = _make_pkg(pkg_providers, providers_dir)
+        promo_mod = _exec_file(f"{pkg_models}.promotion_gate", promo_path, pkg_models)
+        regime_path = models_dir / "regime_axes.py"
+        regime_mod = (
+            _exec_file(f"{pkg_models}.regime_axes", regime_path, pkg_models)
+            if regime_path.is_file()
+            else None
+        )
+        return promo_mod, regime_mod
+    finally:
+        sys.dont_write_bytecode = prev_dont_write
+        for k in [k for k in list(sys.modules) if k == pkg_root or k.startswith(f"{pkg_root}.")]:
+            sys.modules.pop(k, None)
+        sys.modules.update(saved_modules)
+
+
+def _load_gold_entry_rules(root: Path) -> Any | None:
+    rules_path = root / "gold" / "entry_rules.py"
+    if not rules_path.is_file():
+        return None
+    mod_name = "_gir_publish_gold_entry_rules"
+    spec = importlib.util.spec_from_file_location(mod_name, rules_path)
+    if spec is None or spec.loader is None:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    prev_dont_write = sys.dont_write_bytecode
+    prev_mod = sys.modules.get(mod_name)
+    sys.dont_write_bytecode = True
+    sys.modules[mod_name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    finally:
+        sys.dont_write_bytecode = prev_dont_write
+        if prev_mod is None:
+            sys.modules.pop(mod_name, None)
+        else:
+            sys.modules[mod_name] = prev_mod
+    return mod
+
+
+def _check_promotion_gate(
+    root: Path,
+    *,
+    governance_payload: dict[str, Any] | None = None,
+    gold_snapshot: dict[str, Any] | None = None,
+    market_state: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Read-only 6-Gate Promotion Gate & Gold Red-Light Lock audit (<2s, zero writes)."""
+    gold: dict[str, Any] = {}
+    if isinstance(gold_snapshot, dict):
+        gold = gold_snapshot
+    else:
+        gold_path = root / "gold" / "data_snapshot.json"
+        if gold_path.is_file():
+            loaded = json.loads(gold_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                gold = loaded
+
+    equity: dict[str, Any] = {}
+    if isinstance(market_state, dict):
+        equity = market_state
+    else:
+        ms_path = root / "equity" / "state" / "market_state.json"
+        if ms_path.is_file():
+            loaded = json.loads(ms_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                equity = loaded
+
+    gold_red_light = _is_gold_red_light(gold)
+    _verify_gold_red_light_lock(gold, equity, gold_red_light=gold_red_light)
+
+    promotion_gate_mod: Any | None = None
+    regime_axes_mod: Any | None = None
+    engine_verified = False
+    gold_dual_track_checked = False
+
+    if (root / "scripts" / "models_v2" / "promotion_gate.py").is_file():
+        promotion_gate_mod, regime_axes_mod = _load_promotion_modules(root)
+        empty_eval = promotion_gate_mod.evaluate_promotion_gate({})
+        if (
+            not isinstance(empty_eval, dict)
+            or empty_eval.get("promoted") is not False
+            or empty_eval.get("direction_mode") != "vol_only"
+            or empty_eval.get("tier") != "shadow_suppressed"
+            or set((empty_eval.get("gates") or {}).keys()) != set(PROMOTION_GATE_CANONICAL_IDS)
+            or len(empty_eval.get("failed_gates") or []) != 6
+        ):
+            raise RuntimeError(
+                "Promotion Gate integrity failure: empty candidate must fail closed across all 6 gates."
+            )
+        engine_verified = True
+
+        core_path = root / "equity" / "state" / "klines" / "core.json"
+        if core_path.is_file() and gold and equity:
+            core_doc = json.loads(core_path.read_text(encoding="utf-8"))
+            if isinstance(core_doc, dict):
+                if regime_axes_mod is not None:
+                    off_path = root / "equity" / "state" / "klines" / "etfs_offshore.json"
+                    off_doc = (
+                        json.loads(off_path.read_text(encoding="utf-8"))
+                        if off_path.is_file()
+                        else {}
+                    )
+                    axes = regime_axes_mod.build_regime_axes_from_repo(
+                        root,
+                        market_state=equity,
+                        gold_snapshot=gold,
+                        core_klines=core_doc,
+                        etfs_offshore_klines=off_doc if isinstance(off_doc, dict) else {},
+                    )
+                    if axes.get("promoted") is not False or axes.get("direction_mode") != "vol_only":
+                        raise RuntimeError(
+                            "Promotion Gate integrity failure: unpromoted regime axes must remain in vol_only mode."
+                        )
+                    usd_inds = ((axes.get("axes") or {}).get("global_usd_liquidity") or {}).get("indicators") or []
+                    btc_ind = next(
+                        (i for i in usd_inds if isinstance(i, dict) and i.get("id") == "btc_liquidity_thermometer"),
+                        None,
+                    )
+                    if btc_ind is not None and (
+                        btc_ind.get("allocation_pct") != 0.0 or btc_ind.get("read_only") is not True
+                    ):
+                        raise RuntimeError(
+                            "Compliance violation: BTC liquidity thermometer must remain read-only with 0% allocation."
+                        )
+
+                entry_rules_mod = _load_gold_entry_rules(root)
+                series = core_doc.get("series") if isinstance(core_doc.get("series"), dict) else {}
+                if entry_rules_mod is not None and series:
+                    xau_bars = (series.get("cmd_XAU") or {}).get("bars") or []
+                    xau_prices = [
+                        float(b[4])
+                        for b in xau_bars
+                        if isinstance(b, list)
+                        and len(b) >= 5
+                        and _finite_float_strict(b[4]) is not None
+                        and float(b[4]) > 0.0
+                    ]
+                    if len(xau_prices) >= 21:
+                        dfii_bars = (series.get("rate_DFII10") or {}).get("bars") or []
+                        dfii_vals = [
+                            float(b[4])
+                            for b in dfii_bars
+                            if isinstance(b, list)
+                            and len(b) >= 5
+                            and _finite_float_strict(b[4]) is not None
+                        ]
+                        dfii_lag1 = dfii_vals[:-1]
+                        pit_override = _finite_float_strict(gold.get("dfii10_percentile_20y"))
+                        use_pit_override = (
+                            (pit_override / 100.0)
+                            if (len(dfii_lag1) < 60 and pit_override is not None)
+                            else None
+                        )
+                        gdt_live = entry_rules_mod.evaluate_gold_dual_track(
+                            gold_prices=xau_prices,
+                            gvz_ann_pct=_finite_float_strict(gold.get("gvz_close")),
+                            dfii10_pit_percentile=use_pit_override,
+                            dfii10_history_lag1=dfii_lag1 if dfii_lag1 else None,
+                        )
+                        cap_a = _finite_float_strict(gdt_live.get("track_a_pct"))
+                        cap_b = _finite_float_strict(gdt_live.get("track_b_pct"))
+                        cap_tot = _finite_float_strict(gdt_live.get("total_gold_cap_pct"))
+                        if (
+                            gdt_live.get("status") != "ok"
+                            or cap_a is None
+                            or cap_b is None
+                            or cap_tot is None
+                            or not (0.0 <= cap_a <= 7.0 + 1e-6)
+                            or not (0.0 <= cap_b <= 8.0 + 1e-6)
+                            or not (0.0 <= cap_tot <= 15.0 + 1e-6)
+                        ):
+                            raise RuntimeError(
+                                f"Gold Dual-Track integrity failure: invalid live output {gdt_live!r}."
+                            )
+                        gold_dual_track_checked = True
+
+    tracks_audited = 0
+    if governance_payload is not None:
+        tracks_audited += _audit_governance_payload(
+            governance_payload,
+            source_label="governance_payload",
+            gold_red_light=gold_red_light,
+            promotion_gate_mod=promotion_gate_mod,
+        )
+
+    if equity:
+        tracks_audited += _audit_governance_payload(
+            equity,
+            source_label="equity/state/market_state.json",
+            gold_red_light=gold_red_light,
+            promotion_gate_mod=promotion_gate_mod,
+        )
+
+    if gold:
+        tracks_audited += _audit_governance_payload(
+            gold,
+            source_label="gold/data_snapshot.json",
+            gold_red_light=gold_red_light,
+            promotion_gate_mod=promotion_gate_mod,
+            in_gold_subtree=True,
+        )
+
+    gov_file = root / "equity" / "state" / "promotion_governance.json"
+    if gov_file.is_file():
+        gov_doc = json.loads(gov_file.read_text(encoding="utf-8"))
+        tracks_audited += _audit_governance_payload(
+            gov_doc,
+            source_label="equity/state/promotion_governance.json",
+            gold_red_light=gold_red_light,
+            promotion_gate_mod=promotion_gate_mod,
+        )
+
+    return {
+        "engine_verified": engine_verified,
+        "gold_red_light": gold_red_light,
+        "gold_dual_track_checked": gold_dual_track_checked,
+        "tracks_audited": tracks_audited,
+    }
+
+
 def _check_manuscripts(root: Path, env: dict[str, str], expected_edition: str | None = None) -> None:
     _check_no_transient_patch_files(root)
     gold_daily = _latest_daily(root / "gold" / "daily", GOLD_DAILY_RE)
@@ -284,6 +1208,8 @@ def _check_manuscripts(root: Path, env: dict[str, str], expected_edition: str | 
             raise RuntimeError(
                 f"{rel} edition_id ({got!r}) must match equity/state/market_state.json ({equity_edition!r})."
             )
+
+    _check_promotion_gate(root, gold_snapshot=gold, market_state=equity)
 
     for script, reports in (
         ("gold/lint_readability.py", [str(gold_daily), str(root / "gold" / f"{GOLD_MASTER}.md")]),
