@@ -1,13 +1,12 @@
-"""Zero-key EIA WPSR / FRED fallback & 520-day commodity archive stitcher (pure Python stdlib).
+"""Zero-key EIA v2 JSON/CSV / FRED fallback, 3-2-1 crack spread & 520-day commodity archive stitcher.
 
-Bypasses EIA v2 API `DEMO_KEY` HTTP 429 failures via:
+Pure Python stdlib:
   1. FRED zero-key CSV spot oil/gas/copper/macro helpers (`DCOILWTICO`, `DCOILBRENTEU`,
      `DHHNGSP`, `PCOPPUSDM`, `DFII10`, `T10YIE`, `M2SL`, `CPIAUCSL`).
-  2. EIA Weekly Petroleum Status Report (`WPSR`) static `.xls` URL constants & hardened
-     pure-stdlib parser supporting OLE2/BIFF8 `.xls`, ZIP `.xlsx`, SpreadsheetML XML,
-     unclosed HTML4/5 tables, and CSV/TSV text (accepting finite negative prices like
-     WTI -$37.63), with graceful stale-preservation on transport failure and concurrent
-     budgeted live fetching.
+  2. Clean EIA v2 JSON/CSV fallback using `EIA_API_KEY` from environment (strictly redacted
+     in URLs, receipts, and error strings) with zero-key FRED fallback, graceful
+     stale-preservation, and institutional 3-2-1 refinery crack spread calculation.
+     (Legacy OLE2/BIFF8 `.xls` binary parser and L4-sunset COMEX `.xls` URLs retired.)
   3. Deterministic offline loader & OHLCV stitcher fusing the 520-day commodity CAS archive
      (`equity/state/non_equity_commodities/latest.json` + `institutions/*.json` +
      `retail/*.json`) with `equity/state/klines/core.json` (150-bar OHLCV), with optional
@@ -21,22 +20,19 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import nullcontext
 import csv
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 import gzip
-from html.parser import HTMLParser
-from io import BytesIO, StringIO
+from io import StringIO
 import json
 import math
+import os
 from pathlib import Path
 import re
-import struct
 from typing import Any, Sequence
-from urllib.parse import parse_qs, urlsplit
-from xml.etree import ElementTree as ET
-from zipfile import BadZipFile, ZipFile
+from urllib.parse import parse_qs, quote, quote_plus, urlsplit
 
 from . import eia_weekly_inventory, fred
-from .http import fetch_bytes
+from .http import fetch_bytes, redact_secrets
 
 if __package__ and "." in __package__:
     from ..gir_core.cas import read_cas_json
@@ -60,7 +56,7 @@ except ImportError:  # pragma: no cover
 
 
 # ---------------------------------------------------------------------------
-# 1. Zero-Key FRED Commodity & Macro Catalog + EIA WPSR Static XLS Constants
+# 1. Zero-Key FRED Commodity Catalog & EIA v2 JSON/CSV Series Definitions
 # ---------------------------------------------------------------------------
 
 FRED_COMMODITY_CATALOG: dict[str, dict[str, str]] = {
@@ -114,37 +110,40 @@ FRED_COMMODITY_CATALOG: dict[str, dict[str, str]] = {
     },
 }
 
-# Static EIA WPSR direct spreadsheet endpoints (zero API key, bypasses api.eia.gov DEMO_KEY 429)
-EIA_WPSR_STATIC_URLS: dict[str, dict[str, str]] = {
+EIA_V2_SERIES_BASE = "https://api.eia.gov/v2/seriesid"
+
+# Official EIA v2 API WPSR series definitions (uses EIA_API_KEY env var when configured).
+EIA_V2_WPSR_SERIES: dict[str, dict[str, str]] = {
     "crude_commercial": {
+        "series_id": "PET.WCESTUS1.W",
         "series_code": "WCESTUS1",
         "name": "US Commercial Crude Oil Stocks (Excl. SPR)",
         "unit": "thousand_bbl",
-        "url": "https://www.eia.gov/dnav/pet/hist_xls/WCESTUS1w.xls",
     },
     "distillate_stocks": {
+        "series_id": "PET.WDISTUS1.W",
         "series_code": "WDISTUS1",
         "name": "US Ending Stocks of Distillate Fuel Oil",
         "unit": "thousand_bbl",
-        "url": "https://www.eia.gov/dnav/pet/hist_xls/WDISTUS1w.xls",
     },
     "spr_stocks": {
+        "series_id": "PET.WCSSTUS1.W",
         "series_code": "WCSSTUS1",
         "name": "US Ending Stocks of Crude Oil in Strategic Petroleum Reserve (SPR)",
         "unit": "thousand_bbl",
-        "url": "https://www.eia.gov/dnav/pet/hist_xls/WCSSTUS1w.xls",
     },
     "refinery_utilization": {
+        "series_id": "PET.WPULEUS3.W",
         "series_code": "WPULEUS3",
         "name": "US Percent Utilization of Refinery Operable Capacity",
         "unit": "pct",
-        "url": "https://www.eia.gov/dnav/pet/hist_xls/WPULEUS3w.xls",
     },
 }
 
-CME_COMEX_VAULT_URLS: dict[str, str] = {
-    "gold_stocks": "https://www.cmegroup.com/delivery_reports/Gold_Stocks.xls",
-    "silver_stocks": "https://www.cmegroup.com/delivery_reports/Silver_Stocks.xls",
+EIA_V2_TO_FRED_FALLBACK: dict[str, str] = {
+    "PET.RWTC.D": "DCOILWTICO",
+    "PET.RBRTE.D": "DCOILBRENTEU",
+    "NG.RNGWHHD.D": "DHHNGSP",
 }
 
 BENCHMARK_17_IDS: tuple[str, ...] = (
@@ -167,12 +166,9 @@ BENCHMARK_17_IDS: tuple[str, ...] = (
     "dce_meal",
 )
 
-_EXCEL_EPOCH = date(1899, 12, 30)
-_OLE2_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
-_ZIP_MAGIC = b"PK\x03\x04"
-
 _DATE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"^(\d{4})-(\d{2})-(\d{2})$"), "ymd"),
+    (re.compile(r"^(\d{4})(\d{2})(\d{2})$"), "ymd"),
     (re.compile(r"^(\d{4})/(\d{1,2})/(\d{1,2})$"), "ymd"),
     (re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{4})$"), "mdy"),
     (re.compile(r"^([A-Za-z]{3})\s+(\d{1,2}),\s*(\d{4})$"), "mon_dy"),
@@ -185,25 +181,10 @@ _MONTH_MAP: dict[str, int] = {
 
 
 # ---------------------------------------------------------------------------
-# 2. Pure-Stdlib XLS / XLSX / XML / HTML / CSV Parsing Helpers
+# 2. Pure-Stdlib EIA v2 JSON / CSV Parsing & 3-2-1 Crack Spread Analytics
 # ---------------------------------------------------------------------------
 
-def _excel_serial_to_iso(serial: float) -> str | None:
-    """Convert Excel 1900-system serial date (~1970..2050) to ISO YYYY-MM-DD."""
-    if not math.isfinite(serial):
-        return None
-    days = int(math.floor(serial + 1e-9))
-    if days < 25569 or days > 55000:
-        return None
-    try:
-        return (_EXCEL_EPOCH + timedelta(days=days)).isoformat()
-    except OverflowError:
-        return None
-
-
 def _parse_any_date(raw: Any) -> str | None:
-    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
-        return _excel_serial_to_iso(float(raw))
     if not isinstance(raw, str):
         return None
     s = raw.strip().strip('"').strip("'")
@@ -214,8 +195,6 @@ def _parse_any_date(raw: Any) -> str | None:
             return date.fromisoformat(s[:10]).isoformat()
         except ValueError:
             pass
-    if re.fullmatch(r"\d{5}(?:\.\d+)?", s):
-        return _excel_serial_to_iso(float(s))
     for pat, kind in _DATE_PATTERNS:
         m = pat.match(s)
         if not m:
@@ -274,322 +253,136 @@ def _sanitize_stale_points(
     return sorted(cleaned.items())
 
 
-def _decode_rk(rk_val: int) -> float:
-    """Decode BIFF8 32-bit compressed RK numeric field."""
-    div100 = bool(rk_val & 0x01)
-    is_int = bool(rk_val & 0x02)
-    if is_int:
-        val = float(struct.unpack("<i", struct.pack("<I", rk_val))[0] >> 2)
+def build_eia_v2_url(series_id: str, *, api_key: str | None = None) -> tuple[str, str]:
+    """Build `(request_url, redacted_url)` for EIA v2 API using `EIA_API_KEY` env var."""
+    sid = str(series_id).strip()
+    if not sid:
+        raise ValueError("series_id must be non-empty")
+    base_url = f"{EIA_V2_SERIES_BASE}/{quote(sid, safe='.')}"
+    key = (api_key if api_key is not None else os.getenv("EIA_API_KEY", "")).strip()
+    if not key:
+        return "", base_url
+    request_url = f"{base_url}?api_key={quote(key, safe='')}"
+    return request_url, redact_secrets(request_url)
+
+
+def parse_eia_v2_json(raw: bytes | str | dict[str, Any]) -> list[tuple[str, float]]:
+    """Parse EIA v2 JSON response into ascending `[(YYYY-MM-DD, finite_value), ...]`."""
+    if isinstance(raw, (bytes, bytearray)):
+        payload = json.loads(raw.decode("utf-8-sig"))
+    elif isinstance(raw, str):
+        payload = json.loads(raw)
+    elif isinstance(raw, dict):
+        payload = raw
     else:
-        raw_ieee = struct.pack("<II", 0, rk_val & 0xFFFFFFFC)
-        val = struct.unpack("<d", raw_ieee)[0]
-    return val / 100.0 if div100 else val
+        raise TypeError(f"Unsupported EIA v2 payload type: {type(raw).__name__}")
 
-
-def _extract_ole2_workbook_stream(raw: bytes) -> bytes | None:
-    """Hardened pure-Python OLE2 Compound File extractor for BIFF8 `Workbook`/`Book` stream."""
-    if len(raw) < 512 or not raw.startswith(_OLE2_MAGIC):
-        return None
-    try:
-        sec_shift = struct.unpack_from("<H", raw, 30)[0]
-        if sec_shift not in (9, 12):
-            return None
-        sec_size = 1 << sec_shift
-        total_sectors = len(raw) // sec_size
-        max_fat_entries = total_sectors + 4096
-
-        first_dir_sec = struct.unpack_from("<i", raw, 48)[0]
-        mini_cutoff = struct.unpack_from("<I", raw, 56)[0]
-        first_difat_sec = struct.unpack_from("<i", raw, 68)[0]
-        num_difat_sec = struct.unpack_from("<I", raw, 72)[0]
-        difat = list(struct.unpack_from("<109i", raw, 76))
-
-        def _sec_bytes(sec_id: int) -> bytes:
-            if sec_id < 0:
-                return b""
-            off = (sec_id + 1) * sec_size
-            if off < 0 or off + sec_size > len(raw):
-                return b""
-            return raw[off : off + sec_size]
-
-        # Traverse extra DIFAT chain with explicit cycle detection
-        cur_difat = first_difat_sec
-        visited_difat: set[int] = set()
-        for _ in range(min(num_difat_sec, 64)):
-            if cur_difat < 0 or cur_difat in visited_difat:
-                break
-            visited_difat.add(cur_difat)
-            chunk = _sec_bytes(cur_difat)
-            if len(chunk) < sec_size:
-                break
-            n_entries = (sec_size // 4) - 1
-            difat.extend(struct.unpack_from(f"<{n_entries}i", chunk, 0))
-            cur_difat = struct.unpack_from("<i", chunk, sec_size - 4)[0]
-
-        fat: list[int] = []
-        entries_per_sec = sec_size // 4
-        for fsec in difat:
-            if fsec < 0:
-                continue
-            if len(fat) >= max_fat_entries:
-                break
-            chunk = _sec_bytes(fsec)
-            if len(chunk) < sec_size:
-                continue
-            fat.extend(struct.unpack_from(f"<{entries_per_sec}i", chunk, 0))
-        if len(fat) > max_fat_entries:
-            fat = fat[:max_fat_entries]
-
-        def _read_chain(start_sec: int, max_len: int | None = None) -> bytes:
-            out = bytearray()
-            sec = start_sec
-            seen: set[int] = set()
-            while 0 <= sec < len(fat) and sec not in seen:
-                seen.add(sec)
-                chunk = _sec_bytes(sec)
-                if not chunk:
-                    break
-                out.extend(chunk)
-                if max_len is not None and len(out) >= max_len:
-                    break
-                nxt = fat[sec]
-                if nxt < 0:
-                    break
-                sec = nxt
-            return bytes(out[:max_len] if max_len is not None else out)
-
-        dir_bytes = _read_chain(first_dir_sec)
-        for off in range(0, len(dir_bytes) - 127, 128):
-            entry = dir_bytes[off : off + 128]
-            name_len = struct.unpack_from("<H", entry, 64)[0]
-            if name_len < 2 or name_len > 64:
-                continue
-            name = entry[: name_len - 2].decode("utf-16-le", errors="ignore").strip("\x00")
-            if name.lower() in ("workbook", "book"):
-                start_sec = struct.unpack_from("<i", entry, 116)[0]
-                stream_sz = struct.unpack_from("<I", entry, 120)[0]
-                if stream_sz >= mini_cutoff and 0 <= start_sec < len(fat) and stream_sz <= len(raw):
-                    return _read_chain(start_sec, stream_sz)
-    except (struct.error, IndexError, ValueError):
-        return None
-    return None
-
-
-def _parse_biff8_stream(stream: bytes) -> list[tuple[str, float]]:
-    """Scan BIFF8 records across sheets and extract `(date_iso, finite_value)` pairs."""
-    sheets: list[dict[int, dict[int, float]]] = []
-    cur_sheet: dict[int, dict[int, float]] | None = None
-    pos = 0
-    n = len(stream)
-    while pos + 4 <= n:
-        rec_id, rec_len = struct.unpack_from("<HH", stream, pos)
-        pos += 4
-        if pos + rec_len > n:
-            break
-        data = stream[pos : pos + rec_len]
-        pos += rec_len
-
-        if rec_id == 0x0809 and rec_len >= 4:  # BOF
-            substream_type = struct.unpack_from("<H", data, 2)[0]
-            if substream_type == 0x0010:
-                cur_sheet = {}
-                sheets.append(cur_sheet)
-            else:
-                cur_sheet = None
-        elif rec_id == 0x000A:  # EOF
-            cur_sheet = None
-        elif cur_sheet is not None:
-            if rec_id == 0x0203 and rec_len >= 14:  # NUMBER
-                r, c = struct.unpack_from("<HH", data, 0)
-                val = struct.unpack_from("<d", data, 6)[0]
-                if math.isfinite(val) and c <= 3:
-                    cur_sheet.setdefault(r, {})[c] = val
-            elif rec_id == 0x027E and rec_len >= 10:  # RK
-                r, c = struct.unpack_from("<HH", data, 0)
-                rk = struct.unpack_from("<I", data, 6)[0]
-                val = _decode_rk(rk)
-                if math.isfinite(val) and c <= 3:
-                    cur_sheet.setdefault(r, {})[c] = val
-            elif rec_id == 0x00BD and rec_len >= 6:  # MULRK
-                r, c_first = struct.unpack_from("<HH", data, 0)
-                c_last = struct.unpack_from("<H", data, rec_len - 2)[0]
-                off = 4
-                for c in range(c_first, c_last + 1):
-                    if off + 6 > rec_len - 2:
-                        break
-                    rk = struct.unpack_from("<I", data, off + 2)[0]
-                    val = _decode_rk(rk)
-                    if math.isfinite(val) and c <= 3:
-                        cur_sheet.setdefault(r, {})[c] = val
-                    off += 6
-
-    best_pairs: list[tuple[str, float]] = []
-    for sheet in sheets:
-        pairs: dict[str, float] = {}
-        for r in sorted(sheet):
-            cols = sheet[r]
-            if 0 in cols and 1 in cols:
-                iso_d = _excel_serial_to_iso(cols[0])
-                v = cols[1]
-                if iso_d and math.isfinite(v):
-                    pairs[iso_d] = v
-        if len(pairs) > len(best_pairs):
-            best_pairs = sorted(pairs.items())
-    return best_pairs
-
-
-def _parse_xlsx_bytes(raw: bytes) -> list[tuple[str, float]]:
-    """Extract the densest `(date, finite_value)` series from any worksheet inside an XLSX archive."""
-    try:
-        with ZipFile(BytesIO(raw)) as zf:
-            names = zf.namelist()
-            shared: list[str] = []
-            if "xl/sharedStrings.xml" in names:
-                shared = ["".join(si.itertext()) for si in ET.fromstring(zf.read("xl/sharedStrings.xml"))]
-            sheet_files = sorted(n for n in names if re.match(r"xl/worksheets/sheet\d+\.xml$", n))
-            best: list[tuple[str, float]] = []
-            for sf in sheet_files:
-                pairs: dict[str, float] = {}
-                root = ET.fromstring(zf.read(sf))
-                for row in root.findall(".//{*}row"):
-                    cells: dict[str, str] = {}
-                    for c in row:
-                        v = c.findtext("{*}v")
-                        if c.get("t") == "inlineStr":
-                            is_el = c.find("{*}is")
-                            v = "".join(is_el.itertext()) if is_el is not None else None
-                        if v is None:
-                            continue
-                        col = re.sub(r"\d+", "", c.get("r") or "")
-                        if c.get("t") == "s":
-                            idx = int(v)
-                            cells[col] = shared[idx] if 0 <= idx < len(shared) else v
-                        else:
-                            cells[col] = v
-                    if "A" in cells and "B" in cells:
-                        d_iso = _parse_any_date(cells["A"])
-                        val = _safe_float(cells["B"])
-                        if d_iso and val is not None and math.isfinite(val):
-                            pairs[d_iso] = val
-                if len(pairs) > len(best):
-                    best = sorted(pairs.items())
-            return best
-    except (BadZipFile, KeyError, ValueError, ET.ParseError):
-        return []
-
-
-class _HTMLTableParser(HTMLParser):
-    """Tolerant HTML4/5 table parser that flushes unclosed `<td>`/`<th>`/`<tr>` tags cleanly."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.rows: list[list[str]] = []
-        self._row: list[str] | None = None
-        self._cell: list[str] | None = None
-
-    def _flush_cell(self) -> None:
-        if self._cell is not None and self._row is not None:
-            self._row.append("".join(self._cell).strip())
-            self._cell = None
-
-    def _flush_row(self) -> None:
-        self._flush_cell()
-        if self._row is not None:
-            if self._row:
-                self.rows.append(self._row)
-            self._row = None
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        t = tag.lower()
-        if t == "tr":
-            self._flush_row()
-            self._row = []
-        elif t in ("td", "th"):
-            if self._row is None:
-                self._row = []
-            self._flush_cell()
-            self._cell = []
-
-    def handle_data(self, data: str) -> None:
-        if self._cell is not None:
-            self._cell.append(data)
-
-    def handle_endtag(self, tag: str) -> None:
-        t = tag.lower()
-        if t in ("td", "th"):
-            self._flush_cell()
-        elif t in ("tr", "table", "tbody", "thead"):
-            self._flush_row()
-
-    def close(self) -> None:
-        self._flush_row()
-        super().close()
-
-
-def _parse_text_or_xml_table(raw: bytes) -> list[tuple[str, float]]:
-    """Fallback parser for SpreadsheetML XML, unclosed HTML4/5 tables, and CSV/TSV EIA extracts."""
-    text = raw.decode("utf-8", errors="ignore")
     pairs: dict[str, float] = {}
-
-    if "<Row" in text or "<ss:Row" in text:
-        try:
-            root = ET.fromstring(raw)
-            for row in root.findall(".//{*}Row"):
-                vals = ["".join(c.itertext()).strip() for c in row.findall("{*}Cell")]
-                if len(vals) >= 2:
-                    d_iso = _parse_any_date(vals[0])
-                    v = _safe_float(vals[1])
-                    if d_iso and v is not None and math.isfinite(v):
+    resp_obj = payload.get("response") if isinstance(payload, dict) else None
+    raw_rows = resp_obj.get("data") if isinstance(resp_obj, dict) else None
+    rows = raw_rows if isinstance(raw_rows, list) else []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        d_iso = _parse_any_date(str(row.get("period") or row.get("date") or ""))
+        v = _safe_float(row.get("value"))
+        if d_iso is not None and v is not None and math.isfinite(v):
+            pairs[d_iso] = v
+    if not pairs and isinstance(payload, dict) and isinstance(payload.get("series"), list):
+        for s_obj in payload["series"]:
+            for row in (s_obj.get("data") or []) if isinstance(s_obj, dict) else []:
+                if isinstance(row, (list, tuple)) and len(row) >= 2:
+                    d_iso = _parse_any_date(str(row[0]))
+                    v = _safe_float(row[1])
+                    if d_iso is not None and v is not None and math.isfinite(v):
                         pairs[d_iso] = v
-            if pairs:
-                return sorted(pairs.items())
-        except ET.ParseError:
-            pass
+    return sorted(pairs.items())
 
-    if "<tr" in text.lower() and ("<td" in text.lower() or "<th" in text.lower()):
-        parser = _HTMLTableParser()
-        parser.feed(text)
-        parser.close()
-        for row in parser.rows:
-            if len(row) >= 2:
-                d_iso = _parse_any_date(row[0])
-                v = _safe_float(row[1])
-                if d_iso and v is not None and math.isfinite(v):
-                    pairs[d_iso] = v
-        if pairs:
-            return sorted(pairs.items())
 
+def parse_eia_csv(raw: bytes | str) -> list[tuple[str, float]]:
+    """Parse EIA CSV/TSV text (accepting finite negative spot prices) into `[(YYYY-MM-DD, value), ...]`."""
+    text = raw.decode("utf-8-sig", errors="replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
     delim = "\t" if ("\t" in text[:1000] and "," not in text[:1000]) else ","
+    pairs: dict[str, float] = {}
     for row in csv.reader(StringIO(text), delimiter=delim):
         if len(row) < 2:
             continue
         d_iso = _parse_any_date(row[0])
         v = _safe_float(row[1])
-        if d_iso and v is not None and math.isfinite(v):
+        if d_iso is not None and v is not None and math.isfinite(v):
             pairs[d_iso] = v
     return sorted(pairs.items())
 
 
-def parse_eia_xls_bytes(raw: bytes, *, series_key: str = "") -> list[tuple[str, float]]:
-    """Parse EIA WPSR `.xls` / `.xlsx` / SpreadsheetML / HTML / CSV bytes using pure Python stdlib."""
-    if not raw:
-        return []
-    if raw.startswith(_ZIP_MAGIC):
-        pts = _parse_xlsx_bytes(raw)
-        if pts:
-            return pts
-    if raw.startswith(_OLE2_MAGIC):
-        stream = _extract_ole2_workbook_stream(raw)
-        if stream:
-            pts = _parse_biff8_stream(stream)
-            if pts:
-                return pts
-    return _parse_text_or_xml_table(raw)
+def compute_321_crack_spread(
+    wti_bbl: float,
+    rbob_gal: float,
+    ulsd_gal: float,
+) -> dict[str, Any]:
+    """Compute the institutional 3-2-1 refinery crack spread (`USD/bbl`).
+
+    Formula (42 US gallons per barrel):
+        3-2-1 Crack = (2 * (42 * RBOB) + 1 * (42 * ULSD) - 3 * WTI) / 3
+                    = 28 * RBOB + 14 * ULSD - WTI
+    """
+    for name, val in (("wti_bbl", wti_bbl), ("rbob_gal", rbob_gal), ("ulsd_gal", ulsd_gal)):
+        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(float(val)):
+            raise ValueError(f"{name} must be a finite number, got {val!r}")
+    wti = float(wti_bbl)
+    rbob = float(rbob_gal)
+    ulsd = float(ulsd_gal)
+    if rbob < 0 or ulsd < 0:
+        raise ValueError(f"Refined product prices must be non-negative: rbob={rbob}, ulsd={ulsd}")
+
+    rbob_bbl = rbob * 42.0
+    ulsd_bbl = ulsd * 42.0
+    crack_321 = (2.0 * rbob_bbl + ulsd_bbl - 3.0 * wti) / 3.0
+    gas_crack = rbob_bbl - wti
+    dist_crack = ulsd_bbl - wti
+    margin_pct = round((crack_321 / wti) * 100.0, 2) if wti > 0 else None
+
+    if crack_321 >= 30.0:
+        regime = "refiner_windfall"
+    elif crack_321 >= 15.0:
+        regime = "healthy_margin"
+    elif crack_321 >= 5.0:
+        regime = "compressed_margin"
+    else:
+        regime = "negative_or_stressed_margin"
+
+    return {
+        "wti_usd_bbl": round(wti, 4),
+        "rbob_usd_gal": round(rbob, 4),
+        "ulsd_usd_gal": round(ulsd, 4),
+        "rbob_usd_bbl": round(rbob_bbl, 4),
+        "ulsd_usd_bbl": round(ulsd_bbl, 4),
+        "crack_321_usd_bbl": round(crack_321, 4),
+        "gasoline_crack_usd_bbl": round(gas_crack, 4),
+        "distillate_crack_usd_bbl": round(dist_crack, 4),
+        "crack_margin_pct": margin_pct,
+        "regime": regime,
+        "unit": "USD/bbl",
+    }
 
 
 # ---------------------------------------------------------------------------
-# 3. Live Zero-Key Fetchers (Concurrent Budgeted FRED Spot + EIA WPSR XLS)
+# 3. Live Zero-Key FRED & Redacted EIA v2 JSON/CSV Fetchers
 # ---------------------------------------------------------------------------
+
+def _redact_secret_forms(text: str, *env_names: str) -> str:
+    """Redact URL query secrets plus raw and percent-encoded forms of configured API keys."""
+    msg = redact_secrets(text)
+    forms: set[str] = set()
+    for name in env_names:
+        raw_key = os.getenv(name, "").strip()
+        if raw_key:
+            forms.add(raw_key)
+            forms.add(quote(raw_key, safe=""))
+            forms.add(quote_plus(raw_key))
+    for form in sorted(forms, key=len, reverse=True):
+        msg = msg.replace(form, "REDACTED")
+    return msg
+
 
 def fetch_fred_commodity_series(
     series_id: str,
@@ -622,47 +415,58 @@ def fetch_fred_commodity_series(
             "points": [],
             "latest": None,
             "receipt": None,
-            "issue": str(exc)[:180],
+            "issue": _redact_secret_forms(str(exc), "FRED_API_KEY")[:180],
         }
 
 
-def fetch_fred_oil_gas_fallback(
-    *,
-    start_date: str | None = None,
-    timeout: int = 15,
-) -> dict[str, dict[str, Any]]:
-    """Zero-key FRED fallback replacing HTTP 429 EIA API spot oil/gas feeds (`DCOILWTICO`/`DCOILBRENTEU`/`DHHNGSP`/`PCOPPUSDM`)."""
-    out: dict[str, dict[str, Any]] = {}
-    for sid in ("DCOILWTICO", "DCOILBRENTEU", "DHHNGSP", "PCOPPUSDM"):
-        res = fetch_fred_commodity_series(sid, start_date=start_date, timeout=timeout)
-        alias = FRED_COMMODITY_CATALOG[sid]["alias"]
-        out[alias] = res
-    return out
-
-
-def fetch_eia_wpsr_series(
-    key: str,
+def fetch_eia_v2_series(
+    series_id: str,
     *,
     stale_fallback: Sequence[Sequence[Any]] | None = None,
     timeout: int = 15,
 ) -> dict[str, Any]:
-    """Fetch an EIA WPSR static `.xls` table directly (zero API key, zero 429) with safe stale-preservation."""
-    spec = EIA_WPSR_STATIC_URLS.get(key)
-    if not spec:
-        raise KeyError(f"Unknown EIA WPSR series key: {key!r}")
-    url = spec["url"]
+    """Fetch an EIA v2 JSON/CSV series using `EIA_API_KEY` (strictly redacted) with FRED/stale fallback."""
+    request_url, safe_url = build_eia_v2_url(series_id)
     fallback_pts = _sanitize_stale_points(stale_fallback)
-    try:
-        raw, receipt = fetch_bytes(url, timeout=timeout, retries=2)
-        points = parse_eia_xls_bytes(raw, series_key=key)
-        if not points:
-            raise ValueError(f"EIA WPSR parser returned 0 rows for {key}")
+
+    if not request_url:
+        fred_sid = EIA_V2_TO_FRED_FALLBACK.get(series_id)
+        if fred_sid:
+            fb = fetch_fred_commodity_series(fred_sid, timeout=timeout)
+            return {
+                "series_id": series_id,
+                "url": safe_url,
+                "provider": "fred_fallback",
+                "fred_series_id": fred_sid,
+                "status": "fred_fallback_ok" if fb["status"] == "ok" else fb["status"],
+                "stale": fb["stale"],
+                "points": fb["points"],
+                "latest": fb["latest"],
+                "receipt": fb["receipt"],
+                "issue": fb["issue"],
+            }
         return {
-            "key": key,
-            "series_code": spec["series_code"],
-            "name": spec["name"],
-            "unit": spec["unit"],
-            "url": url,
+            "series_id": series_id,
+            "url": safe_url,
+            "provider": "eia_v2",
+            "status": "stale_preserved" if fallback_pts else "api_key_missing",
+            "stale": True,
+            "points": fallback_pts,
+            "latest": fallback_pts[-1] if fallback_pts else None,
+            "receipt": None,
+            "issue": "EIA_API_KEY not set; avoided DEMO_KEY 429",
+        }
+
+    try:
+        raw, receipt = fetch_bytes(request_url, timeout=timeout, retries=2)
+        stripped = raw.lstrip()
+        points = parse_eia_v2_json(raw) if stripped.startswith((b"{", b"[")) else parse_eia_csv(raw)
+        if not points:
+            raise ValueError(f"EIA v2 parser returned 0 rows for {series_id}")
+        return {
+            "series_id": series_id,
+            "url": safe_url,
+            "provider": "eia_v2",
             "status": "live_ok",
             "stale": False,
             "points": points[-260:],
@@ -671,19 +475,61 @@ def fetch_eia_wpsr_series(
             "issue": None,
         }
     except Exception as exc:  # noqa: BLE001
+        err_msg = _redact_secret_forms(str(exc), "EIA_API_KEY")
+        fred_sid = EIA_V2_TO_FRED_FALLBACK.get(series_id)
+        if fred_sid:
+            fb = fetch_fred_commodity_series(fred_sid, timeout=timeout)
+            if fb["status"] == "ok":
+                return {
+                    "series_id": series_id,
+                    "url": safe_url,
+                    "provider": "fred_fallback",
+                    "fred_series_id": fred_sid,
+                    "status": "fred_fallback_ok",
+                    "stale": False,
+                    "points": fb["points"],
+                    "latest": fb["latest"],
+                    "receipt": fb["receipt"],
+                    "issue": f"EIA v2 error ({err_msg[:120]}); served via FRED {fred_sid}",
+                }
         return {
-            "key": key,
-            "series_code": spec["series_code"],
-            "name": spec["name"],
-            "unit": spec["unit"],
-            "url": url,
+            "series_id": series_id,
+            "url": safe_url,
+            "provider": "eia_v2",
             "status": "stale_preserved" if fallback_pts else "unavailable",
             "stale": True,
             "points": fallback_pts,
             "latest": fallback_pts[-1] if fallback_pts else None,
             "receipt": None,
-            "issue": str(exc)[:180],
+            "issue": err_msg[:180],
         }
+
+
+def fetch_eia_wpsr_series(
+    key: str,
+    *,
+    stale_fallback: Sequence[Sequence[Any]] | None = None,
+    timeout: int = 15,
+) -> dict[str, Any]:
+    """Fetch an EIA WPSR inventory series via EIA v2 JSON/CSV (redacted key) with safe stale-preservation."""
+    spec = EIA_V2_WPSR_SERIES.get(key)
+    if not spec:
+        raise KeyError(f"Unknown EIA WPSR series key: {key!r}")
+    res = fetch_eia_v2_series(spec["series_id"], stale_fallback=stale_fallback, timeout=timeout)
+    return {
+        "key": key,
+        "series_code": spec["series_code"],
+        "series_id": spec["series_id"],
+        "name": spec["name"],
+        "unit": spec["unit"],
+        "url": res["url"],
+        "status": res["status"],
+        "stale": res["stale"],
+        "points": res["points"],
+        "latest": res["latest"],
+        "receipt": res["receipt"],
+        "issue": res["issue"],
+    }
 
 
 def fetch_eia_wpsr_bundle(
@@ -693,18 +539,20 @@ def fetch_eia_wpsr_bundle(
     timeout: int = 12,
     overall_timeout_s: float = 20.0,
 ) -> dict[str, Any]:
-    """Return EIA WPSR static-XLS & FRED spot oil/gas bundle; strictly offline when `include_live_fetch=False`."""
+    """Return EIA v2 WPSR & FRED spot oil/gas bundle; strictly offline when `include_live_fetch=False`."""
     stale_cache = stale_cache or {}
+    eia_v2_urls = {k: f"{EIA_V2_SERIES_BASE}/{v['series_id']}" for k, v in EIA_V2_WPSR_SERIES.items()}
     if not include_live_fetch:
         wpsr: dict[str, Any] = {}
-        for key, spec in EIA_WPSR_STATIC_URLS.items():
+        for key, spec in EIA_V2_WPSR_SERIES.items():
             pts = _sanitize_stale_points(stale_cache.get(key))
             wpsr[key] = {
                 "key": key,
                 "series_code": spec["series_code"],
+                "series_id": spec["series_id"],
                 "name": spec["name"],
                 "unit": spec["unit"],
-                "url": spec["url"],
+                "url": eia_v2_urls[key],
                 "status": "offline_cached" if pts else "offline_deferred",
                 "stale": not bool(pts),
                 "points": pts,
@@ -716,7 +564,7 @@ def fetch_eia_wpsr_bundle(
             "mode": "offline",
             "wpsr": wpsr,
             "fred_spot": {},
-            "static_urls": {k: v["url"] for k, v in EIA_WPSR_STATIC_URLS.items()},
+            "eia_v2_urls": eia_v2_urls,
             "fred_series_ids": ["DCOILWTICO", "DCOILBRENTEU", "DHHNGSP", "PCOPPUSDM"],
         }
 
@@ -729,28 +577,29 @@ def fetch_eia_wpsr_bundle(
             pool.submit(
                 fetch_eia_wpsr_series, key, stale_fallback=stale_cache.get(key), timeout=timeout
             ): key
-            for key in EIA_WPSR_STATIC_URLS
+            for key in EIA_V2_WPSR_SERIES
         }
         fred_futs = {
             pool.submit(fetch_fred_commodity_series, sid, timeout=timeout): sid
             for sid in ("DCOILWTICO", "DCOILBRENTEU", "DHHNGSP", "PCOPPUSDM")
         }
         all_futs = list(wpsr_futs) + list(fred_futs)
-        done, not_done = wait(all_futs, timeout=overall_timeout_s)
+        done, _ = wait(all_futs, timeout=overall_timeout_s)
 
         for fut, key in wpsr_futs.items():
             if fut in done:
                 wpsr[key] = fut.result()
             else:
                 fut.cancel()
-                spec = EIA_WPSR_STATIC_URLS[key]
+                spec = EIA_V2_WPSR_SERIES[key]
                 pts = _sanitize_stale_points(stale_cache.get(key))
                 wpsr[key] = {
                     "key": key,
                     "series_code": spec["series_code"],
+                    "series_id": spec["series_id"],
                     "name": spec["name"],
                     "unit": spec["unit"],
-                    "url": spec["url"],
+                    "url": eia_v2_urls[key],
                     "status": "stale_preserved" if pts else "timeout",
                     "stale": True,
                     "points": pts,
@@ -783,7 +632,7 @@ def fetch_eia_wpsr_bundle(
         "mode": "live",
         "wpsr": wpsr,
         "fred_spot": fred_spot,
-        "static_urls": {k: v["url"] for k, v in EIA_WPSR_STATIC_URLS.items()},
+        "eia_v2_urls": eia_v2_urls,
         "fred_series_ids": ["DCOILWTICO", "DCOILBRENTEU", "DHHNGSP", "PCOPPUSDM"],
     }
 

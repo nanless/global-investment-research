@@ -1,0 +1,1970 @@
+"""Pure-stdlib Top-12 L1 official parsers, fetchers & zero-new-source institutional signals.
+
+All live network fetches route exclusively through `gir_core.http_transport` with TLS
+hardening, per-host pacing, secret redaction, and SHA-256 `FetchReceipt` capture. Every
+parser and derived signal is strictly deterministic and offline-testable.
+"""
+
+from __future__ import annotations
+
+from calendar import monthcalendar
+import csv
+from datetime import date, datetime, timedelta
+from html import unescape
+from io import StringIO
+import json
+import math
+import re
+from statistics import median
+from typing import Any, Sequence
+from urllib.parse import urlencode
+
+try:
+    from ..gir_core import http_transport
+    from . import cffex
+    from .eia_fallback import (
+        compute_321_crack_spread,
+        fetch_eia_v2_series,
+        parse_eia_csv,
+        parse_eia_v2_json,
+    )
+    from .l1_registry import L1_OFFICIAL_TIER, L2_PROBABILITY_TIER, L4_SUNSET_STATUS
+except ImportError:  # pragma: no cover - script-dir top-level import
+    from gir_core import http_transport
+    from providers import cffex
+    from providers.eia_fallback import (
+        compute_321_crack_spread,
+        fetch_eia_v2_series,
+        parse_eia_csv,
+        parse_eia_v2_json,
+    )
+    from providers.l1_registry import L1_OFFICIAL_TIER, L2_PROBABILITY_TIER, L4_SUNSET_STATUS
+
+
+# Official L1 Endpoint Constants
+HKEX_DAYQUOT_URL = "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d{yymmdd}e.htm"
+HKEX_SOUTHBOUND_URL = "https://www.hkex.com.hk/eng/csm/DailyStat/data_tab_daily_{yyyymmdd}e.js"
+HKMA_INTERBANK_URL = (
+    "https://api.hkma.gov.hk/public/market-data-and-statistics/"
+    "daily-monetary-statistics/daily-figures-interbank-liquidity"
+)
+HKMA_MONETARY_BASE_URL = (
+    "https://api.hkma.gov.hk/public/market-data-and-statistics/"
+    "daily-monetary-statistics/daily-figures-monetary-base"
+)
+NYFED_REPO_URL = "https://markets.newyorkfed.org/api/rp/all/all/results/last/10.json"
+NYFED_SOMA_URL = "https://markets.newyorkfed.org/api/soma/summary.json"
+NYFED_PRIMARY_DEALERS_URL = "https://markets.newyorkfed.org/api/pd/latest/SBN2024.json"
+TREASURY_MSPD_TABLE1_URL = (
+    "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/debt/mspd/mspd_table_1"
+)
+CFTC_TFF_API_URL = "https://publicreporting.cftc.gov/resource/gpe5-46if.json"
+JAPAN_MOF_WEEKLY_URL = (
+    "https://www.mof.go.jp/english/policy/international_policy/reference/"
+    "itn_transactions_in_securities/week.csv"
+)
+TWSE_MONTHLY_REVENUE_URL = "https://openapi.twse.com.tw/v1/opendata/t187ap05_L"
+
+# Canonical National Team Big-12 A-Share Broad-Based ETFs
+# (100% reconciled against `equity/state/etf_universe.json` & SSE/SZSE share inventory)
+NATIONAL_TEAM_BIG12_ETFS: dict[str, dict[str, str]] = {
+    "510300": {"name": "华泰柏瑞沪深300ETF", "bucket": "csi300", "exchange": "SSE"},
+    "510310": {"name": "易方达沪深300ETF", "bucket": "csi300", "exchange": "SSE"},
+    "510050": {"name": "华夏上证50ETF", "bucket": "sse50", "exchange": "SSE"},
+    "563360": {"name": "华泰柏瑞中证A500ETF", "bucket": "csia500", "exchange": "SSE"},
+    "159352": {"name": "南方中证A500ETF", "bucket": "csia500", "exchange": "SZSE"},
+    "159338": {"name": "国泰中证A500ETF", "bucket": "csia500", "exchange": "SZSE"},
+    "512050": {"name": "华夏中证A500ETF", "bucket": "csia500", "exchange": "SSE"},
+    "510500": {"name": "南方中证500ETF", "bucket": "csi500", "exchange": "SSE"},
+    "512100": {"name": "南方中证1000ETF", "bucket": "csi1000", "exchange": "SSE"},
+    "588000": {"name": "华夏科创50ETF", "bucket": "star50", "exchange": "SSE"},
+    "159915": {"name": "易方达创业板ETF", "bucket": "chinext", "exchange": "SZSE"},
+    "159949": {"name": "华安创业板50ETF", "bucket": "chinext", "exchange": "SZSE"},
+}
+
+# Canonical A-share margin buy % of total turnover thresholds:
+#   <8.0% cold | 8.0%-10.0% normal | 10.0%-11.0% hot | >11.0% overheat
+MARGIN_TURNOVER_THRESHOLDS: tuple[float, float, float] = (8.0, 10.0, 11.0)
+
+TWSE_AI_BELLWETHERS: dict[str, str] = {
+    "2330": "TSMC",
+    "2317": "Hon Hai",
+    "2454": "MediaTek",
+    "2382": "Quanta",
+    "2308": "Delta Electronics",
+    "3711": "ASE Tech",
+}
+
+
+# ---------------------------------------------------------------------------
+# Internal Helpers
+# ---------------------------------------------------------------------------
+
+def _as_dict(val: Any) -> dict[str, Any]:
+    return val if isinstance(val, dict) else {}
+
+
+def _as_list(val: Any) -> list[Any]:
+    return val if isinstance(val, list) else []
+
+
+def _decode_text(raw: bytes | str, *, fallback_encoding: str = "utf-8") -> str:
+    if isinstance(raw, str):
+        return raw
+    for enc in ("utf-8-sig", fallback_encoding, "gb18030", "latin1"):
+        try:
+            return raw.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", errors="replace")
+
+
+def _to_float(val: Any) -> float | None:
+    if val is None or isinstance(val, bool):
+        return None
+    if isinstance(val, (int, float)):
+        f = float(val)
+        return f if math.isfinite(f) else None
+    s = str(val).strip().replace(",", "").replace("$", "").replace("HK$", "").rstrip("%")
+    if not s or s.lower() in ("-", "--", "n/a", "na", "null", "none", "."):
+        return None
+    try:
+        f = float(s)
+    except ValueError:
+        return None
+    return f if math.isfinite(f) else None
+
+
+def _to_int(val: Any) -> int | None:
+    f = _to_float(val)
+    return int(round(f)) if f is not None else None
+
+
+def _parse_iso_date(raw: Any) -> str | None:
+    if raw is None:
+        return None
+    s = str(raw).strip()
+    if not s:
+        return None
+    if len(s) >= 10 and s[4:5] == "-" and s[7:8] == "-":
+        try:
+            return date.fromisoformat(s[:10]).isoformat()
+        except ValueError:
+            pass
+    if len(s) == 8 and s.isdigit():
+        try:
+            return date(int(s[:4]), int(s[4:6]), int(s[6:8])).isoformat()
+        except ValueError:
+            pass
+    for fmt in ("%d/%m/%Y", "%Y/%m/%d", "%m/%d/%Y", "%d %b %Y", "%b %d, %Y", "%d-%b-%Y"):
+        try:
+            return datetime.strptime(s, fmt).date().isoformat()
+        except ValueError:
+            continue
+    return None
+
+
+def _normalize_hk_ticker(code: Any) -> tuple[str, str]:
+    digits = re.sub(r"\D", "", str(code or ""))
+    if not digits:
+        return "", ""
+    padded = digits.zfill(5)
+    return f"{padded}.HK", padded
+
+
+def _normalize_a_code(code: Any) -> str:
+    digits = re.sub(r"\D", "", str(code or ""))
+    return digits[-6:].zfill(6) if digits else ""
+
+
+def _third_friday_of_month(year: int, month: int) -> date:
+    """Return the 3rd Friday of `(year, month)` (official CFFEX index futures expiry rule)."""
+    fridays = [week[4] for week in monthcalendar(year, month) if week[4] != 0]
+    return date(year, month, fridays[2])
+
+
+def _sample_std(values: Sequence[float]) -> float:
+    n = len(values)
+    if n < 2:
+        return 0.0
+    mu = sum(values) / n
+    var = sum((x - mu) ** 2 for x in values) / (n - 1)
+    return math.sqrt(max(0.0, var))
+
+
+# ---------------------------------------------------------------------------
+# 1. HKEX Daily Quotation #short_selling Parser (0 Extra HTTP Requests)
+# ---------------------------------------------------------------------------
+
+_HKEX_SHORT_ANCHOR_RE = re.compile(
+    r"""<a\s+name\s*=\s*["']?short_selling["']?\s*>""", re.IGNORECASE,
+)
+_HKEX_NEXT_ANCHOR_RE = re.compile(r"""<a\s+name\s*=\s*["']?[^"'>\s]+["']?\s*>""", re.IGNORECASE)
+_HKEX_SHORT_ROW_RE = re.compile(
+    r"""^\s*([%*])?\s*(\d{1,5})\s+(.+?)\s+([\d,]+)\s+([\d,]+(?:\.\d+)?)\s*$"""
+)
+_HKEX_DATE_RE = re.compile(r"DATE\s*:\s*(\d{1,2}\s+[A-Z]{3}\s+\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{4})", re.IGNORECASE)
+_HKEX_TOTAL_RE = re.compile(r"TOTAL[^0-9\n]{0,45}?(?:HK\$|HKD|\$)?\s*([\d,]+(?:\.\d+)?)", re.IGNORECASE)
+
+
+def parse_hkex_daily_short_selling(html_text: str | bytes) -> dict[str, Any]:
+    """Parse `#short_selling` stock-level short-sell turnover from HKEX `d{yymmdd}e.htm` (0 extra requests)."""
+    text = _decode_text(html_text, fallback_encoding="latin1")
+    m_date = _HKEX_DATE_RE.search(text[:4000])
+    trade_date = _parse_iso_date(m_date.group(1)) if m_date else None
+
+    m_anchor = _HKEX_SHORT_ANCHOR_RE.search(text)
+    if m_anchor:
+        tail = text[m_anchor.end():]
+        m_next = _HKEX_NEXT_ANCHOR_RE.search(tail)
+        section_raw = tail[: m_next.start()] if m_next else tail
+    else:
+        idx = text.upper().find("SHORT SELLING TURNOVER")
+        if idx < 0:
+            return {
+                "source": "hkex_dayquot_short_selling",
+                "tier": L1_OFFICIAL_TIER,
+                "extra_http_requests": 0,
+                "pit_lag_days": 0,
+                "found": False,
+                "trade_date": trade_date,
+                "stock_count": 0,
+                "total_short_turnover_hkd": 0.0,
+                "total_short_turnover_cny": 0.0,
+                "reported_total_hkd": None,
+                "by_ticker": {},
+                "top_by_turnover": [],
+            }
+        section_raw = text[idx:]
+
+    plain = unescape(re.sub(r"<[^>]+>", "", section_raw))
+    by_ticker: dict[str, dict[str, Any]] = {}
+    reported_total_hkd: float | None = None
+    total_hkd = 0.0
+    total_cny = 0.0
+
+    for line in plain.splitlines():
+        s = line.rstrip()
+        if not s.strip():
+            continue
+        upper = s.upper()
+        if "TOTAL" in upper and ("SHORT" in upper or "HKD" in upper or "TURNOVER" in upper):
+            m_tot = _HKEX_TOTAL_RE.search(s)
+            if m_tot:
+                val = _to_float(m_tot.group(1))
+                if val is not None:
+                    reported_total_hkd = val
+            continue
+        m_row = _HKEX_SHORT_ROW_RE.match(s)
+        if not m_row:
+            continue
+        marker, code_str, name, shares_s, turnover_s = m_row.groups()
+        shares = _to_int(shares_s)
+        turnover = _to_float(turnover_s)
+        if shares is None or turnover is None or shares <= 0 or turnover < 0:
+            continue
+        ticker, padded = _normalize_hk_ticker(code_str)
+        if not ticker:
+            continue
+        currency = "CNY" if (marker == "%" or padded.startswith("8")) else "HKD"
+        row = {
+            "ticker": ticker,
+            "code": padded,
+            "name": " ".join(name.split()),
+            "shares": shares,
+            "turnover": round(turnover, 2),
+            "currency": currency,
+        }
+        by_ticker[ticker] = row
+        if currency == "CNY":
+            total_cny += turnover
+        else:
+            total_hkd += turnover
+
+    top_rows = sorted(by_ticker.values(), key=lambda r: r["turnover"], reverse=True)[:20]
+    return {
+        "source": "hkex_dayquot_short_selling",
+        "tier": L1_OFFICIAL_TIER,
+        "extra_http_requests": 0,
+        "pit_lag_days": 0,
+        "found": bool(by_ticker or reported_total_hkd is not None),
+        "trade_date": trade_date,
+        "stock_count": len(by_ticker),
+        "total_short_turnover_hkd": round(total_hkd, 2),
+        "total_short_turnover_cny": round(total_cny, 2),
+        "reported_total_hkd": round(reported_total_hkd, 2) if reported_total_hkd is not None else None,
+        "by_ticker": by_ticker,
+        "top_by_turnover": top_rows,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 2. HKEX Stock Connect Southbound Daily Parser & Fetcher
+# ---------------------------------------------------------------------------
+
+def _extract_js_json_array(js_text: str) -> Any:
+    cleaned = js_text.strip()
+    cleaned = re.sub(r"^(?:var|let|const)?\s*tabData\s*=\s*", "", cleaned)
+    cleaned = cleaned.rstrip().rstrip(";")
+    return json.loads(cleaned)
+
+
+def _flatten_td_cells(td_field: Any) -> list[str]:
+    if not isinstance(td_field, list):
+        return []
+    out: list[str] = []
+    for item in td_field:
+        if isinstance(item, list):
+            for sub in item:
+                out.append(str(sub).strip())
+        else:
+            out.append(str(item).strip())
+    return out
+
+
+def _parse_southbound_channel(entry: dict[str, Any]) -> dict[str, Any]:
+    buy_val: float | None = None
+    sell_val: float | None = None
+    total_val: float | None = None
+    top10: list[dict[str, Any]] = []
+
+    content = _as_list(entry.get("content"))
+    for block in content:
+        if not isinstance(block, dict):
+            continue
+        table = _as_dict(block.get("table"))
+        schema = _as_list(table.get("schema"))
+        rows = _as_list(table.get("tr"))
+        style = block.get("style")
+
+        # Summary table (style 1 or label-value pairs)
+        if style == 1 or (not top10 and rows and len(_flatten_td_cells(_as_dict(rows[0]).get("td"))) <= 2):
+            schema_labels: list[str] = []
+            if schema and isinstance(schema[0], list):
+                schema_labels = [str(x).strip().lower() for x in schema[0]]
+            for idx, r in enumerate(rows):
+                cells = _flatten_td_cells(_as_dict(r).get("td"))
+                if len(cells) >= 2:
+                    lbl = cells[0].lower()
+                    num = _to_float(cells[1])
+                elif len(cells) == 1 and idx < len(schema_labels):
+                    lbl = schema_labels[idx]
+                    num = _to_float(cells[0])
+                elif len(cells) == 1:
+                    num = _to_float(cells[0])
+                    lbl = ("total", "buy", "sell")[idx] if idx < 3 else ""
+                else:
+                    continue
+                if num is None:
+                    continue
+                if "buy" in lbl and "count" not in lbl and "sell" not in lbl:
+                    buy_val = num
+                elif "sell" in lbl and "count" not in lbl and "buy" not in lbl:
+                    sell_val = num
+                elif "total" in lbl and "count" not in lbl:
+                    total_val = num
+        else:
+            # Top-10 most actively traded stocks table
+            for r in rows:
+                cells = _flatten_td_cells(_as_dict(r).get("td"))
+                if len(cells) < 6:
+                    continue
+                rank = _to_int(cells[0])
+                ticker, code = _normalize_hk_ticker(cells[1])
+                name = " ".join(cells[2].split())
+                b_hkd = _to_float(cells[3])
+                s_hkd = _to_float(cells[4])
+                t_hkd = _to_float(cells[5])
+                if not ticker or b_hkd is None or s_hkd is None:
+                    continue
+                top10.append({
+                    "rank": rank,
+                    "ticker": ticker,
+                    "code": code,
+                    "name": name,
+                    "buy_hkd": round(b_hkd, 2),
+                    "sell_hkd": round(s_hkd, 2),
+                    "net_hkd": round(b_hkd - s_hkd, 2),
+                    "total_hkd": round(t_hkd if t_hkd is not None else (b_hkd + s_hkd), 2),
+                })
+
+    if total_val is None and buy_val is not None and sell_val is not None:
+        total_val = round(buy_val + sell_val, 4)
+    net_val = round(buy_val - sell_val, 4) if (buy_val is not None and sell_val is not None) else None
+
+    return {
+        "market": str(entry.get("market") or ""),
+        "trade_date": _parse_iso_date(entry.get("date")),
+        "buy_hkd_m": round(buy_val, 2) if buy_val is not None else None,
+        "sell_hkd_m": round(sell_val, 2) if sell_val is not None else None,
+        "net_flow_hkd_m": round(net_val, 2) if net_val is not None else None,
+        "total_turnover_hkd_m": round(total_val, 2) if total_val is not None else None,
+        "top10_actives": top10,
+    }
+
+
+def parse_hkex_southbound_daily(js_text: str | bytes) -> dict[str, Any]:
+    """Parse HKEX `data_tab_daily_{YYYYMMDD}e.js` Southbound net flow & Top-10 actives."""
+    raw_text = _decode_text(js_text)
+    parsed = _extract_js_json_array(raw_text)
+    if not isinstance(parsed, list):
+        raise ValueError("HKEX Southbound JS payload must decode to a JSON array")
+
+    sse_sb: dict[str, Any] | None = None
+    szse_sb: dict[str, Any] | None = None
+    for item in parsed:
+        if not isinstance(item, dict):
+            continue
+        mkt = str(item.get("market") or "").lower()
+        item_id = item.get("id")
+        if ("southbound" in mkt and "sse" in mkt) or item_id == 1:
+            sse_sb = _parse_southbound_channel(item)
+        elif ("southbound" in mkt and "szse" in mkt) or item_id == 3:
+            szse_sb = _parse_southbound_channel(item)
+
+    channels = [c for c in (sse_sb, szse_sb) if c is not None]
+    trade_date = next((c["trade_date"] for c in channels if c.get("trade_date")), None)
+
+    buys = [c["buy_hkd_m"] for c in channels if c.get("buy_hkd_m") is not None]
+    sells = [c["sell_hkd_m"] for c in channels if c.get("sell_hkd_m") is not None]
+    combined_buy = round(sum(buys), 2) if buys else None
+    combined_sell = round(sum(sells), 2) if sells else None
+    combined_net = (
+        round(combined_buy - combined_sell, 2)
+        if (combined_buy is not None and combined_sell is not None)
+        else None
+    )
+
+    merged_actives: dict[str, dict[str, Any]] = {}
+    for ch in channels:
+        for row in ch.get("top10_actives") or []:
+            tk = row["ticker"]
+            acc = merged_actives.setdefault(
+                tk,
+                {
+                    "ticker": tk,
+                    "code": row["code"],
+                    "name": row["name"],
+                    "buy_hkd": 0.0,
+                    "sell_hkd": 0.0,
+                    "net_hkd": 0.0,
+                    "total_hkd": 0.0,
+                },
+            )
+            acc["buy_hkd"] = round(acc["buy_hkd"] + row["buy_hkd"], 2)
+            acc["sell_hkd"] = round(acc["sell_hkd"] + row["sell_hkd"], 2)
+            acc["net_hkd"] = round(acc["buy_hkd"] - acc["sell_hkd"], 2)
+            acc["total_hkd"] = round(acc["total_hkd"] + row["total_hkd"], 2)
+
+    combined_top10 = sorted(merged_actives.values(), key=lambda r: r["total_hkd"], reverse=True)[:10]
+
+    return {
+        "source": "hkex_southbound_daily",
+        "tier": L1_OFFICIAL_TIER,
+        "pit_lag_days": 0,
+        "northbound_daily_status": L4_SUNSET_STATUS,
+        "trade_date": trade_date,
+        "sse_southbound": sse_sb,
+        "szse_southbound": szse_sb,
+        "combined_buy_hkd_m": combined_buy,
+        "combined_sell_hkd_m": combined_sell,
+        "combined_net_flow_hkd_m": combined_net,
+        "combined_top10_actives": combined_top10,
+    }
+
+
+def fetch_hkex_southbound_daily(
+    trade_date: str,
+    *,
+    timeout: int = 15,
+) -> tuple[dict[str, Any], http_transport.FetchReceipt]:
+    """Fetch & parse HKEX Stock Connect Southbound daily JS file via `gir_core.http_transport`."""
+    day = date.fromisoformat(trade_date)
+    url = HKEX_SOUTHBOUND_URL.format(yyyymmdd=day.strftime("%Y%m%d"))
+    raw, receipt = http_transport.fetch_with_receipt(url, timeout=timeout)
+    return parse_hkex_southbound_daily(raw), receipt
+
+
+# ---------------------------------------------------------------------------
+# 3. SFC Weekly Aggregated Short Position CSV Parser (Mandatory lag_days = 7)
+# ---------------------------------------------------------------------------
+
+def parse_sfc_weekly_short_csv(csv_text: str | bytes) -> dict[str, Any]:
+    """Parse Hong Kong SFC weekly short-position CSV with mandatory `lag_days = 7` PIT tag."""
+    text = _decode_text(csv_text)
+    reader = csv.DictReader(StringIO(text))
+    if not reader.fieldnames:
+        raise ValueError("SFC weekly short CSV missing header row")
+
+    norm_fields = {f.strip().lower(): f for f in reader.fieldnames if f}
+    date_col = next((v for k, v in norm_fields.items() if "date" in k), None)
+    code_col = next((v for k, v in norm_fields.items() if "code" in k), None)
+    name_col = next((v for k, v in norm_fields.items() if "name" in k), None)
+    shares_col = next((v for k, v in norm_fields.items() if "share" in k), None)
+    value_col = next((v for k, v in norm_fields.items() if "hk$" in k or "value" in k or "hkd" in k), None)
+
+    if not date_col or not code_col or not shares_col or not value_col:
+        raise ValueError(f"SFC weekly short CSV missing required columns: {reader.fieldnames}")
+
+    lag_days = 7
+    snapshot_dates: set[str] = set()
+    by_ticker: dict[str, dict[str, Any]] = {}
+    total_value_hkd = 0.0
+
+    for row in reader:
+        snap_day = _parse_iso_date(row.get(date_col))
+        ticker, code = _normalize_hk_ticker(row.get(code_col))
+        shares = _to_int(row.get(shares_col))
+        val_hkd = _to_float(row.get(value_col))
+        if not snap_day or not ticker or shares is None or val_hkd is None:
+            continue
+        snapshot_dates.add(snap_day)
+        avail_day = (date.fromisoformat(snap_day) + timedelta(days=lag_days)).isoformat()
+        by_ticker[ticker] = {
+            "ticker": ticker,
+            "code": code,
+            "name": str(row.get(name_col) or "").strip() if name_col else "",
+            "snapshot_date": snap_day,
+            "earliest_pit_available_date": avail_day,
+            "lag_days": lag_days,
+            "short_shares": shares,
+            "short_value_hkd": round(val_hkd, 2),
+        }
+        total_value_hkd += val_hkd
+
+    latest_snap = max(snapshot_dates) if snapshot_dates else None
+    earliest_avail = (
+        (date.fromisoformat(latest_snap) + timedelta(days=lag_days)).isoformat()
+        if latest_snap
+        else None
+    )
+    top_by_value = sorted(by_ticker.values(), key=lambda r: r["short_value_hkd"], reverse=True)[:20]
+
+    return {
+        "source": "sfc_weekly_short_positions",
+        "tier": L1_OFFICIAL_TIER,
+        "lag_days": lag_days,
+        "pit_lag_days": lag_days,
+        "pit_policy": "sfc_weekly_t_plus_7_lag",
+        "snapshot_date": latest_snap,
+        "earliest_pit_available_date": earliest_avail,
+        "stock_count": len(by_ticker),
+        "total_short_value_hkd": round(total_value_hkd, 2),
+        "by_ticker": by_ticker,
+        "top_by_value": top_by_value,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 4. HKMA Open API Liquidity Pack (Discount Window + EFBN Interest Payment)
+# ---------------------------------------------------------------------------
+
+def _extract_hkma_records(payload: dict[str, Any] | None) -> list[dict[str, Any]]:
+    recs = _as_list(_as_dict(_as_dict(payload).get("result")).get("records"))
+    return [r for r in recs if isinstance(r, dict)]
+
+
+def parse_hkma_liquidity_pack(
+    interbank_payload: dict[str, Any] | None,
+    monetary_base_payload: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Parse HKMA Open API `discount_window_activities` & EFBN `interest_payment` payloads."""
+    ib_recs = _extract_hkma_records(interbank_payload)
+    mb_recs = _extract_hkma_records(monetary_base_payload)
+
+    ib_latest = ib_recs[0] if ib_recs else {}
+    mb_latest = mb_recs[0] if mb_recs else {}
+
+    dw_val = _to_float(
+        ib_latest.get("discount_window_activities")
+        if ib_latest.get("discount_window_activities") is not None
+        else ib_latest.get("disc_win_activities")
+    )
+    if dw_val is None:
+        dw_val = _to_float(
+            mb_latest.get("discount_window_activities")
+            if mb_latest.get("discount_window_activities") is not None
+            else mb_latest.get("disc_win_activities")
+        )
+
+    efbn_interest = _to_float(
+        mb_latest.get("interest_payment")
+        if mb_latest.get("interest_payment") is not None
+        else mb_latest.get("efbn_interest_payment")
+    )
+    if efbn_interest is None:
+        efbn_interest = _to_float(
+            ib_latest.get("interest_payment")
+            if ib_latest.get("interest_payment") is not None
+            else ib_latest.get("efbn_interest_payment")
+        )
+
+    agg_bal = _to_float(
+        ib_latest.get("closing_balance")
+        if ib_latest.get("closing_balance") is not None
+        else mb_latest.get("aggr_balance_af_disc_win")
+    )
+    efbn_outstanding = _to_float(
+        mb_latest.get("efbn_outstanding")
+        if mb_latest.get("efbn_outstanding") is not None
+        else mb_latest.get("outstanding_efbn")
+    )
+
+    as_of = _parse_iso_date(ib_latest.get("end_of_date") or mb_latest.get("end_of_date"))
+    return {
+        "source": "hkma_liquidity_pack",
+        "tier": L1_OFFICIAL_TIER,
+        "pit_lag_days": 0,
+        "as_of_date": as_of,
+        "discount_window_activities_hkd_m": round(dw_val, 2) if dw_val is not None else None,
+        "discount_window_stress": bool(dw_val is not None and dw_val > 0.0),
+        "efbn_interest_payment_hkd_m": round(efbn_interest, 2) if efbn_interest is not None else None,
+        "efbn_outstanding_hkd_m": round(efbn_outstanding, 2) if efbn_outstanding is not None else None,
+        "aggregate_balance_hkd_m": round(agg_bal, 2) if agg_bal is not None else None,
+        "base_rate_pct": _to_float(ib_latest.get("disc_win_base_rate")),
+        "hibor_overnight_pct": _to_float(ib_latest.get("hibor_overnight")),
+        "hibor_1m_pct": _to_float(ib_latest.get("hibor_fixing_1m")),
+        "hibor_3m_pct": _to_float(ib_latest.get("hibor_fixing_3m")),
+        "forecast_t1_hkd_m": _to_float(ib_latest.get("closing_balance_f1")),
+        "forecast_t2_hkd_m": _to_float(ib_latest.get("closing_balance_f2")),
+        "interbank_records_count": len(ib_recs),
+        "monetary_base_records_count": len(mb_recs),
+    }
+
+
+def fetch_hkma_liquidity_pack(*, pagesize: int = 15, timeout: int = 15) -> dict[str, Any]:
+    """Fetch HKMA Open API `discount_window_activities` + EFBN `interest_payment` via `http_transport`."""
+    qs = urlencode({"pagesize": str(pagesize), "sortby": "end_of_date", "sortorder": "desc"})
+    endpoints = {
+        "interbank_liquidity": f"{HKMA_INTERBANK_URL}?{qs}",
+        "monetary_base": f"{HKMA_MONETARY_BASE_URL}?{qs}",
+    }
+    payloads: dict[str, Any] = {}
+    receipts: dict[str, dict[str, Any]] = {}
+    errors: dict[str, str] = {}
+
+    for key, url in endpoints.items():
+        try:
+            body, receipt = http_transport.fetch_json(url, timeout=timeout)
+            payloads[key] = body
+            receipts[key] = receipt.as_dict()
+        except Exception as exc:  # noqa: BLE001
+            errors[key] = http_transport.redact_secrets(f"{type(exc).__name__}: {exc}")[:160]
+
+    parsed = parse_hkma_liquidity_pack(
+        payloads.get("interbank_liquidity"),
+        payloads.get("monetary_base"),
+    )
+    parsed["ok"] = bool(payloads) and not errors
+    parsed["receipts"] = receipts
+    parsed["errors"] = errors
+    return parsed
+
+
+# ---------------------------------------------------------------------------
+# 5. CFFEX rtj CSV (Dividend-Adjusted Basis) + ccpm XML (<shortname> Net Delta)
+# ---------------------------------------------------------------------------
+
+_CFFEX_EQUITY_PRODUCTS = ("IF", "IH", "IC", "IM")
+_CONTRACT_RE = re.compile(r"^(IF|IH|IC|IM)(\d{4})$")
+
+
+def _parse_cffex_rtj_csv(
+    rtj_csv: str | bytes,
+    *,
+    spot_prices: dict[str, float] | None = None,
+    expected_div_points: dict[str, float] | None = None,
+    trade_date: str | None = None,
+) -> dict[str, dict[str, Any]]:
+    text = _decode_text(rtj_csv, fallback_encoding="gb18030")
+    reader = csv.DictReader(StringIO(text))
+    if not reader.fieldnames:
+        raise ValueError("CFFEX rtj CSV missing header")
+
+    fields = {f.strip().lower(): f for f in reader.fieldnames if f}
+    col_inst = next((v for k, v in fields.items() if k in ("合约代码", "instrumentid", "contract")), None)
+    col_close = next((v for k, v in fields.items() if k in ("今收盘", "close", "closeprice")), None)
+    col_settle = next((v for k, v in fields.items() if k in ("今结算", "settlement", "settlementprice")), None)
+    col_oi = next((v for k, v in fields.items() if k in ("持仓量", "open_interest", "openinterest", "oi")), None)
+    col_vol = next((v for k, v in fields.items() if k in ("成交量", "volume")), None)
+
+    if not col_inst:
+        raise ValueError(f"CFFEX rtj CSV missing contract column: {reader.fieldnames}")
+
+    contracts_by_prod: dict[str, list[dict[str, Any]]] = {p: [] for p in _CFFEX_EQUITY_PRODUCTS}
+    for row in reader:
+        inst = str(row.get(col_inst) or "").strip().upper()
+        m = _CONTRACT_RE.match(inst)
+        if not m:
+            continue
+        prod, yymm = m.group(1), m.group(2)
+        close_px = _to_float(row.get(col_close)) if col_close else None
+        settle_px = _to_float(row.get(col_settle)) if col_settle else None
+        oi = _to_int(row.get(col_oi)) if col_oi else 0
+        vol = _to_int(row.get(col_vol)) if col_vol else 0
+        px = settle_px if settle_px is not None else close_px
+        if px is None or px <= 0:
+            continue
+        yr = 2000 + int(yymm[:2])
+        mo = int(yymm[2:4])
+        expiry = _third_friday_of_month(yr, mo).isoformat() if 1 <= mo <= 12 else None
+        contracts_by_prod[prod].append({
+            "contract": inst,
+            "product": prod,
+            "yymm": yymm,
+            "expiry_date": expiry,
+            "close": round(close_px, 2) if close_px is not None else None,
+            "settlement": round(settle_px, 2) if settle_px is not None else None,
+            "price_used": round(px, 2),
+            "open_interest": oi or 0,
+            "volume": vol or 0,
+        })
+
+    spots = {k.upper(): float(v) for k, v in (spot_prices or {}).items() if _to_float(v) is not None}
+    divs = {k.upper(): float(v) for k, v in (expected_div_points or {}).items() if _to_float(v) is not None}
+    td_obj = date.fromisoformat(trade_date) if trade_date else None
+
+    out: dict[str, dict[str, Any]] = {}
+    for prod, rows in contracts_by_prod.items():
+        if not rows:
+            continue
+        rows.sort(key=lambda r: (-r["open_interest"], r["yymm"]))
+        main = dict(rows[0])
+        spot = spots.get(prod)
+        div_pts = divs.get(prod, 0.0)
+        if spot is not None and spot > 0:
+            raw_basis = main["price_used"] - spot
+            div_adj_basis = raw_basis + div_pts
+            raw_basis_pct = (raw_basis / spot) * 100.0
+            div_adj_pct = (div_adj_basis / spot) * 100.0
+            dte: int | None = None
+            ann_div_adj_pct: float | None = None
+            if td_obj is not None and main.get("expiry_date"):
+                dte = max(1, (date.fromisoformat(main["expiry_date"]) - td_obj).days)
+                ann_div_adj_pct = round(div_adj_pct * (365.0 / dte), 2)
+            main.update({
+                "spot_price": round(spot, 2),
+                "expected_div_points": round(div_pts, 2),
+                "raw_basis": round(raw_basis, 2),
+                "raw_basis_pct": round(raw_basis_pct, 3),
+                "div_adjusted_basis": round(div_adj_basis, 2),
+                "div_adjusted_basis_pct": round(div_adj_pct, 3),
+                "days_to_expiry": dte,
+                "ann_div_adjusted_basis_pct": ann_div_adj_pct,
+            })
+        main["all_contracts_count"] = len(rows)
+        out[prod] = main
+    return out
+
+
+def parse_cffex_rtj_and_ccpm(
+    rtj_csv: str | bytes,
+    ccpm_xml: str | bytes | dict[str, str | bytes],
+    *,
+    spot_prices: dict[str, float] | None = None,
+    expected_div_points: dict[str, float] | None = None,
+    trade_date: str | None = None,
+) -> dict[str, Any]:
+    """Parse CFFEX daily settlement CSV (`rtj`) + member XML (`ccpm`) for `IF/IH/IC/IM`."""
+    xml_date: str | None = None
+    positioning: dict[str, dict[str, Any]] = {}
+    if isinstance(ccpm_xml, dict):
+        items = [(str(k).strip().upper(), v) for k, v in ccpm_xml.items() if v]
+    elif ccpm_xml:
+        items = [("", ccpm_xml)]
+    else:
+        items = []
+
+    for key_hint, blob in items:
+        prods = (key_hint,) if key_hint in _CFFEX_EQUITY_PRODUCTS else _CFFEX_EQUITY_PRODUCTS
+        for prod in prods:
+            try:
+                res = cffex.parse_cffex_member_xml(blob, prod, include_members=True)
+            except ValueError:
+                continue
+            if res.get("trade_date"):
+                xml_date = res["trade_date"]
+            positioning[prod] = res
+
+    resolved_date = trade_date or xml_date
+    basis = _parse_cffex_rtj_csv(
+        rtj_csv,
+        spot_prices=spot_prices,
+        expected_div_points=expected_div_points,
+        trade_date=resolved_date,
+    )
+    return {
+        "source": "cffex_rtj_and_ccpm",
+        "tier": L1_OFFICIAL_TIER,
+        "pit_lag_days": 0,
+        "trade_date": resolved_date,
+        "basis_by_product": basis,
+        "positioning_by_product": positioning,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 6. National Team Big-12 ETF Flow & A-Share Margin Turnover Regime
+# ---------------------------------------------------------------------------
+
+def compute_national_team_big12_flow(
+    etf_shares_by_code: dict[str, Any],
+) -> dict[str, Any]:
+    """Track daily net creation/redemption flow across the National Team Big-12 A-share ETFs."""
+    normalized: dict[str, Any] = {}
+    for raw_code, val in (etf_shares_by_code or {}).items():
+        code = _normalize_a_code(raw_code)
+        if code:
+            normalized[code] = val
+
+    per_etf: dict[str, dict[str, Any]] = {}
+    by_bucket: dict[str, float] = {}
+    total_cny = 0.0
+
+    for code, meta in NATIONAL_TEAM_BIG12_ETFS.items():
+        entry = normalized.get(code)
+        if entry is None:
+            continue
+        share_delta: float | None = None
+        nav: float | None = None
+
+        if isinstance(entry, dict):
+            nav = _to_float(entry.get("nav") or entry.get("price") or entry.get("iopv"))
+            if entry.get("share_change") is not None:
+                share_delta = _to_float(entry.get("share_change"))
+            elif entry.get("curr_shares") is not None and entry.get("prev_shares") is not None:
+                c_sh = _to_float(entry.get("curr_shares"))
+                p_sh = _to_float(entry.get("prev_shares"))
+                if c_sh is not None and p_sh is not None:
+                    share_delta = c_sh - p_sh
+        elif isinstance(entry, (list, tuple)) and len(entry) >= 2:
+            # Series of (date, shares, nav) sorted ascending
+            prev_row, curr_row = entry[-2], entry[-1]
+            if isinstance(prev_row, (list, tuple)) and isinstance(curr_row, (list, tuple)):
+                p_sh = _to_float(prev_row[1]) if len(prev_row) >= 2 else None
+                c_sh = _to_float(curr_row[1]) if len(curr_row) >= 2 else None
+                nav = _to_float(curr_row[2]) if len(curr_row) >= 3 else None
+                if p_sh is not None and c_sh is not None:
+                    share_delta = c_sh - p_sh
+
+        if share_delta is None or nav is None or nav <= 0:
+            continue
+
+        flow_cny = share_delta * nav
+        flow_100m = flow_cny / 1e8
+        total_cny += flow_cny
+        bucket = meta["bucket"]
+        by_bucket[bucket] = round(by_bucket.get(bucket, 0.0) + flow_100m, 2)
+        per_etf[code] = {
+            "code": code,
+            "name": meta["name"],
+            "bucket": bucket,
+            "share_delta": round(share_delta, 2),
+            "nav": round(nav, 4),
+            "net_flow_cny": round(flow_cny, 2),
+            "net_flow_cny_100m": round(flow_100m, 2),
+        }
+
+    total_100m = round(total_cny / 1e8, 2)
+    if total_100m >= 50.0:
+        signal = "heavy_support_inflow"
+    elif total_100m >= 15.0:
+        signal = "moderate_support_inflow"
+    elif total_100m <= -15.0:
+        signal = "net_redemption_outflow"
+    else:
+        signal = "neutral_flow"
+
+    missing = [code for code in NATIONAL_TEAM_BIG12_ETFS if code not in per_etf]
+    return {
+        "source": "national_team_big12_etf_flow",
+        "tier": L1_OFFICIAL_TIER,
+        "pit_lag_days": 1,
+        "tracked_universe_size": len(NATIONAL_TEAM_BIG12_ETFS),
+        "covered_count": len(per_etf),
+        "missing_codes": missing,
+        "total_net_flow_cny": round(total_cny, 2),
+        "total_net_flow_cny_100m": total_100m,
+        "by_index_bucket_100m": by_bucket,
+        "by_etf": per_etf,
+        "intervention_signal": signal,
+    }
+
+
+def classify_margin_turnover_regime(margin_buy_pct: float) -> dict[str, Any]:
+    """Classify A-share margin buy % of total turnover (`<8%` cold / `10-11%` hot / `>11%` overheat)."""
+    if isinstance(margin_buy_pct, bool) or not isinstance(margin_buy_pct, (int, float)):
+        raise ValueError(f"margin_buy_pct must be numeric, got {margin_buy_pct!r}")
+    val = float(margin_buy_pct)
+    if not math.isfinite(val) or val < 0:
+        raise ValueError(f"margin_buy_pct must be finite and non-negative, got {margin_buy_pct!r}")
+
+    cold_upper, hot_lower, overheat_lower = MARGIN_TURNOVER_THRESHOLDS
+    if val < cold_upper:
+        regime, band, risk_flag = "cold", f"<{cold_upper:g}%", "low_leverage_sentiment"
+    elif val < hot_lower:
+        regime, band, risk_flag = "normal", f"{cold_upper:g}%-{hot_lower:g}%", "healthy_participation"
+    elif val <= overheat_lower:
+        regime, band, risk_flag = "hot", f"{hot_lower:g}%-{overheat_lower:g}%", "elevated_leverage_watch"
+    else:
+        regime, band, risk_flag = "overheat", f">{overheat_lower:g}%", "crowded_leverage_red_flag"
+
+    return {
+        "margin_buy_pct": round(val, 3),
+        "regime": regime,
+        "threshold_band": band,
+        "risk_flag": risk_flag,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 7. NY Fed (Repo/RRP, SOMA, Primary Dealers FR 2004) & Treasury QRA Pack
+# ---------------------------------------------------------------------------
+
+_NYFED_UNIT_DIVISORS: dict[str, float] = {
+    "usd": 1e9,
+    "usd_b": 1.0,
+}
+
+
+def _nyfed_usd_b_divisor(input_unit: str) -> float:
+    unit_key = str(input_unit).strip().lower()
+    divisor = _NYFED_UNIT_DIVISORS.get(unit_key)
+    if divisor is None:
+        raise ValueError(f"Unsupported NY Fed input_unit {input_unit!r}; expected 'usd' or 'usd_b'")
+    return divisor
+
+
+def parse_nyfed_repo_json(
+    payload: dict[str, Any],
+    *,
+    input_unit: str = "usd",
+) -> dict[str, Any]:
+    """Parse NY Fed Repo / ON RRP operations JSON (official fields are in USD dollars)."""
+    scale = _nyfed_usd_b_divisor(input_unit)
+    ops = _as_list(_as_dict(_as_dict(payload).get("repo")).get("operations"))
+    latest_rrp: dict[str, Any] | None = None
+    latest_repo: dict[str, Any] | None = None
+
+    def _op_date(op: dict[str, Any]) -> str:
+        return _parse_iso_date(op.get("operationDate")) or ""
+
+    for op in sorted((o for o in ops if isinstance(o, dict)), key=_op_date):
+        op_type = str(op.get("operationType") or "").lower()
+        amt_raw = _to_float(op.get("totalAmtAccepted"))
+        if amt_raw is None:
+            continue
+        amt_usd_b = round(amt_raw / scale, 6)
+        rec = {
+            "operation_date": _op_date(op),
+            "operation_type": op.get("operationType"),
+            "accepted_usd_b": amt_usd_b,
+            "participating_counterparties": _to_int(op.get("participatingCpty")),
+        }
+        if "reverse" in op_type:
+            latest_rrp = rec
+        elif "repo" in op_type:
+            latest_repo = rec
+
+    return {
+        "latest_on_rrp": latest_rrp,
+        "latest_srf_repo": latest_repo,
+        "operations_parsed": len(ops),
+    }
+
+
+def parse_nyfed_soma_json(
+    payload: dict[str, Any],
+    *,
+    input_unit: str = "usd",
+) -> dict[str, Any]:
+    """Parse NY Fed SOMA summary JSON (official fields are in USD dollars)."""
+    scale = _nyfed_usd_b_divisor(input_unit)
+    rows = _as_list(_as_dict(_as_dict(payload).get("soma")).get("summary"))
+    cleaned: list[dict[str, Any]] = []
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        day = _parse_iso_date(r.get("asOfDate"))
+        total = _to_float(r.get("total"))
+        if not day or total is None:
+            continue
+        bills = (_to_float(r.get("bills")) or 0.0) / scale
+        notesbonds = (_to_float(r.get("notesbonds")) or 0.0) / scale
+        tips = (_to_float(r.get("tips")) or 0.0) / scale
+        mbs = (_to_float(r.get("mbs")) or 0.0) / scale
+        cleaned.append({
+            "as_of_date": day,
+            "total_usd_b": round(total / scale, 6),
+            "treasuries_usd_b": round(bills + notesbonds + tips, 6),
+            "mbs_usd_b": round(mbs, 6),
+        })
+    cleaned.sort(key=lambda x: x["as_of_date"])
+    if not cleaned:
+        return {"as_of_date": None, "total_usd_b": None, "weekly_change_usd_b": None, "count": 0}
+    latest = cleaned[-1]
+    weekly_chg = round(latest["total_usd_b"] - cleaned[-2]["total_usd_b"], 6) if len(cleaned) >= 2 else None
+    return {**latest, "weekly_change_usd_b": weekly_chg, "count": len(cleaned)}
+
+
+def parse_nyfed_primary_dealers_json(payload: dict[str, Any]) -> dict[str, Any]:
+    """Parse NY Fed FR 2004 Primary Dealer Statistics JSON (`pit_lag_days = 8`)."""
+    rows = _as_list(_as_dict(_as_dict(payload).get("pd")).get("timeseries"))
+    latest_date: str | None = None
+    values_by_key: dict[str, float] = {}
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        day = _parse_iso_date(r.get("asofdate") or r.get("asOfDate"))
+        kid = str(r.get("keyid") or r.get("keyId") or "").strip()
+        val = _to_float(r.get("value"))
+        if not day or not kid or val is None:
+            continue
+        if latest_date is None or day > latest_date:
+            latest_date = day
+            values_by_key = {kid: val}
+        elif day == latest_date:
+            values_by_key[kid] = val
+    return {
+        "as_of_date": latest_date,
+        "pit_lag_days": 8,
+        "series_count": len(values_by_key),
+        "positions_usd_m": values_by_key,
+    }
+
+
+def parse_treasury_mspd_qra_bills_share(payload: dict[str, Any]) -> dict[str, Any]:
+    """Parse Treasury Fiscal Data `mspd_table_1` and compute QRA T-Bills Share % of Marketable Debt."""
+    rows = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(rows, list):
+        raise ValueError("Treasury MSPD Table 1 payload missing data list")
+
+    by_date: dict[str, dict[str, float]] = {}
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        day = _parse_iso_date(r.get("record_date"))
+        desc = str(r.get("security_type_desc") or "").strip()
+        amt = _to_float(r.get("total_mil_amt"))
+        if not day or not desc or amt is None:
+            continue
+        by_date.setdefault(day, {})[desc.lower()] = amt
+
+    if not by_date:
+        return {
+            "record_date": None,
+            "bills_usd_m": None,
+            "total_marketable_usd_m": None,
+            "bills_share_pct": None,
+            "above_tbac_20pct_guideline": None,
+        }
+
+    latest_day = max(by_date.keys())
+    snap = by_date[latest_day]
+    bills = snap.get("bills")
+    total_mkt = snap.get("total marketable")
+    if total_mkt is None:
+        mkt_keys = (
+            "bills",
+            "notes",
+            "bonds",
+            "treasury inflation-protected securities (tips)",
+            "floating rate notes (frn)",
+            "federal financing bank",
+        )
+        parts = [snap[k] for k in mkt_keys if k in snap]
+        total_mkt = sum(parts) if parts else None
+
+    share_pct = round((bills / total_mkt) * 100.0, 2) if (bills is not None and total_mkt and total_mkt > 0) else None
+    return {
+        "record_date": latest_day,
+        "bills_usd_m": round(bills, 2) if bills is not None else None,
+        "total_marketable_usd_m": round(total_mkt, 2) if total_mkt is not None else None,
+        "bills_share_pct": share_pct,
+        "tbac_recommended_band_pct": [15.0, 20.0],
+        "above_tbac_20pct_guideline": bool(share_pct is not None and share_pct > 20.0),
+    }
+
+
+def fetch_nyfed_and_qra_pack(*, timeout: int = 15) -> dict[str, Any]:
+    """Fetch NY Fed Repo/RRP + SOMA + Primary Dealers FR 2004 + Treasury MSPD QRA via `http_transport`."""
+    mspd_url = f"{TREASURY_MSPD_TABLE1_URL}?{urlencode({'sort': '-record_date', 'page[size]': '50'})}"
+    endpoints = {
+        "nyfed_repo": (NYFED_REPO_URL, parse_nyfed_repo_json),
+        "nyfed_soma": (NYFED_SOMA_URL, parse_nyfed_soma_json),
+        "nyfed_primary_dealers": (NYFED_PRIMARY_DEALERS_URL, parse_nyfed_primary_dealers_json),
+        "treasury_mspd_qra": (mspd_url, parse_treasury_mspd_qra_bills_share),
+    }
+    data: dict[str, Any] = {}
+    receipts: dict[str, dict[str, Any]] = {}
+    errors: dict[str, str] = {}
+
+    for key, (url, parser) in endpoints.items():
+        try:
+            body, receipt = http_transport.fetch_json(url, timeout=timeout)
+            data[key] = parser(body)
+            receipts[key] = receipt.as_dict()
+        except Exception as exc:  # noqa: BLE001
+            errors[key] = http_transport.redact_secrets(f"{type(exc).__name__}: {exc}")[:160]
+
+    return {
+        "source": "nyfed_and_treasury_qra_pack",
+        "tier": L1_OFFICIAL_TIER,
+        "ok": bool(data) and not errors,
+        "data": data,
+        "receipts": receipts,
+        "errors": errors,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 8. CFTC Traders in Financial Futures (TFF) JSON Parser (Mandatory lag_days=3)
+# ---------------------------------------------------------------------------
+
+def parse_cftc_tff_json(payload: list[dict[str, Any]] | dict[str, Any] | bytes | str) -> dict[str, Any]:
+    """Parse CFTC TFF JSON into Leveraged-Money & Asset-Manager net positioning (`lag_days = 3`)."""
+    if isinstance(payload, (bytes, bytearray)):
+        parsed = json.loads(_decode_text(payload))
+    elif isinstance(payload, str):
+        parsed = json.loads(payload)
+    else:
+        parsed = payload
+
+    rows = parsed.get("data") if isinstance(parsed, dict) else parsed
+    if not isinstance(rows, list):
+        raise ValueError("CFTC TFF payload must be a JSON list or dict containing 'data' list")
+
+    lag_days = 3
+    by_code_rows: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        day = _parse_iso_date(r.get("report_date_as_yyyy_mm_dd") or r.get("as_of_date_in_form_yyyy_mm_dd"))
+        code = str(r.get("cftc_contract_market_code") or "").strip().upper()
+        if not day or not code:
+            continue
+        oi = _to_int(r.get("open_interest_all")) or 0
+        lev_l = _to_int(r.get("lev_money_positions_long"))
+        lev_s = _to_int(r.get("lev_money_positions_short"))
+        am_l = _to_int(r.get("asset_mgr_positions_long"))
+        am_s = _to_int(r.get("asset_mgr_positions_short"))
+        dlr_l = _to_int(r.get("dealer_positions_long_all"))
+        dlr_s = _to_int(r.get("dealer_positions_short_all"))
+        if lev_l is None or lev_s is None or am_l is None or am_s is None:
+            continue
+        lev_net = lev_l - lev_s
+        am_net = am_l - am_s
+        dlr_net = (dlr_l - dlr_s) if (dlr_l is not None and dlr_s is not None) else None
+        avail_day = (date.fromisoformat(day) + timedelta(days=lag_days)).isoformat()
+        by_code_rows.setdefault(code, []).append({
+            "report_date": day,
+            "earliest_pit_available_date": avail_day,
+            "lag_days": lag_days,
+            "cftc_code": code,
+            "market_name": str(r.get("market_and_exchange_names") or "").strip(),
+            "open_interest": oi,
+            "lev_money_long": lev_l,
+            "lev_money_short": lev_s,
+            "lev_money_net": lev_net,
+            "lev_money_net_oi_pct": round(100.0 * lev_net / oi, 2) if oi > 0 else 0.0,
+            "asset_mgr_long": am_l,
+            "asset_mgr_short": am_s,
+            "asset_mgr_net": am_net,
+            "asset_mgr_net_oi_pct": round(100.0 * am_net / oi, 2) if oi > 0 else 0.0,
+            "dealer_net": dlr_net,
+            "am_minus_lev_divergence": am_net - lev_net,
+        })
+
+    contracts: dict[str, dict[str, Any]] = {}
+    for code, recs in by_code_rows.items():
+        recs.sort(key=lambda x: x["report_date"])
+        latest = dict(recs[-1])
+        if len(recs) >= 2:
+            latest["lev_money_net_wow"] = latest["lev_money_net"] - recs[-2]["lev_money_net"]
+            latest["asset_mgr_net_wow"] = latest["asset_mgr_net"] - recs[-2]["asset_mgr_net"]
+        else:
+            latest["lev_money_net_wow"] = None
+            latest["asset_mgr_net_wow"] = None
+        latest["history_weeks"] = len(recs)
+        contracts[code] = latest
+
+    latest_report_date = max((c["report_date"] for c in contracts.values()), default=None)
+    return {
+        "source": "cftc_tff_positioning",
+        "tier": L1_OFFICIAL_TIER,
+        "lag_days": lag_days,
+        "pit_lag_days": lag_days,
+        "latest_report_date": latest_report_date,
+        "contract_count": len(contracts),
+        "contracts": contracts,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 9. Prediction Market Odds Parser (Polymarket + Kalshi — Strictly L2 Reference)
+# ---------------------------------------------------------------------------
+
+def _parse_polymarket_list(payload: Any) -> list[dict[str, Any]]:
+    if payload is None:
+        return []
+    if isinstance(payload, (bytes, bytearray, str)):
+        payload = json.loads(_decode_text(payload))
+
+    raw_markets: list[dict[str, Any]] = []
+    if isinstance(payload, list):
+        for item in payload:
+            if isinstance(item, dict):
+                if isinstance(item.get("markets"), list):
+                    raw_markets.extend(m for m in item["markets"] if isinstance(m, dict))
+                else:
+                    raw_markets.append(item)
+    elif isinstance(payload, dict):
+        if isinstance(payload.get("markets"), list):
+            raw_markets.extend(m for m in payload["markets"] if isinstance(m, dict))
+        elif isinstance(payload.get("events"), list):
+            for ev in payload["events"]:
+                if isinstance(ev, dict) and isinstance(ev.get("markets"), list):
+                    raw_markets.extend(m for m in ev["markets"] if isinstance(m, dict))
+
+    out: list[dict[str, Any]] = []
+    for m in raw_markets:
+        question = str(m.get("question") or m.get("title") or "").strip()
+        outcomes = m.get("outcomes")
+        prices = m.get("outcomePrices")
+        if isinstance(outcomes, str):
+            try:
+                outcomes = json.loads(outcomes)
+            except ValueError:
+                outcomes = []
+        if isinstance(prices, str):
+            try:
+                prices = json.loads(prices)
+            except ValueError:
+                prices = []
+        yes_prob: float | None = None
+        if isinstance(outcomes, list) and isinstance(prices, list) and len(outcomes) == len(prices):
+            for label, px in zip(outcomes, prices):
+                if str(label).strip().lower() == "yes":
+                    yes_prob = _to_float(px)
+                    break
+            if yes_prob is None and prices:
+                yes_prob = _to_float(prices[0])
+        elif m.get("yes_prob") is not None:
+            yes_prob = _to_float(m.get("yes_prob"))
+
+        if not question or yes_prob is None:
+            continue
+        if yes_prob > 1.0 and yes_prob <= 100.0:
+            yes_prob /= 100.0
+        yes_prob = max(0.0, min(1.0, yes_prob))
+        out.append({
+            "venue": "polymarket",
+            "id": str(m.get("slug") or m.get("id") or ""),
+            "question": question,
+            "yes_prob": round(yes_prob, 4),
+            "no_prob": round(1.0 - yes_prob, 4),
+            "volume_usd": _to_float(m.get("volumeNum") if m.get("volumeNum") is not None else m.get("volume")),
+            "liquidity_usd": _to_float(m.get("liquidityNum") if m.get("liquidityNum") is not None else m.get("liquidity")),
+            "end_date": _parse_iso_date(m.get("endDate") or m.get("end_date")),
+        })
+    return out
+
+
+def _parse_kalshi_list(payload: Any) -> list[dict[str, Any]]:
+    if payload is None:
+        return []
+    if isinstance(payload, (bytes, bytearray, str)):
+        payload = json.loads(_decode_text(payload))
+
+    rows = payload.get("markets") if isinstance(payload, dict) else payload
+    if not isinstance(rows, list):
+        return []
+
+    def _norm_prob(val: Any) -> float | None:
+        f = _to_float(val)
+        if f is None:
+            return None
+        if f > 1.0 and f <= 100.0:
+            f /= 100.0
+        return max(0.0, min(1.0, f)) if 0.0 <= f <= 1.0 else None
+
+    out: list[dict[str, Any]] = []
+    for m in rows:
+        if not isinstance(m, dict):
+            continue
+        ticker = str(m.get("ticker") or "").strip()
+        title = str(m.get("title") or m.get("subtitle") or ticker).strip()
+        bid = _norm_prob(m.get("yes_bid_dollars") if m.get("yes_bid_dollars") is not None else m.get("yes_bid"))
+        ask = _norm_prob(m.get("yes_ask_dollars") if m.get("yes_ask_dollars") is not None else m.get("yes_ask"))
+        last = _norm_prob(m.get("last_price_dollars") if m.get("last_price_dollars") is not None else m.get("last_price"))
+
+        if bid is not None and ask is not None and ask >= bid:
+            yes_prob = 0.5 * (bid + ask)
+        elif last is not None:
+            yes_prob = last
+        elif bid is not None:
+            yes_prob = bid
+        elif ask is not None:
+            yes_prob = ask
+        else:
+            continue
+
+        out.append({
+            "venue": "kalshi",
+            "id": ticker,
+            "question": title,
+            "yes_prob": round(yes_prob, 4),
+            "no_prob": round(1.0 - yes_prob, 4),
+            "bid_prob": round(bid, 4) if bid is not None else None,
+            "ask_prob": round(ask, 4) if ask is not None else None,
+            "volume_contracts": _to_int(m.get("volume")),
+            "open_interest": _to_int(m.get("open_interest")),
+        })
+    return out
+
+
+def parse_prediction_market_odds(
+    polymarket_json: Any = None,
+    kalshi_json: Any = None,
+) -> dict[str, Any]:
+    """Parse free no-key Polymarket & Kalshi odds, strictly tagged as L2 probability reference."""
+    poly = _parse_polymarket_list(polymarket_json)
+    kalshi = _parse_kalshi_list(kalshi_json)
+    return {
+        "source": "prediction_market_odds",
+        "data_tier": L2_PROBABILITY_TIER,
+        "tier": L2_PROBABILITY_TIER,
+        "is_l1_official": False,
+        "advisory_only": True,
+        "polymarket_count": len(poly),
+        "kalshi_count": len(kalshi),
+        "total_markets": len(poly) + len(kalshi),
+        "polymarket": poly,
+        "kalshi": kalshi,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 10. Non-US Satellite (Japan MOF, ECB SDMX, TWSE) & Energy L1 Pack
+# ---------------------------------------------------------------------------
+
+def parse_japan_mof_weekly_csv(csv_text: str | bytes) -> dict[str, Any]:
+    """Parse Japan MOF weekly foreign securities investment CSV (inward equity & bond flows, 100M JPY)."""
+    text = _decode_text(csv_text)
+    rows_out: list[dict[str, Any]] = []
+    reader = csv.reader(StringIO(text))
+    header: list[str] | None = None
+    eq_col: int | None = None
+    bond_col: int | None = None
+
+    for row in reader:
+        if not row or len(row) < 2:
+            continue
+        cells = [c.strip() for c in row]
+        # Detect header row if present
+        joined_low = " ".join(cells).lower()
+        if header is None and ("equity" in joined_low or "stock" in joined_low or "bond" in joined_low):
+            header = [c.lower() for c in cells]
+            eq_col = next(
+                (i for i, h in enumerate(header) if ("equity" in h or "stock" in h) and ("net" in h or len(header) <= 4)),
+                None,
+            )
+            bond_col = next(
+                (i for i, h in enumerate(header) if "bond" in h and ("net" in h or len(header) <= 4)),
+                None,
+            )
+            continue
+
+        # Parse week-end date (supports "2026/11/22-2026/11/28" or single ISO/slash date)
+        d_raw = cells[0]
+        if "-" in d_raw and len(d_raw) > 12:
+            d_raw = d_raw.split("-")[-1].strip()
+        elif "~" in d_raw:
+            d_raw = d_raw.split("~")[-1].strip()
+        week_end = _parse_iso_date(d_raw)
+        if not week_end:
+            continue
+
+        if eq_col is not None and eq_col < len(cells):
+            eq_net = _to_float(cells[eq_col])
+            bond_net = _to_float(cells[bond_col]) if (bond_col is not None and bond_col < len(cells)) else None
+        else:
+            eq_net = _to_float(cells[1])
+            bond_net = _to_float(cells[2]) if len(cells) >= 3 else None
+
+        if eq_net is None and bond_net is None:
+            continue
+        rows_out.append({
+            "week_end": week_end,
+            "foreign_equity_net_100m_jpy": round(eq_net, 2) if eq_net is not None else None,
+            "foreign_bond_net_100m_jpy": round(bond_net, 2) if bond_net is not None else None,
+        })
+
+    rows_out.sort(key=lambda r: r["week_end"])
+    eq_vals = [r["foreign_equity_net_100m_jpy"] for r in rows_out[-4:] if r["foreign_equity_net_100m_jpy"] is not None]
+    bond_vals = [r["foreign_bond_net_100m_jpy"] for r in rows_out[-4:] if r["foreign_bond_net_100m_jpy"] is not None]
+    return {
+        "source": "japan_mof_weekly_flow",
+        "tier": L1_OFFICIAL_TIER,
+        "pit_lag_days": 5,
+        "weeks": len(rows_out),
+        "latest": rows_out[-1] if rows_out else None,
+        "rolling_4w_equity_net_100m_jpy": round(sum(eq_vals), 2) if eq_vals else None,
+        "rolling_4w_bond_net_100m_jpy": round(sum(bond_vals), 2) if bond_vals else None,
+        "history": rows_out,
+    }
+
+
+def parse_ecb_sdmx_series(payload: dict[str, Any] | bytes | str) -> dict[str, Any]:
+    """Parse ECB SDMX Data API (`IRS` long-term rates or `BLS` bank lending survey) in SDMX-JSON or SDMX-CSV."""
+    if isinstance(payload, (bytes, bytearray)):
+        text = _decode_text(payload).strip()
+        if text.startswith("{"):
+            payload = json.loads(text)
+        else:
+            payload = text
+    elif isinstance(payload, str) and payload.strip().startswith("{"):
+        payload = json.loads(payload)
+
+    series_map: dict[str, list[tuple[str, float]]] = {}
+    if isinstance(payload, dict):
+        datasets = _as_list(payload.get("dataSets"))
+        structure = _as_dict(payload.get("structure"))
+        dimensions = _as_dict(structure.get("dimensions"))
+        obs_dims = _as_list(dimensions.get("observation"))
+        time_values: list[str] = []
+        if obs_dims and isinstance(obs_dims[0], dict):
+            time_values = [
+                str(v.get("id") or "")
+                for v in _as_list(obs_dims[0].get("values"))
+                if isinstance(v, dict)
+            ]
+        if datasets and isinstance(datasets[0], dict):
+            raw_series = _as_dict(datasets[0].get("series"))
+            for s_key, s_body in raw_series.items():
+                obs = _as_dict(_as_dict(s_body).get("observations"))
+                pts: list[tuple[str, float]] = []
+                for idx_s, arr in obs.items():
+                    idx = _to_int(idx_s)
+                    if idx is None or not (0 <= idx < len(time_values)):
+                        continue
+                    val = _to_float(arr[0]) if isinstance(arr, list) and arr else _to_float(arr)
+                    if val is not None:
+                        pts.append((time_values[idx], val))
+                pts.sort(key=lambda x: x[0])
+                if pts:
+                    series_map[str(s_key)] = pts
+    elif isinstance(payload, str):
+        reader = csv.DictReader(StringIO(payload))
+        if reader.fieldnames:
+            fields = {f.strip().upper(): f for f in reader.fieldnames if f}
+            col_time = fields.get("TIME_PERIOD")
+            col_val = fields.get("OBS_VALUE")
+            col_key = fields.get("KEY") or fields.get("SERIES_KEY")
+            if col_time and col_val:
+                for row in reader:
+                    period = str(row.get(col_time) or "").strip()
+                    val = _to_float(row.get(col_val))
+                    key = str(row.get(col_key) or "default").strip() if col_key else "default"
+                    if period and val is not None:
+                        series_map.setdefault(key, []).append((period, val))
+                for pts in series_map.values():
+                    pts.sort(key=lambda x: x[0])
+
+    latest_by_series = {k: v[-1] for k, v in series_map.items() if v}
+    return {
+        "source": "ecb_sdmx",
+        "tier": L1_OFFICIAL_TIER,
+        "series_count": len(series_map),
+        "latest_by_series": latest_by_series,
+        "series": series_map,
+    }
+
+
+def _roc_ym_to_iso(raw_ym: str) -> str | None:
+    s = re.sub(r"\D", "", str(raw_ym or ""))
+    if len(s) == 5:  # ROC YYYMM e.g. "11510" -> "2026-10"
+        yr = int(s[:3]) + 1911
+        mo = int(s[3:5])
+        return f"{yr:04d}-{mo:02d}" if 1 <= mo <= 12 else None
+    if len(s) == 6:  # Gregorian YYYYMM
+        yr = int(s[:4])
+        mo = int(s[4:6])
+        return f"{yr:04d}-{mo:02d}" if 1 <= mo <= 12 else None
+    if re.fullmatch(r"\d{4}-\d{2}", str(raw_ym or "").strip()):
+        return str(raw_ym).strip()
+    return None
+
+
+def parse_twse_monthly_revenue_json(payload: list[dict[str, Any]] | bytes | str) -> dict[str, Any]:
+    """Parse TWSE OpenAPI `t187ap05_L` monthly revenue JSON with ROC Minguo calendar conversion."""
+    if isinstance(payload, (bytes, bytearray, str)):
+        payload = json.loads(_decode_text(payload))
+    if not isinstance(payload, list):
+        raise ValueError("TWSE t187ap05_L payload must be a JSON list")
+
+    by_code: dict[str, dict[str, Any]] = {}
+    ai_yoy_vals: list[float] = []
+    report_ym: str | None = None
+
+    for row in payload:
+        if not isinstance(row, dict):
+            continue
+        code = str(row.get("公司代號") or row.get("code") or "").strip()
+        if not code:
+            continue
+        ym = _roc_ym_to_iso(str(row.get("資料年月") or row.get("year_month") or ""))
+        if ym:
+            report_ym = ym
+        rev_k_twd = _to_float(row.get("營業收入-當月營收") or row.get("monthly_revenue_ktwd"))
+        mom_pct = _to_float(row.get("營業收入-上月比較增減(%)") or row.get("mom_pct"))
+        yoy_pct = _to_float(row.get("營業收入-去年同月增減(%)") or row.get("yoy_pct"))
+        ytd_yoy_pct = _to_float(row.get("累計營業收入-前期比較增減(%)") or row.get("ytd_yoy_pct"))
+        name = str(row.get("公司名稱") or row.get("name") or "").strip()
+
+        rec = {
+            "code": code,
+            "name": name,
+            "year_month": ym,
+            "monthly_revenue_ktwd": rev_k_twd,
+            "mom_pct": round(mom_pct, 2) if mom_pct is not None else None,
+            "yoy_pct": round(yoy_pct, 2) if yoy_pct is not None else None,
+            "ytd_yoy_pct": round(ytd_yoy_pct, 2) if ytd_yoy_pct is not None else None,
+            "is_ai_bellwether": code in TWSE_AI_BELLWETHERS,
+        }
+        by_code[code] = rec
+        if code in TWSE_AI_BELLWETHERS and yoy_pct is not None:
+            ai_yoy_vals.append(yoy_pct)
+
+    bellwethers = {c: by_code[c] for c in TWSE_AI_BELLWETHERS if c in by_code}
+    return {
+        "source": "twse_monthly_revenue_t187ap05_L",
+        "tier": L1_OFFICIAL_TIER,
+        "report_year_month": report_ym,
+        "company_count": len(by_code),
+        "ai_bellwethers": bellwethers,
+        "ai_bellwether_avg_yoy_pct": round(sum(ai_yoy_vals) / len(ai_yoy_vals), 2) if ai_yoy_vals else None,
+        "by_code": by_code,
+    }
+
+
+def parse_non_us_and_energy_l1(
+    *,
+    mof_csv: str | bytes | None = None,
+    ecb_sdmx_payload: dict[str, Any] | str | bytes | None = None,
+    twse_json: list[dict[str, Any]] | str | bytes | None = None,
+    eia_v2_payload: dict[str, Any] | str | bytes | None = None,
+    crack_inputs: dict[str, float] | None = None,
+) -> dict[str, Any]:
+    """Unified offline parser for Japan MOF, ECB SDMX, TWSE OpenAPI, EIA v2 & 3-2-1 crack spread."""
+    out: dict[str, Any] = {
+        "source": "non_us_and_energy_l1_pack",
+        "tier": L1_OFFICIAL_TIER,
+    }
+    if mof_csv is not None:
+        out["japan_mof"] = parse_japan_mof_weekly_csv(mof_csv)
+    if ecb_sdmx_payload is not None:
+        out["ecb_sdmx"] = parse_ecb_sdmx_series(ecb_sdmx_payload)
+    if twse_json is not None:
+        out["twse_revenue"] = parse_twse_monthly_revenue_json(twse_json)
+    if eia_v2_payload is not None:
+        if isinstance(eia_v2_payload, dict) or (
+            isinstance(eia_v2_payload, (str, bytes, bytearray))
+            and _decode_text(eia_v2_payload).lstrip().startswith(("{", "["))
+        ):
+            pts = parse_eia_v2_json(eia_v2_payload)
+        else:
+            pts = parse_eia_csv(eia_v2_payload)
+        out["eia_v2"] = {
+            "count": len(pts),
+            "latest": pts[-1] if pts else None,
+            "points": pts,
+        }
+    if crack_inputs is not None:
+        out["crack_321"] = compute_321_crack_spread(
+            crack_inputs["wti_bbl"],
+            crack_inputs["rbob_gal"],
+            crack_inputs["ulsd_gal"],
+        )
+    return out
+
+
+# ---------------------------------------------------------------------------
+# 11. Zero-New-Source Institutional Derived Signals (6 Pure-Stdlib Models)
+# ---------------------------------------------------------------------------
+
+def compute_vol_control_flow_signal(
+    returns: Sequence[float],
+    target_vol: float = 0.10,
+    *,
+    max_leverage: float = 1.5,
+    aum_usd_b: float = 350.0,
+    calm_daily_vol: float = 0.005,
+) -> dict[str, Any]:
+    """Model systematic Vol-Control fund exposure & 5-day 20d/63d roll-off flow signal."""
+    if isinstance(target_vol, bool) or not math.isfinite(float(target_vol)) or float(target_vol) <= 0:
+        raise ValueError(f"target_vol must be positive finite, got {target_vol!r}")
+    clean = [float(r) for r in returns if not isinstance(r, bool) and math.isfinite(float(r))]
+    if len(clean) < 20:
+        return {
+            "status": "insufficient_history",
+            "observations": len(clean),
+            "target_vol": float(target_vol),
+            "rv20_ann": None,
+            "rv63_ann": None,
+            "current_exposure": None,
+            "projected_exposure_5d_calm": None,
+            "projected_delta_exposure": None,
+            "estimated_flow_usd_b": None,
+            "flow_direction": "unknown",
+        }
+
+    sqrt252 = math.sqrt(252.0)
+    rv20 = _sample_std(clean[-20:]) * sqrt252
+    rv63 = _sample_std(clean[-63:]) * sqrt252 if len(clean) >= 63 else None
+    eff_vol = max(rv20, rv63) if rv63 is not None else rv20
+    cur_exp = min(max_leverage, float(target_vol) / max(eff_vol, 1e-6))
+
+    # Inspect oldest 5 returns rolling off the 20d (and 63d) window over the next 5 sessions
+    leaving_20 = clean[-20:-15]
+    rolloff_20_rms_ann = math.sqrt(sum(r * r for r in leaving_20) / len(leaving_20)) * sqrt252
+    calm_5 = [calm_daily_vol, -calm_daily_vol, calm_daily_vol, -calm_daily_vol, 0.0]
+
+    proj_rv20 = _sample_std(clean[-15:] + calm_5) * sqrt252
+    proj_rv63 = _sample_std(clean[-58:] + calm_5) * sqrt252 if len(clean) >= 63 else None
+    proj_eff = max(proj_rv20, proj_rv63) if proj_rv63 is not None else proj_rv20
+    proj_exp = min(max_leverage, float(target_vol) / max(proj_eff, 1e-6))
+
+    delta_exp = proj_exp - cur_exp
+    est_flow = delta_exp * float(aum_usd_b)
+    if delta_exp > 0.02:
+        direction = "systematic_buying_tailwind"
+    elif delta_exp < -0.02:
+        direction = "systematic_deleveraging_supply"
+    else:
+        direction = "neutral_balanced"
+
+    return {
+        "status": "ok",
+        "observations": len(clean),
+        "target_vol": round(float(target_vol), 4),
+        "rv20_ann": round(rv20, 4),
+        "rv63_ann": round(rv63, 4) if rv63 is not None else None,
+        "effective_vol_ann": round(eff_vol, 4),
+        "rolloff_20d_5session_ann_vol": round(rolloff_20_rms_ann, 4),
+        "current_exposure": round(cur_exp, 4),
+        "projected_rv20_5d_calm": round(proj_rv20, 4),
+        "projected_rv63_5d_calm": round(proj_rv63, 4) if proj_rv63 is not None else None,
+        "projected_exposure_5d_calm": round(proj_exp, 4),
+        "projected_delta_exposure": round(delta_exp, 4),
+        "estimated_flow_usd_b": round(est_flow, 2),
+        "flow_direction": direction,
+    }
+
+
+def compute_cta_trigger_map(
+    closes: Sequence[float],
+    *,
+    windows: tuple[int, ...] = (21, 50, 100, 200),
+) -> dict[str, Any]:
+    """Compute CTA trend-following `21/50/100/200d` SMA distance & exact 1-session flip levels."""
+    clean = [float(c) for c in closes if not isinstance(c, bool) and math.isfinite(float(c)) and float(c) > 0]
+    if not clean:
+        return {
+            "status": "insufficient_history",
+            "spot": None,
+            "observations": 0,
+            "horizons": {},
+            "composite_trend_score": None,
+            "nearest_flip_horizon": None,
+            "regime": "unknown",
+        }
+
+    spot = clean[-1]
+    horizons: dict[str, dict[str, Any]] = {}
+    scores: list[float] = []
+
+    for w in windows:
+        key = f"{w}d"
+        if len(clean) < w:
+            horizons[key] = {"available": False, "window": w}
+            continue
+        sma = sum(clean[-w:]) / w
+        dist_pct = ((spot - sma) / sma) * 100.0
+        # Exact next-session price P* satisfying P* = (sum(last w-1 closes) + P*) / w => P* = mean(last w-1)
+        flip_level = sum(clean[-(w - 1):]) / (w - 1) if w > 1 else spot
+        flip_dist_pct = ((flip_level - spot) / spot) * 100.0
+        sig = "long" if spot >= sma else "short"
+        scores.append(1.0 if sig == "long" else -1.0)
+        horizons[key] = {
+            "available": True,
+            "window": w,
+            "sma": round(sma, 4),
+            "distance_pct": round(dist_pct, 3),
+            "signal": sig,
+            "flip_level": round(flip_level, 4),
+            "flip_distance_pct": round(flip_dist_pct, 3),
+        }
+
+    if not scores:
+        return {
+            "status": "insufficient_history",
+            "spot": round(spot, 4),
+            "observations": len(clean),
+            "horizons": horizons,
+            "composite_trend_score": None,
+            "nearest_flip_horizon": None,
+            "regime": "unknown",
+        }
+
+    comp_score = sum(scores) / len(scores)
+    if comp_score == 1.0:
+        regime = "all_long_trend"
+    elif comp_score == -1.0:
+        regime = "all_short_breakdown"
+    elif comp_score > 0:
+        regime = "bullish_bias_mixed"
+    elif comp_score < 0:
+        regime = "bearish_bias_mixed"
+    else:
+        regime = "neutral_chop"
+
+    avail_keys = [k for k, v in horizons.items() if v.get("available")]
+    nearest_key = min(avail_keys, key=lambda k: abs(horizons[k]["flip_distance_pct"]))
+
+    return {
+        "status": "ok",
+        "spot": round(spot, 4),
+        "observations": len(clean),
+        "horizons": horizons,
+        "composite_trend_score": round(comp_score, 3),
+        "nearest_flip_horizon": nearest_key,
+        "nearest_flip_level": horizons[nearest_key]["flip_level"],
+        "regime": regime,
+    }
+
+
+def compute_month_end_rebalance_60_40(
+    eq_mtd_ret: float,
+    bond_mtd_ret: float,
+    *,
+    eq_weight: float = 0.60,
+    bond_weight: float = 0.40,
+    pension_aum_usd_b: float = 5000.0,
+) -> dict[str, Any]:
+    """Compute month-end 60/40 pension & balanced-fund drift and equity/bond rebalance flow."""
+    for name, val in (("eq_mtd_ret", eq_mtd_ret), ("bond_mtd_ret", bond_mtd_ret)):
+        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(float(val)):
+            raise ValueError(f"{name} must be finite numeric, got {val!r}")
+    re_f = float(eq_mtd_ret)
+    rb_f = float(bond_mtd_ret)
+    if re_f <= -1.0 or rb_f <= -1.0:
+        raise ValueError("MTD returns must be strictly greater than -1.0 (-100%)")
+    if eq_weight <= 0 or bond_weight <= 0 or abs((eq_weight + bond_weight) - 1.0) > 1e-6:
+        raise ValueError("eq_weight and bond_weight must be positive and sum to 1.0")
+
+    v_eq = eq_weight * (1.0 + re_f)
+    v_bd = bond_weight * (1.0 + rb_f)
+    v_tot = v_eq + v_bd
+    drifted_eq_w = v_eq / v_tot
+    drifted_bd_w = v_bd / v_tot
+
+    eq_trade_w = eq_weight - drifted_eq_w
+    bd_trade_w = bond_weight - drifted_bd_w
+
+    if eq_trade_w > 0.0025:
+        direction = "buy_equities_sell_bonds"
+    elif eq_trade_w < -0.0025:
+        direction = "sell_equities_buy_bonds"
+    else:
+        direction = "negligible_rebalance"
+
+    return {
+        "eq_mtd_ret": round(re_f, 6),
+        "bond_mtd_ret": round(rb_f, 6),
+        "eq_minus_bond_spread_pct": round((re_f - rb_f) * 100.0, 2),
+        "drifted_eq_weight": round(drifted_eq_w, 6),
+        "drifted_bond_weight": round(drifted_bd_w, 6),
+        "equity_rebalance_weight_pct": round(eq_trade_w * 100.0, 3),
+        "bond_rebalance_weight_pct": round(bd_trade_w * 100.0, 3),
+        "estimated_equity_flow_usd_b": round(eq_trade_w * float(pension_aum_usd_b), 2),
+        "estimated_bond_flow_usd_b": round(bd_trade_w * float(pension_aum_usd_b), 2),
+        "direction": direction,
+    }
+
+
+def compute_vrp(vix_pct: float, rv20_ann_pct: float) -> dict[str, Any]:
+    """Compute Variance Risk Premium (`VIX - RV_20d`) in vol points and variance basis points."""
+    for name, val in (("vix_pct", vix_pct), ("rv20_ann_pct", rv20_ann_pct)):
+        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(float(val)) or float(val) < 0:
+            raise ValueError(f"{name} must be finite non-negative, got {val!r}")
+    vix = float(vix_pct)
+    rv20 = float(rv20_ann_pct)
+    vrp_vol = vix - rv20
+    vrp_var_bps = ((vix / 100.0) ** 2 - (rv20 / 100.0) ** 2) * 10000.0
+    ratio = (vix / rv20) if rv20 > 0 else None
+
+    if vrp_vol < 0.0:
+        regime = "negative_vrp_realized_exceeds_implied"
+    elif vrp_vol < 2.0:
+        regime = "thin_vrp_complacency"
+    elif vrp_vol <= 6.5:
+        regime = "normal_positive_vrp"
+    else:
+        regime = "rich_vrp_elevated_fear_premium"
+
+    return {
+        "vix_pct": round(vix, 3),
+        "rv20_ann_pct": round(rv20, 3),
+        "vrp_vol_pts": round(vrp_vol, 3),
+        "vrp_var_bps": round(vrp_var_bps, 2),
+        "vix_to_rv20_ratio": round(ratio, 4) if ratio is not None else None,
+        "regime": regime,
+    }
+
+
+def compute_all_a_broken_net_ratio(pb_values: Sequence[Any]) -> dict[str, Any]:
+    """Compute All-A Share broken-net ratio (`0 < PB < 1.0` share) for structural bottom detection."""
+    positive_pbs: list[float] = []
+    negative_pb_count = 0
+    for raw in pb_values or ():
+        v = _to_float(raw)
+        if v is None:
+            continue
+        if v <= 0.0:
+            negative_pb_count += 1
+        else:
+            positive_pbs.append(v)
+
+    if not positive_pbs:
+        return {
+            "status": "insufficient_data",
+            "valid_count": 0,
+            "broken_net_count": 0,
+            "negative_pb_count": negative_pb_count,
+            "broken_net_ratio": None,
+            "broken_net_pct": None,
+            "median_pb": None,
+            "regime": "unknown",
+        }
+
+    broken = sum(1 for pb in positive_pbs if pb < 1.0)
+    ratio = broken / len(positive_pbs)
+    pct = round(ratio * 100.0, 2)
+    if pct >= 12.0:
+        regime = "historical_deep_value_bottom"
+    elif pct >= 8.0:
+        regime = "elevated_value_stress"
+    elif pct >= 4.0:
+        regime = "normal_valuation_dispersion"
+    else:
+        regime = "frothy_low_broken_net"
+
+    return {
+        "status": "ok",
+        "valid_count": len(positive_pbs),
+        "broken_net_count": broken,
+        "negative_pb_count": negative_pb_count,
+        "broken_net_ratio": round(ratio, 6),
+        "broken_net_pct": pct,
+        "median_pb": round(float(median(positive_pbs)), 4),
+        "regime": regime,
+    }
+
+
+def estimate_pboc_counter_cyclical_factor(
+    fixing: float,
+    prev_close_1630: float,
+    basket_implied_move: float,
+) -> dict[str, Any]:
+    """Estimate implied PBOC CNY Counter-Cyclical Factor (CCF) from daily central parity fixing.
+
+    Model:
+        neutral_fixing = prev_close_1630 + basket_implied_move
+        ccf_raw = fixing - neutral_fixing   (negative pips = stronger CNY / RMB defense)
+    """
+    for name, val in (
+        ("fixing", fixing),
+        ("prev_close_1630", prev_close_1630),
+        ("basket_implied_move", basket_implied_move),
+    ):
+        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(float(val)):
+            raise ValueError(f"{name} must be finite numeric, got {val!r}")
+    fix = float(fixing)
+    prev = float(prev_close_1630)
+    basket = float(basket_implied_move)
+    if fix <= 0 or prev <= 0:
+        raise ValueError("fixing and prev_close_1630 must be positive")
+
+    neutral = prev + basket
+    ccf_raw = fix - neutral
+    ccf_pips = round(ccf_raw * 10000.0, 1)
+
+    if ccf_pips <= -500.0:
+        regime = "strong_rmb_defense"
+    elif ccf_pips <= -150.0:
+        regime = "moderate_rmb_smoothing"
+    elif ccf_pips >= 500.0:
+        regime = "strong_appreciation_cap"
+    elif ccf_pips >= 150.0:
+        regime = "moderate_appreciation_smoothing"
+    else:
+        regime = "neutral_market_driven"
+
+    return {
+        "fixing": round(fix, 4),
+        "prev_close_1630": round(prev, 4),
+        "basket_implied_move": round(basket, 4),
+        "model_neutral_fixing": round(neutral, 4),
+        "ccf_raw": round(ccf_raw, 4),
+        "ccf_pips": ccf_pips,
+        "daily_band_lower": round(fix * 0.98, 4),
+        "daily_band_upper": round(fix * 1.02, 4),
+        "regime": regime,
+    }
+
+
+__all__ = [
+    "CFTC_TFF_API_URL",
+    "HKEX_DAYQUOT_URL",
+    "HKEX_SOUTHBOUND_URL",
+    "HKMA_INTERBANK_URL",
+    "HKMA_MONETARY_BASE_URL",
+    "JAPAN_MOF_WEEKLY_URL",
+    "MARGIN_TURNOVER_THRESHOLDS",
+    "NATIONAL_TEAM_BIG12_ETFS",
+    "NYFED_PRIMARY_DEALERS_URL",
+    "NYFED_REPO_URL",
+    "NYFED_SOMA_URL",
+    "TREASURY_MSPD_TABLE1_URL",
+    "TWSE_AI_BELLWETHERS",
+    "TWSE_MONTHLY_REVENUE_URL",
+    "classify_margin_turnover_regime",
+    "compute_321_crack_spread",
+    "compute_all_a_broken_net_ratio",
+    "compute_cta_trigger_map",
+    "compute_month_end_rebalance_60_40",
+    "compute_national_team_big12_flow",
+    "compute_vol_control_flow_signal",
+    "compute_vrp",
+    "estimate_pboc_counter_cyclical_factor",
+    "fetch_eia_v2_series",
+    "fetch_hkex_southbound_daily",
+    "fetch_hkma_liquidity_pack",
+    "fetch_nyfed_and_qra_pack",
+    "parse_cffex_rtj_and_ccpm",
+    "parse_cftc_tff_json",
+    "parse_ecb_sdmx_series",
+    "parse_hkex_daily_short_selling",
+    "parse_hkex_southbound_daily",
+    "parse_hkma_liquidity_pack",
+    "parse_japan_mof_weekly_csv",
+    "parse_non_us_and_energy_l1",
+    "parse_nyfed_primary_dealers_json",
+    "parse_nyfed_repo_json",
+    "parse_nyfed_soma_json",
+    "parse_prediction_market_odds",
+    "parse_sfc_weekly_short_csv",
+    "parse_treasury_mspd_qra_bills_share",
+    "parse_twse_monthly_revenue_json",
+]

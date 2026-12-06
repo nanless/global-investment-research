@@ -27,6 +27,7 @@ from . import (
     fixed_income_valuation,
     global_satellite_valuation,
     hk_valuation,
+    regime_axes,
     us_valuation,
 )
 
@@ -206,6 +207,28 @@ def _build_global_compliance_audit(
     }
 
 
+def _extract_track_governance(
+    payload: dict[str, Any] | None,
+    fallback_axes: dict[str, Any],
+    *,
+    market_type: str,
+) -> dict[str, Any]:
+    """Read per-track `promotion_gate_status` & `regime_axes_summary`, with fail-closed fallback."""
+    if isinstance(payload, dict):
+        pgs = payload.get("promotion_gate_status")
+        ras = payload.get("regime_axes_summary")
+        if isinstance(pgs, dict) and isinstance(ras, dict):
+            return {
+                "promotion_gate_status": pgs,
+                "regime_axes_summary": ras,
+            }
+    return regime_axes.build_track_governance_block(
+        None,
+        fallback_axes,
+        market_type=market_type,
+    )
+
+
 def evaluate_global_all_assets(
     repo_root: Path,
     *,
@@ -373,6 +396,29 @@ def evaluate_global_all_assets(
         ashare_res, us_res, hk_res, gs_res, cm_res, fi_res, ch_res
     )
 
+    repo_axes_full = regime_axes.build_regime_axes_from_repo(repo_root)
+    track_gov: dict[str, dict[str, Any]] = {
+        "a_share": _extract_track_governance(ashare_res, repo_axes_full, market_type="a_etf"),
+        "us_stock": _extract_track_governance(us_res, repo_axes_full, market_type="us_offshore"),
+        "hk_stock": _extract_track_governance(hk_res, repo_axes_full, market_type="hk_southbound"),
+        "non_us_satellites": _extract_track_governance(gs_res, repo_axes_full, market_type="qdii"),
+        "commodities": _extract_track_governance(cm_res, repo_axes_full, market_type="a_etf"),
+        "fixed_income": _extract_track_governance(fi_res, repo_axes_full, market_type="a_etf"),
+    }
+    per_track_promotion_gate = {k: v["promotion_gate_status"] for k, v in track_gov.items()}
+    per_track_regime_axes = {k: v["regime_axes_summary"] for k, v in track_gov.items()}
+    any_promoted = any(bool(g.get("promoted")) for g in per_track_promotion_gate.values())
+    unified_regime_axes_summary: dict[str, Any] = {
+        **regime_axes.summarize_regime_axes(repo_axes_full),
+        "direction_mode": "promoted_directional" if any_promoted else "vol_only",
+        "by_track": per_track_regime_axes,
+    }
+    gold_dual_track: dict[str, Any] | None = (
+        ((cm_res or {}).get("layer1_gold_valuation_and_policy") or {}).get("gold_dual_track")
+        if isinstance(cm_res, dict)
+        else None
+    )
+
     universe_counts = {
         "equity_and_global_indices": (
             len((ashare_res or {}).get("indices_12") or [])
@@ -463,6 +509,8 @@ def evaluate_global_all_assets(
             "adjusted_mispricing_pct": a_sse.get("adjusted_mispricing_pct"),
             "status_zh": (a_sse.get("adjusted_status_zh") or "中性观测") if ashare_res is not None else "数据暂缺（待复核）",
             "backtest": _extract_backtest_headline("ashare", ashare_res),
+            "promotion_gate_status": per_track_promotion_gate["a_share"],
+            "regime_axes_summary": per_track_regime_axes["a_share"],
             "tab_target": "ashare",
         },
         {
@@ -477,6 +525,8 @@ def evaluate_global_all_assets(
             "adjusted_mispricing_pct": us_spx.get("adjusted_mispricing_pct"),
             "status_zh": (us_spx.get("adjusted_status_zh") or "中性观测") if us_res is not None else "数据暂缺（待复核）",
             "backtest": _extract_backtest_headline("us", us_res),
+            "promotion_gate_status": per_track_promotion_gate["us_stock"],
+            "regime_axes_summary": per_track_regime_axes["us_stock"],
             "tab_target": "us",
         },
         {
@@ -491,6 +541,8 @@ def evaluate_global_all_assets(
             "adjusted_mispricing_pct": hk_hsi.get("adjusted_mispricing_pct"),
             "status_zh": (hk_hsi.get("adjusted_status_zh") or "中性观测") if hk_res is not None else "数据暂缺（待复核）",
             "backtest": _extract_backtest_headline("hk", hk_res),
+            "promotion_gate_status": per_track_promotion_gate["hk_stock"],
+            "regime_axes_summary": per_track_regime_axes["hk_stock"],
             "tab_target": "hk",
         },
         {
@@ -505,6 +557,8 @@ def evaluate_global_all_assets(
             "adjusted_mispricing_pct": gs_topix.get("adjusted_mispricing_pct"),
             "status_zh": (gs_topix.get("adjusted_status_zh") or "分化观测") if gs_res is not None else "数据暂缺（待复核）",
             "backtest": _extract_backtest_headline("global_satellites", gs_res),
+            "promotion_gate_status": per_track_promotion_gate["non_us_satellites"],
+            "regime_axes_summary": per_track_regime_axes["non_us_satellites"],
             "tab_target": "satellites",
         },
         {
@@ -523,6 +577,9 @@ def evaluate_global_all_assets(
                 else ("四关齐备放行" if cm_res is not None else "数据暂缺（待复核）")
             ),
             "backtest": _extract_backtest_headline("commodities", cm_res),
+            "promotion_gate_status": per_track_promotion_gate["commodities"],
+            "regime_axes_summary": per_track_regime_axes["commodities"],
+            "gold_dual_track": gold_dual_track,
             "tab_target": "commodities",
         },
         {
@@ -541,6 +598,8 @@ def evaluate_global_all_assets(
                 else (f"{n_ch} 渠道动态评分（偏防御观察）" if ch_res is not None else "数据暂缺（待复核）")
             ),
             "backtest": _extract_backtest_headline("fixed_income", fi_res),
+            "promotion_gate_status": per_track_promotion_gate["fixed_income"],
+            "regime_axes_summary": per_track_regime_axes["fixed_income"],
             "tab_target": "rates",
         },
     ]
@@ -552,6 +611,9 @@ def evaluate_global_all_assets(
         "errors": errors,
         "universe_counts": universe_counts,
         "global_compliance_audit": compliance_audit,
+        "promotion_gate_status": per_track_promotion_gate,
+        "regime_axes_summary": unified_regime_axes_summary,
+        "gold_dual_track": gold_dual_track,
         "cross_asset_scoreboard": scoreboard,
         "ashare_panoramic": ashare_res,
         "us_panoramic": us_res,

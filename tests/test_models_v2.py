@@ -437,7 +437,8 @@ class ModelsV2Tests(unittest.TestCase):
 
         erp = macro_alloc_v2.compute_real_erp(pe_ttm=22.0, nominal_10y_pct=4.4, breakeven_inflation_pct=2.3, buyback_yield_pct=1.8)
         self.assertGreater(erp["real_erp_pct"], erp["nominal_erp_pct"])
-        self.assertGreater(erp["total_return_real_erp_pct"], erp["real_erp_pct"])
+        self.assertEqual(erp["total_return_real_erp_pct"], erp["real_erp_pct"])
+        self.assertTrue(erp["buyback_double_count_eliminated"])
 
         fsci = macro_alloc_v2.compute_fsci_7factor(vix=32.0, vix_to_vix3m=1.08, move=130.0, hy_oas_pct=5.2, sofr_iorb_bp=12.0, usdjpy_3d_pct=-3.4, eq_bond_corr_20d=0.55)
         self.assertEqual(fsci["regime"], "red_crisis_defense")

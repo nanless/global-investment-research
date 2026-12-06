@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import html as _html
 from datetime import datetime
+import math
 from typing import Any
 from zoneinfo import ZoneInfo
 
 if __package__ and "." in __package__:
     from ..equity_research_page import stamp, table
+    from ..models_v2.scoring import QUANTILE_SCORE_VERSION
     from ..quote_sessions import valid_iso_date
 else:
     from equity_research_page import stamp, table
+    from models_v2.scoring import QUANTILE_SCORE_VERSION
     from quote_sessions import valid_iso_date
 
 from .ashare_causal_panel import render_ashare_causal_panel
@@ -34,11 +37,77 @@ _FSCI_REGIME_LABELS: dict[str, tuple[str, str]] = {
 }
 
 _SLEEVE_LABELS: dict[str, str] = {
-    "a_share": "A 股（沪深 300）",
+    "a_share": "A股（沪深 300）",
     "hk_stock": "港股（恒指）",
     "us_stock": "美股（标普 500）",
+    "jp_stock": "日本（东证）",
+    "eu_stock": "欧洲（德国 DAX）",
     "gold": "黄金（伦敦金）",
+    "cn_30y_cgb": "30年国债(511090)",
+    "cn_10y_cgb_511260": "10年国债(511260)",
+    "cn_mmf_511360": "短融/货基安全垫(511360)",
 }
+
+_SLEEVE_LABEL_ALIASES: dict[str, str] = {
+    "511090": "30年国债(511090)",
+    "etf_511090": "30年国债(511090)",
+    "cn_30y_cgb_511090": "30年国债(511090)",
+    "511260": "10年国债(511260)",
+    "etf_511260": "10年国债(511260)",
+    "cn_10y_cgb": "10年国债(511260)",
+    "511360": "短融/货基安全垫(511360)",
+    "etf_511360": "短融/货基安全垫(511360)",
+    "cn_mmf": "短融/货基安全垫(511360)",
+    "mmf": "短融/货基安全垫(511360)",
+    "cash": "短融/货基安全垫(511360)",
+}
+
+_GOLD_SLEEVE_KEYS: frozenset[str] = frozenset({"gold", "xau", "au", "cmd_xau", "518880", "etf_518880"})
+_SAFE_RESERVE_SLEEVE_KEYS: frozenset[str] = frozenset({
+    "cn_10y_cgb_511260",
+    "511260",
+    "etf_511260",
+    "cn_10y_cgb",
+    "cn_mmf_511360",
+    "511360",
+    "etf_511360",
+    "cn_mmf",
+    "mmf",
+    "cash",
+})
+
+
+def _round_weights_to_tenths_pct(
+    ordered_weights: list[tuple[str, float]],
+    *,
+    gold_locked: bool,
+) -> dict[str, float]:
+    """Largest-remainder 0.1% rounding so displayed sleeve pills sum cleanly to 100.0%."""
+    raw_tenths: dict[str, float] = {}
+    for skey, w in ordered_weights:
+        eff_w = 0.0 if (gold_locked and skey.lower() in _GOLD_SLEEVE_KEYS) else max(0.0, float(w))
+        raw_tenths[skey] = eff_w * 1000.0
+    if not raw_tenths:
+        return {}
+    target_tenths = round(sum(raw_tenths.values()))
+    floors = {k: math.floor(v) if v > 0.0 else 0 for k, v in raw_tenths.items()}
+    remainder = target_tenths - sum(floors.values())
+    if remainder > 0:
+        eligible = sorted(
+            (k for k, v in raw_tenths.items() if v > 0.0),
+            key=lambda k: (raw_tenths[k] - floors[k], raw_tenths[k]),
+            reverse=True,
+        )
+        for k in eligible[:remainder]:
+            floors[k] += 1
+    elif remainder < 0:
+        eligible = sorted(
+            (k for k, f in floors.items() if f > 0),
+            key=lambda k: (raw_tenths[k] - floors[k], raw_tenths[k]),
+        )
+        for k in eligible[:-remainder]:
+            floors[k] -= 1
+    return {k: floors[k] / 10.0 for k in raw_tenths}
 
 
 def _esc(text: Any) -> str:
@@ -306,7 +375,23 @@ def _input_proof(report: dict[str, Any], labels: dict[str, str]) -> str:
         "core_klines#fx_USDJPY": "核心行情美元兑日元日线",
         "core_klines#idx_SPX": "核心行情标普 500 日线",
         "core_klines#rate_US10Y": "核心行情美国十年国债收益率日线",
+        "etfs_offshore_klines#etf_TLT": "离岸 ETF K 线（TLT）",
+        "etfs_onshore_klines#etf_511090": "境内 ETF K 线（511090）",
+        "etfs_onshore_klines#etf_511260": "境内 ETF K 线（511260）",
+        "etfs_onshore_klines#etf_511360": "境内 ETF K 线（511360）",
     }
+
+    def _selector_label(key: str) -> str:
+        if key in source_labels:
+            return source_labels[key]
+        if key.startswith("etfs_offshore_klines#"):
+            ticker = key.partition("#")[2].removeprefix("etf_")
+            return f"离岸 ETF K 线（{ticker}）"
+        if key.startswith("etfs_onshore_klines#"):
+            ticker = key.partition("#")[2].removeprefix("etf_")
+            return f"境内 ETF K 线（{ticker}）"
+        return "已登记资料"
+
     if factors:
         rows = []
         for factor, name in labels.items():
@@ -318,7 +403,7 @@ def _input_proof(report: dict[str, Any], labels: dict[str, str]) -> str:
             date = entry.get("observed_date") or "待核"
             if start := entry.get("reference_start_date"):
                 date = f"{start} 至 {date}"
-            source = "、".join(source_labels.get(key, "已登记资料") for key in entry["source_selectors"])
+            source = "、".join(_selector_label(key) for key in entry["source_selectors"])
             if receipts := entry.get("source_receipts"):
                 times = []
                 for symbol, receipt in receipts.items():
@@ -417,15 +502,15 @@ def render_realtime_eval_panel(
     eq_bond_txt = f"{eq_bond:+.2f}" if isinstance(eq_bond, (int, float)) else "待核"
     eq_gold_txt = f"{eq_gold:+.2f}" if isinstance(eq_gold, (int, float)) else "待核"
     if eq_bond is None:
-        bond_hedge_txt = "相关性待核"
+        bond_hedge_txt, bond_chip_cls = "相关性待核", "chip-warn"
     elif eq_bond < 0:
-        bond_hedge_txt = "股债负相关"
+        bond_hedge_txt, bond_chip_cls = "股债负相关", "chip-ok"
     elif eq_bond == 0:
-        bond_hedge_txt = "线性相关为零"
+        bond_hedge_txt, bond_chip_cls = "线性相关为零", "chip-ok"
     elif eq_bond < 0.35:
-        bond_hedge_txt = "股债弱正相关"
+        bond_hedge_txt, bond_chip_cls = "股债弱正相关", "chip-warn"
     else:
-        bond_hedge_txt = "股债正相关，对冲可能减弱"
+        bond_hedge_txt, bond_chip_cls = "股债正相关，对冲可能减弱", "chip-danger"
 
     def window_text(name: str) -> str:
         win = (eval_report.get("pair_windows") or {}).get(name) or {}
@@ -433,23 +518,82 @@ def render_realtime_eval_panel(
             return "配对区间待核"
         return f'{win["start_date"]} 至 {win["end_date"]}，{win["samples"]} 个配对收益'
 
+    sb_meta = (eval_report.get("pair_windows") or {}).get("stock_bond") or {}
+    if "negative_yield_change_proxy" not in sb_meta:
+        sb_input_meta = (eval_report.get("stress_factor_inputs") or {}).get("stock_bond_corr_breakdown") or {}
+        if "negative_yield_change_proxy" in sb_input_meta:
+            sb_meta = sb_input_meta
+    neg_yield_proxy = sb_meta.get("negative_yield_change_proxy")
+    if neg_yield_proxy is True:
+        bond_card_title = "美股与十年美债收益率反向变动"
+        bond_card_footnote = f'{window_text("stock_bond")}。用收益率对数变化的相反数近似债价变化。'
+    elif neg_yield_proxy is False:
+        bond_card_title = "美股与长期美债 ETF (TLT) 120 日相关性"
+        bond_card_footnote = f'{window_text("stock_bond")}。基于 120 个交易日 SPX 与 TLT 真实收盘价收益计算。'
+    else:
+        bond_card_title = "美股与长期美债相关性"
+        bond_card_footnote = f'{window_text("stock_bond")}。'
+
     rp_weights = rp.get("weights") or {}
     rp_rcs = rp.get("risk_contributions_pct") or {}
-    rp_pills: list[str] = []
-    for skey, slabel in _SLEEVE_LABELS.items():
-        w = rp_weights.get(skey)
-        rc = rp_rcs.get(skey)
-        if not isinstance(w, (int, float)):
+    ordered_rp_items: list[tuple[str, float]] = []
+    seen_rp_keys: set[str] = set()
+    for skey in _SLEEVE_LABELS:
+        val = rp_weights.get(skey)
+        if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val)):
+            ordered_rp_items.append((skey, float(val)))
+            seen_rp_keys.add(skey)
+    for skey, val in rp_weights.items():
+        if skey in seen_rp_keys:
             continue
-        is_gold_lock = skey == "gold" and gold_locked
-        w_txt = "0.0%（红灯锁）" if is_gold_lock else f"{w * 100.0:.1f}%"
-        rc_txt = f"风险贡献 {rc:.1f}%" if isinstance(rc, (int, float)) else ""
+        if isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val)):
+            ordered_rp_items.append((skey, float(val)))
+            seen_rp_keys.add(skey)
+
+    disp_pcts = _round_weights_to_tenths_pct(ordered_rp_items, gold_locked=gold_locked)
+    s2_block = rp.get("stage2_safe_reserve") if isinstance(rp.get("stage2_safe_reserve"), dict) else {}
+    s2_explicit = set((s2_block.get("weights") or {}).keys())
+    stage2_keys = [
+        k for k, _ in ordered_rp_items
+        if (k in s2_explicit) or (not s2_explicit and k.lower() in _SAFE_RESERVE_SLEEVE_KEYS)
+    ]
+    stage2_key_set = set(stage2_keys)
+    stage1_keys = [k for k, _ in ordered_rp_items if k not in stage2_key_set]
+
+    def _render_sleeve_pill(skey: str) -> str:
+        slabel = _SLEEVE_LABELS.get(skey) or _SLEEVE_LABEL_ALIASES.get(skey.lower()) or skey
+        is_gold_lock = skey.lower() in _GOLD_SLEEVE_KEYS and gold_locked
+        pct_val = 0.0 if is_gold_lock else disp_pcts.get(skey, 0.0)
+        w_txt = "0.0%（红灯锁）" if is_gold_lock else f"{pct_val:.1f}%"
+        rc = rp_rcs.get(skey)
+        rc_txt = f"风险贡献 {rc:.1f}%" if isinstance(rc, (int, float)) and not isinstance(rc, bool) else ""
         cls = "rt-rp-pill rt-rp-locked" if is_gold_lock else "rt-rp-pill"
-        rp_pills.append(
-            f'<div class="{cls}"><span class="rt-rp-name">{_esc(slabel)}</span>'
+        return (
+            f'<div class="{cls}" data-rp-sleeve="{_esc(skey)}"><span class="rt-rp-name">{_esc(slabel)}</span>'
             f'<strong class="rt-rp-val">{w_txt}</strong>'
             f'<span class="sec-sub">{_esc(rc_txt)}</span></div>'
         )
+
+    is_two_stage_alloc = rp.get("allocator_mode") == "two_stage_rmb_all_weather" or bool(stage2_keys)
+    rp_card_title = "两阶段人民币全天候配置（风险预算 + 安全垫）" if is_two_stage_alloc else "等风险贡献基线（收缩协方差）"
+    if stage1_keys and stage2_keys:
+        s1_pills = "".join(_render_sleeve_pill(k) for k in stage1_keys)
+        s2_pills = "".join(_render_sleeve_pill(k) for k in stage2_keys)
+        s1_total = sum(0.0 if (k.lower() in _GOLD_SLEEVE_KEYS and gold_locked) else disp_pcts.get(k, 0.0) for k in stage1_keys)
+        s2_total = sum(disp_pcts.get(k, 0.0) for k in stage2_keys)
+        grand_total = s1_total + s2_total
+        rp_body_html = (
+            f'<div data-rp-stage="stage1" style="margin-top:6px;">'
+            f'<div class="sec-sub"><strong>第一阶段 · 风险增长与久期仓（合计 {s1_total:.1f}%）</strong></div>'
+            f'<div class="rt-rp-grid">{s1_pills}</div></div>'
+            f'<div data-rp-stage="stage2" style="margin-top:8px;">'
+            f'<div class="sec-sub"><strong>第二阶段 · 安全垫储备仓（合计 {s2_total:.1f}%）</strong></div>'
+            f'<div class="rt-rp-grid">{s2_pills}</div></div>'
+            f'<div class="sec-sub" style="margin-top:6px;">全组合 {len(ordered_rp_items)} 项权重合计 <strong>{grand_total:.1f}%</strong></div>'
+        )
+    else:
+        all_pills = "".join(_render_sleeve_pill(k) for k, _ in ordered_rp_items)
+        rp_body_html = f'<div class="rt-rp-grid">{all_pills}</div>'
 
     rows_5d = _render_cone_rows(cones_5d, risk_status, "5d", gold_locked=gold_locked)
     rows_20d = _render_cone_rows(cones_20d, risk_status, "20d", gold_locked=gold_locked)
@@ -495,11 +639,25 @@ def render_realtime_eval_panel(
         "</div>"
     )
 
+    score_version = None
+    for cone_group in (cones_5d, cones_20d):
+        if not isinstance(cone_group, dict):
+            continue
+        for cone_item in cone_group.values():
+            if isinstance(cone_item, dict):
+                method_tag = (cone_item.get("evaluation") or {}).get("method")
+                if isinstance(method_tag, str) and method_tag.strip():
+                    score_version = method_tag.strip()
+                    break
+        if score_version:
+            break
+    score_version = score_version or QUANTILE_SCORE_VERSION
+
     method_card = (
         '<details class="sec-sub"><summary>风险区间研究方法与适用范围</summary>'
         '<p>预测未来 5 或 20 个交易日的累计收益。每日开高低收用于估算波动，只使用已到期的预测误差校准区间。'
-        '朴素基准取零均值与过去 20 个交易日的收盘收益标准差。两者在相同预测起点比较七个分位数的平均损失，误差越低越好。</p>'
-        '<p>评分版本 equal-pinball-7-v2。覆盖率反映已有样本中落入区间的比例。相邻多日预测存在重叠，'
+        '朴素基准取零均值与过去 20 个交易日的收盘收益标准差。两者在相同预测起点比较七个分位数的连续 CRPS 误差，误差越低越好。</p>'
+        f'<p>评分版本 {_esc(score_version)}。覆盖率反映已有样本中落入区间的比例。相邻多日预测存在重叠，'
         '这些成绩未扣交易费用，也不能直接折算为策略收益。美国指数的当期波动率叠加另列，采用它的预测尚待独立验证。</p></details>'
     )
     if not compact:
@@ -578,17 +736,17 @@ def render_realtime_eval_panel(
         f'<div class="sec-sub">实际取得 {int(fsci.get("observed_components", len(fsci.get("components") or {})))} / 7 项。至少 4 项可用才计分，按已取得的指标等权。{_esc(missing_text)}黄金快照输入时点（北京）{_esc(stress_time)}。</div>'
         "</div>"
         '<div class="rt-kpi-card">'
-        '<div class="rt-kpi-top"><span>美股与十年美债收益率反向变动</span>'
-        f'<span class="status-chip {"chip-danger" if fsci.get("bond_hedge_impaired") else "chip-ok"}">{_esc(bond_hedge_txt)}</span></div>'
+        f'<div class="rt-kpi-top"><span>{_esc(bond_card_title)}</span>'
+        f'<span class="status-chip {bond_chip_cls}">{_esc(bond_hedge_txt)}</span></div>'
         f'<div class="rt-kpi-val">{_esc(eq_bond_txt)}</div>'
-        f'<div class="sec-sub">{_esc(window_text("stock_bond"))}。用收益率对数变化的相反数近似债价变化。</div>'
+        f'<div class="sec-sub">{_esc(bond_card_footnote)}</div>'
         f'<div class="sec-sub">美股与现货黄金相关性 <strong>{_esc(eq_gold_txt)}</strong> · {_esc(window_text("stock_gold"))}</div>'
         "</div>"
         '<div class="rt-kpi-card">'
-        '<div class="rt-kpi-top"><span>等风险贡献基线（收缩协方差）</span>'
+        f'<div class="rt-kpi-top"><span>{_esc(rp_card_title)}</span>'
         f'<span class="sec-sub">{_esc(allocation_description)} {_esc(rp_vol_txt)}</span></div>'
         f'<div class="sec-sub">{_esc(allocation_sample)}</div>'
-        f'<div class="rt-rp-grid">{"".join(rp_pills)}</div>'
+        f"{rp_body_html}"
         "</div>"
         "</div>"
         f"{tables_html}{method_card}"

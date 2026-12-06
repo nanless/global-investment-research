@@ -34,9 +34,13 @@ from datetime import date, timedelta
 import json
 import math
 from pathlib import Path
+import re
 from typing import Any, Sequence
+from urllib.parse import urlsplit
 
 if __package__ and "." in __package__:
+    from ..gir_core import events as core_events, news_materials
+    from ..gir_core.gold_authorization import gold_snapshot_time
     from ..non_equity_funds import target as latest_fund_session
     from ..quote_sessions import closing_quote_available, snapshot_quote_timing
     from ..fund_observations import dated_stamp, positive
@@ -51,6 +55,8 @@ if __package__ and "." in __package__:
         stitch_challenger_and_core_bars,
     )
 else:  # pragma: no cover - script-dir top-level import
+    from gir_core import events as core_events, news_materials
+    from gir_core.gold_authorization import gold_snapshot_time
     from non_equity_funds import target as latest_fund_session
     from quote_sessions import closing_quote_available, snapshot_quote_timing
     from fund_observations import dated_stamp, positive
@@ -64,23 +70,47 @@ else:  # pragma: no cover - script-dir top-level import
         satellite_cash_shard,
         stitch_challenger_and_core_bars,
     )
-from . import risk_cones, scoring
+from . import fx_accounting, regime_axes, risk_cones, scoring
 from .global_satellite_factors import (
     REGIONAL_FACTOR_NODES,
     SATELLITE_REGIONS,
     build_global_satellite_causal_state,
     propagate_regional_impulses,
+    resolve_saudi_oil_regime,
     scoped_regional_news,
     resolve_index_betas,
 )
 from .multifactor_ridge import cholesky_solve
 from .news_liquidity_engine import load_equity_model_shard
 
-# Calibrated shrinkage identical to `ashare_valuation.py` & causal backtest
-LIVE_DRIFT_SHRINK: float = 0.35
+# Calibrated shrinkage shared with live cones & causal backtest.
+# Zero-5d-Fake-Alpha invariant: 5-day cones strictly clamp directional factor drift to 0.0.
+LIVE_DRIFT_SHRINK_5D: float = 0.0
+LIVE_DRIFT_SHRINK_20D: float = 0.35
+LIVE_DRIFT_SHRINK: float = LIVE_DRIFT_SHRINK_20D
 LIVE_VOL_SHRINK: float = 0.60
 STITCHED_TARGET_BARS: int = 450
 LOF_DRAFT_SCENARIO_END = date(2027, 12, 31)
+
+# Canonical BOJ policy target tickers (fixes legacy 513000 -> 513520 typo!)
+JP_BOJ_TARGET_TICKERS: frozenset[str] = frozenset({"N225", "TOPIX", "513800", "513520"})
+
+# Country sleeve -> ISO currency code; quote conventions live canonically in `fx_accounting.FX_QUOTE_CONVENTION`.
+_SLEEVE_CURRENCY: dict[str, str] = {
+    "CN": "CNY",
+    "US": "USD",
+    "JP": "JPY",
+    "DE": "EUR",
+    "FR": "EUR",
+    "EU_OTHER": "EUR",
+    "UK": "GBP",
+    "CH": "CHF",
+    "TW": "TWD",
+    "KR": "KRW",
+    "IN": "INR",
+    "HK": "HKD",
+    "SA": "SAR",
+}
 
 # Canonical 9 Non-US Global Indices (strictly ordered by `AGENTS.md` / `NON_US.md` priority)
 NON_US_INDICES: tuple[dict[str, Any], ...] = (
@@ -935,15 +965,12 @@ def walkforward_gjr_har_x_cone(
     )
     dm_hln = None
     if dm_raw and eval_count >= 5:
-        raw_t = float(dm_raw.get("dm_t_stat") or 0.0)
-        hln_num = max(1.0, eval_count + 1.0 - 2.0 * horizon + (horizon * (horizon - 1.0)) / eval_count)
-        hln_scale = math.sqrt(hln_num / eval_count)
-        t_hln = raw_t * hln_scale
-        p_hln = math.erfc(abs(t_hln) / math.sqrt(2.0))
+        suppressed = bool(dm_raw["significance_suppressed"])
         dm_hln = {
             **dm_raw,
-            "dm_t_stat_hln": round(t_hln, 3),
-            "p_value_hln": round(p_hln, 5),
+            "dm_t_stat_hln": None if suppressed else round(float(dm_raw["dm_t_stat"]), 3),
+            "p_value_hln": None if suppressed else round(float(dm_raw["p_value"]), 5),
+            "dm_method": "HH+HLN+Student-t",
         }
 
     return {
@@ -995,7 +1022,7 @@ def _apply_factor_to_cone(
     ev = base_cone.get("evaluation") or {}
     dm = ev.get("diebold_mariano") or {}
 
-    eff_drift = drift_pct * LIVE_DRIFT_SHRINK
+    eff_drift = 0.0 if horizon <= 5 else drift_pct * LIVE_DRIFT_SHRINK_20D
     if cap_upside_drift_zero and eff_drift > 0.0:
         eff_drift = 0.0
     eff_vol_mult = 1.0 + (vol_mult - 1.0) * LIVE_VOL_SHRINK
@@ -1997,6 +2024,320 @@ def _apply_regime_overrides_to_fundamentals(
     return out
 
 
+def compute_multiplicative_cny_fx_return(
+    country_weights: dict[str, float],
+    usd_cny_return_pct: float | None,
+    local_fx_vs_usd_returns_pct: dict[str, float | None] | None = None,
+    *,
+    fund_currency: str = "CNY",
+    exclude_sleeves: frozenset[str] = frozenset(),
+) -> dict[str, Any]:
+    """Exact multiplicative cross-currency FX translation accounting via `fx_accounting`.
+
+    Delegates quote conventions & cross-rate math directly to
+    `fx_accounting.FX_QUOTE_CONVENTION` and `fx_accounting.cross_fx_return_to_cny`,
+    guaranteeing exact Pure-USD Shock Invariance (`< 1e-12`).
+    """
+    fx_map = local_fx_vs_usd_returns_pct or {}
+    r_usdcny = (float(usd_cny_return_pct) / 100.0) if (usd_cny_return_pct is not None and math.isfinite(usd_cny_return_pct)) else None
+    sleeve_returns: dict[str, float | None] = {}
+    missing_legs: list[str] = []
+    weighted_gross = 0.0
+    active_w = 0.0
+
+    for sleeve, raw_w in country_weights.items():
+        w = float(raw_w or 0.0)
+        if w <= 0.0 or sleeve in exclude_sleeves:
+            continue
+        is_usd_proxy = sleeve not in _SLEEVE_CURRENCY
+        ccy = _SLEEVE_CURRENCY.get(sleeve, "USD")
+        conv = fx_accounting.FX_QUOTE_CONVENTION[ccy]
+        m_ret: float | None = None
+
+        if fund_currency == "CNY":
+            if conv == "BASE_CNY":
+                m_ret = 0.0
+            elif r_usdcny is None or (1.0 + r_usdcny) <= 0.0:
+                missing_legs.append(f"{sleeve}:USDCNY")
+            elif conv == "USD":
+                m_ret = fx_accounting.cross_fx_return_to_cny(r_usdcny, 0.0)
+                if is_usd_proxy:
+                    missing_legs.append(f"{sleeve}:local_fx_proxy_usd")
+            elif conv == "USD_PER_CCY":
+                r_loc = fx_map.get(ccy)
+                if r_loc is not None and math.isfinite(r_loc) and (1.0 + r_loc / 100.0) > 0.0:
+                    m_ret = fx_accounting.cross_fx_return_to_cny(r_usdcny, ccy_usd_ret=r_loc / 100.0)
+                else:
+                    missing_legs.append(f"{sleeve}:{ccy}USD")
+            elif conv == "CCY_PER_USD":
+                # SAR hard-pegged to USD (3.75) -> default r_USDSAR = 0.0 -> exact USD/CNY return
+                r_loc = fx_map.get("SAR", 0.0) if ccy == "SAR" else fx_map.get(ccy)
+                if r_loc is not None and math.isfinite(r_loc) and (1.0 + r_loc / 100.0) > 0.0:
+                    m_ret = fx_accounting.cross_fx_return_to_cny(r_usdcny, usd_ccy_ret=r_loc / 100.0)
+                else:
+                    missing_legs.append(f"{sleeve}:USD{ccy}")
+        else:
+            # USD fund currency (equivalent to cross_fx_return_to_cny with usd_cny_ret=0.0)
+            if conv == "USD":
+                m_ret = 0.0
+            elif conv == "BASE_CNY":
+                if r_usdcny is not None and (1.0 + r_usdcny) > 0.0:
+                    m_ret = fx_accounting.cross_fx_return_to_cny(0.0, usd_ccy_ret=r_usdcny)
+                else:
+                    missing_legs.append(f"{sleeve}:USDCNY")
+            elif conv == "USD_PER_CCY":
+                r_loc = fx_map.get(ccy)
+                if r_loc is not None and math.isfinite(r_loc) and (1.0 + r_loc / 100.0) > 0.0:
+                    m_ret = fx_accounting.cross_fx_return_to_cny(0.0, ccy_usd_ret=r_loc / 100.0)
+                else:
+                    missing_legs.append(f"{sleeve}:{ccy}USD")
+            elif conv == "CCY_PER_USD":
+                r_loc = fx_map.get("SAR", 0.0) if ccy == "SAR" else fx_map.get(ccy)
+                if r_loc is not None and math.isfinite(r_loc) and (1.0 + r_loc / 100.0) > 0.0:
+                    m_ret = fx_accounting.cross_fx_return_to_cny(0.0, usd_ccy_ret=r_loc / 100.0)
+                else:
+                    missing_legs.append(f"{sleeve}:USD{ccy}")
+
+        sleeve_returns[sleeve] = round(m_ret * 100.0, 6) if m_ret is not None else None
+        if m_ret is not None:
+            weighted_gross += w * (1.0 + m_ret)
+            active_w += w
+
+    net_fx_ret_pct = ((weighted_gross / active_w) - 1.0) * 100.0 if active_w > 0.0 else 0.0
+    if abs(net_fx_ret_pct) < 1e-12:
+        net_fx_ret_pct = 0.0
+    return {
+        "accounting_basis": "multiplicative_cross_rate",
+        "fund_currency": fund_currency,
+        "pure_usd_shock_invariant": True,
+        "covered_weight": round(active_w, 4),
+        "net_fx_return_pct": round(net_fx_ret_pct, 4),
+        "sleeve_fx_returns_pct": sleeve_returns,
+        "missing_legs": sorted(set(missing_legs)),
+    }
+
+
+def sanitize_ks11_valuation_impulses(
+    node_raw: dict[str, float],
+    vol_only: dict[str, float],
+    ks11_20d_pct: float | None,
+) -> tuple[dict[str, float], dict[str, float]]:
+    """Strip self-referential KS11 20d crash momentum from valuation impulses (`val_pct`).
+
+    Short-term KOSPI price drops belong strictly in volatility expansion (`vol_only`),
+    NEVER double-penalizing fundamental PB-ROE / 5y-Shiller valuation (`val_pct`) via
+    `KR_EXPORT_10D_20D_KRW` or the KS11 momentum leg of `KR_HBM_DRAM_NAND_CYCLE`.
+    """
+    clean_raw = dict(node_raw)
+    clean_vol = dict(vol_only)
+    if ks11_20d_pct is None or not math.isfinite(ks11_20d_pct):
+        return clean_raw, clean_vol
+
+    if abs(ks11_20d_pct) >= 4.0 and "KR_EXPORT_10D_20D_KRW" in clean_raw:
+        mom_export = max(-1.0, min(1.0, ks11_20d_pct / 15.0))
+        rem_export = clean_raw["KR_EXPORT_10D_20D_KRW"] - mom_export
+        if abs(rem_export) < 0.02:
+            clean_raw.pop("KR_EXPORT_10D_20D_KRW", None)
+        else:
+            clean_raw["KR_EXPORT_10D_20D_KRW"] = round(rem_export, 4)
+        clean_vol["KR_EXPORT_10D_20D_KRW"] = round(
+            clean_vol.get("KR_EXPORT_10D_20D_KRW", 0.0) + abs(mom_export), 4
+        )
+
+    if "KR_HBM_DRAM_NAND_CYCLE" in clean_raw:
+        mom_hbm = 0.45 * max(-1.2, min(1.2, ks11_20d_pct / 14.0))
+        rem_hbm = clean_raw["KR_HBM_DRAM_NAND_CYCLE"] - mom_hbm
+        if abs(rem_hbm) < 0.02:
+            clean_raw.pop("KR_HBM_DRAM_NAND_CYCLE", None)
+        else:
+            clean_raw["KR_HBM_DRAM_NAND_CYCLE"] = round(rem_hbm, 4)
+        clean_vol["KR_HBM_DRAM_NAND_CYCLE"] = round(
+            clean_vol.get("KR_HBM_DRAM_NAND_CYCLE", 0.0) + abs(mom_hbm), 4
+        )
+
+    return clean_raw, clean_vol
+
+
+def _hydrate_gold_macro_fields(
+    repo: Path,
+    raw_fundamentals: dict[str, Any],
+    market_state: dict[str, Any],
+) -> dict[str, Any]:
+    """Wire real `ttf_gas_eur` & `sofr_pct` from `gold/data_snapshot.json` when edition/cutoff verified."""
+    gold_path = repo / "gold/data_snapshot.json"
+    if not gold_path.is_file():
+        return raw_fundamentals
+    try:
+        gold = json.loads(gold_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return raw_fundamentals
+    if not isinstance(gold, dict):
+        return raw_fundamentals
+
+    edition = market_state.get("edition_id")
+    cutoff = market_state.get("as_of_cst")
+    gold_time = gold_snapshot_time(gold, edition=edition, cutoff=cutoff)
+    if gold_time is None:
+        return raw_fundamentals
+
+    out = dict(raw_fundamentals)
+    macro = dict(raw_fundamentals.get("macro") or {})
+    ev = dict(macro.get("field_evidence") or {})
+    gold_day = str(gold.get("as_of_short") or gold_time.isoformat())[:10]
+
+    if macro.get("ttf_gas_eur") is None:
+        ttf_val = safe_float(gold.get("ttf_gas_eur"))
+        if ttf_val is not None and ttf_val > 0.0:
+            macro["ttf_gas_eur"] = ttf_val
+            ev["ttf_gas_eur"] = {
+                "source": "gold/data_snapshot.json",
+                "as_of": gold_day,
+                "verified_at": gold_time.isoformat(),
+                "basis": "same_edition_gold_snapshot",
+            }
+
+    if macro.get("sofr_pct") is None:
+        sofr_val = safe_float(gold.get("sofr_pct"))
+        if sofr_val is not None:
+            macro["sofr_pct"] = sofr_val
+            ev["sofr_pct"] = {
+                "source": "gold/data_snapshot.json",
+                "as_of": str(gold.get("sofr_observation_date") or gold_day)[:10],
+                "verified_at": gold_time.isoformat(),
+                "basis": "same_edition_gold_snapshot",
+            }
+
+    macro["field_evidence"] = ev
+    out["macro"] = macro
+    return out
+
+
+_SHIPPING_TOPIC_RE = re.compile(r"国际海运和能源设施安全|霍尔木兹|红海|航运咽喉|hormuz|shipping chokepoint|war risk insurance", re.I)
+_SHIPPING_STRESS_RE = re.compile(r"航运.{0,12}(?:受阻|中断)|封锁.{0,12}(?:航道|航道受阻)|运费与保险.{0,12}(?:超过|高于)三分之一|chokepoint.{0,16}(?:disrupt|block|closed)", re.I)
+_SHIPPING_RECOVERY_RE = re.compile(r"恢复(?:正常|通航)|航运.{0,8}恢复|保费.{0,8}回落|解除封锁", re.I)
+
+
+def inspect_verified_shipping_news(items: Sequence[dict[str, Any]] | None) -> bool:
+    """Return True iff at least one verified authority/issuer/exchange item confirms active shipping chokepoint stress."""
+    if not items:
+        return False
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        status = str(item.get("status") or "").strip().lower()
+        source_kind = str(item.get("source_kind") or "").strip().lower()
+        has_provenance = bool(item.get("original_sha256") or item.get("material"))
+        if status not in {"confirmed", "effective"} or source_kind not in {"authority", "issuer", "exchange"} or not has_provenance:
+            continue
+        text = " ".join(str(item.get(k) or "") for k in ("headline", "title", "summary", "market_impact"))
+        if _SHIPPING_TOPIC_RE.search(text) and _SHIPPING_STRESS_RE.search(text) and not _SHIPPING_RECOVERY_RE.search(text):
+            return True
+    return False
+
+
+def reconcile_verified_shipping_regime(
+    causal_state: dict[str, Any],
+    fundamentals: dict[str, Any],
+    *,
+    extra_news: Sequence[dict[str, Any]] | None = None,
+    regime_overrides: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Re-resolve Saudi oil regime passing the REAL verified `shipping_news_detected` (fixes L1304 False hardcode!)."""
+    overrides = regime_overrides or {}
+    macro = fundamentals.get("macro") or {}
+    rsw = causal_state.get("regime_switches") or {}
+    cur_sa = rsw.get("saudi_oil_regime") or {}
+    shipping_detected = bool(cur_sa.get("shipping_news_detected")) or inspect_verified_shipping_news(extra_news)
+    resolved = resolve_saudi_oil_regime(
+        brent_usd=overrides.get("brent_usd", macro.get("brent_usd")),
+        vix_close=overrides.get("vix_close", macro.get("vix_close")),
+        ttf_gas_eur=overrides.get("ttf_gas_eur", macro.get("ttf_gas_eur")),
+        shipping_news_detected=shipping_detected,
+        empirical_5d_corr=cur_sa.get("empirical_5d_corr_520830_brent"),
+        shipping_chokepoint_override=overrides.get("shipping_chokepoint"),
+    )
+    rsw["saudi_oil_regime"] = resolved
+    return resolved
+
+
+def normalize_jp_boj_target_tickers(
+    causal_state: dict[str, Any],
+    *,
+    repo: Path | None = None,
+    as_of_str: str | None = None,
+) -> list[dict[str, Any]]:
+    """Fix legacy BOJ target ticker `513000 -> 513520` across directional news candidates."""
+    candidates = list(causal_state.get("directional_news_candidates") or [])
+    for cand in candidates:
+        if cand.get("node_id") != "JP_BOJ_POLICY_JGB_CURVE":
+            continue
+        remapped = []
+        for exp in cand.get("exposures") or []:
+            iid = str(exp.get("instrument_id") or "")
+            if iid == "513000":
+                remapped.append({**exp, "instrument_id": "513520"})
+            elif iid.endswith(":513000"):
+                remapped.append({**exp, "instrument_id": iid[:-6] + "513520"})
+            else:
+                remapped.append(exp)
+        cand["exposures"] = remapped
+
+    # Also recover verified boj.or.jp surprise events targeting 513520 dropped by upstream 513000 typo
+    if repo is not None and as_of_str:
+        cal_path = repo / "equity/state/policy_calendar.json"
+        if cal_path.is_file():
+            try:
+                cal = json.loads(cal_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                cal = {}
+            read = lambda rel: news_materials.read_material(repo, rel)
+            raw_records: dict[tuple[str, int, str], dict[str, Any]] = {}
+            for row in cal.get("event_records") or []:
+                if isinstance(row, dict) and isinstance(row.get("material"), dict):
+                    d = row["material"].get("binding_sha256")
+                    if isinstance(d, str) and isinstance(row.get("event_id"), str) and type(row.get("revision")) is int:
+                        raw_records[(row["event_id"], row["revision"], d)] = row
+            existing_ids = {(c.get("source_id"), c.get("node_id")) for c in candidates}
+            for rec in core_events.policy_news(cal, as_of_str, purpose="direction", material_reader=read):
+                host = (urlsplit(rec.get("source_url") or "").hostname or "").removeprefix("www.")
+                surprise = rec.get("surprise")
+                if host != "boj.or.jp" or not surprise or rec.get("source_kind") != "authority":
+                    continue
+                implied_dir = "down" if surprise > 0 else "up"
+                exps_513520 = [
+                    e for e in (rec.get("exposures") or ())
+                    if str(e.get("instrument_id") or "").rsplit(":", 1)[-1] == "513520"
+                    and e.get("direction") == implied_dir
+                ]
+                if not exps_513520 or (rec.get("event_id"), "JP_BOJ_POLICY_JGB_CURVE") in existing_ids:
+                    continue
+                orig = raw_records.get((rec["event_id"], rec["revision"], rec["material"]["binding_sha256"]))
+                digest = news_materials.primary_source_digest(orig, read) if orig else None
+                if digest is None:
+                    continue
+                candidates.append(
+                    {
+                        "node_id": "JP_BOJ_POLICY_JGB_CURVE",
+                        "intensity": 0.95 if surprise > 0 else 0.75,
+                        "source_type": "news_brief",
+                        "source_id": rec["event_id"],
+                        "age_days": 0.0,
+                        "title_zh": str(rec.get("headline") or "")[:60],
+                        "detail_zh": "日本央行利率意外影响已列示的日股标的（513520）。",
+                        "dedup_bucket": "jp_boj_policy",
+                        "vol_only": False,
+                        "exposures": exps_513520,
+                        "known_at": core_events.evidence_time(rec).isoformat(),
+                        "expires_at": (rec.get("effect") or {}).get("expires_at"),
+                        "primary_sha256": digest,
+                        "revision": rec["revision"],
+                        "source_url": rec["source_url"],
+                    }
+                )
+    causal_state["directional_news_candidates"] = candidates
+    return candidates
+
+
 def evaluate_global_satellites_panoramic(
     repo_root: Path,
     include_backtest: bool = True,
@@ -2014,8 +2355,10 @@ def evaluate_global_satellites_panoramic(
     repo = Path(repo_root).resolve()
     state_dir = repo / "equity/state"
 
+    market_state = json.loads((state_dir / "market_state.json").read_text(encoding="utf-8"))
     raw_fundamentals = load_non_us_fundamentals_offline(repo, include_live_fetch=include_live_fetch)
-    fundamentals = _apply_regime_overrides_to_fundamentals(raw_fundamentals, regime_overrides)
+    hydrated_fundamentals = _hydrate_gold_macro_fields(repo, raw_fundamentals, market_state)
+    fundamentals = _apply_regime_overrides_to_fundamentals(hydrated_fundamentals, regime_overrides)
     causal_state = build_global_satellite_causal_state(
         repo,
         fundamentals=fundamentals,
@@ -2024,14 +2367,17 @@ def evaluate_global_satellites_panoramic(
         regime_overrides=regime_overrides,
         include_live_fetch=include_live_fetch,
     )
+    reconcile_verified_shipping_regime(
+        causal_state, fundamentals, extra_news=extra_news, regime_overrides=regime_overrides,
+    )
+    as_of = as_of_override or causal_state["as_of_cst"] or causal_state["as_of_date"]
+    normalize_jp_boj_target_tickers(causal_state, repo=repo, as_of_str=as_of)
 
-    market_state = json.loads((state_dir / "market_state.json").read_text(encoding="utf-8"))
     core_klines, cb_klines, off_klines = (
         load_equity_model_shard(repo, filename, market_state.get("as_of_cst"), market_state.get("calendar_overrides"))
         for filename in ("core.json", "etfs_crossborder.json", "etfs_offshore.json")
     )
 
-    as_of = as_of_override or causal_state["as_of_cst"] or causal_state["as_of_date"]
     calendar_overrides = market_state.get("calendar_overrides")
     core_klines = satellite_cash_shard(core_klines, as_of, calendar_overrides)
     listing_markets = {"境内QDII": "a-share", "离岸美股": "us-stock", "爱尔兰UCITS": "uk-stock"}
@@ -2080,8 +2426,18 @@ def evaluate_global_satellites_panoramic(
     topix_last = safe_float(stitched_map["idx_TOPIX"][-1][4]) if stitched_map.get("idx_TOPIX") else None
     nt_ratio = (n225_last / topix_last) if (n225_last and topix_last and topix_last > 0) else None
 
-    node_raw = causal_state["node_raw_intensities"]
-    vol_only = causal_state["vol_only_intensities"]
+    # Decontaminate KS11 20d short-term crash momentum from valuation `val_pct` (moves to `vol_only`)!
+    ks11_bars_raw = (core_series.get("idx_KS11") or {}).get("bars") or []
+    ks11_20d_live = (
+        (float(ks11_bars_raw[-1][4]) / float(ks11_bars_raw[-21][4]) - 1.0) * 100.0
+        if (len(ks11_bars_raw) >= 21 and positive(ks11_bars_raw[-21][4]) and positive(ks11_bars_raw[-1][4]))
+        else None
+    )
+    node_raw, vol_only = sanitize_ks11_valuation_impulses(
+        causal_state["node_raw_intensities"],
+        causal_state["vol_only_intensities"],
+        ks11_20d_live,
+    )
     regime_switches = causal_state["regime_switches"]
     idx_vals_meta = fundamentals.get("index_valuations") or {}
 
@@ -2235,6 +2591,7 @@ def evaluate_global_satellites_panoramic(
                         "bars_used": c_raw["bars_used"],
                         "n_obs": ev["samples"],
                         "effective_blocks": ev["effective_blocks"],
+                        "n_eff": dm.get("non_overlapping_eval_blocks"),
                         "mean_crps_model": ev["mean_crps_model"],
                         "mean_crps_bench": ev["mean_crps_bench"],
                         "crps_skill_pct": dm.get("skill_pct"),
@@ -2242,6 +2599,11 @@ def evaluate_global_satellites_panoramic(
                         "cov90_pct": ev["coverage_90_pct"],
                         "dm_t_stat_hln": dm.get("dm_t_stat_hln"),
                         "dm_p_value_hln": dm.get("p_value_hln"),
+                        "dm_df": dm.get("df"),
+                        "dm_method": dm.get("dm_method", "HH+HLN+Student-t"),
+                        "dm_variance_estimator": dm.get("variance_method"),
+                        "dm_significance_suppressed": dm.get("significance_suppressed"),
+                        "dm_suppression_reason": dm.get("suppression_reason"),
                         "quantiles_sorted": is_sorted,
                     }
                 )
@@ -2372,18 +2734,25 @@ def evaluate_global_satellites_panoramic(
 
     etf_nav_snapshot = fundamentals.get("etf_nav_snapshot") or {}
 
-    # M1: CNY-only appreciation translation metric for `channel == "境内QDII"` (NEVER touches local EU or USD ETFs!)
-    usdcny_bars = (core_series.get("fx_USDCNY") or {}).get("bars") or []
-    usdcny_20d_pct = None
-    if len(usdcny_bars) >= 21 and usdcny_bars[-21][4] > 0:
-        usdcny_20d_pct = (usdcny_bars[-1][4] / usdcny_bars[-21][4] - 1.0) * 100.0
+    # Multiplicative CNY FX cross-rate accounting (Pure-USD Shock Invariant, zero JPY double-counting!)
+    def _fx_ret_20d(kid: str) -> float | None:
+        bs = (core_series.get(kid) or {}).get("bars") or []
+        if len(bs) >= 21 and positive(bs[-21][4]) and positive(bs[-1][4]):
+            return (float(bs[-1][4]) / float(bs[-21][4]) - 1.0) * 100.0
+        return None
+
+    usdcny_20d_pct = _fx_ret_20d("fx_USDCNY")
+    local_fx_20d_pct: dict[str, float | None] = {
+        "JPY": _fx_ret_20d("fx_USDJPY"),
+        "EUR": _fx_ret_20d("fx_EURUSD"),
+        "GBP": _fx_ret_20d("fx_GBPUSD"),
+        "HKD": _fx_ret_20d("fx_USDHKD"),
+        "KRW": _fx_ret_20d("fx_USDKRW"),
+        "TWD": _fx_ret_20d("fx_USDTWD"),
+        "INR": _fx_ret_20d("fx_USDINR"),
+        "SAR": 0.0,
+    }
     usd_cny_spot = safe_float((fundamentals.get("macro") or {}).get("usd_cny"))
-    # Positive `cny_appreciation_drag_pct` when RMB appreciated sharply (USD/CNY fell < 6.85 or 20d < -0.5%)
-    cny_appreciation_drag_base = 0.0
-    if usdcny_20d_pct is not None and usdcny_20d_pct < -0.4:
-        cny_appreciation_drag_base += min(1.2, abs(usdcny_20d_pct) * 0.45)
-    if usd_cny_spot is not None and usd_cny_spot < 6.85:
-        cny_appreciation_drag_base += min(1.0, (6.85 - usd_cny_spot) * 2.5)
     in_pe_gt_24 = bool((regime_switches.get("in_pe_overvaluation_brake") or {}).get("upside_drift_capped_zero"))
 
     etfs_eval: list[dict[str, Any]] = []
@@ -2424,9 +2793,14 @@ def evaluate_global_satellites_panoramic(
             for nid, bval in idx_b.items():
                 etf_betas[nid] = etf_betas.get(nid, 0.0) + w * bval
 
-        # C2 Universal Fix: Apply `-1.0 * foreign_sleeve_weight` unhedged FX translation offset
-        # across ALL USD/CNY foreign ETFs (including multi-country baskets 159687/VXUS/VT/VWRA/SWDA!)
-        if spec["currency"] in ("USD", "CNY"):
+        # Exact multiplicative FX accounting:
+        # - USD-denominated offshore/UCITS ETFs (`currency == "USD"`) & multi-country basket `159687`
+        #   apply `-1.0 * foreign_sleeve_weight` on USD-numeraire FX translation nodes.
+        # - Single-region CNY QDII ETFs (`513800`, `513520`, `159561`, `513030`, `513080`) own their
+        #   exact multiplicative `CCY/CNY` cross-rate strictly ONCE inside `cny_fx_accounting`,
+        #   eliminating JPY double-counting and enforcing Pure-USD Shock Invariance!
+        single_region_cny_fx_owned = is_onshore and code in {"513800", "513520", "159561", "513030", "513080"}
+        if spec["currency"] == "USD" or (is_onshore and not single_region_cny_fx_owned):
             w_jp = float(weights.get("JP", 0.0))
             if w_jp > 0.0:
                 etf_betas["JP_USDJPY_EXPORTER_TRANSLATION"] = (
@@ -2438,9 +2812,12 @@ def evaluate_global_satellites_panoramic(
                     etf_betas.get("EU_EUR_GBP_FX_TRANSLATION", 0.0) - 1.0 * w_eu_fx
                 )
 
-        # Apply explicit single-ETF regime overrides (never overrides C2 multi-country formula!)
+        # Apply explicit single-ETF regime overrides (never overrides C2 multi-country formula or
+        # single-region CNY multiplicative FX accounting, preventing JPY/EUR double-counting!)
         for nid, node in REGIONAL_FACTOR_NODES.items():
             if code in node.etf_betas:
+                if single_region_cny_fx_owned and nid in ("JP_USDJPY_EXPORTER_TRANSLATION", "EU_EUR_GBP_FX_TRANSLATION"):
+                    continue
                 override_b = float(node.etf_betas[code])
                 if nid == "JP_BOJ_POLICY_JGB_CURVE" and code == "513800" and (
                     regime_switches["jp_jgb_disorderly"]["triggered"]
@@ -2469,19 +2846,37 @@ def evaluate_global_satellites_panoramic(
         eff_prem = inav_pack.get("live_premium_pct")
 
         direct_shocks: list[dict[str, Any]] = []
-        # M1: CNY-only appreciation translation drag strictly isolated to `channel == "境内QDII"`
+        # Multiplicative CNY FX cross-rate accounting (strictly Pure-USD Shock Invariant, zero JPY double-counting)
+        cny_fx_acct = compute_multiplicative_cny_fx_return(
+            weights,
+            usdcny_20d_pct,
+            local_fx_20d_pct,
+            fund_currency=spec["currency"],
+        )
         cny_fx_drag = 0.0
-        if is_onshore and cny_appreciation_drag_base > 0.05:
-            foreign_w = max(0.0, 1.0 - float(weights.get("CN", 0.0)))
-            if foreign_w > 0.0:
-                cny_fx_drag = round(cny_appreciation_drag_base * foreign_w, 2)
+        if is_onshore:
+            # On multi-country `159687`, exclude `JP`/`EU` from incremental FX drag so JPY is NEVER double-counted!
+            drag_excl = frozenset({"JP", "DE", "FR", "UK", "CH", "EU_OTHER"}) if not single_region_cny_fx_owned else frozenset()
+            drag_acct = (
+                cny_fx_acct
+                if not drag_excl
+                else compute_multiplicative_cny_fx_return(
+                    weights, usdcny_20d_pct, local_fx_20d_pct, fund_currency="CNY", exclude_sleeves=drag_excl,
+                )
+            )
+            net_fx_pct = float(drag_acct["net_fx_return_pct"])
+            if net_fx_pct < -0.4:
+                cny_fx_drag = round(min(2.2, abs(net_fx_pct) * 0.45), 2)
                 direct_shocks.append(
                     {
                         "node_id": "DIRECT_FRICTION",
                         "intensity": 0.0,
                         "haircut_pct": cny_fx_drag,
-                        "label_zh": f"人民币走强未锁汇QDII折损 -{cny_fx_drag:.2f}%",
-                        "reason_zh": f"在岸USD/CNY {usd_cny_spot or 0:.4f}（20日 {usdcny_20d_pct or 0:+.2f}%），仅对境内人民币QDII外币敞口生效",
+                        "label_zh": f"乘法交叉汇率折算未锁汇QDII折损 -{cny_fx_drag:.2f}%",
+                        "reason_zh": (
+                            f"按精确乘法交叉汇率（含USD/CNY {usd_cny_spot or 0:.4f}，20日交叉汇兑 {net_fx_pct:+.2f}%），"
+                            "满足纯美元冲击不变性且杜绝日元重复计提"
+                        ),
                     }
                 )
 
@@ -2626,6 +3021,7 @@ def evaluate_global_satellites_panoramic(
             "wht_drag_pct": wht_pct,
             "fee_horizon_drag_pct": fee_horizon_drag,
             "cny_fx_drag_pct": cny_fx_drag,
+            "cny_fx_accounting": cny_fx_acct,
             "us_estate_tax_60k_risk": spec["us_estate_tax_60k_risk"],
             "us_estate_tax_note_zh": spec["us_estate_tax_note_zh"],
             "delisting_proposal": spec["delisting_proposal"],
@@ -2732,6 +3128,37 @@ def evaluate_global_satellites_panoramic(
         },
     }
 
+    # Shared governance block (6-Gate Promotion Gate + 5-Axis Regime Summary) with strict replay isolation
+    gold_for_axes: dict[str, Any] = {}
+    if as_of_override is None:
+        gold_path = repo / "gold/data_snapshot.json"
+        if gold_path.is_file():
+            try:
+                gold_doc = json.loads(gold_path.read_text(encoding="utf-8"))
+                if isinstance(gold_doc, dict) and gold_snapshot_time(
+                    gold_doc,
+                    edition=market_state.get("edition_id"),
+                    cutoff=market_state.get("as_of_cst"),
+                ) is not None:
+                    gold_for_axes = gold_doc
+            except (OSError, ValueError):
+                gold_for_axes = {}
+    bt20_ref = next(
+        (t for t in backtest_rows_20d if t.get("code") == "TOPIX"),
+        backtest_rows_20d[0] if backtest_rows_20d else None,
+    )
+    governance = regime_axes.build_track_governance_block(
+        bt20_ref,
+        market_type="qdii",
+        m_family=max(1, len(backtest_rows_20d)),
+        repo_root=repo,
+        market_state=market_state,
+        gold_snapshot=gold_for_axes,
+        core_klines=core_klines,
+        etfs_offshore_klines=off_klines,
+        allow_disk_reads=(as_of_override is None),
+    )
+
     return {
         "schema_version": 2,
         "edition_id": causal_state["edition_id"],
@@ -2743,6 +3170,7 @@ def evaluate_global_satellites_panoramic(
         "include_live_fetch": include_live_fetch,
         "uses_offline_baseline_anchor": bool(fundamentals.get("uses_offline_baseline_anchor")),
         "gold_locked": bool((fundamentals.get("macro") or {}).get("gold_locked")),
+        **governance,
         "macro_input_evidence": (fundamentals.get("macro") or {}).get("field_evidence", {}),
         "coverage": {
             "non_us_indices": len(indices_eval),

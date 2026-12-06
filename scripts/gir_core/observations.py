@@ -272,6 +272,7 @@ def filter_shard_document_at_cutoff(document: dict[str, Any], cutoff) -> dict[st
     filtered_series: dict[str, Any] = {}
     for symbol, item in series.items():
         if not isinstance(item, dict):
+            filtered_series[symbol] = item
             continue
         raw_bars = item.get("bars")
         if not isinstance(raw_bars, list):

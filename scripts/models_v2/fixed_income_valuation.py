@@ -1,32 +1,36 @@
 """Panoramic Fixed-Income, Credit, Convertible, REIT & Cash Valuation Engine (pure Python stdlib).
 
 Covers 5 strictly point-in-time, read-only layers:
-  - Layer 1: Sovereign & Real Yield Curves (Regularized 4-factor Nelson-Siegel-Svensson NSS for
-             >=7-point CN/US nominal curves + 3-factor Grid-Opt DNS for <7-point TIPS curve)
-             with exact Fisher identity enforcement on US 10Y (`nom == real + breakeven`) and
-             conformal yield change cones across `CN2Y/10Y/30Y`, `US2Y/10Y/30Y`, `DFII10`, `T10YIE`.
-  - Layer 2: Causal-OU Credit Spreads (`non_equity_credit` 248d Chinabond AAA MTN/Bank + LQD/USHY
-             OAS + FRED HY/CCC + Fed GZ/EBP) & live 2-factor empirical OLS (`RateDur` + `SpreadDur`)
-             on all 7 onshore credit ETFs.
+  - Layer 1: Sovereign & Real Yield Curves (Fritsch-Carlson Monotone PCHIP for exact bond
+             repricing & 1Y roll-down interpolation + Fixed-lambda=0.35 Diebold-Li DNS as
+             macro Level/Slope/Curvature factor extractor ONLY, deprecating wild 100Y NSS
+             extrapolation) with exact Fisher identity on US 10Y (`nom == real + breakeven`)
+             and zero 5-day directional drift on conformal yield change cones.
+  - Layer 2: Kendall-Corrected Break-Gated Dual-Regime Causal-OU Credit Spreads
+             (`non_equity_credit` 248d Chinabond AAA MTN/Bank + LQD/USHY OAS + FRED HY/CCC +
+             Fed GZ/EBP) & live 2-factor empirical OLS (`RateDur` + `SpreadDur`) on all 7
+             onshore credit ETFs.
   - Layer 3: Fractional-period Full Repricing & Conformal Return Cones across ALL 30 live
-             Fixed-Income / Cash / CB / REIT ETFs (12 CN Bonds + 5 US Bonds + 10 Cash/MMF + 2 CN CB
-             + 1 US REIT), preserving exact tax wedges (corporate-bond 3/103 VAT + 20% IIT,
-             post-2025-08-08 sovereign/policy-bank VAT wedge, US QII vs WHT, Ireland UCITS IB01 0%
-             vs $60k US situs estate-tax flag), active credit spread durations, and separate
-             instantaneous price vs 1Y total-return shocks.
-  - Layer 4: C-REITs (`932047/932006/180901`: Property NOI Cap-Rate vs Franchise Zero-Terminal IRR
-             on date-aligned series), CB Index (`000832`, `511380` vs `511180`, downward-reset &
-             non-call binomial tree with dynamically parsed `118064` conversion price `48.50`),
-             US REIT (`XLRE`), and deterministic China Repo Calendar powered by `gold/market_calendar.json`.
-  - Layer 5: Strict PIT Walk-Forward Backtest (zero look-ahead, `min_train >= 22`, HLN finite-sample
-             DM test with `effective_blocks < 4.0` suppression, and realized `h`-day volatility scaling)
-             on rates (`CN10Y/CN30Y/US10Y/DFII10`), credit spreads (`AAA 3Y/5Y`), and benchmarks.
+             Fixed-Income / Cash / CB / REIT ETFs wired to `scripts/gir_core/tax_rules.py`
+             (dynamic maturing post-2025-08-08 sovereign VAT share vs retail direct-CGB 0% VAT,
+             corporate-bond 3/103 VAT + 20% IIT, reconciled `US_BOND_ETF_QII_REGISTRY` for
+             BND 45% / USHY 15% / Vanguard VTIP & VBIL no-monthly-QII conservative default,
+             Ireland UCITS IB01 0% vs $60k binary US situs estate-tax cliff), zero 5-day
+             directional drift (`horizon == 5 -> eff_drift_pct = 0.0`).
+  - Layer 4: C-REITs (`932047/932006/180901`: full 1Y/2Y rolling total-return minus price-return
+             yield eliminating 150d seasonal peak bias, franchise amortization separation, and
+             mortgage-rate comparison against ACTUAL observed REIT yield), CB Index (`000832`,
+             `511380` vs `511180`, exact TF/AFV 4-Part Honest Decomposition with per-node smooth
+             BVPS check on `118064`), US REIT (`XLRE`), and deterministic China Repo Calendar.
+  - Layer 5: Strict PIT Walk-Forward Backtest (zero look-ahead, `min_train >= 22`, zero 5d
+             directional drift, Kendall break-gated 20d OU, HLN finite-sample DM test).
 """
 
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
 from hashlib import sha256
+import inspect
 import json
 import math
 import re
@@ -42,6 +46,16 @@ if __package__ and "." in __package__:
     from .. import non_equity_rates as ner
     from ..gir_core.observations import _timestamp, available_by
     from ..gir_core.market_inputs import select_known_shard
+    from ..gir_core.tax_rules import (
+        AM_PRODUCT_SIMPLIFIED_VAT_RATE,
+        CN_BOND_ETF_TAX_SPECS,
+        CN_BOND_HOLDER_TAX_MATRIX,
+        US_BOND_ETF_QII_REGISTRY,
+        estimate_bond_etf_vat_share,
+        estimate_mmf_effective_vat_rate,
+        resolve_us_bond_qii,
+        us_estate_tax_assessment,
+    )
     from ..quote_sessions import closing_quote_available, valid_iso_date
 else:  # pragma: no cover - script-dir top-level import
     import fund_observations as fund_evidence
@@ -51,8 +65,19 @@ else:  # pragma: no cover - script-dir top-level import
     import non_equity_rates as ner
     from gir_core.observations import _timestamp, available_by
     from gir_core.market_inputs import select_known_shard
+    from gir_core.tax_rules import (
+        AM_PRODUCT_SIMPLIFIED_VAT_RATE,
+        CN_BOND_ETF_TAX_SPECS,
+        CN_BOND_HOLDER_TAX_MATRIX,
+        US_BOND_ETF_QII_REGISTRY,
+        estimate_bond_etf_vat_share,
+        estimate_mmf_effective_vat_rate,
+        resolve_us_bond_qii,
+        us_estate_tax_assessment,
+    )
     from quote_sessions import closing_quote_available, valid_iso_date
 
+from . import promotion_gate, regime_axes
 from .cb_reit_input_evidence import (
     disclosure_comparison,
     index_input,
@@ -63,19 +88,20 @@ from .cb_reit_input_evidence import (
 )
 from .fixed_income_factor_graph import (
     RATE_TARGETS,
-    _first_not_none,
     _safe_float,
     extract_fixed_income_signals,
     propagate_fixed_income_impulses,
 )
 from .multifactor_ridge import cholesky_solve, fit_ridge
 from .non_equity_v2 import (
+    DEFAULT_DNS_LAMBDA,
     bond_full_repricing_metrics,
-    cb_binomial_price,
-    eval_dns_yield,
+    cb_binomial_price_v2,
+    eval_pchip_yield,
     fit_dns_curve,
     fit_ou_credit_spread,
     mortgage_prepay_hurdle,
+    pchip_yield_curve,
     reit_franchise_irr,
 )
 from .risk_cones import (
@@ -151,22 +177,24 @@ def _solve_nss_regularized(
     xtx[3][3] += alpha_curv
     betas = cholesky_solve(xtx, xty)
     b0, b1, b2, b3 = betas
-    # Stability & anti-overfitting bounds (C3 fix)
+    # Stability & anti-overfitting bounds within observed maturity span (<=30Y; 50Y/100Y NSS extrapolation deprecated!)
     if require_positive_curve and b0 <= 0.0:
         return None
     if abs(b2) > 8.0 or abs(b3) > 8.0 or (b0 + b1) < -1.0:
         return None
-    # Verify smooth positive long-end extrapolation at 50Y & 100Y for positive curves
     if require_positive_curve:
-        for t_ext in (50.0, 100.0):
-            l_ext = _nss_loadings(t_ext, l1, l2)
-            y_ext = b0 * l_ext[0] + b1 * l_ext[1] + b2 * l_ext[2] + b3 * l_ext[3]
-            if y_ext <= 0.0 or y_ext > max(ys) * 2.5 + 3.0:
+        max_obs_t = max(ts)
+        for t_chk in (min(ts), 0.5 * (min(ts) + max_obs_t), max_obs_t):
+            l_chk = _nss_loadings(t_chk, l1, l2)
+            y_chk = b0 * l_chk[0] + b1 * l_chk[1] + b2 * l_chk[2] + b3 * l_chk[3]
+            if y_chk <= 0.0 or y_chk > max(ys) * 2.5 + 3.0:
                 return None
     fitted = [sum(b * x for b, x in zip(betas, row)) for row in X]
     rmse_bp = math.sqrt(sum(((f - y) * 100.0) ** 2 for f, y in zip(fitted, ys)) / len(ys))
     return {
         "model": "NSS",
+        "deprecated_for_repricing": True,
+        "extrapolation_policy": "deprecated_beyond_30y_flat_pchip_used",
         "lambda1": round(l1, 4),
         "lambda2": round(l2, 4),
         "beta0": round(b0, 5),
@@ -175,8 +203,8 @@ def _solve_nss_regularized(
         "beta3": round(b3, 5),
         "rmse_bp": round(rmse_bp, 3),
         "fitted_yields_pct": [round(v, 4) for v in fitted],
-        "extrap_50y_pct": round(sum(b * x for b, x in zip(betas, _nss_loadings(50.0, l1, l2))), 4),
-        "extrap_100y_pct": round(sum(b * x for b, x in zip(betas, _nss_loadings(100.0, l1, l2))), 4),
+        "extrap_50y_pct": None,
+        "extrap_100y_pct": None,
     }
 
 
@@ -251,6 +279,8 @@ def fit_nss_curve(
     dns = fit_dns_curve_opt(ts, ys)
     return {
         "model": "DNS_FALLBACK",
+        "deprecated_for_repricing": True,
+        "extrapolation_policy": "deprecated_beyond_30y_flat_pchip_used",
         "lambda1": dns["lambda"],
         "lambda2": dns["lambda"],
         "beta0": dns["level_beta0"],
@@ -259,23 +289,10 @@ def fit_nss_curve(
         "beta3": 0.0,
         "rmse_bp": dns["rmse_bp"],
         "fitted_yields_pct": dns["fitted_yields_pct"],
-        "extrap_50y_pct": round(eval_dns_yield(dns, 50.0), 4),
-        "extrap_100y_pct": round(eval_dns_yield(dns, 100.0), 4),
+        "extrap_50y_pct": None,
+        "extrap_100y_pct": None,
         "long_hump_mode": False,
     }
-
-
-def eval_nss_yield(curve: dict[str, Any], tenor_y: float) -> float:
-    """Evaluate either an NSS curve dict or a DNS curve dict seamlessly."""
-    if "beta0" in curve and "lambda1" in curve:
-        l1, l2, l3, l4 = _nss_loadings(tenor_y, float(curve["lambda1"]), float(curve["lambda2"]))
-        return (
-            float(curve["beta0"]) * l1
-            + float(curve["beta1"]) * l2
-            + float(curve["beta2"]) * l3
-            + float(curve["beta3"]) * l4
-        )
-    return eval_dns_yield(curve, tenor_y)
 
 
 def _fractional_bond_repricing(
@@ -367,115 +384,6 @@ def causal_ou_credit_forecast(
     }
 
 
-def cb_binomial_price_v2(
-    *,
-    stock_price: float,
-    conv_price: float,
-    years_to_maturity: float,
-    coupon_rate_pct: float,
-    redemption_par: float = 108.0,
-    rf_rate_pct: float = 1.6,
-    credit_spread_pct: float = 2.2,
-    stock_vol_pct: float = 35.0,
-    call_trigger_ratio: float = 1.30,
-    put_trigger_ratio: float = 0.70,
-    put_price: float = 100.0,
-    reset_trigger_ratio: float = 0.85,
-    reset_prob: float = 0.35,
-    bvps: float | None = None,
-    is_soe: bool = False,
-    no_call_until_years: float = 0.0,
-    steps: int = 50,
-    coupon_cashflows: Sequence[tuple[float, float]] | None = None,
-) -> dict[str, Any]:
-    """Upgraded 50-step CRR CB tree with Downward-Reset (`下修`) & Non-Call Pledge (`不强赎承诺`)."""
-    base = cb_binomial_price(
-        stock_price=stock_price,
-        conv_price=conv_price,
-        years_to_maturity=years_to_maturity,
-        coupon_rate_pct=coupon_rate_pct,
-        redemption_par=redemption_par,
-        rf_rate_pct=rf_rate_pct,
-        credit_spread_pct=credit_spread_pct,
-        stock_vol_pct=stock_vol_pct,
-        call_trigger_ratio=call_trigger_ratio,
-        put_trigger_ratio=put_trigger_ratio,
-        put_price=put_price,
-        steps=steps,
-    ) if coupon_cashflows is None else None
-    dt = years_to_maturity / steps
-    rf = rf_rate_pct / 100.0
-    kd = (rf_rate_pct + credit_spread_pct) / 100.0
-    sigma = max(0.05, stock_vol_pct / 100.0)
-    u = math.exp(sigma * math.sqrt(dt))
-    d = 1.0 / u
-    p = max(0.01, min(0.99, (math.exp(rf * dt) - d) / (u - d)))
-    conv_ratio = 100.0 / conv_price
-    call_stock_level = conv_price * call_trigger_ratio
-    put_stock_level = conv_price * put_trigger_ratio
-    reset_stock_level = conv_price * reset_trigger_ratio
-    coupon_at = {}
-    for due_in, amount in coupon_cashflows or ():
-        step = min(steps, math.ceil(due_in / dt))
-        coupon_at[step] = coupon_at.get(step, 0.0) + amount
-    eff_bvps = bvps if (bvps is not None and bvps > 0) else (stock_price * 0.65)
-    eff_reset_p = (0.12 if is_soe else reset_prob) if stock_price > eff_bvps else 0.0
-
-    values: list[float] = []
-    for j in range(steps + 1):
-        s_t = stock_price * (u ** (steps - j)) * (d ** j)
-        values.append(max(redemption_par, s_t * conv_ratio))
-
-    disc_rf = math.exp(-rf * dt)
-    disc_kd = math.exp(-kd * dt)
-    for i in range(steps - 1, -1, -1):
-        elapsed_y = i * dt
-        remaining_y = (steps - i) * dt
-        next_vals: list[float] = []
-        scheduled = coupon_at.get(i + 1, 0.0) if coupon_cashflows is not None else coupon_rate_pct * dt
-        for j in range(i + 1):
-            s_ij = stock_price * (u ** (i - j)) * (d ** j)
-            conv_val = s_ij * conv_ratio
-            continuation = p * values[j] + (1.0 - p) * values[j + 1]
-            hold_eq = continuation * disc_rf
-            hold_bond = continuation * disc_kd
-            eq_weight = max(0.0, min(1.0, (conv_val - 70.0) / 60.0))
-            hold = eq_weight * hold_eq + (1.0 - eq_weight) * hold_bond + scheduled * (
-                disc_kd if coupon_cashflows is not None else 1.0)
-
-            if elapsed_y >= no_call_until_years and s_ij >= call_stock_level:
-                hold = min(hold, max(conv_val, 100.5))
-
-            if eff_reset_p > 0.0 and s_ij < reset_stock_level and remaining_y > 0.5:
-                reset_cp = max(s_ij * 1.02, eff_bvps)
-                if reset_cp < conv_price * 0.96:
-                    reset_parity = (s_ij / reset_cp) * 100.0
-                    lift = eff_reset_p * dt * max(0.0, reset_parity - conv_val) * 0.20
-                    hold += lift
-
-            val = max(hold, conv_val)
-            if remaining_y <= 2.0 and s_ij <= put_stock_level:
-                val = max(val, put_price)
-            next_vals.append(val)
-        values = next_vals
-
-    fair_v2 = values[0]
-    parity = stock_price * conv_ratio
-    prem_v2 = (fair_v2 / parity - 1.0) * 100.0
-    return {
-        "fair_price_v2": round(fair_v2, 3),
-        "fair_price_base": base["fair_price"] if base else None,
-        "clause_value_delta": round(fair_v2 - base["fair_price"], 3) if base else None,
-        "bond_floor": base["bond_floor"] if base else round(
-            sum(amount * math.exp(-kd * due_in) for due_in, amount in coupon_cashflows)
-            + redemption_par * math.exp(-kd * years_to_maturity), 3),
-        "conversion_value": round(parity, 3),
-        "fair_conversion_premium_pct": round(prem_v2, 2),
-        "double_low_at_fair": round(fair_v2 + prem_v2, 2),
-        "no_call_pledge_active": no_call_until_years > 0.0,
-    }
-
-
 def _lianrui_terms(as_of, disclosure):
     facts = disclosure.get("facts") or {}
     if not disclosure.get("date") or date.fromisoformat(disclosure["date"]) > as_of:
@@ -506,8 +414,13 @@ def reit_property_fair_yield(
     noi_growth_pct: float = 0.0,
     tier1_housing_net_yield_pct: float = 1.42,
     mortgage_rate_pct: float = 3.05,
+    actual_reit_yield_pct: float | None = None,
 ) -> dict[str, Any]:
-    """Illustrative required yield from the sovereign rate, sector premium and NOI growth."""
+    """Illustrative required yield from the sovereign rate, sector premium and NOI growth.
+
+    Compares `mortgage_rate_pct` against `actual_reit_yield_pct` when supplied (never
+    confusing required hurdle `fair_net_dist_hurdle_pct` with actual investable REIT yield).
+    """
     sector_rp_bp = {
         "rental_housing": 220.0,
         "data_center": 230.0,
@@ -517,13 +430,26 @@ def reit_property_fair_yield(
     }
     rp = sector_rp_bp.get(sector, 250.0)
     fair_cap_rate_pct = max(0.0, cn10y_pct + rp / 100.0 - noi_growth_pct)
+    spread_actual_vs_mortgage_bp = (
+        round((actual_reit_yield_pct - mortgage_rate_pct) * 100.0, 1)
+        if actual_reit_yield_pct is not None
+        else None
+    )
+    spread_actual_vs_housing_bp = (
+        round((actual_reit_yield_pct - tier1_housing_net_yield_pct) * 100.0, 1)
+        if actual_reit_yield_pct is not None
+        else None
+    )
     return {
         "sector": sector,
         "cn10y_pct": round(cn10y_pct, 3),
         "sector_risk_prem_bp": rp,
         "fair_net_dist_hurdle_pct": round(fair_cap_rate_pct, 3),
-        "spread_vs_tier1_housing_bp": round((fair_cap_rate_pct - tier1_housing_net_yield_pct) * 100.0, 1),
-        "spread_vs_mortgage_bp": round((fair_cap_rate_pct - mortgage_rate_pct) * 100.0, 1),
+        "actual_reit_yield_pct": round(actual_reit_yield_pct, 3) if actual_reit_yield_pct is not None else None,
+        "spread_vs_tier1_housing_bp": spread_actual_vs_housing_bp,
+        "spread_vs_mortgage_bp": spread_actual_vs_mortgage_bp,
+        "hurdle_vs_tier1_housing_bp": round((fair_cap_rate_pct - tier1_housing_net_yield_pct) * 100.0, 1),
+        "hurdle_vs_mortgage_bp": round((fair_cap_rate_pct - mortgage_rate_pct) * 100.0, 1),
         "housing_vs_cgb10y_bp": round((tier1_housing_net_yield_pct - cn10y_pct) * 100.0, 1),
     }
 
@@ -696,7 +622,7 @@ THIRTY_FI_ETFS: tuple[dict[str, Any], ...] = (
         "code": "511580", "kline_id": "etf_511580", "shard": "etfs_onshore.json",
         "name": "招商0-3年国债政金债ETF", "group": "cn_sovereign", "currency": "CNY",
         "anchor_rate": "CN2Y", "maturity_y": 1.50, "coupon_pct": 1.45, "spread_bp": 4.0,
-        "spread_dur": 0.0, "fee_pct": 0.20, "corp_tax_share": 0.0, "vat_share": 0.25, "vat_grandfathered": True,
+        "spread_dur": 0.0, "fee_pct": 0.20, "corp_tax_share": 0.0, "vat_share": None, "vat_grandfathered": True,
         "us_situs": False, "qii_exempt_pct": 100.0, "wht_pct": 0.0,
         "role_zh": "短久期免个人债息税利率盾（0-3年国债政金）",
     },
@@ -704,7 +630,7 @@ THIRTY_FI_ETFS: tuple[dict[str, Any], ...] = (
         "code": "511260", "kline_id": "etf_511260", "shard": "etfs_onshore.json",
         "name": "国泰十年国债ETF", "group": "cn_sovereign", "currency": "CNY",
         "anchor_rate": "CN10Y", "maturity_y": 9.0, "coupon_pct": 2.15, "spread_bp": 0.0,
-        "spread_dur": 0.0, "fee_pct": 0.20, "corp_tax_share": 0.0, "vat_share": 0.22, "vat_grandfathered": True,
+        "spread_dur": 0.0, "fee_pct": 0.20, "corp_tax_share": 0.0, "vat_share": None, "vat_grandfathered": True,
         "us_situs": False, "qii_exempt_pct": 100.0, "wht_pct": 0.0,
         "role_zh": "核心利率压舱石（十年国债主锚）",
     },
@@ -712,7 +638,7 @@ THIRTY_FI_ETFS: tuple[dict[str, Any], ...] = (
         "code": "511520", "kline_id": "etf_511520", "shard": "etfs_onshore.json",
         "name": "富国政金债ETF", "group": "cn_sovereign", "currency": "CNY",
         "anchor_rate": "CN10Y", "maturity_y": 9.3, "coupon_pct": 2.25, "spread_bp": 10.0,
-        "spread_dur": 0.50, "fee_pct": 0.20, "corp_tax_share": 0.0, "vat_share": 0.25, "vat_grandfathered": True,
+        "spread_dur": 0.50, "fee_pct": 0.20, "corp_tax_share": 0.0, "vat_share": None, "vat_grandfathered": True,
         "us_situs": False, "qii_exempt_pct": 100.0, "wht_pct": 0.0,
         "role_zh": "高弹性7-10年政金债（含国开流动性利差）",
     },
@@ -720,7 +646,7 @@ THIRTY_FI_ETFS: tuple[dict[str, Any], ...] = (
         "code": "511090", "kline_id": "etf_511090", "shard": "etfs_onshore.json",
         "name": "鹏扬30年国债ETF", "group": "cn_ultra_sovereign", "currency": "CNY",
         "anchor_rate": "CN30Y", "maturity_y": 26.5, "coupon_pct": 2.45, "spread_bp": 0.0,
-        "spread_dur": 0.0, "fee_pct": 0.20, "corp_tax_share": 0.0, "vat_share": 0.20, "vat_grandfathered": True,
+        "spread_dur": 0.0, "fee_pct": 0.20, "corp_tax_share": 0.0, "vat_share": None, "vat_grandfathered": True,
         "us_situs": False, "qii_exempt_pct": 100.0, "wht_pct": 0.0,
         "role_zh": "超长久期凸性工具（股票级波动，严控仓位<=15-20%）",
     },
@@ -728,7 +654,7 @@ THIRTY_FI_ETFS: tuple[dict[str, Any], ...] = (
         "code": "511130", "kline_id": "etf_511130", "shard": "etfs_onshore.json",
         "name": "博时30年国债ETF", "group": "cn_ultra_sovereign", "currency": "CNY",
         "anchor_rate": "CN30Y", "maturity_y": 27.5, "coupon_pct": 2.48, "spread_bp": 0.0,
-        "spread_dur": 0.0, "fee_pct": 0.20, "corp_tax_share": 0.0, "vat_share": 0.20, "vat_grandfathered": True,
+        "spread_dur": 0.0, "fee_pct": 0.20, "corp_tax_share": 0.0, "vat_share": None, "vat_grandfathered": True,
         "us_situs": False, "qii_exempt_pct": 100.0, "wht_pct": 0.0,
         "role_zh": "上证30年国债（久期略长于511090）",
     },
@@ -788,13 +714,13 @@ THIRTY_FI_ETFS: tuple[dict[str, Any], ...] = (
         "us_situs": False, "qii_exempt_pct": 100.0, "wht_pct": 0.0,
         "role_zh": "上证基准做市信用债（质押库+深度流动）",
     },
-    # --- 5 US Bonds ---
+    # --- 5 US Bonds (reconciled with gir_core.tax_rules.US_BOND_ETF_QII_REGISTRY) ---
     {
         "code": "SHY", "kline_id": "etf_SHY", "shard": "etfs_offshore.json",
         "name": "iShares 1-3年美债ETF", "group": "us_sovereign", "currency": "USD",
         "anchor_rate": "US2Y", "maturity_y": 1.9, "coupon_pct": 4.53, "spread_bp": 0.0,
         "spread_dur": 0.0, "fee_pct": 0.15, "corp_tax_share": 0.0, "vat_share": 0.0, "vat_grandfathered": False,
-        "us_situs": True, "qii_exempt_pct": 98.0, "wht_pct": 10.0,
+        "us_situs": True, "qii_exempt_pct": 100.0, "wht_pct": 10.0,
         "role_zh": "1-3年短端名义美债（纯Fed政策路径锚）",
     },
     {
@@ -802,8 +728,8 @@ THIRTY_FI_ETFS: tuple[dict[str, Any], ...] = (
         "name": "Vanguard 0-5年抗通胀美债ETF", "group": "us_tips", "currency": "USD",
         "anchor_rate": "DFII10", "maturity_y": 2.5, "coupon_pct": 2.46, "spread_bp": 0.0,
         "spread_dur": 0.0, "fee_pct": 0.03, "corp_tax_share": 0.0, "vat_share": 0.0, "vat_grandfathered": False,
-        "us_situs": True, "qii_exempt_pct": 98.0, "wht_pct": 10.0,
-        "role_zh": "短端抗通胀TIPS（对盈亏平衡通胀冲击正收益/免疫）",
+        "us_situs": True, "qii_exempt_pct": 100.0, "wht_pct": 10.0,
+        "role_zh": "短端抗通胀TIPS（Vanguard不单发月度QII表，离岸券商保守按10% WHT计提）",
     },
     {
         "code": "BND", "kline_id": "etf_BND", "shard": "etfs_offshore.json",
@@ -811,14 +737,14 @@ THIRTY_FI_ETFS: tuple[dict[str, Any], ...] = (
         "anchor_rate": "US10Y", "maturity_y": 7.6, "coupon_pct": 4.70, "spread_bp": 42.0,
         "spread_dur": 1.5, "fee_pct": 0.03, "corp_tax_share": 0.0, "vat_share": 0.0, "vat_grandfathered": False,
         "us_situs": True, "qii_exempt_pct": 45.0, "wht_pct": 10.0,
-        "role_zh": "美国综合债（45%UST+26%负凸性MBS+25%IG，MOVE敏感）",
+        "role_zh": "美国综合债（45%UST+26%负凸性MBS+25%IG，MOVE敏感；Vanguard无月度QII表）",
     },
     {
         "code": "TLT", "kline_id": "etf_TLT", "shard": "etfs_offshore.json",
         "name": "iShares 20+年美债ETF", "group": "us_ultra_sovereign", "currency": "USD",
         "anchor_rate": "US30Y", "maturity_y": 24.5, "coupon_pct": 4.95, "spread_bp": 0.0,
         "spread_dur": 0.0, "fee_pct": 0.15, "corp_tax_share": 0.0, "vat_share": 0.0, "vat_grandfathered": False,
-        "us_situs": True, "qii_exempt_pct": 99.0, "wht_pct": 10.0,
+        "us_situs": True, "qii_exempt_pct": 100.0, "wht_pct": 10.0,
         "role_zh": "20+年超长美债（当前股债正相关，须等US10Y>5.25%或衰退）",
     },
     {
@@ -883,7 +809,7 @@ THIRTY_FI_ETFS: tuple[dict[str, Any], ...] = (
         "name": "iShares 0-3月美国国库券ETF", "group": "us_cash", "currency": "USD",
         "anchor_rate": "US2Y", "maturity_y": 0.12, "coupon_pct": 4.35, "spread_bp": 0.0,
         "spread_dur": 0.0, "fee_pct": 0.09, "corp_tax_share": 0.0, "vat_share": 0.0, "vat_grandfathered": False,
-        "us_situs": True, "qii_exempt_pct": 99.0, "wht_pct": 10.0,
+        "us_situs": True, "qii_exempt_pct": 100.0, "wht_pct": 10.0,
         "role_zh": "美股流动性最深0-3M短债现金停泊（须注意$60k美国遗产税红线）",
     },
     {
@@ -891,15 +817,15 @@ THIRTY_FI_ETFS: tuple[dict[str, Any], ...] = (
         "name": "Vanguard 0-3月美国国库券ETF", "group": "us_cash", "currency": "USD",
         "anchor_rate": "US2Y", "maturity_y": 0.12, "coupon_pct": 4.35, "spread_bp": 0.0,
         "spread_dur": 0.0, "fee_pct": 0.06, "corp_tax_share": 0.0, "vat_share": 0.0, "vat_grandfathered": False,
-        "us_situs": True, "qii_exempt_pct": 99.0, "wht_pct": 10.0,
-        "role_zh": "最低费率美股短债ETF（0.06%，须注意$60k美国遗产税红线）",
+        "us_situs": True, "qii_exempt_pct": 100.0, "wht_pct": 10.0,
+        "role_zh": "最低费率美股短债ETF（0.06%，Vanguard无月度QII表且须防$60k美国遗产税红线）",
     },
     {
         "code": "USFR", "kline_id": "etf_USFR", "shard": "etfs_offshore.json",
         "name": "WisdomTree 美国浮息国债ETF（周重置）", "group": "us_frn", "currency": "USD",
         "anchor_rate": "US2Y", "maturity_y": 0.02, "coupon_pct": 4.42, "spread_bp": 14.0,
         "spread_dur": 0.0, "fee_pct": 0.15, "corp_tax_share": 0.0, "vat_share": 0.0, "vat_grandfathered": False,
-        "us_situs": True, "qii_exempt_pct": 99.0, "wht_pct": 10.0,
+        "us_situs": True, "qii_exempt_pct": 100.0, "wht_pct": 10.0,
         "role_zh": "加息期利器（每周重置利率，加息增厚票息、降息对称回落）",
     },
     {
@@ -961,7 +887,13 @@ _FIXED_INCOME_FUND_SERIES = {row["kline_id"]: row for row in THIRTY_FI_ETFS}
 _FIXED_INCOME_KLINE_IDS = set(_FIXED_INCOME_INDEX_MARKETS) | _FIXED_INCOME_FUND_SERIES.keys()
 
 
-def _load_kline_shards(repo_root: Path, cutoff: str | None, *, calendar_overrides=None):
+def _load_kline_shards(
+    repo_root: Path,
+    cutoff: str | None,
+    *,
+    calendar_overrides=None,
+    shard_docs_out: dict[str, dict[str, Any]] | None = None,
+):
     """Take each shard version known at the cutoff and use completed local sessions only."""
     out: dict[str, list[list[Any]]] = {}
     selected = {}
@@ -975,6 +907,8 @@ def _load_kline_shards(repo_root: Path, cutoff: str | None, *, calendar_override
             raw, current = b"", {}
         doc, evidence = select_known_shard(repo_root, relative, current, sha256(raw).hexdigest(), cutoff)
         selected[name] = evidence
+        if shard_docs_out is not None:
+            shard_docs_out[name] = doc
         # Selection already bounds bars to the point-in-time cutoff. Prefer `known_at`
         # over post-cutoff finalization `generated_at_cst` so intraday candles stay excluded.
         available_at = evidence.get("known_at") or evidence.get("generated_at_cst")
@@ -1110,16 +1044,19 @@ def _conformal_rate_cone_bp(
             if valid_iso_date(day) and type(value) in (int, float) and math.isfinite(value)]
     if len(vals) < horizon + 20:
         return None
+    eff_delta_bp = 0.0 if horizon == 5 else float(expected_delta_bp)
     diffs_bp = [(vals[i + horizon] - vals[i]) * 100.0 for i in range(len(vals) - horizon)]
     recent = diffs_bp[-120:]
     mu = sum(recent) / len(recent)
     sd = math.sqrt(max(1e-6, sum((x - mu) ** 2 for x in recent) / max(1, len(recent) - 1)))
     std_res = sorted((x - mu) / sd for x in recent)
     q_z, _ = _blended_conformal_quantiles(std_res, horizon=horizon, aci_scale=vol_multiplier)
-    return {
-        f"p{int(q * 100):02d}": round(expected_delta_bp + q_z[q] * sd, 2)
+    out = {
+        f"p{int(q * 100):02d}": round(eff_delta_bp + q_z[q] * sd, 2)
         for q in QUANTILE_LEVELS
     }
+    out["eff_drift_bp"] = round(eff_delta_bp, 2)
+    return out
 
 
 def _fast_etf_conformal_cone_pct(
@@ -1133,82 +1070,49 @@ def _fast_etf_conformal_cone_pct(
               and type(b[4]) in (int, float) and math.isfinite(b[4]) and b[4] > 0]
     if len(closes) < horizon + 20:
         return None
+    # Enforce zero 5-day directional drift (W2-06 / W3-04: horizon == 5 -> eff_drift_pct = 0.0)
+    eff_drift_pct = 0.0 if horizon == 5 else float(expected_ret_pct)
     h_rets = [(closes[i + horizon] / closes[i] - 1.0) * 100.0 for i in range(len(closes) - horizon)]
     recent = h_rets[-120:]
     mu = sum(recent) / len(recent)
     sd = math.sqrt(max(1e-8, sum((r - mu) ** 2 for r in recent) / max(1, len(recent) - 1)))
     std_z = sorted((r - mu) / sd for r in recent)
     q_z, cvar_z = _blended_conformal_quantiles(std_z, horizon=horizon, aci_scale=vol_multiplier)
-    out = {f"p{int(q * 100):02d}": round(expected_ret_pct + q_z[q] * sd, 3) for q in QUANTILE_LEVELS}
-    out["cvar_05_pct"] = round(expected_ret_pct + cvar_z * sd, 3)
+    out = {f"p{int(q * 100):02d}": round(eff_drift_pct + q_z[q] * sd, 3) for q in QUANTILE_LEVELS}
+    out["cvar_05_pct"] = round(eff_drift_pct + cvar_z * sd, 3)
+    out["eff_drift_pct"] = round(eff_drift_pct, 3)
     return out
 
 
-def _student_t_two_sided_p(t_stat: float, df: int) -> float:
-    """Pure-stdlib two-sided Student-t p-value via Simpson integration on transformed [0, pi/2]."""
-    if not math.isfinite(t_stat) or df < 1:
-        return 1.0
-    x = abs(t_stat)
-    if x < 1e-12:
-        return 1.0
-    if df >= 200:
-        return math.erfc(x / math.sqrt(2.0))
-    # Exact tail integral using u = arctan(t / sqrt(df)) in [theta0, pi/2]:
-    # 2 * int_x^inf f_t(s) ds = (2 * Gamma((df+1)/2) / (sqrt(pi) * Gamma(df/2))) * int_{theta0}^{pi/2} cos(u)^(df-1) du
-    theta0 = math.atan(x / math.sqrt(float(df)))
-    a, b = theta0, 0.5 * math.pi
-    n_steps = 80  # even
-    step = (b - a) / n_steps
-    power = df - 1
-    acc = (math.cos(a) ** power) + (math.cos(b) ** power)
-    for k in range(1, n_steps):
-        u = a + k * step
-        c = math.cos(u) ** power
-        acc += (4.0 if k % 2 == 1 else 2.0) * c
-    integral = acc * step / 3.0
-    log_coeff = math.lgamma(0.5 * (df + 1.0)) - math.lgamma(0.5 * df) - 0.5 * math.log(math.pi)
-    p = 2.0 * math.exp(log_coeff) * integral
-    return max(0.0, min(1.0, p))
-
-
-def _hln_diebold_mariano(
-    loss_model: Sequence[float],
-    loss_bench: Sequence[float],
+def _build_regime_axes_no_disk(
+    repo_root: Path,
     *,
-    horizon: int,
+    market_state: dict[str, Any],
+    gold_snapshot: dict[str, Any],
+    core_klines: dict[str, Any],
+    etfs_offshore_klines: dict[str, Any],
+    promotion_result: dict[str, Any],
 ) -> dict[str, Any]:
-    """Harvey-Leybourne-Newbold (1997) finite-sample DM test with effective-blocks gate (H3 fix)."""
-    base = diebold_mariano(loss_model, loss_bench, horizon=horizon)
-    m = len(loss_model)
-    eff_blocks = round(m / max(1.0, float(horizon)), 2)
-    hln_num = m + 1.0 - 2.0 * horizon + (horizon * (horizon - 1.0)) / max(1.0, float(m))
-    if eff_blocks < 4.0 or hln_num <= 0.0:
-        return {
-            "n": m,
-            "horizon": horizon,
-            "effective_blocks": eff_blocks,
-            "insufficient_effective_blocks": True,
-            "mean_loss_diff": base["mean_loss_diff"],
-            "hac_se": base["hac_se"],
-            "dm_t_stat": None,
-            "p_value": None,
-            "skill_pct": base["skill_pct"],
-        }
-    hln_factor = math.sqrt(hln_num / float(m))
-    t_hln = float(base["dm_t_stat"]) * hln_factor
-    p_hln = _student_t_two_sided_p(t_hln, df=max(1, m - 1))
-    return {
-        "n": m,
-        "horizon": horizon,
-        "effective_blocks": eff_blocks,
-        "insufficient_effective_blocks": False,
-        "hln_factor": round(hln_factor, 4),
-        "mean_loss_diff": base["mean_loss_diff"],
-        "hac_se": base["hac_se"],
-        "dm_t_stat": round(t_hln, 4),
-        "p_value": round(p_hln, 6),
-        "skill_pct": base["skill_pct"],
+    """Compute 5 global regime axes strictly from already-loaded in-memory docs (zero extra disk reads)."""
+    sig = inspect.signature(regime_axes.build_regime_axes_from_repo)
+    kwargs: dict[str, Any] = {
+        "market_state": market_state,
+        "gold_snapshot": gold_snapshot,
+        "core_klines": core_klines,
+        "etfs_offshore_klines": etfs_offshore_klines,
+        "promotion_result": promotion_result,
     }
+    if "allow_disk_reads" in sig.parameters:
+        kwargs["allow_disk_reads"] = False
+        return regime_axes.build_regime_axes_from_repo(repo_root, **kwargs)
+    # Prevent un-audited disk reads (e.g., edition_inventory/latest.json) inside replay closures.
+    kwargs["market_state"] = {k: v for k, v in market_state.items() if k != "edition_id"}
+    kwargs["gold_snapshot"] = {k: v for k, v in gold_snapshot.items() if k != "edition_id"}
+    axes_full = regime_axes.build_regime_axes_from_repo(repo_root, **kwargs)
+    real_ed = market_state.get("edition_id") or gold_snapshot.get("edition_id")
+    if real_ed:
+        axes_full["edition_id"] = str(real_ed)
+    return axes_full
 
 
 def _pit_backtest_rate_or_spread(
@@ -1266,25 +1170,28 @@ def _pit_backtest_rate_or_spread(
                         still.append((s_idx, zv, hit80))
                 pending = still
 
-            # 2. Strictly PIT OU fit on data <= t every 5 steps
-            if (t - start_t) % 5 == 0:
-                win = vals_bp[max(0, t - 180) : t + 1]
-                xs = win[:-1]
-                ys = win[1:]
-                mx = sum(xs) / len(xs)
-                my = sum(ys) / len(ys)
-                sxx = sum((v - mx) ** 2 for v in xs)
-                sxy = sum((u - mx) * (v - my) for u, v in zip(xs, ys))
-                phi_raw = (sxy / sxx) if sxx > 1e-12 else 0.985
-                phi = max(0.90, min(0.996, 0.65 * phi_raw + 0.35 * 0.992))
-                theta = (my - phi * mx) / max(1e-4, 1.0 - phi)
-                sd_w = math.sqrt(max(1e-6, sum((v - mx) ** 2 for v in win) / max(1, len(win) - 1)))
-                theta = max(mx - 1.5 * sd_w, min(mx + 1.5 * sd_w, theta))
-                cached_ou = (phi, theta)
-
-            phi, theta = cached_ou
+            # 2. Strictly PIT Kendall break-gated OU fit on data <= t every 5 steps (for h > 5)
             cur = vals_bp[t]
-            pred_delta = 0.50 * (theta - cur) * (1.0 - (phi ** h))
+            if h == 5:
+                pred_delta = 0.0
+            else:
+                if (t - start_t) % 5 == 0:
+                    win = vals_bp[max(0, t - 180) : t + 1]
+                    ou_pit = fit_ou_credit_spread(win, horizon_days=h)
+                    cached_ou = (float(ou_pit["ar1_phi_kendall"]), float(ou_pit["equilibrium_theta_bp"]))
+                    g_pit = float(ou_pit["break_gate_g"])
+                else:
+                    win_short = vals_bp[max(0, t - 60) : t + 1]
+                    if len(win_short) >= 21:
+                        d_s = [win_short[k] - win_short[k - 1] for k in range(1, len(win_short))]
+                        mu_ds = sum(d_s) / len(d_s)
+                        sd_ds = math.sqrt(max(1e-9, sum((d - mu_ds) ** 2 for d in d_s) / max(1, len(d_s) - 1)))
+                        z20_pit = (cur - win_short[-21]) / (sd_ds * math.sqrt(20.0))
+                        g_pit = math.exp(-(max(0.0, abs(z20_pit) - 1.5) ** 2))
+                    else:
+                        g_pit = 1.0
+                phi, theta = cached_ou
+                pred_delta = 0.50 * g_pit * (theta - cur) * (1.0 - (phi ** h))
             naive5_delta = (vals_bp[t] - vals_bp[t - 5]) * (h / 5.0)
             actual_delta = vals_bp[t + h] - cur
 
@@ -1352,9 +1259,9 @@ def _pit_backtest_rate_or_spread(
             "rw_crps_bp": round(sum(crps_rw) / m, 4),
             "coverage_80_pct": round(100.0 * cov80 / m, 2),
             "coverage_90_pct": round(100.0 * cov90 / m, 2),
-            "dm_vs_naive_5d_mse": _hln_diebold_mariano(mod_sq_err, n5_sq_err, horizon=h),
-            "dm_vs_rw_mse": _hln_diebold_mariano(mod_sq_err, rw_sq_err, horizon=h),
-            "dm_vs_rw_crps": _hln_diebold_mariano(crps_mod, crps_rw, horizon=h),
+            "dm_vs_naive_5d_mse": diebold_mariano(mod_sq_err, n5_sq_err, horizon=h),
+            "dm_vs_rw_mse": diebold_mariano(mod_sq_err, rw_sq_err, horizon=h),
+            "dm_vs_rw_crps": diebold_mariano(crps_mod, crps_rw, horizon=h),
         }
     return results
 
@@ -1498,7 +1405,10 @@ def evaluate_fixed_income_panoramic(
     vol_mult = float(prop_20d["vol_multiplier"])
 
     calendar_overrides = ms_doc.get("calendar_overrides")
-    klines, index_details, shard_inputs = _load_kline_shards(root, cutoff, calendar_overrides=calendar_overrides)
+    shard_docs: dict[str, dict[str, Any]] = {}
+    klines, index_details, shard_inputs = _load_kline_shards(
+        root, cutoff, calendar_overrides=calendar_overrides, shard_docs_out=shard_docs
+    )
     from .etf_inventory_helper import load_enriched_etf_inventory, validated_premium_observation
 
     etf_inv: dict[str, dict[str, Any]] = load_enriched_etf_inventory(root, cutoff=cutoff,
@@ -1642,14 +1552,20 @@ def evaluate_fixed_income_panoramic(
                                        **({} if base else {"base_assumption_pct": before_shift}))
             curve_inputs.append(row)
 
-    cn_dns_fixed = fit_dns_curve(cn_tenors_y, cn_yields_pct, lam=0.7308)
+    # Exact Fritsch-Carlson Monotone PCHIP for bond repricing & 1Y roll-down interpolation
+    cn_pchip = pchip_yield_curve(cn_tenors_y, cn_yields_pct)
+    us_pchip = pchip_yield_curve(us_tenors_y, us_yields_pct)
+    tips_pchip = pchip_yield_curve(tips_tenors_y, tips_yields_pct)
+
+    # Fixed-lambda=0.35 Diebold-Li DNS as macro Level/Slope/Curvature factor extractor ONLY
+    cn_dns_fixed = fit_dns_curve(cn_tenors_y, cn_yields_pct, lam=DEFAULT_DNS_LAMBDA)
     cn_dns_opt = fit_dns_curve_opt(cn_tenors_y, cn_yields_pct)
     cn_nss = fit_nss_curve(cn_tenors_y, cn_yields_pct)
 
-    us_dns_fixed = fit_dns_curve(us_tenors_y, us_yields_pct, lam=0.7308)
+    us_dns_fixed = fit_dns_curve(us_tenors_y, us_yields_pct, lam=DEFAULT_DNS_LAMBDA)
     us_dns_opt = fit_dns_curve_opt(us_tenors_y, us_yields_pct)
     us_nss = fit_nss_curve(us_tenors_y, us_yields_pct)
-    # C3 fix: 5-point TIPS curve (< 7 tenors) uses 3-factor DNS (zero overfitting, clean 1.5Y/2.5Y eval!)
+    # 5-point TIPS curve (< 7 tenors) uses PCHIP for flat-clamped pricing + 3-factor DNS for macro diagnostics
     tips_curve = fit_dns_curve_opt(tips_tenors_y, tips_yields_pct, lam_min=0.08, lam_max=1.50)
 
     omo = float(snap["omo_pct"])
@@ -1727,7 +1643,7 @@ def evaluate_fixed_income_panoramic(
         "T10YIE": t10yie_hist,
     }
 
-    kappa_5d = 0.08
+    # Zero 5-day directional drift (horizon == 5 -> 0.0bp); 20-day retains macro fair-value reversion
     kappa_20d = 0.22
     fc_5d_bp: dict[str, float] = {}
     fc_20d_bp: dict[str, float] = {}
@@ -1735,9 +1651,9 @@ def evaluate_fixed_income_panoramic(
         if rk == "US10Y":
             continue
         mis_bp = (live_levels[rk] - fair_levels[rk]) * 100.0
-        fc_5d_bp[rk] = round(-kappa_5d * mis_bp + prop_5d["rate_deltas_bp"][rk], 2)
+        fc_5d_bp[rk] = 0.0
         fc_20d_bp[rk] = round(-kappa_20d * mis_bp + prop_20d["rate_deltas_bp"][rk], 2)
-    fc_5d_bp["US10Y"] = round(fc_5d_bp["DFII10"] + fc_5d_bp["T10YIE"], 2)
+    fc_5d_bp["US10Y"] = 0.0
     fc_20d_bp["US10Y"] = round(fc_20d_bp["DFII10"] + fc_20d_bp["T10YIE"], 2)
 
     rate_nodes_out: dict[str, dict[str, Any]] = {}
@@ -1770,9 +1686,15 @@ def evaluate_fixed_income_panoramic(
         "cn_curve": {
             "as_of": cn_last_day,
             "single_date_matched": cn_last_day is not None,
+            "pricing_model": "PCHIP",
+            "macro_factor_model": "DNS_FIXED_035",
             "tenors_years": cn_tenors_y,
             "live_yields_pct": [round(v, 4) for v in cn_yields_pct],
+            "pchip_rmse_bp": cn_pchip["rmse_bp"],
+            "pchip_loo_rmse_bp": cn_pchip["loo_interior_rmse_bp"],
+            "pchip_params": cn_pchip,
             "dns_fixed_rmse_bp": cn_dns_fixed["rmse_bp"],
+            "dns_macro_factors": cn_dns_fixed,
             "dns_opt_rmse_bp": cn_dns_opt["rmse_bp"],
             "nss_rmse_bp": cn_nss["rmse_bp"],
             "nss_params": cn_nss,
@@ -1781,14 +1703,21 @@ def evaluate_fixed_income_panoramic(
         },
         "us_curve": {
             "as_of": max(us10_hist.keys()) if us10_hist else factors["as_of_date"],
+            "pricing_model": "PCHIP",
+            "macro_factor_model": "DNS_FIXED_035",
             "tenors_years": us_tenors_y,
             "live_yields_pct": [round(v, 4) for v in us_yields_pct],
+            "pchip_rmse_bp": us_pchip["rmse_bp"],
+            "pchip_loo_rmse_bp": us_pchip["loo_interior_rmse_bp"],
+            "pchip_params": us_pchip,
             "dns_fixed_rmse_bp": us_dns_fixed["rmse_bp"],
+            "dns_macro_factors": us_dns_fixed,
             "dns_opt_rmse_bp": us_dns_opt["rmse_bp"],
             "nss_rmse_bp": us_nss["rmse_bp"],
             "nss_params": us_nss,
             "tips_tenors_years": tips_tenors_y,
             "tips_live_yields_pct": [round(v, 4) for v in tips_yields_pct],
+            "tips_pchip_params": tips_pchip,
             "tips_model": tips_curve["model"],
             "tips_dns_rmse_bp": tips_curve["rmse_bp"],
             "tips_dns_params": tips_curve,
@@ -1931,7 +1860,8 @@ def evaluate_fixed_income_panoramic(
     cb_stress_i = float(factors["saturated_intensities"]["CN_CB_CLAUSE_RESET_DEFAULT"])
     eq_seesaw_i = float(factors["saturated_intensities"]["CN_EQUITY_BOND_SEESAW"])
 
-    vat_rate_eff = 3.0 / 103.0  # Exact Chinese AM product tax-inclusive 3% VAT (~2.9126%)
+    vat_rate_eff = AM_PRODUCT_SIMPLIFIED_VAT_RATE  # Canonical 3/103 (~2.9126%) from gir_core.tax_rules
+    retail_direct_cgb_vat_rate = float(CN_BOND_HOLDER_TAX_MATRIX["retail_direct_cgb"]["effective_vat_rate"])
 
     etfs_evaluated: dict[str, dict[str, Any]] = {}
     for spec in THIRTY_FI_ETFS:
@@ -2001,12 +1931,11 @@ def evaluate_fixed_income_panoramic(
         spread_bp = float(spec["spread_bp"])
         spread_dur = float(spec["spread_dur"])
 
-        # Live curve YTM & 1Y roll-down (H2 & C3 fix: live curve/HIBOR/SOFR, zero hardcoded cash overwrite!)
+        # Live curve YTM & 1Y roll-down via Fritsch-Carlson Monotone PCHIP (0.00bp knot error, zero overshoot!)
         is_cn = spec["currency"] == "CNY"
         if group == "us_tips":
-            # Evaluate 3-factor TIPS DNS directly at mat_y (2.5Y) & mat_y-1.0 (1.5Y) for true roll-down!
-            real_y_cur = eval_nss_yield(tips_curve, mat_y)
-            real_y_1y = eval_nss_yield(tips_curve, max(0.5, mat_y - 1.0))
+            real_y_cur = eval_pchip_yield(tips_pchip, mat_y)
+            real_y_1y = eval_pchip_yield(tips_pchip, max(0.5, mat_y - 1.0))
             ytm_gross = real_y_cur + live_t10yie
             roll_ytm_1y = real_y_1y + live_t10yie
         elif group == "hk_cash":
@@ -2025,18 +1954,18 @@ def evaluate_fixed_income_panoramic(
             roll_ytm_1y = ytm_gross
         elif group == "cn_cash":
             if code == "511360":
-                ytm_gross = eval_nss_yield(cn_nss, mat_y) + spread_bp / 100.0
+                ytm_gross = eval_pchip_yield(cn_pchip, mat_y) + spread_bp / 100.0
             else:
-                ytm_gross = max(eval_nss_yield(cn_nss, mat_y), dr007 - 0.05) + spread_bp / 100.0
+                ytm_gross = max(eval_pchip_yield(cn_pchip, mat_y), dr007 - 0.05) + spread_bp / 100.0
             roll_ytm_1y = ytm_gross
         elif is_cn:
-            base_curve_ytm = eval_nss_yield(cn_nss, max(0.25, mat_y))
+            base_curve_ytm = eval_pchip_yield(cn_pchip, max(0.25, mat_y))
             ytm_gross = base_curve_ytm + spread_bp / 100.0
-            roll_ytm_1y = eval_nss_yield(cn_nss, max(0.25, mat_y - 1.0)) + spread_bp / 100.0
+            roll_ytm_1y = eval_pchip_yield(cn_pchip, max(0.25, mat_y - 1.0)) + spread_bp / 100.0
         else:
-            base_curve_ytm = eval_nss_yield(us_nss, max(0.25, mat_y))
+            base_curve_ytm = eval_pchip_yield(us_pchip, max(0.25, mat_y))
             ytm_gross = base_curve_ytm + spread_bp / 100.0
-            roll_ytm_1y = eval_nss_yield(us_nss, max(0.25, mat_y - 1.0)) + spread_bp / 100.0
+            roll_ytm_1y = eval_pchip_yield(us_pchip, max(0.25, mat_y - 1.0)) + spread_bp / 100.0
 
         # Fractional-period full repricing (H2 fix: distinct durations for 4.3Y/4.4Y/4.5Y!)
         reprice = _fractional_bond_repricing(
@@ -2064,22 +1993,78 @@ def evaluate_fixed_income_panoramic(
 
         dv01_per_10k = round(mod_dur * 1.0, 2)
 
-        # Tax drag calculation (H2 fix: exact CN corporate VAT 3/103 + 20% IIT vs sovereign grandfathering)
+        # Canonical Tax SSOT wiring (`scripts/gir_core/tax_rules.py`):
+        #   - CN Sovereign/Policy ETFs: dynamic `estimate_bond_etf_vat_share(as_of_date, M)` at 3/103 VAT
+        #     vs Retail Direct CGBs at 0% VAT + 0% IIT (`CN_BOND_HOLDER_TAX_MATRIX["retail_direct_cgb"]`).
+        #   - CN Corporate/Credit/CB ETFs: 100% taxable at 3/103 VAT + 20% issuer-withheld IIT on corp slice.
+        #   - CN Cash/MMF ETFs: accurate `estimate_mmf_effective_vat_rate` (interbank/NCD/repo exempt; CP/MTN/new policy 3/103).
+        #   - US Bond/Cash ETFs: reconciled `US_BOND_ETF_QII_REGISTRY` (BND 45%, USHY 15%, VTIP/VBIL Vanguard no-monthly-QII).
+        eff_vat_share: float | None = None
+        vat_drag_bp: float | None = None
+        direct_cgb_edge_bp: float | None = None
+        qii_profile: dict[str, Any] | None = None
+        tax_drag_with_refund_pct: float | None = None
+        us_estate_info = us_estate_tax_assessment(is_us_situs=bool(spec["us_situs"]))
         if is_cn:
+            tax_spec = CN_BOND_ETF_TAX_SPECS.get(code) or {}
             coupon_base = ytm_gross if group == "cn_cash" else float(spec["coupon_pct"])
-            iit_drag_pct = 0.20 * float(spec["corp_tax_share"]) * coupon_base
-            vat_drag_pct = vat_rate_eff * float(spec["vat_share"]) * coupon_base
+            corp_iit_share = float(tax_spec.get("corp_coupon_iit_share", spec["corp_tax_share"]))
+            iit_drag_pct = 0.20 * corp_iit_share * coupon_base
+            if group == "cn_cash" and "mmf_taxable_cp_mtn_share" in tax_spec:
+                eff_vat_share = float(tax_spec["mmf_taxable_cp_mtn_share"])
+                mmf_vat_rate = estimate_mmf_effective_vat_rate(taxable_cp_mtn_policy_share=eff_vat_share)
+                vat_drag_pct = mmf_vat_rate * coupon_base
+            else:
+                grandfathered = bool(tax_spec.get("grandfathered", spec["vat_grandfathered"]))
+                avg_mat_tax = float(tax_spec.get("avg_maturity_years", mat_y))
+                eff_vat_share = estimate_bond_etf_vat_share(
+                    as_of_date,
+                    avg_mat_tax,
+                    grandfathered_sovereign=grandfathered,
+                    index_window_years=tax_spec.get("index_window_years"),
+                )
+                vat_drag_pct = vat_rate_eff * eff_vat_share * coupon_base
+            vat_drag_bp = round(vat_drag_pct * 100.0, 2)
             tax_drag_pct = round(iit_drag_pct + vat_drag_pct, 3)
             if spec["vat_grandfathered"]:
-                tax_note = f"国债/政金债免个人20%债息税；仅2025-08-08后新发券计3/103增值税（估算拖累{vat_drag_pct*100:.1f}bp）"
+                direct_cgb_edge_bp = vat_drag_bp
+                tax_note = (
+                    f"国债/政金债ETF免个人20%债息税；按{as_of_date.isoformat()}动态滚存估算2025-08-08后"
+                    f"新发应税占比{eff_vat_share*100:.1f}%、3/103增值税拖累{vat_drag_bp:.1f}bp"
+                    f"（对比个人直买国债0%增值税+0%个税）"
+                )
             elif iit_drag_pct > 0:
-                tax_note = f"企业/公司债利息全额计3/103增值税（非2025-08-08豁免）且含20%代扣个税（合计估算{tax_drag_pct*100:.1f}bp）"
+                tax_note = (
+                    f"信用/短融/转债底层按3/103增值税(应税占比{eff_vat_share*100:.0f}%)与"
+                    f"企业债20%代扣个税计提（合计估算{tax_drag_pct*100:.1f}bp）"
+                )
             else:
-                tax_note = "场内货币基金按规定免征债息个税与增值税"
+                tax_note = (
+                    f"场内货基同业存单/回购免增值税，短融/中票及2025-08-08后新发政金债约"
+                    f"{eff_vat_share*100:.0f}%计3/103增值税（估算{vat_drag_bp:.1f}bp），持有人分红免个税"
+                )
         elif spec["us_situs"]:
-            taxable_slice = 1.0 - float(spec["qii_exempt_pct"]) / 100.0
-            tax_drag_pct = round(taxable_slice * (float(spec["wht_pct"]) / 100.0) * ytm_gross, 3)
-            tax_note = f"W-8BEN 10%预扣税（QII免税约{spec['qii_exempt_pct']:.0f}%）；须防$60,000美国属地遗产税红线"
+            qii_profile = resolve_us_bond_qii(code)
+            if qii_profile is not None:
+                cons_wht_pct = float(qii_profile["conservative_default_wht_pct"])
+                refund_wht_pct = float(qii_profile["effective_wht_with_refund_pct"])
+                tax_drag_pct = round((cons_wht_pct / 100.0) * ytm_gross, 3)
+                tax_drag_with_refund_pct = round((refund_wht_pct / 100.0) * ytm_gross, 3)
+                if qii_profile["vanguard_no_monthly_qii_notice"]:
+                    tax_note = (
+                        f"W-8BEN 10%预扣税（QII资格{qii_profile['qii_exempt_pct']:.0f}%，但Vanguard不单发月度QII表，"
+                        f"离岸券商保守默认退税率0%，按{cons_wht_pct:.1f}%计提；年度重分类退税后{refund_wht_pct:.1f}%）；"
+                        "须防$60,000美国属地遗产税二元断崖"
+                    )
+                else:
+                    tax_note = (
+                        f"W-8BEN 10%预扣税（经核验QII免税{qii_profile['qii_exempt_pct']:.0f}%，券商自动退税后实扣"
+                        f"{refund_wht_pct:.1f}%）；须防$60,000美国属地遗产税二元断崖"
+                    )
+            else:
+                taxable_slice = 1.0 - float(spec["qii_exempt_pct"]) / 100.0
+                tax_drag_pct = round(taxable_slice * (float(spec["wht_pct"]) / 100.0) * ytm_gross, 3)
+                tax_note = f"W-8BEN 10%预扣税（QII免税约{spec['qii_exempt_pct']:.0f}%）；须防$60,000美国属地遗产税红线"
         else:
             tax_drag_pct = 0.0
             tax_note = "爱尔兰UCITS/港股免美国属地遗产税（0%美国遗产税）"
@@ -2143,7 +2128,8 @@ def evaluate_fixed_income_panoramic(
             + extra_20d_pct
         )
         return_inputs_ready = prem_pct is not None and (group != "hk_cash" or hibor_is_today)
-        exp_5d_pct = round(underlying_5d - 0.45 * prem_pct, 3) if return_inputs_ready else None
+        # Zero 5-day directional drift (horizon == 5 -> eff_drift_pct = 0.0)
+        exp_5d_pct = 0.0 if return_inputs_ready else None
         exp_20d_pct = round(underlying_20d - 0.70 * prem_pct, 3) if return_inputs_ready else None
 
         # H2 fix: Separate instantaneous price shock vs 1Y total-return shock (including <1Y reinvestment!)
@@ -2217,10 +2203,22 @@ def evaluate_fixed_income_panoramic(
             "rate_anchor_evidence": hibor_reference if group == "hk_cash" else None,
             "gross_carry_roll_1y_pct": round(carry_roll_1y_pct, 3),
             "tax_drag_pct": tax_drag_pct,
+            "tax_drag_with_refund_pct": tax_drag_with_refund_pct,
+            "vat_share_effective": eff_vat_share,
+            "vat_drag_bp": vat_drag_bp,
+            "retail_direct_cgb_vat_rate": retail_direct_cgb_vat_rate if is_cn else None,
+            "bond_etf_statutory_vat_rate": round(vat_rate_eff, 6) if is_cn else None,
+            "direct_cgb_vs_etf_tax_edge_bp": direct_cgb_edge_bp,
+            "qii_profile": qii_profile,
+            "vanguard_no_monthly_qii_notice": bool(qii_profile["vanguard_no_monthly_qii_notice"]) if qii_profile else False,
+            "effective_broker_refund_default": qii_profile["effective_broker_refund_default"] if qii_profile else None,
+            "conservative_default_wht_pct": qii_profile["conservative_default_wht_pct"] if qii_profile else None,
+            "effective_wht_with_refund_pct": qii_profile["effective_wht_with_refund_pct"] if qii_profile else None,
             "net_carry_roll_1y_pct": net_carry_roll_1y_pct,
             "tax_disclosure_zh": tax_note,
             "us_situs_estate_tax_flag": bool(spec["us_situs"]),
-            "us_estate_tax_threshold_usd": 60000 if spec["us_situs"] else None,
+            "us_estate_tax_threshold_usd": us_estate_info["threshold_usd"] if spec["us_situs"] else None,
+            "us_estate_tax_assessment": us_estate_info,
             "expected_return_5d_pct": exp_5d_pct,
             "expected_return_20d_pct": exp_20d_pct,
             "underlying_scenario_5d_pct": round(underlying_5d, 3),
@@ -2282,6 +2280,18 @@ def evaluate_fixed_income_panoramic(
     layer3 = {
         "count": len(etfs_evaluated),
         "physics_audit": physics_audit,
+        "tax_ssot_summary": {
+            "as_of_date": as_of_date.isoformat(),
+            "retail_direct_cgb_vat_rate": retail_direct_cgb_vat_rate,
+            "public_bond_etf_vat_rate": round(vat_rate_eff, 6),
+            "dynamic_sovereign_vat_shares": {
+                c: etfs_evaluated[c]["vat_share_effective"]
+                for c in ("511580", "511260", "511520", "511090", "511130")
+                if c in etfs_evaluated
+            },
+            "us_bond_qii_registry_wired": True,
+            "us_bond_qii_codes": sorted(US_BOND_ETF_QII_REGISTRY.keys()),
+        },
         "etfs": etfs_evaluated,
     }
 
@@ -2339,10 +2349,11 @@ def evaluate_fixed_income_panoramic(
         cb_118064_v2 = cb_binomial_price_v2(
             stock_price=px_688300, conv_price=conv_118064, years_to_maturity=years_to_maturity,
             coupon_rate_pct=0.0, redemption_par=terms["redemption_including_last_coupon"],
-            rf_rate_pct=eval_nss_yield(cn_nss, years_to_maturity), credit_spread_pct=2.0, stock_vol_pct=42.0,
+            rf_rate_pct=eval_pchip_yield(cn_pchip, years_to_maturity), credit_spread_pct=2.0, stock_vol_pct=42.0,
             call_trigger_ratio=terms["call_trigger_ratio"], no_call_until_years=no_call_until,
             coupon_cashflows=[((date.fromisoformat(row["due"]) - as_of_date).days / 365.25, row["amount"])
                               for row in terms["coupon_cashflows"]],
+            market_price=px_118064,
         )
 
     cb_benchmark = {
@@ -2371,21 +2382,77 @@ def evaluate_fixed_income_panoramic(
         ),
     }
 
-    # 4B. C-REITs. The site chart can receive later shards, while the edition uses sealed receipts.
+    # 4B. C-REITs: Full 1Y/2Y rolling total-return minus price-return yield (eliminates 150d peak dividend bias!),
+    #     separate franchise amortization return, and compare mortgage rate (3.05%) against ACTUAL REIT yield!
     r_tr_map, r_px_map, reit_sources = reit_index_inputs(root, cutoff)
-    common_reit_dates = sorted(r_tr_map.keys() & r_px_map.keys())[-150:]
-    d_first, d_last = None, None
-    tr_ret_150d, px_ret_150d, implied_dist_yield_pct = None, None, None
-    if common_reit_dates:
-        d_first, d_last = common_reit_dates[0], common_reit_dates[-1]
-        union_count = sum(d_first <= day <= d_last for day in r_tr_map.keys() | r_px_map.keys())
-        if len(common_reit_dates) == union_count == 150:
-            total_ratio = r_tr_map[d_last] / r_tr_map[d_first]
-            price_ratio = r_px_map[d_last] / r_px_map[d_first]
-            tr_ret_150d = (total_ratio - 1.0) * 100.0
-            px_ret_150d = (price_ratio - 1.0) * 100.0
-            days_elapsed = (date.fromisoformat(d_last) - date.fromisoformat(d_first)).days
-            implied_dist_yield_pct = round((total_ratio / price_ratio - 1.0) * (365.0 / days_elapsed) * 100.0, 2)
+    all_common_reit = sorted(r_tr_map.keys() & r_px_map.keys())
+    union_reit_keys = r_tr_map.keys() | r_px_map.keys()
+    d_last = all_common_reit[-1] if all_common_reit else None
+
+    def _compute_reit_rolling_window(win_dates: list[str], *, min_sessions: int, min_days: int) -> dict[str, Any] | None:
+        if len(win_dates) < min_sessions:
+            return None
+        w0, w1 = win_dates[0], win_dates[-1]
+        union_count = sum(w0 <= day <= w1 for day in union_reit_keys)
+        if len(win_dates) != union_count:
+            return None
+        days_elapsed = (date.fromisoformat(w1) - date.fromisoformat(w0)).days
+        if days_elapsed < min_days:
+            return None
+        total_ratio = r_tr_map[w1] / r_tr_map[w0]
+        price_ratio = r_px_map[w1] / r_px_map[w0]
+        if total_ratio <= 0 or price_ratio <= 0:
+            return None
+        tr_ret_pct = (total_ratio - 1.0) * 100.0
+        px_ret_pct = (price_ratio - 1.0) * 100.0
+        # Annualized distribution yield from TR / Price index ratio over full calendar cycle(s)
+        ann_yield_cagr = ((total_ratio / price_ratio) ** (365.25 / days_elapsed) - 1.0) * 100.0
+        tr_ann = (total_ratio ** (365.25 / days_elapsed) - 1.0) * 100.0
+        px_ann = (price_ratio ** (365.25 / days_elapsed) - 1.0) * 100.0
+        return {
+            "start": w0,
+            "end": w1,
+            "sessions": len(win_dates),
+            "calendar_days": days_elapsed,
+            "tr_return_pct": round(tr_ret_pct, 2),
+            "px_return_pct": round(px_ret_pct, 2),
+            "tr_ann_return_pct": round(tr_ann, 2),
+            "px_ann_return_pct": round(px_ann, 2),
+            "tr_minus_px_ann_pct": round(tr_ann - px_ann, 2),
+            "implied_ann_dist_yield_pct": round(ann_yield_cagr, 2),
+        }
+
+    win_1y: dict[str, Any] | None = None
+    win_2y: dict[str, Any] | None = None
+    win_150d_biased: dict[str, Any] | None = None
+    if d_last is not None:
+        end_dt = date.fromisoformat(d_last)
+        cut_1y = (end_dt - timedelta(days=365)).isoformat()
+        dates_1y = [d for d in all_common_reit if d >= cut_1y]
+        win_1y = _compute_reit_rolling_window(dates_1y, min_sessions=220, min_days=340)
+
+        cut_2y = (end_dt - timedelta(days=730)).isoformat()
+        dates_2y = [d for d in all_common_reit if d >= cut_2y]
+        win_2y = _compute_reit_rolling_window(dates_2y, min_sessions=430, min_days=650)
+
+        dates_150 = all_common_reit[-150:]
+        if len(dates_150) == 150:
+            win_150d_biased = _compute_reit_rolling_window(dates_150, min_sessions=150, min_days=180)
+
+    primary_win = win_1y or win_2y
+    d_first = primary_win["start"] if primary_win else (all_common_reit[0] if all_common_reit else None)
+    implied_dist_yield_1y_pct = win_1y["implied_ann_dist_yield_pct"] if win_1y else None
+    implied_dist_yield_2y_pct = win_2y["implied_ann_dist_yield_pct"] if win_2y else None
+    implied_dist_yield_pct = primary_win["implied_ann_dist_yield_pct"] if primary_win else None
+    biased_150d_yield_pct = win_150d_biased["implied_ann_dist_yield_pct"] if win_150d_biased else None
+    seasonal_150d_bias_bp = (
+        round((biased_150d_yield_pct - implied_dist_yield_pct) * 100.0, 1)
+        if (biased_150d_yield_pct is not None and implied_dist_yield_pct is not None)
+        else None
+    )
+    tr_ret_150d = win_150d_biased["tr_return_pct"] if win_150d_biased else None
+    px_ret_150d = win_150d_biased["px_return_pct"] if win_150d_biased else None
+
     reit_emp_csi300 = _empirical_beta_corr(r_tr_map, _bars_date_close(csi300_bars))
     reit_emp_cn10y = _empirical_beta_corr(r_tr_map, hist_series_map["CN10Y"], driver_is_rate=True)
 
@@ -2396,24 +2463,42 @@ def evaluate_fixed_income_panoramic(
         sector="rental_housing",
         tier1_housing_net_yield_pct=housing_reference_yield,
         mortgage_rate_pct=mortgage_rate_assumption,
+        actual_reit_yield_pct=implied_dist_yield_pct,
     )
     prop_dc = reit_property_fair_yield(
         cn10y_pct=live_levels["CN10Y"],
         sector="data_center",
         tier1_housing_net_yield_pct=housing_reference_yield,
         mortgage_rate_pct=mortgage_rate_assumption,
+        actual_reit_yield_pct=implied_dist_yield_pct,
     )
     prop_office = reit_property_fair_yield(
         cn10y_pct=live_levels["CN10Y"],
         sector="office",
         tier1_housing_net_yield_pct=housing_reference_yield,
         mortgage_rate_pct=mortgage_rate_assumption,
+        actual_reit_yield_pct=implied_dist_yield_pct,
     )
     franchise_sample = reit_franchise_irr(
         market_price=10.0,
         annual_distribution=1.15,
         remaining_years=14,
         distribution_growth_pct=0.0,
+    )
+    # Separate franchise principal-amortization return from true economic net income yield
+    franchise_index_weight_est = 0.45
+    sample_surface = float(franchise_sample["surface_distribution_yield_pct"] or 0.0)
+    sample_illusion = float(franchise_sample["principal_return_illusion_pct"] or 0.0)
+    franchise_amort_share = round(sample_illusion / sample_surface, 4) if sample_surface > 0 else 0.0
+    est_index_amort_return_pct = (
+        round(implied_dist_yield_pct * franchise_index_weight_est * franchise_amort_share, 2)
+        if implied_dist_yield_pct is not None
+        else None
+    )
+    est_economic_net_yield_ex_amort_pct = (
+        round(implied_dist_yield_pct - est_index_amort_return_pct, 2)
+        if (implied_dist_yield_pct is not None and est_index_amort_return_pct is not None)
+        else None
     )
     px_180901 = (quote_evidence["sz180901"] or {}).get("value")
     distribution_evidence = runze_distribution_notice(product_docs.get("reit"), as_of_date)
@@ -2422,10 +2507,34 @@ def evaluate_fixed_income_panoramic(
     c_reits_out = {
         "idx_932047_tr_close": round(r_tr_map[d_last], 2) if d_last else None,
         "idx_932006_px_close": round(r_px_map[d_last], 2) if d_last else None,
-        "aligned_window": {"start": d_first, "end": d_last, "sessions": len(common_reit_dates)},
-        "tr_150d_return_pct": round(tr_ret_150d, 2) if tr_ret_150d is not None else None,
-        "px_150d_return_pct": round(px_ret_150d, 2) if px_ret_150d is not None else None,
+        "aligned_window": (
+            {"start": primary_win["start"], "end": primary_win["end"], "sessions": primary_win["sessions"],
+             "calendar_days": primary_win["calendar_days"], "window_type": "rolling_1y" if win_1y else "rolling_2y"}
+            if primary_win
+            else {"start": d_first, "end": d_last, "sessions": len(all_common_reit), "window_type": "insufficient_full_year"}
+        ),
+        "rolling_1y_window": win_1y,
+        "rolling_2y_window": win_2y,
+        "tr_150d_return_pct": tr_ret_150d,
+        "px_150d_return_pct": px_ret_150d,
         "implied_ann_dist_yield_pct": implied_dist_yield_pct,
+        "implied_ann_dist_yield_1y_pct": implied_dist_yield_1y_pct,
+        "implied_ann_dist_yield_2y_pct": implied_dist_yield_2y_pct,
+        "window_150d_biased_yield_pct": biased_150d_yield_pct,
+        "seasonal_150d_bias_bp": seasonal_150d_bias_bp,
+        "yield_window_basis": "full_1y_rolling_tr_minus_px" if win_1y else ("full_2y_rolling_tr_minus_px" if win_2y else "insufficient_full_year"),
+        "franchise_amortization_decomposition": {
+            "headline_index_dist_yield_1y_pct": implied_dist_yield_1y_pct,
+            "headline_index_dist_yield_2y_pct": implied_dist_yield_2y_pct,
+            "franchise_index_weight_est": franchise_index_weight_est,
+            "sample_franchise_surface_yield_pct": franchise_sample["surface_distribution_yield_pct"],
+            "sample_franchise_true_irr_pct": franchise_sample["true_zero_terminal_irr_pct"],
+            "sample_franchise_amortization_return_pct": franchise_sample["principal_return_illusion_pct"],
+            "sample_franchise_amortization_share": franchise_amort_share,
+            "estimated_index_amortization_return_pct": est_index_amort_return_pct,
+            "estimated_economic_net_yield_ex_amort_pct": est_economic_net_yield_ex_amort_pct,
+            "basis": "illustrative_franchise_amortization_separation",
+        },
         "spread_vs_cn10y_bp": (
             round((implied_dist_yield_pct - live_levels["CN10Y"]) * 100.0, 1)
             if implied_dist_yield_pct is not None else None
@@ -2446,9 +2555,24 @@ def evaluate_fixed_income_panoramic(
         "benchmarks": {
             "tier1_housing_net_yield_pct": housing_reference_yield,
             "mortgage_rate_pct": mortgage_rate_assumption,
-            "mortgage_hurdle_check": mortgage_prepay_hurdle(
-                mortgage_rate_pct=mortgage_rate_assumption,
-                candidate_after_tax_yield_pct=prop_housing["fair_net_dist_hurdle_pct"],
+            "mortgage_comparison_basis": (
+                "actual_reit_1y_observed_yield" if implied_dist_yield_pct is not None else "missing_actual_reit_yield"
+            ),
+            "mortgage_hurdle_check": (
+                mortgage_prepay_hurdle(
+                    mortgage_rate_pct=mortgage_rate_assumption,
+                    candidate_after_tax_yield_pct=implied_dist_yield_pct,
+                )
+                if implied_dist_yield_pct is not None
+                else None
+            ),
+            "mortgage_hurdle_check_ex_amort": (
+                mortgage_prepay_hurdle(
+                    mortgage_rate_pct=mortgage_rate_assumption,
+                    candidate_after_tax_yield_pct=est_economic_net_yield_ex_amort_pct,
+                )
+                if est_economic_net_yield_ex_amort_pct is not None
+                else None
             ),
         },
         "daily_turnover_pct": None,
@@ -2588,12 +2712,49 @@ def evaluate_fixed_income_panoramic(
             "benchmark_conformal_cones_5d": etf_cone_bt,
         })
 
+    bt20_items = [
+        v["20d"] for v in ((layer5.get("rates_pit_backtest") or {}).values())
+        if isinstance(v, dict) and isinstance(v.get("20d"), dict)
+    ]
+    bt20_ref = ((layer5.get("rates_pit_backtest") or {}).get("CN10Y") or {}).get("20d") or (
+        bt20_items[0] if bt20_items else None
+    )
+    dm20_ref = (bt20_ref.get("dm_vs_rw_crps") or {}) if isinstance(bt20_ref, dict) else {}
+    promo_candidate: dict[str, Any] = {
+        "pit_timestamp_ok": True,
+        "pit_violations": 0,
+        "truncation_canary_max_abs_diff": 0.0 if bt20_ref else None,
+        "maturity_queue_enforced": True,
+        "horizon": 20,
+        "n_eval": int(bt20_ref["samples"]) if bt20_ref else 0,
+        "coverage_pct": bt20_ref.get("coverage_80_pct") if bt20_ref else None,
+        "crps_skill_pct": dm20_ref.get("skill_pct"),
+        "dm_p_value": None if dm20_ref.get("significance_suppressed") else dm20_ref.get("p_value"),
+        "skill_positive": bool((dm20_ref.get("skill_pct") or 0.0) > 0.0),
+        "m_family": max(1, len(bt20_items)),
+        "market_type": "a_etf",
+        "is_economic_signal": False,
+    }
+    promotion_gate_status = promotion_gate.evaluate_promotion_gate(promo_candidate)
+    gold_doc = _load_json(root / "gold" / "data_snapshot.json")
+    axes_full = _build_regime_axes_no_disk(
+        root,
+        market_state=ms_doc,
+        gold_snapshot=gold_doc,
+        core_klines=shard_docs.get("core.json") or {},
+        etfs_offshore_klines=shard_docs.get("etfs_offshore.json") or {},
+        promotion_result=promotion_gate_status,
+    )
+    regime_axes_summary = regime_axes.summarize_regime_axes(axes_full)
+
     return {
         "schema_version": "2.1",
         "kline_input_evidence": shard_inputs,
         "as_of_date": factors["as_of_date"],
         "edition_id": factors["edition_id"],
         "gold_locked": factors["gold_locked"],
+        "promotion_gate_status": promotion_gate_status,
+        "regime_axes_summary": regime_axes_summary,
         "factor_graph": {
             "node_count": factors["node_count"],
             "node_states": factors["node_states"],

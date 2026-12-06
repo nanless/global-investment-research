@@ -132,7 +132,7 @@ class NonEquityCutoffTests(unittest.TestCase):
             document["series"].pop("cmd_OIL", None)
             return json.dumps(document)
 
-        def result(target, direction, headline, subject, action, action_words):
+        def result(target, direction, headline, subject, action, action_words, *, horizon_sessions=7):
             quote = f"2026-12-02T10:00:00+08:00，{subject}{action_words}。"
             brief = {
                 "event_id": "confirmed-supply-test", "revision": 1,
@@ -145,7 +145,7 @@ class NonEquityCutoffTests(unittest.TestCase):
                                      "occurred_at": "2026-12-02T10:00:00+08:00"},
                 "source_url": "https://www.eia.gov/petroleum/supply/weekly/",
                 "affected_markets": ["gold"],
-                "exposures": [{"instrument_id": target, "direction": direction, "horizon_sessions": 7,
+                "exposures": [{"instrument_id": target, "direction": direction, "horizon_sessions": horizon_sessions,
                                "mechanism": "供给变化影响标的价格", "invalidation": "供给公告撤销"}],
             }
             raw = f"{headline}\n{brief['summary']}\n{quote}".encode()
@@ -180,13 +180,26 @@ class NonEquityCutoffTests(unittest.TestCase):
         up = result(oil, "up", "北海原油产量配额下调", quota, "producer_quota_change", "已下调")
         down = result(oil, "down", "北海原油产量配额上调", quota, "producer_quota_change", "已上调")
         self.assertGreater(up[oil]["valuation"]["adjusted_mispricing_pct"], down[oil]["valuation"]["adjusted_mispricing_pct"])
-        self.assertGreater(up[oil]["cones"]["5d"]["factor_adjusted"]["median_pct"],
-                           down[oil]["cones"]["5d"]["factor_adjusted"]["median_pct"])
+        self.assertEqual(up[oil]["cones"]["5d"]["factor_adjusted"]["median_pct"], 0.0)
+        self.assertEqual(down[oil]["cones"]["5d"]["factor_adjusted"]["median_pct"], 0.0)
+        self.assertEqual(up[oil]["cones"]["5d"]["factor_adjusted"]["eff_drift_pct"], 0.0)
+        self.assertEqual(down[oil]["cones"]["5d"]["factor_adjusted"]["eff_drift_pct"], 0.0)
         self.assertEqual(up[oil]["cones"]["20d"], down[oil]["cones"]["20d"])
         self.assertEqual(up[oil]["cones"]["60d"], down[oil]["cones"]["60d"])
         for target in ("cmd_CL", "cmd_HG", "cmd_CU0"):
             with self.subTest(unaffected=target):
                 self.assertEqual(up[target], down[target])
+
+        # With horizon_sessions=25 (>= 20), 5d cone stays zero-drift (0.0) while 20d cone reflects factor direction cleanly
+        up_20d = result(oil, "up", "北海原油产量配额下调", quota, "producer_quota_change", "已下调", horizon_sessions=25)
+        down_20d = result(oil, "down", "北海原油产量配额上调", quota, "producer_quota_change", "已上调", horizon_sessions=25)
+        self.assertEqual(up_20d[oil]["cones"]["5d"]["factor_adjusted"]["median_pct"], 0.0)
+        self.assertEqual(down_20d[oil]["cones"]["5d"]["factor_adjusted"]["median_pct"], 0.0)
+        self.assertGreater(
+            up_20d[oil]["cones"]["20d"]["factor_adjusted"]["median_pct"],
+            down_20d[oil]["cones"]["20d"]["factor_adjusted"]["median_pct"],
+        )
+        self.assertEqual(up_20d[oil]["cones"]["60d"], down_20d[oil]["cones"]["60d"])
 
         published = "针对检验地区的铜出口制裁"
         neutral = result(None, None, "铜出口限制公告", published, "sanction_takes_effect", "已生效")

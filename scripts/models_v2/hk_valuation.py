@@ -32,7 +32,7 @@ import math
 from pathlib import Path
 from typing import Any
 
-from . import risk_cones, scoring
+from . import regime_axes, risk_cones, scoring
 from .equity_financial_evidence import add_equity_assessments, add_equity_price_freshness, add_price_windows, read_releases
 from .hk_factor_graph import (
     GOLD_HARD_LOCK_ETFS,
@@ -70,8 +70,11 @@ else:  # pragma: no cover - script-dir top-level import
         load_hk_fundamentals_offline,
     )
 
-# Unified calibrated shrinkage shared identically between LIVE cones and CAUSAL backtest
-LIVE_DRIFT_SHRINK: float = 0.35
+# Unified calibrated shrinkage shared identically between LIVE cones and CAUSAL backtest.
+# Zero-5d-Fake-Alpha invariant: 5-day cones strictly clamp directional factor drift to 0.0.
+LIVE_DRIFT_SHRINK_5D: float = 0.0
+LIVE_DRIFT_SHRINK_20D: float = 0.35
+LIVE_DRIFT_SHRINK: float = LIVE_DRIFT_SHRINK_20D
 LIVE_VOL_SHRINK: float = 0.60
 MAX_CONE_BARS: int = 260
 
@@ -215,7 +218,7 @@ def _apply_factor_to_cone(
     upside_cap_scale: float = 1.0,
     downside_scale_override: float = 1.0,
 ) -> dict[str, Any] | None:
-    """Apply factor adjustments with identical shrinkage (`LIVE_DRIFT_SHRINK`/`LIVE_VOL_SHRINK`) and sorted quantiles."""
+    """Apply factor adjustments with identical shrinkage (`LIVE_DRIFT_SHRINK_5D=0.0`/`LIVE_DRIFT_SHRINK_20D`/`LIVE_VOL_SHRINK`) and sorted quantiles."""
     if not isinstance(base_cone, dict):
         return None
     cr = base_cone.get("cone_return_pct")
@@ -231,7 +234,7 @@ def _apply_factor_to_cone(
     ev = base_cone.get("evaluation") or {}
     dm = ev.get("diebold_mariano") or {}
 
-    eff_drift = drift_pct * LIVE_DRIFT_SHRINK
+    eff_drift = 0.0 if horizon <= 5 else drift_pct * LIVE_DRIFT_SHRINK_20D
     eff_vol_mult = 1.0 + (vol_mult - 1.0) * LIVE_VOL_SHRINK
     eff_skew = tail_skew * LIVE_VOL_SHRINK
 
@@ -1427,8 +1430,8 @@ def run_hk_causal_backtest(
     Uses strictly `< as_of` causal lookups on 600d 1M HIBOR, 1,000d HKMA Aggregate Balance,
     503d HSAHP, VIX, SOX, US10Y, CN10Y, KS11, TWII, NSEI, and N225.
     Enforces strictly sorted quantiles (`p05 <= p10 <= ... <= p95`), identical live shrinkage
-    (`LIVE_DRIFT_SHRINK=0.35`, `LIVE_VOL_SHRINK=0.60`), maturity-queued ACI residuals, CRPS,
-    80%/90% coverage, and HLN-adjusted Diebold-Mariano test.
+    (`LIVE_DRIFT_SHRINK_5D=0.0`, `LIVE_DRIFT_SHRINK_20D=0.35`, `LIVE_VOL_SHRINK=0.60`),
+    maturity-queued ACI residuals, CRPS, 80%/90% coverage, and HH+HLN+Student-t(N_eff-1) DM test.
     """
     # Build causal date/value tables for rates & HKMA Aggregate Balance
     rs = hk_fundamentals.get("rate_series") or {}
@@ -1576,7 +1579,7 @@ def run_hk_causal_backtest(
 
             as_of = clean[t][0]
             prop = propagate_hk_impulses(_causal_hk_nodes(as_of), betas)
-            eff_drift = (prop["drift_5d_pct"] if horizon <= 5 else prop["drift_20d_pct"]) * LIVE_DRIFT_SHRINK
+            eff_drift = 0.0 if horizon <= 5 else prop["drift_20d_pct"] * LIVE_DRIFT_SHRINK_20D
             eff_vol = 1.0 + (prop["vol_multiplier"] - 1.0) * LIVE_VOL_SHRINK
             eff_skew = prop["tail_skew"] * LIVE_VOL_SHRINK
             lo_sc = max(0.75, min(1.85, eff_vol * (1.0 - 0.55 * eff_skew)))
@@ -1629,17 +1632,13 @@ def run_hk_causal_backtest(
         skill_pct = ((mean_p - mean_f) / mean_p * 100.0) if mean_p > 0 else 0.0
 
         dm = scoring.diebold_mariano(crps_f, crps_p, horizon=horizon)
-        raw_t = float(dm.get("dm_t_stat") or 0.0)
-        hln_num = max(1.0, n_obs + 1.0 - 2.0 * horizon + (horizon * (horizon - 1.0)) / n_obs)
-        dm_t_hln = raw_t * math.sqrt(hln_num / n_obs)
-        dm_p_hln = math.erfc(abs(dm_t_hln) / math.sqrt(2.0))
+        suppressed = bool(dm["significance_suppressed"])
+        n_eff = int(dm["non_overlapping_eval_blocks"])
+        dm_t_out: float | None = None if suppressed else round(float(dm["dm_t_stat"]), 2)
+        dm_p_out: float | None = None if suppressed else round(float(dm["p_value"]), 4)
 
-        # M4: Suppress HLN-DM test statistics whenever effective independent blocks < 4.0!
-        dm_t_out: float | None = None if eff_blocks < 4.0 else round(dm_t_hln, 2)
-        dm_p_out: float | None = None if eff_blocks < 4.0 else round(dm_p_hln, 4)
-
-        if eff_blocks < 4.0:
-            verdict = "样本独立区块不足（仅作参考）"
+        if suppressed:
+            verdict = "样本独立区块不足（N_eff < 12，暂抑显著性仅作参考）"
         elif skill_pct > 0:
             verdict = "本历史区间量化因子分位误差较低，前瞻优势待验证"
         else:
@@ -1652,6 +1651,7 @@ def run_hk_causal_backtest(
                 "horizon": horizon,
                 "n_obs": n_obs,
                 "effective_blocks": eff_blocks,
+                "n_eff": n_eff,
                 "crps_price_only": round(mean_p, 4),
                 "crps_factor_adjusted": round(mean_f, 4),
                 "crps_skill_vs_price_pct": round(skill_pct, 2),
@@ -1661,6 +1661,11 @@ def run_hk_causal_backtest(
                 "cov90_factor_adjusted_pct": round(100.0 * cov90_f / n_obs, 1),
                 "dm_t_stat_hln": dm_t_out,
                 "dm_p_value_hln": dm_p_out,
+                "dm_df": int(dm["df"]),
+                "dm_method": "HH+HLN+Student-t",
+                "dm_variance_estimator": str(dm["variance_method"]),
+                "dm_significance_suppressed": suppressed,
+                "dm_suppression_reason": dm["suppression_reason"],
                 "verdict_zh": verdict,
             }
         )
@@ -1816,6 +1821,30 @@ def _evaluate_hk_panoramic(
             "quantiles_strictly_sorted": bool(bt_5d["quantiles_strictly_sorted"] and bt_20d["quantiles_strictly_sorted"]),
         }
 
+    gold_path = repo / "gold/data_snapshot.json"
+    gold_for_axes: dict[str, Any] = {}
+    if gold_path.is_file():
+        try:
+            gold_doc = json.loads(gold_path.read_text(encoding="utf-8"))
+            if isinstance(gold_doc, dict):
+                gold_for_axes = gold_doc
+        except (OSError, ValueError):
+            gold_for_axes = {}
+
+    bt20_targets = ((backtest_out or {}).get("horizon_20d") or {}).get("targets") or []
+    bt20_ref = next((t for t in bt20_targets if t.get("code") == "HSI"), bt20_targets[0] if bt20_targets else None)
+    governance = regime_axes.build_track_governance_block(
+        bt20_ref,
+        market_type="hk_southbound",
+        m_family=max(1, len(bt20_targets)),
+        repo_root=repo,
+        market_state=market_state,
+        gold_snapshot=gold_for_axes,
+        core_klines=core_klines,
+        etfs_offshore_klines=etf_off,
+        allow_disk_reads=(as_of_override is None),
+    )
+
     return {
         "schema_version": 2,
         "market": "hk_stock",
@@ -1826,6 +1855,7 @@ def _evaluate_hk_panoramic(
             ("core", core_klines), ("stocks_hk", stocks_hk_kl), ("etfs_offshore", etf_off), ("etfs_crossborder", etf_cb),
         )},
         "gold_locked": causal_state["gold_locked"],
+        **governance,
         "delisted_guard": causal_state["delisted_guard"],
         "coverage": {
             "hk_indices": len(indices_eval),
@@ -1860,6 +1890,8 @@ def _evaluate_hk_panoramic(
 
 __all__ = [
     "LIVE_DRIFT_SHRINK",
+    "LIVE_DRIFT_SHRINK_5D",
+    "LIVE_DRIFT_SHRINK_20D",
     "LIVE_VOL_SHRINK",
     "evaluate_hk_panoramic",
     "run_hk_causal_backtest",

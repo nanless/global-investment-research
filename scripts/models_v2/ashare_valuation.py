@@ -29,7 +29,7 @@ from pathlib import Path
 import re
 from typing import Any
 
-from . import risk_cones, scoring
+from . import regime_axes, risk_cones, scoring
 from .equity_financial_evidence import add_equity_assessments, add_equity_price_freshness, add_price_windows, read_releases
 from .factor_graph import (
     A_SHARE_INDICES,
@@ -51,7 +51,10 @@ else:
     from gir_core.gold_authorization import ASHARE_GOLD_LOCKED_STOCKS
 
 # Unified calibrated shrinkage shared identically between LIVE cones and CAUSAL backtest (fixes H1!)
-LIVE_DRIFT_SHRINK: float = 0.35
+# Zero-5d-Fake-Alpha invariant: 5-day cones clamp directional factor drift strictly to 0.0 (pure risk/tail cone).
+LIVE_DRIFT_SHRINK_5D: float = 0.0
+LIVE_DRIFT_SHRINK_20D: float = 0.35
+LIVE_DRIFT_SHRINK: float = LIVE_DRIFT_SHRINK_20D
 LIVE_VOL_SHRINK: float = 0.60
 MAX_CONE_BARS: int = 260  # O(N^2) runtime guard for walkforward_conformal_risk_cone (fixes M1!)
 
@@ -217,7 +220,7 @@ def _apply_factor_to_cone(
     ev = base_cone.get("evaluation") or {}
     dm = ev.get("diebold_mariano") or {}
 
-    eff_drift = drift_pct * LIVE_DRIFT_SHRINK
+    eff_drift = 0.0 if horizon <= 5 else drift_pct * LIVE_DRIFT_SHRINK_20D
     eff_vol_mult = 1.0 + (vol_mult - 1.0) * LIVE_VOL_SHRINK
     eff_skew = tail_skew * LIVE_VOL_SHRINK
 
@@ -309,32 +312,40 @@ def _evaluate_31_sectors(
         )
 
         if has_val_evidence:
-            # 70% Multi-cycle structural anchor (log-ratio vs long-term fair PB/PE & Div-CGB10Y spread)
-            # + 30% 278-day relative position (fixes short-window bubble inversion on Electronics & Banks!)
+            # Structural multi-cycle Earnings-Yield (vs CGB10Y ERP) & PB-ROE anchors.
+            # Eliminates raw 278d quantile `rel_278` inversion that distorted undervalued
+            # staples/appliances (Food & Bev, Appliances) negative and overvalued Computers positive.
             pb_anchor = math.log(fair_pb / pb) * 26.0 if (pb and pb > 0) else 0.0
             pe_anchor = math.log(fair_pe / pe) * 24.0 if (pe and pe > 0) else 0.0
             div_anchor = (float(div_spread) - fair_div_sp) * 4.2
 
-            if method_key == "pb_div":
-                struct_m = 0.55 * pb_anchor + 0.45 * div_anchor
-                rel_278 = (50.0 - pb_p) * 0.12
-            elif method_key == "div_pb":
-                struct_m = 0.55 * div_anchor + 0.45 * pb_anchor
-                rel_278 = (50.0 - pb_p) * 0.12
-            elif method_key == "pb_cycle":
-                struct_m = 0.80 * pb_anchor + 0.20 * max(-12.0, min(12.0, pe_anchor))
-                rel_278 = (50.0 - pb_p) * 0.14
-            elif method_key == "pe_div":
-                struct_m = 0.60 * pe_anchor + 0.40 * div_anchor
-                rel_278 = (50.0 - pe_p) * 0.12
-            elif method_key == "pe_pb_crowd":
-                struct_m = 0.50 * pe_anchor + 0.50 * pb_anchor
-                rel_278 = ((50.0 - pe_p) + (50.0 - pb_p)) * 0.06
+            ey_pct = (100.0 / pe) if (pe and pe > 0) else None
+            fair_ey_pct = 100.0 / fair_pe
+            ey_anchor = (
+                max(-18.0, min(18.0, ((ey_pct - cgb10y) - (fair_ey_pct - 1.80)) * 3.2))
+                if ey_pct is not None
+                else 0.0
+            )
+            implied_roe_pct = (100.0 * pb / pe) if (pe and pe > 0 and pb and pb > 0) else None
+            fair_roe_pct = 100.0 * fair_pb / fair_pe
+            if implied_roe_pct is not None and pb and pb > 0:
+                roe_adj_fair_pb = fair_pb * max(0.65, min(1.35, implied_roe_pct / max(1.0, fair_roe_pct)))
+                pb_roe_anchor = math.log(roe_adj_fair_pb / pb) * 24.0
             else:
-                struct_m = 0.50 * pe_anchor + 0.50 * pb_anchor
-                rel_278 = ((50.0 - pe_p) + (50.0 - pb_p)) * 0.06
+                pb_roe_anchor = pb_anchor
 
-            base_mispricing: float | None = round(max(-26.0, min(26.0, 0.75 * struct_m + rel_278)), 2)
+            if method_key == "pb_div":
+                struct_m = 0.45 * pb_roe_anchor + 0.35 * div_anchor + 0.20 * ey_anchor
+            elif method_key == "div_pb":
+                struct_m = 0.45 * div_anchor + 0.35 * pb_roe_anchor + 0.20 * ey_anchor
+            elif method_key == "pb_cycle":
+                struct_m = 0.65 * pb_anchor + 0.20 * pb_roe_anchor + 0.15 * max(-12.0, min(12.0, pe_anchor))
+            elif method_key == "pe_div":
+                struct_m = 0.40 * pe_anchor + 0.30 * div_anchor + 0.15 * ey_anchor + 0.15 * pb_roe_anchor
+            else:
+                struct_m = 0.45 * pe_anchor + 0.35 * pb_roe_anchor + 0.20 * ey_anchor
+
+            base_mispricing: float | None = round(max(-26.0, min(26.0, struct_m)), 2)
             raw_adj = base_mispricing + prop["total_val_adj_pct"]
             adj_mispricing: float | None = round(max(-35.0, min(35.0, raw_adj)), 2)
             is_clamped = abs(raw_adj) > 35.0
@@ -1398,7 +1409,7 @@ def run_causal_factor_backtest(
             # Strictly causal global/liquidity factor state BEFORE date `as_of`
             as_of = clean[t][0]
             prop = propagate_node_impulses(_causal_nodes_at(as_of), betas)
-            eff_drift = (prop["drift_5d_pct"] if horizon <= 5 else prop["drift_20d_pct"]) * LIVE_DRIFT_SHRINK
+            eff_drift = 0.0 if horizon <= 5 else prop["drift_20d_pct"] * LIVE_DRIFT_SHRINK_20D
             eff_vol = 1.0 + (prop["vol_multiplier"] - 1.0) * LIVE_VOL_SHRINK
             eff_skew = prop["tail_skew"] * LIVE_VOL_SHRINK
             lo_sc = max(0.75, min(1.85, eff_vol * (1.0 - 0.55 * eff_skew)))
@@ -1435,17 +1446,17 @@ def run_causal_factor_backtest(
         mean_f = sum(crps_factor) / n_obs
         skill_vs_price = ((mean_p - mean_f) / mean_p * 100.0) if mean_p > 0 else 0.0
 
-        dm = scoring.diebold_mariano(crps_factor, crps_price, horizon=horizon)
-        raw_dm_t = float(dm.get("dm_t_stat") or 0.0)
-        # Harvey-Leybourne-Newbold (HLN) finite-sample adjustment factor
-        hln_num = max(1.0, n_obs + 1.0 - 2.0 * horizon + (horizon * (horizon - 1.0)) / n_obs)
-        hln_scale = math.sqrt(hln_num / n_obs)
-        dm_t_hln = raw_dm_t * hln_scale
-        dm_p_hln = math.erfc(abs(dm_t_hln) / math.sqrt(2.0))
+        dm_ref = scoring.diebold_mariano(crps_factor, crps_price, horizon=horizon)
+        suppressed = bool(dm_ref["significance_suppressed"])
+        n_eff = int(dm_ref["non_overlapping_eval_blocks"])
+        dm_t_hln = float(dm_ref["dm_t_stat"])
+        dm_p_hln = float(dm_ref["p_value"])
+        dm_df = int(dm_ref["df"])
+        dm_var_est = str(dm_ref.get("variance_method") or "hansen_hodrick_rectangular")
 
-        # Suppress "显著" claims whenever effective independent blocks < 4.0 (fixes H1!)
-        if eff_blocks < 4.0:
-            verdict = "样本独立区块不足（仅作参考，继续积累实时样本）"
+        # Align DM significance suppression strictly with scoring.diebold_mariano (`N_eff < 12`)
+        if suppressed:
+            verdict = "样本独立区块不足（N_eff < 12，仅作参考，继续积累实时样本）"
         elif skill_vs_price > 0:
             verdict = "本历史区间量化因子分位误差较低，前瞻优势待验证"
         else:
@@ -1458,14 +1469,20 @@ def run_causal_factor_backtest(
                 "horizon": horizon,
                 "n_obs": n_obs,
                 "effective_blocks": eff_blocks,
+                "n_eff": n_eff,
                 "crps_price_only": round(mean_p, 4),
                 "crps_factor_adjusted": round(mean_f, 4),
                 "crps_skill_vs_price_pct": round(skill_vs_price, 2),
                 "cov80_price_only_pct": round(100.0 * cov80_p / n_obs, 1),
                 "cov80_factor_adjusted_pct": round(100.0 * cov80_f / n_obs, 1),
-                "dm_t_stat_hln": round(dm_t_hln, 2) if eff_blocks >= 4.0 else None,
-                "dm_p_value_hln": round(dm_p_hln, 4) if eff_blocks >= 4.0 else None,
-                "dm_sign_note": "dm_t_stat_hln < 0 表示因子融合 CRPS 低于纯价格基线",
+                "dm_t_stat_hln": None if suppressed else round(dm_t_hln, 2),
+                "dm_p_value_hln": None if suppressed else round(dm_p_hln, 4),
+                "dm_df": dm_df,
+                "dm_method": "HH+HLN+Student-t",
+                "dm_variance_estimator": dm_var_est,
+                "dm_significance_suppressed": suppressed,
+                "dm_suppression_reason": dm_ref["suppression_reason"],
+                "dm_sign_note": "dm_t_stat_hln < 0 表示因子融合 CRPS 低于纯价格基线（HH+HLN+Student-t(N_eff-1)校正；N_eff<12抑制显著性）",
                 "verdict_zh": verdict,
             }
         )
@@ -1477,8 +1494,8 @@ def run_causal_factor_backtest(
             f"价格和跨市场量化因子回测，未含逐日封存新闻，无法证明实盘新闻层有预测增量。"
             f"历史数据按观察日截断，逐日首发版本及可用时刻未完全核证。"
             f"自适应共形回测（t日预测仅用严格早于t日的跨市场与利率数据，"
-            f"统一使用实盘收缩参数 drift×{LIVE_DRIFT_SHRINK} / vol×{LIVE_VOL_SHRINK}，"
-            f"按分位CRPS、80%覆盖率与HLN小样本校正DM检验对比；独立区块<4不宣称显著）"
+            f"统一使用实盘收缩参数 5日漂移×{LIVE_DRIFT_SHRINK_5D}（纯波动风险锥）/ 20日漂移×{LIVE_DRIFT_SHRINK_20D} / 波动×{LIVE_VOL_SHRINK}，"
+            f"按分位CRPS、80%覆盖率与HH+HLN+Student-t(N_eff-1)校正DM检验对比；独立区块N_eff<12不宣称显著）"
         ),
         "targets": out_targets,
     }
@@ -1631,6 +1648,22 @@ def evaluate_ashare_panoramic(
     backtest_5d = run_causal_factor_backtest(core_klines, horizon=5) if include_backtest else None
     backtest_20d = run_causal_factor_backtest(core_klines, horizon=20) if include_backtest else None
 
+    # Evaluate 6-Gate Promotion Gate & 5-Axis Regime summary via shared governance helper
+    # with strict replay isolation (`allow_disk_reads=(as_of_override is None)`).
+    bt20_targets = (backtest_20d or {}).get("targets") or []
+    bt20_ref = next((t for t in bt20_targets if t.get("code") == "000300"), bt20_targets[0] if bt20_targets else None)
+    gold_for_axes = history["inputs"].get("gold_snapshot") if history else None
+    governance = regime_axes.build_track_governance_block(
+        bt20_ref,
+        market_type="a_etf",
+        m_family=max(1, len(bt20_targets)),
+        repo_root=repo,
+        market_state=market_state,
+        gold_snapshot=gold_for_axes,
+        core_klines=core_klines,
+        allow_disk_reads=(as_of_override is None),
+    )
+
     buyback_audit = causal_state.get("buyback_disclosure_audit")
     return {
         "schema_version": 2,
@@ -1642,6 +1675,7 @@ def evaluate_ashare_panoramic(
             ("core", core_klines), ("stocks_a", stocks_a_kl), ("etfs_onshore", etf_on), ("etfs_crossborder", etf_cb),
         )},
         "gold_locked": causal_state["gold_locked"],
+        **governance,
         "coverage": {
             "a_share_indices": len(indices_eval),
             "shenwan_sectors": len(sectors_eval),

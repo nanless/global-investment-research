@@ -1753,7 +1753,8 @@ def build_commodity_causal_state(
     cot_cu = (archive.get("cot") or {}).get("cot_085692") or {}
     cot_cu_pct = _float_or(cot_cu.get("pctile_oi"), 50.0)
 
-    _set_node("CU_MINE_SUPPLY_TCRC", 0.85, "全球铜矿供给扰动与冶炼厂现货TC/RC低位支撑")
+    # Rev2 P1 #6: Banned hardcoded fake structural constant (`CU_MINE_SUPPLY_TCRC = 0.85`)
+    # disabled (0.0 / omitted) until verified L1 TC/RC & mine-supply evidence is ingested.
     inv_squeeze_raw = (
         max(0.0, (25.0 - cu_wh_pct) / 25.0) * 0.70
         + max(0.0, (25.0 - al_wh_pct) / 25.0) * 0.40
@@ -1765,7 +1766,8 @@ def build_commodity_causal_state(
         inv_squeeze_raw,
         f"上期所仓单分位(铜{cu_wh_pct:.1f}%/铝{al_wh_pct:.1f}%/锡{sn_wh_pct:.1f}%), 沪铜展期{cu_roll:+.2f}%, COT铜{cot_cu_pct:.1f}%",
     )
-    _set_node("CU_GRID_AI_POWER_DEMAND", 0.75, "特高压电网投资与全球AI数据中心电力变压器用铜结构增量")
+    # Rev2 P1 #6: Banned hardcoded fake structural constant (`CU_GRID_AI_POWER_DEMAND = 0.75`)
+    # disabled (0.0 / omitted) until verified L1 grid/AI-power copper demand evidence is ingested.
     ni_al_div = max(-1.0, min(1.4, (al_roll / 25.0) * 0.75 - max(0.0, (ni_wh_pct - 50.0) / 50.0) * 0.35))
     _set_node(
         "INDO_NI_AL_SUPPLY_CAP",
@@ -1814,7 +1816,8 @@ def build_commodity_causal_state(
     soy_raw = max(-1.0, min(1.2, meal_20d / 8.0 * 0.55 + (55.0 - cot_sm_pct) / 55.0 * 0.35 + 0.25))
     _set_node("SOY_TARIFF_WEATHER_WASDE", soy_raw, f"DCE豆粕20d={meal_20d:+.1f}%, COT豆粕={cot_sm_pct:.1f}%分位")
 
-    _set_node("CN_HOG_FEED_DEMAND_CRUSH", 0.25, "能繁母猪去化周期交叉印证与豆粕正向展期+国债保证金息差")
+    # Rev2 P1 #6: Banned hardcoded fake structural constant (`CN_HOG_FEED_DEMAND_CRUSH = 0.25`)
+    # disabled (0.0 / omitted) until verified L1 sow-inventory/crush evidence is ingested.
 
     # 6. Upcoming Calendar `vol_only` Cones
     vol_only_intensities, upcoming_events = _extract_calendar_vol_impulses(

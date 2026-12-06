@@ -44,23 +44,24 @@ from pathlib import Path
 from typing import Any
 
 if __package__ and "." in __package__:
+    from ..gir_core import tax_rules
     from ..gir_core.events import cutoff_time
     from ..gir_core.json_io import sha256_json
     from ..providers import us_fundamentals
     from ..providers.non_us_fundamentals import load_challenger_history_cache
 else:  # pragma: no cover - script-dir top-level import
+    from gir_core import tax_rules
     from gir_core.events import cutoff_time
     from gir_core.json_io import sha256_json
     from providers import us_fundamentals
     from providers.non_us_fundamentals import load_challenger_history_cache
-from . import non_equity_v2, risk_cones, scoring
+from . import non_equity_v2, regime_axes, risk_cones, scoring
 from .equity_financial_evidence import (
     add_equity_assessments, add_equity_price_freshness, add_price_windows,
     fundamental_assessment, read_releases, select_releases,
 )
 from .us_factor_graph import (
     US_CRYPTO_THERMO_STOCKS,
-    US_EQUITY_INDEX_CODES,
     US_ETF_PROFILES,
     US_FACTOR_NODES,
     US_GICS_L1,
@@ -78,8 +79,9 @@ from .us_factor_graph import (
 from .us_news_liquidity_engine import build_us_active_causal_state
 from .news_liquidity_engine import equity_driver_history, load_equity_model_shard
 
-# Unified calibrated shrinkage shared identically between LIVE cones and CAUSAL backtest
-LIVE_DRIFT_SHRINK_5D: float = 0.08
+# Unified calibrated shrinkage shared identically between LIVE cones and CAUSAL backtest.
+# Zero-5d-Fake-Alpha invariant: 5-day cones strictly clamp factor drift to 0.0 (pure volatility/tail cone).
+LIVE_DRIFT_SHRINK_5D: float = 0.0
 LIVE_DRIFT_SHRINK_20D: float = 0.35
 LIVE_DRIFT_SHRINK: float = LIVE_DRIFT_SHRINK_20D
 LIVE_VOL_SHRINK: float = 0.60
@@ -224,76 +226,6 @@ def _num(mapping: dict[str, Any], key: str, default: float) -> float:
     return default if val is None else val
 
 
-def _betacf(a: float, b: float, x: float) -> float:
-    """Modified Lentz's continued fraction for regularized incomplete beta I_x(a, b)."""
-    max_iter = 200
-    eps = 3.0e-12
-    fpmin = 1.0e-30
-    qab = a + b
-    qap = a + 1.0
-    qam = a - 1.0
-    c = 1.0
-    d = 1.0 - qab * x / qap
-    if abs(d) < fpmin:
-        d = fpmin
-    d = 1.0 / d
-    h = d
-    for m in range(1, max_iter + 1):
-        m2 = 2 * m
-        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
-        d = 1.0 + aa * d
-        if abs(d) < fpmin:
-            d = fpmin
-        c = 1.0 + aa / c
-        if abs(c) < fpmin:
-            c = fpmin
-        d = 1.0 / d
-        h *= d * c
-        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
-        d = 1.0 + aa * d
-        if abs(d) < fpmin:
-            d = fpmin
-        c = 1.0 + aa / c
-        if abs(c) < fpmin:
-            c = fpmin
-        d = 1.0 / d
-        delta = d * c
-        h *= delta
-        if abs(delta - 1.0) < eps:
-            break
-    return h
-
-
-def _regularized_incomplete_beta(a: float, b: float, x: float) -> float:
-    if x <= 0.0:
-        return 0.0
-    if x >= 1.0:
-        return 1.0
-    bt = math.exp(
-        math.lgamma(a + b)
-        - math.lgamma(a)
-        - math.lgamma(b)
-        + a * math.log(x)
-        + b * math.log(1.0 - x)
-    )
-    if x < (a + 1.0) / (a + b + 2.0):
-        return bt * _betacf(a, b, x) / a
-    return 1.0 - bt * _betacf(b, a, 1.0 - x) / b
-
-
-def _student_t_two_sided_pvalue(t_stat: float, df: int) -> float:
-    """Exact two-sided Student-t p-value with `df` degrees of freedom (zero third-party deps)."""
-    if not math.isfinite(t_stat):
-        return 1.0
-    if df <= 0:
-        return math.erfc(abs(t_stat) / math.sqrt(2.0))
-    if t_stat == 0.0:
-        return 1.0
-    x = float(df) / (float(df) + t_stat * t_stat)
-    p = _regularized_incomplete_beta(0.5 * df, 0.5, x)
-    return max(0.0, min(1.0, p))
-
-
 def _mispricing_label(score_pct: float) -> str:
     if score_pct >= 12.0:
         return "明显低估"
@@ -393,8 +325,7 @@ def _apply_factor_to_cone(
     ev = base_cone.get("evaluation") or {}
     dm = ev.get("diebold_mariano") or {}
 
-    drift_shrink = LIVE_DRIFT_SHRINK_5D if horizon <= 5 else LIVE_DRIFT_SHRINK_20D
-    eff_drift = drift_pct * drift_shrink
+    eff_drift = 0.0 if horizon <= 5 else drift_pct * LIVE_DRIFT_SHRINK_20D
     eff_vol_mult = 1.0 + (vol_mult - 1.0) * LIVE_VOL_SHRINK
     eff_skew = tail_skew * LIVE_VOL_SHRINK
 
@@ -510,29 +441,58 @@ def _evaluate_11_gics_sectors(
         fair_ey_pct = us10y + fair_erp_pct
         rate_fair_mult = max(9.0, min(26.0, 100.0 / max(3.5, fair_ey_pct)))
 
+        raw_pe_list = by_sec_pes[sec_zh]
+        n_pe_obs = len(raw_pe_list)
+        small_sample_shrunk = False
+        raw_med_mult: float | None = None
+
         if sec_zh == "房地产":
-            med_mult = round(_median(reit_affos) or 22.2, 2)
+            raw_med_mult = round(_median(reit_affos) or 22.2, 2)
+            shrunk_mult = raw_med_mult
             # Fair REIT AFFO multiple = 100 / (US10Y + 2.7% spread - 2.8% SS-NOI growth)
             fair_mult = round(100.0 / max(3.8, us10y + 2.70 - 2.80), 2)
-            ey_pct = round(100.0 / med_mult, 2)
+            ey_pct = round(100.0 / shrunk_mult, 2)
             erp_pct = round(ey_pct - us10y, 2)
-            struct_m = math.log(fair_mult / med_mult) * 28.0
+            struct_m = math.log(fair_mult / shrunk_mult) * 28.0
             metric_label = "P/AFFO"
         elif sec_zh == "必需消费":
-            med_mult = round(_median(by_sec_pes[sec_zh]) or 45.8, 2)
+            raw_med_mult = round(_median(raw_pe_list) or fair_pe_base, 2)
+            if 0 < n_pe_obs < 5:
+                # Empirical-Bayes small-sample shrinkage toward broad sector fair PE:
+                # preserves observed raw median while preventing 3-stock pool (COST 45.85x)
+                # from crowning XLP as a -30%+ sector bubble.
+                small_sample_shrunk = True
+                w_samp = n_pe_obs / (n_pe_obs + 8.0)
+                capped_raw = min(raw_med_mult, fair_pe_base * 1.50)
+                shrunk_mult = round(
+                    math.exp(w_samp * math.log(max(5.0, capped_raw)) + (1.0 - w_samp) * math.log(fair_pe_base)),
+                    2,
+                )
+            else:
+                shrunk_mult = raw_med_mult
             # Pseudo-defensive hard cap <= 22x regardless of historical bubble!
             fair_mult = min(22.0, round(0.5 * fair_pe_base + 0.5 * rate_fair_mult, 2))
-            ey_pct = round(100.0 / med_mult, 2)
+            ey_pct = round(100.0 / shrunk_mult, 2)
             erp_pct = round(ey_pct - us10y, 2)
-            struct_m = math.log(fair_mult / med_mult) * 26.0 + (erp_pct - fair_erp_pct) * 2.5
-            metric_label = "Fwd_PE(伪防御上限)"
+            struct_m = math.log(fair_mult / shrunk_mult) * 26.0 + (erp_pct - fair_erp_pct) * 2.5
+            metric_label = "Fwd_PE(小样本收缩·伪防御上限)" if small_sample_shrunk else "Fwd_PE(伪防御上限)"
         else:
-            med_mult = round(_median(by_sec_pes[sec_zh]) or fair_pe_base, 2)
+            raw_med_mult = round(_median(raw_pe_list) or fair_pe_base, 2)
+            if 0 < n_pe_obs < 5:
+                small_sample_shrunk = True
+                w_samp = n_pe_obs / (n_pe_obs + 8.0)
+                capped_raw = min(raw_med_mult, fair_pe_base * 1.50)
+                shrunk_mult = round(
+                    math.exp(w_samp * math.log(max(5.0, capped_raw)) + (1.0 - w_samp) * math.log(fair_pe_base)),
+                    2,
+                )
+            else:
+                shrunk_mult = raw_med_mult
             fair_mult = round(0.45 * fair_pe_base + 0.55 * rate_fair_mult, 2)
-            ey_pct = round(100.0 / med_mult, 2)
+            ey_pct = round(100.0 / shrunk_mult, 2)
             erp_pct = round(ey_pct - us10y, 2)
-            struct_m = math.log(fair_mult / med_mult) * 24.0 + (erp_pct - fair_erp_pct) * 3.0
-            metric_label = "Fwd_PE"
+            struct_m = math.log(fair_mult / shrunk_mult) * 24.0 + (erp_pct - fair_erp_pct) * 3.0
+            metric_label = "Fwd_PE(小样本收缩)" if small_sample_shrunk else "Fwd_PE"
 
         rel_150d = (50.0 - px_pctile) * 0.08
         base_mispricing = round(max(-26.0, min(26.0, 0.80 * struct_m + rel_150d)), 2)
@@ -563,6 +523,9 @@ def _evaluate_11_gics_sectors(
                 "sector_en": meta["en"],
                 "spdr_etf": spdr_code,
                 "constituent_count": by_sec_counts[sec_zh],
+                "pe_sample_count": n_pe_obs,
+                "small_sample_shrunk": small_sample_shrunk,
+                "raw_constituent_median_multiple": raw_med_mult,
                 "method_key": method_key,
                 "val_method_zh": val_method_zh,
                 "valuation_metric": metric_label,
@@ -570,7 +533,8 @@ def _evaluate_11_gics_sectors(
                 "chg_1d_pct": chg_1d,
                 "chg_20d_pct": chg_20d,
                 "px_pctile_150d": px_pctile,
-                "constituent_median_multiple": med_mult,
+                "constituent_median_multiple": raw_med_mult,
+                "shrunk_sector_multiple": shrunk_mult,
                 "fair_multiple_anchor": fair_mult,
                 "implied_ey_pct": ey_pct,
                 "erp_vs_us10y_pct": erp_pct,
@@ -714,7 +678,7 @@ def _evaluate_8_us_indices(
             sobj = sectors_by_name.get(sec_zh)
             if not sobj:
                 continue
-            mult = sobj.get("constituent_median_multiple")
+            mult = sobj.get("shrunk_sector_multiple") or sobj.get("constituent_median_multiple")
             if mult and mult > 0:
                 ey_w_sum += w * (100.0 / float(mult))
                 w_sum += w
@@ -848,13 +812,34 @@ def _evaluate_us_etfs(
         name = str(meta.get("name") or code)
         ter_pct = _num(meta, "fee_pct", 0.10)
         div_yield = _num(prof, "div_yield_pct", 1.20)
-        wht_cn_pct = _num(prof, "wht_cn_pct", 10.0)
         foreign_l1_wht_pct = _num(prof, "foreign_l1_wht_pct", 0.0)
-        us_estate_tax = bool(prof.get("us_estate_tax")) if "us_estate_tax" in prof else (ch == "离岸美股")
         gold_locked = bool(meta.get("gold_locked"))
         halt_active = bool(meta.get("halt_active"))
         is_qdii = (ch == "境内QDII")
         tech_locked = bool(prof.get("tech_cap_locked") and us_tech_new_cap_is_zero)
+
+        # Consume canonical tax_rules SSOT for dividend tax (incl. EQQQ 32% distributing UCITS!)
+        # and binary $60,000 USD US estate-tax mortality cliff (ZERO flat 25bp/yr expense drag!).
+        tax_prof = tax_rules.resolve_etf_tax_profile(
+            {"code": code, "channel": ch, "asset_class": ac, "region": reg, "gold_locked": gold_locked},
+            as_of_date=str(causal_state.get("as_of_date") or "2026-12-03"),
+        )
+        estate_assessment = tax_prof["us_estate_tax"]
+        us_estate_tax = bool(estate_assessment["is_us_situs"])
+        distribution_policy: str | None = None
+        if tax_prof["domicile"] == "ireland_ucits" or ch == "爱尔兰UCITS":
+            div_tax_ssot = tax_prof["dividend_tax"]
+            dist_pol = (
+                "distributing"
+                if (prof.get("accumulating") is False or div_tax_ssot.get("distribution_policy") == "distributing")
+                else "accumulating"
+            )
+            distribution_policy = dist_pol
+            fund_wht_rate = float(div_tax_ssot.get("fund_level_wht_pct") or 0.0) / 100.0
+            ucits_div = tax_rules.ucits_effective_dividend_tax(dist_pol, fund_level_wht=fund_wht_rate)
+            wht_cn_pct = float(ucits_div["effective_dividend_tax_pct"])
+        else:
+            wht_cn_pct = _num(prof, "wht_cn_pct", 10.0)
 
         betas = get_us_etf_betas(code)
 
@@ -936,7 +921,10 @@ def _evaluate_us_etfs(
             if is_qdii:
                 val_method_zh = f"穿透{uobj.get('name', u_code)}+USD/CNY汇兑+合成T-0 IOPV溢价折价锚"
             elif ch == "爱尔兰UCITS":
-                val_method_zh = f"爱尔兰UCITS穿透{uobj.get('name', u_code)}（15%爱美协定预扣·免美国遗产税）"
+                if distribution_policy == "distributing":
+                    val_method_zh = f"爱尔兰UCITS分红型穿透{uobj.get('name', u_code)}（15%爱美基金层预扣不可抵扣+20%境内个税=32%实际股息税·免美国遗产税）"
+                else:
+                    val_method_zh = f"爱尔兰UCITS穿透{uobj.get('name', u_code)}（15%爱美协定预扣·免美国遗产税）"
             else:
                 val_method_zh = f"穿透{uobj.get('name', u_code)}指数前瞻ERP锚"
 
@@ -951,11 +939,13 @@ def _evaluate_us_etfs(
         raw_adj = base_mispricing + prop["total_val_adj_pct"]
         adj_mispricing = round(max(-35.0, min(35.0, raw_adj)), 2)
 
-        # Exact After-Tax & Friction 1Y Expected Return (§4 of US.md; incl. Level-1 foreign WHT drag!)
+        # Exact After-Tax & Friction 1Y Expected Return via canonical tax_rules SSOT:
+        # - Distributing Ireland UCITS (e.g. EQQQ) reflects exact 32% effective dividend tax (1 - 0.85 * 0.80).
+        # - US NRA estate tax is modeled strictly as a binary $60,000 USD mortality-cliff flag
+        #   (`annualized_fee_equivalent_bp == 0.0`, NEVER an arbitrary flat 25 bp/yr expense drag!).
         div_wht_drag_pct = round(div_yield * (wht_cn_pct / 100.0), 3)
         foreign_l1_wht_drag_pct = round(div_yield * (foreign_l1_wht_pct / 100.0), 3)
-        # Non-US NRA estate-tax structural risk penalty (> $60k threshold on US-situs funds = 0.25%/yr risk equiv)
-        estate_tax_penalty_pct = 0.25 if us_estate_tax else 0.0
+        estate_tax_penalty_pct = round(float(estate_assessment.get("annualized_fee_equivalent_bp") or 0.0) / 100.0, 4)
         eff_prem = meta.get("effective_premium_pct")
         premium_available = isinstance(eff_prem, (float, int))
         iopv_excess_drag_pct = round(max(0.0, eff_prem - 1.5), 2) if premium_available and (is_qdii or eff_prem >= 2.0) else 0.0
@@ -1033,12 +1023,15 @@ def _evaluate_us_etfs(
                 "halt_active": meta.get("halt_active"),
                 "fee_pct": round(ter_pct, 3),
                 "div_yield_pct": round(div_yield, 2),
+                "distribution_policy": distribution_policy,
                 "wht_rate_cn_pct": wht_cn_pct,
                 "div_wht_drag_pct": div_wht_drag_pct,
                 "foreign_l1_wht_pct": foreign_l1_wht_pct,
                 "foreign_l1_wht_drag_pct": foreign_l1_wht_drag_pct,
                 "us_estate_tax_flag": us_estate_tax,
-                "estate_tax_threshold_usd": 60000 if us_estate_tax else None,
+                "us_estate_tax_model": estate_assessment["model_type"],
+                "estate_tax_threshold_usd": estate_assessment["threshold_usd"] if us_estate_tax else None,
+                "us_estate_tax_mortality_cliff_flag": us_estate_tax,
                 "gold_locked": gold_locked,
                 "new_buy_allowed": new_buy_allowed,
                 "tech_new_cap_locked": tech_locked,
@@ -1049,7 +1042,7 @@ def _evaluate_us_etfs(
                     "ter_drag_pct": round(-ter_pct, 3),
                     "wht_drag_pct": round(-div_wht_drag_pct, 3),
                     "foreign_l1_wht_drag_pct": round(-foreign_l1_wht_drag_pct, 3),
-                    "estate_tax_risk_penalty_pct": round(-estate_tax_penalty_pct, 2),
+                    "estate_tax_risk_penalty_pct": 0.0 if estate_tax_penalty_pct == 0.0 else round(-estate_tax_penalty_pct, 2),
                     "iopv_excess_drag_pct": round(-iopv_excess_drag_pct, 2) if premium_available or not is_qdii else None,
                     "halt_penalty_pct": round(-halt_penalty_pct, 2),
                     "fx_drift_cny_pct": fx_drag_1y,
@@ -1788,7 +1781,7 @@ def run_us_causal_factor_backtest(
 
             as_of = clean[t][0]
             prop = propagate_us_node_impulses(_causal_us_nodes_at(as_of), betas)
-            eff_drift = (prop["drift_5d_pct"] if horizon <= 5 else prop["drift_20d_pct"]) * drift_shrink
+            eff_drift = 0.0 if horizon <= 5 else prop["drift_20d_pct"] * LIVE_DRIFT_SHRINK_20D
             eff_vol = 1.0 + (prop["vol_multiplier"] - 1.0) * LIVE_VOL_SHRINK
             eff_skew = prop["tail_skew"] * LIVE_VOL_SHRINK
             lo_sc = max(0.75, eff_vol * (1.0 - 0.55 * eff_skew))
@@ -1829,14 +1822,13 @@ def run_us_causal_factor_backtest(
         skill_vs_price = ((mean_p - mean_f) / mean_p * 100.0) if mean_p > 0 else 0.0
 
         dm = scoring.diebold_mariano(crps_factor, crps_price, horizon=horizon)
-        raw_dm_t = _num(dm, "dm_t_stat", 0.0)
-        hln_num = max(1.0, n_obs + 1.0 - 2.0 * horizon + (horizon * (horizon - 1.0)) / n_obs)
-        hln_scale = math.sqrt(hln_num / n_obs)
-        dm_t_hln = raw_dm_t * hln_scale
-        dm_p_hln = None if eff_blocks < 4.0 else round(_student_t_two_sided_pvalue(dm_t_hln, n_obs - 1), 4)
+        suppressed = bool(dm["significance_suppressed"])
+        n_eff = int(dm["non_overlapping_eval_blocks"])
+        dm_t_hln: float | None = None if suppressed else round(float(dm["dm_t_stat"]), 2)
+        dm_p_hln: float | None = None if suppressed else round(float(dm["p_value"]), 4)
 
-        if eff_blocks < 4.0:
-            verdict = "样本独立区块不足（<4，暂抑p值仅作参考）"
+        if suppressed:
+            verdict = "样本独立区块不足（N_eff < 12，暂抑p值仅作参考）"
         elif skill_vs_price > 0:
             verdict = "本历史区间量化因子分位误差较低，前瞻优势待验证"
         else:
@@ -1849,6 +1841,7 @@ def run_us_causal_factor_backtest(
                 "horizon": horizon,
                 "n_obs": n_obs,
                 "effective_blocks": eff_blocks,
+                "n_eff": n_eff,
                 "crps_price_only": round(mean_p, 4),
                 "crps_factor_adjusted": round(mean_f, 4),
                 "crps_skill_vs_price_pct": round(skill_vs_price, 2),
@@ -1856,10 +1849,14 @@ def run_us_causal_factor_backtest(
                 "cov80_factor_adjusted_pct": round(100.0 * cov80_f / n_obs, 1),
                 "cov90_price_only_pct": round(100.0 * cov90_p / n_obs, 1),
                 "cov90_factor_adjusted_pct": round(100.0 * cov90_f / n_obs, 1),
-                "dm_t_stat_hln": round(dm_t_hln, 2) if eff_blocks >= 4.0 else None,
+                "dm_t_stat_hln": dm_t_hln,
                 "dm_p_value_hln": dm_p_hln,
-                "dm_df": n_obs - 1,
-                "dm_sign_note": "检验统计量小于0表示因子融合概率误差低于纯价格基线；有效独立区块不足4个时抑制显著性p值",
+                "dm_df": int(dm["df"]),
+                "dm_method": "HH+HLN+Student-t",
+                "dm_variance_estimator": str(dm["variance_method"]),
+                "dm_significance_suppressed": suppressed,
+                "dm_suppression_reason": dm["suppression_reason"],
+                "dm_sign_note": "检验统计量小于0表示因子融合概率误差低于纯价格基线（HH+HLN+Student-t(N_eff-1)校正；有效独立区块不足12个时抑制显著性p值）",
                 "verdict_zh": verdict,
             }
         )
@@ -1875,7 +1872,7 @@ def run_us_causal_factor_backtest(
             f"历史数据按观察日截断，逐日首发版本及可用时刻未完全核证。"
             f"多年历史序列与近期日线拼接的共形回测（t日预测仅用严格早于t日数据，"
             f"统一使用实盘收缩参数 5日漂移×{LIVE_DRIFT_SHRINK_5D} / 20日漂移×{LIVE_DRIFT_SHRINK_20D} / 波动×{LIVE_VOL_SHRINK}，"
-            f"分位CRPS + 非对称区间ACI 80%/90%覆盖率 + HLN学生t(n-1)校正DM检验；有效独立区块不足4个时抑制显著性p值）"
+            f"分位CRPS + 非对称区间ACI 80%/90%覆盖率 + HH+HLN学生t(N_eff-1)校正DM检验；有效独立区块不足12个时抑制显著性p值）"
         ),
         "targets": out_targets,
     }
@@ -1974,6 +1971,30 @@ def evaluate_us_panoramic(
     backtest_5d = run_us_causal_factor_backtest(stitched_bars, core_klines, horizon=5) if include_backtest else None
     backtest_20d = run_us_causal_factor_backtest(stitched_bars, core_klines, horizon=20) if include_backtest else None
 
+    bt20_targets = (backtest_20d or {}).get("targets") or []
+    bt20_ref = next((t for t in bt20_targets if t.get("code") == "SPX"), bt20_targets[0] if bt20_targets else None)
+    gold_for_axes: dict[str, Any] = {}
+    if as_of_override is None:
+        gold_path = repo / "gold/data_snapshot.json"
+        if gold_path.is_file():
+            try:
+                gold_doc = json.loads(gold_path.read_text(encoding="utf-8"))
+                if isinstance(gold_doc, dict):
+                    gold_for_axes = gold_doc
+            except (OSError, ValueError):
+                gold_for_axes = {}
+    governance = regime_axes.build_track_governance_block(
+        bt20_ref,
+        market_type="us_offshore",
+        m_family=max(1, len(bt20_targets)),
+        repo_root=repo,
+        market_state=market_state,
+        gold_snapshot=gold_for_axes,
+        core_klines=core_klines,
+        etfs_offshore_klines=etfs_off,
+        allow_disk_reads=(as_of_override is None),
+    )
+
     pending_filings = causal_state.get("disclosure_pending_review")
     return {
         "schema_version": 2,
@@ -1985,6 +2006,7 @@ def evaluate_us_panoramic(
             ("core", core_klines), ("stocks_us", stocks_us_kl), ("etfs_offshore", etfs_off), ("etfs_crossborder", etfs_cb),
         )},
         "gold_locked": causal_state["gold_locked"],
+        **governance,
         "include_live_fetch": bool(include_live_fetch),
         "live_fetch_receipts": live_fetch_receipts,
         "coverage": {

@@ -1625,15 +1625,25 @@ def build_global_satellite_causal_state(
             "高估值区间盈利收益率显著低于印度10Y国债，压制远期空间",
             "in_pe_val",
         )
-    # Structural domestic SIP cushion
-    _emit_q(
-        "IN_DOMESTIC_SIP_VS_FII_FLOW",
-        0.45,
-        "quant:in_sip_floor",
-        "印度本土月度定投(SIP)结构性托底缓冲外资波动",
-        "持续内资定投压低Nifty50常规实现波动率(约13%)",
-        "in_sip",
+    # Structural domestic SIP cushion: STRICTLY requires verified AMFI/L1 monthly flow data!
+    # ZERO hardcoded fallback constant (banned `IN_DOMESTIC_SIP = 0.45` disabled -> 0.0 when unverified).
+    in_sov = sovereigns.get("in") or {}
+    amfi_sip_z = (
+        safe_float(in_sov.get("amfi_sip_vs_fii_z"))
+        if in_sov.get("amfi_sip_verified")
+        else None
     )
+    if amfi_sip_z is None and macro.get("in_amfi_sip_verified"):
+        amfi_sip_z = safe_float(macro.get("in_amfi_sip_vs_fii_z"))
+    if amfi_sip_z is not None and abs(amfi_sip_z) > 1e-6:
+        _emit_q(
+            "IN_DOMESTIC_SIP_VS_FII_FLOW",
+            max(-1.0, min(1.0, amfi_sip_z)),
+            "quant:in_sip_floor",
+            f"印度AMFI/L1已核证本土定投(SIP)相对外资流向（z={amfi_sip_z:+.2f}）",
+            "已核证AMFI官方月度SIP资金流与FII流向对比缓冲Nifty50波动",
+            "in_sip",
+        )
     nsei_20d = _series_return_pct(series, "idx_NSEI", 20)
     if nsei_20d is not None and (hsi_20d is not None or csi300_20d is not None):
         cn_ref = 0.5 * ((hsi_20d or 0.0) + (csi300_20d or 0.0))
