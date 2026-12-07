@@ -6868,6 +6868,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "a-share",
+        "code": "002714",
+        "name": "牧原股份",
+        "issuer_id": "a-share:002714",
+        "sector": "农林牧渔",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801010&begin=2026-12-07&end=2026-12-07&page_size=600&page=1",
+        "sector_observed_on": "2026-12-07",
+        "sector_source": "申万一级行业指数成分",
+        "sector_source_code": "801010",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球最大自繁自养一体化生猪龙头，9M 商品猪出栏 5,873 万头、屠宰 2,583 万头（+34.8%，微盈超 2 亿）；养殖完全成本降至 9 月 <11.5 元/公斤（现金成本 ~10.3 元/公斤），断层领先全行业 1.5–2.5 元/公斤，具备强底部存活权。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-07",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T20:52:36.748104+08:00",
+        "provenance": "股票档案"
       }
     ],
     "a-share:000858": [
@@ -14951,6 +14973,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "hk-stock",
+        "code": "00939.HK",
+        "name": "建设银行",
+        "issuer_id": "hk-stock:00939.HK",
+        "sector": "金融业",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/constituent/metadata/v2?data=top10&indexCode=00011.08&language=en-hk",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "恒综行业指数前十成分",
+        "sector_source_code": "00011.08",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "国内按揭房贷、基础设施中长期贷款与对公大项目绝对主力大行，负债成本控制领先同行。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-07",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T20:52:36.748104+08:00",
+        "provenance": "股票档案"
       }
     ],
     "hk-stock:02318.HK": [
@@ -23971,6 +24015,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "hk-stock",
+        "code": "09992.HK",
+        "name": "泡泡玛特",
+        "issuer_id": "hk-stock:09992.HK",
+        "sector": "非必需性消费",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/constituent/metadata/v2?data=top10&indexCode=00011.12&language=en-hk",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "恒综行业指数前十成分",
+        "sector_source_code": "00011.12",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "中国潮玩盲盒与 IP 商业化龙头（The Monsters/Labubu、Molly、Skullpanda 等），具备全链路门店+抽盒机+全球社媒运营能力，但商业模式本质高度依赖爆款 IP 情绪生命周期，极难跨越超高基数陷阱。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-07",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T20:52:36.748104+08:00",
+        "provenance": "股票档案"
       }
     ],
     "hk-stock:03606.HK": [
@@ -25117,6 +25183,35 @@
         },
         "available_at": "2026-12-07T08:13:00.448309+08:00",
         "provenance": "股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "NVDA",
+        "name": "英伟达",
+        "issuer_id": "us-stock:NVDA",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [
+          {
+            "label": "数据中心基础设施",
+            "detail": "本财季数据中心收入为1,076亿美元，同比增加110%。监测云服务商的实际采购、交付和网络配套需求时，要与游戏收入分列。",
+            "source_url": "https://nvidianews.nvidia.com/news/nvidia-announces-financial-results-for-third-quarter-fiscal-2027",
+            "period_end": "2026-10-25"
+          }
+        ],
+        "active": true,
+        "business_profile": {
+          "detail": "全球数据中心人工智能算力芯片与 CUDA 软件生态绝对垄断，下一代机柜级平台构筑极高切换壁垒，毛利率长期居行业金字塔尖。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-07",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:AVGO": [
@@ -25295,6 +25390,28 @@
         },
         "available_at": "2026-12-07T08:13:00.448309+08:00",
         "provenance": "股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "AVGO",
+        "name": "博通",
+        "issuer_id": "us-stock:AVGO",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "定制 AI 芯片（ASIC，深度绑定谷歌/Meta 等超大云厂）+ 高速以太网交换芯片（Tomahawk/Jericho）+ VMware 高粘性软件双引擎。Q3 FY26（截至 2026 年 8 月）营收 $296 亿（+86% YoY），其中 AI 半导体暴增 +221% 至 $167 亿（占 56.4%），非 GAAP 营业利润 $201 亿。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-07",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:TSM": [
@@ -25580,6 +25697,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "AMD",
+        "name": "超威半导体",
+        "issuer_id": "us-stock:AMD",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "数据中心 CPU（EPYC）份额扩张 + AI 加速器二号挑战者（Instinct GPU）。Q3 2026 营收 $133.8 亿（+45% YoY），数据中心同比近翻倍（+97% 至 $85 亿），非 GAAP EPS $2.09，获 OpenAI/Meta 多吉瓦大单。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-03",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:MU": [
@@ -25713,6 +25852,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "MU",
+        "name": "美光科技",
+        "issuer_id": "us-stock:MU",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球 DRAM / HBM / 企业级 SSD 三寡头之一，手握超 $1,000 亿多年期战略客户协议（SCA）。FY26 Q3 营收飙升 +346% YoY 至 $414.6 亿（DRAM ASP 环比涨 ~60%，非 GAAP EPS $25.11），Q4 指引更冲 $500 亿营收 / $31 EPS。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -25908,6 +26069,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "LRCX",
+        "name": "泛林集团",
+        "issuer_id": "us-stock:LRCX",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球晶圆刻蚀（Etch）与原子层沉积（Deposition）绝对霸主，直接卡位 GAA 环绕栅极晶体管、背面供电与 3D NAND/HBM 立体堆叠工艺升级。2026 年 9 月季（Q1 FY27）营收创纪录 $82.2 亿（+54% YoY），GAAP 毛利率 52.3%，净利 $27.5 亿（非 GAAP EPS $2.20）。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:ADI": [
@@ -26042,6 +26225,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "ADI",
+        "name": "亚德诺",
+        "issuer_id": "us-stock:ADI",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球高性能模拟芯片与信号链双寡头之一（与德州仪器分庭抗礼，在工业自动化、精密医疗、通信基础设施、航空防务及汽车 BMS 电池管理领域拥有超长生命周期与高毛利粘性），正切入 AI 数据中心电源管理与光通信精密模拟控制。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:ANET": [
@@ -26153,6 +26358,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "ANET",
+        "name": "阿瑞斯塔网络",
+        "issuer_id": "us-stock:ANET",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "超大规模数据中心 AI 后端以太网交换机绝对王者（EOS 软件架构 + 400G/800G 替代 InfiniBand 趋势）。Q3 2026 营收创上市以来最高增速 +58.5% YoY 至 $36.6 亿，非 GAAP 毛利率 64.0%，非 GAAP 净利 $15.3 亿（EPS $1.20），递延收入 $68 亿，2027 营收指引冲向 $185 亿。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -26288,6 +26515,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "COHR",
+        "name": "高意集团",
+        "issuer_id": "us-stock:COHR",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球 AI 数据中心 800G/1.6T 高速光模块、磷化铟（InP）激光器芯片与光路交换（OCS）垂直整合核心王者，兼备碳化硅（SiC）与工业激光器底盘；新任 CEO 推动聚焦高毛利光通信与产能提效，直接受益北美云厂光互连升级。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:KLAC": [
@@ -26422,6 +26671,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "KLAC",
+        "name": "科磊",
+        "issuer_id": "us-stock:KLAC",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球半导体前道过程控制与晶圆缺陷检测设备绝对垄断霸主（市占率超 55% 断层第一），无论芯片采用台积电 2nm 先进逻辑、CoWoS 先进封装还是 HBM4 堆叠，良率提升均离不开科磊光学与电子束检测设备，商业模式兼具超高毛利与高粘性装机服务收入。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:SNPS": [
@@ -26555,6 +26826,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "SNPS",
+        "name": "新思科技",
+        "issuer_id": "us-stock:SNPS",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球芯片电子设计自动化（EDA）软件双寡头之首（与 Cadence 合计垄断全球绝大部分先进制程芯片设计工具），并已完成整合工程仿真巨头 Ansys，打通“芯片设计（Silicon）到系统级物理仿真（Systems）”全栈垄断壁垒。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -26734,6 +27027,28 @@
         },
         "available_at": "2026-12-07T08:13:00.448309+08:00",
         "provenance": "股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "MSFT",
+        "name": "微软",
+        "issuer_id": "us-stock:MSFT",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "企业级 OS/Office 365 垄断 + Azure 云 + Copilot/Agent 商业化。Q1 FY27（截至 2026 年 9 月）营收 $922.8 亿（+19% YoY），微软云 $639 亿（+30%），Azure 暴增 +48% YoY；营业利润 $459.2 亿（+21%，OPM 49.8%），净利 $366.3 亿（+32%，经调 EPS $4.89）。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-07",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:GOOGL": [
@@ -26868,6 +27183,28 @@
         },
         "available_at": "2026-12-07T08:13:00.448309+08:00",
         "provenance": "股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "GOOGL",
+        "name": "谷歌",
+        "issuer_id": "us-stock:GOOGL",
+        "sector": "通信服务",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlc.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLC",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球搜索/YouTube 广告印钞机 + 自研 TPU 算力成本优势 + Google Cloud 翻倍爆发。Q3 2026 营收 $1,275.8 亿（+25% YoY），其中 Google Cloud 同比翻倍至 $307 亿，形成广告 + 云双超级引擎。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-07",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:AMZN": [
@@ -27110,6 +27447,35 @@
         },
         "available_at": "2026-12-07T08:13:00.448309+08:00",
         "provenance": "股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "AMZN",
+        "name": "亚马逊",
+        "issuer_id": "us-stock:AMZN",
+        "sector": "非必需消费",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xly.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLY",
+        "exposures": [
+          {
+            "label": "云计算与零售",
+            "detail": "第三季度AWS收入460亿美元、营业利润178亿美元。北美与国际业务营业利润分别为87亿和16亿美元，三类业务的利润驱动不同。",
+            "source_url": "https://ir.aboutamazon.com/news-release/news-release-details/2026/Amazon-com-Announces-Third-Quarter-Results/",
+            "period_end": "2026-09-30"
+          }
+        ],
+        "active": true,
+        "business_profile": {
+          "detail": "北美电商履约物流壁垒 + 全球第一大公有云 AWS + 高毛利站内数字广告三引擎协同，基础设施规模难以复制。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-07",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:META": [
@@ -27221,6 +27587,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "META",
+        "name": "Meta",
+        "issuer_id": "us-stock:META",
+        "sector": "通信服务",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlc.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLC",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球 30 亿+ 社交网络垄断 + AI 推荐精准广告变现。Q3 2026 营收 $646.0 亿（+26% YoY），员工数同比再瘦身 -15% 至 66,775 人，运营杠杆极强。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -27378,6 +27766,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "ORCL",
+        "name": "甲骨文",
+        "issuer_id": "us-stock:ORCL",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "传统企业核心数据库高黏性迁移成本稳固，近年借云基础设施（OCI）承接大额人工智能算力订单，但重资产举债扩张显著削弱财务安全边际。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:NOW": [
@@ -27489,6 +27899,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "NOW",
+        "name": "服务现在",
+        "issuer_id": "us-stock:NOW",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "企业级 IT/跨部门 AI 工作流操作系统霸主（极高切换成本 + 98%+ 续约率），推出自主 CRM 反攻赛富时。Q3 2026 总营收 $41.06 亿（+20.5% YoY），订阅营收 $39.88 亿（+21%），内部部署 AI 已创造超 $10 亿年化效率收益。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -27646,6 +28078,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "CRM",
+        "name": "赛富时",
+        "issuer_id": "us-stock:CRM",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "企业客户关系管理平台。第三季订阅与支持营收约 111 亿美元、同比增长 14%，其中包括 Informatica 的 4.54 亿美元贡献；公司披露的代理等使用量指标应与续约、收款核对。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-03",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:CRWD": [
@@ -27780,6 +28234,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "CRWD",
+        "name": "克劳德",
+        "issuer_id": "us-stock:CRWD",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球云原生终端网络安全（EDR/XDR）绝对霸主（Falcon 单一轻量代理平台高粘性多模块交叉销售），现更以史诗级并购向零信任网络访问（SSE/SASE）全面扩张，剑指网络安全行业首个百亿美元 ARR 超级平台。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:PLTR": [
@@ -27913,6 +28389,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "PLTR",
+        "name": "帕兰提尔",
+        "issuer_id": "us-stock:PLTR",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "西方防务情报操作系统（Gotham）与企业级 AI 决策落地平台（Foundry + AIP）绝对旗手，凭借“本体论（Ontology）”数据抽象层将大模型深度嵌入军工指挥与美国商业核心生产流程，具备极高切换成本与“40 法则”远超百点的恐怖商业效率。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -28093,6 +28591,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "FTNT",
+        "name": "飞塔信息",
+        "issuer_id": "us-stock:FTNT",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球出货量第一的硬件防火墙与统一安全网络（SASE/SecOps）现金牛巨头，独家自研专用安全芯片（ASIC SPU）赋予其远超纯软件竞品的超高吞吐性价比与 80%+ 毛利率，同时在竞争对手 CRWD 陷入 $439 亿巨额并购泥潭之际保持最洁净的资产负债表。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -28433,6 +28953,35 @@
         },
         "available_at": "2026-12-07T08:13:00.448309+08:00",
         "provenance": "股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "AAPL",
+        "name": "苹果",
+        "issuer_id": "us-stock:AAPL",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [
+          {
+            "label": "手机换机与服务收入",
+            "detail": "9月季iPhone净销售575.83亿美元，表中另列服务收入。观察硬件换机时亦应考察存量设备带来的服务收入。",
+            "source_url": "https://images.apple.com/newsroom/pdfs/fy2026q4/FY26_Q4_Consolidated_Financial_Statements.pdf",
+            "period_end": "2026-09-26"
+          }
+        ],
+        "active": true,
+        "business_profile": {
+          "detail": "全球消费电子硬件 + 高毛利服务生态闭环，成功避开云巨头千亿算力烧钱竞赛。Q4 FY26（11/02 发布）营收 $1,144.8 亿（+11.7% YoY），净利 $307.1 亿，稀释 EPS $2.10（+14% YoY）。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-07",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:TSLA": [
@@ -28545,6 +29094,50 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "TSLA",
+        "name": "特斯拉",
+        "issuer_id": "us-stock:TSLA",
+        "sector": "非必需消费",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xly.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLY",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "电动车品牌 + 储能增速 + FSD 自动驾驶与人形机器人远期期权。Q3 2026（10/21 发布）营收 $280.5 亿（-0.2% YoY 几乎零增长），因大举投入 AI 研发，营业利润同比腰斩 -56%，GAAP 净利骤降 -43% 至 $7.87 亿（EPS $0.22，经调 $0.48）。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "TSLA",
+        "name": "特斯拉",
+        "issuer_id": "us-stock:TSLA",
+        "sector": "非必需消费",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xly.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLY",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "电动车品牌 + 储能增速 + FSD 自动驾驶与人形机器人远期期权。Q3 2026（10/21 发布）营收 $280.5 亿（-0.2% YoY 几乎零增长），因大举投入 AI 研发，营业利润同比腰斩 -56%，GAAP 净利骤降 -43% 至 $7.87 亿（EPS $0.22，经调 $0.48）。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-07",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T20:52:36.748104+08:00",
+        "provenance": "股票档案"
       }
     ],
     "us-stock:DELL": [
@@ -28656,6 +29249,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "DELL",
+        "name": "戴尔科技",
+        "issuer_id": "us-stock:DELL",
+        "sector": "信息技术",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlk.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLK",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "企业级 AI 服务器集成与液冷交付头号系统商 + 商用 PC。Q3 FY27（11/24 发布）营收同比翻倍 +103% 至创纪录 $549.4 亿（AI 服务器单季 $220 亿），AI 积压飙至 $1,323 亿，全年营收目标上调至 $2,020 亿，非 GAAP EPS $9.45（GAAP $8.82，+287%）。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -28834,6 +29449,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "BRK.B",
+        "name": "伯克希尔",
+        "issuer_id": "us-stock:BRK.B",
+        "sector": "金融",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlf.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLF",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "巴菲特与阿贝尔治下美国最大保险浮存金+铁路（BNSF）+公用能源（BHE）+消费制造实体护城河，纯内需高比例配置高度免疫 14 国 301 关税冲击。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -29056,6 +29693,41 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "JPM",
+        "name": "摩根大通",
+        "issuer_id": "us-stock:JPM",
+        "sector": "金融",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlf.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLF",
+        "exposures": [
+          {
+            "label": "存贷款数量",
+            "detail": "第三季度平均贷款同比增长10%，平均存款同比增长8%。贷款量与资金成本共同决定利息收入。",
+            "source_url": "https://www.jpmorganchase.com/content/dam/jpmc/jpmorgan-chase-and-co/investor-relations/documents/quarterly-earnings/2026/3rd-quarter/6c1f8114-1be4-4174-8292-f75bbb59bc21.pdf",
+            "period_end": "2026-09-30"
+          },
+          {
+            "label": "信用损失",
+            "detail": "第三季度信用成本27亿美元，其中包括22亿美元净核销。观察拨备变化有助于辨别增长是否被损失抵消。",
+            "source_url": "https://www.jpmorganchase.com/content/dam/jpmc/jpmorgan-chase-and-co/investor-relations/documents/quarterly-earnings/2026/3rd-quarter/6c1f8114-1be4-4174-8292-f75bbb59bc21.pdf",
+            "period_end": "2026-09-30"
+          }
+        ],
+        "active": true,
+        "business_profile": {
+          "detail": "美国第一大系统重要性全能银行（总资产 $5.1 万亿美元，存贷 + 投行 + 资管全能垄断）。Q3 2026 净营收 $501.7 亿（+8% YoY，管理口径 $509.1 亿），净利 $153 亿（EPS $5.57，核心 $5.75），有形普通股回报率（ROTCE）高达 20%–21%。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:GS": [
@@ -29168,6 +29840,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "GS",
+        "name": "高盛",
+        "issuer_id": "us-stock:GS",
+        "sector": "金融",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlf.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLF",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "华尔街顶级投行并购 + 全球股票交易王者。Q3 2026 净营收同比大涨 +23% 至 $186.8 亿（历史次高），其中全球银行与市场 $134.6 亿（+32%），股票交易暴增 +72%；净利 $52.9 亿（EPS $17.01，+39% YoY），年化 ROE 18.7%（YTD 20.5%–20.7%），每股账面价值 $372.64。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:V": [
@@ -29279,6 +29973,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "V",
+        "name": "维萨",
+        "issuer_id": "us-stock:V",
+        "sector": "金融",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlf.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLF",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球最大支付清算双寡头，永续“过路费”网络效应。FY26 全年营收 $459 亿（+15% YoY）、跨境支付 +14%（FQ3 单季营收 $116 亿 +14%、非 GAAP 净利 $63 亿 / EPS $3.32），营业利润率长期稳定在 65%–67%。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -29414,6 +30130,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "BLK",
+        "name": "贝莱德",
+        "issuer_id": "us-stock:BLK",
+        "sector": "金融",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlf.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLF",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球资产管理绝对霸主（旗下安硕 iShares 雄踞全球 ETF 第一、科技风控操作系统 Aladdin 锁定全球机构底层架构），并借并购 GIP 与 HPS 快速跻身全球基建与私募信贷顶级玩家，坐拥无可匹敌的规模飞轮。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:BX": [
@@ -29548,6 +30286,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "BX",
+        "name": "黑石",
+        "issuer_id": "us-stock:BX",
+        "sector": "金融",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlf.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLF",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球最大另类资管王者，AUM 逼近 $1.4 万亿美元（Q3 净流入 $630 亿，基建大增 +40%）。Q3 2026 GAAP 净利 $13 亿，可分配盈利（DE）$17 亿（$1.32/股）。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:CB": [
@@ -29659,6 +30419,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "CB",
+        "name": "安达保险",
+        "issuer_id": "us-stock:CB",
+        "sector": "金融",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlf.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLF",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球商业财险承保纪律最高标杆（伯克希尔重仓股）。Q3 2026 总营收 $162 亿，净保费收入 $151.4 亿（+1.9% YoY），核心营业利润创纪录 $29.8 亿（$7.66/股），GAAP 净利 $28.4 亿（$7.30/股），P&C 综合成本率仅 84.1%（每收 1 美元保费净赚 15.9 美分承保利润！）。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -29794,6 +30576,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "CME",
+        "name": "芝商所",
+        "issuer_id": "us-stock:CME",
+        "sector": "金融",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlf.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLF",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球美债期货（SOFR/10Y UST）、黄金（COMEX）、原油（WTI）与标普股指期货独家清算垄断交易所。Q3 2026 营收创同期纪录 $17.4 亿（GAAP $17 亿），日均成交量（ADV）创纪录 2,940 万手，经调营业利润 $12 亿（营业利润率高达 69.4%）。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:SCHW": [
@@ -29905,6 +30709,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "SCHW",
+        "name": "嘉信理财",
+        "issuer_id": "us-stock:SCHW",
+        "sector": "金融",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlf.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLF",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "美国最大零售券商与 RIA 托管财管平台（4,030 万活跃账户，客户总资产飙升 +15% 至 $13.33 万亿美元）。Q3 2026 净营收创纪录 $72 亿（+17% YoY），核心净新增资产 $1,904 亿（+38% YoY），净利 $29 亿（+29% YoY，GAAP EPS $1.62 / 经调 $1.69）。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -30039,6 +30865,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "SPGI",
+        "name": "标普全球",
+        "issuer_id": "us-stock:SPGI",
+        "sector": "金融",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlf.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLF",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球资本市场三大永续“过路费”垄断巨头（标普信用评级双寡头、标普 500 指数全球授权独家垄断、普氏能源资讯 Platts 大宗定价基准），几乎零资本开支消耗即可在全球发债、被动指数化与大宗商品交易中永久抽成。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -30202,6 +31050,35 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "XOM",
+        "name": "埃克森美孚",
+        "issuer_id": "us-stock:XOM",
+        "sector": "能源",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xle.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLE",
+        "exposures": [
+          {
+            "label": "上游与下游价差",
+            "detail": "公司单列上游、能源产品、化工产品和特种产品利润。原油涨价、成品油裂解价差和化工利润率对不同业务的影响可以相反。",
+            "source_url": "https://investor.exxonmobil.com/company-information/press-releases/detail/1213/exxonmobil-announces-third-quarter-2026-results",
+            "period_end": "2026-09-30"
+          }
+        ],
+        "active": true,
+        "business_profile": {
+          "detail": "美国最大一体化油气霸主，圭亚那深海低成本油田 + 二叠纪（Pioneer 整合）全面进入收获期，炼油装置满负荷开工。Q3 2026 GAAP 净利 $154 亿（EPS $3.72），经调净利 $175 亿（EPS $4.23），直享布油 $94.61/桶与美油 $83.68/桶高景气。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:CVX": [
@@ -30357,6 +31234,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "CVX",
+        "name": "雪佛龙",
+        "issuer_id": "us-stock:CVX",
+        "sector": "能源",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xle.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLE",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球一体化油气寡头，二叠纪盆地、哈萨克斯坦滕吉兹扩产及圭亚那优质低成本上游资产叠加高开工下游炼化，穿越高通胀周期现金流强韧。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-28",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -30538,6 +31437,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "WMB",
+        "name": "威廉姆斯",
+        "issuer_id": "us-stock:WMB",
+        "sector": "能源",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xle.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLE",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "北美核心天然气干线管道运输霸主，核心资产 Transco 管道全美最大且直接横贯弗吉尼亚“数据中心走廊”与美东人口密集区，全美逾三分之一天然气经其管网输送；商业模式为类公用事业“照付不议”长约收过路费，直接卡位 AI 数据中心燃气发电扩容刚需。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:SLB": [
@@ -30649,6 +31570,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "SLB",
+        "name": "斯伦贝谢",
+        "issuer_id": "us-stock:SLB",
+        "sector": "能源",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xle.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLE",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球深海、海上与中东油田技术服务绝对霸主（约八成收入位于北美以外，深度避开美国页岩短周期内卷）。Q3 2026 营收 $94.5 亿（+6% YoY，+5% QoQ），经调 EBITDA $20.7 亿，经调 EPS $0.64（GAAP $0.49），由中东与国际海上生产系统反弹领航。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -30762,6 +31705,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "CEG",
+        "name": "星座能源",
+        "issuer_id": "us-stock:CEG",
+        "sector": "公用事业",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlu.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLU",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "美国最大纯核电运营商（核电机组容量因子高达 97.2%）叠 Calpine 整合增厚。Q3 2026（11/09 发布）GAAP EPS $5.19（净利 $18.4 亿），经调 EPS $5.06（大超共识 $3.90），全年经调 EPS 指引收窄并上调至 $12.50–$12.80；签下谷歌 PJM（~890MW 增量 / 2,700MW 金融结构）及亚马逊 Calvert Cliffs 20 年 690MW 核电长约。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:VST": [
@@ -30874,6 +31839,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "VST",
+        "name": "维斯特拉",
+        "issuer_id": "us-stock:VST",
+        "sector": "公用事业",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlu.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLU",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "核电 + 高效燃气发电双核独立发电商（IPP），直供德州 ERCOT 与美东 PJM 数据中心，完成 Cogentrix 收购（新增 ~5,500MW 气电）。Q3 2026（11/06 发布）GAAP 净利 $11.40 亿（EPS $3.23），持续经营经调 EBITDA 暴增 >50% 至 $23.78 亿；上调 2026 全年 EBITDA 指引至 $71–$75 亿，首启 2027 EBITDA 指引 $77–$85 亿。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:GEV": [
@@ -30985,6 +31972,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "GEV",
+        "name": "GE 维尔诺瓦",
+        "issuer_id": "us-stock:GEV",
+        "sector": "工业",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xli.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLI",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球重型燃气轮机 + 高压电网设备绝对霸主（AI 缺电潮最大“卖水人”）。Q3 2026（10/28 发布）营收 $126 亿（+27% 报告 / +18% 有机），有机订单暴增 +96% 至 $290 亿，净利 $13 亿，经调 EBITDA $19 亿（15.4% 利润率）；总积压订单环比狂增 $200 亿至 $1,970 亿，燃机积压及槽位预订（SRA）达 122GW（年底冲 ≥130GW）。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -31120,6 +32129,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "ETN",
+        "name": "伊顿",
+        "issuer_id": "us-stock:ETN",
+        "sector": "工业",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xli.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLI",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "北美与全球电网配电设备、中低压开关柜、变压器、不间断电源（UPS）及液冷配电母线绝对卖水霸主，在 AI 数据中心从电网降压到机柜供电的全电气链路占据头号份额，叠加航空航天机电液压业务提供第二高毛利引擎。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:VRT": [
@@ -31231,6 +32262,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "VRT",
+        "name": "维谛技术",
+        "issuer_id": "us-stock:VRT",
+        "sector": "工业",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xli.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLI",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "高功耗 AI 机柜（Blackwell/Rubin 液冷架构）温控与供电管理全球头号龙头。Q3 2026（10/28 发布）净销售暴增 +61% YoY 至 $43.13 亿，经调营业利润率大扩 +290bp 至 25.2%，经调 EPS 飙升 +78% 至 $2.21；全面上调 2026 全年指引（营收 ~$146.5 亿、经调 EPS $7.15）。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -31344,6 +32397,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "SO",
+        "name": "南方公司",
+        "issuer_id": "us-stock:SO",
+        "sector": "公用事业",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlu.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLU",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "美国东南部（佐治亚电力等）900 万户受监管电网绝对垄断霸主，坐拥新投产的 Vogtle 核电 3/4 号机组，直接承接美东南数据中心落户潮。Q3 2026（11/05 发布）营收 $88.4 亿（+13% YoY），净利 $20 亿（GAAP EPS $1.77 / 经调 $1.94 大超共识 $1.71），辖区数据中心用电量同比暴涨 +59%！",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:LMT": [
@@ -31455,6 +32530,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "LMT",
+        "name": "洛克希德·马丁",
+        "issuer_id": "us-stock:LMT",
+        "sector": "工业",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xli.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLI",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "美国头号隐身战机（F-35）与防空导弹（PAC-3 MSE）国防寡头。Q3 2026 营收 $207 亿（+11% YoY），稀释 EPS $7.97；受中东与全球防空补库刚需及 10 年 850 架战机框架协议推动，单季订单出货比飙至 4x，总积压订单创历史新高 $2,920 亿（环比激增 +27%）！",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -31568,6 +32665,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "CAT",
+        "name": "卡特彼勒",
+        "issuer_id": "us-stock:CAT",
+        "sector": "工业",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xli.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLI",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球工程/矿山机械霸主，已进化为 数据中心自备燃气轮机/柴油备用发电机超级黑马（排单直通 2029–2030 年）。Q3 2026 营收 $207 亿（+17% YoY），经调 EPS $7.20，由动力与能源（Power & Energy）分部强力拉动；总积压订单翻倍（+96% YoY）创史高 $780–$781 亿！",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:RTX": [
@@ -31679,6 +32798,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "RTX",
+        "name": "雷神技术",
+        "issuer_id": "us-stock:RTX",
+        "sector": "工业",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xli.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLI",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "爱国者防空导弹刚需 + 普惠商用航发与柯林斯航电售后完美双轮驱动。Q3 2026 经调营收 $250 亿（+12% 有机），经调 EPS $2.26（+33% YoY），全线上调全年营收/EPS/FCF 指引；总积压飙升至惊人的 $3,400 亿（商用航空 $1,760 亿 + 国防 $1,640 亿）。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -31813,6 +32954,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "GE",
+        "name": "GE 航空",
+        "issuer_id": "us-stock:GE",
+        "sector": "工业",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xli.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLI",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球商用与军用喷气发动机垄断巨头（庞大装机基数锁定数十年高毛利维修售后“剃须刀+刀片”印钞机）。官方财报核验：据 GE Aerospace 官方 Q3 2026 财报，Q3 GAAP 营收 $141 亿（+16% YoY）、经调营收 $133 亿（+18% YoY），经调 EPS 暴增 +36% 至 $2.25（连续第四季上调全年指引）；商用服务积压超 $1,700 亿（总 RPO $2,121 亿）。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -32038,6 +33201,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "UNP",
+        "name": "联合太平洋",
+        "issuer_id": "us-stock:UNP",
+        "sector": "工业",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xli.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLI",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "美国西部不可复制的百年一级铁路货运网络绝对垄断者（横贯美西港口至中西部工业腹地），具备极高重置成本与精准调度铁路（PSR）高营业利润率，现正发起美国铁路史上最宏大的跨大陆并购。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:WM": [
@@ -32150,6 +33335,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "WM",
+        "name": "废物管理",
+        "issuer_id": "us-stock:WM",
+        "sector": "工业",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xli.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLI",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "北美垃圾填埋场牌照不可复制的天然垄断（环保审批壁垒极高），收费直挂 CPI 通胀，叠收购 Stericycle 拓展医疗废物处理（Healthcare Solutions）新引擎。Q3 2026 营收 $68.5 亿（+6.3% YoY），经调营业 EBITDA 破 $20 亿，全年营收指向指引上限（$262.75–$264.75 亿）。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:LLY": [
@@ -32261,6 +33468,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "LLY",
+        "name": "礼来",
+        "issuer_id": "us-stock:LLY",
+        "sector": "医疗保健",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlv.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLV",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球 GLP-1 减重与代谢药绝对王者（Mounjaro / Zepbound + 口服减重药已获批）。Q3 2026 营收飙升 +38.6% YoY 至 $244.0 亿，GAAP EPS $7.22（含 $41.8 亿并购在研研发费用），非 GAAP EPS $7.48；全年营收指引大幅上调至 $910–$920 亿。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -32471,6 +33700,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "ABBV",
+        "name": "艾伯维",
+        "issuer_id": "us-stock:ABBV",
+        "sector": "医疗保健",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlv.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLV",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "自免双核心成功跨越修美乐（Humira -31%）专利悬崖！Q3 2026 营收 $174.0 亿（+10.3% 报告 / +10.5% 运营），其中 Skyrizi $57.8 亿 + Rinvoq $27.1 亿 = $84.9 亿强势领跑，经调 EPS $3.82（GAAP $2.37），全年经调 EPS 指引收窄上移至 $13.95–$13.99。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:JNJ": [
@@ -32583,6 +33834,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "JNJ",
+        "name": "强生",
+        "issuer_id": "us-stock:JNJ",
+        "sector": "医疗保健",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlv.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLV",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球医疗器械（MedTech）+ 肿瘤/自免创新药双核老店，2026 营收稳步迈破 $1,000 亿美元（140 年历史里程碑）。Q3 2026 营收 $254 亿（+5.9% 报告 / +6.0% 运营），经调 EPS $2.59（GAAP $0.09 系计提滑石粉和解准备金与 Firefly Bio 收购费用）。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:ISRG": [
@@ -32694,6 +33967,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "ISRG",
+        "name": "直觉外科",
+        "issuer_id": "us-stock:ISRG",
+        "sector": "医疗保健",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlv.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLV",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球微创手术机器人（达芬奇 da Vinci 5 + Ion）近乎 100% 垄断，耗材+服务构成超高粘性复购闭环。Q3 2026 营收 $30.5 亿（+22% YoY），全球手术量增 +15%，装机基数扩 +12% 至 12,094 台；非 GAAP 净利 $10.5 亿（EPS $3.00）（GAAP EPS $1.49 系计提 $4.5 亿反垄断集体诉讼和解金）。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -32873,6 +34168,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "UNH",
+        "name": "联合健康",
+        "issuer_id": "us-stock:UNH",
+        "sector": "医疗保健",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlv.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLV",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "美国最大商业医保（UnitedHealthcare）+ 医疗数据与药房福利管理（Optum）闭环双龙头，规模与数据定价权独步行业。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:TMO": [
@@ -33006,6 +34323,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "TMO",
+        "name": "赛默飞世尔",
+        "issuer_id": "us-stock:TMO",
+        "sector": "医疗保健",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlv.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLV",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球生命科学分析仪器、实验室耗材与生物制药 CDMO 综合体绝对霸主（“生物医药界亚马逊+卖水总管”），全产业链服务全球药企与高校科研机构，完全免疫美国 Medicare 处方药价谈判直接打击。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -33141,6 +34480,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "VRTX",
+        "name": "福泰制药",
+        "issuer_id": "us-stock:VRTX",
+        "sector": "医疗保健",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlv.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLV",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球囊性纤维化（CF）罕见病治疗近乎 100% 事实垄断霸主（专利与迭代药组合构筑超厚永久现金奶牛），正成功加速迈向多元化四大商业支柱：非阿片类急性/神经痛重磅新药 JOURNAVX、基因编辑疗法、肾脏病管线及新收购的罕见内分泌平台。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:ABT": [
@@ -33274,6 +34635,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "ABT",
+        "name": "雅培",
+        "issuer_id": "us-stock:ABT",
+        "sector": "医疗保健",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlv.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLV",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球医疗器械（FreeStyle Libre 连续血糖监测 CGM 绝对王者 + 结构性心脏病瓣膜与心律管理）、癌症早筛诊断与成熟市场品牌药四大多元巨头，完全免受美国 Medicare 处方药价谈判冲击，具备顶级抗周期防御属性。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -33453,6 +34836,28 @@
         },
         "available_at": "2026-12-07T08:13:00.448309+08:00",
         "provenance": "股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "NEM",
+        "name": "纽蒙特",
+        "issuer_id": "us-stock:NEM",
+        "sector": "原材料",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlb.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLB",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球最大黄金开采商（兼产铜、银）。Q3 2026 权益产金 130 万盎司，借高实现金价与成本管控（全年 AISC 全维持成本指引改善至 ~$1,520/盎司），创纪录实现经调净利 $23 亿（EPS $2.20）。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-07",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:LIN": [
@@ -33564,6 +34969,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "LIN",
+        "name": "林德",
+        "issuer_id": "us-stock:LIN",
+        "sector": "原材料",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlb.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLB",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球第一大工业气体寡头垄断，现场制气长约自带“照付不议 + 电费/能源通胀自动转嫁”条款，系原材料板块中唯一摆脱商品周期的超级复利机。Q3 2026（10/29 发布）营收创纪录 $94 亿（+9% YoY，底层 +5%），经调 EPS $4.59，电子（半导体特气）、清洁能源与制造同步发力。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -33765,6 +35192,28 @@
         },
         "available_at": "2026-12-07T08:13:00.448309+08:00",
         "provenance": "股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "FCX",
+        "name": "自由港麦克莫兰",
+        "issuer_id": "us-stock:FCX",
+        "sector": "原材料",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlb.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLB",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球上市最大纯铜矿巨擘之一，核心掌控印尼世界级 Grasberg 铜金特大矿区（含巨量副产金）以及美洲大型铜矿集群，兼具世界级低品位浸出提铜技术壁垒；但因含大规模副产金业务，当前严格同步受跨轨黄金红灯互斥锁制约。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-07",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:CCJ": [
@@ -33945,6 +35394,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "EQIX",
+        "name": "易昆尼克斯",
+        "issuer_id": "us-stock:EQIX",
+        "sector": "房地产",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlre.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLRE",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球不可替代的网络互联与 AI 推理边缘机房 REIT 霸主（物理互联生态壁垒极高、定价权强劲）。Q3 2026 连续第三次上调全年指引：营收 $25.71 亿（+11% YoY），年化毛预订创纪录 $5.33 亿（+35% YoY）；经调营运资金（AFFO）$11.56 亿，每股 AFFO $11.64（报告 +18% / 扣合资一次性项归一化 +12%）。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:PLD": [
@@ -34078,6 +35549,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "PLD",
+        "name": "普洛斯",
+        "issuer_id": "us-stock:PLD",
+        "sector": "房地产",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlre.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLRE",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球市值最大工业与现代物流仓储 REIT（坐拥全球消费核心枢纽与港口周边逾 12 亿平方英尺稀缺仓储物业，直连亚马逊/沃尔玛/DHL 等巨头供应链），更将旗下海量配电冗余仓储地块加速转化为多吉瓦级（Multi-GW）AI 数据中心电力开发管线。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -34279,6 +35772,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "WMT",
+        "name": "沃尔玛",
+        "issuer_id": "us-stock:WMT",
+        "sector": "必需消费",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlp.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLP",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "北美商超依托门店网络和供应链规模开展全渠道履约，电商、会员和零售广告的发展为门店销售之外提供了增量来源。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-02",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:COST": [
@@ -34390,6 +35905,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "COST",
+        "name": "好市多",
+        "issuer_id": "us-stock:COST",
+        "sector": "必需消费",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlp.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLP",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球会员制仓储零售绝对霸主（续费率 >90%、极简 SKU 极致供应链），商业模式无懈可击，但业绩增速仅高个位数至低双位数。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -34525,6 +36062,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "MCD",
+        "name": "麦当劳",
+        "issuer_id": "us-stock:MCD",
+        "sector": "非必需消费",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xly.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLY",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球规模第一快餐特许经营与商业地产收租帝国（超 95% 门店为加盟制，向全球加盟商按销售额抽成特许费加收取黄金地段物业租金），具备天然抗通胀定价权与极强免疫跨境商品关税的本土供应链闭环。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:NFLX": [
@@ -34658,6 +36217,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "NFLX",
+        "name": "奈飞",
+        "issuer_id": "us-stock:NFLX",
+        "sector": "通信服务",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlc.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLC",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球付费长视频流媒体绝对唯一盈利霸主（近 3 亿级付费家庭规模构筑内容摊销碾压壁垒），已全面跑通“付费订阅提价+打击共享密码+低价含广告套餐+全球直播体育（NFL/拳击/WWE）”四重变现飞轮，完全免受实体商品关税冲击。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -34793,6 +36374,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "TMUS",
+        "name": "T-Mobile 美国",
+        "issuer_id": "us-stock:TMUS",
+        "sector": "通信服务",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlc.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLC",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "美国 5G 中频段频谱资产最厚、网络覆盖与网速领先 AT&T 与 Verizon 的全美成长型电信王者，持续以高性价比套餐从两大老牌运营商手中夺取后付费手机与固定无线宽带（FWA）市场份额，兼具刚需订阅现金流与零关税属性。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:HD": [
@@ -34904,6 +36507,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "HD",
+        "name": "家得宝",
+        "issuer_id": "us-stock:HD",
+        "sector": "非必需消费",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xly.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLY",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "北美家居建材零售双寡头龙头，借 SRS Distribution 与 GMS 并购深度切入专业承包商（Pro）供应链。Q3 2026（11/17 发布）营收 $434 亿（+4.9% YoY），同店销售超预期回正 +2.2%，经调 EPS $3.86。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -35039,6 +36664,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "BKNG",
+        "name": "缤客控股",
+        "issuer_id": "us-stock:BKNG",
+        "sector": "非必需消费",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xly.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLY",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球最大轻资产在线旅游平台（OTA，旗下 Booking.com 在欧洲及全球非标/单体酒店预订具备近乎垄断的双边网络效应，叠 Priceline、Agoda、Kayak 与 OpenTable），负营运资金与超高资本回报率构筑经典互联网印钞机。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
+        "provenance": "行业成分与股票档案"
       }
     ],
     "us-stock:PM": [
@@ -35172,6 +36819,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "PM",
+        "name": "菲利普莫里斯",
+        "issuer_id": "us-stock:PM",
+        "sector": "必需消费",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlp.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLP",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球无烟替烟转型最成功的烟草消费霸主，独家手握 IQOS 加热不燃烧全球垄断份额（海外高毛利成瘾订阅现金牛）叠加美国最火爆尼古丁袋品牌 ZYN（收购 Swedish Match 后爆发），传统卷烟现金奶牛平滑支撑无烟高成长。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ],
@@ -35578,6 +37247,28 @@
           "source_path": "equity/state/deep_dossiers.json"
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "us-stock",
+        "code": "COIN",
+        "name": "Coinbase",
+        "issuer_id": "us-stock:COIN",
+        "sector": "金融",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-xlf.xlsx",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "道富行业 ETF 实际持股",
+        "sector_source_code": "XLF",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "美国合规加密货币交易所绝对龙头及绝大多数美国现货比特币/以太坊 ETF（包括贝莱德 IBIT）的底层托管商，正力推 Coinbase One 会员订阅、Base 二层链、稳定币 USDC 分成及预测市场多元化，但盈利仍高度受制于散户现货交易周期。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-11-26",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T19:46:47.859663+08:00",
         "provenance": "行业成分与股票档案"
       }
     ]

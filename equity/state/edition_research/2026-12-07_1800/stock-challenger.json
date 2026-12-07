@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-07_1800",
+  "step": "stock-challenger",
+  "attempts": [
+    {
+      "started_at": "2026-12-07T20:55:48+08:00",
+      "finished_at": "2026-12-07T20:55:53+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_stock_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "97ffb211abc5b8cb6fb491267245d434af51c077245c2ee23d0e2a1d8cfba199",
+      "summary": "2026-12-07_1800：231 只股票，18 组同日比较"
+    }
+  ]
+}
