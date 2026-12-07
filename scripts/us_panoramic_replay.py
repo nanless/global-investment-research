@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import date, datetime
+from datetime import date, datetime, time
 from pathlib import Path
 import sys
 from zoneinfo import ZoneInfo
@@ -13,6 +13,7 @@ if __package__:
     from . import freeze_research_inputs as freeze, panoramic_archive as archive
     from .gir_core.calendars import MAINLAND_CLOSURES_2026
     from .gir_core.news_materials import event_material_paths
+    from .gir_core.observations import filter_shard_document_at_cutoff
     from .models_v2.news_liquidity_engine import capture_equity_shard_dependencies
     from .models_v2.us_news_liquidity_engine import BEA_EVIDENCE_PATH, us_etf_in_scope
     from .models_v2.us_valuation import STITCHED_HISTORY_YEARS, STITCHED_INDEX_IDS, evaluate_us_panoramic
@@ -26,6 +27,7 @@ else:
     import panoramic_archive as archive
     from gir_core.calendars import MAINLAND_CLOSURES_2026
     from gir_core.news_materials import event_material_paths
+    from gir_core.observations import filter_shard_document_at_cutoff
     from models_v2.news_liquidity_engine import capture_equity_shard_dependencies
     from models_v2.us_news_liquidity_engine import BEA_EVIDENCE_PATH, us_etf_in_scope
     from models_v2.us_valuation import STITCHED_HISTORY_YEARS, STITCHED_INDEX_IDS, evaluate_us_panoramic
@@ -75,6 +77,31 @@ def _check_bar_cutoff(symbol, rows, at, market="us-stock", calendar_overrides=No
         raise ValueError(f"模型行情尚未达到当地收盘或遇休市 {symbol}")
 
 
+def _is_open_intraday_session(last_day, at, market, calendar_overrides=None):
+    if market not in freeze.quote_sessions.CASH_QUOTE_SESSIONS or market not in freeze.quote_sessions.CASH_REGULAR_OPENS:
+        return False
+    tz = ZoneInfo(freeze.quote_sessions.CASH_QUOTE_SESSIONS[market][0])
+    local_at = at.astimezone(tz)
+    if last_day != local_at.date().isoformat() or local_at.time() < freeze.quote_sessions.CASH_REGULAR_OPENS[market]:
+        return False
+    end_of_day = datetime.combine(local_at.date(), time(23, 59), tzinfo=tz).isoformat()
+    if market == "us-stock":
+        return bool(us_cash_calendar.completed_sessions(last_day, last_day, end_of_day)[0])
+    if market == "hk-stock":
+        return bool(hk_cash_calendar.completed_sessions(last_day, last_day, end_of_day)[0])
+    if market == "a-share" and last_day in MAINLAND_CLOSURES_2026:
+        return False
+    return freeze.quote_sessions.closing_quote_available(last_day, market, end_of_day, calendar_overrides)
+
+
+def _check_shard_bar_cutoff(symbol, raw_rows, bounded_rows, at, market="us-stock", calendar_overrides=None):
+    if raw_rows:
+        last_day = max(date.fromisoformat(row[0][:10]) for row in raw_rows).isoformat()
+        if not _is_open_intraday_session(last_day, at, market, calendar_overrides):
+            _check_bar_cutoff(symbol, raw_rows, at, market, calendar_overrides)
+    _check_bar_cutoff(symbol, bounded_rows, at, market, calendar_overrides)
+
+
 def _check_etfs(core, inventory, at, calendar_overrides):
     funds = core["etf_universe"]["etfs"]
     markets = {}
@@ -86,10 +113,15 @@ def _check_etfs(core, inventory, at, calendar_overrides):
                 raise ValueError(f"美股模型基金缺少挂牌市场 {code}")
             markets[str(code)] = ETF_MARKETS[channel]
     for key in ("etf_crossborder_klines", "etf_offshore_klines"):
+        bounded_series = filter_shard_document_at_cutoff(core[key], at).get("series", {})
         for symbol, series in core[key]["series"].items():
             venue = markets.get(symbol.removeprefix("etf_"))
             if venue:
-                _check_bar_cutoff(symbol, series.get("bars") or [], at, venue, calendar_overrides)
+                _check_shard_bar_cutoff(
+                    symbol, series.get("bars") or [],
+                    (bounded_series.get(symbol) or {}).get("bars") or [],
+                    at, venue, calendar_overrides,
+                )
     for row in inventory.get("rows", ()):
         venue = markets.get(str(row.get("code")))
         if venue and row.get("close") is not None:
@@ -118,9 +150,14 @@ def _objects(root, at, *, legacy_history=False):
     if gold_at > at:
         raise ValueError("黄金输入超出美股模型封存时刻")
     for key in ("core_klines", "us_stock_klines"):
+        bounded_series = filter_shard_document_at_cutoff(core[key], at).get("series", {})
         for symbol, series in core[key]["series"].items():
             if key == "us_stock_klines" or symbol in STITCHED_INDEX_IDS:
-                _check_bar_cutoff(symbol, series.get("bars") or [], at, INDEX_MARKETS.get(symbol, "us-stock"))
+                _check_shard_bar_cutoff(
+                    symbol, series.get("bars") or [],
+                    (bounded_series.get(symbol) or {}).get("bars") or [],
+                    at, INDEX_MARKETS.get(symbol, "us-stock"), market.get("calendar_overrides"),
+                )
 
     state = root / freeze.STATE
     for folder in (state / "annual_valuation_evidence", root / EDITION_DISCLOSURES / edition):

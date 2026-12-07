@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, time, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -13,6 +13,7 @@ if __package__:
     from . import panoramic_archive as archive
     from .gir_core.cas import validate_sha256
     from .gir_core.news_materials import event_material_paths
+    from .gir_core.observations import filter_shard_document_at_cutoff
     from .models_v2.news_liquidity_engine import capture_equity_shard_dependencies
     from .providers.hk_fundamentals import hk_model_source_packets
 else:
@@ -23,6 +24,7 @@ else:
     import panoramic_archive as archive
     from gir_core.cas import validate_sha256
     from gir_core.news_materials import event_material_paths
+    from gir_core.observations import filter_shard_document_at_cutoff
     from models_v2.news_liquidity_engine import capture_equity_shard_dependencies
     from providers.hk_fundamentals import hk_model_source_packets
 
@@ -67,12 +69,29 @@ def _objects(root, at, *, legacy_history=False, legacy_fundamentals=False):
         raise ValueError("黄金输入超出港股模型封存时刻")
     if legacy_fundamentals:
         market_observations.verify_snapshot(core["market_observations"])
-    local_day = at.astimezone(ZoneInfo("Asia/Hong_Kong")).date().isoformat()
+    hk_tz = ZoneInfo("Asia/Hong_Kong")
+    local_hk = at.astimezone(hk_tz)
+    local_day = local_hk.date().isoformat()
+    hk_open_intraday = (
+        local_hk.time() >= freeze.quote_sessions.CASH_REGULAR_OPENS["hk-stock"]
+        and freeze.quote_sessions.closing_quote_available(
+            local_day, "hk-stock",
+            datetime.combine(local_hk.date(), time(23, 59), tzinfo=hk_tz).isoformat(),
+            market.get("calendar_overrides"),
+        )
+    )
     for key in ("hk_stock_klines", "core_klines", "etf_offshore_klines"):
+        bounded_series = filter_shard_document_at_cutoff(core[key], at).get("series", {})
         for symbol, series in core[key].get("series", {}).items():
             if key != "hk_stock_klines" and series.get("group") not in {"hk_index", "hk_etf"}:
                 continue
-            bars = series.get("bars") or []
+            raw_bars = series.get("bars") or []
+            if raw_bars and raw_bars[-1][0] >= local_day and not (hk_open_intraday and raw_bars[-1][0] == local_day):
+                if not freeze.quote_sessions.closing_quote_available(
+                    raw_bars[-1][0], "hk-stock", at.isoformat(), market.get("calendar_overrides"),
+                ):
+                    raise ValueError(f"港股行情尚未达到当日收市时刻 {symbol}")
+            bars = (bounded_series.get(symbol) or {}).get("bars") or []
             if bars and bars[-1][0] >= local_day and not freeze.quote_sessions.closing_quote_available(
                 bars[-1][0], "hk-stock", at.isoformat(), market.get("calendar_overrides"),
             ):

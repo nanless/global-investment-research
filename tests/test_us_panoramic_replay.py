@@ -264,6 +264,20 @@ class USPanoramicReplayTest(TestCase):
             replay._check_bar_cutoff("idx_VIX", rows, freeze.instant("2026-11-26T16:15:00-05:00"))
         replay._check_bar_cutoff("idx_VIX", rows, freeze.instant("2026-11-27T00:00:00-05:00"))
 
+    def test_shard_bar_cutoff_allows_open_intraday_only_and_rejects_holiday_or_future(self):
+        bounded = [["2026-12-04", 59944.73]]
+        raw_midday = [*bounded, ["2026-12-07", 59766.93]]
+        # Monday 12:20 CST (13:20 JST) is inside Tokyo open session: midday bar allowed when bounded bars are closed.
+        replay._check_shard_bar_cutoff("idx_N225", raw_midday, bounded, freeze.instant("2026-12-07T12:20:00+08:00"), "jp-stock")
+        # Before Tokyo open (07:30 CST = 08:30 JST), a same-day bar MUST still be rejected.
+        with self.assertRaisesRegex(ValueError, "当地收盘或遇休市 idx_N225"):
+            replay._check_shard_bar_cutoff("idx_N225", raw_midday, bounded, freeze.instant("2026-12-07T07:30:00+08:00"), "jp-stock")
+        # Future-dated bar and holiday bar MUST still be rejected.
+        with self.assertRaisesRegex(ValueError, "当地收盘或遇休市 idx_N225"):
+            replay._check_shard_bar_cutoff("idx_N225", [*bounded, ["2026-12-08", 60000.0]], bounded, freeze.instant("2026-12-07T12:20:00+08:00"), "jp-stock")
+        with self.assertRaisesRegex(ValueError, "休市"):
+            replay._check_shard_bar_cutoff("etf_513500", [["2026-10-05", 1.0]], [], freeze.instant("2026-10-05T12:20:00+08:00"), "a-share")
+
     def test_capture_refuses_shared_existing_directory_and_other_git_workspace(self):
         with TemporaryDirectory() as folder:
             other = Path(folder)
