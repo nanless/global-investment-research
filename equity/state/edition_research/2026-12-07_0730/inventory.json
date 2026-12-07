@@ -1,0 +1,35 @@
+{
+  "edition_id": "2026-12-07_0730",
+  "step": "inventory",
+  "attempts": [
+    {
+      "started_at": "2026-12-07T07:28:05+08:00",
+      "finished_at": "2026-12-07T07:28:36+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "edition_inventory.py",
+        "capture",
+        "--edition",
+        "2026-12-07_0730"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-07T07:28:53+08:00",
+      "finished_at": "2026-12-07T07:29:46+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_inventory.py",
+        "capture",
+        "--edition",
+        "2026-12-07_0730"
+      ],
+      "output_sha256": "fb793e2f21ea22a3d4c70c4b2fe659f51265b25135dba3fbfea1ec5612737363",
+      "summary": "2026-12-07_0730 2026-12-07T07:29:46+08:00 逐只核查 181 ，双源收盘凭证齐 181 ，同日收盘及净值凭证齐 24 ，境内交易所份额 115"
+    }
+  ]
+}

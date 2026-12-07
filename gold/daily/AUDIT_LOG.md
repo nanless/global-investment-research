@@ -4,6 +4,16 @@
 
 ---
 
+<!-- GOLD_EDITION_REVIEW {"edition_id": "2026-12-07_0730", "as_of_short": "2026-12-07 07:30", "note": "12月7日早报核销美国11月非农(-6千/失业率4.0%)、12/04财政部十年实际利率2.90%(名义5.01%减通胀补偿2.11%)与FRED 12/03 2.95%、12/03两年美债减有效基金利率+97基点、Cboe 12/04恐慌日收21.67及同表纽约现货金日收3,794.92美元(高于12/03前高3,777.94美元)；四步红绿灯由1/4升至2/4维持红灯停新仓0%，双轨动态模型严格服从红灯互斥锁(新仓0.0%)；因现货较12/02基线偏离+3.98%触发主报告基线同步。", "sources": {"real_yield": ["https://home.treasury.gov/api/rates/daily_treasury_real_yield_curve/current.json", "https://fred.stlouisfed.org/series/DFII10", "https://fred.stlouisfed.org/series/T10YIE"], "rate_spread": ["https://home.treasury.gov/api/rates/daily_treasury_yield_curve/current.json", "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-11-26&endDate=2026-12-07&type=rate"], "vix": ["https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"], "ny_close": ["https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var%20x=/GlobalFuturesService.getGlobalFuturesDailyKLine?symbol=XAU", "https://hq.sinajs.cn/list=hf_XAU"]}, "forecast_review": {"status": "settled", "note": "客观结案2项到期红灯延续判断(2026-12-03 18:00与2026-12-02 07:30均兑现)，累计21项可评分样本14兑现/7部分兑现/0证伪；新增1项截至2026-12-09 07:30的议息前红灯延续追踪。", "sources": ["https://home.treasury.gov/api/rates/daily_treasury_real_yield_curve/current.json", "https://fred.stlouisfed.org/series/DFII10", "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-11-26&endDate=2026-12-07&type=rate", "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"]}} -->
+
+### 2026-12-07 07:30 · 黄金早报核查与辟谣记录
+
+- **四关核销（1/4 升至 2/4 · 红灯停新仓 0%）**：第四关同表 12/04 纽约现货日收 3,794.92 美元严格高于 12/03 日高 3,777.94 美元（+16.98 美元）翻绿，第三关 Cboe 12/04 官方日收 21.67 守住；前两关 12/04 财政部实际利率 2.90%（FRED 12/03 2.95%）与 12/03 两年利差 +97 基点继续卡死，双轨模型战略底仓诊断 3.42% / 战术轨 0.0% 仅作后台参考、新仓严锁 0.0%。
+- **辟谣与口径消歧（+2 项，累计 63 项）**：① 驳斥“站上 3,800 美元且第四关通过即可抢跑开仓”误读，明示四关须全部同过才转黄灯；② 澄清“海事警报频发必引发油价暴涨跳空”与“跨周末 815.15 元外盘折算减 782.49 元上周五日收等于国内深度折价”两类错判，实测 07:25 布油 91.53 / 美油 83.06 美元平开，跨时段价差绝非同分钟溢价。
+- **主报告五项触发复核（命中第 2 项）**：12/04 纽约完整日收 3,794.92 美元较 12/02 主报告基线 3,649.82 美元偏离 +3.98%（达到 3% 阈值），同步刷新全景主报告基线与四关读数；其余四项（未换档、四大央行未议息、油价高于 80 美元未触深熊条件、税制渠道无新变）保持原定纪律。
+
+---
+
 <!-- GOLD_EDITION_REVIEW {"edition_id": "2026-12-03_1800", "as_of_short": "2026-12-03 21:33", "note": "12月3日黄金晚报复核上金所完整日表、上海金主日定盘、上期所实际收盘和席位表，同时核对美国财政部12月2日曲线、12月1日同日有效基金利率比较、12月2日恐慌日线及纽约现货金完整日收。利率两项及价格突破未过，维持1/4红灯停新仓0%。未触发主报告五项更新条件，留待观察纽约当日完整日收与美国就业数据。", "sources": {"real_yield": ["https://home.treasury.gov/api/rates/daily_treasury_real_yield_curve/current.json", "https://home.treasury.gov/api/rates/daily_treasury_yield_curve/current.json", "https://www.federalreserve.gov/releases/h15/", "https://fred.stlouisfed.org/series/DFII10", "https://fred.stlouisfed.org/series/T10YIE"], "rate_spread": ["https://www.federalreserve.gov/releases/h15/", "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-11-26&endDate=2026-12-03&type=rate"], "vix": ["https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"], "ny_close": ["https://www.investing.com/currencies/xau-usd-historical-data", "https://hq.sinajs.cn/list=hf_XAU"]}, "forecast_review": {"status": "settled", "note": "12月2日已登记的12月3日18:00红灯延续判断兑现。原先写下的3,651.97美元固定价位已被后续同表日收越过，两项同日美国利率硬条件仍未满足，整体判断与单价格条件分列。", "sources": ["https://www.federalreserve.gov/releases/h15/", "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv", "https://www.investing.com/currencies/xau-usd-historical-data"]}} -->
 
 ### 2026-12-03 21:33 · 黄金晚报
@@ -58,3 +68,7 @@
 ---
 
 - 2026-12-02_1800：上金所 15:30 `Au99.99`（773.80）/ `Au(T+D)`（773.29）/ `Ag(T+D)`（10,248 空付多）与 14:15 上海金午盘定盘（772.98）；上期所 `pm20261202.dat`（`au2702` 净多 51,302 手）；12/01 伦敦金定盘（AM 3,654.45 / PM 3,631.70）；沪深 6 只黄金 ETF 12/02 日收及 12/01 份额流（-2.66 亿）；Cboe 12/01 VIX（19.26）与 SKEW（152.58）；美联储 H.15 与纽约联储 11/30 原表；新浪 17:38 欧盘贵金属/原油/汇市。
+
+---
+
+- 2026-12-07_0730：美国财政部 12/04 曲线（名义十年 5.01% / 实际十年 2.90% / 两年 4.79%）、FRED `DFII10`（12/03 2.95%）与 `T10YIE`（12/04 2.11%）、纽约联储 `EFFR`/`SOFR`（12/03 3.89%/3.93%）与 `ON RRP`/`SRF`（12/04）、财政部 `TGA`（12/03 8,881.26 亿美元）、Cboe `VIX`（12/04 21.67）/ `GVZ`（30.26%）/ `SKEW`（152.23）、美国劳工统计局 11 月非农（-6 千 / 失业率 4.0%）、美国期货持仓 12/01 周报、上金所 12/04 日收与定盘、上期所 12/04 `kx20261204.dat` / `pm20261204.dat` 与 12/05 金银夜盘（02:30）及沪铜夜盘（01:00）、沪深六只黄金基金 12/04 净值与份额流（-3.77 亿）、道富 `GLD` / 贝莱德 `IAUM` / VanEck `GDX` 12/04 官数、UKMTO 230-26 至 235-26 警报与 Coinbase 07:25 只读报价。

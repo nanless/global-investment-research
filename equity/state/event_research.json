@@ -5196,6 +5196,40 @@
         "date_precision": "exact",
         "available_at": "2026-12-03T21:42:33.250870+08:00",
         "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "schedule:in_nse_bse_cas_effective_20261207",
+        "title": "印度证券市场开始实施收盘集合竞价",
+        "detail": "NSE十一月修订原件列明12月7日生效。现金市场收盘集合竞价北京时间18:00开始，18:00至18:10依次计算参考价并接单，随后撮合至18:15。",
+        "category": "market_structure",
+        "status": "已排期",
+        "source_url": "https://nsearchives.nseindia.com/web/mediaattachment/2026-11/FAQs_for_CM_and_FO_FOR_CAS_2.0_20261109152618.pdf",
+        "markets": [
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-07",
+        "scheduled_time_cst": "18:00",
+        "date_precision": "exact",
+        "available_at": "2026-12-07T07:25:43.238660+08:00",
+        "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "schedule:in_nse_bse_cas_effective_20261207",
+        "title": "印度国家证券交易所收盘集合竞价（CAS 2.0）正式实施",
+        "detail": "NSE官方原件列明12月7日正式生效，北京时间18:00–18:10为参考价与委托受理窗口，随后撮合至18:15；叠加印度央行12月4日加息50基点至6.00%背景。",
+        "category": "market_structure",
+        "status": "已排期",
+        "source_url": "https://nsearchives.nseindia.com/web/mediaattachment/2026-11/FAQs_for_CM_and_FO_FOR_CAS_2.0_20261109152618.pdf",
+        "markets": [
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-07",
+        "scheduled_time_cst": "18:00–18:10 收盘竞价",
+        "date_precision": "window_tbd",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
       }
     ],
     "schedule:cn_gacc_nov_trade_flash_20261208": [
@@ -5235,6 +5269,25 @@
         "scheduled_time_cst": "时间待定",
         "date_precision": "window_tbd",
         "available_at": "2026-12-03T21:42:33.250870+08:00",
+        "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "schedule:cn_gacc_nov_trade_flash_20261208",
+        "title": "中国海关总署11月进出口月度快报观察窗口",
+        "detail": "海关总署2025年第240号公告的发布表列12月8日发布11月进出口快讯，12月18日发明细，未载明快讯的发布时间。",
+        "category": "macro_data",
+        "status": "已排期",
+        "source_url": "https://www.mofcom.gov.cn/zcfb/zgdwjjmywg/art/2026/art_f1be0183462142a28dbd9fd727220e3e.html",
+        "markets": [
+          "a_share",
+          "hk_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-08",
+        "scheduled_time_cst": "时间待定",
+        "date_precision": "window_tbd",
+        "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "现行政策日历"
       }
     ],
@@ -6077,6 +6130,443 @@
         "scheduled_time_cst": "上午交易，下午休市",
         "date_precision": "window_tbd",
         "available_at": "2026-12-03T21:42:33.250870+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_nvda_nt10q_internal_control_20261207m": [
+      {
+        "event_id": "brief:us_nvda_nt10q_internal_control_20261207m",
+        "title": "英伟达盘后提交延迟季报通知，披露董事会调查与财报内控重大缺陷",
+        "detail": "美东12月4日收盘后45分钟，英伟达递交延迟季报文件，披露董事会正调查首席执行官及前高管关联往来与台湾出货合规，并撤回对2026财年年报内控及审计报告依赖，目前尚未宣布重述历史财务报表。",
+        "category": "regulation_trade",
+        "status": "已公布",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000095/q3fy27nt10-q.htm",
+        "markets": [
+          "us_stock",
+          "a_share",
+          "hk_stock",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-05",
+        "authority": "美国证监会公开申报（英伟达）",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_bls_nov_nfp_20261207m": [
+      {
+        "event_id": "brief:us_bls_nov_nfp_20261207m",
+        "title": "美国11月非农就业减少6,000人，失业率反降至4.0%、前两月合下修7.8万",
+        "detail": "美国11月非农就业意外转负减少6,000人，9月和10月合计下修7.8万人；受供给偏紧影响失业率从4.1%降至4.0%，平均时薪同比增3.0%，滞胀组合延续。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://www.bls.gov/news.release/empsit.nr0.htm",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-04",
+        "authority": "美国劳工统计局",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_pboc_800b_outright_repo_20261207m": [
+      {
+        "event_id": "brief:cn_pboc_800b_outright_repo_20261207m",
+        "title": "央行开展8,000亿元91天买断式逆回购，对冲12月7日到期净增3,000亿",
+        "detail": "12月4日央行开展2,230亿元隔夜逆回购（1.25%）并同步开展8,000亿元三个月期买断式逆回购，对冲12月7日到期5,000亿元实现净投放3,000亿元，稳住年底跨月资金面。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/5492845/2026120316385662120/index.html",
+        "markets": [
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-04",
+        "authority": "中国人民银行",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:hk_hstech_50_effective_20261207m": [
+      {
+        "event_id": "brief:hk_hstech_50_effective_20261207m",
+        "title": "恒生科技指数30扩50与国企新成分今日生效，上周五20只新贵尾盘全跌",
+        "detail": "恒生系列季度调整已于12月4日收市后实施、12月7日正式生效，恒生科技扩至50只且单股上限8.0%（小米/网易/美团/腾讯降权、阿里上调），20只新贵12月4日全数收跌、成交放大至常态2.38倍。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://www.hsi.com.hk/content/dam/wpb/hsil/zh_cn/press_releases/content/20261120T174500.pdf",
+        "markets": [
+          "hk_stock",
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-07",
+        "authority": "恒生指数公司",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_csrc_governance_qa_20261207m": [
+      {
+        "event_id": "brief:cn_csrc_governance_qa_20261207m",
+        "title": "证监会发布公司治理专项行动答记者问，并就两项违法裁量细则征求意见",
+        "detail": "证监会12月4日就内幕交易（36条）和利用未公开信息交易（24条）处罚细则征求意见，12月6日回应公司治理专项行动进展，通报今年督促37家公司归还占用资金超196亿元、化解违规担保约67亿元。",
+        "category": "regulation_trade",
+        "status": "已公布",
+        "source_url": "https://www.csrc.gov.cn/csrc/c100028/c7675583/content.shtml",
+        "markets": [
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-06",
+        "authority": "中国证监会",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_bcred_q4_prelim_tender_20261207m": [
+      {
+        "event_id": "brief:us_bcred_q4_prelim_tender_20261207m",
+        "title": "黑石私募信贷基金四季度初步赎回约37亿美元，按上限兑付20亿、初配约55%",
+        "detail": "黑石私募信贷基金（BCRED）12月4日修订要约文件披露，四季度初步赎回申请约37亿美元（约9%），按5%上限兑付20亿美元（初步配售约55%），最终结算待12月31日净值及2027年2月披露。",
+        "category": "liquidity_treasury",
+        "status": "已公布",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/1803498/000121390026126661/ea031445501ex99a1vii.htm",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-05",
+        "authority": "美国证监会公开申报（黑石私募信贷）",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:global_india_rbi_hike_and_cas_20261207m": [
+      {
+        "event_id": "brief:global_india_rbi_hike_and_cas_20261207m",
+        "title": "印度央行超预期加息50基点至6.00%，印度股市今日18:00实施收盘集合竞价",
+        "detail": "印度央行12月4日宣布加息50个基点至6.00%以遏制通胀与高油价冲击；印度国家证券交易所收盘集合竞价（CAS 2.0）今日北京时间18:00–18:10正式启用。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://nsearchives.nseindia.com/web/mediaattachment/2026-11/FAQs_for_CM_and_FO_FOR_CAS_2.0_20261109152618.pdf",
+        "markets": [
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-04",
+        "authority": "印度央行与印度国家证券交易所",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_qdii_10_nasdaq_halt_1030_20261207m": [
+      {
+        "event_id": "brief:cn_qdii_10_nasdaq_halt_1030_20261207m",
+        "title": "今早沪深10只纳指跨境基金停牌至10:30，标普513500仅警示不停牌",
+        "detail": "12月7日09:30–10:30共有10只纳指跨境ETF因二级市场高溢价集体停牌一小时（含159509、513100、513300等），标普513500今日仅发溢价警示不停牌；广发纳指联接270042已于12月4日恢复限额申购。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-07/513100_20261207_BU41.pdf",
+        "markets": [
+          "a_share",
+          "us_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-07",
+        "authority": "沪深交易所与基金管理人公告",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:gold_two_of_four_gates_red_lock_20261207m": [
+      {
+        "event_id": "brief:gold_two_of_four_gates_red_lock_20261207m",
+        "title": "纽约现货金收3,794.92美元过两关，但实际利率2.90%仍锁黄金红灯停",
+        "detail": "12月4日纽约现货金收3,794.92美元站上12月3日前高3,777.94美元且恐慌指数21.67低于30，四关由一关升至两关；但财政部十年期实际利率2.90%与两年期利差+97基点仍未过关。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://home.treasury.gov/api/rates/daily_treasury_real_yield_curve/current.json",
+        "markets": [
+          "gold",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-07",
+        "authority": "美国财政部与芝加哥期权交易所等官表",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_cmb_interim_dividend_20261207m": [
+      {
+        "event_id": "brief:cn_cmb_interim_dividend_20261207m",
+        "title": "招商银行公告2026年中期分红263.04亿元，H股将于12月17日除净",
+        "detail": "招商银行12月5日公告2026年中期现金分红每股1.043元（分红率35.01%、合计263.04亿元），H股每股1.218458港元定于12月17日除净。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-05/1225709900.PDF",
+        "markets": [
+          "a_share",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-05",
+        "authority": "招商银行公告",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_eve_energy_us_337_probe_20261207m": [
+      {
+        "event_id": "brief:cn_eve_energy_us_337_probe_20261207m",
+        "title": "亿纬锂能公告遭松下能源在美提起专利诉讼及337调查",
+        "detail": "亿纬锂能披露松下能源在美提起专利侵权诉讼并启动美国国际贸易委员会337调查，12月4日该股放量下跌6.05%收41.18元。",
+        "category": "regulation_trade",
+        "status": "已公布",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-03/1225705716.PDF",
+        "markets": [
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-04",
+        "authority": "亿纬锂能公告（2026-156号）",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_treasury_curve_and_srf_20261207m": [
+      {
+        "event_id": "brief:us_treasury_curve_and_srf_20261207m",
+        "title": "美国十年期国债收5.01%、联储常备回购降至100万美元，银行准备金低于三万亿",
+        "detail": "12月4日美国财政部2年/10年/30年期收益率报4.79%/5.01%/5.37%，联储常备回购自12月1日340.1亿美元降至100万美元，但商业银行准备金2.905万亿美元低于三万亿关口。",
+        "category": "liquidity_treasury",
+        "status": "已公布",
+        "source_url": "https://home.treasury.gov/api/rates/daily_treasury_yield_curve/current.json",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-05",
+        "authority": "美国财政部与纽约联储",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:hk_hstech_50_effective_20261207": [
+      {
+        "event_id": "schedule:hk_hstech_50_effective_20261207",
+        "title": "恒生科技指数30扩50与恒生国企新成分股正式开盘生效",
+        "detail": "恒生科技由30只扩至50只、单股上限8.0%，宁德时代H股与中际旭创H股等20只新贵正式入列；国企指数同步纳入MiniMax与智谱。",
+        "category": "market_structure",
+        "status": "已排期",
+        "source_url": "https://www.hsi.com.hk/content/dam/wpb/hsil/zh_cn/press_releases/content/20261120T174500.pdf",
+        "markets": [
+          "hk_stock",
+          "a_share"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-07",
+        "scheduled_time_cst": "09:30",
+        "date_precision": "exact",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:au_rba_dec_decision_20261208": [
+      {
+        "event_id": "schedule:au_rba_dec_decision_20261208",
+        "title": "澳大利亚储备银行12月货币政策利率决议",
+        "detail": "跟踪澳央行对核心服务通胀与大宗商品价格回暖的表态及利率指引。",
+        "category": "central_bank",
+        "status": "已排期",
+        "source_url": "https://www.rba.gov.au/schedules-events/calendar-2026.html",
+        "markets": [
+          "non_us_global_satellite",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-08",
+        "scheduled_time_cst": "11:30",
+        "date_precision": "exact",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:eu_eurostat_q3_gdp_final_20261208": [
+      {
+        "event_id": "schedule:eu_eurostat_q3_gdp_final_20261208",
+        "title": "欧盟统计局公布欧元区三季度国内生产总值与就业终值",
+        "detail": "核验欧元区三季度经济增长与消费投资分项终值，为12月17日欧央行议息提供增长底牌。",
+        "category": "macro_data",
+        "status": "已排期",
+        "source_url": "https://ec.europa.eu/eurostat/web/main/news/release-calendar",
+        "markets": [
+          "non_us_global_satellite",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-08",
+        "scheduled_time_cst": "18:00",
+        "date_precision": "exact",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:ca_boc_dec_decision_20261209": [
+      {
+        "event_id": "schedule:ca_boc_dec_decision_20261209",
+        "title": "加拿大央行12月货币政策利率决议",
+        "detail": "先于美联储4小时公布利率决议，验证北美通胀粘性与关税对经济传导。",
+        "category": "central_bank",
+        "status": "已排期",
+        "source_url": "https://www.bankofcanada.ca/core-functions/monetary-policy/key-interest-rate/",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-09",
+        "scheduled_time_cst": "22:45",
+        "date_precision": "exact",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:tw_tsmc_nov_revenue_20261210": [
+      {
+        "event_id": "schedule:tw_tsmc_nov_revenue_20261210",
+        "title": "台积电公布2026年11月合并营收月报",
+        "detail": "核验全球先进制程与人工智能芯片代工真实出货动能，与同日早间博通财报形成交叉验证。",
+        "category": "macro_data",
+        "status": "已排期",
+        "source_url": "https://investor.tsmc.com/english/monthly-revenue/2026",
+        "markets": [
+          "us_stock",
+          "non_us_global_satellite",
+          "a_share",
+          "hk_stock"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-10",
+        "scheduled_time_cst": "13:30",
+        "date_precision": "exact",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:ch_snb_dec_decision_20261210": [
+      {
+        "event_id": "schedule:ch_snb_dec_decision_20261210",
+        "title": "瑞士国家银行季度货币政策评估与利率决议",
+        "detail": "作为避险货币央行，重点观察瑞郎汇率表态与通胀预测更新。",
+        "category": "central_bank",
+        "status": "已排期",
+        "source_url": "https://www.snb.ch/en/the-snb/mandates-goals/monetary-policy/monetary-policy-assessments",
+        "markets": [
+          "non_us_global_satellite",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-10",
+        "scheduled_time_cst": "16:30",
+        "date_precision": "exact",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:cn_csi_semiannual_rebalance_20261211": [
+      {
+        "event_id": "schedule:cn_csi_semiannual_rebalance_20261211",
+        "title": "中证指数（沪深300/中证500/中证A500等）半年度样本调整收市后实施",
+        "detail": "沪深300、中证500、上证50及中证A500等核心宽基半年度调样于12月11日收市后实施、12月14日正式生效。",
+        "category": "market_structure",
+        "status": "已排期",
+        "source_url": "https://www.csindex.com.cn/zh-CN/about/news",
+        "markets": [
+          "a_share"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-11",
+        "scheduled_time_cst": "收市后实施",
+        "date_precision": "window_tbd",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:uk_eu_nov_cpi_final_20261216": [
+      {
+        "event_id": "schedule:uk_eu_nov_cpi_final_20261216",
+        "title": "英国11月消费者物价指数与欧元区11月通胀终值先后公布",
+        "detail": "英国15:00、欧元区18:00先后公布11月CPI，直接决定次日英央行与欧央行加息幅度与指引。",
+        "category": "macro_data",
+        "status": "已排期",
+        "source_url": "https://www.ons.gov.uk/releasecalendar",
+        "markets": [
+          "non_us_global_satellite",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-16",
+        "scheduled_time_cst": "15:00–18:00 依次公布",
+        "date_precision": "window_tbd",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:jp_nov_cpi_release_20261218": [
+      {
+        "event_id": "schedule:jp_nov_cpi_release_20261218",
+        "title": "日本总务省公布11月全国消费者物价指数（紧接日本央行议息决议）",
+        "detail": "在当日日本央行利率决议前率先公布全国核心通胀，市场已定价日央行加息概率逾96%。",
+        "category": "macro_data",
+        "status": "已排期",
+        "source_url": "https://www.stat.go.jp/english/data/cpi/index.html",
+        "markets": [
+          "non_us_global_satellite",
+          "us_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-18",
+        "scheduled_time_cst": "07:30",
+        "date_precision": "exact",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:us_quad_witching_20261218": [
+      {
+        "event_id": "schedule:us_quad_witching_20261218",
+        "title": "美股四季度四巫日（股指期货、股指期权、个股期货与个股期权集中到期）",
+        "detail": "2026年最后一轮四巫日衍生品集中到期，叠加日本央行同日议息与年底资金调仓。",
+        "category": "market_structure",
+        "status": "已排期",
+        "source_url": "https://www.cboe.com/about/hours/us-options/",
+        "markets": [
+          "us_stock",
+          "hk_stock",
+          "a_share"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-18",
+        "scheduled_time_cst": "22:30–次日05:00",
+        "date_precision": "window_tbd",
+        "available_at": "2026-12-07T08:13:00.448309+08:00",
         "provenance": "现行政策日历"
       }
     ]

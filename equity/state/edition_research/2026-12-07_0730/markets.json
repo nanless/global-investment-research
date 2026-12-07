@@ -1,0 +1,19 @@
+{
+  "edition_id": "2026-12-07_0730",
+  "step": "markets",
+  "attempts": [
+    {
+      "started_at": "2026-12-07T07:25:38+08:00",
+      "finished_at": "2026-12-07T07:25:49+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_observations.py",
+        "--observe",
+        "2026-12-07T07:25:38.371192+08:00"
+      ],
+      "output_sha256": "426a6410546f165d526c369e92e518ebbf1a10dbcab5b5881bdd635a9689a1d4",
+      "summary": "observation-20261206T232538Z saved separately in ./equity/state/market_observations_history/observation-20261206T232538Z-2b93ea388368b22f.json"
+    }
+  ]
+}

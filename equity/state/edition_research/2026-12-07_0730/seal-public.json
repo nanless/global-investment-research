@@ -1,0 +1,48 @@
+{
+  "edition_id": "2026-12-07_0730",
+  "step": "seal-public",
+  "attempts": [
+    {
+      "started_at": "2026-12-07T08:15:28+08:00",
+      "finished_at": "2026-12-07T08:15:28+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_public_claims.py",
+        "seal",
+        "--edition",
+        "2026-12-07_0730"
+      ],
+      "output_sha256": "fd80ba6d3f2f9c26b8a744bd9046aad3ef1e04327d5168b71865f7f67edd3fd7",
+      "summary": "2026-12-07_0730 已封存 4 份原稿；明示可计分规则 0 条。"
+    },
+    {
+      "started_at": "2026-12-07T08:27:16+08:00",
+      "finished_at": "2026-12-07T08:27:16+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "edition_public_claims.py",
+        "seal",
+        "--edition",
+        "2026-12-07_0730"
+      ],
+      "output_sha256": "87e47f199fec798abed5fc4c3488bd3ad9a35576cb60c0f83c75a8563f9c29c2",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/edition_public_claims.py\", line 222, in <module>\n  File \"./scripts/edition_public_claims.py\", line 94, in seal\n    raise ValueError(\"本期已封存的正文发生变化；同版已公开后使用修订期号\")\nValueError: 本期已封存的正文发生变化；同版已公开后使用修订期号"
+    },
+    {
+      "started_at": "2026-12-07T08:27:24+08:00",
+      "finished_at": "2026-12-07T08:27:24+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_public_claims.py",
+        "seal",
+        "--edition",
+        "2026-12-07_0730"
+      ],
+      "output_sha256": "fd80ba6d3f2f9c26b8a744bd9046aad3ef1e04327d5168b71865f7f67edd3fd7",
+      "summary": "2026-12-07_0730 已封存 4 份原稿；明示可计分规则 0 条。"
+    }
+  ]
+}

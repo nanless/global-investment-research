@@ -1,0 +1,51 @@
+{
+  "edition_id": "2026-12-07_0730",
+  "as_of_cst": "2026-12-07T07:45:00+08:00",
+  "tracks": {
+    "gold": {
+      "path": "gold/daily/2026-12-07_0730_早报_黄金深度研报.md",
+      "sha256": "3a44d757835ee9e219d62b915ae68bf7fab9beff28417b700cb3ca9297ca8917",
+      "judgment": "纽约现货金收破前高、亚盘站上三千八，但美国两项利率硬门槛仍高，买金维持两关过线的红灯停状态，新增仓位保持零元。",
+      "mechanism": "美国就业转冷与科技股大跌推升避险买盘，但十年期实际利率仍处近二十年高位，压制无息黄金的估值上限，能否延续须看议息后利率是否回落。",
+      "support": "美国财政部 12 月 4 日十年期实际利率为 2.90%，较 2.72% 过关门槛高出 18 个基点，且美联储数据库 12 月 3 日读数为 2.95%，显示持有黄金的机会成本仍高。[美国财政部实际收益率原表](https://home.treasury.gov/api/rates/daily_treasury_real_yield_curve/current.json)",
+      "contrary": "单一国际现货日线表显示 12 月 4 日纽约完整日收 3,794.92 美元，高于 12 月 3 日日高 3,777.94 美元 16.98 美元，第四关已经通过；若避险买盘与议息偏鸽带动实际利率急跌，高利率对金价的制约将被削弱。[新浪国际现货日线原表](https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var%20x=/GlobalFuturesService.getGlobalFuturesDailyKLine?symbol=XAU)",
+      "calculation": "12 月 4 日美国财政部十年名义收益率与同日通胀补偿复算为 `5.01% - 2.11% = 2.90%`，高出 2.72% 过关线 18 个基点；12 月 3 日两年期美债 4.86% 减同日有效联邦基金利率 3.89% 为 +97 基点，高出 +55 基点门槛 42 个基点。[美国财政部名义收益率原表](https://home.treasury.gov/api/rates/daily_treasury_yield_curve/current.json) · [美联储通胀补偿序列](https://fred.stlouisfed.org/series/T10YIE)",
+      "invalidation": "在北京时间 2026-12-09 07:30 前，若最新有效同日美国十年实际利率降至 2.72% 及以下、两年美债减同日有效联邦基金利率降至 55 基点以内、恐慌指数低于 30 且同表完整纽约日收站稳前日高点，则复核解除红灯限制并启动首批三成试买预算。[美联储实际利率原序列](https://fred.stlouisfed.org/series/DFII10)",
+      "rules": []
+    },
+    "a_share": {
+      "path": "equity/daily/2026-12-07_0730_a_share.md",
+      "sha256": "5f5271166949c0c45887fcc1d085f62cd7858ad6a2610f0962beac9978ac288d",
+      "judgment": "12 月 4 日沪深两市放量至 20,251.57 亿元却现 28 个行业普跌，沪深 300 跌破 4,025 点参考线，早盘维持红灯防守与四成股票上限，黄金新仓保持为零。",
+      "mechanism": "海外算力资本开支忧虑叠港股恒科季检调仓，拖累 A 股通信与电子放量回调；央行三个月期买断式逆回购净投放虽稳住短端利率，但尚未转化为成长估值与风险偏好的同步修复。",
+      "support": "12 月 4 日申万 31 个一级行业仅家电、食品饮料和银行 3 个收涨，通信跌 6.14%、基础化工跌 4.68%、电子跌 3.87% 并占全行业成交 27.83%，两市总成交放量逾两成却现普跌。[申万行业原表](https://www.swsresearch.com/institute-sw/api/index_analysis/index_analysis_report/?start_date=2026-12-03&end_date=2026-12-04&page=1&page_size=500&index_type=%E4%B8%80%E7%BA%A7%E8%A1%8C%E4%B8%9A&swindexcode=all&type=DAY)",
+      "contrary": "上证 50 仅微跌 0.34%、中证红利仅跌 0.46%，且招商银行 12 月 5 日公告 2026 年中期现金分红 263.04 亿元，权重与高股息承接韧性削弱了全市场系统性失血判断，将本刊审慎视角限定于高估值科技与中小盘承压阶段。[招商银行中期分红公告](https://static.cninfo.com.cn/finalpage/2026-12-05/1225709900.PDF) · [上证50日表](https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000016&startDate=20261201&endDate=20261207)",
+      "calculation": "12 月 4 日沪市股票成交 9,348.69 亿元加深市 10,902.88 亿元，两市合计 `9348.69 + 10902.88 = 20251.57` 亿元，较 12 月 3 日的 16,305.78 亿元放量 3,945.79 亿元（增幅 24.20%）。[上交所成交原表](https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_SJ_GPSJ_CJGK_MRGK_C&SEARCH_DATE=2026-12-04&PRODUCT_CODE=01%2C02%2C03%2C11%2C17&type=inParams&isPagination=false) · [深交所成交原表](https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1803&txtQueryDate=2026-12-04)",
+      "invalidation": "2026-12-08 15:20 前，若沪深 300 官收高于 4050 点、申万一级行业上涨数达到 16 个及以上且中证 500 期指结算年化贴水低于 10%，撤销本刊关于放量破位后惯性磨底的短期审慎假设并复核仓位档位。",
+      "rules": []
+    },
+    "hk_stock": {
+      "path": "equity/daily/2026-12-07_0730_hk_stock.md",
+      "sha256": "16e2b3aaa0717042a0d69d7f3168d14c6e7ea50efda16c358f14fc6aa476c210",
+      "judgment": "12 月 4 日港股四基准齐跌且沽空占比升至 20.05%，表面南向净买全由盈富基金单一托底驱动，今日恒生科技扩容生效首日继续执行红灯防守。",
+      "mechanism": "美债利率高位与费城半导体急挫收紧离岸风险偏好，叠加季检套利盘借被动尾盘集中出货，令恒科新贵与科技老权重同步承压并放大沽空比例。",
+      "support": "恒生指数公司日终官表确认四基准齐跌且恒综跌 1.64%，港交所日终报表确认成交增至 2,554.31 亿港元且指定证券沽空占比达 20.05%。 [恒生指数日终官表](https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hsi&language=zh-hk) · [港交所 12 月 4 日报价表](https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261204e.htm)",
+      "contrary": "港交所南向原表录得两路名义净买入 37.81 亿港元且腾讯获净买 6.08 亿，同时金管局银行总结余稳守 540.36 亿港元，这限制了流动性失控的下行风险并削弱全面恐慌假设。 [港交所 12 月 4 日南向原表](https://www.hkex.com.hk/eng/csm/DailyStat/data_tab_daily_20261204e.js) · [金管局总结余官表](https://api.hkma.gov.hk/public/market-data-and-statistics/daily-monetary-statistics/daily-figures-interbank-liquidity?pagesize=5)",
+      "calculation": "按港交所 12 月 4 日南向原表，两路合计净买入 37.81 亿港元扣除盈富基金 02800.HK 净买入 43.74 亿港元，剔除后实为 `37.81 - 43.74 = -5.93` 亿港元。",
+      "invalidation": "在北京时间 2026-12-08 16:30 前，若恒生指数收盘高于 22550 点、恒生科技与恒生综合同日收涨、沽空占比回落至 18% 以下且剔除盈富基金后的南向净买入高于 15 亿港元，则撤销本期关于调仓余震压制大盘的审慎判断并复核升档条件。",
+      "rules": []
+    },
+    "us_stock": {
+      "path": "equity/daily/2026-12-07_0730_us_stock.md",
+      "sha256": "0eab14ac1ca30a656636e9f727cdf4cd034c72842894d1c3cb57b63b8f81d13d",
+      "judgment": "维持美股红灯防守期，股票上限28%，科技与黄金新仓严格0%，周四美联储议息与消费物价落地前绝不抄底芯片。",
+      "mechanism": "非农转负叠人工智能龙头增速传闻与盘后内控调查压制盈利预期，同时高企的十年期美债实际利率锁定估值折现天花板。",
+      "support": "12月4日费城半导体大跌6.40%，财政部同日十年期美债报5.01%、实际利率2.90%，英伟达盘后递交延迟季报披露董事会调查与内控重大缺陷。 [美国财政部实际收益率曲线](https://home.treasury.gov/api/rates/daily_treasury_real_yield_curve/current.json) [英伟达SEC延迟季报原件](https://www.sec.gov/Archives/edgar/data/1045810/000104581026000095/q3fy27nt10-q.htm)",
+      "contrary": "12月4日标普等权基金仅微跌0.07%跑赢标普逾1.40个百分点，且联储常备回购回落至100万美元，这削弱了全面流动性踩踏假设，并将防守重心限定于科技估值与本周议息窗口。 [标普等权基金官方收盘](https://www.nasdaq.com/market-activity/etf/rsp/historical) [纽约联储回购操作原表](https://markets.newyorkfed.org/api/rp/repo/all/results/last/6.json)",
+      "calculation": "12月4日美国财政部十年期名义国债收益率与十年期通胀补偿之差等于同日实际利率，即 `5.01% - 2.11% = 2.90%`，高出黄金实际利率门槛 0.18 个百分点，确认利率约束未解除。",
+      "invalidation": "北京时间 2026-12-10 06:00 前，若标普500 常规收盘连续两日高于 7359.67 点、十年期美债收益率低于 4.70% 且英伟达补交季报确认无历史财务重述，则重新评估红灯防守上限与科技锁仓纪律。",
+      "rules": []
+    }
+  },
+  "sealed_at": "2026-12-07T00:27:24.796878+00:00"
+}

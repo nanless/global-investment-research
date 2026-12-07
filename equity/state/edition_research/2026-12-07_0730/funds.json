@@ -1,0 +1,20 @@
+{
+  "edition_id": "2026-12-07_0730",
+  "step": "funds",
+  "attempts": [
+    {
+      "started_at": "2026-12-07T07:27:00+08:00",
+      "finished_at": "2026-12-07T07:27:31+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "refresh_non_equity.py",
+        "capture",
+        "--part",
+        "funds"
+      ],
+      "output_sha256": "c546489436f330cb6084f3561391a2b4e47d4550f23314a2de8c9390ccd6684d",
+      "summary": "场内基金与预测结算 已处理"
+    }
+  ]
+}

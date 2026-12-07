@@ -1,0 +1,32 @@
+{
+  "edition_id": "2026-12-07_0730",
+  "step": "freeze",
+  "attempts": [
+    {
+      "started_at": "2026-12-07T08:13:58+08:00",
+      "finished_at": "2026-12-07T08:13:58+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "freeze_research_inputs.py",
+        "--edition",
+        "2026-12-07_0730"
+      ],
+      "output_sha256": "c4046d7ff59cee97baa81af00bd196c0fc02eb25f9b300c19cf9a7285df31218",
+      "summary": "{\n  \"schema_version\": 1,\n  },\n  \"frozen_at\": \"2026-12-07T00:13:58.434414+00:00\"\n}"
+    },
+    {
+      "started_at": "2026-12-07T08:27:16+08:00",
+      "finished_at": "2026-12-07T08:27:16+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "freeze_research_inputs.py",
+        "--edition",
+        "2026-12-07_0730"
+      ],
+      "output_sha256": "cbc8923aab42c8e73677ffbce5a4ebbb9cb257d222738f6b27de9fb8269a7a53",
+      "summary": "{\n  \"as_of_cst\": \"2026-12-07T07:45:00+08:00\",\n  },\n  \"schema_version\": 1\n}"
+    }
+  ]
+}
