@@ -98,10 +98,31 @@ def fund_benchmark_text(row):
     return benchmark.get("label") or row.get("tracking_index") or "基准凭证待核"
 
 
+_LIQUIDITY_CURRENCY_UNITS = {
+    "CNY": "元",
+    "RMB": "元",
+    "HKD": "港元",
+    "USD": "美元",
+    "EUR": "欧元",
+    "GBP": "英镑",
+    "JPY": "日元",
+}
+
+
 def fund_liquidity_text(row):
     liquidity = (row.get("fund_assessment") or {}).get("liquidity", {})
     if liquidity.get("status") == "verified":
-        return f'{liquidity["day"]} 成交 {liquidity["value"]:,.2f} {liquidity["currency"]}'
+        val = liquidity.get("value")
+        if isinstance(val, (int, float)) and not isinstance(val, bool) and isfinite(val):
+            ccy_raw = str(liquidity.get("currency") or "").strip()
+            unit = _LIQUIDITY_CURRENCY_UNITS.get(ccy_raw.upper(), ccy_raw)
+            if abs(val) >= 1e8:
+                amt = f"{val / 1e8:.2f} 亿{unit}"
+            elif abs(val) >= 1e4:
+                amt = f"{val / 1e4:.1f} 万{unit}"
+            else:
+                amt = f"{val:,.0f} {unit}".strip()
+            return f'{liquidity["day"]} 成交 {amt}'
     return "交易所成交额待补"
 
 

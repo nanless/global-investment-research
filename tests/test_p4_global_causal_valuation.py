@@ -143,10 +143,20 @@ class PhaseP4GlobalCausalValuationTests(unittest.TestCase):
         self.assertEqual(sec_map["电子"]["crowded_level"], "高度拥挤")
         self.assertEqual(sec_map["银行"]["crowded_level"], "正常")
 
-        # ETF duration differentiation & Gold red-light hard lock
+        # ETF duration differentiation (30Y > 10Y > short in magnitude & matching impulse sign) & Gold red-light hard lock
         etf_map = {e["code"]: e for e in res["onshore_etfs_116"]}
-        self.assertGreater(etf_map["511090"]["liquidity_val_adj_pct"], etf_map["511260"]["liquidity_val_adj_pct"])
-        self.assertGreater(etf_map["511260"]["liquidity_val_adj_pct"], etf_map["511580"]["liquidity_val_adj_pct"])
+        liq_30y = etf_map["511090"]["liquidity_val_adj_pct"]
+        liq_10y = etf_map["511260"]["liquidity_val_adj_pct"]
+        liq_short = etf_map["511580"]["liquidity_val_adj_pct"]
+        if liq_short > 0:
+            self.assertGreater(liq_30y, liq_10y)
+            self.assertGreater(liq_10y, liq_short)
+        elif liq_short < 0:
+            self.assertLess(liq_30y, liq_10y)
+            self.assertLess(liq_10y, liq_short)
+        else:
+            self.assertGreaterEqual(abs(liq_30y), abs(liq_10y))
+            self.assertGreaterEqual(abs(liq_10y), abs(liq_short))
         for gcode in ("518660", "518850", "517520", "159562", "518880", "159937"):
             self.assertTrue(etf_map[gcode]["gold_locked"])
             self.assertIn("红灯禁买", etf_map[gcode]["action_status_zh"])

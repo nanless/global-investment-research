@@ -33,6 +33,30 @@ _CASH_CLOSE_SESSIONS: dict[str, tuple[str, time]] = {
     "kr-stock": ("Asia/Seoul", time(15, 30)),
     "in-stock": ("Asia/Kolkata", time(15, 30)),
 }
+# Machine-parseable IANA keys remain required for ZoneInfo() in _CASH_CLOSE_SESSIONS;
+# human-facing display layers should localize IANA names via format_timezone_label_zh().
+TIMEZONE_DISPLAY_ZH: dict[str, str] = {
+    "Asia/Shanghai": "北京时间",
+    "Asia/Hong_Kong": "香港时间",
+    "America/New_York": "美东时间",
+    "Asia/Tokyo": "东京时间",
+    "Europe/Berlin": "欧洲中部时间",
+    "Europe/Paris": "欧洲中部时间",
+    "Europe/Zurich": "欧洲中部时间",
+    "Europe/London": "伦敦时间",
+    "Asia/Taipei": "台北时间",
+    "Asia/Seoul": "首尔时间",
+    "Asia/Kolkata": "印度标准时间",
+    "UTC": "协调世界时",
+}
+
+
+def format_timezone_label_zh(zone_name: str | None) -> str:
+    """Return a plain-Chinese display label for an IANA timezone name."""
+    raw = str(zone_name or "").strip()
+    if not raw:
+        return ""
+    return TIMEZONE_DISPLAY_ZH.get(raw, raw)
 _NSE_CAS_EFFECTIVE_DATE = date(2026, 12, 7)
 _SPECIAL_CLOSE_TIMES: dict[tuple[str, date], time] = {
     ("in-stock", date(2026, 2, 1)): time(15, 30),

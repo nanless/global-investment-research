@@ -22,6 +22,8 @@ _PHRASES = {
     "原刊复盘": "当时的复盘",
     "原刊计分": "当时的计分",
     "原刊标签": "当时的标签",
+    "原刊当时": "当时的报告",
+    "当时的原刊": "当时的报告",
     "原刊": "当时的报告",
     "原档案": "既有记录",
     "源档案": "资料来源",
@@ -306,6 +308,16 @@ def current_rating_charts(charts: dict[str, str], stocks: list[dict], market: st
             f'<rect x="146" y="{y}" width="{span:.2f}" height="14" rx="3" fill="{fill}"/>' if count else "",
             f'<text x="509" y="{y + 11}" font-size="11" fill="#172033">{count} 只</text>',
         ))
+    if market == "us-stock" and counts["pending"]:
+        pending_note = (
+            "待核组表示本期尚未完成同日收盘与财年盈利的交叉核对"
+            "（如美国证监会官方年报披露接口临时限流时暂留待核，不以过期或未核数据凑数）。"
+        )
+    else:
+        pending_note = (
+            "待核组表示本期同市场同行可比样本不足 3 家，"
+            "或财年盈利与同日收盘原件尚未完成交叉核对，暂不强行分组。"
+        )
     title = "图 {{CHART_NUM}}：本期股票评级覆盖"
     chart = (
         '<div class="chart-box visual-chart-box">'
@@ -315,6 +327,7 @@ def current_rating_charts(charts: dict[str, str], stocks: list[dict], market: st
         f' aria-label="{title}">'
         + "".join(rows)
         + '</svg><div class="chart-note">估值分组来自同市场、同行业、同交易日且有可比年度盈利的样本。'
-          '待核组的资料不足以完成比较。分组表示相对估值，买卖还需结合风险、费用及账户状况。</div></div>'
+        + pending_note
+        + '分组仅表示相对估值，买卖还需结合风险、费用及账户状况。</div></div>'
     )
     return {**charts, slot: chart}

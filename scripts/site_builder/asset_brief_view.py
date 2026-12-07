@@ -45,6 +45,17 @@ GAPS = {
     "news_ablation_has_no_verified_event_material": "新闻对照尚无核证原件",
 }
 _GOLD = {"cmd_XAU", "cmd_GC", "cmd_AU0", "cmd_Au9999", "cmd_AuTD"}
+_GOLD_RELATED_PREFIXES = ("cmd_", "rate_", "fx_")
+_GOLD_RELATED_CODES = frozenset({
+    "518880", "159934", "518660", "518800", "518850", "159937", "159812",
+    "518600", "518680", "159830", "159831", "159834", "161226", "GLD", "IAUM",
+    "SLV", "02840", "02840.HK", "03081", "03081.HK", "601899", "600547",
+    "600489", "000975", "02899", "02899.HK", "01818", "01818.HK", "NEM", "FCX", "AEM",
+})
+_GOLD_KEYWORDS = (
+    "黄金", "金价", "现货金", "期金", "沪金", "伦敦金", "上金所", "白银", "贵金属",
+    "黄金债", "xau", "xag", "au99", "au(t+d)", "comex",
+)
 _NON_EQUITY = {"rate", "credit", "fx", "fx_reference", "commodity", "repo", "channel",
                "channel_product", "reit", "convertible_bond", "liquidity_reference"}
 _CST = ZoneInfo("Asia/Shanghai")
@@ -285,14 +296,50 @@ def matches_market(asset, market):
     return asset.get("market") == market
 
 
+def _is_gold_relevant_asset_id(asset_id: str, asset_map: dict[str, dict]) -> bool:
+    aid = _text(asset_id)
+    if not aid:
+        return False
+    if aid in _GOLD or aid.startswith(_GOLD_RELATED_PREFIXES):
+        return True
+    asset = asset_map.get(aid)
+    if isinstance(asset, dict):
+        if asset.get("market") == "gold" or asset.get("kind") in {"commodity", "rate", "fx", "fx_reference"}:
+            return True
+        code = _text(asset.get("code")).upper()
+        if code in _GOLD_RELATED_CODES:
+            return True
+        name = _text(asset.get("name")).casefold()
+        if any(k in name for k in _GOLD_KEYWORDS):
+            return True
+    tail = aid.rsplit(":", 1)[-1].upper()
+    return tail in _GOLD_RELATED_CODES
+
+
+def _event_matches_gold(event: dict, asset_map: dict[str, dict]) -> bool:
+    """Reject mis-tagged non-gold equity items (e.g. A-share tech stocks) from gold-latest.html."""
+    exposures = _records(event.get("exposures"))
+    if not exposures:
+        return True
+    if any(_is_gold_relevant_asset_id(exp.get("asset_id"), asset_map) for exp in exposures):
+        return True
+    text = f'{_text(event.get("title"))} {_text(event.get("summary"))}'.casefold()
+    return any(k in text for k in _GOLD_KEYWORDS)
+
+
 def _overview_events(brief, market):
     results, seen = [], set()
     assets = _records(brief.get("assets"))
-    headlines = [event for event in _records(brief.get("events"))
-                 if not market or market in (event.get("markets") or ())]
+    asset_map = {asset["id"]: asset for asset in assets if asset.get("id")}
+    headlines = [
+        event for event in _records(brief.get("events"))
+        if (not market or market in (event.get("markets") or ()))
+        and (market != "gold" or _event_matches_gold(event, asset_map))
+    ]
     for event in headlines + [
         event for asset in assets if not market or matches_market(asset, market)
         for event in _records(asset.get("events"))
+        if market != "gold" or _event_matches_gold(event, asset_map)
     ]:
         identity = _text(event.get("id")) or _text(event.get("title"))
         if identity and identity not in seen:
@@ -306,20 +353,36 @@ def render_overview(brief, updates, *, market=None, base_prefix="", official_cut
     if not brief and not updates:
         return ""
     cutoff = official_cutoff or brief.get("as_of")
+    cutoff_at = _instant(cutoff)
     review_clock = _clock(brief.get("research_cutoff"))
+    review_at = _instant(brief.get("research_cutoff"))
+    has_newer_research = bool(review_at and (cutoff_at is None or review_at > cutoff_at))
+    stale_saved_brief = bool(review_at and cutoff_at and review_at <= cutoff_at)
     summary = _dict(brief.get("summary"))
     update_rows = []
     for key in MARKETS:
         if key not in updates or (market and key != market):
             continue
         when, filename, description = updates[key]
+        if cutoff_at and isinstance(when, datetime) and when.utcoffset() is not None and when <= cutoff_at:
+            continue
         update_rows.append(
             '<li>'
             f'<a href="{base_prefix}research/{escape(filename, quote=True)}">{escape(MARKETS.get(key, key))}核查</a>'
             f'<time datetime="{when.isoformat()}">{when.astimezone(_CST):%m 月 %d 日 %H:%M}</time>'
             f'<p>{escape(description)}</p></li>'
         )
-    event_list = _overview_events(brief, market)
+    if stale_saved_brief:
+        event_list = []
+    else:
+        event_list = []
+        for event in _overview_events(brief, market):
+            ev_at = _instant(event.get("available_at"))
+            if cutoff_at and ev_at is not None and ev_at <= cutoff_at:
+                continue
+            event_list.append(event)
+    if market and not has_newer_research and not update_rows and not event_list:
+        return ""
     linked_assets = {asset["id"]: asset for asset in _records(brief.get("assets"))
                      if not market or matches_market(asset, market)}
     events = "".join(_event_card(event, cutoff, linked_assets=linked_assets, base_prefix=base_prefix)
@@ -333,8 +396,9 @@ def render_overview(brief, updates, *, market=None, base_prefix="", official_cut
                   + (f'逐标的页面共展示 {shown} 项，含后续研究观察。' if shown > registered else "")
                   + f'有核证新闻的配对登记 {verified} 条。</p>')
     scan = _dict(summary.get("latest_news_search"))
-    if not market and _instant(scan.get("received_at")) and all(
-            type(scan.get(key)) is int for key in ("sources", "failed", "complete", "candidates")):
+    scan_at = _instant(scan.get("received_at"))
+    if (not market and scan_at and (cutoff_at is None or scan_at > cutoff_at) and all(
+            type(scan.get(key)) is int for key in ("sources", "failed", "complete", "candidates"))):
         totals += (f'<p class="brief-timing">后续新闻检索 {_clock_html(scan["received_at"])}。'
                    f'尝试 {scan["sources"]} 个入口，{scan["complete"]} 个完整覆盖时窗，{scan["failed"]} 个失败。'
                    f'返回 {scan["candidates"]} 条候选，逐条核证后才能用于判断。</p>')
@@ -347,7 +411,7 @@ def render_overview(brief, updates, *, market=None, base_prefix="", official_cut
         '<dl class="brief-clocks">'
         f'<div><dt>正式研报截点 · 北京时间</dt><dd>{_clock_html(cutoff)}</dd></div>'
         + (f'<div><dt>后续研究截至 · 北京时间</dt><dd>{_clock_html(brief["research_cutoff"])}</dd></div>'
-           if review_clock and _instant(brief.get("research_cutoff")) != _instant(cutoff) else "")
+           if review_clock and has_newer_research else "")
         + '</dl>'
         + totals
         + ('<ul class="brief-updates" aria-label="截点后的市场核查">' + "".join(update_rows) + '</ul>'

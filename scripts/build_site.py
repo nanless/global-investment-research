@@ -500,8 +500,14 @@ def _rewrite_lab_href_for_reader(href: str, base_prefix: str = "") -> str:
     return href
 
 
+_READER_SCORECARD_LAB_ANCHOR_RE = re.compile(
+    r'href=(["\'])((?:\.\./)?scorecard\.html)#(?:edition-coverage|edition-judgments|event-evidence|news-receipt-coverage|publication-timing)\1',
+    re.IGNORECASE,
+)
+
+
 def _strip_lab_links_for_reader(html_text: str, *, base_prefix: str = "") -> str:
-    """Guarantee zero dangling href links to excluded lab-only pages in reader profile HTML."""
+    """Guarantee zero dangling href links to excluded lab-only pages or lab scorecard anchors in reader profile HTML."""
     if not html_text:
         return html_text
 
@@ -510,7 +516,8 @@ def _strip_lab_links_for_reader(html_text: str, *, base_prefix: str = "") -> str
         new_href = _rewrite_lab_href_for_reader(m.group(2), base_prefix=base_prefix)
         return f"href={q}{new_href}{q}"
 
-    return _LAB_HREF_RE.sub(_sub, html_text)
+    cleaned = _LAB_HREF_RE.sub(_sub, html_text)
+    return _READER_SCORECARD_LAB_ANCHOR_RE.sub(r"href=\1\2\1", cleaned)
 
 
 def _load_etf_fundamentals_map(etf_fundamentals: dict[str, Any] | None = None) -> dict[str, dict[str, Any]]:
@@ -859,8 +866,11 @@ def _render_promotion_and_gold_dual_track_strip(
     realtime_eval: dict[str, Any] | None,
     *,
     gold_blocked: bool,
+    gold_snap: dict[str, Any] | None = None,
+    site_profile: str = "lab",
 ) -> str:
     """Render concise, beginner-friendly Promotion Gate & Gold Dual-Track governance strip."""
+    is_reader = site_profile == "reader"
     pg = _summarize_promotion_gate(realtime_eval, gold_blocked=gold_blocked)
     promoted_bool = bool(pg["promoted"])
     dir_mode = str(pg["direction_mode"])
@@ -869,9 +879,17 @@ def _render_promotion_and_gold_dual_track_strip(
 
     if promoted_bool:
         pg_chip_cls = "chip-ok"
-        pg_chip_txt = f"{promoted_tracks} / {total_tracks} 轨已晋级"
+        pg_chip_txt = "实证门槛已达标" if is_reader else f"{promoted_tracks} / {total_tracks} 轨已晋级"
         pg_val_txt = "已通过 6 道实证门禁"
-        pg_sub_txt = "已晋级资产轨可参考方向性信号；其余未晋级轨维持纯波动率风险区间与费用核算。"
+        pg_sub_txt = "已通过验证的大类可参考方向性信号；其余类别维持纯波动率风险区间与费用核算。"
+    elif is_reader:
+        pg_chip_cls = "chip-warn"
+        pg_chip_txt = "稳健风控模式 · 不做涨跌喊单"
+        pg_val_txt = "仅展示风险区间与税费实算"
+        pg_sub_txt = (
+            "系统对全部大类模型设置 6 道历史样本外验证门槛；在实证样本完全成熟前，"
+            "门户只展示客观波动区间、同业估值与费用核算，严禁输出未经验证的涨跌预测。"
+        )
     else:
         pg_chip_cls = "chip-warn"
         pg_chip_txt = f"纯波动率风控模式（{promoted_tracks} / {total_tracks or 6} 轨晋级）"
@@ -893,6 +911,8 @@ def _render_promotion_and_gold_dual_track_strip(
     total_cap = _safe_float(gdt.get("total_gold_cap_pct")) if isinstance(gdt, dict) else None
     eff_vol = _safe_float(gdt.get("effective_vol_ann_pct")) if isinstance(gdt, dict) else None
     dfii10 = _safe_float(gdt.get("dfii10_lag1_pct")) if isinstance(gdt, dict) else None
+    fred_dfii_day = _valid_iso_date((gold_snap or {}).get("dfii10_fred_observation_date"))
+    fred_mmdd = fred_dfii_day[5:].replace("-", "/") if fred_dfii_day else ""
 
     if gold_blocked:
         g_chip_cls = "chip-danger"
@@ -900,15 +920,19 @@ def _render_promotion_and_gold_dual_track_strip(
         g_val_txt = "新买锁定 0.0%"
         diag_parts: list[str] = []
         if track_a is not None:
-            diag_parts.append(f"战略底仓诊断参照 {track_a:.1f}%")
-        if track_b is not None:
+            diag_parts.append(f"战略底仓参考 {track_a:.1f}%" if is_reader else f"战略底仓诊断参照 {track_a:.1f}%")
+        if track_b is not None and (not is_reader or track_b > 0):
             diag_parts.append(f"战术动能轨 {track_b:.1f}%")
         if eff_vol is not None:
             diag_parts.append(f"20 日年化波动 {eff_vol:.1f}%")
         if dfii10 is not None:
-            diag_parts.append(f"滞后实际利率 {dfii10:.2f}%")
+            if is_reader:
+                dfii_lbl = f"{fred_mmdd} FRED 实际利率 {dfii10:.2f}%" if fred_mmdd else f"美债实际利率 {dfii10:.2f}%"
+                diag_parts.append(dfii_lbl)
+            else:
+                diag_parts.append(f"滞后实际利率 {dfii10:.2f}%")
         diag_str = " · ".join(diag_parts) if diag_parts else "波动率与实际利率双轨诊断待核"
-        g_sub_txt = f"老底仓稳拿不乱割，新钱暂不新买黄金；双轨模型仅作后台诊断参考（{diag_str}），绝不覆盖红灯停禁令。"
+        g_sub_txt = f"老底仓稳拿不乱割，新钱暂不新买黄金；双轨模型仅作后台参考（{diag_str}），绝不覆盖红灯停禁令。"
     else:
         g_chip_cls = "chip-ok"
         g_chip_txt = "双轨模型生效"
@@ -1254,7 +1278,7 @@ _HARD_INFRA_RE = re.compile(
     r"\btextutil\b)",
     flags=re.IGNORECASE,
 )
-_SOFT_FILENAME_REPS: tuple[tuple[re.Pattern[str], str], ...] = (
+_SOFT_FILENAME_REPS: tuple[tuple[re.Pattern[str], Any], ...] = (
     (re.compile(r"`?data_snapshot\.json`?", re.IGNORECASE), "实时数据快照"),
     (re.compile(r"`?master_snapshot\.json`?", re.IGNORECASE), "主报告基线快照"),
     (re.compile(r"`?market_calendar\.json`?", re.IGNORECASE), "跨市场交易日历"),
@@ -1284,6 +1308,15 @@ _SOFT_FILENAME_REPS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"`?provisional_close`?", re.IGNORECASE), "盘后暂定收盘"),
     (re.compile(r"`?checked_at\s+(\d{1,2}:\d{2})`?", re.IGNORECASE), r"\1 核验"),
     (re.compile(r"daily/\s*目录下"), "站内"),
+    (re.compile(r"(?:`(?:sd_?)?gold_synchronous_domestic_spread`|(?<!/)(?<![A-Za-z0-9_])(?:sd_?)?gold_synchronous_domestic_spread\b)", re.IGNORECASE), "国内同刻内外盘价差核验项"),
+    (re.compile(r"(?:`(?:sd_?)?gold_vix_1201_csv_pending`|(?<!/)(?<![A-Za-z0-9_])(?:sd_?)?gold_vix_1201_csv_pending\b)", re.IGNORECASE), "12/01 恐慌指数官表待更挂账"),
+    (re.compile(r"(?:`(?:sd_?)?gold_transcript_and_cot_delayed`|(?<!/)(?<![A-Za-z0-9_])(?:sd_?)?gold_transcript_and_cot_delayed\b)", re.IGNORECASE), "纪要与持仓周报延迟挂账"),
+    (re.compile(r"(?:`gold_brent_ratio`|(?<!/)(?<![A-Za-z0-9_])gold_brent_ratio\b)", re.IGNORECASE), "金油比指标"),
+    (re.compile(r"(?:(?:\d{2}/\d{2}\s*)?上期所(?:\s*\d{2}/\d{2})?\s*)?(?:`kx\d{4}(\d{2})(\d{2})\.dat`|(?<!/)(?<![A-Za-z0-9_])kx\d{4}(\d{2})(\d{2})\.dat\b)(?:\s*日行情原表)?", re.IGNORECASE), lambda m: f"上期所 {m.group(1) or m.group(3)}/{m.group(2) or m.group(4)} 日行情原表"),
+    (re.compile(r"(?:(?:\d{2}/\d{2}\s*)?上期所(?:\s*\d{2}/\d{2})?(?:\s*前二十席位(?:原)?表)?\s*)?(?:`pm\d{4}(\d{2})(\d{2})\.dat`|(?<!/)(?<![A-Za-z0-9_])pm\d{4}(\d{2})(\d{2})\.dat\b)(?:\s*(?:前\s*(?:20|二十)\s*席位(?:原表)?|席位原表))?", re.IGNORECASE), lambda m: f"上期所 {m.group(1) or m.group(3)}/{m.group(2) or m.group(4)} 前二十席位原表"),
+    (re.compile(r"(?:Cboe\s*)?(?:`VIX_History\.csv`|(?<!/)(?<![A-Za-z0-9_])VIX_History\.csv\b)", re.IGNORECASE), "Cboe 恐慌历史日线表"),
+    (re.compile(r"红灯停\s+红灯停"), "红灯停"),
+    (re.compile(r"恢复核销上期所\s+(\d{2}/\d{2})\s+前二十席位原表\s+上期所\s+\1\s+前二十席位原表"), r"恢复核销上期所 \1 前二十席位原表"),
 )
 _SCORECARD_TOP_NAV_RE = re.compile(r"^>\s*(?:返回|快速导航|关联公开档案)\s*[：:]")
 
@@ -2842,7 +2875,7 @@ def render_cockpit_disclosure(caveats: list[dict[str, str]], holidays: list[dict
         f'<span class="disclosure-icon" aria-hidden="true">{info_svg}</span>'
         '<div class="disclosure-heading">'
         '<span class="disclosure-title">数据完整性与可能遗漏说明</span>'
-        '<span class="disclosure-sub">每日计划在 07:30、11:30、18:00 启动。尚未披露或暂采官网收盘的数据均列明</span>'
+        '<span class="disclosure-sub">周一至周五 07:30 早报 · 周日及周一至周五 18:00 晚报（盘中监测衔接 · 兼容历史/手动午报）。尚未披露或暂采官网收盘的数据均列明</span>'
         "</div></div>"
         '<div class="disclosure-summary-meta">'
         f'<span class="disclosure-badge {badge_cls}">{esc(badge_txt)}</span>'
@@ -3423,7 +3456,7 @@ _GLOSSARY_PHRASE_SPECS: tuple[tuple[str, str], ...] = (
     ("cornerstone_mech_b", r"基石与机制\s*B|机制\s*B|基石大解禁|基石解禁|基石投资者"),
     ("creditwatch", r"负面信用观察|信用观察|\bCreditWatch\b"),
     ("redemption_gate", r"赎回闸门|巨额赎回限制|赎回限制"),
-    ("equal_weight", r"标普\s*500\s*等权|等权重指数|等权指数"),
+    ("equal_weight", r"标普\s*500\s*等权重?|等权重指数|等权指数"),
 )
 _GLOSSARY_COMBINED_RE = re.compile(
     "|".join(f"(?P<k_{key}>{pat})" for key, pat in _GLOSSARY_PHRASE_SPECS)
@@ -3687,7 +3720,7 @@ def _build_cmd_nav_items(
                 "keywords": "股池 筛选器 龙头 7维 深研 screener stocks",
             },
             {
-                "title": "估值低于同行",
+                "title": "快捷视图：估值低于同行",
                 "meta": "股池预设 · 红灯期可配置防弹衣底座",
                 "href": f"{base_prefix}screener.html#preset=base",
                 "keywords": "底座 绿灯 防守 base green",
@@ -4068,7 +4101,7 @@ def render_page_shell(
       <div class="footer-grid">
         <div class="footer-col">
           <div class="footer-brand">全球投研 · CN · HK · US · BONDS · GOLD · GLOBAL</div>
-          <p class="footer-desc">北京时间每日班次 07:30 早报 · 11:30 午报 · 18:00 晚报 · 多源资料核验{footer_time}</p>
+          <p class="footer-desc">北京时间常规班次：周一至周五 07:30 早报 · 周日及周一至周五 18:00 晚报（盘中监测衔接 · 兼容历史/手动午报） · 多源资料核验{footer_time}</p>
         </div>
         <div class="footer-col">
           <div class="footer-col-title">核心导航</div>
@@ -4837,22 +4870,61 @@ _CHANNEL_ROLE_GROUPS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
     ),
     (
         "crossborder_hybrid",
-        "第三层 · QDII 跨境与股债增强卫星",
-        "场内溢价 · 直销与支付宝限购 · 转债 · 实体租金（QDII互认 / 可转债 / 公募REITs）",
-        ("qdii_mrf", "convertible_bonds", "c_reits"),
+        "第三层 · 税优养老、QDII 跨境与转债增强",
+        "1.2 万节税 · 10 元起跨境限额 · 零门槛转债（个人养老金 / QDII互认 / 可转债）",
+        ("tax_advantaged_accounts", "qdii_mrf", "convertible_bonds"),
     ),
     (
         "alt_hnw",
-        "第四层 · 税优养老、非金大宗与合格投资者渠道",
-        "节税规划 · 滞胀战术仓 · 合格投资者门槛（个人养老金 / 非金商品排雷 / 私募信托）",
-        ("tax_advantaged_accounts", "commodity_etfs", "private_funds_trust"),
+        "第四层 · 实体租金、非金大宗与合格投资者渠道",
+        "公募 REITs · 抗通胀商品卫星 · 合格投资者门槛（REITs / 非金商品 / 私募信托）",
+        ("c_reits", "commodity_etfs", "private_funds_trust"),
     ),
 )
+
+
+def _resolve_channel_summary_text(
+    cid: str,
+    score_row: dict[str, Any],
+    *,
+    eq_state: dict[str, Any] | None = None,
+    channels_data: dict[str, Any] | None = None,
+) -> str:
+    """Resolve consistent live/pre-open channel summary across index.html, channels.html, and channels/<id>.html."""
+    base = channel_summary_zh(score_row)
+    if not isinstance(score_row, dict) or score_row.get("score_available") is not False:
+        return base
+    if cid == "reverse_repo" and "逆回购报价待核" in base and isinstance(eq_state, dict):
+        rb_cn = ((eq_state.get("rates_bonds_core") or {}).get("cn_rates") or {})
+        gc001 = _safe_float(rb_cn.get("gc001_pct"))
+        dr001 = _safe_float(rb_cn.get("dr001_pct"))
+        obs_day = _valid_iso_date(rb_cn.get("cgb10y_official_curve_date") or "")
+        if gc001 is not None and dr001 is not None:
+            day_lbl = f"前交易日 {obs_day} " if obs_day else "前交易日"
+            return (
+                f"今晨盘前逆回购新价待开市（{day_lbl}收盘 GC001 {gc001:.3f}% / 银行间 DR001 {dr001:.4f}%）；"
+                "511360 当日折溢价待开盘核对。"
+            )
+    if cid == "qdii_mrf" and ("0 只基金通过" in base) and isinstance(channels_data, dict):
+        as_of_d = _valid_iso_date(channels_data.get("as_of_date"))
+        mmdd = as_of_d[5:].replace("-", "/") if as_of_d else ""
+        halt_hint = (
+            f"{mmdd} 盘初多只纳指 QDII 临停警示，严禁市价追高"
+            if mmdd
+            else "盘初多只纳指 QDII 临停警示，严禁市价追高"
+        )
+        return (
+            f"今晨盘前暂无当期同刻折溢价记录（{halt_hint}）；"
+            "场外联接限购、费率与开放状态按管理人当日份额公告核对。"
+        )
+    return base
 
 
 def _render_channel_overview_cards(
     channels: list[Any], *, channel_scores: dict[str, Any] | None = None,
     base_prefix: str = "", compact: bool = False,
+    eq_state: dict[str, Any] | None = None,
+    channels_data: dict[str, Any] | None = None,
 ) -> str:
     """Render beginner-friendly overview cards grouped into 4 symmetric 3-card Layer-3 execution roles."""
     cards_by_id: dict[str, str] = {}
@@ -4870,7 +4942,9 @@ def _render_channel_overview_cards(
         min_tier = _channel_min_tier(ch)
         is_hnw = _is_hnw_channel(ch)
         score_row = (channel_scores or {}).get(cid, {})
-        tone, status, summary = _channel_overview_result(score_row)
+        tone, status, summary = _channel_overview_result(
+            score_row, cid=cid, eq_state=eq_state, channels_data=channels_data
+        )
         href = f"{base_prefix}channels/{cid}.html"
 
         stars_str, stars_lbl = _fmt_stars(_channel_risk_stars(ch))
@@ -4963,7 +5037,13 @@ def _edition_channel_scores(realtime_eval: dict[str, Any] | None, channels_data:
     return build_p5_asset_lookup(realtime_eval)["channels"]
 
 
-def _channel_overview_result(row: dict[str, Any]) -> tuple[str, str, str]:
+def _channel_overview_result(
+    row: dict[str, Any],
+    *,
+    cid: str = "",
+    eq_state: dict[str, Any] | None = None,
+    channels_data: dict[str, Any] | None = None,
+) -> tuple[str, str, str]:
     tone = row.get("lamp")
     if tone not in ("green", "blue", "amber", "red"):
         tone = "blue"
@@ -4972,7 +5052,12 @@ def _channel_overview_result(row: dict[str, Any]) -> tuple[str, str, str]:
         status = "产品资料待核"
     else:
         status = f"本期模型 {score:.0f} 分" if score is not None else "本期评分待核"
-    return tone, status, channel_summary_zh(row)
+    summary = (
+        _resolve_channel_summary_text(cid, row, eq_state=eq_state, channels_data=channels_data)
+        if cid
+        else channel_summary_zh(row)
+    )
+    return tone, status, summary
 
 
 def _match_related_etfs_for_channel(ch: dict[str, Any] | str, etf_data: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -5219,6 +5304,7 @@ def build_channel_detail_page(
     dossier_ids: Any | None = None,
     *,
     etf_fundamentals: dict[str, Any] | None = None,
+    eq_state: dict[str, Any] | None = None,
     site_profile: str = "lab",
 ) -> str:
     """Render a standalone channel detail page (channels/<id>.html) with 4-stage beginner loop + institutional depth."""
@@ -5230,7 +5316,9 @@ def build_channel_detail_page(
     if is_private_channel:
         ch = report_corrections.private_channel_view(ch, channels_data.get("as_of_date"))
     as_of = str(channels_data.get("as_of_label") or "最新班次")
+    as_of_date = _valid_iso_date(channels_data.get("as_of_date") or _extract_iso_date(as_of_cst))
     mutex_note = str(channels_data.get("gold_mutex_note") or "").replace("零档红灯停", "红灯停")
+    btc_compliance_note = "银发〔2026〕42号监管红线：虚拟货币及加密资产境内配置严格为 0%，本门户仅保留只读宏观温度计，严禁任何加密资产交易或导流。"
     tone = str(ch.get("status_tone", "blue")).strip().lower()
     if tone not in ("green", "blue", "amber", "red"):
         tone = "blue"
@@ -5261,8 +5349,10 @@ def build_channel_detail_page(
     prev_ch = all_channels[cur_idx - 1] if cur_idx > 0 else None
     next_ch = all_channels[cur_idx + 1] if cur_idx + 1 < len(all_channels) else None
 
-    # Stage 1: Beginner 30-second explainer
-    expl = _channel_explainer(ch) if not evidence else dict(zip(("what_it_is", "how_it_earns", "worst_case"), evidence.explanation))
+    # Stage 1: Beginner 30-second explainer (preserve fresh multi_asset_channels.json content; fall back to evidence guide only if missing)
+    expl = _channel_explainer(ch)
+    if evidence and not any(expl.values()):
+        expl = dict(zip(("what_it_is", "how_it_earns", "worst_case"), evidence.explanation))
     # Stage 2: 3-step buying guide
     is_reits = cid == "c_reits"
     steps = _DEFAULT_CHANNEL_BEGINNER["c_reits"]["steps"] if is_reits else _channel_steps(ch)
@@ -5294,21 +5384,9 @@ def build_channel_detail_page(
         picks_caption = "两类产品的资格和执行条件分别核查"
         picks_label = "当前产品资料"
         picks = ["本期没有可核的产品条款、适当性和收益记录。"]
-    elif evidence:
-        steps_title = "② 核对产品条件与交易时间"
-        steps_caption = "逐项核对与资金期限直接相关的约定"
-        steps_html = "".join(
-            f'<div class="ch-step-card"><div class="ch-step-title">{esc(title)}</div>'
-            f'<div class="ch-step-detail">{esc(detail)}</div></div>' for title, detail in evidence.steps
-        )
-        picks_title = "③ 交易前核对"
-        picks_caption = "本期评估及有出处的观察见上方。"
-        picks_label = "产品条件"
-        picks = ["本期已核材料和适用条件以渠道评分与来源记录为准。"]
-        avoids = ["避开缺少本期出处或超出本人资金期限的操作。"]
     picks_li = "".join(f"<li>{esc(p)}</li>" for p in picks)
     avoids_li = "".join(f"<li>{esc(a)}</li>" for a in avoids)
-    faqs = _channel_faq(ch) if not evidence else []
+    faqs = _channel_faq(ch)
     faq_html = ""
     if faqs:
         faq_items = "".join(
@@ -5322,7 +5400,7 @@ def build_channel_detail_page(
         )
 
     # Stage 4: Institutional KPIs, products table, rules & interactive related ETFs
-    kpis = [k for k in (ch.get("key_metrics") or []) if isinstance(k, dict)] if not evidence else []
+    kpis = [k for k in (ch.get("key_metrics") or []) if isinstance(k, dict)]
     kpi_html = "".join(
         f'<div class="ch-kpi"><div class="ch-kpi-lbl">{esc(k.get("label", ""))}</div>'
         f'<div class="ch-kpi-val">{esc(k.get("value", ""))}</div></div>'
@@ -5330,11 +5408,38 @@ def build_channel_detail_page(
     )
 
     prods = [dict(p) for p in (ch.get("products") or []) if isinstance(p, dict)]
+    if as_of_date and as_of_date >= "2026-12-07":
+        if cid == "tax_advantaged_accounts":
+            for product in prods:
+                if "881款全货架" in str(product.get("code") or ""):
+                    product["code"] = "880款在售货架"
+                if "881" in str(product.get("name") or ""):
+                    product["name"] = str(product["name"]).replace("881款", "880款")
+        elif cid == "bonds":
+            for product in prods:
+                if "511090" in str(product.get("code") or "") and "12/02" in str(product.get("metric") or ""):
+                    product["metric"] = "12-04 收盘 121.805 / 111.554（见下方关联 ETF 实时核验表）"
+        elif cid == "reverse_repo":
+            for product in prods:
+                if "511880" in str(product.get("code") or "") and "12/02" in str(product.get("metric") or ""):
+                    product["metric"] = "12-04 收盘 101.050 / 100.004 · 7日年化约 1.01%–1.09%（见下方关联 ETF 核验表）"
+        elif cid == "commodity_etfs":
+            for product in prods:
+                if str(product.get("code") or "").strip() in {"159980", "159981"}:
+                    note_s = str(product.get("note") or "")
+                    note_s = re.sub(r"[，,]?\s*12/02\s*贴近平价(?:但)?", "，", note_s)
+                    note_s = re.sub(r"[，,]{2,}", "，", note_s).strip("，, ")
+                    product["note"] = note_s + ("。" if note_s and not note_s.endswith("。") else "")
     if cid == "commodity_etfs":
         for product in prods:
             if re.search(r"\b161226\b", str(product.get("code") or "")):
-                product.update(metric="本期同日折溢价及二级交易状态待核。",
-                               note="场内交易与基金申购赎回分开核查，以最新交易所及管理人公告为准。")
+                orig_note = str(product.get("note") or "").strip()
+                if "以最新交易所及管理人公告为准" not in orig_note:
+                    product["note"] = (
+                        f"{orig_note}（场内交易与申购赎回分开核查，以最新交易所及管理人公告为准。）"
+                        if orig_note
+                        else "场内交易与基金申购赎回分开核查，以最新交易所及管理人公告为准。"
+                    )
     prod_rows = "".join(
         f"<tr>"
         f'<td class="nw"><span class="code-tag">{esc(p.get("code", ""))}</span>'
@@ -5356,18 +5461,15 @@ def build_channel_detail_page(
         if prod_rows
         else ""
     )
-    if evidence:
-        example_rows = "".join(
-            f'<tr><td class="nw"><span class="code-tag">{esc(code)}</span></td><td>{esc(name)}</td></tr>'
-            for code, name in evidence.examples
-        )
-        prod_table_html = (
-            '<div class="sec-head"><h2>产品与代码示例</h2><span class="sec-sub">用于查询具体份额与公告。</span></div>'
-            '<div class="table-wrap"><table class="data-table"><thead><tr><th>代码或品种</th><th>示例</th>'
-            f'</tr></thead><tbody>{example_rows}</tbody></table></div>'
-        )
 
-    rules = evidence.rules if evidence else [r for r in (ch.get("rules_and_redlines") or []) if isinstance(r, str) and r.strip()]
+    rules = [r for r in (ch.get("rules_and_redlines") or []) if isinstance(r, str) and r.strip()]
+    if cid == "commodity_etfs" and not any(("铂" in r or "钯" in r) for r in rules):
+        rules.append("铂金与钯金合规边界：境内普通投资者暂缺乏高流动性公募铂钯 ETF，银行旧纸铂金/上金所个人代理延期通道已停办新开，切勿轻信境外无牌杠杆平台；有需求者仅可关注持牌期货或合规离岸现货 ETF（如 PPLT/PALL）并严控小仓与滑点。")
+    if evidence:
+        existing_norm = " ".join(rules)
+        for ev_rule in evidence.rules:
+            if ev_rule[:12] not in existing_norm:
+                rules.append(ev_rule)
     rules_li = "".join(f"<li>{esc(r)}</li>" for r in rules)
     tax_sources = ch.get("tax_sources")
     tax_links = " · ".join(
@@ -5475,7 +5577,7 @@ def build_channel_detail_page(
         else '<a class="btn btn-primary" href="../etfs.html">前往全球 ETF 雷达 →</a>'
     )
     qdii_compare_html = (
-        _render_qdii_comparison_section(channels_data, compact=False)
+        _render_qdii_comparison_section(channels_data, compact=False, etf_data=etf_data)
         + render_three_route_comparator(usd_cny=usd_cny, fx_observation=fx_observation)
         if cid == "qdii_mrf"
         else ""
@@ -5490,7 +5592,34 @@ def build_channel_detail_page(
         else ""
     )
     hnw_hero_badge = '<span class="ch-hnw-badge">合格投资者</span>' if is_hnw else ""
-    raw_summary = evidence.intro if evidence else str(ch.get("summary") or "").strip()
+    hero_badge_txt = str(ch.get("badge") or "").strip()
+    if as_of_date and as_of_date >= "2026-12-07":
+        if cid == "convertible_bonds" and ("12/02" in hero_badge_txt or "12/03" in hero_badge_txt):
+            hero_badge_txt = "零门槛 T+0 转债基金 · 盯强赎/摘牌死线与 Z 标识预警"
+        elif cid == "qdii_mrf" and "12/02" in hero_badge_txt:
+            hero_badge_txt = "多只纳指基盘初临停警示 · 直销/支付宝分轨限额 · 关注 LOF 拟议退市"
+        elif cid == "tax_advantaged_accounts" and "在售881款" in hero_badge_txt:
+            hero_badge_txt = hero_badge_txt.replace("在售881款", "在售880款")
+    ch_yield_range = str(ch.get("yield_range") or "")
+    ch_liquidity = str(ch.get("liquidity") or "")
+    if as_of_date and as_of_date >= "2026-12-07":
+        if cid == "bonds" and "12/02" in ch_yield_range:
+            cgb_anchor_val = next(
+                (str(a.get("value") or "") for a in (channels_data.get("macro_anchors") or [])
+                 if isinstance(a, dict) and "中债" in str(a.get("label") or "")),
+                "",
+            )
+            ch_yield_range = (
+                f"中债国债收益率 {cgb_anchor_val}（12月4日曲线） · 债基净值随久期波动"
+                if cgb_anchor_val
+                else "中债 12月4日国债 2Y 1.1680% / 10Y 1.5580% / 30Y 2.0443% · 债基净值随久期波动"
+            )
+        elif cid == "convertible_bonds":
+            if "12/02" in ch_yield_range:
+                ch_yield_range = "中证转债 000832 12月4日收 430.53 点（-1.74%）｜非对称股债弹性，强赎与信用风险分化"
+            if "12/02" in ch_liquidity:
+                ch_liquidity = "极高（全线 T+0 回转免印花税，场内债基 511380/511180 实时成交见下方核验表）"
+    raw_summary = str(ch.get("summary") or "").strip() or (evidence.intro if evidence else "")
     if len(raw_summary) > 180:
         sent_m = re.search(r"[。！？]", raw_summary[:180])
         if sent_m and sent_m.end() >= 35:
@@ -5513,6 +5642,20 @@ def build_channel_detail_page(
             hero_summary_html = f'<p class="channels-hero-sub" style="margin-bottom:10px;">{esc(raw_summary)}</p>'
     else:
         hero_summary_html = f'<p class="channels-hero-sub" style="margin-bottom:10px;">{esc(raw_summary)}</p>'
+
+    live_score_banner_html = render_channel_live_score_banner(cid, realtime_eval)
+    live_ch_row = _edition_channel_scores(realtime_eval, channels_data).get(cid, {})
+    synced_summary = _resolve_channel_summary_text(
+        cid, live_ch_row, eq_state=eq_state, channels_data=channels_data
+    )
+    if synced_summary != channel_summary_zh(live_ch_row):
+        live_score_banner_html = re.sub(
+            rf'(<(?:div|p)\b[^>]*id="channel-model-summary-{re.escape(cid)}"[^>]*>).*?(</(?:div|p)>)',
+            lambda m: m.group(1) + esc(synced_summary) + m.group(2),
+            live_score_banner_html,
+            count=1,
+            flags=re.DOTALL,
+        )
 
     detail_page_html = f"""
     <div class="doc-toolbar no-print">
@@ -5548,16 +5691,17 @@ def build_channel_detail_page(
           <h1 style="margin:0;font-size:22px;">{esc(ch.get("name", ""))}</h1>
           <span class="ch-bucket-pill">{bucket_full}</span>
           {hnw_hero_badge}
-          <span class="ch-badge">{esc("核对产品合同与来源" if evidence else ch.get("badge", ""))}</span>
+          <span class="ch-badge">{esc(hero_badge_txt)}</span>
         </div>
-        {f'<span class="ch-status ch-tone-{tone}">{esc(ch.get("status_tag", ""))}</span>' if not evidence else ''}
+        {f'<span class="ch-status ch-tone-{tone}">{esc(ch.get("status_tag", ""))}</span>' if ch.get("status_tag") else ''}
       </div>
       {hero_summary_html}
       {qdii_hero_cta}
       {f'<div class="channels-mutex" style="margin-bottom:0;">🛑 跨市场风控同步：{esc(mutex_note)}</div>' if mutex_note else ''}
+      <div class="channels-mutex" style="margin-top:8px;margin-bottom:0;">⚖️ {esc(btc_compliance_note)}</div>
     </section>
 
-    {render_channel_live_score_banner(cid, realtime_eval)}
+    {live_score_banner_html}
     {research_summary}
     {report_corrections.channel_source_note(cid)}
 
@@ -5605,26 +5749,24 @@ def build_channel_detail_page(
     </section>
 
     <div class="sec-head">
-      <h2>{"④ 产品及资料查询" if evidence else "④ 产品与规则"}</h2>
-      <span class="sec-sub">{"实际条件与观察时间见本期评估与有出处的记录。" if evidence else "下列参数沿用各自的报价日。本次核实的产品和观察日见上方说明。"}</span>
+      <h2>④ 产品与规则</h2>
+      <span class="sec-sub">下列参数沿用各自的报价日，最新规则、费用与核验记录见上方说明。</span>
     </div>
     <article class="channel-card" id="ch-{esc(cid)}">
       {f'<div class="ch-kpi-grid">{kpi_html}</div>' if kpi_html else ''}
-      {'' if evidence else f'''
       <div class="ch-meta-grid">
-        <div class="ch-meta-item"><strong>报价或收益指标</strong>　{esc(ch.get("yield_range", ""))}</div>
+        <div class="ch-meta-item"><strong>报价或收益指标</strong>　{esc(ch_yield_range)}</div>
         <div class="ch-meta-item"><strong>风险等级：</strong>{esc(ch.get("risk_level", ""))}</div>
         <div class="ch-meta-item"><strong>起投门槛：</strong>{esc(ch.get("min_threshold", ""))}</div>
-        <div class="ch-meta-item"><strong>流动性：</strong>{esc(ch.get("liquidity", ""))}</div>
+        <div class="ch-meta-item"><strong>流动性：</strong>{esc(ch_liquidity)}</div>
         <div class="ch-meta-item" style="grid-column:1 / -1;"><strong>税费规则：</strong>{esc(ch.get("tax_summary", ""))}</div>
       </div>
-      '''}
       {prod_table_html}
       {rules_html}
-      {'' if evidence else f'''<div class="ch-fit-grid">
+      <div class="ch-fit-grid">
         <div class="ch-fit-box"><strong>适用资金：</strong>{esc(ch.get("fit_for", ""))}</div>
         <div class="ch-avoid-box"><strong>劝退与避坑：</strong>{esc(ch.get("avoid_if", ""))}</div>
-      </div>'''}
+      </div>
     </article>
 
     {qdii_compare_html}
@@ -5823,10 +5965,11 @@ def _render_etf_role_pill_block(item: dict[str, Any]) -> str:
 
 
 def _format_risk_card_observation(label: str, observation: str) -> str:
-    """Format high-precision USD/JPY floats inside risk-card observations cleanly to 2 decimal places."""
+    """Format high-precision USD/JPY floats and raw IANA timezone tokens cleanly for readers."""
     text = str(observation or "")
     if not text:
         return text
+    text = text.replace("Europe/Berlin", "欧洲中部时间")
     if label == "jpy" or "美元兑日元" in str(label or ""):
         return re.sub(
             r"(?<![A-Za-z0-9.])(\d+\.\d{3,})(?![A-Za-z0-9.])",
@@ -6451,7 +6594,15 @@ def _render_crisis_ribbon(
     us10y_val = watches["us10y"].value if watches["us10y"].value is not None else (_safe_float(rb_us.get("us10y_pct")) or _safe_float(rates.get("us10y_pct")))
     cgb10y_val = _safe_float(rb_cn.get("cgb10y_pct")) or _safe_float(rates.get("cgb10y_pct")) or _safe_float((eq_state.get("markets") or {}).get("a_share", {}).get("cgb10y_pct"))
     us10y_day = _valid_iso_date(_extract_iso_date(watches["us10y"].observation))
-    cgb10y_day = _valid_iso_date(_extract_iso_date(rb_cn.get("cgb10y_observation_date") or rates.get("cgb10y_observation_date") or eq_state.get("as_of_cst")))
+    cgb10y_day = _valid_iso_date(
+        _extract_iso_date(
+            rb_cn.get("cgb10y_official_curve_date")
+            or rb_cn.get("cgb10y_observation_date")
+            or rates.get("cgb10y_official_curve_date")
+            or rates.get("cgb10y_observation_date")
+            or eq_state.get("as_of_cst")
+        )
+    )
     same_spread_day = bool(us10y_day and cgb10y_day and us10y_day == cgb10y_day) or not (us10y_day and cgb10y_day)
     if same_spread_day:
         spread_bp = _safe_float(rb_core.get("cn_us_10y_spread_bp"))
@@ -6471,12 +6622,22 @@ def _render_crisis_ribbon(
     brent_live = _safe_float(comm.get("brent_live_usd"))
     btc_val = _safe_float(comm.get("btc_usd")) or _safe_float(gold_snap.get("btc_usd"))
     snap_day = _valid_iso_date(_extract_iso_date(eq_state.get("as_of_cst") or gold_snap.get("as_of_short")))
+    brent_settle_day = (
+        _valid_iso_date(
+            _extract_iso_date(
+                gold_snap.get("brent_settle_date")
+                or comm.get("brent_settle_date")
+                or gold_snap.get("spot_gold_ny_close_date")
+            )
+        )
+        or snap_day
+    )
     spark_src = {"vix_10d_session_closes": vix_10d} if vix_10d else gold_snap
     spark_svg = _render_vix_sparkline_svg(spark_src, _safe_float(brake.get("vix_brake_threshold")))
     brent_sub = (
-        f"{snap_day + ' ' if snap_day else ''}官结 · 实盘 ${brent_live:.2f}"
+        f"{brent_settle_day + ' ' if brent_settle_day else ''}官结 · 实盘 ${brent_live:.2f}"
         if (brent_val is not None and brent_live is not None and abs(brent_live - brent_val) >= 0.05)
-        else (f"{snap_day} 快照锚" if snap_day else "通胀脉冲锚")
+        else (f"{brent_settle_day} 官结锚" if brent_settle_day else "通胀脉冲锚")
     )
     gold_lbl = "红灯观察·暂不新买" if gold_blocked else str(gold_snap.get("tier_label") or "按档分批").split("（")[0]
     gold_cls = "cr-danger" if gold_blocked else "cr-ok"
@@ -7148,8 +7309,11 @@ def _build_ah_matrix_payload(
                 "quote_source": (
                     f"A {_kline_source_label(a_quote.get('provider'))}{'（收盘核验）' if a_used_kline_fallback else ''}"
                     f" · H {_kline_source_label(h_quote.get('provider'))}{'（收盘核验）' if h_used_kline_fallback else ''}"
-                    + "".join(f"（{side} 收件 {quote['received_at']}）" for side, quote in (("A", a_quote), ("H", h_quote))
-                              if quote.get("received_at"))
+                    + "".join(
+                        f"（{side} 收件 {_fmt_receipt_cst_short(quote['received_at'])}）"
+                        for side, quote in (("A", a_quote), ("H", h_quote))
+                        if quote.get("received_at")
+                    )
                     if paired_quotes else ""
                 ),
                 "ah_premium_pct": round(prem, 1) if prem is not None else None,
@@ -7183,10 +7347,104 @@ def _build_ah_matrix_payload(
     return rows
 
 
+_CST_TZ = timezone(timedelta(hours=8))
+
+
+def _fmt_receipt_cst_short(raw: Any) -> str:
+    """Convert raw ISO timestamps (incl. UTC microseconds) into concise Beijing time 'MM-DD HH:MM'."""
+    s = str(raw or "").strip()
+    if not s:
+        return ""
+    try:
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        if dt.tzinfo is not None:
+            dt = dt.astimezone(_CST_TZ)
+        return dt.strftime("%m-%d %H:%M")
+    except ValueError:
+        return s
+
+
+_QDII_LIMIT_RMB_RE = re.compile(
+    r"(?:各限单日|单日各自直销上限|单日上限|单日限|各限|限额|限)[^\d]{0,6}(\d[\d,]*(?:\.\d+)?)\s*(万)?元"
+)
+_QDII_STALE_DATE_RE = re.compile(r"(?:12/0[1-3]|12\s*月\s*[1-3]\s*日|11/30|11\s*月\s*30\s*日|晚班)")
+
+
+def _parse_single_rmb_limit(text: Any) -> float | None:
+    s = str(text or "").strip()
+    if not s:
+        return None
+    matches = _QDII_LIMIT_RMB_RE.findall(s)
+    if len(matches) != 1:
+        return None
+    raw_num, is_wan = matches[0]
+    try:
+        val = float(raw_num.replace(",", ""))
+    except ValueError:
+        return None
+    if not isfinite(val) or val <= 0:
+        return None
+    return val * 10000.0 if is_wan else val
+
+
+def _compute_qdii_direct_ratio(row: dict[str, Any]) -> str:
+    explicit = str(row.get("direct_vs_alipay_ratio") or "").strip()
+    if explicit and explicit != "—":
+        return explicit
+    ver_note = str(row.get("verification_note") or "")
+    if "不能计算同份额" in ver_note or "不同份额" in ver_note:
+        return "分份额单核"
+    direct_txt = str(row.get("direct_app_limit") or "")
+    ali_txt = str(row.get("alipay_limit") or "")
+    d_num = _safe_float(row.get("direct_app_limit_rmb"))
+    a_num = _safe_float(row.get("alipay_limit_rmb"))
+    if d_num is None:
+        d_num = _parse_single_rmb_limit(direct_txt)
+    if a_num is None:
+        a_num = _parse_single_rmb_limit(ali_txt)
+    if d_num is not None and a_num is not None and d_num > 0 and a_num > 0:
+        ratio = d_num / a_num
+        if abs(ratio - round(ratio)) < 0.05:
+            return f"{int(round(ratio))}x"
+        return f"{ratio:.1f}x"
+    d_paused = ("暂停申购" in direct_txt or "停止申购" in direct_txt) and ("开放" not in direct_txt)
+    a_paused = ("暂停申购" in ali_txt or "停止申购" in ali_txt or "暂停售卖" in ali_txt)
+    if d_paused and a_paused:
+        return "双轨暂停"
+    if "暂无" in ali_txt and "场外" in ali_txt:
+        return "仅场内"
+    if d_num is not None and "待核" in ali_txt:
+        return "代销待核"
+    if direct_txt or ali_txt:
+        return "按公告核对"
+    return "—"
+
+
+def _clean_stale_qdii_note(text: str, as_of_date: str) -> str:
+    if not text or not as_of_date or as_of_date < "2026-12-07" or not _QDII_STALE_DATE_RE.search(text):
+        return text
+    clauses = re.findall(r"[^。；\n]+[。；]?", text)
+    kept: list[str] = []
+    saw_halt = False
+    for cl in clauses:
+        s = cl.strip()
+        if not s:
+            continue
+        if _QDII_STALE_DATE_RE.search(s):
+            if "临停" in s or "停牌" in s:
+                saw_halt = True
+            continue
+        kept.append(s.rstrip("；"))
+    if saw_halt:
+        kept.insert(0, "高溢价跨境基金盘初易触发临停警示，复牌严禁市价追高，期间赎回照常。")
+    return " ".join(kept).strip()
+
+
 def _render_qdii_comparison_section(
     channels_data: dict[str, Any] | None,
     *,
     compact: bool = False,
+    etf_data: dict[str, Any] | None = None,
 ) -> str:
     """Render QDII On-Exchange Premium vs Official Direct-App vs Alipay Comparison Matrix + Breakeven Calculator."""
     rows = fund_observations.qdii_comparison_items(channels_data)
@@ -7234,21 +7492,50 @@ def _render_qdii_comparison_section(
             "</div>"
         )
 
+    as_of_date = _valid_iso_date((channels_data or {}).get("as_of_date")) if isinstance(channels_data, dict) else ""
+    etf_by_code: dict[str, dict[str, Any]] = {}
+    for item in ((etf_data or {}).get("etfs") or []) if isinstance(etf_data, dict) else []:
+        if isinstance(item, dict) and item.get("code"):
+            etf_by_code[str(item["code"]).strip().upper()] = item
+
+    def _live_close_summary(codes: list[str]) -> str:
+        parts: list[str] = []
+        for code in codes[:2]:
+            rec = etf_by_code.get(code.upper())
+            if not isinstance(rec, dict):
+                continue
+            vc = (rec.get("fund_assessment") or {}).get("verified_close")
+            if isinstance(vc, dict) and vc.get("day") and vc.get("close") is not None:
+                px_s = format(float(vc["close"]), ",.3f").rstrip("0").rstrip(".")
+                parts.append(f"{code} {vc['day'][5:]} 收盘 {px_s} 元")
+        if parts:
+            return "；".join(parts) + "（当期同刻折溢价待核）。"
+        return ""
+
     tr_html = []
     for r in rows:
-        if r.get("paired_iopv_available") is True:
-            prem_disp = str(r.get("on_exchange_premium_note") or "当期同刻折溢价待核。")
+        codes = list(dict.fromkeys(re.findall(r"(?<!\d)\d{6}(?!\d)", str(r.get("on_exchange_code", "")))))
+        raw_prem = str(r.get("on_exchange_premium_note") or "")
+        is_stale_prem = bool(as_of_date and as_of_date >= "2026-12-07" and _QDII_STALE_DATE_RE.search(raw_prem))
+        if r.get("paired_iopv_available") is True and not is_stale_prem:
+            prem_disp = raw_prem or "当期同刻折溢价待核。"
         else:
-            codes = list(dict.fromkeys(re.findall(r"(?<!\d)\d{6}(?!\d)", str(r.get("on_exchange_code", "")))))
-            prem_disp = " ".join(f"{code} 当期同刻折溢价待核。" for code in codes) or "仅列场外份额，场内折溢价不适用。"
-            scenario = str(r.get("on_exchange_premium_note") or "")
-            if re.fullmatch(r"(?:假设净值下的)?情景估算\s+[+−-]?\d+(?:\.\d+)?[%％]", scenario):
-                prem_disp += " " + scenario
+            live_fallback = _live_close_summary(codes) if (codes and as_of_date and as_of_date >= "2026-12-07") else ""
+            if live_fallback:
+                prem_disp = live_fallback
+            else:
+                prem_disp = " ".join(f"{code} 当期同刻折溢价待核。" for code in codes) or "仅列场外份额，场内折溢价不适用。"
+            if not is_stale_prem and re.fullmatch(r"(?:假设净值下的)?情景估算\s+[+−-]?\d+(?:\.\d+)?[%％]", raw_prem):
+                prem_disp += " " + raw_prem
         direct_disp = str(r.get("direct_app_limit") or "以直销渠道当日公告为准")
         ali_disp = str(r.get("alipay_limit") or "以代销渠道当日公告为准")
-        ratio_disp = str(r.get("direct_vs_alipay_ratio") or "—")
-        verification_note = fund_observations.comparison_note_without_old_quote(r.get("verification_note"))
-        risk_note = fund_observations.comparison_note_without_old_quote(r.get("risk_note"))
+        ratio_disp = _compute_qdii_direct_ratio(r)
+        verification_note = _clean_stale_qdii_note(
+            fund_observations.comparison_note_without_old_quote(r.get("verification_note")), as_of_date
+        )
+        risk_note = _clean_stale_qdii_note(
+            fund_observations.comparison_note_without_old_quote(r.get("risk_note")), as_of_date
+        ) or "场内临停、申购和赎回按管理人当日正式公告核对。"
         verification_html = f'<div class="sec-sub">{esc(verification_note)}</div>' if verification_note else ""
         tr_html.append(
             "<tr>"
@@ -7403,8 +7690,13 @@ def build_charts_page(
                 f'<div class="kline-sym-chg{chg_cls_attr}">{esc(chg_txt)}</div></div>'
                 "</div>"
             )
+    gold_pass_lbl = (
+        f"过 {gold_snap['tier1_passed']}/{gold_snap['tier1_total']} 关"
+        if isinstance(gold_snap.get("tier1_passed"), int) and isinstance(gold_snap.get("tier1_total"), int)
+        else ""
+    )
     gold_pill = (
-        '<span class="compact-alert-pill">🛑 黄金红灯观察期：新仓 0%，金及金矿 K 线仅参考</span>'
+        f'<span class="compact-alert-pill">🛑 黄金红灯观察期{f"（{gold_pass_lbl}）" if gold_pass_lbl else ""}：新仓 0%，金及金矿 K 线仅参考</span>'
         if gold_blocked
         else ""
     )
@@ -8620,6 +8912,25 @@ def _render_daily_visual_cockpit(
 
     allocations = links.get("household_composite_weights") or {}
     account = allocations if market_slug == "gold" else (allocations.get("accounts") or {}).get(market_key, {})
+    cap = _safe_float(market.get("equity_cap_pct"))
+    if (
+        market_slug == "a-share"
+        and isinstance(account, dict)
+        and cap is not None
+        and 0 <= cap <= 100
+        and re.search(r"股票与(?:可)?转债合计(?:不超|上限|控制在)", body_html or "")
+    ):
+        eq_p = _safe_float(account.get("equity_total_pct"))
+        cb_p = _safe_float(account.get("convertible_bond_pct"))
+        bc_p = _safe_float(account.get("bonds_and_cash_pct"))
+        if eq_p is not None and cb_p is not None and bc_p is not None and (eq_p + cb_p) > cap:
+            excess = (eq_p + cb_p) - cap
+            new_cb = max(0.0, cb_p - excess)
+            account = {
+                **account,
+                "convertible_bond_pct": new_cb,
+                "bonds_and_cash_pct": bc_p + (cb_p - new_cb),
+            }
     alloc_segments = _account_allocation_segments(account)
     account_label = {"a-share": "境内", "hk-stock": "港股离岸", "us-stock": "美股离岸", "gold": "家庭综合"}.get(market_slug, "")
     alloc_note = f"本刊{account_label}账户示例"
@@ -8627,7 +8938,6 @@ def _render_daily_visual_cockpit(
         alloc_note += "，" + "、".join(f"{label} {n:g}%" for label, n, _ in alloc_segments)
     else:
         alloc_note += "的完整占比待核"
-    cap = _safe_float(market.get("equity_cap_pct"))
     if market_slug in ("a-share", "us-stock") and cap is not None and 0 <= cap <= 100:
         alloc_note += f"。本刊股票仓位上限 {cap:g}%"
     if market_slug == "hk-stock":
@@ -9396,7 +9706,7 @@ def build_cockpit_page(
     channel_scores = _edition_channel_scores(realtime_eval, channels_data)
     al_do_html = "".join(
         f'<li><strong>{esc(label)}：</strong><span id="channel-action-summary-{channel}">'
-        f'{esc(channel_summary_zh(channel_scores.get(channel, {})))}</span></li>'
+        f'{esc(_resolve_channel_summary_text(channel, channel_scores.get(channel, {}), eq_state=eq_state, channels_data=channels_data))}</span></li>'
         for label, channel in (("逆回购与活钱", "reverse_repo"), ("QDII 核对", "qdii_mrf"),
                                 ("个人养老金", "tax_advantaged_accounts"))
     )
@@ -9511,7 +9821,7 @@ def build_cockpit_page(
     </div>
     <div id="home-ch-active-bar" class="home-ch-active-bar" hidden></div>
     <section class="channel-list">
-      {_render_channel_overview_cards(ch_list, channel_scores=channel_scores, compact=True)}
+      {_render_channel_overview_cards(ch_list, channel_scores=channel_scores, compact=True, eq_state=eq_state, channels_data=channels_data)}
     </section>
     """
 
@@ -9664,7 +9974,38 @@ def build_cockpit_page(
         or _safe_float(rates.get("us2y_pct"))
         or _safe_float(gold_snap.get("us2y_pct"))
     )
-    rb_us30 = _safe_float(rb_us.get("us30y_pct")) or _safe_float(rates.get("us30y_pct"))
+    rb_us_obs_day = _valid_iso_date(
+        rb_us.get("us10y_observation_date")
+        or gold_snap.get("us_nominal_treasury_observation_date")
+        or rates.get("dfii10_treasury_date")
+    )
+    rb_us30 = (
+        _safe_float(rb_us.get("thirty_year_official_pct"))
+        or _safe_float(rates.get("us30y_treasury_official_pct"))
+        or _safe_float(gold_snap.get("us30y_treasury_official_pct"))
+    )
+    if rb_us30 is None and rb_us_obs_day:
+        for krow in ((kline_manifest or {}).get("catalog") or []):
+            if (
+                isinstance(krow, dict)
+                and krow.get("id") == "rate_US30Y"
+                and krow.get("stale") is False
+                and _valid_iso_date(krow.get("latest_date")) == rb_us_obs_day
+            ):
+                rb_us30 = _safe_float(krow.get("latest_close"))
+                break
+    if rb_us30 is None and rb_us_obs_day:
+        us_note = str(rb_us.get("note") or "")
+        mm_day_pat = f"{int(rb_us_obs_day[5:7])}月{int(rb_us_obs_day[8:10])}日"
+        if mm_day_pat in us_note:
+            m_us30_note = re.search(
+                r"名义\s*2\s*年[、，,]\s*10\s*年[、，,]\s*30\s*年[^0-9]{0,20}\d+(?:\.\d+)?%[、，,]\s*\d+(?:\.\d+)?%[、，,]\s*(\d+(?:\.\d+)?)%",
+                us_note,
+            )
+            if m_us30_note:
+                rb_us30 = _safe_float(m_us30_note.group(1))
+    if rb_us30 is None:
+        rb_us30 = _safe_float(rb_us.get("us30y_pct")) or _safe_float(rates.get("us30y_pct"))
     rb_dfii = _safe_float(rb_us.get("dfii10_pct")) or _safe_float(rb_us.get("tips_dfii10_pct")) or _safe_float(rates.get("dfii10_pct")) or _safe_float(gold_snap.get("dfii10_live_pct"))
     rb_spread = _safe_float(rb_core.get("cn_us_10y_spread_bp"))
     if rb_spread is None:
@@ -9680,14 +10021,19 @@ def build_cockpit_page(
     rb_dfii_s = _fmt_num(rb_dfii, ".2f", suffix="%")
     rb_gc_s = _fmt_num(rb_gc001, ".3f", suffix="%")
     rb_dr_s = _fmt_num(rb_dr001, ".3f", suffix="%")
-    rb_fx_drag_range = str(rb_fx.get("real_rmb_drag_range") or rb_fx.get("ytd_rmb_drag_label") or "防赚息亏汇").strip()
+    rb_fx_drag_raw = str(rb_fx.get("real_rmb_drag_range") or rb_fx.get("ytd_rmb_drag_label") or "防赚息亏汇").strip()
+    m_fx_pair = re.search(r"(\d+\.\d{3,4})\s*[/／]\s*(\d+\.\d{3,4})", rb_fx_drag_raw)
+    if len(rb_fx_drag_raw) > 18 and m_fx_pair:
+        rb_fx_drag_range = f"{m_fx_pair.group(1)} / {m_fx_pair.group(2)}"
+        rb_fx_drag_meta = "中行现汇买卖价 · 防赚息亏汇，换汇先算点差"
+    elif len(rb_fx_drag_raw) > 18:
+        rb_fx_drag_range = "按银行实盘买卖价核算"
+        rb_fx_drag_meta = rb_fx_drag_raw
+    else:
+        rb_fx_drag_range = rb_fx_drag_raw
+        rb_fx_drag_meta = "防赚息亏汇 · 换汇前先算汇损"
     rb_fx_spot = _fmt_num(_safe_float(rb_fx.get("usd_cny_spot")) or _safe_float(rates.get("usd_cny_1630")) or _safe_float(rates.get("usd_cnh")), ".4f")
     rb_cn_obs_day = _valid_iso_date(rb_cn.get("cgb10y_official_curve_date") or eq_state.get("as_of_cst", "")[:10])
-    rb_us_obs_day = _valid_iso_date(
-        rb_us.get("us10y_observation_date")
-        or gold_snap.get("us_nominal_treasury_observation_date")
-        or rates.get("dfii10_treasury_date")
-    )
     rb_verdict = str(rb_core.get("headline") or rb_core.get("verdict_plain") or "中债短融/短债与美元短债双盾并举；严禁把30年超长债或破净理财当保本活钱，警惕未锁汇美元赚息亏汇。")
     rb_cn_dur = _short_stance_lbl(rb_dur.get("cn_short_cash") or rb_dur.get("cn_short_label"), "活钱/短债优先")
     rb_cn_long_dur = _short_stance_lbl(rb_dur.get("cn_intermediate_long") or rb_dur.get("cn_long_label"), "长债控久期")
@@ -9812,6 +10158,8 @@ def build_cockpit_page(
     promotion_gold_strip_html = _render_promotion_and_gold_dual_track_strip(
         realtime_eval,
         gold_blocked=(not gold_new_buy or gold_tier_code == "Tier 0"),
+        gold_snap=gold_snap,
+        site_profile=site_profile,
     )
     policy_calendar_html = _render_policy_calendar_section(
         policy_calendar, eq_state, gold_blocked=(not gold_new_buy or gold_tier_code == "Tier 0")
@@ -9843,7 +10191,7 @@ def build_cockpit_page(
     <section class="exec-masthead">
       <div class="exec-top">
         <span class="compact-alert-pill" title="{esc(alert_label)}"><span class="live-pulse"></span>{esc(live_pill_short)}</span>
-        <span class="sec-sub">每日北京时间班次 07:30 · 11:30 · 18:00 · 资料截至 {esc(eq_as_of or gold_as_of or "待核")} · {esc(coverage_summary)}</span>
+        <span class="sec-sub">北京时间常规班次：周一至周五 07:30 早报 · 周日及周一至周五 18:00 晚报 · 资料截至 {esc(eq_as_of or gold_as_of or "待核")} · {esc(coverage_summary)}</span>
       </div>
       <div class="exec-main">
         <div class="exec-copy">
@@ -10071,7 +10419,7 @@ def build_cockpit_page(
           <button type="button" class="m-sub-tile" data-kline-jump="fx_USDCNH" data-kline-tab="gold_macro" title="点击查看离岸人民币 USD/CNH 汇率 K 线">
             <span class="m-sub-head"><span>💱 未锁汇美元汇损</span><span class="m-sub-grade">盯 {esc(rb_fx_spot)}</span></span>
             <span class="m-sub-val">{esc(rb_fx_drag_range)}</span>
-            <span class="m-sub-meta">防赚息亏汇 · 换汇前先算汇损</span>
+            <span class="m-sub-meta">{esc(rb_fx_drag_meta)}</span>
           </button>
         </div>
         <div class="m-stat-strip">
@@ -10349,9 +10697,109 @@ def build_doc_toolbar(
 _COLOR_MARKS: dict[str, str] = {"g": "●", "b": "◆", "y": "▲", "r": "×"}
 
 
+CRYPTO_BANNED_CODES: frozenset[str] = frozenset({"MSTR", "COIN"})
+
+_STOCK_PARADIGM_LABELS: dict[str, str] = {
+    "banks_pb_rotce": "银行 · PB/ROE",
+    "core_consumer_pharma": "消费医药 · PE/股息",
+    "cyclical_mid_cycle": "周期资源 · 中枢PE",
+    "insurers_pev_nbv": "保险 · P/EV",
+    "reits_p_affo": "REITs · P/AFFO",
+    "saas_rule_of_40": "软件SaaS · Rule40",
+    "semi_normalized_pe": "半导体 · 常态PE",
+    "utility_dividend_ddm": "公用事业 · 股息DDM",
+}
+
+
+def _load_stock_fundamentals_map(
+    stock_fundamentals: dict[str, Any] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Build canonical_id ('market:code') -> stock fundamental record lookup (read-only fallback)."""
+    doc = stock_fundamentals
+    if doc is None:
+        fpath = EQUITY_DIR / "state" / "stock_fundamentals.json"
+        if fpath.is_file():
+            try:
+                loaded = json.loads(fpath.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    doc = loaded
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                doc = None
+    out: dict[str, dict[str, Any]] = {}
+    for row in (doc or {}).get("stocks") or []:
+        if not isinstance(row, dict):
+            continue
+        cid = str(row.get("canonical_id") or "").strip()
+        mkt = str(row.get("market") or "").strip()
+        cd = str(row.get("code") or "").strip().upper()
+        if cid:
+            out[cid] = row
+        if mkt and cd:
+            out[f"{mkt}:{cd}"] = row
+    return out
+
+
+_CONSUMER_PHARMA_SECTOR_RE = re.compile(r"(?:消费|医药|医疗|药械|中药|食品|酿酒|家电|零售|保健|日化|餐旅|酒店)")
+
+
+def _build_stock_fundamentals_payload(
+    row: dict[str, Any] | None, *, sector: str = ""
+) -> dict[str, Any] | None:
+    if not isinstance(row, dict):
+        return None
+    paradigm = str(row.get("valuation_paradigm") or "").strip()
+    if paradigm == "core_consumer_pharma" and not _CONSUMER_PHARMA_SECTOR_RE.search(str(sector or "")):
+        paradigm_lbl = "核心盈利 · PE/现金流"
+    else:
+        paradigm_lbl = _STOCK_PARADIGM_LABELS.get(paradigm, paradigm)
+    pe = _safe_float(row.get("pe_ttm"))
+    pb = _safe_float(row.get("pb"))
+    roe = _safe_float(row.get("roe_pct"))
+    fcf = _safe_float(row.get("fcf_yield_pct"))
+    ev_ebitda = _safe_float(row.get("ev_ebitda"))
+    div_y = _safe_float(row.get("dividend_yield_pct"))
+    primary_metric = ""
+    if paradigm == "banks_pb_rotce" and pb is not None and pb > 0:
+        primary_metric = f"PB {pb:.2f}x"
+    elif paradigm == "utility_dividend_ddm" and div_y is not None and div_y > 0:
+        primary_metric = f"股息 {div_y:.2f}%"
+    elif pe is not None and pe > 0:
+        primary_metric = f"年报PE {pe:.1f}x"
+    elif pb is not None and pb > 0:
+        primary_metric = f"PB {pb:.2f}x"
+    elif fcf is not None:
+        primary_metric = f"FCF {fcf:.1f}%"
+    elif ev_ebitda is not None and ev_ebitda > 0:
+        primary_metric = f"EV/EBITDA {ev_ebitda:.1f}x"
+    elif (row.get("extra_verified_metrics") or {}).get("is_loss_making_annual"):
+        primary_metric = "年报亏损"
+    val_sum = row.get("valuation_summary") if isinstance(row.get("valuation_summary"), dict) else {}
+    return {
+        "industry_paradigm": paradigm,
+        "paradigm_label": paradigm_lbl,
+        "primary_metric": primary_metric,
+        "pe_ttm": round(pe, 2) if pe is not None else None,
+        "pb": round(pb, 2) if pb is not None else None,
+        "roe": round(roe, 2) if roe is not None else None,
+        "fcf_yield": round(fcf, 2) if fcf is not None else None,
+        "ev_ebitda": round(ev_ebitda, 2) if ev_ebitda is not None else None,
+        "dividend_yield_pct": round(div_y, 2) if div_y is not None else None,
+        "valuation_summary": {
+            k: val_sum[k]
+            for k in ("action_signal", "composite_z", "valuation_z", "peer_group_size")
+            if k in val_sum
+        } if val_sum else {},
+        "as_of_date": str(row.get("as_of_date") or ""),
+    }
+
+
 def _render_static_screener_row(stock: dict[str, Any]) -> str:
     """Render static initial screener row matching app.js renderScreener() identically (zero CLS)."""
-    ce = stock.get("causal_eval")
+    is_crypto_banned = bool(
+        stock.get("crypto_banned")
+        or str(stock.get("code") or "").strip().upper() in CRYPTO_BANNED_CODES
+    )
+    ce = None if is_crypto_banned else stock.get("causal_eval")
     explicit_unlocked = stock.get("gold_new_buy_blocked") is False
     is_gold_lock = (
         False
@@ -10363,40 +10811,61 @@ def _render_static_screener_row(stock: dict[str, Any]) -> str:
     )
     gold_blocked = bool(stock.get("gold_new_buy_blocked", True)) if is_gold_lock else False
     raw_col = str(stock["color"])
-    col = str(stock.get("display_color") or ("y" if (is_gold_lock and gold_blocked and raw_col == "g") else raw_col))
+    col = "r" if is_crypto_banned else str(stock.get("display_color") or ("y" if (is_gold_lock and gold_blocked and raw_col == "g") else raw_col))
     if is_gold_lock and gold_blocked and col == "g":
         col = "y"
-    mark = _COLOR_MARKS.get(col, "●")
+    mark = "⛔" if is_crypto_banned else _COLOR_MARKS.get(col, "●")
     div_pct = stock.get("div_pct")
     ah_pct = stock.get("ah_pct")
     rating_day = stock.get("rating_day")
     rating_timestamp = f'<div class="sec-sub">{esc(rating_day)}</div>' if rating_day else ""
     disc_obj = stock.get("company_disclosures") or {}
-    news_html = (
-        f'<div class="sec-sub">{esc(disc_obj["summary"])}</div>'
+    disc_display = str(stock.get("disclosure_display") or "").strip()
+    news_txt = disc_display or (
+        str(disc_obj["summary"])
         if disc_obj.get("status") == "checked" and disc_obj.get("summary")
         else ""
     )
-    rating_label = "同业估值待核" if stock.get("rating_status") == "pending" else stock.get("rating_label")
-    if is_gold_lock and gold_blocked and raw_col == "g":
-        if not rating_label or "红灯锁" not in str(rating_label):
-            rating_label = f"{rating_label or '估值低于同行'}（红灯锁·新仓0%）"
-    elif is_gold_lock and gold_blocked:
-        if not rating_label or "红灯锁" not in str(rating_label):
-            rating_label = f"{rating_label or '同业估值待核'} · 红灯锁"
+    news_html = f'<div class="sec-sub">{esc(news_txt)}</div>' if news_txt else ""
+    if is_crypto_banned:
+        rating_label = "42号禁配 · 0%"
+    else:
+        rating_label = "同业估值待核" if stock.get("rating_status") == "pending" else stock.get("rating_label")
+        if is_gold_lock and gold_blocked and raw_col == "g":
+            if not rating_label or "红灯锁" not in str(rating_label):
+                rating_label = f"{rating_label or '估值低于同行'}（红灯锁·新仓0%）"
+        elif is_gold_lock and gold_blocked:
+            if not rating_label or "红灯锁" not in str(rating_label):
+                rating_label = f"{rating_label or '同业估值待核'} · 红灯锁"
 
-    raw_val = str(stock.get("valuation") or "").strip()
-    val_parts = [p.strip() for p in re.split(r"\s*[·｜|;；]\s*", raw_val) if p.strip()][:4] if raw_val else []
-    val_chips_list = [f'<span class="val-chip">{esc(p)}</span>' for p in val_parts]
-    if isinstance(ce, dict):
-        mp = ce.get("mispricing_pct")
-        if isinstance(mp, (int, float)):
-            mp_cls = " val-pos" if mp >= 2.0 else (" val-neg" if mp <= -2.0 else "")
-            val_chips_list.append(f'<span class="val-chip{mp_cls}">因果估值 {mp:+.1f}%</span>')
-        if ce.get("cone_5d_txt"):
-            val_chips_list.append(f'<span class="val-chip">5日 {esc(ce["cone_5d_txt"])}</span>')
-    if is_gold_lock and gold_blocked:
-        val_chips_list.append('<span class="val-chip val-neg">黄金红灯停·新仓0%</span>')
+    fund_obj = stock.get("fundamentals") if isinstance(stock.get("fundamentals"), dict) else None
+    val_chips_list: list[str] = []
+    if is_crypto_banned:
+        val_chips_list.append('<span class="val-chip val-neg">⛔ 42号禁配 · 0%</span>')
+    else:
+        raw_val = str(stock.get("valuation") or "").strip()
+        val_parts = [p.strip() for p in re.split(r"\s*[·｜|;；]\s*", raw_val) if p.strip()][:4] if raw_val else []
+        if fund_obj:
+            pm = str(fund_obj.get("primary_metric") or "").strip()
+            pl = str(fund_obj.get("paradigm_label") or "").strip()
+            if val_parts and any("未核年报每股收益" in p for p in val_parts) and pm:
+                val_parts = [pm]
+            elif not val_parts and pm:
+                val_parts = [pm]
+            val_chips_list.extend(f'<span class="val-chip">{esc(p)}</span>' for p in val_parts)
+            if pl:
+                val_chips_list.append(f'<span class="val-chip">{esc(pl)}</span>')
+        else:
+            val_chips_list.extend(f'<span class="val-chip">{esc(p)}</span>' for p in val_parts)
+        if isinstance(ce, dict):
+            mp = ce.get("mispricing_pct")
+            if isinstance(mp, (int, float)):
+                mp_cls = " val-pos" if mp >= 2.0 else (" val-neg" if mp <= -2.0 else "")
+                val_chips_list.append(f'<span class="val-chip{mp_cls}">因果估值 {mp:+.1f}%</span>')
+            if ce.get("cone_5d_txt"):
+                val_chips_list.append(f'<span class="val-chip">5日 {esc(ce["cone_5d_txt"])}</span>')
+        if is_gold_lock and gold_blocked:
+            val_chips_list.append('<span class="val-chip val-neg">黄金红灯停·新仓0%</span>')
     val_chips_html = (
         '<div class="val-chips">'
         + "".join(val_chips_list)
@@ -10953,16 +11422,25 @@ _DEFAULT_IPO_TOOLBOX: tuple[dict[str, str], ...] = (
 
 def _render_ipo_toolbox_section(data: dict[str, Any]) -> str:
     raw = data.get("ipo_toolbox")
+    as_of_date = _valid_iso_date(data.get("as_of_date"))
     title = "全市场打新与低风险增厚工具箱"
     subtitle = "横向覆盖可转债、A 股沪深、北交所、港股与公募 REITs 打新机制与避坑边界"
     items: list[dict[str, str]] = []
 
+    raw_stale = False
     if isinstance(raw, dict):
-        if raw.get("title"):
-            title = str(raw["title"]).strip()
-        if raw.get("subtitle") or raw.get("summary"):
-            subtitle = str(raw.get("subtitle") or raw.get("summary")).strip()
-        seq = raw.get("items") or raw.get("channels") or raw.get("markets") or raw.get("tools") or raw.get("rows") or []
+        raw_t = str(raw.get("title") or "")
+        m_raw_dt = re.search(r"(\d{4}-\d{2}-\d{2})", raw_t)
+        if as_of_date and m_raw_dt and m_raw_dt.group(1) < as_of_date:
+            raw_stale = True
+        if not raw_stale:
+            if raw.get("title"):
+                title = raw_t.strip()
+            if raw.get("subtitle") or raw.get("summary"):
+                subtitle = str(raw.get("subtitle") or raw.get("summary")).strip()
+            seq = raw.get("items") or raw.get("channels") or raw.get("markets") or raw.get("tools") or raw.get("rows") or []
+        else:
+            seq = []
     elif isinstance(raw, list):
         seq = raw
     else:
@@ -11176,7 +11654,9 @@ def build_channels_page(
         _, bk_short = _BUCKET_META[bk]
         stars_str, stars_lbl = _fmt_stars(_channel_risk_stars(ch))
         hnw_tag = ' <span class="ch-hnw-badge">合格投资者</span>' if _is_hnw_channel(ch) else ""
-        _, status, summary = _channel_overview_result(live_ch_scores.get(cid, {}))
+        _, status, summary = _channel_overview_result(
+            live_ch_scores.get(cid, {}), cid=cid, eq_state=eq_state, channels_data=data
+        )
         compare_rows.append(
             f"<tr>"
             f'<td class="nw"><span class="ch-num">{esc(num)}</span> <a href="channels/{esc(cid)}.html"><strong>{esc(ch.get("short_name") or ch.get("name", ""))}</strong></a>{hnw_tag}</td>'
@@ -11204,7 +11684,9 @@ def build_channels_page(
         channels,
         right_cta_html=f'<a href="etfs.html" class="btn btn-sm">{esc(etf_cta_lbl)}</a>',
     )
-    ch_cards_rendered = _render_channel_overview_cards(channels, channel_scores=live_ch_scores)
+    ch_cards_rendered = _render_channel_overview_cards(
+        channels, channel_scores=live_ch_scores, eq_state=eq_state, channels_data=data
+    )
 
     def scenario_vehicles(value: Any) -> str:
         raw = str(value or "")
@@ -11232,12 +11714,23 @@ def build_channels_page(
     ipo_html = _render_ipo_toolbox_section(data)
     warning_wall_html = _render_dual_warning_wall(data, cgb10y_disp)
 
+    def _normalize_d2_schedule_copy(text: Any) -> str:
+        s = str(text or "")
+        if not s:
+            return s
+        s = s.replace("早/午/晚三班次分层刷新", "周一至周五 07:30 早报与周日及周一至周五 18:00 晚报常规刷新（盘中监测衔接 · 兼容历史/手动午报）")
+        s = s.replace("每个交易日早/午/晚三班次", "每周 11 班常规节拍（早报 07:30 + 晚报 18:00，盘中监测衔接）")
+        s = s.replace("早/午/晚三班分层刷新", "每周 11 班早/晚分层刷新（盘中实时监测衔接）")
+        s = s.replace("早/午/晚三班次", "早/晚常规班次（盘中监测衔接）")
+        s = s.replace("午班锁定上金所与A股早盘官收、港股拆息及复牌跨境溢价；", "盘中异动交由实时监测守护衔接（历史与手动午报全兼容）；")
+        return s
+
     pillars = proc.get("pillars") if isinstance(proc.get("pillars"), list) else []
     proc_html = "".join(
         f'<div class="process-card">'
         f'<div class="process-step">STEP {esc(p.get("step", ""))}</div>'
-        f'<div style="font-weight:800;font-size:14.5px;margin-bottom:5px;">{esc(p.get("name", ""))}</div>'
-        f'<div class="sec-sub" style="line-height:1.58;">{esc(p.get("detail", ""))}</div>'
+        f'<div style="font-weight:800;font-size:14.5px;margin-bottom:5px;">{esc(_normalize_d2_schedule_copy(p.get("name", "")))}</div>'
+        f'<div class="sec-sub" style="line-height:1.58;">{esc(_normalize_d2_schedule_copy(p.get("detail", "")))}</div>'
         f"</div>"
         for p in pillars
         if isinstance(p, dict)
@@ -11288,7 +11781,7 @@ def build_channels_page(
 
     <div class="sec-head">
       <h2>{esc(proc.get("title") or "每班调研追踪与质量核验制度")}</h2>
-      <span class="sec-sub">{esc(proc.get("subtitle") or "")}</span>
+      <span class="sec-sub">{esc(_normalize_d2_schedule_copy(proc.get("subtitle") or ""))}</span>
     </div>
     <section class="process-grid">{proc_html}</section>
     """
@@ -11444,10 +11937,22 @@ def build_etfs_page(
         for it in enriched_etfs
     ) or '<tr><td colspan="7" class="sec-sub">当前暂无符合条件的重点 ETF 数据。</td></tr>'
     safe_json = json.dumps(enriched_etfs, ensure_ascii=False).replace("</", "<\\/")
+    display_rules: list[str] = []
+    for r in rules:
+        if not (isinstance(r, str) and r.strip()):
+            continue
+        r_txt = r.strip()
+        if snapshot_day and snapshot_day >= "2026-12-07" and "12/02 景顺 159509" in r_txt:
+            r_txt = (
+                "境内美股与商品溢价铁律：下单前必核实时参考净值（IOPV）与交易所临停公告，"
+                "场内溢价高企或盘初临停期间严禁市价追高（如 12/07 共 10 只纳指跨境基 09:30–10:30 临停一小时，"
+                "标普 513500 发溢价警示）；优先使用恢复限额申购的场外联接按净值分批定投"
+                "（如大成纳指场外联接现行直销 50 元、代销 5 元）。"
+            )
+        display_rules.append(r_txt)
     rules_html = "".join(
         f'<div class="etf-rule-item">{esc(r)}</div>'
-        for r in rules
-        if isinstance(r, str) and r.strip()
+        for r in display_rules
     )
 
     rules_box_html = ""
@@ -11636,6 +12141,9 @@ def build_screener_page(
     hkd_cny_mid_date: str = "",
     realtime_eval: dict[str, Any] | None = None,
     dossier_ids: Any | None = None,
+    stock_fundamentals: dict[str, Any] | None = None,
+    edition_cutoff_label: str = "",
+    edition_as_of_date: str = "",
     site_profile: str = "lab",
 ) -> str:
     is_reader = site_profile == "reader"
@@ -11644,28 +12152,78 @@ def build_screener_page(
     cnt_c = defaultdict(int)
     screener_facts.apply_distributions(stocks, ah_matrix or [])
     stock_causal_lookup = build_p5_asset_lookup(realtime_eval)["stocks"]
+    fund_map = _load_stock_fundamentals_map(stock_fundamentals)
+    ed_date = _valid_iso_date(edition_as_of_date) or _valid_iso_date(default_date)
+    _fresh_cat_re = re.compile(r"(?:12\s*月\s*[3-9]\s*日|12/0[3-9]|2026-12-0[3-9]|正式公告|最新公告|号公告|NT\s*10-Q|337\s*调查|披露)")
     for st in stocks:
         if not st.get("rating_status"):
             st.update(color="b", action_label="评级待核", rating_label="评级待核")
+        code_up = str(st.get("code") or "").strip().upper()
+        is_crypto_banned = code_up in CRYPTO_BANNED_CODES
         cnt_m[st["market"]] += 1
-        eff_col = str(st.get("display_color") or st["color"])
+        eff_col = "r" if is_crypto_banned else str(st.get("display_color") or st["color"])
         if (st.get("is_gold_locked") or st.get("gold_locked")) and st.get("gold_new_buy_blocked") and eff_col == "g":
             eff_col = "y"
         cnt_c[eff_col] += 1
         st["benchmark_time"] = benchmarks[st["market"]]
-        ce = (
-            stock_causal_lookup.get(f"{st['market']}:{st['code']}")
-            or stock_causal_lookup.get(f"{st['market']}:{str(st['code']).upper()}")
-        )
-        if isinstance(ce, dict):
-            st["causal_eval"] = (
-                {**ce, "gold_locked": False}
-                if (st.get("gold_new_buy_blocked") is False and ce.get("gold_locked"))
-                else ce
+        if edition_cutoff_label:
+            st["edition_cutoff_cst"] = edition_cutoff_label
+            st["edition_as_of"] = edition_cutoff_label
+        if is_crypto_banned:
+            st["crypto_banned"] = True
+            st["compliance_lock_label"] = "⛔ 42号禁配 · 0%"
+            st["sector"] = "加密关联（42号禁配）"
+            st["display_color"] = "r"
+            st.pop("causal_eval", None)
+            st["val_chips"] = ["⛔ 42号禁配 · 0%"]
+        else:
+            ce = (
+                stock_causal_lookup.get(f"{st['market']}:{st['code']}")
+                or stock_causal_lookup.get(f"{st['market']}:{code_up}")
             )
+            if isinstance(ce, dict):
+                st["causal_eval"] = (
+                    {**ce, "gold_locked": False}
+                    if (st.get("gold_new_buy_blocked") is False and ce.get("gold_locked"))
+                    else ce
+                )
+            f_row = fund_map.get(f"{st['market']}:{st['code']}") or fund_map.get(f"{st['market']}:{code_up}")
+            f_payload = _build_stock_fundamentals_payload(f_row, sector=str(st.get("sector") or ""))
+            if f_payload:
+                st["fundamentals"] = f_payload
+                chips: list[str] = []
+                raw_v = str(st.get("valuation") or "").strip()
+                if f_payload.get("primary_metric") and ("未核年报每股收益" in raw_v or not raw_v):
+                    chips.append(str(f_payload["primary_metric"]))
+                elif raw_v:
+                    chips.append(raw_v)
+                if f_payload.get("paradigm_label"):
+                    chips.append(str(f_payload["paradigm_label"]))
+                if chips:
+                    st["val_chips"] = chips[:2]
+        dossier_obj = st.get("dossier") if isinstance(st.get("dossier"), dict) else None
+        if dossier_obj and ed_date:
+            d_upd = _valid_iso_date(dossier_obj.get("updated_at") or "")
+            d_cat = str(dossier_obj.get("catalysts") or "")
+            disc_sum = str((st.get("company_disclosures") or {}).get("summary") or st.get("disclosure_summary") or "")
+            if (
+                d_upd
+                and d_upd >= ed_date
+                and _fresh_cat_re.search(d_cat)
+                and any(
+                    marker in disc_sum
+                    for marker in ("所查索引未列新公告", "本期公司公告覆盖待核", "公告索引待核", "未见新公告")
+                )
+            ):
+                st["disclosure_display"] = "见 7 维档案最新公告（本期已刷新）"
     source_labels = " · ".join(
-        f"{label}（{cnt_m[slug]} 家，{esc(benchmarks[slug])}）"
+        f"{label}（{cnt_m[slug]} 家，旗舰基线 {esc(benchmarks[slug])}）"
         for slug, label in (("a-share", "A 股"), ("hk-stock", "港股"), ("us-stock", "美股"))
+    )
+    live_cutoff_prefix = (
+        f"当期数据截点：{esc(edition_cutoff_label)} · "
+        if edition_cutoff_label
+        else ""
     )
 
     safe_json = json.dumps(stocks, ensure_ascii=False, allow_nan=False).replace("</", "<\\/")
@@ -11723,7 +12281,7 @@ def build_screener_page(
                     source_url = r.get(f"{side}_quote_url", "")
                     source = f'<a href="{esc(source_url)}">收盘来源</a>' if source_url else ""
                     receipts.append(f'<div class="sec-sub">{name}交易日 {esc(r[f"{side}_quote_date"])} · '
-                                    f'收件 {esc(captured)} {source}</div>')
+                                    f'收件 {esc(_fmt_receipt_cst_short(captured))} {source}</div>')
         dividend_sources = r.get("dividend_sources") or {}
         source_links = " ".join(
             f'<a href="{esc(source)}">{side.upper()} 股息来源{f" {number}" if len(sources) > 1 else ""}</a>'
@@ -11770,12 +12328,20 @@ def build_screener_page(
         if is_reader
         else '<a href="equity-accuracy.html#candidate-stocks">按公司核对盈利、同行估值与预测结果 →</a>'
     )
+    company_cov_html = asset_evidence.company_coverage(stocks)
+    if is_reader:
+        company_cov_html = re.sub(
+            r'\s*<a\b[^>]*href="scorecard\.html#edition-coverage"[^>]*>.*?</a>',
+            "",
+            company_cov_html,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
     screener_intro_html = inject_glossary_tips(
         f"""
     <div class="sec-head" style="margin-top:4px;">
       <h1>全球 {total} 家核心龙头交互筛选器</h1>
-      <span class="sec-sub">覆盖 {source_labels}。公司详情分别列出公告、经营、价格风险和估值证据。同行估值比较使用最近交易日收盘和已核年度盈利，至少有 3 家可比同业，盈利收益率在同业中位数上下 10% 以内列为接近。股息按所列的分派期间计算。</span>
-      {asset_evidence.company_coverage(stocks)}
+      <span class="sec-sub">{live_cutoff_prefix}覆盖 {source_labels}。公司详情分别列出公告、经营、价格风险和 8 大行业经济估值范式。同行估值比较使用最近交易日收盘和已核年度盈利，至少有 3 家可比同业，盈利收益率在同业中位数上下 10% 以内列为接近。股息按所列的分派期间计算。</span>
+      {company_cov_html}
       {screener_accuracy_link}
     </div>
     """
@@ -11939,7 +12505,7 @@ def build_screener_page(
         </div>
         <div class="dossier-body" id="dossier-modal-body"></div>
         <div class="dossier-foot">
-          <span id="dossier-modal-date" data-default-date="{esc(date_fallback)}">7 维档案刷新日：{esc(date_fallback)}</span>
+          <span id="dossier-modal-date" data-default-date="{esc(date_fallback)}">当期截点：{esc(edition_cutoff_label or date_fallback)} · 7 维档案刷新日：{esc(date_fallback)}</span>
           <a id="dossier-modal-link" href="reports/a-share.html" class="btn btn-sm">前往该市场全景手册 →</a>
         </div>
       </div>
@@ -12105,34 +12671,6 @@ def build_guide_page(
       <a class="guide-step-pill" href="#sec-guide-glossary">⑥ Top {len(GLOSSARY_TERMS)} 词典</a>
     </nav>
 
-    <div class="sec-head" id="sec-guide-tools" style="margin-top:8px;">
-      <h2>🗺️ 全站核心工具地图（按需直达 · 支持 ⌘K 全局快搜）</h2>
-      <span class="sec-sub">首页右上角可一键切换「新手 3 分钟视图 / 完整专业视图」，所有页面均可点 ★ 收藏自选并通过 #wl= 跨设备同步</span>
-    </div>
-    <section class="guide-tool-grid" aria-label="全站核心工具地图">
-      <a class="guide-tool-card" href="index.html">
-        <div class="guide-tool-title">🧭 六大市场驾驶舱 &amp; 宏观气象条</div>
-        <p class="guide-tool-desc">3 秒看清 7 项宏观指标（含银发〔2026〕42号只读流动性温度计）、A/港/美/债/金/非美六大市场红绿灯与今日行动清单。</p>
-      </a>
-      <a class="guide-tool-card" href="charts.html">
-        <div class="guide-tool-title">📈 480+ 全市场交互 K 线终端</div>
-        <p class="guide-tool-desc">覆盖六大市场指数、中美债率、181 ETF 与 231 核心股；内置均线/布林/MACD/KDJ 与小白 10 秒客观技术体检条。</p>
-      </a>
-      <a class="guide-tool-card" href="screener.html">
-        <div class="guide-tool-title">📋 {total_pool} 股因果估值筛选 &amp; 27 对 A/H 矩阵</div>
-        <p class="guide-tool-desc">支持按因果估值偏离与 5 日风险区间排序，查看 7 维深度档案，并动态切换持有期限测算 A/H 税后股息胜负。</p>
-      </a>
-      <a class="guide-tool-card" href="etfs.html">
-        <div class="guide-tool-title">🎯 {esc(etf_lbl)} 雷达 &amp; 跨境三路线对比</div>
-        <p class="guide-tool-desc">按资产大类 × 底层区域 × 6 大交易通道精准筛选，避开高溢价停牌 QDII 与红灯禁买黄金基，实算 QDII/美籍/爱尔兰 UCITS 税后净收益。</p>
-      </a>
-      <a class="guide-tool-card" href="channels.html">
-        <div class="guide-tool-title">🏦 {esc(ch_lbl)}（0–100 动态评分）</div>
-        <p class="guide-tool-desc">从 1 天期逆回购、大额存单、个人养老金抵税到公募 REITs、可转债与 10 元普惠跨境 QDII，附打新工具箱与双层风控警示墙。</p>
-      </a>
-      {guide_sixth_tool_card}
-    </section>
-
     <div class="sec-head" id="sec-guide-lamps" style="margin-top:8px;">
       <h2>① 1 分钟看懂本站「四档信号灯」与每日 3 分钟动线</h2>
       <span class="sec-sub">信号灯是帮你管住手的仓位安全阀，绝非情绪化喊单</span>
@@ -12187,6 +12725,34 @@ def build_guide_page(
         </div>
       </div>
     </div>
+
+    <div class="sec-head" id="sec-guide-tools" style="margin-top:8px;">
+      <h2>② 全站核心工具地图（按需直达 · 支持 ⌘K 全局快搜）</h2>
+      <span class="sec-sub">首页右上角可一键切换「新手 3 分钟视图 / 完整专业视图」，所有页面均可点 ★ 收藏自选并通过 #wl= 跨设备同步</span>
+    </div>
+    <section class="guide-tool-grid" aria-label="全站核心工具地图">
+      <a class="guide-tool-card" href="index.html">
+        <div class="guide-tool-title">🧭 六大市场驾驶舱 &amp; 宏观气象条</div>
+        <p class="guide-tool-desc">3 秒看清 7 项宏观指标（含银发〔2026〕42号只读流动性温度计）、A/港/美/债/金/非美六大市场红绿灯与今日行动清单。</p>
+      </a>
+      <a class="guide-tool-card" href="charts.html">
+        <div class="guide-tool-title">📈 480+ 全市场交互 K 线终端</div>
+        <p class="guide-tool-desc">覆盖六大市场指数、中美债率、181 ETF 与 231 核心股；内置均线/布林/MACD/KDJ 与小白 10 秒客观技术体检条。</p>
+      </a>
+      <a class="guide-tool-card" href="screener.html">
+        <div class="guide-tool-title">📋 {total_pool} 股因果估值筛选 &amp; 27 对 A/H 矩阵</div>
+        <p class="guide-tool-desc">支持按因果估值偏离与 5 日风险区间排序，查看 7 维深度档案，并动态切换持有期限测算 A/H 税后股息胜负。</p>
+      </a>
+      <a class="guide-tool-card" href="etfs.html">
+        <div class="guide-tool-title">🎯 {esc(etf_lbl)} 雷达 &amp; 跨境三路线对比</div>
+        <p class="guide-tool-desc">按资产大类 × 底层区域 × 6 大交易通道精准筛选，避开高溢价停牌 QDII 与红灯禁买黄金基，实算 QDII/美籍/爱尔兰 UCITS 税后净收益。</p>
+      </a>
+      <a class="guide-tool-card" href="channels.html">
+        <div class="guide-tool-title">🏦 {esc(ch_lbl)}（0–100 动态评分）</div>
+        <p class="guide-tool-desc">从 1 天期逆回购、大额存单、个人养老金抵税到公募 REITs、可转债与 10 元普惠跨境 QDII，附打新工具箱与双层风控警示墙。</p>
+      </a>
+      {guide_sixth_tool_card}
+    </section>
 
     <div class="sec-head" id="sec-guide-wallet">
       <h2>③ 我的钱包一键试算（直连今日红绿灯）</h2>
@@ -12405,8 +12971,13 @@ def build_scorecard_page(
     *,
     verify_banner_html: str = "",
     edition_research_html: str = "",
+    site_profile: str = "lab",
 ) -> str:
-    edition_research_html += equity_accuracy_page.published_equity_accuracy.render_rolling_scorecard(REPO_ROOT)
+    is_reader = site_profile == "reader"
+    if is_reader:
+        edition_research_html = ""
+    else:
+        edition_research_html += equity_accuracy_page.published_equity_accuracy.render_rolling_scorecard(REPO_ROOT)
     eq_sc_raw_md = (EQUITY_DIR / "daily" / "SCORECARD.md").read_text(encoding="utf-8")
     gd_sc_raw_md = (GOLD_DIR / "daily" / "SCORECARD.md").read_text(encoding="utf-8")
     sc_stats = parse_scorecard_stats(gd_sc_raw_md, eq_sc_raw_md)
@@ -12422,24 +12993,68 @@ def build_scorecard_page(
     eq_ring_lbl = f'{eq_st["at_least_partial_pct"]:.0f}%'
     gd_ring_lbl = f'{gd_st["at_least_partial_pct"]:.0f}%'
 
-    eq_sc_md = normalize_relative_md_links(_clean_soft_filenames(_strip_scorecard_top_nav(eq_sc_raw_md)))
-    gd_sc_md = normalize_relative_md_links(
-        protect_backticked_comments(_clean_soft_filenames(_strip_scorecard_top_nav(gd_sc_raw_md)))
+    def _scrub_reader_scorecard_md(text: str) -> str:
+        if not is_reader:
+            return text
+        return re.sub(r"\bV7\.\d+\s*", "", text)
+
+    def _fold_gold_scorecard_stacked_leads(md_text: str) -> tuple[str, list[str]]:
+        """Keep only the latest GOLD_EDITION_SCORECARD lead expanded; collect older lead blurbs to fold."""
+        marker_pat = re.compile(r"^<!--\s*GOLD_EDITION_SCORECARD\s+([^>]+?)\s*-->$")
+        lines = md_text.splitlines()
+        out_lines: list[str] = []
+        older_leads: list[str] = []
+        seen_first = False
+        i = 0
+        n = len(lines)
+        while i < n:
+            m = marker_pat.match(lines[i].strip())
+            if m:
+                ed_lbl = m.group(1).strip().replace("_", " ")
+                i += 1
+                block_lines: list[str] = []
+                while i < n:
+                    nxt = lines[i].strip()
+                    if marker_pat.match(nxt) or nxt.startswith((">", "## ", "---")):
+                        break
+                    if nxt:
+                        block_lines.append(nxt)
+                    i += 1
+                if not seen_first:
+                    seen_first = True
+                    if block_lines:
+                        out_lines.append(f"**本期摘要（{ed_lbl}）**：" + " ".join(block_lines))
+                        out_lines.append("")
+                elif block_lines:
+                    older_leads.append(f"<li><strong>{esc(ed_lbl)}</strong>：{esc(clean_md_inline_plain(' '.join(block_lines)))}</li>")
+                continue
+            out_lines.append(lines[i])
+            i += 1
+        return "\n".join(out_lines), older_leads
+
+    gd_sc_folded_md, gd_older_leads = _fold_gold_scorecard_stacked_leads(
+        _scrub_reader_scorecard_md(_clean_soft_filenames(_strip_scorecard_top_nav(gd_sc_raw_md)))
     )
+    eq_sc_md = normalize_relative_md_links(_scrub_reader_scorecard_md(_clean_soft_filenames(_strip_scorecard_top_nav(eq_sc_raw_md))))
+    gd_sc_md = normalize_relative_md_links(protect_backticked_comments(gd_sc_folded_md))
     eq_cl_md = normalize_relative_md_links(
-        _clean_soft_filenames(_strip_scorecard_top_nav(_load_equity_ledger_with_archives("CHANGELOG")))
+        _scrub_reader_scorecard_md(_clean_soft_filenames(_strip_scorecard_top_nav(_load_equity_ledger_with_archives("CHANGELOG"))))
     )
     gd_cl_md = normalize_relative_md_links(
         protect_backticked_comments(
-            _clean_soft_filenames(
-                _strip_scorecard_top_nav(_load_gold_ledger_with_archives("CHANGELOG", is_audit_log=False))
+            _scrub_reader_scorecard_md(
+                _clean_soft_filenames(
+                    _strip_scorecard_top_nav(_load_gold_ledger_with_archives("CHANGELOG", is_audit_log=False))
+                )
             )
         )
     )
     gd_al_md = normalize_relative_md_links(
         protect_backticked_comments(
-            _clean_soft_filenames(
-                _strip_scorecard_top_nav(_load_gold_ledger_with_archives("AUDIT_LOG", is_audit_log=True))
+            _scrub_reader_scorecard_md(
+                _clean_soft_filenames(
+                    _strip_scorecard_top_nav(_load_gold_ledger_with_archives("AUDIT_LOG", is_audit_log=True))
+                )
             )
         )
     )
@@ -12518,6 +13133,16 @@ def build_scorecard_page(
 
     eq_sc_html = _split_long_errata_paragraphs(_normalize_scorecard_outcome_cells(_demote_embedded_h1(eq_sc_html)))
     gd_sc_html = _split_long_errata_paragraphs(_normalize_scorecard_outcome_cells(_demote_embedded_h1(gd_sc_html)))
+    if gd_older_leads:
+        gd_older_fold = (
+            f'<details class="sc-older-fold"><summary>展开更早 {len(gd_older_leads)} 期黄金记分卡班次摘要 ▾</summary>'
+            f'<div class="sc-older-body"><ul class="sc-errata-list">{"".join(gd_older_leads)}</ul></div></details>'
+        )
+        m_first_p = re.search(r"</p>", gd_sc_html, flags=re.IGNORECASE)
+        if m_first_p:
+            gd_sc_html = gd_sc_html[: m_first_p.end()] + gd_older_fold + gd_sc_html[m_first_p.end() :]
+        else:
+            gd_sc_html = gd_older_fold + gd_sc_html
     eq_cl_html = _fold_older_ledger_entries(_demote_embedded_h1(eq_cl_html), keep=3)
     gd_cl_html = _fold_older_ledger_entries(_demote_embedded_h1(gd_cl_html), keep=3)
     gd_al_html = _fold_older_ledger_entries(_demote_embedded_h1(gd_al_html), keep=3)
@@ -12823,17 +13448,26 @@ def _extract_summary_from_daily(md_text: str, meta: dict | None, is_gold: bool) 
                 plain = clean_md_inline_plain(cleaned)
                 if plain:
                     return plain
+        # Priority 2.5: first substantive blockquote lead (stripped of '>' and '**')
+        _meta_prefix_re = re.compile(r"^(?:数据出处|资料来源|数据来源|来源|注|免责声明|阅读提示|关联公开档案|返回)\s*[：:]")
+        for ln in lines[:40]:
+            st = ln.strip()
+            if not st.startswith(">"):
+                continue
+            plain = clean_md_inline_plain(re.sub(r"^>+\s*", "", st))
+            if len(plain) >= 24 and not _meta_prefix_re.match(plain):
+                return plain if len(plain) <= 130 else plain[:129].rstrip(" ，,；;：:") + "…"
         # Priority 3: first substantive lead summary paragraph before methodology fallback
         for ln in lines[:60]:
             st = ln.strip()
             if (
                 not st
-                or st.startswith(("#", ">", "|", "-", "*", "<!--", "---", "```"))
+                or st.startswith(("#", ">", "|", "- ", "* ", "<!--", "---", "```"))
                 or re.match(r"^\d+\.\s+", st)
             ):
                 continue
             plain = clean_md_inline_plain(st)
-            if len(plain) >= 24:
+            if len(plain) >= 24 and not _meta_prefix_re.match(plain):
                 return plain if len(plain) <= 130 else plain[:129].rstrip(" ，,；;：:") + "…"
         if meta and meta.get("methodology"):
             return clean_md_inline_plain(meta["methodology"])
@@ -12920,6 +13554,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
     channels_path = EQUITY_DIR / "state" / "multi_asset_channels.json"
     etf_path = EQUITY_DIR / "state" / "etf_universe.json"
     etf_fund_path = EQUITY_DIR / "state" / "etf_fundamentals.json"
+    stock_fund_path = EQUITY_DIR / "state" / "stock_fundamentals.json"
     dossiers_path = EQUITY_DIR / "state" / "deep_dossiers.json"
     policy_cal_path = EQUITY_DIR / "state" / "policy_calendar.json"
     channels_data = (report_corrections.correct_channel_catalog(load_research_json(channels_path.read_text(encoding="utf-8")))
@@ -12933,6 +13568,14 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
                 etf_fundamentals_data = raw_ef
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             etf_fundamentals_data = None
+    stock_fundamentals_data: dict[str, Any] | None = None
+    if stock_fund_path.is_file():
+        try:
+            raw_sf = json.loads(stock_fund_path.read_text(encoding="utf-8"))
+            if isinstance(raw_sf, dict):
+                stock_fundamentals_data = raw_sf
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            stock_fundamentals_data = None
     dossiers_data = load_research_json(dossiers_path.read_text(encoding="utf-8")) if dossiers_path.is_file() else None
     policy_calendar_data: dict[str, Any] | None = None
     if policy_cal_path.is_file():
@@ -13159,7 +13802,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
     manifest = {
         "name": "全球投研 · 六大市场（A/港/美 · 债/金/非美）",
         "short_name": "全球投研",
-        "description": f"机构级全球跨市场投研门户：A股、港股、美股、中美债率、黄金与非美全球六大市场驾驶舱、全市场 K 线终端、{total_pool}只龙头筛选器与每日早午晚报。",
+        "description": f"机构级全球跨市场投研门户：A股、港股、美股、中美债率、黄金与非美全球六大市场驾驶舱、全市场 K 线终端、{total_pool}只龙头筛选器与每周 11 班早晚研报。",
         "start_url": "./",
         "scope": "./",
         "display": "standalone",
@@ -13315,6 +13958,49 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
                 + body_clean
             )
         body_clean = research_archive.flagship_review_html(updates, m_slug) + body_clean
+        live_mkt = ((eq_state.get("markets") or {}).get(eq_key) or {})
+        live_score = str(live_mkt.get("score") or "待核").strip()
+        live_lamp = str(live_mkt.get("lamp_label") or "防守观察").replace("🛡️", "").strip()
+        if eq_key == "a_share":
+            cap_val = _safe_float(live_mkt.get("equity_cap_pct"))
+            live_cap_txt = f"A 股仓位上限 {int(round(cap_val))}%" if cap_val is not None else "仓位上限见当期日报"
+        elif eq_key == "hk_stock":
+            off_c = _safe_float(live_mkt.get("offshore_equity_cap_pct"))
+            on_c = _safe_float(live_mkt.get("onshore_connect_cap_pct"))
+            live_cap_txt = (
+                f"离岸港股上限 {int(round(off_c))}% / 港股通上限 {int(round(on_c))}%"
+                if off_c is not None and on_c is not None
+                else "港股上限见当期日报"
+            )
+        else:
+            us_c = _safe_float(live_mkt.get("equity_cap_pct"))
+            tech_c = _safe_float(live_mkt.get("tech_new_cap_pct"))
+            live_cap_txt = (
+                f"美元股票上限 {int(round(us_c))}%（科技新仓 {int(round(tech_c))}%）"
+                if us_c is not None and tech_c is not None
+                else "美股上限见当期日报"
+            )
+        g_pass_live = (
+            f"{gold_snap['tier1_passed']}/{gold_snap['tier1_total']}"
+            if isinstance(gold_snap.get("tier1_passed"), int) and isinstance(gold_snap.get("tier1_total"), int)
+            else "待核"
+        )
+        gold_sync_txt = (
+            f"黄金跨轨 {g_pass_live} 关红灯停（新仓 0%）"
+            if gold_tier0_locked
+            else f"黄金跨轨 {g_pass_live} 关按档执行"
+        )
+        live_ed_lbl = fmt_cst_compact(str(eq_state.get("as_of_cst") or "")).removesuffix(" CST") or eq_as_of_disp
+        live_sync_banner = (
+            '<aside class="callout callout-verdict" aria-label="最新班次实时同步">'
+            f'<div class="callout-title">⚡ 最新班次同步（{esc(live_ed_lbl)} 北京时间）</div>'
+            f'<p style="margin:4px 0 8px;">本全景手册提供长期框架与历史基线；最新实时状态为 '
+            f'<strong>{esc(live_lamp)}（{esc(live_score)}）· {esc(live_cap_txt)}</strong> · '
+            f'{esc(gold_sync_txt)}。</p>'
+            f'<a class="btn btn-sm btn-primary" href="../daily/{esc(m_slug)}-latest.html">直达本期最新日报 →</a>'
+            "</aside>"
+        )
+        body_clean = live_sync_banner + body_clean
         issue_slug = f'{m_slug}-flagship-{meta.get("period_slug", "")}'
         read_min = estimate_reading_minutes(body_clean)
         page_html = render_page_shell(
@@ -13673,7 +14359,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
         channels_list=all_chs,
         etf_count=etf_total,
         total_kline_count=total_kline_cnt,
-        footer_ts=next(iter(unique_benchmarks)) if len(unique_benchmarks) == 1 else "",
+        footer_ts=eq_as_of_disp or (next(iter(unique_benchmarks)) if len(unique_benchmarks) == 1 else ""),
         gold_red_light=gold_tier0_locked,
         site_profile=profile,
         content_html=build_screener_page(
@@ -13686,6 +14372,9 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
             hkd_cny_mid_date=hkd_cny_mid_date,
             realtime_eval=realtime_eval_report,
             dossier_ids=dossier_ids,
+            stock_fundamentals=stock_fundamentals_data,
+            edition_cutoff_label=eq_as_of_disp,
+            edition_as_of_date=fund_day,
             site_profile=profile,
         ),
     )
@@ -13788,7 +14477,8 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
             slug_map,
             gold_snap=gold_snap,
             verify_banner_html=sc_verify_banner,
-            edition_research_html=edition_research_page.render(REPO_ROOT, eq_state, non_equity),
+            edition_research_html="" if is_reader else edition_research_page.render(REPO_ROOT, eq_state, non_equity),
+            site_profile=profile,
         ),
     )
     (out_dir / "scorecard.html").write_text(scorecard_html, encoding="utf-8")
@@ -13812,10 +14502,21 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
             content_html=asset_evidence.render_dated_equity_evidence(dated_equity_evidence),
         )
         (out_dir / "research" / asset_evidence.LATE_EQUITY_PAGE).write_text(dated_page, encoding="utf-8")
-        archive_notes += (
-            '<p><a href="research/' + asset_evidence.LATE_EQUITY_PAGE + '">12 月 3 日晚报港美股后续证据</a></p>'
+        late_li = (
+            '<li>2026-12-03 · <a href="research/'
+            + asset_evidence.LATE_EQUITY_PAGE
+            + '">12 月 3 日晚报港美股后续证据</a></li>'
         )
+        if "</ul></section>" in archive_notes:
+            archive_notes = archive_notes.replace("</ul></section>", late_li + "</ul></section>", 1)
+        else:
+            archive_notes += f"<ul>{late_li}</ul>"
         research_count += 1
+    if is_reader:
+        archive_notes = archive_notes.replace(
+            '<a href="equity-accuracy.html">股市判断检验</a>和<a href="non-equity-research.html">非股票研究</a>',
+            '<a href="scorecard.html">公开预测记分卡</a>和<a href="channels.html">12 大多元合规渠道</a>',
+        )
     asset_evidence.pin_research_links(out_dir)
     if is_reader and (out_dir / "research").is_dir():
         for res_html_path in sorted((out_dir / "research").glob("*.html")):
@@ -13921,6 +14622,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
                     calendar_overrides=eq_state.get("calendar_overrides"),
                     dossier_ids=dossier_ids,
                     etf_fundamentals=etf_fundamentals_data,
+                    eq_state=eq_state,
                     site_profile=profile,
                 ),
             )

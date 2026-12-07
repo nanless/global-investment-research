@@ -34,6 +34,12 @@ class FixedIncomeSourceBindingTests(unittest.TestCase):
             fields = packet["feeds"][symbol]["text"].split("~")
             fields[3] = "500"
             packet["feeds"][symbol]["text"] = "~".join(fields)
+        for sse_key in ("sse_688300", "sse_118064"):
+            if sse_key in packet.get("feeds", {}):
+                packet["feeds"][sse_key] = {
+                    **packet["feeds"][sse_key],
+                    "text": packet["feeds"][sse_key]["text"] + " ",
+                }
         with patch.object(fixed_income_factor_graph, "load_non_equity_products_at", return_value=packet):
             changed = fixed_income.evaluate_fixed_income_panoramic(ROOT, include_backtest=False)["layer4_cb_reit_repo"]
         rejected = changed["cb_benchmark"]["live_118064_non_call_sample"]

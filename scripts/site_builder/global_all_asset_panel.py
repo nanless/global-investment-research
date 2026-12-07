@@ -242,6 +242,7 @@ def _render_scoreboard_cards(
     compact: bool,
     detail_href: str,
     models: dict[str, Any],
+    is_reader: bool = False,
 ) -> str:
     equity_anchors = {
         "a_share": ("ashare_panoramic", "indices_12", "000001"),
@@ -288,12 +289,22 @@ def _render_scoreboard_cards(
             f'<div class="causal-radar-src">历史回测：{_esc(bt_line)}</div>'
             "</div>"
         )
-    more_link = (
-        f'<div class="gaa-more-row"><a href="{_esc(detail_href)}">'
-        "进入全球全资产估值与预测明细（全市场指数 · 行业 · 181 只 ETF · 231 只核心股 · 大宗商品 · 中美国债与 12 大渠道） →</a></div>"
-        if compact
-        else ""
-    )
+    if compact and is_reader:
+        more_link = (
+            '<div class="gaa-more-row">'
+            '<a href="screener.html">筛选核心股 →</a> · '
+            '<a href="etfs.html">检索全市场 ETF →</a> · '
+            '<a href="channels.html">对比 12 大合规渠道 →</a> · '
+            '<a href="scorecard.html">查看公开预测记分卡 →</a>'
+            '</div>'
+        )
+    elif compact:
+        more_link = (
+            f'<div class="gaa-more-row"><a href="{_esc(detail_href)}">'
+            "进入全球全资产估值与预测明细（全市场指数 · 行业 · 181 只 ETF · 231 只核心股 · 大宗商品 · 中美国债与 12 大渠道） →</a></div>"
+        )
+    else:
+        more_link = ""
     return f'<div class="gaa-score-grid">{"".join(cards)}</div>{more_link}'
 
 
@@ -1056,10 +1067,15 @@ def render_global_all_asset_panel(
     *,
     compact: bool = False,
     detail_href: str = "equity-accuracy.html#global-all-asset-panel",
+    site_profile: str = "lab",
 ) -> str:
     """Render compact cross-asset summary on homepage or full 6-tab cockpit on equity-accuracy.html."""
     if not isinstance(global_all_assets, dict) or not global_all_assets.get("cross_asset_scoreboard"):
         return ""
+    is_reader = (
+        site_profile == "reader"
+        or detail_href.strip().lower().split("#", 1)[0].endswith("scorecard.html")
+    )
 
     counts = global_all_assets.get("universe_counts") or {}
     scoreboard = global_all_assets.get("cross_asset_scoreboard") or []
@@ -1094,9 +1110,11 @@ def render_global_all_asset_panel(
         "</div>"
     )
 
-    cards_html = _render_scoreboard_cards(scoreboard, compact=compact, detail_href=detail_href, models=global_all_assets)
+    cards_html = _render_scoreboard_cards(
+        scoreboard, compact=compact, detail_href=detail_href, models=global_all_assets, is_reader=is_reader,
+    )
     if compact:
-        ch_strip = _render_channels_12_strip(ch12, compact=True)
+        ch_strip = "" if is_reader else _render_channels_12_strip(ch12, compact=True)
         return f'<div class="gaa-panel">{header_html}{cards_html}{ch_strip}</div>'
 
     us_pane = _render_us_pane(global_all_assets.get("us_panoramic"))

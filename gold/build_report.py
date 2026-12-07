@@ -328,19 +328,32 @@ def svg_chart_china_tax_channels(fig_num: int = 5) -> str:
     ch = SNAP["rmb_channels"]
     base = int(ch["etf_base_rmb"])
     brand = int(ch["brand_store_rmb"])
+    bank_accum = int(ch["bank_accum_rmb"])
+    bank_bar = int(ch["bank_bar_rmb"])
     bank_craft = int(ch["bank_bar_plus_craft_rmb"])
+    sb_bar = int(ch["shuibei_nonmember_bar_rmb"])
+    sb_jewel = int(ch["shuibei_taxed_jewelry_rmb"])
     save_g = int(ch["wedding_save_per_g_rmb"])
     save_pct = float(ch.get("wedding_save_pct", round((save_g / max(brand, 1)) * 100.0, 1)))
     as_short, _, _, _, _, cn_date, _, time_word = _as_of_meta()
 
+    def _fmt_diff(diff: int) -> str:
+        return "平价" if diff == 0 else f"{diff:+d}元"
+
+    accum_diff = bank_accum - base
+    accum_note = (
+        f"{accum_diff:+d}元（参考价·前日基准，卖出扣0.5%）"
+        if bank_accum < base
+        else f"{_fmt_diff(accum_diff)}（卖出扣0.5%）"
+    )
     items = [
-        ("黄金ETF / 交易所原料", base, "+0元（估价基准）", "#1e3a8a"),
-        ("四大行积存金（账面）", int(ch["bank_accum_rmb"]), f"+{int(ch['bank_accum_rmb'])-base}元（卖出扣0.5%）", "#2563eb"),
-        ("四大行标准投资金条", int(ch["bank_bar_rmb"]), f"+{int(ch['bank_bar_rmb'])-base}元（银行报价样例）", "#0f766e"),
-        ("银行金条 + 水贝加工", bank_craft, f"+{bank_craft-base}元（比金店省{save_g}元/克）", "#059669"),
-        ("水贝非会员零售金条", int(ch["shuibei_nonmember_bar_rmb"]), f"+{int(ch['shuibei_nonmember_bar_rmb'])-base}元（含税报价样例）", "#d97706"),
-        ("水贝含税零售首饰", int(ch["shuibei_taxed_jewelry_rmb"]), f"+{int(ch['shuibei_taxed_jewelry_rmb'])-base}元（含税及工费）", "#c2410c"),
-        ("品牌金店挂牌（周大福等）", brand, f"+{brand-base}元（+{((brand-base)/max(base,1))*100:.1f}% 溢价）", "#991b1b"),
+        ("黄金ETF / 交易所原料", base, "平价（估价基准）", "#1e3a8a"),
+        ("四大行积存金（账面）", bank_accum, accum_note, "#2563eb"),
+        ("四大行标准投资金条", bank_bar, f"{_fmt_diff(bank_bar - base)}（银行报价样例）", "#0f766e"),
+        ("银行金条 + 水贝加工", bank_craft, f"{_fmt_diff(bank_craft - base)}（比金店省{save_g}元/克）", "#059669"),
+        ("水贝非会员零售金条", sb_bar, f"{_fmt_diff(sb_bar - base)}（含税报价样例）", "#d97706"),
+        ("水贝含税零售首饰", sb_jewel, f"{_fmt_diff(sb_jewel - base)}（含税及工费）", "#c2410c"),
+        ("品牌金店挂牌（周大福等）", brand, f"{_fmt_diff(brand - base)}（{((brand - base) / max(base, 1)) * 100:+.1f}% 溢价）", "#991b1b"),
     ]
 
     max_price = max(p for _, p, _, _ in items)
@@ -466,8 +479,8 @@ def _top_round_path(x: float, y: float, w: float, h: float, r: float = 6.0) -> s
 
 def svg_chart_mechanical_clock_and_switch(fig_num: int = 4) -> str:
     """Dynamic 2x2 Mechanical Calendar + Data-Driven 4-Step Traffic Light."""
-    dfii_val = SNAP.get("dfii10_fred_official_pct")
-    dfii = float(dfii_val if dfii_val is not None else SNAP["dfii10_live_pct"])
+    dfii_val = SNAP.get("dfii10_live_pct")
+    dfii = float(dfii_val if dfii_val is not None else SNAP["dfii10_fred_official_pct"])
     sp = int(SNAP["spread_2y_ff_bp"])
     vix = float(SNAP["vix_close"])
     spot = int(SNAP["spot_gold_ny_close_rounded"])
@@ -702,20 +715,23 @@ def svg_chart_fx_and_cross_ratios(fig_num: int = 6) -> str:
         else:
             fx_cases.append(item)
 
+    troy_oz_g = 31.1034768
+    parity_base_rmb = (spot_exact * fx_now) / troy_oz_g
+
     x_lbl = 154.0
     x0 = 162.0
-    max_rmb_val = max(base_rmb, max((ye_med / 31.1035) * fx for _, fx, _, _ in fx_cases))
+    max_rmb_val = max(parity_base_rmb, base_rmb, max((ye_med / troy_oz_g) * fx for _, fx, _, _ in fx_cases))
     max_rmb = max(1200.0, float(((int(max_rmb_val) + 199) // 200) * 200))
     bar_max_w = 296.0
 
     def rmb_w(v: float) -> float:
         return round((v / max_rmb) * bar_max_w, 1)
 
-    x_base_rmb = round(x0 + rmb_w(base_rmb), 1)
+    x_base_rmb = round(x0 + rmb_w(parity_base_rmb), 1)
     top_bars = ""
     for i, (lbl, fx, col, hi) in enumerate(fx_cases):
-        rmb_val = (ye_med / 31.1035) * fx
-        gain = ((rmb_val - base_rmb) / base_rmb) * 100.0
+        rmb_val = (ye_med / troy_oz_g) * fx
+        gain = ((rmb_val - parity_base_rmb) / parity_base_rmb) * 100.0
         y = 38 + i * 29
         w = rmb_w(rmb_val)
         if hi:
@@ -777,19 +793,19 @@ def svg_chart_fx_and_cross_ratios(fig_num: int = 6) -> str:
     return f'''
     <div class="chart-box">
       <div class="chart-title">{chart_title}</div>
-      <div class="chart-sub">上：国际金涨到 ${ye_med:,.0f} 时的国内克价（0 元起诚实比例，对比{time_word} {base_rmb:.0f} 元）｜ 下：相对 50 年历史比价位置</div>
+      <div class="chart-sub">上：国际金涨到 ${ye_med:,.0f} 时的国内折算克价（0 元起诚实比例，对比同口径理论平价 {parity_base_rmb:.1f} 元/克）｜ 下：相对 50 年历史比价位置</div>
       <svg viewBox="0 0 640 406" width="100%" role="img" aria-label="{chart_title}" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="640" height="406" fill="#ffffff" rx="6"/>
-        <text x="14" y="20" font-size="11.2" fill="#1e3a8a" font-weight="800">一、汇率账本：如果国际金涨到 ${ye_med:,.0f}（美元涨 +{usd_up:.1f}%），你手里的人民币金能赚多少？</text>
+        <text x="14" y="20" font-size="11.2" fill="#1e3a8a" font-weight="800">一、汇率账本：如果国际金涨到 ${ye_med:,.0f}（美元涨 {usd_up:+.1f}%），你手里的人民币金能赚多少？</text>
         {top_bars}
         <line x1="{x_base_rmb}" y1="32" x2="{x_base_rmb}" y2="182" stroke="#1e3a8a" stroke-width="1.3" stroke-dasharray="4,3"/>
-        <text x="{x_base_rmb}" y="195" text-anchor="middle" font-size="10.2" fill="#1e3a8a" font-weight="700">{time_word} {base_rmb:.0f} 元</text>
+        <text x="{x_base_rmb}" y="195" text-anchor="middle" font-size="10.2" fill="#1e3a8a" font-weight="700">同口径平价 {parity_base_rmb:.1f} 元</text>
 
         <line x1="14" y1="205" x2="626" y2="205" stroke="#cbd5e1" stroke-width="1"/>
         <text x="14" y="221" font-size="11.2" fill="#1e3a8a" font-weight="800">二、50 年跨资产比价尺：黄金目前仅相对高估美股便宜，相对油/铂/银仍明显偏贵</text>
         {bot_bars}
       </svg>
-      <div class="chart-note">数据来源：中国外汇交易中心（{mmdd} 汇率 {fx_now:.2f}）、各大行 2027 汇率预测及 {esc(as_short)} 国际大宗与美股收盘（布油 ${brent_v:.2f}、WTI ${wti_v:.2f}、白银 ${silver_v:.2f}、标普 {spx_v:,.0f}）。</div>
+      <div class="chart-note">数据来源：中国外汇交易中心（{mmdd} 汇率 {fx_now:.2f}）、各大行 2027 汇率预测及 {esc(as_short)} 国际大宗与美股收盘（布油 ${brent_v:.2f}、WTI ${wti_v:.2f}、白银 ${silver_v:.2f}、标普 {spx_v:,.0f}）。汇率账本涨幅统一以同口径理论平价基线测算：${spot_exact:,.2f} × {fx_now:.2f} ÷ 31.1035 ≈ {parity_base_rmb:.1f} 元/克（区别于跨时段上金所日收 {base_rmb:.2f} 元/克），确保汇率维持 {fx_now:.2f} 时人民币与美元涨幅一致（{usd_up:+.1f}%）。</div>
     </div>
     '''
 
@@ -837,9 +853,18 @@ def build_cover_html() -> str:
     peak = int(round(float(SNAP["spot_gold_intraday_high_usd"])))
     peak_26 = float(SNAP.get("spot_gold_2026_peak_usd", 5595.62))
     dd_pct = abs((spot - peak_26) / peak_26) * 100.0
-    dfii_val = SNAP.get("dfii10_fred_official_pct")
-    dfii = float(dfii_val if dfii_val is not None else SNAP["dfii10_live_pct"])
+    dfii_live = SNAP.get("dfii10_live_pct")
+    dfii_fred = SNAP.get("dfii10_fred_official_pct")
+    dfii = float(dfii_live if dfii_live is not None else dfii_fred)
     dfii_lvl = str(SNAP.get("dfii10_level_short", "20年高位"))
+    dfii_tdate = str(SNAP.get("dfii10_treasury_date") or "").strip()
+    m_td = re.match(r"^\d{4}-(\d{2})-(\d{2})$", dfii_tdate) if dfii_live is not None else None
+    dfii_badge = f"{m_td.group(1)}/{m_td.group(2)} 财政部" if m_td else dfii_lvl
+    dfii_sub = (
+        f"{dfii_lvl} · 扣通胀存钱利息过高，压住金价上限"
+        if m_td
+        else "扣通胀存钱利息过高，压住金价上限"
+    )
     passed = int(SNAP["tier1_passed"])
     total = int(SNAP["tier1_total"])
     ye_med = int(SNAP.get("bank_2027_yearend_median_usd", 5000))
@@ -876,8 +901,8 @@ def build_cover_html() -> str:
     </div>
     <div class="kpi-card">
       <div class="kpi-label">当下最大压制：真实利息</div>
-      <div class="kpi-val">{dfii:.2f}%（{esc(dfii_lvl)}）</div>
-      <div class="kpi-sub">扣通胀存钱利息过高，压住金价上限</div>
+      <div class="kpi-val">{dfii:.2f}%（{esc(dfii_badge)}）</div>
+      <div class="kpi-sub">{esc(dfii_sub)}</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">普通家庭配置锚 / 渠道</div>

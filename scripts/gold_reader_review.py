@@ -107,11 +107,14 @@ def reviewed_master_markdown(manuscript: str, snapshot: dict) -> str:
         lambda m: f"{m[1]}（假设已持有 10 万元黄金，基准 {basis} 元/克）",
         manuscript,
     )
-    for low, high, first_print in (
-        (711, 733, "5,800 到 8,600"), (660, 680, "12,600 到 15,200"),
-    ):
+    for low, high in ((711, 733), (660, 680)):
         smaller, larger = loss_range(Decimal(100_000), basis, low, high)
-        manuscript = manuscript.replace(f"暂时浮亏 **{first_print} 元**", f"暂时浮亏 **{smaller:,} 到 {larger:,} 元**")
+        manuscript = re.sub(
+            rf"({low}–{high} 元/克[^\n]*?暂时浮亏 \*\*)[\d,]+ 到 [\d,]+( 元\*\*)",
+            lambda m, s=smaller, l=larger: f"{m[1]}{s:,} 到 {l:,}{m[2]}",
+            manuscript,
+            count=1,
+        )
     return manuscript
 
 

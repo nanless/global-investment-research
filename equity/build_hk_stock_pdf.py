@@ -496,7 +496,7 @@ def svg_chart_h6_ah_arbitrage_and_sectors(meta_override: dict | None = None) -> 
         <rect x="0" y="0" width="850" height="{svg_h}" fill="#ffffff" rx="6"/>
         <text x="16" y="24" font-size="9.2" fill="#0f172a" font-weight="800">两地上市公司</text>
         <text x="375" y="24" text-anchor="middle" font-size="9.0" fill="#475569" font-weight="700">← H 股较贵 ｜ A 股较贵 →</text>
-        <text x="628" y="24" font-size="9.2" fill="#0f172a" font-weight="800">原刊对比说明</text>
+        <text x="628" y="24" font-size="9.2" fill="#0f172a" font-weight="800">对比说明</text>
         <line x1="{zero_x:.1f}" y1="34" x2="{zero_x:.1f}" y2="{strip_y-6}" stroke="#64748b" stroke-width="1.2"/>
         {rows_xml}
         <rect x="14" y="{strip_y}" width="822" height="24" fill="#f0fdfa" stroke="#99f6e4" stroke-width="0.9" rx="4"/>

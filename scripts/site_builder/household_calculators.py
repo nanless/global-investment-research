@@ -389,6 +389,8 @@ def render_mortgage_tail_calculator(*, id_prefix: str = "", default_yield_pct: f
         f'<input id="{p}-principal" type="number" class="wcalc-input" data-mt-principal="1" min="10000" max="20000000" step="10000" value="800000"></div>'
         f'<div class="calc-field"><label for="{p}-bracket">个税边际税档（综合所得）</label>'
         f'<select id="{p}-bracket" class="wcalc-input" data-mt-bracket="1">{_bracket_options_html(20)}</select></div>'
+        f'<div class="calc-field"><label for="{p}-yield">稳健无风险参照收益（%，税后）</label>'
+        f'<input id="{p}-yield" type="number" class="wcalc-input" data-mt-yield="1" min="0" max="15.0" step="0.05" value="{default_yield_pct:.2f}"></div>'
         "</div>"
         '<div class="wcalc-extra-row">'
         f'<label class="wcalc-check" for="{p}-firsthome">'
@@ -447,6 +449,8 @@ def render_insurance_irr_calculator(*, id_prefix: str = "") -> str:
         f'<input id="{p}-surrender" type="number" class="wcalc-input" data-ins-surrender="1" min="0" max="50000000" step="10000" value="360000"></div>'
         f'<div class="calc-field"><label for="{p}-realize">分红实现率压测（%，保证产品填 100）</label>'
         f'<input id="{p}-realize" type="number" class="wcalc-input" data-ins-realize="1" min="0" max="150" step="5" value="100"></div>'
+        f'<div class="calc-field"><label for="{p}-guaranteed">合同保证退保底线（元，选填）</label>'
+        f'<input id="{p}-guaranteed" type="number" class="wcalc-input" data-ins-guaranteed="1" min="0" max="50000000" step="10000" value="" placeholder="留空按已交保费估"></div>'
         "</div>"
         '<div class="calc-out" data-ins-out="1">'
         '<div class="table-wrap"><table class="data-table">'
@@ -523,7 +527,7 @@ def render_guide_calculators_hub() -> str:
     directory_cards = (
         '<a class="guide-tool-card" href="index.html#sec-four-buckets">'
         '<div class="guide-tool-title">① 💼 我的钱包 5 桶一键试算器</div>'
-        '<p class="guide-tool-desc">直连当日红绿灯与 50 万存保/6 万美元美股遗产税阈值，按四笔钱实时拆算金额（亦见下方本页试算）。</p>'
+        '<p class="guide-tool-desc">直连当日红绿灯与 50 万存保/6 万美元美股遗产税阈值，按四笔钱实时拆算金额（亦见上方本页试算）。</p>'
         "</a>"
         '<a class="guide-tool-card" href="channels/qdii_mrf.html#sec-three-route-calc">'
         '<div class="guide-tool-title">② 🌍 全球跨境三路线 CRS 与遗产税对比器</div>'
@@ -556,7 +560,7 @@ def render_guide_calculators_hub() -> str:
     )
     return (
         '<div class="sec-head" id="sec-guide-calculators">'
-        "<h2>🧮 7 大本地零上传精算工具箱（含外币汇损加餐工具）</h2>"
+        "<h2>④ 🧮 7 大本地零上传精算工具箱（含外币汇损加餐工具）</h2>"
         '<span class="sec-sub">全部公式 100% 与后端精算引擎对齐 · 纯浏览器本地运算零数据上传 · 离线可用</span>'
         "</div>"
         f'<section class="guide-tool-grid" aria-label="7 大本地零上传精算工具箱目录">{directory_cards}</section>'

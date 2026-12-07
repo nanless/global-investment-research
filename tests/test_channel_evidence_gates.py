@@ -40,7 +40,7 @@ def fund_row(code, close, day):
         ],
         "nav": 1.0, "last_nav_date": day,
         "nav_sources": [{"url": f"https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode={code}",
-                         "observation_date": day, "received_at": f"{day}T18:00:00+08:00", "response_sha256": "c" * 64}],
+                         "observation_date": day, "received_at": f"{day}T15:15:00+08:00", "response_sha256": "c" * 64}],
     }
 
 
@@ -87,8 +87,15 @@ class ChannelEvidenceGatesTest(unittest.TestCase):
             recovered = load_non_equity_products_at(root, "2026-12-02T18:34:00+08:00")
             self.assertEqual(recovered["feeds"]["fx"]["data"]["bid"], 6.65)
 
+    def _latest_a_share_session(self):
+        market_state = json.loads((ROOT / "equity/state/market_state.json").read_bytes())
+        cutoff_dt = datetime.fromisoformat(market_state["as_of_cst"])
+        target_day = non_equity_funds.target("a-share", cutoff_dt, market_state.get("calendar_overrides") or [])
+        return cutoff_dt, target_day
+
     def test_verified_fund_comparison_before_threshold_and_trade_checks(self):
-        day = self.fixed_income["as_of_date"]
+        cutoff_dt, day = self._latest_a_share_session()
+        late_received = (cutoff_dt + timedelta(minutes=1)).isoformat()
         open_confirmed = {"status": "open_confirmed", "secondary_status": "open_confirmed", "open_verified": True}
         suspended = {"status": "suspension_recorded", "secondary_status": "suspended", "open_verified": False}
         unverified = {
@@ -104,7 +111,7 @@ class ChannelEvidenceGatesTest(unittest.TestCase):
                 (1.0, {"suspended": True}, open_confirmed, False, "pending_nav", False),
                 (1.0, {}, suspended, False, "suspended", False),
                 (1.0, {}, unverified, True, None, True),
-                (1.0, {"quote_received_at": f"{day}T23:59:00+08:00"}, open_confirmed, False, "pending_nav", False),
+                (1.0, {"quote_received_at": late_received}, open_confirmed, False, "pending_nav", False),
                 (1.0, {"premium_observation": {}, "nav": 1.0, "last_nav_date": "2026-11-20"}, open_confirmed, False, "pending_nav", False),
             ):
                 with self.subTest(code=code, close=close, changes=changes, secondary=secondary_state["secondary_status"]):
@@ -130,7 +137,7 @@ class ChannelEvidenceGatesTest(unittest.TestCase):
         self.assertIsNone(product["premium_pct"])
 
     def test_blocked_us_fund_does_not_change_score_of_eligible_fund(self):
-        day = self.fixed_income["as_of_date"]
+        _, day = self._latest_a_share_session()
         eligible = fund_row("513300", 1.01, day)
         blocked = fund_row("159509", 1.08, day)
         blocked["nav_sources"][0].update(

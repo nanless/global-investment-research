@@ -591,7 +591,7 @@ class PortalAHGoldAndUsdJpyP0Tests(unittest.TestCase):
         for row in live_rows:
             if row["ah_premium_pct"] is not None:
                 self.assertTrue(row.get("quote_date"))
-                self.assertIn(row.get("quote_tier"), ("收盘核验", "官方收盘", "双源核验", "盘中参考", None))
+                self.assertIn(row.get("quote_tier"), ("收盘核验", "官方收件", "官方收盘", "双源核验", "盘中参考", None))
 
     def test_gold_locked_stock_never_renders_row_g_when_blocked_and_unlocks_on_green_light(self) -> None:
         # 1. Red-light locked (lower rating): never renders row-g / act-g
@@ -700,6 +700,8 @@ class PortalAHGoldAndUsdJpyP0Tests(unittest.TestCase):
         node = shutil.which("node")
         if node:
             src = APP_JS_PATH.read_text(encoding="utf-8")
+            m_crypto_set = re.search(r"const CRYPTO_BANNED_CODES = [^\n]+;", src)
+            m_crypto_fn = re.search(r"function isStockCryptoBanned\(st\)\s*\{[\s\S]*?\n    \}", src)
             m_gl = re.search(r"function isStockGoldLocked\(st\)[\s\S]*?function matchesPreset\(st, preset\)\s*\{[\s\S]*?\n    \}", src)
             m_badge = re.search(r"function stockRatingBadge\(st\)\s*\{[\s\S]*?\n    \}", src)
             self.assertIsNotNone(m_gl)
@@ -709,6 +711,8 @@ class PortalAHGoldAndUsdJpyP0Tests(unittest.TestCase):
                 "const escHtml = (s) => String(s == null ? '' : s);\n"
                 "const WatchlistStore = { has: () => false };\n"
                 "const COLOR_MARK = { g: '●', y: '●', r: '●', b: '●' };\n"
+                + (m_crypto_set.group(0) + "\n" if m_crypto_set else "")
+                + (m_crypto_fn.group(0) + "\n" if m_crypto_fn else "")
                 + m_gl.group(0) + "\n" + m_badge.group(0) + "\n"
                 "const unlocked = { code:'601899', color:'g', rating_status:'lower', rating_label:'估值低于同行', is_gold_exposed:true, is_gold_locked:false, gold_locked:false, gold_new_buy_blocked:false, causal_eval:{gold_locked:true} };\n"
                 "const nemPend = { code:'NEM', color:'y', rating_status:'pending', rating_label:'评级暂待核验 · 红灯锁', is_gold_exposed:true, is_gold_locked:true, gold_locked:true, gold_new_buy_blocked:true };\n"

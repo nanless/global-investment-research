@@ -151,14 +151,80 @@
     return st.fund_assessment?.benchmark_exposure?.label || st.tracking_index || "基准凭证待核";
   }
 
-  function fundLiquidity(st) {
-    const row = st.fund_assessment?.liquidity;
-    if (row?.status === "verified" && isFiniteNum(row.value)) {
-      return [row.day, "成交", row.value.toLocaleString("zh-CN"), row.currency].join(" ");
+  function currencyUnitZh(currency) {
+    const c = String(currency || "").trim().toUpperCase();
+    if (!c || c === "CNY" || c === "RMB" || c === "元") return "元";
+    if (c === "HKD" || c === "港元" || c === "港币") return "港元";
+    if (c === "USD" || c === "美元") return "美元";
+    if (c === "EUR" || c === "欧元") return "欧元";
+    if (c === "GBP" || c === "英镑") return "英镑";
+    if (c === "JPY" || c === "日元") return "日元";
+    return String(currency || "").trim();
+  }
+
+  function formatTurnoverCn(val, currency) {
+    if (!isFiniteNum(val)) return "待核";
+    const unit = currencyUnitZh(currency);
+    const abs = Math.abs(val);
+    const sign = val < 0 ? "-" : "";
+    if (abs >= 1e8) {
+      return sign + (abs / 1e8).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " 亿" + unit;
     }
-    const rawLiq = String(st.liquidity || "").trim();
-    if (rawLiq && rawLiq !== "当日成交金额待核" && rawLiq !== "待核" && rawLiq.indexOf("官收") === -1) {
-      return rawLiq;
+    if (abs >= 1e4) {
+      return sign + (abs / 1e4).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " 万" + unit;
+    }
+    return sign + abs.toLocaleString("zh-CN", { maximumFractionDigits: 2 }) + " " + unit;
+  }
+
+  function formatRawTurnoverText(text) {
+    return String(text || "").replace(
+      /(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{5,}(?:\.\d+)?)\s*(CNY|RMB|HKD|USD|EUR|GBP|JPY)\b/gi,
+      function (match, numStr, cur) {
+        const n = parseFloat(String(numStr).replace(/,/g, ""));
+        return Number.isFinite(n) ? formatTurnoverCn(n, cur) : match;
+      }
+    );
+  }
+
+  function isStaleEtfLiquidity(rawLiq, st) {
+    if (!rawLiq || rawLiq === "当日成交金额待核" || rawLiq === "待核") return true;
+    if (/(?:官收|人民币收盘|常规盘收盘|收盘\s*\d|收盘尚未取得|往期观察)/.test(rawLiq)) return true;
+    const hasNewerClose = Boolean(
+      (st && st.kline_close_label) ||
+      (st && st.fund_assessment && st.fund_assessment.verified_close && st.fund_assessment.verified_close.day)
+    );
+    if (hasNewerClose) {
+      if (rawLiq.indexOf("收盘") !== -1) return true;
+      const closeRef = String(
+        (st.fund_assessment && st.fund_assessment.verified_close && st.fund_assessment.verified_close.day) ||
+        st.kline_close_label ||
+        ""
+      );
+      const cm = closeRef.match(/(\d{4})-(\d{2})-(\d{2})/);
+      const lm = rawLiq.match(/(?:^|[^\d])(\d{1,2})\s*(?:\/|月)\s*(\d{1,2})(?:日|\b)/);
+      if (cm && lm) {
+        const closeMd = parseInt(cm[2], 10) * 100 + parseInt(cm[3], 10);
+        const liqMd = parseInt(lm[1], 10) * 100 + parseInt(lm[2], 10);
+        if (liqMd !== closeMd) {
+          const diff = closeMd - liqMd;
+          if ((diff > 0 && diff < 600) || diff < -600) return true;
+        }
+      }
+    }
+    if (/(?:^|[^\d])(?:11\/\d{1,2}|12\/0?[123]|11月\d{1,2}日|12月[123]日)/.test(rawLiq)) {
+      return true;
+    }
+    return false;
+  }
+
+  function fundLiquidity(st) {
+    const row = st && st.fund_assessment ? st.fund_assessment.liquidity : null;
+    if (row && row.status === "verified" && isFiniteNum(row.value)) {
+      return [row.day, "成交", formatTurnoverCn(row.value, row.currency)].join(" ");
+    }
+    const rawLiq = String((st && st.liquidity) || "").trim();
+    if (rawLiq && !isStaleEtfLiquidity(rawLiq, st)) {
+      return formatRawTurnoverText(rawLiq);
     }
     return "交易所成交额待补";
   }
@@ -213,9 +279,9 @@
         : (holdings.as_of ? "目录所引资料 " + holdings.as_of : "待核")) + sourceLink(holdings.source || holdings, "持仓出处")],
       ["收盘与单位净值", escHtml(nav.detail || "待核") + (previous
         ? '<br>' + escHtml('近期已核单位净值 ' + previous.day + ' ' + previous.value + ' ' + previous.currency) + sourceLink(previous.sources?.[0], "单位净值出处") : "")],
-      ["当日成交金额", escHtml(liquidity.status === "verified"
-        ? [liquidity.day, liquidity.value.toLocaleString("zh-CN"), liquidity.currency].join(" ")
-        : (liquidity.detail || "待核")) + sourceLink(liquidity.source, "交易所行情")],
+      ["当日成交金额", escHtml(liquidity.status === "verified" && isFiniteNum(liquidity.value)
+        ? [liquidity.day, formatTurnoverCn(liquidity.value, liquidity.currency)].join(" ")
+        : formatRawTurnoverText(liquidity.detail || "待核")) + sourceLink(liquidity.source, "交易所行情")],
       ["费用", escHtml(fee.label || fee.detail || "待核") + sourceLink(fee.source, "费用出处")],
       ["二级市场", escHtml(!fieldLock ? trade.secondary?.detail || "交易安排待核" : "交易安排待核")],
       ["一级申购与赎回", escHtml(primary.status === "documented"
@@ -2444,6 +2510,180 @@
       }
     });
 
+    const CRYPTO_BANNED_CODES = new Set(["MSTR", "COIN"]);
+    const VALUATION_PARADIGM_META = {
+      banks_pb_rotce: {
+        short: "银行·有形市净率",
+        label: "银行/资本负债表金融（P/TBV vs ROTCE-Ke）",
+        plain: "按有形市净率与有形净资产回报率、不良率及拨备覆盖率核验",
+      },
+      insurers_pev_nbv: {
+        short: "保险·内含价值",
+        label: "保险（P/EV + NBV增速 + 10Y利率敏感度）",
+        plain: "按市含率（P/EV）、新业务价值增速与十年期国债利率敏感度核验",
+      },
+      reits_p_affo: {
+        short: "REITs·现金流分派",
+        label: "REITs与核心收租地产（P/AFFO + 隐含Cap Rate利差）",
+        plain: "按可供分派现金流倍数（P/AFFO）及隐含资本化率减国债利差核验",
+      },
+      saas_rule_of_40: {
+        short: "软件·40法则",
+        label: "SaaS与AI软件（Rule of 40 + EV/Rev + 扣SBC自由现金流）",
+        plain: "按营收增速加利润率（40 法则）、市销率及扣股权激励自由现金流核验",
+      },
+      semi_normalized_pe: {
+        short: "半导体·跨周期PE",
+        label: "半导体与算力硬件（跨周期正常化PE + EV/Sales + 资本开支/库存周期）",
+        plain: "按跨周期正常化市盈率与库存、资本开支周期位置核验",
+      },
+      cyclical_mid_cycle: {
+        short: "周期·中枢估值",
+        label: "上游周期/航运/能源/矿业（周期中枢EV/EBITDA + 现金成本 + 顶峰PE陷阱门控）",
+        plain: "按周期中枢估值与市净率核验，防范景气高点低市盈率陷阱",
+      },
+      utility_dividend_ddm: {
+        short: "公用·股息利差",
+        label: "公用事业/电信高股息（DDM + 税后股息率减10Y国债利差）",
+        plain: "按税后股息率减十年期国债收益率利差及分红稳定性核验",
+      },
+      core_consumer_pharma: {
+        short: "消费制造·核心PE",
+        label: "核心消费/医药/互联网/工业制造（Core PE/EV-EBITDA + ROIC护城河 + FCF转化）",
+        plain: "按核心市盈率、净资产回报率护城河与经营现金流转化核验",
+      },
+    };
+    const VALUATION_SIGNAL_LABELS = {
+      attractive_within_peer_group: "同范式偏有吸引力",
+      fair_value_neutral: "同范式中位附近",
+      expensive_or_weak_within_peer_group: "同范式偏贵或偏弱",
+      cyclical_peak_caution: "周期景气高点警示",
+      accounting_guardrail_caution: "会计/现金流护栏警示",
+      gold_red_light_locked_zero_new_buy: "黄金红灯锁·新仓0%",
+      insufficient_data: "同范式字段待补",
+    };
+    const VALUATION_GUARDRAIL_LABELS = {
+      cyclical_peak_roe_trap_guard: "防范周期高点低PE陷阱",
+      negative_fcf_guard: "经营现金流偏弱护栏",
+      loss_making_or_extreme_multiple_guard: "亏损或极高倍数护栏",
+      gold_red_light_mutex: "黄金红灯互斥锁生效",
+    };
+
+    function isStockCryptoBanned(st) {
+      if (!st) return false;
+      if (st.is_crypto_banned === true || st.crypto_banned === true) return true;
+      return CRYPTO_BANNED_CODES.has(String(st.code || "").trim().toUpperCase());
+    }
+
+    function resolveStockParadigm(st) {
+      if (!st || typeof st !== "object") return null;
+      const fund = st.fundamentals && typeof st.fundamentals === "object" ? st.fundamentals : null;
+      const key = String(
+        st.valuation_paradigm ||
+        (fund && (fund.industry_paradigm || fund.valuation_paradigm)) ||
+        ""
+      ).trim();
+      const meta = key && Object.hasOwn(VALUATION_PARADIGM_META, key) ? VALUATION_PARADIGM_META[key] : null;
+      const sectorStr = String(st.sector || "");
+      const isConsumerPharmaSector = /(?:消费|医药|医疗|药械|中药|食品|酿酒|家电|零售|保健|日化|餐旅|酒店)/.test(sectorStr);
+      const customLabel = String(
+        st.valuation_paradigm_label ||
+        (fund && (fund.paradigm_label || fund.valuation_paradigm_label)) ||
+        ""
+      ).trim();
+      const primaryMetric = String((fund && fund.primary_metric) || "").trim();
+      const summary =
+        (st.valuation_summary && typeof st.valuation_summary === "object" ? st.valuation_summary : null) ||
+        (fund && fund.valuation_summary && typeof fund.valuation_summary === "object" ? fund.valuation_summary : null) ||
+        (st.fundamentals_summary && typeof st.fundamentals_summary === "object" ? st.fundamentals_summary : null);
+      if (!key && !customLabel && !fund && !summary) return null;
+      let shortLbl = (meta && meta.short) || customLabel.split("（")[0] || key;
+      let fullLbl = customLabel || (meta && meta.label) || key;
+      if (key === "core_consumer_pharma" && !isConsumerPharmaSector) {
+        shortLbl = "核心盈利·PE/现金流";
+        if (!customLabel || /消费医药/.test(fullLbl)) {
+          fullLbl = "核心盈利 · PE/现金流（Core PE/EV-EBITDA + ROIC护城河 + FCF转化）";
+        }
+      }
+      return {
+        key: key,
+        short: shortLbl,
+        label: fullLbl,
+        plain: (meta && meta.plain) || "",
+        primaryMetric: primaryMetric,
+        fund: fund,
+        summary: summary,
+      };
+    }
+
+    function renderParadigmDrawerHtml(st, isCryptoBanned) {
+      const info = resolveStockParadigm(st);
+      if (!info) return "";
+      const fund = info.fund || {};
+      const summary = info.summary || {};
+      const extra = fund.extra_verified_metrics && typeof fund.extra_verified_metrics === "object"
+        ? fund.extra_verified_metrics
+        : {};
+      const metrics = [];
+      if (info.primaryMetric) metrics.push("主核指标 " + info.primaryMetric);
+      const pmHasPe = /PE\s*\d/i.test(info.primaryMetric || "");
+      const pmHasPb = /PB\s*\d/i.test(info.primaryMetric || "");
+      const pmHasDiv = /股息\s*\d/.test(info.primaryMetric || "");
+      if (isFiniteNum(fund.pe_ttm) && !pmHasPe) metrics.push("市盈率(TTM) " + fund.pe_ttm.toFixed(1) + "x");
+      if (isFiniteNum(fund.pb) && !pmHasPb) metrics.push("市净率(PB) " + fund.pb.toFixed(2) + "x");
+      const roeVal = isFiniteNum(fund.roe_pct) ? fund.roe_pct : (isFiniteNum(fund.roe) ? fund.roe : null);
+      if (roeVal !== null) metrics.push("净资产收益率(ROE) " + roeVal.toFixed(1) + "%");
+      const fcfVal = isFiniteNum(fund.fcf_yield_pct) ? fund.fcf_yield_pct : (isFiniteNum(fund.fcf_yield) ? fund.fcf_yield : null);
+      if (fcfVal !== null) metrics.push("自由现金流收益率 " + fcfVal.toFixed(2) + "%");
+      if (isFiniteNum(fund.ev_ebitda)) metrics.push("企业倍数(EV/EBITDA) " + fund.ev_ebitda.toFixed(1) + "x");
+      if (isFiniteNum(fund.dividend_yield_pct) && !pmHasDiv) metrics.push("股息率 " + fund.dividend_yield_pct.toFixed(2) + "%");
+      if (isFiniteNum(fund.eps_ttm)) metrics.push("每股收益(EPS) " + fund.eps_ttm.toFixed(2));
+      if (isFiniteNum(extra.rev_yoy_pct)) metrics.push("营收同比 " + (extra.rev_yoy_pct >= 0 ? "+" : "") + extra.rev_yoy_pct.toFixed(1) + "%");
+      if (isFiniteNum(extra.ni_yoy_pct)) metrics.push("净利同比 " + (extra.ni_yoy_pct >= 0 ? "+" : "") + extra.ni_yoy_pct.toFixed(1) + "%");
+      if (isFiniteNum(extra.nim_pct)) metrics.push("净息差 " + extra.nim_pct.toFixed(2) + "%");
+      if (isFiniteNum(extra.npl_ratio_pct)) metrics.push("不良率 " + extra.npl_ratio_pct.toFixed(2) + "%");
+      if (isFiniteNum(extra.provision_coverage_pct)) metrics.push("拨备覆盖率 " + extra.provision_coverage_pct.toFixed(0) + "%");
+      if (isFiniteNum(extra.ocf_to_op_profit)) metrics.push("经营现金流/营业利润 " + extra.ocf_to_op_profit.toFixed(2) + "x");
+      const guardrails = Array.isArray(summary.active_guardrails)
+        ? summary.active_guardrails.map(function (g) {
+            return VALUATION_GUARDRAIL_LABELS[g] || g;
+          })
+        : [];
+      const rawSig = String(summary.action_signal || "").trim();
+      const sigLabel = isCryptoBanned
+        ? "加密关联（42号禁配 · 0%）"
+        : (isStockGoldLocked(st) && st.gold_new_buy_blocked !== false
+            ? "黄金红灯锁·新仓0%"
+            : (VALUATION_SIGNAL_LABELS[rawSig] || rawSig));
+      const peerNote = isFiniteNum(summary.peer_group_size) ? "可比同范式 " + summary.peer_group_size + " 家" : "";
+      const zNote = !isCryptoBanned && isFiniteNum(summary.composite_z)
+        ? "综合分位分 " + (summary.composite_z >= 0 ? "+" : "") + summary.composite_z.toFixed(2)
+        : "";
+      const asOfNote = fund.as_of_date ? "核验日 " + fund.as_of_date : "";
+      const compNote = isFiniteNum(fund.data_completeness)
+        ? "核心字段完整度 " + Math.round(fund.data_completeness * 100) + "%"
+        : "";
+      const summaryLine = [sigLabel, zNote, peerNote, compNote, asOfNote].filter(Boolean).join(" · ");
+      return (
+        '<section class="dossier-dim">' +
+        "<h4>行业经济估值范式</h4>" +
+        "<p><strong>" + escHtml(info.label) + "</strong>" +
+        (info.plain ? " — " + escHtml(info.plain) + "。" : "") + "</p>" +
+        (summaryLine ? '<p class="sec-sub">' + escHtml(summaryLine) + "</p>" : "") +
+        (metrics.length ? '<div class="val-chips">' + metrics.map(function (m) {
+          return '<span class="val-chip">' + escHtml(m) + "</span>";
+        }).join("") + "</div>" : "") +
+        (guardrails.length ? '<p class="sec-sub" style="color:var(--st-red-txt);margin-top:6px;">风控护栏：' + escHtml(guardrails.join(" · ")) + "</p>" : "") +
+        "</section>"
+      );
+    }
+
+    function parseLooseDateKey(raw) {
+      const m = String(raw || "").match(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
+      if (!m) return 0;
+      return parseInt(m[1], 10) * 10000 + parseInt(m[2], 10) * 100 + parseInt(m[3], 10);
+    }
+
     function isStockGoldLocked(st) {
       if (!st || st.gold_new_buy_blocked === false) return false;
       const ce = st.causal_eval;
@@ -2451,6 +2691,7 @@
     }
 
     function effectiveStockColor(st) {
+      if (isStockCryptoBanned(st)) return "r";
       const raw = st && st.rating_status ? st.color : ((st && st.color) || "b");
       if (isStockGoldLocked(st) && st && st.gold_new_buy_blocked !== false) {
         if (st.display_color && st.display_color !== "g") return st.display_color;
@@ -2461,19 +2702,21 @@
 
     function matchesPreset(st, preset) {
       if (!preset || preset === "all") return true;
-      if (preset === "base") return effectiveStockColor(st) === "g" && !isStockGoldLocked(st);
+      if (preset === "base") return effectiveStockColor(st) === "g" && !isStockGoldLocked(st) && !isStockCryptoBanned(st);
       if (preset === "new-disclosures") return !!st.company_disclosures?.candidate_count;
       if (preset === "causal-cheap") {
+        if (isStockCryptoBanned(st)) return false;
         const mp = st.causal_eval && st.causal_eval.mispricing_pct;
         return isFiniteNum(mp) && mp >= 2.0 && !isStockGoldLocked(st);
       }
       if (preset === "causal-rich") {
+        if (isStockCryptoBanned(st)) return false;
         const mp = st.causal_eval && st.causal_eval.mispricing_pct;
         return isFiniteNum(mp) && mp <= -10.0;
       }
       if (preset === "high-div") return isFiniteNum(st.div_pct) && st.div_pct >= 4.0;
       if (preset === "ah-inverted") return isFiniteNum(st.ah_pct) && st.ah_pct < 0;
-      if (preset === "hide-red") return st.color !== "r";
+      if (preset === "hide-red") return effectiveStockColor(st) !== "r";
       if (preset === "watchlist") return WatchlistStore.has("stk_" + st.code);
       return true;
     }
@@ -2537,19 +2780,28 @@
       if (parts.length > 0) {
         chips.push('<span class="val-chip">' + escHtml(parts.join(" · ")) + "</span>");
       }
-      const ce = st && st.causal_eval;
-      const isGoldLock = isStockGoldLocked(st);
-      if (ce && typeof ce === "object") {
-        if (isFiniteNum(ce.mispricing_pct)) {
-          const mp = Number(ce.mispricing_pct);
-          const sign = mp > 0 ? "+" : "";
-          const cls = mp >= 2 ? " val-pos" : (mp <= -2 ? " val-neg" : "");
-          chips.push('<span class="val-chip' + cls + '">因果估值 ' + sign + mp.toFixed(1) + "%</span>");
+      const isCryptoBanned = isStockCryptoBanned(st);
+      if (isCryptoBanned) {
+        chips.push('<span class="val-chip val-neg">加密关联（42号禁配）</span>');
+      } else {
+        const pInfo = resolveStockParadigm(st);
+        if (pInfo && pInfo.short) {
+          chips.push('<span class="val-chip" title="' + escHtml(pInfo.label) + '">' + escHtml(pInfo.short) + "</span>");
         }
-        if (ce.cone_5d_txt) {
-          chips.push('<span class="val-chip">5日 ' + escHtml(ce.cone_5d_txt) + "</span>");
+        const ce = st && st.causal_eval;
+        if (ce && typeof ce === "object") {
+          if (isFiniteNum(ce.mispricing_pct)) {
+            const mp = Number(ce.mispricing_pct);
+            const sign = mp > 0 ? "+" : "";
+            const cls = mp >= 2 ? " val-pos" : (mp <= -2 ? " val-neg" : "");
+            chips.push('<span class="val-chip' + cls + '">因果估值 ' + sign + mp.toFixed(1) + "%</span>");
+          }
+          if (ce.cone_5d_txt) {
+            chips.push('<span class="val-chip">5日 ' + escHtml(ce.cone_5d_txt) + "</span>");
+          }
         }
       }
+      const isGoldLock = isStockGoldLocked(st);
       if (isGoldLock) {
         chips.push('<span class="val-chip val-neg">黄金红灯停·新仓0%</span>');
       }
@@ -2576,6 +2828,9 @@
     }
 
     function stockRatingBadge(st) {
+      if (isStockCryptoBanned(st)) {
+        return '<span class="act-pill act-r">⛔ 42号禁配 · 0%</span>';
+      }
       const isGoldLock = isStockGoldLocked(st);
       const goldBlocked = isGoldLock && st && st.gold_new_buy_blocked !== false;
       const color = effectiveStockColor(st);
@@ -2832,9 +3087,12 @@
         if (state.sectors.size > 0 && !state.sectors.has(st.sector)) return false;
         if (tokens.length > 0) {
           const d = st.dossier || {};
+          const pInfo = resolveStockParadigm(st);
           const hay = (
             st.name + " " + st.code + " " + st.sector + " " + st.market_label + " " +
             st.summary + " " + st.rating_label + " " + st.valuation + " " +
+            (pInfo ? pInfo.short + " " + pInfo.label + " " : "") +
+            (isStockCryptoBanned(st) ? "42号禁配 加密关联 " : "") +
             (d.moat || "") + " " + (d.financials || "") + " " + (d.catalysts || "")
           ).toLowerCase();
           if (!tokens.every(function (tk) { return hay.indexOf(tk) !== -1; })) return false;
@@ -2847,8 +3105,8 @@
         const dir = state.sortDir;
         rows = rows.slice().sort(function (a, b) {
           if (key === "causal_mp") {
-            const va = a.causal_eval && a.causal_eval.mispricing_pct;
-            const vb = b.causal_eval && b.causal_eval.mispricing_pct;
+            const va = !isStockCryptoBanned(a) && a.causal_eval ? a.causal_eval.mispricing_pct : null;
+            const vb = !isStockCryptoBanned(b) && b.causal_eval ? b.causal_eval.mispricing_pct : null;
             const aOk = isFiniteNum(va);
             const bOk = isFiniteNum(vb);
             if (!aOk && !bOk) return 0;
@@ -2867,7 +3125,7 @@
             return (va - vb) * dir;
           }
           if (key === "color") {
-            return ((COLOR_ORDER[a.color] || 9) - (COLOR_ORDER[b.color] || 9)) * dir;
+            return ((COLOR_ORDER[effectiveStockColor(a)] || 9) - (COLOR_ORDER[effectiveStockColor(b)] || 9)) * dir;
           }
           const sa = String(a[key] || "");
           const sb = String(b[key] || "");
@@ -2910,7 +3168,8 @@
                 '<tr class="row-' + escHtml(rowColor) + '" data-market="' + escHtml(st.market) + '">' +
                 '<td class="col-sticky"><span class="mkt-badge mkt-' + escHtml(st.market) + '">' + escHtml(st.market_label) + "</span></td>" +
                 '<td>' + starBtn + ' <strong>' + escHtml(st.name) + '</strong> <span class="code-tag">' + escHtml(st.code) + "</span></td>" +
-                '<td class="nw">' + escHtml(st.sector) + "</td>" +
+                '<td class="nw">' + escHtml(st.sector) +
+                (isStockCryptoBanned(st) ? '<div class="sec-sub" style="color:var(--st-red-txt);font-weight:700;">加密关联（42号禁配）</div>' : "") + "</td>" +
                 '<td><div><strong>' + escHtml(st.price) + "</strong></div>" +
                 (stockQuoteProvenance(st) ? '<div class="sec-sub">' + escHtml(stockQuoteProvenance(st)) + '</div>' : '') +
                 formatValuationChips(st) + "</td>" +
@@ -2959,7 +3218,8 @@
                 stockRatingBadge(st) +
                 "</div>" +
                 '<div class="sc-meta">' +
-                "<span><strong>赛道：</strong>" + escHtml(st.sector) + "</span>" +
+                "<span><strong>赛道：</strong>" + escHtml(st.sector) +
+                (isStockCryptoBanned(st) ? ' · <strong style="color:var(--st-red-txt);">加密关联（42号禁配）</strong>' : "") + "</span>" +
                 "<span><strong>最近行情：</strong>" + escHtml([st.price, stockQuoteProvenance(st)].filter(Boolean).join(" · ")) + "</span>" +
                 "</div>" +
                 formatValuationChips(st) +
@@ -3215,11 +3475,19 @@
         const citedFields = new Set((Array.isArray(d.evidence) ? d.evidence : []).map(function (item) {
           return item.field;
         }));
-        const ce = st.causal_eval && typeof st.causal_eval === "object" ? st.causal_eval : null;
+        const isCryptoBanned = isStockCryptoBanned(st);
+        const ce = !isCryptoBanned && st.causal_eval && typeof st.causal_eval === "object" ? st.causal_eval : null;
         const priceBasis = ce?.evidence_assessment?.price_evidence || {};
         const historyThrough = priceBasis.risk_history_through;
         const riskNote = priceBasis.risk_status !== "current" && historyThrough
           ? '<p class="sec-sub">本期风险区间待核。历史样本截至 ' + escHtml(historyThrough) + '。</p>' : "";
+        const cryptoBanModalHtml = isCryptoBanned
+          ? '<div class="modal-causal-box" style="border-color:var(--st-red-brd);background:var(--st-red-bg);color:var(--st-red-txt);">' +
+            '<div class="modal-causal-head" style="color:var(--st-red-txt);">⛔ 42号禁配 · 0%｜加密关联（42号禁配）</div>' +
+            '<p style="margin:6px 0 0;font-size:13px;">依据央行《银发〔2026〕42号》文及境内合规红线，虚拟货币相关资产与高度加密关联标的严格执行 <strong>0% 配置</strong>；本系统隐藏因果估值偏离读数，仅保留只读观察档案。</p>' +
+            "</div>"
+          : "";
+        const paradigmDrawerHtml = renderParadigmDrawerHtml(st, isCryptoBanned);
         const causalModalHtml = ce
           ? '<div class="modal-causal-box">' +
             '<div class="modal-causal-head">本期估值与风险依据</div>' +
@@ -3229,6 +3497,8 @@
             "</div>"
           : "";
         const dossierGridHtml =
+          cryptoBanModalHtml +
+          paradigmDrawerHtml +
           companyDisclosuresHtml(st.company_disclosures) +
           (st.later_fundamentals ? stockFundamentalsHtml({ fundamentals: st.later_fundamentals }, "正文截点后的财报核查") : '') +
           stockFundamentalsHtml(ce?.evidence_assessment) +
@@ -3266,12 +3536,15 @@
               } else if (key === "action_etf") {
                 const isGl = isStockGoldLocked(st);
                 const actParts = [];
-                if (isGl && st.gold_new_buy_blocked !== false) {
+                if (isCryptoBanned) {
+                  actParts.push("⛔ 加密关联（42号禁配）：依据央行《银发〔2026〕42号》文，境内配置严格锁定 0%，仅作只读观察。");
+                } else if (isGl && st.gold_new_buy_blocked !== false) {
                   actParts.push("🛑 黄金红灯观察锁：新仓严格 0%，老仓稳拿不追高，严禁列为当下底座。");
                 } else if (st.action_label) {
                   actParts.push("当期同业定位：" + st.action_label);
                 }
-                if (st.disclosure_summary) actParts.push(st.disclosure_summary);
+                const discNote = st.disclosure_display || st.disclosure_summary;
+                if (discNote) actParts.push(discNote);
                 actParts.push("执行请严守当期所属市场仓位上限与单股集中度红线（历史静态配售指令已自动隔离）。");
                 val = actParts.filter(Boolean).join(" · ");
                 isLiveSynth = true;
@@ -3345,8 +3618,20 @@
       if (dossierFootLink) dossierFootLink.setAttribute("href", st.report_url || "#");
       if (dossierFootDate) {
         const fallbackDate = dossierFootDate.getAttribute("data-default-date") || "最新班次";
-        const bmPrefix = st.benchmark_time ? "主表基线（旗舰基准）：" + st.benchmark_time + " ｜ " : "";
-        dossierFootDate.textContent = bmPrefix + "档案编辑日期：" + (d.updated_at || fallbackDate);
+        const edDate = String(st.edition_as_of || "").trim();
+        const bmDate = String(st.benchmark_time || "").trim();
+        const edKey = parseLooseDateKey(edDate);
+        const bmKey = parseLooseDateKey(bmDate);
+        const fbKey = parseLooseDateKey(fallbackDate);
+        let leadPrefix = "";
+        if (edDate && edKey >= bmKey) {
+          leadPrefix = "本刊截点：" + edDate + " ｜ ";
+        } else if (fbKey > bmKey && fbKey > 0) {
+          leadPrefix = "本刊截点：" + fallbackDate + " ｜ ";
+        } else if (bmDate) {
+          leadPrefix = "当期基线：" + bmDate + " ｜ ";
+        }
+        dossierFootDate.textContent = leadPrefix + "档案编辑日期：" + (d.updated_at || fallbackDate);
       }
       syncStockStepButtons();
       if (dossierBadges) dossierBadges.scrollLeft = 0;
@@ -4918,6 +5203,11 @@
       const openChEtfModal = createEtfModalController(chEtfs);
       const chEtfTable = document.getElementById("ch-related-etf-table");
       if (chEtfTable) {
+        chEtfTable.querySelectorAll("tbody td .sec-sub").forEach(function (el) {
+          const orig = el.textContent || "";
+          const fmt = formatRawTurnoverText(orig);
+          if (fmt !== orig) el.textContent = fmt;
+        });
         chEtfTable.addEventListener("click", function (e) {
           const btn = e.target.closest("[data-etf-code]");
           if (btn) {
@@ -7170,6 +7460,28 @@
       });
     });
   });
+
+  /* Localize any raw IANA timezone tokens in visible risk-card notes (e.g., Europe/Berlin -> 欧洲中部时间) */
+  if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
+    const IANA_TZ_ZH = {
+      "Europe/Berlin": "欧洲中部时间",
+      "Europe/Paris": "欧洲中部时间",
+      "Europe/London": "伦敦时间",
+      "America/New_York": "美东时间",
+    };
+    const tzRe = /\b(?:Europe\/(?:Berlin|Paris|London)|America\/New_York)\b/g;
+    document.querySelectorAll(".cr-sub, .dvc-g-sub, .breaker-thr").forEach(function (el) {
+      if (!el || !el.childNodes) return;
+      el.childNodes.forEach(function (node) {
+        if (node && node.nodeType === 3 && node.nodeValue && tzRe.test(node.nodeValue)) {
+          tzRe.lastIndex = 0;
+          node.nodeValue = node.nodeValue.replace(tzRe, function (m) {
+            return IANA_TZ_ZH[m] || m;
+          });
+        }
+      });
+    });
+  }
 })();
 
 /* ==========================================================================
@@ -7383,13 +7695,17 @@
     };
   }
 
+  const CSRC_SHORT_TERM_PENALTY_DAYS = 7;
+  const CSRC_SHORT_TERM_PENALTY_PCT = 1.5;
+
   /**
    * Calculator #4: Fund A vs C Share Breakeven under 2026 CSRC Fee Reform Caps.
-   * Exact parity w/ non_equity_v2.fund_ac_breakeven_days + holding-period RMB cost.
+   * Exact parity w/ non_equity_v2.fund_ac_breakeven_days + holding-period RMB cost + <7d 1.5% CSRC liquidity penalty.
    */
   function fundAcBreakeven(opts) {
     const cfg = opts || {};
     const rawType = String(cfg.fund_type || "equity").trim().toLowerCase();
+    const isMoneyMarket = rawType === "money_market" || rawType === "mmf" || rawType === "cash_mmf";
     const ftype = Object.prototype.hasOwnProperty.call(CSRC_2026_SALES_FEE_CAPS, rawType) ? rawType : "equity";
     const caps = CSRC_2026_SALES_FEE_CAPS[ftype];
     const aFront = Math.max(0, finiteOr(cfg.a_front_fee_pct, caps.a_front_cap_pct));
@@ -7400,6 +7716,14 @@
     const holdDays = Math.max(1, Math.round(finiteOr(cfg.hold_days, 365)));
     const amountRmb = Math.max(100, finiteOr(cfg.amount_rmb, 100000));
 
+    const shortTermPenaltyTriggered = Boolean(!isMoneyMarket && holdDays < CSRC_SHORT_TERM_PENALTY_DAYS);
+    const shortTermPenaltyPct = shortTermPenaltyTriggered ? CSRC_SHORT_TERM_PENALTY_PCT : 0.0;
+    const shortTermPenaltyRmb = shortTermPenaltyTriggered
+      ? roundTo(amountRmb * (CSRC_SHORT_TERM_PENALTY_PCT / 100.0), 2)
+      : 0.0;
+    const effARedemp = Math.max(aRedemp, shortTermPenaltyPct);
+    const effCRedemp = Math.max(cRedemp, shortTermPenaltyPct);
+
     const netAUpfront = aFront + aRedemp - cRedemp;
     const exceedsCap = Boolean(
       aFront > caps.a_front_cap_pct + 1e-9 || cService > caps.c_service_cap_pa_pct + 1e-9
@@ -7407,12 +7731,15 @@
     const cMax1Yr = roundTo(Math.max(0.0, cService), 4);
 
     const effCDays = capAt1Yr ? Math.min(holdDays, 365) : holdDays;
-    const aFeePct = Math.max(0, aFront + aRedemp);
-    const cFeePct = Math.max(0, cService * (effCDays / 365.0) + cRedemp);
+    const aFeePct = Math.max(0, aFront + effARedemp);
+    const cFeePct = Math.max(0, cService * (effCDays / 365.0) + effCRedemp);
     const aFeeRmb = roundTo((amountRmb * aFeePct) / 100.0, 2);
     const cFeeRmb = roundTo((amountRmb * cFeePct) / 100.0, 2);
     const cheaperShare = Math.abs(aFeePct - cFeePct) < 1e-9 ? "tie" : (aFeePct < cFeePct ? "A" : "C");
     const savingRmb = roundTo(Math.abs(aFeeRmb - cFeeRmb), 2);
+    const shortTermWarning = shortTermPenaltyTriggered
+      ? "⚠️ 持有不满 7 天触发法定 1.5% 惩罚性赎回费，A/C 类均不建议超短线进出！"
+      : "";
 
     const baseOut = {
       fund_type: ftype,
@@ -7429,6 +7756,10 @@
       c_fee_rmb: cFeeRmb,
       cheaper_share: cheaperShare,
       saving_rmb: savingRmb,
+      short_term_penalty_triggered: shortTermPenaltyTriggered,
+      short_term_penalty_pct: shortTermPenaltyPct,
+      short_term_penalty_rmb: shortTermPenaltyRmb,
+      short_term_warning: shortTermWarning,
     };
 
     if (netAUpfront <= 0) {
@@ -7745,15 +8076,31 @@
           : (res.breakeven_days != null ? res.breakeven_days.toFixed(1) + " 天（约 " + (res.breakeven_years || 0).toFixed(2) + " 年）" : "—");
         syncCalcHeaderChip(
           box,
-          res.cheaper_share === "tie" ? "chip-neutral" : "chip-ok",
-          res.cheaper_share === "C"
-            ? "选 C 类更省（省 " + fmtRmbExact(res.saving_rmb) + "）"
-            : res.cheaper_share === "A"
-              ? "选 A 类更省（省 " + fmtRmbExact(res.saving_rmb) + "）"
-              : "A/C 两类打平"
+          res.short_term_penalty_triggered
+            ? "chip-danger"
+            : (res.cheaper_share === "tie" ? "chip-neutral" : "chip-ok"),
+          res.short_term_penalty_triggered
+            ? "⚠️ 不满 7 天触发 1.5% 罚金（" + fmtRmbExact(res.short_term_penalty_rmb) + "）"
+            : (res.cheaper_share === "C"
+                ? "选 C 类更省（省 " + fmtRmbExact(res.saving_rmb) + "）"
+                : res.cheaper_share === "A"
+                  ? "选 A 类更省（省 " + fmtRmbExact(res.saving_rmb) + "）"
+                  : "A/C 两类打平")
         );
+        const shortTermWarnHtml = res.short_term_penalty_triggered
+          ? '<div class="calc-warn calc-danger" style="background:var(--st-red-bg,#fef2f2);color:var(--st-red-txt,#991b1b);border:1px solid var(--st-red-brd,#dc2626);font-weight:700;">' +
+            "<strong>⚠️ 持有不满 7 天触发法定 1.5% 惩罚性赎回费，A/C 类均不建议超短线进出！</strong>" +
+            "当前持有 " + res.hold_days + " 天（&lt; 7 天），A/C 两类均须强制扣除惩罚性赎回费 <strong>" +
+            fmtRmbExact(res.short_term_penalty_rmb) + "</strong>（" + res.short_term_penalty_pct.toFixed(1) +
+            "% × " + fmtRmbExact(res.amount_rmb) + "，全额归入基金资产，已计入上方 A/C 类预计总费用）。</div>"
+          : "";
         let verdictHtml;
-        if (res.cheaper_share === "C") {
+        if (res.short_term_penalty_triggered) {
+          verdictHtml = '<div class="calc-note"><strong>📉 费用拆解（含 1.5% 惩罚性赎回费 ' + fmtRmbExact(res.short_term_penalty_rmb) +
+            "）：</strong>A 类合计 " + fmtRmbExact(res.a_fee_rmb) + "（申购 " + res.a_front_fee_pct.toFixed(2) +
+            "% + 罚金 1.50%），C 类合计 " + fmtRmbExact(res.c_fee_rmb) + "（" + res.hold_days +
+            " 天服务费 + 罚金 1.50%）。强烈建议至少持有满 7 天后再赎回，避免白白损失 1.5% 本金。</div>";
+        } else if (res.cheaper_share === "C") {
           verdictHtml = '<div class="calc-ok"><strong>✅ 选 C 类更省钱（省 ' + fmtRmbExact(res.saving_rmb) +
             "）：</strong>持有 " + res.hold_days + " 天 C 类累计销售服务费 " + res.c_fee_pct.toFixed(3) +
             "% 低于 A 类申购费 " + res.a_fee_pct.toFixed(3) + "%。" +
@@ -7770,12 +8117,16 @@
             res.csrc_2026_caps.a_front_cap_pct.toFixed(2) + "% / C 类服务费上限 " +
             res.csrc_2026_caps.c_service_cap_pa_pct.toFixed(2) + "%/年），请优先确认官方直销或一折申购费。</div>"
           : "";
+        const penaltyTag = res.short_term_penalty_triggered
+          ? "，含罚金 " + fmtRmbExact(res.short_term_penalty_rmb)
+          : "";
         outEl.innerHTML =
           '<div class="calc-kpi-row">' +
-          '<div class="calc-kpi"><span>A 类预计费用</span><strong>' + fmtRmbExact(res.a_fee_rmb) + "（" + res.a_fee_pct.toFixed(2) + "%）</strong></div>" +
-          '<div class="calc-kpi"><span>C 类预计费用</span><strong>' + fmtRmbExact(res.c_fee_rmb) + "（" + res.c_fee_pct.toFixed(2) + "%）</strong></div>" +
+          '<div class="calc-kpi"><span>A 类预计费用</span><strong>' + fmtRmbExact(res.a_fee_rmb) + "（" + res.a_fee_pct.toFixed(2) + "%" + penaltyTag + "）</strong></div>" +
+          '<div class="calc-kpi"><span>C 类预计费用</span><strong>' + fmtRmbExact(res.c_fee_rmb) + "（" + res.c_fee_pct.toFixed(2) + "%" + penaltyTag + "）</strong></div>" +
           '<div class="calc-kpi"><span>A/C 盈亏平衡天数</span><strong>' + escCalcHtml(beTxt) + "</strong></div>" +
           "</div>" +
+          shortTermWarnHtml +
           verdictHtml +
           capWarn +
           '<div class="calc-note">2026 费改基准上限：A 类 ≤ ' + res.csrc_2026_caps.a_front_cap_pct.toFixed(2) +

@@ -260,9 +260,14 @@ def render_event_evidence(root, state):
     if not briefs and not records:
         return coverage
     dated = sum(bool(b.get("time_cst") or b.get("published_at")) for b in briefs)
+    record_summary = (
+        f'结构化事件共保存 {len(records)} 份版本，下表列 {len(rows)} 条事件的最近状态。'
+        if rows
+        else f'结构化事件共保存 {len(records)} 份版本，截至正文截点暂无可列示的结构化事件记录。'
+    )
     text = ('<section class="factor-section" id="event-evidence"><h2>新闻的来源与时间</h2>'
             f'<p>本期 {len(briefs)} 条简报中，{dated} 条单列公布时刻。'
-            f'结构化事件共保存 {len(records)} 份版本，下表列 {len(rows)} 条事件的最近状态。'
+            f'{record_summary}'
             '间接线索仅用来提示风险。</p>')
     if rows:
         text += table(("事件", "状态", "公布（北京）", "收到（北京）", "出处"), rows)

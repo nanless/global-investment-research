@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import unittest
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from scripts.gir_core import news_materials
 from scripts.models_v2.cb_reit_input_evidence import _holder_election_windows, confirmed_convertible_elections, runze_distribution_notice
@@ -427,9 +428,13 @@ class NonEquityNewsTests(unittest.TestCase):
 
     def test_us_curve_anchor_separates_official_series_date_and_fallback(self):
         cutoff = datetime.fromisoformat(json.loads((ROOT / "equity/state/market_state.json").read_bytes())["as_of_cst"])
-        past = (cutoff.date() - timedelta(days=1)).isoformat()
-        earlier = (cutoff.date() - timedelta(days=2)).isoformat()
         gold = json.loads((ROOT / "gold/data_snapshot.json").read_bytes())
+        gold_at = datetime.strptime(gold["as_of_short"], "%Y-%m-%d %H:%M").replace(tzinfo=ZoneInfo("Asia/Shanghai"))
+        ny_day = gold_at.astimezone(ZoneInfo("America/New_York")).date()
+        past = (ny_day - timedelta(days=1)).isoformat()
+        earlier = (ny_day - timedelta(days=2)).isoformat()
+        gold.pop("us_nominal_treasury_received_at", None)
+        gold.pop("dfii10_treasury_received_at", None)
         treasury = "https://home.treasury.gov/api/rates/"
         nominal = treasury + "daily_treasury_yield_curve/current.json"
         real = treasury + "daily_treasury_real_yield_curve/current.json"
@@ -447,6 +452,7 @@ class NonEquityNewsTests(unittest.TestCase):
                                    "url": nominal, "yield_pct": 4.86})
         self.assertEqual(valid["curve_anchor_sources"]["tips_10Y"]["snapshot_observation"]["url"], real)
         for fields in ({"us_nominal_treasury_source": real},
+                       {"us_nominal_treasury_observation_date": ny_day.isoformat()},
                        {"us_nominal_treasury_observation_date": cutoff.date().isoformat()},
                        {"us_nominal_treasury_observation_date": None}):
             rejected = run({**gold, **fields})

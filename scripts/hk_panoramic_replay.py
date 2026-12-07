@@ -52,7 +52,7 @@ def _objects(root, at, *, legacy_history=False, legacy_fundamentals=False):
     read, source = snapshot.read, snapshot.source
     core = {key: read(root / relative) for key, relative in CORE_INPUTS.items()
             if legacy_fundamentals or key != "market_observations"}
-    for relative in (freeze.FINANCIAL_RELEASES, *event_material_paths(core["policy_calendar"])):
+    for relative in (freeze.FINANCIAL_RELEASES, STATE / "hstech_weights.json", *event_material_paths(core["policy_calendar"])):
         if (root / relative).is_file():
             read(root / relative)
     market = core["market_state"]

@@ -203,8 +203,8 @@ def md_inline(text: str) -> str:
 
 _NW_UNITS = r"(?:元/克|元/千克|美元/盎司|美元|港元|欧元|基点|吨|盎司|万元|亿元|元(?![/旦]))"
 _ATOMIC_NW_RE = re.compile(
-    rf"(?:(?<![\d.,+-])[+-]?\d{{1,3}}(?:,\d{{3}})*(?:\.\d+)?%?\s*[–~]\s*\d{{1,3}}(?:,\d{{3}})*(?:\.\d+)?%?(?![\d.,])(?:\s*{_NW_UNITS})?"
-    rf"|(?<![\d.,+-])[+-]?\d{{1,3}}(?:,\d{{3}})*(?:\.\d+)?\s*{_NW_UNITS}"
+    rf"(?:(?<![\d.,+:/-])[+-]?\d{{1,3}}(?:,\d{{3}})*(?:\.\d+)?%?\s*[–~]\s*\d{{1,3}}(?:,\d{{3}})*(?:\.\d+)?%?(?![\d.,:/])(?:\s*{_NW_UNITS})?"
+    rf"|(?<![\d.,+:/-])[+-]?\d{{1,3}}(?:,\d{{3}})*(?:\.\d+)?\s*{_NW_UNITS}"
     r"|元/克|元/千克|美元/盎司|美元|港元|基点|全年|前三季)"
 )
 _PROTECT_SKIP_RE = re.compile(
@@ -931,20 +931,39 @@ def render_chart_switch(cfg: dict) -> str:
             x_30 = tx if (tx is not None and abs(tp - (30.0 / 45.5 * 100.0)) <= 6.0) else round(bx + bw * (30.0 / 45.5), 1)
             gauge_svg += (
                 f'<line x1="{x_20}" y1="{y+7}" x2="{x_20}" y2="{y+19}" stroke="#94a3b8" stroke-width="1.0" stroke-dasharray="2,2"/>'
-                f'<text x="{bx}" y="{y_micro}" text-anchor="start" font-size="8.8" fill="#64748b">0%</text>'
-                f'<text x="{x_20}" y="{y_micro}" text-anchor="middle" font-size="8.8" fill="#64748b">-20%</text>'
-                f'<text x="{x_30}" y="{y_micro}" text-anchor="middle" font-size="8.8" fill="#0f172a" font-weight="700">-30%</text>'
-                f'<text x="{bx+bw}" y="{y_micro}" text-anchor="end" font-size="8.8" fill="#64748b">-45.5%</text>'
+                f'<text x="{bx}" y="{y_micro}" text-anchor="start" font-size="9.5" fill="#64748b">0%</text>'
+                f'<text x="{x_20}" y="{y_micro}" text-anchor="middle" font-size="9.5" fill="#64748b">-20%</text>'
+                f'<text x="{x_30}" y="{y_micro}" text-anchor="middle" font-size="9.5" fill="#0f172a" font-weight="700">-30%</text>'
+                f'<text x="{bx+bw}" y="{y_micro}" text-anchor="end" font-size="9.5" fill="#64748b">-45.5%</text>'
             )
         else:
+            combined_g = raw_lbl + raw_val_txt
+            is_drop_gauge = bool(re.search(r"(?:下降|回落|降幅)", combined_g))
+            left_lbl = "0% 起点" if is_drop_gauge else "低压 0%"
+            right_lbl = "100% 满格" if is_drop_gauge else "高压 100%"
             gauge_svg += (
-                f'<text x="{bx}" y="{y_micro}" text-anchor="start" font-size="8.8" fill="#64748b">0%</text>'
-                f'<text x="{bx+bw}" y="{y_micro}" text-anchor="end" font-size="8.8" fill="#64748b">100%</text>'
+                f'<text x="{bx}" y="{y_micro}" text-anchor="start" font-size="9.5" fill="#64748b">{svg_esc(left_lbl)}</text>'
+                f'<text x="{bx+bw}" y="{y_micro}" text-anchor="end" font-size="9.5" fill="#64748b">{svg_esc(right_lbl)}</text>'
             )
             if tx is not None:
-                th_lbl = svg_esc(str(g.get("threshold_label") or f"参考线 {tp:g}%"))
-                th_x = round(max(bx + 54.0, min(bx + bw - 60.0, tx)), 1)
-                gauge_svg += f'<text x="{th_x}" y="{y_micro}" text-anchor="middle" font-size="8.8" fill="#0f172a" font-weight="700">{th_lbl}</text>'
+                default_th = (
+                    f"过关门槛 {tp:g}%"
+                    if is_drop_gauge
+                    else (
+                        f"过关警戒线（{tp:g}% 水位）"
+                        if re.search(r"(?:利率|利息|压迫|过关)", combined_g)
+                        else f"过关参考线 {tp:g}%"
+                    )
+                )
+                raw_th_lbl = str(g.get("threshold_label") or default_th)
+                th_lbl = svg_esc(raw_th_lbl)
+                left_pad = _vis_len(left_lbl) * 9.5 + 14.0
+                right_pad = _vis_len(right_lbl) * 9.5 + 14.0
+                th_half = (_vis_len(raw_th_lbl) * 9.5) / 2.0 + 8.0
+                min_tx = bx + left_pad + th_half
+                max_tx = bx + bw - right_pad - th_half
+                th_x = round(max(min_tx, min(max_tx, tx)), 1) if min_tx <= max_tx else round(bx + bw / 2.0, 1)
+                gauge_svg += f'<text x="{th_x}" y="{y_micro}" text-anchor="middle" font-size="9.5" fill="#0f172a" font-weight="700">{th_lbl}</text>'
 
     card_svg = ""
     for idx, ch in enumerate(checks):

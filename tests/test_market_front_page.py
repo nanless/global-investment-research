@@ -55,15 +55,37 @@ class MarketFrontPageTests(TestCase):
 
     def test_current_conditions_bind_archived_official_originals_without_mutating_ledgers(self):
         repo_root = Path(__file__).resolve().parents[1]
-        equity = json.loads((repo_root / "equity/state/market_state.json").read_text(encoding="utf-8"))
-        gold = json.loads((repo_root / "gold/data_snapshot.json").read_text(encoding="utf-8"))
+        live_equity = json.loads((repo_root / "equity/state/market_state.json").read_text(encoding="utf-8"))
+        live_gold = json.loads((repo_root / "gold/data_snapshot.json").read_text(encoding="utf-8"))
 
-        frozen = market_risk_cards.conditions(equity, gold)
+        # Pin a 2026-12-03_1800 base ledger to test the archived 2026-12-05 official-original overlay independently of newer editions.
+        dec3_equity = {
+            "edition_id": "2026-12-03_1800",
+            "as_of_cst": "2026-12-03T21:39:00+08:00",
+            "rates_bonds_core": {"us_rates": {"us10y_pct": 5.07, "us10y_observation_date": "2026-12-02"}},
+            "cross_market_linkages": {
+                "crisis_correlation_brake": {
+                    "vix_close": 18.38,
+                    "vix_brake_threshold": 30,
+                    "us10y_brake_pct": 5.25,
+                    "hkma_agg_bal_brake_100m": 400,
+                },
+                "rates_fx_chain": {
+                    "us10y_pct": 5.07,
+                    "hkma_agg_bal_hkd_100m": 541.58,
+                    "hkma_agg_bal_observation_date": "2026-12-03",
+                },
+            },
+            "markets": {"us_stock": {}, "hk_stock": {}},
+        }
+        dec3_gold = {"us10y_pct": 5.07, "vix_close": 18.38}
+
+        frozen = market_risk_cards.conditions(dec3_equity, dec3_gold)
         self.assertEqual(frozen["us10y"].reading, "5.07%")
         self.assertEqual(frozen["vix"].reading, "18.38")
         self.assertIn("2026-12-03", frozen["hkma_bal"].observation)
 
-        live, vix_10d = market_risk_cards.current_conditions(repo_root, equity, gold)
+        live, vix_10d = market_risk_cards.current_conditions(repo_root, dec3_equity, dec3_gold)
         self.assertEqual(live["us10y"].reading, "5.01%")
         self.assertIn("2026-12-04 美国财政部官方日表", live["us10y"].observation)
         self.assertIn("par-yield-curve-rates-2026.csv", live["us10y"].source_url)
@@ -74,6 +96,14 @@ class MarketFrontPageTests(TestCase):
         self.assertEqual(live["hkma_bal"].reading, "540.36 亿港元")
         self.assertIn("2026-12-04 金管局公报收市余额", live["hkma_bal"].observation)
         self.assertIn("ms-20261204", live["hkma_bal"].source_url)
+
+        # A newer formal edition (after 2026-12-05T17:48:00+08:00) must not be overridden by older analysis packets.
+        if datetime.fromisoformat(live_equity["as_of_cst"]) > datetime.fromisoformat("2026-12-05T17:48:00+08:00"):
+            live_frozen = market_risk_cards.conditions(live_equity, live_gold)
+            live_cur, live_vix_10d = market_risk_cards.current_conditions(repo_root, live_equity, live_gold)
+            self.assertEqual(live_cur["us10y"].reading, live_frozen["us10y"].reading)
+            self.assertEqual(live_cur["vix"].reading, live_frozen["vix"].reading)
+            self.assertIsNone(live_vix_10d)
 
         with tempfile.TemporaryDirectory() as tmp:
             bad_root = Path(tmp)
@@ -94,7 +124,7 @@ class MarketFrontPageTests(TestCase):
                 }),
                 encoding="utf-8",
             )
-            fallback, fallback_10d = market_risk_cards.current_conditions(bad_root, equity, gold)
+            fallback, fallback_10d = market_risk_cards.current_conditions(bad_root, dec3_equity, dec3_gold)
             self.assertEqual(fallback["vix"].reading, frozen["vix"].reading)
             self.assertIsNone(fallback_10d)
         self.assertEqual(live["us10y"].change_bp, -7.0)
@@ -106,7 +136,12 @@ class MarketFrontPageTests(TestCase):
         equity = json.loads((repo_root / "equity/state/market_state.json").read_text(encoding="utf-8"))
         etf_doc = json.loads((repo_root / "equity/state/etf_universe.json").read_text(encoding="utf-8"))
 
-        cutoff, inv, pcf_overrides, bundle = post_edition_evidence.active_fund_inputs(repo_root, equity)
+        if equity.get("edition_id") != "2026-12-03_1800":
+            _, _, _, live_bundle = post_edition_evidence.active_fund_inputs(repo_root, equity)
+            self.assertIsNone(live_bundle)
+
+        base_equity = {**equity, "edition_id": "2026-12-03_1800", "as_of_cst": "2026-12-03T21:39:00+08:00"}
+        cutoff, inv, pcf_overrides, bundle = post_edition_evidence.active_fund_inputs(repo_root, base_equity)
         self.assertIsNotNone(bundle)
         hkex_q = bundle["site_evidence"]["hkex_quotations_20261204"]
         self.assertEqual(hkex_q["sha256"], "dcee59cc44f3e0bbbcd1d070dbf5525c66f1e3d71460928656032e40ef3d2dac")

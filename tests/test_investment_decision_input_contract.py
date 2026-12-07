@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 import json
 import math
 from pathlib import Path
@@ -91,6 +92,8 @@ class InvestmentDecisionInputContractTests(unittest.TestCase):
         kwargs = {"include_ashare_panoramic": False, "include_global_all_assets": False}
         baseline = run_evaluation(ROOT, **kwargs)
 
+        later_day = (datetime.fromisoformat(baseline["snapshot_cutoff_cst"]).date() + timedelta(days=1)).isoformat()
+
         def read_with_later_bars(path):
             data = original_read(path)
             if path != ROOT / "equity/state/klines/core.json":
@@ -98,7 +101,7 @@ class InvestmentDecisionInputContractTests(unittest.TestCase):
             core = json.loads(data)
             for key in ALLOCATION_SERIES.values():
                 final = core["series"][key]["bars"][-1]
-                core["series"][key]["bars"].append(["2026-12-04", *final[1:4], final[4] * 5, final[5]])
+                core["series"][key]["bars"].append([later_day, *final[1:4], final[4] * 5, final[5]])
             return json.dumps(core).encode()
 
         with patch.object(Path, "read_bytes", read_with_later_bars):

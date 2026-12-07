@@ -116,14 +116,17 @@ def svg_chart_u1_crises_and_mas(meta_override: dict | None = None) -> str:
     ma_note = f"头顶强压力（仍低 {abs(diff_200d):.1f}%）" if diff_200d < 0 else f"已站上（高 {diff_200d:.1f}%）"
     cur_col = "#009E73" if diff_200d >= 0 else "#0072B2"
     cur_bg = "#ecfdf5" if diff_200d >= 0 else "#eff6ff"
-    default_levels = [
-        ("10 月历史高点",         spx_high, "#64748b", "#f8fafc", "本轮回调起点"),
-        ("1 年平均成本线 (年线)",  spx_200d, "#D55E00", "#fef2f2", ma_note),
-        (cur_lbl,                 spx_now,  cur_col,   cur_bg,    cur_note),
-        ("11/20 暴跌低点",        6910,     "#475569", "#f8fafc", "连跌 7 天砸出的短线坑"),
-        ("华尔街“救市痛点线”",     6845,     "#b91c1c", "#fef2f2", "跌破此处，美联储压力骤增"),
-        ("极端打折加速买点",       6350,     "#0284c7", "#f0f9ff", "跌到这且恐慌爆表可大举捡便宜"),
-    ]
+    default_levels = sorted(
+        [
+            ("10 月历史高点",         spx_high, "#64748b", "#f8fafc", "本轮回调起点"),
+            ("1 年平均成本线 (年线)",  spx_200d, "#D55E00", "#fef2f2", ma_note),
+            (cur_lbl,                 spx_now,  cur_col,   cur_bg,    cur_note),
+            ("11/20 暴跌低点",        6910,     "#475569", "#f8fafc", "连跌 7 天砸出的短线坑"),
+            ("华尔街“救市痛点线”",     6845,     "#b91c1c", "#fef2f2", "跌破此处，美联储压力骤增"),
+            ("极端打折加速买点",       6350,     "#0284c7", "#f0f9ff", "跌到这且恐慌爆表可大举捡便宜"),
+        ],
+        key=lambda row: -int(row[1]),
+    )
     levels = u1_nest.get("levels") or default_levels
     right = ""
     for i, item in enumerate(levels[:6]):
@@ -141,17 +144,25 @@ def svg_chart_u1_crises_and_mas(meta_override: dict | None = None) -> str:
         right += f'<text x="630" y="{y+18}" text-anchor="end" font-size="10.0" fill="{col}" font-weight="800">{pt:,}</text>'
         right += f'<text x="640" y="{y+18}" font-size="9.0" fill="#475569">{html_mod.escape(clean_svg_text(str(note)))}</text>'
 
+    default_title_u1 = (
+        "历史证明美股大跌后 1 年全都大涨，基线日虽已小幅站回“1 年平均成本线”但高息下仍防反复"
+        if diff_200d >= 0
+        else "历史证明美股大跌后 1 年全都大涨，但眼下还没站回“1 年平均成本线”"
+    )
+    default_takeaway_u1 = (
+        f"历史告诉我们美股跌深了都是未来的黄金坑（每次见底后一年最少涨 +21%）；手册基线日标普虽小幅站回 1 年平均成本线（{spx_200d:,} 点，高 {diff_200d:.1f}%），但高利率压力未除，仍须结合最新日报与 12 月议息定调控制仓位。"
+        if diff_200d >= 0
+        else f"历史告诉我们美股跌深了都是未来的黄金坑（每次见底后一年最少涨 +21%），但眼下标普仍在 1 年平均成本线（{spx_200d:,} 点）之下，现在追高容易挨回马枪，耐心等 12 月风浪过关再买更稳。"
+    )
     title_u1 = _norm_chart_title(
-        u1_nest.get("title") or cl.get("u1_title")
-        or "历史证明美股大跌后 1 年全都大涨，但眼下还没站回“1 年平均成本线”"
+        u1_nest.get("title") or cl.get("u1_title") or default_title_u1
     )
     sub_u1 = html_mod.escape(clean_svg_text(str(
         u1_nest.get("sub") or cl.get("u1_sub")
         or "左：过去 40 年 7 次大危机最大跌幅 vs 见底后 1 年涨幅 ｜ 右：标普 500 你只需盯住这 6 个关键点位"
     )))
     takeaway_u1 = html_mod.escape(clean_svg_text(str(
-        u1_nest.get("takeaway") or cl.get("u1_takeaway")
-        or f"历史告诉我们美股跌深了都是未来的黄金坑（每次见底后一年最少涨 +21%），但眼下标普仍在 1 年平均成本线（{spx_200d:,} 点）之下，现在追高容易挨回马枪，耐心等 12 月风浪过关再买更稳。"
+        u1_nest.get("takeaway") or cl.get("u1_takeaway") or default_takeaway_u1
     )))
     note_u1 = html_mod.escape(clean_svg_text(str(
         u1_nest.get("note") or cl.get("u1_note")

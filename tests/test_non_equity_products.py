@@ -44,7 +44,7 @@ class ProductContractTests(unittest.TestCase):
     def test_usd_remittance_receipt_binds_html_prices_to_the_report_cutoff(self):
         packet = deepcopy(self.packet)
         cutoff = datetime.fromisoformat(packet["captured_at"])
-        displayed = cutoff - timedelta(minutes=7)
+        displayed = (cutoff - timedelta(minutes=7)).replace(microsecond=0)
         received = cutoff - timedelta(minutes=1)
         original = ("<table><tr><th>货币名称</th><th>现汇买入价</th><th>现钞买入价</th><th>现汇卖出价</th>"
                     "<th>发布日期</th></tr><tr><td>美元</td><td>665.03</td><td>650.00</td><td>667.83</td>"

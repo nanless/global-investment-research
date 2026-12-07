@@ -25,6 +25,9 @@ INACTIVE_STATES = frozenset({"denied", "withdrawn", "superseded", "cancelled", "
 EVENT_STATES = NON_DIRECTIONAL_STATES | INACTIVE_STATES | {"confirmed", "effective"}
 MAX_NEWS_AGE_DAYS = 45
 _EVIDENCE_CLOCKS = ("published_at", "available_at", "received_at", "retrieved_at")
+_EDITION_ID_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_(0730|1130|1800)(?:_r\d+)?$")
+_GOLD_TO_EQUITY_LAG_MAX = timedelta(hours=6)
+_EDITION_PRE_WINDOW = timedelta(minutes=5)
 _AUTHORITY_DOMAINS = ("gov", "gov.cn", "gov.hk", "gov.uk", "gov.au", "gov.sg", "govt.nz", "go.jp", "go.kr",
                       "gov.tw", "gov.in", "nic.in", "gc.ca", "gouv.fr", "admin.ch", "europa.eu",
                       "newyorkfed.org", "stlouisfed.org", "sfc.hk", "bankofengland.co.uk", "bankofcanada.ca",
@@ -96,6 +99,53 @@ def _calendar_time(calendar: dict) -> datetime | None:
         return None
 
 
+def _edition_slot_start(calendar: dict) -> datetime | None:
+    edition_id = calendar.get("edition_id")
+    if not isinstance(edition_id, str):
+        return None
+    match = _EDITION_ID_RE.fullmatch(edition_id.strip())
+    if not match:
+        return None
+    day_part, hhmm = match.groups()
+    try:
+        return datetime.combine(
+            date.fromisoformat(day_part),
+            time(int(hhmm[:2]), int(hhmm[2:])),
+            tzinfo=CST,
+        )
+    except ValueError:
+        return None
+
+
+def _same_edition_lag_ok(
+    calendar: dict,
+    instant: datetime,
+    edition_stamp: datetime | None,
+    *,
+    target_edition_id: str | None = None,
+) -> bool:
+    """Allow same-edition gold->equity lag (0..6h inside the edition slot window) without lookahead."""
+    if edition_stamp is None:
+        return False
+    instant_cst = instant.astimezone(CST)
+    edition_cst = edition_stamp.astimezone(CST)
+    if instant_cst >= edition_cst:
+        return False
+    if (edition_cst - instant_cst) > _GOLD_TO_EQUITY_LAG_MAX:
+        return False
+    if instant_cst.date() != edition_cst.date():
+        return False
+    calendar_edition = calendar.get("edition_id")
+    if target_edition_id is not None and calendar_edition != target_edition_id:
+        return False
+    slot_start = _edition_slot_start(calendar)
+    if slot_start is None:
+        return False
+    window_start = slot_start - _EDITION_PRE_WINDOW
+    window_end = slot_start + _GOLD_TO_EQUITY_LAG_MAX
+    return window_start <= instant_cst <= edition_cst <= window_end
+
+
 def _identity(item: dict) -> tuple[str, ...]:
     if item.get("event_id"):
         return ("event", str(item["event_id"]))
@@ -108,7 +158,7 @@ def _identity(item: dict) -> tuple[str, ...]:
 
 def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=False,
                 max_age_days: int | None = MAX_NEWS_AGE_DAYS, purpose="context", evidence_root=None,
-                material_reader=None, legacy_replay=False) -> list[dict]:
+                material_reader=None, legacy_replay=False, target_edition_id: str | None = None) -> list[dict]:
     """Select visible event heads, with opt-in source verification for formal model direction."""
     if purpose not in ("context", "direction") or (evidence_root is not None and material_reader is not None):
         raise ValueError("新闻用途或原件读取方式无效")
@@ -122,7 +172,11 @@ def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=
     instant = cutoff_time(cutoff)
     oldest = instant.date() - timedelta(days=max_age_days) if max_age_days is not None else date.min
     edition_stamp = _calendar_time(calendar)
-    verified_at_cutoff = bool(edition_stamp and edition_stamp <= instant)
+    edition_at_or_before = bool(edition_stamp and edition_stamp <= instant)
+    same_edition_lag = _same_edition_lag_ok(
+        calendar, instant, edition_stamp, target_edition_id=target_edition_id,
+    )
+    verified_at_cutoff = edition_at_or_before or same_edition_lag
     records = [record for record in calendar.get("event_records") or ()
                if not event_record_error(record, validate_materials=False)]
     records = _related_revisions(records)
@@ -153,7 +207,7 @@ def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=
                 if day is None:
                     continue
                 if origin == "brief":
-                    seen = edition_stamp if verified_at_cutoff else cutoff_time(day.isoformat())
+                    seen = edition_stamp if edition_at_or_before else cutoff_time(day.isoformat())
                 else:
                     # Day-only standalone material is usable after the stated day.
                     seen = cutoff_time(day.isoformat())
@@ -271,18 +325,23 @@ def schedule_visible(event: object, cutoff: datetime, *, legacy_known: bool = Fa
         return False
 
 
-def scheduled_events(calendar: dict, cutoff: str, *, evidence_root=None, material_reader=None) -> list[dict]:
+def scheduled_events(calendar: dict, cutoff: str, *, evidence_root=None, material_reader=None,
+                     target_edition_id: str | None = None) -> list[dict]:
     """Select active schedules at the cutoff independently of the future occurrence date."""
     stop = cutoff_time(cutoff)
     edition_stamp = _calendar_time(calendar)
-    edition_known = bool(edition_stamp and edition_stamp <= stop)
+    edition_known = (
+        bool(edition_stamp and edition_stamp <= stop)
+        or _same_edition_lag_ok(calendar, stop, edition_stamp, target_edition_id=target_edition_id)
+    )
     read = material_reader
     if evidence_root is not None:
         read = lambda path: news_materials.read_material(evidence_root, path)
     by_revision = {(row["event_id"], row["revision"]): row for row in calendar.get("event_records") or ()
                    if not event_record_error(row, validate_materials=False)}
     inactive = set()
-    for row in policy_news(calendar, cutoff, include_inactive=True, max_age_days=None, material_reader=read):
+    for row in policy_news(calendar, cutoff, include_inactive=True, max_age_days=None, material_reader=read,
+                           target_edition_id=target_edition_id):
         if row.get("source_kind") not in {"authority", "exchange", "issuer"} or news_status(row) not in INACTIVE_STATES | {"delayed"}:
             continue
         original = by_revision.get((row.get("event_id"), row.get("revision")))

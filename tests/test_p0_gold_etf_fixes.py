@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 from pathlib import Path
 import re
@@ -449,11 +449,21 @@ class TestP0GoldEtfAndChannelFixes(unittest.TestCase):
                 inv[code] = row
 
             orig_resolve = fund_execution_status.resolve
-            with patch.object(
-                fund_execution_status,
-                "resolve",
-                side_effect=lambda _r, c, _cut, **kw: orig_resolve(
-                    tmp_root, c, pinned_cutoff, venue=kw.get("venue", "sse"), session_day=pinned_day
+            orig_enrich = fund_execution_status.enrich_execution_evidence
+            with (
+                patch.object(
+                    fund_execution_status,
+                    "resolve",
+                    side_effect=lambda _r, c, _cut, **kw: orig_resolve(
+                        tmp_root, c, pinned_cutoff, venue=kw.get("venue", "sse"), session_day=pinned_day
+                    ),
+                ),
+                patch.object(
+                    fund_execution_status,
+                    "enrich_execution_evidence",
+                    side_effect=lambda _r, c, ev, _cut, **kw: orig_enrich(
+                        tmp_root, c, ev, pinned_cutoff, session_day=pinned_day
+                    ),
                 ),
             ):
                 ch = channel_scorer_v2.evaluate_all_12_channels(REPO_ROOT, fi_result=self.fi, etf_inventory_override=inv)
@@ -554,6 +564,10 @@ class TestP0GoldEtfAndChannelFixes(unittest.TestCase):
         """Verify non-circular CIP, 2026 CSRC fee caps, and GC001 closing-crash score guard."""
         # 1. Inject fresh BOC spot FX + direct archive 1Y curves (without bank forward) to prove CIP is NOT circular 0.0bp
         day = self.fi["as_of_date"]
+        market_state = json.loads((REPO_ROOT / "equity/state/market_state.json").read_text(encoding="utf-8"))
+        cutoff_dt = datetime.fromisoformat(market_state["as_of_cst"])
+        fx_obs_iso = (cutoff_dt - timedelta(minutes=10)).isoformat()
+        fx_rec_iso = (cutoff_dt - timedelta(minutes=5)).isoformat()
         fi_with_fx = json.loads(json.dumps(self.fi))
         for row in fi_with_fx["layer1_sovereign_curves"]["curve_input_evidence"]["rows"]:
             if row["series"] in ("cn_1Y", "us_1Y"):
@@ -566,8 +580,8 @@ class TestP0GoldEtfAndChannelFixes(unittest.TestCase):
             "boc_fx_ask": 7.2300,
             "boc_fx_spread_bp": 41.6,
             "boc_fx_receipt": {
-                "observed_at": f"{day}T15:00:00+08:00",
-                "received_at": f"{day}T15:05:00+08:00",
+                "observed_at": fx_obs_iso,
+                "received_at": fx_rec_iso,
                 "source": FX_URL,
                 "basis": "bank_remittance_quote_from_original_html",
             },

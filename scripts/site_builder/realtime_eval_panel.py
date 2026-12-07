@@ -5,6 +5,7 @@ from __future__ import annotations
 import html as _html
 from datetime import datetime
 import math
+import re
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -422,13 +423,43 @@ def _input_proof(report: dict[str, Any], labels: dict[str, str]) -> str:
     return "".join(parts) + "</details>"
 
 
+_ASHARE_LAB_CTA_RE = re.compile(
+    r'<a class="btn btn-sm" href="[^"]*equity-accuracy\.html#ashare-causal-panel">展开全部\s+\d+\s+只标的与因果回测\s*→</a>'
+)
+_ASHARE_LAB_SEP_ROW_RE = re.compile(
+    r'<tr class="causal-sep-row"><td colspan="9">……\s*首页精简展示部分行业，其余\s+\d+\s+个行业请点上方按钮查看全量表\s*……</td></tr>'
+)
+_ASHARE_FUND_LINK_RE = re.compile(
+    r'href="asset-news\.html\?asset_id=fund%3Aa-share%3A([^"&]+)#asset-news-index"'
+)
+
+
+def _adapt_ashare_panel_for_reader(causal_html: str) -> str:
+    """Replace lab-only expansion CTAs inside the compact A-share panel with honest reader targets."""
+    if not causal_html:
+        return causal_html
+    out = _ASHARE_LAB_CTA_RE.sub(
+        '<a class="btn btn-sm" href="screener.html">筛选全部核心股与估值 →</a>',
+        causal_html,
+    )
+    out = _ASHARE_LAB_SEP_ROW_RE.sub("", out)
+    out = _ASHARE_FUND_LINK_RE.sub(r'href="etfs.html#q=\1"', out)
+    return out
+
+
 def render_realtime_eval_panel(
     eval_report: dict[str, Any] | None,
     *,
     compact: bool = False,
     accuracy_href: str = "equity-accuracy.html#realtime-eval",
+    site_profile: str | None = None,
 ) -> str:
     """Render the edition's risk estimates and disclose any missing model output."""
+    is_reader = (
+        site_profile == "reader"
+        if site_profile is not None
+        else accuracy_href.strip().lower().split("#", 1)[0].endswith("scorecard.html")
+    )
     if not isinstance(eval_report, dict):
         anchor = "sec-realtime-eval" if compact else "realtime-eval"
         return (
@@ -598,11 +629,12 @@ def render_realtime_eval_panel(
     rows_5d = _render_cone_rows(cones_5d, risk_status, "5d", gold_locked=gold_locked)
     rows_20d = _render_cone_rows(cones_20d, risk_status, "20d", gold_locked=gold_locked)
 
+    compact_cta_label = "查看公开预测记分卡 →" if is_reader else "查看完整 5 日 / 20 日评估明细 →"
     heading = (
         '<div class="sec-head" id="sec-realtime-eval">'
         '<div><h2>📊 本期价格风险区间与跨资产相关性</h2>'
         '<span class="sec-sub">风险区间采用日线开高低收数据。对照基准采用过去 20 期波动率，以相同七个分位数比较误差。</span></div>'
-        f'<a class="btn btn-sm" href="{_esc(accuracy_href)}">查看完整 5 日 / 20 日评估明细 →</a>'
+        f'<a class="btn btn-sm" href="{_esc(accuracy_href)}">{compact_cta_label}</a>'
         "</div>"
         if compact
         else '<div class="sec-head" id="realtime-eval">'
@@ -653,11 +685,12 @@ def render_realtime_eval_panel(
             break
     score_version = score_version or QUANTILE_SCORE_VERSION
 
+    score_version_prefix = "" if is_reader else f"评分版本 {_esc(score_version)}。"
     method_card = (
         '<details class="sec-sub"><summary>风险区间研究方法与适用范围</summary>'
         '<p>预测未来 5 或 20 个交易日的累计收益。每日开高低收用于估算波动，只使用已到期的预测误差校准区间。'
         '朴素基准取零均值与过去 20 个交易日的收盘收益标准差。两者在相同预测起点比较七个分位数的连续 CRPS 误差，误差越低越好。</p>'
-        f'<p>评分版本 {_esc(score_version)}。覆盖率反映已有样本中落入区间的比例。相邻多日预测存在重叠，'
+        f'<p>{score_version_prefix}覆盖率反映已有样本中落入区间的比例。相邻多日预测存在重叠，'
         '这些成绩未扣交易费用，也不能直接折算为策略收益。美国指数的当期波动率叠加另列，采用它的预测尚待独立验证。</p></details>'
     )
     if not compact:
@@ -693,10 +726,13 @@ def render_realtime_eval_panel(
         compact=compact,
         detail_href="equity-accuracy.html#ashare-causal-panel",
     )
+    if is_reader and compact:
+        causal_html = _adapt_ashare_panel_for_reader(causal_html)
     global_all_html = render_global_all_asset_panel(
         eval_report.get("global_all_assets"),
         compact=compact,
-        detail_href="equity-accuracy.html#global-all-asset-panel",
+        detail_href="screener.html" if is_reader else "equity-accuracy.html#global-all-asset-panel",
+        site_profile="reader" if is_reader else "lab",
     )
     global_all_html = global_all_html or '<div id="global-all-asset-panel"><span id="commodity-model"></span>本期跨资产估值未生成。</div>'
     causal_html = causal_html or '<div id="ashare-causal-panel">本期 A 股估值未生成。</div>'
@@ -714,10 +750,13 @@ def render_realtime_eval_panel(
     )
     # Only hide in beginner mode on compact homepage (NEVER hide dedicated equity-accuracy.html! fixes H4)
     pro_attr = ' data-pro-section="1"' if compact else ""
+    beginner_teaser_label = (
+        "查看公开预测记分卡与历史准确度 →" if is_reader else "查看本期风险区间、估值与历史准确度 →"
+    )
     beginner_teaser = (
         '<div class="causal-beginner-teaser" data-beginner-only="1">'
         '<strong>各资产模型</strong> '
-        f'<a href="{_esc(accuracy_href)}">查看本期风险区间、估值与历史准确度 →</a>'
+        f'<a href="{_esc(accuracy_href)}">{beginner_teaser_label}</a>'
         "</div>"
         if compact
         else ""

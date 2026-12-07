@@ -117,32 +117,86 @@ def _clip_text(text: str, max_units: float) -> str:
     return "".join(out).rstrip(" ，,；;·") + "…"
 
 
+_UNBREAKABLE_TOKEN_RE = re.compile(
+    r"(?:NT\s+10-[QK]|(?:[+-><≥≤$¥€£](?=\d))?[A-Za-z0-9]+(?:[.,:/_-][A-Za-z0-9]+)*%?)"
+)
+
+
+def _tokenize_for_wrap(text: str) -> list[str]:
+    """Split text into wrapping units keeping dates/times/numbers/tickers unbreakable."""
+    tokens: list[str] = []
+    pos = 0
+    for match in _UNBREAKABLE_TOKEN_RE.finditer(text):
+        start, end = match.span()
+        if start > pos:
+            tokens.extend(text[pos:start])
+        tokens.append(match.group(0))
+        pos = end
+    if pos < len(text):
+        tokens.extend(text[pos:])
+    return tokens
+
+
 def _wrap_lines(text: str, max_units: float, max_lines: int = 2) -> list[str]:
     s = str(text or "").strip()
     if not s:
         return []
+    tokens = _tokenize_for_wrap(s)
     lines: list[str] = []
     cur: list[str] = []
     acc = 0.0
     truncated = False
-    for idx, ch in enumerate(s):
-        u = _char_width_u(ch)
-        if acc + u > max_units and cur:
+    idx = 0
+    while idx < len(tokens):
+        tok = tokens[idx]
+        if tok == " " and not cur:
+            idx += 1
+            continue
+        u = _vis_width_units(tok)
+        if acc + u <= max_units:
+            cur.append(tok)
+            acc += u
+            idx += 1
+            continue
+        if cur:
             lines.append("".join(cur).strip())
             if len(lines) >= max_lines:
-                if s[idx:].strip():
+                if any(t.strip() for t in tokens[idx:]):
                     truncated = True
                 cur = []
                 break
-            cur = [ch] if ch != " " else []
-            acc = u if ch != " " else 0.0
+            cur = []
+            acc = 0.0
+            continue
+        # Single token wider than max_units on an empty line: split by character to avoid overflow.
+        piece: list[str] = []
+        p_acc = 0.0
+        for ch_i, ch in enumerate(tok):
+            cu = _char_width_u(ch)
+            if p_acc + cu > max_units and piece:
+                lines.append("".join(piece).strip())
+                rem = tok[ch_i:]
+                if len(lines) >= max_lines:
+                    if rem.strip() or any(t.strip() for t in tokens[idx + 1:]):
+                        truncated = True
+                    piece = []
+                    break
+                tokens[idx] = rem
+                piece = []
+                break
+            piece.append(ch)
+            p_acc += cu
         else:
-            cur.append(ch)
-            acc += u
+            cur = piece
+            acc = p_acc
+            idx += 1
+            continue
+        if len(lines) >= max_lines:
+            break
     if len(lines) < max_lines and cur:
         lines.append("".join(cur).strip())
     if truncated and lines:
-        lines[-1] = _clip_text(lines[-1] + "…", max_units)
+        lines[-1] = _clip_text(lines[-1].rstrip(" ，,；;·") + "…", max_units)
     elif lines and _vis_width_units(lines[-1]) > max_units:
         lines[-1] = _clip_text(lines[-1], max_units)
     return [ln for ln in lines if ln]
@@ -782,6 +836,7 @@ def _render_flow_chain(data: dict[str, Any]) -> str:
         for i, st in enumerate(row_steps):
             cx_l = pad_x + i * (cw + arrow_gap)
             tone_k = str(st.get("tone") or "blue").strip().lower()
+            tone_k = {"warn": "amber", "warning": "amber", "danger": "red", "ok": "green"}.get(tone_k, tone_k)
             pal = TONE_PALETTE.get(tone_k, TONE_PALETTE["blue"])
             # Card box + top color bar
             svg.append(
@@ -793,8 +848,19 @@ def _render_flow_chain(data: dict[str, Any]) -> str:
             )
             step_lbl = _clip_text(str(st.get("step") or f"第 {start_idx + i + 1} 环"), step_max_u)
             st_title = _clip_text(str(st.get("title") or ""), title_max_u)
-            metric = _clip_text(str(st.get("metric") or ""), metric_max_u)
-            desc_lines = _wrap_lines(str(st.get("desc") or ""), max_units=desc_max_u, max_lines=2)
+            raw_metric = st.get("metric")
+            if raw_metric is None or str(raw_metric).strip() == "":
+                raw_metric = st.get("value")
+            metric = _clip_text(str(raw_metric if raw_metric is not None else ""), metric_max_u)
+            raw_desc = st.get("desc")
+            if raw_desc is None or str(raw_desc).strip() == "":
+                raw_desc = st.get("detail")
+            desc_max_lines = 3 if not metric else 2
+            desc_lines = _wrap_lines(
+                str(raw_desc if raw_desc is not None else ""),
+                max_units=desc_max_u,
+                max_lines=desc_max_lines,
+            )
 
             svg.append(
                 f'<text x="{cx_l + 9:.1f}" y="{ry + 20:.1f}" font-size="9" font-weight="700" '
