@@ -1,0 +1,20 @@
+{
+  "edition_id": "2026-12-07_1130",
+  "step": "reconcile-public",
+  "attempts": [
+    {
+      "started_at": "2026-12-07T12:06:21+08:00",
+      "finished_at": "2026-12-07T12:06:24+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_public_claims.py",
+        "reconcile",
+        "--edition",
+        "2026-12-07_1130"
+      ],
+      "output_sha256": "686c3b7b12ceb2f9363a5cc46c63c8488193797baabe96385595f9c838744d83",
+      "summary": "新核实公开时间 1 期，尚待公开凭证 0 期。"
+    }
+  ]
+}

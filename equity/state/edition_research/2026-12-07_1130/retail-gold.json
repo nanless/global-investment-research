@@ -1,0 +1,20 @@
+{
+  "edition_id": "2026-12-07_1130",
+  "step": "retail-gold",
+  "attempts": [
+    {
+      "started_at": "2026-12-07T12:07:23+08:00",
+      "finished_at": "2026-12-07T12:07:24+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "refresh_non_equity.py",
+        "capture",
+        "--part",
+        "retail"
+      ],
+      "output_sha256": "fbe9d708ff48afcfc0e069cf5596c89655614cc8feb612d30bd6480378ab565f",
+      "summary": "银行黄金渠道 已处理"
+    }
+  ]
+}

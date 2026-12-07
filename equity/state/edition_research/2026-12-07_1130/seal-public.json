@@ -1,0 +1,20 @@
+{
+  "edition_id": "2026-12-07_1130",
+  "step": "seal-public",
+  "attempts": [
+    {
+      "started_at": "2026-12-07T13:06:22+08:00",
+      "finished_at": "2026-12-07T13:06:23+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_public_claims.py",
+        "seal",
+        "--edition",
+        "2026-12-07_1130"
+      ],
+      "output_sha256": "948c02644b14ecb01935d059ccf5159b0d59bf66a3a0e4d25bfad7d6c97c79fd",
+      "summary": "2026-12-07_1130 已封存 4 份原稿；明示可计分规则 0 条。"
+    }
+  ]
+}

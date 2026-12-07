@@ -1,0 +1,30 @@
+{
+  "commit": "b8f3d82af23724a20f1090f44e71c72e1d1440d5",
+  "public_at": "2026-12-07T02:48:19Z",
+  "proof": "https://api.github.com/repos/nanless/global-investment-research/deployments/8337190041/statuses/24118924403",
+  "edition_id": "2026-12-07_0730",
+  "manuscripts_sha256": "09f748d352b1d400aafaca34ee8ff2f366d4224fe2ec04f1a836dcb254f6d06d",
+  "rules_evidenced_before_window": 0,
+  "rules_already_started": 0,
+  "checked_at": "2026-12-07T04:06:24.042952+00:00",
+  "scorecard_rows": {
+    "8f8ba488fd1e281a9540dbabb50e83d6fe8adb25e04b24af5669f92fac5140e9": {
+      "commit": "b8f3d82af23724a20f1090f44e71c72e1d1440d5",
+      "path": "equity/daily/SCORECARD.md",
+      "line": 14,
+      "source_sha256": "0a8fdd8e0b7be1285cd55dee3dd2ff96bc4d603bac9cd3b717039bd81f87fb0d"
+    },
+    "f90aeeedf681af57cb888cb5ebf738ac8dfb0e7fba6ce7e186a630ccd73aa7bc": {
+      "commit": "b8f3d82af23724a20f1090f44e71c72e1d1440d5",
+      "path": "equity/daily/SCORECARD.md",
+      "line": 15,
+      "source_sha256": "0a8fdd8e0b7be1285cd55dee3dd2ff96bc4d603bac9cd3b717039bd81f87fb0d"
+    },
+    "328e3886eff9c75a08582cece9207e6431b0968bcfc0b640f471a61e075e7722": {
+      "commit": "b8f3d82af23724a20f1090f44e71c72e1d1440d5",
+      "path": "equity/daily/SCORECARD.md",
+      "line": 16,
+      "source_sha256": "0a8fdd8e0b7be1285cd55dee3dd2ff96bc4d603bac9cd3b717039bd81f87fb0d"
+    }
+  }
+}

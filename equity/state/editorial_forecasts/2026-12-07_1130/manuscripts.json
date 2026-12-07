@@ -1,0 +1,51 @@
+{
+  "edition_id": "2026-12-07_1130",
+  "as_of_cst": "2026-12-07T12:20:00+08:00",
+  "tracks": {
+    "gold": {
+      "path": "gold/daily/2026-12-07_1130_午报_黄金深度研报.md",
+      "sha256": "d87d4fe42f314d7a23b44f81c32cfe9d6dc62338a86e60970aea0b3c570b4fac",
+      "judgment": "截至 12 月 7 日 12:15 午报，国内上金所纯金补涨至 808.20 元/克且同分钟近乎平水，但亚盘国际现货金回吐至 3,770.18 美元且美国两项利率硬门槛继续卡关，买金四步红绿灯维持 2/4 关红灯停，新增仓位严格锁定 0 元。",
+      "mechanism": "布伦特原油午盘走高 1.47% 至 92.98 美元叠加大概率加息定价升至 97%，推升亚洲盘中十年期美债至 5.036%，在官方十年期实际利率仍居 2.90% 近二十年高位背景下压制无息黄金冲高持续性。",
+      "support": "美国财政部 12 月 4 日官方曲线显示十年期实际利率为 2.90%（名义 5.01% 减通胀补偿 2.11%，美联储数据库 12/03 官值 2.95%），高于 2.72% 过关线 18 个基点；12 月 3 日两年期美债 4.86% 减同日有效基金利率 3.89% 为 +97 基点，高于 +55 基点门槛 42 个基点。[美国财政部实际曲线](https://home.treasury.gov/api/rates/daily_treasury_real_yield_curve/current.json) · [纽约联储有效基金利率](https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-11-26&endDate=2026-12-07&type=rate)",
+      "contrary": "上金所 11:30 纯金现货 808.20 元/克较同刻国际平价 808.58 元/克仅微贴 -0.38 元且 10:15 上海金早盘定盘录得正溢价 +0.38 元，显示国内承接有序并无恐慌抛售，同时 12 月 4 日纽约完整日收 3,794.92 美元已越过 12 月 3 日高点 3,777.94 美元守住第四关；若午后中国 11 月黄金储备超预期稳增并伴随本周美债实际利率急跌，高利率对金价的制约将被明显削弱。[上金所纯金行情](https://www.sge.com.cn/graph/Dailyhq?instid=Au99.99) · [国际现货黄金日线表](https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var%20x=/GlobalFuturesService.getGlobalFuturesDailyKLine?symbol=XAU)",
+      "calculation": "11:30 同分钟伦敦现货金 3,771.47 美元乘以在岸人民币即期 6.6684 再除以 31.1034768 克/盎司得人民币平价 808.58 元/克，同刻上金所纯金 808.20 元/克与平价之差复算为 `808.20 - 808.58 = -0.38` 元/克（贴水率约 0.05%，近乎平水）。[中国外汇交易中心汇率参考](https://www.chinamoney.com.cn/chinese/bkccpr/)",
+      "invalidation": "在北京时间 2026-12-09 07:30 之前，若最新有效同日美国十年期实际利率降至 2.72% 及以下、两年期美债减同日有效联邦基金利率降至 55 基点以内、官方美股恐慌指数低于 30 且同一日线表完整纽约日收站稳前交易日高点，则解除红灯停限制并转入首批 30% 试买预算复核。[美联储实际利率原序列](https://fred.stlouisfed.org/series/DFII10)",
+      "rules": []
+    },
+    "a_share": {
+      "path": "equity/daily/2026-12-07_1130_a_share.md",
+      "sha256": "adfbb7bfe595e5fb2b10287b0a305e4ac9706cb0dd46eec8726ffbc3624b92b3",
+      "judgment": "12 月 7 日午盘沪深两市半日缩量 25.8% 至 9,627.81 亿元，十二个基准中仅中证红利上涨 0.81%，体检维持 2.0／6 红灯防守与四成股票上限，黄金新仓保持为零。",
+      "mechanism": "十年期美债亚盘返升至 5.036% 叠加台湾加权午盘大跌 4.26%，推动 A 股通信与电子放量承压且两融单日降杠杆 149.49 亿元；央行隔夜逆回购净投 815 亿元虽稳住短钱并托举国债与红利，但四大宽基成交明显回落，尚未形成全面风险偏好修复。",
+      "support": "11:30 沪深 300 午收 3,992.07 点仍在 4,025 点参考线下方，12 月 4 日沪深两融余额单日下降 149.49 亿元至 22,156.29 亿元，且中金所 IC2612 午盘年化贴水仍高达 18.54%。[沪深300午盘分时](https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=sh000300) · [上交所两融原表](https://query.sse.com.cn/commonSoaQuery.do?sqlId=RZRQ_HZ_INFO&beginDate=20261202&endDate=20261204&isPagination=true&pageHelp.pageSize=25&pageHelp.pageNo=1&pageHelp.beginPage=1&pageHelp.cacheSize=1&pageHelp.endPage=1) · [IC2612午盘分时](https://stock2.finance.sina.com.cn/futures/api/jsonp.php/cb/InnerFuturesNewService.getFewMinLine?symbol=IC2612&type=5)",
+      "contrary": "中证红利午盘逆势上涨 0.81% 至 5,476.68 点、申万行业上涨数由上周五 3 个回升至 16 个，且银行间 DR001 稳于 1.2545%，这些防御承接信号削弱了市场出现全面失血踩踏的悲观假设，将本刊审慎视角限定于缩量轮动与海外算力硬件承压阶段。[中证红利午盘分时](https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=sh000922) · [银行间回购原表](https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/currency/prr-md.json)",
+      "calculation": "12 月 7 日午盘沪市成交 4,465.19 亿元加深市 5,162.62 亿元，沪深两市半日合计 `4465.19 + 5162.62 = 9627.81` 亿元，较上周五半日 12,976 亿元缩量 3,348.19 亿元（降幅 25.8%），含北交所 69.00 亿元全市场共 9,696.81 亿元。",
+      "invalidation": "2026-12-08 15:20 前，若沪深 300 官收高于 4050 点、沪深两市全天成交额突破 18000 亿元且中证 500 主力期指结算年化贴水低于 10%，撤销本刊关于缩量防御磨底与成长承压的短期审慎假设并复核仓位档位。",
+      "rules": []
+    },
+    "hk_stock": {
+      "path": "equity/daily/2026-12-07_1130_hk_stock.md",
+      "sha256": "d681b662bd3120bdd341563c45e27948b521850bee661b48d10f689781ea47d2",
+      "judgment": "12 月 7 日港股午盘虽由恒生科技微涨 0.51% 撑住指数，但主板半日缩量 10.3%、南向转净流出 15.16 亿港元叠加扩容新贵与香港本地银行重挫，继续维持红灯防守。",
+      "mechanism": "亚盘十年期美债升至 5.036% 与台湾加权指数重挫 4.26% 压制离岸风险偏好，叠加恒科扩容新贵筹码兑现与香港银行净息差担忧，驱动南向资金逢高撤离并放大个股分化。",
+      "support": "午盘南向通道录得沪深两路港股通合计净流出 15.16 亿港元且主板缩量至 992.26 亿港元，同时恒生科技 30 扩 50 生效首日 20 只新贵仅 9 涨 11 跌且海致科技盘中触发冷静期并午收重挫 24.46%。 [东方财富南向通道](https://push2.eastmoney.com/api/qt/kamt/get?fields1=f1,f2,f3,f4&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61,f62,f63) · [恒生季检公告](https://www.hsi.com.hk/content/dam/wpb/hsil/zh_cn/press_releases/content/20261120T174500.pdf)",
+      "contrary": "11:15 香港银行公会隔夜拆息降至 2.84691%、一月期微升 1.31 基点至 3.54310% 令港美套息收窄至 38.69 基点，金管局总结余稳守 540.36 亿港元高于 400 亿线，限制了流动性失控并削弱全面踩踏假设。 [香港银行公会拆息](https://www.hkab.org.hk/tc/rates/hibor) · [金管局总结余官表](https://api.hkma.gov.hk/public/market-data-and-statistics/daily-monetary-statistics/daily-figures-interbank-liquidity?pagesize=5)",
+      "calculation": "按 12 月 7 日 12:00 午盘港股通两路净流向，沪市港股通净流出 9.01 亿港元叠加深市港股通净流出 6.15 亿港元，合计净流向为 `-9.01 - 6.15 = -15.16` 亿港元。",
+      "invalidation": "在北京时间 2026-12-08 16:30 前，若恒生指数收盘高于 22550 点、港交所全日沽空占比回落至 18% 以下、港股通全日重回净买入高于 15 亿港元且港汇回强至 7.830 以下，则撤销本期关于扩容分化与缩量流出压制大盘的防守预警并重新复核仓位升档条件。",
+      "rules": []
+    },
+    "us_stock": {
+      "path": "equity/daily/2026-12-07_1130_us_stock.md",
+      "sha256": "973af54690a8bb93938c960850bab097ea367e92367928bec9bbcabc2cd68880",
+      "judgment": "维持美股红灯防守期，股票上限28%，科技与黄金新仓严格为0%，在英伟达今晚常规开盘消化评级负观及周四美联储议息与消费物价落地前绝不抄底芯片，境内读者严禁追买高溢价场内纳指跨境基金。",
+      "mechanism": "亚盘美债收益率全线走高叠加周四加息定价攀升至九成七，收紧高估值科技股折现天花板；同时英伟达盘后内控缺陷与标普负面信用观察经亚洲芯片链外溢，放大高溢价跨境基金与算力龙头的双杀回撤风险。",
+      "support": "12月4日费城半导体常规收盘大跌6.40%，美国财政部同日十年期美债报5.01%、实际利率2.90%，英伟达盘后递交延迟季报披露董事会调查与内控重大缺陷，且今日亚盘十年期美债续升至5.036%、英伟达夜盘续跌至137.02美元。 [美国财政部实际收益率曲线](https://home.treasury.gov/api/rates/daily_treasury_real_yield_curve/current.json) [英伟达SEC延迟季报原件](https://www.sec.gov/Archives/edgar/data/1045810/000104581026000095/q3fy27nt10-q.htm)",
+      "contrary": "12月4日标普等权基金仅微跌0.07%跑赢标普1.40个百分点，联储常备回购已回落至100万美元，且今日韩国综合指数深跌2.16%后V型转涨至0.34%，这削弱了全面流动性踩踏与亚洲科技链无差别崩盘假设，并将防守边界限定于高估值算力与议息前窗口。 [标普等权基金官方收盘](https://www.nasdaq.com/market-activity/etf/rsp/historical) [纽约联储回购操作原表](https://markets.newyorkfed.org/api/rp/repo/all/results/last/6.json)",
+      "calculation": "截至12月3日，美国高收益债中CCC级垃圾债利差1,350个基点与全市场高收益债利差348个基点之差等于信用分层裂口，即 `1350 - 348 = 1002` 个基点，印证低评级信用风险显著高于大盘表面读数。",
+      "invalidation": "北京时间 2026-12-10 06:00 前，若标普500常规收盘连续两日高于 7359.67 点、十年期美债收益率低于 4.70% 且英伟达于12月9日死线前补交季报确认无历史财务重述，则重新评估美股红灯防守上限与科技零新仓纪律。",
+      "rules": []
+    }
+  },
+  "sealed_at": "2026-12-07T05:06:22.954705+00:00"
+}

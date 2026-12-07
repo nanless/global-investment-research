@@ -6569,6 +6569,240 @@
         "available_at": "2026-12-07T08:13:00.448309+08:00",
         "provenance": "现行政策日历"
       }
+    ],
+    "brief:cn_pboc_3045b_omo_midday_20261207n": [
+      {
+        "event_id": "brief:cn_pboc_3045b_omo_midday_20261207n",
+        "title": "央行开展3,045亿元隔夜逆回购净投815亿，纠偏快讯错报并稳住短端资金",
+        "detail": "央行12月7日09:20公告（第237号）开展3,045亿元隔夜逆回购（中标利率1.25%），纠偏部分快讯误报的3,405亿元；对冲今日2,230亿元到期纯逆回购净投815亿元，跨12月4日8,000亿买断式逆回购与今日5,000亿到期两日合并净投3,815亿元。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/index.html",
+        "markets": [
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-07",
+        "authority": "中国人民银行",
+        "available_at": "2026-12-07T13:04:02.526481+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_qdii_13_nasdaq_reopen_premium_20261207n": [
+      {
+        "event_id": "brief:cn_qdii_13_nasdaq_reopen_premium_20261207n",
+        "title": "沪深13只纳指跨境基金复牌溢价反扩至14%至38%，沪市3只午间再发预警",
+        "detail": "12月7日09:30–10:30实际共有13只纳指跨境基金停牌一小时（深市8只、沪市5只含513110/513390/513870），复牌后零二次临停但盘中参考净值（IOPV）溢价反扩至+14.34%–+37.66%（159509达+37.66%），沪市3只午间再发警示；未停牌标普513500溢价达+9.99%。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://static.cninfo.com.cn/finalpage/2026-12-07/1225708079.PDF",
+        "markets": [
+          "a_share",
+          "us_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-07",
+        "authority": "沪深交易所与基金管理人公告",
+        "available_at": "2026-12-07T13:04:02.526481+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:hk_hstech_50_day1_vcm_20261207n": [
+      {
+        "event_id": "brief:hk_hstech_50_day1_vcm_20261207n",
+        "title": "恒科30扩50首日20只新贵剧烈分化、海致触冷重挫24.5%，南向转净流出15亿",
+        "detail": "恒生科技30扩50生效首日南方恒科03033.HK半日成交80.16亿港元反超盈富，但20只新贵仅9涨11跌，海致科技02706.HK触发市调冷静期午收暴跌24.46%；港股主板半日缩量10.3%至992.26亿港元，两路港股通合计转净流出15.16亿港元。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://www.hsi.com.hk/content/dam/wpb/hsil/zh_cn/press_releases/content/20261120T174500.pdf",
+        "markets": [
+          "hk_stock",
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-07",
+        "authority": "恒生指数公司与香港交易所",
+        "available_at": "2026-12-07T13:04:02.526481+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_nvda_sp_neg_watch_tw_chip_20261207n": [
+      {
+        "event_id": "brief:us_nvda_sp_neg_watch_tw_chip_20261207n",
+        "title": "英伟达夜盘续跌且遭标普列负面信用观察，台湾加权午盘重挫4.26%",
+        "detail": "继12月4日盘后递交延迟季报披露董事会调查与内控重大缺陷后，英伟达12月7日夜盘续跌1.29%至137.02美元且遭标普全球将AA评级列入负面信用观察；12月9日为补交季报5个工作日死线。冲击外溢至亚洲算力链，台湾加权盘中重挫4.26%（台积电跌3.87%）。",
+        "category": "regulation_trade",
+        "status": "已公布",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000095/q3fy27nt10-q.htm",
+        "markets": [
+          "us_stock",
+          "a_share",
+          "hk_stock",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-07",
+        "authority": "美国证监会申报与标普评级动态",
+        "available_at": "2026-12-07T13:04:02.526481+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_treasury_part851_outbound_rule_20261207n": [
+      {
+        "event_id": "brief:us_treasury_part851_outbound_rule_20261207n",
+        "title": "美国对外投资限制规则征询今日截止，亚盘十年期美债返5.036%加息定价达97%",
+        "detail": "美国财政部对外投资安全规则（31 CFR Parts 850/851）公众意见征询美东今日截止；同日亚盘美债收益率全线走高，十年期返升至5.036%（较12月4日财政部官表5.01%升2.6基点），预测市场押注12月10日美联储加息25基点概率升至97.0%–97.15%。",
+        "category": "regulation_trade",
+        "status": "已公布",
+        "source_url": "https://www.federalregister.gov/documents/2026/10/26/2026-21786/outbound-investment-security-program-regulations",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "hk_stock",
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-07",
+        "authority": "美国财政部与联邦公报",
+        "available_at": "2026-12-07T13:04:02.526481+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_willsemi_inquiry_and_cb_putback_20261207n": [
+      {
+        "event_id": "brief:cn_willsemi_inquiry_and_cb_putback_20261207n",
+        "title": "豪威集团拟84亿收购亏损标的收问询函跌停，伟22转债今日回售截止严防误点",
+        "detail": "豪威集团（603501）拟84.29亿元收购亏损的南京镭芯光电并收到上交所问询函（上证公函【2026】1917号），12月7日午盘封死跌停报77.33元；同日为伟22转债（113652）100.65元回售截止日（市价119.653元），锂科转债（118022）明日启动100.29元回售（市价109.168元）。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://www.sse.com.cn/disclosure/credibility/supervision/inquiries/",
+        "markets": [
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-07",
+        "authority": "上交所问询函与上市公司公告",
+        "available_at": "2026-12-07T13:04:02.526481+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:gold_sge_midday_parity_safe_window_20261207n": [
+      {
+        "event_id": "brief:gold_sge_midday_parity_safe_window_20261207n",
+        "title": "上金所纯金午盘补涨破808元且境内外平水，黄金2/4关红灯停待午后外储",
+        "detail": "12月7日10:15上海金早盘定盘808.71元/克、11:30上金所Au99.99午收808.20元/克（同分钟平价-0.38元近乎平水），伦敦现货金亚盘回吐至3,770.18美元；国家外汇管理局11月末官方外汇与黄金储备月表预计今日午后公布。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://www.sge.com.cn/graph/Dailyhq?instid=Au99.99",
+        "markets": [
+          "gold",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-07",
+        "authority": "上海黄金交易所与国家外汇管理局",
+        "available_at": "2026-12-07T13:04:02.526481+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:global_cn_trade_jp_gdp_tomorrow_20261207n": [
+      {
+        "event_id": "brief:global_cn_trade_jp_gdp_tomorrow_20261207n",
+        "title": "中国11月外贸与日本三季度生产总值修订定于明日公布，印度今晚启用收盘竞价2.0",
+        "detail": "经核官方排期，中国11月海关进出口快报与日本三季度国内生产总值二次修正值均安排在12月8日公布（非今日）；印度国家证券交易所收盘集合竞价2.0机制于今日北京时间18:00正式上线，Nifty50盘中微涨0.35%。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://www.customs.gov.cn/customs/2026-03/11/article_2026031116150585435.html",
+        "markets": [
+          "a_share",
+          "hk_stock",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-07",
+        "authority": "中国海关总署、日本内阁府与印度交易所",
+        "available_at": "2026-12-07T13:04:02.526481+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:hk_local_banks_drop_and_hibor_20261207n": [
+      {
+        "event_id": "brief:hk_local_banks_drop_and_hibor_20261207n",
+        "title": "港元1月拆息升至3.5431%套息缩至38.7基点，本地银行领跌且20亿人债属港府债",
+        "detail": "12月7日11:15香港银行公会1个月拆息微升1.31基点至3.54310%，港美套息收窄至38.69基点，港汇报7.8347、总结余540.36亿港元；中银香港午盘重挫5.48%、渣打跌2.70%；今日交收20亿元人民币债系香港特区政府机构债而非央行票据。",
+        "category": "liquidity_treasury",
+        "status": "已公布",
+        "source_url": "https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/12/20261203-5/",
+        "markets": [
+          "hk_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-07",
+        "authority": "香港银行公会与香港金管局",
+        "available_at": "2026-12-07T13:04:02.526481+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_amzn_13b_cb_and_bcred_20261207n": [
+      {
+        "event_id": "brief:us_amzn_13b_cb_and_bcred_20261207n",
+        "title": "亚马逊完成130亿美元可转债交割，黑石私募信贷四季度初步赎回约37亿美元",
+        "detail": "亚马逊12月4日盘后8-K公告完成130亿美元0.75%利率2030年到期可转债交割；同日黑石私募信贷基金（BCRED）修订文件披露四季度初步赎回约37亿美元、按5%上限兑付20亿（初配约55%）。",
+        "category": "liquidity_treasury",
+        "status": "已公布",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/1803498/000121390026126661/ea031445501ex99a1vii.htm",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-05",
+        "authority": "美国证监会公开申报（亚马逊、黑石）",
+        "available_at": "2026-12-07T13:04:02.526481+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_margin_1204_deleveraging_20261207n": [
+      {
+        "event_id": "brief:cn_margin_1204_deleveraging_20261207n",
+        "title": "沪深补齐12月4日两融终值单日降杠杆149亿，今早两市半日缩量25.8%",
+        "detail": "今早沪深两所公布12月4日全口径两融余额22,156.29亿元（沪11,649.10亿+深10,507.19亿），单日净降149.49亿元；12月7日午盘沪深半日成交缩量25.8%至9,627.81亿元，十二基准仅中证红利逆势上涨0.81%。",
+        "category": "liquidity_treasury",
+        "status": "已公布",
+        "source_url": "https://query.sse.com.cn/commonSoaQuery.do?sqlId=RZRQ_HZ_INFO&beginDate=20261202&endDate=20261204&isPagination=true&pageHelp.pageSize=25&pageHelp.pageNo=1&pageHelp.beginPage=1&pageHelp.cacheSize=1&pageHelp.endPage=1",
+        "markets": [
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-07",
+        "authority": "沪深证券交易所",
+        "available_at": "2026-12-07T13:04:02.526481+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:us_nvda_12b25_deadline_20261209": [
+      {
+        "event_id": "schedule:us_nvda_12b25_deadline_20261209",
+        "title": "英伟达（NVDA）规则12b-25补交三季度正式季报5个工作日死线",
+        "detail": "英伟达12月4日盘后递交延迟季报通知并遭标普全球列入负面信用观察，美东12月9日为规则12b-25补交正式10-Q的5个工作日宽限死线。",
+        "category": "market_structure",
+        "status": "已排期",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000095/q3fy27nt10-q.htm",
+        "markets": [
+          "us_stock",
+          "a_share",
+          "hk_stock",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-09",
+        "scheduled_time_cst": "美东截止，时刻未列",
+        "date_precision": "window_tbd",
+        "available_at": "2026-12-07T13:04:02.526481+08:00",
+        "provenance": "现行政策日历"
+      }
     ]
   }
 }

@@ -1,0 +1,20 @@
+{
+  "edition_id": "2026-12-07_1130",
+  "step": "filings",
+  "attempts": [
+    {
+      "started_at": "2026-12-07T12:07:23+08:00",
+      "finished_at": "2026-12-07T12:08:22+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_disclosures.py",
+        "capture",
+        "--edition",
+        "2026-12-07_1130"
+      ],
+      "output_sha256": "bc9fbc72f1af09f0afc36ee8b294141038f110fa4fcb90e624eb989f97258696",
+      "summary": "2026-12-07_1130 2026-12-07T12:07:24+08:00 已核发行人 151 部分索引 0 研究池 231 公告索引记录数 9"
+    }
+  ]
+}

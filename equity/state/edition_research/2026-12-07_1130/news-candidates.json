@@ -1,0 +1,4839 @@
+{
+  "edition_id": "2026-12-07_1130",
+  "collection": {
+    "schema_version": 2,
+    "started_at": "2026-12-07T04:05:55.149989+00:00",
+    "finished_at": "2026-12-07T04:06:05.881420+00:00",
+    "since": "2026-12-06T11:25:00+08:00",
+    "sources": [
+      {
+        "name": "bea_releases",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "us_stock",
+          "macro",
+          "sectors"
+        ],
+        "method": "feed",
+        "query_url": "https://www.bea.gov/rss/rss.xml",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 50,
+        "outside_window": 50,
+        "rejected_items": 1
+      },
+      {
+        "name": "bis_press",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "macro",
+          "rates",
+          "fx"
+        ],
+        "method": "feed",
+        "query_url": "https://www.bis.org/doclist/all_pressrels.rss",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 4,
+        "outside_window": 4,
+        "rejected_items": 0
+      },
+      {
+        "name": "bls_latest",
+        "state": "取数失败",
+        "error_kind": "http_403",
+        "http_status": 403,
+        "topics": [
+          "us_stock",
+          "macro"
+        ],
+        "method": "feed",
+        "query_url": "https://www.bls.gov/feed/bls_latest.rss",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 0,
+        "outside_window": 0,
+        "rejected_items": 0,
+        "attempt_count": 1
+      },
+      {
+        "name": "boe_rss",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "global_satellite",
+          "macro",
+          "rates",
+          "fx"
+        ],
+        "method": "feed",
+        "query_url": "https://www.bankofengland.co.uk/rss/news",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 50,
+        "outside_window": 50,
+        "rejected_items": 0
+      },
+      {
+        "name": "boe_stats",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "global_satellite",
+          "macro",
+          "rates"
+        ],
+        "method": "feed",
+        "query_url": "https://www.bankofengland.co.uk/rss/statistics",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 50,
+        "outside_window": 50,
+        "rejected_items": 0
+      },
+      {
+        "name": "boj_rss",
+        "state": "取得线索",
+        "topics": [
+          "global_satellite",
+          "macro",
+          "rates",
+          "fx"
+        ],
+        "method": "feed",
+        "query_url": "https://www.boj.or.jp/en/rss/whatsnew.xml",
+        "window_complete": false,
+        "candidate_count": 3,
+        "usable_items": 44,
+        "outside_window": 41,
+        "rejected_items": 0
+      },
+      {
+        "name": "bse_stock:920002",
+        "state": "取数失败",
+        "error_kind": "timeout",
+        "topics": [
+          "a_share",
+          "companies"
+        ],
+        "method": "ticker_query",
+        "query_url": "https://www.cninfo.com.cn/new/hisAnnouncement/query",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 0,
+        "outside_window": 0,
+        "rejected_items": 0,
+        "index_receipts": [],
+        "indexed_window_complete": false,
+        "window_clock_precision": "day"
+      },
+      {
+        "name": "chinaamc_fund:513300",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "a_share",
+          "funds"
+        ],
+        "method": "ticker_query",
+        "query_url": "https://www.chinaamc.com/product/publishGgList.do?fundcode=513300",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 0,
+        "outside_window": 0,
+        "rejected_items": 0,
+        "index_receipts": [
+          {
+            "url": "https://www.chinaamc.com/product/publishGgList.do?fundcode=513300",
+            "sha256": "5ddc8126eed3b4f1d3bb8b121f1c859e99d8d2340d1dbfbc7cc9ad1e348e0b9a"
+          }
+        ],
+        "indexed_window_complete": false,
+        "window_clock_precision": "day"
+      },
+      {
+        "name": "cisa_news",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "politics",
+          "sectors",
+          "companies",
+          "a_share",
+          "hk_stock",
+          "us_stock",
+          "gold"
+        ],
+        "method": "notice_index",
+        "query_url": "https://www.cisa.gov/news-events/news",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 10,
+        "outside_window": 10,
+        "rejected_items": 0,
+        "response_sha256": "8768a977cd382d59ef54adb481748d1ec10b579690260926c8e046d3b15ba429",
+        "query_fields": {
+          "scope": "dated_news_cards_on_first_page"
+        },
+        "attempt_count": 1
+      },
+      {
+        "name": "cnbc_econ",
+        "state": "取得线索",
+        "topics": [
+          "us_stock",
+          "macro"
+        ],
+        "method": "feed",
+        "query_url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=20910258",
+        "window_complete": false,
+        "candidate_count": 2,
+        "usable_items": 30,
+        "outside_window": 28,
+        "rejected_items": 0
+      },
+      {
+        "name": "cnbc_pol",
+        "state": "取得线索",
+        "topics": [
+          "politics",
+          "us_stock"
+        ],
+        "method": "feed",
+        "query_url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000113",
+        "window_complete": false,
+        "candidate_count": 5,
+        "usable_items": 30,
+        "outside_window": 25,
+        "rejected_items": 0
+      },
+      {
+        "name": "csrc_json",
+        "state": "取得线索",
+        "topics": [
+          "a_share",
+          "funds",
+          "channels"
+        ],
+        "method": "feed",
+        "query_url": "https://www.csrc.gov.cn/searchList/a1a078ee0bc54721ab6b148884c784a8?_isAgg=true&_isJson=true&_pageSize=12&_template=index&_rangeTimeGte=&_channelName=&page=1",
+        "window_complete": false,
+        "candidate_count": 1,
+        "usable_items": 12,
+        "outside_window": 11,
+        "rejected_items": 0
+      },
+      {
+        "name": "ecb_rss",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "global_satellite",
+          "macro",
+          "rates",
+          "fx"
+        ],
+        "method": "feed",
+        "query_url": "https://www.ecb.europa.eu/rss/press.html",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 15,
+        "outside_window": 15,
+        "rejected_items": 0
+      },
+      {
+        "name": "edition_filings_batch",
+        "state": "取数失败",
+        "error_kind": "parse_error",
+        "topics": [
+          "a_share",
+          "hk_stock",
+          "us_stock",
+          "companies"
+        ],
+        "method": "filing_batch",
+        "query_url": "",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 0,
+        "outside_window": 0,
+        "rejected_items": 0
+      },
+      {
+        "name": "eia_today",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "commodities",
+          "sectors"
+        ],
+        "method": "feed",
+        "query_url": "https://www.eia.gov/rss/todayinenergy.xml",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 15,
+        "outside_window": 15,
+        "rejected_items": 0
+      },
+      {
+        "name": "eia_weekly_gas_storage",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "commodities",
+          "sectors",
+          "macro"
+        ],
+        "method": "release_document",
+        "query_url": "https://ir.eia.gov/ngs/ngs.html",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 1,
+        "outside_window": 1,
+        "rejected_items": 0,
+        "response_sha256": "9d86a94e0c9a4f431921b75bbebbc2fa36e76c26faba97b57bfb5aa988e96965",
+        "query_fields": {
+          "scope": "current_weekly_gas_storage_report"
+        },
+        "attempt_count": 1
+      },
+      {
+        "name": "em_724",
+        "state": "取得线索",
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "method": "feed",
+        "query_url": "https://np-weblist.eastmoney.com/comm/web/getFastNewsList?client=web&biz=web_724&fastColumn=102&sortEnd=&pageSize=20&req_trace=1",
+        "window_complete": false,
+        "candidate_count": 20,
+        "usable_items": 20,
+        "outside_window": 0,
+        "rejected_items": 0
+      },
+      {
+        "name": "em_top",
+        "state": "取得线索",
+        "topics": [
+          "a_share",
+          "macro"
+        ],
+        "method": "feed",
+        "query_url": "https://np-weblist.eastmoney.com/comm/web/getFastNewsList?client=web&biz=web_724&fastColumn=101&sortEnd=&pageSize=15&req_trace=1",
+        "window_complete": false,
+        "candidate_count": 15,
+        "usable_items": 15,
+        "outside_window": 0,
+        "rejected_items": 0
+      },
+      {
+        "name": "fed_monetary",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "rates",
+          "macro"
+        ],
+        "method": "feed",
+        "query_url": "https://www.federalreserve.gov/feeds/press_monetary.xml",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 15,
+        "outside_window": 15,
+        "rejected_items": 0
+      },
+      {
+        "name": "fed_press",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "us_stock",
+          "rates",
+          "macro"
+        ],
+        "method": "feed",
+        "query_url": "https://www.federalreserve.gov/feeds/press_all.xml",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 20,
+        "outside_window": 20,
+        "rejected_items": 0
+      },
+      {
+        "name": "ft_markets",
+        "state": "取得线索",
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "method": "feed",
+        "query_url": "https://www.ft.com/markets?format=rss",
+        "window_complete": false,
+        "candidate_count": 8,
+        "usable_items": 25,
+        "outside_window": 17,
+        "rejected_items": 0
+      },
+      {
+        "name": "gov_yaowen",
+        "state": "取得线索",
+        "topics": [
+          "politics",
+          "macro"
+        ],
+        "method": "feed",
+        "query_url": "https://www.gov.cn/yaowen/liebiao/YAOWENLIEBIAO.json",
+        "window_complete": false,
+        "candidate_count": 1,
+        "usable_items": 15,
+        "outside_window": 14,
+        "rejected_items": 0
+      },
+      {
+        "name": "gov_zhengce",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "politics",
+          "macro",
+          "channels"
+        ],
+        "method": "feed",
+        "query_url": "https://www.gov.cn/zhengce/zuixin/ZUIXINZHENGCE.json",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 15,
+        "outside_window": 15,
+        "rejected_items": 0
+      },
+      {
+        "name": "hkex_fund:02840",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "hk_stock",
+          "funds"
+        ],
+        "method": "ticker_query",
+        "query_url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?sortDir=0&sortByOptions=DateTime&category=0&market=SEHK&stockId=25336&documentType=-1&fromDate=20261206&toDate=20261207&title=&searchType=1&tierID=0&lang=ZH&rowRange=10000",
+        "window_complete": true,
+        "candidate_count": 0,
+        "usable_items": 0,
+        "outside_window": 0,
+        "rejected_items": 0,
+        "index_receipts": [
+          {
+            "url": "https://www1.hkexnews.hk/search/prefix.do?lang=ZH&type=A&name=02840&market=SEHK&callback=callback",
+            "sha256": "a795edb4a7a8f698ab57ad79db9f46f2fa443c20eed0e19bce84f3bb4ce697b7"
+          },
+          {
+            "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?sortDir=0&sortByOptions=DateTime&category=0&market=SEHK&stockId=25336&documentType=-1&fromDate=20261206&toDate=20261207&title=&searchType=1&tierID=0&lang=ZH&rowRange=10000",
+            "sha256": "5e4769ed8ad3e21440db53db94dc1284a28f0db0290c04ad57f91507d5bb1c97"
+          }
+        ],
+        "indexed_window_complete": true,
+        "window_clock_precision": "timestamp"
+      },
+      {
+        "name": "hkex_rss",
+        "state": "取数失败",
+        "error_kind": "timeout",
+        "topics": [
+          "hk_stock",
+          "funds"
+        ],
+        "method": "feed",
+        "query_url": "https://www.hkex.com.hk/Services/RSS-Feeds/News-Releases?sc_lang=en",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 0,
+        "outside_window": 0,
+        "rejected_items": 0
+      },
+      {
+        "name": "hkma_rss",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "hk_stock",
+          "rates",
+          "fx",
+          "channels"
+        ],
+        "method": "feed",
+        "query_url": "https://www.hkma.gov.hk/eng/other-information/rss/rss_press-release.xml",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 434,
+        "outside_window": 434,
+        "rejected_items": 0
+      },
+      {
+        "name": "jin10_flash",
+        "state": "取数失败",
+        "error_kind": "parse_error",
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "method": "feed",
+        "query_url": "https://flash-api.jin10.com/get_flash_list?channel=-8200&vip=1",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 0,
+        "outside_window": 0,
+        "rejected_items": 16
+      },
+      {
+        "name": "jp_fund:13054",
+        "state": "取数失败",
+        "error_kind": "parse_error",
+        "topics": [
+          "global_satellite",
+          "funds"
+        ],
+        "method": "ticker_query",
+        "query_url": "https://www.release.tdnet.info/inbs/I_list_001_20261206.html",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 0,
+        "outside_window": 0,
+        "rejected_items": 0,
+        "index_receipts": [
+          {
+            "url": "https://www.release.tdnet.info/inbs/I_list_001_20261207.html",
+            "sha256": "f6ec25ab982d78797f36dcce6138977d4d48eb911847ea776e2b458d8cc25768"
+          },
+          {
+            "url": "https://www.release.tdnet.info/inbs/I_list_001_20261206.html",
+            "sha256": "34b8ac4ef4c4cb118b21484ac6f8791f1be24da4bf4dda35fa10693468050c9c"
+          }
+        ],
+        "indexed_window_complete": false,
+        "window_clock_precision": "timestamp"
+      },
+      {
+        "name": "mof_news",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "macro",
+          "rates"
+        ],
+        "method": "feed",
+        "query_url": "https://www.mof.gov.cn/zhengwuxinxi/caizhengxinwen/",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 6,
+        "outside_window": 6,
+        "rejected_items": 0
+      },
+      {
+        "name": "nbs_releases",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "a_share",
+          "macro",
+          "sectors"
+        ],
+        "method": "notice_index",
+        "query_url": "https://www.stats.gov.cn/sj/zxfb/",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 15,
+        "outside_window": 15,
+        "rejected_items": 0,
+        "response_sha256": "2b228313357a2612f8e85cffc7a12e483ce97eff59d65a26314e86956cd8ee00",
+        "attempt_count": 1
+      },
+      {
+        "name": "ofac_actions",
+        "state": "取数失败",
+        "error_kind": "timeout",
+        "topics": [
+          "politics",
+          "fx",
+          "rates",
+          "commodities"
+        ],
+        "method": "notice_index",
+        "query_url": "https://ofac.treasury.gov/recent-actions",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 0,
+        "outside_window": 0,
+        "rejected_items": 0,
+        "attempt_count": 2
+      },
+      {
+        "name": "openai_security",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "politics",
+          "sectors",
+          "companies",
+          "a_share",
+          "hk_stock",
+          "us_stock",
+          "gold"
+        ],
+        "method": "feed",
+        "query_url": "https://openai.com/news/rss.xml",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 40,
+        "outside_window": 40,
+        "rejected_items": 0,
+        "response_sha256": "1cf264ba8fd7f1d383616a0f7f77f544bdbfa08a9f882a85c7974aa6b8fbb3ec",
+        "query_fields": {
+          "rss_category": "Security"
+        },
+        "attempt_count": 1
+      },
+      {
+        "name": "pbc_news",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "macro",
+          "rates",
+          "fx"
+        ],
+        "method": "feed",
+        "query_url": "https://www.pbc.gov.cn/goutongjiaoliu/113456/113469/index.html",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 8,
+        "outside_window": 8,
+        "rejected_items": 0
+      },
+      {
+        "name": "pbc_omo",
+        "state": "取得线索",
+        "topics": [
+          "rates",
+          "macro"
+        ],
+        "method": "feed",
+        "query_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/index.html",
+        "window_complete": false,
+        "candidate_count": 1,
+        "usable_items": 12,
+        "outside_window": 11,
+        "rejected_items": 0
+      },
+      {
+        "name": "rbi_releases",
+        "state": "取数失败",
+        "error_kind": "http_4xx",
+        "http_status": 418,
+        "topics": [
+          "global_satellite",
+          "macro",
+          "rates",
+          "fx"
+        ],
+        "method": "notice_index",
+        "query_url": "https://rbi.org.in/SCRIPTS/Annualpolicy.aspx",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 0,
+        "outside_window": 0,
+        "rejected_items": 0,
+        "query_fields": {
+          "scope": "dated_rbi_mpc_resolutions_only"
+        },
+        "attempt_count": 2,
+        "partial_error_kind": "http_4xx",
+        "partial_http_status": 418
+      },
+      {
+        "name": "safe_fx_notices",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "a_share",
+          "fx",
+          "macro",
+          "channels"
+        ],
+        "method": "notice_index",
+        "query_url": "https://www.safe.gov.cn/safe/whxw/index.html",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 20,
+        "outside_window": 20,
+        "rejected_items": 0,
+        "response_sha256": "007d597329056a955077b02065b2c4127e7c5b8381065c3d9c54d83987c9e20a",
+        "attempt_count": 1
+      },
+      {
+        "name": "sec_current_8k",
+        "state": "取数失败",
+        "error_kind": "http_403",
+        "http_status": 403,
+        "topics": [
+          "us_stock",
+          "companies"
+        ],
+        "method": "feed",
+        "query_url": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=8-K&owner=exclude&count=40&output=atom",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 0,
+        "outside_window": 0,
+        "rejected_items": 0,
+        "attempt_count": 1
+      },
+      {
+        "name": "sec_rss",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "us_stock",
+          "funds",
+          "channels"
+        ],
+        "method": "feed",
+        "query_url": "https://www.sec.gov/news/pressreleases.rss",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 25,
+        "outside_window": 25,
+        "rejected_items": 0
+      },
+      {
+        "name": "sfc_rss",
+        "state": "取得线索",
+        "topics": [
+          "hk_stock",
+          "funds",
+          "channels"
+        ],
+        "method": "feed",
+        "query_url": "https://www.sfc.hk/en/RSS-Feeds/Press-releases",
+        "window_complete": false,
+        "candidate_count": 1,
+        "usable_items": 7,
+        "outside_window": 6,
+        "rejected_items": 0
+      },
+      {
+        "name": "sge_notices",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "gold",
+          "commodities"
+        ],
+        "method": "notice_index",
+        "query_url": "https://www.sge.com.cn/jjsnotice",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 10,
+        "outside_window": 10,
+        "rejected_items": 0,
+        "response_sha256": "6424718f72333f41e3ebe559cb032641442b5479e61f9762e52fb5b7d87db617",
+        "attempt_count": 1
+      },
+      {
+        "name": "shfe_notices",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "gold",
+          "commodities",
+          "sectors"
+        ],
+        "method": "notice_index",
+        "query_url": "https://www.shfe.com.cn/publicnotice/notice/",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 20,
+        "outside_window": 20,
+        "rejected_items": 0,
+        "response_sha256": "ac5ad193443ee2b13e31c0b2409d60c5d4a75ff19a2a008cb431f7ebf515cb56",
+        "attempt_count": 1
+      },
+      {
+        "name": "sina_724",
+        "state": "取得线索",
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "method": "feed",
+        "query_url": "https://zhibo.sina.com.cn/api/zhibo/feed?page=1&page_size=25&zhibo_id=152&tag_id=0&type=0",
+        "window_complete": false,
+        "candidate_count": 24,
+        "usable_items": 24,
+        "outside_window": 0,
+        "rejected_items": 1
+      },
+      {
+        "name": "sse_fund_notices",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "a_share",
+          "funds",
+          "channels"
+        ],
+        "method": "notice_index",
+        "query_url": "https://etf.sse.com.cn/disclosure/",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 10,
+        "outside_window": 10,
+        "rejected_items": 0,
+        "response_sha256": "6fb5b4a8834890e6717491507a4bd494ec5272d96f9297fb4f4dd240a1dc0c9b",
+        "attempt_count": 1
+      },
+      {
+        "name": "sse_stock:688235",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "a_share",
+          "companies"
+        ],
+        "method": "ticker_query",
+        "query_url": "https://query.sse.com.cn/security/stock/queryCompanyBulletin.do?isPagination=true&pageHelp.pageSize=25&pageHelp.pageNo=1&pageHelp.beginPage=1&pageHelp.endPage=1&pageHelp.cacheSize=1&productId=688235&beginDate=2026-12-06&endDate=2026-12-08&reportType=ALL&securityType=0101%2C120100%2C020100%2C020200%2C120200",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 0,
+        "outside_window": 0,
+        "rejected_items": 0,
+        "index_receipts": [
+          {
+            "url": "https://query.sse.com.cn/security/stock/queryCompanyBulletin.do?isPagination=true&pageHelp.pageSize=25&pageHelp.pageNo=1&pageHelp.beginPage=1&pageHelp.endPage=1&pageHelp.cacheSize=1&productId=688235&beginDate=2026-12-06&endDate=2026-12-08&reportType=ALL&securityType=0101%2C120100%2C020100%2C020200%2C120200",
+            "sha256": "6b9bd2809f645680e0bb0c19533e4a42d5ed3fc12dcf907f2e3b70347ed67b21"
+          }
+        ],
+        "indexed_window_complete": true,
+        "window_clock_precision": "day"
+      },
+      {
+        "name": "szse_fund:159509",
+        "state": "取得线索",
+        "topics": [
+          "a_share",
+          "funds"
+        ],
+        "method": "ticker_query",
+        "query_url": "https://www.szse.cn/api/disc/announcement/annList",
+        "window_complete": true,
+        "candidate_count": 1,
+        "usable_items": 1,
+        "outside_window": 0,
+        "rejected_items": 0,
+        "response_sha256": "740365ce6e42f5a083966698928f4ff30b8b61d9688b035885d6b28faba7cc9f",
+        "query_fields": {
+          "seDate": [
+            "2026-12-06",
+            "2026-12-07"
+          ],
+          "stock": [
+            "159509"
+          ],
+          "pageSize": 30,
+          "pageNum": 1,
+          "channelCode": [
+            "etfNotice_disc"
+          ]
+        },
+        "attempt_count": 1
+      },
+      {
+        "name": "ths_724",
+        "state": "取得线索",
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "method": "feed",
+        "query_url": "https://news.10jqka.com.cn/tapp/news/push/stock/?page=1&tag=&track=website",
+        "window_complete": false,
+        "candidate_count": 20,
+        "usable_items": 20,
+        "outside_window": 0,
+        "rejected_items": 0
+      },
+      {
+        "name": "twse_stock:2317",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "global_satellite",
+          "companies"
+        ],
+        "method": "ticker_query",
+        "query_url": "https://openapi.twse.com.tw/v1/opendata/t187ap04_L",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 0,
+        "outside_window": 0,
+        "rejected_items": 0,
+        "index_receipts": [
+          {
+            "url": "https://openapi.twse.com.tw/v1/opendata/t187ap04_L",
+            "sha256": "f3cadb2b9df97dddb60b57b007eca632cb7e454eed831ee3a9d7911126e13e76"
+          }
+        ],
+        "indexed_window_complete": false,
+        "window_clock_precision": "timestamp"
+      },
+      {
+        "name": "uk_fca_news",
+        "state": "取数失败",
+        "error_kind": "http_403",
+        "http_status": 403,
+        "topics": [
+          "global_satellite",
+          "funds",
+          "channels"
+        ],
+        "method": "feed",
+        "query_url": "https://www.fca.org.uk/news/rss.xml",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 0,
+        "outside_window": 0,
+        "rejected_items": 0,
+        "attempt_count": 1
+      },
+      {
+        "name": "uk_treasury_news",
+        "state": "没有符合时窗的线索",
+        "topics": [
+          "global_satellite",
+          "macro",
+          "rates",
+          "politics"
+        ],
+        "method": "feed",
+        "query_url": "https://www.gov.uk/government/organisations/hm-treasury.atom",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 20,
+        "outside_window": 20,
+        "rejected_items": 0,
+        "response_sha256": "cfbb281714cdc2d2efbb642584987bcf5e84f1ad46b56bc8728ad031a99cc8dc",
+        "attempt_count": 1
+      },
+      {
+        "name": "uob_macro_research",
+        "state": "取得线索",
+        "topics": [
+          "global_satellite",
+          "macro",
+          "rates",
+          "fx"
+        ],
+        "method": "research_index",
+        "query_url": "https://www.uobgroup.com/assets/web-resources/research/csv/archive/todays-focus/csv/daily-digest.csv",
+        "window_complete": false,
+        "candidate_count": 1,
+        "usable_items": 1433,
+        "outside_window": 1432,
+        "rejected_items": 0,
+        "response_sha256": "d30185c92597caf61de4bd139e4ab0f32237301053f5fb9a1b2d92b0b4e29569",
+        "query_fields": {
+          "scope": "dated_markets_overview_research_archive"
+        },
+        "attempt_count": 1
+      },
+      {
+        "name": "us_financial_register",
+        "state": "取数失败",
+        "error_kind": "parse_error",
+        "topics": [
+          "us_stock",
+          "rates",
+          "funds",
+          "channels"
+        ],
+        "method": "date_query",
+        "query_url": "https://www.federalregister.gov/api/v1/documents.json?per_page=50&order=newest&conditions%5Bpublication_date%5D%5Bgte%5D=2026-12-05&conditions%5Bpublication_date%5D%5Blte%5D=2026-12-06&conditions%5Bagencies%5D%5B%5D=securities-and-exchange-commission&fields%5B%5D=title&fields%5B%5D=document_number&fields%5B%5D=publication_date&fields%5B%5D=html_url&fields%5B%5D=agencies",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 0,
+        "outside_window": 0,
+        "rejected_items": 0,
+        "response_sha256": "d8dcf5bece53e3ad7ac0d8de6584c0f61568e1637d3bf275490e31824fa77e96",
+        "attempt_count": 1
+      },
+      {
+        "name": "us_fund:GLD@0001222333",
+        "state": "取数失败",
+        "error_kind": "http_403",
+        "http_status": 403,
+        "topics": [
+          "us_stock",
+          "funds"
+        ],
+        "method": "ticker_query",
+        "query_url": "https://data.sec.gov/submissions/",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 0,
+        "outside_window": 0,
+        "rejected_items": 0,
+        "index_receipts": [],
+        "indexed_window_complete": false,
+        "window_clock_precision": "timestamp"
+      },
+      {
+        "name": "us_trade_register",
+        "state": "取数失败",
+        "error_kind": "parse_error",
+        "topics": [
+          "politics",
+          "macro",
+          "sectors",
+          "commodities"
+        ],
+        "method": "date_query",
+        "query_url": "https://www.federalregister.gov/api/v1/documents.json?per_page=50&order=newest&conditions%5Bpublication_date%5D%5Bgte%5D=2026-12-05&conditions%5Bpublication_date%5D%5Blte%5D=2026-12-06&conditions%5Bagencies%5D%5B%5D=international-trade-administration&fields%5B%5D=title&fields%5B%5D=document_number&fields%5B%5D=publication_date&fields%5B%5D=html_url&fields%5B%5D=agencies",
+        "window_complete": false,
+        "candidate_count": 0,
+        "usable_items": 0,
+        "outside_window": 0,
+        "rejected_items": 0,
+        "response_sha256": "25b48e701651d57e00d3e2faa0b456dc05c8ec32f3a5d8905babe2dd3edf7562",
+        "attempt_count": 1
+      },
+      {
+        "name": "whitehouse_rss",
+        "state": "取得线索",
+        "topics": [
+          "politics",
+          "macro"
+        ],
+        "method": "feed",
+        "query_url": "https://www.whitehouse.gov/news/feed/",
+        "window_complete": false,
+        "candidate_count": 1,
+        "usable_items": 30,
+        "outside_window": 29,
+        "rejected_items": 0
+      },
+      {
+        "name": "wscn_ashare",
+        "state": "取得线索",
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "method": "feed",
+        "query_url": "https://api-one-wscn.awtmt.com/apiv1/content/lives?channel=a-stock-channel&limit=15",
+        "window_complete": false,
+        "candidate_count": 15,
+        "usable_items": 15,
+        "outside_window": 0,
+        "rejected_items": 0
+      },
+      {
+        "name": "wscn_global",
+        "state": "取得线索",
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "method": "feed",
+        "query_url": "https://api-one-wscn.awtmt.com/apiv1/content/lives?channel=global-channel&limit=20",
+        "window_complete": false,
+        "candidate_count": 20,
+        "usable_items": 20,
+        "outside_window": 0,
+        "rejected_items": 0
+      },
+      {
+        "name": "wscn_hk",
+        "state": "取得线索",
+        "topics": [
+          "hk_stock",
+          "sectors"
+        ],
+        "method": "feed",
+        "query_url": "https://api-one-wscn.awtmt.com/apiv1/content/lives?channel=hk-stock-channel&limit=15",
+        "window_complete": false,
+        "candidate_count": 15,
+        "usable_items": 15,
+        "outside_window": 0,
+        "rejected_items": 0
+      },
+      {
+        "name": "wscn_us",
+        "state": "取得线索",
+        "topics": [
+          "us_stock",
+          "sectors"
+        ],
+        "method": "feed",
+        "query_url": "https://api-one-wscn.awtmt.com/apiv1/content/lives?channel=us-stock-channel&limit=15",
+        "window_complete": false,
+        "candidate_count": 15,
+        "usable_items": 15,
+        "outside_window": 0,
+        "rejected_items": 0
+      },
+      {
+        "name": "wsj_markets",
+        "state": "取得线索",
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "method": "feed",
+        "query_url": "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain",
+        "window_complete": false,
+        "candidate_count": 15,
+        "usable_items": 61,
+        "outside_window": 46,
+        "rejected_items": 0
+      }
+    ],
+    "candidates": [
+      {
+        "candidate_id": "9a66692847c4ea476324ae2cafe8988e8c51ea63b718e53da05101ff909655fa",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqqw3473716.d.html",
+        "headline": "【国金证券：关注设备材料、国产算力、覆铜板与端侧等方向】国金证券研报称，海外晶圆厂加码先进制程，设备需求强劲，销售额创新高、交期拉长。存储与逻辑扩产、国产替代深化及出海驱动下，设备",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T04:05:24+00:00",
+        "source_item_id": "5262719"
+      },
+      {
+        "candidate_id": "38d74f91386f56ec262af11feb6dec487d19e3fa1868c2901659835a0761315e",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqqu6696407.d.html",
+        "headline": "【瑞晨环保：目前暂未与华为有业务合作】 瑞晨环保12月7日在互动平台表示，公司目前暂未与华为有业务合作。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T04:05:16+00:00",
+        "source_item_id": "5262718"
+      },
+      {
+        "candidate_id": "1fdf0c482b7fb867ca27a4a9b525aae5c17798b2d8e4fdf69da4482106070319",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682597598.shtml",
+        "headline": "电连技术：目前暂未在量子计算方向形成专门布局或相关出货",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T04:04:23+00:00",
+        "source_item_id": "5835939"
+      },
+      {
+        "candidate_id": "63670f68ec94d47a421f00ddca920ff07b0818201b0bc5034fa8e00626849c52",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqqr3491543.d.html",
+        "headline": "【电连技术：目前暂未在量子计算方向形成专门布局或相关出货】 电连技术12月7日在互动平台表示，公司有针对量子计算高频连接方面的研究，但Pogopin产品目前主要应用于消费电子领域，",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T04:04:15+00:00",
+        "source_item_id": "5262717"
+      },
+      {
+        "candidate_id": "6a4911735843d2e545aab8da4fae18ab9aaefdcd648798adb2fb67b5262c740e",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211244",
+        "headline": "马来西亚重启了对马来西亚航空MH370航班的搜寻工作；这架航班已失踪逾12年，成为航空史上最大谜团之一。马来西亚交通部周一发表声明称，深海搜寻行动已于周日启动，将在总计60天的时间",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T04:03:26+00:00",
+        "source_item_id": "3211244"
+      },
+      {
+        "candidate_id": "c59029bfd93ba8b2bedf021bad7e112db68781f86f77b3281bd633238ad9f8d9",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqrp7106958.d.html",
+        "headline": "【欢创科技：H股获纳入港股通合资格证券名单，2026年12月7日起生效】 欢创科技公告，根据港股通的相关安排及调整，公司H股获纳入港股通合资格证券名单，自2026年12月7日起生效",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T04:02:59+00:00",
+        "source_item_id": "5262716"
+      },
+      {
+        "candidate_id": "3e64f7d45e42bf24b67c62eb90aa614af3658a6ac76aa0ceb26ac4b2af3a34de",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682597535.shtml",
+        "headline": "12月7日午间公告一览：欢创科技H股获纳入港股通合资格证券名单",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T04:02:52+00:00",
+        "source_item_id": "5835935"
+      },
+      {
+        "candidate_id": "22dcb6db25cbd91dfab61f6b5b21c9182ec31b623245fb8c0e75bec5af92d8e5",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqqu6693342.d.html",
+        "headline": "今天（12月7日）上午，上海临港特斯拉超级工厂第500万辆整车下线。今年7月，特斯拉全球整车交付突破1000万辆，其中近一半来自上海。（央视）",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T04:01:55+00:00",
+        "source_item_id": "5262715"
+      },
+      {
+        "candidate_id": "08b03e5c786e6f13768614c68169da80819a6b3407f3d5f3b9a793eaf5b3e123",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682597489.shtml",
+        "headline": "港股午评：恒生指数跌0.03%，恒生科技指数涨0.51%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T04:01:38+00:00",
+        "source_item_id": "5835933"
+      },
+      {
+        "candidate_id": "24fd7cd741bce0a7f93d214a5deab51b4e8dadfbad7b606aaa2abab7f451146b",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682597476.shtml",
+        "headline": "特斯拉上海工厂500万辆整车下线",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T04:01:20+00:00",
+        "source_item_id": "5835929"
+      },
+      {
+        "candidate_id": "bcabb86b19969f6ec7cec429aa0fca4a94aae3830773b5504e070b648be8f483",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqrp7105603.d.html",
+        "headline": "【医保钱包2.0上线新功能 全面支持跨省使用 】 记者12月7日从国家医保局获悉，国家医保局正式在全国上线医保钱包2.0跨省结算功能，职工医保个人账户跨省共济资金全面支持跨省使用，",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T04:01:16+00:00",
+        "source_item_id": "5262714"
+      },
+      {
+        "candidate_id": "eb2ae1f5f068103e01e24e71590ef2b8ae7152bd37771a0fd19e33d14a896ff7",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqqr3488760.d.html",
+        "headline": "【港股午评：恒生指数跌0.03%，恒生科技指数涨0.51%】MINIMAX-W涨9.52%，华润啤酒涨5.49%，老铺黄金涨4.32%，万国数据-SW涨4.07%，蔚来-SW跌5.",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T04:01:03+00:00",
+        "source_item_id": "5262713"
+      },
+      {
+        "candidate_id": "2e89d89dd5331c00b1fca48d5a61c7696d0cf070efe0b8602d23426f6bffd591",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqqu6692379.d.html",
+        "headline": "印尼股市基准指数下跌1%，至5357.57点。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T04:00:31+00:00",
+        "source_item_id": "5262712"
+      },
+      {
+        "candidate_id": "346b367f84c9661c366b38d7d110416ff32dc7941e2155a47b58525952461532",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqqw3469330.d.html",
+        "headline": "【四川航空订购20架C919高原型飞机】记者从中国商飞获悉，在今日举行的第十六届中国国际航空航天博览会上，四川航空订购20架C919高原型飞机，并与中国商飞签署合作框架协议。据中国",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T04:00:12+00:00",
+        "source_item_id": "5262711"
+      },
+      {
+        "candidate_id": "96258d884d8a319acf38ef58e8232d50236bb542265f6d6bd6072681a5716412",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211242",
+        "headline": "中国商飞发布《中国商飞公司市场预测年报(2026—2045)》。《年报》分析认为，未来20年，中国客机机队规模将达到10306架，占全球客机机队19.9%；喷气客机机队年均增长率为",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:58:36+00:00",
+        "source_item_id": "3211242"
+      },
+      {
+        "candidate_id": "83d87b622194cc830ecb288cfde43a810257c0d0ec5102c398d8771e8c5574e6",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948784957.html",
+        "headline": "云汉芯城等成立硅域芯章科技公司 含AI业务",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:58:11+00:00",
+        "source_item_id": "202612073948784957"
+      },
+      {
+        "candidate_id": "74932fef518d0e008d8cdc55f8a6c652d71e993848628214c489d5de1e19a1db",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3211241",
+        "headline": "根据OpenRouter最新数据测算，上周(11月30日至12月6日)全球AI大模型总调用量为235万亿Token，环比下滑6.75%。其中，上榜的AI大模型中，中国AI大模型周调",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:57:54+00:00",
+        "source_item_id": "3211241"
+      },
+      {
+        "candidate_id": "f53cfe48380681baa003f476d93382732a617af58b56446787bd7fc6237d5e7c",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqqu6690519.d.html",
+        "headline": "【云汉芯城等成立硅域芯章科技公司 含AI业务】企查查APP显示，近日，上海硅域芯章科技有限公司成立，经营范围包含：人工智能应用软件开发；工程和技术研究和试验发展；软件开发；计算机系",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:57:29+00:00",
+        "source_item_id": "5262710"
+      },
+      {
+        "candidate_id": "c6e1b4b8e66b6e5ea6a47a0fa56beba42481985ff893b9b7ea223ca6a577055e",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682597300.shtml",
+        "headline": "全球AI大模型周调用量回落6.75%，TOP 5中国占四席",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:56:52+00:00",
+        "source_item_id": "5835917"
+      },
+      {
+        "candidate_id": "b64e6f9363b58606c4625ac5ac95a12cf8661c17841781e958f580ab439d7704",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948784741.html",
+        "headline": "芯能科技等成立科技公司 含半导体分立器件业务",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:56:11+00:00",
+        "source_item_id": "202612073948784741"
+      },
+      {
+        "candidate_id": "9e9eaf5f011f3577c1bf4a9f0e91e306ce33605c3c42b54f5a79d5d2694493d1",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqrp7101922.d.html",
+        "headline": "香料航空股价下跌5%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:55:59+00:00",
+        "source_item_id": "5262707"
+      },
+      {
+        "candidate_id": "0fd9580e59233e4c4469e011a21186d34ea2d12f468b87d1abb2f83f95f1818b",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948784868.html",
+        "headline": "山东路桥：子公司预中标G9911济南都市圈环线高速南环段控制性工程施工项目",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:55:00+00:00",
+        "source_item_id": "202612073948784868"
+      },
+      {
+        "candidate_id": "a706d998b2d52a3fb312e8a364e0049f963f6688dea9f02d5092238e7b5cd972",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948784678.html",
+        "headline": "现货白银日内跌超1%，报45.825美元/盎司",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:54:31+00:00",
+        "source_item_id": "202612073948784678"
+      },
+      {
+        "candidate_id": "1ed013a9cca598728b84f67b39dda83065fb7fc6a8190bdcf76cf42da46b3013",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682597210.shtml",
+        "headline": "大疆本月中旬将第二波涨价，涉运动相机和无人机",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:54:06+00:00",
+        "source_item_id": "5835915"
+      },
+      {
+        "candidate_id": "23298a8c2f72d286cdd55a827c5446fc5bfe057849e7ad643026595ab6c4ebde",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqrp7100312.d.html",
+        "headline": "【印度高频交易公司与银行争抢人才 向应届毕业生开出逾20万美元年薪】印度高频交易公司给顶尖工科院校毕业生开出的薪酬待遇动辄超过20万美元，对优秀年轻人才的竞争日趋激烈。印度理工学院",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:53:47+00:00",
+        "source_item_id": "5262704"
+      },
+      {
+        "candidate_id": "3de4d8a7c42cb0ce4ed244d8d930a0aad996829462810485356efe1dd11591a8",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqqr3483626.d.html",
+        "headline": "现货白银日内跌1%，现报45.83美元/盎司。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:53:45+00:00",
+        "source_item_id": "5262703"
+      },
+      {
+        "candidate_id": "8f9845cf9f6381d8b9595826543c8587d2365d0fc985f3f9a818b4c731f27eeb",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqqr3483335.d.html",
+        "headline": "【独家 | 大疆本月中旬将第二波涨价，涉运动相机和无人机】新浪科技独家获悉，大疆将在12月19日迎来今年第二波涨价。消息人士透露，目前涨价通知已经下发，受涨价影响的产品为无人机系列",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:53:24+00:00",
+        "source_item_id": "5262702"
+      },
+      {
+        "candidate_id": "9fe32132596024094488f95003475a73958b6ab069470bfcbbd038476cd99a42",
+        "feed": "wsj_markets",
+        "source_url": "https://www.wsj.com/finance/stocks/asian-stocks-mixed-as-wall-street-launches-23-hour-trading-07bf433c?mod=rss_markets_main",
+        "headline": "Asian Stocks Mixed as Wall Street Launches 23-Hour Trading",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:53:00+00:00",
+        "source_item_id": "WP-WSJ-0004119579"
+      },
+      {
+        "candidate_id": "393bb189a1660e16f6e17d61bec3dc32b1568dcac81589c191814f29c3cbe55d",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqrp7099064.d.html",
+        "headline": "澳大利亚联邦银行（CBA）表示，预计客户将受益于更快交付新卡功能、更强的欺诈和诈骗控制等。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:52:18+00:00",
+        "source_item_id": "5262700"
+      },
+      {
+        "candidate_id": "b76f830dc2e3ebe0295ff35c6c00da25c748a0514ba86aeab90762f6b366fe7c",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682597133.shtml",
+        "headline": "中国商飞：中国有望成为全球最大的单一航空运输市场",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:51:56+00:00",
+        "source_item_id": "5835913"
+      },
+      {
+        "candidate_id": "27130854b9ecb2cc1ad23dd5a5ccce789073e1f5dbb941c34d2b07da0aab1832",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqqr3481990.d.html",
+        "headline": "【中央军委装备发展部信息发布区亮相中国航展】12月7日，第十六届中国国际航空航天博览会盛大开幕。航展期间，中央军委装备发展部在航空航天馆设立信息发布区，通过成果展示、理念宣介、政策",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:51:54+00:00",
+        "source_item_id": "5262699"
+      },
+      {
+        "candidate_id": "c515c7667b9ced93db4d3aea1b4262417a76cabf0e22d9408178f39baf97a523",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqqr3481840.d.html",
+        "headline": "澳大利亚联邦银行：预计其他卡种将于2027年初开始迁移。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:51:44+00:00",
+        "source_item_id": "5262698"
+      },
+      {
+        "candidate_id": "850ce32fa6522a70ff4d6a390f37334e857394835667949d281d44c88ffe0cb0",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqrp7098345.d.html",
+        "headline": "【中国商飞：中国有望成为全球最大的单一航空运输市场】12月7日，中国商飞发布《中国商飞公司市场预测年报(2026—2045)》。《年报》分析认为，未来20年，中国客机机队规模将达到",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:51:33+00:00",
+        "source_item_id": "5262697"
+      },
+      {
+        "candidate_id": "fba15f42abcdebd78276b2f4e6c38e375cdf4486f47e6513d61c1589c41176a0",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqqw3463293.d.html",
+        "headline": "澳大利亚联邦银行：转型包括更换技术，支持公司每天处理约 2500 万笔借记卡、信用卡和商务卡支付。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:51:10+00:00",
+        "source_item_id": "5262696"
+      },
+      {
+        "candidate_id": "c3d63e8fbb02dc95d8e8d948dde53816edf75a960fde3bef5079949a439c7ab3",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948783432.html",
+        "headline": "中国商飞：中国有望成为全球最大的单一航空运输市场",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:51:00+00:00",
+        "source_item_id": "202612073948783432"
+      },
+      {
+        "candidate_id": "9cc44e5f3fd11b3002ffc2ddc8e0c72fb914af4b283abcdeec35c2727bd20291",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqqr3480672.d.html",
+        "headline": "【航发控制：徐义军辞去董事职位】航发控制公告，公司董事徐义军因工作变动申请辞去公司第十届董事会董事职务，辞职后不再担任公司及控股子公司任何职务。徐义军的辞职不会导致公司董事会成员低",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:50:13+00:00",
+        "source_item_id": "5262695"
+      },
+      {
+        "candidate_id": "593a957a7944f7a0b1c8e042fd8b875de4d7d2eb221fdc68e672d67494228670",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqqr3480623.d.html",
+        "headline": "【洲明科技在上海成立光显科技公司，注册资本5000万】天眼查App显示，12月1日，洲明光显（上海）科技有限公司成立，法定代表人为袁道仁，注册资本5000万人民币，经营范围包括显示",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:50:11+00:00",
+        "source_item_id": "5262694"
+      },
+      {
+        "candidate_id": "7a5d3ffd912ed88f64b564417ab2aa0c3b426cea6ac98cf094894705b9339ec2",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682597056.shtml",
+        "headline": "航发控制：徐义军辞去董事职位",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:50:04+00:00",
+        "source_item_id": "5835909"
+      },
+      {
+        "candidate_id": "6d1dfde6fe0cfefe9da101360380b8372fd5ff54210278054d140669629e1dc9",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqqr3480412.d.html",
+        "headline": "澳大利亚联邦银行已将约60%的信用卡账户迁移至新的技术平台。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:49:57+00:00",
+        "source_item_id": "5262693"
+      },
+      {
+        "candidate_id": "7c2639b4d67ed5a45374063985f63c9bff8fe76de621bc2430fd6ace86ceb256",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948783210.html",
+        "headline": "长鑫科技增资至678.8亿元 增幅约13%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:49:17+00:00",
+        "source_item_id": "202612073948783210"
+      },
+      {
+        "candidate_id": "77180a60459ada71724a2d2efbca2af5517f1f7d701c2b5c800098ffe1a0e8db",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948783144.html",
+        "headline": "深振业A：暂无回购计划",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:48:42+00:00",
+        "source_item_id": "202612073948783144"
+      },
+      {
+        "candidate_id": "17b0f7637c28007e9278cef40ac1a920437c33fa95527b5eba8f1c3b0e8364dc",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqqw3461550.d.html",
+        "headline": "【山东路桥：子公司预中标32.54亿元高速工程项目】山东路桥公告，子公司山东省路桥集团有限公司被确定为G9911济南都市圈环线高速南环段控制性工程施工一标段（NHSG-1）项目第一",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:48:41+00:00",
+        "source_item_id": "5262692"
+      },
+      {
+        "candidate_id": "ac48c2063b06d1a831e24677ce4e50c38dabf959181be68635fe3eec627a4f2d",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682596979.shtml",
+        "headline": "山东路桥：子公司预中标32.54亿元高速工程项目",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:48:31+00:00",
+        "source_item_id": "5835905"
+      },
+      {
+        "candidate_id": "530f241ffd4b9ffb79088533ffefb12ed90d6c62a3696c314263f66b59842551",
+        "feed": "sina_724",
+        "source_url": "https://finance.sina.cn/7x24/2026-12-07/detail-inkchqrp7095713.d.html",
+        "headline": "【工信部印发《中小企业人工智能应用参考读本（2026年版）》】工业和信息化部近日印发《中小企业人工智能应用参考读本（2026年版）》，立足中小企业实际需求和实践基础，阐明人工智能应",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:48:25+00:00",
+        "source_item_id": "5262691"
+      },
+      {
+        "candidate_id": "cee37ad71ddfdddfa0ea48fadca734b86618f8a3c112b3acb5e479df4578e6fd",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948782785.html",
+        "headline": "NHN Cloud称韩国光州数据中心曾遭网络攻击",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:45:03+00:00",
+        "source_item_id": "202612073948782785"
+      },
+      {
+        "candidate_id": "6f9443288208ec308b64028e32938d83e6c16075b9cd5cddaf65a794832baf80",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948782696.html",
+        "headline": "世界第一跨钢拱桥——凤来大溪河特大桥主体完工",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:43:49+00:00",
+        "source_item_id": "202612073948782696"
+      },
+      {
+        "candidate_id": "85966bdd80e3d3ff0dd3537472fed02f6216b8879673485c26d88b5dc856ce09",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3211240",
+        "headline": "记者从相关部门获悉，12月7日上午，江西省萍乡市芦溪县一烟花爆竹厂发生爆炸，初步了解造成两人受伤。（新华社）",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:36:07+00:00",
+        "source_item_id": "3211240"
+      },
+      {
+        "candidate_id": "b420396021d594be79d3f298a5d173808619e66a5d4535072effea18fbc20c7b",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682596234.shtml",
+        "headline": "股指期货早盘收盘 主力合约涨跌互现",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:34:04+00:00",
+        "source_item_id": "5835863"
+      },
+      {
+        "candidate_id": "a186e039c115452ca3834ecdbec86322a0538ebb8c761ac7b45c1fcd643a0905",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682596176.shtml",
+        "headline": "ETF两市成交额报3389.08亿元，较上一交易日午盘缩量792.06亿元",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:33:05+00:00",
+        "source_item_id": "5835855"
+      },
+      {
+        "candidate_id": "f2193fa01fc227e2b8c4a1ed77335e825a36455948eb35202dc781b1b26013fa",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682596151.shtml",
+        "headline": "ABB机器人中国创新大赛决赛将于12月17日在珠海举行",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:32:16+00:00",
+        "source_item_id": "5835851"
+      },
+      {
+        "candidate_id": "cf1583f8a8d00231a168efe8d76c91035639ab14a5853b0fe02c566d95f0625d",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948774965.html",
+        "headline": "ABB机器人中国创新大赛决赛将于12月17日在珠海举行",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:32:06+00:00",
+        "source_item_id": "202612073948774965"
+      },
+      {
+        "candidate_id": "154e4eb491048cf78570f06b843f58f104c502499a1c2f4c9c74f4d4556226f4",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682596134.shtml",
+        "headline": "期货午评：非农爆冷引爆贵金属！铂暴涨近5% 钯大涨超3%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:31:51+00:00",
+        "source_item_id": "5835849"
+      },
+      {
+        "candidate_id": "9284d3d3f58744145c9929b23ee0a35bde71373c0848fa0c63920e2023b18fd3",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682596108.shtml",
+        "headline": "江西萍乡一烟花爆竹厂爆炸 初步了解两人受伤",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:31:22+00:00",
+        "source_item_id": "5835847"
+      },
+      {
+        "candidate_id": "e9875b3e1622336fcb01c693289fa8588e24b656c47a14562bfe596fd4be6ffb",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3211237",
+        "headline": "上证指数早盘收报3601.98点，跌0.46%。 深证成指早盘收报10644.95点，跌0.52%。 创业板指早盘收报2318.08点，跌1.53%。 沪深300早盘收报3992.",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:31:00+00:00",
+        "source_item_id": "3211237"
+      },
+      {
+        "candidate_id": "900ae2ed958ff8179fe9212df185ebc7b011a174e2a042e1d27293f9cb6b890c",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211237",
+        "headline": "上证指数早盘收报3601.98点，跌0.46%。 深证成指早盘收报10644.95点，跌0.52%。 创业板指早盘收报2318.08点，跌1.53%。 沪深300早盘收报3992.",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:31:00+00:00",
+        "source_item_id": "3211237"
+      },
+      {
+        "candidate_id": "1739aef83e0c92a21e81cd59cdc744b35a341ee1f94de032ebfc33f21aa04ce7",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682596090.shtml",
+        "headline": "ETF午评：黄金ETF领涨3.42%，航空航天ETF领跌4.23%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:31:00+00:00",
+        "source_item_id": "5835843"
+      },
+      {
+        "candidate_id": "9e7c946dcdc947749ece878082bf0c4928619842ebb971daff5686e881804cdf",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682596079.shtml",
+        "headline": "贾跃亭回应FFAI被通知退市，已按期向纳斯达克申请听证",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:30:49+00:00",
+        "source_item_id": "5835841"
+      },
+      {
+        "candidate_id": "46979760704f06e77a0e53f70f8e6b9ecbc64ccbd1233dfc9ad843fb90931b0a",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682596077.shtml",
+        "headline": "A股午评：创业板指震荡半日跌1.53%，贵金属、旅游及酒店板块涨幅居前",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:30:47+00:00",
+        "source_item_id": "5835839"
+      },
+      {
+        "candidate_id": "cf271fee33f87c8434d27424e003a0e228e7e12b16c69d14da0d1d67f1ecf820",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211236",
+        "headline": "1、市场早间低开震荡，三大指数集体下挫。大消费板块逆势走强，旅游、零售、酿酒等方向领涨，西安饮食、朗姿股份、中央商场、会稽山等多股涨停。贵金属板块拉升，株冶集团涨停。下跌方面，军工",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:30:41+00:00",
+        "source_item_id": "3211236"
+      },
+      {
+        "candidate_id": "c9d1c683aecc9601baaf92b84d9c3a4b896f750d90ac7f5f096668a55f91bba0",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3211235",
+        "headline": "1、市场早间低开震荡，三大指数集体下挫。大消费板块逆势走强，旅游、零售、酿酒等方向领涨，西安饮食、朗姿股份、中央商场、会稽山等多股涨停。贵金属板块拉升，株冶集团涨停。下跌方面，军工",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:30:41+00:00",
+        "source_item_id": "3211235"
+      },
+      {
+        "candidate_id": "71c01631e395da0bf9fa4f3cccc66319ac448249812e2ce83957b216918bf7ad",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948774145.html",
+        "headline": "OpenAI将开设首家快闪店 推广AI助手Dots",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:30:05+00:00",
+        "source_item_id": "202612073948774145"
+      },
+      {
+        "candidate_id": "9626b103ce44699f7f0f198cd07895d993b52e2b410d15cae8e89b6b32aecd22",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682596031.shtml",
+        "headline": "软通动力与靶猎智药达成战略合作",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:30:01+00:00",
+        "source_item_id": "5835837"
+      },
+      {
+        "candidate_id": "46b414c228ef47661e09e1d27385e604bf0f5dd8a1e1c406ddcf1ea2b34b9e57",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948774794.html",
+        "headline": "创业板指下跌1.53% 两市半日缩量超3300亿 化妆品、贵金属走强",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:30:01+00:00",
+        "source_item_id": "202612073948774794"
+      },
+      {
+        "candidate_id": "0ef2e809392b0b67acd53955c4667b11fb80abe7e012ddf17413d9e995d2d80e",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612073948774794.html",
+        "headline": "创业板指下跌1.53% 两市半日缩量超3300亿 化妆品、贵金属走强",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:30:01+00:00",
+        "source_item_id": "202612073948774794"
+      },
+      {
+        "candidate_id": "0003c574b7b8d913280b04c14bac1240105b01a46a48c743beb76f6a1285f5cc",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211234",
+        "headline": "国债期货早盘收盘，30年期主力合约涨0.31%，10年期主力合约涨0.07%，5年期主力合约涨0.03%，2年期主力合约涨0.02%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:30:00+00:00",
+        "source_item_id": "3211234"
+      },
+      {
+        "candidate_id": "b24f83ad5fa5723577969464a0b7aabad872d99d00048eaab9e11a1a974c4aa0",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682596014.shtml",
+        "headline": "马斯克称特斯拉将让司机从开优步转型为拥有自动驾驶车队",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:29:41+00:00",
+        "source_item_id": "5835835"
+      },
+      {
+        "candidate_id": "1d983fb30e2aaab10859c590088db482b3c1a614c4721bcd7e91253ba92d6afb",
+        "feed": "ths_724",
+        "source_url": "https://news.10jqka.com.cn/20261207/c682595992.shtml",
+        "headline": "OpenAI将开设首家快闪店，推广AI助手Dots",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:29:17+00:00",
+        "source_item_id": "5835833"
+      },
+      {
+        "candidate_id": "b7edebcb9a62a6628aaa0a3d35daf5775d85b675c573bbec5bbc12ce46477ef1",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948772696.html",
+        "headline": "消费板块公募重仓比例结束九连降，食品ETF鹏华涨超2%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:25:57+00:00",
+        "source_item_id": "202612073948772696"
+      },
+      {
+        "candidate_id": "55240075d451d692fe6c88278c51e7d88bf761fd1615048b64812d293674fb98",
+        "feed": "wsj_markets",
+        "source_url": "https://www.wsj.com/finance/currencies/dollars-further-gains-face-a-higher-bar-7c412904?mod=rss_markets_main",
+        "headline": "Asian Currencies Mixed as Traders Digest U.S. Jobs Report",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:22:00+00:00",
+        "source_item_id": "WP-WSJ-0004119274"
+      },
+      {
+        "candidate_id": "bc999f521b2a2bfd2417edc44ccaa59758330c82e2985152057f6451422d93d8",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948770148.html",
+        "headline": "鲁欧智造宣布完成A++轮融资",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:21:14+00:00",
+        "source_item_id": "202612073948770148"
+      },
+      {
+        "candidate_id": "7a590d6dcd6c66ddace338e9710bfec1bd30ebb4f9ec7e95c7b93bdae18f6975",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948769336.html",
+        "headline": "软通动力与靶猎智药达成战略合作",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:19:14+00:00",
+        "source_item_id": "202612073948769336"
+      },
+      {
+        "candidate_id": "ce1f2e36231210acc256763357be18fc5ea7b8d7c37329388d009458aafb099e",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948769555.html",
+        "headline": "中证协：券商要将长期价值贡献与考核晋升挂钩 激励稳健展业团队",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:19:12+00:00",
+        "source_item_id": "202612073948769555"
+      },
+      {
+        "candidate_id": "492a6448a5a590244917c90dd5bc91ab93998c0cb00f4892ea8680dfcf16abfd",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948771376.html",
+        "headline": "诚邦股份：布局企业级SSD、高性能嵌入式存储器等相关产品开发",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:19:00+00:00",
+        "source_item_id": "202612073948771376"
+      },
+      {
+        "candidate_id": "79f2aab70fb4e0b8d11fbc703eb4b6546e97ca6f4ecd053b73bf8a63c9d10011",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948769698.html",
+        "headline": "中证协对明显偏离主业、不符合实体经济需求的券商业务从严管控",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:18:56+00:00",
+        "source_item_id": "202612073948769698"
+      },
+      {
+        "candidate_id": "a642907a1c38de7aeaa316f9bbf5b68c8451b29728afbf5dac95f8e125c92b3d",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948767965.html",
+        "headline": "国防军工板块震荡走弱 建设工业跌停",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:16:47+00:00",
+        "source_item_id": "202612073948767965"
+      },
+      {
+        "candidate_id": "2ff70953c90e0d1d72e056d3afba07cca907a84f4f5f04b049858908b0c92578",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211233",
+        "headline": "新疆发行10年期一般债地方债，规模3.0100亿元，发行利率1.5700%，边际倍数1.80倍，倍数预期1.57； 新疆发行7年期保障房专项地方债，规模0.5000亿元，发行利率1",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:16:00+00:00",
+        "source_item_id": "3211233"
+      },
+      {
+        "candidate_id": "e5e515ea2b5b91f13309ee0bb0ac4ca5a9e62d90fad2ed4f3f5e6061b3108c15",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211232",
+        "headline": "12月7日上午9时58分左右，江西萍乡芦溪县银河镇一烟花爆竹厂发生爆炸，目前伤亡情况不明。（央视新闻）",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:15:13+00:00",
+        "source_item_id": "3211232"
+      },
+      {
+        "candidate_id": "d338d98302c1dfc8c632802a627e2e6c711404d766a8cab480df18055b6740d6",
+        "feed": "em_724",
+        "source_url": "https://finance.eastmoney.com/a/202612073948766914.html",
+        "headline": "四方光电商用超声波燃气表获欧盟MID型式检验认证",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:14:00+00:00",
+        "source_item_id": "202612073948766914"
+      },
+      {
+        "candidate_id": "29a0b78277898322e8c070d0c331e60fe303982553741dbc8f5f18a5aaeda6e7",
+        "feed": "ft_markets",
+        "source_url": "https://www.ft.com/content/091cb611-555f-4ff0-b295-cfec7b645651?syn-25a6b1a6=1",
+        "headline": "Wall Street begins 23-hour trading",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:09:20+00:00",
+        "source_item_id": "091cb611-555f-4ff0-b295-cfec7b645651"
+      },
+      {
+        "candidate_id": "c14e8a87899165ac267a2e4c37ca5c82f174a9386d1e03d2fd15f7d5f0f9de83",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211231",
+        "headline": "OpenAI表示，已针对ChatGPT对话功能错误率上升的问题采取了缓解措施，目前正在监控受影响的服务以确认恢复情况。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:05:38+00:00",
+        "source_item_id": "3211231"
+      },
+      {
+        "candidate_id": "41eeafae593de403f0c5c55ce765ba6b3bb0022723e396726de4f57bdd96c84c",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3211231",
+        "headline": "OpenAI表示，已针对ChatGPT对话功能错误率上升的问题采取了缓解措施，目前正在监控受影响的服务以确认恢复情况。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "us_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:05:38+00:00",
+        "source_item_id": "3211231"
+      },
+      {
+        "candidate_id": "880e00a9309937e70a19a761a1b312485dce22bff958587767ee5de970389e8d",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211230",
+        "headline": "韩国首尔综指日内涨超1%，此前一度跌超2%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:02:46+00:00",
+        "source_item_id": "3211230"
+      },
+      {
+        "candidate_id": "ffff1d02ff65dd271ae3f012e4e1cbe43d7940c7ecf092a1577167d834e71b95",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211229",
+        "headline": "隔夜SHIBOR报1.2600%，上涨0.50个基点。 7天SHIBOR报1.2800%，上涨0.00个基点。 3个月SHIBOR报1.3890%，下降0.10个基点。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:01:00+00:00",
+        "source_item_id": "3211229"
+      },
+      {
+        "candidate_id": "4ca7fe90ae25592dd7b57df682620461893d6f18a982869169ff4505c2289411",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3211229",
+        "headline": "隔夜SHIBOR报1.2600%，上涨0.50个基点。 7天SHIBOR报1.2800%，上涨0.00个基点。 3个月SHIBOR报1.3890%，下降0.10个基点。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:01:00+00:00",
+        "source_item_id": "3211229"
+      },
+      {
+        "candidate_id": "793c7d8c41526cf6e0dec94a3ee4231cff3a44f2da636d6163a667b19c58f171",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3211228",
+        "headline": "整点回顾：市场早间低开震荡，三大指数小幅下挫，北证50跌超2%，零售板块拉升，中央商场涨停，猪肉股走高，邦基科技封板，个股跌多涨少，沪深京三市超2800股飘绿，开盘一个半小时成交8",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T03:00:49+00:00",
+        "source_item_id": "3211228"
+      },
+      {
+        "candidate_id": "ffc8a923b89a22c9c2fe61864c0def4fa47a3af85bd44397bbc26909a1dc525e",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3211227",
+        "headline": "据灯塔专业版，截至12月7日，2026年贺岁档（11月27日—12月31日）档期总票房（含预售）突破4亿，《复仇者联盟5》《泥面人》《魔法秘境》暂列档期票房前三。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:58:10+00:00",
+        "source_item_id": "3211227"
+      },
+      {
+        "candidate_id": "ec5ad239812898ad51b6400e7c55afaa27255bbe30d9d0b1a2c6eb396efe75bc",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211226",
+        "headline": "据灯塔专业版，截至12月7日，2026年贺岁档（11月27日—12月31日）档期总票房（含预售）突破4亿，《复仇者联盟5》《泥面人》《魔法秘境》暂列档期票房前三。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:56:54+00:00",
+        "source_item_id": "3211226"
+      },
+      {
+        "candidate_id": "2f4bc8dbfa75a1d738282f3907c4b999d24fe8bd831be8c194974d9f8e85b0bc",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211225",
+        "headline": "俄罗斯外交部欧洲事务司司长马斯连尼科夫6日表示，美国、丹麦和格陵兰岛之间的协议加强了北约在北极地区的作用，俄方将采取必要措施维护自身在北极的利益，并保障其北部边界的安全。（新华社）",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:53:12+00:00",
+        "source_item_id": "3211225"
+      },
+      {
+        "candidate_id": "4f7c295fa50be53a5c7e55a66da63337127bbfc48e5db40138afb0eca3463aa5",
+        "feed": "cnbc_pol",
+        "source_url": "https://www.cnbc.com/2026/12/07/iran-trump-war-hormuz-oil.html",
+        "headline": "U.S. says it disabled tanker trying to run Iran blockade as Hormuz talks stall",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "politics",
+          "us_stock"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:47:29+00:00",
+        "source_item_id": "108565287"
+      },
+      {
+        "candidate_id": "6ca6d3eb223c766b036779d2e7d0cee43b9b124486254dd0bfd61002363a6894",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3211224",
+        "headline": "猪肉股震荡走高，邦基科技涨停，天康生物、立华股份、海大集团、神农集团、东瑞股份涨幅靠前。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:46:57+00:00",
+        "source_item_id": "3211224"
+      },
+      {
+        "candidate_id": "d04d0b57c0ce5ac13f0ab5a304a47f0b0ce21206f977e1cffb8b2010f1cb84ec",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3211223",
+        "headline": "12月7日，阿里云灵骏真武M890超节点实例新增中卫可用区，采用平头哥自研GPU真武M890，单机群可达10万卡规模，即日起企业可在云上直接调用。这是该实例继今年8月在乌兰察布首发",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "us_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:45:01+00:00",
+        "source_item_id": "3211223"
+      },
+      {
+        "candidate_id": "42315bea4f760ca6b03f47ae0c6ef94a7322ee847fe7517f8d558bfc49942b01",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211223",
+        "headline": "12月7日，阿里云灵骏真武M890超节点实例新增中卫可用区，采用平头哥自研GPU真武M890，单机群可达10万卡规模，即日起企业可在云上直接调用。这是该实例继今年8月在乌兰察布首发",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:45:01+00:00",
+        "source_item_id": "3211223"
+      },
+      {
+        "candidate_id": "398ef5b3642da797b7b8bb718859a567d7960304021075dd57323a528f601198",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3211223",
+        "headline": "12月7日，阿里云灵骏真武M890超节点实例新增中卫可用区，采用平头哥自研GPU真武M890，单机群可达10万卡规模，即日起企业可在云上直接调用。这是该实例继今年8月在乌兰察布首发",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "hk_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:45:01+00:00",
+        "source_item_id": "3211223"
+      },
+      {
+        "candidate_id": "84e46be7eb3d6e140e3e74f98fd80687a9ecbe93ef9975c0fce072b96fcfea52",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612073948749548.html",
+        "headline": "张朝阳谈AI短剧：就是电子榨菜 看多了也有点烦",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:36:36+00:00",
+        "source_item_id": "202612073948749548"
+      },
+      {
+        "candidate_id": "a5d0e4db3691dc6dc6906ef634573b046e56a5aa6f15c68b19b1655845910acb",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3211222",
+        "headline": "上海钢联发布数据显示，今日MMLC电池级碳酸锂（早盘）中间价报85750元/吨，较上日16:30价格下跌1350元/吨。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:35:23+00:00",
+        "source_item_id": "3211222"
+      },
+      {
+        "candidate_id": "df54cd203d698b1b1e15cf0a06e0879bd5b8a401fde3acdf670642756da6b842",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3211221",
+        "headline": "小米集团合伙人、总裁卢伟冰在社交平台发布长文，正式宣布小米18标准版将于12月10日晚7点发布。卢伟冰表示，“我也要为我的同行们说一句，这一年来，每家厂商都非常努力、竭尽全力。但行",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:35:07+00:00",
+        "source_item_id": "3211221"
+      },
+      {
+        "candidate_id": "8123275e73ebd212b2ab8eb8fab13e2c9dea144467d387c86bb8af5d64bbec4a",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3211220",
+        "headline": "小米集团合伙人、总裁卢伟冰在社交平台发布长文，正式宣布小米18标准版将于12月10日晚7点发布。卢伟冰表示，“我也要为我的同行们说一句，这一年来，每家厂商都非常努力、竭尽全力。但行",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "hk_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:34:59+00:00",
+        "source_item_id": "3211220"
+      },
+      {
+        "candidate_id": "180f13f23de267e5b67b913f894b4bd3b080041d080c99198b72eabb3706ae66",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211220",
+        "headline": "小米集团合伙人、总裁卢伟冰在社交平台发布长文，正式宣布小米18标准版将于12月10日晚7点发布。卢伟冰表示，“我也要为我的同行们说一句，这一年来，每家厂商都非常努力、竭尽全力。但行",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:34:59+00:00",
+        "source_item_id": "3211220"
+      },
+      {
+        "candidate_id": "f160198c9921c91726851ccb3d8ba63e8ca671d4d3f939a5a0c9d6375956659b",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211219",
+        "headline": "截至早盘收盘，日经225指数跌0.04%，东证指数跌0.2%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:31:57+00:00",
+        "source_item_id": "3211219"
+      },
+      {
+        "candidate_id": "5e859e668a9aae5edddabe454c3c6ed61240cbe5977c268fbec8320bf398237e",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211218",
+        "headline": "上海钢联发布数据显示，今日MMLC电池级碳酸锂（早盘）中间价报85750元/吨，较上日16:30价格下跌1350元/吨。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:31:00+00:00",
+        "source_item_id": "3211218"
+      },
+      {
+        "candidate_id": "d4bc6780a48ba59a78972c58728d2f59955db5466d2822493c024c1dab304ee8",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211217",
+        "headline": "企查查APP显示，近日，上海温宇瓦力科技有限公司发生工商变更，新增DeepSeek运营主体杭州深度求索人工智能基础技术研究有限公司、Ancient Spark Limited、Ce",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:23:11+00:00",
+        "source_item_id": "3211217"
+      },
+      {
+        "candidate_id": "b289e90686b2f8e88b1fb185fdca3eb36597d25cf0b94fde50f93d84efdad934",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3211216",
+        "headline": "从专板运营机构北京股权交易中心了解到，截至目前，北京“专精特新”专板累计培育17家企业完成新三板挂牌过审，其中13家是通过“绿色通道”机制完成。截至今年11月底，专板在板企业已由最",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:21:36+00:00",
+        "source_item_id": "3211216"
+      },
+      {
+        "candidate_id": "04e10dfedc7bf81d28f00d1ab443b006db64c9c217125920a8746616545ac3bf",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3211215",
+        "headline": "美容护理板块表现活跃，朗姿股份、丸美生物双双涨停，嘉亨家化、水羊股份、润本股份跟涨。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:19:05+00:00",
+        "source_item_id": "3211215"
+      },
+      {
+        "candidate_id": "113dcb6548d27a28a05e39c52deab53b62d040e867594b69236971778ca45863",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3211214",
+        "headline": "MINIMAX盘中涨幅一度扩大至18.1%，延续M4模型发布后的升势。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:18:47+00:00",
+        "source_item_id": "3211214"
+      },
+      {
+        "candidate_id": "6ae8eb33f97dfbe9a6c93b79b7109260aed7099aa00d340761466a80c1ba81a6",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3211213",
+        "headline": "零售板块集体拉升，合百集团、中央商场双涨停，国芳集团、东百集团、国光连锁、广百股份等纷纷走高。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:17:44+00:00",
+        "source_item_id": "3211213"
+      },
+      {
+        "candidate_id": "94a074f8ea216e5a3d4b0f3f69b1581abe173a6bf13f0c2d389129ecb44b4afd",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3211212",
+        "headline": "MINIMAX盘中涨幅一度扩大至18.1%，延续M4模型发布后的升势。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "hk_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:16:48+00:00",
+        "source_item_id": "3211212"
+      },
+      {
+        "candidate_id": "50e73b19492c9facfaed4ff0ed878a6923335d50157063533f5f45c2cbf4e544",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211212",
+        "headline": "MINIMAX盘中涨幅一度扩大至18.1%，延续M4模型发布后的升势。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:16:48+00:00",
+        "source_item_id": "3211212"
+      },
+      {
+        "candidate_id": "c84c40d9cb35db7815afa0f3c3aac94ecae61d893d7b8c8ad635fa9ce1b22370",
+        "feed": "wscn_ashare",
+        "source_url": "https://wallstreetcn.com/livenews/3211211",
+        "headline": "贵金属板块持续拉升，株冶集团触及涨停，晓程科技、赤峰黄金、招金黄金、山金国际、中金黄金涨超5%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:10:44+00:00",
+        "source_item_id": "3211211"
+      },
+      {
+        "candidate_id": "7db7f185f06157663e42efde7a028bc04c35f71a71119770b005d7d84f78130d",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211210",
+        "headline": "A股算力芯片股震荡拉升，沐曦股份涨超10%，燧原科技涨超8%，摩尔线程、寒武纪、华虹宏力跟涨。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:09:18+00:00",
+        "source_item_id": "3211210"
+      },
+      {
+        "candidate_id": "5e1558f5d81db5c9f29d024316b63f19aced5fa92dee71ac227e0d9818887c3a",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612073948730256.html",
+        "headline": "小米卢伟冰：内存涨价远未结束 手机价格还会继续上涨",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:06:10+00:00",
+        "source_item_id": "202612073948730256"
+      },
+      {
+        "candidate_id": "c593fd49b70cfdcb31ecd962ec07fd2b6e06949c84370157c1d9bfc41ba63adc",
+        "feed": "wscn_global",
+        "source_url": "https://wallstreetcn.com/livenews/3211208",
+        "headline": "英伟达股价在夜盘交易中下跌2.7%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:02:36+00:00",
+        "source_item_id": "3211208"
+      },
+      {
+        "candidate_id": "23cf31a956cb76b2ab8cdef52996399f780ec70b685ab14b4c6a25a8f8604b23",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3211208",
+        "headline": "英伟达股价在夜盘交易中下跌2.7%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "us_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:02:36+00:00",
+        "source_item_id": "3211208"
+      },
+      {
+        "candidate_id": "01103020b88b741c4499afdae03a7fbcc01c10f569a618a1ec7f6a9da167c3cb",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3211206",
+        "headline": "恒生科技指数日内涨幅扩大至1%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "hk_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T02:00:51+00:00",
+        "source_item_id": "3211206"
+      },
+      {
+        "candidate_id": "aa1b37b05c0d08651deecf0ef30fb39a7f241ddc54b23f759a837e6d5b1dd9bf",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3211203",
+        "headline": "MiniMax AI开发者关系负责人发文：今天我们开源了MFlashKV，这是一个面向SSD上KV缓存的高性能NVMe I/O引擎。（新浪）",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "hk_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T01:53:41+00:00",
+        "source_item_id": "3211203"
+      },
+      {
+        "candidate_id": "2b8e280534bec3604e9c534024fbe1a50a5d89bfec8c2c56c1f22148f66a0970",
+        "feed": "wsj_markets",
+        "source_url": "https://www.wsj.com/finance/commodities-futures/gold-falls-as-investors-assess-outlook-for-u-s-monetary-policy-63f5b66b?mod=rss_markets_main",
+        "headline": "Gold Falls as Investors Assess Outlook for U.S. Monetary Policy",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T01:39:00+00:00",
+        "source_item_id": "WP-WSJ-0004119360"
+      },
+      {
+        "candidate_id": "c00da39fc39395271ad4f764dd25f7a9269a2747fbed422526df9f8d46679fb1",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3211187",
+        "headline": "香港恒生指数高开0.29%，报22337.25点；恒生科技指数涨0.01%。MINIMAX涨超5%，长飞光纤跌超2%，中际旭创跌近2%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "hk_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T01:22:17+00:00",
+        "source_item_id": "3211187"
+      },
+      {
+        "candidate_id": "dd4a5fbdf4a4b31fe6961596a7b6626f27752b0d5ec493814616f3ff42825f3e",
+        "feed": "sfc_rss",
+        "source_url": "https://apps.sfc.hk/edistributionWeb/gateway/EN/news-and-announcements/news/doc?refNo=26PR206",
+        "headline": "New speech by Kelvin Wong: Keynote at CIMA Annual Dinner 2026",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": true,
+        "topics": [
+          "hk_stock",
+          "funds",
+          "channels"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T01:18:09+00:00",
+        "source_item_id": "26PR206"
+      },
+      {
+        "candidate_id": "fabc9f9ad162bd43434bd390d70e5e2948b02cf6c5bd2d0d2e7ebfa136dcff45",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612073948696110.html",
+        "headline": "什么信号？德银一口气下调八家半导体股目标价 光刻机龙头在列",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T01:15:25+00:00",
+        "source_item_id": "202612073948696110"
+      },
+      {
+        "candidate_id": "9bc20b41bd0c9c99ffeb6fc975f57a1325b14a49006574640f60d3f0ad7c2b5f",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3211179",
+        "headline": "纳斯达克100指数期货跌幅扩大至1.1%。 韩国首尔综指跌超2%。 MSCI亚太指数跌1%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "us_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T01:06:50+00:00",
+        "source_item_id": "3211179"
+      },
+      {
+        "candidate_id": "1a108fa4975d66b597442cbebf0eff0313a17866e3c8ccb6045921ab3cd87032",
+        "feed": "wsj_markets",
+        "source_url": "https://www.wsj.com/finance/stocks/nikkei-rises-1-0-chip-stocks-lead-gains-e2c2048a?mod=rss_markets_main",
+        "headline": "Nikkei Rises 1.0%; Chip Stocks Lead Gains",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T00:59:00+00:00",
+        "source_item_id": "WP-WSJ-0004119294"
+      },
+      {
+        "candidate_id": "4b8d90e8b109e960bc1d920d7788a10e8e58db71838dffec1b0e2c42aa29bf36",
+        "feed": "wsj_markets",
+        "source_url": "https://www.wsj.com/finance/commodities-futures/oil-flat-risk-off-tone-likely-weighing-on-sentiment-12ba90fe?mod=rss_markets_main",
+        "headline": "Oil Flat; Risk-Off Tone Likely Weighing on Sentiment",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T00:55:00+00:00",
+        "source_item_id": "WP-WSJ-0004119282"
+      },
+      {
+        "candidate_id": "6532f1dbe73be8795ce1a4f33700d61fe0312dff8dfb5bfc6284c28eb8bcf1ad",
+        "feed": "cnbc_econ",
+        "source_url": "https://www.cnbc.com/2026/12/07/china-wealth-succession-common-prosperity.html",
+        "headline": "China’s $3 trillion succession-planning test for Beijing’s ‘common prosperity’",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "us_stock",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T00:52:54+00:00",
+        "source_item_id": "108562173"
+      },
+      {
+        "candidate_id": "c8795b2bb7ae8eebe7b4be8a1d4c003455878c5a79db328ecb824557b3c48bcc",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3211171",
+        "headline": "深交所：港股通标的证券名单发生调整并自2026年12月7日起生效，调入应星控股（新）等股，调出微创医疗等股。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "hk_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T00:52:37+00:00",
+        "source_item_id": "3211171"
+      },
+      {
+        "candidate_id": "533e9407651bc539fb127d8637a468207d12b7acaa6f491f87f9012c9bcde911",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3211170",
+        "headline": "中信证券研报指出，美股拟新增7小时夜盘，夏令时与A股H股分别重叠4小时、5.5小时，夜盘流动性和交易成本有望改善。美股延长交易后夜盘成交将集中在部分美股高市值明星标的。在港头部中资",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "hk_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T00:47:14+00:00",
+        "source_item_id": "3211170"
+      },
+      {
+        "candidate_id": "354040fb4a799af69e42cfae60e1bb019af5c59b14ef256e213b375e9158cc69",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3211170",
+        "headline": "中信证券研报指出，美股拟新增7小时夜盘，夏令时与A股H股分别重叠4小时、5.5小时，夜盘流动性和交易成本有望改善。美股延长交易后夜盘成交将集中在部分美股高市值明星标的。在港头部中资",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "us_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T00:47:14+00:00",
+        "source_item_id": "3211170"
+      },
+      {
+        "candidate_id": "0385526e459eb63c5e5438dfad3d9e0d00ba51edaa2fea81de79c6cef3f6bb7f",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612073948681664.html",
+        "headline": "美联储议息周市场最大悬念：明年究竟加息多少？降不降息？",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T00:41:33+00:00",
+        "source_item_id": "202612073948681664"
+      },
+      {
+        "candidate_id": "94d3561ab14cf2bc765badfd0c53bbae0f0ab90c54451f53459bb3d4dc773d1d",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3211167",
+        "headline": "中信证券研报指出，2026年11月美国新增非农就业人数大幅低于预期，休闲酒店和运输仓储拖累私人部门增长，快递业本月回落可能受到旺季招聘前置影响。商品生产部门连续第9个月增加就业，反",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "us_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T00:40:48+00:00",
+        "source_item_id": "3211167"
+      },
+      {
+        "candidate_id": "626d33e318404872fc50cac3298b3eac61d9cf502199288c08e543ccf485858e",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3211158",
+        "headline": "上海有色网最新统计的光伏组件排产数据显示，12月份国内组件排产预期重新回落至37GW到38GW左右，较11月份降幅约4.4%，出现自7月份以来光伏组件排产连续高位运行后的首次明显下",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "hk_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T00:02:34+00:00",
+        "source_item_id": "3211158"
+      },
+      {
+        "candidate_id": "cbb30f5a39bfcfa9607293349ff20f5860dd3a53ad5e9c92c22b1ac28c02a37a",
+        "feed": "wsj_markets",
+        "source_url": "https://www.wsj.com/finance/currencies/bitcoins-backers-race-to-shore-up-defenses-amid-fears-of-ai-powered-attack-43086f9f?mod=rss_markets_main",
+        "headline": "Bitcoin’s Backers Race to Shore Up Defenses Amid Fears of AI-Powered Attack",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-07T00:00:00+00:00",
+        "source_item_id": "WP-WSJ-0004118836"
+      },
+      {
+        "candidate_id": "d2589b9fca1f7093d7461f4661ddc9dd75867dd488b3d4f59e3b3cba5716f42c",
+        "feed": "pbc_omo",
+        "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/125475/2026120708542411321/index.html",
+        "headline": "公开市场业务交易公告 [2026]第237号",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": true,
+        "topics": [
+          "rates",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "publication_date": "2026-12-07"
+      },
+      {
+        "candidate_id": "7272b0f223719f02b665de18446c9270560a6b7a1226af447b1fe9c91a18e027",
+        "feed": "uob_macro_research",
+        "source_url": "https://www.uobgroup.com/assets/web-resources/research/pdf/MO_261207.pdf",
+        "headline": "UOB Markets Overview: 2026-12-07",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "global_satellite",
+          "macro",
+          "rates",
+          "fx"
+        ],
+        "discovery_method": "research_index",
+        "publication_date": "2026-12-07",
+        "publication_timezone": "Asia/Singapore",
+        "source_item_id": "2026-12-07",
+        "macro_scope": {
+          "kind": "analyst_research"
+        }
+      },
+      {
+        "candidate_id": "6928f0f9b81c9880357fe55d8ad5158421b68fe4d41746290aa2d5809c23f4f8",
+        "feed": "szse_fund:159509",
+        "source_url": "https://disc.static.szse.cn/disc/disk03/finalpage/2026-12-07/eb569c38-597e-4145-8b89-87697e216d43.PDF",
+        "headline": "纳指科技ETF景顺：景顺长城纳斯达克科技市值加权交易型开放式指数证券投资基金（QDII）二级市场交易价格溢价风险提示及停复牌公告",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": true,
+        "topics": [
+          "a_share",
+          "funds"
+        ],
+        "discovery_method": "ticker_query",
+        "publication_date": "2026-12-07",
+        "source_item_id": "1225708079"
+      },
+      {
+        "candidate_id": "b0b308a1f6dd7437c95336b998c5a4dba156cc285bac02ecfbe1c43d3fcf271b",
+        "feed": "boj_rss",
+        "source_url": "https://www.boj.or.jp/en/statistics/boj/fm/ope/m_release/2026/ope2611.xlsx",
+        "headline": "Market Operations by the Bank of Japan (Nov.)",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": true,
+        "topics": [
+          "global_satellite",
+          "macro",
+          "rates",
+          "fx"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T23:50:00+00:00",
+        "source_item_id": "http://www.boj.or.jp/en/statistics/boj/fm/ope/m_release/2026/ope2611.xlsx",
+        "original_feed_url": "http://www.boj.or.jp/en/statistics/boj/fm/ope/m_release/2026/ope2611.xlsx"
+      },
+      {
+        "candidate_id": "1f5341475077ade072882669cd22566f1be14505bd0ffbd8217e1e38369edc5b",
+        "feed": "boj_rss",
+        "source_url": "https://www.boj.or.jp/en/statistics/boj/other/tseifu/release/2026/seifu2611.pdf",
+        "headline": "Bank of Japan's Transactions with the Government (Nov.)",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": true,
+        "topics": [
+          "global_satellite",
+          "macro",
+          "rates",
+          "fx"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T23:50:00+00:00",
+        "source_item_id": "http://www.boj.or.jp/en/statistics/boj/other/tseifu/release/2026/seifu2611.pdf",
+        "original_feed_url": "http://www.boj.or.jp/en/statistics/boj/other/tseifu/release/2026/seifu2611.pdf"
+      },
+      {
+        "candidate_id": "13a9f2df16860662cc242b11d65ea20541ffa0127a0fb57d8b831d46b823b2a9",
+        "feed": "boj_rss",
+        "source_url": "https://www.boj.or.jp/en/statistics/boj/other/mbt/mbt2611.pdf",
+        "headline": "Monetary Base and the Bank of Japan's Transactions (Nov.)",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": true,
+        "topics": [
+          "global_satellite",
+          "macro",
+          "rates",
+          "fx"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T23:50:00+00:00",
+        "source_item_id": "http://www.boj.or.jp/en/statistics/boj/other/mbt/mbt2611.pdf",
+        "original_feed_url": "http://www.boj.or.jp/en/statistics/boj/other/mbt/mbt2611.pdf"
+      },
+      {
+        "candidate_id": "1ffbd3e2c4a46b9c158cf074f50c7eca02ddfbab73a06019ef41ed4d1353350f",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3211153",
+        "headline": "美股期货涨幅扩大，纳斯达克100指数期货现涨0.6%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "us_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T23:49:13+00:00",
+        "source_item_id": "3211153"
+      },
+      {
+        "candidate_id": "7095ce4092ece665f6ad4bf31279fc4c664e5dd42cc22646c530c8c58c3dc196",
+        "feed": "whitehouse_rss",
+        "source_url": "https://www.whitehouse.gov/releases/2026/12/ambassador-waltz-attorney-general-blanche-take-president-trumps-winning-record-to-the-sunday-shows/",
+        "headline": "Ambassador Waltz, Attorney General Blanche Take President Trump’s Winning Record to the Sunday Shows",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": true,
+        "topics": [
+          "politics",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T23:41:50+00:00",
+        "source_item_id": "https://www.whitehouse.gov/?p=55781"
+      },
+      {
+        "candidate_id": "6323ca9d5a354fa6b4cf2f71789432b9e51d18721b2e2c4462e1a84d1698aa71",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3211146",
+        "headline": "美股期货亚市早盘小幅走高，标普500指数期货涨0.1%，纳指期货涨0.3%。 现货黄金涨至3800美元/盎司上方，日内涨超0.3%。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "us_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T23:16:41+00:00",
+        "source_item_id": "3211146"
+      },
+      {
+        "candidate_id": "e0cefdeadc067b779eea61b978b48e52efd7fb4d382cbb41d78b7f590d1f98a5",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3211145",
+        "headline": "上周五纳指收跌2.4%，英伟达重挫8%，甲骨文逼近三年半低点；黄金、美债上涨，油价下跌；比特币周日从近三年低点反弹。 美国非农就业意外下降，特朗普要求美联储大幅降息。 OpenAI",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "hk_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T23:15:36+00:00",
+        "source_item_id": "3211145"
+      },
+      {
+        "candidate_id": "099f2e4864fc8fd653e7e56b7c533c424fed5c6d60e55696c3bbf35257006acf",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3211145",
+        "headline": "上周五纳指收跌2.4%，英伟达重挫8%，甲骨文逼近三年半低点；黄金、美债上涨，油价下跌；比特币周日从近三年低点反弹。 美国非农就业意外下降，特朗普要求美联储大幅降息。 OpenAI",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "us_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T23:15:36+00:00",
+        "source_item_id": "3211145"
+      },
+      {
+        "candidate_id": "9a3b15171a342bb692bd5061e1273e59b8bd773dd1b83fb8f7ba30a678d62eaf",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3211144",
+        "headline": "据媒体报道，TikTok将于明年4月在韩国推出TikTok Shop。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "us_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T23:07:36+00:00",
+        "source_item_id": "3211144"
+      },
+      {
+        "candidate_id": "307492ef9a87d0cc013b4066f62d4216186ff8da8167c9c1036fd3d1fc47cc4b",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612063948600945.html",
+        "headline": "美国现货比特币ETF上周净流出约18亿美元 三只香港上市比特币现货ETF周跌约18%",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T22:56:21+00:00",
+        "source_item_id": "202612063948600945"
+      },
+      {
+        "candidate_id": "b0167c8a9847eb7744b4f10d6319fb39a6f410396aadd49a05c789f298764dba",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3211143",
+        "headline": "据美联社12月5日报道，俄罗斯总统普京预计不会出席在美国佛罗里达州迈阿密举行的二十国集团（G20）领导人峰会。俄罗斯总统新闻秘书佩斯科夫表示，该国外长拉夫罗夫将率领代表团参会。多家",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "us_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T22:46:42+00:00",
+        "source_item_id": "3211143"
+      },
+      {
+        "candidate_id": "466458d3e617e43d243cd62b2adfbfd4bc250029e11f8c16c8281e703350a71e",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3211142",
+        "headline": "马斯克表示：希望能在一周左右（向全美孩子）开始分发第一批SpaceX股票。等到明年6月我的锁定期结束后，我还会以个人名义再给每人赠送一股SpaceX股票。",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "us_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T22:45:30+00:00",
+        "source_item_id": "3211142"
+      },
+      {
+        "candidate_id": "7c4019ff9f32610d3d05c85d7644a72484ca4c6aef59143e5c13c68718348cc9",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612073948641297.html",
+        "headline": "时隔三个月 王兴兴大幅提前机器人应用时间表：最快明年",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T22:37:17+00:00",
+        "source_item_id": "202612073948641297"
+      },
+      {
+        "candidate_id": "c3013f40df41164fb020d4cdf15788283abb43f0dda75aea7c588b8e5cb754cd",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3211133",
+        "headline": "① 10:00 美国纳斯达克交易所正式启动每周五个交易日、每天23小时的交易机制； ② 待定 中国11月外汇储备、黄金储备； ③ 15:00 德国10月工厂订单； ④ 16:00 ",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "us_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T22:30:34+00:00",
+        "source_item_id": "3211133"
+      },
+      {
+        "candidate_id": "9b5b2f43e6ac89522f2ce355170ab34b48316a86a0b76bc0062c6ed7e7ef9aac",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3211133",
+        "headline": "① 10:00 美国纳斯达克交易所正式启动每周五个交易日、每天23小时的交易机制； ② 待定 中国11月外汇储备、黄金储备； ③ 15:00 德国10月工厂订单； ④ 16:00 ",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "hk_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T22:30:34+00:00",
+        "source_item_id": "3211133"
+      },
+      {
+        "candidate_id": "a460dc7f1e5e391ac42ffb5a63f532fe7b4feb003193a5546a933b9177be9bac",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612063948592613.html",
+        "headline": "光模块封测设备龙头猎奇智能12月8日在创业板上市 中际旭创贡献过半收入",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T22:19:34+00:00",
+        "source_item_id": "202612063948592613"
+      },
+      {
+        "candidate_id": "49ca78976afb5c2802515044a44de6a11e914c2ca0c162997ca108693c7525e0",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612073948633021.html",
+        "headline": "美媒：特朗普政府曾要求AI实验室暂停部分加密研究",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T22:09:04+00:00",
+        "source_item_id": "202612073948633021"
+      },
+      {
+        "candidate_id": "e8b102e478802c1c9d48898ba91508f655cdd0cafbb9413e8f9cb1886ba50f94",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612063948575043.html",
+        "headline": "限售股解禁前夕 摩尔线程2万卡训练大单落地",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T22:08:05+00:00",
+        "source_item_id": "202612063948575043"
+      },
+      {
+        "candidate_id": "9f3fad901172edb0f48064ed59ec029f17960aaaf2d6931049f262153530502d",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3211127",
+        "headline": "当地时间12月6日，美军中央司令部在社交媒体发文表示，初步评估显示，12月4日，一架美军F-16战机的飞行员因遭另一架美军飞机“错误瞄准”，实施“紧急弹射”逃生。该飞行员目前状况良",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "us_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T22:07:31+00:00",
+        "source_item_id": "3211127"
+      },
+      {
+        "candidate_id": "15cceb9a1c823be06a047b0f2cdbbf99543e1659b76b8f38699d9dd791286200",
+        "feed": "wscn_us",
+        "source_url": "https://wallstreetcn.com/livenews/3211124",
+        "headline": "据伊朗伊斯兰共和国通讯社6日报道，伊朗外交部长阿拉格齐表示，伊朗从未离开谈判桌，如果美方展现谈判诚意，或伊方认为谈判符合自身利益，伊方愿意进行谈判。（新华社）",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "us_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T22:04:06+00:00",
+        "source_item_id": "3211124"
+      },
+      {
+        "candidate_id": "95c0cb2366276596eaa7623ac934e14417e08f5879903aec4878e3ca170fa5d3",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612063948606248.html",
+        "headline": "12月7日国内四大证券报纸、重要财经媒体头版头条内容精华摘要",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T22:03:26+00:00",
+        "source_item_id": "202612063948606248"
+      },
+      {
+        "candidate_id": "a58f7a0072d933bea8ad385a4fddda81dbaab6202f18d6eabb7ad26ad3dec9e4",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612063948600016.html",
+        "headline": "东方财富财经早餐 12月7日周一",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T22:00:43+00:00",
+        "source_item_id": "202612063948600016"
+      },
+      {
+        "candidate_id": "7ae4ab1028c406f065ab5442fa6a231c3d0a685455dd119e4a1cca8bc22c3bb3",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612073948630667.html",
+        "headline": "伊朗外长：若美国满足伊方要求 霍尔木兹海峡将立即开放",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T21:51:56+00:00",
+        "source_item_id": "202612073948630667"
+      },
+      {
+        "candidate_id": "4b7f7ccadc14382677e8ef87cd0df6164e4fd859802eb1005e29ded701ad2748",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612063948574575.html",
+        "headline": "剑指亚洲市场！美股即将开启23小时交易时代 流动性风险待解",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T21:36:40+00:00",
+        "source_item_id": "202612063948574575"
+      },
+      {
+        "candidate_id": "e4c1780c7ae0618d2bfd5b9e1ead21e14ac0965f8977971427b51a85cb88fd56",
+        "feed": "em_top",
+        "source_url": "https://finance.eastmoney.com/a/202612063948622070.html",
+        "headline": "十大券商策略：重磅会议将至！市场有望迎核心催化 把握二次回踩布局窗口",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "a_share",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T21:34:31+00:00",
+        "source_item_id": "202612063948622070"
+      },
+      {
+        "candidate_id": "649d2447198e84faa2bcc043cca4e7c024417f6340871722ee634e516cfc45a3",
+        "feed": "wsj_markets",
+        "source_url": "https://www.wsj.com/opinion/donald-trump-crypto-world-liberty-financial-2c6b8d84?mod=rss_markets_main",
+        "headline": "Opinion | The Trump Crypto Crash",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T21:16:00+00:00",
+        "source_item_id": "SB12235076071078073574604593606952714742148"
+      },
+      {
+        "candidate_id": "787ed7e915564a6150ed0da5cb2e48d06d63aff7fb74eb28366491de7fb7e6bc",
+        "feed": "cnbc_pol",
+        "source_url": "https://www.cnbc.com/2026/12/06/us-military-f-16-middle-east-friendly-fire.html",
+        "headline": "U.S. F-16 went down in the Middle East after ‘incorrect targeting’ by another American aircraft, military says",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "politics",
+          "us_stock"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T21:12:27+00:00",
+        "source_item_id": "108565253"
+      },
+      {
+        "candidate_id": "79d78bcbda1b660a3adb9622c1af0778505e99c6b871a3c4dd8f4ef821390045",
+        "feed": "cnbc_pol",
+        "source_url": "https://www.cnbc.com/2026/12/06/no-evidence-huang-nvidia-committed-crime-but-probe-continues-blanche.html",
+        "headline": "No evidence Huang, Nvidia committed a crime but investigation continues, Attorney General Todd Blanche says",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "politics",
+          "us_stock"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T20:23:06+00:00",
+        "source_item_id": "108565246"
+      },
+      {
+        "candidate_id": "4251b159fb7f1c6a4a9c88c9b95c65b70103622e03541374af26909adf03b708",
+        "feed": "wsj_markets",
+        "source_url": "https://www.wsj.com/opinion/the-oracle-knew-how-to-pivot-9d7a1b72?mod=rss_markets_main",
+        "headline": "Opinion | The Oracle Knew How to Pivot",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T19:59:00+00:00",
+        "source_item_id": "SB10930521485779463439504593614121489195286"
+      },
+      {
+        "candidate_id": "d50558e46a5fd426afe987151f4fe827f3992b10e90967a0c00600dc12fb006c",
+        "feed": "cnbc_pol",
+        "source_url": "https://www.cnbc.com/2026/12/06/schumer-2028-senate-ocasio-cortez-congress.html",
+        "headline": "Senate Democratic leader Chuck Schumer won't seek reelection in 2028, ending long run on his own terms",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "politics",
+          "us_stock"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T17:21:36+00:00",
+        "source_item_id": "108565243"
+      },
+      {
+        "candidate_id": "7df93af7ef8f45a742adcc1420c7960822b54a78af0574f86398cb2b04276db3",
+        "feed": "wsj_markets",
+        "source_url": "https://www.wsj.com/opinion/silicon-valley-bank-report-michelle-bowman-bdeed3fb?mod=rss_markets_main",
+        "headline": "Opinion | How the Fed’s Regulators Failed at Silicon Valley Bank",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T16:13:00+00:00",
+        "source_item_id": "SB12420425648992173993504593610782143774740"
+      },
+      {
+        "candidate_id": "be5e26d83b390b2e99d8a547fe08559141692ce243e8321c88dc53cc8e7bfc08",
+        "feed": "wsj_markets",
+        "source_url": "https://www.wsj.com/finance/warren-buffett-giving-philanthropy-aea83cb5?mod=rss_markets_main",
+        "headline": "Buffett Set the Model for Billionaire Giving. A Growing Wealth Gap Is Testing It.",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T16:00:00+00:00",
+        "source_item_id": "WP-WSJ-0004117254"
+      },
+      {
+        "candidate_id": "e993dcd3853c5c892c9827b306230c9b43e77e7df3b7558bb343527ba0e21f7e",
+        "feed": "cnbc_econ",
+        "source_url": "https://www.cnbc.com/2026/12/05/ai-job-market-hiring-workplace-changes.html",
+        "headline": "AI is changing the labor market — even if it’s not killing jobs",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "us_stock",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T15:06:45+00:00",
+        "source_item_id": "108564695"
+      },
+      {
+        "candidate_id": "c3cc64e5742a6e5608d12ba12d0ff90ea18671fdccdd43df26a69601a060db2c",
+        "feed": "wsj_markets",
+        "source_url": "https://www.wsj.com/finance/stock-funds-are-up-7-as-the-year-nears-end-b5558871?mod=rss_markets_main",
+        "headline": "Stock Funds Are Up 7% as the Year Nears End",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T15:00:00+00:00",
+        "source_item_id": "WP-WSJ-0004073727"
+      },
+      {
+        "candidate_id": "b963b096a31485ad381943c3c92f2396a0e3fbbdfaaa0eb5bbb799ce0bb612b0",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3211117",
+        "headline": "美东时间今晚（6日）9点，也就是北京时间明天（7日）上午10点，美国纳斯达克交易所将正式启动每周五个交易日、每天23小时的交易机制，也就是通宵交易模式。意味着全球不同时区的投资者有",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "hk_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T14:34:13+00:00",
+        "source_item_id": "3211117"
+      },
+      {
+        "candidate_id": "b3cef7e5216cb1889fbdaaeae8480e34ae5abee5f072bfa4b4ae9d98f6c534ec",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3211114",
+        "headline": "美东时间2026年12月6日（周日）晚9点，纳斯达克、NYSE Arca、Cboe EDGX、MEMX和24X National Exchange五家美国证券交易所将正式启动“每周",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "hk_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T14:23:10+00:00",
+        "source_item_id": "3211114"
+      },
+      {
+        "candidate_id": "e3cf935d42b5f490616f12ee125a410119737e88550789f2deed78831a64b43a",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3211112",
+        "headline": "据央视报道，美国司法部目前没有证据表明英伟达或其首席执行官黄仁勋涉嫌犯罪。布兰奇表示，司法部正在对多家可能违反美国出口管制法律的企业展开调查，但英伟达一直在配合相关调查。针对特朗普",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "hk_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T14:22:00+00:00",
+        "source_item_id": "3211112"
+      },
+      {
+        "candidate_id": "6eb4140a65c9edd2df7c87572e51f31418760df105fba469da7cef37aa1050d8",
+        "feed": "wscn_hk",
+        "source_url": "https://wallstreetcn.com/livenews/3211109",
+        "headline": "据Farside Investors、SoSoValue、The Block数据，11月30日至12月4日当周，美国现货比特币ETF合计净流出约18亿美元，五个交易日中有四日净流出",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "hk_stock",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T13:44:33+00:00",
+        "source_item_id": "3211109"
+      },
+      {
+        "candidate_id": "aed4027cc449ada1ba1750b58f44e653a0de85409cb2dc990a2cdf4c4657b4fa",
+        "feed": "cnbc_pol",
+        "source_url": "https://www.cnbc.com/2026/12/06/chuck-schumer-will-not-seek-reelection-2028.html",
+        "headline": "Senate Democratic leader Chuck Schumer won't run in 2028, ending a career that's shaped his party",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "politics",
+          "us_stock"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T13:05:30+00:00",
+        "source_item_id": "108565237"
+      },
+      {
+        "candidate_id": "ab443bdff57c0f13075df25d00f2106552dff3cf7b90e3d2d26beebd53248a0c",
+        "feed": "ft_markets",
+        "source_url": "https://www.ft.com/content/f5c76d49-0f4e-43fa-95c0-b2f60ec00ebd?syn-25a6b1a6=1",
+        "headline": "Will the Fed drop any hints about the path of interest rates in 2027?",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T12:00:07+00:00",
+        "source_item_id": "f5c76d49-0f4e-43fa-95c0-b2f60ec00ebd"
+      },
+      {
+        "candidate_id": "d6e5060923b8deaf7428206af37fa48fcf3c87652af8644925410c280e0ca04e",
+        "feed": "wsj_markets",
+        "source_url": "https://www.wsj.com/finance/investing/experienced-workers-are-winning-in-americas-ai-economy-5e977398?mod=rss_markets_main",
+        "headline": "Experienced Workers Are Winning in America’s AI Economy",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T11:52:00+00:00",
+        "source_item_id": "WP-WSJ-0004118090"
+      },
+      {
+        "candidate_id": "d9be377dc5fa13d286d208008781a996a5cc01f40a61e75769fcf056c813f963",
+        "feed": "ft_markets",
+        "source_url": "https://www.ft.com/content/88880f3c-bff9-4041-a023-b68a0431502b?syn-25a6b1a6=1",
+        "headline": "US gas giant says reforms could spark pipeline blitz to meet rising demand",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T11:00:07+00:00",
+        "source_item_id": "88880f3c-bff9-4041-a023-b68a0431502b"
+      },
+      {
+        "candidate_id": "7f8b6d93874639b3c55cfc9ee3b1ad9d2a86b50d155e5c30dc57e5f2e1c7c15a",
+        "feed": "wsj_markets",
+        "source_url": "https://www.wsj.com/finance/stocks/stock-exchanges-will-be-open-all-night-traders-plan-to-wait-until-morning-7e2268d7?mod=rss_markets_main",
+        "headline": "Stock Exchanges Will Be Open All Night. Traders Plan to Wait Until Morning.",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T10:30:00+00:00",
+        "source_item_id": "WP-WSJ-0004117991"
+      },
+      {
+        "candidate_id": "32916769186dafac166152a9cd645b24bfa9cb75b0970781b352cbca698b9dc0",
+        "feed": "wsj_markets",
+        "source_url": "https://www.wsj.com/business/why-jensen-huangs-affair-is-now-an-accounting-nightmare-for-nvidia-4d1b3e27?mod=rss_markets_main",
+        "headline": "Why Jensen Huang’s Affair Is Now an Accounting Nightmare for Nvidia",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T10:30:00+00:00",
+        "source_item_id": "WP-WSJ-0004118036"
+      },
+      {
+        "candidate_id": "1ab13d111453ee569e94e6628349b212f0c18b3c5b3eab25f3d1462530a718e9",
+        "feed": "wsj_markets",
+        "source_url": "https://www.wsj.com/finance/stocks/the-markets-favorite-barometer-is-wrongand-stocks-are-still-too-expensive-5937e9c4?mod=rss_markets_main",
+        "headline": "The Market’s Favorite Barometer Is Wrong—and Stocks Are Still Too Expensive",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T10:30:00+00:00",
+        "source_item_id": "WP-WSJ-0004117813"
+      },
+      {
+        "candidate_id": "2a69f85067c87c6c8fa5a914d68368193c4dbb1be30eee0f62df9a464e8a7189",
+        "feed": "csrc_json",
+        "source_url": "https://www.csrc.gov.cn/csrc/c100028/c7675583/content.shtml",
+        "headline": "中国证监会有关部门负责人就公司治理专项行动进展情况答记者问",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": true,
+        "topics": [
+          "a_share",
+          "funds",
+          "channels"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T09:30:47+00:00"
+      },
+      {
+        "candidate_id": "331ae6dfe248e51a6323b77e5cf50fb3194710f20712e3d435efa84229e0ac10",
+        "feed": "ft_markets",
+        "source_url": "https://www.ft.com/content/b14e945f-e862-4751-a485-6bd7e7355a81?syn-25a6b1a6=1",
+        "headline": "Could Buffett have thrived in a post-American world?",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T05:01:47+00:00",
+        "source_item_id": "b14e945f-e862-4751-a485-6bd7e7355a81"
+      },
+      {
+        "candidate_id": "c6c9dbe01e4031700f8c0d63709085c1426a5a2431f093a1c4de149551d052bc",
+        "feed": "ft_markets",
+        "source_url": "https://www.ft.com/content/bc842478-fa8b-45c4-b277-7ae26898cf2f?syn-25a6b1a6=1",
+        "headline": "Wall Street prepares to pull an all-nighter on stock trading",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T05:00:15+00:00",
+        "source_item_id": "bc842478-fa8b-45c4-b277-7ae26898cf2f"
+      },
+      {
+        "candidate_id": "68afc77c104d518abccb701fc5a64d36859cd7ef8de5f9204101f1c7a96c28ea",
+        "feed": "ft_markets",
+        "source_url": "https://www.ft.com/content/207ea02a-e716-417e-b04a-4e5a3d66e094?syn-25a6b1a6=1",
+        "headline": "The mighty dollar is back",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T05:00:07+00:00",
+        "source_item_id": "207ea02a-e716-417e-b04a-4e5a3d66e094"
+      },
+      {
+        "candidate_id": "0834e0926d4aa03123bbe0ca585014e2fb233e2c4f2bf3240db6de0f2b2af577",
+        "feed": "ft_markets",
+        "source_url": "https://www.ft.com/content/af7f4fc9-dbde-441d-b14c-77324cf3b2d0?syn-25a6b1a6=1",
+        "headline": "Can France’s biggest private equity firm preserve its independence?",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T05:00:07+00:00",
+        "source_item_id": "af7f4fc9-dbde-441d-b14c-77324cf3b2d0"
+      },
+      {
+        "candidate_id": "f1768d10f2d9dcf8f81fd5285338b1ba0b97cbaac4fe605ca3aacd15bd95ab59",
+        "feed": "ft_markets",
+        "source_url": "https://www.ft.com/content/f871b662-ec4c-470f-9729-6d45dee76bd4?syn-25a6b1a6=1",
+        "headline": "Singapore on the hunt for energy security deals",
+        "time_precision": "timestamp",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": false,
+        "topics": [
+          "macro",
+          "politics",
+          "sectors"
+        ],
+        "discovery_method": "feed",
+        "published_at": "2026-12-06T03:55:19+00:00",
+        "source_item_id": "f871b662-ec4c-470f-9729-6d45dee76bd4"
+      },
+      {
+        "candidate_id": "e03661b6550b17c0c3e44211f942f3d2dd28b7c37001436eb852a80e5f644169",
+        "feed": "gov_yaowen",
+        "source_url": "https://www.gov.cn/yaowen/liebiao/202612/content_7088051.htm",
+        "headline": "为时代和人民放歌——习近平文化思想引领我国文艺事业展现新气象",
+        "time_precision": "day",
+        "available_for_review_at": "2026-12-07T04:06:05.881420+00:00",
+        "official_feed": true,
+        "topics": [
+          "politics",
+          "macro"
+        ],
+        "discovery_method": "feed",
+        "publication_date": "2026-12-06"
+      }
+    ],
+    "coverage": {
+      "a_share": {
+        "planned_sources": [
+          "bse_stock:920002",
+          "chinaamc_fund:513300",
+          "cisa_news",
+          "csrc_json",
+          "edition_filings_batch",
+          "em_724",
+          "em_top",
+          "nbs_releases",
+          "openai_security",
+          "safe_fx_notices",
+          "sse_fund_notices",
+          "sse_stock:688235",
+          "szse_fund:159509",
+          "ths_724",
+          "wscn_ashare"
+        ],
+        "attempted_sources": [
+          "bse_stock:920002",
+          "chinaamc_fund:513300",
+          "cisa_news",
+          "csrc_json",
+          "edition_filings_batch",
+          "em_724",
+          "em_top",
+          "nbs_releases",
+          "openai_security",
+          "safe_fx_notices",
+          "sse_fund_notices",
+          "sse_stock:688235",
+          "szse_fund:159509",
+          "ths_724",
+          "wscn_ashare"
+        ],
+        "successful_sources": [
+          "chinaamc_fund:513300",
+          "cisa_news",
+          "csrc_json",
+          "em_724",
+          "em_top",
+          "nbs_releases",
+          "openai_security",
+          "safe_fx_notices",
+          "sse_fund_notices",
+          "sse_stock:688235",
+          "szse_fund:159509",
+          "ths_724",
+          "wscn_ashare"
+        ],
+        "failed_sources": [
+          "bse_stock:920002",
+          "edition_filings_batch"
+        ],
+        "candidate_count": 72,
+        "unsearched": [
+          "沪深北各上市证券完整公告及停复牌仍需逐只核对",
+          "部分来源仅返回近期列表或首屏，未证实完整覆盖起止时窗"
+        ]
+      },
+      "hk_stock": {
+        "planned_sources": [
+          "cisa_news",
+          "edition_filings_batch",
+          "hkex_fund:02840",
+          "hkex_rss",
+          "hkma_rss",
+          "openai_security",
+          "sfc_rss",
+          "wscn_hk"
+        ],
+        "attempted_sources": [
+          "cisa_news",
+          "edition_filings_batch",
+          "hkex_fund:02840",
+          "hkex_rss",
+          "hkma_rss",
+          "openai_security",
+          "sfc_rss",
+          "wscn_hk"
+        ],
+        "successful_sources": [
+          "cisa_news",
+          "hkex_fund:02840",
+          "hkma_rss",
+          "openai_security",
+          "sfc_rss",
+          "wscn_hk"
+        ],
+        "failed_sources": [
+          "edition_filings_batch",
+          "hkex_rss"
+        ],
+        "candidate_count": 16,
+        "unsearched": [
+          "披露易全部公司和港股基金文件仍需逐只核对",
+          "部分来源仅返回近期列表或首屏，未证实完整覆盖起止时窗"
+        ]
+      },
+      "us_stock": {
+        "planned_sources": [
+          "bea_releases",
+          "bls_latest",
+          "cisa_news",
+          "cnbc_econ",
+          "cnbc_pol",
+          "edition_filings_batch",
+          "fed_press",
+          "openai_security",
+          "sec_current_8k",
+          "sec_rss",
+          "us_financial_register",
+          "us_fund:GLD@0001222333",
+          "wscn_us"
+        ],
+        "attempted_sources": [
+          "bea_releases",
+          "bls_latest",
+          "cisa_news",
+          "cnbc_econ",
+          "cnbc_pol",
+          "edition_filings_batch",
+          "fed_press",
+          "openai_security",
+          "sec_current_8k",
+          "sec_rss",
+          "us_financial_register",
+          "us_fund:GLD@0001222333",
+          "wscn_us"
+        ],
+        "successful_sources": [
+          "bea_releases",
+          "cisa_news",
+          "cnbc_econ",
+          "cnbc_pol",
+          "fed_press",
+          "openai_security",
+          "sec_rss",
+          "wscn_us"
+        ],
+        "failed_sources": [
+          "bls_latest",
+          "edition_filings_batch",
+          "sec_current_8k",
+          "us_financial_register",
+          "us_fund:GLD@0001222333"
+        ],
+        "candidate_count": 22,
+        "unsearched": [
+          "逐股上市公司和发行人披露需要核对对应证券及原文",
+          "部分来源仅返回近期列表或首屏，未证实完整覆盖起止时窗",
+          "部分原始条目无法核实链接或发布时间"
+        ]
+      },
+      "global_satellite": {
+        "planned_sources": [
+          "boe_rss",
+          "boe_stats",
+          "boj_rss",
+          "ecb_rss",
+          "jp_fund:13054",
+          "rbi_releases",
+          "twse_stock:2317",
+          "uk_fca_news",
+          "uk_treasury_news",
+          "uob_macro_research"
+        ],
+        "attempted_sources": [
+          "boe_rss",
+          "boe_stats",
+          "boj_rss",
+          "ecb_rss",
+          "jp_fund:13054",
+          "rbi_releases",
+          "twse_stock:2317",
+          "uk_fca_news",
+          "uk_treasury_news",
+          "uob_macro_research"
+        ],
+        "successful_sources": [
+          "boe_rss",
+          "boe_stats",
+          "boj_rss",
+          "ecb_rss",
+          "twse_stock:2317",
+          "uk_treasury_news",
+          "uob_macro_research"
+        ],
+        "failed_sources": [
+          "jp_fund:13054",
+          "rbi_releases",
+          "uk_fca_news"
+        ],
+        "candidate_count": 4,
+        "unsearched": [
+          "各地区央行、统计机构、交易所及地方语言来源尚需逐市核对",
+          "部分来源仅返回近期列表或首屏，未证实完整覆盖起止时窗"
+        ]
+      },
+      "sectors": {
+        "planned_sources": [
+          "bea_releases",
+          "cisa_news",
+          "eia_today",
+          "eia_weekly_gas_storage",
+          "em_724",
+          "ft_markets",
+          "jin10_flash",
+          "nbs_releases",
+          "openai_security",
+          "shfe_notices",
+          "sina_724",
+          "ths_724",
+          "us_trade_register",
+          "wscn_ashare",
+          "wscn_global",
+          "wscn_hk",
+          "wscn_us",
+          "wsj_markets"
+        ],
+        "attempted_sources": [
+          "bea_releases",
+          "cisa_news",
+          "eia_today",
+          "eia_weekly_gas_storage",
+          "em_724",
+          "ft_markets",
+          "jin10_flash",
+          "nbs_releases",
+          "openai_security",
+          "shfe_notices",
+          "sina_724",
+          "ths_724",
+          "us_trade_register",
+          "wscn_ashare",
+          "wscn_global",
+          "wscn_hk",
+          "wscn_us",
+          "wsj_markets"
+        ],
+        "successful_sources": [
+          "bea_releases",
+          "cisa_news",
+          "eia_today",
+          "eia_weekly_gas_storage",
+          "em_724",
+          "ft_markets",
+          "nbs_releases",
+          "openai_security",
+          "shfe_notices",
+          "sina_724",
+          "ths_724",
+          "wscn_ashare",
+          "wscn_global",
+          "wscn_hk",
+          "wscn_us",
+          "wsj_markets"
+        ],
+        "failed_sources": [
+          "jin10_flash",
+          "us_trade_register"
+        ],
+        "candidate_count": 152,
+        "unsearched": [
+          "行业和产业链事件需按具体行业及影响品种查证",
+          "部分来源仅返回近期列表或首屏，未证实完整覆盖起止时窗",
+          "部分原始条目无法核实链接或发布时间"
+        ]
+      },
+      "companies": {
+        "planned_sources": [
+          "bse_stock:920002",
+          "cisa_news",
+          "edition_filings_batch",
+          "openai_security",
+          "sec_current_8k",
+          "sse_stock:688235",
+          "twse_stock:2317"
+        ],
+        "attempted_sources": [
+          "bse_stock:920002",
+          "cisa_news",
+          "edition_filings_batch",
+          "openai_security",
+          "sec_current_8k",
+          "sse_stock:688235",
+          "twse_stock:2317"
+        ],
+        "successful_sources": [
+          "cisa_news",
+          "openai_security",
+          "sse_stock:688235",
+          "twse_stock:2317"
+        ],
+        "failed_sources": [
+          "bse_stock:920002",
+          "edition_filings_batch",
+          "sec_current_8k"
+        ],
+        "candidate_count": 0,
+        "unsearched": [
+          "公司集合未遍历，公告附件和商业合同需单独核对",
+          "部分来源仅返回近期列表或首屏，未证实完整覆盖起止时窗"
+        ]
+      },
+      "funds": {
+        "planned_sources": [
+          "chinaamc_fund:513300",
+          "csrc_json",
+          "hkex_fund:02840",
+          "hkex_rss",
+          "jp_fund:13054",
+          "sec_rss",
+          "sfc_rss",
+          "sse_fund_notices",
+          "szse_fund:159509",
+          "uk_fca_news",
+          "us_financial_register",
+          "us_fund:GLD@0001222333"
+        ],
+        "attempted_sources": [
+          "chinaamc_fund:513300",
+          "csrc_json",
+          "hkex_fund:02840",
+          "hkex_rss",
+          "jp_fund:13054",
+          "sec_rss",
+          "sfc_rss",
+          "sse_fund_notices",
+          "szse_fund:159509",
+          "uk_fca_news",
+          "us_financial_register",
+          "us_fund:GLD@0001222333"
+        ],
+        "successful_sources": [
+          "chinaamc_fund:513300",
+          "csrc_json",
+          "hkex_fund:02840",
+          "sec_rss",
+          "sfc_rss",
+          "sse_fund_notices",
+          "szse_fund:159509"
+        ],
+        "failed_sources": [
+          "hkex_rss",
+          "jp_fund:13054",
+          "uk_fca_news",
+          "us_financial_register",
+          "us_fund:GLD@0001222333"
+        ],
+        "candidate_count": 3,
+        "unsearched": [
+          "逐基金净值、申赎、代销限额及盘中交易状态需回管理人",
+          "部分来源仅返回近期列表或首屏，未证实完整覆盖起止时窗"
+        ]
+      },
+      "rates": {
+        "planned_sources": [
+          "bis_press",
+          "boe_rss",
+          "boe_stats",
+          "boj_rss",
+          "ecb_rss",
+          "fed_monetary",
+          "fed_press",
+          "hkma_rss",
+          "mof_news",
+          "ofac_actions",
+          "pbc_news",
+          "pbc_omo",
+          "rbi_releases",
+          "uk_treasury_news",
+          "uob_macro_research",
+          "us_financial_register"
+        ],
+        "attempted_sources": [
+          "bis_press",
+          "boe_rss",
+          "boe_stats",
+          "boj_rss",
+          "ecb_rss",
+          "fed_monetary",
+          "fed_press",
+          "hkma_rss",
+          "mof_news",
+          "ofac_actions",
+          "pbc_news",
+          "pbc_omo",
+          "rbi_releases",
+          "uk_treasury_news",
+          "uob_macro_research",
+          "us_financial_register"
+        ],
+        "successful_sources": [
+          "bis_press",
+          "boe_rss",
+          "boe_stats",
+          "boj_rss",
+          "ecb_rss",
+          "fed_monetary",
+          "fed_press",
+          "hkma_rss",
+          "mof_news",
+          "pbc_news",
+          "pbc_omo",
+          "uk_treasury_news",
+          "uob_macro_research"
+        ],
+        "failed_sources": [
+          "ofac_actions",
+          "rbi_releases",
+          "us_financial_register"
+        ],
+        "candidate_count": 5,
+        "unsearched": [
+          "逐市场官曲、债券事件与发行结果需核对应期限和发布时点",
+          "部分来源仅返回近期列表或首屏，未证实完整覆盖起止时窗"
+        ]
+      },
+      "fx": {
+        "planned_sources": [
+          "bis_press",
+          "boe_rss",
+          "boj_rss",
+          "ecb_rss",
+          "hkma_rss",
+          "ofac_actions",
+          "pbc_news",
+          "rbi_releases",
+          "safe_fx_notices",
+          "uob_macro_research"
+        ],
+        "attempted_sources": [
+          "bis_press",
+          "boe_rss",
+          "boj_rss",
+          "ecb_rss",
+          "hkma_rss",
+          "ofac_actions",
+          "pbc_news",
+          "rbi_releases",
+          "safe_fx_notices",
+          "uob_macro_research"
+        ],
+        "successful_sources": [
+          "bis_press",
+          "boe_rss",
+          "boj_rss",
+          "ecb_rss",
+          "hkma_rss",
+          "pbc_news",
+          "safe_fx_notices",
+          "uob_macro_research"
+        ],
+        "failed_sources": [
+          "ofac_actions",
+          "rbi_releases"
+        ],
+        "candidate_count": 4,
+        "unsearched": [
+          "汇率交易、外汇管理和资金流需核币种及其原始出处",
+          "部分来源仅返回近期列表或首屏，未证实完整覆盖起止时窗"
+        ]
+      },
+      "gold": {
+        "planned_sources": [
+          "cisa_news",
+          "openai_security",
+          "sge_notices",
+          "shfe_notices"
+        ],
+        "attempted_sources": [
+          "cisa_news",
+          "openai_security",
+          "sge_notices",
+          "shfe_notices"
+        ],
+        "successful_sources": [
+          "cisa_news",
+          "openai_security",
+          "sge_notices",
+          "shfe_notices"
+        ],
+        "failed_sources": [],
+        "candidate_count": 0,
+        "unsearched": [
+          "定盘、库存、供需和持仓须另查对应数据发布",
+          "部分来源仅返回近期列表或首屏，未证实完整覆盖起止时窗"
+        ]
+      },
+      "commodities": {
+        "planned_sources": [
+          "eia_today",
+          "eia_weekly_gas_storage",
+          "ofac_actions",
+          "sge_notices",
+          "shfe_notices",
+          "us_trade_register"
+        ],
+        "attempted_sources": [
+          "eia_today",
+          "eia_weekly_gas_storage",
+          "ofac_actions",
+          "sge_notices",
+          "shfe_notices",
+          "us_trade_register"
+        ],
+        "successful_sources": [
+          "eia_today",
+          "eia_weekly_gas_storage",
+          "sge_notices",
+          "shfe_notices"
+        ],
+        "failed_sources": [
+          "ofac_actions",
+          "us_trade_register"
+        ],
+        "candidate_count": 0,
+        "unsearched": [
+          "逐品种供需、交割及交易所公告需按具体合约补查",
+          "部分来源仅返回近期列表或首屏，未证实完整覆盖起止时窗"
+        ]
+      },
+      "macro": {
+        "planned_sources": [
+          "bea_releases",
+          "bis_press",
+          "bls_latest",
+          "boe_rss",
+          "boe_stats",
+          "boj_rss",
+          "cnbc_econ",
+          "ecb_rss",
+          "eia_weekly_gas_storage",
+          "em_top",
+          "fed_monetary",
+          "fed_press",
+          "ft_markets",
+          "gov_yaowen",
+          "gov_zhengce",
+          "jin10_flash",
+          "mof_news",
+          "nbs_releases",
+          "pbc_news",
+          "pbc_omo",
+          "rbi_releases",
+          "safe_fx_notices",
+          "sina_724",
+          "uk_treasury_news",
+          "uob_macro_research",
+          "us_trade_register",
+          "whitehouse_rss",
+          "wscn_global",
+          "wsj_markets"
+        ],
+        "attempted_sources": [
+          "bea_releases",
+          "bis_press",
+          "bls_latest",
+          "boe_rss",
+          "boe_stats",
+          "boj_rss",
+          "cnbc_econ",
+          "ecb_rss",
+          "eia_weekly_gas_storage",
+          "em_top",
+          "fed_monetary",
+          "fed_press",
+          "ft_markets",
+          "gov_yaowen",
+          "gov_zhengce",
+          "jin10_flash",
+          "mof_news",
+          "nbs_releases",
+          "pbc_news",
+          "pbc_omo",
+          "rbi_releases",
+          "safe_fx_notices",
+          "sina_724",
+          "uk_treasury_news",
+          "uob_macro_research",
+          "us_trade_register",
+          "whitehouse_rss",
+          "wscn_global",
+          "wsj_markets"
+        ],
+        "successful_sources": [
+          "bea_releases",
+          "bis_press",
+          "boe_rss",
+          "boe_stats",
+          "boj_rss",
+          "cnbc_econ",
+          "ecb_rss",
+          "eia_weekly_gas_storage",
+          "em_top",
+          "fed_monetary",
+          "fed_press",
+          "ft_markets",
+          "gov_yaowen",
+          "gov_zhengce",
+          "mof_news",
+          "nbs_releases",
+          "pbc_news",
+          "pbc_omo",
+          "safe_fx_notices",
+          "sina_724",
+          "uk_treasury_news",
+          "uob_macro_research",
+          "whitehouse_rss",
+          "wscn_global",
+          "wsj_markets"
+        ],
+        "failed_sources": [
+          "bls_latest",
+          "jin10_flash",
+          "rbi_releases",
+          "us_trade_register"
+        ],
+        "candidate_count": 91,
+        "unsearched": [
+          "官方统计发布时间、观测期和修订需核对原表",
+          "部分来源仅返回近期列表或首屏，未证实完整覆盖起止时窗",
+          "部分原始条目无法核实链接或发布时间"
+        ]
+      },
+      "politics": {
+        "planned_sources": [
+          "cisa_news",
+          "cnbc_pol",
+          "ft_markets",
+          "gov_yaowen",
+          "gov_zhengce",
+          "jin10_flash",
+          "ofac_actions",
+          "openai_security",
+          "sina_724",
+          "uk_treasury_news",
+          "us_trade_register",
+          "whitehouse_rss",
+          "wscn_global",
+          "wsj_markets"
+        ],
+        "attempted_sources": [
+          "cisa_news",
+          "cnbc_pol",
+          "ft_markets",
+          "gov_yaowen",
+          "gov_zhengce",
+          "jin10_flash",
+          "ofac_actions",
+          "openai_security",
+          "sina_724",
+          "uk_treasury_news",
+          "us_trade_register",
+          "whitehouse_rss",
+          "wscn_global",
+          "wsj_markets"
+        ],
+        "successful_sources": [
+          "cisa_news",
+          "cnbc_pol",
+          "ft_markets",
+          "gov_yaowen",
+          "gov_zhengce",
+          "openai_security",
+          "sina_724",
+          "uk_treasury_news",
+          "whitehouse_rss",
+          "wscn_global",
+          "wsj_markets"
+        ],
+        "failed_sources": [
+          "jin10_flash",
+          "ofac_actions",
+          "us_trade_register"
+        ],
+        "candidate_count": 74,
+        "unsearched": [
+          "制裁、外交及突发事件的事实与生效时间须查原件",
+          "部分来源仅返回近期列表或首屏，未证实完整覆盖起止时窗",
+          "部分原始条目无法核实链接或发布时间"
+        ]
+      },
+      "channels": {
+        "planned_sources": [
+          "csrc_json",
+          "gov_zhengce",
+          "hkma_rss",
+          "safe_fx_notices",
+          "sec_rss",
+          "sfc_rss",
+          "sse_fund_notices",
+          "uk_fca_news",
+          "us_financial_register"
+        ],
+        "attempted_sources": [
+          "csrc_json",
+          "gov_zhengce",
+          "hkma_rss",
+          "safe_fx_notices",
+          "sec_rss",
+          "sfc_rss",
+          "sse_fund_notices",
+          "uk_fca_news",
+          "us_financial_register"
+        ],
+        "successful_sources": [
+          "csrc_json",
+          "gov_zhengce",
+          "hkma_rss",
+          "safe_fx_notices",
+          "sec_rss",
+          "sfc_rss",
+          "sse_fund_notices"
+        ],
+        "failed_sources": [
+          "uk_fca_news",
+          "us_financial_register"
+        ],
+        "candidate_count": 2,
+        "unsearched": [
+          "银行、保险、信托等渠道的客户适当性和合同需单独核对",
+          "部分来源仅返回近期列表或首屏，未证实完整覆盖起止时窗"
+        ]
+      }
+    }
+  },
+  "collection_sha256": "a0a786ebfc63215268ad09304aa8064a1b2eb06e46c569ed23b2e01a99966931"
+}

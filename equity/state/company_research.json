@@ -8228,6 +8228,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "a-share",
+        "code": "601138",
+        "name": "工业富联",
+        "issuer_id": "a-share:601138",
+        "sector": "电子",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801080&begin=2026-12-07&end=2026-12-07&page_size=600&page=1",
+        "sector_observed_on": "2026-12-07",
+        "sector_source": "申万一级行业指数成分",
+        "sector_source_code": "801080",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球 AI 服务器代工与液冷机柜绝对王者，深度绑定英伟达（GB200/GB300/Rubin 世代核心主板与整机柜）及北美四大云厂（CSP），具备全球多地（墨西哥/越南/台湾/美国）产能交付壁垒，虽代工毛利率偏薄（7.09%）但靠极高周转赚取 21.8% 高 ROE。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-07",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T13:04:02.526481+08:00",
+        "provenance": "股票档案"
       }
     ],
     "a-share:603019": [
@@ -10747,6 +10769,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "a-share",
+        "code": "603501",
+        "name": "豪威集团",
+        "issuer_id": "a-share:603501",
+        "sector": "电子",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.swsresearch.com/institute-sw/api/index_publish/details/component_stocks/?swindexcode=801080&begin=2026-12-07&end=2026-12-07&page_size=600&page=1",
+        "sector_observed_on": "2026-12-07",
+        "sector_source": "申万一级行业指数成分",
+        "sector_source_code": "801080",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "原韦尔股份正式更名豪威集团，系全球第三大 CMOS 图像传感器（CIS）霸主，车载 CIS 全球市占率第一（深度受益高阶智驾单车摄像头数量翻倍），手机高端 50MP 大底主摄持续抢食索尼中高端份额，另布局医疗内窥镜与 XR 视觉芯片。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-07",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T13:04:02.526481+08:00",
+        "provenance": "股票档案"
       }
     ],
     "a-share:600406": [
@@ -13489,6 +13533,28 @@
         },
         "available_at": "2026-11-30T19:19:19.725089+08:00",
         "provenance": "研究员核查原件"
+      },
+      {
+        "market": "hk-stock",
+        "code": "02388.HK",
+        "name": "中银香港",
+        "issuer_id": "hk-stock:02388.HK",
+        "sector": "金融业",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.hsi.com.hk/static/uploads/contents/en/dl_centre/factsheets/sizeindexese.pdf",
+        "sector_observed_on": "2026-10-30",
+        "sector_source": "恒生综合指数系列月报成分分类",
+        "sector_source_code": "Financials",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "香港唯一人民币业务清算行+发钞行，深度卡位大湾区跨境理财通、债券通南向扩容（8,000 亿）与东南亚布局；新获委任为香港黄金中央清算系统结算机构及指定金库，并首批直连 CMU DAP。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-07",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T13:04:02.526481+08:00",
+        "provenance": "股票档案"
       }
     ],
     "hk-stock:01299.HK": [
@@ -21781,6 +21847,28 @@
         },
         "available_at": "2026-12-07T07:25:43.238660+08:00",
         "provenance": "行业成分与股票档案"
+      },
+      {
+        "market": "hk-stock",
+        "code": "02269.HK",
+        "name": "药明生物",
+        "issuer_id": "hk-stock:02269.HK",
+        "sector": "医疗保健业",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/constituent/metadata/v2?data=top10&indexCode=00011.14&language=en-hk",
+        "sector_observed_on": "2026-12-04",
+        "sector_source": "恒综行业指数前十成分",
+        "sector_source_code": "00011.14",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球生物药 CRDMO 外包绝对龙头（CRDMO \"Follow & Win the Molecule\" 模式），覆盖超 1,000 个（最新 1,064 个，+23%） 综合项目，高壁垒双抗/多抗与 ADC 偶联药占在手管线 >50% 且占 H1 新增订单 >70%。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-07",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T13:04:02.526481+08:00",
+        "provenance": "股票档案"
       }
     ],
     "hk-stock:06160.HK": [
@@ -23369,6 +23457,28 @@
         },
         "available_at": "2026-11-30T19:23:45.433601+08:00",
         "provenance": "研究员核查原件"
+      },
+      {
+        "market": "hk-stock",
+        "code": "02097.HK",
+        "name": "蜜雪集团",
+        "issuer_id": "hk-stock:02097.HK",
+        "sector": "必需性消费",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.hsi.com.hk/static/uploads/contents/en/dl_centre/factsheets/hscgsie.pdf",
+        "sector_observed_on": "2026-10-30",
+        "sector_source": "恒生指数公司月报逐股行业分类",
+        "sector_source_code": "hscgsie / Consumer Staples",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球现制茶饮与冰淇淋绝对门店规模之王（全球门店突破 4 万家），凭自建全链条农业采购、中央工厂与冷链物流向加盟商供应极致低价原料赚取供应链利润，具备深厚下沉市场壁垒与东南亚出海先发优势。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-07",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T13:04:02.526481+08:00",
+        "provenance": "股票档案"
       }
     ],
     "hk-stock:01928.HK": [
@@ -24573,6 +24683,28 @@
         },
         "available_at": "2026-11-30T19:19:19.725089+08:00",
         "provenance": "研究员核查原件"
+      },
+      {
+        "market": "hk-stock",
+        "code": "01138.HK",
+        "name": "中远海能",
+        "issuer_id": "hk-stock:01138.HK",
+        "sector": "工业",
+        "sector_basis": "issuer_evidence",
+        "sector_source_url": "https://www.hsi.com.hk/static/uploads/contents/en/dl_centre/factsheets/sizeindexese.pdf",
+        "sector_observed_on": "2026-10-30",
+        "sector_source": "恒生综合指数系列月报成分分类",
+        "sector_source_code": "Industrials",
+        "exposures": [],
+        "active": true,
+        "business_profile": {
+          "detail": "全球油轮运力规模第一梯队央企霸主（VLCC 及成品油轮双核）叠加全中国领先的 LNG 运输长约船队（稳定现金流压舱），直接受益老旧 VLCC 拆解周期供给紧平衡与红海/俄油改道拉长全球吨海里。",
+          "source_basis": "公司档案研究陈述",
+          "as_of": "2026-12-07",
+          "source_path": "equity/state/deep_dossiers.json"
+        },
+        "available_at": "2026-12-07T13:04:02.526481+08:00",
+        "provenance": "股票档案"
       }
     ],
     "hk-stock:00293.HK": [

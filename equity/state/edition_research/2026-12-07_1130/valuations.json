@@ -1,0 +1,24 @@
+{
+  "edition_id": "2026-12-07_1130",
+  "step": "valuations",
+  "attempts": [
+    {
+      "started_at": "2026-12-07T12:07:23+08:00",
+      "finished_at": "2026-12-07T12:08:14+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-04",
+        "--hk-stock",
+        "2026-12-04",
+        "--us-stock",
+        "2026-12-04"
+      ],
+      "output_sha256": "756271d76f4a83d2ae02fd5249cfaf70fd8664419862b08f933c99659dd11691",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/equity_valuation_check.py\", line 944, in <module>\n  File \"./scripts/equity_valuation_check.py\", line 590, in capture\n    raise ValueError(\"没有取得当日双源收盘，保留已存证据\")\nValueError: 没有取得当日双源收盘，保留已存证据"
+    }
+  ]
+}
