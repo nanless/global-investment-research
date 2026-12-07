@@ -375,6 +375,30 @@ def effective_calendar(root, record, checksum):
     return {**calendar, "rules": evidence["rules"]}
 
 
+def _replay_matches(saved, expected, *, abs_tol=1e-12):
+    """Compare replayed values strictly while tolerating 1-ULP cross-Python/libm float rounding."""
+    if type(saved) is not type(expected):
+        if (
+            isinstance(saved, (int, float))
+            and not isinstance(saved, bool)
+            and isinstance(expected, (int, float))
+            and not isinstance(expected, bool)
+        ):
+            return math.isclose(float(saved), float(expected), rel_tol=0.0, abs_tol=abs_tol)
+        return False
+    if isinstance(saved, float):
+        return math.isclose(saved, expected, rel_tol=0.0, abs_tol=abs_tol)
+    if isinstance(saved, dict):
+        return saved.keys() == expected.keys() and all(
+            _replay_matches(saved[k], expected[k], abs_tol=abs_tol) for k in saved
+        )
+    if isinstance(saved, (list, tuple)):
+        return len(saved) == len(expected) and all(
+            _replay_matches(a, b, abs_tol=abs_tol) for a, b in zip(saved, expected)
+        )
+    return saved == expected
+
+
 def verify_registration(root, path, *, require_receipt=True):
     raw = path.read_bytes()
     record = json.loads(raw)
@@ -404,7 +428,7 @@ def verify_registration(root, path, *, require_receipt=True):
     if (
         path.parent.name != record["market"]
         or path.stem != record["target_date"]
-        or any(record[k] != v for k, v in generated.items())
+        or any(not _replay_matches(record[k], v) for k, v in generated.items())
     ):
         raise ValueError("前瞻登记与冻结输入复算不符")
     return {**record, "calendar": calendar}, digest(raw)
@@ -619,7 +643,7 @@ def verify_saved(root, *, now=None):
                     stamp(settled["settled_at"]),
                 )
                 if result is None or any(
-                    settled.get(k) != v for k, v in result.items()
+                    not _replay_matches(settled.get(k), v) for k, v in result.items()
                 ):
                     raise ValueError("到期分数与封存行情不符")
                 scores[key] = settled

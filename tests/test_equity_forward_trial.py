@@ -265,7 +265,12 @@ class ForwardTrialTests(unittest.TestCase):
             receipt.write_text(trial.digest(raw) + "\n")
             settled = trial.outcomes_path(root, reg)
             score = json.loads(settled.read_bytes())
-            score["brier"] += 1
+            # 1-ULP cross-Python/libm rounding in brier score must be tolerated
+            score_1ulp = dict(score, brier=score["brier"] + 1e-15)
+            settled.write_bytes(trial.stocks.encode(score_1ulp))
+            self.assertEqual(trial.verify_saved(root, now=SEEN)["n_scored"], 1)
+            # Material tampering (>1e-12) must still be rejected
+            score["brier"] += 1e-6
             settled.write_bytes(trial.stocks.encode(score))
             with self.assertRaisesRegex(ValueError, "分数"):
                 trial.verify_saved(root, now=SEEN)
