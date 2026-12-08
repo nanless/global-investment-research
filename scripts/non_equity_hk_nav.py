@@ -7,6 +7,7 @@ from datetime import datetime, time
 from hashlib import sha256
 from html import unescape
 from html.parser import HTMLParser
+from http.client import HTTPException
 import json
 from math import isfinite
 from pathlib import Path
@@ -168,7 +169,7 @@ def lookup(code):
             observation_date=day.isoformat(),
             method=method,
         )
-    except (ValueError, OSError, KeyError, TypeError, IndexError) as exc:
+    except (ValueError, OSError, HTTPException, KeyError, TypeError, IndexError) as exc:
         source.setdefault("received_at", datetime.now(HK).isoformat())
         source["error"] = type(exc).__name__ + ": " + str(exc)
     return source

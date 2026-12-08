@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from hashlib import sha256
+from http.client import HTTPException
 from http.cookiejar import CookieJar
 from io import BytesIO
 import json
@@ -114,5 +115,5 @@ def fetch(code, trading_days=None):
         return [{"name": label, "url": url, "currency": "USD", **extra,
                  "received_at": received, "response_sha256": sha256(raw).hexdigest(),
                  "series": series, "nav_identities": identities}]
-    except (OSError, ValueError, KeyError, IndexError, BadZipFile, ET.ParseError) as exc:
+    except (OSError, HTTPException, ValueError, KeyError, IndexError, BadZipFile, ET.ParseError) as exc:
         return [{"name": label, "url": url, "series": [], "error": type(exc).__name__ + ": " + str(exc)}]
