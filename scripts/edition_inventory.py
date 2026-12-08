@@ -288,7 +288,7 @@ def capture(root, edition):
             result["shares"] = share_count(code, goal)
         return result
 
-    with ThreadPoolExecutor(max_workers=10) as workers:
+    with ThreadPoolExecutor(max_workers=20) as workers:
         rows = list(workers.map(collect, catalog))
     if not any(r["close"] is not None for r in rows):
         raise ValueError("本轮未取得基金收盘，保留原凭证")
