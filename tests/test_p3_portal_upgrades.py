@@ -8,8 +8,9 @@ import subprocess
 import tempfile
 import unittest
 
-from scripts import build_site, lint_site, run_realtime_evaluation
+from scripts import run_realtime_evaluation
 from scripts.site_builder import render_realtime_eval_panel, render_three_route_comparator
+from tests._site_fixture import get_shared_readonly_site, verify_shared_site_strict_lint
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -38,41 +39,39 @@ class PhaseP3PortalUpgradesTests(unittest.TestCase):
         self.assertIn("爱尔兰 UCITS", r3)
 
     def test_on_demand_kline_js_and_p3_ui_elements_in_built_site(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            out = Path(td) / "_site"
-            build_site.build_site(out)
+        out = get_shared_readonly_site()
 
-            # On-demand kline.js: present on chart-bearing pages, omitted on static guide/archive/channels
-            self.assertIn("assets/kline.js", (out / "index.html").read_text(encoding="utf-8"))
-            self.assertIn("assets/kline.js", (out / "charts.html").read_text(encoding="utf-8"))
-            self.assertIn("assets/kline.js", (out / "screener.html").read_text(encoding="utf-8"))
-            self.assertNotIn("assets/kline.js", (out / "guide.html").read_text(encoding="utf-8"))
-            self.assertNotIn("assets/kline.js", (out / "archive.html").read_text(encoding="utf-8"))
-            self.assertNotIn("assets/kline.js", (out / "channels" / "bonds.html").read_text(encoding="utf-8"))
+        # On-demand kline.js: present on chart-bearing pages, omitted on static guide/archive/channels
+        self.assertIn("assets/kline.js", (out / "index.html").read_text(encoding="utf-8"))
+        self.assertIn("assets/kline.js", (out / "charts.html").read_text(encoding="utf-8"))
+        self.assertIn("assets/kline.js", (out / "screener.html").read_text(encoding="utf-8"))
+        self.assertNotIn("assets/kline.js", (out / "guide.html").read_text(encoding="utf-8"))
+        self.assertNotIn("assets/kline.js", (out / "archive.html").read_text(encoding="utf-8"))
+        self.assertNotIn("assets/kline.js", (out / "channels" / "bonds.html").read_text(encoding="utf-8"))
 
-            # Verify Phase P3 widgets embedded cleanly across target pages
-            idx_html = (out / "index.html").read_text(encoding="utf-8")
-            self.assertIn("data-view-mode-btn=\"beginner\"", idx_html)
-            self.assertIn("sec-realtime-eval", idx_html)
-            self.assertIn("data-wcalc-tax=\"1\"", idx_html)
-            self.assertIn("data-wcalc-mortgage=\"1\"", idx_html)
-            self.assertIn("data-wcalc-offshore=\"1\"", idx_html)
+        # Verify Phase P3 widgets embedded cleanly across target pages
+        idx_html = (out / "index.html").read_text(encoding="utf-8")
+        self.assertIn("data-view-mode-btn=\"beginner\"", idx_html)
+        self.assertIn("sec-realtime-eval", idx_html)
+        self.assertIn("data-wcalc-tax=\"1\"", idx_html)
+        self.assertIn("data-wcalc-mortgage=\"1\"", idx_html)
+        self.assertIn("data-wcalc-offshore=\"1\"", idx_html)
 
-            acc_html = (out / "equity-accuracy.html").read_text(encoding="utf-8")
-            self.assertIn("id=\"realtime-eval\"", acc_html)
+        acc_html = (out / "equity-accuracy.html").read_text(encoding="utf-8")
+        self.assertIn("id=\"realtime-eval\"", acc_html)
 
-            scr_html = (out / "screener.html").read_text(encoding="utf-8")
-            self.assertIn("data-ah-hold=\">1y\"", scr_html)
-            self.assertIn("data-ah-hold=\"1m-1y\"", scr_html)
-            self.assertIn("data-ah-hold=\"<=1m\"", scr_html)
+        scr_html = (out / "screener.html").read_text(encoding="utf-8")
+        self.assertIn("data-ah-hold=\">1y\"", scr_html)
+        self.assertIn("data-ah-hold=\"1m-1y\"", scr_html)
+        self.assertIn("data-ah-hold=\"<=1m\"", scr_html)
 
-            qdii_html = (out / "channels" / "qdii_mrf.html").read_text(encoding="utf-8")
-            self.assertIn("sec-three-route-calc", qdii_html)
-            etfs_html = (out / "etfs.html").read_text(encoding="utf-8")
-            self.assertIn("sec-three-route-calc", etfs_html)
+        qdii_html = (out / "channels" / "qdii_mrf.html").read_text(encoding="utf-8")
+        self.assertIn("sec-three-route-calc", qdii_html)
+        etfs_html = (out / "etfs.html").read_text(encoding="utf-8")
+        self.assertIn("sec-three-route-calc", etfs_html)
 
-            # Strict S1-S7 lint must pass with 0 errors and 0 warnings
-            self.assertEqual(lint_site.main([str(out), "--strict"]), 0)
+        # Strict S1-S7 lint must pass with 0 errors and 0 warnings
+        self.assertEqual(verify_shared_site_strict_lint(out), 0)
 
     def test_app_js_syntax_valid_via_node(self) -> None:
         node = shutil.which("node")

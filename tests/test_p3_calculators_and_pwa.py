@@ -17,6 +17,7 @@ import zlib
 from scripts import build_site, lint_site, pages_release
 from scripts.models_v2 import non_equity_v2
 from scripts.site_builder import household_calculators
+from tests._site_fixture import verify_shared_site_strict_lint
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 APP_JS_PATH = REPO_ROOT / "scripts" / "web_assets" / "app.js"
@@ -182,7 +183,7 @@ class DualPersonaCalculatorsAndPwaTests(unittest.TestCase):
             self.assertTrue((self.lab_dir / page).is_file(), f"Lab profile must include {page}")
             self.assertFalse((self.reader_dir / page).exists(), f"Reader profile must omit {page}")
         self.assertTrue((self.lab_dir / "assets" / "accuracy").is_dir())
-        self.assertEqual(lint_site.main([str(self.lab_dir), "--strict", "--profile", "lab"]), 0)
+        self.assertEqual(verify_shared_site_strict_lint(self.lab_dir), 0)
         pages_release.validate_output_tree(self.lab_dir, profile="lab")
 
     def test_cli_help_defaults_profile_to_reader_and_rejects_invalid_profile(self) -> None:
