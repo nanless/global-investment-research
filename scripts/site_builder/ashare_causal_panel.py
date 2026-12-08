@@ -249,7 +249,7 @@ def _render_sectors_table(sectors: list[dict[str, Any]], *, compact: bool) -> st
     )
 
 
-def _render_etfs_table(etfs: list[dict[str, Any]], *, compact: bool) -> str:
+def _render_etfs_table(etfs: list[dict[str, Any]], *, compact: bool, gold_left_base_only: bool = False) -> str:
     if compact:
         featured_codes = {
             "510300", "588000", "512890", "512480", "512880", "512070",
@@ -274,7 +274,7 @@ def _render_etfs_table(etfs: list[dict[str, Any]], *, compact: bool) -> str:
             ("rates", f"债基与现金 ({bucket_counts.get('rates', 0)})"),
             ("cb", f"可转债 ({bucket_counts.get('cb', 0)})"),
             ("commodity", f"商品 ({bucket_counts.get('commodity', 0)})"),
-            ("gold", f"黄金红灯锁 ({bucket_counts.get('gold', 0)})"),
+            ("gold", f'{"黄金双轨管控" if gold_left_base_only else "黄金红灯锁"} ({bucket_counts.get("gold", 0)})'),
         ]
         btns = "".join(
             f'<button type="button" class="filter-pill{" active" if k == "all" else ""}" '
@@ -316,7 +316,7 @@ def _render_etfs_table(etfs: list[dict[str, Any]], *, compact: bool) -> str:
             f'<td class="num-cell {_val_cls(e.get("news_spillover_val_adj_pct"))}">{_fmt_signed(e.get("news_spillover_val_adj_pct"))}</td>'
             f'<td class="num-cell {"val-neg" if hc >= 1.0 else ""}">{_esc(hc_txt)}</td>'
             f'<td class="num-cell"><strong>{_fmt_signed(e.get("adjusted_mispricing_pct"))}</strong>'
-            f'<div class="sec-sub">{"黄金红灯 · 新仓0%" if e.get("gold_locked") else "权益模型情景"}</div></td>'
+            f'<div class="sec-sub">{("实物金左侧Track A · 右侧锁0%" if (e.get("gold_locked") and gold_left_base_only and row_code not in {"517520", "159562"} and "黄金股" not in str(e.get("name") or "") and "金矿" not in str(e.get("name") or "")) else ("黄金右侧锁 · 新仓0%" if (e.get("gold_locked") and gold_left_base_only) else ("黄金红灯 · 新仓0%" if e.get("gold_locked") else "权益模型情景")))}</div></td>'
             f'<td class="num-cell">{_esc(c5_txt)}</td>'
             "</tr>"
         )
@@ -452,6 +452,7 @@ def render_ashare_causal_panel(
     *,
     compact: bool = False,
     detail_href: str = "equity-accuracy.html#ashare-causal-panel",
+    gold_left_base_only: bool = False,
 ) -> str:
     """Render the Six-Ring Global Causal Radar & 4-Layer A-Share Valuation Cockpit."""
     if not isinstance(panoramic, dict):
@@ -475,7 +476,7 @@ def render_ashare_causal_panel(
         if compact
         else '<div class="sec-head" id="ashare-causal-panel">'
         f'<div><h3>🌐 全球事件·流动性·跨市场传导引擎（全量 {total_targets} 只 A 股生态标的估值与风险）</h3>'
-        '<span class="sec-sub">覆盖六大圈层（韩/台/日/欧/资源国/航运 → 美债实际利率与离岸拆借/私募信贷 → 国内货币信用财政 → 国家队/险资吃息/两融微结构 → 行业反内卷与拥挤度 → 交易所公告与参考净值折溢价），黄金严格执行红灯禁买锁</span></div>'
+        f'<span class="sec-sub">覆盖六大圈层（韩/台/日/欧/资源国/航运 → 美债实际利率与离岸拆借/私募信贷 → 国内货币信用财政 → 国家队/险资吃息/两融微结构 → 行业反内卷与拥挤度 → 交易所公告与参考净值折溢价），{"黄金执行左右双轨门控（实物金左侧Track A单轨管控·右侧与金矿新仓0%）" if gold_left_base_only else "黄金严格执行红灯禁买锁"}</span></div>'
         "</div>"
     )
 
@@ -490,7 +491,7 @@ def render_ashare_causal_panel(
     radar_html = _render_radar(active_nodes, compact=compact)
     idx_html = _render_indices_table(indices)
     sec_html = _render_sectors_table(sectors, compact=compact)
-    etf_html = _render_etfs_table(etfs, compact=compact)
+    etf_html = _render_etfs_table(etfs, compact=compact, gold_left_base_only=gold_left_base_only)
     stk_html = _render_stocks_table(stocks, compact=compact)
     bt_html = "" if compact else _render_backtest_box(panoramic.get("causal_backtest"))
 

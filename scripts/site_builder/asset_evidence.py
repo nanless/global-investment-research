@@ -157,7 +157,7 @@ def fund_model_display(row, model):
     return result
 
 
-def fund_model_chips(model):
+def fund_model_chips(model, *, dual_track=None):
     if not isinstance(model, dict):
         return ""
     pieces = []
@@ -169,7 +169,13 @@ def fund_model_chips(model):
     if model.get("horizon_txt"):
         pieces.append(model["horizon_txt"])
     if model.get("gold_locked"):
-        pieces.append("红灯停·新仓0%")
+        is_phys_left = (
+            isinstance(dual_track, dict)
+            and dual_track.get("gold_sub_type") == "physical"
+            and dual_track.get("left_tier") in ("strong_dip", "staged_value")
+            and not dual_track.get("hard_block")
+        )
+        pieces.append("实物金左侧Track A · 右侧锁0%" if is_phys_left else "红灯停·新仓0%")
     return '<div class="val-chips">' + "".join(f'<span class="val-chip">{escape(item)}</span>' for item in pieces) + "</div>"
 
 

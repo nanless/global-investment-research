@@ -122,11 +122,22 @@ def _fmt_pct(val: Any, *, signed: bool = True, digits: int = 2) -> str:
     return fmt.format(val)
 
 
-def _render_cone_rows(cones: dict[str, Any], status: dict[str, Any], horizon: str, *, gold_locked: bool) -> str:
+def _render_cone_rows(
+    cones: dict[str, Any],
+    status: dict[str, Any],
+    horizon: str,
+    *,
+    gold_locked: bool,
+    gold_left_base_only: bool = False,
+) -> str:
     rows: list[str] = []
     for key, (label, code) in _BENCHMARK_LABELS.items():
         item = cones.get(key)
-        lock_note = " · 红灯观察（零新仓）" if (key == "gold_xau" and gold_locked) else ""
+        lock_note = (
+            " · 右侧红灯锁（左侧实物Track A单轨分批）"
+            if (key == "gold_xau" and gold_locked and gold_left_base_only)
+            else (" · 红灯观察（零新仓）" if (key == "gold_xau" and gold_locked) else "")
+        )
         state = (status.get(key) or {}).get(horizon)
         if state in {"insufficient_data", "unavailable"}:
             text = "缺少截点前合格行情，或可用样本不足。" if state == "insufficient_data" else "本期计算未完成，结果待复核。"
@@ -591,11 +602,21 @@ def render_realtime_eval_panel(
     stage2_key_set = set(stage2_keys)
     stage1_keys = [k for k, _ in ordered_rp_items if k not in stage2_key_set]
 
+    dt_gauth = ((eval_report.get("dual_track_signals") or {}).get("gold_authorization") or {}) if isinstance(eval_report, dict) else {}
+    gold_left_base_only = bool(
+        gold_locked and dt_gauth.get("mode") == "left_base_only" and dt_gauth.get("left_authorized")
+    )
+    gold_left_cap_pct = float(dt_gauth.get("left_cap_pct") or 0.0) if gold_left_base_only else 0.0
+
     def _render_sleeve_pill(skey: str) -> str:
         slabel = _SLEEVE_LABELS.get(skey) or _SLEEVE_LABEL_ALIASES.get(skey.lower()) or skey
         is_gold_lock = skey.lower() in _GOLD_SLEEVE_KEYS and gold_locked
         pct_val = 0.0 if is_gold_lock else disp_pcts.get(skey, 0.0)
-        w_txt = "0.0%（红灯锁）" if is_gold_lock else f"{pct_val:.1f}%"
+        w_txt = (
+            f"0.0%（右侧锁·实物左侧≤{gold_left_cap_pct:.2f}%单轨）"
+            if (is_gold_lock and gold_left_base_only and gold_left_cap_pct > 0)
+            else ("0.0%（红灯锁）" if is_gold_lock else f"{pct_val:.1f}%")
+        )
         rc = rp_rcs.get(skey)
         rc_txt = f"风险贡献 {rc:.1f}%" if isinstance(rc, (int, float)) and not isinstance(rc, bool) else ""
         cls = "rt-rp-pill rt-rp-locked" if is_gold_lock else "rt-rp-pill"
@@ -626,8 +647,8 @@ def render_realtime_eval_panel(
         all_pills = "".join(_render_sleeve_pill(k) for k, _ in ordered_rp_items)
         rp_body_html = f'<div class="rt-rp-grid">{all_pills}</div>'
 
-    rows_5d = _render_cone_rows(cones_5d, risk_status, "5d", gold_locked=gold_locked)
-    rows_20d = _render_cone_rows(cones_20d, risk_status, "20d", gold_locked=gold_locked)
+    rows_5d = _render_cone_rows(cones_5d, risk_status, "5d", gold_locked=gold_locked, gold_left_base_only=gold_left_base_only)
+    rows_20d = _render_cone_rows(cones_20d, risk_status, "20d", gold_locked=gold_locked, gold_left_base_only=gold_left_base_only)
 
     compact_cta_label = "查看公开预测记分卡 →" if is_reader else "查看完整 5 日 / 20 日评估明细 →"
     heading = (
@@ -725,11 +746,17 @@ def render_realtime_eval_panel(
         eval_report.get("ashare_panoramic"),
         compact=compact,
         detail_href="equity-accuracy.html#ashare-causal-panel",
+        gold_left_base_only=gold_left_base_only,
     )
     if is_reader and compact:
         causal_html = _adapt_ashare_panel_for_reader(causal_html)
+    gaa_payload = eval_report.get("global_all_assets")
+    if isinstance(gaa_payload, dict) and dt_gauth:
+        gaa_payload = {**gaa_payload, "gold_dual_track_auth": dt_gauth}
+        if isinstance(gaa_payload.get("commodities_panoramic"), dict):
+            gaa_payload["commodities_panoramic"] = {**gaa_payload["commodities_panoramic"], "gold_dual_track_auth": dt_gauth}
     global_all_html = render_global_all_asset_panel(
-        eval_report.get("global_all_assets"),
+        gaa_payload,
         compact=compact,
         detail_href="screener.html" if is_reader else "equity-accuracy.html#global-all-asset-panel",
         site_profile="reader" if is_reader else "lab",

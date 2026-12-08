@@ -6,7 +6,7 @@
   "use strict";
 
   const COLOR_STORAGE_KEY = "gir_kline_color";
-  const CRYPTO_ASSET_RE = /^crypto_/i;
+  const CRYPTO_ASSET_RE = /^(?:crypto_|stk_(?:MSTR|COIN)$)/i;
   const GOLD_ASSET_RE =
     /(?:^cmd_(?:XAU|GC|AU0|Au9999|AuTD)$|^(?:etf|stk)_(?:518660|518880|518850|159934|159937|518800|517520|159562|02840(?:\.HK)?|03081(?:\.HK)?|09840(?:\.HK)?|01929(?:\.HK)?|06181(?:\.HK)?|02899(?:\.HK)?|601899|600547|600489|GLD|IAU|IAUM|GLDM|IGLN|GDX|GDXJ|SGOL|BAR|SGLN|NEM|FCX)$|黄金|金矿|沪金|现货金|期金|Au99|Au\(T\+D\))/i;
 
@@ -794,7 +794,12 @@
     if (cryptoReadOnly) {
       riskLabel = "合规与定位";
       riskVal = "仅作流动风向（只读）";
-      riskSub = "境内禁止开展虚拟货币相关业务";
+      riskSub = "依据银发〔2026〕42号，境内禁止虚拟货币及涉币业务，配置严格 0%";
+      riskTone = "warn";
+    } else if (dt && dt.hard_block) {
+      riskLabel = "Layer-0 硬排雷";
+      riskVal = "⛔ 硬排雷禁买（0%）";
+      riskSub = dt.hard_block_reason || "触发合规/渠道/溢价/财报硬红线，严禁左侧抄底或右侧追高";
       riskTone = "warn";
     } else if (isGoldLeftPhysical) {
       riskLabel = "左右双轨定位";
@@ -804,8 +809,11 @@
       riskSub = "左 " + lSc + " / 右 " + rSc + " · 仅实物金低费分批底仓，右侧追涨与金矿锁 0%";
       riskTone = "warn";
     } else if (goldLocked) {
-      riskVal = "黄金红灯观察期";
-      riskSub = "右侧与高弹性金矿仍锁 0% · 仅供趋势跟踪与旧仓参考";
+      riskLabel = "左右双轨定位";
+      const lScG = dt && isFiniteNum(dt.left_score) ? Math.round(dt.left_score) + "分" : "";
+      const rScG = dt && isFiniteNum(dt.right_score) ? Math.round(dt.right_score) + "分" : "";
+      riskVal = (dt && dt.combined_label) || "黄金红灯观察期";
+      riskSub = (lScG && rScG ? "左 " + lScG + " / 右 " + rScG + " · " : "") + "右侧与高弹性金矿仍锁 0% · 仅供趋势跟踪与旧仓参考";
       riskTone = "warn";
     } else if (dt && (dt.combined_label || isFiniteNum(dt.left_score))) {
       riskLabel = "左右双轨定位";
@@ -813,8 +821,9 @@
       const lSc = isFiniteNum(dt.left_score) ? Math.round(dt.left_score) + "分" : "待核";
       const rSc = isFiniteNum(dt.right_score) ? Math.round(dt.right_score) + "分" : "待核";
       const trig0 = Array.isArray(dt.left_triggers) && dt.left_triggers.length ? " · " + dt.left_triggers[0] : "";
-      riskSub = "左 " + lSc + " / 右 " + rSc + (dt.hard_block && dt.hard_block_reason ? " · " + dt.hard_block_reason : trig0);
-      riskTone = dt.hard_block ? "warn" : (dt.left_tier === "strong_dip" || dt.right_tier === "right_go" ? "up" : (dt.left_tier === "no_dip_knife" ? "warn" : "neutral"));
+      const vRisk = dt.vehicle_risk ? " · ⚠️ " + dt.vehicle_risk : "";
+      riskSub = "左 " + lSc + " / 右 " + rSc + trig0 + vRisk;
+      riskTone = dt.left_tier === "strong_dip" || dt.right_tier === "right_go" ? "up" : (dt.left_tier === "no_dip_knife" ? "warn" : "neutral");
     } else if (anchor && isFiniteNum(anchor.low) && isFiniteNum(anchor.high)) {
       const midA = (anchor.low + anchor.high) / 2;
       const gap = midA > 0 ? ((c - midA) / midA) * 100 : null;
@@ -871,6 +880,8 @@
       ],
       disclaimer: disclaimer,
       goldLocked: goldLocked,
+      isGoldLeftPhysical: isGoldLeftPhysical,
+      hardBlock: !!(dt && dt.hard_block),
       cryptoReadOnly: cryptoReadOnly,
     };
   }
@@ -1099,10 +1110,14 @@
         .join("");
       const diagTagTxt = diag.cryptoReadOnly
         ? "合规只读 · 境内禁交易"
+        : diag.hardBlock
+        ? "Layer-0 硬排雷 · 禁抄底"
+        : diag.isGoldLeftPhysical
+        ? "左右双轨 · 实物左轨/右侧锁0%"
         : diag.goldLocked
         ? "风控红灯观察"
-        : "客观价量指标";
-      const isWarnNote = !!(diag.goldLocked || diag.cryptoReadOnly);
+        : "客观价量 + 左右双轨";
+      const isWarnNote = !!(diag.goldLocked || diag.cryptoReadOnly || diag.hardBlock);
       diagEl.innerHTML =
         '<div class="kline-diag-head"><span>小白 10 秒看懂技术面</span>' +
         '<span class="kline-diag-tag">' + diagTagTxt + "</span></div>" +
@@ -1300,7 +1315,18 @@
           const aMid = (loA + hiA) / 2;
           const diffPct = ((state.bars[endIdx].c - aMid) / aMid) * 100;
           const rngTxt = loA === hiA ? fmtPrice(loA, unit) : fmtPrice(loA, unit) + "–" + fmtPrice(hiA, unit);
-          const lblPref = isGoldLockedEffective() ? "参考估值带（黄金红灯锁·暂不新买）" : "基本面安全锚";
+          const isGoldPhysLeftBand = !!(
+            isGoldLockedEffective() &&
+            state.dualTrack &&
+            state.dualTrack.gold_sub_type === "physical" &&
+            (state.dualTrack.left_tier === "strong_dip" || state.dualTrack.left_tier === "staged_value") &&
+            !state.dualTrack.hard_block
+          );
+          const lblPref = isGoldPhysLeftBand
+            ? "左侧实物参考带（Track A分批 · 右侧锁0%）"
+            : isGoldLockedEffective()
+            ? "参考估值带（黄金红灯锁·暂不新买）"
+            : "基本面安全锚";
           anchorOffscreenHint = dirArrow + " " + lblPref + " " + rngTxt + "（现价 " + (diffPct >= 0 ? "+" : "") + diffPct.toFixed(1) + "%）";
         }
       }
@@ -1402,7 +1428,16 @@
         ctx.stroke();
         ctx.setLineDash([]);
         const rngTxt = loA === hiA ? fmtPrice(loA, unit) : fmtPrice(loA, unit) + "–" + fmtPrice(hiA, unit);
-        const pillText = goldLocked
+        const isGoldPhysLeftBand = !!(
+          goldLocked &&
+          state.dualTrack &&
+          state.dualTrack.gold_sub_type === "physical" &&
+          (state.dualTrack.left_tier === "strong_dip" || state.dualTrack.left_tier === "staged_value") &&
+          !state.dualTrack.hard_block
+        );
+        const pillText = isGoldPhysLeftBand
+          ? "左侧实物参考带（Track A分批 · 右侧锁0%） " + rngTxt
+          : goldLocked
           ? "参考估值带（黄金红灯锁·暂不新买） " + rngTxt
           : "安全锚 " + rngTxt;
         ctx.font = '600 10px -apple-system, "PingFang SC", sans-serif';
@@ -2508,30 +2543,72 @@
       });
     }
 
+    let activeDtFilter = "all";
+    const dtFilterBtns = Array.from(document.querySelectorAll("[data-kline-dt-filter]"));
+    function getItemDualTrack(item) {
+      if (!item) return null;
+      const b =
+        (item.id && item.id !== "_groups" && metaBridge[item.id]) ||
+        (item.dossier_key && item.dossier_key !== "_groups" ? metaBridge[item.dossier_key] : null) ||
+        null;
+      return b && b.dual_track && typeof b.dual_track === "object" ? b.dual_track : null;
+    }
+    function matchesDtFilter(item) {
+      if (activeDtFilter === "all") return true;
+      const dt = getItemDualTrack(item);
+      if (!dt) return false;
+      if (activeDtFilter === "hard_block") return !!dt.hard_block;
+      if (dt.hard_block) return false;
+      if (activeDtFilter === "strong_dip") return dt.left_tier === "strong_dip";
+      if (activeDtFilter === "left_value") return dt.left_tier === "strong_dip" || dt.left_tier === "staged_value";
+      if (activeDtFilter === "right_strong") return dt.right_tier === "right_go" || dt.right_tier === "right_probe";
+      return true;
+    }
+    dtFilterBtns.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const nextF = btn.getAttribute("data-kline-dt-filter") || "all";
+        activeDtFilter = activeDtFilter === nextF && nextF !== "all" ? "all" : nextF;
+        listExpanded = false;
+        renderSidebar();
+      });
+    });
+
     function renderSidebar() {
       if (!listEl) return;
       const watchSet = getWatchSet();
       const searching = !!searchQ.trim();
-      const filtered = searching ? matchingSymbols(searchQ) :
-        catalog.filter(function (item) { return groupMatches(item, activeGroup, watchSet); });
+      const useGlobalDt = activeDtFilter !== "all" && !searching;
+      const baseFiltered = searching
+        ? matchingSymbols(searchQ)
+        : useGlobalDt
+        ? catalog.filter(function (item) { return matchesDtFilter(item); })
+        : catalog.filter(function (item) { return groupMatches(item, activeGroup, watchSet); });
+      const filtered = searching && activeDtFilter !== "all"
+        ? baseFiltered.filter(function (item) { return matchesDtFilter(item); })
+        : baseFiltered;
+      dtFilterBtns.forEach(function (b) {
+        const isActDt = (b.getAttribute("data-kline-dt-filter") || "all") === activeDtFilter;
+        b.classList.toggle("active", isActDt);
+        b.setAttribute("aria-pressed", String(isActDt));
+      });
       groupBtns.forEach(function (b) {
         const isActiveGroup = b.dataset.chartGroup === activeGroup;
-        b.classList.toggle("active", isActiveGroup && !searching);
-        b.setAttribute("aria-pressed", String(isActiveGroup && !searching));
+        b.classList.toggle("active", isActiveGroup && !searching && !useGlobalDt);
+        b.setAttribute("aria-pressed", String(isActiveGroup && !searching && !useGlobalDt));
         b.tabIndex = isActiveGroup ? 0 : -1;
       });
       const group = groupBtns.find(function (b) { return b.dataset.chartGroup === activeGroup; });
       listEl.setAttribute("aria-label", searching ? "全市场标的搜索结果" : (group ? group.textContent + "标的" : "标的列表"));
       if (countEl) {
-        countEl.textContent = (searching ? "搜索结果 " : "共 ") + filtered.length + " 项标的";
+        countEl.textContent = (searching ? "搜索结果 " : (useGlobalDt ? "双轨筛选 " : "共 ")) + filtered.length + " 项标的";
       }
       const focused = document.activeElement;
       const focusedRow = focused && listEl.contains(focused) && focused.closest(".kline-sym-row");
       if (filtered.length === 0) {
         listEl.innerHTML = '<div class="kline-list-empty">' +
-          (activeGroup === "watchlist" && !searching
+          (activeGroup === "watchlist" && !searching && !useGlobalDt
             ? "自选清单为空：点击任意标的旁的 ☆ 即可加入自选"
-            : "未找到匹配标的，试试输入「上证」「标普」「黄金」「510300」或「NVDA」") +
+            : "未找到匹配标的，试试切换信号筛选或输入「上证」「标普」「黄金」「510300」「NVDA」") +
           "</div>";
         if (focusedRow && searchInput) searchInput.focus({ preventScroll: true });
         return;
@@ -2551,6 +2628,19 @@
           const pTxt = isFiniteNum(item.latest_close) ? fmtPrice(item.latest_close, item.unit) : "待核";
           const fullAttr = catalogQuoteAttribution(item);
           const shortMeta = item.code + (item.latest_date ? " · " + item.latest_date : "");
+          const dtItem = getItemDualTrack(item);
+          let dtTagHtml = "";
+          if (dtItem) {
+            if (dtItem.hard_block) {
+              dtTagHtml = ' <span class="kline-sym-dt dt-pill-danger">⛔排雷</span>';
+            } else if (dtItem.left_tier === "strong_dip") {
+              dtTagHtml = ' <span class="kline-sym-dt dt-pill-left">🎯抄底</span>';
+            } else if (dtItem.right_tier === "right_go") {
+              dtTagHtml = ' <span class="kline-sym-dt dt-pill-right">🚀右侧强</span>';
+            } else if (dtItem.left_tier === "staged_value") {
+              dtTagHtml = ' <span class="kline-sym-dt dt-pill-ok">🧭左价值</span>';
+            }
+          }
           const starBtnHtml = isCrypto
             ? ""
             : '<button type="button" class="star-btn' + (isStar ? " active" : "") + '" data-watch-toggle="1" ' +
@@ -2564,7 +2654,7 @@
             '<div class="kline-sym-row' + (isAct ? " active" : "") + '" data-sym-id="' + escHtml(item.id) + '">' +
             '<button type="button" class="kline-sym-select" aria-pressed="' + String(isAct) + '">' +
             '<span class="kline-sym-main kline-sym-left">' +
-            '<span class="kline-sym-name">' + escHtml(item.name) + "</span>" +
+            '<span class="kline-sym-name">' + escHtml(item.name) + dtTagHtml + "</span>" +
             '<span class="kline-sym-code" title="' + escHtml(item.code + " · " + fullAttr) + '">' + escHtml(shortMeta) + "</span>" +
             "</span>" +
             '<span class="kline-sym-right">' +
@@ -2672,6 +2762,7 @@
       });
       btn.addEventListener("click", function () {
         activeGroup = btn.getAttribute("data-chart-group") || "a_index";
+        activeDtFilter = "all";
         searchQ = "";
         listExpanded = false;
         if (searchInput) searchInput.value = "";

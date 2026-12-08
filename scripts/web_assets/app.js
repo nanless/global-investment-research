@@ -92,6 +92,13 @@
 
   function renderDualTrackMiniRow(dt, hide) {
     if (hide || !dt || typeof dt !== "object") return "";
+    if (dt.hard_block) {
+      return (
+        '<div class="dt-mini-row">' +
+        '<span class="dt-pill dt-pill-danger">⛔ 硬排雷禁抄底 · 0%</span>' +
+        "</div>"
+      );
+    }
     const lCls = dualTrackToneCls(dualTrackLeftTone(dt.left_tier));
     const rCls = dualTrackToneCls(dualTrackRightTone(dt.right_tier));
     const lScore = isFiniteNum(dt.left_score) ? " " + Math.round(dt.left_score) + "分" : "";
@@ -106,6 +113,16 @@
 
   function renderDualTrackModalBox(dt, hide) {
     if (hide || !dt || typeof dt !== "object") return "";
+    if (dt.hard_block) {
+      return (
+        '<div class="dt-modal-box">' +
+        '<div class="dt-modal-head"><strong>🎯 左右双轨与反接飞刀诊断</strong>' +
+        '<span class="dt-pill dt-pill-danger">⛔ 硬排雷禁买（0%）</span></div>' +
+        '<div class="dt-modal-plan" style="margin-top:0;padding-top:0;border-top:none;color:var(--st-red-txt);"><strong>⛔ Layer-0 硬排雷护栏触发：</strong>' +
+        escHtml(dt.hard_block_reason || "触发合规/溢价/财报硬红线，严格锁 0% 严禁左侧抄底或右侧追高。") + "</div>" +
+        "</div>"
+      );
+    }
     const lCls = dualTrackToneCls(dualTrackLeftTone(dt.left_tier));
     const rCls = dualTrackToneCls(dualTrackRightTone(dt.right_tier));
     const cCls = dualTrackToneCls(dt.combined_tone);
@@ -133,13 +150,10 @@
       (techParts.length ? '<p class="sec-sub">' + escHtml(techParts.join(" · ")) + "</p>" : "") +
       "</div>" +
       "</div>" +
-      (dt.hard_block && dt.hard_block_reason
-        ? '<div class="dt-modal-plan" style="color:var(--st-red-txt);"><strong>⛔ 硬排雷护栏：</strong>' + escHtml(dt.hard_block_reason) + "</div>"
-        : "") +
-      (!dt.hard_block && traps.length
+      (traps.length
         ? '<div class="dt-modal-plan"><strong>🛡️ 反接飞刀提示：</strong>' + escHtml(traps.join("；")) + "</div>"
         : "") +
-      (!dt.hard_block && dt.left_tranche_plan
+      (dt.left_tranche_plan
         ? '<div class="dt-modal-plan"><strong>🪜 分批执行方案：</strong>' + escHtml(dt.left_tranche_plan) + "</div>"
         : "") +
       "</div>"
@@ -321,7 +335,18 @@
     return '<a class="btn btn-sm" href="' + escHtml(href) + '">核对该标的新闻、估值与预测 →</a>';
   }
 
-  function fundCausalChips(model) {
+  function isEtfPhysicalGoldLeftOpen(it) {
+    const dt = it && it.dual_track;
+    return !!(
+      dt &&
+      typeof dt === "object" &&
+      dt.gold_sub_type === "physical" &&
+      (dt.left_tier === "strong_dip" || dt.left_tier === "staged_value") &&
+      !dt.hard_block
+    );
+  }
+
+  function fundCausalChips(model, dualTrack) {
     if (!model || typeof model !== "object") return "";
     const chips = [];
     if (isFiniteNum(model.mispricing_pct)) {
@@ -331,13 +356,22 @@
       chips.push(model.valuation_label);
     }
     if (model.horizon_txt) chips.push(model.horizon_txt);
-    if (model.gold_locked) chips.push("红灯停·新仓0%");
+    if (model.gold_locked) {
+      const isPhysLeft = !!(
+        dualTrack &&
+        typeof dualTrack === "object" &&
+        dualTrack.gold_sub_type === "physical" &&
+        (dualTrack.left_tier === "strong_dip" || dualTrack.left_tier === "staged_value") &&
+        !dualTrack.hard_block
+      );
+      chips.push(isPhysLeft ? "实物金左侧Track A · 右侧锁0%" : "红灯停·新仓0%");
+    }
     return chips.length ? '<div class="val-chips">' + chips.map(function (chip) {
       return '<span class="val-chip">' + escHtml(chip) + "</span>";
     }).join("") + "</div>" : "";
   }
 
-  function fundAssessmentHtml(assessment) {
+  function fundAssessmentHtml(assessment, dualTrack) {
     if (!assessment) return "";
     const benchmark = assessment.benchmark_exposure || {};
     const holdings = benchmark.holdings || {};
@@ -347,6 +381,13 @@
     const trade = assessment.execution || {};
     const primary = trade.primary || {};
     const fieldLock = trade.secondary?.status === "gold_locked";
+    const isPhysLeft = !!(
+      dualTrack &&
+      typeof dualTrack === "object" &&
+      dualTrack.gold_sub_type === "physical" &&
+      (dualTrack.left_tier === "strong_dip" || dualTrack.left_tier === "staged_value") &&
+      !dualTrack.hard_block
+    );
     const previous = nav.latest_official_reference;
     const events = assessment.events?.items || [];
     const entries = [
@@ -366,7 +407,16 @@
         : "当期状态待核") + sourceLink(primary.source, "申赎清单")],
       ["方向与风险", escHtml(assessment.forecast?.detail || "继续核对底层资产、汇率及费用")],
     ];
-    if (fieldLock) entries.push(["项目黄金配置", escHtml(trade.secondary.detail)]);
+    if (fieldLock) {
+      entries.push([
+        "项目黄金配置",
+        escHtml(
+          isPhysLeft
+            ? "左右双轨解耦：本基金属低费实物金通道，开放左侧 Track A 底仓（逢回调分 3 批限价），右侧追涨与高弹性金矿仍严格红灯锁 0%。"
+            : trade.secondary.detail
+        ),
+      ]);
+    }
     const eventStates = { scheduled: "待生效", effective: "当期生效", expired: "公示适用期已结束" };
     const eventList = events.map(function (item) {
       const dates = item.start_date === item.end_date ? item.start_date : item.start_date + " 至 " + item.end_date;
@@ -1247,9 +1297,39 @@
       avoid: "避坑提醒：最常见的亏损不是买错产品，而是把半年内要用的房租或首付拿去买股票（短钱长投）。",
     },
     traffic_light: {
-      term: "红绿灯信号（红灯停 / 黄灯 / 绿灯）",
-      plain: "红绿灯不是预测明天涨跌，而是仓位安全阀：绿灯代表赔率划算可分批，黄灯代表拉锯观望，红灯停代表风险收益比偏弱。",
-      avoid: "避坑提醒：红灯停绝不等于恐慌清仓，而是老底仓稳拿不乱卖、新钱先放稳钱池暂不追高或暂不新买。",
+      term: "红绿灯信号与左右双轨（硬排雷 / 左侧抄底 / 右侧趋势）",
+      plain: "将风控拆成三层：第 0 层「硬排雷」一票否决合规/退市/高溢价(≥2%)/财报雷；第 1 层「左侧价值轨」捕捉高安全边际与超卖分批低吸；第 2 层「右侧趋势轨」待站稳均线后顺势主攻。",
+      avoid: "避坑提醒：右侧红灯不等于永远空仓踏空，有明确左侧信号可分批低吸；但踩中硬排雷或估值偏贵的标的跌再深也严禁接飞刀。",
+    },
+    dual_track: {
+      term: "左右双轨交易（左侧分批抄底 × 右侧趋势主攻）",
+      plain: "左侧看估值安全边际与深跌超卖分批低吸；右侧看均线多头与动量确立后顺势加码，兼顾深坑筹码与趋势胜率。",
+      avoid: "避坑提醒：左侧必须限价分 3 批且严控单股 ≤8%；右侧须等站稳 200 日线与放量确认。",
+    },
+    anti_knife: {
+      term: "硬排雷与反接飞刀护栏（Layer-0）",
+      plain: "先过 5 道硬红线：央行 42 号涉币禁令、退市警示、场内高溢价 ≥+2%、未落地财报/信用死线、亏损/周期顶伪低估，触发即锁 0%。",
+      avoid: "避坑提醒：跌得多 ≠ 便宜，踩中硬排雷标的跌再深也绝不能左侧接刀。",
+    },
+    gold_track_ab: {
+      term: "黄金左右双轨（Track A 实物底仓 vs Track B 右侧动量）",
+      plain: "Track A 仅针对低费实物金 ETF/金条，极值出清且无极端熔断时允许小比例左侧分批底仓；Track B 追涨与高弹性金矿股须等四关全过。",
+      avoid: "避坑提醒：实物金左侧底仓开放不代表金矿股解锁，紫金/山东黄金/517520/GDX 右侧红灯期仍锁 0%。",
+    },
+    rsi14: {
+      term: "14 日相对强弱指标（RSI14）",
+      plain: "衡量近 14 个交易日涨跌力量对比（0–100）。跌破 30–35 为超卖区，冲上 68–70 为短期超买过热区。",
+      avoid: "避坑提醒：单看超卖容易接飞刀，须结合估值锚与反接飞刀护栏综合判断。",
+    },
+    cot_pctile: {
+      term: "CFTC 投机持仓分位（COT 分位）",
+      plain: "统计美期监会每周投机基金净多头在近 138 周历史中的百分位：低分位代表筹码出清、高分位代表多头极度拥挤。",
+      avoid: "避坑提醒：大宗抄底同时须核查场内 ETF 实时折溢价与展期磨损。",
+    },
+    pit_backtest: {
+      term: "严格时点样本外回测（PIT 回测）",
+      plain: "每日决策严格只使用当日收盘之前已公开的数据（零未来函数），计入真实交易成本并做 ±20% 参数稳定性扰动检验。",
+      avoid: "避坑提醒：不扣滑点或偷看未来财报的回测结果不具实盘意义。",
     },
     dfii10: {
       term: "10 年美债真实利率（DFII10）",
@@ -1900,7 +1980,18 @@
         notes.push("⚠️ 科技/算力共振预警：自选含 " + aiCount + " 只 AI/半导体高弹性标的，留意主题总暴露不超组合 20% 红线。");
       }
       if (goldLocked && goldCount > 0) {
-        notes.push("🛑 黄金红灯互斥提示：自选含 " + goldCount + " 项黄金/金矿相关标的；当前黄金处于红灯停阶段，老仓稳拿、新钱严格 0 元。");
+        const hasWalletLeft = (function () {
+          try {
+            const wEl = document.getElementById("wallet-calc-data");
+            const cfg = wEl ? JSON.parse(wEl.textContent || "{}") : {};
+            return !!(cfg && cfg.gold_left_ok && cfg.gold_left_cap_pct > 0);
+          } catch (_) { return false; }
+        })();
+        notes.push(
+          hasWalletLeft
+            ? "🧭 黄金左右双轨提示：自选含 " + goldCount + " 项黄金/金矿标的；仅低费实物金 ETF 开放左侧 Track A 底仓（分批限价），右侧追涨与全部金矿股仍红灯锁 0%。"
+            : "🛑 黄金红灯互斥提示：自选含 " + goldCount + " 项黄金/金矿相关标的；当前黄金处于红灯停阶段，老仓稳拿、新钱严格 0 元。"
+        );
       }
       if (usEstateCount > 0) {
         notes.push("有 " + usEstateCount + " 项目录标注为美国设立。请按证券法律结构、身份和死亡时资产核对遗产申报条件。");
@@ -3189,9 +3280,12 @@
         if (tokens.length > 0) {
           const d = st.dossier || {};
           const pInfo = resolveStockParadigm(st);
+          const dt = st.dual_track || {};
           const hay = (
             st.name + " " + st.code + " " + st.sector + " " + st.market_label + " " +
             st.summary + " " + st.rating_label + " " + st.valuation + " " +
+            (dt.left_badge || "") + " " + (dt.right_badge || "") + " " + (dt.combined_label || "") + " " +
+            (Array.isArray(dt.left_triggers) ? dt.left_triggers.join(" ") : "") + " " +
             (pInfo ? pInfo.short + " " + pInfo.label + " " : "") +
             (isStockCryptoBanned(st) ? "42号禁配 加密关联 " : "") +
             (d.moat || "") + " " + (d.financials || "") + " " + (d.catalysts || "")
@@ -3205,6 +3299,14 @@
         const key = state.sortKey;
         const dir = state.sortDir;
         rows = rows.slice().sort(function (a, b) {
+          if (key === "left_score" || key === "right_score") {
+            const va = a.dual_track && !a.dual_track.hard_block && isFiniteNum(a.dual_track[key]) ? a.dual_track[key] : null;
+            const vb = b.dual_track && !b.dual_track.hard_block && isFiniteNum(b.dual_track[key]) ? b.dual_track[key] : null;
+            if (va === null && vb === null) return 0;
+            if (va === null) return 1;
+            if (vb === null) return -1;
+            return (va - vb) * dir;
+          }
           if (key === "causal_mp") {
             const va = !isStockCryptoBanned(a) && a.causal_eval ? a.causal_eval.mispricing_pct : null;
             const vb = !isStockCryptoBanned(b) && b.causal_eval ? b.causal_eval.mispricing_pct : null;
@@ -3235,6 +3337,11 @@
       }
       currentFilteredStocks = rows;
       syncSortHeaders();
+      document.querySelectorAll("[data-scr-quick-sort]").forEach(function (btn) {
+        const k = btn.getAttribute("data-scr-quick-sort");
+        btn.classList.toggle("active", state.sortKey === k);
+        btn.setAttribute("aria-pressed", state.sortKey === k ? "true" : "false");
+      });
 
       const pgBounds = scrPager.getBounds(rows.length);
       const pageRows = rows.slice(pgBounds.start, pgBounds.end);
@@ -3455,12 +3562,36 @@
         if (p === "all") {
           state.preset = "all";
           state.color = "all";
+          if (state.sortKey === "left_score" || state.sortKey === "right_score") {
+            state.sortKey = "default";
+            state.sortDir = 1;
+          }
         } else {
           state.preset = state.preset === p ? "all" : p;
           if (state.preset === "base") state.color = "all";
           if (state.preset === "hide-red" && state.color === "r") state.color = "all";
+          if (state.preset === "left-strong-dip" || state.preset === "left-value" || state.preset === "dual-resonance") {
+            state.sortKey = "left_score";
+            state.sortDir = -1;
+          } else if (state.preset === "right-trend") {
+            state.sortKey = "right_score";
+            state.sortDir = -1;
+          }
         }
         renderScreener(true);
+      });
+    });
+    document.querySelectorAll("[data-scr-quick-sort]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const key = btn.getAttribute("data-scr-quick-sort");
+        if (state.sortKey === key) {
+          state.sortKey = "default";
+          state.sortDir = 1;
+        } else {
+          state.sortKey = key;
+          state.sortDir = -1;
+        }
+        renderScreener(false);
       });
     });
     sortHeaders.forEach(function (th) {
@@ -3639,17 +3770,25 @@
                 isLiveSynth = true;
               } else if (key === "action_etf") {
                 const isGl = isStockGoldLocked(st);
+                const dtS = st.dual_track && typeof st.dual_track === "object" ? st.dual_track : null;
                 const actParts = [];
                 if (isCryptoBanned) {
                   actParts.push("⛔ 加密关联（42号禁配）：依据央行《银发〔2026〕42号》文，境内配置严格锁定 0%，仅作只读观察。");
+                } else if (dtS && dtS.hard_block) {
+                  actParts.push("⛔ Layer-0 硬排雷禁买（0%）：" + (dtS.hard_block_reason || "触发财报/信用/合规硬护栏，严禁左侧抄底或右侧追高。"));
                 } else if (isGl && st.gold_new_buy_blocked !== false) {
-                  actParts.push("🛑 黄金红灯观察锁：新仓严格 0%，老仓稳拿不追高，严禁列为当下底座。");
+                  actParts.push("🛑 黄金右侧红灯锁（金矿股 0%）：高弹性金矿股不随实物金 Track A 解锁，新仓严锁 0%，老仓稳拿不追高。");
+                } else if (dtS && dtS.combined_label) {
+                  actParts.push("左右双轨：" + dtS.combined_label + (dtS.left_tranche_plan ? "（" + dtS.left_tranche_plan + "）" : ""));
+                  if (st.action_label && st.action_label !== "评级待核" && st.action_label !== "评级暂待核验") {
+                    actParts.push("当期同业定位：" + st.action_label);
+                  }
                 } else if (st.action_label) {
                   actParts.push("当期同业定位：" + st.action_label);
                 }
                 const discNote = st.disclosure_display || st.disclosure_summary;
                 if (discNote) actParts.push(discNote);
-                actParts.push("执行请严守当期所属市场仓位上限与单股集中度红线（历史静态配售指令已自动隔离）。");
+                actParts.push("执行请严守当期所属市场仓位上限与单股集中度红线。");
                 val = actParts.filter(Boolean).join(" · ");
                 isLiveSynth = true;
               } else {
@@ -4165,6 +4304,7 @@
       document.querySelectorAll(".tab-panel").forEach(function (p) {
         p.classList.toggle("active", p.id === targetId);
       });
+      if (typeof syncVerdictBarForTab === "function") syncVerdictBarForTab(targetId);
       if (updateHash && history.replaceState) {
         try {
           history.replaceState(null, "", "#" + targetId);
@@ -4198,7 +4338,19 @@
     }
 
     const scVerdictBtns = Array.from(document.querySelectorAll("[data-sc-verdict]"));
+    const scVerdictRow = document.querySelector(".sc-verdict-row");
     let scVerdict = "all";
+    function syncVerdictBarForTab(tabId) {
+      const isScorecardTab = tabId === "equity-scorecard" || tabId === "gold-scorecard";
+      if (scVerdictRow) scVerdictRow.hidden = !isScorecardTab;
+      if (!isScorecardTab && scVerdict !== "all") {
+        scVerdict = "all";
+        scVerdictBtns.forEach(function (x) {
+          x.classList.toggle("active", (x.getAttribute("data-sc-verdict") || "all") === "all");
+        });
+      }
+      if (typeof applyScorecardFilter === "function") applyScorecardFilter();
+    }
     scVerdictBtns.forEach(function (b) {
       b.addEventListener("click", function () {
         scVerdict = b.getAttribute("data-sc-verdict") || "all";
@@ -4490,14 +4642,18 @@
       });
 
       const resArchive = document.getElementById("research-archive");
+      let resShown = 0;
       if (resArchive) {
         resArchive.querySelectorAll("li").forEach(function (li) {
           if (tokens.length === 0) {
             li.hidden = false;
+            resShown++;
             return;
           }
           const hay = (li.textContent || "").toLowerCase();
-          li.hidden = !tokens.every(function (tk) { return hay.indexOf(tk) !== -1; });
+          const okLi = tokens.every(function (tk) { return hay.indexOf(tk) !== -1; });
+          li.hidden = !okLi;
+          if (okLi) resShown++;
         });
       }
 
@@ -4514,11 +4670,12 @@
 
       const baseTotal = arcState.showSuperseded ? arcItems.length : arcActiveTotal;
       if (arcCountEl) {
-        arcCountEl.textContent = "共展示 " + shown + " / " + baseTotal + " 期历史日报";
+        arcCountEl.textContent = "共展示 " + shown + " / " + baseTotal + " 期历史日报" + (tokens.length > 0 && resShown > 0 ? "（另匹配专题归档 " + resShown + " 篇）" : "");
       }
       if (arcEmptyEl) {
-        arcEmptyEl.hidden = shown > 0;
-        arcEmptyEl.style.display = shown === 0 ? "" : "none";
+        const anyMatch = shown > 0 || (tokens.length > 0 && resShown > 0);
+        arcEmptyEl.hidden = anyMatch;
+        arcEmptyEl.style.display = anyMatch ? "none" : "";
       }
     }
 
@@ -4818,7 +4975,7 @@
     equity: "股票权益",
     fixed_income: "利率信用债",
     cash_mmf: "现金货币盾",
-    gold: "黄金(红灯)",
+    gold: "黄金(实物/矿股)",
     commodity: "非金商品",
     convertible_bond: "可转债",
     reits: "REITs",
@@ -4976,6 +5133,12 @@
   function etfRolePillDisplay(it) {
     const execNote = String((it && it.execution_note) || "").trim();
     if (it && it.gold_locked) {
+      if (isEtfPhysicalGoldLeftOpen(it)) {
+        return {
+          text: "左侧实物底仓(Track A) · 右侧锁0%",
+          sub: "低费实物金逢回调分批限价，右侧追涨与金矿仍锁0%",
+        };
+      }
       return { text: execNote || String(it.action_role || "红灯锁 · 新仓0%").trim(), sub: "" };
     }
     if (isEtfHighRiskItem(it)) {
@@ -5023,7 +5186,7 @@
   }
 
   function etfRoleClass(it) {
-    if (it.gold_locked) return "role-lock";
+    if (it.gold_locked) return isEtfPhysicalGoldLeftOpen(it) ? "role-base" : "role-lock";
     if (isEtfHighRiskItem(it)) return "role-danger";
     const r = String(it.structural_role || "") + " " + String(it.action_role || "");
     if (r.indexOf("高危") !== -1 || r.indexOf("高费") !== -1) return "role-danger";
@@ -5162,7 +5325,7 @@
         const executionLink = /^https:\/\//i.test(it.execution_source_url || "")
           ? '<a href="' + escHtml(it.execution_source_url) + '">交易所公告</a>' : "";
         const detailGridHtml =
-          fundAssessmentHtml(it.fund_assessment || it.causal_eval?.fund_assessment) +
+          fundAssessmentHtml(it.fund_assessment || it.causal_eval?.fund_assessment, it.dual_track) +
           (ratingLinks ? '<p>' + ratingLinks + '</p>' : "") +
           (executionLink ? '<p>' + executionLink + '</p>' : "") +
           '<div class="dossier-grid">' +
@@ -5187,7 +5350,7 @@
         const etfCausalModalHtml = ceEtf
           ? '<div class="modal-causal-box">' +
             '<div class="modal-causal-head">本期份额估值与预测依据</div>' +
-            fundCausalChips(ceEtf) +
+            fundCausalChips(ceEtf, it.dual_track) +
             (estimates ? '<details><summary>核对不同模型的情景</summary><p>两种结果需要各自核对口径和输入。'
               + '本期份额估值与实际交易状态以产品证据为准。</p><ul>' + estimates + '</ul></details>' : "") +
             (ceEtf.drivers_txt ? '<div class="modal-causal-drv"><strong>主导因果因子：</strong>' + escHtml(ceEtf.drivers_txt) + "</div>" : "") +
@@ -5422,14 +5585,16 @@
       }
       if (p === "cash-shield") return roleText.indexOf("现金盾") !== -1 || it.asset_class === "cash_mmf";
       if (p === "base") {
-        return !it.gold_locked && !isEtfHighRiskItem(it) && (
+        const allowGoldBase = isEtfPhysicalGoldLeftOpen(it);
+        return (!it.gold_locked || allowGoldBase) && !isEtfHighRiskItem(it) && (
+          allowGoldBase ||
           roleText.indexOf("底座") !== -1 ||
           roleText.indexOf("核心宽基") !== -1 ||
           (!it.structural_role && (it.asset_class === "fixed_income" || it.asset_class === "cash_mmf"))
         );
       }
       if (p === "high-risk") return isEtfHighRiskItem(it);
-      if (p === "hide-gold") return !it.gold_locked;
+      if (p === "hide-gold") return !it.gold_locked || isEtfPhysicalGoldLeftOpen(it);
       if (p === "watchlist") return WatchlistStore.has("etf_" + it.code);
       return true;
     }
@@ -5518,7 +5683,7 @@
     }
 
     function formatEtfCausalChips(it) {
-      return fundCausalChips(it && it.causal_eval);
+      return fundCausalChips(it && it.causal_eval, it && it.dual_track);
     }
 
     function renderEtfs(syncHash, keepPage) {
@@ -5618,10 +5783,12 @@
         if (tokens.length > 0) {
           const acTxt = it.asset_class ? (ETF_ASSET_CLASS_LABELS[it.asset_class] || it.asset_class) : "";
           const rgTxt = it.region ? (ETF_REGION_LABELS[it.region] || it.region) : "";
+          const dtE = it.dual_track || {};
           const hay = (
             it.code + " " + it.name + " " + it.market_label + " " + it.channel + " " +
             it.category + " " + acTxt + " " + rgTxt + " " + it.tracking_index + " " + it.top_holdings + " " +
-            it.thesis_deep + " " + it.action_role + " " + (it.otc_feeder || "")
+            it.thesis_deep + " " + it.action_role + " " + (it.otc_feeder || "") + " " +
+            (dtE.left_badge || "") + " " + (dtE.right_badge || "") + " " + (dtE.combined_label || "")
           ).toLowerCase();
           if (!tokens.every(function (tk) { return hay.indexOf(tk) !== -1; })) return false;
         }
@@ -5632,6 +5799,14 @@
         const key = etfState.sortKey;
         const dir = etfState.sortDir;
         rows = rows.slice().sort(function (a, b) {
+          if (key === "left_score" || key === "right_score") {
+            const va = a.dual_track && !a.dual_track.hard_block && isFiniteNum(a.dual_track[key]) ? a.dual_track[key] : null;
+            const vb = b.dual_track && !b.dual_track.hard_block && isFiniteNum(b.dual_track[key]) ? b.dual_track[key] : null;
+            if (va === null && vb === null) return 0;
+            if (va === null) return 1;
+            if (vb === null) return -1;
+            return (va - vb) * dir;
+          }
           if (key === "fee_num") {
             const ea = effectiveEtfFee(a);
             const eb = effectiveEtfFee(b);
@@ -5652,6 +5827,11 @@
       }
       currentFilteredEtfs = rows;
       syncEtfSortHeaders();
+      document.querySelectorAll("[data-etf-quick-sort]").forEach(function (btn) {
+        const k = btn.getAttribute("data-etf-quick-sort");
+        btn.classList.toggle("active", etfState.sortKey === k);
+        btn.setAttribute("aria-pressed", etfState.sortKey === k ? "true" : "false");
+      });
       renderEtfActiveFilters();
 
       const etfPgBounds = etfPager.getBounds(rows.length);
@@ -5876,10 +6056,34 @@
         } else if (p === "all") {
           etfState.preset = "all";
           if (etfState.channel === "境内QDII") etfState.channel = "all";
+          if (etfState.sortKey === "left_score" || etfState.sortKey === "right_score") {
+            etfState.sortKey = "default";
+            etfState.sortDir = 1;
+          }
         } else {
           etfState.preset = etfState.preset === p ? "all" : p;
+          if (etfState.preset === "left-dip") {
+            etfState.sortKey = "left_score";
+            etfState.sortDir = -1;
+          } else if (etfState.preset === "right-trend") {
+            etfState.sortKey = "right_score";
+            etfState.sortDir = -1;
+          }
         }
         renderEtfs(true);
+      });
+    });
+    document.querySelectorAll("[data-etf-quick-sort]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const k = btn.getAttribute("data-etf-quick-sort");
+        if (etfState.sortKey === k) {
+          etfState.sortKey = "default";
+          etfState.sortDir = 1;
+        } else {
+          etfState.sortKey = k;
+          etfState.sortDir = -1;
+        }
+        renderEtfs(false);
       });
     });
     etfSortThs.forEach(function (th) {
@@ -6249,6 +6453,8 @@
       const total = Math.max(1000, Math.round(curWan * 10000));
       const prof = PROFILES[curProfile] || PROFILES.balanced;
       const goldAllowed = wCfg.gold_new_buy_allowed === true;
+      const goldLeftOk = !goldAllowed && wCfg.gold_left_ok === true && isFiniteNum(wCfg.gold_left_cap_pct) && wCfg.gold_left_cap_pct > 0;
+      const goldLeftCap = goldLeftOk ? Math.min(7, wCfg.gold_left_cap_pct) : 0;
       const eqCap = isFiniteNum(wCfg.eq_cap_pct) ? Math.max(0, Math.min(100, wCfg.eq_cap_pct)) : 0;
 
       // Respect live market equity cap: trim aggressive equity & scale multi-asset risk budget if red-light capped
@@ -6263,21 +6469,23 @@
       let liqPct = prof.liquid;
       let stabPct = prof.stable + overflowRisk;
       const goldCap = isFiniteNum(wCfg.gold_cap_pct) ? Math.max(0, Math.min(15, wCfg.gold_cap_pct)) : 10;
-      let goldPct = goldAllowed ? Math.min(prof.goldSlot, goldCap) : 0;
+      let goldPct = goldAllowed
+        ? Math.min(prof.goldSlot, goldCap)
+        : (goldLeftOk ? Math.round(Math.min(prof.goldSlot, goldLeftCap) * 10) / 10 : 0);
 
-      if (goldAllowed && goldPct > 0) {
-        // Fund gold partly from equity risk sleeve so safe bond/cash ballast is not drained.
-        const fromEq = Math.min(eqPct, Math.floor(goldPct / 2));
+      if ((goldAllowed || goldLeftOk) && goldPct > 0) {
+        // Fund gold partly from equity risk sleeve (when full open) or safe ballast (Track A physical base)
+        const fromEq = goldAllowed ? Math.min(eqPct, Math.floor(goldPct / 2)) : 0;
         eqPct -= fromEq;
-        stabPct = Math.max(15, stabPct - (goldPct - fromEq));
+        stabPct = Math.max(15, Math.round((stabPct - (goldPct - fromEq)) * 10) / 10);
       }
-      const sumPct = liqPct + stabPct + eqPct + multiPct + goldPct;
-      if (sumPct !== 100) stabPct += 100 - sumPct;
+      const sumPct = Math.round((liqPct + stabPct + eqPct + multiPct + goldPct) * 10) / 10;
+      if (sumPct !== 100) stabPct = Math.round((stabPct + (100 - sumPct)) * 10) / 10;
 
       const liqAmt = Math.round((total * liqPct) / 100);
       const eqAmt = Math.round((total * eqPct) / 100);
       const multiAmt = Math.round((total * multiPct) / 100);
-      const hasGoldAlloc = goldAllowed && goldPct > 0;
+      const hasGoldAlloc = (goldAllowed || goldLeftOk) && goldPct > 0;
       const stabAmt = hasGoldAlloc
         ? Math.round((total * stabPct) / 100)
         : total - (liqAmt + eqAmt + multiAmt);
@@ -6309,6 +6517,8 @@
         total: total,
         prof: prof,
         goldAllowed: goldAllowed,
+        goldLeftOk: goldLeftOk,
+        goldLeftCap: goldLeftCap,
         liqPct: liqPct, stabPct: stabPct, eqPct: eqPct, multiPct: multiPct, goldPct: goldPct,
         liqAmt: liqAmt, stabAmt: stabAmt, eqAmt: eqAmt, multiAmt: multiAmt, goldAmt: goldAmt,
         singleStockCap: singleStockCap,
@@ -6364,6 +6574,15 @@
             tip: "按家庭总资产 10%–15% 封顶分批配置，不加杠杆",
             cls: "wb-gold",
           });
+        } else if (p.goldLeftOk) {
+          cards.push({
+            icon: "🧭",
+            name: "黄金左侧实物底仓",
+            pct: p.goldPct,
+            amt: p.goldAmt,
+            tip: "Track A 低费实物金 ETF（518660/518880）分 3 批限价建底仓；右侧追涨与高弹性金矿仍锁 0 元",
+            cls: "wb-gold-left",
+          });
         } else {
           cards.push({
             icon: "🛑",
@@ -6389,7 +6608,12 @@
 
       if (outRulesEl) {
         const rules = [];
-        if (!p.goldAllowed) {
+        if (!p.goldAllowed && p.goldLeftOk) {
+          rules.push(
+            "🧭 黄金左右双轨纪律：左侧满足出清条件，空仓/轻仓者可在 Track A 上限 " + p.goldLeftCap.toFixed(2) +
+            "%（约 " + fmtRmb(p.goldAmt) + "）内分 3 批限价低吸低费实物金 ETF（518660/518880）；右侧四关未过，追涨、杠杆与全部金矿股/金矿 ETF 仍严锁 0 元。"
+          );
+        } else if (!p.goldAllowed) {
           rules.push("🛑 黄金红灯观察锁：黄金新仓严格为 0 元（老持仓稳拿不乱割），原黄金预算已自动转泊活钱/短债池。");
         } else {
           rules.push("🥇 黄金上限纪律：任何情形下家庭黄金总占比严控 10%–15%，不加杠杆。");
@@ -6427,7 +6651,11 @@
           rules.push("🏠 提前还房贷无税基准（" + curMortgage.toFixed(2) + "%）：存量房贷利率属确定性无税回报；留足活钱后，若稳健存款/短债净收益低于 " + curMortgage.toFixed(2) + "%，优先评估提前还贷" + tailNote + "。");
         }
         if (curHasGold && !p.goldAllowed) {
-          rules.push("🪙 已有存量黄金：红灯观察期老仓稳拿不乱卖，新增资金严守 0 元不追高。");
+          rules.push(
+            p.goldLeftOk
+              ? "🪙 已有存量黄金：老仓稳拿不乱卖；若现有黄金仓位已达家庭资产上限 10%–15% 则不再叠加 Track A 左侧底仓，右侧追涨与金矿严锁 0 元。"
+              : "🪙 已有存量黄金：红灯观察期老仓稳拿不乱卖，新增资金严守 0 元不追高。"
+          );
         }
         if (curHasOffshore) {
           const rate = wCfg.usd_cny;
@@ -6541,7 +6769,11 @@
           "2. 稳健压舱 (" + p.stabPct + "%): " + fmtRmb(p.stabAmt) + "\n" +
           "3. 权益定投 (" + p.eqPct + "%): " + fmtRmb(p.eqAmt) + "\n" +
           "4. 跨境与多元 (" + p.multiPct + "%): " + fmtRmb(p.multiAmt) + "\n" +
-          "5. 黄金新仓: " + (p.goldAllowed ? fmtRmb(p.goldAmt) : "0 元（红灯观察期不新买）") + "\n" +
+          "5. 黄金新仓: " + (
+            p.goldAllowed
+              ? fmtRmb(p.goldAmt)
+              : (p.goldLeftOk ? fmtRmb(p.goldAmt) + "（左侧Track A实物金分3批·右侧与金矿0元）" : "0 元（红灯观察期不新买）")
+          ) + "\n" +
           "单股上限(8%): " + fmtRmb(p.singleStockCap);
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(summary).then(

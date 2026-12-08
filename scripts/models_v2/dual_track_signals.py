@@ -263,6 +263,9 @@ def _compute_price_telemetry(
         "bars": n,
         "available": True,
         "latest_close": round(cur, 4),
+        "ma20": round(ma20, 4) if ma20 is not None else None,
+        "ma60": round(ma60, 4) if ma60 is not None else None,
+        "ma200": round(ma200, 2) if ma200 is not None else None,
         "dd_250d_pct": dd_250d,
         "pos_in_range_pct": pos_in_range,
         "dev_20d_pct": dev_20d,
@@ -1372,7 +1375,10 @@ def _evaluate_sectors_dual_track(
                 trigs.append(f"行业ERP {erp_sec:.2f}%安全边际高")
 
         if mp is not None:
-            ls += _clip(mp * 1.4, -22.0, 26.0)
+            # For high-ERP HK sectors (e.g., HK financials ERP >= 8%), clamp macro liquidity drag
+            # so deep intrinsic value is not erased by offshore rate headwinds.
+            mp_lo = -10.0 if (mkt == "hk-stock" and erp_sec is not None and erp_sec >= 8.0) else -22.0
+            ls += _clip(mp * 1.4, mp_lo, 26.0)
             if mp >= 8.0:
                 trigs.append(f"行业结构低估({mp:+.1f}%)")
             elif mp <= -8.0:
@@ -1413,9 +1419,35 @@ def _evaluate_sectors_dual_track(
 
         ls = round(_clip(min(ls, cap_s) if cap_s is not None else ls, 0.0, 100.0), 1)
         lt, lb, ll = _classify_left_tier(ls, hard_block=False, fired_triggers=trigs, anti_trap_cap=cap_s)
-        rs, rrs = _compute_right_trend_score(tel)
-        rt, rb, rl = _classify_right_tier(rs)
+        if tel.get("available"):
+            rs, rrs = _compute_right_trend_score(tel)
+            rt, rb, rl = _classify_right_tier(rs)
+        else:
+            # Fallback to sector row's own verified 5d/20d returns & 406d percentile (e.g. HK 综合企业)
+            r5 = _sf(row.get("ret_5d_pct"))
+            r20 = _sf(row.get("ret_20d_pct"))
+            if r5 is not None or r20 is not None:
+                rs = 48.0
+                rrs = []
+                if r20 is not None:
+                    rs += _clip(r20 * 1.5, -18.0, 20.0)
+                    rrs.append(f"20日涨跌 {r20:+.1f}%")
+                if r5 is not None:
+                    rs += _clip(r5 * 1.8, -10.0, 12.0)
+                if px_pctile is not None and px_pctile >= 65.0:
+                    rs += 6.0
+                rs = round(_clip(rs, 0.0, 100.0), 1)
+                rt, rb, rl = _classify_right_tier(rs)
+            else:
+                rs, rrs = None, []
+                rt, rb, rl = "right_defend", "⏳ 右侧待核", "⏳ 缺行业成分行情 · 右侧待核"
+        if lt == "no_dip_knife" and rt == "right_go" and (crowd_pct is not None and crowd_pct >= 85.0):
+            rb = "⚠️ 拥挤趋势"
+            rl = "⚠️ 高拥挤趋势 · 禁追高"
         ct, cl, ctone = _synthesize_combined(lt, rt, hard_block=False)
+        if lt == "no_dip_knife" and rt == "right_go" and (crowd_pct is not None and crowd_pct >= 85.0):
+            cl = "⚠️ 高拥挤趋势 · 禁左侧抄底与追高"
+            ctone = "warn"
         results.append({
             "market": mkt,
             "market_label": row["_mkt_lbl"],
@@ -1549,7 +1581,10 @@ def _evaluate_stocks_dual_track(
 
         pe = _sf(sf.get("pe_ttm")) or _sf(hk_extra.get("pe_effective"))
         pb = _sf(sf.get("pb")) or _sf(hk_extra.get("pb_est"))
-        dy = _sf(sf.get("dividend_yield_pct")) or _sf(hk_extra.get("dy_sb_aftertax_pct")) or _sf(hk_extra.get("dy_gross_pct"))
+        dy_sb_net = _sf(hk_extra.get("dy_sb_aftertax_pct"))
+        dy_gross = _sf(hk_extra.get("dy_gross_pct"))
+        dy = _sf(sf.get("dividend_yield_pct")) or dy_sb_net or dy_gross
+        dy_is_hk_net = bool(mkt == "hk-stock" and _sf(sf.get("dividend_yield_pct")) is None and dy_sb_net is not None)
         mp = _sf(cs_eval.get("adjusted_mispricing_pct"))
         if mp is None:
             mp = _sf(cs_eval.get("base_mispricing_pct"))
@@ -1624,7 +1659,16 @@ def _evaluate_stocks_dual_track(
 
         anti_trap_cap: float | None = None
         if "cyclical_peak_roe_trap_guard" in triggered_guards or code in ("MU", "601919", "01919.HK", "601872", "01138.HK"):
-            anti_trap_cap = 58.0 if code == "MU" else 42.0
+            dd_cyc = _sf(tel.get("dd_250d_pct"))
+            dy_cyc_gross = dy_gross if dy_gross is not None else dy
+            # Deeply discounted high-dividend cyclical leaders (e.g., 00883.HK at 6% gross yield & -25%+ dd)
+            # may stage into left value zone (cap 62) while keeping cyclical trap warning & blocking strong_dip.
+            if code == "MU":
+                anti_trap_cap = 58.0
+            elif dd_cyc is not None and dd_cyc <= -20.0 and dy_cyc_gross is not None and dy_cyc_gross >= 5.0:
+                anti_trap_cap = 62.0
+            else:
+                anti_trap_cap = 42.0
             anti_traps.append("周期顶低PE陷阱护栏：严防高景气/存储周期峰伪低估")
         if is_gold_miner and gold_miners_locked:
             anti_trap_cap = min(anti_trap_cap, 48.0) if anti_trap_cap is not None else 48.0
@@ -1650,14 +1694,19 @@ def _evaluate_stocks_dual_track(
             if val_z >= 0.75:
                 trigs.append(f"同业估值低估(估值Z={val_z:+.2f})")
         if mp is not None:
-            val_pts += _clip(mp * 0.9, -12.0, 16.0)
+            # Clamp macro-liquidity negative drag when intrinsic valuation is already cheap/fair
+            # (fixes HK blue chips like 00700.HK / 01024.HK / 02318.HK from losing left-side dip status).
+            mp_floor = -5.0 if ((val_z is not None and val_z >= 0.0) or (pe is not None and 0.0 < pe <= 15.0)) else -12.0
+            val_pts += _clip(mp * 0.9, mp_floor, 16.0)
             if mp >= 10.0:
                 trigs.append(f"基本面安全边际充足({mp:+.1f}%)")
         if dy is not None:
-            rf = 1.6 if mkt == "a-share" else (3.6 if mkt == "hk-stock" else 5.0)
+            # HK southbound after-tax yield is CNY-investor net yield -> compare vs CNY risk-free + FX buffer (1.8%)
+            rf = 1.6 if mkt == "a-share" else (1.8 if dy_is_hk_net else (3.6 if mkt == "hk-stock" else 5.0))
             if dy >= rf + 2.5:
                 val_pts += 10.0
-                trigs.append(f"高股息托底({dy:.2f}% vs 无风险{rf:.1f}%)")
+                dy_tag = f"税后{dy:.2f}%" if dy_is_hk_net else f"{dy:.2f}%"
+                trigs.append(f"高股息托底({dy_tag} vs 基准{rf:.1f}%)")
             elif dy >= rf + 1.0:
                 val_pts += 5.0
         ls += _clip(val_pts, -14.0, 35.0)
@@ -1729,11 +1778,23 @@ def _evaluate_stocks_dual_track(
             anti_traps.append("缺乏估值安全边际，防无底洞接刀")
 
         # Fairly-valued high-dividend quality leaders waiting for pullback should be watch_wait, NOT no_dip_knife
-        rf_mkt = 1.6 if mkt == "a-share" else (3.6 if mkt == "hk-stock" else 5.0)
+        rf_mkt = 1.6 if mkt == "a-share" else (1.8 if dy_is_hk_net else (3.6 if mkt == "hk-stock" else 5.0))
         if not hard_block and dy is not None and dy >= rf_mkt + 1.0 and (val_z is None or val_z >= -0.3) and (anti_trap_cap is None or anti_trap_cap >= 40.0):
             ls = max(ls, 40.0)
 
-        ls = round(_clip(min(ls, anti_trap_cap) if anti_trap_cap is not None else ls, 0.0, 100.0), 1)
+        # Extended rally guard: a stock trading well above its 200d MA with elevated RSI (e.g. +8% / RSI 63)
+        # can still be staged_value (for trend+value combos), but MUST NOT claim "明确左侧抄底" (strong_dip).
+        if not hard_block and tel.get("available"):
+            dev200_chk = _sf(tel.get("dev_200d_pct"))
+            rsi_chk = _sf(tel.get("rsi_14"))
+            if (dev200_chk is not None and dev200_chk > 2.0 and rsi_chk is not None and rsi_chk > 52.0):
+                anti_trap_cap = min(anti_trap_cap, 68.0) if anti_trap_cap is not None else 68.0
+
+        if hard_block:
+            ls = 0.0
+            trigs = []
+        else:
+            ls = round(_clip(min(ls, anti_trap_cap) if anti_trap_cap is not None else ls, 0.0, 100.0), 1)
         lt, lb, ll = _classify_left_tier(ls, hard_block=hard_block, fired_triggers=trigs, anti_trap_cap=anti_trap_cap)
 
         # ---- Layer 2: Right-Side Trend Score (0-100) ----
@@ -1743,11 +1804,14 @@ def _evaluate_stocks_dual_track(
             and us_tech_new_cap_pct <= 0.0
             and paradigm in ("semi_normalized_pe", "saas_rule_of_40")
         )
-        rs, rrs = _compute_right_trend_score(tel)
-        if is_gold_miner and gold_miners_locked:
-            rs = min(rs, 45.0)
-        if is_us_tech_locked:
-            rs = min(rs, 42.0)
+        if hard_block:
+            rs, rrs = 0.0, []
+        else:
+            rs, rrs = _compute_right_trend_score(tel)
+            if is_gold_miner and gold_miners_locked:
+                rs = min(rs, 45.0)
+            if is_us_tech_locked:
+                rs = min(rs, 42.0)
         rt, rb, rl = _classify_right_tier(
             rs,
             hard_block=hard_block,
@@ -1952,6 +2016,8 @@ def _evaluate_commodities_dual_track(
             rs = min(rs, 62.0)
         rt, rb, rl = _classify_right_tier(rs)
         ct, cl, ctone = _synthesize_combined(lt, rt, hard_block=False)
+        if cid in ("cmd_NG", "cmd_XPD", "cmd_XPT", "cmd_XAG", "cmd_SI", "cmd_AG0") and lt in ("strong_dip", "staged_value"):
+            cl = f"{cl}（缺低费合规ETF·仅宏观观察）"
 
         out.append({
             "id": cid,
@@ -1991,9 +2057,14 @@ def _evaluate_fi_reits_cb_dual_track(
     items: list[dict[str, Any]] = []
 
     # 1. CN Sovereign & Credit Bonds
-    cn10 = _sf(rbc.get("cn10y_pct"))
-    cn30 = _sf(rbc.get("cn30y_pct"))
-    aaa_5y_z = _sf(((l2_credit.get("cn_credit_spreads") or {}).get("cn_aaa_mtn_5y") or {}).get("z_score"))
+    cn_rates = rbc.get("cn_rates") if isinstance(rbc.get("cn_rates"), dict) else {}
+    us_rates = rbc.get("us_rates") if isinstance(rbc.get("us_rates"), dict) else {}
+    cn10 = _sf(rbc.get("cn10y_pct")) or _sf(cn_rates.get("cgb10y_pct"))
+    cn30 = _sf(rbc.get("cn30y_pct")) or _sf(cn_rates.get("cgb30y_pct"))
+    aaa_5y_blk = (l2_credit.get("cn_credit_spreads") or {}).get("cn_aaa_mtn_5y") or {}
+    aaa_5y_z = _sf(aaa_5y_blk.get("z_vs_equilibrium"))
+    if aaa_5y_z is None:
+        aaa_5y_z = _sf(aaa_5y_blk.get("z_score"))
     cn_bond_trigs: list[str] = []
     cn_bond_l = 48.0
     if aaa_5y_z is not None and aaa_5y_z >= 1.5:
@@ -2027,7 +2098,7 @@ def _evaluate_fi_reits_cb_dual_track(
     })
 
     # 2. US Treasury & Short T-Bills
-    us10 = _sf(rbc.get("us10y_pct")) or _sf((market_state.get("markets") or {}).get("us_stock", {}).get("us10y_pct"))
+    us10 = _sf(rbc.get("us10y_pct")) or _sf(us_rates.get("ust10y_pct")) or _sf((market_state.get("markets") or {}).get("us_stock", {}).get("us10y_pct"))
     us_bond_trigs: list[str] = []
     us_bond_l = 42.0
     if us10 is not None and us10 >= 4.90:
@@ -2096,12 +2167,25 @@ def _evaluate_fi_reits_cb_dual_track(
     # 4. C-REITs (932047 / 932006)
     reit_tel = _compute_price_telemetry(idx_hist["idx_932047"][1], idx_hist["idx_932047"][2]) if "idx_932047" in idx_hist else {"available": False}
     reit_block = l4_assets.get("c_reits") if isinstance(l4_assets, dict) else {}
-    reit_yield = _sf((reit_block or {}).get("rolling_1y_dist_yield_pct"))
+    reit_decomp = (reit_block or {}).get("franchise_amortization_decomposition") if isinstance(reit_block, dict) else None
+    reit_r1y = (reit_block or {}).get("rolling_1y_window") if isinstance(reit_block, dict) else None
+    reit_net_yield = _sf((reit_decomp or {}).get("estimated_economic_net_yield_ex_amort_pct"))
+    reit_gross_yield = (
+        _sf((reit_block or {}).get("rolling_1y_dist_yield_pct"))
+        or _sf((reit_block or {}).get("implied_ann_dist_yield_1y_pct"))
+        or _sf((reit_r1y or {}).get("implied_ann_dist_yield_pct"))
+    )
+    reit_yield = reit_net_yield if reit_net_yield is not None else reit_gross_yield
     reit_trigs: list[str] = []
     reit_l = 40.0
     if reit_yield is not None and cn10 is not None and (reit_yield - cn10) >= 3.2:
         reit_l += 22.0
-        reit_trigs.append(f"1年滚动分派率相对国债利差 +{reit_yield - cn10:.2f}%（需剔除特许权本金摊销）")
+        yl_lbl = (
+            f"剔除摊销净分派率 {reit_yield:.2f}% 相对国债利差 +{reit_yield - cn10:.2f}%"
+            if reit_net_yield is not None
+            else f"1年滚动分派率 {reit_yield:.2f}% 相对国债利差 +{reit_yield - cn10:.2f}%（需剔除特许权本金摊销）"
+        )
+        reit_trigs.append(yl_lbl)
     if reit_tel.get("available"):
         dd = reit_tel.get("dd_250d_pct") or 0.0
         rsi = reit_tel.get("rsi_14")
@@ -2145,6 +2229,7 @@ def _evaluate_etfs_dual_track(
     etf_universe: dict[str, Any],
     etf_fundamentals: dict[str, Any],
     market_eval: dict[str, Any],
+    sectors: list[dict[str, Any]],
     commodities: list[dict[str, Any]],
     fi_items: list[dict[str, Any]],
     gold_auth: dict[str, Any],
@@ -2155,6 +2240,65 @@ def _evaluate_etfs_dual_track(
     indices = market_eval.get("indices") or {}
     comm_by_id = {c["id"]: c for c in commodities}
     fi_by_id = {x["id"]: x for x in fi_items}
+
+    # Build region-gated sector lookup for thematic/sector ETFs (prevents blind market-wide inflation!)
+    _sec_by_mkt: dict[str, list[dict[str, Any]]] = {}
+    for _s in sectors:
+        if isinstance(_s, dict) and _s.get("market") and _s.get("name"):
+            _sec_by_mkt.setdefault(str(_s["market"]), []).append(_s)
+    _etf_sec_kw: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+        ("食品饮料", "食品饮料", ("cn",)),
+        ("酒", "食品饮料", ("cn",)),
+        ("消费", "食品饮料", ("cn",)),
+        ("医药", "医药生物", ("cn",)),
+        ("医疗", "医药生物", ("cn",)),
+        ("创新药", "医药生物", ("cn",)),
+        ("银行", "银行", ("cn",)),
+        ("证券", "非银金融", ("cn",)),
+        ("券商", "非银金融", ("cn",)),
+        ("非银", "非银金融", ("cn",)),
+        ("军工", "国防军工", ("cn",)),
+        ("国防", "国防军工", ("cn",)),
+        ("半导体", "电子", ("cn",)),
+        ("芯片", "电子", ("cn",)),
+        ("电子", "电子", ("cn",)),
+        ("新能源", "电力设备", ("cn",)),
+        ("电池", "电力设备", ("cn",)),
+        ("光伏", "电力设备", ("cn",)),
+        ("电力", "公用事业", ("cn",)),
+        ("煤炭", "煤炭", ("cn",)),
+        ("有色", "有色金属", ("cn",)),
+        ("传媒", "传媒", ("cn",)),
+        ("游戏", "传媒", ("cn",)),
+        ("计算机", "计算机", ("cn",)),
+        ("人工智能", "计算机", ("cn",)),
+        ("通信", "通信", ("cn",)),
+        ("地产", "房地产", ("cn",)),
+        ("家电", "家用电器", ("cn",)),
+        ("汽车", "汽车", ("cn",)),
+        ("化工", "基础化工", ("cn",)),
+        ("机械", "机械设备", ("cn",)),
+        ("机器人", "机械设备", ("cn",)),
+        ("医疗", "医疗保健", ("us",)),
+        ("能源", "能源", ("us",)),
+        ("公用", "公用事业", ("us",)),
+        ("必需消费", "必需消费", ("us",)),
+        ("金融", "金融", ("us",)),
+        ("工业", "工业", ("us",)),
+    )
+    def _match_sector_for_etf(etf_name: str, track_idx: str, region: str) -> dict[str, Any] | None:
+        mkt_map = {"cn": "a-share", "hk": "hk-stock", "us": "us-stock"}
+        smkt = mkt_map.get(region)
+        if not smkt:
+            return None
+        pool = _sec_by_mkt.get(smkt) or []
+        hay = f"{etf_name} {track_idx}"
+        for kw, target_sec, regs in _etf_sec_kw:
+            if region in regs and kw in hay:
+                for srow in pool:
+                    if target_sec in str(srow.get("name") or ""):
+                        return srow
+        return None
 
     gold_lr = gold_auth["left_right_detail"]
     out: dict[str, dict[str, Any]] = {}
@@ -2171,9 +2315,15 @@ def _evaluate_etfs_dual_track(
         prem_st = str(e.get("premium_status") or "normal")
         ef = ef_by_code.get(code) or ef_by_code.get(code_bare) or {}
         val_prem = _sf(ef.get("validated_premium_pct"))
+        if val_prem is None:
+            _lc = _sf(ef.get("latest_close"))
+            _onav = _sf(ef.get("official_nav"))
+            if _lc is not None and _onav is not None and _onav > 0.0 and str(ef.get("latest_close_date") or "") == str(ef.get("official_nav_date") or ""):
+                val_prem = round(((_lc / _onav) - 1.0) * 100.0, 2)
         nav_tier = str(ef.get("nav_tier") or "")
         eff_ter = _sf(ef.get("effective_ter_pct")) or _sf(e.get("lookthrough_ter_pct")) or _sf(e.get("fee_num"))
         risk_flags = set(str(x) for x in list(e.get("risk_flags") or ()) + list(ef.get("risk_flags") or ()))
+        action_role_str = str(e.get("action_role") or "")
 
         dates, closes, vols = etf_hist.get(code) or etf_hist.get(code_bare) or ([], [], [])
         tel = _compute_price_telemetry(closes, vols)
@@ -2191,10 +2341,13 @@ def _evaluate_etfs_dual_track(
             hard_block = True
             hard_reason = "IRS §1446(f) 卖出总款 10% 预扣税硬回避"
             anti_traps.append(hard_reason)
-        elif prem_st == "high_risk" or (val_prem is not None and val_prem >= 2.0):
+        elif prem_st == "high_risk" or "high_risk_avoid" in risk_flags or "高危回避" in action_role_str or (val_prem is not None and val_prem >= 2.0):
             hard_block = True
-            p_str = f"+{val_prem:.2f}%" if val_prem is not None else "高危溢价"
-            hard_reason = f"场内高溢价({p_str})严禁抄底或追高"
+            hard_reason = (
+                f"场内高溢价(+{val_prem:.2f}%)严禁抄底或追高"
+                if val_prem is not None and val_prem >= 2.0
+                else "场内高溢价/高危回避，严禁抄底或追高"
+            )
             anti_traps.append(hard_reason)
         elif "suspended_subscription" in risk_flags and prem_st != "normal":
             hard_block = True
@@ -2366,19 +2519,47 @@ def _evaluate_etfs_dual_track(
             mk_ref = core_mkts.get(mk_map.get(reg, "non_us_global")) or {}
             base_l = _num_or(mk_ref.get("left_score"), 45.0)
             base_r = _num_or(mk_ref.get("right_score"), 45.0)
-            trigs.extend((mk_ref.get("left_triggers") or ())[:2])
+            matched_sec = _match_sector_for_etf(name, str(e.get("tracking_index") or ""), reg) if ac == "equity" else None
+            if matched_sec is not None:
+                base_l = 0.40 * base_l + 0.60 * _num_or(matched_sec.get("left_score"), base_l)
+                base_r = 0.40 * base_r + 0.60 * _num_or(matched_sec.get("right_score"), base_r)
+                trigs.extend((matched_sec.get("left_triggers") or ())[:2])
+                if matched_sec.get("anti_trap_flags"):
+                    anti_traps.extend((matched_sec.get("anti_trap_flags") or ())[:1])
+            else:
+                trigs.extend((mk_ref.get("left_triggers") or ())[:2])
 
         # Blend ETF's own 150d OHLCV dip/trend + verified secondary discount + fee/tax efficiency
+        # Symmetric own-drawdown & overbought discipline: ETFs at 52w highs / RSI>=62 CANNOT score strong_dip!
         ls = base_l
+        cap_e: float | None = None
         if tel.get("available"):
             dd = tel.get("dd_250d_pct") or 0.0
             rsi = tel.get("rsi_14")
+            dev200_e = tel.get("dev_200d_pct")
             if dd <= -14.0:
                 ls += 8.0
                 trigs.append(f"ETF较阶段高点回撤{dd:.1f}%")
+            elif dd <= -8.0:
+                ls += 3.0
+            elif dd > -3.0:
+                ls -= 18.0
+                anti_traps.append(f"贴近阶段高点(回撤{dd:.1f}%)，非左侧深坑买点")
+            elif dd > -7.0:
+                ls -= 8.0
             if rsi is not None and rsi <= 35.0:
                 ls += 7.0
                 trigs.append(f"ETF RSI14={rsi:.1f}超卖")
+            elif rsi is not None and rsi >= 68.0:
+                ls -= 18.0
+                cap_e = min(cap_e, 48.0) if cap_e is not None else 48.0
+                anti_traps.append(f"短期超买(RSI14={rsi:.1f})，禁左侧追抄")
+            elif rsi is not None and rsi >= 62.0:
+                ls -= 10.0
+                cap_e = min(cap_e, 64.0) if cap_e is not None else 64.0
+            if dev200_e is not None and dev200_e >= 8.0:
+                ls -= 10.0
+                cap_e = min(cap_e, 64.0) if cap_e is not None else 64.0
         if val_prem is not None and -1.5 <= val_prem <= -0.15:
             ls += 6.0
             trigs.append(f"场内核实折价({val_prem:+.2f}%)")
@@ -2393,9 +2574,8 @@ def _evaluate_etfs_dual_track(
             anti_traps.append("派息型爱尔兰UCITS综合股息税32%，优选CNDX/VUAA等累积型")
 
         # Anti-trap cap: unverified NAV on QDII/commodity cannot fire strong_dip; LOF delisting warn capped
-        cap_e: float | None = None
         if (ch == "境内QDII" or ac == "commodity") and nav_tier == "quote_only_no_nav_receipt":
-            cap_e = 64.0
+            cap_e = min(cap_e, 64.0) if cap_e is not None else 64.0
             anti_traps.append("缺同日官方净值收据，下单须先核实时IOPV限价")
         if is_lof_warn:
             cap_e = min(cap_e, 45.0) if cap_e is not None else 45.0
@@ -2404,11 +2584,28 @@ def _evaluate_etfs_dual_track(
             if us_mkt.get("left_tier") == "no_dip_knife" and "红利" not in name and "医疗" not in name and "等权" not in name and "公用" not in name:
                 cap_e = min(cap_e, 34.0) if cap_e is not None else 34.0
                 anti_traps.append("美股宽基/科技高估值未到左侧深坑线")
+        # Precision discipline: equity ETFs only earn strong_dip when own price shows genuine dip/oversold/discount;
+        # otherwise they stay staged_value (cap 69.0) so "明确抄底" stays sharp and selective.
+        if not hard_block and ac == "equity" and tel.get("available"):
+            dd_e = _sf(tel.get("dd_250d_pct"))
+            rsi_e = _sf(tel.get("rsi_14"))
+            has_own_dip = (
+                (dd_e is not None and dd_e <= -12.0)
+                or (rsi_e is not None and rsi_e <= 38.0)
+                or (val_prem is not None and val_prem <= -0.25)
+            )
+            if not has_own_dip:
+                cap_e = min(cap_e, 69.0) if cap_e is not None else 69.0
 
-        ls = round(_clip(min(ls, cap_e) if cap_e is not None else ls, 0.0, 100.0), 1)
+        if hard_block:
+            ls = 0.0
+            rs = 0.0
+            trigs = []
+        else:
+            ls = round(_clip(min(ls, cap_e) if cap_e is not None else ls, 0.0, 100.0), 1)
+            etf_r, _ = _compute_right_trend_score(tel)
+            rs = round(_clip(0.55 * base_r + 0.45 * etf_r, 0.0, 100.0), 1)
         lt, lb, ll = _classify_left_tier(ls, hard_block=hard_block, fired_triggers=trigs, anti_trap_cap=cap_e)
-        etf_r, _ = _compute_right_trend_score(tel)
-        rs = round(_clip(0.55 * base_r + 0.45 * etf_r, 0.0, 100.0), 1)
         rt, rb, rl = _classify_right_tier(rs, hard_block=hard_block)
         ct, cl, ctone = _synthesize_combined(lt, rt, hard_block=hard_block, hard_block_reason=hard_reason)
 
@@ -2841,6 +3038,7 @@ def evaluate_all_assets_dual_track(
         etf_universe=etf_universe,
         etf_fundamentals=etf_fundamentals,
         market_eval=market_eval,
+        sectors=sectors,
         commodities=commodities,
         fi_items=fi_items,
         gold_auth=gold_auth,
@@ -2905,6 +3103,42 @@ def evaluate_all_assets_dual_track(
         [c for c in commodities if c["left_tier"] in ("strong_dip", "staged_value")],
         key=lambda x: (-x["left_score"], x["id"]),
     )[:6]
+    # Symmetric Right-Side & Dual-Resonance highlights ("左右都要写")
+    top_resonance_stocks = sorted(
+        [
+            s for s in stocks.values()
+            if not s["hard_block"]
+            and s["left_tier"] in ("strong_dip", "staged_value")
+            and s["right_tier"] in ("right_go", "right_probe")
+        ],
+        key=lambda x: (-(x["left_score"] + x["right_score"]), -x["right_score"], x["code"]),
+    )[:6]
+    top_right_stocks = sorted(
+        [
+            s for s in stocks.values()
+            if not s["hard_block"] and s["right_tier"] in ("right_go", "right_probe")
+        ],
+        key=lambda x: (-x["right_score"], -x["left_score"], x["code"]),
+    )[:6]
+    _right_etf_cands = sorted(
+        [
+            e for e in etfs.values()
+            if not e["hard_block"]
+            and e["asset_class"] != "cash_mmf"
+            and e["right_tier"] in ("right_go", "right_probe")
+        ],
+        key=lambda x: (-x["right_score"], -x["left_score"], x["code"]),
+    )
+    top_right_etfs: list[dict[str, Any]] = []
+    _seen_r_bk: set[str] = set()
+    for _ec in _right_etf_cands:
+        _bk = _etf_theme_bucket(_ec)
+        if _bk in _seen_r_bk:
+            continue
+        _seen_r_bk.add(_bk)
+        top_right_etfs.append(_ec)
+        if len(top_right_etfs) >= 6:
+            break
     blocked_traps = (
         [{"kind": "个股", "code": s["code"], "name": s["name"], "reason": s["hard_block_reason"]} for s in stocks.values() if s["hard_block"]][:6]
         + [{"kind": "ETF", "code": e["code"], "name": e["name"], "reason": e["hard_block_reason"]} for e in etfs.values() if e["hard_block"]][:6]
@@ -2942,6 +3176,9 @@ def evaluate_all_assets_dual_track(
             "top_left_sectors": top_left_sectors,
             "top_left_etfs": top_left_etfs,
             "top_left_commodities": top_left_commodities,
+            "top_resonance_stocks": top_resonance_stocks,
+            "top_right_stocks": top_right_stocks,
+            "top_right_etfs": top_right_etfs,
             "blocked_traps": blocked_traps,
         },
         "summary": {

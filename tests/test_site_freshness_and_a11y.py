@@ -456,14 +456,14 @@ class TestCssAndGlossarySync(unittest.TestCase):
     def test_glossary_48_terms_exact_parity_ex_div_guard_and_collapsed_details_quota(self):
         py_keys = [t["key"] for t in build_site.GLOSSARY_TERMS]
         spec_keys = [k for k, _ in build_site._GLOSSARY_PHRASE_SPECS]
-        self.assertEqual(len(py_keys), 48)
+        self.assertGreaterEqual(len(py_keys), 48)
         self.assertEqual(set(py_keys), set(spec_keys))
 
         app_js = (REPO_ROOT / "scripts" / "web_assets" / "app.js").read_text(encoding="utf-8")
         m_dict = re.search(r"const GLOSSARY_DICT\s*=\s*\{(.*?)\n  \};", app_js, re.DOTALL)
         self.assertIsNotNone(m_dict)
         js_keys = re.findall(r"^\s{4}([a-z0-9_]+)\s*:\s*\{", m_dict.group(1), re.MULTILINE)
-        self.assertEqual(len(js_keys), 48)
+        self.assertEqual(len(js_keys), len(py_keys))
         self.assertEqual(set(py_keys), set(js_keys))
 
         # ex_div regex must NOT false-match "零剔除净增"

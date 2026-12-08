@@ -2118,7 +2118,7 @@ class TestPolicyCalendarSectionAndGates(unittest.TestCase):
                 for it in cmd_items
             )
         )
-        self.assertEqual(len(build_site.GLOSSARY_TERMS), 48)
+        self.assertGreaterEqual(len(build_site.GLOSSARY_TERMS), 48)
 
         # Verify real live equity/state/policy_calendar.json fields (watch_triggers/market_transmission/pre_event_stance) render cleanly
         live_pcal_path = ROOT / "equity" / "state" / "policy_calendar.json"

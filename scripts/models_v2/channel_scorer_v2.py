@@ -460,6 +460,19 @@ def evaluate_all_12_channels(
     ch_deltas = prop_20d["channel_deltas"]
     snap = fg["macro_snapshot"]
     gold_locked = bool(fi_result.get("gold_locked", True))
+    gold_left_base_only = False
+    gold_left_cap_pct = 0.0
+    if gold_locked:
+        try:
+            from scripts.gir_core.gold_authorization import gold_dual_track_authorization
+            _gsnap_p = root / "gold/data_snapshot.json"
+            if _gsnap_p.is_file():
+                _gauth = gold_dual_track_authorization(_load_json(_gsnap_p))
+                if _gauth.get("mode") == "left_base_only" and _gauth.get("left_authorized"):
+                    gold_left_base_only = True
+                    gold_left_cap_pct = float(_gauth.get("left_cap_pct") or 0.0)
+        except Exception:
+            gold_left_base_only = False
     as_of_date = date.fromisoformat(str(fi_result["as_of_date"]))
 
     l1 = fi_result["layer1_sovereign_curves"]
@@ -558,7 +571,11 @@ def evaluate_all_12_channels(
             "hard_locked": hard_locked,
             "exclude_gold": gold_locked,
             "gold_lock_enforced": gold_locked,
-            "compliance_badge": "物理零黄金（黄金红灯防守期）" if gold_locked else "常规风控",
+            "compliance_badge": (
+                "非金渠道独立评分（实物金左侧Track A单轨管理·右侧/金矿0%）"
+                if gold_left_base_only
+                else ("物理零黄金（黄金红灯防守期）" if gold_locked else "常规风控")
+            ),
             "causal_macro_delta": round(float(ch_deltas.get(cid, 0.0)), 2),
             "top_3_causal_drivers": _top_3_causal_drivers(cid, node_states),
             "actuarial_metrics": actuarial_metrics,
@@ -1291,7 +1308,11 @@ def evaluate_all_12_channels(
         },
         red_line_alerts=[
             "161226白银LOF与溢价超2%的商品基金严格拦截，严禁追高！",
-            "商品基金需核对底层合约和展期费用。黄金红灯期间排除黄金敞口。",
+            (
+                f"商品基金须核对底层合约与展期费用。黄金左侧 Track A 实物金底仓在上限 {gold_left_cap_pct:.2f}% 内分批管理，右侧追涨与金矿锁 0%。"
+                if gold_left_base_only
+                else "商品基金需核对底层合约和展期费用。黄金红灯期间排除黄金敞口。"
+            ),
         ],
         summary_zh=f"非金卫星分流：{near_txt}{hi_txt}；161226({score_161226:.0f}分红灯)严格拦截。",
     )

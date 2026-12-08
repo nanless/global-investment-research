@@ -793,12 +793,23 @@ def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
     )
     layer1 = cm.get("layer1_gold_valuation_and_policy") or {}
     pol = layer1.get("execution_policy") or {}
-    pol_banner = (
-        f'<div class="causal-legend"><strong>🛡️ 黄金跨项目互斥门控：</strong>'
-        f'{_esc(pol.get("action_status_zh") or "红灯禁开新仓")} · '
-        f'目标新仓上限 <strong>{_fmt_num(pol.get("target_new_tranche_pct"), "%", 0)}</strong>'
-        "（无偏结构估值与执行权限完全解耦，严禁以伪估值惩罚替代合规锁）。</div>"
-    )
+    g_auth = cm.get("gold_dual_track_auth") if isinstance(cm.get("gold_dual_track_auth"), dict) else {}
+    g_left_only = bool(g_auth.get("mode") == "left_base_only" and (g_auth.get("left_authorized") or g_auth.get("left_buy_allowed")))
+    g_left_cap = float(g_auth.get("left_cap_pct") or g_auth.get("left_buy_cap_pct") or 0.0)
+    if g_left_only:
+        pol_banner = (
+            f'<div class="causal-legend"><strong>🛡️ 黄金左右双轨门控：</strong>'
+            f'左侧 Track A 实物金底仓上限 <strong>{g_left_cap:.2f}%</strong>（逢回调分批限价） · '
+            f'右侧追涨（Track B）与高弹性金矿股/金矿 ETF 仍严锁 <strong>0%</strong>'
+            "（无偏结构估值与执行权限完全解耦）。</div>"
+        )
+    else:
+        pol_banner = (
+            f'<div class="causal-legend"><strong>🛡️ 黄金跨项目互斥门控：</strong>'
+            f'{_esc(pol.get("action_status_zh") or "红灯禁开新仓")} · '
+            f'目标新仓上限 <strong>{_fmt_num(pol.get("target_new_tranche_pct"), "%", 0)}</strong>'
+            "（无偏结构估值与执行权限完全解耦，严禁以伪估值惩罚替代合规锁）。</div>"
+        )
 
     pmi = (cm.get("data_provenance") or {}).get("manufacturing_pmi") or {}
     pmi_note = ""
@@ -835,13 +846,19 @@ def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
             "</tr>"
         )
 
+    _miner_codes = {"517520", "159562", "GDX", "GDXJ"}
     etf_rows: list[str] = []
     for e in etfs:
         val = e.get("valuation") or {}
         fr = e.get("structural_frictions") or {}
         notes: list[str] = []
         if e.get("gold_locked"):
-            notes.append("红灯互斥锁·新仓0%")
+            ecode_u = str(e.get("code") or "").strip().upper()
+            is_miner_e = ecode_u in _miner_codes or "金矿" in str(e.get("name_zh") or "") or "黄金股" in str(e.get("name_zh") or "")
+            if g_left_only and not is_miner_e and not fr.get("us_estate_tax_situs_risk"):
+                notes.append(f"实物金左侧Track A(≤{g_left_cap:.2f}%) · 右侧锁0%")
+            else:
+                notes.append("红灯互斥锁·右侧/金矿新仓0%" if g_left_only else "红灯互斥锁·新仓0%")
         if fr.get("lof_delisting_risk"):
             notes.append("LOF 2027-12-31 拟议退出风险")
         if fr.get("us_estate_tax_situs_risk"):
@@ -870,7 +887,7 @@ def _render_commodities_pane(cm: dict[str, Any] | None) -> str:
         '<div class="table-wrap"><table class="data-table">'
         "<thead><tr><th>商品基准</th><th>估值价与区间起点</th><th>展期年化</th><th>基础估值</th><th>修正估值</th><th>5日80%收益区间</th><th>20日80%收益区间</th><th>合规与状态</th><th>估值与预测依据</th></tr></thead>"
         f"<tbody>{''.join(bm_rows)}</tbody></table></div>"
-        f'<h4 class="gaa-subhead">二、{len(etfs)} 只黄金与大宗商品 ETF（{n_gold_etf} 只黄金红灯锁 + {n_non_gold_cmd} 只商品期货溢价/展期）</h4>'
+        f'<h4 class="gaa-subhead">二、{len(etfs)} 只黄金与大宗商品 ETF（{n_gold_etf} 只{"黄金双轨管控" if g_left_only else "黄金红灯锁"} + {n_non_gold_cmd} 只商品期货溢价/展期）</h4>'
         '<div class="table-wrap"><table class="data-table">'
         "<thead><tr><th>ETF / 通道</th><th>收盘</th><th>同日净值折溢价</th><th>商品估值情景</th><th>合规与交易状态</th><th>核心驱动</th></tr></thead>"
         f"<tbody>{''.join(etf_rows)}</tbody></table></div>"
@@ -1091,10 +1108,17 @@ def render_global_all_asset_panel(
     n_nodes = sum(int(v or 0) for v in (counts.get("bespoke_causal_nodes_by_track") or {}).values())
 
     n_gold_locked_etfs = int(audit.get("gold_locked_etf_count") or 13)
+    g_dt_auth = global_all_assets.get("gold_dual_track_auth") if isinstance(global_all_assets.get("gold_dual_track_auth"), dict) else {}
+    g_dt_left_only = bool(audit.get("gold_locked_global") and g_dt_auth.get("mode") == "left_base_only" and (g_dt_auth.get("left_authorized") or g_dt_auth.get("left_buy_allowed")))
+    g_dt_cap = float(g_dt_auth.get("left_cap_pct") or g_dt_auth.get("left_buy_cap_pct") or 0.0)
     gold_badge = (
-        f'<span class="status-chip chip-danger">🛡️ 黄金红灯全域锁（{n_gold_locked_etfs} 黄金 ETF + 涉金矿企新仓 0%）</span>'
-        if audit.get("gold_locked_global")
-        else '<span class="status-chip chip-ok">黄金四关齐备放行</span>'
+        f'<span class="status-chip chip-warn">🛡️ 黄金左右双轨门控（实物金左侧Track A≤{g_dt_cap:.2f}% · 右侧追涨与金矿新仓0%）</span>'
+        if g_dt_left_only
+        else (
+            f'<span class="status-chip chip-danger">🛡️ 黄金红灯全域锁（{n_gold_locked_etfs} 黄金 ETF + 涉金矿企新仓 0%）</span>'
+            if audit.get("gold_locked_global")
+            else '<span class="status-chip chip-ok">黄金四关齐备放行</span>'
+        )
     )
 
     header_html = (

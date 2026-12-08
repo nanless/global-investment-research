@@ -3041,10 +3041,52 @@ GLOSSARY_TERMS: tuple[dict[str, str], ...] = (
     },
     {
         "key": "traffic_light",
-        "term": "红绿灯信号（红灯停 / 黄灯 / 绿灯）",
+        "term": "红绿灯信号与左右双轨（硬排雷 / 左侧抄底 / 右侧趋势）",
         "cat": "基础入门",
-        "plain": "红绿灯不是预测明天涨跌，而是仓位安全阀：绿灯代表赔率划算可分批，黄灯代表拉锯观望，红灯停代表风险收益比偏弱。",
-        "avoid": "避坑提醒：红灯停绝不等于恐慌清仓，而是老底仓稳拿不乱卖、新钱先放稳钱池暂不追高或暂不新买。",
+        "plain": "本站将信号拆成三层：第 0 层「硬排雷」一票否决涉币禁令、退市、高溢价(≥2%)与未落地财报雷；第 1 层「左侧价值轨」识别高安全边际与深跌超卖，给出分批低吸窗口；第 2 层「右侧趋势轨」用均线与动量判断顺势追涨时机。",
+        "avoid": "避坑提醒：右侧红灯不等于永远空仓踏空，左侧有明确高赔率信号时可按上限分批低吸；反之跌得再深但踩中硬排雷或估值仍贵的标的严禁接飞刀。",
+    },
+    {
+        "key": "dual_track",
+        "term": "左右双轨交易（左侧分批抄底 × 右侧趋势主攻）",
+        "cat": "基础入门",
+        "plain": "左侧交易看估值便宜与恐慌超卖、在下跌过程中分批低吸；右侧交易看均线站稳与动量转强、等趋势确立后顺势加码。双轨并用既不错过深坑筹码，也不在半山腰盲目追高。",
+        "avoid": "避坑提醒：左侧低吸必须分 3 批挂限价单、设单股 ≤8% 上限；右侧追涨必须等站稳 200 日线与成交放量确认。",
+    },
+    {
+        "key": "anti_knife",
+        "term": "硬排雷与反接飞刀护栏（Layer-0）",
+        "cat": "基础入门",
+        "plain": "在计算左侧抄底分之前先过 5 道硬门槛：央行 42 号涉币禁令、拟退市/停申、场内高溢价 ≥+2%、未落地重大财报/信用死线、亏损或周期顶低 PE 伪低估陷阱，触发即一票否决锁 0%。",
+        "avoid": "避坑提醒：跌得多 ≠ 便宜，例如高溢价商品 LOF 或延迟季报的标的，跌再多也绝不能左侧接刀。",
+    },
+    {
+        "key": "gold_track_ab",
+        "term": "黄金左右双轨（Track A 实物底仓 vs Track B 右侧动量）",
+        "cat": "大盘信号",
+        "plain": "黄金将底仓与追涨彻底解耦：Track A 仅针对低费实物金 ETF/金条，在极值出清且无极端熔断时允许小比例（上限 ≤7%）左侧分批建底仓；Track B 与高弹性金矿股/金矿 ETF 必须等四道右侧红绿灯全过才解锁。",
+        "avoid": "避坑提醒：即使左侧 Track A 实物底仓开放，高弹性金矿股（紫金/山东黄金/517520/GDX）与杠杆期金依然严格红灯锁 0%。",
+    },
+    {
+        "key": "rsi14",
+        "term": "14 日相对强弱指标（RSI14）",
+        "cat": "大盘信号",
+        "plain": "衡量近 14 个交易日上涨与下跌力量对比的温度计（0–100）。跌破 30–35 代表短期恐慌超卖、容易出现左侧反弹；冲上 68–70 代表短期过热超买，切忌盲目追高。",
+        "avoid": "避坑提醒：单看 RSI 低于 30 容易接飞刀，必须叠加估值安全边际、基本面无雷与分批限价纪律。",
+    },
+    {
+        "key": "cot_pctile",
+        "term": "CFTC 投机持仓分位（COT 分位）",
+        "cat": "大宗商品",
+        "plain": "统计美国期货交易委员会（CFTC）每周公布的投机基金净多头在近 138 周历史中的百分位：低于 15%–25% 说明多头极度出清、左侧赔率高；高于 88%–90% 说明多头极度拥挤、易发生踩踏。",
+        "avoid": "避坑提醒：大宗商品看 COT 抄底的同时，务必核对境内场内 ETF 的实时折溢价与期货换月展期磨损。",
+    },
+    {
+        "key": "pit_backtest",
+        "term": "严格时点样本外回测（PIT 回测）",
+        "cat": "基础入门",
+        "plain": "Point-in-Time（时点）回测指每天做决策时，严格只用当天收盘之前已经公开的数据（零未来函数），并扣除真实印花税与滑点费率，再做 ±20% 参数扰动检验稳健性。",
+        "avoid": "避坑提醒：不扣费率、偷看未来财报或调出一组过拟合参数的回测毫无实盘参考价值。",
     },
     {
         "key": "dfii10",
@@ -3444,6 +3486,12 @@ _GLOSSARY_EXISTING_KEY_RE = re.compile(r'data-term="([a-z0-9_]+)"')
 _GLOSSARY_PHRASE_SPECS: tuple[tuple[str, str], ...] = (
     ("four_buckets", r"四笔钱规划|四笔钱"),
     ("traffic_light", r"买金四步红绿灯|四步买金红绿灯|红绿灯信号|红绿灯"),
+    ("dual_track", r"左右双轨交易|全资产左右双轨|左右双轨"),
+    ("anti_knife", r"反接飞刀护栏|硬排雷红线|Layer-0\s*硬排雷"),
+    ("gold_track_ab", r"Track\s*A\s*实物底仓|Track\s*A/B|黄金左右双轨"),
+    ("rsi14", r"14\s*日相对强弱指标|\bRSI14\b"),
+    ("cot_pctile", r"CFTC\s*投机持仓分位|COT\s*分位"),
+    ("pit_backtest", r"严格时点样本外回测|严格样本外（PIT）|PIT\s*回测"),
     ("dfii10", r"10\s*年(?:期)?美债真实利率|(?<![A-Za-z0-9])DFII10(?![A-Za-z0-9])"),
     ("erp", r"股权风险溢价|\bERP\b"),
     ("hibor", r"香港银行同业拆息|\bHIBOR\b"),
@@ -3753,22 +3801,34 @@ def _build_cmd_nav_items(
                 "keywords": "股池 筛选器 龙头 7维 深研 screener stocks",
             },
             {
-                "title": "快捷视图：估值低于同行",
-                "meta": "股池预设 · 红灯期可配置防弹衣底座",
-                "href": f"{base_prefix}screener.html#preset=base",
-                "keywords": "底座 绿灯 防守 base green",
+                "title": "🎯 全资产左右双轨雷达（左侧明确抄底 × 右侧趋势）",
+                "meta": "首页总览 · 六大市场 + 54 板块 + 18 大宗 + 明确抄底龙头/ETF",
+                "href": f"{base_prefix}index.html#sec-dual-track-radar",
+                "keywords": "左右双轨 左侧 抄底 右侧 趋势 雷达 深坑 dual track",
+            },
+            {
+                "title": "快捷视图：🎯 明确左侧抄底龙头股",
+                "meta": "股池预设 · 已过反接飞刀护栏的高赔率深坑龙头",
+                "href": f"{base_prefix}screener.html#preset=left-strong-dip",
+                "keywords": "左侧 抄底 深坑 低吸 left dip strong",
+            },
+            {
+                "title": "快捷视图：🔥 左右共振（价值+趋势兼备）",
+                "meta": "股池预设 · 左侧估值有安全边际且右侧趋势占优",
+                "href": f"{base_prefix}screener.html#preset=dual-resonance",
+                "keywords": "左右共振 双轨 顺风 价值 趋势 resonance",
+            },
+            {
+                "title": "快捷视图：🧭 左侧低吸重点 ETF",
+                "meta": "ETF 预设 · 已剔除高溢价/停牌/LOF雷的左侧低吸池",
+                "href": f"{base_prefix}etfs.html#preset=left-dip",
+                "keywords": "etf 左侧 低吸 抄底 left dip",
             },
             {
                 "title": "快捷视图：高股息 ≥4% 龙头",
                 "meta": "股池预设 · 现金流与分红缓冲",
                 "href": f"{base_prefix}screener.html#preset=high-div",
                 "keywords": "高股息 分红 息率 dividend high-div",
-            },
-            {
-                "title": "快捷视图：近安全锚 ≤12%",
-                "meta": "股池预设 · 接近目标击球区间",
-                "href": f"{base_prefix}screener.html#preset=near-anchor",
-                "keywords": "安全锚 买点 击球 near-anchor",
             },
             {
                 "title": "快捷视图：A/H 倒挂折价股",
@@ -4958,6 +5018,7 @@ def _render_channel_overview_cards(
     base_prefix: str = "", compact: bool = False,
     eq_state: dict[str, Any] | None = None,
     channels_data: dict[str, Any] | None = None,
+    dt_signals: dict[str, Any] | None = None,
 ) -> str:
     """Render beginner-friendly overview cards grouped into 4 symmetric 3-card Layer-3 execution roles."""
     cards_by_id: dict[str, str] = {}
@@ -4983,6 +5044,7 @@ def _render_channel_overview_cards(
         stars_str, stars_lbl = _fmt_stars(_channel_risk_stars(ch))
         hnw_badge = '<span class="ch-hnw-badge">合格投资者</span>' if is_hnw else ""
         hnw_cls = " ch-hnw" if is_hnw else ""
+        dt_ch_badge_html = dual_track_panel.render_channel_card_dual_track_badge(dt_signals, cid, compact=compact)
 
         if compact:
             cards_by_id[cid] = (
@@ -4998,6 +5060,7 @@ def _render_channel_overview_cards(
                 f'<span class="ch-status ch-tone-{tone}">{esc(status)}</span>'
                 f"</div>"
                 f"</div>"
+                f"{dt_ch_badge_html}"
                 f'<p class="ch-ov-oneliner" id="channel-card-summary-{esc(cid)}">{esc(summary)}</p>'
                 f'<div class="ch-ov-foot">'
                 f'<a class="btn btn-sm" href="{esc(href)}">详情 →</a>'
@@ -5019,6 +5082,7 @@ def _render_channel_overview_cards(
                 f'<span class="ch-status ch-tone-{tone}">{esc(status)}</span>'
                 f"</div>"
                 f"</div>"
+                f"{dt_ch_badge_html}"
                 f'<p class="ch-ov-oneliner" id="channel-card-summary-{esc(cid)}">{esc(summary)}</p>'
                 f'<div class="ch-ov-ruler">'
                 f'<div class="ch-ruler-cell"><span class="ch-ruler-lbl">风险体感</span><span class="ch-ruler-val"><span class="ch-risk-stars" aria-label="{esc(stars_lbl)}">{stars_str}</span> {esc(stars_lbl)}</span></div>'
@@ -5093,7 +5157,12 @@ def _channel_overview_result(
     return tone, status, summary
 
 
-def _match_related_etfs_for_channel(ch: dict[str, Any] | str, etf_data: dict[str, Any] | None) -> list[dict[str, Any]]:
+def _match_related_etfs_for_channel(
+    ch: dict[str, Any] | str,
+    etf_data: dict[str, Any] | None,
+    *,
+    gold_left_ok: bool = False,
+) -> list[dict[str, Any]]:
     """Find matching ETFs from etf_universe.json for a specific channel detail page.
     Prioritizes explicit related_etf_codes on channel dict; gracefully falls back to category rules."""
     if not isinstance(etf_data, dict):
@@ -5103,13 +5172,23 @@ def _match_related_etfs_for_channel(ch: dict[str, Any] | str, etf_data: dict[str
         return []
 
     ch_id = str(ch.get("id", "")).strip() if isinstance(ch, dict) else str(ch or "").strip()
+    _phys_gold_codes = {"518660", "518880", "159934"}
 
     # 1. Exact code match via related_etf_codes (preferred for 12-channel schema)
     if isinstance(ch, dict) and isinstance(ch.get("related_etf_codes"), list) and ch["related_etf_codes"]:
-        by_code = {str(it.get("code", "")).strip().upper(): it for it in etfs if not it.get("gold_locked")}
+        by_code = {
+            str(it.get("code", "")).strip().upper(): it
+            for it in etfs
+            if (not it.get("gold_locked")) or (gold_left_ok and ch_id == "commodity_etfs" and str(it.get("code", "")).strip().upper() in _phys_gold_codes)
+        }
         exact: list[dict[str, Any]] = []
         seen: set[str] = set()
-        for raw_cd in ch["related_etf_codes"]:
+        raw_codes = list(ch["related_etf_codes"])
+        if gold_left_ok and ch_id == "commodity_etfs":
+            for gc in ("518660", "518880"):
+                if gc not in raw_codes:
+                    raw_codes.append(gc)
+        for raw_cd in raw_codes:
             cd = str(raw_cd or "").strip().upper()
             if cd and cd not in seen and cd in by_code:
                 exact.append(by_code[cd])
@@ -5120,13 +5199,15 @@ def _match_related_etfs_for_channel(ch: dict[str, Any] | str, etf_data: dict[str
     # 2. Graceful fallback matching by channel ID
     matched: list[dict[str, Any]] = []
     for it in etfs:
+        code = str(it.get("code", "")).upper()
         if it.get("gold_locked"):
+            if gold_left_ok and ch_id == "commodity_etfs" and code in _phys_gold_codes:
+                matched.append(it)
             continue
         cat = str(it.get("category", ""))
         mkt = str(it.get("market", ""))
         chan = str(it.get("channel", ""))
         name = str(it.get("name", ""))
-        code = str(it.get("code", "")).upper()
         if ch_id == "bonds" and mkt == "multi-asset" and ("债" in cat or "债" in name or "短融" in name):
             if "转债" not in name and "转债" not in cat:
                 matched.append(it)
@@ -5350,7 +5431,12 @@ def build_channel_detail_page(
         ch = report_corrections.private_channel_view(ch, channels_data.get("as_of_date"))
     as_of = str(channels_data.get("as_of_label") or "最新班次")
     as_of_date = _valid_iso_date(channels_data.get("as_of_date") or _extract_iso_date(as_of_cst))
-    mutex_note = str(channels_data.get("gold_mutex_note") or "").replace("零档红灯停", "红灯停")
+    gold_left_ok, gold_left_cap = _extract_gold_left_auth(realtime_eval)
+    mutex_note = (
+        f"黄金左右双轨解耦：左侧 Track A 低费实物金底仓可在上限 {gold_left_cap:.2f}% 内分批限价管理；右侧追涨与高弹性金矿仍严格红灯锁 0%，其余非金渠道独立评分。"
+        if gold_left_ok
+        else str(channels_data.get("gold_mutex_note") or "").replace("零档红灯停", "红灯停")
+    )
     btc_compliance_note = "银发〔2026〕42号监管红线：虚拟货币及加密资产境内配置严格为 0%，本门户仅保留只读宏观温度计，严禁任何加密资产交易或导流。"
     tone = str(ch.get("status_tone", "blue")).strip().lower()
     if tone not in ("green", "blue", "amber", "red"):
@@ -5517,7 +5603,7 @@ def build_channel_detail_page(
         else ""
     )
 
-    related_etfs = _match_related_etfs_for_channel(ch, etf_data)
+    related_etfs = _match_related_etfs_for_channel(ch, etf_data, gold_left_ok=gold_left_ok)
     ch_etf_causal_lookup = build_p5_asset_lookup(realtime_eval)["etfs"]
     ch_dt_signals = (realtime_eval or {}).get("dual_track_signals") if isinstance(realtime_eval, dict) else None
     ch_etf_dt_lookup = dual_track_panel.build_compact_etf_dual_track(ch_dt_signals)
@@ -5551,7 +5637,7 @@ def build_channel_detail_page(
         related_etfs = enriched_ch_etfs
 
         def _fmt_ch_etf_causal(item: dict[str, Any]) -> str:
-            return asset_evidence.fund_model_chips(item.get("causal_eval"))
+            return asset_evidence.fund_model_chips(item.get("causal_eval"), dual_track=item.get("dual_track"))
 
         def _fmt_ch_etf_close_div(item: dict[str, Any]) -> str:
             lbl = str(item.get("kline_close_label") or "").strip()
@@ -5561,14 +5647,18 @@ def build_channel_detail_page(
             dt_e = item.get("dual_track")
             if not isinstance(dt_e, dict):
                 return ""
+            if dt_e.get("hard_block"):
+                return '<div class="dt-mini-row"><span class="dt-pill dt-pill-danger">⛔ 硬排雷禁抄底 · 0%</span></div>'
             lt = str(dt_e.get("left_tier") or "")
             rt = str(dt_e.get("right_tier") or "")
             lt_cls = "dt-pill-left" if lt == "strong_dip" else ("dt-pill-ok" if lt == "staged_value" else ("dt-pill-neutral" if lt == "watch_wait" else "dt-pill-danger"))
             rt_cls = "dt-pill-right" if rt == "right_go" else ("dt-pill-warn" if rt == "right_probe" else "dt-pill-neutral")
+            ls_s = f" · {float(dt_e['left_score']):.0f}分" if isinstance(dt_e.get("left_score"), (int, float)) else ""
+            rs_s = f" · {float(dt_e['right_score']):.0f}分" if isinstance(dt_e.get("right_score"), (int, float)) else ""
             return (
                 '<div class="dt-mini-row">'
-                f'<span class="dt-pill {lt_cls}">左 {esc(dt_e.get("left_badge") or "待核")}</span>'
-                f'<span class="dt-pill {rt_cls}">右 {esc(dt_e.get("right_badge") or "待核")}</span>'
+                f'<span class="dt-pill {lt_cls}">左 {esc(dt_e.get("left_badge") or "待核")}{ls_s}</span>'
+                f'<span class="dt-pill {rt_cls}">右 {esc(dt_e.get("right_badge") or "待核")}{rs_s}</span>'
                 "</div>"
             )
 
@@ -5842,7 +5932,7 @@ _ETF_ASSET_CLASS_LABELS: dict[str, str] = {
     "fixed_income": "利率信用债",
     "cash_mmf": "现金货币盾",
     "convertible_bond": "可转债",
-    "gold": "黄金（红灯）",
+    "gold": "黄金（实物/矿股）",
     "commodity": "非金商品",
     "reits": "REITs",
 }
@@ -5982,10 +6072,26 @@ def _is_etf_high_risk(item: dict[str, Any]) -> bool:
     return any(tok in role_txt for tok in ("高危", "退市"))
 
 
+def _is_etf_physical_gold_left_open(item: dict[str, Any]) -> bool:
+    """True ONLY when a physical gold ETF has active Track A left-side base authorization without hard_block."""
+    dt_e = item.get("dual_track") if isinstance(item, dict) else None
+    return bool(
+        isinstance(dt_e, dict)
+        and dt_e.get("gold_sub_type") == "physical"
+        and dt_e.get("left_tier") in ("strong_dip", "staged_value")
+        and not dt_e.get("hard_block")
+    )
+
+
 def _etf_role_pill_display(item: dict[str, Any]) -> tuple[str, str]:
     """Return (pill_text, secondary_execution_note) so high-risk ETFs always show an explicit warning pill."""
     exec_note = str(item.get("execution_note") or "").strip()
     if item.get("gold_locked"):
+        if _is_etf_physical_gold_left_open(item):
+            return (
+                "左侧实物底仓(Track A) · 右侧锁0%",
+                "低费实物金逢回调分批限价，右侧追涨与金矿仍锁0%",
+            )
         return (exec_note or str(item.get("action_role") or "红灯锁 · 新仓0%").strip(), "")
     if _is_etf_high_risk(item):
         flags = {
@@ -6047,7 +6153,12 @@ def _is_event_risk_red(st: dict[str, Any] | None) -> bool:
     return True
 
 
-def _render_home_etf_showcase(etf_data: dict[str, Any] | None, total_pool: int) -> str:
+def _render_home_etf_showcase(
+    etf_data: dict[str, Any] | None,
+    total_pool: int,
+    *,
+    gold_left_ok: bool = False,
+) -> str:
     """Render 6 orthogonal ETF overview cards (3x2 grid) on index.html linking directly to filtered etfs.html views."""
     if not isinstance(etf_data, dict):
         return ""
@@ -6123,7 +6234,11 @@ def _render_home_etf_showcase(etf_data: dict[str, Any] | None, total_pool: int) 
             f"</a>"
         )
 
-    other_cnt_note = f" · 另含 {gold_cnt} 只黄金红灯锁 + {cmd_cnt} 只非金商品" if (gold_cnt or cmd_cnt) else ""
+    other_cnt_note = (
+        f" · 另含 {gold_cnt} 只黄金（实物左轨/矿股右锁） + {cmd_cnt} 只非金商品"
+        if gold_left_ok and (gold_cnt or cmd_cnt)
+        else (f" · 另含 {gold_cnt} 只黄金红灯锁 + {cmd_cnt} 只非金商品" if (gold_cnt or cmd_cnt) else "")
+    )
     return f"""
     <div class="sec-head" id="sec-etf-radar">
       <div>
@@ -6634,6 +6749,8 @@ def _render_crisis_ribbon(
     *,
     current_watches: dict[str, Any] | None = None,
     vix_10d: list[dict[str, Any]] | None = None,
+    gold_left_ok: bool = False,
+    gold_left_cap: float = 0.0,
 ) -> str:
     """Render top-of-page 7-pill 3-second Macro Weather & Crisis Brake Ribbon bound to latest archived primary sources."""
     linkages = eq_state.get("cross_market_linkages") or {}
@@ -6694,8 +6811,18 @@ def _render_crisis_ribbon(
         if (brent_val is not None and brent_live is not None and abs(brent_live - brent_val) >= 0.05)
         else (f"{brent_settle_day} 官结锚" if brent_settle_day else "通胀脉冲锚")
     )
-    gold_lbl = "红灯观察·暂不新买" if gold_blocked else str(gold_snap.get("tier_label") or "按档分批").split("（")[0]
-    gold_cls = "cr-danger" if gold_blocked else "cr-ok"
+    if gold_blocked and gold_left_ok and gold_left_cap > 0:
+        gold_lbl = f"左侧实物≤{gold_left_cap:.2f}% · 右侧锁0%"
+        gold_cls = "cr-warn"
+        gold_sub_cr = "Track A 实物分批 · 右侧/金矿红灯锁0%"
+    elif gold_blocked:
+        gold_lbl = "红灯观察·暂不新买"
+        gold_cls = "cr-danger"
+        gold_sub_cr = "四门红灯锁 · 点看现货金 K 线"
+    else:
+        gold_lbl = str(gold_snap.get("tier_label") or "按档分批").split("（")[0]
+        gold_cls = "cr-ok"
+        gold_sub_cr = "四门条件齐备 · 点看现货金 K 线"
     src_links = [
         f'<a href="{esc(card.source_url)}">{esc(card.label)}（{esc(card.source_label or "官方原件")}）</a>'
         for key in ("vix", "us10y", "hkma_bal")
@@ -6740,9 +6867,9 @@ def _render_crisis_ribbon(
         f'<span class="cr-sub">{esc(_format_risk_card_observation("jpy", watches["jpy"].observation))}</span>'
         "</a>"
         f'<a class="cr-pill {gold_cls}" href="charts.html#sym=cmd_XAU">'
-        '<span class="cr-lbl">黄金风控锁</span>'
+        '<span class="cr-lbl">黄金双轨风控</span>'
         f'<span class="cr-val">{esc(gold_lbl)}</span>'
-        '<span class="cr-sub">四门红灯锁 · 点看现货金 K 线</span>'
+        f'<span class="cr-sub">{esc(gold_sub_cr)}</span>'
         "</a>"
         f'<a class="cr-pill cr-compliance" href="charts.html#sym=crypto_BTC">'
         '<span class="cr-lbl">BTC 流动风向</span>'
@@ -6920,15 +7047,37 @@ def _personal_fx_quote(eq_state: dict) -> tuple[float | None, str]:
     return None, ""
 
 
+def _extract_gold_left_auth(realtime_eval: dict[str, Any] | None) -> tuple[bool, float]:
+    """Return (left_base_only_open, left_cap_pct) from realtime_eval['dual_track_signals']."""
+    dt = (realtime_eval or {}).get("dual_track_signals") if isinstance(realtime_eval, dict) else None
+    g_auth = (dt or {}).get("gold_authorization") if isinstance(dt, dict) else None
+    if not isinstance(g_auth, dict):
+        return False, 0.0
+    ok = (
+        g_auth.get("mode") == "left_base_only"
+        and bool(g_auth.get("left_authorized"))
+        and not bool(g_auth.get("hard_halted"))
+    )
+    cap = _safe_float(g_auth.get("left_cap_pct")) or 0.0
+    return (bool(ok and cap > 0.0), round(cap, 2) if (ok and cap > 0.0) else 0.0)
+
+
 def _edition_gold_buy_allowed(gold_snap: dict, equity_snapshot: dict) -> bool:
     return gold_buy_authorized(gold_snap, edition=equity_snapshot.get("edition_id"), cutoff=equity_snapshot.get("as_of_cst"))
 
 
 def _render_wallet_calculator(
-    gold_snap: dict[str, Any], eq_state: dict[str, Any], kline_manifest: dict[str, Any] | None = None,
+    gold_snap: dict[str, Any],
+    eq_state: dict[str, Any],
+    kline_manifest: dict[str, Any] | None = None,
+    *,
+    realtime_eval: dict[str, Any] | None = None,
 ) -> str:
     """Render the wallet calculator with the current equity and gold limits."""
     gold_allowed = _edition_gold_buy_allowed(gold_snap or {}, eq_state or {})
+    gold_left_ok, gold_left_cap = _extract_gold_left_auth(realtime_eval)
+    dt_core = ((realtime_eval or {}).get("dual_track_signals") or {}).get("core_markets") if isinstance(realtime_eval, dict) else {}
+    a_dt_m = dt_core.get("a_share") if isinstance(dt_core, dict) else None
     markets = (eq_state or {}).get("markets") or {}
     a_cap = _safe_float((markets.get("a_share") or {}).get("equity_cap_pct"))
     short_bond_quote = _edition_quote_catalog(kline_manifest, eq_state).get("etf_511360", {})
@@ -6949,17 +7098,24 @@ def _render_wallet_calculator(
         "usd_cny": usd_cny,
         "fx_observation": fx_observation,
         "gold_new_buy_allowed": gold_allowed,
+        "gold_left_ok": bool(gold_left_ok and not gold_allowed),
+        "gold_left_cap_pct": gold_left_cap if (gold_left_ok and not gold_allowed) else 0.0,
+        "a_left_budget_pct": _safe_float((a_dt_m or {}).get("left_budget_pct")),
+        "a_right_budget_pct": _safe_float((a_dt_m or {}).get("right_budget_pct")),
         "eq_cap_pct": a_cap,
         "gold_cap_pct": 10,
         "short_bond_lot_rmb": round(short_bond_close * 100, 2) if has_quote else None,
         "short_bond_quote_date": quote_date if has_quote else None,
     }
     safe_json = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
-    gold_status_pill = (
-        '<span class="wcalc-gold-pill wcalc-gold-open">黄金允许按档分批（≤10%–15%）</span>'
-        if gold_allowed
-        else '<span class="wcalc-gold-pill wcalc-gold-locked">🛑 黄金红灯观察锁：新仓严格 0 元</span>'
-    )
+    if gold_allowed:
+        gold_status_pill = '<span class="wcalc-gold-pill wcalc-gold-open">黄金允许按档分批（≤10%–15%）</span>'
+    elif gold_left_ok and gold_left_cap > 0:
+        gold_status_pill = (
+            f'<span class="wcalc-gold-pill wcalc-gold-left">🧭 黄金双轨：左侧实物Track A≤{gold_left_cap:.2f}% · 右侧与金矿 0 元</span>'
+        )
+    else:
+        gold_status_pill = '<span class="wcalc-gold-pill wcalc-gold-locked">🛑 黄金红灯观察锁：新仓严格 0 元</span>'
     return (
         '<div class="wcalc-card" data-wallet-calc="1">'
         '<div class="wcalc-head">'
@@ -7667,11 +7823,13 @@ def build_charts_page(
 ) -> str:
     """Render full-screen Interactive K-Line & Technical Indicators Terminal (charts.html)."""
     gold_blocked = not _edition_gold_buy_allowed(gold_snap, eq_state)
+    gold_left_ok, gold_left_cap = _extract_gold_left_auth(realtime_eval)
     dt_signals = (realtime_eval or {}).get("dual_track_signals") if isinstance(realtime_eval, dict) else None
     dt_stocks = dual_track_panel.build_compact_stock_dual_track(dt_signals)
     dt_etfs = dual_track_panel.build_compact_etf_dual_track(dt_signals)
     dt_indices = (dt_signals or {}).get("indices") if isinstance(dt_signals, dict) else {}
     dt_comms = {c["id"]: c for c in ((dt_signals or {}).get("commodities") or ()) if isinstance(c, dict) and c.get("id")}
+    dt_fi_by_id = {x["id"]: x for x in ((dt_signals or {}).get("fixed_income_reits_cb") or ()) if isinstance(x, dict) and x.get("id")}
     total_cnt = (
         int(kline_manifest.get("total_instruments", 0))
         if isinstance(kline_manifest, dict) and kline_manifest.get("total_instruments")
@@ -7760,10 +7918,41 @@ def build_charts_page(
             "right_tier": cdt.get("right_tier"),
             "combined_label": cdt.get("combined_label"),
             "hard_block": cdt.get("left_tier") == "no_dip_knife" and cid in ("cmd_AuTD", "cmd_AgTD"),
+            "hard_block_reason": "个人代理延期渠道已关停/受限" if cid in ("cmd_AuTD", "cmd_AgTD") else "",
+            "vehicle_note": cdt.get("vehicle_note") or "",
+            "vehicle_risk": cdt.get("vehicle_risk") or "",
         }
         if cid in ("cmd_XAU", "cmd_GC", "cmd_AU0", "cmd_Au9999"):
             c_dt_payload["gold_sub_type"] = "physical"
         ce_b["dual_track"] = c_dt_payload
+    # Map rates, convertible bonds & C-REITs benchmarks into meta_bridge so charts.html displays Dual-Track for them too
+    _rate_fi_map = (
+        ("rate_CN2Y", "fi_cn_bonds"),
+        ("rate_CN10Y", "fi_cn_bonds"),
+        ("rate_CN30Y", "fi_cn_bonds"),
+        ("rate_US2Y", "fi_us_treasury"),
+        ("rate_US10Y", "fi_us_treasury"),
+        ("rate_US30Y", "fi_us_treasury"),
+        ("rate_DFII10", "fi_us_treasury"),
+        ("idx_sh000832", "fi_convertible_bonds"),
+        ("idx_932047", "fi_c_reits"),
+        ("idx_932006", "fi_c_reits"),
+    )
+    for sym_r, fi_id in _rate_fi_map:
+        fi_obj = dt_fi_by_id.get(fi_id)
+        if isinstance(fi_obj, dict) and sym_r not in meta_bridge:
+            meta_bridge[sym_r] = {
+                "dual_track": {
+                    "left_badge": fi_obj.get("left_badge"),
+                    "left_score": fi_obj.get("left_score"),
+                    "left_tier": fi_obj.get("left_tier"),
+                    "left_triggers": (fi_obj.get("left_triggers") or [])[:1],
+                    "right_badge": fi_obj.get("right_badge"),
+                    "right_score": fi_obj.get("right_score"),
+                    "right_tier": fi_obj.get("right_tier"),
+                    "combined_label": fi_obj.get("combined_label"),
+                }
+            }
     for g_id in ("cmd_XAU", "cmd_GC", "cmd_AU0", "cmd_Au9999", "cmd_AuTD"):
         if gold_blocked:
             g_entry = meta_bridge.setdefault(g_id, {})
@@ -7823,11 +8012,16 @@ def build_charts_page(
         if isinstance(gold_snap.get("tier1_passed"), int) and isinstance(gold_snap.get("tier1_total"), int)
         else ""
     )
-    gold_pill = (
-        f'<span class="compact-alert-pill">🛑 黄金红灯观察期{f"（{gold_pass_lbl}）" if gold_pass_lbl else ""}：新仓 0%，金及金矿 K 线仅参考</span>'
-        if gold_blocked
-        else ""
-    )
+    if gold_blocked and gold_left_ok and gold_left_cap > 0:
+        gold_pill = (
+            f'<span class="compact-alert-pill">🧭 黄金双轨{f"（{gold_pass_lbl}）" if gold_pass_lbl else ""}：左侧实物金Track A≤{gold_left_cap:.2f}%分批 · 右侧追涨与金矿锁 0%</span>'
+        )
+    elif gold_blocked:
+        gold_pill = (
+            f'<span class="compact-alert-pill">🛑 黄金红灯观察期{f"（{gold_pass_lbl}）" if gold_pass_lbl else ""}：新仓 0%，金及金矿 K 线仅参考</span>'
+        )
+    else:
+        gold_pill = ""
     return f"""
     <div class="sec-head" style="margin:4px 0 8px;">
       <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;">
@@ -7854,6 +8048,13 @@ def build_charts_page(
           <button type="button" aria-pressed="false" class="filter-pill" id="chart-tab-etfs" tabindex="-1" aria-controls="kline-symbol-list" data-chart-group="etfs">重点ETF</button>
           <button type="button" aria-pressed="false" class="filter-pill" id="chart-tab-stocks" tabindex="-1" aria-controls="kline-symbol-list" data-chart-group="stocks">{esc(stock_tab_lbl)}</button>
           <button type="button" aria-pressed="false" class="filter-pill" id="chart-tab-watchlist" tabindex="-1" aria-controls="kline-symbol-list" data-chart-group="watchlist">★ 我的自选</button>
+        </div>
+        <div class="kline-dt-filter-row" role="group" aria-label="按左右双轨信号筛选">
+          <button type="button" class="filter-pill active" data-kline-dt-filter="all" aria-pressed="true">全部信号</button>
+          <button type="button" class="filter-pill" data-kline-dt-filter="strong_dip" aria-pressed="false">🎯 明确抄底</button>
+          <button type="button" class="filter-pill" data-kline-dt-filter="left_value" aria-pressed="false">🧭 左侧价值</button>
+          <button type="button" class="filter-pill" data-kline-dt-filter="right_strong" aria-pressed="false">🚀 右侧强</button>
+          <button type="button" class="filter-pill" data-kline-dt-filter="hard_block" aria-pressed="false">⛔ 硬排雷</button>
         </div>
         <div class="kline-list-meta" id="kline-list-count" role="status">共 {len(static_rows)} 项核心基准</div>
         <div class="kline-symbol-list" id="kline-symbol-list" role="region" aria-label="A股指数标的">{"".join(static_rows)}</div>
@@ -8186,6 +8387,9 @@ def _render_policy_calendar_section(
     policy_cal: dict[str, Any] | None,
     eq_state: dict[str, Any],
     gold_blocked: bool,
+    *,
+    gold_left_ok: bool = False,
+    gold_left_cap: float = 0.0,
 ) -> str:
     """Render #sec-policy-calendar on index.html with graceful fallback to market_state.policy_radars."""
     cal_obj = policy_cal if isinstance(policy_cal, dict) else {}
@@ -8241,9 +8445,13 @@ def _render_policy_calendar_section(
         "HK": "严守港股离岸与港股通双轨仓位上限，重大调仓与拆息波动窗口不追高波科网。",
         "US": "严守美股防弹衣与超短美债配比，高利率压制期不追高估值科技，核对 QDII 溢价。",
         "GLOBAL": (
-            "严守跨市场总仓位与单股上限；黄金红灯停期严守新仓 0%，远离高溢价跨境基金与商品 LOF。"
-            if gold_blocked
-            else "严守跨市场总仓位与单股上限，远离高溢价跨境基金与商品 LOF。"
+            f"严守跨市场总仓位与单股上限；黄金左侧 Track A 实物金底仓上限 {gold_left_cap:.2f}% 分批限价，右侧追涨与金矿锁 0%，远离高溢价跨境基金与商品 LOF。"
+            if (gold_blocked and gold_left_ok and gold_left_cap > 0)
+            else (
+                "严守跨市场总仓位与单股上限；黄金红灯停期严守新仓 0%，远离高溢价跨境基金与商品 LOF。"
+                if gold_blocked
+                else "严守跨市场总仓位与单股上限，远离高溢价跨境基金与商品 LOF。"
+            )
         ),
     }
 
@@ -8583,9 +8791,13 @@ def _render_policy_calendar_section(
         else ""
     )
     gold_note = (
-        " · 黄金红灯观察锁生效中（金价受事件波动亦严守新仓 0% 纪律）"
-        if gold_blocked
-        else ""
+        f" · 黄金双轨管控生效中（左侧实物Track A≤{gold_left_cap:.2f}%分批 · 右侧追涨与金矿严锁 0%）"
+        if (gold_blocked and gold_left_ok and gold_left_cap > 0)
+        else (
+            " · 黄金红灯观察锁生效中（金价受事件波动亦严守新仓 0% 纪律）"
+            if gold_blocked
+            else ""
+        )
     )
     foot_note = (
         f"基线 {as_of_disp}"
@@ -9378,12 +9590,18 @@ def build_cockpit_page(
     eq_as_of = fmt_cst_compact(eq_as_of_iso) or fmt_cst_iso(eq_as_of_iso)
     alert_label = str(eq_state.get("alert_label") or gold_snap.get("daily_alert_label") or "常规追踪日")
 
-    # Gold SSOT display (100% dynamic from gold/data_snapshot.json)
+    # Gold SSOT display (100% dynamic from gold/data_snapshot.json + Dual-Track auth)
     gold_new_buy = _edition_gold_buy_allowed(gold_snap, eq_state)
+    gold_left_ok, gold_left_cap = _extract_gold_left_auth(realtime_eval)
+    dt_signals_home = (realtime_eval or {}).get("dual_track_signals") if isinstance(realtime_eval, dict) else None
+    dt_core_home = (dt_signals_home or {}).get("core_markets") if isinstance(dt_signals_home, dict) else {}
     gold_tier_code = str(gold_snap.get("tier_code") or "Tier 0").strip()
     gold_tier_label = str(gold_snap.get("tier_label") or "")
     if not gold_new_buy:
-        gold_tier_label = "红灯停（暂不新买 · 新仓 0%）"
+        if gold_left_ok and gold_left_cap > 0:
+            gold_tier_label = f"右侧红灯锁 · 左侧实物底仓≤{gold_left_cap:.2f}%"
+        else:
+            gold_tier_label = "红灯停（暂不新买 · 新仓 0%）"
     gold_tier_short = gold_tier_label.split("（")[0].strip()
     gold_lamp_cls = _lamp_css_class(gold_tier_label)
     t1_passed = _safe_float(gold_snap.get("tier1_passed"))
@@ -9479,7 +9697,18 @@ def build_cockpit_page(
     gold_gate_strip_html = _render_gold_gate_strip(t1_gates)
 
     # Dynamic Gold new-buy label, household legend suffix, and mirror badge
-    if not gold_new_buy or gold_tier_code == "Tier 0":
+    if (not gold_new_buy or gold_tier_code == "Tier 0") and gold_left_ok and gold_left_cap > 0:
+        gold_new_buy_val = f"左实物≤{gold_left_cap:.2f}% · 右侧 0%"
+        gold_new_buy_sub = "Track A 分 3 批限价 · 追涨与金矿锁 0% · 总上限 10%–15%"
+        gold_alloc_suffix = f"（左实物≤{gold_left_cap:.2f}%·右侧0%）"
+        gold_mirror_badge = f"右侧红灯锁 · 左实物≤{gold_left_cap:.2f}%"
+        g_dt_m = dt_core_home.get("gold") if isinstance(dt_core_home, dict) else {}
+        g_fired_cnt = len((g_dt_m or {}).get("left_triggers") or ())
+        gold_verdict = (
+            f"左右双轨解耦：黄金已触发 {g_fired_cnt}/5 项左侧信号，空仓或轻仓者可在 Track A 实物底仓上限 {gold_left_cap:.2f}% 内分 3 批限价建低费实物金 ETF（518660/518880）；"
+            f"右侧四关仅通过 {gold_pass}，追涨（Track B）、杠杆及全部金矿股/金矿 ETF 仍严格红灯锁 0%，存量老仓稳拿不乱割。"
+        )
+    elif not gold_new_buy or gold_tier_code == "Tier 0":
         gold_new_buy_val = "新仓 0%（暂不新买）"
         gold_new_buy_sub = "存量稳拿 · 家庭资产上限 10%–15%"
         gold_alloc_suffix = "（新仓0%）"
@@ -9777,12 +10006,21 @@ def build_cockpit_page(
     all_red = all(c == "lamp-red" for c in (gold_lamp_cls, a_lamp_cls, hk_lamp_cls, us_lamp_cls))
     if all_red:
         allocation_note = f"本刊的家庭账户示例中，债券与现金合计 {bc_pct}%。" if hcw_complete else ""
+        gold_hero_clause = (
+            f"黄金左右双轨解耦：左侧实物底仓（Track A）开放上限 {gold_left_cap:.2f}% 分批限价，右侧追涨与金矿锁 0%（四关过 {gold_pass}）。"
+            if (gold_left_ok and gold_left_cap > 0)
+            else f"黄金暂不新买，四项条件通过 {gold_pass}。"
+        )
         hero_verdict = (
-            f"本期 A 股、港股和美股均为防守红灯。黄金暂不新买，四项条件通过 {gold_pass}。"
+            f"本期 A 股、港股右侧防守红灯但左侧价值底仓开放，美股双轨防守；{gold_hero_clause}"
             f"{allocation_note}"
         )
     else:
-        gold_action = "暂不新买" if (not gold_new_buy or gold_tier_code == "Tier 0") else "按当前条件分批"
+        gold_action = (
+            f"左侧实物底仓≤{gold_left_cap:.2f}%·右侧锁0%"
+            if ((not gold_new_buy or gold_tier_code == "Tier 0") and gold_left_ok and gold_left_cap > 0)
+            else ("暂不新买" if (not gold_new_buy or gold_tier_code == "Tier 0") else "按当前条件分批")
+        )
         hero_verdict = (
             f"本期风险评分为 A 股 {a_score}、港股 {hk_score}、美股 {us_score}。"
             f"黄金{gold_tier_short}，{gold_action}，已通过 {gold_pass}。"
@@ -9839,8 +10077,13 @@ def build_cockpit_page(
                                 ("个人养老金", "tax_advantaged_accounts"))
     )
     gold_avoid_line = (
-        "黄金红灯：新仓 0%，现有持仓与新资金分别处理。"
-        if gold_blocked else "黄金配置：按本期通过的档位与家庭仓位上限执行。"
+        f"黄金双轨风控：右侧四关未过，右侧追涨、杠杆与金矿股/金矿 ETF 仍严锁新仓 0%；低费实物金（518660/518880）仅限左侧 Track A 底仓上限 {gold_left_cap:.2f}% 内分批限价。"
+        if (gold_blocked and gold_left_ok and gold_left_cap > 0)
+        else (
+            "黄金红灯：新仓 0%，现有持仓与新资金分别处理。"
+            if gold_blocked
+            else "黄金配置：按本期通过的档位与家庭仓位上限执行。"
+        )
     )
     al_avoid_items = [
         gold_avoid_line,
@@ -9868,7 +10111,11 @@ def build_cockpit_page(
     )
 
     # Layer 1B: Four-Buckets Beginner Guide + Interactive Capital-Tier Selector
-    gold_bucket_note = "黄金当前红灯停暂不新买" if gold_blocked else "黄金按档分批不超上限"
+    gold_bucket_note = (
+        f"黄金右侧与金矿红灯锁0%，低费实物金仅限左侧Track A底仓≤{gold_left_cap:.2f}%分批"
+        if (gold_blocked and gold_left_ok and gold_left_cap > 0)
+        else ("黄金当前红灯停暂不新买" if gold_blocked else "黄金按档分批不超上限")
+    )
     four_buckets_html = f"""
     <section class="buckets-section" id="sec-four-buckets" aria-label="新手先看：钱怎么分四笔">
       <div class="buckets-head">
@@ -9914,7 +10161,7 @@ def build_cockpit_page(
           <div class="bucket-foot">筛选对应渠道 ↓</div>
         </button>
       </div>
-      {_render_wallet_calculator(gold_snap, eq_state, kline_manifest)}
+      {_render_wallet_calculator(gold_snap, eq_state, kline_manifest, realtime_eval=realtime_eval)}
     </section>
     """
 
@@ -9930,11 +10177,14 @@ def build_cockpit_page(
     a_stance_txt = equity_cockpit.market_breadth(observations, eq_state, "a_share")
     hk_stance_txt = equity_cockpit.market_breadth(observations, eq_state, "hk_stock")
     us_stance_txt = equity_cockpit.market_breadth(observations, eq_state, "us_stock")
-    gold_stance_txt = (
-        "红灯停 · 新仓严格 0%（存量稳拿不乱割，静待四关）"
-        if gold_blocked
-        else "条件齐备 · 按档分批（家庭总上限 10%–15%）"
-    )
+    if "覆盖待核" in us_stance_txt:
+        us_stance_txt = "标普估值偏贵未到左侧深坑 · 右侧破年线防守 · 美股科技新仓严锁 0%"
+    if gold_blocked and gold_left_ok and gold_left_cap > 0:
+        gold_stance_txt = f"左右双轨：左侧实物金Track A底仓≤{gold_left_cap:.2f}%分批 · 右侧追涨与金矿红灯锁 0%"
+    elif gold_blocked:
+        gold_stance_txt = "红灯停 · 新仓严格 0%（存量稳拿不乱割，静待四关）"
+    else:
+        gold_stance_txt = "条件齐备 · 按档分批（家庭总上限 10%–15%）"
 
     home_channels_section_html = ""
     if ch_list:
@@ -9949,11 +10199,11 @@ def build_cockpit_page(
     </div>
     <div id="home-ch-active-bar" class="home-ch-active-bar" hidden></div>
     <section class="channel-list">
-      {_render_channel_overview_cards(ch_list, channel_scores=channel_scores, compact=True, eq_state=eq_state, channels_data=channels_data)}
+      {_render_channel_overview_cards(ch_list, channel_scores=channel_scores, compact=True, eq_state=eq_state, channels_data=channels_data, dt_signals=dt_signals_home)}
     </section>
     """
 
-    home_etf_section_html = _render_home_etf_showcase(etf_data, total_pool)
+    home_etf_section_html = _render_home_etf_showcase(etf_data, total_pool, gold_left_ok=gold_left_ok)
     etf_count_num = len(etf_list)
 
     total_kline_cnt = (
@@ -9963,6 +10213,7 @@ def build_cockpit_page(
     )
     crisis_ribbon_html = _render_crisis_ribbon(
         gold_snap, eq_state, gold_blocked, current_watches=live_watches, vix_10d=live_vix_10d,
+        gold_left_ok=gold_left_ok, gold_left_cap=gold_left_cap,
     )
     home_kline_deck_html = _render_home_kline_deck(multi_idx, total_kline_cnt)
 
@@ -9982,13 +10233,24 @@ def build_cockpit_page(
             "price_date": _valid_iso_date(_extract_iso_date(st.get("price_updated_at"))),
             "role": str(st.get("action_label") or ""),
         }
+    _home_etf_dt_map = dual_track_panel.build_compact_etf_dual_track(dt_signals_home)
     for etf in etf_list:
         if isinstance(etf, dict) and etf.get("code"):
             cd = str(etf["code"])
+            dt_e_w = _home_etf_dt_map.get(cd.upper())
+            role_w = str(etf.get("action_role") or "")
+            if (
+                etf.get("gold_locked")
+                and isinstance(dt_e_w, dict)
+                and dt_e_w.get("gold_sub_type") == "physical"
+                and dt_e_w.get("left_tier") in ("strong_dip", "staged_value")
+                and not dt_e_w.get("hard_block")
+            ):
+                role_w = "左侧实物Track A · 右侧锁0%"
             watch_idx_map[cd] = {
                 "name": _clean_etf_display_text(etf.get("name", "")),
                 "code": cd,
-                "role": str(etf.get("action_role") or ""),
+                "role": role_w,
             }
     safe_watch_idx_json = json.dumps(watch_idx_map, ensure_ascii=False).replace("</", "<\\/")
     home_watchlist_html = (
@@ -10183,7 +10445,10 @@ def build_cockpit_page(
                          {"lamp-green": "观察灯号 · 绿", "lamp-red": "观察灯号 · 红",
                           "lamp-amber": "观察灯号 · 黄"}.get(nonus_lamp_cls, "灯号待核"))
     nonus_role_tag = "各地股指反映当地市场走势，基金还受持仓范围、汇率和交易时段影响。"
-    nonus_verdict = "跨境基金可对照同日、同币种的成交价和净值。盘中参考净值及日终价差均有各自的定价时刻。"
+    nonus_verdict = (
+        str((dt_core_home.get("non_us_global") or {}).get("action_zh") or "").strip()
+        or "非美卫星按左右双轨分批优选平价/贴水通道（东证 513800、德国 159561）；严避高溢价停牌 QDII 与 164824 拟议退市风险。"
+    )
     nonus_markets = nonus_raw_mkts or []
     _nonus_flag_map = {"jp": "🇯🇵", "eu": "🇪🇺", "tw_kr": "🌏", "in": "🇮🇳"}
 
@@ -10258,6 +10523,7 @@ def build_cockpit_page(
     jump_pills: list[str] = [
         ('<a class="home-jump-pill" href="#research-brief">最新市场</a>' if fresh_front else
          '<a class="home-jump-pill" href="#sec-core-markets">六大市场</a>'),
+        '<a class="home-jump-pill" href="#sec-dual-track-radar">🎯 左右双轨</a>',
         '<a class="home-jump-pill" href="#sec-four-buckets">钱包试算</a>',
     ]
     if home_channels_section_html:
@@ -10290,7 +10556,11 @@ def build_cockpit_page(
         site_profile=site_profile,
     )
     policy_calendar_html = _render_policy_calendar_section(
-        policy_calendar, eq_state, gold_blocked=(not gold_new_buy or gold_tier_code == "Tier 0")
+        policy_calendar,
+        eq_state,
+        gold_blocked=(not gold_new_buy or gold_tier_code == "Tier 0"),
+        gold_left_ok=gold_left_ok,
+        gold_left_cap=gold_left_cap,
     )
 
     n225_val = by_symbol["idx_N225"]["value"]
@@ -10364,7 +10634,6 @@ def build_cockpit_page(
         if market_update_html else ""
     )
 
-    dt_signals_home = (realtime_eval or {}).get("dual_track_signals") if isinstance(realtime_eval, dict) else None
     dt_card_a = dual_track_panel.render_market_card_dual_track_strip(dt_signals_home, "a_share")
     dt_card_hk = dual_track_panel.render_market_card_dual_track_strip(dt_signals_home, "hk_stock")
     dt_card_us = dual_track_panel.render_market_card_dual_track_strip(dt_signals_home, "us_stock")
@@ -10372,6 +10641,12 @@ def build_cockpit_page(
     dt_card_gold = dual_track_panel.render_market_card_dual_track_strip(dt_signals_home, "gold")
     dt_card_nonus = dual_track_panel.render_market_card_dual_track_strip(dt_signals_home, "non_us_global")
     dual_track_radar_html = dual_track_panel.render_home_dual_track_radar(dt_signals_home, is_reader=is_reader)
+    a_dt_verdict = str((dt_core_home.get("a_share") or {}).get("action_zh") or "").strip()
+    hk_dt_verdict = str((dt_core_home.get("hk_stock") or {}).get("action_zh") or "").strip()
+    us_dt_verdict = str((dt_core_home.get("us_stock") or {}).get("action_zh") or "").strip()
+    a_verdict_full = (f"{a_dt_verdict} ｜ 何时切换：{a_m.get('fomo_threshold', '')}" if a_dt_verdict else str(a_m.get("fomo_threshold", "")))
+    hk_verdict_full = (f"{hk_dt_verdict} ｜ 何时切换：{hk_m.get('fomo_threshold', '')}" if hk_dt_verdict else str(hk_m.get("fomo_threshold", "")))
+    us_verdict_full = (f"{us_dt_verdict} ｜ 何时切换：{us_m.get('fomo_threshold', '')}" if us_dt_verdict else str(us_m.get("fomo_threshold", "")))
 
     return f"""
     {'' if market_update_html else legacy_masthead}
@@ -10427,7 +10702,7 @@ def build_cockpit_page(
             <div class="m-stat-sub">详见逐股行情与年报</div>
           </div>
         </div>
-        <div class="m-verdict"><strong>何时调整判断</strong>{esc(a_m.get("fomo_threshold", ""))}</div>
+        <div class="m-verdict"><strong>左右双轨操作：</strong>{esc(a_verdict_full)}</div>
         <div class="m-actions">
           <a class="btn btn-primary" href="daily/a-share-latest.html">读日报 →</a>
           <a class="btn" href="charts.html#sym=idx_sh000001">看K线</a>
@@ -10471,7 +10746,7 @@ def build_cockpit_page(
             <div class="m-stat-sub">{esc(equity_cockpit.valuation_dates(hk_m))} · 两种国债利率作对照</div>
           </div>
         </div>
-        <div class="m-verdict"><strong>何时调整判断</strong>{esc(hk_m.get("fomo_threshold", ""))}</div>
+        <div class="m-verdict"><strong>左右双轨操作：</strong>{esc(hk_verdict_full)}</div>
         <div class="m-actions">
           <a class="btn btn-primary" href="daily/hk-stock-latest.html">读日报 →</a>
           <a class="btn" href="charts.html#sym=idx_hkHSI">看K线</a>
@@ -10516,7 +10791,7 @@ def build_cockpit_page(
             <div class="m-stat-sub">详见逐股行情与年报</div>
           </div>
         </div>
-        <div class="m-verdict"><strong>何时调整判断</strong>{esc(us_m.get("fomo_threshold", ""))}</div>
+        <div class="m-verdict"><strong>左右双轨操作：</strong>{esc(us_verdict_full)}</div>
         <div class="m-actions">
           <a class="btn btn-primary" href="daily/us-stock-latest.html">读日报 →</a>
           <a class="btn btn-qdii" href="channels/qdii_mrf.html#sec-qdii-compare">QDII查溢价</a>
@@ -11770,7 +12045,14 @@ def build_channels_page(
     headline = f"中国大陆个人投资者{ch_cnt_tag}"
     subtitle = "对照各渠道本期评估和资料缺口。实际合同、费用、开放状态与适用条件见详情。"
     as_of = str(data.get("as_of_label") or "最新班次")
-    mutex_note = str(data.get("gold_mutex_note") or "").replace("零档红灯停", "红灯停")
+    gold_left_ok, gold_left_cap = _extract_gold_left_auth(realtime_eval)
+    ch_page_dt_signals = (realtime_eval or {}).get("dual_track_signals") if isinstance(realtime_eval, dict) else None
+    ch_page_dt_map = (ch_page_dt_signals or {}).get("channels") if isinstance(ch_page_dt_signals, dict) else {}
+    mutex_note = (
+        f"黄金左右双轨解耦：左侧 Track A 实物金底仓上限 {gold_left_cap:.2f}% 分批限价，右侧追涨与高弹性金矿严锁 0%；其余非金渠道独立评分。"
+        if gold_left_ok
+        else str(data.get("gold_mutex_note") or "").replace("零档红灯停", "红灯停")
+    )
     anchors = data.get("macro_anchors") if isinstance(data.get("macro_anchors"), list) else []
     templates = data.get("allocation_templates") if isinstance(data.get("allocation_templates"), list) else []
     proc = data.get("research_process") if isinstance(data.get("research_process"), dict) else {}
@@ -11814,10 +12096,17 @@ def build_channels_page(
         _, status, summary = _channel_overview_result(
             live_ch_scores.get(cid, {}), cid=cid, eq_state=eq_state, channels_data=data
         )
+        dt_ch_row = ch_page_dt_map.get(cid) if isinstance(ch_page_dt_map, dict) else None
+        dt_badge_cell = (
+            f'<span class="dt-pill dt-pill-left">{esc(dt_ch_row.get("dual_badge", ""))}</span>'
+            if isinstance(dt_ch_row, dict) and dt_ch_row.get("dual_badge")
+            else '<span class="sec-sub">—</span>'
+        )
         compare_rows.append(
             f"<tr>"
             f'<td class="nw"><span class="ch-num">{esc(num)}</span> <a href="channels/{esc(cid)}.html"><strong>{esc(ch.get("short_name") or ch.get("name", ""))}</strong></a>{hnw_tag}</td>'
             f'<td class="nw"><span class="ch-bucket-pill">{bk_short}</span></td>'
+            f'<td>{dt_badge_cell}</td>'
             f'<td>{esc(status)}</td>'
             f'<td id="channel-table-summary-{esc(cid)}">{esc(summary)}</td>'
             f'<td class="nw"><span class="ch-risk-stars" aria-label="{esc(stars_lbl)}">{stars_str}</span> <span class="sec-sub">{esc(stars_lbl)}</span></td>'
@@ -11825,12 +12114,12 @@ def build_channels_page(
         )
     compare_table_html = (
         '<div class="sec-head" id="sec-compare-table">'
-        f'<h2>{ch_cnt} 大渠道本期评估对照</h2>'
-        '<span class="sec-sub">点击渠道名称查看产品门槛、退出条件及依据。</span>'
+        f'<h2>{ch_cnt} 大渠道本期评估与左右双轨对照</h2>'
+        '<span class="sec-sub">点击渠道名称查看产品门槛、左右双轨用法、退出条件及依据。</span>'
         "</div>"
         '<div class="mobile-scroll-cue" aria-hidden="true">← 左右滑动查看完整列 →</div>'
         '<div class="table-wrap"><table class="data-table compare-table">'
-        "<thead><tr><th>编号与渠道</th><th>所属资金桶</th><th>本期模型状态</th><th>本期评估与资料缺口</th><th>风险星级</th></tr></thead>"
+        "<thead><tr><th>编号与渠道</th><th>所属资金桶</th><th>左右双轨定位</th><th>本期模型状态</th><th>本期评估与资料缺口</th><th>风险星级</th></tr></thead>"
         f'<tbody>{"".join(compare_rows)}</tbody></table></div>'
         if compare_rows
         else ""
@@ -11842,7 +12131,7 @@ def build_channels_page(
         right_cta_html=f'<a href="etfs.html" class="btn btn-sm">{esc(etf_cta_lbl)}</a>',
     )
     ch_cards_rendered = _render_channel_overview_cards(
-        channels, channel_scores=live_ch_scores, eq_state=eq_state, channels_data=data
+        channels, channel_scores=live_ch_scores, eq_state=eq_state, channels_data=data, dt_signals=ch_page_dt_signals
     )
 
     def scenario_vehicles(value: Any) -> str:
@@ -11946,7 +12235,7 @@ def build_channels_page(
 
 def _etf_role_cls(item: dict[str, Any]) -> str:
     if item.get("gold_locked"):
-        return "role-lock"
+        return "role-base" if _is_etf_physical_gold_left_open(item) else "role-lock"
     if _is_etf_high_risk(item):
         return "role-danger"
     role = f"{item.get('structural_role') or ''} {item.get('action_role') or ''}"
@@ -11980,7 +12269,12 @@ def build_etfs_page(
     etfs = data.get("etfs") if isinstance(data.get("etfs"), list) else []
     total = len(etfs)
     as_of = str(data.get("as_of_label") or "最新班次")
-    lock_notice = str(data.get("gold_lock_notice") or "").replace("零档红灯停", "红灯停")
+    gold_left_ok, gold_left_cap = _extract_gold_left_auth(realtime_eval)
+    lock_notice = (
+        f"黄金左右双轨管控：低费实物金 ETF（518660/518880 等）开放左侧 Track A 底仓（上限 {gold_left_cap:.2f}% 分批限价）；高弹性金矿基（517520/159562/GDX）与右侧追涨仍严格红灯锁 0%"
+        if gold_left_ok
+        else str(data.get("gold_lock_notice") or "").replace("零档红灯停", "红灯停")
+    )
     rules = data.get("key_2026_rules") if isinstance(data.get("key_2026_rules"), list) else []
     ch_link_lbl = f"查看 {channel_count} 大个人多元渠道详规 →" if channel_count > 0 else "查看个人多元渠道详规 →"
     ch_short_lbl = f"查看 {channel_count} 大多元渠道 →" if channel_count > 0 else "查看个人多元渠道 →"
@@ -12079,8 +12373,23 @@ def build_etfs_page(
         else ""
     )
 
+    cnt_etf_left = sum(
+        1 for it in enriched_etfs
+        if isinstance(it.get("dual_track"), dict)
+        and not it["dual_track"].get("hard_block")
+        and it.get("asset_class") != "cash_mmf"
+        and it["dual_track"].get("left_tier") in ("strong_dip", "staged_value")
+    )
+    cnt_etf_right = sum(
+        1 for it in enriched_etfs
+        if isinstance(it.get("dual_track"), dict)
+        and not it["dual_track"].get("hard_block")
+        and it.get("asset_class") != "cash_mmf"
+        and it["dual_track"].get("right_tier") in ("right_go", "right_probe")
+    )
+
     def _fmt_etf_causal_chips(item: dict[str, Any]) -> str:
-        return asset_evidence.fund_model_chips(item.get("causal_eval"))
+        return asset_evidence.fund_model_chips(item.get("causal_eval"), dual_track=item.get("dual_track"))
 
     def _fmt_etf_close_div(item: dict[str, Any]) -> str:
         lbl = item.get("kline_close_label")
@@ -12090,12 +12399,16 @@ def build_etfs_page(
         dt_e = item.get("dual_track")
         if not isinstance(dt_e, dict):
             return ""
+        if dt_e.get("hard_block"):
+            return '<div class="dt-mini-row"><span class="dt-pill dt-pill-danger">⛔ 硬排雷禁抄底 · 0%</span></div>'
         lt_cls = "dt-pill-left" if dt_e.get("left_tier") == "strong_dip" else ("dt-pill-ok" if dt_e.get("left_tier") == "staged_value" else ("dt-pill-danger" if dt_e.get("left_tier") == "no_dip_knife" else "dt-pill-neutral"))
         rt_cls = "dt-pill-right" if dt_e.get("right_tier") == "right_go" else ("dt-pill-warn" if dt_e.get("right_tier") == "right_probe" else "dt-pill-neutral")
+        ls_s = f" · {float(dt_e['left_score']):.0f}分" if isinstance(dt_e.get("left_score"), (int, float)) else ""
+        rs_s = f" · {float(dt_e['right_score']):.0f}分" if isinstance(dt_e.get("right_score"), (int, float)) else ""
         return (
             '<div class="dt-mini-row">'
-            f'<span class="dt-pill {lt_cls}">左 {esc(dt_e.get("left_badge", ""))}</span>'
-            f'<span class="dt-pill {rt_cls}">右 {esc(dt_e.get("right_badge", ""))}</span>'
+            f'<span class="dt-pill {lt_cls}">左 {esc(dt_e.get("left_badge", ""))}{ls_s}</span>'
+            f'<span class="dt-pill {rt_cls}">右 {esc(dt_e.get("right_badge", ""))}{rs_s}</span>'
             "</div>"
         )
 
@@ -12154,7 +12467,7 @@ def build_etfs_page(
     <div class="sec-head" style="margin-top:4px;">
       <div>
         <h1>全球 {total} 只重点 ETF 多通道深度雷达</h1>
-        <span class="sec-sub">档案期号 {esc(as_of)} · 规模、费用与行情各有统计口径和日期。已列明的原始出处见各产品详情。</span>
+        <span class="sec-sub">档案期号 {esc(as_of)} · 每只 ETF 同步给出<strong>左侧分批低吸分</strong>与<strong>右侧趋势动量分</strong>（已对 ≥2% 高溢价/停申/LOF 退市风险实施 Layer-0 硬排雷）。原始出处见各产品详情。</span>
       </div>
       {f'<span class="compact-alert-pill">🛑 {esc(lock_notice)}</span>' if lock_notice else ''}
     </div>
@@ -12183,7 +12496,7 @@ def build_etfs_page(
         <div class="stat-tile-num">{cnt_qdii}</div>
       </div>
       <div class="stat-tile stat-tile-gold" data-etf-stat-ortho="gold_commodity" role="button" tabindex="0" aria-pressed="false">
-        <div class="stat-tile-lbl">🥇 黄金红灯/商品</div>
+        <div class="stat-tile-lbl">{"🥇 黄金(双轨)/商品" if gold_left_ok else "🥇 黄金红灯/商品"}</div>
         <div class="stat-tile-num">{cnt_gold_cmd}</div>
       </div>
     </div>
@@ -12197,8 +12510,8 @@ def build_etfs_page(
         </div>
         <div class="preset-row" role="group" aria-label="ETF 快捷筛选">
           <button type="button" class="preset-pill active" data-etf-preset="all">全部</button>
-          <button type="button" class="preset-pill preset-pill-left" data-etf-preset="left-dip">🎯 左侧抄底/低吸</button>
-          <button type="button" class="preset-pill" data-etf-preset="right-trend">🚀 右侧趋势强</button>
+          <button type="button" class="preset-pill preset-pill-left" data-etf-preset="left-dip">🎯 左侧抄底/低吸{f" ({cnt_etf_left})" if cnt_etf_left else ""}</button>
+          <button type="button" class="preset-pill" data-etf-preset="right-trend">🚀 右侧趋势强{f" ({cnt_etf_right})" if cnt_etf_right else ""}</button>
           {causal_cheap_btn_html}
           <button type="button" class="preset-pill preset-pill-qdii" data-etf-preset="qdii">⚡ QDII排雷 ({cnt_qdii})</button>
           <button type="button" class="preset-pill" data-etf-preset="watchlist">★ 自选</button>
@@ -12211,9 +12524,9 @@ def build_etfs_page(
       <div class="filter-adv-tray" hidden>
         <div class="filter-row">
           <span class="filter-row-lbl">更多预设</span>
-          <button type="button" class="preset-pill" data-etf-preset="base">红灯稳健底座</button>
+          <button type="button" class="preset-pill" data-etf-preset="base">稳健底座</button>
           <button type="button" class="preset-pill" data-etf-preset="cash-shield">本外币现金盾</button>
-          <button type="button" class="preset-pill" data-etf-preset="hide-gold">隐藏黄金红灯锁</button>
+          <button type="button" class="preset-pill" data-etf-preset="hide-gold">{"隐藏黄金右侧锁" if gold_left_ok else "隐藏黄金红灯锁"}</button>
         </div>
         <div class="filter-row">
           <span class="filter-row-lbl">资产大类</span>
@@ -12223,7 +12536,7 @@ def build_etfs_page(
           <button type="button" class="filter-pill" data-etf-asset-class="fixed_income">利率信用债 ({cnt_ac["fixed_income"]})</button>
           <button type="button" class="filter-pill" data-etf-asset-class="cash_mmf">现金货币盾 ({cnt_ac["cash_mmf"]})</button>
           <button type="button" class="filter-pill" data-etf-asset-class="convertible_bond">可转债 ({cnt_ac["convertible_bond"]})</button>
-          <button type="button" class="filter-pill" data-etf-asset-class="gold">黄金红灯 ({cnt_ac["gold"]})</button>
+          <button type="button" class="filter-pill" data-etf-asset-class="gold">{"黄金（实物左轨/矿股右锁）" if gold_left_ok else "黄金红灯"} ({cnt_ac["gold"]})</button>
           <button type="button" class="filter-pill" data-etf-asset-class="commodity">非金商品 ({cnt_ac["commodity"]})</button>
           <button type="button" class="filter-pill" data-etf-asset-class="reits">REITs ({cnt_ac["reits"]})</button>
         </div>
@@ -12254,6 +12567,10 @@ def build_etfs_page(
 
     <div class="screener-bar">
       <strong id="etf-count" role="status">显示 {total} / {total} 只重点 ETF</strong>
+      <div class="dt-sort-bar" role="group" aria-label="ETF双轨快捷排序">
+        <button type="button" class="filter-pill" data-etf-quick-sort="left_score">🎯 按左侧抄底分 ↓</button>
+        <button type="button" class="filter-pill" data-etf-quick-sort="right_score">🚀 按右侧趋势分 ↓</button>
+      </div>
       <div class="active-filters" id="etf-active-filters"></div>
       <a href="channels.html" class="btn btn-sm">{esc(ch_link_lbl)}</a>
     </div>
@@ -12348,6 +12665,9 @@ def build_screener_page(
         if edition_cutoff_label:
             st["edition_cutoff_cst"] = edition_cutoff_label
             st["edition_as_of"] = edition_cutoff_label
+        dt_st = stock_dt_lookup.get(f"{st['market']}:{st['code']}") or stock_dt_lookup.get(f"{st['market']}:{code_up}")
+        if isinstance(dt_st, dict):
+            st["dual_track"] = dt_st
         if is_crypto_banned:
             st["crypto_banned"] = True
             st["compliance_lock_label"] = "⛔ 42号禁配 · 0%"
@@ -12367,9 +12687,6 @@ def build_screener_page(
                     else ce
                 )
             f_row = fund_map.get(f"{st['market']}:{st['code']}") or fund_map.get(f"{st['market']}:{code_up}")
-            dt_st = stock_dt_lookup.get(f"{st['market']}:{st['code']}") or stock_dt_lookup.get(f"{st['market']}:{code_up}")
-            if isinstance(dt_st, dict):
-                st["dual_track"] = dt_st
             f_payload = _build_stock_fundamentals_payload(f_row, sector=str(st.get("sector") or ""))
             if f_payload:
                 st["fundamentals"] = f_payload
@@ -12518,11 +12835,30 @@ def build_screener_page(
             company_cov_html,
             flags=re.IGNORECASE | re.DOTALL,
         )
+    cnt_scr_strong = sum(
+        1 for st in stocks
+        if isinstance(st.get("dual_track"), dict) and not st["dual_track"].get("hard_block") and st["dual_track"].get("left_tier") == "strong_dip"
+    )
+    cnt_scr_lval = sum(
+        1 for st in stocks
+        if isinstance(st.get("dual_track"), dict) and not st["dual_track"].get("hard_block") and st["dual_track"].get("left_tier") in ("strong_dip", "staged_value")
+    )
+    cnt_scr_res = sum(
+        1 for st in stocks
+        if isinstance(st.get("dual_track"), dict)
+        and not st["dual_track"].get("hard_block")
+        and st["dual_track"].get("left_tier") in ("strong_dip", "staged_value")
+        and st["dual_track"].get("right_tier") in ("right_go", "right_probe")
+    )
+    cnt_scr_right = sum(
+        1 for st in stocks
+        if isinstance(st.get("dual_track"), dict) and not st["dual_track"].get("hard_block") and st["dual_track"].get("right_tier") in ("right_go", "right_probe")
+    )
     screener_intro_html = inject_glossary_tips(
         f"""
     <div class="sec-head" style="margin-top:4px;">
       <h1>全球 {total} 家核心龙头交互筛选器</h1>
-      <span class="sec-sub">{live_cutoff_prefix}覆盖 {source_labels}。公司详情分别列出公告、经营、价格风险和 8 大行业经济估值范式。同行估值比较使用最近交易日收盘和已核年度盈利，至少有 3 家可比同业，盈利收益率在同业中位数上下 10% 以内列为接近。股息按所列的分派期间计算。</span>
+      <span class="sec-sub">{live_cutoff_prefix}覆盖 {source_labels}。每只龙头同步展示<strong>左侧明确抄底分</strong>（估值安全边际 + 深跌超卖 + 反接飞刀护栏）与<strong>右侧趋势动量分</strong>，并列示 8 大行业经济估值范式与 7 维机构档案。同行估值比较使用最近交易日收盘和已核年度盈利。</span>
       {company_cov_html}
       {screener_accuracy_link}
     </div>
@@ -12570,10 +12906,10 @@ def build_screener_page(
         </div>
         <div class="preset-row" role="group" aria-label="快捷筛选预设">
           <button type="button" class="preset-pill active" data-preset="all">全部</button>
-          <button type="button" class="preset-pill preset-pill-left" data-preset="left-strong-dip">🎯 明确左侧抄底</button>
-          <button type="button" class="preset-pill preset-pill-left" data-preset="left-value">🧭 左侧价值区</button>
-          <button type="button" class="preset-pill" data-preset="dual-resonance">🔥 左右共振</button>
-          <button type="button" class="preset-pill" data-preset="right-trend">🚀 右侧趋势强</button>
+          <button type="button" class="preset-pill preset-pill-left" data-preset="left-strong-dip">🎯 明确左侧抄底{f" ({cnt_scr_strong})" if cnt_scr_strong else ""}</button>
+          <button type="button" class="preset-pill preset-pill-left" data-preset="left-value">🧭 左侧价值区{f" ({cnt_scr_lval})" if cnt_scr_lval else ""}</button>
+          <button type="button" class="preset-pill" data-preset="dual-resonance">🔥 左右共振{f" ({cnt_scr_res})" if cnt_scr_res else ""}</button>
+          <button type="button" class="preset-pill" data-preset="right-trend">🚀 右侧趋势强{f" ({cnt_scr_right})" if cnt_scr_right else ""}</button>
           <button type="button" class="preset-pill" data-preset="causal-cheap">🟢 因果偏低估</button>
           <button type="button" class="preset-pill" data-preset="causal-rich">🔴 因果偏高估</button>
           <button type="button" class="preset-pill" data-preset="watchlist">★ 自选</button>
@@ -12606,6 +12942,10 @@ def build_screener_page(
 
     <div class="screener-bar">
       <strong id="scr-count" role="status">显示 {total} / {total} 家龙头公司</strong>
+      <div class="dt-sort-bar" role="group" aria-label="个股双轨快捷排序">
+        <button type="button" class="filter-pill" data-scr-quick-sort="left_score">🎯 按左侧抄底分 ↓</button>
+        <button type="button" class="filter-pill" data-scr-quick-sort="right_score">🚀 按右侧趋势分 ↓</button>
+      </div>
       <div class="active-filters" id="scr-active-filters"></div>
     </div>
 
@@ -12709,18 +13049,26 @@ def build_guide_page(
     total_pool: int = 0,
     *,
     kline_manifest: dict[str, Any] | None = None,
+    realtime_eval: dict[str, Any] | None = None,
     site_profile: str = "lab",
 ) -> str:
-    """Render standalone Beginner 3-Minute Guide & Top-48 Financial Terms Page (guide.html)."""
+    """Render standalone Beginner 3-Minute Guide & Top Financial Terms Page (guide.html)."""
     is_reader = site_profile == "reader"
     gs = gold_snap if isinstance(gold_snap, dict) else {}
     es = eq_state if isinstance(eq_state, dict) else {}
     gold_blocked = not _edition_gold_buy_allowed(gs, es)
-    gold_status_text = (
-        "当前黄金处于红灯停阶段：老持仓稳拿不乱卖，新钱先停在稳钱池暂不新买黄金，等待四关信号逐步过关。"
-        if gold_blocked
-        else "黄金操作须严守家庭资产 10%–15% 上限，按四步信号分批推进、远离杠杆。"
-    )
+    gold_left_ok, gold_left_cap = _extract_gold_left_auth(realtime_eval)
+    if gold_blocked and gold_left_ok and gold_left_cap > 0:
+        gold_status_text = (
+            f"当前黄金处于左右双轨解耦期：右侧四关未全过，右侧追涨与高弹性金矿股/金矿 ETF 仍严锁 0%；"
+            f"但左侧满足多维出清信号，空仓或轻仓者可在 Track A 实物金底仓上限 {gold_left_cap:.2f}% 内分 3 批限价建低费实物金 ETF（518660/518880）。"
+        )
+    elif gold_blocked:
+        gold_status_text = (
+            "当前黄金处于红灯停阶段：老持仓稳拿不乱卖，新钱先停在稳钱池暂不新买黄金，等待四关信号逐步过关。"
+        )
+    else:
+        gold_status_text = "黄金操作须严守家庭资产 10%–15% 上限，按四步信号分批推进、远离杠杆。"
     ch_items = [
         c for c in ((channels_data or {}).get("channels") or [])
         if isinstance(c, dict) and str(c.get("id", "")).strip()
@@ -12778,6 +13126,12 @@ def build_guide_page(
             "周五做 1 天期逆回购周末两天白闲置；单家银行存超 50 万超出存保上限；二手接盘大额存单提前支取按原票面退还致本金实亏。",
             "周四借 1 天期吃 3 天息，周五闲钱放短融 ETF；单家独立法人银行存款控在 45–47 万内；二手接盘前须先核实发卡行是否允许二次转让（多数国有大行禁止二次转让），仅用能持有到期的闲钱接盘，切忌提前支取导致本金实亏。",
             "channels/large_cds.html",
+        ),
+        (
+            "把「右侧红灯」误当「永远空仓」，或把「跌得多」误当「便宜」乱接飞刀",
+            "看到大盘或单品种处于右侧红灯就一刀切不敢在深坑分批，错过高安全边际筹码；或者反之只看跌幅大，盲目抄底高溢价商品 LOF、延迟季报雷股或高估值科技股。",
+            "先过 Layer-0 硬排雷（涉币/退市/≥2%溢价/未落地财报雷一律 0%），再对照「全资产左右双轨雷达」：左侧明确抄底区用限价分 3 批低吸（单股 ≤8%），右侧主攻区等站稳 200 日线与放量再顺势加码。",
+            "index.html#sec-dual-track-radar",
         ),
     )
 
@@ -12837,120 +13191,120 @@ def build_guide_page(
       </div>
       <div class="exec-main">
         <div class="exec-copy">
-          <h1>3 分钟读懂全球投研门户与高频金融关键词</h1>
-          <p class="channels-hero-sub">不必背诵复杂金融黑话，按「看懂信号灯与仓位区别 → 钱包一键试算 → 7 大本地精算工具箱 → 避开 8 大误区 → 速查高频词典」节奏，轻松把全站 {esc(ch_lbl)}、{esc(etf_lbl)} 与 {total_pool} 只核心龙头变成清晰好用的决策参考。</p>
+          <h1>3 分钟读懂全球投研门户与全资产左右双轨框架</h1>
+          <p class="channels-hero-sub">不必背诵复杂金融黑话，按「看懂三层左右双轨（硬排雷 × 左侧抄底 × 右侧趋势）→ 钱包一键试算 → 7 大本地精算工具箱 → 避开 9 大误区 → 速查高频词典」节奏，轻松把全站 {esc(ch_lbl)}、{esc(etf_lbl)} 与 {total_pool} 只核心龙头变成清晰好用的决策参考。</p>
         </div>
         <div class="exec-actions">
-          <a class="btn btn-primary" href="#sec-guide-calculators">直达 7 大本地精算工具 ↓</a>
+          <a class="btn btn-primary" href="index.html#sec-dual-track-radar">直达全资产左右双轨雷达 →</a>
+          <a class="btn" href="#sec-guide-calculators">7 大本地精算工具 ↓</a>
           <a class="btn" href="#sec-guide-glossary">Top {len(GLOSSARY_TERMS)} 关键词 ↓</a>
-          <a class="btn" href="index.html">回首页驾驶舱 →</a>
         </div>
       </div>
     </section>
 
     <nav class="guide-step-bar" aria-label="新手入门导航">
-      <a class="guide-step-pill" href="#sec-guide-lamps">① 读懂信号灯</a>
+      <a class="guide-step-pill" href="#sec-guide-lamps">① 读懂左右双轨</a>
       <a class="guide-step-pill" href="#sec-guide-tools">② 全站核心工具</a>
       <a class="guide-step-pill" href="#sec-guide-wallet">③ 钱包一键试算</a>
       <a class="guide-step-pill" href="#sec-guide-calculators">④ 7 大精算工具箱</a>
-      <a class="guide-step-pill" href="#sec-guide-pitfalls">⑤ 8 大避坑</a>
+      <a class="guide-step-pill" href="#sec-guide-pitfalls">⑤ 9 大避坑</a>
       <a class="guide-step-pill" href="#sec-guide-glossary">⑥ Top {len(GLOSSARY_TERMS)} 词典</a>
     </nav>
 
     <div class="sec-head" id="sec-guide-lamps" style="margin-top:8px;">
-      <h2>① 1 分钟看懂本站「四档信号灯」与每日 3 分钟动线</h2>
-      <span class="sec-sub">信号灯是帮你管住手的仓位安全阀，绝非情绪化喊单</span>
+      <h2>① 1 分钟看懂本站「三层左右双轨信号」与每日 3 分钟动线</h2>
+      <span class="sec-sub">彻底告别“单一红灯一刀切”：硬排雷锁死 0%、左侧深坑分批低吸、右侧趋势顺势主攻</span>
     </div>
     <div class="guide-stance-clarify">
-      <strong>股票与黄金各有自己的风控规则</strong>
-      <p>股票卡上的上限属于本期研报的示例账户，三市数值可以不同。黄金卡另列新仓和已有持仓的规则。</p>
+      <strong>硬排雷 × 左侧分批抄底 × 右侧趋势追涨（三层解耦）</strong>
+      <p>股票、债券、大宗商品与黄金均同时给出<strong>左侧分批抄底信号</strong>与<strong>右侧趋势动量信号</strong>：有明确左侧深坑赔率时不错过，右侧破位不追高，踩中合规/高溢价/未落地财报硬红线则严格锁 0% 绝不接飞刀。</p>
     </div>
     <section class="guide-lamp-grid guide-lamp-grid-4">
+      <div class="guide-lamp-card gl-defend">
+        <span class="lamp-pill lamp-defend"><span class="lamp-dot"></span>第 1 层 · 左侧明确抄底 / 价值区</span>
+        <h3>估值便宜 + 恐慌超卖，分 3 批限价低吸</h3>
+        <p>大盘即使处于右侧红灯，只要核心市场或优质龙头跌入高 ERP / 低估深坑且通过反接飞刀护栏，即可在左侧预算内逢回调分批建底仓（单股 ≤8%）。</p>
+      </div>
       <div class="guide-lamp-card gl-green">
-        <span class="lamp-pill lamp-green"><span class="lamp-dot"></span>绿灯进取 · 条件齐备</span>
-        <h3>性价比划算，按计划分批配置</h3>
-        <p>说明该市场的估值安全边际、利率环境与趋势条件同步达标，可把对应期限的长钱分 3–4 批稳步建仓。</p>
+        <span class="lamp-pill lamp-green"><span class="lamp-dot"></span>第 2 层 · 右侧趋势主攻 / 左右共振</span>
+        <h3>站稳 200 日线与动量确立，顺势加码</h3>
+        <p>当估值安全边际与均线多头、成交放量同步共振（🔥 左右共振 / 🚀 右侧主攻），解锁成长进攻轨，不再困在防守底仓里。</p>
       </div>
       <div class="guide-lamp-card gl-amber">
-        <span class="lamp-pill lamp-amber"><span class="lamp-dot"></span>黄灯均衡 · 机会与风险并存</span>
-        <h3>多空拉锯，小步按锚不追高</h3>
-        <p>说明机会与风险并存，仅在回落至关键安全锚附近小额分批，严禁看到单日大涨就冲动追买。</p>
-      </div>
-      <div class="guide-lamp-card gl-defend">
-        <span class="lamp-pill lamp-defend"><span class="lamp-dot"></span>股票示例 · 防守期</span>
-        <h3>先看对应市场和账户的仓位上限</h3>
-        <p>首页分别列出三市的风险评分、行业表现与账户示例。对照本期报告阅读上限和观察条件。</p>
+        <span class="lamp-pill lamp-amber"><span class="lamp-dot"></span>黄金双轨 · Track A 实物 vs Track B 右侧</span>
+        <h3>实物底仓与高弹性金矿彻底解耦</h3>
+        <p>{esc(gold_status_text)}</p>
       </div>
       <div class="guide-lamp-card gl-red">
-        <span class="lamp-pill lamp-red"><span class="lamp-dot"></span>猩红熔断停 · 黄金新仓 0%</span>
-        <h3>老底仓稳拿不乱割，新钱暂泊稳钱池</h3>
-        <p>硬止损级新仓门控：不抢跑、不抄底，严防在真实利率压制与高波动半山腰误入。{esc(gold_status_text)}</p>
+        <span class="lamp-pill lamp-red"><span class="lamp-dot"></span>第 0 层 · 硬排雷红线（严格 0%）</span>
+        <h3>跌再深也绝不接飞刀</h3>
+        <p>凡触发央行 42 号涉币禁令、退市警示、场内高溢价 ≥+2%、未落地重大财报/信用死线或极端流动性熔断，一律一票否决锁 0%。</p>
       </div>
     </section>
 
     <div class="panel-card guide-roadmap">
       <div class="panel-title">
         <span>🧭 每日 3 分钟标准阅读动线（推荐收藏）</span>
-        <a class="btn btn-sm" href="index.html">前往首页驾驶舱 →</a>
+        <a class="btn btn-sm" href="index.html#sec-dual-track-radar">前往首页双轨雷达 →</a>
       </div>
       <div class="ch-steps-grid">
         <div class="ch-step-card">
           <div class="ch-step-num">第 1 分钟</div>
-          <div class="ch-step-title">看首页大势与今日行动红绿灯</div>
-          <div class="ch-step-detail">扫一眼六大核心与卫星市场红绿灯和「今天可以做 / 今天先别碰」，立刻掌握当日大方向与禁区。</div>
+          <div class="ch-step-title">看首页双轨雷达与今日行动红绿灯</div>
+          <div class="ch-step-detail">扫一眼六大市场驾驶舱与「全资产左右双轨雷达」，30 秒看清今天哪些市场/板块/龙头有明确左侧抄底窗口、哪些只能右侧防守、哪些触碰硬排雷禁区。</div>
         </div>
         <div class="ch-step-card">
           <div class="ch-step-num">第 2 分钟</div>
           <div class="ch-step-title">按用钱时间挑合规渠道</div>
-          <div class="ch-step-detail">点开「四笔钱」或 {esc(ch_lbl)}，点进对应渠道的独立 1 分钟指南页，核对 3 步买法、税费和起投门槛。</div>
+          <div class="ch-step-detail">点开「四笔钱」或 {esc(ch_lbl)}，点进对应渠道的独立 1 分钟指南页，核对本渠道的左侧低吸/右侧防守用法、3 步买法与税费门槛。</div>
         </div>
         <div class="ch-step-card">
           <div class="ch-step-num">第 3 分钟</div>
-          <div class="ch-step-title">查 ETF 溢价与 7 维深度档案</div>
-          <div class="ch-step-detail">下单前在 ETF 雷达核对折溢价和低费替身，需要深入研究龙头公司时打开 {total_pool} 股 7 维筛选器。</div>
+          <div class="ch-step-title">查 ETF 溢价、7 维档案与 K 线体检</div>
+          <div class="ch-step-detail">下单前在 ETF 雷达核对折溢价和左右双轨分，在 {total_pool} 股筛选器按左侧抄底分或左右共振排序，并用 480+ K 线终端核对 200 日线与 RSI14。</div>
         </div>
       </div>
     </div>
 
     <div class="sec-head" id="sec-guide-tools" style="margin-top:8px;">
       <h2>② 全站核心工具地图（按需直达 · 支持 ⌘K 全局快搜）</h2>
-      <span class="sec-sub">首页右上角可一键切换「新手 3 分钟视图 / 完整专业视图」，所有页面均可点 ★ 收藏自选并通过 #wl= 跨设备同步</span>
+      <span class="sec-sub">首页顶部可一键切换「完整专业视图 / 新手 3 分钟视图」，所有页面均可点 ★ 收藏自选并通过 #wl= 跨设备同步</span>
     </div>
     <section class="guide-tool-grid" aria-label="全站核心工具地图">
-      <a class="guide-tool-card" href="index.html">
-        <div class="guide-tool-title">🧭 六大市场驾驶舱 &amp; 宏观气象条</div>
-        <p class="guide-tool-desc">3 秒看清 7 项宏观指标（含银发〔2026〕42号只读流动性温度计）、A/港/美/债/金/非美六大市场红绿灯与今日行动清单。</p>
+      <a class="guide-tool-card" href="index.html#sec-dual-track-radar">
+        <div class="guide-tool-title">🎯 六大市场驾驶舱 &amp; 全资产左右双轨雷达</div>
+        <p class="guide-tool-desc">3 秒看清 7 项宏观指标（含银发〔2026〕42号只读温度计）、六大市场红绿灯、54 行业 + 18 大宗 + 四市场深坑阶梯与左右抄底/趋势清单。</p>
       </a>
       <a class="guide-tool-card" href="charts.html">
         <div class="guide-tool-title">📈 480+ 全市场交互 K 线终端</div>
-        <p class="guide-tool-desc">覆盖六大市场指数、中美债率、181 ETF 与 231 核心股；内置均线/布林/MACD/KDJ 与小白 10 秒客观技术体检条。</p>
+        <p class="guide-tool-desc">覆盖六大市场指数、中美债率、181 ETF 与 231 核心股；支持按「明确抄底 / 左侧价值 / 右侧强 / 硬排雷」筛选标的，内置 10 秒客观技术体检条。</p>
       </a>
       <a class="guide-tool-card" href="screener.html">
-        <div class="guide-tool-title">📋 {total_pool} 股因果估值筛选 &amp; 27 对 A/H 矩阵</div>
-        <p class="guide-tool-desc">支持按因果估值偏离与 5 日风险区间排序，查看 7 维深度档案，并动态切换持有期限测算 A/H 税后股息胜负。</p>
+        <div class="guide-tool-title">📋 {total_pool} 股左右双轨筛选 &amp; 27 对 A/H 矩阵</div>
+        <p class="guide-tool-desc">支持一键筛出「明确左侧抄底 / 左右共振 / 右侧趋势强」并按双轨分排序，查看 7 维深度档案与 A/H 税后股息胜负。</p>
       </a>
       <a class="guide-tool-card" href="etfs.html">
-        <div class="guide-tool-title">🎯 {esc(etf_lbl)} 雷达 &amp; 跨境三路线对比</div>
-        <p class="guide-tool-desc">按资产大类 × 底层区域 × 6 大交易通道精准筛选，避开高溢价停牌 QDII 与红灯禁买黄金基，实算 QDII/美籍/爱尔兰 UCITS 税后净收益。</p>
+        <div class="guide-tool-title">🧭 {esc(etf_lbl)} 双轨雷达 &amp; 跨境三路线对比</div>
+        <p class="guide-tool-desc">按资产大类 × 底层区域 × 6 大交易通道精准筛选，自动硬排雷 ≥2% 高溢价 QDII 与拟退市 LOF，区分实物金左侧 Track A 与金矿右侧锁。</p>
       </a>
       <a class="guide-tool-card" href="channels.html">
-        <div class="guide-tool-title">🏦 {esc(ch_lbl)}（0–100 动态评分）</div>
+        <div class="guide-tool-title">🏦 {esc(ch_lbl)}（0–100 动态评分 + 双轨定位）</div>
         <p class="guide-tool-desc">从 1 天期逆回购、大额存单、个人养老金抵税到公募 REITs、可转债与 10 元普惠跨境 QDII，附打新工具箱与双层风控警示墙。</p>
       </a>
       {guide_sixth_tool_card}
     </section>
 
     <div class="sec-head" id="sec-guide-wallet">
-      <h2>③ 我的钱包一键试算（直连今日红绿灯）</h2>
+      <h2>③ 我的钱包一键试算（直连今日红绿灯与左右双轨）</h2>
       <span class="sec-sub">输入可投资闲钱与风险偏好，按四笔钱与风控硬规则实时拆算落地方案</span>
     </div>
-    {_render_wallet_calculator(gs, es, kline_manifest)}
+    {_render_wallet_calculator(gs, es, kline_manifest, realtime_eval=realtime_eval)}
 
     {household_calculators.render_guide_calculators_hub()}
 
     <div class="sec-head" id="sec-guide-pitfalls">
-      <h2>⑤ 新手最常踩的 8 大真实避坑清单</h2>
-      <span class="sec-sub">避开这 8 个常见误区，就能守住绝大部分本金与收益</span>
+      <h2>⑤ 新手最常踩的 9 大真实避坑清单</h2>
+      <span class="sec-sub">避开这 9 个常见误区，就能守住绝大部分本金与收益</span>
     </div>
     <section class="pitfall-grid">{pitfall_cards}</section>
 
@@ -13338,6 +13692,10 @@ def build_scorecard_page(
       <h1>公开可证伪预测记分卡与观点演进账本</h1>
       <span class="sec-sub">对就写对、偏就写偏、错就公开认错，绝不事后涂改旧账</span>
     </div>
+    <div class="dt-era-banner">
+      <span>🎯 <strong>口径演进说明：</strong>2026-12-08 起门户全资产升级为<strong>三层左右双轨体系</strong>（硬排雷 × 左侧明确抄底 × 右侧趋势主攻）；下方历史台账严格原样封存旧班次记录不作事后涂改。</span>
+      <a class="btn btn-sm btn-primary" href="index.html#sec-dual-track-radar">查看实时左右双轨雷达 →</a>
+    </div>
     {verify_banner_html}
     {edition_research_html}
 
@@ -13550,6 +13908,10 @@ def build_archive_page(
     <div class="sec-head" style="margin-top:4px;">
       <h1>四大常青旗舰全景手册</h1>
       <span class="sec-sub">{total_flagship_charts} 张原创矢量图表 · 随时查阅宏观框架与 {total_pool} 只龙头全诊断</span>
+    </div>
+    <div class="dt-era-banner">
+      <span>🎯 <strong>口径演进说明：</strong>2026-12-08 起全站实盘配置已升级为<strong>全资产左右双轨体系</strong>（左侧明确抄底 × 右侧趋势主攻）；历史早午晚报原样封存便于回溯，实时双轨信号请直达首页雷达。</span>
+      <a class="btn btn-sm btn-primary" href="index.html#sec-dual-track-radar">查看实时左右双轨雷达 →</a>
     </div>
     {snapshot_callout_html}
     <section class="flagship-shelf">{shelf_html}</section>
@@ -14877,6 +15239,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
             etf_data,
             total_pool=total_pool,
             kline_manifest=kline_manifest,
+            realtime_eval=realtime_eval_report,
             site_profile=profile,
         ),
     )

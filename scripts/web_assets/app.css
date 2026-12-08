@@ -8062,6 +8062,63 @@ summary:focus-visible {
   border-color: #84d2be;
   color: #0b5a49;
 }
+.dt-ch-card-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 4px;
+}
+.dt-era-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 8px 0 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.dt-sort-bar {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.wcalc-gold-left {
+  background: var(--st-amber-bg);
+  color: var(--st-amber-txt);
+  border-color: var(--st-amber-brd);
+}
+.wb-gold-left {
+  border-color: var(--st-amber-brd);
+  background: var(--st-amber-bg);
+}
+.kline-dt-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0 8px;
+}
+.kline-dt-filter-row .filter-pill {
+  padding: 3px 8px;
+  font-size: 12px;
+}
+.kline-sym-dt {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  vertical-align: middle;
+  border: 1px solid transparent;
+}
 [data-theme="dark"] .preset-pill-left {
   border-color: rgba(52, 211, 153, 0.5);
   color: #6ee7b7;
