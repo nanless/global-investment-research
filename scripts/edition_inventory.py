@@ -6,6 +6,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from hashlib import sha256
+from http.client import HTTPException
 import json
 from math import isfinite
 from pathlib import Path
@@ -87,7 +88,7 @@ def share_count(code, day):
                         res["share_day"] = probe
                     return res
                 last_data = data
-            except (ValueError, OSError, TypeError, KeyError, IndexError) as exc:
+            except (ValueError, OSError, HTTPException, TypeError, KeyError, IndexError) as exc:
                 last_exc = exc
                 break
         if last_exc is not None:
@@ -151,7 +152,7 @@ def share_count(code, day):
         if found_day is not None and found_day != day:
             res["share_day"] = found_day
         return res
-    except (ValueError, OSError, TypeError, KeyError, IndexError) as exc:
+    except (ValueError, OSError, HTTPException, TypeError, KeyError, IndexError) as exc:
         return {
             "source_url": url,
             "day": day,

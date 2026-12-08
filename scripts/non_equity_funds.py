@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta, timezone
 from hashlib import sha256
 from html import unescape
+from http.client import HTTPException
 import io
 import json
 from math import isfinite
@@ -263,7 +264,7 @@ def get(url, data=None, referer=None):
         try:
             with urlopen(Request(url, data=data, headers=headers), timeout=9) as f:
                 return f.read()
-        except OSError:
+        except (OSError, HTTPException):
             if i:
                 raise
 
@@ -760,6 +761,7 @@ def attempt(label, url, parse, referer=None, body=None):
         }
     except (
         OSError,
+        HTTPException,
         ValueError,
         KeyError,
         IndexError,
