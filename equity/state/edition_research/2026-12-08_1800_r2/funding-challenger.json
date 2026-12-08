@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-08_1800_r2",
+  "step": "funding-challenger",
+  "attempts": [
+    {
+      "started_at": "2026-12-08T21:03:54+08:00",
+      "finished_at": "2026-12-08T21:04:01+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_funding_study.py",
+        "refresh"
+      ],
+      "output_sha256": "465f5e8953020e2fde2ed6f13b4e58e8f9f5f8fffd2ff0d6095716e8a057bffd",
+      "summary": "a_share 186 0.2593026897680971 0.2569753686723138 0.2552748879437841\nhk_stock 304 0.2555629181292486 0.2540170855922122 0.2526024815929962\nus_stock 290 0.257327447049054 0.25712474775084887 0.25573454460126854"
+    }
+  ]
+}

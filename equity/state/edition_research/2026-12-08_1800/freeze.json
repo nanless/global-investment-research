@@ -1,0 +1,19 @@
+{
+  "edition_id": "2026-12-08_1800",
+  "step": "freeze",
+  "attempts": [
+    {
+      "started_at": "2026-12-08T20:34:06+08:00",
+      "finished_at": "2026-12-08T20:34:07+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "freeze_research_inputs.py",
+        "--edition",
+        "2026-12-08_1800"
+      ],
+      "output_sha256": "9410e13779023eb59fea36af7a56c1ed36ad3770b91cc0e9072eb098bb379fed",
+      "summary": "{\n  \"schema_version\": 1,\n  },\n  \"frozen_at\": \"2026-12-08T12:34:07.414877+00:00\"\n}"
+    }
+  ]
+}

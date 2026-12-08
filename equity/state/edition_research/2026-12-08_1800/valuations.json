@@ -1,0 +1,24 @@
+{
+  "edition_id": "2026-12-08_1800",
+  "step": "valuations",
+  "attempts": [
+    {
+      "started_at": "2026-12-08T18:38:28+08:00",
+      "finished_at": "2026-12-08T18:39:28+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-08",
+        "--hk-stock",
+        "2026-12-08",
+        "--us-stock",
+        "2026-12-07"
+      ],
+      "output_sha256": "97bae553aec21e04b64dcb1e3c9eef6e4dedf33cf9e7bc7ea4b81a5baf4261b7",
+      "summary": "2026-12-08T18:39:25.137165+08:00 231 {'双源相符': 231} {'同日有分歧': 146, '同日相符': 85} {'已按全年稀释收益复算': 138, '年度后拆股需调整': 3, '按股本调整估算': 1, '未核年报每股收益': 86, '年度盈利非正': 3}"
+    }
+  ]
+}
