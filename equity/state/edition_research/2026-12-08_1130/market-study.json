@@ -1,0 +1,30 @@
+{
+  "edition_id": "2026-12-08_1130",
+  "step": "market-study",
+  "attempts": [
+    {
+      "started_at": "2026-12-08T13:01:08+08:00",
+      "finished_at": "2026-12-08T13:01:09+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_accuracy_audit.py",
+        "refresh"
+      ],
+      "output_sha256": "55caa2ed3b98e396298c556c0e6f8ea70b7489ef7a43b064c916041e0f59f972",
+      "summary": "402 项逐行方向检验；冻结输入 d51acba2d1f5423b4814fe968eafbfb24eb2ad5d3e6281c617cccf5de42a24cd"
+    },
+    {
+      "started_at": "2026-12-08T13:13:04+08:00",
+      "finished_at": "2026-12-08T13:13:05+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_accuracy_audit.py",
+        "refresh"
+      ],
+      "output_sha256": "ee272222d635d902437674465639e11749de0007d880b20c6d6d5cd74d7eef22",
+      "summary": "402 项逐行方向检验；冻结输入 8833bbd1fbf34b2514d3982a75ea222692ba5d0eca0192e41b3cec0e5ecdc779"
+    }
+  ]
+}

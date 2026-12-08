@@ -1,0 +1,20 @@
+{
+  "edition_id": "2026-12-08_1130",
+  "step": "commodities",
+  "attempts": [
+    {
+      "started_at": "2026-12-08T11:34:47+08:00",
+      "finished_at": "2026-12-08T11:35:49+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "refresh_non_equity.py",
+        "capture",
+        "--part",
+        "commodities"
+      ],
+      "output_sha256": "0873544d4ab2cf98f6613854b2d0b6a958a6454cbb2e129d06f2443059fceb75",
+      "summary": "黄金与商品 已处理"
+    }
+  ]
+}

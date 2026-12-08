@@ -1,0 +1,20 @@
+{
+  "edition_id": "2026-12-08_1130",
+  "step": "inventory",
+  "attempts": [
+    {
+      "started_at": "2026-12-08T11:36:54+08:00",
+      "finished_at": "2026-12-08T11:37:32+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_inventory.py",
+        "capture",
+        "--edition",
+        "2026-12-08_1130"
+      ],
+      "output_sha256": "169b56d80ea5bdf79596e613f8050285cbee4421c733da9c07481b349a738551",
+      "summary": "2026-12-08_1130 2026-12-08T11:37:32+08:00 逐只核查 181 ，双源收盘凭证齐 48 ，同日收盘及净值凭证齐 18 ，境内交易所份额 116"
+    }
+  ]
+}

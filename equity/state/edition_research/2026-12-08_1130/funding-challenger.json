@@ -1,0 +1,30 @@
+{
+  "edition_id": "2026-12-08_1130",
+  "step": "funding-challenger",
+  "attempts": [
+    {
+      "started_at": "2026-12-08T13:01:08+08:00",
+      "finished_at": "2026-12-08T13:01:08+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_funding_study.py",
+        "refresh"
+      ],
+      "output_sha256": "b128b55831f94c6ee11508f32fbf82cf1b6b8c7793f84d1949382678c043c515",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/equity_funding_study.py\", line 374, in <module>\n  File \"./scripts/equity_funding_study.py\", line 212, in current_equity\n    raise ValueError(\"资金试验的市场行情与本期权益截点不同\")\nValueError: 资金试验的市场行情与本期权益截点不同"
+    },
+    {
+      "started_at": "2026-12-08T13:13:05+08:00",
+      "finished_at": "2026-12-08T13:13:12+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_funding_study.py",
+        "refresh"
+      ],
+      "output_sha256": "231863ef188930f0dbdf607641a99c66156f7c83c5912de2b8043370aee5b1fb",
+      "summary": "a_share 185 0.2594973593068332 0.2574896616437575 0.2557070148922664\nhk_stock 304 0.2559030691221703 0.25454794883160725 0.25326526662835036\nus_stock 289 0.257238620930174 0.2569569349363596 0.25562201027434445"
+    }
+  ]
+}

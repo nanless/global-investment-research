@@ -1,0 +1,66 @@
+{
+  "commit": "6b47f759183806a895e31e7fdf1382f36eba3a9f",
+  "public_at": "2026-12-07T13:31:14Z",
+  "proof": "https://api.github.com/repos/nanless/global-investment-research/deployments/8349224427/statuses/24158184936",
+  "edition_id": "2026-12-07_1800",
+  "manuscripts_sha256": "adbb03693b7b0ae367bf18708582b8519cedb9223b9817b0d951f3b1867fbda6",
+  "rules_evidenced_before_window": 0,
+  "rules_already_started": 0,
+  "checked_at": "2026-12-08T03:34:59.337719+00:00",
+  "scorecard_rows": {
+    "73b4e2c45bfc732901598e5fa4d3f51378365ef3b5b6734a9693d6845266b903": {
+      "commit": "6b47f759183806a895e31e7fdf1382f36eba3a9f",
+      "path": "equity/daily/SCORECARD.md",
+      "line": 14,
+      "source_sha256": "73cf2bc9b82014491d51aaa76bfc9d7ce788c3a4b24d54bebcbb977e10e59a49"
+    },
+    "5a0bad578ea3721049ed3eacc651ba2d0898fb1a785632becd7e1d998bb057f5": {
+      "commit": "6b47f759183806a895e31e7fdf1382f36eba3a9f",
+      "path": "equity/daily/SCORECARD.md",
+      "line": 15,
+      "source_sha256": "73cf2bc9b82014491d51aaa76bfc9d7ce788c3a4b24d54bebcbb977e10e59a49"
+    },
+    "ca05554f022b2fc48d2bbfbddf0faac21a5cb776ed43e92d2b550a14553564b2": {
+      "commit": "6b47f759183806a895e31e7fdf1382f36eba3a9f",
+      "path": "equity/daily/SCORECARD.md",
+      "line": 16,
+      "source_sha256": "73cf2bc9b82014491d51aaa76bfc9d7ce788c3a4b24d54bebcbb977e10e59a49"
+    },
+    "1806cc8ae40cb5e2bd997ed66e53db19eee30f598bddb7bde4eb6a9927e24760": {
+      "commit": "6b47f759183806a895e31e7fdf1382f36eba3a9f",
+      "path": "equity/daily/SCORECARD.md",
+      "line": 17,
+      "source_sha256": "73cf2bc9b82014491d51aaa76bfc9d7ce788c3a4b24d54bebcbb977e10e59a49"
+    },
+    "1e95dab7c486bd2a1b3ef338c63c6f65e2a66590904b6789b5cb8319045e8090": {
+      "commit": "6b47f759183806a895e31e7fdf1382f36eba3a9f",
+      "path": "equity/daily/SCORECARD.md",
+      "line": 18,
+      "source_sha256": "73cf2bc9b82014491d51aaa76bfc9d7ce788c3a4b24d54bebcbb977e10e59a49"
+    },
+    "122511a4acefd48bf3eb9a3a17e89e563a9bb425d5b41871cf7d0138af7e076d": {
+      "commit": "6b47f759183806a895e31e7fdf1382f36eba3a9f",
+      "path": "equity/daily/SCORECARD.md",
+      "line": 19,
+      "source_sha256": "73cf2bc9b82014491d51aaa76bfc9d7ce788c3a4b24d54bebcbb977e10e59a49"
+    },
+    "8f8ba488fd1e281a9540dbabb50e83d6fe8adb25e04b24af5669f92fac5140e9": {
+      "commit": "6b47f759183806a895e31e7fdf1382f36eba3a9f",
+      "path": "equity/daily/SCORECARD.md",
+      "line": 20,
+      "source_sha256": "73cf2bc9b82014491d51aaa76bfc9d7ce788c3a4b24d54bebcbb977e10e59a49"
+    },
+    "f90aeeedf681af57cb888cb5ebf738ac8dfb0e7fba6ce7e186a630ccd73aa7bc": {
+      "commit": "6b47f759183806a895e31e7fdf1382f36eba3a9f",
+      "path": "equity/daily/SCORECARD.md",
+      "line": 21,
+      "source_sha256": "73cf2bc9b82014491d51aaa76bfc9d7ce788c3a4b24d54bebcbb977e10e59a49"
+    },
+    "328e3886eff9c75a08582cece9207e6431b0968bcfc0b640f471a61e075e7722": {
+      "commit": "6b47f759183806a895e31e7fdf1382f36eba3a9f",
+      "path": "equity/daily/SCORECARD.md",
+      "line": 22,
+      "source_sha256": "73cf2bc9b82014491d51aaa76bfc9d7ce788c3a4b24d54bebcbb977e10e59a49"
+    }
+  }
+}
