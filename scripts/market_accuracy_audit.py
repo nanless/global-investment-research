@@ -92,14 +92,29 @@ def price_panel(snapshot, market, anchors):
     return {"basis": panel["basis"], "calendar": sorted(calendar), "benchmark": base, "series": series}
 
 
-def prepare_inputs(root, cutoff):
+def prepare_inputs(root, cutoff, *, prefer_current_edition=False):
     """Collect only research vintages actually received by cutoff, preserving separate market dates."""
     if cutoff.utcoffset() is None:
         raise ValueError("采集截点必须带时区")
     with state_read_lock(root):
-        snap = observations.load_vintage(
-            root, cutoff.isoformat(), include_observations=True
-        )
+        snap = None
+        if prefer_current_edition:
+            state_path = root / "equity/state/market_state.json"
+            obs_path = root / observations.OBSERVATIONS
+            if state_path.is_file() and obs_path.is_file():
+                state = json.loads(state_path.read_bytes())
+                candidate = json.loads(obs_path.read_bytes())
+                if (
+                    candidate.get("edition_id") == state.get("edition_id")
+                    and candidate.get("as_of_cst") == state.get("as_of_cst")
+                    and datetime.fromisoformat(candidate["retrieved_at"]) <= cutoff
+                    and datetime.fromisoformat(candidate["as_of_cst"]) <= cutoff
+                ):
+                    snap = candidate
+        if snap is None:
+            snap = observations.load_vintage(
+                root, cutoff.isoformat(), include_observations=True
+            )
         sw_raw = (root / sw.FILE).read_bytes()
     observations.verify_snapshot(snap)
     store = json.loads(sw_raw)
@@ -538,8 +553,9 @@ def input_path(hash_value):
 
 def refresh(root=ROOT, cutoff=None):
     root = root.resolve()
+    prefer_current = cutoff is None
     cutoff = cutoff or datetime.now(timezone.utc)
-    inputs = prepare_inputs(root, cutoff)
+    inputs = prepare_inputs(root, cutoff, prefer_current_edition=prefer_current)
     raw = encoded(inputs)
     key = digest(raw)
     result = report_for(inputs, key)
@@ -708,13 +724,15 @@ def second_index_route(market, item, calendar):
         ) as response:
             if market == "us_stock":
                 rows = csv.DictReader(io.StringIO(response.read().decode("utf-8-sig")))
-                values = {
-                    datetime.strptime(r["DATE"], "%m/%d/%Y")
-                    .date()
-                    .isoformat(): float(r["SPX"])
-                    for r in rows
-                    if r["SPX"] not in ("", ".")
-                }
+                calendar_set = set(calendar)
+                values = {}
+                for r in rows:
+                    if r["SPX"] not in ("", "."):
+                        day = datetime.strptime(r["DATE"], "%m/%d/%Y").date()
+                        iso = day.isoformat()
+                        if day.weekday() >= 5 and iso not in calendar_set:
+                            continue
+                        values[iso] = float(r["SPX"])
             else:
                 bundle = json.load(response)["data"][symbol]
                 values = {

@@ -191,6 +191,40 @@ class EditionSealRecoveryTests(unittest.TestCase):
         target.write_bytes(payload)
         self.assertEqual(list(research._pointer_targets(self.root,[pointer])),[target.relative_to(self.root)])
 
+    def test_close_rejects_before_seal_public_when_required_edition_step_failed(self):
+        market = self.root / research.MARKET
+        market.parent.mkdir(parents=True, exist_ok=True)
+        market.write_text(json.dumps({"edition_id": EDITION, "data_caveats": []}), encoding="utf-8")
+        rec_dir = self.root / research.DIRECTORY / EDITION
+        rec_dir.mkdir(parents=True, exist_ok=True)
+        (rec_dir / "sector-challenger.json").write_text(
+            json.dumps(
+                {
+                    "edition_id": EDITION,
+                    "step": "sector-challenger",
+                    "attempts": [
+                        {
+                            "started_at": "2026-12-04T21:00:00+08:00",
+                            "finished_at": "2026-12-04T21:00:05+08:00",
+                            "status": "failed",
+                            "returncode": 1,
+                            "command": ["equity_sector_challenger.py", "refresh"],
+                            "output_sha256": "0" * 64,
+                            "summary": "simulated failure",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        with (
+            patch.object(research, "steps_for", side_effect=lambda ed, phase=None: ["sector-challenger"] if phase == "edition" else []),
+            patch.object(research, "execute") as exec_mock,
+        ):
+            with self.assertRaisesRegex(ValueError, "封存前必须先完成前置研究凭证.*sector-challenger"):
+                research.run("close", EDITION, self.root, include_news_candidates=False)
+            exec_mock.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

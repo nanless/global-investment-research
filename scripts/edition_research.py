@@ -910,6 +910,25 @@ def _finish_phase(root, edition, action):
     return 0
 
 
+def _check_prior_phases_before_close(root, edition):
+    prior = [*steps_for(edition, "collect"), *steps_for(edition, "edition")]
+    if not prior:
+        return
+    state = json.loads((root / MARKET).read_bytes())
+    if state.get("edition_id") != edition:
+        raise ValueError("待发权益期号与研究凭证不符")
+    pending = []
+    for step in prior:
+        doc = read_record(root, edition, step)
+        if needs_resume(doc) or (
+            doc["attempts"][-1]["status"] != "ok"
+            and (step in REQUIRED_LOCAL or not caveat_for(state, step))
+        ):
+            pending.append(step)
+    if pending:
+        raise ValueError("封存前必须先完成前置研究凭证或公开缺数说明：" + ", ".join(pending))
+
+
 def run(action, edition, root=ROOT, *, retry=False, batch=True, max_workers=6, time_budget_s=180.0,
         include_news_candidates=True):
     window(edition)
@@ -919,6 +938,8 @@ def run(action, edition, root=ROOT, *, retry=False, batch=True, max_workers=6, t
         verify(root, edition)
         print(f"{edition} 已核对 {len(steps_for(edition))} 项研究凭证。")
         return 0
+    if action == "close":
+        _check_prior_phases_before_close(root, edition)
     if action in PHASES:
         deadline = time.monotonic() + time_budget_s
         collect_news = (action == "collect" and include_news_candidates

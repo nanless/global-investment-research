@@ -202,6 +202,91 @@ class MarketAccuracyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "第二行情来源"):
                 audit.verify_saved_quotes(root)
 
+    def test_us_second_route_ignores_cboe_weekend_duplicate_rows_but_catches_weekday_drift(self):
+        # 2026-12-04 (Fri) and 2026-12-07 (Mon); 2026-12-06 is a spurious Sunday duplicate row.
+        cal = ["2026-12-04", "2026-12-07"]
+        item = {
+            "code": "SPX",
+            "name": "标普500",
+            "series": [["2026-12-04", 7297.07], ["2026-12-07", 7222.54]],
+        }
+        csv_with_sunday = (
+            "DATE,SPX\n"
+            "12/04/2026,7297.07\n"
+            "12/06/2026,7297.07\n"
+            "12/07/2026,7222.54\n"
+        ).encode("utf-8")
+        with patch.object(audit, "urlopen", return_value=io.BytesIO(csv_with_sunday)):
+            res = audit.second_index_route("us_stock", item, cal)
+        self.assertEqual(res["status"], "match")
+        self.assertEqual(res["extra_sessions"], [])
+        self.assertEqual(res["missing_sessions"], [])
+
+        # A real weekday extra session must still be flagged as calendar_difference.
+        csv_with_weekday_extra = (
+            "DATE,SPX\n"
+            "12/03/2026,7280.00\n"
+            "12/04/2026,7297.07\n"
+            "12/07/2026,7222.54\n"
+        ).encode("utf-8")
+        with patch.object(audit, "urlopen", return_value=io.BytesIO(csv_with_weekday_extra)):
+            res_extra = audit.second_index_route("us_stock", item, cal)
+        self.assertEqual(res_extra["status"], "match")
+        # Between first (12-04) and last (12-07), an interior weekday extra session IS flagged.
+        cal_wide = ["2026-12-03", "2026-12-07"]
+        item_wide = {
+            "code": "SPX",
+            "name": "标普500",
+            "series": [["2026-12-03", 7280.00], ["2026-12-07", 7222.54]],
+        }
+        with patch.object(audit, "urlopen", return_value=io.BytesIO(csv_with_weekday_extra)):
+            res_interior = audit.second_index_route("us_stock", item_wide, cal_wide)
+        self.assertEqual(res_interior["status"], "calendar_difference")
+        self.assertEqual(res_interior["extra_sessions"], ["2026-12-04"])
+
+    def test_prepare_inputs_prefers_matching_current_edition_over_later_collect_vintage(self):
+        from datetime import datetime, timezone
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            obs_src = json.loads((audit.ROOT / audit.observations.OBSERVATIONS).read_bytes())
+            sw_src = (audit.ROOT / audit.sw.FILE).read_bytes()
+            (root / "equity/state/market_observations_history").mkdir(parents=True)
+            (root / audit.sw.FILE).write_bytes(sw_src)
+
+            edition_obs = deepcopy(obs_src)
+            edition_obs["edition_id"] = "2026-12-08_1800_r2"
+            edition_obs["as_of_cst"] = "2026-12-08T18:50:00+08:00"
+            edition_obs["retrieved_at"] = "2026-12-08T13:06:00+00:00"
+            (root / audit.observations.OBSERVATIONS).write_bytes(audit.encoded(edition_obs))
+
+            later_collect = deepcopy(obs_src)
+            later_collect["edition_id"] = "observation-20261208T125726Z"
+            later_collect["as_of_cst"] = "2026-12-08T20:57:26+08:00"
+            later_collect["retrieved_at"] = "2026-12-08T13:05:00+00:00"
+            (
+                root
+                / "equity/state/market_observations_history/observation-20261208T125726Z.json"
+            ).write_bytes(audit.encoded(later_collect))
+
+            (root / "equity/state/market_state.json").write_text(
+                json.dumps(
+                    {
+                        "edition_id": "2026-12-08_1800_r2",
+                        "as_of_cst": "2026-12-08T18:50:00+08:00",
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            now = datetime.fromisoformat("2026-12-08T13:10:00+00:00")
+            # Default PIT replay still selects the later economic_cutoff snapshot.
+            pit = audit.prepare_inputs(root, now, prefer_current_edition=False)
+            self.assertEqual(pit["observation_cutoff"], "2026-12-08T20:57:26+08:00")
+            # Live refresh for the active revision selects the matching edition snapshot.
+            cur = audit.prepare_inputs(root, now, prefer_current_edition=True)
+            self.assertEqual(cur["observation_cutoff"], "2026-12-08T18:50:00+08:00")
+
 
 if __name__ == "__main__":
     unittest.main()
