@@ -1,0 +1,49 @@
+{
+  "edition_id": "2026-12-08_1800_r3",
+  "step": "institutional-gold",
+  "attempts": [
+    {
+      "started_at": "2026-12-08T22:41:47+08:00",
+      "finished_at": "2026-12-08T22:42:12+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "refresh_non_equity.py",
+        "capture",
+        "--part",
+        "institutions"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-08T22:42:12+08:00",
+      "finished_at": "2026-12-08T22:43:19+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "refresh_non_equity.py",
+        "capture",
+        "--part",
+        "institutions"
+      ],
+      "output_sha256": "a4b5d1e7866322c94fdfc8052bc40656af815b2bf6abe487255ffffa95861006",
+      "summary": "Traceback (most recent call last):\n  File \"~/miniforge3/lib/python3.13/http/client.py\", line 608, in _read_chunked\n  File \"~/miniforge3/lib/python3.13/http/client.py\", line 614, in _read_chunked\n    raise IncompleteRead(b''.join(value)) from exc\nhttp.client.IncompleteRead: IncompleteRead(344010 bytes read)"
+    },
+    {
+      "started_at": "2026-12-08T22:48:28+08:00",
+      "finished_at": "2026-12-08T22:48:38+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "refresh_non_equity.py",
+        "capture",
+        "--part",
+        "institutions"
+      ],
+      "output_sha256": "ed4addbf88af1579aa495fb7ba4c149139d1254728ec9e4f7e99b7111bb29c74",
+      "summary": "黄金实物持仓与央行储备 已处理"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "edition_id": "2026-12-08_1800_r3",
+  "step": "stock-challenger",
+  "attempts": [
+    {
+      "started_at": "2026-12-08T23:47:01+08:00",
+      "finished_at": "2026-12-08T23:47:02+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "equity_stock_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-08T23:47:02+08:00",
+      "finished_at": "2026-12-08T23:47:05+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_stock_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "79dc9733b33d86d7e1b8cb6f33b51be1582246ad8ea99526ab0e0f970b023f56",
+      "summary": "2026-12-08_1800_r3：231 只股票，18 组同日比较"
+    }
+  ]
+}

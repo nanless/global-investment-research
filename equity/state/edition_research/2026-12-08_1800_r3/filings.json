@@ -1,0 +1,35 @@
+{
+  "edition_id": "2026-12-08_1800_r3",
+  "step": "filings",
+  "attempts": [
+    {
+      "started_at": "2026-12-08T22:41:47+08:00",
+      "finished_at": "2026-12-08T22:42:12+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "edition_disclosures.py",
+        "capture",
+        "--edition",
+        "2026-12-08_1800_r3"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-08T22:42:12+08:00",
+      "finished_at": "2026-12-08T22:44:10+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_disclosures.py",
+        "capture",
+        "--edition",
+        "2026-12-08_1800_r3"
+      ],
+      "output_sha256": "7c8feb944b151e8039ba5610656771e69ef8c58404cdd62889609a3ed754aca6",
+      "summary": "2026-12-08_1800_r3 2026-12-08T22:42:12+08:00 已核发行人 76 部分索引 3 研究池 231 公告索引记录数 42"
+    }
+  ]
+}

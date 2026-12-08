@@ -1,0 +1,47 @@
+{
+  "edition_id": "2026-12-08_1800_r3",
+  "step": "markets",
+  "attempts": [
+    {
+      "started_at": "2026-12-08T22:20:42+08:00",
+      "finished_at": "2026-12-08T22:23:41+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "market_observations.py",
+        "--observe",
+        "2026-12-08T22:20:42.683964+08:00"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-08T22:23:41+08:00",
+      "finished_at": "2026-12-08T22:26:41+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "market_observations.py",
+        "--observe",
+        "2026-12-08T22:23:41.500426+08:00"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-08T22:26:55+08:00",
+      "finished_at": "2026-12-08T22:29:46+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_observations.py",
+        "--observe",
+        "2026-12-08T22:26:55.753761+08:00"
+      ],
+      "output_sha256": "7518fb592a129c4c017fece1de337a86c6df703d708df889893ec9a885f38f62",
+      "summary": "us_stock XLF: source unavailable: source unavailable: https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlf.xlsx: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1032)>\nus_stock XLI: source unavailable: source unavailable: https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xli.xlsx: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1032)>\nus_stock XLV: source unavailable: source unavailable: https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xlv.xlsx: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1032)>\nus_stock XLY: source unavailable: source unavailable: https://www.ssga.com/library-content/products/fund-data/etfs/us/navhist-us-en-xly.xlsx: <urlopen error [SSL:"
+    }
+  ]
+}

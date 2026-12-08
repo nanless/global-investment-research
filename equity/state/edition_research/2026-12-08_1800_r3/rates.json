@@ -1,0 +1,57 @@
+{
+  "edition_id": "2026-12-08_1800_r3",
+  "step": "rates",
+  "attempts": [
+    {
+      "started_at": "2026-12-08T22:20:43+08:00",
+      "finished_at": "2026-12-08T22:23:41+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "non_equity_rates.py",
+        "capture"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-08T22:23:41+08:00",
+      "finished_at": "2026-12-08T22:26:41+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "non_equity_rates.py",
+        "capture"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-08T22:26:55+08:00",
+      "finished_at": "2026-12-08T22:29:55+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "non_equity_rates.py",
+        "capture"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-08T22:29:55+08:00",
+      "finished_at": "2026-12-08T22:32:31+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "non_equity_rates.py",
+        "capture"
+      ],
+      "output_sha256": "b26a1c41075d1eecb7a5c035107285745d7fec886b2a804f339dac34e05d30ac",
+      "summary": "2026-12-08T14:32:31+00:00 可用行情 112 共 116 滚动检验 105 可登记 16 异常 [{'source': 'ecb', 'method': 'GET', 'received_at': '2026-12-08T12:57:45+00:00', 'sha256': '0a6fdf7074c8916d8ab05ea69c4ad3855d410a5a41ce20eb3f2348a3b2b117b2', 'url': 'https://data-api.ecb.europa.eu/service/data/EXR/D.USD+GBP+JPY+HKD+CNY+KRW+CHF+CAD+AUD+INR.EUR.SP00.A?startPeriod=2025-01-01&endPeriod=2026-12-08&format=csvdata', 'refresh_issue': 'HTTPError'}]"
+    }
+  ]
+}

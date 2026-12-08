@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0",
-  "edition_id": "2026-12-08_1800_r2",
+  "edition_id": "2026-12-08_1800_r3",
   "as_of_date": "2026-12-08",
   "updated_at": "2026-12-08",
-  "as_of_label": "2026年12月8日（周二）18:50 晚刊",
+  "as_of_label": "2026年12月8日（周二）23:36 晚刊",
   "total_etfs": 181,
   "counts_by_market": {
     "a-share": 51,

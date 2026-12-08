@@ -1,7 +1,7 @@
 {
   "schema_version": "2.1",
-  "as_of_cst": "2026-12-08T18:50:00+08:00",
-  "edition_id": "2026-12-08_1800_r2",
+  "as_of_cst": "2026-12-08T23:36:00+08:00",
+  "edition_id": "2026-12-08_1800_r3",
   "period_slug": "2026_12",
   "schedule_cst": [
     "07:30",
@@ -19,7 +19,7 @@
   "ssot_links": {
     "gold_snapshot_path": "../gold/data_snapshot.json",
     "gold_snapshot_as_of": "2026-12-08 18:45",
-    "gold_edition_id": "2026-12-08_1800_r2"
+    "gold_edition_id": "2026-12-08_1800_r3"
   },
   "markets": {
     "a_share": {
@@ -45,7 +45,7 @@
       "erp_ttm_pct": 6.08,
       "erp_fwd_pct": 6.26,
       "stock_pool_count": 76,
-      "latest_daily": "daily/2026-12-08_1800_a_share_r2.md",
+      "latest_daily": "daily/2026-12-08_1800_a_share_r3.md",
       "flagship_last_updated": "2026-12-02",
       "index_matrix": [
         {
@@ -296,7 +296,7 @@
       "delisted_blocked_tickers": [
         "00011.HK"
       ],
-      "latest_daily": "daily/2026-12-08_1800_hk_stock_r2.md",
+      "latest_daily": "daily/2026-12-08_1800_hk_stock_r3.md",
       "flagship_last_updated": "2026-12-02",
       "index_matrix": [
         {
@@ -404,7 +404,7 @@
       "erp_ttm_pct": -0.87,
       "erp_fwd_pct": 0.61,
       "stock_pool_count": 80,
-      "latest_daily": "daily/2026-12-08_1800_us_stock_r2.md",
+      "latest_daily": "daily/2026-12-08_1800_us_stock_r3.md",
       "flagship_last_updated": "2026-12-02",
       "index_matrix": [
         {
@@ -560,7 +560,7 @@
     },
     "gold_mirror_readonly": {
       "source": "../gold/data_snapshot.json",
-      "edition_id": "2026-12-08_1800_r2",
+      "edition_id": "2026-12-08_1800_r3",
       "as_of_short": "2026-12-08 18:45",
       "tier_code": "Tier 0",
       "lamp": "red",
@@ -3098,13 +3098,13 @@
       "market": "global",
       "category": "delayed_official",
       "severity": "info",
-      "item": "港交所日报详表、金管局总结余、沪市停牌补告、纽约联储利率与境内基金净值份额待次晨核销",
-      "detail": "截至北京时间12月8日18:50，港交所当日报价详表尚未挂网（二十七对两地收盘已由双源零误差核实）、金管局12月8日银行体系总结余待次日公布（沿用12月7日540.36亿港元官值）、上交所沪市纳指基金明日停牌补告尚未挂网（深交所已确认8只停牌）、纽约联储12月7日有效联邦基金与有担保隔夜利率定于今晚22:00公布、境内基金12月8日正式净值、份额变动与两融终值将于明晨披露，英伟达正式三季报亦待美东12月9日死线前落地、印度收盘暂报待终盘核销。",
+      "item": "港交所日报详表、金管局总结余、沪市停牌补告与境内基金正式净值份额待次晨核销",
+      "detail": "纽约联储12月7日有效联邦基金利率（3.89%）与有担保隔夜利率（3.91%）已于22:00正式公布并完成核销；截至北京时间12月8日23:36，港交所当日报价详表尚未挂网（二十七对两地收盘已由双源零误差核实）、金管局12月8日银行体系总结余待次日公布（沿用12月7日540.36亿港元官值）、上交所沪市纳指基金明日停牌补告尚未挂网（深交所已确认8只停牌）、境内基金12月8日正式净值、份额变动与两融终值将于明晨披露，英伟达正式三季报亦待美东12月9日死线前落地、印度收盘暂报待终盘核销。",
       "impact": "跨日利率与折溢价均严守同日核对原则，绝不跨日混算；沪市高溢价纳指基金明早开盘前随时可能补发临停公告，严禁市价追高。",
       "next_review": "2026-12-09_0730",
       "release_schedule": {
-        "not_before_cst": "2026-12-08 22:00",
-        "source_url": "https://www.newyorkfed.org/markets/reference-rates/effr"
+        "not_before_cst": "2026-12-09 07:30",
+        "source_url": "https://www.hkma.gov.hk/eng/market-data-and-statistics/monetary-statistics/monetary-base/"
       }
     },
     {
@@ -3115,16 +3115,6 @@
       "item": "美股年度申报自动重取仍受接口访问受限，重点公告已人工直链核验",
       "detail": "晚间美股年度申报自动重取接口仍返回访问受限，继续沿用截点前已核年度财务原件，并对特斯拉终止合并备案、科尔韦夫增发备案、礼来股息回购备案与英伟达延迟季报完成直链核验。",
       "impact": "自动刷新受限不改变已有已核年报原件，新近异常公告均单列核实。",
-      "next_review": "2026-12-09_0730"
-    },
-    {
-      "id": "research-market-quotes",
-      "market": "us_stock",
-      "category": "partial_data",
-      "severity": "info",
-      "item": "芝加哥期权交易所标普500历史表含非交易日重复行，二次核对已留痕说明",
-      "detail": "当班行情二次核对中，七十二项市场与行业收盘全部一致，上证指数、沪深300与恒生指数均通过复核；标普500全部三百一十个交易日收盘亦与芝加哥期权交易所历史表零误差一致，但该交易所公开数据表夹带一条12月6日周日非交易日重复行（7,297.07点，与12月4日周五收盘相同），触发交易日历差异警示，已按原样留痕并继续采用实际交易日收盘序列。",
-      "impact": "全部实际交易日收盘及涨跌幅零偏差，不影响任何市场评分、仓位上限与历史回测结论。",
       "next_review": "2026-12-09_0730"
     },
     {
@@ -3160,16 +3150,26 @@
         "not_before_cst": "2026-12-09 07:30",
         "source_url": "https://www.cmegroup.com/clearing/operations-and-deliveries/nymex-delivery-notices.html"
       }
+    },
+    {
+      "id": "research-funds",
+      "market": "global",
+      "category": "partial_data",
+      "severity": "info",
+      "item": "美股开盘高峰期跨境非权益基金全量重采超时，继续沿用当日已核净值与收盘基线",
+      "detail": "北京时间22:41–22:56美股常规开盘高峰期跨境网络响应放缓，非权益基金自动重采超过单步时限，继续沿用今日20:59已核验的同日官方收盘、净值与份额基线，全目录一百八十一只基金双源收盘核查均已齐备。",
+      "impact": "所有可比较收盘价与同日净值保持当日一致，不影响任何渠道溢价警示与仓位纪律。",
+      "next_review": "2026-12-09_0730"
     }
   ],
-  "as_of_label": "2026-12-08 18:50 北京时间（周二晚刊）",
+  "as_of_label": "2026-12-08 23:36 北京时间（周二晚刊）",
   "frozen_research_inputs": {
-    "path": "equity/state/frozen_research/editions/2026-12-08_1800_r2.json",
-    "sha256": "4eed7921af51fcf4d670e3423c2886a1f418ccacdf68043e7f365031a584b3d7"
+    "path": "equity/state/frozen_research/editions/2026-12-08_1800_r3.json",
+    "sha256": "fa7b3922e9fa15f29c7310b3aeb72dc167529e27ac40145541df5287598681aa"
   },
   "research_correction": {
-    "parent_edition": "2026-12-08_1800",
-    "parent_sha256": "d97cb6f3efcafa1e934f0ff5a8b8a361e91a9d3712b3674b6827e28e2c776707",
-    "reason": "独立只读盲审拦截3处跨文件与渠道卡口径偏差后发布修订版：统一海关11月进口同比(+41.8%)与前11月顺差(1.16万亿美元)、A股全市场涨跌家数(5,235股)及申万垫底行业(银行-0.80%/食品饮料-0.67%)、港股通沪深分项(沪+71.63/深+26.69亿)、多资产渠道卡12/08日终中文期限及513310溢价(+10.18%)。"
+    "parent_edition": "2026-12-08_1800_r2",
+    "parent_sha256": "eb0d61d79e5d26b08da63d49f16030496cf37b174ab362d21458b16e91ac5b5f",
+    "reason": "修订统一当班采集与经济截点（23:36北京时间）以消除全景回放时间差，同步校准513500与513800同刻参考净值说明及工商银行601398基准字段重复项，核销芝加哥期权交易所标普历史表日历核验与纽约联储12月7日隔夜参考利率。"
   }
 }

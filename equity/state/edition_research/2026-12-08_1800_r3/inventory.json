@@ -1,0 +1,132 @@
+{
+  "edition_id": "2026-12-08_1800_r3",
+  "step": "inventory",
+  "attempts": [
+    {
+      "started_at": "2026-12-08T22:56:17+08:00",
+      "finished_at": "2026-12-08T22:58:46+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "edition_inventory.py",
+        "capture",
+        "--edition",
+        "2026-12-08_1800_r3"
+      ],
+      "output_sha256": "f1200cb4c5f4e4af08bd1e9e74315acc193a219bd790b67ef939432f34ea5daf",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/edition_inventory.py\", line 474, in <module>\n  File \"~/miniforge3/lib/python3.13/http/client.py\", line 652, in _safe_read\n    raise IncompleteRead(data, amt - len(data))\nhttp.client.IncompleteRead: IncompleteRead(212992 bytes read, 110500 more expected)"
+    },
+    {
+      "started_at": "2026-12-08T22:59:00+08:00",
+      "finished_at": "2026-12-08T23:01:33+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "edition_inventory.py",
+        "capture",
+        "--edition",
+        "2026-12-08_1800_r3"
+      ],
+      "output_sha256": "53d0b5039eee5a515401dc44fc09006ede53164ef4b580338ce71b348428deda",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/edition_inventory.py\", line 474, in <module>\n  File \"~/miniforge3/lib/python3.13/http/client.py\", line 652, in _safe_read\n    raise IncompleteRead(data, amt - len(data))\nhttp.client.IncompleteRead: IncompleteRead(227133 bytes read, 96358 more expected)"
+    },
+    {
+      "started_at": "2026-12-08T23:01:44+08:00",
+      "finished_at": "2026-12-08T23:03:46+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "edition_inventory.py",
+        "capture",
+        "--edition",
+        "2026-12-08_1800_r3"
+      ],
+      "output_sha256": "cede15b9f0c3f74cacc0804bb90494b2a8934fc0ad766fba2f17bdca4b06c1c5",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/edition_inventory.py\", line 474, in <module>\n  File \"~/miniforge3/lib/python3.13/http/client.py\", line 652, in _safe_read\n    raise IncompleteRead(data, amt - len(data))\nhttp.client.IncompleteRead: IncompleteRead(231496 bytes read, 91995 more expected)"
+    },
+    {
+      "started_at": "2026-12-08T23:03:46+08:00",
+      "finished_at": "2026-12-08T23:07:46+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "edition_inventory.py",
+        "capture",
+        "--edition",
+        "2026-12-08_1800_r3"
+      ],
+      "output_sha256": "1eeacbc14f21773f9c22b0a1ccabbaf45616890b6e6d49f9af2815da2f7bd9fd",
+      "summary": "单项采集超过 240 秒。"
+    },
+    {
+      "started_at": "2026-12-08T23:07:46+08:00",
+      "finished_at": "2026-12-08T23:11:46+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "edition_inventory.py",
+        "capture",
+        "--edition",
+        "2026-12-08_1800_r3"
+      ],
+      "output_sha256": "1eeacbc14f21773f9c22b0a1ccabbaf45616890b6e6d49f9af2815da2f7bd9fd",
+      "summary": "单项采集超过 240 秒。"
+    },
+    {
+      "started_at": "2026-12-08T23:14:59+08:00",
+      "finished_at": "2026-12-08T23:18:59+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "edition_inventory.py",
+        "capture",
+        "--edition",
+        "2026-12-08_1800_r3"
+      ],
+      "output_sha256": "1eeacbc14f21773f9c22b0a1ccabbaf45616890b6e6d49f9af2815da2f7bd9fd",
+      "summary": "单项采集超过 240 秒。"
+    },
+    {
+      "started_at": "2026-12-08T23:21:31+08:00",
+      "finished_at": "2026-12-08T23:25:31+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "edition_inventory.py",
+        "capture",
+        "--edition",
+        "2026-12-08_1800_r3"
+      ],
+      "output_sha256": "1eeacbc14f21773f9c22b0a1ccabbaf45616890b6e6d49f9af2815da2f7bd9fd",
+      "summary": "单项采集超过 240 秒。"
+    },
+    {
+      "started_at": "2026-12-08T23:28:23+08:00",
+      "finished_at": "2026-12-08T23:32:23+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "edition_inventory.py",
+        "capture",
+        "--edition",
+        "2026-12-08_1800_r3"
+      ],
+      "output_sha256": "1eeacbc14f21773f9c22b0a1ccabbaf45616890b6e6d49f9af2815da2f7bd9fd",
+      "summary": "单项采集超过 240 秒。"
+    },
+    {
+      "started_at": "2026-12-08T23:34:50+08:00",
+      "finished_at": "2026-12-08T23:35:42+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_inventory.py",
+        "capture",
+        "--edition",
+        "2026-12-08_1800_r3"
+      ],
+      "output_sha256": "525b043349d98fb0c8903f6dda0138ca2a7447fb1c10a02774e9db6a3710e873",
+      "summary": "2026-12-08_1800_r3 2026-12-08T23:35:42+08:00 逐只核查 181 ，双源收盘凭证齐 181 ，同日收盘及净值凭证齐 42 ，境内交易所份额 94"
+    }
+  ]
+}

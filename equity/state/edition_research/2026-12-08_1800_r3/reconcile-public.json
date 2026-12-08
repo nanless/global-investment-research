@@ -1,0 +1,35 @@
+{
+  "edition_id": "2026-12-08_1800_r3",
+  "step": "reconcile-public",
+  "attempts": [
+    {
+      "started_at": "2026-12-08T22:22:12+08:00",
+      "finished_at": "2026-12-08T22:23:41+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "edition_public_claims.py",
+        "reconcile",
+        "--edition",
+        "2026-12-08_1800_r3"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-08T22:23:41+08:00",
+      "finished_at": "2026-12-08T22:25:16+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "edition_public_claims.py",
+        "reconcile",
+        "--edition",
+        "2026-12-08_1800_r3"
+      ],
+      "output_sha256": "8f30073d5032038a09ca9d094c0520816ab15b3069612d72618c669935a26bff",
+      "summary": "新核实公开时间 0 期，尚待公开凭证 2 期。"
+    }
+  ]
+}

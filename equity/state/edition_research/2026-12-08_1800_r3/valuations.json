@@ -1,0 +1,81 @@
+{
+  "edition_id": "2026-12-08_1800_r3",
+  "step": "valuations",
+  "attempts": [
+    {
+      "started_at": "2026-12-08T22:41:47+08:00",
+      "finished_at": "2026-12-08T22:42:12+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-08",
+        "--hk-stock",
+        "2026-12-08",
+        "--us-stock",
+        "2026-12-07"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-08T22:42:12+08:00",
+      "finished_at": "2026-12-08T22:45:12+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-08",
+        "--hk-stock",
+        "2026-12-08",
+        "--us-stock",
+        "2026-12-07"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-08T22:45:12+08:00",
+      "finished_at": "2026-12-08T22:48:12+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-08",
+        "--hk-stock",
+        "2026-12-08",
+        "--us-stock",
+        "2026-12-07"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-08T22:52:38+08:00",
+      "finished_at": "2026-12-08T22:56:15+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-08",
+        "--hk-stock",
+        "2026-12-08",
+        "--us-stock",
+        "2026-12-07"
+      ],
+      "output_sha256": "c7fed1b604d0f7a850348d08d4945debf0480e902a896c8cb22f9f36f8f31c8c",
+      "summary": "2026-12-08T22:56:15.295374+08:00 231 {'双源相符': 231} {'同日相符': 230, '同日有分歧': 1} {'已按全年稀释收益复算': 138, '年度后拆股需调整': 3, '按股本调整估算': 1, '未核年报每股收益': 86, '年度盈利非正': 3}"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "as_of": "2026-12-08T21:03:55.479228+08:00",
+  "as_of": "2026-12-08T23:39:03.881154+08:00",
   "ledger_sha256": "4b2753459757314fb7a80cf37d8ad11bca015418206bc23ab5a124a44b0a9b0a",
   "forecasts": [
     {
@@ -8972,9 +8972,9 @@
     "按测试日期平分前后两段以观察稳定性。另将每条模型误差与基准误差配对，每次连续抽取 5 个测试时点，循环重采样 1500 次，报告优势的第 2.5 和 97.5 百分位。少于 25 个时点时留空。区间仅描述已有样本的波动，未作多重比较校正。"
   ],
   "walk_forward_input_sha256": {
-    "equity/state/klines/core.json": "08b4a8d18be7ec31867d6548ecec06b81bc73a27efedce2dc0b9a308bb7d8001",
-    "equity/state/market_observations.json": "b1758f7742eb018d3941560cf3c5b198c5fb4095c6a75cf47613e4a684f8adc9",
+    "equity/state/klines/core.json": "cbf8811e4f99a80e8c6cde26ce21321d3ff0251fda2d591eac67f76d854f38b2",
+    "equity/state/market_observations.json": "04c7cdcadcd2d09cc195f043ff827b3e1dae7f759ae585bee3c464214751a82c",
     "equity/state/forecast_research_cross_market.json": "76496bf57affaf3649c88d666c65be001109f80200e49ff1d15611fd67fc152d"
   },
-  "walk_forward_snapshot_sha256": "3956c54edc467c86bc6cfc5c1627185bd5e97759e127020019fa440a484867fc"
+  "walk_forward_snapshot_sha256": "1f7e2e241feefe9d387a065e0ce493965768b5b82ff911ea3dff476dcdd0d2ff"
 }

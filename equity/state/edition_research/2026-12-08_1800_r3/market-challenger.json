@@ -1,0 +1,31 @@
+{
+  "edition_id": "2026-12-08_1800_r3",
+  "step": "market-challenger",
+  "attempts": [
+    {
+      "started_at": "2026-12-08T23:40:53+08:00",
+      "finished_at": "2026-12-08T23:43:53+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "equity_market_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-08T23:44:02+08:00",
+      "finished_at": "2026-12-08T23:46:48+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_market_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "b77bc2140dbeaeab2465a0b424e801dc52d068a914fe209f2cdfbb5756dbd58a",
+      "summary": "2026-12-08T23:36:00+08:00  大盘判断 31 项，参照 3 项"
+    }
+  ]
+}

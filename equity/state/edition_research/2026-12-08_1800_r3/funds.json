@@ -1,0 +1,65 @@
+{
+  "edition_id": "2026-12-08_1800_r3",
+  "step": "funds",
+  "attempts": [
+    {
+      "started_at": "2026-12-08T22:41:47+08:00",
+      "finished_at": "2026-12-08T22:42:12+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "refresh_non_equity.py",
+        "capture",
+        "--part",
+        "funds"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-08T22:42:12+08:00",
+      "finished_at": "2026-12-08T22:45:12+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "refresh_non_equity.py",
+        "capture",
+        "--part",
+        "funds"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-08T22:45:12+08:00",
+      "finished_at": "2026-12-08T22:48:12+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "refresh_non_equity.py",
+        "capture",
+        "--part",
+        "funds"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-08T22:48:38+08:00",
+      "finished_at": "2026-12-08T22:52:38+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "refresh_non_equity.py",
+        "capture",
+        "--part",
+        "funds"
+      ],
+      "output_sha256": "1eeacbc14f21773f9c22b0a1ccabbaf45616890b6e6d49f9af2815da2f7bd9fd",
+      "summary": "单项采集超过 240 秒。"
+    }
+  ]
+}
