@@ -138,7 +138,14 @@ class CommodityInputEvidenceTests(unittest.TestCase):
             previous = json.loads(pointer.read_text())
             package = json.loads((folder / f"{previous['sha256']}.json").read_bytes())
             today = datetime.fromisoformat(previous["captured_at"])
-            received = max(today, datetime.fromisoformat("2026-12-04T06:35:00+00:00")) + timedelta(seconds=1)
+            base_ts = max(today, datetime.fromisoformat("2026-12-04T06:35:00+00:00")) + timedelta(seconds=1)
+            baseline = json.loads(json.dumps(package))
+            baseline["captured_at"] = base_ts.isoformat()
+            baseline["indicators"] = [row for row in baseline["indicators"] if row["id"] not in {"oil_inventory", "gas_inventory"}]
+            base_digest, base_filename, base_blob = write_cas_json(folder, baseline, compress=False)
+            base_filename.write_bytes(base_blob)
+
+            received = base_ts + timedelta(seconds=1)
             package["captured_at"] = received.isoformat()
             package["indicators"] = [row for row in package["indicators"] if row["id"] not in {"oil_inventory", "gas_inventory"}]
             package["indicators"].extend(eia_weekly_inventory.make_indicator(identifier, identifier, url, raw, received.isoformat())
@@ -153,7 +160,7 @@ class CommodityInputEvidenceTests(unittest.TestCase):
             filename.write_bytes(blob)
             pointer.write_text(json.dumps({"captured_at": received.isoformat(), "sha256": digest}))
             old = eia_fallback.load_commodity_archive(root, cutoff=(received - timedelta(microseconds=1)).isoformat())
-            self.assertEqual(old["archive_sha256"], previous["sha256"])
+            self.assertEqual(old["archive_sha256"], base_digest)
             self.assertEqual(old["weekly_inventory_releases"], {})
             new = eia_fallback.load_commodity_archive(root, cutoff=received.isoformat())
             self.assertEqual(new["archive_sha256"], digest)

@@ -245,7 +245,7 @@ class MarketAccuracyTests(unittest.TestCase):
         self.assertEqual(res_interior["extra_sessions"], ["2026-12-04"])
 
     def test_prepare_inputs_prefers_matching_current_edition_over_later_collect_vintage(self):
-        from datetime import datetime, timezone
+        from datetime import datetime, timedelta, timezone
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -254,16 +254,27 @@ class MarketAccuracyTests(unittest.TestCase):
             (root / "equity/state/market_observations_history").mkdir(parents=True)
             (root / audit.sw.FILE).write_bytes(sw_src)
 
+            cst = timezone(timedelta(hours=8))
+            base = max(
+                datetime.fromisoformat(obs_src["retrieved_at"]).astimezone(timezone.utc),
+                datetime.fromisoformat(obs_src["as_of_cst"]).astimezone(timezone.utc),
+            )
+            edition_as_of = (base + timedelta(minutes=1)).astimezone(cst).isoformat(timespec="seconds")
+            later_as_of = (base + timedelta(minutes=2)).astimezone(cst).isoformat(timespec="seconds")
+            later_retrieved = (base + timedelta(minutes=3)).isoformat(timespec="seconds")
+            edition_retrieved = (base + timedelta(minutes=4)).isoformat(timespec="seconds")
+            now = base + timedelta(minutes=10)
+
             edition_obs = deepcopy(obs_src)
             edition_obs["edition_id"] = "2026-12-08_1800_r2"
-            edition_obs["as_of_cst"] = "2026-12-08T18:50:00+08:00"
-            edition_obs["retrieved_at"] = "2026-12-08T13:06:00+00:00"
+            edition_obs["as_of_cst"] = edition_as_of
+            edition_obs["retrieved_at"] = edition_retrieved
             (root / audit.observations.OBSERVATIONS).write_bytes(audit.encoded(edition_obs))
 
             later_collect = deepcopy(obs_src)
             later_collect["edition_id"] = "observation-20261208T125726Z"
-            later_collect["as_of_cst"] = "2026-12-08T20:57:26+08:00"
-            later_collect["retrieved_at"] = "2026-12-08T13:05:00+00:00"
+            later_collect["as_of_cst"] = later_as_of
+            later_collect["retrieved_at"] = later_retrieved
             (
                 root
                 / "equity/state/market_observations_history/observation-20261208T125726Z.json"
@@ -273,19 +284,18 @@ class MarketAccuracyTests(unittest.TestCase):
                 json.dumps(
                     {
                         "edition_id": "2026-12-08_1800_r2",
-                        "as_of_cst": "2026-12-08T18:50:00+08:00",
+                        "as_of_cst": edition_as_of,
                     }
                 ),
                 encoding="utf-8",
             )
 
-            now = datetime.fromisoformat("2026-12-08T13:10:00+00:00")
             # Default PIT replay still selects the later economic_cutoff snapshot.
             pit = audit.prepare_inputs(root, now, prefer_current_edition=False)
-            self.assertEqual(pit["observation_cutoff"], "2026-12-08T20:57:26+08:00")
+            self.assertEqual(pit["observation_cutoff"], later_as_of)
             # Live refresh for the active revision selects the matching edition snapshot.
             cur = audit.prepare_inputs(root, now, prefer_current_edition=True)
-            self.assertEqual(cur["observation_cutoff"], "2026-12-08T18:50:00+08:00")
+            self.assertEqual(cur["observation_cutoff"], edition_as_of)
 
 
 if __name__ == "__main__":
