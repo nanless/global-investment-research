@@ -417,6 +417,60 @@ def _verify_gold_dual_track_under_lock(
                 f"Gold Red-Light Lock violation in {source}: "
                 f"gold_dual_track.new_buy_pct={gdt['new_buy_pct']!r} must be 0.0 while 红灯停 is active."
             )
+    # Fail-closed validation for optional Left-Side Track A physical-gold base fields
+    hard_halted = gdt.get("hard_halted")
+    if hard_halted is not None and type(hard_halted) is not bool:
+        raise RuntimeError(
+            f"Gold Red-Light Lock violation in {source}: "
+            f"gold_dual_track.hard_halted={hard_halted!r} must be a strict bool."
+        )
+    status_val = gdt.get("status")
+    left_allowed = gdt.get("left_buy_allowed")
+    if "left_buy_allowed" in gdt and left_allowed is not None:
+        if type(left_allowed) is not bool:
+            raise RuntimeError(
+                f"Gold Red-Light Lock violation in {source}: "
+                f"gold_dual_track.left_buy_allowed={left_allowed!r} must be a strict bool."
+            )
+        if hard_halted is True and left_allowed is True:
+            raise RuntimeError(
+                f"Gold Red-Light Lock violation in {source}: "
+                "gold_dual_track.left_buy_allowed cannot be True while hard_halted is True."
+            )
+        if left_allowed is True and status_val is not None and status_val != "ok":
+            raise RuntimeError(
+                f"Gold Red-Light Lock violation in {source}: "
+                f"gold_dual_track.left_buy_allowed cannot be True when status={status_val!r}."
+            )
+    if "left_buy_cap_pct" in gdt and gdt["left_buy_cap_pct"] is not None:
+        lcap = _finite_float_strict(gdt["left_buy_cap_pct"])
+        if lcap is None or lcap < 0.0 or lcap > 7.0 + 1e-6:
+            raise RuntimeError(
+                f"Gold Red-Light Lock violation in {source}: "
+                f"gold_dual_track.left_buy_cap_pct={gdt['left_buy_cap_pct']!r} must be in [0.0, 7.0]."
+            )
+        if hard_halted is True and abs(lcap) > 1e-12:
+            raise RuntimeError(
+                f"Gold Red-Light Lock violation in {source}: "
+                f"gold_dual_track.left_buy_cap_pct={lcap!r} must be 0.0 while hard_halted is True."
+            )
+        if left_allowed is False and abs(lcap) > 1e-12:
+            raise RuntimeError(
+                f"Gold Red-Light Lock violation in {source}: "
+                f"gold_dual_track.left_buy_cap_pct={lcap!r} must be 0.0 while left_buy_allowed is False."
+            )
+        if abs(lcap) > 1e-12 and status_val is not None and status_val != "ok":
+            raise RuntimeError(
+                f"Gold Red-Light Lock violation in {source}: "
+                f"gold_dual_track.left_buy_cap_pct={lcap!r} must be 0.0 when status={status_val!r}."
+            )
+        if "track_a_pct" in gdt and gdt["track_a_pct"] is not None:
+            ta_pct = _finite_float_strict(gdt["track_a_pct"])
+            if ta_pct is None or lcap > ta_pct + 1e-6:
+                raise RuntimeError(
+                    f"Gold Red-Light Lock violation in {source}: "
+                    f"gold_dual_track.left_buy_cap_pct={lcap!r} exceeds track_a_pct={gdt['track_a_pct']!r}."
+                )
 
 
 def _verify_gold_red_light_lock(

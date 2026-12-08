@@ -783,22 +783,45 @@
     const cryptoReadOnly = isCryptoReadOnly(opts && opts.symbolId);
     const goldLocked = !!(opts && opts.isGoldLockedEffective);
     const anchor = opts && opts.safeAnchor;
+    const dt = opts && opts.dualTrack && typeof opts.dualTrack === "object" ? opts.dualTrack : null;
+    const isGoldLeftPhysical = !!(
+      goldLocked &&
+      dt &&
+      dt.gold_sub_type === "physical" &&
+      (dt.left_tier === "strong_dip" || dt.left_tier === "staged_value") &&
+      !dt.hard_block
+    );
     if (cryptoReadOnly) {
       riskLabel = "合规与定位";
       riskVal = "仅作流动风向（只读）";
       riskSub = "境内禁止开展虚拟货币相关业务";
       riskTone = "warn";
+    } else if (isGoldLeftPhysical) {
+      riskLabel = "左右双轨定位";
+      riskVal = dt.combined_label || "左侧实物底仓 · 右侧锁";
+      const lSc = isFiniteNum(dt.left_score) ? Math.round(dt.left_score) + "分" : "待核";
+      const rSc = isFiniteNum(dt.right_score) ? Math.round(dt.right_score) + "分" : "待核";
+      riskSub = "左 " + lSc + " / 右 " + rSc + " · 仅实物金低费分批底仓，右侧追涨与金矿锁 0%";
+      riskTone = "warn";
     } else if (goldLocked) {
       riskVal = "黄金红灯观察期";
-      riskSub = "仅供趋势跟踪与旧仓参考 · 暂不新买";
+      riskSub = "右侧与高弹性金矿仍锁 0% · 仅供趋势跟踪与旧仓参考";
       riskTone = "warn";
+    } else if (dt && (dt.combined_label || isFiniteNum(dt.left_score))) {
+      riskLabel = "左右双轨定位";
+      riskVal = dt.combined_label || (dt.left_badge || "左右均衡");
+      const lSc = isFiniteNum(dt.left_score) ? Math.round(dt.left_score) + "分" : "待核";
+      const rSc = isFiniteNum(dt.right_score) ? Math.round(dt.right_score) + "分" : "待核";
+      const trig0 = Array.isArray(dt.left_triggers) && dt.left_triggers.length ? " · " + dt.left_triggers[0] : "";
+      riskSub = "左 " + lSc + " / 右 " + rSc + (dt.hard_block && dt.hard_block_reason ? " · " + dt.hard_block_reason : trig0);
+      riskTone = dt.hard_block ? "warn" : (dt.left_tier === "strong_dip" || dt.right_tier === "right_go" ? "up" : (dt.left_tier === "no_dip_knife" ? "warn" : "neutral"));
     } else if (anchor && isFiniteNum(anchor.low) && isFiniteNum(anchor.high)) {
       const midA = (anchor.low + anchor.high) / 2;
       const gap = midA > 0 ? ((c - midA) / midA) * 100 : null;
       if (isFiniteNum(gap)) {
         if (gap <= 0) {
           riskVal = "现价低于基本面参考锚";
-          riskSub = "距锚中值 " + gap.toFixed(1) + "% · 结合基本面与大盘水温审慎评估";
+          riskSub = "距锚中值 " + gap.toFixed(1) + "% · 结合基本面与左右双轨分批评估";
           riskTone = "up";
         } else if (gap <= 12) {
           riskVal = "接近参考锚 +" + gap.toFixed(1) + "%";
@@ -815,8 +838,8 @@
       riskSub = "短线波动风险升温，控制节奏";
       riskTone = "warn";
     } else if (isFiniteNum(r12) && r12 < 30) {
-      riskVal = "超卖偏冷 · 耐心观望";
-      riskSub = "等待右侧止跌与量能企稳确认";
+      riskVal = "超卖偏冷 · 左右分别核对";
+      riskSub = "左侧核对估值锚与反接飞刀护栏，右侧待量价企稳";
       riskTone = "down";
     } else if (isFiniteNum(ind.atr14[i]) && c > 0) {
       const atrPct = (ind.atr14[i] / c) * 100;
@@ -833,9 +856,11 @@
 
     const disclaimer = cryptoReadOnly
       ? "⛔ 依据银发〔2026〕42号，境内禁止开展虚拟货币相关业务。本项目配置为 0%，图表仅供观察全球流动性。"
+      : isGoldLeftPhysical
+      ? "⚖️ 黄金左右双轨解耦：实物金左侧 Track A 分批底仓窗口已开（严守上限与限价纪律），右侧追涨与高弹性金矿仍锁 0%。"
       : goldLocked
-      ? "⚠️ 当前黄金处于风控红灯观察期，本图仅供趋势跟踪与旧仓参考，不构成新买建议。"
-      : "💡 技术指标仅反映历史价量与短期强弱，大方向以大盘红绿灯水温与基本面参考锚为准。";
+      ? "⚠️ 当前黄金处于风控红灯观察期，本图仅供趋势跟踪与旧仓参考，不构成右侧追涨建议。"
+      : "💡 技术指标反映历史价量与超买超卖，请结合左右双轨评分、估值参考锚与反接飞刀护栏综合决策。";
 
     return {
       pills: [
@@ -884,6 +909,7 @@
         anchorHigh: null,
         goldRedLight: undefined,
         goldLocked: false,
+        dualTrack: null,
         onSymbolChange: null,
       },
       options || {}
@@ -897,6 +923,7 @@
       ind: null,
       safeAnchor: normalizeAnchor(opts),
       goldLocked: !!opts.goldLocked,
+      dualTrack: opts.dualTrack || null,
       colorConv: getColorConvention(),
       overlays: { MA: true, BOLL: false, EMA: false, ANCHOR: true },
       sub: String(opts.defaultSub || "VOL").toUpperCase(),
@@ -1053,6 +1080,7 @@
         symbolId: (state.meta && state.meta.id) || state.symbolId,
         safeAnchor: state.safeAnchor,
         isGoldLockedEffective: isGoldLockedEffective(),
+        dualTrack: state.dualTrack,
       });
       if (!diag) {
         diagEl.innerHTML = "";
@@ -1876,6 +1904,7 @@
         state.safeAnchor = nextAnchor;
         if (typeof extraMeta.goldLocked === "boolean") state.goldLocked = extraMeta.goldLocked;
         else state.goldLocked = false;
+        state.dualTrack = extraMeta.dualTrack || null;
       }
       state.loading = true;
       state.bars = [];
@@ -2435,6 +2464,7 @@
           anchorLow: bridge.anchor_low,
           anchorHigh: bridge.anchor_high,
           goldLocked: !!bridge.gold_locked,
+          dualTrack: bridge.dual_track || null,
           onSymbolChange: function (quote, _series, manifest) {
             if (adoptManifest(manifest)) renderSidebar();
             showSelectedQuote(quote, activeSym);
@@ -2445,6 +2475,7 @@
           anchorLow: bridge.anchor_low,
           anchorHigh: bridge.anchor_high,
           goldLocked: !!bridge.gold_locked,
+          dualTrack: bridge.dual_track || null,
         });
       }
       if (listEl) {

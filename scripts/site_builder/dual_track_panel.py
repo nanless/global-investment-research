@@ -1,0 +1,431 @@
+"""Site-builder HTML renderers for the Unified All-Asset Dual-Track (Left x Right) System.
+
+Pure Python 3.12+ stdlib. Every CSS class emitted here MUST be declared in
+`scripts/web_assets/app.css` (Gate S5 invariant), every `<table>` MUST live inside
+`<div class="table-wrap">` (Gate S5 responsive invariant), and public HTML MUST
+contain zero raw `Tier 0-3` / `P0-P2` / `NaN` / internal filenames (Gate S3).
+"""
+from __future__ import annotations
+
+from html import escape as esc
+import math
+from typing import Any
+
+
+def _tone_cls(tone: str | None) -> str:
+    t = str(tone or "neutral").strip().lower()
+    if t in ("ok", "left", "right", "warn", "danger", "neutral"):
+        return f"dt-pill-{t}"
+    return "dt-pill-neutral"
+
+
+def _left_tone(left_tier: str | None) -> str:
+    t = str(left_tier or "")
+    if t == "strong_dip":
+        return "left"
+    if t == "staged_value":
+        return "ok"
+    if t == "watch_wait":
+        return "neutral"
+    return "danger"
+
+
+def _right_tone(right_tier: str | None) -> str:
+    t = str(right_tier or "")
+    if t == "right_go":
+        return "right"
+    if t == "right_probe":
+        return "warn"
+    return "neutral"
+
+
+def _fmt_num(val: Any, suffix: str = "", signed: bool = False, digits: int = 1) -> str:
+    if isinstance(val, bool) or val is None:
+        return "待核"
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return "待核"
+    if not math.isfinite(f):
+        return "待核"
+    spec = f"+.{digits}f" if signed else f".{digits}f"
+    return f"{format(f, spec)}{suffix}"
+
+
+def _clean_reader_sym(sym_id: Any) -> str:
+    """Strip internal prefixes (`cmd_`, `idx_`, `dce_`, `sh`/`hk`) for reader-facing code tags."""
+    s = str(sym_id or "").strip()
+    for pfx in ("cmd_", "idx_sh", "idx_sz", "idx_hk", "idx_bj", "idx_", "dce_"):
+        if s.startswith(pfx):
+            s = s[len(pfx):]
+            break
+    return s.upper() if s.isascii() and len(s) <= 8 else s
+
+
+def render_market_card_dual_track_strip(
+    dt_data: dict[str, Any] | None,
+    market_key: str,
+) -> str:
+    """Render compact Left-Side x Right-Side pill strip inside each 3x2 market card."""
+    if not isinstance(dt_data, dict):
+        return ""
+    core = dt_data.get("core_markets") or {}
+    item = core.get(market_key)
+    if market_key == "rates":
+        fi_list = dt_data.get("fixed_income_reits_cb") or []
+        item = fi_list[0] if fi_list else None
+    if not isinstance(item, dict):
+        return ""
+
+    l_score = _fmt_num(item.get("left_score"), "分", digits=0)
+    r_score = _fmt_num(item.get("right_score"), "分", digits=0)
+    l_badge = str(item.get("left_badge") or "⏳ 左侧等待")
+    r_badge = str(item.get("right_badge") or "🛡️ 右侧防守")
+    c_label = str(item.get("combined_label") or "")
+    trigs = [str(t) for t in (item.get("left_triggers") or ()) if str(t).strip()]
+    anti = [str(t) for t in (item.get("anti_trap_flags") or ()) if str(t).strip()]
+    note = trigs[0] if trigs else (anti[0] if anti else str(item.get("action_zh") or "")[:68])
+
+    l_cls = _tone_cls(_left_tone(item.get("left_tier")))
+    r_cls = _tone_cls(_right_tone(item.get("right_tier")))
+    c_cls = _tone_cls(item.get("combined_tone"))
+
+    return (
+        '<div class="dt-card-strip" data-dual-track-card="1">'
+        '<div class="dt-pill-row">'
+        f'<span class="dt-pill {l_cls}">左侧 {esc(l_badge)} · {esc(l_score)}</span>'
+        f'<span class="dt-pill {r_cls}">右侧 {esc(r_badge)} · {esc(r_score)}</span>'
+        f'<span class="dt-pill {c_cls}">{esc(c_label)}</span>'
+        "</div>"
+        + (f'<div class="dt-card-note">{esc(note)}</div>' if note else "")
+        + "</div>"
+    )
+
+
+def render_home_dual_track_radar(
+    dt_data: dict[str, Any] | None,
+    *,
+    is_reader: bool = True,
+) -> str:
+    """Render the homepage Dual-Track (Left-Side Dip-Buying x Right-Side Trend) Radar section."""
+    if not isinstance(dt_data, dict):
+        return ""
+    core = dt_data.get("core_markets") or {}
+    fi_items = dt_data.get("fixed_income_reits_cb") or []
+    hl = dt_data.get("highlights") or {}
+    summary = dt_data.get("summary") or {}
+    sectors = dt_data.get("sectors") or []
+    commodities = dt_data.get("commodities") or []
+    backtest = dt_data.get("pit_backtest") if isinstance(dt_data.get("pit_backtest"), dict) else None
+
+    # 1. Core Markets + Fixed Income/CB/REITs Overview Rows
+    overview_rows: list[str] = []
+    for key in ("a_share", "hk_stock", "us_stock", "gold", "non_us_global"):
+        m = core.get(key)
+        if not isinstance(m, dict):
+            continue
+        l_cls = _tone_cls(_left_tone(m.get("left_tier")))
+        r_cls = _tone_cls(_right_tone(m.get("right_tier")))
+        c_cls = _tone_cls(m.get("combined_tone"))
+        trigs = [str(x) for x in (m.get("left_triggers") or ())][:2]
+        anti = [str(x) for x in (m.get("anti_trap_flags") or ())][:1]
+        trig_txt = "；".join(trigs) if trigs else ("；".join(anti) if anti else "待深回撤或估值锚到位")
+        lb_pct = m.get("left_budget_pct")
+        rb_pct = m.get("right_budget_pct")
+        budget_txt = f"左 {lb_pct}% / 右 {rb_pct}%" if (lb_pct is not None and rb_pct is not None) else ""
+        overview_rows.append(
+            "<tr>"
+            f'<td><strong>{esc(m.get("name", key))}</strong>'
+            + (f'<div class="sec-sub">{esc(budget_txt)}</div>' if budget_txt else "")
+            + "</td>"
+            f'<td><span class="dt-pill {l_cls}">{esc(m.get("left_badge", ""))} · {_fmt_num(m.get("left_score"), "分", digits=0)}</span>'
+            f'<div class="sec-sub">{esc(trig_txt)}</div></td>'
+            f'<td><span class="dt-pill {r_cls}">{esc(m.get("right_badge", ""))} · {_fmt_num(m.get("right_score"), "分", digits=0)}</span></td>'
+            f'<td><span class="dt-pill {c_cls}">{esc(m.get("combined_label", ""))}</span>'
+            f'<div class="sec-sub">{esc(m.get("action_zh", ""))}</div></td>'
+            "</tr>"
+        )
+    for fi in fi_items:
+        if not isinstance(fi, dict):
+            continue
+        l_cls = _tone_cls(_left_tone(fi.get("left_tier")))
+        r_cls = _tone_cls(_right_tone(fi.get("right_tier")))
+        c_cls = _tone_cls(fi.get("combined_tone"))
+        trig_txt = "；".join(str(x) for x in (fi.get("left_triggers") or ())[:2]) or "按利率与利差分批配置"
+        overview_rows.append(
+            "<tr>"
+            f'<td><strong>{esc(fi.get("name", ""))}</strong></td>'
+            f'<td><span class="dt-pill {l_cls}">{esc(fi.get("left_badge", ""))} · {_fmt_num(fi.get("left_score"), "分", digits=0)}</span>'
+            f'<div class="sec-sub">{esc(trig_txt)}</div></td>'
+            f'<td><span class="dt-pill {r_cls}">{esc(fi.get("right_badge", ""))} · {_fmt_num(fi.get("right_score"), "分", digits=0)}</span></td>'
+            f'<td><span class="dt-pill {c_cls}">{esc(fi.get("combined_label", ""))}</span>'
+            f'<div class="sec-sub">{esc(fi.get("action_zh", ""))}</div></td>'
+            "</tr>"
+        )
+
+    # 2. Top Clear Left-Side Dip Signals Highlight Cards
+    stock_cards = []
+    for s in (hl.get("top_left_stocks") or ())[:6]:
+        dd = _fmt_num(s.get("dd_250d_pct"), "%", signed=True)
+        rsi = _fmt_num(s.get("rsi_14"), "", digits=0)
+        pe = _fmt_num(s.get("pe_ttm"), "x", digits=1)
+        trigs_s = " · ".join(str(x) for x in (s.get("left_triggers") or ())[:2])
+        stock_cards.append(
+            f'<a class="dt-hl-item" href="screener.html#preset=left-strong-dip">'
+            f'<div class="dt-hl-top"><strong>{esc(s.get("name", ""))} <span class="code-tag">{esc(s.get("code", ""))}</span></strong>'
+            f'<span class="dt-pill {_tone_cls(_left_tone(s.get("left_tier")))}">{esc(s.get("left_badge", ""))} {_fmt_num(s.get("left_score"), "分", digits=0)}</span></div>'
+            f'<div class="dt-hl-meta">52周回撤 {esc(dd)} · RSI14 {esc(rsi)} · PE {esc(pe)} · {esc(s.get("combined_label", ""))}</div>'
+            f'<div class="dt-hl-sub">{esc(trigs_s)}</div>'
+            "</a>"
+        )
+
+    etf_cards = []
+    for e in (hl.get("top_left_etfs") or ())[:6]:
+        trigs_e = " · ".join(str(x) for x in (e.get("left_triggers") or ())[:2])
+        etf_cards.append(
+            f'<a class="dt-hl-item" href="etfs.html#preset=left-dip">'
+            f'<div class="dt-hl-top"><strong>{esc(e.get("name", "")[:16])} <span class="code-tag">{esc(e.get("code", ""))}</span></strong>'
+            f'<span class="dt-pill {_tone_cls(_left_tone(e.get("left_tier")))}">{esc(e.get("left_badge", ""))} {_fmt_num(e.get("left_score"), "分", digits=0)}</span></div>'
+            f'<div class="dt-hl-meta">{esc(e.get("combined_label", ""))}</div>'
+            f'<div class="dt-hl-sub">{esc(trigs_e)}</div>'
+            "</a>"
+        )
+
+    trap_pills = "".join(
+        f'<span class="dt-trap-chip">⛔ {esc(t.get("kind", ""))} {esc(t.get("name", ""))}({esc(t.get("code", ""))})：{esc(t.get("reason", ""))}</span>'
+        for t in (hl.get("blocked_traps") or ())[:8]
+    )
+
+    # 3. Four-Market Symmetric Deep-Pit Ladder
+    ladder_blocks = []
+    for mk in ("a_share", "hk_stock", "us_stock", "gold"):
+        m = core.get(mk)
+        if not isinstance(m, dict) or not m.get("deep_pit_ladder"):
+            continue
+        rows = "".join(
+            f'<div class="dt-ladder-row{" dt-ladder-active" if st.get("active") else ""}">'
+            f'<div class="dt-ladder-stage">{"✅ " if st.get("active") else "⏳ "}{esc(st.get("stage", ""))}</div>'
+            f'<div class="dt-ladder-trig"><strong>触发线：</strong>{esc(st.get("trigger", ""))}</div>'
+            f'<div class="dt-ladder-act"><strong>执行动作：</strong>{esc(st.get("action", ""))}</div>'
+            "</div>"
+            for st in (m.get("deep_pit_ladder") or ())
+        )
+        ladder_blocks.append(
+            f'<div class="dt-ladder-card"><div class="dt-ladder-head">{esc(m.get("name", mk))} · 左右阶梯剧本</div>{rows}</div>'
+        )
+
+    # 4. All 54 Sectors Table (inside collapsible details)
+    sec_rows = "".join(
+        "<tr>"
+        f'<td class="nw">{esc(s.get("market_label", ""))}</td>'
+        f'<td><strong>{esc(s.get("name", ""))}</strong></td>'
+        f'<td><span class="dt-pill {_tone_cls(_left_tone(s.get("left_tier")))}">{esc(s.get("left_badge", ""))} {_fmt_num(s.get("left_score"), "分", digits=0)}</span></td>'
+        f'<td><span class="dt-pill {_tone_cls(_right_tone(s.get("right_tier")))}">{esc(s.get("right_badge", ""))} {_fmt_num(s.get("right_score"), "分", digits=0)}</span></td>'
+        f'<td><span class="dt-pill {_tone_cls(s.get("combined_tone"))}">{esc(s.get("combined_label", ""))}</span></td>'
+        f'<td class="sec-sub">{esc("；".join(list(s.get("left_triggers") or ())[:2] + list(s.get("anti_trap_flags") or ())[:1]))}</td>'
+        "</tr>"
+        for s in sectors
+    )
+
+    # 5. All 18 Commodities Table (with 138w COT & domestic vehicle safety)
+    comm_rows = "".join(
+        "<tr>"
+        f'<td class="nw">{esc(c.get("group", ""))}</td>'
+        f'<td><strong>{esc(c.get("name", ""))}</strong> <span class="code-tag">{esc(_clean_reader_sym(c.get("id", "")))}</span></td>'
+        f'<td><span class="dt-pill {_tone_cls(_left_tone(c.get("left_tier")))}">{esc(c.get("left_badge", ""))} {_fmt_num(c.get("left_score"), "分", digits=0)}</span></td>'
+        f'<td><span class="dt-pill {_tone_cls(_right_tone(c.get("right_tier")))}">{esc(c.get("right_badge", ""))} {_fmt_num(c.get("right_score"), "分", digits=0)}</span></td>'
+        f'<td class="nw">{_fmt_num(c.get("cot_percentile"), "%", digits=1)}</td>'
+        f'<td><span class="dt-pill {_tone_cls(c.get("combined_tone"))}">{esc(c.get("combined_label", ""))}</span>'
+        f'<div class="sec-sub">{esc(c.get("vehicle_note", ""))}'
+        + (f' · ⚠️ {esc(c["vehicle_risk"])}' if c.get("vehicle_risk") else "")
+        + "</div></td>"
+        "</tr>"
+        for c in commodities
+    )
+
+    # 6. PIT Backtest & +/-20% Perturbation Proof Table
+    bt_html = ""
+    if backtest and backtest.get("per_asset"):
+        bt_rows = "".join(
+            "<tr>"
+            f'<td><strong>{esc(v.get("name", k))}</strong> <span class="code-tag">{esc(_clean_reader_sym(k))}</span></td>'
+            f'<td class="nw">{esc(str(v.get("eval_days", 0)))} 天</td>'
+            f'<td class="nw">{_fmt_num(v["right_only"]["sharpe"], "", digits=3)} / {_fmt_num(v["right_only"]["mdd_pct"], "%", digits=1)}</td>'
+            f'<td class="nw"><strong>{_fmt_num(v["dual_track"]["sharpe"], "", digits=3)}</strong> / {_fmt_num(v["dual_track"]["mdd_pct"], "%", digits=1)}</td>'
+            f'<td class="nw">{esc(str(v.get("left_dip_days", 0)))} 次（20日胜率 {_fmt_num(v.get("left_20d_win_rate_pct"), "%", digits=1)}）</td>'
+            "</tr>"
+            for k, v in (backtest.get("per_asset") or {}).items()
+        )
+        pert = backtest.get("perturbation_20pct") or {}
+        bt_summary = (
+            f'6 大全球基准严格样本外（含法定交易滑点费率）：左右双轨均值夏普 <strong>{_fmt_num(backtest.get("avg_dual_sharpe"), "", digits=3)}</strong>'
+            f' vs 纯右侧均值夏普 {_fmt_num(backtest.get("avg_right_only_sharpe"), "", digits=3)}'
+            f'（提升 {_fmt_num(backtest.get("sharpe_uplift_vs_right_only"), "", signed=True, digits=3)}）；'
+            f'±20% 参数扰动最差保留率 <strong>{_fmt_num((pert.get("worst_case_retention") or 0) * 100.0, "%", digits=1)}</strong>'
+            f'（零翻号：{"通过" if pert.get("zero_sign_flip") else "待核"}）。'
+        )
+        bt_html = (
+            '<details class="dt-details">'
+            '<summary class="dt-details-summary">📊 10 年期严格样本外（PIT）左右双轨 vs 纯右侧回测与 ±20% 参数稳定性检验 ▾</summary>'
+            f'<div class="dt-details-body"><p class="sec-sub">{bt_summary}</p>'
+            '<div class="table-wrap"><table class="data-table">'
+            "<thead><tr><th>基准标的</th><th>样本外天数</th><th>纯右侧（夏普 / 最大回撤）</th><th>左右双轨（夏普 / 最大回撤）</th><th>左侧抄底触发与20日胜率</th></tr></thead>"
+            f"<tbody>{bt_rows}</tbody></table></div></div></details>"
+        )
+
+    n_strong_stk = int((summary.get("stock_left_tiers") or {}).get("strong_dip", 0))
+    n_val_stk = int((summary.get("stock_left_tiers") or {}).get("staged_value", 0))
+    n_strong_sec = int((summary.get("sector_left_tiers") or {}).get("strong_dip", 0))
+    etf_dict = dt_data.get("etfs") or {}
+    n_left_etf_preset = sum(
+        1
+        for e in etf_dict.values()
+        if isinstance(e, dict)
+        and not e.get("hard_block")
+        and e.get("asset_class") != "cash_mmf"
+        and e.get("left_tier") in ("strong_dip", "staged_value")
+    )
+    n_strong_etf = sum(
+        1
+        for e in etf_dict.values()
+        if isinstance(e, dict)
+        and not e.get("hard_block")
+        and e.get("asset_class") != "cash_mmf"
+        and e.get("left_tier") == "strong_dip"
+    )
+    n_strong_cmd = int((summary.get("commodity_left_tiers") or {}).get("strong_dip", 0))
+
+    return (
+        '<section class="panel-card dt-radar-section" id="sec-dual-track-radar" data-dual-track-radar="1" aria-label="全资产左右双轨与明确左侧抄底雷达">'
+        '<div class="sec-head" style="margin-top:0;">'
+        '<div><h2>🎯 全资产左右双轨雷达（左侧明确抄底 × 右侧趋势防守）</h2>'
+        '<span class="sec-sub">彻底告别“单一红灯一刀切”：将<strong>硬排雷红线（合规/高溢价/未落地财报雷）</strong>、<strong>左侧价值分批抄底</strong>与<strong>右侧趋势追涨</strong>三层解耦。有明确抄底信号不错过，有估值/合规飞刀绝不接。</span></div>'
+        '<div class="dt-head-links">'
+        f'<a class="btn btn-sm btn-primary" href="screener.html#preset=left-strong-dip">🎯 左侧抄底股 ({n_strong_stk}+{n_val_stk})</a>'
+        f'<a class="btn btn-sm" href="etfs.html#preset=left-dip">🧭 左侧低吸ETF ({n_left_etf_preset})</a>'
+        '<a class="btn btn-sm" href="charts.html">📈 480+ K线诊断</a>'
+        "</div></div>"
+        '<div class="dt-kpi-bar">'
+        f'<span class="dt-kpi-chip">明确抄底个股 <strong>{n_strong_stk}</strong> 只 · 左侧价值 <strong>{n_val_stk}</strong> 只</span>'
+        f'<span class="dt-kpi-chip">明确抄底板块 <strong>{n_strong_sec}</strong> / {summary.get("total_sectors", 54)} 个</span>'
+        f'<span class="dt-kpi-chip">左侧低吸 ETF <strong>{n_strong_etf}</strong> 强 / <strong>{n_left_etf_preset}</strong> 只</span>'
+        f'<span class="dt-kpi-chip">明确抄底大宗 <strong>{n_strong_cmd}</strong> / {summary.get("total_commodities", 18)} 项</span>'
+        "</div>"
+        '<div class="table-wrap"><table class="data-table">'
+        "<thead><tr><th>市场 / 大类资产</th><th>左侧抄底与价值轨（分数 + 明确触发）</th><th>右侧趋势与动量轨</th><th>左右合参执行建议</th></tr></thead>"
+        f"<tbody>{''.join(overview_rows)}</tbody></table></div>"
+        '<div class="dt-hl-grid">'
+        '<div class="dt-hl-col"><div class="dt-hl-title">🎯 明确左侧抄底 / 高安全边际龙头（已过反接飞刀护栏）</div>'
+        f'<div class="dt-hl-list">{"".join(stock_cards) or """<div class="sec-sub">当前无明确左侧抄底个股。</div>"""}</div></div>'
+        '<div class="dt-hl-col"><div class="dt-hl-title">🧭 左侧低吸重点 ETF（已剔除 ≥2% 高溢价/停牌/LOF雷）</div>'
+        f'<div class="dt-hl-list">{"".join(etf_cards) or """<div class="sec-sub">当前无明确左侧低吸 ETF。</div>"""}</div></div>'
+        "</div>"
+        + (
+            '<div class="dt-trap-bar"><div class="dt-trap-title">⛔ 硬排雷禁抄底对照（跌再深也严禁接飞刀，严格 0%）：</div>'
+            f'<div class="dt-trap-list">{trap_pills}</div></div>'
+            if trap_pills
+            else ""
+        )
+        + '<details class="dt-details">'
+        '<summary class="dt-details-summary">🪜 四大核心市场对称“左侧深坑阶梯 × 右侧突破剧本”（A股 / 港股 / 美股 / 黄金） ▾</summary>'
+        f'<div class="dt-details-body"><div class="dt-ladder-grid">{"".join(ladder_blocks)}</div></div>'
+        "</details>"
+        '<details class="dt-details">'
+        f'<summary class="dt-details-summary">🏭 全市场 {len(sectors)} 个行业板块左右双轨全景（申万 31 × 恒生 12 × 美股 GICS 11） ▾</summary>'
+        '<div class="dt-details-body"><div class="table-wrap"><table class="data-table">'
+        "<thead><tr><th>市场</th><th>行业板块</th><th>左侧信号</th><th>右侧信号</th><th>左右合参</th><th>核心触发与护栏</th></tr></thead>"
+        f"<tbody>{sec_rows}</tbody></table></div></div>"
+        "</details>"
+        '<details class="dt-details">'
+        f'<summary class="dt-details-summary">🛢️ 全市场 {len(commodities)} 项大宗商品左右双轨全景（含 138 周 CFTC COT 出清与境内工具避雷） ▾</summary>'
+        '<div class="dt-details-body"><div class="table-wrap"><table class="data-table">'
+        "<thead><tr><th>分组</th><th>大宗基准</th><th>左侧信号</th><th>右侧信号</th><th>COT分位</th><th>左右合参与境内执行工具</th></tr></thead>"
+        f"<tbody>{comm_rows}</tbody></table></div></div>"
+        "</details>"
+        + bt_html
+        + "</section>"
+    )
+
+
+def render_channel_dual_track_banner(
+    dt_data: dict[str, Any] | None,
+    channel_id: str,
+) -> str:
+    """Render Left-Side vs Right-Side execution guide banner on each channel detail page."""
+    if not isinstance(dt_data, dict):
+        return ""
+    ch_map = dt_data.get("channels") or {}
+    ch = ch_map.get(channel_id)
+    if not isinstance(ch, dict):
+        return ""
+    return (
+        '<section class="panel-card dt-channel-box" data-channel-dual-track="1">'
+        f'<div class="dt-channel-head"><strong>🎯 本渠道左右双轨用法</strong>'
+        f'<span class="dt-pill dt-pill-left">{esc(ch.get("dual_badge", ""))}</span></div>'
+        '<div class="dt-channel-grid">'
+        f'<div class="dt-channel-side"><div class="dt-channel-lbl">🧭 左侧抄底 / 逢低配置用法</div><p>{esc(ch.get("left_role_zh", ""))}</p></div>'
+        f'<div class="dt-channel-side"><div class="dt-channel-lbl">🚀 右侧趋势 / 防守风控用法</div><p>{esc(ch.get("right_role_zh", ""))}</p></div>'
+        "</div></section>"
+    )
+
+
+def build_compact_stock_dual_track(dt_data: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
+    """Build compact per-stock dual-track dict for embedding into `#screener-data`."""
+    if not isinstance(dt_data, dict):
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for ckey, s in (dt_data.get("stocks") or {}).items():
+        if not isinstance(s, dict):
+            continue
+        out[ckey] = {
+            "left_score": s.get("left_score"),
+            "left_tier": s.get("left_tier"),
+            "left_badge": s.get("left_badge"),
+            "left_label": s.get("left_label"),
+            "left_triggers": s.get("left_triggers") or [],
+            "anti_trap_flags": s.get("anti_trap_flags") or [],
+            "left_tranche_plan": s.get("left_tranche_plan") or "",
+            "right_score": s.get("right_score"),
+            "right_tier": s.get("right_tier"),
+            "right_badge": s.get("right_badge"),
+            "right_label": s.get("right_label"),
+            "combined_tier": s.get("combined_tier"),
+            "combined_label": s.get("combined_label"),
+            "combined_tone": s.get("combined_tone"),
+            "hard_block": bool(s.get("hard_block")),
+            "hard_block_reason": s.get("hard_block_reason") or "",
+            "dd_250d_pct": s.get("dd_250d_pct"),
+            "dev_200d_pct": s.get("dev_200d_pct"),
+            "rsi_14": s.get("rsi_14"),
+        }
+    return out
+
+
+def build_compact_etf_dual_track(dt_data: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
+    """Build compact per-ETF dual-track dict for embedding into `#etf-data` & `#ch-etf-data`."""
+    if not isinstance(dt_data, dict):
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for code, e in (dt_data.get("etfs") or {}).items():
+        if not isinstance(e, dict):
+            continue
+        out[str(code).upper()] = {
+            "left_score": e.get("left_score"),
+            "left_tier": e.get("left_tier"),
+            "left_badge": e.get("left_badge"),
+            "left_label": e.get("left_label"),
+            "left_triggers": e.get("left_triggers") or [],
+            "anti_trap_flags": e.get("anti_trap_flags") or [],
+            "right_score": e.get("right_score"),
+            "right_tier": e.get("right_tier"),
+            "right_badge": e.get("right_badge"),
+            "combined_tier": e.get("combined_tier"),
+            "combined_label": e.get("combined_label"),
+            "combined_tone": e.get("combined_tone"),
+            "hard_block": bool(e.get("hard_block")),
+            "hard_block_reason": e.get("hard_block_reason") or "",
+            "dd_250d_pct": e.get("dd_250d_pct"),
+            "rsi_14": e.get("rsi_14"),
+            "gold_sub_type": e.get("gold_sub_type"),
+        }
+    return out

@@ -62,6 +62,8 @@ from gir_core.gold_authorization import (
     ASHARE_GOLD_LOCKED_STOCKS,
     GOLD_LOCKED_STOCK_CODES,
     gold_buy_authorized,
+    gold_dual_track_authorization,
+    gold_left_track_a_clause_allowed,
 )
 from state_transaction import state_read_lock
 if __package__:
@@ -527,7 +529,7 @@ GOLD_CTA_BUY_RE = re.compile(
     re.IGNORECASE,
 )
 GOLD_DEFER_GUARD_RE = re.compile(
-    r"(?:暂不|严禁|禁止|切忌|切勿|勿|停止|先别|别|不能|不可|不得|不宜|不要|别急着|拒绝|不考虑|不允许|不应|不会|暂停|无需|无须|0%\s*(?:严禁|禁止|锁定)?|零配|未在[^。！？；，,]{0,12}|不)"
+    r"(?:暂不|严禁|禁止|切忌|切勿|勿|停止|先别|别|不能|不可|不得|不宜|不要|别急着|拒绝|不考虑|不允许|不应|不会|暂停|无需|无须|(?<![0-9.])0%\s*(?:严禁|禁止|锁定)?|零配|未在[^。！？；，,]{0,12}|不)"
     r"(?:现在|今天|今日|当下|立即|马上|急于|立刻|再|去|主动|新|分批|小批|继续|同步|进行|尝试|建议|允许|任何|新增|直接|冲动|抢跑|追高|凭感觉|猜底|盲目|提前)*"
     r"\s*(?:补|买|加|建|抄|配置|配仓|定投|低吸|布局|上车|开启|启动|吸纳|购入)"
     r"|(?:严禁|禁止|不得|不可|切忌|切勿|勿|暂不|不要|别)(?:(?!但|可|应|须|宜|若|直接|立即|建议|推荐|放心|大胆)[^。！？；，,|]){0,16}(?:与|及|和|或|、|/|／)(?:抢跑|盲目|提前|追高|再|去|主动|新)*\s*(?:补|买|加|建|抄|配置|配仓|定投|低吸|布局|上车|吸纳|购入)"
@@ -545,7 +547,7 @@ _CRYPTO_ACTIVE_BUY_RE = re.compile(
 )
 _CRYPTO_NEGATION_GUARD_RE = re.compile(
     r"(?:严禁|禁止|切忌|切勿|不得|不可|绝不|决不|不允许)(?:(?!但|可|应|须|宜|若|直接|立即|建议|推荐|放心|大胆)[^。！？；，,|]){0,18}[\s“‘「\"*_]*$"
-    r"|(?:暂不|停止|拒绝|勿|不能|不宜|不要|别|不应|不会|0%\s*(?:严禁|禁止)?|零配|不)"
+    r"|(?:暂不|停止|拒绝|勿|不能|不宜|不要|别|不应|不会|(?<![0-9.])0%\s*(?:严禁|禁止)?|零配|不)"
     r"(?:现在|今天|今日|当下|任何|立即|马上|急于|立刻|再|去|主动|新|分批|小批|继续|参与|涉及|尝试|建议|允许|新增|直接|盲目|变相|可|得|准|要|会|宜|应|能)*"
     r"(?:(?:新买|买入|买进|加仓|抄底|定投|配置|配仓|建仓|低吸|布局|上车|交易|炒作|买卖|持有)[/／、与及和或])?[\s“‘「\"*_]*$"
     r"|\b(?:do\s+not|never|must\s+not|should\s+not|prohibit(?:ed|s)?|ban(?:ned|s)?|forbid(?:den|s)?)\s+(?:from\s+)?[\w\s]{0,24}$",
@@ -2060,6 +2062,8 @@ def _scan_embedded_json_payload(
     *,
     check_eng: bool = True,
     check_gold_tier0: bool = False,
+    allow_gold_left_track_a: bool = False,
+    gold_left_cap_pct: float = 7.0,
     gate_tag: str = "S3",
 ) -> None:
     """Scan string leaves in #screener-data / #etf-data / #ch-etf-data for engineering leaks,
@@ -2135,18 +2139,32 @@ def _scan_embedded_json_payload(
                 if crypto_hits >= 5:
                     break
         if check_gold_tier0 and gold_hits < 5:
-            for raw_seg in re.split(r"[\n。！？；，,]+", val):
-                seg = " ".join(raw_seg.split())
-                if not seg:
+            for raw_sent in re.split(r"[\n。！？；|]+", val):
+                sent = " ".join(raw_sent.split())
+                if not sent:
                     continue
-                for m_g in GOLD_ACTIVE_BUY_RE.finditer(seg):
-                    if not _gold_action_is_guarded(seg, m_g):
-                        win = seg[max(0, m_g.start() - 36) : min(len(seg), m_g.end() + 36)]
-                        errors.append(
-                            f"[{gate_tag}] {rel_path}: Gold Tier 0 mutex violation — unguarded buy-gold directive "
-                            f"in #{json_id} ({field_path}): {win!r}"
-                        )
-                        gold_hits += 1
+                prev_seg = ""
+                for raw_seg in re.split(r"[，,]+", sent):
+                    seg = " ".join(raw_seg.split())
+                    if not seg:
+                        continue
+                    for m_g in GOLD_ACTIVE_BUY_RE.finditer(seg):
+                        if not _gold_action_is_guarded(
+                            seg,
+                            m_g,
+                            allow_left_track_a=allow_gold_left_track_a,
+                            max_cap_pct=gold_left_cap_pct,
+                            prev_seg=prev_seg,
+                        ):
+                            win = seg[max(0, m_g.start() - 36) : min(len(seg), m_g.end() + 36)]
+                            errors.append(
+                                f"[{gate_tag}] {rel_path}: Gold Tier 0 mutex violation — unguarded buy-gold directive "
+                                f"in #{json_id} ({field_path}): {win!r}"
+                            )
+                            gold_hits += 1
+                            break
+                    prev_seg = seg
+                    if gold_hits >= 5:
                         break
                 if gold_hits >= 5:
                     break
@@ -2160,6 +2178,8 @@ def run_gate_s3(
     warnings: list[str],
     *,
     gold_new_buy_blocked: bool = False,
+    allow_gold_left_track_a: bool = False,
+    gold_left_cap_pct: float = 7.0,
 ) -> None:
     """Gate S3: Zero PII, local paths, secrets, unresolved directives, raw Markdown, NaN/[object Object], or JSON payload leaks."""
     for p in all_files:
@@ -2285,6 +2305,8 @@ def run_gate_s3(
                 errors,
                 check_eng=True,
                 check_gold_tier0=gold_new_buy_blocked,
+                allow_gold_left_track_a=allow_gold_left_track_a,
+                gold_left_cap_pct=gold_left_cap_pct,
                 gate_tag="S3",
             )
         if doc.etf_json_raw is not None:
@@ -2295,6 +2317,8 @@ def run_gate_s3(
                 errors,
                 check_eng=True,
                 check_gold_tier0=gold_new_buy_blocked,
+                allow_gold_left_track_a=allow_gold_left_track_a,
+                gold_left_cap_pct=gold_left_cap_pct,
                 gate_tag="S3",
             )
         if doc.ch_etf_json_raw is not None:
@@ -2305,6 +2329,8 @@ def run_gate_s3(
                 errors,
                 check_eng=True,
                 check_gold_tier0=gold_new_buy_blocked,
+                allow_gold_left_track_a=allow_gold_left_track_a,
+                gold_left_cap_pct=gold_left_cap_pct,
                 gate_tag="S3",
             )
 
@@ -2811,7 +2837,36 @@ def _check_crypto_firewall(doc: ParsedHtml, errors: list[str], *, gate_tag: str 
                         return
 
 
-def _check_gold_tier0_mutex(doc: ParsedHtml, errors: list[str]) -> None:
+def _resolve_gold_left_track_a_policy(gold_snap: dict | None, market_state: dict | None) -> tuple[bool, float]:
+    """Return `(allow_left_track_a, left_cap_pct)` ONLY when Gold snapshot passes strict Track-A verification."""
+    if not isinstance(gold_snap, dict) or not isinstance(gold_snap.get("gold_dual_track"), dict):
+        return False, 0.0
+    state = market_state or {}
+    try:
+        auth = gold_dual_track_authorization(
+            gold_snap,
+            edition=state.get("edition_id"),
+            cutoff=state.get("as_of_cst"),
+        )
+    except Exception:
+        return False, 0.0
+    cap = float(auth.get("left_cap_pct") or 0.0)
+    ok = bool(
+        auth.get("mode") == "left_base_only"
+        and auth.get("left_authorized") is True
+        and auth.get("hard_halted") is False
+        and 0.0 < cap <= 7.0 + 1e-6
+    )
+    return (True, cap) if ok else (False, 0.0)
+
+
+def _check_gold_tier0_mutex(
+    doc: ParsedHtml,
+    errors: list[str],
+    *,
+    allow_gold_left_track_a: bool = False,
+    gold_left_cap_pct: float = 7.0,
+) -> None:
     """Scan current public output, including text in embedded charts."""
     vis = doc.visible_text
     page = doc.rel_path
@@ -2825,52 +2880,102 @@ def _check_gold_tier0_mutex(doc: ParsedHtml, errors: list[str]) -> None:
 
     # 2. Check all buttons / links for unguarded active buy-gold CTAs.
     for cta in doc.ctas:
-        if any(not _gold_action_is_guarded(cta.text, match) for match in GOLD_CTA_BUY_RE.finditer(cta.text)):
+        if any(
+            not _gold_action_is_guarded(
+                cta.text, match, allow_left_track_a=allow_gold_left_track_a, max_cap_pct=gold_left_cap_pct
+            )
+            for match in GOLD_CTA_BUY_RE.finditer(cta.text)
+        ):
             errors.append(
                 f"[S6] {page}:{cta.lineno}: Gold Tier 0 mutex violation — active buy-gold "
                 f"CTA <{cta.tag}>: {cta.text!r}"
             )
 
-    # 3. Scan visible prose line-by-line for unguarded buy-gold directives (cap at 5 per page).
+    # 3. Scan visible prose per sub-clause (zero whole-sentence short-circuiting!).
     prose_hits = 0
-    for raw_line in re.split(r"[\n。！？；，,]+", vis):
-        line = " ".join(raw_line.split())
-        if not line:
+    for raw_sent in re.split(r"[\n。！？；|]+", vis):
+        sent = " ".join(raw_sent.split())
+        if not sent:
             continue
-        for m in GOLD_ACTIVE_BUY_RE.finditer(line):
-            win = line[max(0, m.start() - 45) : min(len(line), m.end() + 45)]
-            if not _gold_action_is_guarded(line, m):
-                errors.append(
-                    f"[S6] {page}: Gold Tier 0 mutex violation — unguarded buy-gold directive "
-                    f"in visible text: {win!r}"
-                )
-                prose_hits += 1
-                if prose_hits >= 5:
-                    return
-
-    # 4. Also scan joined wrapped <text> lines inside <svg> charts (closes wrapped SVG line-break bypass).
-    for svg_line in _extract_svg_joined_lines(doc.raw_text):
-        for raw_seg in re.split(r"[\n。！？；，,]+", svg_line):
-            seg = " ".join(raw_seg.split())
-            if not seg:
+        prev_seg = ""
+        for raw_line in re.split(r"[，,]+", sent):
+            line = " ".join(raw_line.split())
+            if not line:
                 continue
-            for m in GOLD_ACTIVE_BUY_RE.finditer(seg):
-                if not _gold_action_is_guarded(seg, m):
-                    win = seg[max(0, m.start() - 45) : min(len(seg), m.end() + 45)]
+            for m in GOLD_ACTIVE_BUY_RE.finditer(line):
+                win = line[max(0, m.start() - 45) : min(len(line), m.end() + 45)]
+                if not _gold_action_is_guarded(
+                    line,
+                    m,
+                    allow_left_track_a=allow_gold_left_track_a,
+                    max_cap_pct=gold_left_cap_pct,
+                    prev_seg=prev_seg,
+                ):
                     errors.append(
                         f"[S6] {page}: Gold Tier 0 mutex violation — unguarded buy-gold directive "
-                        f"in wrapped SVG text: {win!r}"
+                        f"in visible text: {win!r}"
                     )
                     prose_hits += 1
                     if prose_hits >= 5:
                         return
+            prev_seg = line
+
+    # 4. Also scan joined wrapped <text> lines inside <svg> charts (closes wrapped SVG line-break bypass).
+    for svg_line in _extract_svg_joined_lines(doc.raw_text):
+        for raw_sent in re.split(r"[\n。！？；|]+", svg_line):
+            sent = " ".join(raw_sent.split())
+            if not sent:
+                continue
+            prev_seg = ""
+            for raw_seg in re.split(r"[，,]+", sent):
+                seg = " ".join(raw_seg.split())
+                if not seg:
+                    continue
+                for m in GOLD_ACTIVE_BUY_RE.finditer(seg):
+                    if not _gold_action_is_guarded(
+                        seg,
+                        m,
+                        allow_left_track_a=allow_gold_left_track_a,
+                        max_cap_pct=gold_left_cap_pct,
+                        prev_seg=prev_seg,
+                    ):
+                        win = seg[max(0, m.start() - 45) : min(len(seg), m.end() + 45)]
+                        errors.append(
+                            f"[S6] {page}: Gold Tier 0 mutex violation — unguarded buy-gold directive "
+                            f"in wrapped SVG text: {win!r}"
+                        )
+                        prose_hits += 1
+                        if prose_hits >= 5:
+                            return
+                prev_seg = seg
 
 
-def _gold_action_is_guarded(text: str, action: re.Match) -> bool:
+def _gold_action_is_guarded(
+    text: str,
+    action: re.Match,
+    *,
+    allow_left_track_a: bool = False,
+    max_cap_pct: float = 7.0,
+    prev_seg: str = "",
+) -> bool:
     """A nearby mention of the red light or past holdings cannot excuse an action."""
-    before = re.split(r"[。！？；，,\n]", text[:action.start()])[-1]
+    before = re.split(r"[。！？；，,\n|]", text[:action.start()])[-1]
     scoped = before[-28:] + action.group()
-    return bool(GOLD_DEFER_GUARD_RE.search(scoped))
+    if GOLD_DEFER_GUARD_RE.search(scoped):
+        return True
+    if not allow_left_track_a:
+        return False
+    # Strictly per sub-clause (no whole-sentence smuggling): either `text` itself is a single valid
+    # Track-A clause, OR `prev_seg` holds the Track-A anchor with ZERO buy actions of its own.
+    if len(list(GOLD_ACTIVE_BUY_RE.finditer(text))) <= 1 and gold_left_track_a_clause_allowed(
+        text, allow_left_track_a=True, max_cap_pct=max_cap_pct
+    ):
+        return True
+    if prev_seg and not GOLD_ACTIVE_BUY_RE.search(prev_seg) and len(list(GOLD_ACTIVE_BUY_RE.finditer(text))) <= 1:
+        combined = f"{prev_seg}，{text}"
+        if gold_left_track_a_clause_allowed(combined, allow_left_track_a=True, max_cap_pct=max_cap_pct):
+            return True
+    return False
 
 
 def _validate_screener_json(
@@ -3226,6 +3331,9 @@ def run_gate_s6(
 
     # 1. Live Gold SSOT metrics & authoritative Tier 0 mutex from gold/data_snapshot.json.
     gold_new_buy_blocked = _is_gold_new_buy_blocked(gold_snap, market_state)
+    allow_gold_left_track_a, gold_left_cap_pct = (
+        _resolve_gold_left_track_a_policy(gold_snap, market_state) if gold_new_buy_blocked else (False, 0.0)
+    )
     if gold_snap is not None:
         if index_doc is not None:
             spot_val = gold_snap.get("spot_gold_ny_close_usd")
@@ -3869,22 +3977,33 @@ def run_gate_s6(
             if (path in live_root_pages
                     or path.startswith(("reports/", "channels/")) or path.endswith("-latest.html")
                     or (edition_slug and path.startswith("daily/") and path.endswith(f"-{edition_slug}.html"))):
-                _check_gold_tier0_mutex(doc, errors)
+                _check_gold_tier0_mutex(
+                    doc,
+                    errors,
+                    allow_gold_left_track_a=allow_gold_left_track_a,
+                    gold_left_cap_pct=gold_left_cap_pct,
+                )
                 if not already_checked_json_gold:
                     if doc.screener_json_raw is not None:
                         _scan_embedded_json_payload(
                             path, "screener-data", doc.screener_json_raw, errors,
-                            check_eng=False, check_gold_tier0=True, gate_tag="S6",
+                            check_eng=False, check_gold_tier0=True,
+                            allow_gold_left_track_a=allow_gold_left_track_a,
+                            gold_left_cap_pct=gold_left_cap_pct, gate_tag="S6",
                         )
                     if doc.etf_json_raw is not None:
                         _scan_embedded_json_payload(
                             path, "etf-data", doc.etf_json_raw, errors,
-                            check_eng=False, check_gold_tier0=True, gate_tag="S6",
+                            check_eng=False, check_gold_tier0=True,
+                            allow_gold_left_track_a=allow_gold_left_track_a,
+                            gold_left_cap_pct=gold_left_cap_pct, gate_tag="S6",
                         )
                     if doc.ch_etf_json_raw is not None:
                         _scan_embedded_json_payload(
                             path, "ch-etf-data", doc.ch_etf_json_raw, errors,
-                            check_eng=False, check_gold_tier0=True, gate_tag="S6",
+                            check_eng=False, check_gold_tier0=True,
+                            allow_gold_left_track_a=allow_gold_left_track_a,
+                            gold_left_cap_pct=gold_left_cap_pct, gate_tag="S6",
                         )
         eq_acc_doc = parsed_htmls.get("equity-accuracy.html")
         if eq_acc_doc is not None:
@@ -4038,20 +4157,34 @@ def run_gate_s6(
                     )
                 if gold_new_buy_blocked:
                     pcal_gold_hits = 0
-                    for raw_line in re.split(r"[\n。！？；，,]+", pcal_snap.inner_text):
-                        line = " ".join(raw_line.split())
-                        if not line:
+                    for raw_sent in re.split(r"[\n。！？；|]+", pcal_snap.inner_text):
+                        sent = " ".join(raw_sent.split())
+                        if not sent:
                             continue
-                        for m_g in GOLD_ACTIVE_BUY_RE.finditer(line):
-                            if not _gold_action_is_guarded(line, m_g):
-                                win = line[max(0, m_g.start() - 40) : min(len(line), m_g.end() + 40)]
-                                errors.append(
-                                    f"[S6] index.html: #sec-policy-calendar Gold Tier 0 mutex violation — "
-                                    f"unguarded buy-gold directive: {win!r}"
-                                )
-                                pcal_gold_hits += 1
-                                if pcal_gold_hits >= 5:
-                                    break
+                        prev_seg = ""
+                        for raw_line in re.split(r"[，,]+", sent):
+                            line = " ".join(raw_line.split())
+                            if not line:
+                                continue
+                            for m_g in GOLD_ACTIVE_BUY_RE.finditer(line):
+                                if not _gold_action_is_guarded(
+                                    line,
+                                    m_g,
+                                    allow_left_track_a=allow_gold_left_track_a,
+                                    max_cap_pct=gold_left_cap_pct,
+                                    prev_seg=prev_seg,
+                                ):
+                                    win = line[max(0, m_g.start() - 40) : min(len(line), m_g.end() + 40)]
+                                    errors.append(
+                                        f"[S6] index.html: #sec-policy-calendar Gold Tier 0 mutex violation — "
+                                        f"unguarded buy-gold directive: {win!r}"
+                                    )
+                                    pcal_gold_hits += 1
+                                    if pcal_gold_hits >= 5:
+                                        break
+                            prev_seg = line
+                            if pcal_gold_hits >= 5:
+                                break
                         if pcal_gold_hits >= 5:
                             break
         # 10b. Verify uncapped per-market news radar (#sec-market-news) on latest daily pages
@@ -4077,19 +4210,33 @@ def run_gate_s6(
                 )
             if gold_new_buy_blocked:
                 m_gold_hits = 0
-                for raw_line in re.split(r"[\n。！？；，,]+", m_snap.inner_text):
-                    line = " ".join(raw_line.split())
-                    if not line:
+                for raw_sent in re.split(r"[\n。！？；|]+", m_snap.inner_text):
+                    sent = " ".join(raw_sent.split())
+                    if not sent:
                         continue
-                    for m_g in GOLD_ACTIVE_BUY_RE.finditer(line):
-                        if not _gold_action_is_guarded(line, m_g):
-                            win = line[max(0, m_g.start() - 40) : min(len(line), m_g.end() + 40)]
-                            errors.append(
-                                f"[S6] {m_daily_path}: #sec-market-news Gold Tier 0 mutex violation: {win!r}"
-                            )
-                            m_gold_hits += 1
-                            if m_gold_hits >= 5:
-                                break
+                    prev_seg = ""
+                    for raw_line in re.split(r"[，,]+", sent):
+                        line = " ".join(raw_line.split())
+                        if not line:
+                            continue
+                        for m_g in GOLD_ACTIVE_BUY_RE.finditer(line):
+                            if not _gold_action_is_guarded(
+                                line,
+                                m_g,
+                                allow_left_track_a=allow_gold_left_track_a,
+                                max_cap_pct=gold_left_cap_pct,
+                                prev_seg=prev_seg,
+                            ):
+                                win = line[max(0, m_g.start() - 40) : min(len(line), m_g.end() + 40)]
+                                errors.append(
+                                    f"[S6] {m_daily_path}: #sec-market-news Gold Tier 0 mutex violation: {win!r}"
+                                )
+                                m_gold_hits += 1
+                                if m_gold_hits >= 5:
+                                    break
+                        prev_seg = line
+                        if m_gold_hits >= 5:
+                            break
                     if m_gold_hits >= 5:
                         break
 
@@ -4729,6 +4876,9 @@ def _lint_site(site_dir: Path, *, strict: bool, requested_profile: str = "auto")
     gold_snap = _load_required_json(GOLD_SNAPSHOT_PATH, "gold/data_snapshot.json", errors)
     market_state = _load_required_json(MARKET_STATE_PATH, "equity/state/market_state.json", errors)
     gold_new_buy_blocked = _is_gold_new_buy_blocked(gold_snap, market_state)
+    allow_gold_left_track_a, gold_left_cap_pct = (
+        _resolve_gold_left_track_a_policy(gold_snap, market_state) if gold_new_buy_blocked else (False, 0.0)
+    )
 
     # Gate S1: Completeness & non-empty output (also parses all HTML files once).
     parsed_htmls, all_files = run_gate_s1(site_dir, errors, warnings, profile=profile)
@@ -4741,6 +4891,8 @@ def _lint_site(site_dir: Path, *, strict: bool, requested_profile: str = "auto")
         run_gate_s3(
             site_dir, all_files, parsed_htmls, errors, warnings,
             gold_new_buy_blocked=gold_new_buy_blocked,
+            allow_gold_left_track_a=allow_gold_left_track_a,
+            gold_left_cap_pct=gold_left_cap_pct,
         )
 
         # Gate S4: Vector SVG chart integrity.

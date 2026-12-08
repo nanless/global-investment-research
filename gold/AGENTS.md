@@ -4,8 +4,8 @@
 
 ## 1. SSOT 唯一写入权与 D1 双轨动态门控
 
-- **SSOT 与红灯锁**：本轨率先更新 `data_snapshot.json`（`edition_id`、`as_of_short`/`as_of_bjt`、多指数 `index_matrix`【伦敦金 `XAU`→COMEX `GC`→沪金 `AU0`→上金 `Au99.99`/`Au(T+D)`→银】、四关 `tier1_gates[4]`、`tier_code`/`new_buy_allowed`、Cboe VIX 十日表与 `vix_daily_row_checks`、`DFII10`/`T10YIE`/TIPS 独立观察日与来源、无日期键 `etf_cn` 与纯读者中文 `data_caveats`）。当 `tier_code == "Tier 0"` 或 `new_buy_allowed == false` 时，全站禁止任何新增买金指令或金矿标绿。BTC 守 `银发〔2026〕42号`（0% 只读）。
-- **D1 双轨 2 参数动态门控（[`entry_rules.py`](entry_rules.py)）**：退役静态 `2.72%` 悬崖，启用 **Track A 波动率目标底仓（0–7%）+ Track B 宏观与趋势动量仓（TSMOM 60/120 + DFII10 分位，0–8%）** 2 参数动态门控（±20% 参数扰动稳健），同时保留旧四关逻辑兼容历史审计与右侧分批 `30%+45%+25%`（`DFII10` 创 60 日新高减半右侧新仓；布油 <80 且 `DFII10` >2.95% 连站 5 日上调深熊概率至 25%–30%，四情景和 = 100%）。
+- **SSOT 与红灯锁**：本轨率先更新 `data_snapshot.json`（`edition_id`、`as_of_short`/`as_of_bjt`、多指数 `index_matrix`【伦敦金 `XAU`→COMEX `GC`→沪金 `AU0`→上金 `Au99.99`/`Au(T+D)`→银】、四关 `tier1_gates[4]`、`tier_code`/`new_buy_allowed`、Cboe VIX 十日表与 `vix_daily_row_checks`、`DFII10`/`T10YIE`/TIPS 独立观察日与来源、无日期键 `etf_cn` 与纯读者中文 `data_caveats`）。当 `tier_code == "Tier 0"` 或 `new_buy_allowed == false` 时，右侧 Track B 追涨、杠杆及全部金矿股/金矿基严锁 0% 禁标绿，仅在经 `gold_dual_track_authorization` 核验 `mode == "left_base_only"` 时允许受控陈述低费实物金 ETF Track A 左侧底仓上限。BTC 守 `银发〔2026〕42号`（0% 只读）。
+- **D1 左右双轨动态门控（[`entry_rules.py`](entry_rules.py)）**：退役静态 `2.72%` 悬崖，启用 **Track A 波动率目标底仓（0–7%）+ Track B 宏观趋势动量仓（TSMOM 60/120 + DFII10 分位，0–8%）**，并由 `evaluate_gold_left_right_gate` 区分三态：① **`full_red_halt`**（VIX≥35 叠 |2Y-EFFR|≥100bp / 上金所溢价≥25 元 / 非有限数）左右均锁 0%；② **`left_base_only`**（非熔断 + ≥2 项左侧触发且境内溢价出清/波动受控）放行空仓/轻仓者在 **Track A 上限内分 3 批限价建低费实物金 ETF 底仓**，而右侧 Track B 与高弹性金矿股/矿基仍严锁 0%；③ **`dual_open`**（旧四关全过）放行右侧分批 `30%+45%+25%`。每刊须左右双轨并陈（含深坑阶梯），受控表述须符合 `gold_left_track_a_clause_allowed`。
 - **主报告 5 大触发与时间窗**：常规班次仅核 `master_snapshot.json`，命中 ① 换档、② 现货偏离 ≥3% 或国内料价 ≥25 元/克、③ 12 大行中位或四大央行路径实质变、④ 深熊/60 日新高止损触发、⑤ 重大税制渠道升级才同步主报告。`market_calendar.json` 覆盖 ≥30 天（核证 90 天）；`edition_validation.py` 支援 `0730`/`1130`/`1800` 单向窗 `[-5m, +6h]`（收敛为每周 11 班，保留 `1130` 兼容）。非 Cboe VIX 发布窗且无合格盘口时 `vix_live`/`vix_live_as_of` 同空。
 
 ## 2. 编辑、SVG 与合规渠道红线

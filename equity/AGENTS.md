@@ -13,7 +13,7 @@
 ## 2. 高频硬不变式
 
 - **SSOT**：实时行情、利率、限额与溢价以 `../gold/data_snapshot.json` 与 `state/*.json` 为准，禁硬编码实盘数值。
-- **黄金红灯互斥锁**：黄金红灯时，全站、全部黄金 ETF（`asset_class == "gold" <=> gold_locked=True`）及金矿股禁新增买金指令或标绿。
+- **全资产左右双轨与黄金锁**：依 [`scripts/models_v2/dual_track_signals.py`](../scripts/models_v2/dual_track_signals.py) 贯彻 **Layer-0 硬排雷（42 号禁币/高溢价/亏损/未落地财报雷）+ Layer-1 左侧分批抄底 + Layer-2 右侧趋势追涨** 三层解耦；右侧红灯禁追涨但绝不误杀符合安全边际的左侧抄底（四大核心市场对称列深坑阶梯）。黄金右侧红灯时，全部黄金 ETF 保持 `asset_class == "gold" <=> gold_locked=True` 且金矿股/矿基严锁 0% 禁标绿，仅在 `gold_dual_track_authorization` 核验 `left_base_only` 时允许受控陈述实物金 Track A 左侧底仓上限。
 - **合规与物理底线**：BTC 守 `银发〔2026〕42号`（0% 只读）；禁列退市 `00011`、停申 `968118`，警示 `968001`/`02840.HK`/LOF 拟议退市；转债费率 `511380`（0.20%）vs `511180`（0.30%）；`CHART_A2` 贴水填正数；`usdjpy_3d_change_pct` 与 `usdjpy_3d_evidence` 全精度一致。
 - **大库原子写盘**：三库、政策日历、审计、滚存与 RSI 必须经 `scripts/patch_state_dbs.py` 执行，禁整文件重写超大 JSON。
 

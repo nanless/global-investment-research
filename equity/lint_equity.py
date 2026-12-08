@@ -291,7 +291,7 @@ _GOLD_ACTIVE_BUY_RE = re.compile(
     flags=re.IGNORECASE,
 )
 _GOLD_DEFER_GUARD_RE = re.compile(
-    r"(?:暂不|严禁|禁止|切忌|切勿|勿|停止|暂停|先别|别|不能|不可|不得|不宜|不要|别急着|拒绝|不考虑|不允许|不应|不会|0%\s*(?:严禁|禁止|锁定)?|零配|未在黄金红灯停期|不)"
+    r"(?:暂不|严禁|禁止|切忌|切勿|勿|停止|暂停|先别|别|不能|不可|不得|不宜|不要|别急着|拒绝|不考虑|不允许|不应|不会|(?<![0-9.])0%\s*(?:严禁|禁止|锁定)?|零配|未在黄金红灯停期|不)"
     r"(?:追高芯片[与或])?(?:现在|今天|今日|当下|任何|立即|马上|急于|立刻|再|去|主动|新|分批|小批|继续|同步|直接|冲动|抢跑|追高|凭感觉|猜底|盲目)*"
     r"(?:(?:新买|买入|加仓|抄底|定投|配置|配仓|建仓|补齐|低吸|布局|上车)[/／、与及和或])?[\s“‘「\x22*_]*$"
     r"|(?:严禁|禁止|不得|不可|切忌|切勿|勿|暂不|不要|别)(?:(?!但|可|应|须|宜|若|直接|立即|建议|推荐|放心|大胆)[^。！？；，,|]){0,16}(?:与|及|和|或|、|/|／)(?:抢跑|盲目|提前|追高|再|去|主动|新)*[\s“‘「\x22*_]*$"
@@ -314,7 +314,7 @@ _CRYPTO_ACTIVE_BUY_RE = re.compile(
 )
 _CRYPTO_NEGATION_GUARD_RE = re.compile(
     r"(?:严禁|禁止|切忌|切勿|不得|不可|绝不|决不|不允许)(?:(?!但|可|应|须|宜|若|直接|立即|建议|推荐|放心|大胆)[^。！？；，,|]){0,18}[\s“‘「\x22*_]*$"
-    r"|(?:暂不|停止|拒绝|勿|不能|不宜|不要|别|不应|不会|0%\s*(?:严禁|禁止)?|零配|不)"
+    r"|(?:暂不|停止|拒绝|勿|不能|不宜|不要|别|不应|不会|(?<![0-9.])0%\s*(?:严禁|禁止)?|零配|不)"
     r"(?:现在|今天|今日|当下|任何|立即|马上|急于|立刻|再|去|主动|新|分批|小批|继续|参与|涉及|尝试|建议|允许|新增|直接|盲目|变相|可|得|准|要|会|宜|应|能)*"
     r"(?:(?:新买|买入|买进|加仓|抄底|定投|配置|配仓|建仓|低吸|布局|上车|交易|炒作|买卖|持有)[/／、与及和或])?[\s“‘「\x22*_]*$"
     r"|\b(?:do\s+not|never|must\s+not|should\s+not|prohibit(?:ed|s)?|ban(?:ned|s)?|forbid(?:den|s)?)\s+(?:from\s+)?[\w\s]{0,24}$",
@@ -1310,14 +1310,58 @@ def _check_daily_focus_table_vs_dossiers(
     return errs
 
 
-def _scan_text_for_gold_buy(label: str, text: str) -> list[str]:
+def _scan_text_for_gold_buy(
+    label: str,
+    text: str,
+    *,
+    allow_left_track_a: bool = False,
+    max_cap_pct: float = 7.0,
+) -> list[str]:
+    if allow_left_track_a:
+        _repo_str = str(BASE_DIR.parent)
+        if _repo_str not in sys.path:
+            sys.path.insert(0, _repo_str)
+        from scripts.gir_core.gold_authorization import gold_left_track_a_clause_allowed
+    else:
+        gold_left_track_a_clause_allowed = lambda *_a, **_kw: False  # noqa: E731
+
     found: list[str] = []
     for idx, ln in enumerate(text.splitlines(), 1):
         clean_ln = re.sub(r"[*`]", "", ln)
-        if any(
-            not _GOLD_DEFER_GUARD_RE.search(re.split(r"[。！？；，,、|]", clean_ln[:action.start()])[-1])
-            for action in _GOLD_ACTIVE_BUY_RE.finditer(clean_ln)
-        ):
+        line_bad = False
+        for sent in re.split(r"[。！？；|]+", clean_ln):
+            if not sent.strip():
+                continue
+            prev_seg = ""
+            for seg in re.split(r"[，,]+", sent):
+                seg_s = seg.strip()
+                if not seg_s:
+                    continue
+                seg_actions = list(_GOLD_ACTIVE_BUY_RE.finditer(seg_s))
+                for action in seg_actions:
+                    prefix = re.split(r"[、]", seg_s[:action.start()])[-1]
+                    if _GOLD_DEFER_GUARD_RE.search(prefix):
+                        continue
+                    if allow_left_track_a and len(seg_actions) <= 1:
+                        if gold_left_track_a_clause_allowed(
+                            seg_s, allow_left_track_a=True, max_cap_pct=max_cap_pct
+                        ):
+                            continue
+                        if prev_seg and not _GOLD_ACTIVE_BUY_RE.search(prev_seg):
+                            if gold_left_track_a_clause_allowed(
+                                f"{prev_seg}，{seg_s}",
+                                allow_left_track_a=True,
+                                max_cap_pct=max_cap_pct,
+                            ):
+                                continue
+                    line_bad = True
+                    break
+                if line_bad:
+                    break
+                prev_seg = seg_s
+            if line_bad:
+                break
+        if line_bad:
             found.append(
                 f"Gate C2 跨项目硬冲突 ({label}:L{idx})：黄金当前为红灯停（new_buy_allowed=false），"
                 f"权益侧严禁下达新买/补足黄金指令 -> {ln.strip()[:72]}"
@@ -1614,29 +1658,52 @@ def _check_cross_project_gold(targets: list[Path], *, precheck: bool) -> tuple[l
 
     # Gate C2: P0 Action Mutex Lock — when Gold is Tier 0 or new_buy_allowed is False, scan MD + INDEX + Daily JSON + Flagship JSON + SSOT DBs + ALL SVGs!
     if gold_tier == "Tier 0" or gold_new_buy is False:
+        allow_left_track_a = False
+        gold_left_cap_pct = 0.0
+        if isinstance(gold, dict) and isinstance(gold.get("gold_dual_track"), dict):
+            try:
+                _repo_str = str(BASE_DIR.parent)
+                if _repo_str not in sys.path:
+                    sys.path.insert(0, _repo_str)
+                from scripts.gir_core.gold_authorization import gold_dual_track_authorization
+                _g_auth = gold_dual_track_authorization(
+                    gold,
+                    edition=(st or {}).get("edition_id") if isinstance(st, dict) else None,
+                    cutoff=(st or {}).get("as_of_cst") if isinstance(st, dict) else None,
+                )
+                gold_left_cap_pct = float(_g_auth.get("left_cap_pct") or 0.0)
+                allow_left_track_a = bool(
+                    _g_auth.get("mode") == "left_base_only"
+                    and _g_auth.get("left_authorized") is True
+                    and _g_auth.get("hard_halted") is False
+                    and 0.0 < gold_left_cap_pct <= 7.0 + 1e-6
+                )
+            except Exception:
+                allow_left_track_a = False
+                gold_left_cap_pct = 0.0
         for p in targets:
             txt = p.read_text(encoding="utf-8")
             # Scan FULL file including DAILY_META_JSON + decoded DAILY_VISUAL strings so unicode escapes/wrapping cannot bypass C2
             txt_no_vis = _DAILY_VISUAL_BLOCK_RE.sub(lambda m: "\n" * m.group(0).count("\n"), txt)
-            errs.extend(_scan_text_for_gold_buy(p.name, txt_no_vis))
+            errs.extend(_scan_text_for_gold_buy(p.name, txt_no_vis, allow_left_track_a=allow_left_track_a, max_cap_pct=gold_left_cap_pct))
             if not _detect_is_flagship(p):
                 vis_specs, _ = _parse_daily_visual_directives(txt, p.name, validate_schema=False)
                 for vidx, spec in vis_specs:
                     for jpath, sval in _walk_json_strings(
                         spec, f"{p.name}:DAILY_VISUAL#{vidx}", skip_keys=_DAILY_VISUAL_STYLE_SKIP_KEYS
                     ):
-                        errs.extend(_scan_text_for_gold_buy(jpath, sval))
+                        errs.extend(_scan_text_for_gold_buy(jpath, sval, allow_left_track_a=allow_left_track_a, max_cap_pct=gold_left_cap_pct))
         idx_path = DAILY_DIR / "INDEX.md"
         if idx_path.exists():
-            errs.extend(_scan_text_for_gold_buy(idx_path.name, idx_path.read_text(encoding="utf-8")))
+            errs.extend(_scan_text_for_gold_buy(idx_path.name, idx_path.read_text(encoding="utf-8"), allow_left_track_a=allow_left_track_a, max_cap_pct=gold_left_cap_pct))
         if st:
             for jpath, sval in _walk_json_strings(st, STATE_PATH.name):
-                errs.extend(_scan_text_for_gold_buy(jpath, sval))
+                errs.extend(_scan_text_for_gold_buy(jpath, sval, allow_left_track_a=allow_left_track_a, max_cap_pct=gold_left_cap_pct))
         if MULTI_ASSET_PATH.exists():
             try:
                 ma_obj = json.loads(MULTI_ASSET_PATH.read_text(encoding="utf-8"))
                 for jpath, sval in _walk_json_strings(ma_obj, MULTI_ASSET_PATH.name):
-                    errs.extend(_scan_text_for_gold_buy(jpath, sval))
+                    errs.extend(_scan_text_for_gold_buy(jpath, sval, allow_left_track_a=allow_left_track_a, max_cap_pct=gold_left_cap_pct))
                 for ch in ma_obj.get("channels", []) if isinstance(ma_obj, dict) else []:
                     if not isinstance(ch, dict):
                         continue

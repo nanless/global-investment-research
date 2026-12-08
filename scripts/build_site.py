@@ -50,6 +50,7 @@ if __package__:
         asset_evidence,
         build_p5_asset_lookup,
         channel_summary_zh,
+        dual_track_panel,
         household_calculators,
         market_front_page,
         render_channel_live_score_banner,
@@ -81,6 +82,7 @@ else:
         asset_evidence,
         build_p5_asset_lookup,
         channel_summary_zh,
+        dual_track_panel,
         household_calculators,
         market_front_page,
         render_channel_live_score_banner,
@@ -914,7 +916,38 @@ def _render_promotion_and_gold_dual_track_strip(
     fred_dfii_day = _valid_iso_date((gold_snap or {}).get("dfii10_fred_observation_date"))
     fred_mmdd = fred_dfii_day[5:].replace("-", "/") if fred_dfii_day else ""
 
-    if gold_blocked:
+    dt_signals = (realtime_eval or {}).get("dual_track_signals") if isinstance(realtime_eval, dict) else None
+    g_auth = (dt_signals or {}).get("gold_authorization") if isinstance(dt_signals, dict) else None
+    g_lr_mode = str((g_auth or {}).get("mode") or "")
+    g_left_ok = (
+        bool((g_auth or {}).get("left_authorized"))
+        and not bool((g_auth or {}).get("hard_halted"))
+        and g_lr_mode == "left_base_only"
+    )
+    g_left_cap = _safe_float((g_auth or {}).get("left_cap_pct"))
+
+    if gold_blocked and g_left_ok and g_left_cap is not None and g_left_cap > 0.0:
+        g_chip_cls = "chip-warn"
+        g_chip_txt = f"左侧实物底仓开放（{g_left_cap:.2f}%）· 右侧锁 0%"
+        g_val_txt = f"左 {g_left_cap:.2f}% / 右 0.0%"
+        g_lr_detail = (g_auth or {}).get("left_right_detail") if isinstance(g_auth, dict) else {}
+        fired_labels = [
+            str(t.get("label") or "")
+            for t in ((g_lr_detail or {}).get("left_triggers") or ())
+            if isinstance(t, dict) and t.get("fired") and t.get("label")
+        ]
+        trig_summary = " / ".join(fired_labels[:3]) if fired_labels else "多维左侧信号共振"
+        diag_parts = [f"Track A 实物底仓上限 {g_left_cap:.2f}%", "右侧 Track B 0.0% · 金矿锁 0%"]
+        if eff_vol is not None:
+            diag_parts.append(f"20 日年化波动 {eff_vol:.1f}%")
+        if dfii10 is not None:
+            dfii_lbl = f"{fred_mmdd} FRED 实际利率 {dfii10:.2f}%" if (is_reader and fred_mmdd) else f"实际利率 {dfii10:.2f}%"
+            diag_parts.append(dfii_lbl)
+        g_sub_txt = (
+            f"左右双轨解耦：{trig_summary}，空仓或轻仓者可在 {g_left_cap:.2f}% 内分 3 批限价建低费实物金底仓；"
+            f"右侧四关未过，追涨、杠杆与高弹性金矿股仍严格锁 0%（{' · '.join(diag_parts)}）。"
+        )
+    elif gold_blocked:
         g_chip_cls = "chip-danger"
         g_chip_txt = "红灯停 · 新仓 0%（仅诊断参考）"
         g_val_txt = "新买锁定 0.0%"
@@ -5486,6 +5519,9 @@ def build_channel_detail_page(
 
     related_etfs = _match_related_etfs_for_channel(ch, etf_data)
     ch_etf_causal_lookup = build_p5_asset_lookup(realtime_eval)["etfs"]
+    ch_dt_signals = (realtime_eval or {}).get("dual_track_signals") if isinstance(realtime_eval, dict) else None
+    ch_etf_dt_lookup = dual_track_panel.build_compact_etf_dual_track(ch_dt_signals)
+    ch_dual_track_banner_html = dual_track_panel.render_channel_dual_track_banner(ch_dt_signals, cid)
     related_etf_html = ""
     if related_etfs:
         ch_etf_fund_map = _load_etf_fundamentals_map(etf_fundamentals)
@@ -5502,6 +5538,9 @@ def build_channel_detail_page(
             ce = ch_etf_causal_lookup.get(code_up)
             if isinstance(ce, dict):
                 rc["causal_eval"] = asset_evidence.fund_model_display(rc, ce)
+            dt_etf = ch_etf_dt_lookup.get(code_up)
+            if isinstance(dt_etf, dict):
+                rc["dual_track"] = dt_etf
             if not is_reader and (venue := asset_news_matrix.VENUES.get(it.get("channel"))):
                 rc["asset_news_id"] = f'fund:{venue}:{it["code"]}'
             k_lbl = _resolve_etf_kline_close_label(it, ch_kline_by_code, as_of_cst, calendar_overrides)
@@ -5518,6 +5557,21 @@ def build_channel_detail_page(
             lbl = str(item.get("kline_close_label") or "").strip()
             return f'<div class="etf-live-close">{esc(lbl)}</div>' if lbl else ""
 
+        def _fmt_ch_etf_dt_mini(item: dict[str, Any]) -> str:
+            dt_e = item.get("dual_track")
+            if not isinstance(dt_e, dict):
+                return ""
+            lt = str(dt_e.get("left_tier") or "")
+            rt = str(dt_e.get("right_tier") or "")
+            lt_cls = "dt-pill-left" if lt == "strong_dip" else ("dt-pill-ok" if lt == "staged_value" else ("dt-pill-neutral" if lt == "watch_wait" else "dt-pill-danger"))
+            rt_cls = "dt-pill-right" if rt == "right_go" else ("dt-pill-warn" if rt == "right_probe" else "dt-pill-neutral")
+            return (
+                '<div class="dt-mini-row">'
+                f'<span class="dt-pill {lt_cls}">左 {esc(dt_e.get("left_badge") or "待核")}</span>'
+                f'<span class="dt-pill {rt_cls}">右 {esc(dt_e.get("right_badge") or "待核")}</span>'
+                "</div>"
+            )
+
         etf_rows = "".join(
             f"<tr>"
             f'<td class="nw"><strong>{esc(_clean_etf_display_text(it.get("name", "")))}</strong><br><span class="code-tag">{esc(it.get("code", ""))}</span>'
@@ -5527,7 +5581,7 @@ def build_channel_detail_page(
             f'{_fmt_etf_fee_td(it)}'
             f'<td>{_fmt_ch_etf_close_div(it)}<div class="sec-sub">{esc(asset_evidence.fund_liquidity_text(it))}</div></td>'
             f'<td><div><span class="prem-pill prem-{esc(it.get("premium_status", "normal"))}">{esc(it.get("rating_label") or "折溢价待核")}</span> {_render_nav_tier_badge(it)}</div><div class="sec-sub">{esc(_compact_etf_cell_text(it.get("premium_note", "")))}</div></td>'
-            f'<td>{_render_etf_role_pill_block(it)}'
+            f'<td>{_render_etf_role_pill_block(it)}{_fmt_ch_etf_dt_mini(it)}'
             f'<div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="{esc(it.get("code", ""))}">深度拆解</button>'
             f'<button type="button" class="kline-quick-btn" data-etf-code="{esc(it.get("code", ""))}" data-open-tab="kline">📈 K线</button></div></td>'
             f"</tr>"
@@ -5702,6 +5756,7 @@ def build_channel_detail_page(
     </section>
 
     {live_score_banner_html}
+    {ch_dual_track_banner_html}
     {research_summary}
     {report_corrections.channel_source_note(cid)}
 
@@ -7607,9 +7662,16 @@ def build_charts_page(
     stocks: list[dict[str, Any]],
     etf_data: dict[str, Any] | None,
     kline_manifest: dict[str, Any] | None,
+    *,
+    realtime_eval: dict[str, Any] | None = None,
 ) -> str:
     """Render full-screen Interactive K-Line & Technical Indicators Terminal (charts.html)."""
     gold_blocked = not _edition_gold_buy_allowed(gold_snap, eq_state)
+    dt_signals = (realtime_eval or {}).get("dual_track_signals") if isinstance(realtime_eval, dict) else None
+    dt_stocks = dual_track_panel.build_compact_stock_dual_track(dt_signals)
+    dt_etfs = dual_track_panel.build_compact_etf_dual_track(dt_signals)
+    dt_indices = (dt_signals or {}).get("indices") if isinstance(dt_signals, dict) else {}
+    dt_comms = {c["id"]: c for c in ((dt_signals or {}).get("commodities") or ()) if isinstance(c, dict) and c.get("id")}
     total_cnt = (
         int(kline_manifest.get("total_instruments", 0))
         if isinstance(kline_manifest, dict) and kline_manifest.get("total_instruments")
@@ -7625,26 +7687,92 @@ def build_charts_page(
     meta_bridge: dict[str, dict[str, Any]] = {}
     for st in stocks:
         sym = f"stk_{st['code']}"
+        dkey = f"{st['market']}:{st['code']}"
         entry: dict[str, Any] = {}
         if isinstance(st.get("anchor_low"), (int, float)):
             entry["anchor_low"] = st["anchor_low"]
             entry["anchor_high"] = st.get("anchor_high") if isinstance(st.get("anchor_high"), (int, float)) else st["anchor_low"]
         if st.get("is_gold_locked") and st.get("gold_new_buy_blocked", True):
             entry["gold_locked"] = True
+        dt_s = dt_stocks.get(dkey)
+        if isinstance(dt_s, dict):
+            entry["dual_track"] = {
+                "left_badge": dt_s.get("left_badge"),
+                "left_score": dt_s.get("left_score"),
+                "left_tier": dt_s.get("left_tier"),
+                "left_triggers": (dt_s.get("left_triggers") or [])[:1],
+                "right_badge": dt_s.get("right_badge"),
+                "right_score": dt_s.get("right_score"),
+                "right_tier": dt_s.get("right_tier"),
+                "combined_label": dt_s.get("combined_label"),
+                "hard_block": dt_s.get("hard_block"),
+                "hard_block_reason": dt_s.get("hard_block_reason") or "",
+            }
         if entry:
             meta_bridge[sym] = entry
-            meta_bridge[f"{st['market']}:{st['code']}"] = entry
+            meta_bridge[dkey] = entry
     for etf in ((etf_data or {}).get("etfs") or []):
-        if isinstance(etf, dict) and etf.get("gold_locked") and etf.get("code"):
-            meta_bridge[f"etf_{etf['code']}"] = {"gold_locked": True}
+        if isinstance(etf, dict) and etf.get("code"):
+            ec = str(etf["code"]).upper()
+            e_entry: dict[str, Any] = {}
+            if etf.get("gold_locked"):
+                e_entry["gold_locked"] = True
+            dt_e = dt_etfs.get(ec)
+            if isinstance(dt_e, dict):
+                e_entry["dual_track"] = {
+                    "left_badge": dt_e.get("left_badge"),
+                    "left_score": dt_e.get("left_score"),
+                    "left_tier": dt_e.get("left_tier"),
+                    "left_triggers": (dt_e.get("left_triggers") or [])[:1],
+                    "right_badge": dt_e.get("right_badge"),
+                    "right_score": dt_e.get("right_score"),
+                    "right_tier": dt_e.get("right_tier"),
+                    "combined_label": dt_e.get("combined_label"),
+                    "hard_block": dt_e.get("hard_block"),
+                    "hard_block_reason": dt_e.get("hard_block_reason") or "",
+                    "gold_sub_type": dt_e.get("gold_sub_type"),
+                }
+            if e_entry:
+                meta_bridge[f"etf_{etf['code']}"] = e_entry
+    for idx_id, idx_dt in (dt_indices or {}).items():
+        if isinstance(idx_dt, dict):
+            meta_bridge[idx_id] = {
+                "dual_track": {
+                    "left_badge": idx_dt.get("left_badge"),
+                    "left_score": idx_dt.get("left_score"),
+                    "left_tier": idx_dt.get("left_tier"),
+                    "left_triggers": (idx_dt.get("left_triggers") or [])[:1],
+                    "right_badge": idx_dt.get("right_badge"),
+                    "right_score": idx_dt.get("right_score"),
+                    "right_tier": idx_dt.get("right_tier"),
+                    "combined_label": idx_dt.get("combined_label"),
+                }
+            }
+    for cid, cdt in dt_comms.items():
+        ce_b = meta_bridge.setdefault(cid, {})
+        c_dt_payload: dict[str, Any] = {
+            "left_badge": cdt.get("left_badge"),
+            "left_score": cdt.get("left_score"),
+            "left_tier": cdt.get("left_tier"),
+            "left_triggers": (cdt.get("left_triggers") or [])[:1],
+            "right_badge": cdt.get("right_badge"),
+            "right_score": cdt.get("right_score"),
+            "right_tier": cdt.get("right_tier"),
+            "combined_label": cdt.get("combined_label"),
+            "hard_block": cdt.get("left_tier") == "no_dip_knife" and cid in ("cmd_AuTD", "cmd_AgTD"),
+        }
+        if cid in ("cmd_XAU", "cmd_GC", "cmd_AU0", "cmd_Au9999"):
+            c_dt_payload["gold_sub_type"] = "physical"
+        ce_b["dual_track"] = c_dt_payload
     for g_id in ("cmd_XAU", "cmd_GC", "cmd_AU0", "cmd_Au9999", "cmd_AuTD"):
         if gold_blocked:
+            g_entry = meta_bridge.setdefault(g_id, {})
+            g_entry["gold_locked"] = True
             fair = _safe_float(gold_snap.get("fair_value_usd"))
             sma_lo = _safe_float(gold_snap.get("sma_200w_low_usd"))
             if g_id == "cmd_XAU" and fair is not None and sma_lo is not None:
-                meta_bridge[g_id] = {"anchor_low": min(fair, sma_lo), "anchor_high": max(fair, sma_lo), "gold_locked": True}
-            else:
-                meta_bridge[g_id] = {"gold_locked": True}
+                g_entry["anchor_low"] = min(fair, sma_lo)
+                g_entry["anchor_high"] = max(fair, sma_lo)
 
     meta_bridge["_groups"] = {
         "non_us_global": [
@@ -10236,6 +10364,15 @@ def build_cockpit_page(
         if market_update_html else ""
     )
 
+    dt_signals_home = (realtime_eval or {}).get("dual_track_signals") if isinstance(realtime_eval, dict) else None
+    dt_card_a = dual_track_panel.render_market_card_dual_track_strip(dt_signals_home, "a_share")
+    dt_card_hk = dual_track_panel.render_market_card_dual_track_strip(dt_signals_home, "hk_stock")
+    dt_card_us = dual_track_panel.render_market_card_dual_track_strip(dt_signals_home, "us_stock")
+    dt_card_rates = dual_track_panel.render_market_card_dual_track_strip(dt_signals_home, "rates")
+    dt_card_gold = dual_track_panel.render_market_card_dual_track_strip(dt_signals_home, "gold")
+    dt_card_nonus = dual_track_panel.render_market_card_dual_track_strip(dt_signals_home, "non_us_global")
+    dual_track_radar_html = dual_track_panel.render_home_dual_track_radar(dt_signals_home, is_reader=is_reader)
+
     return f"""
     {'' if market_update_html else legacy_masthead}
     {market_update_html}
@@ -10263,6 +10400,7 @@ def build_cockpit_page(
           <span class="lamp-pill {a_pill_cls}"><span class="lamp-dot"></span>{esc(a_lamp_lbl)} · {esc(a_score)}</span>
         </div>
         <div class="stance-pill {_stance_badge_cls(a_lamp_cls)}">{esc(a_stance_txt)}</div>
+        {dt_card_a}
         <div class="m-hero-row">
           <div class="m-hero-main">
             <div class="m-hero-lbl">上证指数（000001.SH）</div>
@@ -10306,6 +10444,7 @@ def build_cockpit_page(
           <span class="lamp-pill {hk_pill_cls}"><span class="lamp-dot"></span>{esc(hk_lamp_lbl)} · {esc(hk_score)}</span>
         </div>
         <div class="stance-pill {_stance_badge_cls(hk_lamp_cls)}">{esc(hk_stance_txt)}</div>
+        {dt_card_hk}
         <div class="m-hero-row">
           <div class="m-hero-main">
             <div class="m-hero-lbl">恒生指数（HSI）</div>
@@ -10350,6 +10489,7 @@ def build_cockpit_page(
           <span class="lamp-pill {us_pill_cls}"><span class="lamp-dot"></span>{esc(us_lamp_lbl)} · {esc(us_score)}</span>
         </div>
         <div class="stance-pill {_stance_badge_cls(us_lamp_cls)}">{esc(us_stance_txt)}</div>
+        {dt_card_us}
         <div class="m-hero-row">
           <div class="m-hero-main">
             <div class="m-hero-lbl">标普 500（SPX）</div>
@@ -10393,6 +10533,7 @@ def build_cockpit_page(
           <span class="lamp-pill {rb_lamp_cls}"><span class="lamp-dot"></span>{esc(rb_lamp_lbl)}</span>
         </div>
         <div class="stance-pill {_stance_badge_cls(rb_lamp_cls)}">{esc(rb_role_tag)}</div>
+        {dt_card_rates}
         <div class="m-hero-row">
           <div class="m-hero-main">
             <div class="m-hero-lbl">中美 10 年国债利差（中债 − 美债）</div>
@@ -10456,6 +10597,7 @@ def build_cockpit_page(
           <span class="lamp-pill {gold_lamp_cls}"><span class="lamp-dot"></span>{esc(gold_tier_short)} · {esc(gold_pass)}</span>
         </div>
         <div class="stance-pill {_stance_badge_cls(gold_lamp_cls, is_gold_mkt=True)}">{esc(gold_stance_txt)}</div>
+        {dt_card_gold}
         <div class="m-hero-row">
           <div class="m-hero-main">
             <div class="m-hero-lbl">纽约现货金（纽约官收 · 美元/盎司）</div>
@@ -10499,6 +10641,7 @@ def build_cockpit_page(
           <span class="lamp-pill {nonus_lamp_cls}"><span class="lamp-dot"></span>{esc(nonus_lamp_lbl)}</span>
         </div>
         <div class="stance-pill {_stance_badge_cls(nonus_lamp_cls)}">{esc(nonus_role_tag)}</div>
+        {dt_card_nonus}
         <div class="m-hero-row">
           <div class="m-hero-main">
             <div class="m-hero-lbl">日经 225（N225 · 非美领衔基准）</div>
@@ -10519,6 +10662,7 @@ def build_cockpit_page(
     </section>
     {model_end}
 
+    {dual_track_radar_html}
     {four_buckets_html}
     {home_channels_section_html}
     {home_etf_section_html}
@@ -10904,6 +11048,19 @@ def _render_static_screener_row(stock: dict[str, Any]) -> str:
     )
     quote_meta = " · ".join(v for v in (stock.get("price_updated_at"), stock.get("price_source")) if v)
     quote_html = f'<div class="sec-sub">{esc(quote_meta)}</div>' if quote_meta else ""
+    dt_obj = stock.get("dual_track") if isinstance(stock.get("dual_track"), dict) else None
+    dt_row_html = ""
+    if dt_obj and not is_crypto_banned:
+        lt_cls = "dt-pill-left" if dt_obj.get("left_tier") == "strong_dip" else ("dt-pill-ok" if dt_obj.get("left_tier") == "staged_value" else ("dt-pill-danger" if dt_obj.get("left_tier") == "no_dip_knife" else "dt-pill-neutral"))
+        rt_cls = "dt-pill-right" if dt_obj.get("right_tier") == "right_go" else ("dt-pill-warn" if dt_obj.get("right_tier") == "right_probe" else "dt-pill-neutral")
+        l_sc = f" {int(round(float(dt_obj['left_score'])))}分" if isinstance(dt_obj.get("left_score"), (int, float)) else ""
+        r_sc = f" {int(round(float(dt_obj['right_score'])))}分" if isinstance(dt_obj.get("right_score"), (int, float)) else ""
+        dt_row_html = (
+            '<div class="dt-mini-row">'
+            f'<span class="dt-pill {lt_cls}">左 {esc(dt_obj.get("left_badge", ""))}{l_sc}</span>'
+            f'<span class="dt-pill {rt_cls}">右 {esc(dt_obj.get("right_badge", ""))}{r_sc}</span>'
+            "</div>"
+        )
     return (
         f'<tr class="row-{esc(col)}" data-market="{esc(stock["market"])}">'
         f'<td class="col-sticky"><span class="mkt-badge mkt-{esc(stock["market"])}">{esc(stock["market_label"])}</span></td>'
@@ -10911,7 +11068,7 @@ def _render_static_screener_row(stock: dict[str, Any]) -> str:
         f'<td class="nw">{esc(stock["sector"])}</td>'
         f'<td><div><strong>{esc(stock["price"])}</strong></div>{quote_html}{val_chips_html}</td>'
         f"<td>{div_ah_html}</td>"
-        f'<td><span class="act-pill act-{esc(col)}">{mark} {esc(rating_label or "同业估值待核")}</span>{rating_timestamp}</td>'
+        f'<td><span class="act-pill act-{esc(col)}">{mark} {esc(rating_label or "同业估值待核")}</span>{dt_row_html}{rating_timestamp}</td>'
         f'<td>{esc(stock.get("rating_detail") or stock["summary"])}{news_html}{d_btn} <a href="{esc(stock["report_url"])}" class="nw">手册 →</a></td>'
         f"</tr>"
     )
@@ -11851,6 +12008,8 @@ def build_etfs_page(
     etf_causal_lookup = build_p5_asset_lookup(realtime_eval)["etfs"]
     snapshot_day = _valid_iso_date(data.get("as_of_date"))
     cutoff = date.fromisoformat(snapshot_day) if snapshot_day else None
+    etf_dt_signals = (realtime_eval or {}).get("dual_track_signals") if isinstance(realtime_eval, dict) else None
+    etf_dt_lookup = dual_track_panel.build_compact_etf_dual_track(etf_dt_signals)
     for it in etfs:
         if isinstance(it, dict):
             ac, reg = _infer_etf_ortho(it)
@@ -11865,6 +12024,9 @@ def build_etfs_page(
             ce = etf_causal_lookup.get(code_up)
             if isinstance(ce, dict):
                 row_copy["causal_eval"] = asset_evidence.fund_model_display(row_copy, ce)
+            dt_e = etf_dt_lookup.get(code_up)
+            if isinstance(dt_e, dict):
+                row_copy["dual_track"] = dt_e
             if not is_reader and (venue := asset_news_matrix.VENUES.get(it.get("channel"))):
                 row_copy["asset_news_id"] = f'fund:{venue}:{it["code"]}'
             vc = (it.get("fund_assessment") or {}).get("verified_close")
@@ -11924,6 +12086,19 @@ def build_etfs_page(
         lbl = item.get("kline_close_label")
         return f'<div class="etf-live-close">{esc(lbl)}</div>' if lbl else ""
 
+    def _fmt_etf_dual_track_mini(item: dict[str, Any]) -> str:
+        dt_e = item.get("dual_track")
+        if not isinstance(dt_e, dict):
+            return ""
+        lt_cls = "dt-pill-left" if dt_e.get("left_tier") == "strong_dip" else ("dt-pill-ok" if dt_e.get("left_tier") == "staged_value" else ("dt-pill-danger" if dt_e.get("left_tier") == "no_dip_knife" else "dt-pill-neutral"))
+        rt_cls = "dt-pill-right" if dt_e.get("right_tier") == "right_go" else ("dt-pill-warn" if dt_e.get("right_tier") == "right_probe" else "dt-pill-neutral")
+        return (
+            '<div class="dt-mini-row">'
+            f'<span class="dt-pill {lt_cls}">左 {esc(dt_e.get("left_badge", ""))}</span>'
+            f'<span class="dt-pill {rt_cls}">右 {esc(dt_e.get("right_badge", ""))}</span>'
+            "</div>"
+        )
+
     static_rows = "".join(
         f"<tr>"
         f'<td><div><button type="button" class="star-btn" data-watch-toggle="1" data-watch-kind="etf" data-watch-id="{esc(it.get("code", ""))}" data-watch-kline="etf_{esc(it.get("code", ""))}" data-watch-code="{esc(it.get("code", ""))}" data-watch-name="{esc(_clean_etf_display_text(it.get("name", "")))}" aria-label="切换自选">☆</button> <strong>{esc(_clean_etf_display_text(it.get("name", "")))}</strong></div><div><span class="code-tag">{esc(it.get("code", ""))}</span> <span class="etf-chan-tag">{esc(_clean_etf_display_text(it.get("category", "")))}</span>' + (" " + _dossier_link(f"fund:{asset_news_matrix.VENUES.get(it.get('channel'), '')}:{it.get('code', '')}", eff_dossier_ids, label="资料卡") if (not is_reader and asset_news_matrix.VENUES.get(it.get("channel"))) else '') + '</div></td>'
@@ -11932,7 +12107,7 @@ def build_etfs_page(
         f'{_fmt_etf_fee_td(it)}'
         f'<td>{_fmt_etf_close_div(it)}<div class="sec-sub">{esc(asset_evidence.fund_liquidity_text(it))}</div></td>'
         f'<td><div><span class="prem-pill prem-{esc(it.get("premium_status", "normal"))}">{esc(it.get("rating_label") or "折溢价待核")}</span> {_render_nav_tier_badge(it)}</div><div class="sec-sub">{esc(_compact_etf_cell_text(it.get("premium_note", "")))}</div></td>'
-        f'<td>{_render_etf_role_pill_block(it)}<div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="{esc(it.get("code", ""))}">深度拆解</button><button type="button" class="kline-quick-btn" data-etf-code="{esc(it.get("code", ""))}" data-open-tab="kline">📈 K线</button></div></td>'
+        f'<td>{_render_etf_role_pill_block(it)}{_fmt_etf_dual_track_mini(it)}<div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="{esc(it.get("code", ""))}">深度拆解</button><button type="button" class="kline-quick-btn" data-etf-code="{esc(it.get("code", ""))}" data-open-tab="kline">📈 K线</button></div></td>'
         f"</tr>"
         for it in enriched_etfs
     ) or '<tr><td colspan="7" class="sec-sub">当前暂无符合条件的重点 ETF 数据。</td></tr>'
@@ -12022,6 +12197,8 @@ def build_etfs_page(
         </div>
         <div class="preset-row" role="group" aria-label="ETF 快捷筛选">
           <button type="button" class="preset-pill active" data-etf-preset="all">全部</button>
+          <button type="button" class="preset-pill preset-pill-left" data-etf-preset="left-dip">🎯 左侧抄底/低吸</button>
+          <button type="button" class="preset-pill" data-etf-preset="right-trend">🚀 右侧趋势强</button>
           {causal_cheap_btn_html}
           <button type="button" class="preset-pill preset-pill-qdii" data-etf-preset="qdii">⚡ QDII排雷 ({cnt_qdii})</button>
           <button type="button" class="preset-pill" data-etf-preset="watchlist">★ 自选</button>
@@ -12152,6 +12329,8 @@ def build_screener_page(
     cnt_c = defaultdict(int)
     screener_facts.apply_distributions(stocks, ah_matrix or [])
     stock_causal_lookup = build_p5_asset_lookup(realtime_eval)["stocks"]
+    scr_dt_signals = (realtime_eval or {}).get("dual_track_signals") if isinstance(realtime_eval, dict) else None
+    stock_dt_lookup = dual_track_panel.build_compact_stock_dual_track(scr_dt_signals)
     fund_map = _load_stock_fundamentals_map(stock_fundamentals)
     ed_date = _valid_iso_date(edition_as_of_date) or _valid_iso_date(default_date)
     _fresh_cat_re = re.compile(r"(?:12\s*月\s*[3-9]\s*日|12/0[3-9]|2026-12-0[3-9]|正式公告|最新公告|号公告|NT\s*10-Q|337\s*调查|披露)")
@@ -12188,6 +12367,9 @@ def build_screener_page(
                     else ce
                 )
             f_row = fund_map.get(f"{st['market']}:{st['code']}") or fund_map.get(f"{st['market']}:{code_up}")
+            dt_st = stock_dt_lookup.get(f"{st['market']}:{st['code']}") or stock_dt_lookup.get(f"{st['market']}:{code_up}")
+            if isinstance(dt_st, dict):
+                st["dual_track"] = dt_st
             f_payload = _build_stock_fundamentals_payload(f_row, sector=str(st.get("sector") or ""))
             if f_payload:
                 st["fundamentals"] = f_payload
@@ -12388,6 +12570,10 @@ def build_screener_page(
         </div>
         <div class="preset-row" role="group" aria-label="快捷筛选预设">
           <button type="button" class="preset-pill active" data-preset="all">全部</button>
+          <button type="button" class="preset-pill preset-pill-left" data-preset="left-strong-dip">🎯 明确左侧抄底</button>
+          <button type="button" class="preset-pill preset-pill-left" data-preset="left-value">🧭 左侧价值区</button>
+          <button type="button" class="preset-pill" data-preset="dual-resonance">🔥 左右共振</button>
+          <button type="button" class="preset-pill" data-preset="right-trend">🚀 右侧趋势强</button>
           <button type="button" class="preset-pill" data-preset="causal-cheap">🟢 因果偏低估</button>
           <button type="button" class="preset-pill" data-preset="causal-rich">🔴 因果偏高估</button>
           <button type="button" class="preset-pill" data-preset="watchlist">★ 自选</button>
@@ -14312,7 +14498,7 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
         gold_red_light=gold_tier0_locked,
         site_profile=profile,
         content_html=(
-            build_charts_page(gold_snap, eq_state, multi_idx, stocks, etf_data, kline_manifest)
+            build_charts_page(gold_snap, eq_state, multi_idx, stocks, etf_data, kline_manifest, realtime_eval=realtime_eval_report)
             + charts_verify_bar
         ),
     )

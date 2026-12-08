@@ -69,6 +69,83 @@
     return [stock.price_updated_at, stock.price_source].filter(Boolean).join(" · ");
   }
 
+  function dualTrackToneCls(t) {
+    const s = String(t || "neutral").trim().toLowerCase();
+    if (s === "ok" || s === "left" || s === "right" || s === "warn" || s === "danger" || s === "neutral") {
+      return "dt-pill-" + s;
+    }
+    return "dt-pill-neutral";
+  }
+
+  function dualTrackLeftTone(tier) {
+    if (tier === "strong_dip") return "left";
+    if (tier === "staged_value") return "ok";
+    if (tier === "watch_wait") return "neutral";
+    return "danger";
+  }
+
+  function dualTrackRightTone(tier) {
+    if (tier === "right_go") return "right";
+    if (tier === "right_probe") return "warn";
+    return "neutral";
+  }
+
+  function renderDualTrackMiniRow(dt, hide) {
+    if (hide || !dt || typeof dt !== "object") return "";
+    const lCls = dualTrackToneCls(dualTrackLeftTone(dt.left_tier));
+    const rCls = dualTrackToneCls(dualTrackRightTone(dt.right_tier));
+    const lScore = isFiniteNum(dt.left_score) ? " " + Math.round(dt.left_score) + "分" : "";
+    const rScore = isFiniteNum(dt.right_score) ? " " + Math.round(dt.right_score) + "分" : "";
+    return (
+      '<div class="dt-mini-row">' +
+      '<span class="dt-pill ' + lCls + '">左 ' + escHtml((dt.left_badge || "待核") + lScore) + "</span>" +
+      '<span class="dt-pill ' + rCls + '">右 ' + escHtml((dt.right_badge || "待核") + rScore) + "</span>" +
+      "</div>"
+    );
+  }
+
+  function renderDualTrackModalBox(dt, hide) {
+    if (hide || !dt || typeof dt !== "object") return "";
+    const lCls = dualTrackToneCls(dualTrackLeftTone(dt.left_tier));
+    const rCls = dualTrackToneCls(dualTrackRightTone(dt.right_tier));
+    const cCls = dualTrackToneCls(dt.combined_tone);
+    const lScore = isFiniteNum(dt.left_score) ? Math.round(dt.left_score) + "分" : "待核";
+    const rScore = isFiniteNum(dt.right_score) ? Math.round(dt.right_score) + "分" : "待核";
+    const triggers = Array.isArray(dt.left_triggers) ? dt.left_triggers.filter(Boolean) : [];
+    const traps = Array.isArray(dt.anti_trap_flags) ? dt.anti_trap_flags.filter(Boolean) : [];
+    const techParts = [];
+    if (isFiniteNum(dt.dd_250d_pct)) techParts.push("52周回撤 " + (dt.dd_250d_pct > 0 ? "+" : "") + dt.dd_250d_pct.toFixed(1) + "%");
+    if (isFiniteNum(dt.dev_200d_pct)) techParts.push("偏离200日线 " + (dt.dev_200d_pct > 0 ? "+" : "") + dt.dev_200d_pct.toFixed(1) + "%");
+    if (isFiniteNum(dt.rsi_14)) techParts.push("RSI14 " + Math.round(dt.rsi_14));
+    return (
+      '<div class="dt-modal-box">' +
+      '<div class="dt-modal-head"><strong>🎯 左右双轨与明确抄底诊断</strong>' +
+      '<span class="dt-pill ' + cCls + '">' + escHtml(dt.combined_label || "") + "</span></div>" +
+      '<div class="dt-modal-grid">' +
+      '<div class="dt-modal-col"><div class="dt-modal-lbl">左侧抄底 / 价值轨</div>' +
+      '<div><span class="dt-pill ' + lCls + '">' + escHtml((dt.left_badge || "") + " · " + lScore) + "</span></div>" +
+      (triggers.length
+        ? '<p class="sec-sub">' + escHtml(triggers.join("；")) + "</p>"
+        : '<p class="sec-sub">当前未命中左侧明确抄底组合信号</p>') +
+      "</div>" +
+      '<div class="dt-modal-col"><div class="dt-modal-lbl">右侧趋势 / 动量轨</div>' +
+      '<div><span class="dt-pill ' + rCls + '">' + escHtml((dt.right_badge || "") + " · " + rScore) + "</span></div>" +
+      (techParts.length ? '<p class="sec-sub">' + escHtml(techParts.join(" · ")) + "</p>" : "") +
+      "</div>" +
+      "</div>" +
+      (dt.hard_block && dt.hard_block_reason
+        ? '<div class="dt-modal-plan" style="color:var(--st-red-txt);"><strong>⛔ 硬排雷护栏：</strong>' + escHtml(dt.hard_block_reason) + "</div>"
+        : "") +
+      (!dt.hard_block && traps.length
+        ? '<div class="dt-modal-plan"><strong>🛡️ 反接飞刀提示：</strong>' + escHtml(traps.join("；")) + "</div>"
+        : "") +
+      (!dt.hard_block && dt.left_tranche_plan
+        ? '<div class="dt-modal-plan"><strong>🪜 分批执行方案：</strong>' + escHtml(dt.left_tranche_plan) + "</div>"
+        : "") +
+      "</div>"
+    );
+  }
+
   function companyDisclosuresHtml(scan) {
     const pending = '<section class="dossier-dim"><h4>公司公告</h4><p>公告索引待核。</p></section>';
     if (!scan || scan.status !== "checked") return pending;
@@ -2492,6 +2569,10 @@
     const MARKET_NAMES = { "a-share": "A股", "hk-stock": "港股", "us-stock": "美股" };
     const PRESET_NAMES = {
       base: "估值低于同行",
+      "left-strong-dip": "🎯 明确左侧抄底",
+      "left-value": "🧭 左侧价值区",
+      "dual-resonance": "🔥 左右共振",
+      "right-trend": "🚀 右侧趋势强",
       "causal-cheap": "🟢 因果偏低估",
       "causal-rich": "🔴 因果偏高估",
       "high-div": "全年分派率 ≥4%",
@@ -2703,6 +2784,26 @@
     function matchesPreset(st, preset) {
       if (!preset || preset === "all") return true;
       if (preset === "base") return effectiveStockColor(st) === "g" && !isStockGoldLocked(st) && !isStockCryptoBanned(st);
+      if (preset === "left-strong-dip") {
+        if (isStockCryptoBanned(st)) return false;
+        const dt = st.dual_track;
+        return !!(dt && !dt.hard_block && dt.left_tier === "strong_dip");
+      }
+      if (preset === "left-value") {
+        if (isStockCryptoBanned(st)) return false;
+        const dt = st.dual_track;
+        return !!(dt && !dt.hard_block && (dt.left_tier === "strong_dip" || dt.left_tier === "staged_value"));
+      }
+      if (preset === "dual-resonance") {
+        if (isStockCryptoBanned(st)) return false;
+        const dt = st.dual_track;
+        return !!(dt && !dt.hard_block && (dt.combined_tier === "dual_resonance" || dt.combined_tier === "value_tailwind"));
+      }
+      if (preset === "right-trend") {
+        if (isStockCryptoBanned(st)) return false;
+        const dt = st.dual_track;
+        return !!(dt && !dt.hard_block && (dt.right_tier === "right_go" || dt.right_tier === "right_probe"));
+      }
       if (preset === "new-disclosures") return !!st.company_disclosures?.candidate_count;
       if (preset === "causal-cheap") {
         if (isStockCryptoBanned(st)) return false;
@@ -3175,6 +3276,7 @@
                 formatValuationChips(st) + "</td>" +
                 "<td>" + formatDivAhCell(st) + "</td>" +
                 "<td>" + stockRatingBadge(st) +
+                renderDualTrackMiniRow(st.dual_track, isStockCryptoBanned(st)) +
                 (st.rating_day ? '<div class="sec-sub">' + escHtml(st.rating_day) + "</div>" : "") + "</td>" +
                 "<td>" + escHtml(st.rating_detail || st.summary) +
                 (st.company_disclosures?.status === "checked" && st.company_disclosures?.summary ? '<div class="sec-sub">' + escHtml(st.company_disclosures.summary) + "</div>" : "") + dBtn +
@@ -3223,6 +3325,7 @@
                 "<span><strong>最近行情：</strong>" + escHtml([st.price, stockQuoteProvenance(st)].filter(Boolean).join(" · ")) + "</span>" +
                 "</div>" +
                 formatValuationChips(st) +
+                renderDualTrackMiniRow(st.dual_track, isStockCryptoBanned(st)) +
                 divAh +
                 '<div class="sc-summary">' + escHtml(st.rating_detail || st.summary) +
                 (st.company_disclosures?.status === "checked" && st.company_disclosures?.summary ? '<div class="sec-sub">' + escHtml(st.company_disclosures.summary) + "</div>" : "") + "</div>" +
@@ -3498,6 +3601,7 @@
           : "";
         const dossierGridHtml =
           cryptoBanModalHtml +
+          renderDualTrackModalBox(st.dual_track, isCryptoBanned) +
           paradigmDrawerHtml +
           companyDisclosuresHtml(st.company_disclosures) +
           (st.later_fundamentals ? stockFundamentalsHtml({ fundamentals: st.later_fundamentals }, "正文截点后的财报核查") : '') +
@@ -3588,6 +3692,7 @@
               anchorLow: st.anchor_low,
               anchorHigh: st.anchor_high,
               goldLocked: isStockGoldLocked(st),
+              dualTrack: isCryptoBanned ? null : (st.dual_track || null),
             });
           } else {
             activeDossierChart.resize();
@@ -4747,8 +4852,10 @@
     "gold_commodity",
   ];
   const VALID_ETF_REGIONS = ["all", "cn", "hk", "us", "jp", "eu", "apac_em", "global", "non_us"];
-  const VALID_ETF_PRESETS = ["all", "causal-cheap", "qdii", "low-fee", "base", "cash-shield", "high-risk", "hide-gold", "watchlist"];
+  const VALID_ETF_PRESETS = ["all", "left-dip", "right-trend", "causal-cheap", "qdii", "low-fee", "base", "cash-shield", "high-risk", "hide-gold", "watchlist"];
   const ETF_PRESET_LABELS = {
+    "left-dip": "🎯 左侧抄底/低吸",
+    "right-trend": "🚀 右侧趋势强",
     "causal-cheap": "因果偏低估",
     qdii: "境内 QDII",
     "low-fee": "低费 ≤0.20%",
@@ -5089,7 +5196,7 @@
         const etfLiveCloseHtml = it.kline_close_label
           ? '<div class="etf-live-close">' + escHtml(it.kline_close_label) + "</div>"
           : "";
-        const detailGridHtmlWithCausal = etfLiveCloseHtml + etfCausalModalHtml + detailGridHtml;
+        const detailGridHtmlWithCausal = etfLiveCloseHtml + renderDualTrackModalBox(it.dual_track, false) + etfCausalModalHtml + detailGridHtml;
 
         etfModalBody.innerHTML =
           '<div class="modal-tab-bar">' +
@@ -5126,6 +5233,7 @@
               height: 310,
               mode: "modal",
               goldLocked: !!it.gold_locked,
+              dualTrack: it.dual_track || null,
             });
           } else {
             activeEtfChart.resize();
@@ -5295,6 +5403,14 @@
     function matchesEtfPreset(it, p) {
       if (!p || p === "all") return true;
       const roleText = String(it.structural_role || "") + " " + String(it.action_role || "");
+      if (p === "left-dip") {
+        const dt = it && it.dual_track;
+        return it.asset_class !== "cash_mmf" && !isEtfHighRiskItem(it) && !!(dt && !dt.hard_block && (dt.left_tier === "strong_dip" || dt.left_tier === "staged_value"));
+      }
+      if (p === "right-trend") {
+        const dt = it && it.dual_track;
+        return it.asset_class !== "cash_mmf" && !isEtfHighRiskItem(it) && !!(dt && !dt.hard_block && (dt.right_tier === "right_go" || dt.right_tier === "right_probe"));
+      }
       if (p === "causal-cheap") {
         const ce = it && it.causal_eval;
         return !it.gold_locked && !!(ce && typeof ce.mispricing_pct === "number" && isFinite(ce.mispricing_pct) && ce.mispricing_pct >= 2.0);
@@ -5590,7 +5706,7 @@
               fmtEtfFeeTd(it) +
               "<td>" + closeHtml + '<div class="sec-sub">' + escHtml(fundLiquidity(it)) + "</div></td>" +
               '<td><div><span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(it.rating_label || PREM_LABELS[it.premium_status] || "折溢价待核") + "</span>" + (navTierHtml ? " " + navTierHtml : "") + '</div><div class="sec-sub">' + escHtml(compactEtfCellText(it.premium_note)) + "</div></td>" +
-              "<td>" + renderEtfRolePillBlock(it) + '<div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="' + escHtml(it.code) + '">深度拆解</button><button type="button" class="kline-quick-btn" data-etf-code="' + escHtml(it.code) + '" data-open-tab="kline">📈 K线</button></div></td>' +
+              "<td>" + renderEtfRolePillBlock(it) + renderDualTrackMiniRow(it.dual_track, false) + '<div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="' + escHtml(it.code) + '">深度拆解</button><button type="button" class="kline-quick-btn" data-etf-code="' + escHtml(it.code) + '" data-open-tab="kline">📈 K线</button></div></td>' +
               "</tr>"
             );
           }).join("");
@@ -5631,6 +5747,7 @@
               '<div class="etf-card-meta"><span><strong>通道：</strong>' + escHtml(it.channel) + "</span><span><strong>费率：</strong>" + escHtml(fmtEtfFeeInline(it)) + "</span><span><strong>规模：</strong>" + escHtml(compactEtfCellText(it.aum)) + "</span>" + orthoTag + "</div>" +
               '<div><span class="prem-pill prem-' + escHtml(it.premium_status) + '">' + escHtml(it.rating_label || PREM_LABELS[it.premium_status] || "折溢价待核") + "</span>" + (navTierHtml ? " " + navTierHtml : "") + ' <span class="sec-sub">' + escHtml(fundLiquidity(it)) + "</span></div>" +
               formatEtfCausalChips(it) +
+              renderDualTrackMiniRow(it.dual_track, false) +
               '<div class="sc-summary">' + escHtml(compactEtfCellText(it.thesis_deep)) + "</div>" +
               '<div class="etf-act-row"><button type="button" class="dossier-btn" data-etf-code="' + escHtml(it.code) + '">ETF 7 维拆解</button><button type="button" class="kline-quick-btn" data-etf-code="' + escHtml(it.code) + '" data-open-tab="kline">📈 K线</button></div>' +
               "</div>"

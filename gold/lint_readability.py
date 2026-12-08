@@ -247,7 +247,7 @@ _TIER0_PROSE_BUY_RE = re.compile(
     flags=re.IGNORECASE,
 )
 _TIER0_PROSE_GUARD_RE = re.compile(
-    r"(?:暂不|严禁|禁止|切忌|切勿|勿|停止|先别|别|不能|不可|不得|不宜|不要|绝非|并非|不是|不|拒绝|不允许|不应|不会|不急于|无须|无需|暂停|取消|回避|远离|0%\s*(?:严禁|禁止|锁定)?|零配|未在[^。！？；，,]{0,12})"
+    r"(?:暂不|严禁|禁止|切忌|切勿|勿|停止|先别|别|不能|不可|不得|不宜|不要|绝非|并非|不是|不|拒绝|不允许|不应|不会|不急于|无须|无需|暂停|取消|回避|远离|(?<![0-9.])0%\s*(?:严禁|禁止|锁定)?|零配|未在[^。！？；，,]{0,12})"
     r"(?:现在|今天|今日|当下|任何|立即|马上|急于|立刻|再|去|主动|新|分批|小批|继续|直接|盲目|提前|冲动|抢跑|追高|凭感觉|猜底|在红灯期|在红灯停期|此时|此刻)*"
     r"(?:(?:新买|买入|买进|加仓|抄底|定投|配置|配仓|建仓|补齐|低吸|布局|上车|追高)[/／、与及和或])?[\s“‘「\"*_]*$"
     r"|(?:严禁|禁止|不得|不可|切忌|切勿|勿|暂不|不要|别)(?:(?!但|可|应|须|宜|若|直接|立即|建议|推荐|放心|大胆)[^。！？；，,|]){0,16}(?:与|及|和|或|、|/|／)(?:抢跑|盲目|提前|追高|再|去|主动|新)*[\s“‘「\"*_]*$"
@@ -267,7 +267,7 @@ _CRYPTO_ACTIVE_BUY_RE = re.compile(
 )
 _CRYPTO_NEGATION_GUARD_RE = re.compile(
     r"(?:严禁|禁止|切忌|切勿|不得|不可|绝不|决不|不允许)(?:(?!但|可|应|须|宜|若|直接|立即|建议|推荐|放心|大胆)[^。！？；，,|]){0,18}[\s“‘「\"*_]*$"
-    r"|(?:暂不|停止|拒绝|勿|不能|不宜|不要|别|不应|不会|0%\s*(?:严禁|禁止)?|零配|不)"
+    r"|(?:暂不|停止|拒绝|勿|不能|不宜|不要|别|不应|不会|(?<![0-9.])0%\s*(?:严禁|禁止)?|零配|不)"
     r"(?:现在|今天|今日|当下|任何|立即|马上|急于|立刻|再|去|主动|新|分批|小批|继续|参与|涉及|尝试|建议|允许|新增|直接|盲目|变相|可|得|准|要|会|宜|应|能)*"
     r"(?:(?:新买|买入|买进|加仓|抄底|定投|配置|配仓|建仓|低吸|布局|上车|交易|炒作|买卖|持有)[/／、与及和或])?[\s“‘「\"*_]*$"
     r"|\b(?:do\s+not|never|must\s+not|should\s+not|prohibit(?:ed|s)?|ban(?:ned|s)?|forbid(?:den|s)?)\s+(?:from\s+)?[\w\s]{0,24}$",
@@ -1015,17 +1015,49 @@ def _check_daily_verdict(
     _check_tier0_widget_prose(directives, snap, errors, body_text=body_text)
 
 
-def _scan_tier0_prose(source: str, text: str, errors: list[str]) -> None:
+def _scan_tier0_prose(
+    source: str,
+    text: str,
+    errors: list[str],
+    *,
+    allow_left_track_a: bool = False,
+    max_cap_pct: float = 7.0,
+) -> None:
+    if allow_left_track_a:
+        try:
+            _repo_r = str(Path(__file__).resolve().parent.parent)
+            if _repo_r not in sys.path:
+                sys.path.insert(0, _repo_r)
+            from scripts.gir_core.gold_authorization import gold_left_track_a_clause_allowed as _allow_left_a
+        except Exception:
+            _allow_left_a = lambda *_a, **_kw: False  # noqa: E731
+    else:
+        _allow_left_a = lambda *_a, **_kw: False  # noqa: E731
     cleaned = re.sub(r"```.*?```", "", str(text), flags=re.DOTALL)
     plain = unicodedata.normalize("NFKC", html.unescape(re.sub(r"<[^>]+>", "", cleaned)))
     plain = re.sub(r"[*`]", "", plain)
-    for clause in re.split(r"[。！？；\n]", plain):
-        for m in _TIER0_PROSE_BUY_RE.finditer(clause):
-            prefix = clause[:m.start()]
-            tail_seg = re.split(r"[，,、：:→|]", prefix)[-1]
-            if _TIER0_PROSE_GUARD_RE.search(prefix) or _TIER0_PROSE_GUARD_RE.search(tail_seg):
+    for clause in re.split(r"[。！？；|\n]+", plain):
+        if not clause.strip():
+            continue
+        prev_seg = ""
+        for seg in re.split(r"[，,]+", clause):
+            seg_s = seg.strip()
+            if not seg_s:
                 continue
-            errors.append(f"[Gate 5 {source}动作冲突] 黄金处于红灯停，严禁出现新买/定投开仓指令：{m.group(0)}")
+            seg_matches = list(_TIER0_PROSE_BUY_RE.finditer(seg_s))
+            for m in seg_matches:
+                prefix = seg_s[:m.start()]
+                tail_seg = re.split(r"[、：:→]", prefix)[-1]
+                if _TIER0_PROSE_GUARD_RE.search(prefix) or _TIER0_PROSE_GUARD_RE.search(tail_seg):
+                    continue
+                if allow_left_track_a and len(seg_matches) <= 1:
+                    if _allow_left_a(seg_s, allow_left_track_a=True, max_cap_pct=max_cap_pct):
+                        continue
+                    if prev_seg and not _TIER0_PROSE_BUY_RE.search(prev_seg):
+                        if _allow_left_a(f"{prev_seg}，{seg_s}", allow_left_track_a=True, max_cap_pct=max_cap_pct):
+                            continue
+                errors.append(f"[Gate 5 {source}动作冲突] 黄金处于红灯停，严禁出现新买/定投开仓指令：{m.group(0)}")
+            prev_seg = seg_s
 
 
 def _check_tier0_widget_prose(
@@ -1038,28 +1070,47 @@ def _check_tier0_widget_prose(
     """Extend Tier 0 red-light mutex checks across DAILY_VERDICT, DAILY_PERSONA, DAILY_VISUAL, other widgets, and daily prose."""
     if snap.get("tier_code") != "Tier 0" and snap.get("new_buy_allowed") is not False:
         return
+    allow_left_a = False
+    gold_left_cap = 0.0
+    if isinstance(snap.get("gold_dual_track"), dict):
+        try:
+            _repo_r = str(Path(__file__).resolve().parent.parent)
+            if _repo_r not in sys.path:
+                sys.path.insert(0, _repo_r)
+            from scripts.gir_core.gold_authorization import gold_dual_track_authorization
+            _g_auth = gold_dual_track_authorization(snap)
+            gold_left_cap = float(_g_auth.get("left_cap_pct") or 0.0)
+            allow_left_a = bool(
+                _g_auth.get("mode") == "left_base_only"
+                and _g_auth.get("left_authorized") is True
+                and _g_auth.get("hard_halted") is False
+                and 0.0 < gold_left_cap <= 7.0 + 1e-6
+            )
+        except Exception:
+            allow_left_a = False
+            gold_left_cap = 0.0
     verdict = next(iter(directives.get("DAILY_VERDICT", [])), {})
     if isinstance(verdict, dict):
         if isinstance(verdict.get("headline"), str):
-            _scan_tier0_prose("DAILY_VERDICT.headline", verdict["headline"], errors)
+            _scan_tier0_prose("DAILY_VERDICT.headline", verdict["headline"], errors, allow_left_track_a=allow_left_a, max_cap_pct=gold_left_cap)
         for idx, bullet in enumerate(verdict.get("bullets") or [], 1):
             if isinstance(bullet, str):
-                _scan_tier0_prose(f"DAILY_VERDICT.bullets[{idx}]", bullet, errors)
+                _scan_tier0_prose(f"DAILY_VERDICT.bullets[{idx}]", bullet, errors, allow_left_track_a=allow_left_a, max_cap_pct=gold_left_cap)
         if isinstance(verdict.get("risk_line"), str):
-            _scan_tier0_prose("DAILY_VERDICT.risk_line", verdict["risk_line"], errors)
+            _scan_tier0_prose("DAILY_VERDICT.risk_line", verdict["risk_line"], errors, allow_left_track_a=allow_left_a, max_cap_pct=gold_left_cap)
     for persona in directives.get("DAILY_PERSONA", []):
         for cidx, card in enumerate(persona.get("cards") or [], 1):
             if not isinstance(card, dict):
                 continue
             grp = str(card.get("group", "")).strip().upper()
             if isinstance(card.get("heading"), str):
-                _scan_tier0_prose(f"DAILY_PERSONA.cards[{cidx}:{grp}].heading", card["heading"], errors)
+                _scan_tier0_prose(f"DAILY_PERSONA.cards[{cidx}:{grp}].heading", card["heading"], errors, allow_left_track_a=allow_left_a, max_cap_pct=gold_left_cap)
             for aidx, act in enumerate(card.get("actions") or [], 1):
                 if isinstance(act, str):
-                    _scan_tier0_prose(f"DAILY_PERSONA.cards[{cidx}:{grp}].actions[{aidx}]", act, errors)
+                    _scan_tier0_prose(f"DAILY_PERSONA.cards[{cidx}:{grp}].actions[{aidx}]", act, errors, allow_left_track_a=allow_left_a, max_cap_pct=gold_left_cap)
     for vidx, vcfg in enumerate(directives.get("DAILY_VISUAL", []), 1):
         vlbl = f"DAILY_VISUAL#{vidx}" if len(directives.get("DAILY_VISUAL", [])) > 1 else "DAILY_VISUAL"
-        _scan_tier0_prose(vlbl, flatten_json_strings(vcfg, skip_style_keys=True), errors)
+        _scan_tier0_prose(vlbl, flatten_json_strings(vcfg, skip_style_keys=True), errors, allow_left_track_a=allow_left_a, max_cap_pct=gold_left_cap)
     for wkind in (
         "DAILY_META",
         "DAILY_SIGNAL_NOISE",
@@ -1071,9 +1122,9 @@ def _check_tier0_widget_prose(
     ):
         for widx, wcfg in enumerate(directives.get(wkind, []), 1):
             wlbl = f"{wkind}#{widx}" if len(directives.get(wkind, [])) > 1 else wkind
-            _scan_tier0_prose(wlbl, flatten_json_strings(wcfg, skip_style_keys=True), errors)
+            _scan_tier0_prose(wlbl, flatten_json_strings(wcfg, skip_style_keys=True), errors, allow_left_track_a=allow_left_a, max_cap_pct=gold_left_cap)
     if body_text:
-        _scan_tier0_prose("正文", body_text, errors)
+        _scan_tier0_prose("正文", body_text, errors, allow_left_track_a=allow_left_a, max_cap_pct=gold_left_cap)
 
 
 def _scan_crypto_buy(source: str, text: str, errors: list[str]) -> None:

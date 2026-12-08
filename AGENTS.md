@@ -12,7 +12,7 @@
 
 | 模块 | 权威设计与代码锚点 |
 | :--- | :--- |
-| **D1 · 黄金双轨动态门控** | [`gold/entry_rules.py`](gold/entry_rules.py) 以 2 参数双轨门控（**Track A 波动率目标底仓 0–7% + Track B 趋势动量仓 0–8%**）退役静态 `2.72%` 悬崖，兼容旧四关审计并**严格服从 `gold/data_snapshot.json` 黄金红灯互斥锁**。 |
+| **D1 · 黄金与全资产左右双轨** | [`gold/entry_rules.py`](gold/entry_rules.py)（Track A 左侧实物底仓 0–7% + Track B 右侧动量 0–8%，`evaluate_gold_left_right_gate` 解耦极端硬熔断与右侧红灯）协同 [`scripts/models_v2/dual_track_signals.py`](scripts/models_v2/dual_track_signals.py)（全市场 **Layer-0 硬排雷 + Layer-1 左侧明确抄底 + Layer-2 右侧趋势**，覆盖六市场/54 板块/231 股/181+ ETF/18 大宗/固收转债 REITs/12 渠道）。 |
 | **D2 · 11 班/周收敛节拍** | 自动定时收敛为 **周一至周五 `07:30` 早报 + 周日及周一至周五 `18:00` 晚报**（CST），盘中监测交由本机守护 [`scripts/realtime_monitor.py`](scripts/realtime_monitor.py)；历史与手动 `11:30` 午报全兼容。 |
 | **D3 · 双人格纯网页门户** | [`scripts/build_site.py`](scripts/build_site.py) 默认 `--profile reader` 部署上线（零空壳、7 套理财精算器、真 PWA）；`--profile lab` 构建内部定量研发与回放工作台。 |
 | **D4 · 纯标准库定量内核** | 生产核 100% Python 3.12+ 标准库：[`scripts/gir_core/tax_rules.py`](scripts/gir_core/tax_rules.py)（税制 SSOT）、[`scripts/valuation/engine.py`](scripts/valuation/engine.py)（8 行业经济估值范式，读 `stock_fundamentals.json`/`etf_fundamentals.json`）、[`scripts/events/verify_event_claims.py`](scripts/events/verify_event_claims.py)（防前视 + SHA-256 跨语种原句核验）、[`scripts/models_v2/regime_axes.py`](scripts/models_v2/regime_axes.py)（5 大正交宏观体制轴，默认 `vol_only`）、[`scripts/models_v2/promotion_gate.py`](scripts/models_v2/promotion_gate.py)（6 门反 Goodhart 晋升门禁）。 |
@@ -68,7 +68,7 @@
 
 ## 4. 跨轨硬不变式与权威索引
 
-1. **黄金红灯互斥锁**：仅黄金轨可写 `gold/data_snapshot.json`；红灯时（`tier_code == "Tier 0"` 或 `new_buy_allowed == false`），全站正文、JSON、K 线体检条、钱包试算器及全部黄金 ETF（`asset_class == "gold" <=> gold_locked=True`）与金矿股严禁新增买金指令或标绿（Gate C2 + S6/S7 阻断）。
+1. **三层解耦与黄金左右双轨锁**：仅黄金轨可写 `gold/data_snapshot.json`。红灯全面解耦为 **Layer-0 硬排雷**（42 号禁币、退市、高溢价 ≥+2%、未落地财报死线、极端熔断）、**Layer-1 左侧价值分批抄底**（四大核心市场对称深坑阶梯；黄金经 `gold_dual_track_authorization` 核验 `mode=="left_base_only"` 时仅放行低费实物金 ETF Track A ≤7% 分批底仓，且限 `gold_left_track_a_clause_allowed` 受控措辞）与 **Layer-2 右侧趋势追涨**（黄金右侧四关未过时，Track B 追涨、杠杆及全部金矿股/金矿 ETF 仍严锁 0% 禁标绿，Gate C2 + S6/S7 阻断）。每刊须左右兼写、有明确左侧抄底信号不错过、有排雷飞刀绝不接。
 2. **合规与税制红线**：BTC 守 `银发〔2026〕42号`（0% 只读）；国内买金仅覆盖合规 ETF（`518880`/`159934`/`518660`）、联接、实物金条与积存金；税制以 `scripts/gir_core/tax_rules.py` 为唯一口径；禁列退市 `00011`、停申 `968118`，警示 `968001`/`02840.HK`/LOF 拟议退市；守牢 `511380` 0.20% vs `511180` 0.30% 与 `CHART_A2` 贴水正号。
 3. **小白三层与零泄露**：落实「30 秒结论 → 10 万/1 万钱包实算 → 7 维硬证」；`DXY`/`COT`/`CDS`/`ERP`/`IRR` 首现括注；公开文件与网页零绝对路径、密钥、版本号、说教口号及内部脚本/补丁/RSI 文件名；缺失项写入纯读者中文 `data_caveats`。
 4. **原子写盘与严检**：大库/账本/滚存/RSI 一律走 `scripts/patch_state_dbs.py`，禁单轮 >2 个大 `write_file`，`edit_file` 仅限当班未发日报或 `_edition_patch.json` 纠错；三道 `--strict` 门禁必过 `0/0`。

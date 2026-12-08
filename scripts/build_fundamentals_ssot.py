@@ -61,6 +61,7 @@ _SOURCE_CODE_BY_NAME: dict[str, str] = {
     "valuation_checks_tencent_close": "vc_px",
     "klines_manifest_close": "kl_px",
     "hk_tencent_quote_receipt": "hk_qt",
+    "computed_close_over_hk_annual_eps": "hk_px_eps",
     "hk_annual_evidence_filing_converted_hkd": "hk_eps_fx",
     "hk_annual_evidence_filing_hkd": "hk_eps",
     "hk_annual_evidence_pdf_converted_hkd": "hk_pdf_fx",
@@ -658,6 +659,23 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
                 pe_ttm = None
                 field_sources.pop("pe_ttm", None)
                 extra_metrics["is_loss_making_ttm"] = True
+
+            # Midday/fallback split-guarded HK PE from verified HKEX annual EPS when Tencent receipt is absent
+            eps_filed_date = str(ec.get("filed") or hke_row.get("filed") or sc_assess.get("annual_filed") or "").strip()[:10] or None
+            post_splits = _post_filing_splits(split_dates, eps_filed_date)
+            if pe_ttm is None and not extra_metrics.get("is_loss_making_ttm"):
+                if annual_eps_status == "按股本调整估算" and sc_ey is not None and sc_ey > 0.0:
+                    pe_ttm = round(100.0 / sc_ey, 3)
+                    field_sources["pe_ttm"] = "stock_challenger_share_adjusted_earnings_yield"
+                elif post_splits or annual_eps_status == "年度后拆股需调整":
+                    split_adjustment_pending = post_splits or sorted(set(split_dates))
+                    if eps_ttm is not None and eps_ttm <= 0.0:
+                        extra_metrics["is_loss_making_annual"] = True
+                elif eps_ttm is not None and eps_ttm > 0.005 and price is not None and price > 0.0:
+                    pe_ttm = round(price / eps_ttm, 3)
+                    field_sources["pe_ttm"] = "computed_close_over_hk_annual_eps"
+                elif eps_ttm is not None and eps_ttm <= 0.0:
+                    extra_metrics["is_loss_making_annual"] = True
 
             # Accession receipt from HKEX annual PDF or Tencent quote receipt
             if hke_row.get("source_url"):

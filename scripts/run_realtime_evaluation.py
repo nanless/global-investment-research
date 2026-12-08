@@ -31,7 +31,7 @@ from scripts.gir_core.gold_authorization import gold_buy_authorized, gold_snapsh
 from scripts.gir_core.market_inputs import select_known_shard
 from scripts.gir_core.observations import prior_session_close
 from scripts.gir_core.time_cst import CST, parse_iso_aware
-from scripts.models_v2 import ashare_valuation, fx_accounting, global_all_assets, macro_alloc_v2, method_cards, risk_cones
+from scripts.models_v2 import ashare_valuation, dual_track_signals, fx_accounting, global_all_assets, macro_alloc_v2, method_cards, risk_cones
 from scripts.providers import cboe, us_cash_calendar
 from scripts.quote_sessions import valid_iso_date
 from scripts.state_transaction import state_read_lock
@@ -729,6 +729,16 @@ def _evaluate_locked(
         else None
     )
 
+    dual_track_res = None
+    try:
+        dual_track_res = dual_track_signals.evaluate_all_assets_dual_track(
+            repo,
+            global_all_assets=all_assets_res,
+            include_backtest=include_backtest,
+        )
+    except Exception:
+        dual_track_res = None
+
     tracks = dict(all_assets_res or {})
     aggregated_ashare = tracks.pop("ashare_panoramic", None)
     panoramic = panoramic or aggregated_ashare
@@ -793,6 +803,7 @@ def _evaluate_locked(
         "fx_hedge_guidance": fx_accounting.CNY_HEDGE_GUIDANCE_MATRIX,
         "ashare_panoramic": panoramic,
         "global_all_assets": tracks if all_assets_res is not None else None,
+        "dual_track_signals": dual_track_res,
     }
 
 
