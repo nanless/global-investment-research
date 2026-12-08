@@ -335,17 +335,6 @@
     return '<a class="btn btn-sm" href="' + escHtml(href) + '">核对该标的新闻、估值与预测 →</a>';
   }
 
-  function isEtfPhysicalGoldLeftOpen(it) {
-    const dt = it && it.dual_track;
-    return !!(
-      dt &&
-      typeof dt === "object" &&
-      dt.gold_sub_type === "physical" &&
-      (dt.left_tier === "strong_dip" || dt.left_tier === "staged_value") &&
-      !dt.hard_block
-    );
-  }
-
   function fundCausalChips(model, dualTrack) {
     if (!model || typeof model !== "object") return "";
     const chips = [];
@@ -5128,6 +5117,17 @@
     }
     const r = String(it.structural_role || "") + " " + String(it.action_role || "");
     return r.indexOf("高危") !== -1 || r.indexOf("退市") !== -1;
+  }
+
+  function isEtfPhysicalGoldLeftOpen(it) {
+    const dt = it && it.dual_track;
+    return !!(
+      dt &&
+      typeof dt === "object" &&
+      dt.gold_sub_type === "physical" &&
+      (dt.left_tier === "strong_dip" || dt.left_tier === "staged_value") &&
+      !dt.hard_block
+    );
   }
 
   function etfRolePillDisplay(it) {

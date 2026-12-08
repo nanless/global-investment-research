@@ -23,7 +23,11 @@ class PhaseP3PortalUpgradesTests(unittest.TestCase):
         self.assertIn("data-rt-horizon=\"5d\"", panel_compact)
         self.assertIn("data-rt-horizon=\"20d\"", panel_compact)
         if report["gold_locked"]:
-            self.assertIn("0.0%（红灯锁）", panel_compact)
+            gdt = (report.get("dual_track_signals") or {}).get("gold_authorization") or {}
+            if gdt.get("mode") == "left_base_only" and gdt.get("left_authorized") and float(gdt.get("left_cap_pct") or 0.0) > 0:
+                self.assertIn(f"0.0%（右侧锁·实物左侧≤{float(gdt['left_cap_pct']):.2f}%单轨）", panel_compact)
+            else:
+                self.assertIn("0.0%（红灯锁）", panel_compact)
 
         panel_full = render_realtime_eval_panel(report, compact=False)
         self.assertIn("id=\"realtime-eval\"", panel_full)

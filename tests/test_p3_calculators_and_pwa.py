@@ -202,7 +202,7 @@ class DualPersonaCalculatorsAndPwaTests(unittest.TestCase):
         # 1. Verify guide.html links ALL 7 calculators (+ bonus FX), mounts #3-#6 + bonus FX, and has monotonic section numbers
         guide_html = (self.reader_dir / "guide.html").read_text(encoding="utf-8")
         self.assertIn('id="sec-guide-calculators"', guide_html)
-        self.assertIn("<h2>⑤ 新手最常踩的 8 大真实避坑清单</h2>", guide_html)
+        self.assertIn("<h2>⑤ 新手最常踩的 9 大真实避坑清单</h2>", guide_html)
         self.assertNotIn("<h2>③ 新手最常踩的 8 大真实避坑清单</h2>", guide_html)
         circled_order = {"①": 1, "②": 2, "③": 3, "④": 4, "⑤": 5, "⑥": 6}
         guide_h2_nums = [
