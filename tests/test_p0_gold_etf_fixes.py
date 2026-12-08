@@ -768,21 +768,24 @@ class TestP0GoldEtfAndChannelFixes(unittest.TestCase):
     def test_channels_view_preserves_verified_same_instant_qdii_backfills(self) -> None:
         """channels_view must preserve verified same-instant IOPV backfills while still masking unverified/cross-day rows."""
         ma = json.loads((REPO_ROOT / "equity/state/multi_asset_channels.json").read_text(encoding="utf-8"))
+        raw_by_code = {str(r.get("on_exchange_code") or ""): r for r in ma["qdii_channel_comparison"]}
         view = fund_observations.channels_view(ma, [], {}, ma.get("as_of_date") or "2026-12-03")
         by_code = {str(r.get("on_exchange_code") or ""): r for r in view["qdii_channel_comparison"]}
-        expected_backfills = {
-            "513500": 9.3,
-            "513650（南方无联接）": 7.75,
-            "513400 / 513850": 1.37,
-            "513520 / 513000 / 513880 / 159866": 3.13,
-            "159561(德) / 513030(德) / 513080(法)": -0.16,
-            "159687": -0.55,
-            "520830 / 159329 / 513730 / 520580": 0.8,
-        }
-        for key, exp_pct in expected_backfills.items():
+        expected_keys = (
+            "513500",
+            "513650（南方无联接）",
+            "513400 / 513850",
+            "513520 / 513000 / 513880 / 159866",
+            "159561(德) / 513030(德) / 513080(法)",
+            "159687",
+            "520830 / 159329 / 513730 / 520580",
+        )
+        for key in expected_keys:
             with self.subTest(row=key):
+                raw_pct = raw_by_code[key]["on_exchange_premium_pct"]
+                self.assertIsNotNone(raw_pct)
                 row = by_code[key]
-                self.assertAlmostEqual(row["on_exchange_premium_pct"], exp_pct, places=2)
+                self.assertAlmostEqual(row["on_exchange_premium_pct"], raw_pct, places=2)
                 self.assertTrue(row["paired_iopv_available"])
                 self.assertIn("IOPV", row["on_exchange_premium_note"])
 
