@@ -227,6 +227,35 @@ def citation_day(root):
     return json.loads((root / "equity/state/market_state.json").read_bytes())
 
 
+def _prior_slot_rows(root, edition, cutoff):
+    """Load checksum-verified rows from an earlier same-slot revision captured today <= cutoff."""
+    base_slot = re.sub(r"_r[1-9]\d*$", "", edition)
+    parent = root / DIR
+    if not parent.is_dir():
+        return {}
+    best = None
+    for sibling in sorted(parent.iterdir()):
+        if not sibling.is_dir() or sibling.name == edition:
+            continue
+        if re.sub(r"_r[1-9]\d*$", "", sibling.name) != base_slot:
+            continue
+        try:
+            selected = select_as_of(sibling, cutoff)
+        except (ValueError, OSError, KeyError, TypeError):
+            continue
+        if not selected:
+            continue
+        packet = selected[1]
+        captured = datetime.fromisoformat(packet["captured_at"])
+        if captured.date() != cutoff.date():
+            continue
+        if best is None or captured > best[0]:
+            best = (captured, packet)
+    if best is None:
+        return {}
+    return {row["code"]: row for row in best[1].get("rows", ()) if isinstance(row, dict) and "code" in row}
+
+
 def capture(root, edition):
     edition = edition_name(edition)
     cutoff = datetime.now(funds.CST)
@@ -236,6 +265,7 @@ def capture(root, edition):
         catalog = json.loads((root / "equity/state/etf_universe.json").read_bytes())[
             "etfs"
         ]
+        prior_rows = _prior_slot_rows(root, edition, cutoff)
     rules = market.get("calendar_overrides", [])
     verified = funds.load_verified(root)
     cached = {r["code"]: r for r in verified["rows"]}
@@ -256,6 +286,7 @@ def capture(root, edition):
         venue, ccy, zone = venue_info
         goal = funds.target(venue, cutoff, rules)
         history = cached.get(code)
+        prior = prior_rows.get(code)
         if (
             history
             and history["goal"] == goal
@@ -267,6 +298,23 @@ def capture(root, edition):
         ):
             result = compact(history)
             result["quote_received_at"] = verified["captured_at"]
+        elif (
+            prior
+            and prior.get("day") == goal
+            and prior.get("currency") == ccy
+            and prior.get("channel") == item["channel"]
+            and prior.get("quality") == "双渠道收盘相符"
+            and prior.get("quote_received_at")
+            and datetime.fromisoformat(prior["quote_received_at"]).date() == cutoff.date()
+            and datetime.fromisoformat(prior["quote_received_at"]) <= cutoff
+            and (venue != "uk-stock" or any(s.get("ft_request") for s in prior.get("price_sources", ())))
+            and (venue != "a-share" or not funds.exchange_fund_price_url(code) or bool(prior.get("exchange_liquidity")))
+        ):
+            result = json.loads(json.dumps(prior))
+            result.pop("iopv_observation", None)
+            result.pop("shares", None)
+            result["name"] = item.get("name", result.get("name", code))
+            result["asset_class"] = item.get("asset_class", result.get("asset_class"))
         else:
             raw = funds.collect(item, cutoff, rules)
             received = datetime.now(funds.CST).isoformat(timespec="seconds")
