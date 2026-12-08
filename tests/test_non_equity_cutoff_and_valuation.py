@@ -242,11 +242,18 @@ class NonEquityCutoffTests(unittest.TestCase):
         self.assertEqual(terms["counting_resumes_on"], "2027-02-25")
         self.assertEqual([r["amount"] for r in terms["coupon_cashflows"]], [0.10, 0.30, 0.60, 1.00, 1.50])
         self.assertTrue(sample["model_v2"]["no_call_pledge_active"])
+        unverified_codes = []
         for code in ("511360", "511880", "511990", "USFR"):
             etf = data["layer3_etf_universe"]["etfs"][code]
-            self.assertIsNone(etf["premium_pct"])
-            self.assertIsNone(etf["expected_return_20d_pct"])
-            self.assertIn("待核折溢价", etf["action_status_zh"])
+            if etf.get("nav_verified"):
+                self.assertEqual((etf.get("premium_observation") or {}).get("basis"), "same_day_nav")
+                self.assertIsNotNone(etf["premium_pct"])
+            else:
+                unverified_codes.append(code)
+                self.assertIsNone(etf["premium_pct"])
+                self.assertIsNone(etf["expected_return_20d_pct"])
+                self.assertIn("待核折溢价", etf["action_status_zh"])
+        self.assertTrue({"511360", "511880", "USFR"}.issubset(set(unverified_codes)))
 
     def test_price_models_never_bridge_a_nonpositive_futures_observation(self):
         breaks = []

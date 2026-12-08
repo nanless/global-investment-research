@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from scripts.models_v2 import channel_scorer_v2
 from scripts.models_v2 import commodity_state_engine, commodity_valuation
@@ -313,6 +314,12 @@ class ChannelEvidenceGatesTest(unittest.TestCase):
 
     def test_late_gold_cannot_rewrite_fixed_income_curves(self):
         gold = json.loads((ROOT / "gold/data_snapshot.json").read_bytes())
+        gold_at = datetime.strptime(gold["as_of_short"], "%Y-%m-%d %H:%M").replace(tzinfo=ZoneInfo("Asia/Shanghai"))
+        if (
+            gold.get("us_nominal_treasury_observation_date") == gold_at.astimezone(ZoneInfo("America/New_York")).date().isoformat()
+            and not gold.get("us_nominal_treasury_received_at")
+        ):
+            gold = {**gold, "us_nominal_treasury_received_at": gold_at.isoformat()}
         baseline = extract_fixed_income_signals(ROOT, gold_snapshot_override=gold)
         cutoff = datetime.fromisoformat(baseline["input_cutoff_cst"])
         delayed = {**gold, "as_of_short": (cutoff + timedelta(hours=1)).strftime("%Y-%m-%d %H:%M"),

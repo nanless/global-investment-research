@@ -19,6 +19,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
@@ -31,6 +32,7 @@ SCRIPTS_DIR = REPO_ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import cn_annual_evidence  # noqa: E402
 from gir_core import gold_authorization, json_io, tax_rules  # noqa: E402
 from models_v2.etf_inventory_helper import load_enriched_etf_inventory  # noqa: E402
 from valuation import engine as val_engine  # noqa: E402
@@ -67,6 +69,7 @@ _SOURCE_CODE_BY_NAME: dict[str, str] = {
     "market_state_ah_pe_physics_lock": "ah_pe",
     "computed_close_over_verified_annual_eps": "px_eps",
     "stock_challenger_share_adjusted_earnings_yield": "sc_adj_ey",
+    "cn_share_adjusted_annual_eps": "cn_adj_eps",
     "sec_edgar_xbrl_annual_diluted": "sec_xbrl",
     "computed_close_over_sec_xbrl_eps": "px_xbrl",
     "valuation_checks_sec_annual_eps": "vc_sec",
@@ -486,7 +489,7 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
     hkd_cny_mid = _safe_float(((hke.get("fx") or {}).get("hkd_cny_mid"))) or 0.85583
     usd_hkd = _safe_float(((hke.get("fx") or {}).get("usd_hkd"))) or 7.833
 
-    # Load CN manual_2025 annual evidence (18 PDF receipts)
+    # Load CN manual_2025 annual evidence (18 PDF receipts) & verified share adjustments
     cn_manual_path = state_dir / "cn_annual_evidence/manual_2025.json"
     cn_manual_by_code: dict[str, dict[str, Any]] = {}
     if cn_manual_path.is_file():
@@ -494,6 +497,14 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
         for row in cm.get("rows") or []:
             if row.get("code"):
                 cn_manual_by_code[str(row["code"]).strip()] = row
+    cutoff_dt = (
+        datetime.fromisoformat(str(market_state["as_of_cst"]))
+        if market_state.get("as_of_cst")
+        else None
+    )
+    cn_share_adj: dict[str, dict[str, Any]] = {}
+    if (state_dir / "cn_annual_evidence/share_adjustments_2026.json").is_file():
+        cn_share_adj = cn_annual_evidence.share_adjustments(repo_root, as_of=cutoff_dt)
 
     # Load equity_financial_evidence (38 verified filing releases)
     efe_path = state_dir / "equity_financial_evidence.json"
@@ -510,11 +521,20 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
                 if prev is None or cur_pub >= prev_pub:
                     efe_by_key[sec_k] = rel
 
-    # Load klines manifest (480 instruments)
+    # Load klines manifest (480 instruments; stock rows use canonical market slugs)
     kline_manifest = json_io.read_json(state_dir / "klines/manifest.json")
     kline_by_code: dict[tuple[str, str], dict[str, Any]] = {}
-    mkt_map = {"A股": "a-share", "港股": "hk-stock", "美股": "us-stock"}
+    mkt_map = {
+        "A股": "a-share",
+        "a-share": "a-share",
+        "港股": "hk-stock",
+        "hk-stock": "hk-stock",
+        "美股": "us-stock",
+        "us-stock": "us-stock",
+    }
     for entry in kline_manifest.get("catalog") or []:
+        if entry.get("group") not in ("a-share", "hk-stock", "us-stock"):
+            continue
         gm = mkt_map.get(str(entry.get("market") or ""))
         if gm and entry.get("code"):
             c_norm = tax_rules.normalize_hk_code(str(entry["code"])) if gm == "hk-stock" else str(entry["code"]).strip().upper()
@@ -677,6 +697,17 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
             post_splits = _post_filing_splits(split_dates, eps_filed_date)
 
             # Prefer verified AH PE physics lock, then verified share-adjusted EY, else split-guarded close / EPS
+            cn_adj = cn_share_adj.get(canonical_id)
+            cn_adj_valid = (
+                cn_adj is not None
+                and bool(cn_adj.get("can_adjust"))
+                and _safe_float(cn_adj.get("adjusted_diluted_eps")) is not None
+                and float(cn_adj["adjusted_diluted_eps"]) > 0.0
+                and post_splits == [str(cn_adj.get("ex_date") or "").strip()[:10]]
+                and eps_ttm is not None
+                and _safe_float(cn_adj.get("raw_diluted_eps")) is not None
+                and abs(eps_ttm - float(cn_adj["raw_diluted_eps"])) < 1e-6
+            )
             ah_lock = ah_locks_by_name.get(name)
             if ah_lock and _safe_float(ah_lock.get("a_pe_ttm")) is not None and float(ah_lock["a_pe_ttm"]) > 0.0:
                 pe_ttm = round(float(ah_lock["a_pe_ttm"]), 3)
@@ -684,6 +715,9 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
             elif annual_eps_status == "按股本调整估算" and sc_ey is not None and sc_ey > 0.0:
                 pe_ttm = round(100.0 / sc_ey, 3)
                 field_sources["pe_ttm"] = "stock_challenger_share_adjusted_earnings_yield"
+            elif cn_adj_valid and price is not None and price > 0.0:
+                pe_ttm = round(price / float(cn_adj["adjusted_diluted_eps"]), 3)
+                field_sources["pe_ttm"] = "cn_share_adjusted_annual_eps"
             elif post_splits or annual_eps_status == "年度后拆股需调整":
                 pe_ttm = None
                 split_adjustment_pending = post_splits or sorted(set(split_dates))

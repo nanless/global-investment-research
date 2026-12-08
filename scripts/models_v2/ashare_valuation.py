@@ -1549,7 +1549,9 @@ def evaluate_ashare_panoramic(
     )
     assessments = None
     if history is None and (state_dir / "valuation_checks/latest.json").is_file():
-        assessments = reviewed_valuation_assessments(repo, cutoff_time(market_state["as_of_cst"]), market="a-share")
+        assessments = reviewed_valuation_assessments(
+            repo, cutoff_time(market_state["as_of_cst"]), market="a-share", include_split_guard=True
+        )
     elif history and (review := history["inputs"].get("reviewed_ashare_valuation")):
         if review["as_of_cst"] != market_state["as_of_cst"]:
             raise ValueError("A 股历史估值的复核时点与本次截点不符")

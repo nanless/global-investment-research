@@ -618,7 +618,7 @@ def describe_valuation(row, day):
     }
 
 
-def reviewed_valuation_assessments(root, cutoff, *, market=None):
+def reviewed_valuation_assessments(root, cutoff, *, market=None, include_split_guard=False):
     """Read the retained quote and annual filings when the quote was known by the cutoff."""
     snapshot = valuations.read_snapshot(root)
     if datetime.fromisoformat(snapshot["captured_at"]) > cutoff:
@@ -633,11 +633,44 @@ def reviewed_valuation_assessments(root, cutoff, *, market=None):
         if not visible:
             return None
         snapshot = max(visible, key=lambda item: item[:2])[2]
-    return {
-        row["key"]: describe_valuation(row, row["goal"])
-        for row in valuations.reviewed_rows(root, snapshot, as_of=cutoff)
-        if market is None or row["market"] == market
-    }
+    share_adj = {}
+    if include_split_guard:
+        if __package__:
+            from . import cn_annual_evidence
+        else:
+            import cn_annual_evidence
+        share_adj = {
+            **cn_annual_evidence.share_adjustments(root, as_of=cutoff),
+            **valuations.us_share_adjustments(root),
+        }
+    out = {}
+    for row in valuations.reviewed_rows(root, snapshot, as_of=cutoff):
+        if market is not None and row["market"] != market:
+            continue
+        desc = describe_valuation(row, row["goal"])
+        if include_split_guard and desc["annual_eps_status"] == "收盘待核":
+            annual = row.get("annual_eps")
+            splits = (
+                valuations.unadjusted_splits_after_eps(
+                    row["market"], annual, row.get("split_dates") or (), row["goal"]
+                )
+                if annual
+                else []
+            )
+            if splits:
+                action = share_adj.get(row["key"])
+                matched = (
+                    action is not None
+                    and splits == [action["ex_date"]]
+                    and annual["value"] == action["raw_diluted_eps"]
+                    and annual["period_end"] == action["annual_period_end"]
+                )
+                if matched and action.get("kind") == "spinoff":
+                    desc["annual_eps_status"] = "分拆后持续经营收益待核"
+                elif not (matched and action.get("can_adjust") and action.get("adjusted_diluted_eps", 0) > 0):
+                    desc["annual_eps_status"] = "年度后拆股需调整"
+        out[row["key"]] = desc
+    return out
 
 
 def gather(root, prices, sha, previous):
