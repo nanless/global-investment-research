@@ -1,0 +1,20 @@
+{
+  "edition_id": "2026-12-10_0730_r2",
+  "step": "reconcile-public",
+  "attempts": [
+    {
+      "started_at": "2026-12-10T09:26:46+08:00",
+      "finished_at": "2026-12-10T09:26:49+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "edition_public_claims.py",
+        "reconcile",
+        "--edition",
+        "2026-12-10_0730_r2"
+      ],
+      "output_sha256": "f772289c9bbe665b327025e15af92e528c2ae2072c435bdc160e38fa01d64f9c",
+      "summary": "致命错误：路径 'gold/daily/2026-12-08_1800_晚报_黄金深度研报.md' 不在 'a1422af907879733652b3afe64166d44e42f602e' 中\nTraceback (most recent call last):\n    raise CalledProcessError(retcode, process.args,\n                             output=stdout, stderr=stderr)\nsubprocess.CalledProcessError: Command '['git', '-C', '.', 'show', 'a1422af907879733652b3afe64166d44e42f602e:gold/daily/2026-12-08_1800_晚报_黄金深度研报.md']' returned non-zero exit status 128."
+    }
+  ]
+}

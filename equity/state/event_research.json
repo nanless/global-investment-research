@@ -619,6 +619,25 @@
         "date_precision": "window_tbd",
         "available_at": "2026-12-08T12:59:31.571903+08:00",
         "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "schedule:cn_politburo_cewc_window_20261207",
+        "title": "中央经济工作会议观察窗口（承接政治局稳市定调与上交所座谈会）",
+        "detail": "12月7日政治局会议已定调2027年更加积极有效财政与适度宽松货币政策及稳市机制，12月9日上交所表态抓紧研究更多增量稳市政策；截至12月10日08:35中央经济工作会议官方通稿尚未公布。",
+        "category": "top_politics",
+        "status": "已排期",
+        "source_url": "https://www.gov.cn/yaowen/liebiao/202612/content_7088062.htm",
+        "markets": [
+          "a_share",
+          "hk_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-10",
+        "scheduled_time_cst": "全天窗口",
+        "date_precision": "window_tbd",
+        "available_at": "2026-12-10T09:08:00.915405+08:00",
+        "provenance": "现行政策日历"
       }
     ],
     "schedule:us_treasury_part851_deadline_20261207": [
@@ -933,6 +952,25 @@
         "date_precision": "exact",
         "available_at": "2026-12-03T21:42:33.250870+08:00",
         "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "schedule:us_nov_cpi_inflation_20261210",
+        "title": "美国 11 月消费者物价指数和实际工资（美联储鹰派加息后首份通胀大考）",
+        "detail": "美联储今晨一致加息至4.00%–4.25%并将2027点阵抬至4.6%后，今晚21:30公布11月消费者物价指数（市场预期整体环比-0.1%、核心环比+0.2%），检验十年期美债4.92%能否守稳。",
+        "category": "macro_data",
+        "status": "已排期",
+        "source_url": "https://www.bls.gov/schedule/2026/12_sched.htm",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-10",
+        "scheduled_time_cst": "21:30",
+        "date_precision": "exact",
+        "available_at": "2026-12-10T09:08:00.915405+08:00",
+        "provenance": "现行政策日历"
       }
     ],
     "schedule:us_govt_shutdown_deadline_20261212": [
@@ -1010,6 +1048,25 @@
         "scheduled_time_cst": "12:59",
         "date_precision": "exact",
         "available_at": "2026-12-08T20:33:35.239620+08:00",
+        "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "schedule:us_govt_shutdown_deadline_20261212",
+        "title": "美国联邦政府临时拨款法案到期死线（众院344比74通过、参院僵持）",
+        "detail": "临时拨款法案于美东12月11日午夜（北京时间12月12日12:59）到期；美国众议院已以344比74通过临时拨款案，但参议院审议仍陷入僵局，停摆风险尚未解除。",
+        "category": "fiscal_policy",
+        "status": "已排期",
+        "source_url": "https://www.govinfo.gov/content/pkg/PLAW-119publ103/html/PLAW-119publ103.htm",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-12",
+        "scheduled_time_cst": "12:59",
+        "date_precision": "exact",
+        "available_at": "2026-12-10T09:08:00.915405+08:00",
         "provenance": "现行政策日历"
       }
     ],
@@ -7397,6 +7454,25 @@
         "date_precision": "exact",
         "available_at": "2026-12-08T12:59:31.571903+08:00",
         "provenance": "现行政策日历"
+      },
+      {
+        "event_id": "schedule:us_treasury_30y_auction_20261211",
+        "title": "美国财政部 220 亿美元三十年期国债续发拍卖",
+        "detail": "美东12月10日13:00（北京时间12月11日02:00）截标，紧接美联储加息与11月消费物价之后检验三十年期美债5.31%关口承接力。",
+        "category": "liquidity_treasury",
+        "status": "已排期",
+        "source_url": "https://home.treasury.gov/policy-issues/financing-the-government/quarterly-refunding/most-recent-quarterly-refunding-documents",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-11",
+        "scheduled_time_cst": "02:00",
+        "date_precision": "exact",
+        "available_at": "2026-12-10T09:08:00.915405+08:00",
+        "provenance": "现行政策日历"
       }
     ],
     "schedule:us_orcl_fy27_q2_earnings_20261215": [
@@ -7763,6 +7839,284 @@
         "scheduled_time_cst": "美东盘后生效，时刻未列",
         "date_precision": "window_tbd",
         "available_at": "2026-12-08T20:33:35.239620+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_fomc_hike_dotplot_20261210m": [
+      {
+        "event_id": "brief:us_fomc_hike_dotplot_20261210m",
+        "title": "美联储一致加息25基点至4.00%至4.25%，2027年点阵中值骤抬至4.6%",
+        "detail": "北京时间12月10日03:00，美联储主席凯文·沃什率联邦公开市场委员会以12比0全票加息25基点至4.00%至4.25%（准备金利率4.15%、隔夜逆回购4.00%、常备回购4.25%），并将2027年利率点阵图中值骤抬50基点至4.6%、长期中性利率调至3.4%，同步上调2026年增长预期至2.9%与2027年核心通胀预期至2.7%。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold",
+          "hk_stock",
+          "a_share",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-10",
+        "authority": "美联储联邦公开市场委员会",
+        "available_at": "2026-12-10T09:08:00.915405+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:hk_hkma_base_rate_450_short_2447_20261210m": [
+      {
+        "event_id": "brief:hk_hkma_base_rate_450_short_2447_20261210m",
+        "title": "香港金管局随美联储加息至4.50%，港股卖空飙至24.47%叠华润置地折价供股",
+        "detail": "香港金管局今晨随美联储同步上调贴现窗基本利率25基点至4.50%，实际银行体系总结余稳守540.65亿港元；12月9日港股四基准齐跌、主板缩量12.26%至1,560.73亿港元、官方指定证券卖空飙至381.89亿（占24.47%连四日破两成，个股15.41%、基金卖空暴增65.6%），华润置地01109.HK推百供十五折价25.38%筹233.4亿港元拖累地产挫2.07%。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/12/20261210-3/",
+        "markets": [
+          "hk_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-10",
+        "authority": "香港金管局与香港交易所",
+        "available_at": "2026-12-10T09:08:00.915405+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_ashare_shrink_csi300_below4000_cpi_ppi_20261210m": [
+      {
+        "event_id": "brief:cn_ashare_shrink_csi300_below4000_cpi_ppi_20261210m",
+        "title": "A股缩量至1.42万亿沪深300破四千关，11月工业品出厂价涨5.3%现物价剪刀差",
+        "detail": "12月9日国家统计局公布11月居民消费物价同比+0.6%（环比-0.2%）、工业品出厂价同比+5.3%（采掘+22.8%、原材料+11.6%、生活资料-0.4%）；同日沪深全天缩量8.72%至14,218.22亿元，沪深300收3,995.85点（-0.45%）失守四千关，申万31行业仅3涨28跌、五大权益宽基净流出逾70亿元，中金所近月平空令表面净空减至98,621手但远月与外资逆势加空。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://www.stats.gov.cn/sj/zxfb/202612/t20261209_1966049.html",
+        "markets": [
+          "a_share",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-10",
+        "authority": "国家统计局与沪深交易所",
+        "available_at": "2026-12-10T09:08:00.915405+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_14_qdii_halts_123088_trap_20261210m": [
+      {
+        "event_id": "brief:cn_14_qdii_halts_123088_trap_20261210m",
+        "title": "今早沪深十四只高溢价美股基金停牌一小时，威唐转债停牌严防误转股立亏44%",
+        "detail": "12月10日09:30至10:30，深市8只与沪市6只高溢价美股跨境基金合计14只集体停牌（含景顺159509溢价+37.33%、全球芯片501225 +25.29%、易方达159696 +18.75%、国泰513100 +18.02%、博时513500 +10.64%）；中韩半导体513310降级仅发预警但溢价仍+7.80%；威唐转债123088今日停牌，误转股对比115元到期价立亏-44.00%，聚隆123209明截止回售严禁误报，明日收市后中证半年度调样实施。",
+        "category": "regulation_trade",
+        "status": "已公布",
+        "source_url": "https://www.csindex.com.cn/zh-CN/about/news",
+        "markets": [
+          "a_share",
+          "us_stock",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-10",
+        "authority": "沪深交易所与中证指数公司",
+        "available_at": "2026-12-10T09:08:00.915405+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:gold_ny_3832_gate4_2of4_redlock_20261210m": [
+      {
+        "event_id": "brief:gold_ny_3832_gate4_2of4_redlock_20261210m",
+        "title": "纽约金收3,832.58美元站上前高返过两关（2/4），右侧仍锁红灯停、左侧底仓上限3.51%",
+        "detail": "12月9日纽约现货金收3,832.58美元（+1.97%）严格站上12月8日前高3,801.25美元令第四关翻绿，叠恐慌指数暂定收20.73达标，黄金右侧回升至过两关（2/4）；但同日美国财政部十年期实际利率2.81%（高于2.72%门槛）与12月8日两年期利差+94基点（高于55基点门槛）仍未过关，上金所Au99.99官收807.40元/克且夜盘02:30早于03:00议息收市，09:00存补涨缺口。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-09&end_date=2026-12-09",
+        "markets": [
+          "gold",
+          "a_share",
+          "hk_stock",
+          "us_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-10",
+        "authority": "上海黄金交易所与美国财政部",
+        "available_at": "2026-12-10T09:08:00.915405+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_nvda_10q_avgo_blowout_eu_dma_20261210m": [
+      {
+        "event_id": "brief:us_nvda_10q_avgo_blowout_eu_dma_20261210m",
+        "title": "英伟达压线补交季报零重述但内控调查未清，博通人工智能指引超预期、费城半导体飙3.29%",
+        "detail": "12月9日费城半导体大涨3.29%收9,228.14点而标普500缩量微涨0.01%报7,258.07；英伟达压线补交正式三季报确认零历史财务重述（营收1,158.44亿、每股收益2.70美元），但内控重大缺陷、旧审计意见失效及司法部证监会出口调查仍在推进；博通第四财季营收大增97%至354.42亿、人工智能芯片暴增245%至223亿且抬高2027财年目标至1,250亿；微软（-3.98%）亚马逊遭欧盟云守门人裁定、特斯拉续挫4.30%、奥多比挫5.66%。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000095/q3fy27nt10-q.htm",
+        "markets": [
+          "us_stock",
+          "a_share",
+          "hk_stock",
+          "non_us_global_satellite"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-10",
+        "authority": "美国证券交易委员会与发行人公告",
+        "available_at": "2026-12-10T09:08:00.915405+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_treasury_492_cpi_shutdown_trio_20261210m": [
+      {
+        "event_id": "brief:us_treasury_492_cpi_shutdown_trio_20261210m",
+        "title": "十年期美债官收降至4.92%，美国众院通过临时拨款但参院僵持、今晚迎十一月消费物价",
+        "detail": "受390亿美元十年债强拍与议息买盘支撑，12月9日美国财政部十年期国债官收日降9基点至4.92%、两年期4.78%、三十年期5.31%、实际利率2.81%，纽约联储常备回购仅900万美元但银行准备金2.911万亿仍低于三万亿；美国众议院以344比74通过临时拨款案但参议院停滞，12月12日12:59停摆风险未除，今晚21:30迎美国11月消费物价、明晨02:00迎220亿三十年美债拍卖。",
+        "category": "fiscal_policy",
+        "status": "已公布",
+        "source_url": "https://www.bls.gov/schedule/2026/12_sched.htm",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-10",
+        "authority": "美国财政部与劳工统计局",
+        "available_at": "2026-12-10T09:08:00.915405+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_bonds_15368_thu_repo_3day_20261210m": [
+      {
+        "event_id": "brief:cn_bonds_15368_thu_repo_3day_20261210m",
+        "title": "中债十年期官收降至1.5368%、七天回购定盘创七十九个月新低，周四逆回购享三天计息窗",
+        "detail": "12月9日央行开展2,425亿元隔夜逆回购（1.25%）净投放570亿元，银行间七天回购加权1.2685%创七十九个月新低、隔夜1.2467%；中债官方曲线全线下移（两年期1.1378%、十年期1.5368%、三十年期2.0059%），同日中美十年利差收窄至-338.32基点；交易所端迎周四三天计息窗，GC001收1.425%、R-001收1.405%，三十年国债511090与十年国债511260双获净流入。",
+        "category": "liquidity_treasury",
+        "status": "已公布",
+        "source_url": "https://yield.chinabond.com.cn/cbweb-pbc-web/pbc/more?locale=cn_ZH",
+        "markets": [
+          "rates_bonds_core",
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-10",
+        "authority": "中央结算公司与中国人民银行",
+        "available_at": "2026-12-10T09:08:00.915405+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_sse_stabilization_corp_actions_20261210m": [
+      {
+        "event_id": "brief:cn_sse_stabilization_corp_actions_20261210m",
+        "title": "上交所座谈会表态研究更多增量稳市政策，工行定增获批、招行赎回永续债、东吴并购获批",
+        "detail": "12月9日上交所召开专家座谈会，明确抓紧研究出台更多增量稳市政策，呼应12月7日政治局会议稳市机制定调（中央经济工作会议官方通稿尚未发布）；公司层面工商银行601398获证监会A股定增注册批复，招商银行600036公告全额赎回430亿元永续债，东吴证券115.19亿元并购东海证券获批，中际旭创300308披露回购进展。",
+        "category": "fiscal_policy",
+        "status": "已公布",
+        "source_url": "https://www.gov.cn/yaowen/liebiao/202612/content_7088062.htm",
+        "markets": [
+          "a_share",
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-09",
+        "authority": "上交所与上市公司公告",
+        "available_at": "2026-12-10T09:08:00.915405+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:hk_mof_cgb_9b_evergrande_delist_20261210m": [
+      {
+        "event_id": "brief:hk_mof_cgb_9b_evergrande_delist_20261210m",
+        "title": "财政部在港90亿元人民币国债录3.59倍强认购，恒大汽车12月14日正式除牌严禁博弈",
+        "detail": "12月9日财政部在香港招标发行90亿元人民币国债录得3.59倍强劲认购，二年、三年、五年、十五年期中标利率分别为1.18%、1.20%、1.31%、1.83%；港交所上市除牌方面，恒大汽车00708.HK将于12月14日09:00正式取消上市地位，晶存科技06800.HK今起至12月15日招股，汇丰00005.HK续回购71.24万股（本轮累计4.736亿美元）。",
+        "category": "liquidity_treasury",
+        "status": "已公布",
+        "source_url": "https://www.hkma.gov.hk/chi/data-publications-and-research/data-and-statistics/daily-monetary-statistics/",
+        "markets": [
+          "hk_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-09",
+        "authority": "财政部、香港金管局与港交所",
+        "available_at": "2026-12-10T09:08:00.915405+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:global_boc_hike_nonus_topix_discount_20261210m": [
+      {
+        "event_id": "brief:global_boc_hike_nonus_topix_discount_20261210m",
+        "title": "加拿大央行加息至2.75%、欧股官收普涨，境内东证基金513800转为贴水-0.92%",
+        "detail": "加拿大央行12月9日同步加息25基点至2.75%；同日欧洲四大股指官收普涨（德国DAX +0.84%、法国CAC +0.79%、欧洲斯托克50 +0.59%、富时100 +0.24%），印度Nifty50收涨0.11%报25,963.35点；日本东证前日收跌0.57%、日经收跌1.10%但今晨反弹+0.71%，境内南方日本东证基金513800（跟踪东证指数）对照12月9日同日官净转为-0.92%贴水，德国159561仅+0.15%接近平价。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://www.bankofcanada.ca/core-functions/monetary-policy/key-interest-rate/",
+        "markets": [
+          "non_us_global_satellite",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-10",
+        "authority": "加拿大央行与亚欧交易所",
+        "available_at": "2026-12-10T09:08:00.915405+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:global_btc_firewall_42_20261210m": [
+      {
+        "event_id": "brief:global_btc_firewall_42_20261210m",
+        "title": "离岸比特币报50,270.76美元仅作只读观察，境内严守央行银发〔2026〕42号零配红线",
+        "detail": "12月10日07:59离岸比特币报50,270.76美元（+5.95%），仅作海外美元流动性只读温度计；依据中国人民银行等部门银发〔2026〕42号文，中国大陆境内严格禁止个人配置、买卖或定投任何虚拟货币，微策略与涉币标的同步保持0%。",
+        "category": "regulation_trade",
+        "status": "已公布",
+        "source_url": "https://api.exchange.coinbase.com/products/BTC-USD/ticker",
+        "markets": [
+          "us_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-10",
+        "authority": "中国人民银行等部门（银发〔2026〕42号）",
+        "available_at": "2026-12-10T09:08:00.915405+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:cn_14_qdii_halts_123088_halt_20261210": [
+      {
+        "event_id": "schedule:cn_14_qdii_halts_123088_halt_20261210",
+        "title": "沪深14只高溢价跨境基金停牌一小时、威唐转债123088停牌与优邦科技301639申购",
+        "detail": "深市8只与沪市6只高溢价美股基金今早09:30–10:30停牌（159509溢价+37.33%、501225 +25.29%、513100 +18.02%、513500 +10.64%）；威唐转债123088今起停牌至12月15日兑付115元，严禁误转股（立亏-44.00%）；中装转2、财通与能化三只转债今日摘牌；周四逆回购享三天计息窗。",
+        "category": "regulation_trade",
+        "status": "已排期",
+        "source_url": "https://www.csindex.com.cn/zh-CN/about/news",
+        "markets": [
+          "a_share",
+          "us_stock"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-10",
+        "scheduled_time_cst": "09:30–10:30 停牌与全天停牌",
+        "date_precision": "window_tbd",
+        "available_at": "2026-12-10T09:08:00.915405+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:us_eia_natgas_20261210": [
+      {
+        "event_id": "schedule:us_eia_natgas_20261210",
+        "title": "美国能源信息署（EIA）周度天然气库存报告",
+        "detail": "冬季取暖高峰期核验北美天然气去库斜率，交叉对照欧洲天然气78.05欧元高位与原油成品油全面累库格局。",
+        "category": "geopolitics_energy",
+        "status": "已排期",
+        "source_url": "https://www.eia.gov/naturalgas/weekly/",
+        "markets": [
+          "us_stock",
+          "gold",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-10",
+        "scheduled_time_cst": "23:30",
+        "date_precision": "exact",
+        "available_at": "2026-12-10T09:08:00.915405+08:00",
         "provenance": "现行政策日历"
       }
     ]

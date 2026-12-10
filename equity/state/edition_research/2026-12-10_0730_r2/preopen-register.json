@@ -1,0 +1,19 @@
+{
+  "edition_id": "2026-12-10_0730_r2",
+  "step": "preopen-register",
+  "attempts": [
+    {
+      "started_at": "2026-12-10T09:28:28+08:00",
+      "finished_at": "2026-12-10T09:28:29+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_forward_trial.py",
+        "register",
+        "--eligible-only"
+      ],
+      "output_sha256": "e8e9280a3be599afdf2db8c1ca5a97795a58bba00bbcb3870b613d9532d6252f",
+      "summary": "a-share 2026-12-10 已开始，跳过这一场的新登记\nhk-stock 2026-12-10 已开始，跳过这一场的新登记\n  File \"./scripts/equity_forward_trial.py\", line 177, in build\n    raise ValueError(\"市场与个股行情起点未对齐\")\nValueError: 市场与个股行情起点未对齐"
+    }
+  ]
+}

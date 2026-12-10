@@ -1,7 +1,7 @@
 {
   "schema_version": "2.1",
-  "as_of_cst": "2026-12-08T23:36:00+08:00",
-  "edition_id": "2026-12-08_1800_r3",
+  "as_of_cst": "2026-12-10T09:29:30+08:00",
+  "edition_id": "2026-12-10_0730_r2",
   "period_slug": "2026_12",
   "schedule_cst": [
     "07:30",
@@ -14,12 +14,12 @@
     "18:00"
   ],
   "alert_level": "L1",
-  "alert_label": "A股缩量至1.56万亿却现五千股普涨与期指增空5,463手、港股南向回流98亿对冲20.24%高沽空、美股明停8只纳指基叠太空探索解禁与英伟达补报死线，黄金右侧过一关（1/4）红灯停仍锁追涨与金矿0%。",
+  "alert_label": "美联储12–0加息25基点且2027点阵骤鹰至4.6%，香港金管局同步加息至4.50%；A股缩量至1.42万亿、沪深300破四千关，今避威唐误转与14只停牌基；港股卖空飙至24.47%叠华润置地折价供股；黄金破前高返过两关（2/4）仍锁右侧红灯停（追涨与金矿严锁0%、左侧实物底仓上限3.51%）。",
   "rsi_enabled": true,
   "ssot_links": {
     "gold_snapshot_path": "../gold/data_snapshot.json",
-    "gold_snapshot_as_of": "2026-12-08 18:45",
-    "gold_edition_id": "2026-12-08_1800_r3"
+    "gold_snapshot_as_of": "2026-12-10 08:20",
+    "gold_edition_id": "2026-12-10_0730_r2"
   },
   "markets": {
     "a_share": {
@@ -28,40 +28,40 @@
       "score": "2.0/6",
       "score_num": 2.0,
       "equity_cap_pct": 40,
-      "fomo_threshold": "上证守住3500点且沪深300连续三个交易日放量收于4025点上方，再结合期货持仓核实。12月8日十二基准仅上证50微跌0.06%、全市场5,235股收涨且申万29涨2跌，但沪深两市缩量1.04%至15,594.91亿元（含北交所15,704.98亿元）、沪深300官收4,013.84点仍在4,025点下方、中金所前二十席位四指净空猛增5,463手（中证500期指IC2612结算年化贴水16.11%），维持红灯防守与左侧分批低吸纪律。",
-      "benchmark_sse": 3639.59,
-      "benchmark_csi300": 4013.84,
-      "benchmark_csi_dividend": 5531.3,
+      "fomo_threshold": "上证守住3500点且沪深300官收站上4,050点、沪深两市全日成交突破1.8万亿元、宽基份额转净申购且中证500远近月基差企稳。12月9日沪深300官收3,995.85点（-0.45%）失守四千关、沪深全天缩量8.72%至14,218.22亿元（含北交14,313.58亿元）、申万31行业仅3涨28跌，中金所近月平空令前二十净空表面减6,392手至98,621手但远月与外资仍在逆势加空，维持2.0/6红灯防守与左侧三档限价低吸纪律。",
+      "benchmark_sse": 3635.07,
+      "benchmark_csi300": 3995.85,
+      "benchmark_csi_dividend": 5507.42,
       "csi300_200w": 4025,
       "sse_200w": 3427,
-      "margin_balance_100m": 22108.39,
-      "margin_balance_date": "2026-12-07",
-      "sse_margin_1127_100m": 11625.44,
-      "pboc_total_net_100m": -1190,
-      "pboc_op_date": "2026-12-08",
-      "pe_ttm": 13.11,
+      "margin_balance_100m": 22260.24,
+      "margin_balance_date": "2026-12-08",
+      "sse_margin_1127_100m": 11685.66,
+      "pboc_total_net_100m": 570,
+      "pboc_op_date": "2026-12-09",
+      "pe_ttm": 13.07,
       "pe_fwd": 12.81,
-      "cgb10y_pct": 1.5461,
-      "erp_ttm_pct": 6.08,
-      "erp_fwd_pct": 6.26,
+      "cgb10y_pct": 1.5368,
+      "erp_ttm_pct": 6.11,
+      "erp_fwd_pct": 6.27,
       "stock_pool_count": 76,
-      "latest_daily": "daily/2026-12-08_1800_a_share_r3.md",
+      "latest_daily": "daily/2026-12-10_0730_a_share_r2.md",
       "flagship_last_updated": "2026-12-02",
       "index_matrix": [
         {
           "id": "idx_sh000001",
           "code": "000001",
           "name": "上证指数",
-          "value": 3639.59,
-          "change_pct": 1.08,
-          "previous_value": 3600.62,
-          "previous_observation_date": "2026-12-07",
+          "value": 3635.07,
+          "change_pct": -0.12,
+          "previous_value": 3639.59,
+          "previous_observation_date": "2026-12-08",
           "comparison_basis": "previous_close",
-          "observation_date": "2026-12-08",
-          "as_of": "2026-12-08 15:00 官收",
+          "observation_date": "2026-12-09",
+          "as_of": "2026-12-09 15:00 官收",
           "quote_status": "官收",
-          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000001&startDate=20261207&endDate=20261208",
-          "previous_source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000001&startDate=20261201&endDate=20261207",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000001&startDate=20261208&endDate=20261209",
+          "previous_source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000001&startDate=20261207&endDate=20261208",
           "rank": 1,
           "tier_label": "核心指数"
         },
@@ -69,16 +69,16 @@
           "id": "idx_sh000300",
           "code": "000300",
           "name": "沪深300",
-          "value": 4013.84,
-          "change_pct": 0.49,
-          "previous_value": 3994.11,
-          "previous_observation_date": "2026-12-07",
+          "value": 3995.85,
+          "change_pct": -0.45,
+          "previous_value": 4013.84,
+          "previous_observation_date": "2026-12-08",
           "comparison_basis": "previous_close",
-          "observation_date": "2026-12-08",
-          "as_of": "2026-12-08 15:00 官收",
+          "observation_date": "2026-12-09",
+          "as_of": "2026-12-09 15:00 官收",
           "quote_status": "官收",
-          "source_url": "https://qt.gtimg.cn/q=sh000300",
-          "previous_source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000300&startDate=20261201&endDate=20261207",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000300&startDate=20261208&endDate=20261209",
+          "previous_source_url": "https://qt.gtimg.cn/q=sh000300",
           "rank": 2,
           "tier_label": "主要基准"
         },
@@ -86,13 +86,13 @@
           "id": "idx_sz399001",
           "code": "399001",
           "name": "深证成指",
-          "value": 10768.18,
-          "change_pct": 1.59,
-          "previous_value": 10599.24,
-          "previous_observation_date": "2026-12-07",
+          "value": 10667.45,
+          "change_pct": -0.94,
+          "previous_value": 10768.18,
+          "previous_observation_date": "2026-12-08",
           "comparison_basis": "previous_close",
-          "observation_date": "2026-12-08",
-          "as_of": "2026-12-08 15:00 官收",
+          "observation_date": "2026-12-09",
+          "as_of": "2026-12-09 15:00 官收",
           "quote_status": "官收",
           "source_url": "https://www.szse.cn/api/market/ssjjhq/getHistoryData?cycleType=32&marketId=1&code=399001",
           "previous_source_url": "https://www.szse.cn/api/market/ssjjhq/getHistoryData?cycleType=32&marketId=1&code=399001",
@@ -103,16 +103,16 @@
           "id": "idx_sh000510",
           "code": "000510",
           "name": "中证A500",
-          "value": 4838.15,
-          "change_pct": 1.01,
-          "previous_value": 4789.91,
-          "previous_observation_date": "2026-12-07",
+          "value": 4814.68,
+          "change_pct": -0.49,
+          "previous_value": 4838.15,
+          "previous_observation_date": "2026-12-08",
           "comparison_basis": "previous_close",
-          "observation_date": "2026-12-08",
-          "as_of": "2026-12-08 15:00 官收",
+          "observation_date": "2026-12-09",
+          "as_of": "2026-12-09 15:00 官收",
           "quote_status": "官收",
-          "source_url": "https://qt.gtimg.cn/q=sh000510",
-          "previous_source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000510&startDate=20261201&endDate=20261207",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000510&startDate=20261208&endDate=20261209",
+          "previous_source_url": "https://qt.gtimg.cn/q=sh000510",
           "rank": 4,
           "tier_label": "主要基准"
         },
@@ -120,16 +120,16 @@
           "id": "idx_sh000016",
           "code": "000016",
           "name": "上证50",
-          "value": 2820.38,
-          "change_pct": -0.06,
-          "previous_value": 2822.08,
-          "previous_observation_date": "2026-12-07",
+          "value": 2823.69,
+          "change_pct": 0.12,
+          "previous_value": 2820.38,
+          "previous_observation_date": "2026-12-08",
           "comparison_basis": "previous_close",
-          "observation_date": "2026-12-08",
-          "as_of": "2026-12-08 15:00 官收",
+          "observation_date": "2026-12-09",
+          "as_of": "2026-12-09 15:00 官收",
           "quote_status": "官收",
-          "source_url": "https://qt.gtimg.cn/q=sh000016",
-          "previous_source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000016&startDate=20261201&endDate=20261207",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000016&startDate=20261208&endDate=20261209",
+          "previous_source_url": "https://qt.gtimg.cn/q=sh000016",
           "rank": 5,
           "tier_label": "进阶指数"
         },
@@ -137,13 +137,13 @@
           "id": "idx_sz399006",
           "code": "399006",
           "name": "创业板指",
-          "value": 2335.84,
-          "change_pct": 1.51,
-          "previous_value": 2301.07,
-          "previous_observation_date": "2026-12-07",
+          "value": 2304.29,
+          "change_pct": -1.35,
+          "previous_value": 2335.84,
+          "previous_observation_date": "2026-12-08",
           "comparison_basis": "previous_close",
-          "observation_date": "2026-12-08",
-          "as_of": "2026-12-08 15:00 官收",
+          "observation_date": "2026-12-09",
+          "as_of": "2026-12-09 15:00 官收",
           "quote_status": "官收",
           "source_url": "https://www.szse.cn/api/market/ssjjhq/getHistoryData?cycleType=32&marketId=1&code=399006",
           "previous_source_url": "https://www.szse.cn/api/market/ssjjhq/getHistoryData?cycleType=32&marketId=1&code=399006",
@@ -154,16 +154,16 @@
           "id": "idx_sh000688",
           "code": "000688",
           "name": "科创50",
-          "value": 1366.16,
-          "change_pct": 2.85,
-          "previous_value": 1328.37,
-          "previous_observation_date": "2026-12-07",
+          "value": 1381.0,
+          "change_pct": 1.09,
+          "previous_value": 1366.16,
+          "previous_observation_date": "2026-12-08",
           "comparison_basis": "previous_close",
-          "observation_date": "2026-12-08",
-          "as_of": "2026-12-08 15:00 官收",
+          "observation_date": "2026-12-09",
+          "as_of": "2026-12-09 15:00 官收",
           "quote_status": "官收",
-          "source_url": "https://qt.gtimg.cn/q=sh000688",
-          "previous_source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000688&startDate=20261201&endDate=20261207",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000688&startDate=20261208&endDate=20261209",
+          "previous_source_url": "https://qt.gtimg.cn/q=sh000688",
           "rank": 7,
           "tier_label": "进阶指数"
         },
@@ -171,16 +171,16 @@
           "id": "idx_sh000905",
           "code": "000905",
           "name": "中证500",
-          "value": 6523.39,
-          "change_pct": 2.65,
-          "previous_value": 6354.94,
-          "previous_observation_date": "2026-12-07",
+          "value": 6494.16,
+          "change_pct": -0.45,
+          "previous_value": 6523.39,
+          "previous_observation_date": "2026-12-08",
           "comparison_basis": "previous_close",
-          "observation_date": "2026-12-08",
-          "as_of": "2026-12-08 15:00 官收",
+          "observation_date": "2026-12-09",
+          "as_of": "2026-12-09 15:00 官收",
           "quote_status": "官收",
-          "source_url": "https://qt.gtimg.cn/q=sh000905",
-          "previous_source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000905&startDate=20261201&endDate=20261207",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000905&startDate=20261208&endDate=20261209",
+          "previous_source_url": "https://qt.gtimg.cn/q=sh000905",
           "rank": 8,
           "tier_label": "进阶指数"
         },
@@ -188,16 +188,16 @@
           "id": "idx_sh000852",
           "code": "000852",
           "name": "中证1000",
-          "value": 6175.06,
-          "change_pct": 3.26,
-          "previous_value": 5980.25,
-          "previous_observation_date": "2026-12-07",
+          "value": 6115.92,
+          "change_pct": -0.96,
+          "previous_value": 6175.06,
+          "previous_observation_date": "2026-12-08",
           "comparison_basis": "previous_close",
-          "observation_date": "2026-12-08",
-          "as_of": "2026-12-08 15:00 官收",
+          "observation_date": "2026-12-09",
+          "as_of": "2026-12-09 15:00 官收",
           "quote_status": "官收",
-          "source_url": "https://qt.gtimg.cn/q=sh000852",
-          "previous_source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000852&startDate=20261201&endDate=20261207",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000852&startDate=20261208&endDate=20261209",
+          "previous_source_url": "https://qt.gtimg.cn/q=sh000852",
           "rank": 9,
           "tier_label": "辅助观察"
         },
@@ -205,16 +205,16 @@
           "id": "idx_sh000922",
           "code": "000922",
           "name": "中证红利",
-          "value": 5531.3,
-          "change_pct": 0.57,
-          "previous_value": 5499.92,
-          "previous_observation_date": "2026-12-07",
+          "value": 5507.42,
+          "change_pct": -0.43,
+          "previous_value": 5531.3,
+          "previous_observation_date": "2026-12-08",
           "comparison_basis": "previous_close",
-          "observation_date": "2026-12-08",
-          "as_of": "2026-12-08 15:00 官收",
+          "observation_date": "2026-12-09",
+          "as_of": "2026-12-09 15:00 官收",
           "quote_status": "官收",
-          "source_url": "https://qt.gtimg.cn/q=sh000922",
-          "previous_source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000922&startDate=20261201&endDate=20261207",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000922&startDate=20261208&endDate=20261209",
+          "previous_source_url": "https://qt.gtimg.cn/q=sh000922",
           "rank": 10,
           "tier_label": "辅助观察"
         },
@@ -222,16 +222,16 @@
           "id": "idx_bj899050",
           "code": "899050",
           "name": "北证50",
-          "value": 825.695,
-          "change_pct": 3.75,
-          "previous_value": 795.818,
-          "previous_observation_date": "2026-12-07",
+          "value": 815.787,
+          "change_pct": -1.2,
+          "previous_value": 825.695,
+          "previous_observation_date": "2026-12-08",
           "comparison_basis": "previous_close",
-          "observation_date": "2026-12-08",
-          "as_of": "2026-12-08 15:00 官收",
+          "observation_date": "2026-12-09",
+          "as_of": "2026-12-09 15:00 官收",
           "quote_status": "官收",
-          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=899050&startDate=20261207&endDate=20261208",
-          "previous_source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=899050&startDate=20261201&endDate=20261207",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=899050&startDate=20261208&endDate=20261209",
+          "previous_source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=899050&startDate=20261207&endDate=20261208",
           "rank": 11,
           "tier_label": "辅助观察"
         },
@@ -239,28 +239,28 @@
           "id": "idx_sh000832",
           "code": "000832",
           "name": "中证转债",
-          "value": 435.37,
-          "change_pct": 1.47,
-          "previous_value": 429.05,
-          "previous_observation_date": "2026-12-07",
+          "value": 432.8,
+          "change_pct": -0.59,
+          "previous_value": 435.37,
+          "previous_observation_date": "2026-12-08",
           "comparison_basis": "previous_close",
-          "observation_date": "2026-12-08",
-          "as_of": "2026-12-08 15:00 官收",
+          "observation_date": "2026-12-09",
+          "as_of": "2026-12-09 15:00 官收",
           "quote_status": "官收",
-          "source_url": "https://qt.gtimg.cn/q=sh000832",
-          "previous_source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000832&startDate=20261201&endDate=20261207",
+          "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000832&startDate=20261208&endDate=20261209",
+          "previous_source_url": "https://qt.gtimg.cn/q=sh000832",
           "rank": 12,
           "tier_label": "辅助观察"
         }
       ],
-      "pe_ttm_observation_date": "2026-12-07",
+      "pe_ttm_observation_date": "2026-12-09",
       "pe_fwd_observation_date": "2026-11-27",
-      "erp_ttm_pct_observation_date": "2026-12-08",
-      "erp_fwd_pct_observation_date": "2026-12-08",
-      "margin_balance_note": "12月7日沪深两所两融全口径官值22,108.39亿元（沪市11,625.32亿元-23.78亿元、深市10,483.07亿元-24.12亿元，合降47.90亿元），计入北交所74.04亿元（+0.05亿元）三市合计22,182.44亿元，连降两日。",
+      "erp_ttm_pct_observation_date": "2026-12-09",
+      "erp_fwd_pct_observation_date": "2026-12-09",
+      "margin_balance_note": "12月8日三市官方两融全口径余额22,260.24亿元（日增+77.80亿元）；12月9日沪市两融11,685.66亿元（+7.73亿元）、北交所73.80亿元（-0.42亿元），深市12月9日两融终值待早间披露后合算。",
       "sse_200w_observation_date": "2026-12-04",
       "csi300_200w_observation_date": "2026-12-04",
-      "pboc_op_note": "央行12月8日（公告〔2026〕第238号）开展1,855亿元隔夜逆回购（1.25%），对冲今日到期3,045亿元实现净回笼1,190亿元；日终资金宽松，上交所国债逆回购GC001官收0.950%（-6.5基点）、深交所R-001官收0.925%（-5.0基点）、银行间DR001加权1.2515%、DR007加权1.2745%，中债12月8日官表两年期1.1628%/十年期1.5461%/三十年期2.0214%。"
+      "pboc_op_note": "央行12月9日开展2,425亿元隔夜逆回购（1.25%）实现净投放+570亿元；交易所短端周四三天计息前抬升，上交所GC001官收1.425%（+47.5基点）、深交所R-001官收1.405%，银行间DR001加权1.2467%、DR007创七十九个月新低1.2685%；中债12月9日官表两年期1.1378%/十年期1.5368%/三十年期2.0059%。"
     },
     "hk_stock": {
       "lamp": "red",
@@ -270,45 +270,45 @@
       "offshore_equity_cap_pct": 35,
       "onshore_connect_cap_pct": 25,
       "fomo_threshold": "恒指连续三个交易日放量收于200日均线上方，沽空占比回落至18%以下且剔除盈富基金后南向转正，再检查港元汇率与银行体系总结余。",
-      "benchmark_hsi": 22552.78,
-      "benchmark_hstech": 3548.75,
-      "benchmark_hscei": 7552.32,
-      "hsi_200d": 24894.09,
-      "hsi_ma200_gap_pct": -9.41,
-      "hstech_200d": 4573.0,
-      "hstech_ma200_gap_pct": -22.4,
+      "benchmark_hsi": 22443.29,
+      "benchmark_hstech": 3523.02,
+      "benchmark_hscei": 7518.95,
+      "hsi_200d": 24829.3,
+      "hsi_ma200_gap_pct": -9.61,
+      "hstech_200d": 4545.18,
+      "hstech_ma200_gap_pct": -22.49,
       "hsi_52w_high": 28056.1,
       "hsi_night_live": null,
       "hsi_adr_implied": null,
-      "turnover_hkd_b": 177.87,
-      "short_sell_ratio_pct": 20.24,
-      "southbound_daily_hkd_b": 9.831,
+      "turnover_hkd_b": 156.07,
+      "short_sell_ratio_pct": 24.47,
+      "southbound_daily_hkd_b": 3.691,
       "southbound_mtd_hkd_b": null,
       "southbound_ytd_hkd_b": null,
-      "hsahp_index": 137.29,
+      "hsahp_index": 137.32,
       "pe_ttm": 10.52,
       "pe_fwd": 9.9,
-      "erp_usd_anchor_ttm_pct": 4.5,
-      "erp_cny_anchor_ttm_pct": 7.96,
-      "erp_usd_anchor_fwd_pct": 5.09,
-      "erp_cny_anchor_fwd_pct": 8.55,
+      "erp_usd_anchor_ttm_pct": 4.59,
+      "erp_cny_anchor_ttm_pct": 7.97,
+      "erp_usd_anchor_fwd_pct": 5.18,
+      "erp_cny_anchor_fwd_pct": 8.56,
       "stock_pool_count": 75,
       "delisted_blocked_tickers": [
         "00011.HK"
       ],
-      "latest_daily": "daily/2026-12-08_1800_hk_stock_r3.md",
+      "latest_daily": "daily/2026-12-10_0730_hk_stock_r2.md",
       "flagship_last_updated": "2026-12-02",
       "index_matrix": [
         {
           "id": "idx_hkHSI",
           "code": "HSI",
           "name": "恒生指数",
-          "value": 22552.78,
-          "change_pct": 0.9,
-          "previous_value": 22351.86,
-          "previous_observation_date": "2026-12-07",
-          "observation_date": "2026-12-08",
-          "as_of": "2026-12-08 16:08 官收",
+          "value": 22443.29,
+          "change_pct": -0.49,
+          "previous_value": 22552.78,
+          "previous_observation_date": "2026-12-08",
+          "observation_date": "2026-12-09",
+          "as_of": "2026-12-09 16:08 官收",
           "quote_status": "官收",
           "rank": 1,
           "tier_label": "核心指数",
@@ -320,12 +320,12 @@
           "id": "idx_hkHSTECH",
           "code": "HSTECH",
           "name": "恒生科技",
-          "value": 3548.75,
-          "change_pct": 1.33,
-          "previous_value": 3502.17,
-          "previous_observation_date": "2026-12-07",
-          "observation_date": "2026-12-08",
-          "as_of": "2026-12-08 16:08 官收",
+          "value": 3523.02,
+          "change_pct": -0.73,
+          "previous_value": 3548.75,
+          "previous_observation_date": "2026-12-08",
+          "observation_date": "2026-12-09",
+          "as_of": "2026-12-09 16:08 官收",
           "quote_status": "官收",
           "rank": 2,
           "tier_label": "主要基准",
@@ -337,12 +337,12 @@
           "id": "idx_hkHSCEI",
           "code": "HSCEI",
           "name": "恒生国企",
-          "value": 7552.32,
-          "change_pct": 0.76,
-          "previous_value": 7495.19,
-          "previous_observation_date": "2026-12-07",
-          "observation_date": "2026-12-08",
-          "as_of": "2026-12-08 16:08 官收",
+          "value": 7518.95,
+          "change_pct": -0.44,
+          "previous_value": 7552.32,
+          "previous_observation_date": "2026-12-08",
+          "observation_date": "2026-12-09",
+          "as_of": "2026-12-09 16:08 官收",
           "quote_status": "官收",
           "rank": 3,
           "tier_label": "主要基准",
@@ -354,12 +354,12 @@
           "id": "idx_HSCI",
           "code": "HSCI",
           "name": "恒生综合",
-          "value": 3235.35,
-          "change_pct": 1.03,
-          "previous_value": 3202.25,
-          "previous_observation_date": "2026-12-07",
-          "observation_date": "2026-12-08",
-          "as_of": "2026-12-08 16:08 官收",
+          "value": 3216.8,
+          "change_pct": -0.57,
+          "previous_value": 3235.35,
+          "previous_observation_date": "2026-12-08",
+          "observation_date": "2026-12-09",
+          "as_of": "2026-12-09 16:08 官收",
           "quote_status": "官收",
           "rank": 4,
           "tier_label": "主要基准",
@@ -369,19 +369,19 @@
         }
       ],
       "hsahp_source_url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=ahpremium&language=zh-hk",
-      "hsahp_observation_date": "2026-12-08",
-      "hstech_200d_observation_date": "2026-12-04",
+      "hsahp_observation_date": "2026-12-09",
+      "hstech_200d_observation_date": "2026-12-09",
       "pe_ttm_observation_date": "2026-11-27",
       "pe_fwd_observation_date": "2026-11-27",
-      "erp_usd_anchor_ttm_pct_observation_date": "2026-11-27",
-      "erp_usd_anchor_fwd_pct_observation_date": "2026-11-27",
-      "erp_cny_anchor_ttm_pct_observation_date": "2026-12-08",
-      "erp_cny_anchor_fwd_pct_observation_date": "2026-12-08",
-      "hsahp_change_pct": -0.51,
-      "hsahp_previous_value": 137.99,
+      "erp_usd_anchor_ttm_pct_observation_date": "2026-12-09",
+      "erp_usd_anchor_fwd_pct_observation_date": "2026-12-09",
+      "erp_cny_anchor_ttm_pct_observation_date": "2026-12-09",
+      "erp_cny_anchor_fwd_pct_observation_date": "2026-12-09",
+      "hsahp_change_pct": 0.02,
+      "hsahp_previous_value": 137.29,
       "hsahp_quote_status": "官收",
-      "hsahp_as_of": "2026-12-08 16:08 官收",
-      "evening_flow_note": "12月8日16:08官收恒指涨0.90%报22,552.78点、恒科涨1.33%报3,548.75点、恒生国企涨0.76%报7,552.32点、恒生综合涨1.03%报3,235.35点、恒生AH溢价指数跌0.51%报137.29点。全天南向港股通大幅回流净买入98.31亿港元（剔除盈富基金40.26亿后个股仍净买58.06亿港元），但主板全日缩量9.85%至1,778.73亿港元，港交所官方全日指定证券卖空360.08亿港元占比20.24%（连三日高于20%），其中个股（除交易所买卖产品）卖空飙升至15.44%（274.72亿港元）；一个月期港元拆息定盘3.56595%，16:30港汇报7.8314（18:42实盘7.8304），金管局总结余沿用12月7日官值540.36亿港元。"
+      "hsahp_as_of": "2026-12-09 16:09 官收",
+      "evening_flow_note": "12月9日16:08官收港股四基准齐跌：恒指收22,443.29点（-0.49%，低于年线9.61%）、恒生科技收3,523.02点（-0.73%，低于年线22.49%）、恒生国企7,518.95点（-0.44%）、恒生综合3,216.80点（-0.57%）、恒生AH溢价指数137.32点（+0.02%）。主板缩量12.26%至1,560.73亿港元，官方指定证券卖空飙升至381.89亿港元（占24.47%连四日破两成，其中基金卖空暴增65.6%至141.36亿、剔除基金个股卖空仍达15.41%）；南向全日净买36.91亿港元（剔盈富9.12亿后个股仍买27.79亿）。12月10日晨香港金管局随美联储上调基本利率25基点至4.50%，12月9日实际总结余稳守540.65亿港元，11:15一个月期港息3.59571%，今晨08:01港汇7.8271。"
     },
     "us_stock": {
       "lamp": "red",
@@ -394,17 +394,17 @@
       "tech_new_cap_pct": 0,
       "fomo_threshold": "标普500连续3日放量收站7,352点且10年美债回落至4.70%下方",
       "deep_pit_threshold": "标普跌破6,350点且VIX冲破45",
-      "benchmark_sp500": 7222.54,
+      "benchmark_sp500": 7258.07,
       "sp500_200d": 7359.67,
       "sp500_high": 7819,
-      "us10y_pct": 5.01,
+      "us10y_pct": 4.92,
       "us10y_fomo_below": 4.7,
       "pe_ttm": 24.16,
       "pe_fwd": 17.8,
-      "erp_ttm_pct": -0.87,
-      "erp_fwd_pct": 0.61,
+      "erp_ttm_pct": -0.78,
+      "erp_fwd_pct": 0.7,
       "stock_pool_count": 80,
-      "latest_daily": "daily/2026-12-08_1800_us_stock_r3.md",
+      "latest_daily": "daily/2026-12-10_0730_us_stock_r2.md",
       "flagship_last_updated": "2026-12-02",
       "index_matrix": [
         {
@@ -413,12 +413,12 @@
           "name": "标普500",
           "rank": 1,
           "tier_label": "核心指数",
-          "value": 7222.54,
-          "previous_value": 7297.07,
-          "change_pct": -1.02,
-          "observation_date": "2026-12-07",
-          "previous_observation_date": "2026-12-04",
-          "as_of": "2026-12-07 16:00 EST 常规收盘",
+          "value": 7258.07,
+          "previous_value": 7257.08,
+          "change_pct": 0.01,
+          "observation_date": "2026-12-09",
+          "previous_observation_date": "2026-12-08",
+          "as_of": "2026-12-09 16:00 EST 常规收盘",
           "quote_status": "官收",
           "comparison_basis": "previous_close",
           "source_url": "https://fred.stlouisfed.org/series/SP500",
@@ -431,12 +431,12 @@
           "name": "纳斯达克综合",
           "rank": 2,
           "tier_label": "主要基准",
-          "value": 23826.04,
-          "previous_value": 24186.78,
-          "change_pct": -1.49,
-          "observation_date": "2026-12-07",
-          "previous_observation_date": "2026-12-04",
-          "as_of": "2026-12-07 16:00 EST 常规收盘",
+          "value": 24063.38,
+          "previous_value": 24026.11,
+          "change_pct": 0.16,
+          "observation_date": "2026-12-09",
+          "previous_observation_date": "2026-12-08",
+          "as_of": "2026-12-09 16:00 EST 常规收盘",
           "quote_status": "官收",
           "comparison_basis": "previous_close",
           "source_url": "https://fred.stlouisfed.org/series/NASDAQCOM",
@@ -449,12 +449,12 @@
           "name": "纳斯达克100",
           "rank": 3,
           "tier_label": "主要基准",
-          "value": 26454.18,
-          "previous_value": 26895.39,
-          "change_pct": -1.64,
-          "observation_date": "2026-12-07",
-          "previous_observation_date": "2026-12-04",
-          "as_of": "2026-12-07 16:00 EST 常规收盘",
+          "value": 26852.44,
+          "previous_value": 26691.38,
+          "change_pct": 0.6,
+          "observation_date": "2026-12-09",
+          "previous_observation_date": "2026-12-08",
+          "as_of": "2026-12-09 16:00 EST 常规收盘",
           "quote_status": "官收",
           "comparison_basis": "previous_close",
           "source_url": "https://www.nasdaq.com/market-activity/index/ndx/historical",
@@ -467,12 +467,12 @@
           "name": "道琼斯工业",
           "rank": 4,
           "tier_label": "主要基准",
-          "value": 50420.61,
-          "previous_value": 50760.79,
-          "change_pct": -0.67,
-          "observation_date": "2026-12-07",
-          "previous_observation_date": "2026-12-04",
-          "as_of": "2026-12-07 16:00 EST 常规收盘",
+          "value": 50735.17,
+          "previous_value": 50738.8,
+          "change_pct": -0.01,
+          "observation_date": "2026-12-09",
+          "previous_observation_date": "2026-12-08",
+          "as_of": "2026-12-09 16:00 EST 常规收盘",
           "quote_status": "官收",
           "comparison_basis": "previous_close",
           "source_url": "https://fred.stlouisfed.org/data/DJIA",
@@ -485,12 +485,12 @@
           "name": "罗素2000·IWM",
           "rank": 5,
           "tier_label": "进阶指数",
-          "value": 271.44,
-          "previous_value": 275.8,
-          "change_pct": -1.58,
-          "observation_date": "2026-12-07",
-          "previous_observation_date": "2026-12-04",
-          "as_of": "2026-12-07 16:00 EST 常规收盘",
+          "value": 272.44,
+          "previous_value": 270.49,
+          "change_pct": 0.72,
+          "observation_date": "2026-12-09",
+          "previous_observation_date": "2026-12-08",
+          "as_of": "2026-12-09 16:00 EST 常规收盘",
           "quote_status": "官收",
           "comparison_basis": "previous_close",
           "source_url": "https://www.nasdaq.com/market-activity/etf/iwm/historical",
@@ -503,12 +503,12 @@
           "name": "标普等权·RSP",
           "rank": 6,
           "tier_label": "进阶指数",
-          "value": 217.78,
-          "previous_value": 219.78,
-          "change_pct": -0.91,
-          "observation_date": "2026-12-07",
-          "previous_observation_date": "2026-12-04",
-          "as_of": "2026-12-07 16:00 EST 常规收盘",
+          "value": 218.26,
+          "previous_value": 217.78,
+          "change_pct": 0.22,
+          "observation_date": "2026-12-09",
+          "previous_observation_date": "2026-12-08",
+          "as_of": "2026-12-09 16:00 EST 常规收盘",
           "quote_status": "官收",
           "comparison_basis": "previous_close",
           "source_url": "https://www.nasdaq.com/market-activity/etf/rsp/historical",
@@ -521,12 +521,12 @@
           "name": "费城半导体",
           "rank": 7,
           "tier_label": "进阶指数",
-          "value": 8991.85,
-          "previous_value": 9362.48,
-          "change_pct": -3.96,
-          "observation_date": "2026-12-07",
-          "previous_observation_date": "2026-12-04",
-          "as_of": "2026-12-07 16:00 EST 常规收盘",
+          "value": 9228.14,
+          "previous_value": 8933.82,
+          "change_pct": 3.29,
+          "observation_date": "2026-12-09",
+          "previous_observation_date": "2026-12-08",
+          "as_of": "2026-12-09 16:00 EST 常规收盘",
           "quote_status": "官收",
           "comparison_basis": "previous_close",
           "source_url": "https://www.nasdaq.com/market-activity/index/sox/historical",
@@ -539,13 +539,13 @@
           "name": "VIX恐慌指数",
           "rank": 8,
           "tier_label": "进阶指数",
-          "value": 23.26,
-          "previous_value": 21.67,
-          "change_pct": 7.34,
-          "observation_date": "2026-12-07",
-          "previous_observation_date": "2026-12-04",
-          "as_of": "2026-12-07 Cboe 历史日线",
-          "quote_status": "官收",
+          "value": 20.73,
+          "previous_value": 21.83,
+          "change_pct": -5.04,
+          "observation_date": "2026-12-09",
+          "previous_observation_date": "2026-12-08",
+          "as_of": "2026-12-09 16:15 EST 暂定收盘（12/08 Cboe 官收 21.83）",
+          "quote_status": "暂定收盘",
           "comparison_basis": "previous_close",
           "source_url": "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv",
           "previous_source_url": "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv",
@@ -554,72 +554,73 @@
       ],
       "pe_ttm_observation_date": "2026-12-01",
       "pe_fwd_observation_date": "2026-12-01",
-      "erp_ttm_pct_observation_date": "2026-12-01",
-      "erp_fwd_pct_observation_date": "2026-12-01",
-      "premarket_evening_note": "12月7日美股常规官收承压：标普500收7,222.54（-1.02%，低于200日年线1.86%）、纳综23,826.04（-1.49%）、纳指100收26,454.18（-1.64%）、道指50,420.61（-0.67%）、罗素小盘基金IWM收271.44（-1.58%）、标普等权基金RSP收217.78（-0.91%）、费城半导体失守九千关收8,991.85（-3.96%），芝加哥期权交易所恐慌指数官收升至23.26（九日恐慌25.38深度倒挂）。12月8日18:32–18:42盘前三大期指温和反抽（标普期货7,252.50/+0.29%、纳指期货26,619.50/+0.49%、道指期货50,530.00/+0.10%），现货恐慌延长实盘22.39、欧盘十年期美债二级5.016%；英伟达盘前132.33美元（+1.12%，明日补交正式三季报死线）、特斯拉盘前续跌1.93%至361.02美元、太空探索公司盘前130.34美元（+1.67%，今晚美东盘后迎7.976亿股解禁）；欧盟17:57突将微软与亚马逊云计算划定为数字市场法案守门人，12月12日美国政府停摆概率跳升至29.5%，明早深交所8只纳指基金停牌一小时，严守28%防弹衣与科技新仓0%。"
+      "erp_ttm_pct_observation_date": "2026-12-09",
+      "erp_fwd_pct_observation_date": "2026-12-09",
+      "premarket_evening_note": "12月9日美股常规官收结构大劈叉：标普500收7,258.07（+0.01%，压200日年线下1.38%、缩量0.80倍）、纳综24,063.38（+0.16%）、纳指100收26,852.44（+0.60%）、道指50,735.17（-0.01%）、罗素小盘基金IWM收272.44（+0.72%）、标普等权基金RSP收218.26（+0.22%）、费城半导体大涨3.29%收9,228.14点，美股恐慌暂定收盘20.73（-5.04%，九日恐慌21.69低于三月22.08恢复升水）。北京时间12月10日03:00，美联储主席凯文·沃什率联邦公开市场委员会12比0一致加息25基点至4.00%–4.25%并将2027年点阵中值骤抬50基点至4.6%（长期中性3.4%）；但12月9日美国财政部十年期国债官收降至4.92%、实际利率2.81%，博通第四财季人工智能芯片大增245%且指引超预期（盘后延伸参考+3.83%），英伟达压线补交三季报确认零历史财务重述但内控重大缺陷及多部门调查未清（盘后延伸参考+2.68%），今早14只高溢价美股基金停牌，严守28%防弹衣与科技追高新仓0%，待今晚21:30美国消费物价与明晨三十年美债拍卖落地再按三档深坑阶梯接货。"
     },
     "gold_mirror_readonly": {
       "source": "../gold/data_snapshot.json",
-      "edition_id": "2026-12-08_1800_r3",
-      "as_of_short": "2026-12-08 18:45",
+      "edition_id": "2026-12-10_0730_r2",
+      "as_of_short": "2026-12-10 08:20",
       "tier_code": "Tier 0",
       "lamp": "red",
       "tier_label": "红灯停（暂不新买 · 新仓 0%）",
-      "gates_passed": "1/4",
-      "tier1_passed": 1,
+      "gates_passed": "2/4",
+      "tier1_passed": 2,
       "tier1_total": 4,
       "new_buy_allowed": false,
-      "spot_ny_close_usd": 3780.9,
-      "spot_gold_ny_close_usd": 3780.9,
-      "spot_live_usd": 3777.46,
-      "spot_change_pct": -0.37,
-      "spot_quote_header_usd": 3780.9,
-      "spot_quote_header_change_pct": -0.37,
-      "comex_front_settle_usd": 3784.8,
-      "comex_gcz26_settle_usd": 3784.8,
-      "sge_au9999_day_rmb": 812.66,
-      "sge_au9999_midday_rmb": 812.4,
-      "sge_autd_day_rmb": 811.81,
-      "sge_autd_midday_rmb": 812.05,
-      "sge_autd_night_rmb": null,
-      "sge_same_ts_premium_rmb": 0.93,
-      "sge_au9999_0230_premium_rmb": -3.12,
-      "dfii10_pct": 2.89,
-      "dfii10_live_pct": 2.89,
-      "dfii10_treasury_date": "2026-12-07",
-      "dfii10_fred_official_pct": 2.9,
-      "dfii10_fred_observation_date": "2026-12-04",
-      "t10yie_fred_pct": 2.12,
-      "t10yie_fred_observation_date": "2026-12-07",
+      "spot_ny_close_usd": 3832.58,
+      "spot_gold_ny_close_usd": 3832.58,
+      "spot_live_usd": 3825.53,
+      "spot_change_pct": 1.97,
+      "spot_quote_header_usd": 3832.58,
+      "spot_quote_header_change_pct": 1.97,
+      "comex_front_settle_usd": 3801.8,
+      "comex_gcz26_settle_usd": 3801.8,
+      "sge_au9999_day_rmb": 807.4,
+      "sge_au9999_midday_rmb": null,
+      "sge_autd_day_rmb": 807.24,
+      "sge_autd_midday_rmb": null,
+      "sge_autd_night_rmb": 810.52,
+      "sge_same_ts_premium_rmb": null,
+      "sge_au9999_0230_premium_rmb": null,
+      "dfii10_pct": 2.81,
+      "dfii10_live_pct": 2.81,
+      "dfii10_treasury_date": "2026-12-09",
+      "dfii10_fred_official_pct": 2.88,
+      "dfii10_fred_observation_date": "2026-12-08",
+      "t10yie_fred_pct": 2.11,
+      "t10yie_fred_observation_date": "2026-12-09",
       "gold_dual_track": {
         "dual_track_enabled": true,
         "model_version": "D1-W3-04-2param-dynamic",
         "status": "ok",
         "mode": "left_base_only",
         "hard_halted": false,
-        "effective_vol_pct": 30.28,
-        "effective_vol_ann_pct": 30.28,
-        "realized_vol_20d_ann_pct": 29.73,
-        "gvz_ann_pct": 30.28,
+        "effective_vol_pct": 29.93,
+        "effective_vol_ann_pct": 29.93,
+        "realized_vol_20d_ann_pct": 29.56,
+        "gvz_ann_pct": 29.93,
         "sigma_target_ann_pct": 15.0,
-        "vol_scale": 0.4954,
+        "vol_scale": 0.5012,
         "tsmom_60_120": 0.0,
         "tsmom_clipped": 0.0,
-        "dfii10_lag1_pct": 2.9,
+        "dfii10_lag1_pct": 2.88,
         "dfii10_pit_percentile": 0.9952,
         "dfii10_delta_60d_bp": 47.0,
         "dfii10_macro_ramp": 0.0,
         "delta60_rescue_triggered": false,
         "macro_factor": 0.0,
-        "track_a_pct": 3.47,
+        "track_a_pct": 3.51,
         "track_b_pct": 0.0,
-        "total_gold_cap_pct": 3.47,
+        "total_gold_cap_pct": 3.51,
         "strategic_base_active": true,
         "tactical_buy_allowed": false,
-        "left_score": 86.7,
-        "left_tier": "strong_dip",
+        "left_score": 67.8,
+        "left_tier": "staged_value",
+        "left_fired_count": 4,
         "left_buy_allowed": true,
-        "left_buy_cap_pct": 3.47,
+        "left_buy_cap_pct": 3.51,
         "right_buy_allowed": false,
         "right_buy_cap_pct": 0.0,
         "miners_right_locked": true,
@@ -628,16 +629,16 @@
         "new_buy_pct": 0.0,
         "new_buy_allowed": false,
         "gold_new_buy_allowed": false,
-        "note": "右侧四关仅过1/4关维持红灯停互斥锁（右侧追涨、杠杆及金矿股/金矿基严格锁定0.0%）；双轨模型按12/07完整日收与12/08 15:30平水溢价（+0.93元/克）测算左侧实物底仓（Track A）上限3.47%（左侧评分86.7/5项左侧触发齐亮，仅限低费实物金ETF分3批限价低吸）、战术动能轨（Track B）0.0%。"
+        "note": "右侧四关由1/4回升至2/4仍处红灯停互斥锁（右侧追涨、杠杆及全部金矿股/金矿基严格锁定0.0%）；双轨模型按有效年化波动率29.93%（黄金隐含波动29.93%略高于20日实现波动29.56%，缩放系数0.5012）测算左侧实物底仓（Track A）上限3.51%（分3批：1.05% + 1.40% + 1.06%，左侧评分67.8处于左侧价值分批区、4/5项左侧触发亮灯，早盘09:00前同刻溢价待核），仅限空仓或轻仓低费实物金ETF限价承接、战术动能轨（Track B）严格为0.0%。"
       },
       "index_matrix": [
         {
           "id": "cmd_XAU",
           "code": "XAU",
           "name": "伦敦现货黄金",
-          "value": 3777.46,
-          "change_pct": -0.09,
-          "as_of": "2026-12-08T18:42:00+08:00 新浪欧盘现货；对12/07纽约完整日收 3,780.90（-0.37%）",
+          "value": 3825.53,
+          "change_pct": -0.18,
+          "as_of": "2026-12-10T07:59:00+08:00 新浪亚盘现货；对12/09纽约完整日收 3,832.58（+1.97%）",
           "source_url": "https://hq.sinajs.cn/list=hf_XAU",
           "rank": 1,
           "tier_label": "国际现货"
@@ -646,9 +647,9 @@
           "id": "cmd_GC",
           "code": "GC",
           "name": "COMEX黄金连续行情",
-          "value": 3800.66,
-          "change_pct": 0.42,
-          "as_of": "2026-12-08T18:42:00+08:00 新浪连续电子盘；对12/07结算 3,784.80（+0.04%）",
+          "value": 3858.5,
+          "change_pct": 1.49,
+          "as_of": "2026-12-10T07:59:00+08:00 COMEX 2月连续电子盘；对12/09 02:30议息前官结 3,801.80（+0.12%）",
           "source_url": "https://hq.sinajs.cn/list=hf_GC",
           "rank": 2,
           "tier_label": "国际期金"
@@ -657,10 +658,10 @@
           "id": "cmd_AU0",
           "code": "AU0",
           "name": "沪金主力 au2702",
-          "value": 814.68,
-          "change_pct": 1.44,
-          "as_of": "2026-12-08T15:00:00+08:00 上期所日终官收（今结 810.72 涨 +0.95%）；对12/07结算 803.10（对日收 809.12 涨 +0.69%）",
-          "source_url": "https://www.shfe.com.cn/data/tradedata/future/dailydata/kx20261208.dat",
+          "value": 813.24,
+          "change_pct": 0.33,
+          "as_of": "2026-12-10T02:30:00+08:00 沪金夜盘收盘（议息前30分钟收市）；对12/09结算 810.58（12/09日收 808.20）",
+          "source_url": "https://www.shfe.com.cn/data/tradedata/future/dailydata/kx20261209.dat",
           "rank": 3,
           "tier_label": "国内期金"
         },
@@ -668,10 +669,10 @@
           "id": "cmd_Au9999",
           "code": "Au99.99",
           "name": "上金所 Au99.99",
-          "value": 812.66,
-          "change_pct": 0.6,
-          "as_of": "2026-12-08T15:30:00+08:00 上金所日终官收；对12/07日收 807.83（同分钟溢价 +0.93 元/克）",
-          "source_url": "https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-08&end_date=2026-12-08",
+          "value": 807.4,
+          "change_pct": -0.65,
+          "as_of": "2026-12-09T15:30:00+08:00 上金所日终官收（12/10 02:08夜盘参考 812.00）；对12/08官收 812.66",
+          "source_url": "https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-09&end_date=2026-12-09",
           "rank": 4,
           "tier_label": "国内现货"
         },
@@ -679,9 +680,9 @@
           "id": "cmd_XAG",
           "code": "XAG",
           "name": "伦敦现货白银",
-          "value": 45.59,
-          "change_pct": 0.66,
-          "as_of": "2026-12-08T18:42:00+08:00 新浪欧盘现货；对12/07纽约日收 45.29（-2.18%）",
+          "value": 46.8,
+          "change_pct": -0.37,
+          "as_of": "2026-12-10T07:59:00+08:00 新浪亚盘现货；对12/09纽约日收 46.973（+4.22%）",
           "source_url": "https://hq.sinajs.cn/list=hf_XAG",
           "rank": 5,
           "tier_label": "国际白银"
@@ -690,18 +691,21 @@
           "id": "cmd_AG0",
           "code": "AG0",
           "name": "沪银主力 ag2702",
-          "value": 10941,
-          "change_pct": 1.45,
-          "as_of": "2026-12-08T15:00:00+08:00 上期所日终官收（今结 10,784 跌 -0.01%）；对12/07结算 10,785（持仓 289,804 手 +5,033）",
-          "source_url": "https://www.shfe.com.cn/data/tradedata/future/dailydata/kx20261208.dat",
+          "value": 11038,
+          "change_pct": 2.6,
+          "as_of": "2026-12-10T02:30:00+08:00 沪银夜盘收盘；对12/09结算 10,758（12/09日收 10,716）",
+          "source_url": "https://www.shfe.com.cn/data/tradedata/future/dailydata/kx20261209.dat",
           "rank": 6,
           "tier_label": "国内白银"
         }
       ],
-      "sge_am_fix_rmb": 812.47,
-      "shfe_gold_midday_rmb": 814.74,
-      "sge_pm_fix_rmb": 812.45,
-      "shfe_gold_day_rmb": 814.68
+      "sge_am_fix_rmb": null,
+      "shfe_gold_midday_rmb": null,
+      "sge_pm_fix_rmb": null,
+      "shfe_gold_day_rmb": 808.2,
+      "left_track_a_cap_pct": 3.51,
+      "sge_au9999_rmb": 807.4,
+      "shfe_gold_night_rmb": 813.24
     }
   },
   "cross_market_linkages": {
@@ -710,43 +714,55 @@
         "id": "cmd_OIL",
         "code": "OIL",
         "name": "布伦特原油(2月)",
-        "value": 90.25,
-        "change_pct": 0.4,
-        "observation_date": "2026-12-08",
-        "as_of": "2026-12-08 18:42 北京时间 欧盘参考（12/07结算89.89）",
-        "quote_status": "分发报价参考",
-        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/BZ%3DF?range=7d&interval=1d"
+        "value": 89.7,
+        "previous_value": 90.75,
+        "change_pct": -1.16,
+        "observation_date": "2026-12-09",
+        "previous_observation_date": "2026-12-08",
+        "comparison_basis": "previous_close",
+        "as_of": "2026-12-09 官方结算（美国原油与成品油全面累库）",
+        "quote_status": "官收",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/BZ%3DF?range=7d&interval=1d",
+        "previous_source_url": "https://query1.finance.yahoo.com/v8/finance/chart/BZ%3DF?range=7d&interval=1d"
       },
       {
         "id": "cmd_CL",
         "code": "CL",
         "name": "WTI原油",
-        "value": 82.04,
-        "change_pct": 0.55,
-        "observation_date": "2026-12-08",
-        "as_of": "2026-12-08 18:42 北京时间 欧盘参考（12/07结算81.59）",
-        "quote_status": "分发报价参考",
-        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/CL%3DF?range=7d&interval=1d"
+        "value": 82.01,
+        "previous_value": 82.29,
+        "change_pct": -0.34,
+        "observation_date": "2026-12-09",
+        "previous_observation_date": "2026-12-08",
+        "comparison_basis": "previous_close",
+        "as_of": "2026-12-09 官方结算",
+        "quote_status": "官收",
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/CL%3DF?range=7d&interval=1d",
+        "previous_source_url": "https://query1.finance.yahoo.com/v8/finance/chart/CL%3DF?range=7d&interval=1d"
       },
       {
         "id": "cmd_HG",
         "code": "HG",
         "name": "COMEX铜",
-        "value": 5.6169,
-        "change_pct": 1.27,
-        "observation_date": "2026-12-08",
-        "as_of": "2026-12-08 18:42 北京时间 欧盘参考",
+        "value": 5.5805,
+        "previous_value": 5.5755,
+        "change_pct": 0.09,
+        "observation_date": "2026-12-09",
+        "previous_observation_date": "2026-12-08",
+        "comparison_basis": "previous_close",
+        "as_of": "2026-12-09 官方收盘参考（LME三月期铜12,170美元/吨 +0.67%）",
         "quote_status": "分发报价参考",
-        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/HG%3DF?range=7d&interval=1d"
+        "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/HG%3DF?range=7d&interval=1d",
+        "previous_source_url": "https://query1.finance.yahoo.com/v8/finance/chart/HG%3DF?range=7d&interval=1d"
       },
       {
         "id": "fx_DXY",
         "code": "DXY",
         "name": "美元指数",
-        "value": 104.804,
-        "change_pct": 0.15,
-        "observation_date": "2026-12-08",
-        "as_of": "2026-12-08 18:42 北京时间 欧盘参考",
+        "value": 104.59,
+        "change_pct": -0.2,
+        "observation_date": "2026-12-09",
+        "as_of": "2026-12-10 08:20 跨轨锚定参考（12/09 常规尾盘参考 104.57）",
         "quote_status": "分发报价参考",
         "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/DX-Y.NYB?range=7d&interval=1d"
       },
@@ -754,21 +770,25 @@
         "id": "rate_US10Y",
         "code": "US10Y",
         "name": "美国十年期国债收益率",
-        "value": 5.01,
-        "change_pct": null,
-        "observation_date": "2026-12-07",
-        "as_of": "2026-12-07 美国财政部官方日曲线",
+        "value": 4.92,
+        "previous_value": 5.01,
+        "change_pct": -1.8,
+        "observation_date": "2026-12-09",
+        "previous_observation_date": "2026-12-08",
+        "comparison_basis": "previous_close",
+        "as_of": "2026-12-09 美国财政部官方日曲线（日降9基点）",
         "quote_status": "官收",
-        "source_url": "https://home.treasury.gov/api/rates/daily_treasury_yield_curve/current.json"
+        "source_url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv",
+        "previous_source_url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv"
       },
       {
         "id": "fx_USDCNH",
         "code": "USDCNH",
         "name": "离岸人民币",
-        "value": 6.6737,
+        "value": 6.6736,
         "change_pct": null,
-        "observation_date": "2026-12-08",
-        "as_of": "2026-12-08 18:42 北京时间 离岸参考",
+        "observation_date": "2026-12-10",
+        "as_of": "2026-12-10 08:00 北京时间 离岸参考（12/09在岸16:30官收6.6758）",
         "quote_status": "分发报价参考",
         "source_url": "https://hq.sinajs.cn/list=fx_susdcnh"
       },
@@ -776,21 +796,21 @@
         "id": "fx_USDJPY",
         "code": "USDJPY",
         "name": "美元兑日元",
-        "value": 160.4326,
+        "value": 161.1949,
         "change_pct": null,
-        "observation_date": "2026-12-07",
-        "as_of": "2026-12-07 欧洲央行官方参考汇率",
+        "observation_date": "2026-12-09",
+        "as_of": "2026-12-09 欧洲央行官方参考汇率（12/09纽约尾盘161.02，三日变动+0.09%未熔断）",
         "quote_status": "官收",
-        "source_url": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY.EUR.SP00.A?startPeriod=2026-12-01&endPeriod=2026-12-07&format=csvdata"
+        "source_url": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY.EUR.SP00.A?startPeriod=2026-12-01&endPeriod=2026-12-10&format=csvdata"
       },
       {
         "id": "crypto_BTC",
         "code": "BTC",
         "name": "比特币(只读观察·0%)",
-        "value": 47447.33,
-        "change_pct": 0.58,
-        "observation_date": "2026-12-08",
-        "as_of": "2026-12-08 18:41 北京时间 离岸只读观察（依银发〔2026〕42号境内配置严格0%）",
+        "value": 50270.76,
+        "change_pct": 5.95,
+        "observation_date": "2026-12-10",
+        "as_of": "2026-12-10 07:59 北京时间 离岸只读观察（依银发〔2026〕42号境内配置严格0%）",
         "quote_status": "只读参考",
         "source_url": "https://api.exchange.coinbase.com/products/BTC-USD/ticker"
       },
@@ -798,147 +818,156 @@
         "id": "rate_US2Y",
         "code": "US2Y",
         "name": "美国2年期国债收益率",
-        "value": 4.79,
-        "previous_value": 4.79,
-        "observation_date": "2026-12-07",
-        "as_of": "2026-12-07 美国财政部官方日曲线",
+        "value": 4.78,
+        "previous_value": 4.83,
+        "change_pct": -1.04,
+        "observation_date": "2026-12-09",
+        "previous_observation_date": "2026-12-08",
+        "comparison_basis": "previous_close",
+        "as_of": "2026-12-09 美国财政部官方日曲线（日降5基点）",
         "quote_status": "官收",
         "source_label": "美国财政部",
-        "source_url": "https://home.treasury.gov/api/rates/daily_treasury_yield_curve/current.json"
+        "source_url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv",
+        "previous_source_url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv"
       }
     ],
     "rates_fx_chain": {
-      "us10y_pct": 5.01,
-      "us2y_pct": 4.79,
-      "us2y_treasury_official_pct": 4.79,
-      "us30y_pct": 5.37,
-      "dfii10_pct": 2.89,
-      "dfii10_treasury_date": "2026-12-07",
-      "dfii10_fred_official_pct": 2.9,
-      "dfii10_fred_observation_date": "2026-12-04",
-      "t10yie_fred_pct": 2.12,
-      "t10yie_fred_observation_date": "2026-12-07",
-      "cgb10y_pct": 1.5461,
-      "cn_us_10y_spread_bp": -346.39,
-      "dxy": 104.804,
-      "usd_cny_1630": 6.6723,
-      "usd_cny_night": 6.6651,
-      "usd_cnh": 6.6737,
-      "cfets_cny_fixing": 6.7062,
-      "cfets_fixing_date": "2026-12-08",
+      "us10y_pct": 4.92,
+      "us2y_pct": 4.83,
+      "us2y_treasury_official_pct": 4.78,
+      "us30y_pct": 5.31,
+      "dfii10_pct": 2.81,
+      "dfii10_treasury_date": "2026-12-09",
+      "dfii10_fred_official_pct": 2.88,
+      "dfii10_fred_observation_date": "2026-12-08",
+      "t10yie_fred_pct": 2.11,
+      "t10yie_fred_observation_date": "2026-12-09",
+      "cgb10y_pct": 1.5368,
+      "cn_us_10y_spread_bp": -338.32,
+      "dxy": 104.59,
+      "usd_cny_1630": 6.6758,
+      "usd_cny_night": 6.6726,
+      "usd_cnh": 6.6736,
+      "cfets_cny_fixing": 6.7081,
+      "cfets_fixing_date": "2026-12-09",
       "pboc_fx_rrr_pct": 6.0,
-      "usd_hkd": 7.8304,
-      "hkma_base_rate_pct": 4.25,
-      "hibor_1m_pct": 3.56595,
-      "hibor_3m_pct": 3.59524,
+      "usd_hkd": 7.8271,
+      "hkma_base_rate_pct": 4.5,
+      "hibor_1m_pct": 3.59571,
+      "hibor_3m_pct": 3.62607,
       "sofr_pct": 3.91,
-      "sofr_observation_date": "2026-12-04",
-      "sofr_hibor1m_carry_bp": 34.41,
-      "hkma_agg_bal_hkd_100m": 540.36,
-      "hkma_agg_bal_observation_date": "2026-12-07",
+      "sofr_observation_date": "2026-12-08",
+      "sofr_hibor1m_carry_bp": 31.43,
+      "hkma_agg_bal_hkd_100m": 540.65,
+      "hkma_agg_bal_observation_date": "2026-12-09",
       "hkma_aggregate_balance_forecasts_hkd_100m": [
-        540.36,
-        540.36,
-        540.48
+        540.65,
+        540.65,
+        540.65,
+        533.11
       ],
-      "hkd_cny_mid": 0.85597,
-      "hkd_cny_mid_date": "2026-12-08",
-      "usd_jpy": 160.4326,
+      "hkd_cny_mid": 0.85649,
+      "hkd_cny_mid_date": "2026-12-09",
+      "usd_jpy": 161.1949,
       "effr_pct": 3.89,
-      "effr_observation_date": "2026-12-04",
-      "effr_source_url": "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-11-26&endDate=2026-12-08&type=rate",
-      "us30y_treasury_official_pct": 5.37,
-      "dfii10_live_pct": 2.89,
-      "spread_2y_ff_bp": 90,
-      "usd_cny_1130": 6.6742,
-      "usd_cnh_live": 6.6737,
-      "usd_hkd_live": 7.8304,
-      "usd_jpy_live": 160.57,
-      "cfets_hkd_fixing_today": 0.85597,
-      "cfets_hkd_fixing_today_date": "2026-12-08"
+      "effr_observation_date": "2026-12-08",
+      "effr_source_url": "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-12-01&endDate=2026-12-10&type=rate",
+      "us30y_treasury_official_pct": 5.31,
+      "dfii10_live_pct": 2.81,
+      "spread_2y_ff_bp": 94,
+      "usd_cny_1130": null,
+      "usd_cnh_live": 6.6736,
+      "usd_hkd_live": 7.8271,
+      "usd_jpy_live": 161.02,
+      "cfets_hkd_fixing_today": 0.85649,
+      "cfets_hkd_fixing_today_date": "2026-12-09",
+      "eur_usd": 1.0888,
+      "gbp_usd": 1.3051,
+      "fomc_target_range": "4.00%–4.25%",
+      "sofr_hibor1m_carry_basis": "12/08 SOFR 3.91% 减 12/09 1M HIBOR 3.59571%（显式跨日口径，12/09 SOFR待今晚22:00公布）"
     },
     "ah_premium_radar": {
-      "hsahp_index": 137.29,
-      "as_of_date": "2026-12-08",
+      "hsahp_index": 137.32,
+      "as_of_date": "2026-12-09",
       "pe_physics_locks": [
         {
           "name": "中芯国际",
-          "a_pe_ttm": 129.26,
-          "h_pe_ttm": 44.55,
-          "ah_premium_pct": 190.15,
+          "a_pe_ttm": 130.87,
+          "h_pe_ttm": 44.66,
+          "ah_premium_pct": 193.01,
           "preferred_channel": "offshore_hk",
-          "pe_observation_date": "2026-12-08",
-          "pe_method": "使用12月8日两地收盘价及当日中国外汇交易中心港元人民币中间价0.85597，沿用上一期相同每股收益分母重新计价。",
+          "pe_observation_date": "2026-12-09",
+          "pe_method": "使用12月9日两地官方收盘价及当日中国外汇交易中心港元人民币中间价0.85649，沿用上一期相同每股收益分母重新计价。",
           "implied_ttm_eps_cny": 0.997181
         },
         {
           "name": "中国神华",
-          "a_pe_ttm": 19.76,
-          "h_pe_ttm": 13.48,
-          "ah_premium_pct": 46.55,
+          "a_pe_ttm": 19.91,
+          "h_pe_ttm": 13.37,
+          "ah_premium_pct": 48.9,
           "preferred_channel": "offshore_hk",
-          "pe_observation_date": "2026-12-08",
-          "pe_method": "使用12月8日两地收盘价及当日中国外汇交易中心港元人民币中间价0.85597，沿用上一期相同每股收益分母重新计价。",
+          "pe_observation_date": "2026-12-09",
+          "pe_method": "使用12月9日两地官方收盘价及当日中国外汇交易中心港元人民币中间价0.85649，沿用上一期相同每股收益分母重新计价。",
           "implied_ttm_eps_cny": 2.505419
         },
         {
           "name": "紫金矿业",
-          "a_pe_ttm": 9.3,
-          "h_pe_ttm": 8.21,
-          "ah_premium_pct": 13.23,
+          "a_pe_ttm": 9.28,
+          "h_pe_ttm": 8.13,
+          "ah_premium_pct": 14.18,
           "preferred_channel": "offshore_hk",
-          "pe_observation_date": "2026-12-08",
-          "pe_method": "使用12月8日两地收盘价及当日中国外汇交易中心港元人民币中间价0.85597，沿用上一期相同每股收益分母重新计价。",
+          "pe_observation_date": "2026-12-09",
+          "pe_method": "使用12月9日两地官方收盘价及当日中国外汇交易中心港元人民币中间价0.85649，沿用上一期相同每股收益分母重新计价。",
           "implied_ttm_eps_cny": 2.672043
         },
         {
           "name": "美的集团",
-          "a_pe_ttm": 14.91,
-          "h_pe_ttm": 13.94,
-          "ah_premium_pct": 6.93,
+          "a_pe_ttm": 14.89,
+          "h_pe_ttm": 13.91,
+          "ah_premium_pct": 7.05,
           "preferred_channel": "offshore_hk",
-          "pe_observation_date": "2026-12-08",
-          "pe_method": "使用12月8日两地收盘价及当日中国外汇交易中心港元人民币中间价0.85597，沿用上一期相同每股收益分母重新计价。",
+          "pe_observation_date": "2026-12-09",
+          "pe_method": "使用12月9日两地官方收盘价及当日中国外汇交易中心港元人民币中间价0.85649，沿用上一期相同每股收益分母重新计价。",
           "implied_ttm_eps_cny": 6.220067
         },
         {
           "name": "中际旭创",
-          "a_pe_ttm": 18.99,
-          "h_pe_ttm": 19.88,
-          "ah_premium_pct": -4.48,
+          "a_pe_ttm": 18.42,
+          "h_pe_ttm": 18.82,
+          "ah_premium_pct": -2.13,
           "preferred_channel": "onshore_a",
-          "pe_observation_date": "2026-12-08",
-          "pe_method": "使用12月8日两地收盘价及当日中国外汇交易中心港元人民币中间价0.85597，沿用上一期相同每股收益分母重新计价。",
+          "pe_observation_date": "2026-12-09",
+          "pe_method": "使用12月9日两地官方收盘价及当日中国外汇交易中心港元人民币中间价0.85649，沿用上一期相同每股收益分母重新计价。",
           "implied_ttm_eps_cny": 21.96383
         },
         {
           "name": "招商银行",
-          "a_pe_ttm": 6.95,
-          "h_pe_ttm": 7.3,
-          "ah_premium_pct": -4.76,
+          "a_pe_ttm": 7.0,
+          "h_pe_ttm": 7.34,
+          "ah_premium_pct": -4.62,
           "preferred_channel": "onshore_a",
-          "pe_observation_date": "2026-12-08",
-          "pe_method": "使用12月8日两地收盘价及当日中国外汇交易中心港元人民币中间价0.85597，沿用上一期相同每股收益分母重新计价。",
+          "pe_observation_date": "2026-12-09",
+          "pe_method": "使用12月9日两地官方收盘价及当日中国外汇交易中心港元人民币中间价0.85649，沿用上一期相同每股收益分母重新计价。",
           "implied_ttm_eps_cny": 6.082857
         },
         {
           "name": "药明康德",
-          "a_pe_ttm": 17.92,
-          "h_pe_ttm": 19.99,
-          "ah_premium_pct": -10.36,
+          "a_pe_ttm": 17.2,
+          "h_pe_ttm": 18.77,
+          "ah_premium_pct": -8.37,
           "preferred_channel": "onshore_a",
-          "pe_observation_date": "2026-12-08",
-          "pe_method": "使用12月8日两地收盘价及当日中国外汇交易中心港元人民币中间价0.85597，沿用上一期相同每股收益分母重新计价。",
+          "pe_observation_date": "2026-12-09",
+          "pe_method": "使用12月9日两地官方收盘价及当日中国外汇交易中心港元人民币中间价0.85649，沿用上一期相同每股收益分母重新计价。",
           "implied_ttm_eps_cny": 8.7
         },
         {
           "name": "宁德时代",
-          "a_pe_ttm": 10.63,
-          "h_pe_ttm": 13.37,
-          "ah_premium_pct": -20.52,
+          "a_pe_ttm": 10.54,
+          "h_pe_ttm": 13.23,
+          "ah_premium_pct": -20.36,
           "preferred_channel": "onshore_a",
-          "pe_observation_date": "2026-12-08",
-          "pe_method": "使用12月8日两地收盘价及当日中国外汇交易中心港元人民币中间价0.85597，沿用上一期相同每股收益分母重新计价。",
+          "pe_observation_date": "2026-12-09",
+          "pe_method": "使用12月9日两地官方收盘价及当日中国外汇交易中心港元人民币中间价0.85649，沿用上一期相同每股收益分母重新计价。",
           "implied_ttm_eps_cny": 18.937719
         }
       ],
@@ -947,22 +976,22 @@
           "name": "华虹半导体",
           "a": "688347",
           "h": "01347.HK",
-          "ah_premium_pct": 217.62,
+          "ah_premium_pct": 224.02,
           "preferred_channel": "offshore_hk",
           "exchange_closes": {
             "a": {
               "code": "688347",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 213.15,
-              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=688347&TX_DATE=20261208"
+              "close": 219.1,
+              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=688347&TX_DATE=20261209"
             },
             "h": {
               "code": "01347.HK",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 78.4,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
+              "close": 78.95,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
             }
           },
           "cash_dividends": {
@@ -994,7 +1023,7 @@
           "name": "中芯国际",
           "a": "688981",
           "h": "00981.HK",
-          "ah_premium_pct": 190.15,
+          "ah_premium_pct": 193.01,
           "preferred_channel": "offshore_hk",
           "cash_dividends": {
             "a": {
@@ -1023,17 +1052,17 @@
           "exchange_closes": {
             "a": {
               "code": "688981",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 128.9,
-              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=688981&TX_DATE=20261208"
+              "close": 130.5,
+              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=688981&TX_DATE=20261209"
             },
             "h": {
               "code": "00981.HK",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 51.9,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
+              "close": 52.0,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
             }
           }
         },
@@ -1041,7 +1070,7 @@
           "name": "三花智控",
           "a": "002050",
           "h": "02050.HK",
-          "ah_premium_pct": 91.05,
+          "ah_premium_pct": 92.62,
           "preferred_channel": "offshore_hk",
           "cash_dividends": {
             "a": {
@@ -1070,17 +1099,17 @@
           "exchange_closes": {
             "a": {
               "code": "002050",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 32.87,
-              "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_stock_snapshot&txtBeginDate=2026-12-08&txtEndDate=2026-12-08&txtDMorJC=002050"
+              "close": 33.59,
+              "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_stock_snapshot&txtBeginDate=2026-12-09&txtEndDate=2026-12-09&txtDMorJC=002050"
             },
             "h": {
               "code": "02050.HK",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 20.1,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
+              "close": 20.36,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
             }
           }
         },
@@ -1088,7 +1117,7 @@
           "name": "中国人寿",
           "a": "601628",
           "h": "02628.HK",
-          "ah_premium_pct": 82.74,
+          "ah_premium_pct": 81.58,
           "preferred_channel": "offshore_hk",
           "cash_dividends": {
             "a": {
@@ -1118,17 +1147,63 @@
           "exchange_closes": {
             "a": {
               "code": "601628",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 36.07,
-              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=601628&TX_DATE=20261208"
+              "close": 35.77,
+              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=601628&TX_DATE=20261209"
             },
             "h": {
               "code": "02628.HK",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 23.06,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
+              "close": 23.0,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
+            }
+          }
+        },
+        {
+          "name": "中广核电力",
+          "a": "003816",
+          "h": "01816.HK",
+          "ah_premium_pct": 70.08,
+          "preferred_channel": "offshore_hk",
+          "exchange_closes": {
+            "a": {
+              "code": "003816",
+              "date": "2026-12-09",
+              "currency": "CNY",
+              "close": 4.88,
+              "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_stock_snapshot&txtBeginDate=2026-12-09&txtEndDate=2026-12-09&txtDMorJC=003816"
+            },
+            "h": {
+              "code": "01816.HK",
+              "date": "2026-12-09",
+              "currency": "HKD",
+              "close": 3.35,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
+            }
+          },
+          "cash_dividends": {
+            "a": {
+              "ordinary_cash_per_share": 0.086,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-07-03",
+              "source_urls": [
+                "https://static.cninfo.com.cn/finalpage/2026-07-03/1225405841.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0.09846,
+              "currency": "HKD",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-20",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0520/2026052001238.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0520/2026052001250.pdf"
+              ]
             }
           }
         },
@@ -1136,7 +1211,7 @@
           "name": "中国海油",
           "a": "600938",
           "h": "00883.HK",
-          "ah_premium_pct": 64.4,
+          "ah_premium_pct": 64.93,
           "preferred_channel": "offshore_hk",
           "requires_withholding_check": true,
           "cash_dividends": {
@@ -1167,63 +1242,17 @@
           "exchange_closes": {
             "a": {
               "code": "600938",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 30.03,
-              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=600938&TX_DATE=20261208"
+              "close": 30.4,
+              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=600938&TX_DATE=20261209"
             },
             "h": {
               "code": "00883.HK",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 21.34,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
-            }
-          }
-        },
-        {
-          "name": "中广核电力",
-          "a": "003816",
-          "h": "01816.HK",
-          "ah_premium_pct": 67.98,
-          "preferred_channel": "offshore_hk",
-          "exchange_closes": {
-            "a": {
-              "code": "003816",
-              "date": "2026-12-08",
-              "currency": "CNY",
-              "close": 4.86,
-              "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_stock_snapshot&txtBeginDate=2026-12-08&txtEndDate=2026-12-08&txtDMorJC=003816"
-            },
-            "h": {
-              "code": "01816.HK",
-              "date": "2026-12-08",
-              "currency": "HKD",
-              "close": 3.38,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
-            }
-          },
-          "cash_dividends": {
-            "a": {
-              "ordinary_cash_per_share": 0.086,
-              "currency": "CNY",
-              "period_start": "2025-01-01",
-              "period_end": "2025-12-31",
-              "published_date": "2026-07-03",
-              "source_urls": [
-                "https://static.cninfo.com.cn/finalpage/2026-07-03/1225405841.PDF"
-              ]
-            },
-            "h": {
-              "ordinary_cash_per_share": 0.09846,
-              "currency": "HKD",
-              "period_start": "2025-01-01",
-              "period_end": "2025-12-31",
-              "published_date": "2026-05-20",
-              "source_urls": [
-                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0520/2026052001238.pdf",
-                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0520/2026052001250.pdf"
-              ]
+              "close": 21.52,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
             }
           }
         },
@@ -1231,7 +1260,7 @@
           "name": "中国移动",
           "a": "600941",
           "h": "00941.HK",
-          "ah_premium_pct": 58.49,
+          "ah_premium_pct": 58.93,
           "preferred_channel": "offshore_hk",
           "requires_withholding_check": true,
           "cash_dividends": {
@@ -1262,17 +1291,158 @@
           "exchange_closes": {
             "a": {
               "code": "600941",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 105.14,
-              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=600941&TX_DATE=20261208"
+              "close": 105.7,
+              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=600941&TX_DATE=20261209"
             },
             "h": {
               "code": "00941.HK",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 77.5,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
+              "close": 77.65,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
+            }
+          }
+        },
+        {
+          "name": "比亚迪",
+          "a": "002594",
+          "h": "01211.HK",
+          "ah_premium_pct": 56.31,
+          "preferred_channel": "offshore_hk",
+          "cash_dividends": {
+            "a": {
+              "ordinary_cash_per_share": 0.358,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-07-24",
+              "source_urls": [
+                "https://disc.static.szse.cn/disc/disk03/finalpage/2026-07-24/39a39d44-7007-489a-ae4e-bc77b021952d.PDF",
+                "https://disc.static.szse.cn/download/disc/disk03/finalpage/2025-08-30/d6a27def-712b-4491-8dab-df0deacb5d16.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0.358,
+              "currency": "CNY",
+              "cash_basis": "southbound_cny",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-09",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0609/2026060901220.pdf"
+              ]
+            }
+          },
+          "exchange_closes": {
+            "a": {
+              "code": "002594",
+              "date": "2026-12-09",
+              "currency": "CNY",
+              "close": 71.56,
+              "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_stock_snapshot&txtBeginDate=2026-12-09&txtEndDate=2026-12-09&txtDMorJC=002594"
+            },
+            "h": {
+              "code": "01211.HK",
+              "date": "2026-12-09",
+              "currency": "HKD",
+              "close": 53.45,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
+            }
+          }
+        },
+        {
+          "name": "中国石油",
+          "a": "601857",
+          "h": "00857.HK",
+          "ah_premium_pct": 55.67,
+          "preferred_channel": "offshore_hk",
+          "cash_dividends": {
+            "a": {
+              "ordinary_cash_per_share": 0.47,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-21",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0908/2025090801098_c.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0621/2026062100021_c.pdf"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0.47,
+              "currency": "CNY",
+              "cash_basis": "southbound_cny",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-09",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0922/2025092201024.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0609/2026060901598.pdf"
+              ]
+            }
+          },
+          "exchange_closes": {
+            "a": {
+              "code": "601857",
+              "date": "2026-12-09",
+              "currency": "CNY",
+              "close": 12.82,
+              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=601857&TX_DATE=20261209"
+            },
+            "h": {
+              "code": "00857.HK",
+              "date": "2026-12-09",
+              "currency": "HKD",
+              "close": 9.615,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
+            }
+          }
+        },
+        {
+          "name": "中国铝业",
+          "a": "601600",
+          "h": "02600.HK",
+          "ah_premium_pct": 52.72,
+          "preferred_channel": "offshore_hk",
+          "cash_dividends": {
+            "a": {
+              "ordinary_cash_per_share": 0.27,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-08-08",
+              "source_urls": [
+                "https://static.cninfo.com.cn/finalpage/2026-08-08/1225464320.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0.3038,
+              "currency": "HKD",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-26",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0827/2025082701371.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0626/2026062602883.pdf"
+              ]
+            }
+          },
+          "exchange_closes": {
+            "a": {
+              "code": "601600",
+              "date": "2026-12-09",
+              "currency": "CNY",
+              "close": 7.92,
+              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=601600&TX_DATE=20261209"
+            },
+            "h": {
+              "code": "02600.HK",
+              "date": "2026-12-09",
+              "currency": "HKD",
+              "close": 6.055,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
             }
           }
         },
@@ -1280,7 +1450,7 @@
           "name": "中国神华",
           "a": "601088",
           "h": "01088.HK",
-          "ah_premium_pct": 46.55,
+          "ah_premium_pct": 48.9,
           "preferred_channel": "offshore_hk",
           "cash_dividends": {
             "a": {
@@ -1312,17 +1482,17 @@
           "exchange_closes": {
             "a": {
               "code": "601088",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 49.5,
-              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=601088&TX_DATE=20261208"
+              "close": 49.89,
+              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=601088&TX_DATE=20261209"
             },
             "h": {
               "code": "01088.HK",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 39.46,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
+              "close": 39.12,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
             }
           }
         },
@@ -1330,7 +1500,7 @@
           "name": "中信证券",
           "a": "600030",
           "h": "06030.HK",
-          "ah_premium_pct": 44.61,
+          "ah_premium_pct": 46.23,
           "preferred_channel": "offshore_hk",
           "cash_dividends": {
             "a": {
@@ -1359,158 +1529,17 @@
           "exchange_closes": {
             "a": {
               "code": "600030",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 25.35,
-              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=600030&TX_DATE=20261208"
+              "close": 25.3,
+              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=600030&TX_DATE=20261209"
             },
             "h": {
               "code": "06030.HK",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 20.48,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
-            }
-          }
-        },
-        {
-          "name": "比亚迪",
-          "a": "002594",
-          "h": "01211.HK",
-          "ah_premium_pct": 54.83,
-          "preferred_channel": "offshore_hk",
-          "cash_dividends": {
-            "a": {
-              "ordinary_cash_per_share": 0.358,
-              "currency": "CNY",
-              "period_start": "2025-01-01",
-              "period_end": "2025-12-31",
-              "published_date": "2026-07-24",
-              "source_urls": [
-                "https://disc.static.szse.cn/disc/disk03/finalpage/2026-07-24/39a39d44-7007-489a-ae4e-bc77b021952d.PDF",
-                "https://disc.static.szse.cn/download/disc/disk03/finalpage/2025-08-30/d6a27def-712b-4491-8dab-df0deacb5d16.PDF"
-              ]
-            },
-            "h": {
-              "ordinary_cash_per_share": 0.358,
-              "currency": "CNY",
-              "cash_basis": "southbound_cny",
-              "period_start": "2025-01-01",
-              "period_end": "2025-12-31",
-              "published_date": "2026-06-09",
-              "source_urls": [
-                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0609/2026060901220.pdf"
-              ]
-            }
-          },
-          "exchange_closes": {
-            "a": {
-              "code": "002594",
-              "date": "2026-12-08",
-              "currency": "CNY",
-              "close": 72.89,
-              "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_stock_snapshot&txtBeginDate=2026-12-08&txtEndDate=2026-12-08&txtDMorJC=002594"
-            },
-            "h": {
-              "code": "01211.HK",
-              "date": "2026-12-08",
-              "currency": "HKD",
-              "close": 55.0,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
-            }
-          }
-        },
-        {
-          "name": "中国石油",
-          "a": "601857",
-          "h": "00857.HK",
-          "ah_premium_pct": 52.68,
-          "preferred_channel": "offshore_hk",
-          "cash_dividends": {
-            "a": {
-              "ordinary_cash_per_share": 0.47,
-              "currency": "CNY",
-              "period_start": "2025-01-01",
-              "period_end": "2025-12-31",
-              "published_date": "2026-06-21",
-              "source_urls": [
-                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0908/2025090801098_c.pdf",
-                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0621/2026062100021_c.pdf"
-              ]
-            },
-            "h": {
-              "ordinary_cash_per_share": 0.47,
-              "currency": "CNY",
-              "cash_basis": "southbound_cny",
-              "period_start": "2025-01-01",
-              "period_end": "2025-12-31",
-              "published_date": "2026-06-09",
-              "source_urls": [
-                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0922/2025092201024.pdf",
-                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0609/2026060901598.pdf"
-              ]
-            }
-          },
-          "exchange_closes": {
-            "a": {
-              "code": "601857",
-              "date": "2026-12-08",
-              "currency": "CNY",
-              "close": 12.54,
-              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=601857&TX_DATE=20261208"
-            },
-            "h": {
-              "code": "00857.HK",
-              "date": "2026-12-08",
-              "currency": "HKD",
-              "close": 9.595,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
-            }
-          }
-        },
-        {
-          "name": "中国铝业",
-          "a": "601600",
-          "h": "02600.HK",
-          "ah_premium_pct": 50.12,
-          "preferred_channel": "offshore_hk",
-          "cash_dividends": {
-            "a": {
-              "ordinary_cash_per_share": 0.27,
-              "currency": "CNY",
-              "period_start": "2025-01-01",
-              "period_end": "2025-12-31",
-              "published_date": "2026-08-08",
-              "source_urls": [
-                "https://static.cninfo.com.cn/finalpage/2026-08-08/1225464320.PDF"
-              ]
-            },
-            "h": {
-              "ordinary_cash_per_share": 0.3038,
-              "currency": "HKD",
-              "period_start": "2025-01-01",
-              "period_end": "2025-12-31",
-              "published_date": "2026-06-26",
-              "source_urls": [
-                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0827/2025082701371.pdf",
-                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0626/2026062602883.pdf"
-              ]
-            }
-          },
-          "exchange_closes": {
-            "a": {
-              "code": "601600",
-              "date": "2026-12-08",
-              "currency": "CNY",
-              "close": 7.8,
-              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=601600&TX_DATE=20261208"
-            },
-            "h": {
-              "code": "02600.HK",
-              "date": "2026-12-08",
-              "currency": "HKD",
-              "close": 6.07,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
+              "close": 20.2,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
             }
           }
         },
@@ -1518,7 +1547,7 @@
           "name": "工商银行",
           "a": "601398",
           "h": "01398.HK",
-          "ah_premium_pct": 37.53,
+          "ah_premium_pct": 36.97,
           "preferred_channel": "offshore_hk",
           "cash_dividends": {
             "a": {
@@ -1548,64 +1577,17 @@
           "exchange_closes": {
             "a": {
               "code": "601398",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 8.9,
-              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=601398&TX_DATE=20261208"
+              "close": 8.81,
+              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=601398&TX_DATE=20261209"
             },
             "h": {
               "code": "01398.HK",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 7.56,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
-            }
-          }
-        },
-        {
-          "name": "百济神州",
-          "a": "688235",
-          "h": "06160.HK",
-          "ah_premium_pct": 31.83,
-          "preferred_channel": "offshore_hk",
-          "cash_dividends": {
-            "a": {
-              "ordinary_cash_per_share": 0,
-              "currency": "CNY",
-              "period_start": "2025-01-01",
-              "period_end": "2025-12-31",
-              "published_date": "2026-06-11",
-              "source_urls": [
-                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0415/2026041500019_c.pdf",
-                "https://www.sec.gov/Archives/edgar/data/1651308/000165130826000017/bgne-20260611.htm"
-              ]
-            },
-            "h": {
-              "ordinary_cash_per_share": 0,
-              "currency": "HKD",
-              "period_start": "2025-01-01",
-              "period_end": "2025-12-31",
-              "published_date": "2026-06-11",
-              "source_urls": [
-                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0415/2026041500019_c.pdf",
-                "https://www.sec.gov/Archives/edgar/data/1651308/000165130826000017/bgne-20260611.htm"
-              ]
-            }
-          },
-          "exchange_closes": {
-            "a": {
-              "code": "688235",
-              "date": "2026-12-08",
-              "currency": "CNY",
-              "close": 304.9,
-              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=688235&TX_DATE=20261208"
-            },
-            "h": {
-              "code": "06160.HK",
-              "date": "2026-12-08",
-              "currency": "HKD",
-              "close": 270.2,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
+              "close": 7.51,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
             }
           }
         },
@@ -1613,7 +1595,7 @@
           "name": "洛阳钼业",
           "a": "603993",
           "h": "03993.HK",
-          "ah_premium_pct": 32.24,
+          "ah_premium_pct": 33.1,
           "preferred_channel": "offshore_hk",
           "cash_dividends": {
             "a": {
@@ -1641,17 +1623,17 @@
           "exchange_closes": {
             "a": {
               "code": "603993",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 12.61,
-              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=603993&TX_DATE=20261208"
+              "close": 12.54,
+              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=603993&TX_DATE=20261209"
             },
             "h": {
               "code": "03993.HK",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 11.14,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
+              "close": 11.0,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
             }
           }
         },
@@ -1659,7 +1641,7 @@
           "name": "顺丰控股",
           "a": "002352",
           "h": "06936.HK",
-          "ah_premium_pct": 32.07,
+          "ah_premium_pct": 30.56,
           "preferred_channel": "offshore_hk",
           "cash_dividends": {
             "a": {
@@ -1688,110 +1670,64 @@
           "exchange_closes": {
             "a": {
               "code": "002352",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 33.35,
-              "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_stock_snapshot&txtBeginDate=2026-12-08&txtEndDate=2026-12-08&txtDMorJC=002352"
+              "close": 33.1,
+              "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_stock_snapshot&txtBeginDate=2026-12-09&txtEndDate=2026-12-09&txtDMorJC=002352"
             },
             "h": {
               "code": "06936.HK",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 29.5,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
+              "close": 29.6,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
             }
           }
         },
         {
-          "name": "中国平安",
-          "a": "601318",
-          "h": "02318.HK",
-          "ah_premium_pct": 25.83,
+          "name": "百济神州",
+          "a": "688235",
+          "h": "06160.HK",
+          "ah_premium_pct": 30.17,
           "preferred_channel": "offshore_hk",
           "cash_dividends": {
             "a": {
-              "ordinary_cash_per_share": 2.7,
+              "ordinary_cash_per_share": 0,
               "currency": "CNY",
               "period_start": "2025-01-01",
               "period_end": "2025-12-31",
-              "published_date": "2026-06-02",
+              "published_date": "2026-06-11",
               "source_urls": [
-                "https://static.cninfo.com.cn/finalpage/2026-03-27/1225038263.PDF",
-                "https://static.cninfo.com.cn/finalpage/2026-06-02/1225342200.PDF"
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0415/2026041500019_c.pdf",
+                "https://www.sec.gov/Archives/edgar/data/1651308/000165130826000017/bgne-20260611.htm"
               ]
             },
             "h": {
-              "ordinary_cash_per_share": 2.7,
-              "currency": "CNY",
-              "cash_basis": "southbound_cny",
+              "ordinary_cash_per_share": 0,
+              "currency": "HKD",
               "period_start": "2025-01-01",
               "period_end": "2025-12-31",
-              "published_date": "2026-05-20",
+              "published_date": "2026-06-11",
               "source_urls": [
-                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0919/2025091900023.pdf",
-                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0520/2026052001114.pdf"
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0415/2026041500019_c.pdf",
+                "https://www.sec.gov/Archives/edgar/data/1651308/000165130826000017/bgne-20260611.htm"
               ]
             }
           },
           "exchange_closes": {
             "a": {
-              "code": "601318",
-              "date": "2026-12-08",
+              "code": "688235",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 55.9,
-              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=601318&TX_DATE=20261208"
+              "close": 297.9,
+              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=688235&TX_DATE=20261209"
             },
             "h": {
-              "code": "02318.HK",
-              "date": "2026-12-08",
+              "code": "06160.HK",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 51.9,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
-            }
-          }
-        },
-        {
-          "name": "恒瑞医药",
-          "a": "600276",
-          "h": "01276.HK",
-          "ah_premium_pct": 22.24,
-          "preferred_channel": "offshore_hk",
-          "cash_dividends": {
-            "a": {
-              "ordinary_cash_per_share": 0.2,
-              "currency": "CNY",
-              "period_start": "2025-01-01",
-              "period_end": "2025-12-31",
-              "published_date": "2026-05-20",
-              "source_urls": [
-                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0520/2026052001188_c.pdf"
-              ]
-            },
-            "h": {
-              "ordinary_cash_per_share": 0.22828,
-              "currency": "HKD",
-              "period_start": "2025-01-01",
-              "period_end": "2025-12-31",
-              "published_date": "2026-04-17",
-              "source_urls": [
-                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0417/2026041701651.pdf"
-              ]
-            }
-          },
-          "exchange_closes": {
-            "a": {
-              "code": "600276",
-              "date": "2026-12-08",
-              "currency": "CNY",
-              "close": 48.8,
-              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=600276&TX_DATE=20261208"
-            },
-            "h": {
-              "code": "01276.HK",
-              "date": "2026-12-08",
-              "currency": "HKD",
-              "close": 46.64,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
+              "close": 267.2,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
             }
           }
         },
@@ -1799,7 +1735,7 @@
           "name": "福耀玻璃",
           "a": "600660",
           "h": "03606.HK",
-          "ah_premium_pct": 27.1,
+          "ah_premium_pct": 28.66,
           "preferred_channel": "offshore_hk",
           "cash_dividends": {
             "a": {
@@ -1829,65 +1765,17 @@
           "exchange_closes": {
             "a": {
               "code": "600660",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 54.18,
-              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=600660&TX_DATE=20261208"
+              "close": 54.7,
+              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=600660&TX_DATE=20261209"
             },
             "h": {
               "code": "03606.HK",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 49.8,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
-            }
-          }
-        },
-        {
-          "name": "中远海控",
-          "a": "601919",
-          "h": "01919.HK",
-          "ah_premium_pct": 19.06,
-          "preferred_channel": "offshore_hk",
-          "cash_dividends": {
-            "a": {
-              "ordinary_cash_per_share": 1,
-              "currency": "CNY",
-              "period_start": "2025-01-01",
-              "period_end": "2025-12-31",
-              "published_date": "2026-06-17",
-              "source_urls": [
-                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/1015/2025101501208_c.pdf",
-                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0617/2026061701482_c.pdf"
-              ]
-            },
-            "h": {
-              "ordinary_cash_per_share": 1,
-              "currency": "CNY",
-              "cash_basis": "southbound_cny",
-              "period_start": "2025-01-01",
-              "period_end": "2025-12-31",
-              "published_date": "2026-05-26",
-              "source_urls": [
-                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0922/2025092200376.pdf",
-                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0526/2026052602306.pdf"
-              ]
-            }
-          },
-          "exchange_closes": {
-            "a": {
-              "code": "601919",
-              "date": "2026-12-08",
-              "currency": "CNY",
-              "close": 18.13,
-              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=601919&TX_DATE=20261208"
-            },
-            "h": {
-              "code": "01919.HK",
-              "date": "2026-12-08",
-              "currency": "HKD",
-              "close": 17.79,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
+              "close": 49.64,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
             }
           }
         },
@@ -1895,7 +1783,7 @@
           "name": "立讯精密",
           "a": "002475",
           "h": "02475.HK",
-          "ah_premium_pct": 23.83,
+          "ah_premium_pct": 28.1,
           "preferred_channel": "offshore_hk",
           "cash_dividends": {
             "a": {
@@ -1925,17 +1813,158 @@
           "exchange_closes": {
             "a": {
               "code": "002475",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 47.23,
-              "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_stock_snapshot&txtBeginDate=2026-12-08&txtEndDate=2026-12-08&txtDMorJC=002475"
+              "close": 46.19,
+              "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_stock_snapshot&txtBeginDate=2026-12-09&txtEndDate=2026-12-09&txtDMorJC=002475"
             },
             "h": {
               "code": "02475.HK",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 44.56,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
+              "close": 42.1,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
+            }
+          }
+        },
+        {
+          "name": "中国平安",
+          "a": "601318",
+          "h": "02318.HK",
+          "ah_premium_pct": 24.57,
+          "preferred_channel": "offshore_hk",
+          "cash_dividends": {
+            "a": {
+              "ordinary_cash_per_share": 2.7,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-02",
+              "source_urls": [
+                "https://static.cninfo.com.cn/finalpage/2026-03-27/1225038263.PDF",
+                "https://static.cninfo.com.cn/finalpage/2026-06-02/1225342200.PDF"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 2.7,
+              "currency": "CNY",
+              "cash_basis": "southbound_cny",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-20",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0919/2025091900023.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0520/2026052001114.pdf"
+              ]
+            }
+          },
+          "exchange_closes": {
+            "a": {
+              "code": "601318",
+              "date": "2026-12-09",
+              "currency": "CNY",
+              "close": 55.0,
+              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=601318&TX_DATE=20261209"
+            },
+            "h": {
+              "code": "02318.HK",
+              "date": "2026-12-09",
+              "currency": "HKD",
+              "close": 51.55,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
+            }
+          }
+        },
+        {
+          "name": "恒瑞医药",
+          "a": "600276",
+          "h": "01276.HK",
+          "ah_premium_pct": 22.62,
+          "preferred_channel": "offshore_hk",
+          "cash_dividends": {
+            "a": {
+              "ordinary_cash_per_share": 0.2,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-20",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0520/2026052001188_c.pdf"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 0.22828,
+              "currency": "HKD",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-04-17",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0417/2026041701651.pdf"
+              ]
+            }
+          },
+          "exchange_closes": {
+            "a": {
+              "code": "600276",
+              "date": "2026-12-09",
+              "currency": "CNY",
+              "close": 48.75,
+              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=600276&TX_DATE=20261209"
+            },
+            "h": {
+              "code": "01276.HK",
+              "date": "2026-12-09",
+              "currency": "HKD",
+              "close": 46.42,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
+            }
+          }
+        },
+        {
+          "name": "中远海控",
+          "a": "601919",
+          "h": "01919.HK",
+          "ah_premium_pct": 17.61,
+          "preferred_channel": "offshore_hk",
+          "cash_dividends": {
+            "a": {
+              "ordinary_cash_per_share": 1,
+              "currency": "CNY",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-06-17",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/1015/2025101501208_c.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0617/2026061701482_c.pdf"
+              ]
+            },
+            "h": {
+              "ordinary_cash_per_share": 1,
+              "currency": "CNY",
+              "cash_basis": "southbound_cny",
+              "period_start": "2025-01-01",
+              "period_end": "2025-12-31",
+              "published_date": "2026-05-26",
+              "source_urls": [
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2025/0922/2025092200376.pdf",
+                "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0526/2026052602306.pdf"
+              ]
+            }
+          },
+          "exchange_closes": {
+            "a": {
+              "code": "601919",
+              "date": "2026-12-09",
+              "currency": "CNY",
+              "close": 17.82,
+              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=601919&TX_DATE=20261209"
+            },
+            "h": {
+              "code": "01919.HK",
+              "date": "2026-12-09",
+              "currency": "HKD",
+              "close": 17.69,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
             }
           }
         },
@@ -1943,7 +1972,7 @@
           "name": "紫金矿业",
           "a": "601899",
           "h": "02899.HK",
-          "ah_premium_pct": 13.23,
+          "ah_premium_pct": 14.18,
           "preferred_channel": "offshore_hk",
           "cash_dividends": {
             "a": {
@@ -1973,17 +2002,17 @@
           "exchange_closes": {
             "a": {
               "code": "601899",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 24.85,
-              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=601899&TX_DATE=20261208"
+              "close": 24.8,
+              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=601899&TX_DATE=20261209"
             },
             "h": {
               "code": "02899.HK",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 25.64,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
+              "close": 25.36,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
             }
           }
         },
@@ -1991,7 +2020,7 @@
           "name": "美的集团",
           "a": "000333",
           "h": "00300.HK",
-          "ah_premium_pct": 6.93,
+          "ah_premium_pct": 7.05,
           "preferred_channel": "offshore_hk",
           "cash_dividends": {
             "a": {
@@ -2020,17 +2049,17 @@
           "exchange_closes": {
             "a": {
               "code": "000333",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 92.72,
-              "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_stock_snapshot&txtBeginDate=2026-12-08&txtEndDate=2026-12-08&txtDMorJC=000333"
+              "close": 92.6,
+              "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_stock_snapshot&txtBeginDate=2026-12-09&txtEndDate=2026-12-09&txtDMorJC=000333"
             },
             "h": {
               "code": "00300.HK",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 101.3,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
+              "close": 101.0,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
             }
           }
         },
@@ -2038,7 +2067,7 @@
           "name": "中际旭创",
           "a": "300308",
           "h": "03308.HK",
-          "ah_premium_pct": -4.48,
+          "ah_premium_pct": -2.13,
           "preferred_channel": "onshore_a",
           "cash_dividends": {
             "a": {
@@ -2068,17 +2097,17 @@
           "exchange_closes": {
             "a": {
               "code": "300308",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 417.0,
-              "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_stock_snapshot&txtBeginDate=2026-12-08&txtEndDate=2026-12-08&txtDMorJC=300308"
+              "close": 404.52,
+              "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_stock_snapshot&txtBeginDate=2026-12-09&txtEndDate=2026-12-09&txtDMorJC=300308"
             },
             "h": {
               "code": "03308.HK",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 510.0,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
+              "close": 482.6,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
             }
           }
         },
@@ -2086,7 +2115,7 @@
           "name": "招商银行",
           "a": "600036",
           "h": "03968.HK",
-          "ah_premium_pct": -4.76,
+          "ah_premium_pct": -4.62,
           "preferred_channel": "onshore_a",
           "cash_dividends": {
             "a": {
@@ -2116,17 +2145,17 @@
           "exchange_closes": {
             "a": {
               "code": "600036",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 42.27,
-              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=600036&TX_DATE=20261208"
+              "close": 42.56,
+              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=600036&TX_DATE=20261209"
             },
             "h": {
               "code": "03968.HK",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 51.85,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
+              "close": 52.1,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
             }
           }
         },
@@ -2134,7 +2163,7 @@
           "name": "药明康德",
           "a": "603259",
           "h": "02359.HK",
-          "ah_premium_pct": -10.36,
+          "ah_premium_pct": -8.37,
           "preferred_channel": "onshore_a",
           "cash_dividends": {
             "a": {
@@ -2165,17 +2194,17 @@
           "exchange_closes": {
             "a": {
               "code": "603259",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 155.92,
-              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=603259&TX_DATE=20261208"
+              "close": 149.66,
+              "source_url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_CP_GPJCTPZ_GPLB_CJGK_MRGK_C&SEC_CODE=603259&TX_DATE=20261209"
             },
             "h": {
               "code": "02359.HK",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 203.2,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
+              "close": 190.7,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
             }
           }
         },
@@ -2183,7 +2212,7 @@
           "name": "宁德时代",
           "a": "300750",
           "h": "03750.HK",
-          "ah_premium_pct": -20.52,
+          "ah_premium_pct": -20.36,
           "preferred_channel": "onshore_a",
           "cash_dividends": {
             "a": {
@@ -2214,63 +2243,64 @@
           "exchange_closes": {
             "a": {
               "code": "300750",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "CNY",
-              "close": 201.25,
-              "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_stock_snapshot&txtBeginDate=2026-12-08&txtEndDate=2026-12-08&txtDMorJC=300750"
+              "close": 199.58,
+              "source_url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_stock_snapshot&txtBeginDate=2026-12-09&txtEndDate=2026-12-09&txtDMorJC=300750"
             },
             "h": {
               "code": "03750.HK",
-              "date": "2026-12-08",
+              "date": "2026-12-09",
               "currency": "HKD",
-              "close": 295.8,
-              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm#quotations"
+              "close": 292.6,
+              "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm#quotations"
             }
           }
         }
       ],
-      "evening_note": "27对两地收盘矩阵与8项市盈率物理锁已按12月8日A股交易所官方收盘、港股16:08双源零误差收盘及当日港元中间价0.85597全面重算（港交所当日报价详表待晚间挂网补验）；恒生AH溢价指数官收137.29点（-0.51%），宁德时代H股跌4.83%收295.80港元后A折H倒挂收窄至-20.52%（H股仍较A股溢价+25.81%），药明康德倒挂加深至-10.36%，中际旭创-4.48%、招行-4.76%。黄金右侧过一关（1/4）红灯停，紫金矿业A/H等金矿股严锁0%禁新买。"
+      "evening_note": "27对两地收盘矩阵与8项市盈率物理锁已按12月9日沪深交易所官方收盘、港交所d261209e官方日报全量核验收盘及当日港元中间价0.85649全面重算；恒生AH溢价指数官收137.32点（+0.02%），宁德时代A折H倒挂-20.36%（H股较A股溢价+25.56%）、药明康德倒挂-8.37%、招商银行-4.62%、中际旭创-2.13%。黄金右侧升至过两关（2/4）仍处红灯停，紫金矿业A/H等全部金矿股严锁0%禁新买。"
     },
     "commodity_mirror": {
-      "brent_usd": 89.89,
+      "brent_usd": 89.7,
+      "brent_settle_usd": 89.7,
       "brent_contract": "BRNG27",
-      "brent_chg_pct": -1.9,
-      "brent_live_usd": 90.25,
-      "brent_live_chg_pct": 0.4,
-      "wti_usd": 81.59,
-      "wti_live_usd": 82.04,
-      "comex_copper_usd_lb": 5.6169,
-      "comex_copper_chg_pct": 1.27,
-      "shfe_copper_day_rmb": 94220,
-      "shfe_copper_day_chg_pct": 0.89,
-      "shfe_copper_night_rmb": 94200,
-      "shfe_copper_night_chg_pct": 1.17,
-      "shfe_copper_midday_rmb": 94400,
-      "shfe_copper_midday_chg_pct": 1.08,
-      "copper_regime": "broad_rebound_shfe_lme_comex_up",
-      "gold_ny_close_usd": 3780.9,
-      "gold_live_usd": 3777.46,
-      "btc_usd": 47447.33,
-      "btc_chg_pct": 0.58,
-      "btc_observed_at_cst": "2026-12-08T18:41:50+08:00",
-      "brent_settle_usd": 89.89,
-      "wti_settle_usd": 81.59,
-      "wti_chg_pct": -1.88,
-      "silver_live_usd": 45.59,
-      "silver_chg_pct": 0.66,
-      "lme_copper_3m_usd": 12177.95,
-      "lme_copper_chg_pct": 0.74
+      "brent_chg_pct": -1.16,
+      "brent_live_usd": null,
+      "brent_live_chg_pct": null,
+      "wti_usd": 82.01,
+      "wti_settle_usd": 82.01,
+      "wti_chg_pct": -0.34,
+      "wti_live_usd": null,
+      "comex_copper_usd_lb": 5.5805,
+      "comex_copper_chg_pct": 0.09,
+      "lme_copper_3m_usd": 12170.0,
+      "lme_copper_chg_pct": 0.67,
+      "shfe_copper_day_rmb": 93750,
+      "shfe_copper_day_chg_pct": -0.5,
+      "shfe_copper_night_rmb": null,
+      "shfe_copper_night_chg_pct": null,
+      "shfe_copper_midday_rmb": null,
+      "shfe_copper_midday_chg_pct": null,
+      "copper_regime": "offshore_copper_firm_shfe_mild_pullback",
+      "gold_ny_close_usd": 3832.58,
+      "gold_live_usd": 3825.53,
+      "silver_live_usd": 46.8,
+      "silver_ny_close_usd": 46.973,
+      "silver_chg_pct": 4.22,
+      "btc_usd": 50270.76,
+      "btc_chg_pct": 5.95,
+      "btc_observed_at_cst": "2026-12-10T07:59:00+08:00"
     },
     "erp_ruler": {
-      "csi300_erp_ttm_pct": 6.08,
-      "csi300_erp_fwd_pct": 6.26,
-      "hsi_erp_cny_ttm_pct": 7.96,
-      "hsi_erp_usd_ttm_pct": 4.5,
-      "hsi_erp_cny_fwd_pct": 8.55,
-      "hsi_erp_usd_fwd_pct": 5.09,
-      "sp500_erp_ttm_pct": -0.87,
-      "sp500_erp_fwd_pct": 0.61,
-      "as_of_note": "按12月8日中债十年期官值1.5461%、12月7日美国财政部十年期官值5.01%（跨日对比已单列）与各市场最新可核市盈率机械复算；估值日期在各市场字段分别保留。"
+      "csi300_erp_ttm_pct": 6.11,
+      "csi300_erp_fwd_pct": 6.27,
+      "hsi_erp_cny_ttm_pct": 7.97,
+      "hsi_erp_usd_ttm_pct": 4.59,
+      "hsi_erp_cny_fwd_pct": 8.56,
+      "hsi_erp_usd_fwd_pct": 5.18,
+      "sp500_erp_ttm_pct": -0.78,
+      "sp500_erp_fwd_pct": 0.7,
+      "as_of_note": "按12月9日中债十年期官值1.5368%、12月9日美国财政部十年期官值4.92%（同日中美利差-338.32基点）与各市场最新可核市盈率机械复算；估值日期在各市场字段分别保留。"
     },
     "household_composite_weights": {
       "formula_note": "基准按 45% 境内池(A股35%+转债5%+债现52%+存量金8%) + 20% 港股离岸池(港股35%+债现55%+存量金10%) + 35% 美股离岸池(美股28%+短债62%+存量金10%) 最大余额法加权取整 -> [33, 2, 56, 9]",
@@ -2305,48 +2335,48 @@
     },
     "ai_tech_factor_cap": {
       "combined_household_cap_pct": 20,
-      "supply_chain_stress": "12月7日美股费城半导体重挫3.96%失守九千关（8,991.85点），特斯拉终止与太空探索公司合并收挫10.36%（12月8日盘前续跌1.93%），太空探索公司今晚美东盘后迎7.976亿股解禁，英伟达四连跌收挫5.72%（盘前弹1.12%但距明日正式季报死线不足24小时），欧盟17:57突将微软与亚马逊云计算划定为数字市场法案守门人，科尔韦夫抛30亿美元增发且信用违约互换利差达1,314基点。12月8日A股电子反弹3.21%但两市缩量至15,594.91亿元、思源电气大跌8.84%、豪威续跌2.38%未回问询函，严守科技追高新仓0%。"
+      "supply_chain_stress": "12月9日美股费城半导体大涨3.29%收9,228.14点，博通第四财季人工智能芯片飙升245%至223亿美元且指引超预期（盘后延伸参考+3.83%），英伟达压线补交正式三季报确认零历史财务重述（常规+2.28%、盘后延伸+2.68%），但财务报告内部控制重大缺陷及美国司法部、证监会与商务部出口调查未清；同期微软（-3.98%）与亚马逊（-0.72%）遭欧盟《数字市场法案》云守门人裁定压制，特斯拉（-4.30%）终止合并后续挫，奥多比（-5.66%）指引疲软；A股中际旭创回落2.99%、寒武纪逆涨3.03%，美股科技追高新仓仍严锁0%且全站人工智能同源敞口不超20%。"
     },
     "crisis_correlation_brake": {
-      "vix_close": 23.26,
-      "vix_live": 22.39,
+      "vix_close": 20.73,
+      "vix_live": null,
       "vix_intraday_high": null,
       "vix_brake_threshold": 30.0,
-      "usdjpy_level": 160.4326,
-      "usdjpy_3d_change_pct": -0.5733797588147849,
+      "usdjpy_level": 161.1949,
+      "usdjpy_3d_change_pct": 0.09000325482277916,
       "usdjpy_3d_evidence": {
-        "source_url": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY.EUR.SP00.A?startPeriod=2026-12-01&endPeriod=2026-12-07&format=csvdata",
+        "source_url": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY.EUR.SP00.A?startPeriod=2026-12-01&endPeriod=2026-12-10&format=csvdata",
         "timezone": "Europe/Berlin",
         "local_time": "16:00",
-        "price_type": "ECB official reference rate cross (EUR/JPY divided by EUR/USD)",
-        "expected_release_at": "2026-12-07T16:00:00+01:00",
-        "available_at": "2026-12-08T03:45:00+00:00",
-        "received_at": "2026-12-08T03:45:00+00:00",
-        "usdjpy_3d_change_exact_pct": -0.5733797588147849,
+        "price_type": "ECB official reference rate cross (EUR/JPY divided by EUR/USD); NY 17:00 EST cross 160.70 -> 161.02 (+0.20%) also well above -3% brake",
+        "expected_release_at": "2026-12-09T16:00:00+01:00",
+        "available_at": "2026-12-10T00:00:00+00:00",
+        "received_at": "2026-12-10T00:00:00+00:00",
+        "usdjpy_3d_change_exact_pct": 0.09000325482277916,
         "start": {
-          "date": "2026-12-02",
-          "price": 161.35777450257922,
-          "display_price": 161.36
+          "date": "2026-12-04",
+          "price": 161.049902786779,
+          "display_price": 161.05
         },
         "end": {
-          "date": "2026-12-07",
-          "price": 160.43258168430742,
-          "display_price": 160.43
+          "date": "2026-12-09",
+          "price": 161.194852941176,
+          "display_price": 161.19
         }
       },
       "usdjpy_3d_drop_brake_pct": -3.0,
-      "us10y_pct": 5.01,
+      "us10y_pct": 4.92,
       "us10y_brake_pct": 5.25,
-      "hkma_agg_bal_hkd_100m": 540.36,
+      "hkma_agg_bal_hkd_100m": 540.65,
       "hkma_agg_bal_brake_100m": 400.0,
-      "cn_us_10y_spread_bp": -346.39,
-      "on_rrp_usd_m": 686,
-      "srf_usd_b": 0.008,
-      "btc_usd": 47447.33,
+      "cn_us_10y_spread_bp": -338.32,
+      "on_rrp_usd_m": 281,
+      "srf_usd_b": 0.009,
+      "btc_usd": 50270.76,
       "brake_triggered": false,
-      "vix_live_as_of": "2026-12-08 18:42",
-      "vix_live_source_observed_at": "2026-12-08T05:42:01-05:00",
-      "vix_live_source": "https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=.VIX&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json"
+      "vix_live_as_of": null,
+      "vix_live_source_observed_at": null,
+      "vix_live_source": null
     },
     "action_consistency_locks": {
       "gold_new_buy_blocked_by_gold_project": true,
@@ -2356,38 +2386,38 @@
   "policy_radars": {
     "a_share": {
       "fiscal_top": "politburo_dec07_stabilization_mechanism_and_mof_order117_nssf_enacted",
-      "monetary_fx": "12月8日央行（公告〔2026〕第238号）开展1,855亿元隔夜逆回购（1.25%），对冲3,045亿到期净回笼1,190亿；日终资金宽松，上交所GC001官收0.950%（-6.5基点）、深交所R-001官收0.925%（-5.0基点）、银行间DR001报1.2515%、DR007报1.2745%；中债12月8日官表两年期1.1628%/十年期1.5461%/三十年期2.0214%，国债期货T2703收110.370（+0.07%）、TL2703收118.730（+0.13%）；人民币中间价6.7062、在岸16:30官收6.6723（贬72点）、离岸6.6737，海关11月出口4,297.3亿美元（+30.2%）顺差1,175.4亿美元。",
-      "capital_market_floor": "12月8日沪深两市官表股票成交15,594.91亿元（缩量1.04%，含北交所15,704.98亿元），沪深300基金510300成交骤缩63.9%至35.04亿元（尾盘护盘退潮），仅上证50基金510050逆势放量30%至24.41亿元；中金所前二十席位四指同口径净空猛增5,463手至104,847手（IC2612结算年化贴水16.11%）。深交所已告明早8只纳指基金09:30–10:30停牌（沪市补告盘前待核），159509参考净值溢价+40.65%、中韩半导体513310爆量398.27亿溢价+10.18%、豆粕159985（+7.09%）与白银161226（+11.25%）发临停警示；五大转债死线须防误操作（威唐123088明日最后交易日误转股亏-42.70%/-42.78%、锂科118022误回售亏-8.04%、广核127110强赎亏-26.41%、午后新发聚隆123209误回售亏-28.67%与中陆123155明起回售误点亏-14.57%）。",
+      "monetary_fx": "12月9日央行开展2,425亿元隔夜逆回购（1.25%）净投放570亿；周四三天计息窗开启前交易所GC001跳升至1.425%、R-001报1.405%，银行间DR001加权1.2467%、DR007创七十九个月新低1.2685%；中债12月9日官表两年期1.1378%/十年期1.5368%/三十年期2.0059%；11月居民消费物价同比+0.6%、工业品出厂价同比+5.3%呈现上游挤压；人民币中间价6.7081、在岸16:30官收6.6758、今晨离岸6.6736。",
+      "capital_market_floor": "12月9日沪深全天成交骤缩8.72%至14,218.22亿元（含北交14,313.58亿），上证3,635.07（-0.12%）、沪深300收3,995.85点（-0.45%）失守四千关，申万31行业仅3涨28跌；五大宽基净流出逾70亿元而长债511090/511260与转债511380逆势净流入；中金所近月平空令净空表面降6,392手至98,621手但远月与外资仍在加空。今早沪深14只高溢价跨境基09:30–10:30停牌；威唐转债123088今日停牌严防误转股（立亏-44.00%），聚隆123209等五只折价回售债严禁误申报，中装转2/财通/能化今日摘牌。",
       "anti_involution_property": "yellow_828_tier1_plus02_2ndhand_plus114",
-      "tech_trade": "12月8日全市场5,235股收涨、申万31行业29涨2跌（国防军工+4.35%、有色金属+3.81%、美容护理+3.75%、机械设备+3.42%、电子+3.21%，仅银行-0.80%与食品饮料-0.67%收跌），但缩量分化叠加期指增空压制右侧追涨；中国卫星+7.52%、海光信息+5.95%、山东黄金+4.95%（红灯锁0%）、厦门钨业+4.50%、澜起科技+4.16%、中际旭创+1.81%，思源电气大跌8.84%、豪威集团续跌2.38%仍未回复上交所84.29亿收购问询函。",
+      "tech_trade": "12月9日仅石油石化（+1.00%）、煤炭（+0.30%）与食品饮料（+0.10%）收涨，科创50逆涨1.09%受寒武纪（+3.03%）领涨但创业板指跌1.35%领跌十二基准；东吴证券115.19亿并购东海证券获批，工行601398获证监会定增注册批复，招行600036全额赎回430亿永续债；今日优邦科技301639申购，次新301661高位回落4.50%忌接刀。",
       "next_anchors": [
-        "2026-12-08 21:30 美国三季度生产率修订；22:00 纽约联储公布12/07隔夜资金利率",
-        "2026-12-09 02:00 美国390亿十年债拍；09:30 中国11月物价、8只深市纳指基停牌与威唐转债末交易日（核沪市补告）",
-        "2026-12-10 03:00 美联储议息 / 21:30 美国11月消费物价 / 12-11 中证半年调仓"
+        "2026-12-10 09:30–10:30 十四只跨境基金停牌、威唐转债123088停牌与301639申购；周四三天逆回购计息窗；21:30 美国11月消费物价",
+        "2026-12-11 02:00 美国三十年期国债拍卖；收市后中证300/500/A500半年度调样实施；聚隆转债123209回售截止",
+        "2026-12-10至12 中央经济工作会议观察窗口；2026-12-15 中国11月工业消费投资房价与威唐到期兑付；2026-12-18 日央行议息与中金所期指交割"
       ]
     },
     "hk_stock": {
-      "mainland_connect_policy": "12月8日全天沪深两路港股通大幅回流净买入98.31亿港元（沪+71.63亿、深+26.69亿），扭转昨日净卖出96.34亿港元；剔除盈富基金40.26亿港元后个股仍净买入58.06亿港元，但主板全日缩量9.85%至1,778.73亿港元，外资承接偏薄仍须验证。",
-      "hkex_microstructure": "港交所官方全日指定证券卖空360.08亿港元，占比20.24%连三日突破20%高位，且个股（除交易所买卖产品）卖空占比飙升3.11个百分点至15.44%（274.72亿港元）；盈富基金成交135.41亿港元重夺第一（自身卖空率34.86%），南方恒科成交117.76亿港元（卖空率降至10.40%）。恒科扩容次日20新贵分化，海致科技02706.HK再跌7.68%两日累跌24.72%且回购实买0股，药明合联+8.54%、优必选+6.18%、药明生物+4.75%；酷芯微电子00977.HK首日收涨115.70%报283.00港元但仅成交1.94亿港元且前25名持股达88.40%，严禁追高迷你盘。",
-      "peg_us_rate_valve": "11:15一个月期港元拆息定盘3.56595%（三个月期3.59524%），对照12月4日美元有担保隔夜利率3.91%套息收窄至34.41基点；16:30港汇报7.8314（18:42实盘7.8304），金管局银行体系总结余沿用12月7日官值540.36亿港元（12月8日行待次日披露）。",
+      "mainland_connect_policy": "12月9日沪深两路港股通净买入回落至36.91亿港元（沪+30.57亿、深+6.34亿），扣除盈富基金9.12亿后个股仍净买27.79亿港元，内资逢低吸纳盈富、供股大跌的华润置地（+5.42亿）与中芯/华虹，同步减持百济神州（-5.12亿）与药明生物（-1.75亿）。",
+      "hkex_microstructure": "12月9日主板缩量12.26%至1,560.73亿港元，官方指定证券卖空飙升至381.89亿港元（占24.47%连四日破两成），其中基金卖空暴增65.6%至141.36亿（盈富54.34%、南方恒科49.54%）、个股卖空仍达15.41%（小米32.82%、华虹29.38%、中芯27.10%、阿里25.23%）；华润置地01109.HK百供十五折价25.38%筹233.4亿（67.1倍日均量）挫8.76%，恒大汽车00708.HK 12月14日正式除牌，酷芯00977.HK缩量72%续涨9.96%防闪崩，海致02706.HK三日挫28.25%实回购0股。",
+      "peg_us_rate_valve": "12月10日晨香港金管局随美联储同步上调基本利率25基点至4.50%；12月9日实际银行体系总结余稳守540.65亿港元（零干预，预测后续常规票据交收后回落至533.11亿）；12月9日11:15一个月期港元拆息定盘3.59571%（+2.98基点），对照12月8日美元有担保隔夜利率3.91%跨日套息31.43基点，今晨08:01港汇7.8271，紧盯今日11:15拆息补涨。",
       "cross_border_geopolitics": "red_ustr_125pct_hk301_part851_1207_bis_apex_fedreg",
       "dividend_tax_cut_enacted": false,
       "next_anchors": [
-        "2026-12-09 09:30–10:30 财政部在港招标90亿元人民币国债与中国11月物价，复核港交所日报与金管局总结余",
-        "2026-12-10 03:00 美联储议息 / 06:00 博通财报 / 13:30 台积电11月营收",
-        "2026-12-11 收市后恒生生物科技指数调权 / 12-15 坦博尔上市 / 12-16 保济元和上市"
+        "2026-12-10 09:30 美港加息后首盘、11:15 港息补涨定盘、21:30 美国11月消费物价；晶存科技06800.HK招股（至12/15）",
+        "2026-12-11 02:00 美国三十年期国债拍卖；16:00–16:08 恒生生物科技指数季检尾盘调权（12/14生效）",
+        "2026-12-14 09:00 恒大汽车00708.HK正式除牌；2026-12-17 欧英央行议息、汇丰派息与招行除净；2026-12-18 日央行议息与晶存挂牌"
       ]
     },
     "us_stock": {
-      "political_fiscal": "orange_divided_congress_dec12_cr_deadline_29_5pct_shutdown_odds",
+      "political_fiscal": "orange_house_cr_344_74_senate_stalled_dec12_shutdown_deadline",
       "tariff_toolbox": "red_treasury_part851_dec07_deadline_and_export_control_oversight",
-      "fed_independence_qra": "美国财政部12月7日曲线两年期4.79%、十年期5.01%（18:42欧盘二级5.016%）、三十年期5.37%、十年期实际2.89%（通胀补偿2.12%）；纽约联储已核销12月4日有效基金利率3.89%（两年利差+90基点）、有担保隔夜3.91%（12月7日读数待今晚22:00公布）；明晨02:00迎390亿十年债续发拍卖；美欧英日四央行12月加息定价齐高（美联储97%–97.75%、欧央行96%–98.1%、英央行83.5%–85%、日央行98%–98.2%），12月12日美国政府停摆概率跳升至29.5%。",
-      "tech_antitrust_ai_power": "12月8日17:57欧盟正式将亚马逊云计算与微软云计算划定为数字市场法案守门人（谷歌云获豁免）；今晚美东盘后太空探索公司迎7.976亿股解禁（马斯克锁仓至2027年6月，盘前130.34美元/+1.67%），特斯拉盘前续跌1.93%至361.02美元；英伟达截至18:42仍未递交正式三季报（规则12b-25补报死线为美东12月9日，盘前132.33美元/+1.12%绝不赌报）；科尔韦夫抛30亿美元股债权证增发（信用违约互换利差1,314基点），礼来宣布股息上调15%并新增300亿美元回购。",
-      "sector_regulation": "欧盟17:57正式划定微软与亚马逊云守门人并引发亚马逊拟起诉挑战；黑石私募信贷基金连三季触5%赎回上限（四季度初报赎回约37亿美元、按上限兑付20亿、初步配售约55%）；12月4日高收益债利差355基点、CCC级垃圾债利差1,358基点；比特币18:41报47,447.33美元（+0.58%）严守央行银发〔2026〕42号0%只读红线。",
+      "fed_independence_qra": "北京时间12月10日03:00，美联储主席凯文·沃什率联邦公开市场委员会12比0一致加息25基点至4.00%–4.25%（准备金4.15%/逆回购4.00%/常备回购4.25%），并将2027年点阵中值骤抬50基点至4.6%、长期中性调至3.4%；加拿大央行同日加息至2.75%，香港金管局同步加息至4.50%。受12月8日390亿十年债4.977%强拍与议息买盘压低曲线，12月9日美国财政部官表两年期4.78%、十年期4.92%（降9基点）、三十年期5.31%、十年期实际2.81%（通胀补偿2.11%）；纽约联储已核销12月8日有效利率3.89%与有担保隔夜3.91%（常备回购仅900万美元），美国众议院344–74通过临时拨款但参院僵持令12月12日12:59停摆风险未除。",
+      "tech_antitrust_ai_power": "英伟达压线补交正式三季报确认零历史财务重述（营收1,158.44亿、每股收益2.70美元，常规+2.28%、盘后延伸+2.68%），但内控重大缺陷、旧审计内控意见失效、司法部大陪审团传票及证监会商务部出口调查均未结案；博通第四财季营收飙升97%至354.42亿、人工智能芯片暴增245%至223亿且将2027财年目标抬至1,250亿（常规+1.39%、盘后延伸+3.83%）；太空探索公司常规+2.11%平稳消化7.976亿股解禁，特斯拉常规挫4.30%；微软（-3.98%）与亚马逊（-0.72%）遭欧盟云守门人裁定压制，奥多比（-5.66%）指引疲软。",
+      "sector_regulation": "欧盟《数字市场法案》云守门人裁定正式压制微软与亚马逊云计算；高收益债利差360基点、CCC级极低评级垃圾债利差高悬1,359基点；银行准备金2.911万亿仍低于三万亿关口；离岸比特币07:59报50,270.76美元（+5.95%）严守央行银发〔2026〕42号0%只读红线，微策略与涉币标的保持0%。",
       "next_anchors": [
-        "2026-12-08 21:30 美国三季度生产率修订；22:00 纽约联储隔夜利率；美东盘后太空探索公司7.976亿股解禁",
-        "2026-12-09 02:00 美国390亿十年期国债续发；09:30 深市8只纳指基金停牌；英伟达正式三季报补报死线",
-        "2026-12-10 03:00 美联储议息 / 06:00 博通财报 / 21:30 美国11月消费物价 / 12-12 拨款大限"
+        "2026-12-10 09:30 沪深14只美股跨境基金停牌；13:30 台积电11月营收；16:30 瑞士央行；21:30 美国11月消费物价；22:00 纽约联储12/09利率",
+        "2026-12-11 02:00 美国220亿三十年期国债拍卖；22:00 纽约联储加息后首日利率；2026-12-12 12:59 美国联邦拨款到期死线",
+        "2026-12-15 06:00 甲骨文财报与21:30 美国生产者物价；2026-12-17 英欧央行议息；2026-12-18 日央行议息与美股四巫日"
       ]
     }
   },
@@ -2395,49 +2425,49 @@
     {
       "id": "comex_vault_xls_unreadable",
       "market": "us_stock",
-      "due_session": "2026-12-09_0730",
+      "due_session": "2026-12-10_1800",
       "item": "纽约商品交易所金银可交割库存原表续核",
-      "detail": "芝商所金银可交割库存原表免登录接口仍返回访问受限，继续沿用前期已核基线，待明早班次复核。",
+      "detail": "芝商所金银可交割库存原表免登录接口仍返回访问受限，继续沿用前期已核基线，待今晚班次复核。",
       "impact": "库存原表读取受限时沿用前期已核基线，不以二手传闻推算实物挤兑。",
       "release_schedule": {
-        "not_before_cst": "2026-12-09 07:30",
+        "not_before_cst": "2026-12-10 18:00",
         "source_url": "https://www.cmegroup.com/clearing/operations-and-deliveries/nymex-delivery-notices.html"
       }
     },
     {
-      "id": "evening_1208_hk_dayquot_and_hkma_pending",
-      "market": "hk_stock",
-      "due_session": "2026-12-09_0730",
-      "item": "港交所报价详表与金管局12月8日总结余待核销",
-      "detail": "截至12月8日18:50，港交所当日全市场报价详表尚未挂网（二十七对两地收盘已由双源零误差核实）、金管局12月8日银行体系总结余行待次日公布（暂沿用12月7日540.36亿港元）。",
-      "impact": "所有港股指标严格标明观察日期，不以估算值替代官方结余与全市场报价详表。",
-      "release_schedule": {
-        "not_before_cst": "2026-12-08 21:00",
-        "source_url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261208e.htm"
-      }
-    },
-    {
-      "id": "evening_1208_a_share_t1_and_sse_halts_pending",
-      "market": "a_share",
-      "due_session": "2026-12-09_0730",
-      "item": "沪市跨境基金停牌补告及12月8日基金净值份额与两融终值待核销",
-      "detail": "上交所沪市高溢价纳指基金12月9日临停补告待晚间或开盘前复核；境内基金12月8日正式单位净值、份额流向与沪深两融终值将于明晨披露。",
-      "impact": "沪市高溢价纳指基金明早开盘前须复核临停公告；基金份额与两融规模严格按正式披露日标示。",
-      "release_schedule": {
-        "not_before_cst": "2026-12-09 07:30",
-        "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/"
-      }
-    },
-    {
-      "id": "evening_1208_nyfed_rates_pending",
+      "id": "vix_cboe_1209_pending",
       "market": "us_stock",
-      "due_session": "2026-12-09_0730",
-      "item": "纽约联储12月7日有效联邦基金利率与有担保隔夜利率待核销",
-      "detail": "纽约联储12月7日有效联邦基金利率与有担保隔夜融资利率定于北京时间12月8日22:00公布，明早班次正式核销。",
-      "impact": "美元短端流动性基准严格标明前一日已核口径，不提前外推。",
+      "due_session": "2026-12-10_1800",
+      "item": "芝加哥期权交易所恐慌指数12月9日官方日表终值待核销",
+      "detail": "芝加哥期权交易所恐慌指数官方历史日表尚停在12月8日21.83点，12月9日暂用16:15美东收盘20.73点并标暂定收盘，待官表补行核销。",
+      "impact": "不影响美股红灯防守与黄金第三关判定，晚班复核官表终值。",
       "release_schedule": {
-        "not_before_cst": "2026-12-08 22:00",
+        "not_before_cst": "2026-12-10 18:00",
+        "source_url": "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
+      }
+    },
+    {
+      "id": "nyfed_1209_effr_sofr_pending",
+      "market": "us_stock",
+      "due_session": "2026-12-11_0730",
+      "item": "纽约联储12月9日有效联邦基金利率与有担保隔夜融资利率待核销",
+      "detail": "纽约联储12月9日有效联邦基金利率与有担保隔夜融资利率定于今晚22:00公布，次晨班次正式核销。",
+      "impact": "美元短端基准与黄金第二关严格标明12月8日已核官值，不跨日混算。",
+      "release_schedule": {
+        "not_before_cst": "2026-12-10 22:00",
         "source_url": "https://www.newyorkfed.org/markets/reference-rates/effr"
+      }
+    },
+    {
+      "id": "szse_margin_1209_pending",
+      "market": "a_share",
+      "due_session": "2026-12-10_1800",
+      "item": "深交所12月9日两融明细与三市汇总待核销",
+      "detail": "深交所12月9日两融明细早间尚未披露（沪市11,685.66亿、北交73.80亿已核），三市两融汇总暂留12月8日22,260.24亿元待今晚班次补齐。",
+      "impact": "全口径两融仅作辅助杠杆指标，不改变红灯四成上限与早盘排雷。",
+      "release_schedule": {
+        "not_before_cst": "2026-12-10 09:00",
+        "source_url": "https://www.szse.cn/disclosure/margin/margin/index.html"
       }
     }
   ],
@@ -2730,59 +2760,59 @@
     }
   ],
   "rates_bonds_core": {
-    "as_of": "2026-12-08 18:50",
+    "as_of": "2026-12-10 09:29",
     "lamp": "yellow",
     "lamp_label": "黄灯控久期",
-    "headline": "中债12月8日官表十年期降至1.5461%、三十年期微升至2.0214%，中美十年利差-346.39基点（跨日对比）；交易所短钱官收GC001 0.950%、R-001 0.925%，公募不动产信托放量反攻80只上涨。",
+    "headline": "中债12月9日官表全线下移（两年期1.1378%/十年期1.5368%/三十年期2.0059%），美国财政部同日十年期回落至4.92%，中美十年同日利差收窄至-338.32基点；周四逆回购享三天计息窗（GC001跳升至1.425%、DR007创七十九个月新低1.2685%），公募不动产信托932047缩量回落至928.32点（-0.27%）。",
     "cn_rates": {
-      "cgb2y_pct": 1.1628,
-      "cgb10y_pct": 1.5461,
-      "cgb10y_official_curve_pct": 1.5461,
-      "cgb10y_official_curve_date": "2026-12-08",
-      "cgb30y_pct": 2.0214,
-      "cgb30y_official_curve_pct": 2.0214,
-      "cgb30y_official_curve_date": "2026-12-08",
-      "gc001_pct": 0.95,
-      "dr001_pct": 1.2515,
+      "cgb2y_pct": 1.1378,
+      "cgb10y_pct": 1.5368,
+      "cgb10y_official_curve_pct": 1.5368,
+      "cgb10y_official_curve_date": "2026-12-09",
+      "cgb30y_pct": 2.0059,
+      "cgb30y_official_curve_pct": 2.0059,
+      "cgb30y_official_curve_date": "2026-12-09",
+      "gc001_pct": 1.425,
+      "dr001_pct": 1.2467,
       "policy_rate_overnight_omo_pct": 1.25,
       "bond_etf_market_aum_trillion_rmb": 0.99,
       "bond_etf_count": 53,
-      "note": "中债12月8日官表呈牛陡分化：两年期1.1628%（-0.09基点）、十年期1.5461%（-0.23基点）、三十年期2.0214%（+0.29基点）。央行12月8日开展1,855亿元隔夜逆回购（1.25%）净回笼1,190亿元，日终交易所短钱转松（GC001官收0.950%、R-001官收0.925%），银行间DR001加权1.2515%、DR007加权1.2745%；中金所国债期货十年主力T2703官收110.370（+0.07%）、三十年主力TL2703官收118.730（+0.13%）；公募不动产信托受社保第117号令催化放量反攻，中证REITs全收益932047官收930.82（+0.55%）、价格指数932006官收677.05（+0.44%），全市场99只中80只收涨、成交5.07亿元。",
-      "r001_pct": 0.925,
-      "dr007_pct": 1.2745
+      "note": "中债12月9日官表全线下行：两年期1.1378%、十年期1.5368%、三十年期2.0059%。央行12月9日开展2,425亿元隔夜逆回购（1.25%）净投放570亿元，银行间DR001加权1.2467%、DR007加权1.2685%创七十九个月新低；交易所端迎周四三天计息窗，GC001跳升至1.425%（加权1.407%）、R-001报1.405%；三十年国债511090（+1.81亿）与十年国债511260（+1.65亿）获净流入；中证REITs全收益932047官收928.32（-0.27%）、价格指数932006官收675.02，成交缩至2.93亿元（28涨67跌）。",
+      "r001_pct": 1.405,
+      "dr007_pct": 1.2685
     },
     "us_rates": {
-      "us2y_pct": 4.79,
-      "two_year_official_pct": 4.79,
-      "us10y_pct": 5.01,
-      "us30y_pct": 5.37,
-      "dfii10_pct": 2.89,
-      "dfii10_treasury_date": "2026-12-07",
-      "dfii10_fred_official_pct": 2.9,
-      "dfii10_fred_observation_date": "2026-12-04",
-      "t10yie_fred_pct": 2.12,
-      "t10yie_fred_observation_date": "2026-12-07",
+      "us2y_pct": 4.83,
+      "two_year_official_pct": 4.78,
+      "us10y_pct": 4.92,
+      "us30y_pct": 5.31,
+      "dfii10_pct": 2.81,
+      "dfii10_treasury_date": "2026-12-09",
+      "dfii10_fred_official_pct": 2.88,
+      "dfii10_fred_observation_date": "2026-12-08",
+      "t10yie_fred_pct": 2.11,
+      "t10yie_fred_observation_date": "2026-12-09",
       "sofr_pct": 3.91,
-      "sofr_observation_date": "2026-12-04",
+      "sofr_observation_date": "2026-12-08",
       "effr_pct": 3.89,
-      "effr_observation_date": "2026-12-04",
-      "srf_usd_b": 0.008,
-      "note": "美国财政部12月7日官表两年期4.79%、十年期5.01%（18:42欧盘二级5.016%）、三十年期5.37%、十年期实际利率2.89%（通胀补偿2.12%）；纽约联储已核销12月4日有效基金利率3.89%与有担保隔夜3.91%（12月7日读数待今晚22:00发布）；明晨02:00迎390亿美元十年期美债续发拍卖，周四03:00迎美联储议息决议。",
-      "thirty_year_official_pct": 5.37
+      "effr_observation_date": "2026-12-08",
+      "srf_usd_b": 0.009,
+      "note": "美联储今晨03:00一致加息25基点至4.00%–4.25%且2027点阵升至4.6%，但12月8日390亿十年债4.977%强拍与议息买盘压低曲线，12月9日美国财政部官表两年期4.78%、十年期4.92%（降9基点）、三十年期5.31%、十年期实际利率2.81%（通胀补偿2.11%）；纽约联储已核销12月8日有效利率3.89%与有担保隔夜3.91%（常备回购仅900万美元），12月9日与加息后首日利率待今明两晚22:00公布，今晚21:30迎美国11月消费物价、明晨02:00迎220亿三十年债拍卖。",
+      "thirty_year_official_pct": 5.31
     },
-    "cn_us_10y_spread_bp": -346.39,
+    "cn_us_10y_spread_bp": -338.32,
     "unhedged_usd_fx_drag": {
-      "usd_cny_spot": 6.6723,
-      "cfets_cny_fixing": 6.7062,
-      "cfets_fixing_date": "2026-12-08",
-      "real_rmb_drag_range": "随实际银行买卖价差与持有期变化，中行12月8日18:09美元现汇买卖价666.15/668.96（点差281点约0.421%）、港元85.07/85.41（34点约0.399%）",
-      "summary": "12月8日人民币中间价6.7062、在岸16:30官收6.6723、离岸18:42报6.6737，与银行可成交现汇买卖价口径不同。中美十年期利差-346.39基点（12/08中债对12/07美债）下，新购汇套息须将0.421%往返点差纳入损益。"
+      "usd_cny_spot": 6.6758,
+      "cfets_cny_fixing": 6.7081,
+      "cfets_fixing_date": "2026-12-09",
+      "real_rmb_drag_range": "随实际银行买卖价差与持有期变化，银行美元现汇往返点差约0.421%（约吃掉逾一个月美元短债利息）",
+      "summary": "12月9日人民币中间价6.7081、在岸16:30官收6.6758、夜盘6.6726、今晨离岸6.6736；同日中美十年期利差-338.32基点，存量美元宜留超短债SGOV/IB01吃息，新增人民币新购汇须计入往返点差与汇兑波动。"
     },
     "duration_stance": {
       "cn_short_cash": "比较实际占款日、银行或券商报价及费用。",
       "cn_intermediate_long": "关注同日曲线与组合久期。",
       "us_short_tbill": "已有美元资金可比较超短国债基金久期、净值和交易费用。",
-      "us_long_treasury": "美国财政部十年期官值5.01%、实际利率2.89%，明晨02:00迎390亿十年债拍卖且周四03:00迎美联储议息，长久期美债对利率波动仍高度敏感。",
+      "us_long_treasury": "美国财政部12月9日十年期官值回落至4.92%、实际利率2.81%，但美联储2027点阵骤鹰至4.6%且今晚21:30迎美国消费物价、明晨02:00迎三十年期国债拍卖，长久期美债波动仍高。",
       "summary": "短现金工具先核占款日，长债先核久期。币种不同时将可成交汇率及费用纳入持有期损益。"
     },
     "key_etfs": [
@@ -2855,21 +2885,22 @@
         "name": "中证REITs全收益指数（932047）",
         "role": "境内公募REITs实体租金全收益参照",
         "kline_id": "idx_932047",
-        "value": 930.82,
-        "change_pct": 0.55,
-        "observation_date": "2026-12-08",
-        "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=932047&startDate=20261201&endDate=20261208",
-        "previous_value": 925.75,
-        "previous_observation_date": "2026-12-07",
-        "as_of": "2026-12-08 15:00 官收",
+        "value": 928.32,
+        "change_pct": -0.27,
+        "observation_date": "2026-12-09",
+        "source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=932047&startDate=20261208&endDate=20261209",
+        "previous_value": 930.82,
+        "previous_observation_date": "2026-12-08",
+        "as_of": "2026-12-09 15:00 官收",
         "quote_status": "官收",
-        "previous_source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=932047&startDate=20261201&endDate=20261207"
+        "previous_source_url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=932047&startDate=20261201&endDate=20261208",
+        "comparison_basis": "previous_close"
       }
     ]
   },
   "non_us_global_satellite": {
-    "as_of": "2026-12-08 18:50",
-    "headline": "12月8日非美全球卫星分化：日本第一卫星日经官收60,012.33（+0.65%）、东证3,893.24（+0.01%），资本开支上修+1.8%叠三十年日债强拍卖；欧洲第二卫星17:56欧盘齐涨（德国DAX +0.29%、斯托克50 +0.60%、法CAC +0.42%、英富时 +0.09%），德国10月工业产出降2.8%且已更正欧元区三季度产出终值昨日落地；韩综大涨2.00%、台湾加权涨0.23%；印度暂报25,931.20（+0.04%），澳洲9,135.80（-0.07%），新加坡4,940.43（-0.04%）。",
+    "as_of": "2026-12-10 09:29",
+    "headline": "12月9日非美全球卫星欧强亚弱：日本第一卫星东证收3,870.89（-0.57%）、日经收59,354.99（-1.10%），今晨日经早盘反弹+0.71%，南方日本东证513800转为-0.92%贴水；欧洲第二卫星12月9日官收普涨（德国DAX +0.84%、斯托克50 +0.59%、法CAC +0.79%、英富时 +0.24%），德国159561仅+0.15%接近平价；台韩前日收跌（台湾-0.88%、韩综-1.27%）但今晨韩综急涨+2.73%、今日13:30盯台积电11月营收；印度Nifty50收25,963.35（+0.11%，已补核12/08终盘25,935.35）。",
     "allocation_guardrail": "非美海外仅作全球分散卫星仓（单区不重仓）；境内跨境工具买前必核盘中参考净值（IOPV），场内溢价超过 2% 严禁追高。",
     "markets": [
       {
@@ -2880,31 +2911,35 @@
         "kline_id": "idx_N225",
         "benchmarks": [
           {
-            "name": "日经225",
-            "code": "N225",
-            "value": 60012.33,
-            "change_pct": 0.65,
-            "previous_value": 59623.36,
-            "previous_observation_date": "2026-12-07",
-            "observation_date": "2026-12-08",
-            "as_of": "2026-12-08 14:30 北京时间 官收",
-            "quote_status": "官收",
-            "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EN225?range=7d&interval=1d"
-          },
-          {
             "name": "东证TOPIX",
             "code": "TOPIX",
-            "value": 3893.24,
-            "change_pct": 0.01,
-            "previous_value": 3892.88,
-            "previous_observation_date": "2026-12-07",
-            "observation_date": "2026-12-08",
-            "as_of": "2026-12-08 14:30 北京时间 官收",
+            "value": 3870.89,
+            "change_pct": -0.57,
+            "previous_value": 3893.24,
+            "previous_observation_date": "2026-12-08",
+            "comparison_basis": "previous_close",
+            "observation_date": "2026-12-09",
+            "as_of": "2026-12-09 14:30 北京时间 官收",
             "quote_status": "官收",
-            "source_url": "https://www.cnbc.com/quotes/.TOPX"
+            "source_url": "https://www.cnbc.com/quotes/.TOPX",
+            "previous_source_url": "https://www.cnbc.com/quotes/.TOPX"
+          },
+          {
+            "name": "日经225",
+            "code": "N225",
+            "value": 59354.99,
+            "change_pct": -1.1,
+            "previous_value": 60012.33,
+            "previous_observation_date": "2026-12-08",
+            "comparison_basis": "previous_close",
+            "observation_date": "2026-12-09",
+            "as_of": "2026-12-09 14:30 北京时间 官收（12/10亚盘早段+0.71%至59,776.11）",
+            "quote_status": "官收",
+            "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EN225?range=7d&interval=1d",
+            "previous_source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EN225?range=7d&interval=1d"
           }
         ],
-        "access_grade": "平价首选低费东证（南方日本东证513800 官收1.763元、参考净值溢价+0.20%，严分高溢价日经513520 +3.02%）",
+        "access_grade": "贴水首选低费东证（南方日本东证513800 12/09官收1.739元对照同日官净1.7551元贴水-0.92%，远优于溢价+2.96%的日经513520）",
         "onshore_vehicles": [
           {
             "code": "513800",
@@ -2920,7 +2955,7 @@
             "note": "离岸低费覆盖非美发达市场，适配已有离岸美元账户"
           }
         ],
-        "warning": "日本三季度产出终值-0.8%但企业资本开支上修至+1.8%，三十年日债4.43倍强拍卖缓和长端抛压；12月18日日央行加息定价98%–98.2%且欧央行美元兑日元官锚160.4326（实盘160.57），境内优先核查平价南方日本东证513800（跟踪东证指数TOPIX），严避高溢价日经513520（+3.02%）。"
+        "warning": "日本十年期日债报2.654%，12月18日日央行加息定价98%–98.2%且欧央行美元兑日元官锚161.1949（纽约尾盘161.02），境内优先关注贴水南方日本东证513800（跟踪东证指数TOPIX，严禁称日经），严避高溢价日经513520（+2.96%）。"
       },
       {
         "id": "eu",
@@ -2932,53 +2967,61 @@
           {
             "name": "德国DAX",
             "code": "GDAXI",
-            "value": 25874.64,
-            "change_pct": 0.29,
-            "previous_value": 25799.36,
-            "previous_observation_date": "2026-12-07",
-            "observation_date": "2026-12-08",
-            "as_of": "2026-12-08 17:56 北京时间 盘中",
-            "quote_status": "盘中",
-            "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EGDAXI?range=7d&interval=1d"
+            "value": 25975.26,
+            "change_pct": 0.84,
+            "previous_value": 25758.99,
+            "previous_observation_date": "2026-12-08",
+            "comparison_basis": "previous_close",
+            "observation_date": "2026-12-09",
+            "as_of": "2026-12-09 官方收盘",
+            "quote_status": "官收",
+            "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EGDAXI?range=7d&interval=1d",
+            "previous_source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EGDAXI?range=7d&interval=1d"
           },
           {
             "name": "欧洲斯托克50",
             "code": "STOXX50E",
-            "value": 6225.43,
-            "change_pct": 0.6,
-            "previous_value": 6188.39,
-            "previous_observation_date": "2026-12-07",
-            "observation_date": "2026-12-08",
-            "as_of": "2026-12-08 17:56 北京时间 盘中",
-            "quote_status": "盘中",
-            "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5ESTOXX50E?range=7d&interval=1d"
+            "value": 6210.3,
+            "change_pct": 0.59,
+            "previous_value": 6173.87,
+            "previous_observation_date": "2026-12-08",
+            "comparison_basis": "previous_close",
+            "observation_date": "2026-12-09",
+            "as_of": "2026-12-09 官方收盘",
+            "quote_status": "官收",
+            "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5ESTOXX50E?range=7d&interval=1d",
+            "previous_source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5ESTOXX50E?range=7d&interval=1d"
           },
           {
             "name": "法国CAC40",
             "code": "FCHI",
-            "value": 8381.48,
-            "change_pct": 0.42,
-            "previous_value": 8346.75,
-            "previous_observation_date": "2026-12-07",
-            "observation_date": "2026-12-08",
-            "as_of": "2026-12-08 17:56 北京时间 盘中",
-            "quote_status": "盘中",
-            "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EFCHI?range=7d&interval=1d"
+            "value": 8375.78,
+            "change_pct": 0.79,
+            "previous_value": 8310.46,
+            "previous_observation_date": "2026-12-08",
+            "comparison_basis": "previous_close",
+            "observation_date": "2026-12-09",
+            "as_of": "2026-12-09 官方收盘",
+            "quote_status": "官收",
+            "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EFCHI?range=7d&interval=1d",
+            "previous_source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EFCHI?range=7d&interval=1d"
           },
           {
             "name": "富时100",
             "code": "FTSE",
-            "value": 10987.35,
-            "change_pct": 0.09,
-            "previous_value": 10976.93,
-            "previous_observation_date": "2026-12-07",
-            "observation_date": "2026-12-08",
-            "as_of": "2026-12-08 17:56 北京时间 盘中",
-            "quote_status": "盘中",
-            "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EFTSE?range=7d&interval=1d"
+            "value": 10978.17,
+            "change_pct": 0.24,
+            "previous_value": 10951.7,
+            "previous_observation_date": "2026-12-08",
+            "comparison_basis": "previous_close",
+            "observation_date": "2026-12-09",
+            "as_of": "2026-12-09 官方收盘",
+            "quote_status": "官收",
+            "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EFTSE?range=7d&interval=1d",
+            "previous_source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EFTSE?range=7d&interval=1d"
           }
         ],
-        "access_grade": "温和溢价观察低费德指（嘉实德国159561 官收1.260元、参考净值溢价+1.13%，法指513080 +0.84%）",
+        "access_grade": "平价观察低费德指（嘉实德国159561 12/09官收1.251元，溢价仅+0.15%接近平价）",
         "onshore_vehicles": [
           {
             "code": "159561",
@@ -2994,7 +3037,7 @@
             "note": "离岸一键覆盖全欧，受欧元区11月通胀初值回落至3.7%支撑"
           }
         ],
-        "warning": "12月8日15:00德国10月工业产出环比降2.8%（汽车降12.3%），已纠偏欧元区三季度产出终值（环比+0.4%/同比+1.3%）实于12月7日落地；12月17日欧英央行加息定价83.5%–98.1%，境内德指与法指基金下单前必核盘中参考净值（IOPV）。"
+        "warning": "法德十年期主权利差高悬+130.19基点，今日16:30瑞士央行议息、12月17日欧英央行加息定价83.5%–98.1%，境内嘉实德国159561（+0.15%）接近平价但下单前仍必核盘中参考净值（IOPV）。"
       },
       {
         "id": "tw_kr",
@@ -3006,26 +3049,30 @@
           {
             "name": "台湾加权指数",
             "code": "TWII",
-            "value": 38976.81,
-            "change_pct": 0.23,
-            "previous_value": 38886.28,
-            "previous_observation_date": "2026-12-07",
-            "observation_date": "2026-12-08",
-            "as_of": "2026-12-08 13:30 北京时间 官收",
+            "value": 38633.29,
+            "change_pct": -0.88,
+            "previous_value": 38976.81,
+            "previous_observation_date": "2026-12-08",
+            "comparison_basis": "previous_close",
+            "observation_date": "2026-12-09",
+            "as_of": "2026-12-09 13:30 北京时间 官收",
             "quote_status": "官收",
-            "source_url": "https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?date=20261208&response=json"
+            "source_url": "https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?date=20261209&response=json",
+            "previous_source_url": "https://www.twse.com.tw/rwd/zh/TAIEX/MI_5MINS_HIST?date=20261208&response=json"
           },
           {
             "name": "韩国KOSPI",
             "code": "KS11",
-            "value": 5328.41,
-            "change_pct": 2.0,
-            "previous_value": 5223.94,
-            "previous_observation_date": "2026-12-07",
-            "observation_date": "2026-12-08",
-            "as_of": "2026-12-08 14:30 北京时间 官收",
+            "value": 5260.88,
+            "change_pct": -1.27,
+            "previous_value": 5328.41,
+            "previous_observation_date": "2026-12-08",
+            "comparison_basis": "previous_close",
+            "observation_date": "2026-12-09",
+            "as_of": "2026-12-09 14:30 北京时间 官收（12/10早盘急涨+2.73%至5,404.34）",
             "quote_status": "官收",
-            "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EKS11?range=7d&interval=1d"
+            "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EKS11?range=7d&interval=1d",
+            "previous_source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5EKS11?range=7d&interval=1d"
           }
         ],
         "access_grade": "算力晴雨表观察（受美股芯片挫跌共振）",
@@ -3044,7 +3091,7 @@
             "note": "离岸低费覆盖台韩芯片权重；韩国10.76万亿平准基金+芯片出口+264.9%支撑KOSPI，台股受美国芯片听证压制"
           }
         ],
-        "warning": "12月8日韩综官收大涨2.00%（本土机构与10.76万亿韩元稳市基金对冲外资净卖）、台湾加权涨0.23%（台积电11月营收待12月10日13:30公布）；境内中韩半导体513310全天爆量398.27亿元、参考净值溢价+10.18%两发预警，仅作算力晴雨表严禁追高。"
+        "warning": "12月9日台湾加权收跌0.88%（今日13:30公布台积电11月营收）、韩国综合收跌1.27%但今晨早盘受隔夜费城半导体+3.29%带动急涨+2.73%；境内中韩半导体513310成交由398.27亿缩至138.07亿、降级仅发预警但溢价仍达+7.80%，仅作晴雨表严禁追高。"
       },
       {
         "id": "in",
@@ -3056,17 +3103,19 @@
           {
             "name": "印度Nifty50",
             "code": "NSEI",
-            "value": 25931.2,
-            "change_pct": 0.04,
-            "previous_value": 25921.2,
-            "previous_observation_date": "2026-12-07",
-            "observation_date": "2026-12-08",
-            "as_of": "2026-12-08 18:10 北京时间 收盘参考",
-            "quote_status": "收盘参考",
-            "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5ENSEI?range=7d&interval=1d"
+            "value": 25963.35,
+            "change_pct": 0.11,
+            "previous_value": 25935.35,
+            "previous_observation_date": "2026-12-08",
+            "comparison_basis": "previous_close",
+            "observation_date": "2026-12-09",
+            "as_of": "2026-12-09 官方收盘（已补核12/08终盘25,935.35）",
+            "quote_status": "官收",
+            "source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5ENSEI?range=7d&interval=1d",
+            "previous_source_url": "https://query1.finance.yahoo.com/v8/finance/chart/%5ENSEI?range=7d&interval=1d"
           }
         ],
-        "access_grade": "红灯避雷（164824涉拟议退市；520580 12/09–10休市停申赎）",
+        "access_grade": "红灯避雷（164824涉拟议退市；520580 12/09–10及12/15境外休市停申赎）",
         "onshore_vehicles": [
           {
             "code": "006105",
@@ -3088,34 +3137,20 @@
             "note": "离岸低费分散覆盖印度及新兴市场，规避单一市场高油价与央行加息冲击"
           }
         ],
-        "warning": "印度股市12月8日暂报25,931.20点（+0.04%，终盘文件待核销），印度央行12月4日超预期加息至6.00%；境内工银印度上市开放式基金164824涉2026-08-07征求意见稿拟议2027-12-31退市警示，招商新兴亚洲520580于12/09–10境外休市停申赎，严避退出与溢价风险。"
+        "warning": "印度Nifty50于12月9日官收25,963.35点（+0.11%，孟买Sensex收84,512.45 +0.13%），已核销12月8日终盘25,935.35点；境内工银印度上市开放式基金164824继续防范2026-08-07征求意见稿拟议2027-12-31退市警示，招商新兴亚洲520580于12/09–10及12/15停申赎。"
       }
     ]
   },
   "data_caveats": [
     {
-      "id": "evening_1208_t1_and_hk_pending",
-      "market": "global",
-      "category": "delayed_official",
-      "severity": "info",
-      "item": "港交所日报详表、金管局总结余、沪市停牌补告与境内基金正式净值份额待次晨核销",
-      "detail": "纽约联储12月7日有效联邦基金利率（3.89%）与有担保隔夜利率（3.91%）已于22:00正式公布并完成核销；截至北京时间12月8日23:36，港交所当日报价详表尚未挂网（二十七对两地收盘已由双源零误差核实）、金管局12月8日银行体系总结余待次日公布（沿用12月7日540.36亿港元官值）、上交所沪市纳指基金明日停牌补告尚未挂网（深交所已确认8只停牌）、境内基金12月8日正式净值、份额变动与两融终值将于明晨披露，英伟达正式三季报亦待美东12月9日死线前落地、印度收盘暂报待终盘核销。",
-      "impact": "跨日利率与折溢价均严守同日核对原则，绝不跨日混算；沪市高溢价纳指基金明早开盘前随时可能补发临停公告，严禁市价追高。",
-      "next_review": "2026-12-09_0730",
-      "release_schedule": {
-        "not_before_cst": "2026-12-09 07:30",
-        "source_url": "https://www.hkma.gov.hk/eng/market-data-and-statistics/monetary-statistics/monetary-base/"
-      }
-    },
-    {
       "id": "research-us-annual",
       "market": "us_stock",
       "category": "delayed_official",
       "severity": "info",
-      "item": "美股年度申报自动重取仍受接口访问受限，重点公告已人工直链核验",
-      "detail": "晚间美股年度申报自动重取接口仍返回访问受限，继续沿用截点前已核年度财务原件，并对特斯拉终止合并备案、科尔韦夫增发备案、礼来股息回购备案与英伟达延迟季报完成直链核验。",
-      "impact": "自动刷新受限不改变已有已核年报原件，新近异常公告均单列核实。",
-      "next_review": "2026-12-09_0730"
+      "item": "美股年度申报自动重取仍受接口访问受限，重点季报与公告已人工直链核验",
+      "detail": "早间美股年度申报自动重取接口仍返回访问受限，继续沿用截点前已核年度财务原件，并对英伟达正式三季报及8-K、博通第四财季业绩与欧盟守门人裁定完成直链核验。",
+      "impact": "自动刷新受限不改变已有已核年报原件，新近重大季报与监管公告均已单列核实。",
+      "next_review": "2026-12-10_1800"
     },
     {
       "id": "bcred_edgar_cutoff_lag",
@@ -3125,7 +3160,7 @@
       "item": "黑石私募信贷基金四季度赎回为初步估算，终盘净值待2027年2月披露",
       "detail": "发行人12月4日修订要约文件披露四季度初步赎回申请约37亿美元（约9%）、按5%上限兑付20亿美元（初步配售约55%），最终定价与结算须待12月31日净值及2027年2月正式终盘披露。",
       "impact": "仅作单一私募信贷基金流动性观察样本，不以初步配售比推断全市场系统性挤兑。",
-      "next_review": "2026-12-10_0730"
+      "next_review": "2026-12-11_0730"
     },
     {
       "id": "fund_contract_inputs_1202",
@@ -3135,7 +3170,11 @@
       "item": "储蓄保险、私募证券基金与标品信托产品合同仍待复核",
       "detail": "储蓄险须核计划书保证现金流与退保价值，私募与标品信托须核合格投资者门槛、托管与费用条款；资产管理信托新规将于2027年1月1日生效，本期未取得可用于定量比较的个案合同。",
       "impact": "渠道页展示制度与合同核对清单，具体产品收益率与评分保留待核。",
-      "next_review": "2026-12-09_0730"
+      "next_review": "2026-12-10_1800",
+      "release_schedule": {
+        "not_before_cst": "2026-12-10 18:00",
+        "source_url": "https://www.nfra.gov.cn/cn/view/pages/ItemDetail.html?docId=1209500&itemId=915"
+      }
     },
     {
       "id": "comex_vault_xls_unreadable",
@@ -3143,33 +3182,95 @@
       "category": "partial_data",
       "severity": "info",
       "item": "纽约商品交易所金银可交割库存原表暂无法直读新行",
-      "detail": "芝商所金银可交割库存原表免登录接口仍返回访问受限，继续沿用前期已核基线，未用第三方转引数值替补当日库存变动。",
+      "detail": "芝商所金银可交割库存原表免登录接口仍返回访问受限，继续沿用前期已核基线（黄金2,272万盎司、白银3.2635亿盎司），未用第三方转引数值替补当日库存变动。",
       "impact": "不以未经原表核验的库存传闻推断逼仓或实物挤兑。",
-      "next_review": "2026-12-09_0730",
+      "next_review": "2026-12-10_1800",
       "release_schedule": {
-        "not_before_cst": "2026-12-09 07:30",
+        "not_before_cst": "2026-12-10 18:00",
         "source_url": "https://www.cmegroup.com/clearing/operations-and-deliveries/nymex-delivery-notices.html"
       }
     },
     {
-      "id": "research-funds",
+      "id": "research-preopen-register",
+      "market": "us_stock",
+      "category": "delayed_official",
+      "severity": "info",
+      "item": "美股行业板块与个股盘前量化对照暂缓自动登记，官方收盘已三源交叉核齐",
+      "detail": "美股行业板块与个股盘前量化对照因纳斯达克历史日线接口尚未更新12月9日行暂缓自动登记，全部个股12月9日官方常规收盘已由三大公开行情源交叉核齐，留待晚班对齐。",
+      "impact": "不影响本班美股红灯防守、左侧深坑阶梯与全部重点个股收盘核验，晚班补齐自动对照。",
+      "next_review": "2026-12-10_1800"
+    },
+    {
+      "id": "research-reconcile-public",
       "market": "global",
       "category": "partial_data",
       "severity": "info",
-      "item": "美股开盘高峰期跨境非权益基金全量重采超时，继续沿用当日已核净值与收盘基线",
-      "detail": "北京时间22:41–22:56美股常规开盘高峰期跨境网络响应放缓，非权益基金自动重采超过单步时限，继续沿用今日20:59已核验的同日官方收盘、净值与份额基线，全目录一百八十一只基金双源收盘核查均已齐备。",
-      "impact": "所有可比较收盘价与同日净值保持当日一致，不影响任何渠道溢价警示与仓位纪律。",
-      "next_review": "2026-12-09_0730"
+      "item": "前期历史公开表述时间回溯因前班修订索引切换暂缓自动核对，到期验真已人工全量完成",
+      "detail": "前期历史公开表述时间回溯因前班修订索引切换暂缓自动核对，正文及记分卡全部八项到期判断验真已由人工对照官方收盘全量完成，留待晚班补齐自动回溯。",
+      "impact": "记分卡八项到期判断结案结果均已逐笔对照官方收盘复算，不受自动回溯暂缓影响。",
+      "next_review": "2026-12-10_1800"
+    },
+    {
+      "id": "vix_cboe_1209_pending",
+      "market": "us_stock",
+      "category": "provisional_close",
+      "severity": "info",
+      "item": "芝加哥期权交易所恐慌指数12月9日官表待更新，暂采用16:15美东收盘20.73点",
+      "detail": "芝加哥期权交易所恐慌指数官方历史日表尚停在12月8日21.83点，12月9日暂采用16:15美东收盘20.73点并标暂定收盘，待官表补行核销。",
+      "impact": "12月8日21.83与12月9日20.73均处于20至30戒备区间，不影响美股红灯防守与黄金第三关判定。",
+      "next_review": "2026-12-10_1800",
+      "release_schedule": {
+        "not_before_cst": "2026-12-10 18:00",
+        "source_url": "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
+      }
+    },
+    {
+      "id": "nyfed_1209_effr_sofr_pending",
+      "market": "us_stock",
+      "category": "delayed_official",
+      "severity": "info",
+      "item": "纽约联储12月9日有效联邦基金利率与有担保隔夜融资利率待今晚22:00公布",
+      "detail": "纽约联储12月9日有效联邦基金利率与有担保隔夜融资利率定于今晚22:00公布，黄金第二关与美元港元利差暂沿用12月8日官值3.89%与3.91%并单列跨日说明。",
+      "impact": "短端基准严格标注真实观察日期，绝不与12月9日美债或加息后新区间跨日混算。",
+      "next_review": "2026-12-11_0730",
+      "release_schedule": {
+        "not_before_cst": "2026-12-10 22:00",
+        "source_url": "https://www.newyorkfed.org/markets/reference-rates/effr"
+      }
+    },
+    {
+      "id": "szse_margin_1209_pending",
+      "market": "a_share",
+      "category": "partial_data",
+      "severity": "info",
+      "item": "深交所12月9日两融明细早间尚未披露，三市汇总暂保留12月8日官值",
+      "detail": "深交所12月9日两融明细早间尚未披露，沪市11,685.66亿元与北交所73.80亿元已核，全市场三市两融汇总暂保留12月8日22,260.24亿元待晚班补齐。",
+      "impact": "全口径两融仅作场内杠杆观察锚，不影响红灯上限与左侧三档挂单纪律。",
+      "next_review": "2026-12-10_1800",
+      "release_schedule": {
+        "not_before_cst": "2026-12-10 09:00",
+        "source_url": "https://www.szse.cn/disclosure/margin/margin/index.html"
+      }
+    },
+    {
+      "id": "research-equity-register",
+      "market": "global",
+      "category": "partial_data",
+      "severity": "info",
+      "item": "三市下一交易日定量模型事前登记因盘前窗口起点对齐暂缓，到期复盘结算已完成",
+      "detail": "因早间港股盘前竞价窗临近且三市大盘历史起点与最新个股日线窗口存在一日偏移，本班下一交易日定量模型事前登记暂缓，历史到期样本全量复盘结算已完成，留待晚班对齐后补齐登记。",
+      "impact": "不影响本班三市正文判断、仓位上限、左侧挂单区间与记分卡到期结案，晚班补齐下一交易日模型事前登记。",
+      "next_review": "2026-12-10_1800"
     }
   ],
-  "as_of_label": "2026-12-08 23:36 北京时间（周二晚刊）",
+  "as_of_label": "2026-12-10 09:29 北京时间（周四早刊修订版）",
   "frozen_research_inputs": {
-    "path": "equity/state/frozen_research/editions/2026-12-08_1800_r3.json",
-    "sha256": "fa7b3922e9fa15f29c7310b3aeb72dc167529e27ac40145541df5287598681aa"
+    "path": "equity/state/frozen_research/editions/2026-12-10_0730_r2.json",
+    "sha256": "61f3f2ab320cf1602911988b0796ef2655d8355ad609e1171cfcc9f1a6a8497a"
   },
   "research_correction": {
-    "parent_edition": "2026-12-08_1800_r2",
-    "parent_sha256": "eb0d61d79e5d26b08da63d49f16030496cf37b174ab362d21458b16e91ac5b5f",
-    "reason": "修订统一当班采集与经济截点（23:36北京时间）以消除全景回放时间差，同步校准513500与513800同刻参考净值说明及工商银行601398基准字段重复项，核销芝加哥期权交易所标普历史表日历核验与纽约联储12月7日隔夜参考利率。"
+    "parent_edition": "2026-12-10_0730",
+    "parent_sha256": "d64d03b14f309f6903df6bad818fa6df8d3ae3bd1f61cafa440796f311ea64c7",
+    "reason": "独立只读盲审拦截4处跨文件与表内口径偏差后发布修订版：统一港股早报12月8日晚刊结案口径为部分兑现（与记分卡逐字一致）、同步修复7只重点基金表内收盘净值与持金吨数跨日对齐、修正黄金快照交叉比值备注（标普7,258.07与金标普比0.5280）及美股早报纽蒙特涨跌幅（+2.89%）与比特币同刻口径（+5.95%），并统一采集与截点时序（09:29:30北京时间，开市前）。"
   }
 }

@@ -1,0 +1,51 @@
+{
+  "edition_id": "2026-12-10_0730",
+  "as_of_cst": "2026-12-10T08:35:00+08:00",
+  "tracks": {
+    "gold": {
+      "path": "gold/daily/2026-12-10_0730_早报_黄金深度研报.md",
+      "sha256": "f4768bd7117caaeedc915978e19565fb299187dc2193f9670acf131218a1d382",
+      "judgment": "截至 12 月 10 日 08:20 早报，今晨美联储一致加息 25 基点且 2027 年点阵中值骤升至 4.6%，纽约现货金收 3,832.58 美元站上前高令右侧四步红绿灯由 1/4 回升至 2/4 关，但仍维持红灯停，右侧追涨、期货杠杆与全部金矿股及金矿基金严锁 0%。空仓或轻仓读者仅限在左侧实物黄金底仓（Track A）上限 3.51% 内分 3 批限价低吸低费实物黄金 ETF（518880 / 159934 / 518660），并须避开今早 09:00 开盘补涨缺口市价追单。",
+      "mechanism": "海外市场方面，沃什主席领衔加息叠加 2027 年点阵上调 50 基点与加港同步跟进，把美国实际利率锚定在 2.81%–2.88% 高位与两年利差 +94 基点，继续压制无息黄金的右侧估值空间；而 390 亿十年美债强拍压低名义收益率、高点深回撤与央行连增 25 月则在左侧为低费实物底仓提供安全垫，国内 02:30 夜盘早于 03:00 议息收市则带来今早 09:00 跨时段补涨缺口。",
+      "support": "美联储 12 月 9 日官方决议确认 12 比 0 加息 25 基点至 4.00%–4.25% 且经济预测表将 2027 年利率中值上调至 4.6%；美国财政部 12 月 9 日十年期实际收益率报 2.81%（高于 2.72% 门槛 9 基点，美联储数据库 12 月 8 日官值 2.88%）；纽约联储 12 月 8 日有效联邦基金利率 3.89% 与同日两年美债 4.83% 利差达 +94 基点（高于 +55 基点门槛 39 基点）。[美联储 12 月决议声明](https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm) · [美联储 12 月经济预测表](https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261209.htm) · [美国财政部实际收益率官表](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_real_yield_curve&field_tdr_date_value=2026&page&_format=csv) · [纽约联储有效基金利率接口](https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-12-01&endDate=2026-12-10&type=rate)",
+      "contrary": "新浪单一日线表显示 12 月 9 日纽约现货金收 3,832.58 美元（+1.97%）严格站上 12 月 8 日前高 3,801.25 美元过第四关，390 亿美元十年美债拍卖中标 4.977% 且海外买家高达 73.41%，叠加国家外汇管理局确认中国官方黄金储备连增 25 个月至 7,894 万盎司，表明长债配置盘与央行实物托底正在制约下行空间；若今晚美国 11 月消费物价指数意外明显降温，将迅速削弱鹰派点阵对实际利率的支撑并加快第一、二关过线。[新浪国际现货日线表](https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var%20x=/GlobalFuturesService.getGlobalFuturesDailyKLine?symbol=XAU) · [美国财政部十年期国债拍卖库](https://www.treasurydirect.gov/TA_WS/securities/search?format=json&securityType=Note&dateFieldName=issueDate&startDate=2026-12-10&endDate=2026-12-20) · [外管局 11 月末储备答问](https://www.safe.gov.cn/safe/2026/1207/28214.html)",
+      "calculation": "采用 12 月 9 日同一美东交易日的美国财政部十年名义国债收益率 4.92% 与美联储数据库十年期盈亏平衡通胀率 2.11% 同口径复算，得实际利率 `4.92% - 2.11% = 2.81%`，与财政部独立公布的 12 月 9 日十年通胀保值国债实际收益率 2.81% 精确吻合，仍高出 2.72% 过关门槛 9 个基点。[美国财政部名义收益率官表](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv) · [美联储十年通胀补偿序列](https://fred.stlouisfed.org/series/T10YIE)",
+      "invalidation": "在北京时间 2026-12-12 07:30 之前，若最新有效同日美国十年期实际利率降至 2.72% 及以下、两年期美债减同日有效联邦基金利率降至 55 基点以内、官方美股恐慌指数低于 30 且同一日线表完整纽约日收严格站上 3,853.98 美元上方，则解除右侧红灯停限制并转入右侧首批 30% 预算复核。[美联储实际利率原序列](https://fred.stlouisfed.org/series/DFII10)",
+      "rules": []
+    },
+    "a_share": {
+      "path": "equity/daily/2026-12-10_0730_a_share.md",
+      "sha256": "ab1a8640452e7dfe7000655396400a04b4640183541cae5b8740c7e2566fe355",
+      "judgment": "12 月 9 日 A 股沪深两市缩量至 14218.22 亿元、沪深 300 失守四千关报 3995.85 点且仅三个行业收涨，叠加今晨美联储鹰派加息，早盘维持红灯防守与四成上限，先避停牌转债与十四只停牌跨境基金，在限额内按三档限价分批低吸红利与大盘宽基。",
+      "mechanism": "美联储一致加息并大幅上修 2027 年利率点阵叠加国内 11 月工业品出厂价同比上涨 5.3% 挤压中下游毛利，引发场内缩量退潮、宽基大额净流出及期指远月与外资逆势加空；同时中债十年期降至 1.5368% 推升大盘与红利股债性价比，分化出左侧分批接筹窗口。",
+      "support": "12 月 9 日沪深 300 跌至 3,995.85 点失守四千关，沪市成交缩 7.70% 至 6,865.27 亿元，11 月工业品出厂价涨 5.3% 挤压中下游毛利，且远月与外资期指仍在加空。[沪深300官收](https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000300&startDate=20261208&endDate=20261209) · [沪市成交](https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_SSE_SJ_GPSJ_CJGK_MRGK_C&PRODUCT_CODE=01%2C02%2C03%2C11%2C17&type=inParams&SEARCH_DATE=2026-12-09) · [工业物价](https://www.stats.gov.cn/sj/zxfb/202612/t20261209_1966049.html) · [中金所IC](https://www.cffex.com.cn/sj/ccpm/202612/09/IC.xml)",
+      "contrary": "上证 50 逆涨 0.12% 至 2,823.69 点、中债十年降至 1.5368% 且美债十年回落至 4.92%，叠稳市表态削弱单边深跌风险，将本刊审慎判断限定于右侧缩量防守期而非全面看空。[上证50官收](https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000016&startDate=20261208&endDate=20261209) · [中债曲线](https://yield.chinabond.com.cn/cbweb-pbc-web/pbc/more?locale=cn_ZH) · [美债曲线](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv)",
+      "calculation": "沪深 300 市盈率 13.07 倍（盈利收益率 7.6511%）减十年中债 1.5368%，得股权风险溢价约 `7.6511% - 1.5368% ≈ 6.11%`；威唐转股价值 64.40 元较 115 元兑付误转立亏 -44.00%。",
+      "invalidation": "2026-12-11 15:20 前，若沪深 300 官收高于 4050 点、两市全日成交破 18000 亿元且中证 500 远近月基差企稳，撤销红灯防守假设；否则守四成并在 3950 点下三档低吸（破 3720 点停加档）。",
+      "rules": []
+    },
+    "hk_stock": {
+      "path": "equity/daily/2026-12-10_0730_hk_stock.md",
+      "sha256": "f54f322de88b024124c4bd65fe2ffea4775e5bd0e77e2e61cf37ed1c33f0b0f9",
+      "judgment": "12 月 9 日港股四基准缩量下跌、全港官方卖空占比连四日破两成并飙至 24.47%，叠今晨香港随美联储上调基本利率 25 基点至 4.50%，维持 2.0/6 红灯防守与离岸 35% 及港股通 25% 双上限，并在限额内按左侧三档限价低吸。",
+      "mechanism": "美联储一致加息并大幅上修 2027 年利率路径推升香港基本利率与港元拆息补涨压力，叠华润置地大额折价供股拖累地产权重并放大交易所买卖基金与个股卖空套保，令右侧趋势难以单日解禁。",
+      "support": "港交所 12 月 9 日官表确认主板缩量 12.26% 至 1,560.73 亿港元、卖空飙至 381.89 亿（24.47%，个股 15.41%），且香港金管局今晨上调基本利率至 4.50%。[港交所报价表](https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261209e.htm) · [金管局公告](https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/12/20261210-3/)",
+      "contrary": "港交所 12 月 9 日港股通官表录得净买入 36.91 亿港元（剔盈富仍买 27.79 亿），叠恒科低于年线 22.49% 与总结余稳守 540.65 亿，限制踩踏风险并削弱单边崩盘假设。[港股通原表](https://www.hkex.com.hk/eng/csm/DailyStat/data_tab_daily_20261209e.js) · [恒生科技官表](https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hstech&language=zh-hk)",
+      "calculation": "按港交所 12 月 9 日官方港股通收市统计，沪深两路合并净买入 36.91 亿港元减去盈富基金单只净买入 9.12 亿港元，剔除盈富基金后个股侧净买入为 `36.91 - 9.12 = 27.79` 亿港元。",
+      "invalidation": "在北京时间 2026-12-11 16:30 前，若恒指官收高于 22800 点、主板成交突破 2200 亿港元、卖空降至 18% 以下且个股低于 13%，并伴剔盈富南向净买，则撤销红灯复核升档；若总结余跌破 400 亿港元，暂停左侧分批。",
+      "rules": []
+    },
+    "us_stock": {
+      "path": "equity/daily/2026-12-10_0730_us_stock.md",
+      "sha256": "3eb9f1f432d8a6a115326b997a84cdac1c82e0aa2b50914a0f5a4e2bbb4995d0",
+      "judgment": "美股维持红灯防守期，股票上限 28%，科技追高新仓严格 0%，坚决绕开今早停牌的高溢价美股跨境基金及治理调查未清的英伟达，待今晚消费物价与明晨三十年美债拍卖落地后，以场外十元起定投、贴水日本东证与标普三档左侧阶梯接住折价机会，并严守黄金右侧红灯与左侧低费实物底仓隔离。",
+      "mechanism": "沃什领导的美联储一致加息 25 基点并将 2027 年点阵中值骤抬 50 基点至 4.6%，叠加拿大央行与香港金管局同步加息、十年期实际利率 2.81% 与 CCC 级垃圾债利差 1,359 基点，锁定估值折现天花板并放大高溢价跨境基金与监管承压股的回撤风险。",
+      "support": "12 月 10 日 03:00 美联储一致加息 25 基点至 4.00%–4.25%，点阵图将 2027 年利率中值抬至 4.6%、长期中性调至 3.4%，且 12 月 9 日美国财政部十年期实际利率仍居 2.81%。 [美联储十二月议息声明](https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm) [美联储十二月经济预测表](https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261209.htm) [美国财政部实际收益率曲线](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_real_yield_curve&field_tdr_date_value=2026&page&_format=csv)",
+      "contrary": "12 月 9 日费城半导体涨 3.29% 收 9,228.14 点、美国财政部十年期美债日降 9 基点至 4.92%，且纽约联储常备回购仅 900 万美元，这削弱了全面踩踏假设，将防守边界限定于鹰派点阵与物价停摆窗口。 [纳斯达克费城半导体历史收盘](https://www.nasdaq.com/market-activity/index/sox/historical) [美国财政部名义收益率曲线](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv) [纽约联储回购操作原表](https://markets.newyorkfed.org/api/rp/repo/all/results/last/6.json)",
+      "calculation": "2026 年 12 月 9 日美国财政部十年期名义国债收益率 4.92% 减去同日圣路易斯联储十年期通胀预期 2.11% 等于同日实际收益率，即 `4.92% - 2.11% = 2.81%`，仍高出黄金实际利率过关门槛 0.09 个百分点，印证利率压制尚未实质解除。",
+      "invalidation": "北京时间 2026-12-12 06:00 前，若常规收盘标普500连两日高于 7359.67 点、十年美债官表低于 4.85%、官方恐慌低于 20 点且物价与拨款平稳落地，则解除红灯与科技零新仓；若美债高于 5.25% 或恐慌连两日高于 30 点则暂停左侧接货。",
+      "rules": []
+    }
+  },
+  "sealed_at": "2026-12-10T01:12:31.347582+00:00"
+}

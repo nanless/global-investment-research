@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-10_0730_r2",
+  "step": "rates",
+  "attempts": [
+    {
+      "started_at": "2026-12-10T09:26:37+08:00",
+      "finished_at": "2026-12-10T09:26:50+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "non_equity_rates.py",
+        "capture"
+      ],
+      "output_sha256": "b9d2c032165ecc2f7bfb79871ca5a23614d333463e871236ac56a0f65b1daabf",
+      "summary": "2026-12-10T01:26:50+00:00 可用行情 113 共 116 滚动检验 105 可登记 25 异常 [{'source': 'dr', 'method': 'GET', 'received_at': '2026-12-09T23:56:22+00:00', 'sha256': '9a6327dd304418161ec859589038fd21c0a92518492a6e04ccc49708f53401ea', 'url': 'https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/currency/prr-md.json', 'refresh_issue': \"Invalid isoformat string: '2026-12-10 9:15'\"}, {'source': 'fx_book', 'method': 'GET', 'received_at': '2026-12-08T14:30:05+00:00', 'refresh_issue': '空数据', 'sha256': '4ba9337568b5878856fc7efe1ad37a68ee6e6cbfb1b14b1a47b555ffa99a205c', 'url': 'https://www.chinamoney.com.cn/r/cms/www/chinamoney/data/fx/rfx-sp-quot.json'}]"
+    }
+  ]
+}

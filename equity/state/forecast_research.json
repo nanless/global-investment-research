@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "as_of": "2026-12-08T23:39:03.881154+08:00",
+  "as_of": "2026-12-10T09:34:18.557972+08:00",
   "ledger_sha256": "4b2753459757314fb7a80cf37d8ad11bca015418206bc23ab5a124a44b0a9b0a",
   "forecasts": [
     {
@@ -492,7 +492,7 @@
     "triggered": 1,
     "probability_scored": 1
   },
-  "walk_forward_cutoff_date": "2026-12-07",
+  "walk_forward_cutoff_date": "2026-12-08",
   "walk_forward": [
     {
       "market": "a_share",
@@ -501,32 +501,32 @@
       "status": "evaluated",
       "benchmark": "仅用当时已完成样本的历史均值",
       "metric": "均方误差（百分点平方）",
-      "n_test": 87,
-      "n_predictions": 87,
+      "n_test": 86,
+      "n_predictions": 86,
       "n_series": 1,
-      "start": "2026-07-30",
-      "end": "2026-12-07",
+      "start": "2026-08-03",
+      "end": "2026-12-08",
       "warmup": 60,
-      "model_error": 0.41615584,
-      "baseline_error": 0.41963416,
-      "skill_pct": 0.8289,
+      "model_error": 0.37948441,
+      "baseline_error": 0.38260349,
+      "skill_pct": 0.8152,
       "subperiods": [
         {
-          "start": "2026-07-30",
-          "end": "2026-09-29",
+          "start": "2026-08-03",
+          "end": "2026-10-08",
           "n_test": 43,
-          "skill_pct": 1.0635
+          "skill_pct": 0.6849
         },
         {
-          "start": "2026-09-30",
-          "end": "2026-12-07",
-          "n_test": 44,
-          "skill_pct": 0.6844
+          "start": "2026-10-09",
+          "end": "2026-12-08",
+          "n_test": 43,
+          "skill_pct": 0.8771
         }
       ],
       "block_skill_interval_pct": [
-        -1.6027,
-        2.878
+        -2.0778,
+        3.4086
       ]
     },
     {
@@ -536,32 +536,32 @@
       "status": "evaluated",
       "benchmark": "仅用当时已完成样本的历史均值",
       "metric": "均方误差（百分点平方）",
-      "n_test": 87,
-      "n_predictions": 87,
+      "n_test": 86,
+      "n_predictions": 86,
       "n_series": 1,
-      "start": "2026-07-30",
-      "end": "2026-12-07",
+      "start": "2026-08-03",
+      "end": "2026-12-08",
       "warmup": 60,
-      "model_error": 1.00582309,
-      "baseline_error": 0.96207082,
-      "skill_pct": -4.5477,
+      "model_error": 1.00941258,
+      "baseline_error": 0.96650391,
+      "skill_pct": -4.4396,
       "subperiods": [
         {
-          "start": "2026-07-30",
-          "end": "2026-09-29",
+          "start": "2026-08-03",
+          "end": "2026-10-08",
           "n_test": 43,
-          "skill_pct": -7.5186
+          "skill_pct": -6.6914
         },
         {
-          "start": "2026-09-30",
-          "end": "2026-12-07",
-          "n_test": 44,
-          "skill_pct": -2.945
+          "start": "2026-10-09",
+          "end": "2026-12-08",
+          "n_test": 43,
+          "skill_pct": -3.1962
         }
       ],
       "block_skill_interval_pct": [
-        -8.3762,
-        -0.3592
+        -8.2802,
+        -0.2783
       ]
     },
     {
@@ -571,32 +571,32 @@
       "status": "evaluated",
       "benchmark": "仅用当时已完成样本的历史均值",
       "metric": "均方误差（百分点平方）",
-      "n_test": 87,
-      "n_predictions": 87,
+      "n_test": 86,
+      "n_predictions": 86,
       "n_series": 1,
-      "start": "2026-08-05",
-      "end": "2026-12-07",
+      "start": "2026-08-07",
+      "end": "2026-12-08",
       "warmup": 60,
-      "model_error": 0.5466135,
-      "baseline_error": 0.54008465,
-      "skill_pct": -1.2089,
+      "model_error": 0.54467783,
+      "baseline_error": 0.53756093,
+      "skill_pct": -1.3239,
       "subperiods": [
         {
-          "start": "2026-08-05",
-          "end": "2026-10-05",
+          "start": "2026-08-07",
+          "end": "2026-10-07",
           "n_test": 43,
-          "skill_pct": -0.3241
+          "skill_pct": -0.2451
         },
         {
-          "start": "2026-10-06",
-          "end": "2026-12-07",
-          "n_test": 44,
-          "skill_pct": -1.8991
+          "start": "2026-10-08",
+          "end": "2026-12-08",
+          "n_test": 43,
+          "skill_pct": -2.2186
         }
       ],
       "block_skill_interval_pct": [
-        -1.8939,
-        -0.4789
+        -2.2761,
+        -0.1709
       ]
     },
     {
@@ -606,32 +606,32 @@
       "status": "evaluated",
       "benchmark": "仅用当时已完成样本的历史均值",
       "metric": "均方误差（百分点平方）",
-      "n_test": 87,
-      "n_predictions": 87,
+      "n_test": 86,
+      "n_predictions": 86,
       "n_series": 1,
-      "start": "2026-08-05",
-      "end": "2026-12-07",
+      "start": "2026-08-07",
+      "end": "2026-12-08",
       "warmup": 60,
-      "model_error": 0.65445696,
-      "baseline_error": 0.64882559,
-      "skill_pct": -0.8679,
+      "model_error": 0.66785134,
+      "baseline_error": 0.6619294,
+      "skill_pct": -0.8946,
       "subperiods": [
         {
-          "start": "2026-08-05",
-          "end": "2026-10-05",
+          "start": "2026-08-07",
+          "end": "2026-10-07",
           "n_test": 43,
-          "skill_pct": 5.324
+          "skill_pct": 5.4073
         },
         {
-          "start": "2026-10-06",
-          "end": "2026-12-07",
-          "n_test": 44,
-          "skill_pct": -3.5391
+          "start": "2026-10-08",
+          "end": "2026-12-08",
+          "n_test": 43,
+          "skill_pct": -3.5557
         }
       ],
       "block_skill_interval_pct": [
-        -4.3939,
-        4.1324
+        -4.1833,
+        4.2606
       ]
     },
     {
@@ -641,32 +641,32 @@
       "status": "evaluated",
       "benchmark": "仅用当时已完成样本的历史均值",
       "metric": "均方误差（百分点平方）",
-      "n_test": 88,
-      "n_predictions": 88,
+      "n_test": 87,
+      "n_predictions": 87,
       "n_series": 1,
-      "start": "2026-08-04",
-      "end": "2026-12-07",
+      "start": "2026-08-06",
+      "end": "2026-12-08",
       "warmup": 60,
-      "model_error": 0.46712876,
-      "baseline_error": 0.48848572,
-      "skill_pct": 4.3721,
+      "model_error": 0.46556049,
+      "baseline_error": 0.49093591,
+      "skill_pct": 5.1688,
       "subperiods": [
         {
-          "start": "2026-08-04",
-          "end": "2026-10-05",
-          "n_test": 44,
-          "skill_pct": -5.0103
+          "start": "2026-08-06",
+          "end": "2026-10-06",
+          "n_test": 43,
+          "skill_pct": -0.8705
         },
         {
-          "start": "2026-10-06",
-          "end": "2026-12-07",
+          "start": "2026-10-07",
+          "end": "2026-12-08",
           "n_test": 44,
-          "skill_pct": 5.8206
+          "skill_pct": 6.0777
         }
       ],
       "block_skill_interval_pct": [
-        -9.7554,
-        8.6943
+        -6.9789,
+        9.171
       ]
     },
     {
@@ -676,32 +676,32 @@
       "status": "evaluated",
       "benchmark": "仅用当时已完成样本的历史均值",
       "metric": "均方误差（百分点平方）",
-      "n_test": 88,
-      "n_predictions": 88,
+      "n_test": 87,
+      "n_predictions": 87,
       "n_series": 1,
-      "start": "2026-08-04",
-      "end": "2026-12-07",
+      "start": "2026-08-06",
+      "end": "2026-12-08",
       "warmup": 60,
-      "model_error": 0.72906406,
-      "baseline_error": 0.71913134,
-      "skill_pct": -1.3812,
+      "model_error": 0.71023511,
+      "baseline_error": 0.70252398,
+      "skill_pct": -1.0976,
       "subperiods": [
         {
-          "start": "2026-08-04",
-          "end": "2026-10-05",
-          "n_test": 44,
-          "skill_pct": -2.1289
+          "start": "2026-08-06",
+          "end": "2026-10-06",
+          "n_test": 43,
+          "skill_pct": -0.1879
         },
         {
-          "start": "2026-10-06",
-          "end": "2026-12-07",
+          "start": "2026-10-07",
+          "end": "2026-12-08",
           "n_test": 44,
-          "skill_pct": -1.2583
+          "skill_pct": -1.209
         }
       ],
       "block_skill_interval_pct": [
-        -2.52,
-        -0.3445
+        -2.1783,
+        0.2359
       ]
     },
     {
@@ -714,29 +714,29 @@
       "n_test": 62,
       "n_predictions": 682,
       "n_series": 11,
-      "start": "2025-08-19",
-      "end": "2026-12-01",
+      "start": "2025-08-20",
+      "end": "2026-12-02",
       "warmup": 60,
-      "model_error": 13.55280408,
-      "baseline_error": 12.81272842,
-      "skill_pct": -5.7761,
+      "model_error": 12.80659742,
+      "baseline_error": 11.94236117,
+      "skill_pct": -7.2367,
       "subperiods": [
         {
-          "start": "2025-08-19",
-          "end": "2026-04-14",
+          "start": "2025-08-20",
+          "end": "2026-04-15",
           "n_test": 31,
-          "skill_pct": -11.2554
+          "skill_pct": -13.7586
         },
         {
-          "start": "2026-04-14",
-          "end": "2026-12-01",
+          "start": "2026-04-15",
+          "end": "2026-12-02",
           "n_test": 31,
-          "skill_pct": -3.2571
+          "skill_pct": -4.3232
         }
       ],
       "block_skill_interval_pct": [
-        -11.6184,
-        -2.0478
+        -13.096,
+        -3.383
       ]
     },
     {
@@ -749,24 +749,24 @@
       "n_test": 14,
       "n_predictions": 154,
       "n_series": 11,
-      "start": "2025-09-09",
-      "end": "2026-11-10",
+      "start": "2025-09-10",
+      "end": "2026-11-11",
       "warmup": 60,
-      "model_error": 43.73007761,
-      "baseline_error": 37.07459225,
-      "skill_pct": -17.9516,
+      "model_error": 45.66001473,
+      "baseline_error": 38.06544842,
+      "skill_pct": -19.9513,
       "subperiods": [
         {
-          "start": "2025-09-09",
-          "end": "2026-04-14",
+          "start": "2025-09-10",
+          "end": "2026-04-15",
           "n_test": 7,
-          "skill_pct": -28.4749
+          "skill_pct": -30.4668
         },
         {
-          "start": "2026-04-14",
-          "end": "2026-11-10",
+          "start": "2026-04-15",
+          "end": "2026-11-11",
           "n_test": 7,
-          "skill_pct": -13.8312
+          "skill_pct": -14.9574
         }
       ],
       "block_skill_interval_pct": null
@@ -781,29 +781,29 @@
       "n_test": 64,
       "n_predictions": 768,
       "n_series": 12,
-      "start": "2025-08-20",
-      "end": "2026-12-07",
+      "start": "2025-08-21",
+      "end": "2026-12-08",
       "warmup": 60,
-      "model_error": 8.46375942,
-      "baseline_error": 7.90811489,
-      "skill_pct": -7.0263,
+      "model_error": 8.98690593,
+      "baseline_error": 8.3986429,
+      "skill_pct": -7.0043,
       "subperiods": [
         {
-          "start": "2025-08-20",
-          "end": "2026-04-17",
+          "start": "2025-08-21",
+          "end": "2026-04-20",
           "n_test": 32,
-          "skill_pct": -13.1211
+          "skill_pct": -13.2319
         },
         {
-          "start": "2026-04-17",
-          "end": "2026-12-07",
+          "start": "2026-04-20",
+          "end": "2026-12-08",
           "n_test": 32,
-          "skill_pct": -1.453
+          "skill_pct": -1.8432
         }
       ],
       "block_skill_interval_pct": [
-        -13.5725,
-        -1.317
+        -13.3418,
+        -2.0108
       ]
     },
     {
@@ -816,24 +816,24 @@
       "n_test": 15,
       "n_predictions": 180,
       "n_series": 12,
-      "start": "2025-09-10",
-      "end": "2026-11-30",
+      "start": "2025-09-11",
+      "end": "2026-12-01",
       "warmup": 60,
-      "model_error": 39.91018139,
-      "baseline_error": 34.21066839,
-      "skill_pct": -16.66,
+      "model_error": 39.80739795,
+      "baseline_error": 34.19241343,
+      "skill_pct": -16.4217,
       "subperiods": [
         {
-          "start": "2025-09-10",
-          "end": "2026-04-10",
+          "start": "2025-09-11",
+          "end": "2026-04-13",
           "n_test": 7,
-          "skill_pct": -39.965
+          "skill_pct": -37.7332
         },
         {
-          "start": "2026-04-10",
-          "end": "2026-11-30",
+          "start": "2026-04-13",
+          "end": "2026-12-01",
           "n_test": 8,
-          "skill_pct": 0.5232
+          "skill_pct": -0.1209
         }
       ],
       "block_skill_interval_pct": null
@@ -848,29 +848,29 @@
       "n_test": 65,
       "n_predictions": 715,
       "n_series": 11,
-      "start": "2025-08-18",
-      "end": "2026-12-02",
+      "start": "2025-08-20",
+      "end": "2026-12-04",
       "warmup": 60,
-      "model_error": 6.21284819,
-      "baseline_error": 5.95227943,
-      "skill_pct": -4.3776,
+      "model_error": 6.74190156,
+      "baseline_error": 6.38050139,
+      "skill_pct": -5.6641,
       "subperiods": [
         {
-          "start": "2025-08-18",
-          "end": "2026-04-08",
+          "start": "2025-08-20",
+          "end": "2026-04-10",
           "n_test": 32,
-          "skill_pct": -8.3679
+          "skill_pct": -11.9597
         },
         {
-          "start": "2026-04-08",
-          "end": "2026-12-02",
+          "start": "2026-04-10",
+          "end": "2026-12-04",
           "n_test": 33,
-          "skill_pct": -2.046
+          "skill_pct": -2.6539
         }
       ],
       "block_skill_interval_pct": [
-        -7.6635,
-        -1.4584
+        -10.0093,
+        -2.7327
       ]
     },
     {
@@ -883,24 +883,24 @@
       "n_test": 15,
       "n_predictions": 165,
       "n_series": 11,
-      "start": "2025-09-09",
-      "end": "2026-11-17",
+      "start": "2025-09-11",
+      "end": "2026-11-19",
       "warmup": 60,
-      "model_error": 33.17525432,
-      "baseline_error": 29.0801488,
-      "skill_pct": -14.0821,
+      "model_error": 37.80613292,
+      "baseline_error": 32.65889827,
+      "skill_pct": -15.7606,
       "subperiods": [
         {
-          "start": "2025-09-09",
-          "end": "2026-03-31",
+          "start": "2025-09-11",
+          "end": "2026-04-02",
           "n_test": 7,
-          "skill_pct": -27.2706
+          "skill_pct": -33.499
         },
         {
-          "start": "2026-03-31",
-          "end": "2026-11-17",
+          "start": "2026-04-02",
+          "end": "2026-11-19",
           "n_test": 8,
-          "skill_pct": -7.429
+          "skill_pct": -8.5506
         }
       ],
       "block_skill_interval_pct": null
@@ -912,34 +912,34 @@
       "status": "evaluated",
       "benchmark": "仅用当时已完成样本的历史均值",
       "metric": "均方误差（百分点平方）",
-      "n_test": 80,
-      "n_predictions": 80,
+      "n_test": 79,
+      "n_predictions": 79,
       "n_series": 1,
-      "start": "2026-08-04",
-      "end": "2026-12-07",
+      "start": "2026-08-06",
+      "end": "2026-12-08",
       "warmup": 60,
-      "model_error": 0.4407738,
-      "baseline_error": 0.77385878,
-      "skill_pct": 43.0421,
+      "model_error": 0.42560836,
+      "baseline_error": 0.78166725,
+      "skill_pct": 45.5512,
       "subperiods": [
         {
-          "start": "2026-08-04",
-          "end": "2026-10-09",
-          "n_test": 40,
-          "skill_pct": 29.4418
+          "start": "2026-08-06",
+          "end": "2026-10-12",
+          "n_test": 39,
+          "skill_pct": 37.7441
         },
         {
-          "start": "2026-10-12",
-          "end": "2026-12-07",
+          "start": "2026-10-13",
+          "end": "2026-12-08",
           "n_test": 40,
-          "skill_pct": 50.0083
+          "skill_pct": 49.6467
         }
       ],
       "block_skill_interval_pct": [
-        20.3752,
-        60.5259
+        23.3675,
+        61.5922
       ],
-      "n_pairs": 140,
+      "n_pairs": 139,
       "sample_type": "exploratory"
     },
     {
@@ -949,34 +949,34 @@
       "status": "evaluated",
       "benchmark": "仅用当时已完成样本的历史均值",
       "metric": "均方误差（百分点平方）",
-      "n_test": 80,
-      "n_predictions": 80,
+      "n_test": 79,
+      "n_predictions": 79,
       "n_series": 1,
-      "start": "2026-08-04",
-      "end": "2026-12-07",
+      "start": "2026-08-06",
+      "end": "2026-12-08",
       "warmup": 60,
-      "model_error": 2.3244411,
-      "baseline_error": 2.29256036,
-      "skill_pct": -1.3906,
+      "model_error": 2.09660266,
+      "baseline_error": 2.09061182,
+      "skill_pct": -0.2866,
       "subperiods": [
         {
-          "start": "2026-08-04",
-          "end": "2026-10-09",
-          "n_test": 40,
-          "skill_pct": -1.021
+          "start": "2026-08-06",
+          "end": "2026-10-12",
+          "n_test": 39,
+          "skill_pct": 1.7633
         },
         {
-          "start": "2026-10-12",
-          "end": "2026-12-07",
+          "start": "2026-10-13",
+          "end": "2026-12-08",
           "n_test": 40,
-          "skill_pct": -1.683
+          "skill_pct": -1.5438
         }
       ],
       "block_skill_interval_pct": [
-        -4.9421,
-        3.3467
+        -4.3102,
+        4.5734
       ],
-      "n_pairs": 140,
+      "n_pairs": 139,
       "sample_type": "exploratory"
     },
     {
@@ -989,35 +989,35 @@
       "n_test": 68,
       "n_predictions": 68,
       "n_series": 1,
-      "start": "2026-08-07",
-      "end": "2026-12-07",
+      "start": "2026-08-10",
+      "end": "2026-12-08",
       "warmup": 60,
-      "model_error": 0.69262779,
-      "baseline_error": 0.62183517,
-      "skill_pct": -11.3845,
+      "model_error": 0.6917501,
+      "baseline_error": 0.62302512,
+      "skill_pct": -11.0309,
       "subperiods": [
         {
-          "start": "2026-08-07",
-          "end": "2026-10-12",
+          "start": "2026-08-10",
+          "end": "2026-10-15",
           "n_test": 34,
-          "skill_pct": -11.4284
+          "skill_pct": -10.6604
         },
         {
-          "start": "2026-10-15",
-          "end": "2026-12-07",
+          "start": "2026-10-16",
+          "end": "2026-12-08",
           "n_test": 34,
-          "skill_pct": -11.3627
+          "skill_pct": -11.2606
         }
       ],
       "block_skill_interval_pct": [
-        -24.3823,
-        0.6209
+        -23.703,
+        0.7376
       ],
       "n_pairs": 129,
       "sample_type": "exploratory",
       "signal_symbol": "idx_TOPIX",
       "excluded_counts": {
-        "missing_same_day_or_previous_weekday_foreign_close": 21,
+        "missing_same_day_or_previous_weekday_foreign_close": 20,
         "intervening_weekday_without_a_share_session": 4
       },
       "clock_reviewed_through": "2027-06-30",
@@ -1029,21 +1029,6 @@
       "vendor_delivery_delay_minutes": null,
       "timing_note": "按交易所收盘时刻重建。公开日线仅保存交易日，报价商逐时点送达延迟未知。常规日外市收盘后内地仍交易半小时。只取前一内地交易日的信号。缺少相邻工作日即跳过，训练标签的交易日必须早于该信号日。",
       "samples": [
-        {
-          "previous_foreign_date": "2026-04-27",
-          "foreign_date": "2026-04-28",
-          "target_date": "2026-04-29",
-          "foreign_close_cst": "2026-04-28T14:30+08:00",
-          "a_share_cutoff_cst": "2026-04-28T15:00+08:00",
-          "a_share_open_cst": "2026-04-29T09:30+08:00",
-          "close_to_cutoff_minutes": 30,
-          "close_to_next_open_minutes": 1140,
-          "feature_pct": 0.98814547,
-          "actual_excess_pct": -0.60737245,
-          "prediction_pct": null,
-          "baseline_pct": null,
-          "prior_training_pairs": 0
-        },
         {
           "previous_foreign_date": "2026-05-07",
           "foreign_date": "2026-05-08",
@@ -1057,7 +1042,7 @@
           "actual_excess_pct": 1.61563591,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 1
+          "prior_training_pairs": 0
         },
         {
           "previous_foreign_date": "2026-05-08",
@@ -1072,7 +1057,7 @@
           "actual_excess_pct": -0.16470961,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 1
+          "prior_training_pairs": 0
         },
         {
           "previous_foreign_date": "2026-05-11",
@@ -1087,7 +1072,7 @@
           "actual_excess_pct": -1.20933334,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 2
+          "prior_training_pairs": 1
         },
         {
           "previous_foreign_date": "2026-05-12",
@@ -1102,7 +1087,7 @@
           "actual_excess_pct": 0.53535074,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 3
+          "prior_training_pairs": 2
         },
         {
           "previous_foreign_date": "2026-05-13",
@@ -1117,7 +1102,7 @@
           "actual_excess_pct": 0.28453843,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 4
+          "prior_training_pairs": 3
         },
         {
           "previous_foreign_date": "2026-05-14",
@@ -1132,7 +1117,7 @@
           "actual_excess_pct": 0.39522461,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 5
+          "prior_training_pairs": 4
         },
         {
           "previous_foreign_date": "2026-05-15",
@@ -1147,7 +1132,7 @@
           "actual_excess_pct": -0.53189834,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 6
+          "prior_training_pairs": 5
         },
         {
           "previous_foreign_date": "2026-05-18",
@@ -1162,7 +1147,7 @@
           "actual_excess_pct": -0.09403119,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 7
+          "prior_training_pairs": 6
         },
         {
           "previous_foreign_date": "2026-05-19",
@@ -1177,7 +1162,7 @@
           "actual_excess_pct": 1.08638315,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 8
+          "prior_training_pairs": 7
         },
         {
           "previous_foreign_date": "2026-05-20",
@@ -1192,7 +1177,7 @@
           "actual_excess_pct": 0.82874854,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 9
+          "prior_training_pairs": 8
         },
         {
           "previous_foreign_date": "2026-05-21",
@@ -1207,7 +1192,7 @@
           "actual_excess_pct": 0.43630337,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 10
+          "prior_training_pairs": 9
         },
         {
           "previous_foreign_date": "2026-05-22",
@@ -1222,7 +1207,7 @@
           "actual_excess_pct": -0.26222906,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 11
+          "prior_training_pairs": 10
         },
         {
           "previous_foreign_date": "2026-05-25",
@@ -1237,7 +1222,7 @@
           "actual_excess_pct": 0.39710561,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 12
+          "prior_training_pairs": 11
         },
         {
           "previous_foreign_date": "2026-05-26",
@@ -1252,7 +1237,7 @@
           "actual_excess_pct": -0.33273056,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 13
+          "prior_training_pairs": 12
         },
         {
           "previous_foreign_date": "2026-05-27",
@@ -1267,7 +1252,7 @@
           "actual_excess_pct": 0.57901006,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 14
+          "prior_training_pairs": 13
         },
         {
           "previous_foreign_date": "2026-05-28",
@@ -1282,7 +1267,7 @@
           "actual_excess_pct": 0.20060444,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 15
+          "prior_training_pairs": 14
         },
         {
           "previous_foreign_date": "2026-05-29",
@@ -1297,7 +1282,7 @@
           "actual_excess_pct": 0.26094745,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 16
+          "prior_training_pairs": 15
         },
         {
           "previous_foreign_date": "2026-06-01",
@@ -1312,7 +1297,7 @@
           "actual_excess_pct": 0.44131732,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 17
+          "prior_training_pairs": 16
         },
         {
           "previous_foreign_date": "2026-06-02",
@@ -1327,7 +1312,7 @@
           "actual_excess_pct": -0.52934029,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 18
+          "prior_training_pairs": 17
         },
         {
           "previous_foreign_date": "2026-06-03",
@@ -1342,7 +1327,7 @@
           "actual_excess_pct": -1.38914625,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 19
+          "prior_training_pairs": 18
         },
         {
           "previous_foreign_date": "2026-06-04",
@@ -1357,7 +1342,7 @@
           "actual_excess_pct": -2.09991006,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 20
+          "prior_training_pairs": 19
         },
         {
           "previous_foreign_date": "2026-06-05",
@@ -1372,7 +1357,7 @@
           "actual_excess_pct": 1.14973527,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 21
+          "prior_training_pairs": 20
         },
         {
           "previous_foreign_date": "2026-06-08",
@@ -1387,7 +1372,7 @@
           "actual_excess_pct": -0.15086688,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 22
+          "prior_training_pairs": 21
         },
         {
           "previous_foreign_date": "2026-06-09",
@@ -1402,7 +1387,7 @@
           "actual_excess_pct": -0.00089472,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 23
+          "prior_training_pairs": 22
         },
         {
           "previous_foreign_date": "2026-06-10",
@@ -1417,7 +1402,7 @@
           "actual_excess_pct": 2.04432611,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 24
+          "prior_training_pairs": 23
         },
         {
           "previous_foreign_date": "2026-06-11",
@@ -1432,7 +1417,7 @@
           "actual_excess_pct": 0.85902108,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 25
+          "prior_training_pairs": 24
         },
         {
           "previous_foreign_date": "2026-06-12",
@@ -1447,7 +1432,7 @@
           "actual_excess_pct": 0.3922647,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 26
+          "prior_training_pairs": 25
         },
         {
           "previous_foreign_date": "2026-06-15",
@@ -1462,7 +1447,7 @@
           "actual_excess_pct": -0.56539077,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 27
+          "prior_training_pairs": 26
         },
         {
           "previous_foreign_date": "2026-06-16",
@@ -1477,7 +1462,7 @@
           "actual_excess_pct": 0.31296024,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 28
+          "prior_training_pairs": 27
         },
         {
           "previous_foreign_date": "2026-06-19",
@@ -1492,7 +1477,7 @@
           "actual_excess_pct": -0.61907899,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 30
+          "prior_training_pairs": 29
         },
         {
           "previous_foreign_date": "2026-06-22",
@@ -1507,7 +1492,7 @@
           "actual_excess_pct": -0.50813181,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 30
+          "prior_training_pairs": 29
         },
         {
           "previous_foreign_date": "2026-06-23",
@@ -1522,7 +1507,7 @@
           "actual_excess_pct": 1.25502548,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 31
+          "prior_training_pairs": 30
         },
         {
           "previous_foreign_date": "2026-06-24",
@@ -1537,7 +1522,7 @@
           "actual_excess_pct": -0.93972582,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 32
+          "prior_training_pairs": 31
         },
         {
           "previous_foreign_date": "2026-06-25",
@@ -1552,7 +1537,7 @@
           "actual_excess_pct": 0.55024431,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 33
+          "prior_training_pairs": 32
         },
         {
           "previous_foreign_date": "2026-06-26",
@@ -1567,7 +1552,7 @@
           "actual_excess_pct": 0.21864067,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 34
+          "prior_training_pairs": 33
         },
         {
           "previous_foreign_date": "2026-06-29",
@@ -1582,7 +1567,7 @@
           "actual_excess_pct": 0.13125473,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 35
+          "prior_training_pairs": 34
         },
         {
           "previous_foreign_date": "2026-06-30",
@@ -1597,7 +1582,7 @@
           "actual_excess_pct": -2.71637358,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 36
+          "prior_training_pairs": 35
         },
         {
           "previous_foreign_date": "2026-07-01",
@@ -1612,7 +1597,7 @@
           "actual_excess_pct": -0.94750772,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 37
+          "prior_training_pairs": 36
         },
         {
           "previous_foreign_date": "2026-07-02",
@@ -1627,7 +1612,7 @@
           "actual_excess_pct": 0.95372315,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 38
+          "prior_training_pairs": 37
         },
         {
           "previous_foreign_date": "2026-07-03",
@@ -1642,7 +1627,7 @@
           "actual_excess_pct": -0.82804527,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 39
+          "prior_training_pairs": 38
         },
         {
           "previous_foreign_date": "2026-07-06",
@@ -1657,7 +1642,7 @@
           "actual_excess_pct": 0.73413613,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 40
+          "prior_training_pairs": 39
         },
         {
           "previous_foreign_date": "2026-07-07",
@@ -1672,7 +1657,7 @@
           "actual_excess_pct": 1.29864545,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 41
+          "prior_training_pairs": 40
         },
         {
           "previous_foreign_date": "2026-07-08",
@@ -1687,7 +1672,7 @@
           "actual_excess_pct": 0.64807088,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 42
+          "prior_training_pairs": 41
         },
         {
           "previous_foreign_date": "2026-07-09",
@@ -1702,7 +1687,7 @@
           "actual_excess_pct": -0.56194176,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 43
+          "prior_training_pairs": 42
         },
         {
           "previous_foreign_date": "2026-07-10",
@@ -1717,7 +1702,7 @@
           "actual_excess_pct": 0.39479191,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 44
+          "prior_training_pairs": 43
         },
         {
           "previous_foreign_date": "2026-07-13",
@@ -1732,7 +1717,7 @@
           "actual_excess_pct": 0.72374459,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 45
+          "prior_training_pairs": 44
         },
         {
           "previous_foreign_date": "2026-07-14",
@@ -1747,7 +1732,7 @@
           "actual_excess_pct": -1.27583697,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 46
+          "prior_training_pairs": 45
         },
         {
           "previous_foreign_date": "2026-07-15",
@@ -1762,7 +1747,7 @@
           "actual_excess_pct": -0.50522374,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 47
+          "prior_training_pairs": 46
         },
         {
           "previous_foreign_date": "2026-07-16",
@@ -1777,7 +1762,7 @@
           "actual_excess_pct": 1.31536591,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 48
+          "prior_training_pairs": 47
         },
         {
           "previous_foreign_date": "2026-07-21",
@@ -1792,7 +1777,7 @@
           "actual_excess_pct": 0.78778771,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 50
+          "prior_training_pairs": 49
         },
         {
           "previous_foreign_date": "2026-07-22",
@@ -1807,7 +1792,7 @@
           "actual_excess_pct": -0.77225701,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 50
+          "prior_training_pairs": 49
         },
         {
           "previous_foreign_date": "2026-07-23",
@@ -1822,7 +1807,7 @@
           "actual_excess_pct": -0.33318898,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 51
+          "prior_training_pairs": 50
         },
         {
           "previous_foreign_date": "2026-07-24",
@@ -1837,7 +1822,7 @@
           "actual_excess_pct": -1.71154004,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 52
+          "prior_training_pairs": 51
         },
         {
           "previous_foreign_date": "2026-07-27",
@@ -1852,7 +1837,7 @@
           "actual_excess_pct": -0.13572088,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 53
+          "prior_training_pairs": 52
         },
         {
           "previous_foreign_date": "2026-07-28",
@@ -1867,7 +1852,7 @@
           "actual_excess_pct": -0.74975729,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 54
+          "prior_training_pairs": 53
         },
         {
           "previous_foreign_date": "2026-07-29",
@@ -1882,7 +1867,7 @@
           "actual_excess_pct": 5.67894012,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 55
+          "prior_training_pairs": 54
         },
         {
           "previous_foreign_date": "2026-07-30",
@@ -1897,7 +1882,7 @@
           "actual_excess_pct": -0.79248689,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 56
+          "prior_training_pairs": 55
         },
         {
           "previous_foreign_date": "2026-07-31",
@@ -1912,7 +1897,7 @@
           "actual_excess_pct": 0.53816402,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 57
+          "prior_training_pairs": 56
         },
         {
           "previous_foreign_date": "2026-08-03",
@@ -1927,7 +1912,7 @@
           "actual_excess_pct": -0.24218192,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 58
+          "prior_training_pairs": 57
         },
         {
           "previous_foreign_date": "2026-08-04",
@@ -1942,7 +1927,7 @@
           "actual_excess_pct": -1.84242941,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 59
+          "prior_training_pairs": 58
         },
         {
           "previous_foreign_date": "2026-08-05",
@@ -1955,9 +1940,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.23923859,
           "actual_excess_pct": 0.02591639,
-          "prediction_pct": 0.04337373,
-          "baseline_pct": 0.091186,
-          "prior_training_pairs": 60
+          "prediction_pct": null,
+          "baseline_pct": null,
+          "prior_training_pairs": 59
         },
         {
           "previous_foreign_date": "2026-08-06",
@@ -1970,9 +1955,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": 0.4704316,
           "actual_excess_pct": 0.00494449,
-          "prediction_pct": -0.04580149,
-          "baseline_pct": 0.05948738,
-          "prior_training_pairs": 61
+          "prediction_pct": -0.03664602,
+          "baseline_pct": 0.07060172,
+          "prior_training_pairs": 60
         },
         {
           "previous_foreign_date": "2026-08-07",
@@ -1985,9 +1970,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.63019487,
           "actual_excess_pct": -0.79260758,
-          "prediction_pct": -0.086213,
-          "baseline_pct": 0.05894592,
-          "prior_training_pairs": 62
+          "prediction_pct": -0.07645482,
+          "baseline_pct": 0.06986917,
+          "prior_training_pairs": 61
         },
         {
           "previous_foreign_date": "2026-08-12",
@@ -2000,9 +1985,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.89490215,
           "actual_excess_pct": 0.90140586,
-          "prediction_pct": -0.16720226,
-          "baseline_pct": 0.04479662,
-          "prior_training_pairs": 64
+          "prediction_pct": -0.15695314,
+          "baseline_pct": 0.05514851,
+          "prior_training_pairs": 63
         },
         {
           "previous_foreign_date": "2026-08-13",
@@ -2015,9 +2000,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": 0.50670013,
           "actual_excess_pct": 0.13942765,
-          "prediction_pct": -0.06685616,
-          "baseline_pct": 0.04479662,
-          "prior_training_pairs": 64
+          "prediction_pct": -0.05830231,
+          "baseline_pct": 0.05514851,
+          "prior_training_pairs": 63
         },
         {
           "previous_foreign_date": "2026-08-14",
@@ -2030,9 +2015,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.31187458,
           "actual_excess_pct": 0.0165894,
-          "prediction_pct": 0.15734516,
-          "baseline_pct": 0.05797523,
-          "prior_training_pairs": 65
+          "prediction_pct": 0.16249331,
+          "baseline_pct": 0.06837128,
+          "prior_training_pairs": 64
         },
         {
           "previous_foreign_date": "2026-08-17",
@@ -2045,9 +2030,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -1.0489686,
           "actual_excess_pct": -1.77411349,
-          "prediction_pct": 0.34264418,
-          "baseline_pct": 0.05920935,
-          "prior_training_pairs": 66
+          "prediction_pct": 0.34437875,
+          "baseline_pct": 0.06946446,
+          "prior_training_pairs": 65
         },
         {
           "previous_foreign_date": "2026-08-18",
@@ -2060,9 +2045,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -3.08944935,
           "actual_excess_pct": 0.3238227,
-          "prediction_pct": 0.84461356,
-          "baseline_pct": 0.05857323,
-          "prior_training_pairs": 67
+          "prediction_pct": 0.83699768,
+          "baseline_pct": 0.06866332,
+          "prior_training_pairs": 66
         },
         {
           "previous_foreign_date": "2026-08-19",
@@ -2075,9 +2060,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 1.18186282,
           "actual_excess_pct": -0.00473176,
-          "prediction_pct": -0.21448717,
-          "baseline_pct": 0.03162196,
-          "prior_training_pairs": 68
+          "prediction_pct": -0.20295096,
+          "baseline_pct": 0.04115919,
+          "prior_training_pairs": 67
         },
         {
           "previous_foreign_date": "2026-08-20",
@@ -2090,9 +2075,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": 0.18621928,
           "actual_excess_pct": -0.07416,
-          "prediction_pct": 0.00219371,
-          "baseline_pct": 0.03585675,
-          "prior_training_pairs": 69
+          "prediction_pct": 0.00944664,
+          "baseline_pct": 0.04531601,
+          "prior_training_pairs": 68
         },
         {
           "previous_foreign_date": "2026-08-21",
@@ -2105,9 +2090,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.14751837,
           "actual_excess_pct": -0.84876831,
-          "prediction_pct": 0.01339263,
-          "baseline_pct": 0.03527692,
-          "prior_training_pairs": 70
+          "prediction_pct": 0.02037425,
+          "baseline_pct": 0.04459068,
+          "prior_training_pairs": 69
         },
         {
           "previous_foreign_date": "2026-08-24",
@@ -2120,9 +2105,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.50033265,
           "actual_excess_pct": 0.0316888,
-          "prediction_pct": -0.06072993,
-          "baseline_pct": 0.03373555,
-          "prior_training_pairs": 71
+          "prediction_pct": -0.05239076,
+          "baseline_pct": 0.04289424,
+          "prior_training_pairs": 70
         },
         {
           "previous_foreign_date": "2026-08-25",
@@ -2135,9 +2120,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.42382508,
           "actual_excess_pct": 0.98429493,
-          "prediction_pct": -0.0571856,
-          "baseline_pct": 0.02147855,
-          "prior_training_pairs": 72
+          "prediction_pct": -0.0494938,
+          "baseline_pct": 0.03033561,
+          "prior_training_pairs": 71
         },
         {
           "previous_foreign_date": "2026-08-26",
@@ -2150,9 +2135,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.15081415,
           "actual_excess_pct": -0.12619031,
-          "prediction_pct": 0.00101012,
-          "baseline_pct": 0.02161842,
-          "prior_training_pairs": 73
+          "prediction_pct": 0.00750434,
+          "baseline_pct": 0.0303544,
+          "prior_training_pairs": 72
         },
         {
           "previous_foreign_date": "2026-08-27",
@@ -2165,9 +2150,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": 0.71626,
           "actual_excess_pct": -1.03760418,
-          "prediction_pct": -0.09969835,
-          "baseline_pct": 0.03462756,
-          "prior_training_pairs": 74
+          "prediction_pct": -0.09068993,
+          "baseline_pct": 0.04342208,
+          "prior_training_pairs": 73
         },
         {
           "previous_foreign_date": "2026-08-28",
@@ -2180,9 +2165,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.23102652,
           "actual_excess_pct": -0.13386641,
-          "prediction_pct": -0.00282706,
-          "baseline_pct": 0.03248332,
-          "prior_training_pairs": 75
+          "prediction_pct": 0.00403092,
+          "baseline_pct": 0.04113002,
+          "prior_training_pairs": 74
         },
         {
           "previous_foreign_date": "2026-08-31",
@@ -2195,9 +2180,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.61521212,
           "actual_excess_pct": -0.71152605,
-          "prediction_pct": -0.09662764,
-          "baseline_pct": 0.01840322,
-          "prior_training_pairs": 76
+          "prediction_pct": -0.08865056,
+          "baseline_pct": 0.0267469,
+          "prior_training_pairs": 75
         },
         {
           "previous_foreign_date": "2026-09-01",
@@ -2210,9 +2195,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -2.39749776,
           "actual_excess_pct": 0.61338513,
-          "prediction_pct": 0.53370417,
-          "baseline_pct": 0.0164257,
-          "prior_training_pairs": 77
+          "prediction_pct": 0.52977752,
+          "baseline_pct": 0.02463357,
+          "prior_training_pairs": 76
         },
         {
           "previous_foreign_date": "2026-09-02",
@@ -2225,9 +2210,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.50078401,
           "actual_excess_pct": 0.54774284,
-          "prediction_pct": -0.08347329,
-          "baseline_pct": 0.00709298,
-          "prior_training_pairs": 78
+          "prediction_pct": -0.07636846,
+          "baseline_pct": 0.01507305,
+          "prior_training_pairs": 77
         },
         {
           "previous_foreign_date": "2026-09-03",
@@ -2240,9 +2225,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": 0.02900996,
           "actual_excess_pct": 0.90861516,
-          "prediction_pct": 0.01802791,
-          "baseline_pct": 0.01476757,
-          "prior_training_pairs": 79
+          "prediction_pct": 0.02339414,
+          "baseline_pct": 0.02274372,
+          "prior_training_pairs": 78
         },
         {
           "previous_foreign_date": "2026-09-04",
@@ -2255,9 +2240,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.55005447,
           "actual_excess_pct": 0.03657291,
-          "prediction_pct": -0.08467229,
-          "baseline_pct": 0.02142976,
-          "prior_training_pairs": 80
+          "prediction_pct": -0.07731708,
+          "baseline_pct": 0.02938928,
+          "prior_training_pairs": 79
         },
         {
           "previous_foreign_date": "2026-09-07",
@@ -2270,9 +2255,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -1.829221,
           "actual_excess_pct": 0.80851647,
-          "prediction_pct": 0.4312741,
-          "baseline_pct": 0.03238266,
-          "prior_training_pairs": 81
+          "prediction_pct": 0.42962135,
+          "baseline_pct": 0.0403796,
+          "prior_training_pairs": 80
         },
         {
           "previous_foreign_date": "2026-09-08",
@@ -2285,9 +2270,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.09110369,
           "actual_excess_pct": -0.2698826,
-          "prediction_pct": 0.06353792,
-          "baseline_pct": 0.03243376,
-          "prior_training_pairs": 82
+          "prediction_pct": 0.06848224,
+          "baseline_pct": 0.04033261,
+          "prior_training_pairs": 81
         },
         {
           "previous_foreign_date": "2026-09-09",
@@ -2300,9 +2285,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.19621217,
           "actual_excess_pct": -0.48208455,
-          "prediction_pct": 0.00621567,
-          "baseline_pct": 0.04178416,
-          "prior_training_pairs": 83
+          "prediction_pct": 0.01225347,
+          "baseline_pct": 0.0497007,
+          "prior_training_pairs": 82
         },
         {
           "previous_foreign_date": "2026-09-10",
@@ -2315,9 +2300,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": -0.64815591,
           "actual_excess_pct": -0.85327294,
-          "prediction_pct": 0.18598644,
-          "baseline_pct": 0.03807384,
-          "prior_training_pairs": 84
+          "prediction_pct": 0.18874959,
+          "baseline_pct": 0.0458503,
+          "prior_training_pairs": 83
         },
         {
           "previous_foreign_date": "2026-09-11",
@@ -2330,9 +2315,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.74249683,
           "actual_excess_pct": -0.03056109,
-          "prediction_pct": -0.12282252,
-          "baseline_pct": 0.03195433,
-          "prior_training_pairs": 85
+          "prediction_pct": -0.11503727,
+          "baseline_pct": 0.03956536,
+          "prior_training_pairs": 84
         },
         {
           "previous_foreign_date": "2026-09-14",
@@ -2345,9 +2330,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.5187016,
           "actual_excess_pct": 0.23013992,
-          "prediction_pct": 0.13715972,
-          "baseline_pct": 0.02166099,
-          "prior_training_pairs": 86
+          "prediction_pct": 0.1402125,
+          "baseline_pct": 0.02906138,
+          "prior_training_pairs": 85
         },
         {
           "previous_foreign_date": "2026-09-15",
@@ -2360,9 +2345,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.60834844,
           "actual_excess_pct": -0.12505785,
-          "prediction_pct": -0.1005071,
-          "baseline_pct": 0.02106074,
-          "prior_training_pairs": 87
+          "prediction_pct": -0.09343075,
+          "baseline_pct": 0.0283681,
+          "prior_training_pairs": 86
         },
         {
           "previous_foreign_date": "2026-09-16",
@@ -2375,9 +2360,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.79941503,
           "actual_excess_pct": 0.95056945,
-          "prediction_pct": -0.14022537,
-          "baseline_pct": 0.02343663,
-          "prior_training_pairs": 88
+          "prediction_pct": -0.13247043,
+          "baseline_pct": 0.03068731,
+          "prior_training_pairs": 87
         },
         {
           "previous_foreign_date": "2026-09-17",
@@ -2390,9 +2375,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": -0.07449581,
           "actual_excess_pct": 0.64843695,
-          "prediction_pct": 0.04479811,
-          "baseline_pct": 0.02176816,
-          "prior_training_pairs": 89
+          "prediction_pct": 0.04929602,
+          "baseline_pct": 0.02891748,
+          "prior_training_pairs": 88
         },
         {
           "previous_foreign_date": "2026-09-25",
@@ -2405,9 +2390,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.4018321,
           "actual_excess_pct": 0.15027046,
-          "prediction_pct": 0.12997684,
-          "baseline_pct": 0.03886124,
-          "prior_training_pairs": 91
+          "prediction_pct": 0.13336984,
+          "baseline_pct": 0.04604161,
+          "prior_training_pairs": 90
         },
         {
           "previous_foreign_date": "2026-09-28",
@@ -2420,9 +2405,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -1.72349222,
           "actual_excess_pct": 0.19155838,
-          "prediction_pct": 0.40174876,
-          "baseline_pct": 0.03886124,
-          "prior_training_pairs": 91
+          "prediction_pct": 0.40018003,
+          "baseline_pct": 0.04604161,
+          "prior_training_pairs": 90
         },
         {
           "previous_foreign_date": "2026-10-07",
@@ -2435,9 +2420,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -1.50814495,
           "actual_excess_pct": -0.73222406,
-          "prediction_pct": 0.35085462,
-          "baseline_pct": 0.04170109,
-          "prior_training_pairs": 93
+          "prediction_pct": 0.35009004,
+          "baseline_pct": 0.04875624,
+          "prior_training_pairs": 92
         },
         {
           "previous_foreign_date": "2026-10-08",
@@ -2450,9 +2435,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": 0.32628939,
           "actual_excess_pct": -0.6423942,
-          "prediction_pct": -0.02086315,
-          "baseline_pct": 0.04170109,
-          "prior_training_pairs": 93
+          "prediction_pct": -0.01474838,
+          "baseline_pct": 0.04875624,
+          "prior_training_pairs": 92
         },
         {
           "previous_foreign_date": "2026-10-13",
@@ -2465,9 +2450,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.33790112,
           "actual_excess_pct": -1.44079124,
-          "prediction_pct": 0.09173115,
-          "baseline_pct": 0.02635351,
-          "prior_training_pairs": 95
+          "prediction_pct": 0.09525701,
+          "baseline_pct": 0.03309527,
+          "prior_training_pairs": 94
         },
         {
           "previous_foreign_date": "2026-10-14",
@@ -2480,9 +2465,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -2.37845332,
           "actual_excess_pct": 0.66931769,
-          "prediction_pct": 0.481097,
-          "baseline_pct": 0.02635351,
-          "prior_training_pairs": 95
+          "prediction_pct": 0.4771304,
+          "baseline_pct": 0.03309527,
+          "prior_training_pairs": 94
         },
         {
           "previous_foreign_date": "2026-10-15",
@@ -2495,9 +2480,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": 1.66677502,
           "actual_excess_pct": -0.10867423,
-          "prediction_pct": -0.29964934,
-          "baseline_pct": 0.01107075,
-          "prior_training_pairs": 96
+          "prediction_pct": -0.28907013,
+          "baseline_pct": 0.01758068,
+          "prior_training_pairs": 95
         },
         {
           "previous_foreign_date": "2026-10-16",
@@ -2510,9 +2495,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.03639941,
           "actual_excess_pct": -0.17075758,
-          "prediction_pct": 0.00646878,
-          "baseline_pct": 0.0178568,
-          "prior_training_pairs": 97
+          "prediction_pct": 0.01122013,
+          "baseline_pct": 0.0243696,
+          "prior_training_pairs": 96
         },
         {
           "previous_foreign_date": "2026-10-19",
@@ -2525,9 +2510,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -1.43258234,
           "actual_excess_pct": 0.83394868,
-          "prediction_pct": 0.28473845,
-          "baseline_pct": 0.01656567,
-          "prior_training_pairs": 98
+          "prediction_pct": 0.28443446,
+          "baseline_pct": 0.02299802,
+          "prior_training_pairs": 97
         },
         {
           "previous_foreign_date": "2026-10-20",
@@ -2540,9 +2525,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.86101751,
           "actual_excess_pct": 0.14544297,
-          "prediction_pct": -0.14831973,
-          "baseline_pct": 0.01467351,
-          "prior_training_pairs": 99
+          "prediction_pct": -0.14091612,
+          "baseline_pct": 0.02102092,
+          "prior_training_pairs": 98
         },
         {
           "previous_foreign_date": "2026-10-21",
@@ -2555,9 +2540,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -1.1432514,
           "actual_excess_pct": -0.51500691,
-          "prediction_pct": 0.2407166,
-          "baseline_pct": 0.02286626,
-          "prior_training_pairs": 100
+          "prediction_pct": 0.24135381,
+          "baseline_pct": 0.02923231,
+          "prior_training_pairs": 99
         },
         {
           "previous_foreign_date": "2026-10-22",
@@ -2570,9 +2555,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": -0.79274547,
           "actual_excess_pct": -0.45220325,
-          "prediction_pct": 0.1741411,
-          "baseline_pct": 0.02407989,
-          "prior_training_pairs": 101
+          "prediction_pct": 0.17594436,
+          "baseline_pct": 0.03039442,
+          "prior_training_pairs": 100
         },
         {
           "previous_foreign_date": "2026-10-23",
@@ -2585,9 +2570,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.18079535,
           "actual_excess_pct": 0.84902041,
-          "prediction_pct": -0.01892949,
-          "baseline_pct": 0.01879473,
-          "prior_training_pairs": 102
+          "prediction_pct": -0.01387218,
+          "baseline_pct": 0.0249944,
+          "prior_training_pairs": 101
         },
         {
           "previous_foreign_date": "2026-10-26",
@@ -2600,9 +2585,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.61389687,
           "actual_excess_pct": 1.29749226,
-          "prediction_pct": -0.10308505,
-          "baseline_pct": 0.01422193,
-          "prior_training_pairs": 103
+          "prediction_pct": -0.09662064,
+          "baseline_pct": 0.020316,
+          "prior_training_pairs": 102
         },
         {
           "previous_foreign_date": "2026-10-27",
@@ -2615,9 +2600,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.1415931,
           "actual_excess_pct": -0.41089547,
-          "prediction_pct": 0.04283211,
-          "baseline_pct": 0.02224884,
-          "prior_training_pairs": 104
+          "prediction_pct": 0.04680583,
+          "baseline_pct": 0.02836167,
+          "prior_training_pairs": 103
         },
         {
           "previous_foreign_date": "2026-10-28",
@@ -2630,9 +2615,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.28985072,
           "actual_excess_pct": -1.65767829,
-          "prediction_pct": -0.01992283,
-          "baseline_pct": 0.03439402,
-          "prior_training_pairs": 105
+          "prediction_pct": -0.01430948,
+          "baseline_pct": 0.04056485,
+          "prior_training_pairs": 104
         },
         {
           "previous_foreign_date": "2026-10-29",
@@ -2645,9 +2630,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": -0.95446734,
           "actual_excess_pct": 1.02080982,
-          "prediction_pct": 0.19224496,
-          "baseline_pct": 0.03019317,
-          "prior_training_pairs": 106
+          "prediction_pct": 0.19340825,
+          "baseline_pct": 0.03626523,
+          "prior_training_pairs": 105
         },
         {
           "previous_foreign_date": "2026-10-30",
@@ -2660,9 +2645,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.877412,
           "actual_excess_pct": -0.77543822,
-          "prediction_pct": 0.16677828,
-          "baseline_pct": 0.01441867,
-          "prior_training_pairs": 107
+          "prediction_pct": 0.16811343,
+          "baseline_pct": 0.02028463,
+          "prior_training_pairs": 106
         },
         {
           "previous_foreign_date": "2026-11-04",
@@ -2675,9 +2660,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 1.15547135,
           "actual_excess_pct": -2.46392691,
-          "prediction_pct": -0.19516852,
-          "baseline_pct": 0.01640523,
-          "prior_training_pairs": 109
+          "prediction_pct": -0.18704064,
+          "baseline_pct": 0.02218095,
+          "prior_training_pairs": 108
         },
         {
           "previous_foreign_date": "2026-11-05",
@@ -2690,9 +2675,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": -5.89789336,
           "actual_excess_pct": 0.49177508,
-          "prediction_pct": 1.05696648,
-          "baseline_pct": 0.01640523,
-          "prior_training_pairs": 109
+          "prediction_pct": 1.04139631,
+          "baseline_pct": 0.02218095,
+          "prior_training_pairs": 108
         },
         {
           "previous_foreign_date": "2026-11-06",
@@ -2705,9 +2690,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 2.97115149,
           "actual_excess_pct": 1.43240742,
-          "prediction_pct": -0.59610635,
-          "baseline_pct": -0.00614325,
-          "prior_training_pairs": 110
+          "prediction_pct": -0.58343384,
+          "baseline_pct": -0.00062738,
+          "prior_training_pairs": 109
         },
         {
           "previous_foreign_date": "2026-11-09",
@@ -2720,9 +2705,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 1.97870178,
           "actual_excess_pct": -0.1592886,
-          "prediction_pct": -0.36100623,
-          "baseline_pct": -0.0016575,
-          "prior_training_pairs": 111
+          "prediction_pct": -0.35175335,
+          "baseline_pct": 0.003849,
+          "prior_training_pairs": 110
         },
         {
           "previous_foreign_date": "2026-11-10",
@@ -2735,9 +2720,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.9163497,
           "actual_excess_pct": 0.21004645,
-          "prediction_pct": -0.12624162,
-          "baseline_pct": 0.01114665,
-          "prior_training_pairs": 112
+          "prediction_pct": -0.11932997,
+          "baseline_pct": 0.0167189,
+          "prior_training_pairs": 111
         },
         {
           "previous_foreign_date": "2026-11-11",
@@ -2750,9 +2735,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.20206699,
           "actual_excess_pct": 1.02350569,
-          "prediction_pct": -0.02347173,
-          "baseline_pct": 0.00963838,
-          "prior_training_pairs": 113
+          "prediction_pct": -0.0186013,
+          "baseline_pct": 0.0151474,
+          "prior_training_pairs": 112
         },
         {
           "previous_foreign_date": "2026-11-12",
@@ -2765,9 +2750,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": 0.10768719,
           "actual_excess_pct": -0.97090349,
-          "prediction_pct": -0.00703696,
-          "baseline_pct": 0.01139634,
-          "prior_training_pairs": 114
+          "prediction_pct": -0.00243554,
+          "baseline_pct": 0.01687217,
+          "prior_training_pairs": 113
         },
         {
           "previous_foreign_date": "2026-11-13",
@@ -2780,9 +2765,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -1.01989816,
           "actual_excess_pct": -0.10782181,
-          "prediction_pct": 0.15756686,
-          "baseline_pct": 0.02019729,
-          "prior_training_pairs": 115
+          "prediction_pct": 0.15920217,
+          "baseline_pct": 0.02570229,
+          "prior_training_pairs": 114
         },
         {
           "previous_foreign_date": "2026-11-16",
@@ -2795,9 +2780,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -1.57252452,
           "actual_excess_pct": 0.79603074,
-          "prediction_pct": 0.22636704,
-          "baseline_pct": 0.01165332,
-          "prior_training_pairs": 116
+          "prediction_pct": 0.22648421,
+          "baseline_pct": 0.01703615,
+          "prior_training_pairs": 115
         },
         {
           "previous_foreign_date": "2026-11-17",
@@ -2810,9 +2795,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.41718533,
           "actual_excess_pct": -0.39411337,
-          "prediction_pct": 0.06367239,
-          "baseline_pct": 0.01063217,
-          "prior_training_pairs": 117
+          "prediction_pct": 0.06680189,
+          "baseline_pct": 0.01595979,
+          "prior_training_pairs": 116
         },
         {
           "previous_foreign_date": "2026-11-18",
@@ -2825,9 +2810,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.04001046,
           "actual_excess_pct": -1.08938348,
-          "prediction_pct": 0.01680944,
-          "baseline_pct": 0.01728809,
-          "prior_training_pairs": 118
+          "prediction_pct": 0.02093107,
+          "baseline_pct": 0.02262707,
+          "prior_training_pairs": 117
         },
         {
           "previous_foreign_date": "2026-11-19",
@@ -2840,9 +2825,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": -3.8783823,
           "actual_excess_pct": -0.59280268,
-          "prediction_pct": 0.553399,
-          "baseline_pct": 0.01383093,
-          "prior_training_pairs": 119
+          "prediction_pct": 0.54740838,
+          "baseline_pct": 0.01909537,
+          "prior_training_pairs": 118
         },
         {
           "previous_foreign_date": "2026-11-24",
@@ -2855,9 +2840,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.49616455,
           "actual_excess_pct": 0.70075035,
-          "prediction_pct": 0.04976329,
-          "baseline_pct": -0.00030004,
-          "prior_training_pairs": 121
+          "prediction_pct": 0.05272334,
+          "baseline_pct": 0.00475889,
+          "prior_training_pairs": 120
         },
         {
           "previous_foreign_date": "2026-11-25",
@@ -2870,9 +2855,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.11211361,
           "actual_excess_pct": 0.30684529,
-          "prediction_pct": -0.02308575,
-          "baseline_pct": -0.00030004,
-          "prior_training_pairs": 121
+          "prediction_pct": -0.01858736,
+          "baseline_pct": 0.00475889,
+          "prior_training_pairs": 120
         },
         {
           "previous_foreign_date": "2026-11-26",
@@ -2885,9 +2870,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": 1.7278157,
           "actual_excess_pct": 1.03522526,
-          "prediction_pct": -0.21363143,
-          "baseline_pct": 0.00544627,
-          "prior_training_pairs": 122
+          "prediction_pct": -0.20499045,
+          "baseline_pct": 0.01051089,
+          "prior_training_pairs": 121
         },
         {
           "previous_foreign_date": "2026-11-27",
@@ -2900,9 +2885,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 1.66334661,
           "actual_excess_pct": -0.58583171,
-          "prediction_pct": -0.20265424,
-          "baseline_pct": 0.00789667,
-          "prior_training_pairs": 123
+          "prediction_pct": -0.19417105,
+          "baseline_pct": 0.01293986,
+          "prior_training_pairs": 122
         },
         {
           "previous_foreign_date": "2026-11-30",
@@ -2915,9 +2900,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.67935834,
           "actual_excess_pct": 0.95630022,
-          "prediction_pct": -0.06578498,
-          "baseline_pct": 0.01618158,
-          "prior_training_pairs": 124
+          "prediction_pct": -0.05969865,
+          "baseline_pct": 0.02125112,
+          "prior_training_pairs": 123
         },
         {
           "previous_foreign_date": "2026-12-01",
@@ -2930,9 +2915,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.30960228,
           "actual_excess_pct": -0.64635716,
-          "prediction_pct": -0.02959198,
-          "baseline_pct": 0.01136547,
-          "prior_training_pairs": 125
+          "prediction_pct": -0.02463036,
+          "baseline_pct": 0.01635529,
+          "prior_training_pairs": 124
         },
         {
           "previous_foreign_date": "2026-12-02",
@@ -2945,9 +2930,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 1.74491333,
           "actual_excess_pct": 0.90120161,
-          "prediction_pct": -0.1778951,
-          "baseline_pct": 0.01886495,
-          "prior_training_pairs": 126
+          "prediction_pct": -0.16923496,
+          "baseline_pct": 0.02387485,
+          "prior_training_pairs": 125
         },
         {
           "previous_foreign_date": "2026-12-03",
@@ -2960,8 +2945,23 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": -1.7333049,
           "actual_excess_pct": -0.68818035,
-          "prediction_pct": 0.20111759,
-          "baseline_pct": 0.01362698,
+          "prediction_pct": 0.20093964,
+          "baseline_pct": 0.01855555,
+          "prior_training_pairs": 126
+        },
+        {
+          "previous_foreign_date": "2026-12-04",
+          "foreign_date": "2026-12-07",
+          "target_date": "2026-12-08",
+          "foreign_close_cst": "2026-12-07T14:30+08:00",
+          "a_share_cutoff_cst": "2026-12-07T15:00+08:00",
+          "a_share_open_cst": "2026-12-08T09:30+08:00",
+          "close_to_cutoff_minutes": 30,
+          "close_to_next_open_minutes": 1140,
+          "feature_pct": -0.59979011,
+          "actual_excess_pct": -0.10868791,
+          "prediction_pct": 0.08147738,
+          "baseline_pct": 0.02550552,
           "prior_training_pairs": 127
         }
       ]
@@ -2976,35 +2976,35 @@
       "n_test": 68,
       "n_predictions": 68,
       "n_series": 1,
-      "start": "2026-08-07",
-      "end": "2026-12-07",
+      "start": "2026-08-10",
+      "end": "2026-12-08",
       "warmup": 60,
-      "model_error": 2.27832997,
-      "baseline_error": 2.28713826,
-      "skill_pct": 0.3851,
+      "model_error": 2.25951836,
+      "baseline_error": 2.26845217,
+      "skill_pct": 0.3938,
       "subperiods": [
         {
-          "start": "2026-08-07",
-          "end": "2026-10-12",
+          "start": "2026-08-10",
+          "end": "2026-10-15",
           "n_test": 34,
-          "skill_pct": 3.8397
+          "skill_pct": 3.9939
         },
         {
-          "start": "2026-10-15",
-          "end": "2026-12-07",
+          "start": "2026-10-16",
+          "end": "2026-12-08",
           "n_test": 34,
-          "skill_pct": -1.3912
+          "skill_pct": -1.4506
         }
       ],
       "block_skill_interval_pct": [
-        -2.6201,
-        3.2232
+        -2.6986,
+        3.3456
       ],
       "n_pairs": 129,
       "sample_type": "exploratory",
       "signal_symbol": "idx_TOPIX",
       "excluded_counts": {
-        "missing_same_day_or_previous_weekday_foreign_close": 21,
+        "missing_same_day_or_previous_weekday_foreign_close": 20,
         "intervening_weekday_without_a_share_session": 4
       },
       "clock_reviewed_through": "2027-06-30",
@@ -3016,21 +3016,6 @@
       "vendor_delivery_delay_minutes": null,
       "timing_note": "按交易所收盘时刻重建。公开日线仅保存交易日，报价商逐时点送达延迟未知。常规日外市收盘后内地仍交易半小时。只取前一内地交易日的信号。缺少相邻工作日即跳过，训练标签的交易日必须早于该信号日。",
       "samples": [
-        {
-          "previous_foreign_date": "2026-04-27",
-          "foreign_date": "2026-04-28",
-          "target_date": "2026-04-29",
-          "foreign_close_cst": "2026-04-28T14:30+08:00",
-          "a_share_cutoff_cst": "2026-04-28T15:00+08:00",
-          "a_share_open_cst": "2026-04-29T09:30+08:00",
-          "close_to_cutoff_minutes": 30,
-          "close_to_next_open_minutes": 1140,
-          "feature_pct": 0.98814547,
-          "actual_excess_pct": -0.48905391,
-          "prediction_pct": null,
-          "baseline_pct": null,
-          "prior_training_pairs": 0
-        },
         {
           "previous_foreign_date": "2026-05-07",
           "foreign_date": "2026-05-08",
@@ -3044,7 +3029,7 @@
           "actual_excess_pct": 1.28274329,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 1
+          "prior_training_pairs": 0
         },
         {
           "previous_foreign_date": "2026-05-08",
@@ -3059,7 +3044,7 @@
           "actual_excess_pct": 0.31157206,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 1
+          "prior_training_pairs": 0
         },
         {
           "previous_foreign_date": "2026-05-11",
@@ -3074,7 +3059,7 @@
           "actual_excess_pct": 3.17216398,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 2
+          "prior_training_pairs": 1
         },
         {
           "previous_foreign_date": "2026-05-12",
@@ -3089,7 +3074,7 @@
           "actual_excess_pct": -1.63207706,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 3
+          "prior_training_pairs": 2
         },
         {
           "previous_foreign_date": "2026-05-13",
@@ -3104,7 +3089,7 @@
           "actual_excess_pct": -0.47096744,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 4
+          "prior_training_pairs": 3
         },
         {
           "previous_foreign_date": "2026-05-14",
@@ -3119,7 +3104,7 @@
           "actual_excess_pct": 1.41996587,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 5
+          "prior_training_pairs": 4
         },
         {
           "previous_foreign_date": "2026-05-15",
@@ -3134,7 +3119,7 @@
           "actual_excess_pct": 2.20404455,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 6
+          "prior_training_pairs": 5
         },
         {
           "previous_foreign_date": "2026-05-18",
@@ -3149,7 +3134,7 @@
           "actual_excess_pct": 1.90286644,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 7
+          "prior_training_pairs": 6
         },
         {
           "previous_foreign_date": "2026-05-19",
@@ -3164,7 +3149,7 @@
           "actual_excess_pct": -1.76823392,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 8
+          "prior_training_pairs": 7
         },
         {
           "previous_foreign_date": "2026-05-20",
@@ -3179,7 +3164,7 @@
           "actual_excess_pct": 1.31174755,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 9
+          "prior_training_pairs": 8
         },
         {
           "previous_foreign_date": "2026-05-21",
@@ -3194,7 +3179,7 @@
           "actual_excess_pct": 3.15148968,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 10
+          "prior_training_pairs": 9
         },
         {
           "previous_foreign_date": "2026-05-22",
@@ -3209,7 +3194,7 @@
           "actual_excess_pct": 0.29314902,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 11
+          "prior_training_pairs": 10
         },
         {
           "previous_foreign_date": "2026-05-25",
@@ -3224,7 +3209,7 @@
           "actual_excess_pct": -0.75308297,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 12
+          "prior_training_pairs": 11
         },
         {
           "previous_foreign_date": "2026-05-26",
@@ -3239,7 +3224,7 @@
           "actual_excess_pct": 0.87829689,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 13
+          "prior_training_pairs": 12
         },
         {
           "previous_foreign_date": "2026-05-27",
@@ -3254,7 +3239,7 @@
           "actual_excess_pct": -3.05636105,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 14
+          "prior_training_pairs": 13
         },
         {
           "previous_foreign_date": "2026-05-28",
@@ -3269,7 +3254,7 @@
           "actual_excess_pct": -3.11670959,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 15
+          "prior_training_pairs": 14
         },
         {
           "previous_foreign_date": "2026-05-29",
@@ -3284,7 +3269,7 @@
           "actual_excess_pct": 1.36215162,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 16
+          "prior_training_pairs": 15
         },
         {
           "previous_foreign_date": "2026-06-01",
@@ -3299,7 +3284,7 @@
           "actual_excess_pct": 1.03342943,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 17
+          "prior_training_pairs": 16
         },
         {
           "previous_foreign_date": "2026-06-02",
@@ -3314,7 +3299,7 @@
           "actual_excess_pct": 2.6792393,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 18
+          "prior_training_pairs": 17
         },
         {
           "previous_foreign_date": "2026-06-03",
@@ -3329,7 +3314,7 @@
           "actual_excess_pct": -1.14755627,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 19
+          "prior_training_pairs": 18
         },
         {
           "previous_foreign_date": "2026-06-04",
@@ -3344,7 +3329,7 @@
           "actual_excess_pct": 0.68593438,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 20
+          "prior_training_pairs": 19
         },
         {
           "previous_foreign_date": "2026-06-05",
@@ -3359,7 +3344,7 @@
           "actual_excess_pct": 1.56824853,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 21
+          "prior_training_pairs": 20
         },
         {
           "previous_foreign_date": "2026-06-08",
@@ -3374,7 +3359,7 @@
           "actual_excess_pct": -1.05825656,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 22
+          "prior_training_pairs": 21
         },
         {
           "previous_foreign_date": "2026-06-09",
@@ -3389,7 +3374,7 @@
           "actual_excess_pct": 0.09789429,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 23
+          "prior_training_pairs": 22
         },
         {
           "previous_foreign_date": "2026-06-10",
@@ -3404,7 +3389,7 @@
           "actual_excess_pct": -3.24891697,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 24
+          "prior_training_pairs": 23
         },
         {
           "previous_foreign_date": "2026-06-11",
@@ -3419,7 +3404,7 @@
           "actual_excess_pct": 2.12866131,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 25
+          "prior_training_pairs": 24
         },
         {
           "previous_foreign_date": "2026-06-12",
@@ -3434,7 +3419,7 @@
           "actual_excess_pct": 0.63518689,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 26
+          "prior_training_pairs": 25
         },
         {
           "previous_foreign_date": "2026-06-15",
@@ -3449,7 +3434,7 @@
           "actual_excess_pct": 4.26652701,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 27
+          "prior_training_pairs": 26
         },
         {
           "previous_foreign_date": "2026-06-16",
@@ -3464,7 +3449,7 @@
           "actual_excess_pct": 2.5901311,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 28
+          "prior_training_pairs": 27
         },
         {
           "previous_foreign_date": "2026-06-19",
@@ -3479,7 +3464,7 @@
           "actual_excess_pct": -0.21277024,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 30
+          "prior_training_pairs": 29
         },
         {
           "previous_foreign_date": "2026-06-22",
@@ -3494,7 +3479,7 @@
           "actual_excess_pct": 3.91834483,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 30
+          "prior_training_pairs": 29
         },
         {
           "previous_foreign_date": "2026-06-23",
@@ -3509,7 +3494,7 @@
           "actual_excess_pct": 2.23163751,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 31
+          "prior_training_pairs": 30
         },
         {
           "previous_foreign_date": "2026-06-24",
@@ -3524,7 +3509,7 @@
           "actual_excess_pct": 1.39005412,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 32
+          "prior_training_pairs": 31
         },
         {
           "previous_foreign_date": "2026-06-25",
@@ -3539,7 +3524,7 @@
           "actual_excess_pct": 1.09431555,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 33
+          "prior_training_pairs": 32
         },
         {
           "previous_foreign_date": "2026-06-26",
@@ -3554,7 +3539,7 @@
           "actual_excess_pct": 2.06131009,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 34
+          "prior_training_pairs": 33
         },
         {
           "previous_foreign_date": "2026-06-29",
@@ -3569,7 +3554,7 @@
           "actual_excess_pct": -2.52447416,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 35
+          "prior_training_pairs": 34
         },
         {
           "previous_foreign_date": "2026-06-30",
@@ -3584,7 +3569,7 @@
           "actual_excess_pct": -1.76997246,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 36
+          "prior_training_pairs": 35
         },
         {
           "previous_foreign_date": "2026-07-01",
@@ -3599,7 +3584,7 @@
           "actual_excess_pct": 0.32228425,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 37
+          "prior_training_pairs": 36
         },
         {
           "previous_foreign_date": "2026-07-02",
@@ -3614,7 +3599,7 @@
           "actual_excess_pct": -1.09528709,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 38
+          "prior_training_pairs": 37
         },
         {
           "previous_foreign_date": "2026-07-03",
@@ -3629,7 +3614,7 @@
           "actual_excess_pct": 1.94860416,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 39
+          "prior_training_pairs": 38
         },
         {
           "previous_foreign_date": "2026-07-06",
@@ -3644,7 +3629,7 @@
           "actual_excess_pct": 0.22042871,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 40
+          "prior_training_pairs": 39
         },
         {
           "previous_foreign_date": "2026-07-07",
@@ -3659,7 +3644,7 @@
           "actual_excess_pct": 3.52798026,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 41
+          "prior_training_pairs": 40
         },
         {
           "previous_foreign_date": "2026-07-08",
@@ -3674,7 +3659,7 @@
           "actual_excess_pct": -4.06148457,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 42
+          "prior_training_pairs": 41
         },
         {
           "previous_foreign_date": "2026-07-09",
@@ -3689,7 +3674,7 @@
           "actual_excess_pct": -0.91455588,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 43
+          "prior_training_pairs": 42
         },
         {
           "previous_foreign_date": "2026-07-10",
@@ -3704,7 +3689,7 @@
           "actual_excess_pct": -0.05603524,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 44
+          "prior_training_pairs": 43
         },
         {
           "previous_foreign_date": "2026-07-13",
@@ -3719,7 +3704,7 @@
           "actual_excess_pct": -3.9598386,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 45
+          "prior_training_pairs": 44
         },
         {
           "previous_foreign_date": "2026-07-14",
@@ -3734,7 +3719,7 @@
           "actual_excess_pct": -0.45296244,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 46
+          "prior_training_pairs": 45
         },
         {
           "previous_foreign_date": "2026-07-15",
@@ -3749,7 +3734,7 @@
           "actual_excess_pct": -2.09916701,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 47
+          "prior_training_pairs": 46
         },
         {
           "previous_foreign_date": "2026-07-16",
@@ -3764,7 +3749,7 @@
           "actual_excess_pct": -3.68812298,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 48
+          "prior_training_pairs": 47
         },
         {
           "previous_foreign_date": "2026-07-21",
@@ -3779,7 +3764,7 @@
           "actual_excess_pct": -3.76788344,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 50
+          "prior_training_pairs": 49
         },
         {
           "previous_foreign_date": "2026-07-22",
@@ -3794,7 +3779,7 @@
           "actual_excess_pct": 2.00191839,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 50
+          "prior_training_pairs": 49
         },
         {
           "previous_foreign_date": "2026-07-23",
@@ -3809,7 +3794,7 @@
           "actual_excess_pct": 0.37562135,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 51
+          "prior_training_pairs": 50
         },
         {
           "previous_foreign_date": "2026-07-24",
@@ -3824,7 +3809,7 @@
           "actual_excess_pct": -2.34373571,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 52
+          "prior_training_pairs": 51
         },
         {
           "previous_foreign_date": "2026-07-27",
@@ -3839,7 +3824,7 @@
           "actual_excess_pct": -1.64546218,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 53
+          "prior_training_pairs": 52
         },
         {
           "previous_foreign_date": "2026-07-28",
@@ -3854,7 +3839,7 @@
           "actual_excess_pct": -3.20163868,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 54
+          "prior_training_pairs": 53
         },
         {
           "previous_foreign_date": "2026-07-29",
@@ -3869,7 +3854,7 @@
           "actual_excess_pct": -3.52987843,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 55
+          "prior_training_pairs": 54
         },
         {
           "previous_foreign_date": "2026-07-30",
@@ -3884,7 +3869,7 @@
           "actual_excess_pct": -2.96845915,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 56
+          "prior_training_pairs": 55
         },
         {
           "previous_foreign_date": "2026-07-31",
@@ -3899,7 +3884,7 @@
           "actual_excess_pct": 2.5926252,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 57
+          "prior_training_pairs": 56
         },
         {
           "previous_foreign_date": "2026-08-03",
@@ -3914,7 +3899,7 @@
           "actual_excess_pct": 3.60708898,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 58
+          "prior_training_pairs": 57
         },
         {
           "previous_foreign_date": "2026-08-04",
@@ -3929,7 +3914,7 @@
           "actual_excess_pct": 2.72140012,
           "prediction_pct": null,
           "baseline_pct": null,
-          "prior_training_pairs": 59
+          "prior_training_pairs": 58
         },
         {
           "previous_foreign_date": "2026-08-05",
@@ -3942,9 +3927,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.23923859,
           "actual_excess_pct": 1.55672409,
-          "prediction_pct": 0.04382842,
-          "baseline_pct": 0.05391188,
-          "prior_training_pairs": 60
+          "prediction_pct": null,
+          "baseline_pct": null,
+          "prior_training_pairs": 59
         },
         {
           "previous_foreign_date": "2026-08-06",
@@ -3957,9 +3942,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": 0.4704316,
           "actual_excess_pct": -1.19352525,
-          "prediction_pct": 0.10518416,
-          "baseline_pct": 0.09764119,
-          "prior_training_pairs": 61
+          "prediction_pct": 0.11804059,
+          "baseline_pct": 0.10741944,
+          "prior_training_pairs": 60
         },
         {
           "previous_foreign_date": "2026-08-07",
@@ -3972,9 +3957,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.63019487,
           "actual_excess_pct": 0.53404554,
-          "prediction_pct": 0.13325828,
-          "baseline_pct": 0.12117479,
-          "prior_training_pairs": 62
+          "prediction_pct": 0.14754845,
+          "baseline_pct": 0.13117854,
+          "prior_training_pairs": 61
         },
         {
           "previous_foreign_date": "2026-08-12",
@@ -3987,9 +3972,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.89490215,
           "actual_excess_pct": -0.58367801,
-          "prediction_pct": 0.12168021,
-          "baseline_pct": 0.1070837,
-          "prior_training_pairs": 64
+          "prediction_pct": 0.13676549,
+          "baseline_pct": 0.11654621,
+          "prior_training_pairs": 63
         },
         {
           "previous_foreign_date": "2026-08-13",
@@ -4002,9 +3987,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": 0.50670013,
           "actual_excess_pct": 1.6042864,
-          "prediction_pct": 0.1147712,
-          "baseline_pct": 0.1070837,
-          "prior_training_pairs": 64
+          "prediction_pct": 0.12736128,
+          "baseline_pct": 0.11654621,
+          "prior_training_pairs": 63
         },
         {
           "previous_foreign_date": "2026-08-14",
@@ -4017,9 +4002,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.31187458,
           "actual_excess_pct": -0.13881811,
-          "prediction_pct": 0.09188016,
-          "baseline_pct": 0.0964566,
-          "prior_training_pairs": 65
+          "prediction_pct": 0.09883342,
+          "baseline_pct": 0.1056052,
+          "prior_training_pairs": 64
         },
         {
           "previous_foreign_date": "2026-08-17",
@@ -4032,9 +4017,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -1.0489686,
           "actual_excess_pct": -1.67693781,
-          "prediction_pct": 0.09833103,
-          "baseline_pct": 0.11930251,
-          "prior_training_pairs": 66
+          "prediction_pct": 0.1007678,
+          "baseline_pct": 0.12866184,
+          "prior_training_pairs": 65
         },
         {
           "previous_foreign_date": "2026-08-18",
@@ -4047,9 +4032,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -3.08944935,
           "actual_excess_pct": -1.07522341,
-          "prediction_pct": 0.05361551,
-          "baseline_pct": 0.11544996,
-          "prior_training_pairs": 67
+          "prediction_pct": 0.04292576,
+          "baseline_pct": 0.12460911,
+          "prior_training_pairs": 66
         },
         {
           "previous_foreign_date": "2026-08-19",
@@ -4062,9 +4047,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 1.18186282,
           "actual_excess_pct": 0.73597794,
-          "prediction_pct": 0.13477652,
-          "baseline_pct": 0.08909132,
-          "prior_training_pairs": 68
+          "prediction_pct": 0.1510792,
+          "baseline_pct": 0.09772035,
+          "prior_training_pairs": 67
         },
         {
           "previous_foreign_date": "2026-08-20",
@@ -4077,9 +4062,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": 0.18621928,
           "actual_excess_pct": -1.72281424,
-          "prediction_pct": 0.08395966,
-          "baseline_pct": 0.07221719,
-          "prior_training_pairs": 69
+          "prediction_pct": 0.09432276,
+          "baseline_pct": 0.08047118,
+          "prior_training_pairs": 68
         },
         {
           "previous_foreign_date": "2026-08-21",
@@ -4092,9 +4077,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.14751837,
           "actual_excess_pct": 0.80321192,
-          "prediction_pct": 0.09009666,
-          "baseline_pct": 0.08169949,
-          "prior_training_pairs": 70
+          "prediction_pct": 0.10018519,
+          "baseline_pct": 0.08997128,
+          "prior_training_pairs": 69
         },
         {
           "previous_foreign_date": "2026-08-24",
@@ -4107,9 +4092,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.50033265,
           "actual_excess_pct": 0.39018511,
-          "prediction_pct": 0.09136107,
-          "baseline_pct": 0.0562838,
-          "prior_training_pairs": 71
+          "prediction_pct": 0.10292134,
+          "baseline_pct": 0.06407434,
+          "prior_training_pairs": 70
         },
         {
           "previous_foreign_date": "2026-08-25",
@@ -4122,9 +4107,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.42382508,
           "actual_excess_pct": 1.21809797,
-          "prediction_pct": 0.09602586,
-          "baseline_pct": 0.0666578,
-          "prior_training_pairs": 72
+          "prediction_pct": 0.10719781,
+          "baseline_pct": 0.07448473,
+          "prior_training_pairs": 71
         },
         {
           "previous_foreign_date": "2026-08-26",
@@ -4137,9 +4122,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.15081415,
           "actual_excess_pct": -0.97336956,
-          "prediction_pct": 0.07892543,
-          "baseline_pct": 0.07108968,
-          "prior_training_pairs": 73
+          "prediction_pct": 0.08839411,
+          "baseline_pct": 0.07886946,
+          "prior_training_pairs": 72
         },
         {
           "previous_foreign_date": "2026-08-27",
@@ -4152,9 +4137,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": 0.71626,
           "actual_excess_pct": 2.52628695,
-          "prediction_pct": 0.14122274,
-          "baseline_pct": 0.0865898,
-          "prior_training_pairs": 74
+          "prediction_pct": 0.15422354,
+          "baseline_pct": 0.09447533,
+          "prior_training_pairs": 73
         },
         {
           "previous_foreign_date": "2026-08-28",
@@ -4167,9 +4152,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.23102652,
           "actual_excess_pct": -1.9983803,
-          "prediction_pct": 0.08664215,
-          "baseline_pct": 0.072457,
-          "prior_training_pairs": 75
+          "prediction_pct": 0.09635311,
+          "baseline_pct": 0.08004499,
+          "prior_training_pairs": 74
         },
         {
           "previous_foreign_date": "2026-08-31",
@@ -4182,9 +4167,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.61521212,
           "actual_excess_pct": 0.4293048,
-          "prediction_pct": 0.15793116,
-          "baseline_pct": 0.10474424,
-          "prior_training_pairs": 76
+          "prediction_pct": 0.17052829,
+          "baseline_pct": 0.11266155,
+          "prior_training_pairs": 75
         },
         {
           "previous_foreign_date": "2026-09-01",
@@ -4197,9 +4182,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -2.39749776,
           "actual_excess_pct": -1.12111559,
-          "prediction_pct": -0.15332801,
-          "baseline_pct": 0.07743093,
-          "prior_training_pairs": 77
+          "prediction_pct": -0.15927462,
+          "baseline_pct": 0.08488468,
+          "prior_training_pairs": 76
         },
         {
           "previous_foreign_date": "2026-09-02",
@@ -4212,9 +4197,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.50078401,
           "actual_excess_pct": -2.20177495,
-          "prediction_pct": 0.12240392,
-          "baseline_pct": 0.08194214,
-          "prior_training_pairs": 78
+          "prediction_pct": 0.13352886,
+          "baseline_pct": 0.08935767,
+          "prior_training_pairs": 77
         },
         {
           "previous_foreign_date": "2026-09-03",
@@ -4227,9 +4212,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": 0.02900996,
           "actual_excess_pct": 1.37897027,
-          "prediction_pct": 0.06494235,
-          "baseline_pct": 0.06671356,
-          "prior_training_pairs": 79
+          "prediction_pct": 0.07346127,
+          "baseline_pct": 0.07383878,
+          "prior_training_pairs": 78
         },
         {
           "previous_foreign_date": "2026-09-04",
@@ -4242,9 +4227,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.55005447,
           "actual_excess_pct": -1.29741402,
-          "prediction_pct": 0.09194335,
-          "baseline_pct": 0.03835745,
-          "prior_training_pairs": 80
+          "prediction_pct": 0.10269013,
+          "baseline_pct": 0.04503355,
+          "prior_training_pairs": 79
         },
         {
           "previous_foreign_date": "2026-09-07",
@@ -4257,9 +4242,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -1.829221,
           "actual_excess_pct": -0.81006724,
-          "prediction_pct": -0.14591831,
-          "baseline_pct": 0.05490823,
-          "prior_training_pairs": 81
+          "prediction_pct": -0.14833559,
+          "baseline_pct": 0.06170775,
+          "prior_training_pairs": 80
         },
         {
           "previous_foreign_date": "2026-09-08",
@@ -4272,9 +4257,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.09110369,
           "actual_excess_pct": 0.42541298,
-          "prediction_pct": 0.02364526,
-          "baseline_pct": 0.03841649,
-          "prior_training_pairs": 82
+          "prediction_pct": 0.03058985,
+          "baseline_pct": 0.04492847,
+          "prior_training_pairs": 81
         },
         {
           "previous_foreign_date": "2026-09-09",
@@ -4287,9 +4272,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.19621217,
           "actual_excess_pct": 1.11706534,
-          "prediction_pct": 0.04636645,
-          "baseline_pct": 0.0281938,
-          "prior_training_pairs": 83
+          "prediction_pct": 0.05490512,
+          "baseline_pct": 0.0345017,
+          "prior_training_pairs": 82
         },
         {
           "previous_foreign_date": "2026-09-10",
@@ -4302,9 +4287,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": -0.64815591,
           "actual_excess_pct": -0.48126503,
-          "prediction_pct": -0.04247459,
-          "baseline_pct": 0.0329226,
-          "prior_training_pairs": 84
+          "prediction_pct": -0.03850578,
+          "baseline_pct": 0.03921147,
+          "prior_training_pairs": 83
         },
         {
           "previous_foreign_date": "2026-09-11",
@@ -4317,9 +4302,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.74249683,
           "actual_excess_pct": 1.34732101,
-          "prediction_pct": 0.12540323,
-          "baseline_pct": 0.04567722,
-          "prior_training_pairs": 85
+          "prediction_pct": 0.1370033,
+          "baseline_pct": 0.05204307,
+          "prior_training_pairs": 84
         },
         {
           "previous_foreign_date": "2026-09-14",
@@ -4332,9 +4317,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.5187016,
           "actual_excess_pct": 1.70998775,
-          "prediction_pct": -0.02309655,
-          "baseline_pct": 0.03954998,
-          "prior_training_pairs": 86
+          "prediction_pct": -0.01850122,
+          "baseline_pct": 0.04576885,
+          "prior_training_pairs": 85
         },
         {
           "previous_foreign_date": "2026-09-15",
@@ -4347,9 +4332,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.60834844,
           "actual_excess_pct": -0.22573317,
-          "prediction_pct": 0.12505703,
-          "baseline_pct": 0.05458183,
-          "prior_training_pairs": 87
+          "prediction_pct": 0.13601904,
+          "baseline_pct": 0.06090318,
+          "prior_training_pairs": 86
         },
         {
           "previous_foreign_date": "2026-09-16",
@@ -4362,9 +4347,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.79941503,
           "actual_excess_pct": 0.40014724,
-          "prediction_pct": 0.16176495,
-          "baseline_pct": 0.07339326,
-          "prior_training_pairs": 88
+          "prediction_pct": 0.17397345,
+          "baseline_pct": 0.07985817,
+          "prior_training_pairs": 87
         },
         {
           "previous_foreign_date": "2026-09-17",
@@ -4377,9 +4362,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": -0.07449581,
           "actual_excess_pct": -0.85819151,
-          "prediction_pct": 0.05780173,
-          "baseline_pct": 0.07003229,
-          "prior_training_pairs": 89
+          "prediction_pct": 0.06482785,
+          "baseline_pct": 0.07638555,
+          "prior_training_pairs": 88
         },
         {
           "previous_foreign_date": "2026-09-25",
@@ -4392,9 +4377,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.4018321,
           "actual_excess_pct": 0.21215204,
-          "prediction_pct": 0.01242419,
-          "baseline_pct": 0.06345967,
-          "prior_training_pairs": 91
+          "prediction_pct": 0.01739554,
+          "baseline_pct": 0.06959871,
+          "prior_training_pairs": 90
         },
         {
           "previous_foreign_date": "2026-09-28",
@@ -4407,9 +4392,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -1.72349222,
           "actual_excess_pct": -2.23459507,
-          "prediction_pct": -0.13980012,
-          "baseline_pct": 0.06345967,
-          "prior_training_pairs": 91
+          "prediction_pct": -0.14209859,
+          "baseline_pct": 0.06959871,
+          "prior_training_pairs": 90
         },
         {
           "previous_foreign_date": "2026-10-07",
@@ -4422,9 +4407,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -1.50814495,
           "actual_excess_pct": -0.36198476,
-          "prediction_pct": -0.18093865,
-          "baseline_pct": 0.04034825,
-          "prior_training_pairs": 93
+          "prediction_pct": -0.18207131,
+          "baseline_pct": 0.04610262,
+          "prior_training_pairs": 92
         },
         {
           "previous_foreign_date": "2026-10-08",
@@ -4437,9 +4422,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": 0.32628939,
           "actual_excess_pct": -0.83254737,
-          "prediction_pct": 0.08513068,
-          "baseline_pct": 0.04034825,
-          "prior_training_pairs": 93
+          "prediction_pct": 0.09418915,
+          "baseline_pct": 0.04610262,
+          "prior_training_pairs": 92
         },
         {
           "previous_foreign_date": "2026-10-13",
@@ -4452,9 +4437,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.33790112,
           "actual_excess_pct": 1.2916677,
-          "prediction_pct": -0.02271045,
-          "baseline_pct": 0.02692479,
-          "prior_training_pairs": 95
+          "prediction_pct": -0.017506,
+          "baseline_pct": 0.03241392,
+          "prior_training_pairs": 94
         },
         {
           "previous_foreign_date": "2026-10-14",
@@ -4467,9 +4452,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -2.37845332,
           "actual_excess_pct": -1.16561742,
-          "prediction_pct": -0.31832015,
-          "baseline_pct": 0.02692479,
-          "prior_training_pairs": 95
+          "prediction_pct": -0.32417517,
+          "baseline_pct": 0.03241392,
+          "prior_training_pairs": 94
         },
         {
           "previous_foreign_date": "2026-10-15",
@@ -4482,9 +4467,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": 1.66677502,
           "actual_excess_pct": -0.9715779,
-          "prediction_pct": 0.27530106,
-          "baseline_pct": 0.04009919,
-          "prior_training_pairs": 96
+          "prediction_pct": 0.29158505,
+          "baseline_pct": 0.04566922,
+          "prior_training_pairs": 95
         },
         {
           "previous_foreign_date": "2026-10-16",
@@ -4497,9 +4482,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.03639941,
           "actual_excess_pct": 1.11125078,
-          "prediction_pct": 0.03707085,
-          "baseline_pct": 0.02766912,
-          "prior_training_pairs": 97
+          "prediction_pct": 0.04449482,
+          "baseline_pct": 0.03305165,
+          "prior_training_pairs": 96
         },
         {
           "previous_foreign_date": "2026-10-19",
@@ -4512,9 +4497,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -1.43258234,
           "actual_excess_pct": 0.25075997,
-          "prediction_pct": -0.18370745,
-          "baseline_pct": 0.01747273,
-          "prior_training_pairs": 98
+          "prediction_pct": -0.18415733,
+          "baseline_pct": 0.02269465,
+          "prior_training_pairs": 97
         },
         {
           "previous_foreign_date": "2026-10-20",
@@ -4527,9 +4512,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.86101751,
           "actual_excess_pct": -0.86175917,
-          "prediction_pct": 0.15106367,
-          "baseline_pct": 0.02852099,
-          "prior_training_pairs": 99
+          "prediction_pct": 0.16226051,
+          "baseline_pct": 0.03380236,
+          "prior_training_pairs": 98
         },
         {
           "previous_foreign_date": "2026-10-21",
@@ -4542,9 +4527,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -1.1432514,
           "actual_excess_pct": 1.75231809,
-          "prediction_pct": -0.12298838,
-          "baseline_pct": 0.03074338,
-          "prior_training_pairs": 100
+          "prediction_pct": -0.12202424,
+          "baseline_pct": 0.03599386,
+          "prior_training_pairs": 99
         },
         {
           "previous_foreign_date": "2026-10-22",
@@ -4557,9 +4542,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": -0.79274547,
           "actual_excess_pct": -1.95841382,
-          "prediction_pct": -0.07985854,
-          "baseline_pct": 0.02190672,
-          "prior_training_pairs": 101
+          "prediction_pct": -0.07722843,
+          "baseline_pct": 0.02701633,
+          "prior_training_pairs": 100
         },
         {
           "previous_foreign_date": "2026-10-23",
@@ -4572,9 +4557,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.18079535,
           "actual_excess_pct": -2.5910089,
-          "prediction_pct": 0.06214094,
-          "baseline_pct": 0.03887154,
-          "prior_training_pairs": 102
+          "prediction_pct": 0.06956434,
+          "baseline_pct": 0.04409852,
+          "prior_training_pairs": 101
         },
         {
           "previous_foreign_date": "2026-10-26",
@@ -4587,9 +4572,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.61389687,
           "actual_excess_pct": 0.58358129,
-          "prediction_pct": 0.10016689,
-          "baseline_pct": 0.01948042,
-          "prior_training_pairs": 103
+          "prediction_pct": 0.10959668,
+          "baseline_pct": 0.02446605,
+          "prior_training_pairs": 102
         },
         {
           "previous_foreign_date": "2026-10-27",
@@ -4602,9 +4587,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.1415931,
           "actual_excess_pct": -2.37831745,
-          "prediction_pct": -0.01941994,
-          "baseline_pct": -0.00562044,
-          "prior_training_pairs": 104
+          "prediction_pct": -0.01401323,
+          "baseline_pct": -0.00092691,
+          "prior_training_pairs": 103
         },
         {
           "previous_foreign_date": "2026-10-28",
@@ -4617,9 +4602,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.28985072,
           "actual_excess_pct": -1.26120934,
-          "prediction_pct": 0.03851877,
-          "baseline_pct": -9e-06,
-          "prior_training_pairs": 105
+          "prediction_pct": 0.04591879,
+          "baseline_pct": 0.00469336,
+          "prior_training_pairs": 104
         },
         {
           "previous_foreign_date": "2026-10-29",
@@ -4632,9 +4617,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": -0.95446734,
           "actual_excess_pct": -0.75056731,
-          "prediction_pct": -0.1395938,
-          "baseline_pct": -0.02244587,
-          "prior_training_pairs": 106
+          "prediction_pct": -0.13809791,
+          "baseline_pct": -0.01800198,
+          "prior_training_pairs": 105
         },
         {
           "previous_foreign_date": "2026-10-30",
@@ -4647,9 +4632,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.877412,
           "actual_excess_pct": -2.28532876,
-          "prediction_pct": -0.13934351,
-          "baseline_pct": -0.0340231,
-          "prior_training_pairs": 107
+          "prediction_pct": -0.13759773,
+          "baseline_pct": -0.02973035,
+          "prior_training_pairs": 106
         },
         {
           "previous_foreign_date": "2026-11-04",
@@ -4662,9 +4647,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 1.15547135,
           "actual_excess_pct": 0.71057801,
-          "prediction_pct": 0.10562754,
-          "baseline_pct": -0.06125108,
-          "prior_training_pairs": 109
+          "prediction_pct": 0.11613442,
+          "baseline_pct": -0.05728994,
+          "prior_training_pairs": 108
         },
         {
           "previous_foreign_date": "2026-11-05",
@@ -4677,9 +4662,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": -5.89789336,
           "actual_excess_pct": 0.0866574,
-          "prediction_pct": -0.88199292,
-          "baseline_pct": -0.06125108,
-          "prior_training_pairs": 109
+          "prediction_pct": -0.90212039,
+          "baseline_pct": -0.05728994,
+          "prior_training_pairs": 108
         },
         {
           "previous_foreign_date": "2026-11-06",
@@ -4692,9 +4677,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 2.97115149,
           "actual_excess_pct": -0.73529137,
-          "prediction_pct": 0.38082282,
-          "baseline_pct": -0.05423445,
-          "prior_training_pairs": 110
+          "prediction_pct": 0.39918417,
+          "baseline_pct": -0.05024528,
+          "prior_training_pairs": 109
         },
         {
           "previous_foreign_date": "2026-11-09",
@@ -4707,9 +4692,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 1.97870178,
           "actual_excess_pct": 2.27967344,
-          "prediction_pct": 0.17679799,
-          "baseline_pct": -0.05296515,
-          "prior_training_pairs": 111
+          "prediction_pct": 0.18904715,
+          "baseline_pct": -0.04900071,
+          "prior_training_pairs": 110
         },
         {
           "previous_foreign_date": "2026-11-10",
@@ -4722,9 +4707,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.9163497,
           "actual_excess_pct": 0.57163333,
-          "prediction_pct": 0.03255933,
-          "baseline_pct": -0.05905735,
-          "prior_training_pairs": 112
+          "prediction_pct": 0.04031452,
+          "baseline_pct": -0.05518351,
+          "prior_training_pairs": 111
         },
         {
           "previous_foreign_date": "2026-11-11",
@@ -4737,9 +4722,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.20206699,
           "actual_excess_pct": -2.3635892,
-          "prediction_pct": -0.01061656,
-          "baseline_pct": -0.03836062,
-          "prior_training_pairs": 113
+          "prediction_pct": -0.00473918,
+          "baseline_pct": -0.03433657,
+          "prior_training_pairs": 112
         },
         {
           "previous_foreign_date": "2026-11-12",
@@ -4752,9 +4737,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": 0.10768719,
           "actual_excess_pct": -2.30780541,
-          "prediction_pct": -0.01704434,
-          "baseline_pct": -0.0330098,
-          "prior_training_pairs": 114
+          "prediction_pct": -0.01147891,
+          "baseline_pct": -0.02897401,
+          "prior_training_pairs": 113
         },
         {
           "previous_foreign_date": "2026-11-13",
@@ -4767,9 +4752,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -1.01989816,
           "actual_excess_pct": 0.79193252,
-          "prediction_pct": -0.17050912,
-          "baseline_pct": -0.0532757,
-          "prior_training_pairs": 115
+          "prediction_pct": -0.1686514,
+          "baseline_pct": -0.04945309,
+          "prior_training_pairs": 114
         },
         {
           "previous_foreign_date": "2026-11-16",
@@ -4782,9 +4767,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -1.57252452,
           "actual_excess_pct": 1.36908942,
-          "prediction_pct": -0.25262084,
-          "baseline_pct": -0.0727113,
-          "prior_training_pairs": 116
+          "prediction_pct": -0.25249039,
+          "baseline_pct": -0.06909093,
+          "prior_training_pairs": 115
         },
         {
           "previous_foreign_date": "2026-11-17",
@@ -4797,9 +4782,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.41718533,
           "actual_excess_pct": 1.39880897,
-          "prediction_pct": -0.10820601,
-          "baseline_pct": -0.06532119,
-          "prior_training_pairs": 117
+          "prediction_pct": -0.10469538,
+          "baseline_pct": -0.06166832,
+          "prior_training_pairs": 116
         },
         {
           "previous_foreign_date": "2026-11-18",
@@ -4812,9 +4797,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.04001046,
           "actual_excess_pct": -0.03158972,
-          "prediction_pct": -0.05283434,
-          "baseline_pct": -0.05316516,
-          "prior_training_pairs": 118
+          "prediction_pct": -0.04820923,
+          "baseline_pct": -0.04943962,
+          "prior_training_pairs": 117
         },
         {
           "previous_foreign_date": "2026-11-19",
@@ -4827,9 +4812,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": -3.8783823,
           "actual_excess_pct": 0.48775292,
-          "prediction_pct": -0.4051813,
-          "baseline_pct": -0.0409637,
-          "prior_training_pairs": 119
+          "prediction_pct": -0.41206546,
+          "baseline_pct": -0.03716633,
+          "prior_training_pairs": 118
         },
         {
           "previous_foreign_date": "2026-11-24",
@@ -4842,9 +4827,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": -0.49616455,
           "actual_excess_pct": -0.99158318,
-          "prediction_pct": -0.06932891,
-          "baseline_pct": -0.03651667,
-          "prior_training_pairs": 121
+          "prediction_pct": -0.06601773,
+          "baseline_pct": -0.03274553,
+          "prior_training_pairs": 120
         },
         {
           "previous_foreign_date": "2026-11-25",
@@ -4857,9 +4842,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.11211361,
           "actual_excess_pct": 6.04650376,
-          "prediction_pct": -0.02158259,
-          "baseline_pct": -0.03651667,
-          "prior_training_pairs": 121
+          "prediction_pct": -0.01655059,
+          "baseline_pct": -0.03274553,
+          "prior_training_pairs": 120
         },
         {
           "previous_foreign_date": "2026-11-26",
@@ -4872,9 +4857,9 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": 1.7278157,
           "actual_excess_pct": 1.99288546,
-          "prediction_pct": 0.1010541,
-          "baseline_pct": -0.04434509,
-          "prior_training_pairs": 122
+          "prediction_pct": 0.11054201,
+          "baseline_pct": -0.04066981,
+          "prior_training_pairs": 121
         },
         {
           "previous_foreign_date": "2026-11-27",
@@ -4887,9 +4872,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 1.66334661,
           "actual_excess_pct": -0.95421682,
-          "prediction_pct": 0.15518376,
-          "baseline_pct": 0.00517401,
-          "prior_training_pairs": 123
+          "prediction_pct": 0.16540931,
+          "baseline_pct": 0.00922506,
+          "prior_training_pairs": 122
         },
         {
           "previous_foreign_date": "2026-11-30",
@@ -4902,9 +4887,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.67935834,
           "actual_excess_pct": 0.49223292,
-          "prediction_pct": 0.0970314,
-          "baseline_pct": 0.02120394,
-          "prior_training_pairs": 124
+          "prediction_pct": 0.1044357,
+          "baseline_pct": 0.02535238,
+          "prior_training_pairs": 123
         },
         {
           "previous_foreign_date": "2026-12-01",
@@ -4917,9 +4902,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 0.30960228,
           "actual_excess_pct": -0.2511518,
-          "prediction_pct": 0.04679976,
-          "baseline_pct": 0.01340058,
-          "prior_training_pairs": 125
+          "prediction_pct": 0.05272988,
+          "baseline_pct": 0.01745263,
+          "prior_training_pairs": 124
         },
         {
           "previous_foreign_date": "2026-12-02",
@@ -4932,9 +4917,9 @@
           "close_to_next_open_minutes": 1140,
           "feature_pct": 1.74491333,
           "actual_excess_pct": -1.39172364,
-          "prediction_pct": 0.18530736,
-          "baseline_pct": 0.01720083,
-          "prior_training_pairs": 126
+          "prediction_pct": 0.19549953,
+          "baseline_pct": 0.02125087,
+          "prior_training_pairs": 125
         },
         {
           "previous_foreign_date": "2026-12-03",
@@ -4947,8 +4932,23 @@
           "close_to_next_open_minutes": 4020,
           "feature_pct": -1.7333049,
           "actual_excess_pct": -1.29805007,
-          "prediction_pct": -0.14274716,
-          "baseline_pct": 0.01508782,
+          "prediction_pct": -0.14295805,
+          "baseline_pct": 0.01908894,
+          "prior_training_pairs": 126
+        },
+        {
+          "previous_foreign_date": "2026-12-04",
+          "foreign_date": "2026-12-07",
+          "target_date": "2026-12-08",
+          "foreign_close_cst": "2026-12-07T14:30+08:00",
+          "a_share_cutoff_cst": "2026-12-07T15:00+08:00",
+          "a_share_open_cst": "2026-12-08T09:30+08:00",
+          "close_to_cutoff_minutes": 30,
+          "close_to_next_open_minutes": 1140,
+          "feature_pct": -0.59979011,
+          "actual_excess_pct": 0.91744318,
+          "prediction_pct": -0.03881623,
+          "baseline_pct": 0.00798018,
           "prior_training_pairs": 127
         }
       ]
@@ -4960,38 +4960,38 @@
       "status": "evaluated",
       "benchmark": "仅用当时已完成样本的历史均值",
       "metric": "均方误差（百分点平方）",
-      "n_test": 69,
-      "n_predictions": 69,
+      "n_test": 70,
+      "n_predictions": 70,
       "n_series": 1,
       "start": "2026-08-13",
-      "end": "2026-12-07",
+      "end": "2026-12-08",
       "warmup": 60,
-      "model_error": 0.72769069,
-      "baseline_error": 0.7223642,
-      "skill_pct": -0.7374,
+      "model_error": 0.71776361,
+      "baseline_error": 0.71250416,
+      "skill_pct": -0.7382,
       "subperiods": [
         {
           "start": "2026-08-13",
-          "end": "2026-10-16",
-          "n_test": 34,
-          "skill_pct": -1.2913
+          "end": "2026-10-19",
+          "n_test": 35,
+          "skill_pct": -1.2982
         },
         {
-          "start": "2026-10-19",
-          "end": "2026-12-07",
+          "start": "2026-10-20",
+          "end": "2026-12-08",
           "n_test": 35,
-          "skill_pct": -0.4922
+          "skill_pct": -0.4897
         }
       ],
       "block_skill_interval_pct": [
-        -1.6941,
-        -0.1516
+        -1.6778,
+        -0.1748
       ],
-      "n_pairs": 130,
+      "n_pairs": 131,
       "sample_type": "exploratory",
       "signal_symbol": "idx_KS11",
       "excluded_counts": {
-        "missing_same_day_or_previous_weekday_foreign_close": 19,
+        "missing_same_day_or_previous_weekday_foreign_close": 17,
         "intervening_weekday_without_a_share_session": 4,
         "foreign_close_at_or_after_cutoff": 1
       },
@@ -6954,6 +6954,21 @@
           "prediction_pct": 0.10227418,
           "baseline_pct": 0.06416096,
           "prior_training_pairs": 128
+        },
+        {
+          "previous_foreign_date": "2026-12-04",
+          "foreign_date": "2026-12-07",
+          "target_date": "2026-12-08",
+          "foreign_close_cst": "2026-12-07T14:30+08:00",
+          "a_share_cutoff_cst": "2026-12-07T15:00+08:00",
+          "a_share_open_cst": "2026-12-08T09:30+08:00",
+          "close_to_cutoff_minutes": 30,
+          "close_to_next_open_minutes": 1140,
+          "feature_pct": -0.33596932,
+          "actual_excess_pct": -0.10868791,
+          "prediction_pct": 0.07240573,
+          "baseline_pct": 0.07064965,
+          "prior_training_pairs": 129
         }
       ]
     },
@@ -6964,38 +6979,38 @@
       "status": "evaluated",
       "benchmark": "仅用当时已完成样本的历史均值",
       "metric": "均方误差（百分点平方）",
-      "n_test": 69,
-      "n_predictions": 69,
+      "n_test": 70,
+      "n_predictions": 70,
       "n_series": 1,
       "start": "2026-08-13",
-      "end": "2026-12-07",
+      "end": "2026-12-08",
       "warmup": 60,
-      "model_error": 2.68559899,
-      "baseline_error": 2.67655543,
-      "skill_pct": -0.3379,
+      "model_error": 2.65789458,
+      "baseline_error": 2.64932008,
+      "skill_pct": -0.3236,
       "subperiods": [
         {
           "start": "2026-08-13",
-          "end": "2026-10-16",
-          "n_test": 34,
-          "skill_pct": -2.7191
+          "end": "2026-10-19",
+          "n_test": 35,
+          "skill_pct": -2.2925
         },
         {
-          "start": "2026-10-19",
-          "end": "2026-12-07",
+          "start": "2026-10-20",
+          "end": "2026-12-08",
           "n_test": 35,
-          "skill_pct": 0.6396
+          "skill_pct": 0.5017
         }
       ],
       "block_skill_interval_pct": [
-        -5.7563,
-        3.7884
+        -5.4481,
+        3.9191
       ],
-      "n_pairs": 130,
+      "n_pairs": 131,
       "sample_type": "exploratory",
       "signal_symbol": "idx_KS11",
       "excluded_counts": {
-        "missing_same_day_or_previous_weekday_foreign_close": 19,
+        "missing_same_day_or_previous_weekday_foreign_close": 17,
         "intervening_weekday_without_a_share_session": 4,
         "foreign_close_at_or_after_cutoff": 1
       },
@@ -8958,6 +8973,21 @@
           "prediction_pct": 0.29097657,
           "baseline_pct": 0.0510851,
           "prior_training_pairs": 128
+        },
+        {
+          "previous_foreign_date": "2026-12-04",
+          "foreign_date": "2026-12-07",
+          "target_date": "2026-12-08",
+          "foreign_close_cst": "2026-12-07T14:30+08:00",
+          "a_share_cutoff_cst": "2026-12-07T15:00+08:00",
+          "a_share_open_cst": "2026-12-08T09:30+08:00",
+          "close_to_cutoff_minutes": 30,
+          "close_to_next_open_minutes": 1140,
+          "feature_pct": -0.33596932,
+          "actual_excess_pct": 0.91744318,
+          "prediction_pct": 0.05356241,
+          "baseline_pct": 0.03990053,
+          "prior_training_pairs": 129
         }
       ]
     }
@@ -8972,9 +9002,9 @@
     "按测试日期平分前后两段以观察稳定性。另将每条模型误差与基准误差配对，每次连续抽取 5 个测试时点，循环重采样 1500 次，报告优势的第 2.5 和 97.5 百分位。少于 25 个时点时留空。区间仅描述已有样本的波动，未作多重比较校正。"
   ],
   "walk_forward_input_sha256": {
-    "equity/state/klines/core.json": "cbf8811e4f99a80e8c6cde26ce21321d3ff0251fda2d591eac67f76d854f38b2",
-    "equity/state/market_observations.json": "04c7cdcadcd2d09cc195f043ff827b3e1dae7f759ae585bee3c464214751a82c",
-    "equity/state/forecast_research_cross_market.json": "76496bf57affaf3649c88d666c65be001109f80200e49ff1d15611fd67fc152d"
+    "equity/state/klines/core.json": "76ceaee4ec1ed411e91c2a35a671fa0f8ad541e3417bcb74819db6df9ec088e4",
+    "equity/state/market_observations.json": "ec4c34567dccace7cffd6cc8873cedfeef65d5853147f3d1748da312581edd56",
+    "equity/state/forecast_research_cross_market.json": "fef22940f72e304c7be91643f9f452552c2b842fde61a19e1aa20cfdeab37f4d"
   },
-  "walk_forward_snapshot_sha256": "1f7e2e241feefe9d387a065e0ce493965768b5b82ff911ea3dff476dcdd0d2ff"
+  "walk_forward_snapshot_sha256": "899dc81f392a3b2e82fa70d0345bf979a8ad89a6783308ccb003df6a3fc1f228"
 }
