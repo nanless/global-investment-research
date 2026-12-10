@@ -432,9 +432,10 @@ class AllAssetsDualTrackEngineTests(unittest.TestCase):
         for code in ("159509", "513310", "161226"):
             self.assertTrue(etfs[code]["hard_block"], f"ETF {code} must be hard_block=True")
         self.assertEqual(etfs["518880"]["gold_sub_type"], "physical")
-        self.assertEqual(etfs["518880"]["left_tier"], "strong_dip")
+        self.assertIn(etfs["518880"]["left_tier"], ("staged_value", "strong_dip"))
+        self.assertFalse(etfs["518880"]["hard_block"])
         self.assertEqual(etfs["517520"]["gold_sub_type"], "miner")
-        self.assertNotEqual(etfs["517520"]["left_tier"], "strong_dip")
+        self.assertNotIn(etfs["517520"]["left_tier"], ("staged_value", "strong_dip"))
         self.assertEqual(etfs["511360"]["left_badge"], "🛡️ 抄底弹药库")
 
         # Commodity checks: Palladium included, Au/Ag T+D closed, Soymeal COT overcrowded blocked

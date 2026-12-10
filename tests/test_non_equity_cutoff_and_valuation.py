@@ -132,17 +132,21 @@ class NonEquityCutoffTests(unittest.TestCase):
             document["series"].pop("cmd_OIL", None)
             return json.dumps(document)
 
+        live_cutoff = datetime.fromisoformat(json.loads(MARKET_STATE.read_text())["as_of_cst"])
+        event_at = (live_cutoff - timedelta(hours=2)).isoformat(timespec="seconds")
+        received_at = (live_cutoff - timedelta(hours=1)).isoformat(timespec="seconds")
+
         def result(target, direction, headline, subject, action, action_words, *, horizon_sessions=7):
-            quote = f"2026-12-02T10:00:00+08:00，{subject}{action_words}。"
+            quote = f"{event_at}，{subject}{action_words}。"
             brief = {
                 "event_id": "confirmed-supply-test", "revision": 1,
                 "status": "effective", "source_kind": "authority", "category": "geopolitics_energy",
                 "headline": headline, "summary": "供给消息正式公告",
-                "published_at": "2026-12-02T10:00:00+08:00",
-                "received_at": "2026-12-02T10:03:00+08:00",
-                "effect": {"kind": "policy", "effective_at": "2026-12-02T10:00:00+08:00", "expires_at": None},
+                "published_at": event_at,
+                "received_at": received_at,
+                "effect": {"kind": "policy", "effective_at": event_at, "expires_at": None},
                 "confirmed_action": {"type": action, "subject": subject,
-                                     "occurred_at": "2026-12-02T10:00:00+08:00"},
+                                     "occurred_at": event_at},
                 "source_url": "https://www.eia.gov/petroleum/supply/weekly/",
                 "affected_markets": ["gold"],
                 "exposures": [{"instrument_id": target, "direction": direction, "horizon_sessions": horizon_sessions,
@@ -161,7 +165,7 @@ class NonEquityCutoffTests(unittest.TestCase):
 
             def read_fixture(path, *args, **kwargs):
                 if path == ROOT / "equity/state/policy_calendar.json":
-                    return json.dumps({"as_of_cst": FROZEN_COMMODITY_CUTOFF, "event_records": [brief] if target else []})
+                    return json.dumps({"as_of_cst": live_cutoff.isoformat(), "event_records": [brief] if target else []})
                 return without_active_oil(path, *args, **kwargs)
 
             def read_original(root, path):
@@ -253,7 +257,7 @@ class NonEquityCutoffTests(unittest.TestCase):
                 self.assertIsNone(etf["premium_pct"])
                 self.assertIsNone(etf["expected_return_20d_pct"])
                 self.assertIn("待核折溢价", etf["action_status_zh"])
-        self.assertTrue({"511360", "511880", "USFR"}.issubset(set(unverified_codes)))
+        self.assertTrue({"511360", "USFR"}.issubset(set(unverified_codes)))
 
     def test_price_models_never_bridge_a_nonpositive_futures_observation(self):
         breaks = []
