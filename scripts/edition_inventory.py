@@ -14,12 +14,12 @@ import re
 from urllib.parse import urlencode
 
 if __package__:
-    from .gir_core.time_cst import edition_window
+    from .gir_core.time_cst import edition_window, parse_edition_id
     from .fund_observations import current_fund_evidence, premium_observation
     from . import non_equity_funds as funds
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
-    from gir_core.time_cst import edition_window
+    from gir_core.time_cst import edition_window, parse_edition_id
     from fund_observations import current_fund_evidence, premium_observation
     import non_equity_funds as funds
     from state_transaction import install_locked, state_read_lock, state_write_lock
@@ -474,6 +474,46 @@ def select_as_of(folder, cutoff):
 def read_as_of(folder, cutoff):
     selected = select_as_of(folder, cutoff)
     return selected[1] if selected else None
+
+
+def resolve_folder_as_of(root, cutoff, preferred_edition=None):
+    """Return the newest eligible edition inventory folder visible at or before cutoff.
+
+    Checks `preferred_edition` first when provided, then falls back to the newest prior eligible
+    edition directory matching `etf_inventory_helper.load_enriched_etf_inventory` when the current
+    edition's inventory capture did not finish before cutoff.
+    """
+    if cutoff is None or cutoff.utcoffset() is None:
+        return None
+    inventory_root = Path(root) / DIR
+    if not inventory_root.is_dir():
+        return None
+    if preferred_edition:
+        preferred = inventory_root / preferred_edition
+        if preferred.is_dir():
+            try:
+                if select_as_of(preferred, cutoff) is not None:
+                    return preferred
+            except (OSError, TypeError, ValueError, KeyError):
+                return preferred
+    editions = []
+    for folder in inventory_root.iterdir():
+        if not folder.is_dir():
+            continue
+        try:
+            parsed = parse_edition_id(folder.name)
+            start, _ = edition_window(folder.name)
+        except ValueError:
+            continue
+        if start <= cutoff:
+            editions.append((parsed, folder))
+    for _, folder in sorted(editions, reverse=True):
+        try:
+            if select_as_of(folder, cutoff) is not None:
+                return folder
+        except (OSError, TypeError, ValueError, KeyError):
+            return folder
+    return None
 
 
 def capture_selection(closure, folder, cutoff):

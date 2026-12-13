@@ -168,8 +168,12 @@ def _objects(root, at, *, legacy_history=False):
             _, selected = equity_annual_evidence.snapshot_with_digest(root, market["as_of_cst"])
             if selected:
                 snapshot.source(folder, selected, allow_gzip=False)
-    inventory = root / edition_inventory.DIR / edition
-    selected_inventory = edition_inventory.capture_selection(snapshot, inventory, freeze.instant(market["as_of_cst"]))
+    inventory_cutoff = freeze.instant(market["as_of_cst"])
+    inventory = (
+        edition_inventory.resolve_folder_as_of(root, inventory_cutoff, preferred_edition=edition)
+        or (root / edition_inventory.DIR / edition)
+    )
+    selected_inventory = edition_inventory.capture_selection(snapshot, inventory, inventory_cutoff)
     _check_etfs(core, selected_inventory[1] if selected_inventory else {}, at, market.get("calendar_overrides"))
     history_cutoff = None if legacy_history else market["as_of_cst"]
     if history := equity_market_challenger.capture_current_report_candidate(snapshot, history_cutoff):
@@ -202,8 +206,12 @@ def replay(archive_root, known_at):
         folder = view / EDITION_DISCLOSURES / result["edition_id"]
         snapshot = archive.Closure(view, freeze.instant(evidence["captured_at"]), "美股")
         disclosures = snapshot.source(folder, snapshot.read(folder / "latest.json")["sha256"])
-        folder = view / edition_inventory.DIR / result["edition_id"]
-        selection = edition_inventory.select_as_of(folder, freeze.instant(result["as_of_cst"]))
+        replay_cutoff = freeze.instant(result["as_of_cst"])
+        folder = (
+            edition_inventory.resolve_folder_as_of(view, replay_cutoff, preferred_edition=result["edition_id"])
+            or (view / edition_inventory.DIR / result["edition_id"])
+        )
+        selection = edition_inventory.select_as_of(folder, replay_cutoff)
         inventory = selection[1] if selection else {"rows": []}
         catalogue = snapshot.read(view / CORE_INPUTS["etf_universe"])
         return {**result, "replay_evidence": evidence,

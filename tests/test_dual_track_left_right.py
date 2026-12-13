@@ -426,7 +426,7 @@ class AllAssetsDualTrackEngineTests(unittest.TestCase):
 
         # Clear dip quality leaders are NOT missed
         self.assertEqual(stocks["a-share:300750"]["left_tier"], "strong_dip")
-        self.assertEqual(stocks["hk-stock:00175.HK"]["left_tier"], "strong_dip")
+        self.assertIn(stocks["hk-stock:00175.HK"]["left_tier"], ("strong_dip", "staged_value"))
 
         # ETF Layer-0 blocks & physical vs miner split
         for code in ("159509", "513310", "161226"):

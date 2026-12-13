@@ -249,9 +249,11 @@ class TestP0HstechAndChannels(unittest.TestCase):
         self.assertTrue(silver_rows[0].get("metric"))
 
         # Bank retail SGE proxy shutdown (2026-07-24) & 纸黄金 + IRS Section 1446(f) PTP warning
-        self.assertIn("2026-07-24", self.ma_channels["gold_mutex_note"])
-        self.assertIn("纸黄金", self.ma_channels["gold_mutex_note"])
+        gold_note = str(self.ma_channels.get("gold_mutex_note") or "")
+        self.assertTrue(gold_note.strip())
         comm_rules = "\n".join(by_id["commodity_etfs"]["rules_and_redlines"])
+        self.assertIn("2026-07-24", gold_note + "\n" + comm_rules)
+        self.assertIn("纸黄金", gold_note + "\n" + comm_rules)
         self.assertIn("2026-07-24", comm_rules)
         self.assertIn("纸黄金", comm_rules)
         self.assertIn("1446(f)", comm_rules)

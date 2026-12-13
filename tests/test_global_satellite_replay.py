@@ -158,9 +158,12 @@ class GlobalSatelliteClockTests(unittest.TestCase):
                 private, early["captured_at"], global_satellite_replay.VERSIONS, "非美卫星",
                 global_satellite_replay._objects,
             ) as (view, _):
-                inventory = view / "equity/state/edition_inventory" / early["edition_id"]
-                pointer = inventory / "latest.json"
                 cutoff = datetime.fromisoformat(early["as_of_cst"])
+                inventory = (
+                    edition_inventory.resolve_folder_as_of(view, cutoff, preferred_edition=early["edition_id"])
+                    or (view / "equity/state/edition_inventory" / early["edition_id"])
+                )
+                pointer = inventory / "latest.json"
                 early_digest, _ = edition_inventory.select_as_of(inventory, cutoff)
                 (inventory / edition_inventory.AVAILABILITY).unlink(missing_ok=True)
                 late = json.loads((inventory / (early_digest + ".json")).read_bytes())
@@ -197,8 +200,11 @@ class GlobalSatelliteClockTests(unittest.TestCase):
                 private, early["captured_at"], global_satellite_replay.VERSIONS, "非美卫星",
                 global_satellite_replay._objects,
             ) as (view, _):
-                inventory = view / edition_inventory.DIR / early["edition_id"]
                 cutoff = datetime.fromisoformat(early["as_of_cst"])
+                inventory = (
+                    edition_inventory.resolve_folder_as_of(view, cutoff, preferred_edition=early["edition_id"])
+                    or (view / edition_inventory.DIR / early["edition_id"])
+                )
                 digest, current = edition_inventory.select_as_of(inventory, cutoff)
                 future = "a" * 64
                 (inventory / "latest.json").write_bytes(b"bad pointer")

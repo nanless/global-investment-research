@@ -530,6 +530,10 @@ def hk_model_source_packets(repo, market_state):
         market_state.get("calendar_overrides"),
     )), None)
     quote_path, quotes = equity_valuation_check.select_snapshot(repo, cutoff, market="hk-stock", goal=goal)
+    if quote_path is None and goal is not None:
+        quote_path, quotes = equity_valuation_check.select_latest_snapshot_as_of(
+            repo, cutoff, market="hk-stock", max_goal=goal,
+        )
     annual_path, annual, eps = hk_annual_evidence.select_verified_bundle(repo, goal, cutoff)
     sector_path, observations = market_observations.select_verified_vintage(repo, cutoff)
     document_path = hk_annual_evidence.reviewed_document_path(repo, annual, annual_path.stem) if annual_path else None

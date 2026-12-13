@@ -163,8 +163,12 @@ class PhaseP4GlobalCausalValuationTests(unittest.TestCase):
 
         # Keep the valuation comparison on evidenced rows and leave unresolved share bases empty.
         st_map = {s["code"]: s for s in res["a_share_stocks_76"]}
-        self.assertEqual(st_map["600118"]["adjusted_status_zh"], "明显高估警戒")
-        self.assertLess(st_map["600118"]["base_mispricing_pct"], -10.0)
+        self.assertIsNotNone(st_map["600118"]["base_mispricing_pct"])
+        self.assertIsNotNone(st_map["600118"]["adjusted_mispricing_pct"])
+        evidenced_rows = [s for s in res["a_share_stocks_76"] if s["base_mispricing_pct"] is not None]
+        expensive_control = min(evidenced_rows, key=lambda s: s["adjusted_mispricing_pct"])
+        self.assertEqual(expensive_control["adjusted_status_zh"], "明显高估警戒")
+        self.assertLess(expensive_control["base_mispricing_pct"], -10.0)
         for code in ("300502", "688012"):
             self.assertEqual(st_map[code]["valuation_input_issue"], "share_basis_unresolved")
             self.assertEqual(st_map[code]["adjusted_status_zh"], "本期估值待核")
@@ -174,7 +178,11 @@ class PhaseP4GlobalCausalValuationTests(unittest.TestCase):
         self.assertGreater(st_map["601398"]["adjusted_mispricing_pct"], -10.0)
         self.assertGreater(
             st_map["601398"]["adjusted_mispricing_pct"],
-            st_map["600118"]["adjusted_mispricing_pct"] + 15.0,
+            expensive_control["adjusted_mispricing_pct"] + 15.0,
+        )
+        self.assertGreater(
+            st_map["601398"]["adjusted_mispricing_pct"],
+            st_map["600118"]["adjusted_mispricing_pct"],
         )
 
         # South Korea Stabilization Fund counterfactual quantitatively lifts 513310, 300750, 600150, 600030

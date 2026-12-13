@@ -107,8 +107,12 @@ class USPanoramicReplayTest(TestCase):
             self.assertEqual(result["disclosure_coverage"]["usable_documents"],
                              sum(len(row.get("documents", [])) for row in filings if row["status"] == "checked"))
 
-            inventory_folder = edition_inventory.DIR / frozen["edition_id"]
-            digest, packet = edition_inventory.select_as_of(REPOSITORY / inventory_folder, freeze.instant(cutoff))
+            resolved_inventory = (
+                edition_inventory.resolve_folder_as_of(REPOSITORY, freeze.instant(cutoff), preferred_edition=frozen["edition_id"])
+                or (REPOSITORY / edition_inventory.DIR / frozen["edition_id"])
+            )
+            inventory_folder = resolved_inventory.relative_to(REPOSITORY)
+            digest, packet = edition_inventory.select_as_of(resolved_inventory, freeze.instant(cutoff))
             self.assertEqual(sources[(inventory_folder / (digest + ".json")).as_posix()], digest)
             rows = {row["code"]: row for row in packet["rows"]}
             catalogue = {row["code"]: row for row in json.loads(

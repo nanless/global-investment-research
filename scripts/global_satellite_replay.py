@@ -89,8 +89,12 @@ def _objects(root, at, *, legacy_history=False, legacy_materials=False):
         raise ValueError("黄金输入超出非美卫星模型封存时刻")
 
     state = root / STATE
-    inventory = state / "edition_inventory" / edition
-    edition_inventory.capture_selection(snapshot, inventory, freeze.instant(market["as_of_cst"]))
+    inventory_cutoff = freeze.instant(market["as_of_cst"])
+    inventory = (
+        edition_inventory.resolve_folder_as_of(root, inventory_cutoff, preferred_edition=edition)
+        or (state / "edition_inventory" / edition)
+    )
+    edition_inventory.capture_selection(snapshot, inventory, inventory_cutoff)
 
     history_cutoff = None if legacy_history else market["as_of_cst"]
     if history := equity_market_challenger.capture_current_report_candidate(snapshot, history_cutoff):

@@ -68,7 +68,15 @@ def _objects(root, at):
     result, paths = _audited_model(root)
     edition = result["edition_id"]
     freeze.manifest_path(edition)
-    inventory = freeze.STATE / "edition_inventory" / edition
+    market_cutoff = freeze.instant(
+        result.get("as_of_cst") or result["layer1_sovereign_curves"]["curve_input_evidence"]["cutoff_cst"]
+    )
+    resolved_inventory = edition_inventory.resolve_folder_as_of(root, market_cutoff, preferred_edition=edition)
+    inventory = (
+        resolved_inventory.relative_to(root)
+        if resolved_inventory is not None
+        else freeze.STATE / "edition_inventory" / edition
+    )
     index = inventory / edition_inventory.AVAILABILITY
     required = REQUIRED | {index if index in paths else inventory / "latest.json"}
     if missing := required - paths:

@@ -111,9 +111,12 @@ def _objects(root, at, *, legacy_history=False, legacy_fundamentals=False):
             data = source(folder, read(pointer)["sha256"])
             if data.get("edition") not in (None, edition):
                 raise ValueError(f"港股模型引用资料期号不符 {folder.relative_to(root)}")
-    edition_inventory.capture_selection(
-        snapshot, root / edition_inventory.DIR / edition, freeze.instant(market["as_of_cst"]),
+    inventory_cutoff = freeze.instant(market["as_of_cst"])
+    inventory = (
+        edition_inventory.resolve_folder_as_of(root, inventory_cutoff, preferred_edition=edition)
+        or (root / edition_inventory.DIR / edition)
     )
+    edition_inventory.capture_selection(snapshot, inventory, inventory_cutoff)
     for parent, child, keys in (
         ("sector_challenger.json", "sector_challenger_inputs", ("supplement_sha256", "input_sha256")),
         ("equity_funding_study.json", "equity_funding_inputs", ("input_sha256",)),

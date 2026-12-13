@@ -39,7 +39,7 @@ from . import hk_cash_calendar, http, satellite_fund_receipts, us_cash_calendar
 if __package__ and "." in __package__:
     from ..equity_market_challenger import select_report
     from ..gir_core.cas import checked_object_bytes
-    from ..edition_inventory import read_as_of
+    from ..edition_inventory import read_as_of, resolve_folder_as_of
     from ..fund_observations import dated_stamp
     from ..gir_core.calendars import MAINLAND_CLOSURES_2026
     from ..gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
@@ -47,7 +47,7 @@ if __package__ and "." in __package__:
 else:
     from equity_market_challenger import select_report
     from gir_core.cas import checked_object_bytes
-    from edition_inventory import read_as_of
+    from edition_inventory import read_as_of, resolve_folder_as_of
     from fund_observations import dated_stamp
     from gir_core.calendars import MAINLAND_CLOSURES_2026
     from gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
@@ -1232,7 +1232,11 @@ def load_non_us_fundamentals_offline(
 
     # Extract ETF NAVs & inventory metadata for the 17 non-US & global equity ETFs
     fund_cutoff = dated_stamp(as_of_cst)
-    inventory_folder = state_dir / "edition_inventory" / edition_id
+    inventory_folder = (
+        resolve_folder_as_of(repo, fund_cutoff, preferred_edition=edition_id)
+        if fund_cutoff
+        else None
+    ) or (state_dir / "edition_inventory" / edition_id)
     inv_payload = (read_as_of(inventory_folder, fund_cutoff) if fund_cutoff else None) or {}
 
     @cache

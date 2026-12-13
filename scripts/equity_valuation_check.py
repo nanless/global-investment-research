@@ -909,6 +909,28 @@ def select_snapshot(root, cutoff, *, market, goal):
     return selected[2:] if selected else (None, None)
 
 
+def select_latest_snapshot_as_of(root, cutoff, *, market, max_goal):
+    """Return the newest verified quotation packet on or before `max_goal` visible at `cutoff`."""
+    if cutoff is None or cutoff.utcoffset() is None or max_goal is None:
+        return None, None
+    selected = None
+    for path in (root / DIR).glob("*.json"):
+        if not re.fullmatch(r"[0-9a-f]{64}", path.stem):
+            continue
+        try:
+            snapshot = read_snapshot(root, path.stem)
+            received = datetime.fromisoformat(snapshot["captured_at"])
+            snap_goal = snapshot["goals"][market]
+            if received.utcoffset() is None or received > cutoff or not isinstance(snap_goal, str) or snap_goal > max_goal:
+                continue
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue
+        key = (snap_goal, received, path.name)
+        if selected is None or key > selected[:3]:
+            selected = snap_goal, received, path.name, path, snapshot
+    return selected[3:] if selected else (None, None)
+
+
 def visible_cash_pairs(snapshot, cutoff):
     """Read before-cutoff pairs from an already selected valuation capture."""
     limit = datetime.fromisoformat(cutoff)
