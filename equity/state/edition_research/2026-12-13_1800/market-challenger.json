@@ -1,0 +1,42 @@
+{
+  "edition_id": "2026-12-13_1800",
+  "step": "market-challenger",
+  "attempts": [
+    {
+      "started_at": "2026-12-13T23:06:02+08:00",
+      "finished_at": "2026-12-13T23:10:02+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "equity_market_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "1eeacbc14f21773f9c22b0a1ccabbaf45616890b6e6d49f9af2815da2f7bd9fd",
+      "summary": "单项采集超过 240 秒。"
+    },
+    {
+      "started_at": "2026-12-13T23:14:13+08:00",
+      "finished_at": "2026-12-13T23:16:52+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "equity_market_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "658ea7411988ea0dd0f3fb4e7e9397cd49fb6d1e19335a8ceee17b73a72a03fa",
+      "summary": "Traceback (most recent call last):\n  File \"./scripts/equity_market_challenger.py\", line 1298, in <module>\n  File \"./scripts/equity_market_challenger.py\", line 1168, in install\n    raise RuntimeError(\"行情截点在计算期间变动，请按新截点重算\")\nRuntimeError: 行情截点在计算期间变动，请按新截点重算"
+    },
+    {
+      "started_at": "2026-12-13T23:17:07+08:00",
+      "finished_at": "2026-12-13T23:19:46+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_market_challenger.py",
+        "refresh"
+      ],
+      "output_sha256": "6c34473c0775472e86bccda0d1ab898a80b2fbd9dcf38eb696d5cbd38c26f584",
+      "summary": "2026-12-13T22:59:00+08:00  大盘判断 31 项，参照 3 项"
+    }
+  ]
+}

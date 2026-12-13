@@ -1,0 +1,45 @@
+{
+  "edition_id": "2026-12-13_1800",
+  "step": "freeze",
+  "attempts": [
+    {
+      "started_at": "2026-12-13T23:05:57+08:00",
+      "finished_at": "2026-12-13T23:05:57+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "freeze_research_inputs.py",
+        "--edition",
+        "2026-12-13_1800"
+      ],
+      "output_sha256": "b7f8b1c397eed1b73ebe4d96fc295bdb1ad1a6bbeae73137b5631abb88ac050b",
+      "summary": "freeze_research_inputs: [Errno 2] No such file or directory: './equity/state/frozen_research/editions/2026-12-13_1800.json'"
+    },
+    {
+      "started_at": "2026-12-13T23:14:13+08:00",
+      "finished_at": "2026-12-13T23:14:13+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "freeze_research_inputs.py",
+        "--edition",
+        "2026-12-13_1800"
+      ],
+      "output_sha256": "b7f8b1c397eed1b73ebe4d96fc295bdb1ad1a6bbeae73137b5631abb88ac050b",
+      "summary": "freeze_research_inputs: [Errno 2] No such file or directory: './equity/state/frozen_research/editions/2026-12-13_1800.json'"
+    },
+    {
+      "started_at": "2026-12-13T23:17:07+08:00",
+      "finished_at": "2026-12-13T23:17:07+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "freeze_research_inputs.py",
+        "--edition",
+        "2026-12-13_1800"
+      ],
+      "output_sha256": "f319e7f2a7d83e6dc67a0c593779678379e990618a29cacb0e4a0ac8241598f8",
+      "summary": "{\n  \"schema_version\": 1,\n  },\n  \"frozen_at\": \"2026-12-13T15:17:07.516872+00:00\"\n}"
+    }
+  ]
+}

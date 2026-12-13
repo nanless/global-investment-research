@@ -1,0 +1,19 @@
+{
+  "edition_id": "2026-12-13_1800",
+  "step": "preopen-register",
+  "attempts": [
+    {
+      "started_at": "2026-12-13T17:59:00+08:00",
+      "finished_at": "2026-12-13T17:59:06+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_forward_trial.py",
+        "register",
+        "--eligible-only"
+      ],
+      "output_sha256": "f4952277209ece3048ab6e162e8549211985e7b3dfcdd4cc09ddbb2e25174e78",
+      "summary": "a-share 2026-12-10 已开始，跳过这一场的新登记\nhk-stock 2026-12-10 已开始，跳过这一场的新登记\n  \"n_resolved\": 700,\n  \"n_scored\": 700\n}"
+    }
+  ]
+}

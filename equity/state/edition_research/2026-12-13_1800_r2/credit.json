@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-13_1800_r2",
+  "step": "credit",
+  "attempts": [
+    {
+      "started_at": "2026-12-13T23:26:57+08:00",
+      "finished_at": "2026-12-13T23:30:57+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "non_equity_credit.py",
+        "capture"
+      ],
+      "output_sha256": "1eeacbc14f21773f9c22b0a1ccabbaf45616890b6e6d49f9af2815da2f7bd9fd",
+      "summary": "单项采集超过 240 秒。"
+    }
+  ]
+}

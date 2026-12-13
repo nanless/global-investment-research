@@ -1,0 +1,24 @@
+{
+  "edition_id": "2026-12-13_1800",
+  "step": "valuations",
+  "attempts": [
+    {
+      "started_at": "2026-12-13T17:59:00+08:00",
+      "finished_at": "2026-12-13T18:03:00+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-11",
+        "--hk-stock",
+        "2026-12-11",
+        "--us-stock",
+        "2026-12-11"
+      ],
+      "output_sha256": "1eeacbc14f21773f9c22b0a1ccabbaf45616890b6e6d49f9af2815da2f7bd9fd",
+      "summary": "单项采集超过 240 秒。"
+    }
+  ]
+}

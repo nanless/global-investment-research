@@ -1,483 +1,239 @@
 {
   "schema_version": "1.0",
-  "edition_id": "2026-12-10_0730_r2",
-  "as_of_cst": "2026-12-10T09:29:30+08:00",
+  "edition_id": "2026-12-13_1800_r2",
+  "as_of_cst": "2026-12-13T23:31:00+08:00",
   "horizon_days": 21,
   "policy_briefs": [
     {
-      "id": "us_fomc_hike_dotplot_20261210m",
+      "id": "cn_cewc_2027_proactive_fiscal_loose_monetary_20261213",
       "date_cst": "2026-12-10",
-      "time_cst": "03:00",
-      "region": "US",
-      "category": "central_bank",
+      "time_cst": "18:00",
+      "region": "CN",
+      "category": "top_politics",
       "impact_tier": "P0",
       "home_featured": true,
-      "authority": "美联储联邦公开市场委员会",
-      "headline": "美联储一致加息25基点至4.00%至4.25%，2027年点阵中值骤抬至4.6%",
-      "summary": "北京时间12月10日03:00，美联储主席凯文·沃什率联邦公开市场委员会以12比0全票加息25基点至4.00%至4.25%（准备金利率4.15%、隔夜逆回购4.00%、常备回购4.25%），并将2027年利率点阵图中值骤抬50基点至4.6%、长期中性利率调至3.4%，同步上调2026年增长预期至2.9%与2027年核心通胀预期至2.7%。",
-      "market_impact": "加息落地但鹰派点阵锁紧全球高估值科技股倍数天花板，美股继续严守28%防守上限与科技追高新仓0%。",
+      "authority": "中央经济工作会议（新华社通稿）",
+      "headline": "中央经济工作会议定调2027财政更加积极有效与货币适度宽松，完善资本市场稳市机制",
+      "summary": "12月9日至10日北京召开中央经济工作会议，新华社官稿明确2027年实施更加积极有效的财政政策与适度宽松的货币政策（综合运用降准降息），提出加力稳就业稳企业稳市场稳预期、完善资本市场稳市机制、促进投资止跌回稳及深入整治内卷式竞争。",
+      "market_impact": "夯实A股与中债中期政策底，中债三十年下破2.00%，但右侧仍须等待沪深300收复4,050点与自然放量确认。",
+      "affected_markets": [
+        "a_share",
+        "hk_stock",
+        "rates_bonds_core",
+        "gold"
+      ],
+      "source_url": "https://www.gov.cn/yaowen/liebiao/index.htm"
+    },
+    {
+      "id": "us_shutdown_averted_cr_signed_20270319_20261213",
+      "date_cst": "2026-12-12",
+      "time_cst": "23:00",
+      "region": "US",
+      "category": "fiscal_policy",
+      "impact_tier": "P0",
+      "home_featured": true,
+      "authority": "美国国会与白宫",
+      "headline": "美国临时拨款法案签署生效延至明年3月19日，联邦政府停摆警报正式解除",
+      "summary": "美东12月11日参议院以82比14通过临时拨款法案，总统于12月12日签署生效，将美国联邦政府资金延至2027年3月19日；同期美联储银行准备金重返3.043万亿美元。",
+      "market_impact": "扫清下周一美股与美债的短期财政停摆恐慌，市场重回上游物价与英欧日三行加息基本面定价。",
       "affected_markets": [
         "us_stock",
         "rates_bonds_core",
         "gold",
-        "hk_stock",
-        "a_share",
-        "non_us_global_satellite"
+        "hk_stock"
       ],
-      "source_url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm"
+      "source_url": "https://www.congress.gov/appropriations-status-table"
     },
     {
-      "id": "hk_hkma_base_rate_450_short_2447_20261210m",
-      "date_cst": "2026-12-10",
-      "time_cst": "07:30",
-      "region": "HK",
-      "category": "central_bank",
-      "impact_tier": "P0",
-      "home_featured": true,
-      "authority": "香港金管局与香港交易所",
-      "headline": "香港金管局随美联储加息至4.50%，港股卖空飙至24.47%叠华润置地折价供股",
-      "summary": "香港金管局今晨随美联储同步上调贴现窗基本利率25基点至4.50%，实际银行体系总结余稳守540.65亿港元；12月9日港股四基准齐跌、主板缩量12.26%至1,560.73亿港元、官方指定证券卖空飙至381.89亿（占24.47%连四日破两成，个股15.41%、基金卖空暴增65.6%），华润置地01109.HK推百供十五折价25.38%筹233.4亿港元拖累地产挫2.07%。",
-      "market_impact": "美港加息与高卖空压制右侧追涨，维持港股离岸35%与港股通25%红灯上限，严排华润供股、12月14日除牌恒大汽车与高空小米，左侧按三档低吸。",
-      "affected_markets": [
-        "hk_stock",
-        "rates_bonds_core"
-      ],
-      "source_url": "https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/12/20261210-3/"
-    },
-    {
-      "id": "cn_ashare_shrink_csi300_below4000_cpi_ppi_20261210m",
-      "date_cst": "2026-12-10",
-      "time_cst": "08:00",
-      "region": "CN",
-      "category": "macro_data",
-      "impact_tier": "P0",
-      "home_featured": true,
-      "authority": "国家统计局与沪深交易所",
-      "headline": "A股缩量至1.42万亿沪深300破四千关，11月工业品出厂价涨5.3%现物价剪刀差",
-      "summary": "12月9日国家统计局公布11月居民消费物价同比+0.6%（环比-0.2%）、工业品出厂价同比+5.3%（采掘+22.8%、原材料+11.6%、生活资料-0.4%）；同日沪深全天缩量8.72%至14,218.22亿元，沪深300收3,995.85点（-0.45%）失守四千关，申万31行业仅3涨28跌、五大权益宽基净流出逾70亿元，中金所近月平空令表面净空减至98,621手但远月与外资逆势加空。",
-      "market_impact": "上游涨价挤压中下游毛利叠加缩量退潮锁定A股2.0/6红灯四成上限，同时中债低利率推高沪深300与红利股债性价比，支持左侧三档限价低吸。",
-      "affected_markets": [
-        "a_share",
-        "rates_bonds_core"
-      ],
-      "source_url": "https://www.stats.gov.cn/sj/zxfb/202612/t20261209_1966049.html"
-    },
-    {
-      "id": "cn_14_qdii_halts_123088_trap_20261210m",
-      "date_cst": "2026-12-10",
-      "time_cst": "08:15",
-      "region": "CN",
-      "category": "regulation_trade",
-      "impact_tier": "P0",
-      "home_featured": true,
-      "authority": "沪深交易所与中证指数公司",
-      "headline": "今早沪深十四只高溢价美股基金停牌一小时，威唐转债停牌严防误转股立亏44%",
-      "summary": "12月10日09:30至10:30，深市8只与沪市6只高溢价美股跨境基金合计14只集体停牌（含景顺159509溢价+37.33%、全球芯片501225 +25.29%、易方达159696 +18.75%、国泰513100 +18.02%、博时513500 +10.64%）；中韩半导体513310降级仅发预警但溢价仍+7.80%；威唐转债123088今日停牌，误转股对比115元到期价立亏-44.00%，聚隆123209明截止回售严禁误报，明日收市后中证半年度调样实施。",
-      "market_impact": "严禁复牌追高任何高溢价跨境基金与豆粕159985（+5.76%）、白银161226（+9.98%），优先场外十元起定投及贴水东证513800。",
-      "affected_markets": [
-        "a_share",
-        "us_stock",
-        "non_us_global_satellite"
-      ],
-      "source_url": "https://www.csindex.com.cn/zh-CN/about/news"
-    },
-    {
-      "id": "gold_ny_3832_gate4_2of4_redlock_20261210m",
-      "date_cst": "2026-12-10",
-      "time_cst": "08:20",
+      "id": "gold_ny_3729_gate4_fail_1of4_redlock_20261213",
+      "date_cst": "2026-12-13",
+      "time_cst": "18:03",
       "region": "GLOBAL",
       "category": "market_structure",
       "impact_tier": "P0",
       "home_featured": true,
-      "authority": "上海黄金交易所与美国财政部",
-      "headline": "纽约金收3,832.58美元站上前高返过两关（2/4），右侧仍锁红灯停、左侧底仓上限3.51%",
-      "summary": "12月9日纽约现货金收3,832.58美元（+1.97%）严格站上12月8日前高3,801.25美元令第四关翻绿，叠恐慌指数暂定收20.73达标，黄金右侧回升至过两关（2/4）；但同日美国财政部十年期实际利率2.81%（高于2.72%门槛）与12月8日两年期利差+94基点（高于55基点门槛）仍未过关，上金所Au99.99官收807.40元/克且夜盘02:30早于03:00议息收市，09:00存补涨缺口。",
-      "market_impact": "黄金右侧维持红灯停（暂不新买·新仓0%），追涨、杠杆与全部金矿股和金矿基金严锁0%；仅限空仓或轻仓读者在左侧实物黄金底仓上限3.51%内分3批限价承接低费实物金基金。",
+      "authority": "美国财政部 / 纽约联储 / 芝加哥期权交易所",
+      "headline": "纽约金失守前高收3,729.70美元退回1/4红灯停，右侧追涨与金矿严锁0%、左侧底仓微调至3.32%",
+      "summary": "12月10日纽约现货金重挫3.91%至3,682.70美元后，12月11日反抽收3,729.70美元仍低于前高3,842.70美元令第四关翻回未过；叠实际利率2.79%与12/10加息后两年利差+64基点双卡，仅恐慌23.25过关，20日实现波动升至31.65%触发左侧底仓上限微调至3.32%。",
+      "market_impact": "全站涉金与金矿资产同步由2/4更新为过一关（1/4）红灯停，右侧追涨、杠杆与金矿严锁0%。",
       "affected_markets": [
         "gold",
         "a_share",
         "hk_stock",
         "us_stock"
       ],
-      "source_url": "https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-09&end_date=2026-12-09"
+      "source_url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_real_yield_curve&field_tdr_date_value=2026&page&_format=csv"
     },
     {
-      "id": "us_nvda_10q_avgo_blowout_eu_dma_20261210m",
-      "date_cst": "2026-12-10",
-      "time_cst": "07:00",
-      "region": "US",
-      "category": "market_structure",
+      "id": "global_boe_ecb_boj_triple_hike_week_20261213",
+      "date_cst": "2026-12-13",
+      "time_cst": "16:00",
+      "region": "GLOBAL",
+      "category": "central_bank",
       "impact_tier": "P0",
       "home_featured": true,
-      "authority": "美国证券交易委员会与发行人公告",
-      "headline": "英伟达压线补交季报零重述但内控调查未清，博通人工智能指引超预期、费城半导体飙3.29%",
-      "summary": "12月9日费城半导体大涨3.29%收9,228.14点而标普500缩量微涨0.01%报7,258.07；英伟达压线补交正式三季报确认零历史财务重述（营收1,158.44亿、每股收益2.70美元），但内控重大缺陷、旧审计意见失效及司法部证监会出口调查仍在推进；博通第四财季营收大增97%至354.42亿、人工智能芯片暴增245%至223亿且抬高2027财年目标至1,250亿；微软（-3.98%）亚马逊遭欧盟云守门人裁定、特斯拉续挫4.30%、奥多比挫5.66%。",
-      "market_impact": "芯片业绩稳住硬件情绪但不足以冲破鹰派点阵与监管治理双重约束，美股继续严守科技追高新仓0%与全站人工智能20%上限。",
+      "authority": "英国央行 / 欧洲央行 / 日本央行",
+      "headline": "下周12月17至18日迎英欧日三行连环加息大考，加息定价齐处86%至99%高位",
+      "summary": "美联储理事库克周五再放鹰声警示或需再加息2至3次，市场对下周四英国央行（86.5%–88%）、欧洲央行（99%+）及周五日本央行（98%+）加息定价几近满格，且周五叠加美股四巫日。",
+      "market_impact": "全球长债收益率与美元兑日元161.20面临集中压力测试，四市继续严守红灯上限不提前抢跑。",
       "affected_markets": [
         "us_stock",
-        "a_share",
+        "non_us_global_satellite",
+        "gold",
         "hk_stock",
-        "non_us_global_satellite"
+        "a_share"
       ],
-      "source_url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000095/q3fy27nt10-q.htm"
+      "source_url": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
     },
     {
-      "id": "us_treasury_492_cpi_shutdown_trio_20261210m",
-      "date_cst": "2026-12-10",
-      "time_cst": "07:45",
-      "region": "US",
-      "category": "fiscal_policy",
-      "impact_tier": "P1",
+      "id": "cn_monday_5traps_513300_159985_113615_688130_20261213",
+      "date_cst": "2026-12-13",
+      "time_cst": "15:30",
+      "region": "CN",
+      "category": "regulation_trade",
+      "impact_tier": "P0",
       "home_featured": true,
-      "authority": "美国财政部与劳工统计局",
-      "headline": "十年期美债官收降至4.92%，美国众院通过临时拨款但参院僵持、今晚迎十一月消费物价",
-      "summary": "受390亿美元十年债强拍与议息买盘支撑，12月9日美国财政部十年期国债官收日降9基点至4.92%、两年期4.78%、三十年期5.31%、实际利率2.81%，纽约联储常备回购仅900万美元但银行准备金2.911万亿仍低于三万亿；美国众议院以344比74通过临时拨款案但参议院停滞，12月12日12:59停摆风险未除，今晚21:30迎美国11月消费物价、明晨02:00迎220亿三十年美债拍卖。",
-      "market_impact": "标普500左侧三档深坑阶梯须待今晚消费物价与明晨三十年美债拍卖落地后再执行，短债62%防弹衣仍是离岸核心底仓。",
+      "authority": "沪深交易所 / 浙江证监局 / 基金管理人",
+      "headline": "周一开盘五线硬排雷：513300停牌、豆粕159985停申、晶华微变*ST与金诚转债周四到期陷阱",
+      "summary": "华夏纳指513300（溢+15.60%）周一停牌1小时；华夏豆粕159985（+4.67%）周一起停申；晶华微688130因财务造假周一停牌、周二变*ST晶华；金诚转债113615周四最后交易日、12/23税前兑付112元，市价429.366元不卖不转立亏逾73%。",
+      "market_impact": "直接守护散户本金安全，严避高溢价跨境商品基、重大违法退市股及临期转债忘操作巨亏。",
+      "affected_markets": [
+        "a_share",
+        "us_stock",
+        "rates_bonds_core"
+      ],
+      "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/"
+    },
+    {
+      "id": "hk_southbound_88b_00708_delist_00017_rights_20261213",
+      "date_cst": "2026-12-12",
+      "time_cst": "08:00",
+      "region": "HK",
+      "category": "regulation_trade",
+      "impact_tier": "P0",
+      "home_featured": true,
+      "authority": "香港交易所 / 香港银行公会",
+      "headline": "港股南向单日大买88.19亿港元且夜期高水167点，周一恒大汽车除牌、排雷新世界1供11供股",
+      "summary": "12月11日主板放量至2,143亿港元、官方卖空20.19%仍破两成，但南向净买+88.19亿港元（剔盈富实买63.80亿）；恒大汽车00708.HK周一09:00正式除牌，新世界发展00017.HK寄发1供11极端折价供股通函；港交所刊发废除创业板并入主板18D章咨询。",
+      "market_impact": "南向托底与深估值坑支撑港股左侧三档低吸，但高卖空与供股抽血潮要求严守35%/25%红灯双上限。",
+      "affected_markets": [
+        "hk_stock",
+        "a_share"
+      ],
+      "source_url": "https://www.hkex.com.hk/News/Regulatory-Announcements/2026/261211news?sc_lang=en"
+    },
+    {
+      "id": "us_spx_7066_oil_plunge_taiwan_korea_drop_20261213",
+      "date_cst": "2026-12-12",
+      "time_cst": "06:00",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P0",
+      "home_featured": true,
+      "authority": "标普道琼斯 / 纳斯达克 / 亚欧交易所",
+      "headline": "标普收7,066逼近左侧首档、布油暴跌6%拖累能源挫4.8%，台韩芯片重挫逾5%且CRWV将移出纳百",
+      "summary": "12月11日费城半导体受博通+8.72%带动反弹+4.24%，但标普500两日仍跌2.64%压在年线下4.18%，布油重挫6.00%至84.77美元；尽管台积电与韩芯片出口亮眼，台湾加权(-5.31%)与韩国综合(-5.36%触发熔断)双双深挫；CoreWeave确认12/21移出纳指100。",
+      "market_impact": "美股守28%防弹衣与科技追高0%，优先折价德国159561（-2.01%）与贴水东证513800（-0.22%）做非美平价分散。",
       "affected_markets": [
         "us_stock",
-        "rates_bonds_core",
+        "non_us_global_satellite",
         "gold"
+      ],
+      "source_url": "https://fred.stlouisfed.org/series/SP500"
+    },
+    {
+      "id": "cn_bonds_30y_below_2pct_broad_etf_inflow_203b_20261213",
+      "date_cst": "2026-12-11",
+      "time_cst": "17:30",
+      "region": "CN",
+      "category": "liquidity_treasury",
+      "impact_tier": "P0",
+      "home_featured": true,
+      "authority": "中央国债登记结算公司 / 沪深交易所",
+      "headline": "中债三十年下破2.00%报1.9763%，周五A股宽基逆势净流入203.31亿元夯实左侧锚",
+      "summary": "12月11日中债十年降至1.5173%、三十年破2%报1.9763%，推升沪深300股债差至6.16%、上证50至6.90%；同日中证半年度调样放量至1.72万亿，全市场宽基基金净流入203.31亿元（创业板159915流入54.76亿、沪深300 510300流入13.35亿）。",
+      "market_impact": "无风险利率下移叠加机构逆势加仓宽基显著增厚A股左侧三档限价低吸安全垫。",
+      "affected_markets": [
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "source_url": "https://yield.chinabond.com.cn/cbweb-mn/yield_main"
+    },
+    {
+      "id": "us_cpi_nov_37_30y_auction_5300_20261213",
+      "date_cst": "2026-12-11",
+      "time_cst": "02:30",
+      "region": "US",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "home_featured": false,
+      "authority": "美国劳工统计局 / 美国财政部",
+      "headline": "美国11月消费物价环比降0.1%（核心同比2.9%），220亿三十年美债拍卖中标5.300%录得+1.1基点尾",
+      "summary": "能源跌4.6%带动美国11月消费物价环比-0.1%/同比+3.7%，核心环比+0.2%/同比+2.9%；但三十年美债拍卖出现+1.1基点正尾部（投标2.57倍、海外70.8%），制约长债下行斜率。",
+      "market_impact": "下周二21:30美国11月生产者价格指数将成为检验实际利率能否松动至2.72%的关键观测点。",
+      "affected_markets": [
+        "us_stock",
+        "gold",
+        "rates_bonds_core"
       ],
       "source_url": "https://www.bls.gov/schedule/2026/12_sched.htm"
     },
     {
-      "id": "cn_bonds_15368_thu_repo_3day_20261210m",
+      "id": "cn_creits_508055_508098_expansion_approved_20261213",
       "date_cst": "2026-12-10",
-      "time_cst": "08:10",
+      "time_cst": "19:00",
       "region": "CN",
-      "category": "liquidity_treasury",
+      "category": "regulation_trade",
       "impact_tier": "P1",
-      "home_featured": true,
-      "authority": "中央结算公司与中国人民银行",
-      "headline": "中债十年期官收降至1.5368%、七天回购定盘创七十九个月新低，周四逆回购享三天计息窗",
-      "summary": "12月9日央行开展2,425亿元隔夜逆回购（1.25%）净投放570亿元，银行间七天回购加权1.2685%创七十九个月新低、隔夜1.2467%；中债官方曲线全线下移（两年期1.1378%、十年期1.5368%、三十年期2.0059%），同日中美十年利差收窄至-338.32基点；交易所端迎周四三天计息窗，GC001收1.425%、R-001收1.405%，三十年国债511090与十年国债511260双获净流入。",
-      "market_impact": "今日周四优先锁定三天计息国债逆回购（10万户选GC001、1万户选R-001），并依托低无风险利率支撑红利与中短利率债底仓。",
+      "home_featured": false,
+      "authority": "中国证监会",
+      "headline": "证监会批复508055与508098两单公募不动产信托扩募，常态化扩容推进",
+      "summary": "12月10日证监会正式批准两单公募不动产信托扩募申请；12月11日中证REITs全收益指数932047收926.62点（-0.15%），行业保持低波稳健。",
+      "market_impact": "扩募常态化验证底层资产再融资闭环，薄量品种投资继续坚持产权与特许经营权估值分层及限价交易。",
       "affected_markets": [
         "rates_bonds_core",
         "a_share"
       ],
-      "source_url": "https://yield.chinabond.com.cn/cbweb-pbc-web/pbc/more?locale=cn_ZH"
+      "source_url": "https://www.csrc.gov.cn/csrc/c100028/common_list.shtml"
     },
     {
-      "id": "cn_sse_stabilization_corp_actions_20261210m",
-      "date_cst": "2026-12-09",
-      "time_cst": "20:00",
+      "id": "cn_bluechips_600519_000333_601398_updates_20261213",
+      "date_cst": "2026-12-11",
+      "time_cst": "18:00",
       "region": "CN",
-      "category": "fiscal_policy",
+      "category": "market_structure",
       "impact_tier": "P1",
       "home_featured": false,
-      "authority": "上交所与上市公司公告",
-      "headline": "上交所座谈会表态研究更多增量稳市政策，工行定增获批、招行赎回永续债、东吴并购获批",
-      "summary": "12月9日上交所召开专家座谈会，明确抓紧研究出台更多增量稳市政策，呼应12月7日政治局会议稳市机制定调（中央经济工作会议官方通稿尚未发布）；公司层面工商银行601398获证监会A股定增注册批复，招商银行600036公告全额赎回430亿元永续债，东吴证券115.19亿元并购东海证券获批，中际旭创300308披露回购进展。",
-      "market_impact": "政策暖风与权重资本运作巩固底部支撑，但缩量市切忌追炒券商题材，继续严守红利与宽基左侧挂单纪律。",
+      "authority": "沪深交易所上市公司公告",
+      "headline": "美的完成121亿元股份注销、工行千亿定增获批、贵州茅台12月18日每10股派256元除息",
+      "summary": "蓝筹股东回报持续兑现：美的集团完成121亿元回购注销、工商银行千亿元A股定增获批复、贵州茅台明确12月18日实施每10股派256元现金分红除权除息。",
+      "market_impact": "高分红与注销式回购强化大盘蓝筹与红利宽基在红灯期的防御底仓属性。",
       "affected_markets": [
         "a_share",
         "hk_stock"
       ],
-      "source_url": "https://www.gov.cn/yaowen/liebiao/202612/content_7088062.htm"
+      "source_url": "https://www.sse.com.cn/disclosure/listedinfo/announcement/"
     },
     {
-      "id": "hk_mof_cgb_9b_evergrande_delist_20261210m",
-      "date_cst": "2026-12-09",
-      "time_cst": "17:30",
-      "region": "HK",
-      "category": "liquidity_treasury",
+      "id": "cn_personal_pension_18days_countdown_20261213",
+      "date_cst": "2026-12-13",
+      "time_cst": "12:00",
+      "region": "CN",
+      "category": "fiscal_policy",
       "impact_tier": "P1",
       "home_featured": false,
-      "authority": "财政部、香港金管局与港交所",
-      "headline": "财政部在港90亿元人民币国债录3.59倍强认购，恒大汽车12月14日正式除牌严禁博弈",
-      "summary": "12月9日财政部在香港招标发行90亿元人民币国债录得3.59倍强劲认购，二年、三年、五年、十五年期中标利率分别为1.18%、1.20%、1.31%、1.83%；港交所上市除牌方面，恒大汽车00708.HK将于12月14日09:00正式取消上市地位，晶存科技06800.HK今起至12月15日招股，汇丰00005.HK续回购71.24万股（本轮累计4.736亿美元）。",
-      "market_impact": "离岸人民币优质固收需求扎实，港股权益端坚决绕开除牌末日股与缩量迷你新股酷芯00977.HK。",
+      "authority": "国家税务总局 / 中国证监会",
+      "headline": "2026年度个人养老金1.2万元税前扣除与公募费改收官倒计时仅剩18天",
+      "summary": "距离12月31日24:00年度个人养老金税前扣除缴费截止仅余18天；需结合适用税率实算扣除前后净节税额并权衡退休领取3%税负，切勿将1.2万元扣除上限误作直接节税额。",
+      "market_impact": "建议高税档投资者结合本门户精算器与低费Y份额及2026销售费改规则有序完成年底规划。",
       "affected_markets": [
-        "hk_stock",
+        "a_share",
         "rates_bonds_core"
       ],
-      "source_url": "https://www.hkma.gov.hk/chi/data-publications-and-research/data-and-statistics/daily-monetary-statistics/"
-    },
-    {
-      "id": "global_boc_hike_nonus_topix_discount_20261210m",
-      "date_cst": "2026-12-10",
-      "time_cst": "08:05",
-      "region": "GLOBAL",
-      "category": "central_bank",
-      "impact_tier": "P1",
-      "home_featured": false,
-      "authority": "加拿大央行与亚欧交易所",
-      "headline": "加拿大央行加息至2.75%、欧股官收普涨，境内东证基金513800转为贴水-0.92%",
-      "summary": "加拿大央行12月9日同步加息25基点至2.75%；同日欧洲四大股指官收普涨（德国DAX +0.84%、法国CAC +0.79%、欧洲斯托克50 +0.59%、富时100 +0.24%），印度Nifty50收涨0.11%报25,963.35点；日本东证前日收跌0.57%、日经收跌1.10%但今晨反弹+0.71%，境内南方日本东证基金513800（跟踪东证指数）对照12月9日同日官净转为-0.92%贴水，德国159561仅+0.15%接近平价。",
-      "market_impact": "非美全球卫星出现真贴水与平价入口，性价比显著高于高溢价日经513520（+2.96%）及十四只停牌美股基金，同时严防印度164824拟议退市警示。",
-      "affected_markets": [
-        "non_us_global_satellite",
-        "rates_bonds_core"
-      ],
-      "source_url": "https://www.bankofcanada.ca/core-functions/monetary-policy/key-interest-rate/"
-    },
-    {
-      "id": "global_btc_firewall_42_20261210m",
-      "date_cst": "2026-12-10",
-      "time_cst": "07:59",
-      "region": "GLOBAL",
-      "category": "regulation_trade",
-      "impact_tier": "P2",
-      "home_featured": false,
-      "authority": "中国人民银行等部门（银发〔2026〕42号）",
-      "headline": "离岸比特币报50,270.76美元仅作只读观察，境内严守央行银发〔2026〕42号零配红线",
-      "summary": "12月10日07:59离岸比特币报50,270.76美元（+5.95%），仅作海外美元流动性只读温度计；依据中国人民银行等部门银发〔2026〕42号文，中国大陆境内严格禁止个人配置、买卖或定投任何虚拟货币，微策略与涉币标的同步保持0%。",
-      "market_impact": "本项目个人资产配置中虚拟货币严格为0%，不提供任何交易导流或买入建议。",
-      "affected_markets": [
-        "us_stock"
-      ],
-      "source_url": "https://api.exchange.coinbase.com/products/BTC-USD/ticker"
+      "source_url": "https://www.chinatax.gov.cn/chinatax/n363/c5182297/content.html"
     }
   ],
   "events": [
-    {
-      "event_id": "cn_14_qdii_halts_123088_halt_20261210",
-      "date_cst": "2026-12-10",
-      "end_date_cst": "2026-12-10",
-      "date_precision": "window_tbd",
-      "time_cst": "09:30–10:30 停牌与全天停牌",
-      "region": "CN",
-      "category": "regulation_trade",
-      "impact_tier": "P0",
-      "title": "沪深14只高溢价跨境基金停牌一小时、威唐转债123088停牌与优邦科技301639申购",
-      "affected_markets": [
-        "a_share",
-        "us_stock"
-      ],
-      "expected_consensus": "深市8只与沪市6只高溢价美股基金今早09:30–10:30停牌（159509溢价+37.33%、501225 +25.29%、513100 +18.02%、513500 +10.64%）；威唐转债123088今起停牌至12月15日兑付115元，严禁误转股（立亏-44.00%）；中装转2、财通与能化三只转债今日摘牌；周四逆回购享三天计息窗。",
-      "market_transmission": "高溢价跨境基金复牌波动与临期转债条款操作集中检验散户纪律，易出现追高亏损或误转股永久损失。",
-      "watch_triggers": {
-        "upside_bull": "高溢价逐步收敛、持有人避开误转股与误回售陷阱并顺利锁定周四三天逆回购收益。",
-        "downside_bear": "复牌后溢价再度放大触发二次临停，或隔夜波动引发溢价净值双杀。"
-      },
-      "pre_event_stance": "严禁市价追买溢价超过2%的跨境与商品基金；持123088严禁转股、持聚隆等五只回售债严禁误点回售。",
-      "source_url": "https://www.csindex.com.cn/zh-CN/about/news",
-      "monitor_window_min": 60
-    },
-    {
-      "event_id": "tw_tsmc_nov_revenue_20261210",
-      "date_cst": "2026-12-10",
-      "end_date_cst": "2026-12-10",
-      "date_precision": "exact",
-      "time_cst": "13:30",
-      "region": "GLOBAL",
-      "category": "macro_data",
-      "impact_tier": "P1",
-      "title": "台积电公布2026年11月合并营收月报",
-      "affected_markets": [
-        "us_stock",
-        "non_us_global_satellite",
-        "a_share",
-        "hk_stock"
-      ],
-      "expected_consensus": "核验全球先进制程与人工智能芯片代工真实出货动能，与同日早间博通财报形成交叉验证。",
-      "market_transmission": "直接牵动台股、韩股、美股费城半导体及A/H算力芯片链估值中枢。",
-      "watch_triggers": {
-        "upside_bull": "月度营收维持强劲高增，缓和人工智能资本开支见顶忧虑。",
-        "downside_bear": "营收环比走弱坐实算力需求放缓担忧，触发芯片股二次下探。"
-      },
-      "pre_event_stance": "三市同源人工智能敞口严守20%上限，美股科技新仓保持0%。",
-      "source_url": "https://investor.tsmc.com/english/monthly-revenue/2026",
-      "monitor_window_min": 45
-    },
-    {
-      "event_id": "ch_snb_dec_decision_20261210",
-      "date_cst": "2026-12-10",
-      "end_date_cst": "2026-12-10",
-      "date_precision": "exact",
-      "time_cst": "16:30",
-      "region": "EU",
-      "category": "central_bank",
-      "impact_tier": "P1",
-      "title": "瑞士国家银行季度货币政策评估与利率决议",
-      "affected_markets": [
-        "non_us_global_satellite",
-        "rates_bonds_core",
-        "gold"
-      ],
-      "expected_consensus": "作为避险货币央行，重点观察瑞郎汇率表态与通胀预测更新。",
-      "market_transmission": "影响欧洲避险资金流与瑞郎及欧元汇率交叉定价。",
-      "watch_triggers": {
-        "upside_bull": "政策平稳维系欧洲汇债市场秩序。",
-        "downside_bear": "意外动作引发瑞郎急升并波及欧洲风险资产。"
-      },
-      "pre_event_stance": "观察为主，欧洲卫星维持黄灯防溢价纪律。",
-      "source_url": "https://www.snb.ch/en/the-snb/mandates-goals/monetary-policy/monetary-policy-assessments",
-      "monitor_window_min": 30
-    },
-    {
-      "event_id": "us_nov_cpi_inflation_20261210",
-      "date_cst": "2026-12-10",
-      "end_date_cst": "2026-12-10",
-      "date_precision": "exact",
-      "time_cst": "21:30",
-      "region": "US",
-      "category": "macro_data",
-      "impact_tier": "P0",
-      "title": "美国 11 月消费者物价指数和实际工资（美联储鹰派加息后首份通胀大考）",
-      "affected_markets": [
-        "us_stock",
-        "rates_bonds_core",
-        "gold"
-      ],
-      "expected_consensus": "美联储今晨一致加息至4.00%–4.25%并将2027点阵抬至4.6%后，今晚21:30公布11月消费者物价指数（市场预期整体环比-0.1%、核心环比+0.2%），检验十年期美债4.92%能否守稳。",
-      "market_transmission": "若通胀读数偏热将坐实沃什鹰派点阵并推高实际利率，冲击成长股与黄金；若温和降温则缓解长端利率压制。",
-      "watch_triggers": {
-        "upside_bull": "核心环比不高于0.2%，助推十年期美债稳回4.85%下方并改善美股左侧承接条件。",
-        "downside_bear": "核心环比冲至0.4%及以上，推动十年美债反抽5.15%上方并拖累标普下探7,050至6,750深坑带。"
-      },
-      "pre_event_stance": "美股维持28%防弹衣与科技新仓0%，标普左侧三档阶梯待消费物价与明晨三十年美债拍卖落地后再执行。",
-      "source_url": "https://www.bls.gov/schedule/2026/12_sched.htm",
-      "monitor_window_min": 90
-    },
-    {
-      "event_id": "us_eia_natgas_20261210",
-      "date_cst": "2026-12-10",
-      "end_date_cst": "2026-12-10",
-      "date_precision": "exact",
-      "time_cst": "23:30",
-      "region": "US",
-      "category": "geopolitics_energy",
-      "impact_tier": "P2",
-      "title": "美国能源信息署（EIA）周度天然气库存报告",
-      "affected_markets": [
-        "us_stock",
-        "gold",
-        "rates_bonds_core"
-      ],
-      "expected_consensus": "冬季取暖高峰期核验北美天然气去库斜率，交叉对照欧洲天然气78.05欧元高位与原油成品油全面累库格局。",
-      "market_transmission": "能源库存变化通过通胀预期与公用事业成本传导至大宗商品与美债曲线。",
-      "watch_triggers": {
-        "upside_bull": "库存平稳缓解欧美冬季能源通胀外溢压力。",
-        "downside_bear": "去库超预期叠加欧洲气价高企放大能源输入型通胀担忧。"
-      },
-      "pre_event_stance": "能源商品仅作宏观通胀温度计观察，严避境内高溢价或停申商品基金。",
-      "source_url": "https://www.eia.gov/naturalgas/weekly/",
-      "monitor_window_min": 30
-    },
-    {
-      "event_id": "cn_politburo_cewc_window_20261207",
-      "date_cst": "2026-12-10",
-      "end_date_cst": "2026-12-12",
-      "date_precision": "window_tbd",
-      "time_cst": "全天窗口",
-      "region": "CN",
-      "category": "top_politics",
-      "impact_tier": "P0",
-      "title": "中央经济工作会议观察窗口（承接政治局稳市定调与上交所座谈会）",
-      "affected_markets": [
-        "a_share",
-        "hk_stock",
-        "rates_bonds_core"
-      ],
-      "expected_consensus": "12月7日政治局会议已定调2027年更加积极有效财政与适度宽松货币政策及稳市机制，12月9日上交所表态抓紧研究更多增量稳市政策；截至12月10日08:35中央经济工作会议官方通稿尚未公布。",
-      "market_transmission": "政策定调决定2027年上半年中国名义增长斜率、十年期国债利率中枢与A/港核心资产盈利预期，直接左右顺周期、红利与科技风格权重。",
-      "watch_triggers": {
-        "upside_bull": "财政发力与扩内需细则超预期落地且稳市措施具象化，带动沪深300放量站稳4,050点。",
-        "downside_bear": "政策表述偏克制低于市场博弈预期，引发资金回流长债并令大盘延续缩量拉锯。"
-      },
-      "pre_event_stance": "严防市场传闻与小作文，守四成红灯上限并以红利底仓加债现均衡应对，静待官方通稿落地。",
-      "source_url": "https://www.gov.cn/yaowen/liebiao/202612/content_7088062.htm",
-      "monitor_window_min": 0,
-      "status": "proposed"
-    },
-    {
-      "event_id": "us_treasury_30y_auction_20261211",
-      "date_cst": "2026-12-11",
-      "end_date_cst": "2026-12-11",
-      "date_precision": "exact",
-      "time_cst": "02:00",
-      "region": "US",
-      "category": "liquidity_treasury",
-      "impact_tier": "P1",
-      "title": "美国财政部 220 亿美元三十年期国债续发拍卖",
-      "affected_markets": [
-        "us_stock",
-        "rates_bonds_core",
-        "gold"
-      ],
-      "expected_consensus": "美东12月10日13:00（北京时间12月11日02:00）截标，紧接美联储加息与11月消费物价之后检验三十年期美债5.31%关口承接力。",
-      "market_transmission": "直接牵引超长端期限溢价与美债波动，若出现明显尾差将压制长久期债基与成长股估值。",
-      "watch_triggers": {
-        "upside_bull": "继390亿十年债强拍后长端买盘继续踊跃、无明显尾差，推动美债曲线趋稳。",
-        "downside_bear": "拍卖遇冷尾差走阔推升三十年期美债重返5.45%上方，放大成长股与长债回撤。"
-      },
-      "pre_event_stance": "待消费物价与三十年债拍双双落地后再评估美股三档左侧阶梯，严控超长久期债仓位。",
-      "source_url": "https://home.treasury.gov/policy-issues/financing-the-government/quarterly-refunding/most-recent-quarterly-refunding-documents",
-      "monitor_window_min": 60
-    },
-    {
-      "event_id": "cn_csi_semiannual_rebalance_20261211",
-      "date_cst": "2026-12-11",
-      "end_date_cst": "2026-12-11",
-      "date_precision": "window_tbd",
-      "time_cst": "收市后实施",
-      "region": "CN",
-      "category": "market_structure",
-      "impact_tier": "P1",
-      "title": "中证指数（沪深300/中证500/中证A500等）半年度样本调整收市后实施",
-      "affected_markets": [
-        "a_share"
-      ],
-      "expected_consensus": "沪深300、中证500、上证50及中证A500等核心宽基半年度调样于12月11日收市后实施、12月14日正式生效。",
-      "market_transmission": "万亿级被动指数基金集中于尾盘集合竞价换仓，调入调出个股尾盘易现异常放量与价格脉冲。",
-      "watch_triggers": {
-        "upside_bull": "尾盘承接平稳且核心权重站稳参考线，有助于修复广度。",
-        "downside_bear": "调出高权重成长股尾盘集中砸盘拖累市场情绪。"
-      },
-      "pre_event_stance": "A股严守四成红灯上限，不参与尾盘调样脉冲博弈。",
-      "source_url": "https://www.csindex.com.cn/zh-CN/about/news",
-      "monitor_window_min": 45
-    },
-    {
-      "event_id": "hk_hsi_biotech_rebalance_20261211",
-      "date_cst": "2026-12-11",
-      "end_date_cst": "2026-12-11",
-      "date_precision": "window_tbd",
-      "time_cst": "收市后实施",
-      "region": "HK",
-      "category": "market_structure",
-      "impact_tier": "P1",
-      "title": "恒生生物科技指数季度调整收市后实施，12 月 14 日起生效",
-      "expected_consensus": "恒生指数公司将生物科技列第二组实施，其余主要第一组指数较早调整。",
-      "market_transmission": "跟踪生物科技指数的基金调整持仓，个股流动性压力与临近成交有关。",
-      "pre_event_stance": "先核所属指数和日期，再区分资金换仓及公司公告。",
-      "source_url": "https://www.hsi.com.hk/content/dam/wpb/hsil/zh_cn/press_releases/content/20261120T174500.pdf",
-      "affected_markets": [
-        "hk_stock"
-      ],
-      "watch_triggers": {
-        "upside_bull": "若调整执行顺畅，观察连续两日成交和折溢价。",
-        "downside_bear": "若收盘换仓冲击较大，等正式收盘与净值，再区分价量变化。"
-      },
-      "monitor_window_min": 0
-    },
-    {
-      "event_id": "us_govt_shutdown_deadline_20261212",
-      "date_cst": "2026-12-12",
-      "end_date_cst": "2026-12-12",
-      "date_precision": "exact",
-      "time_cst": "12:59",
-      "region": "US",
-      "category": "fiscal_policy",
-      "impact_tier": "P0",
-      "title": "美国联邦政府临时拨款法案到期死线（众院344比74通过、参院僵持）",
-      "affected_markets": [
-        "us_stock",
-        "rates_bonds_core",
-        "gold"
-      ],
-      "expected_consensus": "临时拨款法案于美东12月11日午夜（北京时间12月12日12:59）到期；美国众议院已以344比74通过临时拨款案，但参议院审议仍陷入僵局，停摆风险尚未解除。",
-      "market_transmission": "财政僵局放大美债期限溢价与短线风险情绪波动，并可能扰动后续官方宏观经济统计发布节奏。",
-      "watch_triggers": {
-        "upside_bull": "参议院在最后期限前通过临时拨款避免停摆，移除美股右侧解禁的政策障碍之一。",
-        "downside_bear": "参议院僵局触发政府停摆叠加高息冲击，引爆债市与风险资产剧震。"
-      },
-      "pre_event_stance": "美股严守28%防弹衣加62%超短美债吃息护本，不赌短线政治博弈；黄金严守右侧红灯停新仓0%。",
-      "source_url": "https://www.govinfo.gov/content/pkg/PLAW-119publ103/html/PLAW-119publ103.htm",
-      "monitor_window_min": 120
-    },
     {
       "event_id": "jp_boj_tankan_q4_20261214",
       "date_cst": "2026-12-14",
@@ -504,6 +260,59 @@
       "monitor_window_min": 60
     },
     {
+      "event_id": "hk_evergrande_auto_00708_delist_20261214",
+      "date_cst": "2026-12-14",
+      "end_date_cst": "2026-12-14",
+      "date_precision": "exact",
+      "time_cst": "09:00",
+      "region": "HK",
+      "category": "regulation_trade",
+      "impact_tier": "P1",
+      "title": "恒大汽车（00708.HK）上午09:00正式取消上市地位（除牌生效）",
+      "affected_markets": [
+        "hk_stock"
+      ],
+      "expected_consensus": "因停牌满18个月未能达成复牌指引，港交所取消其上市地位，最后上市日为12月11日。",
+      "market_transmission": "强化港股远离长期停牌股与极端抽血供股标的的底线纪律。",
+      "watch_triggers": {
+        "upside_bull": "出清尾部僵死标的提升主板治理质量。",
+        "downside_bear": "提醒远离同类高负债深度折价供股风险标的。"
+      },
+      "pre_event_stance": "严禁触碰长期停牌问题股及极端折价供股抽血股。",
+      "source_url": "https://www.hkex.com.hk/News/Regulatory-Announcements/2026/261209news?sc_lang=en",
+      "monitor_window_min": 30
+    },
+    {
+      "event_id": "cn_monday_halts_159985_688130_cb4_20261214",
+      "date_cst": "2026-12-14",
+      "end_date_cst": "2026-12-14",
+      "date_precision": "exact",
+      "time_cst": "09:30",
+      "region": "CN",
+      "category": "regulation_trade",
+      "impact_tier": "P0",
+      "title": "周一五线硬排雷：15只美股跨境ETF齐停1小时、豆粕159985停申、晶华微停牌与四只转债关键日",
+      "affected_markets": [
+        "a_share",
+        "us_stock"
+      ],
+      "expected_consensus": "华夏纳指513300（溢价+15.60%）09:30–10:30停牌；华夏豆粕159985（+4.67%）起暂停申购；晶华微688130停牌一天（12/15变*ST晶华）；岭南转债摘牌、新乳最后交易日、威唐最后转股日、锂科回售截止；160213恢复10元限购。",
+      "market_transmission": "高溢价跨境基金复牌波动与问题股、临期转债条款操作集中考验散户纪律。",
+      "watch_triggers": {
+        "upside_bull": "高溢价有序收敛且投资者全数避开误转股与高溢价追高。",
+        "downside_bear": "复牌后溢价再扩触发二次临停或误操作引发不可逆本金损失。"
+      },
+      "pre_event_stance": "严禁买溢价超2%场内跨境与商品基金；严禁博弈*ST晶华与到期错配转债。",
+      "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/",
+      "monitor_window_min": 60,
+      "summary": "周日晚间沪深新增14只美股跨境ETF（连同513300合计15只，含159509/513100/513500/513110）周一09:30–10:30停牌1小时；豆粕159985起停申；晶华微688130与*ST南置停牌1天；岭南128044摘牌、新乳128142末交易日、威唐123088末转股、锂科118022回售截止、优邦301639缴款。",
+      "source_urls": [
+        "https://static.cninfo.com.cn/finalpage/2026-12-14/1225720755.PDF",
+        "https://pdf.dfcfw.com/pdf/H2_AN202612131832674232_1.pdf",
+        "https://static.cninfo.com.cn/finalpage/2026-12-12/1225720883.PDF"
+      ]
+    },
+    {
       "event_id": "global_opec_momr_dec_20261214",
       "date_cst": "2026-12-14",
       "end_date_cst": "2026-12-14",
@@ -527,6 +336,57 @@
       "pre_event_stance": "美股能源底座保留防弹衣配置，境内严避停申高溢价原油 LOF（501018/160723），黄金严守红灯新仓 0%。",
       "source_url": "https://www.opec.org/opec_web/en/publications/338.htm",
       "monitor_window_min": 90
+    },
+    {
+      "event_id": "us_nyfed_1211_effr_sofr_20261214",
+      "date_cst": "2026-12-14",
+      "end_date_cst": "2026-12-14",
+      "date_precision": "exact",
+      "time_cst": "22:00",
+      "region": "US",
+      "category": "central_bank",
+      "impact_tier": "P1",
+      "title": "纽约联储公布12月11日有效联邦基金利率与有担保隔夜利率",
+      "affected_markets": [
+        "gold",
+        "us_stock",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "搭配12月11日两年期美债4.74%核销黄金第二关最新同日短端利差。",
+      "market_transmission": "验证美联储加息生效次日短端隔夜资金与美债利差收敛斜率。",
+      "watch_triggers": {
+        "upside_bull": "同日利差向+55基点门槛逼近缓释黄金压力。",
+        "downside_bear": "利差停留在+60基点上方继续卡死黄金第二关。"
+      },
+      "pre_event_stance": "不跨日混算，静待官方发布核销。",
+      "source_url": "https://www.newyorkfed.org/markets/reference-rates/effr",
+      "monitor_window_min": 30
+    },
+    {
+      "event_id": "in_cpi_wpi_nov_20261214",
+      "title": "印度公布11月居民消费价格指数与批发物价指数",
+      "date_cst": "2026-12-14",
+      "end_date_cst": "2026-12-14",
+      "time_cst": "日内待定",
+      "date_precision": "window_tbd",
+      "category": "macro_data",
+      "impact_tier": "P1",
+      "affected_markets": [
+        "us_stock"
+      ],
+      "expected_consensus": "因原定12月12日逢周六顺延至周一公布，检验印度食品与核心通胀粘性。",
+      "market_transmission": "直接锚定印度央行利率路径及非美卫星观察窗（印度Nifty 50与汇率弹性）。",
+      "watch_triggers": {
+        "upside_bull": "通胀温和回落打开印度央行宽松空间，支撑印度Nifty 50与非美卫星风险偏好。",
+        "downside_bear": "食品与核心通胀反弹推迟降息，压制卢比汇率并放大164824场内退市折溢价风险。"
+      },
+      "pre_event_stance": "保持非美卫星小仓观察，以日本东证513800与德国159561为主。",
+      "monitor_window_min": 60,
+      "source_url": "https://mospi.gov.in/press-release",
+      "source_urls": [
+        "https://mospi.gov.in/press-release"
+      ],
+      "region": "GLOBAL"
     },
     {
       "event_id": "us_orcl_fy27_q2_earnings_20261215",
@@ -679,6 +539,32 @@
       "monitor_window_min": 60
     },
     {
+      "event_id": "tw_cbc_q4_rate_20261217",
+      "title": "中国台湾央行第四季度理监事会利率决议",
+      "date_cst": "2026-12-17",
+      "end_date_cst": "2026-12-17",
+      "time_cst": "16:30 窗",
+      "date_precision": "window_tbd",
+      "category": "central_bank",
+      "impact_tier": "P1",
+      "affected_markets": [
+        "us_stock"
+      ],
+      "expected_consensus": "市场预期维持2.00%重贴现率不变，同步关注经济与通胀展望。",
+      "market_transmission": "影响台币汇率与亚太半导体产业链估值晴雨表（台加权12/11重挫5.31%后承压）。",
+      "watch_triggers": {
+        "upside_bull": "维持2.00%重贴现率并肯定人工智能硬件出口景气，缓和亚太半导体急跌情绪。",
+        "downside_bear": "下调出口或通胀指引偏鹰，叠美欧日议息放大台湾加权与半导体波动。"
+      },
+      "pre_event_stance": "防御观望，不追高亚太单一半导体波动。",
+      "monitor_window_min": 60,
+      "source_url": "https://www.cbc.gov.tw/tw/lp-302-1.html",
+      "source_urls": [
+        "https://www.cbc.gov.tw/tw/lp-302-1.html"
+      ],
+      "region": "GLOBAL"
+    },
+    {
       "event_id": "uk_boe_dec_decision_20261217",
       "date_cst": "2026-12-17",
       "end_date_cst": "2026-12-17",
@@ -754,6 +640,30 @@
         "downside_bear": "若中间投入成本抬升，核对商品分项和企业定价。"
       },
       "monitor_window_min": 0
+    },
+    {
+      "event_id": "cn_113615_jincheng_cb_last_trade_20261217",
+      "date_cst": "2026-12-17",
+      "end_date_cst": "2026-12-17",
+      "date_precision": "window_tbd",
+      "time_cst": "全天（最后交易日）",
+      "region": "CN",
+      "category": "market_structure",
+      "impact_tier": "P0",
+      "title": "金诚转债（113615）六年到期最后交易日（12/22末转股、12/23税前兑付112元）",
+      "affected_markets": [
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "现价429.366元远高于112.00元含税到期兑付价，不卖出且不转股将亏损逾73%。",
+      "market_transmission": "提醒持有人务必于12月17日收盘前卖出或12月22日前完成转股，杜绝忘操作永久巨亏。",
+      "watch_triggers": {
+        "upside_bull": "持有人按期卖出或转股锁定盈利。",
+        "downside_bear": "忘记操作被按112元兑付造成逾73%永久亏损。"
+      },
+      "pre_event_stance": "高度警报：严禁新买博弈，持有人务必按期处理。",
+      "source_url": "https://www.sse.com.cn/disclosure/bond/announcement/convertible/",
+      "monitor_window_min": 60
     },
     {
       "event_id": "hk_hkma_retail_4286_coupon_payment_20261217",
@@ -934,6 +844,29 @@
       "monitor_window_min": 0
     },
     {
+      "event_id": "us_nasdaq100_rebalance_crwv_out_20261221",
+      "date_cst": "2026-12-21",
+      "end_date_cst": "2026-12-21",
+      "date_precision": "window_tbd",
+      "time_cst": "美盘开盘生效",
+      "region": "US",
+      "category": "market_structure",
+      "impact_tier": "P1",
+      "title": "纳斯达克100年度成分调整正式生效（CoreWeave移出、5股新纳入）",
+      "affected_markets": [
+        "us_stock"
+      ],
+      "expected_consensus": "被动指数基金于12月18日尾盘叠四巫日完成集中换手，CoreWeave移出承压。",
+      "market_transmission": "叠加12月18日美股四巫日放大个股与指数尾盘波动。",
+      "watch_triggers": {
+        "upside_bull": "调仓平稳落地后科技指数回归基本面定价。",
+        "downside_bear": "剔除标的出现流动性踩踏与信用利差外溢。"
+      },
+      "pre_event_stance": "CRWV列为硬排雷飞刀严禁抄底，红灯期科技追高新仓严锁0%。",
+      "source_url": "https://www.nasdaq.com/press-release",
+      "monitor_window_min": 60
+    },
+    {
       "event_id": "us_nov_pce_20261223",
       "date_cst": "2026-12-23",
       "end_date_cst": "2026-12-23",
@@ -1006,6 +939,30 @@
       },
       "pre_event_stance": "年末跨年资金提前衔接逆回购与短融 511360，结合中央经济工作会议定调观察实际投放量。",
       "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/index.html",
+      "monitor_window_min": 60
+    },
+    {
+      "event_id": "cn_personal_pension_2026_deadline_20261231",
+      "date_cst": "2026-12-31",
+      "end_date_cst": "2026-12-31",
+      "date_precision": "exact",
+      "time_cst": "23:59",
+      "region": "CN",
+      "category": "fiscal_policy",
+      "impact_tier": "P1",
+      "title": "2026年度个人养老金1.2万元税前扣除缴费截止日（倒计时18天）",
+      "affected_markets": [
+        "a_share",
+        "rates_bonds_core"
+      ],
+      "expected_consensus": "本年度个人养老金缴费与公募基金销售费改过渡节点收官，实际节税按扣除前后税额差核算，领取按3%单独计税。",
+      "market_transmission": "高税档家庭须结合自身适用税率决定是否足额缴存并配置Y份额指数或储蓄工具。",
+      "watch_triggers": {
+        "upside_bull": "高税档家庭及时完成年度税优抵扣配置。",
+        "downside_bear": "低税档家庭盲目锁资至退休反受3%领取税负拖累。"
+      },
+      "pre_event_stance": "先用个人养老金精算器测算净节税额后再决定缴存额度。",
+      "source_url": "https://www.chinatax.gov.cn/chinatax/n363/c5182297/content.html",
       "monitor_window_min": 60
     },
     {

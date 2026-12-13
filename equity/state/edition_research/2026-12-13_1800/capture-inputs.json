@@ -1,0 +1,42 @@
+{
+  "edition_id": "2026-12-13_1800",
+  "step": "capture-inputs",
+  "attempts": [
+    {
+      "started_at": "2026-12-13T18:03:02+08:00",
+      "finished_at": "2026-12-13T18:03:06+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "freeze_research_inputs.py",
+        "--capture"
+      ],
+      "output_sha256": "9e223fc0a9ceec02b02fb4cb6400441c178e2c19303e37ba754c15ffe6f8ca26",
+      "summary": "equity/state/frozen_research/captures/20261213T100304584144Z.json"
+    },
+    {
+      "started_at": "2026-12-13T22:47:44+08:00",
+      "finished_at": "2026-12-13T22:47:44+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "freeze_research_inputs.py",
+        "--capture"
+      ],
+      "output_sha256": "9e223fc0a9ceec02b02fb4cb6400441c178e2c19303e37ba754c15ffe6f8ca26",
+      "summary": "equity/state/frozen_research/captures/20261213T100304584144Z.json"
+    },
+    {
+      "started_at": "2026-12-13T22:55:27+08:00",
+      "finished_at": "2026-12-13T22:55:27+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "freeze_research_inputs.py",
+        "--capture"
+      ],
+      "output_sha256": "9e223fc0a9ceec02b02fb4cb6400441c178e2c19303e37ba754c15ffe6f8ca26",
+      "summary": "equity/state/frozen_research/captures/20261213T100304584144Z.json"
+    }
+  ]
+}
