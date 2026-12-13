@@ -862,7 +862,7 @@ def check(root=ROOT):
         )
         if any("experiment" in batch for batch in batches.values()):
             expected["stock_news_trial"] = stock_news_trial.report(batches, outcomes)
-        if expected != report:
+        if not old._replay_matches(report, expected):
             raise ValueError("前瞻汇总与逐项登记不符")
     return report
 
