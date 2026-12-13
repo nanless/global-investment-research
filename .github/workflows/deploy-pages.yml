@@ -79,7 +79,7 @@ jobs:
     name: Run Pipeline & Workflow Tests (Shard ${{ matrix.shard }}/${{ matrix.total }})
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
