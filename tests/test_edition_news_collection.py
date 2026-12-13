@@ -141,7 +141,7 @@ class EditionNewsCollectionTest(unittest.TestCase):
         path.write_text(json.dumps(record), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "摘要"):
             runs._verified_news_attachment(self.root, EDITION)
-        record["collection"]["finished_at"] = "2026-12-03T14:00:00+08:00"
+        record["collection"]["finished_at"] = "2026-12-03T07:00:00+08:00"
         record["collection_sha256"] = runs._news_candidate_digest(record["collection"])
         path.write_text(json.dumps(record), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "时间"):

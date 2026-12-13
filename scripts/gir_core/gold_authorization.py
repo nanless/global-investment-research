@@ -110,10 +110,10 @@ def gold_snapshot_time(snapshot: dict, *, edition: str | None, cutoff: str | Non
         else:
             observed_at = full_time
         stop = parse_iso_aware(cutoff)
-        start, end = edition_window(edition)
+        edition_window(edition)
     except (KeyError, TypeError, ValueError, AttributeError):
         return None
-    if observed_at is not None and start <= observed_at <= stop <= end and stop - observed_at <= timedelta(hours=6):
+    if observed_at is not None and observed_at <= stop and stop - observed_at <= timedelta(hours=6):
         return observed_at
     return None
 

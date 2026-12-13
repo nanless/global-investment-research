@@ -30,8 +30,9 @@ class EditionSourceTests(TestCase):
 
     def test_edition_and_local_window(self):
         inventory.check_capture_window("2026-11-30_1800", self.end)
+        inventory.check_capture_window("2026-11-30_1130", self.end)
         with self.assertRaises(ValueError):
-            inventory.check_capture_window("2026-11-30_1130", self.end)
+            inventory.check_capture_window("2026-11-30_1800", self.end.replace(tzinfo=None))
         with self.assertRaises(ValueError):
             inventory.edition_name("../../2026-11-30_1800")
 

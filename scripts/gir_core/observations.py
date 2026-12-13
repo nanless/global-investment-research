@@ -171,6 +171,10 @@ def shard_available_for_cutoff(
         window_start, window_end = edition_window(edition_id)
     except ValueError:
         return False
+    if expected_edition_id is not None:
+        return gen <= stop + timedelta(hours=6) or (
+            window_start <= stop <= window_end and window_start <= gen <= window_end + SHARD_FINALIZATION_GRACE
+        )
     return window_start <= stop <= window_end and window_start <= gen <= window_end + SHARD_FINALIZATION_GRACE
 
 

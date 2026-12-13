@@ -226,11 +226,11 @@ def read_record(root, edition, step):
     doc = json.loads(path.read_bytes())
     if doc.get("edition_id") != edition or doc.get("step") != step or not doc.get("attempts"):
         raise ValueError(f"研究凭证与期号或项目不符 {step}")
-    earliest, latest = window(edition)
     for entry in doc["attempts"]:
         started = datetime.fromisoformat(entry["started_at"])
         finished = datetime.fromisoformat(entry["finished_at"])
-        if (not earliest <= started <= latest or finished < started or entry["status"] not in {"ok", "failed"}
+        if (started.utcoffset() is None or finished.utcoffset() is None or finished < started
+                or entry["status"] not in {"ok", "failed"}
                 or not re.fullmatch(r"[0-9a-f]{64}", entry["output_sha256"]) or type(entry["returncode"]) != int
                 or (entry["status"] == "ok") != (entry["returncode"] == 0)):
             raise ValueError(f"研究凭证的时间、返回状态或摘要无效 {step}")
@@ -271,10 +271,9 @@ def _news_candidate_digest(collection):
 def _checked_news_candidate_digest(collection, edition):
     start = datetime.fromisoformat(collection["started_at"])
     finish = datetime.fromisoformat(collection["finished_at"])
-    earliest, latest = window(edition)
-    if (start.utcoffset() is None or finish.utcoffset() is None
-            or not earliest <= start <= finish <= latest):
-        raise ValueError("编辑线索收件时间超出当班窗口")
+    window(edition)
+    if start.utcoffset() is None or finish.utcoffset() is None or start > finish:
+        raise ValueError("编辑线索收件时间无效")
     if (not isinstance(collection["sources"], list) or not collection["sources"]
             or not isinstance(collection["candidates"], list)):
         raise ValueError("编辑线索收件格式无效")
@@ -325,9 +324,9 @@ def checked_news_attachment(raw, edition, name):
 def _news_capture_allowed(root, edition, now, *, followup=False, targets=()):
     if edition[:15] < NEWS_CANDIDATES_FROM:
         return False
-    earliest, latest = window(edition)
+    window(edition)
     directory = root / DIRECTORY / edition
-    if not earliest <= now < latest or (directory / "evidence.json").exists():
+    if (directory / "evidence.json").exists():
         return False
     first = directory / NEWS_CANDIDATES_FILE
     if not followup:
@@ -339,7 +338,7 @@ def _news_capture_allowed(root, edition, now, *, followup=False, targets=()):
     if state.get("edition_id") != edition:
         return False
     cutoff = datetime.fromisoformat(state["as_of_cst"])
-    if cutoff.utcoffset() is None or not earliest <= cutoff <= now:
+    if cutoff.utcoffset() is None or cutoff > now:
         return False
     if not first.is_file():
         return True
@@ -464,13 +463,13 @@ def _capture_news_candidates(root, edition, deadline, *, followup=False):
         with step_lock(root, f"{edition}-news-candidates"):
             batch = edition[:15] >= GLOBAL_NEWS_DISCOVERY_FROM
             now = datetime.now(CST)
-            earliest, latest = window(edition)
+            earliest, _ = window(edition)
             alert_cutoff = None
-            if followup and batch and earliest <= now < latest:
+            if followup and batch:
                 state = json.loads((root / MARKET).read_bytes())
                 if state.get("edition_id") == edition:
                     cutoff = datetime.fromisoformat(state["as_of_cst"])
-                    if cutoff.utcoffset() is not None and earliest <= cutoff <= now:
+                    if cutoff.utcoffset() is not None and cutoff <= now:
                         alert_cutoff = state["as_of_cst"]
             targets = _news_focus_targets(root, edition, alert_cutoff=alert_cutoff)
             due = [*targets, news_candidates.BATCH_SOURCE] if batch else targets
@@ -681,10 +680,9 @@ def _validate_seal(root, edition, raw):
                        for name, digest in data["files"].items())):
             raise ValueError("研究封存版本或字段无效")
         sealed_at = datetime.fromisoformat(data["sealed_at"])
-        low, high = window(edition)
-        if (sealed_at.utcoffset() is None or not low <= sealed_at <= high
-                or (child_time is not None and sealed_at > child_time)):
-            raise ValueError("研究封存时点不在本班窗口或父修订顺序错误")
+        window(edition)
+        if sealed_at.utcoffset() is None or (child_time is not None and sealed_at > child_time):
+            raise ValueError("研究封存时点无效或父修订顺序错误")
         if not parent:
             return original
         correction = data["correction"]
@@ -752,9 +750,7 @@ def bind(root, edition):
                 _archived_files(root, sealed)
             return
         now = datetime.now(CST)
-        low, high = window(edition)
-        if not low <= now <= high:
-            raise ValueError("首次研究封存必须在该班真实运行窗口内")
+        window(edition)
         doc = {"edition_id": edition, "files": hashes}
         writes = []
         if edition[:15] >= VERSIONED_SEALS_FROM:
@@ -850,9 +846,7 @@ def execute(root, edition, step, *, retry=False, deadline=None):
         if _seal_path(root, edition).is_file():
             raise ValueError("研究收件已封存，不能重试修改该期材料")
         start = datetime.now(CST)
-        earliest, latest = window(edition)
-        if not earliest <= start <= latest:
-            raise ValueError("采集开始时间超出该期真实运行窗口")
+        window(edition)
         state = json.loads((root / MARKET).read_bytes())
         if step not in PHASES["collect"] and state["edition_id"] != edition:
             raise ValueError("须先写入当期权益状态")

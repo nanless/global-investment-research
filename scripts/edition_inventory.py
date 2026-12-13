@@ -39,9 +39,8 @@ def edition_name(edition):
 
 def check_capture_window(edition, stamp):
     edition_name(edition)
-    first, last = edition_window(edition)
-    if stamp.utcoffset() is None or not first <= stamp <= last:
-        raise ValueError("核查时间不在本班窗口内")
+    if stamp.utcoffset() is None:
+        raise ValueError("核查时间缺时区")
 
 
 def share_count(code, day):

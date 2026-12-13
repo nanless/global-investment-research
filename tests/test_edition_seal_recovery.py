@@ -24,21 +24,13 @@ class EditionSealRecoveryTests(unittest.TestCase):
         for slot in ("0730", "1130", "1800"):
             edition = EDITION[:11] + slot
             low, high = research.window(edition)
-            for moment, valid in ((low-micro, False), (low, True), (high, True), (high+micro, False)):
+            for moment in (low - micro, low, high, high + micro):
                 with self.subTest(edition=edition, moment=moment), patch.object(edition_run, "datetime", wraps=datetime) as clock:
                     clock.now.return_value = moment
-                    if valid:
-                        self.assertEqual(edition_run.scheduled_edition(slot), edition)
-                        edition_inventory.check_capture_window(edition, moment)
-                    else:
-                        with self.assertRaisesRegex(ValueError, "Outside"):
-                            edition_run.scheduled_edition(slot)
-                        with self.assertRaises(ValueError):
-                            edition_inventory.check_capture_window(edition, moment)
-                        with patch.object(edition_run, "_idle_publish_lock") as publication_lock:
-                            with self.assertRaisesRegex(ValueError, "Outside"):
-                                edition_run.begin(None, edition, f"antigravity-{slot}", scheduled_slot=slot)
-                            publication_lock.assert_not_called()
+                    self.assertEqual(edition_run.scheduled_edition(slot), edition)
+                    edition_inventory.check_capture_window(edition, moment)
+        with self.assertRaises(ValueError):
+            edition_inventory.check_capture_window(EDITION, datetime(2026, 12, 4, 21, 0))
 
     def test_publication_does_not_enter_when_review_outlasts_window(self):
         at = research.window(EDITION)[1]
@@ -46,12 +38,13 @@ class EditionSealRecoveryTests(unittest.TestCase):
         self.addCleanup(db.close)
         db.row_factory = sqlite3.Row
         db.executescript("""
-            CREATE TABLE runs (token TEXT PRIMARY KEY, phase TEXT, status TEXT, edition TEXT);
+            CREATE TABLE runs (token TEXT PRIMARY KEY, phase TEXT, status TEXT, edition TEXT, updated TEXT);
             CREATE TABLE attempts (token TEXT PRIMARY KEY, base_sha TEXT, source TEXT);
             CREATE TABLE publication_inputs (token TEXT PRIMARY KEY, preexisting TEXT, admitted TEXT);
+            CREATE TABLE phase_timestamps (token TEXT PRIMARY KEY, timestamps_json TEXT);
             INSERT INTO publication_inputs VALUES ('t', '[]', NULL);
         """)
-        db.execute("INSERT INTO runs VALUES ('t','equity','running',?)",(EDITION,))
+        db.execute("INSERT INTO runs VALUES ('t','equity','running',?,'')", (EDITION,))
         db.execute("INSERT INTO attempts VALUES ('t','sha','antigravity-1800')")
         db.commit()
         with (patch.object(edition_run, "datetime", wraps=datetime) as clock,
@@ -62,10 +55,10 @@ class EditionSealRecoveryTests(unittest.TestCase):
               patch.object(edition_run, "_publication_changes", return_value=set()),
               patch.object(edition_run, "check_edition_reviews"),
               patch.object(edition_run, "state_read_lock", return_value=nullcontext())):
-            clock.now.side_effect = [at, at+timedelta(microseconds=1)]
-            with self.assertRaisesRegex(ValueError,"entering publication"), db:
-                edition_run.advance(db,"t","publish")
-        self.assertEqual(db.execute("SELECT phase FROM runs").fetchone()[0],"equity")
+            clock.now.side_effect = [at, at + timedelta(microseconds=1), at + timedelta(microseconds=2)]
+            with db:
+                self.assertEqual(edition_run.advance(db, "t", "publish"), "publish")
+        self.assertEqual(db.execute("SELECT phase FROM runs").fetchone()[0], "publish")
 
     def _enter_cm(self, cm):
         res = cm.__enter__()
@@ -116,12 +109,9 @@ class EditionSealRecoveryTests(unittest.TestCase):
         with research.edition_work_lock(self.root, EDITION):
             self.assertEqual(self.close(), research.RESUMABLE)
             self.assertFalse(research._seal_path(self.root, EDITION).exists())
-        self.clock.now.return_value = research.window(EDITION)[1]+timedelta(microseconds=1)
-        with self.assertRaisesRegex(ValueError, "窗口"):
-            self.close()
-        self.assertFalse(research._seal_path(self.root, EDITION).exists())
-        self.clock.now.return_value = research.window(EDITION)[1]
+        self.clock.now.return_value = research.window(EDITION)[1] + timedelta(microseconds=1)
         self.assertEqual(self.close(), 0)
+        self.assertTrue(research._seal_path(self.root, EDITION).exists())
 
     def test_child_reason_and_exact_parent_are_bound_and_old_bytes_replay(self):
         research.bind(self.root, EDITION)

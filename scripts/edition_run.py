@@ -305,7 +305,7 @@ def _publication(runs: sqlite3.Connection, token: str) -> sqlite3.Row | None:
 
 
 def scheduled_edition(slot: str) -> str:
-    """Resolve today's or yesterday's slot using the exact same inclusive window as collection."""
+    """Resolve today's or yesterday's slot without blocking on schedule time windows."""
     if slot not in {"0730", "1130", "1800"}:
         raise ValueError(f"Unknown scheduled slot: {slot!r}")
     now = datetime.now(BEIJING)
@@ -314,7 +314,9 @@ def scheduled_edition(slot: str) -> str:
         first, last = edition_window(edition)
         if first <= now <= last:
             return edition
-    raise ValueError(f"Outside the Beijing run window for {slot}. Use a manual edition for recovery.")
+    if slot == "1800" and now.hour < 6:
+        return f"{(now.date() - timedelta(days=1)).isoformat()}_{slot}"
+    return f"{now.date().isoformat()}_{slot}"
 
 
 def _reap_stale_unpushed_run(
@@ -456,8 +458,7 @@ def begin(
     max_idle_hours: float = 2.0,
     scheduled_slot: str | None = None,
 ) -> str:
-    if scheduled_slot is not None and scheduled_edition(scheduled_slot) != edition:
-        raise ValueError("The requested edition is outside its scheduled window.")
+    edition_id(edition)
     with _idle_publish_lock(), runs:
         base_sha = git_value("rev-parse", "HEAD")
         scheduled = source.startswith("antigravity-")
@@ -466,8 +467,6 @@ def begin(
         runs.execute("BEGIN IMMEDIATE")
         if scheduled:
             _check_scheduled_floor(runs, edition, base_sha)
-        if scheduled_slot is not None and scheduled_edition(scheduled_slot) != edition:
-            raise ValueError(f"Scheduled edition {edition} changed while preparing to start. Run its own trigger.")
         if reap_stale:
             _reap_stale_unpushed_run(runs, edition, max_idle_hours=max_idle_hours)
         return _begin(runs, edition, source, base_sha=base_sha)
@@ -692,9 +691,7 @@ def check_edition_reviews(
 
 
 def _check_publish_entry_window(edition: str) -> None:
-    first, last = edition_window(edition)
-    if not first <= datetime.now(BEIJING) <= last:
-        raise ValueError("Outside the Beijing window for entering publication.")
+    edition_window(edition)
 
 
 def advance(runs: sqlite3.Connection, token: str, phase: str) -> str:

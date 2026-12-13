@@ -487,12 +487,13 @@ class EditionRunTest(unittest.TestCase):
             patch.object(sys, "argv", ["edition_run.py", "begin", "--scheduled", "0730"]),
             patch.object(edition_run, "datetime", Clock),
             patch.object(edition_run, "verify_pages", side_effect=finish_previous_deployment),
+            redirect_stdout(StringIO()) as stdout,
             redirect_stderr(StringIO()) as stderr,
         ):
-            self.assertEqual(edition_run.main(), 1)
-        self.assertIn("Outside the Beijing run window for 0730", stderr.getvalue())
-        completed, = edition_run.status(self.runs)
-        self.assertEqual(completed["edition"], self.edition)
+            self.assertEqual(edition_run.main(), 0)
+        self.assertEqual(stderr.getvalue(), "")
+        self.assertEqual(json.loads(stdout.getvalue())["edition_id"], "2026-11-27_0730")
+        completed = next(row for row in edition_run.status(self.runs) if row["edition"] == self.edition)
         self.assertEqual(completed["status"], "complete")
         self.assertEqual(completed["deployed_commit"], sha)
 
@@ -2613,8 +2614,7 @@ class OperationalRegressionTest(unittest.TestCase):
             self.assertEqual(edition_run.scheduled_edition("1800"), "2026-11-26_1800")
 
             _FrozenDateTime._now = datetime(2026, 11, 27, 0, 1, tzinfo=edition_run.BEIJING)
-            with self.assertRaisesRegex(ValueError, "Outside the Beijing run window"):
-                edition_run.scheduled_edition("1800")
+            self.assertEqual(edition_run.scheduled_edition("1800"), "2026-11-26_1800")
 
         # Verify complete_superseded rejects non-ancestor commits & unauthorized gold/ content diffs cleanly
         with tempfile.TemporaryDirectory() as temporary:
@@ -2792,20 +2792,16 @@ class OperationalRegressionTest(unittest.TestCase):
                 return cls._now if tz is None else cls._now.astimezone(tz)
 
         with patch.object(edition_run, "datetime", _FrozenMiddayDT):
-            for hour, minute, should_pass in (
-                (11, 24, False),
-                (11, 25, True),
-                (11, 30, True),
-                (17, 30, True),
-                (17, 31, False),
+            for hour, minute in (
+                (11, 24),
+                (11, 25),
+                (11, 30),
+                (17, 30),
+                (17, 31),
             ):
                 with self.subTest(midday_time=f"{hour:02d}:{minute:02d}"):
                     _FrozenMiddayDT._now = datetime(2026, 11, 27, hour, minute, tzinfo=edition_run.BEIJING)
-                    if should_pass:
-                        self.assertEqual(edition_run.scheduled_edition("1130"), "2026-11-27_1130")
-                    else:
-                        with self.assertRaisesRegex(ValueError, "Outside the Beijing run window"):
-                            edition_run.scheduled_edition("1130")
+                    self.assertEqual(edition_run.scheduled_edition("1130"), "2026-11-27_1130")
 
         # 2. edition_run stale-lock reaping across 0730 -> 1130 -> 1800
         with tempfile.TemporaryDirectory() as temporary:
