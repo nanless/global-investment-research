@@ -59,6 +59,9 @@ class EditionResearchTests(unittest.TestCase):
             path = runs.receipt_path(root, EDITION, "filings")
             doc["attempts"][0]["started_at"] = "2026-11-30T11:30:00+08:00"
             save(path, doc)
+            self.assertEqual(runs.read_record(root, EDITION, "filings")["step"], "filings")
+            doc["attempts"][0]["started_at"] = "2026-11-30T18:02:00+08:00"
+            save(path, doc)
             with self.assertRaisesRegex(ValueError, "时间"):
                 runs.read_record(root, EDITION, "filings")
             state = {"edition_id": EDITION, "data_caveats": []}
