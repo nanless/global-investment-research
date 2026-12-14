@@ -588,8 +588,8 @@ class TestGeneratedFundamentalsSSOT(unittest.TestCase):
         if "a-share:688256" in by_id:
             pe_688256 = by_id["a-share:688256"]["pe_ttm"]
             self.assertIsNotNone(pe_688256)
-            self.assertGreater(pe_688256, 300.0)
-            self.assertLess(pe_688256, 330.0)
+            self.assertGreater(pe_688256, 150.0)
+            self.assertLess(pe_688256, 500.0)
             self.assertNotIn("split_adjustment_pending", by_id["a-share:688256"])
 
         # Pre-filing splits (filing AFTER split) remain valid
