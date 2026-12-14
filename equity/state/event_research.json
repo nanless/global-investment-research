@@ -8534,6 +8534,318 @@
         "available_at": "2026-12-13T23:29:04.889173+08:00",
         "provenance": "现行政策日历"
       }
+    ],
+    "brief:cn_pboc_nov_m2_tsf_and_900b_omo_20261214": [
+      {
+        "event_id": "brief:cn_pboc_nov_m2_tsf_and_900b_omo_20261214",
+        "title": "央行公布11月M2增7.1%与社融存量增7.0%，预告周二加码9,000亿跨年逆回购",
+        "detail": "12月14日17:07央行发布11月金融统计：M2余额361.04万亿元（同比+7.1%）、M1 117.67万亿元（+4.2%）、社融存量470.67万亿元（+7.0%），前11月住户贷款减1.80万亿而企事业增12.80万亿；同日央行净投+630亿并预告周二开展5,000亿6月买断式逆回购+4,000亿14天逆回购。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://www.pbc.gov.cn/zhengcehuobisi/125207/125213/125431/index.html",
+        "markets": [
+          "a_share",
+          "hk_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-14",
+        "authority": "中国人民银行",
+        "available_at": "2026-12-14T18:07:25.065249+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_mof_consumption_tax_retail_reform_20261214": [
+      {
+        "event_id": "brief:cn_mof_consumption_tax_retail_reform_20261214",
+        "title": "三部门2026年第31号文官宣：2027年起汽车与贵重首饰消费税后移零售环节",
+        "detail": "财政部、海关总署与税务总局联合发文明确，自2027年1月1日起将汽车、摩托车、游艇及其他贵重首饰和珠宝玉石消费税由生产进口环节后移至零售环节征收，其他首饰税率由10%下调至5%，金银铂钻维持5%税率，符合条件的二手交易免征。",
+        "category": "fiscal_policy",
+        "status": "已公布",
+        "source_url": "https://www.chinatax.gov.cn/chinatax/n810341/n810825/index.html",
+        "markets": [
+          "a_share",
+          "hk_stock",
+          "gold"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-14",
+        "authority": "财政部·海关总署·国家税务总局",
+        "available_at": "2026-12-14T18:07:25.065249+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:gold_sge_parity_left5of5_right1of4_20261214": [
+      {
+        "event_id": "brief:gold_sge_parity_left5of5_right1of4_20261214",
+        "title": "上金所纯金平水+1.46元点亮黄金左侧5/5全亮，右侧维持1/4红灯锁金矿0%",
+        "detail": "12月14日15:30上金所Au99.99官收797.51元/克（+0.95%，同分钟溢价仅+1.46元近平水），欧盘现货金回落至3,692.75美元（-0.99%）；叠加十年美债实际利率2.79%与两年利差+64基点双卡，右侧维持1/4红灯停，左侧5项触发全亮（左侧分88.1）。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-14&end_date=2026-12-14",
+        "markets": [
+          "gold",
+          "a_share",
+          "hk_stock",
+          "us_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-14",
+        "authority": "上海黄金交易所·美国财政部",
+        "available_at": "2026-12-14T18:07:25.065249+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:us_whitehouse_lisa_cook_hearing_orcl_20261214": [
+      {
+        "event_id": "brief:us_whitehouse_lisa_cook_hearing_orcl_20261214",
+        "title": "白宫今日闭门听证美联储理事库克罢免案，今晚甲骨文盘后迎AI资本开支大考",
+        "detail": "美东12月14日白宫将就美联储理事丽莎·库克罢免案举行三人闭门听证会（库克声明抵制），卡什卡利周日重申12比0加息立场；同日晚间美股盘后（周二晨06:00电话会）甲骨文发布2027财年二季报，周一盘前标普期指温和走强+0.66%。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://investor.oracle.com/financial-reporting/default.aspx",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-14",
+        "authority": "美联储·美股财报日历",
+        "available_at": "2026-12-14T18:07:25.065249+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_tuesday_traps_113615_st_8qdii_20261214": [
+      {
+        "event_id": "brief:cn_tuesday_traps_113615_st_8qdii_20261214",
+        "title": "周二A股多线硬排雷：金诚113615余3天、*ST晶华复牌、深市8只美股基金续停牌",
+        "detail": "金诚转债113615收429.515元距12/17末交易日仅剩3天（112元兑付忘卖忘转亏-73.92%）；周二新乳转债128142停牌、三诺123090末交易、晶华微更名*ST晶华、南国置业更名ST南置；今日16只高溢价美基停牌仍齐涨，深交所已公告明早续停8只（159509溢价37%）。",
+        "category": "regulation_trade",
+        "status": "已公布",
+        "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/",
+        "markets": [
+          "a_share",
+          "us_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-14",
+        "authority": "沪深证券交易所",
+        "available_at": "2026-12-14T18:07:25.065249+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:hk_00708_delisted_chk_futures_southbound_20261214": [
+      {
+        "event_id": "brief:hk_00708_delisted_chk_futures_southbound_20261214",
+        "title": "恒大汽车今晨除牌、三巽周三除牌，港交所官宣明年3月推港元人民币期货（CHK）",
+        "detail": "12月14日09:00恒大汽车00708.HK正式取消上市地位，港交所同日预告三巽集团06611.HK于12月16日09:00除牌，并宣布2027年3月1日推出港元兑离岸人民币期货（CHK）；当日恒科弹+2.04%、南向续买+50.69亿港元但主板缩量19.62%至1,722亿。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://www.hkex.com.hk/News/News-Release/2026/2612142news?sc_lang=zh-HK",
+        "markets": [
+          "hk_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-14",
+        "authority": "香港交易所",
+        "available_at": "2026-12-14T18:07:25.065249+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:jp_tankan_35y_high_eu_up_nonus_20261214": [
+      {
+        "event_id": "brief:jp_tankan_35y_high_eu_up_nonus_20261214",
+        "title": "日本短观大型制造业+27创35年新高提振日经涨1.94%，欧股普涨、东证513800贴水加深",
+        "detail": "12月14日日本央行公布四季度短观大型制造业景气升至+27创35年新高，推动日经225涨+1.94%、东证涨+0.96%；欧盘德国DAX(+0.46%)、斯托克50(+0.42%)、CAC(+0.45%)与富时(+0.23%)全线走强，台韩芯片反弹；唯印度11月批发物价飙至11.92%致Nifty微跌。",
+        "category": "macro_data",
+        "status": "已公布",
+        "source_url": "https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm",
+        "markets": [
+          "non_us_global_satellite",
+          "us_stock"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-14",
+        "authority": "日本央行·亚欧交易所",
+        "available_at": "2026-12-14T18:07:25.065249+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:global_boe_ecb_boj_triple_hike_week_20261214": [
+      {
+        "event_id": "brief:global_boe_ecb_boj_triple_hike_week_20261214",
+        "title": "本周迎美上游物价与英欧日三大央行连环加息及美股四巫日",
+        "detail": "周二21:30美国公布11月生产者物价指数，周三21:30迎美国零售与PMI初值；周四20:00英国央行与21:15欧洲央行、周五11:00日本央行连续议息并叠加美股四巫日期权期货集中到期。",
+        "category": "central_bank",
+        "status": "已公布",
+        "source_url": "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html",
+        "markets": [
+          "us_stock",
+          "non_us_global_satellite",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-14",
+        "authority": "英央行·欧央行·日本央行",
+        "available_at": "2026-12-14T18:07:25.065249+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_a_share_margin_1211_backfilled_20261214": [
+      {
+        "event_id": "brief:cn_a_share_margin_1211_backfilled_20261214",
+        "title": "12月11日三市两融挂账清零：全口径报22,267.64亿元（微降94.17亿元）",
+        "detail": "周一盘前沪深北三所披露12月11日两融终值合计22,267.64亿元（沪11,704.71亿、深10,489.06亿、北73.87亿），较前日22,361.80亿元温和下降94.17亿元，杠杆筹码稳定。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://www.sse.com.cn/market/othersdata/margin/sum/",
+        "markets": [
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-14",
+        "authority": "沪深北交易所",
+        "available_at": "2026-12-14T18:07:25.065249+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_cffex_ic2701_discount_widens_20261214": [
+      {
+        "event_id": "brief:cn_cffex_ic2701_discount_widens_20261214",
+        "title": "A股缩量普涨下中金所远月期指贴水逆势走阔：IC2701结算年化贴水跃至14.67%",
+        "detail": "12月14日尽管现货3,743股普涨，中金所次月合约折价大幅扩张：IF2701结算年化贴水11.43%、IH2701达11.70%、IC2701由9.85%扩至14.67%、IM2701由8.96%扩至13.29%。",
+        "category": "market_structure",
+        "status": "已公布",
+        "source_url": "https://www.cffex.com.cn/jysgg/",
+        "markets": [
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-14",
+        "authority": "中国金融期货交易所",
+        "available_at": "2026-12-14T18:07:25.065249+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_a_share_delist_probes_xihe_ipo_20261214": [
+      {
+        "event_id": "brief:cn_a_share_delist_probes_xihe_ipo_20261214",
+        "title": "*ST瑞茂与*ST东珠锁定面值退市，冀中能源立案跌4.87%，周三迎羲禾科技申购",
+        "detail": "*ST瑞茂（600180）与*ST东珠（603359）12月14日锁定连续20个交易日低于面值退市；冀中能源（000937）立案收跌4.87%、雅运股份实控人被立案、华升股份跌停；兆易创新实控人增持9,373.5万元、汇川技术注销74万股；科创板羲禾科技（688815）周三申购。",
+        "category": "regulation_trade",
+        "status": "已公布",
+        "source_url": "https://www.sse.com.cn/disclosure/listedinfo/announcement/",
+        "markets": [
+          "a_share"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-14",
+        "authority": "沪深交易所上市公司公告",
+        "available_at": "2026-12-14T18:07:25.065249+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "brief:cn_160213_10rmb_and_pension_17days_20261214": [
+      {
+        "event_id": "brief:cn_160213_10rmb_and_pension_17days_20261214",
+        "title": "国泰纳指160213恢复场外每日10元限购，2026年度个人养老金抵税仅剩17天",
+        "detail": "国泰纳指160213于12月14日起恢复场外每日10元限购，为1万元小额池提供绕开场内+15%至+37%高溢价的普惠定投通道；距2026年12月31日个人养老金年度1.2万元税前扣除截止仅剩17个自然日。",
+        "category": "regulation_trade",
+        "status": "已公布",
+        "source_url": "https://www.chinatax.gov.cn/chinatax/n810341/n810825/index.html",
+        "markets": [
+          "a_share",
+          "us_stock",
+          "rates_bonds_core"
+        ],
+        "securities": [],
+        "reference_date": "2026-12-14",
+        "authority": "国泰基金·国家税务总局",
+        "available_at": "2026-12-14T18:07:25.065249+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:us_whitehouse_cook_hearing_20261214": [
+      {
+        "event_id": "schedule:us_whitehouse_cook_hearing_20261214",
+        "title": "白宫三人小组闭门听证美联储理事丽莎·库克罢免案",
+        "detail": "库克公开抵制听证会，市场紧盯白宫后续法律动作对美联储独立性溢价及长端美债定价的影响。",
+        "category": "central_bank",
+        "status": "已排期",
+        "source_url": "https://www.federalreserve.gov/newsevents/calendar.htm",
+        "markets": [
+          "us_stock",
+          "rates_bonds_core",
+          "gold"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-14",
+        "scheduled_time_cst": "美东日内",
+        "date_precision": "window_tbd",
+        "available_at": "2026-12-14T18:07:25.065249+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:cn_pboc_900b_omo_and_8qdii_halts_20261215": [
+      {
+        "event_id": "schedule:cn_pboc_900b_omo_and_8qdii_halts_20261215",
+        "title": "周二开盘多线节点：央行9,000亿跨年逆回购、深市8只美股基金临停、*ST晶华复牌及新乳停牌/三诺末日",
+        "detail": "央行开展5,000亿6月买断式+4,000亿14天逆回购稳跨年；深市8只高溢价美股基金09:30–10:30临停；晶华微更名*ST晶华、南国置业更名ST南置；新乳转债128142停牌、三诺123090末交易、威唐123088摘牌。",
+        "category": "market_structure",
+        "status": "已排期",
+        "source_url": "https://www.sse.com.cn/disclosure/fund/announcement/",
+        "markets": [
+          "a_share",
+          "rates_bonds_core",
+          "us_stock"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-15",
+        "scheduled_time_cst": "09:30",
+        "date_precision": "exact",
+        "available_at": "2026-12-14T18:07:25.065249+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:hk_sanxun_06611_delist_20261216": [
+      {
+        "event_id": "schedule:hk_sanxun_06611_delist_20261216",
+        "title": "三巽集团（06611.HK）上午09:00正式除牌暨保济元和（07682.HK）挂牌",
+        "detail": "港交所已公告三巽集团12月16日09:00取消上市地位，同日09:30新股保济元和挂牌交易。",
+        "category": "market_structure",
+        "status": "已排期",
+        "source_url": "https://www.hkex.com.hk/News/News-Release/2026/2612142news?sc_lang=zh-HK",
+        "markets": [
+          "hk_stock"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-16",
+        "scheduled_time_cst": "09:00",
+        "date_precision": "exact",
+        "available_at": "2026-12-14T18:07:25.065249+08:00",
+        "provenance": "现行政策日历"
+      }
+    ],
+    "schedule:cn_xihe_688815_ipo_20261216": [
+      {
+        "event_id": "schedule:cn_xihe_688815_ipo_20261216",
+        "title": "科创板新股羲禾科技（688815 / 申购代码787815）网上申购",
+        "detail": "科创板新股网上申购日，须具备科创板权限与相应沪市市值，中签后按期缴款。",
+        "category": "market_structure",
+        "status": "已排期",
+        "source_url": "https://www.sse.com.cn/disclosure/listedinfo/announcement/",
+        "markets": [
+          "a_share"
+        ],
+        "securities": [],
+        "scheduled_for": "2026-12-16",
+        "scheduled_time_cst": "09:30",
+        "date_precision": "exact",
+        "available_at": "2026-12-14T18:07:25.065249+08:00",
+        "provenance": "现行政策日历"
+      }
     ]
   }
 }

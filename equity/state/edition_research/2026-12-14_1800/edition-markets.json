@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-14_1800",
+  "step": "edition-markets",
+  "attempts": [
+    {
+      "started_at": "2026-12-14T18:07:24+08:00",
+      "finished_at": "2026-12-14T18:07:41+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "market_observations.py",
+        "--refresh"
+      ],
+      "output_sha256": "5b9effbe5a371e88f64089828e285d9caddb10ed3e5f5bd3c23d7440d5d684ee",
+      "summary": "2026-12-14_1800 observations updated"
+    }
+  ]
+}

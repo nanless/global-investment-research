@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-14_1800",
+  "step": "market-quotes",
+  "attempts": [
+    {
+      "started_at": "2026-12-14T18:07:45+08:00",
+      "finished_at": "2026-12-14T18:07:52+08:00",
+      "status": "failed",
+      "returncode": 1,
+      "command": [
+        "market_accuracy_audit.py",
+        "source-check"
+      ],
+      "output_sha256": "36f3b543f931727868691c51699070043ce1a77b135b79b7c041aee37d9f4ea5",
+      "summary": "{'missing': 2, 'match': 70} [('上证指数', 'level_difference_only'), ('沪深300', 'match'), ('恒生指数', 'match'), ('标普500', 'match')]"
+    }
+  ]
+}
