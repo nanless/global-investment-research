@@ -11,7 +11,7 @@ import math
 import re
 from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -855,7 +855,21 @@ def verify_saved_quotes(root=ROOT):
             if item["group"] == "shenwan"
             else observations.source_url(market, code, expected[0][0], expected[-1][0])
         )
-        url = item["source_url"] if row.get("detail") else by_source
+        if row.get("detail"):
+            url = item["source_url"]
+        elif market == "a_share" and item["group"] != "shenwan":
+            valid_urls = {
+                observations.source_url(
+                    market,
+                    code,
+                    (date.fromisoformat(expected[0][0]) - timedelta(days=s)).isoformat(),
+                    expected[-1][0],
+                )
+                for s in (0, 1, 2, 3)
+            }
+            url = row.get("source_url") if row.get("source_url") in valid_urls else by_source
+        else:
+            url = by_source
         if row != compare_levels(market, item, expected, fresh, url, row.get("detail")):
             raise ValueError(f"价格重取回执计算不符 {code}")
     second = receipt["index_second_sources"]
