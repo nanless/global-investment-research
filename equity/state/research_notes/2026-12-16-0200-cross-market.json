@@ -1,0 +1,1331 @@
+{
+  "draft": {
+    "cutoff": "2026-12-16T02:00:16+08:00",
+    "desks": {
+      "domestic": {
+        "as_of": "2026-12-16T01:58:20+08:00",
+        "lead": "01:15后复查，沪深港仍未开市。交易所尚无足够数据判断15日杠杆资金的方向。本次补核了北交所前一日两融、港股卖空构成和国债期限利差。下文也核对了从活钱、存款到个人养老金的到账和退出条件。",
+        "sections": [
+          {
+            "paragraphs": [
+              "[上证指数](https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000001&startDate=20261214&endDate=20261215)收3,627.56点，跌0.14%。[沪深300](https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000300&startDate=20261214&endDate=20261215)下跌0.17%，收3,991.33点。[深证成指](https://www.szse.cn/api/market/ssjjhq/getHistoryData?cycleType=32&marketId=1&code=399001)上涨0.21%，收10,771.87点。[北证50](https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=899050&startDate=20261214&endDate=20261215)收824.55点，上涨0.48%。四个指数两涨两跌，市场没有同步转强。",
+              "按12月15日单日查询，[上交所](https://query.sse.com.cn/marketdata/tradedata/queryMargin.do?isPagination=true&beginDate=20261215&endDate=20261215)和[深交所](https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1837_xxpl&txtDate=2026-12-15&TABKEY=tab1)两融表都未返回记录。最近能配对的仍是14日，[沪市融资余额](https://query.sse.com.cn/marketdata/tradedata/queryMargin.do?isPagination=true&beginDate=20261214&endDate=20261215)11,535.36亿元，[深市](https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1837_xxpl&txtDate=2026-12-14&TABKEY=tab1)10,403.74亿元。判断15日是否净增加，须等两边都更新，再与合计21,939.10亿元比较。",
+              "北交所官网本次未能读取。[证券时报统计](https://wap.stockstar.com/detail/IG2026121500010520)显示，14日北交所融资余额为741,325.24万元，另有融券13.52万元。[东方财富三市汇总](https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPTA_RZRQ_LSHJ&columns=ALL&sortColumns=DIM_DATE&sortTypes=-1&pageSize=5&pageNumber=1&source=WEB&client=WEB)同日融资约22,013.23亿元，融券约299.80亿元。两项合计22,313.03亿元，与沪深两市融资口径不同。"
+            ],
+            "title": "A股｜两市融资和三市两融相差在哪"
+          },
+          {
+            "paragraphs": [
+              "[恒生指数](https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hsi&language=zh-hk)收22,126.36点，跌0.92%。[港交所南向成交](https://www.hkex.com.hk/eng/csm/DailyStat/data_tab_daily_20261215e.js)仍以15日为准，沪深合计净买102.77亿港元，扣除盈富基金后约78.60亿港元。即使扣去这只指数基金，剩余金额也包含其他基金。",
+              "[港交所收市日报](https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261215e.htm)把港元柜台卖空分成两部分，交易所买卖产品约102.36亿港元，其余约236.57亿港元。前者占全部港元卖空金额的30.20%，其中可能包含做市对冲。把两部分都看成投资者押注个股下跌，会高估卖压。",
+              "截至01:56，港交所16日的[中文](https://www1.hkexnews.hk/search/titleSearchServlet.do?sortDir=0&sortByOptions=DateTime&category=0&market=SEHK&stockId=&documentType=-1&fromDate=20261216&toDate=20261216&title=&searchType=1&tierID=0&lang=ZH&rowRange=10000)和[英文](https://www1.hkexnews.hk/search/titleSearchServlet.do?sortDir=0&sortByOptions=DateTime&category=0&market=SEHK&stockId=&documentType=-1&fromDate=20261216&toDate=20261216&title=&searchType=1&tierID=0&lang=EN&rowRange=10000)索引均未返回新记录。15日晚的[微创医疗](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1215/2026121501566_c.pdf)、[微创脑科学](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1215/2026121501570_c.pdf)公告仍指向继续停牌。持仓估值不能当作次日可取现金。",
+              "[香港金管局日表](https://api.hkma.gov.hk/public/market-data-and-statistics/daily-monetary-statistics/daily-figures-interbank-liquidity?offset=0&pagesize=3&sortby=end_of_date&sortorder=desc)显示，15日银行体系收市总结余540.65亿港元，16日及17日预测均为541.13亿港元。若实际收市低于400亿港元，暂停新增风险仓位。"
+            ],
+            "title": "港股｜卖空成交中有多少来自基金等产品"
+          },
+          {
+            "paragraphs": [
+              "复核[中债国债收益率曲线](https://yield.chinabond.com.cn/cbweb-pbc-web/pbc/more?locale=cn_zh)，15日两年期收益率为1.0778%，上一版把简表的1.08%写作1.0800%，本版改用原始曲线精度。十年期和三十年期分别为1.5010%、1.9380%，两者相差43.70个基点。一个基点等于0.01个百分点。",
+              "14日同一利差为44.61个基点，一天收窄0.91个基点。按1万元估算，期限从十年延至三十年，年化收益率差折合43.70元。若两只债基修正久期相差10年，利率同时上升0.05个百分点，久期较长的基金价格约多跌50元。估算未计利息、费用及价格与利率之间的非线性变化。"
+            ],
+            "title": "境内债券｜期限拉长二十年，利差继续缩小"
+          },
+          {
+            "paragraphs": [
+              "先看用钱日期，再比能拿到的金额。按[上交所12月15日收盘利率](https://yunhq.sse.com.cn:32042/v1/sh1/dayk/204001?select=date,open,high,low,close,volume&begin=-500&end=-1)和[实际占款计息规则](https://www.sse.com.cn/lawandrules/sselawsrules2025/bond/trading/currency/c/10781048/files/9c80d6d104164618b79f679aff8de1da.docx)，1万元若只计息一天，毛息约0.26元。换汇也要算两次价格，按[中行同一时刻牌价](https://www.boc.cn/sourcedb/whpj/)买入再卖出1,000美元，价差为28.10元。"
+            ],
+            "table": {
+              "headers": [
+                "渠道",
+                "最新核对",
+                "需要另查"
+              ],
+              "rows": [
+                [
+                  "活钱与逆回购",
+                  "12月15日，沪市一天期国债逆回购收盘年利率0.965%。",
+                  "下单时看成交利率、佣金、实际占款天数和转回银行卡的日期。"
+                ],
+                [
+                  "人民币存款",
+                  "[央行新规](https://jrj.sh.gov.cn/ZXYW178/20261130/5b405ee4a5464d0b99ff703e2684adb5.html)将个人大额存单认购起点下限调至10万元，2027年3月21日才生效。",
+                  "目前按各行当期发行条款核对起存额、利率和提前支取条件。"
+                ],
+                [
+                  "外币存款与理财",
+                  "北京时间12月16日01:55，中行每100美元现汇买入价669.00元、卖出价671.81元。",
+                  "客户购汇看银行卖出价，结汇看买入价。到期汇率及外币产品收益另算。"
+                ],
+                [
+                  "债券与债基",
+                  "12月15日，[中债国债收益率曲线](https://yield.chinabond.com.cn/cbweb-pbc-web/pbc/more?locale=cn_ZH)的10年期为1.5010%，30年期为1.9380%。",
+                  "曲线只反映市场利率。债基另查久期、信用风险、费用和赎回到账日。"
+                ],
+                [
+                  "公募、理财与投顾",
+                  "2026年1月1日起，[公募销售新规](https://www.csrc.gov.cn/csrc/c101954/c7606091/7606091/files/%E9%99%84%E4%BB%B61%EF%BC%9A%E5%85%AC%E5%BC%80%E5%8B%9F%E9%9B%86%E8%AF%81%E5%88%B8%E6%8A%95%E8%B5%84%E5%9F%BA%E9%87%91%E9%94%80%E5%94%AE%E8%B4%B9%E7%94%A8%E7%AE%A1%E7%90%86%E8%A7%84%E5%AE%9A.pdf)要求持续持有超过一年的份额停收销售服务费，货币基金及证监会认可的其他基金除外。",
+                  "未达标的存量基金有12个月调整期，查合同变更公告。投顾费和银行理财收费分别看协议。"
+                ]
+              ]
+            },
+            "title": "五类家庭资金怎样比较"
+          },
+          {
+            "paragraphs": [
+              "[广州市社保中心12月14日提醒](https://rsj.gz.gov.cn/ywzt/ztbd/bwyc/sb/content/post_11152353.html)，2026年度个人养老金缴存到12月31日截止。要看资金有没有实际到账，未用额度不能结转。按[个人养老金个税政策](https://jiangsu.chinatax.gov.cn/art/2024/12/16/art_8349_485802.html)，每年最多据实扣除1.2万元，账户内投资收益暂免个税，领取时单独按3%计税。",
+              "跨税档时，缴满1.2万元能省多少税？假设居民个人扣除这笔缴费前，全年综合所得应纳税所得额为3.7万元。按[综合所得税率表](https://guangdong.chinatax.gov.cn/gdsw/zcfk/2018-09/29/content_345c96701a3a49cbbb10cdcc11b32088.shtml)，其中1,000元少缴10%，其余1.1万元少缴3%，合计少缴430元。这里只算当年税差。取钱还要符合[领取条件](https://fgk.chinatax.gov.cn/zcfgk/c100013/c5242402/content.html)，例如申请前两年内累计领取失业保险金满12个月。",
+              "有提前用钱的可能，分红险要先查对应保单年度的保证退保金。按[人身保险披露规则](https://policy.mofcom.gov.cn/claw/clawContent.shtml?id=96355)，现金红利实现率比较的是实际派发额与演示额。即使达到100%，也只能说明当期现金红利达到演示金额，不能据此推算退保时能收回多少本金。",
+              "私募基金和标品信托分开核资格。按[证监会私募基金规则](https://www.csrc.gov.cn/csrc/c106256/c1653981/content.shtml)，普通个人除具备相应风险识别和承担能力外，投资单只私募基金至少100万元，且金融资产至少300万元或近三年个人年均收入至少50万元。[基金业协会披露细则](https://www.amac.org.cn/xwfb/tzgg/202606/t20260605_27780.html)已于9月1日施行，持有人可按基金类型核对报告。"
+            ],
+            "table": {
+              "headers": [
+                "渠道",
+                "最新核对",
+                "需要另查"
+              ],
+              "rows": [
+                [
+                  "储蓄险",
+                  "保证利益和非保证红利分列。缺少个人保单现金价值表，无法核算提前退保的实际回报。",
+                  "核对累计保费、已领年金、退保扣费和当年红利通知。"
+                ],
+                [
+                  "个人养老金",
+                  "按实际到账金额核当年可扣除额，开户本身不产生扣除。",
+                  "查剩余额度、银行年末入账截止时间和平台扣除凭证。未取得个别产品报价。"
+                ],
+                [
+                  "私募与标品信托",
+                  "[资产管理信托新规](https://jrj.sh.gov.cn/YWTBZCCX166/20261102/5908a7dc549a4ef0bdad4339931f92a0.html)自2027年1月1日起施行。届时新开展的业务，除另有规定外，开放式信托开放周期至少7天，封闭式期限至少90天。",
+                  "存量产品另核合同及整改安排。未取得个别产品净值或报价，须查开放日、到账日、管理费和业绩报酬。"
+                ]
+              ]
+            },
+            "title": "个人养老金年末缴存，储蓄险和私募产品如何退出"
+          }
+        ],
+        "sources": [
+          {
+            "known_at": "2026-12-16T01:56:06+08:00",
+            "name": "上证指数",
+            "sha256": "98fc45f4a5b194bd5bbd97052ca73b63be5a091a15f3a0ee151b72e3ac074a93",
+            "url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000001&startDate=20261214&endDate=20261215"
+          },
+          {
+            "known_at": "2026-12-16T01:56:03+08:00",
+            "name": "沪深300",
+            "sha256": "5214c54a473905c523380d7ac899c8e5a0864fb65026092512e805c0d639053f",
+            "url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=000300&startDate=20261214&endDate=20261215"
+          },
+          {
+            "known_at": "2026-12-16T01:56:07+08:00",
+            "name": "深证成指",
+            "sha256": "0994504e3b0e0169a098071f8d8249f6d7d9ce76d9176b34736d3785ea4563af",
+            "url": "https://www.szse.cn/api/market/ssjjhq/getHistoryData?cycleType=32&marketId=1&code=399001"
+          },
+          {
+            "known_at": "2026-12-16T01:56:07+08:00",
+            "name": "北证50",
+            "sha256": "769322bbec0cf01e813b0a1f8990cfc1c41205943a200fcef293670109eb8a83",
+            "url": "https://www.csindex.com.cn/csindex-home/perf/index-perf?indexCode=899050&startDate=20261214&endDate=20261215"
+          },
+          {
+            "known_at": "2026-12-16T01:56:30+08:00",
+            "name": "上交所",
+            "sha256": "24008d6bfec657f9bfbbf963b73196e1e6a243ab08dad8381505e91b62d661f8",
+            "url": "https://query.sse.com.cn/marketdata/tradedata/queryMargin.do?isPagination=true&beginDate=20261215&endDate=20261215"
+          },
+          {
+            "known_at": "2026-12-16T01:56:03+08:00",
+            "name": "深交所",
+            "sha256": "f2027093ad4f38892a293b53920872c07892463e837785b0e8cf41d7d6a810d9",
+            "url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1837_xxpl&txtDate=2026-12-15&TABKEY=tab1"
+          },
+          {
+            "known_at": "2026-12-16T01:56:04+08:00",
+            "name": "沪市融资余额",
+            "sha256": "1aece9f187079b70fe1c8eaf18e50fb0e2b2c71ee377172ebbcc461a5a2e06fa",
+            "url": "https://query.sse.com.cn/marketdata/tradedata/queryMargin.do?isPagination=true&beginDate=20261214&endDate=20261215"
+          },
+          {
+            "known_at": "2026-12-16T01:56:03+08:00",
+            "name": "深市",
+            "sha256": "81b0071dd05cb4919094f75aa8816e13e61d0e421dae4353878084b2d88bb857",
+            "url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1837_xxpl&txtDate=2026-12-14&TABKEY=tab1"
+          },
+          {
+            "known_at": "2026-12-16T01:56:29+08:00",
+            "name": "证券时报数据宝",
+            "sha256": "c58fb229747ef90af5be0fce792a68d699242a775d20be2cc1353b4877546541",
+            "url": "https://wap.stockstar.com/detail/IG2026121500010520"
+          },
+          {
+            "known_at": "2026-12-16T01:56:06+08:00",
+            "name": "东方财富三市汇总",
+            "sha256": "a0984ec21d5f5aa186b39fbff4e0e691721d73ea90d274fd9a8587d776f08429",
+            "url": "https://datacenter-web.eastmoney.com/api/data/v1/get?reportName=RPTA_RZRQ_LSHJ&columns=ALL&sortColumns=DIM_DATE&sortTypes=-1&pageSize=5&pageNumber=1&source=WEB&client=WEB"
+          },
+          {
+            "known_at": "2026-12-16T01:56:12+08:00",
+            "name": "恒生指数",
+            "sha256": "9478b730b82e02933fe20200fc0c5cc8fd5c926ca30bbea5ebf4c919d07aae3e",
+            "url": "https://www.hsi.com.hk/api/wsit-hsi-ddoc-ea-public-website-proxy/v1/product-data/pub/series/metadata/v2?data=values&seriesCode=hsi&language=zh-hk"
+          },
+          {
+            "known_at": "2026-12-16T01:56:05+08:00",
+            "name": "港交所南向成交",
+            "sha256": "fef79d0952aa2321e894f32688145c56d9e1c6ad76ec5866b1a4ca2e28361107",
+            "url": "https://www.hkex.com.hk/eng/csm/DailyStat/data_tab_daily_20261215e.js"
+          },
+          {
+            "known_at": "2026-12-16T01:56:11+08:00",
+            "name": "港交所收市日报",
+            "sha256": "efe270af449ea46b46b3959ba362593c946a9d131225bedcbd501796f8d76de0",
+            "url": "https://www.hkex.com.hk/eng/stat/smstat/dayquot/d261215e.htm"
+          },
+          {
+            "known_at": "2026-12-16T01:56:09+08:00",
+            "name": "港交所中文披露",
+            "sha256": "5e4769ed8ad3e21440db53db94dc1284a28f0db0290c04ad57f91507d5bb1c97",
+            "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?sortDir=0&sortByOptions=DateTime&category=0&market=SEHK&stockId=&documentType=-1&fromDate=20261216&toDate=20261216&title=&searchType=1&tierID=0&lang=ZH&rowRange=10000"
+          },
+          {
+            "known_at": "2026-12-16T01:56:34+08:00",
+            "name": "港交所英文披露",
+            "sha256": "88c2b870659dce0f6e6074e4f18726bd19899b6996ab18fa361009194f9f6999",
+            "url": "https://www1.hkexnews.hk/search/titleSearchServlet.do?sortDir=0&sortByOptions=DateTime&category=0&market=SEHK&stockId=&documentType=-1&fromDate=20261216&toDate=20261216&title=&searchType=1&tierID=0&lang=EN&rowRange=10000"
+          },
+          {
+            "known_at": "2026-12-16T01:56:06+08:00",
+            "name": "微创医疗",
+            "sha256": "086bcb8a5f7d793d5c0b3ffbc4e76cbcf3b36a555e01701c1349054f916f6a64",
+            "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1215/2026121501566_c.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "微创脑科学",
+            "sha256": "6853eaf76a949bde4dacd3b0cb01c452317d01bd9037d343d5aedbf85a9c2dc4",
+            "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2026/1215/2026121501570_c.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:56:05+08:00",
+            "name": "香港金管局日表",
+            "sha256": "404a88f9d0a8e349eedbc33108bbb8ad53fefce45d2650d0f2cdca5158d21cf5",
+            "url": "https://api.hkma.gov.hk/public/market-data-and-statistics/daily-monetary-statistics/daily-figures-interbank-liquidity?offset=0&pagesize=3&sortby=end_of_date&sortorder=desc"
+          },
+          {
+            "known_at": "2026-12-16T01:56:05+08:00",
+            "name": "中债国债收益率曲线",
+            "sha256": "09e366c5b1a877198f842b2aafea665cef05fb86ec2954146f353d50438cc585",
+            "url": "https://yield.chinabond.com.cn/cbweb-pbc-web/pbc/more?locale=cn_zh"
+          },
+          {
+            "known_at": "2026-12-16T01:57:31+08:00",
+            "name": "中债15日完整曲线",
+            "sha256": "4b956efd11aa2dcdf136ac24000d0bcb7dccd42d590f457971699ff0d6385f89",
+            "url": "https://yield.chinabond.com.cn/cbweb-pbc-web/pbc/query?&workTime=2026-12-15&locale=cn_zh"
+          },
+          {
+            "known_at": "2026-12-16T01:57:31+08:00",
+            "name": "中债14日完整曲线",
+            "sha256": "3127f5a29f62e6cc7bf0a8fa9b9d56fae48a411a5e1277ea4e629dca1ca9f641",
+            "url": "https://yield.chinabond.com.cn/cbweb-pbc-web/pbc/query?&workTime=2026-12-14&locale=cn_zh"
+          },
+          {
+            "known_at": "2026-12-16T01:57:16+08:00",
+            "name": "中债历史简表",
+            "sha256": "5ca43d773a4642a14f897b4027b927c57997898261a778b85c6ca2751f6f9e44",
+            "url": "https://yield.chinabond.com.cn/cbweb-mn/pgxh/historyQuery?startDate=2026-12-11&endDate=2026-12-15&gjqx=0.25%2C0.5%2C1%2C2%2C3%2C5%2C7%2C10%2C30&locale=cn_ZH"
+          },
+          {
+            "known_at": "2026-12-16T01:56:41+08:00",
+            "name": "上交所沪市一天期国债逆回购日线（204001）",
+            "sha256": "f9a074272065fa456387d60f833a18422129815eac3bee6b4212342931467d0b",
+            "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/204001?select=date,open,high,low,close,volume&begin=-500&end=-1"
+          },
+          {
+            "known_at": "2026-12-16T01:57:11+08:00",
+            "name": "上交所债券通用质押式回购交易指引第二十五条",
+            "sha256": "b148bd3ce4e9fae7bce6d4328cfa4caf95999e068fa29f03d9a65f74550d1844",
+            "url": "https://www.sse.com.cn/lawandrules/sselawsrules2025/bond/trading/currency/c/10781048/files/9c80d6d104164618b79f679aff8de1da.docx"
+          },
+          {
+            "known_at": "2026-12-16T01:56:41+08:00",
+            "name": "中国人民银行公告〔2026〕第30号《大额存单管理办法》（上海市委金融办转载）",
+            "sha256": "9f4163b7ccce92f76405b951c705bfc1c3156d77db2e5a32329bd6f7a5c7ee29",
+            "url": "https://jrj.sh.gov.cn/ZXYW178/20261130/5b405ee4a5464d0b99ff703e2684adb5.html"
+          },
+          {
+            "known_at": "2026-12-16T01:56:41+08:00",
+            "name": "中国银行外汇牌价（北京时间12月16日01:55:05）",
+            "sha256": "27b03f95e4e71f4b0d395b424fa81a9fe59c7b182fcfe15bbbca9e603f39051d",
+            "url": "https://www.boc.cn/sourcedb/whpj/"
+          },
+          {
+            "known_at": "2026-12-16T01:56:41+08:00",
+            "name": "中央结算公司12月15日国债及其他债券收益率曲线",
+            "sha256": "09e366c5b1a877198f842b2aafea665cef05fb86ec2954146f353d50438cc585",
+            "url": "https://yield.chinabond.com.cn/cbweb-pbc-web/pbc/more?locale=cn_ZH"
+          },
+          {
+            "known_at": "2026-12-16T01:57:11+08:00",
+            "name": "证监会《公开募集证券投资基金销售费用管理规定》第十一、十八、二十九条",
+            "sha256": "af9893827fc79e7f18e89edb2fc2e855d7fff3bb55e070b90be7b0a78d1ac08c",
+            "url": "https://www.csrc.gov.cn/csrc/c101954/c7606091/7606091/files/%E9%99%84%E4%BB%B61%EF%BC%9A%E5%85%AC%E5%BC%80%E5%8B%9F%E9%9B%86%E8%AF%81%E5%88%B8%E6%8A%95%E8%B5%84%E5%9F%BA%E9%87%91%E9%94%80%E5%94%AE%E8%B4%B9%E7%94%A8%E7%AE%A1%E7%90%86%E8%A7%84%E5%AE%9A.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:56:31+08:00",
+            "name": "广州市社保中心｜2026年度个人养老金缴存提醒（12月14日）",
+            "sha256": "ab63a8d976f8b3ead37e6724dd4b7a0d8bd1da35ad276fcce3eeb23fed018709",
+            "url": "https://rsj.gz.gov.cn/ywzt/ztbd/bwyc/sb/content/post_11152353.html"
+          },
+          {
+            "known_at": "2026-12-16T01:56:31+08:00",
+            "name": "财政部、税务总局｜个人养老金个税优惠公告",
+            "sha256": "3c20b517f5f52b656533ba08f2916aea5769576be5ba1a5d885ae400489b9259",
+            "url": "https://jiangsu.chinatax.gov.cn/art/2024/12/16/art_8349_485802.html"
+          },
+          {
+            "known_at": "2026-12-16T01:57:27+08:00",
+            "name": "个人所得税法｜综合所得税率表",
+            "sha256": "369be99d79f7f382ede62eff6ad2bcd2a64f52fcd41ca43185be6cd8568e12c0",
+            "url": "https://guangdong.chinatax.gov.cn/gdsw/zcfk/2018-09/29/content_345c96701a3a49cbbb10cdcc11b32088.shtml"
+          },
+          {
+            "known_at": "2026-12-16T01:56:31+08:00",
+            "name": "人社部等五部门｜个人养老金领取条件",
+            "sha256": "5cc344ea8de7af150b6be0ccd16c08f09f3b7bd5638db281603513a6e8cff408",
+            "url": "https://fgk.chinatax.gov.cn/zcfgk/c100013/c5242402/content.html"
+          },
+          {
+            "known_at": "2026-12-16T01:56:50+08:00",
+            "name": "原银保监会｜一年期以上人身保险产品信息披露规则",
+            "sha256": "eebc2dc8753f260b96a3c54430a4e24c2862377c9fc7cf765ddf2e710c1e1d5e",
+            "url": "https://policy.mofcom.gov.cn/claw/clawContent.shtml?id=96355"
+          },
+          {
+            "known_at": "2026-12-16T01:56:31+08:00",
+            "name": "中国证监会｜私募投资基金监督管理暂行办法",
+            "sha256": "cad51d50cb3af6804f4b4d22ad213dc5bed1ebb841018706951af21007cbbc7d",
+            "url": "https://www.csrc.gov.cn/csrc/c106256/c1653981/content.shtml"
+          },
+          {
+            "known_at": "2026-12-16T01:56:31+08:00",
+            "name": "中国证券投资基金业协会｜私募基金信息披露实施细则及报告模板",
+            "sha256": "0c06c8a2e88e5e5e7bac6373624ddeb00a646c71527ad6007fdf0dd03daafa51",
+            "url": "https://www.amac.org.cn/xwfb/tzgg/202606/t20260605_27780.html"
+          },
+          {
+            "known_at": "2026-12-16T01:56:49+08:00",
+            "name": "金融监管总局｜资产管理信托管理办法（2027年1月1日起施行）",
+            "sha256": "a1c80a32171a925f85bae4b4737a39a841202a65b25089f959a0fe6cac577068",
+            "url": "https://jrj.sh.gov.cn/YWTBZCCX166/20261102/5908a7dc549a4ef0bdad4339931f92a0.html"
+          }
+        ],
+        "title": "沪深融资仍待披露，港股卖空要分开看"
+      },
+      "funds": {
+        "as_of": "2026-12-16T01:58:22+08:00",
+        "lead": "12 月 16 日早盘跨境基金停牌安排与上版一致。深市 11 只跨境基金昨收溢价最低也有 10.81%。按昨收买入 1 万元，如果底层资产不动、溢价消失，账面损失约 976 至 2,772 元。",
+        "sections": [
+          {
+            "paragraphs": [
+              "与 01:15 版相比，名单、计划复牌时间均未变。[上交所停复牌表](https://www.sse.com.cn/disclosure/dealinstruc/suspension/fund/)显示，沪市下列 10 只均从 9:15 停至 10:30。[富国纳指 513870](https://www.fullgoal.com.cn/fundDetail/513870/index.html)列在表中，管理人官网能查到的最新停牌公告仍为 15 日。16 日时间按交易所安排。",
+              "[深交所 16 日汇总表](https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1798&TABKEY=tab1&txtKsrq=2026-12-16&txtZzrq=2026-12-16&PAGENO=1)截至核对时仍为空。下列深市 11 只均有管理人公告，开市起停牌，10:30 起复牌。深市这 11 只与沪市[全球芯片](https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-16/501225_20261216_ADZ7.pdf)明确写明停牌期间照常办理赎回。小额持有人还须核对赎回份额门槛和到账日。",
+              "午间重点看[华泰柏瑞纳指](https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-16/513110_20261216_7UQG.pdf)和[中韩半导体](https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-16/513310_20261216_FQBZ.pdf)。若午间收盘溢价仍高，管理人可申请下午盘中再停至收盘，是否执行另看公告。[纳指生物科技 513290](https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-16/513290_20261216_VOWX.pdf)和[白银 161226](https://static.cninfo.com.cn/finalpage/2026-12-16/1225727622.PDF)仅有溢价风险提示，未据此计入开盘临停。"
+            ],
+            "table": {
+              "headers": [
+                "市场与方向",
+                "基金代码",
+                "计划复牌"
+              ],
+              "rows": [
+                [
+                  "沪市纳斯达克100",
+                  "513100、513110、513300、513390、513870",
+                  "10:30"
+                ],
+                [
+                  "沪市标普500、美国50",
+                  "513500、513650、513850",
+                  "10:30"
+                ],
+                [
+                  "沪市中韩半导体、全球芯片",
+                  "513310、501225",
+                  "10:30"
+                ],
+                [
+                  "深市纳斯达克100",
+                  "159501、159513、159632、159659、159660、159696、159941",
+                  "10:30"
+                ],
+                [
+                  "深市纳指科技、标普500、美国50",
+                  "159509、159612、159655、159577",
+                  "10:30"
+                ]
+              ]
+            },
+            "title": "沪市 10 只、深市 11 只计划 10:30 复牌"
+          },
+          {
+            "paragraphs": [
+              "下表按 12 月 15 日收盘时点计算，点击代码可查公告。深市 11 只的参考溢价均超过 10%。其中 7 只跟踪纳斯达克 100 的基金，溢价从大成 15.52% 到易方达 20.64%。假设参考净值不动、溢价完全消失，每万元损失相差约 368 元。",
+              "景顺纳指科技 159509 跟踪的是科技指数。其溢价为 2.588 ÷ 1.8707 − 1，约 38.34%。损失要以买价为分母，即 10,000 ×（1 − 1.8707 ÷ 2.588），约 2,772 元。表中均未计费用及整手限制。",
+              "沪市[南方标普500](https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-16/513650_20261216_0JZS.pdf)收 1.901 元，同期参考净值 1.6881 元，溢价 12.61%。复牌后用最新卖一价和同期参考净值重算。本报告以 2% 为回避线，达到该水平或估值滞后时先等。"
+            ],
+            "table": {
+              "headers": [
+                "深市代码",
+                "收盘价（元）",
+                "参考净值（元）",
+                "溢价",
+                "每万元可能损失（元）"
+              ],
+              "rows": [
+                [
+                  "[159509](https://static.cninfo.com.cn/finalpage/2026-12-16/1225727379.PDF)",
+                  "2.588",
+                  "1.8707",
+                  "38.34%",
+                  "2,772"
+                ],
+                [
+                  "[159696](https://static.cninfo.com.cn/finalpage/2026-12-16/1225727620.PDF)",
+                  "1.948",
+                  "1.6147",
+                  "20.64%",
+                  "1,711"
+                ],
+                [
+                  "[159501](https://static.cninfo.com.cn/finalpage/2026-12-16/1225727375.PDF)",
+                  "1.960",
+                  "1.6283",
+                  "20.37%",
+                  "1,692"
+                ],
+                [
+                  "[159659](https://static.cninfo.com.cn/finalpage/2026-12-16/1225727378.PDF)",
+                  "2.233",
+                  "1.8747",
+                  "19.11%",
+                  "1,605"
+                ],
+                [
+                  "[159941](https://static.cninfo.com.cn/finalpage/2026-12-16/1225727621.PDF)",
+                  "1.540",
+                  "1.2950",
+                  "18.92%",
+                  "1,591"
+                ],
+                [
+                  "[159660](https://static.cninfo.com.cn/finalpage/2026-12-16/1225727385.PDF)",
+                  "2.226",
+                  "1.8938",
+                  "17.54%",
+                  "1,492"
+                ],
+                [
+                  "[159632](https://static.cninfo.com.cn/finalpage/2026-12-16/1225727386.PDF)",
+                  "2.295",
+                  "1.9688",
+                  "16.57%",
+                  "1,421"
+                ],
+                [
+                  "[159513](https://static.cninfo.com.cn/finalpage/2026-12-16/1225727387.PDF)",
+                  "1.666",
+                  "1.4422",
+                  "15.52%",
+                  "1,343"
+                ],
+                [
+                  "[159612](https://static.cninfo.com.cn/finalpage/2026-12-16/1225727384.PDF)",
+                  "1.970",
+                  "1.7376",
+                  "13.37%",
+                  "1,180"
+                ],
+                [
+                  "[159655](https://static.cninfo.com.cn/finalpage/2026-12-16/1225727376.PDF)",
+                  "1.917",
+                  "1.7015",
+                  "12.67%",
+                  "1,124"
+                ],
+                [
+                  "[159577](https://static.cninfo.com.cn/finalpage/2026-12-16/1225727383.PDF)",
+                  "1.532",
+                  "1.3825",
+                  "10.81%",
+                  "976"
+                ]
+              ]
+            },
+            "title": "同样跟踪纳斯达克 100，买贵的代价能差多少"
+          },
+          {
+            "paragraphs": [
+              "[深交所行情](https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_fund_child&TABKEY=tab1&txtDm=161226)显示，国投白银上市开放式基金（LOF）161226 于 15 日收 1.281 元。[天天基金](https://fund.eastmoney.com/161226.html)和[新浪财经](https://stock.finance.sina.com.cn/fundInfo/view/FundInfo_LSJZ.php?symbol=161226)均已列出 15 日单位净值 1.1284 元，同日溢价约 13.52%。[深交所净值表](https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1785_child&TABKEY=tab1&txtDm=161226)仍只更新至 14 日的 1.1570 元，15 日数值待交易所补登。",
+              "[景顺长城](https://www.igwfmc.com/main/jjcp/product.html)最新公布的仍是 14 日净值，纳指科技为 1.8705 元，全球芯片为 2.2652 元。全球芯片 15 日收 2.826 元，较上日净值高 24.76%。[富国纳指收盘价](https://yunhq.sse.com.cn:32042/v1/sh1/dayk/513870?select=date,open,high,low,close,volume,amount&begin=-10&end=-1)为 1.951 元，较 14 日净值 1.6511 元高 18.16%。两项差额都包含境外交易和汇率变化，不能当成实时溢价。"
+            ],
+            "title": "白银的新净值可以同日比，跨境基金仍要看日期"
+          },
+          {
+            "paragraphs": [
+              "[富国纳指申赎清单](https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode=513870)仍标注 15 日，当天最小申赎单位 100 万份，按[上交所规则](https://star.sse.com.cn/services/tradingtech/data/c/10831317/files/3a5b2285a65f40b5a571547b9869c92d.pdf)仅允许赎回。16 日能否申购待新清单确认。场内恢复交易也不代表场外合格境内机构投资者基金（QDII）恢复申购。",
+              "[国泰纳指 160213](https://st.gtfund.com/report/2026/12/%E5%85%B3%E4%BA%8E%E5%9B%BD%E6%B3%B0%E7%BA%B3%E6%96%AF%E8%BE%BE%E5%85%8B100%E6%8C%87%E6%95%B0%E8%AF%81%E5%88%B8%E6%8A%95%E8%B5%84%E5%9F%BA%E9%87%91%E6%81%A2%E5%A4%8D%E7%94%B3%E8%B4%AD%E5%8F%8A%E5%AE%9A%E6%9C%9F%E5%AE%9A%E9%A2%9D%E6%8A%95%E8%B5%84%E4%B8%9A%E5%8A%A1%EF%BC%88%E9%99%90%E5%88%B6%E5%A4%A7%E9%A2%9D%EF%BC%89%E7%9A%84%E5%85%AC%E5%91%8A.pdf)自 14 日起，每个基金账户每天申购和定投合计限 10 元。[天天基金](https://fund.eastmoney.com/160213.html)显示相同上限。若当天已定投 10 元，再买可能部分或全部确认失败。",
+              "[大成纳指联接](https://www.dcfund.com.cn/plat_files/upload/ann_upload/20261126/202611261795698779141.pdf)自 11 月 30 日起，每账户每天直销上限 50 元，各代销机构上限 5 元。[A 类 000834](https://fund.eastmoney.com/000834.html)、[C 类 008971](https://fund.eastmoney.com/008971.html)分别计算，各自合并申购与定投。天天基金两类都显示 5 元，支付宝实时受理情况尚未核实。"
+            ],
+            "title": "场外限额要按账户和份额核对"
+          },
+          {
+            "paragraphs": [
+              "下列两只公募不动产投资信托基金（REITs）单独统计，未计入前述跨境基金。12月16日，[红土创新盐田港（180301）](https://static.cninfo.com.cn/finalpage/2026-12-16/1225727366.PDF)和[红土创新深圳安居（180501）](https://static.cninfo.com.cn/finalpage/2026-12-16/1225727365.PDF)因分红公告开市停牌一小时，计划10:30复牌。两只基金均在12月16日至18日暂停跨系统转托管。场内持有人要分清三个日期，18日登记，21日除息，23日发放现金红利。",
+              "按公告方案，登记日各持有1万份，盐田港本次分红223.80元，深圳安居244.30元。除息后要把份额市值和现金红利合起来看。单次分红金额不能直接当作投资收益。",
+              "可转债持有人要先查最后交易日，再查还能转股到哪天。[广核转债（127110）](https://static.cninfo.com.cn/finalpage/2026-12-16/1225726889.PDF)12月24日起停止交易，28日收市后仍未转股的部分将按每张100.19元强制赎回，含息含税。赎回日为29日，投资者预计到2027年1月6日才能收到款项。",
+              "[华夏豆粕期货ETF（159985）](https://static.cninfo.com.cn/finalpage/2026-12-12/1225720883.PDF)自12月14日起暂停申购，公告称赎回和场内交易仍可办理。12月15日[深交所收盘价](https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_fund_child&TABKEY=tab1&txtDm=159985)为2.129元，较[腾讯收盘后行情](https://qt.gtimg.cn/q=sz159985)列示的参考净值2.0551元高3.60%，超过本研究2%的回避线。该参考值不能代替正式单位净值，也不能沿用到16日开盘。"
+            ],
+            "table": {
+              "headers": [
+                "渠道",
+                "最新核对",
+                "需要另查"
+              ],
+              "rows": [
+                [
+                  "可转债",
+                  "[风语转债（113643）](https://static.cninfo.com.cn/finalpage/2026-12-16/1225727399.PDF)12月16日公告确认提前赎回，按每张面值100元加当期应计利息计算。",
+                  "本次公告未列具体赎回日。查后续实施公告和券商转股截止时间，市场价高于赎回价时尤其要注意差额。"
+                ],
+                [
+                  "公募不动产投资信托基金（REITs）",
+                  "[建信中关村（508099）](https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-09/508099_20261209_S6FY.pdf)12月17日解禁1.8亿份，[华夏安博仓储（180306）](https://static.cninfo.com.cn/finalpage/2026-12-15/1225724036.PDF)12月21日解禁9,804万份。",
+                  "解禁增加可交易份额，实际卖出量仍未知。查买卖报价和可成交数量，避免把最新成交价当作整笔卖出价。"
+                ],
+                [
+                  "非金商品基金",
+                  "[国投白银（161226）](https://static.cninfo.com.cn/finalpage/2026-12-16/1225727622.PDF)12月16日提示溢价风险。15日收盘价1.281元，公告引用的1.1570元净值对应14日。",
+                  "两个日期不同，不能据此算15日同日溢价。管理人可能申请临停，交易时段仍以交易所通知为准。"
+                ]
+              ]
+            },
+            "title": "两只不动产基金因分红停牌，另查转债强赎和商品基金溢价"
+          }
+        ],
+        "sources": [
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "纳指生物科技ETF汇添富 513290 公告",
+            "sha256": "10dcd336737370d495bb79f426b47f93513e3f0027d6ea29fff6582082f12037",
+            "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-16/513290_20261216_VOWX.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "美国50ETF易方达 513850 公告",
+            "sha256": "cbee9a3a474ed39d464c8dd6d473d98afd9e932551ec5bc5c0f121a2aa1093d7",
+            "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-16/513850_20261216_AU2Q.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "标普500ETF南方 513650 公告",
+            "sha256": "a2f5d4bd29586cac8fca6b8b8607997263cf0a764071cbb7377a3044ec7ac56e",
+            "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-16/513650_20261216_0JZS.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "标普500ETF博时 513500 公告",
+            "sha256": "32707362f43b0f64b873c741027899f0ce8894db936f05e99886485d5ae68694",
+            "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-16/513500_20261216_DJLF.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "纳指100ETF博时 513390 公告",
+            "sha256": "91e3216ba2621a0a97d662796ef1023bb004e8b1392838986617dfcbf4a415dd",
+            "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-16/513390_20261216_Y5X1.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "中韩半导体ETF华泰柏瑞 513310 公告",
+            "sha256": "3e16b39e8639207b20a94d25b0e2d951a8ee8bf5e78f321bc55cfb8b25305156",
+            "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-16/513310_20261216_FQBZ.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "纳斯达克ETF华夏 513300 公告",
+            "sha256": "39e9d2ff400dea228b0a3b60811e2d4fc921faf8039e72a90dccfbe6ee34a1b8",
+            "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-16/513300_20261216_F13G.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "纳指ETF华泰柏瑞 513110 公告",
+            "sha256": "0b99332648334c07ceaa2b3a10f7b6206fec0420a74681bba9fb5b589e1ae55e",
+            "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-16/513110_20261216_7UQG.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "纳指ETF国泰 513100 公告",
+            "sha256": "9712797dbe17f7af59e41c69a9f3eb9f5b2fd6df1036eb699073031074db3759",
+            "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-16/513100_20261216_W850.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "全球芯片LOF 501225 公告",
+            "sha256": "4855e26b55dffa4033c45d8b995abfc79405f8de379a9301818aced950d7bb47",
+            "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-16/501225_20261216_ADZ7.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "国投白银LOF 161226 公告",
+            "sha256": "624f98df9b4c2d53b3d9ca84eff00c3d43250a3cbeddfd19f9256ad589ac96c5",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727622.PDF"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "纳指ETF广发 159941 公告",
+            "sha256": "86eeb72bad8b9d2037c085802a85fc50174a59eff8900d54b1082fce77b433ad",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727621.PDF"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "纳指ETF易方达 159696 公告",
+            "sha256": "cebc1a7942ddd31684da0994b037272a0c7f49756a17032f7a0485356fadea21",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727620.PDF"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "纳斯达克100ETF大成 159513 公告",
+            "sha256": "4e1af137bb07d767a78546129f5debb1ba1c65b848b6a3568d41997f6f8471ea",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727387.PDF"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "纳斯达克ETF华安 159632 公告",
+            "sha256": "4550347d90657acbaefe2281396374052d4f88f0347cbe998533b07f87313bd0",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727386.PDF"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "纳指ETF汇添富 159660 公告",
+            "sha256": "2c2f530a255594b8d77fe0ffe36ab6f6f19462453ba7dac5862ab7fa9d4131c9",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727385.PDF"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "标普500ETF国泰 159612 公告",
+            "sha256": "d7038a5a79ad18ca2170458a9f3f9faf69a95c93ef2c3ad2838b6796a824f487",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727384.PDF"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "美国50ETF汇添富 159577 公告",
+            "sha256": "ed964c99c808553d0db2f8fe560b52be6401894cb53ac24d7cb80a7166fc67be",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727383.PDF"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "纳指科技ETF景顺 159509 公告",
+            "sha256": "2d327b1d563609492a623a000d9fb401f819a1032e53a09d7b77dce030aee459",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727379.PDF"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "纳斯达克100ETF招商 159659 公告",
+            "sha256": "20a1d0b81040da04d97d8ee0ce79a503caf8f3b8bbe044ae2bb203865fc4fe17",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727378.PDF"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "标普500ETF华夏 159655 公告",
+            "sha256": "27838636d07834d61453163590d7a07ce5d308e7c2bb5370aa505883efc6ea38",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727376.PDF"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "纳指ETF嘉实 159501 公告",
+            "sha256": "2845aeb759e068c2c649e702e2dab002ada34f24397690311cacd465fa848b72",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727375.PDF"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "富国纳指 513870 15日停牌公告",
+            "sha256": "ac25f29d5d3cf2b4bdf68b9e48937958385e774caaf4a3029b8ed91158fa8ef2",
+            "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-15/513870_20261215_B8AO.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "国泰纳指恢复限额申购与定投",
+            "sha256": "6e473044e737412d99d3789aa021cf4fc1baf07941b3da5dd7c0f32e954b1cdb",
+            "url": "https://st.gtfund.com/report/2026/12/%E5%85%B3%E4%BA%8E%E5%9B%BD%E6%B3%B0%E7%BA%B3%E6%96%AF%E8%BE%BE%E5%85%8B100%E6%8C%87%E6%95%B0%E8%AF%81%E5%88%B8%E6%8A%95%E8%B5%84%E5%9F%BA%E9%87%91%E6%81%A2%E5%A4%8D%E7%94%B3%E8%B4%AD%E5%8F%8A%E5%AE%9A%E6%9C%9F%E5%AE%9A%E9%A2%9D%E6%8A%95%E8%B5%84%E4%B8%9A%E5%8A%A1%EF%BC%88%E9%99%90%E5%88%B6%E5%A4%A7%E9%A2%9D%EF%BC%89%E7%9A%84%E5%85%AC%E5%91%8A.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "大成纳指联接调整申购和定投上限",
+            "sha256": "b1ff8ddf95e44fae2f8a3361712b8dd21c278e6a6360644112437a17736fa7ea",
+            "url": "https://www.dcfund.com.cn/plat_files/upload/ann_upload/20261126/202611261795698779141.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "上交所基金停复牌时间表",
+            "sha256": "f23a9cc9283e357b3086396df538d716c87d2f5412401fbaa8b5a3af134b4eba",
+            "url": "https://www.sse.com.cn/disclosure/dealinstruc/suspension/fund/"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "上交所 12 月 16 日基金停复牌记录",
+            "sha256": "2db4035151e24587f39bb5565e46f3c6c669eaa5f867327c40f946dd07fff09a",
+            "url": "https://query.sse.com.cn/sseQuery/commonSoaQuery.do?sqlId=SSE_PL_JYTS_TFPXX_JJ&isPagination=true&pageHelp.pageNo=1&pageHelp.pageSize=50&startDate=20261216&endDate=20261216"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "上交所基金停牌时间代码对照",
+            "sha256": "a7e39b4bf163fef18ec4bb6952e0c42df2866ff4437385793ab996023c424d6a",
+            "url": "https://www.sse.com.cn/xhtml/home/2021public/querySearch/search_tradeTip_2021.js"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "富国纳指 513870 公告与净值",
+            "sha256": "209f7e144c6acee36c54f5a89236bb126ebbeeac17a616c909be5cf3a5a9a634",
+            "url": "https://www.fullgoal.com.cn/fundDetail/513870/index.html"
+          },
+          {
+            "known_at": "2026-12-16T01:56:10+08:00",
+            "name": "景顺长城全球芯片与纳指科技净值",
+            "sha256": "b61657c89fe5fb106befe2954e856efaf55b0a5362515c827d309c2c6683662c",
+            "url": "https://www.igwfmc.com/main/jjcp/product.html"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "上交所 513870 收盘价",
+            "sha256": "0f82443369497a831b8bc7e7f70e88cebc8840e98f51655efb3d7046d0b1f91b",
+            "url": "https://yunhq.sse.com.cn:32042/v1/sh1/dayk/513870?select=date,open,high,low,close,volume,amount&begin=-10&end=-1"
+          },
+          {
+            "known_at": "2026-12-16T01:56:43+08:00",
+            "name": "深交所停复牌提示 16 日第1页",
+            "sha256": "cc47d6aa8d82a723bffe3083627421db306a6d773fda9c5c5b41a72b23a8a5b7",
+            "url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1798&TABKEY=tab1&txtKsrq=2026-12-16&txtZzrq=2026-12-16&PAGENO=1"
+          },
+          {
+            "known_at": "2026-12-16T01:57:24+08:00",
+            "name": "深交所白银成交",
+            "sha256": "a41b65117f17ce15e20b5dcdb25c63f591370f5b5aef601716e30ac97906a709",
+            "url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_fund_child&TABKEY=tab1&txtDm=161226"
+          },
+          {
+            "known_at": "2026-12-16T01:56:08+08:00",
+            "name": "深交所基金净值",
+            "sha256": "d102a2584ff9437745246c71fb4353c1e52b16c022057aece348901ef7013d19",
+            "url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1785_child&TABKEY=tab1&txtDm=161226"
+          },
+          {
+            "known_at": "2026-12-16T01:57:13+08:00",
+            "name": "161226 天天基金申购信息及净值",
+            "sha256": "91f308d232060f144f709685abd2450ea040cdffe94072fb303bb27ea4bcc88a",
+            "url": "https://fund.eastmoney.com/161226.html"
+          },
+          {
+            "known_at": "2026-12-16T01:57:24+08:00",
+            "name": "新浪财经白银净值",
+            "sha256": "2dda22f973b7be7381cf7a5b2e129b65811e880d2cf6a89f8f47560e82463f20",
+            "url": "https://stock.finance.sina.com.cn/fundInfo/view/FundInfo_LSJZ.php?symbol=161226"
+          },
+          {
+            "known_at": "2026-12-16T01:56:09+08:00",
+            "name": "513870 申赎清单",
+            "sha256": "2c956499181d0a2a14783d0d142f81a2d7fe0f3a4c5157d99e7703f1b506848b",
+            "url": "https://query.sse.com.cn/etfDownload/downloadETF2Bulletin.do?fundCode=513870"
+          },
+          {
+            "known_at": "2026-12-16T01:56:44+08:00",
+            "name": "上交所申赎清单规则",
+            "sha256": "331372e3341bfe6779c5cc639deae1e14ea09052b7acea5e9bf613697277f04e",
+            "url": "https://star.sse.com.cn/services/tradingtech/data/c/10831317/files/3a5b2285a65f40b5a571547b9869c92d.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:57:13+08:00",
+            "name": "160213 天天基金申购信息及净值",
+            "sha256": "1f4f5f492ec1774cc9ce15b946a335185f5c9ecc34b98c50d86481b06f7459e5",
+            "url": "https://fund.eastmoney.com/160213.html"
+          },
+          {
+            "known_at": "2026-12-16T01:57:13+08:00",
+            "name": "000834 天天基金申购信息及净值",
+            "sha256": "fb69cc8ff8bd2fbf548388a4518f849feae2aa2742af476628ce964697808d04",
+            "url": "https://fund.eastmoney.com/000834.html"
+          },
+          {
+            "known_at": "2026-12-16T01:57:13+08:00",
+            "name": "008971 天天基金申购信息及净值",
+            "sha256": "f2c2e810020dbf88d0ab9ffcfe5f43173c692fb9e809ca2e279895b694ef67b3",
+            "url": "https://fund.eastmoney.com/008971.html"
+          },
+          {
+            "known_at": "2026-12-16T01:56:09+08:00",
+            "name": "上交所 16 日基金公告",
+            "sha256": "ceeb452fb382c37823033872f00a919d8c5b29203842b9e457733efa2100af14",
+            "url": "https://query.sse.com.cn/commonQuery.do?sqlId=COMMON_PL_JJXX_JJGG_NEW_L&isPagination=true&pageHelp.pageNo=1&pageHelp.pageSize=100&START_DATE=2026-12-16&END_DATE=2026-12-16"
+          },
+          {
+            "known_at": "2026-12-16T01:57:21+08:00",
+            "name": "红土创新盐田港仓储物流收益分配公告",
+            "sha256": "f25d33383bf64e1362e67e53362152487f4c278c81995e033120fd152012ee60",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727366.PDF"
+          },
+          {
+            "known_at": "2026-12-16T01:57:21+08:00",
+            "name": "红土创新深圳安居保租房收益分配公告",
+            "sha256": "4e4d3e51eb7c1049c7a8a7da49b9b4f22773e3b24835e8f277c31346d2b66dd2",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727365.PDF"
+          },
+          {
+            "known_at": "2026-12-16T01:57:21+08:00",
+            "name": "广核转债第十次提前赎回提示",
+            "sha256": "2c1be3fbd62ad66e33d3e516fbb6d7a6bae1e6006ecd414eb9c433ab27533284",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225726889.PDF"
+          },
+          {
+            "known_at": "2026-12-16T01:57:21+08:00",
+            "name": "华夏饲料豆粕期货基金暂停申购公告",
+            "sha256": "bdd591316a0bd136da030763ed4a408038a288825b1042f8b1336ccb7990534d",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-12-12/1225720883.PDF"
+          },
+          {
+            "known_at": "2026-12-16T01:58:04+08:00",
+            "name": "159985 深交所成交行情",
+            "sha256": "c70b2a8e3bdf75869298df86843ba481eea119659cf0eb1f7079bc6d2a08aa43",
+            "url": "https://www.szse.cn/api/report/ShowReport/data?SHOWTYPE=JSON&CATALOGID=1815_fund_child&TABKEY=tab1&txtDm=159985"
+          },
+          {
+            "known_at": "2026-12-16T01:58:13+08:00",
+            "name": "腾讯行情华夏豆粕收盘与参考净值",
+            "sha256": "62170ec7bdf7c2d9222b237ac97ce725b773cda3971fde95c4a303626e4b60ba",
+            "url": "https://qt.gtimg.cn/q=sz159985"
+          },
+          {
+            "known_at": "2026-12-16T01:57:21+08:00",
+            "name": "风语转债提前赎回公告",
+            "sha256": "44abe2f5d8ad9050c87a507c19a33b67de0d9881d22e83d8bed2ec2b05e9e4c6",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-12-16/1225727399.PDF"
+          },
+          {
+            "known_at": "2026-12-16T01:57:47+08:00",
+            "name": "建信中关村产业园解禁公告",
+            "sha256": "0bad61643c0110b43a28cd33506772aed127cde0e1e8273033b7b1a5f5713c4b",
+            "url": "https://www.sse.com.cn/disclosure/fund/announcement/c/new/2026-12-09/508099_20261209_S6FY.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:57:21+08:00",
+            "name": "华夏安博仓储物流解禁提示",
+            "sha256": "0f376d146f8cd6c731ff03387a12c95c8de8c93682aa1897c31b17034421575f",
+            "url": "https://static.cninfo.com.cn/finalpage/2026-12-15/1225724036.PDF"
+          }
+        ],
+        "title": "21 只跨境基金计划临停，另有两只公募不动产基金因分红停牌"
+      },
+      "gold": {
+        "as_of": "2026-12-16T02:00:15+08:00",
+        "lead": "北京时间01:59，[国际现货金](https://hq.sinajs.cn/list=hf_XAU,hf_XAG,hf_GC,hf_SI,hf_PL,hf_CAD,hf_OIL,hf_CL,hf_HG)报每盎司3,719.58美元，比01:14高17.20美元。离前一交易日高点3,747.53美元仍差27.95美元。四项条件仍只通过一项，前一晚的黄金预算已到期。",
+        "sections": [
+          {
+            "paragraphs": [
+              "从[01:14](https://hq.sinajs.cn/list=hf_XAU,hf_XAG,hf_GC,hf_SI,hf_PL,hf_CAD,hf_OIL,hf_CL,hf_HG)到[01:55](https://hq.sinajs.cn/list=hf_XAU,hf_GC,hf_XAG,hf_SI,hf_OIL,hf_CL,hf_HG,hf_CAD)，黄金涨幅略高于白银，金银比从86.14升至86.19。把比较起点移到12月14日纽约收盘，白银反而领先，截至01:55涨2.78%，黄金涨1.34%。",
+              "同期布伦特和美国西得克萨斯原油均小幅回升，但较前次结算仍分别跌2.04%和2.06%。纽约铜略有走低。银价反弹尚不足以证明工业需求全面改善。"
+            ],
+            "table": {
+              "headers": [
+                "品种及单位",
+                "01:14",
+                "01:55",
+                "区间变化"
+              ],
+              "rows": [
+                [
+                  "现货金（美元／盎司）",
+                  "3,702.38",
+                  "3,714.93",
+                  "+0.34%"
+                ],
+                [
+                  "纽约期金（美元／盎司）",
+                  "3,724.288",
+                  "3,736.608",
+                  "+0.33%"
+                ],
+                [
+                  "现货银（美元／盎司）",
+                  "42.98",
+                  "43.10",
+                  "+0.28%"
+                ],
+                [
+                  "布伦特原油（美元／桶）",
+                  "82.938",
+                  "83.047",
+                  "+0.13%"
+                ],
+                [
+                  "美国原油（美元／桶）",
+                  "75.829",
+                  "75.922",
+                  "+0.12%"
+                ],
+                [
+                  "纽约铜（美分／磅）",
+                  "530.465",
+                  "530.220",
+                  "−0.05%"
+                ]
+              ]
+            },
+            "title": "金银继续反弹，原油仍比前结算价低逾2%"
+          },
+          {
+            "paragraphs": [
+              "12月15日15:30，[上海纯金Au99.99](https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-15&end_date=2026-12-15)日收每克798.46元，较同分钟国际金价折算值贵0.49元。23:36，[上金所夜盘报价](https://www.sge.com.cn/graph/quotations?instid=Au99.99)变为793.78元。用[国际金价](https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var%20a=/GlobalFuturesService.getGlobalFuturesMinLine?symbol=XAU&type=5)3,686.92美元乘以[在岸汇率](https://vip.stock.finance.sina.com.cn/forex/api/jsonp.php/var%20a=/NewForexService.getMinKline?symbol=fx_susdcny&scale=1&datalen=1000)6.7010，再除以每金衡盎司31.1034768克，得到794.32元，上海便宜0.54元。",
+              "到16日01:53，国际金价已升至3,709.68美元，按汇率6.7020折合799.34元。上海显示值两个多小时没有变化，账面差额扩大到5.56元。缺少新的成交和卖盘报价，不能据此认定买得到便宜金。",
+              "[沪金、沪银次年2月合约](https://hq.sinajs.cn/list=nf_AU2702,nf_AG2702,nf_CU0,nf_AU0,nf_AG0,SGE_Au9999,SGE_AuTD)01:55分别报每克802.96元、每千克10,288元，较[15日日收](https://www.shfe.com.cn/data/tradedata/future/dailydata/kx20261215.dat)高0.54%和1.62%。沪铜主力最后报价停在01:00，每吨90,540元。期货价格含有交割时间的影响，不能替代上海纯金报价。"
+            ],
+            "title": "上海纯金停在793.78元，能买到吗？"
+          },
+          {
+            "paragraphs": [
+              "对照[01:14采集的美债行情](https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=US2Y%7CUS10Y%7CUS30Y%7C.VIX%7C.RUT%7C.SPXEW%7C.SOX%7C.N225%7C.KS11%7C.STOXX%7C.NSEI%7C.TWII%7C.FTSE%7C.GDAXI%7C.FCHI%7C.TOPX&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json)与[01:56采集的行情](https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=US2Y%7CUS10Y%7CUS30Y%7C.VIX&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json)，两年期收益率由4.698%降至4.681%，十年期由4.847%降至4.831%，三十年期由5.246%降至5.237%。十年期前次报价实际来自01:12。黄金不付息，还要看扣除通胀后的债券收益。",
+              "12月14日[两年期美债](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv)4.72%减去[同日有效联邦基金利率](https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-12-01&endDate=2026-12-15&type=rate)4.14%，利差为58个基点，高于55个基点的上限。若把前一项换成盘中4.681%，会得到54.1个基点。这个结果混合了两个日期。只有新一日两项正式数据都公布后才能复核。",
+              "[美联储12月会议](https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm)将政策利率区间上调至4.00%至4.25%。[圣路易斯联储](https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10)12月11日的十年期实际利率为2.79%，[美国财政部](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_real_yield_curve&field_tdr_date_value=2026&page&_format=csv)14日报2.78%，均高于2.72%。实际利率和短期利差两项都未通过。"
+            ],
+            "title": "两年期利率盘中回落，黄金利差为什么仍不达标？"
+          },
+          {
+            "paragraphs": [
+              "01:55，[美元指数](https://hq.sinajs.cn/list=fx_susdcnh,fx_susdcny,fx_susdjpy,DINIW)报105.6927，较前值跌0.22%，美元兑离岸人民币6.7067、兑日元161.69。按[欧洲央行同一当地时刻的参考汇率](https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY.EUR.SP00.A?startPeriod=2026-12-01&endPeriod=2026-12-15&format=csvdata)折算，美元兑日元从12月10日161.20升至15日162.04，三个交易日涨0.52%，未触及跌逾3%的警戒线。",
+              "[美股恐慌指数](https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv)14日收24.61，盘中从01:14的25.02升至01:55的25.35，仍低于30，只有这一项通过。[纽约现货金](https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var%20a=/GlobalFuturesService.getGlobalFuturesDailyKLine?symbol=XAU)14日收3,665.67美元，低于11日高点3,740.04美元。北京时间06:00后，再核对15日完整日收能否严格高于3,747.53美元。即使收复前高，中期趋势和利率也须另行复核。"
+            ],
+            "title": "美元回落，纽约收盘仍须单独确认"
+          },
+          {
+            "paragraphs": [
+              "上一晚黄金20日年化实际波动率32.09%。按波动率调整预算，7%乘以15%再除以32.09%，得到上版左侧实物底仓上限3.27%。按10万元可投资资金折合3,270元，若持有这一金额，人民币金价跌10%约损失327元，未计交易费用。",
+              "这个金额只用来衡量已有持仓风险。新一轮核验完成前，低费实物黄金基金、追涨仓位、杠杆、金矿股和金矿基金的新增额度均为零。即使金价再跌，若境内同分钟溢价超过每克5元，或有效年化波动率达到45%，仍暂停分批计划。"
+            ],
+            "title": "10万元家庭如何衡量旧仓风险"
+          }
+        ],
+        "sources": [
+          {
+            "known_at": "2026-12-16T01:14:29+08:00",
+            "name": "01:14国际商品报价",
+            "sha256": "fa8cfa0982a52d61123b917acb5d79d33acab6ec0e1401d459687b864ef74b8a",
+            "url": "https://hq.sinajs.cn/list=hf_XAU,hf_XAG,hf_GC,hf_SI,hf_PL,hf_CAD,hf_OIL,hf_CL,hf_HG"
+          },
+          {
+            "known_at": "2026-12-16T01:55:59+08:00",
+            "name": "01:55国际商品报价",
+            "sha256": "22574e8acae2eb71cb79ab0b88ad4898c699626ddbcdf9051e21881d9195d8f0",
+            "url": "https://hq.sinajs.cn/list=hf_XAU,hf_GC,hf_XAG,hf_SI,hf_OIL,hf_CL,hf_HG,hf_CAD"
+          },
+          {
+            "known_at": "2026-12-16T01:55:59+08:00",
+            "name": "沪金、沪银和沪铜夜盘",
+            "sha256": "5741251588549ef80b6e39f087bf3fb1210ca65a7011ffe3b45c11f28decc247",
+            "url": "https://hq.sinajs.cn/list=nf_AU2702,nf_AG2702,nf_CU0,nf_AU0,nf_AG0,SGE_Au9999,SGE_AuTD"
+          },
+          {
+            "known_at": "2026-12-16T01:55:59+08:00",
+            "name": "人民币、日元和美元指数",
+            "sha256": "529c47ccb1fb051cb3b482921c7eb964621682a67ea48db77cebbdd21ac14c21",
+            "url": "https://hq.sinajs.cn/list=fx_susdcnh,fx_susdcny,fx_susdjpy,DINIW"
+          },
+          {
+            "known_at": "2026-12-16T01:56:01+08:00",
+            "name": "欧洲央行每日参考汇率",
+            "sha256": "89d78f22d9f6d915ce69a6452ac4da9a45f98452576bfaa1c172c488cff85069",
+            "url": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY.EUR.SP00.A?startPeriod=2026-12-01&endPeriod=2026-12-15&format=csvdata"
+          },
+          {
+            "known_at": "2026-12-16T01:14:31+08:00",
+            "name": "01:14美债与恐慌指数",
+            "sha256": "b45041d15094fee695b062be6c95313d2c831c1f0b011ae26ca8a85593755055",
+            "url": "https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=US2Y%7CUS10Y%7CUS30Y%7C.VIX%7C.RUT%7C.SPXEW%7C.SOX%7C.N225%7C.KS11%7C.STOXX%7C.NSEI%7C.TWII%7C.FTSE%7C.GDAXI%7C.FCHI%7C.TOPX&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json"
+          },
+          {
+            "known_at": "2026-12-16T01:56:00+08:00",
+            "name": "01:56美债与恐慌指数",
+            "sha256": "7ca94dcb86ef1f353ca6a056ff78ab4c283396e62ffd24c1877c92d7225a080c",
+            "url": "https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=US2Y%7CUS10Y%7CUS30Y%7C.VIX&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json"
+          },
+          {
+            "known_at": "2026-12-16T01:56:01+08:00",
+            "name": "纽约现货金日线",
+            "sha256": "3f8bbfb666cf3ef3e69e780a1b37ad48b74f09fd673419ef5f26f7f24b1cfb33",
+            "url": "https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var%20a=/GlobalFuturesService.getGlobalFuturesDailyKLine?symbol=XAU"
+          },
+          {
+            "known_at": "2026-12-16T01:56:00+08:00",
+            "name": "上金所现货日收",
+            "sha256": "fcd749076deb17a9247a21231d92ab5fca1edc955cc65147bb99aab91bf2eb31",
+            "url": "https://www.sge.com.cn/sjzx/quotation_daily_new?start_date=2026-12-15&end_date=2026-12-15"
+          },
+          {
+            "known_at": "2026-12-16T01:56:00+08:00",
+            "name": "上期所日收及结算",
+            "sha256": "a758099cf10f8f0792faa75fa120a4ac7da653504e6f99f5ad9915507c137432",
+            "url": "https://www.shfe.com.cn/data/tradedata/future/dailydata/kx20261215.dat"
+          },
+          {
+            "known_at": "2026-12-16T01:56:01+08:00",
+            "name": "上金所纯金夜盘分时",
+            "sha256": "8d302812191449356c38cc41586fded5ddcb97fbf247375b8d2f0b835ad23abf",
+            "url": "https://www.sge.com.cn/graph/quotations?instid=Au99.99"
+          },
+          {
+            "known_at": "2026-12-16T01:56:01+08:00",
+            "name": "国际金价分时",
+            "sha256": "2d633dd35ab2f4a5528370f67d4d7b97e13a6fda75d84be4a58da28f66114403",
+            "url": "https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var%20a=/GlobalFuturesService.getGlobalFuturesMinLine?symbol=XAU&type=5"
+          },
+          {
+            "known_at": "2026-12-16T01:56:01+08:00",
+            "name": "在岸汇率分时",
+            "sha256": "cd7f6ee4c6263203c66d5cf3058774c2744afe49394364ff2634980da9bce0ac",
+            "url": "https://vip.stock.finance.sina.com.cn/forex/api/jsonp.php/var%20a=/NewForexService.getMinKline?symbol=fx_susdcny&scale=1&datalen=1000"
+          },
+          {
+            "known_at": "2026-12-16T01:56:01+08:00",
+            "name": "美联储议息声明",
+            "sha256": "11d4f9df06033618ddbe3d96396ef11e83ed458812685ef47dafd142bf8f5207",
+            "url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm"
+          },
+          {
+            "known_at": "2026-12-15T19:01:21+08:00",
+            "name": "圣路易斯联储实际利率历史表",
+            "sha256": "55c4fd40917daef32d9a26a43f44ef598df3df3e9b71fba4b64f1b1cd3e8ad2b",
+            "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10"
+          },
+          {
+            "known_at": "2026-12-16T01:55:59+08:00",
+            "name": "美国财政部实际收益率",
+            "sha256": "485d48757dc367cad35a4f5751f52f6e2876e1bd7d6e9994b0957da7926b0b57",
+            "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_real_yield_curve&field_tdr_date_value=2026&page&_format=csv"
+          },
+          {
+            "known_at": "2026-12-16T01:55:59+08:00",
+            "name": "美国财政部名义收益率",
+            "sha256": "4a7a0c1705e4827d0e01e59392652608364d44d90f854937a700b247ca878413",
+            "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv"
+          },
+          {
+            "known_at": "2026-12-16T01:55:59+08:00",
+            "name": "纽约联储有效利率",
+            "sha256": "bd0252e66f12507d5ec084060995bf185ec0c0388688e7bbb0f4b588522db768",
+            "url": "https://markets.newyorkfed.org/api/rates/unsecured/effr/search.json?startDate=2026-12-01&endDate=2026-12-15&type=rate"
+          },
+          {
+            "known_at": "2026-12-16T01:56:00+08:00",
+            "name": "芝加哥期权交易所恐慌指数",
+            "sha256": "ef29b9d4ead0c64ba0455f533ae6e57c2a49115a3c2698030f9c385465cee487",
+            "url": "https://cdn-api.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
+          },
+          {
+            "known_at": "2026-12-16T02:00:15+08:00",
+            "name": "截稿前国际金银与能源行情",
+            "sha256": "fb1e30f4fb62fa4aa97aad7f588b33535637c20ce724c4deb61a24d403a325ac",
+            "url": "https://hq.sinajs.cn/list=hf_XAU,hf_XAG,hf_GC,hf_SI,hf_PL,hf_CAD,hf_OIL,hf_CL,hf_HG"
+          }
+        ],
+        "title": "黄金重回3,700美元上方，为什么还要等？"
+      },
+      "us": {
+        "as_of": "2026-12-16T02:00:16+08:00",
+        "lead": "北京时间02:00，标普500较前收-0.68%，道指-1.30%，费城半导体+1.14%。观察一篮子行业基金，可以看到单看芯片指数容易忽略的损失。",
+        "sections": [
+          {
+            "paragraphs": [
+              "[01:15 版](https://nanless.github.io/global-investment-research/research/2026-12-16-0115-cross-market.html)记录标普500跌0.55%，标普等权跌0.80%，费城半导体涨1.21%。到北京时间02:00前后，费城半导体跑赢等权指数约1.93个百分点。相比上一轮的2.01个百分点，差距缩小了0.08个百分点。等权指数让每家公司的影响接近，能帮助判断少数大公司以外的表现。",
+              "表中前四项取自[美国财经频道综合报价](https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=JPY%3D%7CCNY%3D%7CCNH%3D%7C.DXY%7CBTC.CM%3D%7C.GSPC%7C.SPX%7C.IXIC%7C.DJI%7C.NDX&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json)，后四项取自[指数与利率行情](https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=US2Y%7CUS10Y%7CUS30Y%7C.VIX%7C.RUT%7C.SPXEW%7C.SOX%7C.N225%7C.KS11%7C.STOXX%7C.NSEI%7C.TWII%7C.FTSE%7C.GDAXI%7C.FCHI%7C.TOPX&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json)。美东12月15日13:00:00，[腾讯美股报价](https://qt.gtimg.cn/q=us.INX,us.IXIC,us.NDX,us.DJI,us.RUT,us.SPXEW,us.SOX,us.VIX,usORCL,usNVDA,usAVGO,usMU,usRSP)报标普500为6,932.76点，[新浪美股报价](https://hq.sinajs.cn/list=gb_inx,gb_ixic,gb_ndx,gb_dji,gb_rut,gb_spxew,gb_sox,gb_vix,gb_orcl,gb_nvda,gb_avgo,gb_mu,gb_rsp,b_VIX)在北京时间02:00:07报6,932.79点。各源更新时间不同，未做平均。罗素2000延迟约15分钟。",
+              "北京时间02:00，美国两年期、十年期和三十年期国债收益率分别为4.679%、4.829%和5.235%。十年期较01:56再低0.2个基点，仍低于5.25%的警戒线。这里用的是盘中行情，黄金利差条件另按同日正式数据复核。",
+              "[芝加哥期权交易所](https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv)显示，美股波动率指数（VIX）前两次收盘为23.25和24.61，未触发连续两日收在30以上的警戒条件。表中最后一行是盘中值。",
+              "同组行情中，比特币报45,032.60美元，较前值-3.25%。仅观察市场风险偏好，配置权重为0%。"
+            ],
+            "table": {
+              "headers": [
+                "美国基准",
+                "12月14日收盘",
+                "15日盘中",
+                "较前收",
+                "美东时间"
+              ],
+              "rows": [
+                [
+                  "标普500",
+                  "6,984.58",
+                  "6,936.95",
+                  "-0.68%",
+                  "13:00:16"
+                ],
+                [
+                  "纳斯达克综合",
+                  "23,308.75",
+                  "23,301.38",
+                  "-0.03%",
+                  "13:00:16"
+                ],
+                [
+                  "纳斯达克100",
+                  "25,951.63",
+                  "25,975.61",
+                  "+0.09%",
+                  "13:00:16"
+                ],
+                [
+                  "道琼斯工业",
+                  "48,499.55",
+                  "47,867.29",
+                  "-1.30%",
+                  "13:00:16"
+                ],
+                [
+                  "罗素2000",
+                  "2,620.58",
+                  "2,608.15",
+                  "-0.47%",
+                  "12:45:00"
+                ],
+                [
+                  "标普500等权",
+                  "8,494.41",
+                  "8,427.37",
+                  "-0.79%",
+                  "13:00:15"
+                ],
+                [
+                  "费城半导体",
+                  "8,886.08",
+                  "8,987.16",
+                  "+1.14%",
+                  "13:00:16"
+                ],
+                [
+                  "波动率指数",
+                  "24.61",
+                  "25.19",
+                  "+2.36%",
+                  "13:00:16"
+                ]
+              ]
+            },
+            "title": "标普与等权指数同步走低，半导体仍有涨幅"
+          },
+          {
+            "paragraphs": [
+              "按[道富的行业分类](https://www.ssga.com/us/en/individual/capabilities/equities/sector-investing/sector-and-industry-etfs)，逐一查看[11只美国行业基金](https://hq.sinajs.cn/list=gb_xlc,gb_xly,gb_xlp,gb_xle,gb_xlf,gb_xlv,gb_xli,gb_xlb,gb_xlre,gb_xlk,gb_xlu)。北京时间02:00附近，表现最好的两只是房地产 +0.21%、科技 +0.16%，最弱的三只是金融 -1.45%、材料 -1.45%、能源 -1.70%。这里统计基金价格，不能据此推断有多少只个股下跌。",
+              "[美联社](https://apnews.com/article/4f089a26e21e8fa2b92123be84a96381)在美东12:23记录甲骨文上涨11.1%。北京时间02:00前后，甲骨文+10.35%、英伟达-2.20%、博通+1.77%、美光+3.92%。半导体指数上涨，持有其中某一家公司仍可能亏损。",
+              "对照[美国证交会披露索引](https://data.sec.gov/submissions/CIK0001341439.json)和[甲骨文财报](https://investor.oracle.com/investor-news/news-details/2026/Oracle-announces-Strong-Q2-Results-beating-revenue-guidance-by-nearly-1-billion/default.aspx)，截至11月底的财季，云业务收入同比增长80%，达到143亿美元，约占总收入221亿美元的65%。这解释了为什么要关注云订单交付。要判断扩建数据中心能否回本，还要看后续经营现金流能否覆盖资本开支。"
+            ],
+            "title": "11只行业基金中，9只下跌"
+          },
+          {
+            "paragraphs": [
+              "12月15日日经225跌0.83%，东证指数跌0.77%，韩国综合跌2.36%。[台湾证券交易所](https://www.twse.com.tw/exchangeReport/MI_INDEX?response=json&date=20261215&type=IND)列示加权指数跌2.50%，[印度国家证券交易所](https://www.nseindia.com/api/allIndices)列示主要50股指数跌0.12%。这些收盘均早于美股午间交易。",
+              "欧洲600跌1.16%，英国富时100、德国DAX和法国CAC40分别跌1.42%、0.85%和1.12%。若境内基金持有这些市场的资产，核算人民币回报还要看汇率和成交时的溢价。",
+              "以1万元等值的纳斯达克100指数敞口为例。若指数变动+0.09%，同时美元兑人民币下跌0.5%，两项相乘后约亏损41元。这是汇率压力测试，不含费用和交易溢价。"
+            ],
+            "title": "亚洲与欧洲九个基准均收跌"
+          },
+          {
+            "paragraphs": [
+              "[纽约联储12月制造业调查](https://www.newyorkfed.org/medialibrary/media/survey/empire/empire2026/2026_12_empire-state-manufacturing-survey.pdf)显示，纽约州制造业景气指数从11月的7.8升至15.9，新订单指数从3.0升至9.0。反馈出厂价上涨的企业占比从27.2%升至37.7%，降价的占2.2%。两者相减得到的售价指数为35.5，创2022年6月以来新高。",
+              "这份调查反映纽约州有多少企业在提价，无法据此推算全美价格涨幅。北京时间12月16日21:30先看[美国11月零售销售](https://www.census.gov/economic-indicators/calendar-listview-2026.html)，22:00美联储监管副主席鲍曼将谈货币政策与监管，22:15再看工业生产。后两项列在[美联储日程](https://www.federalreserve.gov/newsevents/2026-december.htm)，讲话内容与数据结果仍待公布。"
+            ],
+            "title": "纽约州工厂订单增加，提价的企业也更多"
+          },
+          {
+            "paragraphs": [
+              "美国财政部[12月15日的6周国库券拍卖](https://www.treasurydirect.gov/instit/annceresult/press/preanre/2026/R_20261215_1.pdf)与[12月8日同期限拍卖](https://www.treasurydirect.gov/instit/annceresult/press/preanre/2026/R_20261208_1.pdf)的发行规模均为900亿美元。每发行1美元国库券，投标额由2.78美元增至2.88美元，但最高中标贴现率也从4.130%微升至4.135%。投标更踊跃，财政部的短期借款成本却没有下降。",
+              "北京时间16日02:00更新的[美联储商业票据利率表](https://www.federalreserve.gov/releases/cp/rates.htm)显示，12月14日美国非金融企业发行30天商业票据，AA级利率为4.27%，A2/P2级为4.51%。后者比前者高0.24个百分点，即24个基点。11日AA级同期限成交不足，无法判断这项利差是否扩大。",
+              "纽约联储公布的[担保隔夜融资利率](https://markets.newyorkfed.org/api/rates/secured/sofr/last/5.json)和[有效联邦基金利率](https://markets.newyorkfed.org/api/rates/unsecured/effr/last/5.json)均为4.14%，对应12月14日的成交。按[纽约联储操作安排](https://www.newyorkfed.org/markets/rrp_faq)，15日隔夜逆回购至北京时间16日02:15才结束。[上一交易日的3.29亿美元](https://markets.newyorkfed.org/api/rp/reverserepo/propositions/search.json?startDate=2026-12-10&endDate=2026-12-15)不能当作本次结果。"
+            ],
+            "title": "6周美国国库券投标增加，中标贴现率微升"
+          }
+        ],
+        "sources": [
+          {
+            "known_at": "2026-12-16T02:00:15+08:00",
+            "name": "新浪美股报价",
+            "sha256": "10c1cd6e70f208d6dbe8bf8ceeaa5ce50d5b6299cc7c9b834726bd1fead0acde",
+            "url": "https://hq.sinajs.cn/list=gb_inx,gb_ixic,gb_ndx,gb_dji,gb_rut,gb_spxew,gb_sox,gb_vix,gb_orcl,gb_nvda,gb_avgo,gb_mu,gb_rsp,b_VIX"
+          },
+          {
+            "known_at": "2026-12-16T02:00:15+08:00",
+            "name": "腾讯美股报价",
+            "sha256": "bc0d62f48dd7f705c1c7df0a284a184fb8a71f7fe18029006c9c6d46e1fc3bc8",
+            "url": "https://qt.gtimg.cn/q=us.INX,us.IXIC,us.NDX,us.DJI,us.RUT,us.SPXEW,us.SOX,us.VIX,usORCL,usNVDA,usAVGO,usMU,usRSP"
+          },
+          {
+            "known_at": "2026-12-16T01:58:17+08:00",
+            "name": "01:15 版",
+            "sha256": "cabd3e8a15a97c99449436b975873caade10cb917787b0fdb8ab535031f5d72d",
+            "url": "https://nanless.github.io/global-investment-research/research/2026-12-16-0115-cross-market.html"
+          },
+          {
+            "known_at": "2026-12-16T02:00:16+08:00",
+            "name": "美国财经频道综合报价",
+            "sha256": "babc1cb23b81e643ae3861127ba6c5756b422eeae5fa363d8fe1bfcff01c40b6",
+            "url": "https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=JPY%3D%7CCNY%3D%7CCNH%3D%7C.DXY%7CBTC.CM%3D%7C.GSPC%7C.SPX%7C.IXIC%7C.DJI%7C.NDX&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json"
+          },
+          {
+            "known_at": "2026-12-16T02:00:16+08:00",
+            "name": "指数与利率行情",
+            "sha256": "4eac69035f2ac45cb28ede9dd771a0f92946946eef56629be6e90538074d3cc7",
+            "url": "https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=US2Y%7CUS10Y%7CUS30Y%7C.VIX%7C.RUT%7C.SPXEW%7C.SOX%7C.N225%7C.KS11%7C.STOXX%7C.NSEI%7C.TWII%7C.FTSE%7C.GDAXI%7C.FCHI%7C.TOPX&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json"
+          },
+          {
+            "known_at": "2026-12-16T01:56:38+08:00",
+            "name": "芝加哥期权交易所",
+            "sha256": "ef29b9d4ead0c64ba0455f533ae6e57c2a49115a3c2698030f9c385465cee487",
+            "url": "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
+          },
+          {
+            "known_at": "2026-12-16T01:57:30+08:00",
+            "name": "道富的行业分类",
+            "sha256": "03729285c2c61123bcb220baa8d8c16055b6ad04e839194f8f752e418ee6a7a8",
+            "url": "https://www.ssga.com/us/en/individual/capabilities/equities/sector-investing/sector-and-industry-etfs"
+          },
+          {
+            "known_at": "2026-12-16T02:00:15+08:00",
+            "name": "11只美国行业基金",
+            "sha256": "32e7faaffd422568cb193f29157dd8918fbbfecb866dd9bb1ab693f45ca11750",
+            "url": "https://hq.sinajs.cn/list=gb_xlc,gb_xly,gb_xlp,gb_xle,gb_xlf,gb_xlv,gb_xli,gb_xlb,gb_xlre,gb_xlk,gb_xlu"
+          },
+          {
+            "known_at": "2026-12-16T01:57:17+08:00",
+            "name": "美联社",
+            "url": "https://apnews.com/article/4f089a26e21e8fa2b92123be84a96381"
+          },
+          {
+            "known_at": "2026-12-16T01:56:38+08:00",
+            "name": "美国证交会披露索引",
+            "sha256": "e070fce4a571482c1055b3eba518f1ab9960ba669835d4f2ebb35da05c2177af",
+            "url": "https://data.sec.gov/submissions/CIK0001341439.json"
+          },
+          {
+            "known_at": "2026-12-16T01:57:17+08:00",
+            "name": "甲骨文财报",
+            "url": "https://investor.oracle.com/investor-news/news-details/2026/Oracle-announces-Strong-Q2-Results-beating-revenue-guidance-by-nearly-1-billion/default.aspx"
+          },
+          {
+            "known_at": "2026-12-16T01:56:37+08:00",
+            "name": "台湾证券交易所",
+            "sha256": "74d8354a018ee5f9b10368f1da4f6912d04e5749f7e3498f25b2d5f38e55b8c3",
+            "url": "https://www.twse.com.tw/exchangeReport/MI_INDEX?response=json&date=20261215&type=IND"
+          },
+          {
+            "known_at": "2026-12-16T01:56:39+08:00",
+            "name": "印度国家证券交易所",
+            "sha256": "aeb7fde30668cd0ba61dd3c4bdabd49d781a06677878e9cd795ff770779fe25a",
+            "url": "https://www.nseindia.com/api/allIndices"
+          },
+          {
+            "known_at": "2026-12-16T01:56:43+08:00",
+            "name": "纽约联储12月制造业调查",
+            "sha256": "3340fee276d4e259cff6a80176d5dde7dbda663ac7c6863c5ff7caac579f01f9",
+            "url": "https://www.newyorkfed.org/medialibrary/media/survey/empire/empire2026/2026_12_empire-state-manufacturing-survey.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:56:46+08:00",
+            "name": "美国11月零售销售",
+            "sha256": "662735a2bc47c3fe519accf497d5eb43f7591ab34fc5afdad3a8554640a50b7c",
+            "url": "https://www.census.gov/economic-indicators/calendar-listview-2026.html"
+          },
+          {
+            "known_at": "2026-12-16T01:56:41+08:00",
+            "name": "美联储日程",
+            "sha256": "12a6c330b041902f682ccdf09d439b2b6ac8389fce06a53d71f923152086c562",
+            "url": "https://www.federalreserve.gov/newsevents/2026-december.htm"
+          },
+          {
+            "known_at": "2026-12-16T01:57:19+08:00",
+            "name": "12月15日的6周国库券拍卖",
+            "sha256": "027317ca08ea615671060e47355a444201f94bce5f20d62c55d301b86da1fdc1",
+            "url": "https://www.treasurydirect.gov/instit/annceresult/press/preanre/2026/R_20261215_1.pdf"
+          },
+          {
+            "known_at": "2026-12-16T01:57:20+08:00",
+            "name": "12月8日同期限拍卖",
+            "sha256": "da27f946837b3d333ddc96156eac2564125c848958cf91fd27e9d253132c2855",
+            "url": "https://www.treasurydirect.gov/instit/annceresult/press/preanre/2026/R_20261208_1.pdf"
+          },
+          {
+            "known_at": "2026-12-16T02:00:08+08:00",
+            "name": "美联储商业票据利率表",
+            "sha256": "0b71765882f0e499793d1b45612c7e6eb1800ef5c4fe05f8935aef6df64f4355",
+            "url": "https://www.federalreserve.gov/releases/cp/rates.htm"
+          },
+          {
+            "known_at": "2026-12-16T01:56:43+08:00",
+            "name": "担保隔夜融资利率",
+            "sha256": "95beaeaae80b1239b81623196280efc6d8390b95fc7f974ad809d4ac6e86c87a",
+            "url": "https://markets.newyorkfed.org/api/rates/secured/sofr/last/5.json"
+          },
+          {
+            "known_at": "2026-12-16T01:56:42+08:00",
+            "name": "有效联邦基金利率",
+            "sha256": "56a29dfe3a92ba0499449e5c171680ea82dfcc921c6ab76a767527c92cb32498",
+            "url": "https://markets.newyorkfed.org/api/rates/unsecured/effr/last/5.json"
+          },
+          {
+            "known_at": "2026-12-16T01:56:44+08:00",
+            "name": "纽约联储操作安排",
+            "sha256": "75b41b5f3119b9766a59f8f963220a5d2fdc15897e5d80d3b323bd9ef9040261",
+            "url": "https://www.newyorkfed.org/markets/rrp_faq"
+          },
+          {
+            "known_at": "2026-12-16T01:56:41+08:00",
+            "name": "上一交易日的3.29亿美元",
+            "sha256": "6036429b21d845850a44f9e00c67d6e72627f7d82765e98e62fe69693f4394e1",
+            "url": "https://markets.newyorkfed.org/api/rp/reverserepo/propositions/search.json?startDate=2026-12-10&endDate=2026-12-15"
+          }
+        ],
+        "title": "有多少行业跟上了芯片股？"
+      }
+    },
+    "highlights": [
+      {
+        "basis": "北京时间02:00 盘中，较前收",
+        "label": "标普500",
+        "value": "−0.68%"
+      },
+      {
+        "basis": "12月15日收盘参考溢价",
+        "label": "深市11只跨境基金",
+        "value": "10.81%–38.34%"
+      },
+      {
+        "basis": "01:59 盘中，尚未收盘",
+        "label": "现货黄金 · 美元/盎司",
+        "value": "3,719.58"
+      }
+    ],
+    "invalidation": "北京时间05:00复核美股常规收盘。若标普500和等权指数都收复前收，且11只行业基金至少6只上涨，就撤回上涨集中于少数行业的判断。若半导体指数也转跌，则盘中反弹没有延续。沪深开市前查新增停复牌公告，10:30查实际成交、卖一价及同期参考净值，午间再核有无延长停牌。国内融资等两市都披露后再比较。黄金只在价格、利率和授权都核实后重新评估。",
+    "summary": "标普500跌幅从上版的0.55%扩大到0.68%，半导体指数仍涨1.14%。沪深21只跨境基金计划10:30复牌。按昨收算，深市这11只若溢价完全消失、参考净值不变，每万元可能损失976至2,772元。另有两只公募不动产基金因分红停牌。",
+    "title": "芯片股逆势上涨，深市11只跨境基金溢价均超10%"
+  },
+  "page_sha256": "e0ef7dad6b32291f4cf883cb7af9ff3ce6b7e325b1e9131fd2f51d9a5d80fac7",
+  "review": {
+    "blocking": [],
+    "checks": [
+      "四个分项的130条来源记录均未超过本项及全稿截点。128条带摘要的记录均与本轮留存原件匹配。另两条按美联社与甲骨文网页节录核对，未视为留有全页摘要。按签收稿重绘，和预览逐字节一致。",
+      "逐只核对上交所当日10只临停记录与深市11份公告。复算11只基金收盘参考溢价及按买价计算的每万元损失，均与表中相符。513870申赎清单仅对应15日，不据此推断16日开放申购。",
+      "另核两只分红停牌基金的每十份分配方案，场内18日登记、21日除息、23日派发，未计入21只跨境基金。核对广核转债停止交易、停止转股、赎回及到款日，豆粕基金暂停申购与场内交易分开。",
+      "沪深融资、北交所两融与三市汇总区分清楚，未代填15日缺口。复算港元卖空中交易所买卖产品占30.20%。按中债完整曲线核对两年期1.0778%，十年和三十年期利差从44.61缩至43.70个基点。",
+      "核对大额存单、信托新规的未来生效日，以及基金销售服务费豁免和调整期。复核中行牌价价差28.10元和个人养老金跨税档节税430元，已区分税收优惠、领取条件与退出安排。",
+      "复核美股八项行情各自时间及11只行业基金九跌两涨，费半与标普等权相差1.93个百分点。美联社午间节录与稍后甲骨文行情分别列示。另核公司官网云收入增长80%至143亿美元。",
+      "核对纽约联储调查及两次六周国库券拍卖。商业票据利率表02:00:02仍仅至11日，02:00:08已含14日，30天两档利差24个基点。未提前采用尚未结束的逆回购结果。",
+      "核对01:59国际现货金3,719.58美元，低于上日高点27.95美元。上海纯金23:36到01:53显示值未变，账面价差未当作可成交报价。利差按同日正式数据复算58个基点，旧仓演算未延长交易授权。"
+    ],
+    "draft_sha256": "3cdfde5d1ffda10b8131e641a75ac4711209da9e4f121f0a6db8423c683df46f",
+    "reviewed_at": "2026-12-16T02:03:08+08:00"
+  }
+}
