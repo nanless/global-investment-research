@@ -62,6 +62,8 @@ def source_bytes(root, kind, checksum):
     }
     if not re.fullmatch(r"[a-f0-9]{64}", checksum):
         raise ValueError("无效来源摘要")
+    if kind == "model":
+        return stocks.frozen_bytes(root / stocks.ARCHIVE, checksum)
     raw = (root / folders[kind] / (checksum + ".json")).read_bytes()
     if digest(raw) != checksum:
         raise ValueError("来源摘要与已登记版本不符")

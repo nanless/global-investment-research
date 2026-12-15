@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
+from zlib import error as ZlibError
 
 if __package__:
     from . import (
@@ -22,9 +23,11 @@ if __package__:
         market_observations,
         quote_sessions,
     )
+    from .gir_core.cas import cas_path, checked_object_bytes, write_cas_bytes
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
     import a_share_industries, company_event_research, fetch_kline_data, market_observations, quote_sessions
+    from gir_core.cas import cas_path, checked_object_bytes, write_cas_bytes
     from state_transaction import install_locked, state_read_lock, state_write_lock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -631,11 +634,28 @@ def test_inputs(pack):
     }
 
 
+def frozen_bytes(directory, digest):
+    """Authenticate original bytes in both legacy and compressed stock archives."""
+    path = cas_path(directory, digest)
+    if path is None:
+        raise FileNotFoundError(f"缺少个股冻结输入 {digest}")
+    try:
+        if path.is_symlink():
+            raise ValueError("个股输入不得使用符号链接")
+        raw = checked_object_bytes(path)
+        legacy = directory / (digest + ".json")
+        if path != legacy and legacy.exists() and (legacy.is_symlink() or legacy.read_bytes() != raw):
+            raise ValueError("同一摘要存在冲突版本")
+        return raw
+    except (ValueError, OSError, EOFError, ZlibError) as exc:
+        raise ValueError("个股冻结输入校验失败") from exc
+
+
 def store(root, pack):
     raw = encode(pack)
     digest = sha256(raw).hexdigest()
     report = {**test_inputs(pack), "inputs_sha256": digest}
-    archive = root / ARCHIVE / (digest + ".json")
+    directory = root / ARCHIVE
     with state_write_lock(root):
         if (root / REPORT).is_file():
             previous = read(root / REPORT)
@@ -646,11 +666,12 @@ def store(root, pack):
             ):
                 raise ValueError("已有更新截点的个股检验，旧数据不能覆盖")
         files = [(root / REPORT, encode(report))]
-        if archive.exists():
-            if archive.read_bytes() != raw:
+        if cas_path(directory, digest) is not None:
+            if frozen_bytes(directory, digest) != raw:
                 raise ValueError("行情冻结档案校验失败")
         else:
-            files.insert(0, (archive, raw))
+            _, archive, disk = write_cas_bytes(directory, raw)
+            files.insert(0, (archive, disk))
         install_locked(root, files)
     return report
 
@@ -662,9 +683,7 @@ def verify_saved(root):
         digest = report["inputs_sha256"]
         if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
             raise ValueError("个股测试输入摘要无效")
-        raw = (root / ARCHIVE / (digest + ".json")).read_bytes()
-    if sha256(raw).hexdigest() != digest:
-        raise ValueError("个股冻结输入校验失败")
+        raw = frozen_bytes(root / ARCHIVE, digest)
     if report != {**test_inputs(json.loads(raw)), "inputs_sha256": digest}:
         raise ValueError("个股摘要与冻结证据复算结果不一致")
     return report

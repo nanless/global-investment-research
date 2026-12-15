@@ -2482,9 +2482,31 @@ class EditionRunTelemetryAndPublishGuardTests(unittest.TestCase):
                 equity_final = json.loads((sandbox / "equity/state/rsi_metrics.json").read_bytes())["runs"][-1]
                 expected = copy.deepcopy(compact)
                 del expected["review_closure"]["reuse_gold_source_evidence"]
-                expected["review_closure"]["checks"]["primary_sources"] = checks["primary_sources"]
-                expected["review_closure"]["research_coverage"] = coverage
+                expected["review_closure"][review_evidence.GOLD_RECEIPT_REF] = review_evidence.gold_receipt_digest(
+                    gold_saved["runs"][-1])
                 self.assertEqual(equity_final, expected)
+                restored = review_evidence.resolve_equity_receipt(equity_final, gold_saved["runs"][-1])
+                self.assertEqual(restored["checks"]["primary_sources"], checks["primary_sources"])
+                self.assertEqual(restored["research_coverage"], coverage)
+                self.assertEqual(restored["findings"], compact_review["findings"])
+                ledger = sandbox / "equity/state/rsi_metrics.json"
+                before = ledger.read_bytes()
+                bad = copy.deepcopy(compact)
+                bad["review_closure"][review_evidence.GOLD_RECEIPT_REF] = "0" * 64
+                write_json("equity/state/_rsi_patch.json", bad)
+                with self.assertRaisesRegex(ValueError, "cannot supply its own"):
+                    psd.append_equity_rsi(sandbox)
+                self.assertEqual(before, ledger.read_bytes())
+                write_json("equity/state/_rsi_patch.json", compact)
+                psd.append_equity_rsi(sandbox)
+                self.assertEqual(before, ledger.read_bytes())
+                old_book = json.loads(before)
+                old_book["runs"][-1]["review_closure"] = restored
+                old_raw = (json.dumps(old_book, ensure_ascii=False, indent=2) + "\n").encode()
+                ledger.write_bytes(old_raw)
+                write_json("equity/state/_rsi_patch.json", compact)
+                psd.append_equity_rsi(sandbox)
+                self.assertEqual(old_raw, ledger.read_bytes())
 
             for rel in (
                 "equity/state/multi_asset_channels.json",

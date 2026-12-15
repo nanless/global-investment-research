@@ -16,6 +16,8 @@ from urllib.parse import urlsplit
 if __package__:
     from . import edition_news_review
     from .gir_core import news_materials
+    from .gir_core.json_io import sha256_json
+    from .inventory_evidence import load_research_json
     from .gir_core.events import policy_news
     from .research_depth import RESEARCH_DEPTH_STARTS, depth_row_urls, depth_rows, markdown_prose
     from .source_links import POLICY_EVENT_AUDIT_START, is_https_source, is_policy_event_source, policy_brief_links
@@ -23,6 +25,8 @@ else:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     import edition_news_review
     from gir_core import news_materials
+    from gir_core.json_io import sha256_json
+    from inventory_evidence import load_research_json
     from gir_core.events import policy_news
     from research_depth import RESEARCH_DEPTH_STARTS, depth_row_urls, depth_rows, markdown_prose
     from source_links import POLICY_EVENT_AUDIT_START, is_https_source, is_policy_event_source, policy_brief_links
@@ -623,10 +627,93 @@ def validate_backfill_rechecks(closure: dict, edition: str, track: str, previous
             raise ValueError(f"{label} requires a still_pending recheck and evidence before changing its item or review slot.")
 
 
+GOLD_RECEIPT_REF = "gold_source_receipt_sha256"
+
+
+def read_review_book(raw: bytes) -> dict:
+    """Refuse duplicate keys and nonfinite values before resolving any source digest."""
+    book = load_research_json(raw.decode("utf-8"))
+    if not isinstance(book, dict) or not isinstance(book.get("runs"), list):
+        raise ValueError("Review ledger requires a runs list.")
+    return book
+
+
+def gold_receipt_digest(gold_run: dict) -> str:
+    """Bind the complete signing entry. Replacement history is stored separately."""
+    record = {key: value for key, value in gold_run.items() if key != "superseded_reviews"}
+    return sha256_json(record, newline=False)
+
+
+def resolve_equity_receipt(equity_run: dict, gold_run: dict) -> dict:
+    """Expand only the two independently checked shared fields, never equity findings or scores."""
+    closure = equity_run.get("review_closure")
+    if not isinstance(closure, dict):
+        raise ValueError("Missing equity review_closure.")
+    if GOLD_RECEIPT_REF not in closure:
+        return closure  # historical or independently supplied full receipt
+    ref = closure[GOLD_RECEIPT_REF]
+    run_id = equity_run.get("run_id")
+    source = gold_run.get("review_closure")
+    if (not isinstance(run_id, str) or run_id[:15] < RESEARCH_REVIEW_CUTOVER
+            or gold_run.get("run_id") != run_id or not isinstance(source, dict)
+            or source.get("reviewer_completed") is not True or GOLD_RECEIPT_REF in source
+            or "reuse_gold_source_evidence" in source
+            or not re.fullmatch(r"[a-f0-9]{64}", str(closure.get("candidate_sha256", "")))
+            or source.get("candidate_sha256") != closure["candidate_sha256"]
+            or not isinstance(ref, str) or ref != gold_receipt_digest(gold_run)):
+        raise ValueError(f"{run_id} gold source receipt digest, edition or candidate mismatch.")
+    checks = closure.get("checks")
+    if (not isinstance(checks, dict) or "primary_sources" in checks or "research_coverage" in closure
+            or "reuse_gold_source_evidence" in closure or not isinstance(source.get("checks"), dict)
+            or not isinstance(source["checks"].get("primary_sources"), dict)
+            or not isinstance(source.get("research_coverage"), list)):
+        raise ValueError(f"{run_id} ambiguous or incomplete gold source receipt.")
+    expanded = dict(closure)
+    del expanded[GOLD_RECEIPT_REF]
+    expanded["checks"] = {**checks, "primary_sources": source["checks"]["primary_sources"]}
+    expanded["research_coverage"] = source["research_coverage"]
+    return expanded
+
+
+def _review_versions(run):
+    history = run.get("superseded_reviews", [])
+    if not isinstance(history, list) or not all(isinstance(row, dict) for row in history):
+        raise ValueError("Invalid superseded review history.")
+    return (run, *history)
+
+
+def check_shared_review_history(equity_book: dict, gold_book: dict | None = None, *, root: Path | None = None) -> None:
+    """Check all links, including superseded candidates, against this same checkout or commit."""
+    if not isinstance(equity_book, dict) or not isinstance(equity_book.get("runs"), list):
+        raise ValueError("Invalid equity review ledger.")
+    for current in equity_book["runs"]:
+        if not isinstance(current, dict):
+            continue
+        for item in _review_versions(current):
+            closure = item.get("review_closure")
+            if not isinstance(closure, dict) or GOLD_RECEIPT_REF not in closure:
+                continue
+            if gold_book is None and root is not None:
+                gold_book = read_review_book(read_working_file(root, "gold/daily/rsi_metrics.json"))
+            if not isinstance(gold_book, dict) or not isinstance(gold_book.get("runs"), list):
+                raise ValueError("Invalid gold review ledger.")
+            edition = current.get("run_id")
+            matches = [g for g in gold_book["runs"] if isinstance(g, dict) and g.get("run_id") == edition]
+            if len(matches) != 1 or item.get("run_id") != edition:
+                raise ValueError(f"{edition} requires one saved gold receipt.")
+            candidates = [g for g in _review_versions(matches[0]) if isinstance(g.get("review_closure"), dict)
+                          and g["review_closure"].get("candidate_sha256") == closure.get("candidate_sha256")]
+            if len(candidates) != 1:
+                raise ValueError(f"{edition} requires one matching gold review candidate.")
+            resolve_equity_receipt(item, candidates[0])
+
+
 def validate_receipt(
     closure: dict, candidate: dict, label: str, *, read: Callable[[str], bytes],
     historical_changes: Iterable[dict[str, str]] = (),
 ) -> None:
+    if GOLD_RECEIPT_REF in closure or "reuse_gold_source_evidence" in closure:
+        raise ValueError(f"{label} contains an unresolved gold source receipt.")
     if closure.get("candidate_sha256") != candidate["candidate_sha256"]:
         raise ValueError(f"{label} review candidate digest differs from the current manuscripts and source data.")
     checks = closure.get("checks")

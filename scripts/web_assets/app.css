@@ -7670,6 +7670,14 @@ summary:focus-visible {
   font-family: var(--font-num);
   font-variant-numeric: tabular-nums lining-nums;
 }
+/* WebKit's native select uses white-space: pre and can widen the page beyond its grid cell. */
+.calc-field select.wcalc-input,
+.route3-field select.wcalc-input {
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .calc-field input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
 .calc-out { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
 .calc-kpi-row {

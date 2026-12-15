@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections import defaultdict, deque
-from hashlib import sha256
 import json
 from math import fsum
 from pathlib import Path
@@ -121,9 +120,7 @@ def run(root):
     digest = meta["inputs_sha256"]
     if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
         raise ValueError("行情摘要无效")
-    raw = (root / stock.ARCHIVE / (digest + ".json")).read_bytes()
-    if sha256(raw).hexdigest() != digest:
-        raise ValueError("市场宽度试算输入被改动")
+    raw = stock.frozen_bytes(root / stock.ARCHIVE, digest)
     pack = json.loads(raw)
     return [scores(pack, m, alt) for m in pack["markets"] for alt in (False, True)]
 

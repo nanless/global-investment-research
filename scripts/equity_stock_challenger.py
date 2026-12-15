@@ -576,6 +576,8 @@ def paired_sources(primary, alternate):
 def frozen(directory, checksum):
     if not re.fullmatch(r"[0-9a-f]{64}", checksum):
         raise ValueError("个股研究输入摘要格式不符")
+    if directory.name == old.ARCHIVE.name:
+        return json.loads(old.frozen_bytes(directory, checksum))
     raw = (directory / (checksum + ".json")).read_bytes()
     if sec.digest(raw) != checksum:
         raise ValueError("冻结材料与摘要不同")

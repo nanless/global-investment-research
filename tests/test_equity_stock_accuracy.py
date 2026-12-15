@@ -174,12 +174,39 @@ class AccuracyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             sa.validate_inputs(p)
 
+    def test_compressed_inputs_also_replay_through_trials_and_reuse_legacy_bytes(self):
+        from scripts import equity_breadth_trial as breadth, equity_challenger_trials as challenger
+        from scripts import equity_forward_trial as trial, equity_stock_challenger as stocks
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pack = sample_pack()
+            raw = sa.encode(pack)
+            report = sa.store(root, pack)
+            digest = report["inputs_sha256"]
+            compressed = root / sa.ARCHIVE / (digest + ".json.gz")
+            legacy = compressed.with_suffix("")
+            self.assertLess(compressed.stat().st_size, len(raw))
+            self.assertEqual(trial.source_bytes(root, "model", digest), raw)
+            self.assertEqual(challenger._frozen_bytes(root, sa.ARCHIVE, digest), raw)
+            self.assertEqual(stocks.frozen(root / sa.ARCHIVE, digest), pack)
+            values = breadth.run(root)
+            self.assertFalse(legacy.exists())
+            legacy.write_bytes(b"{}")
+            with self.assertRaisesRegex(ValueError, "冻结输入"):
+                sa.verify_saved(root)
+            compressed.unlink()
+            legacy.write_bytes(raw)
+            self.assertEqual(report, sa.store(root, pack))
+            self.assertFalse(compressed.exists())
+            self.assertEqual(sa.verify_saved(root), report)
+            self.assertEqual(breadth.run(root), values)
+
     def test_frozen_input_and_summary_tampering_fail(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             report = sa.store(root, sample_pack())
             self.assertEqual(report, sa.verify_saved(root))
-            snapshot = root / sa.ARCHIVE / (report["inputs_sha256"] + ".json")
+            snapshot = root / sa.ARCHIVE / (report["inputs_sha256"] + ".json.gz")
             before = snapshot.read_bytes()
             snapshot.write_bytes(before + b" ")
             with self.assertRaisesRegex(ValueError, "冻结输入"):

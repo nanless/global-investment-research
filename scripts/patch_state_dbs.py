@@ -3687,8 +3687,8 @@ def append_rsi_metrics(
     if not target_path.is_file():
         raise ValueError(f"Missing required JSON file: {target_label}")
     try:
-        target_raw = json.loads(target_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        target_raw = load_research_json(target_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
         raise ValueError(f"Cannot parse {target_label}: {exc}") from exc
 
     if not isinstance(target_raw, dict):
@@ -3706,6 +3706,8 @@ def append_rsi_metrics(
     )
     requires_receipt = _edition_sort_key(run_id) > review_evidence.LAST_LEGACY_EDITION
     closure = entry["review_closure"]
+    if review_evidence.GOLD_RECEIPT_REF in closure:
+        raise ValueError(f"{patch_label} cannot supply its own gold source receipt digest.")
     reuse_sources = "reuse_gold_source_evidence" in closure
     if reuse_sources and (
         track != "equity" or run_id[:15] < review_evidence.RESEARCH_REVIEW_CUTOVER
@@ -3726,7 +3728,7 @@ def append_rsi_metrics(
             if closure.get("candidate_sha256") != candidate["candidate_sha256"]:
                 raise ValueError(f"{patch_label} shared source mode requires the current candidate_sha256.")
             gold_label = "gold/daily/rsi_metrics.json"
-            gold_book = _read_json_obj(_safe_repo_path(repo_root, "gold", "daily", "rsi_metrics.json"), gold_label)
+            gold_book = review_evidence.read_review_book(read_review_file(gold_label))
             gold_runs = gold_book.get("runs")
             matches = [
                 item for item in gold_runs if isinstance(item, dict) and item.get("run_id") == run_id
@@ -3740,16 +3742,16 @@ def append_rsi_metrics(
             review_evidence.validate_receipt(
                 gold_closure, candidate, gold_label, read=read_review_file, historical_changes=historical_changes,
             )
-            checks["primary_sources"] = copy.deepcopy(gold_closure["checks"]["primary_sources"])
-            closure["research_coverage"] = copy.deepcopy(gold_closure["research_coverage"])
             del closure["reuse_gold_source_evidence"]
+            closure[review_evidence.GOLD_RECEIPT_REF] = review_evidence.gold_receipt_digest(matches[0])
+            closure = review_evidence.resolve_equity_receipt(entry, matches[0])
         review_evidence.validate_receipt(
             closure, candidate, patch_label, read=read_review_file, historical_changes=historical_changes,
         )
         baseline = review_evidence.read_working_backfill_baseline(repo_root, run_id, track)
         if baseline is not None:
             review_evidence.validate_backfill_rechecks(
-                entry["review_closure"], run_id, track, baseline,
+                closure, run_id, track, baseline,
                 review_evidence.read_working_file(repo_root, review_evidence.BACKFILL_STATE_PATHS[track]),
             )
         if "superseded_reviews" in entry:
@@ -3771,6 +3773,9 @@ def append_rsi_metrics(
         history = existing.pop("superseded_reviews", [])
         if not isinstance(history, list):
             raise ValueError(f"{target_label} has invalid superseded review history for {run_id!r}.")
+        # A retry of a legacy full receipt must not rewrite it into a new storage format.
+        if reuse_sources and existing == {**entry, "review_closure": closure}:
+            entry = existing
         if existing != entry:
             prior_closure = existing.get("review_closure") or {}
             if prior_closure.get("candidate_sha256") == candidate["candidate_sha256"]:
@@ -3779,6 +3784,8 @@ def append_rsi_metrics(
         target_runs[index] = {**entry, **({"superseded_reviews": history} if history else {})}
     else:
         target_runs.append(copy.deepcopy(entry))
+    if track == "equity":
+        review_evidence.check_shared_review_history(target_obj, root=repo_root)
     new_bytes = (json.dumps(target_obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
     summary = {

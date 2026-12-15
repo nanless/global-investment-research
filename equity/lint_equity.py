@@ -3878,8 +3878,15 @@ def check_workspace_state(*, precheck: bool = False) -> tuple[list[str], list[st
         errs.append("Gate 4 失败：缺少 state/rsi_metrics.json")
     else:
         try:
-            data = json.loads(mf.read_text(encoding="utf-8"))
-            errs.extend(f"Gate 4 失败：{error}" for error in _check_rsi_metrics(data))
+            root = BASE_DIR.parent
+            sys.path.insert(0, str(root))
+            try:
+                from scripts.review_evidence import check_shared_review_history, read_review_book
+                data = read_review_book(mf.read_bytes())
+                errs.extend(f"Gate 4 失败：{error}" for error in _check_rsi_metrics(data))
+                check_shared_review_history(data, root=root)
+            finally:
+                sys.path.pop(0)
         except (OSError, ValueError) as exc:
             errs.append(f"Gate 4 失败：rsi_metrics.json 解析失败: {exc}")
 

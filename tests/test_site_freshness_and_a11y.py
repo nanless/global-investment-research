@@ -710,7 +710,10 @@ class TestScreenerCurrencyPeAhAnchorAndSanitizer(unittest.TestCase):
 
         guide_html = build_site.build_guide_page({"tier_code": "Tier 0", "new_buy_allowed": False}, {}, None, None)
         self.assertNotIn("二手存单变现只能再次挂单转让", guide_html)
-        self.assertIn("多数国有大行禁止二次转让", guide_html)
+        self.assertIn("受让存单须按持有到期安排", guide_html)
+        self.assertIn("不能依赖二次转让或提前支取", guide_html)
+        self.assertIn("被保险本外币存款本息合并", guide_html)
+        self.assertNotIn("多数国有大行禁止二次转让", guide_html)
         self.assertIn("channels/large_cds.html", guide_html)
 
     def test_lint_site_s6_currency_ah_parity_bidirectional_badge_and_invariants(self):

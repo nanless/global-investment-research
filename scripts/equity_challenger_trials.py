@@ -151,6 +151,8 @@ def load_models(root):
 def _frozen_bytes(root, path, digest):
     if not re.fullmatch("[0-9a-f]{64}", digest):
         raise ValueError("前瞻输入摘要无效")
+    if path == old.stocks.ARCHIVE:
+        return old.stocks.frozen_bytes(root / path, digest)
     raw = (root / path / (digest + ".json")).read_bytes()
     if sha256(raw).hexdigest() != digest:
         raise ValueError("前瞻输入原件摘要不符")

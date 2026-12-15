@@ -36,7 +36,7 @@ import cn_annual_evidence  # noqa: E402
 from gir_core.stock_assessment import PE_BASIS  # noqa: E402
 import fund_observations  # noqa: E402
 import non_equity_funds  # noqa: E402
-from gir_core import gold_authorization, json_io, tax_rules  # noqa: E402
+from gir_core import annual_cash_flow, gold_authorization, json_io, tax_rules  # noqa: E402
 from models_v2.etf_inventory_helper import latest_fund_close_day, load_enriched_etf_inventory  # noqa: E402
 from valuation import engine as val_engine  # noqa: E402
 
@@ -535,8 +535,14 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
     # Load equity_financial_evidence (38 verified filing releases)
     efe_path = state_dir / "equity_financial_evidence.json"
     efe_by_key: dict[str, dict[str, Any]] = {}
+    flows = {}
     if efe_path.is_file():
         efe = json_io.read_json(efe_path)
+        flows = annual_cash_flow.reviewed_flows(repo_root, efe, market_state)
+        if flows:
+            import equity_valuation_check
+            if equity_valuation_check.read_snapshot(repo_root) != vc:
+                raise ValueError("年度现金流估值所用行情与原始存档不一致")
         for rel in efe.get("releases") or []:
             sec_k = str(rel.get("security") or "")
             if sec_k:
@@ -916,6 +922,16 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
         for gk in ("rev_yoy_pct", "ni_yoy_pct"):
             if dm.get(gk) is not None and gk not in extra_metrics:
                 extra_metrics[gk] = dm[gk]
+
+        flow = flows.get(canonical_id)
+        if flow and not split_adjustment_pending and not has_post_filing_split:
+            fcf_yield_pct = annual_cash_flow.yield_pct(
+                flow, canonical_id, price, as_of_date, vc_rec, vc, cutoff_dt,
+            )
+            if fcf_yield_pct is not None:
+                field_sources["fcf_yield_pct"] = "reviewed_annual_fcf_per_period_end_share_over_close"
+                extra_metrics["fcf_period_end"] = flow["period_end"]
+                extra_metrics["fcf_document_sha256"] = flow["source_sha256"]
 
         # D. Stock tax profile from canonical tax_rules SSOT
         tax_profile = tax_rules.resolve_stock_tax_profile(market, code)

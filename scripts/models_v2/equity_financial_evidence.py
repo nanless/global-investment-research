@@ -46,7 +46,9 @@ def releases_available(doc, at):
     releases = doc["releases"]
     weights = doc.get("index_exposure_observations", [])
     bindings = doc.get("reviewed_documents", {})
-    return (all(_source_ready_at(row["source"]) <= at for row in (*releases, *weights))
+    cash_flows = doc.get("annual_cash_flows", [])
+    return (all(_source_ready_at(row["source"]) <= at for row in (*releases, *weights, *cash_flows))
+            and all(_format_time(bindings[row["source"]["sha256"]]["reviewed_at"]) <= at for row in cash_flows)
             and all(_format_time(row["sector"]["available_at"]) <= at for row in releases if row.get("sector"))
             and all(_format_time(row["listing_received_at"]) <= at for row in bindings.values()
                     if row.get("listing_received_at")))

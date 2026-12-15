@@ -652,6 +652,73 @@ class ReviewEvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "research_coverage differs"):
             edition_run.check_edition_reviews(self.edition, root=self.root)
 
+    def test_shared_review_reader_rejects_ambiguous_keys_and_nonfinite_numbers(self):
+        for raw in (b'{"runs":[],"runs":[]}', b'{"runs":[{"score":1e400}]}'):
+            with self.assertRaises(ValueError):
+                review_evidence.read_review_book(raw)
+
+    def test_shared_receipt_binds_only_the_same_signed_gold_candidate(self):
+        candidate = self.inspect()
+        gold = self.receipt(candidate)
+        equity = self.receipt(candidate)
+        closure = equity["review_closure"]
+        del closure["checks"]["primary_sources"]
+        del closure["research_coverage"]
+        closure[review_evidence.GOLD_RECEIPT_REF] = review_evidence.gold_receipt_digest(gold)
+        other = "equity/state/rsi_metrics.json"
+        self.write(self.metrics, json.dumps({"runs": [gold]}))
+        self.write(other, json.dumps({"runs": [equity]}))
+        edition_run.check_edition_reviews(self.edition, root=self.root)
+        for field, value in ((review_evidence.GOLD_RECEIPT_REF, "a" * 64), ("research_coverage", []),
+                             ("candidate_sha256", "f" * 64), ("reuse_gold_source_evidence", True)):
+            with self.subTest(field=field):
+                tampered = {**equity, "review_closure": {**closure, field: value}}
+                self.write(other, json.dumps({"runs": [tampered]}))
+                with self.assertRaises(ValueError):
+                    edition_run.check_edition_reviews(self.edition, root=self.root)
+        self.write(other, json.dumps({"runs": [equity]}))
+        # A replacement with valid but different evidence is still a different signature.
+        original = json.dumps({"runs": [gold]})
+        gold["review_closure"]["checks"]["cross_track"]["evidence"] += "补充检查。"
+        self.write(self.metrics, json.dumps({"runs": [gold]}))
+        with self.assertRaisesRegex(ValueError, "gold source receipt digest"):
+            edition_run.check_edition_reviews(self.edition, root=self.root)
+
+        def tree():
+            subprocess.check_call(["git", "add", "gold", "equity"], cwd=self.root)
+            return subprocess.check_output(["git", "write-tree"], cwd=self.root, text=True).strip()
+
+        subprocess.check_call(["git", "init", "-q"], cwd=self.root)
+        bad_tree = tree()
+        self.write(self.metrics, original)
+        good_tree = tree()
+        with patch.object(edition_run, "ROOT", self.root):
+            edition_run.check_edition_reviews(self.edition, sha=good_tree)
+            with self.assertRaisesRegex(ValueError, "gold source receipt digest"):
+                edition_run.check_edition_reviews(self.edition, sha=bad_tree)
+
+    def test_superseded_gold_is_available_to_history_but_not_for_current_signoff(self):
+        candidate = self.inspect()
+        previous = self.receipt(candidate)
+        equity = self.receipt(candidate)
+        current = self.receipt(candidate)
+        previous["review_closure"]["candidate_sha256"] = "1" * 64
+        current["superseded_reviews"] = [previous]
+        old = self.receipt(candidate)
+        old["review_closure"]["candidate_sha256"] = "1" * 64
+        for item, source in ((equity, current), (old, previous)):
+            closure = item["review_closure"]
+            del closure["research_coverage"]
+            del closure["checks"]["primary_sources"]
+            closure[review_evidence.GOLD_RECEIPT_REF] = review_evidence.gold_receipt_digest(source)
+        equity["superseded_reviews"] = [old]
+        review_evidence.check_shared_review_history({"runs": [equity]}, {"runs": [current]})
+        with self.assertRaisesRegex(ValueError, "gold source receipt digest"):
+            review_evidence.resolve_equity_receipt(old, current)
+        previous["total_score"] = 8
+        with self.assertRaisesRegex(ValueError, "gold source receipt digest"):
+            review_evidence.check_shared_review_history({"runs": [equity]}, {"runs": [current]})
+
     def test_partial_and_out_of_candidate_check_evidence_are_rejected(self):
         candidate = self.inspect()
         closure = self.receipt(candidate)["review_closure"]

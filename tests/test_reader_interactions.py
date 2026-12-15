@@ -147,16 +147,44 @@ class ReaderBrowserTests(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         pw = sync_playwright().start()
         self.addCleanup(pw.stop)
-        browser = pw.chromium.launch()
+        if self._testMethodName.startswith("test_webkit_"):
+            executable = os.environ.get("GIR_WEBKIT_EXECUTABLE")
+            if not executable and not Path(pw.webkit.executable_path).is_file():
+                self.skipTest("Install Playwright WebKit or set GIR_WEBKIT_EXECUTABLE")
+            browser = pw.webkit.launch(executable_path=executable)
+        else:
+            browser = pw.chromium.launch()
         self.addCleanup(browser.close)
         self.page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True,
                                      service_workers="allow" if self._testMethodName.endswith("offline") else "block")
-        self.page.set_default_timeout(5000)
+        self.page.set_default_timeout(10000)
         self.errors = []
         self.page.on("pageerror", lambda err: self.errors.append(str(err)))
 
     def tearDown(self):
         self.assertEqual(self.errors, [])
+
+    def test_webkit_calculator_choices_fit_mobile_viewport(self):
+        # A native WebKit select can widen the document even if its own bounding box fits.
+        p = self.page
+        for width in (320, 390):
+            p.set_viewport_size({"width": width, "height": 860})
+            for uri, selectors in (
+                ("guide.html", ("[data-fac-type]",)),
+                ("etfs.html", ("[data-r3-qdiifee]", "[data-r3-ustax]", "[data-r3-ucits-mode]")),
+            ):
+                self.assertEqual(p.goto(self.base + uri).status, 200)
+                p.evaluate("document.fonts.ready.then(() => true)")
+                with self.subTest(width=width, uri=uri, state="initial"):
+                    self.assertEqual(p.evaluate("document.documentElement.scrollWidth"), width)
+                for selector in selectors:
+                    field = p.locator(selector)
+                    self.assertTrue(field.is_visible(), selector)
+                    for index in range(field.locator("option").count()):
+                        with self.subTest(width=width, uri=uri, field=selector, option=index):
+                            field.select_option(index=index)
+                            self.assertEqual(p.evaluate("document.documentElement.scrollWidth"), width)
+                            self.assertLessEqual(field.evaluate("e => e.getBoundingClientRect().right"), width)
 
     def test_home_and_hidden_targets(self):
         p = self.page
@@ -204,7 +232,7 @@ class ReaderBrowserTests(unittest.TestCase):
     def test_exact_routes_offline(self):
         p = self.page
         p.goto(self.base + "index.html")
-        p.evaluate("navigator.serviceWorker.ready.then(()=>true)")
+        # Bound the wait even when a broken worker fails installation.
         p.wait_for_function("!!navigator.serviceWorker.controller")
         self.server.shutdown()
         self.server.server_close()

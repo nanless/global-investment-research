@@ -749,8 +749,9 @@ def check_edition_reviews(
     candidate = None
     historical_changes = []
     research_coverage = None
+    gold_book = gold_run = None
     for track, file in (("gold", "gold/daily/rsi_metrics.json"), ("equity", "equity/state/rsi_metrics.json")):
-        document = json.loads(read_candidate(file))
+        document = review_evidence.read_review_book(read_candidate(file))
         reviews = document.get("runs") if isinstance(document, dict) else None
         matches = [
             review for review in reviews if isinstance(review, dict) and review.get("run_id") == edition
@@ -769,7 +770,12 @@ def check_edition_reviews(
                     historical_changes = review_evidence.inspect_changed_historical_manuscripts(
                         ROOT if sha else root, candidate, baseline=base_sha or "HEAD", revision=sha,
                     )
-            closure = matches[0]["review_closure"]
+            if track == "gold":
+                gold_book, gold_run = document, matches[0]
+                closure = gold_run["review_closure"]
+            else:
+                review_evidence.check_shared_review_history(document, gold_book)
+                closure = review_evidence.resolve_equity_receipt(matches[0], gold_run)
             review_evidence.validate_receipt(
                 closure, candidate, file, read=read_candidate, historical_changes=historical_changes,
             )
