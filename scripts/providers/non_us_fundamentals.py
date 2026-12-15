@@ -1022,7 +1022,7 @@ def _series_last(series: dict[str, Any], kid: str) -> float | None:
     return None
 
 
-def _satellite_macro_inputs(gold, market_state, shard):
+def _satellite_macro_inputs(gold, market_state, shard, *, root=None):
     """Select observed levels with both a clock and a source-specific basis."""
     cutoff = market_state.get("as_of_cst")
     stop = dated_stamp(cutoff)
@@ -1080,7 +1080,7 @@ def _satellite_macro_inputs(gold, market_state, shard):
         checked_gold_level("effr_pct", valid_iso_date(gold.get("effr_observation_date")),
                            checked_minute(gold.get("effr_verified_at")), effr_source)
 
-    macro["gold_locked"] = not gold_buy_authorized(gold, edition=edition, cutoff=cutoff)
+    macro["gold_locked"] = not gold_buy_authorized(gold, root=root, edition=edition, cutoff=cutoff)
     macro["field_evidence"] = evidence
     return macro
 
@@ -1123,7 +1123,7 @@ def load_non_us_fundamentals_offline(
         as_of_dt = date(2026, 11, 30)
 
     series = core_klines.get("series") or {}
-    macro = _satellite_macro_inputs(gold, market_state, core_klines)
+    macro = _satellite_macro_inputs(gold, market_state, core_klines, root=repo)
 
     # Non-US bellwether dossiers already audited inside `deep_dossiers.json`
     bellwethers: dict[str, dict[str, Any]] = {}

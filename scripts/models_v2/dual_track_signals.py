@@ -693,6 +693,7 @@ def _evaluate_markets_dual_track(
     idx_hist: dict[str, tuple[list[str], list[float], list[float]]],
     comm_archive: dict[str, Any],
     global_all_assets: dict[str, Any] | None,
+    root: Path | None = None,
 ) -> dict[str, Any]:
     """Evaluate redesigned Dual-Track (Left-Side Dip-Buy x Right-Side Trend) for 4 Core Markets + Non-US + 34 Indices."""
     mkts = market_state.get("markets") or {}
@@ -711,7 +712,7 @@ def _evaluate_markets_dual_track(
         edition=market_state.get("edition_id"),
         cutoff=market_state.get("as_of_cst"),
         gold_prices=xau_closes if xau_closes else None,
-        cot_percentile=gold_cot,
+        cot_percentile=gold_cot, root=root,
     )
     gold_lr = gold_auth["left_right_detail"]
 
@@ -2971,6 +2972,7 @@ def evaluate_all_assets_dual_track(
     comm_archive = _load_commodity_archive(repo, cutoff_date)
 
     market_eval = _evaluate_markets_dual_track(
+        root=repo,
         gold_snap=gold_snap,
         market_state=market_state,
         idx_hist=idx_hist,

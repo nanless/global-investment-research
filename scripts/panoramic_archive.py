@@ -144,6 +144,17 @@ class Closure:
         check_clocks(data, self.at, path.relative_to(self.root), self.market)
         return data
 
+    def capture_right_receipts(self, gold, market):
+        """Cross-market models consume gold receipts only if a timely snapshot enables buying."""
+        paths = freeze.verified_right_receipts(self.root, gold, market)
+        for relative in paths.values():
+            path = self.root / relative
+            if path.suffix == ".json":
+                self.source_file(path)
+            elif freeze.digest(self.bytes(path)) != path.stem:
+                raise ValueError("黄金实际利率原件摘要不匹配")
+        return set(paths.values())
+
     def source_file(self, path):
         relative = path.relative_to(self.root)
         data = json.loads(checked_object_bytes(path, disk=self.bytes(path)))
@@ -184,13 +195,14 @@ def _model_input_path(filename, market):
     relative = Path(filename)
     if (relative.is_absolute() or ".." in relative.parts or relative.as_posix() != filename
             or (relative not in GOLD_INPUTS and not relative.is_relative_to(freeze.STATE)
-                and not (market == "黄金与大宗" and _gold_receipt_path(relative))
+                and not (market in {"黄金与大宗", "固收与现金", "港股", "美股", "非美卫星"} and _gold_receipt_path(relative))
                 and not (market in {"固收与现金", "港股", "美股", "非美卫星"} and _published_shard_evidence(relative)))):
         raise ValueError(f"{market}模型封存路径无效 {filename}")
     return relative
 
 
-def audited_model(root, run, *, expected=None, allow_published_shards=False, snapshots_dir=None, source_archive_dir=None):
+def audited_model(root, run, *, expected=None, allow_published_shards=False, snapshots_dir=None,
+                  source_archive_dir=None, gold_csv=None):
     root = root.resolve()
     snapshots_rel = _resolve_relative_dir(_PUBLIC_SNAPSHOTS, snapshots_dir, ENV_PUBLIC_SNAPSHOTS_DIR)
     return audited_run(
@@ -200,7 +212,9 @@ def audited_model(root, run, *, expected=None, allow_published_shards=False, sna
         directory=freeze.STATE,
         is_data=lambda path: (
             path in GOLD_INPUTS
-            or (expected is not None and path.as_posix() in expected and _gold_receipt_path(path))
+            or (_gold_receipt_path(path) and (
+                path.as_posix() in expected if expected is not None else path == gold_csv
+            ))
             or path.is_relative_to(freeze.STATE)
             or (
                 allow_published_shards

@@ -337,6 +337,7 @@ def extract_us_quant_signals(
     *,
     legacy_valuation_inputs: bool = False,
     bea_evidence: dict[str, Any] | None = None,
+    root: Path | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
     """Deterministically extract quantitative US rates, liquidity, credit, vol & spillover shocks."""
     shocks: list[dict[str, Any]] = []
@@ -752,7 +753,7 @@ def extract_us_quant_signals(
 
     # 16. Ring 5: Cross-Project Gold Red-Light Compliance Mutex (C1: clean Chinese copy, ZERO phantom FV hit!)
     gold_locked = not gold_buy_authorized(
-        gold_snapshot, edition=market_state.get("edition_id"), cutoff=market_state.get("as_of_cst"),
+        gold_snapshot, root=root, edition=market_state.get("edition_id"), cutoff=market_state.get("as_of_cst"),
     )
     if gold_locked:
         t1_pass = gold_snapshot.get("tier1_passed")
@@ -1334,7 +1335,7 @@ def build_us_active_causal_state(
             pass
     quant_shocks, quant_metrics, vol_surface = extract_us_quant_signals(
         market_state, gold_snapshot, core_klines, as_of_date, legacy_valuation_inputs=_legacy_valuation_inputs,
-        bea_evidence=bea_evidence,
+        bea_evidence=bea_evidence, root=repo,
     )
     quant_buckets = {(s["node_id"], s["dedup_bucket"]) for s in quant_shocks}
 

@@ -67,6 +67,7 @@ def _objects(root, at, *, legacy_history=False, legacy_fundamentals=False):
     gold_at = datetime.strptime(core["gold_snapshot"]["as_of_short"], "%Y-%m-%d %H:%M").replace(tzinfo=freeze.CST)
     if gold_at > at:
         raise ValueError("黄金输入超出港股模型封存时刻")
+    snapshot.capture_right_receipts(core["gold_snapshot"], market)
     if legacy_fundamentals:
         market_observations.verify_snapshot(core["market_observations"])
     hk_tz = ZoneInfo("Asia/Hong_Kong")

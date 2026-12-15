@@ -87,6 +87,7 @@ def _objects(root, at, *, legacy_history=False, legacy_materials=False):
         gold_at = None
     if any(stamp is not None and stamp > at for stamp in (gold_at, _timestamp(gold.get("as_of_cst")))):
         raise ValueError("黄金输入超出非美卫星模型封存时刻")
+    snapshot.capture_right_receipts(core["gold_snapshot"], market)
 
     state = root / STATE
     inventory_cutoff = freeze.instant(market["as_of_cst"])

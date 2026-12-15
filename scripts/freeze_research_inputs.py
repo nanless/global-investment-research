@@ -3,23 +3,27 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 from datetime import date, datetime, time, timedelta, timezone
 from hashlib import sha256
 import json
 from pathlib import Path
 import re
 import sys
+from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfo
 
 if __package__:
     from .gir_core.cas import cas_path, checked_object_bytes, read_cas_bytes, write_cas_bytes
     from .gir_core.news_materials import event_material_paths
+    from .gir_core.gold_replay import GOLD_KEYS, right_receipt_paths, verified_right_receipts
     from . import quote_sessions
     from . import a_share_industries, company_event_research, forecast_research, market_observations
     from .state_transaction import install_locked, state_read_lock, state_write_lock
 else:
     from gir_core.cas import cas_path, checked_object_bytes, read_cas_bytes, write_cas_bytes
     from gir_core.news_materials import event_material_paths
+    from gir_core.gold_replay import GOLD_KEYS, right_receipt_paths, verified_right_receipts
     import quote_sessions
     import a_share_industries, company_event_research, forecast_research, market_observations
     from state_transaction import install_locked, state_read_lock, state_write_lock
@@ -282,6 +286,11 @@ def _model_version(root, at, *, closing=False):
                 return []
             continue
         refs[key] = remember(raw, blobs)
+    gold = json.loads(blobs[refs["gold_snapshot"]])
+    for key, relative in verified_right_receipts(root, gold, state).items():
+        refs[key] = remember((root / relative).read_bytes(), blobs)
+        if refs[key] != relative.stem:
+            raise ValueError(f"黄金双轨封存原件摘要不符 {key}")
     if "equity_financial_releases" in refs:
         _pin_ashare_model_dependencies(root, state, refs, blobs)
     policy_calendar = json.loads(blobs[refs["policy_calendar"]])
@@ -379,7 +388,10 @@ def replay_inputs(root, cutoff, *, edition_id=None, manifest_sha256=None):
                 obj = _model_object_path(root, sha)
                 if obj is None:
                     raise FileNotFoundError(f"模型历史输入文件缺失 {key}")
-                inputs[key] = json.loads(checked_object_bytes(obj))
+                raw = checked_object_bytes(obj)
+                if key in GOLD_KEYS:
+                    continue  # Raw D1 originals include a CSV. Do not decode them as model documents.
+                inputs[key] = json.loads(raw)
                 if not _model_input_visible(key, inputs[key], instant(doc["captured_at"])):
                     raise ValueError(f"模型历史输入超出已记录的采集时刻 {key}")
             if (inputs["market_state"].get("edition_id") != doc["edition_id"]
@@ -387,13 +399,41 @@ def replay_inputs(root, cutoff, *, edition_id=None, manifest_sha256=None):
                     or any(inputs[key].get("edition_id") not in (None, doc["edition_id"])
                            for key in MODEL_FILES if inputs[key] is not None)):
                 raise ValueError("封存模型输入与回放期号或经济截点不一致")
-            late = sorted(key for key in doc["sources"]
-                          if not _model_input_visible(key, inputs[key], instant(doc["as_of_cst"])))
+            paths = right_receipt_paths(inputs["gold_snapshot"], inputs["market_state"])
+            if (GOLD_KEYS.intersection(doc["sources"]) != paths.keys()
+                    or any(doc["sources"][key] != path.stem for key, path in paths.items())):
+                raise ValueError("封存清单与黄金双轨凭证不匹配")
+            late = sorted(key for key in doc["sources"] if key not in GOLD_KEYS
+                          and not _model_input_visible(key, inputs[key], instant(doc["as_of_cst"])))
             return {"edition_id": doc["edition_id"], "captured_at": doc["captured_at"],
                     "as_of_cst": doc["as_of_cst"], "manifest_sha256": digest(path.read_bytes()),
                     "post_cutoff_inputs": late,
                     "inputs": inputs, "source_sha256": dict(doc["sources"])}
     return None
+
+
+@contextmanager
+def replay_gold_root(root, capture):
+    """Historical A-share evaluations must never fall through to live gold evidence."""
+    inputs = capture["inputs"]
+    gold, market = inputs["gold_snapshot"], inputs["market_state"]
+    paths = right_receipt_paths(gold, market)
+    if not paths:
+        yield root
+        return
+    with TemporaryDirectory(prefix="gir-gold-") as tmp:
+        view = Path(tmp).resolve()
+        for key, relative in paths.items():
+            if capture["source_sha256"].get(key) != relative.stem:
+                raise ValueError(f"封存清单与黄金双轨凭证不匹配 {key}")
+            source = _model_object_path(root, relative.stem)
+            if source is None:
+                raise FileNotFoundError(f"模型历史输入文件缺失 {key}")
+            dest = view / relative
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(checked_object_bytes(source))
+        verified_right_receipts(view, gold, market)
+        yield view
 
 
 def replay_material_reader(root, capture):

@@ -39,6 +39,7 @@ def replay(root, known_at, *, edition_id=None):
     edition = capture["edition_id"]
     frozen.manifest_path(edition)
     paths = FILES | {key: frozen.STATE / key / edition / "latest.json" for key in EDITION_GROUPS}
+    paths.update(frozen.right_receipt_paths(capture["inputs"]["gold_snapshot"], capture["inputs"]["market_state"]))
     hashes = capture["source_sha256"]
     for relative in frozen.event_material_paths(capture["inputs"]["policy_calendar"]):
         key = f"news_material:{relative.as_posix()}"
@@ -62,13 +63,14 @@ def replay(root, known_at, *, edition_id=None):
                 dest.write_bytes(frozen.encoded({"sha256": hashes[key]}))
             else:
                 dest.write_bytes(content)
+        frozen.verified_right_receipts(replay_root, capture["inputs"]["gold_snapshot"], capture["inputs"]["market_state"])
         result = build_us_active_causal_state(
             replay_root, _legacy_direction_replay=capture["inputs"].get("equity_financial_releases") is None,
         )
 
     return {
         "scope": "美股五环冲击子模型，复算封存的新闻、量化、披露和基金目录输入",
-        "limits": "经济截点与整组文件实收封存时刻分别记录。校验整组封存对象，取其中八份复算。完整估值、公告的原始披露覆盖和场内同刻净值凭证需另核。",
+        "limits": "经济截点与整组文件实收封存时刻分别记录。校验整组封存对象，按清单复算。完整估值、公告的原始披露覆盖和场内同刻净值凭证需另核。",
         "known_at": frozen.instant(known_at).isoformat(),
         "edition_id": edition,
         "economic_cutoff": result["as_of_cst"],

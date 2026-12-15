@@ -17,6 +17,7 @@ strictly causal Factor Graph impulses (zero third-party dependencies):
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from datetime import date, datetime, time
 from hashlib import sha256
 import gzip
@@ -483,6 +484,7 @@ def extract_liquidity_and_spillover_signals(
     gold_snapshot: dict[str, Any],
     core_klines: dict[str, Any],
     funding_study: dict[str, Any] | None = None,
+    *, root: Path | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Deterministically extract quantitative liquidity, credit & cross-market spillover shocks."""
     shocks: list[dict[str, Any]] = []
@@ -906,7 +908,7 @@ def extract_liquidity_and_spillover_signals(
 
     # 9. Cross-project Gold Tier-0 Red-Light Compliance Mutex (emitted ONCE, zero FV destruction!)
     gold_locked = not gold_buy_authorized(
-        gold_snapshot, edition=market_state.get("edition_id"), cutoff=market_state.get("as_of_cst"),
+        gold_snapshot, root=root, edition=market_state.get("edition_id"), cutoff=market_state.get("as_of_cst"),
     )
     if gold_locked:
         t1_pass = gold_snapshot.get("tier1_passed")
@@ -1797,9 +1799,18 @@ def build_active_causal_state(
         inv_payload = {"rows": list(load_enriched_etf_inventory(repo, cutoff=as_of_str).values())}
 
     # 1. Quantitative liquidity & global K-line spillover signals
-    quant_shocks, quant_metrics = extract_liquidity_and_spillover_signals(
-        market_state, gold_snapshot, core_klines, funding_study
-    )
+    if historical_inputs is not None:
+        if "." in __package__:
+            from ..freeze_research_inputs import replay_gold_root
+        else:
+            from freeze_research_inputs import replay_gold_root
+        gold_view = replay_gold_root(repo, historical_inputs)
+    else:
+        gold_view = nullcontext(repo)
+    with gold_view as gold_root:
+        quant_shocks, quant_metrics = extract_liquidity_and_spillover_signals(
+            market_state, gold_snapshot, core_klines, funding_study, root=gold_root,
+        )
     quant_buckets = {(s["node_id"], s["dedup_bucket"]) for s in quant_shocks}
 
     # 2. Policy briefs + Upcoming events + Optional external/stress news

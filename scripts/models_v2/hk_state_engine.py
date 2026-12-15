@@ -534,6 +534,7 @@ def _extract_hk_quant_signals(
     hk_fundamentals: dict[str, Any],
     hsahp_stats: dict[str, Any],
     buyback_filing_count: int,
+    *, root: Path | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Extract quantitative HK LERS, HIBOR/SOFR, Southbound, Short-Sell, ADT, EM & AH signals."""
     shocks: list[dict[str, Any]] = []
@@ -814,7 +815,7 @@ def _extract_hk_quant_signals(
         "offshore_equity_cap_pct": hk.get("offshore_equity_cap_pct"),
         "onshore_connect_cap_pct": hk.get("onshore_connect_cap_pct"),
         "gold_locked": not gold_buy_authorized(
-            gold_snapshot, edition=market_state.get("edition_id"), cutoff=market_state.get("as_of_cst"),
+            gold_snapshot, root=root, edition=market_state.get("edition_id"), cutoff=market_state.get("as_of_cst"),
         ),
         "gold_fair_value_usd": gold_fv_usd,
         "gold_spot_usd": gold_spot_usd,
@@ -1153,7 +1154,7 @@ def _build_hk_causal_state(
     # 2. Live HK ETF Inventory (all 35 HK ETFs incl. 19 onshore discounts + 03152/02840/03081 NAVs)
     inv_payload = {"rows": list(load_enriched_etf_inventory(repo, cutoff=as_of_str).values())}
     gold_locked = not gold_buy_authorized(
-        gold_snapshot, edition=market_state.get("edition_id"), cutoff=market_state.get("as_of_cst"),
+        gold_snapshot, root=repo, edition=market_state.get("edition_id"), cutoff=market_state.get("as_of_cst"),
     )
     inv_etf_shocks, etf_meta = extract_hk_etf_inventory(
         inv_payload,
@@ -1167,7 +1168,7 @@ def _build_hk_causal_state(
 
     # 3. Quantitative Shared + Bespoke HK Liquidity & Microstructure Shocks (ZERO double-counting!)
     shared_quant, shared_metrics = _extract_shared_liquidity_signals(
-        market_state, gold_snapshot, core_klines, funding_study
+        market_state, gold_snapshot, core_klines, funding_study, root=repo,
     )
     filtered_shared_quant = [
         s for s in shared_quant if s["node_id"] in HK_ALL_NODES and s["node_id"] not in HK_EXCLUDED_SHARED_NODES
@@ -1176,7 +1177,7 @@ def _build_hk_causal_state(
         state_dir, core_klines, market_state.get("as_of_cst"), market_state.get("calendar_overrides"),
     )
     hk_quant, hk_metrics = _extract_hk_quant_signals(
-        market_state, gold_snapshot, core_klines, hk_fundamentals, hsahp_stats, buyback_filing_count
+        market_state, gold_snapshot, core_klines, hk_fundamentals, hsahp_stats, buyback_filing_count, root=repo,
     )
     quant_shocks = filtered_shared_quant + hk_quant
     quant_buckets = {(s["node_id"], s["dedup_bucket"]) for s in quant_shocks}

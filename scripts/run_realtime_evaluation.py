@@ -717,7 +717,7 @@ def _evaluate_locked(
         round((sofr - effr) * 100.0, 2) if sofr is not None and effr is not None else None
     )
 
-    gold_locked = not gold_buy_authorized(gold, edition=edition, cutoff=cutoff)
+    gold_locked = not gold_buy_authorized(gold, root=repo, edition=edition, cutoff=cutoff)
     gold_dual_track = _evaluate_gold_dual_track_live(series, gold_inputs, root=repo)
     gold_locked = gold_locked or gold_dual_track is None
 

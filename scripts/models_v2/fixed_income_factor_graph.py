@@ -630,7 +630,7 @@ def extract_fixed_income_signals(
                 usdjpy = reference_value
     usdcny = _first_not_none(_safe_float(gold_snap.get("usd_cny_1630")), _latest_val(rate_series.get("onshore_close")))
     gold_locked = not gold_buy_authorized(
-        gold_snap, edition=market_state.get("edition_id"), cutoff=cutoff_cst,
+        gold_snap, root=root, edition=market_state.get("edition_id"), cutoff=cutoff_cst,
     )
 
     # Credit spread 5d change & OU z-scores

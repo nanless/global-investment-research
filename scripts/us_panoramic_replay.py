@@ -149,6 +149,7 @@ def _objects(root, at, *, legacy_history=False):
     gold_at = datetime.strptime(core["gold_snapshot"]["as_of_short"], "%Y-%m-%d %H:%M").replace(tzinfo=freeze.CST)
     if gold_at > at:
         raise ValueError("黄金输入超出美股模型封存时刻")
+    snapshot.capture_right_receipts(core["gold_snapshot"], market)
     for key in ("core_klines", "us_stock_klines"):
         bounded_series = filter_shard_document_at_cutoff(core[key], at).get("series", {})
         for symbol, series in core[key]["series"].items():

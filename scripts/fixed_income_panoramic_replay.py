@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timezone
 import gzip
+import json
 from pathlib import Path
 import re
 
@@ -44,10 +45,19 @@ REQUIRED = ALLOWED_GOLD | {
 
 
 def _audited_model(root, *, expected=None):
+    # Discovery has no manifest yet. Allow only the CSV named by this edition, never the directory.
+    gold_csv = None
+    root = root.resolve()
+    if expected is None and (root / archive.GOLD).is_file():
+        # Enforce the same symlink restrictions on these two preflight reads as on model reads.
+        preflight = archive.Closure(root, None, MARKET)
+        gold = json.loads(preflight.bytes(root / archive.GOLD))
+        market = json.loads(preflight.bytes(root / freeze.MARKET_STATE))
+        gold_csv = freeze.right_receipt_paths(gold, market).get("gold_d1_dfii10")
     result, paths = archive.audited_model(
         root,
         lambda: evaluate_fixed_income_panoramic(root, include_backtest=True, include_live_fetch=False),
-        expected=expected,
+        expected=expected, gold_csv=gold_csv,
         allow_published_shards=True,
     )
     return result, {Path(path) for path in paths}
@@ -82,12 +92,17 @@ def _objects(root, at):
     if missing := required - paths:
         raise ValueError("固收模型缺少实际读取的输入：" + ", ".join(map(str, sorted(missing))))
     closure = archive.Closure(root, at, MARKET)
-    docs = {path: _read_audited_file(closure, path) for path in sorted(paths)}
-    market = docs[freeze.STATE / "market_state.json"]
+    market = closure.read(root / freeze.MARKET_STATE)
+    gold = closure.read(root / archive.GOLD)
+    receipts = closure.capture_right_receipts(gold, market)
+    if not receipts <= paths:
+        raise ValueError("固收模型未读取完整黄金双轨凭证")
+    for path in sorted(paths - receipts - {freeze.MARKET_STATE, archive.GOLD}):
+        _read_audited_file(closure, path)
     cutoff = market["as_of_cst"]
     if market["edition_id"] != edition or freeze.instant(cutoff) > at:
         raise ValueError("固收模型期号或经济截点无效")
-    gold_time = datetime.strptime(docs[archive.GOLD]["as_of_short"], "%Y-%m-%d %H:%M").replace(tzinfo=freeze.CST)
+    gold_time = datetime.strptime(gold["as_of_short"], "%Y-%m-%d %H:%M").replace(tzinfo=freeze.CST)
     if gold_time > at:
         raise ValueError("固收模型黄金共享锚超出封存时刻")
     # The valuation can gracefully use assumptions. Capturing an incomplete or corrupt packet must still fail.

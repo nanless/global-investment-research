@@ -2633,7 +2633,7 @@ def _process_event_claims_patch(
 
     if gold_snap is not None and "tier1_gates" in gold_snap:
         gold_claims_blocked = gold_tier0_active or not _gold_buy_authorized(
-            gold_snap, edition=edition_id, cutoff=cutoff_cst,
+            gold_snap, root=repo_root, edition=edition_id, cutoff=cutoff_cst,
         )
     else:
         gold_claims_blocked = gold_tier0_active

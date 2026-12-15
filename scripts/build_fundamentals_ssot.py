@@ -474,7 +474,7 @@ def build_stock_fundamentals(repo_root: Path) -> dict[str, Any]:
     gold_snap = json_io.read_json(repo_root / "gold/data_snapshot.json")
     market_state = json_io.read_json(state_dir / "market_state.json")
     gold_red_light_active = not gold_authorization.gold_buy_authorized(
-        gold_snap,
+        gold_snap, root=repo_root,
         edition=market_state.get("edition_id"),
         cutoff=market_state.get("as_of_cst"),
     )
@@ -1199,7 +1199,7 @@ def build_etf_fundamentals(repo_root: Path) -> dict[str, Any]:
     gold_snap = json_io.read_json(repo_root / "gold/data_snapshot.json")
     market_state = json_io.read_json(state_dir / "market_state.json")
     gold_red_light_active = not gold_authorization.gold_buy_authorized(
-        gold_snap,
+        gold_snap, root=repo_root,
         edition=market_state.get("edition_id"),
         cutoff=market_state.get("as_of_cst"),
     )
@@ -1214,7 +1214,7 @@ def build_etf_fundamentals(repo_root: Path) -> dict[str, Any]:
     calendars = market_state.get("calendar_overrides")
     enriched_inv = load_enriched_etf_inventory(repo_root, cutoff=cutoff, calendar_overrides=calendars)
     gold_gate = gold_authorization.gold_dual_track_authorization(
-        gold_snap, edition=market_state.get("edition_id"), cutoff=cutoff
+        gold_snap, root=repo_root, edition=market_state.get("edition_id"), cutoff=cutoff,
     )
 
     etf_tax_profiles: dict[str, dict[str, Any]] = {}
