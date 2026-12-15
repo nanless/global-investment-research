@@ -1,21 +1,24 @@
 ---
 name: equity-report-publishing
-description: "Pure-web runbook for A-share, HK, and US equity dailies & flagships (equity/): D2 11 shifts/wk (Mon-Fri 07:30 + Sun/Mon-Fri 18:00 CST; manual/hist 1130; midday via realtime_monitor.py), D3 Dual-Persona Portal (--profile reader w/ 7 household calculators & PWA; --profile lab), D4 fundamentals/event verifier/5 regime axes/6-Gate Promotion Gate, 21 SVGs, DAILY_VISUAL, 480+ K-lines, lint_equity.py (0-5/3B/C1-C3), lint_site.py (S1-S7), holidays & rollovers."
+description: "A/HK/US web dailies and flagships. Use for edition planning, state patches, SVGs, rollovers, K-lines and publication checks."
 ---
 
 # Equity Report Web-Only Publishing Runbook
 
 `<REPO_ROOT>/equity` (frozen) runs as **Step 4** after Gold SSOT (`gold/data_snapshot.json`). Pure-web only (zero offline binaries). See `AGENTS.md`, `equity/DAILY_REPORT_SPEC.md`, [clear-technical-writing](../clear-technical-writing/SKILL.md), [equity-research-editorial-qa](../equity-research-editorial-qa/SKILL.md), [unified-edition.prompt.md](../../../automations/unified-edition.prompt.md).
 
-## 1. Architecture (D2 / D3 / D4)
-- **D2**: 11 shifts/wk (Mon–Fri `07:30`, Sun/Mon–Fri `18:00` CST); midday via `realtime_monitor.py`; `1130` manual/hist.
-- **D3 (`build_site.py`)**: `--profile reader` (default deploy: 3-Layer Taxonomy, zero empty shells, **7 household calculators** `household_calculators.py`, **PWA** `manifest.json`+`sw.js`, 480+ K-lines `charts.html`); `--profile lab` (workbench).
-- **D4**: `stock_fundamentals.json`+`etf_fundamentals.json` (`--apply`); `verify_event_claims.py` (SHA-256/excerpt/anti-lookahead); **5 regime axes** (`regime_axes.py`); **6-Gate Promotion Gate** (`promotion_gate.py`, default `vol_only`); 8-paradigm valuation (`valuation/engine.py`).
+## 1. Edition scope
 
-## 2. 3-Step Pipeline
-1. **Write**: `lint_equity.py --plan <id>`. `write_file` dailies (`main` ≥2 SVGs, `holiday_watch` ≥1; + 1–2 `DAILY_VISUAL`; intro ≤200; bold 5–12%; no bare `IOPV`; EOF `DAILY_META_JSON`), `market_state.json`, `INDEX.md`, `SCORECARD.md`. Patch DBs/ledgers via `patch_state_dbs.py`: `--apply` (3 DBs+`policy_calendar`+fundamentals via `_edition_patch.json`: `channels_patch`, `etfs_upsert`, `etfs_remove`, `dossiers_patch`, `policy_calendar` {`top_level_updates`, `policy_briefs_replace`, `events_upsert`, `events_remove`, `event_records_append`, `event_materials`}; `affected_markets`: `a_share`/`hk_stock`/`us_stock`/`rates_bonds_core`/`gold`/`non_us_global_satellite`; `edition_id` & `asset_class=="gold" <=> gold_locked=True`), `--prepend-equity-audit` (`_audit_patch.json`: `entry_md`), `--append-equity-rsi`, `--rollover-equity-month`, `--inspect <t>`. Keep flagship `{slug}.md` == `_latest.md`.
-2. **Lint**: Due-backfill, 4-point sync, `1800` midday-residue sweep, flagship 5-trigger log, >45m cutoff check → `python3 <REPO_ROOT>/equity/lint_equity.py --strict` (`0 errors, 0 warnings`).
-3. **Deploy**: `lint_{readability,equity}.py --strict` → `publish_site.py --refresh-research edition` → `fetch_kline_data.py --scope all` → `publish_site.py --refresh-research close` → `publish_site.py --refresh-research verify` → `patch_state_dbs.py --inspect review-candidate` → Blind RSI → `--append-gold-rsi` & `--append-equity-rsi` → `edition_run.py advance <token> publish` → `publish_site.py --edition-token <token>` (`--profile reader`, S1–S7) → `edition_run.py complete <token>`.
+Follow [root order](../../../AGENTS.md). Use [the report specification](../../../equity/DAILY_REPORT_SPEC.md) for cutoffs, fees, scorecards and `PUBLIC_FORECAST`. The separate manual research note cannot authorize trades. See [model evidence](../quant-models-and-verification/SKILL.md).
+
+## 2. Production
+
+1. **Write** after `advance <token> equity`. Follow `lint_equity.py --plan <id>`. Update dailies, `market_state.json`, INDEX, CHANGELOG and SCORECARD. Keep current flagship and `_latest.md` identical. Use `patch_state_dbs.py` for monthly rollover, audit (`_audit_patch.json` with `edition_id,entry_md`) and `--apply`. Nest `_edition_patch.json` correctly:
+   - Root `edition_id`, optional `rebuild_fundamentals`, `stock_fundamentals` and `etf_fundamentals`.
+   - `multi_asset_channels.channels_patch`, `etf_universe.{etfs_upsert,etfs_remove}`, `deep_dossiers.dossiers_patch`. Each section accepts `top_level_updates`.
+   - `policy_calendar.{top_level_updates,policy_briefs_replace,events_upsert,events_remove,event_records_append,event_materials}` and `event_claims.{claims,source_materials}`. Keep `asset_class=="gold" <=> gold_locked=True`.
+2. **Lint** due backfills, sibling fields, evening midday residue and flagship triggers. Require `python3 equity/lint_equity.py --strict` at 0/0.
+3. **Release** through [Step 5](../../../AGENTS.md) only. Refresh edition, then K-lines. Check the reader build before sealing, verify, inspect, review and sign both tracks before publishing.
 
 ## 3. References & Templates
-[chart_meta_schema.md](references/chart_meta_schema.md) · [holiday_and_rollover_sop.md](references/holiday_and_rollover_sop.md) · [daily_main_template.md](resources/daily_main_template.md) · [daily_light_or_holiday_template.md](resources/daily_light_or_holiday_template.md)
+[chart_meta_schema.md](references/chart_meta_schema.md) · [holiday_and_rollover_sop.md](references/holiday_and_rollover_sop.md) · [site_portal_and_troubleshooting.md](references/site_portal_and_troubleshooting.md) · [daily_main_template.md](resources/daily_main_template.md) · [daily_light_or_holiday_template.md](resources/daily_light_or_holiday_template.md)

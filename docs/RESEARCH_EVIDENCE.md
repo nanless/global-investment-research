@@ -7,13 +7,13 @@
 1. 监测入口负责发现线索。确定要纳入研究的事件时，编辑从发行人、交易所或主管机构取得直接出处。
 2. 一条事件描述同一主体的一项事实。报道中有多个指标、市场或决议时，分别登记。转载可以补充传播范围，同一项转载沿用原事件标识。
 3. 用现有权益当班补丁在 `policy_calendar.event_records_append` 登记事件。简报仍按现有 `policy_briefs_replace` 和独立发刊审查流程编辑。新闻事件进入当期政策日历后，候选审查摘要随文件字节变化。
-4. 收尾阶段把当期实际使用的资料同观察截点绑定。改稿后按候选版本重新核对。网页记分卡在“新闻的来源与时间”列出本期覆盖与可核出处。
+4. 收尾阶段把当期实际使用的资料同观察截点绑定。封口前改稿须重新核对候选。封口后改稿另起修订号。跨日增量按[即时专题](CODEX_RUNBOOK.md#跨日即时专题)独立预检、审稿和验真，保留日刊收件及原签收。网页记分卡在“新闻的来源与时间”列出本期覆盖与可核出处。
 
 编辑可用 `python3 scripts/news_candidates.py --source fed_press --since 2026-12-02T07:30:00+08:00` 试收一个机构的线索。命令读取公开源，逐源报告是否取到内容，并在标准输出返回处理时刻、原文入口和发布时间精度。候选还需要核原文、选择事件状态并填写实际受影响标的，才进入当班补丁。
 
 自 2026 年 12 月 3 日早班起，现有研究 `collect` 命令会在当班预算内尝试保存编辑线索。收件附件为 `equity/state/edition_research/<edition_id>/news-candidates.json`，保留抓取时刻、逐源取数结果、线索及内容散列。只有披露日的线索继续按日记录。单源不可用时在来源覆盖中保留失败原因。所有来源都失败时，程序按摘要另存尝试凭证，下一次当班 `collect` 可续跑。首份有可用来源的附件随后复用，收件指纹封口后停止追加。维护时可对本次 `collect` 加 `--skip-news-candidates` 跳过这项可选采集。记分卡的“本期新闻线索收件”列出已封存的逐源结果、北京时间采集起止以及与正文截点的先后。进入政策日历仍需核对原文并按现有流程登记。
 
-现有新闻采集增加了经济分析局和美国能源信息署两个公开入口。能源署资讯可用于发现能源供需线索，引用石油库存数时仍需核周报原件。劳工统计局的就业、物价和职位空缺 RSS 在本次实测中返回 403，研究覆盖应继续标明取数状态。[经济分析局发布源](https://www.bea.gov/rss/rss.xml) · [能源信息署新闻源](https://www.eia.gov/tools/rssfeeds/) · [劳工统计局 RSS 清单](https://www.bls.gov/feed/)。
+现有新闻采集涵盖经济分析局、美国能源信息署与劳工统计局（`bls_latest`）等公开入口。能源署资讯可用于发现能源供需线索，引用石油库存数时仍需核周报原件；若某官源在当班返回 HTTP 403 或超时，研究覆盖须如实标明取数状态。[经济分析局发布源](https://www.bea.gov/rss/rss.xml) · [能源信息署新闻源](https://www.eia.gov/tools/rssfeeds/) · [劳工统计局 RSS 清单](https://www.bls.gov/feed/)。
 
 用 `python3 scripts/news_candidates.py --source bis_press --source boe_stats` 可以查看国际清算银行新闻稿和英格兰银行统计发布。两项数据进入研究线索入口。提醒仍使用已有监测来源。采用某个指标前，先核统计发布表和观察期，采用监管结论前先查新闻稿和正式文件。[国际清算银行 RSS](https://www.bis.org/rss) · [英格兰银行 RSS](https://www.bankofengland.co.uk/rss)。
 
@@ -34,6 +34,8 @@
 
 ## 回放与模型成绩
 
+[按刊回放](EDITION_INTEGRITY.md)须使用完整期号、修订号及带时区的查询时刻。先分别核对黄金、权益与市场观察的输入清单和摘要，再逐项排除晚于对应经济截点才可知的资料。缺档或未绑定封口的历史版如实标示。
+
 波动率期限因子使用 Cboe 同一观察日的 VIX 与三个月指数 VIX3M 收盘。可用 `python3 scripts/edition_data_bundle.py --cboe-vol-term` 取得两份官源回执和同日读数，常规 `--live` 数据包也提供该凭证。编辑可在下一班黄金快照中填写 `vix_term_evidence`。观察日须与该班采用的 VIX 收盘日相符，两份实际收件均须在当日收盘后且不晚于截点。常规日以纽约时间 16:15 为收盘界点，已登记的美股半日市以 13:15 为界。带日期的旧行情若缺原始收件依据，期限因子仍待核。期货结算价 UX1 与 UX2 继续用于期货期限结构。[Cboe 指数方法](https://cdn.cboe.com/api/global/us_indices/governance/Volatility_Index_Methodology_Selected_SPX_Target_Expected_Volatility_Term_Indices.pdf) · [Cboe 交易日历](https://www.cboe.com/about/hours/us-options/)
 
 - A 股因子历史回放选择不晚于指定截点的完整封存资料。找不到该版本时，接口返回缺资料错误。货币、收益率和公司公告的当期记录都须在各自可用时点之后使用。
@@ -47,11 +49,13 @@
 - A/H 原始港股报价可用 `exchange_closes.h.received_at` 与 `raw_quote` 保存收件时间、港交所首行与续行及摘要。当天官表尚未公布时，可以使用按相同交易日验证的独立备援行情。分红凭证及币种转换各自核对。
 - 当班公告采集的 `--retry-missing` 沿用原观察窗口并只补查失败发行人。已经封稿的班次以修订文件保存收件结果，原公告采集指针仍指向封稿输入。
 
-代码入口见 [事件证据选择](../scripts/gir_core/events.py)、[政策日历补丁](../scripts/patch_state_dbs.py)、[模型输入封存](../scripts/freeze_research_inputs.py) 和 [当班运行手册](CODEX_RUNBOOK.md)。
+- `research/current-analysis/`（由 [`scripts/asset_research_brief.py`](../scripts/asset_research_brief.py) 读取）保存具唯一标识、原件与时钟的专题核查材料（更正记 `revised_events`，撤回记 `withdrawn_events`）；`research/market-observations/`（由 [`scripts/market_observation_tape.py`](../scripts/market_observation_tape.py) 复算）保存盘中/盘后报价原件。历史封存离线验真使用 `python3 scripts/edition_research.py --check-archived <期号> [--seal-sha256 <凭证摘要>]`。
+
+代码入口见 [事件证据选择](../scripts/gir_core/events.py)、[事件原句核验](../scripts/events/verify_event_claims.py)、[L1 官源注册表](../scripts/providers/l1_registry.py)、[8 范式估值引擎](../scripts/valuation/engine.py)、[6 门晋升门禁](../scripts/models_v2/promotion_gate.py)、[政策日历补丁](../scripts/patch_state_dbs.py)、[模型输入封存](../scripts/freeze_research_inputs.py) 和 [当班运行手册](CODEX_RUNBOOK.md)。
 
 ### SEC 申报索引与发行人副本
 
-美国个股的逐班公告扫描使用 SEC 按公司提供的申报索引，成功时取得申报类型、SEC 受理时刻和文件链接。申报正文需要另行取得。SEC 说明在线索引随申报公开更新，批量 JSON 约于美东时间凌晨 3 时发布。初次验收和本次抽查均遇到 HTTP 403。以后若取得日终归档，归档可得时点仍晚于部分盘中截点。维护者按公平访问要求使用具名客户端，遇到访问拒绝保留记录。[SEC 开发者资源](https://www.sec.gov/about/developer-resources) · [SEC 申报索引说明](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) · [EDGAR 公平访问和档案时点](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data)。
+美国个股的逐班公告扫描使用 SEC 按公司提供的申报索引，成功时取得申报类型、SEC 受理时刻和文件链接。申报正文需要另行取得。SEC 说明在线索引随申报公开更新，批量 JSON 约于美东时间凌晨 3 时发布。历史抽查曾遇到 HTTP 403。当期遇到同源拒绝时停止重复请求，保留失败记录，逐发行人列出缓存日期、缺证和可复核范围。恢复后补查缺项。以后若取得日终归档，归档可得时点仍晚于部分盘中截点。维护者按公平访问要求使用具名客户端，遇到访问拒绝保留记录。[SEC 开发者资源](https://www.sec.gov/about/developer-resources) · [SEC 申报索引说明](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) · [EDGAR 公平访问和档案时点](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data)。
 
 美股因果估值将 SEC 索引中的 8-K、6-K、定期财报、持股及拟交易申报等列为待核线索。常规结构票据保留在过滤记录。这些记录保留公司、表格类型、受理时刻和申报文件地址，表格名称只用于查找原件。估值扣减、方向性预测和波动调整须有实际事件依据。编辑核对正文后可沿用政策事件登记，保存原文地址、实际收件时点、传导依据和适用标的。全景估值的审计结果可分别查询待核线索与已经用于计算的公告。
 
@@ -82,7 +86,7 @@ python3 scripts/microsoft_ir_receipt.py verify /path/to/private-evidence/receipt
 
 运行 `python3 scripts/equity_challenger_trials.py news-trial` 可从首存判断和到期结果复算。按市场、模型版本和期限分别汇总，每个日期内各标的等权，整个持有窗口重叠的日期只留一组。尚有标的未到期时，固定留出期不会越过该日期。前二十个带公告的非重叠日期用于估算方差和样本需求；随后冻结的留出区间包括其中所有有无公告的日期。日期分块重抽样生成下界，六项「三市 × 两期限」检验共同控制误报。已结算、排除、未到期、实际带公告的日期与结果分别列出。
 
-一日方向只检验概率。五日试验用登记后第一个交易日的收盘价模拟入场，到期收盘退出。单边费用与滑点假设及参与阈值随登记保存。仅在留出期公告方案的概率误差、乱序和反向对照、以及扣成本收益均达到方案要求时显示前瞻验证通过。每个方法版本独立保留，同一版本的后续成绩不会重选比较窗口。维护者可在准确度页面查看当期试验进展。
+一日方向只检验概率。五日试验用登记后第一个交易日的收盘价模拟入场，到期收盘退出。单边费用与滑点假设及参与阈值随登记保存。仅在留出期公告方案的概率误差、乱序和反向对照、以及扣成本收益均达到方案要求时显示前瞻验证通过。每个方法版本独立保留，同一版本的后续成绩不会重选比较窗口。维护者可在 `--profile lab` 内部工作台的 `equity-accuracy.html`（公开站面向读者展示 `scorecard.html`）查看当期试验进展。
 
 ### 当班权益索引
 
@@ -109,7 +113,7 @@ python3 -m scripts.providers.ndx_membership_history show --as-of 2024-12-20T16:0
 
 如果当日个股基础预测已首存，而该市场仍在原登记窗口内，下一次正常刷新会为符合新方案的行追加独立凭证。单独运行 `python3 scripts/stock_news_supplement.py register` 也会核对同一个窗口。候选材料、原模型版本、标的、预测期限与基础记录逐行相符才会保存；重复运行复用首次附属记录。审核与计分入口仍是 `python3 scripts/equity_challenger_trials.py news-trial`。原判断在基础登记总数中只计一次。
 
-2026 年 12 月 2 日北京时间 23:18:02 形成首批港股内部对照，覆盖 75 只股票的一日和五日期限，共 150 项。原始政策日历中符合本试验完整条件的事件数为零，因此这批登记可检验无新闻情形；有新闻的增量效果等待后续独立日期。准确度页面提供逐项记录与本地登记时间。确认某项判断在价格形成前已供公众查阅时，另查 GitHub Pages 首次含该记录的成功部署，复核该提交里的原始记录和日历摘要、线上准确度页的散列以及页面对该记录的引用，再将部署成功时间与该批登记截止时间比较。
+2026 年 12 月 2 日北京时间 23:18:02 形成首批港股内部对照，覆盖 75 只股票的一日和五日期限，共 150 项。原始政策日历中符合本试验完整条件的事件数为零，因此这批登记可检验无新闻情形；有新闻的增量效果等待后续独立日期。`--profile lab` 的 `equity-accuracy.html` 提供逐项记录与本地登记时间（公开站以 `scorecard.html` 展示读者可验真记录）。确认某项判断在价格形成前已供公众查阅时，另查 GitHub Pages 首次含该记录的成功部署，复核该提交里的原始记录和日历摘要、线上页面散列以及页面对该记录的引用，再将部署成功时间与该批登记截止时间比较。
 
 ### 用发行人原件检查下一次个股新闻试验
 
@@ -161,7 +165,7 @@ python3 -m scripts.commodity_panoramic_replay replay --archive /path/to/private-
 
 REITs 渠道评分使用截点前封存的全收益与价格指数、宏观贡献及流动性估计。取 150 个同日观察，按实际跨越的自然日年化指数比值变化。若两指数缺少这一共同窗口，分派贡献留空。零期末回款的演算样例与产权类模型的要求回报用于解释假设。估值和产品推荐还需核对各项目的来源、现金流和处置条款。
 
-固收回放把中证指数版本的封存凭证写入独立目录。当前实收复算为 47 件输入，较已封存的 42 件版本增加中证指数索引、收件清单和三个原始回包。复验较早的 42 件档案时，请在提交 `f628c622d19aee9062d325c0412195262e0136e7` 的独立工作树用原命令和原收件截点回放。新入口会识别旧目录并提示原版本。旧归档和其见证保持原始格式。
+固收回放把中证指数版本的封存凭证写入独立目录。这份历史样例实收复算为 47 件输入，较已封存的 42 件版本增加中证指数索引、收件清单和三个原始回包。复验较早的 42 件档案时，请在提交 `f628c622d19aee9062d325c0412195262e0136e7` 的独立工作树用原命令和原收件截点回放。新入口会识别旧目录并提示原版本。旧归档和其见证保持原始格式。
 
 美股基本面读取年度文件前，先按模型截点选择已实收的版本，核对文件摘要和挂牌类别。11 月 30 日 21:42（北京）的实收版本可复算 80 个挂牌类别中的 71 个年度摊薄每股收益。年度现金流、季度已报滚动收益及 SEC 逐班申报索引分别核对。本批年度原件只支持年度每股收益。价格除以年度每股收益的结果在数据中标注年度，滚动十二个月的字段留空。
 
