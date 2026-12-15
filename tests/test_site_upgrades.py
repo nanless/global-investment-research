@@ -3002,30 +3002,38 @@ class TestWave2VisualWidgetsCockpitAndSiteLinters(unittest.TestCase):
         self.assertIn("当前红灯 2/4 关，新仓严格 0%", locked_html)
         self.assertNotIn("1/4 关", locked_html)
 
-        gold_unlocked_4of4 = {
-            "sge_same_ts_premium_rmb": 1, "vix_close": 20, "spread_2y_ff_bp": 15,
-            "gold_dual_track": {
-                "status": "ok", "effective_vol_ann_pct": 21, "track_a_pct": 5,
-                "track_b_pct": 2, "tsmom_clipped": 0.5, "macro_factor": 0.7,
-            },
-            "edition_id": "2026-11-30_1130", "as_of_short": "2026-11-30 11:40",
-            "tier_code": "Tier 1",
-            "new_buy_allowed": True,
-            "tier1_passed": 4,
-            "tier1_total": 4,
-            "tier_label": "黄灯试仓（允许首笔）",
-            "tier1_gates": [
-                {"id": key, "name": f"第 {i} 关", "passed": True, "reading": "通过"}
-                for i, key in enumerate(ENTRY_GATE_IDS, 1)
-            ],
-        }
-        unlocked_html = build_site._render_daily_visual_cockpit("gold", eq_base, gold_unlocked_4of4, "")
-        self.assertIn("已解锁 4/4 关", unlocked_html)
-        self.assertIn("按档位上限控制新仓", unlocked_html)
-        self.assertNotIn("当前红灯", unlocked_html)
-        self.assertNotIn("新仓严格 0%", unlocked_html)
-        future = {**gold_unlocked_4of4, "as_of_short": "2026-11-30 11:46"}
-        self.assertIn("新仓严格 0%", build_site._render_daily_visual_cockpit("gold", eq_base, future, ""))
+        from datetime import timedelta
+        from functools import partial
+        from tests._gold_fixture import AT, MARKET, opened_snapshot
+
+        # Only redirect the evidence directory. Run both the replay and the
+        # portal's stricter-of-two budget check, even in the positive case.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gold = opened_snapshot(root)
+            market = {**eq_base, **MARKET}
+            verify = partial(build_site.gold_dual_track_authorization, root=root)
+            auth = verify(gold, edition=market["edition_id"], cutoff=market["as_of_cst"])
+            report = {"dual_track_signals": {"gold_authorization": auth}}
+
+            def render(snapshot, evaluation=report):
+                return build_site._render_daily_visual_cockpit(
+                    "gold", market, snapshot, "", realtime_eval=evaluation,
+                )
+
+            with patch.object(build_site, "gold_dual_track_authorization", verify):
+                unlocked_html = render(gold)
+                self.assertIn("已解锁 4/4 关", unlocked_html)
+                self.assertIn("按档位上限控制新仓", unlocked_html)
+                self.assertNotIn("当前红灯", unlocked_html)
+                self.assertNotIn("新仓严格 0%", unlocked_html)
+                self.assertIn("新仓严格 0%", render(gold, None))
+                late = (AT + timedelta(minutes=1)).strftime("%Y-%m-%d %H:%M")
+                future = {**gold, "as_of_short": late}
+                self.assertIn("新仓严格 0%", render(future))
+                # Even a previously successful calculation cannot replace a lost receipt.
+                next((root / "gold/evidence").glob("*.csv")).unlink()
+                self.assertIn("新仓严格 0%", render(gold))
 
     def test_cockpit_us_6dim_pts_and_single_card_grid(self):
         eq_base = {"markets": {"us_stock": {"equity_cap_pct": 28, "cash_cap_pct": 62, "gold_cap_pct": 10}}, "cross_market_linkages": {}}
