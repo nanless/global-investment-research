@@ -3115,13 +3115,18 @@ class TestWave2VisualWidgetsCockpitAndSiteLinters(unittest.TestCase):
             out_dir = tmp_path / "_site"
             ordinary_dailies, _ = build_site.discover_dailies()
             preview_dailies = [fri_item, *(item for item in ordinary_dailies if item.market != "a-share")]
+            from scripts.models_v2 import promotion_gate as gate
+            tracks = {key: gate.evaluate_promotion_gate({
+                "track_id": key, "edition_id": "2026-11-28_1130"
+            }) for key in gate.TRACK_IDS}
+            evaluation = {"global_all_assets": {"promotion_gate_status": tracks}}
             stub_brief = {
                 "edition_id": "2026-11-28_1130", "as_of": "2026-11-28T12:00:00+08:00", "assets": [], "events": [],
             }
             with (
                 patch.object(build_site, "EQUITY_DIR", tmp_eq_dir),
                 patch.object(build_site, "discover_dailies", return_value=(preview_dailies, {})),
-                patch.object(build_site.asset_evidence, "current_inputs", return_value=(None, {}, {}, stub_brief)),
+                patch.object(build_site.asset_evidence, "current_inputs", return_value=(evaluation, {}, {}, stub_brief)),
                 patch.object(build_site.asset_evidence, "render_current", return_value=""),
             ):
                 build_site.build_site(out_dir)
