@@ -198,12 +198,43 @@ class TestP0HstechAndChannels(unittest.TestCase):
         for inv in ("03750.HK", "02359.HK", "03968.HK"):
             self.assertLess(stk_map[inv]["ah_parity_adj_pct"], 0.0)
 
-        sec_map = {row["code"]: row for row in self.hk_result["sectors"]}
+        # Incomplete entitlement evidence can legitimately leave no eligible
+        # PE observations. A fallback must never carry constituent weights.
+        for sector in self.hk_result["sectors"]:
+            count = sector["valid_pe_count"]
+            if count == 0:
+                self.assertEqual(sector["sample_guard"], "zero_constituent_benchmark_fallback")
+                self.assertEqual(sector["constituent_pe_weights_pct"], {})
+            elif count == 1:
+                self.assertEqual(sector["sample_guard"], "single_stock_shrunk_to_fair_anchor")
+                self.assertEqual(list(sector["constituent_pe_weights_pct"].values()), [100.0])
+            elif sector["pe_weighting_method"] == "turnover_20d_liquidity_weighted":
+                self.assertIsNone(sector["sample_guard"])
+                self.assertEqual(len(sector["constituent_pe_weights_pct"]), count)
+                self.assertAlmostEqual(sum(sector["constituent_pe_weights_pct"].values()), 100, delta=0.0051 * count)
+
+        # Test the complete, one-name and no-name branches independently of
+        # live evidence. A large first bar outside the 20-day window must drop out.
+        names = {
+            "00700.HK": ("资讯科技业", 20.0, 100),
+            "02382.HK": ("资讯科技业", 10.0, 10),
+            "00016.HK": ("地产建筑业", 7.0, 10),
+            "00823.HK": ("地产建筑业", None, 99),
+        }
+        stocks = {tk: {"ticker": tk, "sector_zh": sector, "pe_statutory": pe}
+                  for tk, (sector, pe, _) in names.items()}
+        series = {f"stk_{tk}": {"bars": [[0, 1, 1, 1, 1, 10**8]] +
+                                 [[day, 1, 1, 1, 1, volume] for day in range(1, 21)]}
+                  for tk, (_, _, volume) in names.items()}
+        sec_map = {row["code"]: row for row in hk_valuation._evaluate_12_hk_sectors(
+            {}, {"stocks": stocks}, stocks_hk_klines={"series": series})}
         # Information Technology: Tencent (00700.HK) outweighs Sunny Optical (02382.HK) substantially
         it_sec = sec_map["00011.10"]
         self.assertEqual(it_sec["pe_weighting_method"], "turnover_20d_liquidity_weighted")
         weights = it_sec["constituent_pe_weights_pct"]
         self.assertGreater(weights["00700.HK"], weights["02382.HK"] * 5.0)
+        self.assertEqual(weights, {"00700.HK": 90.91, "02382.HK": 9.09})
+        self.assertEqual(it_sec["pe"], round(110 / (100 / 20 + 10 / 10), 2))
         self.assertIsNone(it_sec["sample_guard"])
 
         # Conglomerates (len == 0) and Property (len == 1 PE constituent) small-sample guards
@@ -211,6 +242,8 @@ class TestP0HstechAndChannels(unittest.TestCase):
         self.assertEqual(sec_map["00011.11"]["sample_guard"], "zero_constituent_benchmark_fallback")
         self.assertEqual(sec_map["00011.09"]["valid_pe_count"], 1)
         self.assertEqual(sec_map["00011.09"]["sample_guard"], "single_stock_shrunk_to_fair_anchor")
+        fair = sec_map["00011.09"]["fair_pe_anchor"]
+        self.assertEqual(sec_map["00011.09"]["pe"], round(1 / (0.5 / 7 + 0.5 / fair), 2))
 
     # ------------------------------------------------------------------
     # 3. multi_asset_channels.json Dedup, QDII Backfill, Role Layer & Traps

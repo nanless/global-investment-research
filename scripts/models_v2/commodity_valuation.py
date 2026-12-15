@@ -705,7 +705,18 @@ def _evaluate_gold_layer1(state: dict[str, Any], *, root: Path | None = None) ->
     ]
     gvz_val = _first_float(snap.get("gvz_live"), snap.get("gvz_close"), default=None)
     from scripts.gir_core.gold_authorization import requires_gold_receipts
-    if requires_gold_receipts(snap):
+    if requires_gold_receipts(snap) and (
+        quote_clocks["spot_gold_ny_close"] is None or _safe_float(snap.get("spot_gold_ny_close_usd")) is None
+    ):
+        # The independent valuation may retain verified historical prices. Never
+        # derive a trading budget from a rejected or unfinished NY close.
+        gold_dual_track = {
+            "dual_track_enabled": False, "status": "unverified_ny_close",
+            "track_a_pct": 0.0, "track_b_pct": 0.0, "total_gold_cap_pct": 0.0,
+            "red_light_mutex_active": True, "diagnostic_only_under_mutex": True,
+            "tactical_buy_allowed": False, "miners_right_locked": True,
+        }
+    elif requires_gold_receipts(snap):
         from gold.dual_track_inputs import replay_gold_inputs, verify_gold_budget
         gold_dual_track, _, _ = replay_gold_inputs(root or Path(__file__).resolve().parents[2], snap)
         verify_gold_budget(snap["gold_dual_track"], gold_dual_track)

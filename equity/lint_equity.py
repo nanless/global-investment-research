@@ -3879,14 +3879,26 @@ def check_workspace_state(*, precheck: bool = False) -> tuple[list[str], list[st
     else:
         try:
             root = BASE_DIR.parent
-            sys.path.insert(0, str(root))
-            try:
-                from scripts.review_evidence import check_shared_review_history, read_review_book
-                data = read_review_book(mf.read_bytes())
-                errs.extend(f"Gate 4 失败：{error}" for error in _check_rsi_metrics(data))
-                check_shared_review_history(data, root=root)
-            finally:
-                sys.path.pop(0)
+            raw = mf.read_bytes()
+            if (root / "scripts/review_evidence.py").is_file():
+                sys.path.insert(0, str(root))
+                try:
+                    from scripts.review_evidence import check_shared_review_history, read_review_book
+                    data = read_review_book(raw)
+                    check_shared_review_history(data, root=root)
+                finally:
+                    sys.path.pop(0)
+            else:
+                # An isolated equity-only check can still inspect legacy self-contained ledgers.
+                sys.path.insert(0, str(root))
+                try:
+                    from scripts.inventory_evidence import load_research_json
+                    data = load_research_json(raw.decode("utf-8"))
+                finally:
+                    sys.path.pop(0)
+                if "gold_source_receipt_sha256" in json.dumps(data):
+                    raise ValueError("权益复核引用黄金签收，需要完整仓库复核摘要")
+            errs.extend(f"Gate 4 失败：{error}" for error in _check_rsi_metrics(data))
         except (OSError, ValueError) as exc:
             errs.append(f"Gate 4 失败：rsi_metrics.json 解析失败: {exc}")
 

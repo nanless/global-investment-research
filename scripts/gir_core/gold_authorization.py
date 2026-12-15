@@ -127,13 +127,13 @@ def gold_snapshot_time(snapshot: dict, *, edition: str | None, cutoff: str | Non
     return None
 
 
-def gold_buy_authorized(snapshot: dict, *, edition: str | None, cutoff: str | None) -> bool:
+def gold_buy_authorized(snapshot: dict, *, edition: str | None, cutoff: str | None, root: Path | None = None) -> bool:
     """Executable right-side authorization. Historical four-gate flags alone are insufficient."""
     if not edition or not cutoff or snapshot.get("new_buy_allowed") is not True:
         return False
     if not isinstance(snapshot.get("gold_dual_track"), dict):
         return False
-    return gold_dual_track_authorization(snapshot, edition=edition, cutoff=cutoff)["right_authorized"]
+    return gold_dual_track_authorization(snapshot, edition=edition, cutoff=cutoff, root=root)["right_authorized"]
 
 
 def gold_dual_track_authorization(

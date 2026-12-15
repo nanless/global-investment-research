@@ -111,6 +111,12 @@ class CommodityInputEvidenceTests(unittest.TestCase):
         self.assertNotIn("99.00%", rate["evidence_zh"])
         self.assertEqual(rejected["gold_locked"], closure["gold_locked"])
         layer1 = late_prices["layer1_gold_valuation_and_policy"]
+        if "input_receipts" in snapshot.get("gold_dual_track", {}):
+            dual = layer1["gold_dual_track"]
+            self.assertEqual(dual["status"], "unverified_ny_close")
+            self.assertEqual(dual["total_gold_cap_pct"], 0)
+            self.assertFalse(dual["tactical_buy_allowed"])
+            self.assertTrue(dual["miners_right_locked"])
         self.assertEqual(layer1["valuation_price_input"]["basis"], "selected_spot_daily_history")
         self.assertNotEqual(layer1["valuation_price_input"]["value"], 1000)
         self.assertEqual(layer1["sge_au9999_price_input"]["basis"], "selected_sge_cash_daily_history")

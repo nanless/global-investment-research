@@ -176,10 +176,15 @@ def read_receipt(path, market):
     return receipt
 
 
+def _gold_receipt_path(path: Path) -> bool:
+    return bool(re.fullmatch(r"gold/evidence/[0-9a-f]{64}\.csv", path.as_posix()))
+
+
 def _model_input_path(filename, market):
     relative = Path(filename)
     if (relative.is_absolute() or ".." in relative.parts or relative.as_posix() != filename
             or (relative not in GOLD_INPUTS and not relative.is_relative_to(freeze.STATE)
+                and not (market == "黄金与大宗" and _gold_receipt_path(relative))
                 and not (market in {"固收与现金", "港股", "美股", "非美卫星"} and _published_shard_evidence(relative)))):
         raise ValueError(f"{market}模型封存路径无效 {filename}")
     return relative
@@ -195,6 +200,7 @@ def audited_model(root, run, *, expected=None, allow_published_shards=False, sna
         directory=freeze.STATE,
         is_data=lambda path: (
             path in GOLD_INPUTS
+            or (expected is not None and path.as_posix() in expected and _gold_receipt_path(path))
             or path.is_relative_to(freeze.STATE)
             or (
                 allow_published_shards

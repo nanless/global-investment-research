@@ -23,7 +23,6 @@ import json
 import math
 from pathlib import Path
 import re
-import tempfile
 import unittest
 
 from gold import entry_rules
@@ -481,42 +480,40 @@ class DualTrackPortalRenderingAndLintTests(unittest.TestCase):
     """Build reader portal and verify dual-track UI widgets + Gate S1-S7 strict pass."""
 
     def test_reader_portal_renders_all_dual_track_views_and_passes_strict_lint(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            out_dir = Path(tmp) / "site_reader"
-            build_site.build_site(out_dir, profile="reader")
-            rc = lint_site.main([str(out_dir), "--strict", "--profile", "reader"])
-            self.assertEqual(rc, 0)
+        from tests._site_fixture import strict_reader_fixture
+        out_dir, _, rc = strict_reader_fixture()
+        self.assertEqual(rc, 0)
 
-            idx_html = (out_dir / "index.html").read_text(encoding="utf-8")
-            self.assertIn('id="sec-dual-track-radar"', idx_html)
-            self.assertEqual(idx_html.count('data-dual-track-card="1"'), 6)
-            status = json.loads((out_dir / "manifest.json").read_text())["promotion_gate_status"]
-            self.assertEqual(status["tracks_audited"], 6)
-            self.assertEqual(len(status["evidence_sha256"]), 6)
-            self.assertIn("研究模型与账户规则分别核验", idx_html)
-            radar = idx_html.split('id="sec-dual-track-radar"',1)[1].split("</section>",1)[0]
-            self.assertNotRegex(radar, "明确抄底个股|零未来函数|顺势加码|左侧抄底股|法定交易滑点")
+        idx_html = (out_dir / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="sec-dual-track-radar"', idx_html)
+        self.assertEqual(idx_html.count('data-dual-track-card="1"'), 6)
+        status = json.loads((out_dir / "manifest.json").read_text())["promotion_gate_status"]
+        self.assertEqual(status["tracks_audited"], 6)
+        self.assertEqual(len(status["evidence_sha256"]), 6)
+        self.assertIn("研究模型与账户规则分别核验", idx_html)
+        radar = idx_html.split('id="sec-dual-track-radar"',1)[1].split("</section>",1)[0]
+        self.assertNotRegex(radar, "明确抄底个股|零未来函数|顺势加码|左侧抄底股|法定交易滑点")
 
-            scr_html = (out_dir / "screener.html").read_text(encoding="utf-8")
-            self.assertIn('data-preset="left-strong-dip"', scr_html)
-            self.assertIn('data-preset="dual-resonance"', scr_html)
+        scr_html = (out_dir / "screener.html").read_text(encoding="utf-8")
+        self.assertIn('data-preset="left-strong-dip"', scr_html)
+        self.assertIn('data-preset="dual-resonance"', scr_html)
 
-            etf_html = (out_dir / "etfs.html").read_text(encoding="utf-8")
-            self.assertIn('data-etf-preset="left-dip"', etf_html)
-            self.assertIn('data-etf-preset="right-trend"', etf_html)
+        etf_html = (out_dir / "etfs.html").read_text(encoding="utf-8")
+        self.assertIn('data-etf-preset="left-dip"', etf_html)
+        self.assertIn('data-etf-preset="right-trend"', etf_html)
 
-            ch_files = sorted((out_dir / "channels").glob("*.html"))
-            self.assertEqual(len(ch_files), 12)
-            for cf in ch_files:
-                self.assertIn('data-channel-dual-track="1"', cf.read_text(encoding="utf-8"), cf.name)
+        ch_files = sorted((out_dir / "channels").glob("*.html"))
+        self.assertEqual(len(ch_files), 12)
+        for cf in ch_files:
+            self.assertIn('data-channel-dual-track="1"', cf.read_text(encoding="utf-8"), cf.name)
 
-            charts_html = (out_dir / "charts.html").read_text(encoding="utf-8")
-            m = re.search(r'<script id="kline-meta-bridge" type="application/json">(.*?)</script>', charts_html, re.S)
-            self.assertIsNotNone(m)
-            bridge = json.loads(m.group(1))
-            self.assertIn("dual_track", bridge["idx_sh000001"])
-            self.assertIn("dual_track", bridge["cmd_XAU"])
-            self.assertIn("dual_track", bridge["etf_518880"])
+        charts_html = (out_dir / "charts.html").read_text(encoding="utf-8")
+        m = re.search(r'<script id="kline-meta-bridge" type="application/json">(.*?)</script>', charts_html, re.S)
+        self.assertIsNotNone(m)
+        bridge = json.loads(m.group(1))
+        self.assertIn("dual_track", bridge["idx_sh000001"])
+        self.assertIn("dual_track", bridge["cmd_XAU"])
+        self.assertIn("dual_track", bridge["etf_518880"])
 
 
 if __name__ == "__main__":

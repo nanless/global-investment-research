@@ -79,8 +79,8 @@ class DualPersonaCalculatorsAndPwaTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls._tmpdir = tempfile.TemporaryDirectory()
         base = Path(cls._tmpdir.name)
-        cls.reader_dir = base / "reader"
-        cls.reader_summary = build_site.build_site(cls.reader_dir, profile="reader")
+        from tests._site_fixture import strict_reader_fixture
+        cls.reader_dir, cls.reader_summary, cls.reader_lint = strict_reader_fixture()
 
         env_dir_raw = os.environ.get("GIR_TEST_SITE_DIR", "").strip()
         reused_lab: Path | None = None
@@ -168,7 +168,7 @@ class DualPersonaCalculatorsAndPwaTests(unittest.TestCase):
         self.assertIn('href="../etfs.html"', rewritten)
 
         # 6. Full strict S1-S7 lint + pages_release tree validation pass for reader profile
-        self.assertEqual(lint_site.main([str(self.reader_dir), "--strict", "--profile", "reader"]), 0)
+        self.assertEqual(self.reader_lint, 0)
         pages_release.validate_output_tree(self.reader_dir, profile="reader")
 
     def test_lab_profile_keeps_full_research_pages_and_passes_strict_lint(self) -> None:

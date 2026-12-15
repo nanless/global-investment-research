@@ -708,7 +708,7 @@ def verify_gold_four_gates(
 
     # Fail-Closed Mutex: lock unless EVERY check explicitly confirms green light!
     gold_locked = (
-        not gold_buy_authorized(gold_snap, edition=(market_state or {}).get("edition_id"),
+        not gold_buy_authorized(gold_snap, root=repo_root, edition=(market_state or {}).get("edition_id"),
                                 cutoff=(market_state or {}).get("as_of_cst"))
         or (passed_count < 4)
         or mirror_forces_lock

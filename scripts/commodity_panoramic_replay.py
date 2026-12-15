@@ -13,6 +13,7 @@ if __package__:
     from . import edition_inventory, freeze_research_inputs as freeze, non_equity_rates as rates, panoramic_archive as archive
     from .gir_core.cas import cas_path, validate_sha256
     from .gir_core.events import policy_news
+    from .gir_core.gold_authorization import requires_gold_receipts
     from .gir_core.news_materials import read_material
     from .models_v2.commodity_state_engine import _visible_manufacturing_pmi, select_commodity_news_context
     from .models_v2.commodity_valuation import evaluate_commodities_panoramic
@@ -26,6 +27,7 @@ else:
     import panoramic_archive as archive
     from gir_core.cas import cas_path, validate_sha256
     from gir_core.events import policy_news
+    from gir_core.gold_authorization import requires_gold_receipts
     from gir_core.news_materials import read_material
     from models_v2.commodity_state_engine import _visible_manufacturing_pmi, select_commodity_news_context
     from models_v2.commodity_valuation import evaluate_commodities_panoramic
@@ -86,6 +88,25 @@ def _rate_archive(snapshot, folder):
             raise ValueError("实际利率回退的原始资料摘要不匹配")
 
 
+def _gold_receipts(snapshot, gold, gold_at):
+    """Bind D1 to its own archived price history and CSV, independently of latest.json."""
+    if not requires_gold_receipts(gold):
+        return
+    refs = (gold.get("gold_dual_track") or {}).get("input_receipts")
+    if not isinstance(refs, dict):
+        raise ValueError("黄金双轨缺少原始输入凭证")
+    commodity_sha = validate_sha256(refs.get("commodity_sha256"))
+    dfii_sha = validate_sha256(refs.get("dfii10_sha256"))
+    if freeze.instant(refs["dfii10_received_at"]) > gold_at:
+        raise ValueError("黄金实际利率凭证晚于黄金截点")
+    source = snapshot.source(snapshot.root / COMMODITIES, commodity_sha, allow_gzip=False)
+    if freeze.instant(source["captured_at"]) > gold_at:
+        raise ValueError("黄金历史行情凭证晚于黄金截点")
+    raw = snapshot.bytes(snapshot.root / "gold/evidence" / f"{dfii_sha}.csv")
+    if freeze.digest(raw) != dfii_sha:
+        raise ValueError("黄金实际利率原件摘要不匹配")
+
+
 def _objects(root, at):
     snapshot = archive.Closure(root, at, MARKET)
     core = {key: snapshot.read(root / relative) for key, relative in CORE.items()}
@@ -98,6 +119,7 @@ def _objects(root, at):
     gold_at = datetime.strptime(core["gold_snapshot"]["as_of_short"], "%Y-%m-%d %H:%M").replace(tzinfo=freeze.CST)
     if gold_at > at:
         raise ValueError("黄金快照晚于实际封存")
+    _gold_receipts(snapshot, core["gold_snapshot"], gold_at)
 
     def capture_news_material(relative):
         raw = read_material(root, relative)

@@ -156,3 +156,23 @@ def reset_shared_site_cache() -> None:
         _CACHED_SITE_DIR = None
         _CACHED_LINT_RC.clear()
         _cleanup_owned_temp_dir()
+
+
+def strict_reader_fixture() -> tuple[Path, dict, int]:
+    """One isolated reader build and strict lint per test process, for read-only assertions."""
+    from scripts import build_site, lint_site
+    with _READER_LOCK:
+        global _READER_FIXTURE
+        if _READER_FIXTURE is None:
+            base = Path(tempfile.mkdtemp(prefix="gir-reader-tests-"))
+            atexit.register(shutil.rmtree, base, ignore_errors=True)
+            site = base / "reader"
+            summary = build_site.build_site(site, profile="reader")
+            rc = lint_site.main([str(site), "--strict", "--profile", "reader"])
+            _READER_FIXTURE = site, summary, rc
+        site, summary, rc = _READER_FIXTURE
+        return site, dict(summary), rc
+
+
+_READER_LOCK = threading.Lock()
+_READER_FIXTURE: tuple[Path, dict, int] | None = None

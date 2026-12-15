@@ -1709,6 +1709,25 @@ def _validate_policy_calendar(
             f"policy_calendar.json: horizon_days must be an int >= {POLICY_CAL_MIN_HORIZON_DAYS} (got {hdays!r})."
         )
 
+    def check_evidence_clock(item, label, *, schedule=False):
+        try:
+            known = evidence_time(item, schedule=schedule)
+        except (TypeError, ValueError) as exc:
+            errs.append(f"policy_calendar.json: {label} invalid evidence clock: {exc}")
+            # A carried-forward known_at can precede a newly supplied receipt.
+            # Report a late receipt independently of the conflicting chronology.
+            valid = []
+            for key, value in item.items():
+                try:
+                    stamp = evidence_time({key: value}, schedule=schedule)
+                except (TypeError, ValueError):
+                    continue
+                if stamp is not None:
+                    valid.append(stamp)
+            known = max(valid, default=None)
+        if known is not None and as_of is not None and known > as_of:
+            errs.append(f"policy_calendar.json: {label} evidence is later than as_of_cst.")
+
     briefs = pc.get("policy_briefs")
     if not isinstance(briefs, list) or not briefs:
         errs.append("policy_calendar.json: policy_briefs must be a non-empty list.")
@@ -1728,12 +1747,7 @@ def _validate_policy_calendar(
                 errs.append(f"policy_calendar.json: duplicate policy_brief id {bid!r}.")
             else:
                 seen_bids.add(bid)
-            try:
-                known = evidence_time(b)
-                if known is not None and as_of is not None and known > as_of:
-                    errs.append(f"policy_calendar.json: policy_briefs[{idx}]({bid}) evidence is later than as_of_cst.")
-            except (TypeError, ValueError) as exc:
-                errs.append(f"policy_calendar.json: policy_briefs[{idx}]({bid}) invalid evidence clock: {exc}")
+            check_evidence_clock(b, f"policy_briefs[{idx}]({bid})")
             for field in POLICY_CAL_REQUIRED_BRIEF_STR_FIELDS:
                 val = b.get(field)
                 if not isinstance(val, str) or not val.strip():
@@ -1801,12 +1815,7 @@ def _validate_policy_calendar(
                 errs.append(f"policy_calendar.json: duplicate event_id {eid!r}.")
             else:
                 seen_eids.add(eid)
-            try:
-                known = evidence_time(ev, schedule=True)
-                if known is not None and as_of is not None and known > as_of:
-                    errs.append(f"policy_calendar.json: events[{idx}]({eid}) evidence is later than as_of_cst.")
-            except (TypeError, ValueError) as exc:
-                errs.append(f"policy_calendar.json: events[{idx}]({eid}) invalid evidence clock: {exc}")
+            check_evidence_clock(ev, f"events[{idx}]({eid})", schedule=True)
             if ev.get("status") is not None and news_status(ev) not in EVENT_STATES:
                 errs.append(f"policy_calendar.json: events[{idx}]({eid}) invalid status.")
             for field in POLICY_CAL_REQUIRED_EVENT_STR_FIELDS:

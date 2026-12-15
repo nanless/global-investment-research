@@ -31,6 +31,14 @@ class CommodityPanoramicReplayTest(unittest.TestCase):
             self.assertEqual(evidence["model_cutoff_cst"], receipt["as_of_cst"])
             self.assertEqual(evidence["captured_at"], receipt["captured_at"])
             self.assertIn("gold/market_calendar.json", evidence["source_sha256"])
+            gold = json.loads((pit.ROOT / "gold/data_snapshot.json").read_bytes())
+            refs = gold["gold_dual_track"].get("input_receipts")
+            if refs:
+                for prefix, digest, extension in (
+                    ("gold/evidence", refs["dfii10_sha256"], ".csv"),
+                    (pit.COMMODITIES, refs["commodity_sha256"], ".json"),
+                ):
+                    self.assertEqual(evidence["source_sha256"][f"{prefix}/{digest}{extension}"], digest)
             self.assertEqual(Counter(r["selected_price_input"]["instrument_basis"] for r in report["benchmarks"]),
                              {"continuous_proxy": 11, "vendor_spot": 3, "exchange": 3})
             for rel, digest in receipt["sources"].items():
@@ -44,6 +52,34 @@ class CommodityPanoramicReplayTest(unittest.TestCase):
             (private / pit.VERSIONS).rename(private / pit.LEGACY_VERSIONS)
             with self.assertRaisesRegex(ValueError, pit.LEGACY_MODEL_COMMIT):
                 pit.replay(private, captured.isoformat())
+
+    def test_gold_receipts_require_original_bytes_and_edition_clock(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            when = freeze.instant("2026-12-15T22:05:00+08:00")
+            raw = b"observation_date,DFII10\n2026-12-11,2.79\n"
+            digest = sha256(raw).hexdigest()
+            csv_path = root / "gold/evidence" / f"{digest}.csv"
+            csv_path.parent.mkdir(parents=True)
+            commodity = freeze.encoded({"captured_at": when.isoformat()})
+            price_id = sha256(commodity).hexdigest()
+            price_path = root / pit.COMMODITIES / f"{price_id}.json"
+            price_path.parent.mkdir(parents=True)
+            price_path.write_bytes(commodity)
+            refs = dict(dfii10_sha256=digest, dfii10_received_at=when.isoformat(), commodity_sha256=price_id)
+            sample = {"gold_dual_track": {"input_receipts": refs}}
+            def check():
+                pit._gold_receipts(Closure(root, when, pit.MARKET), sample, when)
+            with self.assertRaises(FileNotFoundError):
+                check()
+            csv_path.write_bytes(raw + b"changed")
+            with self.assertRaisesRegex(ValueError, "原件摘要不匹配"):
+                check()
+            csv_path.write_bytes(raw)
+            check()
+            refs["dfii10_received_at"] = (when + timedelta(seconds=1)).isoformat()
+            with self.assertRaisesRegex(ValueError, "晚于黄金截点"):
+                check()
 
     def test_rate_fallback_closes_over_exact_compressed_payloads(self):
         with TemporaryDirectory() as directory:
