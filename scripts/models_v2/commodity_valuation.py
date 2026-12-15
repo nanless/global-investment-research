@@ -42,6 +42,9 @@ from typing import Any, Sequence
 
 if not __package__ or "." not in __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+# Load executable dependencies before the replay read scope. Only the
+# declared commodity archive and yield CSV may be opened during evaluation.
+from gold.dual_track_inputs import replay_gold_inputs, verify_gold_budget
 from gold.entry_rules import (
     DUAL_TRACK_A_MAX_PCT,
     DUAL_TRACK_B_MAX_PCT,
@@ -717,7 +720,6 @@ def _evaluate_gold_layer1(state: dict[str, Any], *, root: Path | None = None) ->
             "tactical_buy_allowed": False, "miners_right_locked": True,
         }
     elif requires_gold_receipts(snap):
-        from gold.dual_track_inputs import replay_gold_inputs, verify_gold_budget
         gold_dual_track, _, _ = replay_gold_inputs(root or Path(__file__).resolve().parents[2], snap)
         verify_gold_budget(snap["gold_dual_track"], gold_dual_track)
         gold_dual_track["red_light_mutex_active"] = bool(policy["gold_locked"])

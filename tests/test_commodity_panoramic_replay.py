@@ -3,6 +3,8 @@ from datetime import timedelta
 import gzip
 from hashlib import sha256
 import json
+import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -15,6 +17,23 @@ from scripts.panoramic_archive import Closure, read_receipt
 
 
 class CommodityPanoramicReplayTest(unittest.TestCase):
+    def test_fresh_interpreter_has_gold_code_before_audited_evaluation(self):
+        # The full suite may already have imported the budget verifier. Exercise
+        # both an empty and a populated bytecode cache in independent processes.
+        script = """
+import sys
+from scripts import commodity_panoramic_replay
+if 'gold.dual_track_inputs' not in sys.modules:
+    raise RuntimeError('gold receipt verifier deferred until model audit')
+"""
+        with TemporaryDirectory() as cache:
+            for run in ("cold", "warm"):
+                with self.subTest(cache=run):
+                    subprocess.run(
+                        [sys.executable, "-X", f"pycache_prefix={cache}", "-c", script],
+                        cwd=pit.ROOT, check=True, timeout=45,
+                    )
+
     def test_full_real_model_replays_only_when_its_private_capture_exists(self):
         with TemporaryDirectory() as directory:
             private = Path(directory).resolve() / "private"
