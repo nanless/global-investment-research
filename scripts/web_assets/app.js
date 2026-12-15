@@ -41,6 +41,29 @@
     return typeof v === "number" && isFinite(v);
   }
 
+  const editionGold = (function () {
+    try { return JSON.parse(document.getElementById("gold-policy").textContent) || {}; }
+    catch (_) { return {}; }
+  })();
+  const goldExpiry = Date.parse(editionGold.expires_at);
+  const goldExpired = () => !Number.isFinite(goldExpiry) || Date.now() >= goldExpiry;
+  const goldHistoryNote = "历史预算仅供复盘。当前黄金新增额度待核，按 0 元处理。";
+  function refreshGoldWindow() {
+    const notice = document.querySelector("[data-gold-expiry]");
+    if (!notice) return;
+    notice.hidden = !goldExpired();
+    if (!notice.hidden) {
+      notice.textContent = goldHistoryNote;
+      window.dispatchEvent(new CustomEvent("gir-gold-expired"));
+    }
+  }
+  refreshGoldWindow();
+  if (!goldExpired()) {
+    window.setTimeout(refreshGoldWindow, Math.min(2147483647, goldExpiry - Date.now() + 10));
+    window.addEventListener("pageshow", refreshGoldWindow);
+    document.addEventListener("visibilitychange", refreshGoldWindow);
+  }
+
   const RESEARCH_FIELD_LABELS = {
     baseline_note: "基线记录", moat: "业务与竞争", financials: "财务", valuation_anchor: "估值",
     shareholder_flow: "股东与分红", catalysts: "事件", bear_case: "风险情景", action_etf: "研究观点",
@@ -2027,17 +2050,17 @@
       if (aiCount >= 3) {
         notes.push("⚠️ 科技/算力共振预警：自选含 " + aiCount + " 只 AI/半导体高弹性标的，留意主题总暴露不超组合 20% 红线。");
       }
-      if (goldLocked && goldCount > 0) {
-        let policy = {};
-        try { policy = JSON.parse(document.getElementById("gold-policy").textContent); } catch (_) {}
+      if (goldCount > 0 && (goldLocked || goldExpired())) {
+        const policy = editionGold;
+        if (goldExpired()) notes.push(goldHistoryNote);
         const cap = policy.left_cap_pct;
         const codes = Array.isArray(policy.left_codes) ? policy.left_codes : [];
         const allowed = !policy.hard_halted && policy.right_locked === true &&
           isFiniteNum(cap) && cap > 0 && cap <= 7 && codes.length;
         const owned = codes.filter(code => list.some(w => watchKey(w) === "etf_" + code));
         notes.push(allowed
-          ? "本期左侧实物底仓仅限 " + codes.join("/") + "，合计上限 " + cap.toFixed(2) +
-            "%，扣除已有持仓后分批限价。" + (owned.length ? "自选中适用 " + owned.join("/") + "。" : "自选中没有符合条件的品种。") +
+          ? "本刊左侧实物底仓仅限 " + codes.join("/") + "，合计上限 " + cap.toFixed(2) +
+            "%，已有持仓计入上限。" + (owned.length ? "自选中适用 " + owned.join("/") + "。" : "自选中没有符合条件的品种。") +
             "右侧追涨、杠杆与金矿新增均为 0 元。"
           : "本期黄金新增为 0 元，待核对本期授权。");
       }
@@ -2434,6 +2457,9 @@
     WatchlistStore.importFromHash(fragment);
   }
   window.addEventListener("hashchange", consumeWatchLink);
+  window.addEventListener("gir-gold-expired", () => {
+    if (watchDrawer && !watchDrawer.hidden) renderWatchDrawerBody();
+  });
 
   window.addEventListener("gir:watchlist-change", function () {
     WatchlistStore.syncButtons();
@@ -5224,12 +5250,11 @@
 
   function isEtfPhysicalGoldLeftOpen(it) {
     const dt = it && it.dual_track;
+    if (!dt || dt.gold_sub_type !== "physical") return false;
     const fee = effectiveEtfFee(it);
     return !!(
-      ["518660", "518850"].includes(String(it?.code)) && fee >= 0 && fee <= 0.20 &&
-      dt &&
-      typeof dt === "object" &&
-      dt.gold_sub_type === "physical" &&
+      Array.isArray(editionGold.left_codes) && editionGold.left_codes.includes(String(it?.code)) &&
+      !editionGold.hard_halted && !goldExpired() && Number.isFinite(fee) && fee >= 0 && fee <= 0.20 &&
       (dt.left_tier === "strong_dip" || dt.left_tier === "staged_value") &&
       !dt.hard_block
     );
@@ -6309,6 +6334,7 @@
       applyEtfHash();
       renderEtfs(false);
       root.classList.add("etf-enhanced");
+      window.addEventListener("gir-gold-expired", () => renderEtfs(false, true));
       window.addEventListener("gir:watchlist-change", function () {
         if (etfState.preset === "watchlist") renderEtfs(false, true);
       });
@@ -6581,9 +6607,14 @@
         return Number(parts[0]) * 100 + Number(((parts[1] || "") + "00").slice(0, 2));
       }
       const prof = PROFILES[curProfile] || PROFILES.balanced;
-      const goldAllowed = wCfg.gold_new_buy_allowed === true;
-      const goldLeftOk = !goldAllowed && wCfg.gold_left_ok === true && isFiniteNum(wCfg.gold_left_cap_pct) && wCfg.gold_left_cap_pct > 0;
-      const goldLeftCap = goldLeftOk ? Math.min(7, wCfg.gold_left_cap_pct) : 0;
+      const codes = Array.isArray(wCfg.gold_codes) ? wCfg.gold_codes : [];
+      const expired = !(Date.now() < Date.parse(wCfg.expires_at));
+      const right = wCfg.gold_new_buy_allowed === true && isFiniteNum(wCfg.track_b_pct) &&
+        wCfg.track_b_pct > 0 && wCfg.track_b_pct <= 8 ? wCfg.track_b_pct : 0;
+      const left = right ? wCfg.track_a_pct : wCfg.gold_left_ok === true ? wCfg.gold_left_cap_pct : 0;
+      const leftCap = codes.length && isFiniteNum(left) && left > 0 && left <= 7 ? left : 0;
+      const goldAllowed = !expired && right > 0;
+      const goldLeftOk = !expired && !goldAllowed && leftCap > 0;
       const eqCap = isFiniteNum(wCfg.eq_cap_pct) ? Math.max(0, Math.min(100, wCfg.eq_cap_pct)) : 0;
 
       // Respect live market equity cap: trim aggressive equity & scale multi-asset risk budget if red-light capped
@@ -6596,8 +6627,10 @@
           ? Math.min(prof.multi, 5)
           : Math.min(prof.multi, Math.max(5, Math.round(prof.multi * (eqCap / prof.equity))));
       }
-      const goldCap = isFiniteNum(wCfg.gold_cap_pct) ? Math.max(0, Math.min(15, wCfg.gold_cap_pct)) : 0;
-      const goldBp = toBasisPoints(Math.min(prof.goldSlot, goldAllowed ? goldCap : goldLeftCap));
+      const editionBp = Math.min(prof.goldSlot * 100, toBasisPoints(leftCap) + toBasisPoints(right));
+      const editionGoldLimit = Math.floor(total * editionBp / 10000);
+      const editionGoldNew = Math.max(0, Math.min(editionGoldLimit, total - riskHeldAmt) - heldGoldAmt);
+      const goldBp = expired ? 0 : editionBp;
       const goldLimit = Math.floor(total * goldBp / 10000);
       const goldNewAmt = Math.max(0, Math.min(goldLimit, total - riskHeldAmt) - heldGoldAmt);
       const goldAmt = heldGoldAmt + goldNewAmt;
@@ -6652,6 +6685,8 @@
         total: total,
         prof: prof,
         goldAllowed: goldAllowed,
+        goldCodes: codes.join("/"), goldLotCode: codes[0],
+        expired, editionGoldNew, editionCapPct: editionBp / 100,
         goldLeftOk: goldLeftOk,
         goldCapPct: goldBp / 100,
         goldLimit, heldGoldAmt, goldNewAmt, trancheText, riskHeldAmt, jointCap, complete,
@@ -6709,7 +6744,8 @@
           pct: p.goldPct,
           amt: p.goldAmt,
           tip: "已有 " + fmtRmb(p.heldGoldAmt) + "，最多新增 " + fmtRmb(p.goldNewAmt) +
-            (p.goldLeftOk ? "。左侧仅限低费实物金 ETF（518660/518850），右侧与金矿 0 元。" :
+            (p.expired ? "。历史预算仅供复盘，当前新增待核。" :
+              p.goldLeftOk ? "。左侧仅限低费实物金 ETF（" + p.goldCodes + "），右侧与金矿 0 元。" :
               p.goldAllowed ? "。分批配置，不加杠杆。" : "。红灯期间暂停新增。"),
           cls: p.goldLeftOk ? "wb-gold-left" : p.goldAllowed ? "wb-gold" : "wb-gold-lock",
         });
@@ -6740,17 +6776,19 @@
             "%（" + fmtRmb(p.goldLimit) + "），扣除已有 " + fmtRmb(p.heldGoldAmt) +
             "，最多新增 " + fmtRmb(p.goldNewAmt) + (p.heldGoldAmt > p.goldLimit ? "。现有持仓已超上限，试算保留原持仓。" : "。"));
         } else {
-          rules.push("黄金红灯观察期暂停新增，已有持仓计入总额。");
+          rules.push(p.expired ? "黄金历史预算仅供复盘，当前新增按 0 元处理。本刊上限 " +
+            p.editionCapPct.toFixed(2) + "%，当时剩余额度 " + fmtRmb(p.editionGoldNew) + "。" :
+            "黄金红灯观察期暂停新增，已有持仓计入总额。");
         }
         if (p.goldLeftOk) {
           rules.push("右侧四关未过，追涨、杠杆与全部金矿股和金矿基金仍为 0 元。");
           if (p.goldNewAmt > 0) {
             const lot = wCfg.gold_lot_rmb;
             const lotNote = isFiniteNum(lot) && lot > 0 && wCfg.gold_quote_date
-              ? "518660 每 100 份参考金额 ¥" + lot.toFixed(2) + "（" + wCfg.gold_quote_date + "）" +
+              ? p.goldLotCode + " 每 100 份参考金额 ¥" + lot.toFixed(2) + "（" + wCfg.gold_quote_date + "）" +
                 (lot > p.goldNewAmt ? "，已超过剩余额度。" : lot > p.goldNewAmt * 0.4 ? "，每批预算均不足一手。" : "，另计佣金。")
-              : "518660 每 100 份参考金额待核。";
-            rules.push("左侧仅限低费实物金 ETF（518660/518850），按剩余额度分 3 批限价，预算依次为 " + p.trancheText + "。" + lotNote +
+              : p.goldLotCode + " 每 100 份参考金额待核。";
+            rules.push("左侧仅限低费实物金 ETF（" + p.goldCodes + "），按剩余额度分 3 批限价，预算依次为 " + p.trancheText + "。" + lotNote +
               "每批按盘口核对一手金额和佣金，超出该批预算就保留现金。");
           }
         }
@@ -6888,7 +6926,7 @@
         const p = currentWalletPlan();
         if (p.error) return;
         const summary =
-          "【全球投研 · 我的钱包试算（" + p.prof.label + " · 总计 " + fmtRmb(p.total) + "）】\n" +
+          "【全球投研 · 本刊钱包试算（" + p.prof.label + " · 总计 " + fmtRmb(p.total) + "）】\n" +
           "1. 活钱应急 (" + p.liqPct + "%): " + fmtRmb(p.liqAmt) + "\n" +
           "2. 稳健压舱 (" + p.stabPct + "%): " + fmtRmb(p.stabAmt) + "\n" +
           "已有股票与转债及挂单 " + fmtRmb(p.riskHeldAmt) + "，合计上限 " + fmtRmb(p.jointCap) + "。多元金额已计入该上限。\n" +
@@ -6896,7 +6934,8 @@
           "4. 跨境与多元 (" + p.multiPct + "%): " + fmtRmb(p.multiAmt) + "\n" +
           "5. 黄金合计 (" + p.goldPct + "%): " + fmtRmb(p.goldAmt) +
           "（已有 " + fmtRmb(p.heldGoldAmt) + "，最多新增 " + fmtRmb(p.goldNewAmt) + "）" +
-          (p.goldLeftOk ? "左侧上限 " + p.goldCapPct.toFixed(2) + "%，仅限 518660/518850。" +
+          (p.expired ? "历史预算仅供复盘，当前黄金新增按 0 元处理。" :
+            p.goldLeftOk ? "左侧上限 " + p.goldCapPct.toFixed(2) + "%，仅限 " + p.goldCodes + "。" +
             (p.trancheText ? "三批预算 " + p.trancheText + "，限价委托，不够一手和佣金则保留现金。" : "") + "右侧、杠杆与金矿 0 元。" :
             p.goldAllowed ? "" : "红灯期暂停新增。") + "\n" +
           "单股上限（总额 8% 与权益仓 25% 孰低）" + fmtRmb(p.singleStockCap);
@@ -6910,6 +6949,7 @@
         }
       });
     }
+    window.addEventListener?.("gir-gold-expired", renderWallet);
     renderWallet();
     if (typeof queueMicrotask === "function") queueMicrotask(renderWallet);
   }

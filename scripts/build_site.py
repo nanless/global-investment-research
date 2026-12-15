@@ -64,6 +64,7 @@ if __package__:
     from .gir_core import events as point_in_time_events
     from .gir_core.stock_assessment import PE_BASIS, PE_LABELS, guardrail_names
     from .gir_core.gold_authorization import gold_dual_track_authorization
+    from .gir_core.time_cst import edition_window
     from .gir_core.taxonomy import CHANNEL_IDS
     from .inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
     from .quote_sessions import (
@@ -98,6 +99,7 @@ else:
     from gir_core import events as point_in_time_events
     from gir_core.stock_assessment import PE_BASIS, PE_LABELS, guardrail_names
     from gir_core.gold_authorization import gold_dual_track_authorization
+    from gir_core.time_cst import edition_window
     from gir_core.taxonomy import CHANNEL_IDS
     from inventory_evidence import ETF_FIELDS, STOCK_FIELDS, inventory_evidence, load_research_json
     from quote_sessions import (
@@ -4179,6 +4181,7 @@ def render_page_shell(
   {subnav_html}
 
   <main class="page-main" id="main-content" tabindex="-1">
+    <div class="sec-sub" data-gold-expiry role="status" hidden></div>
     {content_html}
   </main>
 
@@ -5139,14 +5142,11 @@ def _channel_overview_result(
     return tone, status, summary
 
 
-_LOW_FEE_GOLD_LABEL = "/".join(dual_track_panel.LOW_FEE_GOLD_CODES)
-
-
 def _match_related_etfs_for_channel(
     ch: dict[str, Any] | str,
     etf_data: dict[str, Any] | None,
     *,
-    gold_left_ok: bool = False,
+    gold_left_codes: tuple[str, ...] = (),
 ) -> list[dict[str, Any]]:
     """Find matching ETFs from etf_universe.json for a specific channel detail page.
     Prioritizes explicit related_etf_codes on channel dict; gracefully falls back to category rules."""
@@ -5161,7 +5161,7 @@ def _match_related_etfs_for_channel(
     def eligible(it: dict[str, Any]) -> bool:
         if not it.get("gold_locked"):
             return True
-        return gold_left_ok and ch_id == "commodity_etfs" and _is_low_fee_gold_etf(it)
+        return ch_id == "commodity_etfs" and it.get("code") in gold_left_codes and _is_low_fee_gold_etf(it)
 
     # 1. Exact code match via related_etf_codes (preferred for 12-channel schema)
     if isinstance(ch, dict) and isinstance(ch.get("related_etf_codes"), list) and ch["related_etf_codes"]:
@@ -5173,8 +5173,8 @@ def _match_related_etfs_for_channel(
         exact: list[dict[str, Any]] = []
         seen: set[str] = set()
         raw_codes = list(ch["related_etf_codes"])
-        if gold_left_ok and ch_id == "commodity_etfs":
-            for gc in dual_track_panel.LOW_FEE_GOLD_CODES:
+        if ch_id == "commodity_etfs":
+            for gc in gold_left_codes:
                 if gc not in raw_codes:
                     raw_codes.append(gc)
         for raw_cd in raw_codes:
@@ -5592,7 +5592,7 @@ def build_channel_detail_page(
         else ""
     )
 
-    related_etfs = _match_related_etfs_for_channel(ch, etf_data, gold_left_ok=gold_left_ok)
+    related_etfs = _match_related_etfs_for_channel(ch, etf_data, gold_left_codes=_gold_left_codes(realtime_eval))
     ch_etf_causal_lookup = build_p5_asset_lookup(realtime_eval)["etfs"]
     ch_dt_signals = (realtime_eval or {}).get("dual_track_signals") if isinstance(realtime_eval, dict) else None
     ch_etf_dt_lookup = dual_track_panel.build_compact_etf_dual_track(ch_dt_signals)
@@ -6102,21 +6102,36 @@ def _reader_gold_policy(report: dict, etf_data: dict | None, gold_snap: dict, eq
     """Carry one edition's product eligibility on every page, including static reports."""
     signals = report.get("dual_track_signals") or {}
     auth = signals.get("gold_authorization")
+    snapshot = _edition_gold_authorization(gold_snap, eq_state)
     cap, right = _edition_gold_caps(gold_snap, eq_state, report)
     codes = []
     if cap > 0:
         tracks = dual_track_panel.build_compact_etf_dual_track(signals)
+        permitted = set(dual_track_panel.LOW_FEE_GOLD_CODES)
+        for source in (snapshot, auth):
+            allowed = source.get("left_eligible_codes")
+            permitted.intersection_update(allowed if isinstance(allowed, list) else ())
         for fund in (etf_data or {}).get("etfs") or []:
             code = str(fund.get("code") or "")
+            if code not in permitted or fund.get("premium_status") == "high_risk":
+                continue
+            if fund.get("execution_status") == "suspension_recorded":
+                continue
             if _is_etf_physical_gold_left_open({**fund, "dual_track": tracks.get(code)}):
                 codes.append(code)
+    edition = str(eq_state.get("edition_id") or "")
+    try:
+        expires = edition_window(edition)[1].isoformat()
+    except ValueError:
+        expires = None
     return {
+        "expires_at": expires,
         "left_codes": sorted(set(codes)),
         "left_cap_pct": cap if codes else 0.0,
         "right_locked": right == 0,
         "right_cap_pct": right,
         "hard_halted": (isinstance(auth, dict) and auth.get("hard_halted") is True)
-                       or _edition_gold_authorization(gold_snap, eq_state).get("hard_halted") is True,
+                       or snapshot.get("hard_halted") is True,
     }
 
 
@@ -7055,22 +7070,57 @@ def _personal_fx_quote(eq_state: dict) -> tuple[float | None, str]:
     return None, ""
 
 
-def _extract_gold_left_auth(realtime_eval: dict[str, Any] | None) -> tuple[bool, float]:
-    """Return (left_base_only_open, left_cap_pct) from realtime_eval['dual_track_signals']."""
-    dt = (realtime_eval or {}).get("dual_track_signals") if isinstance(realtime_eval, dict) else None
-    g_auth = (dt or {}).get("gold_authorization") if isinstance(dt, dict) else None
-    if not isinstance(g_auth, dict):
-        return False, 0.0
-    ok = (
-        g_auth.get("mode") == "left_base_only"
-        and g_auth.get("left_authorized") is True
-        and g_auth.get("hard_halted") is False
-    )
-    cap = _safe_float(g_auth.get("left_cap_pct")) or 0.0
-    return (True, cap) if ok and 0 < cap <= 7 else (False, 0.0)
+def _gold_left_codes(report: dict | None) -> tuple[str, ...]:
+    policy = (report or {}).get("reader_gold_policy") or {}
+    return tuple(code for code in dual_track_panel.LOW_FEE_GOLD_CODES if code in (policy.get("left_codes") or ()))
+
+
+def _extract_gold_left_auth(realtime_eval: dict | None) -> tuple[bool, float]:
+    policy = (realtime_eval or {}).get("reader_gold_policy") or {}
+    cap = _safe_float(policy.get("left_cap_pct")) or 0.0
+    if (policy.get("right_locked") is True and policy.get("hard_halted") is False
+            and _gold_left_codes(realtime_eval) and 0 < cap <= 7):
+        return True, cap
+    return False, 0.0
+
+
+def _reader_gold_report(report: dict, policy: dict) -> dict:
+    """Project the edition decision into display fields without altering archived research."""
+    left, right = policy["left_cap_pct"], policy["right_cap_pct"]
+    mode = ("dual_open" if left and right else "left_base_only" if left
+            else "right_probe_only" if right else "full_red_halt")
+    dt = report.get("dual_track_signals") or {}
+    auth = dict(dt.get("gold_authorization") or {}, mode=mode, hard_halted=policy["hard_halted"],
+                left_authorized=bool(left), right_authorized=bool(right), miners_right_locked=not right,
+                left_cap_pct=left, right_cap_pct=right, left_eligible_codes=policy["left_codes"])
+    core = dt.get("core_markets") or {}
+    gold = dict(core.get("gold") or {}, mode=mode, hard_halted=policy["hard_halted"],
+                left_budget_pct=left, right_budget_pct=right, total_cap_pct=round(left + right, 8),
+                miners_right_locked=not right, left_eligible_codes=policy["left_codes"], authorization=auth)
+    if not left:
+        gold.update(left_tier="watch_wait", left_badge="左侧 0%", left_label="左侧不新增")
+    if not right:
+        gold.update(right_tier="right_locked", right_badge="右侧锁0%", right_label="右侧不新增")
+    if not left and not right:
+        gold.update(combined_label="黄金暂停新增", combined_tone="warn", action_zh="黄金暂停新增，待复核。")
+    elif right:
+        gold.update(combined_label="本刊黄金预算", action_zh=f"本刊左侧上限 {left:.2f}%，右侧上限 {right:.2f}%。")
+    else:
+        gold.update(combined_label=f"本刊左侧实物底仓上限 {left:.2f}% · 右侧与金矿锁 0%",
+                    left_label=f"本刊左侧上限 {left:.2f}%")
+        gold["action_zh"] = dual_track_panel.market_action_text("gold", gold)
+    ga = report.get("global_all_assets") or {}
+    cm = ga.get("commodities_panoramic") or {}
+    audit = ga.get("global_compliance_audit") or {}
+    return {**report, "reader_gold_policy": policy,
+            "dual_track_signals": {**dt, "gold_authorization": auth, "core_markets": {**core, "gold": gold}},
+            "global_all_assets": {**ga, "gold_dual_track_auth": auth,
+                                  "global_compliance_audit": {**audit, "gold_locked_global": not right},
+                                  "commodities_panoramic": {**cm, "gold_dual_track_auth": auth}}}
 
 
 def _edition_gold_buy_allowed(gold_snap: dict, equity_snapshot: dict) -> bool:
+    """Snapshot-only check for the independent publication inventory audit."""
     return _edition_gold_authorization(gold_snap, equity_snapshot).get("right_authorized") is True
 
 
@@ -7086,7 +7136,7 @@ def _edition_gold_caps(gold_snap: dict, eq_state: dict, realtime_eval: dict | No
     auth = _edition_gold_authorization(gold_snap or {}, eq_state or {})
     calculated = ((realtime_eval or {}).get("dual_track_signals") or {}).get("gold_authorization")
     # A stale calculation may restrict the snapshot but never expand it.
-    sources = [auth] if calculated is None else [auth, calculated]
+    sources = [auth, calculated]
     def allowed(side, limit):
         values = []
         for record in sources:
@@ -7111,6 +7161,9 @@ def _render_wallet_calculator(
 ) -> str:
     """Render the wallet calculator with the current equity and gold limits."""
     gold_left_cap, gold_right_cap = _edition_gold_caps(gold_snap, eq_state, realtime_eval)
+    gold_codes = _gold_left_codes(realtime_eval)
+    if not gold_codes:
+        gold_left_cap = 0.0
     gold_allowed = gold_right_cap > 0
     gold_left_ok = gold_left_cap > 0 and not gold_allowed
     dt_core = ((realtime_eval or {}).get("dual_track_signals") or {}).get("core_markets") if isinstance(realtime_eval, dict) else {}
@@ -7131,12 +7184,14 @@ def _render_wallet_calculator(
         return round(close * 100, 2), day
 
     short_bond_lot, short_bond_day = lot_quote("511360")
-    gold_lot, gold_day = lot_quote("518660")
+    gold_lot, gold_day = lot_quote(gold_codes[0]) if gold_codes else (None, None)
     usd_cny, fx_observation = _personal_fx_quote(eq_state)
     payload = {
         "usd_cny": usd_cny,
         "fx_observation": fx_observation,
         "gold_new_buy_allowed": gold_allowed,
+        "gold_codes": gold_codes,
+        "expires_at": ((realtime_eval or {}).get("reader_gold_policy") or {}).get("expires_at"),
         "gold_left_ok": bool(gold_left_ok and not gold_allowed),
         "gold_left_cap_pct": gold_left_cap if (gold_left_ok and not gold_allowed) else 0.0,
         "a_left_budget_pct": _safe_float((a_dt_m or {}).get("left_budget_pct")),
@@ -7152,19 +7207,19 @@ def _render_wallet_calculator(
     }
     safe_json = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
     if gold_allowed:
-        gold_status_pill = (f'<span class="wcalc-gold-pill wcalc-gold-open">黄金允许按档分批，'
+        gold_status_pill = (f'<span class="wcalc-gold-pill wcalc-gold-open">本刊黄金预算，'
                             f'左侧上限 {gold_left_cap:.2f}%，右侧上限 {gold_right_cap:.2f}%</span>')
     elif gold_left_ok and gold_left_cap > 0:
         gold_status_pill = (
-            f'<span class="wcalc-gold-pill wcalc-gold-left">🧭 黄金双轨：左侧实物Track A≤{gold_left_cap:.2f}% · 右侧与金矿 0 元</span>'
+            f'<span class="wcalc-gold-pill wcalc-gold-left">🧭 本刊黄金双轨：左侧实物Track A≤{gold_left_cap:.2f}% · 右侧与金矿 0 元</span>'
         )
     else:
         gold_status_pill = '<span class="wcalc-gold-pill wcalc-gold-locked">🛑 黄金红灯观察锁：新仓严格 0 元</span>'
     return (
         '<div class="wcalc-card" data-wallet-calc="1">'
         '<div class="wcalc-head">'
-        '<div><div class="wcalc-title">💰 我的钱包一键试算器（直连今日红绿灯 · 纯本地计算零上传）</div>'
-        '<div class="sec-sub">输入可投资总额与风险偏好，自动按当下大盘红绿灯与 4 条风控硬规则拆算人民币落地方案</div></div>'
+        '<div><div class="wcalc-title">💰 我的钱包一键试算器（本刊示例 · 纯本地计算零上传）</div>'
+        '<div class="sec-sub">输入可投资总额与风险偏好，按本刊截点试算人民币金额。历史预算仅供复盘，过期后黄金新增按零处理。</div></div>'
         f'<div class="wcalc-head-right">{gold_status_pill}'
         '<button type="button" class="btn btn-sm" data-wcalc-copy="1">复制试算方案</button></div>'
         "</div>"
@@ -9769,7 +9824,7 @@ def build_cockpit_page(
         g_dt_m = dt_core_home.get("gold") if isinstance(dt_core_home, dict) else {}
         g_fired_cnt = len((g_dt_m or {}).get("left_triggers") or ())
         gold_verdict = (
-            f"左右双轨解耦：黄金已触发 {g_fired_cnt}/5 项左侧信号，空仓或轻仓者可在 Track A 实物底仓上限 {gold_left_cap:.2f}% 内分 3 批限价建低费实物金 ETF（{_LOW_FEE_GOLD_LABEL}）；"
+            f"左右双轨解耦：黄金已触发 {g_fired_cnt}/5 项左侧信号，空仓或轻仓者可在 Track A 实物底仓上限 {gold_left_cap:.2f}% 内分 3 批限价建低费实物金 ETF（{"/".join(_gold_left_codes(realtime_eval))}）；"
             f"右侧四关仅通过 {gold_pass}，追涨（Track B）、杠杆及全部金矿股/金矿 ETF 仍严格红灯锁 0%，存量老仓稳拿不乱割。"
         )
     elif not gold_new_buy or gold_tier_code == "Tier 0":
@@ -10141,7 +10196,7 @@ def build_cockpit_page(
                                 ("个人养老金", "tax_advantaged_accounts"))
     )
     gold_avoid_line = (
-        f"黄金双轨风控：右侧四关未过，右侧追涨、杠杆与金矿股/金矿 ETF 仍严锁新仓 0%；低费实物金（{_LOW_FEE_GOLD_LABEL}）仅限左侧 Track A 底仓上限 {gold_left_cap:.2f}% 内分批限价。"
+        f"黄金双轨风控：右侧四关未过，右侧追涨、杠杆与金矿股/金矿 ETF 仍严锁新仓 0%；低费实物金（{"/".join(_gold_left_codes(realtime_eval))}）仅限左侧 Track A 底仓上限 {gold_left_cap:.2f}% 内分批限价。"
         if (gold_blocked and gold_left_ok and gold_left_cap > 0)
         else (
             "黄金红灯：新仓 0%，现有持仓与新资金分别处理。"
@@ -12338,7 +12393,7 @@ def build_etfs_page(
     as_of = str(data.get("as_of_label") or "最新班次")
     gold_left_ok, gold_left_cap = _extract_gold_left_auth(realtime_eval)
     lock_notice = (
-        f"黄金左右双轨管控：低费实物金 ETF（{_LOW_FEE_GOLD_LABEL}）开放左侧 Track A 底仓（上限 {gold_left_cap:.2f}% 分批限价）；高弹性金矿基（517520/159562/GDX）与右侧追涨仍严格红灯锁 0%"
+        f"黄金左右双轨管控：低费实物金 ETF（{"/".join(_gold_left_codes(realtime_eval))}）开放左侧 Track A 底仓（上限 {gold_left_cap:.2f}% 分批限价）；高弹性金矿基（517520/159562/GDX）与右侧追涨仍严格红灯锁 0%"
         if gold_left_ok
         else str(data.get("gold_lock_notice") or "").replace("零档红灯停", "红灯停")
     )
@@ -13123,7 +13178,7 @@ def build_guide_page(
     if gold_blocked and gold_left_ok and gold_left_cap > 0:
         gold_status_text = (
             f"当前黄金处于左右双轨解耦期：右侧四关未全过，右侧追涨与高弹性金矿股/金矿 ETF 仍严锁 0%；"
-            f"但左侧满足多维出清信号，空仓或轻仓者可在 Track A 实物金底仓上限 {gold_left_cap:.2f}% 内分 3 批限价建低费实物金 ETF（{_LOW_FEE_GOLD_LABEL}）。"
+            f"但左侧满足多维出清信号，空仓或轻仓者可在 Track A 实物金底仓上限 {gold_left_cap:.2f}% 内分 3 批限价建低费实物金 ETF（{"/".join(_gold_left_codes(realtime_eval))}）。"
         )
     elif gold_blocked:
         gold_status_text = (
@@ -14248,7 +14303,8 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
         .get("ah_premium_radar", {})
         .get("benchmarks")
     )
-    gold_tier0_locked = not _edition_gold_buy_allowed(gold_snap, eq_state)
+    realtime_eval_report, matrix, audit, current_brief = asset_evidence.current_inputs(REPO_ROOT)
+    gold_tier0_locked = _edition_gold_caps(gold_snap, eq_state, realtime_eval_report)[1] <= 0
     stocks = extract_all_stocks(
         eq_flagship_mds["a_share"],
         eq_flagship_mds["hk_stock"],
@@ -14423,13 +14479,13 @@ def _render_site(out_dir: Path, *, profile: str = "lab") -> dict[str, Any]:
     })
     asset_evidence.add_later_financials(stocks, REPO_ROOT, eq_state["as_of_cst"],
                                        {market: update[0].isoformat() for market, update in updates.items()})
-    realtime_eval_report, matrix, audit, current_brief = asset_evidence.current_inputs(REPO_ROOT)
     dossier_ids = frozenset(str(a.get("id") or "") for a in (current_brief.get("assets") or []) if a.get("id"))
     if current_brief["edition_id"] != eq_state["edition_id"]:
         raise ValueError("逐标的研究与股市正式期号不同")
 
     edition_tag_pwa = str(eq_state.get("edition_id") or gold_snap.get("edition_id") or "")
     gold_policy = _reader_gold_policy(realtime_eval_report, etf_data, gold_snap, eq_state)
+    realtime_eval_report = _reader_gold_report(realtime_eval_report, gold_policy)
     gold_tier0_locked = gold_policy["right_locked"]
     promo_summary = _summarize_promotion_gate(realtime_eval_report, gold_blocked=bool(gold_tier0_locked))
     # Audit the very reports passed to the renderer. Never export the raw evidence.

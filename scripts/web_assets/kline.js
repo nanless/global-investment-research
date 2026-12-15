@@ -19,7 +19,7 @@
   function eligiblePhysicalGold(symbolId, dt) {
     return !!(dt && dt.gold_sub_type === "physical" && !dt.hard_block &&
       (dt.left_tier === "strong_dip" || dt.left_tier === "staged_value") &&
-      goldPolicy.right_locked === true && !goldPolicy.hard_halted &&
+      Date.now() < Date.parse(goldPolicy.expires_at) && goldPolicy.right_locked === true && !goldPolicy.hard_halted &&
       isFiniteNum(goldPolicy.left_cap_pct) && goldPolicy.left_cap_pct > 0 && goldPolicy.left_cap_pct <= 7 &&
       Array.isArray(goldPolicy.left_codes) && goldPolicy.left_codes.some(code => symbolId === "etf_" + code));
   }
@@ -1028,7 +1028,7 @@
 
     function isGoldLockedEffective() {
       const globalRed = opts.goldRedLight != null ? !!opts.goldRedLight : isGlobalGoldRedLight();
-      if (!globalRed) return false;
+      if (!globalRed && Date.now() < Date.parse(goldPolicy.expires_at)) return false;
       const metaName = state.meta ? state.meta.name : "";
       const serName = state.series ? state.series.name : "";
       return (
@@ -2284,6 +2284,12 @@
       syncControlsUI();
       drawAll();
     }
+    function refreshGoldChart() {
+      if (state.destroyed || !isGoldLockedEffective()) return;
+      renderDiagnosisBlock();
+      if (stageEl.offsetWidth > 0) drawAll();
+    }
+    window.addEventListener("gir-gold-expired", refreshGoldChart);
     window.addEventListener("gir:kline-color", onColorChange);
 
     const instance = {
@@ -2312,6 +2318,7 @@
         window.removeEventListener("mouseup", onWinMouseUp);
         document.removeEventListener("touchstart", onDocOutsideTap);
         document.removeEventListener("mousedown", onDocOutsideTap);
+        window.removeEventListener("gir-gold-expired", refreshGoldChart);
         window.removeEventListener("gir:kline-color", onColorChange);
         if (containerEl._girKlineInst === instance) {
           delete containerEl._girKlineInst;
@@ -2567,7 +2574,7 @@
         (item.dossier_key && item.dossier_key !== "_groups" ? metaBridge[item.dossier_key] : null) ||
         null;
       const dt = b && b.dual_track && typeof b.dual_track === "object" ? b.dual_track : null;
-      if (dt && !dt.hard_block && isGlobalGoldRedLight() && (b.gold_locked || isGoldAsset(item.id, item.name)) &&
+      if (dt && !dt.hard_block && (isGlobalGoldRedLight() || !(Date.now() < Date.parse(goldPolicy.expires_at))) && (b.gold_locked || isGoldAsset(item.id, item.name)) &&
           !eligiblePhysicalGold(item.id, dt)) return { observation_only: true };
       return dt;
     }
@@ -2847,6 +2854,7 @@
       });
     }
 
+    window.addEventListener("gir-gold-expired", renderSidebar);
     window.addEventListener("gir:watchlist-change", function () {
       renderSidebar();
       if (headStar) {

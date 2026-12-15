@@ -13,6 +13,8 @@ import re
 from typing import Any
 from urllib.parse import quote as url_quote
 
+from gold.entry_rules import LOW_FEE_GOLD_CODES
+
 _STRIP_TAG_RE = re.compile(r"[（(](?:红灯锁(?:[·・][^）)]{1,14})?|高危溢价！?)[）)]\s*$")
 
 
@@ -78,8 +80,11 @@ def _clean_reader_sym(sym_id: Any) -> str:
     return s.upper() if s.isascii() and len(s) <= 8 else s
 
 
-LOW_FEE_GOLD_CODES = ("518660", "518850")
-_GOLD_VEHICLES = f"低费实物金 ETF（{' / '.join(LOW_FEE_GOLD_CODES)}），518880 / 159934 仅作流动性对照"
+def _left_codes(gold: dict[str, Any]) -> tuple[str, ...]:
+    allowed = gold.get("left_eligible_codes", LOW_FEE_GOLD_CODES)
+    return tuple(code for code in LOW_FEE_GOLD_CODES if code in allowed)
+
+
 _QDII_VEHICLES = "东证 513800 和德国 159561 是境内场内 ETF，交易前核对溢价和停牌公告。"
 _QDII_LEFT = _QDII_VEHICLES + "基金直销和支付宝场外申购须另查基金份额代码、销售渠道和当日限额。"
 
@@ -97,10 +102,11 @@ def market_action_text(key: str, market: dict[str, Any]) -> str:
         return _QDII_VEHICLES + "避开高溢价品种，留意印度 LOF 拟议退市风险。"
     if key == "gold" and market.get("mode") == "left_base_only":
         cap = _limit(market.get("left_budget_pct"))
-        if market.get("hard_halted") or cap in ("0%", "待核"):
+        codes = _left_codes(market)
+        if not codes or market.get("hard_halted") or cap in ("0%", "待核"):
             return "暂停新增黄金仓位，等待复核。"
         return (f"左侧 Track A 上限 {cap}，已有实物金仓位计入上限。"
-                f"空仓或轻仓者仅在剩余额度内分三批限价，限{_GOLD_VEHICLES}。"
+                f"空仓或轻仓者仅在剩余额度内分三批限价，限低费实物金 ETF（{' / '.join(codes)}），518880 / 159934 仅作流动性对照。"
                 "右侧追涨、杠杆与金矿股及金矿基金新仓均为 0%。")
     return str(market.get("action_zh") or "").strip()
 
@@ -146,10 +152,12 @@ def _etf_view(code: str, item: dict[str, Any], gold: dict[str, Any]) -> dict[str
                 "combined_label": "仅供观察，未授权交易", "combined_tone": "neutral"}
     bare = code.split(".", 1)[0]
     cap = _limit(gold.get("left_budget_pct"))
-    if (bare in LOW_FEE_GOLD_CODES and gold.get("mode") in ("left_base_only", "dual_open")
+    if (bare in _left_codes(gold) and gold.get("mode") in ("left_base_only", "dual_open")
             and not gold.get("hard_halted") and cap not in ("待核", "0%")
             and item.get("left_tier") in ("strong_dip", "staged_value")):
-        return {**item, "action_authorized": True, "left_badge": f"左侧底仓≤{cap}"}
+        label = f"本刊左侧实物底仓上限 {cap}"
+        return {**item, "action_authorized": True, "left_badge": f"左侧底仓≤{cap}",
+                "left_label": label, "combined_label": label}
     label = "仅作流动性对照" if bare in ("518880", "159934") else "仅观察，左侧不新增"
     return {**item, "left_tier": "watch_wait", "left_badge": label, "left_label": label,
             "left_triggers": [], "combined_label": label, "combined_tone": "neutral"}

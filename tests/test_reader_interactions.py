@@ -68,7 +68,8 @@ class ReaderBoundaryTests(unittest.TestCase):
                 self.assertEqual(site._edition_gold_caps({}, {}, report), expected)
 
     def test_halt_and_product_exclusions_override_favorable_signals(self):
-        auth = dict(mode="left_base_only", hard_halted=False, left_authorized=True, left_cap_pct=3.27)
+        auth = dict(mode="left_base_only", hard_halted=False, left_authorized=True, left_cap_pct=3.27,
+                    left_eligible_codes=["518660", "518850"])
         report = {"dual_track_signals": {"gold_authorization": auth}}
         funds = {"etfs": [{"code": code, "fee_num": 0.2} for code in ["518660", "518850", "518880"]]}
         tracks = {f["code"]: dict(gold_sub_type="physical", left_tier="strong_dip",
