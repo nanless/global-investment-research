@@ -78,6 +78,77 @@ def _clean_reader_sym(sym_id: Any) -> str:
     return s.upper() if s.isascii() and len(s) <= 8 else s
 
 
+LOW_FEE_GOLD_CODES = ("518660", "518850")
+_GOLD_VEHICLES = f"低费实物金 ETF（{' / '.join(LOW_FEE_GOLD_CODES)}），518880 / 159934 仅作流动性对照"
+_QDII_VEHICLES = "东证 513800 和德国 159561 是境内场内 ETF，交易前核对溢价和停牌公告。"
+_QDII_LEFT = _QDII_VEHICLES + "基金直销和支付宝场外申购须另查基金份额代码、销售渠道和当日限额。"
+
+
+def _limit(value: Any) -> str:
+    """Keep the published cap exact, including zero and fractional percentages."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 100:
+        return "待核"
+    return f"{int(value) if value == int(value) else value}%"
+
+
+def market_action_text(key: str, market: dict[str, Any]) -> str:
+    """Use the same execution guidance on the market card and in the overview."""
+    if key == "non_us_global":
+        return _QDII_VEHICLES + "避开高溢价品种，留意印度 LOF 拟议退市风险。"
+    if key == "gold" and market.get("mode") == "left_base_only":
+        cap = _limit(market.get("left_budget_pct"))
+        if market.get("hard_halted") or cap in ("0%", "待核"):
+            return "暂停新增黄金仓位，等待复核。"
+        return (f"左侧 Track A 上限 {cap}，已有实物金仓位计入上限。"
+                f"空仓或轻仓者仅在剩余额度内分三批限价，限{_GOLD_VEHICLES}。"
+                "右侧追涨、杠杆与金矿股及金矿基金新仓均为 0%。")
+    return str(market.get("action_zh") or "").strip()
+
+
+def _ladder_text(key: str, market: dict[str, Any], step: int) -> tuple[str, str]:
+    """A signal prompts review. It never grants a larger budget or lifts a lock."""
+    left = _limit(market.get("left_budget_pct"))
+    right = _limit(market.get("right_budget_pct"))
+    if key == "gold":
+        if market.get("hard_halted"):
+            return f"第{step}档 · 暂停", "黄金暂停新增仓位，待风控复核。"
+        if step == 1:
+            return "第一档 · 左侧底仓", market_action_text(key, market)
+        if step == 2:
+            return "第二档 · 深度回撤复评", f"仅触发重评，左侧 Track A 上限仍为 {left}，不增加额度。"
+        miners = "金矿股和金矿基金新仓仍为 0%" if market.get("miners_right_locked", True) else "另核金矿投资限制"
+        return "第三档 · 右侧趋势复评", f"重新核对四关，本期右侧 Track B 上限 {right}，{miners}。"
+
+    total = _limit(market.get("total_cap_pct"))
+    if key == "hk_stock":
+        connect = _limit(market.get("onshore_connect_cap_pct"))
+        limits = f"本期账户上限为离岸 {total}、港股通 {connect}，两者不相加"
+        account = "离岸"
+    else:
+        limits = f"本期权益上限 {total}"
+        account = ""
+    if step == 1:
+        return "一档 · 左侧估值复评", f"核对现有持仓和{account}左侧预算（{left}）。{limits}。"
+    if step == 2:
+        return "二档 · 深度回撤复评", f"仅触发重评，不自动加仓。{limits}，{account}左侧预算仍为 {left}。"
+    return "三档 · 右侧趋势复评", f"复核趋势和风控条件，{account}右侧预算仍为 {right}。{limits}。"
+
+
+def _etf_view(code: str, item: dict[str, Any], gold: dict[str, Any]) -> dict[str, Any]:
+    """Restrict the displayed Track A list without changing research signals."""
+    if item.get("gold_sub_type") != "physical" or item.get("hard_block"):
+        return item
+    bare = code.split(".", 1)[0]
+    cap = _limit(gold.get("left_budget_pct"))
+    if (bare in LOW_FEE_GOLD_CODES and gold.get("mode") in ("left_base_only", "dual_open")
+            and not gold.get("hard_halted") and cap not in ("待核", "0%")
+            and item.get("left_tier") in ("strong_dip", "staged_value")):
+        return {**item, "left_badge": f"左侧底仓≤{cap}"}
+    label = "仅作流动性对照" if bare in ("518880", "159934") else "仅观察，左侧不新增"
+    return {**item, "left_tier": "watch_wait", "left_badge": label, "left_label": label,
+            "left_triggers": [], "combined_label": label, "combined_tone": "neutral"}
+
+
 def render_market_card_dual_track_strip(
     dt_data: dict[str, Any] | None,
     market_key: str,
@@ -136,7 +207,7 @@ def render_market_card_dual_track_strip(
     elif anti:
         note = anti[0]
     else:
-        act = str(item.get("action_zh") or "").strip()
+        act = market_action_text(market_key, item)
         note = act.split("。", 1)[0] + ("。" if "。" in act else "") if len(act) > 68 else act
 
     l_cls = _tone_cls(_left_tone(item.get("left_tier")))
@@ -195,7 +266,7 @@ def render_home_dual_track_radar(
             f'<div class="sec-sub">{esc(trig_txt)}</div></td>'
             f'<td><span class="dt-pill {r_cls}">{esc(m.get("right_badge", ""))} · {_fmt_num(m.get("right_score"), "分", digits=0)}</span></td>'
             f'<td><span class="dt-pill {c_cls}">{esc(m.get("combined_label", ""))}</span>'
-            f'<div class="sec-sub">{esc(m.get("action_zh", ""))}</div></td>'
+            f'<div class="sec-sub">{esc(market_action_text(key, m))}</div></td>'
             "</tr>"
         )
     for fi in fi_items:
@@ -235,7 +306,12 @@ def render_home_dual_track_radar(
         )
 
     etf_cards = []
-    for e in (hl.get("top_left_etfs") or ())[:6]:
+    for raw in (hl.get("top_left_etfs") or ()):
+        e = _etf_view(str(raw.get("code") or ""), raw, core.get("gold") or {})
+        if e.get("left_tier") not in ("strong_dip", "staged_value") or e.get("hard_block"):
+            continue
+        if len(etf_cards) >= 6:
+            break
         trigs_e = " · ".join(str(x) for x in (e.get("left_triggers") or ())[:2])
         e_code = str(e.get("code") or "").strip()
         e_href = f"etfs.html#q={url_quote(e_code)}" if e_code else "etfs.html#preset=left-dip"
@@ -296,16 +372,18 @@ def render_home_dual_track_radar(
         m = core.get(mk)
         if not isinstance(m, dict) or not m.get("deep_pit_ladder"):
             continue
-        rows = "".join(
-            f'<div class="dt-ladder-row{" dt-ladder-active" if st.get("active") else ""}">'
-            f'<div class="dt-ladder-stage">{"✅ " if st.get("active") else "⏳ "}{esc(st.get("stage", ""))}</div>'
-            f'<div class="dt-ladder-trig"><strong>触发线：</strong>{esc(st.get("trigger", ""))}</div>'
-            f'<div class="dt-ladder-act"><strong>执行动作：</strong>{esc(st.get("action", ""))}</div>'
-            "</div>"
-            for st in (m.get("deep_pit_ladder") or ())
-        )
+        rows = []
+        for step, st in enumerate(m["deep_pit_ladder"], 1):
+            stage, action = _ladder_text(mk, m, step)
+            rows.append(
+                f'<div class="dt-ladder-row{" dt-ladder-active" if st.get("active") else ""}">'
+                f'<div class="dt-ladder-stage">{"已触发" if st.get("active") else "待触发"} · {esc(stage)}</div>'
+                f'<div class="dt-ladder-trig"><strong>触发线：</strong>{esc(st.get("trigger", ""))}</div>'
+                f'<div class="dt-ladder-act"><strong>本期限制：</strong>{esc(action)}</div>'
+                "</div>"
+            )
         ladder_blocks.append(
-            f'<div class="dt-ladder-card"><div class="dt-ladder-head">{esc(m.get("name", mk))} · 左右阶梯剧本</div>{rows}</div>'
+            f'<div class="dt-ladder-card"><div class="dt-ladder-head">{esc(m.get("name", mk))} · 左右阶梯复评</div>{"".join(rows)}</div>'
         )
 
     # 4. All 54 Sectors Table (inside collapsible details)
@@ -330,7 +408,7 @@ def render_home_dual_track_radar(
         f'<td><span class="dt-pill {_tone_cls(_right_tone(c.get("right_tier")))}">{esc(c.get("right_badge", ""))} {_fmt_num(c.get("right_score"), "分", digits=0)}</span></td>'
         f'<td class="nw">{_fmt_num(c.get("cot_percentile"), "%", digits=1)}</td>'
         f'<td><span class="dt-pill {_tone_cls(c.get("combined_tone"))}">{esc(c.get("combined_label", ""))}</span>'
-        f'<div class="sec-sub">{esc(c.get("vehicle_note", ""))}'
+        f'<div class="sec-sub">{esc(_GOLD_VEHICLES if c.get("id") in ("cmd_XAU", "cmd_GC", "cmd_AU0", "cmd_Au9999") else c.get("vehicle_note", ""))}'
         + (f' · ⚠️ {esc(c["vehicle_risk"])}' if c.get("vehicle_risk") else "")
         + "</div></td>"
         "</tr>"
@@ -371,7 +449,10 @@ def render_home_dual_track_radar(
     n_val_stk = int((summary.get("stock_left_tiers") or {}).get("staged_value", 0))
     n_right_stk = int((summary.get("stock_right_tiers") or {}).get("right_go", 0)) + int((summary.get("stock_right_tiers") or {}).get("right_probe", 0))
     n_strong_sec = int((summary.get("sector_left_tiers") or {}).get("strong_dip", 0))
-    etf_dict = dt_data.get("etfs") or {}
+    etf_dict = {
+        code: _etf_view(code, item, core.get("gold") or {})
+        for code, item in (dt_data.get("etfs") or {}).items() if isinstance(item, dict)
+    }
     n_left_etf_preset = sum(
         1
         for e in etf_dict.values()
@@ -436,7 +517,7 @@ def render_home_dual_track_radar(
             else ""
         )
         + '<details class="dt-details">'
-        '<summary class="dt-details-summary">🪜 四大核心市场对称“左侧深坑阶梯 × 右侧突破剧本”（A股 / 港股 / 美股 / 黄金） ▾</summary>'
+        '<summary class="dt-details-summary">🪜 四大市场阶梯复评（A股 / 港股 / 美股 / 黄金） ▾</summary>'
         f'<div class="dt-details-body"><div class="dt-ladder-grid">{"".join(ladder_blocks)}</div></div>'
         "</details>"
         '<details class="dt-details">'
@@ -473,7 +554,7 @@ def render_channel_card_dual_track_badge(
         return ""
     if compact:
         return f'<div class="dt-mini-row"><span class="dt-pill dt-pill-left">{esc(badge)}</span></div>'
-    l_txt = str(ch.get("left_role_zh") or "").split("。", 1)[0]
+    l_txt = _QDII_LEFT if channel_id == "qdii_mrf" else str(ch.get("left_role_zh") or "").split("。", 1)[0]
     return (
         '<div class="dt-ch-card-strip">'
         f'<span class="dt-pill dt-pill-left">{esc(badge)}</span>'
@@ -493,13 +574,18 @@ def render_channel_dual_track_banner(
     ch = ch_map.get(channel_id)
     if not isinstance(ch, dict):
         return ""
+    left_role = ch.get("left_role_zh", "")
+    right_role = ch.get("right_role_zh", "")
+    if channel_id == "qdii_mrf":
+        left_role = _QDII_LEFT
+        right_role = "避开停牌或高溢价的场内 QDII，留意 968001 风险警示及 LOF 拟议退市风险。"
     return (
         '<section class="panel-card dt-channel-box" data-channel-dual-track="1">'
         f'<div class="dt-channel-head"><strong>🎯 本渠道左右双轨用法</strong>'
         f'<span class="dt-pill dt-pill-left">{esc(ch.get("dual_badge", ""))}</span></div>'
         '<div class="dt-channel-grid">'
-        f'<div class="dt-channel-side"><div class="dt-channel-lbl">🧭 左侧抄底 / 逢低配置用法</div><p>{esc(ch.get("left_role_zh", ""))}</p></div>'
-        f'<div class="dt-channel-side"><div class="dt-channel-lbl">🚀 右侧趋势 / 防守风控用法</div><p>{esc(ch.get("right_role_zh", ""))}</p></div>'
+        f'<div class="dt-channel-side"><div class="dt-channel-lbl">🧭 左侧抄底 / 逢低配置用法</div><p>{esc(left_role)}</p></div>'
+        f'<div class="dt-channel-side"><div class="dt-channel-lbl">🚀 右侧趋势 / 防守风控用法</div><p>{esc(right_role)}</p></div>'
         "</div></section>"
     )
 
@@ -544,6 +630,7 @@ def build_compact_etf_dual_track(dt_data: dict[str, Any] | None) -> dict[str, di
     for code, e in (dt_data.get("etfs") or {}).items():
         if not isinstance(e, dict):
             continue
+        e = _etf_view(str(code), e, (dt_data.get("core_markets") or {}).get("gold") or {})
         out[str(code).upper()] = {
             "left_score": e.get("left_score"),
             "left_tier": e.get("left_tier"),

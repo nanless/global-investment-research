@@ -392,7 +392,7 @@ def apply_fund_ratings(
                             execution_note=f"交易所公布 {secondary['session_date']} 有停牌安排，见公告时段。")
             elif sec_state == fund_execution_status.SECONDARY_OPEN_CONFIRMED:
                 item.update(execution_status="open_confirmed",
-                            execution_note=f"{secondary.get('session_date') or ''} 场内成交活跃，未见停牌公告。".strip())
+                            execution_note=f"{secondary.get('session_date') or ''} 场内有成交记录，不能据此排除盘中临停。停复牌时段以交易所公告为准。".strip())
         assessment = _fund_assessment(item, quote, horizon, calendar_overrides, root, execution)
         if observation is None:
             v_close = assessment.get("verified_close")

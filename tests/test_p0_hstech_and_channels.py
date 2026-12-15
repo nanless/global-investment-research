@@ -10,7 +10,7 @@ import re
 import tempfile
 import unittest
 
-from scripts import patch_state_dbs as psd
+from scripts import fund_observations, patch_state_dbs as psd
 from scripts.gir_core.taxonomy import CHANNEL_ROLE_TIERS, ROLE_TIER_ORDER
 from scripts.models_v2 import hk_factor_graph, hk_valuation
 from scripts.providers import hk_fundamentals
@@ -251,7 +251,13 @@ class TestP0HstechAndChannels(unittest.TestCase):
         # Bank retail SGE proxy shutdown (2026-07-24) & 纸黄金 + IRS Section 1446(f) PTP warning
         gold_note = str(self.ma_channels.get("gold_mutex_note") or "")
         self.assertTrue(gold_note.strip())
-        comm_rules = "\n".join(by_id["commodity_etfs"]["rules_and_redlines"])
+        # The public view combines the signed daily commentary with standing tax rules.
+        view = fund_observations.channels_view(self.ma_channels, self.etf_universe["etfs"], {},
+                                               self.ma_channels["as_of_date"])
+        commodity = next(ch for ch in view["channels"] if ch["id"] == "commodity_etfs")
+        self.assertTrue(set(by_id["commodity_etfs"]["rules_and_redlines"]) <= set(commodity["rules_and_redlines"]))
+        self.assertEqual(fund_observations.commodity_channel_disclosures(commodity), commodity)
+        comm_rules = "\n".join(commodity["rules_and_redlines"])
         self.assertIn("2026-07-24", gold_note + "\n" + comm_rules)
         self.assertIn("纸黄金", gold_note + "\n" + comm_rules)
         self.assertIn("2026-07-24", comm_rules)

@@ -1,0 +1,40 @@
+{
+  "as_of_date": "2026-12-14",
+  "qdii_channel_comparison": [
+    {
+      "on_exchange_code": "513500",
+      "on_exchange_premium_pct": 11.53,
+      "on_exchange_premium_note": "513500 12/08 15:00 官收 2.555 元对比同刻参考净值（IOPV）2.2908 元折溢价 +11.53%（12月10日 09:30–10:30 停牌一小时，严禁追高）。"
+    },
+    {
+      "on_exchange_code": "513650（南方无联接）",
+      "on_exchange_premium_pct": 7.75,
+      "on_exchange_premium_note": "513650 12/02 15:00 官收 1.928 元对比同刻参考净值（IOPV）1.7893 元折溢价 +7.75%（已发溢价风险提示）。"
+    },
+    {
+      "on_exchange_code": "513400 / 513850",
+      "on_exchange_premium_pct": 1.37,
+      "on_exchange_premium_note": "513400 12/02 15:00 官收 1.261 元对比同刻参考净值（IOPV）1.2439 元折溢价 +1.37%；同栏 513850 同刻参考净值（IOPV）溢价 +8.38%。"
+    },
+    {
+      "on_exchange_code": "513520 / 513000 / 513880 / 159866",
+      "on_exchange_premium_pct": 3.13,
+      "on_exchange_premium_note": "513520 12/02 15:00 官收 2.036 元对比同刻参考净值（IOPV）1.9742 元折溢价 +3.13%；513000/513880/159866 当期同刻折溢价待核。"
+    },
+    {
+      "on_exchange_code": "159561(德) / 513030(德) / 513080(法)",
+      "on_exchange_premium_pct": -0.16,
+      "on_exchange_premium_note": "159561 12/02 15:00 官收 1.239 元对比同刻参考净值（IOPV）1.2410 元折溢价 -0.16%；同栏 513030 为 -0.12%、513080 为 -0.41%。"
+    },
+    {
+      "on_exchange_code": "159687",
+      "on_exchange_premium_pct": -0.55,
+      "on_exchange_premium_note": "159687 12/02 15:00 官收 1.617 元对比同刻参考净值（IOPV）1.6260 元折溢价 -0.55%，贴近平价。"
+    },
+    {
+      "on_exchange_code": "520830 / 159329 / 513730 / 520580",
+      "on_exchange_premium_pct": 0.8,
+      "on_exchange_premium_note": "520830 12/02 15:00 官收 0.831 元对比同刻参考净值（IOPV）0.8244 元折溢价 +0.80%；同栏 520580 为 -1.57%；159329/513730 待核。"
+    }
+  ]
+}

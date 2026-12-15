@@ -74,8 +74,8 @@ def render_gold_rule_summary(edition_id: str) -> str:
     version = "2026 年 12 月 1 日早班起" if rule.vix_recovery_ceiling is not None else "2026 年 12 月 1 日早班以前"
     return (
         f'<details class="callout" data-gold-rule-version="{escape(rule.version)}">'
-        f"<summary>黄金新增仓位的四项条件（{version}）</summary>"
-        f"<p>四项都通过，才满足第一批新增仓位的条件。</p><ol>{items}</ol></details>"
+        f"<summary>黄金右侧加仓的四项条件（{version}）</summary>"
+        f"<p>右侧追涨须同时通过四项条件。左侧实物底仓另按当期授权和上限执行。</p><ol>{items}</ol></details>"
     )
 
 

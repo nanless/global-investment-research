@@ -9,8 +9,10 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from zoneinfo import ZoneInfo
 
 if __package__:
+    from .gir_core import tax_rules
     from .quote_sessions import closing_quote_available, valid_iso_date
 else:
+    from gir_core import tax_rules
     from quote_sessions import closing_quote_available, valid_iso_date
 
 SSE_LOTS = "https://www.sse.com.cn/lawandrules/sselawsrules2025/stocks/exchange/c/c_20260424_10816482.shtml"
@@ -510,6 +512,33 @@ def _verified_backfill_premium(item):
     return float(pct), note
 
 
+def commodity_channel_disclosures(channel):
+    """Keep standing access and withholding rules separate from changing fund notes."""
+    rules = list(channel.get("rules_and_redlines") or [])
+    sources = list(channel.get("tax_sources") or [])
+    notices = (
+        (
+            (tax_rules.CHANNEL_SHUTDOWN_EFFECTIVE_DATE, "纸黄金"),
+            f"工行自 {tax_rules.CHANNEL_SHUTDOWN_EFFECTIVE_DATE} 日终清算起停办代理上金所个人贵金属竞价交易业务。"
+            "纸黄金也不列入新增渠道。银行积存金另按产品协议核对。",
+            "工行停办公告", "https://www.sh.icbc.com.cn/page/1243135845339447296.html",
+        ),
+        (
+            ("1446(f)", "PTP", f"{tax_rules.IRS_1446F_GROSS_PROCEEDS_WHT:.0%}"),
+            "非美国投资者转让适用美国税法第 1446(f) 条的公开交易合伙企业（PTP）权益时，"
+            f"如无适用例外，经纪商一般按转让实现总额预扣 {tax_rules.IRS_1446F_GROSS_PROCEEDS_WHT:.0%}。"
+            "即使卖出亏损也可能被预扣，交易前先确认产品结构和例外条款。",
+            "美国国税局第515号出版物", "https://www.irs.gov/publications/p515",
+        ),
+    )
+    for markers, text, label, url in notices:
+        if not any(all(marker in rule for marker in markers) for rule in rules):
+            rules.append(text)
+        if not any(isinstance(src, dict) and src.get("url") == url for src in sources):
+            sources.append({"label": label, "url": url})
+    return {**channel, "rules_and_redlines": rules, "tax_sources": sources}
+
+
 def channels_view(catalog, etfs, manifest, day, cutoff=None):
     if not catalog:
         return catalog
@@ -545,6 +574,7 @@ def channels_view(catalog, etfs, manifest, day, cutoff=None):
             ch["tax_sources"] = [*(ch.get("tax_sources") or []), {"label": "税优健康险扣除规则", "url": HEALTH_TAX}]
         if cid == "commodity_etfs":
             ch = _cross_day_channel_view(ch, by_code.get("161226", {}), day)
+            ch = commodity_channel_disclosures(ch)
         rows.append(ch)
     comparisons = []
     for item in qdii_comparison_items(catalog):

@@ -3064,7 +3064,7 @@ GLOSSARY_TERMS: tuple[dict[str, str], ...] = (
         "key": "gold_track_ab",
         "term": "黄金左右双轨（Track A 实物底仓 vs Track B 右侧动量）",
         "cat": "大盘信号",
-        "plain": "黄金将底仓与追涨彻底解耦：Track A 仅针对低费实物金 ETF/金条，在极值出清且无极端熔断时允许小比例（上限 ≤7%）左侧分批建底仓；Track B 与高弹性金矿股/金矿 ETF 必须等四道右侧红绿灯全过才解锁。",
+        "plain": "黄金将底仓与追涨彻底解耦：Track A 仅针对低费实物金 ETF，在极值出清且无极端熔断时允许小比例（上限 ≤7%）左侧分批建底仓；Track B 与高弹性金矿股/金矿 ETF 必须等四道右侧红绿灯全过才解锁。",
         "avoid": "避坑提醒：即使左侧 Track A 实物底仓开放，高弹性金矿股（紫金/山东黄金/517520/GDX）与杠杆期金依然严格红灯锁 0%。",
     },
     {
@@ -4998,18 +4998,6 @@ def _resolve_channel_summary_text(
                 f"今晨盘前逆回购新价待开市（{day_lbl}收盘 GC001 {gc001:.3f}% / 银行间 DR001 {dr001:.4f}%）；"
                 "511360 当日折溢价待开盘核对。"
             )
-    if cid == "qdii_mrf" and ("0 只基金通过" in base) and isinstance(channels_data, dict):
-        as_of_d = _valid_iso_date(channels_data.get("as_of_date"))
-        mmdd = as_of_d[5:].replace("-", "/") if as_of_d else ""
-        halt_hint = (
-            f"{mmdd} 盘初多只纳指 QDII 临停警示，严禁市价追高"
-            if mmdd
-            else "盘初多只纳指 QDII 临停警示，严禁市价追高"
-        )
-        return (
-            f"今晨盘前暂无当期同刻折溢价记录（{halt_hint}）；"
-            "场外联接限购、费率与开放状态按管理人当日份额公告核对。"
-        )
     return base
 
 
@@ -5157,6 +5145,9 @@ def _channel_overview_result(
     return tone, status, summary
 
 
+_LOW_FEE_GOLD_LABEL = "/".join(dual_track_panel.LOW_FEE_GOLD_CODES)
+
+
 def _match_related_etfs_for_channel(
     ch: dict[str, Any] | str,
     etf_data: dict[str, Any] | None,
@@ -5172,20 +5163,24 @@ def _match_related_etfs_for_channel(
         return []
 
     ch_id = str(ch.get("id", "")).strip() if isinstance(ch, dict) else str(ch or "").strip()
-    _phys_gold_codes = {"518660", "518880", "159934"}
+
+    def eligible(it: dict[str, Any]) -> bool:
+        if not it.get("gold_locked"):
+            return True
+        return gold_left_ok and ch_id == "commodity_etfs" and _is_low_fee_gold_etf(it)
 
     # 1. Exact code match via related_etf_codes (preferred for 12-channel schema)
     if isinstance(ch, dict) and isinstance(ch.get("related_etf_codes"), list) and ch["related_etf_codes"]:
         by_code = {
             str(it.get("code", "")).strip().upper(): it
             for it in etfs
-            if (not it.get("gold_locked")) or (gold_left_ok and ch_id == "commodity_etfs" and str(it.get("code", "")).strip().upper() in _phys_gold_codes)
+            if eligible(it)
         }
         exact: list[dict[str, Any]] = []
         seen: set[str] = set()
         raw_codes = list(ch["related_etf_codes"])
         if gold_left_ok and ch_id == "commodity_etfs":
-            for gc in ("518660", "518880"):
+            for gc in dual_track_panel.LOW_FEE_GOLD_CODES:
                 if gc not in raw_codes:
                     raw_codes.append(gc)
         for raw_cd in raw_codes:
@@ -5201,7 +5196,7 @@ def _match_related_etfs_for_channel(
     for it in etfs:
         code = str(it.get("code", "")).upper()
         if it.get("gold_locked"):
-            if gold_left_ok and ch_id == "commodity_etfs" and code in _phys_gold_codes:
+            if eligible(it):
                 matched.append(it)
             continue
         cat = str(it.get("category", ""))
@@ -5624,9 +5619,7 @@ def build_channel_detail_page(
             ce = ch_etf_causal_lookup.get(code_up)
             if isinstance(ce, dict):
                 rc["causal_eval"] = asset_evidence.fund_model_display(rc, ce)
-            dt_etf = ch_etf_dt_lookup.get(code_up)
-            if isinstance(dt_etf, dict):
-                rc["dual_track"] = dt_etf
+            _attach_etf_dual_track(rc, ch_etf_dt_lookup.get(code_up))
             if not is_reader and (venue := asset_news_matrix.VENUES.get(it.get("channel"))):
                 rc["asset_news_id"] = f'fund:{venue}:{it["code"]}'
             k_lbl = _resolve_etf_kline_close_label(it, ch_kline_by_code, as_of_cst, calendar_overrides)
@@ -6072,11 +6065,34 @@ def _is_etf_high_risk(item: dict[str, Any]) -> bool:
     return any(tok in role_txt for tok in ("高危", "退市"))
 
 
+def _is_low_fee_gold_etf(item: dict[str, Any]) -> bool:
+    fee = _effective_etf_fee(item)
+    return (
+        str(item.get("code") or "").strip() in dual_track_panel.LOW_FEE_GOLD_CODES
+        and fee is not None and 0 <= fee <= 0.20
+    )
+
+
+def _attach_etf_dual_track(item: dict[str, Any], signals: dict[str, Any] | None) -> None:
+    if not isinstance(signals, dict):
+        return
+    if (
+        item.get("gold_locked") and signals.get("gold_sub_type") == "physical"
+        and signals.get("left_tier") in ("strong_dip", "staged_value")
+        and not _is_low_fee_gold_etf(item)
+    ):
+        # A price signal alone cannot establish eligibility for the low-fee sleeve.
+        item.pop("dual_track", None)
+        return
+    item["dual_track"] = signals
+
+
 def _is_etf_physical_gold_left_open(item: dict[str, Any]) -> bool:
     """True ONLY when a physical gold ETF has active Track A left-side base authorization without hard_block."""
     dt_e = item.get("dual_track") if isinstance(item, dict) else None
     return bool(
         isinstance(dt_e, dict)
+        and _is_low_fee_gold_etf(item)
         and dt_e.get("gold_sub_type") == "physical"
         and dt_e.get("left_tier") in ("strong_dip", "staged_value")
         and not dt_e.get("hard_block")
@@ -6235,7 +6251,7 @@ def _render_home_etf_showcase(
         )
 
     other_cnt_note = (
-        f" · 另含 {gold_cnt} 只黄金（实物左轨/矿股右锁） + {cmd_cnt} 只非金商品"
+        f" · 另含 {gold_cnt} 只黄金（低费实物金左轨/矿股右锁） + {cmd_cnt} 只非金商品"
         if gold_left_ok and (gold_cnt or cmd_cnt)
         else (f" · 另含 {gold_cnt} 只黄金红灯锁 + {cmd_cnt} 只非金商品" if (gold_cnt or cmd_cnt) else "")
     )
@@ -7080,19 +7096,21 @@ def _render_wallet_calculator(
     a_dt_m = dt_core.get("a_share") if isinstance(dt_core, dict) else None
     markets = (eq_state or {}).get("markets") or {}
     a_cap = _safe_float((markets.get("a_share") or {}).get("equity_cap_pct"))
-    short_bond_quote = _edition_quote_catalog(kline_manifest, eq_state).get("etf_511360", {})
-    quote_date, short_bond_close, _ = _resolve_closed_kline_quote(
-        short_bond_quote,
-        "a-share",
-        str(eq_state.get("as_of_cst") or ""),
-        eq_state.get("calendar_overrides"),
-    )
-    has_quote = (
-        short_bond_close is not None and short_bond_close > 0
-        and short_bond_quote.get("stale") is False
-        and (short_bond_quote.get("code"), short_bond_quote.get("currency")) == ("511360", "CNY")
-        and bool(quote_date)
-    )
+    catalog = _edition_quote_catalog(kline_manifest, eq_state)
+
+    def lot_quote(code: str) -> tuple[float | None, str | None]:
+        quote = catalog.get(f"etf_{code}", {})
+        if quote.get("stale") is not False or (quote.get("code"), quote.get("currency")) != (code, "CNY"):
+            return None, None
+        day, close, _ = _resolve_closed_kline_quote(
+            quote, "a-share", str(eq_state.get("as_of_cst") or ""), eq_state.get("calendar_overrides"),
+        )
+        if not day or close is None or close <= 0:
+            return None, None
+        return round(close * 100, 2), day
+
+    short_bond_lot, short_bond_day = lot_quote("511360")
+    gold_lot, gold_day = lot_quote("518660")
     usd_cny, fx_observation = _personal_fx_quote(eq_state)
     payload = {
         "usd_cny": usd_cny,
@@ -7104,8 +7122,10 @@ def _render_wallet_calculator(
         "a_right_budget_pct": _safe_float((a_dt_m or {}).get("right_budget_pct")),
         "eq_cap_pct": a_cap,
         "gold_cap_pct": 10,
-        "short_bond_lot_rmb": round(short_bond_close * 100, 2) if has_quote else None,
-        "short_bond_quote_date": quote_date if has_quote else None,
+        "short_bond_lot_rmb": short_bond_lot,
+        "short_bond_quote_date": short_bond_day,
+        "gold_lot_rmb": gold_lot,
+        "gold_quote_date": gold_day,
     }
     safe_json = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
     if gold_allowed:
@@ -7120,15 +7140,15 @@ def _render_wallet_calculator(
         '<div class="wcalc-card" data-wallet-calc="1">'
         '<div class="wcalc-head">'
         '<div><div class="wcalc-title">💰 我的钱包一键试算器（直连今日红绿灯 · 纯本地计算零上传）</div>'
-        '<div class="sec-sub">输入可用闲钱与风险偏好，自动按当下大盘红绿灯与 4 条风控硬规则拆算人民币落地方案</div></div>'
+        '<div class="sec-sub">输入可投资总额与风险偏好，自动按当下大盘红绿灯与 4 条风控硬规则拆算人民币落地方案</div></div>'
         f'<div class="wcalc-head-right">{gold_status_pill}'
         '<button type="button" class="btn btn-sm" data-wcalc-copy="1">复制试算方案</button></div>'
         "</div>"
         '<div class="wcalc-controls">'
         '<div class="wcalc-ctrl-group">'
-        '<label class="wcalc-lbl" for="wcalc-amt-input">可投资闲钱（万元）</label>'
+        '<label class="wcalc-lbl" for="wcalc-amt-input">可投资总额（万元，含已有黄金）</label>'
         '<div class="wcalc-amt-row">'
-        '<input type="number" id="wcalc-amt-input" class="wcalc-input" data-wcalc-amount="1" min="0.1" max="10000" step="0.5" value="10">'
+        '<input type="number" id="wcalc-amt-input" class="wcalc-input" data-wcalc-amount="1" min="0.1" max="10000" step="0.0001" value="10">'
         '<button type="button" class="filter-pill" data-wcalc-preset="1">1万</button>'
         '<button type="button" class="filter-pill" data-wcalc-preset="5">5万</button>'
         '<button type="button" class="filter-pill active" data-wcalc-preset="10">10万</button>'
@@ -7157,6 +7177,8 @@ def _render_wallet_calculator(
         '<label class="wcalc-extra-item"><span>存量房贷利率（%，无房贷填 0）</span>'
         '<input type="number" class="wcalc-input wcalc-input-sm" data-wcalc-mortgage="1" min="0" max="10" step="0.05" value="3.20"></label>'
         '<label class="wcalc-check"><input type="checkbox" data-wcalc-hasgold="1"> 已有存量黄金持仓</label>'
+        '<label class="wcalc-extra-item" style="display:none"><span>已有黄金市值（元）</span>'
+        '<input type="number" class="wcalc-input" data-wcalc-gold-held="1" min="0" step="0.01" placeholder="请填写" autocomplete="off"></label>'
         '<label class="wcalc-check"><input type="checkbox" data-wcalc-offshore="1"> 已开离岸港美券商账户</label>'
         "</div>"
         '<div class="wcalc-buckets" data-wcalc-buckets="1"></div>'
@@ -8445,7 +8467,7 @@ def _render_policy_calendar_section(
         "HK": "严守港股离岸与港股通双轨仓位上限，重大调仓与拆息波动窗口不追高波科网。",
         "US": "严守美股防弹衣与超短美债配比，高利率压制期不追高估值科技，核对 QDII 溢价。",
         "GLOBAL": (
-            f"严守跨市场总仓位与单股上限；黄金左侧 Track A 实物金底仓上限 {gold_left_cap:.2f}% 分批限价，右侧追涨与金矿锁 0%，远离高溢价跨境基金与商品 LOF。"
+            f"严守跨市场总仓位与单股上限；黄金左侧 Track A 低费实物金 ETF 底仓上限 {gold_left_cap:.2f}% 分批限价，右侧追涨与金矿锁 0%，远离高溢价跨境基金与商品 LOF。"
             if (gold_blocked and gold_left_ok and gold_left_cap > 0)
             else (
                 "严守跨市场总仓位与单股上限；黄金红灯停期严守新仓 0%，远离高溢价跨境基金与商品 LOF。"
@@ -9705,7 +9727,7 @@ def build_cockpit_page(
         g_dt_m = dt_core_home.get("gold") if isinstance(dt_core_home, dict) else {}
         g_fired_cnt = len((g_dt_m or {}).get("left_triggers") or ())
         gold_verdict = (
-            f"左右双轨解耦：黄金已触发 {g_fired_cnt}/5 项左侧信号，空仓或轻仓者可在 Track A 实物底仓上限 {gold_left_cap:.2f}% 内分 3 批限价建低费实物金 ETF（518660/518880）；"
+            f"左右双轨解耦：黄金已触发 {g_fired_cnt}/5 项左侧信号，空仓或轻仓者可在 Track A 实物底仓上限 {gold_left_cap:.2f}% 内分 3 批限价建低费实物金 ETF（{_LOW_FEE_GOLD_LABEL}）；"
             f"右侧四关仅通过 {gold_pass}，追涨（Track B）、杠杆及全部金矿股/金矿 ETF 仍严格红灯锁 0%，存量老仓稳拿不乱割。"
         )
     elif not gold_new_buy or gold_tier_code == "Tier 0":
@@ -10007,9 +10029,9 @@ def build_cockpit_page(
     if all_red:
         allocation_note = f"本刊的家庭账户示例中，债券与现金合计 {bc_pct}%。" if hcw_complete else ""
         gold_hero_clause = (
-            f"黄金左右双轨解耦：左侧实物底仓（Track A）开放上限 {gold_left_cap:.2f}% 分批限价，右侧追涨与金矿锁 0%（四关过 {gold_pass}）。"
+            f"黄金左右双轨解耦：左侧实物底仓（Track A）开放上限 {gold_left_cap:.2f}% 分批限价，右侧追涨与金矿锁 0%（右侧四关过 {gold_pass}）。"
             if (gold_left_ok and gold_left_cap > 0)
-            else f"黄金暂不新买，四项条件通过 {gold_pass}。"
+            else f"黄金暂不新买，右侧四项条件通过 {gold_pass}。"
         )
         hero_verdict = (
             f"本期 A 股、港股右侧防守红灯但左侧价值底仓开放，美股双轨防守；{gold_hero_clause}"
@@ -10077,7 +10099,7 @@ def build_cockpit_page(
                                 ("个人养老金", "tax_advantaged_accounts"))
     )
     gold_avoid_line = (
-        f"黄金双轨风控：右侧四关未过，右侧追涨、杠杆与金矿股/金矿 ETF 仍严锁新仓 0%；低费实物金（518660/518880）仅限左侧 Track A 底仓上限 {gold_left_cap:.2f}% 内分批限价。"
+        f"黄金双轨风控：右侧四关未过，右侧追涨、杠杆与金矿股/金矿 ETF 仍严锁新仓 0%；低费实物金（{_LOW_FEE_GOLD_LABEL}）仅限左侧 Track A 底仓上限 {gold_left_cap:.2f}% 内分批限价。"
         if (gold_blocked and gold_left_ok and gold_left_cap > 0)
         else (
             "黄金红灯：新仓 0%，现有持仓与新资金分别处理。"
@@ -10182,7 +10204,7 @@ def build_cockpit_page(
     if gold_blocked and gold_left_ok and gold_left_cap > 0:
         gold_stance_txt = f"左右双轨：左侧实物金Track A底仓≤{gold_left_cap:.2f}%分批 · 右侧追涨与金矿红灯锁 0%"
     elif gold_blocked:
-        gold_stance_txt = "红灯停 · 新仓严格 0%（存量稳拿不乱割，静待四关）"
+        gold_stance_txt = "红灯停 · 新仓严格 0%（存量稳拿不乱割，静待右侧四关）"
     else:
         gold_stance_txt = "条件齐备 · 按档分批（家庭总上限 10%–15%）"
 
@@ -10445,10 +10467,7 @@ def build_cockpit_page(
                          {"lamp-green": "观察灯号 · 绿", "lamp-red": "观察灯号 · 红",
                           "lamp-amber": "观察灯号 · 黄"}.get(nonus_lamp_cls, "灯号待核"))
     nonus_role_tag = "各地股指反映当地市场走势，基金还受持仓范围、汇率和交易时段影响。"
-    nonus_verdict = (
-        str((dt_core_home.get("non_us_global") or {}).get("action_zh") or "").strip()
-        or "非美卫星按左右双轨分批优选平价/贴水通道（东证 513800、德国 159561）；严避高溢价停牌 QDII 与 164824 拟议退市风险。"
-    )
+    nonus_verdict = dual_track_panel.market_action_text("non_us_global", (dt_core_home or {}).get("non_us_global") or {})
     nonus_markets = nonus_raw_mkts or []
     _nonus_flag_map = {"jp": "🇯🇵", "eu": "🇪🇺", "tw_kr": "🌏", "in": "🇮🇳"}
 
@@ -12049,7 +12068,7 @@ def build_channels_page(
     ch_page_dt_signals = (realtime_eval or {}).get("dual_track_signals") if isinstance(realtime_eval, dict) else None
     ch_page_dt_map = (ch_page_dt_signals or {}).get("channels") if isinstance(ch_page_dt_signals, dict) else {}
     mutex_note = (
-        f"黄金左右双轨解耦：左侧 Track A 实物金底仓上限 {gold_left_cap:.2f}% 分批限价，右侧追涨与高弹性金矿严锁 0%；其余非金渠道独立评分。"
+        f"黄金左右双轨解耦：左侧 Track A 低费实物金 ETF 底仓上限 {gold_left_cap:.2f}% 分批限价，右侧追涨与高弹性金矿严锁 0%；其余非金渠道独立评分。"
         if gold_left_ok
         else str(data.get("gold_mutex_note") or "").replace("零档红灯停", "红灯停")
     )
@@ -12271,7 +12290,7 @@ def build_etfs_page(
     as_of = str(data.get("as_of_label") or "最新班次")
     gold_left_ok, gold_left_cap = _extract_gold_left_auth(realtime_eval)
     lock_notice = (
-        f"黄金左右双轨管控：低费实物金 ETF（518660/518880 等）开放左侧 Track A 底仓（上限 {gold_left_cap:.2f}% 分批限价）；高弹性金矿基（517520/159562/GDX）与右侧追涨仍严格红灯锁 0%"
+        f"黄金左右双轨管控：低费实物金 ETF（{_LOW_FEE_GOLD_LABEL}）开放左侧 Track A 底仓（上限 {gold_left_cap:.2f}% 分批限价）；高弹性金矿基（517520/159562/GDX）与右侧追涨仍严格红灯锁 0%"
         if gold_left_ok
         else str(data.get("gold_lock_notice") or "").replace("零档红灯停", "红灯停")
     )
@@ -12318,9 +12337,7 @@ def build_etfs_page(
             ce = etf_causal_lookup.get(code_up)
             if isinstance(ce, dict):
                 row_copy["causal_eval"] = asset_evidence.fund_model_display(row_copy, ce)
-            dt_e = etf_dt_lookup.get(code_up)
-            if isinstance(dt_e, dict):
-                row_copy["dual_track"] = dt_e
+            _attach_etf_dual_track(row_copy, etf_dt_lookup.get(code_up))
             if not is_reader and (venue := asset_news_matrix.VENUES.get(it.get("channel"))):
                 row_copy["asset_news_id"] = f'fund:{venue}:{it["code"]}'
             vc = (it.get("fund_assessment") or {}).get("verified_close")
@@ -12536,7 +12553,7 @@ def build_etfs_page(
           <button type="button" class="filter-pill" data-etf-asset-class="fixed_income">利率信用债 ({cnt_ac["fixed_income"]})</button>
           <button type="button" class="filter-pill" data-etf-asset-class="cash_mmf">现金货币盾 ({cnt_ac["cash_mmf"]})</button>
           <button type="button" class="filter-pill" data-etf-asset-class="convertible_bond">可转债 ({cnt_ac["convertible_bond"]})</button>
-          <button type="button" class="filter-pill" data-etf-asset-class="gold">{"黄金（实物左轨/矿股右锁）" if gold_left_ok else "黄金红灯"} ({cnt_ac["gold"]})</button>
+          <button type="button" class="filter-pill" data-etf-asset-class="gold">{"黄金（低费实物金左轨/矿股右锁）" if gold_left_ok else "黄金红灯"} ({cnt_ac["gold"]})</button>
           <button type="button" class="filter-pill" data-etf-asset-class="commodity">非金商品 ({cnt_ac["commodity"]})</button>
           <button type="button" class="filter-pill" data-etf-asset-class="reits">REITs ({cnt_ac["reits"]})</button>
         </div>
@@ -13061,11 +13078,11 @@ def build_guide_page(
     if gold_blocked and gold_left_ok and gold_left_cap > 0:
         gold_status_text = (
             f"当前黄金处于左右双轨解耦期：右侧四关未全过，右侧追涨与高弹性金矿股/金矿 ETF 仍严锁 0%；"
-            f"但左侧满足多维出清信号，空仓或轻仓者可在 Track A 实物金底仓上限 {gold_left_cap:.2f}% 内分 3 批限价建低费实物金 ETF（518660/518880）。"
+            f"但左侧满足多维出清信号，空仓或轻仓者可在 Track A 实物金底仓上限 {gold_left_cap:.2f}% 内分 3 批限价建低费实物金 ETF（{_LOW_FEE_GOLD_LABEL}）。"
         )
     elif gold_blocked:
         gold_status_text = (
-            "当前黄金处于红灯停阶段：老持仓稳拿不乱卖，新钱先停在稳钱池暂不新买黄金，等待四关信号逐步过关。"
+            "当前黄金处于红灯停阶段：老持仓稳拿不乱卖，新钱先停在稳钱池暂不新买黄金，等待右侧四关全部通过。"
         )
     else:
         gold_status_text = "黄金操作须严守家庭资产 10%–15% 上限，按四步信号分批推进、远离杠杆。"

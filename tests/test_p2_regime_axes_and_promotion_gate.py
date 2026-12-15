@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+import json
+import tempfile
 import math
 from pathlib import Path
 import re
@@ -642,6 +644,26 @@ class PhaseP2EquityValuationFixesTests(unittest.TestCase):
             self.assertFalse(spy_axes.call_args.kwargs["allow_disk_reads"])
             self.assertEqual(spy_axes.call_args.kwargs["gold_snapshot"], {})
 
+    def test_ttf_evidence_requires_positive_quote_in_the_same_edition_before_cutoff(self) -> None:
+        market = {"edition_id": "2026-12-15_1800", "as_of_cst": "2026-12-15T19:10:00+08:00"}
+        snapshot = {"edition_id": market["edition_id"], "as_of_short": "2026-12-15 19:05",
+                    "ttf_gas_eur": 42.25, "sofr_pct": 4.13}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "gold/data_snapshot.json"
+            path.parent.mkdir()
+            path.write_text(json.dumps(snapshot), encoding="utf-8")
+            macro = gsv._hydrate_gold_macro_fields(root, {}, market)["macro"]
+            self.assertEqual(macro["ttf_gas_eur"], snapshot["ttf_gas_eur"])
+            self.assertEqual(macro["field_evidence"]["ttf_gas_eur"]["basis"], "same_edition_gold_snapshot")
+            for overrides in ({"ttf_gas_eur": None}, {"ttf_gas_eur": 0}, {"ttf_gas_eur": -1},
+                              {"edition_id": "2026-12-15_0730"}, {"as_of_short": "2026-12-15 19:11"}):
+                with self.subTest(overrides=overrides):
+                    path.write_text(json.dumps(snapshot | overrides), encoding="utf-8")
+                    macro = gsv._hydrate_gold_macro_fields(root, {}, market).get("macro", {})
+                    self.assertNotIn("ttf_gas_eur", macro)
+                    self.assertNotIn("ttf_gas_eur", macro.get("field_evidence", {}))
+
     def test_global_satellites_boj_513520_no_in_sip_hardcode_fx_dedup_ttf_and_governance(self) -> None:
         # 1. JP_BOJ target ticker 513000 -> 513520
         self.assertIn("513520", gsv.JP_BOJ_TARGET_TICKERS)
@@ -732,7 +754,17 @@ class PhaseP2EquityValuationFixesTests(unittest.TestCase):
 
         # 7. Live run structural invariants: macro evidence wired, zero 5d drift, governance attached, replay isolated
         rg = gsv.evaluate_global_satellites_panoramic(REPO_ROOT, include_backtest=False)
-        self.assertIn("ttf_gas_eur", rg["macro_input_evidence"])
+        # A missing quote must stay missing, never silently turn into a verified fallback.
+        snap = json.loads((REPO_ROOT / "gold/data_snapshot.json").read_text(encoding="utf-8"))
+        live_ttf = rg["regime_switches"]["eu_ttf_energy_crisis"]
+        if snap.get("ttf_gas_eur") is None:
+            self.assertNotIn("ttf_gas_eur", rg["macro_input_evidence"])
+            self.assertIsNone(live_ttf["ttf_gas_eur"])
+            self.assertFalse(live_ttf["triggered"])
+            self.assertEqual(live_ttf["dax_margin_haircut_pct"], 0.0)
+        else:
+            self.assertIn("ttf_gas_eur", rg["macro_input_evidence"])
+            self.assertEqual(live_ttf["ttf_gas_eur"], snap["ttf_gas_eur"])
         self.assertIn("sofr_pct", rg["macro_input_evidence"])
         self.assertIn("promotion_gate_status", rg)
         self.assertIn("regime_axes_summary", rg)

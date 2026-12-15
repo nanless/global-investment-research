@@ -1,0 +1,101 @@
+"""Run the shipped JavaScript in Node, including the input and copy handlers."""
+from pathlib import Path
+import shutil
+import subprocess
+import unittest
+
+APP = (Path(__file__).resolve().parents[1] / "scripts/web_assets/app.js").read_text(encoding="utf8")
+
+
+@unittest.skipUnless(shutil.which("node"), "Node required for wallet tests")
+class WalletLimitTests(unittest.TestCase):
+    def run_js(self, code):
+        result = subprocess.run(["node"], input="""
+const isFiniteNum = Number.isFinite, escHtml = String;
+const assert = require("node:assert/strict");
+""" + code, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def test_whole_yuan_caps_and_bucket_conservation(self):
+        plan = APP[APP.index("const PROFILES = {"):APP.index("    function currentWalletPlan()")]
+        self.run_js(plan + """
+const wCfg = {gold_left_ok:true, gold_left_cap_pct:3.27, eq_cap_pct:28.83};
+let curWan = 10, curProfile = 'balanced';
+assert.equal(computeWalletPlan().goldAmt,3270);
+assert.equal(computeWalletPlan(2800).goldNewAmt,470);
+assert.equal(computeWalletPlan(3269.10).goldNewAmt,0);
+assert.equal(computeWalletPlan(3270).goldNewAmt,0);
+assert.equal(computeWalletPlan(3271).goldAmt,3271);
+for (const bad of [NaN,-1,100001]) assert.ok(computeWalletPlan(bad).error);
+curWan = 1;
+assert.equal(computeWalletPlan().goldAmt,327);
+assert.equal(computeWalletPlan().trancheText,"¥98.10、¥130.80、¥98.10");
+for (curProfile of Object.keys(PROFILES)) {
+  for (const total of [1000, 1001, 1099, 10000, 130005, 99999999, 100000000]) {
+    curWan = total / 10000;
+    for (const bp of [0, 29, 327, 700, 804]) {
+      wCfg.gold_left_cap_pct = bp/100;
+      const limit = Math.floor(total * Math.min(bp,700,PROFILES[curProfile].goldSlot*100)/10000);
+      for (const held of [0,limit,limit+1,total-2,total-1,total]) {
+        const p = computeWalletPlan(held);
+        assert.equal(p.goldNewAmt, Math.max(0,limit-held));
+        assert.equal(p.goldAmt,held+p.goldNewAmt);
+        assert.equal(p.goldAmt+p.stabAmt+p.eqAmt+p.multiAmt+p.liqAmt,total);
+        assert.ok(p.stabAmt >= 0 && p.eqAmt <= total*2883/10000);
+      }
+    }
+  }
+}
+""")
+
+    def test_wallet_render_and_copy(self):
+        wallet = APP[APP.index("const walletDataEl ="):APP.index("     17. QDII")].rsplit("/*", 1)[0]
+        self.run_js("""
+const inputs = {};
+for (const name of ["copy","gold-held","amount","hasgold","buckets","rules"]) {
+  inputs[name] = { parentElement:{style:{}}, addEventListener(k,fn){this[k] = fn;},
+    get valueAsNumber(){return this.value === "" ? NaN : Number(this.value);} };
+}
+const box = {querySelector:s=>inputs[s.slice(12,-1)],querySelectorAll:()=>[]};
+const cfg = {gold_left_ok:true,gold_left_cap_pct:3.27,gold_lot_rmb:759.5,gold_quote_date:'2026-12-15'};
+const document = {querySelector:()=>box,getElementById:()=>({textContent:JSON.stringify(cfg)})};
+const window = {clearTimeout(){},setTimeout(){}};
+let copied = "";
+const navigator = {clipboard:{writeText(text){copied=text; return Promise.resolve();}}};
+""" + wallet + """
+assert.match(inputs.buckets.innerHTML,/3.27%/);
+assert.match(inputs.buckets.innerHTML,/¥3,270/);
+inputs.hasgold.checked = true;
+inputs.hasgold.change();
+assert.equal(inputs.copy.disabled,true);
+const held = inputs["gold-held"];
+held.value = "2800"; held.input();
+assert.equal(inputs.copy.disabled,false);
+assert.match(inputs.rules.innerHTML,/最多新增 ¥470/);
+assert.match(inputs.rules.innerHTML,/¥759.50/);
+assert.match(inputs.rules.innerHTML,/已超过剩余额度/);
+inputs.copy.click();
+assert.match(copied,/最多新增 ¥470/);
+assert.match(copied,/518660.518850/);
+held.value = "0"; held.input();
+inputs.amount.value = "1"; inputs.amount.input();
+assert.match(inputs.buckets.innerHTML,/最多新增 ¥327/);
+inputs.amount.value = "0.09"; inputs.amount.input();
+assert.equal(inputs.copy.disabled,true);
+""")
+        self.assertNotIn("localStorage.setItem", wallet)
+
+    def test_only_authorized_low_fee_funds(self):
+        rules = APP[APP.index("  function effectiveEtfFee("):APP.index("  function etfRolePillDisplay(")]
+        self.run_js(rules + """
+const item = {code:"518660",fee_num:0.2,gold_locked:true,
+  dual_track:{gold_sub_type:"physical",left_tier:"strong_dip"}};
+assert.ok(isEtfPhysicalGoldLeftOpen(item));
+assert.ok(isEtfPhysicalGoldLeftOpen({...item, code:"518850"}));
+for (const change of [{code:"518880"}, {fee_num:null}, {fee_num:-1}, {lookthrough_ter_pct:0.21},
+                      {dual_track:{...item.dual_track,hard_block:true}}]) {
+  assert.equal(isEtfPhysicalGoldLeftOpen({...item,...change}),false);
+}
+assert.equal(visibleEtfTracks({...item,code:"518880"}),null);
+""")

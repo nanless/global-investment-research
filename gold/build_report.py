@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import re
 import statistics
+from datetime import date
 from pathlib import Path
 
 from build_daily import (
@@ -100,6 +101,19 @@ def _as_of_meta() -> tuple[str, int, int, int, str, str, bool, str]:
     return as_short, yr, mo, dy, mmdd, cn_date, is_am, time_word
 
 
+def _ny_close_date() -> date | None:
+    """A report can be reviewed days after the last completed New York session."""
+    try:
+        return date.fromisoformat(str(SNAP.get("spot_gold_ny_close_date")))
+    except ValueError:
+        return None
+
+
+def _ny_close_label() -> str:
+    day = _ny_close_date()
+    return f"{day:%m/%d} 纽约日收" if day else "纽约日收"
+
+
 def _tier_dot_color(snap: dict) -> tuple[str, str]:
     """Return (hex_color, css_class) from explicit tier_code first, falling back to tier_label."""
     code = str(snap.get("tier_code", "")).strip().upper()
@@ -130,8 +144,9 @@ def svg_chart_real_vs_nominal(fig_num: int = 1) -> str:
     anchor_1980_r = int(round(anchor_1980))
     cpi_u = float(SNAP.get("cpi_u_index", 337.511))
     dev_1980 = ((spot - anchor_1980) / anchor_1980) * 100.0
-    as_short, yr, mo, dy, mmdd, _, _, time_word = _as_of_meta()
-    cur_lbl = mmdd if yr == 2026 else f"{yr}.{mo:02d}"
+    close_day = _ny_close_date()
+    cur_lbl = f"{close_day:%m/%d}" if close_day else "纽约日收"
+    end_date = f"{close_day:%Y.%m.%d}" if close_day else "最近纽约日收"
     pts = [
         ("1971", 66, 35, 290),
         ("1980", 142, 850, anchor_1980_r),
@@ -174,11 +189,12 @@ def svg_chart_real_vs_nominal(fig_num: int = 1) -> str:
         box_y = round(y_spot + 14.0, 1)
         stem_y1, stem_y2 = round(y_spot + 5.0, 1), round(y_spot + 14.0, 1)
 
-    chart_title = esc(f"图 {fig_num}：扣掉 55 年通货膨胀后，{time_word}金价恰好回到 1980 年历史大顶附近")
+    direction = "高" if dev_1980 >= 0 else "低"
+    chart_title = esc(f"图 {fig_num}：按相同购买力折算，{_ny_close_label()}比 1980 年高点{direction} {abs(dev_1980):.1f}%")
     return f'''
     <div class="chart-box">
       <div class="chart-title">{chart_title}</div>
-      <div class="chart-sub">1971–{yr}.{mmdd.replace("/",".")} 历史标价（橙虚线）vs 折合今日购买力的真实金价（深蓝线 · 美元/盎司 · 非等距关键年份）</div>
+      <div class="chart-sub">1971–{end_date} 历史标价（橙虚线）vs 折合今日购买力的真实金价（深蓝线 · 美元/盎司 · 非等距关键年份）</div>
       <svg viewBox="0 0 640 288" width="100%" role="img" aria-label="{chart_title}" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="640" height="288" fill="#ffffff" rx="6"/>
         {grid_lines}
@@ -195,14 +211,14 @@ def svg_chart_real_vs_nominal(fig_num: int = 1) -> str:
         <text x="506" y="{round(y_coord(5807)-9,1)}" text-anchor="end" font-size="11" fill="#1e3a8a" font-weight="800" {HALO}>2026年1月真实顶 $5,807</text>
         <line x1="596" y1="{stem_y1}" x2="596" y2="{stem_y2}" stroke="#d97706" stroke-width="1.3"/>
         <rect x="482" y="{box_y}" width="138" height="34" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.1" rx="4"/>
-        <text x="551" y="{round(box_y+14,1)}" text-anchor="middle" font-size="10.8" fill="#92400e" font-weight="800">{time_word}收 ${spot:,}</text>
-        <text x="551" y="{round(box_y+28,1)}" text-anchor="middle" font-size="10.2" fill="#b45309">离 1980 锚仅 {dev_1980:+.1f}%</text>
+        <text x="551" y="{round(box_y+14,1)}" text-anchor="middle" font-size="10.8" fill="#92400e" font-weight="800">{_ny_close_label()} ${spot:,}</text>
+        <text x="551" y="{round(box_y+28,1)}" text-anchor="middle" font-size="10.2" fill="#b45309">较 1980 年 {dev_1980:+.1f}%</text>
         <line x1="58" y1="12" x2="76" y2="12" stroke="#1e3a8a" stroke-width="2.6"/>
         <text x="82" y="16" font-size="10.8" fill="#1e293b" font-weight="700">真实购买力金价（按今日物价折算）</text>
         <line x1="292" y1="12" x2="312" y2="12" stroke="#d97706" stroke-width="2.2" stroke-dasharray="4,2.5"/>
         <text x="318" y="16" font-size="10.8" fill="#1e293b" font-weight="700">当年名义标价（虚线）</text>
       </svg>
-      <div class="chart-note">数据来源：美国劳工部物价指数（CPI-U={cpi_u:.3f}）、伦敦金与国际现货金（截至 {esc(as_short)}）。注：横轴为关键转折年份，非等时间间隔；1980 年真实锚仅作历史购买力标尺，不代表短线必守底线。</div>
+      <div class="chart-note">数据来源：美国劳工部物价指数（CPI-U={cpi_u:.3f}）及国际现货金。横轴各点的时间间隔不同。1980 年高点只用于比较购买力，不能据此判断短期底价。</div>
     </div>
     '''
 
@@ -213,7 +229,10 @@ def svg_chart_2026_bear_and_vacuum(fig_num: int = 2) -> str:
     peak_26 = float(SNAP.get("spot_gold_2026_peak_usd", 5595.62))
     fri_low = int(round(float(SNAP.get("spot_gold_fri_low_usd", 3502.73))))
     dd_pct = ((spot - peak_26) / peak_26) * 100.0
-    as_short, yr, mo, _, mmdd, _, _, _ = _as_of_meta()
+    close_day = _ny_close_date()
+    _, yr, mo, *_ = _as_of_meta()
+    if close_day:
+        yr, mo = close_day.year, close_day.month
 
     snap_candles = SNAP.get("monthly_candles")
     if isinstance(snap_candles, list) and snap_candles:
@@ -299,7 +318,7 @@ def svg_chart_2026_bear_and_vacuum(fig_num: int = 2) -> str:
     return f'''
     <div class="chart-box">
       <div class="chart-title">{chart_title}</div>
-      <div class="chart-sub">2026 年 {mo_span_lbl}国际现货金月度走势（截至 {mmdd} ${spot:,}）｜ [中文惯例：红涨 / 绿跌]</div>
+      <div class="chart-sub">{yr} 年 {svg_esc(mo_span_lbl)}国际现货金月度走势（{_ny_close_label()} ${spot:,}）｜ 红涨 / 绿跌</div>
       <svg viewBox="0 0 640 302" width="100%" role="img" aria-label="{chart_title}" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="640" height="302" fill="#ffffff" rx="6"/>
         <rect x="54" y="{y_trap_top}" width="570" height="{round(y_trap_bot - y_trap_top,1)}" fill="#fee2e2" opacity="0.45"/>
@@ -315,93 +334,71 @@ def svg_chart_2026_bear_and_vacuum(fig_num: int = 2) -> str:
         <circle cx="{start_x}" cy="{y_p(5596)}" r="2.8" fill="#c2410c"/>
         <text x="{start_x+7}" y="{round(y_p(5596)-4,1)}" font-size="10.6" fill="#c2410c" font-weight="800" {HALO}>1月顶 $5,596</text>
         <rect x="{last_x-200}" y="{box_y}" width="176" height="20" fill="#ffffff" stroke="{last_col}" stroke-width="1.1" rx="3"/>
-        <text x="{last_x-112}" y="{round(box_y+14,1)}" text-anchor="middle" font-size="10.4" fill="{last_col}" font-weight="800">{mmdd}收 ${spot:,}（低 ${last_l:,}）</text>
+        <text x="{last_x-112}" y="{round(box_y+14,1)}" text-anchor="middle" font-size="10.4" fill="{last_col}" font-weight="800">{_ny_close_label()} ${spot:,}</text>
         <line x1="{last_x-24}" y1="{round(box_y+10,1)}" x2="{last_x-12}" y2="{y_spot}" stroke="{last_col}" stroke-width="1.3"/>
       </svg>
-      <div class="chart-note">数据来源：国际现货金月度行情与世界黄金协会（WGC）基金流向数据。*{live_mo_lbl}为截至 {esc(as_short)} 实时月线；中文习惯以砖红柱代表当月收涨、青绿柱代表当月收跌。</div>
+      <div class="chart-note">数据来源：国际现货金月度行情与世界黄金协会（WGC）基金流向数据。{esc(live_mo_lbl)} 的最低价为 ${last_l:,}，带星号的月线暂以 {_ny_close_label()} 为终点。</div>
     </div>
     '''
 
 
 def svg_chart_china_tax_channels(fig_num: int = 5) -> str:
-    """Two-Tone Stacked Pure-Gold vs Channel Markup + Dynamic 300-RMB Scale + Concise Tax Breakdown."""
+    """Compare the worked example separately from undated historical samples."""
     ch = SNAP["rmb_channels"]
-    base = int(ch["etf_base_rmb"])
+    base = float(ch["etf_base_rmb"])
     brand = int(ch["brand_store_rmb"])
-    bank_accum = int(ch["bank_accum_rmb"])
     bank_bar = int(ch["bank_bar_rmb"])
     bank_craft = int(ch["bank_bar_plus_craft_rmb"])
-    sb_bar = int(ch["shuibei_nonmember_bar_rmb"])
-    sb_jewel = int(ch["shuibei_taxed_jewelry_rmb"])
-    save_g = int(ch["wedding_save_per_g_rmb"])
-    save_pct = float(ch.get("wedding_save_pct", round((save_g / max(brand, 1)) * 100.0, 1)))
-    as_short, _, _, _, _, cn_date, _, time_word = _as_of_meta()
-
-    def _fmt_diff(diff: int) -> str:
-        return "平价" if diff == 0 else f"{diff:+d}元"
-
-    accum_diff = bank_accum - base
-    accum_note = (
-        f"{accum_diff:+d}元（参考价·前日基准，卖出扣0.5%）"
-        if bank_accum < base
-        else f"{_fmt_diff(accum_diff)}（卖出扣0.5%）"
-    )
+    gap = brand - bank_craft
+    try:
+        day = date.fromisoformat(str(ch.get("as_of")))
+        base_label = f"{day:%m/%d} 上金所日收"
+        source = "金条和品牌金饰采用第三方汇编的样例价，未逐家向银行核实。"
+    except ValueError:
+        base_label = "国内原料参考价"
+        source = "金条和品牌金饰沿用原刊样例，报价日期可能与原料参考价不同。"
     items = [
-        ("黄金ETF / 交易所原料", base, "平价（估价基准）", "#1e3a8a"),
-        ("四大行积存金（账面）", bank_accum, accum_note, "#2563eb"),
-        ("四大行标准投资金条", bank_bar, f"{_fmt_diff(bank_bar - base)}（银行报价样例）", "#0f766e"),
-        ("银行金条 + 水贝加工", bank_craft, f"{_fmt_diff(bank_craft - base)}（比金店省{save_g}元/克）", "#059669"),
-        ("水贝非会员零售金条", sb_bar, f"{_fmt_diff(sb_bar - base)}（含税报价样例）", "#d97706"),
-        ("水贝含税零售首饰", sb_jewel, f"{_fmt_diff(sb_jewel - base)}（含税及工费）", "#c2410c"),
-        ("品牌金店挂牌（周大福等）", brand, f"{_fmt_diff(brand - base)}（{((brand - base) / max(base, 1)) * 100:+.1f}% 溢价）", "#991b1b"),
+        (base_label, base, "原料基准", "#1e3a8a"),
+        ("银行投资金条", bank_bar, "金条样例，按整元计", "#0f766e"),
+        ("金条加工成首饰", bank_craft, f"假设工费 {bank_craft - bank_bar} 元/克", "#047857"),
+        ("品牌金店首饰", brand, "门店挂牌样例", "#991b1b"),
     ]
+    max_scale = max(1200, int((max(p for _, p, _, _ in items) + 299) // 300) * 300)
+    x0 = 144
 
-    max_price = max(p for _, p, _, _ in items)
-    max_scale = max(1200, int(((max_price + 299) // 300) * 300))
+    def width(price: float) -> float:
+        return round(price / max_scale * 270, 1)
 
-    def w_px(val: float) -> float:
-        return round((val / float(max_scale)) * 232.0, 1)
-
-    x0 = 158.0
-    w_base = w_px(base)
-    x_base = round(x0 + w_base, 1)
-
-    # Bottom honest scale ticks in 300-RMB steps (0 / 300 / 600 / 900 / 1200 — avoids 778/800 tick collision!)
-    tick_step = 300 if max_scale <= 1500 else 500
-    scale_svg = ""
-    for tv in range(0, max_scale + 1, tick_step):
-        tx = round(x0 + w_px(tv), 1)
-        scale_svg += f'<line x1="{tx}" y1="26" x2="{tx}" y2="270" stroke="#e2e8f0" stroke-width="0.8"/>'
-        scale_svg += f'<text x="{tx}" y="285" text-anchor="middle" font-size="9.8" fill="#64748b">{tv:,}元</text>'
+    ticks = ""
+    for price in range(0, max_scale + 1, 300 if max_scale <= 1500 else 500):
+        x = x0 + width(price)
+        ticks += f'<line x1="{x}" y1="29" x2="{x}" y2="158" stroke="#e2e8f0" stroke-width="0.8"/>'
+        ticks += f'<text x="{x}" y="175" text-anchor="middle" font-size="10.2" fill="#64748b">{price:,}元</text>'
 
     bars = ""
     for i, (name, price, note, color) in enumerate(items):
         y = 34 + i * 33
-        w = w_px(price)
-        bg = "#f8fafc" if i % 2 == 0 else "#ffffff"
-        bars += f'<rect x="8" y="{y-4}" width="624" height="31" fill="{bg}"/>'
+        w = width(price)
+        price_label = f"{price:,.2f}" if i == 0 else f"{price:,}"
         bars += f'<text x="{x0-8}" y="{y+15}" text-anchor="end" font-size="10.6" fill="#1e293b" font-weight="700">{svg_esc(name)}</text>'
-        if price <= base:
-            bars += f'<rect x="{x0}" y="{y+2}" width="{w}" height="17" fill="#1e3a8a" rx="3" opacity="0.92"/>'
-        else:
-            extra_w = max(2.0, round(w - w_base, 1))
-            bars += f'<rect x="{x0}" y="{y+2}" width="{w_base}" height="17" fill="#1e3a8a" opacity="0.82" rx="2"/>'
-            bars += f'<rect x="{round(x_base+1,1)}" y="{y+2}" width="{max(1.5, round(extra_w-1,1))}" height="17" fill="{color}" rx="2" opacity="0.94"/>'
-        bars += f'<text x="{round(x0+w+6,1)}" y="{y+15}" font-size="10.2" fill="{color}" font-weight="700">{price:,}元  {svg_esc(note)}</text>'
+        bars += f'<rect x="{x0}" y="{y+2}" width="{w}" height="17" fill="{color}" rx="3" opacity="0.92"/>'
+        bars += f'<text x="{x0+w+6:.1f}" y="{y+15}" font-size="10.6" fill="{color}" font-weight="700">{price_label} 元（{svg_esc(note)}）</text>'
 
-    chart_title = esc(f"图 {fig_num}：同样买 1 克真金，品牌金店比“银行金条 + 水贝加工”每克多花 {save_g} 元")
+    chart_title = esc(f"图 {fig_num}：品牌金饰与银行金条加工的样例价差为每克 {abs(gap):,} 元")
     return f'''
     <div class="chart-box">
       <div class="chart-title">{chart_title}</div>
-      <div class="chart-sub">{cn_date}中国七大买金渠道克价实测（元/克 · 深蓝段为相同 {base} 元真金原料，彩色段为渠道税费与溢价）</div>
-      <svg viewBox="0 0 640 292" width="100%" role="img" aria-label="{chart_title}" xmlns="http://www.w3.org/2000/svg">
-        <rect x="0" y="0" width="640" height="292" fill="#ffffff" rx="6"/>
+      <div class="chart-sub">上图列示原料基准与婚庆金饰测算，下方灰框单列早期样例。单位为元/克。</div>
+      <svg viewBox="0 0 640 252" width="100%" role="img" aria-label="{chart_title}" xmlns="http://www.w3.org/2000/svg">
+        <rect x="0" y="0" width="640" height="252" fill="#ffffff" rx="6"/>
+        <text x="14" y="19" font-size="11.4" fill="#1e3a8a" font-weight="800">原料参考价与婚庆金饰样例</text>
+        {ticks}
         {bars}
-        {scale_svg}
-        <line x1="{x_base}" y1="24" x2="{x_base}" y2="270" stroke="#1e3a8a" stroke-width="1.3" stroke-dasharray="4,3"/>
-        <text x="{x_base}" y="16" text-anchor="middle" font-size="10.4" fill="#1e3a8a" font-weight="700">{time_word}国内原料基准 {base} 元/克</text>
+        <rect x="10" y="188" width="620" height="56" fill="#f1f5f9" rx="6"/>
+        <text x="22" y="208" font-size="11.2" fill="#334155" font-weight="700">早期样例，不能与上图计算当日价差</text>
+        <text x="22" y="231" font-size="11.0" fill="#475569">银行积存金 {int(ch['bank_accum_rmb']):,} 元　｜　水贝非会员零售金条 {int(ch['shuibei_nonmember_bar_rmb']):,} 元　｜　水贝含税零售首饰 {int(ch['shuibei_taxed_jewelry_rmb']):,} 元</text>
       </svg>
-      <div class="chart-note">数据来源：上海期货交易所/上金所基准（截至 {esc(as_short)}，原料 {base} 元/克）、四大行 APP 投资金条报价、周大福/老凤祥最新挂牌（约 {brand:,} 元/克）及财政部、税务总局《公告2025年第11号》与零售环节 5% 金银首饰消费税规定。买 50 克婚庆三金选“银行金条+加工”实省约 {int(ch['wedding_save_50g_rmb']):,} 元（省近 {save_pct:.1f}%）。</div>
+      <div class="chart-note">{source}按 50 克估算，品牌金饰与金条加工的价差约为 {abs(gap) * 50:,} 元，未计损耗、检测等费用。</div>
     </div>
     '''
 
@@ -520,7 +517,7 @@ def svg_chart_mechanical_clock_and_switch(fig_num: int = 4) -> str:
         {"name": "第 1 关：真实利息降下来", "passed": False, "detail": f"{time_word} {dfii:.2f}%（需降到 2.72% 以下）"},
         {"name": "第 2 关：市场不再疯狂押加息", "passed": False, "detail": f"{time_word}高出 +{sp} 基点（需降到 +55 以内）"},
         {"name": "第 3 关：全球股市停止踩踏", "passed": True, "detail": f"恐慌指数降到 {vix:.1f}（已跌破 30 警戒线）"},
-        {"name": "第 4 关：金价收盘站上关键高点", "passed": False, "detail": f"{time_word}收 ${spot:,}（需站稳 ${gate4_thr:,} 以上）"},
+        {"name": "第 4 关：金价收盘站上关键高点", "passed": False, "detail": f"{_ny_close_label()} ${spot:,}（需站稳 ${gate4_thr:,} 以上）"},
     ]
     gates = SNAP.get("tier1_gates") or default_gates
 
@@ -548,7 +545,7 @@ def svg_chart_mechanical_clock_and_switch(fig_num: int = 4) -> str:
     return f'''
     <div class="chart-box">
       <div class="chart-title">{chart_title}</div>
-      <div class="chart-sub">跨年资金节奏时间表（上）与买金四步红绿灯体检仪（下 · 当前满足 {passed}/{total} 项）</div>
+      <div class="chart-sub">上图列出跨年事件，下图核对右侧动量仓的四项条件（当前满足 {passed}/{total} 项）</div>
       <svg viewBox="0 0 640 342" width="100%" role="img" aria-label="{chart_title}" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="640" height="342" fill="#ffffff" rx="6"/>
         <text x="14" y="19" font-size="11.4" fill="#1e3a8a" font-weight="800">一、跨年事件与观察事项</text>
@@ -557,10 +554,10 @@ def svg_chart_mechanical_clock_and_switch(fig_num: int = 4) -> str:
         <polygon points="316,132 324,137 316,142" fill="#15803d"/>
         <line x1="14" y1="184" x2="626" y2="184" stroke="#cbd5e1" stroke-width="1"/>
         <circle cx="20" cy="201" r="5" fill="{dot_col}"/>
-        <text x="31" y="205" font-size="11.4" fill="#1e3a8a" font-weight="800">二、买金四步红绿灯体检仪（{tier_sub}）</text>
+        <text x="31" y="205" font-size="11.4" fill="#1e3a8a" font-weight="800">二、右侧动量仓四关（{tier_sub}）</text>
         {gate_cards}
       </svg>
-      <div class="chart-note">数据来源：标普道琼斯指数调权公告与主报告所列利率数据。四关全亮（黄灯试买）才动首批 30% 预算，普通人无需每天盯盘猜底。</div>
+      <div class="chart-note">数据来源：标普道琼斯指数调权公告与主报告所列利率数据。只有四关齐过且动量预算大于零，首批才可使用右侧动量预算的 30%。左侧实物底仓另算。</div>
     </div>
     '''
 
@@ -568,7 +565,7 @@ def svg_chart_mechanical_clock_and_switch(fig_num: int = 4) -> str:
 def svg_chart_institutional_targets(fig_num: int = 7) -> str:
     """Global Audited Institutions — data-driven rows, separated * vs † legend symbols, dynamic collision avoidance."""
     spot = int(SNAP["spot_gold_ny_close_rounded"])
-    _, _, _, _, _, cn_date, _, time_word = _as_of_meta()
+    _, _, _, _, _, cn_date, _, _ = _as_of_meta()
 
     COL_MAP = {"pt": "#0f766e", "avg": "#b45309", "horizon": "#475569", "stale": "#64748b"}
     default_banks = [
@@ -662,7 +659,7 @@ def svg_chart_institutional_targets(fig_num: int = 7) -> str:
     y_spot_lbl = 13 if stagger_spot else 24
     y_med_lbl = 27 if stagger_spot else 24
     ref_y1 = 35 if stagger_spot else 34
-    chart_title = esc(f"图 {fig_num}：{len(pt_vals)} 家年末点位记录的 2027 年金价中位为 ${ye_med:,.0f}")
+    chart_title = esc(f"图 {fig_num}：{len(pt_vals)} 家机构对 2027 年末金价预测的中位数为 ${ye_med:,.0f}")
     return f'''
     <div class="chart-box">
       <div class="chart-title">{chart_title}</div>
@@ -671,7 +668,7 @@ def svg_chart_institutional_targets(fig_num: int = 7) -> str:
         <rect x="0" y="0" width="640" height="{vb_h}" fill="#ffffff" rx="6"/>
         {grid}
         <line x1="{x_spot}" y1="{ref_y1}" x2="{x_spot}" y2="{bot_y}" stroke="#b91c1c" stroke-width="1.6" stroke-dasharray="5,3"/>
-        <text x="{x_spot_lbl}" y="{y_spot_lbl}" text-anchor="middle" font-size="10.4" fill="#b91c1c" font-weight="800">{time_word} ${spot:,}</text>
+        <text x="{x_spot_lbl}" y="{y_spot_lbl}" text-anchor="middle" font-size="10.4" fill="#b91c1c" font-weight="800">{_ny_close_label()} ${spot:,}</text>
         <line x1="{x_avg27}" y1="{ref_y1}" x2="{x_avg27}" y2="{bot_y}" stroke="#b45309" stroke-width="1.4" stroke-dasharray="4,3"/>
         <text x="{round(x_avg27-6,1)}" y="{y_med_lbl}" text-anchor="end" font-size="10.2" fill="#b45309" font-weight="700">均价记录中位 ${avg_med:,.0f}</text>
         <line x1="{x_pt27}" y1="{ref_y1}" x2="{x_pt27}" y2="{bot_y}" stroke="#0f766e" stroke-width="1.5" stroke-dasharray="4,3"/>
@@ -680,7 +677,7 @@ def svg_chart_institutional_targets(fig_num: int = 7) -> str:
         <rect x="14" y="{leg_y}" width="612" height="20" fill="#f8fafc" stroke="#e2e8f0" stroke-width="0.9" rx="4"/>
         <text x="320" y="{leg_y+14}" text-anchor="middle" font-size="10.0" fill="#334155">● 年末目标：{len(pt_vals)} 条记录 ｜ ◆ 全年均价：{len(avg_vals)} 条记录 ｜ 灰色为其他期限或旧稿</text>
       </svg>
-      <div class="chart-note">取自 {esc(cn_date)} 主报告冻结记录。{esc(extra_avg_note)}花旗期限为 6–12 个月，德银为旧稿，两条单列。均价统计仅覆盖仓库中可辨认的 {len(avg_vals)} 条记录。</div>
+      <div class="chart-note">机构预测沿用 2026 年 11 月 24 日留存的记录。主报告于 {esc(cn_date)}复核，红线取 {_ny_close_label()}。{esc(extra_avg_note)}花旗的 6–12 个月目标和德银旧稿均未计入中位数。</div>
     </div>
     '''
 
@@ -694,7 +691,7 @@ def svg_chart_fx_and_cross_ratios(fig_num: int = 6) -> str:
     ye_med = float(SNAP.get("bank_2027_yearend_median_usd", 5000))
     usd_up = ((ye_med - spot_exact) / spot_exact) * 100.0
     cr = SNAP.get("cross_ratios", {})
-    as_short, _, _, _, mmdd, _, _, time_word = _as_of_meta()
+    _, _, _, _, mmdd, _, _, time_word = _as_of_meta()
     brent_v = float(SNAP["brent_settle_usd"])
     wti_v = float(SNAP["wti_settle_usd"])
     silver_v = float(SNAP["spot_silver_usd"])
@@ -729,9 +726,13 @@ def svg_chart_fx_and_cross_ratios(fig_num: int = 6) -> str:
 
     x_base_rmb = round(x0 + rmb_w(parity_base_rmb), 1)
     top_bars = ""
+    fx_drags = []
     for i, (lbl, fx, col, hi) in enumerate(fx_cases):
         rmb_val = (ye_med / troy_oz_g) * fx
         gain = ((rmb_val - parity_base_rmb) / parity_base_rmb) * 100.0
+        if fx < fx_now:
+            # Match the one-decimal returns visible in the bars and heading.
+            fx_drags.append(round(usd_up, 1) - round(gain, 1))
         y = 38 + i * 29
         w = rmb_w(rmb_val)
         if hi:
@@ -789,23 +790,31 @@ def svg_chart_fx_and_cross_ratios(fig_num: int = 6) -> str:
                 )
             bot_bars += f'<text x="{round(x_zero+8,1)}" y="{y+14}" font-size="10.6" fill="{col}" font-weight="700">{dev:.0f}% 偏便宜</text>'
 
-    chart_title = esc(f"图 {fig_num}：人民币若升值会吃掉约 5–8 个百分点涨幅；且黄金相对原油、白银并不算全面便宜")
+    title = f"图 {fig_num}：假设国际金价为 ${ye_med:,.0f}"
+    if fx_drags:
+        drag = f"{min(fx_drags):.1f}"
+        if len(fx_drags) > 1:
+            drag += f"–{max(fx_drags):.1f}"
+        title += f"，图中人民币升值情景下的折算回报比美元回报低约 {drag} 个百分点"
+    else:
+        title += "，不同汇率下人民币金价如何变化？"
+    chart_title = esc(title)
     return f'''
     <div class="chart-box">
       <div class="chart-title">{chart_title}</div>
-      <div class="chart-sub">上：国际金涨到 ${ye_med:,.0f} 时的国内折算克价（0 元起诚实比例，对比同口径理论平价 {parity_base_rmb:.1f} 元/克）｜ 下：相对 50 年历史比价位置</div>
+      <div class="chart-sub">上图用理论平价 {parity_base_rmb:.1f} 元/克计算涨跌幅，下图比较各项比价与 50 年历史中位数的差距。</div>
       <svg viewBox="0 0 640 406" width="100%" role="img" aria-label="{chart_title}" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="640" height="406" fill="#ffffff" rx="6"/>
-        <text x="14" y="20" font-size="11.2" fill="#1e3a8a" font-weight="800">一、汇率账本：如果国际金涨到 ${ye_med:,.0f}（美元涨 {usd_up:+.1f}%），你手里的人民币金能赚多少？</text>
+        <text x="14" y="20" font-size="11.2" fill="#1e3a8a" font-weight="800">一、国际金价为 ${ye_med:,.0f}（美元计价 {usd_up:+.1f}%）时的人民币金价和涨跌幅</text>
         {top_bars}
         <line x1="{x_base_rmb}" y1="32" x2="{x_base_rmb}" y2="182" stroke="#1e3a8a" stroke-width="1.3" stroke-dasharray="4,3"/>
         <text x="{x_base_rmb}" y="195" text-anchor="middle" font-size="10.2" fill="#1e3a8a" font-weight="700">同口径平价 {parity_base_rmb:.1f} 元</text>
 
         <line x1="14" y1="205" x2="626" y2="205" stroke="#cbd5e1" stroke-width="1"/>
-        <text x="14" y="221" font-size="11.2" fill="#1e3a8a" font-weight="800">二、50 年跨资产比价尺：黄金目前仅相对高估美股便宜，相对油/铂/银仍明显偏贵</text>
+        <text x="14" y="221" font-size="11.2" fill="#1e3a8a" font-weight="800">二、黄金与其他资产的比价相对 50 年历史中位数的偏离幅度</text>
         {bot_bars}
       </svg>
-      <div class="chart-note">数据来源：中国外汇交易中心（{mmdd} 汇率 {fx_now:.2f}）、各大行 2027 汇率预测及 {esc(as_short)} 国际大宗与美股收盘（布油 ${brent_v:.2f}、WTI ${wti_v:.2f}、白银 ${silver_v:.2f}、标普 {spx_v:,.0f}）。汇率账本涨幅统一以同口径理论平价基线测算：${spot_exact:,.2f} × {fx_now:.2f} ÷ 31.1035 ≈ {parity_base_rmb:.1f} 元/克（区别于跨时段上金所日收 {base_rmb:.2f} 元/克），确保汇率维持 {fx_now:.2f} 时人民币与美元涨幅一致（{usd_up:+.1f}%）。</div>
+      <div class="chart-note">上图以 {_ny_close_label()} ${spot_exact:,.2f} 乘以 {mmdd} 在岸汇率约 {fx_now:.2f}，再除以 31.1035，得到理论平价 {parity_base_rmb:.1f} 元/克。专题六的表格改用上金所日收 {base_rmb:.2f} 元/克，两者的涨跌幅会有差别。下图比较布油 ${brent_v:.2f}、WTI ${wti_v:.2f}、白银 ${silver_v:.2f} 与标普 {spx_v:,.0f} 等，各市场收盘时间不同。</div>
     </div>
     '''
 
@@ -850,7 +859,6 @@ def convert_md_to_html_body(md_text: str, docx_mode: bool = False) -> tuple[str,
 def build_cover_html() -> str:
     ch = SNAP["rmb_channels"]
     spot = int(SNAP["spot_gold_ny_close_rounded"])
-    peak = int(round(float(SNAP["spot_gold_intraday_high_usd"])))
     peak_26 = float(SNAP.get("spot_gold_2026_peak_usd", 5595.62))
     dd_pct = abs((spot - peak_26) / peak_26) * 100.0
     dfii_live = SNAP.get("dfii10_live_pct")
@@ -873,7 +881,6 @@ def build_cover_html() -> str:
     tier_lbl = str(SNAP.get("tier_label", "红灯停")).split("（")[0]
     tier_cover_sub = str(SNAP.get("tier_cover_sub") or SNAP.get("tier_status_sub") or "暂不新买 · 按四步红绿灯执行")
     _, dot_cls = _tier_dot_color(SNAP)
-    peak_prefix = "近期冲"
 
     return f"""
 <div class="cover-banner" style="border-bottom:4px solid #b45309;">
@@ -887,12 +894,12 @@ def build_cover_html() -> str:
     <div class="kpi-card">
       <div class="kpi-label">国内原料价 / 品牌金店</div>
       <div class="kpi-val">{ch['etf_base_rmb']} 元/克</div>
-      <div class="kpi-sub">银行条 {ch['bank_bar_rmb']} 元 · 品牌金店 {ch['brand_store_rmb']:,} 元</div>
+      <div class="kpi-sub">样例 · 银行金条 {ch['bank_bar_rmb']} 元 · 品牌金店 {ch['brand_store_rmb']:,} 元</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">国际现货金（美元/盎司）</div>
       <div class="kpi-val">${spot:,}</div>
-      <div class="kpi-sub">{peak_prefix} ${peak:,} 回落 · 较年初顶 -{dd_pct:.0f}%</div>
+      <div class="kpi-sub">{_ny_close_label()} · 较年初高点回落 {dd_pct:.0f}%</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">买金四步红绿灯</div>
@@ -907,7 +914,7 @@ def build_cover_html() -> str:
     <div class="kpi-card">
       <div class="kpi-label">普通家庭配置锚 / 渠道</div>
       <div class="kpi-val">总资产 10%–15%</div>
-      <div class="kpi-sub">首选 0.2% 费率基金 · 婚庆省 {ch['wedding_save_per_g_rmb']} 元</div>
+      <div class="kpi-sub">低费基金 0.2% · 婚庆样例价差 {ch['wedding_save_per_g_rmb']} 元/克</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">机构 2027 年末点位中位</div>

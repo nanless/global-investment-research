@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from decimal import Decimal
 import json
 from pathlib import Path
 import re
@@ -767,9 +768,11 @@ class TestP0GoldEtfAndChannelFixes(unittest.TestCase):
 
     def test_channels_view_preserves_verified_same_instant_qdii_backfills(self) -> None:
         """channels_view must preserve verified same-instant IOPV backfills while still masking unverified/cross-day rows."""
-        ma = json.loads((REPO_ROOT / "equity/state/multi_asset_channels.json").read_text(encoding="utf-8"))
+        # Original three fields from c9ff177:equity/state/multi_asset_channels.json.
+        fixture = REPO_ROOT / "tests/fixtures/qdii-backfills-2026-12-14.json"
+        ma = json.loads(fixture.read_text(encoding="utf-8"))
         raw_by_code = {str(r.get("on_exchange_code") or ""): r for r in ma["qdii_channel_comparison"]}
-        view = fund_observations.channels_view(ma, [], {}, ma.get("as_of_date") or "2026-12-03")
+        view = fund_observations.channels_view(ma, [], {}, ma["as_of_date"])
         by_code = {str(r.get("on_exchange_code") or ""): r for r in view["qdii_channel_comparison"]}
         expected_keys = (
             "513500",
@@ -780,6 +783,7 @@ class TestP0GoldEtfAndChannelFixes(unittest.TestCase):
             "159687",
             "520830 / 159329 / 513730 / 520580",
         )
+        self.assertEqual(tuple(raw_by_code), expected_keys)
         for key in expected_keys:
             with self.subTest(row=key):
                 raw_pct = raw_by_code[key]["on_exchange_premium_pct"]
@@ -809,6 +813,65 @@ class TestP0GoldEtfAndChannelFixes(unittest.TestCase):
             self.assertIsNone(row["on_exchange_premium_pct"])
             self.assertFalse(row["paired_iopv_available"])
             self.assertIn("当期同刻折溢价待核", row["on_exchange_premium_note"])
+
+    def test_live_qdii_comparisons_preserve_per_fund_prices_and_times(self) -> None:
+        """Check each quoted fund independently, including partial groups and catalogue-only codes."""
+        state = REPO_ROOT / "equity/state"
+        catalog = json.loads((state / "multi_asset_channels.json").read_text(encoding="utf-8"))
+        universe = json.loads((state / "etf_universe.json").read_text(encoding="utf-8"))
+        market = json.loads((state / "market_state.json").read_text(encoding="utf-8"))
+        self.assertEqual(catalog["edition_id"], market["edition_id"])
+        self.assertEqual(universe["edition_id"], market["edition_id"])
+        day, cutoff = catalog["as_of_date"], market["as_of_cst"]
+        funds = {item["code"]: item for item in universe["etfs"]}
+        rows = fund_observations.qdii_comparison_items(catalog)
+        view = fund_observations.channels_view(catalog, universe["etfs"], {}, day, cutoff)
+        self.assertTrue(rows)
+        quote = re.compile(
+            r"(?P<code>\d{6})\s+(?P<stamp>\d{2}/\d{2} \d{2}:\d{2})\s+"
+            r"收盘\s*(?P<price>[\d.]+)\s*元，同刻参考净值(?:（IOPV）)?\s*(?P<iopv>[\d.]+)\s*元，"
+            r"折溢价\s*(?P<pct>[+-]?[\d.]+)%"
+        )
+        for raw, rendered in zip(rows, view["qdii_channel_comparison"], strict=True):
+            label = raw["on_exchange_code"]
+            codes = re.findall(r"(?<!\d)\d{6}(?!\d)", label)
+            note = raw["on_exchange_premium_note"]
+            with self.subTest(row=label):
+                self.assertEqual(rendered["on_exchange_code"], label)
+                if len(codes) != 1:
+                    self.assertIsNone(raw["on_exchange_premium_pct"])
+                    self.assertIsNone(rendered["on_exchange_premium_pct"])
+                quoted = {match["code"]: match for match in quote.finditer(note)}
+                self.assertEqual(len(quoted), len(re.findall(r"\d{2}/\d{2} \d{2}:\d{2}\s+收盘\s*\d", note)))
+                self.assertTrue(quoted.keys() <= set(codes))
+                for code in codes:
+                    self.assertIn(code, rendered["on_exchange_premium_note"])
+                    obs = fund_observations.premium_observation(funds.get(code, {}), day, cutoff)
+                    if obs or raw["on_exchange_premium_pct"] is not None:
+                        self.assertIn(code, quoted)
+                    if code not in quoted:
+                        self.assertIn(f"{code} 当期同刻折溢价待核", rendered["on_exchange_premium_note"])
+                        continue
+                    match = quoted[code]
+                    stamp = datetime.strptime(day[:4] + "/" + match["stamp"] + "+0800", "%Y/%m/%d %H:%M%z")
+                    self.assertEqual(stamp.date().isoformat(), day)
+                    self.assertLessEqual(stamp, datetime.fromisoformat(cutoff))
+                    price, iopv = Decimal(match["price"]), Decimal(match["iopv"])
+                    self.assertGreater(price, 0)
+                    self.assertGreater(iopv, 0)
+                    pct = round((price / iopv - 1) * 100, 2)
+                    self.assertEqual(Decimal(match["pct"]), pct)
+                    if code in funds:
+                        self.assertIsNotNone(obs, code)
+                        self.assertEqual(datetime.fromisoformat(obs["observed_at"]), stamp)
+                        self.assertEqual(datetime.fromisoformat(obs["iopv_at"]), stamp)
+                        self.assertEqual(Decimal(str(obs["close"])), price)
+                        self.assertEqual(Decimal(str(obs["iopv"])), iopv)
+                    if len(codes) == 1:
+                        self.assertEqual(raw["on_exchange_premium_pct"], float(pct))
+                        self.assertEqual(rendered["on_exchange_premium_pct"], float(pct))
+                        self.assertTrue(rendered["paired_iopv_available"])
+                        self.assertEqual(rendered["on_exchange_premium_note"], note)
 
 
 if __name__ == "__main__":

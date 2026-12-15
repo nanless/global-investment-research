@@ -53,7 +53,8 @@ class GoldReaderReviewTest(unittest.TestCase):
         )
         self.assertIn("8,375–11,125", later)
         self.assertIn("15,000–17,500", later)
-        original = (ROOT / "gold" / review.MASTER_TITLE).read_text(encoding="utf-8")
+        # Keep the four original paragraphs from 50b6bb8, independent of later master editions.
+        original = (ROOT / "tests/fixtures/gold-master-2026-12-02-excerpts.md").read_text(encoding="utf-8")
         corrected = review.reviewed_master_markdown(original, snap)
         self.assertIn("5,297 到 8,140", corrected)
         self.assertIn("12,145 到 14,729", corrected)
@@ -61,6 +62,18 @@ class GoldReaderReviewTest(unittest.TestCase):
         self.assertIn("或已降息 `≥25bp`", original)
         self.assertIn("基准 800 元/克", review.reviewed_master_markdown(
             original, {**snap, "sge_au9999_day_rmb": 800},))
+
+    def test_current_master_wallet_uses_its_own_price_precision(self):
+        manuscript = (ROOT / "gold" / review.MASTER_TITLE).read_text(encoding="utf-8")
+        snapshot = json.loads((ROOT / "gold/master_snapshot.json").read_bytes())
+        visible = review.reviewed_master_markdown(manuscript, snapshot)
+        self.assertNotIn("或已降息 `≥25bp`", visible)
+        basis = Decimal(str(snapshot["sge_au9999_day_rmb"]))
+        # The revised stress example now cites the actual close, including cents.
+        self.assertIn(f"{basis:.2f}元/克", visible)
+        for lo, hi in ((711, 733), (660, 680)):
+            start, end = review.loss_range(Decimal("100000"), basis, lo, hi)
+            self.assertIn(f"{lo}–{hi}元/克，账面损失约{start:,}至{end:,}元", visible)
 
     def test_review_checks_rank_populations_and_same_minute_close(self):
         row = json.loads((ROOT / "gold/reader_reviews" / (review.REVIEW_EDITION + ".json")).read_bytes())

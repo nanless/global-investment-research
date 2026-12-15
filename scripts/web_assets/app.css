@@ -8514,7 +8514,13 @@ summary:focus-visible {
     border-bottom: none;
   }
   .dossier-body { padding: 12px 14px 16px 14px; }
-  .etf-card-top .role-pill { flex-shrink: 0; white-space: nowrap; }
+  .etf-card-top { flex-wrap: wrap; }
+  .etf-card-top .role-pill, .stock-card .val-chip {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .crisis-ribbon-grid > :last-child {
     grid-column: 1 / -1;
     flex-direction: row;
