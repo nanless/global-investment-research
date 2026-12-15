@@ -1356,6 +1356,14 @@ def _check_channel_overview_summaries(parsed: dict[str, ParsedHtml], errors: lis
 
 PCAL_RAW_TIER_RE = re.compile(r"(?<![A-Za-z0-9_])P[012](?![A-Za-z0-9_])")
 
+# The Federal Reserve calls its lower-rated commercial paper series A2/P2.
+# Mask only this qualified credit label, retaining offsets for error excerpts.
+_CP_RATING_RE = re.compile(r"(?<![A-Za-z0-9_])A2/P2(?=级|评级)")
+
+
+def _prose_priority_tag(text: str) -> re.Match[str] | None:
+    return PCAL_RAW_TIER_RE.search(_CP_RATING_RE.sub(lambda m: " " * len(m[0]), text))
+
 
 @dataclass
 class _PolicyCalendarSnapshot:
@@ -2316,7 +2324,7 @@ def run_gate_s3(
                 errors.append(
                     f"[S3] {rel_path}: leaked internal engineering/tier/path term in public prose -> {snippet!r}"
                 )
-            m_pcal_tier = PCAL_RAW_TIER_RE.search(doc.visible_text)
+            m_pcal_tier = _prose_priority_tag(doc.visible_text)
             if m_pcal_tier:
                 snippet = " ".join(
                     doc.visible_text[max(0, m_pcal_tier.start() - 18) : min(len(doc.visible_text), m_pcal_tier.end() + 18)].split()
@@ -2326,7 +2334,7 @@ def run_gate_s3(
                 )
             else:
                 for svg_line in _extract_svg_joined_lines(doc.raw_text):
-                    m_svg_tier = PCAL_RAW_TIER_RE.search(svg_line)
+                    m_svg_tier = _prose_priority_tag(svg_line)
                     if m_svg_tier:
                         errors.append(
                             f"[S3] {rel_path}: leaked raw internal priority tag ({m_svg_tier.group(0)}) in SVG text -> {svg_line[:60]!r}"

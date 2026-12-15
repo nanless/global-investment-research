@@ -3154,6 +3154,33 @@ class TestWave2VisualWidgetsCockpitAndSiteLinters(unittest.TestCase):
             self.assertNotIn("原稿日历 · 2026-11-27", dated_html)
             self.assertIn("周五原稿黑五事件", dated_html)
 
+    def test_s3_commercial_paper_rating_does_not_hide_priority_leaks(self):
+        path = "research/credit.html"
+        for text, forbidden in (
+            ("非金融商业票据，AA级和A2/P2级利差收窄", None),
+            ("A2/P2评级", None),
+            ("A2/P2级，后续 P2 事项", "P2"),
+            ("A2/P2级，另一项 P0", "P0"),
+            ("P2级事务", "P2"),
+            ("A2/P1级", "P1"),
+            ("A2/P2 优先", "P2"),
+            ("XA2/P2级", "P2"),
+        ):
+            with self.subTest(text=text):
+                raw = f"<!doctype html><html><body><p>{text}</p></body></html>"
+                doc = lint_site.parse_html_file(path, Path(path), raw)
+                errors = []
+                lint_site.run_gate_s3(Path("."), [], {path: doc}, errors, [])
+                if forbidden:
+                    self.assertTrue(any(f"priority tag ({forbidden})" in e for e in errors), errors)
+                else:
+                    self.assertEqual(errors, [])
+        self.assertIsNone(lint_site._prose_priority_tag("A2/P2级"))
+        line = "A2/P2级之后的 P2 事项"
+        self.assertEqual(lint_site._prose_priority_tag(line).start(), line.rindex("P2"))
+        # Calendar badges are still a closed vocabulary, independent of article prose.
+        self.assertIsNotNone(lint_site.PCAL_RAW_TIER_RE.search("A2/P2级"))
+
     def test_lint_site_s3_s6_s7_bare_tier_wrapped_svg_gold_crypto_cockpit_and_dfii10(self):
         # 1. Gate S3: bare P0/P1/P2 caught in visible HTML & SVG <text>, while data-priority="P0" & P10 pass
         doc_ok = lint_site.parse_html_file(
