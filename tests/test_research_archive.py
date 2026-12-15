@@ -186,6 +186,7 @@ class IndependentNoteTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.notes.install(self.root, self.draft, self.review)
         html = self.root / "research" / (key + ".html")
+        self.assertIn("viewport-fit=cover", html.read_text())
         self.assertIn("盘中 &lt; 收盘", html.read_text())
         html.write_text("changed")
         with self.assertRaises(ValueError):

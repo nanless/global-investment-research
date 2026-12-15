@@ -143,7 +143,7 @@ def render(draft):
     summary = escape(draft["summary"])
     pieces = [f"""<!doctype html>
 <html lang="zh-CN"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{title}</title><meta name="description" content="{summary}">
 <link rel="stylesheet" href="../assets/app.css"></head><body class="special-report">
 <main class="special-page">
@@ -152,7 +152,7 @@ def render(draft):
 <h1>{title}</h1><p>{summary}</p><dl>"""]
     for item in draft["highlights"]:
         pieces.append(f'<div><dt>{escape(item["label"])}</dt><dd>{escape(item["value"])}</dd><dt>{escape(item["basis"])}</dt></div>')
-    pieces.append('</dl></header><nav class="jump" aria-label="阅读目录">')
+    pieces.append('</dl></header><nav aria-label="阅读目录">')
     for key, label in TOPICS.items():
         pieces.append(f'<a href="#{key}">{label}</a>')
     pieces.append('<a href="#criteria">复查条件</a></nav>')
