@@ -1,0 +1,35 @@
+{
+  "edition_id": "2026-12-15_1800",
+  "step": "funds",
+  "attempts": [
+    {
+      "started_at": "2026-12-15T19:00:47+08:00",
+      "finished_at": "2026-12-15T19:01:25+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "refresh_non_equity.py",
+        "capture",
+        "--part",
+        "funds"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-15T19:04:42+08:00",
+      "finished_at": "2026-12-15T19:05:42+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "refresh_non_equity.py",
+        "capture",
+        "--part",
+        "funds"
+      ],
+      "output_sha256": "c546489436f330cb6084f3561391a2b4e47d4550f23314a2de8c9390ccd6684d",
+      "summary": "场内基金与预测结算 已处理"
+    }
+  ]
+}

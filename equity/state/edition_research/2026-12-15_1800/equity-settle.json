@@ -1,0 +1,18 @@
+{
+  "edition_id": "2026-12-15_1800",
+  "step": "equity-settle",
+  "attempts": [
+    {
+      "started_at": "2026-12-15T19:35:40+08:00",
+      "finished_at": "2026-12-15T19:35:50+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_forward_trial.py",
+        "settle"
+      ],
+      "output_sha256": "c10584fedb34231ec48c2492aa79cf7dfae622b1f7e07133e9fd1f877e763156",
+      "summary": "新增结算或有凭据排除 272 条\n{\n  \"n_resolved\": 972,\n  \"n_scored\": 972\n}"
+    }
+  ]
+}

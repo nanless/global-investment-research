@@ -1,0 +1,43 @@
+{
+  "edition_id": "2026-12-15_1800",
+  "step": "valuations",
+  "attempts": [
+    {
+      "started_at": "2026-12-15T19:00:47+08:00",
+      "finished_at": "2026-12-15T19:01:25+08:00",
+      "status": "failed",
+      "returncode": 124,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-15",
+        "--hk-stock",
+        "2026-12-15",
+        "--us-stock",
+        "2026-12-14"
+      ],
+      "output_sha256": "43bbc04351e006dc3f8f1246977d5fcd4778121a608e2b2c3abc1ca18bb362cc",
+      "summary": "本批时间用尽，下批续跑。",
+      "interrupted_by_budget": true
+    },
+    {
+      "started_at": "2026-12-15T19:04:42+08:00",
+      "finished_at": "2026-12-15T19:06:30+08:00",
+      "status": "ok",
+      "returncode": 0,
+      "command": [
+        "equity_valuation_check.py",
+        "capture",
+        "--a-share",
+        "2026-12-15",
+        "--hk-stock",
+        "2026-12-15",
+        "--us-stock",
+        "2026-12-14"
+      ],
+      "output_sha256": "8e9d3845a0b0170bc047e3d9a8927352ca110db763547be2c380c5e7ae16950a",
+      "summary": "2026-12-15T19:06:30.776992+08:00 231 {'双源相符': 231} {'同日相符': 231} {'已按全年稀释收益复算': 137, '年度后拆股需调整': 3, '按股本调整估算': 1, '未核年报每股收益': 87, '年度盈利非正': 3}"
+    }
+  ]
+}
