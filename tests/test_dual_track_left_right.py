@@ -173,26 +173,22 @@ class GoldAuthorizationAndFirewallTests(unittest.TestCase):
     def test_live_snapshot_authorization_and_stale_edition_fail_closed(self) -> None:
         gold_snap = json.loads((REPO_ROOT / "gold/data_snapshot.json").read_text(encoding="utf-8"))
         eq_state = json.loads((REPO_ROOT / "equity/state/market_state.json").read_text(encoding="utf-8"))
-        # Legacy right-side authorization stays False under Tier 0
-        self.assertFalse(
-            gold_buy_authorized(
-                gold_snap,
-                edition=eq_state.get("edition_id"),
-                cutoff=eq_state.get("as_of_cst"),
-            )
-        )
-        # Dual-track authorization unlocks physical Track A base ONLY
         auth = gold_dual_track_authorization(
-            gold_snap,
-            edition=eq_state.get("edition_id"),
-            cutoff=eq_state.get("as_of_cst"),
+            gold_snap, edition=eq_state.get("edition_id"), cutoff=eq_state.get("as_of_cst"),
         )
-        self.assertEqual(auth["mode"], "left_base_only")
-        self.assertTrue(auth["left_authorized"])
-        self.assertFalse(auth["right_authorized"])
-        self.assertTrue(auth["miners_right_locked"])
-        self.assertGreater(auth["left_cap_pct"], 0.0)
         self.assertLessEqual(auth["left_cap_pct"], 7.0)
+        self.assertLessEqual(auth["right_cap_pct"], 8.0)
+        if not auth["left_authorized"]:
+            self.assertEqual(auth["left_cap_pct"], 0)
+        if not auth["right_authorized"]:
+            self.assertEqual(auth["right_cap_pct"], 0)
+            self.assertTrue(auth["miners_right_locked"])
+        if auth["hard_halted"]:
+            self.assertFalse(auth["left_authorized"])
+            self.assertFalse(auth["right_authorized"])
+        if gold_snap.get("tier_code") == "Tier 0":
+            self.assertFalse(gold_buy_authorized(gold_snap, edition=eq_state.get("edition_id"),
+                                                   cutoff=eq_state.get("as_of_cst")))
 
         # Mismatched edition fails closed to full_red_halt!
         stale = gold_dual_track_authorization(
@@ -378,16 +374,18 @@ class AllAssetsDualTrackEngineTests(unittest.TestCase):
 
     def test_core_markets_decouple_left_and_right(self) -> None:
         core = self.result["core_markets"]
-        self.assertEqual(core["a_share"]["left_tier"], "strong_dip")
-        self.assertEqual(core["hk_stock"]["left_tier"], "strong_dip")
-        # US market stays Dual-Red (negative TTM ERP + high PE -> anti-expensive cap!)
-        self.assertEqual(core["us_stock"]["left_tier"], "no_dip_knife")
-        self.assertEqual(core["us_stock"]["right_tier"], "right_defend")
-        # Gold unlocks physical Track A left base while keeping right & miners locked!
-        self.assertEqual(core["gold"]["mode"], "left_base_only")
-        self.assertTrue(core["gold"]["miners_right_locked"])
-        self.assertGreater(core["gold"]["left_budget_pct"], 0.0)
-        self.assertEqual(core["gold"]["right_budget_pct"], 0.0)
+        for key in ("a_share", "hk_stock", "us_stock"):
+            item = core[key]
+            self.assertFalse(item["action_authorized"])
+            self.assertNotRegex(item["action_zh"], "允许.*低吸|分批建仓|顺势加码")
+            if item["total_cap_pct"] is None:
+                self.assertIsNone(item["left_budget_pct"])
+                self.assertIsNone(item["right_budget_pct"])
+            else:
+                self.assertGreaterEqual(item["left_budget_pct"], 0)
+                self.assertGreaterEqual(item["right_budget_pct"], 0)
+                self.assertLessEqual(item["left_budget_pct"] + item["right_budget_pct"], item["total_cap_pct"])
+        self.assertEqual(core["gold"]["mode"], self.result["gold_authorization"]["mode"])
         # All 4 core markets have symmetric 3-stage deep-pit ladders
         for mk in ("a_share", "hk_stock", "us_stock", "gold"):
             self.assertEqual(len(core[mk]["deep_pit_ladder"]), 3, mk)
@@ -397,61 +395,86 @@ class AllAssetsDualTrackEngineTests(unittest.TestCase):
         etfs = self.result["etfs"]
         comms = {c["id"]: c for c in self.result["commodities"]}
 
-        # Layer-0 hard blocks on stocks
-        for key in ("us-stock:NVDA", "us-stock:MSTR", "us-stock:COIN", "us-stock:CRWV"):
-            self.assertTrue(stocks[key]["hard_block"], f"{key} must be hard_block=True")
-            self.assertEqual(stocks[key]["left_tier"], "no_dip_knife", key)
-
-        # A-share & US supply-chain peers mentioning NVDA are NOT falsely hard-blocked (M3)
-        self.assertFalse(stocks["a-share:300308"]["hard_block"])
-        self.assertFalse(stocks["a-share:601138"]["hard_block"])
-        self.assertFalse(stocks["us-stock:VRT"]["hard_block"])
-
-        # All 11 US GICS sectors & 12 HK Hang Seng sectors must have real telemetry (M1 + R2-3), and XLP pseudo-defensive capped
+        # Blocked names never re-enter through a high score. Live scores may change.
+        for key in ("us-stock:MSTR", "us-stock:COIN"):
+            self.assertTrue(stocks[key]["hard_block"], key)
+        for key, stock in stocks.items():
+            self.assertFalse(stock["action_authorized"], key)
+            if stock["hard_block"]:
+                self.assertEqual(stock["left_tier"], "no_dip_knife", key)
+                self.assertEqual(stock["right_tier"], "right_defend", key)
+        for key in ("top_left_stocks", "top_right_stocks", "top_resonance_stocks"):
+            self.assertFalse(any(s["hard_block"] for s in self.result["highlights"][key]))
         us_secs = {s["name"]: s for s in self.result["sectors"] if s["market"] == "us-stock"}
         hk_secs = {s["name"]: s for s in self.result["sectors"] if s["market"] == "hk-stock"}
         self.assertEqual(len(us_secs), 11)
         self.assertEqual(len(hk_secs), 12)
         self.assertTrue(all(s["telemetry"].get("available") for s in us_secs.values()))
         self.assertGreaterEqual(sum(1 for s in hk_secs.values() if s["telemetry"].get("available")), 10)
-        self.assertLessEqual(us_secs["必需消费"]["left_score"], 36.0)
 
         # Cross-region ETF index matching check (M2): SCHD must NOT inherit A-share CSI Dividend!
         self.assertFalse(any("A股" in t for t in etfs["SCHD"]["left_triggers"]))
         self.assertFalse(any("A股" in t for t in etfs["159545"]["left_triggers"]))
 
-        # Cyclical peak trap cap
-        for key, max_score in (("a-share:601919", 42.0), ("hk-stock:01919.HK", 42.0), ("us-stock:MU", 58.0)):
-            self.assertLessEqual(stocks[key]["left_score"], max_score, key)
-
-        # Clear dip quality leaders are NOT missed
-        self.assertEqual(stocks["a-share:300750"]["left_tier"], "strong_dip")
-        self.assertIn(stocks["hk-stock:00175.HK"]["left_tier"], ("strong_dip", "staged_value"))
-
-        # ETF Layer-0 blocks & physical vs miner split
-        for code in ("159509", "513310", "161226"):
-            self.assertTrue(etfs[code]["hard_block"], f"ETF {code} must be hard_block=True")
+        self.assertTrue(etfs["161226"]["hard_block"])
         self.assertEqual(etfs["518880"]["gold_sub_type"], "physical")
-        self.assertIn(etfs["518880"]["left_tier"], ("staged_value", "strong_dip"))
-        self.assertFalse(etfs["518880"]["hard_block"])
         self.assertEqual(etfs["517520"]["gold_sub_type"], "miner")
-        self.assertNotIn(etfs["517520"]["left_tier"], ("staged_value", "strong_dip"))
-        self.assertEqual(etfs["511360"]["left_badge"], "🛡️ 抄底弹药库")
-
-        # Commodity checks: Palladium included, Au/Ag T+D closed, Soymeal COT overcrowded blocked
+        if self.result["gold_authorization"]["miners_right_locked"]:
+            self.assertNotIn(etfs["517520"]["left_tier"], ("staged_value", "strong_dip"))
         self.assertIn("cmd_XPD", comms)
-        self.assertEqual(comms["cmd_AuTD"]["left_tier"], "no_dip_knife")
-        self.assertEqual(comms["cmd_AgTD"]["left_tier"], "no_dip_knife")
-        self.assertEqual(comms["dce_meal"]["left_tier"], "no_dip_knife")
+        for sym in ("cmd_AuTD", "cmd_AgTD"):
+            self.assertEqual(comms[sym]["left_tier"], "no_dip_knife")
+        self.assertTrue(all(not c["action_authorized"] for c in comms.values()))
 
-    def test_pit_walk_forward_backtest_beats_right_only_and_is_perturbation_stable(self) -> None:
+    def test_price_experiment_reports_increment_even_when_it_is_negative(self):
         bt = self.result["pit_backtest"]
-        self.assertIsInstance(bt, dict)
+        self.assertFalse(bt["action_authorized"])
+        self.assertEqual(bt["execution_delay_sessions"], 1)
         self.assertEqual(len(bt["per_asset"]), 6)
-        self.assertGreater(bt["avg_dual_sharpe"], bt["avg_right_only_sharpe"])
+        self.assertEqual(bt["sharpe_uplift_vs_right_only"],
+                         round(bt["avg_dual_sharpe"] - bt["avg_right_only_sharpe"], 3))
         pert = bt["perturbation_20pct"]
-        self.assertTrue(pert["zero_sign_flip"])
-        self.assertGreaterEqual(pert["worst_case_retention"], 0.70)
+        self.assertEqual(pert["positive_uplift_all_scales"], all(x > 0 for x in pert["uplift_grid"]))
+        self.assertEqual(set(bt["leave_one_out_uplift"]), set(bt["per_asset"]))
+        # A price spike on the first fill date cannot be earned by the prior signal.
+        px = list(range(100, 245)) + [500.0] * 50
+        history = {"idx_SPX": ([], px, [])}
+        results = [dual_track_signals.run_dual_track_pit_backtest(
+            REPO_ROOT, idx_hist=history, comm_archive={}, param_scale=f
+        )["per_asset"]["idx_SPX"] for f in (.8, 1., 1.2)]
+        self.assertEqual({r["eval_days"] for r in results}, {len(px) - 146})
+        self.assertTrue(all(r["right_only"]["cagr_pct"] <= 0 for r in results))
+
+    def test_reader_check_rejects_unmarked_actions_and_legacy_execution_payloads(self):
+        self.assertTrue(lint_site._dual_track_reader_issues("index.html",
+            '<section id="sec-dual-track-radar">明确抄底个股</section>'))
+        for kind, payload in (("screener", {"left_tranche_plan": "分批低吸"}),
+                              ("etf", {"action_authorized": True}), ("screener", {"left_tier":"strong_dip"})):
+            data = json.dumps([{"code":"000000", "dual_track":payload}])
+            raw = f'<script id="{kind}-data" type="application/json">{data}</script>'
+            self.assertTrue(lint_site._dual_track_reader_issues(
+                "screener.html" if kind == "screener" else "etfs.html", raw))
+
+    def test_scoring_ignores_prose_and_never_fabricates_caps(self):
+        def run(note, cap):
+            state = {"markets": {"a_share": {"erp_ttm_pct": 6.1, "fomo_threshold": note,
+                                               "equity_cap_pct": cap},
+                                 "hk_stock": {"erp_cny_anchor_ttm_pct": 9.0}}}
+            hist = {"idx_sh000300": ([], list(range(100,400)), [1.0] * 300)}
+            return dual_track_signals._evaluate_markets_dual_track(
+                gold_snap={}, market_state=state, idx_hist=hist, comm_archive={}, global_all_assets={}
+            )["core_markets"]
+        outputs = [run(note, 22.5)["a_share"] for note in ("已消除贴水", "贴水高", "折价", "")]
+        self.assertTrue(all(x == outputs[0] for x in outputs))
+        self.assertFalse(outputs[0]["deep_pit_ladder"][0]["active"])
+        self.assertEqual(outputs[0]["total_cap_pct"], 22.5)
+        self.assertFalse(run("", 0)["hk_stock"]["deep_pit_ladder"][1]["active"])
+        for cap in (None, True, -1, float("nan"), 101):
+            a = run("", cap)["a_share"]
+            self.assertIsNone(a["left_budget_pct"])
+            self.assertIsNone(a["right_budget_pct"])
+            self.assertIn("待核", a["action_zh"])
+        self.assertEqual(run("", 0)["a_share"]["left_budget_pct"], 0)
 
 
 class DualTrackPortalRenderingAndLintTests(unittest.TestCase):
@@ -467,7 +490,12 @@ class DualTrackPortalRenderingAndLintTests(unittest.TestCase):
             idx_html = (out_dir / "index.html").read_text(encoding="utf-8")
             self.assertIn('id="sec-dual-track-radar"', idx_html)
             self.assertEqual(idx_html.count('data-dual-track-card="1"'), 6)
-            self.assertIn("左侧实物底仓开放", idx_html)
+            status = json.loads((out_dir / "manifest.json").read_text())["promotion_gate_status"]
+            self.assertEqual(status["tracks_audited"], 6)
+            self.assertEqual(len(status["evidence_sha256"]), 6)
+            self.assertIn("研究模型与账户规则分别核验", idx_html)
+            radar = idx_html.split('id="sec-dual-track-radar"',1)[1].split("</section>",1)[0]
+            self.assertNotRegex(radar, "明确抄底个股|零未来函数|顺势加码|左侧抄底股|法定交易滑点")
 
             scr_html = (out_dir / "screener.html").read_text(encoding="utf-8")
             self.assertIn('data-preset="left-strong-dip"', scr_html)

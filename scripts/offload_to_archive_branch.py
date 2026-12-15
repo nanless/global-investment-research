@@ -7,7 +7,7 @@ Pass --apply to stage offloadable historical snapshots/captures onto the orphan 
 `git commit-tree`, `git update-ref`) WITHOUT ever touching the active working tree or
 git index.
 
-Optional --prune (only valid with --apply) deletes local working-tree files ONLY AFTER
+After publishing the archive separately, --apply --prune --manifest PATH removes files ONLY AFTER
 cryptographic SHA-256 manifest parity verification against the committed `archive/editions`
 tree succeeds 100%.
 """
@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
-import contextlib
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import gzip
@@ -34,11 +33,11 @@ from zoneinfo import ZoneInfo
 
 try:
     from . import gc_state_inputs as gc
-    from .state_transaction import state_write_lock
+    from .state_transaction import install_locked, state_write_lock
 except ImportError:  # pragma: no cover - direct script execution
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import gc_state_inputs as gc
-    from state_transaction import state_write_lock
+    from state_transaction import install_locked, state_write_lock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_ARCHIVE_BRANCH = "archive/editions"
@@ -446,6 +445,29 @@ def _collect_active_protections(repo: Path) -> tuple[set[str], set[str], set[str
             if "latest.json" in filenames:
                 _scan_pointer_file(dir_obj / "latest.json")
 
+    # Old seals are immutable replay roots, including superseded editions.
+    # Preserve the full edition directory, not just its evidence.json pointer.
+    for seal in (repo / "equity/state/edition_research").glob("*/evidence.json"):
+        active_edition_ids.add(seal.parent.name)
+        _scan_pointer_file(seal)
+    for bundle in (repo / "research/snapshots").glob("*/snapshot.json"):
+        manifest = _scan_pointer_file(bundle)
+        if manifest and manifest.get("files"):
+            protected_rel_paths.update(p.relative_to(repo).as_posix() for p in bundle.parent.rglob("*") if p.is_file())
+        else:
+            protected_rel_paths.discard(bundle.relative_to(repo).as_posix())
+    # Regression tests and historical replays read observation files by both
+    # filename and chronological listing. Keep the series intact.
+    for parent in ("equity/state/market_observations_history", "equity/state/frozen_research/editions"):
+        protected_rel_paths.update(p.relative_to(repo).as_posix() for p in (repo / parent).glob("*.json"))
+    for capture in (repo / "equity/state/frozen_research/captures").glob("*.json"):
+        if capture.is_symlink() or _has_symlink_prefix(repo, capture.relative_to(repo)):
+            continue
+        # known_capture() searches all historical groups as of a supplied cutoff.
+        if "groups" in json.loads(capture.read_bytes()):
+            protected_rel_paths.add(capture.relative_to(repo).as_posix())
+    for folder in (repo / "equity/state/frozen_research").glob("*_versions"):
+        protected_rel_paths.update(p.relative_to(repo).as_posix() for p in folder.glob("*.json"))
     return active_edition_ids, protected_rel_paths, protected_shas
 
 
@@ -508,6 +530,8 @@ def audit_repository_bloat(
             if _has_symlink_prefix(repo, rel_obj):
                 continue
             rel = rel_obj.as_posix()
+            if rel in protected_rel_paths:
+                continue
             ts = _parse_capture_timestamp(path, rel)
             snapshots.append(
                 OffloadCandidate(
@@ -608,6 +632,11 @@ def audit_repository_bloat(
             for item in cas_orphans:
                 selected.setdefault(item.rel_path, item)
 
+    if explicit_paths:
+        for rel in selected:
+            if _is_protected_capture(repo / rel, rel, active_edition_ids, protected_rel_paths,
+                                     protected_shas, exact_sha_by_rel, logical_sha_by_rel):
+                raise ValueError(f"Protected historical or current input: {rel}")
     ordered_candidates = tuple(selected[k] for k in sorted(selected))
     return BloatAudit(
         reference_time_utc=now_utc.isoformat(),
@@ -830,7 +859,10 @@ def verify_archive_manifest(
     verified_bytes = 0
     mismatches: list[str] = []
     for source_rel, record in sorted(files.items()):
-        archive_path = record["archive_path"]
+        legacy = manifest_path == "manifest.json" and manifest.get("status") == "retrospective_source_archive"
+        archive_path = source_rel if legacy else record.get("archive_path")
+        if not archive_path:
+            raise ValueError(f"Missing archive path in {manifest_path}: {source_rel}")
         expected_sha = record["sha256"]
         expected_bytes = record["bytes"]
         expected_oid = record.get("git_blob_oid")
@@ -896,16 +928,22 @@ def verify_all_archive_manifests(root: Path, *, branch: str = DEFAULT_ARCHIVE_BR
         raise ValueError(f"Archive branch does not exist: {branch}")
     entries = _read_tree_entries(repo, commit_oid)
     manifests = sorted(p for p in entries if p.startswith("offload_manifests/") and p.endswith(".json"))
-    return [
-        verify_archive_manifest(
-            repo,
-            branch=branch,
-            manifest_path=m,
-            check_local_parity=False,
-            commit_oid=commit_oid,
-        )
-        for m in manifests
-    ]
+    if "manifest.json" in entries:
+        manifests.insert(0, "manifest.json")
+    if not manifests:
+        raise ValueError(f"No archive manifests on {branch}")
+    verified = []
+    covered = set(manifests)
+    if "manifest.json" in manifests:
+        covered.add("README.md")  # the original archive's explanatory cover sheet
+    for m in manifests:
+        verified.append(verify_archive_manifest(repo, branch=branch, manifest_path=m, commit_oid=commit_oid))
+        doc = json.loads(_git(repo, "cat-file", "blob", f"{commit_oid}:{m}").stdout)
+        covered.update(rel if m == "manifest.json" else item["archive_path"] for rel, item in doc["files"].items())
+    unknown = sorted(entries.keys() - covered)
+    if unknown:
+        raise ValueError(f"Archive contains {len(unknown)} files outside its manifests: {unknown[:3]}")
+    return verified
 
 
 def prune_verified_files(
@@ -929,10 +967,9 @@ def prune_verified_files(
     if not isinstance(files, dict) or not files:
         raise ValueError(f"Invalid or empty offload manifest: {manifest_path}")
 
-    touches_state = any(rel == "equity/state" or rel.startswith("equity/state/") for rel in files)
-    lock_ctx = state_write_lock(repo) if touches_state else contextlib.nullcontext()
-
-    with lock_ctx:
+    if (repo / ".github/workflows/deploy-pages.yml").is_file() and gc.confirmed_archive_tip(repo, branch) != pinned_oid:
+        raise ValueError("Refusing to prune a superseded archive batch.")
+    with state_write_lock(repo):
         verification = verify_archive_manifest(
             repo,
             branch=branch,
@@ -947,14 +984,21 @@ def prune_verified_files(
                 raise ValueError(f"Refusing to prune invalid target: {source_rel}")
             validated_targets.append((source_rel, target))
 
+        # Re-evaluate after taking the writer lock. A new citation can appear
+        # between the initial dry run and the final parity check.
+        allowed = {x.rel_path for x in audit_repository_bloat(repo).offload_candidates}
+        for rel, _ in validated_targets:
+            if rel not in allowed:
+                raise ValueError(f"Not currently eligible for pruning: {rel}")
         removed_paths: list[str] = []
         removed_bytes = 0
         parent_dirs: set[Path] = set()
         for source_rel, target in validated_targets:
             removed_bytes += target.stat().st_size
-            target.unlink()
             removed_paths.append(source_rel)
             parent_dirs.add(target.parent)
+
+        install_locked(repo, [(target, None) for _, target in validated_targets])
 
         # Remove empty leaf directories inside repo (never removing repo root or top-level dirs)
         for folder in sorted(parent_dirs, key=lambda p: len(p.parts), reverse=True):
@@ -1065,11 +1109,21 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.apply and args.dry_run:
         parser.error("--apply and --dry-run are mutually exclusive")
-    if args.prune and not args.apply:
-        parser.error("--prune requires --apply (so archive commit and SHA-256 parity run first)")
+    if args.prune and (not args.apply or not args.manifest or args.verify_only or args.paths is not None):
+        parser.error("--prune requires --apply --manifest PATH from a previously published archive")
+    if args.verify_only and args.apply:
+        parser.error("--verify-only and --apply are mutually exclusive")
+    if args.manifest and not (args.verify_only or args.prune):
+        parser.error("--manifest requires --verify-only or --prune")
+    if args.age_days < 0:
+        parser.error("--age-days must be nonnegative")
 
     repo = args.root.resolve()
     try:
+        if args.prune:
+            result = prune_verified_files(repo, branch=args.branch, manifest_path=args.manifest)
+            print(json.dumps(result, ensure_ascii=False))
+            return 0
         if args.verify_only:
             if args.manifest:
                 result = verify_archive_manifest(repo, branch=args.branch, manifest_path=args.manifest)
@@ -1115,14 +1169,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 summary["offload_result"] = staged
                 summary["verification"] = verified
-                if args.prune:
-                    summary["prune_result"] = prune_verified_files(
-                        repo,
-                        branch=args.branch,
-                        manifest_path=staged["manifest_path"],
-                        commit_oid=staged["commit_oid"],
-                    )
-    except (ValueError, FileNotFoundError, subprocess.CalledProcessError) as exc:
+    except (OSError, EOFError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         print(f"[offload_to_archive_branch] ERROR: {exc}", file=sys.stderr)
         return 1
 
@@ -1143,12 +1190,12 @@ def main(argv: list[str] | None = None) -> int:
         f"combined={inv['combined_mib']:.2f} MiB"
     )
     print(
-        f"  research/snapshots/: {brk['research_snapshots']['file_count']} files "
+        f"  Eligible research/snapshots/: {brk['research_snapshots']['file_count']} files "
         f"({brk['research_snapshots']['mib']:.2f} MiB)"
     )
     hist = brk["historical_captures_over_age"]
     print(
-        f"  Historical frozen captures >{args.age_days}d: {hist['file_count']}/{hist['total_dated_captures_scanned']} files "
+        f"  Eligible historical captures >{args.age_days}d: {hist['file_count']}/{hist['total_dated_captures_scanned']} files "
         f"({hist['mib']:.2f} MiB) [span: {hist['oldest_capture_utc']} .. {hist['newest_capture_utc']}]"
     )
     print(
@@ -1171,9 +1218,6 @@ def main(argv: list[str] | None = None) -> int:
         if "verification" in summary:
             v = summary["verification"]
             print(f"  SHA-256 parity verified: {v['verified_files']} files ({_mib(v['verified_bytes']):.2f} MiB)")
-        if "prune_result" in summary:
-            pr = summary["prune_result"]
-            print(f"  Pruned local files: {pr['pruned_files']} files ({_mib(pr['pruned_bytes']):.2f} MiB)")
     return 0
 
 

@@ -32,6 +32,7 @@ import math
 import re
 import sys
 import urllib.parse
+import unicodedata
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -64,6 +65,7 @@ from gir_core.gold_authorization import (
     gold_buy_authorized,
     gold_dual_track_authorization,
     gold_left_track_a_clause_allowed,
+    gold_track_a_conflict,
 )
 from state_transaction import state_read_lock
 if __package__:
@@ -359,6 +361,36 @@ DYNAMIC_TBODY_ATTR_RE = re.compile(
     r"""(?:\s*=\s*(?:"(?:1|true)"|'(?:1|true)'|(?:1|true)(?=[\s/>]|$))|(?=\s*(?:[^=\s/>]|/?>|$)))""",
     re.IGNORECASE,
 )
+def _dual_track_reader_issues(path: str, raw: str) -> list[str]:
+    """Inspect visible decisions and embedded records, independent of opt-in flags."""
+    issues = []
+    if path == "index.html":
+        section = re.search(r'<section[^>]+id="sec-dual-track-radar"[^>]*>(.*?)</section>', raw, re.S)
+        if section and re.search(r"明确抄底个股|左侧抄底股|零未来函数|法定交易滑点|右侧顺势加码|价格规则试验与参数敏感性", section[1]):
+            issues.append("research-only benchmark or directional action in the observation radar")
+    script_id = {"screener.html": "screener-data", "etfs.html": "etf-data"}.get(path)
+    if not script_id:
+        return issues
+    payload = re.search(r'<script[^>]*id="' + script_id + r'"[^>]*>(.*?)</script>', raw, re.S)
+    if payload:
+        try:
+            rows = json.loads(payload[1])
+            if not isinstance(rows, list):
+                raise ValueError
+        except ValueError:
+            return ["invalid observation records"]
+        for row in rows:
+            dt = row.get("dual_track") if isinstance(row, dict) else None
+            if not isinstance(dt, dict):
+                continue
+            if (path == "etfs.html" and dt.get("gold_sub_type") == "physical"
+                    and str(row.get("code")) in ("518660", "518850") and not dt.get("hard_block")):
+                continue  # Physical eligibility is checked separately under the gold lock.
+            if dt.get("action_authorized") is not False or dt.get("left_tranche_plan"):
+                issues.append(f"{row.get('code')} observation lacks an explicit non-execution constraint")
+    return issues
+
+
 UNPROMOTED_DIRECTIONAL_RE = re.compile(
     r"""(?<![A-Za-z0-9_-])data-unpromoted-directional(?![A-Za-z0-9_-])"""
     r"""(?:\s*=\s*(?!(?:"(?:0|false)"|'(?:0|false)'|(?:0|false)(?=[\s/>]|$)))"""
@@ -2148,6 +2180,10 @@ def _scan_embedded_json_payload(
                     seg = " ".join(raw_seg.split())
                     if not seg:
                         continue
+                    if gold_track_a_conflict(seg, allowed=allow_gold_left_track_a, cap=gold_left_cap_pct):
+                        errors.append(f"[{gate_tag}] {rel_path}: Gold Tier 0 mutex violation in #{json_id}: {seg!r}")
+                        gold_hits += 1
+                        continue
                     for m_g in GOLD_ACTIVE_BUY_RE.finditer(seg):
                         if not _gold_action_is_guarded(
                             seg,
@@ -2891,6 +2927,35 @@ def _check_gold_tier0_mutex(
                 f"CTA <{cta.tag}>: {cta.text!r}"
             )
 
+    # Locked historical scorecard and ledger entries retain their original caps.
+    # Only the comparison against today's ceiling excludes these dated sections.
+    # Generic red-light and CTA checks still run over the complete document.
+    if page == "scorecard.html":
+        def normalize_record(text: str) -> str:
+            return re.sub(r"[*`\s]", "", unicodedata.normalize("NFKC", text))
+
+        histories = re.compile(
+            r'<section\b[^>]*\bid="(gold|equity)-(scorecard|changelog|audit-log)"[^>]*>.*?</section>',
+            flags=re.S | re.I,
+        )
+        for section in histories.finditer(doc.raw_text):
+            lane, ledger = section.groups()
+            source = REPO_ROOT / lane / "daily"
+            stem = ledger.upper().replace("-", "_")
+            originals = [source / f"{stem}.md", *(source / "archive").rglob(f"{stem}_*.md")]
+            records = normalize_record("\n".join(p.read_text(encoding="utf-8") for p in originals if p.is_file()))
+            historical_text = parse_html_file(page, Path(page), section[0]).visible_text
+            for part in re.split(r"[。！？；|，,\n]+", historical_text):
+                if gold_track_a_conflict(part, allowed=allow_gold_left_track_a, cap=gold_left_cap_pct):
+                    # Preserve the exact original historical clause, not just any older percentage.
+                    if normalize_record(part[part.index("左侧"):]) not in records:
+                        errors.append(f"[S6] {page}: archived Track A statement differs from {stem}: {part[:160]!r}")
+        outside_history = histories.sub("", doc.raw_text)
+        live_text = parse_html_file(page, Path(page), outside_history).visible_text
+        for part in re.split(r"[。！？；|，,\n]+", live_text):
+            if gold_track_a_conflict(part, allowed=allow_gold_left_track_a, cap=gold_left_cap_pct):
+                errors.append(f"[S6] {page}: unauthorized Track A: {part[:160]!r}")
+
     # 3. Scan visible prose per sub-clause (zero whole-sentence short-circuiting!).
     prose_hits = 0
     for raw_sent in re.split(r"[\n。！？；|]+", vis):
@@ -2901,6 +2966,9 @@ def _check_gold_tier0_mutex(
         for raw_line in re.split(r"[，,]+", sent):
             line = " ".join(raw_line.split())
             if not line:
+                continue
+            if page != "scorecard.html" and gold_track_a_conflict(line, allowed=allow_gold_left_track_a, cap=gold_left_cap_pct):
+                errors.append(f"[S6] {page}: Gold Tier 0 mutex violation — unauthorized Track A: {line[:160]!r}")
                 continue
             for m in GOLD_ACTIVE_BUY_RE.finditer(line):
                 win = line[max(0, m.start() - 45) : min(len(line), m.end() + 45)]
@@ -4064,6 +4132,8 @@ def run_gate_s6(
         for path, doc in sorted(parsed_htmls.items()):
             if path.startswith("research/snapshots/"):
                 continue
+            for problem in _dual_track_reader_issues(path, doc.raw_text):
+                errors.append(f"[S6] {path}: {problem}")
             if UNPROMOTED_DIRECTIONAL_RE.search(doc.raw_text):
                 detail = (
                     "promotion_gate_status is not fully promoted"

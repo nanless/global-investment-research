@@ -320,6 +320,26 @@ class FourTierRiskConesAndVixLogOUTests(unittest.TestCase):
         self.assertTrue(math.isfinite(cone_zero["forecast_ann_vol_pct"]))
         self.assertEqual(cone_zero["cone_return_pct"]["p50"], 0.0)
 
+    def test_forecast_prefix_is_independent_of_future_tier_and_iv_availability(self):
+        bars, iv = _make_ohlc_series(540, seed=302)
+        def trace(n, implied):
+            origins = []
+            result = risk_cones._build_risk_cone_core(bars[:n], horizon=5,
+                implied_vol_series=implied[:n], origin_trace=origins)
+            return result, origins
+        _, full = trace(540, iv)
+        for n, tier in ((119,3),(120,2),(499,2),(500,1)):
+            result, prefix = trace(n, iv)
+            self.assertEqual(result["tier_level"], tier)
+            self.assertEqual(prefix, full[:len(prefix)])
+            at_origin = next(r for r in full if r[0] == bars[n-1][0])
+            self.assertEqual(at_origin[1], tier)
+            self.assertEqual(round(at_origin[2]*100, 3), result["forecast_h_vol_pct"])
+        mutated, with_gap = trace(540, iv[:-1] + [0])
+        self.assertFalse(mutated["uses_pit_iv"])
+        self.assertEqual(full[:-1], with_gap[:-1])
+        self.assertEqual(full[-1][0], with_gap[-1][0])
+
     def test_four_tier_graceful_ladder_zero_median_and_dtaci_recovery(self) -> None:
         bars_600, pit_iv_600 = _make_ohlc_series(600, seed=101, drift=0.0025, garch=True)
 

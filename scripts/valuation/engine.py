@@ -261,13 +261,6 @@ DEFAULT_WACC_BY_MARKET: dict[str, float] = {
     "us-stock": 9.0,
 }
 
-DEFAULT_SOVEREIGN_10Y_BY_MARKET: dict[str, float] = {
-    "a-share": 1.60,
-    "hk-stock": 4.20,
-    "us-stock": 4.90,
-}
-
-
 def _safe_float(val: Any) -> float | None:
     if isinstance(val, str):
         val = val.strip().rstrip("%")
@@ -374,7 +367,7 @@ def _robust_z_score(value: float, peers: list[float], *, higher_is_better: bool 
 def _stock_valuation_raw_signal(
     rec: dict[str, Any],
     paradigm: str,
-    sovereign_10y_pct: float,
+    sovereign_10y_pct: float | None,
 ) -> tuple[float | None, str]:
     """Extract higher-is-cheaper raw valuation yield/signal strictly from verified fields."""
     pe = _safe_float(rec.get("pe_ttm"))
@@ -408,10 +401,10 @@ def _stock_valuation_raw_signal(
 
     # 3. REITs: prefer P/AFFO spread over 10Y (NO double-counting NOI growth!)
     if paradigm == "reits_p_affo":
-        if p_affo is not None and p_affo > 0.5:
+        if sovereign_10y_pct is not None and p_affo is not None and p_affo > 0.5:
             affo_yield = 100.0 / p_affo
             return round(affo_yield - sovereign_10y_pct, 3), "affo_yield_minus_10y_no_noi_double_count"
-        if dy is not None and dy > 0.0:
+        if sovereign_10y_pct is not None and dy is not None and dy > 0.0:
             return round(dy - sovereign_10y_pct, 3), "distribution_yield_minus_10y"
         if pb is not None and pb > 0.05:
             return round(100.0 / pb, 3), "inverse_pb_reit_fallback"
@@ -434,7 +427,7 @@ def _stock_valuation_raw_signal(
         raw_norm_pe = _safe_float(rec.get("normalized_pe"))
         norm_pe = pe if raw_norm_pe is None else raw_norm_pe
         if norm_pe is not None and norm_pe > 0.5:
-            return round(100.0 / norm_pe, 3), "normalized_earnings_yield"
+            return round(100.0 / norm_pe, 3), ("normalized_earnings_yield" if raw_norm_pe is not None else "semi_earnings_yield_fallback")
         return None, "missing_valuation_input"
 
     # 6. Upstream Cyclicals / Shipping / Energy / Mining: mid-cycle EV/EBITDA or P/B anchor
@@ -454,6 +447,8 @@ def _stock_valuation_raw_signal(
 
     # 7. Utilities / Telecom / High-Dividend: after-tax dividend yield minus 10Y sovereign yield!
     if paradigm == "utility_dividend_ddm":
+        if sovereign_10y_pct is None:
+            return None, "missing_sovereign_10y"
         tax_prof = rec.get("tax_profile") or {}
         retention = 1.0
         mkt = str(rec.get("market") or "").lower()
@@ -691,7 +686,7 @@ def evaluate_stock_valuation(
     *,
     gold_locked: bool | None = None,
     sovereign_10y_pct: float | None = None,
-    sovereign_10y_by_market: Mapping[str, float] | None = None,
+    sovereign_10y_by_market: Mapping[str, float | None] | None = None,
 ) -> dict[str, Any]:
     """Evaluate a single stock using its economic paradigm, guardrails, and fixed-weight Z-score."""
     mkt = str(record.get("market") or "").strip().lower()
@@ -702,19 +697,12 @@ def evaluate_stock_valuation(
     if paradigm not in VALID_PARADIGMS:
         paradigm = classify_valuation_paradigm(mkt, code, sector, name)
 
-    def _resolve_rf(market_key: str) -> float:
-        if sovereign_10y_by_market is not None and market_key in sovereign_10y_by_market:
-            v = _safe_float(sovereign_10y_by_market[market_key])
-            if v is not None:
-                return v
+    def _resolve_rf(market_key: str) -> float | None:
         if market_key == mkt and sovereign_10y_pct is not None:
-            return float(sovereign_10y_pct)
-        return DEFAULT_SOVEREIGN_10Y_BY_MARKET.get(
-            market_key,
-            float(sovereign_10y_pct) if sovereign_10y_pct is not None else 3.0,
-        )
+            return _safe_float(sovereign_10y_pct)
+        return _safe_float((sovereign_10y_by_market or {}).get(market_key))
 
-    rf_10y = float(sovereign_10y_pct) if sovereign_10y_pct is not None else _resolve_rf(mkt)
+    rf_10y = _resolve_rf(mkt)
 
     guardrails = _evaluate_guardrails(record, paradigm, gold_locked=gold_locked)
 
@@ -732,7 +720,11 @@ def evaluate_stock_valuation(
         pv, pv_basis = _stock_valuation_raw_signal(p, paradigm, p_rf)
         pq, pq_basis = _stock_quality_raw_signal(p, paradigm)
         ps, ps_basis = _stock_safety_raw_signal(p, paradigm)
-        if pv is not None and pv_basis == v_basis:
+        # Never mix trailing quote, common A/H EPS, or annual earnings multiples.
+        same_denominator = (
+            "earnings_yield" not in v_basis and "_ey_" not in v_basis and not v_basis.startswith("ey_")
+        ) or p.get("pe_basis") == record.get("pe_basis")
+        if pv is not None and pv_basis == v_basis and same_denominator:
             peer_v.append(pv)
         if pq is not None and pq_basis == q_basis:
             peer_q.append(pq)
@@ -790,7 +782,8 @@ def evaluate_stock_valuation(
         "valuation_signal_basis": v_basis,
         "quality_signal_basis": q_basis,
         "safety_signal_basis": s_basis,
-        "sovereign_10y_ref_pct": round(rf_10y, 4),
+        "sovereign_10y_ref_pct": round(rf_10y, 4) if rf_10y is not None else None,
+        "valuation_sample_size": len(peer_v),
     }
     if paradigm == "utility_dividend_ddm" and v_basis == "after_tax_dy_minus_10y_ddm" and v_raw is not None:
         paradigm_diagnostics["after_tax_div_spread_vs_10y_bp"] = round(v_raw * 100.0, 1)
@@ -862,7 +855,9 @@ def _parse_fee_pct(record: dict[str, Any]) -> tuple[float | None, float | None, 
     ufee = _safe_float(record.get("underlying_fee_pct"))
     lter = _safe_float(record.get("lookthrough_ter_pct"))
 
-    if lter is not None:
+    if "fee_basis_disputed" in (record.get("risk_flags") or ()):
+        eff = None
+    elif lter is not None:
         eff = round(lter, 4)
     elif fee is not None and ufee is not None:
         eff = round(fee + ufee, 4)
@@ -917,7 +912,11 @@ def evaluate_etf_valuation(
     derived_flags = list(tax_profile.get("regulatory_warnings") or [])
     if lter is not None and ufee is not None and ufee > 0.0 and "double_layer_fee" not in existing_flags:
         derived_flags.append("double_layer_fee")
-    if prem_status == "high_risk" and "high_premium_risk" not in existing_flags:
+    verified_pct = _safe_float(record.get("validated_premium_pct"))
+    high_premium = verified_pct is not None and verified_pct >= 2.0
+    if high_premium:
+        prem_status = "high_risk"
+    if high_premium and "high_premium_risk" not in existing_flags:
         derived_flags.append("high_premium_risk")
 
     combined_flags = sorted(set(existing_flags) | set(derived_flags))
@@ -951,7 +950,6 @@ def evaluate_etf_valuation(
 __all__ = [
     "COMPOSITE_WEIGHTS",
     "CYCLICAL_PEAK_TRAP_WATCH_CODES",
-    "DEFAULT_SOVEREIGN_10Y_BY_MARKET",
     "DEFAULT_WACC_BY_MARKET",
     "PARADIGM_METADATA",
     "VALID_PARADIGMS",

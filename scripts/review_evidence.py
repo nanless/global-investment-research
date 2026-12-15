@@ -213,6 +213,27 @@ def _news_candidate(edition, state, read, paths, digests, sector_observations):
         raise ValueError("发前新闻审查遇到不匹配的研究收件")
     digests[seal] = hashlib.sha256(raw).hexdigest()
     cutoff = datetime.fromisoformat(state["as_of_cst"])
+    floor = edition_news_review.minimum_lookback(edition)
+    prior = None
+    for name in receipt["files"]:
+        path = PurePosixPath(name)
+        if path.name != "deployment.json" or path.parent.parent != PurePosixPath("equity/state/editorial_forecasts"):
+            continue
+        manuscript = str(path.with_name("manuscripts.json"))
+        for source in (name, manuscript):
+            actual = hashlib.sha256(read(source)).hexdigest()
+            if actual != receipt["files"].get(source):
+                raise ValueError("新闻核查用的上一刊部署凭证已变化")
+            digests[source] = actual
+        release, sealed = json.loads(read(name)), json.loads(read(manuscript))
+        if (release["edition_id"] != path.parent.name or sealed["edition_id"] != path.parent.name
+                or release["manuscripts_sha256"] != digests[manuscript]
+                or not datetime.fromisoformat(sealed["as_of_cst"]) <= datetime.fromisoformat(release["public_at"]) <= cutoff):
+            raise ValueError("新闻审查的前次公开时刻、稿件或摘要不一致")
+        previous = datetime.fromisoformat(sealed["as_of_cst"])
+        floor = min(floor, previous)
+        prior = {"edition_id": release["edition_id"], "as_of_cst": sealed["as_of_cst"],
+                 "public_at": release["public_at"], "proof": release["proof"]}
     attachments = []
     for name, expected in sorted(edition_research._bound_news_digests(receipt["files"], edition).items()):
         path = Path(name)
@@ -225,18 +246,25 @@ def _news_candidate(edition, state, read, paths, digests, sector_observations):
         attachments.append({
             "file": name, "started_at": collection["started_at"], "received_at": collection["finished_at"],
             "within_cutoff": datetime.fromisoformat(collection["finished_at"]) <= cutoff,
+            "search_from": collection.get("since"),
+            "complete_queries": sum(row.get("window_complete") is True for row in collection["sources"]),
             "sources_attempted": len(collection["sources"]),
             "sources_failed": sum(row["state"] == "取数失败" for row in collection["sources"]),
             "unverified_candidate_count": len(collection["candidates"]),
         })
     return {
         "news_cutoff_cst": state["as_of_cst"],
-        "news_search_floor_cst": edition_news_review.minimum_lookback(edition).isoformat(),
+        "news_search_floor_cst": floor.isoformat(),
+        "news_previous_publication": prior,
         "required_news_topics": edition_news_review.NEWS_TOPICS.copy(),
         "news_discovery_receipts": attachments,
         "required_news_moves": edition_news_review.market_moves(
             state, _read_bound_json(read, digests, BACKFILL_STATE_PATHS["gold"]), sector_observations,
             _read_bound_json(read, digests, GOLD_CALENDAR_PATH),
+            # Original signed reviews predate the cross-market expansion.
+            include_satellites=prior is not None or any(
+                Path(name).parent == edition_research.frozen_inputs.MODEL_VERSIONS for name in receipt["files"]
+            ),
         ),
     }
 
@@ -321,6 +349,8 @@ def snapshot(
                         raise ValueError(f"候选新闻原件归档摘要不符：{relative}")
                     digests[relative.as_posix()] = relative.stem
             for brief_id, brief in _reviewable_policy_briefs(raw, material_reader=lambda relative: read(relative.as_posix())).items():
+                if not brief.get("event_record"):
+                    news_materials.verify_brief_receipt(brief, lambda relative: read(relative.as_posix()))
                 details = {"id": brief_id, "headline": brief.get("headline"), "source_urls": policy_brief_links(brief)}
                 if brief.get("home_featured") is True:
                     featured_policy_briefs.append(details)
@@ -330,11 +360,14 @@ def snapshot(
                         **{field: brief[field] for field in (
                             "authority", "date_cst", "time_cst",
                             "event_id", "revision", "published_at", "received_at", "status",
-                            "effect", "material",
+                            "effect", "material", "known_at", "verified_at", "retrieved_at",
+                            "receipt_sha256", "source_sha256", "byte_length",
                             "exposures", "material_status",
                         ) if field in brief},
                         **({"timing": edition_news_review.event_trade_timing(brief, state.get("calendar_overrides", ()))}
-                           if brief.get("material_status") == "verified" else {}),
+                           if brief.get("material_status") == "verified" or (
+                               not brief.get("event_record") and any(brief.get(k) for k in
+                                   ("received_at", "retrieved_at", "known_at", "verified_at"))) else {}),
                     })
     # Older editions can optionally cite auxiliary research; new editions always bind it.
     # Validate from the same reader (working tree or exact Git commit) as the manuscripts.

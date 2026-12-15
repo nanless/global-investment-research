@@ -68,6 +68,28 @@ class GoldMasterChartTests(unittest.TestCase):
         self.data["usd_cny_short"] = 6.20
         self.assertNotIn("个百分点", self.report.svg_chart_fx_and_cross_ratios())
 
+    def test_missing_or_stale_monthly_history_is_not_synthesized(self):
+        self.data["spot_gold_ny_close_date"] = "2027-01-05"
+        chart = self.report.svg_chart_2026_bear_and_vacuum()
+        self.assertIn("月线日期待核", chart)
+        self.assertNotIn("1月顶", chart)
+        for field, renderer in (
+                ("monthly_candles", self.report.svg_chart_2026_bear_and_vacuum),
+                ("institutional_targets", self.report.svg_chart_institutional_targets),
+                ("mechanical_calendar", self.report.svg_chart_mechanical_clock_and_switch)):
+            self.data[field] = []
+            self.assertIn("待核", renderer())
+            self.assertEqual(check_svg_text_geometry(renderer()), [])
+
+    def test_rebasing_cpi_moves_old_points_together(self):
+        before = self.report.svg_chart_real_vs_nominal()
+        self.data["cpi_u_index"] *= 1.01
+        self.data["cpi_1980_anchor_usd"] *= 1.01
+        after = self.report.svg_chart_real_vs_nominal()
+        self.assertIn("$2,856", before)
+        self.assertIn("$2,885", after)
+        self.assertNotIn("$2,856", after)
+
     def test_all_master_charts_fit_in_markdown_order(self):
         html, _ = self.report.convert_md_to_html_body(self.md)
         self.assertEqual(re.findall(r'<div class="chart-title">图 (\d+)：', html), list("1234567"))

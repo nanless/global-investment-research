@@ -697,9 +697,22 @@ class TestVerifyCardEvidenceAndPublishSiteProfile(unittest.TestCase):
             seen_cmds.append(cmd)
             return subprocess.CompletedProcess(cmd, 0, "", "")
 
-        with patch.object(publish_site, "_run", side_effect=fake_run), redirect_stdout(StringIO()):
-            publish_site._build_and_lint(ROOT, Path("/tmp/out-r"), {}, profile="reader")
-            publish_site._build_and_lint(ROOT, Path("/tmp/out-l"), {}, profile="lab")
+        from scripts.models_v2 import promotion_gate as gate
+        edition = json.loads((ROOT / "equity/state/market_state.json").read_bytes())["edition_id"]
+        cand = {name: gate.evaluate_promotion_gate({"track_id":name,"edition_id":edition}) for name in gate.TRACK_IDS}
+        proofs = gate.audit_track_reports(cand, edition)
+        with tempfile.TemporaryDirectory() as temp, patch.object(publish_site, "_run", side_effect=fake_run), redirect_stdout(StringIO()):
+            out = Path(temp)
+            for profile in ("reader", "lab"):
+                manifest = {"site_profile":profile, "edition_id":edition,
+                            "promotion_gate_status": {"evidence_sha256":proofs, "tracks_audited":6,
+                                                      "total_tracks":6, "tampered_tracks":[]}}
+                (out / "manifest.json").write_text(json.dumps(manifest))
+                publish_site._build_and_lint(ROOT, out, {}, profile=profile)
+            proofs.pop("a_share")
+            (out / "manifest.json").write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(RuntimeError, "incomplete reader evidence"):
+                publish_site._build_and_lint(ROOT, out, {}, profile="lab")
         self.assertEqual(seen_cmds[0][-2:], ["--profile", "reader"])
         self.assertEqual(seen_cmds[1][-2:], ["--profile", "reader"])
         self.assertEqual(seen_cmds[2][-2:], ["--profile", "lab"])

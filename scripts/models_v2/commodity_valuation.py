@@ -596,7 +596,7 @@ def _fit_gold_pit_ridge_fair_value(
     }
 
 
-def _evaluate_gold_layer1(state: dict[str, Any]) -> dict[str, Any]:
+def _evaluate_gold_layer1(state: dict[str, Any], *, root: Path | None = None) -> dict[str, Any]:
     """Layer 1: Gold Two-Rulers Structural Valuation + Decoupled Layer-B Execution Mutex."""
     snap = state["_gold_snap"]
     quote_clocks = state["_gold_price_clocks"]
@@ -704,7 +704,14 @@ def _evaluate_gold_layer1(state: dict[str, Any]) -> dict[str, Any]:
         if ry_lag_cutoff is None or str(d)[:10] <= ry_lag_cutoff
     ]
     gvz_val = _first_float(snap.get("gvz_live"), snap.get("gvz_close"), default=None)
-    if len(xau_closes) >= 21:
+    from scripts.gir_core.gold_authorization import requires_gold_receipts
+    if requires_gold_receipts(snap):
+        from gold.dual_track_inputs import replay_gold_inputs, verify_gold_budget
+        gold_dual_track, _, _ = replay_gold_inputs(root or Path(__file__).resolve().parents[2], snap)
+        verify_gold_budget(snap["gold_dual_track"], gold_dual_track)
+        gold_dual_track["red_light_mutex_active"] = bool(policy["gold_locked"])
+        gold_dual_track["diagnostic_only_under_mutex"] = bool(policy["gold_locked"])
+    elif len(xau_closes) >= 21:
         gold_dual_track = evaluate_gold_dual_track(
             gold_prices=xau_closes,
             dfii10_history_lag1=ry_lag1_vals if ry_lag1_vals else None,
@@ -1881,7 +1888,7 @@ def evaluate_commodities_panoramic(
         as_of_override=as_of_override,
     )
 
-    gold_layer1 = _evaluate_gold_layer1(state)
+    gold_layer1 = _evaluate_gold_layer1(state, root=repo)
     benchmarks_list, benchmarks_by_id = _evaluate_17_benchmarks(state, gold_layer1)
     etfs_list = _evaluate_17_etfs(repo, state, benchmarks_by_id)
     related_etfs, commodity_stocks = _evaluate_related_etfs_and_stocks(state)
@@ -1899,10 +1906,8 @@ def evaluate_commodities_panoramic(
     bt20_targets = ((backtest_out or {}).get("horizon_20d") or {}).get("targets") or []
     bt20_ref = next((t for t in bt20_targets if t.get("id") == "cmd_XAU"), bt20_targets[0] if bt20_targets else None)
     promo_candidate: dict[str, Any] = {
-        "pit_timestamp_ok": True,
-        "pit_violations": 0,
-        "truncation_canary_max_abs_diff": 0.0 if bt20_ref else None,
-        "maturity_queue_enforced": True,
+        **(bt20_ref or {}),
+        "target_id": bt20_ref.get("id") if bt20_ref else None,
         "horizon": 20,
         "n_eval": int(bt20_ref["n_obs"]) if bt20_ref else 0,
         "coverage_pct": bt20_ref.get("coverage_80_pct") if bt20_ref else None,

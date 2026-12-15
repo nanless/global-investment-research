@@ -34,7 +34,7 @@ across A-share, Hong Kong, US, Ireland UCITS, China fixed income, and gold chann
    - IRS Section 1446(f) PTP Registry: USO / UNG / DBC / DBO / GSG (10% gross-proceeds WHT!).
 
 3. A-Share & HK Tax Rules:
-   - A-share direct stocks: differentiated dividend IIT (<=30d 20%, 31-365d 10%, >365d 0%),
+   - A-share direct stocks: differentiated dividend IIT (through one calendar month 20%, through one calendar year 10%, then 0%),
      0.05% sell-only stamp duty.
    - A-share ETFs: `财税〔2002〕128号` 0% individual IIT on cash distributions with NO
      holding-period clawback, 0% stamp duty.
@@ -265,7 +265,6 @@ IRELAND_UCITS_REGISTRY: dict[str, dict[str, Any]] = {
     "SWDA": {"distribution_policy": "accumulating", "asset_type": "global_equity", "us_dividend_wht": US_IE_TREATY_DIVIDEND_WHT},
     "VWRA": {"distribution_policy": "accumulating", "asset_type": "global_equity", "us_dividend_wht": US_IE_TREATY_DIVIDEND_WHT},
     "IB01": {"distribution_policy": "accumulating", "asset_type": "us_treasury", "us_dividend_wht": 0.0},
-    "IGLN": {"distribution_policy": "accumulating", "asset_type": "physical_gold_etc", "us_dividend_wht": 0.0},
 }
 
 
@@ -308,59 +307,66 @@ def ucits_effective_dividend_tax(
     }
 
 
-def us_direct_equity_dividend_tax(*, has_w8ben_cn_treaty: bool = True) -> dict[str, Any]:
-    """Compute China resident individual dividend tax for US-domiciled equities / equity ETFs."""
-    wht = US_CN_TREATY_DIVIDEND_WHT if has_w8ben_cn_treaty else US_NON_TREATY_DIVIDEND_WHT
-    cn_topup = max(0.0, CN_OFFSHORE_DIVIDEND_IIT - wht) if has_w8ben_cn_treaty else 0.0
-    total = round(wht + cn_topup, 6)
+def us_direct_equity_dividend_tax(
+    *, has_w8ben_cn_treaty: bool = True, actual_wht_pct: float | None = None,
+    cn_creditable_pct: float | None = None,
+) -> dict[str, Any]:
+    """Ordinary dividend scenario for a Chinese tax resident. Treaty Art. 9 and 财税公告2020年第3号第四条.
+
+    Treaty eligibility, broker withholding and documented credit are distinct.
+    A missing treaty form or a 30% deduction alone does not prove the credit.
+    """
+    treaty = US_CN_TREATY_DIVIDEND_WHT
+    wht = (treaty if has_w8ben_cn_treaty else US_NON_TREATY_DIVIDEND_WHT) if actual_wht_pct is None else actual_wht_pct / 100
+    if not 0 <= wht <= 1:
+        raise ValueError("Invalid dividend withholding")
+    if cn_creditable_pct is not None:
+        credit = cn_creditable_pct / 100
+        if not 0 <= credit <= min(wht, CN_OFFSHORE_DIVIDEND_IIT, treaty if has_w8ben_cn_treaty else 1):
+            raise ValueError("Credit exceeds the permitted scenario limit")
+    else:
+        credit = wht if has_w8ben_cn_treaty and wht <= treaty else None
+    topup = CN_OFFSHORE_DIVIDEND_IIT - credit if credit is not None else None
+    total = round(wht + topup, 6) if topup is not None else None
     return {
         "has_w8ben_cn_treaty": has_w8ben_cn_treaty,
-        "us_wht_pct": round(wht * 100.0, 2),
-        "foreign_tax_creditable_in_cn": True,
-        "cn_dividend_iit_topup_pct": round(cn_topup * 100.0, 2),
+        "us_wht_pct": round(wht * 100, 2),
+        "foreign_tax_creditable_in_cn": credit > 0 if credit is not None else None,
+        "cn_dividend_iit_topup_pct": round(topup * 100, 2) if topup is not None else None,
         "effective_dividend_tax_rate": total,
-        "effective_dividend_tax_pct": round(total * 100.0, 2),
+        "effective_dividend_tax_pct": round(total * 100, 2) if total is not None else None,
         "cn_cgt_pct": round(CN_OFFSHORE_CGT_RATE * 100.0, 2),
         "cn_cgt_loss_offset_rule": "same_tax_year_only",
     }
 
 
 def us_estate_tax_assessment(
-    *,
-    is_us_situs: bool,
-    portfolio_us_situs_usd: float | None = None,
+    *, is_us_situs: bool, portfolio_us_situs_usd: float | None = None,
+    adjusted_taxable_gifts_usd: float | None = None, noncitizen_nondomiciled: bool | None = None,
 ) -> dict[str, Any]:
-    """Model NRA US estate tax strictly as a $60,000 binary mortality cliff (NEVER 25bp/yr fee!)."""
-    if not is_us_situs:
-        return {
-            "is_us_situs": False,
-            "applies": False,
-            "model_type": "not_applicable",
-            "threshold_usd": US_ESTATE_TAX_NRA_THRESHOLD_USD,
-            "annualized_fee_equivalent_bp": 0.0,
-            "exceeds_threshold": False,
-            "form_required": None,
-            "note_zh": "非美国属地资产，不计入6万美元非居民外国人(NRA)美国遗产税范围。",
-        }
-    exceeds = (
-        portfolio_us_situs_usd > US_ESTATE_TAX_NRA_THRESHOLD_USD
-        if portfolio_us_situs_usd is not None
-        else None
-    )
+    """Evaluate the ordinary NRNC filing screen separately from this instrument's situs.
+
+    Portfolio input must include all US-situs assets at death. Do not infer a
+    decedent's domicile from income-tax residence, or a tax bill from filing.
+    """
+    for amount in (portfolio_us_situs_usd, adjusted_taxable_gifts_usd):
+        if amount is not None and (not math.isfinite(amount) or amount < 0):
+            raise ValueError("Invalid estate amount")
+    exceeds = None
+    if portfolio_us_situs_usd is not None and adjusted_taxable_gifts_usd is not None:
+        exceeds = portfolio_us_situs_usd + adjusted_taxable_gifts_usd > US_ESTATE_TAX_NRA_THRESHOLD_USD
     return {
-        "is_us_situs": True,
-        "applies": True,
-        "model_type": "binary_mortality_cliff",
+        "is_us_situs": is_us_situs,
+        "applies": is_us_situs,
+        "model_type": "binary_mortality_cliff" if is_us_situs else "not_applicable",
         "threshold_usd": US_ESTATE_TAX_NRA_THRESHOLD_USD,
-        "max_marginal_rate_pct": round(US_ESTATE_TAX_MAX_MARGINAL_RATE * 100.0, 1),
-        "annualized_fee_equivalent_bp": 0.0,  # Explicitly NEVER converted into a 25 bp/yr expense drag!
+        "max_marginal_rate_pct": round(US_ESTATE_TAX_MAX_MARGINAL_RATE * 100, 1) if is_us_situs else None,
+        "annualized_fee_equivalent_bp": 0.0,
         "exceeds_threshold": exceeds,
-        "form_required": "IRS Form 706-NA",
-        "note_zh": (
-            "美国属地资产：非美税务居民(NRA)合计美国属地资产公允价值超$60,000触发美国遗产税"
-            "二元断崖风险（中美无遗产税协定，须报Form 706-NA，边际税率最高40%）；"
-            "属事件型遗产断崖而非年化25bp费率。"
-        ),
+        "form_name": "IRS Form 706-NA",
+        "form_required": exceeds if noncitizen_nondomiciled is True else None,
+        "note_zh": ("此项计入" if is_us_situs else "此项不计入") +
+                   "美国所在地资产。非美国公民且无美国住所者按死亡时全部美国所在地资产和调整后应税赠与等核查6万美元申报门槛，申报不等于应纳税。",
     }
 
 
@@ -549,20 +555,18 @@ HK_ETF_STAMP_DUTY: float = 0.0
 HK_SOUTHBOUND_CGT_EXEMPT_UNTIL: str = "2027-12-31"
 
 
-def ashare_stock_dividend_iit(holding_days: int) -> float:
-    """Differentiated A-share direct stock dividend IIT (`财税〔2015〕101号`).
+ASHARE_DIVIDEND_RATES = {"<=1m": 0.20, "1m-1y": 0.10, ">1y": 0.0}
 
-    - holding_days <= 30 (<= 1 month): 20%
-    - 30 < holding_days <= 365 (1 month to 1 year): 10%
-    - holding_days > 365 (> 1 year): 0%
-    """
-    if holding_days < 0:
-        raise ValueError(f"holding_days must be non-negative, got {holding_days!r}")
-    if holding_days <= 30:
-        return 0.20
-    if holding_days <= 365:
-        return 0.10
-    return 0.0
+
+def ashare_stock_dividend_iit(acquired_on: str | date, transfer_settled_on: str | date) -> float:
+    """财税〔2012〕85号第八条、财税〔2015〕101号。持有至转让交割前一日。"""
+    start, end = _parse_date(acquired_on), _parse_date(transfer_settled_on)
+    if end < start:
+        raise ValueError("Transfer precedes acquisition")
+    # Compare year/month offsets and calendar day directly, including leap years.
+    elapsed = ((end.year - start.year) * 12 + end.month - start.month, end.day)
+    bucket = "<=1m" if elapsed <= (1, start.day) else "1m-1y" if elapsed <= (12, start.day) else ">1y"
+    return ASHARE_DIVIDEND_RATES[bucket]
 
 
 def ashare_etf_distribution_iit(holding_days: int = 1) -> float:
@@ -653,7 +657,7 @@ def resolve_stock_tax_profile(
     market: str,
     code: str,
     *,
-    holding_days_ref: int = 366,
+    holding_bucket_ref: str = ">1y",
     div_tax_cut: bool = False,
 ) -> dict[str, Any]:
     """Return canonical stock-level tax profile for A-share, HK-stock, or US-stock."""
@@ -661,12 +665,9 @@ def resolve_stock_tax_profile(
     if mkt == "a-share":
         return {
             "market": "a-share",
-            "dividend_iit_schedule": {
-                "lte_30d": 0.20,
-                "31d_to_365d": 0.10,
-                "gt_365d": 0.0,
-            },
-            "dividend_iit_at_ref_holding": ashare_stock_dividend_iit(holding_days_ref),
+            "dividend_iit_schedule": dict(ASHARE_DIVIDEND_RATES),
+            "holding_bucket_ref": holding_bucket_ref,
+            "dividend_iit_at_ref_holding": ASHARE_DIVIDEND_RATES[holding_bucket_ref],
             "stamp_duty_buy_pct": 0.0,
             "stamp_duty_sell_pct": round(ASHARE_STOCK_SELL_STAMP_DUTY * 100.0, 4),
             "cgt_pct": 0.0,
@@ -804,6 +805,19 @@ def resolve_etf_tax_profile(
     ptp_info = us_ptp_1446f_warning(code_bare)
     if ptp_info:
         warnings.append("irs_1446f_ptp_10pct_gross_proceeds_wht")
+
+    # IGLN is a secured debt security. UCITS eligibility does not make it a fund.
+    if code_bare == "IGLN":
+        return {
+            "domicile": "ireland_etc", "account_channel": "爱尔兰实物黄金 ETC",
+            "gold_vat_regime": "offshore_physical_gold_etc",
+            "us_estate_tax": us_estate_tax_assessment(is_us_situs=False),
+            "dividend_tax": {"distribution_policy": "not_applicable"},
+            "cn_cgt_pct": round(CN_OFFSHORE_CGT_RATE * 100.0, 2),
+            "cn_cgt_loss_offset_rule": "same_tax_year_only",
+            "qii_profile": None, "ptp_1446f": None, "cn_bond_vat": None,
+            "regulatory_warnings": ["gold_red_light_locked"] if gold_locked else [],
+        }
 
     # 1. Ireland UCITS
     if channel == "爱尔兰UCITS" or code_bare in IRELAND_UCITS_REGISTRY:

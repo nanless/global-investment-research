@@ -174,6 +174,10 @@ class FundCardFacts(unittest.TestCase):
         observation["close"] = 1.02
         with patch.object(screener_facts, "validated_premium_observation", return_value=observation):
             screener_facts.apply_fund_ratings([card], {code: card.copy()}, CUTOFF, gold_locked=True)
+        self.assertEqual(card["premium_status"], "high_risk")
+        observation["close"] = 1.0199
+        with patch.object(screener_facts, "validated_premium_observation", return_value=observation):
+            screener_facts.apply_fund_ratings([card], {code: card.copy()}, CUTOFF, gold_locked=True)
         self.assertEqual(card["premium_status"], "normal")
         source = "https://www.sse.com.cn/disclosure/announcement/general/c/c_20261202_12345678.shtml"
         resolved = {screener_facts.fund_execution_status.SECONDARY: {"status": "suspension_recorded", "session_date": "2026-12-02",

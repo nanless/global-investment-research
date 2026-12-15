@@ -702,10 +702,12 @@ def _render_satellites_pane(gs: dict[str, Any] | None) -> str:
             if alts and e.get("high_risk_blocked")
             else ""
         )
+        fee_text = ("计费基数待核，模型情景 " + _fmt_num(e.get("fee_scenario_pct"), "%")
+                    if e.get("fee_basis_disputed") else "费用估算 " + _fmt_num(e.get("lookthrough_ter_pct"), "%"))
         etf_rows.append(
             "<tr>"
-            f'<td><strong>{_esc(e.get("code"))}</strong> {_esc(e.get("name"))}'
-            f'<div class="sec-sub">{_esc(e.get("channel"))} · 穿透费率 {_fmt_num(e.get("lookthrough_ter_pct"), "%")}</div>{alt_html}</td>'
+            f'<td><strong>{_esc(e.get("listing_code") or e.get("code"))}</strong> {_esc(e.get("name"))}'
+            f'<div class="sec-sub">{_esc(e.get("channel"))} · {fee_text}</div>{alt_html}</td>'
             f'<td class="num-cell">{_fmt_num(e.get("close"))}'
             f'<div class="sec-sub">{_esc(e.get("as_of_date") or "待核")}</div></td>'
             f'<td class="num-cell">{_esc(prem_txt)}</td>'
@@ -1072,9 +1074,10 @@ def _render_rates_pane(fi: dict[str, Any] | None) -> str:
         '<div class="table-wrap"><table class="data-table">'
         "<thead><tr><th>利率节点</th><th>模型采用利率</th><th>来源与时点</th><th>结构公允</th><th>偏离(bp)</th><th>5日预测变动</th><th>20日预测变动</th><th>20日80%变动区间</th></tr></thead>"
         f"<tbody>{''.join(node_rows)}</tbody></table></div>"
-        f'<h4 class="gaa-subhead">二、{len(l3)} 只全球债券、现金、可转债与 REITs ETF（精准久期/凸性/税楔重定价）</h4>'
+        f'<h4 class="gaa-subhead">二、{len(l3)} 只全球债券、现金、可转债与 REITs ETF（久期、凸性及税费情景估算）</h4>'
+        '<p class="sec-sub">应税券占比按期限滚动或固定情景估计，未逐券核对持仓。实际税费看基金年报、分派及券商凭证。境外预扣或退税也以凭证为准。</p>'
         '<div class="table-wrap"><table class="data-table">'
-        "<thead><tr><th>ETF / 角色</th><th>修正久期</th><th>万元DV01</th><th>税后1年息+骑乘</th><th>20日收益情景</th><th>+25bp即时冲击</th><th>操作状态</th></tr></thead>"
+        "<thead><tr><th>ETF / 角色</th><th>修正久期</th><th>万元DV01</th><th>1年息+骑乘（扣费及模型预扣，未计个人居住地税费）</th><th>20日收益情景</th><th>+25bp即时冲击</th><th>操作状态</th></tr></thead>"
         f"<tbody>{''.join(etf_rows)}</tbody></table></div>"
     )
 
@@ -1371,7 +1374,7 @@ def build_p5_asset_lookup(realtime_eval: dict[str, Any] | None) -> dict[str, dic
         carry1y = e.get("net_carry_roll_1y_pct")
         parts: list[str] = []
         if isinstance(carry1y, (int, float)):
-            parts.append(f"1年息+骑乘 {carry1y:.2f}%")
+            parts.append(f"1年息+骑乘 {carry1y:.2f}%（未计个人居住地税费）")
         if isinstance(ret20, (int, float)):
             parts.append(f"20日情景 {ret20:+.2f}%")
         _put_etf(

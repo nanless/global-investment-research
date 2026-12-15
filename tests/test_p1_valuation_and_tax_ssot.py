@@ -211,11 +211,14 @@ class TestTaxRulesSSOT(unittest.TestCase):
         self.assertIs(hk_factor_graph.resolve_hk_dividend_tax, tax_rules.resolve_hk_dividend_tax)
 
         # A-share direct stock differentiated dividend IIT + 0.05% sell stamp duty
-        self.assertEqual(tax_rules.ashare_stock_dividend_iit(10), 0.20)
-        self.assertEqual(tax_rules.ashare_stock_dividend_iit(30), 0.20)
-        self.assertEqual(tax_rules.ashare_stock_dividend_iit(31), 0.10)
-        self.assertEqual(tax_rules.ashare_stock_dividend_iit(365), 0.10)
-        self.assertEqual(tax_rules.ashare_stock_dividend_iit(366), 0.0)
+        for acquired, settled, rate in (
+            ("2025-03-03", "2025-04-03", 0.20), ("2025-03-03", "2025-04-04", 0.10),
+            ("2025-02-03", "2025-03-04", 0.10), ("2023-03-01", "2024-03-01", 0.10),
+            ("2023-03-01", "2024-03-02", 0.0), ("2025-01-31", "2025-02-28", 0.20),
+        ):
+            self.assertEqual(tax_rules.ashare_stock_dividend_iit(acquired, settled), rate)
+        with self.assertRaises(ValueError):
+            tax_rules.ashare_stock_dividend_iit("2025-03-03", "2025-03-02")
         self.assertEqual(tax_rules.ASHARE_STOCK_SELL_STAMP_DUTY, 0.0005)
 
         # A-share ETF: 财税〔2002〕128号 0% IIT on cash distributions with NO holding-period clawback
@@ -527,6 +530,16 @@ class TestGeneratedFundamentalsSSOT(unittest.TestCase):
         self.assertEqual(with_split.get("dps_annual"), 4.0)
         self.assertNotIn("dividend_yield_pct", with_split)
 
+    def test_split_guard_boundary_and_fixed_peer_sample(self) -> None:
+        splits = ["2026-01-03", "2026-01-01", "2026-01-03"]
+        self.assertEqual(builder._post_filing_splits(splits, "2026-01-02"), ["2026-01-03"])
+        self.assertEqual(builder._post_filing_splits(splits, "2026-01-04"), [])
+        sample = [{"market": "us-stock", "code": str(i), "valuation_paradigm": "core_consumer_pharma",
+                   "pe_basis": "annual", "pe_ttm": pe} for i, pe in enumerate((10, 12.5, 100/6, 25, 50))]
+        contaminated = sample + [{**sample[0], "pe_basis": "rolling", "pe_ttm": 1.2}]
+        scores = [val_engine.evaluate_stock_valuation(r, contaminated)["valuation_z"] for r in sample]
+        self.assertEqual(scores, [1.4142, 0.7071, 0.0, -0.7071, -1.4142])
+
     def test_stock_fundamentals_dynamic_coverage_splits_paradigms_and_compact_schema(self) -> None:
         data = self.stock_data
         expected_total = len(self.dossiers)
@@ -579,37 +592,28 @@ class TestGeneratedFundamentalsSSOT(unittest.TestCase):
                 self.assertGreaterEqual(cz, -3.0)
                 self.assertLessEqual(cz, 3.0)
 
-        # Split-adjusted & post-filing split-guarded stocks
-        for pending_cid in ("us-stock:BKNG", "us-stock:SPGI", "a-share:605499", "a-share:300502", "a-share:688012"):
-            if pending_cid in by_id:
-                self.assertIsNone(by_id[pending_cid]["pe_ttm"], f"{pending_cid} must null unadjusted post-split PE")
-                self.assertTrue(by_id[pending_cid].get("split_adjustment_pending"), f"{pending_cid} must record split_adjustment_pending")
-
-        if "a-share:688256" in by_id:
-            pe_688256 = by_id["a-share:688256"]["pe_ttm"]
-            self.assertIsNotNone(pe_688256)
-            self.assertGreater(pe_688256, 150.0)
-            self.assertLess(pe_688256, 500.0)
-            self.assertNotIn("split_adjustment_pending", by_id["a-share:688256"])
-
-        # Pre-filing splits (filing AFTER split) remain valid
-        for pre_cid in ("us-stock:KLAC", "us-stock:NFLX", "us-stock:NOW"):
-            if pre_cid in by_id:
-                self.assertIsNotNone(by_id[pre_cid]["pe_ttm"], f"{pre_cid} filed after split must retain PE")
-                self.assertNotIn("split_adjustment_pending", by_id[pre_cid])
-
-        # US core_consumer_pharma Z-scores clean & well-distributed (no BKNG 0.91x distortion!)
-        us_cons_vz = [
-            s["valuation_summary"]["valuation_z"]
-            for s in data["stocks"]
-            if s["market"] == "us-stock"
-            and s["valuation_paradigm"] == "core_consumer_pharma"
-            and s["valuation_summary"].get("valuation_z") is not None
-        ]
-        self.assertGreaterEqual(len(us_cons_vz), 25)
-        self.assertGreater(max(us_cons_vz), 0.75)
-        self.assertLess(min(us_cons_vz), -1.0)
-        self.assertLess(abs(sorted(us_cons_vz)[len(us_cons_vz) // 2]), 0.5)
+        # Verify the release contract, not a transient quote, market distribution
+        # or a fixed list of companies whose splits may already be reconciled.
+        for cid, stock in by_id.items():
+            src = stock.get("field_sources", {}).get("pe_ttm")
+            with self.subTest(security=cid):
+                if stock.get("split_adjustment_pending"):
+                    self.assertIsNone(stock["pe_ttm"])
+                if src in {"px_eps", "px_xbrl", "hk_px_eps", "px_vc_sec"}:
+                    self.assertGreater(stock["eps_ttm"], 0)
+                    self.assertAlmostEqual(stock["pe_ttm"], stock["price"] / stock["eps_ttm"], delta=0.00051)
+                summary = stock["valuation_summary"]
+                weights = data["model_meta"]["weights"]
+                pillars = {p: summary[p + "_z"] for p in weights if p + "_z" in summary}
+                avail = sum(weights[p] for p in pillars)
+                self.assertAlmostEqual(summary["available_weight"], avail)
+                if avail >= data["model_meta"]["confidence_thresholds"]["low"]:
+                    expected = sum(weights[p] * z for p, z in pillars.items()) / avail
+                    self.assertAlmostEqual(summary["composite_z"], expected, delta=0.000051)
+                else:
+                    self.assertIsNone(summary["composite_z"])
+                if (stock["pe_ttm"] or 0) > 100:
+                    self.assertIn("loss_making_or_extreme_multiple_guard", summary["active_guardrails"])
 
         # Specific paradigm & guardrail spot invariants
         self.assertEqual(by_id["a-share:601919"]["valuation_paradigm"], "cyclical_mid_cycle")
@@ -674,7 +678,13 @@ class TestGeneratedFundamentalsSSOT(unittest.TestCase):
             expected_lock = self.gold_red_light_active and (e["asset_class"] == "gold")
             self.assertEqual(e["gold_locked"], expected_lock)
             if e["gold_locked"]:
-                self.assertEqual(e["action_status"], "gold_red_light_locked_zero_new_buy")
+                gate = gold_authorization.gold_dual_track_authorization(
+                    self.gold_snap, edition=self.market_state["edition_id"], cutoff=self.market_state["as_of_cst"])
+                eligible = (gate["left_authorized"] and not gate["hard_halted"]
+                            and e["code"] in {"518660", "518850"} and e["premium_status"] != "high_risk"
+                            and e["effective_ter_pct"] is not None and e["effective_ter_pct"] <= 0.20)
+                self.assertEqual(e["action_status"], "gold_left_base_only_right_locked" if eligible
+                                 else "gold_red_light_locked_zero_new_buy")
 
         # Key tax SSOT checks via hoisted tax_profiles
         tp = lambda code: builder.resolve_record_tax_profile(data, by_code[code])

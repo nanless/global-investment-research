@@ -27,7 +27,7 @@ if __package__:
     from . import non_equity_commodities as commodities
     from . import non_equity_us_nav, non_equity_hk_nav
     from .non_equity_products import gain_interval
-    from .fetch_kline_data import FT_UCITS_XID_MAP, parse_ft_batch_series
+    from .fetch_kline_data import FT_UCITS_XID_MAP, UCITS_LONDON_USD_TICKERS, parse_ft_batch_series
     from .gir_core.time_cst import parse_edition_id
     from .providers import http as issuer_http
     from .state_transaction import install_locked, state_read_lock, state_write_lock
@@ -36,7 +36,7 @@ else:
     import non_equity_commodities as commodities
     import non_equity_us_nav, non_equity_hk_nav
     from non_equity_products import gain_interval
-    from fetch_kline_data import FT_UCITS_XID_MAP, parse_ft_batch_series
+    from fetch_kline_data import FT_UCITS_XID_MAP, UCITS_LONDON_USD_TICKERS, parse_ft_batch_series
     from gir_core.time_cst import parse_edition_id
     from providers import http as issuer_http
     from state_transaction import install_locked, state_read_lock, state_write_lock
@@ -367,7 +367,7 @@ def ishares_nav(raw, code):
         if not re.fullmatch(r"https?://www\.ishares\.com/.+/products/" + provider_path + r"/[^#]+#fund", fund_id):
             raise ValueError("基金份额标识未与发行人产品编号匹配")
         if code in {"CNDX", "CSPX", "SWDA", "IUIT"}:
-            counter = "IWDA" if code == "SWDA" else code
+            counter = UCITS_LONDON_USD_TICKERS.get(code, code)
             if f'"{counter} LN"' not in unescape(html):
                 raise ValueError("发行人页面缺少伦敦美元柜台")
         nav_candidates = [prop for row in data if row.get("@id") == fund_id.removesuffix("#fund") + "#key-datapoints"
@@ -436,11 +436,18 @@ def positive(value):
     return n
 
 
-UCITS_LONDON_USD_TICKERS = {
-    # LSE dual-currency listings: query the USD counter so currency verification matches VENUES["爱尔兰UCITS"].
-    "SWDA": "IWDA",
-    "EQQQ": "EQQU",
-}
+def listing_metadata(product):
+    """Keep permanent catalogue IDs separate from the actual London quote counter."""
+    if product.get("channel") != "爱尔兰UCITS":
+        return {}
+    code = product["code"]
+    ticker = UCITS_LONDON_USD_TICKERS.get(code, code)
+    isin = re.search(r"\bIE[A-Z0-9]{10}\b", str(product.get("yield_or_pe", "")))
+    return {
+        "listing_code": ticker, "listing_venue": "LSE", "quote_currency": "USD", "quote_unit": "USD",
+        "listing_channel": "爱尔兰实物金 ETC" if code == "IGLN" else "爱尔兰 UCITS",
+        **({"isin": isin.group(0)} if isin else {}),
+    }
 
 
 def symbol_for(code, venue):

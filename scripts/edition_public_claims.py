@@ -152,22 +152,42 @@ def reconcile(root, edition):
     if not dossiers:
         return []
     oldest = min(forecast_research.timestamp(d["sealed_at"]) for d in dossiers.values())
-    receipts = deployments(oldest)
+    # A later deployment often still contains the seal of a superseded draft.
+    # Only the actual edition selected at that commit may receive its timestamp.
+    by_edition = {}
+    for rec in sorted(deployments(oldest), key=lambda r: forecast_research.timestamp(r["public_at"])):
+        state = subprocess.run(["git", "-C", str(root), "cat-file", "blob",
+                                rec["commit"] + ":" + edition_research.MARKET.as_posix()],
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15)
+        if state.returncode:
+            continue  # Missing local Git history cannot prove publication.
+        live = json.loads(state.stdout)
+        by_edition.setdefault(live["edition_id"], []).append(rec)
     added = []
-    for path, sealed in dossiers.items():
-        for rec in receipts:
+    conflicts = []
+    for path, sealed in sorted(dossiers.items()):
+        for rec in by_edition.get(sealed["edition_id"], ()):
             name = path.relative_to(root).as_posix()
-            blob = subprocess.run(["git", "-C", str(root), "show", rec["commit"] + ":" + name],
-                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-            if blob.returncode or blob.stdout != path.read_bytes():
+            if forecast_research.timestamp(rec["public_at"]) < forecast_research.timestamp(sealed["sealed_at"]):
                 continue
+            blob = subprocess.run(["git", "-C", str(root), "cat-file", "blob", rec["commit"] + ":" + name],
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15)
+            if blob.returncode:
+                continue
+            if blob.stdout != path.read_bytes():
+                conflicts.append(f"{sealed['edition_id']} 封存清单不一致")
+                break
             events = []
             missed = 0
             now = datetime.now(timezone.utc).isoformat()
             for market, track in sealed["tracks"].items():
-                draft = subprocess.check_output(["git", "-C", str(root), "show", rec["commit"] + ":" + track["path"]])
-                if sha256(draft).hexdigest() != track["sha256"]:
-                    raise ValueError("已部署正文与预先封存的原句不符")
+                result = subprocess.run(["git", "-C", str(root), "cat-file", "blob",
+                                         rec["commit"] + ":" + track["path"]],
+                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15)
+                draft = result.stdout
+                if result.returncode or sha256(draft).hexdigest() != track["sha256"]:
+                    conflicts.append(f"{sealed['edition_id']} {market} 缺原件或已部署正文与预先封存的原句不符")
+                    break
                 for rule in track["rules"]:
                     if forecast_research.timestamp(rec["public_at"]) >= forecast_research.timestamp(rule["window_start"]):
                         missed += 1
@@ -175,30 +195,33 @@ def reconcile(root, edition):
                     line = draft.decode().split(rule["source_quote"])[0].count("\n") + 1
                     source = f"{WEB}/blob/{rec['commit']}/{track['path']}#L{line}"
                     events.append(event(market, rule, rec["public_at"], now, rec["proof"], source))
-            with state_write_lock(root):
-                out = path.parent / "deployment.json"
-                if out.exists():
-                    break
-                raw, rows = forecast_research.read_ledger(root / forecast_research.LEDGER)
-                complete, delta = forecast_research.append_events(rows, events, forecast_research.timestamp(now))
-                receipt = {**rec, "edition_id": sealed["edition_id"], "manuscripts_sha256": sha256(blob.stdout).hexdigest(),
-                           "rules_evidenced_before_window": len(events), "rules_already_started": missed, "checked_at": now}
-                if __package__:
-                    from .published_equity_accuracy import issued_scorecard_rows
-                else:
-                    from published_equity_accuracy import issued_scorecard_rows
-                # Early archives may lack the manual scorecard. Sealed manuscript verification remains independent.
-                has_card = subprocess.run(["git", "-C", str(root), "cat-file", "-e", rec["commit"] + ":equity/daily/SCORECARD.md"],
-                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                if has_card.returncode == 0:
-                    receipt["scorecard_rows"] = issued_scorecard_rows(root, rec["commit"], sealed["edition_id"][:10], sealed["tracks"])
-                writes = []
-                if delta:
-                    writes, _ = forecast_research.updated_files(root, raw + delta, complete, delta, forecast_research.timestamp(now))
-                writes.append((out, encode(receipt)))
-                install_locked(root, writes)
-                added.append(receipt)
+            else:
+                with state_write_lock(root):
+                    out = path.parent / "deployment.json"
+                    if out.exists():
+                        break
+                    raw, rows = forecast_research.read_ledger(root / forecast_research.LEDGER)
+                    complete, delta = forecast_research.append_events(rows, events, forecast_research.timestamp(now))
+                    receipt = {**rec, "edition_id": sealed["edition_id"], "manuscripts_sha256": sha256(blob.stdout).hexdigest(),
+                               "rules_evidenced_before_window": len(events), "rules_already_started": missed, "checked_at": now}
+                    if __package__:
+                        from .published_equity_accuracy import issued_scorecard_rows
+                    else:
+                        from published_equity_accuracy import issued_scorecard_rows
+                    # Early archives may lack the manual scorecard. Sealed manuscript verification remains independent.
+                    has_card = subprocess.run(["git", "-C", str(root), "cat-file", "-e", rec["commit"] + ":equity/daily/SCORECARD.md"],
+                                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    if has_card.returncode == 0:
+                        receipt["scorecard_rows"] = issued_scorecard_rows(root, rec["commit"], sealed["edition_id"][:10], sealed["tracks"])
+                    writes = []
+                    if delta:
+                        writes, _ = forecast_research.updated_files(root, raw + delta, complete, delta, forecast_research.timestamp(now))
+                    writes.append((out, encode(receipt)))
+                    install_locked(root, writes)
+                    added.append(receipt)
             break
+    if conflicts:
+        raise ValueError("原稿与部署冲突，其他期号已独立核对。" + "、".join(conflicts))
     return added
 
 

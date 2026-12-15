@@ -84,8 +84,8 @@ class NonEquityActuarialP0Tests(unittest.TestCase):
         self.assertEqual(caps["mixed"]["a_front_cap_pct"], 0.50)
         self.assertEqual(caps["bond"]["a_front_cap_pct"], 0.30)
         self.assertEqual(caps["equity"]["c_service_cap_pa_pct"], 0.40)
-        self.assertEqual(caps["mixed"]["c_service_cap_pa_pct"], 0.20)
-        self.assertEqual(caps["bond"]["c_service_cap_pa_pct"], 0.15)
+        self.assertEqual(caps["mixed"]["c_service_cap_pa_pct"], 0.40)
+        self.assertEqual(caps["bond"]["c_service_cap_pa_pct"], 0.20)
 
         # Statutory full cap (0.8% A vs 0.4%/yr C capped at >1yr): A never breaks even without discount!
         eq_default = non_equity_v2.fund_ac_breakeven_days(fund_type="equity")
@@ -121,7 +121,7 @@ class NonEquityActuarialP0Tests(unittest.TestCase):
             )
             self.assertEqual(res["first_mortgage_monthly_deduction_rmb"], 1000.0)
             self.assertEqual(res["annual_iit_tax_saving_rmb"], expected_saving)
-            self.assertTrue(res["keep_small_tail_recommended"])
+            self.assertIsNone(res["keep_small_tail_recommended"])
             self.assertGreater(res["keep_small_tail_zero_cost_principal_rmb"], 30000.0)
 
         # Small tail (100k RMB at 3.20%, 20% bracket -> 2,400/yr tax saving => 0.80% net hurdle < 1.70% yield!)
@@ -133,7 +133,7 @@ class NonEquityActuarialP0Tests(unittest.TestCase):
             remaining_principal_rmb=100000.0,
         )
         self.assertAlmostEqual(tail["effective_mortgage_hurdle_pct"], 0.80, places=2)
-        self.assertFalse(tail["prefer_prepay"])
+        self.assertTrue(tail["prefer_prepay"])  # Only 12 future months qualify, versus 240 payments.
 
 
 class CrossBorderThreeRouteP0Tests(unittest.TestCase):
@@ -241,8 +241,8 @@ class CrossBorderThreeRouteP0Tests(unittest.TestCase):
         # 513130 (1.29% look-through) sorts AFTER 513180 (0.65%) and 03033 (1.04%)
         self.assertEqual(parsed["hstechSorted"], ["513180", "03033", "513130"])
         self.assertIn("<strong>1.29%</strong>", parsed["feeTd513130"])
-        self.assertIn("（穿透总费，含境内0.25%+底层1.04%）", parsed["feeTd513130"])
-        self.assertEqual(parsed["feeInline513130"], "1.29%（穿透总费，含境内0.25%+底层1.04%）")
+        self.assertIn("（按满仓且无减免估算，境内0.25%+底层1.04%）", parsed["feeTd513130"])
+        self.assertEqual(parsed["feeInline513130"], "1.29%（按满仓且无减免估算，境内0.25%+底层1.04%）")
         # 159509 / 161226 / 164824 visible danger pill warnings with secondary execution_note
         self.assertIn('class="role-pill role-danger"', parsed["pill159509"])
         self.assertIn("高危警戒 · 高溢价回避", parsed["pill159509"])
@@ -273,7 +273,7 @@ class CrossBorderThreeRouteP0Tests(unittest.TestCase):
                  us_wht_pct=10, crs_china_iit=False, ucits_mode="acc", qdii_sub_fee_pct=0.0,
                  fx_roundtrip_pct=0.60, wire_roundtrip_rmb=600.0, usd_cny=6.7052),
             # Critical IRS $60k gross FMV test: 22万 RMB at 7.20 USD/CNY over 10y @ 8% gross:
-            # initUsd = $30,556 (< $60k); gross FMV cap/7.20 ≈ $63,914 (> $60k!);
+            # initUsd = $30,423 (< $60k); gross FMV cap/7.20 ≈ $63,914 (> $60k!);
             # post-China-CGT/exit-FX finalVal/7.20 ≈ $56,829 (< $60k — old bug missed estate trigger!).
             dict(principal_wan=22, years=10, gross_return_pct=8.0, div_yield_pct=1.4, qdii_premium_pct=2.0,
                  us_wht_pct=10, crs_china_iit=True, ucits_mode="acc", qdii_sub_fee_pct=0.0,
@@ -318,7 +318,11 @@ class CrossBorderThreeRouteP0Tests(unittest.TestCase):
             items = re.findall(r'<div class="route3-item.*?</div></div>', html_out)
             # Extract all finalVal (¥XX.XX 万) and CAGR (X.XX%) in order of the 4 routes
             vals_wan = [float(x) for x in re.findall(r'<div class="route3-val">¥([0-9]+\.[0-9]{2}) 万', html_out)]
-            cagrs = [float(x) for x in re.findall(r'扣费税后年化 (-?[0-9]+\.[0-9]{2})%', html_out)]
+            caption = "扣费税后年化" if sc["crs_china_iit"] else "未计中国居民个税的年化"
+            if not sc["crs_china_iit"]:
+                self.assertNotIn("税后净终值最高", html_out)
+                self.assertIn("未计中国居民个税的终值最高", html_out)
+            cagrs = [float(x) for x in re.findall(caption + r' (-?[0-9]+\.[0-9]{2})%', html_out)]
             self.assertEqual(len(vals_wan), 4, f"scenario {idx}")
             self.assertEqual(len(cagrs), 4, f"scenario {idx}")
             for r_py, js_wan, js_cagr in zip(py_rows, vals_wan, cagrs):
@@ -336,7 +340,7 @@ class CrossBorderThreeRouteP0Tests(unittest.TestCase):
                 # Sanity check that post-CGT finalVal/7.20 IS below $60k (the old bug!)
                 self.assertLess(us_py["final_val"] / sc["usd_cny"], 60000.0)
                 # Yet JS uses gross FMV cap/7.20 > $60,000 and warns "高于 $60,000 USD"
-                self.assertIn("初始约 $30,556 USD（未超过 $60,000 USD 门槛）", html_out)
+                self.assertIn("初始约 $30,423 USD（未超过 $60,000 USD 门槛）", html_out)
                 self.assertIn("模拟期末美国所在地资产市值高于 $60,000 USD", html_out)
 
     def test_node_wallet_5y_deposit_insurance_split_and_gold_zero_rounding(self) -> None:
@@ -363,9 +367,9 @@ class CrossBorderThreeRouteP0Tests(unittest.TestCase):
             # 65.7143万 => stab=460,000 (5Y=501,400 > 500k => SPLIT into >=2 banks!)
             # 67.1429万 => stab=470,000 (5Y=512,300 > 500k => SPLIT into >=2 banks!)
             # goldAllowed=true, gold_cap_pct=0 => goldPct=0, odd total => goldAmt === 0 & exact sum!
-            "const c450 = runCase(64.2857, 'conservative', {gold_new_buy_allowed: false, eq_cap_pct: 0});\n"
-            "const c460 = runCase(65.7143, 'conservative', {gold_new_buy_allowed: false, eq_cap_pct: 0});\n"
-            "const c470 = runCase(67.1429, 'conservative', {gold_new_buy_allowed: false, eq_cap_pct: 0});\n"
+            "const c450 = runCase(60, 'conservative', {gold_new_buy_allowed: false, eq_cap_pct: 0});\n"
+            "const c460 = runCase(61.3333, 'conservative', {gold_new_buy_allowed: false, eq_cap_pct: 0});\n"
+            "const c470 = runCase(62.6667, 'conservative', {gold_new_buy_allowed: false, eq_cap_pct: 0});\n"
             "const cGoldZero = runCase(13.3333, 'balanced', {gold_new_buy_allowed: true, gold_cap_pct: 0, eq_cap_pct: 33});\n"
             "console.log(JSON.stringify({c450, c460, c470, cGoldZero}));\n"
         )
@@ -426,7 +430,7 @@ class CrossBorderThreeRouteP0Tests(unittest.TestCase):
         self.assertIn('class="role-pill role-danger" title="本期场内交易状态待核。">高危警戒 · 高溢价回避</span>', html_no_cheap)
         # 513130 displays look-through TER breakdown AND is NOT flagged role-danger
         self.assertIn("<strong>1.29%</strong>", html_no_cheap)
-        self.assertIn("（穿透总费，含境内0.25%+底层1.04%）", html_no_cheap)
+        self.assertIn("（按满仓且无减免估算，境内0.25%+底层1.04%）", html_no_cheap)
         self.assertFalse(build_site._is_etf_high_risk(sample_etfs[1]))
 
         # 2. When a non-locked ETF has verified numeric mispricing_pct >= 2.0, causal-cheap button renders with count
@@ -591,7 +595,7 @@ class PortalAHGoldAndUsdJpyP0Tests(unittest.TestCase):
         for row in live_rows:
             if row["ah_premium_pct"] is not None:
                 self.assertTrue(row.get("quote_date"))
-                self.assertIn(row.get("quote_tier"), ("收盘核验", "官方收件", "官方收盘", "双源核验", "盘中参考", None))
+                self.assertIn(row.get("quote_tier"), ("收盘核验", "官方收件", "官方收盘", "双源核验", "盘中参考", "行情收件", None))
 
     def test_gold_locked_stock_never_renders_row_g_when_blocked_and_unlocks_on_green_light(self) -> None:
         # 1. Red-light locked (lower rating): never renders row-g / act-g

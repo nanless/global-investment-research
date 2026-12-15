@@ -181,6 +181,27 @@ def _build_and_lint(
     ):
         result = _run([sys.executable, "-B", str(root / "scripts" / script), *args], env, cwd=root)
         print(_checked(result, script), end="")
+    # Preflight tests the engine; the built revision repeats all six checks on
+    # the rendered reports. Missing evidence here cannot fall back to preflight.
+    if (root / "scripts/models_v2/promotion_gate.py").is_file():
+        mod, _ = _load_promotion_modules(root)
+        try:
+            manifest = json.loads((output / "manifest.json").read_bytes())
+            edition = json.loads((root / "equity/state/market_state.json").read_bytes())["edition_id"]
+        except (OSError, ValueError, KeyError) as exc:
+            raise RuntimeError("Promotion Gate violation: missing build evidence") from exc
+        if not isinstance(manifest, dict) or manifest.get("edition_id") != edition or manifest.get("site_profile") != effective_profile:
+            raise RuntimeError("Promotion Gate violation: edition or profile mismatch")
+        status = manifest.get("promotion_gate_status") or {}
+        if not isinstance(status, dict):
+            raise RuntimeError("Promotion Gate violation: invalid status")
+        proofs = status.get("evidence_sha256") or {}
+        if (not isinstance(proofs, dict) or set(proofs) != set(mod.TRACK_IDS)
+                or status.get("tracks_audited") != len(mod.TRACK_IDS)
+                or status.get("total_tracks") != len(mod.TRACK_IDS)
+                or status.get("tampered_tracks") != []
+                or not all(isinstance(v, str) and re.fullmatch("[a-f0-9]{64}", v) for v in proofs.values())):
+            raise RuntimeError("Promotion Gate violation: incomplete reader evidence")
 
 
 def _check_no_transient_patch_files(root: Path) -> None:
@@ -753,6 +774,8 @@ def _audit_single_promotion_verdict(
             f"invalid or non-empty failed_gates={declared_failed!r} conflicts with promoted/directional status."
         )
 
+    if promotion_gate_mod is None or not promotion_gate_mod.verified_verdict(track_name, verdict):
+        raise RuntimeError(f"Promotion Gate violation on track '{track_name}': original candidate evidence required.")
     if isinstance(verdict.get("candidate_report"), dict) and promotion_gate_mod is not None:
         recheck = promotion_gate_mod.evaluate_promotion_gate(verdict["candidate_report"])
         if recheck.get("promoted") is not True:
@@ -1015,30 +1038,6 @@ def _load_promotion_modules(root: Path | None = None) -> tuple[Any, Any | None]:
         sys.modules.update(saved_modules)
 
 
-def _load_gold_entry_rules(root: Path) -> Any | None:
-    rules_path = root / "gold" / "entry_rules.py"
-    if not rules_path.is_file():
-        return None
-    mod_name = "_gir_publish_gold_entry_rules"
-    spec = importlib.util.spec_from_file_location(mod_name, rules_path)
-    if spec is None or spec.loader is None:
-        return None
-    mod = importlib.util.module_from_spec(spec)
-    prev_dont_write = sys.dont_write_bytecode
-    prev_mod = sys.modules.get(mod_name)
-    sys.dont_write_bytecode = True
-    sys.modules[mod_name] = mod
-    try:
-        spec.loader.exec_module(mod)
-    finally:
-        sys.dont_write_bytecode = prev_dont_write
-        if prev_mod is None:
-            sys.modules.pop(mod_name, None)
-        else:
-            sys.modules[mod_name] = prev_mod
-    return mod
-
-
 def _check_promotion_gate(
     root: Path,
     *,
@@ -1046,7 +1045,8 @@ def _check_promotion_gate(
     gold_snapshot: dict[str, Any] | None = None,
     market_state: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Read-only 6-Gate Promotion Gate & Gold Red-Light Lock audit (<2s, zero writes)."""
+    """Audit snapshots, then validate the actual six reports when provided or run directly."""
+    direct_audit = governance_payload is None and gold_snapshot is None and market_state is None
     gold: dict[str, Any] = {}
     if isinstance(gold_snapshot, dict):
         gold = gold_snapshot
@@ -1074,6 +1074,21 @@ def _check_promotion_gate(
     regime_axes_mod: Any | None = None
     engine_verified = False
     gold_dual_track_checked = False
+
+    if gold.get("edition_id") and equity.get("edition_id"):
+        # Current D1 receipts bind the full history. Rendering shards may include an
+        # intraday quote or observations collected after the gold cutoff.
+        if str(REPO_ROOT) not in sys.path:
+            sys.path.insert(0, str(REPO_ROOT))
+        from scripts.gir_core.gold_authorization import verify_gold_execution
+        try:
+            auth = verify_gold_execution(
+                gold, edition=equity["edition_id"], cutoff=equity.get("as_of_cst"), root=root,
+            )
+        except (ValueError, TypeError, KeyError) as exc:
+            raise RuntimeError(f"Gold Dual-Track integrity failure: {exc}") from exc
+        gold_red_light = not auth["right_authorized"]
+        gold_dual_track_checked = True
 
     if (root / "scripts" / "models_v2" / "promotion_gate.py").is_file():
         promotion_gate_mod, regime_axes_mod = _load_promotion_modules(root)
@@ -1125,58 +1140,15 @@ def _check_promotion_gate(
                             "Compliance violation: BTC liquidity thermometer must remain read-only with 0% allocation."
                         )
 
-                entry_rules_mod = _load_gold_entry_rules(root)
-                series = core_doc.get("series") if isinstance(core_doc.get("series"), dict) else {}
-                if entry_rules_mod is not None and series:
-                    xau_bars = (series.get("cmd_XAU") or {}).get("bars") or []
-                    xau_prices = [
-                        float(b[4])
-                        for b in xau_bars
-                        if isinstance(b, list)
-                        and len(b) >= 5
-                        and _finite_float_strict(b[4]) is not None
-                        and float(b[4]) > 0.0
-                    ]
-                    if len(xau_prices) >= 21:
-                        dfii_bars = (series.get("rate_DFII10") or {}).get("bars") or []
-                        dfii_vals = [
-                            float(b[4])
-                            for b in dfii_bars
-                            if isinstance(b, list)
-                            and len(b) >= 5
-                            and _finite_float_strict(b[4]) is not None
-                        ]
-                        dfii_lag1 = dfii_vals[:-1]
-                        pit_override = _finite_float_strict(gold.get("dfii10_percentile_20y"))
-                        use_pit_override = (
-                            (pit_override / 100.0)
-                            if (len(dfii_lag1) < 60 and pit_override is not None)
-                            else None
-                        )
-                        gdt_live = entry_rules_mod.evaluate_gold_dual_track(
-                            gold_prices=xau_prices,
-                            gvz_ann_pct=_finite_float_strict(gold.get("gvz_close")),
-                            dfii10_pit_percentile=use_pit_override,
-                            dfii10_history_lag1=dfii_lag1 if dfii_lag1 else None,
-                        )
-                        cap_a = _finite_float_strict(gdt_live.get("track_a_pct"))
-                        cap_b = _finite_float_strict(gdt_live.get("track_b_pct"))
-                        cap_tot = _finite_float_strict(gdt_live.get("total_gold_cap_pct"))
-                        if (
-                            gdt_live.get("status") != "ok"
-                            or cap_a is None
-                            or cap_b is None
-                            or cap_tot is None
-                            or not (0.0 <= cap_a <= 7.0 + 1e-6)
-                            or not (0.0 <= cap_b <= 8.0 + 1e-6)
-                            or not (0.0 <= cap_tot <= 15.0 + 1e-6)
-                        ):
-                            raise RuntimeError(
-                                f"Gold Dual-Track integrity failure: invalid live output {gdt_live!r}."
-                            )
-                        gold_dual_track_checked = True
-
     tracks_audited = 0
+    if direct_audit and engine_verified and equity and root.resolve() == REPO_ROOT.resolve():
+        if __package__:
+            from .models_v2.global_all_assets import evaluate_global_all_assets
+        else:
+            from models_v2.global_all_assets import evaluate_global_all_assets
+        tracks = evaluate_global_all_assets(root, include_live_fetch=False)["promotion_gate_status"]
+        promotion_gate_mod.audit_track_reports(tracks, equity["edition_id"])
+        governance_payload = {"promotion_gate_status": tracks}
     if governance_payload is not None:
         tracks_audited += _audit_governance_payload(
             governance_payload,

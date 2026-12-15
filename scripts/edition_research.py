@@ -6,7 +6,7 @@ import argparse
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import contextlib
 import fcntl
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 import json
 import os
@@ -457,6 +457,33 @@ def _global_news_focus(root, edition, dossiers, funds, recently_reviewed, alert_
     return [preferred.get(name.partition("_")[0], name) for name in planned]
 
 
+def prior_publication(root, edition, cutoff):
+    """Restrict the search floor to the latest successful, content-bound deployment."""
+    directory = root / MARKET.parent / "editorial_forecasts"
+    candidates = []
+    for path in directory.glob("*/deployment.json"):
+        prior = path.parent.name
+        if prior == edition or prior[:15] > edition[:15]:
+            continue
+        receipt = json.loads(path.read_bytes())
+        published = datetime.fromisoformat(receipt["public_at"])
+        if published > cutoff:
+            continue
+        manuscript = path.with_name("manuscripts.json")
+        raw = manuscript.read_bytes()
+        sealed = json.loads(raw)
+        stop = datetime.fromisoformat(sealed["as_of_cst"])
+        if (receipt["edition_id"] != prior or sealed["edition_id"] != prior
+                or not receipt.get("proof") or sha256(raw).hexdigest() != receipt["manuscripts_sha256"]
+                or not stop <= datetime.fromisoformat(sealed["sealed_at"]) <= published):
+            raise ValueError(f"前次公开部署与封存稿不一致：{prior}")
+        candidates.append((published, stop, (path.relative_to(root), manuscript.relative_to(root))))
+    if not candidates:
+        return None, ()
+    _, stop, paths = max(candidates)
+    return stop, paths
+
+
 def _capture_news_candidates(root, edition, deadline, *, followup=False):
     phase = "edition" if followup else "collect"
     try:
@@ -478,9 +505,13 @@ def _capture_news_candidates(root, edition, deadline, *, followup=False):
             first = DIRECTORY / edition / NEWS_CANDIDATES_FILE
             extra = followup and (root / first).is_file()
             since = earliest - timedelta(days=1)
+            previous, _ = prior_publication(root, edition, now)
+            if previous:
+                since = min(since, previous)
             if extra:
                 prior, _ = _read_news_attachment(root, edition, first)
-                if set(due).issubset(_completed_news_sources(prior)):
+                if (set(due).issubset(_completed_news_sources(prior))
+                        and (not previous or (prior.get("since") and datetime.fromisoformat(prior["since"]) <= previous))):
                     since = datetime.fromisoformat(prior["started_at"]) - NEWS_CANDIDATES_REFRESH_AGE
             focus = [arg for name in targets for arg in ("--focus", name)]
             if batch:
@@ -535,6 +566,18 @@ def fingerprints(root, edition):
                 "non_equity_commodities", "non_equity_rates", "non_equity_products", "non_equity_funds",
                 "non_equity_credit", "non_equity_benchmarks")
     files = [state_dir / path for path in primary]
+    # Reverification must follow the original seal even when a subsequent
+    # reconciliation supplies additional deployment receipts.
+    existing = _seal_path(root, edition)
+    if existing.is_file():
+        original = _validate_seal(root, edition, existing.read_bytes())
+        files.extend(Path(name) for name in original["files"] if Path(name).parent == frozen_inputs.MODEL_VERSIONS)
+        files.extend(Path(name) for name in original["files"]
+                     if name.startswith("equity/state/editorial_forecasts/") and
+                     Path(name).parent.name != edition and Path(name).name in ("deployment.json", "manuscripts.json"))
+    elif edition[:15] >= GLOBAL_NEWS_DISCOVERY_FROM and state.get("as_of_cst"):
+        _, prior_files = prior_publication(root, edition, datetime.fromisoformat(state["as_of_cst"]))
+        files.extend(prior_files)
     files.extend(state_dir / folder / "latest.json" for folder in pointers)
     for key, directory in (("inventory", "edition_inventory"), ("filings", "edition_disclosures")):
         if read_record(root, edition, key)["attempts"][-1]["status"] == "ok":
@@ -760,7 +803,22 @@ def bind(root, edition):
                 if sha256(raw).hexdigest() != digest:
                     raise ValueError(f"封存前研究原件发生变化：{name}")
                 blobs[digest] = raw
-            writes = frozen_inputs._model_blob_writes(root, blobs)
+            # The pre-close freeze can precede this edition's chart generation.
+            # Bind the actual closing model manifest in the same atomic transaction.
+            if frozen_inputs.manifest_path(edition).as_posix() in hashes:
+                staged = frozen_inputs._model_version(root, now.astimezone(timezone.utc), closing=True)
+                versions = [(path, body) for path, body in staged
+                            if path.parent == root / frozen_inputs.MODEL_VERSIONS]
+                if len(versions) != 1:
+                    raise ValueError("封口缺少当刊完整模型输入，请检查各必需文件的期号与实收时间")
+                version, body = versions[0]
+                if json.loads(body)["edition_id"] != edition:
+                    raise ValueError("封口模型版本与期号不同")
+                signature = sha256(body).hexdigest()
+                hashes[version.relative_to(root).as_posix()] = signature
+                blobs[signature] = body
+                writes.extend(staged)
+            writes = list(dict(writes + frozen_inputs._model_blob_writes(root, blobs)).items())
             doc.update(schema_version=2, sealed_at=now.isoformat())
             if _parent_edition(edition):
                 state = json.loads((root / MARKET).read_bytes())

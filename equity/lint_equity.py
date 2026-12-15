@@ -2885,6 +2885,9 @@ def _check_policy_calendar(
         sys.path.insert(0, scripts_dir)
     from source_links import is_yahoo_hk_quote_reference, POLICY_EVENT_AUDIT_START, is_https_source, is_policy_event_source, policy_extra_source_error, valid_policy_event_window
 
+    from gir_core import news_materials
+    from gir_core.events import evidence_time
+
     audit_events = enforce_live_contract and (state_edition_id or "")[:15] >= POLICY_EVENT_AUDIT_START
     errs: list[str] = []
     try:
@@ -2949,6 +2952,15 @@ def _check_policy_calendar(
                 errs.append(f"Gate 4 失败：policy_calendar.json 存在重复 policy_brief id: {bid}")
             else:
                 seen_bids.add(bid)
+            if enforce_live_contract:
+                try:
+                    clock = evidence_time(b)
+                    if clock and as_of_dt and clock > as_of_dt:
+                        raise ValueError("简报实收或核验晚于权益截点")
+                    news_materials.verify_brief_receipt(
+                        b, lambda path: news_materials.read_material(BASE_DIR.parent, path))
+                except (OSError, ValueError, TypeError, KeyError) as exc:
+                    errs.append(f"Gate 4 失败：policy_briefs[{idx}]({bid}) 原件时点或回执异常（{exc}）")
             for fk in ("date_cst", "region", "category", "impact_tier", "authority", "headline", "summary", "market_impact"):
                 val = b.get(fk)
                 if not isinstance(val, str) or not val.strip():

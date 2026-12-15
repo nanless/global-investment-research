@@ -10,8 +10,8 @@ Safely prunes unreferenced content-addressed input snapshots while strictly pres
      registered forward trial/registration window, so historical settlement replays
      never lose an eligible observation.
 
-Default mode is --dry-run. Pass --apply to delete unreachable orphans atomically
-under `scripts.state_transaction.state_write_lock`.
+Default mode is --dry-run. Pass --apply --verify-archive-branch BRANCH to
+delete verified unreachable orphans atomically under `scripts.state_transaction.state_write_lock`.
 """
 
 from __future__ import annotations
@@ -50,10 +50,13 @@ PURE_CAS_DIRS: tuple[str, ...] = (
     "equity/state/sector_challenger_inputs",
     "equity/state/sector_challenger_history_inputs",
     "equity/state/equity_funding_inputs",
-    "equity/state/non_equity_credit",
     "equity/state/frozen_research/objects",
     "equity/state/forward_trials/inputs",
 )
+
+# read_packet(known_at=...) selects any historical credit vintage, without a
+# lower bound from a registered trial. All dates must remain available.
+FULL_HISTORY_STORES = ("equity/state/non_equity_credit",)
 
 # Chronological stores whose top-level SHA files are globbed during trial settlement.
 # Key -> (store_rel_dir, trial_glob_pattern, timestamp_field_in_trial)
@@ -321,7 +324,7 @@ def build_gc_plan(
     cas_by_sha: dict[str, list[Path]] = {}
     cas_store_by_path: dict[Path, str] = {}
 
-    for rel_dir in PURE_CAS_DIRS:
+    for rel_dir in (*PURE_CAS_DIRS, *FULL_HISTORY_STORES):
         recursive = rel_dir.endswith("/objects")
         for path in _iter_cas_files(repo, rel_dir, recursive=recursive):
             if path.is_symlink():
@@ -330,7 +333,7 @@ def build_gc_plan(
             cas_by_sha.setdefault(object_digest(path), []).append(resolved)
             cas_store_by_path[resolved] = rel_dir
 
-    chronological_cutoffs: dict[str, datetime | None] = {}
+    chronological_cutoffs: dict[str, datetime | None] = dict.fromkeys(FULL_HISTORY_STORES)
     for rel_dir, trial_glob, field in CHRONOLOGICAL_STORES:
         chronological_cutoffs[rel_dir] = _earliest_trial_cutoff(repo, trial_glob, field)
         for path in _iter_cas_files(repo, rel_dir, recursive=False):
@@ -346,24 +349,43 @@ def build_gc_plan(
     cas_edges: dict[Path, set[str]] = {}
 
     protected_chronological = 0
-    for path in repo.rglob("*"):
-        if not path.is_file():
-            continue
+    def files_to_scan():
+        for directory, names, basenames in os.walk(repo, followlinks=False):
+            parent = Path(directory)
+            names[:] = [name for name in names if name not in SKIP_TOP_DIRS
+                        and parent / name != repo / "research/source-archive"]
+            for name in basenames:
+                candidate = parent / name
+                if candidate.is_file() and not candidate.is_symlink():
+                    yield candidate
+
+    for path in files_to_scan():
         rel = path.relative_to(repo)
-        parts = rel.parts
-        if not parts or parts[0] in SKIP_TOP_DIRS or "__pycache__" in parts:
-            continue
-        if parts[:2] == ("research", "source-archive"):
-            continue
         resolved = path.resolve()
         is_cas = resolved in cas_paths
         if not is_cas and path.suffix not in SCAN_EXTENSIONS and not path.name.endswith(".json.gz"):
             continue
         if is_cas:
             raw = checked_object_bytes(path)
-            if path.name.endswith((".json", ".json.gz")):
-                json.loads(raw)
-            text = raw.decode("utf-8")
+            if cas_store_by_path[resolved].endswith("/objects"):
+                # Seals hash the original file bytes. The CAS extension only describes
+                # the outer envelope. An original may itself be gzip, JSONL or prose.
+                if raw.startswith(b"\x1f\x8b"):
+                    raw = gzip.decompress(raw)
+                try:
+                    text = raw.decode("utf-8")
+                    json.loads(text)
+                except ValueError:
+                    # Unknown originals must survive, including any SHA references
+                    # embedded in a binary/text export. Never weaken canonical stores.
+                    digest = object_digest(path)
+                    root_refs.add(digest)
+                    retention_paths[digest] = (f"retained non-JSON original: {rel.as_posix()}",)
+                    text = raw.decode("latin-1")
+            else:
+                if path.name.endswith((".json", ".json.gz")):
+                    json.loads(raw)
+                text = raw.decode("utf-8")
         elif path.name.endswith(".json.gz"):
             text = gzip.decompress(path.read_bytes()).decode("utf-8")
             json.loads(text)
@@ -439,9 +461,32 @@ def build_gc_plan(
     )
 
 
+def confirmed_archive_tip(root: Path, branch: str) -> str:
+    """Require a pinned, independently recoverable archive before deleting files."""
+    env = _clean_git_env()
+    env.update(GIT_TERMINAL_PROMPT="0")
+    ref = f"refs/heads/{branch}"
+    local = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", ref],
+                           env=env, capture_output=True, timeout=15, text=True)
+    if local.returncode:
+        raise ValueError(f"No local archive branch {branch}")
+    tip = local.stdout.strip()
+    if not re.fullmatch(r"[a-f0-9]{40}", tip):
+        raise ValueError("Invalid archive commit")
+    remote = subprocess.run(["git", "-C", str(root), "ls-remote", "--exit-code", "--refs", "origin", ref],
+                            env=env, capture_output=True, timeout=30, text=True)
+    if remote.returncode or remote.stdout.strip() != f"{tip}\t{ref}":
+        raise ValueError(f"Archive {branch} is not confirmed on origin at {tip}. No files deleted.")
+    return tip
+
+
 def apply_gc_plan(root: Path = REPO_ROOT, *, verify_archive_branch: str | None = None) -> GCPlan:
     """Atomically delete all unreachable CAS orphans under state_write_lock."""
     repo = root.resolve()
+    if (repo / ".github/workflows/deploy-pages.yml").is_file():
+        if not verify_archive_branch:
+            raise ValueError("A published archive is required for garbage collection.")
+        verify_archive_branch = confirmed_archive_tip(repo, verify_archive_branch)
     with state_write_lock(repo):
         plan = build_gc_plan(repo, verify_archive_branch=verify_archive_branch)
         if verify_archive_branch and plan.archive_unverified_orphans:
@@ -493,6 +538,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.explain and (args.apply or not SHA256_RE.fullmatch(args.explain)):
         parser.error("--explain requires a SHA-256 digest in dry-run mode")
     repo = args.root.resolve()
+    if args.apply and not args.verify_archive_branch:
+        parser.error("--apply requires --verify-archive-branch with a verified archive revision")
 
     try:
         if args.apply:
@@ -506,7 +553,7 @@ def main(argv: list[str] | None = None) -> int:
                     detect_duplicates=not args.no_duplicates,
                 )
             mode = "dry-run"
-    except ValueError as exc:
+    except (OSError, EOFError, ValueError, subprocess.SubprocessError) as exc:
         print(f"[gc_state_inputs] ERROR: {exc}", file=sys.stderr)
         return 1
 

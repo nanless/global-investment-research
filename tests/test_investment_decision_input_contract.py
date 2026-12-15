@@ -29,6 +29,11 @@ class InvestmentDecisionInputContractTests(unittest.TestCase):
         verified = {
             "edition_id": EDITION,
             "as_of_short": "2026-12-02 18:00",
+            "sge_same_ts_premium_rmb": 1, "vix_close": 20, "spread_2y_ff_bp": 15,
+            "gold_dual_track": {
+                "status": "ok", "effective_vol_ann_pct": 21, "track_a_pct": 5,
+                "track_b_pct": 2, "tsmom_clipped": 0.5, "macro_factor": 0.7,
+            },
             "new_buy_allowed": True,
             "tier_code": "Tier 1",
             "tier1_passed": 4,

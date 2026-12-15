@@ -79,7 +79,18 @@ class EquityLiveNewsEvidenceTests(unittest.TestCase):
         }
         market = {"cross_market_linkages": {"rates_fx_chain": {
             "us2y_pct": 4.86, "us10y_pct": 5.07, "effr_pct": 3.89,
+            "us2y_observation_date": "2026-11-27", "effr_observation_date": "2026-11-27",
         }}}
+        market["as_of_cst"] = "2026-11-27T17:00:00+08:00"
+        market["cross_market_linkages"]["crisis_correlation_brake"] = {
+            "usdjpy_3d_evidence": {
+                "source_url": "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml",
+                "timezone": "Europe/Berlin", "local_time": "16:00", "price_type": "reference",
+                "available_at": "2026-11-27T09:00:00+08:00",
+                "start": {"date": "2026-11-23", "price": 160},
+                "end": {"date": "2026-11-26", "price": 156},
+            },
+        }
         days = [date(2026, 11, day).isoformat() for day in (24, 25, 26, 27)]
         values = (160, 159, 158, 156)
         klines = {"series": {"fx_USDJPY": {"bars": [[day, v, v, v, v] for day, v in zip(days, values)]}}}
@@ -94,6 +105,10 @@ class EquityLiveNewsEvidenceTests(unittest.TestCase):
         sources = {shock["source_id"] for shock in us_shocks}
         self.assertIn("quant:us_fed_real_rate", sources)
         self.assertIn("quant:boj_carry", sources)
+        self.assertEqual(us_metrics["usd_jpy_3d_pct"], -2.5)
+        market["cross_market_linkages"].pop("crisis_correlation_brake")
+        self.assertIsNone(us.extract_us_quant_signals(market, odds, klines, DAY)[1]["usd_jpy_3d_pct"])
+        self.assertIsNone(ashare.extract_liquidity_and_spillover_signals(market, odds, klines)[1]["usd_jpy_3d_pct"])
 
     def test_us_initial_claims_require_the_edition_and_their_own_timely_receipt(self):
         edition = "2026-12-03_1800"

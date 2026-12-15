@@ -184,14 +184,16 @@ def _recent_day(day, now):
             and (now - timedelta(days=1)).date().isoformat() <= day <= now.date().isoformat())
 
 
-def market_moves(state, gold, sectors, calendar):
+def market_moves(state, gold, sectors, calendar, *, include_satellites=True):
     """Select recent observations already in the candidate based on asset-specific thresholds."""
     cutoff = _clock(state.get("as_of_cst"))
     if cutoff is None:
         raise ValueError("新闻审查需要带时区的权益截点")
     rows = {}
 
-    def select(row, group, kind, default_session, now):
+    latest_close = {}
+
+    def select(row, group, kind, default_session, now, venue=None):
         move = row.get("change_pct")
         code, source = row.get("code"), row.get("source_url")
         if not isinstance(code, str) or not code or not _number(move) or abs(move) < MOVE_THRESHOLDS[kind]:
@@ -200,7 +202,17 @@ def market_moves(state, gold, sectors, calendar):
         stamped_day = ISO_DAY.search(observed) if isinstance(observed, str) else None
         day = row.get("observation_date") or (stamped_day[0] if stamped_day else None)
         if not _recent_day(day, now):
-            return
+            if not venue or not include_satellites:
+                return
+            if venue not in latest_close:
+                latest_close[venue] = next((
+                    local_day.isoformat() for offset in range(28)
+                    if quote_sessions.closing_quote_available(
+                        (local_day := now.date() - timedelta(days=offset)).isoformat(),
+                        venue, now.isoformat(), state.get("calendar_overrides", []))
+                ), None)
+            if not day or day != latest_close[venue]:
+                return
         at = quote_timestamp(observed, stamped_day[0] if stamped_day else day)
         if at is not None and at > now:
             return
@@ -216,9 +228,18 @@ def market_moves(state, gold, sectors, calendar):
         local_cutoff = cutoff.astimezone(zone)
         for row in (state.get("markets", {}).get(market) or {}).get("index_matrix", ()):
             kind = "volatility" if row.get("code") == "VIX" else "equity_index"
-            select(row, market, kind, "close", local_cutoff)
+            select(row, market, kind, "close", local_cutoff, quote_sessions.CASH_INDEX_MARKETS[market])
         for row in (sectors.get("markets", {}).get(market) or {}).get("sectors", ()):
-            select(row, market + "_sector", "sector", "close", local_cutoff)
+            select(row, market + "_sector", "sector", "close", local_cutoff, quote_sessions.CASH_INDEX_MARKETS[market])
+
+    if include_satellites:
+        for bucket in (state.get("non_us_global_satellite") or {}).get("markets", ()):
+            for row in bucket.get("benchmarks", ()):
+                venue = quote_sessions.index_quote_market("non_us_global_satellite", row)
+                if venue:
+                    local = cutoff.astimezone(ZoneInfo(quote_sessions.CASH_QUOTE_SESSIONS[venue][0]))
+                    default = "intraday" if "欧盘" in str(row.get("as_of")) else "close"
+                    select(row, "non_us_global_satellite", "equity_index", default, local, venue)
 
     for row in gold.get("index_matrix", ()):
         kind = "gold" if row.get("code") in {"XAU", "GC", "AU0", "Au99.99"} else "commodity"
@@ -296,7 +317,11 @@ def validate(review, candidate, claims, has_backfill):
         timing = brief.get("timing") or {}
         bound = _clock(timing.get("project_known_at"))
         if bound:
-            for url in brief.get("source_urls", ()):
+            # Bind only the original receipt, not unrelated supplemental links.
+            urls = brief.get("source_urls", ())
+            if not brief.get("event_id"):
+                urls = urls[:1]
+            for url in urls:
                 source_clocks.setdefault(_coverage_source(url), set()).add(bound)
     covered = set()
     unchanged_checks = set()

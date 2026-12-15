@@ -5,7 +5,7 @@ which required Chinese headlines/summaries verbatim inside English primary text)
 with a deterministic verification layer for structured event claims emitted by
 the in-session agent during Step 2A/2B:
 
-  - Strict anti-lookahead check (`published_at_cst <= cutoff_cst`)
+  - Check publication, acquisition and verification clocks against the same cutoff
   - Primary-source domain allowlist for L1 claims vs explicit `L2_hint` tier
     (which automatically clamps `direction` to `"vol_only"`)
   - Cryptographic SHA-256 verification against archived primary source bytes in
@@ -817,7 +817,11 @@ class CasSourceStore:
             self._packet_index[fallback_sha] = doc
         src_sha = doc["receipt"].get("source_sha256")
         if isinstance(src_sha, str) and SHA256_HEX_RE.fullmatch(src_sha):
-            self._packet_index[src_sha] = doc
+            previous = self._packet_index.get(src_sha)
+            old = _parse_claim_timestamp(previous["receipt"].get("received_at")) if previous else None
+            new = _parse_claim_timestamp(doc["receipt"].get("received_at"))
+            if not old or (new and new < old):
+                self._packet_index[src_sha] = doc
 
     def _safe_read_file(self, path: Path, base_dir: Path) -> bytes | None:
         try:
@@ -918,30 +922,22 @@ class CasSourceStore:
             return True
         return self._find_on_disk(sha256_hex) is not None
 
+    def entry(self, sha256_hex: str, source_url: str | None = None) -> Any:
+        if sha256_hex in self.overlay:
+            return self.overlay[sha256_hex]
+        if source_url and source_url in self.overlay:
+            return self.overlay[source_url]
+        if sha256_hex in self._packet_index:
+            return self._packet_index[sha256_hex]
+        return self._find_on_disk(sha256_hex)
+
     def resolve(
         self,
         sha256_hex: str,
         *,
         source_url: str | None = None,
     ) -> tuple[str | None, str | None, bool]:
-        """Resolve and cryptographically verify source bytes in a single pass.
-
-        Returns `(extracted_text, error_reason, found_in_store)`.
-        """
-        if sha256_hex in self.overlay:
-            text, err = _verify_and_extract_entry(self.overlay[sha256_hex], sha256_hex, source_url=source_url)
-            return text, err, True
-        if source_url and source_url in self.overlay:
-            text, err = _verify_and_extract_entry(self.overlay[source_url], sha256_hex, source_url=source_url)
-            return text, err, True
-        if sha256_hex in self._packet_index:
-            text, err = _verify_and_extract_entry(self._packet_index[sha256_hex], sha256_hex, source_url=source_url)
-            return text, err, True
-        disk_entry = self._find_on_disk(sha256_hex)
-        if disk_entry is not None:
-            text, err = _verify_and_extract_entry(disk_entry, sha256_hex, source_url=source_url)
-            return text, err, True
-        return None, "sha256_mismatch", False
+        return _resolve_from_store(self, sha256_hex, source_url=source_url)
 
 
 def _resolve_from_store(
@@ -949,35 +945,26 @@ def _resolve_from_store(
     sha256_hex: str,
     *,
     source_url: str | None = None,
+    receipt: dict | None = None,
 ) -> tuple[str | None, str | None, bool]:
-    """Resolve and cryptographically verify source bytes from any supported store.
-
-    Returns `(extracted_text, error_reason, found_in_store)`.
-    """
-    if isinstance(source_store, CasSourceStore):
-        return source_store.resolve(sha256_hex, source_url=source_url)
-
+    """Verify the same bytes whose receipt is used for point-in-time eligibility."""
     if isinstance(source_store, Path):
-        store = CasSourceStore(search_dirs=(source_store,))
-        return store.resolve(sha256_hex, source_url=source_url)
-
-    if isinstance(source_store, Mapping):
-        if sha256_hex in source_store:
-            text, err = _verify_and_extract_entry(source_store[sha256_hex], sha256_hex, source_url=source_url)
-            return text, err, True
-        if source_url and source_url in source_store:
-            text, err = _verify_and_extract_entry(source_store[source_url], sha256_hex, source_url=source_url)
-            return text, err, True
-        return None, "sha256_mismatch", False
-
-    if callable(source_store):
+        source_store = CasSourceStore(search_dirs=(source_store,))
+    if isinstance(source_store, CasSourceStore):
+        entry = source_store.entry(sha256_hex, source_url)
+    elif isinstance(source_store, Mapping):
+        entry = source_store.get(sha256_hex, source_store.get(source_url) if source_url else None)
+    elif callable(source_store):
         entry = source_store(sha256_hex)
-        if entry is None:
-            return None, "sha256_mismatch", False
-        text, err = _verify_and_extract_entry(entry, sha256_hex, source_url=source_url)
-        return text, err, True
-
-    return None, "sha256_mismatch", False
+    else:
+        entry = None
+    if entry is None:
+        return None, "sha256_mismatch", False
+    text, err = _verify_and_extract_entry(entry, sha256_hex, source_url=source_url)
+    if (not err and receipt is not None and isinstance(entry, Mapping)
+            and "body_b64" in entry and isinstance(entry.get("receipt"), Mapping)):
+        receipt.update(entry["receipt"])
+    return text, err, True
 
 
 def _validate_falsification_rule(value: object) -> str | None:
@@ -1103,6 +1090,7 @@ def verify_event_claims(
         raw_excerpt = raw_claim.get("verbatim_excerpt")
         norm_excerpt = normalize_text_for_match(raw_excerpt) if isinstance(raw_excerpt, str) else ""
 
+        receipt: dict[str, Any] = {}
         source_bytes_verified = False
         excerpt_verified = False
         excerpt_meaningful = _has_meaningful_excerpt(norm_excerpt)
@@ -1131,7 +1119,7 @@ def verify_event_claims(
                     )
             elif sha_format_ok:
                 extracted_text, err_reason, _ = _resolve_from_store(
-                    source_store, sha_str, source_url=source_url or None,
+                    source_store, sha_str, source_url=source_url or None, receipt=receipt,
                 )
                 if err_reason is not None or extracted_text is None:
                     reject(
@@ -1158,7 +1146,7 @@ def verify_event_claims(
                     )
                 elif source_store is not None:
                     extracted_text, err_reason, found = _resolve_from_store(
-                        source_store, sha_str, source_url=source_url or None,
+                        source_store, sha_str, source_url=source_url or None, receipt=receipt,
                     )
                     if found:
                         if err_reason is not None or extracted_text is None:
@@ -1214,6 +1202,31 @@ def verify_event_claims(
                 f"mechanism_tag {raw_mech!r} not in allowed enum {sorted(ALLOWED_MECHANISM_TAGS)}.",
             )
 
+        # The declaration cannot move a late receipt earlier. Raw byte stores can
+        # prove excerpt integrity, but without a receipt they cannot support direction.
+        received = _parse_claim_timestamp(receipt.get("received_at"))
+        clocks = [pub_dt] if pub_dt else []
+        if receipt:
+            if (not received or type(receipt.get("byte_length")) is not int
+                    or (pub_dt and received < pub_dt)):
+                reject("invalid_published_at", "Archived receipt is incomplete or predates publication.")
+            elif received > cutoff_dt:
+                reject("lookahead_violation", "Archived receipt arrived after the cutoff.")
+            else:
+                clocks.append(received)
+        for field in ("known_at", "known_at_cst", "received_at", "verified_at", "retrieved_at", "available_at"):
+            if field not in raw_claim:
+                continue
+            moment = _parse_claim_timestamp(raw_claim[field])
+            if (not moment or (pub_dt and moment < pub_dt)
+                    or (received and field == "received_at" and moment != received)
+                    or (received and field in {"known_at", "known_at_cst", "verified_at"} and moment < received)):
+                reject("invalid_published_at", f"{field} missing timezone or inconsistent with the primary receipt.")
+            elif moment > cutoff_dt:
+                reject("lookahead_violation", f"{field} is later than cutoff_cst.")
+            else:
+                clocks.append(moment)
+
         # 9. direction (closed enum; L2_hint automatically clamped to vol_only)
         raw_dir = raw_claim.get("direction")
         orig_direction = raw_dir.strip() if isinstance(raw_dir, str) else ""
@@ -1224,7 +1237,7 @@ def verify_event_claims(
             )
             effective_direction = "vol_only"
             direction_clamped = False
-        elif source_tier != "L1":
+        elif source_tier != "L1" or not received:
             effective_direction = "vol_only"
             direction_clamped = orig_direction != "vol_only"
         else:
@@ -1263,7 +1276,7 @@ def verify_event_claims(
         crypto_matches = [aid for aid in cleaned_assets if _is_crypto_asset(aid)]
         crypto_clamped = bool(crypto_matches and is_bullish_intent)
 
-        action_allowed = not (gold_mutex_clamped or crypto_clamped)
+        action_allowed = bool(source_tier == "L1" and received and not (gold_mutex_clamped or crypto_clamped))
 
         if source_tier == "L1":
             if source_bytes_verified and excerpt_verified:
@@ -1296,6 +1309,9 @@ def verify_event_claims(
         verified_entry: dict[str, Any] = {
             "claim_id": claim_id,
             "published_at_cst": pub_iso,
+            "received_at": received.isoformat() if received else None,
+            "known_at": max(clocks).isoformat() if received else None,
+            "receipt_verified": bool(received),
             "source_tier": source_tier,
             "source_url": source_url,
             "source_accession_sha256": sha_str or None,
@@ -1351,7 +1367,8 @@ def verify_event_claims(
             if c["source_tier"] == "L1" and c["verification_status"] == "verified"
         ),
         "l2_hint_verified_count": sum(1 for c in verified_claims if c["source_tier"] != "L1"),
-        "l2_clamped_count": sum(1 for c in verified_claims if c["direction_clamped"]),
+        "l2_clamped_count": sum(c["direction_clamped"] for c in verified_claims if c["source_tier"] != "L1"),
+        "missing_receipt_count": sum(not c["receipt_verified"] for c in verified_claims if c["source_tier"] == "L1"),
         "gold_new_buy_blocked": bool(gold_new_buy_blocked),
         "gold_mutex_clamped_count": sum(1 for c in verified_claims if c["gold_mutex_clamped"]),
         "source_store_provided": source_store is not None,

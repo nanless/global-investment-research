@@ -14,6 +14,7 @@ import json
 from math import isfinite
 from pathlib import Path
 import re
+from threading import Event
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 from zoneinfo import ZoneInfo
@@ -170,6 +171,10 @@ def assess(row, goal):
     goal_day = date.fromisoformat(goal)
     evidence = row.get("sec")
     listing = row.get("listing")
+    if row.get("fetch_error"):
+        if evidence:
+            raise ValueError("失败记录不得混入已取得的申报")
+        return None, "年度申报访问受限，未核实本次更新"
     if not listing or listing["test"] != "N" or listing["etf"] != "N":
         return None, "交易所普通证券身份待核"
     ticker = row["key"].removeprefix("us-stock:")
@@ -302,6 +307,14 @@ def assess(row, goal):
             "method": "sec_entity_fact"}, "已核年报稀释每股收益"
 
 
+class AnnualSourceUnavailable(RuntimeError):
+    """Acquisition failure, distinct from an invalid or inconsistent filing."""
+
+
+def _fetch_error(exc):
+    return f"HTTP {exc.code}" if isinstance(exc, HTTPError) else type(exc).__name__
+
+
 def capture(root, goal, fetch=None):
     goal_day = date.fromisoformat(goal)
     if goal_day > datetime.now(NY).date():
@@ -317,12 +330,17 @@ def capture(root, goal, fetch=None):
         hints = {r["key"].split(":", 1)[1].replace(".", "-"): r["sec"]["cik"]
                  for r in previous["rows"] if r.get("sec")}
         discovery = {"url": "prior_verified_sec_submissions", "sha256": digest(encoded(previous))}
-    directory, sources = listing_directory(fetch)
+    try:
+        directory, sources = listing_directory(fetch)
+    except (URLError, TimeoutError) as exc:
+        raise AnnualSourceUnavailable("纳斯达克证券名册 " + _fetch_error(exc)) from exc
     class_facts_path = Path(root) / DIR / "class_filing_facts.json"
     class_facts = json.loads(class_facts_path.read_bytes()) if class_facts_path.is_file() else {}
 
     amendment_path = Path(root) / DIR / "amendment_reviews.json"
     amendment_reviews = json.loads(amendment_path.read_bytes()) if amendment_path.is_file() else {}
+
+    blocked = Event()
 
     def examine(key):
         ticker = key.split(":", 1)[1]
@@ -364,8 +382,22 @@ def capture(root, goal, fetch=None):
             row["sec"]["predecessor"] = excerpts(pred_sub_raw, pred_concept_raw, goal)
         return row
 
+    def collect(key):
+        # An explicit denial means stop scheduling requests to the affected feed.
+        if blocked.is_set():
+            return {"key": key, "fetch_error": "同源访问受限，停止后续请求"}
+        try:
+            return examine(key)
+        except (URLError, TimeoutError) as exc:
+            if isinstance(exc, HTTPError) and exc.code in (403, 429):
+                blocked.set()
+            return {"key": key, "fetch_error": "发行人申报 " + _fetch_error(exc)}
+
     with ThreadPoolExecutor(4) as pool:
-        rows = list(pool.map(examine, universe))
+        rows = list(pool.map(collect, universe))
+    failures = Counter(row["fetch_error"] for row in rows if "fetch_error" in row)
+    if failures and not any(row.get("sec") for row in rows):
+        raise AnnualSourceUnavailable(str(dict(failures)))
     if not rows:
         raise ValueError("美股研究池为空")
     for row in rows:
@@ -473,14 +505,37 @@ def save(root, state):
     return checksum
 
 
+def refresh(root, goal, fetch=None):
+    """Keep the last verified capture intact during outages. Report partial coverage as a gap."""
+    try:
+        snapshot = capture(root, goal, fetch)
+    except (AnnualSourceUnavailable, URLError, TimeoutError) as exc:
+        previous = read_snapshot(root)
+        detail = str(exc) if isinstance(exc, AnnualSourceUnavailable) else "发行人索引 " + _fetch_error(exc)
+        fallback = "无已核缓存"
+        if previous:
+            count = len(verified(previous))
+            fallback = (f"沿用采集于 {previous['captured_at']} 的原快照，行情目标日 {previous['quote_goal']}，"
+                        f"已核 {count}/{len(previous['rows'])} 家")
+        print(f"本次年度申报采集失败，{detail}。{fallback}。")
+        return 1
+    failures = Counter(row["fetch_error"] for row in snapshot["rows"] if "fetch_error" in row)
+    save(root, snapshot)
+    if failures:
+        print(f"本次年度申报未完整取得，缺 {sum(failures.values())}/{len(snapshot['rows'])} 家，"
+              f"失败项不计入新证据。{dict(failures)}")
+        return 1
+    return 0
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="mode", required=True)
     sub.add_parser("capture").add_argument("--quote-date", required=True)
     sub.add_parser("verify")
     args = parser.parse_args()
-    if args.mode == "capture":
-        save(ROOT, capture(ROOT, args.quote_date))
+    if args.mode == "capture" and refresh(ROOT, args.quote_date):
+        raise SystemExit(1)
     snap = read_snapshot(ROOT)
     if not snap:
         parser.error("尚无年报证据快照")

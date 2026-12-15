@@ -264,6 +264,29 @@ _CHANNEL_MISSING_NAV_REASON = {
 }
 
 
+def _execution_indications(item, horizon, indication):
+    """Keep dated publication notes separate from exchange-confirmed permission."""
+    if not indication or item.get("updated_at") != horizon.astimezone(CST).date().isoformat():
+        return []
+    evidence = _catalogue_evidence(item, horizon, "premium_note")
+    events = []
+    for clause in re.split("[。；]", str(item.get("premium_note") or "")):
+        if re.search("临停|停牌|复牌", clause):
+            kind = "secondary"
+        elif re.search("暂停申购|暂停赎回", clause):
+            kind = "primary"
+        else:
+            continue
+        if not re.search(r"当日|[0-9]{1,2}月[0-9]{1,2}日", clause):
+            continue
+        source = (evidence or {}).get("source_url", "")
+        if not source.lower().endswith(".pdf"):
+            source = ""
+        events.append({"kind": kind, "label": clause, "as_of": item["updated_at"],
+                       "status": "catalogue_reference", "source_url": source})
+    return events
+
+
 def apply_fund_ratings(
     rows,
     inventory,
@@ -280,6 +303,7 @@ def apply_fund_ratings(
     rating_labels_set = set(FUND_RATINGS.values()) | {GOLD_LOCK_ACTION_LABEL}
     for item in rows:
         code = str(item.get("code") or "").strip()
+        item.update(non_equity_funds.listing_metadata(item))
         # Preserve original structural_role & risk_flags BEFORE overwriting display action_role / premium_status.
         orig_structural_role = str(item.get("structural_role") or "").strip()
         orig_action_role = str(item.get("action_role") or "").strip()
@@ -309,7 +333,11 @@ def apply_fund_ratings(
 
         if "高危" in structural_role or "高危" in orig_action_role:
             risk_flags.append("high_risk_avoid")
-        if code == "159509" or "高危溢价" in name_txt or (orig_premium_status == "high_risk" and observation is None):
+        indication = fund_observations.premium_observation(item, horizon.astimezone(CST).date().isoformat(), horizon)
+        execution_notes = _execution_indications(item, horizon, indication)
+        if observation is None and (
+                indication and indication["premium_pct"] >= FUND_PREMIUM_RISK_PCT
+                or not indication and ("高危溢价" in name_txt or "高溢价" in name_txt)):
             risk_flags.append("high_premium_warning")
         if code == "161226" or "白银期货LOF" in name_txt:
             risk_flags.append("silver_lof_high_risk")
@@ -348,7 +376,7 @@ def apply_fund_ratings(
             evidence = observation["evidence"]
             sources = list(dict.fromkeys(receipt["url"] for receipt in
                                          evidence["close_receipts"] + evidence["comparison_receipts"]))
-            obs_prem_status = "high_risk" if premium > FUND_PREMIUM_RISK_PCT else "normal"
+            obs_prem_status = "high_risk" if premium >= FUND_PREMIUM_RISK_PCT else "normal"
             if obs_prem_status == "high_risk":
                 risk_flags.extend(("high_premium", "verified_high_premium"))
             item.update(rating_status=status, rating_day=observation["day"], rating_premium_pct=rounded,
@@ -382,7 +410,8 @@ def apply_fund_ratings(
             execution = {**execution, fund_execution_status.PRIMARY: pcf_map[code]}
         if is_gold_locked_fund:
             item.update(action_role=GOLD_LOCK_ACTION_LABEL, execution_status="gold_locked",
-                        execution_note="黄金红灯有效，新开黄金仓位为零。")
+                        execution_note=("黄金右侧锁0%，左侧实物底仓须另核本期授权。"
+                                        if code in {"518660", "518850"} else "黄金红灯有效，新开黄金仓位为零。"))
         elif execution:
             secondary = execution.get(fund_execution_status.SECONDARY, {})
             sec_state = fund_execution_status.classify_secondary_trading(secondary) if secondary else ""
@@ -393,7 +422,18 @@ def apply_fund_ratings(
             elif sec_state == fund_execution_status.SECONDARY_OPEN_CONFIRMED:
                 item.update(execution_status="open_confirmed",
                             execution_note=f"{secondary.get('session_date') or ''} 场内有成交记录，不能据此排除盘中临停。停复牌时段以交易所公告为准。".strip())
+        secondary_notes = [x["label"] for x in execution_notes if x["kind"] == "secondary"]
+        if secondary_notes and item["execution_status"] in ("pending", "open_confirmed"):
+            item.update(execution_status="catalogue_notice",
+                        execution_note="目录提示，公告待核。" + "。".join(secondary_notes) + "。")
         assessment = _fund_assessment(item, quote, horizon, calendar_overrides, root, execution)
+        if execution_notes:
+            assessment["events"]["catalogue_references"] = execution_notes
+            primary = assessment["execution"]["primary"]
+            if primary.get("status") != "documented":
+                reference = next((e for e in execution_notes if e["kind"] == "primary"), None)
+                if reference:
+                    assessment["execution"]["primary"] = {**primary, "catalogue_reference": reference}
         if observation is None:
             v_close = assessment.get("verified_close")
             historic_nav = (assessment.get("nav_comparison") or {}).get("latest_official_reference")

@@ -63,7 +63,8 @@ class LadderLimitTests(unittest.TestCase):
         self.assertNotIn("3.3%", html)
         self.assertIn("Track A 上限仍为 3.27%", html)
         self.assertIn("518880 / 159934 仅作流动性对照", html)
-        self.assertIn("左侧低吸ETF (2)", html)
+        self.assertIn("左侧观察 ETF (2)", html)
+        self.assertNotIn("左侧低吸ETF", html)
         for code in ("518660", "518850"):
             self.assertIn("3.27%", view[code]["left_badge"])
             self.assertIn("etfs.html#q=" + code, html)

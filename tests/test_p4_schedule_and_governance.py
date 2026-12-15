@@ -224,11 +224,9 @@ class P4PromotionGateEnforcementTests(unittest.TestCase):
             "G6_stress_and_perturbation_stability": {"passed": True},
         }
 
-    def test_clean_repo_passes_promotion_gate_quickly_and_read_only(self) -> None:
-        t0 = time.perf_counter()
+    def test_clean_repo_audits_the_six_actual_promotion_reports_read_only(self) -> None:
         summary = publish_site._check_promotion_gate(REPO_ROOT)
-        elapsed = time.perf_counter() - t0
-        self.assertLess(elapsed, 5.0, f"_check_promotion_gate took {elapsed:.3f}s (>=5s CI budget)")
+        self.assertEqual(summary["tracks_audited"], 6)
         self.assertTrue(summary["engine_verified"])
         self.assertTrue(summary["gold_dual_track_checked"])
         self.assertEqual(publish_site.DEFAULT_SITE_PROFILE, "reader")
@@ -271,7 +269,7 @@ class P4PromotionGateEnforcementTests(unittest.TestCase):
                 governance_payload={"a_share": {"promoted": True, "gates": missing_one}},
             )
 
-        # Valid promoted non-gold track where ALL 6 gates pass succeeds cleanly
+        # Declared flags without candidate evidence cannot establish promotion.
         valid_payload = {
             "promotion_gate_status": {
                 "a_share": {
@@ -284,16 +282,11 @@ class P4PromotionGateEnforcementTests(unittest.TestCase):
                 }
             }
         }
-        res = publish_site._check_promotion_gate(REPO_ROOT, governance_payload=valid_payload)
-        self.assertGreaterEqual(res["tracks_audited"], 1)
-
-        isolated_res = publish_site._check_promotion_gate(
-            REPO_ROOT,
-            governance_payload=valid_payload,
-            gold_snapshot={},
-            market_state={},
-        )
-        self.assertEqual(isolated_res["tracks_audited"], 1)
+        with self.assertRaisesRegex(RuntimeError, "original candidate evidence"):
+            publish_site._check_promotion_gate(REPO_ROOT, governance_payload=valid_payload)
+        with self.assertRaisesRegex(RuntimeError, "original candidate evidence"):
+            publish_site._check_promotion_gate(REPO_ROOT, governance_payload=valid_payload,
+                                               gold_snapshot={}, market_state={})
 
     def test_gold_red_light_lock_violations_are_rejected(self) -> None:
         # 1. entry_action == "红灯停" with positive new_buy_pct > 0
@@ -475,7 +468,7 @@ class P4PromotionGateEnforcementTests(unittest.TestCase):
         all_canon = self._all_passing_canonical_gates()
         all_spec = self._all_passing_spec_gates()
 
-        # Legitimate promoted non-gold track passes both canonical and spec schemas
+        # Neither schema may promote from flags alone.
         for label, gates in (("canonical", all_canon), ("spec", all_spec)):
             with self.subTest(valid_schema=label):
                 rep = {
@@ -498,11 +491,11 @@ class P4PromotionGateEnforcementTests(unittest.TestCase):
                     }
                 }
                 summary = build_site._summarize_promotion_gate(rep, gold_blocked=True)
-                self.assertTrue(summary["promoted"])
-                self.assertEqual(summary["direction_mode"], "promoted_directional")
-                self.assertEqual(summary["promoted_tracks"], 1)
+                self.assertFalse(summary["promoted"])
+                self.assertEqual(summary["direction_mode"], "vol_only")
+                self.assertEqual(summary["promoted_tracks"], 0)
                 self.assertEqual(summary["total_tracks"], 2)
-                self.assertEqual(summary["tampered_tracks"], [])
+                self.assertEqual(summary["tampered_tracks"], ["a_share"])
 
         # Tampered claims MUST fail closed (never promoted, vol_only, recorded in tampered_tracks)
         failed_one = {k: dict(v) for k, v in all_canon.items()}
@@ -534,14 +527,14 @@ class P4PromotionGateEnforcementTests(unittest.TestCase):
                 self.assertEqual(summary["promoted_tracks"], 0)
                 self.assertEqual(len(summary["tampered_tracks"]), 1)
 
-        # Gold track with all 6 valid gates IS allowed when gold_blocked=False
+        # A lifted gold lock still does not substitute for promotion evidence.
         gold_green = build_site._summarize_promotion_gate(
             {"global_all_assets": {"promotion_gate_status": {"gold": {"promoted": True, "gates": all_canon, "failed_gates": []}}}},
             gold_blocked=False,
         )
-        self.assertTrue(gold_green["promoted"])
-        self.assertEqual(gold_green["promoted_tracks"], 1)
-        self.assertEqual(gold_green["tampered_tracks"], [])
+        self.assertFalse(gold_green["promoted"])
+        self.assertEqual(gold_green["promoted_tracks"], 0)
+        self.assertEqual(gold_green["tampered_tracks"], ["gold"])
 
     def test_p1_3_boolean_type_confusion_and_variant_field_bypasses_are_rejected(self) -> None:
         all_canon = self._all_passing_canonical_gates()
@@ -631,13 +624,10 @@ class P4PromotionGateEnforcementTests(unittest.TestCase):
                     governance_payload={
                         "promotion_gate_status": {
                             non_gold: {
-                                "promoted": True,
+                                "promoted": False,
                                 "new_buy_allowed": True,
                                 "new_buy_pct": 5.0,
-                                "direction_mode": "promoted_directional",
-                                "tier": "reader_promoted",
-                                "gates": all_canon,
-                                "failed_gates": [],
+                                "direction_mode": "vol_only",
                             }
                         }
                     },

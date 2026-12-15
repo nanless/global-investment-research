@@ -322,6 +322,10 @@ def event_material_paths(calendar):
         for row in calendar.get("event_records") or ()
         if isinstance(row, dict) and not material_error(row)
         for proof in row["material"]["documents"]
+    } | {
+        material_path(row["receipt_sha256"])
+        for row in calendar.get("policy_briefs") or ()
+        if isinstance(row, dict) and _sha(row.get("receipt_sha256"))
     })
 
 
@@ -336,6 +340,21 @@ def _read_packet(read, digest):
     if encode_material(raw, receipt, media=media)[1] != packet:
         raise ValueError("新闻原件、收件凭证与规范化档案不符")
     return raw, receipt, media
+
+
+def verify_brief_receipt(item, read):
+    """Validate the source locator and optional archived copy without inferring receipt times."""
+    if "source_sha256" in item or "byte_length" in item:
+        if (not _sha(item.get("source_sha256")) or type(item.get("byte_length")) is not int
+                or item["byte_length"] <= 0):
+            raise ValueError("简报须同时提供原文摘要与正整数字节数")
+    if "receipt_sha256" not in item:
+        return
+    _, receipt, _ = _read_packet(read, item["receipt_sha256"])
+    if (receipt["url"] != item.get("source_url") or not item.get("received_at")
+            or _instant(receipt["received_at"]) != _instant(item["received_at"])
+            or any(receipt[k] != item.get(k) for k in ("source_sha256", "byte_length"))):
+        raise ValueError("简报链接、实收时间或原文字节与回执不符")
 
 
 def primary_source_digest(item, read):

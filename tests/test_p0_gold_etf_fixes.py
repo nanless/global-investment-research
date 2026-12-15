@@ -604,15 +604,15 @@ class TestP0GoldEtfAndChannelFixes(unittest.TestCase):
         funds_m = ch["channels"]["funds_wm"]["actuarial_metrics"]
         caps = funds_m["csrc_2026_fee_caps"]
         self.assertEqual(caps["equity"], {"a_front_cap_pct": 0.80, "c_service_cap_pa_pct": 0.40})
-        self.assertEqual(caps["mixed"], {"a_front_cap_pct": 0.50, "c_service_cap_pa_pct": 0.20})
-        self.assertEqual(caps["bond"], {"a_front_cap_pct": 0.30, "c_service_cap_pa_pct": 0.15})
+        self.assertEqual(caps["mixed"], {"a_front_cap_pct": 0.50, "c_service_cap_pa_pct": 0.40})
+        self.assertEqual(caps["bond"], {"a_front_cap_pct": 0.30, "c_service_cap_pa_pct": 0.20})
         self.assertTrue(caps["c_service_waived_after_1y"])
         self.assertEqual(funds_m["ac_breakeven_active_equity_1fold"]["a_front_fee_pct"], 0.08)
         self.assertEqual(funds_m["ac_breakeven_active_equity_1fold"]["c_service_fee_pa_pct"], 0.40)
         self.assertEqual(funds_m["ac_breakeven_mixed_1fold"]["a_front_fee_pct"], 0.05)
-        self.assertEqual(funds_m["ac_breakeven_mixed_1fold"]["c_service_fee_pa_pct"], 0.20)
+        self.assertEqual(funds_m["ac_breakeven_mixed_1fold"]["c_service_fee_pa_pct"], 0.40)
         self.assertEqual(funds_m["ac_breakeven_bond_1fold"]["a_front_fee_pct"], 0.03)
-        self.assertEqual(funds_m["ac_breakeven_bond_1fold"]["c_service_fee_pa_pct"], 0.15)
+        self.assertEqual(funds_m["ac_breakeven_bond_1fold"]["c_service_fee_pa_pct"], 0.20)
         self.assertTrue(funds_m["ac_breakeven_active_equity_1fold"]["c_fee_capped_after_1y"])
 
         # C-share cost stops accruing after 365 days & still populates illustrative_lower_fee_class
@@ -789,9 +789,10 @@ class TestP0GoldEtfAndChannelFixes(unittest.TestCase):
                 raw_pct = raw_by_code[key]["on_exchange_premium_pct"]
                 self.assertIsNotNone(raw_pct)
                 row = by_code[key]
-                self.assertAlmostEqual(row["on_exchange_premium_pct"], raw_pct, places=2)
-                self.assertTrue(row["paired_iopv_available"])
-                self.assertIn("IOPV", row["on_exchange_premium_note"])
+                # The archived examples are from earlier sessions and have no code-bound receipts.
+                self.assertIsNone(row["on_exchange_premium_pct"])
+                self.assertFalse(row["paired_iopv_available"])
+                self.assertIn("当期同刻折溢价待核", row["on_exchange_premium_note"])
 
         # Cross-day or hypothetical rows must NOT be preserved
         fake = {

@@ -24,7 +24,7 @@ NON_DIRECTIONAL_STATES = frozenset({
 INACTIVE_STATES = frozenset({"denied", "withdrawn", "superseded", "cancelled", "canceled"})
 EVENT_STATES = NON_DIRECTIONAL_STATES | INACTIVE_STATES | {"confirmed", "effective"}
 MAX_NEWS_AGE_DAYS = 45
-_EVIDENCE_CLOCKS = ("published_at", "available_at", "received_at", "retrieved_at")
+_EVIDENCE_CLOCKS = ("published_at", "available_at", "received_at", "retrieved_at", "known_at", "verified_at")
 _EDITION_ID_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_(0730|1130|1800)(?:_r\d+)?$")
 _GOLD_TO_EQUITY_LAG_MAX = timedelta(hours=6)
 _EDITION_PRE_WINDOW = timedelta(minutes=5)
@@ -73,9 +73,15 @@ def evidence_time(item: dict, *, schedule: bool = False, include_verification: b
     for field in ("received_at", "retrieved_at"):
         if published and field in stamps and stamps[field] < published:
             raise ValueError(f"{field} 早于公布时刻")
+    if not include_verification:
+        stamps.pop("verified_at", None)
+    if "received_at" in stamps and any(
+        stamps[field] < stamps["received_at"] for field in ("verified_at", "known_at") if field in stamps
+    ):
+        raise ValueError("首次知悉或核验时间早于收件")
     material = item.get("material")
     if include_verification and isinstance(material, dict) and "verified_at" in material:
-        stamps["verified_at"] = _explicit_time(material["verified_at"])
+        stamps["material_verified_at"] = _explicit_time(material["verified_at"])
     if stamps:
         return max(stamps.values())
     return None
@@ -173,10 +179,6 @@ def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=
     oldest = instant.date() - timedelta(days=max_age_days) if max_age_days is not None else date.min
     edition_stamp = _calendar_time(calendar)
     edition_at_or_before = bool(edition_stamp and edition_stamp <= instant)
-    same_edition_lag = _same_edition_lag_ok(
-        calendar, instant, edition_stamp, target_edition_id=target_edition_id,
-    )
-    verified_at_cutoff = edition_at_or_before or same_edition_lag
     records = [record for record in calendar.get("event_records") or ()
                if not event_record_error(record, validate_materials=False)]
     records = _related_revisions(records)
@@ -193,9 +195,16 @@ def policy_news(calendar: dict, cutoff: str, extra_news=(), *, include_inactive=
         if purpose == "direction" and (origin == "scenario" or (origin == "brief" and not restore_legacy)):
             continue
         try:
-            if (origin == "brief" and calendar.get("as_of_cst") and not verified_at_cutoff
-                    and not (item.get("received_at") or item.get("retrieved_at"))):
-                continue
+            # A calendar compiled after an earlier track cannot prove that a public
+            # timestamp was already known by that track. Require a project clock.
+            if origin == "brief":
+                if (calendar.get("as_of_cst") and not edition_at_or_before
+                        and not any(item.get(k) for k in ("received_at", "retrieved_at", "known_at", "verified_at"))):
+                    continue
+                if item.get("receipt_sha256"):
+                    if read is None:
+                        continue
+                    news_materials.verify_brief_receipt(item, read)
             seen = record_available_at(item) if origin == "record" else _known_time(item)
             precision = "timestamp" if item.get("published_at") or item.get("time_cst") else "day"
             if item.get("source_publication_precision") == "day":

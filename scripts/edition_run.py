@@ -23,10 +23,11 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 if __package__:
-    from . import pages_release, review_evidence
+    from . import edition_coordination as coordination, pages_release, review_evidence
     from .gir_core.time_cst import edition_window
     from .state_transaction import state_read_lock
 else:
+    import edition_coordination as coordination
     import pages_release
     import review_evidence
     from gir_core.time_cst import edition_window
@@ -449,6 +450,96 @@ def _check_scheduled_checkout(base_sha: str) -> None:
         _check_gold_ledger_history(base_sha, None)
 
 
+def _coordination_folder():
+    """Local-only repositories have no publication destination or shared lease."""
+    if not (ROOT / ".github/workflows/deploy-pages.yml").is_file():
+        return None
+    origin = subprocess.run(["git", "--git-dir", str(git_directory()), "remote", "get-url", "origin"],
+                            cwd=ROOT, env=_clean_env(),
+                            text=True, capture_output=True, timeout=10)
+    if origin.returncode:
+        return None
+    return coordination.location(github_repository(origin.stdout.strip()))
+
+
+def preflight(edition):
+    """Inspect only. The real begin still acquires locks and checks for races."""
+    edition_id(edition)
+    base = git_value("rev-parse", "HEAD")
+    _check_scheduled_checkout(base)
+    common = git_directory()
+    folder = _coordination_folder()
+    if folder:
+        coordination.check(folder, common, edition)
+    changes = _publication_changes()
+    if changes:
+        raise ValueError("Preexisting publication inputs would be excluded: " + ", ".join(sorted(changes)[:5]))
+    db = common / "edition-runs.sqlite3"
+    if db.exists():
+        with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as runs:
+            record = runs.execute("SELECT edition, status FROM runs WHERE status = 'running' OR "
+                                  "(status = 'complete' AND edition = ?) LIMIT 1", (edition,)).fetchone()
+            if record:
+                raise ValueError(f"{record[0]} is {record[1]}. Check status before opening an edition.")
+    for name in pages_release.EDITION_PATHS:
+        if _git_object_exists(f"{base}:{name}"):
+            previous = json.loads(git_value("show", f"{base}:{name}"))["edition_id"]
+            if _edition_key(edition) <= _edition_key(previous):
+                raise ValueError(f"Formal edition must follow {previous}. Use a revision for corrections.")
+    return {"edition": edition, "base_sha": base, "shared_coordination": folder is not None}
+
+
+def import_receipts(source, *, apply=False):
+    """Read trusted local history, never replicate credentials or assume deployment from a push."""
+    folder = _coordination_folder()
+    if not folder:
+        raise ValueError("A GitHub publication origin is required for receipt import.")
+    records = []
+    skipped = []
+    with closing(sqlite3.connect(Path(source).resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        cols = {r["name"] for r in db.execute("PRAGMA table_info(publications)")}
+        field = "deployed_sha" if "deployed_sha" in cols else "NULL AS deployed_sha"
+        for row in db.execute(f"SELECT edition, updated, sha, {field}, repository, "
+                              "substr(outcome,1,40) AS verified_sha FROM runs "
+                              "LEFT JOIN publications USING(token) WHERE status = 'complete' ORDER BY edition"):
+            item = dict(row)
+            if (not _edition_key(item["edition"]) or not SHA_RE.fullmatch(item["sha"] or "")
+                    or not SHA_RE.fullmatch(item["verified_sha"] or "")
+                    or not REPOSITORY_RE.fullmatch(item["repository"] or "")
+                    or coordination.location(item["repository"]) != folder
+                    or not _parse_iso_ts(item["updated"])):
+                skipped.append(item["edition"])
+                continue
+            if item["deployed_sha"] and item["deployed_sha"] != item["verified_sha"]:
+                raise ValueError(f"Completion proof disagrees for {item['edition']}")
+            item["deployed_sha"] = item["verified_sha"]
+            records.append(coordination.proof(item))
+    if apply:
+        with coordination.locked(folder):
+            for receipt in records:
+                coordination.check_receipt(folder, receipt)
+            for receipt in records:
+                coordination.store_receipt(folder, receipt)
+    return {"mode": "import" if apply else "dry-run", "eligible": len(records),
+            "editions": [r["edition"] for r in records], "skipped": skipped}
+
+
+def _sync_terminal(runs, token, url=None):
+    folder = _coordination_folder()
+    if not folder:
+        return
+    row = runs.execute("SELECT edition, status, updated, sha, deployed_sha, repository "
+                       "FROM runs LEFT JOIN publications USING(token) WHERE token = ?", (token,)).fetchone()
+    edition_id(row["edition"])
+    receipt = None
+    if row["status"] == "complete":
+        if folder != coordination.location(row["repository"]):
+            raise ValueError("Origin changed since publication. Check the recorded repository.")
+        receipt = coordination.proof(row, getattr(url, "manifest_digest", None))
+    coordination.finish(folder, git_directory(), row["edition"], receipt)
+
+
 def begin(
     runs: sqlite3.Connection,
     edition: str,
@@ -459,6 +550,7 @@ def begin(
     scheduled_slot: str | None = None,
 ) -> str:
     edition_id(edition)
+    folder = _coordination_folder()
     with _idle_publish_lock(), runs:
         base_sha = git_value("rev-parse", "HEAD")
         scheduled = source.startswith("antigravity-")
@@ -469,7 +561,11 @@ def begin(
             _check_scheduled_floor(runs, edition, base_sha)
         if reap_stale:
             _reap_stale_unpushed_run(runs, edition, max_idle_hours=max_idle_hours)
-        return _begin(runs, edition, source, base_sha=base_sha)
+        token = _begin(runs, edition, source, base_sha=base_sha)
+        if folder:
+            with coordination.locked(folder):
+                coordination.reserve(folder, git_directory(), edition)
+        return token
 
 
 def _publication_changes() -> set[str]:
@@ -729,6 +825,11 @@ def advance(runs: sqlite3.Connection, token: str, phase: str) -> str:
         _check_publish_entry_window(current["edition"])
     if admitted is not None:
         runs.execute("UPDATE publication_inputs SET admitted = ? WHERE token = ?", (json.dumps(admitted), token))
+    # Adopt an in-flight run opened by an older client in this same Git directory.
+    folder = _coordination_folder()
+    if folder:
+        with coordination.locked(folder):
+            coordination.reserve(folder, git_directory(), current["edition"])
     runs.execute("UPDATE runs SET phase = ?, updated = ? WHERE token = ?", (phase, utc_now(), token))
     _record_phase_timestamp(runs, token, phase)
     return phase
@@ -1306,6 +1407,11 @@ def _verify_public_pages(
             return
 
 
+class _VerifiedURL(str):
+    """Keep the already-verified Actions digest alongside the ordinary URL."""
+    manifest_digest = None
+
+
 def verify_pages(sha: str, repository: str, wait: int = 180) -> str:
     """Wait for Actions, then verify stamped public bytes on a separate deadline."""
     if not SHA_RE.fullmatch(sha) or not REPOSITORY_RE.fullmatch(repository):
@@ -1353,7 +1459,9 @@ def verify_pages(sha: str, repository: str, wait: int = 180) -> str:
                         transient_err = exc
                         continue
                     _verify_public_pages(sha, repository, proof, retry=wait > 0, manifest_sha256=digest)
-                return success_url
+                result = _VerifiedURL(success_url)
+                result.manifest_digest = digest if proof is not None else None
+                return result
             if failed_url is None:
                 failed_url = run["url"]
 
@@ -1430,6 +1538,7 @@ def complete(runs: sqlite3.Connection, token: str, wait: int = 180) -> str:
         (utc_now(), f"{sha} {url}", token),
     )
     _record_phase_timestamp(runs, token, "complete")
+    _sync_terminal(runs, token, url)
     return url
 
 
@@ -1507,6 +1616,7 @@ def fail(runs: sqlite3.Connection, identity: str, reason: str, *, attempt: str |
             (utc_now(), reason[:500], token),
         )
         _record_phase_timestamp(runs, token, "fail")
+        _sync_terminal(runs, token)
         return row["edition"]
 
 
@@ -1543,6 +1653,7 @@ def close_superseded(runs: sqlite3.Connection, edition: str, attempt: str, reaso
             (utc_now(), f"Attempted {receipt['sha']}; main is {current}: {reason[:320]}", row["token"]),
         )
         _record_phase_timestamp(runs, row["token"], "fail")
+        _sync_terminal(runs, row["token"])
         return edition
 
 
@@ -1609,12 +1720,9 @@ def complete_superseded(
 
         # 5. Refuse content mutations under gold/ or equity/ unless --allow-content-hotfix is explicitly set.
         if not allow_content_hotfix:
-            changed_paths = [
-                p.strip()
-                for p in git_value("diff", "--name-only", orig_sha, deployed_sha).splitlines()
-                if p.strip()
-            ]
-            content_changes = [p for p in changed_paths if p.startswith(("gold/", "equity/"))]
+            content_changes = list(filter(None, git_value(
+                "diff", "--name-only", "--no-renames", "-z", orig_sha, deployed_sha, "--", "gold", "equity"
+            ).split("\0")))
             if content_changes:
                 raise ValueError(
                     f"Follow-up commits between {orig_sha[:12]} and {deployed_sha[:12]} modified content paths "
@@ -1634,6 +1742,7 @@ def complete_superseded(
             (utc_now(), outcome, token),
         )
         _record_phase_timestamp(runs, token, "complete")
+        _sync_terminal(runs, token, url)
         return url
 
 
@@ -1681,6 +1790,10 @@ def main() -> int:
     fail_cmd.add_argument("token")
     fail_cmd.add_argument("reason")
     commands.add_parser("status")
+    history = commands.add_parser("import-receipts", help="preview or import local completed receipts")
+    history.add_argument("source", type=Path)
+    history.add_argument("--apply", action="store_true")
+    commands.add_parser("preflight", help="read-only publication readiness check").add_argument("edition", type=edition_id)
     recover_cmd = commands.add_parser("recover", help="release a specific crashed attempt after confirming it ended")
     recover_cmd.add_argument("edition", type=edition_id)
     recover_cmd.add_argument("attempt")
@@ -1708,6 +1821,12 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
+        if args.command == "import-receipts":
+            print(json.dumps(import_receipts(args.source, apply=args.apply)))
+            return 0
+        if args.command == "preflight":
+            print(json.dumps(preflight(args.edition)))
+            return 0
         with closing(open_runs()) as runs, runs:
             if args.command == "begin":
                 if args.scheduled:

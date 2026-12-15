@@ -435,7 +435,7 @@ ETF_LOOKTHROUGH_SPECS: tuple[dict[str, Any], ...] = (
         "proxy_fx_mode": "multi_sleeve",
         "delisting_proposal": False,
         "recommended_alternatives": ["513800", "VXUS"],
-        "structure_note_zh": "深新互通持有新交所LCS/LCU（日28%+台22%+澳18%+中港17%+韩10%+新5%），按保守穿透费1.05%计",
+        "structure_note_zh": "深新互通持有新交所LCS/LCU（日28%+台22%+澳18%+中港17%+韩10%+新5%），费用按目标持仓满仓、无减免情景估算，实际计费基数另核",
     },
     # --- 5 US Offshore Non-US & Global Equity ETFs ($60k US Estate Tax Cliff!) ---
     {
@@ -2777,7 +2777,11 @@ def evaluate_global_satellites_panoramic(
             base_m = 0.50 * (-2.5) + 0.50 * sleeve_base_mispricing["KR"]
 
         # Structural fee + WHT drag over 3.5-year holding horizon (differentiates 159561 0.60% vs 513030 1.00%!)
-        ter_pct = float(spec["lookthrough_ter_pct"])
+        nominal = safe_float(nav_meta.get("nominal_ter_pct"))
+        ter_pct = safe_float(nav_meta.get("lookthrough_ter_pct"))
+        if ter_pct is None:
+            ter_pct = nominal if nominal is not None else float(spec["lookthrough_ter_pct"])
+        disputed = nav_meta.get("fee_basis_disputed") is True
         wht_pct = float(spec["wht_drag_pct"])
         fee_horizon_drag = round(-(ter_pct - 0.15) * 3.5 - max(0.0, wht_pct - 0.20) * 1.5, 2)
         base_m_net = round(max(-28.0, min(24.0, base_m + fee_horizon_drag)), 2)
@@ -2916,7 +2920,7 @@ def evaluate_global_satellites_panoramic(
         friction_tier = "normal"
         prem_haircut = 0.0
         if is_onshore:
-            high_risk_blocked = not nav_pending and eff_prem is not None and eff_prem > 2.0
+            high_risk_blocked = not nav_pending and eff_prem is not None and eff_prem >= 2.0
             friction_tier = "high_risk" if high_risk_blocked else "watch"
             if eff_prem is not None and eff_prem > 0.5:
                 prem_haircut = round(min(15.0, eff_prem), 2)
@@ -2996,6 +3000,7 @@ def evaluate_global_satellites_panoramic(
 
         etf_row = {
             "code": code,
+            "listing_code": nav_meta.get("listing_code") or code,
             "name": spec["name"],
             "channel": spec["channel"],
             "region": spec["region"],
@@ -3016,8 +3021,10 @@ def evaluate_global_satellites_panoramic(
             "ret_150d_pct": etf_stats["ret_150d_pct"],
             "max_dd_150d_pct": etf_stats["max_dd_150d_pct"],
             "vol_150d_ann_pct": etf_stats["vol_150d_ann_pct"],
-            "nominal_ter_pct": spec["nominal_ter_pct"],
-            "lookthrough_ter_pct": ter_pct,
+            "nominal_ter_pct": nominal if nominal is not None else spec["nominal_ter_pct"],
+            "lookthrough_ter_pct": None if disputed else ter_pct,
+            "fee_scenario_pct": ter_pct,
+            "fee_basis_disputed": disputed,
             "wht_drag_pct": wht_pct,
             "fee_horizon_drag_pct": fee_horizon_drag,
             "cny_fx_drag_pct": cny_fx_drag,

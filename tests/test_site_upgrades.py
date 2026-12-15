@@ -640,9 +640,9 @@ class TestWalletCalculatorAhMatrixAndQdii(unittest.TestCase):
         m2 = re.search(r'<script id="wallet-calc-data" type="application/json">(.*?)</script>', unlocked_html, re.S)
         self.assertIsNotNone(m2)
         cfg2 = json.loads(m2.group(1))
-        self.assertTrue(cfg2["gold_new_buy_allowed"])
+        self.assertFalse(cfg2["gold_new_buy_allowed"], "Four gates alone cannot authorize a missing budget.")
         self.assertEqual(cfg2["eq_cap_pct"], 55)
-        self.assertIn("黄金允许按档分批", unlocked_html)
+        self.assertIn("新仓严格 0 元", unlocked_html)
 
     def test_wallet_calculator_keeps_zero_cap_and_uses_price_for_one_lot(self):
         state = {"edition_id": "2026-11-30_1130", "as_of_cst": "2026-11-30T11:45:00+08:00",
@@ -3003,6 +3003,11 @@ class TestWave2VisualWidgetsCockpitAndSiteLinters(unittest.TestCase):
         self.assertNotIn("1/4 关", locked_html)
 
         gold_unlocked_4of4 = {
+            "sge_same_ts_premium_rmb": 1, "vix_close": 20, "spread_2y_ff_bp": 15,
+            "gold_dual_track": {
+                "status": "ok", "effective_vol_ann_pct": 21, "track_a_pct": 5,
+                "track_b_pct": 2, "tsmom_clipped": 0.5, "macro_factor": 0.7,
+            },
             "edition_id": "2026-11-30_1130", "as_of_short": "2026-11-30 11:40",
             "tier_code": "Tier 1",
             "new_buy_allowed": True,

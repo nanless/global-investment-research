@@ -1024,17 +1024,34 @@ def reit_franchise_irr(
     }
 
 
-# 2026 CSRC Public Fund Sales Fee Reform statutory caps (effective 2026-01-01):
-# - A-share front purchase fee cap: equity <=0.8%, mixed <=0.5%, bond <=0.3%
-# - C-share annual sales service fee cap: equity <=0.4%, mixed <=0.2%, bond <=0.15%
-#   (exempt/capped after >1yr holding for non-MMF funds instead of unbounded linear drag)
-CSRC_2026_SALES_FEE_CAPS: dict[str, dict[str, float]] = {
-    "equity": {"a_front_cap_pct": 0.80, "c_service_cap_pa_pct": 0.40, "c_fee_exempt_after_days": 365.0},
-    "mixed": {"a_front_cap_pct": 0.50, "c_service_cap_pa_pct": 0.20, "c_fee_exempt_after_days": 365.0},
-    "bond": {"a_front_cap_pct": 0.30, "c_service_cap_pa_pct": 0.15, "c_fee_exempt_after_days": 365.0},
+# 证监会公告〔2025〕22号第7–11、29条。以下为完成调整后的普通场外代销上限。
+CSRC_2026_SALES_FEE_CAPS = {
+    key: {"a_front_cap_pct": front, "c_service_cap_pa_pct": service, "c_fee_exempt_after_days": 365.0}
+    for key, front, service in (("equity", .80, .40), ("mixed", .50, .40),
+                                ("index", .30, .20), ("bond", .30, .20), ("index_bond", .30, .20))
 }
+
+
+def redemption_floor_pct(fund_type: str, days: int) -> float | None:
+    """Personal, ordinary off-exchange units. None means obtain contractual rates."""
+    if days < 1 or fund_type not in CSRC_2026_SALES_FEE_CAPS:
+        raise ValueError("Invalid redemption scenario")
+    if days < 7:
+        return 1.5
+    if fund_type in {"index", "index_bond", "bond"}:
+        return None
+    return 1.0 if days < 30 else .5 if days < 180 else 0.0
+
+
 FIRST_MORTGAGE_IIT_DEDUCTION_MONTHLY_RMB: float = 1000.0
 FIRST_MORTGAGE_IIT_DEDUCTION_ANNUAL_RMB: float = 12000.0
+
+
+def comprehensive_tax(income):
+    boundaries = (0, 36000, 144000, 300000, 420000, 660000, 960000, math.inf)
+    rates = (0.03, 0.10, 0.20, 0.25, 0.30, 0.35, 0.45)
+    return sum(max(0, min(income, upper) - lower) * rate
+               for lower, upper, rate in zip(boundaries, boundaries[1:], rates))
 
 
 def pension_eet_benefit(
@@ -1060,12 +1077,6 @@ def pension_eet_benefit(
         raise ValueError("annual_contrib_rmb exceeds the personal pension contribution limit")
     if not -100 < gross_return_pct < 100 or not 0 <= y_share_fee_saving_pct < 100:
         raise ValueError("invalid pension return scenario")
-
-    def comprehensive_tax(income):
-        boundaries = (0, 36000, 144000, 300000, 420000, 660000, 960000, math.inf)
-        rates = (0.03, 0.10, 0.20, 0.25, 0.30, 0.35, 0.45)
-        return sum(max(0, min(income, upper) - lower) * rate
-                   for lower, upper, rate in zip(boundaries, boundaries[1:], rates))
 
     if annual_taxable_income_rmb is None:
         tax_saved = annual_contrib_rmb * marginal_tax_pct / 100.0
@@ -1115,6 +1126,10 @@ def pension_eet_benefit(
         "marginal_tax_pct": marginal_tax_pct,
         "eff_bracket_pct": round(eff_bracket_pct, 2),
         "tax_basis": tax_basis,
+        "net_annual_outlay_rmb": round(net_contrib, 2),
+        "taxable_fv_rmb": round(taxable_fv, 2),
+        "pension_fv_pure_tax_rmb": round(pension_fv_pure_tax, 2),
+        "pension_fv_rmb": round(pension_fv, 2),
         "annual_tax_saved_rmb": round(tax_saved, 2) if years_to_retire else None,
         "effective_after_tax_cagr_pct": round(annualized * 100.0, 3) if annualized is not None else None,
         "pure_tax_arbitrage_advantage_pct": round(pure_tax_advantage_pct, 2) if pure_tax_advantage_pct is not None else None,
@@ -1176,7 +1191,7 @@ def fund_ac_breakeven_days(
         }
 
     linear_years = net_a_upfront / c_service
-    linear_days = round(linear_years * 365.0, 1)
+    linear_days = math.floor(linear_years * 3650 + 0.5 + 1e-10) / 10
     # Under the 2026 CSRC fee reform, C-share sales service fee stops accruing after 1 year
     # continuous holding (>365 days), capping cumulative C-share fee at 1 year of service fee.
     if cap_c_service_at_1yr and net_a_upfront > c_service + 1e-12:
@@ -1216,49 +1231,69 @@ def mortgage_prepay_hurdle(
     claim_first_mortgage_deduction: bool = False,
     marginal_tax_pct: float = 0.0,
     remaining_principal_rmb: float | None = None,
+    deductible_months: int = 12,
+    deduction_share_pct: int = 100,
+    annual_taxable_income_rmb: float | None = None,
+    remaining_months: int = 240,
+    partial_prepayment_rmb: float = 100000,
+    penalty_pct: float = 0,
 ) -> dict[str, Any]:
-    """Compare risk-free tax-free mortgage prepayment hurdle against safe investment yields.
+    """Compare maintaining, reducing or closing a fixed-rate level-payment loan.
 
-    Optionally models China's first-home mortgage interest IIT special additional deduction
-    (1,000 RMB/mo = 12,000 RMB/yr, saving 1,200–5,400 RMB/yr at 10%–45% marginal brackets)
-    and the "keep small tail" strategy where preserving a small balance keeps the fixed
-    annual IIT deduction intact.
+    The horizon starts next month. Eligible future deduction months exclude the
+    settlement month. Income is after other deductions, before this deduction.
     """
-    if claim_first_mortgage_deduction:
-        if not 0.0 <= marginal_tax_pct <= 45.0:
-            raise ValueError("marginal_tax_pct must be between 0 and 45")
-        annual_iit_saving = FIRST_MORTGAGE_IIT_DEDUCTION_ANNUAL_RMB * (marginal_tax_pct / 100.0)
-    else:
-        annual_iit_saving = 0.0
+    if (type(remaining_months) is not int or not 1 <= remaining_months <= 600
+            or type(deductible_months) is not int or not 0 <= deductible_months <= 240
+            or deduction_share_pct not in (50, 100)
+            or not 0 <= marginal_tax_pct <= 45 or not 0 <= penalty_pct <= 100
+            or not 0 <= mortgage_rate_pct <= 100 or not 0 <= candidate_after_tax_yield_pct <= 100
+            or not math.isfinite(partial_prepayment_rmb) or partial_prepayment_rmb < 0
+            or (annual_taxable_income_rmb is not None and
+                (not math.isfinite(annual_taxable_income_rmb) or annual_taxable_income_rmb < 0))):
+        raise ValueError("Invalid mortgage scenario")
+    monthly = FIRST_MORTGAGE_IIT_DEDUCTION_MONTHLY_RMB * deduction_share_pct / 100 if claim_first_mortgage_deduction else 0
+    months = min(deductible_months, remaining_months) if monthly else 0
 
-    # Balance threshold below which annual IIT tax saving >= annual interest (<=0% net cost)
-    zero_cost_tail_rmb = (
-        round(annual_iit_saving / (mortgage_rate_pct / 100.0), 2)
-        if annual_iit_saving > 0.0 and mortgage_rate_pct > 0.0
-        else 0.0
-    )
+    def tax_saving(n):
+        deduction = monthly * n
+        if annual_taxable_income_rmb is None:
+            return deduction * marginal_tax_pct / 100
+        return comprehensive_tax(annual_taxable_income_rmb) - comprehensive_tax(annual_taxable_income_rmb - deduction)
 
-    if claim_first_mortgage_deduction and remaining_principal_rmb is not None:
-        if remaining_principal_rmb <= 0:
-            raise ValueError("remaining_principal_rmb must be positive when provided")
-        deduction_yield_offset_pct = (annual_iit_saving / remaining_principal_rmb) * 100.0
-        effective_hurdle_pct = mortgage_rate_pct - deduction_yield_offset_pct
-    else:
-        deduction_yield_offset_pct = 0.0
-        effective_hurdle_pct = mortgage_rate_pct
-
-    spread_bp = (candidate_after_tax_yield_pct - effective_hurdle_pct) * 100.0
-    keep_small_tail = bool(claim_first_mortgage_deduction and annual_iit_saving > 0.0)
+    annual_iit_saving = tax_saving(min(12, months))
+    rate = mortgage_rate_pct / 1200
+    discount = (1 + candidate_after_tax_yield_pct / 100) ** (1 / 12)
+    # Each 12-month block assumes the same taxable income. Tax saving booked at block end.
+    tax_pv = sum(tax_saving(min(12, months - i)) / discount ** min(i + 12, remaining_months)
+                 for i in range(0, months, 12))
+    payment_per_yuan = rate / (1 - (1 + rate) ** -remaining_months) if rate else 1 / remaining_months
+    debt_pv = payment_per_yuan * sum(discount ** -m for m in range(1, remaining_months + 1))
+    benefit_per_yuan = debt_pv - 1 - penalty_pct / 100
+    full = partial = None
+    offset = 0.0
+    if remaining_principal_rmb is not None:
+        if not math.isfinite(remaining_principal_rmb) or remaining_principal_rmb <= 0:
+            raise ValueError("Invalid principal")
+        full = round(remaining_principal_rmb * benefit_per_yuan - tax_pv, 2)
+        if 0 < partial_prepayment_rmb < remaining_principal_rmb:
+            partial = round(partial_prepayment_rmb * benefit_per_yuan, 2)
+        offset = annual_iit_saving / remaining_principal_rmb * 100
+    hurdle = mortgage_rate_pct - offset
     return {
         "mortgage_hurdle_pct": round(mortgage_rate_pct, 3),
-        "effective_mortgage_hurdle_pct": round(effective_hurdle_pct, 3),
+        "effective_mortgage_hurdle_pct": round(hurdle, 3),
         "candidate_net_yield_pct": round(candidate_after_tax_yield_pct, 3),
-        "spread_vs_mortgage_bp": round(spread_bp, 1),
-        "prefer_prepay": spread_bp < 0.0,
-        "claim_first_mortgage_deduction": bool(claim_first_mortgage_deduction),
-        "first_mortgage_monthly_deduction_rmb": FIRST_MORTGAGE_IIT_DEDUCTION_MONTHLY_RMB if claim_first_mortgage_deduction else 0.0,
+        "spread_vs_mortgage_bp": round((candidate_after_tax_yield_pct - hurdle) * 100, 1),
+        "prefer_prepay": full > 0 if full is not None else (benefit_per_yuan > 0 if not months else None),
+        "claim_first_mortgage_deduction": claim_first_mortgage_deduction,
+        "first_mortgage_monthly_deduction_rmb": monthly,
         "annual_iit_tax_saving_rmb": round(annual_iit_saving, 2),
-        "deduction_rate_offset_pct": round(deduction_yield_offset_pct, 3),
-        "keep_small_tail_zero_cost_principal_rmb": zero_cost_tail_rmb,
-        "keep_small_tail_recommended": keep_small_tail,
+        "deduction_rate_offset_pct": round(offset, 3),
+        "keep_small_tail_zero_cost_principal_rmb": round(annual_iit_saving * 100 / mortgage_rate_pct, 2) if rate else 0,
+        "keep_small_tail_recommended": None,
+        "partial_saving_pv_rmb": partial,
+        "full_saving_pv_rmb": full,
+        "lost_tax_pv_rmb": round(tax_pv, 2),
+        "deductible_months": months,
     }

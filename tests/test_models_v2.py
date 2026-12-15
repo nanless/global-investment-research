@@ -460,7 +460,7 @@ class ModelsV2Tests(unittest.TestCase):
         # A/H parity: >1y hold needs >25% premium for H (20% tax) to beat A (0% tax)
         ah_low = macro_alloc_v2.ah_after_tax_parity(a_price_cny=10.0, h_price_hkd=10.0, hkd_cny_fx=0.92, a_div_cny=0.5, h_div_hkd=0.5 / 0.92, hold_bucket=">1y")
         self.assertEqual(ah_low["prefer_leg"], "A")
-        self.assertAlmostEqual(ah_low["breakeven_ah_premium_pct"], 25.0, places=2)
+        self.assertAlmostEqual(ah_low["breakeven_ah_premium_pct"], round((0.5 / (0.5 * 0.8 - 9.2 * 0.00075) - 1) * 100, 2), places=2)
 
     def test_realtime_evaluation_runs_end_to_end_on_live_repo_klines(self) -> None:
         report = run_realtime_evaluation.run_evaluation()

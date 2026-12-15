@@ -4,6 +4,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 import math
 import re
+import unicodedata
+from pathlib import Path
 
 from .time_cst import CST, edition_window, parse_iso_aware
 
@@ -96,6 +98,13 @@ GOLD_EXTRA_DOSSIER_KEYS: frozenset[str] = frozenset({
 })
 
 
+def requires_gold_receipts(snapshot: dict) -> bool:
+    """D1 provenance is mandatory after the last unreceipted edition, including revisions."""
+    dt = snapshot.get("gold_dual_track")
+    return (isinstance(dt, dict) and "input_receipts" in dt
+            or str(snapshot.get("edition_id") or "") > "2026-12-15_1800")
+
+
 def gold_snapshot_time(snapshot: dict, *, edition: str | None, cutoff: str | None) -> datetime | None:
     """Return the known observation time of the requested edition's gold snapshot."""
     if not edition or snapshot.get("edition_id") != edition or not cutoff:
@@ -110,32 +119,21 @@ def gold_snapshot_time(snapshot: dict, *, edition: str | None, cutoff: str | Non
         else:
             observed_at = full_time
         stop = parse_iso_aware(cutoff)
-        edition_window(edition)
+        start, end = edition_window(edition)
     except (KeyError, TypeError, ValueError, AttributeError):
         return None
-    if observed_at is not None and observed_at <= stop and stop - observed_at <= timedelta(hours=6):
+    if observed_at is not None and start <= observed_at <= stop <= end and stop - observed_at <= timedelta(hours=6):
         return observed_at
     return None
 
 
 def gold_buy_authorized(snapshot: dict, *, edition: str | None, cutoff: str | None) -> bool:
-    if (
-        snapshot.get("new_buy_allowed") is not True
-        or snapshot.get("tier_code") not in ("Tier 1", "Tier 2", "Tier 3")
-        or type(snapshot.get("tier1_passed")) is not int
-        or snapshot.get("tier1_passed") != 4
-        or type(snapshot.get("tier1_total")) is not int
-        or snapshot.get("tier1_total") != 4
-    ):
+    """Executable right-side authorization. Historical four-gate flags alone are insufficient."""
+    if not edition or not cutoff or snapshot.get("new_buy_allowed") is not True:
         return False
-    gates = snapshot.get("tier1_gates")
-    if not isinstance(gates, list) or len(gates) != 4 or any(
-        not isinstance(gate, dict) or gate.get("passed") is not True for gate in gates
-    ):
+    if not isinstance(snapshot.get("gold_dual_track"), dict):
         return False
-    if tuple(gate.get("id") for gate in gates) != ENTRY_GATE_IDS:
-        return False
-    return gold_snapshot_time(snapshot, edition=edition, cutoff=cutoff) is not None
+    return gold_dual_track_authorization(snapshot, edition=edition, cutoff=cutoff)["right_authorized"]
 
 
 def gold_dual_track_authorization(
@@ -145,18 +143,19 @@ def gold_dual_track_authorization(
     cutoff: str | None = None,
     gold_prices: list[float] | tuple[float, ...] | None = None,
     cot_percentile: float | None = None,
+    root: Path | None = None,
 ) -> dict:
     """Authorize Gold Left-Side (Track A physical base) & Right-Side (Track B / 4-gate) independently.
 
     Strictly fail-closed:
       - If edition/cutoff is provided and `gold_snapshot_time` fails, BOTH Left and Right fail closed to False / 0.0%.
-      - Right-side authorization equals `gold_buy_authorized()` (all 4 legacy gates + edition window).
+      - Right-side authorization requires four gates, positive momentum budget and no hard halt.
       - Left-side Track A physical-gold base authorization requires verified snapshot timing (when bounded),
         non-halted state (`gold_hard_halt == False`), positive D1 `track_a_pct <= 7.0%`, and >= 2 verified
         left-side dip triggers (including onshore bubble cleared & vol normalized).
       - High-beta gold miners & miner ETFs NEVER unlock via Track A alone (`miners_right_locked = not right_authorized`).
     """
-    from gold.entry_rules import evaluate_gold_left_right_gate
+    from gold.entry_rules import LOW_FEE_GOLD_CODES, evaluate_gold_left_right_gate
 
     # Verify all 4 canonical right-side gates strictly in BOTH time-bounded and unbounded modes
     gates = snapshot.get("tier1_gates")
@@ -173,20 +172,25 @@ def gold_dual_track_authorization(
         else True
     )
     right_ok = (
-        gold_buy_authorized(snapshot, edition=edition, cutoff=cutoff)
-        if time_bounded
-        else (
-            snapshot.get("new_buy_allowed") is True
-            and snapshot.get("tier_code") in ("Tier 1", "Tier 2", "Tier 3")
-            and type(snapshot.get("tier1_passed")) is int
-            and snapshot.get("tier1_passed") == 4
-            and type(snapshot.get("tier1_total")) is int
-            and snapshot.get("tier1_total") == 4
-            and gates_ok
-        )
+        time_valid and gates_ok and snapshot.get("new_buy_allowed") is True
+        and snapshot.get("tier_code") in ("Tier 1", "Tier 2", "Tier 3")
+        and type(snapshot.get("tier1_passed")) is int and snapshot["tier1_passed"] == 4
+        and type(snapshot.get("tier1_total")) is int and snapshot["tier1_total"] == 4
     )
-
     gdt = snapshot.get("gold_dual_track") if isinstance(snapshot.get("gold_dual_track"), dict) else None
+    evidence_failure = None
+    if gdt is not None:
+        right_ok = (right_ok and gdt.get("miners_right_locked", False) is False
+                    and gdt.get("right_buy_allowed", True) is True
+                    and gdt.get("red_light_mutex_active", False) is False)
+    if time_valid and gdt is not None and requires_gold_receipts(snapshot):
+        from gold.dual_track_inputs import replay_gold_inputs, verify_gold_budget
+        try:
+            model, gold_prices, cot_percentile = replay_gold_inputs(root or Path(__file__).resolve().parents[2], snapshot)
+            verify_gold_budget(gdt, model)
+        except (KeyError, OSError, ValueError, TypeError, OverflowError, AttributeError) as exc:
+            evidence_failure = str(exc)
+            gdt = None
     pboc = snapshot.get("pboc_gold_reserves_nov_2026") if isinstance(snapshot.get("pboc_gold_reserves_nov_2026"), dict) else {}
     pboc_months = pboc.get("consecutive_months_added")
     if pboc_months is None:
@@ -198,7 +202,8 @@ def gold_dual_track_authorization(
 
     lr = evaluate_gold_left_right_gate(
         dual_track=gdt if time_valid else None,
-        spot_price_usd=snapshot.get("spot_gold_ny_close_usd") or snapshot.get("spot_gold_live_usd"),
+        spot_price_usd=(snapshot.get("spot_gold_live_usd") if snapshot.get("spot_gold_live_usd") is not None
+                        else snapshot.get("spot_gold_ny_close_usd")),
         peak_price_usd=snapshot.get("spot_gold_2026_peak_usd"),
         gold_prices=gold_prices,
         sge_same_ts_premium_rmb=snapshot.get("sge_same_ts_premium_rmb"),
@@ -227,7 +232,8 @@ def gold_dual_track_authorization(
         "left_cap_pct": float(lr["left_buy_cap_pct"]),
         "right_cap_pct": float(lr["right_buy_cap_pct"]),
         "miners_right_locked": bool(lr["miners_right_locked"]),
-        "left_eligible_codes": sorted(PHYSICAL_GOLD_ETF_CODES),
+        "left_eligible_codes": list(LOW_FEE_GOLD_CODES) if lr["left_buy_allowed"] else [],
+        "evidence_error": evidence_failure,
         "miner_locked_codes": sorted(GOLD_MINER_ETF_CODES | GOLD_LOCKED_STOCK_CODES | GOLD_EXTRA_STOCK_CODES),
         "left_right_detail": lr,
     }
@@ -243,7 +249,7 @@ _LEFT_TRACK_A_DISCIPLINE_RE = re.compile(
     re.IGNORECASE,
 )
 _LEFT_TRACK_A_FORBIDDEN_RE = re.compile(
-    r"(?:金矿|矿股|矿基|黄金股|山东黄金|中金黄金|赤峰黄金|山金国际|紫金|招金|老铺黄金|周大福|纽蒙特|巴里克|伊格尔|"
+    r"(?:金饰|首饰|积存金|金条|联接|金矿|矿股|矿基|黄金股|山东黄金|中金黄金|赤峰黄金|山金国际|紫金|招金|老铺黄金|周大福|纽蒙特|巴里克|伊格尔|"
     r"Barrick|Newmont|Agnico|Wheaton|Franco|Miners?|"
     r"(?<![A-Za-z0-9])(?:517520|159562|GDX|GDXJ|NEM|FCX|AEM|WPM|FNV|"
     r"601899|600547|600489|600988|000975|002155|02899|01818|01787|02099|06181|01929)(?:\.HK)?(?![A-Za-z0-9])|"
@@ -275,15 +281,23 @@ def gold_left_track_a_clause_allowed(
         return False
     if isinstance(max_cap_pct, bool) or not isinstance(max_cap_pct, (int, float)) or not math.isfinite(float(max_cap_pct)):
         return False
+    clause = unicodedata.normalize("NFKC", clause)
     cap_limit = min(7.0, float(max_cap_pct))
     if cap_limit <= 0.0:
         return False
     # Never authorize across sentence boundaries or Markdown table cells
-    if re.search(r"[。！？；|\n]", clause):
+    if re.search(r"[。！？；!?;|\n]", clause):
         return False
     if _LEFT_TRACK_A_FORBIDDEN_RE.search(clause):
         return False
     if not (_LEFT_TRACK_A_ANCHOR_RE.search(clause) and _LEFT_TRACK_A_DISCIPLINE_RE.search(clause)):
+        return False
+    from gold.entry_rules import LOW_FEE_GOLD_CODES
+    if any(code not in LOW_FEE_GOLD_CODES for code in re.findall(r"(?<![0-9])([0-9]{5,6})(?![0-9])", clause)):
+        return False
+    if re.search(r"(?<![A-Za-z])(?!(?:ETF|Track)(?![A-Za-z]))[A-Za-z]{2,6}(?![A-Za-z])|[一二两三四五六七八九十半0-9]成|一半资金", clause, re.I):
+        return False
+    if not re.search(r"(?:上限|不超过|≤|最多)\s*\d+(?:\.\d+)?\s*%", clause):
         return False
     for m in _LEFT_TRACK_A_PCT_RE.finditer(clause):
         sign = m.group(1)
@@ -299,3 +313,53 @@ def gold_left_track_a_clause_allowed(
         if val > cap_limit + 1e-6:
             return False
     return True
+
+
+def verify_gold_execution(snapshot: dict, *, edition: str, cutoff: str, root: Path) -> dict:
+    """Validate the published decision against the same execution path as the reader."""
+    auth = gold_dual_track_authorization(snapshot, edition=edition, cutoff=cutoff, root=root)
+    if auth["evidence_error"] is not None:
+        raise ValueError(f"gold_dual_track.input_receipts: {auth['evidence_error']}")
+    if gold_snapshot_time(snapshot, edition=edition, cutoff=cutoff) is None:
+        raise ValueError("gold edition time mismatch")
+    dt = snapshot.get("gold_dual_track")
+    if not isinstance(dt, dict):
+        raise ValueError("missing gold_dual_track")
+    if requires_gold_receipts(snapshot) and "input_receipts" not in dt:
+        raise ValueError("missing gold_dual_track.input_receipts")
+    expected = auth["left_right_detail"]
+    keys = ["mode", "hard_halted", "left_buy_allowed", "left_buy_cap_pct",
+            "right_buy_allowed", "right_buy_cap_pct", "miners_right_locked"]
+    if "input_receipts" in dt:
+        keys += ["left_score", "left_tier", "left_fired_count"]
+    for key in keys:
+        if dt.get(key) != expected[key] or isinstance(expected[key], bool) != isinstance(dt.get(key), bool):
+            raise ValueError(f"gold_dual_track.{key}: got {dt.get(key)!r}, expected {expected[key]!r}")
+    if snapshot.get("new_buy_allowed") is not auth["right_authorized"]:
+        raise ValueError("new_buy_allowed disagrees with executable right-side budget")
+    return auth
+
+
+# Look for allocation statements independently of the generic buy verb regex.
+_LEFT_CAP_RE = re.compile(r"(?:上限(?:为)?|不超过|≤|最多)\s*(\d+(?:\.\d+)?)\s*%")
+_LEFT_ACTION_RE = re.compile(r"(?:限价承接|承接|买入|低吸|建仓|加仓|限价买|购入|定投|新买)")
+
+
+def gold_track_a_conflict(text: str, *, allowed: bool, cap: float) -> bool:
+    """Guard current allocation prose even when the asset precedes the action."""
+    if "左侧" not in text:
+        return False
+    clause = unicodedata.normalize("NFKC", text)
+    if not _LEFT_TRACK_A_ANCHOR_RE.search(clause):
+        return False
+    # Keep the local gold clause separate from adjacent inline HTML cards.
+    for match in _LEFT_TRACK_A_ANCHOR_RE.finditer(clause):
+        part = clause[match.start():match.end() + 75]
+        part = re.split(r"[。!？?;|,\n]", part, 1)[0]
+        amount = _LEFT_CAP_RE.search(part)
+        if amount and float(amount[1]) > (cap if allowed else 0) + 1e-6:
+            return True
+        if _LEFT_ACTION_RE.search(part) and not re.search(r"暂不|不再|禁止|严禁|不能|不宜|切勿", part):
+            if not gold_left_track_a_clause_allowed(part, allow_left_track_a=allowed, max_cap_pct=cap):
+                return True
+    return False

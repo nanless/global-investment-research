@@ -688,9 +688,13 @@ def _align_pit_iv_series(
     sliced = implied_vol_series[start + 1 :]
     out: list[float] = []
     for val in sliced:
-        vf = float(val)
-        if not math.isfinite(vf) or vf <= 0.0:
-            return None
+        # Preserve the usable prefix. A future gap cannot remove an earlier IV feature.
+        try:
+            vf = float(val)
+        except (TypeError, ValueError):
+            break
+        if isinstance(val, bool) or not math.isfinite(vf) or vf <= 0.0:
+            break
         daily_iv = (vf / 100.0) / math.sqrt(252.0)
         out.append(math.log(max(1e-5, daily_iv)))
     return out
@@ -819,6 +823,7 @@ def _build_risk_cone_core(
     prior_ann_vol_pct: float = 20.0,
     raise_on_insufficient: bool = False,
     allow_unvalidated_live_overlay: bool = False,
+    origin_trace: list[tuple[str, int, float, float]] | None = None,
 ) -> dict[str, Any]:
     if horizon < 1:
         raise ValueError("horizon must be >= 1")
@@ -932,7 +937,7 @@ def _build_risk_cone_core(
         l22 = [0.5 * math.log(max(1e-10, v)) for v in var_22d]
         lrm = [0.5 * math.log(max(1e-10, v)) for v in ewma_94]
         l_iv = _align_pit_iv_series(implied_vol_series, len(bars), start)
-        uses_pit_iv = l_iv is not None
+        uses_pit_iv = bool(l_iv)
         # Fixed strictly-causal anchor computed solely on initial burn-in [0, start_idx).
         lrm_anchor = sum(lrm[:start_idx]) / float(start_idx)
         n_feats = 6 if uses_pit_iv else 5
@@ -952,12 +957,19 @@ def _build_risk_cone_core(
     cov80_hits = 0
     cov90_hits = 0
     eval_count = 0
+    evaluated_by_tier = {}
     dtaci_updates = 0
     latest_base_sigma = 0.0
     latest_sigma_hat = 0.0
     latest_weights: list[float] | None = None
 
     for t in range(queue_start_idx, n):
+        # Return t is observed at bar t+1. Select on its own history, never the
+        # length of the evaluation shard. Early short-history estimates use
+        # their original Student-t quantiles, never a later conformal fit.
+        origin_tier, _ = _select_cone_tier(t + 2, t + 1, horizon)
+        if t + 1 <= queue_start_idx + horizon + 2 or t + 2 < minimum_bars:
+            origin_tier = 3
         # 1. Flush ONLY observations whose full `horizon`-session outcome finished on or before `t`.
         if pending_maturity:
             still_pending: list[tuple[int, float, float | None, tuple[float, ...] | None]] = []
@@ -966,7 +978,7 @@ def _build_risk_cone_core(
                     realized_residuals.append(z_val)
                     # Consistent calibration-window effective blocks across L777, L833, and L866!
                     eff_blocks_now = min(len(realized_residuals), calib_window) / max(1.0, float(horizon))
-                    allow_dtaci = (tier_level == 1) or (eff_blocks_now >= 15.0)
+                    allow_dtaci = (origin_tier == 1) or (eff_blocks_now >= 15.0)
                     if allow_dtaci and r80_base is not None and issued_scales is not None:
                         dtaci.update(abs(z_val), r80_base, issued_scales)
                         dtaci_updates += 1
@@ -977,7 +989,13 @@ def _build_risk_cone_core(
         rm_sigma_h = math.sqrt(horizon * max(1e-10, ewma_94[t]))
 
         # 2. Forecast horizon volatility strictly PIT
-        if tier_level == 1 and gram is not None:
+        if origin_tier == 1 and gram is not None:
+            if l_iv is not None and t >= len(l_iv):
+                # Refit the five-feature model on mature observations only.
+                l_iv = None
+                uses_pit_iv = False
+                gram = IncrementalGramRidge(5, alpha=15.0, penalize_intercept=False, track_history=False)
+                next_train_u = 22
             train_end = t - horizon
             while next_train_u <= train_end:
                 x_u = _tier1_log_har_features(
@@ -996,6 +1014,10 @@ def _build_risk_cone_core(
                 sigma_hat = max(0.35 * rm_sigma_h, min(2.5 * rm_sigma_h, math.sqrt(horizon) * pred_daily_vol))
             else:
                 sigma_hat = rm_sigma_h
+        elif origin_tier == 3:
+            prior_var = ((float(prior_ann_vol_pct) / 100.0) ** 2) / 252.0
+            w_sample = (t + 1) / (t + 1 + 60.0)
+            sigma_hat = math.sqrt(horizon * max(1e-10, w_sample * ewma_94[t] + (1 - w_sample) * prior_var))
         else:
             # Tier 2: Zero-parameter RiskMetrics EWMA(lambda=0.94)
             sigma_hat = rm_sigma_h
@@ -1013,23 +1035,28 @@ def _build_risk_cone_core(
             iv_h = (float(implied_vol_ann_pct) / 100.0) * math.sqrt(horizon / 252.0)
             sigma_hat = 0.70 * sigma_hat + 0.30 * iv_h
         latest_sigma_hat = sigma_hat
+        if origin_trace is not None:
+            origin_trace.append((days[start + t + 1].isoformat(), origin_tier, sigma_hat, dtaci.aci_scale))
 
         # 3. Strictly out-of-sample evaluation when >= 15 fully-matured residuals exist
         if t < n - horizon:
             realized_r = float(h_rets[t])
             r80_base_for_queue: float | None = None
             scales_for_queue: tuple[float, ...] | None = None
-            if len(realized_residuals) >= 15:
-                window_z = realized_residuals[-calib_window:]
-                eff_blocks_now = len(window_z) / float(horizon)
-                use_aci = (tier_level == 1) or (eff_blocks_now >= 15.0)
-                active_scale = dtaci.aci_scale if use_aci else 1.0
-                # Base (aci_scale=1.0) 80% radius needed for exact DtACI pinball update
-                base_qz, _ = symmetric_conformal_quantiles(window_z, horizon=horizon, aci_scale=1.0)
-                r80_base_for_queue = base_qz[0.90]
-                scales_for_queue = dtaci.snapshot_log_scales()
+            if len(realized_residuals) >= 15 and t + 2 >= minimum_bars:
+                if origin_tier == 3:
+                    q_z = _T6_UNIT_QUANTILES
+                else:
+                    window_z = realized_residuals[-calib_window:]
+                    eff_blocks_now = len(window_z) / float(horizon)
+                    use_aci = (origin_tier == 1) or (eff_blocks_now >= 15.0)
+                    active_scale = dtaci.aci_scale if use_aci else 1.0
+                    # Base (aci_scale=1.0) 80% radius needed for exact DtACI pinball update
+                    base_qz, _ = symmetric_conformal_quantiles(window_z, horizon=horizon, aci_scale=1.0)
+                    r80_base_for_queue = base_qz[0.90]
+                    scales_for_queue = dtaci.snapshot_log_scales()
 
-                q_z = {q: base_qz[q] * active_scale for q in QUANTILE_LEVELS}
+                    q_z = {q: base_qz[q] * active_scale for q in QUANTILE_LEVELS}
                 q_map = {q: q_z[q] * sigma_hat for q in QUANTILE_LEVELS}
                 crps_m = crps_from_quantiles(realized_r, q_map)
 
@@ -1046,6 +1073,8 @@ def _build_risk_cone_core(
                 if q_map[0.05] <= realized_r <= q_map[0.95]:
                     cov90_hits += 1
                 eval_count += 1
+                key = str(origin_tier)
+                evaluated_by_tier[key] = evaluated_by_tier.get(key, 0) + 1
 
             # Queue winsorized residual for release ONLY at `t + horizon` (zero overlap leak & no post-halt overflow!)
             if sigma_hat > 1e-8:
@@ -1144,6 +1173,7 @@ def _build_risk_cone_core(
             "forecast": forecast_label,
             "benchmark": "zero_drift_trailing_20_return_vol",
             "samples": eval_count,
+            "samples_by_origin_tier": evaluated_by_tier,
             "calib_samples": calib_n,
             "effective_blocks": round(eff_blocks, 2),
             "empirical_weight": round(w_emp, 4),

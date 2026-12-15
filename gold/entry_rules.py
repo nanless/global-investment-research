@@ -14,6 +14,7 @@ import math
 from typing import Any, Sequence
 
 
+LOW_FEE_GOLD_CODES = ("518660", "518850")
 DUAL_TRACK_SIGMA_TARGET_ANN_PCT: float = 15.0
 DUAL_TRACK_A_MAX_PCT: float = 7.0
 DUAL_TRACK_B_MAX_PCT: float = 8.0
@@ -29,7 +30,7 @@ def _is_finite_num(value: Any) -> bool:
         return False
     try:
         return math.isfinite(float(value))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return False
 
 
@@ -426,7 +427,31 @@ def evaluate_gold_left_right_gate(
         and `miners_right_locked = True` (never overridden by Left-Side Track A!).
     """
     dt = dual_track if isinstance(dual_track, dict) else {}
-    dt_ok = dt.get("status") == "ok"
+    # Never silently coerce a malformed receipt into a valid zero factor.
+    bounds = {
+        "track_a_pct": (0.0, DUAL_TRACK_A_MAX_PCT),
+        "track_b_pct": (0.0, DUAL_TRACK_B_MAX_PCT),
+        "effective_vol_ann_pct": (0.0, math.inf),
+        "macro_factor": (0.0, 1.0),
+        "tsmom_clipped": (0.0, 1.0),
+    }
+    dt = dict(dt)
+    if "tsmom_clipped" not in dt:
+        dt["tsmom_clipped"] = dt.get("tsmom_60_120")
+    invalid = [
+        key for key, (lo, hi) in bounds.items()
+        if type(dt.get(key)) not in (float, int) or not _is_finite_num(dt[key])
+        or not lo <= dt[key] <= hi
+    ]
+    for key in ("tsmom_60_120", "total_gold_cap_pct", "vol_scale", "realized_vol_20d_ann_pct",
+                "gvz_ann_pct", "dfii10_pit_percentile", "dfii10_delta_60d_bp"):
+        if dt.get(key) is not None and not _is_finite_num(dt[key]):
+            invalid.append(key)
+    if not invalid and dt.get("total_gold_cap_pct") is not None:
+        total = float(dt["total_gold_cap_pct"])
+        if not 0 <= total <= 15 or abs(total - dt["track_a_pct"] - dt["track_b_pct"]) > 0.011:
+            invalid.append("total_gold_cap_pct")
+    dt_ok = dt.get("status") == "ok" and not invalid and dt.get("dual_track_enabled", True) is True
     track_a = float(dt["track_a_pct"]) if dt_ok and _is_finite_num(dt.get("track_a_pct")) else 0.0
     track_b = float(dt["track_b_pct"]) if dt_ok and _is_finite_num(dt.get("track_b_pct")) else 0.0
     eff_vol = float(dt["effective_vol_ann_pct"]) if dt_ok and _is_finite_num(dt.get("effective_vol_ann_pct")) else None
@@ -477,7 +502,15 @@ def evaluate_gold_left_right_gate(
     ):
         if _fval is not None and not _is_finite_num(_fval):
             halt_reasons.append(f"黄金输入参数 {_fname} 非有限数（NaN/Inf），失效保护全锁 0%")
-    if not dt_ok or track_a < 0.0 or track_a > DUAL_TRACK_A_MAX_PCT + 1e-6:
+    if any(value is None for value in (sge_same_ts_premium_rmb, vix_close, spread_2y_ff_bp)):
+        halt_reasons.append("同刻溢价、恐慌指数或两年利差缺少凭证，暂停新增黄金仓位")
+    if dt.get("hard_halted", False) is not False:
+        halt_reasons.append("黄金双轨已标记熔断，暂停两侧新增仓位")
+    for value in (vix_close, spot_price_usd, peak_price_usd):
+        if _is_finite_num(value) and float(value) <= 0:
+            halt_reasons.append("恐慌指数或黄金价格非正，暂停新增黄金仓位")
+            break
+    if not dt_ok or eff_vol is None or eff_vol <= 0:
         halt_reasons.append("双轨波动率或实际利率输入未核验/异常，失效保护全锁 0%")
     vix_num = float(vix_close) if _is_finite_num(vix_close) else None
     sp_num = float(spread_2y_ff_bp) if _is_finite_num(spread_2y_ff_bp) else None
@@ -558,7 +591,7 @@ def evaluate_gold_left_right_gate(
         "threshold": "央行连续增持 ≥ 3 月或 COT 分位 ≤ 25%",
     })
 
-    vol_ok = (eff_vol is not None and eff_vol < 45.0) and (vix_num is None or vix_num < 30.0)
+    vol_ok = (eff_vol is not None and eff_vol < 45.0) and vix_num is not None and 0.0 < vix_num < 30.0
     vol_parts = []
     if eff_vol is not None:
         vol_parts.append(f"有效年化波动 {eff_vol:.1f}%")
@@ -598,9 +631,9 @@ def evaluate_gold_left_right_gate(
 
     left_buy_allowed = bool(
         (not hard_halted)
-        and track_a > 0.0
+        and round(track_a, 2) > 0.0
         and fired_count >= 2
-        and (sge_cleared or sge_prem is None)
+        and sge_cleared
         and vol_ok
         and (drawdown_fired or oversold_fired)
     )
@@ -624,7 +657,11 @@ def evaluate_gold_left_right_gate(
     right_score = round(_clip(gate_ratio * 55.0 + tsmom_val * 25.0 + macro_fac * 20.0, 0.0, 100.0), 1)
     if hard_halted:
         right_score = min(right_score, 15.0)
-    right_buy_allowed = bool((not hard_halted) and right_four_gates_open)
+    right_buy_allowed = bool(
+        not hard_halted and right_four_gates_open is True and tier1_passed == tier1_total == 4
+        and round(track_b, 2) > 0 and tsmom_val > 0 and macro_fac > 0
+        and dt.get("tactical_buy_allowed", True) is True
+    )
     right_buy_cap_pct = round(min(DUAL_TRACK_B_MAX_PCT, track_b), 2) if right_buy_allowed else 0.0
     if right_buy_allowed and right_score >= 72.0:
         right_tier = "right_go"
@@ -645,7 +682,7 @@ def evaluate_gold_left_right_gate(
         mode = "dual_open"
         tot = round(min(DUAL_TRACK_A_MAX_PCT + DUAL_TRACK_B_MAX_PCT, left_buy_cap_pct + right_buy_cap_pct), 2)
         combined_label = f"🔥 左右共振开放（总上限 {tot:.2f}%）"
-        combined_action = f"左侧战略底仓 {left_buy_cap_pct:.2f}% + 右侧趋势轨 {right_buy_cap_pct:.2f}%，按 30%+45%+25% 分批配齐，禁杠杆。"
+        combined_action = f"左侧实物底仓上限 {left_buy_cap_pct:.2f}%，按 30%+40%+30% 分批。右侧趋势仓上限 {right_buy_cap_pct:.2f}%，按 30%+45%+25% 分批，禁杠杆。"
     elif left_buy_allowed and not right_buy_allowed:
         mode = "left_base_only"
         t1 = round(left_buy_cap_pct * 0.30, 2)
@@ -654,8 +691,8 @@ def evaluate_gold_left_right_gate(
         combined_label = f"🎯 左侧实物底仓开放（{left_buy_cap_pct:.2f}%）· 右侧追涨与金矿锁 0%"
         combined_action = (
             f"满足 {fired_count}/5 项左侧抄底条件且无境内溢价泡沫：允许空仓/轻仓者在 Track A 上限 {left_buy_cap_pct:.2f}% 内"
-            f"分 3 批（{t1:.2f}% + {t2:.2f}% + {t3:.2f}%）限价低吸低费实物黄金 ETF（518880/159934/518660/GLDM/IAUM/IGLN）；"
-            f"右侧 4 关仅过 {tier1_passed}/{tier1_total} 关，战术追涨（Track B=0%）、期货杠杆及高弹性金矿股/金矿基仍严锁 0%。"
+            f"分 3 批（{t1:.2f}% + {t2:.2f}% + {t3:.2f}%）限价低吸低费实物黄金 ETF（{"/".join(LOW_FEE_GOLD_CODES)}）；"
+            f"右侧通过 {tier1_passed}/{tier1_total} 关，动量预算尚未获准，战术追涨（Track B=0%）、期货杠杆及高弹性金矿股/金矿基仍严锁 0%。"
         )
     elif right_buy_allowed:
         mode = "right_probe_only"
@@ -664,7 +701,7 @@ def evaluate_gold_left_right_gate(
     else:
         mode = "full_red_halt"
         combined_label = "🛡️ 双轨防守 · 持币等待"
-        combined_action = "左侧抄底触发不足且右侧 4 关未过，暂不新买黄金，等待深回撤左侧锚或右侧 4/4 关突破。"
+        combined_action = "左侧抄底触发不足且右侧预算未获准，暂不新买黄金，等待深回撤左侧锚或右侧 4/4 关突破。"
 
     deep_pit_px = round(ref_peak * 0.65, 0) if (ref_peak is not None and ref_peak > 0.0) else None
     deep_pit_trig = (
@@ -679,19 +716,19 @@ def evaluate_gold_left_right_gate(
     deep_pit_ladder = [
         {
             "stage": "第一档 · 左侧战略底仓区",
-            "trigger": "距高点回撤 ≤ -15%、上金所同刻溢价 ≤ +5 元/克且波动率受控",
+            "trigger": "距高点回撤至少 15% 或满足技术超卖，同时上金所同刻溢价 ≤ +5 元/克且波动率受控",
             "action": f"实物黄金 ETF 分 3 批建仓至 Track A 波动率上限（当前 {left_buy_cap_pct:.2f}%），严禁追涨与金矿",
             "active": left_buy_allowed,
         },
         {
-            "stage": "第二档 · 左侧深坑加倍区",
+            "stage": "第二档 · 左侧深跌复核区",
             "trigger": deep_pit_trig,
-            "action": "实物黄金底仓按 Track A 波动率上限（最高 7%）分批落齐，仍不碰杠杆期货",
+            "action": "仅复核已有左侧实物底仓额度，不增加上限，仍不碰杠杆期货",
             "active": deep_pit_active,
         },
         {
             "stage": "第三档 · 右侧顺风主攻区",
-            "trigger": "右侧 4/4 关全过（实际利率回落 + 利差收敛 + 纽约收站前高）且 TSMOM > 0",
+            "trigger": "右侧 4/4 关全过（实际利率回落 + 利差收敛 + 纽约收站前高）且动量预算大于零",
             "action": "解锁 Track B（0–8%）与金矿弹性仓，家庭黄金总上限 10%–15% 封顶",
             "active": right_buy_allowed,
         },

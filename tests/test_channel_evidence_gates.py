@@ -106,7 +106,8 @@ class ChannelEvidenceGatesTest(unittest.TestCase):
         }
         for channel, code in (("qdii_mrf", "513800"),):
             for close, changes, secondary_state, accepted, blocked, expected_badge in (
-                (1.02, {}, open_confirmed, True, None, False),
+                (1.019999, {}, open_confirmed, True, None, False),
+                (1.02, {}, open_confirmed, False, "avoid_high_premium", False),
                 (1.02004, {}, open_confirmed, False, "avoid_high_premium", False),
                 (0.5, {}, open_confirmed, False, "review_trading", False),
                 (1.0, {"suspended": True}, open_confirmed, False, "pending_nav", False),

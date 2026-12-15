@@ -6,6 +6,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from functools import cache
 import re
 from typing import Any, Callable
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
@@ -335,4 +336,16 @@ def snapshot_quote_timing(
                                            close_delay_minutes=close_delay_minutes,
                                            observed_closing_time=observed_at is not None and phase == "官收"):
                 return observed_day, status, "日终收盘晚于记录时点或本刊截点"
+    if status == "官收":
+        # A final cash-session price from a distributor does not establish that
+        # the direct issuer or exchange file has already been checked.
+        try:
+            host = urlsplit(str(row.get("source_url") or "")).hostname or ""
+        except ValueError:
+            host = ""
+        if row.get("official_pending") is True or any(
+            host == domain or host.endswith("." + domain)
+            for domain in ("cnfin.com", "stockanalysis.com", "cnbc.com", "kabutan.jp")
+        ):
+            status = "收盘参考"
     return observed_day, status, None

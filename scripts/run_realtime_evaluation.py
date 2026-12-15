@@ -27,10 +27,10 @@ if not __package__:  # pragma: no cover
 
 from scripts.gir_core import canonical_dumps, now_cst_iso, safe_float
 from scripts.gir_core import market_inputs as _market_inputs
-from scripts.gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
+from scripts.gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time, requires_gold_receipts
 from scripts.gir_core.market_inputs import select_known_shard
-from scripts.gir_core.observations import prior_session_close
 from scripts.gir_core.time_cst import CST, parse_iso_aware
+from scripts.market_risk_cards import _fx_three_day_change
 from scripts.models_v2 import ashare_valuation, dual_track_signals, fx_accounting, global_all_assets, macro_alloc_v2, method_cards, risk_cones
 from scripts.providers import cboe, us_cash_calendar
 from scripts.quote_sessions import valid_iso_date
@@ -462,10 +462,20 @@ def _estimate_vix_risk_cone(
     return res
 
 
-def _evaluate_gold_dual_track_live(core_series: dict[str, Any], gold_inputs: dict[str, Any]) -> dict[str, Any] | None:
+def _evaluate_gold_dual_track_live(core_series: dict[str, Any], gold_inputs: dict[str, Any], *, root: Path | None = None) -> dict[str, Any] | None:
     """Compute D1 Gold Dual-Track 2-parameter dynamic gate on cutoff-bounded gold & strictly lagged DFII10."""
     if gold_entry_rules is None:
         return None
+    dt = gold_inputs.get("gold_dual_track")
+    if requires_gold_receipts(gold_inputs):
+        from gold.dual_track_inputs import replay_gold_inputs, verify_gold_budget
+        try:
+            model, _, _ = replay_gold_inputs(root or Path(__file__).resolve().parents[1], gold_inputs)
+            verify_gold_budget(dt, model)
+            return model
+        except (KeyError, OSError, ValueError, TypeError, OverflowError, AttributeError):
+            return None
+    # Historical editions without source receipts retain their original calculation.
     xau_bars = (core_series.get("cmd_XAU") or {}).get("bars") or []
     xau_prices = [
         float(b[4])
@@ -562,7 +572,7 @@ def _stress_factor_evidence(values, fsci, *, vix_day, term_evidence, move_key, j
         ("rate_vol_move", "move", "指数点", ("gold_snapshot#" + move_key,), None, None),
         ("credit_hy_oas", "hy_oas_pct", "百分点", ("gold_snapshot#hy_oas_bp",), None, None),
         ("funding_sofr_iorb", "sofr_iorb_bp", "基点", ("gold_snapshot#sofr_iorb_bp",), None, None),
-        ("carry_usdjpy_3d", "usdjpy_3d_pct", "%", ("core_klines#fx_USDJPY",), jpy_days[1], jpy_days[0]),
+        ("carry_usdjpy_3d", "usdjpy_3d_pct", "%", ("market_state#cross_market_linkages.crisis_correlation_brake.usdjpy_3d_evidence",), jpy_days[1], jpy_days[0]),
         ("stock_bond_corr_breakdown", bond_val_key, "相关系数",
          bond_selectors, bond["end_date"], bond["start_date"]),
     )
@@ -660,16 +670,11 @@ def _evaluate_locked(
     bond_window = _bond_correlation_window(series, offshore_series)
     spdr_window = _spdr_11_correlation_window(offshore_series, window_days=20)
 
-    # USD/JPY 3-session cumulative move
-    usdjpy_bars = (series.get("fx_USDJPY") or {}).get("bars") or []
-    usdjpy_3d = None
-    prior_usdjpy = None
-    if usdjpy_bars:
-        quote = usdjpy_bars[-1]
-        prior_usdjpy = prior_session_close(usdjpy_bars, quote[0])
-        close = safe_float(quote[4])
-        if prior_usdjpy is not None and close is not None and close > 0:
-            usdjpy_3d = round((close / prior_usdjpy[1] - 1.0) * 100.0, 2)
+    # Use the same verified same-time fixing as the public risk card and regime axes.
+    brake = (state.get("cross_market_linkages") or {}).get("crisis_correlation_brake") or {}
+    usdjpy_3d, _ = _fx_three_day_change(brake, cutoff)
+    fx_record = brake.get("usdjpy_3d_evidence") if usdjpy_3d is not None else {}
+    jpy_days = tuple((fx_record.get(k) or {}).get("date") for k in ("start", "end"))
 
     # Extract full 7 live FSCI inputs from US/FI panoramic & SSOT snapshots
     # UX2 is a futures settlement, not the Cboe three-month constant-maturity index.
@@ -702,18 +707,19 @@ def _evaluate_locked(
     fsci = macro_alloc_v2.compute_fsci_7factor(**fsci_inputs)
     fsci_evidence = _stress_factor_evidence(
         fsci_inputs, fsci, vix_day=vix_day, term_evidence=term_evidence, move_key=move_key,
-        jpy_days=(prior_usdjpy[0] if prior_usdjpy else None, usdjpy_bars[-1][0] if usdjpy_bars else None),
+        jpy_days=jpy_days,
         bond=bond_window,
     )
 
     sofr, effr = safe_float(gold_inputs.get("sofr_pct")), safe_float(gold_inputs.get("effr_pct"))
-    fsci["usdjpy_3d_reference_date"] = prior_usdjpy[0] if prior_usdjpy else None
+    fsci["usdjpy_3d_reference_date"] = jpy_days[0]
     fsci["sofr_minus_effr_bp_separate_reference"] = (
         round((sofr - effr) * 100.0, 2) if sofr is not None and effr is not None else None
     )
 
     gold_locked = not gold_buy_authorized(gold, edition=edition, cutoff=cutoff)
-    gold_dual_track = _evaluate_gold_dual_track_live(series, gold_inputs)
+    gold_dual_track = _evaluate_gold_dual_track_live(series, gold_inputs, root=repo)
+    gold_locked = gold_locked or gold_dual_track is None
 
     alloc_dates, alloc_rets, alloc_selectors = _rmb_all_weather_cny_returns(series, onshore_series)
     rp_alloc = (

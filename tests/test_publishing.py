@@ -163,6 +163,18 @@ class PublicationEntryTests(unittest.TestCase):
                 file = root / relative
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_text(json.dumps({"edition_id": current}), encoding="utf-8")
+            (root / "gold/data_snapshot.json").write_text(json.dumps({
+                "edition_id": current, "as_of_short": "2026-11-28 11:30",
+                "new_buy_allowed": False, "tier_code": "Tier 0",
+                "gold_dual_track": {
+                    "status": "insufficient_history", "mode": "full_red_halt", "hard_halted": True,
+                    "left_buy_allowed": False, "left_buy_cap_pct": 0.0,
+                    "right_buy_allowed": False, "right_buy_cap_pct": 0.0, "miners_right_locked": True,
+                },
+            }))
+            (root / "equity/state/market_state.json").write_text(json.dumps({
+                "edition_id": current, "as_of_cst": "2026-11-28T11:31:00+08:00",
+            }))
             daily = root / "gold" / "daily"
             daily.mkdir()
             old = daily / f"{previous}_早报_黄金深度研报.md"

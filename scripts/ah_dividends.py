@@ -183,7 +183,15 @@ def visible_cash_quotes(root: Path, edition: str, cutoff: str, calendar, market:
         return {}
     result = {}
     bodies = {}
-    for row in data.get("securities", []):
+    rows = list(data.get("securities", []))
+    if market == "a-share":
+        regular = {row.get("code") for row in rows if row.get("market") == market}
+        for row in data.get("ah_a_supplement") or ():
+            if (isinstance(row, dict) and row.get("market") == market
+                    and isinstance(row.get("code"), str) and re.fullmatch(r"[036][0-9]{5}", row["code"])
+                    and row["code"] not in regular):
+                rows.append(row)
+    for row in rows:
         proof = row.get("close_receipt") or {}
         raw = proof.get("quote_line")
         if row.get("market") != market or not isinstance(raw, str):

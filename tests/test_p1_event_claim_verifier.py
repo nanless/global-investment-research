@@ -87,7 +87,34 @@ def _make_claim(**overrides) -> dict:
     return base
 
 
+def _received(raw, url, at=CUTOFF_CST):
+    receipt = {"url": url, "received_at": at, "source_sha256": sha256(raw).hexdigest(), "byte_length": len(raw)}
+    return json.loads(news_materials.encode_material(raw, receipt, media="html")[1])
+
+
 class EventClaimVerifierTests(unittest.TestCase):
+    def test_receipt_is_the_earliest_directional_eligibility(self):
+        for acquired, extra, valid in (
+            (CUTOFF_CST, {}, True), ("2026-12-03T23:55:00Z", {}, True),
+            ("2026-12-04T07:55:01+08:00", {}, False),
+            ("2026-12-04T02:59:59+08:00", {}, False),
+            (CUTOFF_CST, {"known_at": "2026-12-04T07:55:01+08:00"}, False),
+            (CUTOFF_CST, {"verified_at": "2026-12-04T07:55:01+08:00"}, False),
+        ):
+            with self.subTest(acquired=acquired, extra=extra):
+                store = {FED_SHA: _received(FED_HTML, FED_URL, acquired)}
+                actual, rejected, _ = verify_event_claims(
+                    [_make_claim(direction="bullish", **extra)], source_store=store, cutoff_cst=CUTOFF_CST)
+                self.assertEqual(bool(actual), valid)
+                self.assertEqual(bool(rejected), not valid)
+                if valid:
+                    self.assertEqual(actual[0]["known_at"], CUTOFF_CST)
+                    self.assertTrue(actual[0]["action_allowed"])
+        actual, _, _ = verify_event_claims(
+            [_make_claim(direction="bullish")], source_store={FED_SHA: FED_HTML}, cutoff_cst=CUTOFF_CST)
+        self.assertFalse(actual[0]["action_allowed"])
+        self.assertEqual(actual[0]["direction"], "vol_only")
+
     def test_cross_language_english_source_with_chinese_summary_passes(self):
         # Crucially, summary_zh is pure Chinese and does NOT appear anywhere in FED_HTML or SEC_HTML.
         fed_claim = _make_claim(
@@ -119,9 +146,9 @@ class EventClaimVerifierTests(unittest.TestCase):
             falsification_rule="若央行当日盘后更正公告或 DR007 显著偏离政策利率超过 30bp 则失效。",
         )
         store = {
-            FED_SHA: FED_HTML,
-            SEC_SHA: SEC_HTML,
-            PBOC_SHA: PBOC_HTML,
+            FED_SHA: _received(FED_HTML, FED_URL),
+            SEC_SHA: _received(SEC_HTML, SEC_URL),
+            PBOC_SHA: _received(PBOC_HTML, PBOC_URL),
         }
         # Confirm Chinese summary is NOT present inside English bytes
         self.assertNotIn(fed_claim["summary_zh"], FED_HTML.decode("utf-8"))
@@ -384,7 +411,8 @@ class EventClaimVerifierTests(unittest.TestCase):
             mechanism_tag="earnings_guidance",
             direction="bullish",
         )
-        store = {FED_SHA: FED_HTML, SEC_SHA: SEC_HTML, HKEX_SHA: HKEX_HTML}
+        store = {FED_SHA: _received(FED_HTML, FED_URL), SEC_SHA: _received(SEC_HTML, SEC_URL),
+                 HKEX_SHA: _received(HKEX_HTML, HKEX_URL)}
 
         # With gold_new_buy_blocked=True: bullish gold claims MUST be clamped!
         verified, rejected, summary = verify_event_claims(

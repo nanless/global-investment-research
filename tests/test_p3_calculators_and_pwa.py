@@ -343,7 +343,7 @@ console.log(JSON.stringify({
             )
             lbl = str(it.get("nav_tier_label") or "")
             title = str(it.get("nav_tier_title") or "")
-            self.assertIn(lbl, ("一级 · 同日官净", "二级 · T-1官净", "三级 · 净值待核"))
+            self.assertIn(lbl, ("一级 · 同日官净", "二级 · 历史官净", "三级 · 净值待核"))
             self.assertIsNone(FORBIDDEN_TIER_JARGON_RE.search(lbl), f"Forbidden Tier jargon in label: {lbl}")
             self.assertIsNone(FORBIDDEN_TIER_JARGON_RE.search(title), f"Forbidden Tier jargon in title: {title}")
             self.assertIsNone(
@@ -448,7 +448,7 @@ console.log(JSON.stringify({
         }
         res_vt = build_site._attach_etf_nav_tier(vt_item, vt_frow)
         self.assertEqual(res_vt["nav_tier"], "tier_2")
-        self.assertEqual(res_vt["nav_tier_label"], "二级 · T-1官净")
+        self.assertEqual(res_vt["nav_tier_label"], "二级 · 历史官净")
         self.assertIn("官净日 2026-12-02 / 收盘日 2026-12-04；非同日配对不伪造溢价", res_vt["nav_tier_title"])
 
         # 2b. 513100/515880-like anti-false-negative: frow.official_nav is None, but latest_official_reference has verified NAV
@@ -467,13 +467,13 @@ console.log(JSON.stringify({
             qdii_item, {"nav_tier": "quote_only_no_nav_receipt", "official_nav": None, "latest_close_date": "2026-12-03"}
         )
         self.assertEqual(res_qdii["nav_tier"], "tier_2")
-        self.assertEqual(res_qdii["nav_tier_label"], "二级 · T-1官净")
+        self.assertEqual(res_qdii["nav_tier_label"], "二级 · 历史官净")
         self.assertEqual(qdii_item["official_nav"], 1.8281)
         self.assertEqual(qdii_item["official_nav_date"], "2026-12-02")
         self.assertIn("官净日 2026-12-02 / 收盘日 2026-12-04；非同日配对不伪造溢价", res_qdii["nav_tier_title"])
         badge2 = build_site._render_nav_tier_badge(qdii_item)
         self.assertIn('class="nav-tier-badge nav-tier-2"', badge2)
-        self.assertIn("二级 · T-1官净", badge2)
+        self.assertIn("二级 · 历史官净", badge2)
         self.assertIsNone(FORBIDDEN_TIER_JARGON_RE.search(badge2))
 
         # 2c. Identical dates while pending MUST NOT claim 非同日配对
@@ -562,7 +562,7 @@ console.log(JSON.stringify({
             chk = subprocess.run([node, "--check", str(sw_path)], capture_output=True, text=True)
             self.assertEqual(chk.returncode, 0, chk.stderr)
 
-            # Exercise offline nested subpath redirect, inline offline HTML fallback, and non-navigate 503 Response
+            # Exercise exact offline matches, explicit misses and non-navigate 503 Response
             sw_sim = r"""
 const fs = require("fs");
 const vm = require("vm");
@@ -572,7 +572,9 @@ async function runScenario(hasCachedIndex) {
   const listeners = {};
   const store = new Map();
   if (hasCachedIndex) {
-    store.set("./index.html", new Response("<html>root-home</html>", { status: 200 }));
+    store.set("https://example.github.io/gir/index.html", new Response("<html><body>root-home</body></html>", {
+      status: 200, headers: {"content-type": "text/html"}
+    }));
   }
   store.set("https://example.github.io/gir/assets/app.css", new Response("body{}", { status: 200 }));
   const cacheObj = {
@@ -614,11 +616,13 @@ async function runScenario(hasCachedIndex) {
     return resp;
   }
 
+  const homeNav = await dispatch({ method: "GET", mode: "navigate", url: "https://example.github.io/gir/index.html" });
   const nestedNav = await dispatch({ method: "GET", mode: "navigate", url: "https://example.github.io/gir/channels/bonds.html" });
   const rootNav = await dispatch({ method: "GET", mode: "navigate", url: "https://example.github.io/gir/etfs.html" });
   const klineMiss = await dispatch({ method: "GET", mode: "cors", url: "https://example.github.io/gir/assets/klines/core.json" });
   const staticHit = await dispatch({ method: "GET", mode: "no-cors", url: "https://example.github.io/gir/assets/app.css" });
   return {
+    homeBody: await homeNav.text(),
     nestedStatus: nestedNav.status,
     nestedLoc: nestedNav.headers.get("location"),
     nestedBody: await nestedNav.text(),
@@ -634,12 +638,14 @@ Promise.all([runScenario(true), runScenario(false)]).then((out) => console.log(J
 """
             sim = subprocess.run([node, "-e", sw_sim, str(sw_path)], capture_output=True, text=True, check=True)
             with_index, without_index = json.loads(sim.stdout)
-            # Nested route redirects to root ./index.html instead of rendering root HTML under channels/
-            self.assertEqual(with_index["nestedStatus"], 302)
-            self.assertEqual(with_index["nestedLoc"], "https://example.github.io/gir/index.html")
-            # Root-level route serves cached ./index.html
-            self.assertEqual(with_index["rootStatus"], 200)
-            self.assertIn("root-home", with_index["rootBody"])
+            self.assertIn("root-home", with_index["homeBody"])
+            self.assertIn("离线缓存", with_index["homeBody"])
+            for case in (with_index, without_index):
+                self.assertEqual(case["nestedStatus"], 503)
+                self.assertIsNone(case["nestedLoc"])
+                self.assertEqual(case["rootStatus"], 503)
+                self.assertIn("重新加载", case["rootBody"])
+                self.assertNotIn("root-home", case["rootBody"])
             # Non-navigate JSON miss returns 503 Response (never undefined)
             self.assertTrue(with_index["klineIsResponse"])
             self.assertEqual(with_index["klineStatus"], 503)

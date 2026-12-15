@@ -40,6 +40,9 @@ to `scripts/models_v2/scoring.py` (Single Source of Truth).
 from __future__ import annotations
 
 import math
+from datetime import datetime
+import hashlib
+import json
 from typing import Any, Callable, Sequence
 
 from . import scoring
@@ -404,11 +407,18 @@ def gate1_pit_canary(report: dict[str, Any]) -> dict[str, Any]:
             pit_violations = pv_parsed
 
     timestamps = report.get("pit_timestamps")
-    if isinstance(timestamps, Sequence) and not isinstance(timestamps, (str, bytes)):
+    if not isinstance(timestamps, (list, tuple)) or not timestamps:
+        pit_viol_valid = False
+    else:
         for pair in timestamps:
-            if isinstance(pair, (list, tuple)) and len(pair) >= 2:
-                if str(pair[0]) > str(pair[1]):
-                    pit_violations = max(0, pit_violations) + 1
+            try:
+                if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+                    raise ValueError
+                publication, decision = (datetime.fromisoformat(stamp) for stamp in pair)
+                if publication.tzinfo is None or decision.tzinfo is None or publication > decision:
+                    raise ValueError
+            except (ValueError, TypeError, OverflowError):
+                pit_violations = max(0, pit_violations) + 1
 
     pit_timestamp_ok = (report.get("pit_timestamp_ok") is True) and pit_viol_valid and (pit_violations == 0)
     if not pit_timestamp_ok:
@@ -435,7 +445,14 @@ def gate1_pit_canary(report: dict[str, Any]) -> dict[str, Any]:
                 else:
                     diffs.append(abs(float(a) - float(b)))
             max_abs_diff = max(diffs) if diffs else 0.0
-    canary_ok = _is_finite_number(max_abs_diff) and float(max_abs_diff) == 0.0
+    canary_ok = (
+        isinstance(full_s, (tuple, list)) and isinstance(trunc_s, (tuple, list))
+        and 0 < len(trunc_s) < len(full_s)
+        and _is_finite_number(max_abs_diff) and float(max_abs_diff) == 0.0
+        and ("truncation_canary_max_abs_diff" not in report or
+             (_is_finite_number(report["truncation_canary_max_abs_diff"])
+              and report["truncation_canary_max_abs_diff"] == 0))
+    )
     if not canary_ok:
         reasons.append(f"截断金丝雀检验未过（max_abs_diff={max_abs_diff!r} != 0.0，疑似前视泄露）")
 
@@ -636,12 +653,12 @@ def gate3_calibration_and_scoring(report: dict[str, Any]) -> dict[str, Any]:
         if ks_detail.get("has_nan_inf"):
             has_nan_inf = True
         ks_p = ks_detail["p_value"]
-        ks_ok = bool(ks_detail["passed"]) and not has_nan_inf
+        ks_ok = bool(ks_detail["passed"]) and not has_nan_inf and len(pit_u) == n_eval_parsed
     else:
         ks_p = report.get("pit_ks_p_value")
         if _is_nan_or_inf(ks_p):
             has_nan_inf = True
-        ks_ok = _is_finite_number(ks_p) and 0.05 <= float(ks_p) <= 1.0
+        ks_ok = False  # A summary p-value cannot establish sample identity.
     if not ks_ok:
         reasons.append(f"非重叠PIT均匀性KS检验未过（p={ks_p!r} < 0.05 或含非法值）")
 
@@ -773,7 +790,12 @@ def gate4_skill_and_multiple_testing(report: dict[str, Any]) -> dict[str, Any]:
         else:
             skill_positive = False
 
+    raw_sample = dm_res or cw_res
+    sample_aligned = raw_sample is not None and raw_sample.get("n") == n_eval
+    if not sample_aligned:
+        reasons.append("原始配对损失或嵌套检验序列缺失，或条数与评估样本不一致")
     skill_ok = (
+        sample_aligned and
         (not has_nan_inf)
         and (n_eff >= 2)
         and _is_finite_number(p_skill)
@@ -984,8 +1006,12 @@ def gate5_net_economic_feasibility(report: dict[str, Any]) -> dict[str, Any]:
     has_nan_inf = False
     statutory_violation = False
 
-    market_type = str(report.get("market_type") or "a_etf").strip().lower()
-    sched = MARKET_FRICTION_SCHEDULE.get(market_type, MARKET_FRICTION_SCHEDULE["a_etf"])
+    market_type = str(report.get("market_type") or "").strip().lower()
+    if market_type not in MARKET_FRICTION_SCHEDULE:
+        return {"gate": "G5_net_economic_feasibility", "passed": False,
+                "market_type": market_type, "statutory_violation": True,
+                "has_nan_inf": False, "reasons": ["市场或交易渠道未知，无法核对交易成本"]}
+    sched = MARKET_FRICTION_SCHEDULE[market_type]
 
     def _parse_rate_with_floor(key: str, floor_val: float, *, upper: float | None = None) -> float:
         nonlocal has_nan_inf, statutory_violation
@@ -1051,14 +1077,30 @@ def gate5_net_economic_feasibility(report: dict[str, Any]) -> dict[str, Any]:
 
     positions = report.get("positions")
     period_rets = report.get("period_returns")
-    if (
+    raw_bench = report.get("benchmark_returns")
+    path_provided = positions is not None or period_rets is not None
+    use_path = (
         isinstance(positions, Sequence)
         and isinstance(period_rets, Sequence)
         and not isinstance(positions, (str, bytes))
         and not isinstance(period_rets, (str, bytes))
         and len(positions) == len(period_rets)
         and len(positions) >= 5
-    ):
+    )
+    if path_provided and not use_path:
+        reasons.append("持仓与收益时间序列不完整或长度不一致")
+        statutory_violation = True
+    if use_path and "n_eval" in report and len(positions) != _parse_int(report["n_eval"]):
+        statutory_violation = True
+        reasons.append("持仓序列与评估样本不一致")
+    if raw_bench is not None:
+        if not (use_path and isinstance(raw_bench, (list, tuple)) and len(raw_bench) == len(positions)):
+            statutory_violation = True
+            reasons.append("基准回报与持仓样本未对齐")
+    elif not (_is_finite_number(raw_bs) and _is_finite_number(raw_br)):
+        statutory_violation = True
+        reasons.append("缺少可核验的基准夏普和基准收益")
+    if use_path:
         if not (all(_is_finite_number(x) for x in positions) and all(_is_finite_number(x) for x in period_rets)):
             return {
                 "gate": "G5_net_economic_feasibility",
@@ -1119,7 +1161,7 @@ def gate5_net_economic_feasibility(report: dict[str, Any]) -> dict[str, Any]:
         net_ret_1x, net_ret_2x = sim1["net_ann_return_pct"], sim2["net_ann_return_pct"]
         ann_turnover = sim1["ann_turnover"]
         net_cvar_2x = sim2["net_cvar_05_pct"]
-        if bench_cvar is None and isinstance(report.get("benchmark_returns"), Sequence) and not isinstance(report.get("benchmark_returns"), (str, bytes)):
+        if isinstance(report.get("benchmark_returns"), Sequence) and not isinstance(report.get("benchmark_returns"), (str, bytes)):
             raw_brs = report["benchmark_returns"]
             if any(not _is_finite_number(x) for x in raw_brs):
                 has_nan_inf = True
@@ -1138,6 +1180,8 @@ def gate5_net_economic_feasibility(report: dict[str, Any]) -> dict[str, Any]:
         if any(_is_nan_or_inf(v) for v in (gross_ret_pct, ann_vol_pct, raw_to, report.get("net_cvar_05_pct"))):
             has_nan_inf = True
         if raw_to is None:
+            statutory_violation = True
+            reasons.append("未提供持仓与收益时必须提供年换手率")
             ann_turnover = 0.0
         else:
             to_parsed = _parse_finite_float(raw_to)
@@ -1365,7 +1409,51 @@ def evaluate_promotion_gate(candidate_report: dict[str, Any]) -> dict[str, Any]:
         "gates": gates,
         "failed_gates": failed,
         "summary_zh": summary_zh,
+        "candidate_report": dict(rep),
     }
+
+
+TRACK_IDS = ("a_share", "us_stock", "hk_stock", "non_us_satellites", "commodities", "fixed_income")
+
+
+def evidence_digest(value: dict[str, Any]) -> str:
+    raw = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def verified_verdict(track: str, verdict: dict[str, Any], *, edition: str | None = None) -> bool:
+    """Recompute the exact gates from a track-specific report, never from six flags."""
+    report = verdict.get("candidate_report")
+    if not isinstance(report, dict) or report.get("track_id") != track:
+        return False
+    if edition is not None and report.get("edition_id") != edition:
+        return False
+    if verdict.get("promoted") is True:
+        if not all(isinstance(report.get(k), str) and report[k].strip()
+                   for k in ("edition_id", "target_id", "model_version")):
+            return False
+        if not isinstance(report.get("pit_timestamps"), list) or len(report["pit_timestamps"]) != _parse_int(report.get("n_eval")):
+            return False
+        if report.get("is_economic_signal", True) and not all(
+            isinstance(report.get(k), list) for k in ("benchmark_returns", "positions", "period_returns")
+        ):
+            return False
+    expected = evaluate_promotion_gate(report)
+    return all(verdict.get(k) == expected[k] for k in (
+        "promoted", "tier", "direction_mode", "gates", "failed_gates"
+    ))
+
+
+def audit_track_reports(status: dict[str, Any], edition: str) -> dict[str, str]:
+    if not edition or not isinstance(status, dict) or set(status) != set(TRACK_IDS):
+        raise ValueError("Promotion Gate requires the six edition tracks")
+    audited = {}
+    for track in TRACK_IDS:
+        row = status[track]
+        if not isinstance(row, dict) or not verified_verdict(track, row, edition=edition):
+            raise ValueError(f"Promotion Gate evidence mismatch for {track}")
+        audited[track] = evidence_digest(row)
+    return audited
 
 
 __all__ = [

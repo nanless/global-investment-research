@@ -3008,6 +3008,12 @@ def apply_equity_patch(
                 errors=errors,
                 material_reader=material_reader,
             )
+            for brief in merged_pc.get("policy_briefs") or ():
+                if isinstance(brief, dict):
+                    try:
+                        news_materials.verify_brief_receipt(brief, material_reader)
+                    except (OSError, TypeError, KeyError, ValueError) as exc:
+                        errors.append(f"policy_calendar.policy_briefs[{brief.get('id')}] {exc}")
             if set(materials) - set(news_materials.event_material_paths(merged_pc)):
                 errors.append("policy_calendar.event_materials 包含未由事件版本引用的原件")
 

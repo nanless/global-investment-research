@@ -5,6 +5,11 @@ from __future__ import annotations
 from html import escape
 from typing import Any
 
+if __package__ and "." in __package__:
+    from ..gir_core.tax_rules import us_direct_equity_dividend_tax
+else:
+    from gir_core.tax_rules import us_direct_equity_dividend_tax
+
 
 def compute_three_route_comparison(
     *,
@@ -15,6 +20,8 @@ def compute_three_route_comparison(
     qdii_premium_pct: float = 2.0,
     us_wht_pct: float = 10.0,
     crs_china_iit: bool = True,
+    cn_creditable_pct: float | None = None,
+    treaty_eligible: bool = True,
     ucits_mode: str = "acc",
     qdii_sub_fee_pct: float = 0.0,
     fx_roundtrip_pct: float = 0.60,
@@ -42,7 +49,10 @@ def compute_three_route_comparison(
     is_dist_ucits = str(ucits_mode or "acc").strip().lower() == "dist"
 
     cgt_rate = 0.20 if crs_china_iit else 0.0
-    us_cn_topup = max(0.0, 0.20 - us_wht) if crs_china_iit else 0.0
+    us_tax = us_direct_equity_dividend_tax(has_w8ben_cn_treaty=treaty_eligible, actual_wht_pct=us_wht_pct,
+                                           cn_creditable_pct=cn_creditable_pct)
+    pending = crs_china_iit and us_tax["cn_dividend_iit_topup_pct"] is None
+    us_cn_topup = (us_tax["cn_dividend_iit_topup_pct"] or 0) / 100 if crs_china_iit else 0.0
     us_div_eff = us_wht + us_cn_topup
     ucits_div_eff = (1.0 - 0.85 * 0.80) if (crs_china_iit and is_dist_ucits) else 0.15
 
@@ -95,6 +105,11 @@ def compute_three_route_comparison(
 
     out: list[dict[str, Any]] = []
     for sp in specs:
+        if sp["id"] == "us_etf" and pending:
+            out.append({"id": sp["id"], "final_val": None, "eff_cagr_pct": None, "cgt_paid": None,
+                        "effective_div_tax_pct": None, "annual_fee_pct": sp["annual_fee"] * 100,
+                        "tax_credit_pending": True})
+            continue
         cap = max(0.0, (principal - sp["wire_in"]) / (1.0 + sp["entry_drag"]))
         basis = cap
         price_ret = max(-0.5, gross_ret - div_y - sp["annual_fee"])
@@ -125,13 +140,13 @@ def render_three_route_comparator(*, compact: bool = False, usd_cny: float | Non
     """Render pure client-side 3-route cross-border total cost, CRS China IIT & estate-tax comparator."""
     fx_val = str(usd_cny) if usd_cny and usd_cny > 0 and fx_observation else ""
     subtitle = (
-        "对比境内 QDII（人民币 10 元起·境内公募免资本利得税）、离岸美籍 ETF（如 VOO/QQQ）与爱尔兰 UCITS（如 CSPX/VUSD）在 CRS 境外 20% 个税、美股股息补税、爱尔兰累积/派息份额、2026 费改直销 0 申购费、往返汇兑电汇摩擦与遗产申报条件下的真实税后终值差异（纯本地测算零上传）"
+        "对比境内 QDII（场内与场外分算）、离岸美籍 ETF（如 VOO/QQQ）与爱尔兰 UCITS（如 CSPX/VUSD）在境外所得个税情景、美股股息补税、爱尔兰累积/派息份额、2026 费改直销 0 申购费、往返汇兑电汇摩擦与遗产申报条件下的模拟终值差异（纯本地测算零上传）"
     )
     compact_cls = " route3-compact" if compact else ""
     return (
         f'<section class="route3-card{compact_cls}" id="sec-three-route-calc" data-route3-calc="1" data-usd-cny="{fx_val}" data-fx-observation="{escape(fx_observation, quote=True)}" aria-label="全球跨境投资三路线成本与税负对比器">'
         '<div class="wcalc-head">'
-        '<div><div class="wcalc-title">🌍 全球跨境三路线费用与 CRS 税负对比器（QDII vs 美籍 ETF vs 爱尔兰 UCITS）</div>'
+        '<div><div class="wcalc-title">🌍 全球跨境三路线费用与税负对比器（QDII vs 美籍 ETF vs 爱尔兰 UCITS）</div>'
         f'<div class="sec-sub">{subtitle}</div></div>'
         "</div>"
         '<div class="route3-controls">'
@@ -148,13 +163,16 @@ def render_three_route_comparator(*, compact: bool = False, usd_cny: float | Non
         '<label class="route3-field"><span>QDII 场外申购费（2026 费改）</span>'
         '<select class="wcalc-input" data-r3-qdiifee="1">'
         '<option value="0" selected>0.00%（2026 费改·基金公司直销 0 申购费）</option>'
-        '<option value="0.12">0.12%（三方代销 1 折申购费）</option>'
+        '<option value="0.12">0.12%（代销费率示例）</option>'
         "</select></label>"
         '<label class="route3-field"><span>美籍股息预扣税口径</span>'
         '<select class="wcalc-input" data-r3-ustax="1">'
-        '<option value="10" selected>10%（W-8BEN 协定；计入 CRS 时补缴 +10% = 20%）</option>'
-        '<option value="30">30%（未享协定 / 境外非协定身份）</option>'
+        '<option value="10" selected>10%（协定受益人，假设可抵10%）</option>'
+        '<option value="30">30%（有协定资格但发生超扣）</option>'
+        '<option value="non_treaty">30%（不适用协定，另核税收居民身份）</option>'
         "</select></label>"
+        '<label class="route3-field"><span>预扣30%时已核可抵免额占毛股息比例（%，留空待核）</span>'
+        '<input type="number" class="wcalc-input" data-r3-credit="1" min="0" max="20" step="any"></label>'
         '<label class="route3-field"><span>爱尔兰 UCITS 份额类型</span>'
         '<select class="wcalc-input" data-r3-ucits-mode="1">'
         '<option value="acc" selected>累积型 Acc（如 CSPX/IWDA：内部 15% 预扣，退出按 20% 利得税）</option>'
@@ -167,16 +185,20 @@ def render_three_route_comparator(*, compact: bool = False, usd_cny: float | Non
         "</div>"
         '<div class="wcalc-extra-row" style="margin-top:8px;">'
         '<label class="wcalc-check"><input type="checkbox" data-r3-crs="1" checked> '
-        '<strong>计入中国税务居民 CRS 境外财产转让 20% 个税与股息补税（境内居民默认开启；取消勾选可看税前对比）</strong></label>'
+        '<strong>按中国税收居民情景计入境外财产转让个税与股息补税（取消后仅扣费用和境外预扣）</strong></label>'
         "</div>"
         '<div class="route3-results" data-r3-results="1"></div>'
         '<div class="sec-sub" style="margin-top:8px;" data-r3-note="1">'
-        "口径说明：境内 QDII 个人买卖暂免资本利得个税，按主流宽基管理+托管费 0.65%/年计（场外直销可选 2026 费改 0% 申购费零溢价，场内按所填溢价折损）；"
-        "离岸美籍 ETF（如 VOO/QQQ）按 0.03%/年 + 往返汇兑与电汇成本计，开启 CRS 时按中美协定 10% 美方预扣抵免后补缴 10%（合计 20% 股息税）+ 退出时按 20% 计征境外财产转让个税，且非美国公民/非美国住所者适用 6 万美元美国所在地资产遗产申报条件；"
-        "爱尔兰 UCITS（如 CSPX/VUSD）按 0.07%/年计：累积型（Acc）在基金内扣 15% 美爱股息预扣税、退出时递延按 20% 计征财产转让税，派息型（Dist）爱尔兰端零预扣无法抵免、中国居民收息再扣 20%（有效股息税 1 - 0.85×0.80 = 32%）。"
+        "假设已具备合规渠道与资金。个人便利化购汇额度不得用于境外证券投资。境内 QDII 个人买卖暂免资本利得个税，按主流宽基管理+托管费 0.65%/年计（场外直销可选 2026 费改 0% 申购费零溢价，场内按所填溢价折损）；"
+        "离岸美籍 ETF（如 VOO/QQQ）按示例年费 0.03% + 往返汇兑与电汇成本计，默认情景按中美协定 10% 美方预扣抵免后补缴 10%（合计 20% 股息税）+ 退出时按 20% 计征境外财产转让个税，且非美国公民/非美国住所者适用 6 万美元美国所在地资产遗产申报条件；"
+        "爱尔兰 UCITS（如 CSPX/VUSD）按示例年费 0.07% 计：累积型（Acc）在基金内扣 15% 美爱股息预扣税、退出时递延按 20% 计征财产转让税，派息型（Dist）爱尔兰端零预扣无法抵免、中国居民收息再扣 20%（有效股息税 1 - 0.85×0.80 = 32%）。"
         '<div style="margin-top:4px;color:var(--st-red-txt,#b91c1c);">'
-        "⚠️ <strong>IRS Section 1446(f) 美股商品 PTP 10% 总额预扣陷阱</strong>：非美投资者交易美籍商品合伙制 ETF（如 <strong>USO / UNG / DBC</strong> 等 PTP），卖出时将按<strong>卖出总金额（而非仅盈利部分）强制预扣 10%</strong>；大宗商品敞口切勿误用美籍 PTP。"
-        ' <a href="https://www.irs.gov/individuals/international-taxpayers/some-nonresidents-with-us-assets-must-file-estate-tax-returns">IRS 遗产申报条件</a></div>'
+        "CRS 是金融账户信息交换标准。按来源国和凭证核定抵免，协定外超扣不能直接抵免，境外退税另核。"
+        '<a href="https://www.chinatax.gov.cn/chinatax/n810214/n810641/n2985871/n2985888/n2985983/c5143075/content.html">境外抵免规则</a>。'
+        '美国公开交易合伙企业（PTP，如 USO / UNG / DBC）适用第1446(f)条且没有适用例外时，经纪商一般按转让实现总额预扣10%。另查当期合格通知。'
+        '<a href="https://www.irs.gov/publications/p515">美国国税局预扣说明</a>。'
+        '遗产申报需合并死亡时全部美国所在地资产及调整后应税赠与，资产示例只作参考。'
+        '<a href="https://www.irs.gov/individuals/international-taxpayers/some-nonresidents-with-us-assets-must-file-estate-tax-returns">IRS 遗产申报条件</a></div>'
         "</div>"
         "</section>"
     )

@@ -41,6 +41,7 @@ if __package__ and "." in __package__:
     from ..gir_core.cas import checked_object_bytes
     from ..edition_inventory import read_as_of, resolve_folder_as_of
     from ..fund_observations import dated_stamp
+    from ..non_equity_funds import listing_metadata
     from ..gir_core.calendars import MAINLAND_CLOSURES_2026
     from ..gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
     from ..quote_sessions import CASH_QUOTE_SESSIONS, INDEX_QUOTE_MARKETS, closing_quote_available, valid_iso_date
@@ -49,6 +50,7 @@ else:
     from gir_core.cas import checked_object_bytes
     from edition_inventory import read_as_of, resolve_folder_as_of
     from fund_observations import dated_stamp
+    from non_equity_funds import listing_metadata
     from gir_core.calendars import MAINLAND_CLOSURES_2026
     from gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
     from quote_sessions import CASH_QUOTE_SESSIONS, INDEX_QUOTE_MARKETS, closing_quote_available, valid_iso_date
@@ -1268,6 +1270,7 @@ def load_non_us_fundamentals_offline(
             if fallback_nav is not None:
                 evidence.update(nav_fallback=fallback_nav, nav_date=fallback_dt, nav_anchor_source="catalogue_date_only")
         etf_nav_snapshot[code] = {
+            **listing_metadata(e),
             "code": code,
             "name": str(e.get("name") or inv.get("name") or code),
             "channel": str(e.get("channel") or inv.get("channel") or ""),
@@ -1276,6 +1279,9 @@ def load_non_us_fundamentals_offline(
             **evidence,
             "premium_status": str(e.get("premium_status") or "").lower() or None,
             "fee_raw": inv.get("fee") or e.get("fee_total_pct"),
+            "nominal_ter_pct": e.get("fee_num"),
+            "lookthrough_ter_pct": e.get("lookthrough_ter_pct"),
+            "fee_basis_disputed": "fee_basis_disputed" in (e.get("risk_flags") or ()),
             "tracking_index": str(e.get("tracking_index") or ""),
             "aum": str(e.get("aum") or ""),
             "premium_note": str(e.get("premium_note") or ""),
@@ -1287,6 +1293,7 @@ def load_non_us_fundamentals_offline(
         "as_of_cst": as_of_cst,
         "as_of_date": as_of_date_str,
         "calendar_overrides": market_state.get("calendar_overrides"),
+        "crisis_correlation_brake": (market_state.get("cross_market_linkages") or {}).get("crisis_correlation_brake"),
         "include_live_fetch": include_live_fetch,
         "cache_snapshot_loaded": cache_loaded,
         "uses_offline_baseline_anchor": uses_offline_baseline,

@@ -99,3 +99,23 @@ for (const change of [{code:"518880"}, {fee_num:null}, {fee_num:-1}, {lookthroug
 }
 assert.equal(visibleEtfTracks({...item,code:"518880"}),null);
 """)
+
+    def test_joint_risk_cap_reserves_existing_positions_before_new_money(self):
+        plan = APP[APP.index("const PROFILES = {"):APP.index("    function currentWalletPlan()")]
+        self.run_js(plan + """
+const wCfg={gold_left_ok:true,gold_left_cap_pct:3.27,eq_cap_pct:40,a_left_budget_pct:35,a_right_budget_pct:0};
+let curWan=10,curProfile='aggressive';
+for (curProfile of Object.keys(PROFILES)) {
+  for (const held of [0,9999,30000,34999,35000,39999,39999.8,40000,65000,100000]) {
+    const p=computeWalletPlan(0,held);
+    assert.ok(p.eqAmt+p.multiAmt<=Math.max(0,40000-Math.ceil(held)));
+    assert.ok(p.eqAmt<=Math.max(0,35000-Math.ceil(held)));
+    assert.equal(p.riskHeldAmt+p.eqAmt+p.multiAmt+p.goldAmt+p.stabAmt+p.liqAmt,100000);
+    assert.ok(p.stabAmt>=0);
+  }
+}
+for(const v of [NaN,Infinity,-1,100001]) assert.ok(computeWalletPlan(0,v).error);
+assert.ok(computeWalletPlan(3000,98000).error);
+wCfg.eq_cap_pct=null;
+assert.equal(computeWalletPlan().multiAmt+computeWalletPlan().eqAmt,0);
+""")

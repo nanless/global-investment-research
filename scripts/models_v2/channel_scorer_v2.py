@@ -357,7 +357,7 @@ def _classify_exchange_fund_candidate(
             "status": "pending_nav",
             "blocked_reason": "场内交易状态、同日净值或同刻参考值待核。",
         }
-    if premium_pct > 2.0:
+    if premium_pct >= 2.0:
         return None, {
             "code": code,
             "name": name,
@@ -365,7 +365,7 @@ def _classify_exchange_fund_candidate(
             **score_extra,
             "lamp": high_premium_lamp,
             "status": "avoid_high_premium",
-            "blocked_reason": f"按原始精度计算的场内溢价 {premium_pct:+.4f}% 超过本项目 2% 上限。",
+            "blocked_reason": f"按原始精度计算的场内溢价 {premium_pct:+.4f}% 达到或超过 2%。",
         }
     if sec_state == fund_execution_status.SECONDARY_SUSPENDED:
         return None, {
@@ -459,6 +459,8 @@ def evaluate_all_12_channels(
     prop_20d = fg["propagation_20d"]
     ch_deltas = prop_20d["channel_deltas"]
     snap = fg["macro_snapshot"]
+    market = _load_json(root / "equity/state/market_state.json")
+    cutoff = market.get("as_of_cst") if market.get("edition_id") == fi_result["edition_id"] else None
     gold_locked = bool(fi_result.get("gold_locked", True))
     gold_left_base_only = False
     gold_left_cap_pct = 0.0
@@ -467,7 +469,9 @@ def evaluate_all_12_channels(
             from scripts.gir_core.gold_authorization import gold_dual_track_authorization
             _gsnap_p = root / "gold/data_snapshot.json"
             if _gsnap_p.is_file():
-                _gauth = gold_dual_track_authorization(_load_json(_gsnap_p))
+                _gauth = gold_dual_track_authorization(
+                    _load_json(_gsnap_p), edition=fi_result["edition_id"], cutoff=cutoff, root=root,
+                )
                 if _gauth.get("mode") == "left_base_only" and _gauth.get("left_authorized"):
                     gold_left_base_only = True
                     gold_left_cap_pct = float(_gauth.get("left_cap_pct") or 0.0)
@@ -481,8 +485,6 @@ def evaluate_all_12_channels(
     l4 = fi_result["layer4_cb_reit_repo"]
 
     gold_blocked_codes = load_gold_blocked_codes(root)
-    market = _load_json(root / "equity/state/market_state.json")
-    cutoff = market.get("as_of_cst") if market.get("edition_id") == fi_result["edition_id"] else None
     universe = _load_json(root / "equity/state/etf_universe.json")
     catalogue = {row["code"]: row for row in universe.get("etfs", [])
                  if universe.get("edition_id") == fi_result["edition_id"]}
@@ -888,31 +890,16 @@ def evaluate_all_12_channels(
     # 2026 CSRC public-fund sales fee reform caps imported from non_equity_v2.CSRC_2026_SALES_FEE_CAPS (effective 2026-01-01).
     csrc_2026_fee_caps = {
         "effective_date": "2026-01-01",
-        "equity": {
-            "a_front_cap_pct": CSRC_2026_SALES_FEE_CAPS["equity"]["a_front_cap_pct"],
-            "c_service_cap_pa_pct": CSRC_2026_SALES_FEE_CAPS["equity"]["c_service_cap_pa_pct"],
-        },
-        "mixed": {
-            "a_front_cap_pct": CSRC_2026_SALES_FEE_CAPS["mixed"]["a_front_cap_pct"],
-            "c_service_cap_pa_pct": CSRC_2026_SALES_FEE_CAPS["mixed"]["c_service_cap_pa_pct"],
-        },
-        "bond": {
-            "a_front_cap_pct": CSRC_2026_SALES_FEE_CAPS["bond"]["a_front_cap_pct"],
-            "c_service_cap_pa_pct": CSRC_2026_SALES_FEE_CAPS["bond"]["c_service_cap_pa_pct"],
-        },
-        "index_bond": {
-            "a_front_cap_pct": CSRC_2026_SALES_FEE_CAPS["bond"]["a_front_cap_pct"],
-            "c_service_cap_pa_pct": CSRC_2026_SALES_FEE_CAPS["mixed"]["c_service_cap_pa_pct"],
-        },
+        **{key: {k: row[k] for k in ("a_front_cap_pct", "c_service_cap_pa_pct")}
+           for key, row in CSRC_2026_SALES_FEE_CAPS.items()},
         "c_service_waived_after_1y": True,
     }
     fee_scenarios = {}
-    for group, ftype, front, service in (
-        ("index_bond", "bond", 0.03, 0.20),
-        ("bond", "bond", 0.03, 0.15),
-        ("mixed", "mixed", 0.05, 0.20),
-        ("active_equity", "equity", 0.08, 0.40),
-    ):
+    for group in ("index_bond", "bond", "mixed", "active_equity"):
+        ftype = "equity" if group == "active_equity" else group
+        cap_entry = csrc_2026_fee_caps[ftype]
+        front = round(cap_entry["a_front_cap_pct"] / 10, 4)
+        service = cap_entry["c_service_cap_pa_pct"]
         breakeven = fund_ac_breakeven_days(
             a_front_fee_pct=front,
             c_service_fee_pa_pct=service,
@@ -923,7 +910,6 @@ def evaluate_all_12_channels(
         illustrative_class = None
         if hold_days > 0:
             illustrative_class = "相同" if math.isclose(front, class_c_cost) else "A" if front < class_c_cost else "C"
-        cap_entry = csrc_2026_fee_caps[group if group in csrc_2026_fee_caps else ftype]
         fee_scenarios[group] = {
             **breakeven,
             "a_front_fee_pct": front,
@@ -1007,12 +993,14 @@ def evaluate_all_12_channels(
     else:
         raw_pension_score = _clamp(50.0 + 1.2 * advantage)
         score_pension = min(45.0, raw_pension_score) if not eet["recommended"] else raw_pension_score
+    if taxable_income is None and "marginal_tax_pct" not in inputs:
+        score_pension = None  # An example bracket cannot establish household suitability.
     bracket_table = {f"{bracket}%": pension_eet_benefit(marginal_tax_pct=bracket, **pension_assumptions)
                      for bracket in (0, 3, 10, 20, 25, 30, 35, 45)}
     if advantage is None:
         pension_summary = "持有期为零，终值和年化比较待核。"
     else:
-        tax_basis = "按填报的综合所得应纳税所得额逐档测算" if taxable_income is not None else "按单一税档作情景测算"
+        tax_basis = "按填报的综合所得应纳税所得额逐档测算" if taxable_income is not None else f"假设全部缴费均适用{tax_pct:g}%税档，按单一税档作情景测算"
         pension_summary = (f"{tax_basis}，每年可减税约 {eet['annual_tax_saved_rmb']:.0f} 元。"
                            f"在 {yrs_retire} 年和所列费率假设下，相对相同净支出的场外账户，终值差 {advantage:+.2f}%。"
                            "领取条件、投资波动和产品费用须按实际核对。")
@@ -1073,7 +1061,7 @@ def evaluate_all_12_channels(
     qualified_non_us = [item["premium_pct"] for item in qdii_recs if item["code"] in ("513800", "159561")]
     # The existing US score is 55 within the permitted premium range. Blocked observations retain their own warnings.
     on_exch_us_score = 55.0 if qualified_us else None
-    lock_us_track = not qualified_us and (not us_qdii_prems or any(prem > 2.0 for prem in us_qdii_prems))
+    lock_us_track = not qualified_us and (not us_qdii_prems or any(prem >= 2.0 for prem in us_qdii_prems))
     exchange_scores = ([on_exch_us_score] if on_exch_us_score is not None else []) + (
         [_clamp(64.0 - 2.0 * max(0.0, max(qualified_non_us)) + 0.30 * ch_deltas["qdii_mrf"])]
         if qualified_non_us else []
@@ -1111,7 +1099,7 @@ def evaluate_all_12_channels(
             "mrf_hedged_bond": {"score": None, "lamp": "amber", "status": "share_class_and_retail_sales_not_verified"},
         },
         red_line_alerts=[
-            "10元起普惠跨境渠道（绝非高净值专属），严守场内溢价>2.0%及待核同估值日净值标的坚决不追高纪律。",
+            "10元起普惠跨境渠道（绝非高净值专属），严守场内溢价≥2.0%及待核同估值日净值标的坚决不追高纪律。",
             "TA账户按身份证号跨平台合并限购；警惕2026-08-07 LOF退市征求意见稿涉及标的（164824/161125/161130）。",
             "北向互认基金的份额转让差价暂免个人所得税政策执行至2027年12月31日，收益分配按20%代扣。",
         ],
@@ -1232,7 +1220,7 @@ def evaluate_all_12_channels(
             return min(14.0, _clamp(15.0 + 3.0 * base_comp - premium_deduction))
         if prem is None:
             return 42.0  # Fail-closed when NAV unavailable
-        if prem > 2.0:
+        if prem >= 2.0:
             return min(44.0, _clamp(52.0 - 4.0 * max(0.0, prem - 1.5) - 10.0))
         return _clamp(54.0 + 4.5 * base_comp - 4.0 * max(0.0, prem - 1.5))
 
@@ -1281,7 +1269,7 @@ def evaluate_all_12_channels(
     hi_prem_codes = [
         f"{p['code']}({p['premium_pct']:+.4f}%)"
         for p in comm_blocked
-        if p.get("code") != "161226" and isinstance(p.get("premium_pct"), (int, float)) and p["premium_pct"] > 2.0
+        if p.get("code") != "161226" and isinstance(p.get("premium_pct"), (int, float)) and p["premium_pct"] >= 2.0
     ]
     near_txt = f"{'/'.join(near_par_codes)}通过交易和折溢价核对" if near_par_codes else "暂无通过交易和折溢价核对的非金ETF"
     hi_txt = ("；" + "、".join(hi_prem_codes) + "超2%红线暂拦截") if hi_prem_codes else ""
@@ -1369,7 +1357,7 @@ def evaluate_all_12_channels(
             and not any(p.get("code") == "161226" for p in channels_out["commodity_etfs"]["recommended_products"])
         ),
         "high_premium_qdii_blocked_ok": all(
-            (p.get("premium_pct") is not None) and float(p["premium_pct"]) <= 2.0
+            (p.get("premium_pct") is not None) and float(p["premium_pct"]) < 2.0
             for p in channels_out["qdii_mrf"]["recommended_products"]
         ),
         "role_tier_summary": [

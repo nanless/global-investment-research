@@ -46,6 +46,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 if __package__ and "." in __package__:
+    from ..market_risk_cards import _fx_three_day_change
     from ..providers.non_us_fundamentals import (
         CENTRAL_BANK_HIKE_KEYS,
         load_non_us_fundamentals_offline,
@@ -56,6 +57,7 @@ if __package__ and "." in __package__:
         satellite_cash_shard,
     )
 else:  # pragma: no cover - script-dir top-level import
+    from market_risk_cards import _fx_three_day_change
     from providers.non_us_fundamentals import (
         CENTRAL_BANK_HIKE_KEYS,
         load_non_us_fundamentals_offline,
@@ -1423,7 +1425,7 @@ def build_global_satellite_causal_state(
             "jp_boj_policy",
         )
 
-    usdjpy_3d = _series_return_pct(series, "fx_USDJPY", 3)
+    usdjpy_3d, _ = _fx_three_day_change(fundamentals.get("crisis_correlation_brake") or {}, as_of_str)
     usdjpy_20d = _series_return_pct(series, "fx_USDJPY", 20)
     if usd_jpy is not None:
         # Positive intensity = weak JPY (above 145 corporate budget) -> lifts local exporter EPS, drags CNY ETF

@@ -261,10 +261,11 @@ def _pin_ashare_model_dependencies(root, state, refs, blobs):
             )
 
 
-def _model_version(root, at):
+def _model_version(root, at, *, closing=False):
     """Called under the state transaction lock. Capture the original bytes, including legacy JSON."""
     if not all((root / MODEL_FILES[k]).is_file() for k in MODEL_REQUIRED):
         return []
+    at = at.astimezone(timezone.utc)
     blobs, refs = {}, {}
     state = read_json(root / MARKET_STATE)
     edition = state["edition_id"]
@@ -301,7 +302,7 @@ def _model_version(root, at):
     previous = max(folder.glob("*.json"), default=None)
     if previous:
         prior = _read_model_version(previous)
-        if prior["sources"] == refs:
+        if prior["sources"] == refs and not closing:
             return _model_blob_writes(root, blobs)
         if instant(prior["captured_at"]) >= at:
             raise ValueError("模型输入的采集时间必须递增")
@@ -321,16 +322,54 @@ def _read_model_version(path):
     return receipt
 
 
-def replay_inputs(root, cutoff):
-    """Newest complete edition captured on or before cutoff. Never substitute today's files."""
+def _bound_model_manifest(root, edition_id, known_at):
+    """Consult only a seal already available at the requested instant."""
+    manifest_path(edition_id)
+    seal = root / STATE / "edition_research" / edition_id / "evidence.json"
+    if not seal.is_file():
+        return None
+    receipt = read_json(seal)
+    if not receipt.get("sealed_at") or instant(receipt["sealed_at"]) > known_at:
+        return None
+    if receipt.get("edition_id") != edition_id:
+        raise ValueError("封存期号不匹配")
+    versions = [(Path(key), value) for key, value in receipt["files"].items() if Path(key).parent == MODEL_VERSIONS]
+    if not versions:
+        return None
+    if len(versions) != 1:
+        raise ValueError("同一次封口不能引用多个模型版本")
+    relative, signature = versions[0]
+    version = root / relative
+    if not version.is_file():
+        raise ValueError("封口所绑定的当刊模型版本缺失")
+    if (digest(version.read_bytes()) != signature or not relative.name.endswith("-" + signature + ".json")
+            or _read_model_version(version).get("edition_id") != edition_id):
+        raise ValueError("封口模型清单的摘要或期号不匹配")
+    return signature
+
+
+def replay_inputs(root, cutoff, *, edition_id=None, manifest_sha256=None):
+    """Read a capture known by cutoff. An exact edition/revision never falls back to another."""
+    if edition_id is not None:
+        manifest_path(edition_id)
+    if manifest_sha256 is not None:
+        object_path(manifest_sha256)
     end = instant(cutoff if isinstance(cutoff, str) else cutoff.isoformat())
     root = Path(root)
     with state_read_lock(root):
+        if edition_id and manifest_sha256 is None:
+            manifest_sha256 = _bound_model_manifest(root, edition_id, end)
         limit = end.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         for path in sorted((root / MODEL_VERSIONS).glob("*.json"), reverse=True):
             if path.name.split("-", 1)[0] > limit:
                 continue
+            if manifest_sha256 is not None and not path.name.endswith("-" + manifest_sha256 + ".json"):
+                continue
             doc = _read_model_version(path)
+            if edition_id is not None and doc["edition_id"] != edition_id:
+                continue
+            if instant(doc["as_of_cst"]) > instant(doc["captured_at"]):
+                raise ValueError("模型清单早于经济截点")
             if instant(doc["as_of_cst"]) > end or instant(doc["captured_at"]) > end:
                 continue
             if not all(key in doc["sources"] for key in MODEL_REQUIRED):
@@ -343,7 +382,16 @@ def replay_inputs(root, cutoff):
                 inputs[key] = json.loads(checked_object_bytes(obj))
                 if not _model_input_visible(key, inputs[key], instant(doc["captured_at"])):
                     raise ValueError(f"模型历史输入超出已记录的采集时刻 {key}")
+            if (inputs["market_state"].get("edition_id") != doc["edition_id"]
+                    or inputs["market_state"].get("as_of_cst") != doc["as_of_cst"]
+                    or any(inputs[key].get("edition_id") not in (None, doc["edition_id"])
+                           for key in MODEL_FILES if inputs[key] is not None)):
+                raise ValueError("封存模型输入与回放期号或经济截点不一致")
+            late = sorted(key for key in doc["sources"]
+                          if not _model_input_visible(key, inputs[key], instant(doc["as_of_cst"])))
             return {"edition_id": doc["edition_id"], "captured_at": doc["captured_at"],
+                    "as_of_cst": doc["as_of_cst"], "manifest_sha256": digest(path.read_bytes()),
+                    "post_cutoff_inputs": late,
                     "inputs": inputs, "source_sha256": dict(doc["sources"])}
     return None
 
@@ -359,8 +407,10 @@ def replay_material_reader(root, capture):
     return read
 
 
-def replay_edition_observations(root, cutoff):
-    """Return the latest edition's verified price observations that had been sealed by cutoff."""
+def replay_edition_observations(root, cutoff, *, edition_id=None):
+    """Return verified price observations sealed by cutoff, optionally for one exact edition."""
+    if edition_id is not None:
+        manifest_path(edition_id)
     end = instant(cutoff if isinstance(cutoff, str) else cutoff.isoformat())
     root = Path(root)
     with state_read_lock(root):
@@ -368,7 +418,7 @@ def replay_edition_observations(root, cutoff):
         day = end.astimezone(CST).date().isoformat()
         for path in (root / FOLDER / "editions").glob("*.json"):
             # Later calendar dates cannot name a version sealed by the requested day.
-            if path.stem[:10] > day:
+            if path.stem[:10] > day or (edition_id is not None and path.stem != edition_id):
                 continue
             raw = path.read_bytes()
             receipt = json.loads(raw)
@@ -659,6 +709,34 @@ def run(root, edition, mode):
         return obj
 
 
+def replay_availability(root, edition_id, known_at):
+    """Report verified archive coverage without treating a post-close capture as a live feed."""
+    end = instant(known_at)
+    root = Path(root)
+    report = {"edition_id": edition_id, "known_at": known_at}
+    manifest = root / manifest_path(edition_id)
+    bound = _bound_model_manifest(root, edition_id, end)
+    model = replay_inputs(root, known_at, edition_id=edition_id, manifest_sha256=bound)
+    if bound and model is None:
+        raise ValueError("封口所绑定的当刊模型版本缺失")
+    report["model"] = ({"status": "available", "bound_to_seal": bool(bound),
+                        **{k: model[k] for k in ("as_of_cst", "captured_at", "manifest_sha256",
+                                                "source_sha256", "post_cutoff_inputs")}}
+                       if model else missing("指定时刻前没有该期号的完整模型输入"))
+    obj = read_json(manifest) if manifest.is_file() else None
+    if obj is None or instant(obj["frozen_at"]) > end:
+        report["observations"] = missing("指定时刻前未冻结该期市场观察")
+    elif obj["groups"]["market_observations"]["status"] == "missing":
+        verify_evidence(edition_id, obj["as_of_cst"], {"path": manifest_path(edition_id).as_posix(),
+                        "sha256": digest(manifest.read_bytes())}, lambda path: (root / path).read_bytes())
+        report["observations"] = missing(obj["groups"]["market_observations"]["reason"])
+    else:
+        observations = replay_edition_observations(root, known_at, edition_id=edition_id)
+        observations.pop("snapshot")
+        report["observations"] = {"status": "available", **observations}
+    return report
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--edition", help="默认取当前 market_state 期号")
@@ -666,8 +744,18 @@ def main(argv=None):
     modes.add_argument("--preview", action="store_true", help="只读预览本期截点实际可用的输入")
     modes.add_argument("--verify", action="store_true", help="校验冻结清单及逐项输入的摘要")
     modes.add_argument("--capture", action="store_true", help="在出刊截点前保存行业方法和预测检验的原始字节")
+    modes.add_argument("--replay", action="store_true", help="只读核对指定期号和实收时点的模型及观察资料")
+    parser.add_argument("--known-at", help="带时区的回放查询时间，须与 --replay 和 --edition 合用")
     args = parser.parse_args(argv)
     try:
+        if args.replay:
+            if not args.edition or not args.known_at:
+                raise ValueError("--replay 须指定 --edition 和 --known-at")
+            report = replay_availability(ROOT, args.edition, args.known_at)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return 0 if all(report[k]["status"] == "available" for k in ("model", "observations")) else 1
+        if args.known_at is not None:
+            raise ValueError("--known-at 仅用于 --replay")
         if args.capture:
             if args.edition:
                 raise ValueError("--capture 独立于出刊期号")

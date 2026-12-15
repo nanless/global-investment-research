@@ -238,7 +238,7 @@ class TestP3CalculatorsNodeVsPythonParity(unittest.TestCase):
         ]
         js_out = self._eval_calc(
             f"const cases = {json.dumps(cases)};\n"
-            "const extras = calc.fundAcBreakeven({fund_type: 'index_bond', hold_days: 730, amount_rmb: 100000, cap_c_service_at_1yr: true});\n"
+            "const extras = calc.fundAcBreakeven({fund_type: 'index_bond', a_redemp_fee_pct:0, c_redemp_fee_pct:0, hold_days: 730, amount_rmb: 100000, cap_c_service_at_1yr: true});\n"
             "console.log(JSON.stringify({list: cases.map(c => calc.fundAcBreakeven(c)), idxBond: extras}));\n"
         )
         assert isinstance(js_out, dict)
@@ -256,12 +256,12 @@ class TestP3CalculatorsNodeVsPythonParity(unittest.TestCase):
             else:
                 self.assertAlmostEqual(js_res["linear_uncapped_breakeven_days"], py_res["linear_uncapped_breakeven_days"], delta=0.01)
 
-        # Verify index_bond maps cleanly to 2026 bond cap (0.30% A / 0.15% C capped at 1yr => C cheaper at 730d)
+        # Verify index_bond maps cleanly to 2026 bond cap (0.30% A / 0.20% C capped at 1yr => C cheaper at 730d)
         idx_bond = js_out["idxBond"]
         self.assertTrue(idx_bond["a_never_breaks_even_under_1yr_cap"])
         self.assertEqual(idx_bond["cheaper_share"], "C")
         self.assertAlmostEqual(idx_bond["a_fee_rmb"], 300.0, delta=0.01)
-        self.assertAlmostEqual(idx_bond["c_fee_rmb"], 150.0, delta=0.01)
+        self.assertAlmostEqual(idx_bond["c_fee_rmb"], 200.0, delta=0.01)
 
     def test_mortgage_tail_exact_parity_with_first_home_deduction(self) -> None:
         cases = [
@@ -319,6 +319,10 @@ class TestP3CalculatorsNodeVsPythonParity(unittest.TestCase):
         )
         assert isinstance(js_out, dict)
         for idx, (sc, js_res) in enumerate(zip(scenarios, js_out["ins"])):
+            if sc["realize_pct"] != 100 and "guaranteed_surrender_rmb" not in sc:
+                self.assertEqual(js_res["status"], "missing_guarantee")
+                self.assertIsNone(js_res["true_irr_pct"])
+                continue
             py_irr = non_equity_v2.solve_irr(js_res["cashflows"])
             self.assertIsNotNone(py_irr, f"Python solve_irr returned None for scenario {idx}")
             assert py_irr is not None
@@ -330,8 +334,7 @@ class TestP3CalculatorsNodeVsPythonParity(unittest.TestCase):
         # Early surrender scenario must flag principal loss & negative IRR
         self.assertTrue(js_out["ins"][-1]["principal_loss"])
         self.assertLess(js_out["ins"][-1]["true_irr_pct"], 0.0)
-        # Realize 0% recovers principal floor -> 0.00% IRR
-        self.assertAlmostEqual(js_out["ins"][2]["true_irr_pct"], 0.0, delta=0.005)
+        self.assertIsNone(js_out["ins"][2]["principal_loss"])
 
         for idx, (cf, js_irr) in enumerate(zip(extra_cfs, js_out["rawIrr"])):
             py_irr = non_equity_v2.solve_irr(cf)
@@ -581,7 +584,7 @@ class TestP3DomHooksNavTierAndPwaRegistration(unittest.TestCase):
         self.assertIn("calc-ok", out["peetCleared"])
         self.assertIn("calc-ok", out["fac"])
         self.assertIn("永不反超", out["fac"])
-        self.assertIn("calc-ok", out["mt"])
+        self.assertIn("部分偿还节省现值", out["mt"])
         self.assertIn("0.80%", out["mt"])
         # Zero-principal mortgage-tail shows explicit zero-principal message, NOT "部分提前还贷 + 留小尾款"
         self.assertIn("当前剩余本金为 0 元", out["mtZero"])
@@ -604,7 +607,7 @@ class TestP3DomHooksNavTierAndPwaRegistration(unittest.TestCase):
         )
         self.assertEqual(
             out["navBadges"]["t2"],
-            '<span class="nav-tier-badge nav-tier-2" data-nav-tier="tier_2" title="T-1官方净值回执">二级 · T-1官净</span>',
+            '<span class="nav-tier-badge nav-tier-2" data-nav-tier="tier_2" title="T-1官方净值回执">二级 · 历史官净</span>',
         )
         self.assertEqual(
             out["navBadges"]["t3"],

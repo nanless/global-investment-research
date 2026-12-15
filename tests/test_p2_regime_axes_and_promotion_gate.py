@@ -266,6 +266,28 @@ class PhaseP2RegimeAxesTests(unittest.TestCase):
         self.assertEqual(res_promoted["direction_mode"], "promoted_directional")
         self.assertTrue(res_promoted["promoted"])
 
+    def test_cutoff_fixing_and_yield_curve_ignore_future_tails(self):
+        from datetime import date, timedelta
+        start = date(2026, 11, 15)
+        bars = [[(start + timedelta(days=i)).isoformat(),100,100,100,100] for i in range(31)]
+        doc = {"edition_id":"2026-12-15_1800", "generated_at_cst":"2026-12-15T19:19:47+08:00",
+               "series":{"fx_DXY":{"bars":bars}, "fx_USDJPY":{"bars":bars}}}
+        rates = {"us2y_pct":4.1,"us2y_observation_date":"2026-12-11",
+                 "us10y_pct":4.5,"us10y_observation_date":"2026-12-14"}
+        state = {"edition_id":"2026-12-15_1800", "as_of_cst":"2026-12-15T19:10:00+08:00",
+                 "rates_bonds_core":{"us_rates":rates}}
+        def compute():
+            return ra.build_regime_axes_from_repo(REPO_ROOT, market_state=state, gold_snapshot={},
+                                                  core_klines=doc, allow_disk_reads=False)
+        before = compute()
+        bars[-1][4] = 1000
+        self.assertEqual(before, compute())
+        by_id = {i["id"]:i for axis in before["axes"].values() for i in axis["indicators"]}
+        self.assertIsNone(by_id["usdjpy_3d_carry_unwind"]["value"])
+        self.assertIsNone(by_id["us_2s10s_slope"]["value"])
+        rates["us2y_observation_date"] = "2026-12-14"
+        self.assertEqual(compute()["us_2s10s_observation_date"], "2026-12-14")
+
     def test_repo_live_regime_axes_real_data_coverage(self) -> None:
         live = ra.build_regime_axes_from_repo(REPO_ROOT)
         self.assertEqual(live["axis_count"], 5)
@@ -307,6 +329,46 @@ class PhaseP2PromotionGateTests(unittest.TestCase):
         cand_mq = _passing_promotion_candidate()
         cand_mq["maturity_queue_enforced"] = False
         self.assertFalse(pg.gate1_pit_canary(cand_mq)["passed"])
+
+    def test_gate1_explicit_failure_is_not_lost_in_short_form(self):
+        short = {"n_obs":1000, "pit_timestamp_ok":False, "pit_violations":3,
+                 "truncation_canary_max_abs_diff":1.0, "maturity_queue_enforced":False}
+        diag = ra.build_track_governance_block(short, allow_disk_reads=False)["promotion_gate_status"]
+        first = diag["gates"]["G1_pit_canary"]
+        self.assertFalse(first["passed"])
+        self.assertEqual(first["pit_violations"], 3)
+        self.assertEqual(first["truncation_canary_max_abs_diff"], 1.0)
+        self.assertFalse(first["maturity_queue_enforced"])
+        for pub in ("2026-01-01T07:50:00+00:00", "2026-01-01T15:50:00+08:00",
+                    "2026-01-01T07:00:01+00:00", "2026-01-01", "bad"):
+            cand = _passing_promotion_candidate()
+            cand["pit_timestamps"] = [[pub, "2026-01-01T15:00:00+08:00"]]
+            self.assertFalse(pg.evaluate_promotion_gate(cand)["promoted"], pub)
+        cand["pit_timestamps"] = [["2026-01-01T07:00:00Z","2026-01-01T15:00:00+08:00"]]
+        self.assertTrue(pg.gate1_pit_canary(cand)["passed"])
+
+    def test_inconsistent_losses_or_unknown_cost_channel_never_promote(self):
+        for change in ({"market_type":"hk_southboud"},{"ann_turnover":None},{"benchmark_sharpe":None},
+                       {"benchmark_ann_return_pct":None},{"loss_model":[1.0]*60},
+                       {"pit_u_values":[.5]*100}):
+            self.assertFalse(pg.evaluate_promotion_gate(_passing_promotion_candidate() | change)["promoted"])
+        report = _passing_promotion_candidate()
+        for key in ("loss_model", "loss_bench"):
+            report[key] = report[key][:60]
+        self.assertFalse(pg.evaluate_promotion_gate(report)["gates"]["G4_skill_and_multiple_testing"]["passed"])
+
+    def test_six_edition_bound_reports_are_recomputed(self):
+        edition = "2026-12-15_1800"
+        tracks = {name: pg.evaluate_promotion_gate({"edition_id":edition, "track_id":name})
+                  for name in pg.TRACK_IDS}
+        self.assertEqual(len(pg.audit_track_reports(tracks, edition)), 6)
+        with self.assertRaises(ValueError):
+            pg.audit_track_reports(tracks, edition + "_r2")
+        with self.assertRaises(ValueError):
+            pg.audit_track_reports(dict(list(tracks.items())[:5]), edition)
+        tracks["a_share"]["gates"]["G1_pit_canary"]["passed"] = True
+        with self.assertRaises(ValueError):
+            pg.audit_track_reports(tracks, edition)
 
     def test_gate2_effective_sample_and_regimes_thresholds(self) -> None:
         # N_eff = floor(40 / 5) = 8 < 12 => hard shadow suppress!

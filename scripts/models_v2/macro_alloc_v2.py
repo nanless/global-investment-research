@@ -8,8 +8,10 @@ import math
 from typing import Any, Mapping, Sequence
 
 if __package__ and "." in __package__:
+    from ..gir_core.tax_rules import ASHARE_DIVIDEND_RATES
     from ..providers import cboe as _cboe_provider
 else:  # pragma: no cover
+    from gir_core.tax_rules import ASHARE_DIVIDEND_RATES
     from providers import cboe as _cboe_provider
 
 
@@ -1132,7 +1134,7 @@ def ah_after_tax_parity(
     """
     if a_price_cny <= 0 or h_price_hkd <= 0 or hkd_cny_fx <= 0:
         raise ValueError("Prices and FX must be positive")
-    a_tax_map = {"<=1m": 0.20, "1m-1y": 0.10, ">1y": 0.0}
+    a_tax_map = ASHARE_DIVIDEND_RATES
     if hold_bucket not in a_tax_map:
         raise ValueError(f"Unsupported hold_bucket: {hold_bucket!r}")
     a_tax = a_tax_map[hold_bucket]
@@ -1146,14 +1148,15 @@ def ah_after_tax_parity(
     fx_drag_pct = (fx_friction_bps / 100.0) if hold_bucket == "<=1m" else (fx_friction_bps / 200.0)
     h_net_y = max(0.0, h_gross_y * (1.0 - southbound_div_tax) - fx_drag_pct)
 
-    # Exact parity premium threshold where H after-tax yield equals A after-tax yield
-    parity_premium_pct = (((1.0 - a_tax) / max(0.01, 1.0 - southbound_div_tax)) - 1.0) * 100.0
+    # Solve for A price at fixed H quote, actual dividends and the same FX drag.
+    parity_premium_pct = ((a_div_cny * (1 - a_tax) / (h_net_y / 100) / h_price_cny - 1) * 100
+                          if h_net_y > 0 and a_div_cny > 0 else None)
     return {
         "hold_bucket": hold_bucket,
         "ah_premium_pct": round(ah_premium_pct, 2),
         "a_net_yield_pct": round(a_net_y, 3),
         "h_net_yield_pct": round(h_net_y, 3),
         "net_yield_advantage_h_minus_a_pct": round(h_net_y - a_net_y, 3),
-        "breakeven_ah_premium_pct": round(parity_premium_pct, 2),
+        "breakeven_ah_premium_pct": round(parity_premium_pct, 2) if parity_premium_pct is not None else None,
         "prefer_leg": "H" if h_net_y > a_net_y else "A",
     }

@@ -30,14 +30,18 @@ import re
 from typing import Any
 
 if __package__ and "." in __package__:
+    from ..market_risk_cards import _fx_three_day_change
     from ..gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
     from ..gir_core.json_io import sha256_json
+    from ..gir_core.treasury_curve import treasury_curve_spreads
     from ..gir_core.observations import _timestamp
     from ..providers import cboe
     from ..providers.us_fundamentals import classify_sec_form
 else:  # pragma: no cover - script-dir top-level import
+    from market_risk_cards import _fx_three_day_change
     from gir_core.gold_authorization import gold_buy_authorized, gold_snapshot_time
     from gir_core.json_io import sha256_json
+    from gir_core.treasury_curve import treasury_curve_spreads
     from gir_core.observations import _timestamp
     from providers import cboe
     from providers.us_fundamentals import classify_sec_form
@@ -382,11 +386,8 @@ def extract_us_quant_signals(
     sofr = _first_valid(_safe_float(rates_fx.get("sofr_pct")), _safe_float(gold_snapshot.get("sofr_pct")))
     sofr_iorb_bp = _safe_float(gold_snapshot.get("sofr_iorb_bp"))
 
-    spread_2y_effr_bp = (
-        round((us2y - effr) * 100.0, 1)
-        if (us2y is not None and effr is not None)
-        else _safe_float(gold_snapshot.get("spread_2y_ff_bp"))
-    )
+    curve = treasury_curve_spreads(market_state, gold_snapshot)
+    spread_2y_effr_bp = curve["spread_2y_effr_bp"]
     dfii10_20d_chg = _series_diff(series, "rate_DFII10", 20)
     us10y_20d_chg = _series_diff(series, "rate_US10Y", 20)
 
@@ -417,11 +418,14 @@ def extract_us_quant_signals(
     )
 
     # 2. Ring 1: Curve Term Premium (30Y-2Y steepening + MOVE)
-    spread_2s10s_bp = round((us10y - us2y) * 100.0, 1) if (us10y is not None and us2y is not None) else None
-    spread_2s30s_bp = round((us30y - us2y) * 100.0, 1) if (us30y is not None and us2y is not None) else None
-    us30y_20d = _series_diff(series, "rate_US30Y", 20)
-    us2y_20d = _series_diff(series, "rate_US2Y", 20)
-    steepen_20d = (us30y_20d - us2y_20d) if (us30y_20d is not None and us2y_20d is not None) else None
+    # Compute changes on common sessions too. One missing observation must not shift one leg.
+    long_rates = dict(_series_closes(series, "rate_US30Y"))
+    short_rates = dict(_series_closes(series, "rate_US2Y"))
+    common = sorted(long_rates.keys() & short_rates.keys())
+    steepen_20d = None
+    if len(common) >= 21:
+        first, last = common[-21], common[-1]
+        steepen_20d = (long_rates[last] - short_rates[last]) - (long_rates[first] - short_rates[first])
     move_idx = _safe_float(gold_snapshot.get("move_index_close"))
 
     tp_stress = 0.0
@@ -702,7 +706,7 @@ def extract_us_quant_signals(
 
     # 14. Ring 5: BoJ Carry Unwind & TIC Selling
     usdjpy = _first_valid(_safe_float(rates_fx.get("usd_jpy")), _safe_float(gold_snapshot.get("usd_jpy")), _series_last(series, "fx_USDJPY"))
-    usdjpy_3d = _series_return_pct(series, "fx_USDJPY", 3)
+    usdjpy_3d, _ = _fx_three_day_change(linkages.get("crisis_correlation_brake") or {}, market_state.get("as_of_cst"))
     boj_i = 0.0
     boj_notes: list[str] = []
     if usdjpy_3d is not None and usdjpy_3d <= -1.5:
@@ -794,12 +798,10 @@ def extract_us_quant_signals(
         "us2y_pct": us2y,
         "us10y_pct": us10y,
         "us30y_pct": us30y,
-        "spread_2s10s_bp": spread_2s10s_bp,
-        "spread_2s30s_bp": spread_2s30s_bp,
+        **curve,
         "effr_pct": effr,
         "sofr_pct": sofr,
         "sofr_iorb_bp": sofr_iorb_bp,
-        "spread_2y_effr_bp": spread_2y_effr_bp,
         "dfii10_pct": dfii10,
         "t10yie_pct": t10yie,
         "fed_dec_hike_prob_pct": None,

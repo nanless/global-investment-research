@@ -491,25 +491,38 @@ def comparison_note_without_old_quote(value):
     ))
 
 
-_BACKFILL_STAMP_RE = re.compile(r"(?:\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2})\s+\d{1,2}:\d{2}")
-_BACKFILL_SOURCE_RE = re.compile(r"(?:同刻参考净值|IOPV|官方单位净值|同日净值|官收)", re.IGNORECASE)
-_CROSS_DAY_OR_HYPOTHETICAL_RE = re.compile(r"(?:异日|跨日|假设净值|情景估算)")
+_REFERENCE_QUOTE = re.compile(
+    r"(?<!\d)(\d{6})\s+(\d{2}/\d{2}) (\d{2}:\d{2})\s+收盘\s*(\d+(?:\.\d+)?)\s*元，"
+    r"同刻参考净值(?:（IOPV）)?\s*(\d+(?:\.\d+)?)\s*元，折溢价\s*([+-]?\d+(?:\.\d+)?)%"
+)
 
 
-def _verified_backfill_premium(item):
-    """Preserve a row's verified same-instant IOPV/official-NAV backfill when no fresher receipt exists."""
-    pct = item.get("on_exchange_premium_pct")
-    if isinstance(pct, bool) or not isinstance(pct, (int, float)) or not math.isfinite(pct):
+def _catalogue_comparison(item, code, day, cutoff, observation, *, single):
+    """An indication needs a dated, code-specific source. Never promote it to a NAV receipt."""
+    matches = [m for m in _REFERENCE_QUOTE.finditer(str(item.get("on_exchange_premium_note") or ""))
+               if m[1] == code]
+    if len(matches) != 1 or not valid_iso_date(day):
         return None
-    note = str(item.get("on_exchange_premium_note") or "").strip()
-    if (
-        not note
-        or _CROSS_DAY_OR_HYPOTHETICAL_RE.search(note)
-        or not _BACKFILL_STAMP_RE.search(note)
-        or not _BACKFILL_SOURCE_RE.search(note)
-    ):
+    m = matches[0]
+    at = dated_stamp(f"{day}T{m[3]}:00+08:00")
+    horizon = dated_stamp(cutoff)
+    if (not at or m[2] != day[5:].replace("-", "/")
+            or cutoff and (not horizon or at > horizon)):
         return None
-    return float(pct), note
+    venue = "sh" if code.startswith("5") else "sz"
+    if f"https://qt.gtimg.cn/q={venue}{code}" not in (item.get("source_urls") or ()):
+        return None
+    close, iopv, claimed = (float(m[k]) for k in (4, 5, 6))
+    if (not positive(close) or not positive(iopv) or not math.isfinite(claimed)
+            or abs((close / iopv - 1) * 100 - claimed) > .005):
+        return None
+    if single and item.get("on_exchange_premium_pct") != claimed:
+        return None
+    if observation and (close != observation["close"] or iopv != observation["iopv"]
+                        or at != dated_stamp(observation["observed_at"])
+                        or observation.get("currency") != "CNY"):
+        return None
+    return claimed, m[0] + "。"
 
 
 def commodity_channel_disclosures(channel):
@@ -579,7 +592,7 @@ def channels_view(catalog, etfs, manifest, day, cutoff=None):
     comparisons = []
     for item in qdii_comparison_items(catalog):
         codes = list(dict.fromkeys(re.findall(r"(?<!\d)\d{6}(?!\d)", str(item.get("on_exchange_code", "")))))
-        notes, values = [], []
+        notes, values, indicative = [], [], []
         for code in codes:
             record = by_code.get(code, {})
             obs = premium_observation(record, day, cutoff)
@@ -588,26 +601,24 @@ def channels_view(catalog, etfs, manifest, day, cutoff=None):
                 values.append(obs["premium_pct"])
                 notes.append(f"{code} {obs['observed_at'][:16].replace('T',' ')} 成交 {obs['close']:g} / "
                              f"同刻参考净值 {obs['iopv']:g}，折溢价 {obs['premium_pct']:+.2f}%（{obs['source']}）。")
+                continue
+            ref = _catalogue_comparison(item, code, day, cutoff, obs, single=len(codes) == 1)
+            if ref and (not record or obs):
+                values.append(ref[0])
+                notes.append(ref[1])
+                indicative.append(code)
             else:
                 notes.append(f"{code} 当期同刻折溢价待核。")
-        if values:
-            prem_note = " ".join(notes) or "仅列场外份额，场内折溢价不适用。"
-            prem_pct = values[0] if len(codes) == len(values) == 1 else None
-            paired_avail = True
-        else:
-            backfill = _verified_backfill_premium(item) if codes else None
-            if backfill is not None:
-                prem_pct, prem_note = backfill
-                paired_avail = True
-            else:
-                prem_note = " ".join(notes) or "仅列场外份额，场内折溢价不适用。"
-                prem_pct = None
-                paired_avail = False
+        prem_note = " ".join(notes) or "仅列场外份额，场内折溢价不适用。"
+        prem_pct = values[0] if len(codes) == len(values) == 1 else None
+        paired_avail = bool(values)
         comparisons.append({
             **item,
             "on_exchange_premium_note": prem_note,
             "on_exchange_premium_pct": prem_pct,
             "paired_iopv_available": paired_avail,
+            "indicative_codes": indicative,
+            "comparison_day": day,
             "verification_note": comparison_note_without_old_quote(item.get("verification_note")),
             "risk_note": comparison_note_without_old_quote(item.get("risk_note"))
                          or "场内临停、申购和赎回按各自的正式公告核对。",

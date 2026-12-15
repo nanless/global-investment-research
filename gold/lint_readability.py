@@ -533,6 +533,15 @@ def validate_snapshot_file(
 
     if is_daily:
         edition = _edition_key(snap.get("edition_id"))
+        if str(BASE_DIR.parent) not in sys.path:
+            sys.path.insert(0, str(BASE_DIR.parent))
+        from scripts.gir_core.gold_authorization import requires_gold_receipts, verify_gold_execution
+        if as_of and edition and requires_gold_receipts(snap):
+            try:
+                verify_gold_execution(snap, edition=snap["edition_id"], root=BASE_DIR.parent,
+                                      cutoff=as_of.replace(tzinfo=BEIJING).isoformat())
+            except (ValueError, TypeError, KeyError) as exc:
+                errors.append(f"[Gate 5 黄金双轨复算冲突] {exc}")
         if str(snap.get("edition_id") or "") >= "2026-12-02_1800":
             scripts_dir = str(BASE_DIR.parent / "scripts")
             if scripts_dir not in sys.path:
@@ -997,6 +1006,23 @@ def _check_daily_verdict(
     ):
         errors.append("[Gate 5 图 3 顺序错] checks 须按快照四关 id 标注")
     meta = next(iter(directives.get("DAILY_META", [])), {})
+    if isinstance(checks, list) and len(checks) == 4 and all(isinstance(c, dict) for c in checks):
+        # Compare the displayed numbers themselves, independently of green/red flags.
+        readings = (
+            ("dfii10_fred_official_pct", "line1", 0.005),
+            ("spread_2y_ff_bp", "line1", 0.5),
+            ("vix_live" if snap.get("vix_live") is not None else "vix_close", "line1", 0.005),
+            ("spot_gold_ny_close_usd", "line1", 0.5),
+            ("tier1_gate4_threshold_usd", "line2", 0.5),
+        )
+        if str(snap.get("edition_id") or "") >= "2026-12-15_1800":
+            for n, (key, field, tolerance) in enumerate(readings):
+                raw = str(checks[min(n, 3)].get(field, "")).replace(",", "").replace("−", "-")
+                numbers = re.findall(r"(?<![0-9./:])[+-]?\d+(?:\.\d+)?(?![0-9./:])", raw)
+                expected = snap.get(key)
+                if (type(expected) in (int, float) and
+                        (not numbers or abs(float(numbers[-1]) - expected) >= (0.005 if "." in numbers[-1] else tolerance))):
+                    errors.append(f"[Gate 5 图 3 读数冲突] {key} 与 {raw!r} 不符")
     kpis = meta.get("kpis", [])
     kpi = next(
         (k for k in kpis if isinstance(k, dict) and "红绿灯" in str(k.get("label", ""))),
@@ -1044,6 +1070,13 @@ def _scan_tier0_prose(
             seg_s = seg.strip()
             if not seg_s:
                 continue
+            if "左侧" in seg_s:
+                if str(BASE_DIR.parent) not in sys.path:
+                    sys.path.insert(0, str(BASE_DIR.parent))
+                from scripts.gir_core.gold_authorization import gold_track_a_conflict
+                if gold_track_a_conflict(seg_s, allowed=allow_left_track_a, cap=max_cap_pct):
+                    errors.append(f"[Gate 5 {source}动作冲突] 左侧产品或额度未获授权：{seg_s}")
+                    continue
             seg_matches = list(_TIER0_PROSE_BUY_RE.finditer(seg_s))
             for m in seg_matches:
                 prefix = seg_s[:m.start()]
@@ -2148,6 +2181,35 @@ def _check_edition_ledgers(
         errors.append("[黄金预判验真缺项] 记录状态、核验说明与证据链接，结案必须附证据")
 
 
+def _check_settlement_clock(cells: list[str], errors: list[str]) -> None:
+    """Post-cutover settlements bind the latest evidence used for scoring to the original due time.
+
+    A scored row's evidence cell must carry one GOLD_SETTLEMENT JSON comment
+    with an offset-aware known_at. Late updates belong outside the scoring cell.
+    """
+    if len(cells) < 5 or not re.search(r"✅|⚠|❌|部分兑现|证伪", cells[4]):
+        return
+    cutoff = datetime(2026, 12, 15, 18, 0)
+    # Before the receipt contract, some November ledgers used MM-DD cells.
+    due_cell = re.sub(r"^(\d{1,2})-(\d{1,2})$", r"\1/\2", cells[2])
+    due = _parse_gold_scorecard_due_dt(due_cell, cutoff)
+    if due is None:
+        errors.append(f"[Gate G7 记分卡验真时点缺失] {cells[2]}")
+        return
+    comments = re.findall(r"<!--\s*GOLD_SETTLEMENT\s*(\{.*?\})\s*-->", cells[3])
+    if due <= cutoff and not comments:
+        return  # Pre-contract rows retain the original evidence and any published errata.
+    try:
+        if len(comments) != 1:
+            raise ValueError("须在证据栏注明唯一的最晚可知时间")
+        receipt = load_gold_json(comments[0])
+        known = datetime.fromisoformat(receipt["known_at"])
+        if known.tzinfo is None or known > due.replace(tzinfo=BEIJING):
+            raise ValueError("证据缺少时区或晚于验真节点，只能在事后补录栏展示")
+    except (KeyError, TypeError, ValueError) as exc:
+        errors.append(f"[Gate G7 记分卡证据时间冲突] {cells[2]}：{exc}")
+
+
 def _reconcile_gold_scorecard(sc_text: str, errors: list[str]) -> None:
     """Reconcile Gold SCORECARD.md overview summary counts against Table 1 (settled) & Table 2 (tracking) rows."""
     m_settled = re.search(
@@ -2182,6 +2244,7 @@ def _reconcile_gold_scorecard(sc_text: str, errors: list[str]) -> None:
             t1_rows = _extract_table_rows(m_t1.group(1))
             act_pass = act_partial = act_fail = act_untrig = act_non_inv = 0
             for cells in t1_rows:
+                _check_settlement_clock(cells, errors)
                 row_text = " ".join(cells)
                 verdict_cell = cells[4] if len(cells) >= 5 else ""
                 if (

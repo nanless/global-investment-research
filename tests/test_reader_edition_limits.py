@@ -31,12 +31,15 @@ class ReaderEditionLimitsTests(unittest.TestCase):
             {**rows[0], "dual_track": {**signals, "hard_block": True}}))
 
     def test_track_b_rules_and_track_a_symbols_are_distinct_in_both_profiles(self):
-        report = {"dual_track_signals": {"gold_authorization": {
-            "mode": "left_base_only", "left_authorized": True, "left_cap_pct": 3.27,
-        }}}
+        auth = {"mode": "left_base_only", "left_authorized": True, "left_cap_pct": 3.27,
+                "right_authorized": False, "hard_halted": False}
+        report = {"dual_track_signals": {"gold_authorization": auth}}
         for profile in ("reader", "lab"):
-            guide = build_site.build_guide_page({"edition_id": "2026-12-15_1800"}, {}, {}, {},
-                                                realtime_eval=report, site_profile=profile)
+            unavailable = build_site.build_guide_page({}, {}, {}, {}, realtime_eval=report, site_profile=profile)
+            self.assertNotIn("3.27%", unavailable)
+            with patch.object(build_site, "_edition_gold_authorization", return_value=auth):
+                guide = build_site.build_guide_page({"edition_id": "2026-12-15_1800"}, {}, {}, {},
+                                                    realtime_eval=report, site_profile=profile)
             etfs = build_site.build_etfs_page({}, realtime_eval=report, site_profile=profile)
             for page in (guide, etfs):
                 self.assertIn("518660/518850", page)

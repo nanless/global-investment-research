@@ -2054,17 +2054,17 @@ def evaluate_fixed_income_panoramic(
                     tax_note = (
                         f"W-8BEN 10%预扣税（QII资格{qii_profile['qii_exempt_pct']:.0f}%，但Vanguard不单发月度QII表，"
                         f"离岸券商保守默认退税率0%，按{cons_wht_pct:.1f}%计提；年度重分类退税后{refund_wht_pct:.1f}%）；"
-                        "须防$60,000美国属地遗产税二元断崖"
+                        "核对美国所在地遗产申报条件，未计个人居住地税费"
                     )
                 else:
                     tax_note = (
                         f"W-8BEN 10%预扣税（经核验QII免税{qii_profile['qii_exempt_pct']:.0f}%，券商自动退税后实扣"
-                        f"{refund_wht_pct:.1f}%）；须防$60,000美国属地遗产税二元断崖"
+                        f"{refund_wht_pct:.1f}%）；核对美国所在地遗产申报条件，未计个人居住地税费"
                     )
             else:
                 taxable_slice = 1.0 - float(spec["qii_exempt_pct"]) / 100.0
                 tax_drag_pct = round(taxable_slice * (float(spec["wht_pct"]) / 100.0) * ytm_gross, 3)
-                tax_note = f"W-8BEN 10%预扣税（QII免税约{spec['qii_exempt_pct']:.0f}%）；须防$60,000美国属地遗产税红线"
+                tax_note = f"W-8BEN 10%预扣税（QII免税约{spec['qii_exempt_pct']:.0f}%）；核对美国所在地遗产申报条件，未计个人居住地税费"
         else:
             tax_drag_pct = 0.0
             tax_note = "爱尔兰UCITS/港股免美国属地遗产税（0%美国遗产税）"
@@ -2159,8 +2159,8 @@ def evaluate_fixed_income_panoramic(
             action_status_zh = "港元拆息仅有历史参考，当前收益待核"
         elif prem_pct is None:
             action_status_zh = "蓝灯待核折溢价：缺合格收盘与同口径净值"
-        elif prem_pct > 2.0:
-            action_status_zh = "红灯警戒：场内溢价超2%，严禁追高"
+        elif prem_pct >= 2.0:
+            action_status_zh = "红灯警戒：场内溢价达到或超过2%，严禁追高"
         elif group == "us_ultra_sovereign" and live_levels["US10Y"] < 5.25:
             action_status_zh = "黄红警戒：股债正相关，控久期等高赔率"
         elif group == "us_hy" and us_credit_out["tail_bifurcation_alert"]:
@@ -2721,10 +2721,8 @@ def evaluate_fixed_income_panoramic(
     )
     dm20_ref = (bt20_ref.get("dm_vs_rw_crps") or {}) if isinstance(bt20_ref, dict) else {}
     promo_candidate: dict[str, Any] = {
-        "pit_timestamp_ok": True,
-        "pit_violations": 0,
-        "truncation_canary_max_abs_diff": 0.0 if bt20_ref else None,
-        "maturity_queue_enforced": True,
+        **(bt20_ref or {}),
+        "target_id": "CN10Y" if bt20_ref else None,
         "horizon": 20,
         "n_eval": int(bt20_ref["samples"]) if bt20_ref else 0,
         "coverage_pct": bt20_ref.get("coverage_80_pct") if bt20_ref else None,

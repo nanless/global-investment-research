@@ -28,6 +28,7 @@ from typing import Any
 
 if "." in __package__:
     from ..a_share_industries import materialize as materialize_industries
+    from ..market_risk_cards import _fx_three_day_change
     from ..gir_core.gold_authorization import gold_buy_authorized
     from ..gir_core.market_inputs import select_known_shard
     from ..gir_core.news_materials import primary_source_digest, read_material
@@ -40,6 +41,7 @@ if "." in __package__:
     )
 else:
     from a_share_industries import materialize as materialize_industries
+    from market_risk_cards import _fx_three_day_change
     from gir_core.gold_authorization import gold_buy_authorized
     from gir_core.market_inputs import select_known_shard
     from gir_core.news_materials import primary_source_digest, read_material
@@ -844,15 +846,17 @@ def extract_liquidity_and_spillover_signals(
         )
 
     # 8c. Japan USD/JPY 3d carry unwind + Weak JPY tourism/competition (SEPARATE node from export controls!)
-    usdjpy_3d = _series_return_pct(series, "fx_USDJPY", 3)
-    usdjpy_last = _series_last(series, "fx_USDJPY")
+    usdjpy_3d, _ = _fx_three_day_change(linkages.get("crisis_correlation_brake") or {}, market_state.get("as_of_cst"))
+    usdjpy_last = _safe_float(rates_fx.get("usd_jpy"))
+    if usdjpy_last is None:
+        usdjpy_last = _series_last(series, "fx_USDJPY")
     if usdjpy_3d is not None and usdjpy_3d <= -1.8:
         _emit(
             "JP_CARRY_BOJ_SHOCK",
             min(1.4, abs(usdjpy_3d) / 2.2),
             "quant:usdjpy_carry_unwind",
             f"美元兑日元3日急跌 {usdjpy_3d:.2f}%（套息平仓警示）",
-            f"USD/JPY 现报 {usdjpy_last:.2f}，触发全球日元套息去杠杆传导",
+            "日元升值加快，需核对跨市场杠杆资金的变化",
             "jp_carry_fx",
         )
     if usdjpy_last is not None and usdjpy_last >= 153.0:

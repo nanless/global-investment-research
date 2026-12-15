@@ -442,6 +442,18 @@ def annual_eps(raw, cik, goal):
     }
 
 
+def supplemental_ah_quotes(market_state, securities):
+    """Quote both sides of the A/H table without expanding the research or ratings universe."""
+    radar = (market_state.get("cross_market_linkages") or {}).get("ah_premium_radar") or {}
+    tracked = {row["code"] for row in securities if row.get("market") == "a-share"}
+    missing = {
+        pair["a"] for pair in radar.get("benchmarks") or []
+        if isinstance(pair, dict) and isinstance(pair.get("a"), str)
+        and re.fullmatch(r"[036][0-9]{5}", pair["a"]) and pair["a"] not in tracked
+    }
+    return [{"market": "a-share", "code": code} for code in sorted(missing)]
+
+
 def capture(root, goals):
     now = datetime.now(CST)
     with state_read_lock(root):
@@ -491,8 +503,10 @@ def capture(root, goals):
                   for market in ("hk-stock", "us-stock")}
     yahoo_pairs = {}
     tencent_responses = {}
-    for i in range(0, len(securities), 30):
-        batch = securities[i : i + 30]
+    additional = supplemental_ah_quotes(market_state, securities)
+    quote_rows = securities + additional
+    for i in range(0, len(quote_rows), 30):
+        batch = quote_rows[i : i + 30]
         ids = [symbols(r["market"], r["code"])[0] for r in batch]
         url = "https://qt.gtimg.cn/q=" + ",".join(ids)
         try:
@@ -598,6 +612,8 @@ def capture(root, goals):
     }
     if tencent_responses:
         snap["tencent_cash_responses_b64"] = tencent_responses
+    if additional:
+        snap["ah_a_supplement"] = additional
     if ah_packet:
         snap["ah_hk_closes"] = ah_packet
     evaluate(snap)
@@ -974,6 +990,9 @@ if __name__ == "__main__":
     if ah:
         print("港交所收盘凭证", ah["date"], ah["status"],
               f'{sum(row is not None for row in ah["rows"].values())}/{len(ah["rows"])}')
+    extra = result.get("ah_a_supplement") or []
+    if extra:
+        print("A/H 池外 A 股收盘凭证", f'{sum(bool(row.get("close_receipt")) for row in extra)}/{len(extra)}')
     print(
         result["captured_at"],
         len(rows),

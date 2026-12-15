@@ -32,8 +32,8 @@ FILES = {
 EDITION_GROUPS = ("edition_disclosures", "edition_inventory")
 
 
-def replay(root, known_at):
-    capture = frozen.replay_inputs(root, known_at)
+def replay(root, known_at, *, edition_id=None):
+    capture = frozen.replay_inputs(root, known_at, edition_id=edition_id)
     if capture is None:
         raise ValueError("指定截点前没有封存的美股因子输入")
     edition = capture["edition_id"]
@@ -134,9 +134,10 @@ def block_network(event, _args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--known-at", required=True, help="须带时区的历史查询截点")
+    parser.add_argument("--edition", help="精确期号（含修订尾号），缺档时停止")
     args = parser.parse_args()
     sys.addaudithook(block_network)
-    print(json.dumps(replay(ROOT, args.known_at), ensure_ascii=False, indent=2))
+    print(json.dumps(replay(ROOT, args.known_at, edition_id=args.edition), ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

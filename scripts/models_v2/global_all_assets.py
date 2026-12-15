@@ -28,6 +28,7 @@ from . import (
     global_satellite_valuation,
     hk_valuation,
     regime_axes,
+    promotion_gate,
     us_valuation,
 )
 
@@ -406,6 +407,14 @@ def evaluate_global_all_assets(
         "fixed_income": _extract_track_governance(fi_res, repo_axes_full, market_type="a_etf"),
     }
     per_track_promotion_gate = {k: v["promotion_gate_status"] for k, v in track_gov.items()}
+    # Bind the same six candidate reports to the edition before any aggregation.
+    for track, status in per_track_promotion_gate.items():
+        candidate = status["candidate_report"]
+        candidate.setdefault("track_id", track)
+        candidate.setdefault("edition_id", edition_id)
+        candidate.setdefault("target_id", candidate.get("code") or candidate.get("id"))
+    if edition_id:
+        promotion_gate.audit_track_reports(per_track_promotion_gate, edition_id)
     per_track_regime_axes = {k: v["regime_axes_summary"] for k, v in track_gov.items()}
     any_promoted = any(bool(g.get("promoted")) for g in per_track_promotion_gate.values())
     unified_regime_axes_summary: dict[str, Any] = {

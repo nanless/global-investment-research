@@ -137,24 +137,37 @@ def _tier_dot_color(snap: dict) -> tuple[str, str]:
 # 1. SEVEN BIG-FONT, ZERO-COLLISION (640px, >=10.0px PRINT-SAFE) VECTOR SVGs
 # ==============================================================================
 
+def _pending_chart(fig_num: int, topic: str) -> str:
+    title = esc(f"图 {fig_num}：{topic}待核")
+    return (f'<div class="chart-box"><div class="chart-title">{title}</div>'
+            f'<svg viewBox="0 0 640 72" role="img" aria-label="{title}" xmlns="http://www.w3.org/2000/svg">'
+            '<text x="22" y="42" font-size="13" fill="#475569">本期资料不足，暂不绘制。</text></svg></div>')
+
+
 def svg_chart_real_vs_nominal(fig_num: int = 1) -> str:
     """Nominal vs Constant CPI-Adjusted Real Gold Price (1971–Present)."""
     spot = int(SNAP["spot_gold_ny_close_rounded"])
-    anchor_1980 = float(SNAP.get("cpi_1980_anchor_usd", 3687.46))
-    anchor_1980_r = int(round(anchor_1980))
-    cpi_u = float(SNAP.get("cpi_u_index", 337.511))
+    if not SNAP.get("cpi_u_index") or not SNAP.get("cpi_1980_anchor_usd"):
+        return _pending_chart(fig_num, "购买力基准")
+    cpi_u = float(SNAP["cpi_u_index"])
+    # Rebase the archived, rounded real-price series as a single series.
+    # 337.511 is the historical CPI base of that table, never a live fallback.
+    def rebase(original: float) -> int:
+        return round(original * cpi_u / 337.511)
+    anchor_1980 = float(SNAP["cpi_1980_anchor_usd"])
+    anchor_1980_r = round(anchor_1980)
     dev_1980 = ((spot - anchor_1980) / anchor_1980) * 100.0
     close_day = _ny_close_date()
     cur_lbl = f"{close_day:%m/%d}" if close_day else "纽约日收"
     end_date = f"{close_day:%Y.%m.%d}" if close_day else "最近纽约日收"
     pts = [
-        ("1971", 66, 35, 290),
+        ("1971", 66, 35, rebase(290)),
         ("1980", 142, 850, anchor_1980_r),
-        ("1999", 216, 253, 512),
-        ("2011", 290, 1920, 2856),
-        ("2015", 362, 1046, 1493),
-        ("2020", 434, 2075, 2694),
-        ("2026.01", 514, 5596, 5807),
+        ("1999", 216, 253, rebase(512)),
+        ("2011", 290, 1920, rebase(2856)),
+        ("2015", 362, 1046, rebase(1493)),
+        ("2020", 434, 2075, rebase(2694)),
+        ("2026.01", 514, 5596, rebase(5807)),
         (cur_lbl, 596, spot, spot),
     ]
 
@@ -205,10 +218,10 @@ def svg_chart_real_vs_nominal(fig_num: int = 1) -> str:
         <polyline fill="none" stroke="#d97706" stroke-width="2.0" stroke-dasharray="4,3" points="{nom_poly}"/>
         {dots}
         <text x="142" y="{round(y_coord(anchor_1980_r)-9,1)}" text-anchor="middle" font-size="10.8" fill="#1e3a8a" font-weight="700" {HALO}>${anchor_1980_r:,}</text>
-        <text x="216" y="{round(y_coord(512)-9,1)}" text-anchor="middle" font-size="10.2" fill="#64748b" font-weight="600" {HALO}>$512</text>
-        <text x="290" y="{round(y_coord(2856)-9,1)}" text-anchor="middle" font-size="10.6" fill="#1e3a8a" font-weight="600" {HALO}>$2,856</text>
-        <text x="362" y="{round(y_coord(1493)-9,1)}" text-anchor="middle" font-size="10.2" fill="#64748b" font-weight="600" {HALO}>$1,493</text>
-        <text x="506" y="{round(y_coord(5807)-9,1)}" text-anchor="end" font-size="11" fill="#1e3a8a" font-weight="800" {HALO}>2026年1月真实顶 $5,807</text>
+        <text x="216" y="{round(y_coord(rebase(512))-9,1)}" text-anchor="middle" font-size="10.2" fill="#64748b" font-weight="600" {HALO}>${rebase(512):,}</text>
+        <text x="290" y="{round(y_coord(rebase(2856))-9,1)}" text-anchor="middle" font-size="10.6" fill="#1e3a8a" font-weight="600" {HALO}>${rebase(2856):,}</text>
+        <text x="362" y="{round(y_coord(rebase(1493))-9,1)}" text-anchor="middle" font-size="10.2" fill="#64748b" font-weight="600" {HALO}>${rebase(1493):,}</text>
+        <text x="506" y="{round(y_coord(rebase(5807))-9,1)}" text-anchor="end" font-size="11" fill="#1e3a8a" font-weight="800" {HALO}>2026年1月真实顶 ${rebase(5807):,}</text>
         <line x1="596" y1="{stem_y1}" x2="596" y2="{stem_y2}" stroke="#d97706" stroke-width="1.3"/>
         <rect x="482" y="{box_y}" width="138" height="34" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.1" rx="4"/>
         <text x="551" y="{round(box_y+14,1)}" text-anchor="middle" font-size="10.8" fill="#92400e" font-weight="800">{_ny_close_label()} ${spot:,}</text>
@@ -218,7 +231,7 @@ def svg_chart_real_vs_nominal(fig_num: int = 1) -> str:
         <line x1="292" y1="12" x2="312" y2="12" stroke="#d97706" stroke-width="2.2" stroke-dasharray="4,2.5"/>
         <text x="318" y="16" font-size="10.8" fill="#1e293b" font-weight="700">当年名义标价（虚线）</text>
       </svg>
-      <div class="chart-note">数据来源：美国劳工部物价指数（CPI-U={cpi_u:.3f}）及国际现货金。横轴各点的时间间隔不同。1980 年高点只用于比较购买力，不能据此判断短期底价。</div>
+      <div class="chart-note">数据来源：美国劳工部物价指数（CPI-U={cpi_u:.3f}）及国际现货金。原刊历史实值取整后以物价指数 337.511 为基期等比换算，1980 年锚点另据本期物价核算。横轴间隔不同。1980 年高点只用于比较购买力，不能据此判断短期底价。</div>
     </div>
     '''
 
@@ -226,8 +239,7 @@ def svg_chart_real_vs_nominal(fig_num: int = 1) -> str:
 def svg_chart_2026_bear_and_vacuum(fig_num: int = 2) -> str:
     """Monthly Candles (dynamic rollover-safe candles + clean zero-occlusion labels)."""
     spot = int(SNAP["spot_gold_ny_close_rounded"])
-    peak_26 = float(SNAP.get("spot_gold_2026_peak_usd", 5595.62))
-    fri_low = int(round(float(SNAP.get("spot_gold_fri_low_usd", 3502.73))))
+    peak_26 = float(SNAP["spot_gold_2026_peak_usd"])
     dd_pct = ((spot - peak_26) / peak_26) * 100.0
     close_day = _ny_close_date()
     _, yr, mo, *_ = _as_of_meta()
@@ -243,31 +255,17 @@ def svg_chart_2026_bear_and_vacuum(fig_num: int = 2) -> str:
         mo_span_lbl = f"{months[0][0].rstrip('*')}–{months[-1][0].rstrip('*')}"
         live_mo_lbl = months[-1][0].rstrip("*")
     else:
-        months = [
-            ("1月", 4318, 5596, 4311, 4865),
-            ("2月", 4865, 5281, 4404, 5278),
-            ("3月", 5278, 5419, 4100, 4697),
-            ("4月", 4697, 4890, 4510, 4623),
-            ("5月", 4626, 4774, 4366, 4541),
-            ("6月", 4540, 4545, 3942, 4006),
-            ("7月", 4006, 4202, 3960, 4051),
-            ("8月", 4043, 4697, 4020, 4452),
-            ("9月", 4452, 4510, 4111, 4156),
-            ("10月", 4156, 4225, 3870, 3875),
-        ]
-        if yr > 2026 or (yr == 2026 and mo >= 12 and "nov_2026_close_usd" in SNAP):
-            nov_c = int(round(float(SNAP.get("nov_2026_close_usd", spot))))
-            months.append(("11月", 3875, 4146, min(fri_low, nov_c), nov_c))
-            lbl_live = "12月*" if yr == 2026 else f"{yr%100:02d}.{mo:02d}*"
-            dec_hi = max(nov_c, spot, int(round(float(SNAP.get("spot_gold_intraday_high_usd", spot)))))
-            dec_lo = min(nov_c, spot, int(round(float(SNAP.get("dec_2026_low_usd", spot)))))
-            months.append((lbl_live, nov_c, dec_hi, dec_lo, spot))
-            mo_span_lbl = "2026.01–最新"
-            live_mo_lbl = lbl_live.rstrip("*")
-        else:
-            months.append((f"{mo}月*", 3875, max(4146, spot), min(fri_low, spot), spot))
-            mo_span_lbl = f"1–{mo} 月"
-            live_mo_lbl = f"{mo} 月"
+        return _pending_chart(fig_num, "月线")
+    if close_day and months[-1][0].rstrip("*") not in {f"{mo}月", f"{yr%100:02d}.{mo:02d}", f"{yr}.{mo:02d}"}:
+        return _pending_chart(fig_num, "月线日期")
+    if any(not (0 < low <= min(o, c) <= max(o, c) <= high) for _, o, high, low, c in months):
+        return _pending_chart(fig_num, "月线价格")
+    if abs(months[-1][4] - spot) > 0.5:
+        return _pending_chart(fig_num, "月线收盘")
+    if n_before_year := max(0, len(months) - mo):
+        mo_span_lbl = f"{yr-1} 年 {13-n_before_year} 月至 {yr} 年 {mo} 月"
+    else:
+        mo_span_lbl = f"{yr} 年 {mo_span_lbl}"
 
     all_hi = max(h for _, _, h, _, _ in months)
     all_lo = min(l for _, _, _, l, _ in months)
@@ -285,7 +283,9 @@ def svg_chart_2026_bear_and_vacuum(fig_num: int = 2) -> str:
             grid += f'<line x1="54" y1="{y}" x2="624" y2="{y}" stroke="#e2e8f0" stroke-width="0.8"/>'
             grid += f'<text x="48" y="{y+4}" text-anchor="end" font-size="10.8" fill="#64748b">${val:,}</text>'
 
-    etf_cost = int(round(float(SNAP.get("etf_2y_avg_cost_usd", 3624))))
+    if not SNAP.get("etf_2y_avg_cost_usd"):
+        return _pending_chart(fig_num, "基金成本")
+    etf_cost = int(round(float(SNAP["etf_2y_avg_cost_usd"])))
     y_trap_top = y_p(4873)
     y_trap_bot = y_p(4135)
     y_vac_top = y_p(3880)
@@ -314,25 +314,23 @@ def svg_chart_2026_bear_and_vacuum(fig_num: int = 2) -> str:
         candles += f'<rect x="{x-9}" y="{top}" width="18" height="{box_h}" fill="{color}" opacity="0.92" rx="1.5"/>'
         candles += f'<text x="{x}" y="286" text-anchor="middle" font-size="10.4" fill="#334155" font-weight="600">{svg_esc(m)}</text>'
 
-    chart_title = esc(f"图 {fig_num}：2026 年冲顶 $5,596 后已回调 {abs(dd_pct):.0f}%，上方套牢盘厚、强支撑在 $3,121–$3,467")
+    chart_title = esc(f"图 {fig_num}：相对 2026 年高点 ${peak_26:,.0f} 变动 {dd_pct:+.1f}%，色带标记历史观察区间")
     return f'''
     <div class="chart-box">
       <div class="chart-title">{chart_title}</div>
-      <div class="chart-sub">{yr} 年 {svg_esc(mo_span_lbl)}国际现货金月度走势（{_ny_close_label()} ${spot:,}）｜ 红涨 / 绿跌</div>
+      <div class="chart-sub">{svg_esc(mo_span_lbl)}国际现货金月度走势（{_ny_close_label()} ${spot:,}）｜ 红涨 / 绿跌</div>
       <svg viewBox="0 0 640 302" width="100%" role="img" aria-label="{chart_title}" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="640" height="302" fill="#ffffff" rx="6"/>
         <rect x="54" y="{y_trap_top}" width="570" height="{round(y_trap_bot - y_trap_top,1)}" fill="#fee2e2" opacity="0.45"/>
         <rect x="54" y="{y_vac_top}" width="570" height="{round(y_vac_bot - y_vac_top,1)}" fill="#fef3c7" opacity="0.48"/>
         <rect x="54" y="{y_vac_bot}" width="570" height="{round(y_base_bot - y_vac_bot,1)}" fill="#dcfce7" opacity="0.52"/>
         {grid}
-        <text x="618" y="{round(y_trap_top-5,1)}" text-anchor="end" font-size="10.4" fill="#991b1b" font-weight="700">过去一年追高套牢区（$4,135–$4,873）</text>
-        <text x="60" y="{round(y_vac_top-4,1)}" font-size="10.4" fill="#92400e" font-weight="700" {HALO}>筹码真空带（$3,467–$3,880 · 缺密集成交）</text>
+        <text x="618" y="{round(y_trap_top-5,1)}" text-anchor="end" font-size="10.4" fill="#991b1b" font-weight="700">原刊高位区间（$4,135–$4,873）</text>
+        <text x="60" y="{round(y_vac_top-4,1)}" font-size="10.4" fill="#92400e" font-weight="700" {HALO}>原刊中间区间（$3,467–$3,880）</text>
         <line x1="54" y1="{y_etf_be}" x2="624" y2="{y_etf_be}" stroke="#b91c1c" stroke-width="1.6" stroke-dasharray="6,3"/>
-        <text x="60" y="{round(y_etf_be-5,1)}" font-size="10.4" fill="#991b1b" font-weight="700" {HALO}>近2年基金均本：${etf_cost:,}（多空分水岭）</text>
-        <text x="60" y="{round(y_base_bot-5,1)}" font-size="10.6" fill="#065f46" font-weight="800" {HALO}>2025 年四个月换手大底座：$3,121–$3,467（中线强支撑区）</text>
+        <text x="60" y="{round(y_etf_be-5,1)}" font-size="10.4" fill="#991b1b" font-weight="700" {HALO}>原刊基金成本估计 ${etf_cost:,}</text>
+        <text x="60" y="{round(y_base_bot-5,1)}" font-size="10.6" fill="#065f46" font-weight="800" {HALO}>2025 年历史成交区间 $3,121–$3,467，仍有跌破风险</text>
         {candles}
-        <circle cx="{start_x}" cy="{y_p(5596)}" r="2.8" fill="#c2410c"/>
-        <text x="{start_x+7}" y="{round(y_p(5596)-4,1)}" font-size="10.6" fill="#c2410c" font-weight="800" {HALO}>1月顶 $5,596</text>
         <rect x="{last_x-200}" y="{box_y}" width="176" height="20" fill="#ffffff" stroke="{last_col}" stroke-width="1.1" rx="3"/>
         <text x="{last_x-112}" y="{round(box_y+14,1)}" text-anchor="middle" font-size="10.4" fill="{last_col}" font-weight="800">{_ny_close_label()} ${spot:,}</text>
         <line x1="{last_x-24}" y1="{round(box_y+10,1)}" x2="{last_x-12}" y2="{y_spot}" stroke="{last_col}" stroke-width="1.3"/>
@@ -476,25 +474,16 @@ def _top_round_path(x: float, y: float, w: float, h: float, r: float = 6.0) -> s
 
 def svg_chart_mechanical_clock_and_switch(fig_num: int = 4) -> str:
     """Dynamic 2x2 Mechanical Calendar + Data-Driven 4-Step Traffic Light."""
-    dfii_val = SNAP.get("dfii10_live_pct")
-    dfii = float(dfii_val if dfii_val is not None else SNAP["dfii10_fred_official_pct"])
-    sp = int(SNAP["spread_2y_ff_bp"])
-    vix = float(SNAP["vix_close"])
-    spot = int(SNAP["spot_gold_ny_close_rounded"])
-    gate4_thr = int(round(float(SNAP.get("tier1_gate4_threshold_usd", 3690))))
     passed = int(SNAP.get("tier1_passed", 1))
     total = int(SNAP.get("tier1_total", 4))
     _, _, _, _, _, _, _, time_word = _as_of_meta()
     tier_sub = svg_esc(SNAP.get("tier_status_sub", f"{time_word}仅过 {passed}/{total} 关 · 红灯停，暂不新买"))
     dot_col, _ = _tier_dot_color(SNAP)
 
-    default_cal = [
-        {"title": "① 11月下旬 · 感恩节时段与通胀数据", "line1": "• 核对美国通胀发布时间和交易时段", "line2": "• 假日成交较薄，注意价差", "bg": "#fff7ed", "brd": "#fb923c", "hdr": "#c2410c", "txt": "#7c2d12"},
-        {"title": "② 12/01 – 12/18 · 央行决议窗口", "line1": "• 美欧英日央行陆续公布决议", "line2": "• 税务规则按地区、账户和产品区分", "bg": "#fef2f2", "brd": "#f87171", "hdr": "#b91c1c", "txt": "#7f1d1d"},
-        {"title": "③ 12/24 – 01/07 · 假日流动性窗口", "line1": "• 核对假日成交与前后价差", "line2": "• 四关按下方数据逐项核对", "bg": "#f0fdf4", "brd": "#4ade80", "hdr": "#15803d", "txt": "#14532d"},
-        {"title": "④ 01/08 起 · 标普商品指数调权", "line1": "• 标普参考权重上调黄金与白银", "line2": "• 实际净买卖量尚无法由公告确定", "bg": "#dcfce7", "brd": "#15803d", "hdr": "#0f5132", "txt": "#14532d"},
-    ]
-    cal_cards = SNAP.get("mechanical_calendar") or default_cal
+    cal_cards = SNAP.get("mechanical_calendar")
+    gates = SNAP.get("tier1_gates")
+    if not cal_cards or len(cal_cards) != 4 or not gates or len(gates) != 4:
+        return _pending_chart(fig_num, "日历及四关")
 
     cal_svg = ""
     coords = [(14, 29), (328, 29), (14, 104), (328, 104)]
@@ -512,14 +501,6 @@ def svg_chart_mechanical_clock_and_switch(fig_num: int = 4) -> str:
             f'<text x="{cx+10}" y="{cy+38}" font-size="10.5" fill="{c_txt}" font-weight="{"700" if idx==3 else "400"}">{svg_esc(c.get("line1",""))}</text>'
             f'<text x="{cx+10}" y="{cy+55}" font-size="10.5" fill="{c_txt}">{svg_esc(c.get("line2",""))}</text>'
         )
-
-    default_gates = [
-        {"name": "第 1 关：真实利息降下来", "passed": False, "detail": f"{time_word} {dfii:.2f}%（需降到 2.72% 以下）"},
-        {"name": "第 2 关：市场不再疯狂押加息", "passed": False, "detail": f"{time_word}高出 +{sp} 基点（需降到 +55 以内）"},
-        {"name": "第 3 关：全球股市停止踩踏", "passed": True, "detail": f"恐慌指数降到 {vix:.1f}（已跌破 30 警戒线）"},
-        {"name": "第 4 关：金价收盘站上关键高点", "passed": False, "detail": f"{_ny_close_label()} ${spot:,}（需站稳 ${gate4_thr:,} 以上）"},
-    ]
-    gates = SNAP.get("tier1_gates") or default_gates
 
     gate_cards = ""
     for idx, g in enumerate(gates[:4]):
@@ -568,24 +549,14 @@ def svg_chart_institutional_targets(fig_num: int = 7) -> str:
     _, _, _, _, _, cn_date, _, _ = _as_of_meta()
 
     COL_MAP = {"pt": "#0f766e", "avg": "#b45309", "horizon": "#475569", "stale": "#64748b"}
-    default_banks = [
-        {"name": "麦格理（27年均价）", "lo": 3500, "hi": 4600, "base": 4200, "kind": "avg"},
-        {"name": "世界银行（27年均价）", "lo": 3650, "hi": 4600, "base": 4250, "kind": "avg"},
-        {"name": "高盛（27年末·11月修）", "lo": 3500, "hi": 4800, "base": 4650, "kind": "pt"},
-        {"name": "澳新银行（27年末）", "lo": 3400, "hi": 5200, "base": 4800, "kind": "pt"},
-        {"name": "美国银行（27年均价）", "lo": 3700, "hi": 5000, "base": 4813, "kind": "avg"},
-        {"name": "摩根大通（27年末）", "lo": 4500, "hi": 6000, "base": 5000, "kind": "pt"},
-        {"name": "法国兴业（27年末）", "lo": 4200, "hi": 5400, "base": 5000, "kind": "pt", "annual_average_usd": 4625},
-        {"name": "瑞银集团（27年末）", "lo": 3750, "hi": 5400, "base": 5000, "kind": "pt"},
-        {"name": "花旗集团（6–12月）", "lo": 3500, "hi": 6000, "base": 5000, "kind": "horizon"},
-        {"name": "汇丰银行（27年末）", "lo": 3950, "hi": 5300, "base": 5025, "kind": "pt"},
-        {"name": "德意志银行（27均价·旧稿†）", "lo": 3950, "hi": 5600, "base": 5150, "kind": "stale"},
-        {"name": "摩根士丹利（27年末）", "lo": 4200, "hi": 5600, "base": 5250, "kind": "pt"},
-    ]
-    banks = SNAP.get("institutional_targets") or default_banks
+    banks = SNAP.get("institutional_targets")
+    if not banks:
+        return _pending_chart(fig_num, "机构预测样本")
     pt_vals = [int(b["base"]) for b in banks if b.get("kind") == "pt"]
     avg_vals = [int(b["base"]) for b in banks if b.get("kind") == "avg"]
     avg_vals.extend(int(b["annual_average_usd"]) for b in banks if "annual_average_usd" in b)
+    if not pt_vals or not avg_vals:
+        return _pending_chart(fig_num, "预测期限分类")
     ye_med = statistics.median(pt_vals)
     avg_med = statistics.median(avg_vals)
 
@@ -686,9 +657,9 @@ def svg_chart_fx_and_cross_ratios(fig_num: int = 6) -> str:
     """FX Ledger (exact spot %, sorted/deduped FX, dynamic scale) + 50Y Cross-Asset Ratios (both +/- capped with // slashes)."""
     base_rmb = float(SNAP["rmb_channels"]["etf_base_rmb"])
     fx_now = float(SNAP["usd_cny_short"])
-    fx_med = float(SNAP.get("bank_2027_fx_median", 6.44))
+    fx_med = float(SNAP["bank_2027_fx_median"])
     spot_exact = float(SNAP.get("spot_gold_ny_close_usd", SNAP["spot_gold_ny_close_rounded"]))
-    ye_med = float(SNAP.get("bank_2027_yearend_median_usd", 5000))
+    ye_med = float(SNAP["bank_2027_yearend_median_usd"])
     usd_up = ((ye_med - spot_exact) / spot_exact) * 100.0
     cr = SNAP.get("cross_ratios", {})
     _, _, _, _, mmdd, _, _, time_word = _as_of_meta()
@@ -776,7 +747,7 @@ def svg_chart_fx_and_cross_ratios(fig_num: int = 6) -> str:
                     f'<line x1="{mx-4}" y1="{y+18}" x2="{mx+1}" y2="{y+2}" stroke="#ffffff" stroke-width="2.2"/>'
                     f'<line x1="{mx+1}" y1="{y+18}" x2="{mx+6}" y2="{y+2}" stroke="#ffffff" stroke-width="2.2"/>'
                 )
-            bot_bars += f'<text x="{round(x_zero+w+7,1)}" y="{y+14}" font-size="10.6" fill="{col}" font-weight="700">+{dev:.0f}% 偏贵</text>'
+            bot_bars += f'<text x="{round(x_zero+w+7,1)}" y="{y+14}" font-size="10.6" fill="{col}" font-weight="700">+{dev:.0f}% 高于基准</text>'
         else:
             capped = abs(dev) > neg_cap
             w = round((min(abs(dev), neg_cap) / 100.0) * px_per_100, 1)
@@ -788,7 +759,7 @@ def svg_chart_fx_and_cross_ratios(fig_num: int = 6) -> str:
                     f'<line x1="{mx-4}" y1="{y+18}" x2="{mx+1}" y2="{y+2}" stroke="#ffffff" stroke-width="2.2"/>'
                     f'<line x1="{mx+1}" y1="{y+18}" x2="{mx+6}" y2="{y+2}" stroke="#ffffff" stroke-width="2.2"/>'
                 )
-            bot_bars += f'<text x="{round(x_zero+8,1)}" y="{y+14}" font-size="10.6" fill="{col}" font-weight="700">{dev:.0f}% 偏便宜</text>'
+            bot_bars += f'<text x="{round(x_zero+8,1)}" y="{y+14}" font-size="10.6" fill="{col}" font-weight="700">{dev:.0f}% 低于基准</text>'
 
     title = f"图 {fig_num}：假设国际金价为 ${ye_med:,.0f}"
     if fx_drags:
@@ -802,7 +773,7 @@ def svg_chart_fx_and_cross_ratios(fig_num: int = 6) -> str:
     return f'''
     <div class="chart-box">
       <div class="chart-title">{chart_title}</div>
-      <div class="chart-sub">上图用理论平价 {parity_base_rmb:.1f} 元/克计算涨跌幅，下图比较各项比价与 50 年历史中位数的差距。</div>
+      <div class="chart-sub">上图用理论平价 {parity_base_rmb:.1f} 元/克计算涨跌幅，下图采用原刊比价基准，历史样本及频率待核。</div>
       <svg viewBox="0 0 640 406" width="100%" role="img" aria-label="{chart_title}" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="640" height="406" fill="#ffffff" rx="6"/>
         <text x="14" y="20" font-size="11.2" fill="#1e3a8a" font-weight="800">一、国际金价为 ${ye_med:,.0f}（美元计价 {usd_up:+.1f}%）时的人民币金价和涨跌幅</text>
@@ -811,10 +782,10 @@ def svg_chart_fx_and_cross_ratios(fig_num: int = 6) -> str:
         <text x="{x_base_rmb}" y="195" text-anchor="middle" font-size="10.2" fill="#1e3a8a" font-weight="700">同口径平价 {parity_base_rmb:.1f} 元</text>
 
         <line x1="14" y1="205" x2="626" y2="205" stroke="#cbd5e1" stroke-width="1"/>
-        <text x="14" y="221" font-size="11.2" fill="#1e3a8a" font-weight="800">二、黄金与其他资产的比价相对 50 年历史中位数的偏离幅度</text>
+        <text x="14" y="221" font-size="11.2" fill="#1e3a8a" font-weight="800">二、黄金与其他资产的比价相对原刊参考值的偏离幅度</text>
         {bot_bars}
       </svg>
-      <div class="chart-note">上图以 {_ny_close_label()} ${spot_exact:,.2f} 乘以 {mmdd} 在岸汇率约 {fx_now:.2f}，再除以 31.1035，得到理论平价 {parity_base_rmb:.1f} 元/克。专题六的表格改用上金所日收 {base_rmb:.2f} 元/克，两者的涨跌幅会有差别。下图比较布油 ${brent_v:.2f}、WTI ${wti_v:.2f}、白银 ${silver_v:.2f} 与标普 {spx_v:,.0f} 等，各市场收盘时间不同。</div>
+      <div class="chart-note">上图以 {_ny_close_label()} ${spot_exact:,.2f} 乘以 {mmdd} 在岸汇率约 {fx_now:.2f}，再除以 31.1035，得到理论平价 {parity_base_rmb:.1f} 元/克。专题六的表格改用上金所日收 {base_rmb:.2f} 元/克，两者的涨跌幅会有差别。下图比较布油 ${brent_v:.2f}、WTI ${wti_v:.2f}、白银 ${silver_v:.2f} 与标普 {spx_v:,.0f} 等，各市场收盘时间不同。原刊参考值按图中顺序为 16.2、1、17、62.3、0.725，未经完整历史序列复核。</div>
     </div>
     '''
 
@@ -859,7 +830,7 @@ def convert_md_to_html_body(md_text: str, docx_mode: bool = False) -> tuple[str,
 def build_cover_html() -> str:
     ch = SNAP["rmb_channels"]
     spot = int(SNAP["spot_gold_ny_close_rounded"])
-    peak_26 = float(SNAP.get("spot_gold_2026_peak_usd", 5595.62))
+    peak_26 = float(SNAP["spot_gold_2026_peak_usd"])
     dd_pct = abs((spot - peak_26) / peak_26) * 100.0
     dfii_live = SNAP.get("dfii10_live_pct")
     dfii_fred = SNAP.get("dfii10_fred_official_pct")
@@ -875,8 +846,8 @@ def build_cover_html() -> str:
     )
     passed = int(SNAP["tier1_passed"])
     total = int(SNAP["tier1_total"])
-    ye_med = int(SNAP.get("bank_2027_yearend_median_usd", 5000))
-    fx_med = float(SNAP.get("bank_2027_fx_median", 6.44))
+    ye_med = int(SNAP["bank_2027_yearend_median_usd"])
+    fx_med = float(SNAP["bank_2027_fx_median"])
     ye_rmb_med = int(round((ye_med / 31.1035) * fx_med))
     tier_lbl = str(SNAP.get("tier_label", "红灯停")).split("（")[0]
     tier_cover_sub = str(SNAP.get("tier_cover_sub") or SNAP.get("tier_status_sub") or "暂不新买 · 按四步红绿灯执行")
